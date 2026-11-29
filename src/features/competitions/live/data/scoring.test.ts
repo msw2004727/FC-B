@@ -1,12 +1,12 @@
 import { readFileSync } from 'node:fs';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { blockedStep, heldQueued, heldRejected, LIVE_COPY } from '../copy';
 import { IndexedDbActionLog, MemoryActionLog, ResilientActionLog, type ActionLog } from './action-log';
 import { applyPlanLocal, buildBatch } from './batch';
 import { budgetView, groupWithinBudget, pauseUseCount } from './budget';
 import { activeYellowRefs, findOpenYellow, groupMessage, liveSecondYellow, overlayScore, overlayStatus, scoreView, voidsFromTimeline } from './derive';
 import { memorySidStore } from './sid';
-import { classifyReject, decideRetry, Sender } from './sender';
+import { classifyReject, decideRetry, RULES_SETTLE_TRIES, Sender } from './sender';
 import type { LiveListener } from './live-repo';
 import { createScoringSession, loadingView, type ScoringSession } from './session';
 import { acquireTabLock, TAB_HINT, type LockManager, type TabChannel } from './tab-lock';
@@ -2499,5 +2499,301 @@ describe('第 4 步 A：本機未確認寫入（hasPendingWrites）不得當成�
     h.control = { uid: UID, sid: 'other-device-sid-00005', takenAt: 2 };
     h.listener.onControl(h.control);
     expect(scorePadPropsFrom(h.session.getState(), 20_000).heldLines).toEqual([]);
+  });
+});
+
+describe('第 7 案：拒絕先到、監聽晚到', () => {
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  function goalEntry(op: string): LogEntry {
+    return entry({ op, intent: { kind: 'goal', side: 'home', goalKind: 'normal', matchSecond: 5 } });
+  }
+
+  function senderFor(log: ActionLog, port: ScoringPort): Sender {
+    return new Sender({ log, port, uid: UID, cid: CID, mtId: MT, localSid: () => SID, now: () => 100, settleMs: 0 });
+  }
+
+  it('T1 先拒絕、監聽晚到 → 改判衝突並自動重試一次，最後 applied', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const log = new MemoryActionLog();
+    const goal = goalEntry('settle-t1-op-000001');
+    await log.put(goal);
+    const match = baseMatch();
+    const events: ServerEvent[] = [];
+    const plans: BatchPlan[] = [];
+    const control: ServerControl = { uid: UID, sid: SID, takenAt: 1 };
+    let commitCount = 0;
+    let failed = false;
+    let postFailLoads = 0;
+    const port: ScoringPort = {
+      async commit(plan) {
+        plans.push(plan);
+        commitCount += 1;
+        if (commitCount === 1) {
+          match.rev = 1;
+          failed = true;
+          throw { code: 'permission-denied' };
+        }
+        applyPlanLocal(match, events, plan, 10);
+      },
+      async loadServer() {
+        if (failed) postFailLoads += 1;
+        const rev = failed && postFailLoads === 1 ? 0 : match.rev;
+        return { match: snapshotOf({ ...match, rev }), control: { ...control }, pending: false };
+      },
+      async loadTimelineFrom() {
+        return { events: events.map((event) => ({ ...event })), pending: false };
+      },
+      knownEvents: () => events,
+      async takeover() {},
+    };
+    const sender = senderFor(log, port);
+    await sender.flush();
+    expect(plans.map((plan) => plan.seq)).toEqual([1, 2]);
+    expect(await log.get(goal.op)).toMatchObject({ state: 'applied', seq: 2 });
+    expect(errorSpy.mock.calls.some((call) => call[0] === '[live-scoring] 規則拒絕')).toBe(false);
+  });
+
+  it('T1b 舊快照持續 3 次（第 4 次才新）→ 仍 applied', async () => {
+    const log = new MemoryActionLog();
+    const goal = goalEntry('settle-t1b-op-00001');
+    await log.put(goal);
+    const match = baseMatch();
+    const events: ServerEvent[] = [];
+    const plans: BatchPlan[] = [];
+    const control: ServerControl = { uid: UID, sid: SID, takenAt: 1 };
+    let commitCount = 0;
+    let failed = false;
+    let postFailLoads = 0;
+    const port: ScoringPort = {
+      async commit(plan) {
+        plans.push(plan);
+        commitCount += 1;
+        if (commitCount === 1) {
+          match.rev = 1;
+          failed = true;
+          throw { code: 'permission-denied' };
+        }
+        applyPlanLocal(match, events, plan, 10);
+      },
+      async loadServer() {
+        if (failed) postFailLoads += 1;
+        const rev = failed && postFailLoads <= 3 ? 0 : match.rev;
+        return { match: snapshotOf({ ...match, rev }), control: { ...control }, pending: false };
+      },
+      async loadTimelineFrom() {
+        return { events: events.map((event) => ({ ...event })), pending: false };
+      },
+      knownEvents: () => events,
+      async takeover() {},
+    };
+    const sender = senderFor(log, port);
+    await sender.flush();
+    expect(plans.map((plan) => plan.seq)).toEqual([1, 2]);
+    expect(await log.get(goal.op)).toMatchObject({ state: 'applied', seq: 2 });
+  });
+
+  it('T2 真的規則拒絕 → 用完上限才標 rules，且不自動重試', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const log = new MemoryActionLog();
+    const goal = goalEntry('settle-t2-op-000001');
+    await log.put(goal);
+    const match = baseMatch();
+    const events: ServerEvent[] = [];
+    const plans: BatchPlan[] = [];
+    const control: ServerControl = { uid: UID, sid: SID, takenAt: 1 };
+    let failed = false;
+    let loadServerAfterFail = 0;
+    let timelineAfterFail = 0;
+    const port: ScoringPort = {
+      async commit(plan) {
+        plans.push(plan);
+        failed = true;
+        throw { code: 'permission-denied' };
+      },
+      async loadServer() {
+        if (failed) loadServerAfterFail += 1;
+        return { match: snapshotOf(match), control: { ...control }, pending: false };
+      },
+      async loadTimelineFrom() {
+        if (failed) timelineAfterFail += 1;
+        return { events: [], pending: false };
+      },
+      knownEvents: () => events,
+      async takeover() {},
+    };
+    const sender = senderFor(log, port);
+    await sender.flush();
+    expect(await log.get(goal.op)).toMatchObject({ state: 'rejected', rejectReason: 'rules' });
+    expect(plans).toHaveLength(1);
+    expect(loadServerAfterFail).toBe(1 + RULES_SETTLE_TRIES);
+    expect(timelineAfterFail).toBe(1);
+    expect(errorSpy.mock.calls.filter((call) => call[0] === '[live-scoring] 規則拒絕')).toHaveLength(1);
+  });
+
+  it('T3 被接手的拒絕先到、control 監聽晚到 → takenOver', async () => {
+    const log = new MemoryActionLog();
+    const goal = goalEntry('settle-t3-op-000001');
+    await log.put(goal);
+    const match = baseMatch();
+    const events: ServerEvent[] = [];
+    const self: ServerControl = { uid: UID, sid: SID, takenAt: 1 };
+    const other: ServerControl = { uid: 'other', sid: 'other-device-sid-00008', takenAt: 2 };
+    let failed = false;
+    let postFailLoads = 0;
+    const port: ScoringPort = {
+      async commit() {
+        failed = true;
+        throw { code: 'permission-denied' };
+      },
+      async loadServer() {
+        if (failed) postFailLoads += 1;
+        const control = failed && postFailLoads >= 2 ? other : self;
+        return { match: snapshotOf(match), control: { ...control }, pending: false };
+      },
+      async loadTimelineFrom() {
+        return { events: events.map((event) => ({ ...event })), pending: false };
+      },
+      knownEvents: () => events,
+      async takeover() {},
+    };
+    const sender = senderFor(log, port);
+    await sender.flush();
+    expect(await log.get(goal.op)).toMatchObject({ state: 'rejected', rejectReason: 'takenOver' });
+    expect(sender.needsTakeover).toBe(true);
+  });
+
+  it('T4 等待中卸載 → 不再寫日誌', async () => {
+    const log = new MemoryActionLog();
+    const goal = goalEntry('settle-t4-op-000001');
+    await log.put(goal);
+    const match = baseMatch();
+    const events: ServerEvent[] = [];
+    const control: ServerControl = { uid: UID, sid: SID, takenAt: 1 };
+    let sender: Sender | null = null;
+    let failed = false;
+    let postFailLoads = 0;
+    const port: ScoringPort = {
+      async commit() {
+        failed = true;
+        throw { code: 'permission-denied' };
+      },
+      async loadServer() {
+        if (failed) {
+          postFailLoads += 1;
+          if (postFailLoads === 1) sender?.stop();
+        }
+        return { match: snapshotOf(match), control: { ...control }, pending: false };
+      },
+      async loadTimelineFrom() {
+        return { events: events.map((event) => ({ ...event })), pending: false };
+      },
+      knownEvents: () => events,
+      async takeover() {},
+    };
+    sender = senderFor(log, port);
+    await sender.flush();
+    const row = await log.get(goal.op);
+    expect(row?.state).toBe('sending');
+    expect(row?.rejectReason).toBeUndefined();
+  });
+
+  it('T5 等待中重讀失敗 → queued、維持 sending', async () => {
+    const log = new MemoryActionLog();
+    const goal = goalEntry('settle-t5-op-000001');
+    await log.put(goal);
+    const match = baseMatch();
+    const events: ServerEvent[] = [];
+    const control: ServerControl = { uid: UID, sid: SID, takenAt: 1 };
+    let failed = false;
+    let postFailLoads = 0;
+    const port: ScoringPort = {
+      async commit() {
+        failed = true;
+        throw { code: 'permission-denied' };
+      },
+      async loadServer() {
+        if (failed) {
+          postFailLoads += 1;
+          if (postFailLoads === 2) throw { code: 'unavailable' };
+        }
+        return { match: snapshotOf(match), control: { ...control }, pending: false };
+      },
+      async loadTimelineFrom() {
+        return { events: events.map((event) => ({ ...event })), pending: false };
+      },
+      knownEvents: () => events,
+      async takeover() {},
+    };
+    const sender = senderFor(log, port);
+    await sender.flush();
+    const row = await log.get(goal.op);
+    expect(row?.state).toBe('sending');
+    expect(row?.rejectReason).toBeUndefined();
+  });
+
+  it('T6 第一次判成 locked 時 commit 後只讀一次伺服器，不進等待', async () => {
+    const log = new MemoryActionLog();
+    const goal = goalEntry('settle-t6-op-000001');
+    await log.put(goal);
+    const match = baseMatch({ status: 'finished' });
+    const events: ServerEvent[] = [];
+    const control: ServerControl = { uid: UID, sid: SID, takenAt: 1 };
+    let failed = false;
+    let postFailLoads = 0;
+    const port: ScoringPort = {
+      async commit() {
+        failed = true;
+        throw { code: 'permission-denied' };
+      },
+      async loadServer() {
+        if (failed) postFailLoads += 1;
+        return { match: snapshotOf(match), control: { ...control }, pending: false };
+      },
+      async loadTimelineFrom() {
+        return { events: events.map((event) => ({ ...event })), pending: false };
+      },
+      knownEvents: () => events,
+      async takeover() {},
+    };
+    const sender = senderFor(log, port);
+    await sender.flush();
+    expect(await log.get(goal.op)).toMatchObject({ state: 'rejected', rejectReason: 'locked' });
+    expect(postFailLoads).toBe(1);
+  });
+
+  it('T7 沒變時 timeline 讀取次數不增加，有變那圈才讀', async () => {
+    const log = new MemoryActionLog();
+    const goal = goalEntry('settle-t7-op-000001');
+    await log.put(goal);
+    const match = baseMatch();
+    const events: ServerEvent[] = [];
+    const self: ServerControl = { uid: UID, sid: SID, takenAt: 1 };
+    const other: ServerControl = { uid: 'other', sid: 'other-device-sid-00009', takenAt: 2 };
+    let failed = false;
+    let postFailLoads = 0;
+    let timelineAfterFail = 0;
+    const port: ScoringPort = {
+      async commit() {
+        failed = true;
+        throw { code: 'permission-denied' };
+      },
+      async loadServer() {
+        if (failed) postFailLoads += 1;
+        const control = failed && postFailLoads >= 4 ? other : self;
+        return { match: snapshotOf(match), control: { ...control }, pending: false };
+      },
+      async loadTimelineFrom() {
+        if (failed) timelineAfterFail += 1;
+        return { events: events.map((event) => ({ ...event })), pending: false };
+      },
+      knownEvents: () => events,
+      async takeover() {},
+    };
+    const sender = senderFor(log, port);
+    await sender.flush();
+    expect(await log.get(goal.op)).toMatchObject({ state: 'rejected', rejectReason: 'takenOver' });
+    expect(postFailLoads).toBe(4);
+    expect(timelineAfterFail).toBe(2);
   });
 });

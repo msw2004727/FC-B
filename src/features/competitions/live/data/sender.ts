@@ -18,6 +18,26 @@ import type {
 } from './types';
 
 /**
+ * 第 7 案：拒絕走寫入通道、別人的更新走監聽通道，各自到達。同文件有監聽時 getDoc 拿監聽手上的快照，
+ * 拒絕先到就讀到舊 rev（剛好 seq-1）而錯判 rules。判成 rules 時隔一下重讀再判，最多 4 次（約 1 秒）。
+ */
+export const RULES_SETTLE_TRIES = 4;
+export const RULES_SETTLE_MS = 250;
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => { setTimeout(resolve, ms); });
+}
+
+/** 第 7 案等待用：rev、resetRev、pending、control 都沒變時，分類與決策不會變（理由見設計書 §1.6）。 */
+function sameView(a: ServerRead, b: ServerRead): boolean {
+  return a.match.rev === b.match.rev
+    && a.match.resetRev === b.match.resetRev
+    && (a.pending === true) === (b.pending === true)
+    && (a.control?.uid ?? null) === (b.control?.uid ?? null)
+    && (a.control?.sid ?? null) === (b.control?.sid ?? null);
+}
+
+/**
  * S1：已取號就沿用原 seq。
  * 重置分界排在 S2 之前：伺服器 resetRev 比項目建立時的 baseResetRev 大，一律丟棄，不換號、不重送。
  * S2：只有 rev >= seq 且 e{seq} 不存在或 op 不是自己，才換新 seq。
@@ -121,6 +141,8 @@ export interface SenderOptions {
   now: () => number;
   /** 日誌被 sender 改過（applied、discarded、被拒、送出中）。工作階段據此重讀日誌並更新畫面（第 4 步 A F4）。 */
   onChange?: () => void;
+  /** 判成規則拒絕後每次重讀前等幾毫秒。省略為 RULES_SETTLE_MS。測試用。 */
+  settleMs?: number;
 }
 
 type Step = 'continue' | 'stop' | 'wait' | 'queued';
@@ -362,7 +384,7 @@ export class Sender {
       } catch {
         return 'queued';
       }
-      const decision = decideRetry(
+      let decision = decideRetry(
         { op: saved.op, seq, baseResetRev: saved.baseResetRev },
         looked,
         false,
@@ -379,13 +401,53 @@ export class Sender {
       // 等那筆結果出來（場次快照 pending 轉 false → 監聽觸發 flush）再分類（F2-5）。
       if (decision.kind === 'inflight') return 'queued';
       if (isOfflineError(err)) return 'queued';
-      const reason = classifyReject({
+      let reason = classifyReject({
         entrySeq: seq,
         localSid: sid,
         uid: this.options.uid,
         match: server.match,
         control: server.control,
       });
+      // 第 7 案（顧問 §3.889、§3.960）：判成 rules 先等監聽追上再判，連決策一起重算（只重分類不重算會沿用舊 rev 的決策）。
+      // 跟上一份比 rev、resetRev、pending、control uid／sid 都沒變就不重讀 timeline、不重算（不增讀取；理由見 §1.6）。
+      let prev = server;
+      for (let i = 0; reason === 'rules' && i < RULES_SETTLE_TRIES; i += 1) {
+        await sleep(this.options.settleMs ?? RULES_SETTLE_MS);
+        if (this.dead) return 'stop';
+        const again = await this.options.log.get(saved.op);
+        if (again?.state === 'discarded') return 'continue';
+        let fresh: ServerRead;
+        try {
+          fresh = await this.options.port.loadServer();
+        } catch {
+          return 'queued';
+        }
+        if (sameView(prev, fresh)) continue;
+        prev = fresh;
+        try {
+          looked = await this.look({ ...saved, seq }, fresh);
+        } catch {
+          return 'queued';
+        }
+        server = fresh;
+        decision = decideRetry({ op: saved.op, seq, baseResetRev: saved.baseResetRev }, looked, false);
+        if (decision.kind === 'discard') {
+          await this.markDiscarded(saved.op);
+          return 'continue';
+        }
+        if (decision.kind === 'applied') {
+          await this.markApplied(saved.op, decision.seq);
+          return 'continue';
+        }
+        if (decision.kind === 'inflight') return 'queued';
+        reason = classifyReject({
+          entrySeq: seq,
+          localSid: sid,
+          uid: this.options.uid,
+          match: server.match,
+          control: server.control,
+        });
+      }
       if (reason === 'conflict' && decision.kind === 'wait') {
         await this.patchOpen(saved.op, { state: 'pending', seq });
         return 'wait';
