@@ -262,8 +262,11 @@ describe('B 開機模組', () => {
     emit('auth:changed', { uid: 'u1' });
     await vi.waitFor(() => expect(w.calls).toContain('register'));
     emit('auth:changed', { uid: null });
-    await vi.waitFor(() => expect(sub.unsubscribed).toBe(true));
-    expect(readWebPushRecord()).toBeNull();
+    // 退訂旗標先變、清紀錄在之後的微任務：兩者一起等，不放寬斷言（BOOT-TEST-WAITFOR）
+    await vi.waitFor(() => {
+      expect(sub.unsubscribed).toBe(true);
+      expect(readWebPushRecord()).toBeNull();
+    });
     expect(w.calls).not.toContain('unregister');
     // 掛了 message 監聽（D1 (B)）
     expect((navigator.serviceWorker.addEventListener as ReturnType<typeof vi.fn>).mock.calls[0]![0]).toBe('message');
@@ -330,7 +333,10 @@ describe('B 開機模組', () => {
     expect(sub.unsubscribed).toBe(false);
     release();
     await pending;
-    await vi.waitFor(() => expect(sub.unsubscribed).toBe(true));
-    expect(readWebPushRecord()).toBeNull();
+    // 退訂旗標先變、清紀錄在之後的微任務：兩者一起等，不放寬斷言（BOOT-TEST-WAITFOR）
+    await vi.waitFor(() => {
+      expect(sub.unsubscribed).toBe(true);
+      expect(readWebPushRecord()).toBeNull();
+    });
   });
 });
