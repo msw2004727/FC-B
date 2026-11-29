@@ -2796,4 +2796,87 @@ describe('第 7 案：拒絕先到、監聽晚到', () => {
     expect(postFailLoads).toBe(4);
     expect(timelineAfterFail).toBe(2);
   });
+
+  function rulesPort(opts: {
+    match: ServerMatch;
+    onLoad?: (postFailLoads: number) => Promise<void> | void;
+    matchAt?: (postFailLoads: number) => ServerMatch;
+  }): { port: ScoringPort; loads: () => number; plans: BatchPlan[] } {
+    const control: ServerControl = { uid: UID, sid: SID, takenAt: 1 };
+    const plans: BatchPlan[] = [];
+    let failed = false;
+    let postFailLoads = 0;
+    const port: ScoringPort = {
+      async commit(plan) {
+        plans.push(plan);
+        failed = true;
+        throw { code: 'permission-denied' };
+      },
+      async loadServer() {
+        if (failed) {
+          postFailLoads += 1;
+          await opts.onLoad?.(postFailLoads);
+        }
+        const m = failed && opts.matchAt ? opts.matchAt(postFailLoads) : opts.match;
+        return { match: snapshotOf(m), control: { ...control }, pending: false };
+      },
+      async loadTimelineFrom() {
+        return { events: [], pending: false };
+      },
+      knownEvents: () => [],
+      async takeover() {},
+    };
+    return { port, loads: () => postFailLoads, plans };
+  }
+
+  it('T8 等待中日誌被標 discarded → 離開迴圈、不再重讀、不覆寫', async () => {
+    const log = new MemoryActionLog();
+    const goal = goalEntry('settle-t8-op-000001');
+    await log.put(goal);
+    const { port, loads, plans } = rulesPort({
+      match: baseMatch(),
+      onLoad: async (n) => {
+        if (n === 1) await log.patch(goal.op, { state: 'discarded', rejectReason: 'reset' });
+      },
+    });
+    const sender = senderFor(log, port);
+    await sender.flush();
+    expect(await log.get(goal.op)).toMatchObject({ state: 'discarded', rejectReason: 'reset' });
+    expect(loads()).toBe(1);
+    expect(plans).toHaveLength(1);
+  });
+
+  it('T9 等待中場次被重置（resetRev 變大）→ decideRetry 回 discard，標 discarded', async () => {
+    const log = new MemoryActionLog();
+    const goal = goalEntry('settle-t9-op-000001');
+    await log.put(goal);
+    const { port, loads, plans } = rulesPort({
+      match: baseMatch(),
+      matchAt: (n) => (n >= 2 ? baseMatch({ rev: 1, resetRev: 1 }) : baseMatch()),
+    });
+    const sender = senderFor(log, port);
+    await sender.flush();
+    expect(await log.get(goal.op)).toMatchObject({ state: 'discarded', rejectReason: 'reset' });
+    expect(loads()).toBe(2);
+    expect(plans).toHaveLength(1);
+  });
+
+  it('T10 最後一圈重讀時卸載 → 回 stop，不寫成 rules（P3-1）', async () => {
+    const log = new MemoryActionLog();
+    const goal = goalEntry('settle-t10-op-00001');
+    await log.put(goal);
+    let sender: Sender | null = null;
+    const { port, loads } = rulesPort({
+      match: baseMatch(),
+      onLoad: (n) => {
+        if (n === 1 + RULES_SETTLE_TRIES) sender?.stop();
+      },
+    });
+    sender = senderFor(log, port);
+    await sender.flush();
+    expect(loads()).toBe(1 + RULES_SETTLE_TRIES);
+    const row = await log.get(goal.op);
+    expect(row?.state).toBe('sending');
+    expect(row?.rejectReason).toBeUndefined();
+  });
 });

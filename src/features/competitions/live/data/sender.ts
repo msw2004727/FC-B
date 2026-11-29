@@ -422,6 +422,7 @@ export class Sender {
         } catch {
           return 'queued';
         }
+        if (this.dead) return 'stop';
         if (sameView(prev, fresh)) continue;
         prev = fresh;
         try {
@@ -429,6 +430,7 @@ export class Sender {
         } catch {
           return 'queued';
         }
+        if (this.dead) return 'stop';
         server = fresh;
         decision = decideRetry({ op: saved.op, seq, baseResetRev: saved.baseResetRev }, looked, false);
         if (decision.kind === 'discard') {
