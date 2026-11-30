@@ -52,6 +52,7 @@ import { useEventTemplates } from './event-form/use-event-templates';
 import { generateId } from '@/data/ids';
 import { useTeamOnlyPicker } from './event-form/use-team-only-picker';
 import type { EventFormAddonState } from './event-form/form-types';
+import { TEAM_ONLY_ERROR_TARGET, focusFormError, formErrorTarget } from './event-form/form-error-focus';
 
 /** 建立／編輯後交給頁面執行 A 的後續流程。 */
 export interface EventFormSavedResult {
@@ -454,6 +455,8 @@ export function EventFormModal({
             : t(validation.messageKey, validation.params),
           tone: 'error',
         });
+        // 站長 11-30：捲到並聚焦第一個出錯的欄位（錯在進階功能卡內時自動展開）。
+        focusFormError(panelRef.current, formErrorTarget(validation, stateForValidation));
         return;
       }
 
@@ -471,6 +474,7 @@ export function EventFormModal({
             message: lt(teamValidation.message, teamValidation.message),
             tone: 'error',
           });
+          focusFormError(panelRef.current, TEAM_ONLY_ERROR_TARGET);
           return;
         }
 
@@ -551,6 +555,7 @@ export function EventFormModal({
           && payloadForm.max < (existingForEdit.current ?? 0)
         ) {
           toast.show({ message: t('events.form.error.maxBelowConfirmed'), tone: 'error' });
+          focusFormError(panelRef.current, formErrorTarget({ messageKey: 'events.form.error.maxBelowConfirmed' }, current.formState));
           return;
         }
 

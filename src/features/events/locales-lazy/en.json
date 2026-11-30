@@ -1,0 +1,46 @@
+{
+  "form": {
+    "required": "Required",
+    "addon": {
+      "badge": "Extra",
+      "setCount": "{n} on"
+    },
+    "cities": {
+      "selected": "{n} cities selected"
+    },
+    "earlyBird": {
+      "paused": "Paused",
+      "onCanClose": "On, {cost} pts · can only turn off"
+    },
+    "desc": {
+      "regOpen": "Pick when sign-up opens; it opens on time.",
+      "fee": "Enter the fee per person; shown on the event page.",
+      "teamOnly": "Only members of chosen clubs can sign up.",
+      "gender": "Only the chosen gender can sign up; blank gender cannot.",
+      "private": "Hidden from lists; only people with the link can see it.",
+      "teamSplit": "Split players into 2–4 color teams at sign-up.",
+      "socialLinks": "Add group or page links to the event, up to 5.",
+      "gps": "Set map coordinates to appear on the nearby map."
+    },
+    "pay": {
+      "name": "Online payment",
+      "soon": "Coming soon",
+      "toggleLabel": "Online payment (coming soon)",
+      "listLabel": "Planned payment methods (coming soon)",
+      "itemLabel": "{name} (coming soon)",
+      "method": {
+        "linepay": "LINE Pay",
+        "card": "Card",
+        "bank": "Transfer",
+        "crypto": "Crypto",
+        "thirdparty": "E-wallet"
+      },
+      "info": {
+        "title": "Online payment (planned)",
+        "p1": "Once available, players can pay online when signing up, and hosts no longer need to reconcile each payment.",
+        "p2": "Planned: LINE Pay, credit card, bank transfer, crypto and third-party payment.",
+        "p3": "Not available yet. Actual methods and launch date will follow the official announcement."
+      }
+    }
+  }
+}

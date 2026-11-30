@@ -93,6 +93,7 @@ const sections: Record<string, () => JSX.Element | null> = {
         cover={{ previewUrl: '', onPickFile: noop }}
         location={{ statusText: '尚未設定地圖座標', statusState: 'empty', buttonText: '設定地圖座標', buttonDisabled: false, buttonLooksDisabled: false, summary: '', showClear: false, onOpenPicker: noop, onClear: noop }}
         delegates={{ chips: [], canManage: true, query: '', results: [], dropdownOpen: false, dropdownStatus: '', placeholder: '搜尋用戶...', inputDisabled: false, onQuery: noop, onFocus: noop, onPick: noop, onRemove: noop }}
+        addons={{ state: createDefaultFormState(), onPatch: noop, guardAddon: () => true, onReservedClick: noop, teamPicker: null, teamOnlyToggleDisabled: false }}
       />
     </Sec>
   ),

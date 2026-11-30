@@ -77,7 +77,7 @@ describe('EventFormAddons', () => {
       { id: 'ce-private-event', patch: { privateEvent: true } },
       { id: 'ce-team-split-enabled', patch: { teamSplitEnabled: true } },
       { id: 'ce-social-links-enabled', patch: { socialLinksEnabled: true, socialLinkInputs: [''] } },
-      { id: 'ce-early-bird-enabled', patch: { earlyBirdEnabled: true, earlyBirdCost: '10' } },
+      // 站長 11-30：早鳥報名鎖定不能打開，移到下方「早鳥鎖定」專用測試（開→關仍照這裡的規則：不問 guardAddon）。
       { id: 'ce-gps-enabled', patch: { gpsEnabled: true } },
     ];
 
@@ -220,24 +220,51 @@ describe('EventFormAddons', () => {
     expect(remove?.disabled).toBe(true);
   });
 
-  it('早鳥積分 blur 時夾到 10～500', () => {
-    const low = renderAddons(baseState({
-      earlyBirdEnabled: true,
-      earlyBirdCost: '5',
-    }));
-    const lowInput = low.container.querySelector<HTMLInputElement>('#ce-early-bird-cost');
-    expect(lowInput).not.toBeNull();
-    if (lowInput) fireEvent.blur(lowInput);
-    expect(low.onPatch).toHaveBeenCalledWith({ earlyBirdCost: '10' });
-    cleanup();
+  // 測試同步更新（站長 11-30 早鳥鎖定）：原「早鳥積分 blur 時夾到 10～500」——鎖定後積分欄不再顯示、不能改，
+  // 改驗「關著不能打開（不問 guardAddon、不寫入）」「開著可以關（不問 guardAddon、只寫 earlyBirdEnabled:false、積分原樣保留）」。
+  it('早鳥報名鎖定：關著的不能打開，不問 guardAddon、不寫入，畫面維持未勾', () => {
+    const rendered = renderAddons(baseState({ earlyBirdEnabled: false, earlyBirdCost: '10' }));
+    const input = rendered.container.querySelector<HTMLInputElement>('#ce-early-bird-enabled')!;
+    expect(input.disabled).toBe(true);
+    expect(input.checked).toBe(false);
+    const row = input.closest('.ce-early-bird-row')!;
+    expect(row.classList.contains('ce-locked-row')).toBe(true);
+    expect(row.getAttribute('aria-disabled')).toBe('true');
+    expect(row.querySelector('.ce-lock-icon svg')).not.toBeNull();
+    expect(rendered.container.querySelector('#ce-early-bird-label')?.textContent).toBe('暫停開放');
+    expect(input.getAttribute('aria-describedby')).toBe('ce-early-bird-label');
+    expect(rendered.container.querySelector('#ce-early-bird-cost')).toBeNull();
+    // 就算 change 送到（例如被程式改勾），也不打開。
+    input.checked = true;
+    fireEvent.change(input);
+    expect(rendered.guardAddon).not.toHaveBeenCalled();
+    expect(rendered.onPatch).not.toHaveBeenCalled();
+    expect(input.checked).toBe(false);
+  });
 
-    const high = renderAddons(baseState({
-      earlyBirdEnabled: true,
-      earlyBirdCost: '999',
-    }));
-    const highInput = high.container.querySelector<HTMLInputElement>('#ce-early-bird-cost');
-    expect(highInput).not.toBeNull();
-    if (highInput) fireEvent.blur(highInput);
-    expect(high.onPatch).toHaveBeenCalledWith({ earlyBirdCost: '500' });
+  it('早鳥報名鎖定：已開著的舊活動可以關，只寫 earlyBirdEnabled:false、積分不動、不問 guardAddon', () => {
+    const rendered = renderAddons(baseState({ earlyBirdEnabled: true, earlyBirdCost: '30' }));
+    const input = rendered.container.querySelector<HTMLInputElement>('#ce-early-bird-enabled')!;
+    expect(input.disabled).toBe(false);
+    expect(input.checked).toBe(true);
+    const row = input.closest('.ce-early-bird-row')!;
+    expect(row.classList.contains('ce-locked-row')).toBe(false);
+    expect(row.hasAttribute('aria-disabled')).toBe(false);
+    expect(rendered.container.querySelector('#ce-early-bird-label')?.textContent).toBe('已開啟 30 分・只能關閉');
+    expect(rendered.container.querySelector('#ce-early-bird-cost')).toBeNull();
+    input.checked = false;
+    fireEvent.change(input);
+    expect(rendered.guardAddon).not.toHaveBeenCalled();
+    expect(rendered.onPatch).toHaveBeenCalledTimes(1);
+    expect(rendered.onPatch).toHaveBeenCalledWith({ earlyBirdEnabled: false });
+
+    // 關掉之後（state 變成 false）就鎖住，不能再打開。
+    rendered.onPatch.mockClear();
+    rendered.rerender(<EventFormAddons {...rendered.props} state={baseState({ earlyBirdEnabled: false, earlyBirdCost: '30' })} />);
+    const after = rendered.container.querySelector<HTMLInputElement>('#ce-early-bird-enabled')!;
+    expect(after.disabled).toBe(true);
+    after.checked = true;
+    fireEvent.change(after);
+    expect(rendered.onPatch).not.toHaveBeenCalled();
   });
 });

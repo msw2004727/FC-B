@@ -473,10 +473,14 @@ describe('EventFormModal（1D）', () => {
     expect(screen.getByText('開啟 — 指定活動地區')).toBeTruthy();
     expect(screen.getByText('立即開放報名')).toBeTruthy();
     expect(screen.getByText('關閉 — 不限制年齡')).toBeTruthy();
-    expect(screen.getByText('* 必選，未選擇運動 / 場景標籤將無法儲存活動')).toBeTruthy();
-    expect(element('#ce-location-status').textContent).toBe('GPS功能未開啟');
-    expect(element<HTMLButtonElement>('#ce-location-btn').disabled).toBe(true);
-    expect(element('#ce-location-btn').textContent).toBe('設定地圖座標');
+    // 測試同步更新（站長 11-30 案 B）：運動欄長提示句拿掉，只留標題旁紅色「*必選」；
+    // GPS 沒開時地點下方的座標列（狀態字＋設定地圖座標鈕）整列不顯示，改驗不在畫面上且開關在進階卡、預設關。
+    expect(element('#ce-sport-picker').closest('.ce-row')?.querySelector('.required')?.textContent).toBe('*必選');
+    expect(screen.queryByText('* 必選，未選擇運動 / 場景標籤將無法儲存活動')).toBeNull();
+    expect(document.querySelector('#ce-location-status')).toBeNull();
+    expect(document.querySelector('#ce-location-btn')).toBeNull();
+    expect(element<HTMLInputElement>('#ce-gps-enabled').checked).toBe(false);
+    expect(element('#ce-value-section').contains(element('#ce-gps-enabled'))).toBe(true);
     expect(dialog.contains(screen.getByTestId('cover-cropper'))).toBe(false);
     expect(dialog.parentElement?.contains(screen.getByTestId('cover-cropper'))).toBe(true);
     expect(mocks.coverReset).toHaveBeenCalledWith({ image: '' });
@@ -1320,5 +1324,295 @@ describe('委託人真實 hook 的狀態文字（1D-4）', () => {
     act(() => result.current.view.onQuery(''));
     expect(result.current.view.dropdownStatus).toBe('');
     expect(result.current.view.dropdownOpen).toBe(false);
+  });
+});
+
+// 站長 11-30 表單重排（案 B）：只動畫面，欄位、驗證、送出資料都不變。
+// 「送出資料與改前相同」兩案的 inline 快照是在改版前的程式（3a7a9cf9）上跑出來再對新程式比對的；
+// 這兩案只用改前改後都有的 selector 與 fields 接線，改版前後都能跑。
+describe('站長 11-30 表單重排：送出資料不變、編輯不清資料', () => {
+  const NOW = Date.parse('2026-08-01T10:00:00+08:00');
+
+  function fields(): Parameters<typeof EventFormFields>[0] {
+    if (!mocks.fields) throw new Error('missing rendered fields');
+    return mocks.fields;
+  }
+
+  const OLD_FULL = {
+    ...EXISTING,
+    regOpenTime: '2026-08-10T20:00',
+    earlyBirdEnabled: true,
+    earlyBirdCost: 30,
+    feeEnabled: true,
+    fee: 150,
+    genderRestrictionEnabled: true,
+    allowedGender: '女',
+    privateEvent: true,
+    socialLinksEnabled: true,
+    socialLinks: [{ url: 'https://line.me/test' }],
+    lateCancelHours: 6,
+    teamReservationReleaseHours: 24,
+    teamReservationReleaseAuto: false,
+  } as unknown as EventDoc;
+
+  it('編輯舊活動不碰任何欄位就送出：早鳥、開放報名、年齡、費用等原樣送出（不被清掉）', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+    renderForm({ mode: 'edit', existing: OLD_FULL });
+    await submit();
+    await waitFor(() => expect(eventCreateMod.updateEventBasics).toHaveBeenCalledTimes(1));
+    const payload = vi.mocked(eventCreateMod.updateEventBasics).mock.calls[0]?.[1];
+    expect(payload).toMatchObject({
+      earlyBirdEnabled: true,
+      earlyBirdCost: 30,
+      regOpenTime: '2026-08-10T20:00',
+      minAge: 15,
+      feeEnabled: true,
+      fee: 150,
+    });
+    expect(payload).toMatchInlineSnapshot(`
+      {
+        "allowedGender": "女",
+        "cities": [
+          "台中市",
+        ],
+        "creatorName": "測試團主",
+        "creatorTeamId": null,
+        "creatorTeamIds": [],
+        "creatorTeamName": null,
+        "creatorTeamNames": [],
+        "dateVal": "2026-08-20",
+        "delegates": [],
+        "earlyBirdCost": 30,
+        "earlyBirdEnabled": true,
+        "earlyBirdPolicyVersion": 1,
+        "endTime": "12:00",
+        "fee": 150,
+        "feeEnabled": true,
+        "genderRestrictionEnabled": true,
+        "gpsEnabled": false,
+        "image": "",
+        "intensityLevel": "",
+        "lat": null,
+        "lateCancelHours": 6,
+        "lng": null,
+        "location": "台中市運動場",
+        "mapAddress": null,
+        "mapLocationConfirmed": false,
+        "mapLocationUpdatedAt": null,
+        "mapPickerEnabled": false,
+        "mapPlaceId": null,
+        "mapProvider": null,
+        "max": 30,
+        "minAge": 15,
+        "notes": "既有注意事項",
+        "privateEvent": true,
+        "regOpenTime": "2026-08-10T20:00",
+        "region": "中部",
+        "regionEnabled": true,
+        "socialLinks": [
+          {
+            "host": "line.me",
+            "label": "LINE",
+            "platform": "line",
+            "url": "https://line.me/test",
+          },
+        ],
+        "socialLinksEnabled": true,
+        "sportTag": "basketball",
+        "startTime": "10:00",
+        "teamOnly": false,
+        "teamReservationReleaseHours": 24,
+        "teamSplit": undefined,
+        "title": "既有活動名稱",
+        "type": "camp",
+      }
+    `);
+  });
+
+  it('建立：同樣輸入下送出的資料與改版前相同', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+    renderForm();
+    await fillCreate();
+    act(() => {
+      fields().onPatch({ regOpenEnabled: true, regOpenDate: '2099-12-20', regOpenClock: '20:00', ageLimitEnabled: true, minAge: '12' });
+    });
+    await submit();
+    await waitFor(() => expect(eventCreateMod.createEvent).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(eventCreateMod.createEvent).mock.calls[0]?.[0]).toMatchInlineSnapshot(`
+      {
+        "allowedGender": "",
+        "cities": [
+          "台中市",
+          "苗栗縣",
+          "彰化縣",
+          "南投縣",
+          "雲林縣",
+        ],
+        "creatorName": "測試團主",
+        "creatorTeamId": null,
+        "creatorTeamIds": [],
+        "creatorTeamName": null,
+        "creatorTeamNames": [],
+        "dateVal": "2099-12-31",
+        "delegates": [],
+        "earlyBirdCost": 0,
+        "earlyBirdEnabled": false,
+        "earlyBirdPolicyVersion": null,
+        "endTime": "16:00",
+        "fee": 0,
+        "feeEnabled": false,
+        "genderRestrictionEnabled": false,
+        "gpsEnabled": false,
+        "image": "",
+        "intensityLevel": "",
+        "lat": null,
+        "lateCancelHours": 2,
+        "lng": null,
+        "location": "大安森林公園",
+        "mapAddress": null,
+        "mapLocationConfirmed": false,
+        "mapLocationUpdatedAt": null,
+        "mapPickerEnabled": false,
+        "mapPlaceId": null,
+        "mapProvider": null,
+        "max": 20,
+        "minAge": 12,
+        "notes": "",
+        "privateEvent": false,
+        "regOpenTime": "2099-12-20T20:00",
+        "region": "中部",
+        "regionEnabled": true,
+        "socialLinks": [],
+        "socialLinksEnabled": false,
+        "sportTag": "football",
+        "startTime": "14:00",
+        "teamOnly": false,
+        "teamReservationReleaseHours": 12,
+        "teamSplit": undefined,
+        "title": "週六足球團",
+        "type": "play",
+      }
+    `);
+  });
+});
+
+describe('站長 11-30 表單重排：送出失敗聚焦、早鳥只能關、線上支付不寫欄位', () => {
+  const scrolled: Element[] = [];
+
+  beforeEach(() => {
+    scrolled.length = 0;
+    // jsdom 沒有 scrollIntoView；記錄被捲到的欄位。
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+      configurable: true,
+      value(this: HTMLElement) { scrolled.push(this); },
+    });
+  });
+
+  afterEach(() => {
+    delete (HTMLElement.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+  });
+
+  function fields(): Parameters<typeof EventFormFields>[0] {
+    if (!mocks.fields) throw new Error('missing rendered fields');
+    return mocks.fields;
+  }
+
+  it('必填錯誤：toast 照舊，並捲到、聚焦第一個出錯欄位（名稱 → 地點）', async () => {
+    renderForm();
+    await submit();
+    await waitFor(() => expect(mocks.toast).toHaveBeenLastCalledWith({ message: '請輸入活動名稱', tone: 'error' }));
+    expect(document.activeElement).toBe(element('#ce-title'));
+    expect(scrolled.at(-1)).toBe(element('#ce-title'));
+    expect((element('#ce-value-section') as HTMLDetailsElement).open).toBe(false);
+
+    await act(async () => {
+      fireEvent.input(element('#ce-title'), { target: { value: '週六足球團' } });
+    });
+    await submit();
+    await waitFor(() => expect(mocks.toast).toHaveBeenLastCalledWith({ message: t('events.form.error.locationRequired'), tone: 'error' }));
+    expect(document.activeElement).toBe(element('#ce-location'));
+    expect(scrolled.at(-1)).toBe(element('#ce-location'));
+    expect((element('#ce-value-section') as HTMLDetailsElement).open).toBe(false);
+    expect(eventCreateMod.createEvent).not.toHaveBeenCalled();
+  });
+
+  it('錯在進階功能卡內：自動展開卡片再聚焦（開放報名時間開著卻沒填日期）', async () => {
+    renderForm();
+    await fillCreate();
+    act(() => { fields().onPatch({ regOpenEnabled: true }); });
+    const details = element('#ce-value-section') as HTMLDetailsElement;
+    expect(details.open).toBe(false);
+    await submit();
+    await waitFor(() => expect(mocks.toast).toHaveBeenLastCalledWith({ message: t('events.form.error.regOpenIncomplete'), tone: 'error' }));
+    expect(details.open).toBe(true);
+    expect(document.activeElement).toBe(element('#ce-reg-open-date'));
+    expect(scrolled.at(-1)).toBe(element('#ce-reg-open-date'));
+    expect(eventCreateMod.createEvent).not.toHaveBeenCalled();
+  });
+
+  it('舊活動早鳥開著但開放報名時間已過：聚焦開放報名時間；主辦把早鳥關掉就能存，且不能再打開', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.parse('2026-08-15T10:00:00+08:00'));
+    const existing = {
+      ...EXISTING,
+      regOpenTime: '2026-08-10T20:00',
+      earlyBirdEnabled: true,
+      earlyBirdCost: 30,
+    } as unknown as EventDoc;
+    renderForm({ mode: 'edit', existing });
+    const toggle = element<HTMLInputElement>('#ce-early-bird-enabled');
+    expect(toggle.checked).toBe(true);
+    expect(toggle.disabled).toBe(false);
+
+    await submit();
+    await waitFor(() => expect(mocks.toast).toHaveBeenLastCalledWith({ message: '早鳥報名需搭配未來的開放報名時間', tone: 'error' }));
+    expect((element('#ce-value-section') as HTMLDetailsElement).open).toBe(true);
+    expect(document.activeElement).toBe(element('#ce-reg-open-date'));
+    expect(eventCreateMod.updateEventBasics).not.toHaveBeenCalled();
+
+    await act(async () => { fireEvent.click(toggle); });
+    expect(fields().state.earlyBirdEnabled).toBe(false);
+    expect(fields().state.earlyBirdCost).toBe('30');
+    expect(element<HTMLInputElement>('#ce-early-bird-enabled').disabled).toBe(true);
+    await act(async () => { fireEvent.click(element('#ce-early-bird-enabled')); });
+    expect(fields().state.earlyBirdEnabled).toBe(false);
+
+    await submit();
+    await waitFor(() => expect(eventCreateMod.updateEventBasics).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(eventCreateMod.updateEventBasics).mock.calls[0]?.[1]).toMatchObject({
+      earlyBirdEnabled: false,
+      regOpenTime: '2026-08-10T20:00',
+    });
+  });
+
+  it('線上支付預告卡：展開、看說明、碰開關都不改表單，送出資料與沒碰時相同', async () => {
+    const first = renderForm();
+    await fillCreate();
+    await submit();
+    await waitFor(() => expect(eventCreateMod.createEvent).toHaveBeenCalledTimes(1));
+    const before = vi.mocked(eventCreateMod.createEvent).mock.calls[0]?.[0];
+    first.unmount();
+
+    vi.mocked(eventCreateMod.createEvent).mockClear();
+    renderForm();
+    await fillCreate();
+    const stateBefore = { ...fields().state };
+    await act(async () => { fireEvent.click(element('#ce-pay-expand')); });
+    expect(element('#ce-pay-list').hidden).toBe(false);
+    for (const input of document.querySelectorAll<HTMLInputElement>('#ce-pay-teaser input[type="checkbox"]')) {
+      expect(input.disabled).toBe(true);
+      await act(async () => { fireEvent(input, new Event('change', { bubbles: true })); });
+    }
+    await act(async () => { fireEvent.click(element('#ce-pay-teaser .edu-info-btn')); });
+    // 本檔的 initLocale 依 jsdom 語系可能落在 en（字典替身只有繁中）；表單字典照語系載入，所以兩種都接受。
+    expect(document.querySelector('.edu-info-dialog-title')?.textContent).toMatch(/^(線上支付（規劃中）|Online payment \(planned\))$/);
+    expect(document.querySelectorAll('.edu-info-dialog-body p')).toHaveLength(3);
+    await act(async () => { fireEvent.click(element('.edu-info-dialog .primary-btn')); });
+    expect(fields().state).toEqual(stateBefore);
+    await submit();
+    await waitFor(() => expect(eventCreateMod.createEvent).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(eventCreateMod.createEvent).mock.calls[0]?.[0]).toEqual(before);
   });
 });

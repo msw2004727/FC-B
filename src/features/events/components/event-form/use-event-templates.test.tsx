@@ -178,6 +178,15 @@ function fieldsProps(
       results: [],
       onPick: vi.fn(),
     },
+    // 測試同步更新（站長 11-30 表單重排）：進階功能區改為必傳。
+    addons: {
+      state: createDefaultFormState(),
+      onPatch: vi.fn(),
+      guardAddon: vi.fn(() => true),
+      onReservedClick: vi.fn(),
+      teamPicker: null,
+      teamOnlyToggleDisabled: false,
+    },
     ...(templates ? { templates } : {}),
   } as unknown as EventFormFieldsProps;
 }
@@ -527,12 +536,31 @@ describe('useEventTemplates', () => {
 });
 
 describe('EventFormFields 範本 DOM', () => {
-  it.each(['create', 'edit'] as const)('%s 模式都有兩列、空清單及 A 文字', (mode) => {
-    const { container } = render(<EventFormFields {...fieldsProps(mode)} />);
+  // 測試同步更新（站長 11-30 案 B）：原「兩列、空清單顯示『尚無範本』」改為「沒有範本時不出現『從範本建立』列、
+  // 只留『儲存為範本』；有範本時兩列都在」，其餘 A 文字與樣式斷言照舊。
+  it.each(['create', 'edit'] as const)('%s 模式沒有範本時只有儲存列；有範本時兩列及 A 文字', (mode) => {
+    const empty = render(<EventFormFields {...fieldsProps(mode)} />);
+    expect(empty.container.querySelector('#ce-template-area')).toBeNull();
+    expect(screen.queryByText('從範本建立')).toBeNull();
+    expect(screen.queryByText('尚無範本')).toBeNull();
+    expect(screen.getByText('儲存為範本')).not.toBeNull();
+    expect(screen.getByPlaceholderText('範本名稱（例：週六友誼賽）')).not.toBeNull();
+    empty.unmount();
+
+    const view: EventTemplatesView = {
+      templates: [{ id: 'tpl_a', name: '週六夜踢' }],
+      loading: false,
+      onLoad: vi.fn(),
+      onDelete: vi.fn(),
+      saveName: '',
+      onSaveNameChange: vi.fn(),
+      onSave: vi.fn(),
+    };
+    const { container } = render(<EventFormFields {...fieldsProps(mode, view)} />);
 
     expect(container.querySelector('#ce-template-area')).not.toBeNull();
     expect(screen.getByText('從範本建立')).not.toBeNull();
-    expect(screen.getByText('尚無範本')).not.toBeNull();
+    expect(screen.getByText('週六夜踢')).not.toBeNull();
     expect(screen.getByText('儲存為範本')).not.toBeNull();
     expect(screen.getByRole('button', { name: '儲存' })).not.toBeNull();
 
@@ -602,7 +630,17 @@ describe('EventFormFields 範本 DOM', () => {
   });
 
   it('兩個問號分別開啟 template 與 saveTemplate 說明', () => {
-    const { container } = render(<EventFormFields {...fieldsProps('edit')} />);
+    // 測試同步更新（站長 11-30 案 B）：範本列只在有範本時出現，所以給一筆範本。
+    const view: EventTemplatesView = {
+      templates: [{ id: 'tpl_a', name: '週六夜踢' }],
+      loading: false,
+      onLoad: vi.fn(),
+      onDelete: vi.fn(),
+      saveName: '',
+      onSaveNameChange: vi.fn(),
+      onSave: vi.fn(),
+    };
+    const { container } = render(<EventFormFields {...fieldsProps('edit', view)} />);
     const templateInfo = container.querySelector('#ce-template-area .edu-info-btn');
     const saveInput = container.querySelector('#ce-template-name');
     const saveInfo = saveInput?.closest('.ce-row')?.querySelector('.edu-info-btn');
