@@ -38,3 +38,25 @@ export function isDefaultEventCoverUrl(url: unknown): boolean {
 export function listThumbSrc(url: string): string {
   return isDefaultEventCoverUrl(url) ? defaultCoverThumbUrl : url;
 }
+
+/**
+ * 列表縮圖候選（縮圖 B 案）：依序嘗試，前一個載入失敗才換下一個。
+ * - `main`：這個位置目前用的主圖（活動列表＝imageVariants.cover || image）。
+ * - 只有 `imageVariants.list` 是 https、而且 `imageVariants.listOf` 等於 main 時才放小圖在最前面；
+ *   別的路徑（課程轉活動、舊站編輯等）換了封面但沒換小圖時，listOf 對不上就不用，避免顯示舊圖。
+ * - 第二順位是 main（預設封面換 A 案打包小圖）；main 是空的就沒有候選。
+ */
+export function listThumbCandidates(main: string, imageVariants: unknown): string[] {
+  if (!main) return [];
+  const fallback = listThumbSrc(main);
+  if (!imageVariants || typeof imageVariants !== 'object') return [fallback];
+  const { list, listOf } = imageVariants as { list?: unknown; listOf?: unknown };
+  if (typeof list !== 'string' || typeof listOf !== 'string' || listOf !== main) return [fallback];
+  let isHttps = false;
+  try {
+    isHttps = new URL(list).protocol === 'https:';
+  } catch {
+    isHttps = false;
+  }
+  return isHttps ? [list, fallback] : [fallback];
+}

@@ -6,7 +6,7 @@ import { useT } from '@/i18n/i18n';
 import { buildCapacityTagModel } from '../../data/capacity-tag';
 import { actualConfirmedCount, type DetailEvent } from '../../data/detail-model';
 import { effectiveEventStatus } from '../../data/my-activities-model';
-import { listThumbSrc } from '../../data/default-cover-thumb';
+import { listThumbCandidates } from '../../data/default-cover-thumb';
 import { getEventParticipantStats } from '../../data/participant-stats';
 import { buildRegCapacityBar } from '../../data/reg-capacity-bar';
 import { SPORTS, eventSportTag, sportSymbol } from '../../data/sports';
@@ -14,6 +14,7 @@ import { timelineBarStyle } from '../../data/timeline-capacity-bar';
 import type { EventDoc, RegistrationDoc } from '../../data/types';
 import { getViewerEventRegState } from '../../data/viewer-reg-state';
 import { CapacityTag } from './CapacityTag';
+import { useListThumb } from './use-list-thumb';
 import './signup-a11y.css'; // 計量條讀屏人數用 .fcb-sr-only
 import './timeline-card-extra.css';
 
@@ -115,7 +116,6 @@ export function TimelineEventCard({
   onToggleFavorite,
 }: TimelineEventCardProps): JSX.Element {
   const t = useT();
-  const [failedImg, setFailedImg] = useState<string | null>(null);
   const [showPending, setShowPending] = useState(false);
   const [progress, setProgress] = useState(0);
   const [commentCount, setCommentCount] = useState(0);
@@ -230,7 +230,9 @@ export function TimelineEventCard({
     : { signedUp: false, onWaitlist: false };
 
   const rawImg = event.imageVariants?.cover || event.image || '';
-  const eventImage = rawImg && rawImg !== failedImg ? rawImg : '';
+  // 縮圖 B 案：小圖（listOf 對得上才用）→ 主圖（預設封面換 A 案小圖）→ 全部失敗才隱藏。
+  const thumb = useListThumb(listThumbCandidates(rawImg, event.imageVariants));
+  const eventImage = thumb.src;
 
   const stats = getEventParticipantStats(event, []);
   const time = (event.date || '').split(' ')[1] || '';
@@ -351,13 +353,13 @@ export function TimelineEventCard({
       {eventImage && (
         <div class="tl-event-thumb">
           <img
-            src={listThumbSrc(eventImage)}
+            src={eventImage}
             alt={event.title || ''}
             width={48}
             height={48}
             loading="lazy"
             decoding="async"
-            onError={() => setFailedImg(eventImage)}
+            onError={thumb.onError}
           />
         </div>
       )}

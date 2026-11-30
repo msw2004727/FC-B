@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_EVENT_COVER_URL } from './event-cover-upload';
-import { isDefaultEventCoverUrl, listThumbSrc } from './default-cover-thumb';
+import { isDefaultEventCoverUrl, listThumbCandidates, listThumbSrc } from './default-cover-thumb';
 
 describe('isDefaultEventCoverUrl：預設封面網址各種寫法', () => {
   it.each([
@@ -59,5 +59,37 @@ describe('listThumbSrc', () => {
     expect(thumb).toContain('default-cover-thumb');
     const other = 'https://firebasestorage.googleapis.com/v0/b/x/o/a.jpg';
     expect(listThumbSrc(other)).toBe(other);
+  });
+});
+
+describe('listThumbCandidates（縮圖 B 案）', () => {
+  const cover = 'https://firebasestorage.googleapis.com/v0/b/x/o/events%2Fce_1_cover_1?alt=media&token=a';
+  const list = 'https://firebasestorage.googleapis.com/v0/b/x/o/events%2Fce_1_list_1?alt=media&token=b';
+
+  it('list 是 https 且 listOf 等於主圖：小圖在前、主圖在後', () => {
+    expect(listThumbCandidates(cover, { cover, list, listOf: cover })).toEqual([list, cover]);
+  });
+
+  it('listOf 對不上主圖（別的路徑換了封面）：只用主圖', () => {
+    expect(listThumbCandidates(cover, { cover, list, listOf: 'https://example.com/old-cover' })).toEqual([cover]);
+    expect(listThumbCandidates(cover, { cover, list })).toEqual([cover]);
+  });
+
+  it('list 不是 https：只用主圖', () => {
+    for (const bad of ['http://example.com/l.webp', 'data:image/webp;base64,AA', 'javascript:alert(1)', 'list', '']) {
+      expect(listThumbCandidates(cover, { cover, list: bad, listOf: cover })).toEqual([cover]);
+    }
+    expect(listThumbCandidates(cover, { cover, list: 123, listOf: cover })).toEqual([cover]);
+  });
+
+  it('沒有 variants 或主圖為空', () => {
+    expect(listThumbCandidates(cover, undefined)).toEqual([cover]);
+    expect(listThumbCandidates(cover, null)).toEqual([cover]);
+    expect(listThumbCandidates('', { list, listOf: '' })).toEqual([]);
+  });
+
+  it('主圖是預設封面：第二順位換 A 案打包小圖', () => {
+    const [only] = listThumbCandidates(DEFAULT_EVENT_COVER_URL, undefined);
+    expect(only).toContain('default-cover-thumb');
   });
 });

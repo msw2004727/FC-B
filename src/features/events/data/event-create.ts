@@ -90,6 +90,10 @@ export interface TeamSplitPayload extends TeamSplitForm {
 export interface EventImageVariants {
   cover?: string;
   homeNext?: string;
+  /** 列表小圖（144×144，縮圖 B 案）；只有新站上傳封面時才有。 */
+  list?: string;
+  /** 產生 list 時的 cover 網址；讀取端只在它等於目前主圖時才用 list（別的路徑換了封面就自動失效）。 */
+  listOf?: string;
 }
 
 /**
@@ -413,6 +417,12 @@ function buildImageVariants(form: CreateEventForm): EventImageVariants | undefin
   const variants: EventImageVariants = {};
   if (form.imageVariants.cover) variants.cover = form.imageVariants.cover;
   if (form.imageVariants.homeNext) variants.homeNext = form.imageVariants.homeNext;
+  // 列表小圖只帶已上傳完成、且和這次 cover 配對的一組。
+  const { list, listOf } = form.imageVariants;
+  if (list?.startsWith('https://') && listOf && listOf === variants.cover) {
+    variants.list = list;
+    variants.listOf = listOf;
+  }
   return Object.keys(variants).length > 0 ? variants : undefined;
 }
 

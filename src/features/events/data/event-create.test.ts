@@ -412,6 +412,30 @@ describe('卡 3B：createEventsBatch', () => {
       .toBeLessThan(Math.min(...txGetMock.mock.invocationCallOrder));
   });
 
+  it('縮圖 B 案：每場各自寫入自己的 list／listOf', async () => {
+    coverMocks.uploadEventImageVariants.mockImplementation(async (id: string) => ({
+      cover: `https://example.com/events/${id}_cover`,
+      list: `https://example.com/events/${id}_list`,
+      listOf: `https://example.com/events/${id}_cover`,
+    }));
+    const forms = batchForms().map(form => ({
+      ...form,
+      image: '',
+      imageVariants: { cover: 'data:image/webp;base64,cover' },
+    }));
+    await createEventsBatch(forms, batchContext(), batchIds(), 'batch_fixed');
+    batchIds().forEach((id, index) => {
+      expect(writtenPayload(index)).toMatchObject({
+        image: `https://example.com/events/${id}_cover`,
+        imageVariants: {
+          cover: `https://example.com/events/${id}_cover`,
+          list: `https://example.com/events/${id}_list`,
+          listOf: `https://example.com/events/${id}_cover`,
+        },
+      });
+    });
+  });
+
   it('無 variants 的 data URL 沿用單場上傳函式與各自路徑', async () => {
     const forms = batchForms().map(form => ({ ...form, image: 'data:image/png;base64,cover' }));
     await createEventsBatch(forms, batchContext(), batchIds(), 'batch_fixed');
@@ -1433,6 +1457,79 @@ describe('1C-3：照 A 的封面 I/O 與資料修正', () => {
     expect(result.updates).not.toHaveProperty('image');
     expect(result.updates).not.toHaveProperty('imageVariants');
     expect(updateDocMock.mock.calls[0]?.[1]).not.toHaveProperty('image');
+  });
+
+  it('縮圖 B 案：建立寫入 list／listOf；listOf 對不上 cover 或 list 不是 https 時不寫小圖', async () => {
+    coverMocks.uploadEventImageVariants.mockResolvedValueOnce({
+      cover: 'https://example.com/cover-new',
+      homeNext: 'https://example.com/next-new',
+      list: 'https://example.com/list-new',
+      listOf: 'https://example.com/cover-new',
+    });
+    const variants = { cover: 'data:image/webp;base64,COVER', homeNext: 'data:image/webp;base64,NEXT' };
+    const ok = await createEvent(buildForm({ image: variants.cover, imageVariants: variants }), buildCtx(), 'ce_public');
+    expect(ok.payload.imageVariants).toEqual({
+      cover: 'https://example.com/cover-new',
+      homeNext: 'https://example.com/next-new',
+      list: 'https://example.com/list-new',
+      listOf: 'https://example.com/cover-new',
+    });
+    expect(txSetMock.mock.calls[0]?.[1]).toMatchObject({
+      imageVariants: { list: 'https://example.com/list-new', listOf: 'https://example.com/cover-new' },
+    });
+
+    coverMocks.uploadEventImageVariants.mockResolvedValueOnce({
+      cover: 'https://example.com/cover-new',
+      list: 'https://example.com/list-new',
+      listOf: 'https://example.com/other-cover',
+    });
+    const mismatch = await createEvent(buildForm({ image: variants.cover, imageVariants: variants }), buildCtx(), 'ce_public');
+    expect(mismatch.payload.imageVariants).toEqual({ cover: 'https://example.com/cover-new' });
+
+    coverMocks.uploadEventImageVariants.mockResolvedValueOnce({
+      cover: 'https://example.com/cover-new',
+      list: 'data:image/webp;base64,THUMB',
+      listOf: 'https://example.com/cover-new',
+    });
+    const notHttps = await createEvent(buildForm({ image: variants.cover, imageVariants: variants }), buildCtx(), 'ce_public');
+    expect(notHttps.payload.imageVariants).toEqual({ cover: 'https://example.com/cover-new' });
+  });
+
+  it('縮圖 B 案：編輯重新裁圖時整組 imageVariants（含 list／listOf）一起換新', async () => {
+    coverMocks.uploadEventImageVariants.mockResolvedValue({
+      cover: 'https://example.com/edited-cover',
+      homeNext: 'https://example.com/edited-next',
+      list: 'https://example.com/edited-list',
+      listOf: 'https://example.com/edited-cover',
+    });
+    const result = await updateEventBasics(existing, buildForm({
+      image: 'data:image/png;base64,COVER',
+      imageVariants: { cover: 'data:image/png;base64,COVER', homeNext: 'data:image/png;base64,NEXT' },
+    }), buildCtx());
+    const expected = {
+      cover: 'https://example.com/edited-cover',
+      homeNext: 'https://example.com/edited-next',
+      list: 'https://example.com/edited-list',
+      listOf: 'https://example.com/edited-cover',
+    };
+    expect(result.updates.imageVariants).toEqual(expected);
+    expect(result.updates.image).toBe('https://example.com/edited-cover');
+    expect(updateDocMock.mock.calls[0]?.[1]).toMatchObject({ imageVariants: expected });
+  });
+
+  it('縮圖 B 案：編輯沒有重新裁圖時不寫 imageVariants（既有 list／listOf 不被清掉）', async () => {
+    coverMocks.uploadEventImageVariants.mockImplementation(
+      (await vi.importActual<typeof import('./event-cover-upload')>('./event-cover-upload')).uploadEventImageVariants,
+    );
+    const result = await updateEventBasics(existing, buildForm({
+      image: 'https://example.com/existing-cover',
+      imageVariants: undefined,
+    }), buildCtx());
+    expect(result.updates).not.toHaveProperty('imageVariants');
+    expect(result.updates.image).toBe('https://example.com/existing-cover');
+    const written = updateDocMock.mock.calls[0]?.[1] as Record<string, unknown>;
+    expect(written).not.toHaveProperty('imageVariants');
+    expect(written.image).toBe('https://example.com/existing-cover');
   });
 
   it('編輯空封面不套預設封面', async () => {
