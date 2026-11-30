@@ -178,6 +178,8 @@ describe('活動備註對話框', () => {
     });
     const save = screen.getByRole<HTMLButtonElement>('button', { name: '儲存' });
     expect(save.disabled).toBe(true);
+    expect(save.getAttribute('aria-busy')).toBe('true');
+    expect(save.querySelector('.busy-spinner')).not.toBeNull();
     fireEvent.click(save);
     expect(props.onCancel).not.toHaveBeenCalled();
     expect(props.onSave).not.toHaveBeenCalled();

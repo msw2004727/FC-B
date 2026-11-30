@@ -1078,6 +1078,26 @@ describe('TeamDetailPage (Legacy V2)', () => {
     );
   });
 
+  it('退出送出中：確認後退出圖示換成轉圈、aria-busy，完成後恢復', async () => {
+    vi.mocked(useViewer).mockReturnValue(viewer('u1', ['club']));
+    let release: () => void = () => undefined;
+    vi.mocked(leaveTeam).mockImplementation(() => new Promise((resolve) => {
+      release = () => resolve({ stillStaff: false });
+    }));
+    render(<TeamDetailPage />);
+    await screen.findByText('測試俱樂部');
+    const leave = screen.getByRole('button', { name: '退出俱樂部' }) as HTMLButtonElement;
+    fireEvent.click(leave);
+    await waitFor(() => expect(leaveTeam).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(leave.getAttribute('aria-busy')).toBe('true'));
+    expect(leave.disabled).toBe(true);
+    expect(leave.querySelector('.busy-spinner--current')).not.toBeNull();
+    fireEvent.click(leave);
+    expect(leaveTeam).toHaveBeenCalledTimes(1);
+    await act(async () => { release(); });
+    await waitFor(() => expect(screen.queryByRole('button', { name: '退出俱樂部' })?.getAttribute('aria-busy') ?? null).toBeNull());
+  });
+
   // 測試同步更新（C1）：拿掉「尚未開放」的分享鈕，改成所有人都能按的「複製連結」（網址同邀請 QR）。
   it('lets a non-member copy the club link and respects invite disabled rule', async () => {
     const toastSpy = vi.spyOn(toast, 'show');
@@ -1395,6 +1415,9 @@ describe('TeamDetailPage (Legacy V2)', () => {
     expect(avatar.disabled).toBe(true);
     expect(cover.getAttribute('aria-busy')).toBe('true');
     expect(avatar.getAttribute('aria-busy')).toBeNull();
+    // 上傳中的那顆相機鈕換成 current 色轉圈，另一顆維持相機圖示
+    expect(cover.querySelector('.busy-spinner--current')).not.toBeNull();
+    expect(avatar.querySelector('.busy-spinner')).toBeNull();
   });
 
   it('opens a local invite QR dialog for the captain without fetching', async () => {

@@ -3,6 +3,7 @@ import { SHOW_EXP } from '@/core/exp-display';
 import { useT } from '@/i18n/i18n';
 import { SPORTS } from '@/features/events/data/sports';
 import { ActionRingButton, useActionRingControl, type ActionRingControl } from '@/ui/action-ring';
+import { BusySpinner } from '@/ui/BusySpinner';
 import type { ClubViewer, TeamDoc, TeamPrimaryAction } from '../../data/types';
 import { canShowInviteQr } from '../../club-policy';
 import { isUserCapabilityTeam } from '../../data/team-source';
@@ -171,6 +172,8 @@ export interface TeamDetailV2HeaderProps {
   joinRing?: ActionRingControl;
   onJoined: () => void;
   onJoinPending: () => void;
+  /** 退出俱樂部送出中：退出圖示換成轉圈 */
+  leaving?: boolean;
   onLeave: () => void;
   onSelectTab: (tab: V2TabKey) => void;
 }
@@ -201,6 +204,7 @@ export function TeamDetailV2Header({
   joinRing,
   onJoined,
   onJoinPending,
+  leaving = false,
   onLeave,
   onSelectTab,
 }: TeamDetailV2HeaderProps): JSX.Element {
@@ -290,7 +294,7 @@ export function TeamDetailV2Header({
             disabled={imageBusyKind !== null}
             aria-busy={imageBusyKind === 'cover' ? 'true' : undefined}
           >
-            <SvgIcon name="camera" />
+            {imageBusyKind === 'cover' ? <BusySpinner tone="current" /> : <SvgIcon name="camera" />}
           </button>
         )}
         <div class="td-v2-hero-inner">
@@ -315,7 +319,7 @@ export function TeamDetailV2Header({
                 disabled={imageBusyKind !== null}
                 aria-busy={imageBusyKind === 'avatar' ? 'true' : undefined}
               >
-                <SvgIcon name="camera" />
+                {imageBusyKind === 'avatar' ? <BusySpinner tone="current" /> : <SvgIcon name="camera" />}
               </button>
             )}
           </div>
@@ -431,9 +435,10 @@ export function TeamDetailV2Header({
             aria-label="退出俱樂部"
             title="退出俱樂部"
             disabled={busy}
+            aria-busy={leaving ? 'true' : undefined}
             onClick={onLeave}
           >
-            <SvgIcon name="leave" />
+            {leaving ? <BusySpinner tone="current" /> : <SvgIcon name="leave" />}
           </button>
         )}
       </div>

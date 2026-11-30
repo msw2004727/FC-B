@@ -218,6 +218,8 @@ function TeamDetailContent({
   const [pickedTab, setPickedTab] = useState<V2TabKey | null>(null);
   const shellRef = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
+  // 退出俱樂部送出中（確認後才設）：只讓退出圖示鈕轉圈，其他鈕照舊由 busy 停用
+  const [leaving, setLeaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [inviteOpen, setInviteOpen] = useState(false);
   // 單一狀態確保設定與基本資料表單不會同時掛載。
@@ -773,6 +775,7 @@ function TeamDetailContent({
       if (!confirmed || !alive.current) return;
 
       const self: TeamMember = { uid, displayName: viewer.displayName ?? '' };
+      setLeaving(true);
       await leaveTeam({ team, self });
       clearPendingJoin(teamId, uid);
       // 退出成功：撤掉會員時期讀到的快取（MiMo P2-1）。
@@ -787,7 +790,10 @@ function TeamDetailContent({
       toast.show({ message: '退出俱樂部失敗，請重試', tone: 'error' });
     } finally {
       actionLock.current = false;
-      if (alive.current) setBusy(false);
+      if (alive.current) {
+        setLeaving(false);
+        setBusy(false);
+      }
     }
   }
 
@@ -871,6 +877,7 @@ function TeamDetailContent({
               joinRing={joinRing}
               onJoined={handleJoined}
               onJoinPending={handleJoinPending}
+              leaving={leaving}
               onLeave={() => {
                 void handleLeave();
               }}

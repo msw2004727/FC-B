@@ -11,6 +11,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 
 import { useT } from '@/i18n/i18n';
 import { appConfirm } from '@/ui/AppConfirm';
+import { BusySpinner } from '@/ui/BusySpinner';
 import { toast } from '@/ui/Toast';
 
 import {
@@ -141,8 +142,10 @@ export function TeamTransferSection(props: TeamTransferSectionProps): JSX.Elemen
           type="button"
           class="outline-btn td-transfer-btn"
           disabled={controlsDisabled || !target}
+          aria-busy={busy ? 'true' : undefined}
           onClick={() => { void handleTransfer(); }}
         >
+          {busy ? <BusySpinner tone="current" class="busy-spinner--gap" /> : null}
           {busy ? t('clubs.transfer.busy') : title}
         </button>
       </div>

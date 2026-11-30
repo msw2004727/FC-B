@@ -2,6 +2,7 @@ import { Fragment, type JSX } from 'preact';
 import { lt } from '@/i18n/i18n';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { appConfirm } from '@/ui/AppConfirm';
+import { BusySpinner } from '@/ui/BusySpinner';
 import { toast } from '@/ui/Toast';
 import { UserTag } from '@/ui/UserTag';
 import { isTeamDetailSectionVisible } from '../../data/team-detail-model';
@@ -119,6 +120,8 @@ export function LegacyTeamMembersCard({
   const [editMode, setEditMode] = useState(false);
   const [dialog, setDialog] = useState<MemberDialog | null>(null);
   const [busy, setBusy] = useState(false);
+  // 剔除送出中的那一列：只讓該列垃圾桶轉圈（busy 與備註／賽事／升降共用，只負責停用）
+  const [kickingUid, setKickingUid] = useState<string | null>(null);
   const alive = useRef(false);
   const actionLock = useRef(false);
   const contextVersion = useRef(0);
@@ -301,6 +304,7 @@ export function LegacyTeamMembersCard({
       if (!(await appConfirm(`確定要剔除「${memberName}」？`))) return;
       if (!isCurrent()) return;
       setBusy(true);
+      setKickingUid(row.uid);
       const result = await kickTeamMember({ team, viewer, targetUid: row.uid });
       if (!isCurrent()) return;
       if (!result.ok) {
@@ -319,7 +323,10 @@ export function LegacyTeamMembersCard({
       if (isCurrent()) toast.show({ message: getKickErrorMessage(error), tone: 'error' });
     } finally {
       actionLock.current = false;
-      if (alive.current) setBusy(false);
+      if (alive.current) {
+        setKickingUid(null);
+        setBusy(false);
+      }
     }
   };
 
@@ -672,12 +679,13 @@ export function LegacyTeamMembersCard({
                               title="剔除成員"
                               aria-label="剔除成員"
                               disabled={busy}
+                              aria-busy={kickingUid === row.uid ? 'true' : undefined}
                               onClick={(event) => {
                                 event.stopPropagation();
                                 void kickRow(row);
                               }}
                             >
-                              {renderTrashSvgIcon()}
+                              {kickingUid === row.uid ? <BusySpinner tone="current" /> : renderTrashSvgIcon()}
                               <span class="td-mm-sr-only">剔除</span>
                             </button>
                           </span>

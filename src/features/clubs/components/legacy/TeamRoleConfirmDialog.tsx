@@ -13,10 +13,11 @@ import { useLayoutEffect, useRef } from 'preact/hooks';
 
 import { pushOverlay } from '@/core/overlay-back';
 import { lockBody } from '@/ui/Modal';
+import { BusySpinner } from '@/ui/BusySpinner';
 
 import type { MemberRoleTarget } from '../../club-policy';
 import { getRoleChangeLabels } from './member-management-actions';
-// 送出中轉圈用 tc-loading-spin（同 TeamFormModal 的引入方式）
+// 原為送出中轉圈引入 tc-loading-spin；轉圈已改用共用 BusySpinner，引入保留以免影響既有樣式
 import '../../legacy/team.css';
 
 export interface TeamRoleConfirmDialogProps {
@@ -179,13 +180,7 @@ export function TeamRoleConfirmDialog(props: TeamRoleConfirmDialogProps): JSX.El
               }}
             >
               {/* 送出中照活動報名鈕的白色小轉圈（14px、2px 邊、.7s） */}
-              {busy ? (
-                <span
-                  class="td-role-confirm-spinner"
-                  style="width:14px;height:14px;border:2px solid rgba(255,255,255,.38);border-top-color:#fff;border-radius:50%;animation:tc-loading-spin .7s linear infinite;display:inline-block;flex:0 0 auto"
-                  aria-hidden="true"
-                />
-              ) : null}
+              {busy ? <BusySpinner class="td-role-confirm-spinner" /> : null}
               <span>{busy ? '處理中' : `確認${actionText}`}</span>
             </button>
           </div>

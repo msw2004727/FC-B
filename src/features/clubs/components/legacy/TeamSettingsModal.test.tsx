@@ -1069,6 +1069,8 @@ describe('T-090d 擁有者刪除鈕', () => {
     overlayMock.mockReturnValue(releaseBack);
     setup(makeTeam({ createdVia: 'user_capability' }), { onDeleteTeam: vi.fn(), deleting: true });
     expect(screen.getByRole('button', { name: '刪除中...' }).hasAttribute('disabled')).toBe(true);
+    expect(screen.getByRole('button', { name: '刪除中...' }).getAttribute('aria-busy')).toBe('true');
+    expect(screen.getByRole('button', { name: '刪除中...' }).querySelector('.busy-spinner--current')).not.toBeNull();
   });
 });
 
