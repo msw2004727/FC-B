@@ -382,9 +382,13 @@ export function ScorePad(props: ScorePadProps): JSX.Element {
   // 接手送出中（等伺服器 takeover）：入口鈕轉圈、擋重入；ref 擋重繪前的連點。
   const [takingOver, setTakingOver] = useState(false);
   const takingOverRef = useRef(false);
+  // 送出中看到入口鈕收起＝本機已換手（離線時靠本機快照）。之後被搶走或被拒入口鈕重出現：不轉圈、停用到這次接手結束，仍不重入（TAKEOVER-OFFLINE）。
+  const takeoverLandedRef = useRef(false);
+  if (takingOverRef.current && !takeoverOffered) takeoverLandedRef.current = true;
   async function runTakeover(): Promise<void> {
     if (takingOverRef.current) return;
     takingOverRef.current = true;
+    takeoverLandedRef.current = false;
     setTakingOver(true);
     try {
       await props.onTakeover?.();
@@ -393,6 +397,7 @@ export function ScorePad(props: ScorePadProps): JSX.Element {
       reportClientError('scorepad-takeover', err);
     } finally {
       takingOverRef.current = false;
+      takeoverLandedRef.current = false;
       setTakingOver(false);
     }
   }
@@ -985,7 +990,11 @@ export function ScorePad(props: ScorePadProps): JSX.Element {
       {props.topBanner ? <p class="s4-banner s4-banner--block" role="status">{props.topBanner}</p> : null}
       {reserved ? <p class="s4-banner s4-banner--block" role="status">{LIVE_COPY.atCap}</p> : null}
       {takeoverOffered ? (
-        <Button disabled={readerOff} loading={takingOver} onClick={() => { if (!takingOverRef.current) setTakeoverOpen(true); }}>
+        <Button
+          disabled={readerOff || (takingOver && takeoverLandedRef.current)}
+          loading={takingOver && !takeoverLandedRef.current}
+          loadingText={link.online ? undefined : LIVE_COPY.takeoverWaiting}
+          onClick={() => { if (!takingOverRef.current) setTakeoverOpen(true); }}>
           {/* 沒有任何裝置在記：入口鈕與框內確認鈕同一句「開始記分」（顧問 §3.791 第 7a 題）。 */}
           {props.takeoverFree ? LIVE_COPY.takeoverFreeAction : props.takeoverSelf ? LIVE_COPY.takeoverAction : LIVE_COPY.takeoverEntry}
         </Button>

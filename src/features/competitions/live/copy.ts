@@ -57,6 +57,7 @@ export const LIVE_COPY = {
   takeoverFreeNote: '這支裝置會成為這場的記分裝置',
   takeoverFreeAction: '開始記分',
   takeoverEntry: '其他裝置記分中',
+  takeoverWaiting: '等待連線，恢復後自動完成',
   offlineUnstored: '離線紀錄無法保存，斷網時記的動作重整後會消失',
   wakeLock: '請關閉手機自動鎖定',
   liveBadge: '即時',

@@ -62,4 +62,60 @@ describe('接手記分：送出中入口鈕轉圈、防重入', () => {
     // 失敗要進錯誤紀錄（原本 void 呼叫時由 unhandledrejection 上報）。
     expect(reportClientError).toHaveBeenCalledWith('scorepad-takeover', expect.any(Error));
   });
+
+  // TAKEOVER-OFFLINE：離線時入口鈕說明在等連線；本機已換手後被搶走，入口鈕不卡轉圈但仍不能重送。
+  it('離線中按接手：入口鈕顯示等待連線、不轉圈、不能再送；恢復連線改轉圈，完成後恢復', async () => {
+    let release: () => void = () => undefined;
+    const takeover = vi.fn(() => new Promise<void>((resolve) => { release = resolve; }));
+    const offline = { ...S4_SCENE_TAKEOVER, link: { ...S4_SCENE_TAKEOVER.link, online: false } };
+    const { rerender } = render(<ScorePad {...offline} onTakeover={takeover} />);
+    confirmTakeover();
+    const waiting = screen.getByRole('button', { name: LIVE_COPY.takeoverWaiting });
+    expect(waiting.getAttribute('aria-disabled')).toBe('true');
+    expect(waiting.querySelector('.ui-button__spinner')).toBeNull();
+    fireEvent.click(waiting);
+    expect(screen.queryByText(LIVE_COPY.takeoverTitle)).toBeNull();
+    expect(takeover).toHaveBeenCalledTimes(1);
+    rerender(<ScorePad {...S4_SCENE_TAKEOVER} onTakeover={takeover} />);
+    expect(screen.queryByRole('button', { name: LIVE_COPY.takeoverWaiting })).toBeNull();
+    expect(entry().querySelector('.ui-button__spinner')).not.toBeNull();
+    await act(async () => { release(); });
+    expect(entry().getAttribute('aria-disabled')).toBeNull();
+    confirmTakeover();
+    expect(takeover).toHaveBeenCalledTimes(2);
+  });
+
+  it('離線中接手失敗：入口鈕恢復原字可按', async () => {
+    let fail: (err: Error) => void = () => undefined;
+    const takeover = vi.fn(() => new Promise<void>((_resolve, reject) => { fail = reject; }));
+    const offline = { ...S4_SCENE_TAKEOVER, link: { ...S4_SCENE_TAKEOVER.link, online: false } };
+    render(<ScorePad {...offline} onTakeover={takeover} />);
+    confirmTakeover();
+    expect(screen.getByRole('button', { name: LIVE_COPY.takeoverWaiting })).toBeTruthy();
+    await act(async () => { fail(new Error('rules')); });
+    expect(entry().getAttribute('aria-disabled')).toBeNull();
+    confirmTakeover();
+    expect(takeover).toHaveBeenCalledTimes(2);
+  });
+
+  it('已換手（入口鈕收起）後被別台搶走：入口鈕重出現不轉圈、停用不能重送；這次接手結束後才可按', async () => {
+    let release: () => void = () => undefined;
+    const takeover = vi.fn(() => new Promise<void>((resolve) => { release = resolve; }));
+    const { rerender } = render(<ScorePad {...S4_SCENE_TAKEOVER} onTakeover={takeover} />);
+    confirmTakeover();
+    rerender(<ScorePad {...S4_SCENE_TAKEOVER} takeoverOffered={false} onTakeover={takeover} />);
+    expect(screen.queryByRole('button', { name: LIVE_COPY.takeoverEntry })).toBeNull();
+    rerender(<ScorePad {...S4_SCENE_TAKEOVER} onTakeover={takeover} />);
+    expect(entry().querySelector('.ui-button__spinner')).toBeNull();
+    expect(entry().getAttribute('aria-busy')).toBeNull();
+    expect(entry().getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(entry());
+    expect(screen.queryByText(LIVE_COPY.takeoverTitle)).toBeNull();
+    expect(takeover).toHaveBeenCalledTimes(1);
+    await act(async () => { release(); });
+    expect(entry().getAttribute('aria-disabled')).toBeNull();
+    confirmTakeover();
+    expect(takeover).toHaveBeenCalledTimes(2);
+    expect(entry().querySelector('.ui-button__spinner')).not.toBeNull();
+  });
 });

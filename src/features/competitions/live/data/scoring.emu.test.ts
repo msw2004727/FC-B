@@ -1094,4 +1094,23 @@ describe.skipIf(!EMU)('記分模擬器', { timeout: 60000 }, () => {
     expect(events.find((event) => Number(event.seq) === 4)).toMatchObject({ type: 'card', cardType: 'second_yellow', refSeq: 1, matchSecond: 70 });
     expect(await readDoc(`competitions/${CID}/matches/${MT}/cardLinks/1`)).toMatchObject({ seq: 4 });
   });
+
+  // TAKEOVER-OFFLINE：離線接手時伺服器寫入要等連線才完成，但本機快照（latency compensation）會先換手，入口鈕先收起、記分板可用。
+  it('26. 被別台接手後離線再接手：本機先換手收起入口鈕，接手 Promise 等到恢復連線才完成', async () => {
+    const live = await startLive('s26');
+    const other = await startLive('s26b', { sids: memorySidStore() });
+    expect((await other.session.getState().actions.takeover()).status).toBe('applied');
+    await waitUntil('本機看到被接手', () => scorePadPropsFrom(live.session.getState(), Date.now()).takeoverOffered, 200);
+    await goOffline(live);
+    let settled = false;
+    const pending = live.session.getState().actions.takeover().finally(() => { settled = true; });
+    await waitUntil('離線時本機快照已換手', () => !scorePadPropsFrom(live.session.getState(), Date.now()).takeoverOffered, 200);
+    await new Promise((resolve) => { setTimeout(resolve, 300); });
+    expect(settled).toBe(false);
+    await goOnline(live);
+    expect((await pending).status).toBe('applied');
+    const control = await readDoc(`competitions/${CID}/matches/${MT}/control/scorer`);
+    expect(control?.sid).toBe(live.session.getState().control.localSid);
+    expect(scorePadPropsFrom(live.session.getState(), Date.now()).takeoverOffered).toBe(false);
+  });
 });
