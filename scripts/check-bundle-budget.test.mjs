@@ -8,6 +8,7 @@ import {
   BASELINE,
   DEFAULT_LIMIT_BYTES,
   DEFAULT_PRELOAD_SUM_LIMIT_BYTES,
+  GROWTH_WARN_BYTES,
   exceedsBudget,
   gzipByteLength,
   inspectHomeBundle,
@@ -134,14 +135,14 @@ describe('check-bundle-budget', () => {
     }
   });
 
-  it('上限以 1000 bytes 為 1KB，入口預設 60024；合計預設 123904', () => {
+  it('上限以 1000 bytes 為 1KB，入口預設 60024；合計固定硬上限 130000', () => {
     expect(parseLimit('60KB')).toBe(60_000);
     expect(parseLimit('1KB')).toBe(1_000);
     expect(parseLimit(undefined)).toBe(60_024);
-    expect(parseLimit(undefined, DEFAULT_PRELOAD_SUM_LIMIT_BYTES)).toBe(123_904);
+    expect(parseLimit(undefined, DEFAULT_PRELOAD_SUM_LIMIT_BYTES)).toBe(130_000);
     expect(DEFAULT_LIMIT_BYTES).toBe(60_024);
-    expect(DEFAULT_PRELOAD_SUM_LIMIT_BYTES).toBe(123_904);
-    expect(BASELINE).toEqual({ ref: '6c31586a', entryBytes: 59586, sumBytes: 122880 });
+    expect(DEFAULT_PRELOAD_SUM_LIMIT_BYTES).toBe(130_000);
+    expect(BASELINE).toEqual({ ref: '94fe9ef0', entryBytes: 59935, sumBytes: 123901 });
   });
 
   it('不把 data-src 當成入口，也拒絕協定相對網址與跳出 dist 的路徑', () => {
@@ -278,7 +279,7 @@ describe('check-bundle-budget', () => {
       expect(ok.stdout).toContain('輔助：入口單檔');
       expect(ok.stdout).toContain('主要：入口＋modulepreload');
       expect(ok.stdout).toContain('上限 60024 bytes');
-      expect(ok.stdout).toContain('上限 123904 bytes');
+      expect(ok.stdout).toContain('上限 130000 bytes');
       expect(ok.stdout).toContain('與基準相比：');
       expect(ok.stdout).not.toContain('⚠');
       expect(ok.stdout).not.toContain('寬鬆上限');
@@ -300,16 +301,16 @@ describe('check-bundle-budget', () => {
     }
   });
 
-  it('新上限：入口 60024 等於通過、60025 失敗；合計 123904 通過、123905 失敗，訊息指出哪一條', () => {
+  it('新上限：入口 60024 等於通過、60025 失敗；合計 130000 通過、130001 失敗，訊息指出哪一條', () => {
     expect(exceedsBudget(60_024, DEFAULT_LIMIT_BYTES)).toBe(false);
     expect(exceedsBudget(60_025, DEFAULT_LIMIT_BYTES)).toBe(true);
-    expect(exceedsBudget(123_904, DEFAULT_PRELOAD_SUM_LIMIT_BYTES)).toBe(false);
-    expect(exceedsBudget(123_905, DEFAULT_PRELOAD_SUM_LIMIT_BYTES)).toBe(true);
+    expect(exceedsBudget(130_000, DEFAULT_PRELOAD_SUM_LIMIT_BYTES)).toBe(false);
+    expect(exceedsBudget(130_001, DEFAULT_PRELOAD_SUM_LIMIT_BYTES)).toBe(true);
 
     const dirPass = makeDist(bufferOfGzipSize(60_024));
     const dirFail = makeDist(bufferOfGzipSize(60_025));
-    const dirSumPass = makeDist(bufferOfGzipSize(123_904));
-    const dirSumFail = makeDist(bufferOfGzipSize(123_905));
+    const dirSumPass = makeDist(bufferOfGzipSize(130_000));
+    const dirSumFail = makeDist(bufferOfGzipSize(130_001));
     try {
       const pass = inspectHomeBundle(dirPass, DEFAULT_LIMIT_BYTES, DEFAULT_PRELOAD_SUM_LIMIT_BYTES);
       expect(pass.totalGzip).toBe(60_024);
@@ -327,19 +328,19 @@ describe('check-bundle-budget', () => {
       expect(failText).toContain('超限：入口');
       expect(failText).not.toContain('合計超過上限');
 
-      // 入口上限放寬，只讓合計這條碰到 123904／123905。
+      // 入口上限放寬，只讓合計這條碰到 130000／130001。
       const sumPass = inspectHomeBundle(dirSumPass, 200_000, DEFAULT_PRELOAD_SUM_LIMIT_BYTES);
-      expect(sumPass.preload.totalGzip).toBe(123_904);
+      expect(sumPass.preload.totalGzip).toBe(130_000);
       expect(sumPass.ok).toBe(true);
       expect(sumPass.preload.ok).toBe(true);
 
       const sumFail = inspectHomeBundle(dirSumFail, 200_000, DEFAULT_PRELOAD_SUM_LIMIT_BYTES);
-      expect(sumFail.preload.totalGzip).toBe(123_905);
+      expect(sumFail.preload.totalGzip).toBe(130_001);
       expect(sumFail.ok).toBe(true);
       expect(sumFail.preload.ok).toBe(false);
-      expect(sumFail.preload.reason).toBe('合計超過上限：123905 > 123904');
+      expect(sumFail.preload.reason).toBe('合計超過上限：130001 > 130000');
       const sumText = renderReport(sumFail);
-      expect(sumText).toContain('合計超過上限：123905 > 123904');
+      expect(sumText).toContain('合計超過上限：130001 > 130000');
       expect(sumText).toContain('超限：合計');
       expect(sumText).not.toContain('入口超過上限');
 
@@ -402,7 +403,8 @@ describe('check-bundle-budget', () => {
       expect(big.preload.totalGzip).toBeGreaterThan(BASELINE.sumBytes);
       const bigText = renderReport(big);
       expect(bigText).toContain('與基準相比：入口 +');
-      expect(bigText).not.toContain('⚠');
+      // 合計遠超基準＋1,024：只有變胖警報，沒有「搬進預載」警告（顧問 §3.973）。
+      expect(bigText).toContain('⚠ 變胖警報');
       expect(bigText).not.toContain('入口變小但合計變大');
     } finally {
       rmSync(dirBig, { recursive: true, force: true });
@@ -471,6 +473,34 @@ describe('check-bundle-budget', () => {
     expect(renderReport(over)).not.toContain('超限：入口');
   });
 
+  it('變胖警報：合計比基準多 1024 B 不警告、多 1025 B 警告，且都不擋（顧問 §3.973）', () => {
+    const html = [
+      '<link rel="modulepreload" href="/assets/hooks-xyz.js">',
+      '<script type="module" src="/assets/index-test.js"></script>',
+    ].join('');
+    for (const extra of [GROWTH_WARN_BYTES, GROWTH_WARN_BYTES + 1]) {
+      const dir = makeDist(bufferOfGzipSize(BASELINE.entryBytes), html);
+      writeFileSync(
+        path.join(dir, 'assets', 'hooks-xyz.js'),
+        bufferOfGzipSize(BASELINE.sumBytes + extra - BASELINE.entryBytes),
+      );
+      try {
+        const r = inspectHomeBundle(dir, DEFAULT_LIMIT_BYTES, DEFAULT_PRELOAD_SUM_LIMIT_BYTES);
+        expect(r.preload.totalGzip).toBe(BASELINE.sumBytes + extra);
+        expect(r.ok).toBe(true);
+        expect(r.preload.ok).toBe(true);
+        const text = renderReport(r);
+        if (extra > GROWTH_WARN_BYTES) {
+          expect(text).toContain(`⚠ 變胖警報：合計比基準多 ${extra} B（超過 ${GROWTH_WARN_BYTES} B）`);
+        } else {
+          expect(text).not.toContain('變胖警報');
+        }
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    }
+  });
+
   it('入口差異 0 且合計變大不警告；入口變小且合計差異 0 不警告', () => {
     const html = [
       '<link rel="modulepreload" href="/assets/hooks-xyz.js">',
@@ -488,7 +518,8 @@ describe('check-bundle-budget', () => {
       const sameText = renderReport(same);
       const sumDelta = same.preload.totalGzip - BASELINE.sumBytes;
       expect(sameText).toContain(`與基準相比：入口 ±0 B、合計 ${signedDelta(sumDelta)} B`);
-      expect(sameText).not.toContain('⚠');
+      expect(sameText).not.toContain('入口變小但合計變大');
+      expect(sameText).toContain('⚠ 變胖警報');
     } finally {
       rmSync(dirSameEntry, { recursive: true, force: true });
     }
