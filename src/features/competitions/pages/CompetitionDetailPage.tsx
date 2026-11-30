@@ -250,6 +250,9 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
   const [registerError, setRegisterError] = useState<{ reason: string; params?: Record<string, unknown> } | null>(null);
   const [reportError, setReportError] = useState<{ reason: string; params?: Record<string, unknown> } | null>(null);
   const [busy, setBusy] = useState(false);
+  // 送出中的是哪一顆：恢復、刪除哪則公告（busy 與其他動作共用，只負責停用）
+  const [restoring, setRestoring] = useState(false);
+  const [noticeDeleting, setNoticeDeleting] = useState<string | null>(null);
   const [loginBusy, setLoginBusy] = useState(false);
   // 全部賽程只在按下後讀，結果留在這一頁。換賽事 id 才清掉。
   const [fullSchedule, setFullSchedule] = useState<SummaryEntry[] | null>(null);
@@ -689,6 +692,7 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
     }
     if (busy) return;
     setBusy(true);
+    setRestoring(true);
     setRestoreMessage(null);
     try {
       const reason = restoreReason.trim();
@@ -713,6 +717,7 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
       toast.show({ message: text, tone: 'error' });
       setRestoreMessage(text);
     } finally {
+      setRestoring(false);
       setBusy(false);
     }
   }
@@ -772,6 +777,7 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
         { okText: ct('noticeDelete'), danger: true },
       );
       if (!ok) return;
+      setNoticeDeleting(noticeId);
       await env.actions.deleteNotice({ cid, noticeId });
       setBundle((current) => (current?.competition ? {
         ...current,
@@ -785,6 +791,7 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
       toast.show({ message: reasonText(ct, info.reason, info.params), tone: 'error' });
     } finally {
       noticeLock.current = false;
+      setNoticeDeleting(null);
       setBusy(false);
     }
   }
@@ -1016,7 +1023,7 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
             {restoreMessage ? <p class="cps-note cps-warn" role="alert">{restoreMessage}</p> : null}
             <div class="cps-footer">
               <Button variant="secondary" disabled={busy} onClick={() => setRestoreOpen(false)}>{ct('cancel')}</Button>
-              <Button variant="primary" disabled={busy} onClick={() => { void sendRestore(); }}>{ct('restore')}</Button>
+              <Button variant="primary" disabled={busy} loading={restoring} onClick={() => { void sendRestore(); }}>{ct('restore')}</Button>
             </div>
           </div>
         </CpCard>
@@ -1026,6 +1033,7 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
         notices={competition.notices}
         hostOps={noticeHost}
         busy={busy}
+        deletingId={noticeDeleting}
         onPost={publishNotice}
         onDelete={removeNotice}
       />

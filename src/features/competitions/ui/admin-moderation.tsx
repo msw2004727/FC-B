@@ -111,6 +111,9 @@ export function AdminPanel(props: AdminPanelProps): JSX.Element {
   const [reports, setReports] = useState<ReportDoc[] | null>(null);
   const [reportsFailed, setReportsFailed] = useState(false);
   const [rowBusy, setRowBusy] = useState<string | null>(null);
+  // 送出中的是哪一顆：恢復顯示（確認後）、那一列按下的狀態鈕（busy／rowBusy 只負責停用）
+  const [restoring, setRestoring] = useState(false);
+  const [rowAction, setRowAction] = useState<ReportReviewStatus | null>(null);
   const lock = useRef(false);
   const loading = useRef(false);
   const autoOpened = useRef(false);
@@ -175,6 +178,7 @@ export function AdminPanel(props: AdminPanelProps): JSX.Element {
     try {
       const ok = await appConfirm(ct('moderateRestoreConfirm'), { okText: ct('moderateRestore') });
       if (!ok) return;
+      setRestoring(true);
       const run = props.actions.moderate;
       await run({ cid, hidden: false });
       props.onHiddenChange(false, null);
@@ -184,6 +188,7 @@ export function AdminPanel(props: AdminPanelProps): JSX.Element {
       toast.show({ message: reasonText(ct, info.reason, info.params), tone: 'error' });
     } finally {
       lock.current = false;
+      setRestoring(false);
       setBusy(false);
     }
   }
@@ -191,6 +196,7 @@ export function AdminPanel(props: AdminPanelProps): JSX.Element {
   async function review(reportId: string, status: ReportReviewStatus): Promise<void> {
     if (rowBusy) return;
     setRowBusy(reportId);
+    setRowAction(status);
     try {
       const run = props.actions.reviewReport;
       await run({ cid, reportId, status });
@@ -201,6 +207,7 @@ export function AdminPanel(props: AdminPanelProps): JSX.Element {
       toast.show({ message: reasonText(ct, info.reason, info.params), tone: 'error' });
     } finally {
       setRowBusy(null);
+      setRowAction(null);
     }
   }
 
@@ -212,7 +219,7 @@ export function AdminPanel(props: AdminPanelProps): JSX.Element {
       </div>
       <div class="cpa-btns">
         {props.hidden ? (
-          <Button variant="secondary" disabled={busy} onClick={() => { void restore(); }}>{ct('moderateRestore')}</Button>
+          <Button variant="secondary" disabled={busy} loading={restoring} onClick={() => { void restore(); }}>{ct('moderateRestore')}</Button>
         ) : (
           <Button variant="danger" disabled={busy} onClick={() => { setHideError(null); props.setHideOpen(true); }}>{ct('moderateHide')}</Button>
         )}
@@ -248,11 +255,11 @@ export function AdminPanel(props: AdminPanelProps): JSX.Element {
                     <div class="cpa-btns">
                       {actionable ? (
                         <>
-                          <Button variant="secondary" size="sm" disabled={rowBusy != null} onClick={() => { void review(row.id, 'resolved'); }}>{ct('reportMarkResolved')}</Button>
-                          <Button variant="ghost" size="sm" disabled={rowBusy != null} onClick={() => { void review(row.id, 'dismissed'); }}>{ct('reportMarkDismissed')}</Button>
+                          <Button variant="secondary" size="sm" disabled={rowBusy != null} loading={rowBusy === row.id && rowAction === 'resolved'} onClick={() => { void review(row.id, 'resolved'); }}>{ct('reportMarkResolved')}</Button>
+                          <Button variant="ghost" size="sm" disabled={rowBusy != null} loading={rowBusy === row.id && rowAction === 'dismissed'} onClick={() => { void review(row.id, 'dismissed'); }}>{ct('reportMarkDismissed')}</Button>
                         </>
                       ) : (
-                        <Button variant="ghost" size="sm" disabled={rowBusy != null} onClick={() => { void review(row.id, 'open'); }}>{ct('reportReopen')}</Button>
+                        <Button variant="ghost" size="sm" disabled={rowBusy != null} loading={rowBusy === row.id && rowAction === 'open'} onClick={() => { void review(row.id, 'open'); }}>{ct('reportReopen')}</Button>
                       )}
                     </div>
                   </li>

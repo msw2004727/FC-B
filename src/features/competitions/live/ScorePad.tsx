@@ -129,7 +129,8 @@ export interface ScorePadProps {
   onStartPk?: () => void;
   onReapply?: (id: string) => void;
   onDiscard?: (id: string) => void;
-  onTakeover?: () => void;
+  /** 回傳 Promise 時，等它結束前入口鈕轉圈、不能再接手一次。 */
+  onTakeover?: () => void | Promise<unknown>;
   /** 正式頁：比賽選單最後一項。沒傳不顯示，預覽選單維持原樣。 */
   onLeave?: () => void;
   /** 正式頁：全部記分按鈕停用。預設不關。 */
@@ -377,6 +378,22 @@ export function ScorePad(props: ScorePadProps): JSX.Element {
   const [flash, setFlash] = useState<FlashCard | null>(null);
   const [unappliedOpen, setUnappliedOpen] = useState(false);
   const [takeoverOpen, setTakeoverOpen] = useState(false);
+  // 接手送出中（等伺服器 takeover）：入口鈕轉圈、擋重入；ref 擋重繪前的連點。
+  const [takingOver, setTakingOver] = useState(false);
+  const takingOverRef = useRef(false);
+  async function runTakeover(): Promise<void> {
+    if (takingOverRef.current) return;
+    takingOverRef.current = true;
+    setTakingOver(true);
+    try {
+      await props.onTakeover?.();
+    } catch (err) {
+      console.error('[ScorePad.takeover]', err);
+    } finally {
+      takingOverRef.current = false;
+      setTakingOver(false);
+    }
+  }
   const [menuOpen, setMenuOpen] = useState(false);
   const [timeoutOpen, setTimeoutOpen] = useState(false);
   const [subFlow, setSubFlow] = useState<SubFlow | null>(null);
@@ -966,7 +983,7 @@ export function ScorePad(props: ScorePadProps): JSX.Element {
       {props.topBanner ? <p class="s4-banner s4-banner--block" role="status">{props.topBanner}</p> : null}
       {reserved ? <p class="s4-banner s4-banner--block" role="status">{LIVE_COPY.atCap}</p> : null}
       {takeoverOffered ? (
-        <Button disabled={readerOff} onClick={() => setTakeoverOpen(true)}>
+        <Button disabled={readerOff} loading={takingOver} onClick={() => { if (!takingOverRef.current) setTakeoverOpen(true); }}>
           {/* 沒有任何裝置在記：入口鈕與框內確認鈕同一句「開始記分」（顧問 §3.791 第 7a 題）。 */}
           {props.takeoverFree ? LIVE_COPY.takeoverFreeAction : props.takeoverSelf ? LIVE_COPY.takeoverAction : LIVE_COPY.takeoverEntry}
         </Button>
@@ -1355,7 +1372,7 @@ export function ScorePad(props: ScorePadProps): JSX.Element {
         free={props.takeoverFree === true}
         onTakeover={() => {
           setTakeoverOpen(false);
-          props.onTakeover?.();
+          void runTakeover();
         }}
         onClose={() => setTakeoverOpen(false)}
       />

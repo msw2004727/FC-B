@@ -194,6 +194,7 @@ function RulingForm({
   reason,
   message,
   busy,
+  saving = false,
   onMethod,
   onOrder,
   onReason,
@@ -206,6 +207,8 @@ function RulingForm({
   reason: string;
   message: string | null;
   busy: boolean;
+  /** 儲存裁定送出中（busy 也涵蓋查詢比較，只負責停用） */
+  saving?: boolean;
   onMethod: (value: TieMethod) => void;
   onOrder: (next: string[]) => void;
   onReason: (value: string) => void;
@@ -267,7 +270,7 @@ function RulingForm({
           onValueChange={onReason}
         />
         {message ? <p class="cps-note cps-warn" role="alert">{message}</p> : null}
-        <Button variant="primary" disabled={busy} onClick={onSave}>{ct('saveRuling')}</Button>
+        <Button variant="primary" disabled={busy} loading={saving} onClick={onSave}>{ct('saveRuling')}</Button>
       </div>
     </CpCard>
   );
@@ -280,6 +283,7 @@ function DecisionCard({
   clearReason,
   message,
   busy,
+  clearing = false,
   onClearReason,
   onClear,
 }: {
@@ -289,6 +293,8 @@ function DecisionCard({
   clearReason: string;
   message: string | null;
   busy: boolean;
+  /** 撤銷裁定送出中 */
+  clearing?: boolean;
   onClearReason: (value: string) => void;
   onClear: () => void;
 }): JSX.Element {
@@ -309,7 +315,7 @@ function DecisionCard({
             onValueChange={onClearReason}
           />
           {message ? <p class="cps-note cps-warn" role="alert">{message}</p> : null}
-          <Button variant="secondary" disabled={busy} onClick={onClear}>{ct('clearRuling')}</Button>
+          <Button variant="secondary" disabled={busy} loading={clearing} onClick={onClear}>{ct('clearRuling')}</Button>
         </div>
       ) : null}
     </CpCard>
@@ -376,6 +382,8 @@ export function TieWorkspace({
   const [clearReason, setClearReason] = useState('');
   const [decisionId, setDecisionId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // 送出中的是哪一顆（儲存裁定／撤銷裁定）：只讓那顆轉圈，busy 只負責停用
+  const [acting, setActing] = useState<'save' | 'clear' | null>(null);
 
   const active = docs.find((doc) => doc.id === activeId) ?? null;
   const decision = docs.find((doc) => doc.id === decisionId) ?? null;
@@ -437,6 +445,7 @@ export function TieWorkspace({
       return;
     }
     setBusy(true);
+    setActing('save');
     setMessage(null);
     try {
       const text = reason.trim();
@@ -467,6 +476,7 @@ export function TieWorkspace({
       setMessage(text);
     } finally {
       setBusy(false);
+      setActing(null);
     }
   }
 
@@ -481,6 +491,7 @@ export function TieWorkspace({
       return;
     }
     setBusy(true);
+    setActing('clear');
     setMessage(null);
     try {
       await actions.clearTieDecision({
@@ -502,6 +513,7 @@ export function TieWorkspace({
       setMessage(text);
     } finally {
       setBusy(false);
+      setActing(null);
     }
   }
 
@@ -535,6 +547,7 @@ export function TieWorkspace({
               reason={reason}
               message={exists ? ct('tieExistsHint') : message}
               busy={busy}
+              saving={acting === 'save'}
               onMethod={setMethod}
               onOrder={setOrder}
               onReason={setReason}
@@ -556,7 +569,7 @@ export function TieWorkspace({
               variant="fixed"
               onValueChange={setClearReason}
             />
-            <Button variant="secondary" disabled={busy} onClick={() => { void clearDecision(active); }}>{ct('clearRuling')}</Button>
+            <Button variant="secondary" disabled={busy} loading={acting === 'clear'} onClick={() => { void clearDecision(active); }}>{ct('clearRuling')}</Button>
           </div>
         </CpCard>
       ) : null}
@@ -568,6 +581,7 @@ export function TieWorkspace({
           clearReason={clearReason}
           message={message}
           busy={busy}
+          clearing={acting === 'clear'}
           onClearReason={setClearReason}
           onClear={() => { void clearDecision(decision); }}
         />

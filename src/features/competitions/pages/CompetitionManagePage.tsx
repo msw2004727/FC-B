@@ -96,6 +96,13 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
   const [rejectError, setRejectError] = useState<{ reason: string; params?: Record<string, unknown> } | null>(null);
   const [unlockError, setUnlockError] = useState<{ reason: string; params?: Record<string, unknown> } | null>(null);
   const [busy, setBusy] = useState(false);
+  // 送出中的是哪一顆（approve:<enId>／paid:<enId>／lock／contact）：只讓那顆轉圈；ref 擋重繪前的連點
+  const [acting, setActingState] = useState<string | null>(null);
+  const actingRef = useRef(false);
+  function setActing(next: string | null): void {
+    actingRef.current = next !== null;
+    setActingState(next);
+  }
   // 聯絡文字儲存用 lock。只看 busy 的話，連點會在重繪前再送一次。
   const contactLock = useRef(false);
   const [category, setCategory] = useState<CompetitionCategory>(env.bundle?.competition?.category ?? 'league');
@@ -210,7 +217,8 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
   const divisionOf = (dvId: string): DivisionDoc | undefined => bundle?.divisions.find((row) => row.dvId === dvId);
 
   async function approve(enId: string): Promise<void> {
-    if (!manage || busy) return;
+    if (!manage || busy || actingRef.current) return;
+    setActing(`approve:${enId}`);
     setBusy(true);
     setError(null);
     try {
@@ -231,6 +239,7 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
     } catch (err) {
       setError(errorOf(err));
     } finally {
+      setActing(null);
       setBusy(false);
     }
   }
@@ -269,7 +278,8 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
   }
 
   async function markPaid(entry: EntryDoc, paid: boolean): Promise<void> {
-    if (!manage || busy) return;
+    if (!manage || busy || actingRef.current) return;
+    setActing(`paid:${entry.id}`);
     setBusy(true);
     setError(null);
     try {
@@ -295,6 +305,7 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
     } catch (err) {
       setError(errorOf(err));
     } finally {
+      setActing(null);
       setBusy(false);
     }
   }
@@ -306,7 +317,8 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
       okText: ct('lock'),
       danger: true,
     });
-    if (!ok) return;
+    if (!ok || actingRef.current) return;
+    setActing('lock');
     setBusy(true);
     setError(null);
     try {
@@ -318,6 +330,7 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
     } catch (err) {
       setError(errorOf(err));
     } finally {
+      setActing(null);
       setBusy(false);
     }
   }
@@ -360,6 +373,7 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
     }
     const text = contactDraft.trim();
     contactLock.current = true;
+    setActing('contact');
     setBusy(true);
     setError(null);
     try {
@@ -373,6 +387,7 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
       setError(errorOf(err));
     } finally {
       contactLock.current = false;
+      setActing(null);
       setBusy(false);
     }
   }
@@ -459,7 +474,7 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
             {canReview ? (
               <div class="cph-decide">
                 <Button variant="danger" onClick={() => { setRejectError(null); setRejectId(entry.id); }}>{ct('reject')}</Button>
-                <Button variant="primary" onClick={() => { void approve(entry.id); }}>{ct('approve')}</Button>
+                <Button variant="primary" disabled={busy} loading={acting === `approve:${entry.id}`} onClick={() => { void approve(entry.id); }}>{ct('approve')}</Button>
               </div>
             ) : null}
           </CpCard>
@@ -507,6 +522,8 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
                   class="cph-switch"
                   label={ct('markPaid')}
                   checked={priv?.paymentStatus === 'paid'}
+                  disabled={busy}
+                  loading={acting === `paid:${entry.id}`}
                   onCheckedChange={(checked) => { void markPaid(entry, checked); }}
                 />
               ) : null}
@@ -518,7 +535,7 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
       {/* 鎖定只在已發布（後端 lockRosters COMPETITION_NOT_OPEN，#6）、下架只留管理員（#14） */}
       {manage && !locked && competition.status === 'published' && !hiddenBlock ? (
         <div class="cph-end">
-          <Button variant="danger" onClick={() => { void lock(); }}>{ct('lockAll')}</Button>
+          <Button variant="danger" loading={acting === 'lock'} onClick={() => { void lock(); }}>{ct('lockAll')}</Button>
         </div>
       ) : null}
       {showUnlock ? (
@@ -647,7 +664,7 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
             />
             {competition?.hostType === 'personal' ? <p class="cps-cap">{ct('contactEmptyHint')}</p> : null}
             <div class="cph-right">
-              <Button variant="secondary" size="sm" disabled={busy} onClick={() => { void saveContact(); }}>{ct('contactSave')}</Button>
+              <Button variant="secondary" size="sm" disabled={busy} loading={acting === 'contact'} onClick={() => { void saveContact(); }}>{ct('contactSave')}</Button>
             </div>
           </div>
         </CpCard>

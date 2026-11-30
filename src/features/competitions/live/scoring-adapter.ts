@@ -545,7 +545,8 @@ export function scorePadPropsFrom(view: ScoringView, nowMs: number): ScorePadPro
     onStartPk: () => { void view.actions.pkStart(); },
     onReapply: (id) => { void view.actions.reapply(id); },
     onDiscard: (id) => { void view.actions.discard(id); },
-    onTakeover: () => { void view.actions.takeover(); },
+    // 回傳 Promise 讓 ScorePad 等接手結束（入口鈕轉圈、防重入）；錯誤由 ScorePad 接住。
+    onTakeover: () => view.actions.takeover(),
     scoringDisabled: reader,
     topBanner: reader ? view.tabHint : null,
     heldLines: reader ? [] : heldLinesFrom(view),

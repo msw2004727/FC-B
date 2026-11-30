@@ -86,6 +86,8 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
   const [preview, setPreview] = useState<PreviewCard | null>(null);
   const [formError, setFormError] = useState<{ reason: string; params?: Record<string, unknown> } | null>(null);
   const [busy, setBusy] = useState(false);
+  // 送出中的是哪一顆（預覽／產生賽程／清除）：只讓那顆轉圈，busy 只負責停用
+  const [acting, setActing] = useState<'preview' | 'generate' | 'clear' | null>(null);
   const [clearOpen, setClearOpen] = useState(false);
   const lock = useRef(false);
   const previewSeq = useRef(0);
@@ -156,6 +158,7 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
     previewSeq.current = seq;
     lock.current = true;
     setBusy(true);
+    setActing('preview');
     setFormError(null);
     const input: CpGenerateScheduleInput = {
       cid,
@@ -195,6 +198,7 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
     } finally {
       lock.current = false;
       setBusy(false);
+      setActing(null);
     }
   }
 
@@ -210,6 +214,7 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
     }
     lock.current = true;
     setBusy(true);
+    setActing('generate');
     setFormError(null);
     try {
       const result = await env.actions.generateSchedule({
@@ -241,6 +246,7 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
     } finally {
       lock.current = false;
       setBusy(false);
+      setActing(null);
     }
   }
 
@@ -248,6 +254,7 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
     if (lock.current || !dvId) return;
     lock.current = true;
     setBusy(true);
+    setActing('clear');
     try {
       await env.actions.clearSchedule({ cid, dvId });
       // 清掉之後這組沒有賽程，產生時不必再問要不要取代。
@@ -264,6 +271,7 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
     } finally {
       lock.current = false;
       setBusy(false);
+      setActing(null);
     }
   }
 
@@ -429,7 +437,7 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
           footer={(
             <div class="cps-footer">
               <Button variant="secondary" disabled={busy} onClick={() => setClearOpen(false)}>{ct('cancel')}</Button>
-              <Button variant="danger" disabled={busy} onClick={() => { void clearSchedule(); }}>{ct('schedClear')}</Button>
+              <Button variant="danger" disabled={busy} loading={acting === 'clear'} onClick={() => { void clearSchedule(); }}>{ct('schedClear')}</Button>
             </div>
           )}
         >
@@ -438,8 +446,8 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
       ) : null}
       {/* 預覽｜產生賽程 並成一列：還沒預覽時預覽是主要、產生賽程停用；預覽過後產生賽程是主要、預覽是次要 */}
       <div class="cph-split">
-        <Button variant={held == null ? 'primary' : 'secondary'} disabled={busy} onClick={() => { void previewSchedule(); }}>{ct('schedPreview')}</Button>
-        <Button variant="primary" disabled={busy || held == null} onClick={() => { void generate(); }}>{ct('schedGenerate')}</Button>
+        <Button variant={held == null ? 'primary' : 'secondary'} disabled={busy} loading={acting === 'preview'} onClick={() => { void previewSchedule(); }}>{ct('schedPreview')}</Button>
+        <Button variant="primary" disabled={busy || held == null} loading={acting === 'generate'} onClick={() => { void generate(); }}>{ct('schedGenerate')}</Button>
       </div>
     </CpFrame>
   );

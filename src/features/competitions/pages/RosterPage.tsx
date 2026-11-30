@@ -8,6 +8,7 @@ import { useGoBack } from '@/core/back-guard';
 import { ctOrKey, useCompetitionsT, type CompetitionsT } from '../i18n';
 import { Button } from '@/ui/Button';
 import { PageSpinner } from '@/ui/PageSpinner';
+import { BusySpinner } from '@/ui/BusySpinner';
 import { BottomSheet } from '@/ui/BottomSheet';
 import { Input } from '@/ui/Input';
 import { rosterPhaseOpen } from '../access';
@@ -73,6 +74,7 @@ function PlayerRow({
   canLeave,
   canRename,
   busy,
+  acting,
   onRemove,
   onLeave,
   onRename,
@@ -84,6 +86,8 @@ function PlayerRow({
   /** 這一列是我自己、成年、而且是新規則的列（有原始暱稱）才有筆；舊列、未成年、代填都沒有。 */
   canRename: boolean;
   busy: boolean;
+  /** 這一列正在送出的動作：只讓那顆轉圈（busy 只負責停用）。 */
+  acting: 'remove' | 'leave' | null;
   onRemove: () => void;
   onLeave: () => void;
   onRename: () => void;
@@ -115,11 +119,11 @@ function PlayerRow({
           {canRename ? (
             <button type="button" class="cps-iconbtn cps-iconbtn--flat" style="flex:none;margin-left:auto" aria-label={ct('editNickname')} onClick={onRename}><PencilIcon /></button>
           ) : null}
-          <Button variant="danger" size="sm" loading={busy} style={canRename ? 'flex:none;min-inline-size:0;padding-inline:12px;margin:0 -12px 0 0' : 'flex:none;min-inline-size:0;padding-inline:12px;margin:0 -12px 0 auto'} onClick={onLeave}>{ct('leaveRoster')}</Button>
+          <Button variant="danger" size="sm" disabled={busy} loading={acting === 'leave'} style={canRename ? 'flex:none;min-inline-size:0;padding-inline:12px;margin:0 -12px 0 0' : 'flex:none;min-inline-size:0;padding-inline:12px;margin:0 -12px 0 auto'} onClick={onLeave}>{ct('leaveRoster')}</Button>
         </>
       ) : canEdit ? (
-        <button type="button" class="cps-iconbtn cps-iconbtn--flat" aria-label={ct('removePlayer', { name: rosterNameParts(player).main })} onClick={onRemove}>
-          <TrashIcon />
+        <button type="button" class="cps-iconbtn cps-iconbtn--flat" aria-label={ct('removePlayer', { name: rosterNameParts(player).main })} disabled={busy} aria-busy={acting === 'remove' ? 'true' : undefined} onClick={onRemove}>
+          {acting === 'remove' ? <BusySpinner tone="current" /> : <TrashIcon />}
         </button>
       ) : null}
     </li>
@@ -136,6 +140,13 @@ function RosterView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId:
   const [phase, setPhase] = useState<'loading' | 'ready' | CpLoadFail>(env.bundle ? 'ready' : 'loading');
   const [error, setError] = useState<{ reason: string; params?: Record<string, unknown> } | null>(null);
   const [busy, setBusy] = useState(false);
+  // 送出中的是哪一顆（remove:<plId>／leave:<plId>／confirm／withdraw）：只讓那顆轉圈；ref 擋重繪前的連點
+  const [acting, setActingState] = useState<string | null>(null);
+  const actingRef = useRef(false);
+  function setActing(next: string | null): void {
+    actingRef.current = next !== null;
+    setActingState(next);
+  }
   // 改暱稱面板（B 版斜方標籤，站長 11-27）：按筆開，改完即時更新那列。
   const [renaming, setRenaming] = useState<RosterPublicDoc | null>(null);
   const [nickDraft, setNickDraft] = useState('');
@@ -240,11 +251,12 @@ function RosterView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId:
   const canJoin = canSelfJoin && !inThisRoster && open && activeEntry;
 
   async function remove(player: RosterPublicDoc, self = false): Promise<void> {
-    if (busy) return;
+    if (busy || actingRef.current) return;
     const ok = self
       ? await dangerConfirm(ct('leaveRosterConfirm', { team: teamName }), { okText: ct('leave'), danger: true })
       : await dangerConfirm(ct('removePlayerConfirm', { name: rosterNameParts(player).main }), { okText: ct('remove'), danger: true });
-    if (!ok) return;
+    if (!ok || actingRef.current) return;
+    setActing(`${self ? 'leave' : 'remove'}:${player.id}`);
     setBusy(true);
     setError(null);
     try {
@@ -265,17 +277,19 @@ function RosterView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId:
     } catch (err) {
       setError(errorOf(err));
     } finally {
+      setActing(null);
       setBusy(false);
     }
   }
 
   async function withdraw(): Promise<void> {
-    if (busy || !entry) return;
+    if (busy || actingRef.current || !entry) return;
     const ok = await dangerConfirm(ct('withdrawEntryConfirm', { name: entry.name }), {
       okText: ct('withdrawEntry'),
       danger: true,
     });
-    if (!ok) return;
+    if (!ok || actingRef.current) return;
+    setActing('withdraw');
     setBusy(true);
     setError(null);
     try {
@@ -285,12 +299,14 @@ function RosterView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId:
       route(`/competitions/${cid}`, true);
     } catch (err) {
       setError(errorOf(err));
+      setActing(null);
       setBusy(false);
     }
   }
 
   async function confirm(): Promise<void> {
-    if (busy || short || locked) return;
+    if (busy || actingRef.current || short || locked) return;
+    setActing('confirm');
     setBusy(true);
     setError(null);
     try {
@@ -302,6 +318,7 @@ function RosterView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId:
     } catch (err) {
       setError(errorOf(err));
     } finally {
+      setActing(null);
       setBusy(false);
     }
   }
@@ -382,6 +399,7 @@ function RosterView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId:
               canLeave={canLeave && isMine(player)}
               canRename={canRename(player)}
               busy={busy}
+              acting={acting === `remove:${player.id}` ? 'remove' : acting === `leave:${player.id}` ? 'leave' : null}
               onRemove={() => { void remove(player); }}
               onLeave={() => { void remove(player, true); }}
               onRename={() => { setRenaming(player); setNickDraft(player.nickname ?? ''); setRenameError(null); }}
@@ -391,7 +409,7 @@ function RosterView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId:
       </CpCard>
       {canAdd ? (
         <div class="cps-actions cp3-roster-act">
-          <Button variant={entry.rosterConfirmed ? 'secondary' : 'primary'} disabled={short || entry.status !== 'approved'} onClick={() => { void confirm(); }}>{ct('confirmRoster')}</Button>
+          <Button variant={entry.rosterConfirmed ? 'secondary' : 'primary'} disabled={short || entry.status !== 'approved'} loading={acting === 'confirm'} onClick={() => { void confirm(); }}>{ct('confirmRoster')}</Button>
         </div>
       ) : null}
       {canJoin ? (
@@ -403,7 +421,7 @@ function RosterView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId:
       {/* 撤回報名：沿用刪除賽事的危險區外觀（置中、上面一條細線），放在最後。 */}
       {canWithdraw ? (
         <div class="cps-del-zone">
-          <Button variant="danger" disabled={busy} onClick={() => { void withdraw(); }}>{ct('withdrawEntry')}</Button>
+          <Button variant="danger" disabled={busy} loading={acting === 'withdraw'} onClick={() => { void withdraw(); }}>{ct('withdrawEntry')}</Button>
         </div>
       ) : null}
       {renaming ? (

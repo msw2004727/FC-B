@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { pushOverlay } from '@/core/overlay-back';
 import { useT } from '@/i18n/i18n';
 import { lockBody } from '@/ui/Modal';
+import { BusySpinner } from '@/ui/BusySpinner';
 import { toast } from '@/ui/Toast';
 import type {
   ImageCropperOptions,
@@ -22,6 +23,8 @@ export interface TournamentCardFormProps {
   /** 編輯的卡片；新增時 null。 */
   card: TournamentCard | null;
   busy: boolean;
+  /** 送出中的是哪一顆（只讓那顆轉圈）；未傳時 busy 視為儲存中 */
+  busyAction?: 'save' | 'delete' | null;
   /** 驗證通過後呼叫；`imageDataUrl` 是新裁切的圖片（沒換圖時 null），由呼叫端上傳。 */
   onSubmit(write: TournamentCardWrite, imageDataUrl: string | null): void;
   onDelete(card: TournamentCard): void;
@@ -79,11 +82,14 @@ interface CropperState {
 export function TournamentCardForm({
   card,
   busy,
+  busyAction,
   onSubmit,
   onDelete,
   onClose,
 }: TournamentCardFormProps): JSX.Element {
   const t = useT();
+  const saving = busy && (busyAction === undefined || busyAction === 'save');
+  const deleting = busy && busyAction === 'delete';
   const [name, setName] = useState(card?.name ?? '');
   const [type, setType] = useState<string>(card?.type ?? '');
   const [startDate, setStartDate] = useState(card?.startDate ?? '');
@@ -312,9 +318,11 @@ export function TournamentCardForm({
                 class="primary-btn full-width"
                 id="tc-save"
                 disabled={busy}
+                aria-busy={saving ? 'true' : undefined}
                 onClick={handleSubmit}
               >
-                {busy ? t('tournaments.form.saving') : t('tournaments.form.save')}
+                {saving ? <BusySpinner class="busy-spinner--gap" /> : null}
+                {saving ? t('tournaments.form.saving') : t('tournaments.form.save')}
               </button>
               {card ? (
                 <button
@@ -322,8 +330,10 @@ export function TournamentCardForm({
                   class="danger-btn"
                   id="tc-delete"
                   disabled={busy}
+                  aria-busy={deleting ? 'true' : undefined}
                   onClick={() => onDelete(card)}
                 >
+                  {deleting ? <BusySpinner class="busy-spinner--gap" /> : null}
                   {t('tournaments.form.delete')}
                 </button>
               ) : null}
