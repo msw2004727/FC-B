@@ -75,3 +75,36 @@ describe('TimelineEventCard 活動分類', () => {
     expect(names).not.toContain('tl-type-female-only');
   });
 });
+
+describe('TimelineEventCard 列表縮圖', () => {
+  function thumbSrc(ev: LegacyEventDoc): string | null {
+    const { container, unmount } = render(
+      <TimelineEventCard
+        event={ev}
+        viewerUid={null}
+        viewerRoleLevel={0}
+        viewerRegistrations={[]}
+        isPending={false}
+        isFavorited={false}
+        onSelect={() => undefined}
+        onToggleFavorite={() => undefined}
+      />,
+    );
+    const src = container.querySelector('.tl-event-thumb img')?.getAttribute('src') ?? null;
+    unmount();
+    return src;
+  }
+
+  it('預設封面改用打包小圖（資料不變）', () => {
+    const ev = event({ image: 'https://toosterx.com/LOGO/Nocoverimage%20set.png?v=0.20261020' });
+    const src = thumbSrc(ev);
+    expect(src).toContain('default-cover-thumb');
+    expect(src).not.toContain('Nocoverimage');
+    expect(ev.image).toBe('https://toosterx.com/LOGO/Nocoverimage%20set.png?v=0.20261020');
+  });
+
+  it('imageVariants.cover 優先順序不變；一般封面照原網址', () => {
+    const cover = 'https://firebasestorage.googleapis.com/v0/b/x/o/c.jpg';
+    expect(thumbSrc(event({ image: 'LOGO/Nocoverimage%20set.png', imageVariants: { cover } }))).toBe(cover);
+  });
+});

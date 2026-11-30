@@ -17,3 +17,15 @@ describe('SPEED-1-7 /img 與 /fonts 短快取', () => {
     expect(config).toContain('enabled ? [...INTERNAL_TEST_HEADERS, ...COMMON_HEADERS] : COMMON_HEADERS');
   });
 });
+
+describe('預設活動封面 7 天快取（列表縮圖 A 案）', () => {
+  it('只列這一條路徑、7 天、不用 immutable，並蓋過內測全站 no-cache', () => {
+    const at = config.indexOf("'/LOGO/Nocoverimage%20set.png',");
+    expect(at).toBeGreaterThan(config.indexOf("'/assets/*',"));
+    const block = config.slice(at, at + 120);
+    expect(block).toContain('! Cache-Control');
+    expect(block).toContain('Cache-Control: public, max-age=604800');
+    expect(block).not.toContain('immutable');
+    expect(config).not.toContain("'/LOGO/*'");
+  });
+});

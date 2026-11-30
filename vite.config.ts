@@ -65,6 +65,12 @@ const COMMON_HEADERS = [
     '  ! Cache-Control',
     '  Cache-Control: public, max-age=86400, stale-while-revalidate=86400',
   ]),
+  // 預設活動封面：網址固定且被大量活動資料引用，原本走 Pages 預設 max-age=0 每次回訪都要回伺服器驗證。
+  // 給 7 天；不用 immutable（網址不帶雜湊，換圖要等快取過期）。只列這一條路徑；路徑寫法用 %20
+  // （wrangler pages dev 實測編碼寫法生效；_routes.json 只讓分享路徑進 _worker.js，靜態檔照常套 _headers）。
+  '/LOGO/Nocoverimage%20set.png',
+  '  ! Cache-Control',
+  '  Cache-Control: public, max-age=604800',
   ...NOINDEX_HEADER_PATHS.flatMap((path) => [
     path,
     '  X-Robots-Tag: noindex',

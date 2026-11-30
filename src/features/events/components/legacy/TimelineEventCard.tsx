@@ -6,6 +6,7 @@ import { useT } from '@/i18n/i18n';
 import { buildCapacityTagModel } from '../../data/capacity-tag';
 import { actualConfirmedCount, type DetailEvent } from '../../data/detail-model';
 import { effectiveEventStatus } from '../../data/my-activities-model';
+import { listThumbSrc } from '../../data/default-cover-thumb';
 import { getEventParticipantStats } from '../../data/participant-stats';
 import { buildRegCapacityBar } from '../../data/reg-capacity-bar';
 import { SPORTS, eventSportTag, sportSymbol } from '../../data/sports';
@@ -350,7 +351,7 @@ export function TimelineEventCard({
       {eventImage && (
         <div class="tl-event-thumb">
           <img
-            src={eventImage}
+            src={listThumbSrc(eventImage)}
             alt={event.title || ''}
             width={48}
             height={48}
