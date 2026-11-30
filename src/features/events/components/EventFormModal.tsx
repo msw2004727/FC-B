@@ -190,7 +190,7 @@ export function EventFormModal({
     onApply: (result) => {
       // 照 A _loadEventTemplate：無加值權限且範本含加值時先提示。
       if (result.upsell) toast.show({ message: ADDON_UPSELL_MESSAGE, tone: 'info' });
-      // 站長 11-30 早鳥鎖定：範本只能把早鳥關掉、不能打開，積分保留目前值（見 template-early-bird.ts）。
+      // 站長 11-30 早鳥鎖定：範本完全不動早鳥，開關與積分都用目前值（見 template-early-bird.ts）。
       patch(templatePatchWithEarlyBirdLock(result.patch, latestRef.current.formState));
       if (result.image) cover.reset({ image: result.image });
       // 照 A _restoreEventLocationTemplateDraft：範本無座標（或無加值權限）時也重置定位草稿。
