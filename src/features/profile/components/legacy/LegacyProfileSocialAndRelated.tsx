@@ -10,6 +10,8 @@ import { toast } from '@/ui/Toast';
 import { ActionRingButton, useActionRingControl, type ActionRingControl } from '@/ui/action-ring';
 import { STATUS_CONFIG, TYPE_CONFIG } from '@/features/events/components/legacy/TimelineEventCard';
 import { CapacityTag } from '@/features/events/components/legacy/CapacityTag';
+import { useListThumb } from '@/features/events/components/legacy/use-list-thumb';
+import { listThumbCandidates } from '@/features/events/data/default-cover-thumb';
 import { buildCapacityTagModel } from '@/features/events/data/capacity-tag';
 import { runEventLifecycleAction } from '@/features/events/components/legacy/event-lifecycle-action';
 import {
@@ -181,7 +183,7 @@ interface RelatedActivityCardRowProps {
   actionBusy: boolean;
 }
 
-function RelatedActivityCardRow({
+export function RelatedActivityCardRow({
   event,
   effectiveStatus,
   kind,
@@ -205,7 +207,13 @@ function RelatedActivityCardRow({
     ?? { label: '開放', css: 'open' };
   const isEnded = effectiveStatus === 'ended' || effectiveStatus === 'cancelled';
   const variants = event['imageVariants'] as Record<string, unknown> | undefined;
-  const eventImage = sanitizeHttpAvatarUrl(variants?.['cover'] || event['image']);
+  // 縮圖 B 案：與活動列表同一個挑圖函式（小圖 → 主圖，預設封面換 A 案小圖）；
+  // 全部失敗仍保留最後一張（本位置原本就不隱藏）。
+  const thumb = useListThumb(
+    listThumbCandidates(sanitizeHttpAvatarUrl(variants?.['cover'] || event['image']) ?? '', variants),
+    true,
+  );
+  const eventImage = thumb.src;
   const title = String(event.title || '活動');
   const dateStr = typeof event.date === 'string' ? event.date : '';
   const dateParts = dateStr.split(' ');
@@ -311,7 +319,7 @@ function RelatedActivityCardRow({
     >
       {eventImage && (
         <div class="tl-event-thumb profile-related-thumb">
-          <img src={eventImage} alt={title} width={42} height={42} loading="lazy" decoding="async" />
+          <img src={eventImage} alt={title} width={42} height={42} loading="lazy" decoding="async" onError={thumb.onError} />
           {kind === 'registered' && registrationStatus && (
             <span class={`profile-related-registration-stamp ${isWaitlisted ? 'waitlisted' : 'confirmed'}`}>
               {isWaitlisted ? '候補' : '正取'}

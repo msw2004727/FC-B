@@ -508,3 +508,46 @@ describe('LegacyRelatedActivities 卡片右側動作鈕（照 A）', () => {
     expect(document.querySelector('#profile-hosted-activities-list .profile-state button')).not.toBeNull();
   });
 });
+
+describe('LegacyRelatedActivities 42px 縮圖（縮圖 B 案，同活動列表挑圖函式）', () => {
+  const cover = 'https://firebasestorage.googleapis.com/v0/b/x/o/c.webp?token=c';
+  const list = 'https://firebasestorage.googleapis.com/v0/b/x/o/l.webp?token=l';
+
+  beforeEach(() => {
+    document.documentElement.lang = 'zh-TW';
+    useViewerMock.mockReturnValue(viewerStub);
+    canEditMock.mockReturnValue(false);
+    canCancelMock.mockReturnValue(false);
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+  });
+
+  function thumbImg(event: Record<string, unknown>): HTMLImageElement | null {
+    setReady({ hosted: [{ event: { id: 'e1', title: '活動A', status: 'open', ...event }, effectiveStatus: 'open' }] });
+    render(<Section section="hosted" />);
+    return document.querySelector('.profile-related-thumb img');
+  }
+
+  it('listOf 等於主圖時用小圖；小圖失敗退回主圖；主圖失敗仍保留（本位置原本不隱藏）', async () => {
+    const img = () => document.querySelector('.profile-related-thumb img');
+    expect(thumbImg({ image: cover, imageVariants: { cover, list, listOf: cover } })?.getAttribute('src')).toBe(list);
+    fireEvent.error(img()!);
+    await Promise.resolve();
+    expect(img()?.getAttribute('src')).toBe(cover);
+    fireEvent.error(img()!);
+    await Promise.resolve();
+    expect(img()?.getAttribute('src')).toBe(cover);
+  });
+
+  it('listOf 不符或 list 不是 https 時用主圖；預設封面換 A 案小圖', () => {
+    expect(thumbImg({ image: cover, imageVariants: { cover, list, listOf: 'https://x/old' } })?.getAttribute('src')).toBe(cover);
+    cleanup();
+    expect(thumbImg({ image: cover, imageVariants: { cover, list: 'http://x/l.webp', listOf: cover } })?.getAttribute('src')).toBe(cover);
+    cleanup();
+    const src = thumbImg({ image: 'https://toosterx.com/LOGO/Nocoverimage%20set.png' })?.getAttribute('src') ?? '';
+    expect(src).toContain('default-cover-thumb');
+  });
+});
