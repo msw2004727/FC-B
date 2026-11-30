@@ -1,4 +1,4 @@
-// 送出中按鈕回饋（站長 11-30「俱樂部與賽事全補」）：主辦管理的核准／已繳費／全部鎖定、名單頁的移除球員／確認名單。
+// 送出中按鈕回饋（站長 11-30「俱樂部與賽事全補」）：主辦管理的核准／已繳費／全部鎖定、名單頁的移除球員／確認名單／名單取消確認。
 // 每顆：送出中只有按下的那顆轉圈（aria-busy），同類其他顆停用；送出中再按不會再送一次。
 
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
@@ -8,6 +8,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import coreZh from '@/i18n/messages/zh-TW.json';
 import { AppConfirmHost, _resetAppConfirmForTest } from '@/ui/AppConfirm';
 import type { CpActions } from '../actions';
+import { CpCallError } from '../data/cp-callables';
 import { CpEnvProvider, type CpInjectedEnv } from '../env';
 import { loadCompetitionsDict } from '../i18n';
 import cpZh from '../locales-lazy/zh-TW.json';
@@ -165,5 +166,98 @@ describe('名單頁：移除球員、確認名單', () => {
     expect(spy).toHaveBeenCalledTimes(1);
     await release();
     await waitFor(() => expect(confirmBtn.getAttribute('aria-busy')).toBeNull());
+  });
+});
+
+describe('名單頁：名單取消確認（賽事回饋 ⑤）', () => {
+  const CONFIRMED = '名單已確認';
+  const UNCONFIRMED = '名單未確認';
+
+  function tagText(): string {
+    return document.querySelector('.cp3-roster-tags')?.textContent ?? '';
+  }
+
+  /** 按頁面上的「名單取消確認」→ 確認框（一般樣式）→ 按框裡同名的確定鈕。 */
+  async function askAndConfirm(): Promise<void> {
+    fireEvent.click(screen.getByRole('button', { name: '名單取消確認' }));
+    const dialog = await screen.findByRole('alertdialog');
+    expect(dialog.textContent ?? '').toContain('名單會回到未確認，確定取消？');
+    const ok = [...dialog.querySelectorAll('button')].find((node) => (node.textContent ?? '').trim() === '名單取消確認');
+    expect(ok).toBeDefined();
+    // 一般確認（danger:false）：預設焦點在確定鈕；訊息含「取消」，沒明寫 danger:false 會被判成危險、焦點落在「取消」。
+    await waitFor(() => expect(document.activeElement).toBe(ok));
+    fireEvent.click(ok!);
+  }
+
+  it('成功：送出 cid／enId，標籤變未確認、按鈕換回主要鈕「確認名單」', async () => {
+    const actions = idleActions();
+    const spy = vi.fn(actions.unconfirmRoster);
+    mount(RosterPage, screenEnv('roster-confirmed', { ...actions, unconfirmRoster: spy }));
+    expect(tagText()).toContain(CONFIRMED);
+    await askAndConfirm();
+    await waitFor(() => expect(tagText()).toContain(UNCONFIRMED));
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(spy).toHaveBeenCalledWith({ cid: 'cup', enId: 'en_a' });
+    expect(screen.queryByRole('button', { name: '名單取消確認' })).toBeNull();
+    expect(screen.getByRole('button', { name: '確認名單' }).className).toContain('ui-button--primary');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('後端回 changed:false（原本就未確認）也算成功，畫面一樣變未確認、不出錯誤', async () => {
+    const spy = vi.fn(async (input: { cid: string; enId: string }) => ({ cid: input.cid, enId: input.enId, rosterConfirmed: false as const, changed: false }));
+    mount(RosterPage, screenEnv('roster-confirmed', { ...idleActions(), unconfirmRoster: spy }));
+    await askAndConfirm();
+    await waitFor(() => expect(tagText()).toContain(UNCONFIRMED));
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('確認框按取消：不送出、維持已確認', async () => {
+    const spy = vi.fn(idleActions().unconfirmRoster);
+    mount(RosterPage, screenEnv('roster-confirmed', { ...idleActions(), unconfirmRoster: spy }));
+    fireEvent.click(screen.getByRole('button', { name: '名單取消確認' }));
+    const dialog = await screen.findByRole('alertdialog');
+    fireEvent.click([...dialog.querySelectorAll('button')].find((node) => (node.textContent ?? '').trim() === '取消')!);
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(spy).not.toHaveBeenCalled();
+    expect(tagText()).toContain(CONFIRMED);
+  });
+
+  it.each([
+    ['ROSTERS_LOCKED', '名單已鎖定，不能再修改'],
+    ['NOT_CLUB_REP', '只有俱樂部代表可以做這個操作'],
+  ])('失敗（%s）：顯示錯誤文案、維持已確認、按鈕可再按', async (reason, text) => {
+    const spy = vi.fn(async () => { throw new CpCallError(reason, {}); });
+    mount(RosterPage, screenEnv('roster-confirmed', { ...idleActions(), unconfirmRoster: spy }));
+    await askAndConfirm();
+    await waitFor(() => expect(screen.getByRole('alert').textContent ?? '').toContain(text));
+    expect(tagText()).toContain(CONFIRMED);
+    const button = screen.getByRole('button', { name: '名單取消確認' });
+    expect(button.getAttribute('aria-busy')).toBeNull();
+    expect(button).toHaveProperty('disabled', false);
+  });
+
+  it('送出中轉圈；送出中再按不會再開框、也不會再送', async () => {
+    const { actions, spy, release } = deferredAction('unconfirmRoster');
+    mount(RosterPage, screenEnv('roster-confirmed', actions));
+    await askAndConfirm();
+    const button = screen.getByRole('button', { name: '名單取消確認' });
+    await waitFor(() => expect(button.getAttribute('aria-busy')).toBe('true'));
+    expect(button.querySelector('.ui-button__spinner')).not.toBeNull();
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    fireEvent.click(button);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(spy).toHaveBeenCalledTimes(1);
+    await release();
+    await waitFor(() => expect(tagText()).toContain(UNCONFIRMED));
+  });
+
+  it('名單已鎖定：不出「名單取消確認」也不出「確認名單」，標籤「名單已鎖定」', () => {
+    const env = screenEnv('roster-locked');
+    env.bundle = { ...env.bundle!, entries: env.bundle!.entries.map((row) => ({ ...row, rosterConfirmed: true })) };
+    mount(RosterPage, env);
+    expect(screen.queryByRole('button', { name: '名單取消確認' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '確認名單' })).toBeNull();
+    expect(tagText()).toContain('名單已鎖定');
   });
 });

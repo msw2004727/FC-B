@@ -325,6 +325,15 @@ export function cpEntryConfirmRoster(input: { cid: string; enId: string }): Prom
   return callAction('cpEntry', payload('confirmRoster', { ...input }));
 }
 
+/**
+ * 代表把已確認的名單改回未確認（名單鎖定後後端回 ROSTERS_LOCKED）。
+ * changed:false 表示原本就未確認：後端不寫入也不記稽核，但仍算成功（顧問 §3.1031）。
+ */
+export interface CpUnconfirmRosterResult { cid: string; enId: string; rosterConfirmed: false; changed: boolean }
+export function cpEntryUnconfirmRoster(input: { cid: string; enId: string }): Promise<CpUnconfirmRosterResult> {
+  return callAction<CpUnconfirmRosterResult>('cpEntry', payload('unconfirmRoster', { ...input }));
+}
+
 export function cpEntryLockRosters(input: { cid: string }): Promise<unknown> {
   return callAction('cpEntry', payload('lockRosters', { ...input }));
 }

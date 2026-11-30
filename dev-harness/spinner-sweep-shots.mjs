@@ -63,6 +63,15 @@ const SCREENS = {
     shot: '.cp3-roster-act',
     pad: 120,
   },
+  'cp-unconfirm': {
+    steps: async (page) => {
+      await page.getByRole('button', { name: '名單取消確認' }).click();
+      await page.locator('.app-confirm-ok').click();
+    },
+    busy: ['.cp3-roster-act button[aria-busy="true"]'],
+    shot: '.cp3-roster-act',
+    pad: 120,
+  },
   'cp-match': {
     steps: async (page) => { await page.getByRole('button', { name: '確認', exact: true }).first().click(); },
     busy: ['button[aria-busy="true"]'],

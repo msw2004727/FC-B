@@ -28,6 +28,7 @@ import { RosterNameTags } from '../ui/roster-name-tags';
 import { CpCard, CpFrame, CpI18nPending, PencilIcon, TrashIcon } from '../ui/shell';
 import { StatusTag } from '../ui/status-tag';
 import { toast } from '@/ui/Toast';
+import { appConfirm } from '@/ui/AppConfirm';
 import { TeamCrest } from '../ui/TeamCrest';
 
 /** 我在這場賽事的名單列 id。讀不到（沒登入、沒文件、讀取失敗）就當空：只是不顯示退出鍵，名單照常顯示。 */
@@ -323,6 +324,29 @@ function RosterView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId:
     }
   }
 
+  // 賽事回饋 ⑤：已確認的名單改回未確認。可以再確認回來，所以確認框用一般樣式（訊息含「取消」會被自動判成危險，要明寫 danger:false）。
+  // 後端回 changed:false（原本就未確認）也算成功，畫面一樣改成未確認。
+  async function unconfirm(): Promise<void> {
+    if (busy || actingRef.current || locked) return;
+    const ok = await appConfirm(ct('unconfirmRosterAsk'), { okText: ct('unconfirmRoster'), danger: false });
+    if (!ok || actingRef.current) return;
+    setActing('confirm');
+    setBusy(true);
+    setError(null);
+    try {
+      await env.actions.unconfirmRoster({ cid, enId });
+      setBundle((prev) => prev ? {
+        ...prev,
+        entries: prev.entries.map((row) => row.id === enId ? { ...row, rosterConfirmed: false } : row),
+      } : prev);
+    } catch (err) {
+      setError(errorOf(err));
+    } finally {
+      setActing(null);
+      setBusy(false);
+    }
+  }
+
   async function saveNickname(): Promise<void> {
     if (renameBusy || !renaming) return;
     const trimmed = nickDraft.trim();
@@ -409,7 +433,11 @@ function RosterView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId:
       </CpCard>
       {canAdd ? (
         <div class="cps-actions cp3-roster-act">
-          <Button variant={entry.rosterConfirmed ? 'secondary' : 'primary'} disabled={short || entry.status !== 'approved'} loading={acting === 'confirm'} onClick={() => { void confirm(); }}>{ct('confirmRoster')}</Button>
+          {entry.rosterConfirmed ? (
+            <Button variant="secondary" disabled={entry.status !== 'approved'} loading={acting === 'confirm'} onClick={() => { void unconfirm(); }}>{ct('unconfirmRoster')}</Button>
+          ) : (
+            <Button variant="primary" disabled={short || entry.status !== 'approved'} loading={acting === 'confirm'} onClick={() => { void confirm(); }}>{ct('confirmRoster')}</Button>
+          )}
         </div>
       ) : null}
       {canJoin ? (

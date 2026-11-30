@@ -22,7 +22,7 @@ const ANCHORS = {
   'host-approved-personal': '名單', 'host-locked': '解鎖名單', 'host-edit-open': '編輯賽事資訊', 'host-long': '三重示範青年足球俱樂部隊',
   'host-long-pending': '三重示範青年足球俱樂部隊', 'gate-guest': '登入後才能建立賽事', 'gate-member': '建立賽事尚未開放', 'gate-error': '讀取失敗',
   'host-pending-empty': '目前沒有待審的隊伍', 'host-approved-empty': '目前沒有已核准的隊伍', 'host-rejected-empty': '目前沒有已拒絕的隊伍',
-  'host-lock-all': '鎖定後各隊不能再改名單', 'roster-confirmed': '確認名單', 'detail-oneday': '比賽期間',
+  'host-lock-all': '鎖定後各隊不能再改名單', 'roster-confirmed': '名單取消確認', 'roster-unconfirm-ask': '名單會回到未確認', 'roster-unconfirm-busy': '名單已確認', 'detail-oneday': '比賽期間',
   'edit-started': '首場已開始，時間不能再改', 'edit-locked': '名單已鎖定，組別只能改名稱', 'edit-denied': '這場賽事目前不能編輯',
   'edit-1-personal': '主辦名稱', 'edit-scheduled': '已排賽程，既有場地不能更改', 'edit-3': '儲存變更', 'edit-entry-manage': '編輯賽事', 'edit-entry-detail': '編輯賽事',
   'roster-member': '登錄名單', 'roster-member-legacy': '登錄名單', 'form-self-legacy': '送出', 'roster-remove': '確定要移除',
@@ -42,7 +42,7 @@ const SCREENS = [
   ['detail-report', ONE, THEMES_ALL, false],
   ['roster', ALL, THEMES_ALL, true],
   ['roster-ready', ALL, THEMES_ALL, true],
-  ['roster-locked', ONE, ['light'], true],
+  ['roster-locked', ONE, THEMES_ALL, true],
   ['form-self-minor', ALL, THEMES_ALL, true],
   ['form-self-adult', ONE, ['light'], true],
   ['form-rep', ALL, THEMES_ALL, true],
@@ -87,6 +87,9 @@ const SCREENS = [
   ['host-rejected-empty', NEW, THEMES_ALL, true],
   ['host-lock-all', NEW, THEMES_ALL, false],
   ['roster-confirmed', ALL, THEMES_ALL, true],
+  // 賽事回饋 ⑤ 名單取消確認
+  ['roster-unconfirm-ask', ONE, THEMES_ALL, false],
+  ['roster-unconfirm-busy', ONE, THEMES_ALL, true],
   ['detail-oneday', NEW, THEMES_ALL, true],
   // 編輯賽事（站長 11-21）：1280 包正式內容容器（?frame=1）
   ['edit-1', NEW, THEMES_ALL, true],
@@ -137,7 +140,7 @@ for (const [name, sizes, themes, full] of SCREENS) {
         continue;
       }
       await page.evaluate(() => document.fonts.ready);
-      if (name === 'host-lock' || name === 'host-lock-all') await page.waitForSelector('.app-confirm, [class*="app-confirm"]');
+      if (name === 'host-lock' || name === 'host-lock-all' || name === 'roster-unconfirm-ask') await page.waitForSelector('.app-confirm, [class*="app-confirm"]');
       await page.waitForTimeout(400);
       for (const c of await page.evaluate(() => window.__CPS_COPY)) copyMap.set(c.key, c);
       const wide = await page.evaluate(() => Math.max(document.documentElement.scrollWidth - document.documentElement.clientWidth, document.body.scrollWidth - document.body.clientWidth));

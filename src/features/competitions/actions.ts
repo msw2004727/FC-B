@@ -9,6 +9,7 @@ import {
   cpEntryRegister,
   cpEntryReview,
   cpEntrySetPaymentStatus,
+  cpEntryUnconfirmRoster,
   cpEntryUnlockRosters,
   cpEntryUpdateRosterNickname,
   cpEntrySyncRosterName,
@@ -52,6 +53,7 @@ import {
   type CpModerateInput,
   type CpReviewStatus,
   type CpAddRosterByRepInput,
+  type CpUnconfirmRosterResult,
   type CpUpdateRosterNicknameResult,
   type StaffScoreRole,
   type CpForfeitSide,
@@ -83,6 +85,8 @@ export interface CpActions {
   updateRosterNickname(input: { cid: string; plId: string; nickname: string | null }): Promise<CpUpdateRosterNicknameResult>;
   syncRosterName(input: { cid: string; plId: string }): Promise<{ cid: string; plId: string; changed: boolean }>;
   confirmRoster(input: { cid: string; enId: string }): Promise<unknown>;
+  /** changed:false＝原本就未確認，仍算成功。 */
+  unconfirmRoster(input: { cid: string; enId: string }): Promise<CpUnconfirmRosterResult>;
   lockRosters(input: { cid: string }): Promise<unknown>;
   unlockRosters(input: { cid: string; reason: string }): Promise<unknown>;
   setPaymentStatus(input: { cid: string; enId: string; paymentStatus: PaymentStatusWrite }): Promise<unknown>;
@@ -192,6 +196,7 @@ export const liveCpActions: CpActions = {
   updateRosterNickname: cpEntryUpdateRosterNickname,
   syncRosterName: cpEntrySyncRosterName,
   confirmRoster: cpEntryConfirmRoster,
+  unconfirmRoster: cpEntryUnconfirmRoster,
   lockRosters: cpEntryLockRosters,
   unlockRosters: cpEntryUnlockRosters,
   setPaymentStatus: cpEntrySetPaymentStatus,

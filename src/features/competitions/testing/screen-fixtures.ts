@@ -65,6 +65,7 @@ export function idleActions(): CpActions {
     updateRosterNickname: async (input) => ({ cid: input.cid, plId: input.plId, changed: true, displayName: input.nickname ?? '' }),
     syncRosterName: async (input) => ({ cid: input.cid, plId: input.plId, changed: false }),
     confirmRoster: async () => ({}),
+    unconfirmRoster: async (input) => ({ cid: input.cid, enId: input.enId, rosterConfirmed: false, changed: true }),
     lockRosters: async () => ({}),
     unlockRosters: async () => ({}),
     setPaymentStatus: async () => ({}),

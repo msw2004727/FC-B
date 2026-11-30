@@ -195,6 +195,7 @@ const SCREENS: Record<string, () => JSX.Element> = {
   'cp-lock': () => cp(screenEnv('host-approved', hanging('lockRosters')), CompetitionManagePage),
   'cp-remove': () => cp(screenEnv('roster-rep-self', hanging('leaveRoster')), RosterPage),
   'cp-confirm': () => cp(screenEnv('roster-ready', hanging('confirmRoster')), RosterPage),
+  'cp-unconfirm': () => cp(screenEnv('roster-confirmed', hanging('unconfirmRoster')), RosterPage),
   'cp-match': () => cp(screenEnv('real-host-matches', hanging('confirmMatchResult')), HostMatchesPage),
   'cp-notice': () => cp({ ...screenEnv('real-notices-host'), actions: hanging('deleteNotice') }, CompetitionDetailPage),
 };

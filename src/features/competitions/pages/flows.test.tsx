@@ -98,6 +98,7 @@ function spyActions() {
     updateRosterNickname: vi.fn(actions.updateRosterNickname),
     syncRosterName: vi.fn(actions.syncRosterName),
     confirmRoster: vi.fn(actions.confirmRoster),
+    unconfirmRoster: vi.fn(actions.unconfirmRoster),
     lockRosters: vi.fn(actions.lockRosters),
     unlockRosters: vi.fn(actions.unlockRosters),
     setPaymentStatus: vi.fn(actions.setPaymentStatus),
@@ -744,15 +745,15 @@ describe('賽事第 2 步畫面', () => {
     expect(names.slice(3, 5)).toEqual(['同號示範', '王示範']);
   });
 
-  it('名單已確認時「確認名單」降成次要鈕、仍可按（顧問 §3.505 第 5 項）', () => {
+  it('名單已確認時改成次要鈕「名單取消確認」（賽事回饋 ⑤；取代顧問 §3.505 第 5 項的「確認名單」次要鈕）', () => {
     const open = mount(RosterPage, screenEnv('roster-ready'));
     expect(screen.getByRole('button', { name: '確認名單' }).className).toContain('ui-button--primary');
+    expect(screen.queryByRole('button', { name: '名單取消確認' })).toBeNull();
     open.unmount();
 
-    const env = screenEnv('roster-ready');
-    env.bundle = { ...env.bundle!, entries: env.bundle!.entries.map((row) => ({ ...row, rosterConfirmed: true })) };
-    mount(RosterPage, env);
-    const button = screen.getByRole('button', { name: '確認名單' });
+    mount(RosterPage, screenEnv('roster-confirmed'));
+    expect(screen.queryByRole('button', { name: '確認名單' })).toBeNull();
+    const button = screen.getByRole('button', { name: '名單取消確認' });
     expect(button.className).toContain('ui-button--secondary');
     expect(button).toHaveProperty('disabled', false);
   });
