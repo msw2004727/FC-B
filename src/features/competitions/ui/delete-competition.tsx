@@ -83,18 +83,23 @@ export interface DeleteCompetitionProps {
   onStuck: (doc: CompetitionDoc) => void;
   /** harness 截圖用：首屏就打開確認框，ack 為已勾。 */
   previewOpen?: { ack: boolean; armed?: boolean; error?: string };
+  /** 確認框開關由頁面控制：入口在右上「⋮」（站長賽事回饋第 4 項）；刪到一半時另有頁面上的「繼續刪除」。 */
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
 }
 
 export function DeleteCompetition(props: DeleteCompetitionProps): JSX.Element {
-  const { ct, resume, previewOpen } = props;
-  const [open, setOpen] = useState(previewOpen != null);
-  // 頁面固定在內容最後、管理員區之前（各階段一致）；置中、不佔整列寬、上面一條細線（新外觀卡 1b-7）。
-  // 續刪時只換字，位置不變（換位置會重掛、關掉正在顯示錯誤的確認框）。
+  const { ct, resume, open } = props;
+  const setOpen = props.onOpenChange;
+  // 平常沒有頁面按鈕（入口在「⋮」）；刪到一半時「⋮」整個收起，「繼續刪除」畫在頁面內容最後、管理員區之前。
+  // 確認框與續刪鈕在同一個元件裡：卡住時只多出續刪鈕，不重掛、不關掉正在顯示錯誤的確認框。
   return (
     <>
-      <div class="cps-del-zone">
-        <Button variant="danger" onClick={() => setOpen(true)}>{resume ? ct('deleteResume') : ct('deleteComp')}</Button>
-      </div>
+      {resume ? (
+        <div class="cps-del-zone">
+          <Button variant="danger" onClick={() => setOpen(true)}>{ct('deleteResume')}</Button>
+        </div>
+      ) : null}
       {open ? (
         <DeleteDialog
           {...props}
@@ -125,7 +130,7 @@ export function DeleteDialog({
   onStuck,
   previewOpen,
   onClose,
-}: DeleteCompetitionProps & { onClose: () => void }): JSX.Element {
+}: Omit<DeleteCompetitionProps, 'open' | 'onOpenChange'> & { onClose: () => void }): JSX.Element {
   const cancelId = useId();
   const [ack, setAck] = useState(previewOpen?.ack === true);
   const [busy, setBusy] = useState(false);

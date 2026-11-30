@@ -1,8 +1,9 @@
-// 第 4 步 K11 邀請記分員、K12 管理員下架與檢舉：畫面。
+// 第 4 步 K11 邀請記分員、K12 管理員下架與檢舉：畫面。K12 的入口在詳情頁右上「⋮」（站長賽事回饋第 4 項）。
 import type { JSX } from 'preact';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LocationProvider } from 'preact-iso';
+import { AppConfirmHost, _resetAppConfirmForTest } from '@/ui/AppConfirm';
 import { toast } from '@/ui/Toast';
 
 const fn = vi.hoisted(() => ({ httpsCallable: vi.fn() }));
@@ -492,7 +493,32 @@ function detailEnv(who: typeof memberActor, actions: CpActions = idleActions(), 
   };
 }
 
+/** 打開右上「⋮」（已開著就不動），回傳各列文字。 */
+function menuLabels(): string[] {
+  const trigger = screen.getByRole('button', { name: '更多' });
+  if (trigger.getAttribute('aria-expanded') !== 'true') fireEvent.click(trigger);
+  return [...document.querySelectorAll('[role="menu"] [role="menuitem"]')].map((node) => (node.textContent ?? '').trim());
+}
+
+/** 從右上「⋮」按某一列（站長賽事回饋第 4 項：下架、恢復顯示、檢舉紀錄都收進「⋮」）。 */
+function pickMenu(name: string): HTMLButtonElement {
+  menuLabels();
+  const item = [...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find((node) => (node.textContent ?? '').trim() === name);
+  if (!item) throw new Error(`「⋮」裡沒有：${name}`);
+  fireEvent.click(item);
+  return item as HTMLButtonElement;
+}
+
+/** 頁面上的按鈕（不含「⋮」選單列）。 */
+function pageButtons(): string[] {
+  return [...document.querySelectorAll('button:not([role="menuitem"])')].map((node) => (node.textContent ?? '').trim());
+}
+
 describe('詳情頁管理員區（K12）', () => {
+  beforeEach(() => {
+    _resetAppConfirmForTest();
+  });
+
   it('一般會員、主辦看不到下架與檢舉，也不讀檢舉', async () => {
     for (const who of [memberActor, hostActor]) {
       const { env, repo } = detailEnv(who);
@@ -500,22 +526,37 @@ describe('詳情頁管理員區（K12）', () => {
       await screen.findByText('示範盃');
       expect(view.container.querySelector('[data-admin-panel]')).toBeNull();
       expect(view.container.textContent).not.toContain('檢舉紀錄');
-      fireEvent.click(screen.getByLabelText('更多'));
+      const labels = menuLabels();
+      expect(labels[0]).toBe('檢舉');
+      for (const name of ['下架', '檢舉紀錄', '恢復顯示']) expect(labels).not.toContain(name);
       expect(view.container.textContent).not.toContain('下架');
       expect(repo.calls()).not.toContain('listReports');
       cleanup();
     }
   });
 
+  it('管理員「⋮」順序：檢舉、檢舉紀錄、細線後紅字下架、刪除賽事；頁面最下方沒有管理員按鈕列', async () => {
+    const { env } = detailEnv(adminActor);
+    const view = draw(env, <CompetitionDetailPage />);
+    await screen.findByText('示範盃');
+    expect(view.container.querySelector('[data-admin-panel]')).toBeNull();
+    expect(view.container.querySelector('.cps-del-zone')).toBeNull();
+    for (const name of ['下架', '恢復', '恢復顯示', '檢舉紀錄', '刪除賽事']) expect(pageButtons()).not.toContain(name);
+    expect(menuLabels()).toEqual(['檢舉', '檢舉紀錄', '下架', '刪除賽事']);
+    const danger = [...document.querySelectorAll('[role="menu"] [role="menuitem"]')].map((node) => node.classList.contains('cps-menu__danger'));
+    expect(danger).toEqual([false, false, true, true]);
+  });
+
   it('管理員按下才讀檢舉（一次）；DOM 不含 reporterUid；標已處理送 reviewReport', async () => {
     const reviewReport = vi.fn(async () => ({}));
     const { env, repo } = detailEnv(adminActor, { ...idleActions(), reviewReport });
     const view = draw(env, <CompetitionDetailPage />);
-    await screen.findByText('管理員');
+    await screen.findByText('示範盃');
     expect(repo.calls()).not.toContain('listReports');
-    fireEvent.click(button('檢舉紀錄'));
+    pickMenu('檢舉紀錄');
     expect(await screen.findByText('冒用我們俱樂部的名字')).toBeTruthy();
     expect(repo.calls().filter((name) => name === 'listReports')).toHaveLength(1);
+    expect(view.container.querySelector('[data-admin-panel] h2')?.textContent).toBe('檢舉紀錄');
     const html = view.container.innerHTML;
     expect(html).not.toContain('uid_secret');
     expect(html).not.toContain('reporterUid');
@@ -530,8 +571,11 @@ describe('詳情頁管理員區（K12）', () => {
     fireEvent.click(button('標為已處理', first));
     await waitFor(() => expect(reviewReport).toHaveBeenCalledWith({ cid: 'cup', reportId: 'rp_aaaaaaaa', status: 'resolved' }));
     await waitFor(() => expect(() => button('重新開啟', first)).not.toThrow());
-    fireEvent.click(button('檢舉紀錄'));
-    fireEvent.click(button('檢舉紀錄'));
+    // 「⋮」再按一次收起卡片、再按一次打開：讀過就不重讀。
+    pickMenu('檢舉紀錄');
+    expect(view.container.querySelector('[data-admin-panel]')).toBeNull();
+    pickMenu('檢舉紀錄');
+    expect(view.container.querySelector('[data-report="rp_aaaaaaaa"]')).not.toBeNull();
     expect(repo.calls().filter((name) => name === 'listReports')).toHaveLength(1);
   });
 
@@ -540,7 +584,8 @@ describe('詳情頁管理員區（K12）', () => {
     const reviewReport = vi.fn(async () => { throw new CpCallError('REPORT_NOT_FOUND', {}); });
     const { env } = detailEnv(adminActor, { ...idleActions(), reviewReport });
     const view = draw(env, <CompetitionDetailPage />);
-    fireEvent.click(await screen.findByText('檢舉紀錄'));
+    await screen.findByText('示範盃');
+    pickMenu('檢舉紀錄');
     await screen.findByText('冒用我們俱樂部的名字');
     fireEvent.click(button('標為不處理', view.container.querySelector('[data-report="rp_aaaaaaaa"]') as HTMLElement));
     await waitFor(() => expect(show).toHaveBeenCalledWith(expect.objectContaining({ message: '找不到這筆檢舉' })));
@@ -549,9 +594,9 @@ describe('詳情頁管理員區（K12）', () => {
   it('管理員下架：原因必填；送出 {cid, hidden:true, reason} 後頂部出現下架提示', async () => {
     const moderate = vi.fn(async () => ({ cid: 'cup', hidden: true }));
     const { env } = detailEnv(adminActor, { ...idleActions(), moderate });
-    const view = draw(env, <CompetitionDetailPage />);
-    await screen.findByText('管理員');
-    fireEvent.click(button('下架', view.container.querySelector('[data-admin-panel]') as HTMLElement));
+    draw(env, <CompetitionDetailPage />);
+    await screen.findByText('示範盃');
+    pickMenu('下架');
     expect(await screen.findByText('下架賽事')).toBeTruthy();
     const dialog = document.querySelector('[role="dialog"]') as HTMLElement;
     fireEvent.click(button('下架', dialog));
@@ -562,7 +607,10 @@ describe('詳情頁管理員區（K12）', () => {
     fireEvent.click(button('下架', dialog));
     await waitFor(() => expect(moderate).toHaveBeenCalledWith({ cid: 'cup', hidden: true, reason: '冒用他人名義' }));
     expect(await screen.findByText('此賽事已被管理員下架：冒用他人名義')).toBeTruthy();
-    expect(() => button('恢復', view.container.querySelector('[data-admin-panel]') as HTMLElement)).not.toThrow();
+    // 下架後「⋮」把「下架」換成「恢復顯示」（細線上方），刪除賽事仍是最後一列紅字。
+    expect(menuLabels()).toEqual(['檢舉', '檢舉紀錄', '恢復顯示', '刪除賽事']);
+    const danger = [...document.querySelectorAll('[role="menu"] [role="menuitem"]')].map((node) => node.classList.contains('cps-menu__danger'));
+    expect(danger).toEqual([false, false, false, true]);
   });
 
   it('下架錯誤碼顯示在對話框', async () => {
@@ -582,13 +630,71 @@ describe('詳情頁管理員區（K12）', () => {
     const moderate = vi.fn(() => Promise.reject(new CpCallError('UNKNOWN', {})));
     const { env } = detailEnv(adminActor, { ...idleActions(), moderate });
     draw(env, <CompetitionDetailPage />);
-    fireEvent.click(button('下架', (await screen.findByText('管理員')).closest('[data-admin-panel]') as HTMLElement));
+    await screen.findByText('示範盃');
+    pickMenu('下架');
     const dialog = (await screen.findByRole('dialog')) as HTMLElement;
     fireEvent.input(dialog.querySelector('textarea') as HTMLTextAreaElement, { target: { value: '測試原因' } });
     fireEvent.click(button('下架', dialog));
     expect(await screen.findByText('操作失敗，請稍後再試')).toBeTruthy();
     expect(moderate).toHaveBeenCalledTimes(1);
     expect(fn.httpsCallable).not.toHaveBeenCalled();
+  });
+
+  it('恢復顯示：先確認，取消不送；確定送 {cid, hidden:false}，下架提示消失、提示已恢復、「⋮」換回下架', async () => {
+    const show = vi.spyOn(toast, 'show');
+    const moderate = vi.fn(async () => ({ cid: 'cup', hidden: false }));
+    const { env } = detailEnv(adminActor, { ...idleActions(), moderate }, true);
+    draw(env, <><CompetitionDetailPage /><AppConfirmHost /></>);
+    expect(await screen.findByText('此賽事已被管理員下架：主辦資料不實')).toBeTruthy();
+    pickMenu('恢復顯示');
+    expect(await screen.findByText('恢復後這場賽事會重新公開，確定恢復？')).toBeTruthy();
+    expect(document.getElementById('app-confirm-ok')?.textContent?.trim()).toBe('恢復');
+    fireEvent.click(document.getElementById('app-confirm-cancel') as HTMLElement);
+    await waitFor(() => expect(document.querySelector('.app-confirm-overlay.open')).toBeNull());
+    expect(moderate).not.toHaveBeenCalled();
+    pickMenu('恢復顯示');
+    await screen.findByText('恢復後這場賽事會重新公開，確定恢復？');
+    fireEvent.click(document.getElementById('app-confirm-ok') as HTMLElement);
+    await waitFor(() => expect(moderate).toHaveBeenCalledWith({ cid: 'cup', hidden: false }));
+    await waitFor(() => expect(screen.queryByText('此賽事已被管理員下架：主辦資料不實')).toBeNull());
+    expect(moderate).toHaveBeenCalledTimes(1);
+    expect(show).toHaveBeenCalledWith({ message: '已恢復', tone: 'success' });
+    expect(menuLabels()).toEqual(['檢舉', '檢舉紀錄', '下架', '刪除賽事']);
+  });
+
+  it('恢復顯示失敗：提示錯誤文字，下架提示留著', async () => {
+    const show = vi.spyOn(toast, 'show');
+    const moderate = vi.fn(async () => { throw new CpCallError('NO_CHANGE', {}); });
+    const { env } = detailEnv(adminActor, { ...idleActions(), moderate }, true);
+    draw(env, <><CompetitionDetailPage /><AppConfirmHost /></>);
+    await screen.findByText('此賽事已被管理員下架：主辦資料不實');
+    pickMenu('恢復顯示');
+    await screen.findByText('恢復後這場賽事會重新公開，確定恢復？');
+    fireEvent.click(document.getElementById('app-confirm-ok') as HTMLElement);
+    await waitFor(() => expect(show).toHaveBeenCalledWith({ message: '狀態沒有變更', tone: 'error' }));
+    expect(screen.getByText('此賽事已被管理員下架：主辦資料不實')).toBeTruthy();
+    expect(menuLabels()).toContain('恢復顯示');
+  });
+
+  it('「⋮」鍵盤：Esc 收起焦點回「⋮」；選檢舉紀錄後焦點到頁面最下方的卡片標題', async () => {
+    const { env } = detailEnv(adminActor);
+    draw(env, <CompetitionDetailPage />);
+    await screen.findByText('示範盃');
+    const trigger = screen.getByRole('button', { name: '更多' });
+    expect(trigger.getAttribute('aria-haspopup')).toBe('menu');
+    fireEvent.click(trigger);
+    const items = [...document.querySelectorAll('[role="menu"] [role="menuitem"]')] as HTMLElement[];
+    expect(document.activeElement).toBe(items[0]);
+    fireEvent.keyDown(items[0] as HTMLElement, { key: 'ArrowUp' });
+    expect(document.activeElement?.textContent).toBe('刪除賽事');
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'Escape' });
+    expect(document.querySelector('[role="menu"]')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    pickMenu('檢舉紀錄');
+    expect(document.querySelector('[role="menu"]')).toBeNull();
+    await screen.findByText('冒用我們俱樂部的名字');
+    expect(document.activeElement).toBe(document.querySelector('[data-admin-panel] h2'));
   });
 
   it('screen-fixtures 的 idleActions 五支 K11／K12 動作都有（CpActions 必填）', () => {

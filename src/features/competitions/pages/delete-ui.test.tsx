@@ -1,4 +1,4 @@
-// 刪除賽事：詳情頁主辦區的危險鈕、確認框、成功導回列表、錯誤文字、刪到一半續刪。
+// 刪除賽事：詳情頁右上「⋮」的刪除列（站長賽事回饋第 4 項，原本是頁面最下方的危險鈕）、確認框、成功導回列表、錯誤文字、刪到一半續刪。
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { LocationProvider } from 'preact-iso';
@@ -75,6 +75,31 @@ function findButton(name: string): HTMLButtonElement | undefined {
   return [...document.querySelectorAll('button')].find((node) => (node.textContent ?? '').trim() === name) as HTMLButtonElement | undefined;
 }
 
+/** 頁面上的按鈕（不含「⋮」選單列）。 */
+function findPageButton(name: string): HTMLButtonElement | undefined {
+  return [...document.querySelectorAll('button:not([role="menuitem"])')].find((node) => (node.textContent ?? '').trim() === name) as HTMLButtonElement | undefined;
+}
+
+/** 打開右上「⋮」（已開著就不動），回傳各列文字。沒有「⋮」（刪到一半）回傳 null。 */
+function menuLabels(): string[] | null {
+  const trigger = screen.queryByRole('button', { name: '更多' });
+  if (!trigger) return null;
+  if (trigger.getAttribute('aria-expanded') !== 'true') fireEvent.click(trigger);
+  return [...document.querySelectorAll('[role="menu"] [role="menuitem"]')].map((node) => (node.textContent ?? '').trim());
+}
+
+function findMenuItem(name: string): HTMLButtonElement | undefined {
+  if (menuLabels() == null) return undefined;
+  return [...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find((node) => (node.textContent ?? '').trim() === name) as HTMLButtonElement | undefined;
+}
+
+/** 從「⋮」按「刪除賽事」打開確認框。 */
+function openDelete(): void {
+  const item = findMenuItem('刪除賽事');
+  if (!item) throw new Error('「⋮」裡沒有刪除賽事');
+  fireEvent.click(item);
+}
+
 function button(name: string): HTMLButtonElement {
   const found = findButton(name);
   if (!found) throw new Error(`找不到按鈕：${name}`);
@@ -93,8 +118,9 @@ function confirmButton(): HTMLButtonElement {
   return found as HTMLButtonElement;
 }
 
-async function openAndArm(name = '刪除賽事'): Promise<void> {
-  fireEvent.click(button(name));
+async function openAndArm(name: '刪除賽事' | '繼續刪除' = '刪除賽事'): Promise<void> {
+  if (name === '刪除賽事') openDelete();
+  else fireEvent.click(button(name));
   fireEvent.click(screen.getByLabelText('我了解刪除後無法復原'));
   await waitFor(() => expect(confirmButton().getAttribute('data-delete-armed')).toBe('true'), { timeout: 2000 });
 }
@@ -123,50 +149,60 @@ describe('刪除鈕顯示', () => {
     ['未登入', { actor: guestActor }],
   ];
 
+  // 頁面上一律沒有刪除鈕（入口只在「⋮」）；看得到＝「⋮」裡有「刪除賽事」。
   it.each(shown)('%s 看得到', async (_label, opts) => {
     draw(env(opts));
     await screen.findByText('示範盃');
-    expect(findButton('刪除賽事')).toBeTruthy();
+    expect(findPageButton('刪除賽事')).toBeUndefined();
+    expect(findMenuItem('刪除賽事')).toBeTruthy();
   });
 
   it.each(hidden)('%s 看不到', async (_label, opts) => {
     draw(env(opts));
     await screen.findByText('示範盃');
-    expect(findButton('刪除賽事')).toBeUndefined();
+    expect(findPageButton('刪除賽事')).toBeUndefined();
+    expect(menuLabels()).not.toBeNull();
+    expect(findMenuItem('刪除賽事')).toBeUndefined();
   });
 
-  it('刪除鈕在主辦區最下方（在報隊管理、賽程管理之後）', async () => {
+  it('刪除賽事收在「⋮」最後一列、紅字；頁面最下方不再有刪除鈕', async () => {
     draw(env({ actor: hostActor, staff: ['host'], comp: PERSONAL }));
     await screen.findByText('示範盃');
-    const all = [...document.querySelectorAll('button')].map((node) => (node.textContent ?? '').trim());
-    const del = all.indexOf('刪除賽事');
-    expect(del).toBeGreaterThan(all.indexOf('報隊管理'));
-    expect(del).toBeGreaterThan(all.indexOf('賽程管理'));
-    expect(button('刪除賽事').className).toContain('ui-button--danger');
+    expect(findButton('報隊管理')).toBeTruthy();
+    expect(findButton('賽程管理')).toBeTruthy();
+    expect(document.querySelector('.cps-del-zone')).toBeNull();
+    expect(findPageButton('刪除賽事')).toBeUndefined();
+    expect(menuLabels()).toEqual(['檢舉', '刪除賽事']);
+    expect((findMenuItem('刪除賽事') as HTMLButtonElement).className).toContain('cps-menu__danger');
   });
 
   it('首場開始後主辦看不到，管理員仍看得到', async () => {
     draw(env({ actor: hostActor, staff: ['host'], comp: PERSONAL, now: LIVE }));
     await screen.findAllByText('示範盃');
-    expect(findButton('刪除賽事')).toBeUndefined();
+    expect(findPageButton('刪除賽事')).toBeUndefined();
+    expect(menuLabels()).toEqual(['檢舉']);
     cleanup();
     draw(env({ actor: clubRepActor, now: LIVE }));
     await screen.findAllByText('示範盃');
-    expect(findButton('刪除賽事')).toBeUndefined();
+    expect(findPageButton('刪除賽事')).toBeUndefined();
+    expect(menuLabels()).toEqual(['檢舉']);
     cleanup();
     draw(env({ actor: adminActor, now: LIVE }));
     await screen.findAllByText('示範盃');
-    expect(findButton('刪除賽事')).toBeTruthy();
+    expect(findPageButton('刪除賽事')).toBeUndefined();
+    expect(findMenuItem('刪除賽事')).toBeTruthy();
   });
 
   it('被下架時主辦看不到，管理員仍看得到', async () => {
     draw(env({ actor: hostActor, staff: ['host'], comp: { ...PERSONAL, hidden: true, hiddenReason: '資料不實' } }));
     await screen.findByText('示範盃');
-    expect(findButton('刪除賽事')).toBeUndefined();
+    expect(findPageButton('刪除賽事')).toBeUndefined();
+    expect(menuLabels()).toEqual(['檢舉']);
     cleanup();
     draw(env({ actor: adminActor, comp: { hidden: true, hiddenReason: '資料不實' } }));
     await screen.findByText('示範盃');
-    expect(findButton('刪除賽事')).toBeTruthy();
+    expect(findPageButton('刪除賽事')).toBeUndefined();
+    expect(findMenuItem('刪除賽事')).toBeTruthy();
   });
 });
 
@@ -174,7 +210,7 @@ describe('確認框', () => {
   it('寫出名稱、報隊數與無法復原；焦點在取消；取消在左、刪除在右', async () => {
     draw(env({ actor: hostActor, staff: ['host'], comp: PERSONAL }));
     await screen.findByText('示範盃');
-    fireEvent.click(button('刪除賽事'));
+    openDelete();
     const box = dialog();
     expect(box.textContent).toContain('示範盃');
     expect(box.textContent).toContain('已有 5 隊報名');
@@ -188,7 +224,7 @@ describe('確認框', () => {
     const deleteCompetition = vi.fn(async ({ cid }: { cid: string }) => ({ cid, deleted: true as const }));
     draw(env({ actor: hostActor, staff: ['host'], comp: PERSONAL, actions: { ...idleActions(), deleteCompetition } }));
     await screen.findByText('示範盃');
-    fireEvent.click(button('刪除賽事'));
+    openDelete();
     expect(confirmButton().getAttribute('aria-disabled')).toBe('true');
     fireEvent.click(confirmButton());
     await new Promise((resolve) => setTimeout(resolve, DELETE_ARM_MS + 100));
@@ -246,7 +282,7 @@ describe('確認框', () => {
     draw(env({ actor: adminActor, now: LIVE, divisions: [], repo }));
     await screen.findAllByText('示範盃');
     expect(repo.calls()).not.toContain('listDivisions');
-    fireEvent.click(button('刪除賽事'));
+    openDelete();
     await waitFor(() => expect(dialog().textContent).toContain('已有 5 隊報名'));
     expect(repo.calls().filter((name) => name === 'listDivisions')).toHaveLength(1);
   });

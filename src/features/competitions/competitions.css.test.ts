@@ -146,3 +146,41 @@ describe('清單狀態選單與刪除鈕壓過舊站 .legacy-ui button（顧問 
     expect(css).toMatch(/\.cpl-card > \.cpl-del \{[^}]*color: #fca5a5;/);
   });
 });
+
+describe('站長賽事回饋第 1、4、6 項樣式', () => {
+  const css = readFileSync(resolve(__dirname, 'competitions.css'), 'utf8');
+
+  it('第 1 項：寬版積分榜與射手榜欄寬只在 @media (min-width: 600px) 裡，390 的固定欄寬不變', () => {
+    // 390 吃的基本欄寬（改動前的數字）原封不動
+    expect(css).toContain('.cp-tbl--st th:nth-child(1) { width: 24px; }');
+    expect(css).toContain('.cp-tbl--st th:nth-child(3), .cp-tbl--st th:nth-child(4), .cp-tbl--st th:nth-child(5), .cp-tbl--st th:nth-child(6) { width: 20px; }');
+    expect(css).toContain('.cp-tbl--st th:nth-child(7) { width: 36px; }');
+    expect(css).toContain('.cp-tbl--st th:nth-child(8) { width: 28px; }');
+    expect(css).toContain('.cp-tbl--st th:nth-child(9) { width: 44px; }');
+    expect(css).toContain('.cp-tbl--goals th:nth-child(4) { width: 54px; }');
+    const start = css.indexOf('@media (min-width: 600px) {\n  .cp-tbl--st');
+    expect(start).toBeGreaterThanOrEqual(0);
+    const block = css.slice(start, css.indexOf('\n}\n', start));
+    for (const rule of [
+      '.cp-tbl--st th:nth-child(1) { width: 40px; }',
+      '.cp-tbl--st th:nth-child(n+3):nth-child(-n+6) { width: 40px; }',
+      '.cp-tbl--st th:nth-child(7) { width: 64px; }',
+      '.cp-tbl--st th:nth-child(8) { width: 48px; }',
+      '.cp-tbl--st th:nth-child(9) { width: 64px; }',
+      '.cp-tbl--goals th:nth-child(4) { width: 72px; }',
+    ]) {
+      expect(block).toContain(rule);
+      // 寬版數字只出現在這段 @media 裡
+      expect(css.indexOf(rule)).toBe(css.indexOf(rule, start));
+    }
+  });
+
+  it('第 4 項：「⋮」連著兩列紅字只留第一條細線', () => {
+    expect(css).toContain('.cps-menu .cps-menu__danger + .cps-menu__danger { border-top: 0; }');
+  });
+
+  it('第 6 項：參賽隊伍收合卡不畫第二條細線', () => {
+    expect(css).toContain('.cp-teams .cps-list:first-child { margin-top: 0; border-top: 0; }');
+    expect(css).toContain('.cp3-fold--open + .cp-teams { padding: 0 0 4px; }');
+  });
+});

@@ -46,17 +46,18 @@ import { runFirstLoad } from '../data/first-load';
 import type { CompetitionDoc, DivisionDoc, EntryDoc, ReportReason, StaffAssignment, StandingDoc, SummaryEntry } from '../data/types';
 import { CpError, CpLoadFailed, errorOf, loadFailOf, reasonText, type CpLoadFail } from '../ui/feedback';
 import { FeeLine } from '../ui/fields';
-import { categoryText, DetailPhaseBody, type ScheduleClock } from '../ui/schedule-board';
+import { categoryText, ChevronIcon, DetailPhaseBody, type ScheduleClock } from '../ui/schedule-board';
 import { DetailHero } from '../ui/detail-hero';
 import { ShareCompetitionButton } from '../ui/share-button';
 import { shownCover } from '../data/cover';
 import { TieWorkspace } from '../ui/tie-panel';
-import { AdminPanel, HiddenNotice } from '../ui/admin-moderation';
+import { AdminPanel, HiddenNotice, restoreHidden } from '../ui/admin-moderation';
 import { DeleteCompetition, teamCountOf } from '../ui/delete-competition';
 import { StatusCompetitionEntry } from '../ui/status-competition';
 import { HostLine, hostLineShown, PublicBoard } from '../ui/public-board';
 import { StatusTag, type StatusKind } from '../ui/status-tag';
-import { CpCard, CpFrame, CpI18nPending, CpRow, AlertIcon, MoreIcon, NextIcon } from '../ui/shell';
+import { CpCard, CpFrame, CpI18nPending, CpRow, AlertIcon, NextIcon } from '../ui/shell';
+import { MoreMenu, type MoreMenuItem } from '../ui/more-menu';
 import { TeamCrest } from '../ui/TeamCrest';
 
 const REPORTS: ReportReason[] = ['impersonation', 'fake', 'inappropriate', 'privacy', 'other'];
@@ -237,8 +238,11 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
   const [myEntries, setMyEntries] = useState<EntryDoc[]>([]);
   const [myAssignment, setMyAssignment] = useState<StaffAssignment | null>(null);
   const [loadState, setLoadState] = useState<LoadState>(env.bundle ? 'ready' : 'loading');
-  const [menuOpen, setMenuOpen] = useState(env.preview?.menuOpen === true);
   const [reportOpen, setReportOpen] = useState(env.preview?.reportOpen === true);
+  // 刪除確認框、檢舉紀錄卡由右上「⋮」打開（站長賽事回饋第 4 項：頁面最下方不再放這些按鈕）。
+  const [deleteOpen, setDeleteOpen] = useState(env.preview?.deleteDialog != null);
+  const [reportsShown, setReportsShown] = useState(env.preview?.reportsOpen === true);
+  const moderateLock = useRef(false);
   const [reportReason, setReportReason] = useState<ReportReason>('fake');
   const [reportDetail, setReportDetail] = useState('');
   const [registerOpen, setRegisterOpen] = useState(false);
@@ -604,6 +608,8 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
       ? ct('deleteStuckAdmin')
       : reasonText(ct, 'COMPETITION_DELETING');
   const entries = bundle?.entries ?? [];
+  // 已排賽程：首屏摘要有場次、有積分榜，或組別記著產生過的場次數（都是手上已有的資料，不另讀）。
+  const scheduled = summary.length > 0 || standings.length > 0 || divisions.some((division) => (division.scheduledMatches ?? 0) > 0);
   // 頂部一律用首屏的摘要（當日或首場日那一片），不用「全部賽程」。不增加讀取。
   const hero = detailHero({
     phase,
@@ -877,6 +883,8 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
           {manage ? entryRow(ct('manageLink'), 'manage') : null}
           {hostOps ? entryRow(ct('hostSchedTitle'), 'schedule') : null}
           {hostOps ? entryRow(ct('hostListTitle'), 'matches') : null}
+          {/* 指派記分員／裁判（站長賽事回饋第 9 項）：與報隊管理頁入口同一條 hostOps；StaffPage 進頁仍由 resolveHostAccess 擋 */}
+          {hostOps ? entryRow(ct('assignScorer'), 'staff') : null}
           {/* 編輯賽事：建賽精靈同一份表單（/competitions/new?edit=…，不另加路由） */}
           {canEditCompetition(competition, { canHost: hostOps, isAdmin: hostInput.isAdmin }) ? (
             <Button variant="ghost" trailing={<NextIcon />} onClick={() => route(`/competitions/new?edit=${cid}`)}>{ct('editTitle')}</Button>
@@ -906,7 +914,7 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
       {error ? <CpError reason={error.reason} params={error.params} /> : null}
     </>
   );
-  // 刪除賽事（新外觀卡 1b-7）：從主辦按鈕拆出來，固定畫在頁面內容最後、管理員區之前（各階段同一個位置）。
+  // 刪除賽事：入口在右上「⋮」（站長賽事回饋第 4 項）；確認框與刪到一半的「繼續刪除」仍畫在頁面內容最後、管理員區之前。
   // 卡住前後是同一個位置，確認框不會被重掛關掉。
   const deleteBlock = showDelete ? (
     <DeleteCompetition
@@ -928,38 +936,42 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
         setBundle((current) => (current ? { ...current, competition: doc } : current));
       }}
       previewOpen={env.preview?.deleteDialog}
+      open={deleteOpen}
+      onOpenChange={setDeleteOpen}
     />
   ) : null;
+
+  // 下架／恢復成功：只改畫面上的根文件（+0 讀）。
+  const setHiddenState = (hidden: boolean, reason: string | null): void => {
+    setBundle((current) => (current?.competition ? {
+      ...current,
+      competition: { ...current.competition, hidden, hiddenReason: reason, hiddenAt: hidden ? (env.now ?? Date.now()) : null },
+    } : current));
+  };
+
+  // 右上「⋮」（站長賽事回饋第 4 項）：檢舉 →（管理員）檢舉紀錄 →（管理員，已下架）恢復顯示 → 細線 →
+  // （管理員，未下架）下架 →（canDeleteCompetition）刪除賽事。權限判斷照舊，確認流程照舊。
+  const menuItems: MoreMenuItem[] = [
+    { key: 'report', label: ct('report'), onSelect: () => { setReportError(null); setReportOpen(true); } },
+  ];
+  if (isAdmin) menuItems.push({ key: 'reports', label: ct('reportsTitle'), onSelect: () => setReportsShown((open) => !open) });
+  if (isAdmin && competition.hidden) {
+    menuItems.push({
+      key: 'restore',
+      label: ct('moderateRestoreMenu'),
+      onSelect: () => {
+        void restoreHidden({ ct, cid, moderate: env.actions.moderate, lock: moderateLock, onHiddenChange: setHiddenState });
+      },
+    });
+  }
+  if (isAdmin && !competition.hidden) menuItems.push({ key: 'hide', label: ct('moderateHide'), danger: true, onSelect: () => setHideOpen(true) });
+  if (showDelete) menuItems.push({ key: 'delete', label: ct('deleteComp'), danger: true, onSelect: () => setDeleteOpen(true) });
 
   return (
     <CpFrame
       title={ct('detailTitle')}
       crumb={ct('title')}
-      menu={frozen ? undefined : (
-        <>
-          <button
-            type="button"
-            class="cps-iconbtn"
-            aria-label={ct('more')}
-            aria-expanded={menuOpen}
-            onClick={() => setMenuOpen((open) => !open)}
-          >
-            <MoreIcon />
-          </button>
-          {menuOpen ? (
-            <div class="cps-menu" role="menu">
-              <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); setReportError(null); setReportOpen(true); }}>
-                {ct('report')}
-              </button>
-              {isAdmin && !competition.hidden ? (
-                <button type="button" role="menuitem" class="cps-menu__danger" onClick={() => { setMenuOpen(false); setHideOpen(true); }}>
-                  {ct('moderateHide')}
-                </button>
-              ) : null}
-            </div>
-          ) : null}
-        </>
-      )}
+      menu={frozen ? undefined : <MoreMenu label={ct('more')} items={menuItems} initialOpen={env.preview?.menuOpen === true} />}
     >
       {/* 下架後一般人讀不到根文件（走不公開畫面）；Rules 只放行管理員與主辦／共同主辦（俱樂部主辦的賽事，俱樂部代表算主辦）。 */}
       {competition.hidden && deletingAt == null ? <HiddenNotice ct={ct} reason={competition.hiddenReason} /> : null}
@@ -1102,6 +1114,11 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
       </>
       ) : (
         <>
+          {/* 參賽隊伍（站長賽事回饋第 6 項）：報名截止後也看得到已核准隊伍。還沒排賽程預設展開、排好預設收合（站長選「保留、預設收合」），
+              已結束不畫。隊伍用頁面已有的隊徽查詢結果（已核准、上限 CP_READ_LIMIT.crest），不另讀。排好賽程的判斷也只看手上的資料。 */}
+          {phase !== 'done' ? (
+            <TeamsBlock key={scheduled ? 'folded' : 'open'} divisions={divisions} entries={entries} cid={cid} initialOpen={!scheduled} />
+          ) : null}
           <DetailPhaseBody
             ct={ct}
             phase={phase}
@@ -1153,13 +1170,9 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
           repo={env.repo}
           hideOpen={hideOpen}
           setHideOpen={setHideOpen}
-          initialReportsOpen={env.preview?.reportsOpen === true}
-          onHiddenChange={(hidden, reason) => {
-            setBundle((current) => (current?.competition ? {
-              ...current,
-              competition: { ...current.competition, hidden, hiddenReason: reason, hiddenAt: hidden ? (env.now ?? Date.now()) : null },
-            } : current));
-          }}
+          reportsOpen={reportsShown}
+          lock={moderateLock}
+          onHiddenChange={setHiddenState}
         />
       ) : null}
 
@@ -1307,6 +1320,63 @@ function DivisionBlock({
         {approved.map((entry) => rowOf(entry, false))}
         {pendingRows.map((entry) => rowOf(entry, true))}
       </ul>
+    </CpCard>
+  );
+}
+
+/**
+ * 預熱中／進行中的參賽隊伍收合卡（站長賽事回饋第 6 項）。沿用共用收合列（.d2-foldcard＋.cp3-fold）與組別卡的隊伍列。
+ * 進行中首屏不讀組別（divisions 是空的）：不分組、整串列出。手上有組別且不只一組時用組名小標分段。
+ */
+function TeamsBlock({ divisions, entries, cid, initialOpen }: {
+  divisions: DivisionDoc[];
+  entries: EntryDoc[];
+  cid: string;
+  initialOpen: boolean;
+}): JSX.Element | null {
+  const cpDict = useCompetitionsT();
+  const ct = ctOrKey(cpDict);
+  const { route } = useLocation();
+  const [open, setOpen] = useState(initialOpen);
+  const approved = entries.filter((entry) => entry.status === 'approved');
+  if (approved.length === 0) return null;
+  const known = new Set(divisions.map((division) => division.dvId));
+  const groups: Array<{ key: string; name: string | null; rows: EntryDoc[] }> = divisions
+    .map((division) => ({ key: division.dvId, name: division.name, rows: approved.filter((entry) => entry.dvId === division.dvId) }))
+    .filter((group) => group.rows.length > 0);
+  const rest = approved.filter((entry) => !known.has(entry.dvId));
+  if (rest.length > 0) groups.push({ key: '', name: null, rows: rest });
+  const titled = groups.length > 1;
+  return (
+    <CpCard class="d2-foldcard">
+      <button type="button" class={`cp3-fold${open ? ' cp3-fold--open' : ''}`} aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span>{ct('teamsTitle', { n: approved.length })}</span>
+        <ChevronIcon />
+      </button>
+      {open ? (
+        <div class="d2-div cp-teams" data-teams>
+          {groups.map((group) => (
+            <div key={group.key}>
+              {titled && group.name ? <h3 class="cp3-day">{group.name}</h3> : null}
+              <ul class="cps-list">
+                {group.rows.map((entry) => (
+                  <li class="cps-li" key={entry.id}>
+                    <a class="d2-div__team" href={`/competitions/${cid}/entries/${entry.id}`} onClick={(event) => { event.preventDefault(); route(`/competitions/${cid}/entries/${entry.id}`); }}>
+                      <span class="cps-li__main">
+                        <span class="cp3-tn">
+                          <TeamCrest teamId={entry.teamId} name={entry.name} teamLogo={entry.teamLogo} size={28} />
+                          <em>{entry.name}</em>
+                        </span>
+                      </span>
+                      <NextIcon />
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      ) : null}
     </CpCard>
   );
 }

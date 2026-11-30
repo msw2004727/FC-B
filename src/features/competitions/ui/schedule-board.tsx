@@ -28,7 +28,7 @@ import { MatchVs, MatchWhen } from './match-row';
 import { CpCard, NextIcon } from './shell';
 import { StatusTag, type StatusKind } from './status-tag';
 
-function ChevronIcon(): JSX.Element {
+export function ChevronIcon(): JSX.Element {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <path d="M6 9l6 6 6-6" />
