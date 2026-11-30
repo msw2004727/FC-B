@@ -53,6 +53,16 @@ export async function makeListThumb(
   size: number = LIST_THUMB_SIZE,
 ): Promise<string> {
   const image = await (deps.loadImage ?? defaultLoadImage)(dataUrl);
+  try {
+    return drawListThumb(image, deps, size);
+  } finally {
+    // 預設 loader 建的 Image：畫完移除 src，讓 1200×450 的解碼點陣圖可以早點釋放（用 removeAttribute，
+    // 不設成空字串：部分舊瀏覽器 src="" 會改去請求目前頁面）。
+    if (!deps.loadImage && image instanceof HTMLImageElement) image.removeAttribute('src');
+  }
+}
+
+function drawListThumb(image: CompressImageLike, deps: ListThumbDeps, size: number): string {
   const width = image.naturalWidth || image.width;
   const height = image.naturalHeight || image.height;
   const side = Math.min(width, height);

@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   targets: vi.fn(),
   ref: vi.fn(),
   uploadString: vi.fn(),
+  uploadBytesResumable: vi.fn(),
   getDownloadURL: vi.fn(),
   toast: vi.fn(),
   makeListThumb: vi.fn(),
@@ -14,6 +15,7 @@ vi.mock('@/data/storage', () => ({ getStorageUploadTargets: mocks.targets }));
 vi.mock('firebase/storage', () => ({
   ref: mocks.ref,
   uploadString: mocks.uploadString,
+  uploadBytesResumable: mocks.uploadBytesResumable,
   getDownloadURL: mocks.getDownloadURL,
 }));
 vi.mock('@/ui/Toast', () => ({ toast: { show: mocks.toast } }));
@@ -23,6 +25,7 @@ import {
   DEFAULT_EVENT_COVER_URL,
   pickEventImage,
   resolveEventCoverImage,
+  LIST_THUMB_TIMEOUT_MS,
   uploadEventImageVariants,
   uploadImageDataUrl,
 } from './event-cover-upload';
@@ -37,8 +40,23 @@ beforeEach(() => {
   mocks.ref.mockImplementation((service: unknown, path: string) => ({ service, path }));
   mocks.uploadString.mockImplementation(async (ref: unknown) => ({ ref }));
   mocks.getDownloadURL.mockResolvedValue('https://example.com/uploaded.webp');
-  mocks.makeListThumb.mockResolvedValue('data:image/webp;base64,THUMB');
+  mocks.makeListThumb.mockResolvedValue(THUMB);
+  mocks.uploadBytesResumable.mockImplementation((ref: unknown) => fakeTask(Promise.resolve({ ref })));
 });
+
+const THUMB = 'data:image/webp;base64,AAECAw==';
+
+/** 模擬 SDK UploadTask：可 await、可 cancel（cancel 後以 storage/canceled 拒絕）。 */
+function fakeTask(result: Promise<unknown>) {
+  let rejectCancel: (e: Error) => void = () => undefined;
+  const canceled = new Promise<never>((_, reject) => { rejectCancel = reject; });
+  const settled = Promise.race([result, canceled]);
+  settled.catch(() => undefined);
+  return {
+    cancel: vi.fn(() => { rejectCancel(new Error('storage/canceled')); return true; }),
+    then: (ok: (v: unknown) => unknown, bad?: (e: unknown) => unknown) => settled.then(ok, bad),
+  };
+}
 
 afterEach(() => {
   cleanup();
@@ -108,13 +126,6 @@ describe('uploadImageDataUrl', () => {
     });
   });
 
-  it('silent：全部失敗仍回 null 但不提示', async () => {
-    mocks.uploadString.mockRejectedValue(new Error('failed'));
-    await expect(uploadImageDataUrl('data:image/webp;base64,AA', 'events/ce_1_list', () => 1, { silent: true }))
-      .resolves.toBeNull();
-    expect(mocks.toast).not.toHaveBeenCalled();
-  });
-
   it('初始化失敗與空 targets 同樣回 null', async () => {
     mocks.targets.mockRejectedValueOnce(new Error('initialization failed'));
     await expect(uploadImageDataUrl('data:image/png;base64,AA', 'events/ce_1'))
@@ -177,11 +188,12 @@ describe('uploadEventImageVariants', () => {
     expect(mocks.makeListThumb).toHaveBeenCalledExactlyOnceWith('data:image/webp;base64,COVER');
     expect(mocks.uploadString.mock.invocationCallOrder[0]!)
       .toBeLessThan(mocks.makeListThumb.mock.invocationCallOrder[0]!);
-    expect(mocks.uploadString.mock.calls[2]?.[1]).toBe('data:image/webp;base64,THUMB');
-    expect(mocks.uploadString.mock.calls[2]?.[3]).toEqual({
-      cacheControl: 'public, max-age=31536000',
-      contentType: 'image/webp',
-    });
+    expect(mocks.uploadString).toHaveBeenCalledTimes(2);
+    expect(mocks.uploadBytesResumable).toHaveBeenCalledExactlyOnceWith(
+      { service: 'upload-service', path: 'images/events/ce_public_list_99' },
+      new Uint8Array([0, 1, 2, 3]),
+      { cacheControl: 'public, max-age=31536000', contentType: 'image/webp' },
+    );
     expect(input.cover).toBe('data:image/webp;base64,COVER');
   });
 
@@ -199,14 +211,76 @@ describe('uploadEventImageVariants', () => {
   });
 
   it('小圖上傳全部 bucket 失敗：靜默略過，不寫 list／listOf、不提示', async () => {
-    mocks.uploadString
-      .mockImplementationOnce(async (ref: unknown) => ({ ref }))
-      .mockRejectedValueOnce(new Error('list upload bucket failed'))
-      .mockRejectedValueOnce(new Error('list default bucket failed'));
+    mocks.uploadBytesResumable.mockImplementation(() => fakeTask(Promise.reject(new Error('list upload failed'))));
     const result = await uploadEventImageVariants('ce_1', { cover: 'data:image/webp;base64,COVER' });
     expect(result).toEqual({ cover: 'https://example.com/uploaded.webp' });
-    expect(mocks.uploadString).toHaveBeenCalledTimes(3);
+    expect(mocks.uploadBytesResumable).toHaveBeenCalledTimes(2);
     expect(mocks.toast).not.toHaveBeenCalled();
+  });
+
+  it('小圖產生或取得下載網址卡住（不可取消的步驟）：8 秒逾時照樣靜默略過', async () => {
+    vi.useFakeTimers();
+    try {
+      for (const stall of ['thumb', 'downloadURL'] as const) {
+        mocks.makeListThumb.mockReset();
+        mocks.getDownloadURL.mockReset();
+        mocks.getDownloadURL.mockResolvedValue('https://example.com/uploaded.webp');
+        if (stall === 'thumb') {
+          mocks.makeListThumb.mockReturnValue(new Promise(() => undefined));
+        } else {
+          mocks.makeListThumb.mockResolvedValue(THUMB);
+          mocks.getDownloadURL
+            .mockResolvedValueOnce('https://example.com/cover')
+            .mockReturnValueOnce(new Promise(() => undefined));
+        }
+        let settled = false;
+        const pending = uploadEventImageVariants('ce_1', { cover: 'data:image/webp;base64,COVER' })
+          .then((value) => { settled = true; return value; });
+        await vi.advanceTimersByTimeAsync(LIST_THUMB_TIMEOUT_MS - 1);
+        expect(settled).toBe(false);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(settled).toBe(true);
+        expect(await pending).toEqual({
+          cover: stall === 'thumb' ? 'https://example.com/uploaded.webp' : 'https://example.com/cover',
+        });
+      }
+      expect(mocks.toast).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('小圖上傳卡住：8 秒逾時靜默略過、取消上傳任務、不換 bucket，送出照常完成', async () => {
+    vi.useFakeTimers();
+    try {
+      const tasks: Array<ReturnType<typeof fakeTask>> = [];
+      mocks.uploadBytesResumable.mockImplementation(() => {
+        const t = fakeTask(new Promise(() => undefined));
+        tasks.push(t);
+        return t;
+      });
+      let settled = false;
+      const pending = uploadEventImageVariants('ce_1', {
+        cover: 'data:image/webp;base64,COVER',
+        homeNext: 'data:image/webp;base64,NEXT',
+      }).then((value) => { settled = true; return value; });
+      await vi.advanceTimersByTimeAsync(LIST_THUMB_TIMEOUT_MS - 1);
+      expect(settled).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(settled).toBe(true);
+      expect(await pending).toEqual({
+        cover: 'https://example.com/uploaded.webp',
+        homeNext: 'https://example.com/uploaded.webp',
+      });
+      expect(LIST_THUMB_TIMEOUT_MS).toBe(8000);
+      expect(tasks).toHaveLength(1);
+      expect(tasks[0]?.cancel).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(mocks.uploadBytesResumable).toHaveBeenCalledTimes(1);
+      expect(mocks.toast).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('封面上傳失敗就不產生小圖（不留無用檔）；只有 homeNext 或封面是既有網址也不產生', async () => {

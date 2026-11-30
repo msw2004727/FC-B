@@ -183,6 +183,8 @@ interface RelatedActivityCardRowProps {
   actionBusy: boolean;
 }
 
+// export 只給截圖台 src/dev/thumb-list-harness.tsx 直接渲染一列：公開元件 LegacyRelatedActivities 內含 useViewer（會初始化
+// Firebase Auth、連正式專案），截圖台不能用；把這個元件搬成獨立檔的改動面太大，所以保留這個 export。
 export function RelatedActivityCardRow({
   event,
   effectiveStatus,
