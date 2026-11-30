@@ -366,6 +366,9 @@ async function fillCreate(): Promise<void> {
     fireEvent.input(element('#ce-title'), { target: { value: '週六足球團' } });
     fireEvent.input(element('#ce-location'), { target: { value: '大安森林公園' } });
     fireEvent.input(element('#ce-date'), { target: { value: '2099-12-31' } });
+    // 站長 12-01 起新建不預填時間，要自己選。
+    fireEvent.input(element('#ce-time-start'), { target: { value: '14:00' } });
+    fireEvent.input(element('#ce-time-end'), { target: { value: '16:00' } });
   });
   await act(async () => { fireEvent.click(element('#ce-sport-selected')); });
   await act(async () => {
@@ -470,8 +473,8 @@ describe('EventFormModal（1D）', () => {
     expect(element<HTMLInputElement>('#ce-title').maxLength).toBe(16);
     expect(element<HTMLInputElement>('#ce-title').value).toBe('');
     expect(element('#ce-type-row [data-type="play"]').getAttribute('aria-checked')).toBe('true');
-    expect(element<HTMLInputElement>('#ce-time-start').value).toBe('14:00');
-    expect(element<HTMLInputElement>('#ce-time-end').value).toBe('16:00');
+    expect(element<HTMLInputElement>('#ce-time-start').value).toBe('');
+    expect(element<HTMLInputElement>('#ce-time-end').value).toBe('');
     expect(element<HTMLInputElement>('#ce-max').value).toBe('20');
     expect(screen.getByText('開啟 — 指定活動地區')).toBeTruthy();
     expect(screen.getByText('立即開放報名')).toBeTruthy();
@@ -512,6 +515,40 @@ describe('EventFormModal（1D）', () => {
     await waitFor(() => expect(mocks.toast).toHaveBeenCalled());
     expect(mocks.verify).toHaveBeenCalledTimes(1);
     expect(eventCreateMod.createEvent).not.toHaveBeenCalled();
+  });
+
+  // 站長 12-01：新建不預填日期／時間，空欄顯示「點擊選擇…」提示；三格選齊才出現「已選時間」條；沒選時間不能送出。
+  it('新建：日期與時間不預填、空欄有提示、選齊才顯示已選時間、缺時間擋送出', async () => {
+    renderForm();
+    const summary = element('#ce-time-summary');
+    for (const [id, hint] of [['#ce-date', '點擊選擇日期'], ['#ce-time-start', '點擊選擇開始'], ['#ce-time-end', '點擊選擇結束']] as const) {
+      const input = element<HTMLInputElement>(id);
+      expect(input.value).toBe('');
+      const box = input.closest('.ce-time-box');
+      expect(box?.getAttribute('data-empty')).toBe('true');
+      expect(box?.querySelector('.ce-time-hint')?.textContent).toBe(hint);
+    }
+    expect(summary.style.display).toBe('none');
+    expect(summary.textContent).toBe('');
+
+    await act(async () => {
+      fireEvent.input(element('#ce-title'), { target: { value: '週六足球團' } });
+      fireEvent.input(element('#ce-location'), { target: { value: '大安森林公園' } });
+      fireEvent.input(element('#ce-date'), { target: { value: '2099-12-31' } });
+      fireEvent.input(element('#ce-time-start'), { target: { value: '14:00' } });
+    });
+    expect(element('#ce-date').closest('.ce-time-box')?.hasAttribute('data-empty')).toBe(false);
+    expect(element('#ce-time-end').closest('.ce-time-box')?.getAttribute('data-empty')).toBe('true');
+    expect(summary.style.display).toBe('none');
+    await submit();
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({ message: '請選擇開始與結束時間' })));
+    expect(eventCreateMod.createEvent).not.toHaveBeenCalled();
+
+    await act(async () => {
+      fireEvent.input(element('#ce-time-end'), { target: { value: '16:00' } });
+    });
+    expect(summary.style.display).toBe('');
+    expect(summary.textContent).toBe('已選時間：2099/12/31 14:00 ～ 16:00');
   });
 
   it('建立帶入封面、委託人、固定 public id 與完整 onSaved 參數', async () => {
@@ -1697,6 +1734,8 @@ describe('退修 1／2：套用範本不能把早鳥打開（新增與編輯都�
 
     await act(async () => {
       fireEvent.input(element('#ce-date'), { target: { value: '2099-12-31' } });
+      fireEvent.input(element('#ce-time-start'), { target: { value: '14:00' } });
+      fireEvent.input(element('#ce-time-end'), { target: { value: '16:00' } });
     });
     await submit();
     await waitFor(() => expect(eventCreateMod.createEvent).toHaveBeenCalledTimes(1));

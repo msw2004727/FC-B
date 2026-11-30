@@ -168,9 +168,10 @@ export function createDefaultFormState(_now: Date = new Date()): EventFormState 
     region: defaultRegion,
     cities: defaultCities,
     location: '',
+    // 站長 12-01：新建不預填日期與時間，欄位顯示「點擊選擇…」提示；編輯照 parseDateField 帶回原值。
     dateVal: '',
-    startTime: '14:00',
-    endTime: '16:00',
+    startTime: '',
+    endTime: '',
     regOpenEnabled: false,
     regOpenDate: '',
     regOpenClock: '',

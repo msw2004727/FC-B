@@ -52,8 +52,8 @@ describe('event-form-model', () => {
     expect(state.cities).toEqual([...REGION_MAP['中部']!]);
     expect(state.location).toBe('');
     expect(state.dateVal).toBe('');
-    expect(state.startTime).toBe('14:00');
-    expect(state.endTime).toBe('16:00');
+    expect(state.startTime).toBe('');
+    expect(state.endTime).toBe('');
     expect(state.regOpenEnabled).toBe(false);
     expect(state.max).toBe('20');
     expect(state.ageLimitEnabled).toBe(false);

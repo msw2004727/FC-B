@@ -201,13 +201,14 @@ export function EventFormFields(props: EventFormFieldsProps): JSX.Element {
   // 照 A _updateCreateTimeSummary（單日期模式）。
   const dateLabel = state.dateVal ? state.dateVal.replace(/-/g, '/') : '';
   const datePrefix = dateLabel ? `${dateLabel} ` : '';
-  const timeSummaryText = state.startTime && state.endTime
-    ? lt(
-      '已選時間：{prefix}{start} ～ {end}',
-      '已選時間：{prefix}{start} ～ {end}',
-      { prefix: datePrefix, start: state.startTime, end: state.endTime },
-    )
-    : lt('已選時間：請選擇開始與結束時間（24 小時制）');
+  // 站長 12-01：日期、開始、結束都選好才顯示「已選時間」條（多日期模式 dateVal 為空，改看已加入的日期）。
+  const timeComplete = Boolean(state.startTime && state.endTime
+    && (state.dateVal || (props.mode === 'create' && props.multiDate?.isMultiDate === true)));
+  const timeSummaryText = lt(
+    '已選時間：{prefix}{start} ～ {end}',
+    '已選時間：{prefix}{start} ～ {end}',
+    { prefix: datePrefix, start: state.startTime, end: state.endTime },
+  );
 
   let regOpenSummaryText: string;
   if (!state.regOpenEnabled) {
@@ -630,51 +631,60 @@ export function EventFormFields(props: EventFormFieldsProps): JSX.Element {
         <div class="ce-time-row">
           <label class="ce-time-field ce-time-field-date">
             <span class="ce-time-field-label">{lt('活動日期')}</span>
-            <input
-              type="date"
-              id="ce-date"
-              class="ce-time-date"
-              placeholder={lt('選擇日期')}
-              value={state.dateVal}
-              onInput={(e) => onPatch({ dateVal: e.currentTarget.value })}
-              onChange={(e) => {
-                onPatch({ dateVal: e.currentTarget.value });
-                props.dateInputHandlers?.onChange(e.currentTarget.value);
-              }}
-              onFocus={() => props.dateInputHandlers?.onFocus()}
-              onBlur={() => props.dateInputHandlers?.onBlur()}
-            />
+            <span class="ce-time-box" data-empty={state.dateVal ? undefined : 'true'}>
+              <input
+                type="date"
+                id="ce-date"
+                class="ce-time-date"
+                placeholder={lt('選擇日期')}
+                value={state.dateVal}
+                onInput={(e) => onPatch({ dateVal: e.currentTarget.value })}
+                onChange={(e) => {
+                  onPatch({ dateVal: e.currentTarget.value });
+                  props.dateInputHandlers?.onChange(e.currentTarget.value);
+                }}
+                onFocus={() => props.dateInputHandlers?.onFocus()}
+                onBlur={() => props.dateInputHandlers?.onBlur()}
+              />
+              <span class="ce-time-hint" aria-hidden="true">{ft('form.time.hint.date')}</span>
+            </span>
           </label>
           <label class="ce-time-field ce-time-field-start">
             <span class="ce-time-field-label">{lt('開始時間')}</span>
-            <input
-              type="time"
-              id="ce-time-start"
-              class="ce-time-clock ce-time-start"
-              step={1800}
-              placeholder={lt('開始')}
-              value={state.startTime}
-              onInput={(e) => onPatch({ startTime: e.currentTarget.value })}
-              onChange={(e) => onPatch({ startTime: e.currentTarget.value })}
-            />
+            <span class="ce-time-box" data-empty={state.startTime ? undefined : 'true'}>
+              <input
+                type="time"
+                id="ce-time-start"
+                class="ce-time-clock ce-time-start"
+                step={1800}
+                placeholder={lt('開始')}
+                value={state.startTime}
+                onInput={(e) => onPatch({ startTime: e.currentTarget.value })}
+                onChange={(e) => onPatch({ startTime: e.currentTarget.value })}
+              />
+              <span class="ce-time-hint" aria-hidden="true">{ft('form.time.hint.start')}</span>
+            </span>
           </label>
           <span class="ce-time-separator">~</span>
           <label class="ce-time-field ce-time-field-end">
             <span class="ce-time-field-label">{lt('結束時間')}</span>
-            <input
-              type="time"
-              id="ce-time-end"
-              class="ce-time-clock ce-time-end"
-              step={1800}
-              placeholder={lt('結束')}
-              value={state.endTime}
-              onInput={(e) => onPatch({ endTime: e.currentTarget.value })}
-              onChange={(e) => onPatch({ endTime: e.currentTarget.value })}
-            />
+            <span class="ce-time-box" data-empty={state.endTime ? undefined : 'true'}>
+              <input
+                type="time"
+                id="ce-time-end"
+                class="ce-time-clock ce-time-end"
+                step={1800}
+                placeholder={lt('結束')}
+                value={state.endTime}
+                onInput={(e) => onPatch({ endTime: e.currentTarget.value })}
+                onChange={(e) => onPatch({ endTime: e.currentTarget.value })}
+              />
+              <span class="ce-time-hint" aria-hidden="true">{ft('form.time.hint.end')}</span>
+            </span>
           </label>
         </div>
-        <div id="ce-time-summary" class="ce-time-summary" aria-live="polite">
-          {timeSummaryText}
+        <div id="ce-time-summary" class="ce-time-summary" aria-live="polite" style={timeComplete ? {} : { display: 'none' }}>
+          {timeComplete ? timeSummaryText : ''}
         </div>
         <div id="ce-multi-date-area" style={{ display: isMultiDate ? '' : 'none' }}>
           <div id="ce-multi-date-tags" class="ce-multi-date-tags">

@@ -84,13 +84,74 @@
       "date date"
       "start end";
   }
-  .legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-time-row input,
-  .legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-reg-open-row input {
-    width: 100%;
-    max-width: 100%;
-    min-width: 0;
-    box-sizing: border-box;
-  }
+}
+
+/* 日期／時間欄 iOS 貼邊（站長 12-01 iPhone 回報：上面兩欄修好後，三格仍各自比格子寬約 10px）。
+   三格多出的寬度一樣、與格子寬無關，約等於左右內距（.35rem×2≈10.5px）：iOS 原生外觀的 date／time 欄
+   在 width:100% 之外又加了內距。改平面外觀才吃得到 100% 寬（賽事表單 competitions.css 對 iPhone 超出卡片用的是同一招）。
+   取代上一版只在 ≤640 鎖 width／min-width 的寫法：iOS 原生外觀下那幾條沒生效。iPad 寬螢幕同樣是 iOS，所以不限寬度。 */
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-time-row input,
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-reg-open-row input {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 2.5rem;
+  margin: 0;
+  box-sizing: border-box;
+}
+/* 平面外觀下 iOS 空值時不撐高；值統一靠左（與提示字對齊） */
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-time-row input::-webkit-date-and-time-value,
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-reg-open-row input::-webkit-date-and-time-value {
+  min-height: 1.5em;
+  text-align: left;
+}
+
+/* 未選時的灰字提示（站長 12-01 選定「點擊選擇日期／開始／結束」）：iOS 的 date／time 不支援 placeholder，
+   疊一層不吃點擊的字在欄位上，點到的仍是原生欄位、照常開選擇器；選了值或聚焦（桌機要打字）就收起。 */
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-time-box {
+  position: relative;
+  display: block;
+  min-width: 0;
+}
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-time-hint {
+  position: absolute;
+  inset: 0;
+  display: none;
+  align-items: center;
+  /* 右側讓出 Chrome 的日曆／時鐘圖示 */
+  padding: 0 1.75rem 0 calc(.35rem + 1px);
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: max(16px, 1rem);
+  line-height: 1.2;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-time-box[data-empty="true"]:not(:focus-within) .ce-time-hint {
+  display: flex;
+}
+/* 空值時藏起原生的「年/月/日」「--:--」，只留提示字（聚焦後恢復，桌機可直接打字） */
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-time-box[data-empty="true"]:not(:focus-within) input {
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+}
+/* 各欄位 pseudo 分開寫：不認得的瀏覽器只會丟掉這一組，不影響上面那條 */
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-time-box[data-empty="true"]:not(:focus-within) input::-webkit-datetime-edit,
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-time-box[data-empty="true"]:not(:focus-within) input::-webkit-datetime-edit-fields-wrapper,
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-time-box[data-empty="true"]:not(:focus-within) input::-webkit-datetime-edit-text,
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-time-box[data-empty="true"]:not(:focus-within) input::-webkit-datetime-edit-year-field,
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-time-box[data-empty="true"]:not(:focus-within) input::-webkit-datetime-edit-month-field,
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-time-box[data-empty="true"]:not(:focus-within) input::-webkit-datetime-edit-day-field,
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-time-box[data-empty="true"]:not(:focus-within) input::-webkit-datetime-edit-hour-field,
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-time-box[data-empty="true"]:not(:focus-within) input::-webkit-datetime-edit-minute-field,
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-time-box[data-empty="true"]:not(:focus-within) input::-webkit-datetime-edit-ampm-field,
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-time-box[data-empty="true"]:not(:focus-within) input::-webkit-datetime-edit-meridiem-field {
+  color: transparent;
+  -webkit-text-fill-color: transparent;
 }
 
 /* 縣市收成一列「已選 N 個縣市」 */

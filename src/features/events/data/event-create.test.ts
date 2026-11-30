@@ -124,6 +124,9 @@ describe('卡 3B：相對報名與多日期驗證', () => {
       location: '球場',
       sportTag: 'football',
       dateVal: '2030-05-10',
+      // 站長 12-01 起新建不預填時間，測試自己帶。
+      startTime: '14:00',
+      endTime: '16:00',
     };
   }
 
@@ -229,6 +232,8 @@ describe('卡 3B：createEventsBatch', () => {
       title: '多日足球',
       location: '球場',
       sportTag: 'football',
+      startTime: '14:00',
+      endTime: '16:00',
       regOpenEnabled: true,
       regRelDays: '1',
       teamSplitEnabled: true,

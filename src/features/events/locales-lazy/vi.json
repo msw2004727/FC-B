@@ -41,6 +41,13 @@
         "p2": "Dự kiến hỗ trợ: LINE Pay, thẻ tín dụng, chuyển khoản ngân hàng, tiền số và ví bên thứ ba.",
         "p3": "Hiện chưa mở; phương thức và thời gian thực tế theo thông báo chính thức."
       }
+    },
+    "time": {
+      "hint": {
+        "date": "Chọn ngày",
+        "start": "Giờ bắt đầu",
+        "end": "Giờ kết thúc"
+      }
     }
   }
 }

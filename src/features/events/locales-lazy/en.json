@@ -41,6 +41,13 @@
         "p2": "Planned: LINE Pay, credit card, bank transfer, crypto and third-party payment.",
         "p3": "Not available yet. Actual methods and launch date will follow the official announcement."
       }
+    },
+    "time": {
+      "hint": {
+        "date": "Pick a date",
+        "start": "Pick start",
+        "end": "Pick end"
+      }
     }
   }
 }
