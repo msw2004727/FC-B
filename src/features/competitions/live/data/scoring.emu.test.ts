@@ -124,7 +124,7 @@ let rulesBackup: Buffer | null = null;
 function useSnapshotRules(): void {
   const content = readFileSync('emulator/asia-main.rules');
   const hash = createHash('sha256').update(content).digest('hex');
-  expect(hash.slice(0, 16)).toBe('37add016c3084d24');
+  expect(hash.slice(0, 16)).toBe('1f8fdd47d79d4c05');
   if (!rulesBackup) rulesBackup = readFileSync(RULES_TARGET);
   writeFileSync(RULES_TARGET, content);
 }
@@ -310,6 +310,26 @@ interface Live {
 
 const opened: Live[] = [];
 
+/** on 時場次快照先扣住，release 時送出最後一份。 */
+interface MatchHold {
+  on: boolean;
+  flush: (() => void) | null;
+}
+
+function matchHold(): MatchHold & { release: () => void } {
+  const hold: MatchHold & { release: () => void } = {
+    on: false,
+    flush: null,
+    release: () => {
+      hold.on = false;
+      const pending = hold.flush;
+      hold.flush = null;
+      pending?.();
+    },
+  };
+  return hold;
+}
+
 async function startLive(name: string, options?: {
   log?: ActionLog;
   sids?: SidStore;
@@ -318,7 +338,12 @@ async function startLive(name: string, options?: {
   visible?: { value: boolean };
   now?: () => number;
   randomBytes?: (n: number) => Uint8Array;
+  /** 另一個被指派的帳號（TAKEOVER-LWW 用）。預設 UID。 */
+  uid?: string;
+  /** 暫扣場次監聽（模擬「對方剛記分、監聽還沒到」）。 */
+  holdMatch?: MatchHold;
 }): Promise<Live> {
+  const who = options?.uid ?? UID;
   const app = initializeApp({ apiKey: 'demo', projectId: PROJECT, appId: 'demo-u1' }, `${name}-${Date.now()}-${Math.random()}`);
   const db = initializeFirestore(app, {
     localCache: memoryLocalCache(),
@@ -327,11 +352,25 @@ async function startLive(name: string, options?: {
     useFetchStreams: true,
   } as Parameters<typeof initializeFirestore>[1], DB);
   connectFirestoreEmulator(db, HOST, PORT);
-  signIn(db, UID);
+  signIn(db, who);
   const log = options?.log ?? new MemoryActionLog();
   const sids = options?.sids ?? memorySidStore();
   if (!options?.sids) await sids.set(CID, MT, UID, SID);
-  const backend = createFirestoreBackend(db, CID, MT, UID);
+  const backend = createFirestoreBackend(db, CID, MT, who);
+  const hold = options?.holdMatch;
+  if (hold) {
+    const rawOpen = backend.open.bind(backend);
+    backend.open = (listener, isVisible) => rawOpen({
+      ...listener,
+      onMatch: (next) => {
+        if (!hold.on) {
+          listener.onMatch(next);
+          return;
+        }
+        hold.flush = () => listener.onMatch(next);
+      },
+    }, isVisible);
+  }
   const commits: BatchPlan[] = [];
   const raw = backend.port.commit.bind(backend.port);
   backend.port.commit = async (plan) => {
@@ -347,7 +386,7 @@ async function startLive(name: string, options?: {
   const session = createScoringSession({
     cid: CID,
     mtId: MT,
-    uid: UID,
+    uid: who,
     backend,
     log,
     sids,
@@ -1112,5 +1151,167 @@ describe.skipIf(!EMU)('記分模擬器', { timeout: 60000 }, () => {
     const control = await readDoc(`competitions/${CID}/matches/${MT}/control/scorer`);
     expect(control?.sid).toBe(live.session.getState().control.localSid);
     expect(scorePadPropsFrom(live.session.getState(), Date.now()).takeoverOffered).toBe(false);
+  });
+
+  // ---- TAKEOVER-LWW 乙案：接手帶 prevSid／baseRev，Rules 比對伺服器現值，離線排隊的接手不再後寫贏 ----
+  const REF = 'ref-u2';
+  const CTL = `competitions/${CID}/matches/${MT}/control/scorer`;
+  const offered = (live: Live) => scorePadPropsFrom(live.session.getState(), Date.now()).takeoverOffered;
+  async function addReferee(): Promise<void> {
+    await createDoc(`competitions/${CID}/staff`, REF, { roles: ['referee'], matchIds: [MT], expiresAt: null });
+  }
+  async function rowBrief(live: Live): Promise<Array<{ kind: string; state: string; reason: string | null; auto: boolean }>> {
+    return (await rows(live.log)).map((row) => ({
+      kind: row.kind,
+      state: row.state,
+      reason: row.rejectReason ?? null,
+      auto: row.autoRetried ?? false,
+    }));
+  }
+  /** 入口鈕軌跡：畫面更新時記 takeoverOffered 的變化，接手 Promise 結束時插一個標記（第 4 條實證）。 */
+  function traceOffered(live: Live): { marks: string[]; settle: () => void; stop: () => void } {
+    const marks: string[] = [offered(live) ? 'offered' : 'hidden'];
+    let last = marks[0];
+    const stop = live.session.subscribe((view) => {
+      const mark = scorePadPropsFrom(view, Date.now()).takeoverOffered ? 'offered' : 'hidden';
+      if (mark !== last) {
+        marks.push(mark);
+        last = mark;
+      }
+    });
+    return { marks, settle: () => { marks.push('settled'); }, stop };
+  }
+
+  it('27. LWW-1 A 離線接手＋離線進球、期間 B 線上接手並進球：A 恢復後接手被拒、進球變紅列，控制權與比分都是 B 的', async () => {
+    await addReferee();
+    const a = await startLive('s27a', { sids: memorySidStore(), uid: REF });
+    expect(offered(a)).toBe(true);
+    const trace = traceOffered(a);
+    await goOffline(a);
+    const aTake = a.session.getState().actions.takeover().then((result) => { trace.settle(); return result; });
+    await waitUntil('A 本機先換手', () => !offered(a), 200);
+    expect((await a.session.getState().actions.goal({ side: 'home' })).status).toBe('queued');
+    const b = await startLive('s27b', { sids: memorySidStore() });
+    expect((await b.session.getState().actions.takeover()).status).toBe('applied');
+    expect((await b.session.getState().actions.goal({ side: 'away' })).status).toBe('applied');
+    const bSid = b.session.getState().control.localSid;
+    await goOnline(a);
+    expect(await aTake).toEqual({ status: 'rejected', reason: 'rules' });
+    await waitUntil('A 入口鈕重出現', () => offered(a), 200);
+    await waitUntil('A 進球變紅列', async () => (await rows(a.log)).every((row) => row.state === 'rejected'), 200);
+    await a.session.whenIdle();
+    await b.session.whenIdle();
+    expect(await rowBrief(a)).toEqual([{ kind: 'goal', state: 'rejected', reason: 'takenOver', auto: false }]);
+    expect(a.session.getState().control.needsTakeover).toBe(true);
+    const ctl = await readDoc(CTL);
+    expect(ctl?.uid).toBe(UID);
+    expect(ctl?.sid).toBe(bSid);
+    await expectBoard({ home: 0, away: 1 });
+    // B 沒被搶，照常記分
+    expect(offered(b)).toBe(false);
+    expect((await b.session.getState().actions.goal({ side: 'away' })).status).toBe('applied');
+    await expectBoard({ home: 0, away: 2 });
+    expect((await rowBrief(b)).every((row) => row.state === 'applied' && !row.auto)).toBe(true);
+    // 2 秒內控制權不變
+    for (let i = 0; i < 8; i += 1) {
+      expect((await readDoc(CTL))?.sid).toBe(bSid);
+      await new Promise((resolve) => { setTimeout(resolve, 250); });
+    }
+    trace.stop();
+    // eslint-disable-next-line no-console
+    console.log('[LWW-27 入口鈕軌跡]', trace.marks.join(' > '));
+    // 先收起（本機快照換手）→ 恢復連線後重出現；Promise 有結束；最後停在入口鈕可見（ScorePad finally 後可再按）。
+    expect(trace.marks.slice(0, 2)).toEqual(['offered', 'hidden']);
+    expect(trace.marks).toContain('settled');
+    expect(trace.marks[trace.marks.length - 1] === 'offered' || trace.marks.slice(-2).join() === 'offered,settled').toBe(true);
+    expect(offered(a)).toBe(true);
+  });
+
+  it('28. LWW-2 原記分者 H 持續記分、A 離線接手＋離線進球：A 恢復後被拒（rev 已變），H 保有控制權', async () => {
+    await addReferee();
+    const h = await startLive('s28h');
+    const a = await startLive('s28a', { sids: memorySidStore(), uid: REF });
+    await goOffline(a);
+    const aTake = a.session.getState().actions.takeover();
+    await waitUntil('A 本機先換手', () => !offered(a), 200);
+    expect((await a.session.getState().actions.goal({ side: 'home' })).status).toBe('queued');
+    expect((await h.session.getState().actions.goal({ side: 'away' })).status).toBe('applied');
+    expect((await h.session.getState().actions.goal({ side: 'away' })).status).toBe('applied');
+    await goOnline(a);
+    expect(await aTake).toEqual({ status: 'rejected', reason: 'rules' });
+    await waitUntil('A 入口鈕重出現', () => offered(a), 200);
+    await waitUntil('A 進球變紅列', async () => (await rows(a.log)).every((row) => row.state === 'rejected'), 200);
+    await a.session.whenIdle();
+    await h.session.whenIdle();
+    expect(await rowBrief(a)).toEqual([{ kind: 'goal', state: 'rejected', reason: 'takenOver', auto: false }]);
+    const ctl = await readDoc(CTL);
+    expect(ctl?.uid).toBe(UID);
+    expect(ctl?.sid).toBe(SID);
+    await expectBoard({ home: 0, away: 2 });
+    expect(offered(h)).toBe(false);
+    expect((await h.session.getState().actions.goal({ side: 'away' })).status).toBe('applied');
+    await expectBoard({ home: 0, away: 3 });
+  });
+
+  it('29. 兩台線上同時按接手：只有一台成功，另一台被拒並看到入口鈕', async () => {
+    await addReferee();
+    const a = await startLive('s29a', { sids: memorySidStore(), uid: REF });
+    const b = await startLive('s29b', { sids: memorySidStore() });
+    const [ra, rb] = await Promise.all([
+      a.session.getState().actions.takeover(),
+      b.session.getState().actions.takeover(),
+    ]);
+    expect([ra.status, rb.status].sort()).toEqual(['applied', 'rejected']);
+    const [winner, loser, lost] = ra.status === 'applied' ? [a, b, rb] : [b, a, ra];
+    expect(lost).toEqual({ status: 'rejected', reason: 'rules' });
+    await waitUntil('敗者入口鈕重出現', () => offered(loser), 200);
+    expect(offered(winner)).toBe(false);
+    const winSid = winner.session.getState().control.localSid;
+    for (let i = 0; i < 8; i += 1) {
+      expect((await readDoc(CTL))?.sid).toBe(winSid);
+      await new Promise((resolve) => { setTimeout(resolve, 250); });
+    }
+    expect((await winner.session.getState().actions.goal({ side: 'home' })).status).toBe('applied');
+    await expectBoard({ home: 1, away: 0 });
+  });
+
+  it('30. 無人干擾的離線接手＋離線進球：恢復後照常成功，進球不經自動重送', async () => {
+    await addReferee();
+    const a = await startLive('s30a', { sids: memorySidStore(), uid: REF });
+    await goOffline(a);
+    const aTake = a.session.getState().actions.takeover();
+    await waitUntil('A 本機先換手', () => !offered(a), 200);
+    expect((await a.session.getState().actions.goal({ side: 'home' })).status).toBe('queued');
+    await goOnline(a);
+    expect((await aTake).status).toBe('applied');
+    await waitUntil('A 進球已套用', async () => (await rows(a.log)).every((row) => row.state === 'applied'), 200);
+    await a.session.whenIdle();
+    expect(await rowBrief(a)).toEqual([{ kind: 'goal', state: 'applied', reason: null, auto: false }]);
+    const ctl = await readDoc(CTL);
+    expect(ctl?.uid).toBe(REF);
+    expect(ctl?.sid).toBe(a.session.getState().control.localSid);
+    expect(ctl).toMatchObject({ prevSid: SID, baseRev: 0 });
+    await expectBoard({ home: 1, away: 0 });
+    expect(offered(a)).toBe(false);
+  });
+
+  it('31. 線上接手時本機還沒收到對方剛記的那球：被拒；收到後再按一次成功', async () => {
+    await addReferee();
+    const h = await startLive('s31h');
+    const hold = matchHold();
+    const a = await startLive('s31a', { sids: memorySidStore(), uid: REF, holdMatch: hold });
+    hold.on = true;
+    expect((await h.session.getState().actions.goal({ side: 'away' })).status).toBe('applied');
+    expect(a.session.getState().match?.rev).toBe(0);
+    expect(await a.session.getState().actions.takeover()).toEqual({ status: 'rejected', reason: 'rules' });
+    await waitUntil('A 入口鈕重出現', () => offered(a), 200);
+    expect((await readDoc(CTL))?.sid).toBe(SID);
+    hold.release();
+    await waitUntil('A 收到 rev 1', () => a.session.getState().match?.rev === 1, 200);
+    expect((await a.session.getState().actions.takeover()).status).toBe('applied');
+    expect((await readDoc(CTL))?.sid).toBe(a.session.getState().control.localSid);
+    await waitUntil('H 看到被接手', () => offered(h), 200);
+    expect((await a.session.getState().actions.goal({ side: 'home' })).status).toBe('applied');
+    await expectBoard({ home: 1, away: 1 });
   });
 });

@@ -29,6 +29,7 @@ import type {
   ServerControl,
   ServerEvent,
   ServerMatch,
+  TakeoverSeen,
   TimeMark,
   TimelineRead,
 } from './types';
@@ -343,11 +344,13 @@ export function createFirestoreBackend(db: Firestore, cid: string, mtId: string,
       await batch.commit();
       if (matchCache) applyPlanLocal(matchCache, cache, plan, Date.now());
     },
-    async takeover(sid: string) {
+    async takeover(sid: string, seen: TakeoverSeen) {
       await setDoc(doc(db, `${matchPath(cid, mtId)}/control/scorer`), {
         uid,
         sid,
         takenAt: serverTimestamp(),
+        prevSid: seen.prevSid,
+        baseRev: seen.baseRev,
       });
     },
   };

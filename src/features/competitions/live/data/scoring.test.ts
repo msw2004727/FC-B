@@ -18,6 +18,7 @@ import type {
   ServerControl,
   ServerEvent,
   ServerMatch,
+  TakeoverSeen,
 } from './types';
 import { bindWakeLock } from './wake-lock';
 import { h as jsx } from 'preact';
@@ -454,6 +455,8 @@ interface Harness {
   control: ServerControl | null;
   events: ServerEvent[];
   commits: BatchPlan[];
+  /** port.takeover 收到的看到值（TAKEOVER-LWW）。 */
+  takeovers: TakeoverSeen[];
   gate: Promise<void> | null;
   failBefore: ((plan: BatchPlan) => void) | null;
   failAfter: ((plan: BatchPlan) => void) | null;
@@ -506,6 +509,7 @@ async function openHarness(options?: {
     control: options?.control === undefined ? { uid: UID, sid: SID, takenAt: 1 } : options.control,
     events: options?.events ?? [],
     commits: [],
+    takeovers: [],
     gate: null,
     failBefore: null,
     failAfter: null,
@@ -536,7 +540,8 @@ async function openHarness(options?: {
       return { events: box.events.filter((event) => event.seq >= minSeq && event.seq > resetRev).map((event) => ({ ...event })), pending: false };
     },
     knownEvents: () => box.events,
-    async takeover(sid) {
+    async takeover(sid, seen) {
+      box.takeovers.push(seen);
       box.control = { uid: UID, sid, takenAt: now() };
       box.listener.onControl(box.control);
     },
@@ -861,6 +866,16 @@ describe('送出與工作階段', () => {
     expect(h.commits.at(-1)?.sid).not.toBe(SID);
     expect(h.commits.at(-1)?.event.sid).toBe(h.commits.at(-1)?.sid);
     expect(h.session.getState().control.needsTakeover).toBe(false);
+  });
+
+  it('接手帶上按下時看到的 control.sid 與場次 rev；沒有 control 時 prevSid 是空字串（TAKEOVER-LWW）', async () => {
+    const h = await openHarness({ match: baseMatch({ rev: 7, resetRev: 0 }), control: { uid: 'other', sid: 'other-sid-0123456789', takenAt: 2 } });
+    expect(h.session.getState().control.needsTakeover).toBe(true);
+    expect((await h.session.getState().actions.takeover()).status).toBe('applied');
+    expect(h.takeovers).toEqual([{ prevSid: 'other-sid-0123456789', baseRev: 7 }]);
+    const free = await openHarness({ match: baseMatch({ rev: 3, resetRev: 0 }), control: null });
+    expect((await free.session.getState().actions.takeover()).status).toBe('applied');
+    expect(free.takeovers).toEqual([{ prevSid: '', baseRev: 3 }]);
   });
 
   it('改判第二步被拒時終場停用，重新套用後完成；捨棄則放行終場', async () => {

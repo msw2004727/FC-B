@@ -821,6 +821,8 @@ export function createScoringSession(options: SessionOptions): ScoringSession {
     },
     async takeover() {
       if (tab === 'blocked') return rejected('rules');
+      // 按下時看到的狀態，要在任何 await 之前取（TAKEOVER-LWW）。
+      const seen = { prevSid: control?.sid ?? '', baseRev: match?.rev ?? -1 };
       const sid = createSid(randomBytes);
       try {
         await sids.set(cid, mtId, uid, sid);
@@ -834,7 +836,7 @@ export function createScoringSession(options: SessionOptions): ScoringSession {
       current.needsTakeover = false;
       current.blockedAt = null;
       try {
-        await options.backend.port.takeover(sid);
+        await options.backend.port.takeover(sid, seen);
       } catch (err) {
         if (isOfflineError(err) || !isOnline()) return { status: 'queued' };
         return rejected('rules');

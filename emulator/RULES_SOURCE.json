@@ -6,10 +6,10 @@
   "fcHead": "f373e539f8f70d4cafea92cf31afa833d4b2f243",
   "asiaMainRules": {
     "file": "asia-main.rules",
-    "sha256": "37add016c3084d244a0d8831fe47017eda080ace61125e3b8f6d106300e035bd",
-    "fcCommit": "79296d983",
-    "source": "FC claude/cp-s1-rules 79296d983:firestore.asia-main.rules（S1 賽事結束後禁止記分；基底 origin/main accb4ed40）",
-    "copiedAt": "2026-11-27T00:00:00.000Z",
+    "sha256": "1f8fdd47d79d4c053f95873f592d3c7da37e1f41d84b0b5969644e549a678d08",
+    "fcCommit": "08ae5c119",
+    "source": "FC claude/takeover-lww-rules 08ae5c119:firestore.asia-main.rules（TAKEOVER-LWW 乙案：接手前置條件 prevSid／baseRev；基底 origin/main 4370a7239）",
+    "copiedAt": "2026-11-30T00:00:00.000Z",
     "note": "規則本文與 source 所記 FC commit 的檔案逐位元組相同。來源記在這裡；寫進規則檔頭會改變 sha256。"
   }
 }
