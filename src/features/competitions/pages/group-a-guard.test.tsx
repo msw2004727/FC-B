@@ -26,6 +26,7 @@ beforeAll(async () => {
 afterEach(() => {
   cleanup();
   _resetAppConfirmForTest();
+  vi.restoreAllMocks();
 });
 
 function draw(env: CpInjectedEnv, Page: ComponentType) {
@@ -97,6 +98,12 @@ describe('B3 已有賽程時產生賽程先確認', () => {
     expect(dialog.textContent ?? '').toContain('產生後會全部取代');
     expect(dialog.textContent ?? '').toContain('改期與記分員指派要重做');
     expect(screen.getByRole('dialog', { name: '預覽賽程' })).toBeTruthy();
+    // 確認期間按預覽彈窗的 ✕／關閉（鍵盤 Tab 過去再 Enter 的情況）也不關，不然確認框會跟著被拆掉而卡住（Opus 審 P2-1）
+    const closers = [sheet.querySelector<HTMLButtonElement>('.ui-modal__close'), within(sheet).getByRole('button', { name: '關閉' })];
+    expect(closers[0]).not.toBeNull();
+    for (const node of closers) fireEvent.click(node!);
+    expect(screen.getByRole('dialog', { name: '預覽賽程' })).toBeTruthy();
+    expect(screen.getByRole('alertdialog')).toBe(dialog);
     // 確認框的第一顆是取消（appConfirm 全站同一種）
     fireEvent.click(dialog.querySelectorAll('button')[0]!);
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());

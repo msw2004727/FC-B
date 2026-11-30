@@ -24,6 +24,7 @@ import {
   type DayDraft,
   type ParsedSchedule,
 } from '../data/host-write';
+import { CP_READ_LIMIT } from '../data/types';
 import type { CompetitionDoc, StaffDoc, SummaryEntry } from '../data/types';
 import { matchDayOf } from '../data/match-day';
 import { scheduleLabels } from '../ui/schedule-board';
@@ -99,6 +100,15 @@ function ScheduleNowCard({ ct, title, count, summary, onManage }: {
       </dl>
     </CpCard>
   );
+}
+
+/**
+ * 摘要片一個比賽日一片（另有一片 tbd，排最後），listSummary 最多讀 CP_READ_LIMIT.summary 片。
+ * 讀滿上限時後面的日子與待定場次可能沒讀到：頂端卡只顯示場數，不顯示可能少算的範圍與待定（Opus 審 P2-2）。
+ */
+function summaryCut(rows: readonly SummaryEntry[]): boolean {
+  const shards = new Set(rows.map((row) => (row.k == null ? 'tbd' : matchDayOf(row.k).key)));
+  return shards.size >= CP_READ_LIMIT.summary;
 }
 
 function allowedOf(env: CpInjectedEnv, competition: CompetitionDoc | null, staff: StaffDoc | null): boolean {
@@ -453,7 +463,7 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
         ct={ct}
         title={divisions.length > 1 ? ct('schedNowDv', { name: dvName }) : ct('schedNow')}
         count={dvCount}
-        summary={summary == null ? null : summary.filter((row) => row.dv === dvId)}
+        summary={summary == null ? null : summaryCut(summary) ? [] : summary.filter((row) => row.dv === dvId)}
         onManage={() => route(`/competitions/${cid}/matches`)}
       />
       <CpCard>
@@ -554,10 +564,11 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
           open
           class="d2-panel"
           title={ct('schedPreviewTitle')}
-          onClose={() => setSheetOpen(false)}
+          // 危險確認期間（lock）不准關：確認框掛在這個 dialog 裡，Tab 到 ✕ 再 Enter 會連確認框一起拆掉而卡住（Opus 審 P2-1）
+          onClose={() => { if (!lock.current) setSheetOpen(false); }}
           footer={(
             <div class="cps-footer">
-              <Button variant="secondary" onClick={() => setSheetOpen(false)}>{ct('schedClose')}</Button>
+              <Button variant="secondary" onClick={() => { if (!lock.current) setSheetOpen(false); }}>{ct('schedClose')}</Button>
               {preview.kind === 'ok' && locked ? (
                 <Button variant="primary" onClick={() => { void generate(); }}>{ct('schedGenerateThis')}</Button>
               ) : null}

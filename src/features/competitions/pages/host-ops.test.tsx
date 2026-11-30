@@ -9,7 +9,7 @@ import { AppConfirmHost, _resetAppConfirmForTest } from '@/ui/AppConfirm';
 import { toast } from '@/ui/Toast';
 import type { CpActions } from '../actions';
 import { CpCallError, type CpGenerateScheduleInput, type CpGenerateScheduleResult } from '../data/cp-callables';
-import type { CompetitionNotice, MatchDoc, MatchStatus, StaffDoc } from '../data/types';
+import type { CompetitionNotice, MatchDoc, MatchStatus, StaffDoc, SummaryEntry } from '../data/types';
 import { CpEnvProvider, type CpActor, type CpBundle, type CpInjectedEnv } from '../env';
 import { taipeiMs } from '../format';
 import { loadCompetitionsDict } from '../i18n';
@@ -469,6 +469,66 @@ describe('排賽程', () => {
       expect(screen.getByRole('alert').textContent).toContain('只有主辦可以做這個操作');
       expect(screen.queryByRole('button', { name: '預覽' })).toBeNull();
     }
+  });
+});
+
+describe('排賽程頂端卡', () => {
+  function sumRow(i: number, dv: string, k: number | null): SummaryEntry {
+    return { id: `mt_${dv}_${i}`, dv, r: 1, no: i + 1, k, v: null, h: { id: 'en_h', n: '海風隊' }, a: { id: 'en_a', n: '山貓隊' }, s: [0, 0], st: 'scheduled', wo: null };
+  }
+
+  function cardEnv(scheduled: number, summary: SummaryEntry[]): CpInjectedEnv {
+    const env = scheduleEnv(hostActor, { uid: 'uid_host', roles: ['host'] });
+    const bundle = env.bundle!;
+    return {
+      ...env,
+      bundle: { ...bundle, divisions: bundle.divisions.map((d) => (d.dvId === 'dv_adult' ? { ...d, scheduledMatches: scheduled } : d)) },
+      schedule: { summary, standings: [] },
+    };
+  }
+
+  function nowCard(): HTMLElement {
+    const card = screen.getByRole('heading', { name: '目前賽程（成人組）' }).closest('section');
+    if (!card) throw new Error('找不到頂端卡');
+    return card as HTMLElement;
+  }
+
+  it('沒有賽程：寫尚未排賽程，不列場數', () => {
+    draw(cardEnv(0, []), HostSchedulePage);
+    const card = nowCard();
+    expect(within(card).getByText('尚未排賽程')).toBeTruthy();
+    expect(within(card).queryByText('場數')).toBeNull();
+  });
+
+  it('已排賽程：場數取組別、比賽日範圍與待定只算這一組', async () => {
+    draw(cardEnv(12, [
+      sumRow(0, 'dv_adult', taipeiMs(2027, 1, 9, 9, 0)),
+      sumRow(1, 'dv_adult', taipeiMs(2027, 1, 9, 10, 0)),
+      sumRow(2, 'dv_adult', taipeiMs(2027, 1, 10, 9, 0)),
+      sumRow(3, 'dv_adult', null),
+      // 別組的日子與待定不算進來
+      sumRow(4, 'dv_u12', taipeiMs(2027, 1, 16, 9, 0)),
+      sumRow(5, 'dv_u12', null),
+    ]), HostSchedulePage);
+    expect(rowValue(nowCard(), '場數')).toBe('12 場');
+    await waitFor(() => expect(rowValue(nowCard(), '比賽日')).toMatch(/^1\/9 .+～1\/10 .+・2 天$/));
+    expect(rowValue(nowCard(), '時間待定')).toBe('1 場');
+  });
+
+  it('摘要片讀滿上限（14 個比賽日）：可能少算，只顯示場數，不顯示範圍與待定', async () => {
+    const rows = Array.from({ length: 14 }, (_, i) => sumRow(i, 'dv_adult', taipeiMs(2027, 1, 9 + i, 9, 0)));
+    draw(cardEnv(30, rows), HostSchedulePage);
+    expect(rowValue(nowCard(), '場數')).toBe('30 場');
+    // 先等摘要套用（13 天時會出現範圍，見下一案例），再確認沒有範圍與待定
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(within(nowCard()).queryByText('比賽日')).toBeNull();
+    expect(within(nowCard()).queryByText('時間待定')).toBeNull();
+  });
+
+  it('13 個比賽日（未達上限）照常顯示範圍', async () => {
+    const rows = Array.from({ length: 13 }, (_, i) => sumRow(i, 'dv_adult', taipeiMs(2027, 1, 9 + i, 9, 0)));
+    draw(cardEnv(26, rows), HostSchedulePage);
+    await waitFor(() => expect(rowValue(nowCard(), '比賽日')).toMatch(/^1\/9 .+～1\/21 .+・13 天$/));
   });
 });
 

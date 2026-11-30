@@ -6,7 +6,7 @@ import { LocationProvider, Route, Router } from 'preact-iso';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { ViewerView } from '@/features/profile/data/viewer';
 import type { CpClub } from '../access';
-import type { MatchDoc } from '../data/types';
+import type { MatchDoc, SummaryEntry } from '../data/types';
 import { taipeiMs } from '../format';
 import { loadCompetitionsDict } from '../i18n';
 import { createFakeCpRepo, type FakeCpRepo } from '../testing/fake-cp-repo';
@@ -94,14 +94,23 @@ function match(id: string): MatchDoc {
   };
 }
 
-function repoOf(): FakeCpRepo {
+function repoOf(scheduled = false): FakeCpRepo {
   // 俱樂部賽事，代表沒有 staff 文件；場次沒有場地名，要用賽事的 venues。
   return createFakeCpRepo({
     competitions: [competition({ id: 'cup' })],
-    divisions: { cup: [adultDivision] },
+    divisions: { cup: [scheduled ? { ...adultDivision, scheduledMatches: 3 } : adultDivision] },
+    // 摘要片：一個比賽日一片，另有 tbd 一片
+    summary: scheduled ? { cup: [
+      { id: 'd20270109', entries: [summaryRow('mt_1', taipeiMs(2027, 1, 9, 9, 0)), summaryRow('mt_2', taipeiMs(2027, 1, 9, 10, 0))] },
+      { id: 'tbd', entries: [summaryRow('mt_3', null)] },
+    ] } : {},
     assignments: { cup: [{ uid: 'uid_a', roles: ['scorer'], matchIds: ['mt_1'], expiresAt: null, memberNo: 2 }] },
     matches: { cup: [match('mt_1')] },
   });
+}
+
+function summaryRow(id: string, k: number | null): SummaryEntry {
+  return { id, dv: 'dv_adult', r: 1, no: 1, k, v: null, h: { id: 'en_h', n: '海風隊' }, a: { id: 'en_a', n: '山貓隊' }, s: [0, 0], st: 'scheduled', wo: null };
 }
 
 async function flush(): Promise<void> {
@@ -112,9 +121,9 @@ async function flush(): Promise<void> {
   }
 }
 
-async function coldOpen(Page: ComponentType, path: string): Promise<{ beforeClubs: string[]; after: string[]; alertBeforeClubs: boolean }> {
+async function coldOpen(Page: ComponentType, path: string, scheduled = false): Promise<{ beforeClubs: string[]; after: string[]; alertBeforeClubs: boolean; reads: number }> {
   window.history.replaceState(null, '', path);
-  const repo = repoOf();
+  const repo = repoOf(scheduled);
   box.repo = repo;
   box.viewer = viewerOf(null, true);
   render(
@@ -134,7 +143,7 @@ async function coldOpen(Page: ComponentType, path: string): Promise<{ beforeClub
     box.resolveClubs?.([{ id: 'club_host', name: '示範俱樂部' }]);
   });
   await flush();
-  return { beforeClubs, after: [...repo.calls()], alertBeforeClubs };
+  return { beforeClubs, after: [...repo.calls()], alertBeforeClubs, reads: repo.readCount() };
 }
 
 beforeAll(async () => {
@@ -196,5 +205,14 @@ describe('冷開讀取次數（代表、代表清單快取為空）', () => {
     expect(alertBeforeClubs).toBe(false);
     expect(after).toEqual(beforeClubs);
     expect(await screen.findByRole('button', { name: '預覽' })).toBeTruthy();
+  });
+
+  it('排賽程：有賽程時頂端卡多讀一次摘要片（2 片＋1 讀），只讀一次、不重讀', async () => {
+    const plain = await coldOpen(routed(HostSchedulePage, '/competitions/:cid/schedule'), '/competitions/cup/schedule');
+    cleanup();
+    const { after, reads } = await coldOpen(routed(HostSchedulePage, '/competitions/:cid/schedule'), '/competitions/cup/schedule', true);
+    expect([...after].sort()).toEqual(['getCompetition', 'getStaff', 'listDivisions', 'listSummary']);
+    expect(reads - plain.reads).toBe(3);
+    expect(await screen.findByText('1 場')).toBeTruthy();
   });
 });
