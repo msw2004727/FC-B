@@ -33,6 +33,8 @@ async function act(page, action) {
     }
     if (step === 'openCities') await page.click('.ce-cities-toggle');
     if (step === 'submit') await page.click('#ce-submit-btn');
+    if (step === 'applyTpl') await page.click('#ce-template-selector >> text=週三夜踢');
+    if (step === 'scrollBottom') await page.evaluate(() => { const b = document.querySelector('#create-event-modal > .modal-body'); if (b) b.scrollTop = b.scrollHeight; });
     await page.waitForTimeout(200);
   }
 }

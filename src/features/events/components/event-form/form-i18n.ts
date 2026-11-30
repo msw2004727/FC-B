@@ -62,6 +62,10 @@ export function makeEventFormT(dict: Dict): EventFormT {
   };
 }
 
+// 退修 1（Opus 審 P3-3）：表單分塊一載入就先抓目前語系的字典，跟表單畫面平行下載，縮短非繁中語系先閃繁中的時間。
+// 這支只在延後載入的表單分塊裡，不增加首頁入口。字典還沒回來前仍先顯示繁中（不顯示 key）。
+loadEventFormDict(getCurrentLocale()).catch(() => undefined);
+
 /** 依目前語系取表單字典；切換語系時重載，載入中或失敗先用繁中。 */
 export function useEventFormT(): EventFormT {
   useT();

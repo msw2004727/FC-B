@@ -124,5 +124,4 @@ export const CE_INFO: Readonly<Record<CeInfoKey, { title: string; body: string }
     title: "儲存為範本",
     body: "將目前填寫的活動設定儲存為範本，下次建立類似活動可直接載入。<p style=\"margin:.3rem 0 0;color:var(--text-muted);font-size:.8rem\">範本儲存在雲端，跨裝置可用，上限 30 個。</p>",
   },
-
 };

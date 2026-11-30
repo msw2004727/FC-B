@@ -217,6 +217,12 @@
   color: var(--palette-green-dark-fg);
   border-color: rgba(110, 231, 183, .3);
 }
+/* 進階卡內第 2 項以後的小卡：activity.css 既有的 `.ce-value-section .ce-row + .ce-row` 會拿掉上框與上內距，
+   這裡補回跟其他三邊相同的框線與內距（退修 1，Opus 審 P3-2）。activity.css 不動。 */
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-value-section .ce-value-section-body > .ce-value-item {
+  border-top: 1px solid rgba(13, 148, 136, .14);
+  padding-top: .58rem;
+}
 /* 開放報名時間在進階卡內占整列（電腦版兩欄時），早鳥與年齡並排 */
 .legacy-ui #create-event-modal.ce-v2-enabled .ce-value-section-body > .ce-regopen-item { grid-column: 1 / -1; }
 
@@ -333,5 +339,8 @@
   .legacy-ui #create-event-modal.ce-v2-enabled > .modal-actions {
     flex: 0 0 auto;
     background: var(--bg-card);
+    /* iPad 等有 Home 指示條的裝置：底部留安全區（退修 1，Opus 審 P3-6）。第一行是不支援 env() 的退路。 */
+    padding-bottom: .75rem;
+    padding-bottom: calc(.75rem + env(safe-area-inset-bottom, 0px));
   }
 }
