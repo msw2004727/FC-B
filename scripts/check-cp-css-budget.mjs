@@ -18,6 +18,8 @@
  *   --dist：對帳用的打包目錄（預設 dist）；存在時列出含賽事根節點選擇器的 CSS 檔與大小，只供人看。
  *
  * 上限調整紀錄（package.json 的 check:cp-css）：
+ *   2026-11-30 131475 → 140000：改固定硬上限，不再貼著實量訂（站長 11-30 親定，顧問 §3.1003；比照首頁預算 §3.973）。
+ *     之後要調仍須站長本人決定。另加變胖警報：七支合計比 CP_CSS_BASELINE（上一個上線版）多超過 1,024 B 印 ⚠、不擋，送審說明原因；BASELINE 每次上線後由 PM 更新。
  *   2026-11-27 130809 → 131475（＋666，實量）：賽事名單名字斜方身分標籤 .cpn-*（站長選 B 版、顧問 §3.906 選②照實上調、不放共用檔）。
  *     量法：本腳本 --rev origin/main 為 130761、改後工作樹 131475（較 origin/main 實量 ＋714）；只隨名單頁、登錄頁的延後載入塊載入，不進入口。
  */
@@ -29,6 +31,11 @@ import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
 
 export const KB = 1000;
+
+/** 變胖警報基準（上一個上線版實量，PM 每次上線後更新）。3a7a9cf9（0.20261130d）七支合計 131,475。 */
+export const CP_CSS_BASELINE = Object.freeze({ ref: '3a7a9cf9', total: 131475 });
+/** 變胖警報門檻（不擋）：合計比基準多超過這個值就印 ⚠（顧問 §3.1003）。 */
+export const CP_CSS_GROWTH_WARN_BYTES = 1024;
 
 /** 賽事樣式七支（相對專案根目錄）。 */
 export const CP_CSS_FILES = Object.freeze([
@@ -153,6 +160,11 @@ export function renderReport(rows, limit, reconcile, rev) {
   for (const r of rows) if (r.removedImports.length) lines.push(`  註：${r.rel} 不展開 ${r.removedImports.join(' ')}`);
   if (limit == null) lines.push('沒有給上限：只印數字、不判定。');
   else lines.push(`上限 ${limit} bytes（${(limit / KB).toFixed(2)} KB）：${exceedsLimit(total, limit) ? `超過 ${total - limit} bytes` : `通過，餘 ${limit - total} bytes`}`);
+  const growth = total - CP_CSS_BASELINE.total;
+  lines.push(`與基準 ${CP_CSS_BASELINE.ref} 相比：${growth > 0 ? '+' : ''}${growth} bytes`);
+  if (growth > CP_CSS_GROWTH_WARN_BYTES) {
+    lines.push(`⚠ 變胖警報：七支合計比基準多 ${growth} B（超過 ${CP_CSS_GROWTH_WARN_BYTES} B），送審請說明原因（不擋）`);
+  }
   if (reconcile) {
     lines.push('對帳（dist 內含賽事根節點選擇器的 CSS 檔，會混進同一延遲載入檔的其他樣式，只供人看）：');
     for (const r of reconcile) lines.push(`  ${r.file}  ${r.bytes} bytes  [${r.markers.join(' ')}]`);
