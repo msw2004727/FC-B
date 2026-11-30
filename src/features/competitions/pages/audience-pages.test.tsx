@@ -440,7 +440,8 @@ describe('射手榜分頁', () => {
     expect(screen.queryByText('mt_secret')).toBeNull();
   });
 
-  it('已結束另有射手榜按鈕，賽程折疊還在，再按再讀', async () => {
+  // 站長 11-30 回報第 8 項（顧問 §3.995）：原本「再按再讀」（第二下重讀、收不起來）改成第二下收起、第三下再展開並重讀。
+  it('已結束另有射手榜按鈕，賽程折疊還在，再按收起、第三下再展開重讀', async () => {
     const calls: string[] = [];
     draw(liveEnv({
       now: DONE_NOW,
@@ -459,7 +460,11 @@ describe('射手榜分頁', () => {
     await waitFor(() => expect(calls).toEqual(['dv_adult']));
     expect(await screen.findByText('還沒有已確認的比賽紀錄')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '射手榜' }));
+    await waitFor(() => expect(screen.queryByText('還沒有已確認的比賽紀錄')).toBeNull());
+    expect(calls).toEqual(['dv_adult']);
+    fireEvent.click(screen.getByRole('button', { name: '射手榜' }));
     await waitFor(() => expect(calls).toEqual(['dv_adult', 'dv_adult']));
+    expect(await screen.findByText('還沒有已確認的比賽紀錄')).toBeTruthy();
     expect(screen.getByRole('button', { name: '賽程' })).toBeTruthy();
   });
 });

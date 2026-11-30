@@ -494,7 +494,13 @@ export function DetailPhaseBody({
           <Button
             variant="ghost"
             trailing={<NextIcon />}
+            aria-expanded={doneScorers}
             onClick={() => {
+              // 站長 11-30 回報第 8 項：原本每次都 setDoneScorers(true)，展開後收不起來；已展開時再按就收起（顧問 §3.995）
+              if (doneScorers) {
+                setDoneScorers(false);
+                return;
+              }
               const id = scorerState?.dvId || divisionChoices[0]?.id || '';
               if (!id) return;
               setDoneScorers(true);
