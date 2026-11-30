@@ -16,6 +16,8 @@ import { lockBody } from '@/ui/Modal';
 
 import type { MemberRoleTarget } from '../../club-policy';
 import { getRoleChangeLabels } from './member-management-actions';
+// 送出中轉圈用 tc-loading-spin（同 TeamFormModal 的引入方式）
+import '../../legacy/team.css';
 
 export interface TeamRoleConfirmDialogProps {
   memberName: string;
@@ -162,13 +164,29 @@ export function TeamRoleConfirmDialog(props: TeamRoleConfirmDialogProps): JSX.El
               ref={confirmRef}
               type="button"
               class="app-confirm-ok"
-              style={{ minWidth: '44px', minHeight: '44px' }}
+              style={{
+                minWidth: '44px',
+                minHeight: '44px',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '.45rem',
+              }}
               disabled={busy}
+              aria-busy={busy ? 'true' : undefined}
               onClick={() => {
                 if (!latest.current.busy) latest.current.onConfirm();
               }}
             >
-              {`確認${actionText}`}
+              {/* 送出中照活動報名鈕的白色小轉圈（14px、2px 邊、.7s） */}
+              {busy ? (
+                <span
+                  class="td-role-confirm-spinner"
+                  style="width:14px;height:14px;border:2px solid rgba(255,255,255,.38);border-top-color:#fff;border-radius:50%;animation:tc-loading-spin .7s linear infinite;display:inline-block;flex:0 0 auto"
+                  aria-hidden="true"
+                />
+              ) : null}
+              <span>{busy ? '處理中' : `確認${actionText}`}</span>
             </button>
           </div>
         </div>

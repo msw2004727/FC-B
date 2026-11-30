@@ -72,6 +72,27 @@ describe('useScopedStaffPicker allowUids（T-090）', () => {
     expect(api.suggestions).toEqual([]);
   });
 
+  // 修正前應失敗：名單顯示 LINE 名稱（displayName），系統名稱（name）不同時，用畫面上的名字搜不到成員。
+  it('限成員時也比對 LINE 顯示名稱；名單外的人同名也不出現', async () => {
+    const line = (uid: string): DirectoryUser =>
+      ({ uid, name: `sys-${uid}`, displayName: '小明', pictureUrl: '', role: 'user' });
+    vi.mocked(getUserDirectory).mockReturnValue([line('member'), line('stranger')]);
+    render(<Harness allowUids={['member']} />);
+    await flush();
+    act(() => api.setQuery('小明'));
+    expect(api.suggestions.map(item => item.uid)).toEqual(['member']);
+  });
+
+  it('未給名單時不比對 LINE 顯示名稱（照 A，避免非成員吃名額）', async () => {
+    vi.mocked(getUserDirectory).mockReturnValue([
+      { uid: 'u1', name: 'sys-u1', displayName: '小明', pictureUrl: '', role: 'user' },
+    ]);
+    render(<Harness allowUids={null} />);
+    await flush();
+    act(() => api.setQuery('小明'));
+    expect(api.suggestions).toEqual([]);
+  });
+
   it('未給名單（既有俱樂部）行為不變', async () => {
     render(<Harness allowUids={null} />);
     await flush();
