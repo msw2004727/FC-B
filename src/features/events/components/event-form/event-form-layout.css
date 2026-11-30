@@ -158,12 +158,16 @@
   font-size: var(--font-size-body-lg);
 }
 
-/* ── 進階功能卡：「加碼」按鈕款式一（白底、星芒圖示）；不用琥珀（琥珀只給必填區） ── */
+/* ── 進階功能卡：「加碼」按鈕款式一（星芒圖示）＋淡紫底（站長 11-30 第 3 項選 B，取代原白底）；不用琥珀（琥珀只給必填區） ── */
 .legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 > .ce-value-section {
   padding: 0;
   border-radius: 12px;
-  border: 1px solid var(--border);
-  background: var(--bg-card);
+  border: 1px solid rgba(124, 58, 237, .3);
+  background: #F2EDFD;
+}
+[data-theme="dark"] .legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 > .ce-value-section {
+  border-color: rgba(196, 181, 253, .32);
+  background: #231B3B;
 }
 .legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-addon-summary {
   justify-content: flex-start;
@@ -181,9 +185,10 @@
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  background: var(--accent-bg);
-  color: var(--accent);
+  background: var(--bg-card);
+  color: #6D28D9;
 }
+[data-theme="dark"] .legacy-ui .ce-addon-icon { color: #C4B5FD; }
 .legacy-ui .ce-addon-name {
   font-size: var(--font-size-body-sm);
   font-weight: 700;
