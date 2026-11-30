@@ -8,8 +8,6 @@ import { t as translate, useT } from '@/i18n/i18n';
 import { effectiveEventStatus } from '@/features/events/data/my-activities-model';
 import { buildCapacityTagModel } from '@/features/events/data/capacity-tag';
 import { CapacityTag } from '@/features/events/components/legacy/CapacityTag';
-import { useListThumb } from '@/features/events/components/legacy/use-list-thumb';
-import { listThumbCandidates } from '@/features/events/data/default-cover-thumb';
 import { UserTag } from '@/ui/UserTag';
 // 俱樂部活動／成員載入沿用 .reg-loading。不整檔引入 activity.css（.back-btn 等副作用）。
 import '@/styles/legacy/reg-loading.css';
@@ -31,40 +29,15 @@ function getDateKey(ms: number | null): string {
   return ms === null ? '' : formatTaipei(ms, 'YYYY-MM-DD');
 }
 
-function getEventCoverCandidates(event: EventDoc): string[] {
+function getEventCoverImage(event: EventDoc): string {
   const variants = (event as Record<string, unknown>)['imageVariants'] as
     | Record<string, unknown>
     | undefined;
-  const main = sanitizeHttpImageUrl(
+  return sanitizeHttpImageUrl(
     variants?.['cover'] ||
       (event as Record<string, unknown>)['coverImage'] ||
       (event as Record<string, unknown>)['image'] ||
       '',
-  );
-  // 縮圖 B 案：與活動列表同一個挑圖函式（小圖 → 主圖，預設封面換 A 案小圖）。
-  return listThumbCandidates(main, variants);
-}
-
-/** 小圖載入失敗換主圖；全部失敗仍保留最後一張（本位置原本就不隱藏）。 */
-function EventRowCover({
-  candidates,
-  month,
-  day,
-}: {
-  candidates: string[];
-  month: string;
-  day: string;
-}): JSX.Element {
-  const thumb = useListThumb(candidates, true);
-  return thumb.src ? (
-    <span class="td-v2-event-cover">
-      <img src={thumb.src} alt="" loading="lazy" decoding="async" onError={thumb.onError} />
-    </span>
-  ) : (
-    <span class="td-v2-event-cover empty">
-      <em>{month}</em>
-      <strong>{day}</strong>
-    </span>
   );
 }
 
@@ -97,7 +70,7 @@ export function renderEventRows(
             ? translate('events.listCard.barConfirmed', { confirmed: capModel.confirmed, max: capModel.max })
             : translate('events.listCard.barConfirmedNoMax', { confirmed: capModel.confirmed }))
           : '';
-        const covers = getEventCoverCandidates(e);
+        const image = getEventCoverImage(e);
         // C1（R-UI-027）：原本「時間 · 地點 · 人數」一行在 375px 會被折行；改在語意斷點分兩行：
         // 時間＋人數標籤／地點（地點過長以「…」收尾），人數不會被截掉。
         const timeText = dateStr.split(' ')[1] || '';
@@ -113,7 +86,16 @@ export function renderEventRows(
               if (eventId) onSelectEvent(eventId);
             }}
           >
-            <EventRowCover candidates={covers} month={month} day={day} />
+            {image ? (
+              <span class="td-v2-event-cover">
+                <img src={image} alt="" loading="lazy" decoding="async" />
+              </span>
+            ) : (
+              <span class="td-v2-event-cover empty">
+                <em>{month}</em>
+                <strong>{day}</strong>
+              </span>
+            )}
             <span class="td-v2-event-card-body">
               <span class="td-v2-event-date">
                 <em>{month}</em>

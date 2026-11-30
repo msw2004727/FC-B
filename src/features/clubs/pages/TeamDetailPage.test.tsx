@@ -1874,29 +1874,6 @@ describe('T-054c V1／V2：俱樂部活動日期與週條', () => {
     expect(tags[1]?.querySelector('.fcb-sr-only')?.textContent).toBe('已報 5 人');
   });
 
-  it('縮圖 B 案：活動列封面與活動列表同一個挑圖函式（小圖 → 主圖 → 保留主圖；預設封面換 A 案小圖）', async () => {
-    const cover = 'https://firebasestorage.googleapis.com/v0/b/x/o/c.webp?token=c';
-    const list = 'https://firebasestorage.googleapis.com/v0/b/x/o/l.webp?token=l';
-    const { container } = render(renderEventRows([
-      { id: 'evL', date: '2999/06/15 14:00~16:00', image: cover, imageVariants: { cover, list, listOf: cover } },
-      { id: 'evM', date: '2999/06/16 14:00~16:00', image: cover, imageVariants: { cover, list, listOf: 'https://x/old' } },
-      { id: 'evD', date: '2999/06/17 14:00~16:00', image: 'https://toosterx.com/LOGO/Nocoverimage%20set.png' },
-      { id: 'evN', date: '2999/06/18 14:00~16:00' },
-    ] as unknown as EventDoc[], 4, vi.fn()));
-    const covers = () => Array.from(container.querySelectorAll('.td-v2-event-cover'));
-    const firstImg = () => covers()[0]?.querySelector('img');
-    expect(firstImg()?.getAttribute('src')).toBe(list);
-    expect(covers()[1]?.querySelector('img')?.getAttribute('src')).toBe(cover);
-    expect(covers()[2]?.querySelector('img')?.getAttribute('src')).toContain('default-cover-thumb');
-    expect(covers()[3]?.classList.contains('empty')).toBe(true);
-    fireEvent.error(firstImg()!);
-    await Promise.resolve();
-    expect(firstImg()?.getAttribute('src')).toBe(cover);
-    fireEvent.error(firstImg()!);
-    await Promise.resolve();
-    expect(firstImg()?.getAttribute('src')).toBe(cover);
-  });
-
   it('V1：台北 00:30 的活動卡顯示 10 月 19 日', () => {
     const { container } = render(renderEventRows([
       { id: 'evtA', date: '2026/10/19 00:30~02:00' },
