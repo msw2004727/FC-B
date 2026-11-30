@@ -73,6 +73,26 @@
   border-top: 0;
 }
 
+/* 手機版活動時間：日期整列、開始｜結束等寬兩欄（站長 11-30 iPhone Safari 回報欄位撐出琥珀區）。
+   activity.css ≤640 的 `.ce-time-row { grid-template-columns: 1fr }` 蓋掉 base.css 的兩欄，areas 卻要兩欄，
+   第二欄變成隱含 auto 欄、寬度跟著時間輸入框內在寬走；iOS 的 date／time 框內在寬較大，兩欄相加超過容器就整列溢出。
+   這裡明確給兩條 minmax(0,1fr)，欄寬只由容器決定；輸入框（含進階卡開放報名）也鎖在欄內。activity.css／base.css 不動。 */
+@media (max-width: 640px) {
+  .legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-time-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas:
+      "date date"
+      "start end";
+  }
+  .legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-time-row input,
+  .legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-reg-open-row input {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+  }
+}
+
 /* 縣市收成一列「已選 N 個縣市」 */
 .legacy-ui #create-event-modal.ce-v2-enabled .ce-cities-toggle {
   margin-top: .45rem;
