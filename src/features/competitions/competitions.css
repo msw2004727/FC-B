@@ -911,6 +911,12 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 .cph-hint { margin: 2px 0 0; font-size: 12px; line-height: 16px; color: var(--d2-text-2); }
 .cph-hint .cps-line { display: block; }
 .cps-fields > .cph-hint { margin-top: -10px; } /* 欄距 12（.cph-tight）減 10＝貼 2px */
+/* 排賽程 1a：頂端「目前賽程」卡（長組別名只省略名稱）、預覽彈窗的「模擬」提示、名單未鎖定說明 */
+.cph-now-h { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.cph-now-none { margin: 0; font-size: 15px; line-height: 24px; color: var(--d2-text-2); }
+.cph-sim { margin: 0 0 14px; padding: 8px 12px; border-radius: 10px; background: var(--d2-seg-on); box-shadow: inset 0 0 0 1px var(--d2-accent-line); font-size: 13px; line-height: 20px; font-weight: 600; color: var(--d2-accent-ink); }
+.cph-sim .cps-line { display: block; white-space: nowrap; }
+.cph-lockhint { margin-top: 8px; text-align: center; white-space: nowrap; }
 /* 場地名稱那一格撐滿、垃圾桶在右；垃圾桶 44×44，圖示右緣對齊卡片內容 */
 .cph-venue { align-items: flex-end; }
 .cph-venue > .ui-input { flex: 1 1 auto; min-width: 0; }

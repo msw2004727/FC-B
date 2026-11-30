@@ -1,4 +1,5 @@
 // 主辦排賽程。預覽帶 dryRun，產生賽程帶回預覽的 seed，結果與預覽相同。
+// 排賽程 1a（站長 11-30）：產生前一定要先預覽目前這組設定；預覽在彈窗，名單未鎖定也能預覽，產生仍要先鎖定。
 
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -23,14 +24,16 @@ import {
   type DayDraft,
   type ParsedSchedule,
 } from '../data/host-write';
-import type { CompetitionDoc, StaffDoc } from '../data/types';
+import type { CompetitionDoc, StaffDoc, SummaryEntry } from '../data/types';
+import { matchDayOf } from '../data/match-day';
+import { scheduleLabels } from '../ui/schedule-board';
 import type { CpBundle, CpInjectedEnv } from '../env';
 import { useInjectedEnv } from '../env';
 import { ctOrKey, useCompetitionsT } from '../i18n';
 import { LiveBoundary } from '../live';
 import { CpError, CpGate, CpLoadFailed, errorOf, loadFailOf, reasonText } from '../ui/feedback';
 import { DateField } from '../ui/fields';
-import { CpCard, CpFrame, CpI18nPending, LockIcon, PlusIcon, TrashIcon } from '../ui/shell';
+import { CpCard, CpFrame, CpI18nPending, CpRow, LockIcon, NextIcon, PlusIcon, TrashIcon } from '../ui/shell';
 import { dangerConfirm } from '../ui/danger-confirm';
 import { rememberCompName } from '../data/comp-name-hint';
 
@@ -39,7 +42,64 @@ interface HeldPreview {
   seed: number;
 }
 
-type PreviewCard = { kind: 'ok'; m: number; d: number; p: number } | { kind: 'bad'; n: number };
+type PreviewCard = { kind: 'ok'; m: number; d: number; p: number; t: number; days: string[] } | { kind: 'bad'; n: number };
+
+/** 1/9 週六（日期字串 YYYY-MM-DD 或比賽日） */
+function dayLabel(year: number, month: number, day: number, weekdays: readonly string[]): string {
+  return `${month}/${day} ${weekdays[new Date(Date.UTC(year, month - 1, day)).getUTCDay()] ?? ''}`;
+}
+
+function ymdLabel(ymd: string, weekdays: readonly string[]): string {
+  const [y, m, d] = ymd.split('-').map(Number);
+  return dayLabel(y!, m!, d!, weekdays);
+}
+
+/** 1/9 週六～1/10 週日・2 天；只有一天時只寫那天。 */
+function rangeText(ct: ReturnType<typeof ctOrKey>, keys: string[], weekdays: readonly string[]): string {
+  const sorted = [...new Set(keys)].sort();
+  if (sorted.length === 0) return '';
+  const from = ymdLabel(sorted[0]!, weekdays);
+  if (sorted.length === 1) return from;
+  return ct('schedRange', { from, to: ymdLabel(sorted[sorted.length - 1]!, weekdays), n: sorted.length });
+}
+
+/**
+ * 頂端「目前賽程」卡（計畫書 §2.1）。場數用組別已讀的 scheduledMatches（產生時寫入，改期不變）；
+ * 日期範圍與待定場數從摘要片即時算，不存衍生欄位。summary 為 null＝還在讀或沒讀（沒有賽程時不讀）。
+ */
+function ScheduleNowCard({ ct, title, count, summary, onManage }: {
+  ct: ReturnType<typeof ctOrKey>;
+  title: string;
+  count: number;
+  summary: SummaryEntry[] | null;
+  onManage: () => void;
+}): JSX.Element {
+  if (count <= 0) {
+    return (
+      <CpCard>
+        <h3 class="cp3-sec-h cph-now-h">{title}</h3>
+        <p class="cph-now-none">{ct('schedNone')}</p>
+      </CpCard>
+    );
+  }
+  const weekdays = scheduleLabels(ct).weekdays;
+  const timed = (summary ?? []).filter((row) => row.k != null);
+  const tbd = (summary ?? []).length - timed.length;
+  const range = rangeText(ct, timed.map((row) => matchDayOf(row.k!).key), weekdays);
+  return (
+    <CpCard class="cps-card--ok">
+      <div class="cps-head-row">
+        <h3 class="cp3-sec-h cph-now-h">{title}</h3>
+        <Button variant="ghost" size="sm" trailing={<NextIcon />} onClick={onManage}>{ct('hostListTitle')}</Button>
+      </div>
+      <dl class="cps-rows">
+        <CpRow k={ct('schedRowCount')}>{ct('schedNMatches', { n: count })}</CpRow>
+        {range ? <CpRow k={ct('schedMatchDay')}>{range}</CpRow> : null}
+        {tbd > 0 ? <CpRow k={ct('timeTbd')}>{ct('schedNMatches', { n: tbd })}</CpRow> : null}
+      </dl>
+    </CpCard>
+  );
+}
 
 function allowedOf(env: CpInjectedEnv, competition: CompetitionDoc | null, staff: StaffDoc | null): boolean {
   return canHostOrCo({
@@ -89,6 +149,12 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
   // 送出中的是哪一顆（預覽／產生賽程／清除）：只讓那顆轉圈，busy 只負責停用
   const [acting, setActing] = useState<'preview' | 'generate' | 'clear' | null>(null);
   const [clearOpen, setClearOpen] = useState(false);
+  // 預覽彈窗（臨時）：只讀不寫，關掉後表單與頂端卡不變。
+  const [sheetOpen, setSheetOpen] = useState(false);
+  // 曾經預覽過：沒有可用預覽時，用來分辨「請先預覽」與「設定改過，請重新預覽」。
+  const everPreviewed = useRef(false);
+  // 頂端卡的摘要片。null＝沒讀或還在讀。
+  const [summary, setSummary] = useState<SummaryEntry[] | null>(null);
   const lock = useRef(false);
   const previewSeq = useRef(0);
   const seeded = useRef(Boolean(competition));
@@ -132,6 +198,35 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
     setDvId(divisions[0]?.dvId ?? '');
   }, [competition, divisions]);
 
+  // 頂端「目前賽程」卡：通過主辦、未結束、未下架三道門，而且至少一組已排賽程，才讀一次摘要片
+  // （listSummary，片數上限 CP_READ_LIMIT.summary＝14，一片一讀）。沒有賽程不讀。注入環境用 env.schedule，不打網路。
+  const hasSchedule = divisions.some((division) => (division.scheduledMatches ?? 0) > 0);
+  const summaryGate = Boolean(competition)
+    && allowedOf(env, competition, bundle?.staff ?? null)
+    && hostEditsOpen(competition!, isCpAdmin(env.actor.role), env.now ?? Date.now())
+    && !(competition!.hidden && !isCpAdmin(env.actor.role));
+  useEffect(() => {
+    if (!summaryGate || !hasSchedule || summary != null) return undefined;
+    if (env.bundle) {
+      setSummary(env.schedule?.summary ?? []);
+      return undefined;
+    }
+    let alive = true;
+    void (async () => {
+      try {
+        const rows = await env.repo.listSummary(cid);
+        if (alive) setSummary(rows);
+      } catch {
+        // 讀不到只少日期範圍，場數仍由組別顯示；不擋排賽程。
+        if (alive) setSummary([]);
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cid, summaryGate, hasSchedule]);
+
   function clearHeld(): void {
     previewSeq.current += 1;
     setHeld(null);
@@ -143,8 +238,24 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
     setFormError({ reason, params });
   }
 
+  /** 排不下：在預覽彈窗說明。後端正式產生丟的參數是 count，舊寫法讀 unplacedCount，兩個都收。 */
+  function showUnplaced(info: { reason: string; params: Record<string, unknown> }): boolean {
+    const raw = info.params.unplacedCount ?? info.params.count;
+    if (info.reason !== 'SCHEDULE_UNPLACED' || typeof raw !== 'number') return false;
+    setPreview({ kind: 'bad', n: raw });
+    setHeld(null);
+    setFormError(null);
+    setSheetOpen(true);
+    return true;
+  }
+
   async function previewSchedule(): Promise<void> {
     if (lock.current || !competition) return;
+    // 表單沒改過：直接再開上次的結果，不重算（不再呼叫後端）。
+    if (held && preview?.kind === 'ok') {
+      setSheetOpen(true);
+      return;
+    }
     const parsed = parseScheduleForm({
       dvId, legs, matchMinutes: minutes, bufferMinutes: buffer, days, venueIdx: venueOn,
     });
@@ -177,21 +288,17 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
       if (view.kind === 'bad') {
         setPreview(view);
         setHeld(null);
+        setSheetOpen(true);
         return;
       }
-      setPreview({ kind: 'ok', m: view.m, d: view.d, p: view.p });
+      setPreview({ kind: 'ok', m: view.m, d: view.d, p: view.p, t: result.teamCount, days: result.daysUsed });
       setHeld({ value: parsed.value, seed: view.seed });
+      everPreviewed.current = true;
+      setSheetOpen(true);
     } catch (err) {
       if (previewSeq.current !== seq) return;
       const info = errorOf(err);
-      const count = info.params.unplacedCount;
-      if (info.reason === 'SCHEDULE_UNPLACED' && typeof count === 'number') {
-        setPreview({ kind: 'bad', n: count });
-        setHeld(null);
-        toast.show({ message: ct('schedPreviewBad', { n: count }), tone: 'error' });
-        setFormError(null);
-        return;
-      }
+      if (showUnplaced(info)) return;
       setHeld(null);
       setPreview(null);
       showReason(info.reason, info.params);
@@ -202,16 +309,30 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
     }
   }
 
+  // 站長 11-30：一定要先預覽「目前這組設定」才能產生（已有賽程要取代時也一樣，站長已確認）。
+  // 沒預覽或設定改過：跳吐司、不送出。預覽過就帶預覽的 seed，結果與預覽相同。
   async function generate(): Promise<void> {
-    if (lock.current || !held) return;
+    if (lock.current || !competition) return;
+    if (!held) {
+      toast.show({ message: ct(everPreviewed.current ? 'schedPreviewStale' : 'schedPreviewFirst'), tone: 'error' });
+      return;
+    }
+    // 名單未鎖定：按鈕已停用，這裡再擋一次（後端照舊回 ROSTERS_NOT_LOCKED）。
+    if (!competition.rostersLockedAt) return;
+    const value = held.value;
+    const seed = held.seed;
     // 文案盤點 B3：這組已有賽程時，產生會整組取代、場次 ID 全換（後端 generateSchedule 先刪舊場次），先跳危險確認。
-    const replacing = divisions.find((division) => division.dvId === held.value.dvId)?.scheduledMatches ?? 0;
+    // 預覽彈窗與頁面底部的產生賽程都走這裡，文案不變。
+    const replacing = divisions.find((division) => division.dvId === value.dvId)?.scheduledMatches ?? 0;
     if (replacing > 0) {
       lock.current = true;
       const ok = await dangerConfirm(ct('schedReplaceAsk', { n: replacing }), { okText: ct('schedGenerate'), danger: true });
       lock.current = false;
       if (!ok) return;
     }
+    // 危險確認框會掛進開著的 <dialog>（AppConfirm M-040）：確認期間預覽彈窗要留著，按確定後才關；
+    // 先關彈窗再跳確認，確認框會跟著彈窗一起被拆掉，lock 卡住、頁面再也按不動。
+    setSheetOpen(false);
     lock.current = true;
     setBusy(true);
     setActing('generate');
@@ -219,20 +340,20 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
     try {
       const result = await env.actions.generateSchedule({
         cid,
-        dvId: held.value.dvId,
-        legs: held.value.legs,
-        matchMinutes: held.value.matchMinutes,
-        bufferMinutes: held.value.bufferMinutes,
-        days: held.value.days,
-        venueIdx: held.value.venueIdx,
-        seed: held.seed,
+        dvId: value.dvId,
+        legs: value.legs,
+        matchMinutes: value.matchMinutes,
+        bufferMinutes: value.bufferMinutes,
+        days: value.days,
+        venueIdx: value.venueIdx,
+        seed,
         dryRun: false,
       });
       const view = previewFromResult(result);
       if (view.kind === 'bad') {
         setPreview(view);
         setHeld(null);
-        toast.show({ message: ct('schedPreviewBad', { n: view.n }), tone: 'error' });
+        setSheetOpen(true);
         return;
       }
       toast.show({
@@ -242,6 +363,7 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
       route(`/competitions/${cid}/matches`);
     } catch (err) {
       const info = errorOf(err);
+      if (showUnplaced(info)) return;
       showReason(info.reason, info.params);
     } finally {
       lock.current = false;
@@ -315,6 +437,11 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
     );
   }
 
+  const current = divisions.find((division) => division.dvId === dvId);
+  const dvName = current?.name ?? '';
+  const dvCount = current?.scheduledMatches ?? 0;
+  const locked = Boolean(competition.rostersLockedAt);
+
   function patchDay(index: number, patch: Partial<DayDraft>): void {
     setDays((prev) => prev.map((day, i) => (i === index ? { ...day, ...patch } : day)));
     clearHeld();
@@ -322,6 +449,13 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
 
   return (
     <CpFrame title={ct('hostSchedTitle')} context={competition.name}>
+      <ScheduleNowCard
+        ct={ct}
+        title={divisions.length > 1 ? ct('schedNowDv', { name: dvName }) : ct('schedNow')}
+        count={dvCount}
+        summary={summary == null ? null : summary.filter((row) => row.dv === dvId)}
+        onManage={() => route(`/competitions/${cid}/matches`)}
+      />
       <CpCard>
         <div class="cps-fields">
           {divisions.length > 1 ? (
@@ -415,11 +549,37 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
           ))}
         </div>
       </CpCard>
-      {preview?.kind === 'ok' ? (
-        <CpCard class="cps-card--ok"><p class="cp3-result">{ct('schedPreviewOk', { m: preview.m, d: preview.d, p: preview.p })}</p></CpCard>
-      ) : null}
-      {preview?.kind === 'bad' ? (
-        <CpCard class="cps-card--warn"><p class="cp3-result--bad">{ct('schedPreviewBad', { n: preview.n })}</p></CpCard>
+      {sheetOpen && preview ? (
+        <Modal
+          open
+          class="d2-panel"
+          title={ct('schedPreviewTitle')}
+          onClose={() => setSheetOpen(false)}
+          footer={(
+            <div class="cps-footer">
+              <Button variant="secondary" onClick={() => setSheetOpen(false)}>{ct('schedClose')}</Button>
+              {preview.kind === 'ok' && locked ? (
+                <Button variant="primary" onClick={() => { void generate(); }}>{ct('schedGenerateThis')}</Button>
+              ) : null}
+            </div>
+          )}
+        >
+          {/* 站長 11-30：預覽只是模擬，要明示；名單沒鎖定時多一句正式產生要先鎖定 */}
+          <div class="cph-sim" role="note">
+            <span class="cps-line">{ct('schedSimNote')}</span>
+            {!locked ? <span class="cps-line">{ct('schedSimLock')}</span> : null}
+          </div>
+          {preview.kind === 'ok' ? (
+            <dl class="cps-rows">
+              <CpRow k={ct('schedRowCount')}>{ct('schedNMatches', { n: preview.m })}</CpRow>
+              <CpRow k={ct('schedMatchDay')}>{rangeText(ct, preview.days, scheduleLabels(ct).weekdays)}</CpRow>
+              <CpRow k={ct('schedRowPerTeam')}>{ct('schedNMatches', { n: preview.p })}</CpRow>
+              <CpRow k={ct('schedRowTeams')}>{ct('schedNTeams', { n: preview.t })}</CpRow>
+            </dl>
+          ) : (
+            <p class="cp3-result--bad">{ct('schedPreviewBad', { n: preview.n })}</p>
+          )}
+        </Modal>
       ) : null}
       {formError ? <CpError reason={formError.reason} params={formError.params} /> : null}
       {formError?.reason === 'SCHEDULE_REPLACE_TOO_LARGE' ? (
@@ -444,11 +604,13 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
           <p class="cp3-modal-p">{ct('schedClearConfirm')}</p>
         </Modal>
       ) : null}
-      {/* 預覽｜產生賽程 並成一列：還沒預覽時預覽是主要、產生賽程停用；預覽過後產生賽程是主要、預覽是次要 */}
+      {/* 預覽（次要）｜產生賽程（主要）並成一列，兩顆都能直接按（計畫書 §2.3）；
+          產生賽程要名單已鎖定，沒鎖定時停用並在下面說明原因（預覽不受限，站長 11-30） */}
       <div class="cph-split">
-        <Button variant={held == null ? 'primary' : 'secondary'} disabled={busy} loading={acting === 'preview'} onClick={() => { void previewSchedule(); }}>{ct('schedPreview')}</Button>
-        <Button variant="primary" disabled={busy || held == null} loading={acting === 'generate'} onClick={() => { void generate(); }}>{ct('schedGenerate')}</Button>
+        <Button variant="secondary" disabled={busy} loading={acting === 'preview'} onClick={() => { void previewSchedule(); }}>{ct('schedPreview')}</Button>
+        <Button variant="primary" disabled={busy || !locked} loading={acting === 'generate'} onClick={() => { void generate(); }}>{ct('schedGenerate')}</Button>
       </div>
+      {!locked ? <p class="cph-hint cph-lockhint">{ct('reason.ROSTERS_NOT_LOCKED')}</p> : null}
     </CpFrame>
   );
 }
