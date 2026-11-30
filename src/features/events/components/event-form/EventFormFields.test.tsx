@@ -124,7 +124,7 @@ describe('EventFormFields', () => {
       'ce-age-limit-enabled',
       'ce-fee-enabled',
       'ce-upload-area',
-      'ce-type',
+      'ce-type-row',
       'ce-intensity-row',
       'ce-team-release-hours',
       'ce-late-cancel-hours',
@@ -273,13 +273,30 @@ describe('EventFormFields', () => {
     expect(onRemove).toHaveBeenCalledWith('u1');
   });
 
-  it('state.type === "friendly" 時下拉多一個友誼選項', () => {
+  // 站長 11-30 第 4 項：活動類型由下拉改為按鈕組；選項、順序與送出值照原下拉（play／camp／watch，舊資料多 friendly）。
+  it('活動類型按鈕組：三個選項照原下拉順序，點選送出原本的值', () => {
+    const onPatch = vi.fn();
+    renderFields({ onPatch });
+    const row = document.getElementById('ce-type-row')!;
+    const radios = [...row.querySelectorAll<HTMLElement>('[role="radio"]')];
+    expect(radios.map((el) => el.dataset.type)).toEqual(['play', 'camp', 'watch']);
+    expect(radios.map((el) => el.textContent)).toEqual(['PLAY', '教學', '觀賽']);
+    expect(row.querySelector('[role="radiogroup"]')?.getAttribute('aria-labelledby')).toBe('ce-type-label');
+    expect(radios.map((el) => el.getAttribute('aria-checked'))).toEqual(['true', 'false', 'false']);
+    for (const value of ['camp', 'watch', 'play']) {
+      fireEvent.click(row.querySelector(`[data-type="${value}"]`) as HTMLElement);
+      expect(onPatch).toHaveBeenLastCalledWith({ type: value });
+    }
+  });
+
+  it('state.type === "friendly" 時多一個友誼選項（舊資料）且為已選', () => {
     const state: EventFormState = { ...createDefaultFormState(), type: 'friendly' };
     renderFields({ state });
-    const select = document.getElementById('ce-type') as HTMLSelectElement;
-    const values = Array.from(select.options).map((o) => o.value);
-    expect(values).toContain('friendly');
-    expect(select.value).toBe('friendly');
+    const row = document.getElementById('ce-type-row')!;
+    const radios = [...row.querySelectorAll<HTMLElement>('[role="radio"]')];
+    expect(radios.map((el) => el.dataset.type)).toEqual(['play', 'camp', 'watch', 'friendly']);
+    expect(row.querySelector('[data-type="friendly"]')?.getAttribute('aria-checked')).toBe('true');
+    expect(row.querySelector('.ce-type-seg--4')).not.toBeNull();
   });
 });
 

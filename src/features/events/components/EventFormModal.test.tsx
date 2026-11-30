@@ -469,7 +469,7 @@ describe('EventFormModal（1D）', () => {
     expect(element('#ce-submit-btn').textContent).toBe('建立活動');
     expect(element<HTMLInputElement>('#ce-title').maxLength).toBe(16);
     expect(element<HTMLInputElement>('#ce-title').value).toBe('');
-    expect(element<HTMLSelectElement>('#ce-type').value).toBe('play');
+    expect(element('#ce-type-row [data-type="play"]').getAttribute('aria-checked')).toBe('true');
     expect(element<HTMLInputElement>('#ce-time-start').value).toBe('14:00');
     expect(element<HTMLInputElement>('#ce-time-end').value).toBe('16:00');
     expect(element<HTMLInputElement>('#ce-max').value).toBe('20');
@@ -537,6 +537,23 @@ describe('EventFormModal（1D）', () => {
       delegates: [{ uid: 'delegate_a', name: '委託甲' }],
     });
     expect(call?.[2]).toBe('ce_fixed_id_001');
+  });
+
+  // 站長 11-30 第 4 項：活動類型改按鈕後，送出的 type 值與原下拉相同。
+  it('活動類型按鈕：預設送出 play，點「教學」送出 camp', async () => {
+    renderForm();
+    await fillCreate();
+    await submit();
+    await waitFor(() => expect(eventCreateMod.createEvent).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(eventCreateMod.createEvent).mock.calls[0]?.[0].type).toBe('play');
+    cleanup();
+    vi.mocked(eventCreateMod.createEvent).mockClear();
+    renderForm();
+    await fillCreate();
+    fireEvent.click(element('#ce-type-row [data-type="camp"]'));
+    await submit();
+    await waitFor(() => expect(eventCreateMod.createEvent).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(eventCreateMod.createEvent).mock.calls[0]?.[0].type).toBe('camp');
   });
 
   it('委託人驗證完成後使用最新名稱，不使用送出前的快照', async () => {

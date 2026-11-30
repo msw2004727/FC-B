@@ -26,6 +26,7 @@ import type { CoverUploadView, DelegatePickerView, LocationControlView } from '.
 import type { CeInfoKey } from './ce-info';
 import { CeInfoDialog } from './CeInfoDialog';
 import { IntensityIcon } from './IntensityIcon';
+import { EventTypeIcon } from './EventTypeIcon';
 import { PAY_ICON_MAIN, PAY_METHODS } from './pay-teaser-icons';
 import { useEventFormT } from './form-i18n';
 import { VISIBLE_ACTIVITY_CATEGORIES, type IntensityChoice } from '../../data/activity-categories';
@@ -390,24 +391,40 @@ export function EventFormFields(props: EventFormFieldsProps): JSX.Element {
 
   const typeBlock = (
     <>
-      {/* 活動類型 */}
-      <div class="ce-row">
+      {/* 活動類型（站長 11-30 第 4 項：改成與活動分類同款按鈕＋圖示；選項與送出值同原下拉，友誼只在舊資料出現） */}
+      <div class="ce-row" id="ce-type-row">
         <div class="ce-label-row">
           {renderInfoBtn('type')}
-          <label for="ce-type">{lt('活動類型')}</label>
+          <label id="ce-type-label">{lt('活動類型')}</label>
         </div>
-        <select
-          id="ce-type"
-          value={state.type}
-          onChange={(e) => onPatch({ type: e.currentTarget.value as EventType })}
+        <div
+          class={`ce-type-seg${state.type === 'friendly' ? ' ce-type-seg--4' : ''}`}
+          role="radiogroup"
+          aria-labelledby="ce-type-label"
         >
-          <option value="play">{lt('PLAY')}</option>
-          <option value="camp">{lt('教學')}</option>
-          <option value="watch">{lt('觀賽')}</option>
-          {state.type === 'friendly' && (
-            <option value={LEGACY_FRIENDLY_TYPE_OPTION.value}>{lt('友誼')}</option>
-          )}
-        </select>
+          {([
+            { value: 'play', label: 'PLAY' },
+            { value: 'camp', label: '教學' },
+            { value: 'watch', label: '觀賽' },
+            ...(state.type === 'friendly' ? [{ value: LEGACY_FRIENDLY_TYPE_OPTION.value, label: '友誼' }] : []),
+          ] as Array<{ value: EventType; label: string }>).map((opt) => {
+            const checked = state.type === opt.value;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                role="radio"
+                aria-checked={checked}
+                data-type={opt.value}
+                class={`ce-type-opt ce-type-${opt.value}${checked ? ' active' : ''}`}
+                onClick={() => onPatch({ type: opt.value })}
+              >
+                <EventTypeIcon type={opt.value} />
+                <span>{lt(opt.label)}</span>
+              </button>
+            );
+          })}
+        </div>
       </div>
     </>
   );
