@@ -54,6 +54,7 @@ import { TieWorkspace } from '../ui/tie-panel';
 import { AdminPanel, HiddenNotice, restoreHidden } from '../ui/admin-moderation';
 import { DeleteCompetition, teamCountOf } from '../ui/delete-competition';
 import { StatusCompetitionEntry } from '../ui/status-competition';
+import { EditIcon, EntriesIcon, MatchListIcon, ScheduleAddIcon, StaffIcon, TeamsIcon } from '../ui/host-icons';
 import { HostLine, hostLineShown, PublicBoard } from '../ui/public-board';
 import { StatusTag, type StatusKind } from '../ui/status-tag';
 import { CpCard, CpFrame, CpI18nPending, CpRow, AlertIcon, NextIcon } from '../ui/shell';
@@ -862,8 +863,8 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
 
   // 頂部正下方的入口卡（新外觀卡 1b-5）：「我的場次」自成一張；主辦專用卡第一行小字「主辦專用」、
   // 草稿時右邊是「發布」，下面一列一個入口。刪到一半（frozen）時整組不畫（現況行為）。「以俱樂部報隊」留在招募資訊卡。
-  const entryRow = (label: string, path: string): JSX.Element => (
-    <Button variant="ghost" trailing={<NextIcon />} onClick={() => route(`/competitions/${cid}/${path}`)}>{label}</Button>
+  const entryRow = (label: string, path: string, icon?: JSX.Element): JSX.Element => (
+    <Button variant="ghost" leading={icon} trailing={<NextIcon />} onClick={() => route(`/competitions/${cid}/${path}`)}>{label}</Button>
   );
   const hostCards = frozen ? null : (
     <>
@@ -880,14 +881,14 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
               </Button>
             ) : null}
           </div>
-          {manage ? entryRow(ct('manageLink'), 'manage') : null}
-          {hostOps ? entryRow(ct('hostSchedTitle'), 'schedule') : null}
-          {hostOps ? entryRow(ct('hostListTitle'), 'matches') : null}
+          {manage ? entryRow(ct('manageLink'), 'manage', <EntriesIcon />) : null}
+          {hostOps ? entryRow(ct('hostSchedTitle'), 'schedule', <ScheduleAddIcon />) : null}
+          {hostOps ? entryRow(ct('hostListTitle'), 'matches', <MatchListIcon />) : null}
           {/* 指派記分員／裁判（站長賽事回饋第 9 項）：與報隊管理頁入口同一條 hostOps；StaffPage 進頁仍由 resolveHostAccess 擋 */}
-          {hostOps ? entryRow(ct('assignScorer'), 'staff') : null}
+          {hostOps ? entryRow(ct('assignScorer'), 'staff', <StaffIcon />) : null}
           {/* 編輯賽事：建賽精靈同一份表單（/competitions/new?edit=…，不另加路由） */}
           {canEditCompetition(competition, { canHost: hostOps, isAdmin: hostInput.isAdmin }) ? (
-            <Button variant="ghost" trailing={<NextIcon />} onClick={() => route(`/competitions/new?edit=${cid}`)}>{ct('editTitle')}</Button>
+            <Button variant="ghost" leading={<EditIcon />} trailing={<NextIcon />} onClick={() => route(`/competitions/new?edit=${cid}`)}>{ct('editTitle')}</Button>
           ) : null}
           {/* CP-PO-05：延期、取消、延期後恢復（cpHost setStatus）。顯示條件對齊後端（status-access.ts）。 */}
           {(competition.status === 'published' || competition.status === 'postponed')
@@ -1350,7 +1351,7 @@ function TeamsBlock({ divisions, entries, cid, initialOpen }: {
   return (
     <CpCard class="d2-foldcard">
       <button type="button" class={`cp3-fold${open ? ' cp3-fold--open' : ''}`} aria-expanded={open} onClick={() => setOpen(!open)}>
-        <span>{ct('teamsTitle', { n: approved.length })}</span>
+        <span class="d2-hicon"><TeamsIcon />{ct('teamsTitle', { n: approved.length })}</span>
         <ChevronIcon />
       </button>
       {open ? (

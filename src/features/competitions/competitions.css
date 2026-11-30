@@ -793,6 +793,12 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 .cps-card.d2-rows { padding: 0 10px 0 16px; }
 .d2-rows > .ui-button { --comp-button-foreground-default: var(--d2-text); justify-content: space-between; width: 100%; max-width: none; min-inline-size: 0; padding: 0 4px 0 0; border-radius: 0; }
 .d2-rows .cps-ico--next { color: var(--d2-text-3); }
+/* 站長 11-30 第 2 項：入口列、公告、參賽隊伍、全部賽程的前置圖示 18px；有圖示的入口列文字靠左撐滿 */
+.d2-ico { width: 18px; height: 18px; color: var(--d2-text-2); }
+.d2-rows > .ui-button > .ui-button__icon:first-child + .ui-button__label { flex: 1 1 auto; text-align: start; }
+.d2-hicon { display: inline-flex; align-items: center; gap: 8px; }
+.cp3-fold .d2-ico { transform: none; color: var(--d2-text-2); }
+.cps-actions .d2-ico { color: currentColor; } /* 「全部賽程」按鈕：前置日曆跟按鈕文字同色 */
 .cps-card.d2-rows > div:last-child { padding-bottom: 16px; }
 /* 主辦專用卡第一行：小字「主辦專用」，草稿時右邊一顆「發布」小鈕；最小高 44、上留 4，鈕外觀上緣離卡頂 10（卡 1b-8 取代原本的負外距：鈕頂到卡角） */
 .d2-manage__k { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; padding: 4px 0 0; font-size: 12px; line-height: 16px; font-weight: 600; letter-spacing: .04em; color: var(--d2-text-2); }

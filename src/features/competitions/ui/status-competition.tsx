@@ -24,6 +24,7 @@ import { cleanLine } from '../data/names';
 import { DELETE_ARM_MS, useArmed } from './delete-competition';
 import { errorOf, reasonText } from './feedback';
 import { AlertIcon, NextIcon } from './shell';
+import { ClockIcon } from './host-icons';
 
 export interface StatusCompetitionProps {
   ct: CompetitionsT;
@@ -58,7 +59,7 @@ export function StatusCompetitionEntry(props: StatusCompetitionProps): JSX.Eleme
   const [open, setOpen] = useState(previewOpen != null);
   return (
     <>
-      <Button variant="ghost" trailing={<NextIcon />} onClick={() => setOpen(true)}>
+      <Button variant="ghost" leading={<ClockIcon />} trailing={<NextIcon />} onClick={() => setOpen(true)}>
         {ct(entryKey(status))}
       </Button>
       {open ? (

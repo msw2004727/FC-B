@@ -201,6 +201,18 @@ describe('賽事首頁的指派記分員入口（第 9 項）', () => {
     expect(window.location.pathname).toBe('/competitions/cup/staff');
   });
 
+  // 站長 11-30 第 2 項：主辦專用卡每個入口列左邊有 18px 線性圖示（讀屏名稱不變）。
+  it('主辦專用卡的入口列都有前置圖示', async () => {
+    draw(envOf(hostActor, HOST_STAFF));
+    await screen.findAllByText('示範盃');
+    const card = screen.getByRole('navigation', { name: '主辦專用' });
+    const rows = [...card.querySelectorAll<HTMLElement>(':scope > button')];
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows) {
+      expect(row.querySelector(':scope > .ui-button__icon:first-child svg.d2-ico'), row.textContent ?? '').not.toBeNull();
+    }
+  });
+
   it('刪到一半時主辦卡整張不出現，入口也不出現', async () => {
     const env = envOf(hostActor, HOST_STAFF);
     const bundle = env.bundle;

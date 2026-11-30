@@ -18,6 +18,7 @@ import type { CompetitionNotice } from '../data/types';
 import type { CompetitionsT } from '../i18n';
 import { CpCard, TrashIcon } from './shell';
 import { StatusTag } from './status-tag';
+import { MegaphoneIcon } from './host-icons';
 
 const NOTICE_TOGGLE_ID = 'cp-notice-toggle';
 const NOTICE_COMPOSE_ID = 'cp-notice-compose';
@@ -90,7 +91,7 @@ export function PublicBoard({
         <CpCard>
           {/* 卡片標題列（新外觀卡 1b-5）：左標題、右邊這張卡自己的動作「發布公告」小鈕 */}
           <div class="d2-cardhead">
-            <h2 class="cpm-h">{ct('announce')}</h2>
+            <h2 class="cpm-h d2-hicon"><MegaphoneIcon />{ct('announce')}</h2>
             {hostOps && !composing ? (
               <Button
                 id={NOTICE_TOGGLE_ID}

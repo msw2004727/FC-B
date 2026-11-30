@@ -95,6 +95,8 @@ const SCREENS: Record<string, () => CpInjectedEnv> = {
   // 第 9 項：主辦專用卡（主辦、共同主辦）
   'host-card': () => asHost(screenEnv('real-recruit')),
   'cohost-card': () => asCoHost(screenEnv('real-recruit')),
+  // 站長 11-30 第 2 項預覽：主辦看進行中（主辦專用卡＋公告＋參賽隊伍展開＋全部賽程鈕）
+  'host-live': () => asHost(aligned(screenEnv('real-live'), true)),
   // 第 6 項：預熱未排、預熱已排、多組別、進行中（已排、首屏無組別）收合與展開、已結束
   'warm-empty': () => aligned(screenEnv('real-warm-no-schedule')),
   'warm-sched': () => aligned(screenEnv('real-warm')),
@@ -192,6 +194,12 @@ const OPEN: Record<string, () => Promise<void>> = {
   },
   'host-card': () => until('主辦專用', () => hasText('主辦專用')),
   'cohost-card': () => until('主辦專用', () => hasText('主辦專用')),
+  'host-live': async () => {
+    await until('進行中', () => hasText('主辦專用') && hasText('參賽隊伍') && hasText('14:30'));
+    [...document.querySelectorAll<HTMLButtonElement>('button.cp3-fold')].find((node) => (node.textContent ?? '').startsWith('參賽隊伍'))?.click();
+    await until('隊伍列', () => !!document.querySelector('[data-teams]'));
+    (document.activeElement as HTMLElement | null)?.blur();
+  },
   'warm-empty': () => until('預熱', () => hasText('參賽隊伍')),
   'warm-sched': () => until('預熱', () => hasText('參賽隊伍')),
   'warm-multi': () => until('預熱', () => hasText('參賽隊伍')),

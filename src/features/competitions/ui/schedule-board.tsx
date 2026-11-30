@@ -26,6 +26,7 @@ import { LiveScoreBadge } from '../live/LiveScoreBadge';
 import { TeamCrest } from './TeamCrest';
 import { MatchVs, MatchWhen } from './match-row';
 import { CpCard, NextIcon } from './shell';
+import { CalendarIcon } from './host-icons';
 import { StatusTag, type StatusKind } from './status-tag';
 
 export function ChevronIcon(): JSX.Element {
@@ -568,7 +569,7 @@ export function DetailPhaseBody({
               <div class="cp3-panel">
                 <MatchSchedule ct={ct} groups={shown} standings={standings} crests={crests} clock={clock} nextIds={nextIds} onOpenMatch={onOpenMatch} />
                 <div class="cps-actions">
-                  <Button variant="secondary" trailing={<NextIcon />} onClick={onRequestFull}>{ct('fullSchedule')}</Button>
+                  <Button variant="secondary" leading={<CalendarIcon />} trailing={<NextIcon />} onClick={onRequestFull}>{ct('fullSchedule')}</Button>
                 </div>
               </div>
             ),
