@@ -181,7 +181,7 @@ describe('名單頁：名單取消確認（賽事回饋 ⑤）', () => {
   async function askAndConfirm(): Promise<void> {
     fireEvent.click(screen.getByRole('button', { name: '名單取消確認' }));
     const dialog = await screen.findByRole('alertdialog');
-    expect(dialog.textContent ?? '').toContain('名單會回到未確認，確定取消？');
+    expect(dialog.textContent ?? '').toContain('名單會改回未確認，確定嗎？');
     const ok = [...dialog.querySelectorAll('button')].find((node) => (node.textContent ?? '').trim() === '名單取消確認');
     expect(ok).toBeDefined();
     // 一般確認（danger:false）：預設焦點在確定鈕；訊息含「取消」，沒明寫 danger:false 會被判成危險、焦點落在「取消」。

@@ -188,12 +188,12 @@ const OPEN: Record<string, () => Promise<void>> = {
   'roster-unconfirm-ask': async () => {
     await until('名單取消確認鈕', () => buttonsNamed('名單取消確認').length > 0);
     clickButton('名單取消確認');
-    await until('取消確認框', () => hasText('名單會回到未確認'));
+    await until('取消確認框', () => hasText('名單會改回未確認'));
   },
   'roster-unconfirm-busy': async () => {
     await until('名單取消確認鈕', () => buttonsNamed('名單取消確認').length > 0);
     clickButton('名單取消確認');
-    await until('取消確認框', () => hasText('名單會回到未確認'));
+    await until('取消確認框', () => hasText('名單會改回未確認'));
     // 框裡的確定鈕與頁面上的鈕同名：最後一顆是框裡的
     buttonsNamed('名單取消確認').at(-1)?.click();
     await until('送出中', () => !!document.querySelector('.cp3-roster-act button[aria-busy="true"]'));

@@ -227,7 +227,7 @@
   "addPlayer": "代為新增球員",
   "confirmRoster": "確認名單",
   "unconfirmRoster": "名單取消確認",
-  "unconfirmRosterAsk": "名單會回到未確認，確定取消？",
+  "unconfirmRosterAsk": "名單會改回未確認，確定嗎？",
   "joinAction": "登錄名單",
   "number": "背號",
   "position": "位置",
