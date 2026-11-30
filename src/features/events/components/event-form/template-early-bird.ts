@@ -1,16 +1,18 @@
 /**
- * 站長 11-30 早鳥鎖定（退修 1，Opus 審 P2）：新增活動套用範本時，不能透過範本把早鳥打開。
+ * 站長 11-30 早鳥鎖定（退修 1／2，Opus 審 P2）：套用範本不能把早鳥打開，新增與編輯都一樣。
+ * 規則：早鳥 ＝ 目前表單值 && 範本值（範本沒給就用目前值）——範本只能把早鳥關掉，不能打開。
+ * 積分一律保留目前表單值（積分欄已鎖定，不帶入範本積分）；早鳥關閉時送出的 earlyBirdCost 固定為 0，送出形狀不變。
  * 只在畫面層處理範本帶入的 patch，不改範本資料格式（event-templates.ts）。
- * 範本積分也不帶入，保留表單目前值；早鳥關閉時送出的 earlyBirdCost 固定為 0，送出形狀不變。
- * 編輯模式照舊（舊活動已開著的只能關閉）。
  */
 import type { EventFormState } from '../../data/event-form-model';
 
-export function templatePatchForMode(
+export function templatePatchWithEarlyBirdLock(
   patch: Partial<EventFormState>,
-  mode: 'create' | 'edit',
+  current: Pick<EventFormState, 'earlyBirdEnabled' | 'earlyBirdCost'>,
 ): Partial<EventFormState> {
-  if (mode !== 'create') return patch;
-  const { earlyBirdCost: _templateCost, ...rest } = patch;
-  return { ...rest, earlyBirdEnabled: false };
+  return {
+    ...patch,
+    earlyBirdEnabled: current.earlyBirdEnabled && (patch.earlyBirdEnabled ?? current.earlyBirdEnabled),
+    earlyBirdCost: current.earlyBirdCost,
+  };
 }

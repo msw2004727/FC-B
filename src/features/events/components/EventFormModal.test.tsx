@@ -1622,7 +1622,7 @@ describe('站長 11-30 表單重排：送出失敗聚焦、早鳥只能關、線
 
 // 退修 1（Opus 審 P2）：範本不能繞過早鳥鎖定。新增模式套用「早鳥開」的範本時，畫面層把早鳥設為關、範本積分不帶入；
 // 編輯模式不受影響；範本物件本身不被改寫。
-describe('退修 1：套用範本不能把早鳥打開', () => {
+describe('退修 1／2：套用範本不能把早鳥打開（新增與編輯都適用）', () => {
   const EARLY_BIRD_TEMPLATE = {
     id: 'tpl_eb',
     _docId: 'tpl_eb',
@@ -1692,28 +1692,72 @@ describe('退修 1：套用範本不能把早鳥打開', () => {
     expect(template).toEqual(EARLY_BIRD_TEMPLATE);
   });
 
-  it('編輯：已開著早鳥的舊活動不受影響，仍可關、資料不被清掉；套用範本照原本行為', async () => {
-    const existing = {
+  // 退修 2：規則統一成「範本只能把早鳥關掉、不能打開；積分保留目前值」，新增與編輯都適用。
+  // 原「編輯：已開著早鳥的舊活動不受影響…套用範本照原本行為（帶入範本開＋積分 50）」改為下面三案。
+  function existingWith(earlyBirdEnabled: boolean): EventDoc {
+    return {
       ...EXISTING,
       regOpenTime: '2099-08-10T20:00',
-      earlyBirdEnabled: true,
+      earlyBirdEnabled,
       earlyBirdCost: 30,
     } as unknown as EventDoc;
+  }
+
+  it('編輯①：原本關＋套用早鳥開的範本 → 仍是關、積分不帶入，送出資料早鳥為關', async () => {
     const template = structuredClone(EARLY_BIRD_TEMPLATE);
     mocks.templateList = [template];
-    renderForm({ mode: 'edit', existing });
+    renderForm({ mode: 'edit', existing: existingWith(false) });
+    expect(fields().state.earlyBirdEnabled).toBe(false);
+    const costBefore = fields().state.earlyBirdCost;
+    await applyTemplate();
+    expect(fields().state.title).toBe('範本週六團');
+    expect(fields().state.earlyBirdEnabled).toBe(false);
+    expect(fields().state.earlyBirdCost).toBe(costBefore);
+    expect(element<HTMLInputElement>('#ce-early-bird-enabled').disabled).toBe(true);
+    expect(template).toEqual(EARLY_BIRD_TEMPLATE);
+    await submit();
+    await waitFor(() => expect(eventCreateMod.updateEventBasics).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(eventCreateMod.updateEventBasics).mock.calls[0]?.[1]).toMatchObject({
+      earlyBirdEnabled: false,
+      earlyBirdCost: 0,
+      earlyBirdPolicyVersion: null,
+    });
+  });
+
+  it('編輯②：原本開＋套用早鳥關的範本 → 變成關（範本可以關掉早鳥），積分不動', async () => {
+    const template = { ...structuredClone(EARLY_BIRD_TEMPLATE), earlyBirdEnabled: false, earlyBirdCost: 0 };
+    const snapshot = structuredClone(template);
+    mocks.templateList = [template];
+    renderForm({ mode: 'edit', existing: existingWith(true) });
+    expect(fields().state.earlyBirdEnabled).toBe(true);
+    await applyTemplate();
+    expect(fields().state.earlyBirdEnabled).toBe(false);
+    expect(fields().state.earlyBirdCost).toBe('30');
+    expect(template).toEqual(snapshot);
+    await submit();
+    await waitFor(() => expect(eventCreateMod.updateEventBasics).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(eventCreateMod.updateEventBasics).mock.calls[0]?.[1]).toMatchObject({ earlyBirdEnabled: false });
+  });
+
+  it('編輯③：原本開＋套用早鳥開的範本 → 維持開、積分是原值 30（不是範本的 50），仍可關', async () => {
+    const template = structuredClone(EARLY_BIRD_TEMPLATE);
+    mocks.templateList = [template];
+    renderForm({ mode: 'edit', existing: existingWith(true) });
+    await applyTemplate();
     expect(fields().state.earlyBirdEnabled).toBe(true);
     expect(fields().state.earlyBirdCost).toBe('30');
-    await applyTemplate();
-    // 這次修正只動新增模式：編輯套用範本照改前行為帶入範本的早鳥設定。
-    expect(fields().state.earlyBirdEnabled).toBe(true);
-    expect(fields().state.earlyBirdCost).toBe('50');
     expect(template).toEqual(EARLY_BIRD_TEMPLATE);
+    await submit();
+    await waitFor(() => expect(eventCreateMod.updateEventBasics).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(eventCreateMod.updateEventBasics).mock.calls[0]?.[1]).toMatchObject({
+      earlyBirdEnabled: true,
+      earlyBirdCost: 30,
+    });
     const toggle = element<HTMLInputElement>('#ce-early-bird-enabled');
     expect(toggle.disabled).toBe(false);
     await act(async () => { fireEvent.click(toggle); });
     expect(fields().state.earlyBirdEnabled).toBe(false);
-    expect(fields().state.earlyBirdCost).toBe('50');
+    expect(fields().state.earlyBirdCost).toBe('30');
   });
 
   it('編輯：不套用範本時，已開著的早鳥原樣送出（不被這次修正清掉）', async () => {

@@ -53,7 +53,7 @@ import { generateId } from '@/data/ids';
 import { useTeamOnlyPicker } from './event-form/use-team-only-picker';
 import type { EventFormAddonState } from './event-form/form-types';
 import { TEAM_ONLY_ERROR_TARGET, focusFormError, formErrorTarget } from './event-form/form-error-focus';
-import { templatePatchForMode } from './event-form/template-early-bird';
+import { templatePatchWithEarlyBirdLock } from './event-form/template-early-bird';
 
 /** 建立／編輯後交給頁面執行 A 的後續流程。 */
 export interface EventFormSavedResult {
@@ -190,8 +190,8 @@ export function EventFormModal({
     onApply: (result) => {
       // 照 A _loadEventTemplate：無加值權限且範本含加值時先提示。
       if (result.upsell) toast.show({ message: ADDON_UPSELL_MESSAGE, tone: 'info' });
-      // 站長 11-30 早鳥鎖定：新增活動套用範本時不帶入早鳥（見 template-early-bird.ts）。
-      patch(templatePatchForMode(result.patch, latestRef.current.mode));
+      // 站長 11-30 早鳥鎖定：範本只能把早鳥關掉、不能打開，積分保留目前值（見 template-early-bird.ts）。
+      patch(templatePatchWithEarlyBirdLock(result.patch, latestRef.current.formState));
       if (result.image) cover.reset({ image: result.image });
       // 照 A _restoreEventLocationTemplateDraft：範本無座標（或無加值權限）時也重置定位草稿。
       const templateLocation = result.patch.location ?? latestRef.current.formState.location;

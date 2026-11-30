@@ -1,7 +1,7 @@
 // 建立活動表單重排（站長 11-30 定案案 B）截圖 harness：正式表單元件＋假資料，不連 Firebase、不登入。
 // 外殼照 EventFormModal 的 DOM（同 id／class）；EventFormModal 本身的 hook 會查 Firestore，所以不直接掛。
 // 「送出」鈕用正式的 validateEventForm＋form-error-focus，驗證失敗時捲到並聚焦錯誤欄位（錯在進階卡會自動展開）。
-// ?theme=light|dark；?mode=create|edit；?tpl=1 有範本（「週三夜踢」是早鳥開 50 分的範本，點了用正式 templateToFormPatch＋templatePatchForMode 套用）；?preset=reqErr|addonErr|ebOff；畫完設 window.__CPS_READY。
+// ?theme=light|dark；?mode=create|edit；?tpl=1 有範本（「週三夜踢」是早鳥開 50 分的範本，點了用正式 templateToFormPatch＋templatePatchWithEarlyBirdLock 套用）；?preset=reqErr|addonErr|ebOff；畫完設 window.__CPS_READY。
 // 用法：node node_modules/vite/bin/vite.js --config dev-harness/vite.event-form-ui.config.ts --port <空埠> → /dev-harness/event-form-ui.html
 import { render } from 'preact';
 import { useRef, useState } from 'preact/hooks';
@@ -18,7 +18,7 @@ import '@/features/events/legacy/activity.css';
 import '@/styles/legacy/edu-info-btn.css';
 import { EventFormFields } from '@/features/events/components/event-form/EventFormFields';
 import { focusFormError, formErrorTarget } from '@/features/events/components/event-form/form-error-focus';
-import { templatePatchForMode } from '@/features/events/components/event-form/template-early-bird';
+import { templatePatchWithEarlyBirdLock } from '@/features/events/components/event-form/template-early-bird';
 import { createDefaultFormState, validateEventForm, type EventFormState } from '@/features/events/data/event-form-model';
 import { templateToFormPatch, type EventTemplateDoc } from '@/features/events/data/event-templates';
 
@@ -133,7 +133,7 @@ function Page(): preact.JSX.Element {
               onLoad: (id) => {
                 if (id !== 't1') return;
                 const result = templateToFormPatch(EARLY_BIRD_TEMPLATE, true);
-                onPatch(templatePatchForMode(result.patch, mode));
+                onPatch(templatePatchWithEarlyBirdLock(result.patch, state));
               },
               onDelete: noop, saveName: '', onSaveNameChange: noop, onSave: noop,
             }}
