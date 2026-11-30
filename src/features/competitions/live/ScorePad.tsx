@@ -33,6 +33,7 @@ import {
   subPairLine,
 } from './copy';
 import { EventSheet } from './EventSheet';
+import { reportClientError } from '@/core/error-report';
 import { ConfirmFooter, KickoffConfirmDialog, Mark, PendingTag, PkConfirmDialog, useConfirmArmed } from './score-states';
 import { PlayerSheet, RosterGrid } from './PlayerSheet';
 import {
@@ -388,7 +389,8 @@ export function ScorePad(props: ScorePadProps): JSX.Element {
     try {
       await props.onTakeover?.();
     } catch (err) {
-      console.error('[ScorePad.takeover]', err);
+      // 原本 void 呼叫時例外會被 unhandledrejection 上報；接住後要自己報，不漏記分核心的失敗紀錄。
+      reportClientError('scorepad-takeover', err);
     } finally {
       takingOverRef.current = false;
       setTakingOver(false);

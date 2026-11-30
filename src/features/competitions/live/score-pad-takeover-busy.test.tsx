@@ -8,6 +8,9 @@ import { LIVE_COPY } from './copy';
 import { ScorePad } from './ScorePad';
 import { CONFIRM_ARM_MS } from './score-states';
 
+const reportClientError = vi.hoisted(() => vi.fn());
+vi.mock('@/core/error-report', () => ({ reportClientError }));
+
 installUi4TestLocale();
 
 beforeEach(() => {
@@ -48,7 +51,7 @@ describe('接手記分：送出中入口鈕轉圈、防重入', () => {
   });
 
   it('接手失敗（Promise 拒絕）也會恢復入口鈕，錯誤不往外丟', async () => {
-    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    reportClientError.mockClear();
     let fail: (err: Error) => void = () => undefined;
     const takeover = vi.fn(() => new Promise<void>((_resolve, reject) => { fail = reject; }));
     render(<ScorePad {...S4_SCENE_TAKEOVER} onTakeover={takeover} />);
@@ -56,7 +59,7 @@ describe('接手記分：送出中入口鈕轉圈、防重入', () => {
     expect(entry().getAttribute('aria-busy')).toBe('true');
     await act(async () => { fail(new Error('boom')); });
     expect(entry().getAttribute('aria-busy')).toBeNull();
-    expect(error).toHaveBeenCalled();
-    error.mockRestore();
+    // 失敗要進錯誤紀錄（原本 void 呼叫時由 unhandledrejection 上報）。
+    expect(reportClientError).toHaveBeenCalledWith('scorepad-takeover', expect.any(Error));
   });
 });
