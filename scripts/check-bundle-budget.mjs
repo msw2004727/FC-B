@@ -46,6 +46,8 @@
  *   「與基準相比：入口 ±N B、合計 ±N B」。
  * 入口比基準變小、但合計比基準變大時，另印警告：可能只是把入口的程式搬進預載檔，不算瘦身。
  *
+ * 延後字典（A-1，顧問 §3.980）：index.html 引用任何 i18n-zh-TW-*.js 即失敗（listDeferredLocaleRefs）。
+ *
  * fail-closed：找不到 index.html、沒有入口、入口不是剛好一個、HTML 內有任何其他
  *   <script type="module" src>（不認得的入口一律失敗，不靜默忽略）、路徑跳出 dist、檔案不存在：一律失敗。
  *
@@ -135,6 +137,19 @@ export function listModulePreloadJs(html) {
     const clean = href.split(/[?#]/)[0];
     if (!/\.js$/i.test(clean)) continue;
     found.push(clean);
+  }
+  return found;
+}
+
+/**
+ * 首頁瘦身 A-1（顧問 §3.980 條件 7）：延後載入的 zh-TW 功能字典 chunk（vite.config.ts 命名 i18n-zh-TW-<功能>）
+ * 不得出現在首頁 HTML 的任何引用（script、modulepreload 或其他屬性）；出現＝被搬回首頁，不是真瘦身，判失敗。
+ * 回傳 HTML 裡找到的這類路徑（去重，依出現順序）。
+ */
+export function listDeferredLocaleRefs(html) {
+  const found = [];
+  for (const m of String(html).matchAll(/[^"'\s<>=]*i18n-zh-TW-[A-Za-z0-9_-]+\.js/g)) {
+    if (!found.includes(m[0])) found.push(m[0]);
   }
   return found;
 }
@@ -318,6 +333,11 @@ export function inspectHomeBundle(distDir, limitBytes, preloadLimitBytes = DEFAU
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     return failed(`讀不到 dist/index.html：${message}`, limitBytes, preloadLimitBytes);
+  }
+
+  const deferredRefs = listDeferredLocaleRefs(html);
+  if (deferredRefs.length > 0) {
+    return failed(`index.html 引用了延後載入的字典 chunk（應進路由才下載）：${deferredRefs.join(', ')}`, limitBytes, preloadLimitBytes);
   }
 
   const others = listOtherModuleScripts(html);

@@ -14,6 +14,7 @@ import {
   inspectHomeBundle,
   listHashedAssetNames,
   normalizeBuildHashes,
+  listDeferredLocaleRefs,
   listHomeEntryJs,
   listModulePreloadJs,
   listOtherModuleScripts,
@@ -631,6 +632,40 @@ describe('check-bundle-budget', () => {
       const names = new Map([['boot-Ab12Cd34.js', 'boot-XXXXXXXX.js']]);
       const text = 'import("./boot-Ab12Cd34.js");const s="note-Qq55Rr66.js";';
       expect(normalizeBuildHashes(text, names)).toBe('import("./boot-XXXXXXXX.js");const s="note-Qq55Rr66.js";');
+    });
+  });
+  describe('延後字典 chunk 不得出現在首頁 HTML（A-1，顧問 §3.980 條件 7）', () => {
+    it('找出 HTML 任何位置的 i18n-zh-TW-*.js，其他語系與一般 i18n chunk 不算', () => {
+      const html = [
+        '<link rel="modulepreload" href="/assets/i18n-CwFc0idb.js">',
+        '<link rel="modulepreload" href="/assets/i18n-en-Ab12Cd34.js">',
+        '<link rel="modulepreload" href="/assets/i18n-zh-TW-roles-Ab12Cd34.js">',
+        '<script>var x="/assets/i18n-zh-TW-checkin-Zz99Yy88.js";</script>',
+        '<link rel="modulepreload" href="/assets/i18n-zh-TW-roles-Ab12Cd34.js">',
+      ].join('');
+      expect(listDeferredLocaleRefs(html)).toEqual([
+        '/assets/i18n-zh-TW-roles-Ab12Cd34.js',
+        '/assets/i18n-zh-TW-checkin-Zz99Yy88.js',
+      ]);
+      expect(listDeferredLocaleRefs(DEFAULT_HTML)).toEqual([]);
+    });
+
+    it('HTML 引用延後字典 chunk 時兩條都判失敗，報告指出檔名', () => {
+      const html = DEFAULT_HTML.replace(
+        '</head>',
+        '<link rel="modulepreload" href="/assets/i18n-zh-TW-admin-users-Ab12Cd34.js"></head>',
+      );
+      const dir = makeDist(Buffer.from('entry-body'), html);
+      writeFileSync(path.join(dir, 'assets', 'i18n-zh-TW-admin-users-Ab12Cd34.js'), 'export default {}');
+      try {
+        const r = inspectHomeBundle(dir, 500_000, 500_000);
+        expect(r.ok).toBe(false);
+        expect(r.preload.ok).toBe(false);
+        expect(r.reason).toContain('i18n-zh-TW-admin-users-Ab12Cd34.js');
+        expect(renderReport(r)).toContain('延後載入的字典 chunk');
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
     });
   });
 });

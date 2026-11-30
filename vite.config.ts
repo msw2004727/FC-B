@@ -22,6 +22,7 @@ import {
 import { appBuildMeta } from './scripts/build-meta.mjs';
 import { FIREBASE_CONFIG } from './src/data/firebase-config.ts';
 import { NOINDEX_HEADER_PATHS, routeMetaFor } from './src/core/route-meta.ts';
+import { isDeferredLocaleFeature } from './src/i18n/deferred-locales.ts';
 
 /**
  * Cloudflare Pages `_headers`。
@@ -252,7 +253,11 @@ export default defineConfig({
         // 預設語系 zh-TW 不分出去：i18n.ts 以 eager 方式直接打包進主程式（首屏不等字典）。
         manualChunks(id: string) {
           const m = id.match(/[\\/](?:messages|locales|legacy)[\\/](zh-CN|en|ja|vi|th|ko)\.json$/);
-          return m ? `i18n-${m[1]}` : undefined;
+          if (m) return `i18n-${m[1]}`;
+          // 首頁瘦身 A-1：延後的 zh-TW 功能字典（src/i18n/deferred-locales.ts）每包一個 chunk，命名 i18n-zh-TW-<功能>，
+          // 進該路由才下載；scripts/check-bundle-budget.mjs 擋它們出現在首頁 HTML。
+          const d = id.match(/[\\/]features[\\/]([a-z-]+)[\\/]locales[\\/]zh-TW\.json$/);
+          return d?.[1] && isDeferredLocaleFeature(d[1]) ? `i18n-zh-TW-${d[1]}` : undefined;
         },
       },
     },
