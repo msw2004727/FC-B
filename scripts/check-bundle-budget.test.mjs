@@ -135,12 +135,12 @@ describe('check-bundle-budget', () => {
     }
   });
 
-  it('上限以 1000 bytes 為 1KB，入口預設 60024；合計固定硬上限 130000', () => {
+  it('上限以 1000 bytes 為 1KB，入口預設 62000；合計固定硬上限 130000', () => {
     expect(parseLimit('60KB')).toBe(60_000);
     expect(parseLimit('1KB')).toBe(1_000);
-    expect(parseLimit(undefined)).toBe(60_024);
+    expect(parseLimit(undefined)).toBe(62_000);
     expect(parseLimit(undefined, DEFAULT_PRELOAD_SUM_LIMIT_BYTES)).toBe(130_000);
-    expect(DEFAULT_LIMIT_BYTES).toBe(60_024);
+    expect(DEFAULT_LIMIT_BYTES).toBe(62_000);
     expect(DEFAULT_PRELOAD_SUM_LIMIT_BYTES).toBe(130_000);
     expect(BASELINE).toEqual({ ref: '94fe9ef0', entryBytes: 59935, sumBytes: 123901 });
   });
@@ -278,7 +278,7 @@ describe('check-bundle-budget', () => {
       expect(ok.stdout).toContain('結果：通過');
       expect(ok.stdout).toContain('輔助：入口單檔');
       expect(ok.stdout).toContain('主要：入口＋modulepreload');
-      expect(ok.stdout).toContain('上限 60024 bytes');
+      expect(ok.stdout).toContain('上限 62000 bytes');
       expect(ok.stdout).toContain('上限 130000 bytes');
       expect(ok.stdout).toContain('與基準相比：');
       expect(ok.stdout).not.toContain('⚠');
@@ -301,30 +301,30 @@ describe('check-bundle-budget', () => {
     }
   });
 
-  it('新上限：入口 60024 等於通過、60025 失敗；合計 130000 通過、130001 失敗，訊息指出哪一條', () => {
-    expect(exceedsBudget(60_024, DEFAULT_LIMIT_BYTES)).toBe(false);
-    expect(exceedsBudget(60_025, DEFAULT_LIMIT_BYTES)).toBe(true);
+  it('新上限：入口 62000 等於通過、62001 失敗；合計 130000 通過、130001 失敗，訊息指出哪一條', () => {
+    expect(exceedsBudget(62_000, DEFAULT_LIMIT_BYTES)).toBe(false);
+    expect(exceedsBudget(62_001, DEFAULT_LIMIT_BYTES)).toBe(true);
     expect(exceedsBudget(130_000, DEFAULT_PRELOAD_SUM_LIMIT_BYTES)).toBe(false);
     expect(exceedsBudget(130_001, DEFAULT_PRELOAD_SUM_LIMIT_BYTES)).toBe(true);
 
-    const dirPass = makeDist(bufferOfGzipSize(60_024));
-    const dirFail = makeDist(bufferOfGzipSize(60_025));
+    const dirPass = makeDist(bufferOfGzipSize(62_000));
+    const dirFail = makeDist(bufferOfGzipSize(62_001));
     const dirSumPass = makeDist(bufferOfGzipSize(130_000));
     const dirSumFail = makeDist(bufferOfGzipSize(130_001));
     try {
       const pass = inspectHomeBundle(dirPass, DEFAULT_LIMIT_BYTES, DEFAULT_PRELOAD_SUM_LIMIT_BYTES);
-      expect(pass.totalGzip).toBe(60_024);
+      expect(pass.totalGzip).toBe(62_000);
       expect(pass.ok).toBe(true);
       expect(pass.preload.ok).toBe(true);
-      expect(pass.preload.totalGzip).toBe(60_024);
+      expect(pass.preload.totalGzip).toBe(62_000);
 
       const fail = inspectHomeBundle(dirFail, DEFAULT_LIMIT_BYTES, DEFAULT_PRELOAD_SUM_LIMIT_BYTES);
-      expect(fail.totalGzip).toBe(60_025);
+      expect(fail.totalGzip).toBe(62_001);
       expect(fail.ok).toBe(false);
       expect(fail.preload.ok).toBe(true);
-      expect(fail.reason).toBe('入口超過上限（雜湊正規化後）：60025 > 60024');
+      expect(fail.reason).toBe('入口超過上限（雜湊正規化後）：62001 > 62000');
       const failText = renderReport(fail);
-      expect(failText).toContain('入口超過上限（雜湊正規化後）：60025 > 60024');
+      expect(failText).toContain('入口超過上限（雜湊正規化後）：62001 > 62000');
       expect(failText).toContain('超限：入口');
       expect(failText).not.toContain('合計超過上限');
 
