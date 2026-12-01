@@ -43,6 +43,8 @@ interface RunResult {
   consoleCalls: string[];
   /** script 看到的 window（檢查自動登入旗標）。 */
   win: Record<string, unknown>;
+  /** 執行後 location.hash（R2 丁案：只讀不改）。 */
+  hashAfter: string;
 }
 
 function run(options: RunOptions = {}): RunResult {
@@ -75,10 +77,12 @@ function run(options: RunOptions = {}): RunResult {
     ? {
         getItem: (): string => { throw new Error('storage blocked'); },
         setItem: (): void => { throw new Error('storage blocked'); },
+        removeItem: (): void => { throw new Error('storage blocked'); },
       }
     : {
         getItem: (key: string): string | null => storage.get(key) ?? null,
         setItem: (key: string, value: string): void => { storage.set(key, value); },
+        removeItem: (key: string): void => { storage.delete(key); },
       };
   const win: Record<string, unknown> = {};
   runInNewContext(script, {
@@ -90,7 +94,8 @@ function run(options: RunOptions = {}): RunResult {
     URLSearchParams,
     console: new Proxy({}, { get: (_target, name) => () => void consoleCalls.push(String(name)) }),
   });
-  return { replaceCalls, current, storage, consoleCalls, win };
+  const hashAfter = options.locationThrows ? hash : String((location as { hash: string }).hash);
+  return { replaceCalls, current, storage, consoleCalls, win, hashAfter };
 }
 
 function splitUrl(url: string): { pathname: string; search: string; hash: string } {
@@ -130,7 +135,7 @@ describe('fcb-liff-state 在 index.html 的位置', () => {
     expect(script).not.toContain('decodeURIComponent');
     expect(script).not.toContain('console');
     expect(script).not.toContain('.href');
-    expect(script).not.toMatch(/window\.(?!__fcbLiffStateConsumed\b)/);
+    expect(script).not.toMatch(/window\.(?!(?:__fcbLiffStateConsumed|__fcbLiffCh)\b)/);
     expect(script).toContain('catch (e) {}');
     expect(script).toContain('catch (e2) {}');
     expect(script).toContain("history.replaceState(history.state, '', target)");
@@ -398,5 +403,142 @@ describe('fcb-liff-state 診斷名稱守門（Opus 終審 P2-1、P3-1、P3-2）'
       { n: 1, path: '/', q: ['liff.state'], h: [], rewrote: true, auto: true },
     ]);
     expect(result.win.__fcbLiffStateConsumed).toBe(true);
+  });
+});
+
+describe('fcb-liff-state R2 丁案：Mini App 讀 hash client_id', () => {
+  const MINI_APP_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 27_0 like Mac OS X) Line/26.16.1 LIFF';
+  const LINE_BROWSER_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 27_0 like Mac OS X) Line/26.16.1';
+  const KEY = 'fcb:liff-ch';
+  const seeded = (value: string): Map<string, string> => new Map([[KEY, value]]);
+
+  it('T1 Mini App；hash 有 access_token 與 client_id=2009525299 → 寫入 session 與 global，hash 不動、不 replaceState', () => {
+    const hash = '#access_token=x&client_id=2009525299';
+    const result = run({ hash, userAgent: MINI_APP_UA });
+    expect(result.storage.get(KEY)).toBe('2009525299');
+    expect(result.win.__fcbLiffCh).toBe('2009525299');
+    expect(result.hashAfter).toBe(hash);
+    expect(result.current).toBe(`/${hash}`);
+    expect(result.replaceCalls).toEqual([]);
+  });
+
+  it('T2 正式頻道 client_id=2009525300 蓋掉先前的 2009525299', () => {
+    const result = run({
+      hash: '#access_token=x&client_id=2009525300',
+      userAgent: MINI_APP_UA,
+      session: seeded('2009525299'),
+    });
+    expect(result.storage.get(KEY)).toBe('2009525300');
+    expect(result.win.__fcbLiffCh).toBe('2009525300');
+  });
+
+  it('T3 只有 access_token、沒有 client_id → 移除舊值，global 為空字串', () => {
+    const result = run({ hash: '#access_token=x', userAgent: MINI_APP_UA, session: seeded('2009525299') });
+    expect(result.storage.has(KEY)).toBe(false);
+    expect(result.win.__fcbLiffCh).toBe('');
+  });
+
+  it('T4 只有 client_id、沒有 access_token → session 不變，global 不設', () => {
+    const result = run({ hash: '#client_id=2009525298', userAgent: MINI_APP_UA, session: seeded('2009525299') });
+    expect(result.storage.get(KEY)).toBe('2009525299');
+    expect('__fcbLiffCh' in result.win).toBe(false);
+  });
+
+  it.each([
+    ['一般瀏覽器', 'Mozilla/5.0 (iPhone) Safari/604.1'],
+    ['LINE 內建瀏覽器（沒有 LIFF）', LINE_BROWSER_UA],
+  ])('T5 %s：hash 完整也什麼都不寫', (_label, userAgent) => {
+    const fresh = run({ hash: '#access_token=x&client_id=2009525299', userAgent });
+    expect(fresh.storage.has(KEY)).toBe(false);
+    expect('__fcbLiffCh' in fresh.win).toBe(false);
+    const kept = run({ hash: '#access_token=x', userAgent, session: seeded('2009525299') });
+    expect(kept.storage.get(KEY)).toBe('2009525299');
+    expect('__fcbLiffCh' in kept.win).toBe(false);
+  });
+
+  it.each([
+    ['abc', '#access_token=x&client_id=abc'],
+    ['10 位數字後多 x', '#access_token=x&client_id=2009525299x'],
+    ['9 位數', '#access_token=x&client_id=200952529'],
+    ['11 位數', '#access_token=x&client_id=20095252990'],
+    ['空值', '#access_token=x&client_id='],
+    ['兩個 client_id', '#access_token=x&client_id=2009525299&client_id=2009525298'],
+  ])('T6 client_id 異常（%s）且 access_token 剛好一個 → 移除 session、global 為空字串', (_label, hash) => {
+    const result = run({ hash, userAgent: MINI_APP_UA, session: seeded('2009525299') });
+    expect(result.storage.has(KEY)).toBe(false);
+    expect(result.win.__fcbLiffCh).toBe('');
+  });
+
+  it('T6 兩個 access_token → 什麼都不寫', () => {
+    const result = run({
+      hash: '#access_token=x&access_token=y&client_id=2009525298',
+      userAgent: MINI_APP_UA,
+      session: seeded('2009525299'),
+    });
+    expect(result.storage.get(KEY)).toBe('2009525299');
+    expect('__fcbLiffCh' in result.win).toBe(false);
+  });
+
+  it('T7 sessionStorage 丟錯 → 不拋出；global 仍是 2009525299；T-093 改寫結果不變', () => {
+    const input = {
+      search: '?liff.state=%3Fevent%3Dabc',
+      hash: '#access_token=x&client_id=2009525299',
+      userAgent: MINI_APP_UA,
+    };
+    let thrown: RunResult | undefined;
+    expect(() => { thrown = run({ ...input, sessionThrows: true }); }).not.toThrow();
+    if (!thrown) throw new Error('缺少執行結果');
+    expect(thrown.win.__fcbLiffCh).toBe('2009525299');
+    const normal = run(input);
+    expect(thrown.replaceCalls).toEqual(normal.replaceCalls);
+    expect(thrown.current).toBe(normal.current);
+    expect(thrown.current).toBe('/events/abc#access_token=x&client_id=2009525299');
+    expect(thrown.win.__fcbLiffStateConsumed).toBe(true);
+    expect(thrown.consoleCalls).toEqual([]);
+  });
+
+  it('T8 liff.state 與帶 client_id 的 hash 同時出現：照樣改寫並保留 hash，session 也寫入', () => {
+    const result = run({
+      search: '?liff.state=%3Fevent%3Dabc',
+      hash: '#access_token=x&client_id=2009525298',
+      userAgent: MINI_APP_UA,
+    });
+    expect(result.current).toBe('/events/abc#access_token=x&client_id=2009525298');
+    expect(result.replaceCalls).toHaveLength(1);
+    expect(result.win.__fcbLiffStateConsumed).toBe(true);
+    expect(result.storage.get(KEY)).toBe('2009525298');
+    expect(result.win.__fcbLiffCh).toBe('2009525298');
+  });
+
+  it('T9 各情境都不寫 console；session 的值只會是 10 位數字', () => {
+    const hashes = [
+      '#access_token=SECRET_T&client_id=2009525299',
+      '#access_token=SECRET_T&client_id=2009525300',
+      '#access_token=SECRET_T',
+      '#client_id=2009525299',
+      '#access_token=SECRET_T&client_id=abc',
+      '#access_token=SECRET_T&client_id=2009525299x',
+      '#access_token=SECRET_T&client_id=1&client_id=2',
+      '#access_token=a&access_token=b&client_id=2009525299',
+      '#id_token=SECRET_I&access_token=SECRET_T&client_id=2009525298&context_token=SECRET_C',
+      '',
+    ];
+    const userAgents = [MINI_APP_UA, LINE_BROWSER_UA, 'Mozilla/5.0 (iPhone) Safari/604.1'];
+    for (const hash of hashes) {
+      for (const userAgent of userAgents) {
+        for (const hostname of ['toosterx.com', 'next.toosterx.com']) {
+          for (const sessionThrows of [false, true]) {
+            const result = run({ hash, userAgent, hostname, sessionThrows, search: '?liff.state=%3Fevent%3Dabc' });
+            expect(result.consoleCalls).toEqual([]);
+            const value = result.storage.get(KEY);
+            if (value !== undefined) expect(value).toMatch(/^\d{10}$/);
+            const ch = result.win.__fcbLiffCh;
+            if (ch !== undefined) expect(ch).toMatch(/^(\d{10})?$/);
+            const raw = [...result.storage.values()].join('|');
+            expect(raw).not.toContain('SECRET_');
+          }
+        }
+      }
+    }
   });
 });

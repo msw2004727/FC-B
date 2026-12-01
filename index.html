@@ -16,7 +16,9 @@
     <link rel="dns-prefetch" href="https://securetoken.googleapis.com" />
     <link rel="dns-prefetch" href="https://www.googleapis.com" />
     <link rel="dns-prefetch" href="https://fc-football-6c8dc.firebaseapp.com" />
-    <!-- T-093：開頁同步處理 liff.state（少一次整頁載入）。測試：src/app/liff-state-inline.test.ts。 -->
+    <!-- T-093：開頁同步處理 liff.state（少一次整頁載入）。測試：src/app/liff-state-inline.test.ts。
+         R2 丁案：Mini App 開頁在 SDK 清 hash 前只讀 hash 的 client_id，存成 window.__fcbLiffCh 與 sessionStorage fcb:liff-ch，
+         由 src/data/liff-init.ts#resolveLiffId 選 LIFF ID。測試：src/app/liff-state-inline.test.ts、src/data/liff-init.test.ts。 -->
     <script id="fcb-liff-state">
       (function () {
         try {
@@ -77,6 +79,18 @@
           }
           var ua = typeof navigator !== 'undefined' ? String(navigator.userAgent || '') : '';
           var auto = target !== '' && /\bLine\//i.test(ua) && /\bLIFF\b/.test(ua);
+          try {
+            if (/\bLine\//i.test(ua) && /\bLIFF\b/.test(ua)) {
+              var hp = new URLSearchParams(hashBody);
+              if (hp.getAll('access_token').length === 1) {
+                var cids = hp.getAll('client_id');
+                var cid = cids.length === 1 && /^\d{10}$/.test(cids[0]) ? cids[0] : '';
+                window.__fcbLiffCh = cid;
+                if (cid) sessionStorage.setItem('fcb:liff-ch', cid);
+                else sessionStorage.removeItem('fcb:liff-ch');
+              }
+            }
+          } catch (e3) {}
           try {
             if (host === 'next.toosterx.com') {
               var KEY = 'fcb:diag-loads';
