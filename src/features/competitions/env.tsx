@@ -25,6 +25,7 @@ import type {
 import type { DivisionDraft, VenueDraft } from './payload';
 import type { ClubKeysPort } from './club-member-keys';
 import type { ManageSource, ManageTab } from './data/manage-list';
+import type { HostProgressKey } from './ui/host-progress';
 
 export interface CpActor {
   uid: string | null;
@@ -89,6 +90,8 @@ export interface CpPreview {
   deleteDialog?: { ack: boolean; armed?: boolean; error?: string };
   /** 詳情頁延期／取消確認框：首屏打開。 */
   statusDialog?: { choice?: 'published' | 'postponed' | 'cancelled'; reason?: string; ack?: boolean; armed?: boolean; error?: string };
+  /** 詳情頁主辦卡進度列：首屏打開某一項的說明氣泡。 */
+  progressTip?: HostProgressKey;
 }
 
 export interface CpScheduleSnapshot {

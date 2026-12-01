@@ -1,8 +1,8 @@
 // 主辦卡進度列（籤位模型 S0，顧問 §3.1111）：四項判斷、記分員覆蓋、顯示與另讀條件、畫面。
-import { cleanup, render } from '@testing-library/preact';
-import { afterEach, describe, expect, it } from 'vitest';
+import { cleanup, fireEvent, render } from '@testing-library/preact';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { StaffAssignment } from '../data/types';
-import { HostProgress, hostProgressNeedsStaff, hostProgressOf, hostProgressShown, scorersCover } from './host-progress';
+import { HostProgress, HostProgressTip, hostProgressNeedsStaff, hostProgressOf, hostProgressShown, scorersCover } from './host-progress';
 
 afterEach(() => cleanup());
 
@@ -122,7 +122,7 @@ describe('HostProgress 畫面', () => {
       prog_info: '資料封面', prog_info_full: '賽事資料＋封面',
       prog_teams: '組別隊數', prog_teams_full: '組別與隊數',
     } as Record<string, string>)[k] ?? k;
-    render(<HostProgress items={[{ key: 'info', done: true }, { key: 'teams', done: false }]} label={label} />);
+    render(<HostProgress items={[{ key: 'info', done: true }, { key: 'teams', done: false }]} label={label} open="teams" onPick={() => {}} />);
     expect(document.querySelector('ol.d2-prog')?.getAttribute('aria-label')).toBe('準備進度');
     const rows = [...document.querySelectorAll('ol.d2-prog > li')];
     expect(rows.map((li) => li.querySelector('span[aria-hidden="true"]')?.textContent)).toEqual(['資料封面', '組別隊數']);
@@ -131,5 +131,25 @@ describe('HostProgress 畫面', () => {
     expect(rows[0]?.classList.contains('is-done')).toBe(true);
     expect(rows[0]?.querySelector('svg path')).not.toBeNull();
     expect(rows[1]?.querySelector('svg path')).toBeNull();
+    expect(rows.map((li) => li.querySelector('button.d2-prog__btn')?.getAttribute('aria-expanded'))).toEqual(['false', 'true']);
+  });
+});
+
+describe('HostProgressTip 點外面', () => {
+  it('點進度列的項目不算外面（交給按鈕自己切換；真機監聽器之間會先重繪，先關會讓同一項又打開）；點氣泡裡面不關；點其他地方關', async () => {
+    const onClose = vi.fn();
+    const label = (k: string) => k;
+    render(
+      <nav>
+        <HostProgress items={[{ key: 'info', done: false }]} label={label} open="info" onPick={() => {}} />
+        <HostProgressTip itemKey="info" label={label} onClose={onClose} />
+      </nav>,
+    );
+    await new Promise((r) => setTimeout(r, 30)); // 等 document 監聽掛上
+    fireEvent.click(document.querySelector('ol.d2-prog .d2-prog__btn')!);
+    fireEvent.click(document.querySelector('.d2-prog__tip p')!);
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.click(document.body);
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

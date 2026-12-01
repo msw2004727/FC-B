@@ -1,7 +1,7 @@
 // 賽事詳情。報隊鈕只給代表且在報名期間；檢舉在右上選單。
 
 import type { JSX } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { useLocation, useRoute } from 'preact-iso';
 import { openHttpAnchor } from '@/core/open-external';
 import { ctOrKey, useCompetitionsT, type CompetitionsT } from '../i18n';
@@ -60,7 +60,7 @@ import { StatusTag, type StatusKind } from '../ui/status-tag';
 import { CpCard, CpFrame, CpI18nPending, CpRow, AlertIcon, NextIcon } from '../ui/shell';
 import { MoreMenu, type MoreMenuItem } from '../ui/more-menu';
 import { TeamCrest } from '../ui/TeamCrest';
-import { HostProgress, hostProgressNeedsStaff, hostProgressOf, hostProgressShown } from '../ui/host-progress';
+import { HostProgress, hostProgressNeedsStaff, hostProgressOf, hostProgressShown, HostProgressTip, type HostProgressKey } from '../ui/host-progress';
 
 const REPORTS: ReportReason[] = ['impersonation', 'fake', 'inappropriate', 'privacy', 'other'];
 
@@ -243,6 +243,11 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
   const [reportOpen, setReportOpen] = useState(env.preview?.reportOpen === true);
   // 刪除確認框、檢舉紀錄卡由右上「⋮」打開（站長賽事回饋第 4 項：頁面最下方不再放這些按鈕）。
   const [deleteOpen, setDeleteOpen] = useState(env.preview?.deleteDialog != null);
+  // 進度列說明氣泡（站長 12-01 選卡內氣泡）：一次只開一項；記著是哪一場打開的，換賽事不帶過去
+  const [tip, setTip] = useState<{ cid: string; key: HostProgressKey } | null>(
+    env.preview?.progressTip ? { cid, key: env.preview.progressTip } : null,
+  );
+  const closeTip = useCallback(() => setTip(null), []);
   const [reportsShown, setReportsShown] = useState(env.preview?.reportsOpen === true);
   const moderateLock = useRef(false);
   const [reportReason, setReportReason] = useState<ReportReason>('fake');
@@ -616,6 +621,7 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
   const phase: CompetitionPhase = competitionPhase(competition, now);
   // 籤位模型 S0：進度列只在開賽前（招募／預熱，組別已讀）畫給主辦（顧問 §3.1111 D6）。
   const progressShown = hostProgressShown({ canHost: hostOps, phase });
+  const tipKey = progressShown && tip?.cid === cid ? tip.key : null;
   const badge = phase === 'recruit' ? statusBadge(ct, competition, now) : phaseBadge(ct, competition, phase);
   const clock: ScheduleClock = competition.status === 'cancelled'
     ? 'cancelled'
@@ -913,8 +919,8 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
     other: ct('reportOther'),
   };
 
-  // 頂部正下方的入口卡（新外觀卡 1b-5）：「我的場次」自成一張；主辦專用卡第一行小字「主辦專用」、
-  // 草稿時右邊是「發布」，下面一列一個入口。刪到一半（frozen）時整組不畫（現況行為）。「以俱樂部報隊」留在招募資訊卡。
+  // 頂部正下方的入口卡（新外觀卡 1b-5）：「我的場次」自成一張；主辦專用卡第一行小字「主辦專用」，
+  // 下面一列一個入口。草稿的「發布」在頂部賽事卡右下角（站長 12-01，取代原本放在「主辦專用」右邊）。刪到一半（frozen）時整組不畫（現況行為）。「以俱樂部報隊」留在招募資訊卡。
   const entryRow = (label: string, path: string, icon?: JSX.Element): JSX.Element => (
     <Button variant="ghost" leading={icon} trailing={<NextIcon />} onClick={() => route(`/competitions/${cid}/${path}`)}>{label}</Button>
   );
@@ -927,11 +933,6 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
         <nav class="cps-card d2-rows d2-manage d2-lines d2-lines--48" aria-label={ct('hostOnly')}>
           <div class="d2-manage__k">
             <span>{ct('hostOnly')}</span>
-            {manage && competition.status === 'draft' && !competition.hidden ? (
-              <Button variant="primary" size="sm" loading={busy} onClick={() => { void publish(); }}>
-                {ct('publish')}
-              </Button>
-            ) : null}
           </div>
           {progressShown ? (
             <HostProgress
@@ -943,8 +944,11 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
                 now,
               })}
               label={ct}
+              open={tipKey}
+              onPick={(key) => setTip(tipKey === key ? null : { cid, key })}
             />
           ) : null}
+          {tipKey ? <HostProgressTip itemKey={tipKey} label={ct} onClose={closeTip} /> : null}
           {/* 依影響賽事範圍由廣到窄（站長 12-01）：編輯賽事 → 報隊管理 → 排賽程 → 賽程管理 → 指派記分員；
               延期或取消範圍最廣但屬危險操作，照慣例留最後（站長選定）。取代原本編輯賽事排在指派記分員之後。 */}
           {/* 編輯賽事：建賽精靈同一份表單（/competitions/new?edit=…，不另加路由） */}
@@ -1057,6 +1061,11 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
         venue={firstVenueName(competition)}
         now={now}
         cover={shownCover(competition, isAdmin)?.url}
+        action={!frozen && manage && competition.status === 'draft' && !competition.hidden ? (
+          <Button variant="primary" size="sm" loading={busy} onClick={() => { void publish(); }}>
+            {ct('publish')}
+          </Button>
+        ) : undefined}
         foot={hostLineShown(clubTeamId, competition.contactNote) ? (
           <HostLine
             ct={ct}

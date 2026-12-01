@@ -800,10 +800,9 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 .cp3-fold .d2-ico { transform: none; color: var(--d2-text-2); }
 .cps-actions .d2-ico { color: currentColor; } /* 「全部賽程」按鈕：前置日曆跟按鈕文字同色 */
 .cps-card.d2-rows > div:last-child { padding-bottom: 16px; }
-/* 主辦專用卡第一行：小字「主辦專用」，草稿時右邊一顆「發布」小鈕；最小高 44、上留 4，鈕外觀上緣離卡頂 10（卡 1b-8 取代原本的負外距：鈕頂到卡角） */
-.d2-manage__k { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; padding: 4px 0 0; font-size: 12px; line-height: 16px; font-weight: 600; letter-spacing: .04em; color: var(--d2-text-2); }
+/* 主辦專用卡第一行：小字「主辦專用」；最小高 44、上留 4（草稿的「發布」12-01 起移到頂部賽事卡右下角） */
+.d2-manage__k { display: flex; align-items: center; min-height: 44px; padding: 4px 0 0; font-size: 12px; line-height: 16px; font-weight: 600; letter-spacing: .04em; color: var(--d2-text-2); }
 .d2-manage__k + * { border-top: 0; }
-.d2-manage__k .ui-button { min-inline-size: 0; margin: 0; padding: 0 12px; }
 /* 主辦卡進度列（籤位模型 S0，顧問 §3.1111）：標題列下一行，四項圓圈＋短字等距排開、不斷行；完成實心打勾、未完成空圈 */
 .d2-prog { display: flex; justify-content: space-between; gap: 6px; margin: 0; padding: 4px 0 14px; list-style: none; }
 .d2-prog > li { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 4px; font-size: 12px; line-height: 18px; font-weight: 600; white-space: nowrap; color: var(--d2-text-3); }
@@ -812,10 +811,26 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 .d2-prog__ico circle { fill: none; stroke: var(--d2-text-3); stroke-width: 1.5; }
 .d2-prog__ico--done circle { fill: var(--d2-accent); stroke: none; }
 .d2-prog__ico--done path { fill: none; stroke: var(--d2-accent-on); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
-.d2-manage__k + .d2-prog + * { border-top: 0; }
+/* 進度列（含打開的說明氣泡）和下方入口之間照入口列畫淺色分線（站長 12-01，取代原本進度列後第一列不畫上分線） */
 .d2-manage > .d2-prog { min-height: 0; } /* 不吃 .d2-lines--48 的列高 48 */
 @media (max-width: 359px) { .d2-prog { display: grid; grid-template-columns: 1fr 1fr; row-gap: 6px; } } /* 320 寬一列放不下：改兩欄兩列，不擠、不重疊 */
 .d2-prog__sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.d2-prog__btn, .d2-prog__x { border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
+.d2-prog__btn { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; margin: -7px -6px; padding: 0 6px; border-radius: 8px; -webkit-tap-highlight-color: transparent; }
+.d2-prog__btn[aria-expanded="true"], .d2-prog__tip { background: var(--d2-off-bg); }
+/* 說明氣泡：卡內一句話，箭頭（::before）指著點的那一項；放不下時在標點處換行，不從詞中間斷 */
+.d2-prog__tip { position: relative; display: flex; gap: 4px; margin: -4px 0 14px; padding: 8px 6px 8px 12px; border-radius: 10px; font-size: 13px; line-height: 20px; color: var(--d2-text); }
+.d2-prog__tip::before { content: ''; position: absolute; top: -6px; left: var(--tip-x, 50%); width: 12px; height: 12px; margin-left: -6px; background: inherit; transform: rotate(45deg); }
+.d2-prog__tip p { flex: 1; margin: 0; word-break: keep-all; overflow-wrap: anywhere; }
+.d2-prog__x { display: grid; place-items: center; width: 28px; height: 28px; margin: -4px 0; padding: 0; color: var(--d2-text-3); }
+.d2-prog__x svg { width: 16px; height: 16px; stroke: currentColor; stroke-width: 2; }
+.d2-manage > .d2-prog__tip { min-height: 0; border-top: 0; }
+/* 頂部卡右下角的動作（草稿「發布」）：記分板時在數字列最右邊，沒有記分板自成一列靠右 */
+.d2-cells__act { flex: none; align-self: flex-end; margin-left: auto; padding-left: 12px; }
+.d2-cells__act .ui-button, .d2-hero__act .ui-button { min-inline-size: 0; margin: 0; padding: 0 16px; }
+.d2-hero__act { display: flex; justify-content: flex-end; margin-top: 10px; }
+/* 360 以下招募中三格放不下：只有帶動作的數字列換行，「發布」自成一列靠右（用 > 提高權重蓋過 .d2-cells__act 的 flex） */
+@media (max-width: 359px) { .d2-cells--act { flex-wrap: wrap; } .d2-cells--act > .d2-cells__act { flex: 1 0 100%; display: flex; justify-content: flex-end; margin-top: 8px; } }
 /* 卡片標題列（共用）：左標題、右邊這張卡自己的小鈕（外觀 32、點擊區 44，負外距不撐高標題列） */
 .d2-cardhead { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; }
 .d2-cardhead > .ui-button { flex: 0 0 auto; min-inline-size: 0; margin: -6px 0; padding: 0 12px; }

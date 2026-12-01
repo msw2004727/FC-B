@@ -4,6 +4,7 @@
  * 記分員那項要另讀 staff 清單與全部摘要片（呼叫端決定要不要讀，沒讀或讀不到就傳 null＝未完成）。
  */
 import type { JSX } from 'preact';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { CompetitionPhase } from '../data/present';
 import type { CompetitionDoc, DivisionDoc, StaffAssignment, SummaryEntry } from '../data/types';
 
@@ -82,20 +83,94 @@ function Ring({ done }: { done: boolean }): JSX.Element {
   );
 }
 
-export function HostProgress({ items, label }: {
+export function HostProgress({ items, label, open, onPick }: {
   items: readonly HostProgressItem[];
   label: (key: string) => string;
+  /** 目前打開說明的那一項（沒有＝null）。 */
+  open: HostProgressKey | null;
+  /** 點某一項：打開或關掉那一項的說明。 */
+  onPick: (key: HostProgressKey) => void;
 }): JSX.Element {
   // 看得到的是短字；讀屏另讀隱藏的「全名：狀態」（不靠 li 的 aria-label，部分讀屏不唸一般 li 的 aria-label）
   return (
     <ol class="d2-prog" aria-label={label('progAria')}>
       {items.map((item) => (
-        <li key={item.key} class={item.done ? 'is-done' : undefined}>
-          <Ring done={item.done} />
-          <span aria-hidden="true">{label(`prog_${item.key}`)}</span>
-          <span class="d2-prog__sr">{`${label(`prog_${item.key}_full`)}：${label(item.done ? 'progDone' : 'progTodo')}`}</span>
+        <li key={item.key} class={item.done ? 'is-done' : undefined} data-key={item.key}>
+          <button type="button" class="d2-prog__btn" aria-expanded={open === item.key} onClick={() => onPick(item.key)}>
+            <Ring done={item.done} />
+            <span aria-hidden="true">{label(`prog_${item.key}`)}</span>
+            <span class="d2-prog__sr">{`${label(`prog_${item.key}_full`)}：${label(item.done ? 'progDone' : 'progTodo')}`}</span>
+          </button>
         </li>
       ))}
     </ol>
+  );
+}
+
+/**
+ * 進度項目說明小窗（站長 12-01 選卡內氣泡）：箭頭指著點的那一項。點外面、按 × 或 Esc 關閉；× 與 Esc 關閉後焦點回那一項。
+ * 只放一句說明，不加標題（箭頭已指著那一項，R-UI-026）。
+ */
+export function HostProgressTip({ itemKey, label, onClose }: {
+  itemKey: HostProgressKey;
+  label: (key: string) => string;
+  onClose: () => void;
+}): JSX.Element {
+  const ref = useRef<HTMLDivElement>(null);
+  const [arrow, setArrow] = useState<number | null>(null);
+  const pickBtn = (): HTMLElement | null | undefined =>
+    ref.current?.parentElement?.querySelector<HTMLElement>(`.d2-prog > li[data-key="${itemKey}"] > .d2-prog__btn`);
+  useLayoutEffect(() => {
+    // 量按鈕本身（320 寬兩欄時 li 撐滿整欄，量 li 會偏）；轉向或改視窗寬度重算
+    const measure = (): void => {
+      const tip = ref.current;
+      const btn = pickBtn();
+      if (!tip || !btn) return;
+      const box = tip.getBoundingClientRect();
+      const at = btn.getBoundingClientRect();
+      setArrow(Math.min(Math.max(at.left + at.width / 2 - box.left, 16), box.width - 16));
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [itemKey]);
+  useEffect(() => {
+    // 點外面在 click（放開）才關：按下就關會讓下面入口整排上移，放開時點到別列或點空（審查 P2）
+    const click = (event: MouseEvent): void => {
+      const target = event.target as Node | null;
+      // 點氣泡裡面不關；點進度列的項目交給按鈕自己切換（同一項＝關、別項＝換）。
+      // 不能先在這裡關：真機點擊時監聽器之間會先重繪，按鈕拿到新 closure 會把同一項又打開（審查 R2 P1）
+      if (ref.current?.contains(target) || ref.current?.parentElement?.querySelector('.d2-prog')?.contains(target)) return;
+      onClose();
+    };
+    const key = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape') return;
+      const btn = pickBtn();
+      onClose();
+      btn?.focus();
+    };
+    document.addEventListener('click', click, true);
+    document.addEventListener('keydown', key);
+    return () => {
+      document.removeEventListener('click', click, true);
+      document.removeEventListener('keydown', key);
+    };
+  }, [onClose, itemKey]);
+  return (
+    <div ref={ref} class="d2-prog__tip" role="note" style={arrow == null ? undefined : { '--tip-x': `${arrow}px` }}>
+      <p>{label(`prog_${itemKey}_tip`)}</p>
+      <button
+        type="button"
+        class="d2-prog__x"
+        aria-label={label('progClose')}
+        onClick={() => {
+          const btn = pickBtn();
+          onClose();
+          btn?.focus();
+        }}
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+      </button>
+    </div>
   );
 }
