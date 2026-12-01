@@ -133,10 +133,11 @@ function InCard({ card, ct, imgRank, lean, onOpen, onDelete }: {
   ) : null;
   // 整場延期或取消的卡不畫數字格（規格第 10 節第 3 題，終審照建議定案：延期還寫「距開賽 N 天」是錯的資訊）。
   const line = card.statusMark === null ? card.line : null;
-  // 未發布（站長 12-01）：有封面時字寫在封面的深色遮罩上、膠囊不畫；沒封面時字放膠囊。
+  // 未發布（站長 12-01 看預覽後改）：整張卡蓋半透明深黑，名稱日期一起蓋住，「籌備中・尚未公開」大字置中；有沒有封面都一樣。
+  // 取代第一版「只蓋封面、沒封面時字寫在膠囊」。遮罩不吃點擊，卡片照樣點進詳情頁（主辦編輯、續刪入口）。
   const draft = card.statusMark === 'draft';
   const label = draft
-    ? (cover ? '' : ct('draftVeil'))
+    ? ''
     : card.statusMark === 'postponed'
       ? ct('compPostponed')
       : card.statusMark === 'cancelled'
@@ -154,7 +155,6 @@ function InCard({ card, ct, imgRank, lean, onOpen, onDelete }: {
         {isRecruitFx(card) ? <i class="cpl-fx-slot" aria-hidden="true" /> : null}
         <div class={`d2-sb${lit ? ' d2-sb--lit' : ''}${cover ? ' cpl-sb--img' : ''}`}>
           {img}
-          {draft && cover ? <span class="cpl-sb__veil">{ct('draftVeil')}</span> : null}
           <div class="cpl-sb__top">
             {draft && !label ? null : <span class="d2-sb__st"><i />{label}</span>}
             <span class="cpl-sb__cat">{cat}</span>
@@ -165,6 +165,7 @@ function InCard({ card, ct, imgRank, lean, onOpen, onDelete }: {
             // 進行中而當日摘要還沒回來（或今天沒有場次）：不畫那一列，但預留同樣高度，摘要晚到時卡片不跳（顧問 §3.565 第 2 點）。
             <div class="d2-cells d2-cells--row cpl-cells--wait" aria-hidden="true"><div class="d2-cell" /></div>
           ) : null}
+          {draft ? <span class="cpl-draft-veil">{ct('draftVeil')}</span> : null}
         </div>
       </a>
       {/* 刪除鈕在連結外面（按鈕不能包在連結裡）；只有名稱的舊「我的賽事」沒有文件，不畫。

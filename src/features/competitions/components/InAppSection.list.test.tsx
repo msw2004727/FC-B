@@ -256,23 +256,36 @@ describe('卡板與狀態標籤（清-4）', () => {
     expect(document.querySelector('.d2-sb--lit')).toBeNull();
   });
 
-  it('未發布（站長 12-01）：有封面時字寫在封面遮罩上、膠囊不畫；沒封面時字放膠囊；不畫數字格、沒有招募光軌', async () => {
+  it('未發布（站長 12-01 看預覽後改）：有沒有封面都在板內最後放一層整張遮罩寫「籌備中・尚未公開」、膠囊不畫；仍在連結內可點；不畫數字格、沒有招募光軌', async () => {
     const ct = makeCompetitionsT(await loadCompetitionsDict('zh-TW'));
-    render(list([
-      card({ cid: 'dc', name: '有封面草稿', category: 'cup', phase: 'recruit', statusMark: 'draft', cover: 'https://firebasestorage.googleapis.com/x.webp', line: { kind: 'deadline', date: '12/31' } }),
-      card({ cid: 'dn', name: '沒封面草稿', category: 'league', phase: 'recruit', statusMark: 'draft' }),
-    ], ct));
-    const withCover = document.querySelector('[data-cid="dc"]')!;
-    expect(withCover.getAttribute('data-mark')).toBe('draft');
-    expect(withCover.querySelector('.cpl-sb__img')).not.toBeNull();
-    expect(withCover.querySelector('.cpl-sb__veil')?.textContent).toBe('籌備中・尚未公開');
-    expect(withCover.querySelector('.d2-sb__st')).toBeNull();
-    expect(withCover.querySelector('.cpl-sb__cat')?.textContent).toBeTruthy();
-    expect(withCover.querySelector('.d2-cells')).toBeNull();
-    expect(withCover.querySelector('.cpl-fx-slot')).toBeNull();
-    const noCover = document.querySelector('[data-cid="dn"]')!;
-    expect(noCover.querySelector('.cpl-sb__veil')).toBeNull();
-    expect(noCover.querySelector('.d2-sb__st')?.textContent).toBe('籌備中・尚未公開');
+    const onOpen = vi.fn((_cid: string, e: Event) => e.preventDefault());
+    render(
+      <InAppCardList
+        cards={[
+          card({ cid: 'dc', name: '有封面草稿', category: 'cup', phase: 'recruit', statusMark: 'draft', cover: 'https://firebasestorage.googleapis.com/x.webp', line: { kind: 'deadline', date: '12/31' } }),
+          card({ cid: 'dn', name: '沒封面草稿', category: 'league', phase: 'recruit', statusMark: 'draft' }),
+          card({ cid: 'nm', name: '一般卡', category: 'league', phase: 'recruit' }),
+        ]}
+        ct={ct} status="open" onlyMine={false} showCreate={false}
+        onStatus={() => {}} onOnlyMine={() => {}} onCreate={() => {}} onOpen={onOpen}
+      />,
+    );
+    for (const cid of ['dc', 'dn']) {
+      const el = document.querySelector(`[data-cid="${cid}"]`)!;
+      expect(el.getAttribute('data-mark')).toBe('draft');
+      const veil = el.querySelector('.cpl-card__link .d2-sb > .cpl-draft-veil');
+      expect(veil?.textContent).toBe('籌備中・尚未公開');
+      // 遮罩是板裡最後一個子元素（疊在名稱、日期上面）
+      expect(veil?.parentElement?.lastElementChild).toBe(veil);
+      expect(el.querySelector('.d2-sb__st')).toBeNull();
+      expect(el.querySelector('.d2-cells')).toBeNull();
+      expect(el.querySelector('.cpl-fx-slot')).toBeNull();
+    }
+    expect(document.querySelector('[data-cid="dc"] .cpl-sb__img')).not.toBeNull();
+    expect(document.querySelector('[data-cid="nm"] .cpl-draft-veil')).toBeNull();
+    // 點遮罩上的字：事件冒泡到連結，照樣開詳情頁（jsdom 不算 pointer-events，CSS 那條另由截圖與審查確認）
+    fireEvent.click(document.querySelector('[data-cid="dn"] .cpl-draft-veil')!);
+    expect(onOpen).toHaveBeenCalledWith('dn', expect.anything());
   });
 
   it('沒有日期的舊「我的賽事」：板上只有分類與名稱，沒有日期列與數字格', async () => {
@@ -505,7 +518,7 @@ describe('進行中卡當日摘要', () => {
     const el = document.querySelector('[data-cid="drf"]')!;
     expect(el.getAttribute('data-mark')).toBe('draft');
     expect(el.querySelector('.cpl-sb__img')?.getAttribute('src')).toBe(cover.card);
-    expect(el.querySelector('.cpl-sb__veil')?.textContent).toBe('籌備中・尚未公開');
+    expect(el.querySelector('.cpl-draft-veil')?.textContent).toBe('籌備中・尚未公開');
     expect(asked).toEqual(['drf']);
     localStorage.clear();
   });
