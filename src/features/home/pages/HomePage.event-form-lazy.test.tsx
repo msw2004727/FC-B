@@ -21,7 +21,9 @@ const loader = vi.hoisted(() => ({
 const entry = vi.hoisted(() => ({
   canCreate: false,
   formOpen: false,
+  busy: false,
   closeForm: undefined as unknown as () => void,
+  onClick: undefined as unknown as () => Promise<boolean>,
 }));
 
 vi.mock('preact-iso', () => ({
@@ -68,8 +70,9 @@ vi.mock('@/features/events/components/event-form/use-create-event-entry', () => 
   useCreateEventEntry: () => ({
     canCreate: entry.canCreate,
     profileLocked: false,
+    busy: entry.busy,
     buttonProps: { lockedClass: '', 'aria-disabled': 'false' },
-    onClick: vi.fn(),
+    onClick: () => entry.onClick(),
     onClickCustom: vi.fn(),
     preset: null,
     intensity: '',
@@ -116,7 +119,9 @@ beforeEach(() => {
   loader.failNext = false;
   entry.canCreate = false;
   entry.formOpen = false;
+  entry.busy = false;
   entry.closeForm = vi.fn();
+  entry.onClick = vi.fn().mockResolvedValue(false);
   _resetUseEventsForTest();
   vi.mocked(useViewer).mockReturnValue(makeViewer('u1'));
   vi.mocked(resolveNextActivity).mockResolvedValue(null);
@@ -185,6 +190,40 @@ describe('HomePage 開團表單延遲載入（A1）', () => {
     rerender(<HomePage />);
     expect(await screen.findByTestId('event-form-modal')).toBeTruthy();
     expect(loader.loadCalls).toBe(callsAfterFirstOpen);
+  });
+
+  it('按「我要開團」：個人資料那段（onClick）完成並開出下一步後才下載表單；沒開出（例如資料未完成）不下載（站長 12-01 方案甲）', async () => {
+    entry.canCreate = true;
+    let finish!: (opened: boolean) => void;
+    entry.onClick = vi.fn(() => new Promise<boolean>((done) => { finish = done; }));
+    render(<HomePage />);
+    await flush();
+    const button = (await screen.findAllByRole('button', { name: '我要開團' }))
+      .find((el) => el.getAttribute('data-home-next-action') === 'create') as HTMLButtonElement;
+    act(() => { button.click(); });
+    await flush();
+    expect(entry.onClick).toHaveBeenCalledTimes(1);
+    expect(loader.loadCalls).toBe(0);
+    await act(async () => finish(true));
+    await flush();
+    expect(loader.loadCalls).toBe(1);
+
+    entry.onClick = vi.fn().mockResolvedValue(false);
+    act(() => { button.click(); });
+    await flush();
+    expect(loader.loadCalls).toBe(1);
+  });
+
+  it('busy 時「我要開團」顯示轉圈並帶 aria-busy，加號圖示換掉', async () => {
+    entry.canCreate = true;
+    entry.busy = true;
+    render(<HomePage />);
+    await flush();
+    const button = (await screen.findAllByRole('button', { name: '我要開團' }))
+      .find((el) => el.getAttribute('data-home-next-action') === 'create') as HTMLButtonElement;
+    expect(button.getAttribute('aria-busy')).toBe('true');
+    expect(button.querySelector('.busy-spinner')).not.toBeNull();
+    expect(button.querySelector('svg')).toBeNull();
   });
 
   it('載入失敗：提示並關閉表單，不顯示對話框', async () => {

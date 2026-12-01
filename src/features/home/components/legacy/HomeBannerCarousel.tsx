@@ -60,6 +60,8 @@ export interface HomeBannerCarouselProps {
   onOpenCreateEvent: (e: MouseEvent) => void;
   /** A `_refreshActivityCreateButton`：沒有開團權限時隱藏所有 .home-create-event-btn。 */
   canCreate: boolean;
+  /** 「我要開團」按下後讀個人資料中：加號換成轉圈、aria-busy（站長 12-01 方案甲）。 */
+  createBusy?: boolean;
 }
 
 export function HomeBannerCarousel({
@@ -68,6 +70,7 @@ export function HomeBannerCarousel({
   onOpenSearchModal,
   onOpenCreateEvent,
   canCreate,
+  createBusy = false,
 }: HomeBannerCarouselProps): JSX.Element {
   const [activeIndex, setActiveIndex] = useState(0);
   const [imageStatus, setImageStatus] = useState<Record<string, ImageStatus>>(() => ({
@@ -476,22 +479,27 @@ export function HomeBannerCarousel({
                 class="primary-btn small home-create-event-btn banner-create-event-btn"
                 type="button"
                 style={canCreate ? undefined : 'display:none'}
+                aria-busy={createBusy ? 'true' : undefined}
                 onClick={(e) => {
                   e.stopPropagation();
                   onOpenCreateEvent(e);
                 }}
               >
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2.2"
-                  stroke-linecap="round"
-                  aria-hidden="true"
-                >
-                  <path d="M12 5v14" />
-                  <path d="M5 12h14" />
-                </svg>
+                {createBusy ? (
+                  <span class="busy-spinner" aria-hidden="true" />
+                ) : (
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2.2"
+                    stroke-linecap="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M12 5v14" />
+                    <path d="M5 12h14" />
+                  </svg>
+                )}
                 <span>我要開團</span>
               </button>
             </div>

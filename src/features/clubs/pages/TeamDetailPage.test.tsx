@@ -361,6 +361,7 @@ beforeEach(() => {
   vi.mocked(useCreateEventEntry).mockReturnValue({
     canCreate: true,
     profileLocked: false,
+    busy: false,
     buttonProps: { lockedClass: '' },
     onClick: vi.fn(),
     onClickCustom: customMock,
@@ -632,6 +633,7 @@ describe('TeamDetailPage (Legacy V2)', () => {
     vi.mocked(useCreateEventEntry).mockReturnValue({
       canCreate: true,
       profileLocked: false,
+      busy: false,
       buttonProps: { lockedClass: '' },
       onClick: vi.fn(),
       onClickCustom: customMock,
@@ -661,6 +663,7 @@ describe('TeamDetailPage (Legacy V2)', () => {
     vi.mocked(useCreateEventEntry).mockReturnValue({
       canCreate: true,
       profileLocked: false,
+      busy: false,
       buttonProps: { lockedClass: '' },
       onClick: vi.fn(),
       onClickCustom: customMock,

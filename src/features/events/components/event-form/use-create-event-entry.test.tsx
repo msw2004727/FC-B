@@ -9,7 +9,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ViewerView } from '@/features/profile/data/viewer';
 import type { UserProfile } from '@/features/profile/data/profile-model';
-import { useCreateEventEntry } from './use-create-event-entry';
+import { _resetCreateEntryProfileCacheForTest, useCreateEventEntry } from './use-create-event-entry';
 import type { EventFormPreset } from '../EventFormModal';
 
 const mocks = vi.hoisted(() => ({
@@ -60,6 +60,7 @@ function Harness({ value = viewer }: { value?: ViewerView }) {
         aria-disabled={entry.buttonProps['aria-disabled']}
         data-profile-incomplete={entry.buttonProps['data-profile-incomplete']}
         title={entry.buttonProps.title}
+        aria-busy={entry.busy ? 'true' : undefined}
         onClick={entry.onClick}
       >
         我要開團
@@ -77,6 +78,7 @@ beforeEach(() => {
   mocks.allowed = true;
   mocks.load.mockReset();
   mocks.load.mockResolvedValue(complete);
+  _resetCreateEntryProfileCacheForTest();
 });
 
 afterEach(() => {
@@ -380,5 +382,171 @@ describe('useCreateEventEntry', () => {
       message: '權限不足：需要建立活動權限',
     });
     expect(screen.queryByText('選擇活動類型')).toBeNull();
+  });
+});
+
+describe('useCreateEventEntry 首頁診斷定案（站長 12-01：按下轉圈、個人資料記久一點、空閒預讀）', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    delete (window as { requestIdleCallback?: unknown }).requestIdleCallback;
+    delete (window as { cancelIdleCallback?: unknown }).cancelIdleCallback;
+  });
+
+  it('按下立刻 busy（aria-busy），讀完開出類型選擇後解除；連點只讀一次、只開一次', async () => {
+    let resolve!: (value: UserProfile | null) => void;
+    mocks.load.mockReturnValue(new Promise((done) => { resolve = done; }));
+    render(<Harness />);
+    const button = screen.getByText('我要開團');
+    expect(button.getAttribute('aria-busy')).toBeNull();
+    fireEvent.click(button);
+    await waitFor(() => expect(button.getAttribute('aria-busy')).toBe('true'));
+    fireEvent.click(button);
+    fireEvent.click(button);
+    await act(async () => resolve(complete));
+    await screen.findByText('選擇活動類型');
+    expect(screen.getAllByText('選擇活動類型')).toHaveLength(1);
+    expect(mocks.load).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(button.getAttribute('aria-busy')).toBeNull());
+  });
+
+  it('讀取失敗：提示並解除 busy，可以再按', async () => {
+    mocks.load.mockRejectedValueOnce(new Error('offline'));
+    render(<Harness />);
+    const button = screen.getByText('我要開團');
+    fireEvent.click(button);
+    await waitFor(() => expect(mocks.show).toHaveBeenCalledWith({
+      message: '活動建立功能載入失敗，請稍後再試',
+    }));
+    await waitFor(() => expect(button.getAttribute('aria-busy')).toBeNull());
+    fireEvent.click(button);
+    await screen.findByText('選擇活動類型');
+  });
+
+  it('完整個人資料在模組層快取：卸載再掛載（回首頁）同一 uid 不再讀 users/{uid}', async () => {
+    const first = render(<Harness />);
+    fireEvent.click(screen.getByText('我要開團'));
+    await screen.findByText('選擇活動類型');
+    expect(mocks.load).toHaveBeenCalledTimes(1);
+    first.unmount();
+
+    render(<Harness />);
+    fireEvent.click(screen.getByText('我要開團'));
+    await screen.findByText('選擇活動類型');
+    expect(mocks.load).toHaveBeenCalledTimes(1);
+  });
+
+  it('快取超過 5 分鐘就重讀', async () => {
+    const base = Date.now();
+    const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(base);
+    const first = render(<Harness />);
+    fireEvent.click(screen.getByText('我要開團'));
+    await screen.findByText('選擇活動類型');
+    first.unmount();
+    nowSpy.mockReturnValue(base + 5 * 60 * 1000 + 1);
+    render(<Harness />);
+    fireEvent.click(screen.getByText('我要開團'));
+    await screen.findByText('選擇活動類型');
+    expect(mocks.load).toHaveBeenCalledTimes(2);
+  });
+
+  it('換 uid 不沿用別人的快取', async () => {
+    const first = render(<Harness />);
+    fireEvent.click(screen.getByText('我要開團'));
+    await screen.findByText('選擇活動類型');
+    first.unmount();
+    mocks.load.mockResolvedValue({ ...complete, uid: 'u2', _docId: 'u2' });
+    render(<Harness value={{ ...viewer, uid: 'u2' }} />);
+    fireEvent.click(screen.getByText('我要開團'));
+    await screen.findByText('選擇活動類型');
+    expect(mocks.load).toHaveBeenLastCalledWith('u2');
+    expect(mocks.load).toHaveBeenCalledTimes(2);
+  });
+
+  it('未完成的個人資料不快取：下次掛載重讀（可能剛在個人頁補完）', async () => {
+    mocks.load.mockResolvedValue({ ...complete, gender: '' });
+    const first = render(<Harness />);
+    fireEvent.click(screen.getByText('我要開團'));
+    await screen.findByText('儲存個人資料');
+    const calls = mocks.load.mock.calls.length;
+    first.unmount();
+    mocks.load.mockResolvedValue(complete);
+    render(<Harness />);
+    fireEvent.click(screen.getByText('我要開團'));
+    await screen.findByText('選擇活動類型');
+    expect(mocks.load.mock.calls.length).toBe(calls + 1);
+  });
+
+  it('資料卡存檔後 force 重讀並覆寫快取：之後回首頁用新資料、不再讀', async () => {
+    mocks.load.mockResolvedValueOnce({ ...complete, gender: '' });
+    const first = render(<Harness />);
+    fireEvent.click(screen.getByText('我要開團'));
+    fireEvent.click(await screen.findByText('儲存個人資料'));
+    await waitFor(() => {
+      expect(screen.getByText('我要開團').getAttribute('aria-disabled')).toBe('false');
+    });
+    const calls = mocks.load.mock.calls.length;
+    first.unmount();
+    render(<Harness />);
+    fireEvent.click(screen.getByText('我要開團'));
+    await screen.findByText('選擇活動類型');
+    expect(mocks.load.mock.calls.length).toBe(calls);
+  });
+
+  it('不能開團的人不預讀（不讀 users/{uid}、不下載 editors）', async () => {
+    vi.useFakeTimers();
+    mocks.allowed = false;
+    render(<Harness />);
+    await act(async () => { vi.advanceTimersByTime(2000); });
+    expect(mocks.load).not.toHaveBeenCalled();
+  });
+
+  it('能開團的人：預讀排在空閒時間（requestIdleCallback，timeout 1500），空閒前不讀', async () => {
+    const callbacks: Array<() => void> = [];
+    const ric = vi.fn((cb: () => void) => { callbacks.push(cb); return callbacks.length; });
+    Object.assign(window, { requestIdleCallback: ric, cancelIdleCallback: vi.fn() });
+    render(<Harness />);
+    expect(ric).toHaveBeenCalledTimes(1);
+    expect(ric.mock.calls[0]?.[1]).toEqual({ timeout: 1500 });
+    expect(mocks.load).not.toHaveBeenCalled();
+    await act(async () => { callbacks[0]?.(); });
+    await waitFor(() => expect(mocks.load).toHaveBeenCalledTimes(1));
+  });
+
+  it('不能開團的人：不排空閒預讀', () => {
+    const ric = vi.fn(() => 1);
+    Object.assign(window, { requestIdleCallback: ric, cancelIdleCallback: vi.fn() });
+    mocks.allowed = false;
+    render(<Harness />);
+    expect(ric).not.toHaveBeenCalled();
+  });
+
+  it('卸載時取消還沒執行的空閒預讀', () => {
+    const ric = vi.fn(() => 7);
+    const cic = vi.fn();
+    Object.assign(window, { requestIdleCallback: ric, cancelIdleCallback: cic });
+    const view = render(<Harness />);
+    view.unmount();
+    expect(cic).toHaveBeenCalledWith(7);
+    expect(mocks.load).not.toHaveBeenCalled();
+  });
+
+  it('onClick 回傳是否開出下一步：開出類型選擇為 true；資料未完成開資料卡為 false', async () => {
+    let entryRef: ReturnType<typeof useCreateEventEntry> | null = null;
+    function Probe() {
+      const entry = useCreateEventEntry(viewer);
+      entryRef = entry;
+      return <>{entry.overlays}</>;
+    }
+    const first = render(<Probe />);
+    let opened = false;
+    await act(async () => { opened = await entryRef!.onClick(); });
+    expect(opened).toBe(true);
+    first.unmount();
+    _resetCreateEntryProfileCacheForTest();
+    mocks.load.mockResolvedValue({ ...complete, gender: '' });
+    render(<Probe />);
+    await act(async () => { opened = await entryRef!.onClick(); });
+    expect(opened).toBe(false);
   });
 });
