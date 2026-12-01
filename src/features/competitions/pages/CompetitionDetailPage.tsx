@@ -60,6 +60,7 @@ import { StatusTag, type StatusKind } from '../ui/status-tag';
 import { CpCard, CpFrame, CpI18nPending, CpRow, AlertIcon, NextIcon } from '../ui/shell';
 import { MoreMenu, type MoreMenuItem } from '../ui/more-menu';
 import { TeamCrest } from '../ui/TeamCrest';
+import { HostProgress, hostProgressNeedsStaff, hostProgressOf, hostProgressShown } from '../ui/host-progress';
 
 const REPORTS: ReportReason[] = ['impersonation', 'fake', 'inappropriate', 'privacy', 'other'];
 
@@ -278,6 +279,10 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
   const pageCid = useRef(cid);
   pageCid.current = cid;
   const now = env.now ?? Date.now();
+  // 主辦卡進度列記分員那項另讀的資料；記住是哪一場賽事讀的，換賽事時不沿用（Opus 審 P2-1）
+  const [progressData, setProgressData] = useState<{
+    cid: string; staff: StaffAssignment[] | null; matches: SummaryEntry[] | null;
+  } | null>(null);
   const clubs = representativeClubs(env.actor);
   const mineClubKey = clubs.map((club) => club.id).join('\0');
   // 只有招募中畫組別卡隊伍清單；其他階段不多讀。
@@ -516,6 +521,51 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
     });
   }
 
+  // 主辦卡進度列（籤位模型 S0）：記分員那項要另讀 staff 清單與全部摘要片（顧問 §3.1114 採 B，用目前場次 id 精確比對）。
+  // hook 要在下面的提早 return 之前，所以先用 bundle 算主辦判斷（與下面 hostOps 同一個 canHostOrCo）；
+  // 非主辦、開賽後、刪除中、載入失敗、沒有賽程一律不讀。
+  const progressDoc = loadState === 'ready' ? bundle?.competition ?? null : null;
+  const progressNeedsStaff = progressDoc != null && progressDoc.deletingAt == null && hostProgressNeedsStaff({
+    canHost: canHostOrCo({
+      staffRoles: bundle?.staff?.roles ?? [],
+      hostType: progressDoc.hostType,
+      hostTeamId: progressDoc.hostTeamId,
+      repClubIds: clubs.map((club) => club.id),
+      isAdmin: isCpAdmin(env.actor.role),
+    }),
+    phase: competitionPhase(progressDoc, now),
+    divisions: bundle?.divisions ?? [],
+  });
+  useEffect(() => {
+    if (!progressNeedsStaff) return undefined;
+    let alive = true;
+    const requested = cid;
+    void (async () => {
+      // 兩邊各自讀；讀不到（離線、權限）就是 null＝這項未完成，不擋畫面
+      const [staff, matches] = await Promise.all([
+        env.repo.listStaff(requested).catch(() => null),
+        progressMatches(requested).catch(() => null),
+      ]);
+      if (alive) setProgressData({ cid: requested, staff, matches });
+    })();
+    return () => { alive = false; };
+    // progressMatches 只讀 ref 與 env，不必列入（跟著 cid／env.repo 變）
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [progressNeedsStaff, cid, env.repo]);
+
+  /** 全部賽程的摘要：頁面讀過（「全部賽程」）就共用 fullCache，不重讀；這裡讀到的也放進 fullCache，之後按「全部賽程」不再讀。 */
+  async function progressMatches(requested: string): Promise<SummaryEntry[] | null> {
+    if (fullCache.current) return fullCache.current;
+    if (env.bundle && env.schedule) return [...env.schedule.summary];
+    if (fullInflight.current) {
+      await fullInflight.current;
+      if (fullCache.current) return fullCache.current;
+    }
+    const rows = await loadFullSchedule(env.repo, requested);
+    if (pageCid.current !== requested) return null;
+    fullCache.current = rows;
+    return rows;
+  }
   if (!cpDict.ct) return <CpI18nPending failed={cpDict.failed} retry={cpDict.retry} />;
   const competition = bundle?.competition ?? null;
   // 登入還在確認時先轉圈：主辦從深連結進來，uid 到之前會被拒，不先閃「不公開」。
@@ -564,6 +614,8 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
     now,
   });
   const phase: CompetitionPhase = competitionPhase(competition, now);
+  // 籤位模型 S0：進度列只在開賽前（招募／預熱，組別已讀）畫給主辦（顧問 §3.1111 D6）。
+  const progressShown = hostProgressShown({ canHost: hostOps, phase });
   const badge = phase === 'recruit' ? statusBadge(ct, competition, now) : phaseBadge(ct, competition, phase);
   const clock: ScheduleClock = competition.status === 'cancelled'
     ? 'cancelled'
@@ -881,6 +933,18 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
               </Button>
             ) : null}
           </div>
+          {progressShown ? (
+            <HostProgress
+              items={hostProgressOf({
+                competition,
+                divisions,
+                staff: progressData?.cid === cid ? progressData.staff : null,
+                matches: progressData?.cid === cid ? progressData.matches : null,
+                now,
+              })}
+              label={ct}
+            />
+          ) : null}
           {/* 依影響賽事範圍由廣到窄（站長 12-01）：編輯賽事 → 報隊管理 → 排賽程 → 賽程管理 → 指派記分員；
               延期或取消範圍最廣但屬危險操作，照慣例留最後（站長選定）。取代原本編輯賽事排在指派記分員之後。 */}
           {/* 編輯賽事：建賽精靈同一份表單（/competitions/new?edit=…，不另加路由） */}

@@ -804,6 +804,18 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 .d2-manage__k { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; padding: 4px 0 0; font-size: 12px; line-height: 16px; font-weight: 600; letter-spacing: .04em; color: var(--d2-text-2); }
 .d2-manage__k + * { border-top: 0; }
 .d2-manage__k .ui-button { min-inline-size: 0; margin: 0; padding: 0 12px; }
+/* 主辦卡進度列（籤位模型 S0，顧問 §3.1111）：標題列下一行，四項圓圈＋短字等距排開、不斷行；完成實心打勾、未完成空圈 */
+.d2-prog { display: flex; justify-content: space-between; gap: 6px; margin: 0; padding: 4px 0 14px; list-style: none; }
+.d2-prog > li { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 4px; font-size: 12px; line-height: 18px; font-weight: 600; white-space: nowrap; color: var(--d2-text-3); }
+.d2-prog > li.is-done { color: var(--d2-text-2); }
+.d2-prog__ico { flex: 0 0 auto; width: 18px; height: 18px; }
+.d2-prog__ico circle { fill: none; stroke: var(--d2-text-3); stroke-width: 1.5; }
+.d2-prog__ico--done circle { fill: var(--d2-accent); stroke: none; }
+.d2-prog__ico--done path { fill: none; stroke: var(--d2-accent-on); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.d2-manage__k + .d2-prog + * { border-top: 0; }
+.d2-manage > .d2-prog { min-height: 0; } /* 不吃 .d2-lines--48 的列高 48 */
+@media (max-width: 359px) { .d2-prog { display: grid; grid-template-columns: 1fr 1fr; row-gap: 6px; } } /* 320 寬一列放不下：改兩欄兩列，不擠、不重疊 */
+.d2-prog__sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 /* 卡片標題列（共用）：左標題、右邊這張卡自己的小鈕（外觀 32、點擊區 44，負外距不撐高標題列） */
 .d2-cardhead { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; }
 .d2-cardhead > .ui-button { flex: 0 0 auto; min-inline-size: 0; margin: -6px 0; padding: 0 12px; }
