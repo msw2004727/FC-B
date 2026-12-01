@@ -137,6 +137,40 @@ describe('賽事管理頁（站長 11-30 第 6 項）', () => {
     expect(hasCpManageHint(hostActor.uid)).toBe(true);
   });
 
+  it('讀到的根文件有讀取失敗（incomplete）時，一無所有也不清抽屜線索（審查 P3-3）', async () => {
+    setCpManageHint(hostActor.uid, true);
+    const src: ManageSource = {
+      first: async () => ({ items: [], more: false, incomplete: true }),
+      next: async () => ({ items: [], more: false }),
+    };
+    draw(hostActor, src);
+    expect(await screen.findByText('此分類沒有賽事')).toBeTruthy();
+    expect(hasCpManageHint(hostActor.uid)).toBe(true);
+  });
+
+  it('管理員已下架讀取失敗：顯示讀取失敗與重試（不是「此分類沒有賽事」），重試再查一次（審查 P3-1）', async () => {
+    let fail = true;
+    const calls: string[] = [];
+    const src: ManageSource = {
+      first: async () => ({ items: [row('v1', {}, 'admin')], more: false }),
+      next: async () => ({ items: [], more: false }),
+      firstHidden: async () => {
+        calls.push('firstHidden');
+        if (fail) throw new Error('unavailable');
+        return { items: [row('h1', { hidden: true, hiddenAt: NOW }, 'admin')], more: false };
+      },
+    };
+    draw(adminActor, src);
+    await waitFor(() => expect(card('v1')).not.toBeNull());
+    fireEvent.click(tab('已下架'));
+    expect(await screen.findByText('讀取失敗')).toBeTruthy();
+    expect(screen.queryByText('此分類沒有賽事')).toBeNull();
+    fail = false;
+    fireEvent.click(screen.getByRole('button', { name: '重試' }));
+    await waitFor(() => expect(card('h1')).not.toBeNull());
+    expect(calls).toEqual(['firstHidden', 'firstHidden']);
+  });
+
   it('讀取失敗：顯示讀取失敗與重試，不顯示錯誤原文；重試再讀第一頁', async () => {
     let fail = true;
     const src: ManageSource = {

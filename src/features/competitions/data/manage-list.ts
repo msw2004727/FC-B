@@ -34,6 +34,8 @@ export interface ManagePage {
   items: ManageItem[];
   /** 還有下一頁（任一來源還沒讀完）。 */
   more: boolean;
+  /** 有讀取失敗被略過的（根文件、俱樂部）：這時「一無所有」不可信，不清抽屜線索。 */
+  incomplete?: boolean;
 }
 
 /** 正式版：每個來源各自帶游標（manage-source.ts）；測試與 harness：記憶體假資料。 */

@@ -30,12 +30,16 @@ export interface ManageSourceInput {
 
 type Snap = { id: string; data(): Record<string, unknown> };
 
-/** 一條查詢串：started＝讀過第一頁；done＝最後一頁不滿，沒有下一頁。 */
+type PageRead = { snaps: readonly Snap[]; items: ManageItem[]; incomplete?: boolean };
+
+/** 一條查詢串：started＝讀過第一頁；done＝最後一頁不滿，沒有下一頁（或連續失敗 2 次放棄）。 */
 interface Stream {
   started: boolean;
   done: boolean;
   cursor: unknown;
-  read: (sdk: ManageSdk, db: unknown, after: unknown) => Promise<{ snaps: readonly Snap[]; items: ManageItem[] }>;
+  /** 連續失敗次數（只用在俱樂部串）。 */
+  fails: number;
+  read: (sdk: ManageSdk, db: unknown, after: unknown) => Promise<PageRead>;
   size: number;
 }
 
@@ -53,7 +57,7 @@ function compItems(snaps: readonly Snap[], via: ManageVia): ManageItem[] {
 }
 
 function stream(size: number, read: Stream['read']): Stream {
-  return { started: false, done: false, cursor: null, read, size };
+  return { started: false, done: false, cursor: null, fails: 0, read, size };
 }
 
 /** 重讀第一頁（重試）前歸零，避免上次失敗時已前進的游標跳過一頁。 */
@@ -61,6 +65,7 @@ function reset(s: Stream): void {
   s.started = false;
   s.done = false;
   s.cursor = null;
+  s.fails = 0;
 }
 
 export function createManageSource(input: ManageSourceInput, deps: ManageSourceDeps): ManageSource {
@@ -69,12 +74,22 @@ export function createManageSource(input: ManageSourceInput, deps: ManageSourceD
     return { db, sdk };
   }
 
-  async function pull(s: Stream): Promise<ManageItem[]> {
+  /** 只讀、不動游標；全部來源都決定好之後才由 commit 寫回（審查 P2-1：部分失敗不得跳頁）。 */
+  async function fetchPage(s: Stream): Promise<PageRead> {
     const { db, sdk } = await ready();
-    const { snaps, items } = await s.read(sdk, db, s.started ? s.cursor : null);
+    return s.read(sdk, db, s.started ? s.cursor : null);
+  }
+
+  function commit(s: Stream, snaps: readonly Snap[]): void {
     s.started = true;
+    s.fails = 0;
     if (snaps.length > 0) s.cursor = snaps[snaps.length - 1];
     if (snaps.length < s.size) s.done = true;
+  }
+
+  async function pull(s: Stream): Promise<ManageItem[]> {
+    const { snaps, items } = await fetchPage(s);
+    commit(s, snaps);
     return items;
   }
 
@@ -117,16 +132,18 @@ export function createManageSource(input: ManageSourceInput, deps: ManageSourceD
       .map((d) => mineFromDoc(d.id, d.data() ?? {}))
       .filter((row): row is NonNullable<typeof row> => row != null);
     // 每筆讀根文件（平行）。單筆讀不到（已刪、權限）就略過，不讓整頁失敗。
+    let incomplete = false;
     const docs = await Promise.all(rows.map(async (row): Promise<ManageItem | null> => {
       try {
         const doc = await deps.getCompetition(row.cid);
         return doc ? { doc, via: row.roles.includes('host') ? 'host' : 'coHost' } : null;
       } catch {
+        incomplete = true;
         return null;
       }
     }));
     const items = docs.filter((item): item is ManageItem => item != null);
-    return { snaps: snap.docs, items };
+    return { snaps: snap.docs, items, incomplete };
   });
   const clubs = input.repClubs.filter((club) => isSafeId(club.id)).map((club) => stream(MANAGE_PAGE.club, async (sdk, db, after) => {
     const clauses: unknown[] = [sdk.where('hostTeamId', '==', club.id)];
@@ -143,20 +160,29 @@ export function createManageSource(input: ManageSourceInput, deps: ManageSourceD
   };
 
   // 首屏：cpMine＋第一家俱樂部。之後每次「查看更多」：每條還沒讀完（或還沒開始）的串各讀一頁。
-  // cpMine 失敗才讓整頁失敗（主要來源）；俱樂部單家失敗略過、標成讀完，不擋其他。
+  // 先全部讀完再一起寫回游標（審查 P2-1）：cpMine 失敗＝整頁失敗、任何串的游標都不動，重試不跳頁；
+  // 俱樂部單家失敗：這頁略過、游標不動，下次「查看更多」重讀；連續失敗 2 次才放棄（例如已不是代表、Rules 拒絕）。
   async function step(list: readonly Stream[]): Promise<ManagePage> {
-    const results = await Promise.all(list.map(async (s) => {
-      if (s.done) return [] as ManageItem[];
-      if (s === mine) return pull(s);
-      try {
-        return await pull(s);
-      } catch {
-        s.started = true;
-        s.done = true;
-        return [] as ManageItem[];
+    const live = list.filter((s) => !s.done);
+    const results = await Promise.allSettled(live.map((s) => fetchPage(s)));
+    const mineAt = live.indexOf(mine);
+    const mineRes = mineAt >= 0 ? results[mineAt] : undefined;
+    if (mineRes && mineRes.status === 'rejected') throw mineRes.reason;
+    const items: ManageItem[] = [];
+    let incomplete = false;
+    results.forEach((res, i) => {
+      const s = live[i]!;
+      if (res.status === 'fulfilled') {
+        commit(s, res.value.snaps);
+        items.push(...res.value.items);
+        if (res.value.incomplete) incomplete = true;
+        return;
       }
-    }));
-    return { items: results.flat(), more: pending(streams) };
+      incomplete = true;
+      s.fails += 1;
+      if (s.fails >= 2) s.done = true;
+    });
+    return { items, more: pending(streams), ...(incomplete ? { incomplete } : {}) };
   }
 
   return {

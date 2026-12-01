@@ -149,7 +149,7 @@ describe('賽事管理分頁查詢（站長 11-30 第 6 項，首屏 ≤30 讀�
     expect(p2.more).toBe(false);
   });
 
-  it('俱樂部單家讀取失敗略過、不擋整頁；cpMine 失敗才整頁失敗，重試從第一頁重讀', async () => {
+  it('俱樂部單家讀取失敗略過、不擋整頁（第二次失敗才放棄）；cpMine 失敗才整頁失敗，重試從第一頁重讀', async () => {
     const fake = fakeSdk({ competitions: comps(2, 'a', () => ({ hostTeamId: 'club_a' })) });
     let failMine = true;
     const sdk: ManageSdk = {
@@ -168,7 +168,69 @@ describe('賽事管理分頁查詢（站長 11-30 第 6 項，首屏 ≤30 讀�
     await expect(source.first()).rejects.toThrow('unavailable');
     failMine = false;
     const page = await source.first();
-    expect(page).toEqual({ items: [], more: false });
+    expect(page).toEqual({ items: [], more: true, incomplete: true });
+    expect(await source.next()).toEqual({ items: [], more: false, incomplete: true });
+  });
+
+  it('查看更多部分失敗不跳頁（審查 P2-1）：cpMine 失敗＝整頁失敗、俱樂部游標不動，重試讀回同一頁', async () => {
+    const mineRows: Row[] = Array.from({ length: 12 }, (_, i) => ({ id: `m${String(i).padStart(2, '0')}`, data: { cid: `m${i}`, roles: ['host'], host: true } }));
+    const fake = fakeSdk({ 'cpMine/U1/items': mineRows, competitions: comps(12, 'a', () => ({ hostTeamId: 'club_a' })) });
+    let failMine = false;
+    const sdk: ManageSdk = {
+      ...fake.sdk,
+      getDocs: async (q) => {
+        if ((q as { path: string }).path.startsWith('cpMine/') && failMine) throw new Error('unavailable');
+        return fake.sdk.getDocs(q);
+      },
+    };
+    const source = createManageSource(
+      { uid: 'U1', admin: false, repClubs: [{ id: 'club_a', name: 'A' }], clubPublicOnly: true },
+      { getDb: async () => ({}), loadSdk: async () => sdk, getCompetition: async () => null },
+    );
+    const p1 = await source.first();
+    expect(p1.items.map((i) => i.doc.id)).toEqual(['a00', 'a01', 'a02', 'a03', 'a04']);
+    failMine = true;
+    await expect(source.next()).rejects.toThrow('unavailable');
+    failMine = false;
+    const p2 = await source.next();
+    expect(p2.items.map((i) => i.doc.id)).toEqual(['a05', 'a06', 'a07', 'a08', 'a09']);
+  });
+
+  it('俱樂部單家失敗：這頁略過、游標不動、標 incomplete，下次重讀同一頁；連續失敗 2 次才放棄', async () => {
+    const fake = fakeSdk({ competitions: comps(12, 'a', () => ({ hostTeamId: 'club_a' })) });
+    let failClub = 0;
+    const sdk: ManageSdk = {
+      ...fake.sdk,
+      getDocs: async (q) => {
+        if ((q as { path: string }).path === 'competitions' && failClub > 0) {
+          failClub -= 1;
+          throw new Error('unavailable');
+        }
+        return fake.sdk.getDocs(q);
+      },
+    };
+    const source = createManageSource(
+      { uid: 'U1', admin: false, repClubs: [{ id: 'club_a', name: 'A' }], clubPublicOnly: true },
+      { getDb: async () => ({}), loadSdk: async () => sdk, getCompetition: async () => null },
+    );
+    await source.first();
+    failClub = 1;
+    const miss = await source.next();
+    expect(miss).toEqual({ items: [], more: true, incomplete: true });
+    const again = await source.next();
+    expect(again.items.map((i) => i.doc.id)).toEqual(['a05', 'a06', 'a07', 'a08', 'a09']);
+    failClub = 2;
+    expect((await source.next()).more).toBe(true);
+    const gaveUp = await source.next();
+    expect(gaveUp).toEqual({ items: [], more: false, incomplete: true });
+  });
+
+  it('根文件讀失敗被略過時標 incomplete（頁面據此不清抽屜線索）', async () => {
+    const { source } = setup({
+      'cpMine/U1/items': [{ id: 'x', data: { cid: 'x', roles: ['host'], host: true } }],
+      competitions: [comp('x')],
+    }, { uid: 'U1', admin: false, repClubs: [], clubPublicOnly: true }, ['x']);
+    expect(await source.first()).toEqual({ items: [], more: false, incomplete: true });
   });
 
   it('沒有安全的 uid：不查 cpMine', async () => {

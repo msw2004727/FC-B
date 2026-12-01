@@ -124,6 +124,9 @@ function ManageBody({ ct, actor, actions, repo, source, now, initialTab }: BodyP
   const [error, setError] = useState(false);
   const [hiddenItems, setHiddenItems] = useState<ManageItem[] | null>(null);
   const [hiddenMore, setHiddenMore] = useState(false);
+  const [hiddenError, setHiddenError] = useState(false);
+  // 世代：換了來源（代表俱樂部晚到等）後，舊來源晚回來的結果不得蓋掉新的（審查 P3-2）。
+  const gen = useRef(0);
   const [del, setDel] = useState<CompetitionDoc | null>(null);
   const lock = useRef(false);
   const tabsRef = useRef<HTMLDivElement>(null);
@@ -140,59 +143,80 @@ function ManageBody({ ct, actor, actions, repo, source, now, initialTab }: BodyP
   });
 
   async function loadFirst(): Promise<void> {
+    const my = gen.current;
     setLoading(true);
     setError(false);
     try {
       const page = await source.first();
+      if (my !== gen.current) return;
       setItems(page.items);
       setMore(page.more);
-      // 非管理員讀完一無所有：抽屜線索拿掉（沒在主辦了）。管理員不看線索。
-      if (!admin && page.items.length === 0 && !page.more) setCpManageHint(actor.uid, false);
+      // 非管理員讀完一無所有（而且沒有讀失敗被略過的）：抽屜線索拿掉（沒在主辦了）。管理員不看線索。
+      if (!admin && page.items.length === 0 && !page.more && !page.incomplete) setCpManageHint(actor.uid, false);
     } catch {
-      setError(true);
+      if (my === gen.current) setError(true);
     } finally {
-      setLoading(false);
+      if (my === gen.current) setLoading(false);
     }
   }
 
   useEffect(() => {
+    // 換來源：已下架清單也作廢。進頁讀一次；不監聽。
+    gen.current += 1;
+    setHiddenItems(null);
+    setHiddenMore(false);
+    setHiddenError(false);
     void loadFirst();
-    // 進頁讀一次；不監聽。
+    return () => {
+      gen.current += 1;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [source]);
 
-  // 管理員第一次切到「已下架」才另查（下架的散在全部清單各頁，不能只靠已讀到的）。
+  // 管理員第一次切到「已下架」才另查（下架的散在全部清單各頁，不能只靠已讀到的）。失敗顯示讀取失敗＋重試（審查 P3-1）。
   const adminHidden = admin && tab === 'hidden' && !!source.firstHidden;
   useEffect(() => {
-    if (!adminHidden || hiddenItems) return;
+    if (!adminHidden || hiddenItems || hiddenError) return undefined;
     let alive = true;
-    void source.firstHidden!().then(
-      (page) => { if (alive) { setHiddenItems(page.items); setHiddenMore(page.more); } },
-      () => { if (alive) setHiddenItems([]); },
-    );
-    return () => { alive = false; };
-  }, [adminHidden, hiddenItems, source]);
+    void (async () => {
+      try {
+        const page = await source.firstHidden!();
+        if (!alive) return;
+        setHiddenItems(page.items);
+        setHiddenMore(page.more);
+      } catch {
+        if (alive) setHiddenError(true);
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [adminHidden, hiddenItems, hiddenError, source]);
 
   const pool = adminHidden ? (hiddenItems ?? []) : items;
   const rows = useMemo(() => sortManage(pool, tab, now), [pool, tab, now]);
   const poolMore = adminHidden ? hiddenMore : more;
-  const poolLoading = adminHidden ? hiddenItems == null : loading;
+  const poolLoading = adminHidden ? hiddenItems == null && !hiddenError : loading;
+  const poolError = adminHidden ? hiddenError : error && items.length === 0;
 
   async function loadMore(): Promise<void> {
     if (loadingMore) return;
+    const my = gen.current;
     setLoadingMore(true);
     try {
       if (adminHidden && source.nextHidden) {
         const page = await source.nextHidden();
+        if (my !== gen.current) return;
         setHiddenItems((prev) => [...(prev ?? []), ...page.items]);
         setHiddenMore(page.more);
       } else {
         const page = await source.next();
+        if (my !== gen.current) return;
         setItems((prev) => [...prev, ...page.items]);
         setMore(page.more);
       }
     } catch {
-      toast.show({ message: ct('cpm.moreFailed'), tone: 'error' });
+      if (my === gen.current) toast.show({ message: ct('cpm.moreFailed'), tone: 'error' });
     } finally {
       setLoadingMore(false);
     }
@@ -260,10 +284,10 @@ function ManageBody({ ct, actor, actions, repo, source, now, initialTab }: BodyP
             <div aria-busy="true">
               <div class="reg-loading" role="status" style="white-space:nowrap">{ct('cpm.loading')}</div>
             </div>
-          ) : error && items.length === 0 && !adminHidden ? (
+          ) : poolError ? (
             <div role="alert" style="padding:1rem;font-size:.82rem;color:var(--text-muted);text-align:center">
               <div>{ct('loadFailed')}</div>
-              <button type="button" class="outline-btn" style="margin-top:.65rem" onClick={() => void loadFirst()}>{ct('retry')}</button>
+              <button type="button" class="outline-btn" style="margin-top:.65rem" onClick={() => (adminHidden ? setHiddenError(false) : void loadFirst())}>{ct('retry')}</button>
             </div>
           ) : rows.length === 0 ? (
             <>
