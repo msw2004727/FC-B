@@ -9,6 +9,7 @@ import { toast } from '@/ui/Toast';
 import { batchCells, batchCount, devicePushOn, favPool, loadSportRank, orderedSports } from './data';
 import { saveSportPrefs, SportPrefsCallError, type SaveSportPrefsResult } from './callables';
 import { sportName, useSportPrefsT } from './i18n';
+import { usePageSwipe } from './use-page-swipe';
 import './sport-prefs.css';
 
 function Check(): JSX.Element {
@@ -98,7 +99,13 @@ export function SportPrefsModal({ owned, onClose, onSaved, onSeen }: SportPrefsM
     setPicked((p) => (p.includes(k) ? p.filter((x) => x !== k) : [...p, k]));
   };
 
+  const swipe = usePageSwipe(batch, pages, (next) => {
+    dirtyRef.current = true;
+    setBatch(next);
+  });
+
   const onMore = (): void => {
+    if (swipe.busy()) return;
     dirtyRef.current = true;
     setBatch((b) => (b + 1) % pages);
   };
@@ -158,6 +165,7 @@ export function SportPrefsModal({ owned, onClose, onSaved, onSeen }: SportPrefsM
         {step === 'pick' ? (
           <>
             <div class="modal-body spf-body">
+              <div class="spf-pager" ref={swipe.ref} {...swipe.props}>
               <div class="spf-grid" role="group" aria-label={t('group')}>
                 {cells.map((s, i) => {
                   if (!s) return <span key={`e${i}`} class="spf-tile is-empty" aria-hidden="true" />;
@@ -177,6 +185,7 @@ export function SportPrefsModal({ owned, onClose, onSaved, onSeen }: SportPrefsM
                     </button>
                   );
                 })}
+              </div>
               </div>
               <div class="spf-dots" aria-label={t('batch', { n: batch + 1, total: pages })}>
                 {Array.from({ length: pages }, (_, i) => <span key={i} class={i === batch ? 'on' : undefined} />)}

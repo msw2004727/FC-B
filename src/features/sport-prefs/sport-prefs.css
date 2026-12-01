@@ -122,3 +122,7 @@ body.sport-prefs-open .pwa-install-fab,
 body.sport-prefs-open .pwa-install-fab-hint,
 body.sport-prefs-open .contact-owner-fab,
 body.sport-prefs-open .contact-owner-fab-hint { display: none !important; }
+/* 左右滑換頁（站長 12-01）：外框裁掉滑出去的九宮格（四周留 4px 不切到外框線）；pan-y 讓上下捲動照常交給瀏覽器，左右才由程式接手 */
+#sport-prefs-modal .spf-pager { overflow: hidden; padding: 4px; margin: -4px; touch-action: pan-y; -webkit-user-select: none; user-select: none; }
+/* 自訂圖片圖示：滑鼠從圖片開始拖不要觸發原生圖片拖放（會讓左右滑失效） */
+#sport-prefs-modal .spf-pager img { -webkit-user-drag: none; pointer-events: none; }
