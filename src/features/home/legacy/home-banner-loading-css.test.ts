@@ -42,8 +42,24 @@ describe('首頁橫幅載入中樣式（站長 12-01）', () => {
     }
   });
 
-  it('開團鈕內的轉圈疊在金框與藍底（::before／::after，z-index 1、2）之上', () => {
-    const rules = rulesFor('home.css', '.legacy-ui .home-create-event-btn .busy-spinner');
-    expect(rules.some((d) => d['z-index'] === '3')).toBe(true);
+  it('開團鈕內的轉圈（直接子層 span）疊在金框與藍底（::before／::after，z-index 1、2）之上', () => {
+    const path = resolve(process.cwd(), 'src/features/events/legacy/activity.css');
+    const root = postcss([legacyCssScope()]).process(readFileSync(path, 'utf8'), { from: path }).sync().root;
+    let zIndex: string | undefined;
+    root.walkRules((rule: Rule) => {
+      if (!rule.selectors.includes('.legacy-ui .home-create-event-btn > span')) return;
+      rule.walkDecls('z-index', (d) => { zIndex = d.value; });
+    });
+    expect(zIndex).toBe('3');
+  });
+
+  it('下一場卡片的轉圈不被按鈕文字的 overflow:hidden 裁掉', () => {
+    const rules = rulesFor('home.css', '.legacy-ui .home-next-outline .busy-spinner');
+    expect(rules.some((d) => d.overflow === 'visible')).toBe(true);
+  });
+
+  it('.banner-slide 的轉場不再帶已無作用的 opacity', () => {
+    const rules = rulesFor('home.css', '.legacy-ui .banner-slide');
+    for (const decls of rules) expect(decls.transition ?? '').not.toContain('opacity');
   });
 });

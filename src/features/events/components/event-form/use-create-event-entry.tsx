@@ -67,7 +67,7 @@ function scheduleIdle(run: () => void): () => void {
 export interface CreateEventEntry {
   canCreate: boolean;
   profileLocked: boolean;
-  /** 按下後到開出下一步之前為 true（按鈕顯示轉圈、aria-busy）。 */
+  /** 按下後到開出下一步之前為 true（按鈕顯示轉圈、aria-busy）。目前只有首頁的按鈕顯示；其他頁連點仍由 clickBusy 擋。 */
   busy: boolean;
   buttonProps: {
     lockedClass: string;

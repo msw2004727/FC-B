@@ -503,7 +503,7 @@ describe('useCreateEventEntry 首頁診斷定案（站長 12-01：按下轉圈�
 
   it('能開團的人：預讀排在空閒時間（requestIdleCallback，timeout 1500），空閒前不讀', async () => {
     const callbacks: Array<() => void> = [];
-    const ric = vi.fn((cb: () => void) => { callbacks.push(cb); return callbacks.length; });
+    const ric = vi.fn((cb: () => void, _opts?: { timeout: number }) => { callbacks.push(cb); return callbacks.length; });
     Object.assign(window, { requestIdleCallback: ric, cancelIdleCallback: vi.fn() });
     render(<Harness />);
     expect(ric).toHaveBeenCalledTimes(1);
@@ -511,6 +511,28 @@ describe('useCreateEventEntry 首頁診斷定案（站長 12-01：按下轉圈�
     expect(mocks.load).not.toHaveBeenCalled();
     await act(async () => { callbacks[0]?.(); });
     await waitFor(() => expect(mocks.load).toHaveBeenCalledTimes(1));
+  });
+
+  it('沒有 requestIdleCallback（iOS Safari／LINE）：掛載後 300ms 才預讀', async () => {
+    vi.useFakeTimers();
+    render(<Harness />);
+    await act(async () => { vi.advanceTimersByTime(299); });
+    expect(mocks.load).not.toHaveBeenCalled();
+    await act(async () => { vi.advanceTimersByTime(1); });
+    // 到時間後預讀先動態 import profile-model／editors 才讀；換回真計時器等它完成。
+    vi.useRealTimers();
+    await waitFor(() => expect(mocks.load).toHaveBeenCalledTimes(1));
+  });
+
+  it('讀取中切換帳號：busy 解除，不會卡住', async () => {
+    mocks.load.mockImplementation((uid) => uid === 'u1'
+      ? new Promise(() => undefined)
+      : Promise.resolve({ ...complete, uid, _docId: uid }));
+    const view = render(<Harness />);
+    fireEvent.click(screen.getByText('我要開團'));
+    await waitFor(() => expect(screen.getByText('我要開團').getAttribute('aria-busy')).toBe('true'));
+    view.rerender(<Harness value={{ ...viewer, uid: 'u2' }} />);
+    await waitFor(() => expect(screen.getByText('我要開團').getAttribute('aria-busy')).toBeNull());
   });
 
   it('不能開團的人：不排空閒預讀', () => {
