@@ -14,6 +14,7 @@ import type { ActionRingControl } from '@/ui/action-ring';
 import { appConfirm } from '@/ui/AppConfirm';
 import { EmptyState } from '@/ui/EmptyState';
 import { toast } from '@/ui/Toast';
+import { BusySpinner } from '@/ui/BusySpinner';
 import { EventFormModal } from '../components/EventFormModal';
 import { ExternalEventEditModal } from '../components/ExternalEventEditModal';
 import { useCreateEventEntry } from '../components/event-form/use-create-event-entry';
@@ -581,9 +582,17 @@ export default function MyActivitiesPage(): JSX.Element {
             data-profile-incomplete={createEntry.buttonProps['data-profile-incomplete']}
             title={createEntry.buttonProps.title}
             data-i18n="＋ 新增"
+            aria-busy={createEntry.busy ? 'true' : undefined}
             onClick={createEntry.onClick}
           >
-            {lt('＋ 新增', '＋ 新增')}
+            {/* 按下後讀個人資料中：開頭的「＋」換成轉圈（站長 12-01，與首頁同做法；取代原本固定「＋」、按下沒回饋）。
+                「＋」在譯文裡，各語系都去掉開頭的 ＋／+ 再接轉圈。 */}
+            {createEntry.busy ? (
+              <>
+                <BusySpinner class="busy-spinner--gap" />
+                {lt('＋ 新增', '＋ 新增').replace(/^[＋+]\s*/, '')}
+              </>
+            ) : lt('＋ 新增', '＋ 新增')}
           </button>
         </div>
 
