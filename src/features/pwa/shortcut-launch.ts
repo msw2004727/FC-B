@@ -8,7 +8,7 @@ export const SHORTCUT_PARAM_VALUE = 'shortcut';
 export const SHORTCUT_STORE_KEY = 'fcb:shortcut:v1';
 
 export interface ShortcutStore {
-  /** 首頁卡片按 × 的時間；有值就不再顯示。 */
+  /** 首頁卡片按 × 的時間；30 天內不再顯示。 */
   dismissedAt?: number;
   /** 最近一次從捷徑開啟的時間。 */
   launchedAt?: number;

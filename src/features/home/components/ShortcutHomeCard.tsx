@@ -1,5 +1,5 @@
 // 首頁頂部「加到手機桌面」卡片（延後 chunk）：站長 12-01 看預覽選 4B。
-// 出現條件：LINE MINI App 內、可加到桌面（isApiAvailable）、沒按過 ×、30 天內沒從捷徑開過。
+// 出現條件：LINE MINI App 內、可加到桌面（isApiAvailable）、30 天內沒按過 ×、30 天內沒從捷徑開過。
 import './shortcut-home-card.css';
 import type { JSX } from 'preact';
 import { useT } from '@/i18n/i18n';

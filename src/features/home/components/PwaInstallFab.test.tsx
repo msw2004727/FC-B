@@ -4,6 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render } from '@testing-library/preact';
 import { LocationProvider } from 'preact-iso';
 import { setLocale } from '@/i18n/i18n';
+
+// 站長 12-01：LINE MINI App 內能加到桌面時隱藏浮球。預設「不能加入」，其他測試行為不變。
+const shortcut = vi.hoisted(() => ({ can: vi.fn(async () => false) }));
+vi.mock('@/features/pwa/shortcut', () => ({ canCreateShortcut: () => shortcut.can() }));
 import { WEB_PUSH_STORE_KEY } from '@/features/profile/web-push/store';
 import { _setDeferredInstallPromptForTest, type BeforeInstallPromptEvent } from '@/features/pwa/pwa-install';
 import {
@@ -24,6 +28,7 @@ const LINE_IOS = 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWe
 const ANDROID = 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Mobile Safari/537.36';
 const IPAD_MAC = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Safari/605.1.15';
 const DESKTOP = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36';
+const MINI_APP = 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Safari Line/26.1.0 LIFF';
 
 const css = (name: string): string => readFileSync(join(process.cwd(), 'src/features/home/components', name), 'utf8');
 
@@ -51,6 +56,7 @@ function fakeInstallEvent(outcome: 'accepted' | 'dismissed' = 'dismissed'): Befo
 
 beforeEach(async () => {
   await setLocale('zh-TW');
+  shortcut.can.mockReset().mockResolvedValue(false);
   localStorage.clear();
   _setDeferredInstallPromptForTest(null);
   stubMatchMedia({});
@@ -157,6 +163,55 @@ describe('whenPwaFabShouldShow', () => {
     window.dispatchEvent(new Event('beforeinstallprompt'));
     expect(onShow2).not.toHaveBeenCalled();
     stop();
+  });
+
+  it('LINE MINI App 內能加到桌面：不顯示浮球', async () => {
+    stubUa(MINI_APP);
+    shortcut.can.mockResolvedValue(true);
+    const onShow = vi.fn();
+    whenPwaFabShouldShow(onShow);
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    expect(shortcut.can).toHaveBeenCalledTimes(1);
+    expect(onShow).not.toHaveBeenCalled();
+  });
+
+  it('LINE MINI App 內不能加到桌面（未認證）：判斷完照舊顯示浮球', async () => {
+    stubUa(MINI_APP);
+    const onShow = vi.fn();
+    whenPwaFabShouldShow(onShow);
+    expect(onShow).not.toHaveBeenCalled();
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    expect(onShow).toHaveBeenCalledTimes(1);
+  });
+
+  it('LINE MINI App 內判斷還沒回來就收尾：之後不顯示', async () => {
+    stubUa(MINI_APP);
+    let resolve!: (v: boolean) => void;
+    shortcut.can.mockReturnValue(new Promise<boolean>((r) => { resolve = r; }));
+    const onShow = vi.fn();
+    const stop = whenPwaFabShouldShow(onShow);
+    stop();
+    await act(async () => { resolve(false); await Promise.resolve(); await Promise.resolve(); });
+    expect(onShow).not.toHaveBeenCalled();
+  });
+
+  it('LINE 聊天室內建瀏覽器、一般手機瀏覽器：照舊立即顯示，不判斷能否加到桌面', () => {
+    for (const ua of [LINE_IOS, IPHONE]) {
+      stubUa(ua);
+      const onShow = vi.fn();
+      whenPwaFabShouldShow(onShow);
+      expect(onShow).toHaveBeenCalledTimes(1);
+    }
+    expect(shortcut.can).not.toHaveBeenCalled();
+  });
+
+  it('從主畫面 App（PWA）開啟：照舊立即顯示', () => {
+    stubUa(IPHONE, 5);
+    stubMatchMedia({ '(display-mode: standalone)': true });
+    const onShow = vi.fn();
+    whenPwaFabShouldShow(onShow);
+    expect(onShow).toHaveBeenCalledTimes(1);
+    expect(shortcut.can).not.toHaveBeenCalled();
   });
 
   it('電腦版已攔到安裝事件就立即顯示', () => {

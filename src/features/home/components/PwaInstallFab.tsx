@@ -13,6 +13,8 @@ import {
   isStandalonePwa,
 } from '@/features/pwa/pwa-install';
 import type { PwaModalStep, PwaModalsProps } from '@/features/pwa/PwaModals';
+import { isLikelyMiniAppUserAgent } from '@/data/login-redirect';
+import { canCreateShortcut } from '@/features/pwa/shortcut';
 
 /** 與 profile/web-push/store.ts 的 WEB_PUSH_STORE_KEY 相同（測試釘住）；不 import，避免把推播模組拉進首頁分塊。 */
 export const WEB_PUSH_RECORD_KEY = 'fcb:webpush:v1';
@@ -64,10 +66,28 @@ export function readPwaFabEnv(): PwaFabEnv {
   };
 }
 
-/** 該顯示時呼叫 onShow（電腦版等到安裝事件才呼叫）；回傳收尾函式。 */
+/**
+ * 該顯示時呼叫 onShow（電腦版等到安裝事件才呼叫）；回傳收尾函式。
+ * 站長 12-01：LINE MINI App 內能「加到桌面」時隱藏浮球（首頁卡片、抽屜、個人頁已有入口，浮球在 LINE 內只能叫用戶換瀏覽器）。
+ * 所以 MINI App 內先等判斷（LIFF 初始化）再決定；一般瀏覽器、LINE 聊天室內建瀏覽器、PWA 照舊立即顯示。
+ */
 export function whenPwaFabShouldShow(onShow: () => void): () => void {
   const decision = decidePwaFab(readPwaFabEnv());
-  if (decision === 'show') onShow();
+  if (decision === 'show') {
+    if (!isLikelyMiniAppUserAgent(navigator.userAgent || '')) {
+      onShow();
+      return () => undefined;
+    }
+    let off = false;
+    canCreateShortcut()
+      .then((ok) => {
+        if (!off && !ok) onShow();
+      })
+      .catch(() => undefined);
+    return () => {
+      off = true;
+    };
+  }
   if (decision !== 'wait-install-event') return () => undefined;
   initPwaInstallListener();
   const onEvent = (): void => {

@@ -1,4 +1,4 @@
-// 首頁「加到手機桌面」卡片（4B）：只在 MINI App 內、可加入、沒按過 ×、30 天內沒從捷徑開過時出現。
+// 首頁「加到手機桌面」卡片（4B）：只在 MINI App 內、可加入、30 天內沒按過 ×、30 天內沒從捷徑開過時出現。
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -89,7 +89,7 @@ describe('ShortcutHomeCardLoader', () => {
     expect(card()).toBeNull();
   });
 
-  it('按 ×：記在本機並收起；之後再開也不出現（30 天後也不會）', async () => {
+  it('按 ×：記在本機並收起；30 天內再開不出現，滿 30 天再出現一次', async () => {
     stubUa(MINI);
     const first = render(<ShortcutHomeCardLoader />);
     await settle();
@@ -99,10 +99,16 @@ describe('ShortcutHomeCardLoader', () => {
     await settle();
     expect(card()).toBeNull();
     first.unmount();
-    vi.setSystemTime(Date.now() + SHORTCUT_REMIND_MS * 2);
-    render(<ShortcutHomeCardLoader />);
+    _resetHomeCardForTest(); // 模擬下次開站（同一次開站按過 × 本來就不再出現）
+    vi.setSystemTime(t0 + SHORTCUT_REMIND_MS - 60_000);
+    const second = render(<ShortcutHomeCardLoader />);
     await settle();
     expect(card()).toBeNull();
+    second.unmount();
+    vi.setSystemTime(t0 + SHORTCUT_REMIND_MS);
+    render(<ShortcutHomeCardLoader />);
+    await settle();
+    expect(card()).not.toBeNull();
     expect(api.createHomeShortcut).not.toHaveBeenCalled();
   });
 

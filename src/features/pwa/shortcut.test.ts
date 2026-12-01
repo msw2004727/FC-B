@@ -97,9 +97,17 @@ describe('shouldShowHomeCard', () => {
   it('沒有紀錄：顯示', () => {
     expect(shouldShowHomeCard({}, NOW)).toBe(true);
   });
-  it('按過 ×：不再顯示，30 天後也不會', () => {
-    expect(shouldShowHomeCard({ dismissedAt: NOW - 400 * DAY }, NOW)).toBe(false);
-    expect(shouldShowHomeCard({ dismissedAt: NOW - 400 * DAY, launchedAt: NOW - 400 * DAY }, NOW)).toBe(false);
+  it('按過 ×：30 天內不顯示，滿 30 天再出現（站長 12-01）', () => {
+    expect(shouldShowHomeCard({ dismissedAt: NOW - 1 }, NOW)).toBe(false);
+    expect(shouldShowHomeCard({ dismissedAt: NOW - SHORTCUT_REMIND_MS + 1 }, NOW)).toBe(false);
+    expect(shouldShowHomeCard({ dismissedAt: NOW - SHORTCUT_REMIND_MS }, NOW)).toBe(true);
+    expect(shouldShowHomeCard({ dismissedAt: NOW - 400 * DAY }, NOW)).toBe(true);
+  });
+  it('× 與從捷徑開過同時有紀錄：任一條還在 30 天內就不顯示，兩條都過了才顯示', () => {
+    expect(shouldShowHomeCard({ dismissedAt: NOW - 40 * DAY, launchedAt: NOW - 5 * DAY }, NOW)).toBe(false);
+    expect(shouldShowHomeCard({ dismissedAt: NOW - 5 * DAY, launchedAt: NOW - 40 * DAY }, NOW)).toBe(false);
+    expect(shouldShowHomeCard({ dismissedAt: NOW - 5 * DAY, launchedAt: NOW - 5 * DAY }, NOW)).toBe(false);
+    expect(shouldShowHomeCard({ dismissedAt: NOW - 40 * DAY, launchedAt: NOW - 31 * DAY }, NOW)).toBe(true);
   });
   it('從捷徑開過：30 天內不顯示，滿 30 天再出現', () => {
     expect(shouldShowHomeCard({ launchedAt: NOW - 1 }, NOW)).toBe(false);
@@ -108,11 +116,13 @@ describe('shouldShowHomeCard', () => {
   });
   it('紀錄時間在未來（時鐘被調回）：視為無效、照常顯示', () => {
     expect(shouldShowHomeCard({ launchedAt: NOW + 5 * DAY }, NOW)).toBe(true);
+    expect(shouldShowHomeCard({ dismissedAt: NOW + 5 * DAY }, NOW)).toBe(true);
   });
   it('homeCardAllowedNow／dismissHomeCard 讀寫同一份紀錄', () => {
     expect(homeCardAllowedNow(NOW)).toBe(true);
     dismissHomeCard(NOW);
-    expect(homeCardAllowedNow(NOW + 400 * DAY)).toBe(false);
+    expect(homeCardAllowedNow(NOW + DAY)).toBe(false);
+    expect(homeCardAllowedNow(NOW + SHORTCUT_REMIND_MS)).toBe(true);
   });
 });
 

@@ -12,20 +12,18 @@ import {
   type ShortcutStore,
 } from './shortcut-launch';
 
-/** 從捷徑開過之後，隔這麼久沒再從捷徑開，首頁卡片再出現一次（可能刪了捷徑）。 */
+/** 從捷徑開過、或按過 × 之後，隔這麼久首頁卡片再出現一次（站長 12-01：× 改 30 天後再出現，取代原「按 × 永不再出現」）。 */
 export const SHORTCUT_REMIND_MS = 30 * 24 * 60 * 60 * 1000;
 
 /**
- * 首頁卡片：按過 × 就不再出現；從捷徑開過 30 天內不出現。
+ * 首頁卡片：按 × 後 30 天內不出現；從捷徑開過 30 天內不出現。兩條各自計時，任一條還在 30 天內就不出現，
+ * 兩條都過了（或沒有紀錄）才出現。
  * 紀錄時間在未來（裝置時鐘被調回）視為無效、照常顯示，避免卡片被藏到「未來時間＋30 天」（審查 P3-2）。
  */
 export function shouldShowHomeCard(store: ShortcutStore, now: number): boolean {
-  if (store.dismissedAt !== undefined) return false;
-  if (store.launchedAt !== undefined) {
-    const age = now - store.launchedAt;
-    if (age >= 0 && age < SHORTCUT_REMIND_MS) return false;
-  }
-  return true;
+  const recent = (at: number | undefined): boolean =>
+    at !== undefined && now - at >= 0 && now - at < SHORTCUT_REMIND_MS;
+  return !recent(store.dismissedAt) && !recent(store.launchedAt);
 }
 
 export function homeCardAllowedNow(now = Date.now()): boolean {
