@@ -35,6 +35,8 @@ export function SportPrefsModal({ owned, onClose, onSaved, onSeen }: SportPrefsM
   const { route } = useLocation();
   const [rank, setRank] = useState<string[]>([]);
   const [batch, setBatch] = useState(0);
+  /** 按鈕從最後一頁繞回時，暫時把這一頁掛在下一頁的位置 */
+  const [wrapTo, setWrapTo] = useState<number | null>(null);
   // 只預選九宮格清單內的運動：清單外的舊代碼送 removeSports 會被伺服器整筆拒絕（伺服器任何寫入都會順手清掉它）
   const [initial] = useState<string[]>(() => {
     const pool = favPool().map((s) => s.key);
@@ -59,7 +61,8 @@ export function SportPrefsModal({ owned, onClose, onSaved, onSeen }: SportPrefsM
 
   const list = useMemo(() => orderedSports(rank), [rank]);
   const pages = batchCount(list.length);
-  const cells = batchCells(list, batch);
+  const prevPage = wrapTo == null && batch > 0 ? batch - 1 : null;
+  const nextPage = wrapTo ?? (batch < pages - 1 ? batch + 1 : null);
 
   const close = useCallback(() => {
     onCloseRef.current();
@@ -101,14 +104,51 @@ export function SportPrefsModal({ owned, onClose, onSaved, onSeen }: SportPrefsM
 
   const swipe = usePageSwipe(batch, pages, (next) => {
     dirtyRef.current = true;
+    setWrapTo(null);
     setBatch(next);
   });
 
   const onMore = (): void => {
     if (swipe.busy()) return;
     dirtyRef.current = true;
-    setBatch((b) => (b + 1) % pages);
+    if (pages < 2) return;
+    // 站長 12-01 定案：按鈕也連續滑動。最後一頁繞回時，第一頁照樣從右邊接上往前滑（「下一批」的方向不變，不倒著掃過每一頁）
+    const to = (batch + 1) % pages;
+    if (to === 0) setWrapTo(0);
+    swipe.slide(to);
   };
+
+  /** 一頁九宮格；相鄰頁只是畫面（不能點、不能聚焦、讀屏略過） */
+  const grid = (idx: number, side: 'prev' | 'next' | null): JSX.Element => (
+    <div
+      key={`pg${idx}`}
+      class={side ? `spf-grid spf-peek spf-peek-${side}` : 'spf-grid'}
+      role={side ? undefined : 'group'}
+      aria-label={side ? undefined : t('group')}
+      aria-hidden={side ? 'true' : undefined}
+      inert={side ? true : undefined}
+    >
+      {batchCells(list, idx).map((s, i) => {
+        if (!s) return <span key={`e${i}`} class="spf-tile is-empty" aria-hidden="true" />;
+        const on = picked.includes(s.key);
+        return (
+          <button
+            key={s.key}
+            type="button"
+            role="checkbox"
+            aria-checked={on ? 'true' : 'false'}
+            class={`spf-tile${on ? ' is-on' : ''}`}
+            tabIndex={side ? -1 : undefined}
+            onClick={side ? undefined : () => toggle(s.key)}
+          >
+            <SportIcon sportKey={s.key} className="spf-icon" />
+            <span class={`spf-name${sportName(t, s.key).length > 6 ? ' is-long' : ''}`}>{sportName(t, s.key)}</span>
+            {on ? <Check /> : null}
+          </button>
+        );
+      })}
+    </div>
+  );
 
   const onConfirm = async (): Promise<void> => {
     if (saving) return;
@@ -166,26 +206,11 @@ export function SportPrefsModal({ owned, onClose, onSaved, onSeen }: SportPrefsM
           <>
             <div class="modal-body spf-body">
               <div class="spf-pager" ref={swipe.ref} {...swipe.props}>
-              <div class="spf-grid" role="group" aria-label={t('group')}>
-                {cells.map((s, i) => {
-                  if (!s) return <span key={`e${i}`} class="spf-tile is-empty" aria-hidden="true" />;
-                  const on = picked.includes(s.key);
-                  return (
-                    <button
-                      key={s.key}
-                      type="button"
-                      role="checkbox"
-                      aria-checked={on ? 'true' : 'false'}
-                      class={`spf-tile${on ? ' is-on' : ''}`}
-                      onClick={() => toggle(s.key)}
-                    >
-                      <SportIcon sportKey={s.key} className="spf-icon" />
-                      <span class={`spf-name${sportName(t, s.key).length > 6 ? ' is-long' : ''}`}>{sportName(t, s.key)}</span>
-                      {on ? <Check /> : null}
-                    </button>
-                  );
-                })}
-              </div>
+                <div class="spf-track">
+                  {prevPage != null ? grid(prevPage, 'prev') : null}
+                  {grid(batch, null)}
+                  {nextPage != null ? grid(nextPage, 'next') : null}
+                </div>
               </div>
               <div class="spf-dots" aria-label={t('batch', { n: batch + 1, total: pages })}>
                 {Array.from({ length: pages }, (_, i) => <span key={i} class={i === batch ? 'on' : undefined} />)}

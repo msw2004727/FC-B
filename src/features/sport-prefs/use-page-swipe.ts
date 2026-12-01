@@ -1,5 +1,7 @@
 // 運動喜好九宮格左右滑換頁（站長 12-01）：跟手、不循環，兩端（含只有一頁）是橡皮筋，放開回彈；
-// 「換一批」按鈕仍照舊可繞回第一頁，不經過這裡。
+// 「換一批」按鈕仍照舊可繞回第一頁。
+// 輪播式（站長 12-01 實測後要求，取代「上一頁滑出後下一頁才滑入」）：外框裡的軌道放目前頁，左右各掛相鄰頁，
+// 拖動時整條軌道跟手、兩頁並排；放開後一起滑到定位，同一格內換頁碼並歸零位移。
 // 上下捲動交給瀏覽器：外框 CSS touch-action: pan-y，加上這裡只在水平位移明顯大於垂直時才接手。
 import type { JSX } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
@@ -12,9 +14,10 @@ const FLICK_V = 0.35; // px/ms：快速甩動也換頁
 const FLICK_MIN_PX = 24;
 const STALE_MS = 100; // 放開前停住超過這段時間，不算甩動
 const SUPPRESS_MS = 400; // 左右滑放開後這段時間內的點擊不算（手機滑過頭通常根本不送 click，用時間窗避免旗標殘留）
-const OUT_MS = 180;
-const IN_MS = 240;
+const SLIDE_MS = 320; // 換頁滑到定位（剩下的距離越短越快，最少 160ms）；與回彈同一曲線
 const BACK_MS = 320;
+/** 相鄰頁與目前頁的間距，要與 sport-prefs.css 的 .spf-peek 一致 */
+export const PANEL_GAP = 16;
 
 /** 橡皮筋：位移越大阻力越大，最多趨近寬度（iOS 捲動邊界同一公式） */
 export function rubberBand(d: number, width: number): number {
@@ -43,8 +46,10 @@ export interface PageSwipe {
     JSX.HTMLAttributes<HTMLDivElement>,
     'onPointerDown' | 'onPointerMove' | 'onPointerUp' | 'onPointerCancel' | 'onClickCapture' | 'onKeyDown'
   >;
-  /** 換頁動畫進行中（期間按鈕換頁先忽略，避免動畫結束時蓋掉） */
+  /** 換頁動畫進行中或手指正在左右拖（期間按鈕換頁先忽略，避免動畫結束時蓋掉） */
   busy: () => boolean;
+  /** 往前滑到 to 頁（按鈕用；繞回時呼叫端要先把 to 頁掛在下一頁的位置） */
+  slide: (to: number) => void;
 }
 
 export function usePageSwipe(page: number, pages: number, onPage: (next: number) => void): PageSwipe {
@@ -66,15 +71,13 @@ export function usePageSwipe(page: number, pages: number, onPage: (next: number)
     };
   }, []);
 
-  const paint = (el: HTMLElement, x: number, opacity: number | null, ms: number, ease: string): void => {
-    el.style.transition = ms > 0 ? `transform ${ms}ms ${ease}, opacity ${ms}ms ${ease}` : 'none';
+  const paint = (el: HTMLElement, x: number, ms: number, ease: string): void => {
+    el.style.transition = ms > 0 ? `transform ${ms}ms ${ease}` : 'none';
     el.style.transform = `translate3d(${x}px,0,0)`;
-    el.style.opacity = opacity == null ? '' : String(opacity);
   };
   const clear = (el: HTMLElement): void => {
     el.style.transition = '';
     el.style.transform = '';
-    el.style.opacity = '';
   };
   // transitionend 不一定會來（被打斷、背景分頁），另設保底計時
   const after = (el: HTMLElement, ms: number, cb: () => void): (() => void) => {
@@ -113,6 +116,14 @@ export function usePageSwipe(page: number, pages: number, onPage: (next: number)
   };
 
   const target = (): HTMLElement | null => (ref.current?.firstElementChild as HTMLElement | null) ?? null;
+  /** 目前頁的格子（排除相鄰頁：相鄰頁掛 inert，不支援 inert 的舊 WebView 也會有這個屬性） */
+  const liveButtons = (): HTMLElement[] =>
+    Array.from(target()?.querySelectorAll<HTMLElement>('button') ?? []).filter((b) => !b.closest('[inert]'));
+  /** 焦點在目前頁第幾格（不在就 null） */
+  const focusIndex = (): number | null => {
+    const i = liveButtons().indexOf(document.activeElement as HTMLElement);
+    return i >= 0 ? i : null;
+  };
 
   const stopSettle = (): void => {
     settling.current?.();
@@ -125,44 +136,47 @@ export function usePageSwipe(page: number, pages: number, onPage: (next: number)
       clear(el);
       return;
     }
-    paint(el, 0, null, BACK_MS, 'cubic-bezier(.2,.9,.3,1)');
+    paint(el, 0, BACK_MS, 'cubic-bezier(.2,.9,.3,1)');
     settling.current = after(el, BACK_MS, () => {
       settling.current = null;
       clear(el);
     });
   };
 
-  /** dir：+1 下一頁、-1 上一頁；refocus：鍵盤換頁後把焦點放回同位置的格子 */
-  const go = (el: HTMLElement, dir: 1 | -1, w: number, refocus: number | null): void => {
+  /** dir：+1 往下一頁方向、-1 往上一頁方向；to：滑完後的頁碼。焦點原本在格子上（鍵盤、或滑鼠點過再拖）就放回新頁同位置的格子 */
+  const go = (el: HTMLElement, dir: 1 | -1, to: number): void => {
     stopSettle();
-    const next = live.current.page + dir;
+    const refocus = focusIndex();
     const focusAt = (): void => {
-      if (refocus == null || !ref.current) return;
-      const btns = ref.current.querySelectorAll<HTMLElement>('button');
+      if (refocus == null) return;
+      const btns = liveButtons();
       btns[Math.min(refocus, btns.length - 1)]?.focus();
     };
     if (reducedMotion()) {
       clear(el);
-      live.current.onPage(next);
+      live.current.onPage(to);
       nextFrame(focusAt);
       return;
     }
     busyRef.current = true;
-    paint(el, -dir * w, 0, OUT_MS, 'cubic-bezier(.4,0,1,1)');
-    after(el, OUT_MS, () => {
-      // 新的一頁從另一側滑入：先就位（不畫面），等 Preact 換完內容的下一格再開動畫
-      paint(el, dir * w * 0.35, 0, 0, '');
-      live.current.onPage(next);
-      nextFrame(() => {
-        void el.offsetWidth;
-        paint(el, 0, 1, IN_MS, 'cubic-bezier(0,0,.2,1)');
-        focusAt();
-        after(el, IN_MS, () => {
-          clear(el);
-          busyRef.current = false;
-        });
-      });
-    });
+    const step = el.offsetWidth + PANEL_GAP;
+    const from = Number(/translate3d\((-?[\d.e-]+)px/.exec(el.style.transform)?.[1] ?? 0);
+    const left = Math.abs(-dir * step - from) / (step || 1);
+    const ms = Math.round(Math.max(160, Math.min(SLIDE_MS, left * SLIDE_MS)));
+    const land = (): void => {
+      // 相鄰頁已停在目前頁的位置：歸零位移並換頁碼，Preact 在微任務重繪、畫面不會閃
+      clear(el);
+      live.current.onPage(to);
+      busyRef.current = false;
+      nextFrame(focusAt);
+    };
+    // 已經拖到底（位移不會再變、不會有 transitionend）：直接收尾，不等保底計時
+    if (left < 0.01) {
+      land();
+      return;
+    }
+    paint(el, -dir * step, ms, 'cubic-bezier(.2,.9,.3,1)');
+    after(el, ms, land);
   };
 
   const atEdge = (dx: number): boolean =>
@@ -184,7 +198,7 @@ export function usePageSwipe(page: number, pages: number, onPage: (next: number)
       d.lastX = e.clientX;
       d.lastT = e.timeStamp;
       d.vx = 0;
-      d.w = ref.current?.offsetWidth ?? 0;
+      d.w = target()?.offsetWidth ?? 0;
     },
     onPointerMove: (e) => {
       const d = drag.current;
@@ -217,8 +231,9 @@ export function usePageSwipe(page: number, pages: number, onPage: (next: number)
         d.lastT = e.timeStamp;
       }
       const w = d.w || 1;
-      const x = atEdge(dx) ? rubberBand(dx, w) : Math.max(-w, Math.min(w, dx));
-      paint(el, x, null, 0, '');
+      const step = w + PANEL_GAP;
+      const x = atEdge(dx) ? rubberBand(dx, w) : Math.max(-step, Math.min(step, dx));
+      paint(el, x, 0, '');
     },
     onPointerUp: (e) => {
       const d = drag.current;
@@ -238,7 +253,10 @@ export function usePageSwipe(page: number, pages: number, onPage: (next: number)
       const vx = e.timeStamp - d.lastT > STALE_MS ? 0 : d.vx;
       const far = Math.abs(dx) >= Math.max(d.w * SWITCH_RATIO, FLICK_MIN_PX);
       const flick = Math.abs(dx) >= FLICK_MIN_PX && Math.abs(vx) >= FLICK_V && Math.sign(vx) === Math.sign(dx);
-      if (dx !== 0 && !atEdge(dx) && (far || flick)) go(el, dx < 0 ? 1 : -1, d.w, null);
+      if (dx !== 0 && !atEdge(dx) && (far || flick)) {
+        const dir = dx < 0 ? 1 : -1;
+        go(el, dir, live.current.page + dir);
+      }
       else settleBack(el);
     },
     onPointerCancel: (e) => {
@@ -267,11 +285,24 @@ export function usePageSwipe(page: number, pages: number, onPage: (next: number)
       const el = target();
       // 不循環：第一頁按左、最後一頁按右不動
       if (busyRef.current || !el || p + dir < 0 || p + dir > n - 1) return;
-      const btns = Array.from(ref.current?.querySelectorAll('button') ?? []);
-      const idx = btns.indexOf(document.activeElement as HTMLButtonElement);
-      go(el, dir, ref.current?.offsetWidth ?? 0, idx >= 0 ? idx : 0);
+      if (focusIndex() == null) liveButtons()[0]?.focus();
+      go(el, dir, p + dir);
     },
   };
 
-  return { ref, props, busy: () => busyRef.current };
+  const slide = (to: number): void => {
+    // 手指正在拖（另一指點按鈕）時先忽略，免得兩邊搶著動
+    if (busyRef.current || drag.current.mode === 'h') return;
+    busyRef.current = true;
+    // 等呼叫端把目標頁掛上（繞回時）再量寬度開滑
+    nextFrame(() => {
+      const el = target();
+      busyRef.current = false;
+      if (el) go(el, 1, to);
+      else live.current.onPage(to);
+    });
+  };
+
+  // 拖曳中也算忙：按鈕在呼叫端先擋下，不會先掛上繞回頁才被 slide 拒絕
+  return { ref, props, busy: () => busyRef.current || drag.current.mode === 'h', slide };
 }

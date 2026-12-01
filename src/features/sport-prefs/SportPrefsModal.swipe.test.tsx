@@ -27,7 +27,7 @@ vi.mock('@/ui/Toast', () => ({ toast: { show: vi.fn() } }));
 
 import { SportPrefsModal } from './SportPrefsModal';
 import { favPool } from './data';
-import { rubberBand } from './use-page-swipe';
+import { PANEL_GAP, rubberBand } from './use-page-swipe';
 
 const W = 360;
 let clock = 1000;
@@ -62,10 +62,10 @@ function drag(el: Element, x0: number, x1: number, opts: { y1?: number; steps?: 
 }
 
 const pager = (): HTMLElement => document.querySelector('.spf-pager') as HTMLElement;
-const grid = (): HTMLElement => document.querySelector('.spf-grid') as HTMLElement;
+const grid = (): HTMLElement => document.querySelector('.spf-track') as HTMLElement;
 const page = (): number => Array.from(document.querySelectorAll('.spf-dots span')).findIndex((s) => s.classList.contains('on'));
 const pageCount = (): number => document.querySelectorAll('.spf-dots span').length;
-const tileNames = (): string => screen.getAllByRole('checkbox').map((b) => b.textContent).join('|');
+const tileNames = (): string => screen.getAllByRole('checkbox').map((b) => b.querySelector('.spf-name')?.textContent).join('|');
 const tx = (tf: string): number => Number(/translate3d\((-?[\d.e-]+)px/.exec(tf)?.[1] ?? 'NaN');
 
 function setReduced(on: boolean): void {
@@ -160,14 +160,98 @@ describe('運動喜好九宮格左右滑換頁', () => {
     expect(grid().style.transform).toBe('');
   });
 
-  it('「換一批」按鈕照舊：最後一頁再按繞回第一頁', () => {
+  it('「換一批」按鈕照舊：最後一頁再按繞回第一頁', async () => {
     open();
     const n = pageCount();
+    const first = tileNames();
     const more = document.querySelector('.spf-more') as HTMLElement;
-    for (let i = 0; i < n - 1; i += 1) fireEvent.click(more);
-    expect(page()).toBe(n - 1);
+    for (let i = 1; i < n; i += 1) {
+      fireEvent.click(more);
+      await waitFor(() => expect(page()).toBe(i));
+    }
     fireEvent.click(more);
+    await waitFor(() => expect(page()).toBe(0));
+    expect(tileNames()).toBe(first);
+  });
+
+  it('輪播：目前頁兩側掛相鄰頁（第一頁只有右邊、中間頁兩邊、最後一頁只有左邊）', async () => {
+    open();
+    const n = pageCount();
+    const names = (sel: string): string => Array.from(document.querySelectorAll(`${sel} .spf-name`)).map((e) => e.textContent).join('|');
+    expect(document.querySelector('.spf-peek-prev')).toBeNull();
+    const nextOfFirst = names('.spf-peek-next');
+    expect(nextOfFirst).not.toBe('');
+    const firstNames = tileNames();
+    drag(pager(), 300, 100);
+    expect(tileNames()).toBe(nextOfFirst);
+    expect(names('.spf-peek-prev')).toBe(firstNames);
+    expect(document.querySelector('.spf-peek-next')).not.toBeNull();
+    for (let i = 1; i < n - 1; i += 1) drag(pager(), 300, 100);
+    expect(page()).toBe(n - 1);
+    expect(document.querySelector('.spf-peek-next')).toBeNull();
+    expect(document.querySelector('.spf-peek-prev')).not.toBeNull();
+  });
+
+  it('輪播：相鄰頁只是畫面，不能點、不能聚焦、讀屏略過', () => {
+    open();
+    const peek = document.querySelector('.spf-peek-next') as HTMLElement;
+    expect(peek.getAttribute('aria-hidden')).toBe('true');
+    expect(peek.hasAttribute('inert')).toBe(true);
+    const btn = peek.querySelector('button') as HTMLButtonElement;
+    expect(btn.tabIndex).toBe(-1);
+    fireEvent.click(btn);
+    expect(btn.getAttribute('aria-checked')).toBe('false');
+    expect(document.querySelectorAll('.spf-tag').length).toBe(0);
+    expect(screen.getAllByRole('checkbox').every((b) => !b.closest('.spf-peek'))).toBe(true);
+  });
+
+  it('輪播：中間頁拖動時整條軌道跟手，最多拖到相鄰頁完全就位（寬度＋間距）', () => {
+    open();
+    drag(pager(), 300, 100);
+    expect(tx(drag(pager(), 300, 200, { up: false }))).toBe(-100);
+    ptr(pager(), 'pointermove', -500, 200);
+    expect(tx(grid().style.transform)).toBe(-(W + PANEL_GAP));
+    ptr(pager(), 'pointermove', 900, 200);
+    expect(tx(grid().style.transform)).toBe(W + PANEL_GAP);
+    ptr(pager(), 'pointercancel', 900);
+  });
+
+  it('輪播（有動畫）：放開後整條軌道滑到相鄰頁位置，到位才換頁碼並歸零', async () => {
+    setReduced(false);
+    open();
+    drag(pager(), 300, 100);
+    expect(tx(grid().style.transform)).toBe(-(W + PANEL_GAP));
+    expect(grid().style.transition).toMatch(/transform \d+ms/);
     expect(page()).toBe(0);
+    await waitFor(() => expect(page()).toBe(1), { timeout: 2000 });
+    expect(grid().style.transform).toBe('');
+    drag(pager(), 100, 300);
+    expect(tx(grid().style.transform)).toBe(W + PANEL_GAP);
+    await waitFor(() => expect(page()).toBe(0), { timeout: 2000 });
+    expect(grid().style.transform).toBe('');
+  });
+
+  it('按鈕（有動畫）：最後一頁按「換一批」時第一頁從右邊接上再滑過去', async () => {
+    setReduced(false);
+    open();
+    const n = pageCount();
+    const first = tileNames();
+    const more = document.querySelector('.spf-more') as HTMLElement;
+    for (let i = 1; i < n; i += 1) {
+      fireEvent.click(more);
+      await waitFor(() => expect(page()).toBe(i), { timeout: 2000 });
+    }
+    fireEvent.click(more);
+    await waitFor(() => expect(tx(grid().style.transform)).toBe(-(W + PANEL_GAP)), { timeout: 2000 });
+    const peek = Array.from(document.querySelectorAll('.spf-peek-next .spf-name')).map((e) => e.textContent).join('|');
+    expect(peek).toBe(first);
+    await waitFor(() => expect(page()).toBe(0), { timeout: 2000 });
+    expect(tileNames()).toBe(first);
+    expect(document.querySelector('.spf-peek-prev')).toBeNull();
+    // 繞回後右邊掛回第 2 頁（暫掛的第一頁要收掉）
+    const nextNow = Array.from(document.querySelectorAll('.spf-peek-next .spf-name')).map((e) => e.textContent).join('|');
+    expect(nextNow).not.toBe(first);
+    expect(nextNow).not.toBe('');
   });
 
   it('上下捲動不被攔：垂直為主的手勢不位移、不換頁，之後轉成水平也不接手', () => {
@@ -234,19 +318,29 @@ describe('運動喜好九宮格左右滑換頁', () => {
     expect(tile.getAttribute('aria-checked')).toBe('true');
   });
 
-  it('左右方向鍵換頁不循環，焦點留在格子上', async () => {
+  it('左右方向鍵換頁不循環，焦點回到新頁同位置的格子（不會落在相鄰頁）', async () => {
     open();
     const n = pageCount();
-    const firstTile = screen.getAllByRole('checkbox')[0]!;
-    firstTile.focus();
-    fireEvent.keyDown(firstTile, { key: 'ArrowLeft' });
+    let at = 2;
+    const tile = screen.getAllByRole('checkbox')[at]!;
+    tile.focus();
+    fireEvent.keyDown(tile, { key: 'ArrowLeft' });
     expect(page()).toBe(0);
-    fireEvent.keyDown(firstTile, { key: 'ArrowRight' });
-    expect(page()).toBe(1);
+    expect(document.activeElement).toBe(tile);
+    // 等焦點落在目前頁（不在 .spf-peek）同位置的格子
     const focused = async (): Promise<HTMLElement> => {
-      await waitFor(() => expect(document.activeElement?.getAttribute('role')).toBe('checkbox'));
+      await waitFor(() => {
+        const a = document.activeElement as HTMLElement;
+        expect(a.closest('.spf-peek')).toBeNull();
+        const live = screen.getAllByRole('checkbox');
+        expect(a).toBe(live[Math.min(at, live.length - 1)]);
+      });
+      // 格子較少的頁面會落在最後一格，下一次換頁就從這個位置延續
+      at = screen.getAllByRole('checkbox').indexOf(document.activeElement as HTMLElement);
       return document.activeElement as HTMLElement;
     };
+    fireEvent.keyDown(tile, { key: 'ArrowRight' });
+    expect(page()).toBe(1);
     for (let i = 1; i < n - 1; i += 1) fireEvent.keyDown(await focused(), { key: 'ArrowRight' });
     expect(page()).toBe(n - 1);
     fireEvent.keyDown(await focused(), { key: 'ArrowRight' });
@@ -255,6 +349,76 @@ describe('運動喜好九宮格左右滑換頁', () => {
     expect(page()).toBe(n - 2);
     await focused();
   });
+
+  it('只有 2 頁：「換一批」在第 2 頁按會繞回第 1 頁，相鄰頁跟著換邊', async () => {
+    setReduced(false);
+    mocks.ordered = () => favPool().slice(0, 12);
+    open();
+    expect(pageCount()).toBe(2);
+    const first = tileNames();
+    const more = document.querySelector('.spf-more') as HTMLElement;
+    fireEvent.click(more);
+    await waitFor(() => expect(page()).toBe(1), { timeout: 2000 });
+    expect(document.querySelector('.spf-peek-prev')).not.toBeNull();
+    expect(document.querySelector('.spf-peek-next')).toBeNull();
+    fireEvent.click(more);
+    await waitFor(() => expect(page()).toBe(0), { timeout: 2000 });
+    expect(tileNames()).toBe(first);
+    expect(document.querySelector('.spf-peek-prev')).toBeNull();
+    expect(document.querySelector('.spf-peek-next')).not.toBeNull();
+    expect(grid().style.transform).toBe('');
+  });
+
+  it('手指正在左右拖時按「換一批」先忽略', async () => {
+    open();
+    drag(pager(), 300, 200, { up: false });
+    fireEvent.click(document.querySelector('.spf-more') as HTMLElement);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(page()).toBe(0);
+    expect(tx(grid().style.transform)).toBe(-100);
+    ptr(pager(), 'pointerup', 200);
+    // 放開照拖的距離換到下一頁，按鈕那一下沒有再多換一頁
+    expect(page()).toBe(1);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(page()).toBe(1);
+  });
+
+  it('最後一頁拖曳中按「換一批」：不會留下暫掛的第一頁，放開回彈後左邊仍是上一頁', async () => {
+    open();
+    const n = pageCount();
+    for (let i = 0; i < n - 1; i += 1) drag(pager(), 300, 100);
+    expect(page()).toBe(n - 1);
+    drag(pager(), 300, 260, { up: false });
+    fireEvent.click(document.querySelector('.spf-more') as HTMLElement);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(document.querySelector('.spf-peek-next')).toBeNull();
+    ptr(pager(), 'pointerup', 260);
+    expect(page()).toBe(n - 1);
+    expect(document.querySelector('.spf-peek-prev')).not.toBeNull();
+    expect(document.querySelector('.spf-peek-next')).toBeNull();
+  });
+
+  it('拖到底（相鄰頁已完全就位）再放開：立刻換頁，不等動畫', () => {
+    setReduced(false);
+    open();
+    drag(pager(), 300, 300 - W - PANEL_GAP - 50);
+    expect(page()).toBe(1);
+    expect(grid().style.transform).toBe('');
+  });
+
+  it('滑鼠點過格子再拖去換頁：焦點跟到新頁同位置', async () => {
+    open();
+    const tile = screen.getAllByRole('checkbox')[1]!;
+    tile.focus();
+    drag(tile, 300, 100, { up: true });
+    expect(page()).toBe(1);
+    await waitFor(() => {
+      const a = document.activeElement as HTMLElement;
+      expect(a.closest('.spf-peek')).toBeNull();
+      expect(a).toBe(screen.getAllByRole('checkbox')[1]);
+    });
+  });
+
 
   it('只有一頁：左右滑都是橡皮筋、放開回彈', () => {
     mocks.ordered = () => favPool().slice(0, 5);
@@ -274,7 +438,7 @@ describe('運動喜好九宮格左右滑換頁', () => {
     expect(page()).toBe(0);
   });
 
-  it('有動畫時：換頁先滑出再滑入，結束後清掉樣式；兩端回彈有過渡動畫', async () => {
+  it('有動畫時：換頁滑到定位後清掉樣式；兩端回彈有過渡動畫', async () => {
     setReduced(false);
     open();
     drag(pager(), 300, 100);
