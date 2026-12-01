@@ -89,7 +89,7 @@ describe('EventFormFields', () => {
     expect(document.querySelector('#ce-region-toggle-row')).not.toBeNull();
   });
 
-  it('建立有分類列且可切換；編輯沒有分類列', () => {
+  it('建立與編輯都有分類列且可切換（站長 12-01 方案 B）', () => {
     const onPatch = vi.fn();
     const created = renderFields({ mode: 'create', onPatch });
     const row = document.getElementById('ce-intensity-row');
@@ -104,8 +104,12 @@ describe('EventFormFields', () => {
     created.unmount();
     cleanup();
 
-    renderFields({ mode: 'edit' });
-    expect(document.getElementById('ce-intensity-row')).toBeNull();
+    const editPatch = vi.fn();
+    renderFields({ mode: 'edit', onPatch: editPatch });
+    const editRow = document.getElementById('ce-intensity-row');
+    expect(editRow).not.toBeNull();
+    fireEvent.click(editRow!.querySelector('.ce-intensity-normal') as HTMLElement);
+    expect(editPatch).toHaveBeenCalledWith({ intensityLevel: '' });
   });
 
   // 測試同步更新（站長 11-30 案 B）：原「照 A 順序」改為新排法；斷言範圍擴大到整張表單（含進階卡內前三項與線上支付卡）。

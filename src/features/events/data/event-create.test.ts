@@ -44,6 +44,7 @@ vi.mock('firebase/firestore', () => ({
   runTransaction: vi.fn(async (_db: unknown, fn: (tx: unknown) => Promise<unknown>) =>
     fn({ get: txGetMock, set: txSetMock })),
   serverTimestamp: vi.fn(() => '__SERVER_TIMESTAMP__'),
+  deleteField: vi.fn(() => '__DELETE_FIELD__'),
 }));
 
 // ── Mock：@/data/firebase（避免真的取 Firebase instance）──
@@ -1052,6 +1053,8 @@ describe('buildEditEventUpdates', () => {
       'earlyBirdEnabled', 'earlyBirdCost', 'earlyBirdPolicyVersion', 'teamReservationReleaseHours',
       // 臨時取消時限：FC 契約 late-cancel-contract-2026-11-23 §7 白名單緊鄰 teamReservationReleaseHours（Rules 需先部署）。
       'lateCancelHours',
+      // 活動分類：站長 12-01 方案 B 加入兩份編輯白名單（Rules 需先部署）。
+      'intensityLevel',
       'status', 'updatedAt',
     ]);
     for (const result of [zero, coach]) {
@@ -1059,15 +1062,28 @@ describe('buildEditEventUpdates', () => {
     }
   });
 
-  it('既有活動有 intensityLevel 且表單改標題：updates 無 intensityLevel 鍵', () => {
-    const stored = { ...existing(), intensityLevel: 'beginner' as const };
-    const result = buildEditEventUpdates(
-      stored,
-      editForm({ title: '只改標題', intensityLevel: 'high-intensity' }),
+  // 站長 12-01 方案 B：取代原「編輯一律不帶 intensityLevel」。
+  it('編輯分類：和原值相同不帶鍵；改成別的分類照寫；選回一般且原本有鍵才回 null（刪除）', () => {
+    const run = (stored: unknown, intensityLevel: unknown) => buildEditEventUpdates(
+      existing({ intensityLevel: stored }),
+      editForm({ title: '只改標題', intensityLevel }),
       ownCtx(),
-    );
-    expect(result.updates.title).toBe('只改標題');
-    expect(Object.hasOwn(result.updates, 'intensityLevel')).toBe(false);
+    ).updates;
+
+    expect(run('beginner', 'beginner').title).toBe('只改標題');
+    expect(Object.hasOwn(run('beginner', 'beginner'), 'intensityLevel')).toBe(false);
+    expect(Object.hasOwn(run(undefined, ''), 'intensityLevel')).toBe(false);
+    expect(Object.hasOwn(run(undefined, undefined), 'intensityLevel')).toBe(false);
+    expect(Object.hasOwn(run(undefined, 'BEGINNER'), 'intensityLevel')).toBe(false);
+
+    expect(run('beginner', 'high-intensity').intensityLevel).toBe('high-intensity');
+    expect(run(undefined, 'beginner').intensityLevel).toBe('beginner');
+    expect(run('BEGINNER', 'beginner').intensityLevel).toBe('beginner');
+
+    expect(run('beginner', '').intensityLevel).toBeNull();
+    expect(run('high-intensity', 'garbage').intensityLevel).toBeNull();
+    expect(run('BEGINNER', '').intensityLevel).toBeNull();
+    expect(run(null, '').intensityLevel).toBeNull();
   });
 
   it('不含 6 個 Rules 禁改欄位', () => {
@@ -1412,6 +1428,17 @@ describe('1C-3：照 A 的封面 I/O 與資料修正', () => {
     const written = updateDocMock.mock.calls[0]?.[1] as Record<string, unknown>;
     expect(written).not.toHaveProperty('image');
     expect(written).not.toHaveProperty('imageVariants');
+  });
+
+  it('編輯選回一般：Firestore 寫 deleteField()；改成其他分類照寫值；沒改不送鍵', async () => {
+    await updateEventBasics({ ...existing, intensityLevel: 'beginner' }, buildForm({ intensityLevel: '' }), buildCtx());
+    expect(updateDocMock.mock.calls[0]?.[1]).toMatchObject({ intensityLevel: '__DELETE_FIELD__' });
+
+    await updateEventBasics({ ...existing, intensityLevel: 'beginner' }, buildForm({ intensityLevel: 'high-intensity' }), buildCtx());
+    expect(updateDocMock.mock.calls[1]?.[1]).toMatchObject({ intensityLevel: 'high-intensity' });
+
+    await updateEventBasics({ ...existing, intensityLevel: 'beginner' }, buildForm({ intensityLevel: 'beginner' }), buildCtx());
+    expect(updateDocMock.mock.calls[2]?.[1]).not.toHaveProperty('intensityLevel');
   });
 
   it('編輯主圖上傳用 public id；Firestore 寫 document id', async () => {

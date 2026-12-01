@@ -432,32 +432,30 @@ export function EventFormFields(props: EventFormFieldsProps): JSX.Element {
 
   const intensityBlock = (
     <>
-      {/* 活動分類（2026-11-16）：只在建立時可選，編輯不顯示也不送出（顧問 §3.183） */}
-      {props.mode === 'create' && (
-        <div class="ce-row" id="ce-intensity-row">
-          <div class="ce-label-row">
-            <label id="ce-intensity-label">{lt('活動分類', '活動分類')}</label>
-          </div>
-          <div class="ce-intensity-seg" role="radiogroup" aria-labelledby="ce-intensity-label">
-            {([{ key: '' as IntensityChoice, label: '一般' }, ...VISIBLE_ACTIVITY_CATEGORIES]).map((opt) => {
-              const checked = state.intensityLevel === opt.key;
-              return (
-                <button
-                  key={opt.key || 'normal'}
-                  type="button"
-                  role="radio"
-                  aria-checked={checked}
-                  class={`ce-intensity-opt ce-intensity-${opt.key || 'normal'}${checked ? ' active' : ''}`}
-                  onClick={() => onPatch({ intensityLevel: opt.key })}
-                >
-                  <IntensityIcon level={opt.key} />
-                  <span>{lt(opt.label, opt.label)}</span>
-                </button>
-              );
-            })}
-          </div>
+      {/* 活動分類：建立與編輯都可選（站長 12-01 方案 B；取代 11-16 顧問 §3.183「只在建立時可選、編輯不顯示」，主辦選錯或被範本蓋掉時要能自己改回） */}
+      <div class="ce-row" id="ce-intensity-row">
+        <div class="ce-label-row">
+          <label id="ce-intensity-label">{lt('活動分類', '活動分類')}</label>
         </div>
-      )}
+        <div class="ce-intensity-seg" role="radiogroup" aria-labelledby="ce-intensity-label">
+          {([{ key: '' as IntensityChoice, label: '一般' }, ...VISIBLE_ACTIVITY_CATEGORIES]).map((opt) => {
+            const checked = state.intensityLevel === opt.key;
+            return (
+              <button
+                key={opt.key || 'normal'}
+                type="button"
+                role="radio"
+                aria-checked={checked}
+                class={`ce-intensity-opt ce-intensity-${opt.key || 'normal'}${checked ? ' active' : ''}`}
+                onClick={() => onPatch({ intensityLevel: opt.key })}
+              >
+                <IntensityIcon level={opt.key} />
+                <span>{lt(opt.label, opt.label)}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
     </>
   );
 

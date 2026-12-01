@@ -1089,6 +1089,19 @@ describe('2B-2：加值表單契約與送出接線', () => {
     });
   });
 
+  it('編輯：分類列預選原值，可改回一般；送出帶表單分類與既有原值（站長 12-01 方案 B）', async () => {
+    renderForm({ mode: 'edit', existing: { ...EXISTING, intensityLevel: 'beginner' } as unknown as EventDoc });
+    expect(element('#ce-intensity-row .ce-intensity-beginner').getAttribute('aria-checked')).toBe('true');
+    await act(async () => { fireEvent.click(element('#ce-intensity-row .ce-intensity-normal')); });
+    expect(element('#ce-intensity-row .ce-intensity-normal').getAttribute('aria-checked')).toBe('true');
+
+    await submit();
+    await waitFor(() => expect(eventCreateMod.updateEventBasics).toHaveBeenCalledTimes(1));
+    const call = vi.mocked(eventCreateMod.updateEventBasics).mock.calls[0];
+    expect(call?.[0]).toMatchObject({ intensityLevel: 'beginner' });
+    expect(call?.[1]).toMatchObject({ intensityLevel: '' });
+  });
+
   it('編輯還原限定俱樂部並送加值欄位，呼叫沒有 preserve', async () => {
     const existing = {
       ...EXISTING,
@@ -1845,6 +1858,18 @@ describe('退修 1／2：套用範本不能把早鳥打開（新增與編輯都�
     await act(async () => { fireEvent.click(toggle); });
     expect(fields().state.earlyBirdEnabled).toBe(false);
     expect(fields().state.earlyBirdCost).toBe('30');
+  });
+
+  it('編輯：原本新手友善＋套用沒有分類的範本 → 分類維持新手友善（站長 12-01 方案 A＋B，Opus 審 P3-1）', async () => {
+    const existing = { ...EXISTING, regOpenTime: '2099-08-10T20:00', intensityLevel: 'beginner' } as unknown as EventDoc;
+    mocks.templateList = [structuredClone(EARLY_BIRD_TEMPLATE)];
+    renderForm({ mode: 'edit', existing });
+    await applyTemplate();
+    expect(fields().state.title).toBe('範本週六團');
+    expect(fields().state.intensityLevel).toBe('beginner');
+    await submit();
+    await waitFor(() => expect(eventCreateMod.updateEventBasics).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(eventCreateMod.updateEventBasics).mock.calls[0]?.[1]).toMatchObject({ intensityLevel: 'beginner' });
   });
 
   it('編輯：不套用範本時，已開著的早鳥原樣送出（不被這次修正清掉）', async () => {

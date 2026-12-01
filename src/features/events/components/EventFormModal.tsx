@@ -107,6 +107,7 @@ function toEventForEdit(doc: EventDoc, fallbackId: string): EventForEdit {
     max?: unknown;
     current?: unknown;
     waitlist?: unknown;
+    intensityLevel?: unknown;
   };
   const validStatuses: readonly EventStatus[] = ['upcoming', 'open', 'full', 'ended', 'cancelled'];
   const status = typeof doc.status === 'string' && (validStatuses as readonly string[]).includes(doc.status)
@@ -125,6 +126,8 @@ function toEventForEdit(doc: EventDoc, fallbackId: string): EventForEdit {
     current: typeof ext.current === 'number' ? ext.current : 0,
     waitlist: typeof ext.waitlist === 'number' ? ext.waitlist : 0,
     max: typeof ext.max === 'number' ? ext.max : undefined,
+    // 原值照帶（含垃圾值），編輯時比對要不要寫或刪分類（站長 12-01 方案 B）。
+    intensityLevel: ext.intensityLevel,
   };
 }
 

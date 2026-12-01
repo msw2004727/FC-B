@@ -9,8 +9,9 @@
  * 建立權限：authRole() == 'user' 時 canCreateEventRoot() 走 isUserActivityCapEventCreate()，
  * 非外部活動且未帶團隊範圍需要 roleActivityCapabilities/user 含 user.activity.basic_create
  * （eventCreateAddonsAllowed 在沒有 addons_use 時改要求完全沒有加值欄位，建立 payload 預設即如此）。
- * 擁有者改標題／人數走 isUserOwnerBasicUpdate()，需要 user.activity.own_edit_basic，
- * 且 updates 不得含 intensityLevel（buildEditEventUpdates 本來就不寫）。
+ * 擁有者改標題／人數走 isUserOwnerBasicUpdate()，需要 user.activity.own_edit_basic。
+ * 站長 12-01 方案 B：編輯可改分類，FC Rules 兩份編輯白名單已加 intensityLevel（emulator/firestore.rules 需同步）；
+ * 沒改分類時 updates 不含此鍵，選回一般時 null → deleteField()。
  */
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -114,7 +115,7 @@ async function seedCaps(): Promise<void> {
   });
 }
 
-describe.skipIf(!enabled)('活動分類 intensityLevel × 未修改的 Firestore Rules', () => {
+describe.skipIf(!enabled)('活動分類 intensityLevel × Firestore Rules（編輯白名單含 intensityLevel）', () => {
   beforeAll(async () => {
     const address = process.env.FIRESTORE_EMULATOR_HOST || '';
     if (!/^(127\.0\.0\.1|localhost):\d+$/.test(address)) {
@@ -155,6 +156,62 @@ describe.skipIf(!enabled)('活動分類 intensityLevel × 未修改的 Firestore
     await createWith('high-intensity', 'ce_intensity_high');
   });
 
+  async function seedExisting(eventId: string): Promise<EventForEdit> {
+    await env.withSecurityRulesDisabled(async (context) => {
+      await sdk.setDoc(sdk.doc(context.firestore(), 'events', eventId), {
+        id: eventId,
+        title: '原標題',
+        creatorUid: OWNER,
+        status: 'open',
+        current: 0,
+        waitlist: 0,
+        max: 20,
+        type: 'friendly',
+        privateEvent: false,
+        intensityLevel: 'high-intensity',
+      });
+    });
+    return {
+      id: eventId,
+      creatorUid: OWNER,
+      privateEvent: false,
+      delegateUids: [],
+      status: 'open',
+      current: 0,
+      waitlist: 0,
+      max: 20,
+      intensityLevel: 'high-intensity',
+    };
+  }
+
+  async function writeEdit(eventId: string, updates: Record<string, unknown>): Promise<Record<string, unknown> | undefined> {
+    const data: Record<string, unknown> = { ...updates, updatedAt: sdk.serverTimestamp() };
+    // 與 updateEventBasics 相同：null＝選回一般 → deleteField()。
+    if (updates.intensityLevel === null) data.intensityLevel = sdk.deleteField();
+    const db = env.authenticatedContext(OWNER, { role: 'user' }).firestore();
+    await sdk.updateDoc(sdk.doc(db, 'events', eventId), data);
+    return (await sdk.getDoc(sdk.doc(db, 'events', eventId))).data();
+  }
+
+  it('擁有者編輯改分類 high-intensity → beginner 成功', async () => {
+    await seedCaps();
+    const stored = await seedExisting('ce_intensity_change');
+    const { updates } = buildEditEventUpdates(stored, { ...form('beginner'), title: '改分類' }, ctx());
+    expect(updates.intensityLevel).toBe('beginner');
+    const saved = await writeEdit('ce_intensity_change', updates as Record<string, unknown>);
+    expect(saved?.intensityLevel).toBe('beginner');
+  });
+
+  it('擁有者編輯選回一般成功，欄位被刪除', async () => {
+    await seedCaps();
+    const stored = await seedExisting('ce_intensity_clear');
+    const { updates } = buildEditEventUpdates(stored, { ...form(''), title: '改回一般' }, ctx());
+    expect(updates.intensityLevel).toBeNull();
+    const saved = await writeEdit('ce_intensity_clear', updates as Record<string, unknown>);
+    expect(saved?.title).toBe('改回一般');
+    expect(Object.hasOwn(saved ?? {}, 'intensityLevel')).toBe(false);
+  });
+
   it('擁有者改標題與人數上限成功，intensityLevel 仍是原值', async () => {
     await seedCaps();
     const eventId = 'ce_intensity_existing';
@@ -167,6 +224,7 @@ describe.skipIf(!enabled)('活動分類 intensityLevel × 未修改的 Firestore
       current: 0,
       waitlist: 0,
       max: 20,
+      intensityLevel: 'high-intensity',
     };
     await env.withSecurityRulesDisabled(async (context) => {
       const db = context.firestore();
@@ -186,7 +244,7 @@ describe.skipIf(!enabled)('活動分類 intensityLevel × 未修改的 Firestore
 
     const result = buildEditEventUpdates(
       stored,
-      { ...form('beginner'), title: '只改標題', max: 24 },
+      { ...form('high-intensity'), title: '只改標題', max: 24 },
       ctx(),
     );
     expect(result.updates.title).toBe('只改標題');

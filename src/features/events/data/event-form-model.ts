@@ -89,7 +89,7 @@ export interface EventFormState extends EventFormAddonState {
   teamReservationReleased: boolean;
   /** 臨時取消時限（0／2／3／6／12／24／48；0＝不設定）；存檔一律寫數字。 */
   lateCancelHours: number;
-  /** 活動分類：'' 一般；只在建立時寫入（顧問 §3.183）。 */
+  /** 活動分類：'' 一般；建立時寫入，編輯時改了才寫（站長 12-01 方案 B，取代「只在建立時寫入」）。 */
   intensityLevel: IntensityChoice;
 }
 
