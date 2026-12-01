@@ -592,7 +592,8 @@ describe('清單卡', () => {
     expect(plain?.firstElementChild?.className).toBe('cpl-sb__top');
   });
 
-  it('下架賽事：管理員看清單也一律不畫封面（卡板與一般卡都沒有圖）；沒下架的照常有圖', async () => {
+  // 站長 11-30 第 6 項：下架賽事頁籤一律不出卡（取代原本「出卡但不畫封面」），管理員也一樣，改在抽屜賽事管理看。
+  it('下架賽事：管理員看清單也不出卡、圖也不會出現；沒下架的照常有圖', async () => {
     await loadCompetitionsDict('zh-TW');
     const env = { ...listInEnv(), actor: adminActor };
     const orig = env.repo.listPublic.bind(env.repo);
@@ -608,10 +609,8 @@ describe('清單卡', () => {
       </LocationProvider>,
     );
     // 等當日摘要回來、卡板挑出後才斷言（獨立審查 P3：只等卡片出現時卡板還沒選出，測不到卡板這條路）
-    await waitFor(() => expect(document.querySelector('[data-cid="live_cup"].cpl-card--board')).not.toBeNull());
-    const hidden = document.querySelector('[data-cid="live_cup"]');
-    expect(hidden?.querySelector('img')).toBeNull();
-    expect(hidden?.querySelector('.cpl-sb--img')).toBeNull();
+    await waitFor(() => expect(document.querySelector('[data-cid="warm_lg"] img')).not.toBeNull());
+    expect(document.querySelector('[data-cid="live_cup"]')).toBeNull();
     expect(document.querySelector(`img[src="${URL1}"], img[src="${THUMB1}"]`)).toBeNull();
     // 對照：沒下架的那張有圖（縮圖或卡板原圖）
     expect(document.querySelector('[data-cid="warm_lg"] img')).not.toBeNull();

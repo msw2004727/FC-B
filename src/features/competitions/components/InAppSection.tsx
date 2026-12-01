@@ -21,6 +21,7 @@ import type { JSX } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { useLocation } from 'preact-iso';
 import { getLastKnownAuthUid } from '@/data/auth';
+import { setCpManageHint } from '@/core/cp-manage-hint';
 import { on } from '@/core/events';
 import { useViewer } from '@/features/profile/data/viewer';
 import { ctOrKey, useCompetitionsT } from '../i18n';
@@ -62,6 +63,8 @@ import { toast } from '@/ui/Toast';
 import '../competitions.css';
 
 async function resolveMine(repo: CompetitionsRepo, item: CpMineItem): Promise<MineListRow | null> {
+  // 後端下架時同步的鏡像（站長 11-30 第 6 項）：不出名稱卡、也不為它讀文件。本機快照因此也不會存到。
+  if (item.hidden) return null;
   const named = item.name?.trim();
   if (named) return { cid: item.cid, name: named, category: categoryOf(item), doc: null };
   try {
@@ -245,6 +248,7 @@ function SectionBody({
       ]);
       const namedMine = await Promise.all(items.map((item) => resolveMine(repo, item)));
       if (!alive) return;
+      if (mineOk && items.some((item) => item.roles.includes('host') || item.roles.includes('coHost'))) setCpManageHint(actor.uid, true);
       // 公開清單讀取失敗而畫面上是快照：保留快照（不把清單換成空的），也不寫。
       if (!publicOk && snapShown.current) return;
       fresh.current = { uid: actor.uid, scope, publicOk, mineOk };
@@ -282,7 +286,10 @@ function SectionBody({
     const publicOnly = hostQuery.publicOnly;
     void Promise.all(clubs.map((club) => repo.listByHostTeam(club.id, publicOnly).catch(() => [] as CompetitionDoc[])))
       .then((lists) => {
-        if (alive) setHosted(hostedDocs(lists));
+        if (!alive) return;
+        const docs = hostedDocs(lists);
+        if (docs.length > 0) setCpManageHint(actor.uid, true);
+        setHosted(docs);
       })
       .catch(() => {
         if (alive) setHosted([]);

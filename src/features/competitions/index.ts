@@ -1,5 +1,6 @@
 import type { FeatureManifest, FeatureRoute } from '@/core/feature-types';
 import { COMPETITIONS_ENABLED } from '@/feature-overrides';
+import { drawerCpManage } from '@/core/drawer-access';
 
 // 賽事第 2 步（建賽與名單）。status 維持 reserved，開關在 feature-overrides.ts。
 // 關閉時 getActiveRoutes 不會交出這些路徑，頁面 chunk 也不會被載入。
@@ -22,6 +23,13 @@ function route(path: string, page: PageName, titleKey: string): FeatureRoute {
 export function competitionRoutes(): FeatureRoute[] {
   return [
     route('/competitions/new', 'NewCompetitionPage', 'competitions.createTitle'),
+    // 抽屜「賽事管理」（站長 11-30 第 6 項）：獨立分塊，不進 pages/entry；要排在 /competitions/:cid 前面。
+    {
+      path: '/competitions/manage',
+      titleKey: 'drawer.cpManage',
+      drawerVisibleIf: drawerCpManage,
+      load: () => import('./pages/CpManageListPage'),
+    },
     route('/competitions/:cid/manage', 'CompetitionManagePage', 'competitions.manageTitle'),
     route('/competitions/:cid/schedule', 'HostSchedulePage', 'competitions.hostSchedTitle'),
     route('/competitions/:cid/matches', 'HostMatchesPage', 'competitions.hostListTitle'),

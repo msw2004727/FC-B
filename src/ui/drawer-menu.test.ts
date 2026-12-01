@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { setCpManageHint } from '@/core/cp-manage-hint';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { RouteAccessContext } from '@/core/feature-types';
@@ -124,7 +125,7 @@ describe('drawer-menu (M-002 ~ M-008, M-014 ~ M-015)', () => {
       return group.items.map((item) => item.label);
     };
     expect(labelsOf('user')).toEqual(['個人數據', '排行榜', '使用手冊', '分享網頁', '申請（俱樂部/場主/教練）']);
-    expect(labelsOf('staff')).toEqual(['活動管理', '俱樂部管理']);
+    expect(labelsOf('staff')).toEqual(['活動管理', '賽事管理', '俱樂部管理']);
     expect(labelsOf('admin')).toEqual(['用戶管理', '首頁管理', '站內信管理', '黑名單管理']);
     expect(labelsOf('super')).toEqual(['數據儀表板', '推播通知設定', '系統公告管理', '權限管理', '日誌中心', '無效資料查詢']);
 
@@ -233,12 +234,29 @@ describe('drawerItemStatus（內測站功能進度標記）', () => {
 });
 
 describe('新站不做的入口不出現在抽屜', () => {
-  it('SEO 儀表板、佈景主題、EXP 管理、成就/徽章管理、二手商品、賽事管理不在 DRAWER_MENUS', () => {
+  // 賽事管理：站長 11-30 第 6 項改為要做（新路由 /competitions/manage，page-cp-manage），從這份清單拿掉；A 的 page-admin-tournaments 仍不做。
+  it('SEO 儀表板、佈景主題、EXP 管理、成就/徽章管理、二手商品不在 DRAWER_MENUS', () => {
     const labels = DRAWER_MENUS.map((e) => e.label);
-    for (const label of ['SEO 儀表板', '佈景主題', '手動 EXP 管理', '自動 EXP 管理', '成就/徽章管理', '二手商品區', '二手商品管理', '賽事管理', '小遊戲管理']) {
+    for (const label of ['SEO 儀表板', '佈景主題', '手動 EXP 管理', '自動 EXP 管理', '成就/徽章管理', '二手商品區', '二手商品管理', '小遊戲管理']) {
       expect(labels).not.toContain(label);
     }
     const removedPages = ['page-admin-seo', 'page-admin-themes', 'page-admin-exp', 'page-admin-auto-exp', 'page-admin-achievements', 'page-shop', 'page-admin-shop', 'page-admin-tournaments', 'page-admin-games'];
     expect(DRAWER_MENUS.some((e) => removedPages.includes(e.page ?? ''))).toBe(false);
+  });
+});
+
+describe('賽事管理入口（站長 11-30 第 6 項）', () => {
+  afterEach(() => localStorage.clear());
+
+  it('跟活動管理同一張卡；一般會員沒有線索不顯示，有線索顯示；管理員一律顯示', () => {
+    const user = makeAccess({ uid: 'U_cpm', role: 'user', roleLevel: 0 });
+    const labels = (access: ReturnType<typeof makeAccess>) => buildDrawerRenderNodes(access)
+      .flatMap((n) => (n.kind === 'group' ? n.items.map((item) => item.label) : []));
+    expect(labels(user)).not.toContain('賽事管理');
+    setCpManageHint('U_cpm', true);
+    expect(labels(user)).toContain('賽事管理');
+    const entry = DRAWER_MENUS.find((e) => e.page === 'page-cp-manage');
+    expect(entry?.routePath).toBe('/competitions/manage');
+    expect(entry?.minRole).toBe('coach');
   });
 });

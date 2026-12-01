@@ -15,7 +15,7 @@ export type RosterPositionCode = 'GK' | 'DF' | 'MF' | 'FW' | 'custom';
 export type ReportReason = 'impersonation' | 'fake' | 'inappropriate' | 'privacy' | 'other';
 /** 主辦身分只有 host／coHost。沒有 creator 角色（契約 §4，站長選乙）。 */
 export type StaffRole = 'host' | 'coHost';
-export type MineRole = 'host' | 'rep' | 'player';
+export type MineRole = 'host' | 'coHost' | 'rep' | 'player';
 /** 根文件 category。缺值視為 league（categoryOf）。 */
 export type CompetitionCategory = 'league' | 'cup' | 'friendly';
 export type MatchStatus =
@@ -218,6 +218,8 @@ export interface CpMineItem {
   host: boolean;
   /** 有名稱就不用再讀賽事文件。舊文件可能沒有這個欄。 */
   name?: string;
+  /** 管理員下架時後端同步寫入的鏡像（只有布林，不含原因）。舊索引沒有這欄＝未知，當作未下架。 */
+  hidden?: boolean;
   /** 缺值視為 league。讀取時已用 categoryOf 補上。 */
   category: CompetitionCategory;
   /** 我在這場賽事登錄的名單列 id（後端 prepareMine 的 plIds）。公開名單沒有 uid，靠這個認出自己那一列。只收非空字串；沒有就省略。 */

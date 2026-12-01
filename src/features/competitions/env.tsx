@@ -24,6 +24,7 @@ import type {
 } from './data/types';
 import type { DivisionDraft, VenueDraft } from './payload';
 import type { ClubKeysPort } from './club-member-keys';
+import type { ManageSource, ManageTab } from './data/manage-list';
 
 export interface CpActor {
   uid: string | null;
@@ -143,6 +144,10 @@ export interface CpInjectedEnv {
   clubKeys?: ClubKeysPort;
   /** 自己的 users 文件（生日、LINE 暱稱、身分）。名單頁的名字補正用；省略＝不讀、不補正（測試與 harness）。正式頁一律帶 loadMyRosterProfile。 */
   myRosterProfile?: (uid: string) => Promise<MyRosterProfile>;
+  /** 抽屜賽事管理頁的分頁來源。省略＝注入環境不出清單；正式頁走 data/manage-source.ts。 */
+  manageSource?: ManageSource;
+  /** harness：一進頁停在哪個分頁。 */
+  manageTab?: ManageTab;
 }
 
 /** 與 rep-clubs.ts 的 MyRosterProfile 相同形狀（放這裡避免 env ↔ rep-clubs 循環 import）。 */

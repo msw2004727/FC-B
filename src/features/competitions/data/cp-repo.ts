@@ -150,7 +150,7 @@ const PAYMENT_STATUSES: readonly PaymentStatus[] = ['none', 'pending', 'paid', '
 const PLAYERS: readonly PlayersOnField[] = [5, 7, 8, 9, 11];
 const POSITIONS: readonly RosterPositionCode[] = ['GK', 'DF', 'MF', 'FW', 'custom'];
 const NAME_SOURCES: readonly ('line' | 'profile')[] = ['line', 'profile'];
-const MINE_ROLES: readonly MineRole[] = ['host', 'rep', 'player'];
+const MINE_ROLES: readonly MineRole[] = ['host', 'coHost', 'rep', 'player'];
 const STAFF_ROLES: readonly StaffRole[] = ['host', 'coHost'];
 const STAFF_ASSIGN_ROLES: readonly StaffAssignmentRole[] = ['host', 'coHost', 'scorer', 'referee'];
 /** 人員清單上限。不放進 CP_READ_LIMIT，避免改既有預算常數。 */
@@ -393,7 +393,7 @@ function rosterFromDoc(id: string, raw: Record<string, unknown>): RosterPublicDo
   };
 }
 
-function mineFromDoc(id: string, raw: Record<string, unknown>): CpMineItem | null {
+export function mineFromDoc(id: string, raw: Record<string, unknown>): CpMineItem | null {
   const roles = Array.isArray(raw.roles)
     ? raw.roles.filter((role): role is MineRole => oneOf(role, MINE_ROLES) != null)
     : [];
@@ -407,6 +407,7 @@ function mineFromDoc(id: string, raw: Record<string, unknown>): CpMineItem | nul
     roles,
     host: bool(raw.host) ?? false,
     ...(name ? { name } : {}),
+    ...(raw.hidden === true ? { hidden: true } : {}),
     category: categoryOf(raw),
     ...(plIds.length ? { plIds } : {}),
   };

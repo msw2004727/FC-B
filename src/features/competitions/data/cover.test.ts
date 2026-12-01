@@ -89,7 +89,7 @@ describe('shownCover：下架時主辦看不到、管理員照畫', () => {
 });
 
 describe('清單卡縮圖', () => {
-  it('清單用圖：有 card 用 card、舊賽事退原圖 url；沒封面、下架是空字串', () => {
+  it('清單用圖：有 card 用 card、舊賽事退原圖 url；沒封面是空字串；下架不出卡（站長 11-30 第 6 項）', () => {
     const cards = assembleInAppCards({
       publicDocs: [
         competition({ id: 'with', name: '有封面', cover: COVER }),
@@ -104,7 +104,7 @@ describe('清單卡縮圖', () => {
     expect(img('with')).toBe(URL1);
     expect(img('card')).toBe(CARD1);
     expect(img('none')).toBe('');
-    expect(img('hidden')).toBe('');
+    expect(cards.some((card) => card.cid === 'hidden')).toBe(false);
     expect(img('named')).toBe('');
   });
 });

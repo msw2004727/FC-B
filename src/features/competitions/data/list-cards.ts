@@ -219,7 +219,13 @@ export function mergeInAppDocs<D extends InAppListDoc>(input: InAppListInput<D>)
   const hostedIds = new Set(input.hosted.map((doc) => doc.id));
   const docs = new Map<string, D>();
 
+  // 站長 11-30 第 6 項：下架的賽事只在抽屜「賽事管理」看得到，頁籤一律不出卡（取代原本「下架仍出卡、只清封面」）。
+  const hiddenIds = new Set<string>();
   function remember(doc: D): void {
+    if (doc.hidden) {
+      hiddenIds.add(doc.id);
+      return;
+    }
     if (!doc.name || docs.has(doc.id)) return;
     docs.set(doc.id, doc);
   }
@@ -233,7 +239,8 @@ export function mergeInAppDocs<D extends InAppListDoc>(input: InAppListInput<D>)
   const names: { cid: string; name: string; category: CompetitionCategory }[] = [];
   for (const row of input.mine) {
     const name = row.name.trim();
-    if (!name || docs.has(row.cid)) continue;
+    // 讀到下架文件的同一場也不出名稱卡（cpMine 自己的 hidden 鏡像在 InAppSection resolveMine 就先濾掉）。
+    if (!name || docs.has(row.cid) || hiddenIds.has(row.cid)) continue;
     names.push({ cid: row.cid, name, category: categoryOf(row) });
   }
   return {

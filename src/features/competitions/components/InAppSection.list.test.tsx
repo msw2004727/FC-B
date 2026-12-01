@@ -440,6 +440,26 @@ describe('進行中卡當日摘要', () => {
     );
   }
 
+  it('cpMine 的 hidden 鏡像（站長 11-30 第 6 項）：下架的名稱卡不出、也不為它讀根文件；主辦身分寫入抽屜線索', async () => {
+    const repo = createFakeCpRepo({ launch: { isPublic: true, bannedWords: [] }, competitions: [] });
+    repo.listMine = async () => [
+      { id: 'gone', cid: 'gone', roles: ['host'], host: true, name: '下架我的', hidden: true, category: 'league' },
+      { id: 'kept', cid: 'kept', roles: ['player'], host: false, name: '還在的', category: 'league' },
+    ];
+    const asked: string[] = [];
+    const orig = repo.getCompetition.bind(repo);
+    repo.getCompetition = async (cid: string) => {
+      asked.push(cid);
+      return orig(cid);
+    };
+    render(section(repo));
+    expect(await screen.findByText('還在的')).toBeTruthy();
+    expect(screen.queryByText('下架我的')).toBeNull();
+    expect(asked).not.toContain('gone');
+    expect(localStorage.getItem(`fcb:cpManage:${memberActor.uid}`)).toBe('1');
+    localStorage.clear();
+  });
+
   it('只讀畫面上的進行中卡；再出現不重讀；空片留空；沒有下一場只寫場數', async () => {
     const seen: string[] = [];
     const repo = createFakeCpRepo({
@@ -759,7 +779,7 @@ describe('清單卡刪除鈕（站長 11-22）', () => {
     expect(document.querySelector('.cpl-del')).toBeNull();
   });
 
-  it('刪到一半（伺服器已封鎖）：確認框改寫繼續刪除、卡片留著（審查 P3-4）', async () => {
+  it('刪到一半（伺服器已封鎖）：確認框改寫繼續刪除；封鎖後的文件是下架狀態，卡片不再出現（審查 P3-4；站長 11-30 第 6 項）', async () => {
     const deleteCompetition = vi.fn(async (): Promise<{ cid: string; deleted: true }> => { throw new CpCallError('INTERNAL', {}); });
     const { repo } = draw(adminActor, deleteCompetition);
     expect(await screen.findByText('招募聯賽')).toBeTruthy();
@@ -776,7 +796,8 @@ describe('清單卡刪除鈕（站長 11-22）', () => {
     fireEvent.click(screen.getAllByRole('button', { name: '刪除賽事' }).at(-1) as HTMLButtonElement);
     await waitFor(() => expect(deleteCompetition).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(screen.getAllByRole('button', { name: '繼續刪除' }).length).toBeGreaterThan(0));
-    expect(document.querySelector('[data-cid="rec_lg"]')).not.toBeNull();
+    // 封鎖時伺服器把賽事改成下架：頁籤不出卡（續刪改在抽屜賽事管理「已下架」或詳情頁），確認框仍留著可續刪。
+    expect(document.querySelector('[data-cid="rec_lg"]')).toBeNull();
   });
 
   it('管理員：右下角刪除鈕 → 第一次確認取消不刪；確認後第二次要勾選、等 0.6 秒才刪，刪完卡片消失', async () => {

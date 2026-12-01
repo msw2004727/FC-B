@@ -5,6 +5,7 @@ import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { useLocation } from 'preact-iso';
 import { useGoBack } from '@/core/back-guard';
+import { setCpManageHint } from '@/core/cp-manage-hint';
 import { ctOrKey, useCompetitionsT } from '../i18n';
 import { Button } from '@/ui/Button';
 import { Chip } from '@/ui/Chip';
@@ -481,6 +482,8 @@ function WizardView({ env, edit }: { env: CpInjectedEnv; edit?: EditSource }): J
     try {
       const result = await env.actions.create(buildCreateInput(draft));
       setCid(result.cid);
+      // 抽屜「賽事管理」入口線索（站長 11-30 第 6 項）。
+      setCpManageHint(env.actor.uid, true);
       setDone(true);
     } catch (err) {
       const info = errorOf(err);

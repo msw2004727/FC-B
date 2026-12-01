@@ -134,6 +134,18 @@ export const QUERY_LIMIT_REGISTRY: Readonly<Record<string, QueryLimitFile>> = {
       },
     ],
   },
+  'src/features/competitions/data/manage-source.ts': {
+    calls: 4,
+    entries: [
+      {
+        sites: 4,
+        purpose: '抽屜賽事管理（站長 11-30 第 6 項）：管理員全部（首場新到舊）／管理員已下架（hidden == true）／我的主辦（cpMine roles host、coHost）／代表俱樂部主辦，每頁 5～10',
+        orderBy: '管理員全部 firstMatchAt desc；其餘無排序（讀回後在記憶體排）',
+        overflow: '游標分頁（startAfter，「查看更多」），可讀完',
+        status: 'ok',
+      },
+    ],
+  },
   'src/features/competitions/data/cp-repo.ts': {
     calls: 16,
     entries: [

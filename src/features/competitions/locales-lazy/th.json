@@ -731,5 +731,18 @@
   "rosterCountShort": "{n}／{max} 人",
   "rejectClearsRoster": "這隊已登錄的 {n} 位球員會一併移除，無法復原",
   "schedReplaceAsk": "這個組別已有 {n} 場賽程，\n產生後會全部取代；\n改期與記分員指派要重做。確定產生？",
-  "flexReasonPublic": "原因會自動發成公告"
+  "flexReasonPublic": "原因會自動發成公告",
+  "cpm": {
+    "title": "賽事管理",
+    "add": "＋ 新增",
+    "view": "查看",
+    "delete": "刪除",
+    "reason": "下架原因：{reason}",
+    "shown": "已顯示 {n} / {n}+",
+    "more": "查看更多",
+    "loadingMore": "讀取中...",
+    "loading": "賽事資料載入中...",
+    "empty": "此分類沒有賽事",
+    "moreFailed": "載入失敗，請稍後再試"
+  }
 }
