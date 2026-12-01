@@ -85,7 +85,7 @@ function ScheduleNowCard({ ct, title, count, summary, onManage }: {
   }
   const weekdays = scheduleLabels(ct).weekdays;
   const timed = (summary ?? []).filter((row) => row.k != null);
-  const tbd = (summary ?? []).length - timed.length;
+  const tbd = (summary ?? []).filter((row) => row.k == null && row.st !== 'cancelled').length;
   const range = rangeText(ct, timed.map((row) => matchDayOf(row.k!).key), weekdays);
   return (
     <CpCard class="cps-card--ok">
@@ -103,12 +103,13 @@ function ScheduleNowCard({ ct, title, count, summary, onManage }: {
 }
 
 /**
- * 摘要片一個比賽日一片（另有一片 tbd，排最後），listSummary 最多讀 CP_READ_LIMIT.summary 片。
+ * 摘要片一個比賽日一片（另有一片 tbd，排最後），listSummaryShards 最多讀 CP_READ_LIMIT.summary 片。
  * 讀滿上限時後面的日子與待定場次可能沒讀到：頂端卡只顯示場數，不顯示可能少算的範圍與待定（Opus 審 P2-2）。
+ * 片數或天數任一達上限就算讀滿：空片會讓天數少於片數，只看天數會誤判（審查 P3 R2-1）。
  */
-function summaryCut(rows: readonly SummaryEntry[]): boolean {
-  const shards = new Set(rows.map((row) => (row.k == null ? 'tbd' : matchDayOf(row.k).key)));
-  return shards.size >= CP_READ_LIMIT.summary;
+function summaryCut(rows: readonly SummaryEntry[], shards: number): boolean {
+  const days = new Set(rows.map((row) => (row.k == null ? 'tbd' : matchDayOf(row.k).key)));
+  return shards >= CP_READ_LIMIT.summary || days.size >= CP_READ_LIMIT.summary;
 }
 
 function allowedOf(env: CpInjectedEnv, competition: CompetitionDoc | null, staff: StaffDoc | null): boolean {
@@ -165,6 +166,8 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
   const everPreviewed = useRef(false);
   // 頂端卡的摘要片。null＝沒讀或還在讀。
   const [summary, setSummary] = useState<SummaryEntry[] | null>(null);
+  // 實際讀到的摘要片文件數（含空片），用來判斷是否讀滿上限。
+  const [summaryShards, setSummaryShards] = useState(0);
   const lock = useRef(false);
   const previewSeq = useRef(0);
   const seeded = useRef(Boolean(competition));
@@ -209,7 +212,7 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
   }, [competition, divisions]);
 
   // 頂端「目前賽程」卡：通過主辦、未結束、未下架三道門，而且至少一組已排賽程，才讀一次摘要片
-  // （listSummary，片數上限 CP_READ_LIMIT.summary＝14，一片一讀）。沒有賽程不讀。注入環境用 env.schedule，不打網路。
+  // （listSummaryShards，片數上限 CP_READ_LIMIT.summary＝14，一片一讀）。沒有賽程不讀。注入環境用 env.schedule，不打網路。
   const hasSchedule = divisions.some((division) => (division.scheduledMatches ?? 0) > 0);
   const summaryGate = Boolean(competition)
     && allowedOf(env, competition, bundle?.staff ?? null)
@@ -224,8 +227,11 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
     let alive = true;
     void (async () => {
       try {
-        const rows = await env.repo.listSummary(cid);
-        if (alive) setSummary(rows);
+        const read = await env.repo.listSummaryShards(cid);
+        if (alive) {
+          setSummaryShards(read.shards);
+          setSummary(read.rows);
+        }
       } catch {
         // 讀不到只少日期範圍，場數仍由組別顯示；不擋排賽程。
         if (alive) setSummary([]);
@@ -463,7 +469,7 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
         ct={ct}
         title={divisions.length > 1 ? ct('schedNowDv', { name: dvName }) : ct('schedNow')}
         count={dvCount}
-        summary={summary == null ? null : summaryCut(summary) ? [] : summary.filter((row) => row.dv === dvId)}
+        summary={summary == null ? null : summaryCut(summary, summaryShards) ? [] : summary.filter((row) => row.dv === dvId)}
         onManage={() => route(`/competitions/${cid}/matches`)}
       />
       <CpCard>

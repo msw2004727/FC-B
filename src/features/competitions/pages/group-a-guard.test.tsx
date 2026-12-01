@@ -92,8 +92,11 @@ describe('B3 已有賽程時產生賽程先確認', () => {
     draw(schedEnv(6, generate), HostSchedulePage);
     fireEvent.click(await screen.findByRole('button', { name: '預覽' }));
     const sheet = await screen.findByRole('dialog', { name: '預覽賽程' });
-    fireEvent.click(within(sheet).getByRole('button', { name: '產生這份賽程' }));
+    const genBtn = within(sheet).getByRole('button', { name: '產生這份賽程' });
+    genBtn.focus();
+    fireEvent.click(genBtn);
     const dialog = await screen.findByRole('alertdialog');
+    expect(dialog.contains(document.activeElement)).toBe(true);
     expect(dialog.textContent ?? '').toContain('這個組別已有 6 場賽程');
     expect(dialog.textContent ?? '').toContain('產生後會全部取代');
     expect(dialog.textContent ?? '').toContain('改期與記分員指派要重做');
@@ -107,6 +110,8 @@ describe('B3 已有賽程時產生賽程先確認', () => {
     // 確認框的第一顆是取消（appConfirm 全站同一種）
     fireEvent.click(dialog.querySelectorAll('button')[0]!);
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    // 關掉後焦點回到打開前的「產生這份賽程」（審查 P3 R2-3）
+    expect(document.activeElement).toBe(within(screen.getByRole('dialog', { name: '預覽賽程' })).getByRole('button', { name: '產生這份賽程' }));
     expect(generate.mock.calls.filter(([input]) => input.dryRun === false)).toHaveLength(0);
     // 沒卡住：預覽彈窗還在，再按一次會再問；這次按確定才送
     fireEvent.click(within(screen.getByRole('dialog', { name: '預覽賽程' })).getByRole('button', { name: '產生這份賽程' }));

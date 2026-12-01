@@ -1,6 +1,6 @@
 // 冷開（直接連結或重新整理）時序：登入判定中 → uid 到了 → 代表清單（快取為空）才讀完。
 // 正式頁走真的 LiveBoundary；viewer、代表清單、repo 換成可控的假資料。鎖住每頁的讀取次數（Opus 審 P2、顧問 §3.440）。
-import { act, cleanup, render, screen } from '@testing-library/preact';
+import { act, cleanup, render, screen, within } from '@testing-library/preact';
 import type { ComponentType } from 'preact';
 import { LocationProvider, Route, Router } from 'preact-iso';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -94,13 +94,13 @@ function match(id: string): MatchDoc {
   };
 }
 
-function repoOf(scheduled = false): FakeCpRepo {
+function repoOf(scheduled = false, summaryShards?: { id: string; entries: SummaryEntry[] }[]): FakeCpRepo {
   // 俱樂部賽事，代表沒有 staff 文件；場次沒有場地名，要用賽事的 venues。
   return createFakeCpRepo({
     competitions: [competition({ id: 'cup' })],
     divisions: { cup: [scheduled ? { ...adultDivision, scheduledMatches: 3 } : adultDivision] },
-    // 摘要片：一個比賽日一片，另有 tbd 一片
-    summary: scheduled ? { cup: [
+    // 摘要片：一個比賽日一片，另有 tbd 一片。測試要控制片數時用 summaryShards 直接給。
+    summary: scheduled ? { cup: summaryShards ?? [
       { id: 'd20270109', entries: [summaryRow('mt_1', taipeiMs(2027, 1, 9, 9, 0)), summaryRow('mt_2', taipeiMs(2027, 1, 9, 10, 0))] },
       { id: 'tbd', entries: [summaryRow('mt_3', null)] },
     ] } : {},
@@ -113,6 +113,13 @@ function summaryRow(id: string, k: number | null): SummaryEntry {
   return { id, dv: 'dv_adult', r: 1, no: 1, k, v: null, h: { id: 'en_h', n: '海風隊' }, a: { id: 'en_a', n: '山貓隊' }, s: [0, 0], st: 'scheduled', wo: null };
 }
 
+// 頂端「目前賽程」卡（排賽程表單另有「比賽日」欄位標題，要限定在卡片裡找）
+function nowCard(): HTMLElement {
+  const card = screen.getByRole('heading', { name: '目前賽程' }).closest('section');
+  if (!card) throw new Error('找不到頂端卡');
+  return card as HTMLElement;
+}
+
 async function flush(): Promise<void> {
   for (let i = 0; i < 5; i += 1) {
     await act(async () => {
@@ -121,9 +128,9 @@ async function flush(): Promise<void> {
   }
 }
 
-async function coldOpen(Page: ComponentType, path: string, scheduled = false): Promise<{ beforeClubs: string[]; after: string[]; alertBeforeClubs: boolean; reads: number }> {
+async function coldOpen(Page: ComponentType, path: string, scheduled = false, summaryShards?: { id: string; entries: SummaryEntry[] }[]): Promise<{ beforeClubs: string[]; after: string[]; alertBeforeClubs: boolean; reads: number }> {
   window.history.replaceState(null, '', path);
-  const repo = repoOf(scheduled);
+  const repo = repoOf(scheduled, summaryShards);
   box.repo = repo;
   box.viewer = viewerOf(null, true);
   render(
@@ -214,5 +221,32 @@ describe('冷開讀取次數（代表、代表清單快取為空）', () => {
     expect([...after].sort()).toEqual(['getCompetition', 'getStaff', 'listDivisions', 'listSummary']);
     expect(reads - plain.reads).toBe(3);
     expect(await screen.findByText('1 場')).toBeTruthy();
+  });
+
+  it('摘要片有空片、讀滿 14 片：只顯示場數，不顯示可能少算的範圍（P3 R2-1）', async () => {
+    const shards: { id: string; entries: SummaryEntry[] }[] = [];
+    for (let i = 0; i < 13; i += 1) {
+      const day = 9 + i;
+      shards.push({ id: `d202701${String(day).padStart(2, '0')}`, entries: [summaryRow(`mt_${i}`, taipeiMs(2027, 1, day, 9, 0))] });
+    }
+    shards.push({ id: 'd20270122', entries: [] });
+    const { after, reads } = await coldOpen(routed(HostSchedulePage, '/competitions/:cid/schedule'), '/competitions/cup/schedule', true, shards);
+    await screen.findByText('3 場');
+    await flush();
+    // 正面訊號：摘要片確實讀過（14 片）而且沒有多讀，不是因為還沒讀才看不到範圍（審查 R2-2 的假綠顧慮）
+    expect(after.filter((name) => name === 'listSummary')).toHaveLength(1);
+    expect(reads).toBeGreaterThanOrEqual(14);
+    expect(within(nowCard()).queryByText('比賽日')).toBeNull();
+  });
+
+  it('13 片沒有空片：照常顯示範圍', async () => {
+    const shards: { id: string; entries: SummaryEntry[] }[] = [];
+    for (let i = 0; i < 13; i += 1) {
+      const day = 9 + i;
+      shards.push({ id: `d202701${String(day).padStart(2, '0')}`, entries: [summaryRow(`mt_${i}`, taipeiMs(2027, 1, day, 9, 0))] });
+    }
+    await coldOpen(routed(HostSchedulePage, '/competitions/:cid/schedule'), '/competitions/cup/schedule', true, shards);
+    await flush();
+    expect(await within(nowCard()).findByText('比賽日')).toBeTruthy();
   });
 });

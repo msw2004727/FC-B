@@ -168,7 +168,8 @@ export function createDefaultFormState(_now: Date = new Date()): EventFormState 
     region: defaultRegion,
     cities: defaultCities,
     location: '',
-    // 站長 12-01：新建不預填日期與時間，欄位顯示「點擊選擇…」提示；編輯照 parseDateField 帶回原值。
+    // 站長 12-01：新建不預填日期與時間，欄位顯示「點擊選擇…」提示；編輯照 parseDateField 帶回原值，
+    // 解析不了的舊格式回空值，讓提示字出現、編輯時看得出要重選。
     dateVal: '',
     startTime: '',
     endTime: '',
@@ -218,7 +219,7 @@ function parseDateField(raw: string | undefined): {
   endTime: string;
 } {
   if (!raw || typeof raw !== 'string') {
-    return { dateVal: '', startTime: '14:00', endTime: '16:00' };
+    return { dateVal: '', startTime: '', endTime: '' };
   }
   const trimmed = raw.trim();
   const m = trimmed.match(/^(\d{4})[/-](\d{2})[/-](\d{2})\s+(\d{2}:\d{2})\s*[~～-]\s*(\d{2}:\d{2})$/);
@@ -229,7 +230,7 @@ function parseDateField(raw: string | undefined): {
       endTime: m[5] ?? '16:00',
     };
   }
-  return { dateVal: '', startTime: '14:00', endTime: '16:00' };
+  return { dateVal: '', startTime: '', endTime: '' };
 }
 
 function parseRegOpenTime(raw: unknown): {

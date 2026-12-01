@@ -530,6 +530,27 @@ describe('排賽程頂端卡', () => {
     draw(cardEnv(26, rows), HostSchedulePage);
     await waitFor(() => expect(rowValue(nowCard(), '比賽日')).toMatch(/^1\/9 .+～1\/21 .+・13 天$/));
   });
+
+  it('時間待定不算已取消的場次', async () => {
+    draw(cardEnv(12, [
+      sumRow(0, 'dv_adult', taipeiMs(2027, 1, 9, 9, 0)),
+      sumRow(1, 'dv_adult', taipeiMs(2027, 1, 9, 10, 0)),
+      sumRow(2, 'dv_adult', null),
+      { ...sumRow(3, 'dv_adult', null), st: 'cancelled' },
+    ]), HostSchedulePage);
+    await waitFor(() => expect(rowValue(nowCard(), '比賽日')).toMatch(/^1\/9/));
+    expect(rowValue(nowCard(), '時間待定')).toBe('1 場');
+  });
+
+  it('時間待定全部已取消時不顯示', async () => {
+    draw(cardEnv(12, [
+      sumRow(0, 'dv_adult', taipeiMs(2027, 1, 9, 9, 0)),
+      { ...sumRow(1, 'dv_adult', null), st: 'cancelled' },
+      { ...sumRow(2, 'dv_adult', null), st: 'cancelled' },
+    ]), HostSchedulePage);
+    await waitFor(() => expect(rowValue(nowCard(), '比賽日')).toMatch(/^1\/9/));
+    expect(within(nowCard()).queryByText('時間待定')).toBeNull();
+  });
 });
 
 describe('賽程管理按鈕', () => {

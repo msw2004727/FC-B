@@ -97,6 +97,8 @@ export interface CompetitionsRepo {
   getSummaryShard(cid: string, shardId: string): Promise<SummaryEntry[]>;
   /** 摘要片攤平後的條目，片數最多 CP_READ_LIMIT.summary。 */
   listSummary(cid: string): Promise<SummaryEntry[]>;
+  /** 同 listSummary（同一個查詢、一樣只讀一次），另回傳實際讀到的摘要片文件數（含空片）。給頂端卡判斷是否讀滿上限。 */
+  listSummaryShards(cid: string): Promise<{ rows: SummaryEntry[]; shards: number }>;
   /** 積分榜，最多 CP_READ_LIMIT.standings。 */
   listStandings(cid: string): Promise<StandingDoc[]>;
   /**
@@ -772,6 +774,22 @@ export function createCompetitionsRepo(deps: CpRepoDeps): CompetitionsRepo {
     return { db, sdk };
   }
 
+  // listSummary 與 listSummaryShards 共用同一份讀取（同一個查詢、只讀一次）：一個回條目、一個多回片數。
+  // 不用 this：repo 物件可能被解構使用（審查 P3 R2-1）。
+  async function readSummary(cid: string): Promise<{ rows: SummaryEntry[]; shards: number }> {
+    if (!isSafeId(cid)) return { rows: [], shards: 0 };
+    const { db, sdk } = await ready();
+    const snap = await sdk.getDocs(sdk.query(
+      sdk.collection(db, `competitions/${cid}/summary`),
+      sdk.limit(CP_READ_LIMIT.summary),
+    ));
+    const rows: SummaryEntry[] = [];
+    for (const doc of snap.docs) {
+      rows.push(...summaryEntriesFromDoc(doc.data() ?? {}));
+    }
+    return { rows: rows.sort(compareSummary), shards: snap.docs.length };
+  }
+
   // 頁內記憶體。這個 repo 實例活多久，快取就活多久。成功（含空清單）才記住。
   const crestCache = new Map<string, Promise<EntryDoc[]>>();
   // 開賽閘門的記憶體快取（顧問 §3.368 P2-1）。正式頁的 repo 是單例，所以同一個分頁內來回進出賽事頁
@@ -1014,17 +1032,12 @@ export function createCompetitionsRepo(deps: CpRepoDeps): CompetitionsRepo {
     },
 
     async listSummary(cid) {
-      if (!isSafeId(cid)) return [];
-      const { db, sdk } = await ready();
-      const snap = await sdk.getDocs(sdk.query(
-        sdk.collection(db, `competitions/${cid}/summary`),
-        sdk.limit(CP_READ_LIMIT.summary),
-      ));
-      const rows: SummaryEntry[] = [];
-      for (const doc of snap.docs) {
-        rows.push(...summaryEntriesFromDoc(doc.data() ?? {}));
-      }
-      return rows.sort(compareSummary);
+      const read = await readSummary(cid);
+      return read.rows;
+    },
+
+    async listSummaryShards(cid) {
+      return readSummary(cid);
     },
 
     async listStandings(cid) {

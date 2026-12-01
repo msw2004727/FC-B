@@ -292,6 +292,14 @@ export function createFakeCpRepo(seed: FakeCpSeed = {}): FakeCpRepo {
       return shards.flatMap((shard) => [...shard.entries]).sort(compareSummary);
     },
 
+    async listSummaryShards(cid) {
+      if (!isSafeId(cid)) return { rows: [], shards: 0 };
+      const shards = take(summary[cid] ?? [], CP_READ_LIMIT.summary);
+      noteQuery('listSummary', shards.length);
+      const rows = shards.flatMap((shard) => [...shard.entries]).sort(compareSummary);
+      return { rows, shards: shards.length };
+    },
+
     async listStandings(cid) {
       if (!isSafeId(cid)) return [];
       const rows = [...(standings[cid] ?? [])].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
