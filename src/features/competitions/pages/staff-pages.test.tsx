@@ -618,6 +618,59 @@ describe('指派頁與我的場次', () => {
     window.history.pushState(null, '', previous || '/');
   });
 
+  it('籤位模型 S1：待抽籤的場次我的場次寫「待定」、沒有進入記分；指派頁寫「籤位 3對籤位 5」', async () => {
+    const pending = { home: { teamId: null, name: '', slot: 3 }, away: { teamId: null, name: '', slot: 5 }, teamIds: [] };
+    const repo = createFakeCpRepo({
+      competitions: [competition({ id: 'cup' })],
+      staff: STAFF_SEED,
+      assignments: {
+        cup: [
+          ...ASSIGNMENTS.cup,
+          { uid: 'uid_member', roles: ['scorer' as const], matchIds: ['mt_slot', 'mt_team'], expiresAt: null },
+        ],
+      },
+      matches: {
+        cup: [
+          match('mt_slot', { ...pending, kickoffAt: taipeiMs(2027, 1, 9, 15, 0) }),
+          match('mt_team', { kickoffAt: taipeiMs(2027, 1, 9, 16, 0) }),
+        ],
+      },
+    });
+    const view = draw({ actor: memberActor, repo, actions: idleActions(), now: NOW, route: { cid: 'cup' } }, <ScorerMatchesPage />);
+    expect(await screen.findByRole('heading', { name: '我的場次' })).toBeTruthy();
+    expect(view.container.textContent ?? '').toContain('待定對待定');
+    expect(view.container.textContent ?? '').not.toContain('籤位');
+    expect(screen.getAllByRole('button', { name: '進入記分' })).toHaveLength(1);
+    // 板卡跳過不能記分的待抽籤場（15:00），挑能記分的 16:00，主要鈕就在板卡上
+    const boards = view.container.querySelectorAll('.s4b-mb');
+    expect(boards).toHaveLength(1);
+    expect(boards[0]?.textContent).toContain('16:00');
+    expect(boards[0]?.textContent).not.toContain('待定');
+    expect(boards[0]?.querySelector('button.ui-button--primary')?.textContent).toContain('進入記分');
+    cleanup();
+    // 全部都是待抽籤：板卡退回第一場未開賽，板上沒有「進入記分」（顧問 §3.1129）
+    const allPending = createFakeCpRepo({
+      competitions: [competition({ id: 'cup' })],
+      assignments: { cup: [{ uid: 'uid_member', roles: ['scorer' as const], matchIds: ['mt_p1', 'mt_p2'], expiresAt: null }] },
+      matches: {
+        cup: [
+          match('mt_p1', { ...pending, kickoffAt: taipeiMs(2027, 1, 9, 15, 0) }),
+          match('mt_p2', { ...pending, kickoffAt: taipeiMs(2027, 1, 9, 16, 0) }),
+        ],
+      },
+    });
+    const none = draw({ actor: memberActor, repo: allPending, actions: idleActions(), now: NOW, route: { cid: 'cup' } }, <ScorerMatchesPage />);
+    await screen.findByRole('heading', { name: '我的場次' });
+    const pendingBoards = none.container.querySelectorAll('.s4b-mb');
+    expect(pendingBoards).toHaveLength(1);
+    expect(pendingBoards[0]?.textContent).toContain('15:00');
+    expect(pendingBoards[0]?.textContent).toContain('待定');
+    expect(screen.queryByRole('button', { name: '進入記分' })).toBeNull();
+    cleanup();
+    draw({ actor: hostActor, repo, actions: idleActions(), route: { cid: 'cup', uid: 'uid_a' } }, <StaffAssignPage />);
+    expect(await screen.findByRole('checkbox', { name: /籤位 3對籤位 5/ })).toBeTruthy();
+  });
+
   it('新外觀卡 3-3：沒有進行中時板卡是最早一場未開賽（不亮燈）；全部結束時沒有板、沒有主要鈕', async () => {
     const draft = (ids: string[], matches: MatchDoc[]) => createFakeCpRepo({
       competitions: [competition({ id: 'cup' })],

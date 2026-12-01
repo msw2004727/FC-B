@@ -297,8 +297,10 @@ export const CP_INVITE_LIST_LIMIT = 30;
 export const CP_REPORT_LIST_LIMIT = 50;
 
 export interface MatchSide {
-  teamId: string;
+  /** 籤位模型：待定場次（籤位未補）teamId 是 null、name 是空字串，只有 slot。舊場次沒有 slot。 */
+  teamId: string | null;
   name: string;
+  slot?: number;
 }
 
 export interface MatchScore {
@@ -339,7 +341,8 @@ export interface MatchDoc {
   venueName: string | null;
   home: MatchSide;
   away: MatchSide;
-  teamIds: [string, string];
+  /** 兩邊都有隊伍才有兩筆；待定場次（籤位未補）是空陣列。 */
+  teamIds: string[];
   score: MatchScore;
   penaltyScore: null;
   status: MatchStatus;
@@ -366,8 +369,9 @@ export interface SummaryEntry {
   no: number | null;
   k: number | null;
   v: string | null;
-  h: { id: string; n: string; /** 摘要隊徽。沒有就不寫。 */ l?: string };
-  a: { id: string; n: string; l?: string };
+  /** 籤位模型：待定時 id、n 是空字串並帶籤位 sl。舊場次沒有 sl。 */
+  h: { id: string; n: string; /** 摘要隊徽。沒有就不寫。 */ l?: string; sl?: number };
+  a: { id: string; n: string; l?: string; sl?: number };
   s: [number, number];
   st: string;
   wo: string | null;

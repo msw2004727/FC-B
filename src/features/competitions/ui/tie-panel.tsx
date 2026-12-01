@@ -9,6 +9,7 @@ import { Textarea } from '@/ui/Textarea';
 import { toast } from '@/ui/Toast';
 import type { TieMethod } from '../data/cp-callables';
 import { boundedReason, reasonProblem } from '../data/host-write';
+import { isEntryPending } from '../data/side-label';
 import {
   criterionKey,
   explainTieFromRaw,
@@ -115,7 +116,8 @@ function relatedOf(ids: readonly string[], summary: readonly SummaryEntry[]): Re
   const byId = new Map(summary.map((entry) => [entry.id, entry]));
   return ids.flatMap((id) => {
     const entry = byId.get(id);
-    if (!entry) return [];
+    // 籤位模型 S1：只收兩邊都有隊伍的場次（待定場次不會有成績）。
+    if (!entry || isEntryPending(entry)) return [];
     const when = entry.k == null ? '' : formatTaipeiShort(entry.k);
     const score = `${entry.s[0]}：${entry.s[1]}`;
     return [{ id, when, line: `${entry.h.n} ${score} ${entry.a.n}` }];

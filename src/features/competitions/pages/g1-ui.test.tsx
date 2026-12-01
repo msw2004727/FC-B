@@ -456,6 +456,19 @@ describe('同分查詢、裁定與恢復', () => {
     expect(screen.getByText('銀河隊 1：1 雷霆隊')).toBeTruthy();
   });
 
+  it('籤位模型 S1：相關場次只收兩邊都有隊伍的場次，待定場次不列', async () => {
+    const explainTie = vi.fn(async () => ({ ...explained, matchIds: ['mt_rel', 'mt_slot'] }));
+    const view = draw(detailEnv({
+      actor: hostActor,
+      staff: { uid: 'uid_host', roles: ['host'] },
+      actions: { ...idleActions(), explainTie },
+      summary: [summary({ id: 'mt_rel' }), summary({ id: 'mt_slot', h: { id: '', n: '', sl: 3 }, a: { id: '', n: '', sl: 5 } })],
+    }), CompetitionDetailPage);
+    fireEvent.click(screen.getAllByRole('button', { name: '同分' })[0]!);
+    expect(await screen.findByText('銀河隊 1：1 雷霆隊')).toBeTruthy();
+    expect([...view.container.querySelectorAll('.cpm-rels .cpm-rel__n')].map((node) => node.textContent)).toEqual(['銀河隊 1：1 雷霆隊']);
+  });
+
   it('裁定送出名次、方式、原因與版本；已有裁定時改走撤銷', async () => {
     const resolveTie = vi.fn(async () => {
       throw new CpCallError('TIE_DECISION_EXISTS', {});

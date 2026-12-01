@@ -551,6 +551,33 @@ describe('第 3 步文件解析', () => {
     expect(summaryEntriesFromDoc({})).toEqual([]);
   });
 
+  it('籤位模型 S1：待定場次與摘要不被丟掉，teamId null、teamIds 空陣列；已補位帶 slot；舊場次沒有 slot', () => {
+    const pending = matchFromDoc('mt_p', rawMatch({
+      home: { teamId: null, name: null, logo: null, slot: 3 },
+      away: { teamId: null, name: null, logo: null, slot: 5 },
+      teamIds: [],
+      slots: [3, 5],
+    }));
+    expect(pending).toMatchObject({ home: { teamId: null, name: '', slot: 3 }, away: { teamId: null, name: '', slot: 5 }, teamIds: [] });
+    const filled = matchFromDoc('mt_f', rawMatch({
+      home: { teamId: 'en_h', name: '主隊', slot: 3 },
+      away: { teamId: 'en_a', name: '客隊', slot: 5 },
+      teamIds: ['en_h', 'en_a'],
+    }));
+    expect(filled).toMatchObject({ home: { teamId: 'en_h', name: '主隊', slot: 3 }, teamIds: ['en_h', 'en_a'] });
+    expect(matchFromDoc('mt_old', rawMatch())?.home).toEqual({ teamId: 'en_h', name: '主隊' });
+    // 沒有隊伍也沒有籤位仍是壞列
+    expect(matchFromDoc('mt_x', rawMatch({ home: { teamId: null, name: null } }))).toBeNull();
+    const rows = summaryEntriesFromDoc({
+      m: {
+        mt_p: { dv: 'dv_1', r: 1, no: 1, k: 10, h: { id: '', n: '', sl: 3 }, a: { id: '', n: '', sl: 5 }, s: [0, 0], st: 'scheduled' },
+        mt_bad: { dv: 'dv_1', r: 1, no: 2, k: 20, h: { id: '', n: '' }, a: { id: 'en_a', n: '客' }, s: [0, 0], st: 'scheduled' },
+      },
+    });
+    expect(rows.map((row) => row.id)).toEqual(['mt_p']);
+    expect(rows[0]).toMatchObject({ h: { id: '', n: '', sl: 3 }, a: { id: '', n: '', sl: 5 } });
+  });
+
   it('摘要 cr 只有已取消才讀，空白丟掉，超過 100 字截斷', () => {
     const side = { h: { id: 'en_h', n: '主' }, a: { id: 'en_a', n: '客' } };
     const rows = summaryEntriesFromDoc({

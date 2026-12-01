@@ -194,9 +194,11 @@ export interface ServerClock {
 }
 
 export interface ServerSide {
-  teamId: string;
+  /** 籤位模型：待定場次（籤位未補）teamId 是 null、name 是空字串，只有 slot。舊場次沒有 slot。 */
+  teamId: string | null;
   name: string;
   logo: string | null;
+  slot?: number;
 }
 
 export interface ServerMatch {

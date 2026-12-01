@@ -9,6 +9,7 @@ import { canHostOrCo, isCpAdmin } from '../access';
 import { resolveHostAccess } from '../data/host-access';
 import type { StaffRole } from '../data/types';
 import { getCompetitionsRepo } from '../data/cp-repo';
+import { isMatchPending } from '../data/side-label';
 import { scoreAccess } from '../live/access';
 import { LIVE_COPY } from '../live/copy';
 import { ScorePad } from '../live/ScorePad';
@@ -214,6 +215,20 @@ export function ScoringScreen({
           <LockIcon />
           <p class="cps-gate__text">{LIVE_COPY.noScorePermission}</p>
           <p class="cps-note">{access.hint ? LIVE_COPY.assignScorerHint : LIVE_COPY.askHostToAssign}</p>
+          <div class="cps-gate__btns">
+            <Button onClick={back}>{backLabel}</Button>
+          </div>
+        </CpCard>
+      </CpFrame>
+    );
+  }
+  // 籤位模型 S1：任一邊還沒有隊伍（待抽籤）不畫記分盤（以前會畫出隊名空白的盤）。
+  if (view.match && isMatchPending(view.match)) {
+    return (
+      <CpFrame title={ct('scoreTitle')} onBack={back}>
+        <CpCard class="cps-gate">
+          <InfoIcon />
+          <p class="cps-gate__text">{ct('scorePending')}</p>
           <div class="cps-gate__btns">
             <Button onClick={back}>{backLabel}</Button>
           </div>

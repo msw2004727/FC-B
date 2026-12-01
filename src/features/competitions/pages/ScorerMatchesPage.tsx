@@ -11,6 +11,7 @@ import {
   matchVenueName,
   showScoreEntry,
 } from '../data/staff-assign';
+import { isMatchPending, sideLabel } from '../data/side-label';
 import type { CompetitionDoc, MatchDoc, MatchStatus } from '../data/types';
 import type { CpInjectedEnv } from '../env';
 import { useInjectedEnv } from '../env';
@@ -36,14 +37,15 @@ function statusOf(ct: CompetitionsT, status: MatchStatus): { label: string; kind
   return { label: ct('matchCancelled'), kind: 'cancelled' };
 }
 
-function previewMatch(match: MatchDoc, venue: string): S4bMatch {
+function previewMatch(ct: CompetitionsT, match: MatchDoc, venue: string): S4bMatch {
   const status: S4bMatch['status'] = match.status === 'live' ? 'live' : match.status === 'scheduled' ? 'scheduled' : 'done';
   return {
     id: match.id,
     kickoffAt: match.kickoffAt ?? 0,
     venue,
-    home: match.home.name,
-    away: match.away.name,
+    // 籤位模型 S1：待定寫「待定」。
+    home: sideLabel(match.home, ct),
+    away: sideLabel(match.away, ct),
     status,
   };
 }
@@ -65,10 +67,11 @@ function toDays(
         const badge = statusOf(ct, match.status);
         return {
           id: match.id,
-          match: previewMatch(match, venue),
+          match: previewMatch(ct, match, venue),
           statusLabel: badge.label,
           statusKind: badge.kind,
-          showEnter: showScoreEntry(match.status, match.finishedAt, now),
+          // 兩邊都有隊伍才能進記分（待抽籤的場次記分頁也只會顯示「抽籤後才能記分」）。
+          showEnter: !isMatchPending(match) && showScoreEntry(match.status, match.finishedAt, now),
           ...(match.kickoffAt == null ? { timeLabel: ct('timeTbd') } : {}),
         };
       }),

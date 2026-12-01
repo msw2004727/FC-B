@@ -838,7 +838,7 @@ export function ScorePad(props: ScorePadProps): JSX.Element {
   const top = (
     <header key="top" class={`s4-top${holdText ? ' s4-top--held' : ''}${pk ? ' s4-top--pk' : ''}`}>
       <div class="s4-board">
-        <TeamLockup entryId={match.home.teamId} name={match.home.name} crests={crests} align="home" place="board" split />
+        <TeamLockup entryId={match.home.teamId ?? ''} name={match.home.name} crests={crests} align="home" place="board" split />
         <span class="s4-scoreline">
           {pk ? (
             <span class="s4-score">
@@ -850,7 +850,7 @@ export function ScorePad(props: ScorePadProps): JSX.Element {
             <span class="s4-score">{match.score.home}:{match.score.away}</span>
           )}
         </span>
-        <TeamLockup entryId={match.away.teamId} name={match.away.name} crests={crests} align="away" place="board" split />
+        <TeamLockup entryId={match.away.teamId ?? ''} name={match.away.name} crests={crests} align="away" place="board" split />
       </div>
       <div class="s4-clockrow">
         {pk ? (
@@ -907,10 +907,10 @@ export function ScorePad(props: ScorePadProps): JSX.Element {
     <div key="pad" class="s4-pad">
       <div class="s4-tags" aria-hidden="true">
         <span class="s4-tag s4-tag--home">
-          <TeamLockup entryId={match.home.teamId} name={match.home.name} crests={crests} align="home" place="column" split />
+          <TeamLockup entryId={match.home.teamId ?? ''} name={match.home.name} crests={crests} align="home" place="column" split />
         </span>
         <span class="s4-tag s4-tag--away">
-          <TeamLockup entryId={match.away.teamId} name={match.away.name} crests={crests} align="away" place="column" split />
+          <TeamLockup entryId={match.away.teamId ?? ''} name={match.away.name} crests={crests} align="away" place="column" split />
         </span>
       </div>
       {goals}

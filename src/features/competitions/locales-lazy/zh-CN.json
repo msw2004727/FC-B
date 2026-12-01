@@ -38,6 +38,11 @@
   "scorersStalled": "射手榜已停止更新",
   "scorersEmpty": "還沒有已確認的比賽紀錄",
   "standingsEmpty": "目前還沒有積分",
+  "standingsAfterDraw": "抽籤後產生",
+  "sidePending": "待定",
+  "sideSlot": "籤位 {n}",
+  "drawPending": "對戰待抽籤",
+  "scorePending": "抽籤後才能記分",
   "scorersCap": "只顯示前 50 名",
   "nextDayTime": "隔日 {time}",
   "liveMatchTitle": "比賽",
@@ -684,7 +689,8 @@
     "SCHEDULE_TOO_FAR": "比賽日期太遠，請改近一點的日期",
     "DIVISION_NAME_DUPLICATE": "組別名稱重複",
     "LIVE_LINK_NOT_ALLOWED": "直播連結不合規定",
-    "FIELD_DUPLICATE": "有重複的項目"
+    "FIELD_DUPLICATE": "有重複的項目",
+    "TEAMS_PENDING": "抽籤後才能記錄"
   },
   "cover": "封面圖",
   "coverUpload": "上傳封面",

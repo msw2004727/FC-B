@@ -398,11 +398,13 @@ export function isTransportFailure(reason: string): boolean {
   return reason === 'UNKNOWN' || reason === '';
 }
 
-export function matchDigest(match: MatchDoc, labels: { tbd: string; status: string }): string {
+/** 籤位模型 S1：labels.nameOf 給待定那一邊的名稱（sideLabel）；省略＝直接用隊名。 */
+export function matchDigest(match: MatchDoc, labels: { tbd: string; status: string; nameOf?: (side: MatchDoc['home']) => string }): string {
+  const nameOf = labels.nameOf ?? ((side: MatchDoc['home']) => side.name);
   const when = match.kickoffAt == null
     ? labels.tbd
     : `${formatKickoffClock(match.kickoffAt)}${match.venueName ? `　${match.venueName}` : ''}`;
-  return `${when}　${match.home.name} ${match.score.home}：${match.score.away} ${match.away.name}　${labels.status}`;
+  return `${when}　${nameOf(match.home)} ${match.score.home}：${match.score.away} ${nameOf(match.away)}　${labels.status}`;
 }
 
 function compareMatch(a: MatchDoc, b: MatchDoc): number {

@@ -7,6 +7,7 @@ import { Select } from '@/ui/Select';
 import { Textarea } from '@/ui/Textarea';
 import { toast } from '@/ui/Toast';
 import { boundedReason } from '../data/host-write';
+import { slotNamer } from '../data/side-label';
 import {
   clashSentence,
   matchPickLabel,
@@ -301,7 +302,7 @@ export function HostFlexCards({
             />
             {shiftClash ? (
               <p class="cpm-warn" role="alert">
-                {clashSentence(shiftHit, shiftClash.type, ct('clashTeam'), ct('clashVenue'), ct('vsWord'))}
+                {clashSentence(shiftHit, shiftClash.type, ct('clashTeam'), ct('clashVenue'), ct('vsWord'), slotNamer(ct))}
               </p>
             ) : null}
             <div class="cph-split">
@@ -328,7 +329,7 @@ export function HostFlexCards({
                 setPickA(value);
                 setSwapClash(null);
               }}
-              options={rows.map((match) => ({ value: match.id, label: matchPickLabel(match, ct('vsWord')) }))}
+              options={rows.map((match) => ({ value: match.id, label: matchPickLabel(match, ct('vsWord'), slotNamer(ct)) }))}
             />
             <Select
               label={ct('swapSecond')}
@@ -338,12 +339,12 @@ export function HostFlexCards({
                 setPickB(value);
                 setSwapClash(null);
               }}
-              options={rows.map((match) => ({ value: match.id, label: matchPickLabel(match, ct('vsWord')) }))}
+              options={rows.map((match) => ({ value: match.id, label: matchPickLabel(match, ct('vsWord'), slotNamer(ct)) }))}
             />
             {matchA && matchB && matchA.id !== matchB.id ? (
               <>
-                <p class="cpm-swap">{swapPreview(matchA, matchB, ct('timeTbd'), ct('vsWord'))}</p>
-                <p class="cpm-swap">{swapPreview(matchB, matchA, ct('timeTbd'), ct('vsWord'))}</p>
+                <p class="cpm-swap">{swapPreview(matchA, matchB, ct('timeTbd'), ct('vsWord'), slotNamer(ct))}</p>
+                <p class="cpm-swap">{swapPreview(matchB, matchA, ct('timeTbd'), ct('vsWord'), slotNamer(ct))}</p>
               </>
             ) : null}
             <Textarea
@@ -362,7 +363,7 @@ export function HostFlexCards({
             />
             {swapClash ? (
               <p class="cpm-warn" role="alert">
-                {clashSentence(swapHit, swapClash.type, ct('clashTeam'), ct('clashVenue'), ct('vsWord'))}
+                {clashSentence(swapHit, swapClash.type, ct('clashTeam'), ct('clashVenue'), ct('vsWord'), slotNamer(ct))}
               </p>
             ) : null}
             <div class="cph-split">

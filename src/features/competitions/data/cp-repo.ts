@@ -508,12 +508,20 @@ export function reportFromDoc(id: string, raw: Record<string, unknown>): ReportD
   };
 }
 
+/** 籤位號：正整數才收。 */
+function slotOf(value: unknown): number | null {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 ? value : null;
+}
+
+// 籤位模型 S1：待定（沒有隊伍、有籤位）回 teamId null，不再整場丟掉。
 function sideOf(value: unknown): MatchSide | null {
   if (!isRecord(value)) return null;
   const teamId = str(value.teamId);
   const name = str(value.name);
-  if (!teamId || name == null) return null;
-  return { teamId, name };
+  const slot = slotOf(value.slot);
+  if (!teamId) return slot != null ? { teamId: null, name: '', slot } : null;
+  if (name == null) return null;
+  return slot != null ? { teamId, name, slot } : { teamId, name };
 }
 
 function matchResultOf(value: unknown): MatchResult | null {
@@ -551,9 +559,9 @@ export function matchFromDoc(id: string, raw: Record<string, unknown>): MatchDoc
   const teamIds = Array.isArray(raw.teamIds)
     ? raw.teamIds.filter((item): item is string => typeof item === 'string')
     : [];
-  const pair: [string, string] = teamIds.length >= 2
-    ? [teamIds[0] ?? home.teamId, teamIds[1] ?? away.teamId]
-    : [home.teamId, away.teamId];
+  const pair: string[] = teamIds.length >= 2
+    ? teamIds.slice(0, 2)
+    : (home.teamId && away.teamId ? [home.teamId, away.teamId] : []);
   const lockRaw = isRecord(raw.lock) ? raw.lock : {};
   const walkover = oneOf<MatchSideName>(raw.walkoverSide, ['home', 'away']);
   return {
@@ -595,13 +603,16 @@ function summaryLogo(value: unknown): string | undefined {
   return text || undefined;
 }
 
-function summarySide(value: unknown): { id: string; n: string; l?: string } | null {
+// 籤位模型 S1：接受待定（id 空字串、帶 sl）。
+function summarySide(value: unknown): { id: string; n: string; l?: string; sl?: number } | null {
   if (!isRecord(value)) return null;
   const id = str(value.id);
   const n = str(value.n);
-  if (!id || n == null) return null;
+  const sl = slotOf(value.sl);
+  if (!id) return sl != null ? { id: '', n: '', sl } : null;
+  if (n == null) return null;
   const logo = summaryLogo(value.l);
-  return logo ? { id, n, l: logo } : { id, n };
+  return { id, n, ...(logo ? { l: logo } : {}), ...(sl != null ? { sl } : {}) };
 }
 
 function summaryPk(value: unknown): [number, number] | undefined {

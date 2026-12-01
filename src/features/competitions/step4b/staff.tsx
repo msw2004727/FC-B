@@ -422,7 +422,8 @@ export interface ScorerDay {
 export function markScorerBoard(days: readonly ScorerDay[]): ScorerDay[] {
   const rows = days.flatMap((day) => day.matches);
   const lit = rows.find((row) => row.statusKind === 'live');
-  const pick = lit ?? rows.find((row) => row.statusKind === null);
+  // 籤位模型 S1：待抽籤的場次不能記分（showEnter false），未開賽先挑能進記分的；全都待抽籤才退回第一場未開賽。
+  const pick = lit ?? rows.find((row) => row.statusKind === null && row.showEnter) ?? rows.find((row) => row.statusKind === null);
   if (!pick) return [...days];
   const board: 'lit' | 'off' = lit ? 'lit' : 'off';
   return days.map((day) => ({

@@ -729,6 +729,28 @@ describe('賽程管理按鈕', () => {
     expect(within(rowOf('久終隊')).queryByRole('button', { name: '記分' })).toBeNull();
   });
 
+  it('籤位模型 S1：待抽籤場次寫籤位 N、不畫隊徽；改期可用，登錄比分、記分、取消停用並提示', async () => {
+    draw(matchesEnv(hostActor, { uid: 'uid_host', roles: ['host'] }, [
+      match({
+        id: 'mt_slot',
+        status: 'scheduled',
+        home: { teamId: null, name: '', slot: 3 },
+        away: { teamId: null, name: '', slot: 5 },
+        teamIds: [],
+      }),
+    ]), HostMatchesPage);
+    const item = rowOf('籤位 3');
+    expect(within(item).getByText('籤位 5')).toBeTruthy();
+    expect(item.querySelector('.cp3-crest')).toBeNull();
+    // 沒有隊徽時留同寬空位，隊名和上下列對齊（顧問 §3.1129）
+    expect([...item.querySelectorAll('.cp3-tn > span[aria-hidden="true"]')].map((node) => (node as HTMLElement).style.width)).toEqual(['24px', '24px']);
+    const state = Object.fromEntries(within(item).getAllByRole('button').map((node) => [node.textContent, (node as HTMLButtonElement).disabled]));
+    expect(state).toEqual({ 登錄比分: true, 記分: true, 改期: false, 取消這場: true });
+    expect(within(item).getByText('抽籤後才能記錄')).toBeTruthy();
+    fireEvent.click(within(item).getByRole('button', { name: '改期' }));
+    await waitFor(() => expect([...document.querySelectorAll('.cp3-ctx')].map((node) => node.textContent)).toContain('籤位 3　vs　籤位 5'));
+  });
+
   it('沒有場次時引導去排賽程', () => {
     draw(matchesEnv(hostActor, { uid: 'uid_host', roles: ['host'] }, []), HostMatchesPage);
     expect(screen.getByText('請先排賽程')).toBeTruthy();

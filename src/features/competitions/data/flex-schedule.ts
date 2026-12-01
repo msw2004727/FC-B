@@ -3,7 +3,11 @@
 
 import { taipeiMs, taipeiParts } from '../format';
 import { taipeiDayKey } from './schedule-present';
-import type { CompetitionNotice, MatchDoc } from './types';
+import type { CompetitionNotice, MatchDoc, MatchSide } from './types';
+
+/** 籤位模型 S1：隊名由呼叫端決定（待定時 sideLabel 寫「籤位 N」）；省略＝直接用隊名。 */
+export type SideNameOf = (side: MatchSide) => string;
+const plainName: SideNameOf = (side) => side.name;
 
 export const HOST_NOTICE_MAX = 20;
 export const NOTICE_PREVIEW_COUNT = 3;
@@ -128,17 +132,17 @@ export function swappableMatches(matches: readonly MatchDoc[]): MatchDoc[] {
 }
 
 /** 1/9 09:00 海風對山貓。「對」由呼叫端傳入。 */
-export function matchPickLabel(match: MatchDoc, versus: string): string {
-  const names = `${match.home.name}${versus}${match.away.name}`;
+export function matchPickLabel(match: MatchDoc, versus: string, nameOf: SideNameOf = plainName): string {
+  const names = `${nameOf(match.home)}${versus}${nameOf(match.away)}`;
   if (match.kickoffAt == null) return names;
   return `${shortWhen(match.kickoffAt)} ${names}`;
 }
 
 /** 海風對山貓 → 1/10 09:00、2號場。這場會改成對方現在的時間與場地。「對」由呼叫端傳入。 */
-export function swapPreview(from: MatchDoc, to: MatchDoc, tbd: string, versus: string): string {
+export function swapPreview(from: MatchDoc, to: MatchDoc, tbd: string, versus: string, nameOf: SideNameOf = plainName): string {
   const when = to.kickoffAt == null ? tbd : shortWhen(to.kickoffAt);
   const venue = to.venueName ? `、${to.venueName}` : '';
-  return `${from.home.name}${versus}${from.away.name} → ${when}${venue}`;
+  return `${nameOf(from.home)}${versus}${nameOf(from.away)} → ${when}${venue}`;
 }
 
 export function parseConflict(params: Record<string, unknown>): ScheduleClash | null {
@@ -155,11 +159,12 @@ export function clashSentence(
   teamLabel: string,
   venueLabel: string,
   versus: string,
+  nameOf: SideNameOf = plainName,
 ): string {
   const head = type === 'venue' ? venueLabel : teamLabel;
   if (!match) return head;
   const when = match.kickoffAt == null ? '' : shortWhen(match.kickoffAt);
-  const names = `${match.home.name}${versus}${match.away.name}`;
+  const names = `${nameOf(match.home)}${versus}${nameOf(match.away)}`;
   const place = type === 'venue' && match.venueName ? match.venueName : '';
   return [head, when, names, place].filter(Boolean).join('　');
 }

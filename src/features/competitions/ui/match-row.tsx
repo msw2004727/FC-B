@@ -16,15 +16,19 @@ export function SideName({
   align,
   logo,
 }: {
-  entryId: string;
+  /** 空字串或 null＝待定（籤位未補）。 */
+  entryId: string | null;
   name: string;
   crests: readonly EntryDoc[];
   align: 'home' | 'away';
   /** 摘要 h.l／a.l。有值就用這張；沒有才用報名隊徽或字首。 */
   logo?: string | null;
 }): JSX.Element {
-  const crest = crestFromEntry(entryId, name, crests);
-  const mark = <TeamCrest teamId={crest.teamId} name={crest.name} teamLogo={logo || crest.teamLogo} size={24} />;
+  // 籤位模型 S1：待定（沒有報隊 id）不畫隊徽，留同寬空位讓隊名和上下列對齊（顧問 §3.1129）；name 由呼叫端傳「待定」或「籤位 N」。
+  const crest = entryId ? crestFromEntry(entryId, name, crests) : null;
+  const mark = crest
+    ? <TeamCrest teamId={crest.teamId} name={crest.name} teamLogo={logo || crest.teamLogo} size={24} />
+    : <span aria-hidden="true" style="width:24px;flex:none" />;
   if (align === 'home') {
     return <span class="cp3-tn cp3-tn--h"><em>{name}</em>{mark}</span>;
   }
@@ -42,7 +46,8 @@ export function MatchWhen({ time, venue }: { time: string; venue?: string | null
 }
 
 export interface MatchSide {
-  id: string;
+  /** 空字串或 null＝待定（籤位未補）。 */
+  id: string | null;
   name: string;
   logo?: string | null;
 }

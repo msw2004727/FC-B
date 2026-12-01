@@ -151,6 +151,8 @@ export const CP_REASON_CODES = [
   'DIVISION_NAME_DUPLICATE',
   'LIVE_LINK_NOT_ALLOWED',
   'FIELD_DUPLICATE',
+  // 籤位模型 S1：對戰隊伍還沒抽籤（recordResult／setWalkover／confirmMatchResult／cancelMatch，設計書 sched-slot §2.7）。
+  'TEAMS_PENDING',
 ] as const;
 
 export type CpReasonCode = (typeof CP_REASON_CODES)[number];

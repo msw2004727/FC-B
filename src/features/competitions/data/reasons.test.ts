@@ -92,6 +92,8 @@ describe('cpReasonKey（契約 §5 全覆蓋）', () => {
       STATUS_NOT_EDITABLE: '賽事目前的狀態不能修改，請重新整理',
       MATCH_NOT_FOUND: '找不到這場比賽',
       DIVISION_NOT_FOUND: '找不到這個組別',
+      // 籤位模型 S1：主辦賽程管理頁「抽籤後才能記錄」同一句
+      TEAMS_PENDING: '抽籤後才能記錄',
     };
     const parsed = JSON.parse(readLocale('zh-TW')) as { reason: Record<string, string> };
     for (const [code, text] of Object.entries(expected)) {

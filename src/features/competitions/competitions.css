@@ -212,6 +212,8 @@
 .cps-root .ui-button.ui-button--danger[aria-disabled="true"]::before,
 .s4-root .ui-button.ui-button--danger[aria-disabled="true"]::before,
 .d2-panel .ui-button.ui-button--danger[aria-disabled="true"]::before { background: none; box-shadow: inset 0 0 0 1.5px var(--d2-off-line); }
+/* 籤位模型 S1（顧問 §3.1129）：主辦賽程列的「取消這場」是文字鈕，停用時只變灰字、不加框（只限這一列，退隊等其他鈕不變） */
+.cp3-m__act .ui-button.ui-button--danger.ui-button--sm[aria-disabled="true"]::before { box-shadow: none; }
 /* 線上支付預留鈕：安靜的停用小鈕 */
 .cps-root .cps-fee .ui-button[aria-disabled="true"] { min-inline-size: 0; color: var(--d2-text-3); }
 .cps-root .cps-fee .ui-button[aria-disabled="true"]::before { background: none; box-shadow: inset 0 0 0 1px var(--d2-line); }

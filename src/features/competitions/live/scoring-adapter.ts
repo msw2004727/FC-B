@@ -364,7 +364,8 @@ function matchDoc(view: ScoringView, nowMs: number): MatchDoc {
     venueName: null,
     home: { teamId: homeId, name: match?.home.name ?? '' },
     away: { teamId: awayId, name: match?.away.name ?? '' },
-    teamIds: [homeId, awayId],
+    // 籤位模型 S1：待定（任一邊沒有隊伍）是空陣列，與 cp-repo matchFromDoc 一致。
+    teamIds: homeId && awayId ? [homeId, awayId] : [],
     score: { home: view.score.home, away: view.score.away },
     penaltyScore: null,
     // 階段跟節次一樣看疊加狀態（第 4 步 A F5-2，取代只看伺服器 status：待送「下半場開始」時節次已是 h2、按鈕卻停在中場）。

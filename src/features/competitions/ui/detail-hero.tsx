@@ -26,8 +26,8 @@ function Cell({ ct, cell, now, lit }: { ct: CompetitionsT; cell: HeroCell; now: 
         <span class="d2-cell__k">{keys.map((text) => <span key={text}>{text}</span>)}</span>
         <span class="d2-cell__v">
           <b class="d2-num">{cell.time}</b>
-          {cell.home && cell.away ? (
-            <span class="d2-cell__t"><span>{cell.home}</span><i>vs</i><span>{cell.away}</span></span>
+          {(cell.home || cell.homePending) && (cell.away || cell.awayPending) ? (
+            <span class="d2-cell__t"><span>{cell.homePending ? ct('sidePending') : cell.home}</span><i>vs</i><span>{cell.awayPending ? ct('sidePending') : cell.away}</span></span>
           ) : null}
         </span>
       </div>

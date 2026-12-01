@@ -17,6 +17,7 @@ import {
   type ScheduleGroup,
 } from '../data/schedule-present';
 import { rankingRuleKeys } from '../data/tie-present';
+import { isEntryPending, sideLabel } from '../data/side-label';
 import { scorerDivisions, type ScorerTables } from '../data/audience';
 import type { CompetitionCategory, DivisionDoc, EntryDoc, StandingDoc, StandingRanking, SummaryEntry } from '../data/types';
 import { ScorersTable } from '../live/ScorersTable';
@@ -156,8 +157,8 @@ export function MatchSchedule({
                             {clock === 'keep' && match.corrected ? <LiveScoreBadge kind="corrected" /> : null}
                           </div>
                           <MatchVs
-                            home={{ id: match.homeId, name: match.homeName, logo: match.homeLogo }}
-                            away={{ id: match.awayId, name: match.awayName, logo: match.awayLogo }}
+                            home={{ id: match.homeId, name: sideLabel({ id: match.homeId, n: match.homeName }, ct), logo: match.homeLogo }}
+                            away={{ id: match.awayId, name: sideLabel({ id: match.awayId, n: match.awayName }, ct), logo: match.awayLogo }}
                             crests={crests}
                             score={match.score}
                             pk={match.pk ? pkScoreLabel(match.pk[0], match.pk[1]) : null}
@@ -579,7 +580,8 @@ export function DetailPhaseBody({
             label: ct('tabStandings'),
             panel: (
               <div class="cp3-panel">
-                {standings.length > 0 ? standingsNode : <p class="cps-note">{ct('standingsEmpty')}</p>}
+                {/* 籤位模型 S1：還沒抽籤的組沒有積分文件；看得到待定場次時改寫「抽籤後產生」 */}
+                {standings.length > 0 ? standingsNode : <p class="cps-note">{ct((fullSchedule ?? summary).some(isEntryPending) ? 'standingsAfterDraw' : 'standingsEmpty')}</p>}
               </div>
             ),
           },

@@ -19,9 +19,11 @@ const MATCH_STATUSES: readonly MatchStatus[] = [
 ];
 
 export interface AudienceSide {
-  teamId: string;
+  /** 籤位模型：待定場次（籤位未補）teamId 是 null、name 是空字串，只有 slot。舊場次沒有 slot。 */
+  teamId: string | null;
   name: string;
   logo: string | null;
+  slot?: number;
 }
 
 export interface AudienceMatch {
@@ -321,12 +323,21 @@ export async function pageLoop<T>(
   return { rows: rows.slice(0, room), reads };
 }
 
+/** 籤位號：正整數才收。 */
+function slotOf(value: unknown): number | null {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 ? value : null;
+}
+
+// 籤位模型 S1：待定（沒有隊伍、有籤位 slot／sl）回 teamId null，不再整場丟掉。
 function sideOf(value: unknown): AudienceSide | null {
   if (!isRecord(value)) return null;
   const teamId = text(value.teamId) ?? text(value.id);
   const name = typeof value.name === 'string' ? value.name : (typeof value.n === 'string' ? value.n : null);
-  if (!teamId || name == null) return null;
-  return { teamId, name, logo: text(value.logo) ?? text(value.l) };
+  const slot = slotOf(value.slot) ?? slotOf(value.sl);
+  if (!teamId) return slot != null ? { teamId: null, name: '', logo: null, slot } : null;
+  if (name == null) return null;
+  const side: AudienceSide = { teamId, name, logo: text(value.logo) ?? text(value.l) };
+  return slot != null ? { ...side, slot } : side;
 }
 
 /**

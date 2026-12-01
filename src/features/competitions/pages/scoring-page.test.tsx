@@ -279,6 +279,19 @@ describe('正式記分頁權限', () => {
     expect(await screen.findByRole('button', { name: '開賽' })).toBeTruthy();
     expect(screen.queryByText(LIVE_COPY.assignScorerHint)).toBeNull();
   });
+
+  it('籤位模型 S1：任一邊待抽籤時不畫記分盤，只顯示「抽籤後才能記分」', async () => {
+    const made = await deps({
+      staffRoles: ['scorer'],
+      matchIds: [MT],
+      match: { away: { teamId: null, name: '', logo: null, slot: 5 } },
+    });
+    draw(made.deps);
+    expect(await screen.findByText('抽籤後才能記分')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '開賽' })).toBeNull();
+    expect(document.querySelector('.s4-board')).toBeNull();
+    expect(document.documentElement.classList.contains(SCORE_FULLSCREEN_CLASS)).toBe(false);
+  });
 });
 
 describe('G-06 進場失敗不是沒有權限', () => {
