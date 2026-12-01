@@ -142,7 +142,7 @@ describe('check-bundle-budget', () => {
     expect(parseLimit(undefined, DEFAULT_PRELOAD_SUM_LIMIT_BYTES)).toBe(130_000);
     expect(DEFAULT_LIMIT_BYTES).toBe(62_000);
     expect(DEFAULT_PRELOAD_SUM_LIMIT_BYTES).toBe(130_000);
-    expect(BASELINE).toEqual({ ref: '59290f84', entryBytes: 59935, sumBytes: 123893 });
+    expect(BASELINE).toEqual({ ref: 'f9e8319d', entryBytes: 59935, sumBytes: 123899 });
   });
 
   it('不把 data-src 當成入口，也拒絕協定相對網址與跳出 dist 的路徑', () => {
