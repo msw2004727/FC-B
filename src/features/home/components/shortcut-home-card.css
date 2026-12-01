@@ -1,0 +1,73 @@
+/* 首頁「加到手機桌面」卡片（站長 12-01 選 4B）：只隨延後 chunk 載入。放在橫幅上方，與橫幅同寬。
+   顏色只用既有 token：底色與外框用 success 色系（淺深色各自切換），按鈕用 --palette-green-base 配白字（對比約 4.6:1）。 */
+.legacy-ui .home-shortcut-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: .7rem;
+  margin: 0 0 .68rem;
+  padding: .75rem 2.2rem .75rem .75rem;
+  border-radius: var(--radius);
+  background: var(--color-success-bg);
+  border: 1px solid var(--border);
+  border-color: color-mix(in srgb, var(--color-success) 30%, transparent);
+}
+
+.legacy-ui .home-shortcut-app {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: 11px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, .15);
+}
+
+.legacy-ui .home-shortcut-tx {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--font-size-body);
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--text-primary);
+  /* 只在文案裡的換行字元處換行，不讓瀏覽器自動折行（R-UI-027） */
+  white-space: pre;
+}
+
+.legacy-ui .home-shortcut-go {
+  flex: none;
+  height: 34px;
+  padding: 0 1rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--palette-green-base);
+  color: #fff;
+  font-size: var(--font-size-body-sm);
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.legacy-ui .home-shortcut-go:active { transform: scale(.96); }
+
+.legacy-ui .home-shortcut-x {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.legacy-ui .home-shortcut-x svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}

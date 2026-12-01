@@ -49,6 +49,8 @@ import { LegacyActivityRecordsCard } from '../components/legacy/LegacyActivityRe
 import { ProfileQuickBar, type QuickItem } from '../components/legacy/ProfileQuickBar';
 import { focusPushRow, hasPushFocus } from '../components/legacy/push-focus';
 import { readLineNotify } from '../data/line-notify-settings';
+import { canCreateShortcut, createHomeShortcut, knownCanCreateShortcut } from '@/features/pwa/shortcut';
+import { toast } from '@/ui/Toast';
 // A 的個人頁活動卡沿用活動列表的 tl-event-* 樣式（A 全站載入 activity.css）。
 import '@/features/events/legacy/activity.css';
 import '../legacy/profile.css';
@@ -206,6 +208,19 @@ function ProfileContent({
   // PROFILE-SPEED：首次登入提示要用伺服器值決定，不得用快取資料決定要不要跳。
   const firstOpen = editable && !dismissed && needsFirstLogin(profile);
   const canEditIdentity = viewer.hasPermission('profile.secondary_identity');
+  // 站長 12-01 選 5A：LINE MINI App 內且可加到桌面時，快捷列最後多一格「桌面」。
+  const [shortcutOk, setShortcutOk] = useState(knownCanCreateShortcut);
+  useEffect(() => {
+    let alive = true;
+    canCreateShortcut()
+      .then((ok) => {
+        if (alive) setShortcutOk(ok);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   // 伺服器值到了才換新；閘門讓伺服器值到之前不可能有本地編輯，不會覆蓋使用者改的內容。setProfile 與 setEditable 同一批更新。
   useEffect(() => {
@@ -360,6 +375,22 @@ function ProfileContent({
           render: () => (
             <LegacyApplicationsCard embedded uid={uid} profile={profile} items={applications} />
           ),
+        } satisfies QuickItem]
+      : []),
+    ...(shortcutOk
+      ? [{
+          key: 'shortcut',
+          icon: 'shortcut',
+          label: t('ui.shortcut.tile'),
+          ariaLabel: t('ui.shortcut.name'),
+          render: () => null,
+          action: () => {
+            createHomeShortcut()
+              .then((ok) => {
+                if (!ok) toast.show({ message: t('ui.shortcut.failed') });
+              })
+              .catch(() => undefined);
+          },
         } satisfies QuickItem]
       : []),
   ];

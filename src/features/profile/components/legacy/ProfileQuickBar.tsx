@@ -11,7 +11,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
  * - 各區塊內容元件沿用原卡片（embedded 模式），本元件只負責外殼。
  */
 
-export type QuickIconName = 'reg' | 'info' | 'id2' | 'bell' | 'host' | 'mate' | 'apply';
+export type QuickIconName = 'reg' | 'info' | 'id2' | 'bell' | 'host' | 'mate' | 'apply' | 'shortcut';
 
 export interface QuickItem {
   key: string;
@@ -30,6 +30,8 @@ export interface QuickItem {
   deferred?: boolean;
   /** active：目前是否為展開中的區塊（切走後仍掛載但隱藏時為 false）。 */
   render: (active: boolean) => ComponentChildren;
+  /** 有值時是「直接動作」鈕（例如加到桌面）：點了只呼叫它，不展開區塊；render 不會被呼叫。 */
+  action?: () => void;
 }
 
 // 24×24 自繪線條圖示（設計預覽 docs/previews/profile-redesign-2026-11-06 的 symbol 原樣搬入）。
@@ -84,6 +86,13 @@ const ICONS: Record<QuickIconName, JSX.Element> = {
       <path d="M12 8.5V12l2.3 1.6" />
     </>
   ),
+  // 手機外框＋加號（加到手機桌面，站長 12-01 選 5A）。
+  shortcut: (
+    <>
+      <rect x="6" y="2.5" width="12" height="19" rx="2.5" />
+      <path d="M12 8.5v6M9 11.5h6M10.5 18.5h3" />
+    </>
+  ),
 };
 
 // Esc 在這些元素內有自己的用途（地區清單收起、彈窗關閉），不收合展開區。
@@ -102,7 +111,7 @@ export function ProfileQuickBar({
   /** 進頁就展開的項目（首頁浮球帶 ?open=line 來開通知；2026-11-26）。不存在的 key 忽略。 */
   initialOpenKey?: string | null;
 }): JSX.Element {
-  const initial = initialOpenKey && items.some((item) => item.key === initialOpenKey) ? initialOpenKey : null;
+  const initial = initialOpenKey && items.some((item) => item.key === initialOpenKey && !item.action) ? initialOpenKey : null;
   const [openKey, setOpenKey] = useState<string | null>(initial);
   // 打開過的區塊（保持掛載）。
   const [mountedKeys, setMountedKeys] = useState<readonly string[]>(initial ? [initial] : []);
@@ -117,7 +126,7 @@ export function ProfileQuickBar({
 
   // 同一頁再次帶 ?open=（例如九宮格存檔後「開啟通知」）時展開該項；不存在的 key 忽略。
   useEffect(() => {
-    if (!initialOpenKey || !itemKeys.split('|').includes(initialOpenKey)) return;
+    if (!initialOpenKey || !items.some((item) => item.key === initialOpenKey && !item.action)) return;
     setOpenKey(initialOpenKey);
     setMountedKeys((prev) => (prev.includes(initialOpenKey) ? prev : [...prev, initialOpenKey]));
   }, [initialOpenKey]);
@@ -179,14 +188,14 @@ export function ProfileQuickBar({
                   buttonsRef.current[item.key] = el;
                 }}
                 type="button"
-                class="profile-quick-btn"
+                class={item.action ? 'profile-quick-btn profile-quick-btn--action' : 'profile-quick-btn'}
                 id={`profile-quick-btn-${item.key}`}
                 data-key={item.key}
-                aria-expanded={expanded ? 'true' : 'false'}
-                aria-controls={QUICK_PANEL_ID}
+                aria-expanded={item.action ? undefined : expanded ? 'true' : 'false'}
+                aria-controls={item.action ? undefined : QUICK_PANEL_ID}
                 aria-label={item.ariaLabel}
                 aria-busy={item.loading ? 'true' : undefined}
-                onClick={() => toggle(item.key)}
+                onClick={() => (item.action ? item.action() : toggle(item.key))}
               >
                 <span class="profile-quick-ic">
                   <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">

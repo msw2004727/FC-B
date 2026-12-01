@@ -18,6 +18,7 @@ import { SportIcon } from '@/ui/SportIcon';
 import { toast } from '@/ui/Toast';
 import { ContactOwnerEntry } from '../components/ContactOwnerEntry';
 import { PwaInstallFabLoader } from '../components/PwaInstallFabLoader';
+import { ShortcutHomeCardLoader } from '../components/ShortcutHomeCardLoader';
 import { SportPrefsLoader } from '../components/SportPrefsLoader';
 import { HomeBannerCarousel } from '../components/legacy/HomeBannerCarousel';
 import { HomeNextActivity } from '../components/legacy/HomeNextActivity';
@@ -363,6 +364,8 @@ export default function HomePage(): JSX.Element {
   return (
     <div class="legacy-ui home-root">
       <section class="page active" id="page-home">
+        {/* 加到手機桌面卡片：只在 LINE MINI App 內、可加入時出現（站長 12-01 選 4B） */}
+        <ShortcutHomeCardLoader />
         {/* Banner Carousel */}
         <HomeBannerCarousel
           banners={shownBanners}

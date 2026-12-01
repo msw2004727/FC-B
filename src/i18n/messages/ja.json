@@ -145,6 +145,15 @@
     "tabs": { "loading": "読み込み中" },
     "modal": { "close": "閉じる", "loading": "読み込み中" },
     "bottomSheet": { "close": "閉じる", "loading": "読み込み中" },
+    "shortcut": {
+      "drawer": "ホームに追加",
+      "card": "ToosterXを\nホーム画面に追加",
+      "add": "追加",
+      "close": "閉じる",
+      "tile": "ホーム画面",
+      "name": "ホーム画面に追加",
+      "failed": "ホーム画面に追加できませんでした。後でもう一度お試しください。"
+    },
     "toast": {
       "close": "通知を閉じる",
       "region": "通知",

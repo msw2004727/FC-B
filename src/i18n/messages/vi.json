@@ -145,6 +145,15 @@
     "tabs": { "loading": "Đang tải" },
     "modal": { "close": "Đóng", "loading": "Đang tải" },
     "bottomSheet": { "close": "Đóng", "loading": "Đang tải" },
+    "shortcut": {
+      "drawer": "Thêm lối tắt",
+      "card": "Thêm ToosterX vào\nmàn hình chính",
+      "add": "Thêm",
+      "close": "Đóng",
+      "tile": "Lối tắt",
+      "name": "Thêm lối tắt vào màn hình chính",
+      "failed": "Không thể thêm vào màn hình chính. Vui lòng thử lại sau."
+    },
     "toast": {
       "close": "Đóng thông báo",
       "region": "Thông báo",

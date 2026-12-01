@@ -274,6 +274,8 @@
   content: ''; position: absolute; top: 2px; right: 2px; bottom: 2px; left: 2px; z-index: -1; border-radius: 10px; background: transparent;
 }
 #page-profile .profile-quick-btn[aria-expanded="true"] { color: var(--accent); }
+/* 加到手機桌面（直接動作鈕，站長 12-01 選 5A）：綠色與其他展開鈕區分。 */
+#page-profile .profile-quick-btn--action { color: var(--color-success); }
 #page-profile .profile-quick-btn[aria-expanded="true"]::after { background: var(--color-roster-slab-knob-bg); box-shadow: var(--color-roster-slab-knob-shadow); }
 #page-profile .profile-quick-btn[aria-expanded="true"]::before,
 #page-profile .profile-quick-btn[aria-expanded="true"] + .profile-quick-btn::before { display: none; }

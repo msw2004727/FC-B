@@ -141,6 +141,15 @@
     "tabs": { "loading": "載入中" },
     "modal": { "close": "關閉", "loading": "載入中" },
     "bottomSheet": { "close": "關閉", "loading": "載入中" },
+    "shortcut": {
+      "drawer": "加到桌面",
+      "card": "把 ToosterX\n加到手機桌面",
+      "add": "加入",
+      "close": "關閉",
+      "tile": "桌面",
+      "name": "加到手機桌面",
+      "failed": "無法加入桌面，請稍後再試"
+    },
     "toast": {
       "close": "關閉通知",
       "region": "通知",

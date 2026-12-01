@@ -164,4 +164,41 @@ describe('ProfileQuickBar', () => {
     expect(btn('a').querySelector('.profile-quick-spin')).toBeNull();
     expect(btn('a').querySelector('.profile-quick-badge')?.textContent).toBe('8');
   });
+
+  it('直接動作鈕（加到桌面，5A）：點了只呼叫 action、不展開區塊、沒有展開屬性', () => {
+    const action = vi.fn();
+    const render2 = vi.fn(() => <p>不該出現</p>);
+    const list: QuickItem[] = [
+      ...items(),
+      { key: 'shortcut', icon: 'shortcut', label: '桌面', ariaLabel: '加到手機桌面', action, render: render2 },
+    ];
+    render(<ProfileQuickBar items={list} groupLabel="個人設定" />);
+    const b = btn('shortcut');
+    expect(b.classList.contains('profile-quick-btn--action')).toBe(true);
+    expect(b.hasAttribute('aria-expanded')).toBe(false);
+    expect(b.hasAttribute('aria-controls')).toBe(false);
+    expect(b.querySelector('svg rect')).not.toBeNull();
+    fireEvent.click(b);
+    fireEvent.click(b);
+    expect(action).toHaveBeenCalledTimes(2);
+    expect(render2).not.toHaveBeenCalled();
+    expect((document.getElementById('profile-quick-panel') as HTMLElement).hidden).toBe(true);
+    // 一般項目照舊展開
+    fireEvent.click(btn('b'));
+    expect(btn('b').getAttribute('aria-expanded')).toBe('true');
+    expect(action).toHaveBeenCalledTimes(2);
+  });
+
+  it('?open= 指到直接動作鈕：不展開、不呼叫', () => {
+    const action = vi.fn();
+    const render2 = vi.fn(() => <p>不該出現</p>);
+    const list: QuickItem[] = [
+      ...items(),
+      { key: 'shortcut', icon: 'shortcut', label: '桌面', ariaLabel: '加到手機桌面', action, render: render2 },
+    ];
+    render(<ProfileQuickBar items={list} groupLabel="個人設定" initialOpenKey="shortcut" />);
+    expect(action).not.toHaveBeenCalled();
+    expect(render2).not.toHaveBeenCalled();
+    expect((document.getElementById('profile-quick-panel') as HTMLElement).hidden).toBe(true);
+  });
 });
