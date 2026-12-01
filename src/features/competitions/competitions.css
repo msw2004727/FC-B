@@ -1448,7 +1448,7 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
   display: flex; align-items: center; justify-content: center; padding: 0 12px;
   background: rgba(3, 6, 9, .78);
   font-size: 22px; line-height: 30px; font-weight: 700; letter-spacing: .04em; color: #fff; text-shadow: 0 1px 4px rgba(0, 0, 0, .6);
-  white-space: nowrap; pointer-events: none;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none;
 }
 
 .cpm-cap {

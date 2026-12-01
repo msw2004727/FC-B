@@ -259,6 +259,7 @@ describe('卡板與狀態標籤（清-4）', () => {
   it('未發布（站長 12-01 看預覽後改）：有沒有封面都在板內最後放一層整張遮罩寫「籌備中・尚未公開」、膠囊不畫；仍在連結內可點；不畫數字格、沒有招募光軌', async () => {
     const ct = makeCompetitionsT(await loadCompetitionsDict('zh-TW'));
     const onOpen = vi.fn((_cid: string, e: Event) => e.preventDefault());
+    const onDelete = vi.fn();
     render(
       <InAppCardList
         cards={[
@@ -267,7 +268,7 @@ describe('卡板與狀態標籤（清-4）', () => {
           card({ cid: 'nm', name: '一般卡', category: 'league', phase: 'recruit' }),
         ]}
         ct={ct} status="open" onlyMine={false} showCreate={false}
-        onStatus={() => {}} onOnlyMine={() => {}} onCreate={() => {}} onOpen={onOpen}
+        onStatus={() => {}} onOnlyMine={() => {}} onCreate={() => {}} onOpen={onOpen} onDelete={onDelete}
       />,
     );
     for (const cid of ['dc', 'dn']) {
@@ -286,6 +287,14 @@ describe('卡板與狀態標籤（清-4）', () => {
     // 點遮罩上的字：事件冒泡到連結，照樣開詳情頁（jsdom 不算 pointer-events，CSS 那條另由截圖與審查確認）
     fireEvent.click(document.querySelector('[data-cid="dn"] .cpl-draft-veil')!);
     expect(onOpen).toHaveBeenCalledWith('dn', expect.anything());
+    fireEvent.click(document.querySelector('[data-cid="dc"] .cpl-draft-veil')!);
+    expect(onOpen).toHaveBeenCalledWith('dc', expect.anything());
+    // 管理員刪除鈕（站長保留）：在卡片上、連結外面，按了刪的是這一張（Opus 增量審 P3-2）
+    const del = document.querySelector<HTMLButtonElement>('[data-cid="dc"] > .cpl-del');
+    expect(del).not.toBeNull();
+    expect(del!.closest('.cpl-card__link')).toBeNull();
+    fireEvent.click(del!);
+    expect(onDelete).toHaveBeenCalledWith('dc', '有封面草稿');
   });
 
   it('沒有日期的舊「我的賽事」：板上只有分類與名稱，沒有日期列與數字格', async () => {

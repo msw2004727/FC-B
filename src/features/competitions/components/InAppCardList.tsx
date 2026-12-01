@@ -156,7 +156,7 @@ function InCard({ card, ct, imgRank, lean, onOpen, onDelete }: {
         <div class={`d2-sb${lit ? ' d2-sb--lit' : ''}${cover ? ' cpl-sb--img' : ''}`}>
           {img}
           <div class="cpl-sb__top">
-            {draft && !label ? null : <span class="d2-sb__st"><i />{label}</span>}
+            {draft ? null : <span class="d2-sb__st"><i />{label}</span>}
             <span class="cpl-sb__cat">{cat}</span>
           </div>
           <div class="cpl-card__name">{card.name}</div>
