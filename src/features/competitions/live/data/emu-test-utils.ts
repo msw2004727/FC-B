@@ -37,3 +37,21 @@ export function emuFetch(
     req.end(body);
   });
 }
+
+/**
+ * 記分模擬器測試專用：Firestore SDK（useFetchStreams）經全域 fetch 送的每個請求都帶 `Connection: close`，
+ * 用完即關、不回連線池。原因同 emuFetch：模擬器回完 WebChannel 就斷線卻沒帶 `Connection: close`，
+ * 下一個請求重用那條連線就被斷（ECONNRESET／other side closed）。新開的 SDK 實例若是第一條 Listen
+ * 撿到它，SDK 失敗 1 次就判離線，開機讀取丟「client is offline」（CI 第 14 案，CP-CI-EMU-CASE14）。
+ * SDK 每次送出時才取 globalThis.fetch，所以在 beforeAll 裝上即生效。回傳還原函式，afterAll 呼叫。
+ */
+export function sdkFetchNoReuse(): () => void {
+  const raw = globalThis.fetch;
+  globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+    const req = new Request(input, init);
+    const headers = new Headers(req.headers);
+    headers.set('Connection', 'close');
+    return raw(new Request(req, { headers }));
+  }) as typeof fetch;
+  return () => { globalThis.fetch = raw; };
+}

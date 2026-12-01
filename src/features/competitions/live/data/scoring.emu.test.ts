@@ -15,7 +15,7 @@ import {
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LIVE_COPY } from '../copy';
 import { compareEntries, MemoryActionLog, ResilientActionLog, type ActionLog } from './action-log';
-import { emuFetch } from './emu-test-utils';
+import { emuFetch, sdkFetchNoReuse } from './emu-test-utils';
 import { createFirestoreBackend } from './live-repo';
 import { Sender } from './sender';
 import { createScoringSession, type ScoringSession } from './session';
@@ -507,7 +507,11 @@ function fillQueue(): { bytes: (n: number) => Uint8Array; arm: (fills: number[])
 }
 
 describe.skipIf(!EMU)('記分模擬器', { timeout: 60000 }, () => {
+  // SDK 的請求不重用連線（CP-CI-EMU-CASE14，見 sdkFetchNoReuse）。
+  let restoreFetch = (): void => {};
+
   beforeAll(async () => {
+    restoreFetch = sdkFetchNoReuse();
     useSnapshotRules();
     await seed();
     await waitForRules();
@@ -518,6 +522,7 @@ describe.skipIf(!EMU)('記分模擬器', { timeout: 60000 }, () => {
   }, 60000);
 
   afterAll(async () => {
+    restoreFetch();
     restoreStartupRules();
     // 還原規則會讓模擬器再載一次。先等它載完，腳本關機時才不會撞上 securityRules。
     await waitForStartupRules(readFileSync(RULES_TARGET).toString('utf8'));

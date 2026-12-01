@@ -18,7 +18,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { blockedStep, LIVE_COPY } from '../copy';
 import { scorePadPropsFrom } from '../scoring-adapter';
 import { MemoryActionLog, ResilientActionLog, type ActionLog } from './action-log';
-import { emuFetch } from './emu-test-utils';
+import { emuFetch, sdkFetchNoReuse } from './emu-test-utils';
 import { createFirestoreBackend } from './live-repo';
 import { createScoringSession, type ScoringSession } from './session';
 import { memorySidStore, type SidStore } from './sid';
@@ -473,7 +473,11 @@ async function expectBoard(score: { home: number; away: number }, opts?: { conti
 }
 
 describe.skipIf(!EMU)('記分模擬器：本機未送寫入', { timeout: 60000 }, () => {
+  // SDK 的請求不重用連線（CP-CI-EMU-CASE14，見 sdkFetchNoReuse）。
+  let restoreFetch = (): void => {};
+
   beforeAll(async () => {
+    restoreFetch = sdkFetchNoReuse();
     useSnapshotRules();
     await seed();
     await waitForRules();
@@ -484,6 +488,7 @@ describe.skipIf(!EMU)('記分模擬器：本機未送寫入', { timeout: 60000 }
   }, 60000);
 
   afterAll(async () => {
+    restoreFetch();
     restoreStartupRules();
     // 還原規則會讓模擬器再載一次。先等它載完，腳本關機時才不會撞上 securityRules。
     await waitForStartupRules(readFileSync(RULES_TARGET).toString('utf8'));
