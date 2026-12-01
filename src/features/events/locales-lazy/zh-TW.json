@@ -47,7 +47,15 @@
         "date": "點擊選擇日期",
         "start": "點擊選擇開始",
         "end": "點擊選擇結束"
-      }
+      },
+      "multiHint": "可複選多天"
+    },
+    "date": {
+      "title": "選擇活動日期",
+      "done": "完成",
+      "prevMonth": "上個月",
+      "nextMonth": "下個月",
+      "count": "已選 {N} 天"
     }
   }
 }

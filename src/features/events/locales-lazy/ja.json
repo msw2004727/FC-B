@@ -47,7 +47,15 @@
         "date": "日付を選択",
         "start": "開始を選択",
         "end": "終了を選択"
-      }
+      },
+      "multiHint": "複数日選択可"
+    },
+    "date": {
+      "title": "開催日を選択",
+      "done": "完了",
+      "prevMonth": "前の月",
+      "nextMonth": "次の月",
+      "count": "{N} 日選択中"
     }
   }
 }

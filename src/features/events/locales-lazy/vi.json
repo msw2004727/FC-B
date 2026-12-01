@@ -47,7 +47,15 @@
         "date": "Chọn ngày",
         "start": "Giờ bắt đầu",
         "end": "Giờ kết thúc"
-      }
+      },
+      "multiHint": "Chọn nhiều ngày"
+    },
+    "date": {
+      "title": "Chọn ngày hoạt động",
+      "done": "Xong",
+      "prevMonth": "Tháng trước",
+      "nextMonth": "Tháng sau",
+      "count": "Đã chọn {N} ngày"
     }
   }
 }

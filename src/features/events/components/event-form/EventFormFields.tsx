@@ -35,6 +35,7 @@ import './event-form-layout.css';
 import { EventFormAddons, type EventFormAddonsProps } from './EventFormAddons';
 import type { EventTemplatesView } from './use-event-templates';
 import type { MultiDateView } from './use-multi-date';
+import { EventDatePickerSheet, localTodayIso } from './EventDatePickerSheet';
 
 /** 預覽 ① 的選項順序：預設 2 小時排第一，「不設定」第二。 */
 const LATE_CANCEL_OPTION_ORDER = [2, 0, 3, 6, 12, 24, 48] as const;
@@ -52,8 +53,16 @@ export interface EventFormFieldsProps {
   addons: Omit<EventFormAddonsProps, 'onInfo' | 'regOpenRow' | 'ageRow' | 'setCount'>;
   multiDate?: MultiDateView;
   templates?: EventTemplatesView;
-  /** 照 A event-create-multidate.js：#ce-date 的 focus／change／blur picker session（建立模式才累積多日期）。 */
-  dateInputHandlers?: { onFocus(): void; onChange(value: string): void; onBlur(): void };
+  /** 日期面板按 ✓ 套用（建立模式：整組日期，1 天＝單日、2 天以上＝多日期）。未給時（編輯）直接寫 dateVal。 */
+  onApplyDates?(dates: readonly string[]): void;
+}
+
+/** YYYY-MM-DD → M/D（多日期膠囊與日期欄共用）。 */
+function shortDateLabel(date: string): string {
+  const parts = date.split('-');
+  return parts.length === 3
+    ? `${Number.parseInt(parts[1] ?? '', 10)}/${Number.parseInt(parts[2] ?? '', 10)}`
+    : date;
 }
 
 /** A `_userTag(name, role)` 的 role class 只認內建角色；未知值退回 user（避免渲染錯誤角色樣式）。 */
@@ -132,6 +141,7 @@ export function EventFormFields(props: EventFormFieldsProps): JSX.Element {
   const [citiesOpen, setCitiesOpen] = useState(false);
   const [payOpen, setPayOpen] = useState(false);
   const [payInfoOpen, setPayInfoOpen] = useState(false);
+  const [datePickerOpen, setDatePickerOpen] = useState(false);
   // 站長 11-30：案 B 但每個必填欄位旁的紅色「*必填」小字保留。
   const reqMark = (text: string): JSX.Element => <>{' '}<span class="required">{text}</span></>;
 
@@ -236,6 +246,14 @@ export function EventFormFields(props: EventFormFieldsProps): JSX.Element {
   }
 
   const isMultiDate = props.mode === 'create' && props.multiDate?.isMultiDate === true;
+  // 日期欄顯示：單日 2026/12/05；多日期 12/5、12/12、12/19（下方膠囊仍可逐一移除）。
+  const multiDates = props.mode === 'create' ? props.multiDate?.dates ?? [] : [];
+  const dateTriggerText = isMultiDate
+    ? multiDates.map(shortDateLabel).join('、')
+    : dateLabel;
+  const pickerInitial: readonly string[] = multiDates.length > 0
+    ? multiDates
+    : (state.dateVal ? [state.dateVal] : []);
   // 照 A _updateEventAgeLimitUI。
   const minAgeNum = parseMinAge(state.minAge);
   let ageLabelText: string;
@@ -625,26 +643,27 @@ export function EventFormFields(props: EventFormFieldsProps): JSX.Element {
         <div class="ce-label-row">
           {renderInfoBtn('time')}
           <label>{lt('活動時間')}</label>{reqMark(lt('*必填'))}
+          {props.mode === 'create' && <span class="ce-date-multi-hint">{ft('form.time.multiHint')}</span>}
         </div>
         <div class="ce-time-row">
           <label class="ce-time-field ce-time-field-date">
             <span class="ce-time-field-label">{lt('活動日期')}</span>
-            <span class="ce-time-box" data-empty={state.dateVal ? undefined : 'true'}>
-              <input
-                type="date"
+            <span class="ce-time-box" data-empty={dateTriggerText ? undefined : 'true'}>
+              {/* 站長 12-01：原生日期欄一次只能選一天，改開自製面板（可複選，按 ✓ 才套用） */}
+              <button
+                type="button"
                 id="ce-date"
-                class="ce-time-date"
-                placeholder={lt('選擇日期')}
-                value={state.dateVal}
-                onInput={(e) => onPatch({ dateVal: e.currentTarget.value })}
-                onChange={(e) => {
-                  onPatch({ dateVal: e.currentTarget.value });
-                  props.dateInputHandlers?.onChange(e.currentTarget.value);
-                }}
-                onFocus={() => props.dateInputHandlers?.onFocus()}
-                onBlur={() => props.dateInputHandlers?.onBlur()}
-              />
-              <span class="ce-time-hint" aria-hidden="true">{ft('form.time.hint.date')}</span>
+                class="ce-time-date ce-date-trigger"
+                aria-haspopup="dialog"
+                aria-expanded={datePickerOpen}
+                aria-label={`${lt('活動日期')}：${dateTriggerText || ft('form.time.hint.date')}`}
+                onClick={() => setDatePickerOpen(true)}
+              >
+                <span class="ce-date-trigger-text">{dateTriggerText || ft('form.time.hint.date')}</span>
+                <svg class="ce-date-trigger-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3.5" y="5" width="17" height="15.5" rx="2.5" /><path d="M3.5 10h17M8 3v4M16 3v4" />
+                </svg>
+              </button>
             </span>
           </label>
           <label class="ce-time-field ce-time-field-start">
@@ -684,16 +703,25 @@ export function EventFormFields(props: EventFormFieldsProps): JSX.Element {
         <div id="ce-time-summary" class="ce-time-summary" aria-live="polite" style={timeComplete ? {} : { display: 'none' }}>
           {timeComplete ? timeSummaryText : ''}
         </div>
+        <EventDatePickerSheet
+          open={datePickerOpen}
+          multiple={props.mode === 'create' && Boolean(props.onApplyDates)}
+          initial={pickerInitial}
+          today={localTodayIso()}
+          ft={ft}
+          onCancel={() => setDatePickerOpen(false)}
+          onApply={(dates) => {
+            setDatePickerOpen(false);
+            if (props.mode === 'create' && props.onApplyDates) props.onApplyDates(dates);
+            else onPatch({ dateVal: dates[0] ?? '' });
+          }}
+        />
         <div id="ce-multi-date-area" style={{ display: isMultiDate ? '' : 'none' }}>
           <div id="ce-multi-date-tags" class="ce-multi-date-tags">
             {isMultiDate && props.multiDate?.dates.map(date => {
-              const parts = date.split('-');
-              const label = parts.length === 3
-                ? `${Number.parseInt(parts[1] ?? '', 10)}/${Number.parseInt(parts[2] ?? '', 10)}`
-                : date;
               return (
                 <span class="ce-date-tag" key={date}>
-                  {label}
+                  {shortDateLabel(date)}
                   <span
                     class="ce-date-tag-x"
                     data-date={date}

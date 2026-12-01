@@ -154,6 +154,64 @@
   -webkit-text-fill-color: transparent;
 }
 
+/* 活動日期改按鈕開自製面板（站長 12-01：日期可複選、按 ✓ 才套用）。外觀照同列的開始／結束欄：平面框、靠左、未選灰字。 */
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-date-trigger {
+  display: flex;
+  align-items: center;
+  gap: .4rem;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  /* 對齊同列開始／結束欄實際高（無頭 Chromium 44.7、WebKit 42.7）；也是 44px 點擊區 */
+  min-height: 44px;
+  margin: 0;
+  box-sizing: border-box;
+  padding: .45rem .5rem .45rem calc(.35rem + 1px);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font-size: max(16px, 1rem);
+  line-height: 1.2;
+  text-align: left;
+  transition: border var(--transition);
+  -webkit-tap-highlight-color: transparent;
+}
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-req-zone .ce-date-trigger {
+  background: var(--bg-card);
+}
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-date-trigger:focus-visible,
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-date-trigger[aria-expanded="true"] {
+  border-color: var(--accent);
+  outline: none;
+}
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-date-trigger-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-time-box[data-empty="true"] .ce-date-trigger-text {
+  color: var(--text-muted);
+}
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-date-trigger-ico {
+  flex: 0 0 auto;
+  width: 1.1rem;
+  height: 1.1rem;
+  color: var(--text-muted);
+}
+/* 「活動時間 *必填」同列的複選提示（站長 12-01 點名要加） */
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-date-multi-hint {
+  margin-left: .2rem;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--font-size-caption);
+  color: var(--text-muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 /* 縣市收成一列「已選 N 個縣市」 */
 .legacy-ui #create-event-modal.ce-v2-enabled .ce-cities-toggle {
   margin-top: .45rem;

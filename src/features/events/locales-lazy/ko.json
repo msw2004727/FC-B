@@ -47,7 +47,15 @@
         "date": "날짜 선택",
         "start": "시작 선택",
         "end": "종료 선택"
-      }
+      },
+      "multiHint": "여러 날 선택 가능"
+    },
+    "date": {
+      "title": "활동 날짜 선택",
+      "done": "완료",
+      "prevMonth": "이전 달",
+      "nextMonth": "다음 달",
+      "count": "{N}일 선택됨"
     }
   }
 }

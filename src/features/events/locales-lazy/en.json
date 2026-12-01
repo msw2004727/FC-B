@@ -47,7 +47,15 @@
         "date": "Pick a date",
         "start": "Pick start",
         "end": "Pick end"
-      }
+      },
+      "multiHint": "Multiple dates OK"
+    },
+    "date": {
+      "title": "Pick event dates",
+      "done": "Done",
+      "prevMonth": "Previous month",
+      "nextMonth": "Next month",
+      "count": "{N} selected"
     }
   }
 }

@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { _setDictLoaderForTest, initLocale, t } from '@/i18n/i18n';
+import { _setDictLoaderForTest, initLocale, setLocale, t } from '@/i18n/i18n';
 import type { ViewerView } from '@/features/profile/data/viewer';
 import type { EventDoc } from '../data/types';
 import type { DirectoryUser } from '../data/user-directory';
@@ -42,9 +42,15 @@ vi.mock('@/ui/Toast', () => ({
 }));
 
 vi.mock('@/core/overlay-back', () => ({
+  // 疊加：日期面板（站長 12-01）開在表單上面，關掉後返回鍵要回到表單那一層。
   pushOverlay: vi.fn((callback: () => boolean) => {
+    const previous = mocks.onBack;
     mocks.onBack = callback;
-    return mocks.releaseBack;
+    return () => {
+      if (mocks.onBack !== callback) return mocks.releaseBack();
+      mocks.onBack = previous;
+      return mocks.releaseBack();
+    };
   }),
 }));
 
@@ -87,6 +93,7 @@ vi.mock('../data/event-create', async (importOriginal) => {
     ...actual,
     newEventId: vi.fn(() => 'ce_fixed_id_001'),
     createEvent: vi.fn(),
+    createEventsBatch: vi.fn(),
     updateEventBasics: vi.fn(),
   };
 });
@@ -363,15 +370,39 @@ function renderForm(options: {
   );
 }
 
+/**
+ * 站長 12-01：活動日期改用自製面板（可複選，按 ✓ 才套用）。
+ * 開面板 → 用 PageDown（加 Shift＝跨年）翻到目標月份 → 點日子 → 按 ✓。
+ */
+async function pickDates(...isos: string[]): Promise<void> {
+  await act(async () => { fireEvent.click(element('#ce-date')); });
+  for (const iso of isos) {
+    const grid = element('#ce-date-sheet .cedp-grid');
+    const shown = grid.querySelector<HTMLElement>('[data-date]')?.dataset.date ?? '';
+    const months = (Number(iso.slice(0, 4)) - Number(shown.slice(0, 4))) * 12
+      + (Number(iso.slice(5, 7)) - Number(shown.slice(5, 7)));
+    await act(async () => {
+      for (let i = 0; i < Math.floor(Math.abs(months) / 12); i += 1) {
+        fireEvent.keyDown(grid, { key: months > 0 ? 'PageDown' : 'PageUp', shiftKey: true });
+      }
+      for (let i = 0; i < Math.abs(months) % 12; i += 1) {
+        fireEvent.keyDown(grid, { key: months > 0 ? 'PageDown' : 'PageUp' });
+      }
+    });
+    await act(async () => { fireEvent.click(element(`#ce-date-sheet [data-date="${iso}"]`)); });
+  }
+  await act(async () => { fireEvent.click(element('#ce-date-sheet .cedp-done')); });
+}
+
 async function fillCreate(): Promise<void> {
   await act(async () => {
     fireEvent.input(element('#ce-title'), { target: { value: '週六足球團' } });
     fireEvent.input(element('#ce-location'), { target: { value: '大安森林公園' } });
-    fireEvent.input(element('#ce-date'), { target: { value: '2099-12-31' } });
     // 站長 12-01 起新建不預填時間，要自己選。
     fireEvent.input(element('#ce-time-start'), { target: { value: '14:00' } });
     fireEvent.input(element('#ce-time-end'), { target: { value: '16:00' } });
   });
+  await pickDates('2099-12-31');
   await act(async () => { fireEvent.click(element('#ce-sport-selected')); });
   await act(async () => {
     fireEvent.click(screen.getByRole('option', { name: '足球' }));
@@ -523,7 +554,10 @@ describe('EventFormModal（1D）', () => {
   it('新建：日期與時間不預填、空欄有提示、選齊才顯示已選時間、缺時間擋送出', async () => {
     renderForm();
     const summary = element('#ce-time-summary');
-    for (const [id, hint] of [['#ce-date', '點擊選擇日期'], ['#ce-time-start', '點擊選擇開始'], ['#ce-time-end', '點擊選擇結束']] as const) {
+    // 日期改成按鈕開面板（站長 12-01 複選），提示字直接是按鈕文字。
+    expect(element('#ce-date').closest('.ce-time-box')?.getAttribute('data-empty')).toBe('true');
+    expect(element('#ce-date .ce-date-trigger-text').textContent).toBe('點擊選擇日期');
+    for (const [id, hint] of [['#ce-time-start', '點擊選擇開始'], ['#ce-time-end', '點擊選擇結束']] as const) {
       const input = element<HTMLInputElement>(id);
       expect(input.value).toBe('');
       const box = input.closest('.ce-time-box');
@@ -536,9 +570,9 @@ describe('EventFormModal（1D）', () => {
     await act(async () => {
       fireEvent.input(element('#ce-title'), { target: { value: '週六足球團' } });
       fireEvent.input(element('#ce-location'), { target: { value: '大安森林公園' } });
-      fireEvent.input(element('#ce-date'), { target: { value: '2099-12-31' } });
       fireEvent.input(element('#ce-time-start'), { target: { value: '14:00' } });
     });
+    await pickDates('2099-12-31');
     expect(element('#ce-date').closest('.ce-time-box')?.hasAttribute('data-empty')).toBe(false);
     expect(element('#ce-time-end').closest('.ce-time-box')?.getAttribute('data-empty')).toBe('true');
     expect(summary.style.display).toBe('none');
@@ -703,7 +737,7 @@ describe('EventFormModal（1D）', () => {
     expect(element('#ce-submit-btn').textContent).toBe('儲存修改');
     expect(element<HTMLInputElement>('#ce-title').value).toBe('既有活動名稱');
     expect(element<HTMLInputElement>('#ce-location').value).toBe('台中市運動場');
-    expect(element<HTMLInputElement>('#ce-date').value).toBe('2026-08-20');
+    expect(element('#ce-date .ce-date-trigger-text').textContent).toBe('2026/08/20');
     expect(mocks.coverReset).toHaveBeenCalledWith({
       image: EXISTING.image,
       imageVariants: variants,
@@ -1747,8 +1781,8 @@ describe('退修 1／2：套用範本不能把早鳥打開（新增與編輯都�
     expect(element('#ce-early-bird-label').textContent).not.toContain('50');
     expect(template).toEqual(EARLY_BIRD_TEMPLATE);
 
+    await pickDates('2099-12-31');
     await act(async () => {
-      fireEvent.input(element('#ce-date'), { target: { value: '2099-12-31' } });
       fireEvent.input(element('#ce-time-start'), { target: { value: '14:00' } });
       fireEvent.input(element('#ce-time-end'), { target: { value: '16:00' } });
     });
@@ -1772,8 +1806,9 @@ describe('退修 1／2：套用範本不能把早鳥打開（新增與編輯都�
     expect(fields().state.intensityLevel).toBe('beginner');
     expect(element('#ce-intensity-row .ce-intensity-beginner').getAttribute('aria-checked')).toBe('true');
 
+    await pickDates('2099-12-31');
+
     await act(async () => {
-      fireEvent.input(element('#ce-date'), { target: { value: '2099-12-31' } });
       fireEvent.input(element('#ce-time-start'), { target: { value: '14:00' } });
       fireEvent.input(element('#ce-time-end'), { target: { value: '16:00' } });
     });
@@ -1888,5 +1923,127 @@ describe('退修 1／2：套用範本不能把早鳥打開（新增與編輯都�
       earlyBirdEnabled: true,
       earlyBirdCost: 30,
     });
+  });
+});
+
+// 站長 12-01：活動日期改自製面板，可連點多天、按 ✓ 一次套用；取消不套用；編輯帶入原日期且只能單選。
+describe('活動日期面板（站長 12-01 複選）', () => {
+  function fields(): Parameters<typeof EventFormFields>[0] {
+    if (!mocks.fields) throw new Error('missing rendered fields');
+    return mocks.fields;
+  }
+
+  // jsdom 的 navigator.languages 是 en-US：表單延後字典可能已快取英文，這裡固定繁中以驗文案。
+  beforeEach(async () => {
+    await setLocale('zh-TW');
+  });
+  afterEach(() => {
+    localStorage.clear();
+  });
+
+  it('新增：活動時間旁有複選提示；編輯沒有', () => {
+    renderForm();
+    expect(element('.ce-date-multi-hint').textContent).toBe('可複選多天');
+    cleanup();
+    renderForm({ mode: 'edit', existing: EXISTING });
+    expect(document.querySelector('.ce-date-multi-hint')).toBeNull();
+  });
+
+  it('連點三天、按 ✓ 後一次顯示三天（日期欄＋膠囊＋張數），送出走多日期批次建立', async () => {
+    vi.mocked(eventCreateMod.createEventsBatch).mockResolvedValue({
+      eventIds: ['e1', 'e2', 'e3'], addonsStripped: false,
+    } as unknown as Awaited<ReturnType<typeof eventCreateMod.createEventsBatch>>);
+    renderForm();
+    await fillCreate();
+    // fillCreate 已選 12/31：面板帶入它，這裡先點掉 12/31，再連點三天
+    await pickDates('2099-12-31', '2099-12-19', '2099-12-05', '2099-12-12');
+    expect(document.querySelector('#ce-date-sheet')).toBeNull();
+    expect(element('#ce-date .ce-date-trigger-text').textContent).toBe('12/5、12/12、12/19');
+    expect(document.querySelectorAll('#ce-multi-date-tags .ce-date-tag')).toHaveLength(3);
+    expect(element('#ce-multi-date-count').textContent).toBe('已選 3 個日期（上限 30）');
+    expect(fields().state.dateVal).toBe('');
+    await submit();
+    await waitFor(() => expect(eventCreateMod.createEventsBatch).toHaveBeenCalledTimes(1));
+    expect(eventCreateMod.createEvent).not.toHaveBeenCalled();
+    const forms = vi.mocked(eventCreateMod.createEventsBatch).mock.calls[0]?.[0] as unknown as { dateVal: string }[];
+    expect(forms.map(form => form.dateVal)).toEqual(['2099-12-05', '2099-12-12', '2099-12-19']);
+  });
+
+  it('取消不套用：面板內點了日子，按取消、點遮罩、返回鍵都不改表單', async () => {
+    renderForm();
+    await pickDates('2099-12-05');
+    const before = element('#ce-date .ce-date-trigger-text').textContent;
+    const closeWays: (() => void)[] = [
+      () => { fireEvent.click(element('#ce-date-sheet .cedp-cancel')); },
+      () => { fireEvent.click(element('#ce-date-sheet')); },
+      () => { expect(mocks.onBack?.()).toBe(true); },
+    ];
+    for (const close of closeWays) {
+      await act(async () => { fireEvent.click(element('#ce-date')); });
+      // 已選的 12/5 帶入面板，再多點 12/6
+      expect(element('#ce-date-sheet [data-date="2099-12-05"]').getAttribute('aria-pressed')).toBe('true');
+      await act(async () => { fireEvent.click(element('#ce-date-sheet [data-date="2099-12-06"]')); });
+      expect(element('#ce-date-sheet .cedp-foot').textContent).toBe('已選 2 天');
+      await act(async () => { close(); });
+      expect(document.querySelector('#ce-date-sheet')).toBeNull();
+      expect(element('#ce-date .ce-date-trigger-text').textContent).toBe(before);
+      expect(fields().state.dateVal).toBe('2099-12-05');
+    }
+  });
+
+  it('面板內再點一次＝取消那天；按 ✓ 只套用最後留下的', async () => {
+    renderForm();
+    await act(async () => { fireEvent.click(element('#ce-date')); });
+    const grid = element('#ce-date-sheet .cedp-grid');
+    const shown = grid.querySelector<HTMLElement>('[data-date]')?.dataset.date ?? '';
+    const months = (2099 - Number(shown.slice(0, 4))) * 12 + (12 - Number(shown.slice(5, 7)));
+    for (let i = 0; i < months; i += 1) {
+      await act(async () => { fireEvent.keyDown(grid, { key: 'PageDown' }); });
+    }
+    for (const iso of ['2099-12-05', '2099-12-12', '2099-12-05']) {
+      await act(async () => { fireEvent.click(element(`#ce-date-sheet [data-date="${iso}"]`)); });
+    }
+    await act(async () => { fireEvent.click(element('#ce-date-sheet .cedp-done')); });
+    expect(fields().state.dateVal).toBe('2099-12-12');
+    expect(element('#ce-date .ce-date-trigger-text').textContent).toBe('2099/12/12');
+    expect(element('#ce-multi-date-area').style.display).toBe('none');
+  });
+
+  it('沒選日期送出：擋下、提示必填並聚焦日期欄', async () => {
+    renderForm();
+    await act(async () => {
+      fireEvent.input(element('#ce-title'), { target: { value: '週六足球團' } });
+      fireEvent.input(element('#ce-location'), { target: { value: '大安森林公園' } });
+      fireEvent.input(element('#ce-time-start'), { target: { value: '14:00' } });
+      fireEvent.input(element('#ce-time-end'), { target: { value: '16:00' } });
+    });
+    await act(async () => { fireEvent.click(element('#ce-sport-selected')); });
+    await act(async () => { fireEvent.click(screen.getByRole('option', { name: '足球' })); });
+    await submit();
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({
+      message: t('events.form.error.dateRequired'),
+    })));
+    expect(eventCreateMod.createEvent).not.toHaveBeenCalled();
+    expect(eventCreateMod.createEventsBatch).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(element('#ce-date'));
+  });
+
+  it('編輯：帶入原日期、只能單選（點別天＝換成那天），按 ✓ 才改', async () => {
+    renderForm({ mode: 'edit', existing: EXISTING });
+    expect(element('#ce-date .ce-date-trigger-text').textContent).toBe('2026/08/20');
+    await act(async () => { fireEvent.click(element('#ce-date')); });
+    expect(element('#ce-date-sheet [data-date="2026-08-20"]').getAttribute('aria-pressed')).toBe('true');
+    // 原日期已過也能保留／取消（不被停用）
+    expect(element<HTMLButtonElement>('#ce-date-sheet [data-date="2026-08-20"]').disabled).toBe(false);
+    expect(document.querySelector('#ce-date-sheet .cedp-foot')).toBeNull();
+    await act(async () => { fireEvent.keyDown(element('#ce-date-sheet .cedp-grid'), { key: 'PageDown', shiftKey: true }); });
+    await act(async () => { fireEvent.click(element('#ce-date-sheet [data-date="2027-08-21"]')); });
+    await act(async () => { fireEvent.click(element('#ce-date-sheet [data-date="2027-08-22"]')); });
+    expect(document.querySelectorAll('#ce-date-sheet .cedp-day[aria-pressed="true"]')).toHaveLength(1);
+    expect(fields().state.dateVal).toBe('2026-08-20');
+    await act(async () => { fireEvent.click(element('#ce-date-sheet .cedp-done')); });
+    expect(fields().state.dateVal).toBe('2027-08-22');
+    expect(element('#ce-date .ce-date-trigger-text').textContent).toBe('2027/08/22');
+    expect(document.querySelector('#ce-multi-date-area .ce-date-tag')).toBeNull();
   });
 });

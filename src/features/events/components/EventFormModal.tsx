@@ -776,7 +776,7 @@ export function EventFormModal({
             }}
             location={location.view}
             multiDate={multiDate.view}
-            dateInputHandlers={multiDate.dateInputHandlers}
+            onApplyDates={multiDate.apply}
             templates={templates.view}
           />
         </div>

@@ -1,0 +1,159 @@
+/*
+ * 活動日期選擇面板（EventDatePickerSheet）：底部面板＋月曆，可連點多天，按 ✓ 才套用。
+ * 只由 EventDatePickerSheet 引入，跟著延後載入的表單分塊走，不進首頁入口。
+ * 不在 /legacy/ 底下，選擇器自己帶 #ce-date-sheet；顏色跟主題 token 走（淺／深色）。
+ * 字級用 tokens（ui-typography.md）；粗細只用 400／600／700。
+ */
+#ce-date-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 1300;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgba(5, 8, 16, .42);
+  overscroll-behavior: contain;
+}
+
+#ce-date-sheet .cedp-panel {
+  width: 100%;
+  max-width: 440px;
+  box-sizing: border-box;
+  /* 手機橫放等矮螢幕：面板自己捲，不被切掉 */
+  max-height: calc(100vh - 1rem);
+  max-height: calc(100dvh - 1rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: .5rem .9rem calc(.9rem + env(safe-area-inset-bottom, 0px));
+  border-radius: 20px 20px 0 0;
+  background: var(--bg-card);
+  color: var(--text-primary);
+  box-shadow: 0 -12px 36px rgba(0, 0, 0, .28);
+  animation: cedp-up .26s cubic-bezier(.2, .8, .2, 1) backwards;
+}
+
+@keyframes cedp-up {
+  from { transform: translateY(40px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #ce-date-sheet .cedp-panel { animation: none; }
+}
+
+#ce-date-sheet .cedp-head {
+  display: grid;
+  grid-template-columns: 4.5rem minmax(0, 1fr) 4.5rem;
+  align-items: center;
+  min-height: 2.75rem;
+}
+
+#ce-date-sheet .cedp-title {
+  text-align: center;
+  font-size: var(--font-size-body);
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#ce-date-sheet .cedp-cancel {
+  justify-self: start;
+  min-height: 2.75rem;
+  padding: 0 .25rem;
+  color: var(--text-secondary);
+  font-size: var(--font-size-body-sm);
+  white-space: nowrap;
+}
+
+#ce-date-sheet .cedp-done {
+  justify-self: end;
+  width: 2.75rem;
+  height: 2.75rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
+}
+#ce-date-sheet .cedp-done svg { width: 1.4rem; height: 1.4rem; }
+#ce-date-sheet .cedp-done:active { transform: scale(.94); }
+
+#ce-date-sheet .cedp-month {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: .35rem 0 .25rem;
+}
+#ce-date-sheet .cedp-month-title {
+  font-size: var(--font-size-body-sm);
+  font-weight: 600;
+  white-space: nowrap;
+}
+#ce-date-sheet .cedp-nav {
+  width: 2.75rem;
+  height: 2.75rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  color: var(--text-secondary);
+}
+#ce-date-sheet .cedp-nav svg { width: 1.25rem; height: 1.25rem; }
+
+#ce-date-sheet .cedp-week,
+#ce-date-sheet .cedp-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: .2rem;
+}
+#ce-date-sheet .cedp-week span {
+  text-align: center;
+  font-size: var(--font-size-caption);
+  color: var(--text-muted);
+  padding: .2rem 0;
+}
+
+#ce-date-sheet .cedp-day {
+  height: 2.6rem;
+  min-width: 0;
+  border-radius: 50%;
+  justify-self: center;
+  width: 2.6rem;
+  max-width: 100%;
+  font-size: var(--font-size-body-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+  -webkit-tap-highlight-color: transparent;
+}
+#ce-date-sheet .cedp-day.is-today {
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+  font-weight: 700;
+}
+#ce-date-sheet .cedp-day.is-on {
+  background: var(--accent);
+  color: #fff;
+  font-weight: 700;
+  box-shadow: none;
+}
+#ce-date-sheet .cedp-day:disabled {
+  color: var(--text-muted);
+  opacity: .45;
+  cursor: default;
+}
+#ce-date-sheet .cedp-day:focus-visible,
+#ce-date-sheet .cedp-nav:focus-visible,
+#ce-date-sheet .cedp-done:focus-visible,
+#ce-date-sheet .cedp-cancel:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+#ce-date-sheet .cedp-foot {
+  margin-top: .45rem;
+  text-align: center;
+  font-size: var(--font-size-caption);
+  color: var(--text-muted);
+  white-space: nowrap;
+}

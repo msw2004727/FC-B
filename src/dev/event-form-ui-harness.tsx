@@ -17,6 +17,7 @@ import '../styles/legacy-line-height.css';
 import '@/features/events/legacy/activity.css';
 import '@/styles/legacy/edu-info-btn.css';
 import { EventFormFields } from '@/features/events/components/event-form/EventFormFields';
+import { useMultiDate } from '@/features/events/components/event-form/use-multi-date';
 import { focusFormError, formErrorTarget } from '@/features/events/components/event-form/form-error-focus';
 import { templatePatchWithEarlyBirdLock } from '@/features/events/components/event-form/template-early-bird';
 import { createDefaultFormState, validateEventForm, type EventFormState } from '@/features/events/data/event-form-model';
@@ -76,8 +77,10 @@ function Page(): preact.JSX.Element {
   const panelRef = useRef<HTMLDivElement | null>(null);
   const [toastText, setToastText] = useState('');
   const onPatch = (value: Partial<EventFormState>): void => setState(prev => ({ ...prev, ...value }));
+  const multiDate = useMultiDate({ mode, dateVal: state.dateVal, onDateValChange: value => onPatch({ dateVal: value }) });
   const onSubmit = (): void => {
-    const result = validateEventForm(state, new Date('2030-12-01T10:00:00+08:00'));
+    const result = validateEventForm(state, new Date('2030-12-01T10:00:00+08:00'),
+      multiDate.view.isMultiDate ? { dates: multiDate.dates } : {});
     if (result.ok) {
       setToastText('OK');
       return;
@@ -126,8 +129,8 @@ function Page(): preact.JSX.Element {
               buttonDisabled: true, buttonLooksDisabled: true, summary: '', showClear: false,
               onOpenPicker: noop, onClear: noop,
             }}
-            multiDate={{ dates: [], isMultiDate: false, countText: '', onRemove: noop }}
-            dateInputHandlers={{ onFocus: noop, onChange: noop, onBlur: noop }}
+            multiDate={multiDate.view}
+            onApplyDates={multiDate.apply}
             templates={{
               templates: withTemplates ? [{ id: 't1', name: '週三夜踢' }, { id: 't2', name: '假日友誼賽' }] : [],
               loading: false,

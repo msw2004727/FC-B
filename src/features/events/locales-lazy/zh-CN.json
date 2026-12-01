@@ -47,7 +47,15 @@
         "date": "点击选择日期",
         "start": "点击选择开始",
         "end": "点击选择结束"
-      }
+      },
+      "multiHint": "可多选多天"
+    },
+    "date": {
+      "title": "选择活动日期",
+      "done": "完成",
+      "prevMonth": "上个月",
+      "nextMonth": "下个月",
+      "count": "已选 {N} 天"
     }
   }
 }
