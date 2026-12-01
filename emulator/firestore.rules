@@ -1049,6 +1049,7 @@ service cloud.firestore {
       // teamReservationReleaseHours（團隊預留自動釋出時數）：值域由 Functions 兜底（非允許值視為 0），Rules 不檢查以省運算式預算；
       // teamReservationReleasedAt／teamReservationReleasedSummary 只由 Functions 寫，不加入這兩個白名單。
       // lateCancelHours（臨時取消時限）：同上，值域由 Functions normalizeLateCancelHours 兜底（缺值＝2、壞值＝0），Rules 不檢查以省運算式預算。
+      // intensityLevel（活動分類，FC-B 站長 12-01 方案 B 編輯可改）：同上不檢查值域以省預算；讀取端 getEventIntensity 只認 beginner／high-intensity，其他值與缺值一律當一般。
       function eventUpdateBasicFieldsOnly(changed) {
         return changed.hasOnly([
           'title', 'type', 'location', 'date', 'startTimestamp', 'endTimestamp', 'externalUrl', 'max', 'minAge', 'notes', 'image', 'imageVariants',
@@ -1057,7 +1058,7 @@ service cloud.firestore {
           'gpsEnabled', 'lat', 'lng', 'mapAddress', 'mapPlaceId', 'mapProvider', 'mapLocationConfirmed', 'mapLocationUpdatedAt',
           'fee', 'feeEnabled', 'genderRestrictionEnabled', 'allowedGender',
           'privateEvent', 'teamSplit', 'socialLinksEnabled', 'socialLinks',
-          'earlyBirdEnabled', 'earlyBirdCost', 'earlyBirdPolicyVersion', 'teamReservationReleaseHours', 'lateCancelHours',
+          'earlyBirdEnabled', 'earlyBirdCost', 'earlyBirdPolicyVersion', 'teamReservationReleaseHours', 'lateCancelHours', 'intensityLevel',
           'updatedAt'
         ]);
       }
@@ -1070,7 +1071,7 @@ service cloud.firestore {
           'gpsEnabled', 'lat', 'lng', 'mapAddress', 'mapPlaceId', 'mapProvider', 'mapLocationConfirmed', 'mapLocationUpdatedAt',
           'fee', 'feeEnabled', 'genderRestrictionEnabled', 'allowedGender',
           'privateEvent', 'teamSplit', 'socialLinksEnabled', 'socialLinks',
-          'earlyBirdEnabled', 'earlyBirdCost', 'earlyBirdPolicyVersion', 'teamReservationReleaseHours', 'lateCancelHours',
+          'earlyBirdEnabled', 'earlyBirdCost', 'earlyBirdPolicyVersion', 'teamReservationReleaseHours', 'lateCancelHours', 'intensityLevel',
           'status', 'updatedAt'
         ]);
       }
@@ -1703,7 +1704,9 @@ service cloud.firestore {
         // 臨時取消標記五欄只由 Functions 寫（手動解除走 clearLateCancelRed Callable 並寫 auditLog），super_admin 也不得直寫。
         return !changed.hasAny([
           'uid', 'lineUserId', 'createdAt', 'phone', 'email', 'companions', 'eduChildren',
-          'lateCancelLevel', 'lateCancelUntil', 'lateCancelReleaseAt', 'lateCancelRecent', 'lateCancelTotal'
+          'lateCancelLevel', 'lateCancelUntil', 'lateCancelReleaseAt', 'lateCancelRecent', 'lateCancelTotal',
+          // lineDisplayName：登入函式用 Admin SDK 寫的 LINE 暱稱（賽事名單原始暱稱），super_admin 也不得直寫（顧問 §3.900）。
+          'lineDisplayName'
         ]);
       }
 
