@@ -27,8 +27,9 @@ const loader = vi.hoisted(() => ({
 const entry = vi.hoisted(() => ({
   canCreate: false,
   formOpen: false,
+  busy: false,
   closeForm: vi.fn(),
-  onClick: vi.fn(),
+  onClick: vi.fn().mockResolvedValue(false),
 }));
 
 vi.mock('@/features/events/data/events-repo', () => ({ getEventsRepo: vi.fn() }));
@@ -43,6 +44,7 @@ vi.mock('../components/event-form/use-create-event-entry', () => ({
   useCreateEventEntry: () => ({
     canCreate: entry.canCreate,
     profileLocked: false,
+    busy: entry.busy,
     buttonProps: { lockedClass: '', 'aria-disabled': 'false' as const },
     onClick: () => entry.onClick(),
     onClickCustom: vi.fn(),
@@ -102,7 +104,8 @@ beforeEach(async () => {
   entry.canCreate = false;
   entry.formOpen = false;
   entry.closeForm = vi.fn();
-  entry.onClick = vi.fn();
+  entry.onClick = vi.fn().mockResolvedValue(false);
+  entry.busy = false;
   toast.clear();
   _setDictLoaderForTest(null);
   await setLocale('zh-TW');
@@ -260,5 +263,46 @@ describe('ActivitiesPage 開團表單 lazy', () => {
     fireEvent.click(screen.getByRole('button', { name: '＋我要開團' }));
     expect(entry.onClick).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId('event-form-modal')).toBeTruthy();
+  });
+});
+
+describe('ActivitiesPage 我要開團按下就轉圈（站長 12-01，與首頁同做法）', () => {
+  it('個人資料那段（onClick）開出下一步後才下載表單；沒開出不下載', async () => {
+    entry.canCreate = true;
+    let finish!: (opened: boolean) => void;
+    entry.onClick = vi.fn(() => new Promise<boolean>((done) => { finish = done; }));
+    mount();
+    await flush();
+    fireEvent.click(screen.getByRole('button', { name: '＋我要開團' }));
+    await flush();
+    expect(entry.onClick).toHaveBeenCalledTimes(1);
+    expect(loader.loadCalls).toBe(0);
+    await act(async () => finish(true));
+    await flush();
+    expect(loader.loadCalls).toBe(1);
+
+    entry.onClick = vi.fn().mockResolvedValue(false);
+    fireEvent.click(screen.getByRole('button', { name: '＋我要開團' }));
+    await flush();
+    expect(loader.loadCalls).toBe(1);
+  });
+
+  it('busy 時加號換成轉圈、帶 aria-busy；平常是加號', async () => {
+    entry.canCreate = true;
+    mount();
+    await flush();
+    const button = document.getElementById('activity-create-btn') as HTMLButtonElement;
+    expect(button.getAttribute('aria-busy')).toBeNull();
+    expect(button.querySelector('svg')).not.toBeNull();
+    expect(button.querySelector('.busy-spinner')).toBeNull();
+    cleanup();
+    entry.busy = true;
+    mount();
+    await flush();
+    const busyButton = document.getElementById('activity-create-btn') as HTMLButtonElement;
+    expect(busyButton.getAttribute('aria-busy')).toBe('true');
+    expect(busyButton.querySelector('.busy-spinner')).not.toBeNull();
+    expect(busyButton.querySelector('svg')).toBeNull();
+    expect(busyButton.textContent).toContain('我要開團');
   });
 });

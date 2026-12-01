@@ -67,7 +67,7 @@ function scheduleIdle(run: () => void): () => void {
 export interface CreateEventEntry {
   canCreate: boolean;
   profileLocked: boolean;
-  /** 按下後到開出下一步之前為 true（按鈕顯示轉圈、aria-busy）。目前只有首頁的按鈕顯示；其他頁連點仍由 clickBusy 擋。 */
+  /** 按下後到開出下一步之前為 true（按鈕顯示轉圈、aria-busy）。首頁、活動頁、俱樂部詳情顯示轉圈；我的活動頁仍只靠 clickBusy 擋連點。 */
   busy: boolean;
   buttonProps: {
     lockedClass: string;
@@ -75,7 +75,7 @@ export interface CreateEventEntry {
     'data-profile-incomplete'?: '1';
     title?: string;
   };
-  /** 回傳是否已開出下一步（類型選擇或表單）；首頁拿來在個人資料讀完後才開始下載表單。 */
+  /** 回傳是否已開出下一步（類型選擇或表單）；首頁／活動頁拿來在個人資料讀完後才開始下載表單。 */
   onClick(): Promise<boolean>;
   /** 俱樂部詳情用：略過類型選擇，直接開自訂表單並套 preset（A: openCreateEventModal({ directCustom: true }) ＋ _applyTeamDetailEventPreset）。 */
   onClickCustom(preset: EventFormPreset): void;

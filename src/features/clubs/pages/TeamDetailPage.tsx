@@ -908,6 +908,7 @@ function TeamDetailContent({
               onMemberRemoved={handleMemberRemoved}
               canCreateEvent={!provisional && canCreateEvent}
               onCreateEvent={handleCreateEvent}
+              creatingEvent={createEntry.busy}
               busy={busy || provisional}
               onSelectTab={selectTab}
               onSelectEvent={(eventId) =>

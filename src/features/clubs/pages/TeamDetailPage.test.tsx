@@ -1885,6 +1885,32 @@ describe('T-054c V1／V2：俱樂部活動日期與週條', () => {
     expect(container.querySelector('.td-v2-event-date strong')?.textContent).toBe('19');
   });
 
+  it('新增俱樂部活動按下後（creatingEvent）：「+」換成轉圈、帶 aria-busy；平常是「+ 新增俱樂部活動」（站長 12-01）', () => {
+    const onCreateEvent = vi.fn();
+    const props: TeamDetailV2PanelsProps = {
+      team: { id: 'targetA' }, activeTab: 'events', tabKeys: new Set(['overview', 'events', 'members']),
+      roster: [], membersStatus: 'ready',
+      events: [], eventsStatus: 'ready',
+      totalGames: 0, winRate: 0,
+      viewer: { uid: 'uidA', teamIds: new Set<string>(), hasPermission: () => false },
+      onTeamChanged: vi.fn(), canCreateEvent: true, onCreateEvent, busy: false,
+      onSelectTab: vi.fn(), onSelectEvent: vi.fn(), onOpenProfile: vi.fn(),
+      onRetryMembers: vi.fn(), onRetryEvents: vi.fn(), onLogin: vi.fn(),
+    };
+    const view = render(<TeamDetailV2Panels {...props} />);
+    const button = view.container.querySelector('[data-td-v2-action="create-event"]') as HTMLButtonElement;
+    expect(button.getAttribute('aria-busy')).toBeNull();
+    expect(button.textContent).toBe('+ 新增俱樂部活動');
+    expect(button.querySelector('.busy-spinner')).toBeNull();
+
+    view.rerender(<TeamDetailV2Panels {...props} creatingEvent />);
+    expect(button.getAttribute('aria-busy')).toBe('true');
+    expect(button.querySelector('.busy-spinner')?.getAttribute('aria-hidden')).toBe('true');
+    expect(button.textContent).toBe('新增俱樂部活動');
+    fireEvent.click(button);
+    expect(onCreateEvent).toHaveBeenCalledTimes(1);
+  });
+
   it('面板載入中顯示圈與骨架，完成後消失', () => {
     const props: TeamDetailV2PanelsProps = {
       team: { id: 'targetA' }, activeTab: 'events', tabKeys: new Set(['overview', 'events', 'members']),
