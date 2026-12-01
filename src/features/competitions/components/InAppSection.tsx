@@ -265,7 +265,8 @@ function SectionBody({
       const listedIds = new Set(listed.map((doc) => doc.id));
       let hostReads = 0;
       const namedMine = await Promise.all(items.map((item) => {
-        const readDoc = !item.hidden && !listedIds.has(item.cid)
+        // 沒名稱的列本來就走「讀根文件」舊路徑，不佔名額（Opus 審 P3-1）
+        const readDoc = !item.hidden && !!item.name?.trim() && !listedIds.has(item.cid)
           && (item.roles.includes('host') || item.roles.includes('coHost'))
           && hostReads++ < MINE_HOST_DOC_READS;
         return resolveMine(repo, item, readDoc);
@@ -348,9 +349,9 @@ function SectionBody({
     () => filterInAppCards(cards, tab, status, onlyMine),
     [cards, tab, status, onlyMine],
   );
-  // 空字串＝現在沒有畫在畫面上的進行中卡（含來源切到外部、字典未到）。
+  // 空字串＝現在沒有畫在畫面上的進行中卡（含來源切到外部、字典未到）。未發布的卡不畫數字格，不讀當日摘要（Opus 審 P3-5）。
   const liveKey = !uidStale && phase === 'ready' && active && cpDict.ct
-    ? visible.filter((card) => card.phase === 'live').map((card) => card.cid).join('\n')
+    ? visible.filter((card) => card.phase === 'live' && card.statusMark !== 'draft').map((card) => card.cid).join('\n')
     : '';
 
   useEffect(() => {

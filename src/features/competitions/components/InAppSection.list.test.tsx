@@ -4,7 +4,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AppConfirmHost, _resetAppConfirmForTest } from '@/ui/AppConfirm';
 import type { InAppListCard } from '../data/list-cards';
 import { summaryShardIdOf } from '../data/schedule-load';
-import type { SummaryEntry } from '../data/types';
+import type { MineRole, SummaryEntry } from '../data/types';
 import { CpEnvProvider } from '../env';
 import { taipeiMs } from '../format';
 import { loadCompetitionsDict, makeCompetitionsT } from '../i18n';
@@ -524,6 +524,66 @@ describe('進行中卡當日摘要', () => {
     render(section(repo));
     expect(await screen.findByText(`主辦${n - 1}`)).toBeTruthy();
     expect(asked).toHaveLength(MINE_HOST_DOC_READS);
+    localStorage.clear();
+  });
+
+  it('沒名稱的主辦列走原本的讀文件路徑、不佔 10 份名額（Opus 審 P3-1）；共同主辦也讀', async () => {
+    const repo = createFakeCpRepo({ launch: { isPublic: true, bannedWords: [] }, competitions: [] });
+    const blanks = Array.from({ length: MINE_HOST_DOC_READS }, (_, i) => (
+      { id: `b${i}`, cid: `b${i}`, roles: ['host' as MineRole], host: true, name: '', category: 'league' as const }
+    ));
+    repo.listMine = async () => [
+      ...blanks,
+      { id: 'co', cid: 'co', roles: ['coHost' as MineRole], host: false, name: '共同主辦的', category: 'league' as const },
+    ];
+    const asked: string[] = [];
+    repo.getCompetition = async (cid: string) => {
+      asked.push(cid);
+      return null;
+    };
+    render(section(repo));
+    expect(await screen.findByText('共同主辦的')).toBeTruthy();
+    expect(asked).toContain('co');
+    expect(asked).toHaveLength(MINE_HOST_DOC_READS + 1);
+    localStorage.clear();
+  });
+
+  it.each([
+    ['只有下架', { hidden: true, hiddenReason: '示範' }],
+    ['只有刪到一半', { deletingAt: NOW - 60_000 }],
+  ])('讀到%s的根文件：不帶文件，照舊出名稱卡（續刪入口，顧問 §3.1048）', async (_label, patch) => {
+    const repo = createFakeCpRepo({
+      launch: { isPublic: true, bannedWords: [] },
+      competitions: [competition({ id: 'stk', name: '文件上的名稱', status: 'draft', ...patch })],
+    });
+    repo.listMine = async () => [{ id: 'stk', cid: 'stk', roles: ['host'], host: true, name: '索引上的名稱', category: 'league' }];
+    render(section(repo));
+    expect(await screen.findByText('索引上的名稱')).toBeTruthy();
+    expect(document.querySelector('[data-cid="stk"]')?.getAttribute('data-phase')).toBe('unknown');
+    localStorage.clear();
+  });
+
+  it('日期已進入比賽期間的草稿不讀當日摘要（Opus 審 P3-5）', async () => {
+    const repo = createFakeCpRepo({
+      launch: { isPublic: true, bannedWords: [] },
+      competitions: [
+        competition({ id: 'dlive', name: '開打日的草稿', status: 'draft', firstMatchAt: NOW - 3_600_000, lastMatchAt: NOW + 86_400_000 }),
+        // 對照：同時段已發布的進行中賽事，讀它的摘要片之後再檢查草稿沒有被讀
+        competition({ id: 'plive', name: '開打日的公開賽', visibility: 'public', status: 'published', firstMatchAt: NOW - 3_600_000, lastMatchAt: NOW + 86_400_000 }),
+      ],
+    });
+    repo.listMine = async () => [{ id: 'dlive', cid: 'dlive', roles: ['host'], host: true, name: '開打日的草稿', category: 'league' }];
+    const shardOf: string[] = [];
+    const orig = repo.getSummaryShard.bind(repo);
+    repo.getSummaryShard = async (cid: string, shardId: string) => {
+      shardOf.push(cid);
+      return orig(cid, shardId);
+    };
+    render(section(repo));
+    expect(await screen.findByText('開打日的草稿')).toBeTruthy();
+    await waitFor(() => expect(shardOf).toContain('plive'));
+    expect(document.querySelector('[data-cid="dlive"]')?.getAttribute('data-mark')).toBe('draft');
+    expect(shardOf).not.toContain('dlive');
     localStorage.clear();
   });
 

@@ -1440,7 +1440,9 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 .cpl-sb--img .cpl-sb__cat { margin: -2px 0; padding: 0 7px; border-radius: 6px; background: rgba(8,12,16,.6); color: var(--d2-sb-fg); line-height: 20px; }
 .cpl-card.ended .cpl-sb__img, .cpl-card[data-mark="cancelled"] .cpl-sb__img { -webkit-filter: grayscale(1); filter: grayscale(1); }
 /* 未發布（站長 12-01）：封面蓋深色遮罩，字置中寫在遮罩上；膠囊不畫，分類仍靠右。邊框中性灰。 */
-.cpl-card[data-mark="draft"] { --st-edge: rgba(148, 163, 184, .45); }
+.cpl-card[data-mark="draft"] { --st-edge: rgba(148, 163, 184, .45); --st-w: 1.5px; }
+/* 名稱收在遮罩字左邊（字置中約在板寬 76%、寬約 112px），長名稱不會和遮罩字疊在一起（Opus 審 P2-1） */
+.cpl-card[data-mark="draft"] .cpl-sb--img .cpl-card__name, .cpl-card[data-mark="draft"] .cpl-sb--img .cpl-meta { max-width: calc(76% - 68px); }
 .cpl-card[data-mark="draft"] .cpl-sb--img { --cv-tint: rgba(8, 12, 16, .62); }
 .cpl-card[data-mark="draft"] .cpl-sb__cat { margin-left: auto; }
 .cpl-sb__veil {
