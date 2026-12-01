@@ -341,6 +341,7 @@ function renderForm(options: {
   mode?: 'create' | 'edit';
   existing?: EventDoc;
   viewer?: ViewerView;
+  initialIntensity?: '' | 'beginner' | 'high-intensity';
   onClose?: () => void;
   onSaved?: (result: {
     mode: 'create' | 'edit';
@@ -355,6 +356,7 @@ function renderForm(options: {
       mode={options.mode ?? 'create'}
       existing={options.existing}
       viewer={options.viewer ?? TEST_VIEWER}
+      initialIntensity={options.initialIntensity}
       onClose={options.onClose ?? (() => undefined)}
       onSaved={options.onSaved ?? (() => undefined)}
     />,
@@ -1746,6 +1748,28 @@ describe('退修 1／2：套用範本不能把早鳥打開（新增與編輯都�
       earlyBirdPolicyVersion: null,
     });
     expect(template).toEqual(EARLY_BIRD_TEMPLATE);
+  });
+
+  // 借用本 describe 的 EARLY_BIRD_TEMPLATE（沒有 intensityLevel）與 applyTemplate；只驗分類，早鳥行為由上面幾案負責。
+  it('新增：開團面板選新手友善後套用沒有分類的範本，分類仍是新手友善，送出資料帶 beginner（站長 12-01）', async () => {
+    mocks.templateList = [structuredClone(EARLY_BIRD_TEMPLATE)];
+    renderForm({ initialIntensity: 'beginner' });
+    await applyTemplate();
+    expect(fields().state.title).toBe('範本週六團');
+    expect(fields().state.intensityLevel).toBe('beginner');
+    expect(element('#ce-intensity-row .ce-intensity-beginner').getAttribute('aria-checked')).toBe('true');
+
+    await act(async () => {
+      fireEvent.input(element('#ce-date'), { target: { value: '2099-12-31' } });
+      fireEvent.input(element('#ce-time-start'), { target: { value: '14:00' } });
+      fireEvent.input(element('#ce-time-end'), { target: { value: '16:00' } });
+    });
+    await submit();
+    await waitFor(() => expect(eventCreateMod.createEvent).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(eventCreateMod.createEvent).mock.calls[0]?.[0]).toMatchObject({
+      title: '範本週六團',
+      intensityLevel: 'beginner',
+    });
   });
 
   // 退修 3（顧問 §3.1018）：範本完全不動早鳥（開關與積分都用目前值），新增與編輯都適用；取代退修 2「範本可以關掉」。

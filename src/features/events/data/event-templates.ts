@@ -363,8 +363,6 @@ export function templateToFormPatch(
     regionEnabled: template.regionEnabled !== false,
     region: template.region || '',
     cities: [...(template.cities || [])],
-    // 缺值、null、大小寫或其他值都當一般（''）。
-    intensityLevel: getEventIntensity(template),
     // 舊範本沒有這欄＝2（與新建預設相同）；0 照帶。
     lateCancelHours: normalizeLateCancelHours(template),
   };
@@ -385,6 +383,10 @@ export function templateToFormPatch(
   if (template.max !== undefined && template.max !== null) {
     patch.max = String(template.max);
   }
+  // 範本有明確分類才帶入；缺值（11-16 前的舊範本、存成一般）或垃圾值不覆寫，保留開團面板已選的分類。
+  // 取代 11-16「缺值一律套回一般」：先選新手友善再套舊範本會被默默改回一般（站長 12-01 方案 A）。
+  const templateIntensity = getEventIntensity(template);
+  if (templateIntensity) patch.intensityLevel = templateIntensity;
 
   return {
     patch,
