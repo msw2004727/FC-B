@@ -84,5 +84,8 @@ describe('刪到一半被鎖的殘留名稱卡（顧問 §3.1048）', () => {
     const confirm = within(dialog).getAllByRole('button').find((btn) => btn.textContent?.includes('繼續刪除'));
     fireEvent.click(confirm!);
     await waitFor(() => expect(deleteCompetition).toHaveBeenCalledWith({ cid: STUCK_CID }));
+    // 等 onDeleted 整段跑完（waitOverlayReleased 輪詢 history → 換頁回列表）才結束，
+    // 否則測試結束拆掉 jsdom 後輪詢讀 history 會丟 Unhandled Rejection（CI 0.20261201a）。
+    await waitFor(() => expect(window.location.pathname).toBe('/tournaments'));
   });
 });
