@@ -5,6 +5,7 @@ import {
   collection,
   doc,
   getDoc,
+  getDocFromServer,
   getDocs,
   limit,
   onSnapshot,
@@ -29,6 +30,7 @@ import type {
   ServerControl,
   ServerEvent,
   ServerMatch,
+  ServerRead,
   TakeoverSeen,
   TimeMark,
   TimelineRead,
@@ -286,20 +288,25 @@ export function createFirestoreBackend(db: Firestore, cid: string, mtId: string,
     maxSeq = next;
   }
 
+  async function readServer(fromServer: boolean): Promise<ServerRead> {
+    const matchRef = doc(db, matchPath(cid, mtId));
+    const [matchSnap, controlSnap] = await Promise.all([
+      fromServer ? getDocFromServer(matchRef) : getDoc(matchRef),
+      getDoc(doc(db, `${matchPath(cid, mtId)}/control/scorer`)),
+    ]);
+    const match = matchSnap.exists() ? parseMatch(matchSnap.id, matchSnap.data()) : null;
+    if (!match) throw new Error('場次不存在');
+    matchCache = match;
+    const control = controlSnap.exists() ? parseControl(controlSnap.data()) : null;
+    // control 記分端只在接手時寫，不參與送出決策；只看場次文件。
+    return { match, control, pending: matchSnap.metadata.hasPendingWrites };
+  }
+
   const port: ScoringPort = {
     knownEvents: () => cache,
-    async loadServer() {
-      const [matchSnap, controlSnap] = await Promise.all([
-        getDoc(doc(db, matchPath(cid, mtId))),
-        getDoc(doc(db, `${matchPath(cid, mtId)}/control/scorer`)),
-      ]);
-      const match = matchSnap.exists() ? parseMatch(matchSnap.id, matchSnap.data()) : null;
-      if (!match) throw new Error('場次不存在');
-      matchCache = match;
-      const control = controlSnap.exists() ? parseControl(controlSnap.data()) : null;
-      // control 記分端只在接手時寫，不參與送出決策；只看場次文件。
-      return { match, control, pending: matchSnap.metadata.hasPendingWrites };
-    },
+    loadServer: () => readServer(false),
+    // CP-PO-02：場次文件用 getDocFromServer（不收快取；離線丟錯），只在 S2 等待時用；control 照舊（顧問 §3.1112）。
+    loadServerConfirmed: () => readServer(true),
     async loadTimelineFrom(minSeq, resetRev) {
       const read = await readTimeline(db, cid, mtId, minSeq, resetRev);
       appendKnown(read.events, false);

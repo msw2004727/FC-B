@@ -40,7 +40,8 @@ function sameView(a: ServerRead, b: ServerRead): boolean {
 /**
  * S1：已取號就沿用原 seq。
  * 重置分界排在 S2 之前：伺服器 resetRev 比項目建立時的 baseResetRev 大，一律丟棄，不換號、不重送。
- * S2：只有 rev >= seq 且 e{seq} 不存在或 op 不是自己，才換新 seq。
+ * S2：只有 rev >= seq 且 e{seq} 不存在或 op 不是自己，才換新 seq。rev < seq-1 時等前一號；
+ *     但讀取來自伺服器（confirmed）且沒有未確認寫入時，前一號不會再來，改為換號（CP-PO-02）。
  * S3：原 commit 還沒結束就 inflight，不得重送。已經對到自己的 op 則直接 applied。
  */
 export function decideRetry(entry: DecideEntry, server: DecideServer, inflight: boolean): RetryDecision {
@@ -55,7 +56,7 @@ export function decideRetry(entry: DecideEntry, server: DecideServer, inflight: 
   if (server.rev >= seq && (server.eventAtSeq == null || server.eventAtSeq.op !== entry.op)) {
     return { kind: 'resequence' };
   }
-  if (server.rev < seq - 1) return { kind: 'wait' };
+  if (server.rev < seq - 1) return server.confirmed === true ? { kind: 'resequence' } : { kind: 'wait' };
   return { kind: 'reuse' };
 }
 
@@ -146,6 +147,8 @@ export interface SenderOptions {
 }
 
 type Step = 'continue' | 'stop' | 'wait' | 'queued';
+
+type Confirmed = { decision: RetryDecision; server: ServerRead };
 
 export class Sender {
   /** 原 commit 還沒結束的 op。S3：這段時間不得再送同一項。 */
@@ -307,10 +310,11 @@ export class Sender {
     // 顧問 §3.446 取代 P3-1「場次有未確認寫入就先等」：同文件有常駐監聽時，寫入確認後監聽還沒跟上的短暫空窗也讀成未確認，
     // 造成 e2e 8 偶發與群組第二步延遲。順序已由 pickNext（最舊先送）＋recover／look（已取號且未確認就維持送出中）保護；
     // 日誌沒有的 SDK 未確認寫入只會讓新項目的寫入被規則擋下再依 S2 處理，不會寫錯號。
-    // 已知問題（顧問 §3.448 接受、排開放後第一批）：那筆 SDK 寫入被拒時，新項目停在 pending、seq 2——
-    // S2 看到 rev < seq-1 回 wait（等別人補 seq 1），沒有人會補，所以一直不送、也不出紅列，並擋住後面動作。
-    // 觸發要動作日誌只在記憶體（IndexedDB 失效）而 Firestore 持久化仍正常、且重整。開放後的修法：讀到伺服器資料且沒有未確認寫入時才換號。
-    // 紀錄測試：scoring.test.ts 的 it.fails「§3.446 期望：…新項目最後換號送出」。
+    // CP-PO-02（顧問 §3.448 已知問題，§3.1112 採方案 B）：那筆 SDK 寫入被拒時，新項目的 seq 2 也被拒，S2 看到 rev < seq-1 回 wait，
+    // 原本沒有人會補 seq 1，就一直停在 pending、不出紅列。現在遇到 wait 先確認一次（confirmWait，getDocFromServer）：
+    // 讀到的場次不是來自快取（fromCache 為假；離線會丟錯）、rev < seq-1 且沒有未確認寫入才換號；快取讀到的照舊等。正常路徑不多讀。
+    // 注意 getDocFromServer 在監聽已同步時拿的是監聽手上的快照，不保證比監聽新（第 7 案的落後它一樣擋不住）；
+    // rev < seq-1 在單一記分端只會發生在本機疊加的寫入被撤回之後，所以這樣就夠（Opus 審 P3-1）。
 
     if (working.seq != null) {
       let view: DecideServer;
@@ -319,7 +323,21 @@ export class Sender {
       } catch {
         return 'queued';
       }
-      const decision = decideRetry(working, view, this.inflight.has(working.op));
+      let decision = decideRetry(working, view, this.inflight.has(working.op));
+      if (decision.kind === 'wait') {
+        let confirmed: Confirmed | null;
+        try {
+          confirmed = await this.confirmWait(working);
+        } catch {
+          return 'queued';
+        }
+        if (this.dead) return 'stop';
+        if (confirmed) {
+          decision = confirmed.decision;
+          server = confirmed.server;
+          this.noteServer(server.match);
+        }
+      }
       if (decision.kind === 'applied') {
         await this.markApplied(working.op, decision.seq);
         return 'continue';
@@ -450,6 +468,37 @@ export class Sender {
           control: server.control,
         });
       }
+      // CP-PO-02：前一號看起來還沒來。確認一次（不是快取讀到的），確認不會來就換號（交給下面的自動重試或紅列），不再靜靜停住。
+      if (reason === 'conflict' && decision.kind === 'wait') {
+        let confirmed: Confirmed | null;
+        try {
+          confirmed = await this.confirmWait({ op: saved.op, seq, baseResetRev: saved.baseResetRev });
+        } catch {
+          return 'queued';
+        }
+        if (this.dead) return 'stop';
+        if (confirmed) {
+          decision = confirmed.decision;
+          server = confirmed.server;
+          this.noteServer(server.match);
+          if (decision.kind === 'discard') {
+            await this.markDiscarded(saved.op);
+            return 'continue';
+          }
+          if (decision.kind === 'applied') {
+            await this.markApplied(saved.op, decision.seq);
+            return 'continue';
+          }
+          if (decision.kind === 'inflight') return 'queued';
+          reason = classifyReject({
+            entrySeq: seq,
+            localSid: sid,
+            uid: this.options.uid,
+            match: server.match,
+            control: server.control,
+          });
+        }
+      }
       if (reason === 'conflict' && decision.kind === 'wait') {
         await this.patchOpen(saved.op, { state: 'pending', seq });
         return 'wait';
@@ -512,6 +561,19 @@ export class Sender {
       target,
       cardLinkMode: refSeq == null ? undefined : linkModeFor(refSeq, known, all),
     });
+  }
+
+  /**
+   * CP-PO-02：S2 等待時用 loadServerConfirmed 再讀一次（場次不是來自快取）並重讀時間軸，再決策（confirmed）。
+   * 後端沒有 loadServerConfirmed 就回 null，照舊等待。
+   * 讀取失敗（離線）往外丟，呼叫端回 queued，恢復連線時的 flush 再試。
+   */
+  private async confirmWait(entry: DecideEntry): Promise<Confirmed | null> {
+    const port = this.options.port;
+    if (!port.loadServerConfirmed) return null;
+    const fresh = await port.loadServerConfirmed();
+    const view = await this.look(entry, fresh);
+    return { decision: decideRetry(entry, { ...view, confirmed: true }, false), server: fresh };
   }
 
   /**

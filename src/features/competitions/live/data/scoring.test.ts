@@ -92,6 +92,17 @@ describe('decideRetry（S1／S2／S3）', () => {
     expect(decideRetry(row, { rev: 4, eventAtSeq: null, matchedSeq: null }, false)).toEqual({ kind: 'reuse' });
   });
 
+  it('CP-PO-02：伺服器確認（confirmed）的 rev < seq-1 才換號；pending、已套用、重置照舊優先', () => {
+    expect(decideRetry(row, { rev: 3, eventAtSeq: null, matchedSeq: null, confirmed: true }, false)).toEqual({ kind: 'resequence' });
+    expect(decideRetry(row, { rev: 3, eventAtSeq: null, matchedSeq: null, confirmed: false }, false)).toEqual({ kind: 'wait' });
+    expect(decideRetry(row, { rev: 3, eventAtSeq: null, matchedSeq: null, confirmed: true, pending: true }, false)).toEqual({ kind: 'inflight' });
+    expect(decideRetry(row, { rev: 3, eventAtSeq: null, matchedSeq: 2, confirmed: true }, false)).toEqual({ kind: 'applied', seq: 2 });
+    expect(decideRetry({ ...row, baseResetRev: 0 }, { rev: 3, resetRev: 1, eventAtSeq: null, matchedSeq: null, confirmed: true }, false))
+      .toEqual({ kind: 'discard', reason: 'reset' });
+    // rev 正好是 seq-1：confirmed 不改變沿用原 seq。
+    expect(decideRetry(row, { rev: 4, eventAtSeq: null, matchedSeq: null, confirmed: true }, false)).toEqual({ kind: 'reuse' });
+  });
+
   it('還沒取號就 assign', () => {
     expect(decideRetry({ op: 'op-1' }, { rev: 4, eventAtSeq: null, matchedSeq: null }, false)).toEqual({ kind: 'assign' });
   });
@@ -2407,9 +2418,17 @@ describe('第 4 步 A：本機未確認寫入（hasPendingWrites）不得當成�
    * W 被接受：伺服器 rev 先到 1，新項目用疊加讀到的 rev 1 取號 2，剛好接上。
    * W 被拒：伺服器 rev 仍 0，新項目的 seq 2 寫入被規則拒（rev 不接續），之後依 S2 處理。
    */
-  function sdkQueuePort(outcome: 'accept' | 'reject') {
+  /**
+   * confirm（CP-PO-02 的 loadServerConfirmed）：server＝照實回伺服器狀態；absent＝後端沒有這個方法；
+   * offline-once＝第一次丟離線錯、之後照實；pending＝回報仍有未確認寫入；other-control＝確認讀取回來的 control 已換人（第一次讀還是自己；實際 live-repo 的 control 走 getDoc，這裡只鎖「確認後會重新分類」）。
+   */
+  function sdkQueuePort(
+    outcome: 'accept' | 'reject',
+    confirm: 'server' | 'absent' | 'offline-once' | 'pending' | 'other-control' = 'server',
+  ) {
     const server = { match: baseMatch(), events: [] as ServerEvent[] };
     const control = { uid: UID, sid: SID, takenAt: 1 };
+    const confirmCalls = { count: 0 };
     let wPending = true;
     let resolveW = () => {};
     const wDone = new Promise<void>((resolve) => { resolveW = resolve; });
@@ -2439,13 +2458,23 @@ describe('第 4 步 A：本機未確認寫入（hasPendingWrites）不得當成�
         applyPlanLocal(server.match, server.events, plan, 10);
       },
       async loadServer() { return { match: overlaid(), control: { ...control }, pending: wPending }; },
+      async loadServerConfirmed() {
+        confirmCalls.count += 1;
+        if (confirm === 'offline-once' && confirmCalls.count === 1) throw { code: 'unavailable' };
+        if (confirm === 'pending') return { match: overlaid(), control: { ...control }, pending: true };
+        if (confirm === 'other-control') {
+          return { match: overlaid(), control: { uid: UID, sid: 'other-device-sid-0001', takenAt: 2 }, pending: wPending };
+        }
+        return { match: overlaid(), control: { ...control }, pending: wPending };
+      },
       async loadTimelineFrom(minSeq, resetRev) {
         return { events: server.events.filter((event) => event.seq >= minSeq && event.seq > resetRev).map((event) => ({ ...event })), pending: wPending };
       },
       knownEvents: () => server.events,
       async takeover() {},
     };
-    return { port, server, plans, settleW };
+    if (confirm === 'absent') delete port.loadServerConfirmed;
+    return { port, server, plans, settleW, confirmCalls };
   }
 
   it('§3.446 SDK 佇列有日誌沒有的未確認寫入、它被接受：新項目照常取號送出，不錯號、不重複', async () => {
@@ -2459,33 +2488,28 @@ describe('第 4 步 A：本機未確認寫入（hasPendingWrites）不得當成�
     expect(await log.get(goal.op)).toMatchObject({ state: 'applied', seq: 2 });
     expect(fake.server.events.map((event) => `${event.seq}:${event.op}`)).toEqual(['1:w-unlogged-op-00001', `2:${goal.op}`]);
     expect(fake.server.match).toMatchObject({ rev: 2, score: { home: 1, away: 1 } });
+    // 正常路徑不多讀（CP-PO-02）。
+    expect(fake.confirmCalls.count).toBe(0);
   });
 
-  it('§3.446 SDK 佇列有日誌沒有的未確認寫入、它被拒：新項目的寫入被規則擋下，伺服器沒有錯號或重複', async () => {
+  it('§3.446／CP-PO-02 SDK 佇列有日誌沒有的未確認寫入、它被拒：新項目先用 seq 2 被擋，伺服器確認後換號 seq 1 送出，只有一筆', async () => {
     const log = new MemoryActionLog();
     const goal = entry({ op: 'after-unlogged-op02', intent: { kind: 'goal', side: 'away', goalKind: 'normal', matchSecond: 9 } });
     await log.put(goal);
     const fake = sdkQueuePort('reject');
     const sender = new Sender({ log, port: fake.port, uid: UID, cid: CID, mtId: MT, localSid: () => SID, now: () => 100 });
     await sender.flush();
-    const afterFirst = await log.get(goal.op);
-    // 第一次用疊加讀到的 rev 取了 2，被拒；伺服器維持 rev 0、沒有任何事件。
-    expect(fake.plans[0]?.seq).toBe(2);
-    expect(fake.server.events.filter((event) => event.seq === 2)).toHaveLength(0);
-    expect(afterFirst?.seq).toBe(2);
-    // 再觸發幾次 flush（實際由快照與動作觸發）。這條鎖的是「沒有錯號、沒有重複」與目前的卡住現況，
-    // 不是期望行為；期望（最後換號送出）在下一條 it.fails。
-    for (let i = 0; i < 3 && (await log.get(goal.op))?.state !== 'applied'; i += 1) await sender.flush();
-    const final = await log.get(goal.op);
-    // 伺服器完全沒有寫入：被拒的 W 沒進去、新項目也沒有用錯號寫進去（取代原本在空陣列上跑的迴圈斷言）。
-    expect(fake.server.events).toHaveLength(0);
-    expect(fake.server.match.rev).toBe(0);
-    // 已知問題（顧問 §3.448 接受、排開放後第一批）：日誌停在 pending、seq 2。S2 的 wait（rev < seq-1）等別人補上 seq 1，這裡沒有人會補，所以一直不送、也沒有紅列。
-    expect(final).toMatchObject({ state: 'pending', seq: 2 });
+    // 第一次用疊加讀到的 rev 取了 2，被拒；確認後換號 1。
+    expect(fake.plans.map((plan) => plan.seq)).toEqual([2, 1]);
+    expect(await log.get(goal.op)).toMatchObject({ state: 'applied', seq: 1, autoRetried: true });
+    expect(fake.server.events.map((event) => `${event.seq}:${event.op}`)).toEqual([`1:${goal.op}`]);
+    expect(fake.server.match).toMatchObject({ rev: 1, score: { home: 0, away: 1 } });
+    // 卡住路徑剛好確認 1 次（loadServerConfirmed 呼叫次數；實際讀取另含 control 與時間軸查詢）。
+    expect(fake.confirmCalls.count).toBe(1);
   });
 
-  // 期望行為（目前不成立，用 it.fails 標記；顧問 §3.448 保留當作已知問題的紀錄，開放後第一批修好時改回 it）：上一條的情境最後要換號送出、只有一筆。
-  it.fails('§3.446 期望：SDK 佇列裡日誌沒有的寫入被拒後，新項目最後換號送出（目前卡在 pending seq 2）', async () => {
+  // 原本是 it.fails（顧問 §3.448 保留當作已知問題的紀錄）；CP-PO-02 修好後改回 it。
+  it('§3.446 期望：SDK 佇列裡日誌沒有的寫入被拒後，新項目最後換號送出', async () => {
     const log = new MemoryActionLog();
     const goal = entry({ op: 'after-unlogged-op03', intent: { kind: 'goal', side: 'away', goalKind: 'normal', matchSecond: 9 } });
     await log.put(goal);
@@ -2493,6 +2517,82 @@ describe('第 4 步 A：本機未確認寫入（hasPendingWrites）不得當成�
     const sender = new Sender({ log, port: fake.port, uid: UID, cid: CID, mtId: MT, localSid: () => SID, now: () => 100 });
     for (let i = 0; i < 4 && (await log.get(goal.op))?.state !== 'applied'; i += 1) await sender.flush();
     expect(await log.get(goal.op)).toMatchObject({ state: 'applied', seq: 1 });
+  });
+
+  it('CP-PO-02 後端沒有 loadServerConfirmed：照舊等待（停在 pending seq 2），伺服器沒有錯號或重複', async () => {
+    const log = new MemoryActionLog();
+    const goal = entry({ op: 'after-unlogged-op04', intent: { kind: 'goal', side: 'away', goalKind: 'normal', matchSecond: 9 } });
+    await log.put(goal);
+    const fake = sdkQueuePort('reject', 'absent');
+    const sender = new Sender({ log, port: fake.port, uid: UID, cid: CID, mtId: MT, localSid: () => SID, now: () => 100 });
+    for (let i = 0; i < 3; i += 1) await sender.flush();
+    expect(await log.get(goal.op)).toMatchObject({ state: 'pending', seq: 2 });
+    expect(fake.plans.map((plan) => plan.seq)).toEqual([2]);
+    expect(fake.server.events).toHaveLength(0);
+    expect(fake.server.match.rev).toBe(0);
+  });
+
+  it('CP-PO-02 確認讀取時離線：回 queued、日誌不動、這次只確認 1 次；恢復後換號送出', async () => {
+    const log = new MemoryActionLog();
+    const goal = entry({ op: 'after-unlogged-op05', intent: { kind: 'goal', side: 'away', goalKind: 'normal', matchSecond: 9 } });
+    await log.put(goal);
+    const fake = sdkQueuePort('reject', 'offline-once');
+    const sender = new Sender({ log, port: fake.port, uid: UID, cid: CID, mtId: MT, localSid: () => SID, now: () => 100 });
+    await sender.flush();
+    expect(fake.confirmCalls.count).toBe(1);
+    expect(fake.plans.map((plan) => plan.seq)).toEqual([2]);
+    const parked = await log.get(goal.op);
+    expect(parked?.seq).toBe(2);
+    expect(parked?.state).not.toBe('rejected');
+    expect(parked?.state).not.toBe('applied');
+    // 恢復連線（實際由 watchOnline 觸發 flush）。
+    await sender.flush();
+    expect(await log.get(goal.op)).toMatchObject({ state: 'applied', seq: 1 });
+    expect(fake.server.events.map((event) => `${event.seq}:${event.op}`)).toEqual([`1:${goal.op}`]);
+    expect(fake.confirmCalls.count).toBe(2);
+  });
+
+  it('CP-PO-02 伺服器讀取仍有未確認寫入：不換號、不重送（維持送出中等 SDK 結果）', async () => {
+    const log = new MemoryActionLog();
+    const goal = entry({ op: 'after-unlogged-op06', intent: { kind: 'goal', side: 'away', goalKind: 'normal', matchSecond: 9 } });
+    await log.put(goal);
+    const fake = sdkQueuePort('reject', 'pending');
+    const sender = new Sender({ log, port: fake.port, uid: UID, cid: CID, mtId: MT, localSid: () => SID, now: () => 100 });
+    await sender.flush();
+    expect(fake.plans.map((plan) => plan.seq)).toEqual([2]);
+    expect(await log.get(goal.op)).toMatchObject({ state: 'sending', seq: 2 });
+    expect(fake.server.events).toHaveLength(0);
+    expect(fake.confirmCalls.count).toBe(1);
+  });
+
+  it('CP-PO-02 伺服器上 control 已換人：重新分類成被接手紅列，不換號', async () => {
+    const log = new MemoryActionLog();
+    const goal = entry({ op: 'after-unlogged-op07', intent: { kind: 'goal', side: 'away', goalKind: 'normal', matchSecond: 9 } });
+    await log.put(goal);
+    const fake = sdkQueuePort('reject', 'other-control');
+    const sender = new Sender({ log, port: fake.port, uid: UID, cid: CID, mtId: MT, localSid: () => SID, now: () => 100 });
+    await sender.flush();
+    expect(fake.plans.map((plan) => plan.seq)).toEqual([2]);
+    expect(await log.get(goal.op)).toMatchObject({ state: 'rejected', rejectReason: 'takenOver' });
+    expect(fake.server.events).toHaveLength(0);
+  });
+
+  it('CP-PO-02 自動重試已用過：出衝突紅列（不靜靜卡住）；重新套用後開頭的等待也經確認換號送出', async () => {
+    const log = new MemoryActionLog();
+    const goal = entry({ op: 'after-unlogged-op08', autoRetried: true, intent: { kind: 'goal', side: 'away', goalKind: 'normal', matchSecond: 9 } });
+    await log.put(goal);
+    const fake = sdkQueuePort('reject');
+    const sender = new Sender({ log, port: fake.port, uid: UID, cid: CID, mtId: MT, localSid: () => SID, now: () => 100 });
+    await sender.flush();
+    expect(await log.get(goal.op)).toMatchObject({ state: 'rejected', rejectReason: 'conflict', seq: 2 });
+    expect(fake.confirmCalls.count).toBe(1);
+    // 同 session.reapply：改回 pending、清自動重試，seq 保留。
+    await log.patch(goal.op, { state: 'pending', rejectReason: null, autoRetried: false });
+    await sender.flush();
+    expect(await log.get(goal.op)).toMatchObject({ state: 'applied', seq: 1 });
+    expect(fake.plans.map((plan) => plan.seq)).toEqual([2, 1]);
+    expect(fake.server.events.map((event) => `${event.seq}:${event.op}`)).toEqual([`1:${goal.op}`]);
+    expect(fake.confirmCalls.count).toBe(2);
   });
 
   it('P3-3 待送終場的撤回倒數起點是那筆終場的建立時間；沒有可用時間就是 null，不用現在時間', async () => {

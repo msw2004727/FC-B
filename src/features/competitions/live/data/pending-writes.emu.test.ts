@@ -12,6 +12,7 @@ import {
   getDoc,
   initializeFirestore,
   memoryLocalCache,
+  updateDoc,
   type Firestore,
 } from 'firebase/firestore';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -24,8 +25,8 @@ import { createScoringSession, type ScoringSession } from './session';
 import { memorySidStore, type SidStore } from './sid';
 import type { BatchPlan, LogEntry, ServerEvent } from './types';
 
-// 讀取次數：數 SDK 的 getDoc／getDocs 呼叫（每次 getDoc＝1 讀；getDocs 至少 1 讀）。只包一層計數，行為不變。
-const sdkReads = vi.hoisted(() => ({ getDoc: 0, getDocs: 0 }));
+// 讀取次數：數 SDK 的 getDoc／getDocs／getDocFromServer 呼叫（每次 getDoc＝1 讀；getDocs 至少 1 讀）。只包一層計數，行為不變。
+const sdkReads = vi.hoisted(() => ({ getDoc: 0, getDocs: 0, getDocFromServer: 0 }));
 vi.mock('firebase/firestore', async (importOriginal) => {
   const real = await importOriginal<typeof import('firebase/firestore')>();
   return {
@@ -38,6 +39,10 @@ vi.mock('firebase/firestore', async (importOriginal) => {
       sdkReads.getDocs += 1;
       return real.getDocs(...args);
     }) as typeof real.getDocs,
+    getDocFromServer: ((...args: Parameters<typeof real.getDocFromServer>) => {
+      sdkReads.getDocFromServer += 1;
+      return real.getDocFromServer(...args);
+    }) as typeof real.getDocFromServer,
   };
 });
 
@@ -330,8 +335,11 @@ interface Live {
 
 const opened: Live[] = [];
 
-/** 修正前（d9ca3e69 的 live-repo／sender／session）同一情境實測 getDoc 8、getDocs 1；修正後必須相同（一般記分 +0）。 */
-const READS_ONLINE_GOAL = { getDoc: 8, getDocs: 1 };
+/**
+ * 修正前（d9ca3e69 的 live-repo／sender／session）同一情境實測 getDoc 8、getDocs 1；修正後必須相同（一般記分 +0）。
+ * getDocFromServer 0：CP-PO-02 的確認讀取只在卡住路徑發生，正常路徑不多讀。
+ */
+const READS_ONLINE_GOAL = { getDoc: 8, getDocs: 1, getDocFromServer: 0 };
 
 async function startLive(name: string, options?: {
   log?: ActionLog;
@@ -781,6 +789,7 @@ describe.skipIf(!EMU)('記分模擬器：本機未送寫入', { timeout: 60000 }
     await pause(300);
     sdkReads.getDoc = 0;
     sdkReads.getDocs = 0;
+    sdkReads.getDocFromServer = 0;
     expect((await live.session.getState().actions.goal({ side: 'home', plId: 'pl_h1' })).status).toBe('applied');
     await live.session.whenIdle();
     await pause(600);
@@ -828,5 +837,32 @@ describe.skipIf(!EMU)('記分模擬器：本機未送寫入', { timeout: 60000 }
     expect(again.status).toBe('applied');
     expect(server?.status).toBe('halftime');
     await waitUntil('畫面進中場', () => live.session.getState().phase === 'ht');
+  });
+
+  // CP-PO-02（顧問 §3.448 已知問題、§3.1112 方案 B）：SDK 佇列裡有一筆日誌沒有的寫入 W（日誌退回記憶體時重整的情況），
+  // 新動作疊在 W 上取到 seq 2。W 被規則拒絕後，seq 2 也被拒；修正前停在 pending seq 2、不出紅列。
+  // 修正後：確認一次（getDocFromServer 呼叫剛好 1 次），換號 seq 1 送出，伺服器只有一筆。
+  it('PO2. SDK 佇列有日誌沒有的寫入且被拒：新動作不靜靜卡住，伺服器確認後換號送出', async () => {
+    const live = await startLive('po2');
+    await live.session.whenIdle();
+    await pause(300);
+    await goOffline(live);
+    // 直接寫場次 rev，不帶時間軸事件：本機疊加 rev 1，伺服器規則會拒絕。不經過工作階段，所以日誌沒有它。
+    const w = updateDoc(doc(live.db, `competitions/${CID}/matches/${MT}`), { rev: 1 })
+      .then(() => 'accepted', (err: unknown) => String((err as { code?: unknown })?.code ?? err));
+    sdkReads.getDocFromServer = 0;
+    expect((await live.session.getState().actions.goal({ side: 'home', plId: 'pl_h1' })).status).toBe('queued');
+    await waitUntil('新動作疊在 W 上取到 seq 2', async () => (await rows(live.log))
+      .some((row) => row.kind === 'goal' && row.state === 'sending' && row.seq === 2));
+    await goOnline(live);
+    expect(await w).toBe('permission-denied');
+    await waitUntil('新動作換號送出', async () => (await rows(live.log)).find((row) => row.kind === 'goal')?.state === 'applied', 200);
+    await live.session.whenIdle();
+    const goal = (await rows(live.log)).find((row) => row.kind === 'goal');
+    console.log('[PO2] 結束', goal?.state, goal?.seq, JSON.stringify(sdkReads), JSON.stringify(brief(live)));
+    expect(goal).toMatchObject({ state: 'applied', seq: 1 });
+    await expectBoard({ home: 1, away: 0 }, { ops: await goalOps(live.log), contiguous: true });
+    expect(sdkReads.getDocFromServer).toBe(1);
+    expect(live.session.getState().held.rejected).toBe(0);
   });
 });
