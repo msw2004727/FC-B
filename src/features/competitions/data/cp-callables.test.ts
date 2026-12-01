@@ -265,6 +265,8 @@ describe('cp callables（欄位與錯誤轉換）', () => {
 
     await cpEntryUnlockRosters({ cid: 'cid_1', reason: '補人' });
     expect(lastPayload()).toEqual({ action: 'unlockRosters', cid: 'cid_1', reason: '補人' });
+    await cpEntryUnlockRosters({ cid: 'cid_1', reason: '補人', clearSchedule: true });
+    expect(lastPayload()).toEqual({ action: 'unlockRosters', cid: 'cid_1', reason: '補人', clearSchedule: true });
 
     await cpEntrySetPaymentStatus({ cid: 'cid_1', enId: 'en_1', paymentStatus: 'paid' });
     expect(lastPayload()).toEqual({
@@ -389,6 +391,12 @@ describe('cp callables（欄位與錯誤轉換）', () => {
       venueIdx: [0, 1],
       seed: 0,
       dryRun: false,
+    });
+    expect(lastPayload()).not.toHaveProperty('lockRosters');
+
+    await cpHostGenerateSchedule({ cid: 'cid_1', dvId: 'dv_1', legs: 1, matchMinutes: 20, days, venueIdx: [0], seed: 7, lockRosters: true, dryRun: false });
+    expect(lastPayload()).toEqual({
+      action: 'generateSchedule', cid: 'cid_1', dvId: 'dv_1', legs: 1, matchMinutes: 20, days, venueIdx: [0], seed: 7, lockRosters: true, dryRun: false,
     });
 
     await cpHostClearSchedule({ cid: 'cid_1', dvId: 'dv_1' });

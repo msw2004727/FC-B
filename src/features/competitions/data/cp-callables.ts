@@ -338,7 +338,8 @@ export function cpEntryLockRosters(input: { cid: string }): Promise<unknown> {
   return callAction('cpEntry', payload('lockRosters', { ...input }));
 }
 
-export function cpEntryUnlockRosters(input: { cid: string; reason: string }): Promise<unknown> {
+/** clearSchedule：已有賽程時前端跳過清空說明、用戶確認才帶 true（排賽程 1L）；沒帶而有賽程，後端照舊回 SCHEDULE_EXISTS。 */
+export function cpEntryUnlockRosters(input: { cid: string; reason: string; clearSchedule?: boolean }): Promise<unknown> {
   return callAction('cpEntry', payload('unlockRosters', { ...input }));
 }
 
@@ -386,6 +387,8 @@ export interface CpGenerateScheduleInput {
   days: CpScheduleDay[];
   venueIdx: number[];
   seed?: number;
+  /** 名單未鎖定時，前端已跳鎖定說明、用戶確認才帶 true：後端同一筆交易鎖定再產生（排賽程 1L）。沒帶照舊 ROSTERS_NOT_LOCKED。 */
+  lockRosters?: boolean;
   dryRun?: boolean;
 }
 
@@ -401,6 +404,8 @@ export interface CpGenerateScheduleResult {
   daysUsed: string[];
   perTeam: number;
   teamCount: number;
+  /** 正式產生時這次有沒有一併鎖定名單（排賽程 1L）。舊後端沒有。 */
+  lockedRosters?: boolean;
   dryRun: boolean;
 }
 
@@ -416,6 +421,7 @@ export function cpHostGenerateSchedule(input: CpGenerateScheduleInput): Promise<
     days: input.days,
     venueIdx: input.venueIdx,
     seed: input.seed,
+    lockRosters: input.lockRosters,
     dryRun: input.dryRun,
   }));
 }

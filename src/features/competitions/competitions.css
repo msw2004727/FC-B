@@ -917,6 +917,11 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 .cph-sim { margin: 0 0 14px; padding: 8px 12px; border-radius: 10px; background: var(--d2-seg-on); box-shadow: inset 0 0 0 1px var(--d2-accent-line); font-size: 13px; line-height: 20px; font-weight: 600; color: var(--d2-accent-ink); }
 .cph-sim .cps-line { display: block; white-space: nowrap; }
 .cph-lockhint { margin-top: 8px; text-align: center; white-space: nowrap; }
+/* 排賽程 1L：產生時鎖定／解鎖時清空的說明彈窗（字串內的換行照畫、清單加點） */
+.cph-why { gap: 10px; }
+.cph-why p, .cph-why-list { margin: 0; font-size: 14px; line-height: 22px; color: var(--d2-text-2); line-break: strict; }
+.cph-why-list { margin-top: 2px; padding-left: 1.25em; list-style: disc; }
+.cph-why p, .cph-why .cps-del-warn { white-space: pre-line; }
 /* 場地名稱那一格撐滿、垃圾桶在右；垃圾桶 44×44，圖示右緣對齊卡片內容 */
 .cph-venue { align-items: flex-end; }
 .cph-venue > .ui-input { flex: 1 1 auto; min-width: 0; }

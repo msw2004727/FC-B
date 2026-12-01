@@ -84,6 +84,8 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
   const { route } = useLocation();
   const [bundle, setBundle] = useState<CpBundle | null>(env.bundle ?? null);
   const [phase, setPhase] = useState(env.bundle ? 'ready' : 'loading');
+  // 全部組別已排場數（組別文件已讀到的 schedule.matchCount，0 額外讀）：解鎖時要不要一併清空賽程（排賽程 1L）。
+  const schedTotal = (bundle?.divisions ?? []).reduce((sum, division) => sum + (division.scheduledMatches ?? 0), 0);
   const [tab, setTab] = useState(() => {
     if (env.preview?.unlockOpen || env.preview?.lockDialog) return 'approved';
     return env.preview?.manageTab ?? 'pending';
@@ -335,6 +337,17 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
     }
   }
 
+  /** 解鎖失敗後重讀賽事與組別（2 讀起，0 額外寫）。讀不到就維持畫面，後端仍會自己擋。 */
+  async function refreshLock(): Promise<void> {
+    try {
+      const [nextComp, nextDivs] = await Promise.all([env.repo.getCompetition(cid), env.repo.listDivisions(cid)]);
+      if (!nextComp) return;
+      setBundle((prev) => (prev ? { ...prev, competition: nextComp, divisions: nextDivs } : prev));
+    } catch {
+      // 維持畫面
+    }
+  }
+
   async function unlock(): Promise<void> {
     const reason = unlockReason.trim();
     const reasonLen = [...reason].length;
@@ -349,16 +362,21 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
     setBusy(true);
     setUnlockError(null);
     try {
-      await env.actions.unlockRosters({ cid, reason });
+      // 排賽程 1L（站長 11-30）：已有賽程時解鎖會一併清空全部組別的賽程（彈窗已說明）；沒帶旗標而有賽程，後端照舊回 SCHEDULE_EXISTS。
+      const clearing = schedTotal > 0;
+      await env.actions.unlockRosters(clearing ? { cid, reason, clearSchedule: true } : { cid, reason });
       setBundle((prev) => prev && prev.competition ? {
         ...prev,
         competition: { ...prev.competition, rostersLockedAt: null },
+        divisions: clearing ? prev.divisions.map((division) => ({ ...division, scheduledMatches: 0 })) : prev.divisions,
       } : prev);
       setUnlockOpen(false);
       setUnlockReason('');
       setUnlockError(null);
     } catch (err) {
       setUnlockError(errorOf(err));
+      // 可能清到一半（仍鎖定、部分組別已清）或別人剛產生賽程：重讀賽事與組別，彈窗照最新場數說明。
+      void refreshLock();
     } finally {
       setBusy(false);
     }
@@ -756,11 +774,20 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
           footer={(
             <div class="cps-footer">
               <Button variant="secondary" onClick={() => { setUnlockOpen(false); setUnlockError(null); }}>{ct('cancel')}</Button>
-              <Button variant="primary" loading={busy} onClick={() => { void unlock(); }}>{ct('unlockSubmit')}</Button>
+              <Button variant={schedTotal > 0 ? 'danger' : 'primary'} loading={busy} onClick={() => { void unlock(); }}>{ct(schedTotal > 0 ? 'unlockClearOk' : 'unlockSubmit')}</Button>
             </div>
           )}
         >
           <div class="cps-sheet-body">
+            {/* 排賽程 1L（站長 11-30）：已有賽程時說明解鎖會清空全部組別的賽程 */}
+            {schedTotal > 0 ? (
+              <div class="cps-sheet-body cph-why">
+                <p class="cps-note cps-del-warn"><AlertIcon /><span>{ct('unlockClearWarn', { n: schedTotal })}</span></p>
+                <p>{ct('unlockClearLost')}</p>
+                <p>{ct('unlockClearWhy')}</p>
+                <p>{ct('unlockClearRedo')}</p>
+              </div>
+            ) : null}
             <Textarea
               label={ct('unlockReason')}
               required

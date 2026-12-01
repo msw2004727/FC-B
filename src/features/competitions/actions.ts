@@ -88,7 +88,7 @@ export interface CpActions {
   /** changed:false＝原本就未確認，仍算成功。 */
   unconfirmRoster(input: { cid: string; enId: string }): Promise<CpUnconfirmRosterResult>;
   lockRosters(input: { cid: string }): Promise<unknown>;
-  unlockRosters(input: { cid: string; reason: string }): Promise<unknown>;
+  unlockRosters(input: { cid: string; reason: string; clearSchedule?: boolean }): Promise<unknown>;
   setPaymentStatus(input: { cid: string; enId: string; paymentStatus: PaymentStatusWrite }): Promise<unknown>;
   report(input: CpReportInput): Promise<unknown>;
   generateSchedule(input: CpGenerateScheduleInput): Promise<CpGenerateScheduleResult>;

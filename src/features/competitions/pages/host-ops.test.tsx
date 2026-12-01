@@ -305,6 +305,10 @@ describe('排賽程', () => {
       seed: 7,
       dryRun: false,
     });
+    // 名單已鎖定：不跳鎖定說明、不帶 lockRosters（排賽程 1L）
+    expect(generate.mock.calls[2]![0]).not.toHaveProperty('lockRosters');
+    expect(screen.queryByRole('dialog', { name: '產生賽程並鎖定名單' })).toBeNull();
+    expect(document.querySelector('.cph-lockhint')).toBeNull();
     expect(toastShow).toHaveBeenCalledWith(expect.objectContaining({
       message: '共 6 場、需 2 天、每隊 3 場',
       tone: 'success',
@@ -323,19 +327,102 @@ describe('排賽程', () => {
     expect(generate).toHaveBeenLastCalledWith(expect.objectContaining({ seed: 7, dryRun: false, matchMinutes: 40 }));
   });
 
-  it('名單未鎖定：可以預覽（提示要先鎖定、沒有產生這份賽程），產生賽程停用並說明', async () => {
-    const generate = vi.fn(async (input: CpGenerateScheduleInput) => previewResult(input.dryRun === true));
+  it('名單未鎖定（1L）：產生賽程可按並提示會一併鎖定；沒預覽只跳吐司；預覽後按產生先跳鎖定說明，取消不送、確認帶 lockRosters', async () => {
+    const generate = vi.fn(async (input: CpGenerateScheduleInput) => (
+      input.dryRun ? previewResult(true) : { ...previewResult(false), lockedRosters: true }
+    ));
     draw(scheduleEnv(hostActor, { uid: 'uid_host', roles: ['host'] }, { ...idleActions(), generateSchedule: generate }, false), HostSchedulePage);
-    expect(buttonOf('產生賽程').disabled).toBe(true);
-    expect(document.querySelector('.cph-lockhint')?.textContent ?? '').not.toBe('');
+    expect(buttonOf('產生賽程').disabled).toBe(false);
+    expect(document.querySelector('.cph-lockhint')?.textContent).toBe('名單還沒鎖定，產生賽程時會一併鎖定');
+
+    // 沒預覽：仍只跳吐司，不跳鎖定說明、不送出
+    fireEvent.click(buttonOf('產生賽程'));
+    expect(toastShow).toHaveBeenCalledWith(expect.objectContaining({ message: '請先預覽賽程，再按產生賽程', tone: 'error' }));
+    expect(screen.queryByRole('dialog', { name: '產生賽程並鎖定名單' })).toBeNull();
+    expect(generate).not.toHaveBeenCalled();
+
     fireEvent.click(buttonOf('預覽'));
     const dialog = await screen.findByRole('dialog', { name: '預覽賽程' });
     expect(within(dialog).getByText('這是模擬賽程概略，尚未產生')).toBeTruthy();
-    expect(within(dialog).getByText('鎖定名單後才能產生')).toBeTruthy();
-    expect(within(dialog).queryByRole('button', { name: '產生這份賽程' })).toBeNull();
+    expect(within(dialog).getByText('產生時會一併鎖定名單')).toBeTruthy();
+    expect(within(dialog).queryByText('鎖定名單後才能產生')).toBeNull();
     expect(generate).toHaveBeenCalledTimes(1);
     expect(generate).toHaveBeenCalledWith(expect.objectContaining({ dryRun: true }));
-    expect(buttonOf('產生賽程').disabled).toBe(true);
+
+    // 預覽彈窗的「產生這份賽程」→ 預覽彈窗關掉，換成鎖定說明
+    fireEvent.click(within(dialog).getByRole('button', { name: '產生這份賽程' }));
+    const ask = await screen.findByRole('dialog', { name: '產生賽程並鎖定名單' });
+    expect(screen.queryByRole('dialog', { name: '預覽賽程' })).toBeNull();
+    expect(within(ask).getByText('產生賽程會一併鎖定全部名單')).toBeTruthy();
+    const paras = [...ask.querySelectorAll('.cph-why > p')].map((node) => node.textContent);
+    expect(paras).toEqual([
+      '產生賽程會一併鎖定全部名單',
+      '賽程依目前核准的 4 隊排定，\n名單再變動，賽程就會對不上。',
+      '要改名單，可到報隊管理解鎖；\n解鎖會清空這個賽事的全部賽程。',
+    ]);
+    expect(within(ask).getByText('鎖定後不能做這些事：')).toBeTruthy();
+    expect([...ask.querySelectorAll('.cph-why-list li')].map((node) => node.textContent)).toEqual([
+      '隊伍報名與撤回報名', '主辦核准與退回報隊', '球員加入或離開名單', '更改隊伍的報名組別',
+    ]);
+    // 取消：不送
+    fireEvent.click(within(ask).getByRole('button', { name: '取消' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '產生賽程並鎖定名單' })).toBeNull());
+    expect(generate).toHaveBeenCalledTimes(1);
+
+    // 頁面底部的產生賽程也走同一個說明；確認才送，帶 lockRosters:true 與預覽的 seed
+    fireEvent.click(buttonOf('產生賽程'));
+    const again = await screen.findByRole('dialog', { name: '產生賽程並鎖定名單' });
+    fireEvent.click(within(again).getByRole('button', { name: '鎖定並產生' }));
+    await waitFor(() => expect(generate).toHaveBeenCalledTimes(2));
+    expect(generate).toHaveBeenNthCalledWith(2, {
+      cid: 'cup',
+      dvId: 'dv_adult',
+      legs: 1,
+      matchMinutes: 40,
+      bufferMinutes: 10,
+      days: PREVIEW_DAYS,
+      venueIdx: [0],
+      seed: 7,
+      lockRosters: true,
+      dryRun: false,
+    });
+    await waitFor(() => expect(toastShow).toHaveBeenCalledWith(expect.objectContaining({ tone: 'success' })));
+    // 後端回 lockedRosters:true：頁面改成已鎖定（提示消失）
+    await waitFor(() => expect(document.querySelector('.cph-lockhint')).toBeNull());
+    expect(screen.queryByRole('dialog', { name: '產生賽程並鎖定名單' })).toBeNull();
+  });
+
+  it('名單未鎖定（1L）：鎖定並產生被後端拒絕時顯示原因並重讀賽事與組別', async () => {
+    const generate = vi.fn(async (input: CpGenerateScheduleInput) => {
+      if (input.dryRun) return previewResult(true);
+      throw new CpCallError('COMPETITION_NOT_OPEN', { status: 'draft' });
+    });
+    const repo = createFakeCpRepo({
+      competitions: [competition({ rostersLockedAt: null })],
+      divisions: { cup: [{ ...adultDivision, scheduledMatches: 9 }, youthDivision] },
+    });
+    const getCompetition = vi.spyOn(repo, 'getCompetition');
+    const listDivisions = vi.spyOn(repo, 'listDivisions');
+    draw({
+      ...scheduleEnv(hostActor, { uid: 'uid_host', roles: ['host'] }, { ...idleActions(), generateSchedule: generate }, false),
+      repo,
+    }, HostSchedulePage);
+    expect(screen.getByText('尚未排賽程')).toBeTruthy();
+    fireEvent.click(buttonOf('預覽'));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: '預覽賽程' })).getByRole('button', { name: '產生這份賽程' }));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: '產生賽程並鎖定名單' })).getByRole('button', { name: '鎖定並產生' }));
+    await waitFor(() => expect(generate).toHaveBeenCalledTimes(2));
+    expect(generate.mock.calls[1]![0]).toMatchObject({ lockRosters: true, dryRun: false });
+    expect(await screen.findByRole('alert')).toHaveProperty('textContent', '賽事目前不開放這個操作，請重新整理');
+    expect(toastShow).toHaveBeenCalledWith(expect.objectContaining({ message: '賽事目前不開放這個操作，請重新整理', tone: 'error' }));
+    expect(toastShow).not.toHaveBeenCalledWith(expect.objectContaining({ tone: 'success' }));
+    expect(getCompetition).toHaveBeenCalledWith('cup');
+    expect(listDivisions).toHaveBeenCalledWith('cup');
+    // 重讀到別人剛排的 9 場：頂端卡更新，仍未鎖定
+    await waitFor(() => expect(screen.queryByText('尚未排賽程')).toBeNull());
+    expect(screen.getByText('9 場')).toBeTruthy();
+    expect(document.querySelector('.cph-lockhint')?.textContent).toBe('名單還沒鎖定，產生賽程時會一併鎖定');
+    expect(buttonOf('產生賽程').disabled).toBe(false);
   });
 
   it('正式產生時排不下（後端參數是 count）：預覽彈窗顯示剩餘場次，不跳成功', async () => {
@@ -1989,5 +2076,81 @@ describe('顧問 R2 版面', () => {
     }
     // 非主辦的系統標籤也在時間那一行。
     expect(memberItems[0]?.querySelector('.cpm-ann__when > .ui-badge')?.textContent).toContain('系統');
+  });
+});
+
+describe('報隊管理解鎖名單：已有賽程時一併清空（排賽程 1L）', () => {
+  /** host-unlock＝已鎖定、解鎖面板開著；scheduled＝各組已排場數（組別文件已讀到的，0 額外讀）。 */
+  function unlockEnv(actions: CpActions, scheduled: [number, number] | null, repo?: FakeCpRepo): CpInjectedEnv {
+    const env = screenEnv('host-unlock', actions);
+    const bundle = env.bundle!;
+    return {
+      ...env,
+      ...(repo ? { repo } : {}),
+      bundle: scheduled ? {
+        ...bundle,
+        divisions: bundle.divisions.map((row) => ({ ...row, scheduledMatches: row.dvId === 'dv_adult' ? scheduled[0] : scheduled[1] })),
+      } : bundle,
+    };
+  }
+
+  it('全部組別合計 12 場：說明會清空、按鈕改「清空賽程並解鎖」，確認帶 clearSchedule:true 與原因', async () => {
+    const unlockRosters = vi.fn(async () => ({}));
+    const view = draw(unlockEnv({ ...idleActions(), unlockRosters }, [8, 4]), CompetitionManagePage);
+    const paras = [...view.container.ownerDocument.querySelectorAll('.cph-why > p')].map((node) => node.textContent);
+    expect(paras).toEqual([
+      '這個賽事已有 12 場賽程，\n解鎖會清空全部組別的賽程，無法復原。',
+      '已調整的時間、場地與記分員指派\n都會一起消失。',
+      '解鎖後名單會變動，\n原本的賽程會對不上新名單。',
+      '名單改好後重新鎖定，\n再到排賽程重新產生。',
+    ]);
+    expect(screen.queryByRole('button', { name: '確認解鎖' })).toBeNull();
+    // 解鎖原因照舊必填
+    fireEvent.click(buttonOf('清空賽程並解鎖'));
+    expect((await screen.findByRole('alert')).textContent).toBe('還有必填項目沒填');
+    expect(unlockRosters).not.toHaveBeenCalled();
+    fireEvent.input(areaOf(/解鎖原因/), { target: { value: '補人改名單' } });
+    fireEvent.click(buttonOf('清空賽程並解鎖'));
+    await waitFor(() => expect(unlockRosters).toHaveBeenCalledTimes(1));
+    expect(unlockRosters).toHaveBeenCalledWith({ cid: 'cup', reason: '補人改名單', clearSchedule: true });
+    await waitFor(() => expect(screen.queryByRole('button', { name: '清空賽程並解鎖' })).toBeNull());
+    expect(view.container.ownerDocument.querySelector('.cph-why')).toBeNull();
+  });
+
+  it('沒有賽程：彈窗照舊（只有解鎖原因、確認解鎖），不帶 clearSchedule', async () => {
+    const unlockRosters = vi.fn(async () => ({}));
+    draw(unlockEnv({ ...idleActions(), unlockRosters }, null), CompetitionManagePage);
+    expect(document.querySelector('.cph-why')).toBeNull();
+    expect(screen.queryByRole('button', { name: '清空賽程並解鎖' })).toBeNull();
+    fireEvent.input(areaOf(/解鎖原因/), { target: { value: '補人改名單' } });
+    fireEvent.click(buttonOf('確認解鎖'));
+    await waitFor(() => expect(unlockRosters).toHaveBeenCalledTimes(1));
+    expect(unlockRosters).toHaveBeenCalledWith({ cid: 'cup', reason: '補人改名單' });
+    expect((unlockRosters.mock.calls[0] as unknown[])[0]).not.toHaveProperty('clearSchedule');
+  });
+
+  it('後端回錯：顯示原因並重讀組別；重讀到有賽程就改成清空說明，再按帶 clearSchedule；有結果時照舊顯示原因', async () => {
+    const unlockRosters = vi.fn()
+      .mockRejectedValueOnce(new CpCallError('SCHEDULE_EXISTS', {}))
+      .mockRejectedValueOnce(new CpCallError('RESULTS_EXIST', {}));
+    const repo = createFakeCpRepo({
+      competitions: [competition({ rostersLockedAt: taipeiMs(2026, 12, 5, 10, 0) })],
+      divisions: { cup: [{ ...adultDivision, scheduledMatches: 5 }, youthDivision] },
+    });
+    const listDivisions = vi.spyOn(repo, 'listDivisions');
+    draw(unlockEnv({ ...idleActions(), unlockRosters: unlockRosters as never }, null, repo), CompetitionManagePage);
+    fireEvent.input(areaOf(/解鎖原因/), { target: { value: '補人改名單' } });
+    fireEvent.click(buttonOf('確認解鎖'));
+    expect((await screen.findByRole('alert')).textContent).toBe('已經有賽程，不能解鎖名單');
+    expect(unlockRosters).toHaveBeenNthCalledWith(1, { cid: 'cup', reason: '補人改名單' });
+    expect(listDivisions).toHaveBeenCalledWith('cup');
+    const clearOk = await screen.findByRole('button', { name: '清空賽程並解鎖' });
+    expect(document.querySelector('.cph-why .cps-del-warn')?.textContent).toBe('這個賽事已有 5 場賽程，\n解鎖會清空全部組別的賽程，無法復原。');
+    fireEvent.click(clearOk);
+    await waitFor(() => expect(unlockRosters).toHaveBeenCalledTimes(2));
+    expect(unlockRosters).toHaveBeenNthCalledWith(2, { cid: 'cup', reason: '補人改名單', clearSchedule: true });
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('已有比賽結果，不能重排賽程'));
+    // 失敗不關面板、仍鎖定
+    expect(screen.getByRole('button', { name: '清空賽程並解鎖' })).toBeTruthy();
   });
 });
