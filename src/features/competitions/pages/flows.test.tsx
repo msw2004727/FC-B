@@ -812,7 +812,8 @@ describe('賽事第 2 步畫面', () => {
       </CpEnvProvider>,
     );
     expect(await screen.findByText('已有名稱盃')).toBeTruthy();
-    expect(reads).toBe(0);
+    // 站長 12-01（未發布封面）：我主辦、不在公開清單的那一場讀一次根文件；讀不到照舊出名稱卡
+    expect(reads).toBe(1);
 
     cleanup();
     const mixedBase = createFakeCpRepo({

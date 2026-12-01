@@ -43,8 +43,8 @@ export interface InAppListCard {
   /** cpMine 或代表俱樂部主辦。 */
   mine: boolean;
   ended: boolean;
-  /** 整場延期或取消時，列表膠囊改顯示這個，不再用階段。 */
-  statusMark: 'postponed' | 'cancelled' | null;
+  /** 整場延期或取消時，列表膠囊改顯示這個，不再用階段。draft：還沒發布（站長 12-01：封面蓋深色遮罩、寫「籌備中・尚未公開」）。 */
+  statusMark: 'postponed' | 'cancelled' | 'draft' | null;
   /** 招募階段但報名還沒開始（now < regOpenAt）：膠囊寫「即將開放」、不跑光軌（站長 11-22）。 */
   soon?: boolean;
   /**
@@ -176,7 +176,7 @@ function cardFromDoc(
     line: statusLineFor(doc, phase, now, today),
     mine,
     ended: phase === 'done',
-    statusMark: doc.status === 'postponed' || doc.status === 'cancelled' ? doc.status : null,
+    statusMark: doc.status === 'postponed' || doc.status === 'cancelled' || doc.status === 'draft' ? doc.status : null,
     soon: phase === 'recruit' && now < doc.regOpenAt,
     cover: listImage(shownCover(doc, false)),
   };

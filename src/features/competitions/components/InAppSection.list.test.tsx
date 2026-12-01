@@ -12,7 +12,7 @@ import { createFakeCpRepo } from '../testing/fake-cp-repo';
 import { CpCallError } from '../data/cp-callables';
 import { NOW, adminActor, competition, idleActions, memberActor } from '../testing/screen-fixtures';
 import { InAppCardList } from './InAppCardList';
-import { InAppSection } from './InAppSection';
+import { InAppSection, MINE_HOST_DOC_READS } from './InAppSection';
 
 const IDE = '\u3000';
 const EN = '\u2013';
@@ -256,6 +256,25 @@ describe('卡板與狀態標籤（清-4）', () => {
     expect(document.querySelector('.d2-sb--lit')).toBeNull();
   });
 
+  it('未發布（站長 12-01）：有封面時字寫在封面遮罩上、膠囊不畫；沒封面時字放膠囊；不畫數字格、沒有招募光軌', async () => {
+    const ct = makeCompetitionsT(await loadCompetitionsDict('zh-TW'));
+    render(list([
+      card({ cid: 'dc', name: '有封面草稿', category: 'cup', phase: 'recruit', statusMark: 'draft', cover: 'https://firebasestorage.googleapis.com/x.webp', line: { kind: 'deadline', date: '12/31' } }),
+      card({ cid: 'dn', name: '沒封面草稿', category: 'league', phase: 'recruit', statusMark: 'draft' }),
+    ], ct));
+    const withCover = document.querySelector('[data-cid="dc"]')!;
+    expect(withCover.getAttribute('data-mark')).toBe('draft');
+    expect(withCover.querySelector('.cpl-sb__img')).not.toBeNull();
+    expect(withCover.querySelector('.cpl-sb__veil')?.textContent).toBe('籌備中・尚未公開');
+    expect(withCover.querySelector('.d2-sb__st')).toBeNull();
+    expect(withCover.querySelector('.cpl-sb__cat')?.textContent).toBeTruthy();
+    expect(withCover.querySelector('.d2-cells')).toBeNull();
+    expect(withCover.querySelector('.cpl-fx-slot')).toBeNull();
+    const noCover = document.querySelector('[data-cid="dn"]')!;
+    expect(noCover.querySelector('.cpl-sb__veil')).toBeNull();
+    expect(noCover.querySelector('.d2-sb__st')?.textContent).toBe('籌備中・尚未公開');
+  });
+
   it('沒有日期的舊「我的賽事」：板上只有分類與名稱，沒有日期列與數字格', async () => {
     const ct = makeCompetitionsT(await loadCompetitionsDict('zh-TW'));
     render(list([card({ cid: 'n', name: '只有名稱', category: 'friendly', phase: null })], ct));
@@ -346,7 +365,8 @@ describe('站內清單篩選不重讀', () => {
       expect(repo.calls().filter((name) => name === 'getSummaryShard')).toHaveLength(1);
     });
     const reads = repo.calls().slice();
-    expect(reads).toEqual(['getLaunch', 'listMine', 'listPublic', 'getSummaryShard']);
+    // getCompetition：「只屬於我」是我主辦、不在公開清單的賽事，讀根文件拿封面（站長 12-01 未發布封面）
+    expect(reads).toEqual(['getLaunch', 'listMine', 'listPublic', 'getCompetition', 'getSummaryShard']);
 
     // 每張都是記分板卡（站長 11-22）：進行中那張今天沒有場次仍在最上面、預留數字格高度；預熱中那張也是板、不亮燈。
     expect(document.querySelector('[data-inapp] > .cpl-card')?.getAttribute('data-cid')).toBe('live_fr');
@@ -457,6 +477,53 @@ describe('進行中卡當日摘要', () => {
     expect(screen.queryByText('下架我的')).toBeNull();
     expect(asked).not.toContain('gone');
     expect(localStorage.getItem(`fcb:cpManage:${memberActor.uid}`)).toBe('1');
+    localStorage.clear();
+  });
+
+  it('未發布（站長 12-01）：我主辦、不在公開清單的賽事讀根文件，卡上有封面與遮罩；公開清單裡的與只是球員的不另讀', async () => {
+    const cover = { url: 'https://firebasestorage.googleapis.com/o.webp', thumb: 'https://firebasestorage.googleapis.com/t.webp', card: 'https://firebasestorage.googleapis.com/c.webp' };
+    const repo = createFakeCpRepo({
+      launch: { isPublic: true, bannedWords: [] },
+      competitions: [
+        competition({ id: 'pub', name: '公開的', visibility: 'public', status: 'published' }),
+        competition({ id: 'drf', name: '我的草稿', visibility: 'public', status: 'draft', cover }),
+      ],
+    });
+    repo.listMine = async () => [
+      { id: 'pub', cid: 'pub', roles: ['host'], host: true, name: '公開的', category: 'league' },
+      { id: 'drf', cid: 'drf', roles: ['host'], host: true, name: '我的草稿', category: 'league' },
+      { id: 'ply', cid: 'ply', roles: ['player'], host: false, name: '我參加的', category: 'league' },
+    ];
+    const asked: string[] = [];
+    const orig = repo.getCompetition.bind(repo);
+    repo.getCompetition = async (cid: string) => {
+      asked.push(cid);
+      return orig(cid);
+    };
+    render(section(repo));
+    expect(await screen.findByText('我的草稿')).toBeTruthy();
+    const el = document.querySelector('[data-cid="drf"]')!;
+    expect(el.getAttribute('data-mark')).toBe('draft');
+    expect(el.querySelector('.cpl-sb__img')?.getAttribute('src')).toBe(cover.card);
+    expect(el.querySelector('.cpl-sb__veil')?.textContent).toBe('籌備中・尚未公開');
+    expect(asked).toEqual(['drf']);
+    localStorage.clear();
+  });
+
+  it('我主辦、不在公開清單的賽事一次最多讀 MINE_HOST_DOC_READS 份，其餘照舊只出名稱卡', async () => {
+    const repo = createFakeCpRepo({ launch: { isPublic: true, bannedWords: [] }, competitions: [] });
+    const n = MINE_HOST_DOC_READS + 3;
+    repo.listMine = async () => Array.from({ length: n }, (_, i) => (
+      { id: `h${i}`, cid: `h${i}`, roles: ['host' as const], host: true, name: `主辦${i}`, category: 'league' as const }
+    ));
+    const asked: string[] = [];
+    repo.getCompetition = async (cid: string) => {
+      asked.push(cid);
+      return null;
+    };
+    render(section(repo));
+    expect(await screen.findByText(`主辦${n - 1}`)).toBeTruthy();
+    expect(asked).toHaveLength(MINE_HOST_DOC_READS);
     localStorage.clear();
   });
 

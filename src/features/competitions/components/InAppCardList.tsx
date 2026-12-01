@@ -133,25 +133,30 @@ function InCard({ card, ct, imgRank, lean, onOpen, onDelete }: {
   ) : null;
   // 整場延期或取消的卡不畫數字格（規格第 10 節第 3 題，終審照建議定案：延期還寫「距開賽 N 天」是錯的資訊）。
   const line = card.statusMark === null ? card.line : null;
-  const label = card.statusMark === 'postponed'
-    ? ct('compPostponed')
-    : card.statusMark === 'cancelled'
-      ? ct('cancelled')
-      : card.soon
-        ? ct('statusSoon')
-        : card.phase
-          ? ct(statusKey(card.phase))
-          : '';
+  // 未發布（站長 12-01）：有封面時字寫在封面的深色遮罩上、膠囊不畫；沒封面時字放膠囊。
+  const draft = card.statusMark === 'draft';
+  const label = draft
+    ? (cover ? '' : ct('draftVeil'))
+    : card.statusMark === 'postponed'
+      ? ct('compPostponed')
+      : card.statusMark === 'cancelled'
+        ? ct('cancelled')
+        : card.soon
+          ? ct('statusSoon')
+          : card.phase
+            ? ct(statusKey(card.phase))
+            : '';
   const lit = card.phase === 'live' && card.statusMark === null;
-  // data-mark：整場延期或取消（邊框色、灰罩、取消紅字吃這個）；招募中才放光軌掛點（recruit-orbit.ts 動態載入後填）。
+  // data-mark：整場延期、取消或未發布（邊框色、灰罩、取消紅字、未發布深色遮罩吃這個）；招募中才放光軌掛點（recruit-orbit.ts 動態載入後填）。
   return (
     <div class={`cpl-card cpl-card--board${card.ended ? ' ended' : ''}`} data-cid={card.cid} data-phase={card.phase ?? 'unknown'} data-mark={card.statusMark ?? undefined} data-soon={card.soon && card.statusMark === null ? '' : undefined}>
       <a class="cpl-card__link" href={href} onClick={open}>
         {isRecruitFx(card) ? <i class="cpl-fx-slot" aria-hidden="true" /> : null}
         <div class={`d2-sb${lit ? ' d2-sb--lit' : ''}${cover ? ' cpl-sb--img' : ''}`}>
           {img}
+          {draft && cover ? <span class="cpl-sb__veil">{ct('draftVeil')}</span> : null}
           <div class="cpl-sb__top">
-            <span class="d2-sb__st"><i />{label}</span>
+            {draft && !label ? null : <span class="d2-sb__st"><i />{label}</span>}
             <span class="cpl-sb__cat">{cat}</span>
           </div>
           <div class="cpl-card__name">{card.name}</div>

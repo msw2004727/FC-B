@@ -62,10 +62,25 @@ import { dangerConfirm } from '../ui/danger-confirm';
 import { toast } from '@/ui/Toast';
 import '../competitions.css';
 
-async function resolveMine(repo: CompetitionsRepo, item: CpMineItem): Promise<MineListRow | null> {
+/**
+ * 主辦／共同主辦的賽事不在公開清單裡（多半是還沒發布的草稿）時，讀根文件才拿得到封面與日期（站長 12-01：未發布也要有封面）。
+ * 每次載入最多讀這麼多份，超過的照舊只出名稱卡（公開清單有上限，舊賽事掉出清單時不讓讀取數跟著歷史變多）。
+ */
+export const MINE_HOST_DOC_READS = 10;
+
+async function resolveMine(repo: CompetitionsRepo, item: CpMineItem, readDoc = false): Promise<MineListRow | null> {
   // 後端下架時同步的鏡像（站長 11-30 第 6 項）：不出名稱卡、也不為它讀文件。本機快照因此也不會存到。
   if (item.hidden) return null;
   const named = item.name?.trim();
+  if (named && readDoc) {
+    try {
+      const doc = await repo.getCompetition(item.cid);
+      // 下架或刪到一半（顧問 §3.1048 殘留名稱卡）：不帶文件，照舊出名稱卡，主辦才點得進詳情頁續刪
+      if (doc?.name && !doc.hidden && doc.deletingAt == null) return { cid: item.cid, name: doc.name, category: categoryOf(doc), doc };
+    } catch {
+      // 讀不到就退回名稱卡（與原本相同）
+    }
+  }
   if (named) return { cid: item.cid, name: named, category: categoryOf(item), doc: null };
   try {
     const doc = await repo.getCompetition(item.cid);
@@ -246,7 +261,15 @@ function SectionBody({
           return [] as CompetitionDoc[];
         }),
       ]);
-      const namedMine = await Promise.all(items.map((item) => resolveMine(repo, item)));
+      // 主辦／共同主辦、不在公開清單裡的賽事才多讀根文件（最多 MINE_HOST_DOC_READS 份）。
+      const listedIds = new Set(listed.map((doc) => doc.id));
+      let hostReads = 0;
+      const namedMine = await Promise.all(items.map((item) => {
+        const readDoc = !item.hidden && !listedIds.has(item.cid)
+          && (item.roles.includes('host') || item.roles.includes('coHost'))
+          && hostReads++ < MINE_HOST_DOC_READS;
+        return resolveMine(repo, item, readDoc);
+      }));
       if (!alive) return;
       if (mineOk && items.some((item) => item.roles.includes('host') || item.roles.includes('coHost'))) setCpManageHint(actor.uid, true);
       // 公開清單讀取失敗而畫面上是快照：保留快照（不把清單換成空的），也不寫。
