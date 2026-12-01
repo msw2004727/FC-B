@@ -1,12 +1,14 @@
 /* 首頁「加到手機桌面」卡片（站長 12-01 選 4B）：只隨延後 chunk 載入。放在橫幅上方，與橫幅同寬。
-   顏色只用既有 token：底色與外框用 success 色系（淺深色各自切換），按鈕用 --palette-green-base 配白字（對比約 4.6:1）。 */
+   顏色只用既有 token：底色與外框用 success 色系（淺深色各自切換），按鈕用 --palette-green-base 配白字（對比約 4.6:1）。
+   卡片內距與間距用 px（等於預設字級 15px 時的 rem 值）：字級 token 目前是固定 px，間距若用 rem，使用者切「大」字級時
+   只有間距變大、文字可用寬度變窄，360px 外語會被「加入」鈕壓到（複審 P2-A）。外距沿用 rem，與橫幅一致。 */
 .legacy-ui .home-shortcut-card {
   position: relative;
   display: flex;
   align-items: center;
-  gap: .7rem;
+  gap: 10px;
   margin: 0 0 .68rem;
-  padding: .75rem 2.2rem .75rem .75rem;
+  padding: 11px 33px 11px 11px;
   border-radius: var(--radius);
   background: var(--color-success-bg);
   border: 1px solid var(--border);
@@ -35,7 +37,7 @@
 .legacy-ui .home-shortcut-go {
   flex: none;
   height: 34px;
-  padding: 0 1rem;
+  padding: 0 15px;
   border: 0;
   border-radius: 999px;
   background: var(--palette-green-base);
