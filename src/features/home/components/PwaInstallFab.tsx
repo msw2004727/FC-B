@@ -19,7 +19,7 @@ import { canCreateShortcut } from '@/features/pwa/shortcut';
 /** 與 profile/web-push/store.ts 的 WEB_PUSH_STORE_KEY 相同（測試釘住）；不 import，避免把推播模組拉進首頁分塊。 */
 export const WEB_PUSH_RECORD_KEY = 'fcb:webpush:v1';
 
-/** 聯繫站長提示約在掛載後 1～7 秒；本球掛載約晚 1.5 秒，再等 6 秒出提示就排在它之後。 */
+/** 聯繫站長提示約在掛載後 1～7 秒；本球掛載約晚 1.5 秒（LINE MINI App 內還要等能否加到桌面的判斷，更晚），掛載後再等 6 秒出提示就排在它之後。 */
 export const PWA_FAB_HINT_DELAY_MS = 6000;
 
 export interface PwaFabEnv {
