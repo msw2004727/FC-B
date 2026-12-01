@@ -881,15 +881,17 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
               </Button>
             ) : null}
           </div>
+          {/* 依影響賽事範圍由廣到窄（站長 12-01）：編輯賽事 → 報隊管理 → 排賽程 → 賽程管理 → 指派記分員；
+              延期或取消範圍最廣但屬危險操作，照慣例留最後（站長選定）。取代原本編輯賽事排在指派記分員之後。 */}
+          {/* 編輯賽事：建賽精靈同一份表單（/competitions/new?edit=…，不另加路由） */}
+          {canEditCompetition(competition, { canHost: hostOps, isAdmin: hostInput.isAdmin }) ? (
+            <Button variant="ghost" leading={<EditIcon />} trailing={<NextIcon />} onClick={() => route(`/competitions/new?edit=${cid}`)}>{ct('editTitle')}</Button>
+          ) : null}
           {manage ? entryRow(ct('manageLink'), 'manage', <EntriesIcon />) : null}
           {hostOps ? entryRow(ct('hostSchedTitle'), 'schedule', <ScheduleAddIcon />) : null}
           {hostOps ? entryRow(ct('hostListTitle'), 'matches', <MatchListIcon />) : null}
           {/* 指派記分員／裁判（站長賽事回饋第 9 項）：與報隊管理頁入口同一條 hostOps；StaffPage 進頁仍由 resolveHostAccess 擋 */}
           {hostOps ? entryRow(ct('assignScorer'), 'staff', <StaffIcon />) : null}
-          {/* 編輯賽事：建賽精靈同一份表單（/competitions/new?edit=…，不另加路由） */}
-          {canEditCompetition(competition, { canHost: hostOps, isAdmin: hostInput.isAdmin }) ? (
-            <Button variant="ghost" leading={<EditIcon />} trailing={<NextIcon />} onClick={() => route(`/competitions/new?edit=${cid}`)}>{ct('editTitle')}</Button>
-          ) : null}
           {/* CP-PO-05：延期、取消、延期後恢復（cpHost setStatus）。顯示條件對齊後端（status-access.ts）。 */}
           {(competition.status === 'published' || competition.status === 'postponed')
             && canSetCompetitionStatus(competition, { canHost: hostOps, isAdmin: hostInput.isAdmin }) ? (
