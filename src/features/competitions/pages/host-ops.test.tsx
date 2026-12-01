@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { openPmDialog } from '@/features/inbox/components/pm-dialog-store';
 import { emit } from '@/core/events';
 import type { ComponentChildren, ComponentType } from 'preact';
@@ -6,6 +6,7 @@ import { LocationProvider } from 'preact-iso';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getCurrentLocale } from '@/i18n/i18n';
 import { AppConfirmHost, _resetAppConfirmForTest } from '@/ui/AppConfirm';
+import { _resetOverlayBackForTest } from '@/core/overlay-back';
 import { toast } from '@/ui/Toast';
 import type { CpActions } from '../actions';
 import { CpCallError, type CpGenerateScheduleInput, type CpGenerateScheduleResult } from '../data/cp-callables';
@@ -2152,5 +2153,72 @@ describe('報隊管理解鎖名單：已有賽程時一併清空（排賽程 1L�
     await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('已有比賽結果，不能重排賽程'));
     // 失敗不關面板、仍鎖定
     expect(screen.getByRole('button', { name: '清空賽程並解鎖' })).toBeTruthy();
+  });
+});
+
+describe('排賽程 1L 鎖定說明彈窗的回歸（Opus 審 P3-3）', () => {
+  // 前面案例的彈窗關閉會留下待退的返回紀錄（overlay-back 計數），先清掉，返回鍵案例才不受案例順序影響
+  beforeEach(() => {
+    _resetOverlayBackForTest();
+  });
+
+  async function openLockAsk(generate: ReturnType<typeof vi.fn>): Promise<HTMLElement> {
+    draw(scheduleEnv(hostActor, { uid: 'uid_host', roles: ['host'] }, { ...idleActions(), generateSchedule: generate as never }, false), HostSchedulePage);
+    fireEvent.click(buttonOf('預覽'));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: '預覽賽程' })).getByRole('button', { name: '產生這份賽程' }));
+    return screen.findByRole('dialog', { name: '產生賽程並鎖定名單' });
+  }
+  const formalCalls = (generate: ReturnType<typeof vi.fn>) => generate.mock.calls.filter(([input]) => (input as CpGenerateScheduleInput).dryRun === false);
+
+  it('連點「鎖定並產生」（同一輪重繪前點兩下）只送一次', async () => {
+    const hold = holdOpen();
+    const generate = vi.fn(async (input: CpGenerateScheduleInput) => {
+      if (input.dryRun) return previewResult(true);
+      await hold.promise;
+      return { ...previewResult(false), lockedRosters: true };
+    });
+    const ask = await openLockAsk(generate);
+    const ok = within(ask).getByRole('button', { name: '鎖定並產生' });
+    // 原生 click 不經 act：第二下發生在頁面重繪（說明彈窗卸載）之前
+    ok.click();
+    ok.click();
+    await act(async () => { await Promise.resolve(); });
+    expect(formalCalls(generate)).toHaveLength(1);
+    hold.release();
+    await waitFor(() => expect(toastShow).toHaveBeenCalledWith(expect.objectContaining({ tone: 'success' })));
+    expect(formalCalls(generate)).toHaveLength(1);
+  });
+
+  it('後端回舊形狀（沒有 lockedRosters）：頁面維持未鎖定', async () => {
+    const generate = vi.fn(async (input: CpGenerateScheduleInput) => previewResult(input.dryRun === true));
+    const ask = await openLockAsk(generate);
+    fireEvent.click(within(ask).getByRole('button', { name: '鎖定並產生' }));
+    await waitFor(() => expect(toastShow).toHaveBeenCalledWith(expect.objectContaining({ tone: 'success' })));
+    expect(formalCalls(generate)[0]![0]).toMatchObject({ lockRosters: true });
+    expect(document.querySelector('.cph-lockhint')?.textContent).toBe('名單還沒鎖定，產生賽程時會一併鎖定');
+  });
+
+  it('說明彈窗按 Esc、dialog cancel、返回鍵都會關掉且不送出；關掉後可以再開', async () => {
+    const generate = vi.fn(async (input: CpGenerateScheduleInput) => previewResult(input.dryRun === true));
+    const ask = await openLockAsk(generate);
+    fireEvent.keyDown(ask, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '產生賽程並鎖定名單' })).toBeNull());
+
+    fireEvent.click(buttonOf('產生賽程'));
+    const second = await screen.findByRole('dialog', { name: '產生賽程並鎖定名單' });
+    fireEvent(second, new Event('cancel', { cancelable: true }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '產生賽程並鎖定名單' })).toBeNull());
+
+    fireEvent.click(buttonOf('產生賽程'));
+    await screen.findByRole('dialog', { name: '產生賽程並鎖定名單' });
+    act(() => {
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '產生賽程並鎖定名單' })).toBeNull());
+
+    expect(formalCalls(generate)).toHaveLength(0);
+    expect(generate).toHaveBeenCalledTimes(1);
+    fireEvent.click(buttonOf('產生賽程'));
+    expect(await screen.findByRole('dialog', { name: '產生賽程並鎖定名單' })).toBeTruthy();
   });
 });

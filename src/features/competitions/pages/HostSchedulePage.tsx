@@ -248,9 +248,15 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cid, summaryGate, hasSchedule]);
 
+  /** 預覽作廢時鎖定說明也一併關掉，免得下次預覽成功後說明彈窗自己跳出（Opus 審 P3-2）。 */
+  function dropHeld(): void {
+    setHeld(null);
+    setLockAsk(false);
+  }
+
   function clearHeld(): void {
     previewSeq.current += 1;
-    setHeld(null);
+    dropHeld();
     setPreview(null);
   }
 
@@ -280,7 +286,7 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
     const raw = info.params.unplacedCount ?? info.params.count;
     if (info.reason !== 'SCHEDULE_UNPLACED' || typeof raw !== 'number') return false;
     setPreview({ kind: 'bad', n: raw });
-    setHeld(null);
+    dropHeld();
     setFormError(null);
     setSheetOpen(true);
     return true;
@@ -298,7 +304,7 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
     });
     if (!parsed.ok) {
       showReason(parsed.reason);
-      setHeld(null);
+      dropHeld();
       setPreview(null);
       return;
     }
@@ -324,7 +330,7 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
       const view = previewFromResult(result);
       if (view.kind === 'bad') {
         setPreview(view);
-        setHeld(null);
+        dropHeld();
         setSheetOpen(true);
         return;
       }
@@ -336,7 +342,7 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
       if (previewSeq.current !== seq) return;
       const info = errorOf(err);
       if (showUnplaced(info)) return;
-      setHeld(null);
+      dropHeld();
       setPreview(null);
       showReason(info.reason, info.params);
     } finally {
@@ -405,7 +411,7 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
       const view = previewFromResult(result);
       if (view.kind === 'bad') {
         setPreview(view);
-        setHeld(null);
+        dropHeld();
         setSheetOpen(true);
         return;
       }
