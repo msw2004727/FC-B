@@ -3,5 +3,13 @@
   "storageSha256": "c239ba0ea8484372bd44d5060a0de417117c2a0cf887f6318259eb34b1236d9a",
   "copiedAt": "2026-12-01T08:35:12.610Z",
   "fcRef": "4b022f312",
-  "fcHead": "4b022f3127482783cd323ace347149c0aedca5bb"
+  "fcHead": "4b022f3127482783cd323ace347149c0aedca5bb",
+  "asiaMainRules": {
+    "file": "asia-main.rules",
+    "sha256": "1f8fdd47d79d4c053f95873f592d3c7da37e1f41d84b0b5969644e549a678d08",
+    "fcCommit": "08ae5c119",
+    "source": "FC claude/takeover-lww-rules 08ae5c119:firestore.asia-main.rules（TAKEOVER-LWW 乙案：接手前置條件 prevSid／baseRev；基底 origin/main 4370a7239）",
+    "copiedAt": "2026-11-30T00:00:00.000Z",
+    "note": "規則本文與 source 所記 FC commit 的檔案逐位元組相同。來源記在這裡；寫進規則檔頭會改變 sha256。"
+  }
 }
