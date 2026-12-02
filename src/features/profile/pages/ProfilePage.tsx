@@ -18,7 +18,7 @@ import {
   type UserAttendanceSummary,
 } from '../data/attendance-summary';
 import { useSummarySequencer } from '../data/summary-sequencer';
-import { OWN_SUMMARY_TTL_MS, peekOwn, rememberOwn } from '../data/own-profile-memory';
+import { claimOwn, OWN_SUMMARY_TTL_MS, peekOwn, rememberOwn } from '../data/own-profile-memory';
 import {
   Failure,
   Loading,
@@ -482,6 +482,13 @@ function AuthenticatedProfile({
   uid: string;
   viewer: ViewerView;
 }): JSX.Element {
+  // 掛載時（讀記憶體之前）確認擁有者＝目前登入者 uid（本元件以 viewer.uid 為 key）。
+  useState(() => claimOwn(uid));
+  // 卸載後晚到的出席統計不寫記憶體（Flash 外審 P2）。
+  const mountedRef = useRef(true);
+  useEffect(() => () => {
+    mountedRef.current = false;
+  }, []);
   const { state, retry } = useOwnProfileCacheFirst(uid);
   // PROFILE-SPEED：個人資料曾進入 cached 才允許相關活動讀快取（私密文件開過本頁才會有快取，第一次開避免先顯示錯的 0）。
   const cacheHitRef = useRef(false);
@@ -496,7 +503,7 @@ function AuthenticatedProfile({
     if (mem && Date.now() - mem.at < OWN_SUMMARY_TTL_MS) return Promise.resolve(mem.value);
     return loadUserAttendanceSummary(uid)
       .then((res) => {
-        if (res) rememberOwn(uid, 'summary', res);
+        if (res && mountedRef.current) rememberOwn(uid, 'summary', res);
         return res;
       })
       .catch(() => null);

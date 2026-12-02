@@ -148,7 +148,19 @@ async function firstVisit(name = '甲'): Promise<void> {
   render(<ProfilePage />);
   await waitFor(() => expect(nameNode()).toBe(name));
   await waitFor(() => expect(quickLabel('reg')).toBe('我的報名，2 筆'));
+  await settle();
   cleanup();
+}
+
+/** 讓畫面後的 effect（寫記憶體）跑完：真實使用時切頁不會快到同一個 frame。 */
+async function settle(): Promise<void> {
+  await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+}
+
+function deferred<T>(): { promise: Promise<T>; resolve: (v: T) => void } {
+  let resolve: (v: T) => void = () => {};
+  const promise = new Promise<T>((r) => { resolve = r; });
+  return { promise, resolve };
 }
 
 describe('ProfilePage 同一次使用的記憶體快取', () => {
@@ -232,6 +244,80 @@ describe('ProfilePage 同一次使用的記憶體快取', () => {
     render(<ProfilePage />);
     expect(spinner()).not.toBeNull();
     expect(nameNode()).toBeNull();
+  });
+
+  it('競態：U1 的請求晚到（已切到 U2 並寫入記憶體）不清掉 U2、不搶回擁有者', async () => {
+    const u1Profile = deferred<unknown>();
+    const u1Related = deferred<unknown>();
+    const u1Summary = deferred<unknown>();
+    profileModel.loadOwnUserProfile.mockImplementation((uid: string) =>
+      (uid === 'U-me' ? u1Profile.promise : Promise.resolve(profileOf('乙', 'U-other'))) as never);
+    relatedActivities.loadRelatedActivities.mockImplementation((uid: string) =>
+      (uid === 'U-me' ? u1Related.promise : Promise.resolve(relatedOf(3))) as never);
+    summarySpy.mockImplementation((uid: string) =>
+      (uid === 'U-me' ? u1Summary.promise : Promise.resolve(summaryOf())) as never);
+
+    const { rerender } = render(<ProfilePage />);
+    expect(spinner()).not.toBeNull();
+
+    // 切到 U2：auth:changed 先到、viewer 換人，U2 成功寫入記憶體。
+    emit('auth:changed', { uid: 'U-other' });
+    viewerState.uid = 'U-other';
+    rerender(<ProfilePage />);
+    await waitFor(() => expect(nameNode()).toBe('乙'));
+    await waitFor(() => expect(quickLabel('reg')).toBe('我的報名，3 筆'));
+    await settle();
+
+    // U1 的三個請求才回來。
+    await act(async () => {
+      u1Profile.resolve(profileOf('甲'));
+      u1Related.resolve(relatedOf(2));
+      u1Summary.resolve(summaryOf());
+      await Promise.resolve();
+    });
+    await settle();
+    // U2 畫面不受影響、沒有多轉圈。
+    expect(nameNode()).toBe('乙');
+    expect(spinner()).toBeNull();
+    cleanup();
+
+    // U2 的記憶體還在（擁有者仍是 U2）：再進來第一畫就是 U2 的資料。
+    profileModel.loadOwnUserProfile.mockReturnValue(never() as never);
+    relatedActivities.loadRelatedActivities.mockReturnValue(never() as never);
+    render(<ProfilePage />);
+    expect(spinner()).toBeNull();
+    expect(nameNode()).toBe('乙');
+    expect(quickLabel('reg')).toBe('我的報名，3 筆');
+  });
+
+  it('競態：登出後舊請求才回來，不取得擁有者、不寫入', async () => {
+    const late = deferred<unknown>();
+    const lateRelated = deferred<unknown>();
+    const lateSummary = deferred<unknown>();
+    profileModel.loadOwnUserProfile.mockReturnValue(late.promise as never);
+    relatedActivities.loadRelatedActivities.mockReturnValue(lateRelated.promise as never);
+    summarySpy.mockReturnValue(lateSummary.promise as never);
+    render(<ProfilePage />);
+    expect(spinner()).not.toBeNull();
+
+    emit('auth:changed', { uid: null });
+    cleanup();
+    await act(async () => {
+      late.resolve(profileOf('甲'));
+      lateRelated.resolve(relatedOf(2));
+      lateSummary.resolve(summaryOf());
+      await Promise.resolve();
+    });
+    await settle();
+
+    // 同一人再登入：記憶體是空的（晚到的值沒寫進去），照常轉圈、出席統計重讀。
+    emit('auth:changed', { uid: 'U-me' });
+    profileModel.loadOwnUserProfile.mockReturnValue(never() as never);
+    relatedActivities.loadRelatedActivities.mockReturnValue(never() as never);
+    render(<ProfilePage />);
+    expect(spinner()).not.toBeNull();
+    expect(nameNode()).toBeNull();
+    await waitFor(() => expect(summarySpy).toHaveBeenCalledTimes(2));
   });
 
   it('同一帳號的 auth:changed（例如重新整理 token）不清記憶體', async () => {

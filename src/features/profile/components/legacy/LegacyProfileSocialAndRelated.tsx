@@ -398,6 +398,11 @@ export function useRelatedActivitiesData(
     return mem ? { uid, data: mem.value } : null;
   });
   const cacheReadRef = useRef<string | null>(cache ? uid : null);
+  // 伺服器結果寫進記憶體（只寫擁有者本人的，見 own-profile-memory）。
+  const serverData = serverState.status === 'ready' ? serverState.data : null;
+  useEffect(() => {
+    if (uid && serverData) rememberOwn(uid, 'related', serverData);
+  }, [uid, serverData]);
   useEffect(() => {
     if (!cacheAllowed || reloadCount !== 0 || serverState.status !== 'loading') return undefined;
     if (!uid || cacheReadRef.current === uid) return undefined;
@@ -418,8 +423,6 @@ export function useRelatedActivitiesData(
   // PROFILE-SPEED：快取只墊「這個 uid 的第一次伺服器讀取」；伺服器結果出現過之後（含 reload、retry 又回到 loading）不再拿快取蓋掉較新的畫面（MiMo A1）。
   const settledUidRef = useRef<string | null>(null);
   if (serverState.status !== 'loading') settledUidRef.current = uid;
-  // 伺服器結果寫進記憶體。在 render 寫（只寫模組層記憶體、可重複）：畫出數字後馬上切走、effect 還沒跑也記得住。
-  if (serverState.status === 'ready' && uid) rememberOwn(uid, 'related', serverState.data);
   let state: Remote<RelatedActivities>;
   if (serverState.status !== 'loading') {
     state = serverState;

@@ -11,9 +11,6 @@ import ProfilePage from './pages/ProfilePage';
 import PublicProfilePage from './pages/PublicProfilePage';
 import QrPage from './pages/QrPage';
 import { clearOwnProfileMemory } from './data/own-profile-memory';
-
-// 「我的」頁記憶體快取是模組層狀態：每個測試從空的開始。
-beforeEach(() => clearOwnProfileMemory());
 import { manifest } from './index';
 import { loadUserProfile, loadOwnUserProfile, type UserProfile } from './data/profile-model';
 import { loadRelatedActivities, type RelatedActivities } from './data/related-activities';
@@ -31,6 +28,9 @@ import {
 } from './data/profile-writes';
 import { useViewer, type ViewerView } from './data/viewer';
 import { useUserRoles } from '@/data/user-roles';
+
+// 「我的」頁記憶體快取是模組層狀態：每個測試從空的開始。
+beforeEach(() => clearOwnProfileMemory());
 
 // 這組測試驗證「顯示經驗值」時的畫面；新版預設關閉（src/core/exp-display.ts），關閉時的行為另有測試。
 vi.mock('@/core/exp-display', () => ({ SHOW_EXP: true }));
