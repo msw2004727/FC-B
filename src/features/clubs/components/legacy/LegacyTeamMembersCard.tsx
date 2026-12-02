@@ -45,6 +45,7 @@ import {
 import { TeamMemberMatchDialog, type TeamMemberMatchValue } from './TeamMemberMatchDialog';
 import { TeamMemberNoteDialog } from './TeamMemberNoteDialog';
 import './team-member-compact.css';
+import './team-subgroups.css';
 import { TeamRoleConfirmDialog } from './TeamRoleConfirmDialog';
 import { TeamSubgroupManageSheet, TeamSubgroupRenameSheet, TeamSubgroupTagSheet } from './TeamSubgroupSheets';
 import {
@@ -695,38 +696,42 @@ export function LegacyTeamMembersCard({
           <div class="td-member-head-copy">
             <div class="td-member-total">{`${roster.length} 位成員`}</div>
           </div>
-          {canManageSg && st && groups && (
-            <button
-              class="td-member-edit-btn sg-head-btn"
-              type="button"
-              disabled={busy}
-              onClick={(event) => {
-                event.stopPropagation();
-                if (actionLock.current) return;
-                setDialog(null);
-                setSgDialog({ kind: 'manage' });
-              }}
-            >
-              <span class="td-member-edit-icon">{renderTagSvgIcon()}</span>
-              <span class="td-member-edit-text">{st('subgroups.headBtn')}</span>
-            </button>
-          )}
-          {canManage && (
-            <button
-              class={`td-member-edit-btn${effectiveEditMode ? ' is-active' : ''}`}
-              type="button"
-              aria-pressed={effectiveEditMode ? 'true' : 'false'}
-              onClick={toggleEditMode}
-            >
-              <span class="td-member-edit-icon">
-                {effectiveEditMode ? (
-                  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                    <path d="M20 6 9 17l-5-5"></path>
-                  </svg>
-                ) : renderEditSvgIcon()}
-              </span>
-              <span class="td-member-edit-text">{effectiveEditMode ? '完成' : '成員管理'}</span>
-            </button>
+          {(canManage || (canManageSg && st && groups)) && (
+            <div class="sg-head-actions">
+              {canManageSg && st && groups && (
+                <button
+                  class="td-member-edit-btn sg-head-btn"
+                  type="button"
+                  disabled={busy}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    if (actionLock.current) return;
+                    setDialog(null);
+                    setSgDialog({ kind: 'manage' });
+                  }}
+                >
+                  <span class="td-member-edit-icon">{renderTagSvgIcon()}</span>
+                  <span class="td-member-edit-text">{st('subgroups.editBtn')}</span>
+                </button>
+              )}
+              {canManage && (
+                <button
+                  class={`td-member-edit-btn${effectiveEditMode ? ' is-active' : ''}`}
+                  type="button"
+                  aria-pressed={effectiveEditMode ? 'true' : 'false'}
+                  onClick={toggleEditMode}
+                >
+                  <span class="td-member-edit-icon">
+                    {effectiveEditMode ? (
+                      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                        <path d="M20 6 9 17l-5-5"></path>
+                      </svg>
+                    ) : renderEditSvgIcon()}
+                  </span>
+                  <span class="td-member-edit-text">{effectiveEditMode ? '完成' : '成員管理'}</span>
+                </button>
+              )}
+            </div>
           )}
         </div>
         <div class="td-member-filters">

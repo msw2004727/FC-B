@@ -1,6 +1,6 @@
 {
   "subgroups": {
-    "headBtn": "グループ",
+    "editBtn": "グループ編集",
     "manageTitle": "グループ管理",
     "close": "閉じる",
     "rename": "名前変更",

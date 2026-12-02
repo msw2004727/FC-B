@@ -8,7 +8,7 @@ import { Checkbox } from '@/ui/Checkbox';
 import { Input } from '@/ui/Input';
 import { SUBGROUP_LIMIT, SUBGROUP_NAME_MAX, type TeamSubgroup } from '../../data/subgroups';
 import type { SubgroupT } from '../../subgroups-i18n';
-import './team-subgroups.css';
+import '../../subgroup-sheets.css';
 
 /** 「3／20 個小組」只在快滿時顯示（站長預覽第 9 題）。 */
 const COUNT_META_FROM = 15;

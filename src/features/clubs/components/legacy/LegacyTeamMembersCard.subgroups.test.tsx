@@ -73,8 +73,12 @@ afterEach(() => {
 describe('LegacyTeamMembersCard 俱樂部小組', () => {
   it('經理看到「小組」鈕與成員標籤；小組管理只算還在俱樂部的人，未滿 15 組不顯示組數', async () => {
     const { container } = renderCard(viewer('mgr'));
-    const head = await screen.findByRole('button', { name: '小組' });
+    const head = await screen.findByRole('button', { name: '編輯小組' });
     expect(loadTeamSubgroups).toHaveBeenCalledWith('team-1');
+    // 站長 12-02：「編輯小組」與「成員管理」並排在右側（同一個 .sg-head-actions），不置中。
+    const actions = head.closest('.sg-head-actions');
+    expect(actions).toBeTruthy();
+    expect(actions?.contains(screen.getByRole('button', { name: '成員管理' }))).toBe(true);
     const u1 = container.querySelector('[data-member-key="uid:u1"]')!;
     expect(Array.from(u1.querySelectorAll('.sg-chip')).map((el) => el.textContent)).toEqual(['A 隊']);
     fireEvent.click(head);
@@ -86,7 +90,7 @@ describe('LegacyTeamMembersCard 俱樂部小組', () => {
 
   it('舊課程「分組」標籤（含「未分組」）不再顯示', async () => {
     const { container } = renderCard(viewer('mgr'));
-    await screen.findByRole('button', { name: '小組' });
+    await screen.findByRole('button', { name: '編輯小組' });
     expect(container.textContent).not.toContain('初級班');
     expect(container.textContent).not.toContain('未分組');
   });
@@ -96,7 +100,7 @@ describe('LegacyTeamMembersCard 俱樂部小組', () => {
       list.map((g) => ({ ...g, memberUids: ids.has(g.id) ? [...new Set([...g.memberUids, uid])] : g.memberUids.filter((m) => m !== uid) })));
     const { container } = renderCard(viewer('coach'));
     await waitFor(() => expect(container.querySelector('.sg-chip')).toBeTruthy());
-    expect(screen.queryByRole('button', { name: '小組' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '編輯小組' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '成員管理' }));
     const coachRow = container.querySelector<HTMLElement>('[data-member-key="uid:coach"]')!;
     fireEvent.click(within(coachRow).getByRole('button', { name: '設定小組' }));
@@ -115,7 +119,7 @@ describe('LegacyTeamMembersCard 俱樂部小組', () => {
   it('一般成員看得到標籤但沒有入口；非成員不發查詢', async () => {
     const { container, unmount } = renderCard(viewer('u2'));
     await waitFor(() => expect(container.querySelector('.sg-chip')).toBeTruthy());
-    expect(screen.queryByRole('button', { name: '小組' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '編輯小組' })).toBeNull();
     unmount();
     renderCard(viewer('outsider', ['other']));
     await Promise.resolve();

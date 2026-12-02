@@ -1,6 +1,6 @@
 {
   "subgroups": {
-    "headBtn": "小组",
+    "editBtn": "编辑小组",
     "manageTitle": "小组管理",
     "close": "关闭",
     "rename": "改名",

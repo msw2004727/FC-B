@@ -1,6 +1,6 @@
 {
   "subgroups": {
-    "headBtn": "Groups",
+    "editBtn": "Edit groups",
     "manageTitle": "Manage groups",
     "close": "Close",
     "rename": "Rename",

@@ -1,6 +1,6 @@
 {
   "subgroups": {
-    "headBtn": "소그룹",
+    "editBtn": "소그룹 편집",
     "manageTitle": "소그룹 관리",
     "close": "닫기",
     "rename": "이름 변경",
