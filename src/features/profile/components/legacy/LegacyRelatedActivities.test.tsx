@@ -9,6 +9,10 @@ import {
   useRelatedActivitiesData,
   type RelatedSection,
 } from './LegacyProfileSocialAndRelated';
+import { clearOwnProfileMemory } from '../../data/own-profile-memory';
+
+// 「我的」頁記憶體快取是模組層狀態：每個測試從空的開始。
+beforeEach(() => clearOwnProfileMemory());
 
 // 全部外部依賴以 hoisted mock 提供，避免觸及真實 Firestore／Callable。
 const {

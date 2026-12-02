@@ -38,6 +38,7 @@ import { loadViewerRegistrationsFresh } from '@/features/events/data/viewer-regi
 
 import { useViewer } from '../../data/viewer';
 import type { UserProfile } from '../../data/profile-model';
+import { peekOwn, rememberOwn } from '../../data/own-profile-memory';
 import {
   loadRelatedActivities,
   loadRelatedActivitiesFromCache,
@@ -391,8 +392,12 @@ export function useRelatedActivitiesData(
 
   // PROFILE-SPEED：伺服器還在讀時先用快取畫上次的報名／主辦。
   // reloadCount>0 後（使用者剛報名／取消）一律不用快取；同一 uid 只讀一次。
-  const [cache, setCache] = useState<{ uid: string; data: RelatedActivities } | null>(null);
-  const cacheReadRef = useRef<string | null>(null);
+  // 同一次使用再進來：記憶體裡上次的伺服器結果直接墊上（不受 cacheAllowed 限制，它本來就是伺服器值），也不再讀本機快取；伺服器仍照讀。
+  const [cache, setCache] = useState<{ uid: string; data: RelatedActivities } | null>(() => {
+    const mem = peekOwn(uid, 'related');
+    return mem ? { uid, data: mem.value } : null;
+  });
+  const cacheReadRef = useRef<string | null>(cache ? uid : null);
   useEffect(() => {
     if (!cacheAllowed || reloadCount !== 0 || serverState.status !== 'loading') return undefined;
     if (!uid || cacheReadRef.current === uid) return undefined;
@@ -413,6 +418,8 @@ export function useRelatedActivitiesData(
   // PROFILE-SPEED：快取只墊「這個 uid 的第一次伺服器讀取」；伺服器結果出現過之後（含 reload、retry 又回到 loading）不再拿快取蓋掉較新的畫面（MiMo A1）。
   const settledUidRef = useRef<string | null>(null);
   if (serverState.status !== 'loading') settledUidRef.current = uid;
+  // 伺服器結果寫進記憶體。在 render 寫（只寫模組層記憶體、可重複）：畫出數字後馬上切走、effect 還沒跑也記得住。
+  if (serverState.status === 'ready' && uid) rememberOwn(uid, 'related', serverState.data);
   let state: Remote<RelatedActivities>;
   if (serverState.status !== 'loading') {
     state = serverState;

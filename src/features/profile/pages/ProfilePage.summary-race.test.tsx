@@ -76,6 +76,10 @@ import { _setDictLoaderForTest, setLocale } from '@/i18n/i18n';
 import { loadUserStats } from '../data/activity-records';
 import { loadUserAttendanceSummary, type UserAttendanceSummary } from '../data/attendance-summary';
 import ProfilePage from './ProfilePage';
+import { clearOwnProfileMemory } from '../data/own-profile-memory';
+
+// 「我的」頁記憶體快取是模組層狀態：每個測試從空的開始。
+beforeEach(() => clearOwnProfileMemory());
 
 const mockedLoadSummary = vi.mocked(loadUserAttendanceSummary);
 const mockedLoadUserStats = vi.mocked(loadUserStats);
