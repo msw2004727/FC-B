@@ -167,6 +167,8 @@ export function LegacyTeamMembersCard({
   const canTagSg = canTagSubgroups(viewer, team);
   const st = useSubgroupT(canReadSg);
   const [groups, setGroups] = useState<TeamSubgroup[] | null>(null);
+  // 所有已存在的小組文件代號（含解析失敗沒列進 groups 的），新增時挑空號要全部避開。
+  const takenSgIds = useRef<Set<string>>(new Set());
   const [sgDialog, setSgDialog] = useState<SubgroupDialog | null>(null);
   const [sgAttempt, setSgAttempt] = useState(0);
 
@@ -187,11 +189,14 @@ export function LegacyTeamMembersCard({
 
   useEffect(() => {
     setGroups(null);
+    takenSgIds.current = new Set();
     if (!canReadSg || !subgroupDocId) return undefined;
     let cancelled = false;
     loadTeamSubgroups(subgroupDocId).then(
-      (list) => {
-        if (!cancelled) setGroups(list);
+      (snapshot) => {
+        if (cancelled) return;
+        takenSgIds.current = new Set(snapshot.takenIds);
+        setGroups(snapshot.groups);
       },
       () => {
         // eslint-disable-next-line no-console
@@ -580,8 +585,14 @@ export function LegacyTeamMembersCard({
     let added = false;
     const creatorUid = viewer.uid;
     await runSubgroupAction(async (isCurrent) => {
-      const created = await createTeamSubgroup(subgroupDocId, name, groups, creatorUid);
+      const created = await createTeamSubgroup(
+        subgroupDocId,
+        name,
+        [...takenSgIds.current, ...groups.map((g) => g.id)],
+        creatorUid,
+      );
       if (!isCurrent()) return;
+      takenSgIds.current.add(created.id);
       setGroups((prev) => [...(prev ?? []), created].sort((a, b) => a.id.localeCompare(b.id)));
       added = true;
     });
@@ -619,6 +630,7 @@ export function LegacyTeamMembersCard({
       if (!ok || !isCurrent()) return;
       await deleteTeamSubgroup(subgroupDocId, group.id);
       if (!isCurrent()) return;
+      takenSgIds.current.delete(group.id);
       setGroups((prev) => (prev ?? []).filter((g) => g.id !== group.id));
       toast.show({ message: st('subgroups.deleted', { name: group.name }), tone: 'success' });
     });

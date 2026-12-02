@@ -128,7 +128,6 @@ export function TeamSubgroupRenameSheet({ st, group, busy, onSave, onCancel }: T
           disabled={busy}
           onValueChange={setName}
         />
-        <p class="sg-meta">{st('subgroups.renameNote')}</p>
       </div>
     </BottomSheet>
   );

@@ -1,9 +1,9 @@
 {
-  "sha256": "1248acb5d1fcf559e03c77b7aa4f1f241eddac770b5640cda565e492918c7afd",
+  "sha256": "426758d2352080f27ff5a0e147706dc153ae9be2fb382735e393c14fde1688eb",
   "storageSha256": "c239ba0ea8484372bd44d5060a0de417117c2a0cf887f6318259eb34b1236d9a",
-  "copiedAt": "2026-12-02T12:38:12.362Z",
+  "copiedAt": "2026-12-02T13:17:13.876Z",
   "fcRef": "work/club-sg-s1",
-  "fcHead": "c9f1b476f803debfe39012d3a23282f5e927e516",
+  "fcHead": "2b968765186149874a6d0d591d867d9c5a41fd10",
   "asiaMainRules": {
     "file": "asia-main.rules",
     "sha256": "1f8fdd47d79d4c053f95873f592d3c7da37e1f41d84b0b5969644e549a678d08",

@@ -51,8 +51,8 @@ describe('代號與名稱', () => {
 
   it('取第一個空代號，20 個用完回 null', () => {
     expect(nextFreeSubgroupId([])).toBe('sg01');
-    expect(nextFreeSubgroupId([g('sg01'), g('sg03')])).toBe('sg02');
-    const all = Array.from({ length: 20 }, (_, i) => g(`sg${String(i + 1).padStart(2, '0')}`));
+    expect(nextFreeSubgroupId(['sg01', 'sg03'])).toBe('sg02');
+    const all = Array.from({ length: 20 }, (_, i) => `sg${String(i + 1).padStart(2, '0')}`);
     expect(nextFreeSubgroupId(all)).toBeNull();
   });
 
@@ -78,8 +78,9 @@ describe('讀取', () => {
       { id: 'sg03', data: () => ({ name: '  ' }) },
     ];
     vi.mocked(fs.getDocs).mockResolvedValue({ forEach: (cb: (d: unknown) => void) => docs.forEach(cb) } as never);
-    const list = await loadTeamSubgroups('doc-1');
+    const { groups: list, takenIds } = await loadTeamSubgroups('doc-1');
     expect(vi.mocked(fs.collection).mock.calls[0]?.slice(1)).toEqual(['teams', 'doc-1', 'subgroups']);
+    expect(takenIds.sort()).toEqual(['other', 'sg01', 'sg02', 'sg03']);
     expect(list).toEqual([
       { id: 'sg01', gen: 111, name: 'A', memberUids: [] },
       { id: 'sg02', gen: 222, name: 'B', memberUids: ['u1'] },
@@ -93,9 +94,23 @@ describe('讀取', () => {
 });
 
 describe('寫入', () => {
+  it('建立：解析失敗被濾掉的既有文件代號也避開，不會撞號', async () => {
+    const docs = [
+      { id: 'sg01', data: () => ({ name: 'A', memberUids: [], gen: { toMillis: () => 1 } }) },
+      { id: 'sg02', data: () => ({ name: '   ' }) },
+    ];
+    vi.mocked(fs.getDocs).mockResolvedValue({ forEach: (cb: (d: unknown) => void) => docs.forEach(cb) } as never);
+    vi.mocked(fs.getDoc).mockResolvedValue({ data: () => ({ name: 'C', memberUids: [], gen: { toMillis: () => 3 } }) } as never);
+    const { groups, takenIds } = await loadTeamSubgroups('doc-1');
+    expect(groups.map((x) => x.id)).toEqual(['sg01']);
+    const created = await createTeamSubgroup('doc-1', 'C', takenIds, 'me');
+    expect(created.id).toBe('sg03');
+    expect(vi.mocked(fs.setDoc).mock.calls[0]?.[0]).toEqual({ path: 'teams/doc-1/subgroups/sg03' });
+  });
+
   it('建立：第一個空代號、空成員、gen／createdAt／updatedAt 都是伺服器時間，寫完讀回取得 gen', async () => {
     vi.mocked(fs.getDoc).mockResolvedValue({ data: () => ({ name: 'C 隊', memberUids: [], gen: { toMillis: () => 999 } }) } as never);
-    const created = await createTeamSubgroup('doc-1', ' C 隊 ', [g('sg01'), g('sg02')], 'me');
+    const created = await createTeamSubgroup('doc-1', ' C 隊 ', ['sg01', 'sg02'], 'me');
     expect(vi.mocked(fs.setDoc).mock.calls[0]?.[0]).toEqual({ path: 'teams/doc-1/subgroups/sg03' });
     expect(vi.mocked(fs.setDoc).mock.calls[0]?.[1]).toEqual({
       name: 'C 隊',
@@ -109,7 +124,7 @@ describe('寫入', () => {
   });
 
   it('建立：20 個已滿或名稱不合格就不寫入', async () => {
-    const all = Array.from({ length: 20 }, (_, i) => g(`sg${String(i + 1).padStart(2, '0')}`));
+    const all = Array.from({ length: 20 }, (_, i) => `sg${String(i + 1).padStart(2, '0')}`);
     await expect(createTeamSubgroup('doc-1', 'X', all, 'me')).rejects.toMatchObject({ code: 'full' });
     await expect(createTeamSubgroup('doc-1', '  ', [], 'me')).rejects.toBeInstanceOf(SubgroupWriteError);
     expect(fs.setDoc).not.toHaveBeenCalled();

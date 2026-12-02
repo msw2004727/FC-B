@@ -59,7 +59,10 @@ function renderCard(v: ClubViewer) {
 }
 
 beforeEach(() => {
-  vi.mocked(loadTeamSubgroups).mockResolvedValue(groups.map((g) => ({ ...g, memberUids: [...g.memberUids] })));
+  vi.mocked(loadTeamSubgroups).mockResolvedValue({
+    groups: groups.map((g) => ({ ...g, memberUids: [...g.memberUids] })),
+    takenIds: groups.map((g) => g.id),
+  });
 });
 
 afterEach(() => {
@@ -120,7 +123,7 @@ describe('LegacyTeamMembersCard 俱樂部小組', () => {
   });
 
   it('沒有小組時教練看不到貼標鈕', async () => {
-    vi.mocked(loadTeamSubgroups).mockResolvedValue([]);
+    vi.mocked(loadTeamSubgroups).mockResolvedValue({ groups: [], takenIds: [] });
     const { container } = renderCard(viewer('coach'));
     await waitFor(() => expect(loadTeamSubgroups).toHaveBeenCalled());
     fireEvent.click(screen.getByRole('button', { name: '成員管理' }));

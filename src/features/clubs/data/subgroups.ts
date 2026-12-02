@@ -56,9 +56,9 @@ export function normalizeSubgroupName(raw: string): string | null {
   return name;
 }
 
-/** 第一個沒用到的代號；20 個都用了回 null。 */
-export function nextFreeSubgroupId(groups: readonly Pick<TeamSubgroup, 'id'>[]): string | null {
-  const used = new Set(groups.map((g) => g.id));
+/** 第一個沒用到的代號；20 個都用了回 null。takenIds 要含所有已存在的文件代號（包含解析失敗、沒列進清單的）。 */
+export function nextFreeSubgroupId(takenIds: Iterable<string>): string | null {
+  const used = new Set(takenIds);
   for (let n = 1; n <= SUBGROUP_LIMIT; n += 1) {
     const id = `sg${String(n).padStart(2, '0')}`;
     if (!used.has(id)) return id;
@@ -96,31 +96,40 @@ async function context(teamDocId: string) {
   };
 }
 
-/** 讀整包小組（最多 20 份，Rules 以固定代號封頂），依代號排序。 */
-export async function loadTeamSubgroups(teamDocId: string): Promise<TeamSubgroup[]> {
+export interface TeamSubgroupSnapshot {
+  /** 解析成功的小組，依代號排序。 */
+  groups: TeamSubgroup[];
+  /** 所有已存在的文件代號（含解析失敗被濾掉的）；挑空號時要全部避開，否則會一直撞號被 Rules 拒絕。 */
+  takenIds: string[];
+}
+
+/** 讀整包小組（最多 20 份，Rules 以固定代號封頂）。 */
+export async function loadTeamSubgroups(teamDocId: string): Promise<TeamSubgroupSnapshot> {
   const { firestore, col } = await context(teamDocId);
   const snap = await firestore.getDocs(col);
-  const list: TeamSubgroup[] = [];
+  const groups: TeamSubgroup[] = [];
+  const takenIds: string[] = [];
   snap.forEach((d) => {
+    takenIds.push(d.id);
     const parsed = parseSubgroup(d.id, d.data() as Record<string, unknown>);
-    if (parsed) list.push(parsed);
+    if (parsed) groups.push(parsed);
   });
-  return list.sort((a, b) => a.id.localeCompare(b.id));
+  return { groups: groups.sort((a, b) => a.id.localeCompare(b.id)), takenIds };
 }
 
 /**
- * 建立小組：取第一個空代號 setDoc，gen／createdAt／updatedAt 都是伺服器時間；寫完讀回 1 份取得 gen。
+ * 建立小組：取第一個沒被任何既有文件佔用的代號 setDoc，gen／createdAt／updatedAt 都是伺服器時間；寫完讀回 1 份取得 gen。
  * 同時有人搶到同一代號時，Rules 視為覆寫既有文件而拒絕（呼叫端重讀後再試）。
  */
 export async function createTeamSubgroup(
   teamDocId: string,
   rawName: string,
-  existing: readonly TeamSubgroup[],
+  takenIds: Iterable<string>,
   creatorUid: string,
 ): Promise<TeamSubgroup> {
   const name = normalizeSubgroupName(rawName);
   if (!name) throw new SubgroupWriteError('invalid-name');
-  const sgId = nextFreeSubgroupId(existing);
+  const sgId = nextFreeSubgroupId(takenIds);
   if (!sgId) throw new SubgroupWriteError('full');
   const { firestore, ref } = await context(teamDocId);
   const now = firestore.serverTimestamp();
