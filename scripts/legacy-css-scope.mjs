@@ -61,13 +61,20 @@ function insideKeyframes(rule) {
   return false;
 }
 
+/**
+ * 這個檔會不會被本外掛改寫（直接放在某個 legacy/ 資料夾的 .css）。外掛本身與防再犯測試共用這一份判斷。
+ * （2026-12-03 新增 export，內容與原本外掛內的正規式相同。）
+ */
+export function isLegacyCssFile(file) {
+  return /\/legacy\/[^/]+\.css$/.test(String(file || '').replace(/\\/g, '/'));
+}
+
 /** PostCSS 外掛：只處理路徑含 /legacy/ 的 CSS。 */
 export function legacyCssScope() {
   return {
     postcssPlugin: 'legacy-css-scope',
     Once(root) {
-      const file = String(root.source?.input?.file || '').replace(/\\/g, '/');
-      if (!/\/legacy\/[^/]+\.css$/.test(file)) return;
+      if (!isLegacyCssFile(root.source?.input?.file)) return;
       root.walkRules((rule) => {
         if (insideKeyframes(rule)) return;
         rule.selectors = rule.selectors.map(scopeSelector);
