@@ -892,9 +892,9 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 /* 各組小字：排成一列；組名可折，「已核准 N／M 隊」整塊不拆 */
 .cph-caps { display: flex; flex-wrap: wrap; gap: 0 16px; margin: 0 4px 8px; }
 .cph-caps .cps-cap { margin: 0; font-size: 12px; line-height: 16px; color: var(--d2-text); font-variant-numeric: tabular-nums; min-width: 0; }
-/* 核准數依滿額變色（站長 12-02）：未滿警示色、已滿成功色 */
-.cph-caps .cph-nw { color: var(--color-warning-fg); }
-.cph-caps .cph-full { color: var(--color-success-fg); }
+/* 核准數依滿額變色（站長 12-02）：未滿警示色、已滿成功色；報隊管理頁各組小字＋賽事頁組別卡 */
+.cph-caps .cph-nw, .d2-div .cph-nw { color: var(--color-warning-fg); }
+.cph-caps .cph-full, .d2-div .cph-full { color: var(--color-success-fg); }
 /* 每隊卡：隊名 17／24／700 太長省略（省略號只在最內層 .cph-nm，標籤不縮不折）；組別一行；下面細線等高列 */
 .cph-team { padding: 14px 16px 2px; }
 .cph-team .cps-head-row .cps-h { flex: 0 1 auto; min-width: 0; line-height: 24px; font-weight: 700; color: var(--d2-text); }

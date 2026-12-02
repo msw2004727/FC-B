@@ -1426,7 +1426,7 @@ function DivisionBlock({
       {/* 報名費與停用的線上支付鈕只限俱樂部主辦（顧問 §3.257） */}
       {competition.hostType === 'club' ? <FeeLine amount={division.feePerTeam} /> : null}
       <div class="cps-bar" aria-hidden="true"><i style={`width:${width}%`} /></div>
-      <p class="cps-cap">{ct('approvedTeams', { teams: division.approvedCount, max: division.maxTeams })}</p>
+      <p class="cps-cap"><span class={division.approvedCount >= division.maxTeams ? 'cph-nw cph-full' : 'cph-nw'}>{ct('approvedTeams', { teams: division.approvedCount, max: division.maxTeams })}</span></p>
       <ul class="cps-list">
         {approved.map((entry) => rowOf(entry, false))}
         {pendingRows.map((entry) => rowOf(entry, true))}
