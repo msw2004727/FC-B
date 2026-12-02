@@ -106,6 +106,8 @@ function spyActions() {
     update: vi.fn(actions.update),
     generateSchedule: vi.fn(actions.generateSchedule),
     clearSchedule: vi.fn(actions.clearSchedule),
+    swapSlots: vi.fn(actions.swapSlots),
+    resizeDivision: vi.fn(actions.resizeDivision),
     rescheduleMatch: vi.fn(actions.rescheduleMatch),
     shiftMatchDay: vi.fn(actions.shiftMatchDay),
     swapMatches: vi.fn(actions.swapMatches),

@@ -82,6 +82,8 @@ export function idleActions(): CpActions {
       dryRun: true,
     }),
     clearSchedule: async () => ({}),
+    swapSlots: async (input) => ({ dvId: input.dvId, version: input.version + 1 }),
+    resizeDivision: async (input) => ({ dvId: input.dvId, maxTeams: input.maxTeams, cleared: 0 }),
     rescheduleMatch: async () => ({}),
     shiftMatchDay: async () => ({}),
     swapMatches: async () => ({}),

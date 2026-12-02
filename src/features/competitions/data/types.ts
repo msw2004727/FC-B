@@ -165,6 +165,10 @@ export interface DivisionDoc {
   slotMode?: boolean;
   /** 籤位模型 S2：divisions.schedule.draw 存在＝這組已抽籤補位。slotMode 且沒有 draw＝待抽籤。 */
   slotDrawn?: boolean;
+  /** 籤位模型 S3：divisions.schedule.version（對調籤位的樂觀鎖）。沒有賽程是 0。 */
+  schedVersion?: number;
+  /** 籤位模型 S3：schedule.draw.slots（index 0＝籤位 1，值是 enId）。沒抽籤或格式不對是空陣列。 */
+  drawSlots?: string[];
 }
 
 export interface EntryDoc {
@@ -475,4 +479,6 @@ export const CP_READ_LIMIT = {
   summary: 14,
   standings: 8,
   crest: 32,
+  /** 籤位模型 S3：排賽程頁籤位表，本組核准報隊（≤16 籤位，多 1 保險）。顧問 §3.1159。 */
+  slotEntries: 17,
 } as const;

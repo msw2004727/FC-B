@@ -157,6 +157,10 @@ export const CP_REASON_CODES = [
   'ENTRIES_PENDING',
   'SLOTS_UNFILLED',
   'DIVISION_SCHEDULED',
+  // 籤位模型 S3：對調籤位
+  'SCHEDULE_CHANGED',
+  'SLOTS_NOT_FILLED',
+  'SLOT_HAS_RESULT',
 ] as const;
 
 export type CpReasonCode = (typeof CP_REASON_CODES)[number];

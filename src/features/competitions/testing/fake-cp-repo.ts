@@ -322,6 +322,13 @@ export function createFakeCpRepo(seed: FakeCpSeed = {}): FakeCpRepo {
       return pending;
     },
 
+    async listApprovedInDivision(cid, dvId) {
+      if (!isSafeId(cid) || !isSafeId(dvId)) return [];
+      const rows = take((entries[cid] ?? []).filter((row) => row.dvId === dvId && row.status === 'approved'), CP_READ_LIMIT.slotEntries);
+      noteQuery('listApprovedInDivision', rows.length);
+      return rows;
+    },
+
     async listEntriesByTeams(cid, teamIds) {
       if (!isSafeId(cid)) return [];
       const ids = teamIds.filter(isSafeId).slice(0, 10);

@@ -511,17 +511,33 @@ function WizardView({ env, edit }: { env: CpInjectedEnv; edit?: EditSource }): J
       showProblem(problem);
       return;
     }
+    // 籤位模型 S3（設計書 §3.5）：已排賽程的組改了報隊上限，要先清空這組賽程；送出前逐組確認。
+    const resized = form.divisions.flatMap((division) => {
+      const before = edit.divisions.find((row) => row.dvId === division.dvId);
+      return before && division.dvId && divisionScheduled(edit, division.dvId) && before.maxTeams !== division.maxTeams
+        ? [{ dvId: division.dvId, name: division.name.trim() || before.name, n: before.scheduledMatches ?? 0, maxTeams: division.maxTeams }]
+        : [];
+    });
     const input = buildUpdateInput(edit.cid, startForm.current, form);
-    if (!input) {
+    if (!input && resized.length === 0) {
       goBack();
       return;
     }
     inFlight.current = true;
+    for (const row of resized) {
+      if (!(await dangerConfirm(ct('resizeAsk', { name: row.name, n: row.n }), { okText: ct('resizeOk'), danger: true }))) {
+        inFlight.current = false;
+        return;
+      }
+    }
     setBusy(true);
     setError(null);
     let saved = false;
     try {
-      await env.actions.update(input);
+      for (const row of resized) {
+        await env.actions.resizeDivision({ cid: edit.cid, dvId: row.dvId, maxTeams: row.maxTeams, clearSchedule: true });
+      }
+      if (input) await env.actions.update(input);
       saved = true;
       toast.show({ message: ct('editSaved') });
       goBack();
@@ -869,14 +885,10 @@ function WizardView({ env, edit }: { env: CpInjectedEnv; edit?: EditSource }): J
                 </div>
                 {/* 連續的加減器與開關：細線等高列（列高 48），左標籤、右控制 */}
                 <div class="d2-lines d2-lines--48 cph-ctl">
-                <Stepper id={`cpf-d${index}-maxTeams`} label={ct('maxTeams')} value={division.maxTeams} min={Math.max(2, taken?.approvedCount ?? 0)} max={64} disabled={namesOnly || scheduled} onValueChange={(maxTeams) => { patchDivision(index, { maxTeams }); clearDivisionNumbers(index); }} />
-                {scheduled && !namesOnly ? (
-                  <div data-edit-lock="schedule">
-                    <p class="cps-cap">{ct('reason.DIVISION_SCHEDULED')}</p>
-                    <div class="cph-start">
-                      <Button variant="secondary" size="sm" trailing={<NextIcon />} onClick={() => route(`/competitions/${edit!.cid}/schedule`)}>{ct('hostSchedTitle')}</Button>
-                    </div>
-                  </div>
+                <Stepper id={`cpf-d${index}-maxTeams`} label={ct('maxTeams')} value={division.maxTeams} min={Math.max(2, taken?.approvedCount ?? 0)} max={64} disabled={namesOnly} onValueChange={(maxTeams) => { patchDivision(index, { maxTeams }); clearDivisionNumbers(index); }} />
+                {/* 籤位模型 S3：已排賽程的組可以直接改隊數；改了才提示，送出前再確認（會清空這組賽程） */}
+                {scheduled && !namesOnly && edit!.divisions.find((row) => row.dvId === division.dvId)?.maxTeams !== division.maxTeams ? (
+                  <p class="cps-cap cph-resize" data-edit-lock="schedule">{ct('resizeHint')}</p>
                 ) : null}
                 <Stepper id={`cpf-d${index}-rosterMin`} label={ct('rosterMin')} value={division.rosterMin} min={1} max={division.rosterMax} disabled={namesOnly} onValueChange={(rosterMin) => { patchDivision(index, { rosterMin }); clearDivisionNumbers(index); }} />
                 <Stepper

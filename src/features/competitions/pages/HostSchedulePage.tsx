@@ -13,11 +13,12 @@ import { Modal } from '@/ui/Modal';
 import { PageSpinner } from '@/ui/PageSpinner';
 import { RadioGroup } from '@/ui/RadioGroup';
 import { Select } from '@/ui/Select';
+import { Switch } from '@/ui/Switch';
 import { toast } from '@/ui/Toast';
 import { canEditCompetition, canHostOrCo, hostEditsOpen, isCpAdmin } from '../access';
 import { representativeClubs } from '../rep-clubs';
 import { liveCpActions } from '../actions';
-import type { CpGenerateScheduleInput } from '../data/cp-callables';
+import type { CpGenerateScheduleInput, CpPreviewRow } from '../data/cp-callables';
 import {
   allVenueIdx,
   initialDays,
@@ -27,7 +28,8 @@ import {
   type ParsedSchedule,
 } from '../data/host-write';
 import { CP_READ_LIMIT } from '../data/types';
-import type { CompetitionDoc, StaffDoc, SummaryEntry } from '../data/types';
+import type { CompetitionDoc, DivisionDoc, StaffDoc, SummaryEntry } from '../data/types';
+import { taipeiParts } from '../format';
 import { matchDayOf } from '../data/match-day';
 import { scheduleLabels } from '../ui/schedule-board';
 import type { CpBundle, CpInjectedEnv } from '../env';
@@ -44,10 +46,132 @@ import { SLOT_MAX, withDivisionName } from '../data/slot-lock';
 interface HeldPreview {
   value: ParsedSchedule;
   seed: number;
+  brk: Brk | null;
 }
 
-/** t＝籤位數（報隊上限），a＝目前核准數（舊後端沒有就是 null）。 */
-type PreviewCard = { kind: 'ok'; m: number; d: number; p: number; t: number; a: number | null; days: string[] } | { kind: 'bad'; n: number };
+/** 中午休息（籤位模型 S3，1b 併入）。 */
+interface Brk { breakStart: string; breakEnd: string }
+
+/** t＝籤位數（報隊上限），a＝目前核准數（舊後端沒有就是 null）。perDay／rows 舊後端沒有。 */
+type PreviewCard =
+  | { kind: 'ok'; m: number; d: number; p: number; t: number; a: number | null; days: string[];
+    perDay: Array<{ date: string; n: number; am?: number; pm?: number }> | null; rows: CpPreviewRow[] | null }
+  | { kind: 'bad'; n: number };
+
+/** 午休下拉：10:00～15:00，每 30 分（sched-v2 設計，站長 11-30 看過）。 */
+const BREAK_TIMES = Array.from({ length: 11 }, (_, i) => `${String(10 + Math.floor(i / 2)).padStart(2, '0')}:${i % 2 ? '30' : '00'}`);
+
+function hhmm(ms: number): string {
+  const t = taipeiParts(ms);
+  return `${String(t.hour).padStart(2, '0')}:${String(t.minute).padStart(2, '0')}`;
+}
+
+/** 預覽彈窗的逐場清單：依日期分段，一列一場。預設收起，按一下展開。 */
+function PreviewRows({ ct, rows, venues, weekdays }: {
+  ct: ReturnType<typeof ctOrKey>;
+  rows: readonly CpPreviewRow[];
+  venues: readonly { name: string }[];
+  weekdays: readonly string[];
+}): JSX.Element {
+  const [open, setOpen] = useState(false);
+  const side = (x: CpPreviewRow['h']) => x.n || ct('sideSlot', { n: x.sl });
+  const groups: Array<{ key: string; list: CpPreviewRow[] }> = [];
+  for (const row of rows) {
+    const key = matchDayOf(row.at).key;
+    const last = groups[groups.length - 1];
+    if (last && last.key === key) last.list.push(row);
+    else groups.push({ key, list: [row] });
+  }
+  return (
+    <div class="cph-rows" data-preview-rows>
+      <Button variant="secondary" size="sm" trailing={<NextIcon />} aria-expanded={open} onClick={() => setOpen(!open)}>
+        {ct('schedRowsToggle', { n: rows.length })}
+      </Button>
+      {open ? (
+        <div class="cps-stack" style="margin-top:12px">
+          {groups.map((group) => (
+            <section key={group.key}>
+              <h4 class="cp3-sec-h">{ymdLabel(group.key, weekdays)}</h4>
+              <ol class="cph-rows__l">
+                {group.list.map((row) => (
+                  <li key={row.no}>
+                    <span>{hhmm(row.at)}</span>
+                    <span class="cph-rows__v">{venues[row.vi]?.name || ct('venue')}</span>
+                    <span>{side(row.h)} vs {side(row.a)}</span>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** 籤位表一列：籤位、隊名、是否已有比賽結果（有就不能對調）。 */
+interface SlotRow { sl: number; name: string; done: boolean }
+
+/**
+ * 籤位表的列（顧問 §3.1159 採 A）：籤位以組別文件的 draw.slots 為準（不靠摘要，長賽事也完整）。
+ * 隊名先用本組核准報隊，沒有再用摘要；反灰只看已讀到的摘要片（摘要沒涵蓋的籤位不反灰，按下去由後端 SLOT_HAS_RESULT 擋）。
+ */
+function slotRowsOf(draw: readonly string[], names: ReadonlyMap<string, string>, rows: readonly SummaryEntry[]): SlotRow[] {
+  const bySl = new Map<number, { name: string; done: boolean }>();
+  for (const row of rows) {
+    const done = row.st !== 'scheduled' && row.st !== 'postponed';
+    for (const side of [row.h, row.a]) {
+      if (typeof side.sl !== 'number') continue;
+      const cur = bySl.get(side.sl) ?? { name: side.n, done: false };
+      cur.done = cur.done || done;
+      bySl.set(side.sl, cur);
+    }
+  }
+  return draw.map((enId, i) => ({ sl: i + 1, name: names.get(enId) ?? bySl.get(i + 1)?.name ?? '', done: bySl.get(i + 1)?.done ?? false }));
+}
+
+/**
+ * 籤位表（籤位模型 S3，設計書 §2.5）：已鎖定、這組已抽籤時出現。點兩列跳確認，兩隊的場次互換、時間場地不變。
+ * 已有比賽結果的籤位反灰、旁邊寫原因。
+ */
+function SlotTable({ ct, rows, busy, onSwap }: {
+  ct: ReturnType<typeof ctOrKey>;
+  rows: readonly SlotRow[];
+  busy: boolean;
+  onSwap: (a: SlotRow, b: SlotRow) => Promise<void>;
+}): JSX.Element {
+  const [pick, setPick] = useState<number | null>(null);
+  async function choose(row: SlotRow): Promise<void> {
+    if (busy || row.done) return;
+    if (pick == null) { setPick(row.sl); return; }
+    if (pick === row.sl) { setPick(null); return; }
+    const first = rows.find((item) => item.sl === pick);
+    setPick(null);
+    if (first) await onSwap(first, row);
+  }
+  return (
+    <CpCard>
+      <h3 class="cp3-sec-h">{ct('slotTableTitle')}</h3>
+      <p class="cps-cap cph-slot-hint" style="margin:-4px 0 8px">{ct(pick == null ? 'slotTableHint' : 'slotTablePickSecond', { n: pick ?? 0 })}</p>
+      <div class="cps-stack" style="gap:6px" data-slot-table>
+        {rows.map((row) => (
+            <button
+              key={row.sl}
+              type="button"
+              class={`cph-slot${pick === row.sl ? ' is-picked' : ''}`}
+              aria-pressed={pick === row.sl}
+              disabled={busy || row.done}
+              onClick={() => { void choose(row); }}
+            >
+              <span class="cps-sub cph-slot__n">{ct('sideSlot', { n: row.sl })}</span>
+              <span class="cph-slot__t">{row.name}</span>
+              {row.done ? <span class="cps-cap">{ct('slotHasResult')}</span> : null}
+            </button>
+        ))}
+      </div>
+    </CpCard>
+  );
+}
 
 /** 1/9 週六（日期字串 YYYY-MM-DD 或比賽日） */
 function dayLabel(year: number, month: number, day: number, weekdays: readonly string[]): string {
@@ -156,13 +280,16 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
     return rows;
   });
   const [venueOn, setVenueOn] = useState<number[]>(() => allVenueIdx(competition?.venues.length ?? 0));
+  const [breakOn, setBreakOn] = useState(false);
+  const [breakFrom, setBreakFrom] = useState('12:00');
+  const [breakTo, setBreakTo] = useState('13:00');
   const [dvId, setDvId] = useState(divisions[0]?.dvId ?? '');
   const [held, setHeld] = useState<HeldPreview | null>(null);
   const [preview, setPreview] = useState<PreviewCard | null>(null);
   const [formError, setFormError] = useState<{ reason: string; params?: Record<string, unknown> } | null>(null);
   const [busy, setBusy] = useState(false);
   // 送出中的是哪一顆（預覽／產生賽程／清除）：只讓那顆轉圈，busy 只負責停用
-  const [acting, setActing] = useState<'preview' | 'generate' | 'clear' | null>(null);
+  const [acting, setActing] = useState<'preview' | 'generate' | 'clear' | 'swap' | null>(null);
   const [clearOpen, setClearOpen] = useState(false);
   // 預覽彈窗（臨時）：只讀不寫，關掉後表單與頂端卡不變。
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -172,6 +299,8 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
   const [summary, setSummary] = useState<SummaryEntry[] | null>(null);
   // 實際讀到的摘要片文件數（含空片），用來判斷是否讀滿上限。
   const [summaryShards, setSummaryShards] = useState(0);
+  // 籤位表隊名：key＝`${dvId}@${schedule.version}`。null＝還沒讀到（讀失敗也會寫入空表，改用摘要隊名）。
+  const [slotNames, setSlotNames] = useState<{ key: string; names: Map<string, string> } | null>(null);
   const lock = useRef(false);
   const previewSeq = useRef(0);
   const seeded = useRef(Boolean(competition));
@@ -247,6 +376,43 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cid, summaryGate, hasSchedule]);
 
+  // 籤位表隊名（顧問 §3.1159）：已鎖定、這組已抽籤才讀本組核准報隊（≤ CP_READ_LIMIT.slotEntries 讀）。
+  const slotDv = divisions.find((division) => division.dvId === dvId);
+  const slotKey = summaryGate && competition?.rostersLockedAt != null && slotDv?.slotDrawn === true && (slotDv.drawSlots?.length ?? 0) > 1
+    ? `${dvId}@${slotDv.schedVersion ?? 0}`
+    : null;
+  useEffect(() => {
+    if (!slotKey || slotNames?.key === slotKey) return undefined;
+    let alive = true;
+    const readDv = dvId;
+    void (async () => {
+      let names = new Map<string, string>();
+      try {
+        const rows = await env.repo.listApprovedInDivision(cid, readDv);
+        names = new Map(rows.map((row) => [row.id, row.name]));
+      } catch {
+        // 讀不到就用摘要上的隊名；籤位本身照 draw 顯示
+      }
+      if (alive) setSlotNames({ key: slotKey, names });
+    })();
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [slotKey]);
+
+  /** 重讀摘要片（對調被 SLOT_HAS_RESULT 擋下時，更新反灰）。注入環境不重讀。 */
+  async function reloadSummary(): Promise<void> {
+    if (env.bundle) return;
+    try {
+      const read = await env.repo.listSummaryShards(cid);
+      setSummaryShards(read.shards);
+      setSummary(read.rows);
+    } catch {
+      // 維持畫面
+    }
+  }
+
   function dropHeld(): void {
     setHeld(null);
   }
@@ -302,6 +468,13 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
       setPreview(null);
       return;
     }
+    if (breakOn && breakFrom >= breakTo) {
+      showReason('FIELD_RANGE');
+      dropHeld();
+      setPreview(null);
+      return;
+    }
+    const brk: Brk | null = breakOn ? { breakStart: breakFrom, breakEnd: breakTo } : null;
     const seq = previewSeq.current + 1;
     previewSeq.current = seq;
     lock.current = true;
@@ -317,6 +490,7 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
       days: parsed.value.days,
       venueIdx: parsed.value.venueIdx,
       dryRun: true,
+      ...(brk ?? {}),
     };
     try {
       const result = await env.actions.generateSchedule(input);
@@ -331,8 +505,10 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
       setPreview({
         kind: 'ok', m: view.m, d: view.d, p: view.p, t: result.teamCount,
         a: typeof result.approved === 'number' ? result.approved : null, days: result.daysUsed,
+        perDay: Array.isArray(result.perDay) ? result.perDay : null,
+        rows: Array.isArray(result.rows) ? result.rows : null,
       });
-      setHeld({ value: parsed.value, seed: view.seed });
+      setHeld({ value: parsed.value, seed: view.seed, brk });
       everPreviewed.current = true;
       setSheetOpen(true);
     } catch (err) {
@@ -386,6 +562,7 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
         venueIdx: value.venueIdx,
         seed,
         dryRun: false,
+        ...(held.brk ?? {}),
       });
       const view = previewFromResult(result);
       if (view.kind === 'bad') {
@@ -405,6 +582,46 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
       showReason(info.reason, info.params);
       // 鎖定狀態、各組場數可能已被別人改了（例如 SCHEDULE_EXISTS、COMPETITION_NOT_OPEN）：重讀，下次照最新狀態問。
       void refreshState();
+    } finally {
+      lock.current = false;
+      setBusy(false);
+      setActing(null);
+    }
+  }
+
+  /** 籤位模型 S3：對調兩個籤位。成功後就地換摘要片上的隊伍、版本 +1（0 額外讀）。 */
+  async function swapSlots(division: DivisionDoc, a: SlotRow, b: SlotRow): Promise<void> {
+    if (lock.current) return;
+    lock.current = true;
+    const ok = await dangerConfirm(ct('slotSwapAsk', { a: a.sl, an: a.name, b: b.sl, bn: b.name }), { okText: ct('slotSwapOk') });
+    if (!ok) {
+      lock.current = false;
+      return;
+    }
+    setBusy(true);
+    setActing('swap');
+    try {
+      const res = await env.actions.swapSlots({ cid, dvId: division.dvId, slotA: a.sl, slotB: b.sl, version: division.schedVersion ?? 0 });
+      const swapSide = (side: SummaryEntry['h']): SummaryEntry['h'] => {
+        if (side.sl !== a.sl && side.sl !== b.sl) return side;
+        const src = (summary ?? []).flatMap((row) => [row.h, row.a]).find((x) => x.sl === (side.sl === a.sl ? b.sl : a.sl) && x.id);
+        return src ? { ...side, id: src.id, n: src.n, ...(src.l ? { l: src.l } : {}) } : side;
+      };
+      setSummary((rows) => (rows ? rows.map((row) => (row.dv === division.dvId ? { ...row, h: swapSide(row.h), a: swapSide(row.a) } : row)) : rows));
+      const nextDraw = [...(division.drawSlots ?? [])];
+      [nextDraw[a.sl - 1], nextDraw[b.sl - 1]] = [nextDraw[b.sl - 1]!, nextDraw[a.sl - 1]!];
+      setBundle((cur) => (cur ? {
+        ...cur,
+        divisions: cur.divisions.map((item) => (item.dvId === division.dvId ? { ...item, schedVersion: res.version, drawSlots: nextDraw } : item)),
+      } : cur));
+      setSlotNames((cur) => (cur ? { key: `${division.dvId}@${res.version}`, names: cur.names } : cur));
+      toast.show({ message: ct('slotSwapDone', { a: a.sl, b: b.sl }), tone: 'success' });
+    } catch (err) {
+      const info = errorOf(err);
+      showReason(info.reason, info.params);
+      // 被擋（例如摘要沒涵蓋到、其實已有結果的籤位）：重讀組別與摘要片，籤位表跟著更新反灰
+      void refreshState();
+      if (info.reason === 'SLOT_HAS_RESULT') void reloadSummary();
     } finally {
       lock.current = false;
       setBusy(false);
@@ -482,6 +699,10 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
   const dvCount = current?.scheduledMatches ?? 0;
   // 籤位數＝報隊上限，排賽程只支援 2～16（§3.1111 第 3 點）：超過就先說原因與處理，預覽與產生停用。
   const over = (current?.maxTeams ?? 0) > SLOT_MAX;
+  // 籤位表：已鎖定、這組已抽籤；籤位照 draw.slots，隊名讀到才畫（顧問 §3.1159）
+  const slotRows = slotKey != null && slotNames?.key === slotKey && current
+    ? slotRowsOf(current.drawSlots ?? [], slotNames.names, (summary ?? []).filter((row) => row.dv === dvId))
+    : [];
 
   function patchDay(index: number, patch: Partial<DayDraft>): void {
     setDays((prev) => prev.map((day, i) => (i === index ? { ...day, ...patch } : day)));
@@ -497,6 +718,9 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
         summary={summary == null ? null : summaryCut(summary, summaryShards) ? [] : summary.filter((row) => row.dv === dvId)}
         onManage={() => route(`/competitions/${cid}/matches`)}
       />
+      {slotRows.length > 1 && current ? (
+        <SlotTable ct={ct} rows={slotRows} busy={busy} onSwap={(a, b) => swapSlots(current, a, b)} />
+      ) : null}
       <CpCard>
         <div class="cps-fields">
           {divisions.length > 1 ? (
@@ -567,6 +791,15 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
             {ct('schedAddDay')}
           </Button>
         </div>
+        <div class="cph-break" data-sched-break>
+          <Switch class="cph-switch" label={ct('schedBreak')} checked={breakOn} disabled={busy} onCheckedChange={(on) => { setBreakOn(on); clearHeld(); }} />
+          {breakOn ? (
+            <div class="cps-grid2">
+              <Select label={ct('schedBreakFrom')} value={breakFrom} disabled={busy} onValueChange={(value) => { setBreakFrom(value); clearHeld(); }} options={BREAK_TIMES.map((t) => ({ value: t, label: t }))} />
+              <Select label={ct('schedBreakTo')} value={breakTo} disabled={busy} onValueChange={(value) => { setBreakTo(value); clearHeld(); }} options={BREAK_TIMES.map((t) => ({ value: t, label: t }))} />
+            </div>
+          ) : null}
+        </div>
       </CpCard>
       <CpCard>
         <h3 class="cp3-sec-h">{ct('schedVenues')}</h3>
@@ -619,10 +852,19 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
               <CpRow k={ct('schedRowTeams')}>
                 {preview.a != null && preview.a !== preview.t ? ct('schedTeamsApproved', { a: preview.a, n: preview.t }) : ct('schedNTeams', { n: preview.t })}
               </CpRow>
+              {/* 籤位模型 S3（1b 併入）：每個比賽日一列；有午休才分上下午 */}
+              {(preview.perDay ?? []).map((day) => (
+                <CpRow key={day.date} k={ymdLabel(day.date, scheduleLabels(ct).weekdays)}>
+                  {day.am != null && day.pm != null ? ct('schedDayAmPm', { n: day.n, am: day.am, pm: day.pm }) : ct('schedNMatches', { n: day.n })}
+                </CpRow>
+              ))}
             </dl>
           ) : (
             <p class="cp3-result--bad">{ct('schedPreviewBad', { n: preview.n })}</p>
           )}
+          {preview.kind === 'ok' && preview.rows && preview.rows.length > 0 ? (
+            <PreviewRows ct={ct} rows={preview.rows} venues={competition.venues} weekdays={scheduleLabels(ct).weekdays} />
+          ) : null}
         </Modal>
       ) : null}
       {formError ? <CpError reason={formError.reason} params={formError.params} /> : null}

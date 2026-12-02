@@ -336,17 +336,17 @@ describe('編輯賽事：已排賽程的組', () => {
     await waitFor(() => expect(document.getElementById('cpf-d0-maxTeams')).not.toBeNull());
   }
 
-  it('報隊上限旁寫原因並附排賽程鈕；隊數、上場人數、刪除停用；沒賽程的組照常', async () => {
+  // 籤位模型 S3（站長 12-02 定案）：隊數改成可以直接改（改了才提示，送出前確認並走 resizeDivision，見 slot-s3-ui）；
+  // 上場人數與刪除照 S2 停用。
+  it('隊數可以改、沒改不提示；上場人數、刪除仍停用', async () => {
     draw(editEnv(), NewCompetitionPage);
     await toStep2();
-    const lock = document.querySelector('[data-edit-lock="schedule"]') as HTMLElement;
-    expect(lock.textContent).toContain('已排賽程，改隊數要先清空這組賽程');
-    expect(document.querySelectorAll('[data-edit-lock="schedule"]')).toHaveLength(1);
+    expect(document.querySelector('[data-edit-lock="schedule"]')).toBeNull();
     const stepper = document.getElementById('cpf-d0-maxTeams')!.closest('.ui-stepper') ?? document.getElementById('cpf-d0-maxTeams')!.parentElement!;
-    expect([...stepper.querySelectorAll('button')].every((node) => (node as HTMLButtonElement).disabled)).toBe(true);
+    expect([...stepper.querySelectorAll('button')].some((node) => !(node as HTMLButtonElement).disabled)).toBe(true);
     expect((document.querySelectorAll('button[aria-label="移除組別"]')[0] as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(within(lock).getByRole('button', { name: '排賽程' }));
-    await waitFor(() => expect(location.pathname).toBe(`/competitions/${CID}/schedule`));
+    const chips = document.querySelector('.cph-five') as HTMLElement;
+    expect([...chips.querySelectorAll('button')].every((node) => (node as HTMLButtonElement).disabled)).toBe(true);
   });
 
   it('送出收到 DIVISION_SCHEDULED：同一句畫在那一組的隊數下面', async () => {

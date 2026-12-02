@@ -396,6 +396,19 @@ export interface CpGenerateScheduleInput {
   venueIdx: number[];
   seed?: number;
   dryRun?: boolean;
+  /** 籤位模型 S3（1b 併入）：中午休息 HH:MM，兩個都給或都不給。 */
+  breakStart?: string;
+  breakEnd?: string;
+}
+
+/** 預覽逐場清單一列（籤位模型 S3）。h／a 已補位時帶隊名 n，未補位只有籤位 sl。 */
+export interface CpPreviewRow {
+  no: number;
+  r: number;
+  at: number;
+  vi: number;
+  h: { sl: number; n?: string };
+  a: { sl: number; n?: string };
 }
 
 /** dryRun 回預覽（場數、天數、未排數）。正式寫入的其他欄位由呼叫端另外看。 */
@@ -416,6 +429,10 @@ export interface CpGenerateScheduleResult {
   /** 正式產生時有沒有同時補位（賽事已鎖定才會）。 */
   filled?: boolean;
   dryRun: boolean;
+  /** 籤位模型 S3：每天場數（有午休才帶 am／pm）。只有 dryRun 帶，舊後端沒有。 */
+  perDay?: Array<{ date: string; n: number; am?: number; pm?: number }>;
+  /** 籤位模型 S3：逐場清單（最多 200 列）。只有 dryRun 帶，舊後端沒有。 */
+  rows?: CpPreviewRow[];
 }
 
 export function cpHostGenerateSchedule(input: CpGenerateScheduleInput): Promise<CpGenerateScheduleResult> {
@@ -431,7 +448,19 @@ export function cpHostGenerateSchedule(input: CpGenerateScheduleInput): Promise<
     venueIdx: input.venueIdx,
     seed: input.seed,
     dryRun: input.dryRun,
+    breakStart: input.breakStart,
+    breakEnd: input.breakEnd,
   }));
+}
+
+/** 籤位模型 S3：對調同組兩個籤位的隊伍（已鎖定、已補位、兩籤位都沒有結果）。version＝組別 schedule.version。 */
+export function cpHostSwapSlots(input: { cid: string; dvId: string; slotA: number; slotB: number; version: number }): Promise<{ dvId: string; version: number }> {
+  return callAction('cpHost', payload('swapSlots', input));
+}
+
+/** 籤位模型 S3：改隊數（未鎖定）。這組有賽程時要帶 clearSchedule:true，後端同交易清空。 */
+export function cpHostResizeDivision(input: { cid: string; dvId: string; maxTeams: number; clearSchedule?: boolean }): Promise<{ dvId: string; maxTeams: number; cleared: number }> {
+  return callAction('cpHost', payload('resizeDivision', input));
 }
 
 export function cpHostClearSchedule(input: { cid: string; dvId: string }): Promise<unknown> {

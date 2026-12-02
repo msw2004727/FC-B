@@ -109,6 +109,8 @@ export interface CompetitionsRepo {
   listEntriesForCrest(cid: string): Promise<EntryDoc[]>;
   /** 指定俱樂部的報隊（teamId in，最多 10 個 id、limit 10）。詳情頁給代表看自己待審的隊。不快取、不監聽。 */
   listEntriesByTeams(cid: string, teamIds: readonly string[]): Promise<EntryDoc[]>;
+  /** 籤位模型 S3：某組的核准報隊（dvId == 且 status == approved，limit CP_READ_LIMIT.slotEntries）。排賽程頁籤位表拿隊名用。不快取、不監聽。 */
+  listApprovedInDivision(cid: string, dvId: string): Promise<EntryDoc[]>;
   /** 清掉這個賽事的隊徽快取。下次 listEntriesForCrest 會再查。 */
   invalidateCrests(cid: string): void;
   /** 尚未使用的邀請（status == open），最多 CP_INVITE_LIST_LIMIT。只給主辦／共同主辦呼叫。 */
@@ -328,6 +330,10 @@ export function divisionFromDoc(id: string, raw: Record<string, unknown>): Divis
     scheduledMatches: isRecord(raw.schedule) ? (num(raw.schedule.matchCount) ?? 0) : 0,
     slotMode: isRecord(raw.schedule) && raw.schedule.mode === 'slot',
     slotDrawn: isRecord(raw.schedule) && isRecord(raw.schedule.draw),
+    schedVersion: isRecord(raw.schedule) ? (num(raw.schedule.version) ?? 0) : 0,
+    drawSlots: isRecord(raw.schedule) && isRecord(raw.schedule.draw) && Array.isArray(raw.schedule.draw.slots) && raw.schedule.draw.slots.every((x) => typeof x === 'string' && isSafeId(x))
+      ? (raw.schedule.draw.slots as string[]).slice(0, CP_READ_LIMIT.slotEntries)
+      : [],
   };
 }
 
@@ -1099,6 +1105,20 @@ export function createCompetitionsRepo(deps: CpRepoDeps): CompetitionsRepo {
         sdk.collection(db, `competitions/${cid}/entries`),
         sdk.where('teamId', 'in', ids),
         sdk.limit(10),
+      ));
+      return snap.docs
+        .map((doc) => entryFromDoc(doc.id, doc.data() ?? {}))
+        .filter((doc): doc is EntryDoc => doc != null);
+    },
+
+    async listApprovedInDivision(cid, dvId) {
+      if (!isSafeId(cid) || !isSafeId(dvId)) return [];
+      const { db, sdk } = await ready();
+      const snap = await sdk.getDocs(sdk.query(
+        sdk.collection(db, `competitions/${cid}/entries`),
+        sdk.where('dvId', '==', dvId),
+        sdk.where('status', '==', 'approved'),
+        sdk.limit(CP_READ_LIMIT.slotEntries),
       ));
       return snap.docs
         .map((doc) => entryFromDoc(doc.id, doc.data() ?? {}))

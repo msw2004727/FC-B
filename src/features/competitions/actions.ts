@@ -14,6 +14,8 @@ import {
   cpEntryUpdateRosterNickname,
   cpEntrySyncRosterName,
   cpHostClearSchedule,
+  cpHostSwapSlots,
+  cpHostResizeDivision,
   cpHostConfirmMatchResult,
   cpHostCreate,
   cpHostGenerateSchedule,
@@ -93,6 +95,8 @@ export interface CpActions {
   report(input: CpReportInput): Promise<unknown>;
   generateSchedule(input: CpGenerateScheduleInput): Promise<CpGenerateScheduleResult>;
   clearSchedule(input: { cid: string; dvId: string }): Promise<unknown>;
+  swapSlots(input: { cid: string; dvId: string; slotA: number; slotB: number; version: number }): Promise<{ dvId: string; version: number }>;
+  resizeDivision(input: { cid: string; dvId: string; maxTeams: number; clearSchedule?: boolean }): Promise<{ dvId: string; maxTeams: number; cleared: number }>;
   rescheduleMatch(input: {
     cid: string;
     mtId: string;
@@ -203,6 +207,8 @@ export const liveCpActions: CpActions = {
   report: cpParticipantReport,
   generateSchedule: cpHostGenerateSchedule,
   clearSchedule: cpHostClearSchedule,
+  swapSlots: cpHostSwapSlots,
+  resizeDivision: cpHostResizeDivision,
   rescheduleMatch: cpHostRescheduleMatch,
   shiftMatchDay: cpHostShiftMatchDay,
   swapMatches: cpHostSwapMatches,
