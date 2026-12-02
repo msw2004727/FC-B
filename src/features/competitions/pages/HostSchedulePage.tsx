@@ -198,16 +198,22 @@ function rangeText(ct: ReturnType<typeof ctOrKey>, keys: string[], weekdays: rea
   return ct('schedRange', { from, to: ymdLabel(sorted[sorted.length - 1]!, weekdays), n: sorted.length });
 }
 
+/** 後端 clearSchedule 只在這組每一場都是這兩種狀態時可清（match-host EDITABLE_SCHEDULE），其他回 RESULTS_EXIST。 */
+const CLEARABLE = ['scheduled', 'postponed'];
+
 /**
  * 頂端「目前賽程」卡（計畫書 §2.1）。場數用組別已讀的 scheduledMatches（產生時寫入，改期不變）；
  * 日期範圍與待定場數從摘要片即時算，不存衍生欄位。summary 為 null＝還在讀或沒讀（沒有賽程時不讀）。
  */
-function ScheduleNowCard({ ct, title, count, summary, onManage }: {
+function ScheduleNowCard({ ct, title, count, summary, onManage, onClear, busy }: {
   ct: ReturnType<typeof ctOrKey>;
   title: string;
   count: number;
   summary: SummaryEntry[] | null;
   onManage: () => void;
+  /** 清除這組賽程（站長 12-02 方案甲）。摘要還沒讀到、或摘要已看到有結果的場次時不顯示；摘要讀不全時照常顯示，後端 RESULTS_EXIST 擋。 */
+  onClear: () => void;
+  busy: boolean;
 }): JSX.Element {
   if (count <= 0) {
     return (
@@ -232,6 +238,11 @@ function ScheduleNowCard({ ct, title, count, summary, onManage }: {
         {range ? <CpRow k={ct('schedMatchDay')}>{range}</CpRow> : null}
         {tbd > 0 ? <CpRow k={ct('timeTbd')}>{ct('schedNMatches', { n: tbd })}</CpRow> : null}
       </dl>
+      {summary != null && !summary.some((row) => !CLEARABLE.includes(row.st)) ? (
+        <div class="cph-end">
+          <Button variant="danger" disabled={busy} onClick={onClear}>{ct('schedClearDv')}</Button>
+        </div>
+      ) : null}
     </CpCard>
   );
 }
@@ -648,6 +659,12 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
     }
   }
 
+  async function askClear(name: string, n: number): Promise<void> {
+    if (lock.current) return;
+    if (!(await dangerConfirm(ct('schedClearDvAsk', { name, n }), { okText: ct('schedClear'), danger: true }))) return;
+    await clearSchedule();
+  }
+
   async function clearSchedule(): Promise<void> {
     if (lock.current || !dvId) return;
     lock.current = true;
@@ -658,8 +675,11 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
       // 清掉之後這組沒有賽程，產生時不必再問要不要取代。
       setBundle((current) => (current ? {
         ...current,
-        divisions: current.divisions.map((division) => (division.dvId === dvId ? { ...division, scheduledMatches: 0 } : division)),
+        divisions: current.divisions.map((division) => (division.dvId === dvId
+          ? { ...division, scheduledMatches: 0, slotDrawn: false, drawSlots: undefined, schedVersion: undefined, schedBreak: null }
+          : division)),
       } : current));
+      setSummary((rows) => (rows ? rows.filter((row) => row.dv !== dvId) : rows));
       setFormError(null);
       setClearOpen(false);
       clearHeld();
@@ -736,6 +756,8 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
         count={dvCount}
         summary={summary == null ? null : summaryCut(summary, summaryShards) ? [] : summary.filter((row) => row.dv === dvId)}
         onManage={() => route(`/competitions/${cid}/matches`)}
+        onClear={() => { void askClear(dvName, dvCount); }}
+        busy={busy}
       />
       {slotRows.length > 1 && current ? (
         <SlotTable key={dvId} ct={ct} rows={slotRows} busy={busy} onSwap={(a, b) => swapSlots(current, a, b)} />

@@ -419,3 +419,53 @@ describe('編輯賽事：已排賽程的組改隊數', () => {
     expect(update).not.toHaveBeenCalled();
   });
 });
+
+describe('排賽程：清除這組賽程（站長 12-02 方案甲）', () => {
+  const clearBtn = () => screen.queryByRole('button', { name: '清除這組賽程' }) as HTMLButtonElement | null;
+
+  it('目前賽程卡有清除鈕；確認後呼叫 clearSchedule，這組回到尚未排賽程、籤位表拿掉；取消則不送', async () => {
+    const clear = vi.fn(async () => ({}));
+    const env = schedEnv({ locked: true, actions: { clearSchedule: clear as CpActions['clearSchedule'] } });
+    const repo = env.repo as FakeCpRepo;
+    draw(env, HostSchedulePage);
+    await waitFor(() => expect(slotButtons()).toHaveLength(4));
+    const reads = () => repo.calls().filter((name) => name === 'listApprovedInDivision').length;
+    expect(reads()).toBe(1);
+    fireEvent.click(clearBtn()!);
+    let ask = await screen.findByRole('alertdialog');
+    expect(ask.textContent).toContain('成人組已排 6 場，');
+    expect(ask.textContent).toContain('清除後這組賽程會全部刪掉，');
+    expect(ask.textContent).toContain('之後要重新預覽並產生。');
+    fireEvent.click(ask.querySelector('#app-confirm-cancel') as HTMLButtonElement);
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(clear).not.toHaveBeenCalled();
+    fireEvent.click(clearBtn()!);
+    ask = await screen.findByRole('alertdialog');
+    fireEvent.click(within(ask).getByRole('button', { name: '清除賽程' }));
+    await waitFor(() => expect(clear).toHaveBeenCalledWith({ cid: expect.any(String), dvId: 'dv_adult' }));
+    await waitFor(() => expect(screen.getByText('尚未排賽程')).toBeTruthy());
+    expect(clearBtn()).toBeNull();
+    expect(document.querySelector('[data-slot-table]')).toBeNull();
+    // 清除後不再讀籤位隊名（組別的籤位欄位已一併清掉），之後也不會冒出籤位表
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(reads()).toBe(1);
+    expect(document.querySelector('[data-slot-table]')).toBeNull();
+  });
+
+  it('摘要看得到有結果的場次：不顯示清除鈕', async () => {
+    draw(schedEnv({ locked: true, done: [3, 4] }), HostSchedulePage);
+    await waitFor(() => expect(slotButtons()).toHaveLength(4));
+    expect(clearBtn()).toBeNull();
+  });
+
+  it('摘要讀不全（沒看到結果）但後端回 RESULTS_EXIST：顯示原因，場數照舊、鈕還在', async () => {
+    const clear = vi.fn(async () => { throw new CpCallError('RESULTS_EXIST', {}); });
+    draw(schedEnv({ locked: true, summary: [], actions: { clearSchedule: clear as never } }), HostSchedulePage);
+    await waitFor(() => expect(clearBtn()).not.toBeNull());
+    fireEvent.click(clearBtn()!);
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: '清除賽程' }));
+    await waitFor(() => expect(document.querySelector('[role="alert"]')?.textContent).toBe('已有比賽結果，不能重排賽程'));
+    expect(screen.queryByText('尚未排賽程')).toBeNull();
+    expect(clearBtn()).not.toBeNull();
+  });
+});

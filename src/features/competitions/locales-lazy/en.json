@@ -332,6 +332,8 @@
   "schedPreviewBad": "還有 {n} 場排不下，請加比賽日或場地",
   "schedGenerate": "產生賽程",
   "schedClear": "清除賽程",
+  "schedClearDv": "清除這組賽程",
+  "schedClearDvAsk": "{name}已排 {n} 場，\n清除後這組賽程會全部刪掉，\n之後要重新預覽並產生。",
   "schedNow": "目前賽程",
   "schedNowDv": "目前賽程（{name}）",
   "schedNone": "尚未排賽程",
