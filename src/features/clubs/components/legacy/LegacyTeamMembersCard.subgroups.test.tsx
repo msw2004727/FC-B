@@ -122,6 +122,56 @@ describe('LegacyTeamMembersCard 俱樂部小組', () => {
     expect(loadTeamSubgroups).toHaveBeenCalledTimes(1);
   });
 
+  // 站長 2026-12-02：管理員、總管都有編輯模式；教練以上都能貼小組。admin／super_admin 在前端都以 team.manage_all 判斷（super_admin 具全部權限碼）。
+  it.each([
+    ['admin（team.manage_all）', { uid: 'adm', teamIds: new Set<string>(), hasPermission: (c: string) => c === 'team.manage_all' }],
+    ['super_admin（全部權限碼）', { uid: 'sup', teamIds: new Set<string>(), hasPermission: () => true }],
+    ['擁有者（ownerUid）', viewer('own', [])],
+    ['建立者（creatorUid）', viewer('crt', [])],
+    ['舊 leaderUid 領隊', viewer('oldlead', [])],
+    ['教練', viewer('coach')],
+  ] as [string, ClubViewer][])('%s 看得到成員管理與貼標鈕', async (_label, v) => {
+    const t: TeamDoc = { ...team, ownerUid: 'own', creatorUid: 'crt', leaderUid: 'oldlead' };
+    const { container } = render(
+      <LegacyTeamMembersCard team={t} roster={roster} viewer={v} onTeamChanged={vi.fn()} onOpenProfile={vi.fn()} />,
+    );
+    await waitFor(() => expect(container.querySelector('.sg-chip')).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: '成員管理' }));
+    await waitFor(() => expect(container.querySelectorAll('.sg-tag-btn').length).toBe(roster.length));
+  });
+
+  it('一般成員看不到成員管理與貼標鈕', async () => {
+    const { container } = renderCard(viewer('u2'));
+    await waitFor(() => expect(container.querySelector('.sg-chip')).toBeTruthy());
+    expect(screen.queryByRole('button', { name: '成員管理' })).toBeNull();
+    expect(container.querySelector('.sg-tag-btn')).toBeNull();
+  });
+
+  it('全站管理（非擁有者）進編輯模式：有貼標、備註、背號、升降；沒有剔除鈕（後端 removeTeamMember 不放行）', async () => {
+    const admin: ClubViewer = { uid: 'adm', teamIds: new Set(), hasPermission: (c) => c === 'team.manage_all' };
+    const { container } = renderCard(admin);
+    await waitFor(() => expect(container.querySelector('.sg-chip')).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: '成員管理' }));
+    const u1 = container.querySelector<HTMLElement>('[data-member-key="uid:u1"]')!;
+    await waitFor(() => expect(u1.querySelector('.sg-tag-btn')).toBeTruthy());
+    expect(u1.querySelector('.td-member-note-edit-btn')).toBeTruthy();
+    expect(u1.querySelector('.td-member-match-edit-btn')).toBeTruthy();
+    expect(u1.querySelector('.td-member-remove-btn')).toBeNull();
+  });
+
+  it('舊 leaderUid 領隊進編輯模式：沒有剔除與升降鈕（後端不放行）', async () => {
+    const t: TeamDoc = { ...team, leaderUid: 'oldlead' };
+    const { container } = render(
+      <LegacyTeamMembersCard team={t} roster={roster} viewer={viewer('oldlead', [])} onTeamChanged={vi.fn()} onOpenProfile={vi.fn()} />,
+    );
+    await waitFor(() => expect(container.querySelector('.sg-chip')).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: '成員管理' }));
+    const u1 = container.querySelector<HTMLElement>('[data-member-key="uid:u1"]')!;
+    await waitFor(() => expect(u1.querySelector('.sg-tag-btn')).toBeTruthy());
+    expect(u1.querySelector('.td-member-remove-btn')).toBeNull();
+    expect(u1.querySelector('.td-member-role-action-btn')).toBeNull();
+  });
+
   it('沒有小組時教練看不到貼標鈕', async () => {
     vi.mocked(loadTeamSubgroups).mockResolvedValue({ groups: [], takenIds: [] });
     const { container } = renderCard(viewer('coach'));

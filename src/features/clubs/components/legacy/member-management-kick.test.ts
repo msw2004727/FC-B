@@ -66,11 +66,18 @@ describe('kickTeamMember', () => {
     expect(mocks.callFn).not.toHaveBeenCalled();
   });
 
-  it('一般用戶、擁有者（非幹部欄位）、只有 team.manage_all 的管理員 → forbidden（照 A _canManageTeamMembers）', async () => {
-    for (const v of [viewer('U-mem'), viewer('U-owner'), viewer('U-admin', true)]) {
+  // 測試同步更新（站長 2026-12-02）：擁有者後端 removeTeamMember 放行（isTeamOwner），前端跟著開；全站管理（非擁有者）後端拒絕，前端維持 forbidden。
+  it('一般用戶、只有 team.manage_all 的管理員 → forbidden（後端 removeTeamMember 不放行）', async () => {
+    for (const v of [viewer('U-mem'), viewer('U-admin', true)]) {
       expect(await kickTeamMember({ team, viewer: v, targetUid: 'U-mem2' })).toEqual({ ok: false, reason: 'forbidden' });
     }
     expect(mocks.callFn).not.toHaveBeenCalled();
+  });
+
+  it('擁有者（非幹部欄位）可剔除一般成員（後端 isTeamOwner 放行）', async () => {
+    mocks.callFn.mockResolvedValue({ ok: true });
+    expect(await kickTeamMember({ team, viewer: viewer('U-owner'), targetUid: 'U-mem2' })).toEqual({ ok: true, alreadyRemoved: false });
+    expect(mocks.callFn).toHaveBeenCalledTimes(1);
   });
 
   it('alreadyRemoved 照實回報', async () => {

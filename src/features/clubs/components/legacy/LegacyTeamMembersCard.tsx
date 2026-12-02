@@ -12,6 +12,7 @@ import {
   canEditMemberMatchData,
   canEditMemberNote,
   canKickMember,
+  canEnterMemberEditMode,
   canManageMembers as policyCanManageMembers,
   canManageSubgroups,
   canReadSubgroups,
@@ -208,7 +209,7 @@ export function LegacyTeamMembersCard({
     };
   }, [subgroupDocId, viewer.uid, canReadSg, sgAttempt]);
 
-  const canManage = policyCanManageMembers(viewer, team);
+  const canManage = canEnterMemberEditMode(viewer, team);
   const effectiveEditMode = editMode && canManage;
 
   useLayoutEffect(() => {
@@ -235,7 +236,7 @@ export function LegacyTeamMembersCard({
 
   const toggleEditMode = (event: JSX.TargetedMouseEvent<HTMLButtonElement>): void => {
     event.stopPropagation();
-    if (!policyCanManageMembers(viewer, team)) {
+    if (!canEnterMemberEditMode(viewer, team)) {
       showNoteForbidden();
       return;
     }
