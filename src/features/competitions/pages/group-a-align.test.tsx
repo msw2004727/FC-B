@@ -286,10 +286,10 @@ describe('#10 #13 以俱樂部報隊', () => {
       bundle: { ...base.bundle!, competition: competition(comp) },
     });
     const view = draw(env({}), CompetitionDetailPage);
-    expect(hasButton('以俱樂部報隊')).toBe(true);
+    expect(hasButton('報隊')).toBe(true);
     view.unmount();
     draw(env({ rostersLockedAt: NOW - 1000 }), CompetitionDetailPage);
-    expect(hasButton('以俱樂部報隊')).toBe(false);
+    expect(hasButton('報隊')).toBe(false);
   });
 });
 

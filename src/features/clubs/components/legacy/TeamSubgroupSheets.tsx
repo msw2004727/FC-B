@@ -1,7 +1,9 @@
 // 俱樂部小組面板（2026-12-02，照站長已確認的預覽）：小組管理（新增、改名、刪除）、改名、替成員勾選小組。
 // 只負責畫面與輸入；讀寫、權限與錯誤提示由 LegacyTeamMembersCard 處理。
 import type { JSX } from 'preact';
-import { useState } from 'preact/hooks';
+import { createPortal } from 'preact/compat';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { pushOverlay } from '@/core/overlay-back';
 import { BottomSheet } from '@/ui/BottomSheet';
 import { Button } from '@/ui/Button';
 import { Checkbox } from '@/ui/Checkbox';
@@ -128,6 +130,7 @@ export function TeamSubgroupRenameSheet({ st, group, busy, onSave, onCancel }: T
           disabled={busy}
           onValueChange={setName}
         />
+        <p class="sg-meta">{st('subgroups.renameNote')}</p>
       </div>
     </BottomSheet>
   );
@@ -192,4 +195,67 @@ export function TeamSubgroupTagSheet({
       </div>
     </BottomSheet>
   );
+}
+
+export interface TeamSubgroupDeleteConfirmProps {
+  st: SubgroupT;
+  name: string;
+  onSettle: (ok: boolean) => void;
+}
+
+/**
+ * 刪除小組確認框（顧問 §3.1196）：問句當標題、後果說明放內文（一般字重）、確認鈕紅色。
+ * 外觀沿用全站 AppConfirm 的 .app-confirm-*（入口已載入）＋ .late-cancel-confirm-sub；紅色確認鈕寫在 subgroup-sheets.css（俱樂部頁 chunk），
+ * 共用 AppConfirm 不動，入口 0 B。行為同 AppConfirm：焦點先放「取消」、Esc 與實體返回鍵視為取消。
+ */
+export function TeamSubgroupDeleteConfirm({ st, name, onSettle }: TeamSubgroupDeleteConfirmProps): JSX.Element | null {
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  const settleRef = useRef(onSettle);
+  settleRef.current = onSettle;
+
+  useLayoutEffect(() => {
+    cancelRef.current?.focus();
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      settleRef.current(false);
+    };
+    const releaseBack = pushOverlay(() => {
+      settleRef.current(false);
+      return true;
+    });
+    document.addEventListener('keydown', onKey, true);
+    return () => {
+      document.removeEventListener('keydown', onKey, true);
+      releaseBack();
+    };
+  }, []);
+
+  if (typeof document === 'undefined') return null;
+  return createPortal(
+    <div id="sg-delete-confirm" class="app-confirm-overlay open">
+      <div class="app-confirm-box" role="alertdialog" aria-modal="true" aria-labelledby="sg-delete-title" aria-describedby="sg-delete-note">
+        <div class="app-confirm-msg">
+          <span id="sg-delete-title">{st('subgroups.deleteConfirm', { name })}</span>
+          <span class="late-cancel-confirm-sub" id="sg-delete-note">{st('subgroups.deleteNote')}</span>
+        </div>
+        <div class="app-confirm-btns">
+          <button type="button" class="app-confirm-cancel" ref={cancelRef} onClick={() => settleRef.current(false)}>
+            {st('subgroups.cancel')}
+          </button>
+          <button type="button" class="app-confirm-ok" onClick={() => settleRef.current(true)}>
+            {st('subgroups.delete')}
+          </button>
+        </div>
+      </div>
+    </div>,
+    portalTarget(),
+  );
+}
+
+/** 同 AppConfirm（M-040）：小組面板是 showModal 開的 dialog，確認框要掛進最上層 dialog 才不會被蓋住。 */
+function portalTarget(): HTMLElement {
+  const dialogs = document.querySelectorAll<HTMLDialogElement>('dialog[open]');
+  return (dialogs.length > 0 ? dialogs[dialogs.length - 1] : null) ?? document.body;
 }

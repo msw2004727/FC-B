@@ -183,6 +183,8 @@ export interface EntryDoc {
   rosterConfirmed: boolean;
   /** https 網址或 null。不是 https 的值讀成 null。沒有 coverImage。 */
   teamLogo: string | null;
+  /** 小組隊的小組名快照（俱樂部小組第二段 §3.1）。俱樂部報名與舊報隊沒有這欄。顯示隊名時小組段不縮。 */
+  subgroupName?: string;
 }
 
 export interface EntryPrivateDoc {

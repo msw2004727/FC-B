@@ -150,6 +150,14 @@ export function canRestoreCompetition(
  */
 export function canRegisterClubEntry(input: RegisterInput): boolean {
   if (input.repClubIds.length === 0) return false;
+  return registerWindowOpen(input);
+}
+
+/**
+ * 報名期間（不看身分）：公開招募中、名單未鎖、未結束、在 regOpenAt～regCloseAt 之間。
+ * 俱樂部小組第三段：教練（不是代表）也能以小組報名，詳情頁用這條決定要不要查教練俱樂部。
+ */
+export function registerWindowOpen(input: Omit<RegisterInput, 'repClubIds'>): boolean {
   if (input.hidden || input.status !== 'published') return false;
   if (input.rostersLockedAt != null || input.endedAt != null) return false;
   return input.now >= input.regOpenAt && input.now < input.regCloseAt;

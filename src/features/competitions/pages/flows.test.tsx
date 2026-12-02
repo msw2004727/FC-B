@@ -236,8 +236,8 @@ describe('賽事第 2 步畫面', () => {
   it('以俱樂部報隊只給代表，送出只有 cid、dvId、teamId', async () => {
     const actions = spyActions();
     mount(CompetitionDetailPage, { ...screenEnv('detail-rep', actions) });
-    expect(screen.getByRole('button', { name: '以俱樂部報隊' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: '以俱樂部報隊' }));
+    expect(screen.getByRole('button', { name: '報隊' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '報隊' }));
     fireEvent.click(screen.getByRole('button', { name: '送出報名' }));
     await waitFor(() => expect(actions.registerEntry).toHaveBeenCalledWith({
       cid: 'cup', dvId: 'dv_adult', teamId: 'club_a',
@@ -245,7 +245,7 @@ describe('賽事第 2 步畫面', () => {
 
     cleanup();
     mount(CompetitionDetailPage, { ...screenEnv('detail-member') });
-    expect(screen.queryByRole('button', { name: '以俱樂部報隊' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '報隊' })).toBeNull();
     expect(screen.getByRole('menuitem', { name: '檢舉' })).toBeTruthy();
   });
 
@@ -580,9 +580,9 @@ describe('賽事第 2 步畫面', () => {
       </LocationProvider>,
     );
     const view = mount(CompetitionDetailPage, envWith([]));
-    expect(screen.queryByRole('button', { name: '以俱樂部報隊' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '報隊' })).toBeNull();
     redraw(view, [{ id: 'club_b', name: '示範隊B' }]);
-    fireEvent.click(await screen.findByRole('button', { name: '以俱樂部報隊' }));
+    fireEvent.click(await screen.findByRole('button', { name: '報隊' }));
     expect(screen.queryByLabelText('俱樂部')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '送出報名' }));
     await waitFor(() => expect(actions.registerEntry).toHaveBeenCalledWith({
@@ -592,7 +592,7 @@ describe('賽事第 2 步畫面', () => {
     cleanup();
     const late = mount(CompetitionDetailPage, envWith([]));
     redraw(late, TWO_CLUBS);
-    fireEvent.click(await screen.findByRole('button', { name: '以俱樂部報隊' }));
+    fireEvent.click(await screen.findByRole('button', { name: '報隊' }));
     expect((screen.getByLabelText('俱樂部') as HTMLSelectElement).value).toBe('');
   });
 
@@ -626,7 +626,7 @@ describe('賽事第 2 步畫面', () => {
     it('只代表一個俱樂部：不顯示下拉、自動帶入並送出，成功跳提示', async () => {
       const actions = spyActions();
       mount(CompetitionDetailPage, screenEnv('detail-rep', actions));
-      fireEvent.click(screen.getByRole('button', { name: '以俱樂部報隊' }));
+      fireEvent.click(screen.getByRole('button', { name: '報隊' }));
       expect(screen.queryByLabelText('俱樂部')).toBeNull();
       fireEvent.click(screen.getByRole('button', { name: '送出報名' }));
       await waitFor(() => expect(actions.registerEntry).toHaveBeenCalledWith({
@@ -638,7 +638,7 @@ describe('賽事第 2 步畫面', () => {
     it('兩個俱樂部：預設空白、第一項是停用的請選擇；沒選送出不呼叫後端並在欄位顯示必選', async () => {
       const actions = spyActions();
       mount(CompetitionDetailPage, twoClubEnv(actions));
-      fireEvent.click(screen.getByRole('button', { name: '以俱樂部報隊' }));
+      fireEvent.click(screen.getByRole('button', { name: '報隊' }));
       const select = clubSelect();
       expect(select.value).toBe('');
       expect(select.options[0]?.label).toBe('請選擇俱樂部');
@@ -654,7 +654,7 @@ describe('賽事第 2 步畫面', () => {
     it('兩個俱樂部：選第二個就送第二個的 teamId，選了之後錯誤消失', async () => {
       const actions = spyActions();
       mount(CompetitionDetailPage, twoClubEnv(actions));
-      fireEvent.click(screen.getByRole('button', { name: '以俱樂部報隊' }));
+      fireEvent.click(screen.getByRole('button', { name: '報隊' }));
       fireEvent.click(screen.getByRole('button', { name: '送出報名' }));
       await waitFor(() => expect(fieldError()).toBeTruthy());
       await pickClub('club_b');
@@ -670,13 +670,13 @@ describe('賽事第 2 步畫面', () => {
     it('兩個俱樂部：關掉再打開面板，選擇與錯誤都重設', async () => {
       const actions = spyActions();
       mount(CompetitionDetailPage, twoClubEnv(actions));
-      fireEvent.click(screen.getByRole('button', { name: '以俱樂部報隊' }));
+      fireEvent.click(screen.getByRole('button', { name: '報隊' }));
       fireEvent.click(screen.getByRole('button', { name: '送出報名' }));
       await waitFor(() => expect(fieldError()).toBeTruthy());
       await pickClub('club_b');
       fireEvent.click(screen.getByRole('button', { name: '取消' }));
       await waitFor(() => expect(screen.queryByLabelText('俱樂部')).toBeNull());
-      fireEvent.click(screen.getByRole('button', { name: '以俱樂部報隊' }));
+      fireEvent.click(screen.getByRole('button', { name: '報隊' }));
       expect(clubSelect().value).toBe('');
       expect(fieldError()).toBeNull();
       expect(actions.registerEntry).not.toHaveBeenCalled();
@@ -686,7 +686,7 @@ describe('賽事第 2 步畫面', () => {
       const actions = spyActions();
       actions.registerEntry.mockRejectedValue(new CpCallError('NOT_A_REAL_CODE', {}));
       mount(CompetitionDetailPage, twoClubEnv(actions));
-      fireEvent.click(screen.getByRole('button', { name: '以俱樂部報隊' }));
+      fireEvent.click(screen.getByRole('button', { name: '報隊' }));
       await pickClub('club_a');
       fireEvent.click(screen.getByRole('button', { name: '送出報名' }));
       await waitFor(() => expect(actions.registerEntry).toHaveBeenCalledWith({
@@ -1390,7 +1390,7 @@ describe('賽事開放後第一批（CP-PO）', () => {
     const actions = spyActions();
     actions.registerEntry.mockRejectedValue(new CpCallError('NOT_CLUB_REP', {}));
     mount(CompetitionDetailPage, screenEnv('detail-rep', actions));
-    fireEvent.click(screen.getByRole('button', { name: '以俱樂部報隊' }));
+    fireEvent.click(screen.getByRole('button', { name: '報隊' }));
     fireEvent.click(screen.getByRole('button', { name: '送出報名' }));
     await waitFor(() => expect(actions.registerEntry).toHaveBeenCalled());
     expect(await screen.findByText('俱樂部資料同步中')).toBeTruthy();

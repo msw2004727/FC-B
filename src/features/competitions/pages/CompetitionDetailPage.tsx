@@ -10,10 +10,9 @@ import { BottomSheet } from '@/ui/BottomSheet';
 import { Button } from '@/ui/Button';
 import { PageSpinner } from '@/ui/PageSpinner';
 import { RadioGroup } from '@/ui/RadioGroup';
-import { Select } from '@/ui/Select';
 import { Textarea } from '@/ui/Textarea';
 import { toast } from '@/ui/Toast';
-import { canEditCompetition, canHostOrCo, canManageCompetition, canRegisterClubEntry, canRestoreCompetition, hostEditsOpen, isCpAdmin } from '../access';
+import { canEditCompetition, canHostOrCo, canManageCompetition, canRestoreCompetition, hostEditsOpen, isCpAdmin, registerWindowOpen, type CpClub } from '../access';
 import { canDeleteCompetition, isPrimaryHostView } from '../delete-access';
 import { canSetCompetitionStatus } from '../status-access';
 import { representativeClubs } from '../rep-clubs';
@@ -25,7 +24,10 @@ import { boundedReason } from '../data/host-write';
 import { formatTaipeiDate, formatTaipeiShort, taipeiParts, venueMapUrl } from '../format';
 import { LiveBoundary } from '../live';
 import { cpSignIn } from '../sign-in';
-import { buildRegisterInput, buildReportInput } from '../payload';
+import { buildReportInput } from '../payload';
+import { liveEntryUnits } from '../data/entry-units';
+import { RegisterSheet } from '../ui/register-sheet';
+import { EntryNameParts } from '../ui/entry-name';
 import { competitionPhase, type CompetitionPhase } from '../data/present';
 import { detailHero, nextUp } from '../data/schedule-present';
 import { firstVenueName, formatInAppDates } from '../data/list-cards';
@@ -119,11 +121,6 @@ interface MineReadCache {
   value: StaffAssignment | null;
   flight: { key: string; task: Promise<StaffAssignment | null> } | null;
   token: number;
-}
-
-/** 只代表一個俱樂部才自動帶入；兩個以上要自己選。 */
-function soleClubId(clubs: readonly { id: string }[]): string {
-  return clubs.length === 1 ? clubs[0]?.id ?? '' : '';
 }
 
 function mineKey(cid: string, uid: string): string {
@@ -255,15 +252,12 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
   const [reportReason, setReportReason] = useState<ReportReason>('fake');
   const [reportDetail, setReportDetail] = useState('');
   const [registerOpen, setRegisterOpen] = useState(false);
-  // 代表兩個以上俱樂部時不預選，避免手快報錯隊；只有一個才自動帶入。
-  const [teamId, setTeamId] = useState(soleClubId(representativeClubs(env.actor)));
-  const [clubMissing, setClubMissing] = useState(false);
-  const [dvId, setDvId] = useState('');
+  // 俱樂部小組第三段：只是教練（不是代表）的俱樂部，可以用自己所屬的小組報名。記著是替哪個 uid 讀的。
+  const [coachLoaded, setCoachLoaded] = useState<{ uid: string; clubs: CpClub[] } | null>(null);
   const [error, setError] = useState<{ reason: string; params?: Record<string, unknown> } | null>(null);
   // 籤位模型 S2「繼續抽籤」：送出中與失敗原因（畫在主辦卡下面；發布失敗仍用 error，畫在頂部賽事卡下面）。
   const [drawing, setDrawing] = useState(false);
   const [drawError, setDrawError] = useState<{ reason: string; params?: Record<string, unknown> } | null>(null);
-  const [registerError, setRegisterError] = useState<{ reason: string; params?: Record<string, unknown> } | null>(null);
   const [reportError, setReportError] = useState<{ reason: string; params?: Record<string, unknown> } | null>(null);
   const [busy, setBusy] = useState(false);
   // 送出中的是哪一顆：恢復、刪除哪則公告（busy 與其他動作共用，只負責停用）
@@ -312,11 +306,32 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
     }
   }
 
+  // 教練俱樂部只在報名期間、已登入、正式頁（有注入 entryUnits）才查；同一個 uid 只查一次。
+  const regWindow = bundle?.competition ? registerWindowOpen({
+    status: bundle.competition.status,
+    hidden: bundle.competition.hidden,
+    rostersLockedAt: bundle.competition.rostersLockedAt,
+    endedAt: bundle.competition.endedAt,
+    regOpenAt: bundle.competition.regOpenAt,
+    regCloseAt: bundle.competition.regCloseAt,
+    now,
+  }) : false;
+  const viewerUid = env.actor.uid ?? '';
   useEffect(() => {
-    if (teamId) return;
-    const sole = soleClubId(clubs);
-    if (sole) setTeamId(sole);
-  }, [clubs, teamId]);
+    const units = env.entryUnits;
+    if (!units || !viewerUid || !regWindow || coachLoaded?.uid === viewerUid) return undefined;
+    let alive = true;
+    units.coachClubs(viewerUid).then(
+      (rows) => { if (alive) setCoachLoaded({ uid: viewerUid, clubs: rows }); },
+      () => { if (alive) setCoachLoaded({ uid: viewerUid, clubs: [] }); },
+    );
+    return () => { alive = false; };
+    // coachLoaded 只用來判斷讀過沒；不列入相依避免重跑。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [env.entryUnits, viewerUid, regWindow]);
+  const coachClubs = coachLoaded?.uid === viewerUid
+    ? coachLoaded.clubs.filter((row) => !clubs.some((club) => club.id === row.id))
+    : [];
 
   useEffect(() => () => {
     mounted.current = false;
@@ -613,16 +628,8 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
   // 俱樂部目前代表也算（後端 hostAccess）：排賽程、賽程管理、公告、同分裁定。
   const hostOps = canHostOrCo(hostInput);
   const showMyMatches = hasScoreRole(myAssignment?.roles ?? []);
-  const showRegister = canRegisterClubEntry({
-    repClubIds: clubs.map((club) => club.id),
-    status: competition.status,
-    hidden: competition.hidden,
-    rostersLockedAt: competition.rostersLockedAt,
-    endedAt: competition.endedAt,
-    regOpenAt: competition.regOpenAt,
-    regCloseAt: competition.regCloseAt,
-    now,
-  });
+  // 「報隊」：代表（canRegisterClubEntry 同一條）或只是教練的俱樂部，且在報名期間。
+  const showRegister = regWindow && (clubs.length > 0 || coachClubs.length > 0);
   const phase: CompetitionPhase = competitionPhase(competition, now);
   // 籤位模型 S0：進度列只在開賽前（招募／預熱，組別已讀）畫給主辦（顧問 §3.1111 D6）。
   const progressShown = hostProgressShown({ canHost: hostOps, phase });
@@ -895,46 +902,16 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
   }
 
   function openRegister(): void {
-    setDvId(divisions[0]?.dvId ?? '');
-    // 每次打開都重設，不沿用上次的選擇。
-    setTeamId(soleClubId(clubs));
-    setClubMissing(false);
-    setRegisterError(null);
+    // 每次打開都是新的彈窗，不沿用上次的選擇。
     setRegisterOpen(true);
   }
 
-  async function sendRegister(): Promise<void> {
-    const multi = clubs.length > 1;
-    const chosenTeam = multi
-      ? (clubs.some((club) => club.id === teamId) ? teamId : '')
-      : soleClubId(clubs);
-    if (multi && !chosenTeam) {
-      setClubMissing(true);
-      return;
-    }
-    if (!chosenTeam || !dvId) {
-      setRegisterError({ reason: 'FIELD_REQUIRED' });
-      return;
-    }
-    setBusy(true);
-    setRegisterError(null);
-    try {
-      await env.actions.registerEntry(buildRegisterInput({ cid, dvId, teamId: chosenTeam }));
-      setRegisterOpen(false);
-      setRegisterError(null);
-      toast.show({ message: ct('registerDone'), tone: 'success' });
-      const next = await loadDetail(env, cid, mineCache.current);
-      applyDetail(next, setBundle, setSummary, setStandings, setLoadState, setMyAssignment);
-      void reloadMine(() => mounted.current);
-    } catch (err) {
-      const info = errorOf(err);
-      // 後端鏡像未建好時先判代表會回 NOT_CLUB_REP（第二輪模擬 C-04），前端已知是代表就顯示同步中。
-      setRegisterError(info.reason === 'NOT_CLUB_REP' && clubs.some((club) => club.id === chosenTeam)
-        ? { ...info, reason: 'CLUB_SYNC_PENDING' }
-        : info);
-    } finally {
-      setBusy(false);
-    }
+  async function afterRegister(): Promise<void> {
+    setRegisterOpen(false);
+    toast.show({ message: ct('registerDone'), tone: 'success' });
+    const next = await loadDetail(env, cid, mineCache.current);
+    applyDetail(next, setBundle, setSummary, setStandings, setLoadState, setMyAssignment);
+    void reloadMine(() => mounted.current);
   }
 
   // 未登入（登入狀態已確定）或伺服器回要先登入：面板只放「請先登入再檢舉」與登入鈕，不給填表。
@@ -1213,7 +1190,7 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
         {showRegister && !frozen ? (
           <div class="cps-actions">
             <Button variant="primary" onClick={openRegister}>
-              {ct('registerClub')}
+              {ct('registerTeam')}
             </Button>
           </div>
         ) : null}
@@ -1288,40 +1265,18 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
       ) : null}
 
       {registerOpen ? (
-        <BottomSheet
-          open
-          class="d2-panel"
-          title={ct('registerClub')}
-          onClose={() => { setRegisterOpen(false); setRegisterError(null); }}
-          footer={(
-            <div class="cps-footer">
-              <Button variant="secondary" onClick={() => { setRegisterOpen(false); setRegisterError(null); }}>{ct('cancel')}</Button>
-              <Button variant="primary" loading={busy} onClick={() => { void sendRegister(); }}>{ct('submitRegister')}</Button>
-            </div>
-          )}
-        >
-          <div class="cps-sheet-body">
-            {clubs.length > 1 ? (
-              <Select
-                label={ct('club')}
-                value={teamId}
-                onValueChange={(next) => { setTeamId(next); setClubMissing(false); }}
-                error={clubMissing ? reasonText(ct, 'FIELD_REQUIRED') : undefined}
-                options={[
-                  { value: '', label: ct('pickClub'), disabled: true },
-                  ...clubs.map((club) => ({ value: club.id, label: club.name })),
-                ]}
-              />
-            ) : null}
-            <RadioGroup
-              label={ct('pickDivision')}
-              value={dvId}
-              onValueChange={setDvId}
-              options={divisions.map((division) => ({ value: division.dvId, label: division.name }))}
-            />
-            {registerError ? <CpError reason={registerError.reason} params={registerError.params} /> : null}
-          </div>
-        </BottomSheet>
+        <RegisterSheet
+          ct={ct}
+          cid={cid}
+          uid={viewerUid}
+          divisions={divisions}
+          repClubs={clubs}
+          coachClubs={coachClubs}
+          units={env.entryUnits}
+          register={(input) => env.actions.registerEntry(input)}
+          onClose={() => setRegisterOpen(false)}
+          onDone={() => { void afterRegister(); }}
+        />
       ) : null}
 
       {reportOpen ? (
@@ -1406,7 +1361,7 @@ function DivisionBlock({
         <span class="cps-li__main">
           <span class="cp3-tn">
             <TeamCrest teamId={entry.teamId} name={entry.name} teamLogo={entry.teamLogo} size={28} />
-            <em>{entry.name}</em>
+            <EntryNameParts name={entry.name} subgroupName={entry.subgroupName} />
           </span>
         </span>
         {/* 顧問 §3.463：長隊名時「已核准」被擠成兩行。只在這一列讓標籤不縮、不換行，隊名讓位省略；不動共用 Badge。 */}
@@ -1476,7 +1431,7 @@ function TeamsBlock({ divisions, entries, cid, initialOpen }: {
                       <span class="cps-li__main">
                         <span class="cp3-tn">
                           <TeamCrest teamId={entry.teamId} name={entry.name} teamLogo={entry.teamLogo} size={28} />
-                          <em>{entry.name}</em>
+                          <EntryNameParts name={entry.name} subgroupName={entry.subgroupName} />
                         </span>
                       </span>
                       <NextIcon />
@@ -1499,7 +1454,7 @@ export default function CompetitionDetailPage(): JSX.Element {
   if (injected) return <DetailView env={injected} cid={cid} />;
   return (
     <LiveBoundary>
-      {(actor, repo) => <DetailView env={{ actor, repo, actions: liveCpActions, route: { cid } }} cid={cid} />}
+      {(actor, repo) => <DetailView env={{ actor, repo, actions: liveCpActions, route: { cid }, entryUnits: liveEntryUnits }} cid={cid} />}
     </LiveBoundary>
   );
 }

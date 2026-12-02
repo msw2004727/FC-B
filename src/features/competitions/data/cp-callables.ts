@@ -247,14 +247,21 @@ export function cpHostDelete(input: { cid: string }): Promise<CpDeleteResult> {
   return callAction('cpHost', payload('delete', { cid: input.cid }));
 }
 
-export interface CpRegisterEntryInput {
+interface CpRegisterEntryBase {
   cid: string;
   dvId: string;
   teamId: string;
-  teamName?: string;
   contactName?: string;
   contactPhone?: string;
 }
+
+/**
+ * 俱樂部報名：可帶 teamName，不帶小組欄位。
+ * 小組報名（俱樂部小組第二段契約 §2.1）：subgroupId＋subgroupGen 一起帶，不得帶 teamName（隊名後端自組）。
+ */
+export type CpRegisterEntryInput =
+  | (CpRegisterEntryBase & { teamName?: string; subgroupId?: never; subgroupGen?: never })
+  | (CpRegisterEntryBase & { subgroupId: string; subgroupGen: number; teamName?: never });
 
 export function cpEntryRegister(input: CpRegisterEntryInput): Promise<unknown> {
   return callAction('cpEntry', payload('registerEntry', { ...input }));

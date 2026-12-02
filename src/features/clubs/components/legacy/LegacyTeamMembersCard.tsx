@@ -47,7 +47,7 @@ import { TeamMemberNoteDialog } from './TeamMemberNoteDialog';
 import './team-member-compact.css';
 import './team-subgroups.css';
 import { TeamRoleConfirmDialog } from './TeamRoleConfirmDialog';
-import { TeamSubgroupManageSheet, TeamSubgroupRenameSheet, TeamSubgroupTagSheet } from './TeamSubgroupSheets';
+import { TeamSubgroupDeleteConfirm, TeamSubgroupManageSheet, TeamSubgroupRenameSheet, TeamSubgroupTagSheet } from './TeamSubgroupSheets';
 import {
   buildMemberIntegratedMeta,
   formatRosterJersey,
@@ -173,6 +173,8 @@ export function LegacyTeamMembersCard({
   const takenSgIds = useRef<Set<string>>(new Set());
   const [sgDialog, setSgDialog] = useState<SubgroupDialog | null>(null);
   const [sgAttempt, setSgAttempt] = useState(0);
+  // 刪除小組確認框（標題＋說明＋紅色確認鈕）：開著時記著要刪哪一組與回覆的 resolve。
+  const [sgDeleteAsk, setSgDeleteAsk] = useState<{ name: string; resolve: (ok: boolean) => void } | null>(null);
 
   useLayoutEffect(() => {
     alive.current = true;
@@ -625,10 +627,7 @@ export function LegacyTeamMembersCard({
   const removeSubgroup = (group: TeamSubgroup): void => {
     if (!st || !canManageSubgroups(viewer, team)) return;
     void runSubgroupAction(async (isCurrent) => {
-      const ok = await appConfirm(st('subgroups.deleteConfirm', { name: group.name }), {
-        okText: st('subgroups.delete'),
-        danger: true,
-      });
+      const ok = await new Promise<boolean>((resolve) => setSgDeleteAsk({ name: group.name, resolve }));
       if (!ok || !isCurrent()) return;
       await deleteTeamSubgroup(subgroupDocId, group.id);
       if (!isCurrent()) return;
@@ -986,6 +985,17 @@ export function LegacyTeamMembersCard({
           }}
           onDelete={removeSubgroup}
           onClose={closeSgDialog}
+        />
+      )}
+      {st && sgDeleteAsk && (
+        <TeamSubgroupDeleteConfirm
+          st={st}
+          name={sgDeleteAsk.name}
+          onSettle={(ok) => {
+            const { resolve } = sgDeleteAsk;
+            setSgDeleteAsk(null);
+            resolve(ok);
+          }}
         />
       )}
       {st && sgDialog?.kind === 'rename' && canManageSg && (

@@ -1,0 +1,144 @@
+// 以小組報名（俱樂部小組第三段，後端契約見 functions-cp registerEntry §2.1～2.4）。
+// - 教練的俱樂部清單：主站 teams where coachUids array-contains 本人，俱樂部 id 一律用文件路徑 id（顧問 §3.254）。
+//   viewer 的球隊掃描已查過 coachUids 時沿用那份文件，不另讀。
+// - 報名彈窗的小組：直接用第一段的 loadTeamSubgroups（teams/{文件 id}/subgroups，最多 20 份）。
+// - 隊名預覽：跟後端同一個組法（subgroupEntryName，超過 30 碼位時縮俱樂部名、保留小組名）。
+// 讀取都只在報名期間、而且有人要報名時才發；詳情頁其他情況一筆都不讀。
+
+import { on } from '@/core/events';
+import { peekViewerTeamScan } from '@/features/profile/data/viewer-team-scan';
+import type { CpClub } from '../access';
+
+/** 報名彈窗用的小組（第一段 TeamSubgroup 的子集）。gen 是世代毫秒，報名時原樣送出。 */
+export interface RegisterSubgroup {
+  id: string;
+  gen: number;
+  name: string;
+  memberUids: readonly string[];
+}
+
+/** 詳情頁注入點。正式頁用 liveEntryUnits；測試與 harness 換假的，省略＝不讀、不出現小組報名。 */
+export interface EntryUnitsPort {
+  coachClubs(uid: string): Promise<CpClub[]>;
+  subgroups(teamId: string): Promise<RegisterSubgroup[]>;
+}
+
+/** 後端 registerEntry 寫入的隊名上限（碼位）。 */
+export const ENTRY_NAME_MAX = 30;
+
+/** 隊名縮短俱樂部名時接在後面的省略符號（U+2026，算 1 個碼位）。 */
+export const ENTRY_NAME_ELLIPSIS = '…';
+
+/**
+ * 小組報名的隊名（顧問 §3.1197，第二段後端 composeSubgroupTeamName 須同規則、一字不差）：
+ * - 先把俱樂部名裡原有的「…」（U+2026）全部換成「⋯」（U+22EF），避免跟截斷補上的省略號混淆、兩個小組撞名。
+ * - 「俱樂部名 + 空白 + 小組名」，一律以碼位計數，上限 30；沒有俱樂部名時俱樂部名用「隊伍」。
+ * - 超過 30：保留完整小組名，俱樂部名截到剩餘空間（30 − 小組名 − 空白 − 省略號），去尾空白後接「…」。
+ * - 剩餘空間不足 1 個字：只放小組名；小組名本身超過 30 才截小組名。
+ * - 最後整串去頭尾空白。
+ */
+export function subgroupEntryName(clubName: string, subgroupName: string): string {
+  // 俱樂部名裡原有的「…」先換成「⋯」（U+22EF），跟截斷補上的省略號分得出來（第二段發現的唯一性漏洞）。
+  const club = Array.from(clubName.trim().replace(/…/g, '⋯') || '隊伍');
+  const sg = Array.from(subgroupName);
+  if (club.length + 1 + sg.length <= ENTRY_NAME_MAX) return `${club.join('')} ${sg.join('')}`.trim();
+  if (sg.length >= ENTRY_NAME_MAX) return sg.slice(0, ENTRY_NAME_MAX).join('').trim();
+  const room = ENTRY_NAME_MAX - sg.length - 2;
+  if (room < 1) return sg.join('').trim();
+  return `${club.slice(0, room).join('').trimEnd()}${ENTRY_NAME_ELLIPSIS} ${sg.join('')}`.trim();
+}
+
+/**
+ * 能拿來報名的小組。世代不是正安全整數的跳過（後端一定回 SUBGROUP_NOT_FOUND）。
+ * coachOnly：只是教練（不是代表）時，只留本人在 memberUids 裡的小組（站長定案 E2）。
+ */
+export function registrableSubgroups(
+  groups: readonly RegisterSubgroup[],
+  uid: string,
+  coachOnly: boolean,
+): RegisterSubgroup[] {
+  return groups.filter((group) => Number.isSafeInteger(group.gen) && group.gen > 0
+    && (!coachOnly || (!!uid && group.memberUids.includes(uid))));
+}
+
+/** 教練的俱樂部：文件的 coachUids 含本人、有名稱；已在代表清單的不重複列（代表身分優先）。 */
+export function collectCoachClubs(
+  uid: string,
+  docs: ReadonlyArray<{ id: string; data: Record<string, unknown> }>,
+  repClubIds: readonly string[] = [],
+): CpClub[] {
+  const clubs: CpClub[] = [];
+  if (!uid) return clubs;
+  for (const doc of docs) {
+    const coaches = doc.data.coachUids;
+    if (!Array.isArray(coaches) || !coaches.includes(uid)) continue;
+    const id = String(doc.id).trim();
+    const name = String(doc.data.name || doc.data.teamName || '').trim();
+    if (!id || !name || repClubIds.includes(id)) continue;
+    if (clubs.some((club) => club.id === id)) continue;
+    clubs.push({ id, name });
+  }
+  return clubs;
+}
+
+const coachCache = new Map<string, CpClub[]>();
+const coachInflight = new Map<string, Promise<CpClub[]>>();
+
+function clearCoachClubs(): void {
+  coachCache.clear();
+  coachInflight.clear();
+}
+
+on('auth:changed', clearCoachClubs);
+on('viewer:refresh', clearCoachClubs);
+
+/** 測試用：清掉 session 快取。 */
+export function resetCoachClubsCacheForTest(): void {
+  clearCoachClubs();
+}
+
+async function fetchCoachDocs(uid: string): Promise<Array<{ id: string; data: Record<string, unknown> }>> {
+  const scan = peekViewerTeamScan(uid);
+  if (scan?.fields.has('coachUids')) {
+    return scan.docs.map((doc) => ({ id: doc.docId, data: doc.data }));
+  }
+  const [{ getFirebase }, fs] = await Promise.all([import('@/data/firebase'), import('firebase/firestore')]);
+  const { db } = await getFirebase();
+  const snap = await fs.getDocs(fs.query(fs.collection(db, 'teams'), fs.where('coachUids', 'array-contains', uid)));
+  return snap.docs.map((doc) => ({ id: doc.id, data: doc.data() as Record<string, unknown> }));
+}
+
+/** 正式頁的教練俱樂部清單。同一 uid 在登入期間只讀一次；失敗不寫快取、往外丟。 */
+async function liveCoachClubs(uid: string): Promise<CpClub[]> {
+  if (!uid) return [];
+  const hit = coachCache.get(uid);
+  if (hit) return hit.map((club) => ({ ...club }));
+  let request = coachInflight.get(uid);
+  if (!request) {
+    const started = fetchCoachDocs(uid).then((docs) => collectCoachClubs(uid, docs));
+    request = started;
+    coachInflight.set(uid, started);
+    started.then(
+      (clubs) => {
+        if (coachInflight.get(uid) !== started) return;
+        coachInflight.delete(uid);
+        coachCache.set(uid, clubs);
+      },
+      () => {
+        if (coachInflight.get(uid) === started) coachInflight.delete(uid);
+      },
+    );
+  }
+  return (await request).map((club) => ({ ...club }));
+}
+
+async function liveSubgroups(teamId: string): Promise<RegisterSubgroup[]> {
+  const { loadTeamSubgroups } = await import('@/features/clubs/data/subgroups');
+  const { groups } = await loadTeamSubgroups(teamId);
+  return groups;
+}
+
+export const liveEntryUnits: EntryUnitsPort = {
+  coachClubs: liveCoachClubs,
+  subgroups: liveSubgroups,
+};

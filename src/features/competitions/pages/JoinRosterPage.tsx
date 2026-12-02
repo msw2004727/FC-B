@@ -25,6 +25,7 @@ import { CpError, CpLoadFailed, errorOf, loadFailOf, reasonText, RosterBlocked }
 import { POSITION_TEXT_MAX, PositionField } from '../ui/fields';
 import { RosterNameTags } from '../ui/roster-name-tags';
 import { CpCard, CpFrame, CpI18nPending } from '../ui/shell';
+import { EntryNameParts } from '../ui/entry-name';
 
 async function loadHead(env: CpInjectedEnv, cid: string): Promise<CpBundle> {
   const [competition, divisions, entries] = await Promise.all([
@@ -216,7 +217,7 @@ function JoinView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId: s
     <CpFrame title={ct('joinTitle')} context={competition.name} onBack={backToRoster}>
       {/* 新外觀卡 3-2：隊伍卡縮成一列（隊名可縮並省略、組別賽制不換行） */}
       <CpCard class="cp3-jteam">
-        <h2 class="cps-title">{entry?.name ?? ''}</h2>
+        <h2 class="cps-title">{entry ? <span class="cp3-tn"><EntryNameParts name={entry.name} subgroupName={entry.subgroupName} /></span> : ''}</h2>
         {division ? <p class="cps-sub">{division.name}　{ct('formatN', { n: division.playersOnField })}</p> : null}
       </CpCard>
       <CpCard>

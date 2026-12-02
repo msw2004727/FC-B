@@ -109,7 +109,7 @@ describe('詳情四狀態', () => {
     expect(view.container.querySelectorAll('h1')).toHaveLength(1);
     expect(view.container.querySelector('h1')?.className).toBe('d2-board__name');
     expect(view.container.querySelector('.cps-top__crumb')?.textContent).toBe('賽事');
-    expect(view.container.textContent ?? '').toContain('以俱樂部報隊');
+    expect(screen.getByRole('button', { name: '報隊' })).toBeTruthy();
     expect(view.container.textContent ?? '').not.toContain('賽事詳情');
     expect(view.container.textContent ?? '').not.toContain('距開賽');
     // 新外觀卡 1b-5：組別卡隊伍列整列是連結（.d2-div__team），隊徽 48→28
@@ -294,7 +294,7 @@ describe('詳情四狀態', () => {
     expect(card?.querySelector('.d2-manage__k .ui-button')).toBeNull();
     expect(view.container.querySelector('section.d2-hero .d2-cells__act .ui-button')?.textContent).toBe('發布');
     expect([...(card?.querySelectorAll(':scope > .ui-button') ?? [])].map((node) => node.textContent)).toEqual(['編輯賽事', '報隊管理', '排賽程', '賽程管理', '指派記分員']);
-    expect(screen.queryByRole('button', { name: '以俱樂部報隊' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '報隊' })).toBeNull();
   });
 
   it('五個組別的冠軍最多列三行，超過寫「等 5 組」（新外觀卡 1b-3）', () => {

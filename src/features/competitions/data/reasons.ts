@@ -161,6 +161,13 @@ export const CP_REASON_CODES = [
   'SCHEDULE_CHANGED',
   'SLOTS_NOT_FILLED',
   'SLOT_HAS_RESULT',
+  // 俱樂部小組第二段（cpEntry registerEntry／joinRoster／管理報隊）：以小組報名與教練報的隊。七語都有翻譯。
+  'SUBGROUP_NOT_FOUND',
+  'NOT_SUBGROUP_MEMBER',
+  'NOT_CLUB_STAFF',
+  'SUBGROUP_REMOVED',
+  'NOT_ENTRY_MANAGER',
+  'MAIN_DB_UNAVAILABLE',
 ] as const;
 
 export type CpReasonCode = (typeof CP_REASON_CODES)[number];

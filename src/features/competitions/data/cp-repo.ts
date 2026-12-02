@@ -353,6 +353,7 @@ function entryFromDoc(id: string, raw: Record<string, unknown>): EntryDoc | null
   const name = str(raw.name);
   const status = oneOf(raw.status, ENTRY_STATUSES);
   if (!dvId || !teamId || !name || !status) return null;
+  const subgroupName = typeof raw.subgroupId === 'string' ? str(raw.subgroupName)?.trim() : '';
   return {
     id,
     dvId,
@@ -362,6 +363,7 @@ function entryFromDoc(id: string, raw: Record<string, unknown>): EntryDoc | null
     rosterCount: num(raw.rosterCount) ?? 0,
     rosterConfirmed: bool(raw.rosterConfirmed) ?? false,
     teamLogo: teamLogoOf(raw.teamLogo),
+    ...(subgroupName ? { subgroupName } : {}),
   };
 }
 

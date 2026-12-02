@@ -257,8 +257,12 @@ export function buildRegisterInput(input: {
   cid: string;
   dvId: string;
   teamId: string;
+  /** 以小組報名：代號＋世代毫秒，兩個一起送；不送 teamName（後端組「俱樂部名 小組名」）。 */
+  subgroup?: { id: string; gen: number } | null;
 }): CpRegisterEntryInput {
-  return { cid: input.cid, dvId: input.dvId, teamId: input.teamId };
+  const base = { cid: input.cid, dvId: input.dvId, teamId: input.teamId };
+  if (!input.subgroup) return base;
+  return { ...base, subgroupId: input.subgroup.id, subgroupGen: input.subgroup.gen };
 }
 
 export function buildReviewInput(input: {

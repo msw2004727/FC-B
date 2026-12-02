@@ -439,15 +439,15 @@ const OPEN: Record<string, () => Promise<void>> = {
   'real-scorer': () => until('我的場次', () => buttonsNamed('我的場次').length > 0),
   'real-admin-menu': () => until('右上選單', () => !!document.querySelector('.cps-menu') && hasText('下架')),
   'real-club-entry-one': async () => {
-    clickButton('以俱樂部報隊');
+    clickButton('報隊');
     await until('報隊面板', () => buttonsNamed('送出報名').length > 0);
   },
   'real-club-entry-two': async () => {
-    clickButton('以俱樂部報隊');
+    clickButton('報隊');
     await until('報隊面板（兩個俱樂部）', () => buttonsNamed('送出報名').length > 0 && !!document.querySelector('.cps-sheet-body select'));
   },
   'real-club-entry-error': async () => {
-    clickButton('以俱樂部報隊');
+    clickButton('報隊');
     await until('報隊面板（兩個俱樂部）', () => buttonsNamed('送出報名').length > 0);
     clickButton('送出報名');
     await until('必填錯誤', () => hasText('還有必填項目沒填'));

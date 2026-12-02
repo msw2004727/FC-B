@@ -17,3 +17,5 @@
 .sg-add > :first-child { flex: 1; min-width: 0; }
 .sg-meta { margin: 0; font-size: var(--font-size-body-sm); color: var(--color-text-secondary); }
 .sg-checks { display: flex; flex-direction: column; gap: var(--space-3); }
+/* 刪除小組確認框（顧問 §3.1196）：確認鈕用危險色，比照 #late-cancel-confirm。 */
+#sg-delete-confirm .app-confirm-ok { background: var(--danger); color: #fff; }
