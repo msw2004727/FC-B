@@ -169,6 +169,8 @@ export interface DivisionDoc {
   schedVersion?: number;
   /** 籤位模型 S3：schedule.draw.slots（index 0＝籤位 1，值是 enId）。沒抽籤或格式不對是空陣列。 */
   drawSlots?: string[];
+  /** 籤位模型 S3（1b）：divisions.schedule.breakStart／breakEnd（HH:MM）。沒存是 null。排賽程頁切到這組時帶入。 */
+  schedBreak?: { start: string; end: string } | null;
 }
 
 export interface EntryDoc {

@@ -70,30 +70,49 @@ function genResult(input: CpGenerateScheduleInput, extra: Partial<CpGenerateSche
  * 排賽程頁注入環境。locked＝已鎖定且這組已抽籤（draw.slots＝en_1～en_4，報隊在假 repo，摘要片注入）。
  * done＝這些籤位之間的場次已確認。summary 可整個換掉（例如只涵蓋部分籤位、讀滿 14 天）。
  */
-function schedEnv(opts: { locked?: boolean; drawn?: boolean; done?: number[]; actions?: Partial<CpActions>; summary?: SummaryEntry[]; repo?: FakeCpRepo } = {}): CpInjectedEnv {
+function schedEnv(opts: { locked?: boolean; drawn?: boolean; done?: number[]; actions?: Partial<CpActions>; summary?: SummaryEntry[]; repo?: FakeCpRepo; youthDrawn?: boolean; brk?: { start: string; end: string } } = {}): CpInjectedEnv {
   const base = screenEnv('host-approved', { ...idleActions(), ...opts.actions });
   const b = manageBundle(HOST, opts.locked === true);
   const comp = b.competition!;
   const venues = [{ ...comp.venues[0]!, name: '河濱 A 場' }, { ...comp.venues[0]!, name: '河濱 B 場' }];
   const dv: DivisionDoc = opts.locked
     ? { ...adultDivision, maxTeams: 4, approvedCount: 4, entryCount: 4, scheduledMatches: 6, slotMode: true, slotDrawn: opts.drawn !== false, schedVersion: 3, drawSlots: opts.drawn === false ? [] : ['en_1', 'en_2', 'en_3', 'en_4'] }
-    : { ...adultDivision, maxTeams: 4, approvedCount: 4, entryCount: 4 };
+    : { ...adultDivision, maxTeams: 4, approvedCount: 4, entryCount: 4, ...(opts.brk ? { schedBreak: opts.brk } : {}) };
+  // 第二組（U12）也已抽籤：同樣 4 個籤位、不同隊伍（y_1～y_4），摘要排在成人組前面
+  const youth: DivisionDoc = opts.youthDrawn
+    ? { ...youthDivision, maxTeams: 4, approvedCount: 4, entryCount: 4, scheduledMatches: 6, slotMode: true, slotDrawn: true, schedVersion: 1, drawSlots: ['y_1', 'y_2', 'y_3', 'y_4'] }
+    : youthDivision;
   const done = opts.done ?? [];
-  const summary: SummaryEntry[] = opts.summary ?? ROWS.map((r) => ({
+  const youthRows: SummaryEntry[] = opts.youthDrawn ? ROWS.map((r) => ({
+    id: `my_${r.no}`, dv: youth.dvId, r: r.r, no: r.no, k: r.at, v: null, vi: r.vi,
+    h: { id: `y_${r.h.sl}`, n: `少${r.h.sl}隊`, l: `https://example.test/y${r.h.sl}.png`, sl: r.h.sl },
+    a: { id: `y_${r.a.sl}`, n: `少${r.a.sl}隊`, l: `https://example.test/y${r.a.sl}.png`, sl: r.a.sl },
+    s: [0, 0], st: 'scheduled', wo: null,
+  })) : [];
+  const summary: SummaryEntry[] = opts.summary ?? [...youthRows, ...ROWS.map((r): SummaryEntry => ({
     id: `mt_${r.no}`, dv: dv.dvId, r: r.r, no: r.no, k: r.at, v: null, vi: r.vi,
     h: { id: `en_${r.h.sl}`, n: TEAMS[r.h.sl - 1]!, sl: r.h.sl },
     a: { id: `en_${r.a.sl}`, n: TEAMS[r.a.sl - 1]!, sl: r.a.sl },
     s: [0, 0], st: done.includes(r.h.sl) && done.includes(r.a.sl) ? 'confirmed' : 'scheduled', wo: null,
-  }));
+  }))];
   const tmpl = b.entries[0]!;
-  const entries = TEAMS.map((name, i) => ({ ...tmpl, id: `en_${i + 1}`, dvId: dv.dvId, name, status: 'approved' as const }));
+  const entries = [
+    ...TEAMS.map((name, i) => ({ ...tmpl, id: `en_${i + 1}`, dvId: dv.dvId, name, status: 'approved' as const })),
+    ...(opts.youthDrawn ? [1, 2, 3, 4].map((n) => ({ ...tmpl, id: `y_${n}`, dvId: youth.dvId, name: `少${n}隊`, status: 'approved' as const })) : []),
+  ];
   return {
     ...base,
     actor: hostActor,
     repo: opts.repo ?? createFakeCpRepo({ entries: { [comp.id]: entries } }),
-    bundle: { ...b, competition: { ...comp, venues, ...(opts.locked ? { rostersLockedAt: LOCKED_AT } : {}) }, divisions: [dv, youthDivision] },
+    bundle: { ...b, competition: { ...comp, venues, ...(opts.locked ? { rostersLockedAt: LOCKED_AT } : {}) }, divisions: [dv, youth] },
     ...(opts.locked ? { schedule: { summary, standings: [] } } : {}),
   };
+}
+
+/** 原生 change：fireEvent.change 在這頁不會觸發 Select 的 onChange（原因未明）。 */
+function pickOption(select: HTMLSelectElement, value: string): void {
+  select.value = value;
+  select.dispatchEvent(new Event('change', { bubbles: true }));
 }
 
 const slotButtons = () => [...document.querySelectorAll<HTMLButtonElement>('[data-slot-table] button')];
@@ -138,6 +157,22 @@ describe('排賽程：中午休息', () => {
     fireEvent.click(btn('預覽'));
     await waitFor(() => expect(document.querySelector('[role="alert"]')).not.toBeNull());
     expect(gen).not.toHaveBeenCalled();
+  });
+});
+
+describe('排賽程：中午休息帶入（三方審 F2）', () => {
+  it('組別上次存了午休：開關打開並帶入時間；切到沒存的組就關閉、回到 12:00～13:00', async () => {
+    draw(schedEnv({ brk: { start: '12:30', end: '13:45' } }), HostSchedulePage);
+    const box = document.querySelector('[data-sched-break]') as HTMLElement;
+    await waitFor(() => expect(within(box).getByRole('switch').getAttribute('aria-checked')).toBe('true'));
+    const from = screen.getByRole('combobox', { name: '休息開始' }) as HTMLSelectElement;
+    const to = screen.getByRole('combobox', { name: '休息結束' }) as HTMLSelectElement;
+    expect(from.value).toBe('12:30');
+    // 13:45 不在刻度上，也要列出來並選到
+    expect(to.value).toBe('13:45');
+    pickOption(screen.getByRole('combobox', { name: '組別' }) as HTMLSelectElement, 'dv_u12');
+    await waitFor(() => expect(within(box).getByRole('switch').getAttribute('aria-checked')).toBe('false'));
+    expect(box.querySelectorAll('select')).toHaveLength(0);
   });
 });
 
@@ -255,6 +290,32 @@ describe('排賽程：籤位表（對調籤位）', () => {
     await waitFor(() => expect(repo.calls().filter((name) => name === 'listDivisions').length).toBeGreaterThan(before));
   });
 
+  it('兩組都已抽籤、隊名讀不到改用摘要：對調後本組換成本組的隊，不會抓到別組同號籤位（三方審 F1）', async () => {
+    const repo = createFakeCpRepo();
+    Object.assign(repo, { listApprovedInDivision: async () => { throw new Error('offline'); } });
+    const swap = vi.fn(async (input: { dvId: string; version: number }) => ({ dvId: input.dvId, version: input.version + 1 }));
+    draw(schedEnv({ locked: true, youthDrawn: true, repo, actions: { swapSlots: swap as CpActions['swapSlots'] } }), HostSchedulePage);
+    await waitFor(() => expect(slotButtons()).toHaveLength(4));
+    expect(slotButtons()[0]!.textContent).toBe('籤位 1海風隊');
+    fireEvent.click(slotButtons()[0]!);
+    fireEvent.click(slotButtons()[2]!);
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: '確認對調' }));
+    await waitFor(() => expect(slotButtons()[0]!.textContent).toBe('籤位 1北區青年'));
+    expect(slotButtons()[2]!.textContent).toBe('籤位 3海風隊');
+    expect(slotButtons().map((node) => node.textContent).join()).not.toContain('少');
+  });
+
+  it('切換組別後，上一組點選的籤位不會留著（三方審 F4）', async () => {
+    draw(schedEnv({ locked: true, youthDrawn: true }), HostSchedulePage);
+    await waitFor(() => expect(slotButtons()).toHaveLength(4));
+    fireEvent.click(slotButtons()[2]!);
+    expect(slotButtons()[2]!.getAttribute('aria-pressed')).toBe('true');
+    pickOption(screen.getByRole('combobox', { name: '組別' }) as HTMLSelectElement, 'dv_u12');
+    await waitFor(() => expect(slotButtons()[0]?.textContent).toBe('籤位 1少1隊'));
+    expect(slotButtons().some((node) => node.getAttribute('aria-pressed') === 'true')).toBe(false);
+    expect(document.querySelector('.cph-slot-hint')?.textContent).toBe('點兩個籤位，可以對調兩隊');
+  });
+
   it('確認框按取消不送出；同一個籤位點兩次就取消選取', async () => {
     const swap = vi.fn();
     draw(schedEnv({ locked: true, actions: { swapSlots: swap as never } }), HostSchedulePage);
@@ -323,6 +384,27 @@ describe('編輯賽事：已排賽程的組改隊數', () => {
     await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
     expect(resize).toHaveBeenCalledWith({ cid: CID, dvId: expect.any(String), maxTeams: expect.any(Number), clearSchedule: true });
     expect(order).toEqual(['resize', 'update']);
+  });
+
+  it('改隊數後 update 失敗：再按儲存不再確認、不再清空，只重送 update（三方審 F3）', async () => {
+    const resize = vi.fn(async (input: { dvId: string; maxTeams: number }) => ({ dvId: input.dvId, maxTeams: input.maxTeams, cleared: 28 }));
+    const update = vi.fn()
+      .mockRejectedValueOnce(new CpCallError('STATUS_NOT_EDITABLE', {}))
+      .mockResolvedValueOnce({ cid: CID });
+    draw(editEnv({ resizeDivision: resize as CpActions['resizeDivision'], update: update as CpActions['update'] }), NewCompetitionPage);
+    await bumpAndSave();
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: '清空並改隊數' }));
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
+    expect(resize).toHaveBeenCalledTimes(1);
+    const save = await waitFor(() => {
+      const node = [...document.querySelectorAll('.cph-split button')].find((n) => n.textContent === '儲存變更');
+      if (!node || (node as HTMLButtonElement).disabled) throw new Error('no save');
+      return node as HTMLButtonElement;
+    });
+    fireEvent.click(save);
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(resize).toHaveBeenCalledTimes(1);
   });
 
   it('確認框按取消：什麼都不送，留在原頁', async () => {

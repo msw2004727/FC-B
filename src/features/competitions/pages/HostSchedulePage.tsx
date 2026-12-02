@@ -61,6 +61,12 @@ type PreviewCard =
 /** 午休下拉：10:00～15:00，每 30 分（sched-v2 設計，站長 11-30 看過）。 */
 const BREAK_TIMES = Array.from({ length: 11 }, (_, i) => `${String(10 + Math.floor(i / 2)).padStart(2, '0')}:${i % 2 ? '30' : '00'}`);
 
+/** 午休下拉選項；目前值不在刻度上（上次存的）就一起列出。 */
+function breakOptions(current: string): Array<{ value: string; label: string }> {
+  const list = BREAK_TIMES.includes(current) ? BREAK_TIMES : [...BREAK_TIMES, current].sort();
+  return list.map((t) => ({ value: t, label: t }));
+}
+
 function hhmm(ms: number): string {
   const t = taipeiParts(ms);
   return `${String(t.hour).padStart(2, '0')}:${String(t.minute).padStart(2, '0')}`;
@@ -284,6 +290,15 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
   const [breakFrom, setBreakFrom] = useState('12:00');
   const [breakTo, setBreakTo] = useState('13:00');
   const [dvId, setDvId] = useState(divisions[0]?.dvId ?? '');
+  // 三方審 F2（sched-v2 §3.1「下次進頁帶入預設」）：切到某組時，帶入那組上次產生時存的午休；沒存就關閉、回到 12:00～13:00。
+  useEffect(() => {
+    const saved = divisions.find((division) => division.dvId === dvId)?.schedBreak ?? null;
+    setBreakOn(saved != null);
+    setBreakFrom(saved?.start ?? '12:00');
+    setBreakTo(saved?.end ?? '13:00');
+    // 只在換組時帶入；同一組重讀組別（refreshState）不蓋掉主辦正在改的值
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dvId]);
   const [held, setHeld] = useState<HeldPreview | null>(null);
   const [preview, setPreview] = useState<PreviewCard | null>(null);
   const [formError, setFormError] = useState<{ reason: string; params?: Record<string, unknown> } | null>(null);
@@ -604,8 +619,12 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
       const res = await env.actions.swapSlots({ cid, dvId: division.dvId, slotA: a.sl, slotB: b.sl, version: division.schedVersion ?? 0 });
       const swapSide = (side: SummaryEntry['h']): SummaryEntry['h'] => {
         if (side.sl !== a.sl && side.sl !== b.sl) return side;
-        const src = (summary ?? []).flatMap((row) => [row.h, row.a]).find((x) => x.sl === (side.sl === a.sl ? b.sl : a.sl) && x.id);
-        return src ? { ...side, id: src.id, n: src.n, ...(src.l ? { l: src.l } : {}) } : side;
+        // 三方審 F1：只在本組的摘要找來源隊伍（別組也有同號籤位）；隊徽照來源覆寫，來源沒有就拿掉
+        const src = (summary ?? []).filter((row) => row.dv === division.dvId).flatMap((row) => [row.h, row.a])
+          .find((x) => x.sl === (side.sl === a.sl ? b.sl : a.sl) && x.id);
+        if (!src) return side;
+        const { l: _l, ...rest } = side;
+        return { ...rest, id: src.id, n: src.n, ...(src.l ? { l: src.l } : {}) };
       };
       setSummary((rows) => (rows ? rows.map((row) => (row.dv === division.dvId ? { ...row, h: swapSide(row.h), a: swapSide(row.a) } : row)) : rows));
       const nextDraw = [...(division.drawSlots ?? [])];
@@ -719,7 +738,7 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
         onManage={() => route(`/competitions/${cid}/matches`)}
       />
       {slotRows.length > 1 && current ? (
-        <SlotTable ct={ct} rows={slotRows} busy={busy} onSwap={(a, b) => swapSlots(current, a, b)} />
+        <SlotTable key={dvId} ct={ct} rows={slotRows} busy={busy} onSwap={(a, b) => swapSlots(current, a, b)} />
       ) : null}
       <CpCard>
         <div class="cps-fields">
@@ -795,8 +814,8 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
           <Switch class="cph-switch" label={ct('schedBreak')} checked={breakOn} disabled={busy} onCheckedChange={(on) => { setBreakOn(on); clearHeld(); }} />
           {breakOn ? (
             <div class="cps-grid2">
-              <Select label={ct('schedBreakFrom')} value={breakFrom} disabled={busy} onValueChange={(value) => { setBreakFrom(value); clearHeld(); }} options={BREAK_TIMES.map((t) => ({ value: t, label: t }))} />
-              <Select label={ct('schedBreakTo')} value={breakTo} disabled={busy} onValueChange={(value) => { setBreakTo(value); clearHeld(); }} options={BREAK_TIMES.map((t) => ({ value: t, label: t }))} />
+              <Select label={ct('schedBreakFrom')} value={breakFrom} disabled={busy} onValueChange={(value) => { setBreakFrom(value); clearHeld(); }} options={breakOptions(breakFrom)} />
+              <Select label={ct('schedBreakTo')} value={breakTo} disabled={busy} onValueChange={(value) => { setBreakTo(value); clearHeld(); }} options={breakOptions(breakTo)} />
             </div>
           ) : null}
         </div>

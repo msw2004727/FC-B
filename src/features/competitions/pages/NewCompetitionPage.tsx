@@ -336,6 +336,8 @@ function WizardView({ env, edit }: { env: CpInjectedEnv; edit?: EditSource }): J
   const [busy, setBusy] = useState(false);
   // 同步鎖：連按兩下時第二下可能比按鈕停用的重畫早到（busy 還是舊值），建立／發布只送一次。
   const inFlight = useRef(false);
+  // 三方審 F3：這一頁已 resize 成功的組 dvId→隊數
+  const resizedDone = useRef(new Map<string, number>());
   const waitStage = useWaitStage(busy);
   const [mapIndex, setMapIndex] = useState<number | null>(null);
   // 封面上傳中：第 1 步「下一步」先擋（建立時一定要有完整網址組或完全不帶）。
@@ -512,9 +514,11 @@ function WizardView({ env, edit }: { env: CpInjectedEnv; edit?: EditSource }): J
       return;
     }
     // 籤位模型 S3（設計書 §3.5）：已排賽程的組改了報隊上限，要先清空這組賽程；送出前逐組確認。
+    // 三方審 F3：同一頁已經 resize 成功的組（例如上一次儲存在 update 失敗），重送時略過，不再確認、不再清空。
     const resized = form.divisions.flatMap((division) => {
       const before = edit.divisions.find((row) => row.dvId === division.dvId);
       return before && division.dvId && divisionScheduled(edit, division.dvId) && before.maxTeams !== division.maxTeams
+        && resizedDone.current.get(division.dvId) !== division.maxTeams
         ? [{ dvId: division.dvId, name: division.name.trim() || before.name, n: before.scheduledMatches ?? 0, maxTeams: division.maxTeams }]
         : [];
     });
@@ -536,6 +540,7 @@ function WizardView({ env, edit }: { env: CpInjectedEnv; edit?: EditSource }): J
     try {
       for (const row of resized) {
         await env.actions.resizeDivision({ cid: edit.cid, dvId: row.dvId, maxTeams: row.maxTeams, clearSchedule: true });
+        resizedDone.current.set(row.dvId, row.maxTeams);
       }
       if (input) await env.actions.update(input);
       saved = true;
