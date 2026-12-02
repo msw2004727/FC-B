@@ -10,6 +10,7 @@ import zh from './locales/zh-TW.json';
 import ProfilePage from './pages/ProfilePage';
 import PublicProfilePage from './pages/PublicProfilePage';
 import QrPage from './pages/QrPage';
+import { clearOwnProfileMemory } from './data/own-profile-memory';
 import { manifest } from './index';
 import { loadUserProfile, loadOwnUserProfile, type UserProfile } from './data/profile-model';
 import { loadRelatedActivities, type RelatedActivities } from './data/related-activities';
@@ -27,6 +28,9 @@ import {
 } from './data/profile-writes';
 import { useViewer, type ViewerView } from './data/viewer';
 import { useUserRoles } from '@/data/user-roles';
+
+// 「我的」頁記憶體快取是模組層狀態：每個測試從空的開始。
+beforeEach(() => clearOwnProfileMemory());
 
 // 這組測試驗證「顯示經驗值」時的畫面；新版預設關閉（src/core/exp-display.ts），關閉時的行為另有測試。
 vi.mock('@/core/exp-display', () => ({ SHOW_EXP: true }));
@@ -865,7 +869,8 @@ describe('我的個人頁（A 版結構）', () => {
       vi.mocked(loadRelatedActivities).mockResolvedValue({ registered: [], hosted: [], counts: { registered: 0, hosted: 0 } });
       render(<ProfilePage />);
       expect(await screen.findByText('王小明')).toBeTruthy();
-      expect(quickBtn('line').querySelector('.profile-quick-dot')).toBeNull();
+      // 同一次使用再進來會先畫記憶體裡上次的值（已綁定），伺服器值到後才換成未綁定（2026-12-03 記憶體快取）。
+      await waitFor(() => expect(quickBtn('line').querySelector('.profile-quick-dot')).toBeNull());
       expect(quickBtn('line').getAttribute('aria-label')).toBe('LINE 推播，未綁定');
       await waitFor(() => expect(quickBtn('reg').getAttribute('aria-label')).toBe('我的報名，0 筆'));
       expect(quickBtn('reg').querySelector('.profile-quick-badge')).toBeNull();

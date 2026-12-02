@@ -83,6 +83,10 @@ vi.mock('../components/legacy/LegacyActivityRecordsCard', () => ({
 
 import { _setDictLoaderForTest, setLocale } from '@/i18n/i18n';
 import ProfilePage from './ProfilePage';
+import { clearOwnProfileMemory } from '../data/own-profile-memory';
+
+// 「我的」頁記憶體快取是模組層狀態：每個測試從空的開始。
+beforeEach(() => clearOwnProfileMemory());
 
 interface FakeProfile {
   uid: string;

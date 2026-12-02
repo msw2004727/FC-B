@@ -38,6 +38,7 @@ import { loadViewerRegistrationsFresh } from '@/features/events/data/viewer-regi
 
 import { useViewer } from '../../data/viewer';
 import type { UserProfile } from '../../data/profile-model';
+import { peekOwn, rememberOwn } from '../../data/own-profile-memory';
 import {
   loadRelatedActivities,
   loadRelatedActivitiesFromCache,
@@ -391,8 +392,17 @@ export function useRelatedActivitiesData(
 
   // PROFILE-SPEED：伺服器還在讀時先用快取畫上次的報名／主辦。
   // reloadCount>0 後（使用者剛報名／取消）一律不用快取；同一 uid 只讀一次。
-  const [cache, setCache] = useState<{ uid: string; data: RelatedActivities } | null>(null);
-  const cacheReadRef = useRef<string | null>(null);
+  // 同一次使用再進來：記憶體裡上次的伺服器結果直接墊上（不受 cacheAllowed 限制，它本來就是伺服器值），也不再讀本機快取；伺服器仍照讀。
+  const [cache, setCache] = useState<{ uid: string; data: RelatedActivities } | null>(() => {
+    const mem = peekOwn(uid, 'related');
+    return mem ? { uid, data: mem.value } : null;
+  });
+  const cacheReadRef = useRef<string | null>(cache ? uid : null);
+  // 伺服器結果寫進記憶體（只寫擁有者本人的，見 own-profile-memory）。
+  const serverData = serverState.status === 'ready' ? serverState.data : null;
+  useEffect(() => {
+    if (uid && serverData) rememberOwn(uid, 'related', serverData);
+  }, [uid, serverData]);
   useEffect(() => {
     if (!cacheAllowed || reloadCount !== 0 || serverState.status !== 'loading') return undefined;
     if (!uid || cacheReadRef.current === uid) return undefined;
