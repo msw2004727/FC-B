@@ -79,6 +79,16 @@ export interface CompetitionsRepo {
   listEntryPrivate(cid: string, teamId: string | null): Promise<EntryPrivateDoc[]>;
   /** uid 為 null：不帶篩選，最多 100。有值則 where uid。 */
   listRosterPrivate(cid: string, uid: string | null): Promise<RosterPrivateDoc[]>;
+  /**
+   * 教練管理自己報的隊（俱樂部小組）：單筆 entryPrivate。Rules：主辦、代表、或報這隊且仍是鏡像教練的人可讀；
+   * 被拒（permission-denied）或不存在回 null。省略＝不支援（測試與 harness）。
+   */
+  getEntryPrivate?(cid: string, enId: string): Promise<EntryPrivateDoc | null>;
+  /**
+   * 我以教練身分報的隊（第二段 §2.4）：where teamId ==、registeredByUid == 本人、regRole == 'coach'，limit 100。
+   * 三個條件缺一 Rules 會拒絕列表查詢。省略＝不支援。
+   */
+  listCoachEntryPrivate?(cid: string, teamId: string, uid: string): Promise<EntryPrivateDoc[]>;
   getStaff(cid: string, uid: string): Promise<StaffDoc | null>;
   /** 人員清單。staff 子集合最多 100。保留記分角色與場次。 */
   listStaff(cid: string): Promise<StaffAssignment[]>;
@@ -354,6 +364,7 @@ function entryFromDoc(id: string, raw: Record<string, unknown>): EntryDoc | null
   const status = oneOf(raw.status, ENTRY_STATUSES);
   if (!dvId || !teamId || !name || !status) return null;
   const subgroupName = typeof raw.subgroupId === 'string' ? str(raw.subgroupName)?.trim() : '';
+  const regRole = oneOf(raw.regRole, ['rep', 'coach'] as const);
   return {
     id,
     dvId,
@@ -364,6 +375,7 @@ function entryFromDoc(id: string, raw: Record<string, unknown>): EntryDoc | null
     rosterConfirmed: bool(raw.rosterConfirmed) ?? false,
     teamLogo: teamLogoOf(raw.teamLogo),
     ...(subgroupName ? { subgroupName } : {}),
+    ...(regRole ? { regRole } : {}),
   };
 }
 
@@ -386,6 +398,8 @@ function entryPrivateFromDoc(id: string, raw: Record<string, unknown>): EntryPri
     contactPhone: str(raw.contactPhone),
     paymentStatus,
     reviewNote: str(raw.reviewNote),
+    ...(str(raw.registeredByUid) ? { registeredByUid: str(raw.registeredByUid) as string } : {}),
+    ...(oneOf(raw.regRole, ['rep', 'coach'] as const) ? { regRole: oneOf(raw.regRole, ['rep', 'coach'] as const) as 'rep' | 'coach' } : {}),
   };
 }
 
@@ -962,6 +976,34 @@ export function createCompetitionsRepo(deps: CpRepoDeps): CompetitionsRepo {
       if (teamId != null) clauses.push(sdk.where('teamId', '==', teamId));
       clauses.push(sdk.limit(CP_READ_LIMIT.private));
       const snap = await sdk.getDocs(sdk.query(sdk.collection(db, `competitions/${cid}/entryPrivate`), ...clauses));
+      return snap.docs
+        .map((doc) => entryPrivateFromDoc(doc.id, doc.data() ?? {}))
+        .filter((doc): doc is EntryPrivateDoc => doc != null);
+    },
+
+    async getEntryPrivate(cid, enId) {
+      if (!isSafeId(cid) || !isSafeId(enId)) return null;
+      const { db, sdk } = await ready();
+      try {
+        const snap = await sdk.getDoc(sdk.doc(db, `competitions/${cid}/entryPrivate/${enId}`));
+        if (!snap.exists()) return null;
+        return entryPrivateFromDoc(snap.id, snap.data() ?? {});
+      } catch (err) {
+        if (err && typeof err === 'object' && (err as { code?: unknown }).code === 'permission-denied') return null;
+        throw err;
+      }
+    },
+
+    async listCoachEntryPrivate(cid, teamId, uid) {
+      if (!isSafeId(cid) || !isSafeId(teamId) || !isSafeId(uid)) return [];
+      const { db, sdk } = await ready();
+      const snap = await sdk.getDocs(sdk.query(
+        sdk.collection(db, `competitions/${cid}/entryPrivate`),
+        sdk.where('teamId', '==', teamId),
+        sdk.where('registeredByUid', '==', uid),
+        sdk.where('regRole', '==', 'coach'),
+        sdk.limit(CP_READ_LIMIT.private),
+      ));
       return snap.docs
         .map((doc) => entryPrivateFromDoc(doc.id, doc.data() ?? {}))
         .filter((doc): doc is EntryPrivateDoc => doc != null);

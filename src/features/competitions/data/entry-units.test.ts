@@ -21,6 +21,7 @@ vi.mock('@/features/clubs/data/subgroups', () => ({
   loadTeamSubgroups: (id: string) => h.subgroups(id),
 }));
 
+import sharedVectors from './__fixtures__/subgroup-team-name-vectors.json';
 import {
   collectCoachClubs,
   liveEntryUnits,
@@ -72,13 +73,25 @@ describe('subgroupEntryName（與後端同組法，顧問 §3.1197）', () => {
       expect(subgroupEntryName('雷霆 FC', a)).not.toBe(subgroupEntryName('雷霆 FC', b));
     }
   });
-  it('唯一性（性質）：同一俱樂部、不同小組名，隊名一定不同；俱樂部名含「…」也一樣', () => {
+  it('唯一性（性質，小組名 ≤ 27 碼點）：同一俱樂部、不同小組名，隊名一定不同；俱樂部名含「…」也一樣', () => {
     const clubs = ['甲甲甲甲甲甲甲甲… 乙', '雷霆…FC', '……', '臺北市立大安森林公園週末足球同好俱樂部聯', '雷霆 FC', '', 'A…'.repeat(10)];
     const groups = ['丙'.repeat(18), `乙 ${'丙'.repeat(18)}`, 'A 隊', 'B 隊', '… A', `… ${'丙'.repeat(18)}`, '一'.repeat(20), `${'一'.repeat(19)}二`, '乙'];
     for (const club of clubs) {
       const names = groups.map((sg) => subgroupEntryName(club, sg));
       expect(new Set(names).size, club).toBe(groups.length);
     }
+  });
+});
+
+// 第二段後端共用向量（FC functions-cp/test/fixtures/subgroup-team-name-vectors.json，來源 commit a70043944，原樣複製）：
+// 後端 composeSubgroupTeamName 與前端 subgroupEntryName 對這 15 筆必須一字不差。
+describe('與第二段後端共用的隊名向量（a70043944）', () => {
+  it('共 15 筆、上限 30', () => {
+    expect(sharedVectors.vectors).toHaveLength(15);
+    expect(sharedVectors.max).toBe(30);
+  });
+  it.each(sharedVectors.vectors.map((v) => [v.name, v.club, v.subgroup, v.expected] as const))('%s', (_name, club, sg, expected) => {
+    expect(subgroupEntryName(club, sg)).toBe(expected);
   });
 });
 

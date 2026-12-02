@@ -34,7 +34,8 @@ export function EntryNameParts({ name, subgroupName }: { name: string; subgroupN
   return (
     <span style={WRAP}>
       <em style={headStyle(parts.head)} data-entry-head>{parts.head}</em>
-      <span style={TAIL} data-entry-tail>{parts.tail}</span>
+      {/* 小組段也用 em：字重與俱樂部段一致（組別卡的 em 是粗體）。 */}
+      <em style={TAIL} data-entry-tail>{parts.tail}</em>
     </span>
   );
 }

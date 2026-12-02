@@ -288,6 +288,8 @@
   "submit": "送出",
   "addSubmit": "新增",
   "contact": "聯絡人",
+  "contactCard": "聯絡資料",
+  "contactPhone": "電話",
   "rosterPeople": "名單人數",
   "paid": "已繳費",
   "unpaid": "未繳費",
@@ -732,7 +734,8 @@
     "NOT_CLUB_STAFF": "只有俱樂部經理、領隊或教練可以用小組報名",
     "SUBGROUP_REMOVED": "這個小組已刪除，請洽俱樂部經理或領隊代為登錄",
     "NOT_ENTRY_MANAGER": "只有俱樂部代表或報這隊的教練可以做這個操作",
-    "MAIN_DB_UNAVAILABLE": "暫時無法確認俱樂部資料，請稍後再試"
+    "MAIN_DB_UNAVAILABLE": "暫時無法確認俱樂部資料，請稍後再試",
+    "ENTRY_SCAN_LIMIT": "報名資料異常，請洽主辦"
   },
   "cover": "封面圖",
   "coverUpload": "上傳封面",

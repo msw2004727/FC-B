@@ -22,6 +22,8 @@ import { CpError, CpLoadFailed, errorOf, loadFailOf, reasonText, RosterBlocked }
 import { DateField, POSITION_TEXT_MAX, PositionField } from '../ui/fields';
 import { CpCard, CpFrame, CpI18nPending } from '../ui/shell';
 import { StatusTag } from '../ui/status-tag';
+import { useCoachManager } from '../coach-manage';
+import { liveEntryUnits } from '../data/entry-units';
 
 async function loadHead(env: CpInjectedEnv, cid: string): Promise<CpBundle> {
   const [competition, divisions, entries] = await Promise.all([
@@ -75,6 +77,8 @@ function AddView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId: st
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cid, env.bundle]);
 
+  // 教練代填自己報的隊（後端 addRosterByRep 的 canManageEntry）；hook 在提早 return 之前叫。
+  const coach = useCoachManager(env, cid, bundle?.entries.find((row) => row.id === enId));
   if (!cpDict.ct) return <CpI18nPending failed={cpDict.failed} retry={cpDict.retry} />;
 
   const entry = bundle?.entries.find((row) => row.id === enId) ?? null;
@@ -156,11 +160,11 @@ function AddView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId: st
   }
 
   // 代表清單還沒回來時，空陣列不代表「不是代表」（一致性盤點 #21，與登錄頁同一條）。
-  if (env.actor.repClubsPending === true) return <div class="cps-root"><PageSpinner /></div>;
+  if (env.actor.repClubsPending === true || coach.pending) return <div class="cps-root"><PageSpinner /></div>;
   const block = rosterFormBlock({
     kind: 'rep',
     isMember: env.actor.memberClubIds.includes(entry?.teamId ?? ''),
-    isRep: env.actor.repClubs.some((club) => club.id === entry?.teamId),
+    isRep: env.actor.repClubs.some((club) => club.id === entry?.teamId) || coach.mine,
     status: entry?.status ?? null,
     locked: competition.rostersLockedAt != null,
     started: now >= competition.firstMatchAt,
@@ -215,7 +219,7 @@ export default function AddRosterPage(): JSX.Element {
   if (injected) return <AddView env={injected} cid={cid} enId={enId} />;
   return (
     <LiveBoundary>
-      {(actor, repo) => <AddView env={{ actor, repo, actions: liveCpActions }} cid={cid} enId={enId} />}
+      {(actor, repo) => <AddView env={{ actor, repo, actions: liveCpActions, entryUnits: liveEntryUnits }} cid={cid} enId={enId} />}
     </LiveBoundary>
   );
 }

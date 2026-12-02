@@ -884,3 +884,29 @@ describe('第 3 步讀取', () => {
     expect(src).not.toContain('onSnapshot');
   });
 });
+
+describe('教練管理自己報的隊：私密讀取（第二段 §2.4）', () => {
+  it('listCoachEntryPrivate 三個等值條件＋limit 100；解析 registeredByUid／regRole', async () => {
+    const { repo, cols, queries } = harness();
+    cols.set('competitions/cid_1/entryPrivate', [
+      { id: 'en_1', data: { teamId: 'team_1', paymentStatus: 'none', registeredByUid: 'u_c', regRole: 'coach', contactName: '陳' } },
+    ]);
+    const rows = await repo.listCoachEntryPrivate!('cid_1', 'team_1', 'u_c');
+    expect(queries[0]?.clauses).toEqual([
+      { kind: 'where', field: 'teamId', op: '==', value: 'team_1' },
+      { kind: 'where', field: 'registeredByUid', op: '==', value: 'u_c' },
+      { kind: 'where', field: 'regRole', op: '==', value: 'coach' },
+      { kind: 'limit', n: CP_READ_LIMIT.private },
+    ]);
+    expect(rows[0]).toMatchObject({ id: 'en_1', registeredByUid: 'u_c', regRole: 'coach', contactName: '陳' });
+  });
+
+  it('getEntryPrivate 單筆 get；不存在回 null；壞 id 不讀', async () => {
+    const { repo, docs, gets } = harness();
+    docs.set('competitions/cid_1/entryPrivate/en_1', { teamId: 'team_1', paymentStatus: 'none', registeredByUid: 'u_c', regRole: 'coach' });
+    expect(await repo.getEntryPrivate!('cid_1', 'en_1')).toMatchObject({ id: 'en_1', registeredByUid: 'u_c', regRole: 'coach' });
+    expect(await repo.getEntryPrivate!('cid_1', 'en_x')).toBeNull();
+    expect(await repo.getEntryPrivate!('cid_1', 'a/b')).toBeNull();
+    expect(gets).toEqual(['competitions/cid_1/entryPrivate/en_1', 'competitions/cid_1/entryPrivate/en_x']);
+  });
+});

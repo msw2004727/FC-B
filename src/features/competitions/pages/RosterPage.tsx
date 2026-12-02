@@ -31,6 +31,8 @@ import { toast } from '@/ui/Toast';
 import { appConfirm } from '@/ui/AppConfirm';
 import { TeamCrest } from '../ui/TeamCrest';
 import { EntryTitle } from '../ui/entry-name';
+import { useCoachManager } from '../coach-manage';
+import { liveEntryUnits } from '../data/entry-units';
 
 /** 我在這場賽事的名單列 id。讀不到（沒登入、沒文件、讀取失敗）就當空：只是不顯示退出鍵，名單照常顯示。 */
 async function loadMyPlIds(env: CpInjectedEnv, cid: string): Promise<string[]> {
@@ -159,6 +161,8 @@ function RosterView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId:
   // 成員雙鍵（顧問 §3.846）：hook 要在提早 return 之前叫。
   const entryTeamId = bundle?.entries.find((row) => row.id === enId)?.teamId ?? '';
   const clubKeys = useClubMemberKeys(env.actor, entryTeamId, env.clubKeys);
+  // 教練管理自己報的隊（顧問 §3.1199）：hook 也要在提早 return 之前叫。總開關關閉時一筆都不讀。
+  const coach = useCoachManager(env, cid, bundle?.entries.find((row) => row.id === enId));
 
   useEffect(() => {
     if (env.bundle) return;
@@ -229,7 +233,9 @@ function RosterView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId:
   // 成員改用雙鍵換算（顧問 §3.846）：換算中先不出「登錄名單」，換算完再出（不閃錯誤）；代表不必等換算。
   // !pending 目前是保險：換算中 hook 只回 [teamId] 且成員清單不含它，結果本來就是 false；防日後 hook 改成換算中回部分鍵（Opus 審）。
   const isMember = !clubKeys.pending && isClubMemberByKeys(env.actor.memberClubIds, entry.teamId, clubKeys.keys);
-  const canSelfJoin = isRep || isMember;
+  // 能管理這一隊的人＝代表，或報這隊的教練（後端 canManageEntry；前端另要求總開關與主站教練身分，只會比後端嚴）。
+  const canManage = isRep || coach.mine;
+  const canSelfJoin = canManage || isMember;
   const min = division.rosterMin;
   const max = division.rosterMax;
   const short = players.length < min;
@@ -238,10 +244,10 @@ function RosterView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId:
   // 新增與登錄（addRosterByRep／joinRoster）也走 assertRosterPhase：延期、下架、結束時一併不顯示（DeepSeek 初審 P2）。
   const open = rosterPhaseOpen(competition, now);
   const activeEntry = entry.status === 'pending' || entry.status === 'approved';
-  const canEdit = isRep && open;
-  const canWithdraw = isRep && open && activeEntry;
+  const canEdit = canManage && open;
+  const canWithdraw = canManage && open && activeEntry;
   // 報隊狀態不加條件：flows.test 鎖住「代表任何狀態都有代填入口」（既有設計；後端被拒時回 ENTRY_STATE，另案回報）。
-  const canAdd = isRep && open;
+  const canAdd = canManage && open;
   const myPlIds = bundle?.myPlIds ?? [];
   const isMine = (player: RosterPublicDoc): boolean => myPlIds.includes(player.id);
   // 本人退出（leaveRoster）同樣走 assertRosterPhase：用 rosterPhaseOpen，延期、下架、結束時也不顯示（整合 po-host×CP-PO-08，顧問 §3.852）。
@@ -408,6 +414,16 @@ function RosterView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId:
         {locked ? <p class="cps-note cp3-roster-note">{ct('rosterLocked')}</p> : null}
         {error ? <CpError reason={error.reason} params={error.params} /> : null}
       </CpCard>
+      {coach.mine && (coach.priv?.contactName || coach.priv?.contactPhone) ? (
+        // 教練讀自己報的隊的聯絡資料（entryPrivate，Rules isCoachRegistrant）。沿用「目前人數」那列的 .cps-kv。
+        <CpCard>
+          <div data-coach-contact>
+            <h2 class="cps-h">{ct('contactCard')}</h2>
+            {coach.priv?.contactName ? <div class="cps-kv"><span>{ct('contact')}</span><span>{coach.priv.contactName}</span></div> : null}
+            {coach.priv?.contactPhone ? <div class="cps-kv"><span>{ct('contactPhone')}</span><span>{coach.priv.contactPhone}</span></div> : null}
+          </div>
+        </CpCard>
+      ) : null}
       <CpCard class="cp3-roster-list">
         <div class="cp3-roster-list__h">
           <h2 class="cps-h">{ct('players')}</h2>
@@ -500,7 +516,7 @@ export default function RosterPage(): JSX.Element {
   return (
     <LiveBoundary>
       {(actor, repo) => (
-        <RosterView env={{ actor, repo, actions: liveCpActions, route: { cid, enId }, clubKeys: loadClubMemberKeys, myRosterProfile: loadMyRosterProfile }} cid={cid} enId={enId} />
+        <RosterView env={{ actor, repo, actions: liveCpActions, route: { cid, enId }, clubKeys: loadClubMemberKeys, myRosterProfile: loadMyRosterProfile, entryUnits: liveEntryUnits }} cid={cid} enId={enId} />
       )}
     </LiveBoundary>
   );

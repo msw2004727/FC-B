@@ -58,7 +58,7 @@ describe('registerEntry 送出欄位（第二段契約 §2.1）', () => {
   });
 
   it('第二段新增與沿用的錯誤碼：七語檔都有 reason.<CODE> 文案（Opus 審 P3-5）', () => {
-    const codes = ['SUBGROUP_NOT_FOUND', 'NOT_SUBGROUP_MEMBER', 'NOT_CLUB_STAFF', 'SUBGROUP_REMOVED', 'NOT_ENTRY_MANAGER', 'MAIN_DB_UNAVAILABLE', 'CLUB_SYNC_PENDING', 'NOT_CLUB_REP'];
+    const codes = ['SUBGROUP_NOT_FOUND', 'NOT_SUBGROUP_MEMBER', 'NOT_CLUB_STAFF', 'SUBGROUP_REMOVED', 'NOT_ENTRY_MANAGER', 'MAIN_DB_UNAVAILABLE', 'ENTRY_SCAN_LIMIT', 'CLUB_SYNC_PENDING', 'NOT_CLUB_REP'];
     for (const locale of ['zh-TW', 'zh-CN', 'en', 'ja', 'vi', 'th', 'ko']) {
       const dict = JSON.parse(readFileSync(resolve(__dirname, `../locales-lazy/${locale}.json`), 'utf8')) as { reason: Record<string, unknown> };
       for (const code of codes) {

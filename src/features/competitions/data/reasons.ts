@@ -168,6 +168,8 @@ export const CP_REASON_CODES = [
   'SUBGROUP_REMOVED',
   'NOT_ENTRY_MANAGER',
   'MAIN_DB_UNAVAILABLE',
+  // 第二段：俱樂部報名的重複檢查保底查詢超量（resource-exhausted）。
+  'ENTRY_SCAN_LIMIT',
 ] as const;
 
 export type CpReasonCode = (typeof CP_REASON_CODES)[number];

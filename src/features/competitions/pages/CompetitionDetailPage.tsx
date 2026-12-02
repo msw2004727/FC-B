@@ -27,6 +27,7 @@ import { cpSignIn } from '../sign-in';
 import { buildReportInput } from '../payload';
 import { COACH_SUBGROUP_ENTRY_ENABLED, liveEntryUnits } from '../data/entry-units';
 import { RegisterSheet } from '../ui/register-sheet';
+import { pickCoachEntries } from '../coach-manage';
 import { EntryNameParts } from '../ui/entry-name';
 import { competitionPhase, type CompetitionPhase } from '../data/present';
 import { detailHero, nextUp } from '../data/schedule-present';
@@ -294,16 +295,33 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
 
   async function reloadMine(shouldApply: () => boolean = () => true): Promise<void> {
     const ids = clubs.map((club) => club.id);
-    if (env.bundle || !env.actor.uid || ids.length === 0 || !recruitNow) {
+    const uid = env.actor.uid;
+    if (env.bundle || !uid || !recruitNow) {
       if (shouldApply()) setMyEntries([]);
       return;
     }
     try {
-      const rows = await env.repo.listEntriesByTeams(cid, ids);
-      if (shouldApply()) setMyEntries(rows);
+      const [repRows, coachRows] = await Promise.all([
+        ids.length > 0 ? env.repo.listEntriesByTeams(cid, ids) : Promise.resolve([] as EntryDoc[]),
+        loadCoachEntries(uid),
+      ]);
+      if (shouldApply()) setMyEntries([...repRows, ...coachRows.filter((row) => !repRows.some((r) => r.id === row.id))]);
     } catch {
       if (shouldApply()) setMyEntries([]);
     }
+  }
+
+  /**
+   * 我以教練身分報的隊（顧問 §3.1199）：總開關開啟、有教練俱樂部（已扣掉代表俱樂部）時才查。
+   * 每個教練俱樂部 1 次 entryPrivate 列表（teamId＋registeredByUid＋regRole＝coach，§2.4），再用 listEntriesByTeams 拿公開報隊、只留自己報的。
+   */
+  async function loadCoachEntries(uid: string): Promise<EntryDoc[]> {
+    const list = env.repo.listCoachEntryPrivate?.bind(env.repo);
+    const teamIds = coachClubs.map((club) => club.id);
+    if (!COACH_SUBGROUP_ENTRY_ENABLED || !list || teamIds.length === 0) return [];
+    const privs = (await Promise.all(teamIds.map((teamId) => list(cid, teamId, uid)))).flat();
+    if (!privs.some((p) => p.registeredByUid === uid && p.regRole === 'coach')) return [];
+    return pickCoachEntries(privs, await env.repo.listEntriesByTeams(cid, teamIds), uid);
   }
 
   // 教練俱樂部只在報名期間、已登入、正式頁（有注入 entryUnits）才查；同一個 uid 只查一次。
@@ -334,6 +352,7 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
   const coachClubs = COACH_SUBGROUP_ENTRY_ENABLED && coachLoaded?.uid === viewerUid
     ? coachLoaded.clubs.filter((row) => !clubs.some((club) => club.id === row.id))
     : [];
+  const coachClubKey = coachClubs.map((club) => club.id).join(' ');
 
   useEffect(() => () => {
     mounted.current = false;
@@ -351,7 +370,7 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cid, env.actor.uid, env.bundle, mineClubKey, recruitNow]);
+  }, [cid, env.actor.uid, env.bundle, mineClubKey, coachClubKey, recruitNow]);
 
   // 只在換賽事時清全部賽程快取。首次掛載不清：effect 晚於第一次繪製，
   // 使用者若在那之前就按展開，剛讀到的全集會被清掉、展開後一片空白（截圖驗收抓到）。

@@ -185,6 +185,8 @@ export interface EntryDoc {
   teamLogo: string | null;
   /** 小組隊的小組名快照（俱樂部小組第二段 §3.1）。俱樂部報名與舊報隊沒有這欄。顯示隊名時小組段不縮。 */
   subgroupName?: string;
+  /** 誰報的（第二段 §3.1）：'rep' 代表、'coach' 教練。舊報隊沒有這欄＝代表報的。公開文件不放 uid。 */
+  regRole?: 'rep' | 'coach';
 }
 
 export interface EntryPrivateDoc {
@@ -194,6 +196,9 @@ export interface EntryPrivateDoc {
   contactPhone: string | null;
   paymentStatus: PaymentStatus;
   reviewNote: string | null;
+  /** 報隊者 uid 與身分（教練管理自己報的隊用；有值才帶）。只在前端比對是不是自己，畫面不顯示。 */
+  registeredByUid?: string;
+  regRole?: 'rep' | 'coach';
 }
 
 /** 公開名單投影：displayName、number、position、positionText、isMinor。 */

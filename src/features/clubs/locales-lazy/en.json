@@ -17,6 +17,7 @@
     "save": "Save",
     "deleteConfirm": "Delete \"{name}\"?",
     "deleteNote": "Competition entries made with this group stay, but only the manager or leaders can add players to them afterwards.",
+    "deleteNoteCoach": "Competition entries made with this group stay, but only the manager, leaders or the coach who entered them can add players afterwards.",
     "tagBtn": "Set groups",
     "tagTitle": "Groups: {name}",
     "tagTitleSelf": "Groups: {name} (you)",

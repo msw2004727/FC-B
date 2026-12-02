@@ -10,11 +10,8 @@ import { on } from '@/core/events';
 import { peekViewerTeamScan } from '@/features/profile/data/viewer-team-scan';
 import type { CpClub } from '../access';
 
-/**
- * 教練以小組報名的總開關（顧問 §3.1199 裁定 C）：第三段先只開放代表；教練管理自己報的隊的畫面做完後，改成 true 就開放。
- * 關閉時詳情頁不查教練俱樂部，教練看到的畫面與沒有報名權限的人相同；同時是代表的人照代表處理。
- */
-export const COACH_SUBGROUP_ENTRY_ENABLED = false;
+/** 教練總開關（顧問 §3.1199 裁定 C），定義在 ../coach-entry-flag.ts；這裡轉出，既有呼叫端與測試不變。 */
+export { COACH_SUBGROUP_ENTRY_ENABLED } from '../coach-entry-flag';
 
 /** 報名彈窗用的小組（第一段 TeamSubgroup 的子集）。gen 是世代毫秒，報名時原樣送出。 */
 export interface RegisterSubgroup {
@@ -43,10 +40,12 @@ export const ENTRY_NAME_ELLIPSIS = '…';
  * - 超過 30：保留完整小組名，俱樂部名截到剩餘空間（30 − 小組名 − 空白 − 省略號），去尾空白後接「…」。
  * - 剩餘空間不足 1 個字：只放小組名；小組名本身超過 30 才截小組名。
  * - 最後整串去頭尾空白。
+ * - 唯一性保證範圍：同一俱樂部、小組名不同且都 ≤ 27 碼點時隊名一定不同（28 碼點可能撞上「只放小組名」，≥ 29 本來就可能被截）。
+ *   Rules 規定小組名 ≤ 20 字，正式環境一律成立。
  */
-export function subgroupEntryName(clubName: string, subgroupName: string): string {
+export function subgroupEntryName(clubName: string | null | undefined, subgroupName: string): string {
   // 俱樂部名裡原有的「…」先換成「⋯」（U+22EF），跟截斷補上的省略號分得出來（第二段發現的唯一性漏洞）。
-  const club = Array.from(clubName.trim().replace(/…/g, '⋯') || '隊伍');
+  const club = Array.from((clubName ?? '').trim().replace(/…/g, '⋯') || '隊伍');
   const sg = Array.from(subgroupName);
   if (club.length + 1 + sg.length <= ENTRY_NAME_MAX) return `${club.join('')} ${sg.join('')}`.trim();
   if (sg.length >= ENTRY_NAME_MAX) return sg.slice(0, ENTRY_NAME_MAX).join('').trim();

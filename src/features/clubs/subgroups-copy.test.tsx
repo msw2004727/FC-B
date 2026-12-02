@@ -2,7 +2,10 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { cleanup, render } from '@testing-library/preact';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+const flag = vi.hoisted(() => ({ coach: false }));
+vi.mock('@/features/competitions/coach-entry-flag', () => ({ get COACH_SUBGROUP_ENTRY_ENABLED() { return flag.coach; } }));
 import { makeSubgroupT } from './subgroups-i18n';
 import { TeamSubgroupDeleteConfirm, TeamSubgroupRenameSheet } from './components/legacy/TeamSubgroupSheets';
 
@@ -42,7 +45,7 @@ function dictOf(locale: string): Record<string, string> {
   return Object.fromEntries(Object.entries(raw.subgroups).map(([key, value]) => [`subgroups.${key}`, value]));
 }
 
-afterEach(() => cleanup());
+afterEach(() => { cleanup(); flag.coach = false; });
 
 describe('小組文案補回（七語）', () => {
   it.each(Object.keys(ORIGINAL))('%s：刪除確認與改名提示是第一段原文', (locale) => {
@@ -74,5 +77,18 @@ describe('小組文案補回（七語）', () => {
     (box?.querySelector('.app-confirm-ok') as HTMLButtonElement).click();
     expect(settled).toEqual([true]);
     view.unmount();
+  });
+
+  it('教練總開關開啟：刪除說明換成含「報名的教練」的句子（七語都有）', () => {
+    flag.coach = true;
+    const st = makeSubgroupT(dictOf('zh-TW'));
+    const view = render(<TeamSubgroupDeleteConfirm st={st} name="B 隊" onSettle={() => undefined} />);
+    expect(document.querySelector('#sg-delete-note')?.textContent).toBe('已用這個小組報名的賽事隊伍會保留，但之後只有經理、領隊或報名的教練能登錄名單。');
+    view.unmount();
+    for (const locale of Object.keys(ORIGINAL)) {
+      const d = dictOf(locale);
+      expect(d['subgroups.deleteNoteCoach']?.trim().length, locale).toBeGreaterThan(0);
+      expect(d['subgroups.deleteNoteCoach'], locale).not.toBe(d['subgroups.deleteNote']);
+    }
   });
 });

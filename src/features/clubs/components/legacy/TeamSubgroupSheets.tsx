@@ -4,6 +4,7 @@ import type { JSX } from 'preact';
 import { createPortal } from 'preact/compat';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { pushOverlay } from '@/core/overlay-back';
+import { COACH_SUBGROUP_ENTRY_ENABLED } from '@/features/competitions/coach-entry-flag';
 import { BottomSheet } from '@/ui/BottomSheet';
 import { Button } from '@/ui/Button';
 import { Checkbox } from '@/ui/Checkbox';
@@ -238,7 +239,8 @@ export function TeamSubgroupDeleteConfirm({ st, name, onSettle }: TeamSubgroupDe
       <div class="app-confirm-box" role="alertdialog" aria-modal="true" aria-labelledby="sg-delete-title" aria-describedby="sg-delete-note">
         <div class="app-confirm-msg">
           <span id="sg-delete-title">{st('subgroups.deleteConfirm', { name })}</span>
-          <span class="late-cancel-confirm-sub" id="sg-delete-note">{st('subgroups.deleteNote')}</span>
+          {/* 教練總開關開啟後，報名的教練也能登錄名單（第二段 canManageEntry），說明句跟著換。 */}
+          <span class="late-cancel-confirm-sub" id="sg-delete-note">{st(COACH_SUBGROUP_ENTRY_ENABLED ? 'subgroups.deleteNoteCoach' : 'subgroups.deleteNote')}</span>
         </div>
         <div class="app-confirm-btns">
           <button type="button" class="app-confirm-cancel" ref={cancelRef} onClick={() => settleRef.current(false)}>

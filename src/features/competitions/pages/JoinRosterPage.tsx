@@ -26,6 +26,8 @@ import { POSITION_TEXT_MAX, PositionField } from '../ui/fields';
 import { RosterNameTags } from '../ui/roster-name-tags';
 import { CpCard, CpFrame, CpI18nPending } from '../ui/shell';
 import { EntryTitle } from '../ui/entry-name';
+import { useCoachManager } from '../coach-manage';
+import { liveEntryUnits } from '../data/entry-units';
 
 async function loadHead(env: CpInjectedEnv, cid: string): Promise<CpBundle> {
   const [competition, divisions, entries] = await Promise.all([
@@ -69,6 +71,8 @@ function JoinView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId: s
   const [busy, setBusy] = useState(false);
   // 成員雙鍵（顧問 §3.846）：hook 要在提早 return 之前叫。
   const clubKeys = useClubMemberKeys(env.actor, bundle?.entries.find((row) => row.id === enId)?.teamId ?? '', env.clubKeys);
+  // 報這隊的教練也能登錄（後端 joinRoster 的 manager：canManageEntry）。
+  const coach = useCoachManager(env, cid, bundle?.entries.find((row) => row.id === enId));
 
   useEffect(() => {
     if (env.bundle) return;
@@ -190,7 +194,8 @@ function JoinView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId: s
   // 代表清單還沒回來時，空陣列不代表「不是成員」。
   if (env.actor.repClubsPending === true) return <div class="cps-root"><PageSpinner /></div>;
 
-  const isRep = env.actor.repClubs.some((club) => club.id === entry?.teamId);
+  if (coach.pending) return <div class="cps-root"><PageSpinner /></div>;
+  const isRep = env.actor.repClubs.some((club) => club.id === entry?.teamId) || coach.mine;
   // 雙鍵還在換算時，「不是成員」還不能下結論（代表不必等）。
   if (!isRep && clubKeys.pending) return <div class="cps-root"><PageSpinner /></div>;
   const isMember = isClubMemberByKeys(env.actor.memberClubIds, entry?.teamId ?? '', clubKeys.keys);
@@ -285,7 +290,7 @@ export default function JoinRosterPage(): JSX.Element {
   if (injected) return <JoinView env={injected} cid={cid} enId={enId} />;
   return (
     <LiveBoundary>
-      {(actor, repo) => <JoinView env={{ actor, repo, actions: liveCpActions, clubKeys: loadClubMemberKeys }} cid={cid} enId={enId} />}
+      {(actor, repo) => <JoinView env={{ actor, repo, actions: liveCpActions, clubKeys: loadClubMemberKeys, entryUnits: liveEntryUnits }} cid={cid} enId={enId} />}
     </LiveBoundary>
   );
 }

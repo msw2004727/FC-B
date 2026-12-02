@@ -17,6 +17,7 @@
     "save": "儲存",
     "deleteConfirm": "刪除「{name}」？",
     "deleteNote": "已用這個小組報名的賽事隊伍會保留，但之後只有經理或領隊能登錄名單。",
+    "deleteNoteCoach": "已用這個小組報名的賽事隊伍會保留，但之後只有經理、領隊或報名的教練能登錄名單。",
     "tagBtn": "設定小組",
     "tagTitle": "設定小組：{name}",
     "tagTitleSelf": "設定小組：{name}（你）",
