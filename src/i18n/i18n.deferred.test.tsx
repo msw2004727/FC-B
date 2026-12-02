@@ -1,5 +1,5 @@
 // 首頁瘦身 A-1（顧問 §3.980）：8 個後台功能的 zh-TW 字典進路由才載入。
-import { act, render } from '@testing-library/preact';
+import { act, render, waitFor } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import i18nSource from './i18n.ts?raw';
 import { DEFERRED_LOCALE_FEATURES, isDeferredLocaleFeature } from './deferred-locales';
@@ -113,22 +113,31 @@ describe('條件 3：t() 補載保險', () => {
       );
     }
     const view = render(<Probe />);
-    for (let i = 0; i < 100; i++) t(`admin-users.missing${i}`);
-    await act(async () => {
-      await flush();
-    });
-    expect(_deferredLoadCallsForTest()).toBe(1);
-    expect(view.container.textContent).toBe('用戶管理|admin-users.no.such.key|admin-users.another.missing');
-    const rendersAfterLoad = renders;
-    expect(rendersAfterLoad).toBe(2);
-    // 字典已載：再查不存在的 key 不請求、不重畫。
-    for (let i = 0; i < 100; i++) t(`admin-users.gone${i}`);
-    await act(async () => {
-      await flush();
-    });
-    expect(_deferredLoadCallsForTest()).toBe(1);
-    expect(renders).toBe(rendersAfterLoad);
-    view.unmount();
+    // 失敗也要卸載：Probe 留著會在下一例重設字典後再觸發補載，連帶後面的計數（顧問 §3.1135 條件 3）。
+    try {
+      for (let i = 0; i < 100; i++) t(`admin-users.missing${i}`);
+      // 不用固定時間等：沒有模組快取時動態 import 字典比一個 macrotask 慢（§3.1135）。等到中文出現，再補一輪 flush 確認沒有遲到的重畫。
+      await waitFor(
+        () => expect(view.container.textContent).toBe('用戶管理|admin-users.no.such.key|admin-users.another.missing'),
+        { timeout: 2000 },
+      );
+      await act(async () => {
+        await flush();
+      });
+      expect(_deferredLoadCallsForTest()).toBe(1);
+      expect(view.container.textContent).toBe('用戶管理|admin-users.no.such.key|admin-users.another.missing');
+      const rendersAfterLoad = renders;
+      expect(rendersAfterLoad).toBe(2);
+      // 字典已載：再查不存在的 key 不請求、不重畫（計數在發出請求當下同步累加，不必等載入）。
+      for (let i = 0; i < 100; i++) t(`admin-users.gone${i}`);
+      await act(async () => {
+        await flush();
+      });
+      expect(_deferredLoadCallsForTest()).toBe(1);
+      expect(renders).toBe(rendersAfterLoad);
+    } finally {
+      view.unmount();
+    }
   });
 
   it('非延後功能、核心 key 缺 key 不觸發任何請求', async () => {
