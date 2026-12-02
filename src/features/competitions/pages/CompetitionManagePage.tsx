@@ -605,17 +605,18 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
           <div class="cph-end">
             <Button variant="danger" disabled={lockBlocked(ready)} loading={acting === 'lock'} onClick={() => { void lock(); }}>{ct('lockAll')}</Button>
           </div>
+          {/* 長組名（顧問 §3.1143）：前半含組名可自行換行，後半句（.cph-nw）整塊換行、不拆開 */}
           <div class="cph-lockhints" data-lock-hints>
             <p class="cph-hint">{ct('lockDrawHint')}</p>
             {ready.pending > 0 ? <p class="cph-hint cph-lockblock" data-lock-block>{ct('lockPendingN', { n: ready.pending })}</p> : null}
             {ready.short.map((row) => (
-              <p class="cph-hint cph-lockblock" data-lock-block key={`s-${row.dvId}`}>{ct('lockShort', { name: row.name, approved: row.approved, slots: row.slots })}</p>
+              <p class="cph-hint cph-lockblock" data-lock-block key={`s-${row.dvId}`}>{ct('lockShort', { name: row.name, approved: row.approved, slots: row.slots })}<span class="cph-nw">{ct('lockShortTail', { slots: row.slots })}</span></p>
             ))}
             {ready.empty.map((row) => (
-              <p class="cph-hint" key={`e-${row.dvId}`}>{ct('lockEmpty', { name: row.name })}</p>
+              <p class="cph-hint" key={`e-${row.dvId}`}>{ct('lockEmpty', { name: row.name })}<span class="cph-nw">{ct('lockEmptyTail')}</span></p>
             ))}
             {ready.over.map((row) => (
-              <p class="cph-hint" key={`o-${row.dvId}`}>{ct('lockOver16', { name: row.name, n: row.slots })}</p>
+              <p class="cph-hint" key={`o-${row.dvId}`}>{ct('lockOver16', { name: row.name, n: row.slots })}<span class="cph-nw">{ct('lockOver16Tail')}</span></p>
             ))}
           </div>
         </div>
