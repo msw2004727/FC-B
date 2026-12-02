@@ -23,6 +23,8 @@ vi.mock('@/features/clubs/data/subgroups', () => ({
 
 import sharedVectors from './__fixtures__/subgroup-team-name-vectors.json';
 import {
+  cleanLine,
+  previewSubgroupEntryName,
   collectCoachClubs,
   liveEntryUnits,
   registrableSubgroups,
@@ -92,6 +94,27 @@ describe('與第二段後端共用的隊名向量（a70043944）', () => {
   });
   it.each(sharedVectors.vectors.map((v) => [v.name, v.club, v.subgroup, v.expected] as const))('%s', (_name, club, sg, expected) => {
     expect(subgroupEntryName(club, sg)).toBe(expected);
+  });
+});
+
+
+describe('cleanLine 與預覽（後端 FC 3c8b8f32c registerEntry 先對小組名做 cleanLine）', () => {
+  it('NFKC、去控制／零寬／雙向控制字元、空白收斂、去頭尾', () => {
+    expect(cleanLine('  Ａ' + '\u200b' + '隊' + '\u202e' + '　' + '\n' + '甲  ')).toBe('A隊 甲');
+    expect(cleanLine('\u00ad' + '軟' + '\u3164')).toBe('軟');
+    expect(cleanLine('A' + '\t\t' + 'B')).toBe('AB'); // 定位字元屬控制字元，先被去掉（與後端相同），不是變空白
+  });
+  it('預覽隊名＝對小組名 cleanLine 後再組名（俱樂部名不清理，跟後端一樣）', () => {
+    expect(previewSubgroupEntryName('雷霆 FC', ' Ａ' + '\u200b' + ' 隊 ')).toBe('雷霆 FC A 隊');
+    expect(previewSubgroupEntryName('雷霆 FC', 'B 隊')).toBe(subgroupEntryName('雷霆 FC', 'B 隊'));
+    // NFKC 會把「…」（U+2026）轉成「...」，與後端相同
+    expect(previewSubgroupEntryName('雷霆', '甲…')).toBe('雷霆 甲...');
+  });
+  it('共用向量的小組名都已是清理後的樣子：預覽與組名結果相同', () => {
+    for (const v of sharedVectors.vectors) {
+      if (cleanLine(v.subgroup) !== v.subgroup) continue;
+      expect(previewSubgroupEntryName(v.club, v.subgroup), v.name).toBe(v.expected);
+    }
   });
 });
 

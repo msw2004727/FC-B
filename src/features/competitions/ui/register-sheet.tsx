@@ -16,7 +16,7 @@ import type { CompetitionsT } from '../i18n';
 import type { CpClub } from '../access';
 import type { CpRegisterEntryInput } from '../data/cp-callables';
 import type { DivisionDoc } from '../data/types';
-import { registrableSubgroups, subgroupEntryName, type EntryUnitsPort, type RegisterSubgroup } from '../data/entry-units';
+import { previewSubgroupEntryName, registrableSubgroups, type EntryUnitsPort, type RegisterSubgroup } from '../data/entry-units';
 import { buildRegisterInput } from '../payload';
 import { CpError, CpGate, errorOf, reasonText } from './feedback';
 import { AlertIcon, InfoIcon } from './shell';
@@ -105,7 +105,7 @@ export function RegisterSheet(props: RegisterSheetProps): JSX.Element {
   const entryName = !club || !(repWithGroups || coachOnly)
     ? ''
     : groupMode
-      ? (subgroup ? subgroupEntryName(club.name, subgroup.name) : '')
+      ? (subgroup ? previewSubgroupEntryName(club.name, subgroup.name) : '')
       : club.name;
 
   // 重讀回來已沒有可報的小組：明確切回俱樂部模式並提示，不自動送出。

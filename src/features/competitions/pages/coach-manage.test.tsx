@@ -83,12 +83,15 @@ function rosterEnv(opts: { actor?: CpInjectedEnv['actor']; priv?: EntryPrivateDo
   const bundle = env.bundle!;
   const entries = bundle.entries.map((row) => ({ ...row, regRole: opts.regRole ?? 'coach' as const }));
   const getEntryPrivate = vi.fn(async () => (opts.priv === undefined ? priv() : opts.priv));
+  // 第二段退修（3c8b8f32c）：教練列 rosterPrivate 必須帶 where enId ==，不帶條件會被 Rules 拒絕。教練路徑一律不呼叫無條件的 listRosterPrivate。
+  const listRosterPrivate = vi.fn(env.repo.listRosterPrivate.bind(env.repo));
   return {
+    listRosterPrivate,
     env: {
       ...env,
       actor: opts.actor ?? COACH,
       bundle: { ...bundle, entries },
-      repo: { ...env.repo, getEntryPrivate },
+      repo: { ...env.repo, getEntryPrivate, listRosterPrivate },
       entryUnits: opts.units ?? units(),
     } as CpInjectedEnv,
     getEntryPrivate,
@@ -109,6 +112,14 @@ describe('名單頁：教練管理自己報的隊', () => {
     const contact = document.querySelector('[data-coach-contact]');
     expect(contact?.textContent).toContain('陳教練');
     expect(contact?.textContent).toContain('0912-000-000');
+  });
+
+  it('教練路徑不讀 rosterPrivate（不帶 enId 的列表會被 Rules 拒絕）', async () => {
+    const { env, listRosterPrivate } = rosterEnv();
+    mount(RosterPage, env);
+    await screen.findByRole('button', { name: '撤回報名' });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(listRosterPrivate).not.toHaveBeenCalled();
   });
 
   it('代填球員去識別（後端 removeProxyPlayerData 不開放給教練）：教練的名單頁沒有這個入口', async () => {

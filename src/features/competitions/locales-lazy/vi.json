@@ -235,6 +235,7 @@
   "coachJoinSubgroup": "到俱樂部頁加入小組",
   "subgroupLoadFailed": "讀取小組失敗，請稍後再試",
   "subgroupGoneSwitch": "這個小組已不存在，請改選報名方式",
+  "subgroupNameBanned": "小組名稱含不當用字，請洽經理或領隊改名",
   "entryNameLabel": "隊名：",
   "registerDone": "已送出報隊，等主辦審核",
   "reportTitle": "檢舉賽事",

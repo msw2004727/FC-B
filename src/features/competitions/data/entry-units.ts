@@ -54,6 +54,23 @@ export function subgroupEntryName(clubName: string | null | undefined, subgroupN
   return `${club.slice(0, room).join('').trimEnd()}${ENTRY_NAME_ELLIPSIS} ${sg.join('')}`.trim();
 }
 
+// 與後端 functions-cp/src/cp/text.ts 的 INVISIBLE_RE／cleanLine 相同（FC 3c8b8f32c）：控制、零寬、雙向控制、軟連字號、看不見的填充字。
+// eslint-disable-next-line no-control-regex
+const INVISIBLE_RE = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\u00ad\u061c\u180e\ufeff\u115f\u1160\u3164\uffa0\u2800]/g;
+
+/** 後端 cleanLine 的前端等價：NFKC、去不可見字元、空白收斂成一個半形空白、去頭尾。 */
+export function cleanLine(value: string): string {
+  return value.normalize('NFKC').replace(INVISIBLE_RE, '').replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * 報名彈窗的隊名預覽：後端組隊名前會先對小組名做 cleanLine（FC 3c8b8f32c entry.ts registerEntry），這裡照做，
+ * 預覽才會跟實際寫入的隊名一字不差。俱樂部名後端不清理（直接用鏡像名），這裡也不動。
+ */
+export function previewSubgroupEntryName(clubName: string | null | undefined, subgroupName: string): string {
+  return subgroupEntryName(clubName, cleanLine(subgroupName));
+}
+
 /**
  * 能拿來報名的小組。世代不是正安全整數的跳過（後端一定回 SUBGROUP_NOT_FOUND）。
  * coachOnly：只是教練（不是代表）時，只留本人在 memberUids 裡的小組（站長定案 E2）。
