@@ -276,6 +276,26 @@ describe('PmDialogOverlay', () => {
     });
   });
 
+  // 2026-12-03 鎖背景：開著時 body 有 pm-dialog-open（全域規則 body.pm-dialog-open 鎖捲），關閉與卸載都要拿掉。
+  it('開啟時 body 加 pm-dialog-open，關閉與卸載時都移除', async () => {
+    const first = render(<PmDialogOverlay />);
+    expect(document.body.classList.contains('pm-dialog-open')).toBe(true);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    expect(document.body.classList.contains('pm-dialog-open')).toBe(false);
+    first.unmount();
+
+    act(() => {
+      openPmDialog({ uid: PEER_UID, name: '小明' });
+    });
+    const second = render(<PmDialogOverlay />);
+    expect(document.body.classList.contains('pm-dialog-open')).toBe(true);
+    second.unmount();
+    expect(document.body.classList.contains('pm-dialog-open')).toBe(false);
+  });
+
   it('Esc 關閉浮層', async () => {
     render(<PmDialogOverlay />);
     expect(screen.getByRole('dialog')).toBeTruthy();

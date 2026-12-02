@@ -12,7 +12,8 @@
 //   - legacy 檔的判斷直接用外掛匯出的 isLegacyCssFile，不另寫一份。
 //
 // 涵蓋的來源：
-//   1. body／html 狀態 class：`document.body`／`document.documentElement`／名為 body、html、root、doc.body 的變數上
+//   1. body／html 狀態 class：`document.body`／`document.documentElement`，以及同檔明確寫成 `const x = document.body`（或 documentElement）、
+//      `const d = document` 再 `d.body` 的別名上
 //      `classList.add(…)`／`classList.toggle(第一個參數)` 的字面字串，以及同檔 `const X = '…'` 字串常數。
 //   2. `<BottomSheet>`／`<Modal>` 整個元素範圍（開頭標籤的 props，如 footer={…}，加上子元素）裡的 class；
 //      開頭標籤用括號／引號配對掃到真正的結尾，不會在 `=>` 的 `>` 截斷。
@@ -32,6 +33,7 @@
 //   - 子元件的子元件（只往下一層）；
 //   - 範圍裡同時有包 .legacy-ui 與沒包的混合內容（整段略過）；
 //   - 用 setAttribute('class', …) 或 innerHTML 組字串以外方式掛到 body 的元素；
+//   - 函式參數傳進來的 Document 或元素（例如 src/core/reload-safety.ts 的 `doc.body.classList.add(UPDATE_PROMPT_OPEN_CLASS)`）；
 //   - 只定義在 legacy `:root` 的 CSS 變數（目前由全域的 legacy-vars.css 兜底，本測試不檢查變數）。
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
@@ -319,12 +321,27 @@ function appendChildHits(): Hit[] {
   return hits;
 }
 
-/** body／html 狀態 class（classList.add 全部字串參數、toggle 第一個參數；同檔字串常數也解）。 */
+const escapeRe = (s: string): string => s.replace(/[$]/g, '[$]');
+
+/**
+ * body／html 狀態 class（classList.add 全部字串參數、toggle 第一個參數；同檔字串常數也解）。
+ * 2026-12-03 退修（Flash P2）：只認 `document.body`／`document.documentElement`，以及同檔明確寫成
+ * `const x = document.body`（或 documentElement）、`const d = document` 再 `d.body` 的別名；
+ * 取代原本把任何名為 body／html／root 的變數都當成 body 的寫法（區域變數同名會誤報）。
+ * 函式參數傳進來的 Document（例如 reload-safety.ts 的 `doc.body`）不認，屬未涵蓋。
+ */
 export function bodyStateClasses(src: string): string[] {
   const consts = new Map<string, string>();
   for (const m of src.matchAll(/\bconst\s+([A-Za-z_$][\w$]*)\s*=\s*'([^']*)'/g)) consts.set(m[1]!, m[2]!);
+  const targets = ['document\\.body', 'document\\.documentElement'];
+  for (const m of src.matchAll(/\b(?:const|let)\s+([A-Za-z_$][\w$]*)\s*=\s*document\.(?:body|documentElement)\s*[;\n]/g)) {
+    targets.push(escapeRe(m[1]!));
+  }
+  for (const m of src.matchAll(/\b(?:const|let)\s+([A-Za-z_$][\w$]*)\s*=\s*document\s*[;\n]/g)) {
+    targets.push(`${escapeRe(m[1]!)}\\.body`, `${escapeRe(m[1]!)}\\.documentElement`);
+  }
   const out: string[] = [];
-  const re = /(?:document\.body|document\.documentElement|doc\.body|doc\.documentElement|\bbody|\bhtml|\broot)\??\.classList\.(add|toggle)\(/g;
+  const re = new RegExp(`(?<![\\w$.])(?:${targets.join('|')})\\??\\.classList\\.(add|toggle)\\(`, 'g');
   for (const m of src.matchAll(re)) {
     const open = m.index! + m[0].length - 1;
     const close = matchClose(src, open);
@@ -365,7 +382,7 @@ const fmt = (hits: Hit[]): string[] => [...new Set(hits
 
 describe('掛到 body 的元件用到的 class，規則不能只存在 legacy/ 目錄（經 legacy-css-scope 處理後判斷）', () => {
   it('掃描器本身：開頭標籤遇到 => 不截斷、模板字串只取字面部分、狀態 class 解得出常數', () => {
-    const src = 'const OPEN = \'x-open\';\n<Modal onClose={() => a > b} class="m1" footer={<div class={`f1 ${c} f2-${d}`}>ok</div>}><p className="m2" /></Modal>\ndocument.body.classList.add(\'s1\', OPEN); html.classList.toggle(\'s2\', on);';
+    const src = 'const OPEN = \'x-open\';\n<Modal onClose={() => a > b} class="m1" footer={<div class={`f1 ${c} f2-${d}`}>ok</div>}><p className="m2" /></Modal>\ndocument.body.classList.add(\'s1\', OPEN); const html = document.documentElement;\nhtml.classList.toggle(\'s2\', on);';
     const start = src.indexOf('<Modal');
     const end = elementEnd(src, start, 'Modal');
     const text = src.slice(start, end + 1);
@@ -374,6 +391,27 @@ describe('掛到 body 的元件用到的 class，規則不能只存在 legacy/ �
     expect(bodyStateClasses(src).sort()).toEqual(['s1', 's2', 'x-open']);
     expect(isLegacyCssFile('/x/src/styles/legacy/message.css')).toBe(true);
     expect(isLegacyCssFile('/x/src/styles/legacy-body-state.css')).toBe(false);
+  });
+
+  it('狀態 class 只認 document.body／documentElement 與同檔明確別名；區域變數 body／html／root 不觸發', () => {
+    const local = [
+      'function f(body: HTMLElement, root: HTMLElement) { body.classList.add(\'not-body\'); root.classList.toggle(\'not-root\'); }',
+      'const html = makePanel(); html.classList.add(\'not-html\');',
+      'el.document.body.classList.add(\'not-doc\');',
+    ].join('\n');
+    expect(bodyStateClasses(local)).toEqual([]);
+    const aliased = 'const b = document.body;\nconst d = document;\nb.classList.add(\'via-const\'); d.documentElement.classList.toggle(\'via-doc\', on);';
+    expect(bodyStateClasses(aliased).sort()).toEqual(['via-const', 'via-doc']);
+  });
+
+  it('isLegacyCssFile 邊界：undefined、反斜線路徑、legacy 子資料夾', () => {
+    const bs = String.fromCharCode(92);
+    expect(isLegacyCssFile(undefined)).toBe(false);
+    expect(isLegacyCssFile('')).toBe(false);
+    expect(isLegacyCssFile(['C:', 'repo', 'src', 'styles', 'legacy', 'message.css'].join(bs))).toBe(true);
+    expect(isLegacyCssFile(['C:', 'repo', 'src', 'styles', 'legacy-body-state.css'].join(bs))).toBe(false);
+    expect(isLegacyCssFile('/repo/src/styles/legacy/sub/x.css')).toBe(false);
+    expect(isLegacyCssFile('/repo/src/styles/legacy/x.scss')).toBe(false);
   });
 
   it('body／html 上的狀態 class', () => {
