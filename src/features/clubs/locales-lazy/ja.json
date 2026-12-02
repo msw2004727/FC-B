@@ -1,0 +1,31 @@
+{
+  "subgroups": {
+    "headBtn": "グループ",
+    "manageTitle": "グループ管理",
+    "close": "閉じる",
+    "rename": "名前変更",
+    "delete": "削除",
+    "memberCount": "{count} 人",
+    "addLabel": "グループを追加",
+    "addPlaceholder": "例：Cチーム",
+    "add": "追加",
+    "countMeta": "{count}／20 グループ",
+    "renameTitle": "グループ名の変更",
+    "nameLabel": "グループ名",
+    "renameNote": "エントリー済みの大会のチーム名は変わりません。",
+    "cancel": "キャンセル",
+    "save": "保存",
+    "deleteConfirm": "「{name}」を削除しますか？このグループでエントリーした大会チームは残りますが、以後メンバー登録はマネージャーかリーダーのみ行えます。",
+    "tagBtn": "グループ設定",
+    "tagTitle": "グループ設定：{name}",
+    "tagTitleSelf": "グループ設定：{name}（あなた）",
+    "tagNote": "複数のグループに所属できます。",
+    "saved": "グループを更新しました",
+    "failed": "更新に失敗しました。しばらくしてから再度お試しください",
+    "full": "グループは 20 個までです",
+    "invalidName": "グループ名は 1～20 文字で入力してください",
+    "duplicateName": "同じ名前のグループがあります",
+    "memberFull": "このグループは 200 人に達しています",
+    "deleted": "「{name}」を削除しました"
+  }
+}

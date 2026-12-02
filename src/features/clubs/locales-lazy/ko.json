@@ -1,0 +1,31 @@
+{
+  "subgroups": {
+    "headBtn": "소그룹",
+    "manageTitle": "소그룹 관리",
+    "close": "닫기",
+    "rename": "이름 변경",
+    "delete": "삭제",
+    "memberCount": "{count}명",
+    "addLabel": "소그룹 추가",
+    "addPlaceholder": "예: C팀",
+    "add": "추가",
+    "countMeta": "{count}/20개 소그룹",
+    "renameTitle": "소그룹 이름 변경",
+    "nameLabel": "소그룹 이름",
+    "renameNote": "이미 신청한 대회의 팀 이름은 바뀌지 않습니다.",
+    "cancel": "취소",
+    "save": "저장",
+    "deleteConfirm": "\"{name}\"을(를) 삭제할까요? 이 소그룹으로 신청한 대회 팀은 유지되지만, 이후 명단 등록은 매니저나 리더만 할 수 있습니다.",
+    "tagBtn": "소그룹 설정",
+    "tagTitle": "소그룹 설정: {name}",
+    "tagTitleSelf": "소그룹 설정: {name} (나)",
+    "tagNote": "여러 소그룹에 동시에 속할 수 있습니다.",
+    "saved": "소그룹을 업데이트했습니다",
+    "failed": "업데이트에 실패했습니다. 잠시 후 다시 시도해 주세요",
+    "full": "소그룹은 최대 20개입니다",
+    "invalidName": "소그룹 이름은 1~20자로 입력해 주세요",
+    "duplicateName": "같은 이름의 소그룹이 있습니다",
+    "memberFull": "이 소그룹은 이미 200명입니다",
+    "deleted": "\"{name}\"을(를) 삭제했습니다"
+  }
+}

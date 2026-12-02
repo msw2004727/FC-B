@@ -1,0 +1,130 @@
+// 成員卡的俱樂部小組：標頭「小組」鈕只給經理領隊以上、教練在編輯模式貼標、成員看得到標籤、非成員不讀、舊課程分組標籤隱藏。
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ClubViewer, TeamDoc, TeamRosterRow } from '../../data/types';
+import { LegacyTeamMembersCard } from './LegacyTeamMembersCard';
+
+vi.mock('@/ui/Toast', () => ({ toast: { show: vi.fn(), clear: vi.fn() } }));
+vi.mock('@/data/user-roles', () => ({ getCachedUserLevel: () => 5 }));
+vi.mock('../../data/subgroups', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../data/subgroups')>();
+  return {
+    ...actual,
+    loadTeamSubgroups: vi.fn(),
+    createTeamSubgroup: vi.fn(),
+    renameTeamSubgroup: vi.fn(),
+    deleteTeamSubgroup: vi.fn(),
+    saveMemberSubgroups: vi.fn(),
+  };
+});
+
+const { loadTeamSubgroups, saveMemberSubgroups } = await import('../../data/subgroups');
+
+const team: TeamDoc = {
+  id: 'team-1',
+  _docId: 'team-1',
+  name: '雷霆 FC',
+  type: 'education',
+  captainUid: 'mgr',
+  leaderUids: ['lead'],
+  coachUids: ['coach'],
+};
+
+function row(uid: string, name: string, extra: Record<string, unknown> = {}): TeamRosterRow {
+  return {
+    uid,
+    name,
+    isMember: true,
+    roles: [],
+    user: { uid, name, teamIds: ['team-1'], ...extra } as never,
+    labelKey: 'clubs.roster.member',
+    isMissingName: false,
+  };
+}
+
+const roster = [row('mgr', '林經理'), row('coach', '陳教練'), row('u1', '王小明', { groupName: '初級班' }), row('u2', '李大華')];
+const groups = [
+  { id: 'sg01', gen: 1, name: 'A 隊', memberUids: ['coach', 'u1', 'gone'] },
+  { id: 'sg02', gen: 2, name: 'B 隊', memberUids: ['u2'] },
+];
+
+function viewer(uid: string, teamIds = ['team-1']): ClubViewer {
+  return { uid, teamIds: new Set(teamIds), hasPermission: () => false };
+}
+
+function renderCard(v: ClubViewer) {
+  return render(
+    <LegacyTeamMembersCard team={team} roster={roster} viewer={v} onTeamChanged={vi.fn()} onOpenProfile={vi.fn()} />,
+  );
+}
+
+beforeEach(() => {
+  vi.mocked(loadTeamSubgroups).mockResolvedValue(groups.map((g) => ({ ...g, memberUids: [...g.memberUids] })));
+});
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+describe('LegacyTeamMembersCard 俱樂部小組', () => {
+  it('經理看到「小組」鈕與成員標籤；小組管理只算還在俱樂部的人，未滿 15 組不顯示組數', async () => {
+    const { container } = renderCard(viewer('mgr'));
+    const head = await screen.findByRole('button', { name: '小組' });
+    expect(loadTeamSubgroups).toHaveBeenCalledWith('team-1');
+    const u1 = container.querySelector('[data-member-key="uid:u1"]')!;
+    expect(Array.from(u1.querySelectorAll('.sg-chip')).map((el) => el.textContent)).toEqual(['A 隊']);
+    fireEvent.click(head);
+    const first = document.body.querySelector<HTMLElement>('[data-subgroup-id="sg01"]')!;
+    expect(within(first).getByText('A 隊')).toBeTruthy();
+    expect(within(first).getByText('2 人')).toBeTruthy();
+    expect(document.body.textContent).not.toContain('／20 個小組');
+  });
+
+  it('舊課程「分組」標籤（含「未分組」）不再顯示', async () => {
+    const { container } = renderCard(viewer('mgr'));
+    await screen.findByRole('button', { name: '小組' });
+    expect(container.textContent).not.toContain('初級班');
+    expect(container.textContent).not.toContain('未分組');
+  });
+
+  it('教練沒有「小組」鈕；編輯模式每列有貼標鈕，可替自己勾選小組', async () => {
+    vi.mocked(saveMemberSubgroups).mockImplementation(async (_doc, uid, list, ids) =>
+      list.map((g) => ({ ...g, memberUids: ids.has(g.id) ? [...new Set([...g.memberUids, uid])] : g.memberUids.filter((m) => m !== uid) })));
+    const { container } = renderCard(viewer('coach'));
+    await waitFor(() => expect(container.querySelector('.sg-chip')).toBeTruthy());
+    expect(screen.queryByRole('button', { name: '小組' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '成員管理' }));
+    const coachRow = container.querySelector<HTMLElement>('[data-member-key="uid:coach"]')!;
+    fireEvent.click(within(coachRow).getByRole('button', { name: '設定小組' }));
+    expect(screen.getByText('設定小組：陳教練（你）')).toBeTruthy();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'B 隊' }));
+    fireEvent.click(screen.getByRole('button', { name: '儲存' }));
+    await waitFor(() => expect(saveMemberSubgroups).toHaveBeenCalledTimes(1));
+    const [docId, uid, , ids] = vi.mocked(saveMemberSubgroups).mock.calls[0]!;
+    expect(docId).toBe('team-1');
+    expect(uid).toBe('coach');
+    expect([...ids].sort()).toEqual(['sg01', 'sg02']);
+    await waitFor(() =>
+      expect(Array.from(coachRow.querySelectorAll('.sg-chip')).map((el) => el.textContent)).toEqual(['A 隊', 'B 隊']));
+  });
+
+  it('一般成員看得到標籤但沒有入口；非成員不發查詢', async () => {
+    const { container, unmount } = renderCard(viewer('u2'));
+    await waitFor(() => expect(container.querySelector('.sg-chip')).toBeTruthy());
+    expect(screen.queryByRole('button', { name: '小組' })).toBeNull();
+    unmount();
+    renderCard(viewer('outsider', ['other']));
+    await Promise.resolve();
+    expect(loadTeamSubgroups).toHaveBeenCalledTimes(1);
+  });
+
+  it('沒有小組時教練看不到貼標鈕', async () => {
+    vi.mocked(loadTeamSubgroups).mockResolvedValue([]);
+    const { container } = renderCard(viewer('coach'));
+    await waitFor(() => expect(loadTeamSubgroups).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole('button', { name: '成員管理' }));
+    await Promise.resolve();
+    expect(container.querySelector('.sg-tag-btn')).toBeNull();
+  });
+});

@@ -1,0 +1,31 @@
+{
+  "subgroups": {
+    "headBtn": "小組",
+    "manageTitle": "小組管理",
+    "close": "關閉",
+    "rename": "改名",
+    "delete": "刪除",
+    "memberCount": "{count} 人",
+    "addLabel": "新增小組",
+    "addPlaceholder": "例如：C 隊",
+    "add": "新增",
+    "countMeta": "{count}／20 個小組",
+    "renameTitle": "小組改名",
+    "nameLabel": "小組名稱",
+    "renameNote": "已報名的賽事隊名不會跟著改。",
+    "cancel": "取消",
+    "save": "儲存",
+    "deleteConfirm": "刪除「{name}」？已用這個小組報名的賽事隊伍會保留，但之後只有經理或領隊能登錄名單。",
+    "tagBtn": "設定小組",
+    "tagTitle": "設定小組：{name}",
+    "tagTitleSelf": "設定小組：{name}（你）",
+    "tagNote": "可以同時屬於多個小組。",
+    "saved": "已更新小組",
+    "failed": "更新失敗，請稍後再試",
+    "full": "已達 20 個小組上限",
+    "invalidName": "請輸入 1～20 字的小組名稱",
+    "duplicateName": "已有同名的小組",
+    "memberFull": "這個小組已達 200 人上限",
+    "deleted": "已刪除「{name}」"
+  }
+}

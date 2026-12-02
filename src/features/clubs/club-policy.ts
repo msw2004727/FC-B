@@ -585,3 +585,52 @@ export function canTransferCaptain(
   if (isUserCapabilityTeam(team)) return false;
   return viewer.hasPermission('team.manage_all') || team.captainUid === viewer.uid;
 }
+
+/* ── 俱樂部小組（2026-12-02；與共用 Rules teams/{teamId}/subgroups 同一套身分） ── */
+
+function teamUidFieldIs(team: TeamDoc, field: 'captainUid' | 'creatorUid' | 'ownerUid' | 'leaderUid', uid: string): boolean {
+  const value = team[field];
+  return typeof value === 'string' && value === uid;
+}
+
+function teamUidListHas(team: TeamDoc, field: 'leaderUids' | 'coachUids', uid: string): boolean {
+  const value = team[field];
+  return Array.isArray(value) && value.includes(uid);
+}
+
+/** 建立、改名、刪除小組：經理、建立者、擁有者、領隊，或全站管理（Rules isCurrentUserTeamCaptainOrLeader ‖ canManageAnyTeam）。 */
+export function canManageSubgroups(
+  viewer: ClubMemberViewer | null | undefined,
+  team: TeamDoc | null | undefined,
+): boolean {
+  if (!team || !isMemberViewerLoggedIn(viewer)) return false;
+  const uid = viewer.uid;
+  return viewer.hasPermission('team.manage_all')
+    || teamUidFieldIs(team, 'captainUid', uid)
+    || teamUidFieldIs(team, 'creatorUid', uid)
+    || teamUidFieldIs(team, 'ownerUid', uid)
+    || teamUidFieldIs(team, 'leaderUid', uid)
+    || teamUidListHas(team, 'leaderUids', uid);
+}
+
+/** 替成員貼小組標籤：上列加教練（Rules isCurrentUserTeamStaff）。教練可以把自己加進小組（站長定案 E2）。 */
+export function canTagSubgroups(
+  viewer: ClubMemberViewer | null | undefined,
+  team: TeamDoc | null | undefined,
+): boolean {
+  if (!team || !isMemberViewerLoggedIn(viewer)) return false;
+  return canManageSubgroups(viewer, team) || teamUidListHas(team, 'coachUids', viewer.uid);
+}
+
+/** 讀小組：本隊成員（teamIds 含文件代號或 id 欄位）、幹部、全站管理；其他人不發這筆查詢。 */
+export function canReadSubgroups(
+  viewer: ClubMemberViewer | null | undefined,
+  team: TeamDoc | null | undefined,
+): boolean {
+  if (!team || !isMemberViewerLoggedIn(viewer)) return false;
+  const docId = String(team._docId ?? '').trim();
+  const id = String(team.id ?? '').trim();
+  return (docId !== '' && viewer.teamIds.has(docId))
+    || (id !== '' && viewer.teamIds.has(id))
+    || canTagSubgroups(viewer, team);
+}

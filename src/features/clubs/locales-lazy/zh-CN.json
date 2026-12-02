@@ -1,0 +1,31 @@
+{
+  "subgroups": {
+    "headBtn": "小组",
+    "manageTitle": "小组管理",
+    "close": "关闭",
+    "rename": "改名",
+    "delete": "删除",
+    "memberCount": "{count} 人",
+    "addLabel": "新增小组",
+    "addPlaceholder": "例如：C 队",
+    "add": "新增",
+    "countMeta": "{count}／20 个小组",
+    "renameTitle": "小组改名",
+    "nameLabel": "小组名称",
+    "renameNote": "已报名的赛事队名不会跟着改。",
+    "cancel": "取消",
+    "save": "保存",
+    "deleteConfirm": "删除「{name}」？已用这个小组报名的赛事队伍会保留，但之后只有经理或领队能登记名单。",
+    "tagBtn": "设置小组",
+    "tagTitle": "设置小组：{name}",
+    "tagTitleSelf": "设置小组：{name}（你）",
+    "tagNote": "可以同时属于多个小组。",
+    "saved": "已更新小组",
+    "failed": "更新失败，请稍后再试",
+    "full": "已达 20 个小组上限",
+    "invalidName": "请输入 1～20 字的小组名称",
+    "duplicateName": "已有同名的小组",
+    "memberFull": "这个小组已达 200 人上限",
+    "deleted": "已删除「{name}」"
+  }
+}

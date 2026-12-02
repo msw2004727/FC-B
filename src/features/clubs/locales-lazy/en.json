@@ -1,0 +1,31 @@
+{
+  "subgroups": {
+    "headBtn": "Groups",
+    "manageTitle": "Manage groups",
+    "close": "Close",
+    "rename": "Rename",
+    "delete": "Delete",
+    "memberCount": "{count} members",
+    "addLabel": "New group",
+    "addPlaceholder": "e.g. Team C",
+    "add": "Add",
+    "countMeta": "{count}/20 groups",
+    "renameTitle": "Rename group",
+    "nameLabel": "Group name",
+    "renameNote": "Team names already entered in competitions will not change.",
+    "cancel": "Cancel",
+    "save": "Save",
+    "deleteConfirm": "Delete \"{name}\"? Competition entries made with this group stay, but only the manager or leaders can add players to them afterwards.",
+    "tagBtn": "Set groups",
+    "tagTitle": "Groups: {name}",
+    "tagTitleSelf": "Groups: {name} (you)",
+    "tagNote": "A member can be in several groups.",
+    "saved": "Groups updated",
+    "failed": "Update failed. Please try again later.",
+    "full": "This club already has 20 groups",
+    "invalidName": "Enter a group name of 1–20 characters",
+    "duplicateName": "A group with this name already exists",
+    "memberFull": "This group already has 200 members",
+    "deleted": "Deleted \"{name}\""
+  }
+}

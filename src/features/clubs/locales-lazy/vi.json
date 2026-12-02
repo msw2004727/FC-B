@@ -1,0 +1,31 @@
+{
+  "subgroups": {
+    "headBtn": "Nhóm",
+    "manageTitle": "Quản lý nhóm",
+    "close": "Đóng",
+    "rename": "Đổi tên",
+    "delete": "Xóa",
+    "memberCount": "{count} người",
+    "addLabel": "Thêm nhóm",
+    "addPlaceholder": "VD: Đội C",
+    "add": "Thêm",
+    "countMeta": "{count}/20 nhóm",
+    "renameTitle": "Đổi tên nhóm",
+    "nameLabel": "Tên nhóm",
+    "renameNote": "Tên đội đã đăng ký giải đấu sẽ không thay đổi.",
+    "cancel": "Hủy",
+    "save": "Lưu",
+    "deleteConfirm": "Xóa \"{name}\"? Các đội đã đăng ký giải bằng nhóm này vẫn được giữ, nhưng sau đó chỉ quản lý hoặc trưởng nhóm mới có thể đăng ký danh sách.",
+    "tagBtn": "Chọn nhóm",
+    "tagTitle": "Chọn nhóm: {name}",
+    "tagTitleSelf": "Chọn nhóm: {name} (bạn)",
+    "tagNote": "Một thành viên có thể thuộc nhiều nhóm.",
+    "saved": "Đã cập nhật nhóm",
+    "failed": "Cập nhật thất bại, vui lòng thử lại sau",
+    "full": "Đã đạt giới hạn 20 nhóm",
+    "invalidName": "Vui lòng nhập tên nhóm từ 1–20 ký tự",
+    "duplicateName": "Đã có nhóm trùng tên",
+    "memberFull": "Nhóm này đã đủ 200 người",
+    "deleted": "Đã xóa \"{name}\""
+  }
+}
