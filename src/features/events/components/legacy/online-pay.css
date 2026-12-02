@@ -1,0 +1,43 @@
+/* 線上支付預留彈窗（站長 12-02）；跟彈窗一起延後載入。入口鈕與「籌劃中」標籤在 online-pay-entry.css。 */
+.opay-title { display: flex; align-items: center; gap: .4rem; white-space: nowrap; }
+.opay-title-icon { display: inline-flex; color: var(--text-secondary); }
+.opay-sum {
+  display: flex;
+  justify-content: space-between;
+  gap: .5rem;
+  padding: .5rem .65rem;
+  margin-bottom: .6rem;
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  font-size: var(--font-size-body-sm);
+  white-space: nowrap;
+}
+.opay-sum-who { color: var(--text-secondary); }
+.opay-sum-amt { font-weight: 700; color: var(--text-primary); }
+.opay-list {
+  list-style: none;
+  margin: 0 0 .6rem;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .4rem;
+}
+.opay-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: .25rem;
+  padding: .55rem .1rem .5rem;
+  border: 1px dashed var(--border);
+  border-radius: 9px;
+  background: var(--bg-elevated);
+  color: var(--text-muted);
+  opacity: .7;
+  filter: grayscale(1);
+  cursor: not-allowed;
+  min-width: 0;
+}
+.opay-item-icon { display: inline-flex; }
+.opay-item-name { font-size: var(--font-size-caption); white-space: nowrap; }
+.opay-note { margin: .1rem 0 .7rem; text-align: center; font-size: var(--font-size-caption); color: var(--text-muted); white-space: nowrap; }
+.opay-ok { min-height: 40px; }

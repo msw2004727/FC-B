@@ -532,7 +532,8 @@ describe('站長 11-30 表單重排（案 B）', () => {
     expect(area.textContent).toContain('週三夜踢');
   });
 
-  it('線上支付預告卡：總開關與五個子開關都不可切換、讀屏讀得出「尚未開放」、展開與 ? 不寫任何欄位', () => {
+  // 測試同步更新（站長 12-02 線上支付預留畫面）：用字一律「籌劃中」，取代「尚未開放」與說明窗標題「規劃中」。
+  it('線上支付預告卡：總開關與五個子開關都不可切換、讀屏讀得出「籌劃中」、展開與 ? 不寫任何欄位', () => {
     const onPatch = vi.fn();
     renderFields({ onPatch });
     const card = document.getElementById('ce-pay-teaser')!;
@@ -542,26 +543,26 @@ describe('站長 11-30 表單重排（案 B）', () => {
     expect(inputs).toHaveLength(6);
     expect(inputs.every((el) => el.disabled && !el.checked)).toBe(true);
     expect(inputs.map((el) => el.getAttribute('aria-label'))).toEqual([
-      '線上支付（尚未開放）',
-      'LINE Pay（尚未開放）', '信用卡（尚未開放）', '網銀轉帳（尚未開放）', '虛擬幣（尚未開放）', '第三方支付（尚未開放）',
+      '線上支付（籌劃中）',
+      'LINE Pay（籌劃中）', '信用卡（籌劃中）', '網銀轉帳（籌劃中）', '虛擬幣（籌劃中）', '第三方支付（籌劃中）',
     ]);
     const list = document.getElementById('ce-pay-list')!;
-    expect(list.getAttribute('aria-label')).toBe('預計支援的付款方式（尚未開放）');
+    expect(list.getAttribute('aria-label')).toBe('預計支援的付款方式（籌劃中）');
     expect(list.hidden).toBe(true);
     expect(card.querySelectorAll('.ce-pay-item-icon svg')).toHaveLength(5);
     const expand = document.getElementById('ce-pay-expand')!;
-    expect(expand.textContent).toBe('線上支付尚未開放');
+    expect(expand.textContent).toBe('線上支付籌劃中');
     fireEvent.click(expand);
     expect(expand.getAttribute('aria-expanded')).toBe('true');
     expect(list.hidden).toBe(false);
     // 開關沒有綁任何處理：就算收到 change（例如被程式誤觸）也不會寫入表單。
     for (const el of inputs) fireEvent(el, new Event('change', { bubbles: true }));
     fireEvent.click(card.querySelector('.edu-info-btn')!);
-    expect(document.querySelector('.edu-info-dialog-title')?.textContent).toBe('線上支付（規劃中）');
+    expect(document.querySelector('.edu-info-dialog-title')?.textContent).toBe('線上支付（籌劃中）');
     expect([...document.querySelectorAll('.edu-info-dialog-body p')].map((p) => p.textContent)).toEqual([
       '開放後，參加者報名時可以直接線上付費，主辦人不用再逐筆對帳。',
       '預計支援：LINE Pay、信用卡、網銀轉帳、虛擬幣、第三方支付。',
-      '目前尚未開放；實際支援的付款方式與開放時間，以正式公告為準。',
+      '目前籌劃中；實際支援的付款方式與開放時間，以正式公告為準。',
     ]);
     fireEvent.click(document.querySelector('.edu-info-dialog .primary-btn')!);
     expect(document.querySelector('.edu-info-dialog')).toBeNull();

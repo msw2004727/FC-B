@@ -91,6 +91,8 @@ import {
 } from '../components/legacy/EventDetailPrimaryButton';
 import type { CompanionSelectItem } from '../components/legacy/CompanionSelectModal';
 import { useCancelRegistration } from '../components/legacy/use-cancel-registration';
+import { OnlinePayButton } from '../components/legacy/OnlinePayButton';
+import { getOnlinePaySummary } from '../data/online-pay';
 import { operateContextFromViewer } from '../data/event-create-context';
 import {
   canOperateEventSite,
@@ -248,6 +250,10 @@ function applyTeamKeyMap<T extends { _docId?: string }>(
 const DetailCompanionSelectModal = lazy(() =>
   import('../components/legacy/CompanionSelectModal')
     .then(module => ({ default: module.CompanionSelectModal })));
+// 線上支付預留彈窗（站長 12-02）：按下入口鈕才下載。
+const DetailOnlinePayModal = lazy(() =>
+  import('../components/legacy/OnlinePayModal')
+    .then(module => ({ default: module.OnlinePayModal })));
 const DetailLineNotifyPrompt = lazy(() =>
   import('../components/legacy/LineNotifyPrompt')
     .then(module => ({ default: module.LineNotifyPrompt })));
@@ -426,6 +432,7 @@ function EventDetailSession({
   const [companions, setCompanions] = useState<SignupCompanion[]>([]);
   const [companionOpen, setCompanionOpen] = useState(false);
   const [companionBusy, setCompanionBusy] = useState(false);
+  const [onlinePayOpen, setOnlinePayOpen] = useState(false);
   const [signupProfile, setSignupProfile] = useState<SignupProfile | null>(null);
   const [profileLoading, setProfileLoading] = useState(Boolean(viewer.uid));
   const [authWaitExpired, setAuthWaitExpired] = useState(false);
@@ -2442,6 +2449,10 @@ function EventDetailSession({
   );
   const feeEnabled = event.feeEnabled ?? count(event.fee) > 0;
   const fee = feeEnabled ? count(event.fee) : 0;
+  // 線上支付預留入口：本人正取＋有收費才出現；金額只算本人與正取同行者（純顯示）。
+  const onlinePay = getOnlinePaySummary({
+    stateKind: state.kind, fee, provisional, uid: viewer.uid, registrations: owned,
+  });
   const allowedGender = event.genderRestrictionEnabled
     && (event.allowedGender === '男' || event.allowedGender === '女')
     ? event.allowedGender : '';
@@ -2614,6 +2625,11 @@ function EventDetailSession({
               onSelect={setSelectedTeamKey}
             />}
 
+            {onlinePay && (
+              <div class="detail-action-primary">
+                <OnlinePayButton onClick={() => setOnlinePayOpen(true)} />
+              </div>
+            )}
             <div class="detail-action-primary" id="detail-action-primary">
               <EventDetailPrimaryButton
                 state={state}
@@ -2865,6 +2881,11 @@ function EventDetailSession({
               onClose={() => { if (!busy) setCompanionOpen(false); }}
               onConfirm={selection => startCompanion(() => confirmCompanions(selection))}
             />
+          </Suspense>
+        )}
+        {onlinePayOpen && onlinePay && (
+          <Suspense fallback={null}>
+            <DetailOnlinePayModal summary={onlinePay} onClose={() => setOnlinePayOpen(false)} />
           </Suspense>
         )}
         {cancelFlow.renderModal({

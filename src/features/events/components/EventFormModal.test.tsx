@@ -1713,7 +1713,8 @@ describe('站長 11-30 表單重排：送出失敗聚焦、早鳥只能關、線
     }
     await act(async () => { fireEvent.click(element('#ce-pay-teaser .edu-info-btn')); });
     // 本檔的 initLocale 依 jsdom 語系可能落在 en（字典替身只有繁中）；表單字典照語系載入，所以兩種都接受。
-    expect(document.querySelector('.edu-info-dialog-title')?.textContent).toMatch(/^(線上支付（規劃中）|Online payment \(planned\))$/);
+    // 測試同步更新（站長 12-02）：說明窗標題改「籌劃中」（英文 coming soon），與標籤一致。
+    expect(document.querySelector('.edu-info-dialog-title')?.textContent).toMatch(/^(線上支付（籌劃中）|Online payment \(coming soon\))$/);
     expect(document.querySelectorAll('.edu-info-dialog-body p')).toHaveLength(3);
     await act(async () => { fireEvent.click(element('.edu-info-dialog .primary-btn')); });
     expect(fields().state).toEqual(stateBefore);
