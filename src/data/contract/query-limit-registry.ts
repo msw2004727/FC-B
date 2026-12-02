@@ -147,7 +147,7 @@ export const QUERY_LIMIT_REGISTRY: Readonly<Record<string, QueryLimitFile>> = {
     ],
   },
   'src/features/competitions/data/cp-repo.ts': {
-    calls: 16,
+    calls: 17,
     entries: [
       {
         purpose: '我的賽事索引（cpMine/{uid}/items，CP_READ_LIMIT.mine 50）',
@@ -234,6 +234,12 @@ export const QUERY_LIMIT_REGISTRY: Readonly<Record<string, QueryLimitFile>> = {
         purpose: '代表自己俱樂部的報隊（entries teamId in 代表俱樂部，最多 10 個 id、limit 10）',
         orderBy: '無排序',
         overflow: '每個俱樂部在同一賽事最多一筆報隊，id 最多 10 個，筆數不超過上限',
+        status: 'ok',
+      },
+      {
+        purpose: '排賽程頁籤位表的本組核准報隊（entries dvId == 且 status == approved，CP_READ_LIMIT.slotEntries 17；籤位模型 S3，顧問 §3.1159）',
+        orderBy: '無排序（隊名依 draw.slots 對照，不靠順序）',
+        overflow: '只在已鎖定、這組已抽籤時讀；鎖定時核准數必須等於籤位數，排賽程只支援 2～16 籤位（FC functions-cp/src/cp/match-host.ts:approvedSlotTeams 回 SLOTS_UNFILLED；前端 HostSchedulePage SLOT_MAX 16），讀 17 多 1 筆保險，不大於讀取上限',
         status: 'ok',
       },
       {
