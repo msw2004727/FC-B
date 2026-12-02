@@ -83,7 +83,7 @@ export const GROWTH_WARN_BYTES = 1_024;
 // 2026-11-20 起入口改記「檔名雜湊正規化後」的 gzip（站長 11-20 於顧問對話親答（§3.362））；
 // 之前紀錄的入口數字（例如 8be2b2e0 實際 gzip 60,878）是實際值，不回頭改寫。合計仍是實際 gzip。
 // 94fe9ef0（0.20261130）實建：入口正規化 59,935（實際 62,150）、合計 123,901；取代 6c31586a（59,586／122,880）。
-export const BASELINE = { ref: '68b132e0', entryBytes: 61061, sumBytes: 115053 };
+export const BASELINE = { ref: '0ab04b5c', entryBytes: 61104, sumBytes: 115126 };
 
 function attr(tagAttrs, name) {
   const re = new RegExp(`(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, 'i');
