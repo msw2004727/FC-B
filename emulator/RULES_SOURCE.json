@@ -1,15 +1,15 @@
 {
   "sha256": "426758d2352080f27ff5a0e147706dc153ae9be2fb382735e393c14fde1688eb",
   "storageSha256": "c239ba0ea8484372bd44d5060a0de417117c2a0cf887f6318259eb34b1236d9a",
-  "copiedAt": "2026-12-02T13:59:30.764Z",
-  "fcRef": "2b968765186149874a6d0d591d867d9c5a41fd10",
-  "fcHead": "2b968765186149874a6d0d591d867d9c5a41fd10",
+  "copiedAt": "2026-12-02T23:34:39.642Z",
+  "fcRef": "3c8b8f32c803f0e837c2fd6e865fcb95674f852f",
+  "fcHead": "3c8b8f32c803f0e837c2fd6e865fcb95674f852f",
   "asiaMainRules": {
     "file": "asia-main.rules",
-    "sha256": "1f8fdd47d79d4c053f95873f592d3c7da37e1f41d84b0b5969644e549a678d08",
-    "fcCommit": "08ae5c119",
-    "source": "FC claude/takeover-lww-rules 08ae5c119:firestore.asia-main.rules（TAKEOVER-LWW 乙案：接手前置條件 prevSid／baseRev；基底 origin/main 4370a7239）",
-    "copiedAt": "2026-11-30T00:00:00.000Z",
+    "sha256": "002a77822c5e62f8dc6b6e776bdffefc19e975d15ab81b0b7db5e259ca9c4dbc",
+    "fcCommit": "3c8b8f32c",
+    "source": "FC main 3c8b8f32c:firestore.asia-main.rules（俱樂部小組第二段 isCoachOf；正式 asia-main 部署為步驟 4，另送裁）",
+    "copiedAt": "2026-12-03T07:45:00.000Z",
     "note": "規則本文與 source 所記 FC commit 的檔案逐位元組相同。來源記在這裡；寫進規則檔頭會改變 sha256。"
   }
 }
