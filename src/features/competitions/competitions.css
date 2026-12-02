@@ -889,9 +889,9 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 .cph-doors { display: flex; flex-wrap: wrap; align-items: center; gap: 0 20px; min-height: 44px; padding: 0 14px; }
 .cph-doors .ui-button { --comp-button-foreground-default: var(--d2-text-2); min-inline-size: 0; padding-inline: 0; gap: 2px; }
 .cph-doors .ui-button__icon { color: var(--d2-text-3); }
-/* 各組小字：排成一列、每句不折 */
+/* 各組小字：排成一列；組名可折，「已核准 N／M 隊」整塊不拆 */
 .cph-caps { display: flex; flex-wrap: wrap; gap: 0 16px; margin: 0 4px 8px; }
-.cph-caps .cps-cap { margin: 0; font-size: 12px; line-height: 16px; color: var(--d2-text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cph-caps .cps-cap { margin: 0; font-size: 12px; line-height: 16px; color: var(--d2-text-2); font-variant-numeric: tabular-nums; min-width: 0; }
 /* 每隊卡：隊名 17／24／700 太長省略（省略號只在最內層 .cph-nm，標籤不縮不折）；組別一行；下面細線等高列 */
 .cph-team { padding: 14px 16px 2px; }
 .cph-team .cps-head-row .cps-h { flex: 0 1 auto; min-width: 0; line-height: 24px; font-weight: 700; color: var(--d2-text); }
