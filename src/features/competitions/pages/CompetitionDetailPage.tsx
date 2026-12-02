@@ -25,7 +25,7 @@ import { formatTaipeiDate, formatTaipeiShort, taipeiParts, venueMapUrl } from '.
 import { LiveBoundary } from '../live';
 import { cpSignIn } from '../sign-in';
 import { buildReportInput } from '../payload';
-import { liveEntryUnits } from '../data/entry-units';
+import { COACH_SUBGROUP_ENTRY_ENABLED, liveEntryUnits } from '../data/entry-units';
 import { RegisterSheet } from '../ui/register-sheet';
 import { EntryNameParts } from '../ui/entry-name';
 import { competitionPhase, type CompetitionPhase } from '../data/present';
@@ -319,7 +319,8 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
   const viewerUid = env.actor.uid ?? '';
   useEffect(() => {
     const units = env.entryUnits;
-    if (!units || !viewerUid || !regWindow || coachLoaded?.uid === viewerUid) return undefined;
+    // 顧問 §3.1199（C）：教練以小組報名先關閉；旗標關閉時一筆教練俱樂部查詢都不發，教練看到的跟沒有報名權限的人一樣。
+    if (!COACH_SUBGROUP_ENTRY_ENABLED || !units || !viewerUid || !regWindow || coachLoaded?.uid === viewerUid) return undefined;
     let alive = true;
     units.coachClubs(viewerUid).then(
       (rows) => { if (alive) setCoachLoaded({ uid: viewerUid, clubs: rows }); },
@@ -329,7 +330,8 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
     // coachLoaded 只用來判斷讀過沒；不列入相依避免重跑。
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [env.entryUnits, viewerUid, regWindow]);
-  const coachClubs = coachLoaded?.uid === viewerUid
+  // 同時是代表的俱樂部照代表處理（從教練清單扣掉）。
+  const coachClubs = COACH_SUBGROUP_ENTRY_ENABLED && coachLoaded?.uid === viewerUid
     ? coachLoaded.clubs.filter((row) => !clubs.some((club) => club.id === row.id))
     : [];
 
@@ -909,9 +911,14 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
   async function afterRegister(): Promise<void> {
     setRegisterOpen(false);
     toast.show({ message: ct('registerDone'), tone: 'success' });
-    const next = await loadDetail(env, cid, mineCache.current);
-    applyDetail(next, setBundle, setSummary, setStandings, setLoadState, setMyAssignment);
-    void reloadMine(() => mounted.current);
+    try {
+      const next = await loadDetail(env, cid, mineCache.current);
+      if (!mounted.current) return;
+      applyDetail(next, setBundle, setSummary, setStandings, setLoadState, setMyAssignment);
+      void reloadMine(() => mounted.current);
+    } catch {
+      // 報隊已成功（已提示）；重讀失敗不擋，畫面維持舊資料，下次回前景或重整再讀（Opus 審 P3-2）。
+    }
   }
 
   // 未登入（登入狀態已確定）或伺服器回要先登入：面板只放「請先登入再檢舉」與登入鈕，不給填表。

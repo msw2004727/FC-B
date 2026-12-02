@@ -161,7 +161,7 @@ export const CP_REASON_CODES = [
   'SCHEDULE_CHANGED',
   'SLOTS_NOT_FILLED',
   'SLOT_HAS_RESULT',
-  // 俱樂部小組第二段（cpEntry registerEntry／joinRoster／管理報隊）：以小組報名與教練報的隊。七語都有翻譯。
+  // 俱樂部小組第二段（cpEntry registerEntry／joinRoster／管理報隊）：以小組報名與教練報的隊。七語都放同一份繁中（顧問 §3.444）。
   'SUBGROUP_NOT_FOUND',
   'NOT_SUBGROUP_MEMBER',
   'NOT_CLUB_STAFF',

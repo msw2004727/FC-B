@@ -1,7 +1,7 @@
 // 顧問 §3.1197：小組隊的隊名拆成俱樂部段（可省略）與小組段（不縮），小組名一定看得到。
 import { cleanup, render } from '@testing-library/preact';
 import { afterEach, describe, expect, it } from 'vitest';
-import { EntryNameParts, splitEntryName } from './entry-name';
+import { EntryNameParts, EntryTitle, splitEntryName } from './entry-name';
 
 afterEach(() => cleanup());
 
@@ -39,5 +39,16 @@ describe('EntryNameParts', () => {
     const view = render(<span class="cp3-tn"><EntryNameParts name="雷霆 FC" /></span>);
     expect(view.container.querySelectorAll('em')).toHaveLength(1);
     expect(view.container.querySelector('[data-entry-tail]')).toBeNull();
+  });
+});
+
+describe('EntryTitle（名單頁、登錄頁標題）', () => {
+  it('舊報隊／俱樂部報名：純文字，沒有 .cp3-tn 外層（跟原本一樣）', () => {
+    const view = render(<h2 class="cps-title"><EntryTitle name="雷霆 FC" /></h2>);
+    expect((view.container.querySelector('h2') as HTMLElement).innerHTML).toBe('雷霆 FC');
+  });
+  it('小組隊：包 .cp3-tn 拆兩段', () => {
+    const view = render(<h2 class="cps-title"><EntryTitle name="雷霆 FC A 隊" subgroupName="A 隊" /></h2>);
+    expect(view.container.querySelector('h2 > .cp3-tn [data-entry-tail]')?.textContent).toBe('A 隊');
   });
 });

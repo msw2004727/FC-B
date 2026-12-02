@@ -38,3 +38,11 @@ export function EntryNameParts({ name, subgroupName }: { name: string; subgroupN
     </span>
   );
 }
+
+/**
+ * 名單頁、登錄頁標題用：小組隊才包 .cp3-tn 拆兩段；俱樂部報名與舊報隊直接輸出純文字，跟原本的標題完全一樣（Opus 審 P3-4）。
+ */
+export function EntryTitle({ name, subgroupName }: { name: string; subgroupName?: string | null }): JSX.Element {
+  if (!splitEntryName(name, subgroupName)) return <>{name}</>;
+  return <span class="cp3-tn"><EntryNameParts name={name} subgroupName={subgroupName} /></span>;
+}

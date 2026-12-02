@@ -25,6 +25,16 @@ const dict = {
   ...flatten(cpZh as unknown as Record<string, unknown>, 'competitions'),
 };
 
+// 教練以小組報名的總開關（顧問 §3.1199）：預設跟正式一樣關閉，教練相關案例自己打開。
+const flag = vi.hoisted(() => ({ coach: false }));
+vi.mock('../data/entry-units', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../data/entry-units')>();
+  return {
+    ...actual,
+    get COACH_SUBGROUP_ENTRY_ENABLED() { return flag.coach; },
+  };
+});
+
 vi.mock('@/i18n/i18n', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/i18n/i18n')>();
   return {
@@ -41,7 +51,7 @@ beforeAll(async () => {
   await loadCompetitionsDict('zh-TW');
 });
 
-afterEach(() => cleanup());
+afterEach(() => { cleanup(); flag.coach = false; });
 
 const G = (id: string, gen: number, name: string, memberUids: string[] = []): RegisterSubgroup => ({ id, gen, name, memberUids });
 
@@ -132,6 +142,7 @@ describe('報隊彈窗：以小組報名', () => {
   });
 
   it('只是教練：沒有方式切換，只列本人所屬的小組，只有一個自動帶入；送出帶小組欄位', async () => {
+    flag.coach = true;
     const coachActor = { ...memberActor, uid: 'uid_coach', repClubs: [] };
     const port = units(
       { tm_coach: [G('sg01', 11, 'A 隊', ['uid_coach', 'x']), G('sg02', 22, 'B 隊', ['x'])] },
@@ -155,6 +166,7 @@ describe('報隊彈窗：以小組報名', () => {
   });
 
   it('只是教練、不在任何小組：空狀態＋到俱樂部頁的按鈕，不畫空下拉與組別，送出鈕停用', async () => {
+    flag.coach = true;
     const coachActor = { ...memberActor, uid: 'uid_coach', repClubs: [] };
     const port = units({ tm_coach: [G('sg01', 11, 'A 隊', ['x'])] }, [{ id: 'tm_coach', name: '雷霆 FC' }]);
     const { env: e, register } = env(port, coachActor);
@@ -172,6 +184,7 @@ describe('報隊彈窗：以小組報名', () => {
   });
 
   it('不是代表也不是教練：沒有報隊鈕；沒有注入 entryUnits 時不查教練俱樂部', async () => {
+    flag.coach = true;
     const port = units({}, []);
     const { env: e } = env(port, { ...memberActor, repClubs: [] });
     mount(e);
@@ -210,5 +223,119 @@ describe('報隊彈窗：以小組報名', () => {
     fireEvent.click(screen.getByRole('button', { name: '送出報名' }));
     await waitFor(() => expect(sheet().textContent).toContain('這個小組已不存在，請重新選擇'));
     expect(port.subgroups).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('教練入口總開關（顧問 §3.1199 裁定 C）', () => {
+  it('旗標關閉（正式預設）：只是教練看不到「報隊」，也不查教練俱樂部；畫面跟一般成員一樣', async () => {
+    flag.coach = false;
+    const coachActor = { ...memberActor, uid: 'uid_coach', repClubs: [] };
+    const port = units({ tm_coach: [G('sg01', 11, 'A 隊', ['uid_coach'])] }, [{ id: 'tm_coach', name: '雷霆 FC' }]);
+    const { env: e } = env(port, coachActor);
+    mount(e);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(port.coachClubs).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: '報隊' })).toBeNull();
+    expect(document.body.textContent).not.toContain('你還不在任何小組');
+  });
+
+  it('旗標開啟：只是教練看得到「報隊」（照原本行為）', async () => {
+    flag.coach = true;
+    const coachActor = { ...memberActor, uid: 'uid_coach', repClubs: [] };
+    const port = units({ tm_coach: [G('sg01', 11, 'A 隊', ['uid_coach'])] }, [{ id: 'tm_coach', name: '雷霆 FC' }]);
+    const { env: e } = env(port, coachActor);
+    mount(e);
+    expect(await screen.findByRole('button', { name: '報隊' })).toBeTruthy();
+  });
+
+  it('同時是代表的教練照代表處理：有方式切換、看得到全部小組（旗標開關都一樣）', async () => {
+    for (const on of [false, true]) {
+      flag.coach = on;
+      const port = units({ club_a: [G('sg01', 5, 'A 隊', ['x']), G('sg02', 6, 'B 隊', ['x'])] }, [{ id: 'club_a', name: '示範隊A' }]);
+      const { env: e } = env(port, repActor);
+      mount(e);
+      fireEvent.click(screen.getByRole('button', { name: '報隊' }));
+      fireEvent.click(await screen.findByRole('radio', { name: '以小組報名' }));
+      const select = screen.getByRole('combobox', { name: '小組' }) as HTMLSelectElement;
+      expect([...select.options].map((o) => o.label)).toEqual(['請選擇小組', 'A 隊', 'B 隊']);
+      cleanup();
+    }
+  });
+});
+
+describe('SUBGROUP_NOT_FOUND 重讀期間不會變成俱樂部報名（Opus 審 P2）', () => {
+  it('重讀回來前：維持小組模式、送出鈕停用、按了也不送；重讀後沒有小組才切回俱樂部並提示，要使用者自己再按', async () => {
+    let release: (rows: RegisterSubgroup[]) => void = () => undefined;
+    let calls = 0;
+    const port: EntryUnitsPort = {
+      coachClubs: vi.fn(async () => []),
+      subgroups: vi.fn(() => {
+        calls += 1;
+        if (calls === 1) return Promise.resolve([G('sg01', 5, 'A 隊')]);
+        return new Promise<RegisterSubgroup[]>((resolve) => { release = resolve; });
+      }),
+    };
+    const register = vi.fn(async (_input: unknown): Promise<unknown> => { throw new CpCallError('SUBGROUP_NOT_FOUND', {}); });
+    const { env: e } = env(port, repActor, register as never);
+    mount(e);
+    fireEvent.click(screen.getByRole('button', { name: '報隊' }));
+    fireEvent.click(await screen.findByRole('radio', { name: '以小組報名' }));
+    fireEvent.click(screen.getByRole('button', { name: '送出報名' }));
+    await waitFor(() => expect(port.subgroups).toHaveBeenCalledTimes(2));
+    expect(register).toHaveBeenCalledTimes(1);
+    // 重讀中：仍是小組模式、送出鈕停用、按了也不送
+    expect((screen.getByRole('radio', { name: '以小組報名' }) as HTMLInputElement).checked).toBe(true);
+    const submit = screen.getByRole('button', { name: '送出報名' }) as HTMLButtonElement;
+    expect(submit.disabled).toBe(true);
+    fireEvent.click(submit);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(register).toHaveBeenCalledTimes(1);
+    // 重讀回來：已沒有小組 → 切回俱樂部、明講、不自動送
+    release([]);
+    await waitFor(() => expect(sheet().querySelector('[data-cp-subgroup-gone]')?.textContent).toBe('這個小組已不存在，請改選報名方式'));
+    expect(screen.queryByRole('radio', { name: '以小組報名' })).toBeNull();
+    expect(register).toHaveBeenCalledTimes(1);
+    // 使用者自己確認後再送：這次才是俱樂部報名
+    register.mockResolvedValueOnce({});
+    fireEvent.click(screen.getByRole('button', { name: '送出報名' }));
+    await waitFor(() => expect(register).toHaveBeenCalledTimes(2));
+    expect(register.mock.calls[1]?.[0]).toEqual({ cid: 'cup', dvId: 'dv_adult', teamId: 'club_a' });
+  });
+
+  it('重讀回來還有小組：留在小組模式，請他重選', async () => {
+    let calls = 0;
+    const port: EntryUnitsPort = {
+      coachClubs: vi.fn(async () => []),
+      subgroups: vi.fn(async () => (++calls === 1 ? [G('sg01', 5, 'A 隊')] : [G('sg02', 9, 'B 隊')])),
+    };
+    const register = vi.fn(async () => { throw new CpCallError('SUBGROUP_NOT_FOUND', {}); });
+    const { env: e } = env(port, repActor, register);
+    mount(e);
+    fireEvent.click(screen.getByRole('button', { name: '報隊' }));
+    fireEvent.click(await screen.findByRole('radio', { name: '以小組報名' }));
+    fireEvent.click(screen.getByRole('button', { name: '送出報名' }));
+    await waitFor(() => expect((screen.getByRole('combobox', { name: '小組' }) as HTMLSelectElement).value).toBe('sg02'));
+    expect((screen.getByRole('radio', { name: '以小組報名' }) as HTMLInputElement).checked).toBe(true);
+    expect(sheet().textContent).toContain('這個小組已不存在，請重新選擇');
+  });
+});
+
+describe('教練讀小組失敗（Opus 審 P3-1）', () => {
+  it('顯示錯誤卡加重試，不畫停用的空下拉；按重試重讀', async () => {
+    flag.coach = true;
+    const coachActor = { ...memberActor, uid: 'uid_coach', repClubs: [] };
+    let calls = 0;
+    const port: EntryUnitsPort = {
+      coachClubs: vi.fn(async () => [{ id: 'tm_coach', name: '雷霆 FC' }]),
+      subgroups: vi.fn(async () => { if (++calls === 1) throw new Error('offline'); return [G('sg01', 11, 'A 隊', ['uid_coach'])]; }),
+    };
+    const { env: e } = env(port, coachActor);
+    mount(e);
+    fireEvent.click(await screen.findByRole('button', { name: '報隊' }));
+    await waitFor(() => expect(sheet().querySelector('[data-cp-load="coach-subgroup-failed"]')?.textContent).toBe('讀取小組失敗，請稍後再試'));
+    expect(screen.queryByRole('combobox', { name: '小組' })).toBeNull();
+    expect((screen.getByRole('button', { name: '送出報名' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: '重試' }));
+    await waitFor(() => expect((screen.getByRole('combobox', { name: '小組' }) as HTMLSelectElement).value).toBe('sg01'));
   });
 });

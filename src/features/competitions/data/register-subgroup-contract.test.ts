@@ -1,6 +1,8 @@
 // 俱樂部小組第三段 × 第二段 API 契約（s2-design.md §2.1）：registerEntry 的送出欄位。
 // 後端 onlyKeys 白名單：action、cid、dvId、teamId、teamName、subgroupId、subgroupGen、contactName、contactPhone；多一鍵回 UNKNOWN_FIELD。
 // 小組報名：subgroupId＋subgroupGen 一起帶、不得帶 teamName；俱樂部報名不帶小組欄位。
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
@@ -55,9 +57,15 @@ describe('registerEntry 送出欄位（第二段契約 §2.1）', () => {
     expect(Object.keys(out).sort()).toEqual(['cid', 'dvId', 'teamId']);
   });
 
-  it('第二段新增的錯誤碼都有前端文案鍵（UNKNOWN_FIELD 等仍走通用失敗）', () => {
-    for (const code of ['SUBGROUP_NOT_FOUND', 'NOT_SUBGROUP_MEMBER', 'NOT_CLUB_STAFF', 'SUBGROUP_REMOVED', 'NOT_ENTRY_MANAGER', 'MAIN_DB_UNAVAILABLE', 'CLUB_SYNC_PENDING', 'NOT_CLUB_REP']) {
-      expect(CP_REASON_CODES as readonly string[], code).toContain(code);
+  it('第二段新增與沿用的錯誤碼：七語檔都有 reason.<CODE> 文案（Opus 審 P3-5）', () => {
+    const codes = ['SUBGROUP_NOT_FOUND', 'NOT_SUBGROUP_MEMBER', 'NOT_CLUB_STAFF', 'SUBGROUP_REMOVED', 'NOT_ENTRY_MANAGER', 'MAIN_DB_UNAVAILABLE', 'CLUB_SYNC_PENDING', 'NOT_CLUB_REP'];
+    for (const locale of ['zh-TW', 'zh-CN', 'en', 'ja', 'vi', 'th', 'ko']) {
+      const dict = JSON.parse(readFileSync(resolve(__dirname, `../locales-lazy/${locale}.json`), 'utf8')) as { reason: Record<string, unknown> };
+      for (const code of codes) {
+        expect(CP_REASON_CODES as readonly string[], code).toContain(code);
+        const text = dict.reason[code];
+        expect(typeof text === 'string' && text.trim().length > 0, `${locale} reason.${code}`).toBe(true);
+      }
     }
   });
 });

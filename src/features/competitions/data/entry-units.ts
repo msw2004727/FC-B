@@ -3,11 +3,18 @@
 //   viewer 的球隊掃描已查過 coachUids 時沿用那份文件，不另讀。
 // - 報名彈窗的小組：直接用第一段的 loadTeamSubgroups（teams/{文件 id}/subgroups，最多 20 份）。
 // - 隊名預覽：跟後端同一個組法（subgroupEntryName，超過 30 碼位時縮俱樂部名、保留小組名）。
-// 讀取都只在報名期間、而且有人要報名時才發；詳情頁其他情況一筆都不讀。
+// 讀取時機：教練俱樂部清單在詳情頁「報名期間＋已登入＋正式頁（有注入 entryUnits）＋COACH_SUBGROUP_ENTRY_ENABLED」時查一次；
+//   小組清單在打開報隊彈窗、選到某個俱樂部時才讀。不在報名期間或未登入時一筆都不讀。
 
 import { on } from '@/core/events';
 import { peekViewerTeamScan } from '@/features/profile/data/viewer-team-scan';
 import type { CpClub } from '../access';
+
+/**
+ * 教練以小組報名的總開關（顧問 §3.1199 裁定 C）：第三段先只開放代表；教練管理自己報的隊的畫面做完後，改成 true 就開放。
+ * 關閉時詳情頁不查教練俱樂部，教練看到的畫面與沒有報名權限的人相同；同時是代表的人照代表處理。
+ */
+export const COACH_SUBGROUP_ENTRY_ENABLED = false;
 
 /** 報名彈窗用的小組（第一段 TeamSubgroup 的子集）。gen 是世代毫秒，報名時原樣送出。 */
 export interface RegisterSubgroup {

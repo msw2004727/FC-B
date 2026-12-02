@@ -19,7 +19,7 @@ import type { DivisionDoc } from '../data/types';
 import { registrableSubgroups, subgroupEntryName, type EntryUnitsPort, type RegisterSubgroup } from '../data/entry-units';
 import { buildRegisterInput } from '../payload';
 import { CpError, CpGate, errorOf, reasonText } from './feedback';
-import { InfoIcon } from './shell';
+import { AlertIcon, InfoIcon } from './shell';
 
 type Mode = 'club' | 'group';
 
@@ -60,6 +60,8 @@ export function RegisterSheet(props: RegisterSheetProps): JSX.Element {
   const [sgMissing, setSgMissing] = useState(false);
   const [loads, setLoads] = useState<Record<string, GroupLoad>>({});
   const [error, setError] = useState<{ reason: string; params?: Record<string, unknown> } | null>(null);
+  // 小組被刪、重讀後已沒有可報的小組：退回俱樂部模式並明講，讓使用者自己確認後再送（Opus 審 P2）。
+  const [goneNotice, setGoneNotice] = useState(false);
   const [busy, setBusy] = useState(false);
   const { route } = useLocation();
   const alive = useRef(true);
@@ -88,13 +90,16 @@ export function RegisterSheet(props: RegisterSheetProps): JSX.Element {
   const load = teamId ? loads[teamId] : undefined;
   const options = load?.state === 'ready' ? registrableSubgroups(load.groups, uid, coachOnly) : [];
   // 代表：有可報的小組才出現方式切換；讀取中、讀不到、沒有小組都維持原畫面。
+  // 已在小組模式時（例如 SUBGROUP_NOT_FOUND 後重讀中、或重讀失敗）維持小組模式、送出鈕停用，不會悄悄變成俱樂部報名（Opus 審 P2）。
+  const pendingGroup = !!club && !coachOnly && mode === 'group' && load?.state !== 'ready';
   const repWithGroups = !!club && !coachOnly && options.length > 0;
-  const groupMode = coachOnly || (repWithGroups && mode === 'group');
+  const groupMode = coachOnly || (mode === 'group' && (repWithGroups || pendingGroup));
   const sgId = groupMode
     ? (options.some((group) => group.id === sgPick) ? sgPick : soleId(options))
     : '';
   const subgroup = options.find((group) => group.id === sgId) ?? null;
   const coachBlocked = coachOnly && (load?.state !== 'ready' || options.length === 0);
+  const coachFailed = coachOnly && load?.state === 'failed';
   // 只是教練、讀完了但自己不在任何小組：整塊換成空狀態（不畫空下拉、組別與隊名）。
   const coachEmpty = coachOnly && load?.state === 'ready' && options.length === 0;
   const entryName = !club || !(repWithGroups || coachOnly)
@@ -103,12 +108,24 @@ export function RegisterSheet(props: RegisterSheetProps): JSX.Element {
       ? (subgroup ? subgroupEntryName(club.name, subgroup.name) : '')
       : club.name;
 
+  // 重讀回來已沒有可報的小組：明確切回俱樂部模式並提示，不自動送出。
+  useEffect(() => {
+    if (!club || coachOnly || mode !== 'group' || load?.state !== 'ready' || options.length > 0) return;
+    setMode('club');
+    setSgPick('');
+    setError(null);
+    setGoneNotice(true);
+    // options 由 load 推出；只看 load 與 mode 的變化。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [load, mode, club?.id, coachOnly]);
+
   function pickTeam(next: string): void {
     setTeamPick(next);
     setClubMissing(false);
     setMode('club');
     setSgPick('');
     setSgMissing(false);
+    setGoneNotice(false);
   }
 
   async function send(): Promise<void> {
@@ -121,12 +138,14 @@ export function RegisterSheet(props: RegisterSheetProps): JSX.Element {
       setError({ reason: 'FIELD_REQUIRED' });
       return;
     }
+    if (pendingGroup || coachBlocked) return;
     if (groupMode && !subgroup) {
-      if (!coachBlocked) setSgMissing(true);
+      setSgMissing(true);
       return;
     }
     setBusy(true);
     setError(null);
+    setGoneNotice(false);
     try {
       await props.register(buildRegisterInput({
         cid: props.cid,
@@ -153,7 +172,7 @@ export function RegisterSheet(props: RegisterSheetProps): JSX.Element {
   }
 
   let sgField: JSX.Element | null = null;
-  if (club && groupMode && !coachEmpty) {
+  if (club && groupMode && !coachEmpty && !coachFailed) {
     const loading = load?.state === 'loading' || !load;
     const failed = load?.state === 'failed';
     sgField = (
@@ -181,7 +200,7 @@ export function RegisterSheet(props: RegisterSheetProps): JSX.Element {
       footer={(
         <div class="cps-footer">
           <Button variant="secondary" onClick={props.onClose}>{ct('cancel')}</Button>
-          <Button variant="primary" loading={busy} disabled={coachBlocked} onClick={() => { void send(); }}>{ct('submitRegister')}</Button>
+          <Button variant="primary" loading={busy} disabled={coachBlocked || pendingGroup} onClick={() => { void send(); }}>{ct('submitRegister')}</Button>
         </div>
       )}
     >
@@ -198,11 +217,11 @@ export function RegisterSheet(props: RegisterSheetProps): JSX.Element {
             ]}
           />
         ) : null}
-        {repWithGroups ? (
+        {repWithGroups || pendingGroup ? (
           <RadioGroup
             label={ct('regMode')}
             value={mode}
-            onValueChange={(next) => { setMode(next === 'group' ? 'group' : 'club'); setSgMissing(false); }}
+            onValueChange={(next) => { setMode(next === 'group' ? 'group' : 'club'); setSgMissing(false); setGoneNotice(false); }}
             options={[
               { value: 'club', label: ct('regModeClub') },
               { value: 'group', label: ct('regModeGroup') },
@@ -216,8 +235,14 @@ export function RegisterSheet(props: RegisterSheetProps): JSX.Element {
             </Button>
           </CpGate>
         ) : null}
+        {coachFailed ? (
+          // 教練讀小組失敗：錯誤加重試，不畫停用的空下拉（Opus 審 P3-1）。
+          <CpGate icon={<AlertIcon />} text={ct('subgroupLoadFailed')} load="coach-subgroup-failed">
+            <Button variant="secondary" onClick={() => loadGroups(teamId)}>{ct('retry')}</Button>
+          </CpGate>
+        ) : null}
         {sgField}
-        {coachEmpty ? null : (
+        {coachEmpty || coachFailed ? null : (
           <RadioGroup
             label={ct('pickDivision')}
             value={dvId}
@@ -229,6 +254,7 @@ export function RegisterSheet(props: RegisterSheetProps): JSX.Element {
           // 隊名預覽最多兩行，超過才省略（顧問 §3.1197）：-webkit-line-clamp＋標準 line-clamp，不支援時以 max-height 兩行截掉。行內樣式，賽事 CSS 0 B。
           <p class="cps-sub" data-cp-entry-name style={CLAMP_2}>{ct('entryNameLabel')}<b>{entryName}</b></p>
         ) : null}
+        {goneNotice ? <p class="cps-note cps-warn" role="alert" data-cp-subgroup-gone>{ct('subgroupGoneSwitch')}</p> : null}
         {error ? <CpError reason={error.reason} params={error.params} /> : null}
       </div>
     </BottomSheet>

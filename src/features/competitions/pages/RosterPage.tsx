@@ -30,7 +30,7 @@ import { StatusTag } from '../ui/status-tag';
 import { toast } from '@/ui/Toast';
 import { appConfirm } from '@/ui/AppConfirm';
 import { TeamCrest } from '../ui/TeamCrest';
-import { EntryNameParts } from '../ui/entry-name';
+import { EntryTitle } from '../ui/entry-name';
 
 /** 我在這場賽事的名單列 id。讀不到（沒登入、沒文件、讀取失敗）就當空：只是不顯示退出鍵，名單照常顯示。 */
 async function loadMyPlIds(env: CpInjectedEnv, cid: string): Promise<string[]> {
@@ -386,7 +386,7 @@ function RosterView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId:
           {/* ASSUMPTION: 名單這頁的 listEntries 已經帶 teamLogo，不再多打一筆 listEntriesForCrest。 */}
           <TeamCrest teamId={entry.teamId} name={entry.name} teamLogo={entry.teamLogo} size={48} />
           <div class="cp3-roster-head__t">
-            <h2 class="cps-title"><span class="cp3-tn"><EntryNameParts name={entry.name} subgroupName={entry.subgroupName} /></span></h2>
+            <h2 class="cps-title"><EntryTitle name={entry.name} subgroupName={entry.subgroupName} /></h2>
             <p class="cps-sub">{division.name}　{ct('formatN', { n: division.playersOnField })}</p>
           </div>
         </div>
