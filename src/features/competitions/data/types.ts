@@ -158,6 +158,13 @@ export interface DivisionDoc {
    * 只給「產生賽程會取代 N 場」用；沒讀到組別或舊資料是 undefined。
    */
   scheduledMatches?: number;
+  /**
+   * 籤位模型 S2：divisions.schedule.mode === 'slot'（S2 起產生的賽程）。沒有賽程或舊賽程是 false／undefined；
+   * 舊賽程視為已補位（設計書 sched-slot §6）。
+   */
+  slotMode?: boolean;
+  /** 籤位模型 S2：divisions.schedule.draw 存在＝這組已抽籤補位。slotMode 且沒有 draw＝待抽籤。 */
+  slotDrawn?: boolean;
 }
 
 export interface EntryDoc {

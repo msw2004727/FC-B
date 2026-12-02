@@ -106,6 +106,16 @@ export function divisionTaken(source: EditSource, dvId: string | undefined): Div
 }
 
 /**
+ * 這個組別已排賽程（同 hasSchedule：ranking 有值，或 schedule.matchCount > 0）：不能改隊數、上場人數，也不能刪
+ * （後端 update 看 divisions.schedule 存在就回 DIVISION_SCHEDULED，籤位模型 S2）。
+ */
+export function divisionScheduled(source: EditSource, dvId: string | undefined): boolean {
+  if (!dvId) return false;
+  const row = source.divisions.find((division) => division.dvId === dvId);
+  return row != null && (row.ranking != null || (row.scheduledMatches ?? 0) > 0);
+}
+
+/**
  * 後端 update 的欄位 → 畫面欄位（fieldSpot 認得的路徑）。
  * schedule（整段時程）：已開賽落在報名開始（整張時間卡的第一欄）、新賽期沒涵蓋場次落在首場；
  * divisions.N（某一組的規則）落在那一組名稱。divisions（整份清單，例如 ROSTERS_LOCKED、DIVISION_HAS_ENTRIES）不對到
@@ -114,6 +124,7 @@ export function divisionTaken(source: EditSource, dvId: string | undefined): Div
 export function editErrorField(reason: string, field: string | undefined): string | undefined {
   if (field === 'schedule') return reason === 'SCHEDULE_OUT_OF_RANGE' ? 'firstMatchAt' : 'regOpenAt';
   const row = field ? /^divisions\.(\d+)$/.exec(field) : null;
-  if (row) return `divisions.${row[1]}.name`;
+  // DIVISION_SCHEDULED（有賽程的組改了隊數或上場人數）：落在那一組的隊數下面，句子同加減器旁的提示
+  if (row) return reason === 'DIVISION_SCHEDULED' ? `divisions.${row[1]}.maxTeams` : `divisions.${row[1]}.name`;
   return field;
 }

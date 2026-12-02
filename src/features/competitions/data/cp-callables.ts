@@ -334,11 +334,19 @@ export function cpEntryUnconfirmRoster(input: { cid: string; enId: string }): Pr
   return callAction<CpUnconfirmRosterResult>('cpEntry', payload('unconfirmRoster', { ...input }));
 }
 
-export function cpEntryLockRosters(input: { cid: string }): Promise<unknown> {
-  return callAction('cpEntry', payload('lockRosters', { ...input }));
+/**
+ * 籤位模型 S2：鎖定＝抽籤補位，可重複呼叫（已鎖定時接續補位）。pending 後端永遠回 []；
+ * 「已鎖定但還有組待抽籤」要看組別文件（slotMode 且沒有 draw）。錯誤 ENTRIES_PENDING、SLOTS_UNFILLED {dvId, approved, slots}。
+ */
+export interface CpLockRostersResult { cid: string; locked: true; filled: string[]; pending: string[] }
+export function cpEntryLockRosters(input: { cid: string }): Promise<CpLockRostersResult> {
+  return callAction<CpLockRostersResult>('cpEntry', payload('lockRosters', { ...input }));
 }
 
-/** clearSchedule：已有賽程時前端跳過清空說明、用戶確認才帶 true（排賽程 1L）；沒帶而有賽程，後端照舊回 SCHEDULE_EXISTS。 */
+/**
+ * clearSchedule 只對舊賽程（沒有 schedule.mode）有意義：舊模式組有場次時前端跳 1L 清空說明、用戶確認才帶 true；
+ * 籤位模式的組解鎖一律只清對戰隊伍（籤位模型 S2）。沒帶而有舊模式場次，後端回 SCHEDULE_EXISTS。
+ */
 export function cpEntryUnlockRosters(input: { cid: string; reason: string; clearSchedule?: boolean }): Promise<unknown> {
   return callAction('cpEntry', payload('unlockRosters', { ...input }));
 }
@@ -387,8 +395,6 @@ export interface CpGenerateScheduleInput {
   days: CpScheduleDay[];
   venueIdx: number[];
   seed?: number;
-  /** 名單未鎖定時，前端已跳鎖定說明、用戶確認才帶 true：後端同一筆交易鎖定再產生（排賽程 1L）。沒帶照舊 ROSTERS_NOT_LOCKED。 */
-  lockRosters?: boolean;
   dryRun?: boolean;
 }
 
@@ -403,9 +409,12 @@ export interface CpGenerateScheduleResult {
   /** 用到的日期（YYYY-MM-DD）。後端是字串陣列，不是天數。 */
   daysUsed: string[];
   perTeam: number;
+  /** 籤位數 N＝這組的報隊上限（籤位模型 S2）。 */
   teamCount: number;
-  /** 正式產生時這次有沒有一併鎖定名單（排賽程 1L）。舊後端沒有。 */
-  lockedRosters?: boolean;
+  /** 目前已核准隊數（試算提示「目前核准 6／8」）。 */
+  approved?: number;
+  /** 正式產生時有沒有同時補位（賽事已鎖定才會）。 */
+  filled?: boolean;
   dryRun: boolean;
 }
 
@@ -421,7 +430,6 @@ export function cpHostGenerateSchedule(input: CpGenerateScheduleInput): Promise<
     days: input.days,
     venueIdx: input.venueIdx,
     seed: input.seed,
-    lockRosters: input.lockRosters,
     dryRun: input.dryRun,
   }));
 }

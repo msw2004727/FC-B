@@ -118,7 +118,7 @@ describe('主辦管理頁：核准、已繳費、全部鎖定', () => {
 
   it('全部鎖定：確認後送出中轉圈；再按不會再跳確認或再送', async () => {
     const { actions, spy, release } = deferredAction('lockRosters');
-    mount(CompetitionManagePage, screenEnv('host-approved', actions));
+    mount(CompetitionManagePage, screenEnv('host-lock-ready', actions));
     const lockBtn = screen.getByRole('button', { name: '鎖定全部名單' });
     fireEvent.click(lockBtn);
     fireEvent.click(screen.getByRole('button', { name: '鎖定' }));

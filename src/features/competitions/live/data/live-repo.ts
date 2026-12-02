@@ -57,6 +57,8 @@ export interface LiveOpened {
   expiresAt?: number | null;
   /** 組別文件上的 rules.timeout 原值。讀不到就是 null，由讀取函式套預設。 */
   timeoutRaw?: unknown;
+  /** 籤位模型 S2：開啟時是待定、之後抽籤補上隊伍時，工作階段用它補讀兩隊名單。舊的假後端可以不給。 */
+  readRoster?: (teams: [string, string]) => Promise<{ home: RosterPublicDoc[]; away: RosterPublicDoc[] }>;
   setVisible: (visible: boolean) => void;
   stop: () => void;
 }
@@ -466,6 +468,9 @@ export function createFirestoreBackend(db: Firestore, cid: string, mtId: string,
         matchIds,
         expiresAt,
         timeoutRaw,
+        async readRoster(pair) {
+          return { home: await readRoster(db, cid, pair[0]), away: await readRoster(db, cid, pair[1]) };
+        },
         setVisible(next) {
           if (stopped) return;
           if (!next) {

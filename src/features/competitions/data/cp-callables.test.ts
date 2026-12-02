@@ -394,9 +394,10 @@ describe('cp callables（欄位與錯誤轉換）', () => {
     });
     expect(lastPayload()).not.toHaveProperty('lockRosters');
 
-    await cpHostGenerateSchedule({ cid: 'cid_1', dvId: 'dv_1', legs: 1, matchMinutes: 20, days, venueIdx: [0], seed: 7, lockRosters: true, dryRun: false });
+    // 籤位模型 S2：產生不再鎖定，前端不帶 lockRosters（型別已拿掉；硬塞進來也不送）
+    await cpHostGenerateSchedule({ cid: 'cid_1', dvId: 'dv_1', legs: 1, matchMinutes: 20, days, venueIdx: [0], seed: 7, dryRun: false, ...({ lockRosters: true } as object) });
     expect(lastPayload()).toEqual({
-      action: 'generateSchedule', cid: 'cid_1', dvId: 'dv_1', legs: 1, matchMinutes: 20, days, venueIdx: [0], seed: 7, lockRosters: true, dryRun: false,
+      action: 'generateSchedule', cid: 'cid_1', dvId: 'dv_1', legs: 1, matchMinutes: 20, days, venueIdx: [0], seed: 7, dryRun: false,
     });
 
     await cpHostClearSchedule({ cid: 'cid_1', dvId: 'dv_1' });

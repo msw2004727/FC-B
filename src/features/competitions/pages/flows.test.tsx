@@ -300,7 +300,7 @@ describe('賽事第 2 步畫面', () => {
 
   it('鎖定先確認，同意後才鎖定', async () => {
     const actions = spyActions();
-    mount(CompetitionManagePage, { ...screenEnv('host-approved', actions) });
+    mount(CompetitionManagePage, { ...screenEnv('host-lock-ready', actions) });
     fireEvent.click(screen.getByRole('button', { name: '鎖定全部名單' }));
     expect(screen.getByRole('alertdialog').textContent ?? '').toContain('還有 1 隊尚未確認名單');
     fireEvent.click(screen.getByRole('button', { name: '鎖定' }));
@@ -1291,7 +1291,7 @@ describe('賽事第 2 步畫面', () => {
   });
 
   it('鎖定全部名單的確認框是危險確認：開著時掛紅框 class，預設焦點在取消（顧問 §3.465）', async () => {
-    mount(CompetitionManagePage, { ...screenEnv('host-approved', spyActions()) });
+    mount(CompetitionManagePage, { ...screenEnv('host-lock-ready', spyActions()) });
     fireEvent.click(screen.getByRole('button', { name: '鎖定全部名單' }));
     expect(screen.getByRole('alertdialog')).toBeTruthy();
     expect(document.documentElement.classList.contains('cp-danger-confirm')).toBe(true);

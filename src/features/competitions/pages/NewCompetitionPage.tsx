@@ -31,13 +31,13 @@ import { dangerConfirm } from '../ui/danger-confirm';
 import { waitOverlayReleased } from '../ui/delete-competition';
 import { CpError, CpGate, CpLoadFailed, errorOf, loadFailOf, reasonText } from '../ui/feedback';
 import { DateTimeField, FeeLine } from '../ui/fields';
-import { CpCard, CpFrame, CpI18nPending, CpRow, InfoIcon, LockIcon, PinIcon, PlusIcon, TrashIcon } from '../ui/shell';
+import { CpCard, CpFrame, CpI18nPending, CpRow, InfoIcon, LockIcon, NextIcon, PinIcon, PlusIcon, TrashIcon } from '../ui/shell';
 import { StatusTag } from '../ui/status-tag';
 import { CoverField, coverProblemText, isCoverField, type CoverShown } from '../ui/cover-field';
 import { PageSpinner } from '@/ui/PageSpinner';
 import { toast } from '@/ui/Toast';
 import { duplicateDivisionField, fieldSpot, step1Problem, step2Problem, type EditCheck, type FieldProblem } from './new-competition-check';
-import { divisionTaken, editDraftOf, editErrorField, editLocks, isCompetitionId, type EditSource } from './edit-competition';
+import { divisionScheduled, divisionTaken, editDraftOf, editErrorField, editLocks, isCompetitionId, type EditSource } from './edit-competition';
 import '../live/score-fullscreen.css';
 
 /**
@@ -817,6 +817,8 @@ function WizardView({ env, edit }: { env: CpInjectedEnv; edit?: EditSource }): J
             const taken = edit ? divisionTaken(edit, division.dvId) : null;
             const namesOnly = locks?.namesOnly === true;
             const rulesOff = namesOnly || taken != null;
+            // 籤位模型 S2（設計書 sched-slot §3.5）：這組已排賽程時不能改隊數、上場人數，也不能刪（後端 DIVISION_SCHEDULED），要先清空這組賽程。
+            const scheduled = edit ? divisionScheduled(edit, division.dvId) : false;
             return (
             <CpCard key={index}>
               <div class="cps-head-row" style="margin-bottom:12px">
@@ -826,8 +828,8 @@ function WizardView({ env, edit }: { env: CpInjectedEnv; edit?: EditSource }): J
                     type="button"
                     class="cps-iconbtn cps-iconbtn--flat cph-trash"
                     aria-label={ct('removeDivision')}
-                    disabled={namesOnly || taken != null}
-                    style={namesOnly || taken != null ? 'opacity:.5' : undefined}
+                    disabled={namesOnly || taken != null || scheduled}
+                    style={namesOnly || taken != null || scheduled ? 'opacity:.5' : undefined}
                     onClick={() => removeRow({ divisions: form.divisions.filter((_, i) => i !== index) })}
                   >
                     <TrashIcon />
@@ -853,7 +855,7 @@ function WizardView({ env, edit }: { env: CpInjectedEnv; edit?: EditSource }): J
                         key={count}
                         label={ct('formatN', { n: count })}
                         size="sm"
-                        disabled={rulesOff}
+                        disabled={rulesOff || scheduled}
                         selected={division.playersOnField === count}
                         onSelect={() => {
                           const playersOnField = count;
@@ -867,7 +869,15 @@ function WizardView({ env, edit }: { env: CpInjectedEnv; edit?: EditSource }): J
                 </div>
                 {/* 連續的加減器與開關：細線等高列（列高 48），左標籤、右控制 */}
                 <div class="d2-lines d2-lines--48 cph-ctl">
-                <Stepper id={`cpf-d${index}-maxTeams`} label={ct('maxTeams')} value={division.maxTeams} min={Math.max(2, taken?.approvedCount ?? 0)} max={64} disabled={namesOnly} onValueChange={(maxTeams) => { patchDivision(index, { maxTeams }); clearDivisionNumbers(index); }} />
+                <Stepper id={`cpf-d${index}-maxTeams`} label={ct('maxTeams')} value={division.maxTeams} min={Math.max(2, taken?.approvedCount ?? 0)} max={64} disabled={namesOnly || scheduled} onValueChange={(maxTeams) => { patchDivision(index, { maxTeams }); clearDivisionNumbers(index); }} />
+                {scheduled && !namesOnly ? (
+                  <div data-edit-lock="schedule">
+                    <p class="cps-cap">{ct('reason.DIVISION_SCHEDULED')}</p>
+                    <div class="cph-start">
+                      <Button variant="secondary" size="sm" trailing={<NextIcon />} onClick={() => route(`/competitions/${edit!.cid}/schedule`)}>{ct('hostSchedTitle')}</Button>
+                    </div>
+                  </div>
+                ) : null}
                 <Stepper id={`cpf-d${index}-rosterMin`} label={ct('rosterMin')} value={division.rosterMin} min={1} max={division.rosterMax} disabled={namesOnly} onValueChange={(rosterMin) => { patchDivision(index, { rosterMin }); clearDivisionNumbers(index); }} />
                 <Stepper
                   id={`cpf-d${index}-rosterMax`}

@@ -153,6 +153,10 @@ export const CP_REASON_CODES = [
   'FIELD_DUPLICATE',
   // 籤位模型 S1：對戰隊伍還沒抽籤（recordResult／setWalkover／confirmMatchResult／cancelMatch，設計書 sched-slot §2.7）。
   'TEAMS_PENDING',
+  // 籤位模型 S2：鎖定＝抽籤補位（cpEntry lockRosters）、編輯賽事擋有賽程的組（cpHost update，設計書 sched-slot §2.3、§3.5）。
+  'ENTRIES_PENDING',
+  'SLOTS_UNFILLED',
+  'DIVISION_SCHEDULED',
 ] as const;
 
 export type CpReasonCode = (typeof CP_REASON_CODES)[number];

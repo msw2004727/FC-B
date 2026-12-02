@@ -16,7 +16,12 @@ describe('A 組文案', () => {
     expect(reasonText(ct, 'ENTRY_RETRY_LIMIT', { max: 3 })).toBe('這個俱樂部在這個組別已被拒絕或退出 3 次，不能再報名');
     expect(reasonText(ct, 'ENTRY_RETRY_LIMIT', { max: 3 })).not.toContain('稍後再試');
     expect(reasonText(ct, 'COMPETITION_ENDED')).toBe('賽事已結束，不能再修改');
-    expect(reasonText(ct, 'TEAMS_RANGE', { count: 1, min: 2, max: 16 })).toBe('已核准的隊伍要有 2～16 隊才能排賽程');
+    expect(reasonText(ct, 'TEAMS_RANGE', { count: 1, min: 2, max: 16 })).toBe('報隊上限要在 2～16 隊才能排賽程');
+    expect(reasonText(ct, 'SLOTS_UNFILLED', { dvId: 'dv_a', name: '成人組', approved: 6, slots: 8 })).toBe('成人組 6／8，報滿 8 隊才能鎖定');
+    // 站長定案：排賽程頁（at: 'schedule'）對核准 0 的空組改寫專用句；其他頁面、核准非 0 照原句
+    expect(reasonText(ct, 'SLOTS_UNFILLED', { dvId: 'dv_y', name: '少年組', approved: 0, slots: 4, at: 'schedule' })).toBe('少年組沒有核准隊伍，無法排賽程');
+    expect(reasonText(ct, 'SLOTS_UNFILLED', { dvId: 'dv_y', name: '少年組', approved: 0, slots: 4 })).toBe('少年組 0／4，報滿 4 隊才能鎖定');
+    expect(reasonText(ct, 'SLOTS_UNFILLED', { dvId: 'dv_a', name: '成人組', approved: 6, slots: 8, at: 'schedule' })).toBe('成人組 6／8，報滿 8 隊才能鎖定');
     expect(reasonText(ct, 'COHOST_LIMIT', { max: 3 })).toBe('共同主辦已達 3 位上限');
     for (const code of ['ENTRY_NOT_APPROVED', 'NOT_DRAFT', 'ENTRY_NOT_FOUND', 'ENTRY_STATE', 'MATCH_STATE', 'STATUS_NOT_EDITABLE', 'COMPETITION_NOT_OPEN']) {
       expect(reasonText(ct, code), code).toContain('請重新整理');

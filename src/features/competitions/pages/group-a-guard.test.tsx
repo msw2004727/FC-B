@@ -131,40 +131,21 @@ describe('B3 已有賽程時產生賽程先確認', () => {
     expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 
-  it('名單未鎖定又已有 6 場（1L）：先鎖定說明、再取代確認（文案照舊）；確認期間說明彈窗不關，取消回到說明，確定才送並帶 lockRosters', async () => {
+  it('名單未鎖定又已有 6 場（籤位模型 S2）：不再跳鎖定說明，直接取代確認（文案照舊），確定才送且不帶 lockRosters', async () => {
     const generate = vi.fn(async (input: { dryRun: boolean }) => result(input.dryRun));
     draw(schedEnv(6, generate, false), HostSchedulePage);
     fireEvent.click(await screen.findByRole('button', { name: '預覽' }));
-    fireEvent.click(within(await screen.findByRole('dialog', { name: '預覽賽程' })).getByRole('button', { name: '產生這份賽程' }));
-    const ask = await screen.findByRole('dialog', { name: '產生賽程並鎖定名單' });
-    // 還沒按鎖定並產生：不跳取代確認
-    expect(screen.queryByRole('alertdialog')).toBeNull();
-    const lockBtn = within(ask).getByRole('button', { name: '鎖定並產生' });
-    lockBtn.focus();
-    fireEvent.click(lockBtn);
+    const sheet = await screen.findByRole('dialog', { name: '預覽賽程' });
+    fireEvent.click(within(sheet).getByRole('button', { name: '產生這份賽程' }));
     const dialog = await screen.findByRole('alertdialog');
-    expect(dialog.contains(document.activeElement)).toBe(true);
+    expect(screen.queryByRole('dialog', { name: '產生賽程並鎖定名單' })).toBeNull();
     expect(dialog.textContent ?? '').toContain('這個組別已有 6 場賽程');
     expect(dialog.textContent ?? '').toContain('產生後會全部取代');
-    expect(dialog.textContent ?? '').toContain('改期與記分員指派要重做');
-    // 確認期間按說明彈窗的 ✕／取消也不關（確認框掛在這個 dialog 裡）
-    const closers = [ask.querySelector<HTMLButtonElement>('.ui-modal__close'), within(ask).getByRole('button', { name: '取消' })];
-    expect(closers[0]).not.toBeNull();
-    for (const node of closers) fireEvent.click(node!);
-    expect(screen.getByRole('dialog', { name: '產生賽程並鎖定名單' })).toBeTruthy();
-    expect(screen.getByRole('alertdialog')).toBe(dialog);
-    fireEvent.click(dialog.querySelectorAll('button')[0]!);
-    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
-    // 取代確認關掉後焦點回到說明彈窗的「鎖定並產生」（danger-confirm 焦點歸還，審查 P3 R2-3 與 1L 疊加相容）
-    expect(document.activeElement).toBe(within(screen.getByRole('dialog', { name: '產生賽程並鎖定名單' })).getByRole('button', { name: '鎖定並產生' }));
-    expect(generate.mock.calls.filter(([input]) => input.dryRun === false)).toHaveLength(0);
-    // 沒卡住：回到說明彈窗，再按一次會再問；這次按確定才送
-    fireEvent.click(within(screen.getByRole('dialog', { name: '產生賽程並鎖定名單' })).getByRole('button', { name: '鎖定並產生' }));
-    const second = await screen.findByRole('alertdialog');
-    fireEvent.click(second.querySelectorAll('button')[1]!);
+    fireEvent.click(dialog.querySelectorAll('button')[1]!);
     await waitFor(() => expect(generate.mock.calls.filter(([input]) => input.dryRun === false)).toHaveLength(1));
-    expect(generate.mock.calls.find(([input]) => input.dryRun === false)?.[0]).toMatchObject({ seed: 7, lockRosters: true });
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: '產生賽程並鎖定名單' })).toBeNull());
+    const formal = generate.mock.calls.find(([input]) => input.dryRun === false)?.[0];
+    expect(formal).toMatchObject({ seed: 7 });
+    expect(formal).not.toHaveProperty('lockRosters');
   });
 });
 

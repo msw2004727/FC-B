@@ -7,6 +7,7 @@ import type { JSX } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { CompetitionPhase } from '../data/present';
 import type { CompetitionDoc, DivisionDoc, StaffAssignment, SummaryEntry } from '../data/types';
+import { slotPending } from '../data/slot-lock';
 
 export type HostProgressKey = 'info' | 'teams' | 'schedule' | 'publish';
 export interface HostProgressItem { key: HostProgressKey; done: boolean }
@@ -49,7 +50,7 @@ export function scorersCover(
 
 export function hostProgressOf(input: {
   competition: Pick<CompetitionDoc, 'status' | 'cover' | 'venues' | 'rostersLockedAt'>;
-  divisions: readonly Pick<DivisionDoc, 'maxTeams' | 'approvedCount' | 'entryCount' | 'scheduledMatches'>[];
+  divisions: readonly Pick<DivisionDoc, 'maxTeams' | 'approvedCount' | 'entryCount' | 'scheduledMatches' | 'slotMode' | 'slotDrawn'>[];
   staff: readonly StaffAssignment[] | null;
   matches: readonly Pick<SummaryEntry, 'id' | 'st'>[] | null;
   now: number;
@@ -60,7 +61,9 @@ export function hostProgressOf(input: {
   // 隊數到位＝每組核准數等於報隊上限、沒有待審（籤位模型 Q1／Q2／Q4 的鎖定前提）；已鎖定就算完成
   const teams = locked || (divisions.length > 0 && divisions.every((d) =>
     d.approvedCount === d.maxTeams && d.entryCount === d.approvedCount));
-  const schedule = locked && divisions.length > 0 && divisions.every((d) => (d.scheduledMatches ?? 0) > 0);
+  // 籤位模型 S2（顧問 §3.1133）：任一組還待抽籤（slot 模式、沒有 draw）就不算完成
+  const schedule = locked && divisions.length > 0 && divisions.every((d) => (d.scheduledMatches ?? 0) > 0)
+    && !divisions.some(slotPending);
   const publish = competition.status !== 'draft' && scorersCover(input.staff, input.matches, input.now);
   return [
     { key: 'info', done: info },

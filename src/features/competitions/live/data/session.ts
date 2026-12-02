@@ -20,7 +20,7 @@ import {
   voidsAsMarks,
 } from './derive';
 import { browserRandom, createOp, createSid } from './ids';
-import type { ScoringBackend } from './live-repo';
+import { rosterTeams, type ScoringBackend } from './live-repo';
 import { memorySidStore, type SidStore } from './sid';
 import { isOfflineError, Sender } from './sender';
 import { acquireTabLock, TAB_HINT, type LockManager, type TabChannel } from './tab-lock';
@@ -274,6 +274,9 @@ export function createScoringSession(options: SessionOptions): ScoringSession {
   let tabRelease: () => Promise<void> | void = () => {};
   let openedStop = () => {};
   let openedVisible: ((v: boolean) => void) | null = null;
+  let openedReadRoster: ((teams: [string, string]) => Promise<{ home: RosterPublicDoc[]; away: RosterPublicDoc[] }>) | null = null;
+  /** 目前 roster 對應的「主隊|客隊」報隊 id；待定（沒有隊伍）是 null。 */
+  let rosterKey: string | null = null;
   let wakeStop = () => {};
   let tickTimer: ReturnType<typeof setInterval> | null = null;
   let unwatchOnline = () => {};
@@ -289,6 +292,35 @@ export function createScoringSession(options: SessionOptions): ScoringSession {
   function senderOrThrow(): Sender {
     if (!sender) throw new Error('記分工作階段還沒開始');
     return sender;
+  }
+
+  function keyOf(teams: [string, string] | null): string | null {
+    return teams ? `${teams[0]}|${teams[1]}` : null;
+  }
+
+  /**
+   * 籤位模型 S2：場次從待定變成有隊伍（或換了隊伍）時補讀名單，否則記分盤選不到球員（S1 交件留給 S2 的事）。
+   * 變回待定（解鎖清隊伍）時清空名單。讀失敗照舊走 onError，下次快照再試。
+   */
+  function syncRoster(next: ServerMatch | null): void {
+    if (!openedReadRoster) return;
+    const teams = rosterTeams(next);
+    const key = keyOf(teams);
+    if (key === rosterKey) return;
+    rosterKey = key;
+    // 換隊或變回待定都先清空，讀回來前不讓記分盤選到上一組隊伍的球員（外部 AI 審 P2）。
+    roster = { home: [], away: [] };
+    emit();
+    if (!teams) return;
+    void openedReadRoster(teams).then((read) => {
+      if (stopped || rosterKey !== key) return;
+      roster = read;
+      emit();
+    }).catch((err) => {
+      if (rosterKey === key) rosterKey = null;
+      if (isOfflineError(err)) online = false;
+      emit();
+    });
   }
 
   async function reloadEntries(): Promise<void> {
@@ -1053,6 +1085,7 @@ export function createScoringSession(options: SessionOptions): ScoringSession {
         onMatch: (next) => {
           const prevReset = match?.resetRev ?? -1;
           match = next;
+          syncRoster(next);
           if (next && prevReset >= 0 && next.resetRev > prevReset) {
             events = aboveReset(events, next.resetRev);
           }
@@ -1098,6 +1131,8 @@ export function createScoringSession(options: SessionOptions): ScoringSession {
       control = opened.control;
       events = aboveReset(opened.events, match?.resetRev ?? 0);
       roster = { home: opened.home, away: opened.away };
+      rosterKey = keyOf(rosterTeams(opened.match));
+      openedReadRoster = opened.readRoster ?? null;
       staffRoles = opened.staffRoles;
       staff = {
         roles: opened.staffRoles,

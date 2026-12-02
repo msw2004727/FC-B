@@ -945,7 +945,9 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 .cph-now-none { margin: 0; font-size: 15px; line-height: 24px; color: var(--d2-text-2); }
 .cph-sim { margin: 0 0 14px; padding: 8px 12px; border-radius: 10px; background: var(--d2-seg-on); box-shadow: inset 0 0 0 1px var(--d2-accent-line); font-size: 13px; line-height: 20px; font-weight: 600; color: var(--d2-accent-ink); }
 .cph-sim .cps-line { display: block; white-space: nowrap; }
-.cph-lockhint { margin-top: 8px; text-align: center; white-space: nowrap; }
+/* 籤位模型 S2：報隊管理鎖定鈕下的說明與原因（置中；擋鎖定的原因用危險色） */
+.cph-lockhints { margin-top: 6px; text-align: center; line-break: strict; }
+.cph-lockblock { color: var(--d2-danger); }
 /* 排賽程 1L：產生時鎖定／解鎖時清空的說明彈窗（字串內的換行照畫、清單加點） */
 .cph-why { gap: 10px; }
 .cph-why p, .cph-why-list { margin: 0; font-size: 14px; line-height: 22px; color: var(--d2-text-2); line-break: strict; }

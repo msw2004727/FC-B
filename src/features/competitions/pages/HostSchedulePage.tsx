@@ -1,6 +1,7 @@
 // 主辦排賽程。預覽帶 dryRun，產生賽程帶回預覽的 seed，結果與預覽相同。
 // 排賽程 1a（站長 11-30）：產生前一定要先預覽目前這組設定；預覽在彈窗，名單未鎖定也能預覽。
-// 排賽程 1L（站長 11-30）：名單未鎖定也能按產生，先跳鎖定說明，確認才送（帶 lockRosters，後端同一筆交易鎖定再產生）。
+// 籤位模型 S2（設計書 sched-slot §2.1）：產生賽程不再鎖定名單，取代排賽程 1L 的「鎖定說明彈窗＋lockRosters」。
+// 未鎖定時場次先排籤位，鎖定（報隊管理）時才抽籤補上隊伍；籤位數＝報隊上限，只支援 2～16。
 
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -13,7 +14,7 @@ import { PageSpinner } from '@/ui/PageSpinner';
 import { RadioGroup } from '@/ui/RadioGroup';
 import { Select } from '@/ui/Select';
 import { toast } from '@/ui/Toast';
-import { canHostOrCo, hostEditsOpen, isCpAdmin } from '../access';
+import { canEditCompetition, canHostOrCo, hostEditsOpen, isCpAdmin } from '../access';
 import { representativeClubs } from '../rep-clubs';
 import { liveCpActions } from '../actions';
 import type { CpGenerateScheduleInput } from '../data/cp-callables';
@@ -38,15 +39,15 @@ import { DateField } from '../ui/fields';
 import { AlertIcon, CpCard, CpFrame, CpI18nPending, CpRow, LockIcon, NextIcon, PlusIcon, TrashIcon } from '../ui/shell';
 import { dangerConfirm } from '../ui/danger-confirm';
 import { rememberCompName } from '../data/comp-name-hint';
+import { SLOT_MAX, withDivisionName } from '../data/slot-lock';
 
 interface HeldPreview {
   value: ParsedSchedule;
   seed: number;
-  /** 預覽排進的隊數（鎖定說明彈窗「依目前核准的 {n} 隊排定」）。 */
-  teams: number;
 }
 
-type PreviewCard = { kind: 'ok'; m: number; d: number; p: number; t: number; days: string[] } | { kind: 'bad'; n: number };
+/** t＝籤位數（報隊上限），a＝目前核准數（舊後端沒有就是 null）。 */
+type PreviewCard = { kind: 'ok'; m: number; d: number; p: number; t: number; a: number | null; days: string[] } | { kind: 'bad'; n: number };
 
 /** 1/9 週六（日期字串 YYYY-MM-DD 或比賽日） */
 function dayLabel(year: number, month: number, day: number, weekdays: readonly string[]): string {
@@ -165,8 +166,6 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
   const [clearOpen, setClearOpen] = useState(false);
   // 預覽彈窗（臨時）：只讀不寫，關掉後表單與頂端卡不變。
   const [sheetOpen, setSheetOpen] = useState(false);
-  // 名單未鎖定時按產生賽程：先開鎖定說明彈窗，按「鎖定並產生」才送出（排賽程 1L）。
-  const [lockAsk, setLockAsk] = useState(false);
   // 曾經預覽過：沒有可用預覽時，用來分辨「請先預覽」與「設定改過，請重新預覽」。
   const everPreviewed = useRef(false);
   // 頂端卡的摘要片。null＝沒讀或還在讀。
@@ -248,21 +247,14 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cid, summaryGate, hasSchedule]);
 
-  /** 預覽作廢時鎖定說明也一併關掉，免得下次預覽成功後說明彈窗自己跳出（Opus 審 P3-2）。 */
   function dropHeld(): void {
     setHeld(null);
-    setLockAsk(false);
   }
 
   function clearHeld(): void {
     previewSeq.current += 1;
     dropHeld();
     setPreview(null);
-  }
-
-  function markLocked(): void {
-    const at = env.now ?? Date.now();
-    setBundle((cur) => (cur?.competition ? { ...cur, competition: { ...cur.competition, rostersLockedAt: at } } : cur));
   }
 
   /** 正式產生失敗後重讀賽事與組別（2 讀起，0 額外寫）。讀不到就維持畫面，後端仍會自己擋。 */
@@ -276,7 +268,9 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
     }
   }
 
-  function showReason(reason: string, params?: Record<string, unknown>): void {
+  function showReason(reason: string, raw?: Record<string, unknown>): void {
+    // SLOTS_UNFILLED（鎖定中產生、核准數不足）只帶 dvId：補上組別名稱；at 讓核准 0 的空組改用排賽程專用句
+    const params = reason === 'SLOTS_UNFILLED' ? { ...withDivisionName(raw, divisions), at: 'schedule' } : raw;
     toast.show({ message: reasonText(ct, reason, params), tone: 'error' });
     setFormError({ reason, params });
   }
@@ -334,8 +328,11 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
         setSheetOpen(true);
         return;
       }
-      setPreview({ kind: 'ok', m: view.m, d: view.d, p: view.p, t: result.teamCount, days: result.daysUsed });
-      setHeld({ value: parsed.value, seed: view.seed, teams: result.teamCount });
+      setPreview({
+        kind: 'ok', m: view.m, d: view.d, p: view.p, t: result.teamCount,
+        a: typeof result.approved === 'number' ? result.approved : null, days: result.daysUsed,
+      });
+      setHeld({ value: parsed.value, seed: view.seed });
       everPreviewed.current = true;
       setSheetOpen(true);
     } catch (err) {
@@ -360,24 +357,10 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
       toast.show({ message: ct(everPreviewed.current ? 'schedPreviewStale' : 'schedPreviewFirst'), tone: 'error' });
       return;
     }
-    // 排賽程 1L：名單未鎖定時先跳鎖定說明（預覽彈窗先關，換成說明彈窗；取消就回頁面），按「鎖定並產生」才送。
-    if (!competition.rostersLockedAt) {
-      setSheetOpen(false);
-      setLockAsk(true);
-      return;
-    }
-    await runGenerate(false);
-  }
-
-  /** lockRosters＝用戶已在鎖定說明彈窗按「鎖定並產生」。 */
-  async function runGenerate(lockRosters: boolean): Promise<void> {
-    if (lock.current || !held) return;
     const value = held.value;
     const seed = held.seed;
     // 文案盤點 B3：這組已有賽程時，產生會整組取代、場次 ID 全換（後端 generateSchedule 先刪舊場次），先跳危險確認。
     // 預覽彈窗與頁面底部的產生賽程都走這裡，文案不變。
-    // 鎖定說明與取代確認同時適用時（未鎖定理論上不會已有賽程，例如別人剛清空或資料不同步）：先鎖定說明、再取代確認，
-    // 取代確認是送出前最後一關，文案照舊；在取代確認按取消回到鎖定說明彈窗。
     const replacing = divisions.find((division) => division.dvId === value.dvId)?.scheduledMatches ?? 0;
     if (replacing > 0) {
       lock.current = true;
@@ -385,10 +368,9 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
       lock.current = false;
       if (!ok) return;
     }
-    // 危險確認框會掛進開著的 <dialog>（AppConfirm M-040）：確認期間預覽彈窗（或鎖定說明彈窗）要留著，按確定後才關；
+    // 危險確認框會掛進開著的 <dialog>（AppConfirm M-040）：確認期間預覽彈窗要留著，按確定後才關；
     // 先關彈窗再跳確認，確認框會跟著彈窗一起被拆掉，lock 卡住、頁面再也按不動。
     setSheetOpen(false);
-    setLockAsk(false);
     lock.current = true;
     setBusy(true);
     setActing('generate');
@@ -403,11 +385,8 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
         days: value.days,
         venueIdx: value.venueIdx,
         seed,
-        ...(lockRosters ? { lockRosters: true } : {}),
         dryRun: false,
       });
-      // 後端這次一併鎖定了名單：頁面也改成已鎖定（之後再產生不再問鎖定）。
-      if (result.lockedRosters === true) markLocked();
       const view = previewFromResult(result);
       if (view.kind === 'bad') {
         setPreview(view);
@@ -501,7 +480,8 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
   const current = divisions.find((division) => division.dvId === dvId);
   const dvName = current?.name ?? '';
   const dvCount = current?.scheduledMatches ?? 0;
-  const locked = Boolean(competition.rostersLockedAt);
+  // 籤位數＝報隊上限，排賽程只支援 2～16（§3.1111 第 3 點）：超過就先說原因與處理，預覽與產生停用。
+  const over = (current?.maxTeams ?? 0) > SLOT_MAX;
 
   function patchDay(index: number, patch: Partial<DayDraft>): void {
     setDays((prev) => prev.map((day, i) => (i === index ? { ...day, ...patch } : day)));
@@ -626,17 +606,19 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
             </div>
           )}
         >
-          {/* 站長 11-30：預覽只是模擬，要明示；名單沒鎖定時多一句產生時會一併鎖定 */}
+          {/* 站長 11-30：預覽只是模擬，要明示 */}
           <div class="cph-sim" role="note">
             <span class="cps-line">{ct('schedSimNote')}</span>
-            {!locked ? <span class="cps-line">{ct('schedSimLockOnGen')}</span> : null}
           </div>
           {preview.kind === 'ok' ? (
             <dl class="cps-rows">
               <CpRow k={ct('schedRowCount')}>{ct('schedNMatches', { n: preview.m })}</CpRow>
               <CpRow k={ct('schedMatchDay')}>{rangeText(ct, preview.days, scheduleLabels(ct).weekdays)}</CpRow>
               <CpRow k={ct('schedRowPerTeam')}>{ct('schedNMatches', { n: preview.p })}</CpRow>
-              <CpRow k={ct('schedRowTeams')}>{ct('schedNTeams', { n: preview.t })}</CpRow>
+              {/* 籤位模型 S2：籤位數＝報隊上限；核准數還不到時寫「目前核准 6／8」 */}
+              <CpRow k={ct('schedRowTeams')}>
+                {preview.a != null && preview.a !== preview.t ? ct('schedTeamsApproved', { a: preview.a, n: preview.t }) : ct('schedNTeams', { n: preview.t })}
+              </CpRow>
             </dl>
           ) : (
             <p class="cp3-result--bad">{ct('schedPreviewBad', { n: preview.n })}</p>
@@ -648,37 +630,6 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
         <div class="cph-end">
           <Button variant="danger" disabled={busy} onClick={() => setClearOpen(true)}>{ct('schedClear')}</Button>
         </div>
-      ) : null}
-      {lockAsk && held ? (
-        <Modal
-          open
-          class="d2-panel"
-          title={ct('schedLockAskTitle')}
-          // 取代確認期間（lock）不准關：確認框掛在這個 dialog 裡（同預覽彈窗 Opus 審 P2-1）
-          onClose={() => { if (!lock.current) setLockAsk(false); }}
-          footer={(
-            <div class="cps-footer">
-              <Button variant="secondary" onClick={() => { if (!lock.current) setLockAsk(false); }}>{ct('cancel')}</Button>
-              <Button variant="danger" onClick={() => { void runGenerate(true); }}>{ct('schedLockAskOk')}</Button>
-            </div>
-          )}
-        >
-          {/* 站長 11-30：鎖定前把原因與影響說清楚，用戶按確認或取消 */}
-          <div class="cps-sheet-body cph-why">
-            <p class="cps-note cps-del-warn"><AlertIcon /><span>{ct('schedLockAskWarn')}</span></p>
-            <p>{ct('schedLockAskWhy', { n: held.teams })}</p>
-            <div>
-              <p>{ct('schedLockAskList')}</p>
-              <ul class="cph-why-list">
-                <li>{ct('schedLockNo1')}</li>
-                <li>{ct('schedLockNo2')}</li>
-                <li>{ct('schedLockNo3')}</li>
-                <li>{ct('schedLockNo4')}</li>
-              </ul>
-            </div>
-            <p>{ct('schedLockAskUndo')}</p>
-          </div>
-        </Modal>
       ) : null}
       {clearOpen ? (
         <Modal
@@ -697,13 +648,23 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
           <p class="cp3-modal-p">{ct('schedClearConfirm')}</p>
         </Modal>
       ) : null}
-      {/* 預覽（次要）｜產生賽程（主要）並成一列，兩顆都能直接按（計畫書 §2.3）；
-          名單沒鎖定時也能按產生，下面提示產生時會一併鎖定（排賽程 1L，站長 11-30） */}
+      {over ? (
+        <CpCard>
+          <div class="cps-sheet-body cph-why" data-sched-over>
+            <p class="cps-note cps-del-warn"><AlertIcon /><span>{ct('schedOver16')}</span></p>
+            {canEditCompetition(competition, { canHost: true, isAdmin: isCpAdmin(env.actor.role) }) ? (
+              <div class="cph-start">
+                <Button variant="secondary" size="sm" trailing={<NextIcon />} onClick={() => route(`/competitions/new?edit=${cid}`)}>{ct('editTitle')}</Button>
+              </div>
+            ) : null}
+          </div>
+        </CpCard>
+      ) : null}
+      {/* 預覽（次要）｜產生賽程（主要）並成一列，兩顆都能直接按（計畫書 §2.3）；名單沒鎖定也能產生（籤位模型 S2 不再一併鎖定） */}
       <div class="cph-split">
-        <Button variant="secondary" disabled={busy} loading={acting === 'preview'} onClick={() => { void previewSchedule(); }}>{ct('schedPreview')}</Button>
-        <Button variant="primary" disabled={busy} loading={acting === 'generate'} onClick={() => { void generate(); }}>{ct('schedGenerate')}</Button>
+        <Button variant="secondary" disabled={busy || over} loading={acting === 'preview'} onClick={() => { void previewSchedule(); }}>{ct('schedPreview')}</Button>
+        <Button variant="primary" disabled={busy || over} loading={acting === 'generate'} onClick={() => { void generate(); }}>{ct('schedGenerate')}</Button>
       </div>
-      {!locked ? <p class="cph-hint cph-lockhint">{ct('schedLockOnGenHint')}</p> : null}
     </CpFrame>
   );
 }

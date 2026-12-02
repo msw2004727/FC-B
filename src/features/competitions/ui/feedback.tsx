@@ -24,7 +24,10 @@ export function reasonText(
   // 文案盤點 A10：年齡不符時後端帶組別的 minAge／maxAge；兩個都有才寫出範圍，缺一個沿用原句。
   const p = reasonParams(params);
   const ranged = reason === 'AGE_NOT_ELIGIBLE' && typeof p.minAge === 'number' && typeof p.maxAge === 'number';
-  const key = ranged ? 'competitions.ageNotEligibleRange' : cpReasonKey(reason);
+  // 籤位模型 S2（站長定案）：名單已鎖定後對空組產生賽程，後端回 SLOTS_UNFILLED approved 0；排賽程頁會帶 at: 'schedule'。
+  // 報滿才能鎖定的原句在這裡會誤導（名單已鎖），改寫「沒有核准隊伍，無法排賽程」。
+  const emptyLocked = reason === 'SLOTS_UNFILLED' && p.at === 'schedule' && p.approved === 0;
+  const key = ranged ? 'competitions.ageNotEligibleRange' : emptyLocked ? 'competitions.schedEmptyLocked' : cpReasonKey(reason);
   const text = t(key, p);
   // 翻譯缺漏時 useT 會回鍵名。未知 reason 一定是通用失敗文案，不露出代碼。
   if (!text || text === key || (reason !== '' && text === reason)) {

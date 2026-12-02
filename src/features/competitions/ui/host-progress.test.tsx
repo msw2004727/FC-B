@@ -51,6 +51,15 @@ describe('hostProgressOf', () => {
     expect(s([], true)).toBe(false);
   });
 
+  it('賽程鎖定（籤位模型 S2，顧問 §3.1133）：任一組待抽籤（slot 模式、沒有 draw）就不打勾；已補位與舊賽程照常', () => {
+    const s = (divisions: ReturnType<typeof dv>[]) =>
+      done(hostProgressOf({ competition: comp({ rostersLockedAt: 1 }), divisions, staff: null, matches: null, now: NOW })).schedule;
+    expect(s([dv({ scheduledMatches: 28, slotMode: true, slotDrawn: true }), dv({ scheduledMatches: 6, slotMode: true, slotDrawn: false })])).toBe(false);
+    expect(s([dv({ scheduledMatches: 28, slotMode: true, slotDrawn: true }), dv({ scheduledMatches: 6, slotMode: true, slotDrawn: true })])).toBe(true);
+    // 舊賽程（沒有 schedule.mode）視為已補位
+    expect(s([dv({ scheduledMatches: 28 }), dv({ scheduledMatches: 6, slotMode: true, slotDrawn: true })])).toBe(true);
+  });
+
   it('記分發布：不是草稿且記分員涵蓋目前全部場次', () => {
     const divisions = [dv({ scheduledMatches: 3 }), dv({ scheduledMatches: 2 })];
     const matches = ms(['a0', 'a1', 'a2', 'b0', 'b1']);

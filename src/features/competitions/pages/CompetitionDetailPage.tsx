@@ -61,6 +61,8 @@ import { CpCard, CpFrame, CpI18nPending, CpRow, AlertIcon, NextIcon } from '../u
 import { MoreMenu, type MoreMenuItem } from '../ui/more-menu';
 import { TeamCrest } from '../ui/TeamCrest';
 import { HostProgress, hostProgressNeedsStaff, hostProgressOf, hostProgressShown, HostProgressTip, type HostProgressKey } from '../ui/host-progress';
+import { ContinueDraw } from '../ui/continue-draw';
+import { pendingDrawCount, withDivisionName } from '../data/slot-lock';
 
 const REPORTS: ReportReason[] = ['impersonation', 'fake', 'inappropriate', 'privacy', 'other'];
 
@@ -258,6 +260,9 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
   const [clubMissing, setClubMissing] = useState(false);
   const [dvId, setDvId] = useState('');
   const [error, setError] = useState<{ reason: string; params?: Record<string, unknown> } | null>(null);
+  // 籤位模型 S2「繼續抽籤」：送出中與失敗原因（畫在主辦卡下面；發布失敗仍用 error，畫在頂部賽事卡下面）。
+  const [drawing, setDrawing] = useState(false);
+  const [drawError, setDrawError] = useState<{ reason: string; params?: Record<string, unknown> } | null>(null);
   const [registerError, setRegisterError] = useState<{ reason: string; params?: Record<string, unknown> } | null>(null);
   const [reportError, setReportError] = useState<{ reason: string; params?: Record<string, unknown> } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -653,6 +658,10 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
   // 下架時主辦寫入只留管理員（後端 hostComp COMPETITION_HIDDEN，#14）；發布連管理員也不行（host.ts publish）。
   const hiddenBlock = competition.hidden && !isAdmin;
   const noticeHost = hostOps && !frozen && !hiddenBlock;
+  // 籤位模型 S2：待抽籤組數（已鎖定、組別文件 slot 模式且沒有 draw；開賽前才讀組別）。鎖定同後端 lockRosters：已發布、下架只留管理員。
+  const drawLeft = hostOps && !hiddenBlock && competition.status === 'published'
+    ? pendingDrawCount(competition.rostersLockedAt != null, divisions)
+    : 0;
   // 同分裁定另外過 assertNotEnded（末場確認 3 天寬限、管理員不受限）。
   const tieHost = noticeHost && hostEditsOpen(competition, isAdmin, now);
   // 卡住時的說明：能續刪的人按下方；主辦但首場已過（只剩管理員能續刪）請聯絡管理員；共同主辦只看到刪除中。
@@ -705,6 +714,26 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
     } finally {
       setBusy(false);
     }
+  }
+
+  /** 籤位模型 S2：已鎖定但還有組待抽籤，再呼叫 lockRosters 接續補位；成功或失敗都重讀組別（1 次查詢）更新「繼續抽籤」。 */
+  async function continueDraw(): Promise<void> {
+    if (busy || drawing) return;
+    setDrawing(true);
+    setDrawError(null);
+    try {
+      await env.actions.lockRosters({ cid });
+    } catch (err) {
+      const info = errorOf(err);
+      setDrawError(info.reason === 'SLOTS_UNFILLED' ? { ...info, params: withDivisionName(info.params, divisions) } : info);
+    }
+    try {
+      const next = await env.repo.listDivisions(cid);
+      if (pageCid.current === cid) setBundle((current) => (current ? { ...current, divisions: next } : current));
+    } catch {
+      // 讀不到就維持畫面，再按一次會接續
+    }
+    setDrawing(false);
   }
 
   async function sendReport(): Promise<void> {
@@ -949,6 +978,10 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
             />
           ) : null}
           {tipKey ? <HostProgressTip itemKey={tipKey} label={ct} onClose={closeTip} /> : null}
+          {/* 籤位模型 S2：已鎖定但還有組待抽籤時明顯顯示「繼續抽籤」（顧問 §3.1111 條件①）；與報隊管理頁的鎖定同一條件（已發布、下架只留管理員） */}
+          {drawLeft > 0 ? (
+            <ContinueDraw label={ct} count={drawLeft} busy={drawing} disabled={busy} onDraw={() => { void continueDraw(); }} />
+          ) : null}
           {/* 依影響賽事範圍由廣到窄（站長 12-01）：編輯賽事 → 報隊管理 → 排賽程 → 賽程管理 → 指派記分員；
               延期或取消範圍最廣但屬危險操作，照慣例留最後（站長選定）。取代原本編輯賽事排在指派記分員之後。 */}
           {/* 編輯賽事：建賽精靈同一份表單（/competitions/new?edit=…，不另加路由） */}
@@ -982,7 +1015,7 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
             ) : null}
         </nav>
       ) : null}
-      {error ? <CpError reason={error.reason} params={error.params} /> : null}
+      {drawError ? <CpError reason={drawError.reason} params={drawError.params} /> : null}
     </>
   );
   // 刪除賽事：入口在右上「⋮」（站長賽事回饋第 4 項）；確認框與刪到一半的「繼續刪除」仍畫在頁面內容最後、管理員區之前。
@@ -1077,6 +1110,8 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
           />
         ) : undefined}
       />
+      {/* 發布失敗：發布鈕在頂部賽事卡右下角，原因畫在賽事卡正下方（顧問 §3.1122 主辦卡 P3，取代原本畫在主辦卡下面） */}
+      {error ? <CpError reason={error.reason} params={error.params} /> : null}
       {/* 分享（CP-SHARE）：位置比照活動詳情，緊接在主資訊下面；只給收到連結的人讀得到的賽事（已發布、未下架、公開）。 */}
       {frozen ? null : <ShareCompetitionButton ct={ct} competition={competition} loggedIn={Boolean(env.actor.uid)} />}
       {hostCards}

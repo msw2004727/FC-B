@@ -326,6 +326,8 @@ export function divisionFromDoc(id: string, raw: Record<string, unknown>): Divis
     order: num(raw.order) ?? 0,
     ranking: rankingOf(raw.schedule),
     scheduledMatches: isRecord(raw.schedule) ? (num(raw.schedule.matchCount) ?? 0) : 0,
+    slotMode: isRecord(raw.schedule) && raw.schedule.mode === 'slot',
+    slotDrawn: isRecord(raw.schedule) && isRecord(raw.schedule.draw),
   };
 }
 

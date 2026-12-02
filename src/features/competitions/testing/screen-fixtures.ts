@@ -411,6 +411,23 @@ export function manageBundle(staff: StaffDoc | null = { uid: 'uid_host', roles: 
   };
 }
 
+/** 籤位模型 S2：符合鎖定前提的報隊管理資料（拿掉待審；成人組 2／2、U12 2／2，U12 示範隊E 仍未確認名單）。 */
+export function lockReadyBundle(): CpBundle {
+  const b = manageBundle();
+  const extra = manageEntries().entries.find((row) => row.id === 'en_e')!;
+  return {
+    ...b,
+    divisions: [
+      { ...adultDivision, maxTeams: 2, approvedCount: 2, entryCount: 2 },
+      { ...youthDivision, maxTeams: 2, approvedCount: 2, entryCount: 2 },
+    ],
+    entries: [
+      ...b.entries.filter((row) => row.status !== 'pending'),
+      { ...extra, id: 'en_h', name: '示範隊H', teamId: 'club_8', rosterConfirmed: true },
+    ],
+  };
+}
+
 // 第 3 步截圖用的時間。形狀照 step3-ui／g1-ui／host-ops 測試，不改第 2 步的 NOW。
 const WARM_NOW = taipeiMs(2026, 12, 21, 12, 0);
 const LIVE_NOW = taipeiMs(2027, 1, 9, 12, 0);
@@ -1398,6 +1415,9 @@ export function screenEnv(screen: string, actions: CpActions = idleActions()): C
       return base(actions, hostActor, manageBundle(), { rejectOpen: true, manageTab: 'pending' });
     case 'host-lock':
       return base(actions, hostActor, manageBundle(), { lockDialog: true });
+    case 'host-lock-ready':
+      // 籤位模型 S2：可以鎖定（沒有待審、每組核准數＝報隊上限）
+      return base(actions, hostActor, lockReadyBundle(), { manageTab: 'approved' });
     case 'host-unlock':
       return base(actions, hostActor, manageBundle({ uid: 'uid_host', roles: ['host'] }, true), { unlockOpen: true });
     case 'position-measure':
