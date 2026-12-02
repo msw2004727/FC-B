@@ -96,7 +96,7 @@ describe('cpReasonKey（契約 §5 全覆蓋）', () => {
       // 籤位模型 S1：主辦賽程管理頁「抽籤後才能記錄」同一句
       TEAMS_PENDING: '抽籤後才能記錄',
       // 籤位模型 S2：鎖定＝抽籤補位、編輯賽事擋有賽程的組（SLOTS_UNFILLED 的 name 由前端補上組別名稱）
-      ENTRIES_PENDING: '還有隊伍待審，審完才能鎖定',
+      ENTRIES_PENDING: '還有隊伍待審，請先到「待審」處理',
       SLOTS_UNFILLED: '{name} {approved}／{slots}，報滿 {slots} 隊才能鎖定',
       DIVISION_SCHEDULED: '已排賽程，改隊數要先清空這組賽程',
     };

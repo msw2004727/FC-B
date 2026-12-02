@@ -488,10 +488,13 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
   // 下架時主辦操作只留管理員（後端 lockRosters／unlockRosters／setPaymentStatus／update：hidden 且非管理員回 COMPETITION_HIDDEN，#14）。
   const hiddenBlock = competition.hidden && !isAdmin;
   // 審核走 assertRosterPhase：下架時連管理員也會被拒（#14）。
-  // 籤位模型 S2-A7（顧問 §3.1133）：已鎖定或已開賽時後端一樣擋（ROSTERS_LOCKED／COMPETITION_STARTED），不畫審核鈕，改寫狀態。
+  // 籤位模型 S2-A7（顧問 §3.1133）：已鎖定時後端擋（ROSTERS_LOCKED），不畫審核鈕，改寫狀態。
+  // 顧問 §3.1140：已開賽、名單未鎖時後端只放行「拒絕待審」（否則待審卡住鎖定），只畫拒絕鈕。
   const started = now >= competition.firstMatchAt;
-  const reviewClosed = locked ? 'reason.ROSTERS_LOCKED' : started ? 'reason.COMPETITION_STARTED' : null;
+  // 已結束、已取消（開賽後）後端回 COMPETITION_CLOSED／NOT_OPEN：照舊寫「賽事已開始」，不畫拒絕鈕（外部 AI 審 P2）。
+  const reviewClosed = locked ? 'reason.ROSTERS_LOCKED' : started && coverClosed ? 'reason.COMPETITION_STARTED' : null;
   const canReview = manage && !competition.hidden && reviewClosed == null;
+  const rejectOnly = canReview && started;
   // 分類與聯絡文字走 update：已結束／已取消回 COMPETITION_CLOSED（#17），下架非管理員回 COMPETITION_HIDDEN。
   const infoEditable = !coverClosed && !hiddenBlock;
   const coverField = manage && !(competition.hidden && !isAdmin) && (!coverClosed || coverNow) ? (
@@ -531,10 +534,13 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
                 <div class="cph-kv"><span>{ct('contact')}</span><span>{priv.contactName}</span></div>
               </div>
             ) : null}
+            {rejectOnly ? <p class="cps-cap" data-reject-only>{ct('reviewRejectOnly')}</p> : null}
             {canReview ? (
               <div class="cph-decide">
                 <Button variant="danger" onClick={() => { setRejectError(null); setRejectId(entry.id); }}>{ct('reject')}</Button>
-                <Button variant="primary" disabled={busy} loading={acting === `approve:${entry.id}`} onClick={() => { void approve(entry.id); }}>{ct('approve')}</Button>
+                {rejectOnly ? null : (
+                  <Button variant="primary" disabled={busy} loading={acting === `approve:${entry.id}`} onClick={() => { void approve(entry.id); }}>{ct('approve')}</Button>
+                )}
               </div>
             ) : manage && reviewClosed ? <p class="cps-cap" data-review-closed>{ct(reviewClosed)}</p> : null}
           </CpCard>

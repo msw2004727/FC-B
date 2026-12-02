@@ -92,7 +92,7 @@ describe('報隊管理：鎖定＝抽籤補位', () => {
     draw(screenEnv('host-approved', { ...idleActions(), lockRosters }), CompetitionManagePage);
     expect(btn('鎖定全部名單').disabled).toBe(true);
     expect(hints()[0]).toBe('鎖定時會抽籤，把隊伍補進籤位');
-    expect(blocks()).toEqual(['還有 2 隊待審', '成人組 2／8，報滿 8 隊才能鎖定', 'U12 1／6，報滿 6 隊才能鎖定']);
+    expect(blocks()).toEqual(['還有 2 隊待審，請先到「待審」處理', '成人組 2／8，報滿 8 隊才能鎖定', 'U12 1／6，報滿 6 隊才能鎖定']);
     fireEvent.click(btn('鎖定全部名單'));
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(lockRosters).not.toHaveBeenCalled();
@@ -163,11 +163,11 @@ describe('報隊管理：鎖定＝抽籤補位', () => {
     draw(screenEnv('host-lock-ready', { ...idleActions(), lockRosters: lockRosters as never }), CompetitionManagePage);
     fireEvent.click(btn('鎖定全部名單'));
     fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: '鎖定' }));
-    expect((await screen.findByRole('alert')).textContent).toBe('還有隊伍待審，審完才能鎖定');
+    expect((await screen.findByRole('alert')).textContent).toBe('還有隊伍待審，請先到「待審」處理');
   });
 });
 
-describe('報隊管理：已鎖定或已開賽不畫審核鈕（S2-A7，顧問 §3.1133）', () => {
+describe('報隊管理：已鎖定不畫審核鈕、已開賽只能拒絕（S2-A7 §3.1133、§3.1140）', () => {
   function pendingEnv(over: { locked?: boolean; now?: number }): CpInjectedEnv {
     const env = screenEnv('host-pending');
     const b = env.bundle!;
@@ -193,11 +193,33 @@ describe('報隊管理：已鎖定或已開賽不畫審核鈕（S2-A7，顧問 �
     expect(new Set(closed())).toEqual(new Set(['名單已鎖定，不能再修改']));
   });
 
-  it('已開賽（首場已過）：不畫審核鈕，寫「賽事已開始，不能再改」', () => {
+  it('已開賽（首場已過）、名單未鎖：只畫「拒絕」，寫「只能拒絕」（顧問 §3.1140）', () => {
     const b = screenEnv('host-pending').bundle!;
     draw(pendingEnv({ now: b.competition!.firstMatchAt + 60_000 }), CompetitionManagePage);
+    const btns = reviewBtns();
+    expect(btns.length).toBeGreaterThan(0);
+    expect(btns.every((btn) => btn.textContent === '拒絕')).toBe(true);
+    expect(closed()).toEqual([]);
+    const notes = [...document.querySelectorAll('[data-reject-only]')].map((node) => node.textContent);
+    expect(notes.length).toBe(btns.length);
+    expect(new Set(notes)).toEqual(new Set(['賽事已開始，待審報隊只能拒絕']));
+  });
+
+  it('已開賽而且已結束（名單未鎖）：不畫拒絕鈕，寫「賽事已開始，不能再改」', () => {
+    const env = pendingEnv({});
+    const c = env.bundle!.competition!;
+    draw({ ...env, now: c.firstMatchAt + 60_000, bundle: { ...env.bundle!, competition: { ...c, endedAt: c.firstMatchAt + 30_000 } } }, CompetitionManagePage);
     expect(reviewBtns()).toEqual([]);
+    expect(document.querySelector('[data-reject-only]')).toBeNull();
     expect(new Set(closed())).toEqual(new Set(['賽事已開始，不能再改']));
+  });
+
+  it('已開賽而且已鎖定：照舊不畫審核鈕，寫「名單已鎖定」', () => {
+    const b = screenEnv('host-pending').bundle!;
+    draw(pendingEnv({ locked: true, now: b.competition!.firstMatchAt + 60_000 }), CompetitionManagePage);
+    expect(reviewBtns()).toEqual([]);
+    expect(document.querySelector('[data-reject-only]')).toBeNull();
+    expect(new Set(closed())).toEqual(new Set(['名單已鎖定，不能再修改']));
   });
 });
 
