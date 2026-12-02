@@ -785,7 +785,7 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
           <div class="cph-caps">
             {divisions.map((division) => (
               <p class="cps-cap" key={division.dvId} data-approved-count={division.dvId}>
-                {division.name}　<span class="cph-nw">{ct('approvedTeams', { teams: division.approvedCount, max: division.maxTeams })}</span>
+                {division.name}　<span class={division.approvedCount >= division.maxTeams ? 'cph-nw cph-full' : 'cph-nw'}>{ct('approvedTeams', { teams: division.approvedCount, max: division.maxTeams })}</span>
               </p>
             ))}
           </div>
