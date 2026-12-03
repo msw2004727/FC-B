@@ -162,6 +162,8 @@ export function CpFrame({
   onBack,
   backDisabled,
   menu,
+  homeCid: homeCidProp,
+  onHome,
   children,
 }: {
   title: string;
@@ -171,13 +173,17 @@ export function CpFrame({
   /** 送出中停用返回，避免結果回來時已離開或蓋掉畫面。 */
   backDisabled?: boolean;
   menu?: ComponentChildren;
+  /** 網址不在 /competitions/:cid/ 底下、但仍屬某場賽事的頁（編輯賽事 /competitions/new?edit=）用這個指定房子鈕的賽事。 */
+  homeCid?: string;
+  /** 房子鈕要先經過頁面自己的離開確認時給（例如編輯賽事有未儲存變更）；沒給就直接回賽事首頁。 */
+  onHome?: () => void;
   children: ComponentChildren;
 }): JSX.Element {
   const cpDict = useCompetitionsT();
   const ct = ctOrKey(cpDict);
   const goBack = useGoBack('/tournaments');
   const { path, route } = useLocation();
-  const homeCid = subPageCid(path);
+  const homeCid = homeCidProp ?? subPageCid(path);
   if (!cpDict.ct) return <CpI18nPending failed={cpDict.failed} retry={cpDict.retry} />;
   return (
     <div class="cps-root">
@@ -187,7 +193,7 @@ export function CpFrame({
         </button>
         {/* 回賽事首頁（站長 12-03）：子頁返回鍵旁多一顆，直接到這場賽事的詳情首頁 */}
         {homeCid ? (
-          <button type="button" class="cps-iconbtn cps-home" aria-label={ct('cpHome')} disabled={backDisabled} style={backDisabled ? 'opacity:.5' : undefined} onClick={backDisabled ? undefined : () => route(`/competitions/${homeCid}`)}>
+          <button type="button" class="cps-iconbtn cps-home" aria-label={ct('cpHome')} disabled={backDisabled} style={backDisabled ? 'opacity:.5' : undefined} onClick={backDisabled ? undefined : onHome ?? (() => route(`/competitions/${homeCid}`))}>
             <HomeIcon />
           </button>
         ) : null}

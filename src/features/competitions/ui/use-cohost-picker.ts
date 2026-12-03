@@ -35,10 +35,13 @@ export function useCoHostPicker(opts: {
   excludeUids: readonly string[];
   existingCount: number;
   max?: number;
+  /** 建立表單用（第 1.5 批）：換步驟時元件會卸載，已選的人由父層保存；掛載時用它當初值，之後每次變動回報。 */
+  initialPicked?: readonly PickedUser[];
+  onPickedChange?: (picked: readonly PickedUser[]) => void;
 }): CoHostPickerApi {
   const max = opts.max ?? COHOST_MAX;
   const [query, setQueryState] = useState('');
-  const [picked, setPicked] = useState<readonly PickedUser[]>([]);
+  const [picked, setPicked] = useState<readonly PickedUser[]>(() => opts.initialPicked ?? []);
   const [dirState, setDirState] = useState<'idle' | 'loading' | 'ready' | 'failed'>('idle');
   const [users, setUsers] = useState<readonly DirectoryUser[]>([]);
   const [verifying, setVerifying] = useState(false);
@@ -122,7 +125,11 @@ export function useCoHostPicker(opts: {
       if (remainingAfter <= 0) return false;
       if (now.opts.excludeUids.includes(uid)) return false;
       if (now.picked.some(p => p.uid === uid)) return false;
-      setPicked(prev => [...prev, { uid, name: user.name || user.displayName }]);
+      // 同一批更新裡回報父層（不用 effect：effect 晚一拍，使用者緊接著按「建立」會拿到舊名單）
+      const next = [...now.picked, { uid, name: user.name || user.displayName }];
+      latestRef.current = { ...now, picked: next };
+      setPicked(next);
+      now.opts.onPickedChange?.(next);
       setQueryState('');
       return true;
     } catch {
@@ -139,7 +146,10 @@ export function useCoHostPicker(opts: {
   const unpick = (uid: string): void => {
     sessionRef.current += 1;
     inflightRef.current = false;
-    setPicked(prev => prev.filter(p => p.uid !== uid));
+    const next = latestRef.current.picked.filter(p => p.uid !== uid);
+    latestRef.current = { ...latestRef.current, picked: next };
+    setPicked(next);
+    latestRef.current.opts.onPickedChange?.(next);
     setVerifyFailed(false);
     setVerifying(false);
   };
@@ -147,7 +157,9 @@ export function useCoHostPicker(opts: {
   const reset = (): void => {
     sessionRef.current += 1;
     inflightRef.current = false;
+    latestRef.current = { ...latestRef.current, picked: [] };
     setPicked([]);
+    latestRef.current.opts.onPickedChange?.([]);
     setQueryState('');
     setVerifyFailed(false);
     setVerifying(false);

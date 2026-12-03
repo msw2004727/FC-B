@@ -4,6 +4,9 @@
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { CoHostPanel, coHostPanelKey } from '../ui/cohost-panel';
+import { CoHostPickField } from '../ui/cohost-pick-field';
+import type { PickedUser } from '../ui/use-cohost-picker';
+import { EditCoHosts } from './edit-cohosts';
 import type { CoHostItem } from '../data/cohost';
 import { useLocation } from 'preact-iso';
 import { useGoBack } from '@/core/back-guard';
@@ -324,6 +327,10 @@ function WizardView({ env, edit }: { env: CpInjectedEnv; edit?: EditSource }): J
   const [done, setDone] = useState(!edit && preview?.wizardStep === 'done');
   const [cid, setCid] = useState('');
   const [createdCoHosts, setCreatedCoHosts] = useState<CoHostItem[]>([]);
+  // 建立表單先選的協辦人（站長 12-03 下午第 1 項）：還沒有 cid，建立成功後才 addCoHosts；失敗時賽事照樣建立，成功頁提示並可重試。
+  const [pendingCoHosts, setPendingCoHosts] = useState<readonly PickedUser[]>([]);
+  const [coHostFail, setCoHostFail] = useState<{ picked: readonly PickedUser[]; reason: string; params: Record<string, unknown> } | null>(null);
+  const [coHostRetrying, setCoHostRetrying] = useState(false);
   const [form, setForm] = useState<FormState>(() => (edit ? editDraftOf(edit) : formFromEnv(env)));
   // 進頁時的表單：取消與第 1 步返回拿來比對「有沒有填過」（站長 11-21）；編輯時也是送出比對「改了哪些」的基準。
   const startForm = useRef(form);
@@ -487,6 +494,7 @@ function WizardView({ env, edit }: { env: CpInjectedEnv; edit?: EditSource }): J
     try {
       const result = await env.actions.create(buildCreateInput(draft));
       setCid(result.cid);
+      if (pendingCoHosts.length > 0) await addPendingCoHosts(result.cid, pendingCoHosts);
       // 抽屜「賽事管理」入口線索（站長 11-30 第 6 項）。
       setCpManageHint(env.actor.uid, true);
       setDone(true);
@@ -505,6 +513,28 @@ function WizardView({ env, edit }: { env: CpInjectedEnv; edit?: EditSource }): J
     } finally {
       inFlight.current = false;
       setBusy(false);
+    }
+  }
+
+  /** 建立後委託表單選的協辦人。整批交易（後端全成或全不寫），失敗只記下來給成功頁提示與重試，不擋建立。 */
+  async function addPendingCoHosts(newCid: string, picked: readonly PickedUser[]): Promise<void> {
+    try {
+      await env.actions.addCoHosts({ cid: newCid, uids: picked.map((p) => p.uid) });
+      setCreatedCoHosts((prev) => [...prev, ...picked.map((p) => ({ uid: p.uid, name: p.name, self: false }))]);
+      setCoHostFail(null);
+    } catch (err) {
+      const info = errorOf(err);
+      setCoHostFail({ picked, reason: info.reason, params: info.params });
+    }
+  }
+
+  async function retryCoHosts(): Promise<void> {
+    if (!coHostFail || !cid || coHostRetrying) return;
+    setCoHostRetrying(true);
+    try {
+      await addPendingCoHosts(cid, coHostFail.picked);
+    } finally {
+      setCoHostRetrying(false);
     }
   }
 
@@ -582,15 +612,17 @@ function WizardView({ env, edit }: { env: CpInjectedEnv; edit?: EditSource }): J
   }
 
   /** 取消與第 1 步返回：和進頁時不同才問要不要放棄，沒填過直接走（同 CpFrame 返回）。送出中不動（同步鎖擋按下建立同一刻的取消）。 */
-  async function leave(): Promise<void> {
+  async function leave(target?: string): Promise<void> {
     if (inFlight.current) return;
     // 封面在 form 裡，選好的封面自動算「填過」；上傳中 form 還沒有封面，也當填過一起問。放棄後上傳中那張成孤兒（計畫書第 5 題接受）。
-    if (coverBusy || JSON.stringify(form) !== JSON.stringify(startForm.current)) {
+    if (coverBusy || pendingCoHosts.length > 0 || JSON.stringify(form) !== JSON.stringify(startForm.current)) {
       if (!(await dangerConfirm(ct(edit ? 'discardEdit' : 'discardCreate'), { okText: ct('discard'), danger: true }))) return;
       // 確認框開著時推了一筆同網址紀錄（overlay-back）：先等它退掉，返回才會退到進來前那頁、起點時的取代才蓋到建立頁那筆。
       await waitOverlayReleased();
     }
-    goBack();
+    // 編輯頁上方「回賽事首頁」（站長 12-03 下午第 4 項）：同一道放棄確認，確認後才去首頁
+    if (target) route(target);
+    else goBack();
   }
 
   /** 第 2、3 步回上一步（左上返回與底部上一步）；送出中不動。 */
@@ -617,6 +649,16 @@ function WizardView({ env, edit }: { env: CpInjectedEnv; edit?: EditSource }): J
           <h2 class="cps-title" style="margin:12px 0 4px">{ct('createdDraft')}</h2>
           <p class="cps-sub cps-success__name">{form.name.trim()}</p>
           {error ? <CpError reason={error.reason} params={error.params} /> : null}
+          {coHostFail ? (
+            <div class="cps-actions cps-actions--col" data-cohost-fail="">
+              <p class="cps-warn" role="alert">
+                {ct('cohostCreateFailed', { names: coHostFail.picked.map((p) => p.name).join('、') })}
+                {' '}
+                {reasonText(ct, coHostFail.reason, coHostFail.params)}
+              </p>
+              <Button variant="secondary" loading={coHostRetrying} disabled={coHostRetrying} onClick={() => { void retryCoHosts(); }}>{ct('cohostRetry')}</Button>
+            </div>
+          ) : null}
           {cid && env.actor.uid ? (
             // 委託區包一層 cps-actions--col：與下方發布鈕同欄寬、同 --space-4 上距，委託鈕也是整列寬（沿用既有 class）
             <div class="cps-actions cps-actions--col">
@@ -652,6 +694,8 @@ function WizardView({ env, edit }: { env: CpInjectedEnv; edit?: EditSource }): J
       menu={<span class="cph-stepno">{ct('stepOf', { step })}</span>}
       onBack={step === 1 ? () => { void leave(); } : goPrev}
       backDisabled={busy}
+      homeCid={edit?.cid}
+      onHome={edit ? () => { void leave(`/competitions/${edit.cid}`); } : undefined}
     >
       {/* 兩層頁首的第二層：這一步的名稱當大標，下面三段進度條 */}
       <div>
@@ -844,6 +888,8 @@ function WizardView({ env, edit }: { env: CpInjectedEnv; edit?: EditSource }): J
               {locks?.venues ? <p class="cps-cap" data-edit-lock="venues">{ct('editVenuesLocked')}</p> : null}
             </div>
           </CpCard>
+          {/* 編輯賽事也能管理協辦人（站長 12-03 下午第 3 項）：放第 1 步最後，進頁就看得到；委託／移除是立即生效，不跟「儲存」一起送 */}
+          {edit ? <EditCoHosts env={env} ct={ct} cid={edit.cid} competition={edit.competition} staffRoles={edit.staffRoles ?? []} /> : null}
         </>
       ) : null}
 
@@ -1038,6 +1084,12 @@ function WizardView({ env, edit }: { env: CpInjectedEnv; edit?: EditSource }): J
               ))}
             </ul>
           </CpCard>
+          {/* 建立表單的協辦人欄（站長 12-03 下午第 1 項）：放第 3 步確認頁，選填；建立成功後立刻委託 */}
+          {edit || !env.actor.uid ? null : (
+            <CpCard>
+              <CoHostPickField ct={ct} value={pendingCoHosts} onChange={setPendingCoHosts} excludeUids={[env.actor.uid]} />
+            </CpCard>
+          )}
           {edit ? null : <p class="cps-note">{ct('draftNote')}</p>}
         </>
       ) : null}
@@ -1265,7 +1317,7 @@ function EditGate({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elemen
   // 目前不像主辦，但角色（管理員）或代表俱樂部還在讀：等定案再判斷。
   if (ready && !canHost && (env.actor.rolePending || (ready.competition.hostType === 'club' && env.actor.repClubsPending))) return spinner;
   if (!ready || !canEditCompetition(ready.competition, { canHost, isAdmin })) return <EditDenied cid={cid} />;
-  return <WizardView env={env} edit={{ cid, competition: ready.competition, divisions: ready.divisions, isAdmin }} />;
+  return <WizardView env={env} edit={{ cid, competition: ready.competition, divisions: ready.divisions, isAdmin, staffRoles: ready.staff?.roles ?? [] }} />;
 }
 
 export default function NewCompetitionPage(): JSX.Element {

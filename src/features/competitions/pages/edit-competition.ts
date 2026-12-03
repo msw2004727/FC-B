@@ -13,6 +13,8 @@ export interface EditSource {
   competition: CompetitionDoc;
   divisions: readonly DivisionDoc[];
   isAdmin: boolean;
+  /** 自己在這場的 staff 角色（EditGate 已讀）：編輯頁協辦人區判斷主辦／協辦用，+0 讀。 */
+  staffRoles?: readonly string[];
 }
 
 function venueDraft(venue: CompetitionDoc['venues'][number]): VenueDraft {
