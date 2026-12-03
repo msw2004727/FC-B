@@ -161,7 +161,45 @@ describe('主辦改規則（cpHost setDivisionRules）', () => {
     expect(rules.walkover).toEqual({ scoreFor: 2, scoreAgainst: 0, awardPoints: 3, penaltyPoints: 0, countInGoalStats: true, note: null });
     expect(rules.playersOnField).toBe(5);
     expect(Object.keys(rules)).toHaveLength(15);
-    await waitFor(() => expect(r.calls().filter((c) => c === 'listDivisions')).toHaveLength(2));
+    // 進頁 1 次＋開編輯卡前重讀 1 次（審查 P2-1）＋儲存後重讀 1 次
+    await waitFor(() => expect(r.calls().filter((c) => c === 'listDivisions')).toHaveLength(3));
+  });
+
+  it('開編輯卡前重讀組別：別處改過的段落用最新值當基準，不被舊值蓋回（審查 P2-1）', async () => {
+    const setDivisionRules = vi.fn(async () => ({ dvId: 'dv_open', recomputed: false, warnings: [] }));
+    const actions: CpActions = { ...idleActions(), setDivisionRules };
+    const r = repo();
+    const fresh = dv({
+      dvId: 'dv_open',
+      name: '公開組',
+      order: 0,
+      rulesRaw: {
+        points: { win: 4, draw: 1, loss: 0, note: null },
+        walkover: { scoreFor: 2, scoreAgainst: 0, awardPoints: 3, penaltyPoints: 0, countInGoalStats: true, note: '共同主辦剛改的說明' },
+      },
+    });
+    const original = r.listDivisions.bind(r);
+    let n = 0;
+    r.listDivisions = async (cid: string) => {
+      n += 1;
+      const rows = await original(cid);
+      return n === 1 ? rows : rows.map((row) => (row.dvId === 'dv_open' ? fresh : row));
+    };
+    draw({ actor: hostActor, repo: r, actions, route: { cid: 'cup' }, now: NOW }, <CompetitionRulesPage />);
+    await screen.findByText('公開組');
+    fireEvent.click(document.querySelectorAll('.cps-actions button')[0] as HTMLButtonElement);
+    const sheet = await waitFor(() => {
+      const el = document.querySelector('[data-cp-rules-editor="dv_open"]');
+      if (!el) throw new Error('沒開');
+      return el;
+    });
+    expect(n).toBe(2);
+    fireEvent.click(sheet.querySelector('.ui-stepper__decrease') as HTMLButtonElement);
+    fireEvent.click(button('儲存'));
+    await waitFor(() => expect(setDivisionRules).toHaveBeenCalledTimes(1));
+    const rules = (setDivisionRules.mock.calls[0] as unknown as [Record<string, unknown>])[0].rules as Record<string, Record<string, unknown>>;
+    expect(rules.points?.win).toBe(3);
+    expect(rules.walkover?.note).toBe('共同主辦剛改的說明');
   });
 
   it('伺服器要求原因時顯示原因欄，填了再送才帶 reason', async () => {

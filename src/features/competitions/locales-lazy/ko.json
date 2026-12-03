@@ -860,6 +860,7 @@
   "rulesWoGoalsIn": "計入進失球",
   "rulesWoGoalsOut": "不計入進失球",
   "rulesEdit": "修改規則",
+  "rulesReloadFailed": "讀取最新規則失敗，請稍後再試",
   "rulesWin": "勝一場得分",
   "rulesDraw": "和局得分",
   "rulesLoss": "負一場得分",

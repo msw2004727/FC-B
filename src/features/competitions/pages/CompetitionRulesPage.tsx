@@ -104,7 +104,7 @@ function DivisionRules({ ct, division, onEdit }: { ct: CompetitionsT; division: 
       </dl>
       {onEdit ? (
         <div class="cps-actions">
-          <Button variant="secondary" onClick={onEdit}>{ct('rulesEdit')}</Button>
+          <Button variant="secondary" aria-label={`${ct('rulesEdit')}：${division.name}`} onClick={onEdit}>{ct('rulesEdit')}</Button>
         </div>
       ) : null}
     </CpCard>
@@ -238,7 +238,24 @@ function RulesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Eleme
   const [fail, setFail] = useState<CpLoadFail | null>(null);
   const [tick, setTick] = useState(0);
   const [editing, setEditing] = useState<string | null>(null);
+  const [opening, setOpening] = useState<string | null>(null);
   const uid = env.actor.uid;
+
+  // 後端整段覆寫 division.rules、沒有版本比對（審查 P2-1）：開編輯卡前先重讀組別（1 次查詢），用最新值當基準，
+  // 避免把共同主辦在別處改過的段落用進頁時的舊值蓋回。重讀失敗就不開，提示稍後再試。
+  async function openEditor(dvId: string): Promise<void> {
+    if (opening || editing) return;
+    setOpening(dvId);
+    try {
+      const divisions = await env.repo.listDivisions(cid);
+      setData((prev) => (prev ? { ...prev, divisions } : prev));
+      if (divisions.some((row) => row.dvId === dvId)) setEditing(dvId);
+    } catch {
+      toast.show({ message: ct('rulesReloadFailed'), tone: 'error' });
+    } finally {
+      setOpening(null);
+    }
+  }
 
   useEffect(() => {
     if (env.actor.authPending) return undefined;
@@ -306,11 +323,13 @@ function RulesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Eleme
           onClose={() => setEditing(null)}
           onSaved={() => {
             setEditing(null);
+            // 重讀期間不留舊資料，避免在新值回來前又用舊值開編輯卡（審查 P2-1）。
+            setData(null);
             setTick((n) => n + 1);
           }}
         />
       ) : (
-        <DivisionRules key={division.dvId} ct={ct} division={division} onEdit={canEdit && !editing ? () => setEditing(division.dvId) : null} />
+        <DivisionRules key={division.dvId} ct={ct} division={division} onEdit={canEdit && !editing && !opening ? () => { void openEditor(division.dvId); } : null} />
       )))}
     </CpFrame>
   );
