@@ -245,6 +245,9 @@ export function StaffAssignScreen(props: {
   roleLabel?: string;
   scorerLabel?: string;
   refereeLabel?: string;
+  /** 角色卡下方一句工作說明（站長 12-03：裁判要好找）；有給才畫成兩張卡，沒給維持原本的單選列。 */
+  scorerDesc?: string;
+  refereeDesc?: string;
   personLabel?: string;
   saveLabel?: string;
   saving?: boolean;
@@ -308,6 +311,22 @@ export function StaffAssignScreen(props: {
             }}
             options={people.map((item) => ({ value: item.id, label: item.name }))}
           />}
+          {/* 角色兩張卡（站長 12-03）：邀請頁的第一個問題、指派頁選完人之後；各附一句工作說明 */}
+          {props.scorerDesc && props.refereeDesc ? (
+            <fieldset class="s4b-roles">
+              <legend class="ui-radio-group__label">{props.roleLabel ?? copy.role}</legend>
+              {([
+                ['scorer', props.scorerLabel ?? assignRoleLabel.scorer, props.scorerDesc],
+                ['referee', props.refereeLabel ?? assignRoleLabel.referee, props.refereeDesc],
+              ] as const).map(([value, label, desc]) => (
+                <label key={value} class={`s4b-role${role === value ? ' s4b-role--on' : ''}`}>
+                  <input type="radio" name="s4b-assign-role" value={value} checked={role === value} onChange={() => setRole(value)} />
+                  <b>{label}</b>
+                  <span>{desc}</span>
+                </label>
+              ))}
+            </fieldset>
+          ) : null}
           {days.map((group) => (
             <div key={group.key} class="s4b-daygroup">
               <p class="s4b-day">{group.heading}</p>
@@ -323,16 +342,18 @@ export function StaffAssignScreen(props: {
               )))}
             </div>
           ))}
-          <RadioGroup
-            name="s4b-assign-role"
-            label={props.roleLabel ?? copy.role}
-            value={role}
-            onValueChange={(value) => setRole(value === 'referee' ? 'referee' : 'scorer')}
-            options={[
-              { value: 'scorer', label: props.scorerLabel ?? assignRoleLabel.scorer },
-              { value: 'referee', label: props.refereeLabel ?? assignRoleLabel.referee },
-            ]}
-          />
+          {props.scorerDesc && props.refereeDesc ? null : (
+            <RadioGroup
+              name="s4b-assign-role"
+              label={props.roleLabel ?? copy.role}
+              value={role}
+              onValueChange={(value) => setRole(value === 'referee' ? 'referee' : 'scorer')}
+              options={[
+                { value: 'scorer', label: props.scorerLabel ?? assignRoleLabel.scorer },
+                { value: 'referee', label: props.refereeLabel ?? assignRoleLabel.referee },
+              ]}
+            />
+          )}
           {error ? <p class="s4b-err" role="alert">{error}</p> : null}
           <div class="s4b-blockbtn">
             <Button

@@ -256,3 +256,12 @@ h2.s4b-accept__name { margin: 0 0 -10px; font-size: 19px; line-height: 28px; fon
 .s4b-mr__top .s4b-mr__st { margin-left: auto; }
 .s4b-mr__vs { font-size: 15px; line-height: 24px; font-weight: 600; color: var(--d2-text); }
 .s4b-mempty { margin: 0; padding: 12px 0; text-align: center; font-size: 13px; line-height: 20px; color: var(--d2-text-2); }
+/* 角色兩張卡（站長 12-03：裁判要好找）：記分員／裁判各一張，選中加青綠框 */
+.s4b-roles{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0;padding:0;border:0;min-width:0}
+.s4b-roles legend{grid-column:1/-1;padding:0;margin-bottom:8px}
+.s4b-role{position:relative;display:flex;flex-direction:column;gap:4px;padding:12px;border-radius:12px;box-shadow:inset 0 0 0 1px var(--d2-line-strong);cursor:pointer}
+.s4b-role--on{background:var(--d2-seg-on);box-shadow:inset 0 0 0 2px var(--d2-accent)}
+.s4b-role:focus-within{outline:2px solid var(--d2-accent);outline-offset:2px}
+.s4b-role input{position:absolute;opacity:0;pointer-events:none}
+.s4b-role b{font-size:15px;line-height:24px;color:var(--d2-text)}
+.s4b-role span{font-size:13px;line-height:20px;color:var(--d2-text-2)}

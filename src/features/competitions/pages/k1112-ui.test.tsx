@@ -234,6 +234,25 @@ describe('工作人員頁（K11）', () => {
 });
 
 describe('邀請表單（K11）', () => {
+  it('第一個問題是「要邀請哪種人員」：記分員、裁判兩張卡各附工作說明；標題「邀請工作人員」（站長 12-03）', async () => {
+    const view = draw({ actor: hostActor, repo: staffRepo(), actions: idleActions(), route: { cid: 'cup' } }, <StaffInvitePage />);
+    await screen.findByText('產生邀請連結');
+    expect(view.container.querySelector('.cps-top h1')?.textContent).toBe('邀請工作人員');
+    const fieldset = view.container.querySelector('fieldset.s4b-roles');
+    expect(fieldset?.querySelector('legend')?.textContent).toBe('要邀請哪種人員');
+    // 卡片在場次勾選之前
+    const firstBox = view.container.querySelector('input[type="checkbox"]');
+    expect(fieldset && firstBox ? fieldset.compareDocumentPosition(firstBox) & Node.DOCUMENT_POSITION_FOLLOWING : 0).toBeTruthy();
+    const cards = [...(fieldset?.querySelectorAll('.s4b-role') ?? [])].map((el) => el.textContent);
+    expect(cards).toEqual([
+      '記分員在指定的場次記錄比分與比賽事件',
+      '裁判在指定的場次執法；系統權限與記分員相同，也能記分',
+    ]);
+    expect(fieldset?.querySelector('.s4b-role--on')?.textContent).toContain('記分員');
+    fireEvent.click(screen.getByRole('radio', { name: /^裁判/ }));
+    await waitFor(() => expect(fieldset?.querySelector('.s4b-role--on')?.textContent).toContain('裁判'));
+  });
+
   it('送出角色與依時間排序的場次，成功後顯示 # 格式連結與只顯示一次', async () => {
     const createInvite = vi.fn(async () => ({ ivId: IV, code: CODE, expiresAt: EXP }));
     const view = draw({ actor: hostActor, repo: staffRepo(), actions: { ...idleActions(), createInvite }, route: { cid: 'cup' } }, <StaffInvitePage />);
@@ -243,7 +262,8 @@ describe('邀請表單（K11）', () => {
     expect(boxes).toHaveLength(2);
     fireEvent.click(boxes[1] as HTMLInputElement);
     fireEvent.click(boxes[0] as HTMLInputElement);
-    fireEvent.click(screen.getByLabelText('裁判'));
+    // 角色改成兩張卡（站長 12-03），卡的名稱含工作說明，用 radio 的名稱開頭找
+    fireEvent.click(screen.getByRole('radio', { name: /^裁判/ }));
     fireEvent.click(button('產生邀請連結'));
     await waitFor(() => expect(createInvite).toHaveBeenCalledWith({ cid: 'cup', roles: ['referee'], matchIds: ['mt_9', 'mt_10'] }));
     const url = (await screen.findByText(/\/competitions\/cup\/invite#/)).textContent ?? '';

@@ -508,6 +508,21 @@ describe('指派頁與我的場次', () => {
     expect(repo.calls()).toEqual(['getStaff', 'listStaff', 'listInvites', 'getCompetition']);
   });
 
+  it('指派頁角色改成兩張卡「要指派哪種人員」，排在人員之後、場次之前；裁判卡寫明權限與記分員相同（站長 12-03）', async () => {
+    const view = draw({
+      actor: hostActor,
+      repo: staffRepo(),
+      actions: idleActions(),
+      route: { cid: 'cup', uid: 'uid_a' },
+    }, <StaffAssignPage />);
+    const select = await screen.findByLabelText('人員');
+    const fieldset = view.container.querySelector('fieldset.s4b-roles') as HTMLElement;
+    expect(fieldset.querySelector('legend')?.textContent).toBe('要指派哪種人員');
+    expect(select.compareDocumentPosition(fieldset) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(fieldset.textContent).toContain('系統權限與記分員相同，也能記分');
+    expect(view.container.querySelector('.cps-top h1')?.textContent).toBe('指派');
+  });
+
   it('指派沿用既有場次、預勾已指派的場，送出單一角色', async () => {
     const repo = staffRepo();
     const assignStaff = vi.fn<CpActions['assignStaff']>(async () => ({}));
