@@ -5,6 +5,7 @@
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Button } from '@/ui/Button';
+import { Modal } from '@/ui/Modal';
 import { Select } from '@/ui/Select';
 import { toast } from '@/ui/Toast';
 import { representativeClubs } from '../rep-clubs';
@@ -12,7 +13,6 @@ import type { CompetitionDoc } from '../data/types';
 import type { CpInjectedEnv } from '../env';
 import type { CompetitionsT } from '../i18n';
 import type { EditSource } from '../pages/edit-competition';
-import { dangerConfirm } from './danger-confirm';
 import { errorOf, reasonText } from './feedback';
 
 /** 顯示條件（§8.3）：全部成立才 return true；管理員若不是這場主辦也不顯示。 */
@@ -43,7 +43,7 @@ export function hostSwitchFailure(
   return reasonText(ct, failure.reason, failure.params);
 }
 
-type State = 'idle' | 'picking' | 'submitting';
+type State = 'idle' | 'picking' | 'confirming' | 'submitting';
 
 export function HostSwitch(props: {
   env: CpInjectedEnv;
@@ -82,12 +82,6 @@ export function HostSwitch(props: {
     if (inFlight.current) return;
     inFlight.current = true;
     try {
-      const club = clubs.find((c) => c.id === chosenId);
-      const ok = await dangerConfirm(
-        ct('hostSwitchConfirm', { club: club?.name ?? '' }),
-        { okText: ct('hostSwitchOk'), danger: true },
-      );
-      if (!ok || !alive.current) return;
       setFailure(null);
       setState('submitting');
       await env.actions.switchHostToClub({ cid: edit.cid, hostTeamId: chosenId });
@@ -138,13 +132,32 @@ export function HostSwitch(props: {
               variant="danger"
               loading={submitting}
               disabled={submitting}
-              onClick={() => { void handleSubmit(); }}
+              onClick={() => setState('confirming')}
             >
               {ct('hostSwitchSubmit')}
             </Button>
           </div>
         </>
       )}
+      <Modal
+        open={state === 'confirming'}
+        class="d2-panel"
+        title={ct('hostSwitchConfirmTitle', { club: clubs.find((c) => c.id === chosenId)?.name ?? '' })}
+        onClose={() => setState('picking')}
+        footer={(
+          <div class="cps-footer">
+            <Button variant="secondary" onClick={() => setState('picking')}>{ct('cancel')}</Button>
+            <Button variant="danger" onClick={() => { void handleSubmit(); }}>{ct('hostSwitchOk')}</Button>
+          </div>
+        )}
+      >
+        <ul class="cps-note cps-confirm-list">
+          <li>{ct('hostSwitchConfirmP1')}</li>
+          <li>{ct('hostSwitchConfirmP2')}</li>
+          <li>{ct('hostSwitchConfirmP3')}</li>
+        </ul>
+        <p class="cps-note cps-warn cps-warn--danger">{ct('hostSwitchConfirmLast')}</p>
+      </Modal>
     </div>
   );
 }

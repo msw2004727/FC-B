@@ -86,8 +86,8 @@ async function press(node: HTMLElement): Promise<void> {
 }
 
 async function modal(): Promise<HTMLElement> {
-  await waitFor(() => expect(document.getElementById('app-confirm-modal')).toBeTruthy());
-  return document.getElementById('app-confirm-modal') as HTMLElement;
+  await waitFor(() => expect(document.querySelector('dialog.ui-modal')).toBeTruthy());
+  return document.querySelector('dialog.ui-modal') as HTMLElement;
 }
 
 async function pressIn(node: HTMLElement, text: string): Promise<void> {
@@ -213,7 +213,14 @@ describe('HostSwitch 流程', () => {
 
     await press(button('確定改成俱樂部'));
     const dlg = await modal();
-    expect(dlg.textContent).toContain('示範俱樂部');
+    expect(dlg.textContent).toContain('把主辦改成「示範俱樂部」？');
+    expect([...dlg.querySelectorAll('li')].map((li) => li.textContent)).toEqual([
+      '俱樂部所有現任幹部都會成為主辦',
+      '你改為協辦人，不再是幹部後就不能刪除賽事、增減協辦人',
+      '已報名的隊伍不受影響',
+    ]);
+    const last = [...dlg.querySelectorAll('p')].find((p) => p.textContent === '改過後無法改回個人主辦');
+    expect(last?.classList.contains('cps-warn--danger')).toBe(true);
     await pressIn(dlg, '確定改成俱樂部');
 
     await waitFor(() => expect(switchHostToClub).toHaveBeenCalledTimes(1));
@@ -232,7 +239,7 @@ describe('HostSwitch 流程', () => {
     await press(button('改成俱樂部主辦'));
     await press(button('確定改成俱樂部'));
     const dlg = await modal();
-    await press(document.getElementById('app-confirm-cancel')!);
+    await pressIn(dlg, '取消');
     await flush();
     expect(switchHostToClub).not.toHaveBeenCalled();
     // 仍在 picking：紅字與確定按鈕都還在
