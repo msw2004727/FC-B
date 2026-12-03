@@ -4,7 +4,10 @@
 //   一個都沒有時整塊換成空狀態＋「到俱樂部頁加入小組」（顧問 §3.1196）。
 // - 小組報名送 subgroupId＋subgroupGen，不送 teamName（第二段契約 §2.1）；隊名預覽照後端組法。
 // 小組只在打開彈窗、選到該俱樂部時讀一次（≤20 份），存在這個彈窗裡；回 SUBGROUP_NOT_FOUND 時重讀。
-// FE2：俱樂部／小組報名可「全隊／全組一鍵報名」或手動勾選；報隊成功（拿到 enId）後同一次送出呼叫 bulkAddRoster。
+// FE2：俱樂部／小組報名的「報名成員」有三個選項：只報隊（預設，行為同改版前、不呼叫 bulkAddRoster）、
+// 全隊／全組一鍵報名（標題附人數）、手動勾選；後兩者在報隊成功（拿到 enId）後同一次送出呼叫 bulkAddRoster。
+// 報隊建好（有 enId）後，俱樂部／小組／組別鎖住不能再改，避免一鍵失敗後改選別隊、名單送進舊報隊；
+// 這時關閉彈窗一律走 onDone，讓頁面重讀、看到新建的報隊。
 
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -41,12 +44,13 @@ import {
 } from '../data/bulk-roster';
 import { buildRegisterInput } from '../payload';
 import { CpError, CpGate, errorOf, reasonText } from './feedback';
+import { dangerConfirm } from './danger-confirm';
 import { AlertIcon, InfoIcon } from './shell';
 import { BulkPickSheet } from './bulk-pick-sheet';
 import { BulkResultView } from './bulk-result';
 
 type Mode = 'club' | 'group';
-type PickMode = 'all' | 'manual';
+type PickMode = 'none' | 'all' | 'manual';
 
 /** 兩行省略：cps-sub 行高 20px。 */
 const CLAMP_2 = 'display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;max-height:40px';
@@ -95,13 +99,15 @@ export function RegisterSheet(props: RegisterSheetProps): JSX.Element {
   const [busy, setBusy] = useState(false);
   // FE2 一鍵報名狀態
   const [memberLoads, setMemberLoads] = useState<Record<string, MemberLoad>>({});
-  const [pickMode, setPickMode] = useState<PickMode>('all');
+  const [pickMode, setPickMode] = useState<PickMode>('none');
   const [picked, setPicked] = useState<string[]>([]);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [enId, setEnId] = useState<string | null>(null);
   const [inRoster, setInRoster] = useState<Set<string>>(() => new Set());
   const [result, setResult] = useState<{ groups: BulkGroups; members: BulkMember[] } | null>(null);
   const [overLimit, setOverLimit] = useState<{ count: number; max: number } | null>(null);
+  // 手動勾選時後端回名額已滿：只提示減少人數，不叫人「改為手動勾選」。
+  const [manualFull, setManualFull] = useState(false);
   const [blocked, setBlocked] = useState<'number' | 'unknown' | null>(null);
   const [dbError, setDbError] = useState(false);
   const lastBulkRef = useRef<{ uids: string[]; source: CpBulkSource } | null>(null);
@@ -115,6 +121,8 @@ export function RegisterSheet(props: RegisterSheetProps): JSX.Element {
   const coachOnly = !!club && !repClubs.some((rep) => rep.id === teamId);
   const bulkEnabled = !!units?.members && !!props.bulkAdd;
   const memberLoad = teamId ? memberLoads[teamId] : undefined;
+  // 報隊已建立：俱樂部／小組／組別鎖住。
+  const locked = enId !== null;
 
   function loadGroups(id: string): void {
     if (!units || !id) return;
@@ -149,6 +157,16 @@ export function RegisterSheet(props: RegisterSheetProps): JSX.Element {
     if (teamId && !memberLoads[teamId]) loadMembers(teamId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [teamId, units, bulkEnabled]);
+
+  // 成員名單讀取失敗：全隊與手動勾選用不了，退回「只報隊」，仍可送出（不讓這次改版讓原本能報的隊報不了）。
+  useEffect(() => {
+    if (memberLoad?.state !== 'failed' || pickMode === 'none') return;
+    setPickMode('none');
+    setPicked([]);
+    setOverLimit(null);
+    setManualFull(false);
+    setPickerOpen(false);
+  }, [memberLoad?.state, pickMode]);
 
   const load = teamId ? loads[teamId] : undefined;
   const options = load?.state === 'ready' ? registrableSubgroups(load.groups, uid, coachOnly) : [];
@@ -206,16 +224,22 @@ export function RegisterSheet(props: RegisterSheetProps): JSX.Element {
     setGoneNotice(false);
     setPicked([]);
     setOverLimit(null);
+    setManualFull(false);
   }
 
   function switchToManual(): void {
     setPickMode('manual');
     setPicked([]);
     setOverLimit(null);
+    setManualFull(false);
     setPickerOpen(true);
   }
 
   function handleBulkError(info: { reason: string; params?: Record<string, unknown> }): void {
+    if (info.reason === 'ROSTER_FULL' && lastBulkRef.current?.source === 'manual-pick') {
+      setManualFull(true);
+      return;
+    }
     if (info.reason === 'ROSTER_FULL') {
       const requested = typeof info.params?.requested === 'number'
         ? info.params.requested
@@ -286,10 +310,10 @@ export function RegisterSheet(props: RegisterSheetProps): JSX.Element {
       return;
     }
     // 成員載入中／失敗：不送。
-    if (bulkEnabled && club && memberLoad?.state !== 'ready') return;
+    if (bulkEnabled && club && pickMode !== 'none' && memberLoad?.state !== 'ready') return;
 
     let bulkUids: string[] = [];
-    if (bulkEnabled) {
+    if (bulkEnabled && pickMode !== 'none') {
       const candidates = candidatesOf();
       if (pickMode === 'all') {
         bulkUids = candidates.map((member) => member.uid);
@@ -306,6 +330,7 @@ export function RegisterSheet(props: RegisterSheetProps): JSX.Element {
     setError(null);
     setGoneNotice(false);
     setOverLimit(null);
+    setManualFull(false);
     setBlocked(null);
     setDbError(false);
 
@@ -327,7 +352,7 @@ export function RegisterSheet(props: RegisterSheetProps): JSX.Element {
         setEnId(localEnId);
       }
 
-      if (bulkEnabled && bulkUids.length > 0) {
+      if (bulkEnabled && pickMode !== 'none' && bulkUids.length > 0) {
         const source: CpBulkSource = pickMode === 'all'
           ? (groupMode ? 'bulk-group' : 'bulk-club')
           : 'manual-pick';
@@ -363,6 +388,7 @@ export function RegisterSheet(props: RegisterSheetProps): JSX.Element {
     const { uids, source } = lastBulkRef.current;
     setBusy(true);
     setError(null);
+    setManualFull(false);
     setDbError(false);
     try {
       await sendBulk(enId, uids, source);
@@ -376,6 +402,8 @@ export function RegisterSheet(props: RegisterSheetProps): JSX.Element {
 
   async function cancelEntry(): Promise<void> {
     if (busy || !enId || !props.withdraw) return;
+    const ok = await dangerConfirm(ct('bulkCancelAsk'), { okText: ct('bulkCancelEntry'), danger: true });
+    if (!ok || busy || !alive.current) return;
     setBusy(true);
     try {
       await props.withdraw({ cid: props.cid, enId });
@@ -389,6 +417,12 @@ export function RegisterSheet(props: RegisterSheetProps): JSX.Element {
     }
   }
 
+  /** 有 enId 代表報隊已建好：關閉也要通知頁面重讀。 */
+  function closeSheet(): void {
+    if (enId) props.onDone();
+    else props.onClose();
+  }
+
   async function handlePickerSubmit(uids: string[]): Promise<void> {
     if (busy) return;
     if (enId) {
@@ -399,6 +433,7 @@ export function RegisterSheet(props: RegisterSheetProps): JSX.Element {
       setBlocked(null);
       setDbError(false);
       setOverLimit(null);
+      setManualFull(false);
       try {
         await sendBulk(enId, uids, source);
       } catch (err) {
@@ -423,7 +458,7 @@ export function RegisterSheet(props: RegisterSheetProps): JSX.Element {
         open
         class="d2-panel"
         title={ct('registerTeam')}
-        onClose={props.onClose}
+        onClose={closeSheet}
         footer={(
           <div class="cps-footer">
             <Button variant="primary" onClick={props.onDone}>{ct('bulkDone')}</Button>
@@ -446,7 +481,7 @@ export function RegisterSheet(props: RegisterSheetProps): JSX.Element {
         label={ct('subgroup')}
         value={failed || loading ? '' : sgId}
         loading={loading}
-        disabled={loading || failed}
+        disabled={loading || failed || locked}
         onValueChange={(next) => { setSgPick(next); setSgMissing(false); setPicked([]); }}
         error={failed ? ct('subgroupLoadFailed') : sgMissing ? reasonText(ct, 'FIELD_REQUIRED') : undefined}
         options={[
@@ -457,7 +492,11 @@ export function RegisterSheet(props: RegisterSheetProps): JSX.Element {
     );
   }
 
-  const memberBusy = bulkEnabled && !!club && memberLoad?.state !== 'ready';
+  const memberBusy = bulkEnabled && !!club && pickMode !== 'none' && memberLoad?.state !== 'ready';
+  const allCount = memberLoad?.state === 'ready' && (!groupMode || !!subgroup) ? candidatesOf().length : null;
+  const allLabel = allCount === null
+    ? (groupMode ? ct('bulkGroupAll') : ct('bulkClubAll'))
+    : ct(groupMode ? 'bulkGroupAllN' : 'bulkClubAllN', { count: allCount });
   const submitDisabled = coachBlocked || pendingGroup || memberBusy || blocked !== null;
   const pickerMembers = candidatesOf();
 
@@ -467,10 +506,10 @@ export function RegisterSheet(props: RegisterSheetProps): JSX.Element {
         open
         class="d2-panel"
         title={ct('registerTeam')}
-        onClose={props.onClose}
+        onClose={closeSheet}
         footer={(
           <div class="cps-footer">
-            <Button variant="secondary" onClick={props.onClose}>{ct('cancel')}</Button>
+            <Button variant="secondary" onClick={closeSheet}>{ct('cancel')}</Button>
             <Button variant="primary" loading={busy} disabled={submitDisabled} onClick={() => { void send(); }}>{ct('submitRegister')}</Button>
           </div>
         )}
@@ -480,6 +519,7 @@ export function RegisterSheet(props: RegisterSheetProps): JSX.Element {
             <Select
               label={ct('club')}
               value={teamId}
+              disabled={locked}
               onValueChange={pickTeam}
               error={clubMissing ? reasonText(ct, 'FIELD_REQUIRED') : undefined}
               options={[
@@ -492,6 +532,7 @@ export function RegisterSheet(props: RegisterSheetProps): JSX.Element {
             <RadioGroup
               label={ct('regMode')}
               value={mode}
+              disabled={locked}
               onValueChange={(next) => {
                 setMode(next === 'group' ? 'group' : 'club');
                 setSgMissing(false);
@@ -523,6 +564,7 @@ export function RegisterSheet(props: RegisterSheetProps): JSX.Element {
             <RadioGroup
               label={ct('pickDivision')}
               value={dvId}
+              disabled={locked}
               onValueChange={setDvId}
               options={divisions.map((division) => ({ value: division.dvId, label: division.name }))}
             />
@@ -534,17 +576,19 @@ export function RegisterSheet(props: RegisterSheetProps): JSX.Element {
                 label={ct('bulkMembersLabel')}
                 value={pickMode}
                 onValueChange={(next) => {
-                  setPickMode(next === 'manual' ? 'manual' : 'all');
+                  setPickMode(next === 'manual' ? 'manual' : next === 'all' ? 'all' : 'none');
                   setPicked([]);
                   setOverLimit(null);
+                  setManualFull(false);
                   setPickerOpen(false);
                 }}
                 options={[
-                  { value: 'all', label: groupMode ? ct('bulkGroupAll') : ct('bulkClubAll') },
-                  { value: 'manual', label: ct('bulkModeManual') },
+                  { value: 'none', label: ct('bulkModeNone') },
+                  { value: 'all', label: allLabel, disabled: memberLoad?.state === 'failed' },
+                  { value: 'manual', label: ct('bulkModeManual'), disabled: memberLoad?.state === 'failed' },
                 ]}
               />
-              {!memberLoad || memberLoad.state === 'loading' ? (
+              {pickMode !== 'none' && (!memberLoad || memberLoad.state === 'loading') ? (
                 <p class="cps-cap" role="status">…</p>
               ) : null}
               {memberLoad?.state === 'failed' ? (
@@ -569,6 +613,7 @@ export function RegisterSheet(props: RegisterSheetProps): JSX.Element {
               <Button variant="secondary" onClick={switchToManual}>{ct('bulkSwitchToManual')}</Button>
             </>
           ) : null}
+          {manualFull ? <p class="cps-note cps-warn" role="alert">{ct('bulkManualFull')}</p> : null}
           {blocked === 'number' ? <p class="cps-note cps-warn" role="alert">{ct('bulkNumberExhausted')}</p> : null}
           {blocked === 'unknown' ? <p class="cps-note cps-warn" role="alert">{ct('bulkBackendOffline')}</p> : null}
 

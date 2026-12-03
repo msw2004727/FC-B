@@ -8,6 +8,7 @@ import { CpEnvProvider, type CpInjectedEnv } from '../env';
 import type { EntryUnitsPort, RegisterSubgroup } from '../data/entry-units';
 import type { BulkMember } from '../data/bulk-roster';
 import { idleActions, memberActor, repActor, screenEnv } from '../testing/screen-fixtures';
+import { AppConfirmHost, _resetAppConfirmForTest } from '@/ui/AppConfirm';
 import { loadCompetitionsDict } from '../i18n';
 import cpZh from '../locales-lazy/zh-TW.json';
 import CompetitionDetailPage from './CompetitionDetailPage';
@@ -42,7 +43,7 @@ beforeAll(async () => {
   await loadCompetitionsDict('zh-TW');
 });
 
-afterEach(() => { cleanup(); });
+afterEach(() => { cleanup(); _resetAppConfirmForTest(); });
 
 function bm(uid: string, name: string, role: BulkMember['role'] = 'member', joinedAtMs: number | null = 1000): BulkMember {
   return { uid, name, role, joinedAtMs };
@@ -68,6 +69,7 @@ function mount(env: CpInjectedEnv) {
     <LocationProvider>
       <CpEnvProvider value={env}>
         <CompetitionDetailPage />
+        <AppConfirmHost />
       </CpEnvProvider>
     </LocationProvider>,
   );
@@ -100,6 +102,11 @@ async function openSheet() {
   fireEvent.click(await screen.findByRole('button', { name: '報隊' }));
 }
 
+/** 預設是「只報隊」；要一鍵報名得先選「全隊（全組）一鍵報名」。名單載入後標題才有人數，所以用開頭比對。 */
+function pickAll(group = false) {
+  fireEvent.click(screen.getByRole('radio', { name: new RegExp(`^${group ? '全組' : '全隊'}一鍵報名`) }));
+}
+
 describe('FE2 報隊彈窗：一鍵報名', () => {
   it('缺少 members port：畫面無一鍵、送出只呼叫 registerEntry', async () => {
     const port = makeUnits({ noMembers: true });
@@ -113,7 +120,7 @@ describe('FE2 報隊彈窗：一鍵報名', () => {
     expect(bulkAddRoster).not.toHaveBeenCalled();
   });
 
-  it('預設全隊一鍵：bulkAddRoster 用全部成員 uid、source bulk-club', async () => {
+  it('選全隊一鍵：bulkAddRoster 用全部成員 uid、source bulk-club', async () => {
     const members = [bm('u1', '小明'), bm('u2', '阿花', 'staff')];
     const port = makeUnits({ members });
     const { env: e, registerEntry, bulkAddRoster } = setup(port);
@@ -127,6 +134,7 @@ describe('FE2 報隊彈窗：一鍵報名', () => {
     mount(e);
     await openSheet();
     await waitFor(() => expect(port.members).toHaveBeenCalledWith('club_a'));
+    pickAll();
     fireEvent.click(screen.getByRole('button', { name: '送出報名' }));
     await waitFor(() => expect(bulkAddRoster).toHaveBeenCalledWith({
       cid: 'cup',
@@ -155,6 +163,7 @@ describe('FE2 報隊彈窗：一鍵報名', () => {
     await openSheet();
     fireEvent.click(await screen.findByRole('radio', { name: '以小組報名' }));
     await waitFor(() => expect(port.members).toHaveBeenCalledTimes(1));
+    pickAll(true);
     fireEvent.click(screen.getByRole('button', { name: '送出報名' }));
     await waitFor(() => expect(bulkAddRoster).toHaveBeenCalledWith(expect.objectContaining({
       source: 'bulk-group',
@@ -170,8 +179,9 @@ describe('FE2 報隊彈窗：一鍵報名', () => {
     mount(e);
     await openSheet();
     await waitFor(() => expect(port.members).toHaveBeenCalledWith('club_a'));
+    pickAll();
     fireEvent.click(screen.getByRole('button', { name: '送出報名' }));
-    await waitFor(() => expect(sheet().textContent).toContain('超過本組可報名上限'));
+    await waitFor(() => expect(sheet().textContent).toContain('超過上限 12 人'));
     expect(registerEntry).not.toHaveBeenCalled();
     expect(bulkAddRoster).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: dict['competitions.bulkSwitchToManual']! }));
@@ -201,7 +211,7 @@ describe('FE2 報隊彈窗：一鍵報名', () => {
     // 回到報隊彈窗，header 顯示已勾 2 人
     await waitFor(() => expect(sheet().textContent).toContain('已勾 2 人'));
     // 切回「全部帶入」再切回手動：勾選被清空
-    fireEvent.click(screen.getByRole('radio', { name: dict['competitions.bulkClubAll']! }));
+    fireEvent.click(screen.getByRole('radio', { name: dict['competitions.bulkModeNone']! }));
     fireEvent.click(screen.getByRole('radio', { name: dict['competitions.bulkModeManual']! }));
     await waitFor(() => expect(sheet().textContent).toContain('已勾 0 人'));
     expect(registerEntry).not.toHaveBeenCalled();
@@ -240,6 +250,7 @@ describe('FE2 報隊彈窗：一鍵報名', () => {
     mount(e);
     await openSheet();
     await waitFor(() => expect(port.members).toHaveBeenCalled());
+    pickAll();
     fireEvent.click(screen.getByRole('button', { name: '送出報名' }));
     await waitFor(() => expect(sheet().textContent).toContain('小明'));
     const text = sheet().textContent ?? '';
@@ -262,8 +273,9 @@ describe('FE2 報隊彈窗：一鍵報名', () => {
     mount(e);
     await openSheet();
     await waitFor(() => expect(port.members).toHaveBeenCalled());
+    pickAll();
     fireEvent.click(screen.getByRole('button', { name: '送出報名' }));
-    await waitFor(() => expect(sheet().textContent).toContain('超過本組可報名上限'));
+    await waitFor(() => expect(sheet().textContent).toContain('超過上限 5 人'));
     expect(registerEntry).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole('button', { name: dict['competitions.bulkSwitchToManual']! }));
     const checkboxes = await screen.findAllByRole('checkbox');
@@ -287,6 +299,7 @@ describe('FE2 報隊彈窗：一鍵報名', () => {
     mount(e);
     await openSheet();
     await waitFor(() => expect(port.members).toHaveBeenCalled());
+    pickAll();
     fireEvent.click(screen.getByRole('button', { name: '送出報名' }));
     await waitFor(() => expect(sheet().textContent).toContain(dict['competitions.bulkNumberExhausted']!));
     const submitBtn = screen.getByRole('button', { name: '送出報名' }) as HTMLButtonElement;
@@ -300,6 +313,7 @@ describe('FE2 報隊彈窗：一鍵報名', () => {
     mount(e);
     await openSheet();
     await waitFor(() => expect(port.members).toHaveBeenCalled());
+    pickAll();
     fireEvent.click(screen.getByRole('button', { name: '送出報名' }));
     await waitFor(() => expect(sheet().textContent).toContain(dict['competitions.bulkRetry']!));
     expect(registerEntry).toHaveBeenCalledTimes(1);
@@ -321,9 +335,21 @@ describe('FE2 報隊彈窗：一鍵報名', () => {
     mount(e);
     await openSheet();
     await waitFor(() => expect(port.members).toHaveBeenCalled());
+    pickAll();
     fireEvent.click(screen.getByRole('button', { name: '送出報名' }));
     await waitFor(() => expect(sheet().textContent).toContain(dict['competitions.bulkCancelEntry']!));
+    // 先出確認框；按「取消」不撤回、彈窗維持
     fireEvent.click(screen.getByRole('button', { name: dict['competitions.bulkCancelEntry']! }));
+    await waitFor(() => expect(document.getElementById('app-confirm-modal')).toBeTruthy());
+    expect(document.getElementById('app-confirm-modal')!.textContent).toContain(dict['competitions.bulkCancelAsk']!);
+    fireEvent.click(document.getElementById('app-confirm-cancel')!);
+    await waitFor(() => expect(document.getElementById('app-confirm-modal')).toBeFalsy());
+    expect(withdrawEntry).not.toHaveBeenCalled();
+    expect(document.querySelector('.d2-panel')).toBeTruthy();
+    // 再按一次、確定才撤回
+    fireEvent.click(screen.getByRole('button', { name: dict['competitions.bulkCancelEntry']! }));
+    await waitFor(() => expect(document.getElementById('app-confirm-ok')).toBeTruthy());
+    fireEvent.click(document.getElementById('app-confirm-ok')!);
     await waitFor(() => expect(withdrawEntry).toHaveBeenCalledWith({ cid: 'cup', enId: 'en_AAAAAAAAAAAAAAAAAAAA' }));
     await waitFor(() => expect(document.querySelector('.d2-panel')).toBeFalsy());
   });
@@ -335,32 +361,154 @@ describe('FE2 報隊彈窗：一鍵報名', () => {
     mount(e);
     await openSheet();
     await waitFor(() => expect(port.members).toHaveBeenCalled());
+    pickAll();
     fireEvent.click(screen.getByRole('button', { name: '送出報名' }));
     await waitFor(() => expect(sheet().textContent).toContain(dict['competitions.bulkBackendOffline']!));
     const submitBtn = screen.getByRole('button', { name: '送出報名' }) as HTMLButtonElement;
     expect(submitBtn.disabled).toBe(true);
   });
 
-  it('成員讀取失敗：顯示錯誤與重試；重試成功後可送出；失敗期間停用', async () => {
+  it('成員讀取失敗：全隊與手動停用、可重試；仍可只報隊送出（站長決定、Opus 審 P2）', async () => {
     let calls = 0;
     const port = makeUnits({
       members: () => (++calls === 1
         ? Promise.reject(new Error('offline'))
         : Promise.resolve([bm('u1', '小明')])),
     });
-    const { env: e, bulkAddRoster } = setup(port);
+    const { env: e, registerEntry, bulkAddRoster } = setup(port);
     mount(e);
     await openSheet();
     await waitFor(() => expect(sheet().textContent).toContain(dict['competitions.bulkMembersUnavailable']!));
-    expect((screen.getByRole('button', { name: '送出報名' }) as HTMLButtonElement).disabled).toBe(true);
+    // 失敗時標題不帶人數；全隊與手動停用，只報隊可選
+    const all = screen.getByRole('radio', { name: '全隊一鍵報名' }) as HTMLInputElement;
+    expect(all.disabled).toBe(true);
+    expect((screen.getByRole('radio', { name: dict['competitions.bulkModeManual']! }) as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByRole('radio', { name: dict['competitions.bulkModeNone']! }) as HTMLInputElement).disabled).toBe(false);
+    expect((screen.getByRole('button', { name: '送出報名' }) as HTMLButtonElement).disabled).toBe(false);
+    // 重試成功後可改選全隊並送出
     fireEvent.click(screen.getByRole('button', { name: dict['competitions.bulkRetry']! }));
-    await waitFor(() => expect((screen.getByRole('button', { name: '送出報名' }) as HTMLButtonElement).disabled).toBe(false));
+    await waitFor(() => expect((screen.getByRole('radio', { name: '全隊一鍵報名（1 人）' }) as HTMLInputElement).disabled).toBe(false));
+    expect(registerEntry).not.toHaveBeenCalled();
+    pickAll();
     bulkAddRoster.mockResolvedValueOnce({
       cid: 'cup', enId: 'en_AAAAAAAAAAAAAAAAAAAA', mode: 'bulk',
       added: [{ uid: 'u1', plId: 'p1', number: 1 }], skipped: [],
     });
     fireEvent.click(screen.getByRole('button', { name: '送出報名' }));
     await waitFor(() => expect(bulkAddRoster).toHaveBeenCalledTimes(1));
+  });
+
+  it('成員讀取失敗（回 null）：直接送出＝只報隊，registerEntry 一次、不呼叫 bulkAddRoster', async () => {
+    const port = makeUnits({ members: null });
+    port.members = vi.fn(async () => null);
+    const { env: e, registerEntry, bulkAddRoster } = setup(port);
+    mount(e);
+    await openSheet();
+    await waitFor(() => expect(sheet().textContent).toContain(dict['competitions.bulkMembersUnavailable']!));
+    fireEvent.click(screen.getByRole('button', { name: '送出報名' }));
+    await waitFor(() => expect(registerEntry).toHaveBeenCalledTimes(1));
+    expect(bulkAddRoster).not.toHaveBeenCalled();
+  });
+
+  it('預設只報隊：三個選項、全隊附人數；送出只呼叫 registerEntry、不呼叫 bulkAddRoster', async () => {
+    const port = makeUnits({ members: [bm('u1', '小明'), bm('u2', '阿花')] });
+    const { env: e, registerEntry, bulkAddRoster } = setup(port);
+    mount(e);
+    await openSheet();
+    await waitFor(() => expect(port.members).toHaveBeenCalled());
+    await screen.findByRole('radio', { name: '全隊一鍵報名（2 人）' });
+    expect((screen.getByRole('radio', { name: dict['competitions.bulkModeNone']! }) as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByRole('radio', { name: dict['competitions.bulkModeManual']! }) as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: '送出報名' }));
+    await waitFor(() => expect(registerEntry).toHaveBeenCalledTimes(1));
+    expect(bulkAddRoster).not.toHaveBeenCalled();
+  });
+
+  it('小組模式：選項標題是「全組一鍵報名（N 人）」', async () => {
+    const port = makeUnits({
+      members: [bm('u1', '小明'), bm('u2', '阿花'), bm('u3', '阿華')],
+      subgroups: [{ id: 'sg01', gen: 5, name: 'A 隊', memberUids: ['u1', 'u3'] }],
+    });
+    const { env: e } = setup(port);
+    mount(e);
+    await openSheet();
+    fireEvent.click(await screen.findByRole('radio', { name: '以小組報名' }));
+    await screen.findByRole('radio', { name: '全組一鍵報名（2 人）' });
+  });
+
+  it('手動勾選時 ROSTER_FULL：顯示報隊名額已滿，不叫人「改為手動勾選」', async () => {
+    const members = [bm('u1', '小明'), bm('u2', '阿花')];
+    const port = makeUnits({ members });
+    const { env: e, bulkAddRoster } = setup(port);
+    bulkAddRoster.mockRejectedValueOnce(new CpCallError('ROSTER_FULL', { max: 5, requested: 2 }));
+    mount(e);
+    await openSheet();
+    await waitFor(() => expect(port.members).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole('radio', { name: dict['competitions.bulkModeManual']! }));
+    fireEvent.click(screen.getByRole('button', { name: dict['competitions.bulkManualTitle']! }));
+    const boxes = await screen.findAllByRole('checkbox');
+    fireEvent.click(boxes[0]!);
+    fireEvent.click(screen.getAllByRole('button', { name: '送出' })[0]!);
+    await waitFor(() => expect(sheet().textContent).toContain('報隊')) ;
+    fireEvent.click(screen.getByRole('button', { name: '送出報名' }));
+    await waitFor(() => expect(sheet().textContent).toContain(dict['competitions.bulkManualFull']!));
+    expect(sheet().textContent).not.toContain(dict['competitions.bulkSwitchToManual']!);
+    expect(sheet().textContent).not.toContain('超過上限');
+  });
+
+  it('報隊建好後（bulk 失敗）：俱樂部／小組／組別鎖住不能再改', async () => {
+    const port = makeUnits({
+      members: [bm('u1', '小明'), bm('u2', '阿花')],
+      subgroups: [{ id: 'sg01', gen: 5, name: 'A 隊', memberUids: ['u1'] }],
+    });
+    const { env: e, bulkAddRoster } = setup(port);
+    bulkAddRoster.mockRejectedValueOnce(new CpCallError('INTERNAL_X', {}));
+    mount(e);
+    await openSheet();
+    fireEvent.click(await screen.findByRole('radio', { name: '以小組報名' }));
+    await waitFor(() => expect(port.members).toHaveBeenCalled());
+    const radios = () => Array.from(sheet().querySelectorAll<HTMLInputElement>('input[type="radio"]'));
+    const lockedNames = ['以俱樂部報名', '以小組報名', '成人組', 'U12'];
+    for (const name of lockedNames) {
+      expect(screen.getByRole('radio', { name }).hasAttribute('disabled'), name).toBe(false);
+    }
+    pickAll(true);
+    fireEvent.click(screen.getByRole('button', { name: '送出報名' }));
+    await waitFor(() => expect(bulkAddRoster).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(sheet().querySelector('[role="alert"]')).toBeTruthy());
+    for (const name of lockedNames) {
+      expect((screen.getByRole('radio', { name }) as HTMLInputElement).disabled, name).toBe(true);
+    }
+    // 子群組下拉（combobox／select）也鎖住；報名成員三個選項沒有被鎖
+    expect(radios().filter((r) => !r.disabled).length).toBeGreaterThanOrEqual(3);
+    const selects = Array.from(sheet().querySelectorAll<HTMLElement>('select, [role="combobox"], button[aria-haspopup]'));
+    for (const el of selects) {
+      expect(el.hasAttribute('disabled') || el.getAttribute('aria-disabled') === 'true', el.outerHTML.slice(0, 80)).toBe(true);
+    }
+  });
+
+  it('報隊建好後按「取消」或標題列關閉：走 onDone（頁面重讀並提示），沒建好就只是關閉', async () => {
+    const port = makeUnits({ members: [bm('u1', '小明')] });
+    const { env: e, bulkAddRoster } = setup(port);
+    bulkAddRoster.mockRejectedValueOnce(new CpCallError('INTERNAL_X', {}));
+    mount(e);
+    await openSheet();
+    await waitFor(() => expect(port.members).toHaveBeenCalled());
+    // 還沒報隊：取消只關閉，沒有「報名成功」提示
+    fireEvent.click(screen.getByRole('button', { name: dict['competitions.cancel']! }));
+    await waitFor(() => expect(document.querySelector('.d2-panel')).toBeFalsy());
+    // onDone 會讓頁面重讀；測試環境的重讀讀不到賽事，畫面換成「找不到」，拿它當 onDone 有沒有被呼叫的訊號。
+    expect(document.body.textContent).not.toContain('找不到這場賽事');
+    // 重開、報隊後 bulk 失敗，再按取消：視同報名完成，頁面收到 onDone
+    await openSheet();
+    await waitFor(() => expect(port.members).toHaveBeenCalled());
+    pickAll();
+    fireEvent.click(screen.getByRole('button', { name: '送出報名' }));
+    await waitFor(() => expect(bulkAddRoster).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(sheet().querySelector('[role="alert"]')).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: dict['competitions.cancel']! }));
+    await waitFor(() => expect(document.querySelector('.d2-panel')).toBeFalsy());
+    await waitFor(() => expect(document.body.textContent).toContain('找不到這場賽事'));
   });
 
   it('手動模式勾 0 人：只報隊、不呼叫 bulkAddRoster', async () => {
@@ -381,6 +529,7 @@ describe('FE2 報隊彈窗：一鍵報名', () => {
     mount(e);
     await openSheet();
     await waitFor(() => expect(port.members).toHaveBeenCalled());
+    pickAll();
     fireEvent.click(screen.getByRole('button', { name: '送出報名' }));
     await waitFor(() => expect(registerEntry).toHaveBeenCalled());
     expect(bulkAddRoster).not.toHaveBeenCalled();
@@ -394,6 +543,7 @@ describe('FE2 報隊彈窗：一鍵報名', () => {
     mount(e);
     await openSheet();
     await waitFor(() => expect(port.members).toHaveBeenCalled());
+    pickAll();
     fireEvent.click(screen.getByRole('button', { name: '送出報名' }));
     await waitFor(() => expect(bulkAddRoster).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(sheet().querySelector('[role="alert"]')).toBeTruthy());

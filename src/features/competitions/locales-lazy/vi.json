@@ -279,7 +279,7 @@
   "bulkSelectAll": "全選",
   "bulkDeselectAll": "取消全選",
   "bulkPickedCount": "已勾 {count} 人",
-  "bulkOverLimit": "全隊（全組）共 {count} 人，超過本組可報名上限 {max} 人，請改為手動勾選",
+  "bulkOverLimit": "共 {count} 人，超過上限 {max} 人",
   "bulkResultAdded": "已加入：{names}",
   "bulkResultNeedsProxy": "需要代填：{names}",
   "bulkResultInOther": "已在其他名單：{names}",
@@ -288,7 +288,7 @@
   "bulkNeedsProxyHint": "這些成員請用「代為新增」補上。",
   "bulkSwitchToManual": "改為手動勾選",
   "bulkNumberExhausted": "無可用背號，請洽主辦",
-  "bulkMembersUnavailable": "成員名單讀取失敗，請稍後再試",
+  "bulkMembersUnavailable": "成員名單讀取失敗，仍可只報隊，或按重試",
   "bulkInboxSubject": "你已被加入賽事名單",
   "bulkInboxBody": "你已被代表加入賽事「{compName}」的「{entryName}」名單。如果不想參加，可以到賽事頁自行退出。",
   "bulkPickEmpty": "沒有可勾選的成員",
@@ -949,5 +949,10 @@
   "rulesWoNote": "棄權補充說明",
   "rulesReason": "修改原因",
   "rulesReasonHint": "這組已有比賽結果，送出後會重算積分並發布公告",
-  "rulesSaved": "規則已更新"
+  "rulesSaved": "規則已更新",
+  "bulkModeNone": "只報隊（成員之後再加／自行登錄）",
+  "bulkClubAllN": "全隊一鍵報名（{count} 人）",
+  "bulkGroupAllN": "全組一鍵報名（{count} 人）",
+  "bulkManualFull": "報隊名額已滿，請減少勾選人數",
+  "bulkCancelAsk": "確定要取消本次報名？已加入名單的成員會一併移除。"
 }
