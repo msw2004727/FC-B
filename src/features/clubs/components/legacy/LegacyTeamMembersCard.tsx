@@ -175,6 +175,7 @@ export function LegacyTeamMembersCard({
   const [sgAttempt, setSgAttempt] = useState(0);
   // 刪除小組確認框（標題＋說明＋紅色確認鈕）：開著時記著要刪哪一組與回覆的 resolve。
   const [sgDeleteAsk, setSgDeleteAsk] = useState<{ name: string; resolve: (ok: boolean) => void } | null>(null);
+  const [sgDeletingId, setSgDeletingId] = useState<string | null>(null);
 
   useLayoutEffect(() => {
     alive.current = true;
@@ -629,7 +630,12 @@ export function LegacyTeamMembersCard({
     void runSubgroupAction(async (isCurrent) => {
       const ok = await new Promise<boolean>((resolve) => setSgDeleteAsk({ name: group.name, resolve }));
       if (!ok || !isCurrent()) return;
-      await deleteTeamSubgroup(subgroupDocId, group.id);
+      setSgDeletingId(group.id);
+      try {
+        await deleteTeamSubgroup(subgroupDocId, group.id);
+      } finally {
+        if (alive.current) setSgDeletingId(null);
+      }
       if (!isCurrent()) return;
       takenSgIds.current.delete(group.id);
       setGroups((prev) => (prev ?? []).filter((g) => g.id !== group.id));
@@ -979,6 +985,7 @@ export function LegacyTeamMembersCard({
           groups={groups}
           rosterUids={rosterUids}
           busy={busy}
+          deletingId={sgDeletingId}
           onAdd={addSubgroup}
           onRename={(group) => {
             if (!actionLock.current) setSgDialog({ kind: 'rename', group });

@@ -22,6 +22,8 @@ export interface TeamSubgroupManageSheetProps {
   /** 目前成員的 uid；人數只算還在俱樂部的人。 */
   rosterUids: ReadonlySet<string>;
   busy: boolean;
+  /** 正在刪除的小組 id：只讓那一列的「刪除」轉圈（busy 只負責停用）。 */
+  deletingId?: string | null;
   onAdd: (name: string) => Promise<boolean>;
   onRename: (group: TeamSubgroup) => void;
   onDelete: (group: TeamSubgroup) => void;
@@ -33,16 +35,23 @@ export function TeamSubgroupManageSheet({
   groups,
   rosterUids,
   busy,
+  deletingId = null,
   onAdd,
   onRename,
   onDelete,
   onClose,
 }: TeamSubgroupManageSheetProps): JSX.Element {
   const [name, setName] = useState('');
+  const [adding, setAdding] = useState(false);
   const full = groups.length >= SUBGROUP_LIMIT;
   const submit = async (): Promise<void> => {
     if (busy || full || !name.trim()) return;
-    if (await onAdd(name)) setName('');
+    setAdding(true);
+    try {
+      if (await onAdd(name)) setName('');
+    } finally {
+      setAdding(false);
+    }
   };
   return (
     <BottomSheet
@@ -68,7 +77,7 @@ export function TeamSubgroupManageSheet({
                 <Button variant="secondary" size="sm" disabled={busy} onClick={() => onRename(g)}>
                   {st('subgroups.rename')}
                 </Button>
-                <Button variant="danger" size="sm" disabled={busy} onClick={() => onDelete(g)}>
+                <Button variant="danger" size="sm" disabled={busy} loading={deletingId === g.id} onClick={() => onDelete(g)}>
                   {st('subgroups.delete')}
                 </Button>
               </li>
@@ -85,7 +94,7 @@ export function TeamSubgroupManageSheet({
               disabled={busy}
               onValueChange={setName}
             />
-            <Button variant="primary" disabled={busy || !name.trim()} onClick={() => { void submit(); }}>
+            <Button variant="primary" disabled={busy || !name.trim()} loading={adding} onClick={() => { void submit(); }}>
               {st('subgroups.add')}
             </Button>
           </div>
@@ -117,7 +126,7 @@ export function TeamSubgroupRenameSheet({ st, group, busy, onSave, onCancel }: T
       footer={(
         <div class="sg-footer">
           <Button variant="secondary" onClick={onCancel}>{st('subgroups.cancel')}</Button>
-          <Button variant="primary" disabled={busy || !name.trim()} onClick={() => onSave(name)}>
+          <Button variant="primary" disabled={busy || !name.trim()} loading={busy} onClick={() => onSave(name)}>
             {st('subgroups.save')}
           </Button>
         </div>
@@ -176,7 +185,7 @@ export function TeamSubgroupTagSheet({
       footer={(
         <div class="sg-footer">
           <Button variant="secondary" onClick={onCancel}>{st('subgroups.cancel')}</Button>
-          <Button variant="primary" disabled={busy} onClick={() => onSave(checked)}>{st('subgroups.save')}</Button>
+          <Button variant="primary" disabled={busy} loading={busy} onClick={() => onSave(checked)}>{st('subgroups.save')}</Button>
         </div>
       )}
     >
