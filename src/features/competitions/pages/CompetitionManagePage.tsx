@@ -765,6 +765,8 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
               <Button variant="ghost" size="sm" trailing={<NextIcon />} onClick={() => route(`/competitions/${cid}/schedule`)}>{ct('hostSchedTitle')}</Button>
               <Button variant="ghost" size="sm" trailing={<NextIcon />} onClick={() => route(`/competitions/${cid}/matches`)}>{ct('hostListTitle')}</Button>
               <Button variant="ghost" size="sm" trailing={<NextIcon />} onClick={() => route(`/competitions/${cid}/staff`)}>{ct('assignScorer')}</Button>
+              {/* 賽事規則頁：主辦在那裡改各組積分、同分排序與棄權（cpHost setDivisionRules） */}
+              <Button variant="ghost" size="sm" trailing={<NextIcon />} onClick={() => route(`/competitions/${cid}/rules`)}>{ct('cpRulesTitle')}</Button>
               {/* 完整編輯（建賽精靈同一份表單）；上面的「編輯賽事資訊」快速面板照舊 */}
               {canEditCompetition(competition, { canHost: hostOps, isAdmin }) ? (
                 <Button variant="ghost" size="sm" trailing={<NextIcon />} onClick={() => route(`/competitions/new?edit=${cid}`)}>{ct('editTitle')}</Button>

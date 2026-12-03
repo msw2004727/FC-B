@@ -31,6 +31,7 @@ import {
   cpHostSwapMatches,
   cpHostCancelMatch,
   cpHostClearTieDecision,
+  cpHostSetDivisionRules,
   cpHostEndCompetition,
   cpHostAssignStaff,
   cpHostExplainTie,
@@ -151,6 +152,7 @@ export interface CpActions {
     reason: string;
     expectedVersion: number;
   }): Promise<unknown>;
+  setDivisionRules(input: { cid: string; dvId: string; rules: Record<string, unknown>; reason?: string }): Promise<unknown>;
   clearTieDecision(input: {
     cid: string;
     dvId: string;
@@ -222,6 +224,7 @@ export const liveCpActions: CpActions = {
   endCompetition: cpHostEndCompetition,
   restoreCompetition: cpHostRestoreCompetition,
   resolveTie: cpHostResolveTie,
+  setDivisionRules: cpHostSetDivisionRules,
   clearTieDecision: cpHostClearTieDecision,
   explainTie: cpHostExplainTie,
   assignStaff: cpHostAssignStaff,

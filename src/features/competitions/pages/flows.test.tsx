@@ -122,6 +122,7 @@ function spyActions() {
     restoreCompetition: vi.fn(actions.restoreCompetition),
     resolveTie: vi.fn(actions.resolveTie),
     clearTieDecision: vi.fn(actions.clearTieDecision),
+    setDivisionRules: vi.fn(actions.setDivisionRules),
     explainTie: vi.fn(actions.explainTie),
     assignStaff: vi.fn(actions.assignStaff),
     removeStaff: vi.fn(actions.removeStaff),

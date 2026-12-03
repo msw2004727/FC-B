@@ -518,7 +518,7 @@ describe('編輯賽事：誰能編輯（入口與直開網址）', () => {
   it('報隊管理：主辦區最後一顆「編輯賽事」，按了進編輯頁；快速「編輯賽事資訊」照舊', async () => {
     history.replaceState(null, '', '/competitions/cup/manage');
     draw(screenEnv('host-approved'), CompetitionManagePage);
-    expect(doors()).toEqual(['排賽程', '賽程管理', '指派記分員', '編輯賽事']);
+    expect(doors()).toEqual(['排賽程', '賽程管理', '指派記分員', '賽事規則', '編輯賽事']);
     expect(button('編輯賽事資訊')).toBeTruthy();
     await press(button('編輯賽事'));
     expect(`${location.pathname}${location.search}`).toBe(ENTRY_URL);

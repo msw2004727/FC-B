@@ -582,6 +582,19 @@ export function cpHostResetMatch(input: {
   return callAction('cpHost', payload('resetMatch', { ...input }));
 }
 
+/**
+ * 改組別規則（rules-host.ts setDivisionRules）。rules 是整份規則（resolveDivisionRules → rulesInputOf）。
+ * 這組已有確認或棄權場次、且計分有變時伺服器要求 reason（2～100，回 REASON_REQUIRED），並發公告。
+ */
+export function cpHostSetDivisionRules(input: {
+  cid: string;
+  dvId: string;
+  rules: Record<string, unknown>;
+  reason?: string;
+}): Promise<{ dvId: string; recomputed: boolean; warnings: string[] }> {
+  return callAction('cpHost', payload('setDivisionRules', { ...input }));
+}
+
 export function cpHostRecalcStandings(input: { cid: string; dvId: string }): Promise<unknown> {
   return callAction('cpHost', payload('recalcStandings', { cid: input.cid, dvId: input.dvId }));
 }

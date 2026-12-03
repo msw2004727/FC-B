@@ -170,6 +170,9 @@ export const CP_REASON_CODES = [
   'MAIN_DB_UNAVAILABLE',
   // 第二段：俱樂部報名的重複檢查保底查詢超量（resource-exhausted）。
   'ENTRY_SCAN_LIMIT',
+  // 賽事規則頁：主辦改組別規則（cpHost setDivisionRules）。
+  'RULES_LOCKED',
+  'STANDINGS_MISMATCH',
 ] as const;
 
 export type CpReasonCode = (typeof CP_REASON_CODES)[number];

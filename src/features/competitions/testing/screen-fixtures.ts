@@ -98,6 +98,7 @@ export function idleActions(): CpActions {
     restoreCompetition: async () => ({}),
     resolveTie: async () => ({}),
     clearTieDecision: async () => ({}),
+    setDivisionRules: async () => ({ dvId: 'dv_adult', recomputed: false, warnings: [] }),
     explainTie: async () => ({}),
     assignStaff: async () => ({}),
     removeStaff: async () => ({}),

@@ -1,4 +1,4 @@
-// 賽事規則頁（站長 12-03 甲）：唯讀規則、詳情頁資訊卡全階段保留與報名狀態標籤。
+// 賽事規則頁（站長 12-03 甲＋乙）：唯讀規則、主辦改積分與棄權、詳情頁資訊卡全階段保留與報名狀態標籤。
 import type { JSX } from 'preact';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -7,11 +7,13 @@ import { LocationProvider } from 'preact-iso';
 vi.mock('firebase/functions', () => ({
   httpsCallable: () => async () => ({ data: {} }),
 }));
+import type { CpActions } from '../actions';
+import { CpCallError } from '../data/cp-callables';
 import type { DivisionDoc } from '../data/types';
 import { loadCompetitionsDict } from '../i18n';
 import { CpEnvProvider, type CpInjectedEnv } from '../env';
 import { createFakeCpRepo } from '../testing/fake-cp-repo';
-import { competition, idleActions, memberActor, NOW, REG_CLOSE, screenEnv } from '../testing/screen-fixtures';
+import { competition, hostActor, idleActions, memberActor, NOW, REG_CLOSE, screenEnv } from '../testing/screen-fixtures';
 import CompetitionDetailPage from './CompetitionDetailPage';
 import CompetitionRulesPage from './CompetitionRulesPage';
 
@@ -93,7 +95,7 @@ afterEach(() => {
 });
 
 describe('賽事規則頁（唯讀）', () => {
-  it('預設組與自訂組逐列顯示；讀取＝賽事、組別', async () => {
+  it('預設組與自訂組逐列顯示；讀取＝賽事、組別、自己的職員文件', async () => {
     const r = repo();
     const view = draw({ actor: memberActor, repo: r, actions: idleActions(), route: { cid: 'cup' }, now: NOW }, <CompetitionRulesPage />);
     expect(await screen.findByText('公開組')).toBeTruthy();
@@ -120,7 +122,7 @@ describe('賽事規則頁（唯讀）', () => {
       棄權: '判 3：0　不計入進失球勝方 2 分　棄權方扣 1 分逾時 10 分鐘判棄權',
     });
     expect(rowsOf(cards[2] as Element)['同分排序']).toContain('積分相同，比全組淨勝');
-    expect(r.calls()).toEqual(['getCompetition', 'listDivisions']);
+    expect(r.calls()).toEqual(['getCompetition', 'listDivisions', 'getStaff']);
     // 一般會員沒有修改鈕
     expect(view.container.querySelector('[data-cp-rules-editor]')).toBeNull();
     expect([...view.container.querySelectorAll('button')].some((b) => b.textContent === '修改規則')).toBe(false);
@@ -131,6 +133,72 @@ describe('賽事規則頁（唯讀）', () => {
     await screen.findByText('公開組');
     const card = view.container.querySelector('.cps-card') as Element;
     expect(card.querySelector('.d2-tag--closed')?.textContent).toBe('報名已結束');
+  });
+});
+
+describe('主辦改規則（cpHost setDivisionRules）', () => {
+  it('送整份規則，只換改過的積分；成功後重讀', async () => {
+    const setDivisionRules = vi.fn(async () => ({ dvId: 'dv_open', recomputed: false, warnings: [] }));
+    const actions: CpActions = { ...idleActions(), setDivisionRules };
+    const r = repo();
+    draw({ actor: hostActor, repo: r, actions, route: { cid: 'cup' }, now: NOW }, <CompetitionRulesPage />);
+    await screen.findByText('公開組');
+    fireEvent.click(document.querySelectorAll('.cps-actions button')[0] as HTMLButtonElement);
+    const sheet = await waitFor(() => {
+      const el = document.querySelector('[data-cp-rules-editor="dv_open"]');
+      if (!el) throw new Error('沒開');
+      return el;
+    });
+    expect(button('儲存').disabled).toBe(true);
+    fireEvent.click(sheet.querySelector('.ui-stepper__decrease') as HTMLButtonElement);
+    expect(button('儲存').disabled).toBe(false);
+    fireEvent.click(button('儲存'));
+    await waitFor(() => expect(setDivisionRules).toHaveBeenCalledTimes(1));
+    const arg = (setDivisionRules.mock.calls[0] as unknown as [Record<string, unknown>])[0];
+    expect(arg).toMatchObject({ cid: 'cup', dvId: 'dv_open', reason: undefined });
+    const rules = arg.rules as Record<string, unknown>;
+    expect(rules.points).toEqual({ win: 2, draw: 1, loss: 0, note: null });
+    expect(rules.walkover).toEqual({ scoreFor: 2, scoreAgainst: 0, awardPoints: 3, penaltyPoints: 0, countInGoalStats: true, note: null });
+    expect(rules.playersOnField).toBe(5);
+    expect(Object.keys(rules)).toHaveLength(15);
+    await waitFor(() => expect(r.calls().filter((c) => c === 'listDivisions')).toHaveLength(2));
+  });
+
+  it('伺服器要求原因時顯示原因欄，填了再送才帶 reason', async () => {
+    const setDivisionRules = vi.fn()
+      .mockRejectedValueOnce(new CpCallError('REASON_REQUIRED', { field: 'reason' }))
+      .mockResolvedValueOnce({ dvId: 'dv_open', recomputed: true, warnings: [] });
+    const actions: CpActions = { ...idleActions(), setDivisionRules };
+    draw({ actor: hostActor, repo: repo(), actions, route: { cid: 'cup' }, now: NOW }, <CompetitionRulesPage />);
+    await screen.findByText('公開組');
+    fireEvent.click(document.querySelectorAll('.cps-actions button')[0] as HTMLButtonElement);
+    const sheet = await waitFor(() => {
+      const el = document.querySelector('[data-cp-rules-editor="dv_open"]');
+      if (!el) throw new Error('沒開');
+      return el;
+    });
+    fireEvent.click(sheet.querySelector('.ui-stepper__decrease') as HTMLButtonElement);
+    fireEvent.click(button('儲存'));
+    expect(await screen.findByText('這組已有比賽結果，送出後會重算積分並發布公告')).toBeTruthy();
+    // 沒填原因：前端先擋，不再呼叫
+    fireEvent.click(button('儲存'));
+    expect(setDivisionRules).toHaveBeenCalledTimes(1);
+    const area = [...sheet.querySelectorAll('textarea')].at(-1) as HTMLTextAreaElement;
+    fireEvent.input(area, { target: { value: '更正積分規則' } });
+    fireEvent.click(button('儲存'));
+    await waitFor(() => expect(setDivisionRules).toHaveBeenCalledTimes(2));
+    expect((setDivisionRules.mock.calls[1] as [Record<string, unknown>])[0].reason).toBe('更正積分規則');
+  });
+
+  it('已取消的賽事不給主辦改', async () => {
+    const r = createFakeCpRepo({
+      competitions: [competition({ id: 'cup', status: 'cancelled' })],
+      divisions: { cup: [PLAIN] },
+      staff: { cup: [{ uid: 'uid_host', roles: ['host'] }] },
+    });
+    const view = draw({ actor: hostActor, repo: r, actions: idleActions(), route: { cid: 'cup' }, now: NOW }, <CompetitionRulesPage />);
+    await screen.findByText('公開組');
+    expect([...view.container.querySelectorAll('button')].some((b) => b.textContent === '修改規則')).toBe(false);
   });
 });
 
