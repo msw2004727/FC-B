@@ -1209,7 +1209,7 @@ describe('從賽事頁進入', () => {
 
     draw({ ...screenEnv('host-approved'), actor: clubRepActor, bundle: manageBundle(null) }, CompetitionManagePage);
     expect(screen.getByRole('button', { name: '排賽程' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: '指派記分員' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '指派工作人員' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: '報隊管理' })).toBeTruthy();
     cleanup();
 

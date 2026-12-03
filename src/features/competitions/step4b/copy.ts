@@ -24,7 +24,7 @@ export const copy = {
   nextDay: '隔日',
   me: '我自己',
   generateInvite: '產生邀請連結',
-  assignScorer: '指派記分員',
+  assignScorer: '指派工作人員',
   useTemplate: '用這個範本',
   advanced: '進階',
   addNote: '＋補充說明',

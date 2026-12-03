@@ -244,14 +244,14 @@ describe('主辦卡進度列', () => {
     expect(document.activeElement).toBe(btn('資料封面')); // × 關閉後焦點回那一項
     fireEvent.click(btn('記分發布'));
     fireEvent.keyDown(document, { key: 'Enter' }); // 其他鍵不關
-    expect(tip()).toBe('到「指派記分員」排滿後，按「發布」。');
+    expect(tip()).toBe('到「指派工作人員」排滿後，按「發布」。');
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(tip()).toBeNull();
     expect(document.activeElement).toBe(btn('記分發布'));
     fireEvent.click(btn('記分發布'));
     fireEvent.pointerDown(document.body); // 按下不關（放開才算點），避免下面入口在按下時就上移
     fireEvent.click(document.querySelector('nav.d2-manage .d2-prog__tip p')!); // 點氣泡本身不關
-    expect(tip()).toBe('到「指派記分員」排滿後，按「發布」。');
+    expect(tip()).toBe('到「指派工作人員」排滿後，按「發布」。');
     fireEvent.click(document.body);
     expect(tip()).toBeNull();
   });

@@ -322,23 +322,23 @@ describe('#11 人員頁：結束後收起指派、邀請、移除、撤銷', () 
   it('主辦手動結束：沒有指派、邀請、垃圾桶、撤銷；沒結束都有', async () => {
     const view = draw({ actor: hostActor, repo: staffRepo({ endedAt: NOW - 1000, endedBy: 'host' }), actions: idleActions(), now: NOW, route: { cid: 'cup' } }, StaffPage);
     expect(await screen.findByText('我自己')).toBeTruthy();
-    await waitFor(() => expect(hasButton('指派記分員')).toBe(false));
-    expect(hasButton('邀請記分員')).toBe(false);
+    await waitFor(() => expect(hasButton('指派工作人員')).toBe(false));
+    expect(hasButton('邀請工作人員')).toBe(false);
     expect(hasButton('撤銷')).toBe(false);
     expect(document.querySelectorAll('.s4b-mini .cps-iconbtn')).toHaveLength(0);
     view.unmount();
     draw({ actor: hostActor, repo: staffRepo({}), actions: idleActions(), now: NOW, route: { cid: 'cup' } }, StaffPage);
     expect(await screen.findByText('我自己')).toBeTruthy();
-    expect(hasButton('指派記分員')).toBe(true);
-    expect(hasButton('邀請記分員')).toBe(true);
+    expect(hasButton('指派工作人員')).toBe(true);
+    expect(hasButton('邀請工作人員')).toBe(true);
     expect(document.querySelectorAll('.s4b-mini .cps-iconbtn').length).toBeGreaterThan(0);
   });
 
   it('末場確認 3 天內：指派仍可，邀請不行（後端 createInvite 擋任何已結束）', async () => {
     draw({ actor: hostActor, repo: staffRepo({ endedAt: NOW - 1000, endedBy: 'confirm' }), actions: idleActions(), now: NOW, route: { cid: 'cup' } }, StaffPage);
     expect(await screen.findByText('我自己')).toBeTruthy();
-    await waitFor(() => expect(hasButton('邀請記分員')).toBe(false));
-    expect(hasButton('指派記分員')).toBe(true);
+    await waitFor(() => expect(hasButton('邀請工作人員')).toBe(false));
+    expect(hasButton('指派工作人員')).toBe(true);
   });
 });
 

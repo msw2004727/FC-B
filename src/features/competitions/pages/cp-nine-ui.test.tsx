@@ -1,4 +1,4 @@
-// 站長賽事回饋第 6、9 項：預熱中／進行中的「參賽隊伍」收合卡、賽事首頁主辦卡的「指派記分員」入口。
+// 站長賽事回饋第 6、9 項：預熱中／進行中的「參賽隊伍」收合卡、賽事首頁主辦卡的「指派工作人員」入口。
 // 第 4 項（右上「⋮」）在 delete-ui、k1112-ui、status-ui 與 ui/more-menu.test.tsx；第 1 項欄寬在 competitions.css.test.ts。
 import { cleanup, fireEvent, render, screen } from '@testing-library/preact';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -188,7 +188,7 @@ describe('賽事首頁的指派記分員入口（第 9 項）', () => {
   it.each(PEOPLE)('%s', async (_label, actor, staff, allowed) => {
     draw(envOf(actor, staff));
     await screen.findAllByText('示範盃');
-    const entry = screen.queryByRole('button', { name: '指派記分員' });
+    const entry = screen.queryByRole('button', { name: '指派工作人員' });
     if (!allowed) {
       expect(entry).toBeNull();
       return;
@@ -196,7 +196,7 @@ describe('賽事首頁的指派記分員入口（第 9 項）', () => {
     expect(entry).not.toBeNull();
     // 主辦專用卡裡緊接在「賽程管理」下面
     const rows = [...(entry?.parentElement?.querySelectorAll(':scope > button') ?? [])].map((node) => (node.textContent ?? '').trim());
-    expect(rows[rows.indexOf('賽程管理') + 1]).toBe('指派記分員');
+    expect(rows[rows.indexOf('賽程管理') + 1]).toBe('指派工作人員');
     fireEvent.click(entry as HTMLElement);
     expect(window.location.pathname).toBe('/competitions/cup/staff');
   });
@@ -219,7 +219,7 @@ describe('賽事首頁的指派記分員入口（第 9 項）', () => {
     if (!bundle?.competition) throw new Error('fixture');
     draw({ ...env, bundle: { ...bundle, competition: { ...bundle.competition, hostType: 'personal', hostTeamId: null, hidden: true, deletingAt: NOW - 60_000 } } });
     await screen.findAllByText('示範盃');
-    expect(screen.queryByRole('button', { name: '指派記分員' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '指派工作人員' })).toBeNull();
     expect(screen.queryByRole('button', { name: '賽程管理' })).toBeNull();
   });
 });

@@ -273,7 +273,7 @@ function StaffView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Eleme
         setRemoveError(null);
         setConfirmTarget({ kind: 'staff', id });
       }}
-      inviteLabel={ct('staffInvite')}
+      inviteLabel={ct('staffInviteAction')}
       onInvite={inviteOpen ? () => route(`/competitions/${cid}/staff/invite`) : undefined}
       confirmBusy={busy}
       confirm={confirmTarget ? {

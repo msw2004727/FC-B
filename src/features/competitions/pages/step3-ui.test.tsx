@@ -293,7 +293,7 @@ describe('詳情四狀態', () => {
     expect(card?.querySelector('.d2-manage__k span')?.textContent).toBe('主辦專用');
     expect(card?.querySelector('.d2-manage__k .ui-button')).toBeNull();
     expect(view.container.querySelector('section.d2-hero .d2-cells__act .ui-button')?.textContent).toBe('發布');
-    expect([...(card?.querySelectorAll(':scope > .ui-button') ?? [])].map((node) => node.textContent)).toEqual(['編輯賽事', '報隊管理', '排賽程', '賽程管理', '指派記分員']);
+    expect([...(card?.querySelectorAll(':scope > .ui-button') ?? [])].map((node) => node.textContent)).toEqual(['編輯賽事', '報隊管理', '排賽程', '賽程管理', '指派工作人員']);
     expect(screen.queryByRole('button', { name: '報隊' })).toBeNull();
   });
 

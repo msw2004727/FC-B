@@ -193,7 +193,7 @@ describe('指派頁與我的場次', () => {
     expect(removeIn(self)).toBeNull();
     // 主辦（primary）可以移除共同主辦以外的記分角色，與個人主辦相同
     expect(removeIn(rowOf(view, '成員 3'))).not.toBeNull();
-    expect(view.container.textContent ?? '').toContain('指派記分員');
+    expect(view.container.textContent ?? '').toContain('指派工作人員');
     // 新外觀卡 4-D：垃圾桶報讀名稱帶對象；代表那條路已讀到賽事，頁首放賽事名小字（不多讀）
     expect(removeIn(rowOf(view, '成員 3'))?.getAttribute('aria-label')).toBe('移除 成員 3');
     expect(view.container.querySelector('.cps-top__ctx')?.textContent ?? '').not.toBe('');
@@ -331,7 +331,7 @@ describe('指派頁與我的場次', () => {
       route: { cid: 'cup' },
     }, <StaffPage />);
     expect((await screen.findAllByText('我自己')).length).toBeGreaterThan(0);
-    expect(view.container.textContent ?? '').toContain('指派記分員');
+    expect(view.container.textContent ?? '').toContain('指派工作人員');
     expect(view.container.textContent ?? '').not.toContain('產生邀請連結');
     // 只有協辦身分的成員 2 只列在上方協辦人區（站長 12-03）
     expect(staffNames(view)).toEqual(['我自己', '成員 3', '成員 4', '成員']);
@@ -503,7 +503,7 @@ describe('指派頁與我的場次', () => {
       actions: idleActions(),
       route: { cid: 'cup' },
     }, <StaffPage />);
-    expect(await screen.findByText('指派記分員')).toBeTruthy();
+    expect(await screen.findByText('指派工作人員')).toBeTruthy();
     // A 組 #11：主辦、管理員另讀賽事主文件一次（與名單並行），判斷結束後收起按鈕
     expect(repo.calls()).toEqual(['getStaff', 'listStaff', 'listInvites', 'getCompetition']);
   });
@@ -866,7 +866,7 @@ describe('指派頁與我的場次', () => {
   it('管理頁有指派記分員連結', async () => {
     const previous = `${window.location.pathname}${window.location.search}`;
     draw(screenEnv('host-pending'), <CompetitionManagePage />);
-    const link = await screen.findByRole('button', { name: '指派記分員' });
+    const link = await screen.findByRole('button', { name: '指派工作人員' });
     fireEvent.click(link);
     expect(window.location.pathname).toBe('/competitions/cup/staff');
     window.history.pushState(null, '', previous || '/');
