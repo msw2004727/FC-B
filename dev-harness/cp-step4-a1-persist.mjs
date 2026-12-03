@@ -97,7 +97,7 @@ const step = (name, data) => { report.steps.push({ t: new Date().toISOString(), 
 await mkdir(OUT, { recursive: true });
 const backup = await readFile(RULES_TARGET);
 const snapshot = await readFile('emulator/asia-main.rules');
-if (createHash('sha256').update(snapshot).digest('hex').slice(0, 16) !== '1f8fdd47d79d4c05') throw new Error('asia-main.rules 雜湊不符');
+if (createHash('sha256').update(snapshot).digest('hex').slice(0, 16) !== '002a77822c5e62f8') throw new Error('asia-main.rules 雜湊不符');
 let server = null;
 let browser = null;
 try {
