@@ -4,6 +4,7 @@
 //   一個都沒有時整塊換成空狀態＋「到俱樂部頁加入小組」（顧問 §3.1196）。
 // - 小組報名送 subgroupId＋subgroupGen，不送 teamName（第二段契約 §2.1）；隊名預覽照後端組法。
 // 小組只在打開彈窗、選到該俱樂部時讀一次（≤20 份），存在這個彈窗裡；回 SUBGROUP_NOT_FOUND 時重讀。
+// FE2：俱樂部／小組報名可「全隊／全組一鍵報名」或手動勾選；報隊成功（拿到 enId）後同一次送出呼叫 bulkAddRoster。
 
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -14,18 +15,43 @@ import { RadioGroup } from '@/ui/RadioGroup';
 import { Select } from '@/ui/Select';
 import type { CompetitionsT } from '../i18n';
 import type { CpClub } from '../access';
-import type { CpRegisterEntryInput } from '../data/cp-callables';
+import type {
+  CpBulkAddRosterInput,
+  CpBulkAddRosterResult,
+  CpBulkSource,
+  CpRegisterEntryInput,
+} from '../data/cp-callables';
 import type { DivisionDoc } from '../data/types';
-import { previewSubgroupEntryName, registrableSubgroups, type EntryUnitsPort, type RegisterSubgroup } from '../data/entry-units';
+import {
+  previewSubgroupEntryName,
+  registrableSubgroups,
+  type EntryUnitsPort,
+  type RegisterSubgroup,
+} from '../data/entry-units';
+import {
+  bulkMembersOfGroup,
+  bulkOverLimit,
+  chunkUids,
+  emptyBulkGroups,
+  enIdOfRegister,
+  groupBulkResult,
+  mergeBulkGroups,
+  type BulkGroups,
+  type BulkMember,
+} from '../data/bulk-roster';
 import { buildRegisterInput } from '../payload';
 import { CpError, CpGate, errorOf, reasonText } from './feedback';
 import { AlertIcon, InfoIcon } from './shell';
+import { BulkPickSheet } from './bulk-pick-sheet';
+import { BulkResultView } from './bulk-result';
 
 type Mode = 'club' | 'group';
+type PickMode = 'all' | 'manual';
 
 /** 兩行省略：cps-sub 行高 20px。 */
 const CLAMP_2 = 'display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;max-height:40px';
 type GroupLoad = { state: 'loading' } | { state: 'failed' } | { state: 'ready'; groups: RegisterSubgroup[] };
+type MemberLoad = { state: 'loading' } | { state: 'failed' } | { state: 'ready'; members: BulkMember[] };
 
 export interface RegisterSheetProps {
   ct: CompetitionsT;
@@ -39,6 +65,10 @@ export interface RegisterSheetProps {
   /** 省略＝不讀小組（測試與 harness 的舊行為）。 */
   units?: EntryUnitsPort;
   register: (input: CpRegisterEntryInput) => Promise<unknown>;
+  /** FE2：一鍵報名。缺這個就不出一鍵功能。 */
+  bulkAdd?: (input: CpBulkAddRosterInput) => Promise<CpBulkAddRosterResult>;
+  /** FE2：取消本次報名（MAIN_DB_UNAVAILABLE 時可撤回剛建立的報隊）。 */
+  withdraw?: (input: { cid: string; enId: string }) => Promise<unknown>;
   onClose: () => void;
   /** 送出成功（彈窗由呼叫端關掉並重讀）。 */
   onDone: () => void;
@@ -63,6 +93,18 @@ export function RegisterSheet(props: RegisterSheetProps): JSX.Element {
   // 小組被刪、重讀後已沒有可報的小組：退回俱樂部模式並明講，讓使用者自己確認後再送（Opus 審 P2）。
   const [goneNotice, setGoneNotice] = useState(false);
   const [busy, setBusy] = useState(false);
+  // FE2 一鍵報名狀態
+  const [memberLoads, setMemberLoads] = useState<Record<string, MemberLoad>>({});
+  const [pickMode, setPickMode] = useState<PickMode>('all');
+  const [picked, setPicked] = useState<string[]>([]);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [enId, setEnId] = useState<string | null>(null);
+  const [inRoster, setInRoster] = useState<Set<string>>(() => new Set());
+  const [result, setResult] = useState<{ groups: BulkGroups; members: BulkMember[] } | null>(null);
+  const [overLimit, setOverLimit] = useState<{ count: number; max: number } | null>(null);
+  const [blocked, setBlocked] = useState<'number' | 'unknown' | null>(null);
+  const [dbError, setDbError] = useState(false);
+  const lastBulkRef = useRef<{ uids: string[]; source: CpBulkSource } | null>(null);
   const { route } = useLocation();
   const alive = useRef(true);
   useEffect(() => () => { alive.current = false; }, []);
@@ -71,6 +113,8 @@ export function RegisterSheet(props: RegisterSheetProps): JSX.Element {
   const teamId = multi ? (clubs.some((club) => club.id === teamPick) ? teamPick : '') : soleId(clubs);
   const club = clubs.find((row) => row.id === teamId) ?? null;
   const coachOnly = !!club && !repClubs.some((rep) => rep.id === teamId);
+  const bulkEnabled = !!units?.members && !!props.bulkAdd;
+  const memberLoad = teamId ? memberLoads[teamId] : undefined;
 
   function loadGroups(id: string): void {
     if (!units || !id) return;
@@ -81,11 +125,30 @@ export function RegisterSheet(props: RegisterSheetProps): JSX.Element {
     );
   }
 
+  function loadMembers(id: string): void {
+    if (!units?.members || !id) return;
+    setMemberLoads((prev) => ({ ...prev, [id]: { state: 'loading' } }));
+    units.members(id).then(
+      (members) => {
+        if (!alive.current) return;
+        if (members === null) setMemberLoads((prev) => ({ ...prev, [id]: { state: 'failed' } }));
+        else setMemberLoads((prev) => ({ ...prev, [id]: { state: 'ready', members } }));
+      },
+      () => { if (alive.current) setMemberLoads((prev) => ({ ...prev, [id]: { state: 'failed' } })); },
+    );
+  }
+
   useEffect(() => {
     if (teamId && !loads[teamId]) loadGroups(teamId);
     // loads 只用來判斷這個俱樂部讀過沒；不列入相依，避免重讀。
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [teamId, units]);
+
+  useEffect(() => {
+    if (!bulkEnabled) return;
+    if (teamId && !memberLoads[teamId]) loadMembers(teamId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [teamId, units, bulkEnabled]);
 
   const load = teamId ? loads[teamId] : undefined;
   const options = load?.state === 'ready' ? registrableSubgroups(load.groups, uid, coachOnly) : [];
@@ -108,6 +171,21 @@ export function RegisterSheet(props: RegisterSheetProps): JSX.Element {
       ? (subgroup ? previewSubgroupEntryName(club.name, subgroup.name) : '')
       : club.name;
 
+  // 選中組別的 rosterMax（超額預檢用；沒有就當不限制）。
+  const division = divisions.find((row) => row.dvId === dvId);
+  const rosterMax = typeof division?.rosterMax === 'number' && division.rosterMax > 0
+    ? division.rosterMax
+    : Number.POSITIVE_INFINITY;
+
+  function candidatesOf(): BulkMember[] {
+    if (memberLoad?.state !== 'ready') return [];
+    if (groupMode) {
+      if (!subgroup) return [];
+      return bulkMembersOfGroup(memberLoad.members, subgroup.memberUids);
+    }
+    return memberLoad.members;
+  }
+
   // 重讀回來已沒有可報的小組：明確切回俱樂部模式並提示，不自動送出。
   useEffect(() => {
     if (!club || coachOnly || mode !== 'group' || load?.state !== 'ready' || options.length > 0) return;
@@ -126,6 +204,70 @@ export function RegisterSheet(props: RegisterSheetProps): JSX.Element {
     setSgPick('');
     setSgMissing(false);
     setGoneNotice(false);
+    setPicked([]);
+    setOverLimit(null);
+  }
+
+  function switchToManual(): void {
+    setPickMode('manual');
+    setPicked([]);
+    setOverLimit(null);
+    setPickerOpen(true);
+  }
+
+  function handleBulkError(info: { reason: string; params?: Record<string, unknown> }): void {
+    if (info.reason === 'ROSTER_FULL') {
+      const requested = typeof info.params?.requested === 'number'
+        ? info.params.requested
+        : (lastBulkRef.current?.uids.length ?? 0);
+      const max = typeof info.params?.max === 'number' ? info.params.max : 0;
+      setOverLimit({ count: requested, max });
+      return;
+    }
+    if (info.reason === 'NUMBER_EXHAUSTED') {
+      setBlocked('number');
+      return;
+    }
+    if (info.reason === 'UNKNOWN_ACTION') {
+      setBlocked('unknown');
+      return;
+    }
+    if (info.reason === 'MAIN_DB_UNAVAILABLE') {
+      setDbError(true);
+      setError(info);
+      return;
+    }
+    setError(info);
+  }
+
+  async function sendBulk(id: string, uids: string[], source: CpBulkSource): Promise<void> {
+    const members = candidatesOf();
+    let groups = emptyBulkGroups();
+    const batches = source === 'manual-pick' ? chunkUids(uids) : [uids];
+    for (const batch of batches) {
+      const res = await props.bulkAdd!({
+        cid: props.cid,
+        enId: id,
+        uids: batch,
+        source,
+        privacyAck: true,
+      });
+      if (!alive.current) return;
+      const partial = groupBulkResult(res);
+      groups = batches.length === 1 ? partial : mergeBulkGroups(groups, partial);
+    }
+    setInRoster((prev) => {
+      const next = new Set(prev);
+      for (const u of groups.added) next.add(u);
+      return next;
+    });
+    const hasSkip =
+      groups.needsProxy.length > 0 ||
+      groups.inOther.length > 0 ||
+      groups.notMember.length > 0 ||
+      groups.full.length > 0;
+    if (!hasSkip) props.onDone();
+    else setResult({ groups, members });
   }
 
   async function send(): Promise<void> {
@@ -143,32 +285,156 @@ export function RegisterSheet(props: RegisterSheetProps): JSX.Element {
       setSgMissing(true);
       return;
     }
+    // 成員載入中／失敗：不送。
+    if (bulkEnabled && club && memberLoad?.state !== 'ready') return;
+
+    let bulkUids: string[] = [];
+    if (bulkEnabled) {
+      const candidates = candidatesOf();
+      if (pickMode === 'all') {
+        bulkUids = candidates.map((member) => member.uid);
+        if (bulkOverLimit(bulkUids.length, 0, rosterMax)) {
+          setOverLimit({ count: bulkUids.length, max: rosterMax });
+          return;
+        }
+      } else {
+        bulkUids = picked.slice();
+      }
+    }
+
     setBusy(true);
     setError(null);
     setGoneNotice(false);
+    setOverLimit(null);
+    setBlocked(null);
+    setDbError(false);
+
+    let localEnId = enId;
     try {
-      await props.register(buildRegisterInput({
-        cid: props.cid,
-        dvId,
-        teamId,
-        subgroup: groupMode && subgroup ? { id: subgroup.id, gen: subgroup.gen } : null,
-      }));
-      props.onDone();
-    } catch (err) {
-      const info = errorOf(err);
-      if (!alive.current) return;
-      if (info.reason === 'SUBGROUP_NOT_FOUND') {
-        // 小組剛被刪掉或刪掉重建：重讀這個俱樂部的小組，請他重選。
-        setSgPick('');
-        loadGroups(teamId);
+      if (!localEnId) {
+        const res = await props.register(buildRegisterInput({
+          cid: props.cid,
+          dvId,
+          teamId,
+          subgroup: groupMode && subgroup ? { id: subgroup.id, gen: subgroup.gen } : null,
+        }));
+        if (!alive.current) return;
+        localEnId = enIdOfRegister(res);
+        if (!localEnId) {
+          props.onDone();
+          return;
+        }
+        setEnId(localEnId);
       }
-      // 後端鏡像未建好時先判代表會回 NOT_CLUB_REP（第二輪模擬 C-04），前端已知是代表就顯示同步中。只限俱樂部報名。
-      setError(!groupMode && info.reason === 'NOT_CLUB_REP' && repClubs.some((rep) => rep.id === teamId)
-        ? { ...info, reason: 'CLUB_SYNC_PENDING' }
-        : info);
+
+      if (bulkEnabled && bulkUids.length > 0) {
+        const source: CpBulkSource = pickMode === 'all'
+          ? (groupMode ? 'bulk-group' : 'bulk-club')
+          : 'manual-pick';
+        lastBulkRef.current = { uids: bulkUids, source };
+        await sendBulk(localEnId, bulkUids, source);
+      } else {
+        props.onDone();
+      }
+    } catch (err) {
+      if (!alive.current) return;
+      const info = errorOf(err);
+      if (!localEnId) {
+        if (info.reason === 'SUBGROUP_NOT_FOUND') {
+          // 小組剛被刪掉或刪掉重建：重讀這個俱樂部的小組，請他重選。
+          setSgPick('');
+          loadGroups(teamId);
+        }
+        // 後端鏡像未建好時先判代表會回 NOT_CLUB_REP（第二輪模擬 C-04），前端已知是代表就顯示同步中。只限俱樂部報名。
+        setError(!groupMode && info.reason === 'NOT_CLUB_REP' && repClubs.some((rep) => rep.id === teamId)
+          ? { ...info, reason: 'CLUB_SYNC_PENDING' }
+          : info);
+      } else {
+        // 報隊已建立、bulk 失敗：保留 enId，只顯示 bulk 錯誤。
+        handleBulkError(info);
+      }
     } finally {
       if (alive.current) setBusy(false);
     }
+  }
+
+  async function retryBulk(): Promise<void> {
+    if (busy || !enId || !lastBulkRef.current) return;
+    const { uids, source } = lastBulkRef.current;
+    setBusy(true);
+    setError(null);
+    setDbError(false);
+    try {
+      await sendBulk(enId, uids, source);
+    } catch (err) {
+      if (!alive.current) return;
+      handleBulkError(errorOf(err));
+    } finally {
+      if (alive.current) setBusy(false);
+    }
+  }
+
+  async function cancelEntry(): Promise<void> {
+    if (busy || !enId || !props.withdraw) return;
+    setBusy(true);
+    try {
+      await props.withdraw({ cid: props.cid, enId });
+      if (!alive.current) return;
+      props.onClose();
+    } catch (err) {
+      if (!alive.current) return;
+      setError(errorOf(err));
+    } finally {
+      if (alive.current) setBusy(false);
+    }
+  }
+
+  async function handlePickerSubmit(uids: string[]): Promise<void> {
+    if (busy) return;
+    if (enId) {
+      const source: CpBulkSource = 'manual-pick';
+      lastBulkRef.current = { uids, source };
+      setBusy(true);
+      setError(null);
+      setBlocked(null);
+      setDbError(false);
+      setOverLimit(null);
+      try {
+        await sendBulk(enId, uids, source);
+      } catch (err) {
+        if (!alive.current) return;
+        handleBulkError(errorOf(err));
+      } finally {
+        if (alive.current) {
+          setBusy(false);
+          setPickerOpen(false);
+        }
+      }
+    } else {
+      setPicked(uids);
+      setPickerOpen(false);
+    }
+  }
+
+  // 結果畫面接管 body 與 footer
+  if (result) {
+    return (
+      <BottomSheet
+        open
+        class="d2-panel"
+        title={ct('registerTeam')}
+        onClose={props.onClose}
+        footer={(
+          <div class="cps-footer">
+            <Button variant="primary" onClick={props.onDone}>{ct('bulkDone')}</Button>
+          </div>
+        )}
+      >
+        <div class="cps-sheet-body">
+          <BulkResultView ct={ct} groups={result.groups} members={result.members} />
+        </div>
+      </BottomSheet>
+    );
   }
 
   let sgField: JSX.Element | null = null;
@@ -181,7 +447,7 @@ export function RegisterSheet(props: RegisterSheetProps): JSX.Element {
         value={failed || loading ? '' : sgId}
         loading={loading}
         disabled={loading || failed}
-        onValueChange={(next) => { setSgPick(next); setSgMissing(false); }}
+        onValueChange={(next) => { setSgPick(next); setSgMissing(false); setPicked([]); }}
         error={failed ? ct('subgroupLoadFailed') : sgMissing ? reasonText(ct, 'FIELD_REQUIRED') : undefined}
         options={[
           { value: '', label: ct('pickSubgroup'), disabled: true },
@@ -191,72 +457,148 @@ export function RegisterSheet(props: RegisterSheetProps): JSX.Element {
     );
   }
 
+  const memberBusy = bulkEnabled && !!club && memberLoad?.state !== 'ready';
+  const submitDisabled = coachBlocked || pendingGroup || memberBusy || blocked !== null;
+  const pickerMembers = candidatesOf();
+
   return (
-    <BottomSheet
-      open
-      class="d2-panel"
-      title={ct('registerTeam')}
-      onClose={props.onClose}
-      footer={(
-        <div class="cps-footer">
-          <Button variant="secondary" onClick={props.onClose}>{ct('cancel')}</Button>
-          <Button variant="primary" loading={busy} disabled={coachBlocked || pendingGroup} onClick={() => { void send(); }}>{ct('submitRegister')}</Button>
-        </div>
-      )}
-    >
-      <div class="cps-sheet-body">
-        {multi ? (
-          <Select
-            label={ct('club')}
-            value={teamId}
-            onValueChange={pickTeam}
-            error={clubMissing ? reasonText(ct, 'FIELD_REQUIRED') : undefined}
-            options={[
-              { value: '', label: ct('pickClub'), disabled: true },
-              ...clubs.map((row) => ({ value: row.id, label: row.name })),
-            ]}
-          />
-        ) : null}
-        {repWithGroups || pendingGroup ? (
-          <RadioGroup
-            label={ct('regMode')}
-            value={mode}
-            onValueChange={(next) => { setMode(next === 'group' ? 'group' : 'club'); setSgMissing(false); setGoneNotice(false); }}
-            options={[
-              { value: 'club', label: ct('regModeClub') },
-              { value: 'group', label: ct('regModeGroup') },
-            ]}
-          />
-        ) : null}
-        {coachEmpty && club ? (
-          <CpGate icon={<InfoIcon />} text={ct('coachNoSubgroup')} alert={false} load="coach-no-subgroup">
-            <Button variant="secondary" onClick={() => { props.onClose(); route(`/teams/${encodeURIComponent(club.id)}`); }}>
-              {ct('coachJoinSubgroup')}
-            </Button>
-          </CpGate>
-        ) : null}
-        {coachFailed ? (
-          // 教練讀小組失敗：錯誤加重試，不畫停用的空下拉（Opus 審 P3-1）。
-          <CpGate icon={<AlertIcon />} text={ct('subgroupLoadFailed')} load="coach-subgroup-failed">
-            <Button variant="secondary" onClick={() => loadGroups(teamId)}>{ct('retry')}</Button>
-          </CpGate>
-        ) : null}
-        {sgField}
-        {coachEmpty || coachFailed ? null : (
-          <RadioGroup
-            label={ct('pickDivision')}
-            value={dvId}
-            onValueChange={setDvId}
-            options={divisions.map((division) => ({ value: division.dvId, label: division.name }))}
-          />
+    <>
+      <BottomSheet
+        open
+        class="d2-panel"
+        title={ct('registerTeam')}
+        onClose={props.onClose}
+        footer={(
+          <div class="cps-footer">
+            <Button variant="secondary" onClick={props.onClose}>{ct('cancel')}</Button>
+            <Button variant="primary" loading={busy} disabled={submitDisabled} onClick={() => { void send(); }}>{ct('submitRegister')}</Button>
+          </div>
         )}
-        {entryName ? (
-          // 隊名預覽最多兩行，超過才省略（顧問 §3.1197）：-webkit-line-clamp＋標準 line-clamp，不支援時以 max-height 兩行截掉。行內樣式，賽事 CSS 0 B。
-          <p class="cps-sub" data-cp-entry-name style={CLAMP_2}>{ct('entryNameLabel')}<b>{entryName}</b></p>
-        ) : null}
-        {goneNotice ? <p class="cps-note cps-warn" role="alert" data-cp-subgroup-gone>{ct('subgroupGoneSwitch')}</p> : null}
-        {error ? <CpError reason={error.reason} params={error.params} /> : null}
-      </div>
-    </BottomSheet>
+      >
+        <div class="cps-sheet-body">
+          {multi ? (
+            <Select
+              label={ct('club')}
+              value={teamId}
+              onValueChange={pickTeam}
+              error={clubMissing ? reasonText(ct, 'FIELD_REQUIRED') : undefined}
+              options={[
+                { value: '', label: ct('pickClub'), disabled: true },
+                ...clubs.map((row) => ({ value: row.id, label: row.name })),
+              ]}
+            />
+          ) : null}
+          {repWithGroups || pendingGroup ? (
+            <RadioGroup
+              label={ct('regMode')}
+              value={mode}
+              onValueChange={(next) => {
+                setMode(next === 'group' ? 'group' : 'club');
+                setSgMissing(false);
+                setGoneNotice(false);
+                setPicked([]);
+                setOverLimit(null);
+              }}
+              options={[
+                { value: 'club', label: ct('regModeClub') },
+                { value: 'group', label: ct('regModeGroup') },
+              ]}
+            />
+          ) : null}
+          {coachEmpty && club ? (
+            <CpGate icon={<InfoIcon />} text={ct('coachNoSubgroup')} alert={false} load="coach-no-subgroup">
+              <Button variant="secondary" onClick={() => { props.onClose(); route(`/teams/${encodeURIComponent(club.id)}`); }}>
+                {ct('coachJoinSubgroup')}
+              </Button>
+            </CpGate>
+          ) : null}
+          {coachFailed ? (
+            // 教練讀小組失敗：錯誤加重試，不畫停用的空下拉（Opus 審 P3-1）。
+            <CpGate icon={<AlertIcon />} text={ct('subgroupLoadFailed')} load="coach-subgroup-failed">
+              <Button variant="secondary" onClick={() => loadGroups(teamId)}>{ct('retry')}</Button>
+            </CpGate>
+          ) : null}
+          {sgField}
+          {coachEmpty || coachFailed ? null : (
+            <RadioGroup
+              label={ct('pickDivision')}
+              value={dvId}
+              onValueChange={setDvId}
+              options={divisions.map((division) => ({ value: division.dvId, label: division.name }))}
+            />
+          )}
+
+          {bulkEnabled && club ? (
+            <>
+              <RadioGroup
+                label={ct('bulkMembersLabel')}
+                value={pickMode}
+                onValueChange={(next) => {
+                  setPickMode(next === 'manual' ? 'manual' : 'all');
+                  setPicked([]);
+                  setOverLimit(null);
+                  setPickerOpen(false);
+                }}
+                options={[
+                  { value: 'all', label: groupMode ? ct('bulkGroupAll') : ct('bulkClubAll') },
+                  { value: 'manual', label: ct('bulkModeManual') },
+                ]}
+              />
+              {!memberLoad || memberLoad.state === 'loading' ? (
+                <p class="cps-cap" role="status">…</p>
+              ) : null}
+              {memberLoad?.state === 'failed' ? (
+                <>
+                  <p class="cps-warn" role="alert">{ct('bulkMembersUnavailable')}</p>
+                  <Button variant="secondary" onClick={() => loadMembers(teamId)}>{ct('bulkRetry')}</Button>
+                </>
+              ) : null}
+              {pickMode === 'manual' ? (
+                <div>
+                  <Button variant="secondary" onClick={() => setPickerOpen(true)}>{ct('bulkManualTitle')}</Button>
+                  {' '}
+                  <span class="cps-cap">{ct('bulkPickedCount', { count: picked.length })}</span>
+                </div>
+              ) : null}
+            </>
+          ) : null}
+
+          {overLimit ? (
+            <>
+              <p class="cps-note cps-warn" role="alert">{ct('bulkOverLimit', { count: overLimit.count, max: overLimit.max })}</p>
+              <Button variant="secondary" onClick={switchToManual}>{ct('bulkSwitchToManual')}</Button>
+            </>
+          ) : null}
+          {blocked === 'number' ? <p class="cps-note cps-warn" role="alert">{ct('bulkNumberExhausted')}</p> : null}
+          {blocked === 'unknown' ? <p class="cps-note cps-warn" role="alert">{ct('bulkBackendOffline')}</p> : null}
+
+          {entryName ? (
+            // 隊名預覽最多兩行，超過才省略（顧問 §3.1197）：-webkit-line-clamp＋標準 line-clamp，不支援時以 max-height 兩行截掉。行內樣式，賽事 CSS 0 B。
+            <p class="cps-sub" data-cp-entry-name style={CLAMP_2}>{ct('entryNameLabel')}<b>{entryName}</b></p>
+          ) : null}
+          {goneNotice ? <p class="cps-note cps-warn" role="alert" data-cp-subgroup-gone>{ct('subgroupGoneSwitch')}</p> : null}
+          {error ? <CpError reason={error.reason} params={error.params} /> : null}
+          {dbError ? (
+            <>
+              <Button variant="secondary" loading={busy} onClick={() => { void retryBulk(); }}>{ct('bulkRetry')}</Button>
+              {props.withdraw ? (
+                <Button variant="secondary" loading={busy} onClick={() => { void cancelEntry(); }}>{ct('bulkCancelEntry')}</Button>
+              ) : null}
+            </>
+          ) : null}
+        </div>
+      </BottomSheet>
+      {pickerOpen ? (
+        <BulkPickSheet
+          ct={ct}
+          members={pickerMembers}
+          inRoster={inRoster}
+          initialPicked={picked}
+          busy={busy}
+          onSubmit={handlePickerSubmit}
+          onClose={() => setPickerOpen(false)}
+        />
+      ) : null}
+    </>
   );
 }

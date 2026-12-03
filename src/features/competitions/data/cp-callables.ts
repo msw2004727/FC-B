@@ -316,6 +316,28 @@ export function cpEntryAddRosterByRep(input: CpAddRosterByRepInput): Promise<unk
   return callAction('cpEntry', payload('addRosterByRep', { ...input }));
 }
 
+/** 一鍵報名／手動勾選（cpEntry bulkAddRoster，functions-cp entry.ts）。跳過原因只有這六種，不帶年齡資訊。 */
+export type CpBulkSource = 'bulk-club' | 'bulk-group' | 'manual-pick';
+export type CpBulkSkipReason = 'NEEDS_PROXY' | 'ALREADY_JOINED' | 'ALREADY_IN_ROSTER' | 'NOT_MEMBER' | 'SELF_LEFT' | 'ROSTER_FULL';
+export interface CpBulkAddRosterInput {
+  cid: string;
+  enId: string;
+  uids: readonly string[];
+  source: CpBulkSource;
+  privacyAck: true;
+}
+export interface CpBulkAddRosterResult {
+  cid: string;
+  enId: string;
+  mode: 'bulk' | 'manual';
+  added: Array<{ uid: string; plId: string; number: number }>;
+  skipped: Array<{ uid: string; reason: CpBulkSkipReason }>;
+}
+
+export function cpEntryBulkAddRoster(input: CpBulkAddRosterInput): Promise<CpBulkAddRosterResult> {
+  return callAction<CpBulkAddRosterResult>('cpEntry', payload('bulkAddRoster', { ...input, uids: [...input.uids] }));
+}
+
 export function cpEntryLeaveRoster(input: { cid: string; plId: string }): Promise<unknown> {
   return callAction('cpEntry', payload('leaveRoster', { ...input }));
 }

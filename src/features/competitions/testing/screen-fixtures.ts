@@ -61,6 +61,7 @@ export function idleActions(): CpActions {
     review: async () => ({}),
     joinRoster: async () => ({}),
     addRosterByRep: async () => ({}),
+    bulkAddRoster: async (input) => ({ cid: input.cid, enId: input.enId, mode: input.source === 'manual-pick' ? 'manual' : 'bulk', added: [], skipped: [] }),
     leaveRoster: async () => ({}),
     updateRosterNickname: async (input) => ({ cid: input.cid, plId: input.plId, changed: true, displayName: input.nickname ?? '' }),
     syncRosterName: async (input) => ({ cid: input.cid, plId: input.plId, changed: false }),

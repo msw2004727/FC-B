@@ -94,6 +94,7 @@ function spyActions() {
     review: vi.fn(actions.review),
     joinRoster: vi.fn(actions.joinRoster),
     addRosterByRep: vi.fn(actions.addRosterByRep),
+    bulkAddRoster: vi.fn(actions.bulkAddRoster),
     leaveRoster: vi.fn(actions.leaveRoster),
     updateRosterNickname: vi.fn(actions.updateRosterNickname),
     syncRosterName: vi.fn(actions.syncRosterName),

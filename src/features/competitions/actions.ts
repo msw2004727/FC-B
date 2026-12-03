@@ -2,6 +2,7 @@
 
 import {
   cpEntryAddRosterByRep,
+  cpEntryBulkAddRoster,
   cpEntryConfirmRoster,
   cpEntryJoinRoster,
   cpEntryLeaveRoster,
@@ -60,6 +61,8 @@ import {
   type CpModerateInput,
   type CpReviewStatus,
   type CpAddRosterByRepInput,
+  type CpBulkAddRosterInput,
+  type CpBulkAddRosterResult,
   type CpUnconfirmRosterResult,
   type CpUpdateRosterNicknameResult,
   type StaffScoreRole,
@@ -88,6 +91,8 @@ export interface CpActions {
   review(input: CpReviewEntryInput): Promise<unknown>;
   joinRoster(input: CpJoinRosterInput): Promise<unknown>;
   addRosterByRep(input: CpAddRosterByRepInput): Promise<unknown>;
+  /** 一鍵報名／手動勾選：代表把俱樂部或小組成員一次加進報隊名單（跳過原因只回六種）。 */
+  bulkAddRoster(input: CpBulkAddRosterInput): Promise<CpBulkAddRosterResult>;
   leaveRoster(input: { cid: string; plId: string }): Promise<unknown>;
   updateRosterNickname(input: { cid: string; plId: string; nickname: string | null }): Promise<CpUpdateRosterNicknameResult>;
   syncRosterName(input: { cid: string; plId: string }): Promise<{ cid: string; plId: string; changed: boolean }>;
@@ -206,6 +211,7 @@ export const liveCpActions: CpActions = {
   review: cpEntryReview,
   joinRoster: cpEntryJoinRoster,
   addRosterByRep: cpEntryAddRosterByRep,
+  bulkAddRoster: cpEntryBulkAddRoster,
   leaveRoster: cpEntryLeaveRoster,
   updateRosterNickname: cpEntryUpdateRosterNickname,
   syncRosterName: cpEntrySyncRosterName,

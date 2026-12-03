@@ -1287,6 +1287,8 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
           coachClubs={coachClubs}
           units={env.entryUnits}
           register={(input) => env.actions.registerEntry(input)}
+          bulkAdd={(input) => env.actions.bulkAddRoster(input)}
+          withdraw={(input) => env.actions.withdrawEntry(input)}
           onClose={() => setRegisterOpen(false)}
           onDone={() => { void afterRegister(); }}
         />

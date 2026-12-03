@@ -181,6 +181,8 @@ export const CP_REASON_CODES = [
   'COHOST_ADD_RATE',
   'COHOST_ADD_COMP_LIMIT',
   'NOT_COHOST',
+  // 一鍵報名（cpEntry bulkAddRoster）：1～99 與 0 號都被占滿。
+  'NUMBER_EXHAUSTED',
 ] as const;
 
 export type CpReasonCode = (typeof CP_REASON_CODES)[number];

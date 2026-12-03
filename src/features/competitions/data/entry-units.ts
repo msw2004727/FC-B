@@ -9,6 +9,8 @@
 import { on } from '@/core/events';
 import { peekViewerTeamScan } from '@/features/profile/data/viewer-team-scan';
 import type { CpClub } from '../access';
+import { toBulkMembers } from './bulk-roster';
+import type { BulkMember } from './bulk-roster';
 
 /** 教練總開關（顧問 §3.1199 裁定 C），定義在 ../coach-entry-flag.ts；這裡轉出，既有呼叫端與測試不變。 */
 export { COACH_SUBGROUP_ENTRY_ENABLED } from '../coach-entry-flag';
@@ -25,6 +27,8 @@ export interface RegisterSubgroup {
 export interface EntryUnitsPort {
   coachClubs(uid: string): Promise<CpClub[]>;
   subgroups(teamId: string): Promise<RegisterSubgroup[]>;
+  /** 俱樂部全員，供一鍵報名與手動勾選；未登入回 null；讀取失敗往外丟。 */
+  members?(teamId: string): Promise<BulkMember[] | null>;
 }
 
 /** 後端 registerEntry 寫入的隊名上限（碼位）。 */
@@ -161,7 +165,20 @@ async function liveSubgroups(teamId: string): Promise<RegisterSubgroup[]> {
   return groups;
 }
 
+async function liveMembers(teamId: string): Promise<BulkMember[] | null> {
+  const [{ loadTeam, loadTeamMembers }, { buildTeamRoster }] = await Promise.all([
+    import('@/features/clubs/data/teams-repo'),
+    import('@/features/clubs/data/team-detail-model'),
+  ]);
+  const team = await loadTeam(teamId);
+  if (!team) return null;
+  const users = await loadTeamMembers(team);
+  if (!users) return null;
+  return toBulkMembers(buildTeamRoster(team, users));
+}
+
 export const liveEntryUnits: EntryUnitsPort = {
   coachClubs: liveCoachClubs,
   subgroups: liveSubgroups,
+  members: liveMembers,
 };
