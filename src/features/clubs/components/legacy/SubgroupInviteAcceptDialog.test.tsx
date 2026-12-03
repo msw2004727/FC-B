@@ -154,6 +154,30 @@ describe('SubgroupInviteAcceptDialog', () => {
     expect(onDone).toHaveBeenCalledTimes(1);
   });
 
+  it('NOT_MEMBER → 按「關閉」也清暫存並 onDone', async () => {
+    mockPeek.mockResolvedValue({ status: 'NOT_MEMBER' });
+    const { onJoinClub, onDone } = setup();
+
+    await screen.findByText('先加入俱樂部，才能加入小組。');
+    expect(mockClear).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText('關閉'));
+
+    expect(onJoinClub).not.toHaveBeenCalled();
+    expect(mockClear).toHaveBeenCalledTimes(1);
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
+
+  it('peek 錯誤終態 → 按「關閉」清暫存並 onDone', async () => {
+    mockPeek.mockRejectedValue(new Error('boom'));
+    const { onDone } = setup();
+
+    await screen.findByText('發生問題，請稍後再試。');
+    fireEvent.click(screen.getByText('關閉'));
+
+    expect(mockClear).toHaveBeenCalledTimes(1);
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
+
   it('ALREADY_MEMBER → 顯示 already 文案並於顯示當下 clear', async () => {
     mockPeek.mockResolvedValue({ status: 'ALREADY_MEMBER', teamName: '紅隊', sgName: 'A組' });
     setup();
@@ -191,7 +215,7 @@ describe('SubgroupInviteAcceptDialog', () => {
     expect(mockClear).not.toHaveBeenCalled();
   });
 
-  it('accept 非終態失敗 → toast error 且彈窗仍在 OK 狀態', async () => {
+  it('accept 非終態失敗 → toast error 且進入 error 終態（不停在 OK 讓人重按）', async () => {
     mockPeek.mockResolvedValue(OK_RESULT);
     mockAccept.mockRejectedValue(new Error('UNEXPECTED_FAILURE'));
     setup();
@@ -199,10 +223,22 @@ describe('SubgroupInviteAcceptDialog', () => {
     await screen.findByText('是否同意加入 紅隊 A組？');
     fireEvent.click(screen.getByText('同意加入'));
 
-    await waitFor(() =>
-      expect(mockToastShow).toHaveBeenCalledWith(expect.objectContaining({ tone: 'error' })),
-    );
-    expect(screen.getByText('是否同意加入 紅隊 A組？')).toBeTruthy();
+    await screen.findByText('發生問題，請稍後再試。');
+    expect(mockToastShow).toHaveBeenCalledWith(expect.objectContaining({ tone: 'error' }));
+    expect(screen.queryByText('同意加入')).toBeNull();
+    expect(mockAccept).toHaveBeenCalledTimes(1);
+  });
+
+  it('accept 回 INVITE_INVALID → 進入「已失效」終態', async () => {
+    mockPeek.mockResolvedValue(OK_RESULT);
+    mockAccept.mockRejectedValue(new Error('INVITE_INVALID'));
+    setup();
+
+    await screen.findByText('是否同意加入 紅隊 A組？');
+    fireEvent.click(screen.getByText('同意加入'));
+
+    await screen.findByText('這條邀請連結已失效。');
+    expect(screen.queryByText('同意加入')).toBeNull();
   });
 
   it('accept 帶終態錯誤碼（INVITE_REVOKED）→ 改顯示對應終態內文', async () => {

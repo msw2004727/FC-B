@@ -54,13 +54,13 @@ function viewFromPeek(r: PeekResult): View {
   }
 }
 
-/** accept 失敗時：若 e.message 帶終態錯誤碼，回對應視圖；否則回 null（保留 OK 可再按）。 */
+/** accept 失敗時：e.message 帶終態錯誤碼回對應視圖；其他失敗一律回 null，由呼叫端轉 error 終態（不停在 OK 讓人重按）。 */
 function terminalFromError(error: unknown): View | null {
   const raw = error && typeof error === 'object' && 'message' in error
     ? String((error as { message: unknown }).message)
     : '';
   if (!raw) return null;
-  if (raw.includes('INVITE_REVOKED')) return { kind: 'revoked' };
+  if (raw.includes('INVITE_REVOKED') || raw.includes('INVITE_INVALID')) return { kind: 'revoked' };
   if (raw.includes('INVITE_EXPIRED')) return { kind: 'expired' };
   if (raw.includes('SUBGROUP_DELETED')) return { kind: 'deleted' };
   if (raw.includes('NOT_MEMBER')) return { kind: 'notMember' };
@@ -126,7 +126,7 @@ export function SubgroupInviteAcceptDialog({
   useLayoutEffect(() => {
     if (!view) return;
     const cancel = (): void => {
-      if (viewRef.current?.kind === 'ok') clearPendingSgi();
+      clearPendingSgi();
       onDoneRef.current();
     };
     const onKey = (event: KeyboardEvent): void => {
@@ -150,8 +150,9 @@ export function SubgroupInviteAcceptDialog({
   if (!view) return null;
   if (typeof document === 'undefined') return null;
 
+  // 任何「關閉」「先不要」都清暫存，避免重進俱樂部頁又自動彈出。
   const handleCancel = (): void => {
-    if (viewRef.current?.kind === 'ok') clearPendingSgi();
+    clearPendingSgi();
     onDoneRef.current();
   };
 
@@ -176,8 +177,7 @@ export function SubgroupInviteAcceptDialog({
       finished = true;
       onDoneRef.current();
     } catch (e) {
-      const terminal = terminalFromError(e);
-      if (terminal) setView(terminal);
+      setView(terminalFromError(e) ?? { kind: 'error' });
       toast.show({ message: st(inviteErrorKey(e)), tone: 'error' });
     } finally {
       busyRef.current = false;
@@ -230,7 +230,7 @@ export function SubgroupInviteAcceptDialog({
               ref={firstBtnRef}
               type="button"
               class="app-confirm-cancel"
-              onClick={() => onDoneRef.current()}
+              onClick={handleCancel}
             >
               {st('subgroups.invite.close')}
             </button>
@@ -252,7 +252,7 @@ export function SubgroupInviteAcceptDialog({
               ref={firstBtnRef}
               type="button"
               class="app-confirm-cancel"
-              onClick={() => onDoneRef.current()}
+              onClick={handleCancel}
             >
               {st('subgroups.invite.close')}
             </button>
@@ -289,7 +289,7 @@ export function SubgroupInviteAcceptDialog({
             ref={firstBtnRef}
             type="button"
             class="app-confirm-cancel"
-            onClick={() => onDoneRef.current()}
+            onClick={handleCancel}
           >
             {st('subgroups.invite.close')}
           </button>

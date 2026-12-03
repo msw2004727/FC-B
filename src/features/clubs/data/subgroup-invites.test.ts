@@ -59,20 +59,21 @@ describe('formatRemaining', () => {
     expect(formatRemaining(st, 1000, 1000)).toBe('已過期');
   });
 
-  it('含天數：剩 X 天 X 小時 X 分', () => {
-    const diff = 2 * 86400_000 + 3 * 3600_000 + 45 * 60_000;
-    expect(formatRemaining(st, diff, 0)).toBe('剩 2 天 3 小時 45 分');
+  it('≥1 天只顯示天數（窄螢幕不截斷）', () => {
+    const diff = 6 * 86400_000 + 21 * 3600_000 + 45 * 60_000;
+    expect(formatRemaining(st, diff, 0)).toBe('剩 6 天');
+    expect(formatRemaining(st, 86400_000, 0)).toBe('剩 1 天');
   });
 
-  it('不足 1 天省略天數', () => {
-    expect(formatRemaining(st, 3 * 3600_000, 0)).toBe('剩 3 小時 0 分');
-    expect(formatRemaining(st, 59 * 60_000, 0)).toBe('剩 0 小時 59 分');
+  it('不足 1 天顯示小時、不足 1 小時顯示分鐘', () => {
+    expect(formatRemaining(st, 3 * 3600_000 + 59 * 60_000, 0)).toBe('剩 3 小時');
+    expect(formatRemaining(st, 23 * 3600_000 + 59 * 60_000, 0)).toBe('剩 23 小時');
+    expect(formatRemaining(st, 59 * 60_000, 0)).toBe('剩 59 分鐘');
+    expect(formatRemaining(st, 59 * 60_000 + 59_000, 0)).toBe('剩 59 分鐘');
   });
 
-  it('分鐘無條件捨去', () => {
-    // 2 小時 59 分 59 秒
-    const diff = 2 * 3600_000 + 59 * 60_000 + 59_000;
-    expect(formatRemaining(st, diff, 0)).toBe('剩 2 小時 59 分');
+  it('不足 1 分鐘仍顯示 1 分鐘', () => {
+    expect(formatRemaining(st, 30_000, 0)).toBe('剩 1 分鐘');
   });
 });
 
@@ -273,6 +274,7 @@ describe('inviteErrorKey', () => {
     expect(inviteErrorKey(new CallableError('', 'CREATE_DAILY_LIMIT'))).toBe('subgroups.invite.dailyLimit');
     expect(inviteErrorKey(new CallableError('', 'SUBGROUP_FULL'))).toBe('subgroups.invite.full');
     expect(inviteErrorKey(new CallableError('', 'INVITE_REVOKED'))).toBe('subgroups.invite.revoked');
+    expect(inviteErrorKey(new CallableError('', 'INVITE_INVALID'))).toBe('subgroups.invite.revoked');
     expect(inviteErrorKey(new CallableError('', 'INVITE_EXPIRED'))).toBe('subgroups.invite.expiredBody');
     expect(inviteErrorKey(new CallableError('', 'SUBGROUP_DELETED'))).toBe('subgroups.invite.deleted');
     expect(inviteErrorKey(new CallableError('', 'NOT_MEMBER'))).toBe('subgroups.invite.notMember');

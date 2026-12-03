@@ -29,6 +29,7 @@
 .sg-iv-day[aria-checked="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); font-weight: 600; }
 .sg-iv-day:disabled { opacity: .5; cursor: default; }
 .sg-iv-create .ui-button { width: 100%; }
+.sg-iv-create .sg-meta { margin-top: var(--space-2); }
 .sg-iv-row { grid-template-columns: minmax(0, 1fr) auto auto auto; }
 .sg-iv-info { display: flex; flex-direction: column; min-width: 0; }
 .sg-iv-info .sg-row-count { min-width: 0; text-align: left; }

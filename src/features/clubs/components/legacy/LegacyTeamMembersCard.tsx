@@ -169,8 +169,12 @@ export function LegacyTeamMembersCard({
   const canReadSg = canReadSubgroups(viewer, team);
   const canManageSg = canManageSubgroups(viewer, team);
   const canTagSg = canTagSubgroups(viewer, team);
+  // 教練也能建邀請連結（站長 2026-12-03；後端 canManage 含教練）：只放行邀請入口，改名、新增、刪除仍限 canManageSg。
+  const canInviteSg = canTagSg;
   const st = useSubgroupT(canReadSg);
   const [groups, setGroups] = useState<TeamSubgroup[] | null>(null);
+  // 教練只有邀請入口：沒有任何小組時沒東西可邀請，不顯示入口。
+  const showSgEntry = canInviteSg && !!st && !!groups && (canManageSg || groups.length > 0);
   // 所有已存在的小組文件代號（含解析失敗沒列進 groups 的），新增時挑空號要全部避開。
   const takenSgIds = useRef<Set<string>>(new Set());
   const [sgDialog, setSgDialog] = useState<SubgroupDialog | null>(null);
@@ -706,9 +710,9 @@ export function LegacyTeamMembersCard({
           <div class="td-member-head-copy">
             <div class="td-member-total">{`${roster.length} 位成員`}</div>
           </div>
-          {(canManage || (canManageSg && st && groups)) && (
+          {(canManage || showSgEntry) && (
             <div class="sg-head-actions">
-              {canManageSg && st && groups && (
+              {showSgEntry && (
                 <button
                   class="td-member-edit-btn sg-head-btn"
                   type="button"
@@ -984,9 +988,10 @@ export function LegacyTeamMembersCard({
           onCancel={closeDialog}
         />
       )}
-      {st && groups && sgDialog?.kind === 'manage' && canManageSg && (
+      {st && groups && sgDialog?.kind === 'manage' && canInviteSg && (
         <TeamSubgroupManageSheet
           st={st}
+          inviteOnly={!canManageSg}
           groups={groups}
           rosterUids={rosterUids}
           busy={busy}
@@ -1002,7 +1007,7 @@ export function LegacyTeamMembersCard({
           onClose={closeSgDialog}
         />
       )}
-      {st && sgDialog?.kind === 'invite' && canManageSg && viewer.uid && (
+      {st && sgDialog?.kind === 'invite' && canInviteSg && viewer.uid && (
         <TeamSubgroupInviteSheet
           key={`sg-invite:${sgDialog.group.id}`}
           st={st}

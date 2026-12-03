@@ -26,10 +26,12 @@ export interface TeamSubgroupManageSheetProps {
   deletingId?: string | null;
   onAdd: (name: string) => Promise<boolean>;
   onRename: (group: TeamSubgroup) => void;
-  /** 開邀請連結彈窗（只有經理領隊以上看得到小組管理面板）。 */
+  /** 開邀請連結彈窗（經理、領隊、教練都能開）。 */
   onInvites: (group: TeamSubgroup) => void;
   onDelete: (group: TeamSubgroup) => void;
   onClose: () => void;
+  /** 教練：只開邀請連結，不顯示新增、改名、刪除。 */
+  inviteOnly?: boolean;
 }
 
 export function TeamSubgroupManageSheet({
@@ -43,6 +45,7 @@ export function TeamSubgroupManageSheet({
   onInvites,
   onDelete,
   onClose,
+  inviteOnly = false,
 }: TeamSubgroupManageSheetProps): JSX.Element {
   const [name, setName] = useState('');
   const [adding, setAdding] = useState(false);
@@ -80,17 +83,21 @@ export function TeamSubgroupManageSheet({
                 <Button variant="secondary" size="sm" disabled={busy} onClick={() => onInvites(g)}>
                   {st('subgroups.invite.button')}
                 </Button>
-                <Button variant="secondary" size="sm" disabled={busy} onClick={() => onRename(g)}>
-                  {st('subgroups.rename')}
-                </Button>
-                <Button variant="danger" size="sm" disabled={busy} loading={deletingId === g.id} onClick={() => onDelete(g)}>
-                  {st('subgroups.delete')}
-                </Button>
+                {!inviteOnly && (
+                  <Button variant="secondary" size="sm" disabled={busy} onClick={() => onRename(g)}>
+                    {st('subgroups.rename')}
+                  </Button>
+                )}
+                {!inviteOnly && (
+                  <Button variant="danger" size="sm" disabled={busy} loading={deletingId === g.id} onClick={() => onDelete(g)}>
+                    {st('subgroups.delete')}
+                  </Button>
+                )}
               </li>
             ))}
           </ul>
         )}
-        {!full && (
+        {!full && !inviteOnly && (
           <div class="sg-add">
             <Input
               label={st('subgroups.addLabel')}

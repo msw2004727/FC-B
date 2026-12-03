@@ -183,13 +183,13 @@ describe('TeamSubgroupInviteSheet', () => {
       await Promise.resolve();
     });
 
-    expect(screen.getByText('剩 2 小時 0 分')).toBeTruthy();
+    expect(screen.getByText('剩 2 小時')).toBeTruthy();
 
     await act(async () => {
       vi.advanceTimersByTime(60000);
     });
 
-    expect(screen.getByText('剩 1 小時 59 分')).toBeTruthy();
+    expect(screen.getByText('剩 1 小時')).toBeTruthy();
     expect(inv.listInvites).toHaveBeenCalledTimes(1);
   });
 
@@ -209,5 +209,44 @@ describe('TeamSubgroupInviteSheet', () => {
     vi.mocked(inv.listInvites).mockResolvedValue([]);
     renderSheet();
     await screen.findByText('收到連結的俱樂部成員可代為貼上小組標籤，請只分享給信任的隊友。');
+  });
+
+  it('永久連結只顯示一行「永久」；有期限的連結第二行維持天數標籤', async () => {
+    vi.mocked(inv.listInvites).mockResolvedValue([
+      mkItem({ ivId: 'iv-perm', expiresAtMs: 4102444800000, days: null }),
+      mkItem({ ivId: 'iv-7d', days: 7 }),
+    ] as never);
+    renderSheet();
+    await screen.findByText(/剩 \d+ 天/);
+    const perm = document.querySelector('[data-invite-id="iv-perm"] .sg-iv-info') as HTMLElement;
+    expect(perm.textContent).toBe('永久');
+    expect(perm.querySelectorAll('span').length).toBe(1);
+    const seven = document.querySelector('[data-invite-id="iv-7d"] .sg-iv-info') as HTMLElement;
+    expect(seven.querySelectorAll('span').length).toBe(2);
+    expect(within(seven).getByText('7 天')).toBeTruthy();
+  });
+
+  it('已有 5 條有效連結 → 建立鈕停用並顯示上限說明，按了也不呼叫 createInvite', async () => {
+    vi.mocked(inv.listInvites).mockResolvedValue(
+      [1, 2, 3, 4, 5].map((n) => mkItem({ ivId: `iv${n}` })) as never,
+    );
+    renderSheet();
+    await screen.findAllByText(/剩 \d+ 天/);
+    const btn = screen.getByRole('button', { name: '建立連結' }) as HTMLButtonElement;
+    expect(btn.disabled).toBe(true);
+    expect(screen.getByText('已達 5 條上限，刪除一條才能再建立')).toBeTruthy();
+    fireEvent.click(btn);
+    expect(inv.createInvite).not.toHaveBeenCalled();
+  });
+
+  it('4 條有效＋1 條已過期 → 仍可建立、不顯示上限說明', async () => {
+    vi.mocked(inv.listInvites).mockResolvedValue([
+      ...[1, 2, 3, 4].map((n) => mkItem({ ivId: `iv${n}` })),
+      mkItem({ ivId: 'iv-old', expiresAtMs: Date.now() - 1000 }),
+    ] as never);
+    renderSheet();
+    await screen.findAllByText(/剩 \d+ 天/);
+    expect((screen.getByRole('button', { name: '建立連結' }) as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.queryByText('已達 5 條上限，刪除一條才能再建立')).toBeNull();
   });
 });

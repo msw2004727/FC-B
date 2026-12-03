@@ -76,17 +76,17 @@ export async function acceptInvite(teamId: string, sgi: string): Promise<AcceptR
 
 // ── 顯示格式（純函式） ───────────────────────────────
 
-/** 倒數文字：永久 → forever；<= 0 → expired；≥1 天 → remaining；不足 1 天 → remainingShort。分鐘無條件捨去。 */
+/** 倒數文字：永久 → forever；<= 0 → expired；≥1 天只顯示天數、不足 1 天顯示小時、不足 1 小時顯示分鐘（窄螢幕不截斷）。 */
 export function formatRemaining(st: SubgroupT, expiresAtMs: number, nowMs: number): string {
   if (expiresAtMs >= PERMANENT_EXPIRES_MS) return st('subgroups.invite.forever');
   const diff = expiresAtMs - nowMs;
   if (diff <= 0) return st('subgroups.invite.expired');
   const totalMinutes = Math.floor(diff / 60000);
   const days = Math.floor(totalMinutes / 1440);
-  const hours = Math.floor((totalMinutes % 1440) / 60);
-  const minutes = totalMinutes % 60;
-  if (days >= 1) return st('subgroups.invite.remaining', { d: days, h: hours, m: minutes });
-  return st('subgroups.invite.remainingShort', { h: hours, m: minutes });
+  if (days >= 1) return st('subgroups.invite.remaining', { d: days });
+  const hours = Math.floor(totalMinutes / 60);
+  if (hours >= 1) return st('subgroups.invite.remainingHours', { h: hours });
+  return st('subgroups.invite.remainingMinutes', { m: Math.max(1, totalMinutes) });
 }
 
 /** 台灣時間 YYYY/MM/DD HH:mm（固定 UTC+8，不依裝置時區）。 */
@@ -290,6 +290,7 @@ export function inviteErrorKey(error: unknown): string {
     case 'SUBGROUP_FULL':
       return 'subgroups.invite.full';
     case 'INVITE_REVOKED':
+    case 'INVITE_INVALID':
       return 'subgroups.invite.revoked';
     case 'INVITE_EXPIRED':
       return 'subgroups.invite.expiredBody';

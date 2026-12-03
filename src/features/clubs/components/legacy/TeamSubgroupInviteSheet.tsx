@@ -46,6 +46,8 @@ export interface TeamSubgroupInviteSheetProps {
   onClose: () => void;
 }
 
+const INVITE_MAX_OPEN = 5; // 與後端 MAX_OPEN_PER_SUBGROUP 一致
+
 const DAY_OPTIONS: ReadonlyArray<{ value: InviteDays; key: string }> = [
   { value: 3, key: 'subgroups.invite.days3' },
   { value: 7, key: 'subgroups.invite.days7' },
@@ -109,8 +111,12 @@ export function TeamSubgroupInviteSheet({
     return () => window.clearInterval(id);
   }, []);
 
+  // 仍有效的連結數（過期的後端已釋放名額）；達上限就停用建立鈕，不等按下去才報錯。
+  const activeCount = items.filter((x) => x.expiresAtMs > nowMs).length;
+  const atLimit = activeCount >= INVITE_MAX_OPEN;
+
   const handleCreate = async (): Promise<void> => {
-    if (busy) return;
+    if (busy || atLimit) return;
     setBusy(true);
     try {
       const created: CreatedInvite = await createInvite(teamDocId, group.id, days);
@@ -206,12 +212,13 @@ export function TeamSubgroupInviteSheet({
         <div class="sg-iv-create">
           <Button
             variant="primary"
-            disabled={busy}
+            disabled={busy || atLimit}
             loading={busy}
             onClick={() => { void handleCreate(); }}
           >
             {st('subgroups.invite.create')}
           </Button>
+          {atLimit && <p class="sg-meta" role="status">{st('subgroups.invite.limitReached')}</p>}
         </div>
 
         {loading && <p class="sg-meta" aria-live="polite">{'\u00a0'}</p>}
@@ -228,7 +235,9 @@ export function TeamSubgroupInviteSheet({
                 <li class="sg-row sg-iv-row" key={item.ivId} data-invite-id={item.ivId}>
                   <div class="sg-iv-info">
                     <span class="sg-row-name">{formatRemaining(st, item.expiresAtMs, nowMs)}</span>
-                    {labelKey && <span class="sg-row-count">{st(labelKey)}</span>}
+                    {labelKey && d !== null && d !== undefined && (
+                      <span class="sg-row-count">{st(labelKey)}</span>
+                    )}
                   </div>
                   <Button variant="secondary" size="sm" disabled={busy} onClick={() => { void handleCopy(item); }}>
                     {st('subgroups.invite.copy')}

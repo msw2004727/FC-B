@@ -95,12 +95,11 @@ describe('LegacyTeamMembersCard 俱樂部小組', () => {
     expect(container.textContent).not.toContain('未分組');
   });
 
-  it('教練沒有「小組」鈕；編輯模式每列有貼標鈕，可替自己勾選小組', async () => {
+  it('教練編輯模式每列有貼標鈕，可替自己勾選小組', async () => {
     vi.mocked(saveMemberSubgroups).mockImplementation(async (_doc, uid, list, ids) =>
       list.map((g) => ({ ...g, memberUids: ids.has(g.id) ? [...new Set([...g.memberUids, uid])] : g.memberUids.filter((m) => m !== uid) })));
     const { container } = renderCard(viewer('coach'));
     await waitFor(() => expect(container.querySelector('.sg-chip')).toBeTruthy());
-    expect(screen.queryByRole('button', { name: '編輯小組' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '成員管理' }));
     const coachRow = container.querySelector<HTMLElement>('[data-member-key="uid:coach"]')!;
     fireEvent.click(within(coachRow).getByRole('button', { name: '設定小組' }));
@@ -114,6 +113,35 @@ describe('LegacyTeamMembersCard 俱樂部小組', () => {
     expect([...ids].sort()).toEqual(['sg01', 'sg02']);
     await waitFor(() =>
       expect(Array.from(coachRow.querySelectorAll('.sg-chip')).map((el) => el.textContent)).toEqual(['A 隊', 'B 隊']));
+  });
+
+  it('教練有「編輯小組」入口，但只看到邀請連結鈕：沒有新增、改名、刪除', async () => {
+    renderCard(viewer('coach'));
+    fireEvent.click(await screen.findByRole('button', { name: '編輯小組' }));
+    const first = document.body.querySelector<HTMLElement>('[data-subgroup-id="sg01"]')!;
+    expect(within(first).getByRole('button', { name: '邀請連結' })).toBeTruthy();
+    expect(within(first).queryByRole('button', { name: '改名' })).toBeNull();
+    expect(within(first).queryByRole('button', { name: '刪除' })).toBeNull();
+    expect(document.body.querySelector('.sg-add')).toBeNull();
+    fireEvent.click(within(first).getByRole('button', { name: '邀請連結' }));
+    expect(await screen.findByText('「A 隊」邀請連結')).toBeTruthy();
+  });
+
+  it('經理的小組管理仍有新增、改名、刪除', async () => {
+    renderCard(viewer('mgr'));
+    fireEvent.click(await screen.findByRole('button', { name: '編輯小組' }));
+    const first = document.body.querySelector<HTMLElement>('[data-subgroup-id="sg01"]')!;
+    expect(within(first).getByRole('button', { name: '改名' })).toBeTruthy();
+    expect(within(first).getByRole('button', { name: '刪除' })).toBeTruthy();
+    expect(document.body.querySelector('.sg-add')).toBeTruthy();
+  });
+
+  it('教練在沒有任何小組時沒有「編輯小組」入口', async () => {
+    vi.mocked(loadTeamSubgroups).mockResolvedValue({ groups: [], takenIds: [] });
+    renderCard(viewer('coach'));
+    await waitFor(() => expect(loadTeamSubgroups).toHaveBeenCalled());
+    await Promise.resolve();
+    expect(screen.queryByRole('button', { name: '編輯小組' })).toBeNull();
   });
 
   it('一般成員看得到標籤但沒有入口；非成員不發查詢', async () => {
