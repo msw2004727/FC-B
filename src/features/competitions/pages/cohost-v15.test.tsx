@@ -62,35 +62,67 @@ async function pickNewFriend(scope: Element): Promise<void> {
   await waitFor(() => expect(scope.querySelector('.ui-chip')?.textContent ?? '').toContain('新朋友'));
 }
 
+/** 預覽從第 3 步開始（表單已填好）：退回第 1 步找協辦人欄。 */
+async function fieldOnStep1(view: { container: Element }): Promise<Element> {
+  for (let i = 0; i < 2; i += 1) {
+    fireEvent.click(await screen.findByRole('button', { name: '上一步' }));
+    await flush();
+  }
+  return waitFor(() => {
+    const node = view.container.querySelector('section.cpco');
+    expect(node).not.toBeNull();
+    return node as Element;
+  });
+}
+
+/** 第 1 步→第 3 步（預覽表單本來就合格），再按建立。 */
+async function createFromStep1(): Promise<void> {
+  for (let i = 0; i < 2; i += 1) {
+    fireEvent.click(screen.getByRole('button', { name: '下一步' }));
+    await flush();
+  }
+  fireEvent.click(await screen.findByRole('button', { name: '建立賽事' }));
+}
+
 describe('建立表單的協辦人欄', () => {
   beforeEach(() => {
     history.replaceState(null, '', '/competitions/new');
   });
 
-  it('第 3 步有協辦人欄與說明「建立後會直接成為協辦人並收到站內信」；建立成功後立刻委託選的人', async () => {
+  it('第 1 步最後有選填的協辦人欄與說明；第 3 步沒有；跨步驟保留已選；建立成功後立刻委託，成功頁只列結果', async () => {
     const addCoHosts = vi.fn<CpActions['addCoHosts']>(async ({ cid, uids }) => ({ cid, added: uids.length, already: 0, coHostCount: uids.length }));
     const env = screenEnv('wizard-3', { ...idleActions(), addCoHosts });
     const view = draw(env);
-    const field = await waitFor(() => {
-      const node = view.container.querySelector('section.cpco');
-      expect(node).not.toBeNull();
-      return node as Element;
-    });
-    expect(field.textContent ?? '').toContain('建立後會直接成為協辦人，並收到站內信');
+    await screen.findByRole('button', { name: '建立賽事' });
+    expect(view.container.querySelector('section.cpco')).toBeNull();
+    const field = await fieldOnStep1(view);
+    expect(field.textContent ?? '').toContain('選填。建立後會直接成為協辦人，並收到站內信');
+    // 協辦人卡是第 1 步最後一張卡
+    const cards = [...view.container.querySelectorAll('.cps-card')];
+    expect(cards[cards.length - 1]?.contains(field)).toBe(true);
     await pickNewFriend(field);
-    fireEvent.click(screen.getByRole('button', { name: '建立賽事' }));
+    // 到第 2 步再回來，已選的人還在
+    fireEvent.click(screen.getByRole('button', { name: '下一步' }));
+    await flush();
+    fireEvent.click(await screen.findByRole('button', { name: '上一步' }));
+    await flush();
+    await waitFor(() => expect(view.container.querySelector('section.cpco .ui-chip')?.textContent ?? '').toContain('新朋友'));
+    await createFromStep1();
     await waitFor(() => expect(addCoHosts).toHaveBeenCalledWith({ cid: 'cup', uids: ['uid_new'] }));
-    // 成功頁：委託區列出剛加入的人，沒有失敗提示
-    await waitFor(() => expect(view.container.querySelector('.cps-success .cpco-li')?.textContent ?? '').toContain('新朋友'));
+    // 成功頁只顯示結果：列出剛加入的人，沒有搜尋框、沒有垃圾桶、沒有失敗提示
+    await waitFor(() => expect(view.container.querySelector('[data-cohost-result] .cpco-li')?.textContent ?? '').toContain('新朋友'));
+    expect(view.container.querySelector('.cps-success input')).toBeNull();
+    expect(view.container.querySelector('.cps-success .cpco-li button')).toBeNull();
     expect(view.container.querySelector('[data-cohost-fail]')).toBeNull();
   });
 
-  it('沒選人就不呼叫 addCoHosts', async () => {
+  it('沒選人就不呼叫 addCoHosts，成功頁也沒有協辦人區', async () => {
     const addCoHosts = vi.fn<CpActions['addCoHosts']>();
     draw(screenEnv('wizard-3', { ...idleActions(), addCoHosts }));
     fireEvent.click(await screen.findByRole('button', { name: '建立賽事' }));
     await waitFor(() => expect(document.querySelector('.cps-success')).not.toBeNull());
     expect(addCoHosts).not.toHaveBeenCalled();
+    expect(document.querySelector('.cps-success section.cpco')).toBeNull();
   });
 
   it('委託失敗：賽事照樣建立，成功頁提示誰沒加入與原因；按重試再送一次，成功後提示消失', async () => {
@@ -98,13 +130,10 @@ describe('建立表單的協辦人欄', () => {
       .mockRejectedValueOnce(new CpCallError('USER_NOT_FOUND', { n: 1 }))
       .mockResolvedValueOnce({ cid: 'cup', added: 1, already: 0, coHostCount: 1 });
     const view = draw(screenEnv('wizard-3', { ...idleActions(), addCoHosts }));
-    const field = await waitFor(() => {
-      const node = view.container.querySelector('section.cpco');
-      expect(node).not.toBeNull();
-      return node as Element;
-    });
+    await screen.findByRole('button', { name: '建立賽事' });
+    const field = await fieldOnStep1(view);
     await pickNewFriend(field);
-    fireEvent.click(screen.getByRole('button', { name: '建立賽事' }));
+    await createFromStep1();
     const fail = await waitFor(() => {
       const node = view.container.querySelector('[data-cohost-fail]');
       expect(node).not.toBeNull();
@@ -116,18 +145,15 @@ describe('建立表單的協辦人欄', () => {
     await waitFor(() => expect(addCoHosts).toHaveBeenCalledTimes(2));
     expect(addCoHosts.mock.calls[1]?.[0]).toEqual({ cid: 'cup', uids: ['uid_new'] });
     await waitFor(() => expect(view.container.querySelector('[data-cohost-fail]')).toBeNull());
-    expect(view.container.querySelector('.cps-success .cpco-li')?.textContent ?? '').toContain('新朋友');
+    expect(view.container.querySelector('[data-cohost-result] .cpco-li')?.textContent ?? '').toContain('新朋友');
   });
 
   it('選了協辦人但還沒建立就取消：要先經過放棄確認', async () => {
     const view = draw(screenEnv('wizard-3'));
-    const field = await waitFor(() => {
-      const node = view.container.querySelector('section.cpco');
-      expect(node).not.toBeNull();
-      return node as Element;
-    });
+    await screen.findByRole('button', { name: '建立賽事' });
+    const field = await fieldOnStep1(view);
     await pickNewFriend(field);
-    fireEvent.click(screen.getByRole('button', { name: '取消建立' }));
+    fireEvent.click(screen.getByRole('button', { name: '取消' }));
     await flush();
     expect(screen.getByRole('alertdialog')).toBeTruthy();
   });

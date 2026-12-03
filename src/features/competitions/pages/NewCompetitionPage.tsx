@@ -3,7 +3,6 @@
 
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { CoHostPanel, coHostPanelKey } from '../ui/cohost-panel';
 import { CoHostPickField } from '../ui/cohost-pick-field';
 import type { PickedUser } from '../ui/use-cohost-picker';
 import { EditCoHosts } from './edit-cohosts';
@@ -658,19 +657,15 @@ function WizardView({ env, edit }: { env: CpInjectedEnv; edit?: EditSource }): J
               <Button variant="secondary" loading={coHostRetrying} disabled={coHostRetrying} onClick={() => { void retryCoHosts(); }}>{ct('cohostRetry')}</Button>
             </div>
           ) : null}
-          {cid && env.actor.uid ? (
-            // 委託區包一層 cps-actions--col：與下方發布鈕同欄寬、同 --space-4 上距，委託鈕也是整列寬（沿用既有 class）
+          {/* 成功頁只顯示結果（站長 12-03 第 2 輪定案）：列出已委託的人；要再加人或移除到「人員」頁或編輯頁 */}
+          {createdCoHosts.length > 0 ? (
             <div class="cps-actions cps-actions--col">
-            <CoHostPanel key={coHostPanelKey(cid, env.actor.uid)} mode="create" ct={ct} coHosts={createdCoHosts} canManage canLeave={false}
-              excludeUids={[env.actor.uid]}
-              onAdd={(uids) => env.actions.addCoHosts({ cid, uids })}
-              onAdded={(picked) => setCreatedCoHosts((prev) => [...prev, ...picked.map((p) => ({ uid: p.uid, name: p.name, self: false }))])}
-              onRemove={async (target) => {
-                // 剛委託的人可以直接移除（與人員頁同一支 removeStaff 帶 roles ['coHost']）；成功才從本地清單拿掉，不重讀
-                await env.actions.removeStaff({ cid, uid: target, roles: ['coHost'] });
-                setCreatedCoHosts((prev) => prev.filter((item) => item.uid !== target));
-              }}
-            />
+              <section class="cpco" aria-label={ct('cohostTitle')} data-cohost-result="">
+                <h2 class="cpco-h"><span>{ct('cohostTitle')}</span></h2>
+                <ul class="cps-list cpco-list">
+                  {createdCoHosts.map((item) => <li class="cpco-li" key={item.uid}><span class="cpco-name">{item.name}</span></li>)}
+                </ul>
+              </section>
             </div>
           ) : null}
           <div class="cps-actions cps-actions--col">
@@ -889,6 +884,13 @@ function WizardView({ env, edit }: { env: CpInjectedEnv; edit?: EditSource }): J
           </CpCard>
           {/* 編輯賽事也能管理協辦人（站長 12-03 下午第 3 項）：放第 1 步最後，進頁就看得到；委託／移除是立即生效，不跟「儲存」一起送 */}
           {edit ? <EditCoHosts env={env} ct={ct} cid={edit.cid} competition={edit.competition} staffRoles={edit.staffRoles ?? []} /> : null}
+          {/* 建立表單的協辦人欄（站長 12-03 下午第 1 項，第 2 輪站長定案放第 1 步）：必填欄位之後的最後一張卡，選填；
+              換步驟時名單由本頁保存，建立成功後立刻委託 */}
+          {edit || !env.actor.uid ? null : (
+            <CpCard>
+              <CoHostPickField ct={ct} value={pendingCoHosts} onChange={setPendingCoHosts} excludeUids={[env.actor.uid]} />
+            </CpCard>
+          )}
         </>
       ) : null}
 
@@ -1083,12 +1085,6 @@ function WizardView({ env, edit }: { env: CpInjectedEnv; edit?: EditSource }): J
               ))}
             </ul>
           </CpCard>
-          {/* 建立表單的協辦人欄（站長 12-03 下午第 1 項）：放第 3 步確認頁，選填；建立成功後立刻委託 */}
-          {edit || !env.actor.uid ? null : (
-            <CpCard>
-              <CoHostPickField ct={ct} value={pendingCoHosts} onChange={setPendingCoHosts} excludeUids={[env.actor.uid]} />
-            </CpCard>
-          )}
           {edit ? null : <p class="cps-note">{ct('draftNote')}</p>}
         </>
       ) : null}
