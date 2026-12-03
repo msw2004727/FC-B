@@ -345,6 +345,8 @@ export function divisionFromDoc(id: string, raw: Record<string, unknown>): Divis
       && /^\d{2}:\d{2}$/.test(raw.schedule.breakStart) && /^\d{2}:\d{2}$/.test(raw.schedule.breakEnd)
       ? { start: raw.schedule.breakStart, end: raw.schedule.breakEnd }
       : null,
+    rulesRaw: isRecord(raw.rules) ? raw.rules : null,
+    matchMinutes: isRecord(raw.schedule) ? num(raw.schedule.matchMinutes) : null,
     drawSlots: isRecord(raw.schedule) && isRecord(raw.schedule.draw) && Array.isArray(raw.schedule.draw.slots) && raw.schedule.draw.slots.every((x) => typeof x === 'string' && isSafeId(x))
       ? (raw.schedule.draw.slots as string[]).slice(0, CP_READ_LIMIT.slotEntries)
       : [],

@@ -171,6 +171,9 @@ export interface DivisionDoc {
   drawSlots?: string[];
   /** 籤位模型 S3（1b）：divisions.schedule.breakStart／breakEnd（HH:MM）。沒存是 null。排賽程頁切到這組時帶入。 */
   schedBreak?: { start: string; end: string } | null;
+  /** 規則頁：divisions.rules 原文與 schedule.matchMinutes。交給 resolveDivisionRules 補預設；沒讀到組別是 undefined。 */
+  rulesRaw?: Record<string, unknown> | null;
+  matchMinutes?: number | null;
 }
 
 export interface EntryDoc {

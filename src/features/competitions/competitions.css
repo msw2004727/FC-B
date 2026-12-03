@@ -277,7 +277,8 @@
 .s4-page .ui-badge__label { white-space: nowrap; overflow-wrap: normal; }
 .cps-root .d2-tag--live { background: var(--d2-sb-bg); color: var(--d2-sb-now); font-weight: 700; box-shadow: var(--d2-sb-sh-lit); }
 .cps-root .d2-tag--live::before { content: ''; flex: 0 0 auto; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; background: var(--d2-sb-now); }
-.cps-root .d2-tag--cancelled { color: var(--d2-danger); box-shadow: inset 0 0 0 1px var(--d2-danger-line); }
+.cps-root .d2-tag--cancelled,
+.cps-root .d2-tag--closed { color: var(--d2-danger); box-shadow: inset 0 0 0 1px var(--d2-danger-line); }
 .cps-root .d2-tag--next { color: var(--d2-accent-ink); box-shadow: inset 0 0 0 1px var(--d2-accent-line); }
 .cps-root .d2-tag--neutral,
 .s4-page .d2-tag--neutral { color: var(--d2-text-2); box-shadow: inset 0 0 0 1px var(--d2-line-strong); }

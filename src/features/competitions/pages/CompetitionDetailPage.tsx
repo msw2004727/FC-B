@@ -21,7 +21,7 @@ import type { CpBundle, CpInjectedEnv } from '../env';
 import { useInjectedEnv } from '../env';
 import { HOST_NOTICE_MAX, hostNoticeCount, noticeTextProblem } from '../data/flex-schedule';
 import { boundedReason } from '../data/host-write';
-import { formatTaipeiDate, formatTaipeiShort, taipeiParts, venueMapUrl } from '../format';
+import { formatTaipeiDate, venueMapUrl } from '../format';
 import { LiveBoundary } from '../live';
 import { cpSignIn } from '../sign-in';
 import { buildReportInput } from '../payload';
@@ -60,6 +60,7 @@ import { StatusCompetitionEntry } from '../ui/status-competition';
 import { EditIcon, EntriesIcon, MatchListIcon, ScheduleAddIcon, StaffIcon, TeamsIcon } from '../ui/host-icons';
 import { HostLine, hostLineShown, PublicBoard } from '../ui/public-board';
 import { StatusTag, type StatusKind } from '../ui/status-tag';
+import { RegPeriodRow } from '../ui/reg-period';
 import { CpCard, CpFrame, CpI18nPending, CpRow, AlertIcon, NextIcon } from '../ui/shell';
 import { MoreMenu, type MoreMenuItem } from '../ui/more-menu';
 import { TeamCrest } from '../ui/TeamCrest';
@@ -720,7 +721,63 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
     now,
   });
   const clubTeamId = competition.hostType === 'club' ? competition.hostTeamId : null;
-  const sameYear = taipeiParts(competition.regOpenAt).year === taipeiParts(competition.regCloseAt).year;
+
+  // 賽事資訊卡（站長 12-03）：所有階段都留著；報名截止或名單已鎖時報名期間列加「報名已結束」，完整規則在賽事規則頁。
+  const infoCard = (
+    <CpCard>
+      <dl class="cps-rows">
+        {/* 主辦列已經在頂部時不重複；頂部沒有主辦列（個人主辦沒留聯絡）才留這一列，主辦類型標籤接在名稱後面 */}
+        {hostLineShown(clubTeamId, competition.contactNote) ? null : (
+          <CpRow k={ct('host')}>
+            {hostName(competition, env)}
+            <StatusTag kind="neutral" label={competition.hostType === 'club' ? ct('hostClub') : ct('hostPersonal')} />
+          </CpRow>
+        )}
+        <RegPeriodRow ct={ct} competition={competition} now={now} />
+        <CpRow k={ct('matchPeriod')}>
+          <span class="cps-line">
+            {/* 與抬頭同一支：同一天只寫一次，分隔符也一致。 */}
+            {formatInAppDates(competition)}
+          </span>
+        </CpRow>
+        <CpRow k={ct('venue')}>
+          {competition.venues.map((venue) => {
+            const mapUrl = venueMapUrl(venue);
+            return (
+              <a
+                key={`${venue.name}-${venue.lat ?? ''}`}
+                class="cps-line cps-link"
+                href={mapUrl}
+                rel="noopener"
+                onClick={(event) => openHttpAnchor(event, mapUrl)}
+              >
+                {venue.name}
+              </a>
+            );
+          })}
+        </CpRow>
+        {competition.hostType === 'club' && competition.feeNote ? (
+          <CpRow k={ct('feeNote')}>
+            <span class="cps-pre">{competition.feeNote}</span>
+            <span class="cps-cap">
+              <span class="cps-line">{ct('feeHandledByHost')}</span>
+              <span class="cps-line">{ct('feeSiteDoesNotHandle')}</span>
+            </span>
+          </CpRow>
+        ) : null}
+      </dl>
+      <div class="cps-actions">
+        <Button variant="secondary" onClick={() => route(`/competitions/${cid}/rules`)}>
+          {ct('cpRulesTitle')}
+        </Button>
+        {showRegister && !frozen ? (
+          <Button variant="primary" onClick={openRegister}>
+            {ct('registerTeam')}
+          </Button>
+        ) : null}
+      </div>
+    </CpCard>
+  );
 
   async function publish(): Promise<void> {
     if (busy) return;
@@ -1165,62 +1222,7 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
       />
       {phase === 'recruit' ? (
       <>
-      <CpCard>
-        <dl class="cps-rows">
-          {/* 主辦列已經在頂部時不重複；頂部沒有主辦列（個人主辦沒留聯絡）才留這一列，主辦類型標籤接在名稱後面 */}
-          {hostLineShown(clubTeamId, competition.contactNote) ? null : (
-            <CpRow k={ct('host')}>
-              {hostName(competition, env)}
-              <StatusTag kind="neutral" label={competition.hostType === 'club' ? ct('hostClub') : ct('hostPersonal')} />
-            </CpRow>
-          )}
-          <CpRow k={ct('regPeriod')}>
-            <span class="cps-line">
-              {sameYear ? formatTaipeiShort(competition.regOpenAt) : formatTaipeiDate(competition.regOpenAt)}
-              {' '}{ct('until')}{' '}
-              {sameYear ? formatTaipeiShort(competition.regCloseAt) : formatTaipeiDate(competition.regCloseAt)}
-            </span>
-          </CpRow>
-          <CpRow k={ct('matchPeriod')}>
-            <span class="cps-line">
-              {/* 與抬頭同一支：同一天只寫一次，分隔符也一致。 */}
-              {formatInAppDates(competition)}
-            </span>
-          </CpRow>
-          <CpRow k={ct('venue')}>
-            {competition.venues.map((venue) => {
-              const mapUrl = venueMapUrl(venue);
-              return (
-                <a
-                  key={`${venue.name}-${venue.lat ?? ''}`}
-                  class="cps-line cps-link"
-                  href={mapUrl}
-                  rel="noopener"
-                  onClick={(event) => openHttpAnchor(event, mapUrl)}
-                >
-                  {venue.name}
-                </a>
-              );
-            })}
-          </CpRow>
-          {competition.hostType === 'club' && competition.feeNote ? (
-            <CpRow k={ct('feeNote')}>
-              <span class="cps-pre">{competition.feeNote}</span>
-              <span class="cps-cap">
-                <span class="cps-line">{ct('feeHandledByHost')}</span>
-                <span class="cps-line">{ct('feeSiteDoesNotHandle')}</span>
-              </span>
-            </CpRow>
-          ) : null}
-        </dl>
-        {showRegister && !frozen ? (
-          <div class="cps-actions">
-            <Button variant="primary" onClick={openRegister}>
-              {ct('registerTeam')}
-            </Button>
-          </div>
-        ) : null}
-      </CpCard>
+      {infoCard}
 
       {divisions.map((division) => (
         <DivisionBlock key={division.dvId} division={division} entries={entries} pendingMine={myEntries.filter((entry) => entry.status === 'pending')} cid={cid} competition={competition} now={now} />
@@ -1270,6 +1272,8 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
               />
             )}
           />
+          {/* 報名截止後資訊卡放在賽程與積分下面，進行中首屏仍先看比賽（站長 12-03） */}
+          {infoCard}
         </>
       )}
 

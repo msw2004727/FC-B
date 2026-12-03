@@ -5,7 +5,7 @@ import { drawerCpManage } from '@/core/drawer-access';
 // 賽事第 2 步（建賽與名單）。status 維持 reserved，開關在 feature-overrides.ts。
 // 關閉時 getActiveRoutes 不會交出這些路徑，頁面 chunk 也不會被載入。
 // 本檔只動態 import 頁面入口，不得靜態 import 資料層。
-type PageName = 'NewCompetitionPage' | 'CompetitionManagePage' | 'JoinRosterPage' | 'AddRosterPage' | 'RosterPage' | 'CompetitionDetailPage' | 'HostSchedulePage' | 'HostMatchesPage' | 'ScoringPage' | 'LiveMatchPage' | 'StaffPage' | 'StaffAssignPage' | 'ScorerMatchesPage' | 'StaffInvitePage' | 'InviteAcceptPage';
+type PageName = 'NewCompetitionPage' | 'CompetitionManagePage' | 'JoinRosterPage' | 'AddRosterPage' | 'RosterPage' | 'CompetitionDetailPage' | 'HostSchedulePage' | 'HostMatchesPage' | 'ScoringPage' | 'LiveMatchPage' | 'StaffPage' | 'StaffAssignPage' | 'ScorerMatchesPage' | 'StaffInvitePage' | 'InviteAcceptPage' | 'CompetitionRulesPage';
 
 function loadPages() {
   return import('./pages/entry');
@@ -19,7 +19,7 @@ function route(path: string, page: PageName, titleKey: string): FeatureRoute {
   };
 }
 
-/** 十五條路由（/competitions/new、staff/assign、staff/invite、invite 要排在較寬的路徑前面）。開關打開時才會被 manifest 使用。 */
+/** 十六條路由（/competitions/new、staff/assign、staff/invite、invite 要排在較寬的路徑前面）。開關打開時才會被 manifest 使用。 */
 export function competitionRoutes(): FeatureRoute[] {
   return [
     route('/competitions/new', 'NewCompetitionPage', 'competitions.createTitle'),
@@ -43,6 +43,7 @@ export function competitionRoutes(): FeatureRoute[] {
     route('/competitions/:cid/staff', 'StaffPage', 'competitions.staffTitle'),
     route('/competitions/:cid/my-matches', 'ScorerMatchesPage', 'competitions.myMatches'),
     route('/competitions/:cid/invite', 'InviteAcceptPage', 'competitions.acceptTitle'),
+    route('/competitions/:cid/rules', 'CompetitionRulesPage', 'competitions.cpRulesTitle'),
     route('/competitions/:cid', 'CompetitionDetailPage', 'competitions.detailTitle'),
   ];
 }

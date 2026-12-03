@@ -29,6 +29,7 @@ const COMPETITION_PATHS = [
   '/competitions/:cid/staff',
   '/competitions/:cid/my-matches',
   '/competitions/:cid/invite',
+  '/competitions/:cid/rules',
   '/competitions/:cid',
 ];
 
