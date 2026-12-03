@@ -151,18 +151,23 @@
 .s4-root .ui-button,
 .d2-panel .ui-button,
 .tournaments-root[data-d2] .ui-button {
-  --comp-button-background-default: var(--d2-accent-ink);
-  --comp-button-background-hover: var(--d2-accent-ink);
-  --comp-button-background-active: var(--d2-accent-ink);
+  /* 主要鈕液態玻璃（站長 12-03）：上緣光澤只鋪到 24% 就收（字的範圍白字對比仍 ≥4.5:1）、頂亮線、底內陰影、主色落影；記分頁墨色鈕在下面歸零 */
+  --comp-button-background-default: linear-gradient(180deg, rgba(255,255,255,.3), rgba(255,255,255,.08) 24%, rgba(255,255,255,0) 50%), var(--d2-accent-ink);
+  --comp-button-background-hover: var(--comp-button-background-default);
+  --comp-button-background-active: var(--comp-button-background-default);
   --comp-button-foreground-default: var(--d2-accent-on);
   --comp-button-border-default: transparent;
-  --comp-button-shadow-default: none;
+  --comp-button-shadow-default: inset 0 1px 0 rgba(255,255,255,.45), inset 0 -4px 8px -4px rgba(15,23,42,.3), 0 6px 14px -8px var(--d2-accent-line);
   border-radius: 10px;
   font-size: 15px;
   line-height: 24px;
   font-weight: 600;
   white-space: nowrap;
 }
+.s4-block .ui-button,
+.s4-ctrl .ui-button,
+.s4-sheet .ui-button,
+.s4-dialog .ui-button { --comp-button-shadow-default: none; }
 .cps-root .ui-button__label,
 .s4-root .ui-button__label,
 .d2-panel .ui-button__label,
@@ -190,13 +195,13 @@
 .cps-root .ui-button.ui-button--danger,
 .s4-root .ui-button.ui-button--danger,
 .d2-panel .ui-button.ui-button--danger {
-  --comp-button-background-hover: var(--d2-field-bg);
-  --comp-button-background-active: var(--d2-field-bg);
+  --comp-button-background-hover: var(--d2-glass-gloss), var(--d2-glass-base);
+  --comp-button-background-active: var(--d2-glass-gloss), var(--d2-glass-base);
   color: var(--d2-danger);
 }
 .cps-root .ui-button.ui-button--danger::before,
 .s4-root .ui-button.ui-button--danger::before,
-.d2-panel .ui-button.ui-button--danger::before { border-color: transparent; background: var(--d2-field-bg); box-shadow: inset 0 0 0 1.5px var(--d2-danger); }
+.d2-panel .ui-button.ui-button--danger::before { border-color: transparent; background: var(--d2-glass-gloss), var(--d2-glass-base); box-shadow: inset 0 0 0 1.5px var(--d2-danger), var(--d2-glass-sh); }
 .cps-root .ui-button.ui-button--danger.ui-button--sm { --comp-button-background-hover: transparent; --comp-button-background-active: transparent; }
 .cps-root .ui-button.ui-button--danger.ui-button--sm::before { background: none; box-shadow: none; }
 .cps-root .ui-button.ui-button--secondary[aria-expanded="true"],
@@ -283,7 +288,7 @@
 .cps-root .d2-tag--neutral,
 .s4-page .d2-tag--neutral { color: var(--d2-text-2); box-shadow: inset 0 0 0 1px var(--d2-line-strong); }
 .cps-root .ui-switch { --comp-switch-track-default: var(--d2-line); --comp-switch-track-checked: var(--d2-accent); }
-.cps-root .ui-switch .ui-switch__track { border-color: var(--d2-switch-edge); }
+.cps-root .ui-switch .ui-switch__track { border-color: var(--d2-switch-edge); box-shadow: inset 0 1px 3px rgba(0,0,0,.22); }
 .cps-root .ui-switch--checked .ui-switch__track { border-color: var(--d2-accent); }
 .cps-root .ui-input input,
 .cps-root .ui-select select,
@@ -291,11 +296,11 @@
 .d2-panel .ui-input input,
 .d2-panel .ui-select select,
 .d2-panel .ui-textarea textarea {
-  min-height: 44px; padding: 8px 12px; border: 0; border-radius: 12px; background: var(--d2-input-bg);
-  box-shadow: inset 0 0 0 1px var(--d2-input-edge); color: var(--d2-text); line-height: 24px; color-scheme: var(--d2-scheme);
+  min-height: 44px; padding: 8px 12px; border: 0; border-radius: 12px; background: var(--d2-glass-gloss), var(--d2-input-bg);
+  box-shadow: inset 0 0 0 1px var(--d2-input-edge), var(--d2-glass-sh); color: var(--d2-text); line-height: 24px; color-scheme: var(--d2-scheme);
   /* 全站欄位的滑過、按下底色規則權重較高；在欄位本身把那兩個色值換成欄位底，設計是平的不變色 */
   /* 欄位底與框線改用 --d2-input-*（設計 11-21 10:14：原本欄位底與卡片底在深淺兩色都太接近） */
-  --color-bg-hover: var(--d2-input-bg); --color-bg-active: var(--d2-input-bg);
+  --color-bg-hover: var(--d2-glass-gloss), var(--d2-input-bg); --color-bg-active: var(--d2-glass-gloss), var(--d2-input-bg);
 }
 /* iOS Safari／LINE 的日期時間欄：原生外觀有固有最小寬度，也不畫上面的內陰影框線（站長 iPhone：超出卡片約 20px、沒有框）。
  * 改平面外觀才吃得到 100% 寬與框線；值靠左對齊其他欄。底色不動。 */
@@ -313,13 +318,13 @@
 .cps-root .ui-input [aria-invalid="true"]:focus-visible,
 .cps-root .ui-textarea [aria-invalid="true"]:focus-visible,
 .d2-panel .ui-select [aria-invalid="true"]:focus-visible,
-.d2-panel .ui-textarea [aria-invalid="true"]:focus-visible { box-shadow: inset 0 0 0 2px var(--d2-danger); }
+.d2-panel .ui-textarea [aria-invalid="true"]:focus-visible { box-shadow: inset 0 0 0 2px var(--d2-danger), var(--d2-glass-sh); }
 .cps-root .ui-input input:focus-visible,
 .cps-root .ui-select select:focus-visible,
 .cps-root .ui-textarea textarea:focus-visible,
 .d2-panel .ui-input input:focus-visible,
 .d2-panel .ui-select select:focus-visible,
-.d2-panel .ui-textarea textarea:focus-visible { outline: 0; box-shadow: inset 0 0 0 2px var(--d2-accent); }
+.d2-panel .ui-textarea textarea:focus-visible { outline: 0; box-shadow: inset 0 0 0 2px var(--d2-accent), var(--d2-glass-sh); }
 .cps-root .ui-input input::placeholder,
 .cps-root .ui-textarea textarea::placeholder,
 .d2-panel .ui-input input::placeholder,
@@ -372,7 +377,7 @@
 .d2-panel .ui-radio__label::before,
 .d2-panel .ui-chip::before {
   content: ''; position: absolute; z-index: -1; top: 4px; right: 0; bottom: 4px; left: 0; border-radius: 10px;
-  background: var(--d2-field-bg); box-shadow: inset 0 0 0 1px var(--d2-switch-edge);
+  background: var(--d2-glass-gloss), var(--d2-glass-base); box-shadow: var(--d2-glass-sh);
 }
 /* --d2-seg-on 本身是「漸層, 顏色」兩層，後面不能再接一個顏色層（整條會失效、選中沒有淡青綠底）；直接用它（設計總監 05:08） */
 .cps-root .ui-radio--checked .ui-radio__label::before,
@@ -397,17 +402,18 @@
 .d2-panel .ui-checkbox { --comp-checkbox-accent-checked: var(--d2-accent); }
 .cps-root .ui-checkbox input,
 .d2-panel .ui-checkbox input { color-scheme: var(--d2-scheme); }
-.cps-root .ui-stepper { --comp-stepper-border-default: var(--d2-input-edge); --comp-stepper-surface-default: var(--d2-input-bg); }
+.cps-root .ui-stepper { --comp-stepper-border-default: transparent; --comp-stepper-surface-default: var(--d2-glass-gloss), var(--d2-glass-base); }
+.cps-root .ui-stepper__controls { box-shadow: var(--d2-glass-sh); }
 .cps-root .cp3-crest.cp3-crest--txt,
 .s4-page .cp3-crest.cp3-crest--txt { background: var(--d2-line); color: var(--d2-text); box-shadow: inset 0 0 0 1px var(--d2-line-strong); font-weight: 600; }
 
 /* 面板外殼（第 0 批）：面板畫在頁面最上層，帶 d2-panel 的面板換外殼；內容的元件長相與頁面同一套（上面各條已併入 .d2-panel） */
 .d2-panel.ui-modal {
   --comp-modal-overlay-default: var(--d2-overlay);
-  --comp-modal-surface-default: var(--d2-frame);
+  --comp-modal-surface-default: var(--d2-card-gloss), var(--d2-frame);
   --comp-modal-text-default: var(--d2-text);
   --comp-modal-shadow-default: var(--d2-panel-sh);
-  --comp-bottom-sheet-surface-default: var(--d2-frame);
+  --comp-bottom-sheet-surface-default: var(--d2-card-gloss), var(--d2-frame);
   --comp-bottom-sheet-shadow-default: var(--d2-panel-sh);
 }
 .d2-panel.ui-modal .ui-modal__panel { border-radius: 20px 20px 0 0; }
@@ -425,7 +431,7 @@
 .d2-panel .ui-modal__footer .ui-button { min-height: 48px; }
 .d2-panel .ui-modal__footer .ui-button::before { top: 0; bottom: 0; }
 /* 危險確認框（第 1b 批卡 1b-6）：共用確認框在頁面掛 .cp-danger-confirm 時，確認鈕換成紅框紅字 */
-.cp-danger-confirm #app-confirm-modal .app-confirm-ok{background:var(--d2-field-bg);color:var(--d2-danger);box-shadow:inset 0 0 0 1.5px var(--d2-danger);font-weight:700}
+.cp-danger-confirm #app-confirm-modal .app-confirm-ok{background:var(--d2-glass-gloss),var(--d2-glass-base);color:var(--d2-danger);box-shadow:inset 0 0 0 1.5px var(--d2-danger),var(--d2-glass-sh);font-weight:700}
 .cp-danger-confirm #app-confirm-modal .app-confirm-ok:focus-visible{outline:2px solid var(--d2-danger);outline-offset:2px}
 
 /* 確認鈕還不能按（刪除賽事：沒勾選或還沒滿 0.6 秒）：空心、框線粗細不變 */
