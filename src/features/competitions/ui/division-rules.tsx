@@ -80,7 +80,7 @@ function State({ on, text, check, size = 16 }: { on: boolean; text: string; chec
 }
 
 function Steps({ steps }: { steps: string[] }): JSX.Element {
-  return <ol class="cpr-steps" data-v>{steps.map((step) => <li key={step}>{step}</li>)}</ol>;
+  return <ol class="cpr-steps" data-v>{steps.map((step, i) => <li key={i}>{step}</li>)}</ol>;
 }
 
 function Tile({ rule, icon, k, children, on }: { rule: string; icon: JSX.Element; k: string; children: ComponentChildren; on?: boolean }): JSX.Element {
