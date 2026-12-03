@@ -26,6 +26,8 @@ export interface TeamSubgroupManageSheetProps {
   deletingId?: string | null;
   onAdd: (name: string) => Promise<boolean>;
   onRename: (group: TeamSubgroup) => void;
+  /** 開邀請連結彈窗（只有經理領隊以上看得到小組管理面板）。 */
+  onInvites: (group: TeamSubgroup) => void;
   onDelete: (group: TeamSubgroup) => void;
   onClose: () => void;
 }
@@ -38,6 +40,7 @@ export function TeamSubgroupManageSheet({
   deletingId = null,
   onAdd,
   onRename,
+  onInvites,
   onDelete,
   onClose,
 }: TeamSubgroupManageSheetProps): JSX.Element {
@@ -74,6 +77,9 @@ export function TeamSubgroupManageSheet({
                 <span class="sg-row-count">
                   {st('subgroups.memberCount', { count: g.memberUids.filter((uid) => rosterUids.has(uid)).length })}
                 </span>
+                <Button variant="secondary" size="sm" disabled={busy} onClick={() => onInvites(g)}>
+                  {st('subgroups.invite.button')}
+                </Button>
                 <Button variant="secondary" size="sm" disabled={busy} onClick={() => onRename(g)}>
                   {st('subgroups.rename')}
                 </Button>

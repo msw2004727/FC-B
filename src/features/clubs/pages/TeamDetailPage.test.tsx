@@ -2453,3 +2453,62 @@ describe('回訪先顯示（記憶體快取，顧問 §3.233 ④）', () => {
     expect(requestTeamJoin).not.toHaveBeenCalled();
   });
 });
+
+// 小組邀請連結（?sgi=）：頁面 mount 先暫存並把 sgi 從網址拿掉；已登入且俱樂部讀到後才開受邀者確認彈窗。
+vi.mock('../components/legacy/SubgroupInviteAcceptDialog', () => ({
+  SubgroupInviteAcceptDialog: (props: { teamId: string; sgi: string; onDone: () => void }) => (
+    <div data-testid="sgi-accept-stub" data-team={props.teamId} data-sgi={props.sgi}>
+      <button type="button" onClick={props.onDone}>關閉受邀確認</button>
+    </div>
+  ),
+}));
+
+describe('TeamDetailPage 小組邀請連結 ?sgi=', () => {
+  const SGI = `${'A'.repeat(20)}.${'b'.repeat(22)}`;
+  const PENDING_KEY = 'fcb:sgi-pending';
+
+  beforeEach(() => {
+    sessionStorage.removeItem(PENDING_KEY);
+  });
+
+  afterEach(() => {
+    sessionStorage.removeItem(PENDING_KEY);
+    history.replaceState(null, '', '/');
+  });
+
+  it('mount 後網址已無 sgi（其他參數保留）、sessionStorage 有暫存，且已登入成員看到確認彈窗', async () => {
+    history.replaceState(null, '', `/teams/club?sgi=${SGI}&x=1#top`);
+    vi.mocked(useViewer).mockReturnValue(viewer('captain', ['club']));
+    render(<TeamDetailPage />);
+    await screen.findByText('測試俱樂部');
+    expect(window.location.search).toBe('?x=1');
+    expect(window.location.hash).toBe('#top');
+    const stub = await screen.findByTestId('sgi-accept-stub');
+    expect(stub.getAttribute('data-team')).toBe('club');
+    expect(stub.getAttribute('data-sgi')).toBe(SGI);
+    const saved = JSON.parse(sessionStorage.getItem(PENDING_KEY) ?? 'null') as { teamId: string; sgi: string; ts: number } | null;
+    expect(saved?.teamId).toBe('club');
+    expect(saved?.sgi).toBe(SGI);
+    fireEvent.click(screen.getByText('關閉受邀確認'));
+    await waitFor(() => expect(screen.queryByTestId('sgi-accept-stub')).toBeNull());
+  });
+
+  it('sgi 不合格：不暫存也不開彈窗，但網址仍拿掉 sgi', async () => {
+    history.replaceState(null, '', '/teams/club?sgi=bad');
+    vi.mocked(useViewer).mockReturnValue(viewer('captain', ['club']));
+    render(<TeamDetailPage />);
+    await screen.findByText('測試俱樂部');
+    expect(window.location.search).toBe('');
+    expect(sessionStorage.getItem(PENDING_KEY)).toBeNull();
+    expect(screen.queryByTestId('sgi-accept-stub')).toBeNull();
+  });
+
+  it('暫存超過 10 分鐘就丟棄：不開彈窗', async () => {
+    sessionStorage.setItem(PENDING_KEY, JSON.stringify({ teamId: 'club', sgi: SGI, ts: Date.now() - 11 * 60000 }));
+    vi.mocked(useViewer).mockReturnValue(viewer('captain', ['club']));
+    render(<TeamDetailPage />);
+    await screen.findByText('測試俱樂部');
+    await waitFor(() => expect(sessionStorage.getItem(PENDING_KEY)).toBeNull());
+    expect(screen.queryByTestId('sgi-accept-stub')).toBeNull();
+  });
+});

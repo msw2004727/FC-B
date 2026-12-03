@@ -49,7 +49,8 @@ describe('小組面板送出中轉圈', () => {
     let finish: (ok: boolean) => void = () => undefined;
     const onAdd = (): Promise<boolean> => new Promise((r) => { finish = r; });
     render(
-      <TeamSubgroupManageSheet st={t} groups={GROUPS} rosterUids={new Set()} busy={false} onAdd={onAdd} onRename={() => undefined} onDelete={() => undefined} onClose={() => undefined} />,
+      <TeamSubgroupManageSheet st={t} groups={GROUPS} rosterUids={new Set()} busy={false} onAdd={onAdd} onRename={() => undefined}
+        onInvites={() => undefined} onDelete={() => undefined} onClose={() => undefined} />,
     );
     const input = document.body.querySelector<HTMLInputElement>('.sg-add input');
     expect(input).not.toBeNull();
@@ -64,7 +65,8 @@ describe('小組面板送出中轉圈', () => {
   it('刪除：只有正在刪的那一列轉圈', () => {
     const t = st();
     render(
-      <TeamSubgroupManageSheet st={t} groups={GROUPS} rosterUids={new Set()} busy deletingId="sg02" onAdd={async () => false} onRename={() => undefined} onDelete={() => undefined} onClose={() => undefined} />,
+      <TeamSubgroupManageSheet st={t} groups={GROUPS} rosterUids={new Set()} busy deletingId="sg02" onAdd={async () => false} onRename={() => undefined}
+        onInvites={() => undefined} onDelete={() => undefined} onClose={() => undefined} />,
     );
     const rowA = document.body.querySelector('[data-subgroup-id="sg01"]');
     const rowB = document.body.querySelector('[data-subgroup-id="sg02"]');

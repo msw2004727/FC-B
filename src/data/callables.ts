@@ -134,6 +134,8 @@ import type {
   SendPrivateMessageResponse,
   SaveSportPrefsRequest,
   SaveSportPrefsResponse,
+  SubgroupInviteRequest,
+  SubgroupInviteResponse,
   SubmitContactMessageRequest,
   SubmitContactMessageResponse,
   SyncGroupActionStatusRequest,
@@ -286,6 +288,7 @@ export interface CallableMap {
   saveSportPrefs: { req: SaveSportPrefsRequest; res: SaveSportPrefsResponse };
   searchPmAuditUsers: { req: SearchPmAuditUsersRequest; res: SearchPmAuditUsersResponse };
   sendPrivateMessage: { req: SendPrivateMessageRequest; res: SendPrivateMessageResponse };
+  subgroupInvite: { req: SubgroupInviteRequest; res: SubgroupInviteResponse };
   submitContactMessage: { req: SubmitContactMessageRequest; res: SubmitContactMessageResponse };
   syncGroupActionStatus: { req: SyncGroupActionStatusRequest; res: SyncGroupActionStatusResponse };
   syncUserRole: { req: SyncUserRoleRequest; res: SyncUserRoleResponse };

@@ -48,6 +48,7 @@ import './team-member-compact.css';
 import './team-subgroups.css';
 import { TeamRoleConfirmDialog } from './TeamRoleConfirmDialog';
 import { TeamSubgroupDeleteConfirm, TeamSubgroupManageSheet, TeamSubgroupRenameSheet, TeamSubgroupTagSheet } from './TeamSubgroupSheets';
+import { TeamSubgroupInviteSheet } from './TeamSubgroupInviteSheet';
 import {
   buildMemberIntegratedMeta,
   formatRosterJersey,
@@ -82,6 +83,7 @@ type MemberDialog =
 type SubgroupDialog =
   | { kind: 'manage' }
   | { kind: 'rename'; group: TeamSubgroup }
+  | { kind: 'invite'; group: TeamSubgroup }
   | { kind: 'tag'; row: TeamRosterRow };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -537,6 +539,9 @@ export function LegacyTeamMembersCard({
   /* ── 俱樂部小組 ── */
 
   const rosterUids = new Set(roster.map((row) => String(row.uid ?? '').trim()).filter(Boolean));
+  // 邀請連結分享文案的人名：發連結者自己在成員名單上的顯示名稱（沒有就退回不帶人名的文案）。
+  const viewerRow = viewer.uid ? roster.find((row) => String(row.uid ?? '').trim() === viewer.uid) : undefined;
+  const inviterNickname = viewerRow ? getMemberDisplayName(viewerRow).trim() : '';
 
   const closeSgDialog = (): void => {
     if (!alive.current || actionLock.current) return;
@@ -990,8 +995,23 @@ export function LegacyTeamMembersCard({
           onRename={(group) => {
             if (!actionLock.current) setSgDialog({ kind: 'rename', group });
           }}
+          onInvites={(group) => {
+            if (!actionLock.current) setSgDialog({ kind: 'invite', group });
+          }}
           onDelete={removeSubgroup}
           onClose={closeSgDialog}
+        />
+      )}
+      {st && sgDialog?.kind === 'invite' && canManageSg && viewer.uid && (
+        <TeamSubgroupInviteSheet
+          key={`sg-invite:${sgDialog.group.id}`}
+          st={st}
+          teamDocId={subgroupDocId}
+          group={sgDialog.group}
+          team={team}
+          viewerUid={viewer.uid}
+          nickname={inviterNickname}
+          onClose={() => setSgDialog({ kind: 'manage' })}
         />
       )}
       {st && sgDeleteAsk && (

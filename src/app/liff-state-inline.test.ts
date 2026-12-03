@@ -245,6 +245,54 @@ describe('fcb-liff-state 改寫', () => {
   });
 });
 
+describe('fcb-liff-state team+sgi', () => {
+  const K = 'A'.repeat(20) + '.' + 'x'.repeat(10) + '_'.repeat(6) + '-'.repeat(6);
+
+  it('合法 sgi 導到 /teams/T?sgi=K，且不再有 liff.state', () => {
+    const search = '?liff.state=' + encodeURIComponent('?team=T&sgi=' + K);
+    const result = run({ search });
+    expect(result.current).toBe('/teams/T?sgi=' + K);
+    expect(result.current).not.toContain('liff.state');
+    expect(result.replaceCalls).toHaveLength(1);
+  });
+
+  it('sgi 不合格時只導到 /teams/T', () => {
+    const search = '?liff.state=' + encodeURIComponent('?team=T&sgi=bad');
+    const result = run({ search });
+    expect(result.current).toBe('/teams/T');
+  });
+
+  it('重複 sgi 只導到 /teams/T', () => {
+    const search = '?liff.state=' + encodeURIComponent('?team=T&sgi=A&sgi=B');
+    const result = run({ search });
+    expect(result.current).toBe('/teams/T');
+  });
+
+  it('後段其他鍵忽略，只導到 /teams/T', () => {
+    const search = '?liff.state=' + encodeURIComponent('?team=T&foo=1');
+    const result = run({ search });
+    expect(result.current).toBe('/teams/T');
+  });
+
+  it('外層參數保留、sgi 放最前且 hash 保留', () => {
+    const search = '?utm=1&liff.state=' + encodeURIComponent('?team=T&sgi=' + K);
+    const result = run({ search, hash: '#h=1' });
+    expect(result.current).toBe('/teams/T?sgi=' + K + '&utm=1#h=1');
+  });
+
+  it('event 帶 & 不導向（行為不變）', () => {
+    const search = '?liff.state=' + encodeURIComponent('?event=X&sgi=' + K);
+    const result = run({ search });
+    expect(result.replaceCalls).toEqual([]);
+  });
+
+  it('team id 含 %2F 不導向', () => {
+    const search = '?liff.state=' + encodeURIComponent('?team=bad%2Fid&sgi=' + K);
+    const result = run({ search });
+    expect(result.replaceCalls).toEqual([]);
+  });
+});
+
 describe('fcb-liff-state 內測角標紀錄', () => {
   it('next.toosterx.com 只記參數名稱，任何值都不進 sessionStorage', () => {
     const result = run({
