@@ -108,6 +108,7 @@ export function idleActions(): CpActions {
     revokeInvite: async () => ({}),
     addCoHosts: async ({ cid, uids }) => ({ cid, added: uids.length, already: 0, coHostCount: uids.length }),
     leaveCoHost: async ({ cid }) => ({ cid, roles: [], deleted: true, revokedInviteIds: [] }),
+    switchHostToClub: async ({ cid, hostTeamId }) => ({ cid, hostType: 'club', hostTeamId, hostDisplay: '示範俱樂部', revokedInviteIds: [] }),
     acceptInvite: async ({ cid }) => ({ cid, roles: ['scorer'], matchCount: 1 }),
     moderate: async () => ({}),
     reviewReport: async () => ({}),

@@ -32,6 +32,7 @@ import type { CompetitionCategory, CompetitionDoc, DivisionDoc, StaffDoc } from 
 import { categoryText } from '../ui/schedule-board';
 import { representativeClubs } from '../rep-clubs';
 import { dangerConfirm } from '../ui/danger-confirm';
+import { HostSwitch } from '../ui/host-switch';
 import { waitOverlayReleased } from '../ui/delete-competition';
 import { CpError, CpGate, CpLoadFailed, errorOf, loadFailOf, reasonText } from '../ui/feedback';
 import { DateTimeField, FeeLine } from '../ui/fields';
@@ -317,7 +318,7 @@ function MapPicker({
  * edit：編輯既有賽事（站長 11-21：照活動系統，建立與編輯共用這一份表單）。預填讀到的值；第 3 步主鈕「儲存變更」只送有變的鍵；
  * 取消比對預填值；儲存或放棄後回到進來的頁面（報隊管理或詳情；歷史起點時取代成賽事詳情）。
  */
-function WizardView({ env, edit }: { env: CpInjectedEnv; edit?: EditSource }): JSX.Element {
+function WizardView({ env, edit, onSwitched }: { env: CpInjectedEnv; edit?: EditSource; onSwitched?: () => void }): JSX.Element {
   const cpDict = useCompetitionsT();
   const ct = ctOrKey(cpDict);
   const { route } = useLocation();
@@ -793,6 +794,7 @@ function WizardView({ env, edit }: { env: CpInjectedEnv; edit?: EditSource }): J
                   onValueChange={(hostDisplay) => { patch({ hostDisplay }); clearField('hostDisplay'); }}
                 />
               ) : null}
+              {edit && onSwitched ? <HostSwitch env={env} ct={ct} edit={edit} now={now} onSwitched={onSwitched} /> : null}
               {form.hostType === 'club' ? (
                 <div>
                   <Textarea
@@ -1324,7 +1326,7 @@ function EditGate({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elemen
   // 目前不像主辦，但角色（管理員）或代表俱樂部還在讀：等定案再判斷。
   if (ready && !canHost && (env.actor.rolePending || (ready.competition.hostType === 'club' && env.actor.repClubsPending))) return spinner;
   if (!ready || !canEditCompetition(ready.competition, { canHost, isAdmin })) return <EditDenied cid={cid} />;
-  return <WizardView env={env} edit={{ cid, competition: ready.competition, divisions: ready.divisions, isAdmin, staffRoles: ready.staff?.roles ?? [] }} />;
+  return <WizardView env={env} onSwitched={() => setRetry((n) => n + 1)} edit={{ cid, competition: ready.competition, divisions: ready.divisions, isAdmin, staffRoles: ready.staff?.roles ?? [] }} />;
 }
 
 export default function NewCompetitionPage(): JSX.Element {

@@ -753,6 +753,12 @@ export function cpHostLeaveCoHost(input: { cid: string }): Promise<CpLeaveCoHost
   return callAction('cpHost', payload('leaveCoHost', { cid: input.cid }));
 }
 
+export interface CpSwitchHostResult { cid: string; hostType: 'club'; hostTeamId: string; hostDisplay: string; revokedInviteIds: string[] }
+/** 個人主辦改成俱樂部主辦（單向，伺服器 host.ts switchHostToClub）。 */
+export function cpHostSwitchHostToClub(input: { cid: string; hostTeamId: string }): Promise<CpSwitchHostResult> {
+  return callAction('cpHost', payload('switchHostToClub', { cid: input.cid, hostTeamId: input.hostTeamId }));
+}
+
 export interface CpAcceptInviteResult {
   cid: string;
   roles: string[];

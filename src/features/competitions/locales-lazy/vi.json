@@ -818,7 +818,8 @@
     "NUMBER_EXHAUSTED": "無可用背號，請洽主辦",
     "ENTRY_SCAN_LIMIT": "報名資料異常，請洽主辦",
     "RULES_LOCKED": "已有棄權或已排賽程，這項規則不能再改",
-    "STANDINGS_MISMATCH": "積分榜與賽程對不上，請先重算積分榜"
+    "STANDINGS_MISMATCH": "積分榜與賽程對不上，請先重算積分榜",
+    "HOST_ALREADY_CLUB": "這場賽事已經是俱樂部主辦"
   },
   "cover": "封面圖",
   "coverUpload": "上傳封面",
@@ -954,5 +955,16 @@
   "bulkClubAllN": "全隊一鍵報名（{count} 人）",
   "bulkGroupAllN": "全組一鍵報名（{count} 人）",
   "bulkManualFull": "報隊名額已滿，請減少勾選人數",
-  "bulkCancelAsk": "確定要取消本次報名？已加入名單的成員會一併移除。"
+  "bulkCancelAsk": "確定要取消本次報名？已加入名單的成員會一併移除。",
+  "hostSwitchOpen": "改成俱樂部主辦",
+  "hostSwitchStarted": "首場已開始，不能改主辦身分",
+  "hostSwitchWarn": "改成俱樂部主辦後，無法再改回個人主辦。",
+  "hostSwitchSubmit": "確定改成俱樂部主辦",
+  "hostSwitchConfirm": "確定把主辦改成「{club}」？\n\n改完以後：\n・「{club}」所有現任幹部都會成為主辦，可以編輯、刪除這場賽事，也能增減協辦人。\n・你會從主辦改成協辦人。你現在是這個俱樂部的幹部，所以仍可用幹部身分管理；哪天不再是幹部，就只剩協辦權限：不能刪除賽事，也不能增減協辦人。\n・你發出、還沒被接受的協辦邀請會作廢。\n・已報名隊伍的報名與名單不會變動。\n\n改過後無法改回個人主辦。",
+  "hostSwitchOk": "確定改成俱樂部主辦",
+  "hostSwitchDone": "已改成俱樂部主辦",
+  "hostSwitchErrNotHost": "只有這場賽事的主辦本人可以改主辦身分",
+  "hostSwitchErrStarted": "首場已開始，不能再改主辦身分",
+  "hostSwitchErrNotRep": "你不是這個俱樂部的幹部，不能改成這個俱樂部主辦",
+  "hostSwitchErrCohostFull": "協辦人已滿 5 位，你轉成協辦人會超過上限。請先移除一位協辦人再改。"
 }

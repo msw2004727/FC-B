@@ -183,6 +183,8 @@ export const CP_REASON_CODES = [
   'NOT_COHOST',
   // 一鍵報名（cpEntry bulkAddRoster）：1～99 與 0 號都被占滿。
   'NUMBER_EXHAUSTED',
+  // 個人主辦改成俱樂部主辦（cpHost switchHostToClub）
+  'HOST_ALREADY_CLUB',
 ] as const;
 
 export type CpReasonCode = (typeof CP_REASON_CODES)[number];

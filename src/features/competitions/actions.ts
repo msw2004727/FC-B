@@ -47,6 +47,7 @@ import {
   cpHostRevokeInvite,
   cpHostAddCoHosts,
   cpHostLeaveCoHost,
+  cpHostSwitchHostToClub,
   cpParticipantAcceptInvite,
   cpParticipantRequestMyDataRemoval,
   cpHostModerate,
@@ -54,6 +55,7 @@ import {
   type CpAcceptInviteResult,
   type CpAddCoHostsResult,
   type CpLeaveCoHostResult,
+  type CpSwitchHostResult,
   type CpCreateInviteResult,
   type CpDataRemovalResult,
   type CpDeleteResult,
@@ -190,6 +192,8 @@ export interface CpActions {
   addCoHosts(input: { cid: string; uids: readonly string[] }): Promise<CpAddCoHostsResult>;
   /** 共同主辦本人退出。 */
   leaveCoHost(input: { cid: string }): Promise<CpLeaveCoHostResult>;
+  /** 個人主辦改成俱樂部主辦（單向）。 */
+  switchHostToClub(input: { cid: string; hostTeamId: string }): Promise<CpSwitchHostResult>;
   acceptInvite(input: { cid: string; ivId: string; code: string }): Promise<CpAcceptInviteResult>;
   moderate(input: CpModerateInput): Promise<unknown>;
   reviewReport(input: { cid: string; reportId: string; status: CpReviewStatus }): Promise<unknown>;
@@ -247,6 +251,7 @@ export const liveCpActions: CpActions = {
   revokeInvite: cpHostRevokeInvite,
   addCoHosts: cpHostAddCoHosts,
   leaveCoHost: cpHostLeaveCoHost,
+  switchHostToClub: cpHostSwitchHostToClub,
   acceptInvite: cpParticipantAcceptInvite,
   moderate: cpHostModerate,
   reviewReport: cpHostReviewReport,
