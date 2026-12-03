@@ -333,12 +333,12 @@ describe('指派頁與我的場次', () => {
     expect((await screen.findAllByText('我自己')).length).toBeGreaterThan(0);
     expect(view.container.textContent ?? '').toContain('指派記分員');
     expect(view.container.textContent ?? '').not.toContain('產生邀請連結');
-    expect(staffNames(view)).toEqual(['我自己', '成員 2', '成員 3', '成員 4', '成員']);
+    // 只有協辦身分的成員 2 只列在上方協辦人區（站長 12-03）
+    expect(staffNames(view)).toEqual(['我自己', '成員 3', '成員 4', '成員']);
+    expect(rowOf(view, '成員 2')).toBeNull();
     const self = rowOf(view, '我自己');
     expect(self?.textContent ?? '').toContain('主辦');
     expect(removeIn(self)).toBeNull();
-    const co = [...view.container.querySelectorAll('.s4b-li')].find((el) => (el.textContent ?? '').includes('共同主辦'));
-    expect(removeIn(co ?? null)).toBeNull();
     expect(removeIn(rowOf(view, '裁判'))).not.toBeNull();
     expect(view.container.textContent ?? '').toContain('2 場');
     const scorer = rowOf(view, '成員 3');
@@ -364,10 +364,10 @@ describe('指派頁與我的場次', () => {
       route: { cid: 'cup' },
     }, <StaffPage />);
     expect((await screen.findAllByText('我自己')).length).toBeGreaterThan(0);
-    const self = rowOf(view, '我自己');
-    expect(self?.textContent ?? '').toContain('共同主辦');
-    expect(removeIn(self)).toBeNull();
-    const host = [...view.container.querySelectorAll('.s4b-li')].find((el) => (el.textContent ?? '').includes('主辦') && !(el.textContent ?? '').includes('共同'));
+    // 協辦本人（只有協辦身分）不在下方清單，只在上方協辦人區
+    expect(rowOf(view, '我自己')).toBeNull();
+    expect(view.container.querySelector('.cpco')?.textContent ?? '').toContain('我自己');
+    const host = [...view.container.querySelectorAll('.s4b-li')].find((el) => (el.textContent ?? '').includes('主辦'));
     expect(removeIn(host ?? null)).toBeNull();
     expect(removeIn(rowOf(view, '成員 3'))).not.toBeNull();
     expect(removeIn(rowOf(view, '裁判'))).not.toBeNull();
@@ -392,9 +392,11 @@ describe('指派頁與我的場次', () => {
       route: { cid: 'cup' },
     }, <StaffPage />);
     expect((await screen.findAllByText('成員 5')).length).toBeGreaterThan(0);
-    expect(removeIn(rowOf(view, '成員 2'))).toBeNull();
+    expect(rowOf(view, '成員 2')).toBeNull();
     const mix = rowOf(view, '成員 5');
-    expect(mix?.textContent ?? '').toContain('共同主辦');
+    // 協辦兼記分員：下方只顯示記分角色，不掛協辦人標籤
+    expect(mix?.textContent ?? '').toContain('記分員');
+    expect(mix?.textContent ?? '').not.toContain('協辦人');
     const button = removeIn(mix);
     if (!button) throw new Error('共同主辦兼記分員應有移除鈕');
     fireEvent.click(button);
@@ -429,10 +431,13 @@ describe('指派頁與我的場次', () => {
     }, <StaffPage />);
     expect((await screen.findAllByText('我自己')).length).toBeGreaterThan(0);
     const self = rowOf(view, '我自己');
-    expect(self?.textContent ?? '').toContain('共同主辦');
+    expect(self?.textContent ?? '').toContain('記分員');
+    expect(self?.textContent ?? '').not.toContain('協辦人');
     expect(removeIn(self)).not.toBeNull();
+    // 另一位協辦兼裁判：下方列出裁判指派，但協辦不能動別的協辦（移除鈕仍照完整角色判斷）
     expect(removeIn(rowOf(view, '成員 5'))).toBeNull();
-    expect(removeIn(rowOf(view, '成員 6'))).toBeNull();
+    // 只有協辦身分的成員 6 不在下方
+    expect(rowOf(view, '成員 6')).toBeNull();
     // 顧問 11-20 雙標籤後「成員 5」那列也顯示「裁判」，改用位置取最後一列（純裁判 uid_ref）。
     expect(rowOf(view, '成員 5')?.textContent ?? '').toContain('裁判');
     const all = [...view.container.querySelectorAll('.s4b-staff-list > .s4b-li')];
@@ -469,23 +474,23 @@ describe('指派頁與我的場次', () => {
     };
     const view = draw(env, <StaffPage />);
     expect(await screen.findByText('成員 3')).toBeTruthy();
-    expect(staffNames(view)).toEqual(['我自己', '成員 2', '成員 3', '成員 4', '成員']);
-    expect(removeIn(rowOf(view, '成員 2'))).toBeNull();
+    expect(staffNames(view)).toEqual(['我自己', '成員 3', '成員 4', '成員']);
+    expect(rowOf(view, '成員 2')).toBeNull();
     const button = removeIn(rowOf(view, '成員 4'));
     if (!button) throw new Error('記分員應有移除鈕');
     fireEvent.click(button);
     const dialog = document.body.querySelector('[role="dialog"]');
     expect(dialog?.textContent ?? '').toContain('移除記分角色？');
-    expect(staffNames(view)).toEqual(['我自己', '成員 2', '成員 3', '成員 4', '成員']);
+    expect(staffNames(view)).toEqual(['我自己', '成員 3', '成員 4', '成員']);
     const confirm = [...(dialog?.querySelectorAll('button') ?? [])].find((el) => (el.textContent ?? '').trim() === '移除');
     if (!confirm) throw new Error('確認框應有移除');
     fireEvent.click(confirm);
     await waitFor(() => expect(removeStaff).toHaveBeenCalledWith({ cid: 'cup', uid: 'uid_b' }));
-    await waitFor(() => expect(staffNames(view)).toEqual(['我自己', '成員 2', '成員 3', '成員']));
+    await waitFor(() => expect(staffNames(view)).toEqual(['我自己', '成員 3', '成員']));
     view.unmount();
     const again = draw(env, <StaffPage />);
     expect(await screen.findByText('成員 3')).toBeTruthy();
-    expect(staffNames(again)).toEqual(['我自己', '成員 2', '成員 3', '成員']);
+    expect(staffNames(again)).toEqual(['我自己', '成員 3', '成員']);
     expect(again.container.textContent ?? '').not.toContain('成員 1');
     expect(again.container.textContent ?? '').not.toContain('成員 4');
   });

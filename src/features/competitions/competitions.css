@@ -597,16 +597,19 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 .cps-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .cps-chips .ui-chip, .cps-chips button { white-space: nowrap; }
 /*cohost*/
-.cpco{margin:var(--space-4) 0}
+.cpco{margin:0 0 var(--space-4);text-align:start}
 .cpco-h{display:flex;font-size:15px;font-weight:700}
 .cpco-n{margin-left:auto;font-size:13px;color:var(--d2-text-2)}
-.cpco-list,.cpco-drop{list-style:none;margin:0;padding:0}
 .cpco-li{display:flex;align-items:center;gap:var(--space-2);min-height:44px}
 .cpco-li+.cpco-li{border-top:1px solid var(--d2-line)}
 .cpco-name,.cpco-opt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cpco-name{flex:1;min-width:0}
-.cpco-drop{padding:4px 0;background:var(--d2-field-bg);border-radius:12px}
-.cpco-opt{width:100%;min-height:44px;text-align:left;border:0;background:none;color:var(--d2-text);padding:0 12px}
+.cpco .cpco-drop{margin:var(--space-2) 0 var(--space-3);padding:4px 0;background:var(--d2-field-bg);border:1px solid var(--d2-line);border-radius:12px;box-shadow:var(--d2-glass-sh)}
+.cpco-opt{width:100%;min-height:44px;border:0;background:none;color:var(--d2-text);padding:0 12px}
+.cpco-find{margin-top:var(--space-4)}
+.cpco .cps-chips{margin:var(--space-3) 0}
+.cpco .ui-chip__remove{border:0}
+.cp3-modal-p.cpco-p{white-space:normal;overflow-wrap:anywhere}
 .cps-label { display: block; margin-bottom: var(--space-2); white-space: nowrap; }
 
 .cps-rows { margin: 0; padding: 0; }
@@ -688,7 +691,7 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
   font-size: 13px; line-height: 20px;
 }
 .cps-success { text-align: center; padding: var(--space-6) var(--space-4); }
-.cps-success svg { width: 44px; height: 44px; fill: none; stroke: var(--d2-accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.cps-success > svg { width: 44px; height: 44px; fill: none; stroke: var(--d2-accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .cps-pre { white-space: pre-line; }
 .cps-link { color: var(--d2-text); font-weight: 600; white-space: nowrap; }
 .cps-head-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }

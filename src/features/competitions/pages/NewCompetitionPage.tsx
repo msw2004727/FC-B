@@ -622,6 +622,11 @@ function WizardView({ env, edit }: { env: CpInjectedEnv; edit?: EditSource }): J
               excludeUids={[env.actor.uid]}
               onAdd={(uids) => env.actions.addCoHosts({ cid, uids })}
               onAdded={(picked) => setCreatedCoHosts((prev) => [...prev, ...picked.map((p) => ({ uid: p.uid, name: p.name, self: false }))])}
+              onRemove={async (target) => {
+                // 剛委託的人可以直接移除（與人員頁同一支 removeStaff 帶 roles ['coHost']）；成功才從本地清單拿掉，不重讀
+                await env.actions.removeStaff({ cid, uid: target, roles: ['coHost'] });
+                setCreatedCoHosts((prev) => prev.filter((item) => item.uid !== target));
+              }}
             />
           ) : null}
           <div class="cps-actions cps-actions--col">

@@ -53,7 +53,10 @@ function toRows(
   });
   const rows: StaffListRow[] = [];
   for (const item of ordered) {
-    const role = rowRole(item.roles);
+    // 協辦人只列在上方協辦人區（站長 12-03）：只有協辦身分的人不進下方清單；兼記分員／裁判的只顯示記分角色，不再掛協辦人標籤。
+    // 移除鈕仍用原本的 roles 判斷（後端 assertMayTouchStaff 看的是完整角色）。
+    const shown = item.roles.includes('host') ? item.roles : item.roles.filter((r) => r !== 'coHost');
+    const role = rowRole(shown);
     if (!role) continue;
     rows.push({
       id: item.uid,

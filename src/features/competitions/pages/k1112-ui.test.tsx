@@ -130,7 +130,8 @@ describe('工作人員頁（K11）', () => {
     const view = draw({ actor: hostActor, repo, actions: idleActions(), route: { cid: 'cup' } }, <StaffPage />);
     expect(await screen.findByText('陳小明')).toBeTruthy();
     const names = [...view.container.querySelectorAll('.s4b-staff__name')].map((el) => el.textContent);
-    expect(names).toEqual(['我自己', '成員 2', '陳小明', '成員 4']);
+    // 只有協辦身分的成員 2 只列在上方協辦人區，不進下方指派清單（站長 12-03）
+    expect(names).toEqual(['我自己', '陳小明', '成員 4']);
     const exp = [...view.container.querySelectorAll('.s4b-staff__exp')].map((el) => el.textContent);
     // 只有陳小明（記分員、有到期）。共同主辦沒有記分角色不顯示；裁判 null 不顯示。
     expect(exp).toEqual(['01/16 18:00 到期']);
@@ -160,9 +161,10 @@ describe('工作人員頁（K11）', () => {
     expect(rows[0]?.querySelector('.s4b-staff__exp')).toBeNull();
     expect(rows[0]?.querySelector('.s4b-staff__roles wbr')).toBeNull();
     expect(rows[0]?.querySelector('.s4b-staff--multi')).toBeTruthy();
-    expect(badgesOf(rows[1] as Element)).toEqual(['共同主辦', '裁判']);
-    expect(badgesOf(rows[2] as Element)).toEqual(['共同主辦']);
-    expect(rows[2]?.querySelector('.s4b-staff__exp')).toBeNull();
+    // 協辦兼裁判：下方只列記分指派，不再掛協辦人標籤；只有協辦身分的 uid_c 不進下方清單（站長 12-03）
+    expect(rows[1]?.textContent ?? '').toContain('裁判');
+    expect(rows[1]?.textContent ?? '').not.toContain('協辦人');
+    expect(rows).toHaveLength(2);
   });
 
   it('列出尚未使用的邀請，撤銷走確認框並送 {cid, ivId}', async () => {
@@ -542,7 +544,7 @@ describe('詳情頁管理員區（K12）', () => {
     expect(view.container.querySelector('[data-admin-panel]')).toBeNull();
     expect(view.container.querySelector('.cps-del-zone')).toBeNull();
     for (const name of ['下架', '恢復', '恢復顯示', '檢舉紀錄', '刪除賽事']) expect(pageButtons()).not.toContain(name);
-    expect(menuLabels()).toEqual(['檢舉', '檢舉紀錄', '管理共同主辦', '下架', '刪除賽事']);
+    expect(menuLabels()).toEqual(['檢舉', '檢舉紀錄', '管理協辦人', '下架', '刪除賽事']);
     const danger = [...document.querySelectorAll('[role="menu"] [role="menuitem"]')].map((node) => node.classList.contains('cps-menu__danger'));
     expect(danger).toEqual([false, false, false, true, true]);
   });
@@ -608,7 +610,7 @@ describe('詳情頁管理員區（K12）', () => {
     await waitFor(() => expect(moderate).toHaveBeenCalledWith({ cid: 'cup', hidden: true, reason: '冒用他人名義' }));
     expect(await screen.findByText('此賽事已被管理員下架：冒用他人名義')).toBeTruthy();
     // 下架後「⋮」把「下架」換成「恢復顯示」（細線上方），刪除賽事仍是最後一列紅字。
-    expect(menuLabels()).toEqual(['檢舉', '檢舉紀錄', '恢復顯示', '管理共同主辦', '刪除賽事']);
+    expect(menuLabels()).toEqual(['檢舉', '檢舉紀錄', '恢復顯示', '管理協辦人', '刪除賽事']);
     const danger = [...document.querySelectorAll('[role="menu"] [role="menuitem"]')].map((node) => node.classList.contains('cps-menu__danger'));
     expect(danger).toEqual([false, false, false, false, true]);
   });
@@ -659,7 +661,7 @@ describe('詳情頁管理員區（K12）', () => {
     await waitFor(() => expect(screen.queryByText('此賽事已被管理員下架：主辦資料不實')).toBeNull());
     expect(moderate).toHaveBeenCalledTimes(1);
     expect(show).toHaveBeenCalledWith({ message: '已恢復', tone: 'success' });
-    expect(menuLabels()).toEqual(['檢舉', '檢舉紀錄', '管理共同主辦', '下架', '刪除賽事']);
+    expect(menuLabels()).toEqual(['檢舉', '檢舉紀錄', '管理協辦人', '下架', '刪除賽事']);
   });
 
   it('恢復顯示失敗：提示錯誤文字，下架提示留著', async () => {

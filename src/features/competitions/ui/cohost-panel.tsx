@@ -130,18 +130,18 @@ export function CoHostPanel(props: CoHostPanelProps): JSX.Element {
   const showFull = canManage && picker.remaining === 0 && picker.picked.length === 0;
 
   return (
-    <section class="cpco" aria-label={ct('cohostTitle')}>
+    <section class={props.mode === 'staff' ? 'cps-card cpco' : 'cpco'} aria-label={ct('cohostTitle')}>
       <h2 class="cpco-h">
         <span>{ct('cohostTitle')}</span>
         <span class="cpco-n">{coHosts.length}/{COHOST_MAX}</span>
       </h2>
 
       {coHosts.length > 0 ? (
-        <ul class="cpco-list">
+        <ul class="cps-list cpco-list">
           {coHosts.map(item => (
             <li class="cpco-li" key={item.uid}>
               <span class="cpco-name">{item.name}</span>
-              {canManage && !item.self ? (
+              {canManage && !item.self && props.onRemove ? (
                 <button
                   type="button"
                   class="cps-iconbtn cps-iconbtn--flat"
@@ -165,13 +165,15 @@ export function CoHostPanel(props: CoHostPanelProps): JSX.Element {
         <>
           {picker.remaining > 0 ? (
             <>
-              <Input
-                type="search"
-                label={ct('cohostSearchLabel')}
-                placeholder={ct('cohostSearch')}
-                value={picker.query}
-                onValueChange={picker.setQuery}
-              />
+              <div class="cpco-find">
+                <Input
+                  type="search"
+                  label={ct('cohostSearchLabel')}
+                  placeholder={ct('cohostSearch')}
+                  value={picker.query}
+                  onValueChange={picker.setQuery}
+                />
+              </div>
               {picker.dirState === 'loading' ? (
                 <p class="cps-cap" role="status">{ct('cohostLoading')}</p>
               ) : null}
@@ -182,7 +184,7 @@ export function CoHostPanel(props: CoHostPanelProps): JSX.Element {
                 <p class="cps-cap">{ct('cohostNoMatch')}</p>
               ) : null}
               {picker.suggestions.length > 0 ? (
-                <ul class="cpco-drop" role="listbox" aria-label={ct('cohostSearchLabel')}>
+                <ul class="cps-list cpco-drop" role="listbox" aria-label={ct('cohostSearchLabel')}>
                   {picker.suggestions.map(user => (
                     <li role="option" aria-selected="false" key={user.uid}>
                       <button
@@ -225,7 +227,7 @@ export function CoHostPanel(props: CoHostPanelProps): JSX.Element {
               disabled={picker.picked.length === 0 || busy}
               onClick={openAdd}
             >
-              {ct('cohostSubmit', { n: picker.picked.length })}
+              {picker.picked.length > 0 ? ct('cohostSubmit', { n: picker.picked.length }) : ct('cohostSubmitNone')}
             </Button>
           )}
 
@@ -250,7 +252,7 @@ export function CoHostPanel(props: CoHostPanelProps): JSX.Element {
             </div>
           )}
         >
-          <p class="cp3-modal-p">{ct('cohostConfirmBody', { names: picker.picked.map(p => p.name).join('、') })}</p>
+          <p class="cp3-modal-p cpco-p">{ct('cohostConfirmBody', { names: picker.picked.map(p => p.name).join('、') })}</p>
         </Modal>
       ) : null}
 
@@ -269,7 +271,7 @@ export function CoHostPanel(props: CoHostPanelProps): JSX.Element {
             </div>
           )}
         >
-          <p class="cp3-modal-p">{ct('cohostRemoveBody')}</p>
+          <p class="cp3-modal-p cpco-p">{ct('cohostRemoveBody')}</p>
         </Modal>
       ) : null}
 
@@ -288,7 +290,7 @@ export function CoHostPanel(props: CoHostPanelProps): JSX.Element {
             </div>
           )}
         >
-          <p class="cp3-modal-p">{ct('cohostLeaveBody')}</p>
+          <p class="cp3-modal-p cpco-p">{ct('cohostLeaveBody')}</p>
         </Modal>
       ) : null}
     </section>

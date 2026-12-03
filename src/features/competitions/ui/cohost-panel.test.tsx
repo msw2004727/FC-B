@@ -70,6 +70,7 @@ describe('CoHostPanel', () => {
         canLeave={false}
         excludeUids={['u2', 'self']}
         onAdd={vi.fn()}
+        onRemove={vi.fn()}
       />,
     );
     await flush();
@@ -306,5 +307,44 @@ describe('CoHostPanel', () => {
     expect(screen.getByRole('button', { name: /cohostSubmit/ }).hasAttribute('disabled')).toBe(true);
     expect(coHostPanelKey('cp_A', 'u')).not.toBe(coHostPanelKey('cp_B', 'u'));
     expect(coHostPanelKey('cp_A', 'u1')).not.toBe(coHostPanelKey('cp_A', 'u2'));
+  });
+
+  it('第 3 輪：沒選人時按鈕寫 cohostSubmitNone 且停用；沒給 onRemove 不畫垃圾桶；create 模式給了 onRemove 可移除；確認視窗內文可換行', async () => {
+    const onRemove = vi.fn(async () => undefined);
+    const base = {
+      mode: 'create' as const,
+      ct,
+      coHosts: [{ uid: 'u2', name: '小明', self: false }],
+      canManage: true,
+      canLeave: false,
+      excludeUids: [],
+      onAdd: vi.fn(),
+    };
+    const view = render(<CoHostPanel {...base} />);
+    await flush();
+    const submit = screen.getByRole('button', { name: 'cohostSubmitNone' });
+    expect(submit.hasAttribute('disabled')).toBe(true);
+    expect(screen.queryByLabelText(/cohostRemoveAria/)).toBeNull();
+    // create 模式不是卡片底（建立成功頁本身已在卡片裡）
+    expect(view.container.querySelector('section.cpco')?.classList.contains('cps-card')).toBe(false);
+
+    view.rerender(<CoHostPanel {...base} onRemove={onRemove} />);
+    await flush();
+    fireEvent.click(screen.getByLabelText(/cohostRemoveAria/));
+    await flush();
+    expect(document.querySelector('[role="dialog"] .cp3-modal-p.cpco-p')).not.toBeNull();
+    const dialogButtons = [...document.querySelectorAll('[role="dialog"] button')];
+    fireEvent.click(dialogButtons[dialogButtons.length - 1] as HTMLButtonElement);
+    await flush();
+    expect(onRemove).toHaveBeenCalledWith('u2');
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it('第 3 輪：staff 模式用卡片底（cps-card）', async () => {
+    const view = render(
+      <CoHostPanel mode="staff" ct={ct} coHosts={[]} canManage={false} canLeave={false} excludeUids={[]} onAdd={vi.fn()} />,
+    );
+    await flush();
+    expect(view.container.querySelector('section.cpco')?.classList.contains('cps-card')).toBe(true);
   });
 });
