@@ -253,14 +253,14 @@ export function publicTimeoutLines(timeout: S4bTimeout): string[] {
 
 export const staffRoleLabel: Record<StaffRole, string> = {
   host: '主辦',
-  coHost: '共同主辦',
+  coHost: '協辦人',
   scorer: '記分員',
   referee: '裁判',
 };
 
 export const auditActorLabel: Record<AuditActorRole, string> = {
   host: '主辦',
-  coHost: '共同主辦',
+  coHost: '協辦人',
   scorer: '記分員',
   referee: '裁判',
   admin: '管理員',

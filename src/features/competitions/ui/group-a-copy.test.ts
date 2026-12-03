@@ -22,7 +22,7 @@ describe('A 組文案', () => {
     expect(reasonText(ct, 'SLOTS_UNFILLED', { dvId: 'dv_y', name: '少年組', approved: 0, slots: 4, at: 'schedule' })).toBe('少年組沒有核准隊伍，無法排賽程');
     expect(reasonText(ct, 'SLOTS_UNFILLED', { dvId: 'dv_y', name: '少年組', approved: 0, slots: 4 })).toBe('少年組 0／4，報滿 4 隊才能鎖定');
     expect(reasonText(ct, 'SLOTS_UNFILLED', { dvId: 'dv_a', name: '成人組', approved: 6, slots: 8, at: 'schedule' })).toBe('成人組 6／8，報滿 8 隊才能鎖定');
-    expect(reasonText(ct, 'COHOST_LIMIT', { max: 3 })).toBe('共同主辦已達 3 位上限');
+    expect(reasonText(ct, 'COHOST_LIMIT', { max: 3 })).toBe('協辦人已達 3 位上限');
     for (const code of ['ENTRY_NOT_APPROVED', 'NOT_DRAFT', 'ENTRY_NOT_FOUND', 'ENTRY_STATE', 'MATCH_STATE', 'STATUS_NOT_EDITABLE', 'COMPETITION_NOT_OPEN']) {
       expect(reasonText(ct, code), code).toContain('請重新整理');
     }

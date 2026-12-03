@@ -103,13 +103,13 @@ describe('人員頁共同主辦面板', () => {
     fireEvent.click(screen.getByText('新朋友'));
     await waitFor(() => {
       const primary = ([...panel.querySelectorAll('button')] as HTMLButtonElement[]).find(
-        (b) => (b.textContent ?? '').includes('委託 1 位共同主辦'),
+        (b) => (b.textContent ?? '').includes('委託 1 位協辦人'),
       );
       expect(primary).toBeTruthy();
       expect(primary!.disabled).toBe(false);
     });
     const primaryBtn = ([...panel.querySelectorAll('button')] as HTMLButtonElement[]).find(
-      (b) => (b.textContent ?? '').includes('委託 1 位共同主辦'),
+      (b) => (b.textContent ?? '').includes('委託 1 位協辦人'),
     )!;
     fireEvent.click(primaryBtn);
     await waitFor(() => expect(screen.getByRole('dialog')).not.toBeNull());
@@ -128,7 +128,7 @@ describe('人員頁共同主辦面板', () => {
     const panel = view.container.querySelector('.cpco')!;
     const coRow = [...panel.querySelectorAll('.cpco-li')].find((el) => (el.textContent ?? '').includes('成員 2'));
     expect(coRow).toBeTruthy();
-    const trashBtn = coRow!.querySelector('button[aria-label^="移除共同主辦"]') as HTMLButtonElement | null;
+    const trashBtn = coRow!.querySelector('button[aria-label^="移除協辦人"]') as HTMLButtonElement | null;
     expect(trashBtn).toBeTruthy();
     fireEvent.click(trashBtn!);
     await waitFor(() => expect(screen.getByRole('dialog')).not.toBeNull());
@@ -206,24 +206,24 @@ describe('詳情頁共同主辦選單', () => {
   it('主辦在選單看到共同主辦管理項目', async () => {
     draw(detailEnv(hostActor, ['host']), <CompetitionDetailPage />);
     await waitFor(() => expect(menuTexts().length).toBeGreaterThan(0));
-    expect(menuTexts().some((t) => t.includes('管理共同主辦'))).toBe(true);
+    expect(menuTexts().some((t) => t.includes('管理協辦人'))).toBe(true);
   });
 
   it('共同主辦在選單看不到共同主辦管理項目', async () => {
     draw(detailEnv(coHostActor, ['coHost']), <CompetitionDetailPage />);
     await waitFor(() => expect(menuTexts().length).toBeGreaterThan(0));
-    expect(menuTexts().some((t) => t.includes('管理共同主辦'))).toBe(false);
+    expect(menuTexts().some((t) => t.includes('管理協辦人'))).toBe(false);
   });
 
   it('賽事已結束時主辦也看不到共同主辦管理項目', async () => {
     draw(detailEnv(hostActor, ['host'], NOW - 60_000), <CompetitionDetailPage />);
     await waitFor(() => expect(menuTexts().length).toBeGreaterThan(0));
-    expect(menuTexts().some((t) => t.includes('管理共同主辦'))).toBe(false);
+    expect(menuTexts().some((t) => t.includes('管理協辦人'))).toBe(false);
   });
 
   it('管理員在選單也看到共同主辦管理項目', async () => {
     draw(detailEnv(adminActor, null), <CompetitionDetailPage />);
     await waitFor(() => expect(menuTexts().length).toBeGreaterThan(0));
-    expect(menuTexts().some((t) => t.includes('管理共同主辦'))).toBe(true);
+    expect(menuTexts().some((t) => t.includes('管理協辦人'))).toBe(true);
   });
 });

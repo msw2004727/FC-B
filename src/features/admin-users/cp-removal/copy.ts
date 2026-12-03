@@ -66,7 +66,7 @@ export const NOW_LABELS: Readonly<Record<string, string>> = {
 
 export const ROLE_LABELS: Readonly<Record<string, string>> = {
   host: '主辦',
-  coHost: '共同主辦',
+  coHost: '協辦人',
   rep: '隊伍代表',
   player: '球員',
   scorer: '記分員',
