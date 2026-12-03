@@ -208,13 +208,13 @@ describe('HostSwitch 流程', () => {
 
     await press(button('改成俱樂部主辦'));
     expect(screen.getByText('改成俱樂部主辦後，無法再改回個人主辦。')).toBeTruthy();
-    expect(button('確定改成俱樂部主辦')).toBeTruthy();
+    expect(button('確定改成俱樂部')).toBeTruthy();
     expect(button('取消')).toBeTruthy();
 
-    await press(button('確定改成俱樂部主辦'));
+    await press(button('確定改成俱樂部'));
     const dlg = await modal();
     expect(dlg.textContent).toContain('示範俱樂部');
-    await pressIn(dlg, '確定改成俱樂部主辦');
+    await pressIn(dlg, '確定改成俱樂部');
 
     await waitFor(() => expect(switchHostToClub).toHaveBeenCalledTimes(1));
     expect(calls[0]).toEqual({ cid: 'cup', hostTeamId: 'club_host' });
@@ -230,14 +230,14 @@ describe('HostSwitch 流程', () => {
     });
     drawSwitch(env, makeEdit());
     await press(button('改成俱樂部主辦'));
-    await press(button('確定改成俱樂部主辦'));
+    await press(button('確定改成俱樂部'));
     const dlg = await modal();
     await press(document.getElementById('app-confirm-cancel')!);
     await flush();
     expect(switchHostToClub).not.toHaveBeenCalled();
     // 仍在 picking：紅字與確定按鈕都還在
     expect(screen.getByText('改成俱樂部主辦後，無法再改回個人主辦。')).toBeTruthy();
-    expect(button('確定改成俱樂部主辦')).toBeTruthy();
+    expect(button('確定改成俱樂部')).toBeTruthy();
   });
 
   it.each([
@@ -253,9 +253,9 @@ describe('HostSwitch 流程', () => {
     drawSwitch(env, makeEdit(), onSwitched);
 
     await press(button('改成俱樂部主辦'));
-    await press(button('確定改成俱樂部主辦'));
+    await press(button('確定改成俱樂部'));
     const dlg = await modal();
-    await pressIn(dlg, '確定改成俱樂部主辦');
+    await pressIn(dlg, '確定改成俱樂部');
 
     await waitFor(() => expect(screen.getByRole('alert')).toBeTruthy());
     expect(screen.getByRole('alert').textContent).toBe(expected);
@@ -280,14 +280,14 @@ describe('HostSwitch 流程', () => {
     drawSwitch(env, makeEdit(), onSwitched);
 
     await press(button('改成俱樂部主辦'));
-    await press(button('確定改成俱樂部主辦'));
+    await press(button('確定改成俱樂部'));
     let dlg = await modal();
-    await pressIn(dlg, '確定改成俱樂部主辦');
+    await pressIn(dlg, '確定改成俱樂部');
     await waitFor(() => expect(screen.getByRole('alert')).toBeTruthy());
 
-    await press(button('確定改成俱樂部主辦'));
+    await press(button('確定改成俱樂部'));
     dlg = await modal();
-    await pressIn(dlg, '確定改成俱樂部主辦');
+    await pressIn(dlg, '確定改成俱樂部');
 
     await waitFor(() => expect(onSwitched).toHaveBeenCalledTimes(1));
     expect(switchHostToClub).toHaveBeenCalledTimes(2);
@@ -303,14 +303,14 @@ describe('HostSwitch 流程', () => {
     drawSwitch(env, makeEdit());
 
     await press(button('改成俱樂部主辦'));
-    await press(button('確定改成俱樂部主辦'));
+    await press(button('確定改成俱樂部'));
     const dlg = await modal();
-    await pressIn(dlg, '確定改成俱樂部主辦');
+    await pressIn(dlg, '確定改成俱樂部');
     await waitFor(() => expect(switchHostToClub).toHaveBeenCalledTimes(1));
 
     // submitting：送出鈕停用，再按也不會重複呼叫
-    await waitFor(() => expect(button('確定改成俱樂部主辦').disabled).toBe(true));
-    await press(button('確定改成俱樂部主辦'));
+    await waitFor(() => expect(button('確定改成俱樂部').disabled).toBe(true));
+    await press(button('確定改成俱樂部'));
     expect(switchHostToClub).toHaveBeenCalledTimes(1);
 
     resolveAction({ cid: 'cup', hostType: 'club', hostTeamId: 'club_host', hostDisplay: '', revokedInviteIds: [] });
@@ -338,9 +338,9 @@ describe('HostSwitch 流程', () => {
     drawSwitch(env, makeEdit());
 
     await press(button('改成俱樂部主辦'));
-    await press(button('確定改成俱樂部主辦'));
+    await press(button('確定改成俱樂部'));
     const dlg = await modal();
-    await pressIn(dlg, '確定改成俱樂部主辦');
+    await pressIn(dlg, '確定改成俱樂部');
 
     await waitFor(() => expect(switchHostToClub).toHaveBeenCalledTimes(1));
     const call = (switchHostToClub.mock.calls[0] as unknown as [{ cid: string; hostTeamId: string }])[0];

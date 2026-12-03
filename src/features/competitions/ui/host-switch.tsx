@@ -120,27 +120,29 @@ export function HostSwitch(props: {
             onValueChange={(value) => { setSelectedId(value); setFailure(null); }}
             options={clubs.map((club) => ({ value: club.id, label: club.name }))}
           />
-          <p class="cps-note cps-warn">{ct('hostSwitchWarn')}</p>
+          <p class="cps-note cps-warn cps-warn--danger">{ct('hostSwitchWarn')}</p>
           {failure ? (
             <p class="cps-note cps-warn" role="alert">
               {hostSwitchFailure(ct, failure, clubs.some((club) => club.id === chosenId))}
             </p>
           ) : null}
-          <Button
-            variant="secondary"
-            disabled={submitting}
-            onClick={() => { setState('idle'); setFailure(null); }}
-          >
-            {ct('cancel')}
-          </Button>
-          <Button
-            variant="danger"
-            loading={submitting}
-            disabled={submitting}
-            onClick={() => { void handleSubmit(); }}
-          >
-            {ct('hostSwitchSubmit')}
-          </Button>
+          <div class="cps-actions">
+            <Button
+              variant="secondary"
+              disabled={submitting}
+              onClick={() => { setState('idle'); setFailure(null); }}
+            >
+              {ct('cancel')}
+            </Button>
+            <Button
+              variant="danger"
+              loading={submitting}
+              disabled={submitting}
+              onClick={() => { void handleSubmit(); }}
+            >
+              {ct('hostSwitchSubmit')}
+            </Button>
+          </div>
         </>
       )}
     </div>

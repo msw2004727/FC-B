@@ -30,7 +30,13 @@ export async function resolveHostAccess(input: {
   // 否則要讀賽事、用 isCurrentClubRep 算出 clubRep——可能同時是協辦＋現任代表。
   if (hasCoHost) {
     if (input.repClubIds.length === 0) return { allowed: true, clubRep: false, competition: null };
-    const competition = await input.repo.getCompetition(input.cid);
+    // 這次多讀失敗就退回改版前行為（純協辦放行），不丟錯、不擋人。
+    let competition: CompetitionDoc | null;
+    try {
+      competition = await input.repo.getCompetition(input.cid);
+    } catch {
+      return { allowed: true, clubRep: false, competition: null };
+    }
     const clubRep = !!competition && isCurrentClubRep({
       hostType: competition.hostType,
       hostTeamId: competition.hostTeamId,

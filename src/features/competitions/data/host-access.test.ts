@@ -132,4 +132,17 @@ describe('resolveHostAccess', () => {
     expect(repo.getCompetition).toHaveBeenCalledTimes(1);
     expect(r).toEqual({ allowed: true, clubRep: false, competition: null });
   });
+
+  it('coHost 且 repClubIds 非空，但讀賽事丟錯→退回 allowed:true、clubRep:false、competition:null（不丟錯）', async () => {
+    const repo = { getCompetition: vi.fn(async () => { throw new Error('permission-denied'); }) };
+    const r = await resolveHostAccess({
+      repo,
+      cid: 'c1',
+      staffRoles: ['coHost'],
+      repClubIds: ['club_a'],
+      isAdmin: false,
+    });
+    expect(repo.getCompetition).toHaveBeenCalledTimes(1);
+    expect(r).toEqual({ allowed: true, clubRep: false, competition: null });
+  });
 });

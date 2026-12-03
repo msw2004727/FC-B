@@ -592,6 +592,7 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 .cps-warn { color: var(--d2-text-2); }
 /* 錯誤訊息是紅字（刪除確認框的警告句卡 1b-7 已改用 .cps-del-warn 自己的紅字，見下方刪除確認框） */
 .cps-warn[role="alert"] { font-size: 13px; line-height: 20px; font-weight: 600; color: var(--d2-danger); }
+.cps-warn--danger { font-weight: 600; color: var(--d2-danger); } /* 「改成俱樂部主辦」的不可逆警示：紅字（不是錯誤訊息，不加 role=alert） */
 .cps-badges { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .cps-badges .ui-badge { white-space: nowrap; }
 .cps-fields { display: flex; flex-direction: column; gap: var(--space-4); }
