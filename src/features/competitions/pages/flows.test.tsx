@@ -763,8 +763,9 @@ describe('賽事第 2 步畫面', () => {
 
   it('詳情頁比賽期間與抬頭同一種寫法，同一天只寫一次（顧問 §3.505 第 6 項）', () => {
     const periodOf = (root: Element): string => {
-      const dt = [...root.querySelectorAll('.cps-row dt')].find((node) => node.textContent === '比賽期間');
-      return (dt?.nextElementSibling?.textContent ?? '').trim();
+      // 資訊卡（站長 12-03 重新設計）：每項 data-cp-rule，標籤 data-k、值 data-v
+      const item = [...root.querySelectorAll('[data-cp-rule]')].find((node) => node.querySelector('[data-k]')?.textContent === '比賽期間');
+      return (item?.querySelector('[data-v]')?.textContent ?? '').trim();
     };
     const twoDays = mount(CompetitionDetailPage, screenEnv('detail-rep'));
     expect(periodOf(twoDays.container)).toBe('2027/01/09 – 01/10');

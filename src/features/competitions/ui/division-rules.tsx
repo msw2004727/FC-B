@@ -1,6 +1,6 @@
-// 賽事規則頁的組別規則（站長 12-03 重新設計）：A＝圖示清單＋狀態，B＝數字小格＋記分板分區。
+// 賽事規則頁的組別規則（站長 12-03 重新設計，選 B）：數字小格（隊數、名單、年齡）＋是非小格（真名、午休）
+// ＋積分記分板＋同分排序步驟＋棄權記分板。記分板淺色、深色都是深底（站長 12-03 選定）。
 // 每一項都帶 data-cp-rule（項目）、data-k（標籤）、data-v（值），測試照這三個讀，不綁版面。
-// 暫時開關：網址帶 ?rulesDesign=b 看 B，其餘看 A；站長選定後刪掉另一個與開關。
 
 import type { ComponentChildren, JSX } from 'preact';
 import type { CompetitionsT } from '../i18n';
@@ -8,17 +8,6 @@ import { resolveDivisionRules, type ResolvedDivisionRules } from '../data/divisi
 import { criterionKey, rankingRuleKeys } from '../data/tie-present';
 import type { DivisionDoc } from '../data/types';
 import { CakeIcon, CupIcon, FlagIcon, IdCardIcon, NoIcon, RankIcon, RosterIcon, ShieldIcon, TrophyIcon, YesIcon } from './rule-icons';
-
-export type RulesDesign = 'a' | 'b';
-
-/** 預覽用暫時開關（只為截圖給站長選）。 */
-export function rulesDesign(): RulesDesign {
-  try {
-    return new URLSearchParams(location.search).get('rulesDesign') === 'b' ? 'b' : 'a';
-  } catch {
-    return 'a';
-  }
-}
 
 export function rulesOf(division: DivisionDoc): ResolvedDivisionRules {
   return resolveDivisionRules({
@@ -94,65 +83,6 @@ function Steps({ steps }: { steps: string[] }): JSX.Element {
   return <ol class="cpr-steps" data-v>{steps.map((step) => <li key={step}>{step}</li>)}</ol>;
 }
 
-function PointsLine({ ct, r }: { ct: CompetitionsT; r: ResolvedDivisionRules }): JSX.Element {
-  return (
-    <span class="cpr-v cpr-f" data-v>
-      <i>{ct('colWon')}</i><b>{r.points.win}</b>
-      <i>{ct('colDrawn')}</i><b>{r.points.draw}</b>
-      <i>{ct('colLost')}</i><b>{r.points.loss}</b>
-    </span>
-  );
-}
-
-// ── 方向 A：圖示清單 ─────────────────────────────────────────
-
-function ItemA({ rule, icon, k, children, on }: { rule: string; icon: JSX.Element; k: string; children: ComponentChildren; on?: boolean }): JSX.Element {
-  return (
-    <div class="cpr-i" data-cp-rule={rule}>
-      <span class="cpr-k cpr-f" data-k>{icon}{k}</span>
-      <span class={`cpr-v cpr-f${on == null ? '' : on ? ' cpr-on' : ' cpr-off'}`} data-v>{children}</span>
-    </div>
-  );
-}
-
-function RulesA({ ct, division }: { ct: CompetitionsT; division: DivisionDoc }): JSX.Element {
-  const f = factsOf(ct, division);
-  const { r } = f;
-  return (
-    <div class="d2-lines">
-      <ItemA rule="teams" icon={<ShieldIcon />} k={ct('maxTeams')}>{f.teams}</ItemA>
-      <ItemA rule="roster" icon={<RosterIcon />} k={ct('rulesRoster')}>{f.roster}</ItemA>
-      <ItemA rule="age" icon={<CakeIcon />} k={ct('rulesAge')} on={f.age.on}><State {...f.age} /></ItemA>
-      <ItemA rule="realName" icon={<IdCardIcon />} k={ct('rulesRealName')} on={f.realName.on}><State {...f.realName} check /></ItemA>
-      <ItemA rule="rest" icon={<CupIcon />} k={ct('schedBreak')} on={f.rest.on}><State {...f.rest} /></ItemA>
-      <div class="cpr-blk" data-cp-rule="points">
-        <div class="cpr-i">
-          <span class="cpr-k cpr-f" data-k><TrophyIcon />{ct('rulesPoints')}</span>
-          <PointsLine ct={ct} r={r} />
-        </div>
-        {r.points.note ? <p class="cps-note cps-pre cpr-sub">{r.points.note}</p> : null}
-      </div>
-      <div class="cpr-blk" data-cp-rule="tie">
-        <span class="cpr-k cpr-f" data-k><RankIcon />{ct('rulesTie')}</span>
-        <div class="cpr-sub"><Steps steps={f.steps} /></div>
-      </div>
-      <div class="cpr-blk" data-cp-rule="walkover">
-        <div class="cpr-i">
-          <span class="cpr-k cpr-f" data-k><FlagIcon />{ct('rulesWalkover')}</span>
-          <span class="cpr-v" data-v>{ct('rulesWoScore', { for: r.walkover.scoreFor, against: r.walkover.scoreAgainst })}</span>
-        </div>
-        <div class="cpr-sub">
-          <p class="cps-note">{f.woPoints}</p>
-          <p class={`cps-note cpr-f${f.woGoals.on ? '' : ' cpr-off'}`}><State {...f.woGoals} check size={14} /></p>
-          {r.walkover.note ? <p class="cps-note cps-pre">{r.walkover.note}</p> : null}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ── 方向 B：數字小格＋記分板 ─────────────────────────────────
-
 function Tile({ rule, icon, k, children, on }: { rule: string; icon: JSX.Element; k: string; children: ComponentChildren; on?: boolean }): JSX.Element {
   return (
     <div class="cpr-tile" data-cp-rule={rule}>
@@ -166,7 +96,7 @@ function Sec({ icon, k }: { icon: JSX.Element; k: string }): JSX.Element {
   return <h3 class="cpr-sec cpr-f" data-k>{icon}{k}</h3>;
 }
 
-function RulesB({ ct, division }: { ct: CompetitionsT; division: DivisionDoc }): JSX.Element {
+export function DivisionRulesBody({ ct, division }: { ct: CompetitionsT; division: DivisionDoc }): JSX.Element {
   const f = factsOf(ct, division);
   const { r } = f;
   return (
@@ -213,8 +143,4 @@ function RulesB({ ct, division }: { ct: CompetitionsT; division: DivisionDoc }):
       </div>
     </>
   );
-}
-
-export function DivisionRulesBody({ ct, division, design }: { ct: CompetitionsT; division: DivisionDoc; design: RulesDesign }): JSX.Element {
-  return design === 'b' ? <RulesB ct={ct} division={division} /> : <RulesA ct={ct} division={division} />;
 }

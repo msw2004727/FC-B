@@ -59,7 +59,6 @@ import { StatusCompetitionEntry } from '../ui/status-competition';
 import { EditIcon, EntriesIcon, MatchListIcon, ScheduleAddIcon, StaffIcon, TeamsIcon } from '../ui/host-icons';
 import { HostLine, hostLineShown, PublicBoard } from '../ui/public-board';
 import { StatusTag, type StatusKind } from '../ui/status-tag';
-import { rulesDesign } from '../ui/division-rules';
 import { InfoList } from '../ui/info-list';
 import { CpCard, CpFrame, CpI18nPending, CpRow, AlertIcon, NextIcon } from '../ui/shell';
 import { MoreMenu, type MoreMenuItem } from '../ui/more-menu';
@@ -730,7 +729,6 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
         ct={ct}
         competition={competition}
         now={now}
-        design={rulesDesign()}
         venues
         host={hostLineShown(clubTeamId, competition.contactNote) ? null : {
           name: hostName(competition, env),

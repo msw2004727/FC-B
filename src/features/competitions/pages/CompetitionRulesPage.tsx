@@ -21,7 +21,7 @@ import { LiveBoundary } from '../live';
 import { representativeClubs } from '../rep-clubs';
 import { editOf, rulesInputOf, sameEdit, type RulesEdit } from '../data/division-rules';
 import type { CompetitionDoc, DivisionDoc, StaffDoc } from '../data/types';
-import { DivisionRulesBody, rulesDesign, rulesOf, type RulesDesign } from '../ui/division-rules';
+import { DivisionRulesBody, rulesOf } from '../ui/division-rules';
 import { CpError, CpLoadFailed, errorOf, loadFailOf, type CpLoadFail } from '../ui/feedback';
 import { InfoList } from '../ui/info-list';
 import { CpCard, CpFrame, CpI18nPending } from '../ui/shell';
@@ -32,14 +32,14 @@ interface RulesData {
   staff: StaffDoc | null;
 }
 
-function DivisionRules({ ct, division, design, onEdit }: { ct: CompetitionsT; division: DivisionDoc; design: RulesDesign; onEdit: (() => void) | null }): JSX.Element {
+function DivisionRules({ ct, division, onEdit }: { ct: CompetitionsT; division: DivisionDoc; onEdit: (() => void) | null }): JSX.Element {
   return (
     <CpCard class="d2-div">
       <div class="cps-head-row">
         <h2 class="cps-h">{division.name}</h2>
       </div>
       <div style="margin-top:12px">
-        <DivisionRulesBody ct={ct} division={division} design={design} />
+        <DivisionRulesBody ct={ct} division={division} />
       </div>
       {onEdit ? (
         <div class="cps-actions">
@@ -240,12 +240,11 @@ function RulesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Eleme
     && !(competition.hidden && !isAdmin)
     && (competition.deletingAt ?? null) == null
     && hostEditsOpen(competition, isAdmin, now);
-  const design = rulesDesign();
   const editingDivision = editing ? data.divisions.find((row) => row.dvId === editing) ?? null : null;
   return (
     <CpFrame title={ct('cpRulesTitle')} context={competition.name} onBack={back}>
       <CpCard>
-        <InfoList ct={ct} competition={competition} now={now} design={design} />
+        <InfoList ct={ct} competition={competition} now={now} />
       </CpCard>
       {/* 主辦改規則：就地換成編輯卡（不用底部面板，面板在頁面根節點外，加減器樣式吃不到） */}
       {data.divisions.map((division) => (canEdit && editingDivision?.dvId === division.dvId ? (
@@ -264,7 +263,7 @@ function RulesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Eleme
           }}
         />
       ) : (
-        <DivisionRules key={division.dvId} ct={ct} division={division} design={design} onEdit={canEdit && !editing && !opening ? () => { void openEditor(division.dvId); } : null} />
+        <DivisionRules key={division.dvId} ct={ct} division={division} onEdit={canEdit && !editing && !opening ? () => { void openEditor(division.dvId); } : null} />
       )))}
     </CpFrame>
   );
