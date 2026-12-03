@@ -1,4 +1,5 @@
 import type { ComponentChildren, JSX } from 'preact';
+import { useLocation } from 'preact-iso';
 import { useGoBack } from '@/core/back-guard';
 import { useT } from '@/i18n/i18n';
 import { Button } from '@/ui/Button';
@@ -30,6 +31,20 @@ function BackIcon(): JSX.Element {
       <path d="M15 5l-7 7 7 7" />
     </svg>
   );
+}
+
+/** 回賽事首頁（站長 12-03）：房子。 */
+function HomeIcon(): JSX.Element {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M4 10.5L12 4l8 6.5M6 9v11h12V9M10 20v-5h4v5" />
+    </svg>
+  );
+}
+
+/** 某一場賽事底下的子頁（/competitions/:cid/…）回傳 cid；賽事首頁本身與賽事清單回 null。 */
+export function subPageCid(path: string | undefined): string | null {
+  return /^\/competitions\/([^/]+)\/./.exec(path ?? '')?.[1] ?? null;
 }
 
 export function MoreIcon(): JSX.Element {
@@ -161,6 +176,8 @@ export function CpFrame({
   const cpDict = useCompetitionsT();
   const ct = ctOrKey(cpDict);
   const goBack = useGoBack('/tournaments');
+  const { path, route } = useLocation();
+  const homeCid = subPageCid(path);
   if (!cpDict.ct) return <CpI18nPending failed={cpDict.failed} retry={cpDict.retry} />;
   return (
     <div class="cps-root">
@@ -168,6 +185,12 @@ export function CpFrame({
         <button type="button" class="cps-iconbtn" aria-label={ct('back')} disabled={backDisabled} style={backDisabled ? 'opacity:.5' : undefined} onClick={backDisabled ? undefined : onBack ?? goBack}>
           <BackIcon />
         </button>
+        {/* 回賽事首頁（站長 12-03）：子頁返回鍵旁多一顆，直接到這場賽事的詳情首頁 */}
+        {homeCid ? (
+          <button type="button" class="cps-iconbtn cps-home" aria-label={ct('cpHome')} disabled={backDisabled} style={backDisabled ? 'opacity:.5' : undefined} onClick={backDisabled ? undefined : () => route(`/competitions/${homeCid}`)}>
+            <HomeIcon />
+          </button>
+        ) : null}
         {crumb ? <span class="cps-top__crumb">{crumb}</span> : <h1>{title}</h1>}
         {context ? <span class="cps-top__ctx">{context}</span> : null}
         {menu}

@@ -319,6 +319,7 @@
   "rosterLine": "{format}　名單 {min}–{max} 人",
   "divisionLine": "{format}　{teams} 隊　名單 {min}–{max} 人",
   "openMap": "開啟地圖",
+  "cpHome": "回賽事首頁",
   "goBirthday": "前往個人資料",
   "loadFailed": "讀取失敗",
   "compMissing": "找不到這場賽事，可能已刪除",

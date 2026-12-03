@@ -5,6 +5,7 @@ import type { AssignRole, AuditAction, AuditActorRole, PlayerPos, S4bMatchStatus
 
 export const copy = {
   back: '返回',
+  home: '回賽事首頁',
   remove: '移除',
   save: '儲存',
   copyLink: '複製連結',

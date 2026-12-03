@@ -1668,3 +1668,12 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 .cpc-busy { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 8px; border-radius: 11px; background: rgba(8, 12, 16, .5); color: #fff; font-weight: 600; }
 .cpc-acts { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
 .cpc-acts img { margin-right: auto; border-radius: 8px; }
+
+/* 回賽事首頁鈕（站長 12-03）：子頁返回鍵右邊，外觀同返回鍵；不吃「第二顆圓鈕靠右」那條 */
+.cps-top > .cps-iconbtn.cps-home { margin: 0 0 0 -6px; }
+
+
+
+
+
+

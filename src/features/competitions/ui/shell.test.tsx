@@ -1,10 +1,10 @@
-import { cleanup, render } from '@testing-library/preact';
+import { cleanup, fireEvent, render } from '@testing-library/preact';
 import type { JSX } from 'preact';
 import { LocationProvider } from 'preact-iso';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { getCurrentLocale } from '@/i18n/i18n';
 import { loadCompetitionsDict } from '../i18n';
-import { CpFrame } from './shell';
+import { CpFrame, subPageCid } from './shell';
 
 // 新外觀卡 1b-2：頁首的兩個選用參數（第 3、4 批引用）。
 beforeAll(async () => {
@@ -45,5 +45,37 @@ describe('CpFrame 頁首', () => {
     expect(ctx?.className).toBe('cps-top__ctx');
     expect(ctx?.textContent).toBe('春季盃');
     expect(ctx?.nextElementSibling?.getAttribute('aria-label')).toBe('更多');
+  });
+});
+
+describe('回賽事首頁鈕（站長 12-03）', () => {
+  it('只認 /competitions/:cid/… 子頁；賽事首頁、賽事清單、抽屜賽事管理不算', () => {
+    expect(subPageCid('/competitions/cup/rules')).toBe('cup');
+    expect(subPageCid('/competitions/cup/entries/en1/add')).toBe('cup');
+    expect(subPageCid('/competitions/cup')).toBeNull();
+    expect(subPageCid('/competitions/cup/')).toBeNull();
+    expect(subPageCid('/competitions')).toBeNull();
+    expect(subPageCid('/competitions/manage')).toBeNull();
+    expect(subPageCid('/tournaments')).toBeNull();
+    expect(subPageCid(undefined)).toBeNull();
+  });
+
+  it('子頁：返回鈕右邊多一顆，按了到這場賽事的詳情首頁；不在子頁就沒有', () => {
+    const previous = `${location.pathname}${location.search}`;
+    try {
+      history.replaceState(null, '', '/competitions/cup/rules');
+      const header = top(<CpFrame title="賽事規則" context="春季盃"><p>內容</p></CpFrame>);
+      const home = header.querySelector('.cps-home') as HTMLButtonElement;
+      expect(home.getAttribute('aria-label')).toBe('回賽事首頁');
+      expect(home.previousElementSibling?.getAttribute('aria-label')).toBe('返回');
+      expect(home.nextElementSibling?.tagName).toBe('H1');
+      fireEvent.click(home);
+      expect(location.pathname).toBe('/competitions/cup');
+      cleanup();
+      history.replaceState(null, '', '/competitions/cup');
+      expect(top(<CpFrame title="賽事詳情" crumb="賽事"><h1>春季盃</h1></CpFrame>).querySelector('.cps-home')).toBeNull();
+    } finally {
+      history.replaceState(null, '', previous);
+    }
   });
 });
