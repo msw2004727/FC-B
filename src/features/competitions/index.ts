@@ -40,7 +40,8 @@ export function competitionRoutes(): FeatureRoute[] {
     route('/competitions/:cid/entries/:enId', 'RosterPage', 'competitions.rosterTitle'),
     route('/competitions/:cid/staff/assign', 'StaffAssignPage', 'competitions.staffTitle'),
     route('/competitions/:cid/staff/invite', 'StaffInvitePage', 'competitions.staffInvite'),
-    route('/competitions/:cid/staff', 'StaffPage', 'competitions.staffTitle'),
+    // 人員頁（協辦人＋記分指派）標題「人員」，頁籤與頁首一致（站長 12-03）；指派頁維持 staffTitle「指派」
+    route('/competitions/:cid/staff', 'StaffPage', 'competitions.staffPeopleTitle'),
     route('/competitions/:cid/my-matches', 'ScorerMatchesPage', 'competitions.myMatches'),
     route('/competitions/:cid/invite', 'InviteAcceptPage', 'competitions.acceptTitle'),
     route('/competitions/:cid/rules', 'CompetitionRulesPage', 'competitions.cpRulesTitle'),

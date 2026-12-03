@@ -211,13 +211,13 @@ function StaffView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Eleme
   if (env.actor.authPending || repPending || phase === 'loading') return <div class="cps-root"><PageSpinner /></div>;
   if (phase === 'error') {
     return (
-      <StaffDeniedScreen title={ct('staffTitle')} message={ct('loadFailed')} backLabel={ct('backToCompetition')} onBack={back} failed />
+      <StaffDeniedScreen title={ct('staffPeopleTitle')} message={ct('loadFailed')} backLabel={ct('backToCompetition')} onBack={back} failed />
     );
   }
   if (phase === 'denied' || !viewer || !env.actor.uid) {
     return (
       <StaffDeniedScreen
-        title={ct('staffTitle')}
+        title={ct('staffPeopleTitle')}
         message={ct('staffNoPermission')}
         backLabel={ct('backToCompetition')}
         onBack={back}
@@ -248,7 +248,7 @@ function StaffView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Eleme
   return (
     <StaffListScreen
       viewerRole={viewer}
-      title={ct('staffTitle')}
+      title={ct('staffPeopleTitle')}
       context={compName}
       removeLabel={(name) => ct('removePlayer', { name })}
       rows={toRows(ct, clubRep ? withRepSelf(list, uid) : list, uid, viewer).map((row) => (staffOpen ? row : { ...row, removable: false }))}

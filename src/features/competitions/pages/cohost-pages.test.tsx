@@ -18,6 +18,8 @@ import {
 import { taipeiMs } from '../format';
 import CompetitionDetailPage from './CompetitionDetailPage';
 import StaffPage from './StaffPage';
+import StaffAssignPage from './StaffAssignPage';
+import { competitionRoutes } from '../index';
 
 // 共同主辦面板內部 user-directory 用這個替身；測試不連任何後端。
 vi.mock('@/features/events/data/user-directory', () => ({
@@ -225,5 +227,23 @@ describe('詳情頁共同主辦選單', () => {
     draw(detailEnv(adminActor, null), <CompetitionDetailPage />);
     await waitFor(() => expect(menuTexts().length).toBeGreaterThan(0));
     expect(menuTexts().some((t) => t.includes('管理協辦人'))).toBe(true);
+  });
+});
+
+describe('人員頁與指派頁標題（站長 12-03：人員頁改「人員」，指派頁維持「指派」）', () => {
+  it('人員頁頁首「人員」、指派頁頁首「指派」', async () => {
+    const a = baseEnvFactory(hostActor);
+    const staffView = draw(a.env, <StaffPage />);
+    await waitFor(() => expect(staffView.container.querySelector('.cps-top h1')?.textContent).toBe('人員'));
+    cleanup();
+    const b = baseEnvFactory(hostActor);
+    const assignView = draw(b.env, <StaffAssignPage />);
+    await waitFor(() => expect(assignView.container.querySelector('.cps-top h1')?.textContent).toBe('指派'));
+  });
+
+  it('路由標題鍵：/staff 用 staffPeopleTitle，/staff/assign 仍用 staffTitle', () => {
+    const byPath = new Map(competitionRoutes().map((r) => [r.path, r.titleKey]));
+    expect(byPath.get('/competitions/:cid/staff')).toBe('competitions.staffPeopleTitle');
+    expect(byPath.get('/competitions/:cid/staff/assign')).toBe('competitions.staffTitle');
   });
 });
