@@ -322,8 +322,8 @@ describe('CoHostPanel', () => {
     };
     const view = render(<CoHostPanel {...base} />);
     await flush();
-    const submit = screen.getByRole('button', { name: 'cohostSubmitNone' });
-    expect(submit.hasAttribute('disabled')).toBe(true);
+    // 建立成功頁沒選人時不畫委託鈕（避免與「發布」並列三顆全寬鈕）
+    expect(screen.queryByRole('button', { name: 'cohostSubmitNone' })).toBeNull();
     expect(screen.queryByLabelText(/cohostRemoveAria/)).toBeNull();
     // create 模式不是卡片底（建立成功頁本身已在卡片裡）
     expect(view.container.querySelector('section.cpco')?.classList.contains('cps-card')).toBe(false);
@@ -377,9 +377,12 @@ describe('CoHostPanel', () => {
     view.unmount();
 
     render(
-      <CoHostPanel mode="create" ct={ct} coHosts={[]} canManage canLeave={false} excludeUids={[]} onAdd={vi.fn()} />,
+      <CoHostPanel mode="staff" ct={ct} coHosts={[]} canManage canLeave={false} excludeUids={[]} onAdd={vi.fn()} />,
     );
     await flush();
-    expect(screen.getByRole('button', { name: 'cohostSubmitNone' }).closest('.cps-actions')).not.toBeNull();
+    // 人員頁沒選人時仍顯示停用的「委託協辦人」，並在 cps-actions 內
+    const none = screen.getByRole('button', { name: 'cohostSubmitNone' });
+    expect(none.hasAttribute('disabled')).toBe(true);
+    expect(none.closest('.cps-actions')).not.toBeNull();
   });
 });

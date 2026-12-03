@@ -222,7 +222,8 @@ export function CoHostPanel(props: CoHostPanelProps): JSX.Element {
             </div>
           ) : null}
 
-          {showFull ? null : (
+          {/* 建立成功頁沒選人時不畫委託鈕：避免三顆全寬鈕把「發布」稀釋（最終截圖觀察） */}
+          {showFull || (props.mode === 'create' && picker.picked.length === 0) ? null : (
             // cps-actions：與上方搜尋框同樣 --space-4 間距、整列寬（沿用既有 class，不加 CSS）
             <div class="cps-actions">
               <Button
