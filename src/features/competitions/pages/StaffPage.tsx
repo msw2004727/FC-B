@@ -25,6 +25,8 @@ import type { CpInjectedEnv } from '../env';
 import { useInjectedEnv } from '../env';
 import { ctOrKey, useCompetitionsT, type CompetitionsT } from '../i18n';
 import { LiveBoundary } from '../live';
+import { CoHostPanel } from '../ui/cohost-panel';
+import { canManageCoHosts, coHostList, pickerExclude } from '../data/cohost';
 import { OpenInviteList, StaffDeniedScreen, StaffListScreen, type OpenInviteRow, type StaffListRow } from '../step4b/staff';
 import { inviteRoleText } from './StaffInvitePage';
 import { errorOf, reasonText } from '../ui/feedback';
@@ -229,6 +231,12 @@ function StaffView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Eleme
     && comp.status !== 'cancelled'
     && hostEditsOpen(comp, isAdmin, now)
   );
+  const ordered = [...(clubRep ? withRepSelf(list, uid) : list)].sort(compareStaffOrder);
+  const names = staffDisplayNames(ordered, uid, { me: ct('staffMe'), member: ct('staffMember'), memberN: (n) => ct('staffMemberN', { n }) });
+  const coHosts = coHostList(ordered, names, uid, ct('staffMember'));
+  const manage = canManageCoHosts({ viewer, staffOpen, endedAt: comp?.endedAt ?? null });
+  const selfCo = list.some((s) => s.uid === uid && s.roles.includes('coHost'));
+  const canLeave = selfCo && comp?.deletingAt == null;
   // 產生邀請另外擋任何已結束（staff-host.ts createInvite：endedAt 有值一律 COMPETITION_ENDED，管理員也一樣）。
   const inviteOpen = staffOpen && (comp == null || comp.endedAt == null);
   const confirmCopy = confirmTarget?.kind === 'invite'
@@ -241,6 +249,21 @@ function StaffView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Eleme
       context={compName}
       removeLabel={(name) => ct('removePlayer', { name })}
       rows={toRows(ct, clubRep ? withRepSelf(list, uid) : list, uid, viewer).map((row) => (staffOpen ? row : { ...row, removable: false }))}
+      top={(viewer === 'host' || selfCo) ? (
+        <CoHostPanel mode="staff" ct={ct} coHosts={coHosts} canManage={manage} canLeave={canLeave}
+          excludeUids={pickerExclude(uid, list)}
+          onAdd={(uids) => env.actions.addCoHosts({ cid, uids })}
+          onAdded={() => { void reload(); }}
+          onRemove={async (target) => {
+            const res = await env.actions.removeStaff({ cid, uid: target, roles: ['coHost'] }) as { revokedInviteIds?: unknown };
+            // 伺服器回傳被撤銷的邀請 id：直接從畫面拿掉，不重讀邀請
+            const gone = Array.isArray(res?.revokedInviteIds) ? res.revokedInviteIds.filter((x): x is string => typeof x === 'string') : [];
+            if (gone.length) setInvites((prev) => prev.filter((row) => !gone.includes(row.id)));
+            await reload();
+          }}
+          onLeave={async () => { await env.actions.leaveCoHost({ cid }); route(`/competitions/${cid}`); }}
+        />
+      ) : null}
       onBack={back}
       onAssign={staffOpen ? () => route(`/competitions/${cid}/staff/assign`) : undefined}
       onRemove={(id) => {

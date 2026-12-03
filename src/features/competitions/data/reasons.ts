@@ -173,6 +173,14 @@ export const CP_REASON_CODES = [
   // 賽事規則頁：主辦改組別規則（cpHost setDivisionRules）。
   'RULES_LOCKED',
   'STANDINGS_MISMATCH',
+  // 共同主辦直接新增／退出（cpHost addCoHosts／leaveCoHost）
+  'COHOST_SELF',
+  'COHOST_IS_HOST',
+  'USER_NOT_FOUND',
+  'COHOST_TARGET_NO_ACCESS',
+  'COHOST_ADD_RATE',
+  'COHOST_ADD_COMP_LIMIT',
+  'NOT_COHOST',
 ] as const;
 
 export type CpReasonCode = (typeof CP_REASON_CODES)[number];

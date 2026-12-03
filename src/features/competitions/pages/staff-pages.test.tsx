@@ -184,7 +184,7 @@ describe('指派頁與我的場次', () => {
       actions: idleActions(),
       route: { cid: 'cup' },
     }, <StaffPage />);
-    expect(await screen.findByText('我自己')).toBeTruthy();
+    expect((await screen.findAllByText('我自己')).length).toBeGreaterThan(0);
     expect(repo.calls()).toEqual(['getStaff', 'getCompetition', 'listStaff', 'listInvites']);
     expect(staffNames(view)[0]).toBe('我自己');
     const self = rowOf(view, '我自己');
@@ -203,14 +203,14 @@ describe('指派頁與我的場次', () => {
     rememberCompName('cup', '記憶示範盃');
     const repo = staffRepo();
     const view = draw({ actor: hostActor, repo, actions: idleActions(), route: { cid: 'cup' } }, <StaffPage />);
-    expect(await screen.findByText('我自己')).toBeTruthy();
+    expect((await screen.findAllByText('我自己')).length).toBeGreaterThan(0);
     // A 組 #11：主辦、管理員另讀賽事主文件一次（與名單並行），判斷結束後收起按鈕
     expect(repo.calls()).toEqual(['getStaff', 'listStaff', 'listInvites', 'getCompetition']);
     expect(view.container.querySelector('.cps-top__ctx')?.textContent).toBe('記憶示範盃');
     view.unmount();
     forgetCompNames();
     const bare = draw({ actor: hostActor, repo: staffRepo(), actions: idleActions(), route: { cid: 'cup' } }, <StaffPage />);
-    expect(await screen.findByText('我自己')).toBeTruthy();
+    expect((await screen.findAllByText('我自己')).length).toBeGreaterThan(0);
     expect(bare.container.querySelector('.cps-top__ctx')).toBeNull();
   });
 
@@ -231,7 +231,7 @@ describe('指派頁與我的場次', () => {
       actions: idleActions(),
       route: { cid: 'cup' },
     }, <StaffPage />);
-    expect(await screen.findByText('我自己')).toBeTruthy();
+    expect((await screen.findAllByText('我自己')).length).toBeGreaterThan(0);
     const self = rowOf(view, '我自己');
     const tags = [...(self?.querySelectorAll('.s4b-staff__roles > *') ?? [])].map((el) => (el.textContent ?? '').trim());
     expect(tags.slice(0, 2)).toEqual(['主辦', '記分員']);
@@ -279,13 +279,13 @@ describe('指派頁與我的場次', () => {
 
     const host = staffRepo();
     draw({ actor: hostActor, repo: host, actions: idleActions(), route: { cid: 'cup' } }, <StaffPage />);
-    expect(await screen.findByText('我自己')).toBeTruthy();
+    expect((await screen.findAllByText('我自己')).length).toBeGreaterThan(0);
     expect(host.calls().filter((name) => name === 'getCompetition')).toHaveLength(1);
     cleanup();
 
     const admin = staffRepo();
     draw({ actor: adminActor, repo: admin, actions: idleActions(), route: { cid: 'cup' } }, <StaffPage />);
-    expect(await screen.findByText('成員 2')).toBeTruthy();
+    expect((await screen.findAllByText('成員 2')).length).toBeGreaterThan(0);
     expect(admin.calls().filter((name) => name === 'getCompetition')).toHaveLength(1);
   });
 
@@ -330,7 +330,7 @@ describe('指派頁與我的場次', () => {
       actions: { ...idleActions(), removeStaff },
       route: { cid: 'cup' },
     }, <StaffPage />);
-    expect(await screen.findByText('我自己')).toBeTruthy();
+    expect((await screen.findAllByText('我自己')).length).toBeGreaterThan(0);
     expect(view.container.textContent ?? '').toContain('指派記分員');
     expect(view.container.textContent ?? '').not.toContain('產生邀請連結');
     expect(staffNames(view)).toEqual(['我自己', '成員 2', '成員 3', '成員 4', '成員']);
@@ -363,7 +363,7 @@ describe('指派頁與我的場次', () => {
       actions: idleActions(),
       route: { cid: 'cup' },
     }, <StaffPage />);
-    expect(await screen.findByText('我自己')).toBeTruthy();
+    expect((await screen.findAllByText('我自己')).length).toBeGreaterThan(0);
     const self = rowOf(view, '我自己');
     expect(self?.textContent ?? '').toContain('共同主辦');
     expect(removeIn(self)).toBeNull();
@@ -391,7 +391,7 @@ describe('指派頁與我的場次', () => {
       actions: { ...idleActions(), removeStaff },
       route: { cid: 'cup' },
     }, <StaffPage />);
-    expect(await screen.findByText('成員 5')).toBeTruthy();
+    expect((await screen.findAllByText('成員 5')).length).toBeGreaterThan(0);
     expect(removeIn(rowOf(view, '成員 2'))).toBeNull();
     const mix = rowOf(view, '成員 5');
     expect(mix?.textContent ?? '').toContain('共同主辦');
@@ -427,7 +427,7 @@ describe('指派頁與我的場次', () => {
       actions: idleActions(),
       route: { cid: 'cup' },
     }, <StaffPage />);
-    expect(await screen.findByText('我自己')).toBeTruthy();
+    expect((await screen.findAllByText('我自己')).length).toBeGreaterThan(0);
     const self = rowOf(view, '我自己');
     expect(self?.textContent ?? '').toContain('共同主辦');
     expect(removeIn(self)).not.toBeNull();

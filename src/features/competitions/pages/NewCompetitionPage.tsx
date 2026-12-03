@@ -3,6 +3,8 @@
 
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { CoHostPanel } from '../ui/cohost-panel';
+import type { CoHostItem } from '../data/cohost';
 import { useLocation } from 'preact-iso';
 import { useGoBack } from '@/core/back-guard';
 import { setCpManageHint } from '@/core/cp-manage-hint';
@@ -321,6 +323,7 @@ function WizardView({ env, edit }: { env: CpInjectedEnv; edit?: EditSource }): J
   const [step, setStep] = useState<1 | 2 | 3>(preview?.wizardStep === 2 || preview?.wizardStep === 3 ? preview.wizardStep : 1);
   const [done, setDone] = useState(!edit && preview?.wizardStep === 'done');
   const [cid, setCid] = useState('');
+  const [createdCoHosts, setCreatedCoHosts] = useState<CoHostItem[]>([]);
   const [form, setForm] = useState<FormState>(() => (edit ? editDraftOf(edit) : formFromEnv(env)));
   // 進頁時的表單：取消與第 1 步返回拿來比對「有沒有填過」（站長 11-21）；編輯時也是送出比對「改了哪些」的基準。
   const startForm = useRef(form);
@@ -614,6 +617,13 @@ function WizardView({ env, edit }: { env: CpInjectedEnv; edit?: EditSource }): J
           <h2 class="cps-title" style="margin:12px 0 4px">{ct('createdDraft')}</h2>
           <p class="cps-sub cps-success__name">{form.name.trim()}</p>
           {error ? <CpError reason={error.reason} params={error.params} /> : null}
+          {cid && env.actor.uid ? (
+            <CoHostPanel mode="create" ct={ct} coHosts={createdCoHosts} canManage canLeave={false}
+              excludeUids={[env.actor.uid]}
+              onAdd={(uids) => env.actions.addCoHosts({ cid, uids })}
+              onAdded={(picked) => setCreatedCoHosts((prev) => [...prev, ...picked.map((p) => ({ uid: p.uid, name: p.name, self: false }))])}
+            />
+          ) : null}
           <div class="cps-actions cps-actions--col">
             <Button variant="primary" loading={busy} onClick={() => { void publish(); }}>{ct('publish')}</Button>
             <Button variant="secondary" onClick={() => route(cid ? `/competitions/${cid}` : '/tournaments')}>{ct('publishLater')}</Button>

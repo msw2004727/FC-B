@@ -1107,6 +1107,10 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
       },
     });
   }
+  // 管理共同主辦（放在紅字危險列之前，維持「細線後紅字」分組）：只給主辦（個人主辦、俱樂部目前代表）或管理員；刪除中、已結束、下架（非管理員）不給（後端 addCoHosts 的 openHost 也會擋）。
+  const coHostMenu = (isAdmin || isPrimaryHostView({ hostType: competition.hostType, hostTeamId: competition.hostTeamId, staffRoles: bundle?.staff?.roles ?? [], repClubIds: clubs.map((club) => club.id) }))
+    && deletingAt == null && competition.endedAt == null && !hiddenBlock;
+  if (coHostMenu) menuItems.push({ key: 'cohost', label: ct('cohostManage'), onSelect: () => route(`/competitions/${cid}/staff`) });
   if (isAdmin && !competition.hidden) menuItems.push({ key: 'hide', label: ct('moderateHide'), danger: true, onSelect: () => setHideOpen(true) });
   if (showDelete) menuItems.push({ key: 'delete', label: ct('deleteComp'), danger: true, onSelect: () => setDeleteOpen(true) });
 

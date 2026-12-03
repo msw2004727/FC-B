@@ -91,6 +91,8 @@ export function StaffListScreen(props: {
   context?: string;
   /** 垃圾桶的報讀名稱（帶對象）；沒給時用「移除」加名字。 */
   removeLabel?: (name: string) => string;
+  /** 清單卡上方的區塊（共同主辦面板）。 */
+  top?: ComponentChildren;
 } = {}): JSX.Element {
   const viewerRole = props.viewerRole ?? 'host';
   const controlled = props.rows != null;
@@ -108,6 +110,7 @@ export function StaffListScreen(props: {
     }));
   return (
     <S4bFrame title={props.title ?? copy.staffTitle} screen={screen} context={props.context} onBack={props.onBack}>
+      {props.top}
       <S4bCard class="s4b-listcard">
         <ul class="cps-list s4b-staff-list">
           {rows.map((staff) => {
