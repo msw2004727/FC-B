@@ -99,7 +99,9 @@ export function venueMapUrl(venue: Venue): string {
   const query = venue.lat != null && venue.lng != null
     ? `${venue.lat},${venue.lng}`
     : [venue.name, venue.address].filter((part) => !!part && part.trim()).join(' ');
-  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+  // 有 Google 地點 ID 時一併帶上（站長 12-03）：Google 地圖先用地點 ID 定位，找不到才用 query。
+  const place = venue.mapPlaceId?.trim() ? `&query_place_id=${encodeURIComponent(venue.mapPlaceId.trim())}` : '';
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}${place}`;
 }
 
 export function positionLabel(

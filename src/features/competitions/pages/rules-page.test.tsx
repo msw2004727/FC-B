@@ -79,6 +79,15 @@ function rowsOf(card: Element): Record<string, string> {
   return out;
 }
 
+/** 規則項目（站長 12-03 重新設計）：每項 data-cp-rule，標籤 data-k、值 data-v；兩個設計方向同一套標記。 */
+function rulesIn(card: Element): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const item of card.querySelectorAll('[data-cp-rule]')) {
+    out[(item.querySelector('[data-k]')?.textContent ?? '').trim()] = (item.querySelector('[data-v]')?.textContent ?? '').trim();
+  }
+  return out;
+}
+
 function button(name: string, root: ParentNode = document): HTMLButtonElement {
   const found = [...root.querySelectorAll('button')].find((node) => (node.textContent ?? '').trim() === name);
   if (!found) throw new Error(`找不到按鈕：${name}`);
@@ -102,26 +111,35 @@ describe('賽事規則頁（唯讀）', () => {
     const cards = [...view.container.querySelectorAll('.cps-card')];
     expect(cards).toHaveLength(3);
     expect(rowsOf(cards[0] as Element)['報名期間']).toContain('至');
-    expect(rowsOf(cards[1] as Element)).toEqual({
+    expect(rulesIn(cards[1] as Element)).toEqual({
       隊數上限: '8 隊',
       名單人數: '7–12 人',
       年齡限制: '不限',
       球員真名: '不必填',
       中午休息: '未安排',
-      積分: '勝 3　和 1　負 0',
+      積分: '勝3和1負0',
       同分排序: '先比積分，高者在前積分相同，比直接對戰積分再比直接對戰淨勝再比全組淨勝再比進球同分且條件用盡時由主辦裁定',
-      棄權: '判 2：0　計入進失球勝方 3 分　棄權方 0 分',
+      棄權: '判 2：0',
     });
-    expect(rowsOf(cards[2] as Element)).toMatchObject({
+    // 沒設定的是非項：淡字＋斜線圈；同分排序一步一個編號圓點
+    const plain = cards[1] as Element;
+    expect(plain.querySelector('[data-cp-rule="realName"] .cpr-off svg')).toBeTruthy();
+    expect(plain.querySelectorAll('[data-cp-rule="tie"] li')).toHaveLength(6);
+    expect(plain.querySelector('[data-cp-rule="walkover"]')?.textContent).toContain('勝方 3 分　棄權方 0 分計入進失球');
+    expect(rulesIn(cards[2] as Element)).toMatchObject({
       隊數上限: '6 隊',
       名單人數: '8–14 人',
       年齡限制: '9–12 歲',
       球員真名: '必填',
       中午休息: '12:00–13:00',
-      積分: '勝 2　和 1　負 0',
-      棄權: '判 3：0　不計入進失球勝方 2 分　棄權方扣 1 分逾時 10 分鐘判棄權',
+      積分: '勝2和1負0',
+      棄權: '判 3：0',
     });
-    expect(rowsOf(cards[2] as Element)['同分排序']).toContain('積分相同，比全組淨勝');
+    const custom = cards[2] as Element;
+    expect(rulesIn(custom)['同分排序']).toContain('積分相同，比全組淨勝');
+    expect(custom.querySelector('[data-cp-rule="realName"] .cpr-on svg')).toBeTruthy();
+    expect(custom.querySelector('[data-cp-rule="walkover"]')?.textContent).toContain('不計入進失球');
+    expect(custom.querySelector('[data-cp-rule="walkover"]')?.textContent).toContain('勝方 2 分　棄權方扣 1 分不計入進失球逾時 10 分鐘判棄權');
     expect(r.calls()).toEqual(['getCompetition', 'listDivisions', 'getStaff']);
     // 一般會員沒有修改鈕
     expect(view.container.querySelector('[data-cp-rules-editor]')).toBeNull();
@@ -256,5 +274,29 @@ describe('詳情頁資訊卡（站長 12-03）', () => {
     expect(card.querySelector('.d2-tag--closed')?.textContent).toBe('報名已結束');
     expect(Object.keys(rowsOf(card))).toEqual(expect.arrayContaining(['報名期間', '比賽期間', '場地']));
     expect([...card.querySelectorAll('button')].map((b) => b.textContent?.trim())).toEqual(['賽事規則']);
+    // 場地：連到 Google 地圖，名稱後有「開啟地圖」提示
+    const map = card.querySelector('a[href^="https://www.google.com/maps/search/?api=1&query="]');
+    expect(map?.textContent).toContain('開啟地圖');
+  });
+
+  it('預覽開關 ?rulesDesign=b：規則頁與資訊卡用 B 畫法，項目與值不變', async () => {
+    const previous = `${location.pathname}${location.search}`;
+    history.replaceState(null, '', '/?rulesDesign=b');
+    try {
+      const view = draw({ actor: memberActor, repo: repo(), actions: idleActions(), route: { cid: 'cup' }, now: NOW }, <CompetitionRulesPage />);
+      await screen.findByText('公開組');
+      const cards = [...view.container.querySelectorAll('.cps-card')];
+      expect(cards[0]?.querySelector('.cpr-it')).toBeTruthy();
+      expect(rulesIn(cards[2] as Element)).toMatchObject({ 隊數上限: '6 隊', 年齡限制: '9–12 歲', 球員真名: '必填', 積分: '勝2和1負0', 棄權: '3:0' });
+      expect(cards[2]?.querySelectorAll('.cpr-tile')).toHaveLength(5);
+      cleanup();
+      const detail = draw(screenEnv('real-warm'), <CompetitionDetailPage />);
+      const entry = await waitFor(() => button('賽事規則', detail.container));
+      const card = entry.closest('.cps-card') as Element;
+      expect(card.querySelector('a.cpr-map')?.getAttribute('href')).toMatch(/^https:\/\/www\.google\.com\/maps\/search\/\?api=1&query=/);
+      expect(card.querySelector('.d2-tag--closed')?.textContent).toBe('報名已結束');
+    } finally {
+      history.replaceState(null, '', previous);
+    }
   });
 });

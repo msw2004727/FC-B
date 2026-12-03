@@ -19,20 +19,12 @@ import { useInjectedEnv } from '../env';
 import { ctOrKey, useCompetitionsT, type CompetitionsT } from '../i18n';
 import { LiveBoundary } from '../live';
 import { representativeClubs } from '../rep-clubs';
-import {
-  editOf,
-  resolveDivisionRules,
-  rulesInputOf,
-  sameEdit,
-  type ResolvedDivisionRules,
-  type RulesEdit,
-} from '../data/division-rules';
-import { formatInAppDates } from '../data/list-cards';
-import { criterionKey, rankingRuleKeys } from '../data/tie-present';
+import { editOf, rulesInputOf, sameEdit, type RulesEdit } from '../data/division-rules';
 import type { CompetitionDoc, DivisionDoc, StaffDoc } from '../data/types';
+import { DivisionRulesBody, rulesDesign, rulesOf, type RulesDesign } from '../ui/division-rules';
 import { CpError, CpLoadFailed, errorOf, loadFailOf, type CpLoadFail } from '../ui/feedback';
-import { CpCard, CpFrame, CpI18nPending, CpRow } from '../ui/shell';
-import { RegPeriodRow } from '../ui/reg-period';
+import { InfoList } from '../ui/info-list';
+import { CpCard, CpFrame, CpI18nPending } from '../ui/shell';
 
 interface RulesData {
   competition: CompetitionDoc | null;
@@ -40,68 +32,15 @@ interface RulesData {
   staff: StaffDoc | null;
 }
 
-function rulesOf(division: DivisionDoc): ResolvedDivisionRules {
-  return resolveDivisionRules({
-    playersOnField: division.playersOnField,
-    ranking: division.ranking,
-    matchMinutes: division.matchMinutes,
-    rules: division.rulesRaw,
-  });
-}
-
-function ageText(ct: CompetitionsT, minAge: number | null, maxAge: number | null): string {
-  if (minAge != null && maxAge != null) return ct('rulesAgeRange', { min: minAge, max: maxAge });
-  if (minAge != null) return ct('rulesAgeMin', { min: minAge });
-  if (maxAge != null) return ct('rulesAgeMax', { max: maxAge });
-  return ct('rulesAgeNone');
-}
-
-function tieLines(ct: CompetitionsT, r: ResolvedDivisionRules): string[] {
-  if (r.tieBreak.preset === 'h2hFirst' || r.tieBreak.preset === 'goalDiffFirst') {
-    return rankingRuleKeys(r.tieBreak.preset).map((key) => ct(key));
-  }
-  return r.tieBreak.criteria.flatMap((criterion, index) => {
-    const key = criterionKey(criterion);
-    return key ? [`${index + 1}. ${ct(key)}`] : [];
-  });
-}
-
-function DivisionRules({ ct, division, onEdit }: { ct: CompetitionsT; division: DivisionDoc; onEdit: (() => void) | null }): JSX.Element {
-  const r = rulesOf(division);
-  const wo = r.walkover;
+function DivisionRules({ ct, division, design, onEdit }: { ct: CompetitionsT; division: DivisionDoc; design: RulesDesign; onEdit: (() => void) | null }): JSX.Element {
   return (
     <CpCard class="d2-div">
       <div class="cps-head-row">
         <h2 class="cps-h">{division.name}</h2>
       </div>
-      <dl class="cps-rows" style="margin-top:12px">
-        <CpRow k={ct('maxTeams')}>{ct('rulesTeams', { n: division.maxTeams })}</CpRow>
-        <CpRow k={ct('rulesRoster')}>{ct('rulesRosterRange', { min: division.rosterMin, max: division.rosterMax })}</CpRow>
-        <CpRow k={ct('rulesAge')}>{ageText(ct, division.minAge, division.maxAge)}</CpRow>
-        <CpRow k={ct('rulesRealName')}>{division.requireRealName ? ct('rulesRealNameYes') : ct('rulesRealNameNo')}</CpRow>
-        <CpRow k={ct('schedBreak')}>
-          {division.schedBreak ? `${division.schedBreak.start}–${division.schedBreak.end}` : ct('rulesBreakNone')}
-        </CpRow>
-        <CpRow k={ct('rulesPoints')}>
-          <span class="cps-line">{ct('rulesPointsLine', { win: r.points.win, draw: r.points.draw, loss: r.points.loss })}</span>
-          {r.points.note ? <span class="cps-cap cps-pre">{r.points.note}</span> : null}
-        </CpRow>
-        <CpRow k={ct('rulesTie')}>
-          {tieLines(ct, r).map((line) => <span key={line} class="cps-line">{line}</span>)}
-        </CpRow>
-        <CpRow k={ct('rulesWalkover')}>
-          <span class="cps-line">
-            {ct('rulesWoScore', { for: wo.scoreFor, against: wo.scoreAgainst })}
-            {'　'}{wo.countInGoalStats ? ct('rulesWoGoalsIn') : ct('rulesWoGoalsOut')}
-          </span>
-          <span class="cps-line">
-            {wo.penaltyPoints < 0
-              ? ct('rulesWoPointsNeg', { award: wo.awardPoints, penalty: -wo.penaltyPoints })
-              : ct('rulesWoPoints', { award: wo.awardPoints, penalty: wo.penaltyPoints })}
-          </span>
-          {wo.note ? <span class="cps-cap cps-pre">{wo.note}</span> : null}
-        </CpRow>
-      </dl>
+      <div style="margin-top:12px">
+        <DivisionRulesBody ct={ct} division={division} design={design} />
+      </div>
       {onEdit ? (
         <div class="cps-actions">
           <Button variant="secondary" aria-label={`${ct('rulesEdit')}：${division.name}`} onClick={onEdit}>{ct('rulesEdit')}</Button>
@@ -301,16 +240,12 @@ function RulesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Eleme
     && !(competition.hidden && !isAdmin)
     && (competition.deletingAt ?? null) == null
     && hostEditsOpen(competition, isAdmin, now);
+  const design = rulesDesign();
   const editingDivision = editing ? data.divisions.find((row) => row.dvId === editing) ?? null : null;
   return (
     <CpFrame title={ct('cpRulesTitle')} context={competition.name} onBack={back}>
       <CpCard>
-        <dl class="cps-rows">
-          <RegPeriodRow ct={ct} competition={competition} now={now} />
-          <CpRow k={ct('matchPeriod')}>
-            <span class="cps-line">{formatInAppDates(competition)}</span>
-          </CpRow>
-        </dl>
+        <InfoList ct={ct} competition={competition} now={now} design={design} />
       </CpCard>
       {/* 主辦改規則：就地換成編輯卡（不用底部面板，面板在頁面根節點外，加減器樣式吃不到） */}
       {data.divisions.map((division) => (canEdit && editingDivision?.dvId === division.dvId ? (
@@ -329,7 +264,7 @@ function RulesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Eleme
           }}
         />
       ) : (
-        <DivisionRules key={division.dvId} ct={ct} division={division} onEdit={canEdit && !editing && !opening ? () => { void openEditor(division.dvId); } : null} />
+        <DivisionRules key={division.dvId} ct={ct} division={division} design={design} onEdit={canEdit && !editing && !opening ? () => { void openEditor(division.dvId); } : null} />
       )))}
     </CpFrame>
   );
