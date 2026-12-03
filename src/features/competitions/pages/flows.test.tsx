@@ -374,6 +374,59 @@ describe('賽事第 2 步畫面', () => {
     }));
   });
 
+  it('代為新增：無年齡限制生日選填、名字欄改名；有年齡限制維持必填', async () => {
+    // (a) 無年齡限制（預設）：名字改真名／暱稱、生日標籤選填、清空生日可送。
+    const noLimit = spyActions();
+    const view = mount(AddRosterPage, { ...screenEnv('form-rep-adult', noLimit) });
+    expect(screen.getByRole('textbox', { name: /真實姓名／暱稱/ })).toBeTruthy();
+    expect(view.container.textContent ?? '').toContain('生日（選填，未滿 18 歲請填）');
+    const birthdayInput = view.container.querySelector('#cp-birthday') as HTMLInputElement;
+    fireEvent.input(birthdayInput, { target: { value: '' } });
+    fireEvent.change(birthdayInput, { target: { value: '' } });
+    expect(view.container.textContent ?? '').toContain('公開顯示：王小範');
+    expect(view.container.textContent ?? '').toContain('我了解名單會公開所填的名字與背號');
+    fireEvent.click(screen.getByRole('checkbox', { name: '我了解名單會公開所填的名字與背號' }));
+    fireEvent.click(screen.getByRole('button', { name: '新增' }));
+    await waitFor(() => expect(noLimit.addRosterByRep).toHaveBeenCalledWith({
+      cid: 'cup', enId: 'en_a', number: 10, position: 'MF', privacyAck: true,
+      realName: '王小範', birthday: '',
+    }));
+    const noLimitPayload = noLimit.addRosterByRep.mock.calls[0]?.[0];
+    expect(noLimitPayload?.guardianConsent).not.toBe(true);
+    expect(noLimitPayload).not.toHaveProperty('nickname');
+
+    // (b) 有年齡限制：生日維持必填、名字欄維持真實姓名（requireRealName）。
+    cleanup();
+    const ageLimit = spyActions();
+    const env = screenEnv('form-rep-adult', ageLimit);
+    if (env.bundle) {
+      env.bundle = {
+        ...env.bundle,
+        divisions: env.bundle.divisions.map((row) => ({ ...row, minAge: 18, maxAge: 40, requireRealName: true })),
+      };
+    }
+    const limited = mount(AddRosterPage, env);
+    expect(limited.container.textContent ?? '').toContain('生日');
+    expect(limited.container.textContent ?? '').not.toContain('生日（選填');
+    expect(screen.queryByRole('textbox', { name: /真實姓名／暱稱/ })).toBeNull();
+    expect(screen.getByRole('textbox', { name: /^真實姓名(?!／)/ })).toBeTruthy();
+    const limitedBirthday = limited.container.querySelector('#cp-birthday') as HTMLInputElement;
+    fireEvent.input(limitedBirthday, { target: { value: '' } });
+    fireEvent.change(limitedBirthday, { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: '新增' }));
+    await waitFor(() => expect(limited.container.textContent ?? '').toContain(cpZh.reason.FIELD_REQUIRED));
+    expect(ageLimit.addRosterByRep).not.toHaveBeenCalled();
+
+    // (d) 無年齡限制、未成年：仍遮字、仍顯示監護人同意，名字欄同為真名／暱稱。
+    cleanup();
+    const minorRep = spyActions();
+    const minorView = mount(AddRosterPage, { ...screenEnv('form-rep', minorRep) });
+    expect(minorView.container.textContent ?? '').toContain('公開顯示：歐陽O明');
+    expect(minorView.container.textContent ?? '').toContain('我了解名單會公開遮字後的姓名與背號');
+    expect(minorView.container.textContent ?? '').toContain('我已取得監護人同意');
+    expect(screen.getByRole('textbox', { name: /真實姓名／暱稱/ })).toBeTruthy();
+  });
+
   it('成年自己登錄：組別要求真名才顯示並送出，不要求時不送', async () => {
     const required = spyActions();
     const env = screenEnv('form-self-adult', required);

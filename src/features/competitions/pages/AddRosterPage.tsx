@@ -1,4 +1,4 @@
-// 代表代填。生日只用來判斷年齡。
+// 代表代填。生日只用來判斷年齡；組別沒有年齡限制時生日選填，沒填當成年人、照填的名字公開（不遮字）。
 // 未成年公開名遮字、不收暱稱。成年暱稱選填；沒填就顯示遮字結果。都不送 publicName。
 
 import type { JSX } from 'preact';
@@ -86,11 +86,16 @@ function AddView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId: st
   const competition = bundle?.competition ?? null;
   const now = env.now ?? Date.now();
   const basis = competition?.ageBasisAt ?? competition?.firstMatchAt ?? now;
-  const ageFlag = birthday ? isMinorAt(birthday, basis) : null;
+  const ageLimited = division?.minAge != null || division?.maxAge != null;
+  const noBirthday = birthday.trim() === '';
+  const ageFlag = noBirthday ? null : isMinorAt(birthday, basis);
   const minor = ageFlag === true;
   const adult = ageFlag === false;
-  const shown = adult && nickname.trim() ? nickname.trim() : maskedPublicName(realName);
-  const ackKey = adult && nickname.trim() ? 'ackNickname' : 'ackMasked';
+  const noAgeBirthday = !ageLimited && noBirthday;
+  const shown = noAgeBirthday
+    ? realName.trim()
+    : (adult && nickname.trim() ? nickname.trim() : maskedPublicName(realName));
+  const ackKey = noAgeBirthday ? 'ackPublicName' : (adult && nickname.trim() ? 'ackNickname' : 'ackMasked');
 
   const fieldError = (field: 'number' | 'realName'): string | undefined => (
     error?.field === field ? reasonText(ct, error.reason, error.params) : undefined
@@ -101,11 +106,11 @@ function AddView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId: st
       setError({ reason: 'REAL_NAME_REQUIRED', field: 'realName' });
       return;
     }
-    if (!birthday.trim()) {
+    if (ageLimited && noBirthday) {
       setError({ reason: 'FIELD_REQUIRED' });
       return;
     }
-    if (isMinorAt(birthday, basis) == null) {
+    if (!noBirthday && isMinorAt(birthday, basis) == null) {
       setError({ reason: 'BIRTHDAY_INVALID' });
       return;
     }
@@ -180,9 +185,9 @@ function AddView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId: st
       </CpCard>
       <CpCard>
         <div class="cps-fields cp3-jform">
-          <Input label={ct('realName')} required value={realName} maxLength={40} error={fieldError('realName')} onValueChange={setRealName} />
+          <Input label={division?.requireRealName ? ct('realName') : ct('realNameNick')} required value={realName} maxLength={40} error={fieldError('realName')} onValueChange={setRealName} />
           <div>
-            <DateField id="cp-birthday" label={ct('birthday')} required value={birthday} onValueChange={setBirthday} />
+            <DateField id="cp-birthday" label={ageLimited ? ct('birthday') : ct('birthdayOptional')} required={ageLimited} value={birthday} onValueChange={setBirthday} />
             <p class="cps-cap cp3-cap">{ct('birthdayHint')}</p>
           </div>
           {minor ? (
