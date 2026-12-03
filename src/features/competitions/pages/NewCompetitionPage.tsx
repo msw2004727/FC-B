@@ -3,7 +3,7 @@
 
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { CoHostPanel } from '../ui/cohost-panel';
+import { CoHostPanel, coHostPanelKey } from '../ui/cohost-panel';
 import type { CoHostItem } from '../data/cohost';
 import { useLocation } from 'preact-iso';
 import { useGoBack } from '@/core/back-guard';
@@ -618,7 +618,7 @@ function WizardView({ env, edit }: { env: CpInjectedEnv; edit?: EditSource }): J
           <p class="cps-sub cps-success__name">{form.name.trim()}</p>
           {error ? <CpError reason={error.reason} params={error.params} /> : null}
           {cid && env.actor.uid ? (
-            <CoHostPanel mode="create" ct={ct} coHosts={createdCoHosts} canManage canLeave={false}
+            <CoHostPanel key={coHostPanelKey(cid, env.actor.uid)} mode="create" ct={ct} coHosts={createdCoHosts} canManage canLeave={false}
               excludeUids={[env.actor.uid]}
               onAdd={(uids) => env.actions.addCoHosts({ cid, uids })}
               onAdded={(picked) => setCreatedCoHosts((prev) => [...prev, ...picked.map((p) => ({ uid: p.uid, name: p.name, self: false }))])}

@@ -10,6 +10,14 @@ import { errorOf, reasonText } from './feedback';
 import { TrashIcon } from './shell';
 import { useCoHostPicker, type PickedUser } from './use-cohost-picker';
 
+/**
+ * 面板的 key：賽事或登入者一換就整個重掛，已選清單、搜尋字與進行中的驗證一起作廢（Opus 審 P2-2）。
+ * 人員頁與建立成功頁都要用這個 key，不要各自拼字串。
+ */
+export function coHostPanelKey(cid: string, uid: string | null | undefined): string {
+  return `${cid}:${uid ?? ''}`;
+}
+
 export interface CoHostAddResult { added: number; already: number; coHostCount: number }
 
 export interface CoHostPanelProps {

@@ -25,7 +25,7 @@ import type { CpInjectedEnv } from '../env';
 import { useInjectedEnv } from '../env';
 import { ctOrKey, useCompetitionsT, type CompetitionsT } from '../i18n';
 import { LiveBoundary } from '../live';
-import { CoHostPanel } from '../ui/cohost-panel';
+import { CoHostPanel, coHostPanelKey } from '../ui/cohost-panel';
 import { canManageCoHosts, coHostList, pickerExclude } from '../data/cohost';
 import { OpenInviteList, StaffDeniedScreen, StaffListScreen, type OpenInviteRow, type StaffListRow } from '../step4b/staff';
 import { inviteRoleText } from './StaffInvitePage';
@@ -250,7 +250,7 @@ function StaffView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Eleme
       removeLabel={(name) => ct('removePlayer', { name })}
       rows={toRows(ct, clubRep ? withRepSelf(list, uid) : list, uid, viewer).map((row) => (staffOpen ? row : { ...row, removable: false }))}
       top={(viewer === 'host' || selfCo) ? (
-        <CoHostPanel mode="staff" ct={ct} coHosts={coHosts} canManage={manage} canLeave={canLeave}
+        <CoHostPanel key={coHostPanelKey(cid, uid)} mode="staff" ct={ct} coHosts={coHosts} canManage={manage} canLeave={canLeave}
           excludeUids={pickerExclude(uid, list)}
           onAdd={(uids) => env.actions.addCoHosts({ cid, uids })}
           onAdded={() => { void reload(); }}

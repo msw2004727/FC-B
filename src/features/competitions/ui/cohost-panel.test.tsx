@@ -10,7 +10,7 @@ import {
 import type { DirectoryUser } from '@/features/events/data/user-directory';
 import { CpCallError } from '../data/cp-callables';
 import type { CoHostItem } from '../data/cohost';
-import { CoHostPanel } from './cohost-panel';
+import { CoHostPanel, coHostPanelKey } from './cohost-panel';
 
 vi.mock('@/features/events/data/user-directory', () => ({
   getUserDirectory: vi.fn(),
@@ -254,5 +254,57 @@ describe('CoHostPanel', () => {
     await flush();
     const section = screen.getByLabelText('cohostTitle');
     expect(within(section).queryByText(/cohostEmpty/)).toBeNull();
+  });
+
+  it('換賽事（key 用 coHostPanelKey）：已選清單清空，舊的驗證回應回來也被丟棄（Opus 審 P2-2）', async () => {
+    vi.mocked(getUserDirectory).mockReturnValue([user('u1', 'AAA'), user('u2', 'BBB')]);
+    let release: ((v: Awaited<ReturnType<typeof verifyUserDirectorySelection>>) => void) | null = null;
+    vi.mocked(verifyUserDirectorySelection)
+      // 第一位立刻驗證通過
+      .mockResolvedValueOnce({ ok: true, users: [user('u1', 'AAA')], missingUids: [], reason: '' })
+      // 第二位卡住，等換賽事後才回來
+      .mockImplementationOnce(() => new Promise((done) => { release = done; }));
+
+    const panel = (cid: string) => (
+      <CoHostPanel
+        key={coHostPanelKey(cid, 'host')}
+        mode="staff"
+        ct={ct}
+        coHosts={[]}
+        canManage
+        canLeave={false}
+        excludeUids={[]}
+        onAdd={vi.fn()}
+      />
+    );
+    const view = render(panel('cp_A'));
+    await flush();
+    const search = (): HTMLInputElement => screen.getByPlaceholderText('cohostSearch') as HTMLInputElement;
+
+    fireEvent.input(search(), { target: { value: 'AAA' } });
+    await flush();
+    fireEvent.click(within(screen.getAllByRole('option')[0]!).getByRole('button'));
+    await flush();
+    expect(screen.getByText('AAA')).toBeTruthy();
+
+    fireEvent.input(search(), { target: { value: 'BBB' } });
+    await flush();
+    fireEvent.click(within(screen.getAllByRole('option')[0]!).getByRole('button'));
+    await flush();
+    expect(release).not.toBeNull();
+
+    // 換到 B 賽事：整個面板重掛
+    view.rerender(panel('cp_B'));
+    await flush();
+    expect(screen.queryByText('AAA')).toBeNull();
+    expect(search().value).toBe('');
+
+    // A 賽事那一筆驗證現在才回來：不得出現在 B
+    await act(async () => { release!({ ok: true, users: [user('u2', 'BBB')], missingUids: [], reason: '' }); });
+    await flush();
+    expect(screen.queryByText('BBB')).toBeNull();
+    expect(screen.getByRole('button', { name: /cohostSubmit/ }).hasAttribute('disabled')).toBe(true);
+    expect(coHostPanelKey('cp_A', 'u')).not.toBe(coHostPanelKey('cp_B', 'u'));
+    expect(coHostPanelKey('cp_A', 'u1')).not.toBe(coHostPanelKey('cp_A', 'u2'));
   });
 });
