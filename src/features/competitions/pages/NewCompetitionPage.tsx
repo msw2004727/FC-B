@@ -653,7 +653,6 @@ function WizardView({ env, edit }: { env: CpInjectedEnv; edit?: EditSource }): J
             <div class="cps-actions cps-actions--col" data-cohost-fail="">
               <p class="cps-warn" role="alert">
                 {ct('cohostCreateFailed', { names: coHostFail.picked.map((p) => p.name).join('、') })}
-                {' '}
                 {reasonText(ct, coHostFail.reason, coHostFail.params)}
               </p>
               <Button variant="secondary" loading={coHostRetrying} disabled={coHostRetrying} onClick={() => { void retryCoHosts(); }}>{ct('cohostRetry')}</Button>

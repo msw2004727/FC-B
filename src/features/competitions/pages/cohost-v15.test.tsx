@@ -76,7 +76,7 @@ describe('建立表單的協辦人欄', () => {
       expect(node).not.toBeNull();
       return node as Element;
     });
-    expect(field.textContent ?? '').toContain('建立賽事後，選的人會直接成為協辦人，並收到站內信');
+    expect(field.textContent ?? '').toContain('建立後會直接成為協辦人，並收到站內信');
     await pickNewFriend(field);
     fireEvent.click(screen.getByRole('button', { name: '建立賽事' }));
     await waitFor(() => expect(addCoHosts).toHaveBeenCalledWith({ cid: 'cup', uids: ['uid_new'] }));

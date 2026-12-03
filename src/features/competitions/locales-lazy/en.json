@@ -195,7 +195,7 @@
   "cohostVerifyFailed": "無法確認這位會員，請重新搜尋",
   "cohostSubmit": "委託 {n} 位協辦人",
   "cohostSubmitNone": "委託協辦人",
-  "cohostCreateHint": "選填。建立賽事後，選的人會直接成為協辦人，並收到站內信。",
+  "cohostCreateHint": "選填。建立後會直接成為協辦人，並收到站內信",
   "cohostCreateFailed": "賽事已建立，但 {names} 還沒加入協辦人。",
   "cohostRetry": "重試委託",
   "cohostFull": "已達 {max} 位上限",
