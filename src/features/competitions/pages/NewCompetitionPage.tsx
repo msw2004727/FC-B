@@ -618,6 +618,8 @@ function WizardView({ env, edit }: { env: CpInjectedEnv; edit?: EditSource }): J
           <p class="cps-sub cps-success__name">{form.name.trim()}</p>
           {error ? <CpError reason={error.reason} params={error.params} /> : null}
           {cid && env.actor.uid ? (
+            // 委託區包一層 cps-actions--col：與下方發布鈕同欄寬、同 --space-4 上距，委託鈕也是整列寬（沿用既有 class）
+            <div class="cps-actions cps-actions--col">
             <CoHostPanel key={coHostPanelKey(cid, env.actor.uid)} mode="create" ct={ct} coHosts={createdCoHosts} canManage canLeave={false}
               excludeUids={[env.actor.uid]}
               onAdd={(uids) => env.actions.addCoHosts({ cid, uids })}
@@ -628,6 +630,7 @@ function WizardView({ env, edit }: { env: CpInjectedEnv; edit?: EditSource }): J
                 setCreatedCoHosts((prev) => prev.filter((item) => item.uid !== target));
               }}
             />
+            </div>
           ) : null}
           <div class="cps-actions cps-actions--col">
             <Button variant="primary" loading={busy} onClick={() => { void publish(); }}>{ct('publish')}</Button>

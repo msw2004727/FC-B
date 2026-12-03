@@ -152,7 +152,8 @@ export function CoHostPanel(props: CoHostPanelProps): JSX.Element {
                 </button>
               ) : null}
               {canLeave && item.self ? (
-                <Button variant="secondary" size="sm" onClick={openLeave}>{ct('cohostLeave')}</Button>
+                // s4b-mini：沿用人員頁垃圾桶那格的「內容寬度」按鈕樣式，不另寫 CSS
+                <span class="s4b-mini"><Button variant="secondary" size="sm" onClick={openLeave}>{ct('cohostLeave')}</Button></span>
               ) : null}
             </li>
           ))}
@@ -222,13 +223,16 @@ export function CoHostPanel(props: CoHostPanelProps): JSX.Element {
           ) : null}
 
           {showFull ? null : (
-            <Button
-              variant="primary"
-              disabled={picker.picked.length === 0 || busy}
-              onClick={openAdd}
-            >
-              {picker.picked.length > 0 ? ct('cohostSubmit', { n: picker.picked.length }) : ct('cohostSubmitNone')}
-            </Button>
+            // cps-actions：與上方搜尋框同樣 --space-4 間距、整列寬（沿用既有 class，不加 CSS）
+            <div class="cps-actions">
+              <Button
+                variant="primary"
+                disabled={picker.picked.length === 0 || busy}
+                onClick={openAdd}
+              >
+                {picker.picked.length > 0 ? ct('cohostSubmit', { n: picker.picked.length }) : ct('cohostSubmitNone')}
+              </Button>
+            </div>
           )}
 
           {done !== null ? (
@@ -252,7 +256,7 @@ export function CoHostPanel(props: CoHostPanelProps): JSX.Element {
             </div>
           )}
         >
-          <p class="cp3-modal-p cpco-p">{ct('cohostConfirmBody', { names: picker.picked.map(p => p.name).join('、') })}</p>
+          {errorText ? null : <p class="cp3-modal-p cpco-p">{ct('cohostConfirmBody', { names: picker.picked.map(p => p.name).join('、') })}</p>}
         </Modal>
       ) : null}
 
@@ -271,7 +275,7 @@ export function CoHostPanel(props: CoHostPanelProps): JSX.Element {
             </div>
           )}
         >
-          <p class="cp3-modal-p cpco-p">{ct('cohostRemoveBody')}</p>
+          {errorText ? null : <p class="cp3-modal-p cpco-p">{ct('cohostRemoveBody')}</p>}
         </Modal>
       ) : null}
 
@@ -290,7 +294,7 @@ export function CoHostPanel(props: CoHostPanelProps): JSX.Element {
             </div>
           )}
         >
-          <p class="cp3-modal-p cpco-p">{ct('cohostLeaveBody')}</p>
+          {errorText ? null : <p class="cp3-modal-p cpco-p">{ct('cohostLeaveBody')}</p>}
         </Modal>
       ) : null}
     </section>

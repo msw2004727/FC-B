@@ -597,7 +597,7 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 .cps-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .cps-chips .ui-chip, .cps-chips button { white-space: nowrap; }
 /*cohost*/
-.cpco{margin:0 0 var(--space-4);text-align:start}
+.cpco,.cpco-opt{text-align:start}
 .cpco-h{display:flex;font-size:15px;font-weight:700}
 .cpco-n{margin-left:auto;font-size:13px;color:var(--d2-text-2)}
 .cpco-li{display:flex;align-items:center;gap:var(--space-2);min-height:44px}
@@ -607,7 +607,7 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 .cpco .cpco-drop{margin:var(--space-2) 0 var(--space-3);padding:4px 0;background:var(--d2-field-bg);border:1px solid var(--d2-line);border-radius:12px;box-shadow:var(--d2-glass-sh)}
 .cpco-opt{width:100%;min-height:44px;border:0;background:none;color:var(--d2-text);padding:0 12px}
 .cpco-find{margin-top:var(--space-4)}
-.cpco .cps-chips{margin:var(--space-3) 0}
+.cpco .cps-chips{margin-top:var(--space-3)}
 .cpco .ui-chip__remove{border:0}
 .cp3-modal-p.cpco-p{white-space:normal;overflow-wrap:anywhere}
 .cps-label { display: block; margin-bottom: var(--space-2); white-space: nowrap; }

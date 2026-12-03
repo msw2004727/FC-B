@@ -347,4 +347,39 @@ describe('CoHostPanel', () => {
     await flush();
     expect(view.container.querySelector('section.cpco')?.classList.contains('cps-card')).toBe(true);
   });
+
+  it('第 4 輪：出錯時收起說明只留錯誤框；退出鈕在 s4b-mini（內容寬度）；委託鈕在 cps-actions（整列寬、上距一致）', async () => {
+    const onLeave = vi.fn().mockRejectedValue(new CpCallError('COMPETITION_DELETING', {}));
+    const view = render(
+      <CoHostPanel
+        mode="staff"
+        ct={ct}
+        coHosts={[{ uid: 'me', name: '我', self: true }]}
+        canManage={false}
+        canLeave
+        excludeUids={[]}
+        onAdd={vi.fn()}
+        onLeave={onLeave}
+      />,
+    );
+    await flush();
+    const leave = screen.getByRole('button', { name: 'cohostLeave' });
+    expect(leave.closest('.s4b-mini')).not.toBeNull();
+    fireEvent.click(leave);
+    await flush();
+    expect(document.querySelector('[role="dialog"] .cpco-p')?.textContent).toBe('cohostLeaveBody');
+    const buttons = [...document.querySelectorAll('[role="dialog"] button')];
+    fireEvent.click(buttons[buttons.length - 1] as HTMLButtonElement);
+    await flush();
+    expect(onLeave).toHaveBeenCalledTimes(1);
+    expect(document.querySelector('[role="dialog"] [role="alert"]')).not.toBeNull();
+    expect(document.querySelector('[role="dialog"] .cpco-p')).toBeNull();
+    view.unmount();
+
+    render(
+      <CoHostPanel mode="create" ct={ct} coHosts={[]} canManage canLeave={false} excludeUids={[]} onAdd={vi.fn()} />,
+    );
+    await flush();
+    expect(screen.getByRole('button', { name: 'cohostSubmitNone' }).closest('.cps-actions')).not.toBeNull();
+  });
 });
