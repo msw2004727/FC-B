@@ -248,6 +248,8 @@ export function StaffAssignScreen(props: {
   /** 角色卡下方一句工作說明（站長 12-03：裁判要好找）；有給才畫成兩張卡，沒給維持原本的單選列。 */
   scorerDesc?: string;
   refereeDesc?: string;
+  /** 角色卡下方一行：兩種角色權限相同（functions-cp／Rules 的 assignedData 對 scorer、referee 一視同仁）。 */
+  roleNote?: string;
   personLabel?: string;
   saveLabel?: string;
   saving?: boolean;
@@ -325,6 +327,7 @@ export function StaffAssignScreen(props: {
                   <span>{desc}</span>
                 </label>
               ))}
+              {props.roleNote ? <p class="cps-cap s4b-roles__note">{props.roleNote}</p> : null}
             </fieldset>
           ) : null}
           {days.map((group) => (

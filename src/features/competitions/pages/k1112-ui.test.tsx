@@ -244,10 +244,8 @@ describe('邀請表單（K11）', () => {
     const firstBox = view.container.querySelector('input[type="checkbox"]');
     expect(fieldset && firstBox ? fieldset.compareDocumentPosition(firstBox) & Node.DOCUMENT_POSITION_FOLLOWING : 0).toBeTruthy();
     const cards = [...(fieldset?.querySelectorAll('.s4b-role') ?? [])].map((el) => el.textContent);
-    expect(cards).toEqual([
-      '記分員在指定的場次記錄比分與比賽事件',
-      '裁判在指定的場次執法；系統權限與記分員相同，也能記分',
-    ]);
+    expect(cards).toEqual(['記分員在指定場次記錄比分', '裁判執法並記錄比分']);
+    expect(fieldset?.querySelector('.s4b-roles__note')?.textContent).toBe('兩者系統權限相同，只差名單上的稱呼');
     expect(fieldset?.querySelector('.s4b-role--on')?.textContent).toContain('記分員');
     fireEvent.click(screen.getByRole('radio', { name: /^裁判/ }));
     await waitFor(() => expect(fieldset?.querySelector('.s4b-role--on')?.textContent).toContain('裁判'));

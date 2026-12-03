@@ -239,6 +239,7 @@ function StaffAssignView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
       refereeLabel={ct('roleReferee')}
       scorerDesc={ct('roleScorerDesc')}
       refereeDesc={ct('roleRefereeDesc')}
+      roleNote={ct('roleSameNote')}
       saveLabel={ct('staffSave')}
       saving={saving}
       error={error}

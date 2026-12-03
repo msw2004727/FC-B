@@ -519,7 +519,7 @@ describe('指派頁與我的場次', () => {
     const fieldset = view.container.querySelector('fieldset.s4b-roles') as HTMLElement;
     expect(fieldset.querySelector('legend')?.textContent).toBe('要指派哪種人員');
     expect(select.compareDocumentPosition(fieldset) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(fieldset.textContent).toContain('系統權限與記分員相同，也能記分');
+    expect(fieldset.textContent).toContain('兩者系統權限相同，只差名單上的稱呼');
     expect(view.container.querySelector('.cps-top h1')?.textContent).toBe('指派');
   });
 

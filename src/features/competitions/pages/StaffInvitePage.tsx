@@ -212,6 +212,7 @@ function StaffInviteView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
       refereeLabel={ct('roleReferee')}
       scorerDesc={ct('roleScorerDesc')}
       refereeDesc={ct('roleRefereeDesc')}
+      roleNote={ct('roleSameNote')}
       saveLabel={ct('inviteCreate')}
       saving={saving}
       error={error}
