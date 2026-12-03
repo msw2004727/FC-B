@@ -44,11 +44,15 @@ import {
   cpParticipantReport,
   cpHostCreateInvite,
   cpHostRevokeInvite,
+  cpHostAddCoHosts,
+  cpHostLeaveCoHost,
   cpParticipantAcceptInvite,
   cpParticipantRequestMyDataRemoval,
   cpHostModerate,
   cpHostReviewReport,
   type CpAcceptInviteResult,
+  type CpAddCoHostsResult,
+  type CpLeaveCoHostResult,
   type CpCreateInviteResult,
   type CpDataRemovalResult,
   type CpDeleteResult,
@@ -177,6 +181,10 @@ export interface CpActions {
     expiresAt?: number;
   }): Promise<CpCreateInviteResult>;
   revokeInvite(input: { cid: string; ivId: string }): Promise<unknown>;
+  /** 主辦直接把會員加為共同主辦（1～5 位）。 */
+  addCoHosts(input: { cid: string; uids: readonly string[] }): Promise<CpAddCoHostsResult>;
+  /** 共同主辦本人退出。 */
+  leaveCoHost(input: { cid: string }): Promise<CpLeaveCoHostResult>;
   acceptInvite(input: { cid: string; ivId: string; code: string }): Promise<CpAcceptInviteResult>;
   moderate(input: CpModerateInput): Promise<unknown>;
   reviewReport(input: { cid: string; reportId: string; status: CpReviewStatus }): Promise<unknown>;
@@ -231,6 +239,8 @@ export const liveCpActions: CpActions = {
   removeStaff: cpHostRemoveStaff,
   createInvite: cpHostCreateInvite,
   revokeInvite: cpHostRevokeInvite,
+  addCoHosts: cpHostAddCoHosts,
+  leaveCoHost: cpHostLeaveCoHost,
   acceptInvite: cpParticipantAcceptInvite,
   moderate: cpHostModerate,
   reviewReport: cpHostReviewReport,

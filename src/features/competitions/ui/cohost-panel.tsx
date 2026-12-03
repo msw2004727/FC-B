@@ -1,0 +1,288 @@
+import type { JSX } from 'preact';
+import { useState } from 'preact/hooks';
+import { Button } from '@/ui/Button';
+import { Chip } from '@/ui/Chip';
+import { Input } from '@/ui/Input';
+import { Modal } from '@/ui/Modal';
+import type { CompetitionsT } from '../i18n';
+import { COHOST_MAX, type CoHostItem } from '../data/cohost';
+import { errorOf, reasonText } from './feedback';
+import { TrashIcon } from './shell';
+import { useCoHostPicker, type PickedUser } from './use-cohost-picker';
+
+export interface CoHostAddResult { added: number; already: number; coHostCount: number }
+
+export interface CoHostPanelProps {
+  mode: 'staff' | 'create';
+  ct: CompetitionsT;
+  coHosts: readonly CoHostItem[];
+  /** 主辦：每列垃圾桶、搜尋、委託鈕。 */
+  canManage: boolean;
+  /** 本人是共同主辦：自己那列出現「退出」鈕。 */
+  canLeave: boolean;
+  excludeUids: readonly string[];
+  onAdd(uids: string[]): Promise<CoHostAddResult>;
+  /** 委託成功後通知父層（staff 模式重讀名單；create 模式把 picked 加進本地清單）。 */
+  onAdded?(picked: readonly PickedUser[], result: CoHostAddResult): void;
+  onRemove?(uid: string): Promise<void>;
+  onLeave?(): Promise<void>;
+}
+
+type Dialog =
+  | { kind: 'add' }
+  | { kind: 'remove'; uid: string; name: string }
+  | { kind: 'leave' }
+  | null;
+
+export function CoHostPanel(props: CoHostPanelProps): JSX.Element {
+  const { ct, coHosts, canManage, canLeave, excludeUids } = props;
+  const picker = useCoHostPicker({
+    enabled: canManage,
+    excludeUids,
+    existingCount: coHosts.length,
+  });
+  const [dialog, setDialog] = useState<Dialog>(null);
+  const [busy, setBusy] = useState(false);
+  const [errorText, setErrorText] = useState<string | undefined>(undefined);
+  const [done, setDone] = useState<number | null>(null);
+
+  const openAdd = (): void => {
+    if (picker.picked.length === 0 || busy) return;
+    setErrorText(undefined);
+    setDone(null);
+    setDialog({ kind: 'add' });
+  };
+  const openRemove = (uid: string, name: string): void => {
+    setErrorText(undefined);
+    setDone(null);
+    setDialog({ kind: 'remove', uid, name });
+  };
+  const openLeave = (): void => {
+    setErrorText(undefined);
+    setDone(null);
+    setDialog({ kind: 'leave' });
+  };
+  const close = (): void => {
+    if (busy) return;
+    setDialog(null);
+    setErrorText(undefined);
+  };
+
+  const confirmAdd = async (): Promise<void> => {
+    const snapshot = [...picker.picked];
+    if (snapshot.length === 0) return;
+    setBusy(true);
+    setErrorText(undefined);
+    try {
+      const result = await props.onAdd(snapshot.map(p => p.uid));
+      setDone(result.added);
+      props.onAdded?.(snapshot, result);
+      picker.reset();
+      setDialog(null);
+    } catch (err) {
+      const e = errorOf(err);
+      setErrorText(reasonText(ct, e.reason, e.params));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const confirmRemove = async (uid: string): Promise<void> => {
+    if (!props.onRemove) return;
+    setBusy(true);
+    setErrorText(undefined);
+    try {
+      await props.onRemove(uid);
+      setDialog(null);
+    } catch (err) {
+      const e = errorOf(err);
+      setErrorText(reasonText(ct, e.reason, e.params));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const confirmLeave = async (): Promise<void> => {
+    if (!props.onLeave) return;
+    setBusy(true);
+    setErrorText(undefined);
+    try {
+      await props.onLeave();
+      setDialog(null);
+    } catch (err) {
+      const e = errorOf(err);
+      setErrorText(reasonText(ct, e.reason, e.params));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const suggestReady = picker.dirState === 'ready';
+  const hasQuery = picker.query.trim().length > 0;
+  const showFull = canManage && picker.remaining === 0 && picker.picked.length === 0;
+
+  return (
+    <section class="cpco" aria-label={ct('cohostTitle')}>
+      <h2 class="cpco-h">
+        <span>{ct('cohostTitle')}</span>
+        <span class="cpco-n">{coHosts.length}/{COHOST_MAX}</span>
+      </h2>
+
+      {coHosts.length > 0 ? (
+        <ul class="cpco-list">
+          {coHosts.map(item => (
+            <li class="cpco-li" key={item.uid}>
+              <span class="cpco-name">{item.name}</span>
+              {canManage && !item.self ? (
+                <button
+                  type="button"
+                  class="cps-iconbtn cps-iconbtn--flat"
+                  aria-label={ct('cohostRemoveAria', { name: item.name })}
+                  onClick={() => openRemove(item.uid, item.name)}
+                >
+                  <TrashIcon />
+                </button>
+              ) : null}
+              {canLeave && item.self ? (
+                <Button variant="secondary" size="sm" onClick={openLeave}>{ct('cohostLeave')}</Button>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      ) : props.mode === 'staff' ? (
+        <p class="cps-cap">{ct('cohostEmpty')}</p>
+      ) : null}
+
+      {canManage ? (
+        <>
+          {picker.remaining > 0 ? (
+            <>
+              <Input
+                type="search"
+                label={ct('cohostSearchLabel')}
+                placeholder={ct('cohostSearch')}
+                value={picker.query}
+                onValueChange={picker.setQuery}
+              />
+              {picker.dirState === 'loading' ? (
+                <p class="cps-cap" role="status">{ct('cohostLoading')}</p>
+              ) : null}
+              {picker.dirState === 'failed' ? (
+                <p class="cps-warn" role="alert">{ct('cohostLoadFailed')}</p>
+              ) : null}
+              {hasQuery && picker.suggestions.length === 0 && suggestReady ? (
+                <p class="cps-cap">{ct('cohostNoMatch')}</p>
+              ) : null}
+              {picker.suggestions.length > 0 ? (
+                <ul class="cpco-drop" role="listbox" aria-label={ct('cohostSearchLabel')}>
+                  {picker.suggestions.map(user => (
+                    <li role="option" aria-selected="false" key={user.uid}>
+                      <button
+                        type="button"
+                        class="cpco-opt"
+                        disabled={picker.verifying}
+                        onClick={() => { void picker.pick(user.uid); }}
+                      >
+                        {user.name}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              {picker.verifyFailed ? (
+                <p class="cps-warn" role="alert">{ct('cohostVerifyFailed')}</p>
+              ) : null}
+            </>
+          ) : showFull ? (
+            <p class="cps-cap">{ct('cohostFull', { max: COHOST_MAX })}</p>
+          ) : null}
+
+          {picker.picked.length > 0 ? (
+            <div class="cps-chips">
+              {picker.picked.map(p => (
+                <Chip
+                  key={p.uid}
+                  label={p.name}
+                  variant="soft"
+                  size="sm"
+                  onRemove={() => picker.unpick(p.uid)}
+                />
+              ))}
+            </div>
+          ) : null}
+
+          {showFull ? null : (
+            <Button
+              variant="primary"
+              disabled={picker.picked.length === 0 || busy}
+              onClick={openAdd}
+            >
+              {ct('cohostSubmit', { n: picker.picked.length })}
+            </Button>
+          )}
+
+          {done !== null ? (
+            <p class="cps-cap" role="status">{ct('cohostDone', { n: done })}</p>
+          ) : null}
+        </>
+      ) : null}
+
+      {dialog?.kind === 'add' ? (
+        <Modal
+          open
+          class="d2-panel"
+          title={ct('cohostConfirmTitle')}
+          busy={busy}
+          error={errorText}
+          onClose={close}
+          footer={(
+            <div class="cps-footer">
+              <Button variant="secondary" disabled={busy} onClick={close}>{ct('cancel')}</Button>
+              <Button variant="primary" loading={busy} disabled={busy} onClick={confirmAdd}>{ct('cohostConfirm')}</Button>
+            </div>
+          )}
+        >
+          <p class="cp3-modal-p">{ct('cohostConfirmBody', { names: picker.picked.map(p => p.name).join('、') })}</p>
+        </Modal>
+      ) : null}
+
+      {dialog?.kind === 'remove' ? (
+        <Modal
+          open
+          class="d2-panel"
+          title={ct('cohostRemoveTitle')}
+          busy={busy}
+          error={errorText}
+          onClose={close}
+          footer={(
+            <div class="cps-footer">
+              <Button variant="secondary" disabled={busy} onClick={close}>{ct('cancel')}</Button>
+              <Button variant="danger" loading={busy} disabled={busy} onClick={() => confirmRemove(dialog.uid)}>{ct('remove')}</Button>
+            </div>
+          )}
+        >
+          <p class="cp3-modal-p">{ct('cohostRemoveBody')}</p>
+        </Modal>
+      ) : null}
+
+      {dialog?.kind === 'leave' ? (
+        <Modal
+          open
+          class="d2-panel"
+          title={ct('cohostLeaveTitle')}
+          busy={busy}
+          error={errorText}
+          onClose={close}
+          footer={(
+            <div class="cps-footer">
+              <Button variant="secondary" disabled={busy} onClick={close}>{ct('cancel')}</Button>
+              <Button variant="danger" loading={busy} disabled={busy} onClick={confirmLeave}>{ct('cohostLeaveConfirm')}</Button>
+            </div>
+          )}
+        >
+          <p class="cp3-modal-p">{ct('cohostLeaveBody')}</p>
+        </Modal>
+      ) : null}
+    </section>
+  );
+}

@@ -596,6 +596,17 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 .cps-actions--col { flex-direction: column; }
 .cps-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .cps-chips .ui-chip, .cps-chips button { white-space: nowrap; }
+/*cohost*/
+.cpco{margin:var(--space-4) 0}
+.cpco-h{display:flex;font-size:15px;font-weight:700}
+.cpco-n{margin-left:auto;font-size:13px;color:var(--d2-text-2)}
+.cpco-list,.cpco-drop{list-style:none;margin:0;padding:0}
+.cpco-li{display:flex;align-items:center;gap:var(--space-2);min-height:44px}
+.cpco-li+.cpco-li{border-top:1px solid var(--d2-line)}
+.cpco-name,.cpco-opt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cpco-name{flex:1;min-width:0}
+.cpco-drop{padding:4px 0;background:var(--d2-field-bg);border-radius:12px}
+.cpco-opt{width:100%;min-height:44px;text-align:left;border:0;background:none;color:var(--d2-text);padding:0 12px}
 .cps-label { display: block; margin-bottom: var(--space-2); white-space: nowrap; }
 
 .cps-rows { margin: 0; padding: 0; }

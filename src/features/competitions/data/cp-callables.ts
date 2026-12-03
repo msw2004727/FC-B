@@ -719,6 +719,18 @@ export function cpHostRevokeInvite(input: { cid: string; ivId: string }): Promis
   return callAction('cpHost', payload('revokeInvite', { cid: input.cid, ivId: input.ivId }));
 }
 
+export interface CpAddCoHostsResult { cid: string; added: number; already: number; coHostCount: number }
+/** 主辦直接把會員加為共同主辦（1～5 位，伺服器 staff-host.ts addCoHosts）。 */
+export function cpHostAddCoHosts(input: { cid: string; uids: readonly string[] }): Promise<CpAddCoHostsResult> {
+  return callAction('cpHost', payload('addCoHosts', { cid: input.cid, uids: input.uids }));
+}
+
+export interface CpLeaveCoHostResult { cid: string; roles: string[]; deleted: boolean; revokedInviteIds: string[] }
+/** 共同主辦本人退出（伺服器 leaveCoHost）。 */
+export function cpHostLeaveCoHost(input: { cid: string }): Promise<CpLeaveCoHostResult> {
+  return callAction('cpHost', payload('leaveCoHost', { cid: input.cid }));
+}
+
 export interface CpAcceptInviteResult {
   cid: string;
   roles: string[];
