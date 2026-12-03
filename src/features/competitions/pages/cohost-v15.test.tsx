@@ -11,7 +11,7 @@ import { CpCallError } from '../data/cp-callables';
 import { CpEnvProvider, type CpInjectedEnv } from '../env';
 import { loadCompetitionsDict } from '../i18n';
 import { createFakeCpRepo } from '../testing/fake-cp-repo';
-import { NOW, coHostActor, editBundle, hostActor, idleActions, screenEnv } from '../testing/screen-fixtures';
+import { NOW, clubRepActor, coHostActor, editBundle, hostActor, idleActions, screenEnv } from '../testing/screen-fixtures';
 import NewCompetitionPage from './NewCompetitionPage';
 
 vi.mock('@/features/events/data/user-directory', () => ({
@@ -125,9 +125,10 @@ describe('建立表單的協辦人欄', () => {
     expect(document.querySelector('.cps-success section.cpco')).toBeNull();
   });
 
-  it('委託失敗：賽事照樣建立，成功頁提示誰沒加入與原因；按重試再送一次，成功後提示消失', async () => {
+  it('委託失敗（暫時性：伺服器沒帶原因）：賽事照樣建立，成功頁提示並給「重試委託」；重試成功後提示消失', async () => {
     const addCoHosts = vi.fn<CpActions['addCoHosts']>()
-      .mockRejectedValueOnce(new CpCallError('USER_NOT_FOUND', { n: 1 }))
+      // 網路、unavailable、internal、逾時都沒有 details.reason，toCpCallError 轉成 UNKNOWN
+      .mockRejectedValueOnce(Object.assign(new Error('network'), { code: 'functions/unavailable' }))
       .mockResolvedValueOnce({ cid: 'cup', added: 1, already: 0, coHostCount: 1 });
     const view = draw(screenEnv('wizard-3', { ...idleActions(), addCoHosts }));
     await screen.findByRole('button', { name: '建立賽事' });
@@ -140,12 +141,31 @@ describe('建立表單的協辦人欄', () => {
       return node as Element;
     });
     expect(fail.textContent ?? '').toContain('賽事已建立，但 新朋友 還沒加入協辦人。');
-    expect(fail.textContent ?? '').toContain('這位會員暫時無法加入');
+    expect(screen.queryByRole('button', { name: '到人員頁處理' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '重試委託' }));
     await waitFor(() => expect(addCoHosts).toHaveBeenCalledTimes(2));
     expect(addCoHosts.mock.calls[1]?.[0]).toEqual({ cid: 'cup', uids: ['uid_new'] });
     await waitFor(() => expect(view.container.querySelector('[data-cohost-fail]')).toBeNull());
     expect(view.container.querySelector('[data-cohost-result] .cpco-li')?.textContent ?? '').toContain('新朋友');
+  });
+
+  it('委託失敗（伺服器明確拒絕，例如 COHOST_IS_HOST）：不給重試，顯示原因與「到人員頁處理」，按了到人員頁（Opus 審 P2-2）', async () => {
+    const addCoHosts = vi.fn<CpActions['addCoHosts']>().mockRejectedValue(new CpCallError('COHOST_IS_HOST', { n: 1 }));
+    const view = draw(screenEnv('wizard-3', { ...idleActions(), addCoHosts }));
+    await screen.findByRole('button', { name: '建立賽事' });
+    const field = await fieldOnStep1(view);
+    await pickNewFriend(field);
+    await createFromStep1();
+    const fail = await waitFor(() => {
+      const node = view.container.querySelector('[data-cohost-fail]');
+      expect(node).not.toBeNull();
+      return node as Element;
+    });
+    expect(fail.textContent ?? '').toContain('選的會員裡有人已經是主辦');
+    expect(screen.queryByRole('button', { name: '重試委託' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '到人員頁處理' }));
+    await waitFor(() => expect(location.pathname).toBe('/competitions/cup/staff'));
+    expect(addCoHosts).toHaveBeenCalledTimes(1);
   });
 
   it('選了協辦人但還沒建立就取消：要先經過放棄確認', async () => {
@@ -207,6 +227,71 @@ describe('編輯賽事頁：協辦人區與回賽事首頁', () => {
     });
     expect(panel.querySelector('input')).toBeNull();
     expect(panel.textContent ?? '').toContain('退出');
+  });
+
+  it('listStaff 讀取失敗：顯示讀取失敗與重試，不當成空名單（不出現搜尋框與「還沒有協辦人」）；重試成功後恢復（Opus 審 P2-1）', async () => {
+    const env = editEnv();
+    const repo = env.repo as ReturnType<typeof createFakeCpRepo>;
+    const original = repo.listStaff.bind(repo);
+    let fail = true;
+    repo.listStaff = async (cid: string) => {
+      if (fail) throw new Error('offline');
+      return original(cid);
+    };
+    const view = draw(env);
+    const box = await waitFor(() => {
+      const node = view.container.querySelector('[data-cohost-load-failed]');
+      expect(node).not.toBeNull();
+      return node as Element;
+    });
+    expect(box.textContent ?? '').toContain('讀取失敗');
+    expect(box.textContent ?? '').not.toContain('還沒有協辦人');
+    expect(box.querySelector('input')).toBeNull();
+    fail = false;
+    fireEvent.click(screen.getByRole('button', { name: '重試' }));
+    await waitFor(() => expect(view.container.querySelector('section.cpco input')).not.toBeNull());
+    expect(view.container.querySelector('[data-cohost-load-failed]')).toBeNull();
+  });
+
+  it('俱樂部賽事：目前代表（沒有主辦 staff）可委託與移除；staff 上的 host 在俱樂部賽事不算主辦', async () => {
+    const b = editBundle();
+    const club = { ...b.competition!, hostType: 'club' as const, hostTeamId: 'club_host' };
+    const repo = createFakeCpRepo({
+      competitions: [club],
+      assignments: { [CID]: [{ uid: 'uid_co', roles: ['coHost'], matchIds: [], expiresAt: null, memberNo: 2 }] },
+    });
+    const view = draw({ actor: clubRepActor, repo, actions: idleActions(), now: NOW, bundle: { ...b, competition: club, staff: null } });
+    const panel = await waitFor(() => {
+      const node = view.container.querySelector('section.cpco');
+      expect(node).not.toBeNull();
+      return node as Element;
+    });
+    expect(panel.querySelector('input')).not.toBeNull();
+    expect(panel.querySelector('button[aria-label^="移除協辦人"]')).not.toBeNull();
+  });
+
+  it('協辦本人退出後以取代方式回詳情頁（返回不會回到已不能編輯的編輯頁，Opus 審 P3-2）', async () => {
+    const leaveCoHost = vi.fn<CpActions['leaveCoHost']>(async ({ cid }) => ({ cid, roles: [], deleted: true, revokedInviteIds: [] }));
+    const env = { ...editEnv(coHostActor, ['coHost']), actions: { ...idleActions(), leaveCoHost } };
+    const view = draw(env);
+    const panel = await waitFor(() => {
+      const node = view.container.querySelector('section.cpco');
+      expect(node).not.toBeNull();
+      return node as Element;
+    });
+    fireEvent.click([...panel.querySelectorAll('button')].find((b) => (b.textContent ?? '').trim() === '退出') as HTMLButtonElement);
+    await flush();
+    const buttons = [...document.querySelectorAll('[role="dialog"] button')];
+    const replace = vi.spyOn(history, 'replaceState');
+    const push = vi.spyOn(history, 'pushState');
+    fireEvent.click(buttons[buttons.length - 1] as HTMLButtonElement);
+    await waitFor(() => expect(location.pathname).toBe(DETAIL));
+    expect(leaveCoHost).toHaveBeenCalledWith({ cid: CID });
+    // 用 replaceState 換成詳情頁，沒有 push 詳情頁
+    expect(replace.mock.calls.some((c) => String(c[2]).endsWith(DETAIL))).toBe(true);
+    expect(push.mock.calls.some((c) => String(c[2]).endsWith(DETAIL))).toBe(false);
+    replace.mockRestore();
+    push.mockRestore();
   });
 
   it('上方有回賽事首頁鈕；沒改直接回 /competitions/:cid', async () => {

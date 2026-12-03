@@ -5,6 +5,7 @@
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { useLocation } from 'preact-iso';
+import { Button } from '@/ui/Button';
 import { isCpAdmin } from '../access';
 import { canManageCoHosts, coHostList, pickerExclude } from '../data/cohost';
 import { compareStaffOrder, staffDisplayNames, viewerKind } from '../data/staff-assign';
@@ -26,6 +27,8 @@ export function EditCoHosts({ env, ct, cid, competition, staffRoles }: {
   const { route } = useLocation();
   const uid = env.actor.uid;
   const [list, setList] = useState<StaffAssignment[] | null>(null);
+  // 讀取失敗另記，不能當成空名單（Opus 審 P2-1：否則畫面寫「還沒有協辦人」、上限照 0 算、排除清單只剩自己）
+  const [failed, setFailed] = useState(false);
   const [tick, setTick] = useState(0);
 
   useEffect(() => {
@@ -33,16 +36,32 @@ export function EditCoHosts({ env, ct, cid, competition, staffRoles }: {
     void (async () => {
       try {
         const rows = await env.repo.listStaff(cid);
-        if (alive) setList(rows);
+        if (!alive) return;
+        setList(rows);
+        setFailed(false);
       } catch {
-        // 讀不到名單就不畫協辦人區（編輯表單照常可用）；人員頁仍可管理
-        if (alive) setList([]);
+        // 讀不到（含委託／移除後重讀失敗）：清掉舊名單、顯示讀取失敗與重試，編輯表單照常可用
+        if (!alive) return;
+        setList(null);
+        setFailed(true);
       }
     })();
     return () => { alive = false; };
   }, [cid, env.repo, tick]);
 
-  if (!uid || !list) return null;
+  if (!uid) return null;
+  if (failed) {
+    return (
+      <section class="cps-card cpco" aria-label={ct('cohostTitle')} data-cohost-load-failed="">
+        <h2 class="cpco-h"><span>{ct('cohostTitle')}</span></h2>
+        <p class="cps-warn" role="alert">{ct('loadFailed')}</p>
+        <div class="cps-actions">
+          <Button variant="secondary" onClick={() => { setFailed(false); setTick((n) => n + 1); }}>{ct('retry')}</Button>
+        </div>
+      </section>
+    );
+  }
+  if (!list) return null;
   const isAdmin = isCpAdmin(env.actor.role);
   const repClubIds = representativeClubs(env.actor).map((club) => club.id);
   const clubRep = competition.hostType === 'club' && isPrimaryHostView({
@@ -79,7 +98,8 @@ export function EditCoHosts({ env, ct, cid, competition, staffRoles }: {
       }}
       onLeave={async () => {
         await env.actions.leaveCoHost({ cid });
-        route(`/competitions/${cid}`);
+        // 取代這筆紀錄：退出後已不能編輯，按返回不該回到編輯頁（Opus 審 P3-2）
+        route(`/competitions/${cid}`, true);
       }}
     />
   );

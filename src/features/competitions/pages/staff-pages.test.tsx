@@ -523,6 +523,35 @@ describe('指派頁與我的場次', () => {
     expect(view.container.querySelector('.cps-top h1')?.textContent).toBe('指派');
   });
 
+  it('指派頁點「裁判」卡後儲存，送出 roles referee（審查建議）', async () => {
+    const repo = staffRepo();
+    const assignStaff = vi.fn<CpActions['assignStaff']>(async () => ({}));
+    const previous = `${window.location.pathname}${window.location.search}`;
+    draw({
+      actor: hostActor,
+      repo,
+      actions: { ...idleActions(), assignStaff },
+      route: { cid: 'cup', uid: 'uid_a' },
+    }, <StaffAssignPage />);
+    const select = await screen.findByLabelText('人員') as HTMLSelectElement;
+    await waitFor(() => expect(select.value).toBe('uid_a'));
+    await waitFor(() => {
+      const box = screen.getByRole('checkbox', { name: /09:00/ }) as HTMLInputElement;
+      expect(box.checked).toBe(true);
+    });
+    fireEvent.click(screen.getByRole('radio', { name: /^裁判/ }));
+    await waitFor(() => expect((screen.getByRole('radio', { name: /^裁判/ }) as HTMLInputElement).checked).toBe(true));
+    fireEvent.click(screen.getByRole('button', { name: '儲存' }));
+    await waitFor(() => expect(assignStaff).toHaveBeenCalledWith({
+      cid: 'cup',
+      uid: 'uid_a',
+      roles: ['referee'],
+      matchIds: ['mt_1'],
+    }));
+    await waitFor(() => expect(window.location.pathname).toBe('/competitions/cup/staff'));
+    window.history.pushState(null, '', previous || '/');
+  });
+
   it('指派沿用既有場次、預勾已指派的場，送出單一角色', async () => {
     const repo = staffRepo();
     const assignStaff = vi.fn<CpActions['assignStaff']>(async () => ({}));

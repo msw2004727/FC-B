@@ -527,6 +527,14 @@ function WizardView({ env, edit }: { env: CpInjectedEnv; edit?: EditSource }): J
     }
   }
 
+  /**
+   * 重試只給暫時性失敗（Opus 審 P2-2）：伺服器沒帶原因（網路、unavailable、internal、逾時都會落到 UNKNOWN）或主庫暫時讀不到。
+   * 伺服器明確拒絕的（例如 COHOST_IS_HOST、USER_NOT_FOUND、COHOST_ADD_RATE）重送一樣會失敗，改給「到人員頁處理」。
+   */
+  function coHostRetryable(reason: string): boolean {
+    return reason === 'UNKNOWN' || reason === 'MAIN_DB_UNAVAILABLE';
+  }
+
   async function retryCoHosts(): Promise<void> {
     if (!coHostFail || !cid || coHostRetrying) return;
     setCoHostRetrying(true);
@@ -654,7 +662,11 @@ function WizardView({ env, edit }: { env: CpInjectedEnv; edit?: EditSource }): J
                 {ct('cohostCreateFailed', { names: coHostFail.picked.map((p) => p.name).join('、') })}
                 {reasonText(ct, coHostFail.reason, coHostFail.params)}
               </p>
-              <Button variant="secondary" loading={coHostRetrying} disabled={coHostRetrying} onClick={() => { void retryCoHosts(); }}>{ct('cohostRetry')}</Button>
+              {coHostRetryable(coHostFail.reason) ? (
+                <Button variant="secondary" loading={coHostRetrying} disabled={coHostRetrying} onClick={() => { void retryCoHosts(); }}>{ct('cohostRetry')}</Button>
+              ) : (
+                <Button variant="secondary" onClick={() => route(`/competitions/${cid}/staff`)}>{ct('cohostGoStaff')}</Button>
+              )}
             </div>
           ) : null}
           {/* 成功頁只顯示結果（站長 12-03 第 2 輪定案）：列出已委託的人；要再加人或移除到「人員」頁或編輯頁 */}

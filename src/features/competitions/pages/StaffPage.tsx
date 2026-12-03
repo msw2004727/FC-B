@@ -264,7 +264,7 @@ function StaffView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Eleme
             if (gone.length) setInvites((prev) => prev.filter((row) => !gone.includes(row.id)));
             await reload();
           }}
-          onLeave={async () => { await env.actions.leaveCoHost({ cid }); route(`/competitions/${cid}`); }}
+          onLeave={async () => { await env.actions.leaveCoHost({ cid }); route(`/competitions/${cid}`, true); }}
         />
       ) : null}
       onBack={back}
