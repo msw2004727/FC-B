@@ -86,7 +86,8 @@ function AddView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId: st
   const competition = bundle?.competition ?? null;
   const now = env.now ?? Date.now();
   const basis = competition?.ageBasisAt ?? competition?.firstMatchAt ?? now;
-  const ageLimited = division?.minAge != null || division?.maxAge != null;
+  // 讀不到組別時當成有年齡限制（生日必填），與後端一致（Opus 審 P2）
+  const ageLimited = !division || division.minAge != null || division.maxAge != null;
   const noBirthday = birthday.trim() === '';
   const ageFlag = noBirthday ? null : isMinorAt(birthday, basis);
   const minor = ageFlag === true;
