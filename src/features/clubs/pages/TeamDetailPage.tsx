@@ -101,7 +101,7 @@ function fetchTeamEvents(uid: string | null, reuseActiveIfFresh: boolean): Promi
 }
 
 /**
- * C1 頁籤：戰績沒有資料、動態沒有貼文就不出頁籤；頁籤不帶數字徽章。
+ * C1 頁籤：戰績沒有資料就不出頁籤；頁籤不帶數字徽章。「動態」頁籤站長 12-03 定案新站不出。
  * 課程（K1）：課程開關 COURSES_ENABLED 打開（K3 驗收前關閉）才出，條件照 A（自建俱樂部不開放、教學標籤＋區塊可見）。
  */
 function getTabsForTeam(team: TeamDoc, totalGames: number): V2TabDef[] {
@@ -125,9 +125,7 @@ function getTabsForTeam(team: TeamDoc, totalGames: number): V2TabDef[] {
   ) {
     tabs.push({ key: 'record', label: '戰績' });
   }
-  if (Array.isArray(team['feed']) && team['feed'].length > 0) {
-    tabs.push({ key: 'feed', label: '動態' });
-  }
+  // 站長 12-03：新站拿掉「動態」頁籤（舊站俱樂部貼文），資料不刪；動態面板因此不會再顯示。
   return tabs;
 }
 

@@ -761,7 +761,7 @@ describe('TeamDetailPage (Legacy V2)', () => {
   });
 
   // 測試同步更新（C1）：課程頁籤先隱藏（課程上線後再開），不再出現「請先使用舊版」。
-  it('switches tabs and respects section visibility including courses, record and feed', async () => {
+  it('switches tabs and respects section visibility including courses and record; feed tab removed', async () => {
     vi.mocked(loadTeam).mockResolvedValue({
       ...team,
       teachingEnabled: true,
@@ -776,7 +776,6 @@ describe('TeamDetailPage (Legacy V2)', () => {
       '活動',
       '成員',
       '戰績',
-      '動態',
     ]);
     expect(container.querySelector('.td-v2-panel-courses')).toBeNull();
     expect(screen.queryByText('此功能尚未開放，請先使用舊版')).toBeNull();
@@ -785,9 +784,9 @@ describe('TeamDetailPage (Legacy V2)', () => {
     expect(container.querySelector('.td-v2-panel-record.active')).toBeTruthy();
     expect(screen.getAllByText('60%').length).toBeGreaterThan(0);
 
-    fireEvent.click(screen.getByRole('tab', { name: '動態' }));
-    expect(container.querySelector('.td-v2-panel-feed.active')).toBeTruthy();
-    expect(screen.getByText('本週正常團練')).toBeTruthy();
+    // 站長 12-03：新站拿掉「動態」頁籤，有舊貼文也不出、內容不顯示。
+    expect(screen.queryByRole('tab', { name: '動態' })).toBeNull();
+    expect(screen.queryByText('本週正常團練')).toBeNull();
   });
 
   // K1：課程開關（education/flags COURSES_ENABLED）關閉時一般用戶看不到；打開時教學俱樂部才出「課程」頁籤並按需載入。
