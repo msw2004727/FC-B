@@ -34,6 +34,7 @@ import { ShareCompetitionButton } from '../ui/share-button';
 import { EntryTitle } from '../ui/entry-name';
 import { useCoachManager } from '../coach-manage';
 import { liveEntryUnits } from '../data/entry-units';
+import { jerseyText } from '../data/jersey';
 
 /** 我在這場賽事的名單列 id。讀不到（沒登入、沒文件、讀取失敗）就當空：只是不顯示退出鍵，名單照常顯示。 */
 async function loadMyPlIds(env: CpInjectedEnv, cid: string): Promise<string[]> {
@@ -62,7 +63,15 @@ async function loadRoster(env: CpInjectedEnv, cid: string, enId: string): Promis
 
 /** 照背號排，同號再比 id（與記分頁選人同一套；live/ 不能動，這裡另寫一份）。 */
 function byNumber(a: RosterPublicDoc, b: RosterPublicDoc): number {
-  return a.number - b.number || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  const an = a.number;
+  const bn = b.number;
+  if (an == null || bn == null) {
+    if (an != null) return -1;
+    if (bn != null) return 1;
+  } else if (an !== bn) {
+    return an - bn;
+  }
+  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
 
 /** 報隊狀態的字。新外觀卡 3-2：四種都是中性標籤（3.0.5），不再分色。 */
@@ -113,7 +122,7 @@ function PlayerRow({
   });
   return (
     <li class="cps-li cps-player" data-roster-row>
-      <span class="cps-num">{player.number}</span>
+      <span class="cps-num">{jerseyText(player.number)}</span>
       {/* 顧問 §3.471 X-02：20 字暱稱把這列撐出卡片。只在名單頁暱稱加 --fit：可縮、超過省略（單行列）。 */}
       {/* 外層沿用 --fit 讓位與省略；標籤放裡面，身分顏色才不會被 .cps-player__name 的字色蓋掉。 */}
       <span class="cps-player__name cps-player__name--fit"><RosterNameTags row={player} /></span>

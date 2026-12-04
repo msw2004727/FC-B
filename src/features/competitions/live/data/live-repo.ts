@@ -23,6 +23,7 @@ import {
   type QueryDocumentSnapshot,
 } from 'firebase/firestore';
 import type { RosterPublicDoc } from '../../data/types';
+import { rosterNumberOf } from '../../data/jersey';
 import { applyPlanLocal } from './batch';
 import type {
   BatchPlan,
@@ -189,8 +190,8 @@ export function parseRoster(id: string, data: DocumentData | undefined): RosterP
   if (!raw) return null;
   const enId = str(raw.enId);
   const displayName = typeof raw.displayName === 'string' ? raw.displayName : null;
-  const number = typeof raw.number === 'number' ? raw.number : null;
-  if (!enId || displayName == null || number == null) return null;
+  const number = rosterNumberOf(raw.number);
+  if (!enId || displayName == null) return null;
   const position = raw.position === 'GK' || raw.position === 'DF' || raw.position === 'MF' || raw.position === 'FW' || raw.position === 'custom'
     ? raw.position
     : null;

@@ -64,7 +64,7 @@ describe('換人入口', () => {
     const onSub = vi.fn(() => true);
     pad(S4_SCENE_LIVE, { onSub });
     const home = S4_SCENE_LIVE.homeRoster;
-    const [out, into] = [...home].sort((a, b) => a.number - b.number);
+    const [out, into] = [...home].sort((a, b) => (a.number ?? 0) - (b.number ?? 0));
     if (!out || !into) throw new Error('fixture 名單至少要兩人');
     openMenu();
     fireEvent.click(button('換人'));
@@ -88,7 +88,7 @@ describe('換人入口', () => {
   it('確認框開著時被接手（記分停用）：流程收掉，恢復後不會重開', () => {
     const onSub = vi.fn(() => true);
     const view = pad(S4_SCENE_LIVE, { onSub });
-    const [out, into] = [...S4_SCENE_LIVE.homeRoster].sort((a, b) => a.number - b.number);
+    const [out, into] = [...S4_SCENE_LIVE.homeRoster].sort((a, b) => (a.number ?? 0) - (b.number ?? 0));
     if (!out || !into) throw new Error('fixture 名單至少要兩人');
     openMenu();
     fireEvent.click(button('換人'));
@@ -107,7 +107,7 @@ describe('換人入口', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const onSub = vi.fn(() => true);
     pad(S4_SCENE_LIVE, { onSub });
-    const [out, into] = [...S4_SCENE_LIVE.awayRoster].sort((a, b) => a.number - b.number);
+    const [out, into] = [...S4_SCENE_LIVE.awayRoster].sort((a, b) => (a.number ?? 0) - (b.number ?? 0));
     if (!out || !into) throw new Error('fixture 客隊名單至少要兩人');
     openMenu();
     fireEvent.click(button('換人'));

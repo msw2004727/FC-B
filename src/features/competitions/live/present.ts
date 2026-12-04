@@ -1,5 +1,6 @@
 import type { MatchSideName, RosterPublicDoc } from '../data/types';
 import { LIVE_COPY, minuteMark, pkKickLine } from './copy';
+import { hasWho, whoLabel } from '../data/jersey';
 import type { ActionLogEntry, CardType, GoalKind, TimelineEvent, VoidMark } from './types';
 
 /**
@@ -281,7 +282,9 @@ export function eventLines(options: {
       const side: MatchSideName = event.side;
       const player = findPlayer(options.homeRoster, options.awayRoster, event.plId);
       const team = side === 'home' ? options.homeName : options.awayName;
-      const who = player ? `${player.number} ${player.displayName}` : LIVE_COPY.unspecified;
+      const who = player && hasWho(player.number, player.displayName)
+        ? whoLabel(player.number, player.displayName)
+        : LIVE_COPY.unspecified;
       const base = pkKickLine(event.round, team, who, event.scored);
       lines.push({
         seq: event.seq,
@@ -313,9 +316,9 @@ export function eventLines(options: {
     const name = player?.displayName ?? '';
     const team = side === 'home' ? options.homeName : options.awayName;
     const text = kindText(kind, secondYellow);
-    const base = number == null
-      ? `${minute} ${text} ${team}`
-      : `${minute} ${text} ${team} ${number} ${name}`;
+    const base = hasWho(number, name)
+      ? `${minute} ${text} ${team} ${whoLabel(number, name)}`
+      : `${minute} ${text} ${team}`;
     lines.push({
       seq: event.seq,
       minute,
@@ -364,9 +367,13 @@ export function rejectText(reason: string | undefined): string {
 export function recordIntent(
   team: string,
   pick: RecordPick,
-  player: { number: number } | undefined,
+  player: { number: number | null; displayName?: string } | undefined,
 ): string {
-  const who = player ? `${player.number} 號` : LIVE_COPY.unspecified;
+  const who = player != null && player.number != null
+    ? `${player.number} 號`
+    : player != null && player.displayName
+      ? player.displayName
+      : LIVE_COPY.unspecified;
   const mark = minuteMark(pick.minute);
   if (pick.action === 'goal') {
     const kind = pick.goalKind === 'penalty'

@@ -94,7 +94,7 @@ function rosterSide(rows: readonly ParsedTimeline[], side: 'home' | 'away'): Ros
   const seen = new Set<string>();
   const out: RosterPublicDoc[] = [];
   for (const row of rows) {
-    if (row.side !== side || !row.plId || row.number == null || seen.has(row.plId)) continue;
+    if (row.side !== side || !row.plId || seen.has(row.plId)) continue;
     seen.add(row.plId);
     out.push({
       id: row.plId,

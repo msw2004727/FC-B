@@ -1,6 +1,7 @@
 // 正式記分頁把 ScoringView 轉成記分板 props。預覽不走這裡。
 
 import type { MatchDoc, MatchStatus, RosterPublicDoc } from '../data/types';
+import { hasWho, whoLabel } from '../data/jersey';
 import type { LiveClock, LiveLink } from './clock';
 import { blockedStep, heldQueued, heldRejected, LIVE_COPY, minuteMark, pkKickLine, subPairLine } from './copy';
 import { eventLines, findPlayer, nextPkRound, type EventLine } from './present';
@@ -113,16 +114,18 @@ export function timelineFrom(events: readonly ServerEvent[], voids: readonly Voi
 
 function feedText(line: EventLine): string {
   if (line.pkRound != null) {
-    const who = line.number == null ? LIVE_COPY.unspecified : `${line.number} ${line.name}`;
+    const who = hasWho(line.number, line.name)
+      ? whoLabel(line.number, line.name)
+      : LIVE_COPY.unspecified;
     return pkKickLine(line.pkRound, line.team, who, line.pkScored === true);
   }
-  return line.number == null
-    ? `${line.minute} ${line.team}`
-    : `${line.minute} ${line.team} ${line.number} ${line.name}`;
+  return hasWho(line.number, line.name)
+    ? `${line.minute} ${line.team} ${whoLabel(line.number, line.name)}`
+    : `${line.minute} ${line.team}`;
 }
 
 function whoText(number: number | null, name: string): string {
-  return number == null ? '' : ` ${number} ${name}`;
+  return hasWho(number, name) ? ` ${whoLabel(number, name)}` : '';
 }
 
 /**
@@ -178,7 +181,7 @@ function pendingRow(
   const name = player?.displayName ?? '';
   if (intent.kind === 'pk') {
     const round = nextPkRound(timeline, voids, side);
-    const who = number == null ? LIVE_COPY.unspecified : `${number} ${name}`;
+    const who = hasWho(number, name) ? whoLabel(number, name) : LIVE_COPY.unspecified;
     const text = pkKickLine(round, team, who, intent.scored);
     return {
       key: row.op,
@@ -200,8 +203,10 @@ function pendingRow(
   const word = intent.kind === 'goal'
     ? LIVE_COPY.goal
     : secondYellow ? LIVE_COPY.secondYellowMark : kind === 'yellow' ? LIVE_COPY.yellow : LIVE_COPY.red;
-  const text = number == null ? `${minute} ${team}` : `${minute} ${team}${whoText(number, name)}`;
-  const label = number == null ? `${minute} ${word} ${team}` : `${minute} ${word} ${team} ${number} ${name}`;
+  const text = hasWho(number, name) ? `${minute} ${team}${whoText(number, name)}` : `${minute} ${team}`;
+  const label = hasWho(number, name)
+    ? `${minute} ${word} ${team} ${whoLabel(number, name)}`
+    : `${minute} ${word} ${team}`;
   return {
     key: row.op,
     seq: -1,

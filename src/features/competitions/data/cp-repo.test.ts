@@ -247,6 +247,15 @@ describe('createCompetitionsRepo（查詢條件與上限）', () => {
     const roster = await repo.listRoster('cid_1', 'en_1');
     expect(roster.map((row) => row.id)).toEqual(['pl_1']);
     expect(roster[0]?.position).toBeNull();
+
+    cols.set('competitions/cid_1/roster', [
+      { id: 'pl_1', data: { enId: 'en_1', displayName: '無號', number: null } },
+      { id: 'pl_2', data: { enId: 'en_1', displayName: '缺號' } },
+      { id: 'pl_3', data: { enId: 'en_1', displayName: '三位', number: 123 } },
+      { id: 'pl_4', data: { enId: 'en_1', displayName: '超界', number: 1000 } },
+    ]);
+    const mixed = await repo.listRoster('cid_1', 'en_1');
+    expect(mixed.map((row) => [row.id, row.number])).toEqual([['pl_1', null], ['pl_2', null], ['pl_3', 123], ['pl_4', null]]);
     expect(queries.at(-1)).toMatchObject({
       path: 'competitions/cid_1/roster',
       clauses: [

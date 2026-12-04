@@ -222,7 +222,7 @@ export interface RosterPublicDoc {
   id: string;
   enId: string;
   displayName: string;
-  number: number;
+  number: number | null;
   position: RosterPositionCode | null;
   positionText: string | null;
   isMinor: boolean;

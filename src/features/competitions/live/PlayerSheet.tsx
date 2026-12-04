@@ -3,13 +3,22 @@ import { BottomSheet } from '@/ui/BottomSheet';
 import { Button } from '@/ui/Button';
 import { Chip } from '@/ui/Chip';
 import type { MatchSideName, RosterPublicDoc } from '../data/types';
+import { jerseyText } from '../data/jersey';
 import { LIVE_COPY, minuteMark, playerChoiceLabel } from './copy';
 import type { RecordAction } from './present';
 import type { GoalKind } from './types';
 
 /** 背號由小到大。這次不分成先發／替補，名單上也沒有先發標記。 */
 function byNumber(a: RosterPublicDoc, b: RosterPublicDoc): number {
-  return a.number - b.number || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  const an = a.number;
+  const bn = b.number;
+  if (an == null || bn == null) {
+    if (an != null) return -1;
+    if (bn != null) return 1;
+  } else if (an !== bn) {
+    return an - bn;
+  }
+  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
 
 function actionLabel(action: RecordAction): string {
@@ -44,7 +53,7 @@ export function RosterGrid({
             aria-pressed={selectedId !== undefined ? on : undefined}
             onClick={() => onPick(player.id)}
           >
-            <span class="s4-pl__no">{player.number}</span>
+            <span class="s4-pl__no">{jerseyText(player.number)}</span>
             <span class="s4-pl__name">{player.displayName}</span>
           </button>
         );

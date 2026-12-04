@@ -4,6 +4,7 @@ import { BottomSheet } from '@/ui/BottomSheet';
 import { Button } from '@/ui/Button';
 import { Modal } from '@/ui/Modal';
 import type { EntryDoc, MatchClock, MatchDoc, MatchSideName, RosterPublicDoc } from '../data/types';
+import { hasWho, whoLabel } from '../data/jersey';
 import { CardFlash } from './CardFlash';
 import {
   type LiveClock,
@@ -281,12 +282,14 @@ function shownText(line: {
   pkScored?: boolean;
 }): string {
   if (line.pkRound != null) {
-    const who = line.number == null ? LIVE_COPY.unspecified : `${line.number} ${line.name}`;
+    const who = hasWho(line.number, line.name)
+      ? whoLabel(line.number, line.name)
+      : LIVE_COPY.unspecified;
     return pkKickLine(line.pkRound, line.team, who, line.pkScored === true);
   }
-  return line.number == null
-    ? `${line.minute} ${line.team}`
-    : `${line.minute} ${line.team} ${line.number} ${line.name}`;
+  return hasWho(line.number, line.name)
+    ? `${line.minute} ${line.team} ${whoLabel(line.number, line.name)}`
+    : `${line.minute} ${line.team}`;
 }
 
 export function ScorePad(props: ScorePadProps): JSX.Element {

@@ -331,6 +331,22 @@ describe('LegacyUserCard（11-06 名片型）', () => {
     expect(r2.container.textContent).toContain('0912345678');
   });
 
+  it('站長 12-04：一般登入者看他人沒有生日；本人與全域管理員看得到', async () => {
+    const r1 = await renderCard();
+    expect(r1.container.textContent).not.toContain('生日');
+    expect(r1.container.textContent).not.toContain('1990-01-01');
+    r1.unmount();
+
+    vi.mocked(useViewer).mockReturnValue(makeViewer({ uid: TARGET }));
+    const r2 = await renderCard();
+    expect(r2.container.textContent).toContain('1990-01-01');
+    r2.unmount();
+
+    vi.mocked(useViewer).mockReturnValue(makeViewer({ uid: 'admin-uid', role: 'admin' }));
+    const r3 = await renderCard();
+    expect(r3.container.textContent).toContain('1990-01-01');
+  });
+
   it.each([
     ['user', '一般用戶', '#6b7280'],
     ['coach', '教練', '#0d9488'],

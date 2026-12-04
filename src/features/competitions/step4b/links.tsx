@@ -38,6 +38,7 @@ import {
   usedNumbers,
   type S4bPlayer,
 } from '../testing/step4b-fixtures';
+import { jerseyText } from '../data/jersey';
 import { copy, posLabel } from './copy';
 import { Line, S4bCard, S4bFrame } from './ui';
 
@@ -209,7 +210,7 @@ export function LinkRepScreen(): JSX.Element {
         <ul class="cps-list">
           {players.map((player) => (
             <li key={player.id} class="s4b-li">
-              <span class="s4b-num">{player.number}</span>
+              <span class="s4b-num">{jerseyText(player.number)}</span>
               <span class="s4b-staff__name">{player.displayName}</span>
               <span class="s4b-staff__meta">{posLabel[player.position]}</span>
               <span class="s4b-staff__gap" />

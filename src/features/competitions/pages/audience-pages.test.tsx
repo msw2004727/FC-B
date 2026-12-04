@@ -779,6 +779,24 @@ describe('單場頁', () => {
     expect(calls).toHaveLength(2);
   });
 
+  it('風險 14：觀眾頁名單由時間軸重建；有名字沒背號的球員不被丟掉，事件列顯示名字', async () => {
+    setVisibility('visible');
+    drawMatch(liveEnv({
+      audience: quietPorts({
+        watchMatch: (_input, onMatch) => {
+          onMatch({ kind: 'ok', match: audienceMatch({ status: 'live', rev: 4 }) });
+          return () => {};
+        },
+        readLog: async () => ({ events: [goal(5, '無號員', null), goal(6, '三位員', 123)], voids: [], reads: 2 }),
+      }),
+    }));
+    expect(await screen.findByText('雷霆隊')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '比賽紀錄' }));
+    expect(await screen.findByText('無號員')).toBeTruthy();
+    expect(await screen.findByText('123 三位員')).toBeTruthy();
+    expect(document.body.textContent ?? '').not.toContain('null');
+  });
+
   it('隱藏時解除場次監聽，回前景重掛', async () => {
     let watches = 0;
     let unsubs = 0;

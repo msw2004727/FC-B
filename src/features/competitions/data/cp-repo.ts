@@ -14,6 +14,7 @@ import { clipCodePoints } from '../format';
 import { getCpFirebase } from './cp-firebase';
 import { categoryOf } from './present';
 import { coverOf } from './cover';
+import { rosterNumberOf } from './jersey';
 import {
   CP_READ_LIMIT,
   type CompetitionDoc,
@@ -441,8 +442,8 @@ function entryPrivateFromDoc(id: string, raw: Record<string, unknown>): EntryPri
 function rosterFromDoc(id: string, raw: Record<string, unknown>): RosterPublicDoc | null {
   const enId = str(raw.enId);
   const displayName = str(raw.displayName);
-  const number = num(raw.number);
-  if (!enId || displayName == null || number == null) return null;
+  const number = rosterNumberOf(raw.number);
+  if (!enId || displayName == null) return null;
   return {
     id,
     enId,

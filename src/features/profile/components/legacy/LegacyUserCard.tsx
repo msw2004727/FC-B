@@ -553,10 +553,13 @@ export function LegacyUserCard({ uid }: LegacyUserCardProps): JSX.Element {
           <span>{lt('性別', '性別')}</span>
           <span>{gender}</span>
         </div>
-        <div class="pp-row">
-          <span>{lt('生日', '生日')}</span>
-          <span>{birthday}</span>
-        </div>
+        {/* 站長 12-04：生日與聯繫方式同一條件，只給本人或全域管理員看。 */}
+        {canSeePhone ? (
+          <div class="pp-row">
+            <span>{lt('生日', '生日')}</span>
+            <span>{birthday}</span>
+          </div>
+        ) : null}
         <div class="pp-row">
           <span>{lt('地區', '地區')}</span>
           <span>{region}</span>
