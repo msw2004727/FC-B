@@ -153,6 +153,11 @@ export interface CpInjectedEnv {
   entryUnits?: EntryUnitsPort;
   /** 自己的 users 文件（生日、LINE 暱稱、身分）。名單頁的名字補正用；省略＝不讀、不補正（測試與 harness）。正式頁一律帶 loadMyRosterProfile。 */
   myRosterProfile?: (uid: string) => Promise<MyRosterProfile>;
+  /**
+   * 登錄頁的俱樂部背號提示（主站 teams.memberMatchData，data/club-jersey.ts）。
+   * 省略＝不讀、不提示（測試與 harness 可換假的）；正式登錄頁帶 loadClubJersey。
+   */
+  clubJersey?: (uid: string, teamId: string) => Promise<number | null>;
   /** 抽屜賽事管理頁的分頁來源。省略＝注入環境不出清單；正式頁走 data/manage-source.ts。 */
   manageSource?: ManageSource;
   /** harness：一進頁停在哪個分頁。 */

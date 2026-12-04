@@ -218,14 +218,14 @@ describe('B13 無權限畫面有返回鈕', () => {
 });
 
 describe('B14 名單表單錯誤標在那一欄', () => {
-  it('自己登錄：沒填背號時錯誤畫在背號欄，不在底下', async () => {
+  it('自己登錄：背號超出 0～999 時錯誤畫在背號欄，不在底下（背號第三階段改選填）', async () => {
     const view = draw(screenEnv('form-self-adult'), JoinRosterPage);
     const number = view.container.querySelector('input[type="number"]') as HTMLInputElement;
-    fireEvent.input(number, { target: { value: '' } });
+    fireEvent.input(number, { target: { value: '1000' } });
     fireEvent.click(await screen.findByRole('button', { name: '送出' }));
     await waitFor(() => expect(view.container.querySelector('[data-field-error]')).toBeTruthy());
     const err = view.container.querySelector('[data-field-error]');
-    expect(err?.textContent).toBe('還有必填項目沒填');
+    expect(err?.textContent).toBe('背號請填 0～999 或留空');
     expect(err?.closest('.ui-input')?.querySelector('input')?.getAttribute('type')).toBe('number');
     expect(view.container.querySelector('.cps-warn')).toBeNull();
   });

@@ -307,7 +307,8 @@ export function cpEntryWithdraw(input: { cid: string; enId: string }): Promise<u
 export interface CpJoinRosterInput {
   cid: string;
   enId: string;
-  number: number;
+  /** 背號 0～999 或 null（不要背號）。joinRoster 省略這個鍵＝伺服器自動帶入俱樂部背號；addRosterByRep 省略視同 null。 */
+  number?: number | null;
   position?: 'GK' | 'DF' | 'MF' | 'FW' | 'custom';
   positionText?: string;
   nickname?: string;
@@ -343,12 +344,30 @@ export interface CpBulkAddRosterResult {
   cid: string;
   enId: string;
   mode: 'bulk' | 'manual';
-  added: Array<{ uid: string; plId: string; number: number }>;
+  /** number：俱樂部背號；沒有背號或同隊已被佔用時是 null。 */
+  added: Array<{ uid: string; plId: string; number: number | null }>;
   skipped: Array<{ uid: string; reason: CpBulkSkipReason }>;
 }
 
 export function cpEntryBulkAddRoster(input: CpBulkAddRosterInput): Promise<CpBulkAddRosterResult> {
   return callAction<CpBulkAddRosterResult>('cpEntry', payload('bulkAddRoster', { ...input, uids: [...input.uids] }));
+}
+
+/**
+ * 名單內編輯（cpEntry updateRosterPlayer，代表與報隊教練）。只送有改的鍵；
+ * number 0～999 或 null；nickname／note 空字串或 null＝清空；position 為 custom 時要帶 positionText。
+ */
+export interface CpUpdateRosterPlayerInput {
+  cid: string;
+  plId: string;
+  number?: number | null;
+  nickname?: string | null;
+  position?: 'GK' | 'DF' | 'MF' | 'FW' | 'custom' | null;
+  positionText?: string | null;
+  note?: string | null;
+}
+export function cpEntryUpdateRosterPlayer(input: CpUpdateRosterPlayerInput): Promise<{ ok: true }> {
+  return callAction<{ ok: true }>('cpEntry', payload('updateRosterPlayer', { ...input }));
 }
 
 export function cpEntryLeaveRoster(input: { cid: string; plId: string }): Promise<unknown> {

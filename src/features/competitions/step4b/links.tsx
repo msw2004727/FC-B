@@ -38,7 +38,7 @@ import {
   usedNumbers,
   type S4bPlayer,
 } from '../testing/step4b-fixtures';
-import { jerseyText } from '../data/jersey';
+import { jerseyInputOf, jerseyText } from '../data/jersey';
 import { copy, posLabel } from './copy';
 import { Line, S4bCard, S4bFrame } from './ui';
 
@@ -391,6 +391,7 @@ export function AdditionRequestScreen(): JSX.Element {
     setBirthday(next);
   }
   const consentLabel = minor ? copy.guardian : copy.selfConsent;
+  const numberBad = jerseyInputOf(number) === 'bad';
   return (
     <S4bFrame title={copy.additionTitle} screen="addition-request">
       <S4bCard>
@@ -400,13 +401,14 @@ export function AdditionRequestScreen(): JSX.Element {
         <div class="s4b-gap">
           <Input label={copy.realName} value={realName} onValueChange={setRealName} />
           <DateField id="s4b-add-birthday" label={copy.birthday} value={birthday} onValueChange={changeBirthday} />
-          <Input label={copy.number} type="number" value={number} min={0} max={99} onValueChange={setNumber} />
+          {/* 背號選填 0～999（設計書 6.3）：空白可，其他不合法就標錯、不給送出。 */}
+          <Input label={copy.number} type="number" value={number} min={0} max={999} error={numberBad ? copy.numberRange : undefined} onValueChange={setNumber} />
           <PositionPick value={position} text={positionText} onChange={(next, text) => { setPosition(next); setPositionText(text); }} />
           <Checkbox label={consentLabel} checked={consent} onCheckedChange={setConsent} />
           {/* 顧問 §3.306-3：比照正式代填頁，另有名單公開告知勾選 */}
           <Checkbox label={copy.addAck} checked={ack} onCheckedChange={setAck} />
           <div class="s4b-blockbtn">
-            <Button variant="primary" disabled={!consent || !ack}>{copy.addSubmit}</Button>
+            <Button variant="primary" disabled={!consent || !ack || numberBad}>{copy.addSubmit}</Button>
           </div>
         </div>
       </S4bCard>

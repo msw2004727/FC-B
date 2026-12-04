@@ -50,6 +50,7 @@ import {
   type PlayersOnField,
   type RosterPositionCode,
   type RosterPrivateDoc,
+  type RosterPrivateOfEntry,
   type RosterPublicDoc,
   type StaffAssignment,
   type StaffAssignmentRole,
@@ -85,6 +86,11 @@ export interface CompetitionsRepo {
    * 只回 id：真名原文在這裡就丟掉，不進任何快取或 log。省略＝不支援（測試與 harness）。
    */
   listRosterMissingRealName?(cid: string, enId: string): Promise<string[]>;
+  /**
+   * 某一隊名單的私密欄（代表或報隊教練用；where enId ==，limit 100，設計書 8.2）：
+   * 名單頁「批量新增」的已在名單 uid，與「編輯球員」的備註現值。只留 id、uid、note，其他私密欄不帶出。省略＝不支援。
+   */
+  listRosterPrivateOfEntry?(cid: string, enId: string): Promise<RosterPrivateOfEntry[]>;
   /**
    * 教練管理自己報的隊（俱樂部小組）：單筆 entryPrivate。Rules：主辦、代表、或報這隊且仍是鏡像教練的人可讀；
    * 被拒（permission-denied）或不存在回 null。省略＝不支援（測試與 harness）。
@@ -398,7 +404,8 @@ function entryFromDoc(id: string, raw: Record<string, unknown>): EntryDoc | null
   const name = str(raw.name);
   const status = oneOf(raw.status, ENTRY_STATUSES);
   if (!dvId || !teamId || !name || !status) return null;
-  const subgroupName = typeof raw.subgroupId === 'string' ? str(raw.subgroupName)?.trim() : '';
+  const subgroupId = typeof raw.subgroupId === 'string' ? str(raw.subgroupId) : null;
+  const subgroupName = subgroupId ? str(raw.subgroupName)?.trim() : '';
   const regRole = oneOf(raw.regRole, ['rep', 'coach'] as const);
   return {
     id,
@@ -410,6 +417,7 @@ function entryFromDoc(id: string, raw: Record<string, unknown>): EntryDoc | null
     rosterConfirmed: bool(raw.rosterConfirmed) ?? false,
     teamLogo: teamLogoOf(raw.teamLogo),
     ...(subgroupName ? { subgroupName } : {}),
+    ...(subgroupId ? { subgroupId } : {}),
     ...(regRole ? { regRole } : {}),
     ...(raw.fixNeeded === true ? { fixNeeded: true } : {}),
   };
@@ -1060,6 +1068,20 @@ export function createCompetitionsRepo(deps: CpRepoDeps): CompetitionsRepo {
           return { id: doc.id, uid: owner };
         })
         .filter((doc): doc is RosterPrivateDoc => doc != null);
+    },
+
+    async listRosterPrivateOfEntry(cid, enId) {
+      if (!isSafeId(cid) || !isSafeId(enId)) return [];
+      const { db, sdk } = await ready();
+      const snap = await sdk.getDocs(sdk.query(
+        sdk.collection(db, `competitions/${cid}/rosterPrivate`),
+        sdk.where('enId', '==', enId),
+        sdk.limit(CP_READ_LIMIT.private),
+      ));
+      return snap.docs.map((doc) => {
+        const data = doc.data() ?? {};
+        return { id: doc.id, uid: str(data.uid) ?? null, note: str(data.note) ?? null };
+      });
     },
 
     async listRosterMissingRealName(cid, enId) {

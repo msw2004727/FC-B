@@ -40,6 +40,7 @@ export const copy = {
   name: '姓名',
   realName: '真實姓名',
   number: '背號',
+  numberRange: '背號請填 0～999 或留空',
   position: '位置',
   privacy: '我了解名單會公開我的顯示名稱與背號',
   guardian: '我已取得監護人同意',

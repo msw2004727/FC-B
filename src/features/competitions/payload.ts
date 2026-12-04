@@ -217,7 +217,8 @@ function positionFields(choice: PositionChoice, positionText: string): {
 export interface JoinDraft {
   cid: string;
   enId: string;
-  number: number;
+  /** undefined＝不送 number 鍵（本人登錄交給伺服器帶入俱樂部背號）；null＝不要背號。 */
+  number: number | null | undefined;
   position: PositionChoice;
   positionText: string;
   minor: boolean;
@@ -230,7 +231,7 @@ export function buildJoinInput(draft: JoinDraft): CpJoinRosterInput {
   const base: CpJoinRosterInput = {
     cid: draft.cid,
     enId: draft.enId,
-    number: draft.number,
+    ...(draft.number !== undefined ? { number: draft.number } : {}),
     ...positionFields(draft.position, draft.positionText),
     privacyAck: true,
   };

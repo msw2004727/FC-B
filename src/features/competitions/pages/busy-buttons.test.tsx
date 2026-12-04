@@ -145,7 +145,7 @@ describe('名單頁：移除球員、確認名單', () => {
     expect(trashes[0]!.disabled).toBe(true);
     expect(trashes[1]!.disabled).toBe(true);
     expect(trashes[1]!.querySelector('.busy-spinner')).toBeNull();
-    const leave = screen.getByRole('button', { name: '退出名單' });
+    const leave = screen.getByRole('button', { name: '退出' });
     expect(leave.getAttribute('aria-busy')).toBeNull();
     expect(leave.getAttribute('aria-disabled')).toBe('true');
     fireEvent.click(trashes[1]!);

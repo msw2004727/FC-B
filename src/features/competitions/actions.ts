@@ -13,6 +13,7 @@ import {
   cpEntryUnconfirmRoster,
   cpEntryUnlockRosters,
   cpEntryUpdateRosterNickname,
+  cpEntryUpdateRosterPlayer,
   cpEntrySyncRosterName,
   cpHostClearSchedule,
   cpHostSwapSlots,
@@ -67,6 +68,7 @@ import {
   type CpBulkAddRosterResult,
   type CpUnconfirmRosterResult,
   type CpUpdateRosterNicknameResult,
+  type CpUpdateRosterPlayerInput,
   type StaffScoreRole,
   type CpForfeitSide,
   type CpGenerateScheduleInput,
@@ -113,6 +115,8 @@ export interface CpActions {
   leaveRoster(input: { cid: string; plId: string }): Promise<unknown>;
   updateRosterNickname(input: { cid: string; plId: string; nickname: string | null }): Promise<CpUpdateRosterNicknameResult>;
   syncRosterName(input: { cid: string; plId: string }): Promise<{ cid: string; plId: string; changed: boolean }>;
+  /** 名單內編輯（代表與報隊教練）：背號、暱稱、位置、備註，只送有改的鍵。 */
+  updateRosterPlayer(input: CpUpdateRosterPlayerInput): Promise<{ ok: true }>;
   confirmRoster(input: { cid: string; enId: string }): Promise<unknown>;
   /** changed:false＝原本就未確認，仍算成功。 */
   unconfirmRoster(input: { cid: string; enId: string }): Promise<CpUnconfirmRosterResult>;
@@ -234,6 +238,7 @@ export const liveCpActions: CpActions = {
   leaveRoster: cpEntryLeaveRoster,
   updateRosterNickname: cpEntryUpdateRosterNickname,
   syncRosterName: cpEntrySyncRosterName,
+  updateRosterPlayer: cpEntryUpdateRosterPlayer,
   confirmRoster: cpEntryConfirmRoster,
   unconfirmRoster: cpEntryUnconfirmRoster,
   lockRosters: cpEntryLockRosters,

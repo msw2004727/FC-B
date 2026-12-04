@@ -248,13 +248,13 @@ describe('整合版名單頁（cp-batch-0930）：canSelfJoin＝代表或雙鍵�
     expect(screen.queryByRole('button', { name: JOIN_BTN })).toBeNull();
   });
 
-  it('只有自訂 id 的成員、已在本隊名單：不顯示「登錄名單」，自己那列是「退出名單」', async () => {
+  it('只有自訂 id 的成員、已在本隊名單：不顯示「登錄名單」，自己那列是「退出」', async () => {
     const { env } = envWith(['legacy_a'], 'legacy_a', 'roster-member');
     env.bundle = { ...env.bundle!, myPlIds: ['pl_2'] };
     mount(RosterPage, env);
     // 退出鍵不看換算，一 render 就有；登錄鍵要等換算完成才能下「不顯示」的結論（Opus 審 P2-1）。
     await settle();
-    expect(screen.getByRole('button', { name: '退出名單' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '退出' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: JOIN_BTN })).toBeNull();
   });
 

@@ -199,6 +199,8 @@ export interface EntryDoc {
   teamLogo: string | null;
   /** 小組隊的小組名快照（俱樂部小組第二段 §3.1）。俱樂部報名與舊報隊沒有這欄。顯示隊名時小組段不縮。 */
   subgroupName?: string;
+  /** 小組隊的小組 id（名單頁批量新增用來找小組成員）。俱樂部報名與舊報隊沒有這欄。 */
+  subgroupId?: string;
   /** 誰報的（第二段 §3.1）：'rep' 代表、'coach' 教練。舊報隊沒有這欄＝代表報的。公開文件不放 uid。 */
   regRole?: 'rep' | 'coach';
   /** 收緊規則後待調整；只在 pending／approved 有意義。代表看到就顯示待調整橫列。 */
@@ -243,6 +245,13 @@ export interface RosterPublicDoc {
 export interface RosterPrivateDoc {
   id: string;
   uid: string;
+}
+
+/** 一隊名單的私密欄（名單頁批量新增與編輯球員用）：uid 代填列是 null；note 只有代表、報隊教練與本人讀得到。 */
+export interface RosterPrivateOfEntry {
+  id: string;
+  uid: string | null;
+  note: string | null;
 }
 
 /** cpMine/{uid}/items。roles 含 host／rep／player；host true 表示我發起的。 */

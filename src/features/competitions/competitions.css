@@ -1732,3 +1732,37 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 .cps-ack-rows { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; max-height: 40vh; overflow: auto; }
 .cps-ack-rows li { font-size: 13px; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--d2-text-2); }
 .cps-card--removing { opacity: .55; }
+
+/* 背號第三階段（站長 12-04 方案 A）：報名成員等寬分段（2～3 段）與手動勾選整列入口共用玻璃底 */
+.d2-panel .cps-seg .ui-radio-group__options,.cps-pickrow{border-radius:12px;background:var(--d2-glass-gloss),var(--d2-glass-base);box-shadow:var(--d2-glass-sh)}
+.d2-panel .cps-seg .ui-radio-group__options{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:0}
+.d2-panel .cps-seg .ui-radio{position:relative;min-width:0}
+.d2-panel .cps-seg .ui-radio+.ui-radio::after{content:'';position:absolute;top:14px;bottom:14px;left:0;width:1px;background:var(--d2-divider)}
+.d2-panel .cps-seg .ui-radio--checked::after,.d2-panel .cps-seg .ui-radio--checked+.ui-radio::after{content:none}
+.d2-panel .cps-seg .ui-radio__label{min-width:0;padding:0 4px}
+.d2-panel .cps-seg .ui-radio__label::before{inset:4px;border-radius:8px;background:none;box-shadow:none}
+.d2-panel .cps-seg .ui-radio--checked .ui-radio__label::before{background:var(--d2-seg-on);box-shadow:inset 0 0 0 1px var(--d2-accent-line)}
+.d2-panel .cps-seg .ui-radio__label:focus-within::before{box-shadow:inset 0 0 0 2px var(--d2-accent)}
+.d2-panel .cps-seg .ui-radio__text{font-size:14px}
+.cps-pickrow{display:flex;align-items:center;gap:8px;width:100%;min-height:48px;padding:0 10px 0 14px;border:0;color:var(--d2-text);font:inherit;cursor:pointer}
+.cps-pickrow:focus-visible{outline:2px solid var(--d2-accent);outline-offset:2px}
+.cps-pickrow__t{flex:1 1 auto;font-size:15px;line-height:24px;font-weight:600;text-align:start;white-space:nowrap}
+.cps-pickrow__n{font-size:14px;font-weight:600;color:var(--d2-accent-ink);white-space:nowrap}
+.cps-pickrow__n--off{font-weight:400;color:var(--d2-text-3)}
+.cps-pickrow .cps-ico--next{color:var(--d2-text-3)}
+/* 勾選頁：全選列（右側已勾 N 人）、已在名單的人右側標示 */
+.cps-picklist>li{display:flex;align-items:center;gap:8px}
+.cps-picklist .ui-checkbox{flex:1 1 auto;min-width:0}
+.cps-picklist__all{border-bottom:1px solid var(--d2-line)}
+.cps-picklist__all .ui-checkbox__text{font-weight:600}
+/* 名單頁：標題列兩顆等寬鈕；編輯鈕在刪除鈕左邊；編輯彈窗背號窄欄＋暱稱、備註提示與字數同一行 */
+.cps-btn2{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}
+.cps-player .cps-edit{margin-right:-4px}
+.cps-edit+.cps-iconbtn{margin-left:0}
+.cps-grid-nn{display:grid;grid-template-columns:88px minmax(0,1fr);gap:12px}
+.d2-panel .cps-label{font-size:13px;line-height:20px;font-weight:600;color:var(--d2-text-2)}
+.cps-tx{grid-template-columns:1fr auto}
+.cps-tx>label,.cps-tx>.ui-textarea__grow{grid-column:1/-1}
+.cps-tx>.ui-textarea__count{grid-area:3/2}
+.cps-tx>[data-field-hint]{grid-area:3/1}
+.d2-panel .cps-tx>.ui-textarea__count,.d2-panel .cps-tx>[data-field-hint]{font-size:12px;line-height:16px;color:var(--d2-text-2)}

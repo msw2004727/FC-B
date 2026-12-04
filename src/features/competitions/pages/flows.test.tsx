@@ -98,6 +98,7 @@ function spyActions() {
     leaveRoster: vi.fn(actions.leaveRoster),
     updateRosterNickname: vi.fn(actions.updateRosterNickname),
     syncRosterName: vi.fn(actions.syncRosterName),
+    updateRosterPlayer: vi.fn(actions.updateRosterPlayer),
     confirmRoster: vi.fn(actions.confirmRoster),
     unconfirmRoster: vi.fn(actions.unconfirmRoster),
     lockRosters: vi.fn(actions.lockRosters),
