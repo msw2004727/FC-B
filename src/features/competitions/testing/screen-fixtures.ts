@@ -116,6 +116,9 @@ export function idleActions(): CpActions {
     setCompetitionStatus: async ({ cid, status }) => ({ cid, status }),
     withdrawEntry: async () => ({}),
     requestMyDataRemoval: async () => ({ status: 'done', processed: 0, waiting: [] }),
+    removeDivision: async ({ cid, dvId }) => ({ cid, dvId, job: { id: 'wj_demo', done: true, processed: 0 } }),
+    continueWithdrawJob: async ({ cid }) => ({ cid, done: true, processed: 0 }),
+    recheckRosterAge: async ({ cid, enId }) => ({ cid, enId, updated: 0, needsProxy: [] }),
   };
 }
 
@@ -1324,6 +1327,11 @@ function gateEnv(kind: 'guest' | 'member' | 'error', actions: CpActions): CpInje
 
 const REPO = createFakeCpRepo();
 
+/** 預覽用：給所有組別加年齡限制（8～17 歲），讓未成年流程出現（真名要求維持夾具原值）。 */
+function withAgeLimit(bundle: CpBundle): CpBundle {
+  return { ...bundle, divisions: bundle.divisions.map((row) => ({ ...row, minAge: 8, maxAge: 17 })) };
+}
+
 function base(actions: CpActions, who: CpActor, bundle?: CpBundle, preview?: CpPreview, seed?: WizardSeed): CpInjectedEnv {
   return {
     actor: who,
@@ -1396,9 +1404,10 @@ export function screenEnv(screen: string, actions: CpActions = idleActions()): C
     case 'form-self-adult':
       return base(actions, memberActor, rosterBundle(SHORT_PLAYERS, false), { prefillForm: true });
     case 'form-self-minor':
-      return base(actions, memberActor, rosterBundle(SHORT_PLAYERS, false), { prefillForm: true, selfMinor: true });
+      // 定稿 3.3：未成年流程只在有年齡限制的組別出現（沒開限制一律視同成年），所以這個預覽的組別要有年齡限制
+      return base(actions, memberActor, withAgeLimit(rosterBundle(SHORT_PLAYERS, false)), { prefillForm: true, selfMinor: true });
     case 'form-rep':
-      return base(actions, repActor, rosterBundle(SHORT_PLAYERS, false), { prefillForm: true });
+      return base(actions, repActor, withAgeLimit(rosterBundle(SHORT_PLAYERS, false)), { prefillForm: true });
     case 'form-rep-adult':
       return base(actions, repActor, rosterBundle(SHORT_PLAYERS, false), { prefillForm: true, repAdult: true });
     case 'form-rep-adult-nick':

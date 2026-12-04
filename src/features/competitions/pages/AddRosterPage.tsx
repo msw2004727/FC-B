@@ -88,11 +88,16 @@ function AddView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId: st
   const basis = competition?.ageBasisAt ?? competition?.firstMatchAt ?? now;
   // 讀不到組別時當成有年齡限制（生日必填），與後端一致（Opus 審 P2）
   const ageLimited = !division || division.minAge != null || division.maxAge != null;
-  const noBirthday = birthday.trim() === '';
+  // 沒有年齡限制的組別：一律當成沒生日（不顯示生日欄、不做生日檢查、送出不含生日）
+  const noBirthday = !ageLimited || birthday.trim() === '';
   const ageFlag = noBirthday ? null : isMinorAt(birthday, basis);
   const minor = ageFlag === true;
   const adult = ageFlag === false;
-  const noAgeBirthday = !ageLimited && noBirthday;
+  const noAgeBirthday = !ageLimited;
+  // 組別載入後變成無年齡限制時，把可能的前置生日清掉，避免送出時還原舊值
+  useEffect(() => {
+    if (!ageLimited && birthday !== '') setBirthday('');
+  }, [ageLimited, birthday]);
   const shown = noAgeBirthday
     ? realName.trim()
     : (adult && nickname.trim() ? nickname.trim() : maskedPublicName(realName));
@@ -187,10 +192,12 @@ function AddView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId: st
       <CpCard>
         <div class="cps-fields cp3-jform">
           <Input label={division?.requireRealName ? ct('realName') : ct('realNameNick')} required value={realName} maxLength={40} error={fieldError('realName')} onValueChange={setRealName} />
-          <div>
-            <DateField id="cp-birthday" label={ageLimited ? ct('birthday') : ct('birthdayOptional')} required={ageLimited} value={birthday} onValueChange={setBirthday} />
-            <p class="cps-cap cp3-cap">{ct('birthdayHint')}</p>
-          </div>
+          {ageLimited ? (
+            <div>
+              <DateField id="cp-birthday" label={ct('birthday')} required value={birthday} onValueChange={setBirthday} />
+              <p class="cps-cap cp3-cap">{ct('birthdayHint')}</p>
+            </div>
+          ) : null}
           {minor ? (
             <div class="cps-hint-line"><StatusTag kind="neutral" label={ct('minor')} /></div>
           ) : null}
@@ -200,6 +207,7 @@ function AddView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId: st
           </div>
           <PositionField value={position} text={positionText} onChange={(next, text) => { setPosition(next); setPositionText(text); }} />
           {shown ? <p class="cps-sub cp3-pubname" data-public-name>{ct('maskedPreview', { name: shown })}</p> : null}
+          {!ageLimited ? <p class="cps-cap cp3-cap">{ct('proxyNameHint')}</p> : null}
           {adult ? (
             <Input label={ct('nickname')} value={nickname} maxLength={20} onValueChange={setNickname} />
           ) : null}

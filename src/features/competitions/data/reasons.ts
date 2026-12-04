@@ -185,6 +185,16 @@ export const CP_REASON_CODES = [
   'NUMBER_EXHAUSTED',
   // 個人主辦改成俱樂部主辦（cpHost switchHostToClub）
   'HOST_ALREADY_CLUB',
+  // FC-B：無年齡限制的組別收到生日／未成年同意；名單需調整；收緊影響；批次退件；刪組。
+  'BIRTHDAY_NOT_NEEDED',
+  'GUARDIAN_NOT_NEEDED',
+  'ROSTER_NEEDS_FIX',
+  'ROSTERS_NEED_FIX',
+  'TIGHTEN_ACK_REQUIRED',
+  'TIGHTEN_SCAN_LIMIT',
+  'ACK_REQUIRED',
+  'DIVISION_LAST',
+  'WITHDRAW_IN_PROGRESS',
 ] as const;
 
 export type CpReasonCode = (typeof CP_REASON_CODES)[number];

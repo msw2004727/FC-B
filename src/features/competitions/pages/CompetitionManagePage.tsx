@@ -223,7 +223,15 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
   }
 
   const rejectEntry = entries.find((entry) => entry.id === rejectId) ?? null;
-  const divisionName = (dvId: string): string => bundle?.divisions.find((row) => row.dvId === dvId)?.name ?? '';
+  // 組別名稱：先找現存組別；找不到時退回 removedDivisions 的名稱；仍沒有就顯示「已移除的組別」。
+  const divisionName = (dvId: string): string => {
+    if (!bundle) return '';
+    const active = bundle.divisions.find((row) => row.dvId === dvId)?.name;
+    if (active) return active;
+    const removed = bundle.competition?.removedDivisions?.find((row) => row.dvId === dvId)?.name;
+    if (removed) return removed;
+    return ct('divRemoved');
+  };
   const divisionOf = (dvId: string): DivisionDoc | undefined => bundle?.divisions.find((row) => row.dvId === dvId);
 
   async function approve(enId: string): Promise<void> {
@@ -527,6 +535,7 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
           <CpCard key={entry.id} class="cph-team">
             <div class="cps-head-row">
               <h3 class="cps-h">{teamName(entry.name)}</h3>
+              {entry.fixNeeded === true && !entry.rosterConfirmed ? <StatusTag kind="neutral" label={ct('needsFix')} /> : null}
             </div>
             <p class="cps-sub">{divisionName(entry.dvId)}</p>
             {priv?.contactName ? (
@@ -573,6 +582,7 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
                 : entry.rosterConfirmed
                   ? <StatusTag kind="neutral" label={ct('rosterConfirmed')} />
                   : <StatusTag kind="neutral" label={ct('rosterUnconfirmed')} />}
+              {entry.fixNeeded === true && !entry.rosterConfirmed ? <StatusTag kind="neutral" label={ct('needsFix')} /> : null}
             </div>
             <p class="cps-sub">{divisionName(entry.dvId)}</p>
             <div class="d2-lines">

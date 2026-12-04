@@ -25,6 +25,9 @@ export interface VenueDraft {
   mapProvider?: 'google' | 'manual';
 }
 
+/** 年齡三選一（定稿 3.4）：max（以下）只送 maxAge、min（以上）只送 minAge、range（介於）兩者都送。 */
+export type AgeMode = 'max' | 'min' | 'range';
+
 export interface DivisionDraft {
   /** 編輯既有組別才有（送出時保留，後端據此更新而不是新增）。建立時沒有。 */
   dvId?: string;
@@ -34,6 +37,8 @@ export interface DivisionDraft {
   rosterMin: number;
   rosterMax: number;
   limitAge: boolean;
+  /** 年齡模式；沒給視為 'range'（舊測試與夾具不用改）。limitAge 為假時不會送年齡欄。 */
+  ageMode?: AgeMode;
   minAge: number;
   maxAge: number;
   requireRealName: boolean;
@@ -87,8 +92,9 @@ function divisionOf(draft: DivisionDraft): DivisionInput {
     feePerTeam: fee > 0 ? fee : 0,
   };
   if (draft.limitAge) {
-    row.minAge = draft.minAge;
-    row.maxAge = draft.maxAge;
+    const mode = draft.ageMode ?? 'range';
+    if (mode === 'min' || mode === 'range') row.minAge = draft.minAge;
+    if (mode === 'max' || mode === 'range') row.maxAge = draft.maxAge;
   }
   return row;
 }
@@ -152,7 +158,12 @@ const coverKey = (cover: CompetitionCover | null): string => (cover ? `${cover.u
  * 四個時間任一個變就四個一起送（後端 SCHEDULE_ALL_REQUIRED）；組別有變送完整清單並保留 dvId（清單外＝刪除）。
  * 前提：呼叫前已過 step1Problem（時間都解析得了）；解析不了的時間不送。
  */
-export function buildUpdateInput(cid: string, before: EditDraft, after: EditDraft): CpHostUpdateInput | null {
+export function buildUpdateInput(
+  cid: string,
+  before: EditDraft,
+  after: EditDraft,
+  opts?: { dryRun?: boolean; ackAffected?: boolean },
+): CpHostUpdateInput | null {
   const out: CpHostUpdateInput = { cid };
   const club = after.hostType === 'club';
   const name = after.name.trim();
@@ -182,7 +193,13 @@ export function buildUpdateInput(cid: string, before: EditDraft, after: EditDraf
   if (coverKey(after.cover) !== coverKey(before.cover)) {
     out.cover = after.cover ? coverInput(after.cover) : null;
   }
-  return Object.keys(out).length > 1 ? out : null;
+  if (Object.keys(out).length <= 1) return null;
+  // dryRun／ackAffected 只在組別有變更時才有意義（後端只在 divisions 存在時理會這兩個鍵）。
+  if (out.divisions) {
+    if (opts?.dryRun) out.dryRun = true;
+    if (opts?.ackAffected) out.ackAffected = true;
+  }
+  return out;
 }
 
 function positionFields(choice: PositionChoice, positionText: string): {
@@ -246,10 +263,11 @@ export function buildAddInput(draft: AddDraft): CpAddRosterByRepInput {
     nickname: draft.minor ? '' : draft.nickname,
     guardianConsent: draft.minor ? draft.guardianConsent : false,
   });
+  const birthday = draft.birthday.trim();
   return {
     ...joined,
     realName: draft.realName.trim(),
-    birthday: draft.birthday.trim(),
+    ...(birthday ? { birthday } : {}),
   };
 }
 

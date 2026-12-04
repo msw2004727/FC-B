@@ -42,7 +42,10 @@ import { CoverField, coverProblemText, isCoverField, type CoverShown } from '../
 import { PageSpinner } from '@/ui/PageSpinner';
 import { toast } from '@/ui/Toast';
 import { duplicateDivisionField, fieldSpot, step1Problem, step2Problem, type EditCheck, type FieldProblem } from './new-competition-check';
-import { divisionScheduled, divisionTaken, editDraftOf, editErrorField, editLocks, isCompetitionId, type EditSource } from './edit-competition';
+import { canDeleteDivision, divisionScheduled, divisionTaken, needsTightenPreview, editDraftOf, editErrorField, editLocks, isCompetitionId, isDivisionRemoving, type EditSource } from './edit-competition';
+import type { CpTightenAffected, CpWithdrawJobInfo } from '../data/cp-callables';
+import { AckSheet } from '../ui/ack-sheet';
+import { runWithdrawProgress } from '../ui/withdraw-progress';
 import '../live/score-fullscreen.css';
 
 /**
@@ -157,6 +160,7 @@ function emptyDivision(): DivisionDraft {
     maxAge: 12,
     requireRealName: false,
     feePerTeam: 0,
+    ageMode: 'max',
   };
 }
 
@@ -257,6 +261,11 @@ export const WAIT_HINT_MS = 2000;
 /** 等待超過這麼久換成「還在處理、別關頁面」那一句。 */
 export const WAIT_LONG_MS = 15000;
 
+/** 存檔／刪組時開的確認框狀態：刪有報隊的組、收緊預覽（ammount：affected.length 支球隊）。 */
+type AckState =
+  | { kind: 'remove'; dvId: string; name: string; teams: number }
+  | { kind: 'tighten'; affected: readonly CpTightenAffected[] };
+
 /** 0＝不顯示、1＝等超過 2 秒、2＝等超過 15 秒。busy 結束或卸載時兩個計時器都清掉。 */
 function useWaitStage(busy: boolean): 0 | 1 | 2 {
   const [stage, setStage] = useState<0 | 1 | 2>(0);
@@ -352,6 +361,11 @@ function WizardView({ env, edit, onSwitched }: { env: CpInjectedEnv; edit?: Edit
   const [mapIndex, setMapIndex] = useState<number | null>(null);
   // 封面上傳中：第 1 步「下一步」先擋（建立時一定要有完整網址組或完全不帶）。
   const [coverBusy, setCoverBusy] = useState(false);
+  // 刪組、收緊規則預覽用的確認框；ackBusy 是主按鈕的 busy（勾選仍保留），job 是批次工作處理中的旗標。
+  const [ack, setAck] = useState<AckState | null>(null);
+  const [ackBusy, setAckBusy] = useState(false);
+  const [ackError, setAckError] = useState<{ reason: string; params?: Record<string, unknown> } | null>(null);
+  const [job, setJob] = useState<{ pending: boolean } | null>(null);
   const clubs = representativeClubs(env.actor);
   // ASSUMPTION: repClubsPending 省略＝清單已定案。還在讀時空陣列不改回個人，晚到的俱樂部仍要補上。
   const clubsPending = env.actor.repClubsPending === true;
@@ -547,6 +561,98 @@ function WizardView({ env, edit, onSwitched }: { env: CpInjectedEnv; edit?: Edit
   }
 
   /** 編輯：送出前整份再驗一次；沒有任何變動直接回去（不打後端、不跳已儲存）。成功回到進來的頁面，那頁掛載時重讀。 */
+  /** 批次工作（update／removeDivision 回的 job.done===false）：自動續跑最多 5 次，之後換「繼續處理」鈕。 */
+  function afterDone(): void {
+    toast.show({ message: ct('editSaved') });
+    setAck(null);
+    setAckError(null);
+    setJob(null);
+    goBack();
+  }
+
+  async function finishJob(first: CpWithdrawJobInfo | undefined, cid: string): Promise<void> {
+    if (!edit) {
+      afterDone();
+      return;
+    }
+    if (!first || first.done) {
+      afterDone();
+      return;
+    }
+    inFlight.current = true;
+    setBusy(true);
+    setJob({ pending: true });
+    const progress = await runWithdrawProgress(cid, first, (c) => env.actions.continueWithdrawJob({ cid: c }));
+    if (progress.done) {
+      setJob(null);
+      afterDone();
+      return;
+    }
+    // 自動續跑用完，換「繼續處理」鈕：放掉頁面鎖讓按鈕可按。
+    setJob({ pending: true });
+    inFlight.current = false;
+    setBusy(false);
+  }
+
+  /** 「繼續處理」鈕：手動呼叫一次 continueWithdrawJob。 */
+  async function continueJob(): Promise<void> {
+    if (!edit || inFlight.current) return;
+    inFlight.current = true;
+    setBusy(true);
+    try {
+      const res = await env.actions.continueWithdrawJob({ cid: edit.cid });
+      if (res.done) {
+        setJob(null);
+        afterDone();
+        return;
+      }
+      inFlight.current = false;
+      setBusy(false);
+    } catch {
+      inFlight.current = false;
+      setBusy(false);
+    }
+  }
+
+  /** 刪有報隊的組：確認框開，使用者按下確認後的流程。 */
+  async function confirmRemove(): Promise<void> {
+    if (!edit || ack?.kind !== 'remove' || ackBusy) return;
+    const { dvId } = ack;
+    setAckBusy(true);
+    setAckError(null);
+    try {
+      const result = await env.actions.removeDivision({ cid: edit.cid, dvId, ack: true });
+      setAck(null);
+      setAckBusy(false);
+      await finishJob(result.job, edit.cid);
+    } catch (err) {
+      setAckError(errorOf(err));
+      setAckBusy(false);
+    }
+  }
+
+  /** 收緊預覽：使用者按下「仍要存檔」後的真正送出。重算 input（表單沒被遮罩擋住時仍是最新）。 */
+  async function confirmTighten(): Promise<void> {
+    if (!edit || ack?.kind !== 'tighten' || ackBusy) return;
+    setAckBusy(true);
+    setAckError(null);
+    try {
+      const input = buildUpdateInput(edit.cid, startForm.current, form);
+      if (!input) {
+        setAck(null);
+        setAckBusy(false);
+        return;
+      }
+      const result = await env.actions.update({ ...input, ackAffected: true });
+      setAck(null);
+      setAckBusy(false);
+      await finishJob(result.job, edit.cid);
+    } catch (err) {
+      setAckError(errorOf(err));
+      setAckBusy(false);
+    }
+  }
+
   async function save(): Promise<void> {
     if (!edit || inFlight.current) return;
     const problem = step1Problem(form, now, editCheck) ?? step2Problem(form);
@@ -583,8 +689,24 @@ function WizardView({ env, edit, onSwitched }: { env: CpInjectedEnv; edit?: Edit
         await env.actions.resizeDivision({ cid: edit.cid, dvId: row.dvId, maxTeams: row.maxTeams, clearSchedule: true });
         resizedDone.current.set(row.dvId, row.maxTeams);
       }
-      if (input) await env.actions.update(input);
+      // 有 divisions 變更時先 dryRun 看哪些隊伍的名單不符合新規則；受影響就開收緊預覽、不真正送出。
+      let result: { job?: CpWithdrawJobInfo } | undefined;
+      if (input) {
+        if (input.divisions && needsTightenPreview(edit, form.divisions)) {
+          const dry = await env.actions.update({ ...input, dryRun: true });
+          if (dry.affected && dry.affected.length > 0) {
+            setAck({ kind: 'tighten', affected: dry.affected });
+            setAckError(null);
+            return;
+          }
+        }
+        result = await env.actions.update(input);
+      }
       saved = true;
+      if (result?.job && !result.job.done) {
+        await finishJob(result.job, edit.cid);
+        return;
+      }
       toast.show({ message: ct('editSaved') });
       goBack();
     } catch (err) {
@@ -908,29 +1030,55 @@ function WizardView({ env, edit, onSwitched }: { env: CpInjectedEnv; edit?: Edit
         </>
       ) : null}
 
+      {job?.pending ? (
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <p class="cps-note" role="status">{ct('jobRunning')}</p>
+          <Button variant="secondary" size="sm" disabled={busy} onClick={() => { void continueJob(); }}>{ct('jobContinue')}</Button>
+        </div>
+      ) : null}
+
       {step === 2 ? (
         <>
           {locks?.namesOnly ? <p class="cps-note" data-edit-lock="divisions">{ct('editDivLocked')}</p> : null}
           {form.divisions.map((division, index) => {
-            // 編輯：名單鎖定只能改名稱；這一組已有報隊不能刪，人制、年齡、實名、報名費也不能改
-            // （後端 ROSTERS_LOCKED、DIVISION_HAS_ENTRIES、DIVISION_RULES_LOCKED）；隊數不能少於已核准（DIVISION_BELOW_APPROVED）。
+            // 編輯：名單鎖定只能改名稱；有報隊只鎖人制與報名費（定稿 4.1），年齡／真名可改走收緊預覽，
+            // 組別刪除走 removeDivision（後端 ROSTERS_LOCKED、DIVISION_HAS_ENTRIES、DIVISION_RULES_LOCKED）。
             const taken = edit ? divisionTaken(edit, division.dvId) : null;
             const namesOnly = locks?.namesOnly === true;
-            const rulesOff = namesOnly || taken != null;
+            const started = locks?.started === true;
+            const removing = edit ? isDivisionRemoving(edit, division.dvId) : false;
+            const rulesOff = namesOnly || started || removing;
+            const formatFeeOff = rulesOff || taken != null;
             // 籤位模型 S2（設計書 sched-slot §3.5）：這組已排賽程時不能改隊數、上場人數，也不能刪（後端 DIVISION_SCHEDULED），要先清空這組賽程。
             const scheduled = edit ? divisionScheduled(edit, division.dvId) : false;
+            const canTrash = form.divisions.length > 1 && (!edit || !division.dvId || canDeleteDivision(edit, representativeClubs(env.actor).map((club) => club.id)));
+            const trashDisabled = namesOnly || started || scheduled || removing;
             return (
-            <CpCard key={index}>
+            <CpCard key={index} class={removing ? 'cps-card--removing' : undefined}>
               <div class="cps-head-row" style="margin-bottom:12px">
                 <h2 class="cp3-sec-h">{ct('divisionN', { n: index + 1 })}</h2>
-                {form.divisions.length > 1 ? (
+                {removing ? <StatusTag kind="neutral" label={ct('divRemoving')} /> : null}
+                {canTrash ? (
                   <button
                     type="button"
                     class="cps-iconbtn cps-iconbtn--flat cph-trash"
                     aria-label={ct('removeDivision')}
-                    disabled={namesOnly || taken != null || scheduled}
-                    style={namesOnly || taken != null || scheduled ? 'opacity:.5' : undefined}
-                    onClick={() => removeRow({ divisions: form.divisions.filter((_, i) => i !== index) })}
+                    disabled={trashDisabled}
+                    style={trashDisabled ? 'opacity:.5' : undefined}
+                    onClick={() => {
+                      if (!edit || taken == null) {
+                        // 建立模式，或該組沒報隊：走表單刪除（存檔時送出、後端限主辦／管理員）。
+                        removeRow({ divisions: form.divisions.filter((_, i) => i !== index) });
+                        return;
+                      }
+                      // 有報隊：表單有未存變更時先存檔，避免開了確認框又被存檔改動。
+                      if (JSON.stringify(form) !== JSON.stringify(startForm.current)) {
+                        toast.show({ message: ct('divSaveFirst') });
+                        return;
+                      }
+                      setAck({ kind: 'remove', dvId: division.dvId!, name: division.name, teams: taken.entryCount });
+                      setAckError(null);
+                    }}
                   >
                     <TrashIcon />
                   </button>
@@ -946,7 +1094,7 @@ function WizardView({ env, edit, onSwitched }: { env: CpInjectedEnv; edit?: Edit
                   error={fieldError(`divisions.${index}.name`)}
                   onValueChange={(name) => { patchDivision(index, { name }); clearField(`divisions.${index}.name`); }}
                 />
-                {taken && !namesOnly ? <p class="cps-cap" data-edit-lock="rules">{ct('reason.DIVISION_RULES_LOCKED')}</p> : null}
+                {taken && !namesOnly && !started ? <p class="cps-cap" data-edit-lock="rules">{ct('reason.DIVISION_RULES_LOCKED')}</p> : null}
                 <div>
                   <span class="cps-label">{ct('playersOnField')}</span>
                   <div class="cps-chips cph-five">
@@ -955,7 +1103,7 @@ function WizardView({ env, edit, onSwitched }: { env: CpInjectedEnv; edit?: Edit
                         key={count}
                         label={ct('formatN', { n: count })}
                         size="sm"
-                        disabled={rulesOff || scheduled}
+                        disabled={formatFeeOff || scheduled}
                         selected={division.playersOnField === count}
                         onSelect={() => {
                           const playersOnField = count;
@@ -969,19 +1117,19 @@ function WizardView({ env, edit, onSwitched }: { env: CpInjectedEnv; edit?: Edit
                 </div>
                 {/* 連續的加減器與開關：細線等高列（列高 48），左標籤、右控制 */}
                 <div class="d2-lines d2-lines--48 cph-ctl">
-                <Stepper id={`cpf-d${index}-maxTeams`} label={ct('maxTeams')} value={division.maxTeams} min={Math.max(2, taken?.approvedCount ?? 0)} max={64} disabled={namesOnly} onValueChange={(maxTeams) => { patchDivision(index, { maxTeams }); clearDivisionNumbers(index); }} />
+                <Stepper id={`cpf-d${index}-maxTeams`} label={ct('maxTeams')} value={division.maxTeams} min={Math.max(2, taken?.approvedCount ?? 0)} max={64} disabled={rulesOff} onValueChange={(maxTeams) => { patchDivision(index, { maxTeams }); clearDivisionNumbers(index); }} />
                 {/* 籤位模型 S3：已排賽程的組可以直接改隊數；改了才提示，送出前再確認（會清空這組賽程） */}
                 {scheduled && !namesOnly && edit!.divisions.find((row) => row.dvId === division.dvId)?.maxTeams !== division.maxTeams ? (
                   <p class="cps-cap cph-resize" data-edit-lock="schedule">{ct('resizeHint')}</p>
                 ) : null}
-                <Stepper id={`cpf-d${index}-rosterMin`} label={ct('rosterMin')} value={division.rosterMin} min={1} max={division.rosterMax} disabled={namesOnly} onValueChange={(rosterMin) => { patchDivision(index, { rosterMin }); clearDivisionNumbers(index); }} />
+                <Stepper id={`cpf-d${index}-rosterMin`} label={ct('rosterMin')} value={division.rosterMin} min={1} max={division.rosterMax} disabled={rulesOff} onValueChange={(rosterMin) => { patchDivision(index, { rosterMin }); clearDivisionNumbers(index); }} />
                 <Stepper
                   id={`cpf-d${index}-rosterMax`}
                   label={ct('rosterMax')}
                   value={division.rosterMax}
                   min={division.playersOnField}
                   max={40}
-                  disabled={namesOnly}
+                  disabled={rulesOff}
                   onValueChange={(rosterMax) => {
                     patchDivision(index, { rosterMax, rosterMin: Math.min(division.rosterMin, rosterMax) });
                     clearDivisionNumbers(index);
@@ -992,15 +1140,37 @@ function WizardView({ env, edit, onSwitched }: { env: CpInjectedEnv; edit?: Edit
                   label={ct('limitAge')}
                   disabled={rulesOff}
                   checked={division.limitAge}
-                  onCheckedChange={(limitAge) => patchDivision(index, {
-                    limitAge,
-                    requireRealName: limitAge ? true : division.requireRealName,
-                  })}
+                  onCheckedChange={(limitAge) => {
+                    if (limitAge) {
+                      patchDivision(index, { limitAge: true, requireRealName: true, ageMode: division.ageMode ?? 'max' });
+                    } else {
+                      patchDivision(index, { limitAge: false });
+                    }
+                  }}
                 />
                 {division.limitAge ? (
                   <>
-                    <Stepper id={`cpf-d${index}-minAge`} label={ct('minAge')} value={division.minAge} min={3} max={99} disabled={rulesOff} onValueChange={(minAge) => { patchDivision(index, { minAge }); clearDivisionNumbers(index); }} />
-                    <Stepper id={`cpf-d${index}-maxAge`} label={ct('maxAge')} value={division.maxAge} min={3} max={99} disabled={rulesOff} onValueChange={(maxAge) => { patchDivision(index, { maxAge }); clearDivisionNumbers(index); }} />
+                    <div class="cps-chips cph-five">
+                      {(['max', 'min', 'range'] as const).map((mode) => (
+                        <Chip
+                          key={mode}
+                          label={ct(mode === 'max' ? 'ageModeMax' : mode === 'min' ? 'ageModeMin' : 'ageModeRange')}
+                          size="sm"
+                          disabled={rulesOff}
+                          selected={(division.ageMode ?? 'range') === mode}
+                          onSelect={() => {
+                            patchDivision(index, { ageMode: mode });
+                            clearDivisionNumbers(index);
+                          }}
+                        />
+                      ))}
+                    </div>
+                    {(division.ageMode ?? 'range') !== 'max' ? (
+                      <Stepper id={`cpf-d${index}-minAge`} label={ct('minAge')} value={division.minAge} min={3} max={99} disabled={rulesOff} onValueChange={(minAge) => { patchDivision(index, { minAge }); clearDivisionNumbers(index); }} />
+                    ) : null}
+                    {(division.ageMode ?? 'range') !== 'min' ? (
+                      <Stepper id={`cpf-d${index}-maxAge`} label={ct('maxAge')} value={division.maxAge} min={3} max={99} disabled={rulesOff} onValueChange={(maxAge) => { patchDivision(index, { maxAge }); clearDivisionNumbers(index); }} />
+                    ) : null}
                   </>
                 ) : null}
                 <Switch
@@ -1026,7 +1196,7 @@ function WizardView({ env, edit, onSwitched }: { env: CpInjectedEnv; edit?: Edit
                     id={`cpf-d${index}-feePerTeam`}
                     label={ct('feePerTeam')}
                     type="number"
-                    disabled={rulesOff}
+                    disabled={formatFeeOff}
                     error={fieldError(`divisions.${index}.feePerTeam`)}
                     value={String(division.feePerTeam)}
                     min={0}
@@ -1044,7 +1214,7 @@ function WizardView({ env, edit, onSwitched }: { env: CpInjectedEnv; edit?: Edit
           })}
           {form.divisions.length < 8 ? (
             <div class="cph-start">
-              <Button variant="secondary" size="sm" leading={<PlusIcon />} disabled={locks?.namesOnly} onClick={() => patch({ divisions: [...form.divisions, emptyDivision()] })}>{ct('addDivision')}</Button>
+              <Button variant="secondary" size="sm" leading={<PlusIcon />} disabled={locks?.namesOnly || locks?.started === true} onClick={() => patch({ divisions: [...form.divisions, emptyDivision()] })}>{ct('addDivision')}</Button>
             </div>
           ) : null}
         </>
@@ -1090,7 +1260,13 @@ function WizardView({ env, edit, onSwitched }: { env: CpInjectedEnv; edit?: Edit
                           min: division.rosterMin,
                           max: division.rosterMax,
                         })}
-                        {division.limitAge ? `　${ct('ageLimit', { min: division.minAge, max: division.maxAge })}` : ''}
+                        {division.limitAge ? `　${
+                          (division.ageMode ?? 'range') === 'max'
+                            ? ct('ageLimitMax', { max: division.maxAge })
+                            : (division.ageMode ?? 'range') === 'min'
+                              ? ct('ageLimitMin', { min: division.minAge })
+                              : ct('ageLimit', { min: division.minAge, max: division.maxAge })
+                        }` : ''}
                       </span>
                     </div>
                     {form.hostType === 'club' ? <FeeLine amount={division.feePerTeam} /> : null}
@@ -1138,6 +1314,51 @@ function WizardView({ env, edit, onSwitched }: { env: CpInjectedEnv; edit?: Edit
         <div class="cph-start">
           <Button variant="ghost" size="sm" disabled={busy} onClick={() => { void leave(); }}>{ct(edit ? 'cancelEdit' : 'cancelCreate')}</Button>
         </div>
+      ) : null}
+
+      {ack?.kind === 'remove' ? (
+        <AckSheet
+          ct={ct}
+          title={ct('divRemoveTitle', { name: ack.name })}
+          lines={[
+            ct('divRemoveL1', { n: ack.teams }),
+            ct('divRemoveL2'),
+            ct('divRemoveL3'),
+            ct('divRemoveL4'),
+          ]}
+          ackLabel={ct('ackKnown')}
+          okText={ct('divRemoveOk')}
+          danger
+          busy={ackBusy}
+          error={ackError}
+          onOk={() => { void confirmRemove(); }}
+          onClose={() => {
+            if (ackBusy) return;
+            setAck(null);
+            setAckError(null);
+          }}
+        />
+      ) : ack?.kind === 'tighten' ? (
+        <AckSheet
+          ct={ct}
+          title={ct('tightenTitle', { teams: ack.affected.length })}
+          body={ct('tightenBody')}
+          rows={ack.affected.map((a) => {
+            const divName = form.divisions.find((d) => d.dvId === a.dvId)?.name
+              ?? edit?.divisions.find((d) => d.dvId === a.dvId)?.name
+              ?? '';
+            return ct('tightenRow', { division: divName, team: a.name, n: a.players });
+          })}
+          okText={ct('tightenOk')}
+          busy={ackBusy}
+          error={ackError}
+          onOk={() => { void confirmTighten(); }}
+          onClose={() => {
+            if (ackBusy) return;
+            setAck(null);
+            setAckError(null);
+          }}
+        />
       ) : null}
 
       {mapIndex != null ? (

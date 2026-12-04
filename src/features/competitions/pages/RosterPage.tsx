@@ -79,6 +79,7 @@ function PlayerRow({
   canRename,
   busy,
   acting,
+  flagged,
   onRemove,
   onLeave,
   onRename,
@@ -92,6 +93,8 @@ function PlayerRow({
   busy: boolean;
   /** 這一列正在送出的動作：只讓那顆轉圈（busy 只負責停用）。 */
   acting: 'remove' | 'leave' | null;
+  /** 重新核對年齡時，伺服器回報這一位需要調整（缺真名／未成年等）。 */
+  flagged?: boolean;
   onRemove: () => void;
   onLeave: () => void;
   onRename: () => void;
@@ -115,6 +118,7 @@ function PlayerRow({
       <span class="cps-player__name cps-player__name--fit"><RosterNameTags row={player} /></span>
       <span class="cps-player__pos">{pos}</span>
       {player.isMinor ? <StatusTag kind="neutral" label={ct('minor')} /> : null}
+      {flagged ? <StatusTag kind="neutral" label={ct('needsFix')} /> : null}
       {/* 自己那一列給「退出名單」（本人退出），代表移除別人仍是垃圾桶：兩者是不同動作，退出用字說清楚。
           紅字靠右、右緣對齊垃圾桶，不縮（flex:none，長暱稱由名字省略讓位）；
           用行內樣式是因為賽事樣式已到 check:cp-css 上限，不為一行版面調上限。 */}
@@ -143,6 +147,8 @@ function RosterView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId:
   const [bundle, setBundle] = useState<CpBundle | null>(env.bundle ?? null);
   const [phase, setPhase] = useState<'loading' | 'ready' | CpLoadFail>(env.bundle ? 'ready' : 'loading');
   const [error, setError] = useState<{ reason: string; params?: Record<string, unknown> } | null>(null);
+  // 重新核對年齡的結果（成功才會有值）；needsProxy 內是球員 id 陣列。
+  const [recheck, setRecheck] = useState<{ updated: number; needsProxy: string[] } | null>(null);
   const [busy, setBusy] = useState(false);
   // 送出中的是哪一顆（remove:<plId>／leave:<plId>／confirm／withdraw）：只讓那顆轉圈；ref 擋重繪前的連點
   const [acting, setActingState] = useState<string | null>(null);
@@ -331,6 +337,23 @@ function RosterView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId:
     }
   }
 
+  // 重新核對年齡：只放行能證明的人；其餘以 needsProxy 回傳球員 id，畫面標「需調整」。
+  async function recheckAge(): Promise<void> {
+    if (busy || actingRef.current) return;
+    setActing('recheck');
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await env.actions.recheckRosterAge({ cid, enId });
+      setRecheck({ updated: result.updated, needsProxy: result.needsProxy });
+    } catch (err) {
+      setError(errorOf(err));
+    } finally {
+      setActing(null);
+      setBusy(false);
+    }
+  }
+
   // 賽事回饋 ⑤：已確認的名單改回未確認。可以再確認回來，所以確認框用一般樣式（訊息含「取消」會被自動判成危險，要明寫 danger:false）。
   // 後端回 changed:false（原本就未確認）也算成功，畫面一樣改成未確認。
   async function unconfirm(): Promise<void> {
@@ -411,6 +434,18 @@ function RosterView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId:
           <i class={short ? 'low' : ''} style={`width:${Math.min(100, (players.length / max) * 100)}%`} />
         </div>
         {!locked && short ? <p class="cps-note cps-warn cp3-roster-note">{ct('needMore', { n: min - players.length, min })}</p> : null}
+        {entry.fixNeeded === true && (entry.status === 'pending' || entry.status === 'approved') && !locked && canAdd ? (
+          <>
+            <p class="cps-note cps-warn cp3-roster-note" data-needs-fix>{ct('needsFixBar')}</p>
+            <Button variant="secondary" size="sm" loading={acting === 'recheck'} disabled={busy} onClick={() => { void recheckAge(); }}>{ct('recheckAge')}</Button>
+          </>
+        ) : null}
+        {recheck ? (
+          <>
+            <p class="cps-cap cp3-roster-note">{ct('recheckDone', { n: recheck.updated })}</p>
+            {recheck.needsProxy.length > 0 ? <p class="cps-cap cp3-roster-note">{ct('recheckProxy', { n: recheck.needsProxy.length })}</p> : null}
+          </>
+        ) : null}
         {locked ? <p class="cps-note cp3-roster-note">{ct('rosterLocked')}</p> : null}
         {error ? <CpError reason={error.reason} params={error.params} /> : null}
       </CpCard>
@@ -441,6 +476,7 @@ function RosterView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId:
               canRename={canRename(player)}
               busy={busy}
               acting={acting === `remove:${player.id}` ? 'remove' : acting === `leave:${player.id}` ? 'leave' : null}
+              flagged={recheck?.needsProxy.includes(player.id) === true}
               onRemove={() => { void remove(player); }}
               onLeave={() => { void remove(player, true); }}
               onRename={() => { setRenaming(player); setNickDraft(player.nickname ?? ''); setRenameError(null); }}

@@ -83,11 +83,26 @@ import {
 } from './data/cp-callables';
 import { CpCallError } from './data/cp-callables';
 import type { PaymentStatusWrite } from './data/types';
+import {
+  cpEntryRecheckRosterAge,
+  cpHostContinueWithdrawJob,
+  cpHostRemoveDivision,
+  type CpContinueWithdrawJobResult,
+  type CpRecheckRosterAgeResult,
+  type CpRemoveDivisionResult,
+  type CpUpdateResult,
+} from './data/cp-callables';
 
 export interface CpActions {
   create(input: CpHostCreateInput): Promise<CpHostCreateResult>;
-  /** 編輯已建立的賽事。分類可以改，只送有改的鍵。 */
-  update(input: CpHostUpdateInput): Promise<{ cid: string }>;
+  /** 編輯已建立的賽事。分類可以改，只送有改的鍵。dryRun 只回受影響清單、不寫入；ackAffected 表示已知悉受影響隊伍。 */
+  update(input: CpHostUpdateInput): Promise<CpUpdateResult>;
+  /** 有報隊的組別走這支（批次退件），不允許用 update 清單省略；ack 必為 true。 */
+  removeDivision(input: { cid: string; dvId: string; ack: true }): Promise<CpRemoveDivisionResult>;
+  /** 續跑批次退件工作；回 done:true 表示處理完，false 表示還有下批。 */
+  continueWithdrawJob(input: { cid: string }): Promise<CpContinueWithdrawJobResult>;
+  /** 重新核對報隊名單的年齡（收緊規則後用）。 */
+  recheckRosterAge(input: { cid: string; enId: string }): Promise<CpRecheckRosterAgeResult>;
   publish(input: { cid: string }): Promise<CpPublishResult>;
   registerEntry(input: CpRegisterEntryInput): Promise<unknown>;
   review(input: CpReviewEntryInput): Promise<unknown>;
@@ -252,6 +267,9 @@ export const liveCpActions: CpActions = {
   addCoHosts: cpHostAddCoHosts,
   leaveCoHost: cpHostLeaveCoHost,
   switchHostToClub: cpHostSwitchHostToClub,
+  removeDivision: cpHostRemoveDivision,
+  continueWithdrawJob: cpHostContinueWithdrawJob,
+  recheckRosterAge: cpEntryRecheckRosterAge,
   acceptInvite: cpParticipantAcceptInvite,
   moderate: cpHostModerate,
   reviewReport: cpHostReviewReport,

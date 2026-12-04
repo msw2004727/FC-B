@@ -17,7 +17,7 @@ import { taipeiMs } from '../format';
 import { loadCompetitionsDict } from '../i18n';
 import { createFakeCpRepo } from '../testing/fake-cp-repo';
 import {
-  NOW, adultDivision, competition, editBundle, hostActor, idleActions, lockReadyBundle, screenEnv, youthDivision,
+  NOW, adultDivision, clubRepActor, competition, editBundle, hostActor, idleActions, lockReadyBundle, screenEnv, youthDivision,
 } from '../testing/screen-fixtures';
 import CompetitionDetailPage from './CompetitionDetailPage';
 import CompetitionManagePage from './CompetitionManagePage';
@@ -322,7 +322,8 @@ describe('編輯賽事：已排賽程的組', () => {
   function editEnv(update?: CpActions['update']): CpInjectedEnv {
     const b = editBundle();
     return {
-      actor: hostActor,
+      // 定稿 4.1／5.4：刪組只限主辦（俱樂部＝目前代表）或管理員，垃圾桶只對代表出現；這個案例要看「已排賽程的組刪除仍停用」，所以用代表身分
+      actor: clubRepActor,
       repo: createFakeCpRepo(),
       actions: { ...idleActions(), ...(update ? { update } : {}) },
       now: NOW,

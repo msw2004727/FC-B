@@ -132,6 +132,13 @@ export interface CompetitionDoc {
   stateVersion: number;
   /** 缺值視為 league。讀取時已用 categoryOf 補上，不會是 undefined。 */
   category: CompetitionCategory;
+  /**
+   * 批次退件中被實體刪除的組別（含名字快照）。有報隊文件的組別走 removeDivision 時寫進來，
+   * 報隊清單用它在「已移除的組別」顯示原組別名稱。沒有就不放這個鍵。
+   */
+  removedDivisions?: Array<{ dvId: string; name: string }>;
+  /** 批次退件工作：removeDivision 建立、continueWithdrawJob 續跑；null 表示已結束或沒有。 */
+  withdrawJob?: { id: string; cause: 'divisionRemoved' | 'unpublished' | 'rulesTightened' } | null;
 }
 
 export interface DivisionDoc {
@@ -174,6 +181,10 @@ export interface DivisionDoc {
   /** 規則頁：divisions.rules 原文與 schedule.matchMinutes。交給 resolveDivisionRules 補預設；沒讀到組別是 undefined。 */
   rulesRaw?: Record<string, unknown> | null;
   matchMinutes?: number | null;
+  /** 後端已套用的年齡規則版本；沒有是舊資料。收緊規則掃描時用。 */
+  ageRuleVer?: number;
+  /** 後端批次刪組期間存在；只收布林。畫面看到就停用該組操作。 */
+  removingAt?: boolean;
 }
 
 export interface EntryDoc {
@@ -190,6 +201,8 @@ export interface EntryDoc {
   subgroupName?: string;
   /** 誰報的（第二段 §3.1）：'rep' 代表、'coach' 教練。舊報隊沒有這欄＝代表報的。公開文件不放 uid。 */
   regRole?: 'rep' | 'coach';
+  /** 收緊規則後待調整；只在 pending／approved 有意義。代表看到就顯示待調整橫列。 */
+  fixNeeded?: boolean;
 }
 
 export interface EntryPrivateDoc {

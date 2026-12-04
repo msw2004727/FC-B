@@ -193,15 +193,28 @@ export interface CpHostUpdateInput {
   category?: CompetitionCategory;
   contactNote?: string | null;
   cover?: CompetitionCover | null;
+  /** 只掃描受影響的隊伍、不寫入；回 affected 給收緊預覽。 */
+  dryRun?: boolean;
+  /** 收緊規則影響到已報名隊伍時必須帶 true，否則後端回 TIGHTEN_ACK_REQUIRED。 */
+  ackAffected?: boolean;
 }
+
+/** 批次退件工作狀態（removeDivision 建立、continueWithdrawJob 續跑）。 */
+export interface CpWithdrawJobInfo { id: string; done: boolean; processed: number }
+
+/** dryRun 回傳：受影響的報隊與需要調整的球員數。 */
+export interface CpTightenAffected { dvId: string; enId: string; name: string; players: number }
+
+/** cpHost update 的回傳：dryRun 或收緊流程帶 affected；removeDivision 走 job。 */
+export interface CpUpdateResult { cid: string; dryRun?: true; affected?: CpTightenAffected[]; job?: CpWithdrawJobInfo }
 
 export interface CpCidResult {
   cid: string;
 }
 
-export function cpHostUpdate(input: CpHostUpdateInput): Promise<CpCidResult> {
+export function cpHostUpdate(input: CpHostUpdateInput): Promise<CpUpdateResult> {
   const { schedule, ...rest } = input;
-  return callAction('cpHost', payload('update', {
+  return callAction<CpUpdateResult>('cpHost', payload('update', {
     ...rest,
     regOpenAt: schedule?.regOpenAt,
     regCloseAt: schedule?.regCloseAt,
@@ -309,7 +322,7 @@ export function cpEntryJoinRoster(input: CpJoinRosterInput): Promise<unknown> {
 
 export interface CpAddRosterByRepInput extends CpJoinRosterInput {
   realName: string;
-  birthday: string;
+  birthday?: string;
 }
 
 export function cpEntryAddRosterByRep(input: CpAddRosterByRepInput): Promise<unknown> {
@@ -757,6 +770,24 @@ export interface CpSwitchHostResult { cid: string; hostType: 'club'; hostTeamId:
 /** 個人主辦改成俱樂部主辦（單向，伺服器 host.ts switchHostToClub）。 */
 export function cpHostSwitchHostToClub(input: { cid: string; hostTeamId: string }): Promise<CpSwitchHostResult> {
   return callAction('cpHost', payload('switchHostToClub', { cid: input.cid, hostTeamId: input.hostTeamId }));
+}
+
+export interface CpRemoveDivisionResult { cid: string; dvId: string; job: CpWithdrawJobInfo }
+/** 有報隊的組別走這支（host.ts removeDivision）；ack 必為 true，否則後端回 ACK_REQUIRED。 */
+export function cpHostRemoveDivision(input: { cid: string; dvId: string; ack: true }): Promise<CpRemoveDivisionResult> {
+  return callAction('cpHost', payload('removeDivision', { cid: input.cid, dvId: input.dvId, ack: input.ack }));
+}
+
+export interface CpContinueWithdrawJobResult { cid: string; done: boolean; processed: number }
+/** 續跑批次退件工作；回 done:true 表示處理完，false 表示還有下批。 */
+export function cpHostContinueWithdrawJob(input: { cid: string }): Promise<CpContinueWithdrawJobResult> {
+  return callAction('cpHost', payload('continueWithdrawJob', { cid: input.cid }));
+}
+
+export interface CpRecheckRosterAgeResult { cid: string; enId: string; updated: number; needsProxy: string[] }
+/** 重新核對報隊名單的年齡（cpEntry recheckRosterAge）。 */
+export function cpEntryRecheckRosterAge(input: { cid: string; enId: string }): Promise<CpRecheckRosterAgeResult> {
+  return callAction('cpEntry', payload('recheckRosterAge', { cid: input.cid, enId: input.enId }));
 }
 
 export interface CpAcceptInviteResult {

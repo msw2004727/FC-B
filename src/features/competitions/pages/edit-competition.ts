@@ -3,7 +3,8 @@
 // 送出只送有變的鍵在 payload.ts#buildUpdateInput；權限與入口在 access.ts#canEditCompetition。
 
 import { shownCover } from '../data/cover';
-import type { CompetitionDoc, DivisionDoc } from '../data/types';
+import type { CompetitionDoc, DivisionDoc, StaffRole } from '../data/types';
+import { isPrimaryHostView } from '../delete-access';
 import { toDatetimeLocalValue } from '../format';
 import type { DivisionDraft, EditDraft, VenueDraft } from '../payload';
 
@@ -30,6 +31,8 @@ function venueDraft(venue: CompetitionDoc['venues'][number]): VenueDraft {
 
 /** 組別文件 → 表單列。年齡沒限制時加減器留建賽預設值（不送）。 */
 export function divisionDraft(division: DivisionDoc): DivisionDraft {
+  const hasMin = division.minAge != null;
+  const hasMax = division.maxAge != null;
   return {
     dvId: division.dvId,
     name: division.name,
@@ -37,7 +40,9 @@ export function divisionDraft(division: DivisionDoc): DivisionDraft {
     maxTeams: division.maxTeams,
     rosterMin: division.rosterMin,
     rosterMax: division.rosterMax,
-    limitAge: division.minAge != null || division.maxAge != null,
+    limitAge: hasMin || hasMax,
+    // 只有 max→max、只有 min→min、兩者→range、都沒有→max（預設，limitAge:false 時不會送）
+    ageMode: hasMin && hasMax ? 'range' : hasMin ? 'min' : 'max',
     minAge: division.minAge ?? 8,
     maxAge: division.maxAge ?? 12,
     requireRealName: division.requireRealName,
@@ -82,6 +87,8 @@ export interface EditLocks {
    * 場次文件存 venueIdx＋venueName，改期與撞場檢查都用 idx：刪中間場地後面場次會錯位，改名場次仍顯示舊名。
    */
   venues: boolean;
+  /** 首場已過（含管理員）：任何組別異動（規則、新增、刪除）都擋（後端 COMPETITION_STARTED）。 */
+  started: boolean;
 }
 
 /**
@@ -93,14 +100,19 @@ export function hasSchedule(divisions: readonly DivisionDoc[]): boolean {
 }
 
 export function editLocks(source: EditSource, now: number): EditLocks {
+  const started = now >= source.competition.firstMatchAt;
   return {
-    times: !source.isAdmin && now >= source.competition.firstMatchAt,
+    times: !source.isAdmin && started,
     namesOnly: source.competition.rostersLockedAt != null,
     venues: hasSchedule(source.divisions),
+    started,
   };
 }
 
-/** 這個組別已有報隊（entryCount > 0）：不能刪，人制、年齡、實名、報名費也不能改（後端 DIVISION_HAS_ENTRIES、DIVISION_RULES_LOCKED）。 */
+/**
+ * 這個組別已有報隊（entryCount > 0）：只鎖「人制與報名費」（後端 DIVISION_RULES_LOCKED），
+ * 年齡與真名可改（走收緊預覽）；整組刪除走 removeDivision（後端 DIVISION_HAS_ENTRIES）。
+ */
 export function divisionTaken(source: EditSource, dvId: string | undefined): DivisionDoc | null {
   if (!dvId) return null;
   const row = source.divisions.find((division) => division.dvId === dvId);
@@ -118,6 +130,27 @@ export function divisionScheduled(source: EditSource, dvId: string | undefined):
 }
 
 /**
+ * 能不能刪組（畫面垃圾桶）：管理員或主辦（含俱樂部代表）；協辦一律不行（後端 NOT_PRIMARY_HOST）。
+ * 有報隊的組走 removeDivision、無報隊的組走 update 清單省略，權限判斷都先用這支。
+ */
+export function canDeleteDivision(source: EditSource, repClubIds: readonly string[]): boolean {
+  if (source.isAdmin) return true;
+  return isPrimaryHostView({
+    hostType: source.competition.hostType,
+    hostTeamId: source.competition.hostTeamId,
+    staffRoles: (source.staffRoles ?? []) as readonly StaffRole[],
+    repClubIds,
+  });
+}
+
+/** 該組別文件是否正在批次退件中（removingAt）：畫面停用該組操作。 */
+export function isDivisionRemoving(source: EditSource, dvId: string | undefined): boolean {
+  if (!dvId) return false;
+  const row = source.divisions.find((division) => division.dvId === dvId);
+  return row?.removingAt === true;
+}
+
+/**
  * 後端 update 的欄位 → 畫面欄位（fieldSpot 認得的路徑）。
  * schedule（整段時程）：已開賽落在報名開始（整張時間卡的第一欄）、新賽期沒涵蓋場次落在首場；
  * divisions.N（某一組的規則）落在那一組名稱。divisions（整份清單，例如 ROSTERS_LOCKED、DIVISION_HAS_ENTRIES）不對到
@@ -129,4 +162,24 @@ export function editErrorField(reason: string, field: string | undefined): strin
   // DIVISION_SCHEDULED（有賽程的組改了隊數或上場人數）：落在那一組的隊數下面，句子同加減器旁的提示
   if (row) return reason === 'DIVISION_SCHEDULED' ? `divisions.${row[1]}.maxTeams` : `divisions.${row[1]}.name`;
   return field;
+}
+
+/**
+ * 這次改動有沒有可能「收緊」有報隊的組別（定稿 4.2 tightenFlags 的前端對照）：有才需要先 dryRun 預覽；
+ * 沒有就直接存，省一次 Callable（後端沒有 affected 時同樣直接放行）。只看有報隊（entryCount > 0）的既有組別。
+ */
+export function needsTightenPreview(source: EditSource, divisions: readonly DivisionDraft[]): boolean {
+  return divisions.some((next) => {
+    const old = next.dvId ? source.divisions.find((row) => row.dvId === next.dvId) : undefined;
+    if (!old || old.entryCount <= 0) return false;
+    const oldHas = old.minAge != null || old.maxAge != null;
+    const nextMin = next.limitAge && next.ageMode !== 'max' ? next.minAge : null;
+    const nextMax = next.limitAge && next.ageMode !== 'min' ? next.maxAge : null;
+    const nextHas = nextMin != null || nextMax != null;
+    const age = nextHas && (!oldHas
+      || (nextMin != null && (old.minAge == null || nextMin > old.minAge))
+      || (nextMax != null && (old.maxAge == null || nextMax < old.maxAge)));
+    const realName = !old.requireRealName && next.requireRealName;
+    return age || realName || next.rosterMax < old.rosterMax || next.rosterMin > old.rosterMin;
+  });
 }

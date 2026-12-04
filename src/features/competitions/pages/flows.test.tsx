@@ -139,6 +139,9 @@ function spyActions() {
     setCompetitionStatus: vi.fn(actions.setCompetitionStatus),
     withdrawEntry: vi.fn(actions.withdrawEntry),
     requestMyDataRemoval: vi.fn(actions.requestMyDataRemoval),
+    removeDivision: vi.fn(actions.removeDivision),
+    continueWithdrawJob: vi.fn(actions.continueWithdrawJob),
+    recheckRosterAge: vi.fn(actions.recheckRosterAge),
   };
 }
 
@@ -353,7 +356,12 @@ describe('賽事第 2 步畫面', () => {
 
     cleanup();
     const repAdult = spyActions();
-    const adultRep = mount(AddRosterPage, { ...screenEnv('form-rep-adult', repAdult) });
+    // 定稿 3.3：生日只在有年齡限制的組別才用；成年且遮字的流程要在有限制的組別（18～40 歲）
+    const limitedAdult = screenEnv('form-rep-adult', repAdult);
+    if (limitedAdult.bundle) {
+      limitedAdult.bundle = { ...limitedAdult.bundle, divisions: limitedAdult.bundle.divisions.map((row) => ({ ...row, minAge: 18, maxAge: 40 })) };
+    }
+    const adultRep = mount(AddRosterPage, limitedAdult);
     expect(adultRep.container.textContent ?? '').toContain('公開顯示：王O範');
     expect(adultRep.container.textContent ?? '').toContain('我了解名單會公開遮字後的姓名與背號');
     fireEvent.click(screen.getByRole('checkbox', { name: '我了解名單會公開遮字後的姓名與背號' }));
@@ -365,7 +373,11 @@ describe('賽事第 2 步畫面', () => {
 
     cleanup();
     const nick = spyActions();
-    const nickView = mount(AddRosterPage, { ...screenEnv('form-rep-adult-nick', nick) });
+    const limitedNick = screenEnv('form-rep-adult-nick', nick);
+    if (limitedNick.bundle) {
+      limitedNick.bundle = { ...limitedNick.bundle, divisions: limitedNick.bundle.divisions.map((row) => ({ ...row, minAge: 18, maxAge: 40 })) };
+    }
+    const nickView = mount(AddRosterPage, limitedNick);
     expect(nickView.container.textContent ?? '').toContain('公開顯示：阿範');
     expect(nickView.container.textContent ?? '').toContain('我了解名單會公開顯示暱稱與背號');
     fireEvent.click(screen.getByRole('checkbox', { name: '我了解名單會公開顯示暱稱與背號' }));
@@ -377,21 +389,19 @@ describe('賽事第 2 步畫面', () => {
   });
 
   it('代為新增：無年齡限制生日選填、名字欄改名；有年齡限制維持必填', async () => {
-    // (a) 無年齡限制（預設）：名字改真名／暱稱、生日標籤選填、清空生日可送。
+    // (a) 無年齡限制（預設）：生日欄不再渲染，改顯示 proxyNameHint。
     const noLimit = spyActions();
     const view = mount(AddRosterPage, { ...screenEnv('form-rep-adult', noLimit) });
     expect(screen.getByRole('textbox', { name: /真實姓名／暱稱/ })).toBeTruthy();
-    expect(view.container.textContent ?? '').toContain('生日（選填，未滿 18 歲請填）');
-    const birthdayInput = view.container.querySelector('#cp-birthday') as HTMLInputElement;
-    fireEvent.input(birthdayInput, { target: { value: '' } });
-    fireEvent.change(birthdayInput, { target: { value: '' } });
+    expect(view.container.querySelector('#cp-birthday')).toBeNull();
+    expect(view.container.textContent ?? '').toContain('名單會公開這個名字；不想公開真名請另填暱稱');
     expect(view.container.textContent ?? '').toContain('公開顯示：王小範');
     expect(view.container.textContent ?? '').toContain('我了解名單會公開所填的名字與背號');
     fireEvent.click(screen.getByRole('checkbox', { name: '我了解名單會公開所填的名字與背號' }));
     fireEvent.click(screen.getByRole('button', { name: '新增' }));
     await waitFor(() => expect(noLimit.addRosterByRep).toHaveBeenCalledWith({
       cid: 'cup', enId: 'en_a', number: 10, position: 'MF', privacyAck: true,
-      realName: '王小範', birthday: '',
+      realName: '王小範',
     }));
     const noLimitPayload = noLimit.addRosterByRep.mock.calls[0]?.[0];
     expect(noLimitPayload?.guardianConsent).not.toBe(true);

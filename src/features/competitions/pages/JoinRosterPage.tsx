@@ -115,7 +115,9 @@ function JoinView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId: s
   const competition = bundle?.competition ?? null;
   const now = env.now ?? Date.now();
   const basis = competition?.ageBasisAt ?? competition?.firstMatchAt ?? now;
-  const minor = forcedMinor || (profileBirthday != null && isMinorAt(profileBirthday, basis) === true);
+  // 組別沒有年齡限制時，不進未成年流程（不勾監護同意、不顯示遮字說明）；讀不到組別視為有限制
+  const ageLimited = !division || division.minAge != null || division.maxAge != null;
+  const minor = ageLimited && (forcedMinor || (profileBirthday != null && isMinorAt(profileBirthday, basis) === true));
   const masked = maskedPublicName(realName);
   const lineName = env.preview ? (env.actor.displayName ?? '') : (myProfile?.lineDisplayName ?? myProfile?.displayName ?? env.actor.displayName ?? '');
   const trimmedNick = nickname.trim();

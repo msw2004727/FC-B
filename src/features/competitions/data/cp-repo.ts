@@ -285,7 +285,32 @@ export function competitionFromDoc(id: string, raw: Record<string, unknown>): Co
     lastMatchOriginAt: optNum(raw.lastMatchOriginAt),
     stateVersion: num(raw.stateVersion) ?? 0,
     category: categoryOf(raw),
+    ...removedDivisionsField(raw.removedDivisions),
+    ...withdrawJobField(raw.withdrawJob),
   };
+}
+
+/** 組別快照（dvId＋name）：兩者都是字串才收；空陣列或格式不對就不放這個鍵。 */
+function removedDivisionsField(value: unknown): { removedDivisions?: Array<{ dvId: string; name: string }> } {
+  if (!Array.isArray(value)) return {};
+  const rows: Array<{ dvId: string; name: string }> = [];
+  for (const row of value) {
+    if (!isRecord(row)) continue;
+    const dvId = str(row.dvId);
+    const name = str(row.name);
+    if (dvId && name) rows.push({ dvId, name });
+  }
+  return rows.length > 0 ? { removedDivisions: rows } : {};
+}
+
+/** 批次退件工作：id 字串＋cause 在三值之一才收；否則不放。 */
+function withdrawJobField(value: unknown): { withdrawJob?: { id: string; cause: 'divisionRemoved' | 'unpublished' | 'rulesTightened' } } {
+  if (!isRecord(value)) return {};
+  const id = str(value.id);
+  if (!id) return {};
+  const cause = value.cause;
+  if (cause !== 'divisionRemoved' && cause !== 'unpublished' && cause !== 'rulesTightened') return {};
+  return { withdrawJob: { id, cause } };
 }
 
 const NOTICE_KINDS: readonly NoticeKind[] = ['host', 'system'];
@@ -336,6 +361,8 @@ export function divisionFromDoc(id: string, raw: Record<string, unknown>): Divis
     entryCount: num(raw.entryCount) ?? 0,
     approvedCount: num(raw.approvedCount) ?? 0,
     order: num(raw.order) ?? 0,
+    ...(typeof raw.ageRuleVer === 'number' ? { ageRuleVer: raw.ageRuleVer } : {}),
+    ...(raw.removingAt != null ? { removingAt: true } : {}),
     ranking: rankingOf(raw.schedule),
     scheduledMatches: isRecord(raw.schedule) ? (num(raw.schedule.matchCount) ?? 0) : 0,
     slotMode: isRecord(raw.schedule) && raw.schedule.mode === 'slot',
@@ -378,6 +405,7 @@ function entryFromDoc(id: string, raw: Record<string, unknown>): EntryDoc | null
     teamLogo: teamLogoOf(raw.teamLogo),
     ...(subgroupName ? { subgroupName } : {}),
     ...(regRole ? { regRole } : {}),
+    ...(raw.fixNeeded === true ? { fixNeeded: true } : {}),
   };
 }
 
