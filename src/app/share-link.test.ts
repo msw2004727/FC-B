@@ -38,6 +38,33 @@ describe('resolveShareLink team sgi', () => {
     expect(resolveShareLink('/?competition=cp_TESTabcdefghij012345')).toBe('/competitions/cp_TESTabcdefghij012345');
   });
 
+  describe('邀請登錄 ?competition=…&entry=…', () => {
+    const CID = 'cp_TESTabcdefghij012345';
+    const EN = 'en_TESTabcdefghij012345';
+
+    it('entry 合法：直接進該隊登錄名單頁', () => {
+      expect(resolveShareLink(`/?competition=${CID}&entry=${EN}`)).toBe(`/competitions/${CID}/entries/${EN}/join`);
+    });
+
+    it.each([
+      ['形狀不對', 'en_short'],
+      ['前綴不對', 'cp_TESTabcdefghij012345'],
+      ['含路徑字元', 'en_TESTabcdefghij01234/'],
+      ['空值', ''],
+    ])('entry %s：退回只開賽事頁', (_label, entry) => {
+      expect(resolveShareLink(`/?competition=${CID}&entry=${encodeURIComponent(entry)}`)).toBe(`/competitions/${CID}`);
+    });
+
+    it('entry 重複：退回只開賽事頁；沒有 competition 的 entry 不處理', () => {
+      expect(resolveShareLink(`/?competition=${CID}&entry=${EN}&entry=${EN}`)).toBe(`/competitions/${CID}`);
+      expect(resolveShareLink(`/?entry=${EN}`)).toBeNull();
+    });
+
+    it('cid 不合法照舊拒絕', () => {
+      expect(resolveShareLink(`/?competition=cup&entry=${EN}`)).toBeNull();
+    });
+  });
+
   it('pathname 非 / 仍拒絕', () => {
     expect(resolveShareLink(`/activities?team=T&sgi=${SGI}`)).toBeNull();
   });

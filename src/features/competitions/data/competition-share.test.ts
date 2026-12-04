@@ -9,6 +9,8 @@ import {
   buildCompetitionFlexMessage,
   buildCompetitionLiffUrl,
   buildCompetitionShareAltText,
+  buildRosterInviteCopyUrl,
+  buildRosterInviteLiffUrl,
   competitionShareImage,
   isCompetitionShareable,
   isRecruiting,
@@ -246,5 +248,60 @@ describe('shareCompetition 流程（照 shareEvent）', () => {
       copy: vi.fn(async () => true),
     });
     expect(opt.showToast).not.toHaveBeenCalled();
+  });
+});
+
+describe('邀請登錄（本隊名單分享）', () => {
+  const EN = 'en_TESTabcdefghij012345';
+  const invite = { enId: EN, teamName: '示範隊A', divisionName: '成人組' };
+
+  it('連結：Mini App 帶 entry，複製用網站登錄頁', () => {
+    expect(buildRosterInviteLiffUrl(CID, EN)).toBe(`https://miniapp.line.me/2009525300-AuPGQ0sh?competition=${CID}&entry=${EN}`);
+    expect(buildRosterInviteCopyUrl(CID, EN)).toBe(`https://toosterx.com/competitions/${CID}/entries/${EN}/join`);
+  });
+
+  it('卡片與文字：賽事名、隊名、組別、邀請語；不帶人數、球員、期間', () => {
+    const url = buildRosterInviteLiffUrl(CID, EN);
+    const bubble = buildCompetitionFlexMessage(doc(), url, ct, NOW, invite);
+    const json = JSON.stringify(bubble);
+    for (const text of ['示範盃', '隊伍', '示範隊A', '組別', '成人組', '登錄名單']) expect(json).toContain(text);
+    for (const text of ['人數', '比賽期間', '場地', '報名截止']) expect(json).not.toContain(text);
+    expect(bubble.footer?.contents[0]).toMatchObject({ type: 'button', action: { type: 'uri', label: '登錄名單', uri: url } });
+    expect(buildCompetitionShareAltText(doc(), url, ct, NOW, invite)).toBe([
+      '＜示範盃＞',
+      '隊伍：示範隊A',
+      '組別：成人組',
+      '邀請你登錄名單',
+      url,
+    ].join('\n'));
+  });
+
+  it('分享流程：Flex 與替代文字帶 entry；複製用登錄頁網址', async () => {
+    const liff = picker();
+    const opt = { ...options(), invite };
+    await shareCompetition(doc(), opt, { loadLiff: async () => liff, showSheet: async () => 'line' });
+    expect(liff.shareTargetPicker).toHaveBeenCalledWith([expect.objectContaining({
+      altText: expect.stringContaining(`?competition=${CID}&entry=${EN}`),
+    })]);
+    const copy = vi.fn(async (_text: string) => true);
+    await shareCompetition(doc(), opt, { loadLiff: async () => null, showSheet: async () => 'copy', copy });
+    expect(copy.mock.calls[0]?.[0]).toContain(`https://toosterx.com/competitions/${CID}/entries/${EN}/join`);
+  });
+
+  it('entry 格式不合不分享', async () => {
+    const showSheet = vi.fn(async () => 'copy' as const);
+    const opt = { ...options(), invite: { ...invite, enId: 'en_bad' } };
+    await shareCompetition(doc(), opt, { loadLiff: async () => null, showSheet });
+    expect(showSheet).not.toHaveBeenCalled();
+    expect(opt.showToast).not.toHaveBeenCalled();
+  });
+
+  it('新字串七語系都有', () => {
+    for (const locale of ['zh-TW', 'zh-CN', 'en', 'ja', 'vi', 'th', 'ko']) {
+      const d = JSON.parse(readFileSync(resolve(__dirname, `../locales-lazy/${locale}.json`), 'utf8')) as Record<string, string>;
+      for (const key of ['shareTeam', 'shareDivision', 'shareInvite', 'shareRosterAria', 'joinLogin']) {
+        expect(d[key], `${locale}.${key}`).toBeTruthy();
+      }
+    }
   });
 });

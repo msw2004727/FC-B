@@ -30,6 +30,7 @@ import { StatusTag } from '../ui/status-tag';
 import { toast } from '@/ui/Toast';
 import { appConfirm } from '@/ui/AppConfirm';
 import { TeamCrest } from '../ui/TeamCrest';
+import { ShareCompetitionButton } from '../ui/share-button';
 import { EntryTitle } from '../ui/entry-name';
 import { useCoachManager } from '../coach-manage';
 import { liveEntryUnits } from '../data/entry-units';
@@ -450,6 +451,15 @@ function RosterView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId:
             <h2 class="cps-title"><EntryTitle name={entry.name} subgroupName={entry.subgroupName} /></h2>
             <p class="cps-sub">{division.name}　{ct('formatN', { n: division.playersOnField })}</p>
           </div>
+          {/* 邀請隊員登錄：連結直接開這一隊的登錄名單頁（成員資格由登錄頁與後端 joinRoster 判斷）。 */}
+          {open && activeEntry ? (
+            <ShareCompetitionButton
+              ct={ct}
+              competition={competition}
+              loggedIn={!!env.actor.uid}
+              invite={{ enId, teamName: entry.name, divisionName: division.name }}
+            />
+          ) : null}
         </div>
         <div class="cps-badges cp3-roster-tags">
           <StatusTag kind="neutral" label={entryStatusLabel(ct, entry.status)} />

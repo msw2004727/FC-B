@@ -7,9 +7,9 @@ import { useEffect, useRef } from 'preact/hooks';
 import { Button } from '@/ui/Button';
 import { toast } from '@/ui/Toast';
 import type { CompetitionsT } from '../i18n';
-import { isCompetitionShareable, shareCompetition, type ShareCompetition } from '../data/competition-share';
+import { isCompetitionShareable, shareCompetition, type RosterInvite, type ShareCompetition } from '../data/competition-share';
 
-function ShareIcon(): JSX.Element {
+export function ShareIcon(): JSX.Element {
   return (
     <svg class="cps-ico" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
       <circle cx="18" cy="5" r="2.5" />
@@ -24,10 +24,13 @@ export function ShareCompetitionButton({
   ct,
   competition,
   loggedIn,
+  invite,
 }: {
   ct: CompetitionsT;
   competition: ShareCompetition;
   loggedIn: boolean;
+  /** 本隊名單頁：只畫圓形圖示鈕，分享內容是邀請這一隊登錄名單。 */
+  invite?: RosterInvite;
 }): JSX.Element | null {
   const alive = useRef(true);
   const controller = useRef(new AbortController());
@@ -51,6 +54,7 @@ export function ShareCompetitionButton({
         ct,
         loggedIn,
         signal: controller.current.signal,
+        invite,
         showToast: (message) => {
           if (alive.current) toast.show({ message });
         },
@@ -62,6 +66,13 @@ export function ShareCompetitionButton({
     }
   }
 
+  if (invite) {
+    return (
+      <button type="button" class="cps-iconbtn" aria-label={ct('shareRosterAria')} onClick={() => { void share(); }}>
+        <ShareIcon />
+      </button>
+    );
+  }
   return (
     <Button variant="secondary" leading={<ShareIcon />} onClick={() => { void share(); }}>
       {ct('shareBtn')}

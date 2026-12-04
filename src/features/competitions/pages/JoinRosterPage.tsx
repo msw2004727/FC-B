@@ -28,6 +28,7 @@ import { CpCard, CpFrame, CpI18nPending } from '../ui/shell';
 import { EntryTitle } from '../ui/entry-name';
 import { useCoachManager } from '../coach-manage';
 import { liveEntryUnits } from '../data/entry-units';
+import { cpSignIn } from '../sign-in';
 
 async function loadHead(env: CpInjectedEnv, cid: string): Promise<CpBundle> {
   const [competition, divisions, entries] = await Promise.all([
@@ -109,6 +110,21 @@ function JoinView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId: s
   }, [env.actor.uid, waitBirthday]);
 
   if (!cpDict.ct) return <CpI18nPending failed={cpDict.failed} retry={cpDict.retry} />;
+
+  // 分享連結（?competition=…&entry=…）開進來還沒登入：先登入，LINE 登入回跳到這一頁。成員資格仍由下面的檢查與後端 joinRoster 判斷。
+  if (env.preview == null && !env.actor.uid) {
+    if (env.actor.authPending) return <div class="cps-root"><PageSpinner /></div>;
+    return (
+      <CpFrame title={ct('joinTitle')} onBack={backToRoster}>
+        <CpCard>
+          <p class="cps-note">{ct('joinLogin')}</p>
+          <div class="cps-actions">
+            <Button variant="primary" onClick={() => { void (env.signIn ?? cpSignIn)().catch(() => undefined); }}>{ct('acceptLoginButton')}</Button>
+          </div>
+        </CpCard>
+      </CpFrame>
+    );
+  }
 
   const entry = bundle?.entries.find((row) => row.id === enId) ?? null;
   const division = bundle?.divisions.find((row) => row.dvId === entry?.dvId);
