@@ -147,7 +147,7 @@ export const QUERY_LIMIT_REGISTRY: Readonly<Record<string, QueryLimitFile>> = {
     ],
   },
   'src/features/competitions/data/cp-repo.ts': {
-    calls: 18,
+    calls: 19,
     entries: [
       {
         purpose: '我的賽事索引（cpMine/{uid}/items，CP_READ_LIMIT.mine 50）',
@@ -260,6 +260,12 @@ export const QUERY_LIMIT_REGISTRY: Readonly<Record<string, QueryLimitFile>> = {
         overflow: '已知未處理：同一俱樂部同一賽事由同一教練報的隊數不設上限（站長 D1），但一位教練在單一俱樂部、單一賽事超過 100 隊不實際；超過依文件代號截斷',
         status: 'known-gap-other',
         reason: '教練管理新功能；Rules 要求列表查詢帶這三個等值條件且 limit ≤ 100，不能改成游標分頁以外的寫法；量級遠低於上限',
+      },
+      {
+        purpose: '單隊球員私密資料中缺真名者（rosterPrivate where enId ==，CP_READ_LIMIT.private 100；名單頁標出缺真名的球員，讀回後在記憶體篩 realName 為空）',
+        orderBy: '無排序',
+        overflow: '單隊名單上限 rosterMax 最多 40 人（new-competition-check.ts），不大於讀取上限',
+        status: 'ok',
       },
     ],
   },
