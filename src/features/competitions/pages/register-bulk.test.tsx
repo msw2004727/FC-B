@@ -261,8 +261,35 @@ describe('FE2 報隊彈窗：一鍵報名', () => {
     expect(text).toContain('阿勇');
     expect(text).toContain('阿良');
     expect(text).toContain(dict['competitions.bulkNeedsProxyHint']!);
+    // 五類各一個區塊，標題含人數、名字是獨立標籤
+    const groups = [...sheet().querySelectorAll('[data-bulk-group]')].map((n) => n.getAttribute('data-bulk-group'));
+    expect(groups).toEqual(['added', 'needsProxy', 'inOther', 'notMember', 'full']);
+    expect(sheet().querySelector('[data-bulk-group="needsProxy"] .cps-br__h')!.textContent).toBe('需要代填（1）');
+    expect([...sheet().querySelectorAll('[data-bulk-group="added"] .cps-br__n')].map((n) => n.textContent)).toEqual(['小明']);
     fireEvent.click(screen.getByRole('button', { name: dict['competitions.bulkDone']! }));
     await waitFor(() => expect(document.querySelector('.d2-panel')).toBeFalsy());
+  });
+
+  it('結果畫面：只有「需要代填」時只出一個區塊，按「去代為新增」關彈窗並導到該報隊的代為新增頁', async () => {
+    const members = [bm('u1', '小明'), bm('u2', '阿花')];
+    const port = makeUnits({ members });
+    const { env: e, bulkAddRoster } = setup(port);
+    bulkAddRoster.mockResolvedValueOnce({
+      cid: 'cup',
+      enId: 'en_AAAAAAAAAAAAAAAAAAAA',
+      mode: 'bulk',
+      added: [],
+      skipped: [{ uid: 'u2', reason: 'NEEDS_PROXY' }],
+    });
+    mount(e);
+    await openSheet();
+    await waitFor(() => expect(port.members).toHaveBeenCalled());
+    pickAll();
+    fireEvent.click(screen.getByRole('button', { name: '送出報名' }));
+    await waitFor(() => expect(sheet().querySelector('[data-bulk-group]')).toBeTruthy());
+    expect(sheet().querySelectorAll('[data-bulk-group]')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: dict['competitions.bulkGoProxy']! }));
+    await waitFor(() => expect(location.pathname).toMatch(/\/entries\/en_[A-Za-z]+\/add$/));
   });
 
   it('ROSTER_FULL：顯示超額與改手動；改手動後 bulkAddRoster 用原 enId、registerEntry 不再呼叫', async () => {

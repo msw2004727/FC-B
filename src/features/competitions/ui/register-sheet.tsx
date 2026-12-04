@@ -104,7 +104,7 @@ export function RegisterSheet(props: RegisterSheetProps): JSX.Element {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [enId, setEnId] = useState<string | null>(null);
   const [inRoster, setInRoster] = useState<Set<string>>(() => new Set());
-  const [result, setResult] = useState<{ groups: BulkGroups; members: BulkMember[] } | null>(null);
+  const [result, setResult] = useState<{ groups: BulkGroups; members: BulkMember[]; enId: string } | null>(null);
   const [overLimit, setOverLimit] = useState<{ count: number; max: number } | null>(null);
   // 手動勾選時後端回名額已滿：只提示減少人數，不叫人「改為手動勾選」。
   const [manualFull, setManualFull] = useState(false);
@@ -291,7 +291,7 @@ export function RegisterSheet(props: RegisterSheetProps): JSX.Element {
       groups.notMember.length > 0 ||
       groups.full.length > 0;
     if (!hasSkip) props.onDone();
-    else setResult({ groups, members });
+    else setResult({ groups, members, enId: id });
   }
 
   async function send(): Promise<void> {
@@ -466,7 +466,12 @@ export function RegisterSheet(props: RegisterSheetProps): JSX.Element {
         )}
       >
         <div class="cps-sheet-body">
-          <BulkResultView ct={ct} groups={result.groups} members={result.members} />
+          <BulkResultView
+            ct={ct}
+            groups={result.groups}
+            members={result.members}
+            onGoProxy={() => { props.onClose(); route(`/competitions/${encodeURIComponent(props.cid)}/entries/${encodeURIComponent(result.enId)}/add`); }}
+          />
         </div>
       </BottomSheet>
     );
