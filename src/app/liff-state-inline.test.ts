@@ -293,6 +293,50 @@ describe('fcb-liff-state team+sgi', () => {
   });
 });
 
+describe('fcb-liff-state competition（賽事分享卡經 liff.state）', () => {
+  const CID = 'cp_' + 'A'.repeat(20);
+  const EN = 'en_' + 'b'.repeat(20);
+  const state = (value: string): string => '?liff.state=' + encodeURIComponent(value);
+
+  it('competition＋entry 導到登錄名單頁，且不再有 liff.state', () => {
+    const result = run({ search: state(`?competition=${CID}&entry=${EN}`) });
+    expect(result.current).toBe(`/competitions/${CID}/entries/${EN}/join`);
+    expect(result.current).not.toContain('liff.state');
+    expect(result.replaceCalls).toHaveLength(1);
+  });
+
+  it('只有 competition 導到賽事頁', () => {
+    const result = run({ search: state(`?competition=${CID}`) });
+    expect(result.current).toBe(`/competitions/${CID}`);
+  });
+
+  it('entry 格式不合法或重複時退回賽事頁', () => {
+    for (const tail of ['&entry=bad', `&entry=${EN}x`, `&entry=${EN}&entry=${EN}`, '&entry=']) {
+      const result = run({ search: state(`?competition=${CID}${tail}`) });
+      expect(result.current).toBe(`/competitions/${CID}`);
+    }
+  });
+
+  it('cid 不合法不導向', () => {
+    for (const bad of ['cp_short', 'xx_' + 'A'.repeat(20), 'cp_' + 'A'.repeat(21), 'cp_' + 'A'.repeat(19) + '%2F']) {
+      const result = run({ search: state(`?competition=${bad}&entry=${EN}`) });
+      expect(result.replaceCalls).toEqual([]);
+    }
+  });
+
+  it('competition 重複不導向', () => {
+    const result = run({ search: state(`?competition=${CID}&competition=${CID}&entry=${EN}`) });
+    expect(result.replaceCalls).toEqual([]);
+  });
+
+  it('外層參數與 hash 保留；頂層已帶 competition 時不處理 liff.state', () => {
+    const kept = run({ search: '?utm=1&' + state(`?competition=${CID}&entry=${EN}`).slice(1), hash: '#h=1' });
+    expect(kept.current).toBe(`/competitions/${CID}/entries/${EN}/join?utm=1#h=1`);
+    const top = run({ search: `?competition=${CID}&` + state(`?competition=${CID}`).slice(1) });
+    expect(top.replaceCalls).toEqual([]);
+  });
+});
+
 describe('fcb-liff-state 內測角標紀錄', () => {
   it('next.toosterx.com 只記參數名稱，任何值都不進 sessionStorage', () => {
     const result = run({
