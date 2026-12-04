@@ -17,6 +17,7 @@ import {
   weekdayIndex,
   type CheckinViewer,
 } from '../testing/step4b-fixtures';
+import { jerseyText } from '../data/jersey';
 import { auditActionLabel, auditActorLabel, copy, matchStatusLabel, posLabel, weekdayName } from './copy';
 import { Line, MatchBits, S4bCard, S4bFrame, vsLabel } from './ui';
 
@@ -37,7 +38,7 @@ export function CheckinPrintScreen({
       lines.push(team.teamName);
       for (const player of team.players) {
         const real = showReal ? player.realName : '';
-        lines.push(`${player.number} ${real} ${player.displayName} ${posLabel[player.position]}`);
+        lines.push(`${jerseyText(player.number)} ${real} ${player.displayName} ${posLabel[player.position]}`);
       }
     }
     return lines.join('\n');
@@ -74,7 +75,7 @@ export function CheckinPrintScreen({
               <tbody>
                 {team.players.map((player) => (
                   <tr key={player.id} data-player={player.id} data-team={team.teamId}>
-                    <td>{player.number}</td>
+                    <td>{jerseyText(player.number)}</td>
                     {showReal ? <td>{player.realName}</td> : null}
                     <td>{player.displayName}</td>
                     <td>{posLabel[player.position]}</td>

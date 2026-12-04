@@ -275,7 +275,7 @@ export interface S4bPlayer {
   id: string;
   teamId: string;
   teamName: string;
-  number: number;
+  number: number | null;
   realName: string;
   displayName: string;
   position: PlayerPos;
@@ -299,7 +299,10 @@ export const S4B_NUMBER_MIN = 1;
 export const S4B_NUMBER_MAX = 30;
 
 export function usedNumbers(teamId: string, players: readonly S4bPlayer[] = S4B_PLAYERS): Set<number> {
-  return new Set(players.filter((player) => player.teamId === teamId).map((player) => player.number));
+  return new Set(players
+    .filter((player) => player.teamId === teamId)
+    .map((player) => player.number)
+    .filter((number): number is number => number != null));
 }
 
 export function canSeeRealName(viewer: CheckinViewer, teamId: string, repTeamId: string | null): boolean {

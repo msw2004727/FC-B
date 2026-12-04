@@ -160,8 +160,8 @@ export function teamAction(team: string, action: string): string {
   return `${team} ${action}`;
 }
 
-export function playerChoiceLabel(number: number, name: string): string {
-  return `${number} ${name}`;
+export function playerChoiceLabel(number: number | null, name: string): string {
+  return number == null ? name : `${number} ${name}`;
 }
 
 export function minuteMark(minute: number): string {

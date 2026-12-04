@@ -5,6 +5,7 @@ import { crestFromEntry, TeamCrest } from '../ui/TeamCrest';
 import { LiveScoreBadge } from './LiveScoreBadge';
 import { type LiveClock, formatMatchClock, stageLabel } from './clock';
 import { LIVE_COPY } from './copy';
+import { hasWho, whoLabel } from '../data/jersey';
 import { linesIfOpen, type EventLine } from './present';
 import type { TimelineEvent, VoidMark } from './types';
 import './live.css';
@@ -40,8 +41,8 @@ function markTone(line: EventLine): string {
 /** 事件列：分鐘｜記號｜隊名｜球員｜（PK）進／沒進。只省略隊名；完整念法在 .s4-sr。 */
 function EventRow({ line }: { line: EventLine }): JSX.Element {
   // 拿不到球員：一般事件只放分鐘與隊名；PK 照 8bbf5cea 仍寫「不指定球員」（§3.506，真正讀名單留給方案 A）。
-  const who = line.number != null
-    ? `${line.number} ${line.name}`
+  const who = hasWho(line.number, line.name)
+    ? whoLabel(line.number, line.name)
     : line.pkRound != null ? LIVE_COPY.unspecified : null;
   return (
     <li class={line.voided ? 'cp-ev cp-ev--void' : 'cp-ev'}>
