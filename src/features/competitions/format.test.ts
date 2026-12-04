@@ -22,6 +22,10 @@ describe('賽事顯示格式', () => {
     expect(venueMapUrl({ name: '示範球場', address: '示範路 1 號' })).toBe(
       `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent('示範球場 示範路 1 號')}`,
     );
+    // 有地點 ID 時一併帶上，query 留作備援
+    expect(venueMapUrl({ name: '示範球場', lat: 25.04, lng: 121.56, mapPlaceId: 'ChIJ_abc' })).toBe(
+      'https://www.google.com/maps/search/?api=1&query=25.04%2C121.56&query_place_id=ChIJ_abc',
+    );
   });
 
   it('未滿 18 歲（台北日曆）算未成年', () => {

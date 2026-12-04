@@ -63,6 +63,14 @@ const ICONS: Readonly<Record<string, readonly IconSeg[]>> = {
     path('M16 3v4'),
     path('M9 15.5l2 2 4-4'),
   ],
+  'page-cp-manage': [
+    path('M7 4h10v5a5 5 0 01-10 0V4z'),
+    path('M7 6H4.5v1.5A3 3 0 007 10.4'),
+    path('M17 6h2.5v1.5a3 3 0 01-2.5 2.9'),
+    path('M12 14v3.5'),
+    path('M8.5 20.5h7'),
+    path('M9.5 17.5h5v3h-5z'),
+  ],
   'page-team-manage': [
     circle('9', '8', '3'),
     path('M3 19c.6-3 3-4.5 6-4.5s5.4 1.5 6 4.5'),

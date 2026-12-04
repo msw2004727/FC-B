@@ -15,7 +15,7 @@ export type RosterPositionCode = 'GK' | 'DF' | 'MF' | 'FW' | 'custom';
 export type ReportReason = 'impersonation' | 'fake' | 'inappropriate' | 'privacy' | 'other';
 /** 主辦身分只有 host／coHost。沒有 creator 角色（契約 §4，站長選乙）。 */
 export type StaffRole = 'host' | 'coHost';
-export type MineRole = 'host' | 'rep' | 'player';
+export type MineRole = 'host' | 'coHost' | 'rep' | 'player';
 /** 根文件 category。缺值視為 league（categoryOf）。 */
 export type CompetitionCategory = 'league' | 'cup' | 'friendly';
 export type MatchStatus =
@@ -132,6 +132,13 @@ export interface CompetitionDoc {
   stateVersion: number;
   /** 缺值視為 league。讀取時已用 categoryOf 補上，不會是 undefined。 */
   category: CompetitionCategory;
+  /**
+   * 批次退件中被實體刪除的組別（含名字快照）。有報隊文件的組別走 removeDivision 時寫進來，
+   * 報隊清單用它在「已移除的組別」顯示原組別名稱。沒有就不放這個鍵。
+   */
+  removedDivisions?: Array<{ dvId: string; name: string }>;
+  /** 批次退件工作：removeDivision 建立、continueWithdrawJob 續跑；null 表示已結束或沒有。 */
+  withdrawJob?: { id: string; cause: 'divisionRemoved' | 'unpublished' | 'rulesTightened' } | null;
 }
 
 export interface DivisionDoc {
@@ -158,6 +165,26 @@ export interface DivisionDoc {
    * 只給「產生賽程會取代 N 場」用；沒讀到組別或舊資料是 undefined。
    */
   scheduledMatches?: number;
+  /**
+   * 籤位模型 S2：divisions.schedule.mode === 'slot'（S2 起產生的賽程）。沒有賽程或舊賽程是 false／undefined；
+   * 舊賽程視為已補位（設計書 sched-slot §6）。
+   */
+  slotMode?: boolean;
+  /** 籤位模型 S2：divisions.schedule.draw 存在＝這組已抽籤補位。slotMode 且沒有 draw＝待抽籤。 */
+  slotDrawn?: boolean;
+  /** 籤位模型 S3：divisions.schedule.version（對調籤位的樂觀鎖）。沒有賽程是 0。 */
+  schedVersion?: number;
+  /** 籤位模型 S3：schedule.draw.slots（index 0＝籤位 1，值是 enId）。沒抽籤或格式不對是空陣列。 */
+  drawSlots?: string[];
+  /** 籤位模型 S3（1b）：divisions.schedule.breakStart／breakEnd（HH:MM）。沒存是 null。排賽程頁切到這組時帶入。 */
+  schedBreak?: { start: string; end: string } | null;
+  /** 規則頁：divisions.rules 原文與 schedule.matchMinutes。交給 resolveDivisionRules 補預設；沒讀到組別是 undefined。 */
+  rulesRaw?: Record<string, unknown> | null;
+  matchMinutes?: number | null;
+  /** 後端已套用的年齡規則版本；沒有是舊資料。收緊規則掃描時用。 */
+  ageRuleVer?: number;
+  /** 後端批次刪組期間存在；只收布林。畫面看到就停用該組操作。 */
+  removingAt?: boolean;
 }
 
 export interface EntryDoc {
@@ -170,6 +197,12 @@ export interface EntryDoc {
   rosterConfirmed: boolean;
   /** https 網址或 null。不是 https 的值讀成 null。沒有 coverImage。 */
   teamLogo: string | null;
+  /** 小組隊的小組名快照（俱樂部小組第二段 §3.1）。俱樂部報名與舊報隊沒有這欄。顯示隊名時小組段不縮。 */
+  subgroupName?: string;
+  /** 誰報的（第二段 §3.1）：'rep' 代表、'coach' 教練。舊報隊沒有這欄＝代表報的。公開文件不放 uid。 */
+  regRole?: 'rep' | 'coach';
+  /** 收緊規則後待調整；只在 pending／approved 有意義。代表看到就顯示待調整橫列。 */
+  fixNeeded?: boolean;
 }
 
 export interface EntryPrivateDoc {
@@ -179,6 +212,9 @@ export interface EntryPrivateDoc {
   contactPhone: string | null;
   paymentStatus: PaymentStatus;
   reviewNote: string | null;
+  /** 報隊者 uid 與身分（教練管理自己報的隊用；有值才帶）。只在前端比對是不是自己，畫面不顯示。 */
+  registeredByUid?: string;
+  regRole?: 'rep' | 'coach';
 }
 
 /** 公開名單投影：displayName、number、position、positionText、isMinor。 */
@@ -218,6 +254,8 @@ export interface CpMineItem {
   host: boolean;
   /** 有名稱就不用再讀賽事文件。舊文件可能沒有這個欄。 */
   name?: string;
+  /** 管理員下架時後端同步寫入的鏡像（只有布林，不含原因）。舊索引沒有這欄＝未知，當作未下架。 */
+  hidden?: boolean;
   /** 缺值視為 league。讀取時已用 categoryOf 補上。 */
   category: CompetitionCategory;
   /** 我在這場賽事登錄的名單列 id（後端 prepareMine 的 plIds）。公開名單沒有 uid，靠這個認出自己那一列。只收非空字串；沒有就省略。 */
@@ -295,8 +333,10 @@ export const CP_INVITE_LIST_LIMIT = 30;
 export const CP_REPORT_LIST_LIMIT = 50;
 
 export interface MatchSide {
-  teamId: string;
+  /** 籤位模型：待定場次（籤位未補）teamId 是 null、name 是空字串，只有 slot。舊場次沒有 slot。 */
+  teamId: string | null;
   name: string;
+  slot?: number;
 }
 
 export interface MatchScore {
@@ -337,7 +377,8 @@ export interface MatchDoc {
   venueName: string | null;
   home: MatchSide;
   away: MatchSide;
-  teamIds: [string, string];
+  /** 兩邊都有隊伍才有兩筆；待定場次（籤位未補）是空陣列。 */
+  teamIds: string[];
   score: MatchScore;
   penaltyScore: null;
   status: MatchStatus;
@@ -364,8 +405,9 @@ export interface SummaryEntry {
   no: number | null;
   k: number | null;
   v: string | null;
-  h: { id: string; n: string; /** 摘要隊徽。沒有就不寫。 */ l?: string };
-  a: { id: string; n: string; l?: string };
+  /** 籤位模型：待定時 id、n 是空字串並帶籤位 sl。舊場次沒有 sl。 */
+  h: { id: string; n: string; /** 摘要隊徽。沒有就不寫。 */ l?: string; sl?: number };
+  a: { id: string; n: string; l?: string; sl?: number };
   s: [number, number];
   st: string;
   wo: string | null;
@@ -462,4 +504,6 @@ export const CP_READ_LIMIT = {
   summary: 14,
   standings: 8,
   crest: 32,
+  /** 籤位模型 S3：排賽程頁籤位表，本組核准報隊（≤16 籤位，多 1 保險）。顧問 §3.1159。 */
+  slotEntries: 17,
 } as const;

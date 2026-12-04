@@ -94,10 +94,12 @@ function spyActions() {
     review: vi.fn(actions.review),
     joinRoster: vi.fn(actions.joinRoster),
     addRosterByRep: vi.fn(actions.addRosterByRep),
+    bulkAddRoster: vi.fn(actions.bulkAddRoster),
     leaveRoster: vi.fn(actions.leaveRoster),
     updateRosterNickname: vi.fn(actions.updateRosterNickname),
     syncRosterName: vi.fn(actions.syncRosterName),
     confirmRoster: vi.fn(actions.confirmRoster),
+    unconfirmRoster: vi.fn(actions.unconfirmRoster),
     lockRosters: vi.fn(actions.lockRosters),
     unlockRosters: vi.fn(actions.unlockRosters),
     setPaymentStatus: vi.fn(actions.setPaymentStatus),
@@ -105,6 +107,8 @@ function spyActions() {
     update: vi.fn(actions.update),
     generateSchedule: vi.fn(actions.generateSchedule),
     clearSchedule: vi.fn(actions.clearSchedule),
+    swapSlots: vi.fn(actions.swapSlots),
+    resizeDivision: vi.fn(actions.resizeDivision),
     rescheduleMatch: vi.fn(actions.rescheduleMatch),
     shiftMatchDay: vi.fn(actions.shiftMatchDay),
     swapMatches: vi.fn(actions.swapMatches),
@@ -119,11 +123,15 @@ function spyActions() {
     restoreCompetition: vi.fn(actions.restoreCompetition),
     resolveTie: vi.fn(actions.resolveTie),
     clearTieDecision: vi.fn(actions.clearTieDecision),
+    setDivisionRules: vi.fn(actions.setDivisionRules),
     explainTie: vi.fn(actions.explainTie),
     assignStaff: vi.fn(actions.assignStaff),
     removeStaff: vi.fn(actions.removeStaff),
     createInvite: vi.fn(actions.createInvite),
     revokeInvite: vi.fn(actions.revokeInvite),
+    addCoHosts: vi.fn(actions.addCoHosts),
+    leaveCoHost: vi.fn(actions.leaveCoHost),
+    switchHostToClub: vi.fn(actions.switchHostToClub),
     acceptInvite: vi.fn(actions.acceptInvite),
     moderate: vi.fn(actions.moderate),
     reviewReport: vi.fn(actions.reviewReport),
@@ -131,6 +139,9 @@ function spyActions() {
     setCompetitionStatus: vi.fn(actions.setCompetitionStatus),
     withdrawEntry: vi.fn(actions.withdrawEntry),
     requestMyDataRemoval: vi.fn(actions.requestMyDataRemoval),
+    removeDivision: vi.fn(actions.removeDivision),
+    continueWithdrawJob: vi.fn(actions.continueWithdrawJob),
+    recheckRosterAge: vi.fn(actions.recheckRosterAge),
   };
 }
 
@@ -233,8 +244,8 @@ describe('賽事第 2 步畫面', () => {
   it('以俱樂部報隊只給代表，送出只有 cid、dvId、teamId', async () => {
     const actions = spyActions();
     mount(CompetitionDetailPage, { ...screenEnv('detail-rep', actions) });
-    expect(screen.getByRole('button', { name: '以俱樂部報隊' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: '以俱樂部報隊' }));
+    expect(screen.getByRole('button', { name: '報隊' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '報隊' }));
     fireEvent.click(screen.getByRole('button', { name: '送出報名' }));
     await waitFor(() => expect(actions.registerEntry).toHaveBeenCalledWith({
       cid: 'cup', dvId: 'dv_adult', teamId: 'club_a',
@@ -242,7 +253,7 @@ describe('賽事第 2 步畫面', () => {
 
     cleanup();
     mount(CompetitionDetailPage, { ...screenEnv('detail-member') });
-    expect(screen.queryByRole('button', { name: '以俱樂部報隊' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '報隊' })).toBeNull();
     expect(screen.getByRole('menuitem', { name: '檢舉' })).toBeTruthy();
   });
 
@@ -299,7 +310,7 @@ describe('賽事第 2 步畫面', () => {
 
   it('鎖定先確認，同意後才鎖定', async () => {
     const actions = spyActions();
-    mount(CompetitionManagePage, { ...screenEnv('host-approved', actions) });
+    mount(CompetitionManagePage, { ...screenEnv('host-lock-ready', actions) });
     fireEvent.click(screen.getByRole('button', { name: '鎖定全部名單' }));
     expect(screen.getByRole('alertdialog').textContent ?? '').toContain('還有 1 隊尚未確認名單');
     fireEvent.click(screen.getByRole('button', { name: '鎖定' }));
@@ -345,7 +356,12 @@ describe('賽事第 2 步畫面', () => {
 
     cleanup();
     const repAdult = spyActions();
-    const adultRep = mount(AddRosterPage, { ...screenEnv('form-rep-adult', repAdult) });
+    // 定稿 3.3：生日只在有年齡限制的組別才用；成年且遮字的流程要在有限制的組別（18～40 歲）
+    const limitedAdult = screenEnv('form-rep-adult', repAdult);
+    if (limitedAdult.bundle) {
+      limitedAdult.bundle = { ...limitedAdult.bundle, divisions: limitedAdult.bundle.divisions.map((row) => ({ ...row, minAge: 18, maxAge: 40 })) };
+    }
+    const adultRep = mount(AddRosterPage, limitedAdult);
     expect(adultRep.container.textContent ?? '').toContain('公開顯示：王O範');
     expect(adultRep.container.textContent ?? '').toContain('我了解名單會公開遮字後的姓名與背號');
     fireEvent.click(screen.getByRole('checkbox', { name: '我了解名單會公開遮字後的姓名與背號' }));
@@ -357,7 +373,11 @@ describe('賽事第 2 步畫面', () => {
 
     cleanup();
     const nick = spyActions();
-    const nickView = mount(AddRosterPage, { ...screenEnv('form-rep-adult-nick', nick) });
+    const limitedNick = screenEnv('form-rep-adult-nick', nick);
+    if (limitedNick.bundle) {
+      limitedNick.bundle = { ...limitedNick.bundle, divisions: limitedNick.bundle.divisions.map((row) => ({ ...row, minAge: 18, maxAge: 40 })) };
+    }
+    const nickView = mount(AddRosterPage, limitedNick);
     expect(nickView.container.textContent ?? '').toContain('公開顯示：阿範');
     expect(nickView.container.textContent ?? '').toContain('我了解名單會公開顯示暱稱與背號');
     fireEvent.click(screen.getByRole('checkbox', { name: '我了解名單會公開顯示暱稱與背號' }));
@@ -366,6 +386,57 @@ describe('賽事第 2 步畫面', () => {
       cid: 'cup', enId: 'en_a', number: 10, position: 'MF', privacyAck: true,
       realName: '王小範', nickname: '阿範', birthday: '1990-05-20',
     }));
+  });
+
+  it('代為新增：無年齡限制生日選填、名字欄改名；有年齡限制維持必填', async () => {
+    // (a) 無年齡限制（預設）：生日欄不再渲染，改顯示 proxyNameHint。
+    const noLimit = spyActions();
+    const view = mount(AddRosterPage, { ...screenEnv('form-rep-adult', noLimit) });
+    expect(screen.getByRole('textbox', { name: /真實姓名／暱稱/ })).toBeTruthy();
+    expect(view.container.querySelector('#cp-birthday')).toBeNull();
+    expect(view.container.textContent ?? '').toContain('名單會公開這個名字；不想公開真名請另填暱稱');
+    expect(view.container.textContent ?? '').toContain('公開顯示：王小範');
+    expect(view.container.textContent ?? '').toContain('我了解名單會公開所填的名字與背號');
+    fireEvent.click(screen.getByRole('checkbox', { name: '我了解名單會公開所填的名字與背號' }));
+    fireEvent.click(screen.getByRole('button', { name: '新增' }));
+    await waitFor(() => expect(noLimit.addRosterByRep).toHaveBeenCalledWith({
+      cid: 'cup', enId: 'en_a', number: 10, position: 'MF', privacyAck: true,
+      realName: '王小範',
+    }));
+    const noLimitPayload = noLimit.addRosterByRep.mock.calls[0]?.[0];
+    expect(noLimitPayload?.guardianConsent).not.toBe(true);
+    expect(noLimitPayload).not.toHaveProperty('nickname');
+
+    // (b) 有年齡限制：生日維持必填、名字欄維持真實姓名（requireRealName）。
+    cleanup();
+    const ageLimit = spyActions();
+    const env = screenEnv('form-rep-adult', ageLimit);
+    if (env.bundle) {
+      env.bundle = {
+        ...env.bundle,
+        divisions: env.bundle.divisions.map((row) => ({ ...row, minAge: 18, maxAge: 40, requireRealName: true })),
+      };
+    }
+    const limited = mount(AddRosterPage, env);
+    expect(limited.container.textContent ?? '').toContain('生日');
+    expect(limited.container.textContent ?? '').not.toContain('生日（選填');
+    expect(screen.queryByRole('textbox', { name: /真實姓名／暱稱/ })).toBeNull();
+    expect(screen.getByRole('textbox', { name: /^真實姓名(?!／)/ })).toBeTruthy();
+    const limitedBirthday = limited.container.querySelector('#cp-birthday') as HTMLInputElement;
+    fireEvent.input(limitedBirthday, { target: { value: '' } });
+    fireEvent.change(limitedBirthday, { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: '新增' }));
+    await waitFor(() => expect(limited.container.textContent ?? '').toContain(cpZh.reason.FIELD_REQUIRED));
+    expect(ageLimit.addRosterByRep).not.toHaveBeenCalled();
+
+    // (d) 無年齡限制、未成年：仍遮字、仍顯示監護人同意，名字欄同為真名／暱稱。
+    cleanup();
+    const minorRep = spyActions();
+    const minorView = mount(AddRosterPage, { ...screenEnv('form-rep', minorRep) });
+    expect(minorView.container.textContent ?? '').toContain('公開顯示：歐陽O明');
+    expect(minorView.container.textContent ?? '').toContain('我了解名單會公開遮字後的姓名與背號');
+    expect(minorView.container.textContent ?? '').toContain('我已取得監護人同意');
+    expect(screen.getByRole('textbox', { name: /真實姓名／暱稱/ })).toBeTruthy();
   });
 
   it('成年自己登錄：組別要求真名才顯示並送出，不要求時不送', async () => {
@@ -577,9 +648,9 @@ describe('賽事第 2 步畫面', () => {
       </LocationProvider>,
     );
     const view = mount(CompetitionDetailPage, envWith([]));
-    expect(screen.queryByRole('button', { name: '以俱樂部報隊' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '報隊' })).toBeNull();
     redraw(view, [{ id: 'club_b', name: '示範隊B' }]);
-    fireEvent.click(await screen.findByRole('button', { name: '以俱樂部報隊' }));
+    fireEvent.click(await screen.findByRole('button', { name: '報隊' }));
     expect(screen.queryByLabelText('俱樂部')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '送出報名' }));
     await waitFor(() => expect(actions.registerEntry).toHaveBeenCalledWith({
@@ -589,7 +660,7 @@ describe('賽事第 2 步畫面', () => {
     cleanup();
     const late = mount(CompetitionDetailPage, envWith([]));
     redraw(late, TWO_CLUBS);
-    fireEvent.click(await screen.findByRole('button', { name: '以俱樂部報隊' }));
+    fireEvent.click(await screen.findByRole('button', { name: '報隊' }));
     expect((screen.getByLabelText('俱樂部') as HTMLSelectElement).value).toBe('');
   });
 
@@ -623,7 +694,7 @@ describe('賽事第 2 步畫面', () => {
     it('只代表一個俱樂部：不顯示下拉、自動帶入並送出，成功跳提示', async () => {
       const actions = spyActions();
       mount(CompetitionDetailPage, screenEnv('detail-rep', actions));
-      fireEvent.click(screen.getByRole('button', { name: '以俱樂部報隊' }));
+      fireEvent.click(screen.getByRole('button', { name: '報隊' }));
       expect(screen.queryByLabelText('俱樂部')).toBeNull();
       fireEvent.click(screen.getByRole('button', { name: '送出報名' }));
       await waitFor(() => expect(actions.registerEntry).toHaveBeenCalledWith({
@@ -635,7 +706,7 @@ describe('賽事第 2 步畫面', () => {
     it('兩個俱樂部：預設空白、第一項是停用的請選擇；沒選送出不呼叫後端並在欄位顯示必選', async () => {
       const actions = spyActions();
       mount(CompetitionDetailPage, twoClubEnv(actions));
-      fireEvent.click(screen.getByRole('button', { name: '以俱樂部報隊' }));
+      fireEvent.click(screen.getByRole('button', { name: '報隊' }));
       const select = clubSelect();
       expect(select.value).toBe('');
       expect(select.options[0]?.label).toBe('請選擇俱樂部');
@@ -651,7 +722,7 @@ describe('賽事第 2 步畫面', () => {
     it('兩個俱樂部：選第二個就送第二個的 teamId，選了之後錯誤消失', async () => {
       const actions = spyActions();
       mount(CompetitionDetailPage, twoClubEnv(actions));
-      fireEvent.click(screen.getByRole('button', { name: '以俱樂部報隊' }));
+      fireEvent.click(screen.getByRole('button', { name: '報隊' }));
       fireEvent.click(screen.getByRole('button', { name: '送出報名' }));
       await waitFor(() => expect(fieldError()).toBeTruthy());
       await pickClub('club_b');
@@ -667,13 +738,13 @@ describe('賽事第 2 步畫面', () => {
     it('兩個俱樂部：關掉再打開面板，選擇與錯誤都重設', async () => {
       const actions = spyActions();
       mount(CompetitionDetailPage, twoClubEnv(actions));
-      fireEvent.click(screen.getByRole('button', { name: '以俱樂部報隊' }));
+      fireEvent.click(screen.getByRole('button', { name: '報隊' }));
       fireEvent.click(screen.getByRole('button', { name: '送出報名' }));
       await waitFor(() => expect(fieldError()).toBeTruthy());
       await pickClub('club_b');
       fireEvent.click(screen.getByRole('button', { name: '取消' }));
       await waitFor(() => expect(screen.queryByLabelText('俱樂部')).toBeNull());
-      fireEvent.click(screen.getByRole('button', { name: '以俱樂部報隊' }));
+      fireEvent.click(screen.getByRole('button', { name: '報隊' }));
       expect(clubSelect().value).toBe('');
       expect(fieldError()).toBeNull();
       expect(actions.registerEntry).not.toHaveBeenCalled();
@@ -683,7 +754,7 @@ describe('賽事第 2 步畫面', () => {
       const actions = spyActions();
       actions.registerEntry.mockRejectedValue(new CpCallError('NOT_A_REAL_CODE', {}));
       mount(CompetitionDetailPage, twoClubEnv(actions));
-      fireEvent.click(screen.getByRole('button', { name: '以俱樂部報隊' }));
+      fireEvent.click(screen.getByRole('button', { name: '報隊' }));
       await pickClub('club_a');
       fireEvent.click(screen.getByRole('button', { name: '送出報名' }));
       await waitFor(() => expect(actions.registerEntry).toHaveBeenCalledWith({
@@ -744,23 +815,24 @@ describe('賽事第 2 步畫面', () => {
     expect(names.slice(3, 5)).toEqual(['同號示範', '王示範']);
   });
 
-  it('名單已確認時「確認名單」降成次要鈕、仍可按（顧問 §3.505 第 5 項）', () => {
+  it('名單已確認時改成次要鈕「名單取消確認」（賽事回饋 ⑤；取代顧問 §3.505 第 5 項的「確認名單」次要鈕）', () => {
     const open = mount(RosterPage, screenEnv('roster-ready'));
     expect(screen.getByRole('button', { name: '確認名單' }).className).toContain('ui-button--primary');
+    expect(screen.queryByRole('button', { name: '名單取消確認' })).toBeNull();
     open.unmount();
 
-    const env = screenEnv('roster-ready');
-    env.bundle = { ...env.bundle!, entries: env.bundle!.entries.map((row) => ({ ...row, rosterConfirmed: true })) };
-    mount(RosterPage, env);
-    const button = screen.getByRole('button', { name: '確認名單' });
+    mount(RosterPage, screenEnv('roster-confirmed'));
+    expect(screen.queryByRole('button', { name: '確認名單' })).toBeNull();
+    const button = screen.getByRole('button', { name: '名單取消確認' });
     expect(button.className).toContain('ui-button--secondary');
     expect(button).toHaveProperty('disabled', false);
   });
 
   it('詳情頁比賽期間與抬頭同一種寫法，同一天只寫一次（顧問 §3.505 第 6 項）', () => {
     const periodOf = (root: Element): string => {
-      const dt = [...root.querySelectorAll('.cps-row dt')].find((node) => node.textContent === '比賽期間');
-      return (dt?.nextElementSibling?.textContent ?? '').trim();
+      // 資訊卡（站長 12-03 重新設計）：每項 data-cp-rule，標籤 data-k、值 data-v
+      const item = [...root.querySelectorAll('[data-cp-rule]')].find((node) => node.querySelector('[data-k]')?.textContent === '比賽期間');
+      return (item?.querySelector('[data-v]')?.textContent ?? '').trim();
     };
     const twoDays = mount(CompetitionDetailPage, screenEnv('detail-rep'));
     expect(periodOf(twoDays.container)).toBe('2027/01/09 – 01/10');
@@ -811,7 +883,8 @@ describe('賽事第 2 步畫面', () => {
       </CpEnvProvider>,
     );
     expect(await screen.findByText('已有名稱盃')).toBeTruthy();
-    expect(reads).toBe(0);
+    // 站長 12-01（未發布封面）：我主辦、不在公開清單的那一場讀一次根文件；讀不到照舊出名稱卡
+    expect(reads).toBe(1);
 
     cleanup();
     const mixedBase = createFakeCpRepo({
@@ -1289,7 +1362,7 @@ describe('賽事第 2 步畫面', () => {
   });
 
   it('鎖定全部名單的確認框是危險確認：開著時掛紅框 class，預設焦點在取消（顧問 §3.465）', async () => {
-    mount(CompetitionManagePage, { ...screenEnv('host-approved', spyActions()) });
+    mount(CompetitionManagePage, { ...screenEnv('host-lock-ready', spyActions()) });
     fireEvent.click(screen.getByRole('button', { name: '鎖定全部名單' }));
     expect(screen.getByRole('alertdialog')).toBeTruthy();
     expect(document.documentElement.classList.contains('cp-danger-confirm')).toBe(true);
@@ -1386,7 +1459,7 @@ describe('賽事開放後第一批（CP-PO）', () => {
     const actions = spyActions();
     actions.registerEntry.mockRejectedValue(new CpCallError('NOT_CLUB_REP', {}));
     mount(CompetitionDetailPage, screenEnv('detail-rep', actions));
-    fireEvent.click(screen.getByRole('button', { name: '以俱樂部報隊' }));
+    fireEvent.click(screen.getByRole('button', { name: '報隊' }));
     fireEvent.click(screen.getByRole('button', { name: '送出報名' }));
     await waitFor(() => expect(actions.registerEntry).toHaveBeenCalled());
     expect(await screen.findByText('俱樂部資料同步中')).toBeTruthy();

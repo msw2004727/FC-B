@@ -22,6 +22,7 @@ import {
 import { appBuildMeta } from './scripts/build-meta.mjs';
 import { FIREBASE_CONFIG } from './src/data/firebase-config.ts';
 import { NOINDEX_HEADER_PATHS, routeMetaFor } from './src/core/route-meta.ts';
+import { isDeferredLocaleFeature } from './src/i18n/deferred-locales.ts';
 
 /**
  * Cloudflare Pages `_headers`。
@@ -65,6 +66,12 @@ const COMMON_HEADERS = [
     '  ! Cache-Control',
     '  Cache-Control: public, max-age=86400, stale-while-revalidate=86400',
   ]),
+  // 預設活動封面：網址固定且被大量活動資料引用，原本走 Pages 預設 max-age=0 每次回訪都要回伺服器驗證。
+  // 給 7 天；不用 immutable（網址不帶雜湊，換圖要等快取過期）。只列這一條路徑；路徑寫法用 %20
+  // （wrangler pages dev 實測編碼寫法生效；_routes.json 只讓分享路徑進 _worker.js，靜態檔照常套 _headers）。
+  '/LOGO/Nocoverimage%20set.png',
+  '  ! Cache-Control',
+  '  Cache-Control: public, max-age=604800',
   ...NOINDEX_HEADER_PATHS.flatMap((path) => [
     path,
     '  X-Robots-Tag: noindex',
@@ -246,7 +253,11 @@ export default defineConfig({
         // 預設語系 zh-TW 不分出去：i18n.ts 以 eager 方式直接打包進主程式（首屏不等字典）。
         manualChunks(id: string) {
           const m = id.match(/[\\/](?:messages|locales|legacy)[\\/](zh-CN|en|ja|vi|th|ko)\.json$/);
-          return m ? `i18n-${m[1]}` : undefined;
+          if (m) return `i18n-${m[1]}`;
+          // 首頁瘦身 A-1：延後的 zh-TW 功能字典（src/i18n/deferred-locales.ts）每包一個 chunk，命名 i18n-zh-TW-<功能>，
+          // 進該路由才下載；scripts/check-bundle-budget.mjs 擋它們出現在首頁 HTML。
+          const d = id.match(/[\\/]features[\\/]([a-z-]+)[\\/]locales[\\/]zh-TW\.json$/);
+          return d?.[1] && isDeferredLocaleFeature(d[1]) ? `i18n-zh-TW-${d[1]}` : undefined;
         },
       },
     },

@@ -21,6 +21,7 @@ import type { JSX } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { useLocation } from 'preact-iso';
 import { getLastKnownAuthUid } from '@/data/auth';
+import { setCpManageHint } from '@/core/cp-manage-hint';
 import { on } from '@/core/events';
 import { useViewer } from '@/features/profile/data/viewer';
 import { ctOrKey, useCompetitionsT } from '../i18n';
@@ -61,8 +62,25 @@ import { dangerConfirm } from '../ui/danger-confirm';
 import { toast } from '@/ui/Toast';
 import '../competitions.css';
 
-async function resolveMine(repo: CompetitionsRepo, item: CpMineItem): Promise<MineListRow | null> {
+/**
+ * 主辦／共同主辦的賽事不在公開清單裡（多半是還沒發布的草稿）時，讀根文件才拿得到封面與日期（站長 12-01：未發布也要有封面）。
+ * 每次載入最多讀這麼多份，超過的照舊只出名稱卡（公開清單有上限，舊賽事掉出清單時不讓讀取數跟著歷史變多）。
+ */
+export const MINE_HOST_DOC_READS = 10;
+
+async function resolveMine(repo: CompetitionsRepo, item: CpMineItem, readDoc = false): Promise<MineListRow | null> {
+  // 後端下架時同步的鏡像（站長 11-30 第 6 項）：不出名稱卡、也不為它讀文件。本機快照因此也不會存到。
+  if (item.hidden) return null;
   const named = item.name?.trim();
+  if (named && readDoc) {
+    try {
+      const doc = await repo.getCompetition(item.cid);
+      // 下架或刪到一半（顧問 §3.1048 殘留名稱卡）：不帶文件，照舊出名稱卡，主辦才點得進詳情頁續刪
+      if (doc?.name && !doc.hidden && doc.deletingAt == null) return { cid: item.cid, name: doc.name, category: categoryOf(doc), doc };
+    } catch {
+      // 讀不到就退回名稱卡（與原本相同）
+    }
+  }
   if (named) return { cid: item.cid, name: named, category: categoryOf(item), doc: null };
   try {
     const doc = await repo.getCompetition(item.cid);
@@ -243,8 +261,18 @@ function SectionBody({
           return [] as CompetitionDoc[];
         }),
       ]);
-      const namedMine = await Promise.all(items.map((item) => resolveMine(repo, item)));
+      // 主辦／共同主辦、不在公開清單裡的賽事才多讀根文件（最多 MINE_HOST_DOC_READS 份）。
+      const listedIds = new Set(listed.map((doc) => doc.id));
+      let hostReads = 0;
+      const namedMine = await Promise.all(items.map((item) => {
+        // 沒名稱的列本來就走「讀根文件」舊路徑，不佔名額（Opus 審 P3-1）
+        const readDoc = !item.hidden && !!item.name?.trim() && !listedIds.has(item.cid)
+          && (item.roles.includes('host') || item.roles.includes('coHost'))
+          && hostReads++ < MINE_HOST_DOC_READS;
+        return resolveMine(repo, item, readDoc);
+      }));
       if (!alive) return;
+      if (mineOk && items.some((item) => item.roles.includes('host') || item.roles.includes('coHost'))) setCpManageHint(actor.uid, true);
       // 公開清單讀取失敗而畫面上是快照：保留快照（不把清單換成空的），也不寫。
       if (!publicOk && snapShown.current) return;
       fresh.current = { uid: actor.uid, scope, publicOk, mineOk };
@@ -282,7 +310,10 @@ function SectionBody({
     const publicOnly = hostQuery.publicOnly;
     void Promise.all(clubs.map((club) => repo.listByHostTeam(club.id, publicOnly).catch(() => [] as CompetitionDoc[])))
       .then((lists) => {
-        if (alive) setHosted(hostedDocs(lists));
+        if (!alive) return;
+        const docs = hostedDocs(lists);
+        if (docs.length > 0) setCpManageHint(actor.uid, true);
+        setHosted(docs);
       })
       .catch(() => {
         if (alive) setHosted([]);
@@ -318,9 +349,9 @@ function SectionBody({
     () => filterInAppCards(cards, tab, status, onlyMine),
     [cards, tab, status, onlyMine],
   );
-  // 空字串＝現在沒有畫在畫面上的進行中卡（含來源切到外部、字典未到）。
+  // 空字串＝現在沒有畫在畫面上的進行中卡（含來源切到外部、字典未到）。未發布的卡不畫數字格，不讀當日摘要（Opus 審 P3-5）。
   const liveKey = !uidStale && phase === 'ready' && active && cpDict.ct
-    ? visible.filter((card) => card.phase === 'live').map((card) => card.cid).join('\n')
+    ? visible.filter((card) => card.phase === 'live' && card.statusMark !== 'draft').map((card) => card.cid).join('\n')
     : '';
 
   useEffect(() => {

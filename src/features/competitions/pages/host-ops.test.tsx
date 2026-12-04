@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { openPmDialog } from '@/features/inbox/components/pm-dialog-store';
 import { emit } from '@/core/events';
 import type { ComponentChildren, ComponentType } from 'preact';
@@ -6,10 +6,11 @@ import { LocationProvider } from 'preact-iso';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getCurrentLocale } from '@/i18n/i18n';
 import { AppConfirmHost, _resetAppConfirmForTest } from '@/ui/AppConfirm';
+import { _resetOverlayBackForTest } from '@/core/overlay-back';
 import { toast } from '@/ui/Toast';
 import type { CpActions } from '../actions';
 import { CpCallError, type CpGenerateScheduleInput, type CpGenerateScheduleResult } from '../data/cp-callables';
-import type { CompetitionNotice, MatchDoc, MatchStatus, StaffDoc } from '../data/types';
+import type { CompetitionNotice, MatchDoc, MatchStatus, StaffDoc, SummaryEntry } from '../data/types';
 import { CpEnvProvider, type CpActor, type CpBundle, type CpInjectedEnv } from '../env';
 import { taipeiMs } from '../format';
 import { loadCompetitionsDict } from '../i18n';
@@ -137,13 +138,25 @@ function previewResult(dryRun: boolean, unplacedCount = 0): CpGenerateScheduleRe
   };
 }
 
-function scheduleEnv(actor: CpActor, staff: StaffDoc | null, actions: CpActions = idleActions()): CpInjectedEnv {
+/** 排賽程頁：預設名單已鎖定（1a 起未鎖定時產生賽程停用，未鎖定另有案例）。 */
+function scheduleEnv(actor: CpActor, staff: StaffDoc | null, actions: CpActions = idleActions(), locked = true): CpInjectedEnv {
   return {
     ...screenEnv('host-approved'),
     actor,
     actions,
-    bundle: manageBundle(staff),
+    bundle: manageBundle(staff, locked),
   };
+}
+
+function previewDialog(): HTMLElement {
+  return screen.getByRole('dialog', { name: '預覽賽程' });
+}
+
+/** 預覽彈窗內某一列（dt 名稱 → dd 值） */
+function rowValue(dialog: HTMLElement, key: string): string {
+  const dt = within(dialog).getAllByText(key).find((node) => node.tagName === 'DT');
+  if (!dt) throw new Error(`找不到列 ${key}`);
+  return dt.nextElementSibling?.textContent ?? '';
 }
 
 function match(partial: Partial<MatchDoc> & Pick<MatchDoc, 'id' | 'status'>): MatchDoc {
@@ -219,17 +232,27 @@ const PEOPLE: Array<{ label: string; actor: CpActor; staff: StaffDoc | null; all
 ];
 
 describe('排賽程', () => {
-  it('預覽帶 dryRun，改欄位後要重看，產生賽程帶回同一個 seed', async () => {
+  it('預覽帶 dryRun 並在彈窗顯示四列；沒預覽或改過設定按產生只跳吐司；彈窗內產生帶回同一個 seed', async () => {
     const generate = vi.fn(async (input: CpGenerateScheduleInput) => previewResult(input.dryRun === true));
     draw(scheduleEnv(hostActor, { uid: 'uid_host', roles: ['host'] }, { ...idleActions(), generateSchedule: generate }), HostSchedulePage);
     const dates = screen.getAllByLabelText('日期') as HTMLInputElement[];
     expect(dates[0]?.value).toBe('2027-01-09');
     expect(dates[1]?.value).toBe('2027-01-10');
     expect(selectOf('組別').value).toBe('dv_adult');
-    expect(buttonOf('產生賽程').disabled).toBe(true);
+    // 站長 11-30：產生賽程可以按，但沒預覽只跳吐司、不送出
+    expect(buttonOf('產生賽程').disabled).toBe(false);
+    fireEvent.click(buttonOf('產生賽程'));
+    expect(toastShow).toHaveBeenCalledWith(expect.objectContaining({ message: '請先預覽賽程，再按產生賽程', tone: 'error' }));
+    expect(generate).not.toHaveBeenCalled();
 
     fireEvent.click(buttonOf('預覽'));
-    expect(await screen.findByText('共 6 場、需 2 天、每隊 3 場')).toBeTruthy();
+    const dialog = await screen.findByRole('dialog', { name: '預覽賽程' });
+    expect(within(dialog).getByText('這是模擬賽程概略，尚未產生')).toBeTruthy();
+    expect(within(dialog).queryByText('鎖定名單後才能產生')).toBeNull();
+    expect(rowValue(dialog, '場數')).toBe('6 場');
+    expect(rowValue(dialog, '比賽日')).toMatch(/^1\/9 .+～1\/10 .+・2 天$/);
+    expect(rowValue(dialog, '每隊')).toBe('3 場');
+    expect(rowValue(dialog, '隊伍')).toBe('4 隊');
     expect(generate).toHaveBeenNthCalledWith(1, {
       cid: 'cup',
       dvId: 'dv_adult',
@@ -240,14 +263,25 @@ describe('排賽程', () => {
       venueIdx: [0],
       dryRun: true,
     });
-    expect(buttonOf('產生賽程').disabled).toBe(false);
+    fireEvent.click(within(dialog).getByRole('button', { name: '關閉' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '預覽賽程' })).toBeNull());
 
+    // 設定沒改：再按預覽直接重開上次結果，不再呼叫後端
+    fireEvent.click(buttonOf('預覽'));
+    await screen.findByRole('dialog', { name: '預覽賽程' });
+    expect(generate).toHaveBeenCalledTimes(1);
+    fireEvent.click(within(previewDialog()).getByRole('button', { name: '關閉' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '預覽賽程' })).toBeNull());
+
+    // 改設定後：上次預覽作廢，按產生跳「設定改過」吐司、不送出
     fireEvent.input(inputOf('每場分鐘數'), { target: { value: '45' } });
-    expect(buttonOf('產生賽程').disabled).toBe(true);
-    expect(screen.queryByText('共 6 場、需 2 天、每隊 3 場')).toBeNull();
+    toastShow.mockClear();
+    fireEvent.click(buttonOf('產生賽程'));
+    expect(toastShow).toHaveBeenCalledWith(expect.objectContaining({ message: '設定改過了，請重新預覽再產生', tone: 'error' }));
+    expect(generate).toHaveBeenCalledTimes(1);
 
     fireEvent.click(buttonOf('預覽'));
-    await screen.findByText('共 6 場、需 2 天、每隊 3 場');
+    const again = await screen.findByRole('dialog', { name: '預覽賽程' });
     expect(generate).toHaveBeenNthCalledWith(2, {
       cid: 'cup',
       dvId: 'dv_adult',
@@ -259,7 +293,7 @@ describe('排賽程', () => {
       dryRun: true,
     });
 
-    fireEvent.click(buttonOf('產生賽程'));
+    fireEvent.click(within(again).getByRole('button', { name: '產生這份賽程' }));
     await waitFor(() => expect(generate).toHaveBeenCalledTimes(3));
     expect(generate).toHaveBeenNthCalledWith(3, {
       cid: 'cup',
@@ -272,10 +306,143 @@ describe('排賽程', () => {
       seed: 7,
       dryRun: false,
     });
+    // 名單已鎖定：不跳鎖定說明、不帶 lockRosters（排賽程 1L）
+    expect(generate.mock.calls[2]![0]).not.toHaveProperty('lockRosters');
+    expect(screen.queryByRole('dialog', { name: '產生賽程並鎖定名單' })).toBeNull();
+    expect(document.querySelector('.cph-lockhint')).toBeNull();
     expect(toastShow).toHaveBeenCalledWith(expect.objectContaining({
       message: '共 6 場、需 2 天、每隊 3 場',
       tone: 'success',
     }));
+  });
+
+  it('預覽過後也能從頁面底部的產生賽程送出，帶同一個 seed', async () => {
+    const generate = vi.fn(async (input: CpGenerateScheduleInput) => previewResult(input.dryRun === true));
+    draw(scheduleEnv(hostActor, { uid: 'uid_host', roles: ['host'] }, { ...idleActions(), generateSchedule: generate }), HostSchedulePage);
+    fireEvent.click(buttonOf('預覽'));
+    const dialog = await screen.findByRole('dialog', { name: '預覽賽程' });
+    fireEvent.click(within(dialog).getByRole('button', { name: '關閉' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '預覽賽程' })).toBeNull());
+    fireEvent.click(buttonOf('產生賽程'));
+    await waitFor(() => expect(generate).toHaveBeenCalledTimes(2));
+    expect(generate).toHaveBeenLastCalledWith(expect.objectContaining({ seed: 7, dryRun: false, matchMinutes: 40 }));
+  });
+
+  it('名單未鎖定（籤位模型 S2）：產生賽程可按、不提示鎖定；預覽寫「目前核准 2／4」；產生直接送且不帶 lockRosters', async () => {
+    const generate = vi.fn(async (input: CpGenerateScheduleInput) => (
+      input.dryRun ? { ...previewResult(true), approved: 2 } : { ...previewResult(false), filled: false }
+    ));
+    draw(scheduleEnv(hostActor, { uid: 'uid_host', roles: ['host'] }, { ...idleActions(), generateSchedule: generate }, false), HostSchedulePage);
+    expect(buttonOf('產生賽程').disabled).toBe(false);
+    expect(document.body.textContent ?? '').not.toContain('一併鎖定');
+
+    // 沒預覽：仍只跳吐司、不送出
+    fireEvent.click(buttonOf('產生賽程'));
+    expect(toastShow).toHaveBeenCalledWith(expect.objectContaining({ message: '請先預覽賽程，再按產生賽程', tone: 'error' }));
+    expect(generate).not.toHaveBeenCalled();
+
+    fireEvent.click(buttonOf('預覽'));
+    const dialog = await screen.findByRole('dialog', { name: '預覽賽程' });
+    expect(within(dialog).getByText('這是模擬賽程概略，尚未產生')).toBeTruthy();
+    expect(dialog.textContent ?? '').not.toContain('一併鎖定');
+    expect(rowValue(dialog, '隊伍')).toBe('目前核准 2／4');
+
+    fireEvent.click(within(dialog).getByRole('button', { name: '產生這份賽程' }));
+    await waitFor(() => expect(generate).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole('dialog', { name: '產生賽程並鎖定名單' })).toBeNull();
+    expect(generate).toHaveBeenNthCalledWith(2, {
+      cid: 'cup',
+      dvId: 'dv_adult',
+      legs: 1,
+      matchMinutes: 40,
+      bufferMinutes: 10,
+      days: PREVIEW_DAYS,
+      venueIdx: [0],
+      seed: 7,
+      dryRun: false,
+    });
+    await waitFor(() => expect(toastShow).toHaveBeenCalledWith(expect.objectContaining({ tone: 'success' })));
+  });
+
+  it('核准數已等於籤位數：預覽照舊寫「4 隊」', async () => {
+    const generate = vi.fn(async (input: CpGenerateScheduleInput) => ({ ...previewResult(input.dryRun === true), approved: 4 }));
+    draw(scheduleEnv(hostActor, { uid: 'uid_host', roles: ['host'] }, { ...idleActions(), generateSchedule: generate }, false), HostSchedulePage);
+    fireEvent.click(buttonOf('預覽'));
+    expect(rowValue(await screen.findByRole('dialog', { name: '預覽賽程' }), '隊伍')).toBe('4 隊');
+  });
+
+  it('名單已鎖定、對核准 0 的空組產生：顯示「沒有核准隊伍，無法排賽程」（站長定案）', async () => {
+    const generate = vi.fn(async (input: CpGenerateScheduleInput) => {
+      if (input.dryRun) return previewResult(true);
+      throw new CpCallError('SLOTS_UNFILLED', { dvId: 'dv_adult', approved: 0, slots: 8 });
+    });
+    draw(scheduleEnv(hostActor, { uid: 'uid_host', roles: ['host'] }, { ...idleActions(), generateSchedule: generate }), HostSchedulePage);
+    fireEvent.click(buttonOf('預覽'));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: '預覽賽程' })).getByRole('button', { name: '產生這份賽程' }));
+    await waitFor(() => expect(generate).toHaveBeenCalledTimes(2));
+    expect(await screen.findByRole('alert')).toHaveProperty('textContent', '成人組沒有核准隊伍，無法排賽程');
+  });
+
+  it('產生被後端拒絕時顯示原因並重讀賽事與組別；SLOTS_UNFILLED 補上組別名稱', async () => {
+    const generate = vi.fn(async (input: CpGenerateScheduleInput) => {
+      if (input.dryRun) return previewResult(true);
+      throw new CpCallError('SLOTS_UNFILLED', { dvId: 'dv_adult', approved: 6, slots: 8 });
+    });
+    const repo = createFakeCpRepo({
+      competitions: [competition({ rostersLockedAt: null })],
+      divisions: { cup: [{ ...adultDivision, scheduledMatches: 9 }, youthDivision] },
+    });
+    const listDivisions = vi.spyOn(repo, 'listDivisions');
+    draw({
+      ...scheduleEnv(hostActor, { uid: 'uid_host', roles: ['host'] }, { ...idleActions(), generateSchedule: generate }),
+      repo,
+    }, HostSchedulePage);
+    fireEvent.click(buttonOf('預覽'));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: '預覽賽程' })).getByRole('button', { name: '產生這份賽程' }));
+    await waitFor(() => expect(generate).toHaveBeenCalledTimes(2));
+    expect(await screen.findByRole('alert')).toHaveProperty('textContent', '成人組 6／8，報滿 8 隊才能鎖定');
+    expect(toastShow).toHaveBeenCalledWith(expect.objectContaining({ message: '成人組 6／8，報滿 8 隊才能鎖定', tone: 'error' }));
+    expect(listDivisions).toHaveBeenCalledWith('cup');
+    await waitFor(() => expect(screen.getByText('9 場')).toBeTruthy());
+  });
+
+  it('報隊上限超過 16：寫原因與處理、附編輯賽事，預覽與產生停用；換到 16 以下的組恢復', async () => {
+    const generate = vi.fn(async (input: CpGenerateScheduleInput) => previewResult(input.dryRun === true));
+    const base = scheduleEnv(hostActor, { uid: 'uid_host', roles: ['host'] }, { ...idleActions(), generateSchedule: generate });
+    const bundle = base.bundle!;
+    draw({ ...base, bundle: { ...bundle, divisions: [{ ...adultDivision, maxTeams: 20 }, youthDivision] } }, HostSchedulePage);
+    const note = document.querySelector('[data-sched-over]');
+    expect(note?.textContent).toContain('籤位數超過 16，\n請把報隊上限改到 16 以下再產生');
+    expect(within(note as HTMLElement).getByRole('button', { name: '編輯賽事' })).toBeTruthy();
+    expect(buttonOf('預覽').disabled).toBe(true);
+    expect(buttonOf('產生賽程').disabled).toBe(true);
+    fireEvent.click(buttonOf('預覽'));
+    expect(generate).not.toHaveBeenCalled();
+    // 換到 U12（上限 6）：說明消失、可以預覽
+    // 原生 change（preact/compat 會把 fireEvent.change 改成 input，L-42）
+    act(() => {
+      const pick = selectOf('組別');
+      pick.value = 'dv_u12';
+      pick.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await waitFor(() => expect(document.querySelector('[data-sched-over]')).toBeNull());
+    expect(buttonOf('預覽').disabled).toBe(false);
+  });
+
+  it('正式產生時排不下（後端參數是 count）：預覽彈窗顯示剩餘場次，不跳成功', async () => {
+    const generate = vi.fn(async (input: CpGenerateScheduleInput) => {
+      if (input.dryRun) return previewResult(true);
+      throw new CpCallError('SCHEDULE_UNPLACED', { count: 3 });
+    });
+    draw(scheduleEnv(hostActor, { uid: 'uid_host', roles: ['host'] }, { ...idleActions(), generateSchedule: generate }), HostSchedulePage);
+    fireEvent.click(buttonOf('預覽'));
+    const dialog = await screen.findByRole('dialog', { name: '預覽賽程' });
+    fireEvent.click(within(dialog).getByRole('button', { name: '產生這份賽程' }));
+    await waitFor(() => expect(generate).toHaveBeenCalledTimes(2));
+    const bad = await screen.findByRole('dialog', { name: '預覽賽程' });
+    expect(within(bad).getByText('還有 3 場排不下，請加比賽日或場地')).toBeTruthy();
+    expect(within(bad).queryByRole('button', { name: '產生這份賽程' })).toBeNull();
+    expect(toastShow).not.toHaveBeenCalledWith(expect.objectContaining({ tone: 'success' }));
   });
 
   it('雙循環、場間緩衝、新增與移除比賽日都進預覽', async () => {
@@ -315,12 +482,18 @@ describe('排賽程', () => {
     }));
   });
 
-  it('排不下時顯示剩餘場次，產生賽程維持停用', async () => {
+  it('排不下時預覽彈窗顯示剩餘場次，不能產生', async () => {
     const generate = vi.fn(async () => previewResult(true, 4));
     draw(scheduleEnv(hostActor, { uid: 'uid_host', roles: ['host'] }, { ...idleActions(), generateSchedule: generate }), HostSchedulePage);
     fireEvent.click(buttonOf('預覽'));
-    expect(await screen.findByText('還有 4 場排不下，請加比賽日或場地')).toBeTruthy();
-    expect(buttonOf('產生賽程').disabled).toBe(true);
+    const dialog = await screen.findByRole('dialog', { name: '預覽賽程' });
+    expect(within(dialog).getByText('還有 4 場排不下，請加比賽日或場地')).toBeTruthy();
+    expect(within(dialog).queryByRole('button', { name: '產生這份賽程' })).toBeNull();
+    fireEvent.click(within(dialog).getByRole('button', { name: '關閉' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '預覽賽程' })).toBeNull());
+    // 排不下的預覽不算可用預覽：按產生只跳吐司，不送出
+    fireEvent.click(buttonOf('產生賽程'));
+    expect(toastShow).toHaveBeenCalledWith(expect.objectContaining({ message: '請先預覽賽程，再按產生賽程', tone: 'error' }));
     expect(generate).toHaveBeenCalledTimes(1);
   });
 
@@ -334,9 +507,9 @@ describe('排賽程', () => {
       ...idleActions(), generateSchedule: generate, clearSchedule,
     }), HostSchedulePage);
     fireEvent.click(buttonOf('預覽'));
-    await screen.findByText('共 6 場、需 2 天、每隊 3 場');
-    fireEvent.click(buttonOf('產生賽程'));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: '預覽賽程' })).getByRole('button', { name: '產生這份賽程' }));
     expect(await screen.findByText('場次太多，請先清除賽程再重新排')).toBeTruthy();
+    expect(screen.queryByRole('dialog', { name: '預覽賽程' })).toBeNull();
     expect(toastShow).toHaveBeenCalledWith(expect.objectContaining({
       message: '場次太多，請先清除賽程再重新排',
       tone: 'error',
@@ -366,7 +539,8 @@ describe('排賽程', () => {
     preview.click();
     expect(generate).toHaveBeenCalledTimes(1);
     door.release();
-    expect(await screen.findByText('共 6 場、需 2 天、每隊 3 場')).toBeTruthy();
+    expect(rowValue(await screen.findByRole('dialog', { name: '預覽賽程' }), '場數')).toBe('6 場');
+    expect(generate).toHaveBeenCalledTimes(1);
   });
 
   it('場地全拿掉時不呼叫排程', () => {
@@ -386,6 +560,87 @@ describe('排賽程', () => {
       expect(screen.getByRole('alert').textContent).toContain('只有主辦可以做這個操作');
       expect(screen.queryByRole('button', { name: '預覽' })).toBeNull();
     }
+  });
+});
+
+describe('排賽程頂端卡', () => {
+  function sumRow(i: number, dv: string, k: number | null): SummaryEntry {
+    return { id: `mt_${dv}_${i}`, dv, r: 1, no: i + 1, k, v: null, h: { id: 'en_h', n: '海風隊' }, a: { id: 'en_a', n: '山貓隊' }, s: [0, 0], st: 'scheduled', wo: null };
+  }
+
+  function cardEnv(scheduled: number, summary: SummaryEntry[]): CpInjectedEnv {
+    const env = scheduleEnv(hostActor, { uid: 'uid_host', roles: ['host'] });
+    const bundle = env.bundle!;
+    return {
+      ...env,
+      bundle: { ...bundle, divisions: bundle.divisions.map((d) => (d.dvId === 'dv_adult' ? { ...d, scheduledMatches: scheduled } : d)) },
+      schedule: { summary, standings: [] },
+    };
+  }
+
+  function nowCard(): HTMLElement {
+    const card = screen.getByRole('heading', { name: '目前賽程（成人組）' }).closest('section');
+    if (!card) throw new Error('找不到頂端卡');
+    return card as HTMLElement;
+  }
+
+  it('沒有賽程：寫尚未排賽程，不列場數', () => {
+    draw(cardEnv(0, []), HostSchedulePage);
+    const card = nowCard();
+    expect(within(card).getByText('尚未排賽程')).toBeTruthy();
+    expect(within(card).queryByText('場數')).toBeNull();
+  });
+
+  it('已排賽程：場數取組別、比賽日範圍與待定只算這一組', async () => {
+    draw(cardEnv(12, [
+      sumRow(0, 'dv_adult', taipeiMs(2027, 1, 9, 9, 0)),
+      sumRow(1, 'dv_adult', taipeiMs(2027, 1, 9, 10, 0)),
+      sumRow(2, 'dv_adult', taipeiMs(2027, 1, 10, 9, 0)),
+      sumRow(3, 'dv_adult', null),
+      // 別組的日子與待定不算進來
+      sumRow(4, 'dv_u12', taipeiMs(2027, 1, 16, 9, 0)),
+      sumRow(5, 'dv_u12', null),
+    ]), HostSchedulePage);
+    expect(rowValue(nowCard(), '場數')).toBe('12 場');
+    await waitFor(() => expect(rowValue(nowCard(), '比賽日')).toMatch(/^1\/9 .+～1\/10 .+・2 天$/));
+    expect(rowValue(nowCard(), '時間待定')).toBe('1 場');
+  });
+
+  it('摘要片讀滿上限（14 個比賽日）：可能少算，只顯示場數，不顯示範圍與待定', async () => {
+    const rows = Array.from({ length: 14 }, (_, i) => sumRow(i, 'dv_adult', taipeiMs(2027, 1, 9 + i, 9, 0)));
+    draw(cardEnv(30, rows), HostSchedulePage);
+    expect(rowValue(nowCard(), '場數')).toBe('30 場');
+    // 先等摘要套用（13 天時會出現範圍，見下一案例），再確認沒有範圍與待定
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(within(nowCard()).queryByText('比賽日')).toBeNull();
+    expect(within(nowCard()).queryByText('時間待定')).toBeNull();
+  });
+
+  it('13 個比賽日（未達上限）照常顯示範圍', async () => {
+    const rows = Array.from({ length: 13 }, (_, i) => sumRow(i, 'dv_adult', taipeiMs(2027, 1, 9 + i, 9, 0)));
+    draw(cardEnv(26, rows), HostSchedulePage);
+    await waitFor(() => expect(rowValue(nowCard(), '比賽日')).toMatch(/^1\/9 .+～1\/21 .+・13 天$/));
+  });
+
+  it('時間待定不算已取消的場次', async () => {
+    draw(cardEnv(12, [
+      sumRow(0, 'dv_adult', taipeiMs(2027, 1, 9, 9, 0)),
+      sumRow(1, 'dv_adult', taipeiMs(2027, 1, 9, 10, 0)),
+      sumRow(2, 'dv_adult', null),
+      { ...sumRow(3, 'dv_adult', null), st: 'cancelled' },
+    ]), HostSchedulePage);
+    await waitFor(() => expect(rowValue(nowCard(), '比賽日')).toMatch(/^1\/9/));
+    expect(rowValue(nowCard(), '時間待定')).toBe('1 場');
+  });
+
+  it('時間待定全部已取消時不顯示', async () => {
+    draw(cardEnv(12, [
+      sumRow(0, 'dv_adult', taipeiMs(2027, 1, 9, 9, 0)),
+      { ...sumRow(1, 'dv_adult', null), st: 'cancelled' },
+      { ...sumRow(2, 'dv_adult', null), st: 'cancelled' },
+    ]), HostSchedulePage);
+    await waitFor(() => expect(rowValue(nowCard(), '比賽日')).toMatch(/^1\/9/));
+    expect(within(nowCard()).queryByText('時間待定')).toBeNull();
   });
 });
 
@@ -475,6 +730,28 @@ describe('賽程管理按鈕', () => {
     ]), HostMatchesPage);
     expect(within(rowOf('近終隊')).getByRole('button', { name: '記分' })).toBeTruthy();
     expect(within(rowOf('久終隊')).queryByRole('button', { name: '記分' })).toBeNull();
+  });
+
+  it('籤位模型 S1：待抽籤場次寫籤位 N、不畫隊徽；改期可用，登錄比分、記分、取消停用並提示', async () => {
+    draw(matchesEnv(hostActor, { uid: 'uid_host', roles: ['host'] }, [
+      match({
+        id: 'mt_slot',
+        status: 'scheduled',
+        home: { teamId: null, name: '', slot: 3 },
+        away: { teamId: null, name: '', slot: 5 },
+        teamIds: [],
+      }),
+    ]), HostMatchesPage);
+    const item = rowOf('籤位 3');
+    expect(within(item).getByText('籤位 5')).toBeTruthy();
+    expect(item.querySelector('.cp3-crest')).toBeNull();
+    // 沒有隊徽時留同寬空位，隊名和上下列對齊（顧問 §3.1129）
+    expect([...item.querySelectorAll('.cp3-tn > span[aria-hidden="true"]')].map((node) => (node as HTMLElement).style.width)).toEqual(['24px', '24px']);
+    const state = Object.fromEntries(within(item).getAllByRole('button').map((node) => [node.textContent, (node as HTMLButtonElement).disabled]));
+    expect(state).toEqual({ 登錄比分: true, 記分: true, 改期: false, 取消這場: true });
+    expect(within(item).getByText('抽籤後才能記錄')).toBeTruthy();
+    fireEvent.click(within(item).getByRole('button', { name: '改期' }));
+    await waitFor(() => expect([...document.querySelectorAll('.cp3-ctx')].map((node) => node.textContent)).toContain('籤位 3　vs　籤位 5'));
   });
 
   it('沒有場次時引導去排賽程', () => {
@@ -932,7 +1209,7 @@ describe('從賽事頁進入', () => {
 
     draw({ ...screenEnv('host-approved'), actor: clubRepActor, bundle: manageBundle(null) }, CompetitionManagePage);
     expect(screen.getByRole('button', { name: '排賽程' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: '指派記分員' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '指派工作人員' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: '報隊管理' })).toBeTruthy();
     cleanup();
 
@@ -1825,5 +2102,108 @@ describe('顧問 R2 版面', () => {
     }
     // 非主辦的系統標籤也在時間那一行。
     expect(memberItems[0]?.querySelector('.cpm-ann__when > .ui-badge')?.textContent).toContain('系統');
+  });
+});
+
+describe('報隊管理解鎖名單：已有賽程時一併清空（排賽程 1L）', () => {
+  /** host-unlock＝已鎖定、解鎖面板開著；scheduled＝各組已排場數（組別文件已讀到的，0 額外讀）。 */
+  function unlockEnv(actions: CpActions, scheduled: [number, number] | null, repo?: FakeCpRepo): CpInjectedEnv {
+    const env = screenEnv('host-unlock', actions);
+    const bundle = env.bundle!;
+    return {
+      ...env,
+      ...(repo ? { repo } : {}),
+      bundle: scheduled ? {
+        ...bundle,
+        divisions: bundle.divisions.map((row) => ({ ...row, scheduledMatches: row.dvId === 'dv_adult' ? scheduled[0] : scheduled[1] })),
+      } : bundle,
+    };
+  }
+
+  it('全部組別合計 12 場：說明會清空、按鈕改「清空賽程並解鎖」，確認帶 clearSchedule:true 與原因', async () => {
+    const unlockRosters = vi.fn(async () => ({}));
+    const view = draw(unlockEnv({ ...idleActions(), unlockRosters }, [8, 4]), CompetitionManagePage);
+    const paras = [...view.container.ownerDocument.querySelectorAll('.cph-why > p')].map((node) => node.textContent);
+    expect(paras).toEqual([
+      '這個賽事已有 12 場賽程，\n解鎖會清空全部組別的賽程，無法復原。',
+      '已調整的時間、場地與記分員指派\n都會一起消失。',
+      '解鎖後名單會變動，\n原本的賽程會對不上新名單。',
+      '名單改好後重新鎖定，\n再到排賽程重新產生。',
+    ]);
+    expect(screen.queryByRole('button', { name: '確認解鎖' })).toBeNull();
+    // 解鎖原因照舊必填
+    fireEvent.click(buttonOf('清空賽程並解鎖'));
+    expect((await screen.findByRole('alert')).textContent).toBe('還有必填項目沒填');
+    expect(unlockRosters).not.toHaveBeenCalled();
+    fireEvent.input(areaOf(/解鎖原因/), { target: { value: '補人改名單' } });
+    fireEvent.click(buttonOf('清空賽程並解鎖'));
+    await waitFor(() => expect(unlockRosters).toHaveBeenCalledTimes(1));
+    expect(unlockRosters).toHaveBeenCalledWith({ cid: 'cup', reason: '補人改名單', clearSchedule: true });
+    await waitFor(() => expect(screen.queryByRole('button', { name: '清空賽程並解鎖' })).toBeNull());
+    expect(view.container.ownerDocument.querySelector('.cph-why')).toBeNull();
+  });
+
+  it('沒有賽程：彈窗照舊（只有解鎖原因、確認解鎖），不帶 clearSchedule', async () => {
+    const unlockRosters = vi.fn(async () => ({}));
+    draw(unlockEnv({ ...idleActions(), unlockRosters }, null), CompetitionManagePage);
+    expect(document.querySelector('.cph-why')).toBeNull();
+    expect(screen.queryByRole('button', { name: '清空賽程並解鎖' })).toBeNull();
+    fireEvent.input(areaOf(/解鎖原因/), { target: { value: '補人改名單' } });
+    fireEvent.click(buttonOf('確認解鎖'));
+    await waitFor(() => expect(unlockRosters).toHaveBeenCalledTimes(1));
+    expect(unlockRosters).toHaveBeenCalledWith({ cid: 'cup', reason: '補人改名單' });
+    expect((unlockRosters.mock.calls[0] as unknown[])[0]).not.toHaveProperty('clearSchedule');
+  });
+
+  it('後端回錯：顯示原因並重讀組別；重讀到有賽程就改成清空說明，再按帶 clearSchedule；有結果時照舊顯示原因', async () => {
+    const unlockRosters = vi.fn()
+      .mockRejectedValueOnce(new CpCallError('SCHEDULE_EXISTS', {}))
+      .mockRejectedValueOnce(new CpCallError('RESULTS_EXIST', {}));
+    const repo = createFakeCpRepo({
+      competitions: [competition({ rostersLockedAt: taipeiMs(2026, 12, 5, 10, 0) })],
+      divisions: { cup: [{ ...adultDivision, scheduledMatches: 5 }, youthDivision] },
+    });
+    const listDivisions = vi.spyOn(repo, 'listDivisions');
+    draw(unlockEnv({ ...idleActions(), unlockRosters: unlockRosters as never }, null, repo), CompetitionManagePage);
+    fireEvent.input(areaOf(/解鎖原因/), { target: { value: '補人改名單' } });
+    fireEvent.click(buttonOf('確認解鎖'));
+    expect((await screen.findByRole('alert')).textContent).toBe('已經有賽程，不能解鎖名單');
+    expect(unlockRosters).toHaveBeenNthCalledWith(1, { cid: 'cup', reason: '補人改名單' });
+    expect(listDivisions).toHaveBeenCalledWith('cup');
+    const clearOk = await screen.findByRole('button', { name: '清空賽程並解鎖' });
+    expect(document.querySelector('.cph-why .cps-del-warn')?.textContent).toBe('這個賽事已有 5 場賽程，\n解鎖會清空全部組別的賽程，無法復原。');
+    fireEvent.click(clearOk);
+    await waitFor(() => expect(unlockRosters).toHaveBeenCalledTimes(2));
+    expect(unlockRosters).toHaveBeenNthCalledWith(2, { cid: 'cup', reason: '補人改名單', clearSchedule: true });
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('已有比賽結果，不能重排賽程'));
+    // 失敗不關面板、仍鎖定
+    expect(screen.getByRole('button', { name: '清空賽程並解鎖' })).toBeTruthy();
+  });
+});
+
+describe('排賽程籤位模型 S2 的回歸（取代 1L 鎖定說明彈窗）', () => {
+  beforeEach(() => {
+    _resetOverlayBackForTest();
+  });
+  const formalCalls = (generate: ReturnType<typeof vi.fn>) => generate.mock.calls.filter(([input]) => (input as CpGenerateScheduleInput).dryRun === false);
+
+  it('未鎖定時連點「產生這份賽程」（同一輪重繪前點兩下）只送一次，也不帶 lockRosters', async () => {
+    const hold = holdOpen();
+    const generate = vi.fn(async (input: CpGenerateScheduleInput) => {
+      if (input.dryRun) return previewResult(true);
+      await hold.promise;
+      return { ...previewResult(false), filled: false };
+    });
+    draw(scheduleEnv(hostActor, { uid: 'uid_host', roles: ['host'] }, { ...idleActions(), generateSchedule: generate as never }, false), HostSchedulePage);
+    fireEvent.click(buttonOf('預覽'));
+    const ok = within(await screen.findByRole('dialog', { name: '預覽賽程' })).getByRole('button', { name: '產生這份賽程' });
+    ok.click();
+    ok.click();
+    await act(async () => { await Promise.resolve(); });
+    expect(formalCalls(generate)).toHaveLength(1);
+    expect(formalCalls(generate)[0]![0]).not.toHaveProperty('lockRosters');
+    hold.release();
+    await waitFor(() => expect(toastShow).toHaveBeenCalledWith(expect.objectContaining({ tone: 'success' })));
+    expect(formalCalls(generate)).toHaveLength(1);
   });
 });

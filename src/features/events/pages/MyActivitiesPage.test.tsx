@@ -71,9 +71,11 @@ vi.mock('@/features/profile/data/viewer', async () => {
 });
 
 // 建立入口會預讀資料卡；本頁測試用本機 fixture，禁止落到真實 Firebase。
+// 可控（站長 12-01 轉圈測試要讓讀取停在進行中）；預設照舊回 null。
+const profileLoad = vi.hoisted(() => ({ impl: async (): Promise<null> => null }));
 vi.mock('@/features/profile/data/profile-model', async (original) => ({
   ...await original<typeof import('@/features/profile/data/profile-model')>(),
-  loadUserProfile: async () => null,
+  loadUserProfile: () => profileLoad.impl(),
 }));
 
 vi.mock('@/data/user-roles', () => ({
@@ -251,10 +253,24 @@ describe('MyActivitiesPage', () => {
     externalSaveMock.mockReset();
     mockActiveEvents = [];
     mockTerminalEvents = [];
+    profileLoad.impl = async () => null;
   });
 
   afterEach(() => {
     cleanup();
+  });
+
+  it('「＋ 新增」按下後讀個人資料中：「＋」換成轉圈、帶 aria-busy（站長 12-01，與首頁同做法）', async () => {
+    mockViewer = coachViewer();
+    profileLoad.impl = () => new Promise<null>(() => undefined);
+    const { container } = render(<MyActivitiesPage />);
+    const button = container.querySelector('#my-activity-create-btn') as HTMLButtonElement;
+    expect(button.getAttribute('aria-busy')).toBeNull();
+    expect(button.textContent).toBe('＋ 新增');
+    fireEvent.click(button);
+    await waitFor(() => expect(button.getAttribute('aria-busy')).toBe('true'));
+    expect(button.querySelector('.busy-spinner')?.getAttribute('aria-hidden')).toBe('true');
+    expect(button.textContent).toBe('新增');
   });
 
   it('shows permission denied EmptyState when viewer has no manage entry permission', () => {

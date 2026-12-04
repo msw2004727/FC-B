@@ -91,6 +91,8 @@ export function StaffListScreen(props: {
   context?: string;
   /** 垃圾桶的報讀名稱（帶對象）；沒給時用「移除」加名字。 */
   removeLabel?: (name: string) => string;
+  /** 清單卡上方的區塊（共同主辦面板）。 */
+  top?: ComponentChildren;
 } = {}): JSX.Element {
   const viewerRole = props.viewerRole ?? 'host';
   const controlled = props.rows != null;
@@ -108,6 +110,7 @@ export function StaffListScreen(props: {
     }));
   return (
     <S4bFrame title={props.title ?? copy.staffTitle} screen={screen} context={props.context} onBack={props.onBack}>
+      {props.top}
       <S4bCard class="s4b-listcard">
         <ul class="cps-list s4b-staff-list">
           {rows.map((staff) => {
@@ -242,6 +245,11 @@ export function StaffAssignScreen(props: {
   roleLabel?: string;
   scorerLabel?: string;
   refereeLabel?: string;
+  /** 角色卡下方一句工作說明（站長 12-03：裁判要好找）；有給才畫成兩張卡，沒給維持原本的單選列。 */
+  scorerDesc?: string;
+  refereeDesc?: string;
+  /** 角色卡下方一行：兩種角色權限相同（functions-cp／Rules 的 assignedData 對 scorer、referee 一視同仁）。 */
+  roleNote?: string;
   personLabel?: string;
   saveLabel?: string;
   saving?: boolean;
@@ -305,6 +313,23 @@ export function StaffAssignScreen(props: {
             }}
             options={people.map((item) => ({ value: item.id, label: item.name }))}
           />}
+          {/* 角色兩張卡（站長 12-03）：邀請頁的第一個問題、指派頁選完人之後；各附一句工作說明 */}
+          {props.scorerDesc && props.refereeDesc ? (
+            <fieldset class="s4b-roles">
+              <legend class="ui-radio-group__label">{props.roleLabel ?? copy.role}</legend>
+              {([
+                ['scorer', props.scorerLabel ?? assignRoleLabel.scorer, props.scorerDesc],
+                ['referee', props.refereeLabel ?? assignRoleLabel.referee, props.refereeDesc],
+              ] as const).map(([value, label, desc]) => (
+                <label key={value} class={`s4b-role${role === value ? ' s4b-role--on' : ''}`}>
+                  <input type="radio" name="s4b-assign-role" value={value} checked={role === value} onChange={() => setRole(value)} />
+                  <b>{label}</b>
+                  <span>{desc}</span>
+                </label>
+              ))}
+              {props.roleNote ? <p class="cps-cap s4b-roles__note">{props.roleNote}</p> : null}
+            </fieldset>
+          ) : null}
           {days.map((group) => (
             <div key={group.key} class="s4b-daygroup">
               <p class="s4b-day">{group.heading}</p>
@@ -320,16 +345,18 @@ export function StaffAssignScreen(props: {
               )))}
             </div>
           ))}
-          <RadioGroup
-            name="s4b-assign-role"
-            label={props.roleLabel ?? copy.role}
-            value={role}
-            onValueChange={(value) => setRole(value === 'referee' ? 'referee' : 'scorer')}
-            options={[
-              { value: 'scorer', label: props.scorerLabel ?? assignRoleLabel.scorer },
-              { value: 'referee', label: props.refereeLabel ?? assignRoleLabel.referee },
-            ]}
-          />
+          {props.scorerDesc && props.refereeDesc ? null : (
+            <RadioGroup
+              name="s4b-assign-role"
+              label={props.roleLabel ?? copy.role}
+              value={role}
+              onValueChange={(value) => setRole(value === 'referee' ? 'referee' : 'scorer')}
+              options={[
+                { value: 'scorer', label: props.scorerLabel ?? assignRoleLabel.scorer },
+                { value: 'referee', label: props.refereeLabel ?? assignRoleLabel.referee },
+              ]}
+            />
+          )}
           {error ? <p class="s4b-err" role="alert">{error}</p> : null}
           <div class="s4b-blockbtn">
             <Button
@@ -422,7 +449,8 @@ export interface ScorerDay {
 export function markScorerBoard(days: readonly ScorerDay[]): ScorerDay[] {
   const rows = days.flatMap((day) => day.matches);
   const lit = rows.find((row) => row.statusKind === 'live');
-  const pick = lit ?? rows.find((row) => row.statusKind === null);
+  // 籤位模型 S1：待抽籤的場次不能記分（showEnter false），未開賽先挑能進記分的；全都待抽籤才退回第一場未開賽。
+  const pick = lit ?? rows.find((row) => row.statusKind === null && row.showEnter) ?? rows.find((row) => row.statusKind === null);
   if (!pick) return [...days];
   const board: 'lit' | 'off' = lit ? 'lit' : 'off';
   return days.map((day) => ({

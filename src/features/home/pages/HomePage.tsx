@@ -18,6 +18,7 @@ import { SportIcon } from '@/ui/SportIcon';
 import { toast } from '@/ui/Toast';
 import { ContactOwnerEntry } from '../components/ContactOwnerEntry';
 import { PwaInstallFabLoader } from '../components/PwaInstallFabLoader';
+import { ShortcutHomeCardLoader } from '../components/ShortcutHomeCardLoader';
 import { SportPrefsLoader } from '../components/SportPrefsLoader';
 import { HomeBannerCarousel } from '../components/legacy/HomeBannerCarousel';
 import { HomeNextActivity } from '../components/legacy/HomeNextActivity';
@@ -50,6 +51,8 @@ import { addNextActivityToCalendar, preloadCalendarModule } from '../data/home-c
 // activity.css。表單改 lazy 後它不再隨 EventFormModal 進首頁，所以在這裡明確引入，並放在 home.css 之前，
 // 維持和 main 相同的層疊順序（同權重規則由 home.css 勝出）。T-041 退修 1 P1-1。
 import '@/features/events/legacy/activity.css';
+// 「我要開團」按下後的轉圈（共用樣式，只帶 CSS、不帶元件）。
+import '@/ui/busy-spinner.css';
 import '../legacy/home.css';
 // 液態光澤（2026-11-13，與活動頁同一風格）：放在 home.css 之後，同權重時勝出；隨入口載入，避免首屏先畫舊樣式再換新。
 import '../legacy/home-glass.css';
@@ -300,14 +303,14 @@ export default function HomePage(): JSX.Element {
     }
   }
 
-  function handleOpenCreateEvent(e?: Event): void {
+  async function handleOpenCreateEvent(e?: Event): Promise<void> {
     if (e) {
       e.preventDefault();
       e.stopPropagation();
     }
-    // 一按就開始下載表單：後面還有讀個人資料與類型選擇，通常載完才輪到它。
-    loadEventFormModal().catch(() => undefined);
-    createEntry.onClick();
+    // 個人資料（含 editors 程式）讀完、類型選擇開出來後才開始下載表單，不跟按下後必要的那段搶頻寬（站長 12-01 方案甲）。
+    // 取代：原本一按就同時下載表單。空閒預載（scheduleEventFormPrefetch）照舊。
+    if (await createEntry.onClick()) loadEventFormModal().catch(() => undefined);
   }
 
   function handleSelectHomeSport(sportKey: string): void {
@@ -363,6 +366,8 @@ export default function HomePage(): JSX.Element {
   return (
     <div class="legacy-ui home-root">
       <section class="page active" id="page-home">
+        {/* 加到手機桌面卡片：只在 LINE MINI App 內、可加入時出現（站長 12-01 選 4B） */}
+        <ShortcutHomeCardLoader />
         {/* Banner Carousel */}
         <HomeBannerCarousel
           banners={shownBanners}
@@ -370,6 +375,7 @@ export default function HomePage(): JSX.Element {
           onOpenSearchModal={handleOpenSearchModal}
           onOpenCreateEvent={handleOpenCreateEvent}
           canCreate={userCanCreate}
+          createBusy={createEntry.busy}
         />
 
         <div class="home-hero-actions is-empty" aria-label="首頁快速操作">
@@ -473,6 +479,7 @@ export default function HomePage(): JSX.Element {
           onViewAll={() => location.route('/activities')}
           onFindActivity={() => location.route('/activities')}
           onCreateEvent={handleOpenCreateEvent}
+          createBusy={createEntry.busy}
           onOpenDetail={handleOpenEventDetail}
           onAddToCalendar={(event) => void handleAddToCalendar(event)}
           activeEvents={nextActive ?? (eventsData.refreshing ? 'pending' : undefined)}

@@ -151,6 +151,50 @@ export const CP_REASON_CODES = [
   'DIVISION_NAME_DUPLICATE',
   'LIVE_LINK_NOT_ALLOWED',
   'FIELD_DUPLICATE',
+  // 籤位模型 S1：對戰隊伍還沒抽籤（recordResult／setWalkover／confirmMatchResult／cancelMatch，設計書 sched-slot §2.7）。
+  'TEAMS_PENDING',
+  // 籤位模型 S2：鎖定＝抽籤補位（cpEntry lockRosters）、編輯賽事擋有賽程的組（cpHost update，設計書 sched-slot §2.3、§3.5）。
+  'ENTRIES_PENDING',
+  'SLOTS_UNFILLED',
+  'DIVISION_SCHEDULED',
+  // 籤位模型 S3：對調籤位
+  'SCHEDULE_CHANGED',
+  'SLOTS_NOT_FILLED',
+  'SLOT_HAS_RESULT',
+  // 俱樂部小組第二段（cpEntry registerEntry／joinRoster／管理報隊）：以小組報名與教練報的隊。七語都放同一份繁中（顧問 §3.444）。
+  'SUBGROUP_NOT_FOUND',
+  'NOT_SUBGROUP_MEMBER',
+  'NOT_CLUB_STAFF',
+  'SUBGROUP_REMOVED',
+  'NOT_ENTRY_MANAGER',
+  'MAIN_DB_UNAVAILABLE',
+  // 第二段：俱樂部報名的重複檢查保底查詢超量（resource-exhausted）。
+  'ENTRY_SCAN_LIMIT',
+  // 賽事規則頁：主辦改組別規則（cpHost setDivisionRules）。
+  'RULES_LOCKED',
+  'STANDINGS_MISMATCH',
+  // 共同主辦直接新增／退出（cpHost addCoHosts／leaveCoHost）
+  'COHOST_SELF',
+  'COHOST_IS_HOST',
+  'USER_NOT_FOUND',
+  'COHOST_TARGET_NO_ACCESS',
+  'COHOST_ADD_RATE',
+  'COHOST_ADD_COMP_LIMIT',
+  'NOT_COHOST',
+  // 一鍵報名（cpEntry bulkAddRoster）：1～99 與 0 號都被占滿。
+  'NUMBER_EXHAUSTED',
+  // 個人主辦改成俱樂部主辦（cpHost switchHostToClub）
+  'HOST_ALREADY_CLUB',
+  // FC-B：無年齡限制的組別收到生日／未成年同意；名單需調整；收緊影響；批次退件；刪組。
+  'BIRTHDAY_NOT_NEEDED',
+  'GUARDIAN_NOT_NEEDED',
+  'ROSTER_NEEDS_FIX',
+  'ROSTERS_NEED_FIX',
+  'TIGHTEN_ACK_REQUIRED',
+  'TIGHTEN_SCAN_LIMIT',
+  'ACK_REQUIRED',
+  'DIVISION_LAST',
+  'WITHDRAW_IN_PROGRESS',
 ] as const;
 
 export type CpReasonCode = (typeof CP_REASON_CODES)[number];

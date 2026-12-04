@@ -8,6 +8,7 @@ import { useGoBack } from '@/core/back-guard';
 import { ctOrKey, useCompetitionsT, type CompetitionsT } from '../i18n';
 import { Button } from '@/ui/Button';
 import { PageSpinner } from '@/ui/PageSpinner';
+import { BusySpinner } from '@/ui/BusySpinner';
 import { BottomSheet } from '@/ui/BottomSheet';
 import { Input } from '@/ui/Input';
 import { rosterPhaseOpen } from '../access';
@@ -18,6 +19,7 @@ import { positionLabel } from '../format';
 import { LiveBoundary } from '../live';
 import { isClubMemberByKeys, loadClubMemberKeys, useClubMemberKeys } from '../club-member-keys';
 import { nicknameShapeOk, rosterNameParts, rosterRoleOf } from '../data/names';
+import { runFirstLoad } from '../data/first-load';
 import type { EntryStatus, RosterPublicDoc } from '../data/types';
 import { CpError, CpLoadFailed, errorOf, loadFailOf, reasonText, type CpLoadFail } from '../ui/feedback';
 import { dangerConfirm } from '../ui/danger-confirm';
@@ -26,7 +28,12 @@ import { RosterNameTags } from '../ui/roster-name-tags';
 import { CpCard, CpFrame, CpI18nPending, PencilIcon, TrashIcon } from '../ui/shell';
 import { StatusTag } from '../ui/status-tag';
 import { toast } from '@/ui/Toast';
+import { appConfirm } from '@/ui/AppConfirm';
 import { TeamCrest } from '../ui/TeamCrest';
+import { ShareCompetitionButton } from '../ui/share-button';
+import { EntryTitle } from '../ui/entry-name';
+import { useCoachManager } from '../coach-manage';
+import { liveEntryUnits } from '../data/entry-units';
 
 /** 我在這場賽事的名單列 id。讀不到（沒登入、沒文件、讀取失敗）就當空：只是不顯示退出鍵，名單照常顯示。 */
 async function loadMyPlIds(env: CpInjectedEnv, cid: string): Promise<string[]> {
@@ -72,6 +79,8 @@ function PlayerRow({
   canLeave,
   canRename,
   busy,
+  acting,
+  flagged,
   onRemove,
   onLeave,
   onRename,
@@ -83,6 +92,10 @@ function PlayerRow({
   /** 這一列是我自己、成年、而且是新規則的列（有原始暱稱）才有筆；舊列、未成年、代填都沒有。 */
   canRename: boolean;
   busy: boolean;
+  /** 這一列正在送出的動作：只讓那顆轉圈（busy 只負責停用）。 */
+  acting: 'remove' | 'leave' | null;
+  /** 重新核對年齡時，伺服器回報這一位需要調整（缺真名／未成年等）。 */
+  flagged?: boolean;
   onRemove: () => void;
   onLeave: () => void;
   onRename: () => void;
@@ -106,6 +119,7 @@ function PlayerRow({
       <span class="cps-player__name cps-player__name--fit"><RosterNameTags row={player} /></span>
       <span class="cps-player__pos">{pos}</span>
       {player.isMinor ? <StatusTag kind="neutral" label={ct('minor')} /> : null}
+      {flagged ? <StatusTag kind="neutral" label={ct('needsFix')} /> : null}
       {/* 自己那一列給「退出名單」（本人退出），代表移除別人仍是垃圾桶：兩者是不同動作，退出用字說清楚。
           紅字靠右、右緣對齊垃圾桶，不縮（flex:none，長暱稱由名字省略讓位）；
           用行內樣式是因為賽事樣式已到 check:cp-css 上限，不為一行版面調上限。 */}
@@ -114,11 +128,11 @@ function PlayerRow({
           {canRename ? (
             <button type="button" class="cps-iconbtn cps-iconbtn--flat" style="flex:none;margin-left:auto" aria-label={ct('editNickname')} onClick={onRename}><PencilIcon /></button>
           ) : null}
-          <Button variant="danger" size="sm" loading={busy} style={canRename ? 'flex:none;min-inline-size:0;padding-inline:12px;margin:0 -12px 0 0' : 'flex:none;min-inline-size:0;padding-inline:12px;margin:0 -12px 0 auto'} onClick={onLeave}>{ct('leaveRoster')}</Button>
+          <Button variant="danger" size="sm" disabled={busy} loading={acting === 'leave'} style={canRename ? 'flex:none;min-inline-size:0;padding-inline:12px;margin:0 -12px 0 0' : 'flex:none;min-inline-size:0;padding-inline:12px;margin:0 -12px 0 auto'} onClick={onLeave}>{ct('leaveRoster')}</Button>
         </>
       ) : canEdit ? (
-        <button type="button" class="cps-iconbtn cps-iconbtn--flat" aria-label={ct('removePlayer', { name: rosterNameParts(player).main })} onClick={onRemove}>
-          <TrashIcon />
+        <button type="button" class="cps-iconbtn cps-iconbtn--flat" aria-label={ct('removePlayer', { name: rosterNameParts(player).main })} disabled={busy} aria-busy={acting === 'remove' ? 'true' : undefined} onClick={onRemove}>
+          {acting === 'remove' ? <BusySpinner tone="current" /> : <TrashIcon />}
         </button>
       ) : null}
     </li>
@@ -134,34 +148,77 @@ function RosterView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId:
   const [bundle, setBundle] = useState<CpBundle | null>(env.bundle ?? null);
   const [phase, setPhase] = useState<'loading' | 'ready' | CpLoadFail>(env.bundle ? 'ready' : 'loading');
   const [error, setError] = useState<{ reason: string; params?: Record<string, unknown> } | null>(null);
+  // 重新核對年齡的結果（成功才會有值）；needsProxy 內是球員 id 陣列。
+  const [recheck, setRecheck] = useState<{ updated: number; needsProxy: string[] } | null>(null);
   const [busy, setBusy] = useState(false);
+  // 只收緊「要求真名」時，標出缺真名的球員：只在 fixNeeded 且組別要求真名時讀一次（只留 id，不留真名）。
+  const [missingReal, setMissingReal] = useState<string[]>([]);
+  const [missingFailed, setMissingFailed] = useState(false);
+  // 送出中的是哪一顆（remove:<plId>／leave:<plId>／confirm／withdraw）：只讓那顆轉圈；ref 擋重繪前的連點
+  const [acting, setActingState] = useState<string | null>(null);
+  const actingRef = useRef(false);
+  function setActing(next: string | null): void {
+    actingRef.current = next !== null;
+    setActingState(next);
+  }
   // 改暱稱面板（B 版斜方標籤，站長 11-27）：按筆開，改完即時更新那列。
   const [renaming, setRenaming] = useState<RosterPublicDoc | null>(null);
   const [nickDraft, setNickDraft] = useState('');
   const [renameError, setRenameError] = useState<string | null>(null);
   const [renameBusy, setRenameBusy] = useState(false);
   const syncTried = useRef(false);
+  const loadSeq = useRef(0);
   // 成員雙鍵（顧問 §3.846）：hook 要在提早 return 之前叫。
   const entryTeamId = bundle?.entries.find((row) => row.id === enId)?.teamId ?? '';
   const clubKeys = useClubMemberKeys(env.actor, entryTeamId, env.clubKeys);
+  // 教練管理自己報的隊（顧問 §3.1199）：hook 也要在提早 return 之前叫。總開關關閉時一筆都不讀。
+  const coach = useCoachManager(env, cid, bundle?.entries.find((row) => row.id === enId));
 
   useEffect(() => {
     if (env.bundle) return;
-    let alive = true;
     // 換帳號：新資料回來前先清掉上一個帳號的「我的名單列」，不讓退出鍵掛在別人的列上（L-43）
     setBundle((prev) => (prev?.myPlIds?.length ? { ...prev, myPlIds: [] } : prev));
-    void loadRoster(env, cid, enId).then((next) => {
-      if (!alive) return;
+    const seq = ++loadSeq.current;
+    const run = runFirstLoad('roster', () => loadRoster(env, cid, enId), undefined, { authSettled: !env.actor.authPending });
+    void run.promise.then((next) => {
+      if (seq !== loadSeq.current) return;
       setBundle(next);
       setPhase(next.competition ? 'ready' : 'error');
     }).catch((err: unknown) => {
-      if (alive) setPhase(loadFailOf(err));
+      if (seq === loadSeq.current) setPhase(loadFailOf(err));
     });
     return () => {
-      alive = false;
+      run.cancel();
+      loadSeq.current += 1;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cid, enId, env.actor.uid, env.bundle]);
+
+  const fixEntry = bundle?.entries.find((row) => row.id === enId);
+  const fixDivision = bundle?.divisions.find((row) => row.dvId === fixEntry?.dvId);
+  const wantMissingReal = phase === 'ready'
+    && fixEntry?.fixNeeded === true
+    && (fixEntry.status === 'pending' || fixEntry.status === 'approved')
+    && fixDivision?.requireRealName === true;
+  async function readMissingReal(isAlive: () => boolean): Promise<void> {
+    const read = env.repo.listRosterMissingRealName;
+    if (!read) return;
+    try {
+      const ids = await read.call(env.repo, cid, enId);
+      if (isAlive()) { setMissingReal(ids); setMissingFailed(false); }
+    } catch {
+      if (isAlive()) setMissingFailed(true);
+    }
+  }
+  useEffect(() => {
+    setMissingReal([]);
+    setMissingFailed(false);
+    if (!wantMissingReal) return;
+    let alive = true;
+    void readMissingReal(() => alive);
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wantMissingReal, cid, enId, env.repo]);
 
   // 名字補正（B 卡）：env 帶 myRosterProfile 且有自己那一列時補一次；失敗吞掉不影響名單顯示。
   useEffect(() => {
@@ -212,7 +269,9 @@ function RosterView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId:
   // 成員改用雙鍵換算（顧問 §3.846）：換算中先不出「登錄名單」，換算完再出（不閃錯誤）；代表不必等換算。
   // !pending 目前是保險：換算中 hook 只回 [teamId] 且成員清單不含它，結果本來就是 false；防日後 hook 改成換算中回部分鍵（Opus 審）。
   const isMember = !clubKeys.pending && isClubMemberByKeys(env.actor.memberClubIds, entry.teamId, clubKeys.keys);
-  const canSelfJoin = isRep || isMember;
+  // 能管理這一隊的人＝代表，或報這隊的教練（後端 canManageEntry；前端另要求總開關與主站教練身分，只會比後端嚴）。
+  const canManage = isRep || coach.mine;
+  const canSelfJoin = canManage || isMember;
   const min = division.rosterMin;
   const max = division.rosterMax;
   const short = players.length < min;
@@ -221,10 +280,10 @@ function RosterView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId:
   // 新增與登錄（addRosterByRep／joinRoster）也走 assertRosterPhase：延期、下架、結束時一併不顯示（DeepSeek 初審 P2）。
   const open = rosterPhaseOpen(competition, now);
   const activeEntry = entry.status === 'pending' || entry.status === 'approved';
-  const canEdit = isRep && open;
-  const canWithdraw = isRep && open && activeEntry;
+  const canEdit = canManage && open;
+  const canWithdraw = canManage && open && activeEntry;
   // 報隊狀態不加條件：flows.test 鎖住「代表任何狀態都有代填入口」（既有設計；後端被拒時回 ENTRY_STATE，另案回報）。
-  const canAdd = isRep && open;
+  const canAdd = canManage && open;
   const myPlIds = bundle?.myPlIds ?? [];
   const isMine = (player: RosterPublicDoc): boolean => myPlIds.includes(player.id);
   // 本人退出（leaveRoster）同樣走 assertRosterPhase：用 rosterPhaseOpen，延期、下架、結束時也不顯示（整合 po-host×CP-PO-08，顧問 §3.852）。
@@ -236,11 +295,12 @@ function RosterView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId:
   const canJoin = canSelfJoin && !inThisRoster && open && activeEntry;
 
   async function remove(player: RosterPublicDoc, self = false): Promise<void> {
-    if (busy) return;
+    if (busy || actingRef.current) return;
     const ok = self
       ? await dangerConfirm(ct('leaveRosterConfirm', { team: teamName }), { okText: ct('leave'), danger: true })
       : await dangerConfirm(ct('removePlayerConfirm', { name: rosterNameParts(player).main }), { okText: ct('remove'), danger: true });
-    if (!ok) return;
+    if (!ok || actingRef.current) return;
+    setActing(`${self ? 'leave' : 'remove'}:${player.id}`);
     setBusy(true);
     setError(null);
     try {
@@ -261,17 +321,19 @@ function RosterView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId:
     } catch (err) {
       setError(errorOf(err));
     } finally {
+      setActing(null);
       setBusy(false);
     }
   }
 
   async function withdraw(): Promise<void> {
-    if (busy || !entry) return;
+    if (busy || actingRef.current || !entry) return;
     const ok = await dangerConfirm(ct('withdrawEntryConfirm', { name: entry.name }), {
       okText: ct('withdrawEntry'),
       danger: true,
     });
-    if (!ok) return;
+    if (!ok || actingRef.current) return;
+    setActing('withdraw');
     setBusy(true);
     setError(null);
     try {
@@ -281,12 +343,14 @@ function RosterView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId:
       route(`/competitions/${cid}`, true);
     } catch (err) {
       setError(errorOf(err));
+      setActing(null);
       setBusy(false);
     }
   }
 
   async function confirm(): Promise<void> {
-    if (busy || short || locked) return;
+    if (busy || actingRef.current || short || locked) return;
+    setActing('confirm');
     setBusy(true);
     setError(null);
     try {
@@ -296,8 +360,52 @@ function RosterView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId:
         entries: prev.entries.map((row) => row.id === enId ? { ...row, rosterConfirmed: true } : row),
       } : prev);
     } catch (err) {
+      const info = errorOf(err);
+      setError(info);
+      // 後端說缺真名（fixNeeded 已清掉、球員被去識別後留在名單上也會到這裡）：讀一次，標出是哪幾位；失敗不擋頁
+      if (info.reason === 'ROSTER_NEEDS_FIX' && info.params.reason === 'realName') await readMissingReal(() => true);
+    } finally {
+      setActing(null);
+      setBusy(false);
+    }
+  }
+
+  // 重新核對年齡：只放行能證明的人；其餘以 needsProxy 回傳球員 id，畫面標「需調整」。
+  async function recheckAge(): Promise<void> {
+    if (busy || actingRef.current) return;
+    setActing('recheck');
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await env.actions.recheckRosterAge({ cid, enId });
+      setRecheck({ updated: result.updated, needsProxy: result.needsProxy });
+    } catch (err) {
       setError(errorOf(err));
     } finally {
+      setActing(null);
+      setBusy(false);
+    }
+  }
+
+  // 賽事回饋 ⑤：已確認的名單改回未確認。可以再確認回來，所以確認框用一般樣式（訊息含「取消」會被自動判成危險，要明寫 danger:false）。
+  // 後端回 changed:false（原本就未確認）也算成功，畫面一樣改成未確認。
+  async function unconfirm(): Promise<void> {
+    if (busy || actingRef.current || locked) return;
+    const ok = await appConfirm(ct('unconfirmRosterAsk'), { okText: ct('unconfirmRoster'), danger: false });
+    if (!ok || actingRef.current) return;
+    setActing('confirm');
+    setBusy(true);
+    setError(null);
+    try {
+      await env.actions.unconfirmRoster({ cid, enId });
+      setBundle((prev) => prev ? {
+        ...prev,
+        entries: prev.entries.map((row) => row.id === enId ? { ...row, rosterConfirmed: false } : row),
+      } : prev);
+    } catch (err) {
+      setError(errorOf(err));
+    } finally {
+      setActing(null);
       setBusy(false);
     }
   }
@@ -340,9 +448,18 @@ function RosterView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId:
           {/* ASSUMPTION: 名單這頁的 listEntries 已經帶 teamLogo，不再多打一筆 listEntriesForCrest。 */}
           <TeamCrest teamId={entry.teamId} name={entry.name} teamLogo={entry.teamLogo} size={48} />
           <div class="cp3-roster-head__t">
-            <h2 class="cps-title">{entry.name}</h2>
+            <h2 class="cps-title"><EntryTitle name={entry.name} subgroupName={entry.subgroupName} /></h2>
             <p class="cps-sub">{division.name}　{ct('formatN', { n: division.playersOnField })}</p>
           </div>
+          {/* 邀請隊員登錄：連結直接開這一隊的登錄名單頁（成員資格由登錄頁與後端 joinRoster 判斷）。 */}
+          {open && activeEntry ? (
+            <ShareCompetitionButton
+              ct={ct}
+              competition={competition}
+              loggedIn={!!env.actor.uid}
+              invite={{ enId, teamName: entry.name, divisionName: division.name }}
+            />
+          ) : null}
         </div>
         <div class="cps-badges cp3-roster-tags">
           <StatusTag kind="neutral" label={entryStatusLabel(ct, entry.status)} />
@@ -359,9 +476,35 @@ function RosterView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId:
           <i class={short ? 'low' : ''} style={`width:${Math.min(100, (players.length / max) * 100)}%`} />
         </div>
         {!locked && short ? <p class="cps-note cps-warn cp3-roster-note">{ct('needMore', { n: min - players.length, min })}</p> : null}
+        {entry.fixNeeded === true && (entry.status === 'pending' || entry.status === 'approved') && !locked && canAdd ? (
+          <>
+            <p class="cps-note cps-warn cp3-roster-note" data-needs-fix>{ct('needsFixBar')}</p>
+            {/* 沒開年齡限制的組別，重新核對年齡沒有東西可核（後端直接略過），不給按鈕 */}
+            {division.minAge != null || division.maxAge != null ? (
+              <Button variant="secondary" size="sm" loading={acting === 'recheck'} disabled={busy} onClick={() => { void recheckAge(); }}>{ct('recheckAge')}</Button>
+            ) : null}
+          </>
+        ) : null}
+        {missingFailed ? <p class="cps-cap cp3-roster-note">{ct('loadFailed')}</p> : null}
+        {recheck ? (
+          <>
+            <p class="cps-cap cp3-roster-note">{ct('recheckDone', { n: recheck.updated })}</p>
+            {recheck.needsProxy.length > 0 ? <p class="cps-cap cp3-roster-note">{ct('recheckProxy', { n: recheck.needsProxy.length })}</p> : null}
+          </>
+        ) : null}
         {locked ? <p class="cps-note cp3-roster-note">{ct('rosterLocked')}</p> : null}
         {error ? <CpError reason={error.reason} params={error.params} /> : null}
       </CpCard>
+      {coach.mine && (coach.priv?.contactName || coach.priv?.contactPhone) ? (
+        // 教練讀自己報的隊的聯絡資料（entryPrivate，Rules isCoachRegistrant）。沿用「目前人數」那列的 .cps-kv。
+        <CpCard>
+          <div data-coach-contact>
+            <h2 class="cps-h">{ct('contactCard')}</h2>
+            {coach.priv?.contactName ? <div class="cps-kv"><span>{ct('contact')}</span><span>{coach.priv.contactName}</span></div> : null}
+            {coach.priv?.contactPhone ? <div class="cps-kv"><span>{ct('contactPhone')}</span><span>{coach.priv.contactPhone}</span></div> : null}
+          </div>
+        </CpCard>
+      ) : null}
       <CpCard class="cp3-roster-list">
         <div class="cp3-roster-list__h">
           <h2 class="cps-h">{ct('players')}</h2>
@@ -378,6 +521,8 @@ function RosterView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId:
               canLeave={canLeave && isMine(player)}
               canRename={canRename(player)}
               busy={busy}
+              acting={acting === `remove:${player.id}` ? 'remove' : acting === `leave:${player.id}` ? 'leave' : null}
+              flagged={recheck?.needsProxy.includes(player.id) === true || missingReal.includes(player.id)}
               onRemove={() => { void remove(player); }}
               onLeave={() => { void remove(player, true); }}
               onRename={() => { setRenaming(player); setNickDraft(player.nickname ?? ''); setRenameError(null); }}
@@ -387,7 +532,11 @@ function RosterView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId:
       </CpCard>
       {canAdd ? (
         <div class="cps-actions cp3-roster-act">
-          <Button variant={entry.rosterConfirmed ? 'secondary' : 'primary'} disabled={short || entry.status !== 'approved'} onClick={() => { void confirm(); }}>{ct('confirmRoster')}</Button>
+          {entry.rosterConfirmed ? (
+            <Button variant="secondary" disabled={entry.status !== 'approved'} loading={acting === 'confirm'} onClick={() => { void unconfirm(); }}>{ct('unconfirmRoster')}</Button>
+          ) : (
+            <Button variant="primary" disabled={short || entry.status !== 'approved'} loading={acting === 'confirm'} onClick={() => { void confirm(); }}>{ct('confirmRoster')}</Button>
+          )}
         </div>
       ) : null}
       {canJoin ? (
@@ -399,7 +548,7 @@ function RosterView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId:
       {/* 撤回報名：沿用刪除賽事的危險區外觀（置中、上面一條細線），放在最後。 */}
       {canWithdraw ? (
         <div class="cps-del-zone">
-          <Button variant="danger" disabled={busy} onClick={() => { void withdraw(); }}>{ct('withdrawEntry')}</Button>
+          <Button variant="danger" disabled={busy} loading={acting === 'withdraw'} onClick={() => { void withdraw(); }}>{ct('withdrawEntry')}</Button>
         </div>
       ) : null}
       {renaming ? (
@@ -449,7 +598,7 @@ export default function RosterPage(): JSX.Element {
   return (
     <LiveBoundary>
       {(actor, repo) => (
-        <RosterView env={{ actor, repo, actions: liveCpActions, route: { cid, enId }, clubKeys: loadClubMemberKeys, myRosterProfile: loadMyRosterProfile }} cid={cid} enId={enId} />
+        <RosterView env={{ actor, repo, actions: liveCpActions, route: { cid, enId }, clubKeys: loadClubMemberKeys, myRosterProfile: loadMyRosterProfile, entryUnits: liveEntryUnits }} cid={cid} enId={enId} />
       )}
     </LiveBoundary>
   );

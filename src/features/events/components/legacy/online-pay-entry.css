@@ -1,0 +1,27 @@
+/* 活動頁「線上支付」入口鈕與「籌劃中」標籤（站長 12-02）；彈窗本體樣式在 online-pay.css，跟彈窗一起延後載入。 */
+.detail-action-primary > .opay-entry {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .4rem;
+  min-height: 42px;
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-card);
+  color: var(--text-primary);
+  font-size: .85rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.opay-entry-icon { display: inline-flex; color: var(--text-secondary); }
+.opay-pill {
+  padding: .05rem .42rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+  font-weight: 600;
+  white-space: nowrap;
+}

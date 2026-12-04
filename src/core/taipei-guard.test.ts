@@ -189,7 +189,8 @@ const ALLOWED_LINES: readonly AllowedLine[] = [
     // 測試同步更新（2026-11-13）：ActivitiesPage 新增篩選列黏頂量測，該行由 642 移到 658。
     // 測試同步更新（2026-11-13 頂部 C 方案）：新增兩行 import、刪一行常數、頁籤捲動 effect 14 行，658 移到 673。
     // 測試同步更新（2026-11-16 活動分類）：新增分類頁籤型別與篩選共 5 行，673 移到 678。
-    line: 678,
+    // 測試同步更新（2026-12-01 開團轉圈）：ActivitiesPage 開團鈕 busy 狀態多 2 行，678 移到 680。
+    line: 680,
     source: "const dateObj = new Date(y, m - 1, day);",
     reason: '純日曆算術：由活動日期的年月日建構日曆值，只供星期標籤。',
   },
@@ -198,7 +199,8 @@ const ALLOWED_LINES: readonly AllowedLine[] = [
     // 測試同步更新（2026-11-13）：同上，643 移到 659。
     // 測試同步更新（2026-11-13 頂部 C 方案）：659 移到 674。
     // 測試同步更新（2026-11-16 活動分類）：674 移到 679。
-    line: 679,
+    // 測試同步更新（2026-12-01 開團轉圈）：679 移到 681。
+    line: 681,
     source: "const dayName = DAY_NAMES[dateObj.getDay()] ?? '日';",
     reason: '純日曆算術：讀取活動日期的星期；今天判斷另用台北欄位。',
   },

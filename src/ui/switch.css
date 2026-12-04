@@ -99,3 +99,13 @@
     outline: 1px solid;
   }
 }
+
+/* 送出中的狀態文字只給報讀：不佔版面、不折行（取代原本直接畫在開關下方、窄欄會斷成兩行的字；轉圈改畫在圓鈕裡） */
+.ui-switch__status {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}

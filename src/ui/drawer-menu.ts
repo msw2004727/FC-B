@@ -4,7 +4,7 @@
 // 權限由低到高，管理員與總管各自一張卡，不再照 A 的分隔線穿插。
 
 import type { RouteAccessContext } from '@/core/feature-types';
-import { drawerByRolePermission, drawerOwnActivityManage, drawerTeamManage } from '@/core/drawer-access';
+import { drawerByRolePermission, drawerCpManage, drawerOwnActivityManage, drawerTeamManage } from '@/core/drawer-access';
 
 export interface RoleInfo {
   readonly level: number;
@@ -198,7 +198,8 @@ export interface DrawerMenuEntry {
  * - page-admin-notif → /admin/notif（2026-11-09 站長核可簡化版）
  * 公告 B 尚未有對應管理路由，設為 null。站內信管理（/admin/messages）、無效資料查詢（/admin/inactive）由 Wave 1 各卡實作（2026-11-02）。
  */
-// SEO 儀表板、佈景主題、手動／自動 EXP 管理、成就/徽章管理、二手商品區／管理、賽事管理、小遊戲管理：站長 2026-11-02 決定新站不做或移除（賽事維持導向舊站），不放入抽屜（A 原有入口不照搬）。
+// SEO 儀表板、佈景主題、手動／自動 EXP 管理、成就/徽章管理、二手商品區／管理、小遊戲管理：站長 2026-11-02 決定新站不做或移除，不放入抽屜（A 原有入口不照搬）。
+// 賽事管理：原本同列「新站不做」，站長 2026-11-30 第 6 項改為要做（照活動管理），放在活動管理下面。
 export const DRAWER_MENUS: readonly DrawerMenuEntry[] = [
   { icon: '', label: '個人數據', i18nKey: 'drawer.personalData', page: 'page-personal-dashboard', routePath: '/me/dashboard', minRole: 'user', locked: true },
   { icon: '', label: '排行榜', i18nKey: 'drawer.leaderboard', action: 'coming-soon', minRole: 'user', locked: true },
@@ -206,6 +207,7 @@ export const DRAWER_MENUS: readonly DrawerMenuEntry[] = [
   { icon: '', label: '分享網頁', i18nKey: 'drawer.share', action: 'share', minRole: 'user' },
   { icon: '', label: '申請（俱樂部/場主/教練）', i18nKey: 'drawer.applyRole', action: 'apply-role', minRole: 'user' },
   { icon: '', label: '活動管理', i18nKey: 'drawer.activityManage', page: 'page-my-activities', routePath: '/my-activities', minRole: 'coach', permissionCode: 'activity.manage.entry' },
+  { icon: '', label: '賽事管理', i18nKey: 'drawer.cpManage', page: 'page-cp-manage', routePath: '/competitions/manage', minRole: 'coach' },
   { icon: '', label: '俱樂部管理', i18nKey: 'drawer.teamManage', page: 'page-team-manage', routePath: '/team-manage', minRole: 'captain', permissionCode: 'team.manage.entry' },
   { sectionLabel: '後台管理', i18nKey: 'drawer.backendManage', minRole: 'admin' },
   { icon: '', label: '用戶管理', i18nKey: 'admin.userManage', page: 'page-admin-users', routePath: '/admin/users', minRole: 'admin', permissionCode: 'admin.users.entry' },
@@ -270,6 +272,10 @@ export function canAccessDrawerItem(
 
   if (item.page === 'page-my-activities') {
     return drawerOwnActivityManage(ctx);
+  }
+
+  if (item.page === 'page-cp-manage') {
+    return drawerCpManage(ctx);
   }
 
   if (item.page === 'page-team-manage') {

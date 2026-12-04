@@ -17,7 +17,7 @@ import { h } from 'preact';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { useScoring, type ScoringDeps, type ScoringScreenView } from '../useScoring';
 import { MemoryActionLog } from './action-log';
-import { emuFetch } from './emu-test-utils';
+import { emuFetch, sdkFetchNoReuse } from './emu-test-utils';
 import { createFirestoreBackend } from './live-repo';
 import { memorySidStore } from './sid';
 
@@ -122,7 +122,7 @@ let rulesBackup: Buffer | null = null;
 function useSnapshotRules(): void {
   const content = readFileSync('emulator/asia-main.rules');
   const hash = createHash('sha256').update(content).digest('hex');
-  expect(hash.slice(0, 16)).toBe('37add016c3084d24');
+  expect(hash.slice(0, 16)).toBe('002a77822c5e62f8');
   if (!rulesBackup) rulesBackup = readFileSync(RULES_TARGET);
   writeFileSync(RULES_TARGET, content);
 }
@@ -277,15 +277,20 @@ async function waitFor(label: string, pred: () => Promise<boolean> | boolean, ro
 }
 
 describe.skipIf(!EMU)('記分模擬器：進場失敗後恢復（G-06）', { timeout: 60000 }, () => {
+  // SDK 的請求不重用連線（CP-CI-EMU-CASE14，見 sdkFetchNoReuse）。
+  let restoreFetch = (): void => {};
+
   let app: FirebaseApp | null = null;
 
   beforeAll(async () => {
+    restoreFetch = sdkFetchNoReuse();
     useSnapshotRules();
     await seed();
     await waitForRules();
   }, 60000);
 
   afterAll(async () => {
+    restoreFetch();
     restoreStartupRules();
     // 還原規則會讓模擬器再載一次。先等它載完，腳本關機時才不會撞上 securityRules。
     await waitForStartupRules(readFileSync(RULES_TARGET).toString('utf8'));

@@ -1,5 +1,5 @@
 import type { JSX } from 'preact';
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { useLocation, useRoute } from 'preact-iso';
 import { useGoBack } from '@/core/back-guard';
 import { COURSES_ENABLED } from '@/features/education/flags';
@@ -66,6 +66,8 @@ import {
 } from '../components/legacy/team-detail-tab-memory';
 import { TeamInviteQrOverlay } from '../components/legacy/TeamInviteQrOverlay';
 import { TeamSettingsModal } from '../components/legacy/TeamSettingsModal';
+import { SubgroupInviteAcceptDialog } from '../components/legacy/SubgroupInviteAcceptDialog';
+import { capturePendingSgiFromLocation, readPendingSgi } from '../data/subgroup-invites';
 import {
   loadTeamFormModal,
   type TeamFormModalComponent,
@@ -101,7 +103,7 @@ function fetchTeamEvents(uid: string | null, reuseActiveIfFresh: boolean): Promi
 }
 
 /**
- * C1 頁籤：戰績沒有資料、動態沒有貼文就不出頁籤；頁籤不帶數字徽章。
+ * C1 頁籤：戰績沒有資料就不出頁籤；頁籤不帶數字徽章。「動態」頁籤站長 12-03 定案新站不出。
  * 課程（K1）：課程開關 COURSES_ENABLED 打開（K3 驗收前關閉）才出，條件照 A（自建俱樂部不開放、教學標籤＋區塊可見）。
  */
 function getTabsForTeam(team: TeamDoc, totalGames: number): V2TabDef[] {
@@ -125,9 +127,7 @@ function getTabsForTeam(team: TeamDoc, totalGames: number): V2TabDef[] {
   ) {
     tabs.push({ key: 'record', label: '戰績' });
   }
-  if (Array.isArray(team['feed']) && team['feed'].length > 0) {
-    tabs.push({ key: 'feed', label: '動態' });
-  }
+  // 站長 12-03：新站拿掉「動態」頁籤（舊站俱樂部貼文），資料不刪；動態面板因此不會再顯示。
   return tabs;
 }
 
@@ -218,8 +218,12 @@ function TeamDetailContent({
   const [pickedTab, setPickedTab] = useState<V2TabKey | null>(null);
   const shellRef = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
+  // 退出俱樂部送出中（確認後才設）：只讓退出圖示鈕轉圈，其他鈕照舊由 busy 停用
+  const [leaving, setLeaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [inviteOpen, setInviteOpen] = useState(false);
+  // 小組邀請連結（?sgi=）：入口導向後由 TeamDetailPage 暫存，這裡等登入且俱樂部讀到後才讀取並開確認彈窗。
+  const [pendingSgi, setPendingSgi] = useState<string | null>(null);
   // 單一狀態確保設定與基本資料表單不會同時掛載。
   const [teamOverlay, setTeamOverlay] = useState<'settings' | 'edit-basic' | null>(null);
   const [TeamForm, setTeamForm] = useState<TeamFormModalComponent | null>(null);
@@ -439,6 +443,12 @@ function TeamDetailContent({
     if (!team?.id || !viewer.uid || !viewer.teamIds.has(team.id)) return;
     clearPendingJoin(team.id, viewer.uid);
   }, [team, viewer.uid, viewer.teamIds]);
+
+  // 小組邀請：已登入且俱樂部文件已讀到（非先顯示的快取）才取暫存，沒有就不開彈窗。
+  useEffect(() => {
+    if (access !== 'allowed' || !viewer.uid || !team || provisional) return;
+    setPendingSgi((current) => current ?? readPendingSgi(id));
+  }, [access, viewer.uid, team, provisional, id]);
 
   async function login(): Promise<void> {
     if (actionLock.current) return;
@@ -773,6 +783,7 @@ function TeamDetailContent({
       if (!confirmed || !alive.current) return;
 
       const self: TeamMember = { uid, displayName: viewer.displayName ?? '' };
+      setLeaving(true);
       await leaveTeam({ team, self });
       clearPendingJoin(teamId, uid);
       // 退出成功：撤掉會員時期讀到的快取（MiMo P2-1）。
@@ -787,7 +798,10 @@ function TeamDetailContent({
       toast.show({ message: '退出俱樂部失敗，請重試', tone: 'error' });
     } finally {
       actionLock.current = false;
-      if (alive.current) setBusy(false);
+      if (alive.current) {
+        setLeaving(false);
+        setBusy(false);
+      }
     }
   }
 
@@ -871,6 +885,7 @@ function TeamDetailContent({
               joinRing={joinRing}
               onJoined={handleJoined}
               onJoinPending={handleJoinPending}
+              leaving={leaving}
               onLeave={() => {
                 void handleLeave();
               }}
@@ -901,6 +916,7 @@ function TeamDetailContent({
               onMemberRemoved={handleMemberRemoved}
               canCreateEvent={!provisional && canCreateEvent}
               onCreateEvent={handleCreateEvent}
+              creatingEvent={createEntry.busy}
               busy={busy || provisional}
               onSelectTab={selectTab}
               onSelectEvent={(eventId) =>
@@ -934,6 +950,16 @@ function TeamDetailContent({
               />
             ) : null}
             {imageUpload.overlay}
+            {pendingSgi && team && viewer.uid && !provisional ? (
+              <SubgroupInviteAcceptDialog
+                teamId={id}
+                sgi={pendingSgi}
+                onJoinClub={() => {
+                  void handleJoin();
+                }}
+                onDone={() => setPendingSgi(null)}
+              />
+            ) : null}
             {inviteOpen && team ? (
               <TeamInviteQrOverlay
                 teamId={String(team.id ?? '')}
@@ -981,6 +1007,10 @@ export default function TeamDetailPage(): JSX.Element {
   const { params } = useRoute();
   const viewer = useViewer();
   const id = String(params.id || '').trim();
+  // 深連結 ?sgi=：在登入判斷之前先暫存並立刻從網址拿掉（登入轉址、分享複製網址都不會帶著它）。
+  useLayoutEffect(() => {
+    capturePendingSgiFromLocation(id);
+  }, [id]);
 
   return <TeamDetailContent key={JSON.stringify([id, viewer.uid])} id={id} viewer={viewer} />;
 }

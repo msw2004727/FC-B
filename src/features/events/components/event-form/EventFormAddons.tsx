@@ -11,6 +11,7 @@ import {
   renderEventSocialIcon,
 } from '../../data/event-social-links';
 import type { CeInfoKey } from './ce-info';
+import { useEventFormT } from './form-i18n';
 import type { EventFormAddonState, TeamSplitMode } from './form-types';
 import {
   TEAM_SPLIT_COLORS,
@@ -33,6 +34,11 @@ export interface EventFormAddonsProps {
   teamOnlyLabel?: string;
   /** 打開說明視窗（同 EventFormFields 的 ? 鈕）。 */
   onInfo(key: CeInfoKey): void;
+  /** 站長 11-30：開放報名時間、年齡限制移進進階功能卡最上方（列由 EventFormFields 產生）。 */
+  regOpenRow?: JSX.Element;
+  ageRow?: JSX.Element;
+  /** 進階功能已開啟幾項（收合時顯示在按鈕上，編輯舊活動一眼看得出裡面有設定）。 */
+  setCount?: number;
 }
 
 const TEAM_KEYS = ['A', 'B', 'C', 'D'] as const;
@@ -55,13 +61,6 @@ const TEAM_MODES: ReadonlyArray<{ value: TeamSplitMode; label: string }> = [
   { value: 'self-select', label: '👆 自選' },
   { value: 'manual', label: '📋 主辦' },
 ];
-
-// 照 A `_normalizeEarlyBirdCost`。
-function normalizeEarlyBirdCost(value: string | number): number {
-  const num = Number(value);
-  if (!Number.isFinite(num)) return 10;
-  return Math.max(10, Math.min(500, Math.floor(num)));
-}
 
 function teamColorIndexAt(state: EventFormAddonState, index: number): number {
   const raw = state.teamSplitColorIdx[index];
@@ -109,6 +108,7 @@ function keepControlled(el: HTMLInputElement, current: boolean, run: () => void)
 export function EventFormAddons(props: EventFormAddonsProps): JSX.Element {
   const { state, onPatch, guardAddon, onReservedClick, teamPicker, teamOnlyToggleDisabled, onInfo } = props;
   const lt = useLegacyT();
+  const ft = useEventFormT();
 
   const teamCount = state.teamSplitCount === 3 || state.teamSplitCount === 4
     ? state.teamSplitCount
@@ -141,8 +141,6 @@ export function EventFormAddons(props: EventFormAddonsProps): JSX.Element {
   const teamSplitLabelText = state.teamSplitEnabled ? lt('開啟') : lt('關閉');
   const socialLabelText = state.socialLinksEnabled ? lt('開啟') : lt('關閉');
   const socialLabelColor = state.socialLinksEnabled ? 'var(--accent)' : 'var(--text-muted)';
-  const earlyBirdLabelText = state.earlyBirdEnabled ? lt('開啟') : lt('關閉');
-  const earlyBirdLabelColor = state.earlyBirdEnabled ? 'var(--accent)' : 'var(--text-muted)';
   const gpsLabelText = state.gpsEnabled ? lt('開啟') : lt('關閉');
   const gpsLabelColor = state.gpsEnabled ? 'var(--accent)' : 'var(--text-muted)';
 
@@ -258,20 +256,10 @@ export function EventFormAddons(props: EventFormAddonsProps): JSX.Element {
     onPatch({ socialLinkInputs: socialRows.filter((_, i) => i !== index) });
   }
 
+  // 站長 11-30：早鳥報名鎖定，只擋「打開」；已開著的舊活動主辦可以關（關掉不清積分，照原本關閉行為）。
   function handleEarlyBirdToggle(checked: boolean): void {
-    if (!checked) {
-      onPatch({ earlyBirdEnabled: false });
-      return;
-    }
-    if (!guardAddon()) return;
-    onPatch({
-      earlyBirdEnabled: true,
-      earlyBirdCost: String(normalizeEarlyBirdCost(state.earlyBirdCost)),
-    });
-  }
-
-  function handleEarlyBirdBlur(value: string): void {
-    onPatch({ earlyBirdCost: String(normalizeEarlyBirdCost(value)) });
+    if (checked) return;
+    onPatch({ earlyBirdEnabled: false });
   }
 
   function handleGpsToggle(checked: boolean): void {
@@ -299,6 +287,10 @@ export function EventFormAddons(props: EventFormAddonsProps): JSX.Element {
     );
   }
 
+  function renderDesc(key: string): JSX.Element {
+    return <div class="ce-addon-desc">{ft(`form.desc.${key}`)}</div>;
+  }
+
   function renderSocialPreview(value: string): JSX.Element {
     const normalized = normalizeEventSocialUrl(value);
     const link = normalized
@@ -321,10 +313,51 @@ export function EventFormAddons(props: EventFormAddonsProps): JSX.Element {
       id="ce-value-section"
       aria-labelledby="ce-value-section-title"
     >
-      <summary class="ce-value-section-title" id="ce-value-section-title">
-        {lt('進階功能')}
+      <summary class="ce-value-section-title ce-addon-summary" id="ce-value-section-title">
+        <span class="ce-addon-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" /><path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z" /></svg>
+        </span>
+        <span class="ce-addon-name">{lt('進階功能')}</span>
+        <span class="ce-addon-badge">{ft('form.addon.badge')}</span>
+        {(props.setCount ?? 0) > 0 && (
+          <span class="ce-addon-count">{ft('form.addon.setCount', { n: props.setCount ?? 0 })}</span>
+        )}
+        <span class="ce-addon-chev" aria-hidden="true"></span>
       </summary>
       <div class="ce-value-section-body">
+        {props.regOpenRow}
+        {/* 早鳥報名：站長 11-30 鎖定，只擋「打開」；已開著的可以關。積分不能改、原樣保留與送出。 */}
+        <div
+          class={`ce-row ce-value-item ce-early-bird-row${state.earlyBirdEnabled ? '' : ' ce-locked-row'}`}
+          aria-disabled={state.earlyBirdEnabled ? undefined : 'true'}
+        >
+          <div class="ce-label-row">
+            {renderInfoBtn('earlyBird', true)}
+            <label for="ce-early-bird-enabled">{lt('早鳥報名')}</label>
+            <span class="ce-lock-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>
+            </span>
+          </div>
+          <div class="ce-toggle-control">
+            <label class={`toggle-switch${state.earlyBirdEnabled ? '' : ' ce-locked-toggle'}`} style={{ margin: 0 }}>
+              <input
+                type="checkbox"
+                id="ce-early-bird-enabled"
+                checked={state.earlyBirdEnabled}
+                disabled={!state.earlyBirdEnabled}
+                aria-describedby="ce-early-bird-label"
+                onChange={(ev) => keepControlled(ev.currentTarget, state.earlyBirdEnabled, () => handleEarlyBirdToggle(ev.currentTarget.checked))}
+              />
+              <span class="toggle-slider"></span>
+            </label>
+            <span id="ce-early-bird-label" class="ce-toggle-status">
+              {state.earlyBirdEnabled
+                ? ft('form.earlyBird.onCanClose', { cost: state.earlyBirdCost })
+                : ft('form.earlyBird.paused')}
+            </span>
+          </div>
+        </div>
+        {props.ageRow}
         <div class="ce-row ce-value-item">
           <div class="ce-fee-toggle-wrap">
             <div class="ce-label-row">
@@ -343,6 +376,7 @@ export function EventFormAddons(props: EventFormAddonsProps): JSX.Element {
               </label>
               <span id="ce-fee-enabled-label" class="ce-toggle-status">{feeLabelText}</span>
             </div>
+            {renderDesc('fee')}
             <div
               id="ce-fee-input-wrap"
               class="ce-fee-input-wrap"
@@ -387,6 +421,7 @@ export function EventFormAddons(props: EventFormAddonsProps): JSX.Element {
             <select id="ce-team-select" multiple size={4} style={{ display: 'none' }} />
             {state.teamOnly ? teamPicker : null}
           </div>
+          {renderDesc('teamOnly')}
         </div>
 
         <div class="ce-row ce-value-item">
@@ -433,9 +468,7 @@ export function EventFormAddons(props: EventFormAddonsProps): JSX.Element {
               })}
             </div>
             <input type="hidden" id="ce-allowed-gender" value={state.allowedGender} />
-            <div class="ce-gender-limit-tip">
-              {lt('非必選；開啟後僅限所選性別報名，性別空白或其他不可報名')}
-            </div>
+            {renderDesc('gender')}
           </div>
         </div>
 
@@ -461,9 +494,7 @@ export function EventFormAddons(props: EventFormAddonsProps): JSX.Element {
               {privateLabelText}
             </span>
           </div>
-          <div class="ce-gender-limit-tip">
-            {lt('開啟後活動不會顯示在列表中，僅能透過分享連結查看')}
-          </div>
+          {renderDesc('private')}
         </div>
 
         <div class="ce-row ce-value-item">
@@ -488,6 +519,7 @@ export function EventFormAddons(props: EventFormAddonsProps): JSX.Element {
               {teamSplitLabelText}
             </span>
           </div>
+          {renderDesc('teamSplit')}
           <div
             id="ce-team-split-options"
             style={{
@@ -671,6 +703,7 @@ export function EventFormAddons(props: EventFormAddonsProps): JSX.Element {
               {socialLabelText}
             </span>
           </div>
+          {renderDesc('socialLinks')}
           <div
             id="ce-social-links-options"
             class="ce-social-links-options"
@@ -707,59 +740,6 @@ export function EventFormAddons(props: EventFormAddonsProps): JSX.Element {
             >
               {lt('+ 新增連結')}
             </button>
-            <div class="ce-social-links-tip">
-              {lt('最多 5 個。系統會依網址自動判斷 LINE、Facebook、Instagram、YouTube 等常見社群圖示。')}
-            </div>
-          </div>
-        </div>
-
-        <div class="ce-row ce-value-item ce-early-bird-row">
-          <div class="ce-label-row">
-            {renderInfoBtn('earlyBird', true)}
-            <label>{lt('早鳥報名')}</label>
-          </div>
-          <div class="ce-toggle-control">
-            <label class="toggle-switch" style={{ margin: 0 }}>
-              <input
-                type="checkbox"
-                id="ce-early-bird-enabled"
-                checked={state.earlyBirdEnabled}
-                onChange={(ev) => keepControlled(ev.currentTarget, state.earlyBirdEnabled, () => handleEarlyBirdToggle(ev.currentTarget.checked))}
-              />
-              <span class="toggle-slider"></span>
-            </label>
-            <span
-              id="ce-early-bird-label"
-              class="ce-toggle-status"
-              style={{ color: earlyBirdLabelColor }}
-            >
-              {earlyBirdLabelText}
-            </span>
-          </div>
-          <div
-            id="ce-early-bird-options"
-            class="ce-early-bird-options"
-            style={{ display: state.earlyBirdEnabled ? '' : 'none' }}
-          >
-            <label class="ce-early-bird-cost-row" for="ce-early-bird-cost">
-              <span>{lt('消耗積分')}</span>
-              <input
-                type="number"
-                id="ce-early-bird-cost"
-                min={10}
-                max={500}
-                step={10}
-                value={state.earlyBirdCost}
-                inputMode="numeric"
-                disabled={!state.earlyBirdEnabled}
-                onInput={(ev) => onPatch({ earlyBirdCost: ev.currentTarget.value })}
-                onBlur={(ev) => handleEarlyBirdBlur(ev.currentTarget.value)}
-              />
-              <span>{lt('分')}</span>
-            </label>
-            <div class="ce-early-bird-tip">
-              {lt('正式開放報名前可提前報名。扣點只套用在本人正取報名；活動取消會退回，用戶自行取消不退回。')}
-            </div>
           </div>
         </div>
 
@@ -786,6 +766,7 @@ export function EventFormAddons(props: EventFormAddonsProps): JSX.Element {
               {gpsLabelText}
             </span>
           </div>
+          {renderDesc('gps')}
         </div>
 
         {RESERVED_ADDONS.map((item) => (

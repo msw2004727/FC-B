@@ -61,10 +61,12 @@ export function idleActions(): CpActions {
     review: async () => ({}),
     joinRoster: async () => ({}),
     addRosterByRep: async () => ({}),
+    bulkAddRoster: async (input) => ({ cid: input.cid, enId: input.enId, mode: input.source === 'manual-pick' ? 'manual' : 'bulk', added: [], skipped: [] }),
     leaveRoster: async () => ({}),
     updateRosterNickname: async (input) => ({ cid: input.cid, plId: input.plId, changed: true, displayName: input.nickname ?? '' }),
     syncRosterName: async (input) => ({ cid: input.cid, plId: input.plId, changed: false }),
     confirmRoster: async () => ({}),
+    unconfirmRoster: async (input) => ({ cid: input.cid, enId: input.enId, rosterConfirmed: false, changed: true }),
     lockRosters: async () => ({}),
     unlockRosters: async () => ({}),
     setPaymentStatus: async () => ({}),
@@ -81,6 +83,8 @@ export function idleActions(): CpActions {
       dryRun: true,
     }),
     clearSchedule: async () => ({}),
+    swapSlots: async (input) => ({ dvId: input.dvId, version: input.version + 1 }),
+    resizeDivision: async (input) => ({ dvId: input.dvId, maxTeams: input.maxTeams, cleared: 0 }),
     rescheduleMatch: async () => ({}),
     shiftMatchDay: async () => ({}),
     swapMatches: async () => ({}),
@@ -95,12 +99,16 @@ export function idleActions(): CpActions {
     restoreCompetition: async () => ({}),
     resolveTie: async () => ({}),
     clearTieDecision: async () => ({}),
+    setDivisionRules: async () => ({ dvId: 'dv_adult', recomputed: false, warnings: [] }),
     explainTie: async () => ({}),
     assignStaff: async () => ({}),
     removeStaff: async () => ({}),
     // K11／K12（PM 11-20 補上，CpActions 改回必填）：假資料，不連任何後端。
     createInvite: async () => ({ ivId: 'iv_' + 'a'.repeat(20), code: 'A'.repeat(22), expiresAt: 0 }),
     revokeInvite: async () => ({}),
+    addCoHosts: async ({ cid, uids }) => ({ cid, added: uids.length, already: 0, coHostCount: uids.length }),
+    leaveCoHost: async ({ cid }) => ({ cid, roles: [], deleted: true, revokedInviteIds: [] }),
+    switchHostToClub: async ({ cid, hostTeamId }) => ({ cid, hostType: 'club', hostTeamId, hostDisplay: '示範俱樂部', revokedInviteIds: [] }),
     acceptInvite: async ({ cid }) => ({ cid, roles: ['scorer'], matchCount: 1 }),
     moderate: async () => ({}),
     reviewReport: async () => ({}),
@@ -108,6 +116,9 @@ export function idleActions(): CpActions {
     setCompetitionStatus: async ({ cid, status }) => ({ cid, status }),
     withdrawEntry: async () => ({}),
     requestMyDataRemoval: async () => ({ status: 'done', processed: 0, waiting: [] }),
+    removeDivision: async ({ cid, dvId }) => ({ cid, dvId, job: { id: 'wj_demo', done: true, processed: 0 } }),
+    continueWithdrawJob: async ({ cid }) => ({ cid, done: true, processed: 0 }),
+    recheckRosterAge: async ({ cid, enId }) => ({ cid, enId, updated: 0, needsProxy: [] }),
   };
 }
 
@@ -407,6 +418,23 @@ export function manageBundle(staff: StaffDoc | null = { uid: 'uid_host', roles: 
     roster: [],
     privates: rows.privates,
     staff,
+  };
+}
+
+/** 籤位模型 S2：符合鎖定前提的報隊管理資料（拿掉待審；成人組 2／2、U12 2／2，U12 示範隊E 仍未確認名單）。 */
+export function lockReadyBundle(): CpBundle {
+  const b = manageBundle();
+  const extra = manageEntries().entries.find((row) => row.id === 'en_e')!;
+  return {
+    ...b,
+    divisions: [
+      { ...adultDivision, maxTeams: 2, approvedCount: 2, entryCount: 2 },
+      { ...youthDivision, maxTeams: 2, approvedCount: 2, entryCount: 2 },
+    ],
+    entries: [
+      ...b.entries.filter((row) => row.status !== 'pending'),
+      { ...extra, id: 'en_h', name: '示範隊H', teamId: 'club_8', rosterConfirmed: true },
+    ],
   };
 }
 
@@ -1299,6 +1327,11 @@ function gateEnv(kind: 'guest' | 'member' | 'error', actions: CpActions): CpInje
 
 const REPO = createFakeCpRepo();
 
+/** 預覽用：給所有組別加年齡限制（8～17 歲），讓未成年流程出現（真名要求維持夾具原值）。 */
+function withAgeLimit(bundle: CpBundle): CpBundle {
+  return { ...bundle, divisions: bundle.divisions.map((row) => ({ ...row, minAge: 8, maxAge: 17 })) };
+}
+
 function base(actions: CpActions, who: CpActor, bundle?: CpBundle, preview?: CpPreview, seed?: WizardSeed): CpInjectedEnv {
   return {
     actor: who,
@@ -1371,9 +1404,10 @@ export function screenEnv(screen: string, actions: CpActions = idleActions()): C
     case 'form-self-adult':
       return base(actions, memberActor, rosterBundle(SHORT_PLAYERS, false), { prefillForm: true });
     case 'form-self-minor':
-      return base(actions, memberActor, rosterBundle(SHORT_PLAYERS, false), { prefillForm: true, selfMinor: true });
+      // 定稿 3.3：未成年流程只在有年齡限制的組別出現（沒開限制一律視同成年），所以這個預覽的組別要有年齡限制
+      return base(actions, memberActor, withAgeLimit(rosterBundle(SHORT_PLAYERS, false)), { prefillForm: true, selfMinor: true });
     case 'form-rep':
-      return base(actions, repActor, rosterBundle(SHORT_PLAYERS, false), { prefillForm: true });
+      return base(actions, repActor, withAgeLimit(rosterBundle(SHORT_PLAYERS, false)), { prefillForm: true });
     case 'form-rep-adult':
       return base(actions, repActor, rosterBundle(SHORT_PLAYERS, false), { prefillForm: true, repAdult: true });
     case 'form-rep-adult-nick':
@@ -1397,6 +1431,9 @@ export function screenEnv(screen: string, actions: CpActions = idleActions()): C
       return base(actions, hostActor, manageBundle(), { rejectOpen: true, manageTab: 'pending' });
     case 'host-lock':
       return base(actions, hostActor, manageBundle(), { lockDialog: true });
+    case 'host-lock-ready':
+      // 籤位模型 S2：可以鎖定（沒有待審、每組核准數＝報隊上限）
+      return base(actions, hostActor, lockReadyBundle(), { manageTab: 'approved' });
     case 'host-unlock':
       return base(actions, hostActor, manageBundle({ uid: 'uid_host', roles: ['host'] }, true), { unlockOpen: true });
     case 'position-measure':

@@ -1,6 +1,7 @@
 // 側邊選單入口的權限判斷，照 A `js/modules/role.js#_canAccessDrawerItem` 與 `js/config.js#DRAWER_MENUS`。
 // 只決定選單顯示；頁面本身仍要擋權限（A `_canAccessPage`）。
 import type { RouteAccessContext } from './feature-types';
+import { hasCpManageHint } from './cp-manage-hint';
 
 /** A：有 permissionCode 的入口一律看 hasPermission（含個別授權）。 */
 export function drawerByPermission(code: string): (access: RouteAccessContext) => boolean {
@@ -46,4 +47,14 @@ export function drawerOwnActivityManage(access: RouteAccessContext): boolean {
     || access.roleLevel >= 1
     || access.hasPermission('event.edit_all')
     || (access.role === 'user' && access.capabilities.includes('user.activity.own_manage_entry'));
+}
+
+/**
+ * 賽事管理入口（站長 11-30 第 6 項，照活動管理）：管理員一律；其他人要有「我主辦／共同主辦／代表俱樂部主辦過賽事」的本機線索。
+ * 只是球員、記分員的會員不顯示。線索不讀 Firestore（core/cp-manage-hint.ts）。
+ */
+export function drawerCpManage(access: RouteAccessContext): boolean {
+  if (!access.uid) return false;
+  if (access.role === 'admin' || access.role === 'super_admin') return true;
+  return hasCpManageHint(access.uid);
 }

@@ -147,13 +147,20 @@ describe('狀態變更入口顯示', () => {
     expect(findButton('恢復或取消賽事')).toBeUndefined();
   });
 
-  it('入口在「編輯賽事」之後、「刪除賽事」之前', async () => {
+  // 站長賽事回饋第 4 項：刪除賽事改收進右上「⋮」，頁面上「延期或取消賽事」之後不再有刪除鈕。
+  it('入口在「編輯賽事」之後、是主辦卡最後一列；「刪除賽事」只在右上「⋮」', async () => {
     draw(env({ actor: adminActor }));
     await screen.findByText('示範盃');
-    const all = [...document.querySelectorAll('button')].map((node) => (node.textContent ?? '').trim());
+    const all = [...document.querySelectorAll('button:not([role="menuitem"])')].map((node) => (node.textContent ?? '').trim());
     const idx = all.indexOf('延期或取消賽事');
     expect(idx).toBeGreaterThan(all.indexOf('編輯賽事'));
-    expect(idx).toBeLessThan(all.indexOf('刪除賽事'));
+    expect(all).not.toContain('刪除賽事');
+    const card = (findButton('延期或取消賽事') as HTMLButtonElement).parentElement as HTMLElement;
+    const rows = [...card.querySelectorAll(':scope > button')].map((node) => (node.textContent ?? '').trim());
+    expect(rows.at(-1)).toBe('延期或取消賽事');
+    fireEvent.click(screen.getByRole('button', { name: '更多' }));
+    const menu = [...document.querySelectorAll('[role="menu"] [role="menuitem"]')].map((node) => (node.textContent ?? '').trim());
+    expect(menu.at(-1)).toBe('刪除賽事');
   });
 });
 

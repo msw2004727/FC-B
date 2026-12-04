@@ -16,7 +16,9 @@
     <link rel="dns-prefetch" href="https://securetoken.googleapis.com" />
     <link rel="dns-prefetch" href="https://www.googleapis.com" />
     <link rel="dns-prefetch" href="https://fc-football-6c8dc.firebaseapp.com" />
-    <!-- T-093：開頁同步處理 liff.state（少一次整頁載入）。測試：src/app/liff-state-inline.test.ts。 -->
+    <!-- T-093：開頁同步處理 liff.state（少一次整頁載入）。測試：src/app/liff-state-inline.test.ts。
+         R2 丁案：Mini App 開頁在 SDK 清 hash 前只讀 hash 的 client_id，存成 window.__fcbLiffCh 與 sessionStorage fcb:liff-ch，
+         由 src/data/liff-init.ts#resolveLiffId 選 LIFF ID。測試：src/app/liff-state-inline.test.ts、src/data/liff-init.test.ts。 -->
     <script id="fcb-liff-state">
       (function () {
         try {
@@ -48,6 +50,8 @@
             }
           }
           var PUBLIC_ID = /^[A-Za-z0-9_-]{1,120}$/;
+          // 俱樂部邀請連結的 sgi 形狀（與 share-link.ts 一致）。
+          var SGI_RE = /^[A-Za-z0-9]{20}\.[A-Za-z0-9_-]{22}$/;
           var target = '';
           if (path === '/' && params.getAll('liff.state').length === 1 && params.getAll('event').length === 0 && params.getAll('team').length === 0 && params.getAll('profile').length === 0) {
             var state = params.get('liff.state');
@@ -55,6 +59,13 @@
               var eq = state.indexOf('=');
               var kind = eq > 1 ? state.slice(1, eq) : '';
               var id = eq > 1 ? state.slice(eq + 1) : '';
+              var sgiParam = '';
+              if (kind === 'team' && id.indexOf('&') !== -1) {
+                var amp = id.indexOf('&');
+                var sgis = new URLSearchParams(id.slice(amp + 1)).getAll('sgi');
+                id = id.slice(0, amp);
+                if (sgis.length === 1 && SGI_RE.test(sgis[0])) sgiParam = 'sgi=' + encodeURIComponent(sgis[0]);
+              }
               var dest = kind === 'event' ? '/events/' : kind === 'team' ? '/teams/' : kind === 'profile' ? '/profile/' : '';
               if (dest && PUBLIC_ID.test(id) && !(kind === 'profile' && id === 'qr')) {
                 var raw = search.charAt(0) === '?' ? search.slice(1) : search;
@@ -71,12 +82,28 @@
                   }
                   kept.push(part);
                 }
-                if (dropped) target = dest + id + (kept.length ? '?' + kept.join('&') : '') + hash;
+                if (dropped) {
+                  var qq = kept.slice();
+                  if (sgiParam) qq.unshift(sgiParam);
+                  target = dest + id + (qq.length ? '?' + qq.join('&') : '') + hash;
+                }
               }
             }
           }
           var ua = typeof navigator !== 'undefined' ? String(navigator.userAgent || '') : '';
           var auto = target !== '' && /\bLine\//i.test(ua) && /\bLIFF\b/.test(ua);
+          try {
+            if (/\bLine\//i.test(ua) && /\bLIFF\b/.test(ua)) {
+              var hp = new URLSearchParams(hashBody);
+              if (hp.getAll('access_token').length === 1) {
+                var cids = hp.getAll('client_id');
+                var cid = cids.length === 1 && /^\d{10}$/.test(cids[0]) ? cids[0] : '';
+                window.__fcbLiffCh = cid;
+                if (cid) sessionStorage.setItem('fcb:liff-ch', cid);
+                else sessionStorage.removeItem('fcb:liff-ch');
+              }
+            }
+          } catch (e3) {}
           try {
             if (host === 'next.toosterx.com') {
               var KEY = 'fcb:diag-loads';

@@ -79,6 +79,21 @@ export interface CompetitionsRepo {
   listEntryPrivate(cid: string, teamId: string | null): Promise<EntryPrivateDoc[]>;
   /** uid 為 null：不帶篩選，最多 100。有值則 where uid。 */
   listRosterPrivate(cid: string, uid: string | null): Promise<RosterPrivateDoc[]>;
+  /**
+   * 某一隊名單裡「沒有真名」的球員 id（代表或主辦用；rosterPrivate 必須帶 enId 等值條件）。
+   * 只回 id：真名原文在這裡就丟掉，不進任何快取或 log。省略＝不支援（測試與 harness）。
+   */
+  listRosterMissingRealName?(cid: string, enId: string): Promise<string[]>;
+  /**
+   * 教練管理自己報的隊（俱樂部小組）：單筆 entryPrivate。Rules：主辦、代表、或報這隊且仍是鏡像教練的人可讀；
+   * 被拒（permission-denied）或不存在回 null。省略＝不支援（測試與 harness）。
+   */
+  getEntryPrivate?(cid: string, enId: string): Promise<EntryPrivateDoc | null>;
+  /**
+   * 我以教練身分報的隊（第二段 §2.4）：where teamId ==、registeredByUid == 本人、regRole == 'coach'，limit 100。
+   * 三個條件缺一 Rules 會拒絕列表查詢。省略＝不支援。
+   */
+  listCoachEntryPrivate?(cid: string, teamId: string, uid: string): Promise<EntryPrivateDoc[]>;
   getStaff(cid: string, uid: string): Promise<StaffDoc | null>;
   /** 人員清單。staff 子集合最多 100。保留記分角色與場次。 */
   listStaff(cid: string): Promise<StaffAssignment[]>;
@@ -97,6 +112,8 @@ export interface CompetitionsRepo {
   getSummaryShard(cid: string, shardId: string): Promise<SummaryEntry[]>;
   /** 摘要片攤平後的條目，片數最多 CP_READ_LIMIT.summary。 */
   listSummary(cid: string): Promise<SummaryEntry[]>;
+  /** 同 listSummary（同一個查詢、一樣只讀一次），另回傳實際讀到的摘要片文件數（含空片）。給頂端卡判斷是否讀滿上限。 */
+  listSummaryShards(cid: string): Promise<{ rows: SummaryEntry[]; shards: number }>;
   /** 積分榜，最多 CP_READ_LIMIT.standings。 */
   listStandings(cid: string): Promise<StandingDoc[]>;
   /**
@@ -107,6 +124,8 @@ export interface CompetitionsRepo {
   listEntriesForCrest(cid: string): Promise<EntryDoc[]>;
   /** 指定俱樂部的報隊（teamId in，最多 10 個 id、limit 10）。詳情頁給代表看自己待審的隊。不快取、不監聽。 */
   listEntriesByTeams(cid: string, teamIds: readonly string[]): Promise<EntryDoc[]>;
+  /** 籤位模型 S3：某組的核准報隊（dvId == 且 status == approved，limit CP_READ_LIMIT.slotEntries）。排賽程頁籤位表拿隊名用。不快取、不監聽。 */
+  listApprovedInDivision(cid: string, dvId: string): Promise<EntryDoc[]>;
   /** 清掉這個賽事的隊徽快取。下次 listEntriesForCrest 會再查。 */
   invalidateCrests(cid: string): void;
   /** 尚未使用的邀請（status == open），最多 CP_INVITE_LIST_LIMIT。只給主辦／共同主辦呼叫。 */
@@ -150,7 +169,7 @@ const PAYMENT_STATUSES: readonly PaymentStatus[] = ['none', 'pending', 'paid', '
 const PLAYERS: readonly PlayersOnField[] = [5, 7, 8, 9, 11];
 const POSITIONS: readonly RosterPositionCode[] = ['GK', 'DF', 'MF', 'FW', 'custom'];
 const NAME_SOURCES: readonly ('line' | 'profile')[] = ['line', 'profile'];
-const MINE_ROLES: readonly MineRole[] = ['host', 'rep', 'player'];
+const MINE_ROLES: readonly MineRole[] = ['host', 'coHost', 'rep', 'player'];
 const STAFF_ROLES: readonly StaffRole[] = ['host', 'coHost'];
 const STAFF_ASSIGN_ROLES: readonly StaffAssignmentRole[] = ['host', 'coHost', 'scorer', 'referee'];
 /** 人員清單上限。不放進 CP_READ_LIMIT，避免改既有預算常數。 */
@@ -271,7 +290,32 @@ export function competitionFromDoc(id: string, raw: Record<string, unknown>): Co
     lastMatchOriginAt: optNum(raw.lastMatchOriginAt),
     stateVersion: num(raw.stateVersion) ?? 0,
     category: categoryOf(raw),
+    ...removedDivisionsField(raw.removedDivisions),
+    ...withdrawJobField(raw.withdrawJob),
   };
+}
+
+/** 組別快照（dvId＋name）：兩者都是字串才收；空陣列或格式不對就不放這個鍵。 */
+function removedDivisionsField(value: unknown): { removedDivisions?: Array<{ dvId: string; name: string }> } {
+  if (!Array.isArray(value)) return {};
+  const rows: Array<{ dvId: string; name: string }> = [];
+  for (const row of value) {
+    if (!isRecord(row)) continue;
+    const dvId = str(row.dvId);
+    const name = str(row.name);
+    if (dvId && name) rows.push({ dvId, name });
+  }
+  return rows.length > 0 ? { removedDivisions: rows } : {};
+}
+
+/** 批次退件工作：id 字串＋cause 在三值之一才收；否則不放。 */
+function withdrawJobField(value: unknown): { withdrawJob?: { id: string; cause: 'divisionRemoved' | 'unpublished' | 'rulesTightened' } } {
+  if (!isRecord(value)) return {};
+  const id = str(value.id);
+  if (!id) return {};
+  const cause = value.cause;
+  if (cause !== 'divisionRemoved' && cause !== 'unpublished' && cause !== 'rulesTightened') return {};
+  return { withdrawJob: { id, cause } };
 }
 
 const NOTICE_KINDS: readonly NoticeKind[] = ['host', 'system'];
@@ -322,8 +366,22 @@ export function divisionFromDoc(id: string, raw: Record<string, unknown>): Divis
     entryCount: num(raw.entryCount) ?? 0,
     approvedCount: num(raw.approvedCount) ?? 0,
     order: num(raw.order) ?? 0,
+    ...(typeof raw.ageRuleVer === 'number' ? { ageRuleVer: raw.ageRuleVer } : {}),
+    ...(raw.removingAt != null ? { removingAt: true } : {}),
     ranking: rankingOf(raw.schedule),
     scheduledMatches: isRecord(raw.schedule) ? (num(raw.schedule.matchCount) ?? 0) : 0,
+    slotMode: isRecord(raw.schedule) && raw.schedule.mode === 'slot',
+    slotDrawn: isRecord(raw.schedule) && isRecord(raw.schedule.draw),
+    schedVersion: isRecord(raw.schedule) ? (num(raw.schedule.version) ?? 0) : 0,
+    schedBreak: isRecord(raw.schedule) && typeof raw.schedule.breakStart === 'string' && typeof raw.schedule.breakEnd === 'string'
+      && /^\d{2}:\d{2}$/.test(raw.schedule.breakStart) && /^\d{2}:\d{2}$/.test(raw.schedule.breakEnd)
+      ? { start: raw.schedule.breakStart, end: raw.schedule.breakEnd }
+      : null,
+    rulesRaw: isRecord(raw.rules) ? raw.rules : null,
+    matchMinutes: isRecord(raw.schedule) ? num(raw.schedule.matchMinutes) : null,
+    drawSlots: isRecord(raw.schedule) && isRecord(raw.schedule.draw) && Array.isArray(raw.schedule.draw.slots) && raw.schedule.draw.slots.every((x) => typeof x === 'string' && isSafeId(x))
+      ? (raw.schedule.draw.slots as string[]).slice(0, CP_READ_LIMIT.slotEntries)
+      : [],
   };
 }
 
@@ -339,6 +397,8 @@ function entryFromDoc(id: string, raw: Record<string, unknown>): EntryDoc | null
   const name = str(raw.name);
   const status = oneOf(raw.status, ENTRY_STATUSES);
   if (!dvId || !teamId || !name || !status) return null;
+  const subgroupName = typeof raw.subgroupId === 'string' ? str(raw.subgroupName)?.trim() : '';
+  const regRole = oneOf(raw.regRole, ['rep', 'coach'] as const);
   return {
     id,
     dvId,
@@ -348,6 +408,9 @@ function entryFromDoc(id: string, raw: Record<string, unknown>): EntryDoc | null
     rosterCount: num(raw.rosterCount) ?? 0,
     rosterConfirmed: bool(raw.rosterConfirmed) ?? false,
     teamLogo: teamLogoOf(raw.teamLogo),
+    ...(subgroupName ? { subgroupName } : {}),
+    ...(regRole ? { regRole } : {}),
+    ...(raw.fixNeeded === true ? { fixNeeded: true } : {}),
   };
 }
 
@@ -370,6 +433,8 @@ function entryPrivateFromDoc(id: string, raw: Record<string, unknown>): EntryPri
     contactPhone: str(raw.contactPhone),
     paymentStatus,
     reviewNote: str(raw.reviewNote),
+    ...(str(raw.registeredByUid) ? { registeredByUid: str(raw.registeredByUid) as string } : {}),
+    ...(oneOf(raw.regRole, ['rep', 'coach'] as const) ? { regRole: oneOf(raw.regRole, ['rep', 'coach'] as const) as 'rep' | 'coach' } : {}),
   };
 }
 
@@ -393,7 +458,7 @@ function rosterFromDoc(id: string, raw: Record<string, unknown>): RosterPublicDo
   };
 }
 
-function mineFromDoc(id: string, raw: Record<string, unknown>): CpMineItem | null {
+export function mineFromDoc(id: string, raw: Record<string, unknown>): CpMineItem | null {
   const roles = Array.isArray(raw.roles)
     ? raw.roles.filter((role): role is MineRole => oneOf(role, MINE_ROLES) != null)
     : [];
@@ -407,6 +472,7 @@ function mineFromDoc(id: string, raw: Record<string, unknown>): CpMineItem | nul
     roles,
     host: bool(raw.host) ?? false,
     ...(name ? { name } : {}),
+    ...(raw.hidden === true ? { hidden: true } : {}),
     category: categoryOf(raw),
     ...(plIds.length ? { plIds } : {}),
   };
@@ -505,12 +571,20 @@ export function reportFromDoc(id: string, raw: Record<string, unknown>): ReportD
   };
 }
 
+/** 籤位號：正整數才收。 */
+function slotOf(value: unknown): number | null {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 ? value : null;
+}
+
+// 籤位模型 S1：待定（沒有隊伍、有籤位）回 teamId null，不再整場丟掉。
 function sideOf(value: unknown): MatchSide | null {
   if (!isRecord(value)) return null;
   const teamId = str(value.teamId);
   const name = str(value.name);
-  if (!teamId || name == null) return null;
-  return { teamId, name };
+  const slot = slotOf(value.slot);
+  if (!teamId) return slot != null ? { teamId: null, name: '', slot } : null;
+  if (name == null) return null;
+  return slot != null ? { teamId, name, slot } : { teamId, name };
 }
 
 function matchResultOf(value: unknown): MatchResult | null {
@@ -548,9 +622,9 @@ export function matchFromDoc(id: string, raw: Record<string, unknown>): MatchDoc
   const teamIds = Array.isArray(raw.teamIds)
     ? raw.teamIds.filter((item): item is string => typeof item === 'string')
     : [];
-  const pair: [string, string] = teamIds.length >= 2
-    ? [teamIds[0] ?? home.teamId, teamIds[1] ?? away.teamId]
-    : [home.teamId, away.teamId];
+  const pair: string[] = teamIds.length >= 2
+    ? teamIds.slice(0, 2)
+    : (home.teamId && away.teamId ? [home.teamId, away.teamId] : []);
   const lockRaw = isRecord(raw.lock) ? raw.lock : {};
   const walkover = oneOf<MatchSideName>(raw.walkoverSide, ['home', 'away']);
   return {
@@ -592,13 +666,16 @@ function summaryLogo(value: unknown): string | undefined {
   return text || undefined;
 }
 
-function summarySide(value: unknown): { id: string; n: string; l?: string } | null {
+// 籤位模型 S1：接受待定（id 空字串、帶 sl）。
+function summarySide(value: unknown): { id: string; n: string; l?: string; sl?: number } | null {
   if (!isRecord(value)) return null;
   const id = str(value.id);
   const n = str(value.n);
-  if (!id || n == null) return null;
+  const sl = slotOf(value.sl);
+  if (!id) return sl != null ? { id: '', n: '', sl } : null;
+  if (n == null) return null;
   const logo = summaryLogo(value.l);
-  return logo ? { id, n, l: logo } : { id, n };
+  return { id, n, ...(logo ? { l: logo } : {}), ...(sl != null ? { sl } : {}) };
 }
 
 function summaryPk(value: unknown): [number, number] | undefined {
@@ -771,6 +848,22 @@ export function createCompetitionsRepo(deps: CpRepoDeps): CompetitionsRepo {
     return { db, sdk };
   }
 
+  // listSummary 與 listSummaryShards 共用同一份讀取（同一個查詢、只讀一次）：一個回條目、一個多回片數。
+  // 不用 this：repo 物件可能被解構使用（審查 P3 R2-1）。
+  async function readSummary(cid: string): Promise<{ rows: SummaryEntry[]; shards: number }> {
+    if (!isSafeId(cid)) return { rows: [], shards: 0 };
+    const { db, sdk } = await ready();
+    const snap = await sdk.getDocs(sdk.query(
+      sdk.collection(db, `competitions/${cid}/summary`),
+      sdk.limit(CP_READ_LIMIT.summary),
+    ));
+    const rows: SummaryEntry[] = [];
+    for (const doc of snap.docs) {
+      rows.push(...summaryEntriesFromDoc(doc.data() ?? {}));
+    }
+    return { rows: rows.sort(compareSummary), shards: snap.docs.length };
+  }
+
   // 頁內記憶體。這個 repo 實例活多久，快取就活多久。成功（含空清單）才記住。
   const crestCache = new Map<string, Promise<EntryDoc[]>>();
   // 開賽閘門的記憶體快取（顧問 §3.368 P2-1）。正式頁的 repo 是單例，所以同一個分頁內來回進出賽事頁
@@ -923,6 +1016,34 @@ export function createCompetitionsRepo(deps: CpRepoDeps): CompetitionsRepo {
         .filter((doc): doc is EntryPrivateDoc => doc != null);
     },
 
+    async getEntryPrivate(cid, enId) {
+      if (!isSafeId(cid) || !isSafeId(enId)) return null;
+      const { db, sdk } = await ready();
+      try {
+        const snap = await sdk.getDoc(sdk.doc(db, `competitions/${cid}/entryPrivate/${enId}`));
+        if (!snap.exists()) return null;
+        return entryPrivateFromDoc(snap.id, snap.data() ?? {});
+      } catch (err) {
+        if (err && typeof err === 'object' && (err as { code?: unknown }).code === 'permission-denied') return null;
+        throw err;
+      }
+    },
+
+    async listCoachEntryPrivate(cid, teamId, uid) {
+      if (!isSafeId(cid) || !isSafeId(teamId) || !isSafeId(uid)) return [];
+      const { db, sdk } = await ready();
+      const snap = await sdk.getDocs(sdk.query(
+        sdk.collection(db, `competitions/${cid}/entryPrivate`),
+        sdk.where('teamId', '==', teamId),
+        sdk.where('registeredByUid', '==', uid),
+        sdk.where('regRole', '==', 'coach'),
+        sdk.limit(CP_READ_LIMIT.private),
+      ));
+      return snap.docs
+        .map((doc) => entryPrivateFromDoc(doc.id, doc.data() ?? {}))
+        .filter((doc): doc is EntryPrivateDoc => doc != null);
+    },
+
     async listRosterPrivate(cid, uid) {
       if (!isSafeId(cid) || (uid != null && !isSafeId(uid))) return [];
       const { db, sdk } = await ready();
@@ -938,6 +1059,19 @@ export function createCompetitionsRepo(deps: CpRepoDeps): CompetitionsRepo {
           return { id: doc.id, uid: owner };
         })
         .filter((doc): doc is RosterPrivateDoc => doc != null);
+    },
+
+    async listRosterMissingRealName(cid, enId) {
+      if (!isSafeId(cid) || !isSafeId(enId)) return [];
+      const { db, sdk } = await ready();
+      const snap = await sdk.getDocs(sdk.query(
+        sdk.collection(db, `competitions/${cid}/rosterPrivate`),
+        sdk.where('enId', '==', enId),
+        sdk.limit(CP_READ_LIMIT.private),
+      ));
+      return snap.docs
+        .filter((doc) => { const name = (doc.data() ?? {}).realName; return typeof name !== 'string' || name.trim() === ''; })
+        .map((doc) => doc.id);
     },
 
     async getStaff(cid, uid) {
@@ -1013,17 +1147,12 @@ export function createCompetitionsRepo(deps: CpRepoDeps): CompetitionsRepo {
     },
 
     async listSummary(cid) {
-      if (!isSafeId(cid)) return [];
-      const { db, sdk } = await ready();
-      const snap = await sdk.getDocs(sdk.query(
-        sdk.collection(db, `competitions/${cid}/summary`),
-        sdk.limit(CP_READ_LIMIT.summary),
-      ));
-      const rows: SummaryEntry[] = [];
-      for (const doc of snap.docs) {
-        rows.push(...summaryEntriesFromDoc(doc.data() ?? {}));
-      }
-      return rows.sort(compareSummary);
+      const read = await readSummary(cid);
+      return read.rows;
+    },
+
+    async listSummaryShards(cid) {
+      return readSummary(cid);
     },
 
     async listStandings(cid) {
@@ -1072,6 +1201,20 @@ export function createCompetitionsRepo(deps: CpRepoDeps): CompetitionsRepo {
         sdk.collection(db, `competitions/${cid}/entries`),
         sdk.where('teamId', 'in', ids),
         sdk.limit(10),
+      ));
+      return snap.docs
+        .map((doc) => entryFromDoc(doc.id, doc.data() ?? {}))
+        .filter((doc): doc is EntryDoc => doc != null);
+    },
+
+    async listApprovedInDivision(cid, dvId) {
+      if (!isSafeId(cid) || !isSafeId(dvId)) return [];
+      const { db, sdk } = await ready();
+      const snap = await sdk.getDocs(sdk.query(
+        sdk.collection(db, `competitions/${cid}/entries`),
+        sdk.where('dvId', '==', dvId),
+        sdk.where('status', '==', 'approved'),
+        sdk.limit(CP_READ_LIMIT.slotEntries),
       ));
       return snap.docs
         .map((doc) => entryFromDoc(doc.id, doc.data() ?? {}))

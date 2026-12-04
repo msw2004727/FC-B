@@ -109,7 +109,7 @@ describe('詳情四狀態', () => {
     expect(view.container.querySelectorAll('h1')).toHaveLength(1);
     expect(view.container.querySelector('h1')?.className).toBe('d2-board__name');
     expect(view.container.querySelector('.cps-top__crumb')?.textContent).toBe('賽事');
-    expect(view.container.textContent ?? '').toContain('以俱樂部報隊');
+    expect(screen.getByRole('button', { name: '報隊' })).toBeTruthy();
     expect(view.container.textContent ?? '').not.toContain('賽事詳情');
     expect(view.container.textContent ?? '').not.toContain('距開賽');
     // 新外觀卡 1b-5：組別卡隊伍列整列是連結（.d2-div__team），隊徽 48→28
@@ -286,14 +286,15 @@ describe('詳情四狀態', () => {
     expect(view.container.querySelectorAll('.d2-tag--next')).toHaveLength(2);
   });
 
-  it('主辦專用卡在頂部正下方：小字「主辦專用」、草稿的「發布」在第一行右邊，入口一列一個（新外觀卡 1b-5；11-21 加「編輯賽事」在最後）', () => {
+  it('主辦專用卡在頂部正下方：小字「主辦專用」，入口一列一個；草稿的「發布」12-01 起移到頂部賽事卡右下角（新外觀卡 1b-5；11-21 加「編輯賽事」在最後；站長賽事回饋第 9 項「指派記分員」接在「賽程管理」下面；12-01 站長：依影響範圍排，「編輯賽事」移到第一列）', () => {
     const view = draw(screenEnv('real-draft-host'), CompetitionDetailPage);
     const card = view.container.querySelector('nav.d2-manage');
     expect(card?.previousElementSibling?.classList.contains('d2-hero')).toBe(true);
     expect(card?.querySelector('.d2-manage__k span')?.textContent).toBe('主辦專用');
-    expect(card?.querySelector('.d2-manage__k .ui-button')?.textContent).toBe('發布');
-    expect([...(card?.querySelectorAll(':scope > .ui-button') ?? [])].map((node) => node.textContent)).toEqual(['報隊管理', '排賽程', '賽程管理', '編輯賽事']);
-    expect(screen.queryByRole('button', { name: '以俱樂部報隊' })).toBeNull();
+    expect(card?.querySelector('.d2-manage__k .ui-button')).toBeNull();
+    expect(view.container.querySelector('section.d2-hero .d2-cells__act .ui-button')?.textContent).toBe('發布');
+    expect([...(card?.querySelectorAll(':scope > .ui-button') ?? [])].map((node) => node.textContent)).toEqual(['編輯賽事', '報隊管理', '排賽程', '賽程管理', '指派工作人員']);
+    expect(screen.queryByRole('button', { name: '報隊' })).toBeNull();
   });
 
   it('五個組別的冠軍最多列三行，超過寫「等 5 組」（新外觀卡 1b-3）', () => {

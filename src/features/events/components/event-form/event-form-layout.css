@@ -1,0 +1,490 @@
+/*
+ * 建立／編輯活動表單重排（站長 11-30 定案：案 B＋保留「*必填」紅字、加碼按鈕款式一、線上支付預告卡、電腦版滿版）。
+ * 只由 EventFormFields 引入，跟著延後載入的表單分塊走，不進首頁入口（原本預覽寫在 activity.css，那支首頁也會載入）。
+ * 不在 /legacy/ 底下、不經 legacy-css-scope 改寫，所以選擇器自己加 .legacy-ui；
+ * 要蓋過 activity.css 的 `#create-event-modal.ce-v2-enabled .ce-…` 時多帶一層 .ce-form-v2，避免依載入順序決勝。
+ * 字級用 tokens（ui-typography.md）；粗細只用 400／600／700。
+ */
+
+/* ── 必填區：淺琥珀底，一眼看完、不需展開 ── */
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-req-zone {
+  border: 1px solid rgba(217, 119, 6, .28);
+  border-radius: 12px;
+  background: var(--palette-amber-light-bg);
+  padding: .7rem .75rem .75rem;
+}
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-req-title {
+  margin: 0 0 .45rem;
+  font-size: var(--font-size-caption);
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--palette-amber-light-fg);
+}
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-req-grid {
+  display: flex;
+  flex-direction: column;
+}
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-req-grid > .ce-row {
+  margin: 0;
+  padding: .6rem 0;
+  border-top: 1px solid rgba(217, 119, 6, .2);
+  min-width: 0;
+}
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-req-grid > .ce-req-title-row {
+  border-top: 0;
+  padding-top: 0;
+}
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-req-grid > #ce-region-row {
+  padding-bottom: 0;
+}
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-req-zone .ce-label-row label {
+  font-size: var(--font-size-body-sm);
+  color: var(--text-primary);
+}
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-req-zone .ce-time-field-label {
+  color: var(--palette-amber-light-fg);
+}
+/* 「*必填」紅字在琥珀底上：原 --danger（#dc2626）只有 4.37:1，改用同色系深一階 */
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-req-zone .required {
+  color: var(--palette-red-light-fg);
+}
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-req-zone input:not([type="radio"]):not([type="checkbox"]),
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-req-zone select,
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-req-zone .ce-sport-selected,
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-req-zone .event-location-control,
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-req-zone #ce-region-cities {
+  background: var(--bg-card);
+}
+[data-theme="dark"] .legacy-ui #create-event-modal.ce-v2-enabled .ce-req-zone {
+  border-color: rgba(251, 191, 36, .3);
+  background: var(--palette-amber-dark-bg);
+}
+[data-theme="dark"] .legacy-ui #create-event-modal.ce-v2-enabled .ce-req-title,
+[data-theme="dark"] .legacy-ui #create-event-modal.ce-v2-enabled .ce-req-zone .ce-time-field-label {
+  color: var(--palette-amber-dark-fg);
+}
+[data-theme="dark"] .legacy-ui #create-event-modal.ce-v2-enabled .ce-req-zone .required {
+  color: var(--palette-red-dark-fg);
+}
+[data-theme="dark"] .legacy-ui #create-event-modal.ce-v2-enabled .ce-req-grid > .ce-row {
+  border-top-color: rgba(251, 191, 36, .18);
+}
+[data-theme="dark"] .legacy-ui #create-event-modal.ce-v2-enabled .ce-req-grid > .ce-req-title-row {
+  border-top: 0;
+}
+
+/* 手機版活動時間：日期整列、開始｜結束等寬兩欄（站長 11-30 iPhone Safari 回報欄位撐出琥珀區）。
+   activity.css ≤640 的 `.ce-time-row { grid-template-columns: 1fr }` 蓋掉 base.css 的兩欄，areas 卻要兩欄，
+   第二欄變成隱含 auto 欄、寬度跟著時間輸入框內在寬走；iOS 的 date／time 框內在寬較大，兩欄相加超過容器就整列溢出。
+   這裡明確給兩條 minmax(0,1fr)，欄寬只由容器決定；輸入框（含進階卡開放報名）也鎖在欄內。activity.css／base.css 不動。 */
+@media (max-width: 640px) {
+  .legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-time-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas:
+      "date date"
+      "start end";
+  }
+}
+
+/* 日期／時間欄 iOS 貼邊（站長 12-01 iPhone 回報：上面兩欄修好後，三格仍各自比格子寬約 10px）。
+   三格多出的寬度一樣、與格子寬無關，約等於左右內距（.35rem×2≈10.5px）：iOS 原生外觀的 date／time 欄
+   在 width:100% 之外又加了內距。改平面外觀才吃得到 100% 寬（賽事表單 competitions.css 對 iPhone 超出卡片用的是同一招）。
+   取代上一版只在 ≤640 鎖 width／min-width 的寫法：iOS 原生外觀下那幾條沒生效。iPad 寬螢幕同樣是 iOS，所以不限寬度。 */
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-time-row input,
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-reg-open-row input {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 2.5rem;
+  margin: 0;
+  box-sizing: border-box;
+}
+/* 平面外觀下 iOS 空值時不撐高；值統一靠左（與提示字對齊） */
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-time-row input::-webkit-date-and-time-value,
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-reg-open-row input::-webkit-date-and-time-value {
+  min-height: 1.5em;
+  text-align: left;
+}
+
+/* 未選時的灰字提示（站長 12-01 選定「點擊選擇日期／開始／結束」）：iOS 的 date／time 不支援 placeholder，
+   疊一層不吃點擊的字在欄位上，點到的仍是原生欄位、照常開選擇器；選了值或聚焦（桌機要打字）就收起。 */
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-time-box {
+  position: relative;
+  display: block;
+  min-width: 0;
+}
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-time-hint {
+  position: absolute;
+  inset: 0;
+  display: none;
+  align-items: center;
+  /* 右側讓出 Chrome 的日曆／時鐘圖示 */
+  padding: 0 1.75rem 0 calc(.35rem + 1px);
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: max(16px, 1rem);
+  line-height: 1.2;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-time-box[data-empty="true"]:not(:focus-within) .ce-time-hint {
+  display: flex;
+}
+/* 空值時藏起原生的「年/月/日」「--:--」，只留提示字（聚焦後恢復，桌機可直接打字） */
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-time-box[data-empty="true"]:not(:focus-within) input {
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+}
+/* 各欄位 pseudo 分開寫：不認得的瀏覽器只會丟掉這一組，不影響上面那條 */
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-time-box[data-empty="true"]:not(:focus-within) input::-webkit-datetime-edit,
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-time-box[data-empty="true"]:not(:focus-within) input::-webkit-datetime-edit-fields-wrapper,
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-time-box[data-empty="true"]:not(:focus-within) input::-webkit-datetime-edit-text,
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-time-box[data-empty="true"]:not(:focus-within) input::-webkit-datetime-edit-year-field,
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-time-box[data-empty="true"]:not(:focus-within) input::-webkit-datetime-edit-month-field,
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-time-box[data-empty="true"]:not(:focus-within) input::-webkit-datetime-edit-day-field,
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-time-box[data-empty="true"]:not(:focus-within) input::-webkit-datetime-edit-hour-field,
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-time-box[data-empty="true"]:not(:focus-within) input::-webkit-datetime-edit-minute-field,
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-time-box[data-empty="true"]:not(:focus-within) input::-webkit-datetime-edit-ampm-field,
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-time-box[data-empty="true"]:not(:focus-within) input::-webkit-datetime-edit-meridiem-field {
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+}
+
+/* 活動日期改按鈕開自製面板（站長 12-01：日期可複選、按 ✓ 才套用）。外觀照同列的開始／結束欄：平面框、靠左、未選灰字。 */
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-date-trigger {
+  display: flex;
+  align-items: center;
+  gap: .4rem;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  /* 對齊同列開始／結束欄實際高（無頭 Chromium 44.7、WebKit 42.7）；也是 44px 點擊區 */
+  min-height: 44px;
+  margin: 0;
+  box-sizing: border-box;
+  padding: .45rem .5rem .45rem calc(.35rem + 1px);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font-size: max(16px, 1rem);
+  line-height: 1.2;
+  text-align: left;
+  transition: border var(--transition);
+  -webkit-tap-highlight-color: transparent;
+}
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-req-zone .ce-date-trigger {
+  background: var(--bg-card);
+}
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-date-trigger:focus-visible,
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-date-trigger[aria-expanded="true"] {
+  border-color: var(--accent);
+  outline: none;
+}
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-date-trigger-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-time-box[data-empty="true"] .ce-date-trigger-text {
+  color: var(--text-muted);
+}
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-date-trigger-ico {
+  flex: 0 0 auto;
+  width: 1.1rem;
+  height: 1.1rem;
+  color: var(--text-muted);
+}
+/* 「活動時間 *必填」同列的複選提示（站長 12-01 點名要加） */
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-date-multi-hint {
+  margin-left: .2rem;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--font-size-caption);
+  color: var(--text-muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* 縣市收成一列「已選 N 個縣市」 */
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-cities-toggle {
+  margin-top: .45rem;
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  padding: .3rem .6rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.legacy-ui .ce-cities-chev {
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: translateY(-2px) rotate(45deg);
+}
+.legacy-ui .ce-cities-chev.open { transform: translateY(1px) rotate(-135deg); }
+
+/* 電腦版：必填區兩欄（名稱｜運動、時間整列、地點｜人數、地區整列） */
+@media (min-width: 768px) {
+  .legacy-ui #create-event-modal.ce-v2-enabled .ce-req-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: 1rem;
+  }
+  .legacy-ui #create-event-modal.ce-v2-enabled .ce-req-grid > .ce-req-sport-row {
+    border-top: 0;
+    padding-top: 0;
+  }
+  .legacy-ui #create-event-modal.ce-v2-enabled .ce-req-grid > .ce-req-wide {
+    grid-column: 1 / -1;
+  }
+}
+
+/* 範本列：有範本才出現、放最上面，一列 */
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 > #ce-template-area {
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5rem;
+  padding: .5rem .75rem;
+}
+
+/* 封面縮成一列 */
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-cover-compact .ce-upload-placeholder {
+  min-height: 0;
+  aspect-ratio: auto;
+  height: 3rem;
+  flex-direction: row;
+  gap: .4rem;
+}
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-cover-compact .ce-upload-placeholder.has-image {
+  height: auto;
+  aspect-ratio: 8 / 3;
+}
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-cover-compact .ce-upload-icon {
+  font-size: var(--font-size-body-lg);
+}
+
+/* ── 進階功能卡：「加碼」按鈕款式一（星芒圖示）＋淡紫底（站長 11-30 第 3 項選 B，取代原白底）；不用琥珀（琥珀只給必填區） ── */
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 > .ce-value-section {
+  padding: 0;
+  border-radius: 12px;
+  border: 1px solid rgba(124, 58, 237, .3);
+  background: #F2EDFD;
+}
+[data-theme="dark"] .legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 > .ce-value-section {
+  border-color: rgba(196, 181, 253, .32);
+  background: #231B3B;
+}
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-addon-summary {
+  justify-content: flex-start;
+  gap: .5rem;
+  min-height: 48px;
+  padding: .65rem .75rem;
+}
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-addon-summary::after { display: none; }
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-value-section-body { padding: 0 .75rem .75rem; }
+.legacy-ui .ce-addon-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background: var(--bg-card);
+  color: #6D28D9;
+}
+[data-theme="dark"] .legacy-ui .ce-addon-icon { color: #C4B5FD; }
+.legacy-ui .ce-addon-name {
+  font-size: var(--font-size-body-sm);
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+.legacy-ui .ce-addon-badge {
+  padding: .1rem .45rem;
+  border-radius: 999px;
+  font-size: var(--font-size-caption);
+  font-weight: 700;
+  letter-spacing: .05em;
+  white-space: nowrap;
+  background: var(--palette-green-light-bg);
+  color: var(--palette-green-light-fg);
+  border: 1px solid rgba(11, 107, 78, .22);
+}
+.legacy-ui .ce-addon-count {
+  margin-left: auto;
+  font-size: var(--font-size-caption);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+.legacy-ui .ce-addon-chev {
+  margin-left: auto;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  flex-shrink: 0;
+  position: relative;
+}
+.legacy-ui .ce-addon-count + .ce-addon-chev { margin-left: .35rem; }
+.legacy-ui .ce-addon-chev::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 45%;
+  width: 7px;
+  height: 7px;
+  border-right: 2px solid var(--text-secondary);
+  border-bottom: 2px solid var(--text-secondary);
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+.legacy-ui .ce-value-section[open] .ce-addon-chev::before {
+  top: 58%;
+  transform: translate(-50%, -50%) rotate(-135deg);
+}
+[data-theme="dark"] .legacy-ui .ce-addon-badge {
+  background: var(--palette-green-dark-bg);
+  color: var(--palette-green-dark-fg);
+  border-color: rgba(110, 231, 183, .3);
+}
+/* 進階卡內第 2 項以後的小卡：activity.css 既有的 `.ce-value-section .ce-row + .ce-row` 會拿掉上框與上內距，
+   這裡補回跟其他三邊相同的框線與內距（退修 1，Opus 審 P3-2）。activity.css 不動。 */
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-value-section .ce-value-section-body > .ce-value-item {
+  border-top: 1px solid rgba(13, 148, 136, .14);
+  padding-top: .58rem;
+}
+/* 開放報名時間在進階卡內占整列（電腦版兩欄時），早鳥與年齡並排 */
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-value-section-body > .ce-regopen-item { grid-column: 1 / -1; }
+
+/* 開關的一句話說明（站長 11-30：已開放的開關各一句） */
+.legacy-ui .ce-addon-desc {
+  margin-top: .3rem;
+  font-size: var(--font-size-caption);
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+/* 鎖定（早鳥未開、線上支付）：反灰＋鎖頭；讀屏靠 disabled 與狀態文字 */
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-locked-row .ce-label-row label,
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-locked-row .ce-toggle-status { color: var(--text-secondary); }
+.legacy-ui .ce-lock-icon { display: inline-flex; color: var(--text-muted); }
+.legacy-ui .ce-locked-toggle { cursor: not-allowed; }
+.legacy-ui .ce-locked-toggle .toggle-slider { filter: grayscale(1); opacity: .55; }
+
+/* ── 線上支付預告卡（儲存為範本上方；預設一列） ── */
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-pay-teaser {
+  border: 1px dashed var(--border);
+  border-radius: 12px;
+  background: var(--bg-elevated);
+  padding: .5rem .7rem;
+}
+.legacy-ui .ce-pay-head { display: flex; align-items: center; gap: .45rem; }
+.legacy-ui .ce-pay-head .edu-info-btn { margin-left: 0; flex-shrink: 0; }
+.legacy-ui .ce-pay-expand {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: .45rem;
+  padding: .25rem 0;
+  border: 0;
+  background: none;
+  color: var(--text-secondary);
+  text-align: left;
+  cursor: pointer;
+}
+.legacy-ui .ce-pay-icon,
+.legacy-ui .ce-pay-item-icon { display: inline-flex; color: var(--text-secondary); }
+.legacy-ui .ce-pay-name { font-size: var(--font-size-body-sm); font-weight: 700; white-space: nowrap; }
+.legacy-ui .ce-pay-soon {
+  padding: .08rem .42rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.legacy-ui .ce-pay-chev {
+  margin-left: auto;
+  margin-right: .2rem;
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid var(--text-secondary);
+  border-bottom: 2px solid var(--text-secondary);
+  transform: rotate(45deg);
+  flex-shrink: 0;
+}
+.legacy-ui .ce-pay-teaser.open .ce-pay-chev { transform: rotate(-135deg); }
+.legacy-ui .ce-pay-list {
+  list-style: none;
+  margin: .5rem 0 .1rem;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: .35rem;
+}
+.legacy-ui .ce-pay-list[hidden] { display: none; }
+.legacy-ui .ce-pay-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: .25rem;
+  padding: .45rem .1rem .4rem;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--bg-card);
+  min-width: 0;
+}
+.legacy-ui .ce-pay-item-label {
+  font-size: var(--font-size-caption);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+.legacy-ui .ce-pay-mini { transform: scale(.72); transform-origin: center; margin: -.2rem 0 !important; }
+
+/* ── 電腦版：視窗高度滿版，內容區內捲，標頭與送出鈕固定（站長 11-30；手機版 ≤640 照 activity.css 原規則） ── */
+@media (min-width: 641px) {
+  .legacy-ui #create-event-modal.ce-v2-enabled {
+    top: 12px;
+    bottom: 0;
+    height: calc(100vh - 12px);
+    height: calc(100dvh - 12px);
+    max-height: none;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .legacy-ui #create-event-modal.ce-v2-enabled > .modal-header {
+    position: relative;
+    flex: 0 0 auto;
+  }
+  .legacy-ui #create-event-modal.ce-v2-enabled > .modal-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .legacy-ui #create-event-modal.ce-v2-enabled > .modal-actions {
+    flex: 0 0 auto;
+    background: var(--bg-card);
+    /* iPad 等有 Home 指示條的裝置：底部留安全區（退修 1，Opus 審 P3-6）。第一行是不支援 env() 的退路。 */
+    padding-bottom: .75rem;
+    padding-bottom: calc(.75rem + env(safe-area-inset-bottom, 0px));
+  }
+}

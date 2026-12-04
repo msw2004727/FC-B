@@ -102,3 +102,11 @@ afterEach(() => {
   }
   if (firstError !== undefined) throw firstError;
 });
+
+// 5) 首頁瘦身 A-1：8 個後台功能的 zh-TW 字典改成進路由才載入（src/i18n/deferred-locales.ts）。
+//    元件測試直接 render 頁面、不經路由，這裡先載完，測試看到的字典與改動前相同。
+//    延後載入本身的行為由 src/i18n/i18n.deferred.test.ts 先 _resetDeferredLocalesForTest() 再測。
+{
+  const { _loadAllDeferredLocalesForTest } = await import('@/i18n/i18n');
+  await _loadAllDeferredLocalesForTest();
+}

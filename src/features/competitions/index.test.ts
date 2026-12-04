@@ -14,6 +14,8 @@ import { isCompetitionsEnabled, loadCompetitionsBackend } from './load';
 
 const COMPETITION_PATHS = [
   '/competitions/new',
+  // 抽屜賽事管理（站長 11-30 第 6 項），要排在 :cid 前面
+  '/competitions/manage',
   '/competitions/:cid/manage',
   '/competitions/:cid/schedule',
   '/competitions/:cid/matches',
@@ -27,6 +29,7 @@ const COMPETITION_PATHS = [
   '/competitions/:cid/staff',
   '/competitions/:cid/my-matches',
   '/competitions/:cid/invite',
+  '/competitions/:cid/rules',
   '/competitions/:cid',
 ];
 
@@ -56,7 +59,7 @@ describe('competitions 功能開關（依建置期常數，不載入 asia 程式
     }
   });
 
-  it('開關打開後十五條路由都啟用，而且 /competitions/new 排在 :cid 前面', () => {
+  it('開關打開後十六條路由都啟用，而且 /competitions/new 排在 :cid 前面', () => {
     FEATURE_OVERRIDES.competitions = true;
     registerFeatures(ALL_FEATURES.map((f) => (f.id === 'competitions' ? { ...f, routes: competitionRoutes() } : f)));
     const paths = getActiveRoutes().map((route) => route.path).filter((path) => path.startsWith('/competitions'));

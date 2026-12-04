@@ -7,6 +7,7 @@ import { Select } from '@/ui/Select';
 import { Textarea } from '@/ui/Textarea';
 import { toast } from '@/ui/Toast';
 import { boundedReason } from '../data/host-write';
+import { slotNamer } from '../data/side-label';
 import {
   clashSentence,
   matchPickLabel,
@@ -89,6 +90,8 @@ export function HostFlexCards({
   const [swapClash, setSwapClash] = useState<ScheduleClash | null>(null);
   // 站長「畫面要簡潔」：兩張表單預設收合成按鈕，一次只開一張；送出成功或取消後收回。
   const [open, setOpen] = useState<FlexPanel | null>(null);
+  // 送出中的是哪一顆（順延／強制順延／對調／強制對調）：只讓那顆轉圈，busy 只負責停用
+  const [sending, setSending] = useState<'shift' | 'shift-force' | 'swap' | 'swap-force' | null>(null);
   const focusAfter = useRef<string | null>(null);
 
   useEffect(() => {
@@ -157,12 +160,18 @@ export function HostFlexCards({
       reject(ct, problem, problem === 'FIELD_LENGTH' ? { min: 2, max: 100 } : undefined);
       return;
     }
-    const result = await onShift({
-      fromDate,
-      toDate,
-      reason: shiftReason.trim(),
-      force,
-    });
+    setSending(force ? 'shift-force' : 'shift');
+    let result: FlexWriteResult;
+    try {
+      result = await onShift({
+        fromDate,
+        toDate,
+        reason: shiftReason.trim(),
+        force,
+      });
+    } finally {
+      setSending(null);
+    }
     // 成功後清掉來源、目標日與理由。否則再按一次會把下一天搬到同一個目標日，並再發一則公告。
     if (result.ok) {
       resetShift();
@@ -183,14 +192,20 @@ export function HostFlexCards({
       reject(ct, problem, problem === 'FIELD_LENGTH' ? { min: 2, max: 100 } : undefined);
       return;
     }
-    const result = await onSwap({
-      mtIdA: matchA.id,
-      mtIdB: matchB.id,
-      expectedRevA: matchA.rev,
-      expectedRevB: matchB.rev,
-      reason: swapReason.trim(),
-      force,
-    });
+    setSending(force ? 'swap-force' : 'swap');
+    let result: FlexWriteResult;
+    try {
+      result = await onSwap({
+        mtIdA: matchA.id,
+        mtIdB: matchB.id,
+        expectedRevA: matchA.rev,
+        expectedRevB: matchB.rev,
+        reason: swapReason.trim(),
+        force,
+      });
+    } finally {
+      setSending(null);
+    }
     // 對調成功後清掉理由與選取，避免同一對再送一次。
     if (result.ok) {
       resetSwap();
@@ -287,14 +302,14 @@ export function HostFlexCards({
             />
             {shiftClash ? (
               <p class="cpm-warn" role="alert">
-                {clashSentence(shiftHit, shiftClash.type, ct('clashTeam'), ct('clashVenue'), ct('vsWord'))}
+                {clashSentence(shiftHit, shiftClash.type, ct('clashTeam'), ct('clashVenue'), ct('vsWord'), slotNamer(ct))}
               </p>
             ) : null}
             <div class="cph-split">
               <Button variant="secondary" class="cph-narrow" disabled={busy} onClick={() => { resetShift(); closePanel('shift'); }}>{ct('cancel')}</Button>
-              <Button variant="primary" disabled={busy} onClick={() => { void sendShift(false); }}>{ct('shiftOk')}</Button>
+              <Button variant="primary" disabled={busy} loading={sending === 'shift'} onClick={() => { void sendShift(false); }}>{ct('shiftOk')}</Button>
               {shiftClash ? (
-                <Button variant="secondary" disabled={busy} onClick={() => { void sendShift(true); }}>{ct('forceShift')}</Button>
+                <Button variant="secondary" disabled={busy} loading={sending === 'shift-force'} onClick={() => { void sendShift(true); }}>{ct('forceShift')}</Button>
               ) : null}
             </div>
           </div>
@@ -314,7 +329,7 @@ export function HostFlexCards({
                 setPickA(value);
                 setSwapClash(null);
               }}
-              options={rows.map((match) => ({ value: match.id, label: matchPickLabel(match, ct('vsWord')) }))}
+              options={rows.map((match) => ({ value: match.id, label: matchPickLabel(match, ct('vsWord'), slotNamer(ct)) }))}
             />
             <Select
               label={ct('swapSecond')}
@@ -324,12 +339,12 @@ export function HostFlexCards({
                 setPickB(value);
                 setSwapClash(null);
               }}
-              options={rows.map((match) => ({ value: match.id, label: matchPickLabel(match, ct('vsWord')) }))}
+              options={rows.map((match) => ({ value: match.id, label: matchPickLabel(match, ct('vsWord'), slotNamer(ct)) }))}
             />
             {matchA && matchB && matchA.id !== matchB.id ? (
               <>
-                <p class="cpm-swap">{swapPreview(matchA, matchB, ct('timeTbd'), ct('vsWord'))}</p>
-                <p class="cpm-swap">{swapPreview(matchB, matchA, ct('timeTbd'), ct('vsWord'))}</p>
+                <p class="cpm-swap">{swapPreview(matchA, matchB, ct('timeTbd'), ct('vsWord'), slotNamer(ct))}</p>
+                <p class="cpm-swap">{swapPreview(matchB, matchA, ct('timeTbd'), ct('vsWord'), slotNamer(ct))}</p>
               </>
             ) : null}
             <Textarea
@@ -348,14 +363,14 @@ export function HostFlexCards({
             />
             {swapClash ? (
               <p class="cpm-warn" role="alert">
-                {clashSentence(swapHit, swapClash.type, ct('clashTeam'), ct('clashVenue'), ct('vsWord'))}
+                {clashSentence(swapHit, swapClash.type, ct('clashTeam'), ct('clashVenue'), ct('vsWord'), slotNamer(ct))}
               </p>
             ) : null}
             <div class="cph-split">
               <Button variant="secondary" class="cph-narrow" disabled={busy} onClick={() => { resetSwap(); closePanel('swap'); }}>{ct('cancel')}</Button>
-              <Button variant="primary" disabled={busy} onClick={() => { void sendSwap(false); }}>{ct('swapOk')}</Button>
+              <Button variant="primary" disabled={busy} loading={sending === 'swap'} onClick={() => { void sendSwap(false); }}>{ct('swapOk')}</Button>
               {swapClash ? (
-                <Button variant="secondary" disabled={busy} onClick={() => { void sendSwap(true); }}>{ct('forceSwap')}</Button>
+                <Button variant="secondary" disabled={busy} loading={sending === 'swap-force'} onClick={() => { void sendSwap(true); }}>{ct('forceSwap')}</Button>
               ) : null}
             </div>
           </div>

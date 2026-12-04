@@ -140,9 +140,18 @@ export function step2Problem(form: CheckForm): FieldProblem | null {
       ?? intProblem(d.rosterMin, `${p}.rosterMin`, 1, d.rosterMax);
     if (range) return range;
     if (d.limitAge) {
-      const age = intProblem(d.minAge, `${p}.minAge`, 3, 99) ?? intProblem(d.maxAge, `${p}.maxAge`, 3, 99);
-      if (age) return age;
-      if (d.minAge > d.maxAge) return { field: `${p}.maxAge`, reason: 'FIELD_RANGE', params: { min: d.minAge, max: 99 } };
+      const mode = d.ageMode ?? 'range';
+      if (mode === 'min') {
+        const age = intProblem(d.minAge, `${p}.minAge`, 3, 99);
+        if (age) return age;
+      } else if (mode === 'max') {
+        const age = intProblem(d.maxAge, `${p}.maxAge`, 3, 99);
+        if (age) return age;
+      } else {
+        const age = intProblem(d.minAge, `${p}.minAge`, 3, 99) ?? intProblem(d.maxAge, `${p}.maxAge`, 3, 99);
+        if (age) return age;
+        if (d.minAge > d.maxAge) return { field: `${p}.maxAge`, reason: 'FIELD_RANGE', params: { min: d.minAge, max: 99 } };
+      }
     }
     if (form.hostType === 'club') {
       const fee = intProblem(d.feePerTeam, `${p}.feePerTeam`, 0, 1_000_000);

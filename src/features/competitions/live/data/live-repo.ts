@@ -5,6 +5,7 @@ import {
   collection,
   doc,
   getDoc,
+  getDocFromServer,
   getDocs,
   limit,
   onSnapshot,
@@ -29,6 +30,8 @@ import type {
   ServerControl,
   ServerEvent,
   ServerMatch,
+  ServerRead,
+  TakeoverSeen,
   TimeMark,
   TimelineRead,
 } from './types';
@@ -54,6 +57,8 @@ export interface LiveOpened {
   expiresAt?: number | null;
   /** 組別文件上的 rules.timeout 原值。讀不到就是 null，由讀取函式套預設。 */
   timeoutRaw?: unknown;
+  /** 籤位模型 S2：開啟時是待定、之後抽籤補上隊伍時，工作階段用它補讀兩隊名單。舊的假後端可以不給。 */
+  readRoster?: (teams: [string, string]) => Promise<{ home: RosterPublicDoc[]; away: RosterPublicDoc[] }>;
   setVisible: (visible: boolean) => void;
   stop: () => void;
 }
@@ -88,14 +93,22 @@ function str(value: unknown): string | null {
   return typeof value === 'string' && value.length > 0 ? value : null;
 }
 
+/** 籤位號：正整數才收。 */
+function slotOf(value: unknown): number | null {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 ? value : null;
+}
+
+// 籤位模型 S1：待定（沒有隊伍、有籤位）回 teamId null，不再整場丟掉。
 function sideOf(value: unknown): ServerMatch['home'] | null {
   const raw = record(value);
   if (!raw) return null;
   const teamId = str(raw.teamId);
   const name = typeof raw.name === 'string' ? raw.name : null;
-  if (!teamId || name == null) return null;
+  const slot = slotOf(raw.slot);
+  if (!teamId) return slot != null ? { teamId: null, name: '', logo: null, slot } : null;
+  if (name == null) return null;
   const logo = typeof raw.logo === 'string' && raw.logo.trim() ? raw.logo.trim() : null;
-  return { teamId, name, logo };
+  return slot != null ? { teamId, name, logo, slot } : { teamId, name, logo };
 }
 
 export function parseMatch(id: string, data: DocumentData | undefined): ServerMatch | null {
@@ -260,6 +273,12 @@ async function readRoster(db: Firestore, cid: string, enId: string): Promise<Ros
   return rows;
 }
 
+/** 兩邊都有隊伍才回 [主, 客] 報隊 id；任一邊待定（籤位未補）回 null，記分端不讀名單。 */
+export function rosterTeams(match: ServerMatch | null): [string, string] | null {
+  if (!match || !match.home.teamId || !match.away.teamId) return null;
+  return [match.home.teamId, match.away.teamId];
+}
+
 export function createFirestoreBackend(db: Firestore, cid: string, mtId: string, uid: string): ScoringBackend {
   let cache: ServerEvent[] = [];
   let matchCache: ServerMatch | null = null;
@@ -285,20 +304,25 @@ export function createFirestoreBackend(db: Firestore, cid: string, mtId: string,
     maxSeq = next;
   }
 
+  async function readServer(fromServer: boolean): Promise<ServerRead> {
+    const matchRef = doc(db, matchPath(cid, mtId));
+    const [matchSnap, controlSnap] = await Promise.all([
+      fromServer ? getDocFromServer(matchRef) : getDoc(matchRef),
+      getDoc(doc(db, `${matchPath(cid, mtId)}/control/scorer`)),
+    ]);
+    const match = matchSnap.exists() ? parseMatch(matchSnap.id, matchSnap.data()) : null;
+    if (!match) throw new Error('場次不存在');
+    matchCache = match;
+    const control = controlSnap.exists() ? parseControl(controlSnap.data()) : null;
+    // control 記分端只在接手時寫，不參與送出決策；只看場次文件。
+    return { match, control, pending: matchSnap.metadata.hasPendingWrites };
+  }
+
   const port: ScoringPort = {
     knownEvents: () => cache,
-    async loadServer() {
-      const [matchSnap, controlSnap] = await Promise.all([
-        getDoc(doc(db, matchPath(cid, mtId))),
-        getDoc(doc(db, `${matchPath(cid, mtId)}/control/scorer`)),
-      ]);
-      const match = matchSnap.exists() ? parseMatch(matchSnap.id, matchSnap.data()) : null;
-      if (!match) throw new Error('場次不存在');
-      matchCache = match;
-      const control = controlSnap.exists() ? parseControl(controlSnap.data()) : null;
-      // control 記分端只在接手時寫，不參與送出決策；只看場次文件。
-      return { match, control, pending: matchSnap.metadata.hasPendingWrites };
-    },
+    loadServer: () => readServer(false),
+    // CP-PO-02：場次文件用 getDocFromServer（不收快取；離線丟錯），只在 S2 等待時用；control 照舊（顧問 §3.1112）。
+    loadServerConfirmed: () => readServer(true),
     async loadTimelineFrom(minSeq, resetRev) {
       const read = await readTimeline(db, cid, mtId, minSeq, resetRev);
       appendKnown(read.events, false);
@@ -343,11 +367,13 @@ export function createFirestoreBackend(db: Firestore, cid: string, mtId: string,
       await batch.commit();
       if (matchCache) applyPlanLocal(matchCache, cache, plan, Date.now());
     },
-    async takeover(sid: string) {
+    async takeover(sid: string, seen: TakeoverSeen) {
       await setDoc(doc(db, `${matchPath(cid, mtId)}/control/scorer`), {
         uid,
         sid,
         takenAt: serverTimestamp(),
+        prevSid: seen.prevSid,
+        baseRev: seen.baseRev,
       });
     },
   };
@@ -363,8 +389,10 @@ export function createFirestoreBackend(db: Firestore, cid: string, mtId: string,
       const events = match ? (await readTimeline(db, cid, mtId, match.resetRev + 1, match.resetRev)).events : [];
       cache = [];
       appendKnown(events, true);
-      const home = match ? await readRoster(db, cid, match.home.teamId) : [];
-      const away = match ? await readRoster(db, cid, match.away.teamId) : [];
+      // 籤位模型 S1：任一邊待定（還沒有隊伍）就不讀名單，記分頁也不會畫記分盤。
+      const teams = rosterTeams(match);
+      const home = teams ? await readRoster(db, cid, teams[0]) : [];
+      const away = teams ? await readRoster(db, cid, teams[1]) : [];
       const staffSnap = await getDoc(doc(db, `competitions/${cid}/staff/${uid}`));
       const staffData = staffSnap.exists() ? staffSnap.data() : null;
       const staffRaw = staffData ? staffData.roles : [];
@@ -440,6 +468,9 @@ export function createFirestoreBackend(db: Firestore, cid: string, mtId: string,
         matchIds,
         expiresAt,
         timeoutRaw,
+        async readRoster(pair) {
+          return { home: await readRoster(db, cid, pair[0]), away: await readRoster(db, cid, pair[1]) };
+        },
         setVisible(next) {
           if (stopped) return;
           if (!next) {

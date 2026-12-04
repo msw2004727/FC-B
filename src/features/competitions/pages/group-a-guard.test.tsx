@@ -1,10 +1,11 @@
 // 賽事 A 組 commit 3：讀取失敗與防呆（B2、B3、B10、B12、B13、B14、B17、TEAMID P3-2）。不新增樣式。
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import type { ComponentType } from 'preact';
 import { LocationProvider } from 'preact-iso';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { getCurrentLocale } from '@/i18n/i18n';
 import { AppConfirmHost, _resetAppConfirmForTest } from '@/ui/AppConfirm';
+import { toast } from '@/ui/Toast';
 import { InAppSection } from '../components/InAppSection';
 import type { CompetitionDoc } from '../data/types';
 import { CpEnvProvider, type CpInjectedEnv } from '../env';
@@ -25,6 +26,7 @@ beforeAll(async () => {
 afterEach(() => {
   cleanup();
   _resetAppConfirmForTest();
+  vi.restoreAllMocks();
 });
 
 function draw(env: CpInjectedEnv, Page: ComponentType) {
@@ -59,41 +61,91 @@ describe('B2 拒絕面板寫明會清空名單', () => {
 });
 
 describe('B3 已有賽程時產生賽程先確認', () => {
-  function schedEnv(scheduledMatches: number, generate: ReturnType<typeof vi.fn>): CpInjectedEnv {
+  function schedEnv(scheduledMatches: number, generate: ReturnType<typeof vi.fn>, locked = true): CpInjectedEnv {
     const env = screenEnv('real-host-schedule');
     const bundle = env.bundle!;
     return {
       ...env,
       actions: { ...env.actions, generateSchedule: generate as never },
-      bundle: { ...bundle, divisions: bundle.divisions.map((row) => (row.dvId === 'dv_adult' ? { ...row, scheduledMatches } : row)) },
+      // 1L 起名單未鎖定時產生先跳鎖定說明：取代確認的案例預設用已鎖定的名單，兩者同時適用另有案例
+      bundle: {
+        ...bundle,
+        competition: { ...bundle.competition!, rostersLockedAt: locked ? NOW - 86_400_000 : null },
+        divisions: bundle.divisions.map((row) => (row.dvId === 'dv_adult' ? { ...row, scheduledMatches } : row)),
+      },
     };
   }
   const result = (dryRun: boolean) => ({ dvId: 'dv_adult', seed: 7, matchCount: 6, unplacedCount: 0, daysUsed: ['2027-01-09'], perTeam: 3, teamCount: 4, dryRun });
 
-  it('已有 6 場：跳危險確認寫明取代 6 場，按取消不送正式產生', async () => {
+  it('已有 6 場、沒預覽就按產生：只跳吐司，不跳危險確認也不送出（站長 11-30：取代也要先預覽）', async () => {
+    const generate = vi.fn(async (input: { dryRun: boolean }) => result(input.dryRun));
+    const toastShow = vi.spyOn(toast, 'show').mockImplementation(() => 1);
+    draw(schedEnv(6, generate), HostSchedulePage);
+    fireEvent.click(await screen.findByRole('button', { name: '產生賽程' }));
+    expect(toastShow).toHaveBeenCalledWith(expect.objectContaining({ message: '請先預覽賽程，再按產生賽程' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(generate).not.toHaveBeenCalled();
+  });
+
+  it('已有 6 場：從預覽彈窗按產生跳危險確認寫明取代 6 場；確認期間預覽彈窗留著，按取消回到預覽且頁面仍可操作', async () => {
     const generate = vi.fn(async (input: { dryRun: boolean }) => result(input.dryRun));
     draw(schedEnv(6, generate), HostSchedulePage);
     fireEvent.click(await screen.findByRole('button', { name: '預覽' }));
-    await waitFor(() => expect(screen.getByRole('button', { name: '產生賽程' })).toHaveProperty('disabled', false));
-    fireEvent.click(screen.getByRole('button', { name: '產生賽程' }));
+    const sheet = await screen.findByRole('dialog', { name: '預覽賽程' });
+    const genBtn = within(sheet).getByRole('button', { name: '產生這份賽程' });
+    genBtn.focus();
+    fireEvent.click(genBtn);
     const dialog = await screen.findByRole('alertdialog');
+    expect(dialog.contains(document.activeElement)).toBe(true);
     expect(dialog.textContent ?? '').toContain('這個組別已有 6 場賽程');
     expect(dialog.textContent ?? '').toContain('產生後會全部取代');
     expect(dialog.textContent ?? '').toContain('改期與記分員指派要重做');
+    expect(screen.getByRole('dialog', { name: '預覽賽程' })).toBeTruthy();
+    // 確認期間按預覽彈窗的 ✕／關閉（鍵盤 Tab 過去再 Enter 的情況）也不關，不然確認框會跟著被拆掉而卡住（Opus 審 P2-1）
+    const closers = [sheet.querySelector<HTMLButtonElement>('.ui-modal__close'), within(sheet).getByRole('button', { name: '關閉' })];
+    expect(closers[0]).not.toBeNull();
+    for (const node of closers) fireEvent.click(node!);
+    expect(screen.getByRole('dialog', { name: '預覽賽程' })).toBeTruthy();
+    expect(screen.getByRole('alertdialog')).toBe(dialog);
     // 確認框的第一顆是取消（appConfirm 全站同一種）
     fireEvent.click(dialog.querySelectorAll('button')[0]!);
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    // 關掉後焦點回到打開前的「產生這份賽程」（審查 P3 R2-3）
+    expect(document.activeElement).toBe(within(screen.getByRole('dialog', { name: '預覽賽程' })).getByRole('button', { name: '產生這份賽程' }));
     expect(generate.mock.calls.filter(([input]) => input.dryRun === false)).toHaveLength(0);
+    // 沒卡住：預覽彈窗還在，再按一次會再問；這次按確定才送
+    fireEvent.click(within(screen.getByRole('dialog', { name: '預覽賽程' })).getByRole('button', { name: '產生這份賽程' }));
+    const second = await screen.findByRole('alertdialog');
+    fireEvent.click(second.querySelectorAll('button')[1]!);
+    await waitFor(() => expect(generate.mock.calls.filter(([input]) => input.dryRun === false)).toHaveLength(1));
+    expect(generate.mock.calls.find(([input]) => input.dryRun === false)?.[0]).toMatchObject({ seed: 7 });
   });
 
-  it('沒有賽程：不問，直接產生', async () => {
+  it('沒有賽程：預覽後產生不問，直接產生', async () => {
     const generate = vi.fn(async (input: { dryRun: boolean }) => result(input.dryRun));
     draw(schedEnv(0, generate), HostSchedulePage);
     fireEvent.click(await screen.findByRole('button', { name: '預覽' }));
-    await waitFor(() => expect(screen.getByRole('button', { name: '產生賽程' })).toHaveProperty('disabled', false));
-    fireEvent.click(screen.getByRole('button', { name: '產生賽程' }));
+    const sheet = await screen.findByRole('dialog', { name: '預覽賽程' });
+    fireEvent.click(within(sheet).getByRole('button', { name: '產生這份賽程' }));
     await waitFor(() => expect(generate.mock.calls.filter(([input]) => input.dryRun === false)).toHaveLength(1));
     expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('名單未鎖定又已有 6 場（籤位模型 S2）：不再跳鎖定說明，直接取代確認（文案照舊），確定才送且不帶 lockRosters', async () => {
+    const generate = vi.fn(async (input: { dryRun: boolean }) => result(input.dryRun));
+    draw(schedEnv(6, generate, false), HostSchedulePage);
+    fireEvent.click(await screen.findByRole('button', { name: '預覽' }));
+    const sheet = await screen.findByRole('dialog', { name: '預覽賽程' });
+    fireEvent.click(within(sheet).getByRole('button', { name: '產生這份賽程' }));
+    const dialog = await screen.findByRole('alertdialog');
+    expect(screen.queryByRole('dialog', { name: '產生賽程並鎖定名單' })).toBeNull();
+    expect(dialog.textContent ?? '').toContain('這個組別已有 6 場賽程');
+    expect(dialog.textContent ?? '').toContain('產生後會全部取代');
+    fireEvent.click(dialog.querySelectorAll('button')[1]!);
+    await waitFor(() => expect(generate.mock.calls.filter(([input]) => input.dryRun === false)).toHaveLength(1));
+    const formal = generate.mock.calls.find(([input]) => input.dryRun === false)?.[0];
+    expect(formal).toMatchObject({ seed: 7 });
+    expect(formal).not.toHaveProperty('lockRosters');
   });
 });
 

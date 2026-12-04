@@ -2,6 +2,8 @@ import { useEffect, useState } from 'preact/hooks';
 import type { FeatureManifest, FeatureNavItem, FeatureRoute } from './feature-types';
 // 不從 features.config 取：那會讓引用註冊表的延遲 chunk 靜態連到全部功能清單與首頁（見 feature-overrides.ts）。
 import { FEATURE_OVERRIDES } from '@/feature-overrides';
+import { isDeferredLocaleFeature } from '@/i18n/deferred-locales';
+import { ensureFeatureLocale } from '@/i18n/i18n';
 
 const manifests = new Map<string, FeatureManifest>();
 const registeredPaths = new Set<string>();
@@ -84,6 +86,26 @@ function validateAcyclic(graph: ReadonlyMap<string, FeatureManifest>): void {
   }
 }
 
+/**
+ * 首頁瘦身 A-1（顧問 §3.980）：zh-TW 字典延後的功能（i18n/deferred-locales.ts），路由 load 同時載字典，兩者都好才 render。
+ * 字典載入失敗＝整個 load 失敗，走 App 既有的路由載入失敗流程；字典回 false（預載守門已排重整）時回 undefined，
+ * 同 Vite 守門回 undefined 的既有處理（等重整或丟載入失敗），不會先畫出一頁 key。
+ * 包好的 route 在註冊時建立一次，App 的 lazy 快取與預載仍以同一個 load 為 key。
+ */
+function withDeferredLocale(m: FeatureManifest): FeatureManifest {
+  if (!isDeferredLocaleFeature(m.id)) return m;
+  return {
+    ...m,
+    routes: m.routes.map((r) => ({
+      ...r,
+      load: async () => {
+        const [mod, ok] = await Promise.all([r.load(), ensureFeatureLocale(m.id)]);
+        return (ok ? mod : undefined) as Awaited<ReturnType<FeatureRoute['load']>>;
+      },
+    })),
+  };
+}
+
 /** 註冊功能清單。重複 id、重複 path、未知 dependsOn、循環依賴會丟錯。 */
 export function registerFeatures(list: readonly FeatureManifest[]): void {
   const pendingIds = new Set<string>();
@@ -116,7 +138,7 @@ export function registerFeatures(list: readonly FeatureManifest[]): void {
   // 所有驗證都在提交前完成；任何錯誤都不會改變註冊表狀態。
   validateAcyclic(allManifests);
 
-  for (const m of list) manifests.set(m.id, m);
+  for (const m of list) manifests.set(m.id, withDeferredLocale(m));
   for (const p of pendingPaths) registeredPaths.add(p);
 
   registryVersion += 1;

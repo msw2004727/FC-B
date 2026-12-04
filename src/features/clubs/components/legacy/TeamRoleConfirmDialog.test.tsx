@@ -176,8 +176,11 @@ describe('職務確認對話框', () => {
     act(() => {
       expect(backHandler()()).toBe(false);
     });
-    const confirm = screen.getByRole<HTMLButtonElement>('button', { name: '確認晉升' });
+    const confirm = screen.getByRole<HTMLButtonElement>('button', { name: '處理中' });
     expect(confirm.disabled).toBe(true);
+    expect(confirm.getAttribute('aria-busy')).toBe('true');
+    expect(confirm.querySelector('.td-role-confirm-spinner')).not.toBeNull();
+    expect(screen.queryByRole('button', { name: '確認晉升' })).toBeNull();
     fireEvent.click(confirm);
     expect(props.onCancel).not.toHaveBeenCalled();
     expect(props.onConfirm).not.toHaveBeenCalled();

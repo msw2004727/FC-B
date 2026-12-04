@@ -122,3 +122,14 @@ body.sport-prefs-open .pwa-install-fab,
 body.sport-prefs-open .pwa-install-fab-hint,
 body.sport-prefs-open .contact-owner-fab,
 body.sport-prefs-open .contact-owner-fab-hint { display: none !important; }
+/* 左右滑換頁（站長 12-01）：外框裁掉滑出去的九宮格（四周留 4px 不切到外框線）；pan-y 讓上下捲動照常交給瀏覽器，左右才由程式接手 */
+#sport-prefs-modal .spf-pager { overflow: hidden; padding: 4px; margin: -4px; touch-action: pan-y; -webkit-user-select: none; user-select: none; }
+/* 自訂圖片圖示：滑鼠從圖片開始拖不要觸發原生圖片拖放（會讓左右滑失效） */
+#sport-prefs-modal .spf-pager img { -webkit-user-drag: none; pointer-events: none; }
+/* 輪播式左右滑（站長 12-01 實測後要求）：軌道放目前頁，相鄰頁掛在左右兩側（間距 16px，與 use-page-swipe.ts 的 PANEL_GAP 一致），拖動時一起移動、被外框裁掉 */
+#sport-prefs-modal .spf-track { position: relative; max-width: 420px; margin: 0 auto; }
+/* 外框跟著軌道寬（420＋兩側 4px）：彈窗比軌道寬時（480～799px 視窗）左右收進來，靜止時才不會露出相鄰頁 */
+#sport-prefs-modal .spf-pager { margin-inline: max(-4px, calc((100% - 428px) / 2)); }
+#sport-prefs-modal .spf-track > .spf-grid { max-width: none; margin: 0; }
+#sport-prefs-modal .spf-peek { position: absolute; top: 0; left: calc(100% + 16px); width: 100%; }
+#sport-prefs-modal .spf-peek-prev { left: auto; right: calc(100% + 16px); }

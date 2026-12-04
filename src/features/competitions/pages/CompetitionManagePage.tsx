@@ -32,6 +32,8 @@ import { StatusTag } from '../ui/status-tag';
 import { CoverField, type CoverShown } from '../ui/cover-field';
 import { coverInput, shownCover } from '../data/cover';
 import { toast } from '@/ui/Toast';
+import { hasLegacySchedule, lockBlocked, lockReadiness, pendingDrawCount, withDivisionName } from '../data/slot-lock';
+import { ContinueDraw } from '../ui/continue-draw';
 
 const INFO_TOGGLE_ID = 'cp-comp-info-toggle';
 const INFO_PANEL_ID = 'cp-comp-info';
@@ -84,6 +86,11 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
   const { route } = useLocation();
   const [bundle, setBundle] = useState<CpBundle | null>(env.bundle ?? null);
   const [phase, setPhase] = useState(env.bundle ? 'ready' : 'loading');
+  // 全部組別已排場數（組別文件已讀到的 schedule.matchCount，0 額外讀）。
+  const schedTotal = (bundle?.divisions ?? []).reduce((sum, division) => sum + (division.scheduledMatches ?? 0), 0);
+  // 籤位模型 S2（設計書 sched-slot §2.4、§6）：只有舊賽程（沒有 schedule.mode）的組解鎖才清空賽程、沿用 1L 確認並帶 clearSchedule；
+  // 全部是籤位模式時解鎖只清對戰隊伍。
+  const legacySched = hasLegacySchedule(bundle?.divisions ?? []);
   const [tab, setTab] = useState(() => {
     if (env.preview?.unlockOpen || env.preview?.lockDialog) return 'approved';
     return env.preview?.manageTab ?? 'pending';
@@ -96,6 +103,13 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
   const [rejectError, setRejectError] = useState<{ reason: string; params?: Record<string, unknown> } | null>(null);
   const [unlockError, setUnlockError] = useState<{ reason: string; params?: Record<string, unknown> } | null>(null);
   const [busy, setBusy] = useState(false);
+  // 送出中的是哪一顆（approve:<enId>／paid:<enId>／lock／contact）：只讓那顆轉圈；ref 擋重繪前的連點
+  const [acting, setActingState] = useState<string | null>(null);
+  const actingRef = useRef(false);
+  function setActing(next: string | null): void {
+    actingRef.current = next !== null;
+    setActingState(next);
+  }
   // 聯絡文字儲存用 lock。只看 busy 的話，連點會在重繪前再送一次。
   const contactLock = useRef(false);
   const [category, setCategory] = useState<CompetitionCategory>(env.bundle?.competition?.category ?? 'league');
@@ -181,6 +195,9 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
   const unconfirmed = approved.filter((entry) => !entry.rosterConfirmed && !locked).length;
   // 全部已確認時不再寫「還有 0 隊尚未確認」。
   const lockKey = unconfirmed === 0 ? 'lockConfirmAll' : 'lockConfirm';
+  // 籤位模型 S2：鎖定前提（沒有待審、每組核准數＝上限；空組與上限超過 16 只提示，顧問 §3.1132），與「繼續抽籤」的組數。
+  const ready = lockReadiness(bundle?.divisions ?? [], pending.length);
+  const drawLeft = pendingDrawCount(locked, bundle?.divisions ?? []);
 
   useEffect(() => {
     if (!env.preview?.lockDialog || !cpDict.ct) return;
@@ -206,11 +223,20 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
   }
 
   const rejectEntry = entries.find((entry) => entry.id === rejectId) ?? null;
-  const divisionName = (dvId: string): string => bundle?.divisions.find((row) => row.dvId === dvId)?.name ?? '';
+  // 組別名稱：先找現存組別；找不到時退回 removedDivisions 的名稱；仍沒有就顯示「已移除的組別」。
+  const divisionName = (dvId: string): string => {
+    if (!bundle) return '';
+    const active = bundle.divisions.find((row) => row.dvId === dvId)?.name;
+    if (active) return active;
+    const removed = bundle.competition?.removedDivisions?.find((row) => row.dvId === dvId)?.name;
+    if (removed) return removed;
+    return ct('divRemoved');
+  };
   const divisionOf = (dvId: string): DivisionDoc | undefined => bundle?.divisions.find((row) => row.dvId === dvId);
 
   async function approve(enId: string): Promise<void> {
-    if (!manage || busy) return;
+    if (!manage || busy || actingRef.current) return;
+    setActing(`approve:${enId}`);
     setBusy(true);
     setError(null);
     try {
@@ -231,6 +257,7 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
     } catch (err) {
       setError(errorOf(err));
     } finally {
+      setActing(null);
       setBusy(false);
     }
   }
@@ -269,7 +296,8 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
   }
 
   async function markPaid(entry: EntryDoc, paid: boolean): Promise<void> {
-    if (!manage || busy) return;
+    if (!manage || busy || actingRef.current) return;
+    setActing(`paid:${entry.id}`);
     setBusy(true);
     setError(null);
     try {
@@ -295,30 +323,71 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
     } catch (err) {
       setError(errorOf(err));
     } finally {
+      setActing(null);
       setBusy(false);
     }
   }
 
+  /** SLOTS_UNFILLED 只帶 dvId：補上組別名稱再顯示。 */
+  function lockError(err: unknown): void {
+    const info = errorOf(err);
+    setError(info.reason === 'SLOTS_UNFILLED' ? { ...info, params: withDivisionName(info.params, bundle?.divisions ?? []) } : info);
+  }
+
   async function lock(): Promise<void> {
-    if (!manage || busy || locked) return;
+    if (!manage || busy || locked || lockBlocked(ready)) return;
     // 危險確認框：「鎖定」紅框，預設焦點在「取消」（顧問 §3.465）。
     const ok = await dangerConfirm(ct(lockKey, { n: unconfirmed }), {
       okText: ct('lock'),
       danger: true,
     });
-    if (!ok) return;
+    if (!ok || actingRef.current) return;
+    setActing('lock');
     setBusy(true);
     setError(null);
     try {
+      // 籤位模型 S2：鎖定＝抽籤補位（後端逐組交易）。成功後重讀賽事與組別，拿到各組補位結果。
       await env.actions.lockRosters({ cid });
       setBundle((prev) => prev && prev.competition ? {
         ...prev,
         competition: { ...prev.competition, rostersLockedAt: now },
       } : prev);
+      await refreshLock();
     } catch (err) {
-      setError(errorOf(err));
+      lockError(err);
+      // 可能已鎖定、部分組待抽籤（中途失敗）：重讀，畫面改顯示「繼續抽籤」。
+      await refreshLock();
     } finally {
+      setActing(null);
       setBusy(false);
+    }
+  }
+
+  /** 已鎖定但還有組待抽籤：再呼叫 lockRosters 接續補位（已補好的組不重抽）。 */
+  async function continueDraw(): Promise<void> {
+    if (!manage || busy || actingRef.current) return;
+    setActing('draw');
+    setBusy(true);
+    setError(null);
+    try {
+      await env.actions.lockRosters({ cid });
+    } catch (err) {
+      lockError(err);
+    } finally {
+      await refreshLock();
+      setActing(null);
+      setBusy(false);
+    }
+  }
+
+  /** 解鎖失敗後重讀賽事與組別（2 讀起，0 額外寫）。讀不到就維持畫面，後端仍會自己擋。 */
+  async function refreshLock(): Promise<void> {
+    try {
+      const [nextComp, nextDivs] = await Promise.all([env.repo.getCompetition(cid), env.repo.listDivisions(cid)]);
+      if (!nextComp) return;
+      setBundle((prev) => (prev ? { ...prev, competition: nextComp, divisions: nextDivs } : prev));
+    } catch {
+      // 維持畫面
     }
   }
 
@@ -336,16 +405,25 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
     setBusy(true);
     setUnlockError(null);
     try {
-      await env.actions.unlockRosters({ cid, reason });
+      // 舊賽程（排賽程 1L）：解鎖會清空舊模式組的賽程（彈窗已說明），帶 clearSchedule；沒帶而有舊賽程，後端回 SCHEDULE_EXISTS。
+      // 籤位模式的組只清對戰隊伍，場數不變、改回待抽籤。
+      const clearing = legacySched;
+      await env.actions.unlockRosters(clearing ? { cid, reason, clearSchedule: true } : { cid, reason });
       setBundle((prev) => prev && prev.competition ? {
         ...prev,
         competition: { ...prev.competition, rostersLockedAt: null },
+        divisions: prev.divisions.map((division) => {
+          if (division.slotMode === true) return { ...division, slotDrawn: false };
+          return clearing ? { ...division, scheduledMatches: 0 } : division;
+        }),
       } : prev);
       setUnlockOpen(false);
       setUnlockReason('');
       setUnlockError(null);
     } catch (err) {
       setUnlockError(errorOf(err));
+      // 可能清到一半（仍鎖定、部分組別已清）或別人剛產生賽程：重讀賽事與組別，彈窗照最新場數說明。
+      void refreshLock();
     } finally {
       setBusy(false);
     }
@@ -360,6 +438,7 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
     }
     const text = contactDraft.trim();
     contactLock.current = true;
+    setActing('contact');
     setBusy(true);
     setError(null);
     try {
@@ -373,6 +452,7 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
       setError(errorOf(err));
     } finally {
       contactLock.current = false;
+      setActing(null);
       setBusy(false);
     }
   }
@@ -416,7 +496,13 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
   // 下架時主辦操作只留管理員（後端 lockRosters／unlockRosters／setPaymentStatus／update：hidden 且非管理員回 COMPETITION_HIDDEN，#14）。
   const hiddenBlock = competition.hidden && !isAdmin;
   // 審核走 assertRosterPhase：下架時連管理員也會被拒（#14）。
-  const canReview = manage && !competition.hidden;
+  // 籤位模型 S2-A7（顧問 §3.1133）：已鎖定時後端擋（ROSTERS_LOCKED），不畫審核鈕，改寫狀態。
+  // 顧問 §3.1140：已開賽、名單未鎖時後端只放行「拒絕待審」（否則待審卡住鎖定），只畫拒絕鈕。
+  const started = now >= competition.firstMatchAt;
+  // 已結束、已取消（開賽後）後端回 COMPETITION_CLOSED／NOT_OPEN：照舊寫「賽事已開始」，不畫拒絕鈕（外部 AI 審 P2）。
+  const reviewClosed = locked ? 'reason.ROSTERS_LOCKED' : started && coverClosed ? 'reason.COMPETITION_STARTED' : null;
+  const canReview = manage && !competition.hidden && reviewClosed == null;
+  const rejectOnly = canReview && started;
   // 分類與聯絡文字走 update：已結束／已取消回 COMPETITION_CLOSED（#17），下架非管理員回 COMPETITION_HIDDEN。
   const infoEditable = !coverClosed && !hiddenBlock;
   const coverField = manage && !(competition.hidden && !isAdmin) && (!coverClosed || coverNow) ? (
@@ -449,6 +535,7 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
           <CpCard key={entry.id} class="cph-team">
             <div class="cps-head-row">
               <h3 class="cps-h">{teamName(entry.name)}</h3>
+              {entry.fixNeeded === true && !entry.rosterConfirmed ? <StatusTag kind="neutral" label={ct('needsFix')} /> : null}
             </div>
             <p class="cps-sub">{divisionName(entry.dvId)}</p>
             {priv?.contactName ? (
@@ -456,12 +543,15 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
                 <div class="cph-kv"><span>{ct('contact')}</span><span>{priv.contactName}</span></div>
               </div>
             ) : null}
+            {rejectOnly ? <p class="cps-cap" data-reject-only>{ct('reviewRejectOnly')}</p> : null}
             {canReview ? (
               <div class="cph-decide">
                 <Button variant="danger" onClick={() => { setRejectError(null); setRejectId(entry.id); }}>{ct('reject')}</Button>
-                <Button variant="primary" onClick={() => { void approve(entry.id); }}>{ct('approve')}</Button>
+                {rejectOnly ? null : (
+                  <Button variant="primary" disabled={busy} loading={acting === `approve:${entry.id}`} onClick={() => { void approve(entry.id); }}>{ct('approve')}</Button>
+                )}
               </div>
-            ) : null}
+            ) : manage && reviewClosed ? <p class="cps-cap" data-review-closed>{ct(reviewClosed)}</p> : null}
           </CpCard>
         );
       })}
@@ -492,6 +582,7 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
                 : entry.rosterConfirmed
                   ? <StatusTag kind="neutral" label={ct('rosterConfirmed')} />
                   : <StatusTag kind="neutral" label={ct('rosterUnconfirmed')} />}
+              {entry.fixNeeded === true && !entry.rosterConfirmed ? <StatusTag kind="neutral" label={ct('needsFix')} /> : null}
             </div>
             <p class="cps-sub">{divisionName(entry.dvId)}</p>
             <div class="d2-lines">
@@ -507,6 +598,8 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
                   class="cph-switch"
                   label={ct('markPaid')}
                   checked={priv?.paymentStatus === 'paid'}
+                  disabled={busy}
+                  loading={acting === `paid:${entry.id}`}
                   onCheckedChange={(checked) => { void markPaid(entry, checked); }}
                 />
               ) : null}
@@ -515,10 +608,27 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
         );
       })}
       {approved.length === 0 ? <CpCard><p class="s4b-mempty">{ct('approvedEmpty')}</p></CpCard> : null}
-      {/* 鎖定只在已發布（後端 lockRosters COMPETITION_NOT_OPEN，#6）、下架只留管理員（#14） */}
+      {/* 鎖定只在已發布（後端 lockRosters COMPETITION_NOT_OPEN，#6）、下架只留管理員（#14）。
+          籤位模型 S2：鎖定時抽籤補位；有待審或核准數不足時停用並寫原因，空組與上限超過 16 只提示（顧問 §3.1132） */}
       {manage && !locked && competition.status === 'published' && !hiddenBlock ? (
-        <div class="cph-end">
-          <Button variant="danger" onClick={() => { void lock(); }}>{ct('lockAll')}</Button>
+        <div>
+          <div class="cph-end">
+            <Button variant="danger" disabled={lockBlocked(ready)} loading={acting === 'lock'} onClick={() => { void lock(); }}>{ct('lockAll')}</Button>
+          </div>
+          {/* 長組名（顧問 §3.1143）：前半含組名可自行換行，後半句（.cph-nw）整塊換行、不拆開 */}
+          <div class="cph-lockhints" data-lock-hints>
+            <p class="cph-hint">{ct('lockDrawHint')}</p>
+            {ready.pending > 0 ? <p class="cph-hint cph-lockblock" data-lock-block>{ct('lockPendingN', { n: ready.pending })}</p> : null}
+            {ready.short.map((row) => (
+              <p class="cph-hint cph-lockblock" data-lock-block key={`s-${row.dvId}`}>{ct('lockShort', { name: row.name, approved: row.approved, slots: row.slots })}<span class="cph-nw">{ct('lockShortTail', { slots: row.slots })}</span></p>
+            ))}
+            {ready.empty.map((row) => (
+              <p class="cph-hint" key={`e-${row.dvId}`}>{ct('lockEmpty', { name: row.name })}<span class="cph-nw">{ct('lockEmptyTail')}</span></p>
+            ))}
+            {ready.over.map((row) => (
+              <p class="cph-hint" key={`o-${row.dvId}`}>{ct('lockOver16', { name: row.name, n: row.slots })}<span class="cph-nw">{ct('lockOver16Tail')}</span></p>
+            ))}
+          </div>
         </div>
       ) : null}
       {showUnlock ? (
@@ -647,7 +757,7 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
             />
             {competition?.hostType === 'personal' ? <p class="cps-cap">{ct('contactEmptyHint')}</p> : null}
             <div class="cph-right">
-              <Button variant="secondary" size="sm" disabled={busy} onClick={() => { void saveContact(); }}>{ct('contactSave')}</Button>
+              <Button variant="secondary" size="sm" disabled={busy} loading={acting === 'contact'} onClick={() => { void saveContact(); }}>{ct('contactSave')}</Button>
             </div>
           </div>
         </CpCard>
@@ -665,6 +775,8 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
               <Button variant="ghost" size="sm" trailing={<NextIcon />} onClick={() => route(`/competitions/${cid}/schedule`)}>{ct('hostSchedTitle')}</Button>
               <Button variant="ghost" size="sm" trailing={<NextIcon />} onClick={() => route(`/competitions/${cid}/matches`)}>{ct('hostListTitle')}</Button>
               <Button variant="ghost" size="sm" trailing={<NextIcon />} onClick={() => route(`/competitions/${cid}/staff`)}>{ct('assignScorer')}</Button>
+              {/* 賽事規則頁：主辦在那裡改各組積分、同分排序與棄權（cpHost setDivisionRules） */}
+              <Button variant="ghost" size="sm" trailing={<NextIcon />} onClick={() => route(`/competitions/${cid}/rules`)}>{ct('cpRulesTitle')}</Button>
               {/* 完整編輯（建賽精靈同一份表單）；上面的「編輯賽事資訊」快速面板照舊 */}
               {canEditCompetition(competition, { canHost: hostOps, isAdmin }) ? (
                 <Button variant="ghost" size="sm" trailing={<NextIcon />} onClick={() => route(`/competitions/new?edit=${cid}`)}>{ct('editTitle')}</Button>
@@ -673,13 +785,19 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
           ) : null}
         </section>
       ) : null}
+      {/* 籤位模型 S2：已鎖定但還有組待抽籤（中途失敗）時明顯顯示「繼續抽籤」（顧問 §3.1111 條件①）；下架只留管理員 */}
+      {manage && drawLeft > 0 && !hiddenBlock && competition.status === 'published' ? (
+        <CpCard>
+          <ContinueDraw label={ct} count={drawLeft} busy={acting === 'draw'} disabled={busy && acting !== 'draw'} onDraw={() => { void continueDraw(); }} />
+        </CpCard>
+      ) : null}
       <div>
         {/* 只有一個組別時不畫各組小字：板上的視覺隱藏整句已經說了同一件事（終審裁定第 3 點） */}
         {divisions.length > 1 ? (
           <div class="cph-caps">
             {divisions.map((division) => (
               <p class="cps-cap" key={division.dvId} data-approved-count={division.dvId}>
-                {division.name}　{ct('approvedTeams', { teams: division.approvedCount, max: division.maxTeams })}
+                {division.name}　<span class={division.approvedCount >= division.maxTeams ? 'cph-nw cph-full' : 'cph-nw'}>{ct('approvedTeams', { teams: division.approvedCount, max: division.maxTeams })}</span>
               </p>
             ))}
           </div>
@@ -739,11 +857,25 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
           footer={(
             <div class="cps-footer">
               <Button variant="secondary" onClick={() => { setUnlockOpen(false); setUnlockError(null); }}>{ct('cancel')}</Button>
-              <Button variant="primary" loading={busy} onClick={() => { void unlock(); }}>{ct('unlockSubmit')}</Button>
+              <Button variant={schedTotal > 0 ? 'danger' : 'primary'} loading={busy} onClick={() => { void unlock(); }}>{ct(legacySched ? 'unlockClearOk' : 'unlockSubmit')}</Button>
             </div>
           )}
         >
           <div class="cps-sheet-body">
+            {/* 排賽程 1L（站長 11-30）：有舊賽程時說明解鎖會清空全部組別的賽程（只有舊模式組會清空，沿用 1L 文案） */}
+            {legacySched ? (
+              <div class="cps-sheet-body cph-why">
+                <p class="cps-note cps-del-warn"><AlertIcon /><span>{ct('unlockClearWarn', { n: schedTotal })}</span></p>
+                <p>{ct('unlockClearLost')}</p>
+                <p>{ct('unlockClearWhy')}</p>
+                <p>{ct('unlockClearRedo')}</p>
+              </div>
+            ) : schedTotal > 0 ? (
+              // 籤位模型 S2：全部是籤位模式時只清對戰隊伍，時間場地與記分員保留（設計書 sched-slot §6）
+              <div class="cps-sheet-body cph-why" data-unlock-slot>
+                <p class="cps-note cps-del-warn"><AlertIcon /><span>{ct('unlockSlotWarn')}</span></p>
+              </div>
+            ) : null}
             <Textarea
               label={ct('unlockReason')}
               required

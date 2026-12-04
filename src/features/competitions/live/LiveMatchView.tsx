@@ -56,8 +56,8 @@ function EventRow({ line }: { line: EventLine }): JSX.Element {
   );
 }
 
-function BoardTeam({ entryId, name, crests }: { entryId: string; name: string; crests: readonly EntryDoc[] }): JSX.Element {
-  const crest = crestFromEntry(entryId, name, crests);
+function BoardTeam({ entryId, name, crests }: { entryId: string | null; name: string; crests: readonly EntryDoc[] }): JSX.Element {
+  const crest = crestFromEntry(entryId ?? '', name, crests);
   return (
     <span class="cp-lv__team">
       <TeamCrest teamId={crest.teamId} name={crest.name} teamLogo={crest.teamLogo} size={44} />
@@ -66,11 +66,12 @@ function BoardTeam({ entryId, name, crests }: { entryId: string; name: string; c
   );
 }
 
-function OffTeam({ entryId, name, crests }: { entryId: string; name: string; crests: readonly EntryDoc[] }): JSX.Element {
-  const crest = crestFromEntry(entryId, name, crests);
+function OffTeam({ entryId, name, crests }: { entryId: string | null; name: string; crests: readonly EntryDoc[] }): JSX.Element {
+  // 籤位模型 S1：待定（沒有報隊 id）不畫隊徽，name 是「籤位 N」。
+  const crest = entryId ? crestFromEntry(entryId, name, crests) : null;
   return (
     <span class="cp-lvo__team">
-      <TeamCrest teamId={crest.teamId} name={crest.name} teamLogo={crest.teamLogo} size={28} />
+      {crest ? <TeamCrest teamId={crest.teamId} name={crest.name} teamLogo={crest.teamLogo} size={28} /> : null}
       <span class="cp-lvo__name">{name}</span>
     </span>
   );

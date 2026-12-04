@@ -1,7 +1,8 @@
 import { Fragment, type JSX } from 'preact';
 import { lt } from '@/i18n/i18n';
-import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { appConfirm } from '@/ui/AppConfirm';
+import { BusySpinner } from '@/ui/BusySpinner';
 import { toast } from '@/ui/Toast';
 import { UserTag } from '@/ui/UserTag';
 import { isTeamDetailSectionVisible } from '../../data/team-detail-model';
@@ -11,11 +12,27 @@ import {
   canEditMemberMatchData,
   canEditMemberNote,
   canKickMember,
+  canEnterMemberEditMode,
   canManageMembers as policyCanManageMembers,
+  canManageSubgroups,
+  canReadSubgroups,
+  canTagSubgroups,
   canViewMemberNote,
   getMemberRoleChangeTargetForUser,
   type MemberRoleTarget,
 } from '../../club-policy';
+import {
+  createTeamSubgroup,
+  deleteTeamSubgroup,
+  loadTeamSubgroups,
+  normalizeSubgroupName,
+  renameTeamSubgroup,
+  saveMemberSubgroups,
+  SubgroupWriteError,
+  subgroupTeamDocId,
+  type TeamSubgroup,
+} from '../../data/subgroups';
+import { useSubgroupT } from '../../subgroups-i18n';
 import {
   changeMemberRole,
   getKickErrorMessage,
@@ -28,7 +45,10 @@ import {
 import { TeamMemberMatchDialog, type TeamMemberMatchValue } from './TeamMemberMatchDialog';
 import { TeamMemberNoteDialog } from './TeamMemberNoteDialog';
 import './team-member-compact.css';
+import './team-subgroups.css';
 import { TeamRoleConfirmDialog } from './TeamRoleConfirmDialog';
+import { TeamSubgroupDeleteConfirm, TeamSubgroupManageSheet, TeamSubgroupRenameSheet, TeamSubgroupTagSheet } from './TeamSubgroupSheets';
+import { TeamSubgroupInviteSheet } from './TeamSubgroupInviteSheet';
 import {
   buildMemberIntegratedMeta,
   formatRosterJersey,
@@ -58,6 +78,13 @@ type MemberDialog =
   | { kind: 'note'; row: TeamRosterRow; initialNote: string }
   | { kind: 'match'; row: TeamRosterRow; initial: TeamMemberMatchValue }
   | { kind: 'role'; row: TeamRosterRow; target: MemberRoleTarget };
+
+/** 俱樂部小組面板（與上面的成員對話框分開：小組管理不在編輯模式裡開）。 */
+type SubgroupDialog =
+  | { kind: 'manage' }
+  | { kind: 'rename'; group: TeamSubgroup }
+  | { kind: 'invite'; group: TeamSubgroup }
+  | { kind: 'tag'; row: TeamRosterRow };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -96,6 +123,16 @@ function renderTrashSvgIcon(): JSX.Element {
   );
 }
 
+/** 小組標籤圖示（預覽 TAG_ICON）。 */
+function renderTagSvgIcon(): JSX.Element {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8Z"></path>
+      <circle cx="7.5" cy="7.5" r="1.5"></circle>
+    </svg>
+  );
+}
+
 function renderNoteSvgIcon(): JSX.Element {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -119,12 +156,32 @@ export function LegacyTeamMembersCard({
   const [editMode, setEditMode] = useState(false);
   const [dialog, setDialog] = useState<MemberDialog | null>(null);
   const [busy, setBusy] = useState(false);
+  // 剔除送出中的那一列：只讓該列垃圾桶轉圈（busy 與備註／賽事／升降共用，只負責停用）
+  const [kickingUid, setKickingUid] = useState<string | null>(null);
   const alive = useRef(false);
   const actionLock = useRef(false);
   const contextVersion = useRef(0);
   const teamId = String(team.id ?? team._docId ?? '');
   const latestIdentity = useRef({ uid: viewer.uid, teamId });
   latestIdentity.current = { uid: viewer.uid, teamId };
+  // 俱樂部小組：只有本隊成員、幹部、全站管理才讀（Rules 同一套）；讀不到就不畫小組標籤與入口。
+  const subgroupDocId = subgroupTeamDocId(team);
+  const canReadSg = canReadSubgroups(viewer, team);
+  const canManageSg = canManageSubgroups(viewer, team);
+  const canTagSg = canTagSubgroups(viewer, team);
+  // 教練也能建邀請連結（站長 2026-12-03；後端 canManage 含教練）：只放行邀請入口，改名、新增、刪除仍限 canManageSg。
+  const canInviteSg = canTagSg;
+  const st = useSubgroupT(canReadSg);
+  const [groups, setGroups] = useState<TeamSubgroup[] | null>(null);
+  // 教練只有邀請入口：沒有任何小組時沒東西可邀請，不顯示入口。
+  const showSgEntry = canInviteSg && !!st && !!groups && (canManageSg || groups.length > 0);
+  // 所有已存在的小組文件代號（含解析失敗沒列進 groups 的），新增時挑空號要全部避開。
+  const takenSgIds = useRef<Set<string>>(new Set());
+  const [sgDialog, setSgDialog] = useState<SubgroupDialog | null>(null);
+  const [sgAttempt, setSgAttempt] = useState(0);
+  // 刪除小組確認框（標題＋說明＋紅色確認鈕）：開著時記著要刪哪一組與回覆的 resolve。
+  const [sgDeleteAsk, setSgDeleteAsk] = useState<{ name: string; resolve: (ok: boolean) => void } | null>(null);
+  const [sgDeletingId, setSgDeletingId] = useState<string | null>(null);
 
   useLayoutEffect(() => {
     alive.current = true;
@@ -137,10 +194,32 @@ export function LegacyTeamMembersCard({
   useLayoutEffect(() => {
     contextVersion.current += 1;
     setDialog(null);
+    setSgDialog(null);
     setEditMode(false);
   }, [viewer.uid, teamId]);
 
-  const canManage = policyCanManageMembers(viewer, team);
+  useEffect(() => {
+    setGroups(null);
+    takenSgIds.current = new Set();
+    if (!canReadSg || !subgroupDocId) return undefined;
+    let cancelled = false;
+    loadTeamSubgroups(subgroupDocId).then(
+      (snapshot) => {
+        if (cancelled) return;
+        takenSgIds.current = new Set(snapshot.takenIds);
+        setGroups(snapshot.groups);
+      },
+      () => {
+        // eslint-disable-next-line no-console
+        console.error('[LegacyTeamMembersCard] subgroups load failed');
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [subgroupDocId, viewer.uid, canReadSg, sgAttempt]);
+
+  const canManage = canEnterMemberEditMode(viewer, team);
   const effectiveEditMode = editMode && canManage;
 
   useLayoutEffect(() => {
@@ -167,7 +246,7 @@ export function LegacyTeamMembersCard({
 
   const toggleEditMode = (event: JSX.TargetedMouseEvent<HTMLButtonElement>): void => {
     event.stopPropagation();
-    if (!policyCanManageMembers(viewer, team)) {
+    if (!canEnterMemberEditMode(viewer, team)) {
       showNoteForbidden();
       return;
     }
@@ -301,6 +380,7 @@ export function LegacyTeamMembersCard({
       if (!(await appConfirm(`確定要剔除「${memberName}」？`))) return;
       if (!isCurrent()) return;
       setBusy(true);
+      setKickingUid(row.uid);
       const result = await kickTeamMember({ team, viewer, targetUid: row.uid });
       if (!isCurrent()) return;
       if (!result.ok) {
@@ -319,7 +399,10 @@ export function LegacyTeamMembersCard({
       if (isCurrent()) toast.show({ message: getKickErrorMessage(error), tone: 'error' });
     } finally {
       actionLock.current = false;
-      if (alive.current) setBusy(false);
+      if (alive.current) {
+        setKickingUid(null);
+        setBusy(false);
+      }
     }
   };
 
@@ -457,6 +540,141 @@ export function LegacyTeamMembersCard({
     }
   };
 
+  /* ── 俱樂部小組 ── */
+
+  const rosterUids = new Set(roster.map((row) => String(row.uid ?? '').trim()).filter(Boolean));
+  // 邀請連結分享文案的人名：發連結者自己在成員名單上的顯示名稱（沒有就退回不帶人名的文案）。
+  const viewerRow = viewer.uid ? roster.find((row) => String(row.uid ?? '').trim() === viewer.uid) : undefined;
+  const inviterNickname = viewerRow ? getMemberDisplayName(viewerRow).trim() : '';
+
+  const closeSgDialog = (): void => {
+    if (!alive.current || actionLock.current) return;
+    setSgDialog(null);
+  };
+
+  /** 共用：上鎖、轉圈、身分或俱樂部換了就丟棄結果；失敗一律通用提示並重讀小組。 */
+  const runSubgroupAction = async (action: (isCurrent: () => boolean) => Promise<void>): Promise<void> => {
+    if (!alive.current || actionLock.current || !st) return;
+    const version = contextVersion.current;
+    const isCurrent = (): boolean =>
+      alive.current
+      && contextVersion.current === version
+      && latestIdentity.current.uid === viewer.uid
+      && latestIdentity.current.teamId === teamId;
+    actionLock.current = true;
+    setBusy(true);
+    try {
+      await action(isCurrent);
+    } catch (error: unknown) {
+      if (!isCurrent()) return;
+      if (error instanceof SubgroupWriteError) {
+        const key = error.code === 'full' ? 'subgroups.full' : error.code === 'member-full' ? 'subgroups.memberFull' : 'subgroups.invalidName';
+        toast.show({ message: st(key), tone: 'error' });
+        return;
+      }
+      // eslint-disable-next-line no-console
+      console.error('[LegacyTeamMembersCard] subgroup write failed');
+      toast.show({ message: st('subgroups.failed'), tone: 'error' });
+      setSgAttempt((n) => n + 1);
+    } finally {
+      actionLock.current = false;
+      if (alive.current) setBusy(false);
+    }
+  };
+
+  const isDuplicateName = (name: string, exceptId?: string): boolean =>
+    (groups ?? []).some((g) => g.id !== exceptId && g.name === name);
+
+  const addSubgroup = async (raw: string): Promise<boolean> => {
+    if (!st || !groups || !canManageSubgroups(viewer, team) || !viewer.uid) return false;
+    const name = normalizeSubgroupName(raw);
+    if (!name) {
+      toast.show({ message: st('subgroups.invalidName'), tone: 'error' });
+      return false;
+    }
+    if (isDuplicateName(name)) {
+      toast.show({ message: st('subgroups.duplicateName'), tone: 'error' });
+      return false;
+    }
+    let added = false;
+    const creatorUid = viewer.uid;
+    await runSubgroupAction(async (isCurrent) => {
+      const created = await createTeamSubgroup(
+        subgroupDocId,
+        name,
+        [...takenSgIds.current, ...groups.map((g) => g.id)],
+        creatorUid,
+      );
+      if (!isCurrent()) return;
+      takenSgIds.current.add(created.id);
+      setGroups((prev) => [...(prev ?? []), created].sort((a, b) => a.id.localeCompare(b.id)));
+      added = true;
+    });
+    return added;
+  };
+
+  const saveRename = (raw: string): void => {
+    if (!st || sgDialog?.kind !== 'rename' || !canManageSubgroups(viewer, team)) return;
+    const { group } = sgDialog;
+    const name = normalizeSubgroupName(raw);
+    if (!name) {
+      toast.show({ message: st('subgroups.invalidName'), tone: 'error' });
+      return;
+    }
+    if (isDuplicateName(name, group.id)) {
+      toast.show({ message: st('subgroups.duplicateName'), tone: 'error' });
+      return;
+    }
+    void runSubgroupAction(async (isCurrent) => {
+      const saved = await renameTeamSubgroup(subgroupDocId, group.id, name);
+      if (!isCurrent()) return;
+      setGroups((prev) => (prev ?? []).map((g) => (g.id === group.id ? { ...g, name: saved } : g)));
+      setSgDialog({ kind: 'manage' });
+      toast.show({ message: st('subgroups.saved'), tone: 'success' });
+    });
+  };
+
+  const removeSubgroup = (group: TeamSubgroup): void => {
+    if (!st || !canManageSubgroups(viewer, team)) return;
+    void runSubgroupAction(async (isCurrent) => {
+      const ok = await new Promise<boolean>((resolve) => setSgDeleteAsk({ name: group.name, resolve }));
+      if (!ok || !isCurrent()) return;
+      setSgDeletingId(group.id);
+      try {
+        await deleteTeamSubgroup(subgroupDocId, group.id);
+      } finally {
+        if (alive.current) setSgDeletingId(null);
+      }
+      if (!isCurrent()) return;
+      takenSgIds.current.delete(group.id);
+      setGroups((prev) => (prev ?? []).filter((g) => g.id !== group.id));
+      toast.show({ message: st('subgroups.deleted', { name: group.name }), tone: 'success' });
+    });
+  };
+
+  const openTag = (row: TeamRosterRow): void => {
+    if (!effectiveEditMode || !groups || groups.length === 0 || actionLock.current) return;
+    if (!canTagSubgroups(viewer, team)) {
+      showNoteForbidden();
+      return;
+    }
+    setSgDialog({ kind: 'tag', row });
+  };
+
+  const saveTags = (ids: ReadonlySet<string>): void => {
+    if (!st || sgDialog?.kind !== 'tag' || !groups || !canTagSubgroups(viewer, team)) return;
+    const uid = String(sgDialog.row.uid ?? '').trim();
+    if (!uid) return;
+    const current = groups;
+    void runSubgroupAction(async (isCurrent) => {
+      const next = await saveMemberSubgroups(subgroupDocId, uid, current, ids);
+      if (!isCurrent()) return;
+      setGroups(next);
+      setSgDialog(null);
+      toast.show({ message: st('subgroups.saved'), tone: 'success' });
+    });
+  };
+
   const renderRoleAction = (
     row: TeamRosterRow,
     target: MemberRoleTarget,
@@ -492,22 +710,42 @@ export function LegacyTeamMembersCard({
           <div class="td-member-head-copy">
             <div class="td-member-total">{`${roster.length} 位成員`}</div>
           </div>
-          {canManage && (
-            <button
-              class={`td-member-edit-btn${effectiveEditMode ? ' is-active' : ''}`}
-              type="button"
-              aria-pressed={effectiveEditMode ? 'true' : 'false'}
-              onClick={toggleEditMode}
-            >
-              <span class="td-member-edit-icon">
-                {effectiveEditMode ? (
-                  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                    <path d="M20 6 9 17l-5-5"></path>
-                  </svg>
-                ) : renderEditSvgIcon()}
-              </span>
-              <span class="td-member-edit-text">{effectiveEditMode ? '完成' : '成員管理'}</span>
-            </button>
+          {(canManage || showSgEntry) && (
+            <div class="sg-head-actions">
+              {showSgEntry && (
+                <button
+                  class="td-member-edit-btn sg-head-btn"
+                  type="button"
+                  disabled={busy}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    if (actionLock.current) return;
+                    setDialog(null);
+                    setSgDialog({ kind: 'manage' });
+                  }}
+                >
+                  <span class="td-member-edit-icon">{renderTagSvgIcon()}</span>
+                  <span class="td-member-edit-text">{st('subgroups.editBtn')}</span>
+                </button>
+              )}
+              {canManage && (
+                <button
+                  class={`td-member-edit-btn${effectiveEditMode ? ' is-active' : ''}`}
+                  type="button"
+                  aria-pressed={effectiveEditMode ? 'true' : 'false'}
+                  onClick={toggleEditMode}
+                >
+                  <span class="td-member-edit-icon">
+                    {effectiveEditMode ? (
+                      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                        <path d="M20 6 9 17l-5-5"></path>
+                      </svg>
+                    ) : renderEditSvgIcon()}
+                  </span>
+                  <span class="td-member-edit-text">{effectiveEditMode ? '完成' : '成員管理'}</span>
+                </button>
+              )}
+            </div>
           )}
         </div>
         <div class="td-member-filters">
@@ -553,8 +791,10 @@ export function LegacyTeamMembersCard({
                 const canEditMatch = canEditMemberMatchData(viewer, team) && Boolean(row.user);
                 // K4：A 對領隊／教練也顯示剔除鈕（前端多步寫入）；新站只對一般隊員顯示，幹部先降職（站長 11-02）。
                 const showRemove = row.isMember && Boolean(row.user) && canKickMember(viewer, team, uid);
+                const showTag = canTagSg && Boolean(st) && Boolean(groups?.length) && row.isMember && Boolean(uid);
                 const showActions = effectiveEditMode
-                  && (canEditNote || canEditMatch || showRemove || showUp || showDown);
+                  && (showTag || canEditNote || canEditMatch || showRemove || showUp || showDown);
+                const rowGroups = uid && groups ? groups.filter((g) => g.memberUids.includes(uid)) : [];
                 const meta = buildMemberIntegratedMeta(team, row, {
                   showCourseSection,
                   showPrivateNotes,
@@ -631,9 +871,30 @@ export function LegacyTeamMembersCard({
                           ))}
                         </div>
                       )}
+                      {rowGroups.length > 0 && (
+                        <div class="sg-chips">
+                          {rowGroups.map((g) => <span key={g.id} class="sg-chip">{g.name}</span>)}
+                        </div>
+                      )}
                     </div>
                     {showActions && (
                       <div class="td-member-action-cell td-mm-actions td-member-manage-actions">
+                        {showTag && st && (
+                          <button
+                            class="td-member-row-edit-btn td-mm-icon-btn sg-tag-btn"
+                            type="button"
+                            title={st('subgroups.tagBtn')}
+                            aria-label={st('subgroups.tagBtn')}
+                            disabled={busy}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              openTag(row);
+                            }}
+                          >
+                            {renderTagSvgIcon()}
+                            <span class="td-mm-sr-only">{st('subgroups.tagBtn')}</span>
+                          </button>
+                        )}
                         {canEditNote && (
                           <button
                             class="td-member-row-edit-btn td-mm-icon-btn td-member-note-edit-btn"
@@ -672,12 +933,13 @@ export function LegacyTeamMembersCard({
                               title="剔除成員"
                               aria-label="剔除成員"
                               disabled={busy}
+                              aria-busy={kickingUid === row.uid ? 'true' : undefined}
                               onClick={(event) => {
                                 event.stopPropagation();
                                 void kickRow(row);
                               }}
                             >
-                              {renderTrashSvgIcon()}
+                              {kickingUid === row.uid ? <BusySpinner tone="current" /> : renderTrashSvgIcon()}
                               <span class="td-mm-sr-only">剔除</span>
                             </button>
                           </span>
@@ -724,6 +986,73 @@ export function LegacyTeamMembersCard({
           busy={busy}
           onConfirm={() => { void confirmRole(); }}
           onCancel={closeDialog}
+        />
+      )}
+      {st && groups && sgDialog?.kind === 'manage' && canInviteSg && (
+        <TeamSubgroupManageSheet
+          st={st}
+          inviteOnly={!canManageSg}
+          groups={groups}
+          rosterUids={rosterUids}
+          busy={busy}
+          deletingId={sgDeletingId}
+          onAdd={addSubgroup}
+          onRename={(group) => {
+            if (!actionLock.current) setSgDialog({ kind: 'rename', group });
+          }}
+          onInvites={(group) => {
+            if (!actionLock.current) setSgDialog({ kind: 'invite', group });
+          }}
+          onDelete={removeSubgroup}
+          onClose={closeSgDialog}
+        />
+      )}
+      {st && sgDialog?.kind === 'invite' && canInviteSg && viewer.uid && (
+        <TeamSubgroupInviteSheet
+          key={`sg-invite:${sgDialog.group.id}`}
+          st={st}
+          teamDocId={subgroupDocId}
+          group={sgDialog.group}
+          team={team}
+          viewerUid={viewer.uid}
+          nickname={inviterNickname}
+          onClose={() => setSgDialog({ kind: 'manage' })}
+        />
+      )}
+      {st && sgDeleteAsk && (
+        <TeamSubgroupDeleteConfirm
+          st={st}
+          name={sgDeleteAsk.name}
+          onSettle={(ok) => {
+            const { resolve } = sgDeleteAsk;
+            setSgDeleteAsk(null);
+            resolve(ok);
+          }}
+        />
+      )}
+      {st && sgDialog?.kind === 'rename' && canManageSg && (
+        <TeamSubgroupRenameSheet
+          key={`sg-rename:${sgDialog.group.id}`}
+          st={st}
+          group={sgDialog.group}
+          busy={busy}
+          onSave={saveRename}
+          onCancel={() => {
+            if (!actionLock.current) setSgDialog({ kind: 'manage' });
+          }}
+        />
+      )}
+      {st && groups && effectiveEditMode && sgDialog?.kind === 'tag' && canTagSg && (
+        <TeamSubgroupTagSheet
+          key={`sg-tag:${sgDialog.row.uid}`}
+          st={st}
+          memberName={getMemberDisplayName(sgDialog.row)}
+          isSelf={String(sgDialog.row.uid ?? '').trim() === viewer.uid}
+          groups={groups}
+          initialIds={new Set(groups.filter((g) => g.memberUids.includes(String(sgDialog.row.uid ?? '').trim())).map((g) => g.id))}
+          busy={busy}
+          onSave={saveTags}
+          onCancel={closeSgDialog}
         />
       )}
     </section>

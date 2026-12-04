@@ -18,6 +18,10 @@ vi.mock('../../data/related-activities', async (importOriginal) => {
 });
 
 import { useRelatedActivitiesData, type RelatedActivitiesData } from './LegacyProfileSocialAndRelated';
+import { clearOwnProfileMemory } from '../../data/own-profile-memory';
+
+// 「我的」頁記憶體快取是模組層狀態：每個測試從空的開始。
+beforeEach(() => clearOwnProfileMemory());
 
 function deferred<T>(): { promise: Promise<T>; resolve: (v: T) => void; reject: (e: unknown) => void } {
   let resolve: (v: T) => void = () => {};

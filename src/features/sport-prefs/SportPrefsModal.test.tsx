@@ -68,6 +68,15 @@ describe('SportPrefsModal', () => {
     mocks.devicePushOn.mockReturnValue(false);
   });
 
+  it('loadSportRank reject 時彈窗仍顯示並可勾選', async () => {
+    mocks.loadSportRank.mockRejectedValueOnce(new Error('offline'));
+    renderModal();
+    await waitFor(() => expect(mocks.loadSportRank).toHaveBeenCalled());
+    await waitFor(() => expect(screen.getAllByRole('checkbox').length).toBeGreaterThan(0));
+    expect(screen.getAllByRole('checkbox').length).toBeGreaterThan(0);
+    expect(() => pickFirstTile()).not.toThrow();
+  });
+
   afterEach(() => {
     cleanup();
     document.body.classList.remove('sport-prefs-open');

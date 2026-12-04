@@ -18,3 +18,16 @@ describe('reasonText', () => {
     expect(missing).not.toContain('LEAKED_CODE');
   });
 });
+
+describe('BANNED_WORD 在小組名（俱樂部小組第二段 field subgroupName）', () => {
+  const dict: Record<string, string> = {
+    'competitions.reason.BANNED_WORD': '名稱包含不允許的字詞',
+    'competitions.subgroupNameBanned': '小組名稱含不當用字，請洽經理或領隊改名',
+  };
+  const t = (key: string) => dict[key] ?? key;
+  it('field subgroupName 用小組名專用句，其他照原句', () => {
+    expect(reasonText(t, 'BANNED_WORD', { field: 'subgroupName' })).toBe('小組名稱含不當用字，請洽經理或領隊改名');
+    expect(reasonText(t, 'BANNED_WORD', { field: 'name' })).toBe('名稱包含不允許的字詞');
+    expect(reasonText(t, 'BANNED_WORD')).toBe('名稱包含不允許的字詞');
+  });
+});

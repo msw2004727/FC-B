@@ -11,11 +11,13 @@ import {
   showsCorrected,
   summaryVenue,
   type AudienceMatch,
+  type AudienceSide,
   type AudienceMatchResult,
   type ParsedTimeline,
 } from '../data/audience';
 import { createAudiencePorts } from '../data/audience-watch';
 import { calendarDateTime, kickoffTimeLabel } from '../data/match-day';
+import { isMatchPending, sideLabel } from '../data/side-label';
 import type { EntryDoc, MatchDoc, RosterPublicDoc } from '../data/types';
 import type { CpInjectedEnv } from '../env';
 import { useInjectedEnv } from '../env';
@@ -42,7 +44,7 @@ function crest(id: string, name: string, logo: string | null): EntryDoc {
   };
 }
 
-function asMatchDoc(match: AudienceMatch): MatchDoc {
+function asMatchDoc(match: AudienceMatch, nameOf: (side: AudienceSide) => string): MatchDoc {
   return {
     id: match.id,
     divisionId: match.divisionId || 'group',
@@ -55,9 +57,9 @@ function asMatchDoc(match: AudienceMatch): MatchDoc {
     kickoffAt: match.kickoffAt,
     venueIdx: match.venueIdx,
     venueName: match.venueName,
-    home: { teamId: match.home.teamId, name: match.home.name },
-    away: { teamId: match.away.teamId, name: match.away.name },
-    teamIds: [match.home.teamId, match.away.teamId],
+    home: { teamId: match.home.teamId, name: nameOf(match.home) },
+    away: { teamId: match.away.teamId, name: nameOf(match.away) },
+    teamIds: match.home.teamId && match.away.teamId ? [match.home.teamId, match.away.teamId] : [],
     score: match.score,
     penaltyScore: null,
     status: match.status,
@@ -251,7 +253,12 @@ export function LiveMatchScreen({
     }
   }
   let off: LiveOff | null = null;
-  if (match.status === 'cancelled') {
+  // 籤位模型 S1：任一邊待定＝「對戰待抽籤」卡（時間、場地，兩邊寫「待定」），不放比分盤、不放比賽紀錄（不讀名單）。
+  // 待定又改期（postponed）也顯示這張卡：抽籤狀態優先，時間欄會寫「時間待定」（顧問 §3.1129 用詞裁定後刻意如此）。
+  const pending = isMatchPending(match);
+  if (pending && match.status !== 'cancelled') {
+    off = { label: ct('drawPending'), cancelled: false, detail: match.kickoffAt == null ? ct('timeTbd') : calendarDateTime(match.kickoffAt) };
+  } else if (match.status === 'cancelled') {
     off = { label: ct('matchCancelled'), cancelled: true, detail: match.cancelReason ? `${ct('reasonPrefix')}　${match.cancelReason}` : null };
   } else if (match.status === 'postponed') {
     // 改期帶日期（只看時刻會以為是當天）；沒有時間＝時間待定
@@ -264,15 +271,15 @@ export function LiveMatchScreen({
     <CpFrame title={ct('liveMatchTitle')} crumb={ct('title')} onBack={goBack}>
       <h1 class="cps-vh">{ct('liveMatchTitle')}</h1>
       <LiveMatchView
-        match={asMatchDoc(match)}
+        match={asMatchDoc(match, (side) => sideLabel(side, ct))}
         clock={toLiveClock(match, nowMs)}
         events={events}
         voids={voids}
         homeRoster={homeRoster}
         awayRoster={awayRoster}
         crests={[
-          crest(match.home.teamId, match.home.name, match.home.logo),
-          crest(match.away.teamId, match.away.name, match.away.logo),
+          crest(match.home.teamId ?? '', match.home.name, match.home.logo),
+          crest(match.away.teamId ?? '', match.away.name, match.away.logo),
         ]}
         pk={pk}
         penalty={match.penaltyScore}
@@ -280,7 +287,7 @@ export function LiveMatchScreen({
         kickoff={kickoff}
         venue={venue}
         off={off}
-        hasLog={match.rev > match.resetRev}
+        hasLog={!pending && match.rev > match.resetRev}
         stageText={match.status === 'walkover' ? ct('matchForfeit') : undefined}
         showVoided
         onLog={(next) => {

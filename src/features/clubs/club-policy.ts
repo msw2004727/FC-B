@@ -95,6 +95,19 @@ export function canManageMembers(
 }
 
 /**
+ * 成員卡「成員管理」編輯模式入口（站長 2026-12-02：管理員、總管都有編輯模式，教練以上都能貼小組）。
+ * 教練以上＝經理、建立者、擁有者、領隊（leaderUids 與舊 leaderUid）、教練，加全站管理（team.manage_all；super_admin 具全部權限碼），
+ * 與 Rules isCurrentUserTeamStaff ‖ canManageAnyTeam 對齊。取代原本編輯模式沿用 canManageMembers（只認經理、leaderUids、coachUids）。
+ * 編輯模式內各動作仍各自判斷，後端不允許的身分看不到該按鈕。
+ */
+export function canEnterMemberEditMode(
+  viewer: ClubMemberViewer | null | undefined,
+  team: TeamDoc | null | undefined,
+): boolean {
+  return canTagSubgroups(viewer, team);
+}
+
+/**
  * 只有球經、建立者、擁有者或具 team.manage_all 權限者可調整角色。
  * 對應 A `_canQuickPromoteTeamMember`（js/modules/team/team-detail.js）
  * → `_canEditTeamByRoleOrCaptain`（js/modules/team/team-list-helpers.js:229-232）。
@@ -120,15 +133,15 @@ export function canEditTeamSettings(
 }
 
 /**
- * 備註編輯沿用成員管理權限。
- * 對應 A `editTeamMemberNote`（js/modules/team/team-detail.js）的
- * `_canManageTeamMembers` 守衛（js/modules/team/team-list-helpers.js:245-254）。
+ * 活動備註編輯：與編輯模式同一批身分（站長 2026-12-02 放寬；取代原本只認 canManageMembers）。
+ * 後端：寫 teams 文件 memberActivityData＋updatedAt，Rules teams update 由 canManageAnyTeam，
+ * 或 isCurrentUserTeamStaff（含建立者、擁有者、舊 leaderUid）＋isTeamStaffFieldsOnly 放行。
  */
 export function canEditMemberNote(
   viewer: ClubMemberViewer | null | undefined,
   team: TeamDoc | null | undefined,
 ): boolean {
-  return canManageMembers(viewer, team);
+  return canEnterMemberEditMode(viewer, team);
 }
 
 /**
@@ -141,7 +154,7 @@ export function canViewMemberNote(
   team: TeamDoc | null | undefined,
 ): boolean {
   if (!team || !isMemberViewerLoggedIn(viewer)) return false;
-  if (canManageMembers(viewer, team)) return true;
+  if (canManageMembers(viewer, team) || canEditMemberNote(viewer, team)) return true;
   const uid = viewer.uid.trim();
   return String(team.creatorUid ?? '').trim() === uid
     || String(team.ownerUid ?? '').trim() === uid;
@@ -179,9 +192,12 @@ export function canKickMember(
   team: TeamDoc | null | undefined,
   targetUid: string,
 ): boolean {
-  if (!team || !isMemberViewerLoggedIn(viewer) || !canManageMembers(viewer, team)) {
-    return false;
-  }
+  if (!team || !isMemberViewerLoggedIn(viewer)) return false;
+  // 後端 removeTeamMember 只放行經理／leaderUids／coachUids（再要求站台教練以上）或建立者、擁有者（FC functions/team-member-removal.js）；
+  // 全站管理（非擁有者）與舊 leaderUid 會被拒，所以不給（站長 2026-12-02 放寬編輯模式時逐一核對）。
+  const actor = viewer.uid.trim();
+  const isCreatorOrOwner = String(team.creatorUid ?? '').trim() === actor || String(team.ownerUid ?? '').trim() === actor;
+  if (!canManageMembers(viewer, team) && !isCreatorOrOwner) return false;
   const uid = targetUid.trim();
   if (!uid || uid === viewer.uid.trim()) return false;
   const staff = getTeamStaffIdentity(team);
@@ -553,12 +569,12 @@ export function canOwnerDeleteUserTeam(
   return team.captainUid === uid || team.creatorUid === uid || team.ownerUid === uid;
 }
 
-/** A `editTeamMemberMatchData` 的守衛 `_canManageTeamMembers`（背號／位置）。 */
+/** 背號／位置：與編輯模式同一批身分（站長 2026-12-02 放寬；後端同活動備註，寫 memberMatchData＋updatedAt）。 */
 export function canEditMemberMatchData(
   viewer: ClubMemberViewer | null | undefined,
   team: TeamDoc | null | undefined,
 ): boolean {
-  return canManageMembers(viewer, team);
+  return canEnterMemberEditMode(viewer, team);
 }
 
 /** 對應 A js/modules/team/team-form-search.js:searchTeamCoach */
@@ -584,4 +600,53 @@ export function canTransferCaptain(
   // T-090：自建俱樂部不開放經理轉移（Rules 不允許改經理），入口與送出一併關閉。
   if (isUserCapabilityTeam(team)) return false;
   return viewer.hasPermission('team.manage_all') || team.captainUid === viewer.uid;
+}
+
+/* ── 俱樂部小組（2026-12-02；與共用 Rules teams/{teamId}/subgroups 同一套身分） ── */
+
+function teamUidFieldIs(team: TeamDoc, field: 'captainUid' | 'creatorUid' | 'ownerUid' | 'leaderUid', uid: string): boolean {
+  const value = team[field];
+  return typeof value === 'string' && value === uid;
+}
+
+function teamUidListHas(team: TeamDoc, field: 'leaderUids' | 'coachUids', uid: string): boolean {
+  const value = team[field];
+  return Array.isArray(value) && value.includes(uid);
+}
+
+/** 建立、改名、刪除小組：經理、建立者、擁有者、領隊，或全站管理（Rules isCurrentUserTeamCaptainOrLeader ‖ canManageAnyTeam）。 */
+export function canManageSubgroups(
+  viewer: ClubMemberViewer | null | undefined,
+  team: TeamDoc | null | undefined,
+): boolean {
+  if (!team || !isMemberViewerLoggedIn(viewer)) return false;
+  const uid = viewer.uid;
+  return viewer.hasPermission('team.manage_all')
+    || teamUidFieldIs(team, 'captainUid', uid)
+    || teamUidFieldIs(team, 'creatorUid', uid)
+    || teamUidFieldIs(team, 'ownerUid', uid)
+    || teamUidFieldIs(team, 'leaderUid', uid)
+    || teamUidListHas(team, 'leaderUids', uid);
+}
+
+/** 替成員貼小組標籤：上列加教練（Rules isCurrentUserTeamStaff）。教練可以把自己加進小組（站長定案 E2）。 */
+export function canTagSubgroups(
+  viewer: ClubMemberViewer | null | undefined,
+  team: TeamDoc | null | undefined,
+): boolean {
+  if (!team || !isMemberViewerLoggedIn(viewer)) return false;
+  return canManageSubgroups(viewer, team) || teamUidListHas(team, 'coachUids', viewer.uid);
+}
+
+/** 讀小組：本隊成員（teamIds 含文件代號或 id 欄位）、幹部、全站管理；其他人不發這筆查詢。 */
+export function canReadSubgroups(
+  viewer: ClubMemberViewer | null | undefined,
+  team: TeamDoc | null | undefined,
+): boolean {
+  if (!team || !isMemberViewerLoggedIn(viewer)) return false;
+  const docId = String(team._docId ?? '').trim();
+  const id = String(team.id ?? '').trim();
+  return (docId !== '' && viewer.teamIds.has(docId))
+    || (id !== '' && viewer.teamIds.has(id))
+    || canTagSubgroups(viewer, team);
 }

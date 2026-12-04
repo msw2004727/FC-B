@@ -1,12 +1,12 @@
 import { readFileSync } from 'node:fs';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { blockedStep, heldQueued, heldRejected, LIVE_COPY } from '../copy';
 import { IndexedDbActionLog, MemoryActionLog, ResilientActionLog, type ActionLog } from './action-log';
 import { applyPlanLocal, buildBatch } from './batch';
 import { budgetView, groupWithinBudget, pauseUseCount } from './budget';
 import { activeYellowRefs, findOpenYellow, groupMessage, liveSecondYellow, overlayScore, overlayStatus, scoreView, voidsFromTimeline } from './derive';
 import { memorySidStore } from './sid';
-import { classifyReject, decideRetry, Sender } from './sender';
+import { classifyReject, decideRetry, RULES_SETTLE_TRIES, Sender } from './sender';
 import type { LiveListener } from './live-repo';
 import { createScoringSession, loadingView, type ScoringSession } from './session';
 import { acquireTabLock, TAB_HINT, type LockManager, type TabChannel } from './tab-lock';
@@ -18,6 +18,7 @@ import type {
   ServerControl,
   ServerEvent,
   ServerMatch,
+  TakeoverSeen,
 } from './types';
 import { bindWakeLock } from './wake-lock';
 import { h as jsx } from 'preact';
@@ -89,6 +90,17 @@ describe('decideRetry（S1／S2／S3）', () => {
   it('rev 還差一截就等；rev 正好是 seq-1 且事件不存在就沿用原 seq', () => {
     expect(decideRetry(row, { rev: 3, eventAtSeq: null, matchedSeq: null }, false)).toEqual({ kind: 'wait' });
     expect(decideRetry(row, { rev: 4, eventAtSeq: null, matchedSeq: null }, false)).toEqual({ kind: 'reuse' });
+  });
+
+  it('CP-PO-02：伺服器確認（confirmed）的 rev < seq-1 才換號；pending、已套用、重置照舊優先', () => {
+    expect(decideRetry(row, { rev: 3, eventAtSeq: null, matchedSeq: null, confirmed: true }, false)).toEqual({ kind: 'resequence' });
+    expect(decideRetry(row, { rev: 3, eventAtSeq: null, matchedSeq: null, confirmed: false }, false)).toEqual({ kind: 'wait' });
+    expect(decideRetry(row, { rev: 3, eventAtSeq: null, matchedSeq: null, confirmed: true, pending: true }, false)).toEqual({ kind: 'inflight' });
+    expect(decideRetry(row, { rev: 3, eventAtSeq: null, matchedSeq: 2, confirmed: true }, false)).toEqual({ kind: 'applied', seq: 2 });
+    expect(decideRetry({ ...row, baseResetRev: 0 }, { rev: 3, resetRev: 1, eventAtSeq: null, matchedSeq: null, confirmed: true }, false))
+      .toEqual({ kind: 'discard', reason: 'reset' });
+    // rev 正好是 seq-1：confirmed 不改變沿用原 seq。
+    expect(decideRetry(row, { rev: 4, eventAtSeq: null, matchedSeq: null, confirmed: true }, false)).toEqual({ kind: 'reuse' });
   });
 
   it('還沒取號就 assign', () => {
@@ -454,6 +466,8 @@ interface Harness {
   control: ServerControl | null;
   events: ServerEvent[];
   commits: BatchPlan[];
+  /** port.takeover 收到的看到值（TAKEOVER-LWW）。 */
+  takeovers: TakeoverSeen[];
   gate: Promise<void> | null;
   failBefore: ((plan: BatchPlan) => void) | null;
   failAfter: ((plan: BatchPlan) => void) | null;
@@ -506,6 +520,7 @@ async function openHarness(options?: {
     control: options?.control === undefined ? { uid: UID, sid: SID, takenAt: 1 } : options.control,
     events: options?.events ?? [],
     commits: [],
+    takeovers: [],
     gate: null,
     failBefore: null,
     failAfter: null,
@@ -536,7 +551,8 @@ async function openHarness(options?: {
       return { events: box.events.filter((event) => event.seq >= minSeq && event.seq > resetRev).map((event) => ({ ...event })), pending: false };
     },
     knownEvents: () => box.events,
-    async takeover(sid) {
+    async takeover(sid, seen) {
+      box.takeovers.push(seen);
       box.control = { uid: UID, sid, takenAt: now() };
       box.listener.onControl(box.control);
     },
@@ -861,6 +877,16 @@ describe('送出與工作階段', () => {
     expect(h.commits.at(-1)?.sid).not.toBe(SID);
     expect(h.commits.at(-1)?.event.sid).toBe(h.commits.at(-1)?.sid);
     expect(h.session.getState().control.needsTakeover).toBe(false);
+  });
+
+  it('接手帶上按下時看到的 control.sid 與場次 rev；沒有 control 時 prevSid 是空字串（TAKEOVER-LWW）', async () => {
+    const h = await openHarness({ match: baseMatch({ rev: 7, resetRev: 0 }), control: { uid: 'other', sid: 'other-sid-0123456789', takenAt: 2 } });
+    expect(h.session.getState().control.needsTakeover).toBe(true);
+    expect((await h.session.getState().actions.takeover()).status).toBe('applied');
+    expect(h.takeovers).toEqual([{ prevSid: 'other-sid-0123456789', baseRev: 7 }]);
+    const free = await openHarness({ match: baseMatch({ rev: 3, resetRev: 0 }), control: null });
+    expect((await free.session.getState().actions.takeover()).status).toBe('applied');
+    expect(free.takeovers).toEqual([{ prevSid: '', baseRev: 3 }]);
   });
 
   it('改判第二步被拒時終場停用，重新套用後完成；捨棄則放行終場', async () => {
@@ -2392,9 +2418,17 @@ describe('第 4 步 A：本機未確認寫入（hasPendingWrites）不得當成�
    * W 被接受：伺服器 rev 先到 1，新項目用疊加讀到的 rev 1 取號 2，剛好接上。
    * W 被拒：伺服器 rev 仍 0，新項目的 seq 2 寫入被規則拒（rev 不接續），之後依 S2 處理。
    */
-  function sdkQueuePort(outcome: 'accept' | 'reject') {
+  /**
+   * confirm（CP-PO-02 的 loadServerConfirmed）：server＝照實回伺服器狀態；absent＝後端沒有這個方法；
+   * offline-once＝第一次丟離線錯、之後照實；pending＝回報仍有未確認寫入；other-control＝確認讀取回來的 control 已換人（第一次讀還是自己；實際 live-repo 的 control 走 getDoc，這裡只鎖「確認後會重新分類」）。
+   */
+  function sdkQueuePort(
+    outcome: 'accept' | 'reject',
+    confirm: 'server' | 'absent' | 'offline-once' | 'pending' | 'other-control' = 'server',
+  ) {
     const server = { match: baseMatch(), events: [] as ServerEvent[] };
     const control = { uid: UID, sid: SID, takenAt: 1 };
+    const confirmCalls = { count: 0 };
     let wPending = true;
     let resolveW = () => {};
     const wDone = new Promise<void>((resolve) => { resolveW = resolve; });
@@ -2424,13 +2458,23 @@ describe('第 4 步 A：本機未確認寫入（hasPendingWrites）不得當成�
         applyPlanLocal(server.match, server.events, plan, 10);
       },
       async loadServer() { return { match: overlaid(), control: { ...control }, pending: wPending }; },
+      async loadServerConfirmed() {
+        confirmCalls.count += 1;
+        if (confirm === 'offline-once' && confirmCalls.count === 1) throw { code: 'unavailable' };
+        if (confirm === 'pending') return { match: overlaid(), control: { ...control }, pending: true };
+        if (confirm === 'other-control') {
+          return { match: overlaid(), control: { uid: UID, sid: 'other-device-sid-0001', takenAt: 2 }, pending: wPending };
+        }
+        return { match: overlaid(), control: { ...control }, pending: wPending };
+      },
       async loadTimelineFrom(minSeq, resetRev) {
         return { events: server.events.filter((event) => event.seq >= minSeq && event.seq > resetRev).map((event) => ({ ...event })), pending: wPending };
       },
       knownEvents: () => server.events,
       async takeover() {},
     };
-    return { port, server, plans, settleW };
+    if (confirm === 'absent') delete port.loadServerConfirmed;
+    return { port, server, plans, settleW, confirmCalls };
   }
 
   it('§3.446 SDK 佇列有日誌沒有的未確認寫入、它被接受：新項目照常取號送出，不錯號、不重複', async () => {
@@ -2444,33 +2488,28 @@ describe('第 4 步 A：本機未確認寫入（hasPendingWrites）不得當成�
     expect(await log.get(goal.op)).toMatchObject({ state: 'applied', seq: 2 });
     expect(fake.server.events.map((event) => `${event.seq}:${event.op}`)).toEqual(['1:w-unlogged-op-00001', `2:${goal.op}`]);
     expect(fake.server.match).toMatchObject({ rev: 2, score: { home: 1, away: 1 } });
+    // 正常路徑不多讀（CP-PO-02）。
+    expect(fake.confirmCalls.count).toBe(0);
   });
 
-  it('§3.446 SDK 佇列有日誌沒有的未確認寫入、它被拒：新項目的寫入被規則擋下，伺服器沒有錯號或重複', async () => {
+  it('§3.446／CP-PO-02 SDK 佇列有日誌沒有的未確認寫入、它被拒：新項目先用 seq 2 被擋，伺服器確認後換號 seq 1 送出，只有一筆', async () => {
     const log = new MemoryActionLog();
     const goal = entry({ op: 'after-unlogged-op02', intent: { kind: 'goal', side: 'away', goalKind: 'normal', matchSecond: 9 } });
     await log.put(goal);
     const fake = sdkQueuePort('reject');
     const sender = new Sender({ log, port: fake.port, uid: UID, cid: CID, mtId: MT, localSid: () => SID, now: () => 100 });
     await sender.flush();
-    const afterFirst = await log.get(goal.op);
-    // 第一次用疊加讀到的 rev 取了 2，被拒；伺服器維持 rev 0、沒有任何事件。
-    expect(fake.plans[0]?.seq).toBe(2);
-    expect(fake.server.events.filter((event) => event.seq === 2)).toHaveLength(0);
-    expect(afterFirst?.seq).toBe(2);
-    // 再觸發幾次 flush（實際由快照與動作觸發）。這條鎖的是「沒有錯號、沒有重複」與目前的卡住現況，
-    // 不是期望行為；期望（最後換號送出）在下一條 it.fails。
-    for (let i = 0; i < 3 && (await log.get(goal.op))?.state !== 'applied'; i += 1) await sender.flush();
-    const final = await log.get(goal.op);
-    // 伺服器完全沒有寫入：被拒的 W 沒進去、新項目也沒有用錯號寫進去（取代原本在空陣列上跑的迴圈斷言）。
-    expect(fake.server.events).toHaveLength(0);
-    expect(fake.server.match.rev).toBe(0);
-    // 已知問題（顧問 §3.448 接受、排開放後第一批）：日誌停在 pending、seq 2。S2 的 wait（rev < seq-1）等別人補上 seq 1，這裡沒有人會補，所以一直不送、也沒有紅列。
-    expect(final).toMatchObject({ state: 'pending', seq: 2 });
+    // 第一次用疊加讀到的 rev 取了 2，被拒；確認後換號 1。
+    expect(fake.plans.map((plan) => plan.seq)).toEqual([2, 1]);
+    expect(await log.get(goal.op)).toMatchObject({ state: 'applied', seq: 1, autoRetried: true });
+    expect(fake.server.events.map((event) => `${event.seq}:${event.op}`)).toEqual([`1:${goal.op}`]);
+    expect(fake.server.match).toMatchObject({ rev: 1, score: { home: 0, away: 1 } });
+    // 卡住路徑剛好確認 1 次（loadServerConfirmed 呼叫次數；實際讀取另含 control 與時間軸查詢）。
+    expect(fake.confirmCalls.count).toBe(1);
   });
 
-  // 期望行為（目前不成立，用 it.fails 標記；顧問 §3.448 保留當作已知問題的紀錄，開放後第一批修好時改回 it）：上一條的情境最後要換號送出、只有一筆。
-  it.fails('§3.446 期望：SDK 佇列裡日誌沒有的寫入被拒後，新項目最後換號送出（目前卡在 pending seq 2）', async () => {
+  // 原本是 it.fails（顧問 §3.448 保留當作已知問題的紀錄）；CP-PO-02 修好後改回 it。
+  it('§3.446 期望：SDK 佇列裡日誌沒有的寫入被拒後，新項目最後換號送出', async () => {
     const log = new MemoryActionLog();
     const goal = entry({ op: 'after-unlogged-op03', intent: { kind: 'goal', side: 'away', goalKind: 'normal', matchSecond: 9 } });
     await log.put(goal);
@@ -2478,6 +2517,82 @@ describe('第 4 步 A：本機未確認寫入（hasPendingWrites）不得當成�
     const sender = new Sender({ log, port: fake.port, uid: UID, cid: CID, mtId: MT, localSid: () => SID, now: () => 100 });
     for (let i = 0; i < 4 && (await log.get(goal.op))?.state !== 'applied'; i += 1) await sender.flush();
     expect(await log.get(goal.op)).toMatchObject({ state: 'applied', seq: 1 });
+  });
+
+  it('CP-PO-02 後端沒有 loadServerConfirmed：照舊等待（停在 pending seq 2），伺服器沒有錯號或重複', async () => {
+    const log = new MemoryActionLog();
+    const goal = entry({ op: 'after-unlogged-op04', intent: { kind: 'goal', side: 'away', goalKind: 'normal', matchSecond: 9 } });
+    await log.put(goal);
+    const fake = sdkQueuePort('reject', 'absent');
+    const sender = new Sender({ log, port: fake.port, uid: UID, cid: CID, mtId: MT, localSid: () => SID, now: () => 100 });
+    for (let i = 0; i < 3; i += 1) await sender.flush();
+    expect(await log.get(goal.op)).toMatchObject({ state: 'pending', seq: 2 });
+    expect(fake.plans.map((plan) => plan.seq)).toEqual([2]);
+    expect(fake.server.events).toHaveLength(0);
+    expect(fake.server.match.rev).toBe(0);
+  });
+
+  it('CP-PO-02 確認讀取時離線：回 queued、日誌不動、這次只確認 1 次；恢復後換號送出', async () => {
+    const log = new MemoryActionLog();
+    const goal = entry({ op: 'after-unlogged-op05', intent: { kind: 'goal', side: 'away', goalKind: 'normal', matchSecond: 9 } });
+    await log.put(goal);
+    const fake = sdkQueuePort('reject', 'offline-once');
+    const sender = new Sender({ log, port: fake.port, uid: UID, cid: CID, mtId: MT, localSid: () => SID, now: () => 100 });
+    await sender.flush();
+    expect(fake.confirmCalls.count).toBe(1);
+    expect(fake.plans.map((plan) => plan.seq)).toEqual([2]);
+    const parked = await log.get(goal.op);
+    expect(parked?.seq).toBe(2);
+    expect(parked?.state).not.toBe('rejected');
+    expect(parked?.state).not.toBe('applied');
+    // 恢復連線（實際由 watchOnline 觸發 flush）。
+    await sender.flush();
+    expect(await log.get(goal.op)).toMatchObject({ state: 'applied', seq: 1 });
+    expect(fake.server.events.map((event) => `${event.seq}:${event.op}`)).toEqual([`1:${goal.op}`]);
+    expect(fake.confirmCalls.count).toBe(2);
+  });
+
+  it('CP-PO-02 伺服器讀取仍有未確認寫入：不換號、不重送（維持送出中等 SDK 結果）', async () => {
+    const log = new MemoryActionLog();
+    const goal = entry({ op: 'after-unlogged-op06', intent: { kind: 'goal', side: 'away', goalKind: 'normal', matchSecond: 9 } });
+    await log.put(goal);
+    const fake = sdkQueuePort('reject', 'pending');
+    const sender = new Sender({ log, port: fake.port, uid: UID, cid: CID, mtId: MT, localSid: () => SID, now: () => 100 });
+    await sender.flush();
+    expect(fake.plans.map((plan) => plan.seq)).toEqual([2]);
+    expect(await log.get(goal.op)).toMatchObject({ state: 'sending', seq: 2 });
+    expect(fake.server.events).toHaveLength(0);
+    expect(fake.confirmCalls.count).toBe(1);
+  });
+
+  it('CP-PO-02 伺服器上 control 已換人：重新分類成被接手紅列，不換號', async () => {
+    const log = new MemoryActionLog();
+    const goal = entry({ op: 'after-unlogged-op07', intent: { kind: 'goal', side: 'away', goalKind: 'normal', matchSecond: 9 } });
+    await log.put(goal);
+    const fake = sdkQueuePort('reject', 'other-control');
+    const sender = new Sender({ log, port: fake.port, uid: UID, cid: CID, mtId: MT, localSid: () => SID, now: () => 100 });
+    await sender.flush();
+    expect(fake.plans.map((plan) => plan.seq)).toEqual([2]);
+    expect(await log.get(goal.op)).toMatchObject({ state: 'rejected', rejectReason: 'takenOver' });
+    expect(fake.server.events).toHaveLength(0);
+  });
+
+  it('CP-PO-02 自動重試已用過：出衝突紅列（不靜靜卡住）；重新套用後開頭的等待也經確認換號送出', async () => {
+    const log = new MemoryActionLog();
+    const goal = entry({ op: 'after-unlogged-op08', autoRetried: true, intent: { kind: 'goal', side: 'away', goalKind: 'normal', matchSecond: 9 } });
+    await log.put(goal);
+    const fake = sdkQueuePort('reject');
+    const sender = new Sender({ log, port: fake.port, uid: UID, cid: CID, mtId: MT, localSid: () => SID, now: () => 100 });
+    await sender.flush();
+    expect(await log.get(goal.op)).toMatchObject({ state: 'rejected', rejectReason: 'conflict', seq: 2 });
+    expect(fake.confirmCalls.count).toBe(1);
+    // 同 session.reapply：改回 pending、清自動重試，seq 保留。
+    await log.patch(goal.op, { state: 'pending', rejectReason: null, autoRetried: false });
+    await sender.flush();
+    expect(await log.get(goal.op)).toMatchObject({ state: 'applied', seq: 1 });
+    expect(fake.plans.map((plan) => plan.seq)).toEqual([2, 1]);
+    expect(fake.server.events.map((event) => `${event.seq}:${event.op}`)).toEqual([`1:${goal.op}`]);
+    expect(fake.confirmCalls.count).toBe(2);
   });
 
   it('P3-3 待送終場的撤回倒數起點是那筆終場的建立時間；沒有可用時間就是 null，不用現在時間', async () => {
@@ -2499,5 +2614,384 @@ describe('第 4 步 A：本機未確認寫入（hasPendingWrites）不得當成�
     h.control = { uid: UID, sid: 'other-device-sid-00005', takenAt: 2 };
     h.listener.onControl(h.control);
     expect(scorePadPropsFrom(h.session.getState(), 20_000).heldLines).toEqual([]);
+  });
+});
+
+describe('第 7 案：拒絕先到、監聽晚到', () => {
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  function goalEntry(op: string): LogEntry {
+    return entry({ op, intent: { kind: 'goal', side: 'home', goalKind: 'normal', matchSecond: 5 } });
+  }
+
+  function senderFor(log: ActionLog, port: ScoringPort): Sender {
+    return new Sender({ log, port, uid: UID, cid: CID, mtId: MT, localSid: () => SID, now: () => 100, settleMs: 0 });
+  }
+
+  it('T1 先拒絕、監聽晚到 → 改判衝突並自動重試一次，最後 applied', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const log = new MemoryActionLog();
+    const goal = goalEntry('settle-t1-op-000001');
+    await log.put(goal);
+    const match = baseMatch();
+    const events: ServerEvent[] = [];
+    const plans: BatchPlan[] = [];
+    const control: ServerControl = { uid: UID, sid: SID, takenAt: 1 };
+    let commitCount = 0;
+    let failed = false;
+    let postFailLoads = 0;
+    const port: ScoringPort = {
+      async commit(plan) {
+        plans.push(plan);
+        commitCount += 1;
+        if (commitCount === 1) {
+          match.rev = 1;
+          failed = true;
+          throw { code: 'permission-denied' };
+        }
+        applyPlanLocal(match, events, plan, 10);
+      },
+      async loadServer() {
+        if (failed) postFailLoads += 1;
+        const rev = failed && postFailLoads === 1 ? 0 : match.rev;
+        return { match: snapshotOf({ ...match, rev }), control: { ...control }, pending: false };
+      },
+      async loadTimelineFrom() {
+        return { events: events.map((event) => ({ ...event })), pending: false };
+      },
+      knownEvents: () => events,
+      async takeover() {},
+    };
+    const sender = senderFor(log, port);
+    await sender.flush();
+    expect(plans.map((plan) => plan.seq)).toEqual([1, 2]);
+    expect(await log.get(goal.op)).toMatchObject({ state: 'applied', seq: 2 });
+    expect(errorSpy.mock.calls.some((call) => call[0] === '[live-scoring] 規則拒絕')).toBe(false);
+  });
+
+  it('T1b 舊快照持續 3 次（第 4 次才新）→ 仍 applied', async () => {
+    const log = new MemoryActionLog();
+    const goal = goalEntry('settle-t1b-op-00001');
+    await log.put(goal);
+    const match = baseMatch();
+    const events: ServerEvent[] = [];
+    const plans: BatchPlan[] = [];
+    const control: ServerControl = { uid: UID, sid: SID, takenAt: 1 };
+    let commitCount = 0;
+    let failed = false;
+    let postFailLoads = 0;
+    const port: ScoringPort = {
+      async commit(plan) {
+        plans.push(plan);
+        commitCount += 1;
+        if (commitCount === 1) {
+          match.rev = 1;
+          failed = true;
+          throw { code: 'permission-denied' };
+        }
+        applyPlanLocal(match, events, plan, 10);
+      },
+      async loadServer() {
+        if (failed) postFailLoads += 1;
+        const rev = failed && postFailLoads <= 3 ? 0 : match.rev;
+        return { match: snapshotOf({ ...match, rev }), control: { ...control }, pending: false };
+      },
+      async loadTimelineFrom() {
+        return { events: events.map((event) => ({ ...event })), pending: false };
+      },
+      knownEvents: () => events,
+      async takeover() {},
+    };
+    const sender = senderFor(log, port);
+    await sender.flush();
+    expect(plans.map((plan) => plan.seq)).toEqual([1, 2]);
+    expect(await log.get(goal.op)).toMatchObject({ state: 'applied', seq: 2 });
+  });
+
+  it('T2 真的規則拒絕 → 用完上限才標 rules，且不自動重試', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const log = new MemoryActionLog();
+    const goal = goalEntry('settle-t2-op-000001');
+    await log.put(goal);
+    const match = baseMatch();
+    const events: ServerEvent[] = [];
+    const plans: BatchPlan[] = [];
+    const control: ServerControl = { uid: UID, sid: SID, takenAt: 1 };
+    let failed = false;
+    let loadServerAfterFail = 0;
+    let timelineAfterFail = 0;
+    const port: ScoringPort = {
+      async commit(plan) {
+        plans.push(plan);
+        failed = true;
+        throw { code: 'permission-denied' };
+      },
+      async loadServer() {
+        if (failed) loadServerAfterFail += 1;
+        return { match: snapshotOf(match), control: { ...control }, pending: false };
+      },
+      async loadTimelineFrom() {
+        if (failed) timelineAfterFail += 1;
+        return { events: [], pending: false };
+      },
+      knownEvents: () => events,
+      async takeover() {},
+    };
+    const sender = senderFor(log, port);
+    await sender.flush();
+    expect(await log.get(goal.op)).toMatchObject({ state: 'rejected', rejectReason: 'rules' });
+    expect(plans).toHaveLength(1);
+    expect(loadServerAfterFail).toBe(1 + RULES_SETTLE_TRIES);
+    expect(timelineAfterFail).toBe(1);
+    expect(errorSpy.mock.calls.filter((call) => call[0] === '[live-scoring] 規則拒絕')).toHaveLength(1);
+  });
+
+  it('T3 被接手的拒絕先到、control 監聽晚到 → takenOver', async () => {
+    const log = new MemoryActionLog();
+    const goal = goalEntry('settle-t3-op-000001');
+    await log.put(goal);
+    const match = baseMatch();
+    const events: ServerEvent[] = [];
+    const self: ServerControl = { uid: UID, sid: SID, takenAt: 1 };
+    const other: ServerControl = { uid: 'other', sid: 'other-device-sid-00008', takenAt: 2 };
+    let failed = false;
+    let postFailLoads = 0;
+    const port: ScoringPort = {
+      async commit() {
+        failed = true;
+        throw { code: 'permission-denied' };
+      },
+      async loadServer() {
+        if (failed) postFailLoads += 1;
+        const control = failed && postFailLoads >= 2 ? other : self;
+        return { match: snapshotOf(match), control: { ...control }, pending: false };
+      },
+      async loadTimelineFrom() {
+        return { events: events.map((event) => ({ ...event })), pending: false };
+      },
+      knownEvents: () => events,
+      async takeover() {},
+    };
+    const sender = senderFor(log, port);
+    await sender.flush();
+    expect(await log.get(goal.op)).toMatchObject({ state: 'rejected', rejectReason: 'takenOver' });
+    expect(sender.needsTakeover).toBe(true);
+  });
+
+  it('T4 等待中卸載 → 不再寫日誌', async () => {
+    const log = new MemoryActionLog();
+    const goal = goalEntry('settle-t4-op-000001');
+    await log.put(goal);
+    const match = baseMatch();
+    const events: ServerEvent[] = [];
+    const control: ServerControl = { uid: UID, sid: SID, takenAt: 1 };
+    let sender: Sender | null = null;
+    let failed = false;
+    let postFailLoads = 0;
+    const port: ScoringPort = {
+      async commit() {
+        failed = true;
+        throw { code: 'permission-denied' };
+      },
+      async loadServer() {
+        if (failed) {
+          postFailLoads += 1;
+          if (postFailLoads === 1) sender?.stop();
+        }
+        return { match: snapshotOf(match), control: { ...control }, pending: false };
+      },
+      async loadTimelineFrom() {
+        return { events: events.map((event) => ({ ...event })), pending: false };
+      },
+      knownEvents: () => events,
+      async takeover() {},
+    };
+    sender = senderFor(log, port);
+    await sender.flush();
+    const row = await log.get(goal.op);
+    expect(row?.state).toBe('sending');
+    expect(row?.rejectReason).toBeUndefined();
+  });
+
+  it('T5 等待中重讀失敗 → queued、維持 sending', async () => {
+    const log = new MemoryActionLog();
+    const goal = goalEntry('settle-t5-op-000001');
+    await log.put(goal);
+    const match = baseMatch();
+    const events: ServerEvent[] = [];
+    const control: ServerControl = { uid: UID, sid: SID, takenAt: 1 };
+    let failed = false;
+    let postFailLoads = 0;
+    const port: ScoringPort = {
+      async commit() {
+        failed = true;
+        throw { code: 'permission-denied' };
+      },
+      async loadServer() {
+        if (failed) {
+          postFailLoads += 1;
+          if (postFailLoads === 2) throw { code: 'unavailable' };
+        }
+        return { match: snapshotOf(match), control: { ...control }, pending: false };
+      },
+      async loadTimelineFrom() {
+        return { events: events.map((event) => ({ ...event })), pending: false };
+      },
+      knownEvents: () => events,
+      async takeover() {},
+    };
+    const sender = senderFor(log, port);
+    await sender.flush();
+    const row = await log.get(goal.op);
+    expect(row?.state).toBe('sending');
+    expect(row?.rejectReason).toBeUndefined();
+  });
+
+  it('T6 第一次判成 locked 時 commit 後只讀一次伺服器，不進等待', async () => {
+    const log = new MemoryActionLog();
+    const goal = goalEntry('settle-t6-op-000001');
+    await log.put(goal);
+    const match = baseMatch({ status: 'finished' });
+    const events: ServerEvent[] = [];
+    const control: ServerControl = { uid: UID, sid: SID, takenAt: 1 };
+    let failed = false;
+    let postFailLoads = 0;
+    const port: ScoringPort = {
+      async commit() {
+        failed = true;
+        throw { code: 'permission-denied' };
+      },
+      async loadServer() {
+        if (failed) postFailLoads += 1;
+        return { match: snapshotOf(match), control: { ...control }, pending: false };
+      },
+      async loadTimelineFrom() {
+        return { events: events.map((event) => ({ ...event })), pending: false };
+      },
+      knownEvents: () => events,
+      async takeover() {},
+    };
+    const sender = senderFor(log, port);
+    await sender.flush();
+    expect(await log.get(goal.op)).toMatchObject({ state: 'rejected', rejectReason: 'locked' });
+    expect(postFailLoads).toBe(1);
+  });
+
+  it('T7 沒變時 timeline 讀取次數不增加，有變那圈才讀', async () => {
+    const log = new MemoryActionLog();
+    const goal = goalEntry('settle-t7-op-000001');
+    await log.put(goal);
+    const match = baseMatch();
+    const events: ServerEvent[] = [];
+    const self: ServerControl = { uid: UID, sid: SID, takenAt: 1 };
+    const other: ServerControl = { uid: 'other', sid: 'other-device-sid-00009', takenAt: 2 };
+    let failed = false;
+    let postFailLoads = 0;
+    let timelineAfterFail = 0;
+    const port: ScoringPort = {
+      async commit() {
+        failed = true;
+        throw { code: 'permission-denied' };
+      },
+      async loadServer() {
+        if (failed) postFailLoads += 1;
+        const control = failed && postFailLoads >= 4 ? other : self;
+        return { match: snapshotOf(match), control: { ...control }, pending: false };
+      },
+      async loadTimelineFrom() {
+        if (failed) timelineAfterFail += 1;
+        return { events: events.map((event) => ({ ...event })), pending: false };
+      },
+      knownEvents: () => events,
+      async takeover() {},
+    };
+    const sender = senderFor(log, port);
+    await sender.flush();
+    expect(await log.get(goal.op)).toMatchObject({ state: 'rejected', rejectReason: 'takenOver' });
+    expect(postFailLoads).toBe(4);
+    expect(timelineAfterFail).toBe(2);
+  });
+
+  function rulesPort(opts: {
+    match: ServerMatch;
+    onLoad?: (postFailLoads: number) => Promise<void> | void;
+    matchAt?: (postFailLoads: number) => ServerMatch;
+  }): { port: ScoringPort; loads: () => number; plans: BatchPlan[] } {
+    const control: ServerControl = { uid: UID, sid: SID, takenAt: 1 };
+    const plans: BatchPlan[] = [];
+    let failed = false;
+    let postFailLoads = 0;
+    const port: ScoringPort = {
+      async commit(plan) {
+        plans.push(plan);
+        failed = true;
+        throw { code: 'permission-denied' };
+      },
+      async loadServer() {
+        if (failed) {
+          postFailLoads += 1;
+          await opts.onLoad?.(postFailLoads);
+        }
+        const m = failed && opts.matchAt ? opts.matchAt(postFailLoads) : opts.match;
+        return { match: snapshotOf(m), control: { ...control }, pending: false };
+      },
+      async loadTimelineFrom() {
+        return { events: [], pending: false };
+      },
+      knownEvents: () => [],
+      async takeover() {},
+    };
+    return { port, loads: () => postFailLoads, plans };
+  }
+
+  it('T8 等待中日誌被標 discarded → 離開迴圈、不再重讀、不覆寫', async () => {
+    const log = new MemoryActionLog();
+    const goal = goalEntry('settle-t8-op-000001');
+    await log.put(goal);
+    const { port, loads, plans } = rulesPort({
+      match: baseMatch(),
+      onLoad: async (n) => {
+        if (n === 1) await log.patch(goal.op, { state: 'discarded', rejectReason: 'reset' });
+      },
+    });
+    const sender = senderFor(log, port);
+    await sender.flush();
+    expect(await log.get(goal.op)).toMatchObject({ state: 'discarded', rejectReason: 'reset' });
+    expect(loads()).toBe(1);
+    expect(plans).toHaveLength(1);
+  });
+
+  it('T9 等待中場次被重置（resetRev 變大）→ decideRetry 回 discard，標 discarded', async () => {
+    const log = new MemoryActionLog();
+    const goal = goalEntry('settle-t9-op-000001');
+    await log.put(goal);
+    const { port, loads, plans } = rulesPort({
+      match: baseMatch(),
+      matchAt: (n) => (n >= 2 ? baseMatch({ rev: 1, resetRev: 1 }) : baseMatch()),
+    });
+    const sender = senderFor(log, port);
+    await sender.flush();
+    expect(await log.get(goal.op)).toMatchObject({ state: 'discarded', rejectReason: 'reset' });
+    expect(loads()).toBe(2);
+    expect(plans).toHaveLength(1);
+  });
+
+  it('T10 最後一圈重讀時卸載 → 回 stop，不寫成 rules（P3-1）', async () => {
+    const log = new MemoryActionLog();
+    const goal = goalEntry('settle-t10-op-00001');
+    await log.put(goal);
+    let sender: Sender | null = null;
+    const { port, loads } = rulesPort({
+      match: baseMatch(),
+      onLoad: (n) => {
+        if (n === 1 + RULES_SETTLE_TRIES) sender?.stop();
+      },
+    });
+    sender = senderFor(log, port);
+    await sender.flush();
+    expect(loads()).toBe(1 + RULES_SETTLE_TRIES);
+    const row = await log.get(goal.op);
+    expect(row?.state).toBe('sending');
+    expect(row?.rejectReason).toBeUndefined();
   });
 });

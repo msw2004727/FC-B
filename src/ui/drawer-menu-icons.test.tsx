@@ -6,12 +6,12 @@ import { DRAWER_MENU_ICON_KEYS, DrawerMenuIcon, drawerMenuIconKey } from './draw
 afterEach(() => cleanup());
 
 describe('抽屜選單圖示', () => {
-  it('每個非標題入口都有專屬圖示，鍵集合剛好 17 個', () => {
+  it('每個非標題入口都有專屬圖示，鍵集合剛好 18 個（11-30 加賽事管理）', () => {
     const keys = DRAWER_MENUS
       .filter((entry) => !entry.divider && !entry.sectionLabel)
       .map((entry) => drawerMenuIconKey(entry));
-    expect(keys).toHaveLength(17);
-    expect(new Set(keys).size).toBe(17);
+    expect(keys).toHaveLength(18);
+    expect(new Set(keys).size).toBe(18);
     expect([...DRAWER_MENU_ICON_KEYS].sort()).toEqual([...keys].sort());
     for (const key of keys) expect(key.length).toBeGreaterThan(0);
   });

@@ -105,6 +105,13 @@ describe('登入旗標的寫入與清除（fcb:signed-in）', () => {
     expect(localStorage.getItem('fcb:cp-inapp-seen:v1')).toBe('1');
   });
 
+  it('帳號被動失效 → 抽屜賽事管理入口線索一起清（第 6 項審查 P3-4）', () => {
+    emitState(user('U1'));
+    localStorage.setItem('fcb:cpManage:U1', '1');
+    emitState(null);
+    expect(localStorage.getItem('fcb:cpManage:U1')).toBeNull();
+  });
+
   it('登入者的狀態事件不清站內賽事清單快照', () => {
     localStorage.setItem('fcb:cp-list:v1', '{"v":1,"owner":"uid:U1"}');
     emitState(user('U1'));

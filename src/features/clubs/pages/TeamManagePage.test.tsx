@@ -278,6 +278,24 @@ describe('管理員專屬（K2）', () => {
     expect(toast.show).toHaveBeenCalledWith({ message: '已置頂俱樂部' });
   });
 
+  it('置頂送出中：只有那列置頂鈕轉圈，同列其他鈕停用不轉；別列不受影響', async () => {
+    let release: () => void = () => undefined;
+    sdk.updateDoc.mockImplementationOnce(() => new Promise<undefined>((resolve) => { release = () => resolve(undefined); }));
+    const { container } = await renderLoaded(ADMIN, 'U-admin');
+    const pin = within(card(container, 'tm_a')).getByRole('button', { name: '置頂' }) as HTMLButtonElement;
+    fireEvent.click(pin);
+    await waitFor(() => expect(pin.getAttribute('aria-busy')).toBe('true'));
+    expect(pin.disabled).toBe(true);
+    expect(pin.querySelector('.busy-spinner--current')).not.toBeNull();
+    const toggle = within(card(container, 'tm_a')).getByRole('button', { name: '下架' }) as HTMLButtonElement;
+    expect(toggle.disabled).toBe(true);
+    expect(toggle.querySelector('.busy-spinner')).toBeNull();
+    expect((within(card(container, 'tm_c')).getByRole('button', { name: '置頂' }) as HTMLButtonElement).disabled).toBe(false);
+    await waitFor(() => expect(sdk.updateDoc).toHaveBeenCalledTimes(1));
+    await act(async () => { release(); });
+    await waitFor(() => expect(within(card(container, 'tm_a')).getByRole('button', { name: '已置頂' }).getAttribute('aria-busy')).toBeNull());
+  });
+
   it('下架失敗：畫面回滾並提示', async () => {
     sdk.updateDoc.mockRejectedValueOnce(new Error('permission-denied'));
     vi.spyOn(console, 'error').mockImplementation(() => {});

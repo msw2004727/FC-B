@@ -103,4 +103,59 @@ describe('dangerConfirm 危險確認框小函式', () => {
     await expect(pending).resolves.toBe(true);
     expect(marked()).toBe(false);
   });
+
+  it('開著時 Tab／Shift+Tab 只在確認框按鈕間循環', async () => {
+    const pending = dangerConfirm('焦點循環', { danger: true });
+    await screen.findByText('焦點循環');
+    const cancel = screen.getByRole('button', { name: '取消' });
+    const ok = screen.getByRole('button', { name: '確定' });
+    await waitFor(() => expect(document.activeElement).toBe(cancel));
+    fireEvent.keyDown(document.activeElement!, { key: 'Tab' });
+    expect(document.activeElement).toBe(ok);
+    fireEvent.keyDown(document.activeElement!, { key: 'Tab' });
+    expect(document.activeElement).toBe(cancel);
+    fireEvent.keyDown(document.activeElement!, { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(ok);
+    fireEvent.click(cancel);
+    await expect(pending).resolves.toBe(false);
+  });
+
+  it('關掉後焦點回到打開前的元素', async () => {
+    const opener = document.createElement('button');
+    opener.textContent = '打開者';
+    document.body.appendChild(opener);
+    try {
+      opener.focus();
+      expect(document.activeElement).toBe(opener);
+      const pending = dangerConfirm('焦點還原', { danger: true });
+      await screen.findByText('焦點還原');
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: '取消' })));
+      fireEvent.click(screen.getByRole('button', { name: '取消' }));
+      await expect(pending).resolves.toBe(false);
+      expect(document.activeElement).toBe(opener);
+    } finally {
+      opener.remove();
+    }
+  });
+
+  it('排隊中的下一個確認框已畫出時，關掉前一個不把焦點搶回打開前的元素', async () => {
+    const opener = document.createElement('button');
+    opener.textContent = '打開者';
+    document.body.appendChild(opener);
+    try {
+      opener.focus();
+      const first = dangerConfirm('第一個', { danger: true });
+      const second = dangerConfirm('第二個', { danger: true });
+      await screen.findByText('第一個');
+      fireEvent.click(screen.getByRole('button', { name: '取消' }));
+      await expect(first).resolves.toBe(false);
+      await screen.findByText('第二個');
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: '取消' })));
+      expect(document.activeElement).not.toBe(opener);
+      fireEvent.click(screen.getByRole('button', { name: '取消' }));
+      await expect(second).resolves.toBe(false);
+    } finally {
+      opener.remove();
+    }
+  });
 });

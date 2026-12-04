@@ -5,6 +5,7 @@ import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Button } from '@/ui/Button';
 import { Textarea } from '@/ui/Textarea';
+import { BusySpinner } from '@/ui/BusySpinner';
 import { clipCodePoints } from '../format';
 import {
   HOST_NOTICE_MAX,
@@ -17,6 +18,7 @@ import type { CompetitionNotice } from '../data/types';
 import type { CompetitionsT } from '../i18n';
 import { CpCard, TrashIcon } from './shell';
 import { StatusTag } from './status-tag';
+import { MegaphoneIcon } from './host-icons';
 
 const NOTICE_TOGGLE_ID = 'cp-notice-toggle';
 const NOTICE_COMPOSE_ID = 'cp-notice-compose';
@@ -31,6 +33,7 @@ export function PublicBoard({
   notices,
   hostOps,
   busy,
+  deletingId = null,
   onPost,
   onDelete,
 }: {
@@ -38,6 +41,8 @@ export function PublicBoard({
   notices: readonly CompetitionNotice[];
   hostOps: boolean;
   busy: boolean;
+  /** 正在刪除的公告（確認後才有值）：只讓那則的垃圾桶轉圈。 */
+  deletingId?: string | null;
   onPost: (text: string) => Promise<boolean>;
   onDelete: (noticeId: string) => Promise<void>;
 }): JSX.Element {
@@ -46,6 +51,8 @@ export function PublicBoard({
   const [composing, setComposing] = useState(false);
   const focusAfter = useRef<'field' | 'toggle' | null>(null);
   const [showAll, setShowAll] = useState(false);
+  // 發布公告送出中：只讓發布鈕轉圈（busy 與刪除共用，只負責停用）
+  const [posting, setPosting] = useState(false);
   const ordered = noticesNewestFirst(notices);
   const visible = showAll ? ordered : ordered.slice(0, NOTICE_PREVIEW_COUNT);
   const more = ordered.length > NOTICE_PREVIEW_COUNT && !showAll;
@@ -65,7 +72,13 @@ export function PublicBoard({
   }
 
   async function publish(): Promise<void> {
-    const ok = await onPost(draft);
+    setPosting(true);
+    let ok = false;
+    try {
+      ok = await onPost(draft);
+    } finally {
+      setPosting(false);
+    }
     if (ok) {
       setDraft('');
       setCompose(false);
@@ -78,7 +91,7 @@ export function PublicBoard({
         <CpCard>
           {/* 卡片標題列（新外觀卡 1b-5）：左標題、右邊這張卡自己的動作「發布公告」小鈕 */}
           <div class="d2-cardhead">
-            <h2 class="cpm-h">{ct('announce')}</h2>
+            <h2 class="cpm-h d2-hicon"><MegaphoneIcon />{ct('announce')}</h2>
             {hostOps && !composing ? (
               <Button
                 id={NOTICE_TOGGLE_ID}
@@ -112,9 +125,10 @@ export function PublicBoard({
                         class="cps-iconbtn cps-iconbtn--flat"
                         aria-label={ct('noticeDelete')}
                         disabled={busy}
+                        aria-busy={deletingId === notice.id ? 'true' : undefined}
                         onClick={() => { void onDelete(notice.id); }}
                       >
-                        <TrashIcon />
+                        {deletingId === notice.id ? <BusySpinner tone="current" /> : <TrashIcon />}
                       </button>
                     ) : null}
                   </div>
@@ -145,6 +159,7 @@ export function PublicBoard({
                   <Button
                     variant="primary"
                     disabled={busy || posted >= HOST_NOTICE_MAX || draft.trim() === ''}
+                    loading={posting}
                     onClick={() => { void publish(); }}
                   >
                     {ct('publishNotice')}

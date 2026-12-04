@@ -342,6 +342,36 @@ describe('詳情頁即時', () => {
     await waitFor(() => expect(window.location.pathname).toBe('/competitions/cup/matches/mt_open/live'));
     window.history.pushState(null, '', previous || '/');
   });
+
+  it('籤位模型 S1：待定場次照常列出，兩邊寫「待定」、不畫隊徽，時間場地照常；積分分頁寫「抽籤後產生」', async () => {
+    const view = draw(liveEnv({
+      schedule: {
+        summary: [
+          summary({ id: 'mt_now', k: LIVE_NOW, st: 'live', s: [1, 0] }),
+          summary({
+            id: 'mt_slot',
+            k: taipeiMs(2027, 1, 9, 15, 0),
+            st: 'scheduled',
+            h: { id: '', n: '', sl: 3 },
+            a: { id: '', n: '', sl: 5 },
+          }),
+        ],
+        standings: [],
+      },
+      audience: quietPorts(),
+    }), CompetitionDetailPage);
+    await screen.findByText('即時');
+    const row = [...view.container.querySelectorAll('.cp3-m')].find((node) => node.textContent?.includes('15:00'));
+    if (!row) throw new Error('找不到待定列');
+    expect([...row.querySelectorAll('.cp3-tn em')].map((node) => node.textContent)).toEqual(['待定', '待定']);
+    expect(row.querySelector('.cp3-crest')).toBeNull();
+    // 沒有隊徽時留同寬空位，隊名和上下列對齊（顧問 §3.1129）
+    expect([...row.querySelectorAll('.cp3-tn > span[aria-hidden="true"]')].map((node) => (node as HTMLElement).style.width)).toEqual(['24px', '24px']);
+    expect(row.querySelector('.cp3-m__court')?.textContent).toBe('1號場');
+    expect(row.textContent ?? '').not.toContain('籤位');
+    fireEvent.click(screen.getByRole('tab', { name: '積分' }));
+    expect(await screen.findByText('抽籤後產生')).toBeTruthy();
+  });
 });
 
 describe('射手榜分頁', () => {
@@ -440,7 +470,8 @@ describe('射手榜分頁', () => {
     expect(screen.queryByText('mt_secret')).toBeNull();
   });
 
-  it('已結束另有射手榜按鈕，賽程折疊還在，再按再讀', async () => {
+  // 站長 11-30 回報第 8 項（顧問 §3.995）：原本「再按再讀」（第二下重讀、收不起來）改成第二下收起、第三下再展開並重讀。
+  it('已結束另有射手榜按鈕，賽程折疊還在，再按收起、第三下再展開重讀', async () => {
     const calls: string[] = [];
     draw(liveEnv({
       now: DONE_NOW,
@@ -459,7 +490,11 @@ describe('射手榜分頁', () => {
     await waitFor(() => expect(calls).toEqual(['dv_adult']));
     expect(await screen.findByText('還沒有已確認的比賽紀錄')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '射手榜' }));
+    await waitFor(() => expect(screen.queryByText('還沒有已確認的比賽紀錄')).toBeNull());
+    expect(calls).toEqual(['dv_adult']);
+    fireEvent.click(screen.getByRole('button', { name: '射手榜' }));
     await waitFor(() => expect(calls).toEqual(['dv_adult', 'dv_adult']));
+    expect(await screen.findByText('還沒有已確認的比賽紀錄')).toBeTruthy();
     expect(screen.getByRole('button', { name: '賽程' })).toBeTruthy();
   });
 });
@@ -609,6 +644,35 @@ describe('單場頁', () => {
     expect(await screen.findByRole('heading', { level: 1, name: '比賽' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '返回' }));
     await waitFor(() => expect(window.location.pathname).toBe('/competitions/cup'));
+  });
+
+  it('籤位模型 S1：待定場次顯示「對戰待抽籤」卡（時間、場地，兩邊寫「待定」），不放比分盤、不放比賽紀錄', async () => {
+    drawMatch(liveEnv({
+      audience: quietPorts({
+        watchMatch: (_input, onMatch) => {
+          onMatch({
+            kind: 'ok',
+            match: audienceMatch({
+              status: 'scheduled',
+              rev: 0,
+              resetRev: 0,
+              score: { home: 0, away: 0 },
+              kickoffAt: taipeiMs(2027, 1, 16, 14, 30),
+              home: { teamId: null, name: '', logo: null, slot: 3 },
+              away: { teamId: null, name: '', logo: null, slot: 5 },
+            }),
+          });
+          return () => {};
+        },
+      }),
+    }));
+    expect(await screen.findByText('對戰待抽籤')).toBeTruthy();
+    expect(document.querySelector('.d2-sb')).toBeNull();
+    expect([...document.querySelectorAll('.cp-lvo__name')].map((node) => node.textContent)).toEqual(['待定', '待定']);
+    expect(document.querySelector('.cp-lvo .cp3-crest')).toBeNull();
+    expect(document.querySelector('.cp-lvo__venue')?.textContent).toBe('一號場');
+    expect(screen.getByText('1/16 14:30')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '比賽紀錄' })).toBeNull();
   });
 
   it('新外觀卡 3-5：已取消不放板、不顯示 0:0，有「已取消」與原因；改期帶日期', async () => {

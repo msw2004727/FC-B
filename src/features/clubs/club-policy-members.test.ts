@@ -104,9 +104,9 @@ describe('成員權限共同守衛', () => {
 });
 
 describe('成員管理與備註編輯', () => {
+  // 測試同步更新（站長 2026-12-02）：備註編輯改跟編輯模式同一批身分（canEnterMemberEditMode），另列於下方；成員管理守衛不變。
   for (const [label, policy] of [
     ['成員管理', canManageMembers],
-    ['備註編輯', canEditMemberNote],
   ] as const) {
     it(`${label}允許球經、領隊與教練`, () => {
       for (const uid of ['U-cap', 'U-lead', 'U-coach']) {
@@ -137,6 +137,16 @@ describe('成員管理與備註編輯', () => {
       expect(policy(sameNameViewer, makeTeam())).toBe(false);
     });
   }
+
+  it('備註編輯（站長 2026-12-02 放寬）：經理、領隊、教練、建立者、擁有者、舊 leaderUid、全站管理可；一般成員與同名陌生人不可', () => {
+    for (const uid of ['U-cap', 'U-lead', 'U-coach', 'U-creator', 'U-owner', 'U-legacy']) {
+      expect(canEditMemberNote(makeViewer(uid), makeTeam())).toBe(true);
+    }
+    expect(canEditMemberNote(makeViewer('U-admin', { perms: new Set(['team.manage_all']) }), makeTeam())).toBe(true);
+    expect(canEditMemberNote(makeViewer('U-mem', { teamIds: new Set(['T-club']) }), makeTeam())).toBe(false);
+    const sameNameViewer = { ...makeViewer('U-other'), displayName: 'Alice' };
+    expect(canEditMemberNote(sameNameViewer, makeTeam())).toBe(false);
+  });
 });
 
 describe('角色與設定編輯權限', () => {
@@ -185,17 +195,15 @@ describe('私人備註檢視', () => {
     }))).toBe(true);
   });
 
-  it('拒絕一般成員、legacy 領隊、僅全域管理者及同名陌生人', () => {
+  // 測試同步更新（站長 2026-12-02）：能編輯備註的人（含舊 leaderUid、全站管理）也看得到備註。
+  it('拒絕一般成員及同名陌生人；舊 leaderUid 與全站管理可看', () => {
     expect(canViewMemberNote(makeViewer('U-mem', {
       teamIds: new Set(['T-club']),
     }), makeTeam())).toBe(false);
-    expect(canViewMemberNote(makeViewer('U-legacy'), makeTeam())).toBe(false);
-    expect(canViewMemberNote(makeViewer('U-legacy'), makeTeam({
-      leaderUids: undefined,
-    }))).toBe(false);
+    expect(canViewMemberNote(makeViewer('U-legacy'), makeTeam())).toBe(true);
     expect(canViewMemberNote(makeViewer('U-admin', {
       perms: new Set(['team.manage_all']),
-    }), makeTeam())).toBe(false);
+    }), makeTeam())).toBe(true);
     const viewer = { ...makeViewer('U-other'), displayName: 'Alice' };
     expect(canViewMemberNote(viewer, makeTeam())).toBe(false);
   });

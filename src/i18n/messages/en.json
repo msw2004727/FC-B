@@ -148,6 +148,15 @@
     "tabs": { "loading": "Loading" },
     "modal": { "close": "Close", "loading": "Loading" },
     "bottomSheet": { "close": "Close", "loading": "Loading" },
+    "shortcut": {
+      "drawer": "Add to Home",
+      "card": "Add ToosterX\nto Home screen",
+      "add": "Add",
+      "close": "Close",
+      "tile": "Shortcut",
+      "name": "Add Shortcut to Home screen",
+      "failed": "Couldn't add to Home screen. Try again later."
+    },
     "toast": {
       "close": "Dismiss notification",
       "region": "Notifications",

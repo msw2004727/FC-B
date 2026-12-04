@@ -2,6 +2,7 @@ import './switch.css';
 import { useId } from 'preact/hooks';
 import { Text } from '@/ui/Text';
 import { useT } from '@/i18n/i18n';
+import { BusySpinner } from './BusySpinner';
 
 export interface SwitchProps {
   id?: string;
@@ -58,13 +59,16 @@ export function Switch({
         <span id={`${controlId}-label`} class="ui-switch__label"><Text>{label}</Text></span>
         <span class="ui-switch__track" aria-hidden="true">
           <span class="ui-switch__thumb">
-            {/* Icon 未提供 check/close；使用局部 inline SVG。 */}
+            {/* 送出中：圓鈕內的勾／叉換成文字色小轉圈（同按鈕送出中樣式） */}
+            {loading ? <BusySpinner tone="current" /> : (
+            /* Icon 未提供 check/close；使用局部 inline SVG。 */
             <svg width="16" height="16" viewBox="0 0 24 24"
               fill="none" stroke="currentColor" stroke-width="2"
               stroke-linecap="round" stroke-linejoin="round"
               aria-hidden="true" focusable="false">
               <path d={checked ? 'm5 12 4 4L19 6' : 'm7 7 10 10M17 7 7 17'} />
             </svg>
+            )}
           </span>
         </span>
         <span class="ui-switch__state" aria-hidden="true">
@@ -72,7 +76,7 @@ export function Switch({
         </span>
       </button>
       {name && checked && !blocked && <input type="hidden" name={name} value={value} />}
-      {loading && <div id={`${controlId}-loading`} role="status"><Text>{t('ui.switch.loading')}</Text></div>}
+      {loading && <div id={`${controlId}-loading`} role="status" class="ui-switch__status"><Text>{t('ui.switch.loading')}</Text></div>}
     </div>
   );
 }

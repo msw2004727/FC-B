@@ -53,9 +53,10 @@ export const CE_INFO: Readonly<Record<CeInfoKey, { title: string; body: string }
     title: "活動時間",
     body: "選擇日期與開始 / 結束時間。<p style=\"margin:.4rem 0 0\">選擇<b>多個日期</b>可一次建立多場活動（批次建立），每場獨立管理報名與出席。</p>",
   },
+  // 站長 11-30：拿掉最後一句「若要讓用戶在正式開放前提前報名，請到『進階功能』開啟早鳥報名。」（早鳥已鎖定不能打開）。
   regOpen: {
     title: "開放報名時間",
-    body: "開關預設關閉，代表活動建立後立即開放報名。<p style=\"margin:.3rem 0 0\"><b>開啟後</b>：需填寫完整的開放日期與時間，時間未到前顯示「即將開放」。</p><p style=\"margin:.3rem 0 0;color:var(--text-muted);font-size:.8rem\">多日期模式下可設「活動開始前 N 天 N 時」，系統會自動為每場計算各自的開放時間。若要讓用戶在正式開放前提前報名，請到「進階功能」開啟早鳥報名。</p>",
+    body: "開關預設關閉，代表活動建立後立即開放報名。<p style=\"margin:.3rem 0 0\"><b>開啟後</b>：需填寫完整的開放日期與時間，時間未到前顯示「即將開放」。</p><p style=\"margin:.3rem 0 0;color:var(--text-muted);font-size:.8rem\">多日期模式下可設「活動開始前 N 天 N 時」，系統會自動為每場計算各自的開放時間。</p>",
   },
   fee: {
     title: "費用",

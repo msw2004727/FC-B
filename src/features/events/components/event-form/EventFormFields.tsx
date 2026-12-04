@@ -26,11 +26,16 @@ import type { CoverUploadView, DelegatePickerView, LocationControlView } from '.
 import type { CeInfoKey } from './ce-info';
 import { CeInfoDialog } from './CeInfoDialog';
 import { IntensityIcon } from './IntensityIcon';
+import { EventTypeIcon } from './EventTypeIcon';
+import { PAY_ICON_MAIN, PAY_METHODS } from './pay-teaser-icons';
+import { useEventFormT } from './form-i18n';
 import { VISIBLE_ACTIVITY_CATEGORIES, type IntensityChoice } from '../../data/activity-categories';
 import './intensity-field.css';
+import './event-form-layout.css';
 import { EventFormAddons, type EventFormAddonsProps } from './EventFormAddons';
 import type { EventTemplatesView } from './use-event-templates';
 import type { MultiDateView } from './use-multi-date';
+import { EventDatePickerSheet, localTodayIso } from './EventDatePickerSheet';
 
 /** 預覽 ① 的選項順序：預設 2 小時排第一，「不設定」第二。 */
 const LATE_CANCEL_OPTION_ORDER = [2, 0, 3, 6, 12, 24, 48] as const;
@@ -44,11 +49,20 @@ export interface EventFormFieldsProps {
   cover: CoverUploadView;
   location: LocationControlView;
   delegates: DelegatePickerView;
-  addons?: Omit<EventFormAddonsProps, 'onInfo'>;
+  /** 站長 11-30：開放報名時間、年齡限制改放進階功能卡，所以進階功能區一定要有。 */
+  addons: Omit<EventFormAddonsProps, 'onInfo' | 'regOpenRow' | 'ageRow' | 'setCount'>;
   multiDate?: MultiDateView;
   templates?: EventTemplatesView;
-  /** 照 A event-create-multidate.js：#ce-date 的 focus／change／blur picker session（建立模式才累積多日期）。 */
-  dateInputHandlers?: { onFocus(): void; onChange(value: string): void; onBlur(): void };
+  /** 日期面板按 ✓ 套用（建立模式：整組日期，1 天＝單日、2 天以上＝多日期）。未給時（編輯）直接寫 dateVal。 */
+  onApplyDates?(dates: readonly string[]): void;
+}
+
+/** YYYY-MM-DD → M/D（多日期膠囊與日期欄共用）。 */
+function shortDateLabel(date: string): string {
+  const parts = date.split('-');
+  return parts.length === 3
+    ? `${Number.parseInt(parts[1] ?? '', 10)}/${Number.parseInt(parts[2] ?? '', 10)}`
+    : date;
 }
 
 /** A `_userTag(name, role)` 的 role class 只認內建角色；未知值退回 user（避免渲染錯誤角色樣式）。 */
@@ -119,15 +133,26 @@ const SMALL_CHECK_STYLE: JSX.CSSProperties = {
 export function EventFormFields(props: EventFormFieldsProps): JSX.Element {
   const { state, onPatch, titleLimit, canToggleRegion, cover, location, delegates } = props;
   const lt = useLegacyT();
+  const ft = useEventFormT();
 
   const [activeInfoKey, setActiveInfoKey] = useState<CeInfoKey | null>(null);
   const [cityShakeCount, setCityShakeCount] = useState(0);
+  // 站長 11-30 案 B：縣市收成一列「已選 N 個縣市」，點了才展開。
+  const [citiesOpen, setCitiesOpen] = useState(false);
+  const [payOpen, setPayOpen] = useState(false);
+  const [payInfoOpen, setPayInfoOpen] = useState(false);
+  const [datePickerOpen, setDatePickerOpen] = useState(false);
+  // 站長 11-30：案 B 但每個必填欄位旁的紅色「*必填」小字保留。
+  const reqMark = (text: string): JSX.Element => <>{' '}<span class="required">{text}</span></>;
 
   const citiesRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const handleCloseInfo = useCallback(() => {
     setActiveInfoKey(null);
+  }, []);
+  const handleClosePayInfo = useCallback(() => {
+    setPayInfoOpen(false);
   }, []);
 
   // 照 A bindRegionToggle：非管理員不顯示 toggle，地區一律視為開啟。
@@ -186,13 +211,14 @@ export function EventFormFields(props: EventFormFieldsProps): JSX.Element {
   // 照 A _updateCreateTimeSummary（單日期模式）。
   const dateLabel = state.dateVal ? state.dateVal.replace(/-/g, '/') : '';
   const datePrefix = dateLabel ? `${dateLabel} ` : '';
-  const timeSummaryText = state.startTime && state.endTime
-    ? lt(
-      '已選時間：{prefix}{start} ～ {end}',
-      '已選時間：{prefix}{start} ～ {end}',
-      { prefix: datePrefix, start: state.startTime, end: state.endTime },
-    )
-    : lt('已選時間：請選擇開始與結束時間（24 小時制）');
+  // 站長 12-01：日期、開始、結束都選好才顯示「已選時間」條（多日期模式 dateVal 為空，改看已加入的日期）。
+  const timeComplete = Boolean(state.startTime && state.endTime
+    && (state.dateVal || (props.mode === 'create' && props.multiDate?.isMultiDate === true)));
+  const timeSummaryText = lt(
+    '已選時間：{prefix}{start} ～ {end}',
+    '已選時間：{prefix}{start} ～ {end}',
+    { prefix: datePrefix, start: state.startTime, end: state.endTime },
+  );
 
   let regOpenSummaryText: string;
   if (!state.regOpenEnabled) {
@@ -220,12 +246,14 @@ export function EventFormFields(props: EventFormFieldsProps): JSX.Element {
   }
 
   const isMultiDate = props.mode === 'create' && props.multiDate?.isMultiDate === true;
-  const regOpenHint = !state.regOpenEnabled
-    ? lt('關閉時建立後立即開放報名；開啟後可指定開放日期與時間。', '關閉時建立後立即開放報名；開啟後可指定開放日期與時間。')
-    : isMultiDate
-      ? lt('每場活動的報名開放時間將依此設定個別計算。', '每場活動的報名開放時間將依此設定個別計算。')
-      : lt('報名時間未到會顯示「即將開放」，到達時間後自動開放報名。', '報名時間未到會顯示「即將開放」，到達時間後自動開放報名。');
-
+  // 日期欄顯示：單日 2026/12/05；多日期 12/5、12/12、12/19（下方膠囊仍可逐一移除）。
+  const multiDates = props.mode === 'create' ? props.multiDate?.dates ?? [] : [];
+  const dateTriggerText = isMultiDate
+    ? multiDates.map(shortDateLabel).join('、')
+    : dateLabel;
+  const pickerInitial: readonly string[] = multiDates.length > 0
+    ? multiDates
+    : (state.dateVal ? [state.dateVal] : []);
   // 照 A _updateEventAgeLimitUI。
   const minAgeNum = parseMinAge(state.minAge);
   let ageLabelText: string;
@@ -277,8 +305,8 @@ export function EventFormFields(props: EventFormFieldsProps): JSX.Element {
     </button>
   );
 
-  return (
-    <div class="ce-form ce-form-v2">
+  const tplBlock = (
+    <>
       <div class="ce-row" id="ce-template-area">
         <div class="ce-label-row">
           <button
@@ -294,11 +322,7 @@ export function EventFormFields(props: EventFormFieldsProps): JSX.Element {
           style="display:flex;gap:.3rem;flex-wrap:wrap;align-items:center"
           aria-busy={props.templates?.loading ?? false}
         >
-          {(props.templates?.templates.length ?? 0) === 0 ? (
-            <span style="font-size:.75rem;color:var(--text-muted)">
-              {lt('尚無範本', '尚無範本')}
-            </span>
-          ) : props.templates?.templates.map((template) => (
+          {props.templates?.templates.map((template) => (
             <span
               key={template.id}
               style="display:inline-flex;align-items:center;gap:.2rem;padding:.2rem .5rem;border-radius:var(--radius-full);background:var(--accent-bg);border:1px solid var(--accent);font-size:.72rem;cursor:pointer;color:var(--accent);font-weight:600"
@@ -317,8 +341,14 @@ export function EventFormFields(props: EventFormFieldsProps): JSX.Element {
           ))}
         </div>
       </div>
+    </>
+  );
+
+  const coverBlock = (
+    <>
       {/* 封面圖片（A #ce-upload-area） */}
-      <div class="ce-row">
+      {/* 站長 11-30 案 B：封面縮成一列高（裁圖器會處理尺寸，不再顯示建議尺寸）。 */}
+      <div class="ce-row ce-cover-compact">
         <label>{lt('活動封面圖片')}</label>
         <div class="ce-upload" id="ce-upload-area">
           <input
@@ -350,19 +380,21 @@ export function EventFormFields(props: EventFormFieldsProps): JSX.Element {
               <>
                 <span class="ce-upload-icon">+</span>
                 <span class="ce-upload-text">{lt('點擊上傳圖片')}</span>
-                <span class="ce-upload-hint">{lt('建議尺寸 800 × 300 px｜JPG / PNG｜最大 2MB')}</span>
               </>
             )}
           </div>
         </div>
       </div>
+    </>
+  );
 
+  const titleBlock = (
+    <>
       {/* 活動名稱 */}
-      <div class="ce-row">
+      <div class="ce-row ce-req-title-row">
         <div class="ce-label-row">
           {renderInfoBtn('title')}
-          <label for="ce-title">{lt('活動名稱')}</label>{' '}
-          <span class="required">{lt('*必填')}</span>
+          <label for="ce-title">{lt('活動名稱')}</label>{reqMark(lt('*必填'))}
         </div>
         <input
           type="text"
@@ -373,60 +405,85 @@ export function EventFormFields(props: EventFormFieldsProps): JSX.Element {
           onInput={(e) => onPatch({ title: e.currentTarget.value })}
         />
       </div>
+    </>
+  );
 
-      {/* 活動類型 */}
-      <div class="ce-row">
+  const typeBlock = (
+    <>
+      {/* 活動類型（站長 11-30 第 4 項：改成與活動分類同款按鈕＋圖示；選項與送出值同原下拉，友誼只在舊資料出現） */}
+      <div class="ce-row" id="ce-type-row">
         <div class="ce-label-row">
           {renderInfoBtn('type')}
-          <label for="ce-type">{lt('活動類型')}</label>
+          <label id="ce-type-label">{lt('活動類型')}</label>
         </div>
-        <select
-          id="ce-type"
-          value={state.type}
-          onChange={(e) => onPatch({ type: e.currentTarget.value as EventType })}
+        <div
+          class={`ce-type-seg${state.type === 'friendly' ? ' ce-type-seg--4' : ''}`}
+          role="radiogroup"
+          aria-labelledby="ce-type-label"
         >
-          <option value="play">{lt('PLAY')}</option>
-          <option value="camp">{lt('教學')}</option>
-          <option value="watch">{lt('觀賽')}</option>
-          {state.type === 'friendly' && (
-            <option value={LEGACY_FRIENDLY_TYPE_OPTION.value}>{lt('友誼')}</option>
-          )}
-        </select>
-      </div>
-
-      {/* 活動分類（2026-11-16）：只在建立時可選，編輯不顯示也不送出（顧問 §3.183） */}
-      {props.mode === 'create' && (
-        <div class="ce-row" id="ce-intensity-row">
-          <div class="ce-label-row">
-            <label id="ce-intensity-label">{lt('活動分類', '活動分類')}</label>
-          </div>
-          <div class="ce-intensity-seg" role="radiogroup" aria-labelledby="ce-intensity-label">
-            {([{ key: '' as IntensityChoice, label: '一般' }, ...VISIBLE_ACTIVITY_CATEGORIES]).map((opt) => {
-              const checked = state.intensityLevel === opt.key;
-              return (
-                <button
-                  key={opt.key || 'normal'}
-                  type="button"
-                  role="radio"
-                  aria-checked={checked}
-                  class={`ce-intensity-opt ce-intensity-${opt.key || 'normal'}${checked ? ' active' : ''}`}
-                  onClick={() => onPatch({ intensityLevel: opt.key })}
-                >
-                  <IntensityIcon level={opt.key} />
-                  <span>{lt(opt.label, opt.label)}</span>
-                </button>
-              );
-            })}
-          </div>
+          {([
+            { value: 'play', label: 'PLAY' },
+            { value: 'camp', label: '教學' },
+            { value: 'watch', label: '觀賽' },
+            ...(state.type === 'friendly' ? [{ value: LEGACY_FRIENDLY_TYPE_OPTION.value, label: '友誼' }] : []),
+          ] as Array<{ value: EventType; label: string }>).map((opt) => {
+            const checked = state.type === opt.value;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                role="radio"
+                aria-checked={checked}
+                data-type={opt.value}
+                class={`ce-type-opt ce-type-${opt.value}${checked ? ' active' : ''}`}
+                onClick={() => onPatch({ type: opt.value })}
+              >
+                <EventTypeIcon type={opt.value} />
+                <span>{lt(opt.label)}</span>
+              </button>
+            );
+          })}
         </div>
-      )}
+      </div>
+    </>
+  );
 
+  const intensityBlock = (
+    <>
+      {/* 活動分類：建立與編輯都可選（站長 12-01 方案 B；取代 11-16 顧問 §3.183「只在建立時可選、編輯不顯示」，主辦選錯或被範本蓋掉時要能自己改回） */}
+      <div class="ce-row" id="ce-intensity-row">
+        <div class="ce-label-row">
+          <label id="ce-intensity-label">{lt('活動分類', '活動分類')}</label>
+        </div>
+        <div class="ce-intensity-seg" role="radiogroup" aria-labelledby="ce-intensity-label">
+          {([{ key: '' as IntensityChoice, label: '一般' }, ...VISIBLE_ACTIVITY_CATEGORIES]).map((opt) => {
+            const checked = state.intensityLevel === opt.key;
+            return (
+              <button
+                key={opt.key || 'normal'}
+                type="button"
+                role="radio"
+                aria-checked={checked}
+                class={`ce-intensity-opt ce-intensity-${opt.key || 'normal'}${checked ? ' active' : ''}`}
+                onClick={() => onPatch({ intensityLevel: opt.key })}
+              >
+                <IntensityIcon level={opt.key} />
+                <span>{lt(opt.label, opt.label)}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </>
+  );
+
+  const regionBlock = (
+    <>
       {/* 活動地區（A #ce-region-row） */}
-      <div class="ce-row" id="ce-region-row">
+      <div class="ce-row ce-req-wide" id="ce-region-row">
         <div class="ce-label-row">
           {renderInfoBtn('region')}
-          <label>{lt('活動地區')}</label>{' '}
-          <span class="required">{lt('*必填')}</span>
+          <label>{lt('活動地區')}</label>{reqMark(lt('*必填'))}
         </div>
         {canToggleRegion && (
           <div
@@ -477,7 +534,19 @@ export function EventFormFields(props: EventFormFieldsProps): JSX.Element {
               );
             })}
           </div>
-          {selectedRegionCities.length > 0 ? (
+          {selectedRegionCities.length > 0 && (
+            <button
+              type="button"
+              class="ce-cities-toggle"
+              aria-expanded={citiesOpen}
+              aria-controls="ce-region-cities"
+              onClick={() => setCitiesOpen((v) => !v)}
+            >
+              {ft('form.cities.selected', { n: state.cities.length })}
+              <span class={`ce-cities-chev${citiesOpen ? ' open' : ''}`} aria-hidden="true"></span>
+            </button>
+          )}
+          {selectedRegionCities.length > 0 && citiesOpen ? (
             <div
               id="ce-region-cities"
               ref={citiesRef}
@@ -513,13 +582,16 @@ export function EventFormFields(props: EventFormFieldsProps): JSX.Element {
           )}
         </div>
       </div>
+    </>
+  );
 
+  const locationBlock = (
+    <>
       {/* 地點 */}
       <div class="ce-row">
         <div class="ce-label-row">
           {renderInfoBtn('location')}
-          <label for="ce-location">{lt('地點')}</label>{' '}
-          <span class="required">{lt('*必填')}</span>
+          <label for="ce-location">{lt('地點')}</label>{reqMark(lt('*必填'))}
         </div>
         <input
           type="text"
@@ -528,7 +600,8 @@ export function EventFormFields(props: EventFormFieldsProps): JSX.Element {
           value={state.location}
           onInput={(e) => onPatch({ location: e.currentTarget.value })}
         />
-        <div class="event-location-control" data-prefix="ce">
+        {/* 站長 11-30 案 B：GPS 未開時座標列整列不顯示（開關在進階功能；只影響畫面，送出照舊）。 */}
+        {!(location.statusState === 'disabled' && !location.showClear) && <div class="event-location-control" data-prefix="ce">
           <div class="event-location-state-row">
             <span
               id="ce-location-status"
@@ -558,75 +631,97 @@ export function EventFormFields(props: EventFormFieldsProps): JSX.Element {
           >
             {lt('清除定位')}
           </button>
-        </div>
+        </div>}
       </div>
+    </>
+  );
 
+  const timeBlock = (
+    <>
       {/* 活動時間 */}
-      <div class="ce-row">
+      <div class="ce-row ce-req-wide">
         <div class="ce-label-row">
           {renderInfoBtn('time')}
-          <label>{lt('活動時間')}</label>{' '}
-          <span class="required">{lt('*必填')}</span>
+          <label>{lt('活動時間')}</label>{reqMark(lt('*必填'))}
+          {props.mode === 'create' && <span class="ce-date-multi-hint">{ft('form.time.multiHint')}</span>}
         </div>
         <div class="ce-time-row">
           <label class="ce-time-field ce-time-field-date">
             <span class="ce-time-field-label">{lt('活動日期')}</span>
-            <input
-              type="date"
-              id="ce-date"
-              class="ce-time-date"
-              placeholder={lt('選擇日期')}
-              value={state.dateVal}
-              onInput={(e) => onPatch({ dateVal: e.currentTarget.value })}
-              onChange={(e) => {
-                onPatch({ dateVal: e.currentTarget.value });
-                props.dateInputHandlers?.onChange(e.currentTarget.value);
-              }}
-              onFocus={() => props.dateInputHandlers?.onFocus()}
-              onBlur={() => props.dateInputHandlers?.onBlur()}
-            />
+            <span class="ce-time-box" data-empty={dateTriggerText ? undefined : 'true'}>
+              {/* 站長 12-01：原生日期欄一次只能選一天，改開自製面板（可複選，按 ✓ 才套用） */}
+              <button
+                type="button"
+                id="ce-date"
+                class="ce-time-date ce-date-trigger"
+                aria-haspopup="dialog"
+                aria-expanded={datePickerOpen}
+                aria-label={`${lt('活動日期')}：${dateTriggerText || ft('form.time.hint.date')}`}
+                onClick={() => setDatePickerOpen(true)}
+              >
+                <span class="ce-date-trigger-text">{dateTriggerText || ft('form.time.hint.date')}</span>
+                <svg class="ce-date-trigger-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3.5" y="5" width="17" height="15.5" rx="2.5" /><path d="M3.5 10h17M8 3v4M16 3v4" />
+                </svg>
+              </button>
+            </span>
           </label>
           <label class="ce-time-field ce-time-field-start">
             <span class="ce-time-field-label">{lt('開始時間')}</span>
-            <input
-              type="time"
-              id="ce-time-start"
-              class="ce-time-clock ce-time-start"
-              step={1800}
-              placeholder={lt('開始')}
-              value={state.startTime}
-              onInput={(e) => onPatch({ startTime: e.currentTarget.value })}
-              onChange={(e) => onPatch({ startTime: e.currentTarget.value })}
-            />
+            <span class="ce-time-box" data-empty={state.startTime ? undefined : 'true'}>
+              <input
+                type="time"
+                id="ce-time-start"
+                class="ce-time-clock ce-time-start"
+                step={1800}
+                placeholder={lt('開始')}
+                value={state.startTime}
+                onInput={(e) => onPatch({ startTime: e.currentTarget.value })}
+                onChange={(e) => onPatch({ startTime: e.currentTarget.value })}
+              />
+              <span class="ce-time-hint" aria-hidden="true">{ft('form.time.hint.start')}</span>
+            </span>
           </label>
           <span class="ce-time-separator">~</span>
           <label class="ce-time-field ce-time-field-end">
             <span class="ce-time-field-label">{lt('結束時間')}</span>
-            <input
-              type="time"
-              id="ce-time-end"
-              class="ce-time-clock ce-time-end"
-              step={1800}
-              placeholder={lt('結束')}
-              value={state.endTime}
-              onInput={(e) => onPatch({ endTime: e.currentTarget.value })}
-              onChange={(e) => onPatch({ endTime: e.currentTarget.value })}
-            />
+            <span class="ce-time-box" data-empty={state.endTime ? undefined : 'true'}>
+              <input
+                type="time"
+                id="ce-time-end"
+                class="ce-time-clock ce-time-end"
+                step={1800}
+                placeholder={lt('結束')}
+                value={state.endTime}
+                onInput={(e) => onPatch({ endTime: e.currentTarget.value })}
+                onChange={(e) => onPatch({ endTime: e.currentTarget.value })}
+              />
+              <span class="ce-time-hint" aria-hidden="true">{ft('form.time.hint.end')}</span>
+            </span>
           </label>
         </div>
-        <div id="ce-time-summary" class="ce-time-summary" aria-live="polite">
-          {timeSummaryText}
+        <div id="ce-time-summary" class="ce-time-summary" aria-live="polite" style={timeComplete ? {} : { display: 'none' }}>
+          {timeComplete ? timeSummaryText : ''}
         </div>
+        <EventDatePickerSheet
+          open={datePickerOpen}
+          multiple={props.mode === 'create' && Boolean(props.onApplyDates)}
+          initial={pickerInitial}
+          today={localTodayIso()}
+          ft={ft}
+          onCancel={() => setDatePickerOpen(false)}
+          onApply={(dates) => {
+            setDatePickerOpen(false);
+            if (props.mode === 'create' && props.onApplyDates) props.onApplyDates(dates);
+            else onPatch({ dateVal: dates[0] ?? '' });
+          }}
+        />
         <div id="ce-multi-date-area" style={{ display: isMultiDate ? '' : 'none' }}>
           <div id="ce-multi-date-tags" class="ce-multi-date-tags">
             {isMultiDate && props.multiDate?.dates.map(date => {
-              const parts = date.split('-');
-              const label = parts.length === 3
-                ? `${Number.parseInt(parts[1] ?? '', 10)}/${Number.parseInt(parts[2] ?? '', 10)}`
-                : date;
               return (
                 <span class="ce-date-tag" key={date}>
-                  {label}
+                  {shortDateLabel(date)}
                   <span
                     class="ce-date-tag-x"
                     data-date={date}
@@ -641,9 +736,13 @@ export function EventFormFields(props: EventFormFieldsProps): JSX.Element {
           </div>
         </div>
       </div>
+    </>
+  );
 
+  const regOpenBlock = (
+    <>
       {/* 開放報名時間 */}
-      <div class="ce-row">
+      <div class="ce-row ce-value-item ce-regopen-item">
         <div class="ce-label-row">
           {renderInfoBtn('regOpen')}
           <label for="ce-reg-open-enabled">{lt('開放報名時間')}</label>
@@ -738,25 +837,24 @@ export function EventFormFields(props: EventFormFieldsProps): JSX.Element {
             <span>{lt('時', '時')}</span>
           </div>
         </div>
-        <div id="ce-reg-open-summary" class="ce-time-summary ce-time-summary-muted" aria-live="polite">
-          {regOpenSummaryText}
-        </div>
-        <div id="ce-reg-open-hint" class="ce-reg-open-hint">{regOpenHint}</div>
-        <div id="ce-reg-open-early-bird-hint" class="ce-early-bird-reg-hint">
-          {lt('如需在正式開放前提供早鳥報名，請到「進階功能」開啟早鳥報名並設定消耗積分。')}
-        </div>
+        {/* 站長 11-30：原本三種提示＋早鳥提示改成一句話；摘要只在開啟時顯示（關閉時跟開關旁「立即開放報名」重複）。 */}
+        <div class="ce-addon-desc">{ft('form.desc.regOpen')}</div>
+        {state.regOpenEnabled && (
+          <div id="ce-reg-open-summary" class="ce-time-summary ce-time-summary-muted" aria-live="polite">
+            {regOpenSummaryText}
+          </div>
+        )}
       </div>
+    </>
+  );
 
-      {props.addons ? (
-        <EventFormAddons {...props.addons} onInfo={(key) => setActiveInfoKey(key)} />
-      ) : null}
-
+  const maxBlock = (
+    <>
       {/* 人數上限 */}
       <div class="ce-row">
         <div class="ce-label-row">
           {renderInfoBtn('max')}
-          <label for="ce-max">{lt('人數上限')}</label>{' '}
-          <span class="required">{lt('*必填')}</span>
+          <label for="ce-max">{lt('人數上限')}</label>{reqMark(lt('*必填'))}
         </div>
         <input
           type="number"
@@ -767,7 +865,11 @@ export function EventFormFields(props: EventFormFieldsProps): JSX.Element {
         />
       </div>
       <input type="hidden" id="ce-waitlist" value="0" />
+    </>
+  );
 
+  const releaseBlock = (
+    <>
       {/* 團隊預留自動釋出（B 新增；FC 計畫書 §3.3，畫面照 docs/previews/team-release-ui-2026-11-09.html） */}
       <div class="ce-row" id="ce-team-release-row">
         <div class="ce-label-row">
@@ -801,7 +903,11 @@ export function EventFormFields(props: EventFormFieldsProps): JSX.Element {
           </div>
         )}
       </div>
+    </>
+  );
 
+  const lateCancelBlock = (
+    <>
       {/* 臨時取消時限（B 新增；FC 計畫書 late-cancel-warning-plan §3，畫面照預覽 ①） */}
       <div class="ce-row" id="ce-late-cancel-row">
         <div class="ce-label-row">
@@ -822,9 +928,13 @@ export function EventFormFields(props: EventFormFieldsProps): JSX.Element {
           ))}
         </select>
       </div>
+    </>
+  );
 
+  const ageBlock = (
+    <>
       {/* 年齡限制 */}
-      <div class="ce-row">
+      <div class="ce-row ce-value-item ce-age-row">
         <div class="ce-label-row">
           {renderInfoBtn('age')}
           <label for="ce-age-limit-enabled">{lt('年齡限制')}</label>
@@ -871,7 +981,11 @@ export function EventFormFields(props: EventFormFieldsProps): JSX.Element {
           <div class="ce-field-note">{lt('開啟後填寫最低年齡；關閉送出 0 表示不限。')}</div>
         </div>
       </div>
+    </>
+  );
 
+  const delegateBlock = (
+    <>
       {/* 委託人 */}
       <div class="ce-row">
         <div class="ce-label-row">
@@ -952,7 +1066,11 @@ export function EventFormFields(props: EventFormFieldsProps): JSX.Element {
           </div>
         </div>
       </div>
+    </>
+  );
 
+  const notesBlock = (
+    <>
       {/* 注意事項 */}
       <div class="ce-row">
         <div class="ce-label-row">
@@ -969,20 +1087,24 @@ export function EventFormFields(props: EventFormFieldsProps): JSX.Element {
           onInput={(e) => onPatch({ notes: e.currentTarget.value })}
         />
       </div>
+    </>
+  );
 
+  const sportBlock = (
+    <>
       {/* 運動 / 場景標籤 */}
-      <div class="ce-row">
+      <div class="ce-row ce-req-sport-row">
         <div class="ce-label-row">
           {renderInfoBtn('sport')}
-          <label for="ce-sport-selected">{lt('運動 / 場景標籤')}</label>{' '}
-          <span class="required">{lt('*必選')}</span>
+          <label for="ce-sport-selected">{lt('運動 / 場景標籤')}</label>{reqMark(lt('*必選'))}
         </div>
         <SportTagPicker prefix="ce" value={state.sportTag} onChange={(sportTag) => onPatch({ sportTag })} />
-        <div class="ce-sport-required-tip">
-          {lt('* 必選，未選擇運動 / 場景標籤將無法儲存活動')}
-        </div>
       </div>
+    </>
+  );
 
+  const saveTplBlock = (
+    <>
       <div class="ce-row" style="border-top:1px solid var(--border);padding-top:.6rem;margin-top:.3rem">
         <div class="ce-label-row">
           <button
@@ -1011,8 +1133,108 @@ export function EventFormFields(props: EventFormFieldsProps): JSX.Element {
           >{lt('儲存', '儲存')}</button>
         </div>
       </div>
+    </>
+  );
 
-      <CeInfoDialog infoKey={activeInfoKey} onClose={handleCloseInfo} />
+  // 站長 11-30 案 B：必填集中在最上面（淺琥珀底）。DOM 順序＝畫面順序（不用 CSS order），Tab 與讀屏跟著走；
+  // 電腦版兩欄：名稱｜運動、時間整列、地點｜人數、地區整列。
+  const requiredZone = (
+    <section class="ce-req-zone" aria-labelledby="ce-req-title">
+      <h4 id="ce-req-title" class="ce-req-title">{ft('form.required')}</h4>
+      <div class="ce-req-grid">
+        {titleBlock}
+        {sportBlock}
+        {timeBlock}
+        {locationBlock}
+        {maxBlock}
+        {regionBlock}
+      </div>
+    </section>
+  );
+
+  // 進階功能已開啟幾項（編輯舊活動時收合也看得到）。
+  const addonSetCount = [
+    state.regOpenEnabled, state.ageLimitEnabled, state.earlyBirdEnabled, state.feeEnabled, state.teamOnly,
+    state.genderRestrictionEnabled, state.privateEvent, state.teamSplitEnabled, state.socialLinksEnabled, state.gpsEnabled,
+  ].filter(Boolean).length;
+
+  // 站長 11-30「線上支付」預告卡：純畫面，總開關與五個子開關一律 disabled、不綁 state、不寫任何欄位。
+  const payTeaser = (
+    <div class={`ce-pay-teaser${payOpen ? ' open' : ''}`} id="ce-pay-teaser">
+      <div class="ce-pay-head">
+        <button
+          type="button"
+          id="ce-pay-expand"
+          class="ce-pay-expand"
+          aria-expanded={payOpen}
+          aria-controls="ce-pay-list"
+          onClick={() => setPayOpen((v) => !v)}
+        >
+          <span class="ce-pay-icon" aria-hidden="true">{PAY_ICON_MAIN}</span>
+          <span class="ce-pay-name">{ft('form.pay.name')}</span>
+          <span class="ce-pay-soon">{ft('form.pay.soon')}</span>
+          <span class="ce-pay-chev" aria-hidden="true"></span>
+        </button>
+        <button
+          type="button"
+          class="edu-info-btn"
+          title={lt('說明')}
+          onClick={() => setPayInfoOpen(true)}
+        >?</button>
+        <label class="toggle-switch ce-locked-toggle" style={{ margin: 0 }}>
+          <input type="checkbox" id="ce-pay-enabled" disabled checked={false} aria-label={ft('form.pay.toggleLabel')} />
+          <span class="toggle-slider"></span>
+        </label>
+      </div>
+      <ul class="ce-pay-list" id="ce-pay-list" hidden={!payOpen} aria-label={ft('form.pay.listLabel')}>
+        {PAY_METHODS.map((m) => {
+          const name = ft(`form.pay.method.${m.key}`);
+          return (
+            <li class="ce-pay-item" key={m.key}>
+              <span class="ce-pay-item-icon" aria-hidden="true">{m.icon}</span>
+              <span class="ce-pay-item-label" aria-hidden="true">{name}</span>
+              <label class="toggle-switch ce-pay-mini ce-locked-toggle" style={{ margin: 0 }}>
+                <input type="checkbox" disabled checked={false} aria-label={ft('form.pay.itemLabel', { name })} />
+                <span class="toggle-slider"></span>
+              </label>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+
+  const hasTemplates = (props.templates?.templates.length ?? 0) > 0;
+
+  return (
+    <div class="ce-form ce-form-v2">
+      {/* 站長 11-30 案 B：有範本才出現，放最上面（老主辦點一下就帶入全部）。 */}
+      {hasTemplates && tplBlock}
+      {requiredZone}
+      <EventFormAddons
+        {...props.addons}
+        onInfo={(key) => setActiveInfoKey(key)}
+        regOpenRow={regOpenBlock}
+        ageRow={ageBlock}
+        setCount={addonSetCount}
+      />
+      {coverBlock}
+      {typeBlock}
+      {intensityBlock}
+      {releaseBlock}
+      {lateCancelBlock}
+      {delegateBlock}
+      {notesBlock}
+      {payTeaser}
+      {saveTplBlock}
+
+      <CeInfoDialog
+        infoKey={activeInfoKey}
+        content={payInfoOpen
+          ? { title: ft('form.pay.info.title'), paragraphs: [ft('form.pay.info.p1'), ft('form.pay.info.p2'), ft('form.pay.info.p3')] }
+          : null}
+        onClose={payInfoOpen ? handleClosePayInfo : handleCloseInfo}
+      />
     </div>
   );
 }

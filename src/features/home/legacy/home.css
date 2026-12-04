@@ -7,8 +7,10 @@
 #critical-home-probe { position: relative; }
 .banner-carousel { position: relative; border-radius: var(--radius); overflow: hidden; margin-bottom: .68rem; box-shadow: var(--banner-shadow); }
 .banner-track { display: flex; transition: transform .5s cubic-bezier(.4,0,.2,1); will-change: transform; }
-.banner-slide { min-width: 100%; aspect-ratio: 2.2/1; display: flex; align-items: stretch; padding: clamp(.72rem, 2.4vw, 1.1rem); position: relative; transition: background-image 0s, opacity .3s ease; }
-.banner-slide--loading { opacity: .15; }
+.banner-slide { min-width: 100%; aspect-ratio: 2.2/1; display: flex; align-items: stretch; padding: clamp(.72rem, 2.4vw, 1.1rem); position: relative; transition: background-image 0s; }
+/* 圖片載入中：維持不透明、深色底，深色遮罩（::after）照常，疊在上面的白字一直看得見（站長 12-01 首頁診斷定案）。
+   取代：原本 opacity:.15 連遮罩一起淡掉，第 2 張以後換到時白字「找活動、開團…」在淺色底上看不見。 */
+.banner-slide--loading { background-color: #0f172a; }
 .banner-slide.banner-placeholder { background: var(--bg-elevated) !important; border: 2px dashed var(--border); }
 .banner-slide.skeleton-slide { padding: 0; }
 .banner-slide.skeleton-slide::after { display: none; }
@@ -627,6 +629,11 @@ body.home-activity-search-open {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* 按下「我要開團」後的轉圈：淡色底圈畫在邊框外側，不能被上面這條裁掉（站長 12-01 方案甲） */
+.home-next-outline .busy-spinner {
+  overflow: visible;
 }
 
 .home-next-event-actions .home-next-primary,

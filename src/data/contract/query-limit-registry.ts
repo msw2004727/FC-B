@@ -134,8 +134,20 @@ export const QUERY_LIMIT_REGISTRY: Readonly<Record<string, QueryLimitFile>> = {
       },
     ],
   },
+  'src/features/competitions/data/manage-source.ts': {
+    calls: 4,
+    entries: [
+      {
+        sites: 4,
+        purpose: '抽屜賽事管理（站長 11-30 第 6 項）：管理員全部（首場新到舊）／管理員已下架（hidden == true）／我的主辦（cpMine roles host、coHost）／代表俱樂部主辦，每頁 5～10',
+        orderBy: '管理員全部 firstMatchAt desc；其餘無排序（讀回後在記憶體排）',
+        overflow: '游標分頁（startAfter，「查看更多」），可讀完',
+        status: 'ok',
+      },
+    ],
+  },
   'src/features/competitions/data/cp-repo.ts': {
-    calls: 16,
+    calls: 19,
     entries: [
       {
         purpose: '我的賽事索引（cpMine/{uid}/items，CP_READ_LIMIT.mine 50）',
@@ -225,6 +237,12 @@ export const QUERY_LIMIT_REGISTRY: Readonly<Record<string, QueryLimitFile>> = {
         status: 'ok',
       },
       {
+        purpose: '排賽程頁籤位表的本組核准報隊（entries dvId == 且 status == approved，CP_READ_LIMIT.slotEntries 17；籤位模型 S3，顧問 §3.1159）',
+        orderBy: '無排序（隊名依 draw.slots 對照，不靠順序）',
+        overflow: '只在已鎖定、這組已抽籤時讀；鎖定時核准數必須等於籤位數，排賽程只支援 2～16 籤位（FC functions-cp/src/cp/match-host.ts:approvedSlotTeams 回 SLOTS_UNFILLED；前端 HostSchedulePage SLOT_MAX 16），讀 17 多 1 筆保險，不大於讀取上限',
+        status: 'ok',
+      },
+      {
         purpose: '尚未使用的邀請（invites status == open，CP_INVITE_LIST_LIMIT 30）',
         orderBy: '無排序（讀回後依 createdAt 排）',
         overflow: '建立端每賽事最多發 30 張且撤銷不退額度，見 FC functions-cp/src/cp/staff-host.ts:INVITE_MAX，不大於讀取上限',
@@ -234,6 +252,19 @@ export const QUERY_LIMIT_REGISTRY: Readonly<Record<string, QueryLimitFile>> = {
         purpose: '檢舉紀錄（reports，CP_REPORT_LIST_LIMIT 50，管理員）',
         orderBy: 'lastAt desc',
         overflow: '有排序，截掉最舊的檢舉',
+        status: 'ok',
+      },
+      {
+        purpose: '我以教練身分報的隊（entryPrivate where teamId＋registeredByUid＋regRole==coach，CP_READ_LIMIT.private 100；俱樂部小組教練管理，總開關開啟才查）',
+        orderBy: '無排序',
+        overflow: '已知未處理：同一俱樂部同一賽事由同一教練報的隊數不設上限（站長 D1），但一位教練在單一俱樂部、單一賽事超過 100 隊不實際；超過依文件代號截斷',
+        status: 'known-gap-other',
+        reason: '教練管理新功能；Rules 要求列表查詢帶這三個等值條件且 limit ≤ 100，不能改成游標分頁以外的寫法；量級遠低於上限',
+      },
+      {
+        purpose: '單隊球員私密資料中缺真名者（rosterPrivate where enId ==，CP_READ_LIMIT.private 100；名單頁標出缺真名的球員，讀回後在記憶體篩 realName 為空）',
+        orderBy: '無排序',
+        overflow: '單隊名單上限 rosterMax 最多 40 人（new-competition-check.ts），不大於讀取上限',
         status: 'ok',
       },
     ],

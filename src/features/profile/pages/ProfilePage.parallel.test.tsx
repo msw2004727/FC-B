@@ -77,6 +77,10 @@ vi.mock('../components/legacy/LegacyActivityRecordsCard', () => ({ LegacyActivit
 
 import { _setDictLoaderForTest, setLocale } from '@/i18n/i18n';
 import ProfilePage from './ProfilePage';
+import { clearOwnProfileMemory } from '../data/own-profile-memory';
+
+// 「我的」頁記憶體快取是模組層狀態：每個測試從空的開始。
+beforeEach(() => clearOwnProfileMemory());
 
 // 顧問 §3.233 ③甲：出席統計與相關活動和個人資料同時開始讀；私密讀取失敗仍是整頁失敗＋重試。
 

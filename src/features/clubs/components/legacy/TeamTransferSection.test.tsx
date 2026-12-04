@@ -263,6 +263,8 @@ describe('轉移經理區塊', () => {
     fireEvent.click(target);
     await waitFor(() => expect(callMock).toHaveBeenCalledTimes(1));
     expect(screen.getByRole('button', { name: 'clubs.transfer.busy' }).hasAttribute('disabled')).toBe(true);
+    expect(screen.getByRole('button', { name: 'clubs.transfer.busy' }).getAttribute('aria-busy')).toBe('true');
+    expect(screen.getByRole('button', { name: 'clubs.transfer.busy' }).querySelector('.busy-spinner--current')).not.toBeNull();
     expect(onBusyChange).toHaveBeenCalledWith(true);
     expect(confirmMock).toHaveBeenCalledTimes(2);
 

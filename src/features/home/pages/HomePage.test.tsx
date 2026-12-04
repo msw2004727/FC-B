@@ -56,7 +56,7 @@ vi.mock('@/features/profile/data/viewer', () => ({
   useViewer: vi.fn(),
 }));
 
-// 首頁的開團入口 hook（use-create-event-entry）掛載時會預讀個人資料：loadUserProfile → 真的 getFirebase()，
+// 首頁的開團入口 hook（use-create-event-entry）對有開團權限的人會在空閒時預讀個人資料：loadUserProfile → 真的 getFirebase()，
 // 用正式設定連 Google 443 讀使用者文件（退修 3 F1：單元測試不得連外）。這個檔不測開團流程，直接回「查無資料」。
 vi.mock('@/features/profile/data/profile-model', () => ({
   loadUserProfile: async () => null,

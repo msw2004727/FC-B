@@ -97,6 +97,20 @@ describe('場次文件', () => {
     expect(audienceMatchFromDoc('mt_bad', { status: 'nope' })).toBeNull();
   });
 
+  it('籤位模型 S1：待定場次不被丟掉，teamId null、name 空字串、帶 slot', () => {
+    const match = audienceMatchFromDoc('mt_p', {
+      status: 'scheduled',
+      home: { teamId: null, name: null, logo: null, slot: 3 },
+      away: { teamId: 'en_a', name: '海風隊', logo: null, slot: 5 },
+      score: { home: 0, away: 0 },
+    });
+    expect(match).toMatchObject({
+      home: { teamId: null, name: '', logo: null, slot: 3 },
+      away: { teamId: 'en_a', name: '海風隊', slot: 5 },
+    });
+    expect(audienceMatchFromDoc('mt_x', { status: 'scheduled', home: { teamId: null }, away: { teamId: 'en_a', name: '海風隊' } })).toBeNull();
+  });
+
   it('新外觀卡 3-5：已取消的原因從同一份場次文件解析，沒有或空白是 null', () => {
     const base = { status: 'cancelled', home: { teamId: 'en_h', name: '雷霆隊' }, away: { teamId: 'en_a', name: '海風隊' } };
     expect(audienceMatchFromDoc('mt1', { ...base, cancelReason: ' 大雨，場地無法使用 ' })?.cancelReason).toBe('大雨，場地無法使用');

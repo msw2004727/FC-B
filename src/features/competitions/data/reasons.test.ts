@@ -84,7 +84,8 @@ describe('cpReasonKey（契約 §5 全覆蓋）', () => {
       MATCH_STATE: '這場比賽的狀態已改變，請重新整理',
       MATCH_NOT_STARTED: '比賽還沒開始',
       MATCH_NOT_SCHEDULED: '這場比賽還沒排定',
-      TEAMS_RANGE: '已核准的隊伍要有 {min}～{max} 隊才能排賽程',
+      // 籤位模型 S2：籤位數＝報隊上限（不再看核准數）
+      TEAMS_RANGE: '報隊上限要在 {min}～{max} 隊才能排賽程',
       TOO_MANY_MATCHES: '場次太多，請調整賽制',
       SCHEDULE_OUT_OF_RANGE: '時間要在賽事期間內',
       NOTHING_TO_RESET: '沒有可以重置的比分',
@@ -92,6 +93,12 @@ describe('cpReasonKey（契約 §5 全覆蓋）', () => {
       STATUS_NOT_EDITABLE: '賽事目前的狀態不能修改，請重新整理',
       MATCH_NOT_FOUND: '找不到這場比賽',
       DIVISION_NOT_FOUND: '找不到這個組別',
+      // 籤位模型 S1：主辦賽程管理頁「抽籤後才能記錄」同一句
+      TEAMS_PENDING: '抽籤後才能記錄',
+      // 籤位模型 S2：鎖定＝抽籤補位、編輯賽事擋有賽程的組（SLOTS_UNFILLED 的 name 由前端補上組別名稱）
+      ENTRIES_PENDING: '還有隊伍待審，請先到「待審」處理',
+      SLOTS_UNFILLED: '{name} {approved}／{slots}，報滿 {slots} 隊才能鎖定',
+      DIVISION_SCHEDULED: '已排賽程，改隊數要先清空這組賽程',
     };
     const parsed = JSON.parse(readLocale('zh-TW')) as { reason: Record<string, string> };
     for (const [code, text] of Object.entries(expected)) {
@@ -113,6 +120,9 @@ describe('cpReasonKey（契約 §5 全覆蓋）', () => {
       '我了解名單會公開顯示暱稱與背號',
       '我了解名單會公開遮字後的姓名與背號',
       '我了解名單會公開我的顯示名稱與背號',
+      '我了解名單會公開所填的名字與背號',
+      '生日（選填，未滿 18 歲請填）',
+      '真實姓名／暱稱',
       '公開顯示：{name}',
       '只用來判斷年齡，不會儲存',
       '還需 {n} 人才能確認（最少 {min} 人）',

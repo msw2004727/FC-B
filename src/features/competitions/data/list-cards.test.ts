@@ -88,7 +88,7 @@ describe('站內卡片純函式', () => {
     ], now)).toBeNull();
   });
 
-  it('封面：卡只帶一個清單用圖（有 card 用 card、舊賽事退原圖 url）；下架（含主辦查詢帶進來的）或沒封面都是空字串', () => {
+  it('封面：卡只帶一個清單用圖（有 card 用 card、舊賽事退原圖 url）；沒封面是空字串；下架（含主辦查詢帶進來的）不出卡', () => {
     const cover = { url: 'https://example.test/cover.webp', thumb: 'https://example.test/thumb.webp' };
     const card = 'https://example.test/card.webp';
     const cards = assembleInAppCards({
@@ -107,7 +107,24 @@ describe('站內卡片純函式', () => {
     expect(by('with')?.cover).toBe(cover.url);
     expect(by('card')?.cover).toBe(card);
     expect(by('card')).not.toHaveProperty('thumb');
-    for (const cid of ['hidden', 'none', 'hosted_hidden', 'named']) expect(by(cid)?.cover).toBe('');
+    for (const cid of ['none', 'named']) expect(by(cid)?.cover).toBe('');
+    // 站長 11-30 第 6 項：下架賽事只在抽屜「賽事管理」看得到，頁籤不出卡（取代原本「下架仍出卡、只清封面」）。
+    for (const cid of ['hidden', 'hosted_hidden']) expect(by(cid)).toBeUndefined();
+  });
+
+  it('下架（站長 11-30 第 6 項）：公開、主辦、我的文件下架都不出卡；同一場的 cpMine 名稱卡也不出', () => {
+    const cards = assembleInAppCards({
+      publicDocs: [{ ...competition({ id: 'pub_hidden', name: '公開下架' }), hidden: true }],
+      hosted: [{ ...competition({ id: 'host_hidden', name: '主辦下架', hostTeamId: 'club_a' }), hidden: true }],
+      mine: [
+        { cid: 'pub_hidden', name: '公開下架', category: 'league', doc: null },
+        { cid: 'host_hidden', name: '主辦下架', category: 'league', doc: null },
+        { cid: 'mine_hidden', name: '我的下架', category: 'league', doc: { ...competition({ id: 'mine_hidden', name: '我的下架' }), hidden: true } },
+        { cid: 'still', name: '還在', category: 'league', doc: null },
+      ],
+      now: NOW,
+    });
+    expect(cards.map((card) => card.cid)).toEqual(['still']);
   });
 
   it('合併去重、我的與主辦做記號、沒時間的排後面；未結束仍含未知階段', () => {

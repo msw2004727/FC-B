@@ -2,11 +2,13 @@
 
 import type { ComponentChildren, JSX } from 'preact';
 import { useState } from 'preact/hooks';
+import { useLocation } from 'preact-iso';
 import { Badge } from '@/ui/Badge';
 import { Button } from '@/ui/Button';
 import { Textarea } from '@/ui/Textarea';
 import type { S4bMatch } from '../testing/step4b-fixtures';
 import { clockLabel } from '../testing/step4b-fixtures';
+import { subPageCid } from '../ui/shell';
 import { copy } from './copy';
 import './step4b.css';
 
@@ -14,6 +16,14 @@ function BackIcon(): JSX.Element {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <path d="M15 5l-7 7 7 7" />
+    </svg>
+  );
+}
+
+function HomeIcon(): JSX.Element {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M4 10.5L12 4l8 6.5M6 9v11h12V9M10 20v-5h4v5" />
     </svg>
   );
 }
@@ -43,12 +53,20 @@ export function S4bFrame({
   children: ComponentChildren;
 }): JSX.Element {
   const root = admin ? 'cps-root s4b s4b-admin' : 'cps-root s4b';
+  // 回賽事首頁（站長 12-03）：與 CpFrame 同一顆，只在 /competitions/:cid/… 子頁出現
+  const { path, route } = useLocation();
+  const homeCid = subPageCid(path);
   return (
     <div class={root} data-screen={screen}>
       <header class="cps-top s4b-noprint">
         <button type="button" class="cps-iconbtn" aria-label={copy.back} onClick={onBack}>
           <BackIcon />
         </button>
+        {homeCid ? (
+          <button type="button" class="cps-iconbtn cps-home" aria-label={copy.home} onClick={() => route(`/competitions/${homeCid}`)}>
+            <HomeIcon />
+          </button>
+        ) : null}
         <h1>{title}</h1>
         {context ? <span class="cps-top__ctx">{context}</span> : null}
       </header>

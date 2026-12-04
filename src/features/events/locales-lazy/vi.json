@@ -1,0 +1,61 @@
+{
+  "form": {
+    "required": "Bắt buộc",
+    "addon": {
+      "badge": "Thêm",
+      "setCount": "Đã đặt {n}"
+    },
+    "cities": {
+      "selected": "Đã chọn {n} tỉnh/thành"
+    },
+    "earlyBird": {
+      "paused": "Tạm dừng",
+      "onCanClose": "Đang bật {cost} điểm · chỉ có thể tắt"
+    },
+    "desc": {
+      "regOpen": "Bật để chọn giờ mở đăng ký, đến giờ tự mở.",
+      "fee": "Bật để nhập phí mỗi người, hiện ở trang hoạt động.",
+      "teamOnly": "Chỉ thành viên CLB được chọn mới đăng ký được.",
+      "gender": "Chỉ giới tính đã chọn được đăng ký; chưa điền thì không.",
+      "private": "Không hiện trong danh sách, chỉ ai có liên kết mới xem được.",
+      "teamSplit": "Chia người chơi thành 2–4 đội theo màu khi đăng ký.",
+      "socialLinks": "Thêm liên kết nhóm hoặc trang vào hoạt động, tối đa 5.",
+      "gps": "Bật để đặt tọa độ, hiện trên bản đồ hoạt động gần đây."
+    },
+    "pay": {
+      "name": "Thanh toán trực tuyến",
+      "soon": "Sắp có",
+      "toggleLabel": "Thanh toán trực tuyến (sắp có)",
+      "listLabel": "Phương thức thanh toán dự kiến (sắp có)",
+      "itemLabel": "{name} (sắp có)",
+      "method": {
+        "linepay": "LINE Pay",
+        "card": "Thẻ",
+        "bank": "Chuyển khoản",
+        "crypto": "Tiền số",
+        "thirdparty": "Ví điện tử"
+      },
+      "info": {
+        "title": "Thanh toán trực tuyến (sắp có)",
+        "p1": "Khi mở, người tham gia có thể thanh toán trực tuyến ngay khi đăng ký, người tổ chức không cần đối soát từng khoản.",
+        "p2": "Dự kiến hỗ trợ: LINE Pay, thẻ tín dụng, chuyển khoản ngân hàng, tiền số và ví bên thứ ba.",
+        "p3": "Hiện chưa mở; phương thức và thời gian thực tế theo thông báo chính thức."
+      }
+    },
+    "time": {
+      "hint": {
+        "date": "Chọn ngày",
+        "start": "Giờ bắt đầu",
+        "end": "Giờ kết thúc"
+      },
+      "multiHint": "Chọn nhiều ngày"
+    },
+    "date": {
+      "title": "Chọn ngày hoạt động",
+      "done": "Xong",
+      "prevMonth": "Tháng trước",
+      "nextMonth": "Tháng sau",
+      "count": "Đã chọn {N} ngày"
+    }
+  }
+}

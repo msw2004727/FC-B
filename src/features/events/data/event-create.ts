@@ -90,6 +90,10 @@ export interface TeamSplitPayload extends TeamSplitForm {
 export interface EventImageVariants {
   cover?: string;
   homeNext?: string;
+  /** 列表小圖（144×144，縮圖 B 案）；只有新站上傳封面時才有。 */
+  list?: string;
+  /** 產生 list 時的 cover 網址；讀取端只在它等於目前主圖時才用 list（別的路徑換了封面就自動失效）。 */
+  listOf?: string;
 }
 
 /**
@@ -146,7 +150,7 @@ export interface CreateEventForm {
   lateCancelHours: number;
   /**
    * 活動分類。表單狀態含 ''（一般）。只有 `isIntensityLevel` 為真才寫進建立文件；
-   * 編輯更新不得帶此鍵。unknown：垃圾值由建立 payload 擋下，不寫鍵。
+   * 編輯更新只在和原值不同時帶（選回一般＝刪除，站長 12-01 方案 B）。unknown：垃圾值由建立 payload 擋下，不寫鍵。
    */
   intensityLevel?: unknown;
 }
@@ -176,6 +180,8 @@ export interface EventForEdit {
   current?: number;
   waitlist?: number;
   max?: number;
+  /** 既有文件的活動分類原值（可能缺值或垃圾值）；編輯時用來判斷要不要寫、要不要刪。 */
+  intensityLevel?: unknown;
 }
 
 export interface EventCreatePayload {
@@ -279,6 +285,8 @@ export interface EventEditUpdates {
   earlyBirdPolicyVersion?: 1 | null;
   teamReservationReleaseHours?: number;
   lateCancelHours?: number;
+  /** 活動分類；null＝選回一般，由 updateEventBasics 轉成 deleteField()（純函式不載入 Firestore SDK）。 */
+  intensityLevel?: IntensityLevel | null;
   teamSplit?: TeamSplitPayload;
   gpsEnabled?: boolean;
   lat?: number | null;
@@ -413,6 +421,12 @@ function buildImageVariants(form: CreateEventForm): EventImageVariants | undefin
   const variants: EventImageVariants = {};
   if (form.imageVariants.cover) variants.cover = form.imageVariants.cover;
   if (form.imageVariants.homeNext) variants.homeNext = form.imageVariants.homeNext;
+  // 列表小圖只帶已上傳完成、且和這次 cover 配對的一組。
+  const { list, listOf } = form.imageVariants;
+  if (list?.startsWith('https://') && listOf && listOf === variants.cover) {
+    variants.list = list;
+    variants.listOf = listOf;
+  }
   return Object.keys(variants).length > 0 ? variants : undefined;
 }
 
@@ -598,6 +612,15 @@ export function buildEditEventUpdates(
     // 臨時取消時限：Rules 白名單緊鄰 teamReservationReleaseHours（FC 契約 §7）；一律明寫數字。
     lateCancelHours: normalizeLateCancelHours(form),
   };
+
+  // 活動分類（站長 12-01 方案 B；取代 11-16 顧問 §3.183「編輯不帶分類」）：只在和原值不同時才寫，
+  // 選回一般且原文件有這個鍵才刪除；沒改分類的編輯不多送任何鍵。
+  const storedIntensity = existing.intensityLevel;
+  if (isIntensityLevel(form.intensityLevel)) {
+    if (storedIntensity !== form.intensityLevel) updates.intensityLevel = form.intensityLevel;
+  } else if (storedIntensity !== undefined) {
+    updates.intensityLevel = null;
+  }
 
   if (!preserve.image) {
     updates.image = form.image;
@@ -966,14 +989,15 @@ export async function updateEventBasics(
   }
 
   if (Object.keys(updates).length > 0) {
-    const [{ doc, updateDoc, serverTimestamp }, { db }] = await Promise.all([
+    const [firestore, { db }] = await Promise.all([
       import('firebase/firestore'),
       getFirebase(),
     ]);
-    await updateDoc(doc(db, 'events', existing.docId ?? existing.id), {
-      ...updates,
-      updatedAt: serverTimestamp(),
-    });
+    const { doc, updateDoc, serverTimestamp } = firestore;
+    const data: Record<string, unknown> = { ...updates, updatedAt: serverTimestamp() };
+    // 選回一般：刪除欄位（與建立時「一般不寫鍵」一致）；只在需要時才取 deleteField。
+    if (updates.intensityLevel === null) data.intensityLevel = firestore.deleteField();
+    await updateDoc(doc(db, 'events', existing.docId ?? existing.id), data);
   }
 
   if (capacityChange !== null) {

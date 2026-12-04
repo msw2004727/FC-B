@@ -156,7 +156,8 @@ describe('scorePadPropsFrom', () => {
     props.onTimeout?.('home');
     props.onReapply?.('op');
     props.onDiscard?.('op');
-    props.onTakeover?.();
+    // 回傳 Promise：ScorePad 要等它結束才收起入口鈕的轉圈（改回 void 這條會紅）。
+    expect(props.onTakeover?.()).toBeInstanceOf(Promise);
     expect(kickoff).toHaveBeenCalledTimes(1);
     expect(halftime).toHaveBeenCalledTimes(1);
     expect(resume).toHaveBeenCalledTimes(1);

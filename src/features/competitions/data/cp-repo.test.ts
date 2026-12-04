@@ -283,6 +283,19 @@ describe('createCompetitionsRepo（查詢條件與上限）', () => {
     expect(queries.at(-1)?.clauses[0]).toEqual({ kind: 'where', field: 'uid', op: '==', value: 'uid_me' });
   });
 
+  it('listRosterMissingRealName：帶 enId 等值條件；只回沒有真名的球員 id，不回真名', async () => {
+    const { repo, cols, queries } = harness();
+    cols.set('competitions/cid_1/rosterPrivate', [
+      { id: 'pl_1', data: { enId: 'en_1', realName: '王小明' } },
+      { id: 'pl_2', data: { enId: 'en_1', realName: null } },
+      { id: 'pl_3', data: { enId: 'en_1', realName: '  ' } },
+    ]);
+    const ids = await repo.listRosterMissingRealName!('cid_1', 'en_1');
+    expect(ids).toEqual(['pl_2', 'pl_3']);
+    expect(JSON.stringify(ids)).not.toContain('王小明');
+    expect(queries.at(-1)?.clauses[0]).toEqual({ kind: 'where', field: 'enId', op: '==', value: 'en_1' });
+  });
+
   it('單筆 mine（CP-PO-08）：讀 cpMine/{uid}/items/{cid}，plIds 只收非空字串，沒文件回 null', async () => {
     const { repo, docs, gets } = harness();
     docs.set('cpMine/uid_me/items/cid_1', { cid: 'cid_1', roles: ['player'], plIds: ['pl_a', '', 3, null, 'pl_b'] });
@@ -549,6 +562,33 @@ describe('第 3 步文件解析', () => {
     expect(rows[0]).toMatchObject({ no: 3, k: 10, s: [1, 0], wo: 'away' });
     expect(rows[2]?.k).toBeNull();
     expect(summaryEntriesFromDoc({})).toEqual([]);
+  });
+
+  it('籤位模型 S1：待定場次與摘要不被丟掉，teamId null、teamIds 空陣列；已補位帶 slot；舊場次沒有 slot', () => {
+    const pending = matchFromDoc('mt_p', rawMatch({
+      home: { teamId: null, name: null, logo: null, slot: 3 },
+      away: { teamId: null, name: null, logo: null, slot: 5 },
+      teamIds: [],
+      slots: [3, 5],
+    }));
+    expect(pending).toMatchObject({ home: { teamId: null, name: '', slot: 3 }, away: { teamId: null, name: '', slot: 5 }, teamIds: [] });
+    const filled = matchFromDoc('mt_f', rawMatch({
+      home: { teamId: 'en_h', name: '主隊', slot: 3 },
+      away: { teamId: 'en_a', name: '客隊', slot: 5 },
+      teamIds: ['en_h', 'en_a'],
+    }));
+    expect(filled).toMatchObject({ home: { teamId: 'en_h', name: '主隊', slot: 3 }, teamIds: ['en_h', 'en_a'] });
+    expect(matchFromDoc('mt_old', rawMatch())?.home).toEqual({ teamId: 'en_h', name: '主隊' });
+    // 沒有隊伍也沒有籤位仍是壞列
+    expect(matchFromDoc('mt_x', rawMatch({ home: { teamId: null, name: null } }))).toBeNull();
+    const rows = summaryEntriesFromDoc({
+      m: {
+        mt_p: { dv: 'dv_1', r: 1, no: 1, k: 10, h: { id: '', n: '', sl: 3 }, a: { id: '', n: '', sl: 5 }, s: [0, 0], st: 'scheduled' },
+        mt_bad: { dv: 'dv_1', r: 1, no: 2, k: 20, h: { id: '', n: '' }, a: { id: 'en_a', n: '客' }, s: [0, 0], st: 'scheduled' },
+      },
+    });
+    expect(rows.map((row) => row.id)).toEqual(['mt_p']);
+    expect(rows[0]).toMatchObject({ h: { id: '', n: '', sl: 3 }, a: { id: '', n: '', sl: 5 } });
   });
 
   it('摘要 cr 只有已取消才讀，空白丟掉，超過 100 字截斷', () => {
@@ -855,5 +895,31 @@ describe('第 3 步讀取', () => {
   it('沒有 onSnapshot', () => {
     const src = readFileSync(resolve(__dirname, 'cp-repo.ts'), 'utf8');
     expect(src).not.toContain('onSnapshot');
+  });
+});
+
+describe('教練管理自己報的隊：私密讀取（第二段 §2.4）', () => {
+  it('listCoachEntryPrivate 三個等值條件＋limit 100；解析 registeredByUid／regRole', async () => {
+    const { repo, cols, queries } = harness();
+    cols.set('competitions/cid_1/entryPrivate', [
+      { id: 'en_1', data: { teamId: 'team_1', paymentStatus: 'none', registeredByUid: 'u_c', regRole: 'coach', contactName: '陳' } },
+    ]);
+    const rows = await repo.listCoachEntryPrivate!('cid_1', 'team_1', 'u_c');
+    expect(queries[0]?.clauses).toEqual([
+      { kind: 'where', field: 'teamId', op: '==', value: 'team_1' },
+      { kind: 'where', field: 'registeredByUid', op: '==', value: 'u_c' },
+      { kind: 'where', field: 'regRole', op: '==', value: 'coach' },
+      { kind: 'limit', n: CP_READ_LIMIT.private },
+    ]);
+    expect(rows[0]).toMatchObject({ id: 'en_1', registeredByUid: 'u_c', regRole: 'coach', contactName: '陳' });
+  });
+
+  it('getEntryPrivate 單筆 get；不存在回 null；壞 id 不讀', async () => {
+    const { repo, docs, gets } = harness();
+    docs.set('competitions/cid_1/entryPrivate/en_1', { teamId: 'team_1', paymentStatus: 'none', registeredByUid: 'u_c', regRole: 'coach' });
+    expect(await repo.getEntryPrivate!('cid_1', 'en_1')).toMatchObject({ id: 'en_1', registeredByUid: 'u_c', regRole: 'coach' });
+    expect(await repo.getEntryPrivate!('cid_1', 'en_x')).toBeNull();
+    expect(await repo.getEntryPrivate!('cid_1', 'a/b')).toBeNull();
+    expect(gets).toEqual(['competitions/cid_1/entryPrivate/en_1', 'competitions/cid_1/entryPrivate/en_x']);
   });
 });

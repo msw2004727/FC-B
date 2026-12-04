@@ -2,7 +2,8 @@
 // （R-SHARE-007、008）：shareTargetPicker Flex → LINE 社群純文字 → 複製連結；不能用 picker 的訪客走 navigator.share，再不行複製。
 // LINE 內一律用 Mini App 網址 `?competition={cid}`（R-SHARE-001、004；`?tournament=` 是舊站賽事，不混用）。
 // 複製連結先用網站 /competitions/{cid}；專屬預覽圖文 /competition-share 是第二段，另卡。
-// 卡片與文字只放賽事公開欄位：不放主辦、聯絡、隊伍或球員名單。
+// 卡片與文字只放賽事公開欄位：不放主辦、聯絡、球員名單。
+// 邀請登錄（本隊名單頁右上角分享鈕）：連結加 `&entry={enId}`，開啟後進該隊登錄名單頁；卡片只放賽事名、隊名、組別，不放人數與球員。
 
 import { copyToClipboard } from '@/features/events/data/activity-share';
 import { canUseShareTargetPicker, loadShareLiff, type ShareLiff } from '@/features/events/data/event-share';
@@ -22,6 +23,15 @@ type Box = NonNullable<Bubble['body']>;
 
 /** 後端 CID_RE（同 data/list-snapshot.ts、pages/edit-competition.ts#isCompetitionId）。 */
 const CID_RE = /^cp_[A-Za-z0-9]{20}$/;
+/** 報隊 id（en_＋20 碼，與 share-link.ts 同形）。 */
+const EN_RE = /^en_[A-Za-z0-9]{20}$/;
+
+/** 邀請登錄的目標隊伍（本隊名單頁帶入）。 */
+export interface RosterInvite {
+  enId: string;
+  teamName: string;
+  divisionName: string;
+}
 
 export type ShareCompetition = Pick<
   CompetitionDoc,
@@ -56,6 +66,15 @@ export function buildCompetitionLiffUrl(cid: string): string {
 
 export function buildCompetitionCopyUrl(cid: string): string {
   return 'https://toosterx.com/competitions/' + encodeURIComponent(String(cid || '').trim());
+}
+
+/** 邀請登錄的 Mini App 連結：`?competition={cid}&entry={enId}`（R-SHARE-001）。 */
+export function buildRosterInviteLiffUrl(cid: string, enId: string): string {
+  return buildCompetitionLiffUrl(cid) + '&entry=' + encodeURIComponent(String(enId || '').trim());
+}
+
+export function buildRosterInviteCopyUrl(cid: string, enId: string): string {
+  return buildCompetitionCopyUrl(cid) + '/entries/' + encodeURIComponent(String(enId || '').trim()) + '/join';
 }
 
 const CATEGORY_COLORS: Readonly<Record<CompetitionCategory, string>> = {
@@ -111,12 +130,20 @@ export function buildCompetitionShareAltText(
   url: string,
   ct: CompetitionsT,
   now: number,
+  invite?: RosterInvite,
 ): string {
-  const lines = [
-    '＜' + doc.name + '＞',
-    ct('category') + '：' + categoryLabel(ct, doc.category),
-    ...infoRows(doc, ct, now).map((row) => row.label + '：' + row.value),
-  ];
+  const lines = invite
+    ? [
+        '＜' + doc.name + '＞',
+        ct('shareTeam') + '：' + invite.teamName,
+        ct('shareDivision') + '：' + invite.divisionName,
+        ct('shareInvite'),
+      ]
+    : [
+        '＜' + doc.name + '＞',
+        ct('category') + '：' + categoryLabel(ct, doc.category),
+        ...infoRows(doc, ct, now).map((row) => row.label + '：' + row.value),
+      ];
   return truncateAltText(lines.join('\n'), url);
 }
 
@@ -133,10 +160,13 @@ export function buildCompetitionFlexMessage(
   url: string,
   ct: CompetitionsT,
   now: number,
+  invite?: RosterInvite,
 ): Bubble {
   const color = CATEGORY_COLORS[doc.category] ?? CATEGORY_COLORS.league;
-  // 資訊列與活動卡同一支（標籤 2：內容 5）。
-  const rows: Box['contents'] = infoRows(doc, ct, now).map((row) => buildFlexInfoRow(row.label, row.value));
+  // 資訊列與活動卡同一支（標籤 2：內容 5）。邀請登錄卡只放隊名、組別（不放人數與球員）。
+  const rows: Box['contents'] = invite
+    ? [buildFlexInfoRow(ct('shareTeam'), invite.teamName), buildFlexInfoRow(ct('shareDivision'), invite.divisionName)]
+    : infoRows(doc, ct, now).map((row) => buildFlexInfoRow(row.label, row.value));
   const bubble: Bubble = {
     type: 'bubble',
     size: 'mega',
@@ -189,7 +219,7 @@ export function buildCompetitionFlexMessage(
         type: 'button',
         style: 'primary',
         color,
-        action: { type: 'uri', label: ct('shareView'), uri: url },
+        action: { type: 'uri', label: invite ? ct('joinAction') : ct('shareView'), uri: url },
         height: 'sm',
       }],
       paddingAll: '12px',
@@ -226,6 +256,8 @@ interface ShareOptions {
   loggedIn: boolean;
   signal: AbortSignal;
   showToast: (message: string) => void;
+  /** 有值＝邀請登錄這一隊（連結帶 entry、卡片放隊名與組別）；enId 格式不合不分享。 */
+  invite?: RosterInvite;
 }
 
 export interface CompetitionShareDeps {
@@ -262,7 +294,9 @@ export async function shareCompetition(
   options: ShareOptions,
   overrides: Partial<CompetitionShareDeps> = {},
 ): Promise<void> {
+  const { invite } = options;
   if (shareInProgress || options.signal.aborted || !isCompetitionShareable(doc)) return;
+  if (invite && !EN_RE.test(invite.enId)) return;
   shareInProgress = true;
   const deps = { ...dependencies(), ...overrides };
   const { ct } = options;
@@ -272,10 +306,10 @@ export async function shareCompetition(
   };
 
   try {
-    const url = buildCompetitionLiffUrl(doc.id);
+    const url = invite ? buildRosterInviteLiffUrl(doc.id, invite.enId) : buildCompetitionLiffUrl(doc.id);
     // 「還在招募」以按下分享這一刻為準，卡片、替代文字、複製文字共用。
     const sharedAt = Date.now();
-    const altText = buildCompetitionShareAltText(doc, url, ct, sharedAt);
+    const altText = buildCompetitionShareAltText(doc, url, ct, sharedAt, invite);
     // 訪客且不在 LINE App 內：不先等 SDK，保留 navigator.share 的使用者手勢（同 shareEvent）。
     const maybeInLine = typeof navigator !== 'undefined' && /\bLine\//i.test(navigator.userAgent || '');
     const liff = options.loggedIn || maybeInLine || overrides.loadLiff
@@ -297,7 +331,7 @@ export async function shareCompetition(
           const result = await liff.shareTargetPicker([{
             type: 'flex',
             altText,
-            contents: buildCompetitionFlexMessage(doc, url, ct, sharedAt),
+            contents: buildCompetitionFlexMessage(doc, url, ct, sharedAt, invite),
           }]);
           notify(result ? ct('shareDone') : ct('shareFinished'));
         } catch {
@@ -310,7 +344,8 @@ export async function shareCompetition(
         return;
       }
       if (choice === 'copy') {
-        const text = buildCompetitionShareAltText(doc, buildCompetitionCopyUrl(doc.id), ct, sharedAt);
+        const copyUrl = invite ? buildRosterInviteCopyUrl(doc.id, invite.enId) : buildCompetitionCopyUrl(doc.id);
+        const text = buildCompetitionShareAltText(doc, copyUrl, ct, sharedAt, invite);
         const ok = await deps.copy(text);
         notify(ok ? ct('shareCopied') : ct('shareCopyFailed'));
       }

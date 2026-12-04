@@ -67,7 +67,7 @@ vi.mock('@/features/profile/data/viewer', () => ({
   useViewer: vi.fn(),
 }));
 
-// 首頁的開團入口 hook（use-create-event-entry）掛載時會預讀個人資料；這個檔不測開團流程。
+// 首頁的開團入口 hook（use-create-event-entry）對有開團權限的人會在空閒時預讀個人資料；這個檔不測開團流程。
 vi.mock('@/features/profile/data/profile-model', () => ({
   loadUserProfile: async () => null,
 }));

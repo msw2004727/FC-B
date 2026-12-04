@@ -1,0 +1,42 @@
+/* 俱樂部小組面板（小組管理、改名、貼標）。BottomSheet 用 portal 掛在 body，不在 .legacy-ui 裡；
+ * 本檔不能放在任何 legacy/ 目錄，否則打包時（scripts/legacy-css-scope.mjs）會被加上 .legacy-ui 前綴而整份失效（2026-12-02 正式站實拍的根因）。
+ * 按鈕、欄位、面板外殼用 FC-B 共用元件預設樣式（ui-button／ui-input／ui-modal），本檔只管排版與間距，只用 tokens。 */
+.sg-body { display: flex; flex-direction: column; gap: var(--space-4); }
+.sg-footer { display: flex; gap: var(--space-2); width: 100%; }
+.sg-footer .ui-button { flex: 1 1 0; min-inline-size: 0; white-space: nowrap; }
+.sg-list { display: flex; flex-direction: column; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.sg-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; column-gap: var(--space-3);
+  min-height: 52px; padding: var(--space-2) 0; border-bottom: var(--border-hairline) solid var(--color-border-subtle);
+}
+.sg-row:last-child { border-bottom: 0; }
+.sg-row-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-size-body); font-weight: 600; color: var(--color-text-primary); }
+.sg-row-count { min-width: 4em; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; font-size: var(--font-size-body-sm); color: var(--color-text-secondary); }
+.sg-row .ui-button { min-inline-size: 72px; white-space: nowrap; }
+.sg-add { display: flex; align-items: flex-end; gap: var(--space-3); }
+.sg-add > :first-child { flex: 1; min-width: 0; }
+.sg-meta { margin: 0; font-size: var(--font-size-body-sm); color: var(--color-text-secondary); }
+.sg-checks { display: flex; flex-direction: column; gap: var(--space-3); }
+/* 刪除小組確認框（顧問 §3.1196）：確認鈕用危險色，比照 #late-cancel-confirm。 */
+#sg-delete-confirm .app-confirm-ok { background: var(--danger); color: #fff; }
+/* 小組邀請連結彈窗（SG-INVITE）：天數選擇、清單列、確認框。只用 tokens。 */
+.sg-iv-days { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.sg-iv-day {
+  flex: 1 1 0; min-width: 56px; min-height: 40px; padding: 0 var(--space-3);
+  border: var(--border-hairline) solid var(--color-border-subtle); border-radius: var(--radius-md);
+  background: transparent; color: var(--color-text-primary); font: inherit; font-size: var(--font-size-body-sm); white-space: nowrap; cursor: pointer;
+}
+.sg-iv-day[aria-checked="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); font-weight: 600; }
+.sg-iv-day:disabled { opacity: .5; cursor: default; }
+.sg-iv-create .ui-button { width: 100%; }
+.sg-iv-create .sg-meta { margin-top: var(--space-2); }
+.sg-iv-row { grid-template-columns: minmax(0, 1fr) auto auto auto; }
+.sg-iv-info { display: flex; flex-direction: column; min-width: 0; }
+.sg-iv-info .sg-row-count { min-width: 0; text-align: left; }
+.sg-iv-risk { margin-top: var(--space-2); }
+#sg-iv-revoke-confirm .app-confirm-ok { background: var(--danger); color: #fff; }
+/* 小組管理列多了「邀請連結」鈕：名稱與人數佔第一行，三顆按鈕平均分第二行，不擠壓小組名稱。 */
+.sg-row[data-subgroup-id] { display: flex; flex-wrap: wrap; align-items: center; row-gap: var(--space-2); }
+.sg-row[data-subgroup-id] .sg-row-name { flex: 1 1 calc(100% - 5em - var(--space-3)); }
+.sg-row[data-subgroup-id] .sg-row-count { flex: 0 0 auto; }
+.sg-row[data-subgroup-id] > .ui-button { flex: 1 1 0; min-inline-size: 0; }

@@ -3,6 +3,7 @@ import { parseEventStartMs } from '@/core/event-time';
 import { formatTaipei, taipeiParts } from '@/core/taipei-time';
 import { useMemo } from 'preact/hooks';
 import { TeamDetailWeekStrip } from './TeamDetailWeekStrip';
+import { BusySpinner } from '@/ui/BusySpinner';
 import { openHttpAnchor } from '@/core/open-external';
 import { t as translate, useT } from '@/i18n/i18n';
 import { effectiveEventStatus } from '@/features/events/data/my-activities-model';
@@ -156,6 +157,8 @@ export interface TeamDetailV2PanelsProps {
   onMemberRemoved?: (uid: string) => void;
   canCreateEvent: boolean;
   onCreateEvent: () => void;
+  /** 「新增俱樂部活動」按下後讀個人資料中：「+」換成轉圈、aria-busy（站長 12-01，與首頁同做法）。取代：原本固定顯示「+」，按下後沒有回饋。 */
+  creatingEvent?: boolean;
   busy: boolean;
   onSelectTab: (tab: V2TabKey) => void;
   onSelectEvent: (eventId: string) => void;
@@ -182,6 +185,7 @@ export function TeamDetailV2Panels({
   onMemberRemoved,
   canCreateEvent,
   onCreateEvent,
+  creatingEvent = false,
   busy,
   onSelectTab,
   onSelectEvent,
@@ -417,9 +421,11 @@ export function TeamDetailV2Panels({
                 class="td-v2-ghost"
                 type="button"
                 data-td-v2-action="create-event"
+                aria-busy={creatingEvent ? 'true' : undefined}
                 onClick={onCreateEvent}
               >
-                + 新增俱樂部活動
+                {creatingEvent ? <BusySpinner tone="current" class="busy-spinner--gap" /> : '+ '}
+                新增俱樂部活動
               </button>
             )}
           </div>

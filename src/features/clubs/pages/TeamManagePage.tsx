@@ -18,6 +18,7 @@ import { useActiveSport } from '@/core/sport-filter';
 import { getLastKnownAuthUid } from '@/data/auth';
 import { lt, useT } from '@/i18n/i18n';
 import { appConfirm } from '@/ui/AppConfirm';
+import { BusySpinner } from '@/ui/BusySpinner';
 import { SportIcon } from '@/ui/SportIcon';
 import { PageSpinner } from '@/ui/PageSpinner';
 import { toast } from '@/ui/Toast';
@@ -372,8 +373,10 @@ export default function TeamManagePage(): JSX.Element {
                 type="button"
                 class={`outline-btn team-pin-btn${team.pinned ? ' is-pinned' : ''}`}
                 disabled={busyLabel !== undefined}
+                aria-busy={busyLabel === 'pin' ? 'true' : undefined}
                 onClick={() => { void handleTogglePin(team); }}
               >
+                {busyLabel === 'pin' ? <BusySpinner tone="current" class="busy-spinner--gap" /> : null}
                 {team.pinned ? '已置頂' : '置頂'}
               </button>
             ) : null}
@@ -383,8 +386,10 @@ export default function TeamManagePage(): JSX.Element {
                 class="outline-btn"
                 style="font-size:.75rem;padding:.3rem .6rem"
                 disabled={busyLabel !== undefined}
+                aria-busy={busyLabel === 'active' ? 'true' : undefined}
                 onClick={() => { void handleToggleActive(team); }}
               >
+                {busyLabel === 'active' ? <BusySpinner tone="current" class="busy-spinner--gap" /> : null}
                 {team.active ? '下架' : '上架'}
               </button>
             ) : null}
@@ -394,8 +399,10 @@ export default function TeamManagePage(): JSX.Element {
                 class="outline-btn"
                 style="font-size:.75rem;padding:.3rem .6rem;color:var(--danger)"
                 disabled={busyLabel !== undefined}
+                aria-busy={busyLabel === 'delete' ? 'true' : undefined}
                 onClick={() => { void handleDelete(team); }}
               >
+                {busyLabel === 'delete' ? <BusySpinner tone="current" class="busy-spinner--gap" /> : null}
                 {busyLabel === 'delete' ? '刪除中...' : '刪除'}
               </button>
             ) : null}

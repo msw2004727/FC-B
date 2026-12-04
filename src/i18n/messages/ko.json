@@ -145,6 +145,15 @@
     "tabs": { "loading": "불러오는 중" },
     "modal": { "close": "닫기", "loading": "불러오는 중" },
     "bottomSheet": { "close": "닫기", "loading": "불러오는 중" },
+    "shortcut": {
+      "drawer": "홈에 추가",
+      "card": "ToosterX를\n홈 화면에 추가",
+      "add": "추가",
+      "close": "닫기",
+      "tile": "홈 화면",
+      "name": "홈 화면에 추가",
+      "failed": "홈 화면에 추가하지 못했습니다. 잠시 후 다시 시도해 주세요."
+    },
     "toast": {
       "close": "알림 닫기",
       "region": "알림",

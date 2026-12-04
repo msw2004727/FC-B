@@ -26,8 +26,8 @@ function Cell({ ct, cell, now, lit }: { ct: CompetitionsT; cell: HeroCell; now: 
         <span class="d2-cell__k">{keys.map((text) => <span key={text}>{text}</span>)}</span>
         <span class="d2-cell__v">
           <b class="d2-num">{cell.time}</b>
-          {cell.home && cell.away ? (
-            <span class="d2-cell__t"><span>{cell.home}</span><i>vs</i><span>{cell.away}</span></span>
+          {(cell.home || cell.homePending) && (cell.away || cell.awayPending) ? (
+            <span class="d2-cell__t"><span>{cell.homePending ? ct('sidePending') : cell.home}</span><i>vs</i><span>{cell.awayPending ? ct('sidePending') : cell.away}</span></span>
           ) : null}
         </span>
       </div>
@@ -88,6 +88,7 @@ export function DetailHero({
   now,
   foot,
   cover,
+  action,
 }: {
   ct: CompetitionsT;
   hero: HeroModel;
@@ -105,6 +106,8 @@ export function DetailHero({
   foot?: ComponentChildren;
   /** 封面圖網址（站長定案：記分板上面，玻璃框內）；沒有就不畫，版面與現況相同。下架的判斷在呼叫端（data/cover.ts#shownCover）。 */
   cover?: string;
+  /** 卡片右下角的動作（草稿的「發布」，站長 12-01）：記分板時放在數字格那一列最右邊；沒有記分板就自成一列靠右。 */
+  action?: ComponentChildren;
 }): JSX.Element {
   const notes = !hero.board && (hero.reason || hero.champions.length > 0);
   // 封面載不到（被刪、網路斷、token 失效）：整塊收起，版面回到沒封面的樣子，不留空白框。記網址，換新網址再試。
@@ -127,10 +130,11 @@ export function DetailHero({
           </p>
         ) : null}
         {hero.board ? (
-          <div class="d2-cells">
+          <div class={action ? 'd2-cells d2-cells--act' : 'd2-cells'}>
             {hero.cells.map((cell) => <Cell key={cell.kind} ct={ct} cell={cell} now={now} lit={hero.lit} />)}
+            {action ? <div class="d2-cells__act">{action}</div> : null}
           </div>
-        ) : null}
+        ) : action ? <div class="d2-hero__act">{action}</div> : null}
         {notes ? (
           <div class="d2-plain__notes">
             {hero.reason ? <p class="cpm-reason"><b>{ct('reasonPrefix')}</b>　{hero.reason}</p> : null}

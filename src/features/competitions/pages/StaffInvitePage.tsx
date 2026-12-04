@@ -159,7 +159,7 @@ function StaffInviteView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
   if (phase === 'denied' || phase === 'error' || !env.actor.uid) {
     return (
       <StaffDeniedScreen
-        title={ct('staffInvite')}
+        title={ct('staffInviteTitle')}
         message={phase === 'error' ? ct('loadFailed') : ct('staffNoPermission')}
         failed={phase === 'error'}
         backLabel={ct('backToCompetition')}
@@ -170,7 +170,7 @@ function StaffInviteView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
   if (created) {
     const url = created.url;
     return (
-      <S4bFrame title={ct('staffInvite')} screen="staff-invite-link" context={compName} onBack={back}>
+      <S4bFrame title={ct('staffInviteTitle')} screen="staff-invite-link" context={compName} onBack={back}>
         <InviteLinkCard
           title={ct('inviteLinkTitle')}
           url={url}
@@ -191,7 +191,7 @@ function StaffInviteView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
   }
   return (
     <StaffAssignScreen
-      title={ct('staffInvite')}
+      title={ct('staffInviteTitle')}
       screen="staff-invite-form"
       context={compName}
       showPerson={false}
@@ -207,9 +207,12 @@ function StaffInviteView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
       }}
       role={role}
       onRole={setRole}
-      roleLabel={ct('staffRole')}
+      roleLabel={ct('staffRolePickInvite')}
       scorerLabel={ct('roleScorer')}
       refereeLabel={ct('roleReferee')}
+      scorerDesc={ct('roleScorerDesc')}
+      refereeDesc={ct('roleRefereeDesc')}
+      roleNote={ct('roleSameNote')}
       saveLabel={ct('inviteCreate')}
       saving={saving}
       error={error}

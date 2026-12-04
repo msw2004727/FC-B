@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { CP_CSS_FILES, KB, exceedsLimit, measureSources, parseArgs, parseLimit, stripImports } from './check-cp-css-budget.mjs';
+import { CP_CSS_BASELINE, CP_CSS_FILES, CP_CSS_GROWTH_WARN_BYTES, KB, exceedsLimit, measureSources, parseArgs, parseLimit, renderReport, stripImports } from './check-cp-css-budget.mjs';
 
 const SCRIPT = fileURLToPath(new URL('./check-cp-css-budget.mjs', import.meta.url));
 const ROOT = path.dirname(path.dirname(SCRIPT));
@@ -75,4 +75,27 @@ describe('check-cp-css-budget：打包量測', () => {
     expect(over.status).toBe(1);
     expect(over.stdout).toContain('超過');
   }, 60_000);
+});
+
+describe('check-cp-css-budget：固定上限與變胖警報（站長 11-30，顧問 §3.1003）', () => {
+  const rowsOf = (total) => [{ rel: 'x.css', min: total, raw: total, gzip: 1, removedImports: [] }];
+  it('package.json 的上限是 145000，基準與門檻常數', async () => {
+    const { readFileSync } = await import('node:fs');
+    const pkg = JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+    expect(pkg.scripts['check:cp-css']).toBe('node scripts/check-cp-css-budget.mjs 145000');
+    expect(CP_CSS_BASELINE).toEqual({ ref: '3a7a9cf9', total: 131475 });
+    expect(CP_CSS_GROWTH_WARN_BYTES).toBe(1024);
+  });
+  it('多 1024 不警告、多 1025 警告，都不擋', () => {
+    const ok = renderReport(rowsOf(CP_CSS_BASELINE.total + 1024), 145000, null, null);
+    expect(ok.text).not.toContain('變胖警報');
+    expect(exceedsLimit(ok.total, 145000)).toBe(false);
+    const warn = renderReport(rowsOf(CP_CSS_BASELINE.total + 1025), 145000, null, null);
+    expect(warn.text).toContain('⚠ 變胖警報：七支合計比基準多 1025 B（超過 1024 B）');
+    expect(exceedsLimit(warn.total, 145000)).toBe(false);
+  });
+  it('145000 通過、145001 超過', () => {
+    expect(exceedsLimit(145000, 145000)).toBe(false);
+    expect(exceedsLimit(145001, 145000)).toBe(true);
+  });
 });

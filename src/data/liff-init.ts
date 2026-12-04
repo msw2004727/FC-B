@@ -2,10 +2,30 @@
 // 成功之後再呼叫不再 init。失敗不留著拒絕的 Promise，否則「init 失敗後再登入」會永遠失敗
 // （auth.login-resume.test.ts：再登入不受舊參數影響）。
 // 本模組不在頂層載入 @line/liff。一般瀏覽器不呼叫 ensureLiffInit 就不會下載 SDK（T-041）。
+// 取代建置期寫死單一 LIFF ID；為什麼：官方要求每個內部頻道 init 用自己的 ID（R2，顧問 §3.1059／§3.1063）。
 
 import { setExternalLiffGetter, type ExternalLiffClient } from '@/core/open-external';
+import { isLikelyMiniAppUserAgent } from './login-redirect';
 
 type LiffSdk = typeof import('@line/liff').default;
+
+const INTERNAL_CHANNEL_LIFF_IDS: ReadonlyMap<string, string> = new Map([
+  ['2009525298', '2009525298-q6GkZrky'], // Developing
+  ['2009525299', '2009525299-ETJO2cZp'], // Review
+]);
+export const LIFF_CHANNEL_STORAGE_KEY = 'fcb:liff-ch';
+
+/** MINI App 內依開頁頻道選 LIFF ID；查不到或任何例外一律回建置變數（正式頻道行為不變）。 */
+export function resolveLiffId(buildId: string): string {
+  try {
+    if (!isLikelyMiniAppUserAgent(navigator.userAgent || '')) return buildId;
+    const own = (window as Window & { __fcbLiffCh?: unknown }).__fcbLiffCh;
+    const ch = typeof own === 'string' ? own : sessionStorage.getItem(LIFF_CHANNEL_STORAGE_KEY);
+    return (ch && INTERNAL_CHANNEL_LIFF_IDS.get(ch)) || buildId;
+  } catch {
+    return buildId;
+  }
+}
 
 /** 與 auth.ts 的 LIFF_STEP_TIMEOUT_MS 相同（照 A LineAuth.init 的 8 秒）。 */
 const LIFF_INIT_TIMEOUT_MS = 8000;
@@ -40,10 +60,11 @@ function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise
 }
 
 async function start(): Promise<LiffSdk> {
-  const liffId = import.meta.env.VITE_LIFF_ID;
-  if (!liffId) {
+  const buildId = import.meta.env.VITE_LIFF_ID;
+  if (!buildId) {
     throw new Error('[auth] 缺少 VITE_LIFF_ID 設定（請見 .env.example）');
   }
+  const liffId = resolveLiffId(buildId);
   let sdk: LiffSdk;
   try {
     sdk = (await import('@line/liff')).default;

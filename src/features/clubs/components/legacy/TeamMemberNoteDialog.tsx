@@ -13,6 +13,7 @@ import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 
 import { pushOverlay } from '@/core/overlay-back';
 import { lockBody } from '@/ui/Modal';
+import { BusySpinner } from '@/ui/BusySpinner';
 
 export interface TeamMemberNoteDialogProps {
   memberName: string;
@@ -144,15 +145,24 @@ export function TeamMemberNoteDialog(props: TeamMemberNoteDialogProps): JSX.Elem
               ref={saveRef}
               type="button"
               class="app-confirm-ok"
-              style={{ minWidth: '44px', minHeight: '44px' }}
+              style={{
+                minWidth: '44px',
+                minHeight: '44px',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '.45rem',
+              }}
               disabled={props.busy ?? false}
+              aria-busy={props.busy ? 'true' : undefined}
               onClick={() => {
                 if (!latest.current.busy) {
                   latest.current.onSave(notesRef.current.slice(0, 120).trim());
                 }
               }}
             >
-              儲存
+              {props.busy ? <BusySpinner /> : null}
+              <span>儲存</span>
             </button>
           </div>
         </div>

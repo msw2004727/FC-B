@@ -24,6 +24,9 @@ import type {
 } from './data/types';
 import type { DivisionDraft, VenueDraft } from './payload';
 import type { ClubKeysPort } from './club-member-keys';
+import type { EntryUnitsPort } from './data/entry-units';
+import type { ManageSource, ManageTab } from './data/manage-list';
+import type { HostProgressKey } from './ui/host-progress';
 
 export interface CpActor {
   uid: string | null;
@@ -88,6 +91,8 @@ export interface CpPreview {
   deleteDialog?: { ack: boolean; armed?: boolean; error?: string };
   /** 詳情頁延期／取消確認框：首屏打開。 */
   statusDialog?: { choice?: 'published' | 'postponed' | 'cancelled'; reason?: string; ack?: boolean; armed?: boolean; error?: string };
+  /** 詳情頁主辦卡進度列：首屏打開某一項的說明氣泡。 */
+  progressTip?: HostProgressKey;
 }
 
 export interface CpScheduleSnapshot {
@@ -141,8 +146,17 @@ export interface CpInjectedEnv {
    * 省略＝只用文件 id 一把、不讀網路（測試與 harness）；正式頁一律帶 loadClubMemberKeys。
    */
   clubKeys?: ClubKeysPort;
+  /**
+   * 以小組報名（俱樂部小組第三段）：教練俱樂部清單與報名彈窗的小組。
+   * 省略＝不讀、彈窗維持只有俱樂部報名（測試與 harness）；正式詳情頁帶 data/entry-units.ts 的 liveEntryUnits。
+   */
+  entryUnits?: EntryUnitsPort;
   /** 自己的 users 文件（生日、LINE 暱稱、身分）。名單頁的名字補正用；省略＝不讀、不補正（測試與 harness）。正式頁一律帶 loadMyRosterProfile。 */
   myRosterProfile?: (uid: string) => Promise<MyRosterProfile>;
+  /** 抽屜賽事管理頁的分頁來源。省略＝注入環境不出清單；正式頁走 data/manage-source.ts。 */
+  manageSource?: ManageSource;
+  /** harness：一進頁停在哪個分頁。 */
+  manageTab?: ManageTab;
 }
 
 /** 與 rep-clubs.ts 的 MyRosterProfile 相同形狀（放這裡避免 env ↔ rep-clubs 循環 import）。 */

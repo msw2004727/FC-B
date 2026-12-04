@@ -48,3 +48,53 @@
 [data-theme="dark"] .legacy-ui #ce-intensity-row .ce-intensity-high-intensity { color: #c4b5fd; }
 [data-theme="dark"] .legacy-ui #ce-intensity-row .ce-intensity-beginner.active,
 [data-theme="dark"] .legacy-ui #ce-intensity-row .ce-intensity-high-intensity.active { color: #fff; }
+
+/* 深色「一般」已選：主色 #3b82f6 配白字只有 3.68:1，改用 #2563eb（5.17:1）（站長 11-30 第 4 項一起改深） */
+[data-theme="dark"] .legacy-ui #ce-intensity-row .ce-intensity-normal.active { border-color: #2563eb; background: #2563eb; }
+
+/* 活動類型（站長 11-30 第 4 項）：與活動分類同款按鈕＋各類型專屬色（站長選乙）。
+   避開紫色系（顧問：不和「高強度」紫、進階卡淡紫撞色）：PLAY 天藍、教學 桃紅、觀賽 琥珀、友誼 青綠；
+   白底字與已選白字都 ≥5:1，深色未選字 ≥9:1。友誼（舊資料）出現時四格，窄螢幕排 2×2。 */
+.legacy-ui #ce-type-row .ce-type-seg {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .4rem;
+}
+.legacy-ui #ce-type-row .ce-type-seg--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 420px) {
+  .legacy-ui #ce-type-row .ce-type-seg--4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.legacy-ui #ce-type-row .ce-type-opt {
+  --ce-type-c: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .3rem;
+  min-height: 40px;
+  padding: 0 .35rem;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--ce-type-c);
+  font: inherit;
+  font-size: .85rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background .15s, border-color .15s, color .15s;
+}
+.legacy-ui #ce-type-row .ce-type-opt svg { width: 16px; height: 16px; flex: 0 0 auto; }
+.legacy-ui #ce-type-row .ce-type-play { --ce-type-c: #0369a1; }
+.legacy-ui #ce-type-row .ce-type-camp { --ce-type-c: #be185d; }
+.legacy-ui #ce-type-row .ce-type-watch { --ce-type-c: #b45309; }
+.legacy-ui #ce-type-row .ce-type-friendly { --ce-type-c: #0f766e; }
+.legacy-ui #ce-type-row .ce-type-opt.active {
+  border-color: var(--ce-type-c);
+  background: var(--ce-type-c);
+  color: #fff;
+}
+[data-theme="dark"] .legacy-ui #ce-type-row .ce-type-play { color: #7dd3fc; }
+[data-theme="dark"] .legacy-ui #ce-type-row .ce-type-camp { color: #f9a8d4; }
+[data-theme="dark"] .legacy-ui #ce-type-row .ce-type-watch { color: #fcd34d; }
+[data-theme="dark"] .legacy-ui #ce-type-row .ce-type-friendly { color: #5eead4; }
+[data-theme="dark"] .legacy-ui #ce-type-row .ce-type-opt.active { color: #fff; }

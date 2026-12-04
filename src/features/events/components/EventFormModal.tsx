@@ -52,6 +52,8 @@ import { useEventTemplates } from './event-form/use-event-templates';
 import { generateId } from '@/data/ids';
 import { useTeamOnlyPicker } from './event-form/use-team-only-picker';
 import type { EventFormAddonState } from './event-form/form-types';
+import { TEAM_ONLY_ERROR_TARGET, focusFormError, formErrorTarget } from './event-form/form-error-focus';
+import { templatePatchWithEarlyBirdLock } from './event-form/template-early-bird';
 
 /** 建立／編輯後交給頁面執行 A 的後續流程。 */
 export interface EventFormSavedResult {
@@ -105,6 +107,7 @@ function toEventForEdit(doc: EventDoc, fallbackId: string): EventForEdit {
     max?: unknown;
     current?: unknown;
     waitlist?: unknown;
+    intensityLevel?: unknown;
   };
   const validStatuses: readonly EventStatus[] = ['upcoming', 'open', 'full', 'ended', 'cancelled'];
   const status = typeof doc.status === 'string' && (validStatuses as readonly string[]).includes(doc.status)
@@ -123,6 +126,8 @@ function toEventForEdit(doc: EventDoc, fallbackId: string): EventForEdit {
     current: typeof ext.current === 'number' ? ext.current : 0,
     waitlist: typeof ext.waitlist === 'number' ? ext.waitlist : 0,
     max: typeof ext.max === 'number' ? ext.max : undefined,
+    // 原值照帶（含垃圾值），編輯時比對要不要寫或刪分類（站長 12-01 方案 B）。
+    intensityLevel: ext.intensityLevel,
   };
 }
 
@@ -188,7 +193,8 @@ export function EventFormModal({
     onApply: (result) => {
       // 照 A _loadEventTemplate：無加值權限且範本含加值時先提示。
       if (result.upsell) toast.show({ message: ADDON_UPSELL_MESSAGE, tone: 'info' });
-      patch(result.patch);
+      // 站長 11-30 早鳥鎖定：範本完全不動早鳥，開關與積分都用目前值（見 template-early-bird.ts）。
+      patch(templatePatchWithEarlyBirdLock(result.patch, latestRef.current.formState));
       if (result.image) cover.reset({ image: result.image });
       // 照 A _restoreEventLocationTemplateDraft：範本無座標（或無加值權限）時也重置定位草稿。
       const templateLocation = result.patch.location ?? latestRef.current.formState.location;
@@ -454,6 +460,8 @@ export function EventFormModal({
             : t(validation.messageKey, validation.params),
           tone: 'error',
         });
+        // 站長 11-30：捲到並聚焦第一個出錯的欄位（錯在進階功能卡內時自動展開）。
+        focusFormError(panelRef.current, formErrorTarget(validation, stateForValidation));
         return;
       }
 
@@ -471,6 +479,7 @@ export function EventFormModal({
             message: lt(teamValidation.message, teamValidation.message),
             tone: 'error',
           });
+          focusFormError(panelRef.current, TEAM_ONLY_ERROR_TARGET);
           return;
         }
 
@@ -551,6 +560,7 @@ export function EventFormModal({
           && payloadForm.max < (existingForEdit.current ?? 0)
         ) {
           toast.show({ message: t('events.form.error.maxBelowConfirmed'), tone: 'error' });
+          focusFormError(panelRef.current, formErrorTarget({ messageKey: 'events.form.error.maxBelowConfirmed' }, current.formState));
           return;
         }
 
@@ -766,7 +776,7 @@ export function EventFormModal({
             }}
             location={location.view}
             multiDate={multiDate.view}
-            dateInputHandlers={multiDate.dateInputHandlers}
+            onApplyDates={multiDate.apply}
             templates={templates.view}
           />
         </div>

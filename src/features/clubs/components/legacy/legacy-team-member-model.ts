@@ -455,12 +455,7 @@ export function buildMemberIntegratedMeta(
     noteItems.push({ label, text });
   };
 
-  if (showCourse) {
-    pushPrimary(
-      course.group === '-' ? '未分組' : course.group,
-      'td-member-compact td-member-group',
-    );
-  }
+  // 俱樂部小組 C1（站長 2026-12-02）：新站不再顯示舊課程「分組」標籤（含「未分組」佔位），改由俱樂部小組標籤取代。
   // 下一批補：B 無活動與賽事出席快取，match.count / course.count / activity.count 讀不到時不輸出該項，不編造 0。
   if (match.count !== null) {
     pushPrimary(`出賽 ${match.count} 次`, 'td-member-num td-member-match-count');

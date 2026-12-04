@@ -179,8 +179,12 @@ export interface HeroUpcoming {
   at: number;
   time: string;
   venue: string | null;
+  /** null＝同一時間不只一場（不帶對戰）。 */
   home: string | null;
   away: string | null;
+  /** 籤位模型 S1：這一邊待定（籤位未補），畫面寫「待定」。沒有就不寫。 */
+  homePending?: boolean;
+  awayPending?: boolean;
 }
 
 /** 頂部數字格。時間與名稱交給元件格式化；這裡不讀字典。 */
@@ -252,6 +256,8 @@ export function detailHero(input: {
       venue: only ? summaryVenue(only, input.venues) || null : null,
       home: only?.h.n ?? null,
       away: only?.a.n ?? null,
+      ...(only && !only.h.id ? { homePending: true } : {}),
+      ...(only && !only.a.id ? { awayPending: true } : {}),
     };
     cells.push(kind === 'next' ? { kind, ...upcoming } : { kind, ...upcoming });
   };

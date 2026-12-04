@@ -1,11 +1,8 @@
 import { h, type FunctionComponent } from 'preact';
 import { useState } from 'preact/hooks';
 import { act, cleanup, render } from '@testing-library/preact';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { useMultiDate } from './use-multi-date';
-
-const { showToast } = vi.hoisted(() => ({ showToast: vi.fn() }));
-vi.mock('@/ui/Toast', () => ({ toast: { show: showToast } }));
 
 type Result = ReturnType<typeof useMultiDate>;
 
@@ -26,56 +23,62 @@ function result(): Result {
   return current;
 }
 
-function select(value: string): void {
-  act(() => {
-    result().dateInputHandlers.onFocus();
-    result().dateInputHandlers.onChange(value);
-    result().dateInputHandlers.onBlur();
-  });
-  act(() => { vi.advanceTimersByTime(150); });
-}
-
 beforeEach(() => {
   document.documentElement.lang = 'zh-TW';
-  vi.useFakeTimers();
-  showToast.mockReset();
   current = undefined;
   inputValue = '';
 });
 
 afterEach(() => {
   cleanup();
-  vi.clearAllTimers();
-  vi.useRealTimers();
 });
 
-describe('照 A 多日期 picker session', () => {
-  it('blur 後 150ms 才加入，session 只取最後一次 change', () => {
+describe('日期面板套用（站長 12-01：一次複選、按 ✓ 套用）', () => {
+  it('套用 1 天＝單日：日期欄是那一天，不是多日期', () => {
     render(h(HarnessFC, {}));
-    act(() => {
-      result().dateInputHandlers.onFocus();
-      result().dateInputHandlers.onChange('2030-05-01');
-      result().dateInputHandlers.onChange('2030-05-03');
-      result().dateInputHandlers.onBlur();
-    });
-    expect(result().dates).toEqual([]);
-    act(() => { vi.advanceTimersByTime(149); });
-    expect(result().dates).toEqual([]);
-    act(() => { vi.advanceTimersByTime(1); });
+    act(() => result().apply(['2030-05-03']));
     expect(result().dates).toEqual(['2030-05-03']);
     expect(inputValue).toBe('2030-05-03');
     expect(result().view.isMultiDate).toBe(false);
     expect(result().view.countText).toBe('');
   });
 
-  it('排序、多日清空日期欄、刪到一日恢復該日', () => {
+  it('套用多天：排序、去重、日期欄清空、顯示張數', () => {
     render(h(HarnessFC, {}));
-    select('2030-05-03');
-    select('2030-05-01');
-    expect(result().dates).toEqual(['2030-05-01', '2030-05-03']);
+    act(() => result().apply(['2030-05-19', '2030-05-05', '2030-05-12', '2030-05-05']));
+    expect(result().dates).toEqual(['2030-05-05', '2030-05-12', '2030-05-19']);
     expect(inputValue).toBe('');
     expect(result().view.isMultiDate).toBe(true);
-    expect(result().view.countText).toBe('已選 2 個日期（上限 30）');
+    expect(result().view.countText).toBe('已選 3 個日期（上限 30）');
+  });
+
+  it('再次套用是整組取代，不是累加', () => {
+    render(h(HarnessFC, {}));
+    act(() => result().apply(['2030-05-05', '2030-05-12']));
+    act(() => result().apply(['2030-06-01']));
+    expect(result().dates).toEqual(['2030-06-01']);
+    expect(inputValue).toBe('2030-06-01');
+  });
+
+  it('套用空陣列＝清空', () => {
+    render(h(HarnessFC, {}));
+    act(() => result().apply(['2030-05-05', '2030-05-12']));
+    act(() => result().apply([]));
+    expect(result().dates).toEqual([]);
+    expect(inputValue).toBe('');
+  });
+
+  it('超過 30 天只留前 30 天（面板已擋，這裡再保底）', () => {
+    render(h(HarnessFC, {}));
+    const many = Array.from({ length: 31 }, (_, i) => `2030-05-${String(i + 1).padStart(2, '0')}`);
+    act(() => result().apply(many));
+    expect(result().dates).toHaveLength(30);
+    expect(result().dates[29]).toBe('2030-05-30');
+  });
+
+  it('膠囊移除：刪到剩一天恢復單日，刪光清空', () => {
+    render(h(HarnessFC, {}));
+    act(() => result().apply(['2030-05-03', '2030-05-01']));
     act(() => result().view.onRemove('2030-05-01'));
     expect(result().dates).toEqual(['2030-05-03']);
     expect(inputValue).toBe('2030-05-03');
@@ -85,93 +88,29 @@ describe('照 A 多日期 picker session', () => {
     expect(inputValue).toBe('');
   });
 
-  it('重複日期不加入並提示 A 原文', () => {
-    render(h(HarnessFC, {}));
-    select('2030-05-01');
-    select('2030-05-01');
-    expect(result().dates).toEqual(['2030-05-01']);
-    expect(showToast).toHaveBeenCalledWith('此日期已加入');
-  });
-
-  it('允許 30 日，第 31 日拒絕並提示 A 原文', () => {
-    render(h(HarnessFC, {}));
-    for (let day = 1; day <= 30; day++) {
-      select(`2030-05-${String(day).padStart(2, '0')}`);
-    }
-    expect(result().dates).toHaveLength(30);
-    select('2030-05-31');
-    expect(result().dates).toHaveLength(30);
-    expect(showToast).toHaveBeenCalledWith('最多選擇 30 個日期');
-  });
-
-  it('blur 後再 focus 取消前一個提交', () => {
-    render(h(HarnessFC, {}));
-    act(() => {
-      result().dateInputHandlers.onChange('2030-05-01');
-      result().dateInputHandlers.onBlur();
-    });
-    act(() => { vi.advanceTimersByTime(100); });
-    act(() => result().dateInputHandlers.onFocus());
-    act(() => { vi.advanceTimersByTime(150); });
-    expect(result().dates).toEqual([]);
-  });
-
-  it('空 change 取消 pending', () => {
-    render(h(HarnessFC, {}));
-    act(() => {
-      result().dateInputHandlers.onFocus();
-      result().dateInputHandlers.onChange('2030-05-01');
-      result().dateInputHandlers.onChange('');
-      result().dateInputHandlers.onBlur();
-    });
-    act(() => { vi.advanceTimersByTime(150); });
-    expect(result().dates).toEqual([]);
-  });
-
-  it('編輯模式更新欄位但不加入多日期', () => {
+  it('編輯模式不收多日期（編輯由表單直接寫日期欄）', () => {
     render(h(HarnessFC, { mode: 'edit' }));
-    select('2030-05-01');
-    expect(inputValue).toBe('2030-05-01');
+    act(() => result().apply(['2030-05-01', '2030-05-02']));
     expect(result().dates).toEqual([]);
+    expect(inputValue).toBe('');
     expect(result().view.isMultiDate).toBe(false);
   });
 
-  it('計時期間切至編輯模式不提交', () => {
-    const rendered = render(h(HarnessFC, {}));
-    act(() => {
-      result().dateInputHandlers.onChange('2030-05-01');
-      result().dateInputHandlers.onBlur();
-    });
-    rendered.rerender(h(HarnessFC, { mode: 'edit' }));
-    act(() => { vi.advanceTimersByTime(150); });
-    expect(result().dates).toEqual([]);
-  });
-
-  it('reset 清空日期與 pending，之後可以重新選取', () => {
+  it('reset 清空，之後可重新套用', () => {
     render(h(HarnessFC, {}));
-    select('2030-05-01');
-    act(() => {
-      result().dateInputHandlers.onChange('2030-05-02');
-      result().dateInputHandlers.onBlur();
-      result().reset();
-    });
-    act(() => { vi.advanceTimersByTime(150); });
+    act(() => result().apply(['2030-05-01', '2030-05-02']));
+    act(() => result().reset());
     expect(result().dates).toEqual([]);
     expect(inputValue).toBe('');
-    select('2030-05-03');
+    act(() => result().apply(['2030-05-03']));
     expect(result().dates).toEqual(['2030-05-03']);
   });
 
-  it('卸載清掉計時器，不送提示或更新', () => {
+  it('卸載後套用不更新', () => {
     const rendered = render(h(HarnessFC, {}));
-    act(() => {
-      result().dateInputHandlers.onChange('2030-05-01');
-      result().dateInputHandlers.onBlur();
-    });
-    expect(vi.getTimerCount()).toBe(1);
+    const apply = result().apply;
     rendered.unmount();
-    expect(vi.getTimerCount()).toBe(0);
-    act(() => { vi.advanceTimersByTime(150); });
-    expect(showToast).not.toHaveBeenCalled();
+    act(() => apply(['2030-05-01']));
+    expect(inputValue).toBe('');
   });
 });

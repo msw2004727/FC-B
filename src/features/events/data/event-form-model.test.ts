@@ -52,8 +52,8 @@ describe('event-form-model', () => {
     expect(state.cities).toEqual([...REGION_MAP['中部']!]);
     expect(state.location).toBe('');
     expect(state.dateVal).toBe('');
-    expect(state.startTime).toBe('14:00');
-    expect(state.endTime).toBe('16:00');
+    expect(state.startTime).toBe('');
+    expect(state.endTime).toBe('');
     expect(state.regOpenEnabled).toBe(false);
     expect(state.max).toBe('20');
     expect(state.ageLimitEnabled).toBe(false);
@@ -201,6 +201,23 @@ describe('event-form-model', () => {
     expect(disabledForm.regionEnabled).toBe(false);
     expect(disabledForm.region).toBe('');
     expect(disabledForm.cities).toEqual([]);
+  });
+
+  it('formStateFromEvent：日期格式解析不了或沒有日期時，日期與時間都回空值（不再補 14:00／16:00）', () => {
+    const bad = formStateFromEvent({ id: 'e1', date: '下週六下午' } as EventDoc);
+    expect(bad.dateVal).toBe('');
+    expect(bad.startTime).toBe('');
+    expect(bad.endTime).toBe('');
+
+    const none = formStateFromEvent({ id: 'e2' } as EventDoc);
+    expect(none.dateVal).toBe('');
+    expect(none.startTime).toBe('');
+    expect(none.endTime).toBe('');
+
+    const ok = formStateFromEvent({ id: 'e3', date: '2026-07-15 08:00~10:00' } as EventDoc);
+    expect(ok.dateVal).toBe('2026-07-15');
+    expect(ok.startTime).toBe('08:00');
+    expect(ok.endTime).toBe('10:00');
   });
 
   it('formStateFromEvent round-trips into toCreateEventForm', () => {

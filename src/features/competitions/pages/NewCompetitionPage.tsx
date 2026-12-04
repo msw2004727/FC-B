@@ -3,8 +3,13 @@
 
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { CoHostPickField } from '../ui/cohost-pick-field';
+import type { PickedUser } from '../ui/use-cohost-picker';
+import { EditCoHosts } from './edit-cohosts';
+import type { CoHostItem } from '../data/cohost';
 import { useLocation } from 'preact-iso';
 import { useGoBack } from '@/core/back-guard';
+import { setCpManageHint } from '@/core/cp-manage-hint';
 import { ctOrKey, useCompetitionsT } from '../i18n';
 import { Button } from '@/ui/Button';
 import { Chip } from '@/ui/Chip';
@@ -27,16 +32,20 @@ import type { CompetitionCategory, CompetitionDoc, DivisionDoc, StaffDoc } from 
 import { categoryText } from '../ui/schedule-board';
 import { representativeClubs } from '../rep-clubs';
 import { dangerConfirm } from '../ui/danger-confirm';
+import { HostSwitch } from '../ui/host-switch';
 import { waitOverlayReleased } from '../ui/delete-competition';
 import { CpError, CpGate, CpLoadFailed, errorOf, loadFailOf, reasonText } from '../ui/feedback';
 import { DateTimeField, FeeLine } from '../ui/fields';
-import { CpCard, CpFrame, CpI18nPending, CpRow, InfoIcon, LockIcon, PinIcon, PlusIcon, TrashIcon } from '../ui/shell';
+import { CpCard, CpFrame, CpI18nPending, CpRow, InfoIcon, LockIcon, NextIcon, PinIcon, PlusIcon, TrashIcon } from '../ui/shell';
 import { StatusTag } from '../ui/status-tag';
 import { CoverField, coverProblemText, isCoverField, type CoverShown } from '../ui/cover-field';
 import { PageSpinner } from '@/ui/PageSpinner';
 import { toast } from '@/ui/Toast';
 import { duplicateDivisionField, fieldSpot, step1Problem, step2Problem, type EditCheck, type FieldProblem } from './new-competition-check';
-import { divisionTaken, editDraftOf, editErrorField, editLocks, isCompetitionId, type EditSource } from './edit-competition';
+import { canDeleteDivision, divisionScheduled, divisionTaken, needsTightenPreview, editDraftOf, editErrorField, editLocks, isCompetitionId, isDivisionRemoving, type EditSource } from './edit-competition';
+import type { CpTightenAffected, CpWithdrawJobInfo } from '../data/cp-callables';
+import { AckSheet } from '../ui/ack-sheet';
+import { runWithdrawProgress } from '../ui/withdraw-progress';
 import '../live/score-fullscreen.css';
 
 /**
@@ -80,6 +89,14 @@ const LABEL_KEY: Record<string, string> = {
   feePerTeam: 'feePerTeam',
   hostDisplay: 'hostDisplayField',
 };
+
+/**
+ * 編輯頁裡 NOT_PRIMARY_HOST 只會出現在刪組（協辦省略組別、removeDivision）；帶 at: 'division' 讓 reasonText 換成刪組情境的句子，
+ * 其他頁面的同一個代碼仍是通用句。
+ */
+function divisionDenied(info: { reason: string; params: Record<string, unknown> }): { reason: string; params: Record<string, unknown> } {
+  return info.reason === 'NOT_PRIMARY_HOST' ? { reason: info.reason, params: { ...info.params, at: 'division' } } : info;
+}
 
 /** 錯誤句要說是哪一欄、怎麼改；沒有對應句子的退回後端原因的通用文案。 */
 function problemText(ct: (key: string, params?: Record<string, string | number>) => string, err: WizardError): string {
@@ -151,6 +168,7 @@ function emptyDivision(): DivisionDraft {
     maxAge: 12,
     requireRealName: false,
     feePerTeam: 0,
+    ageMode: 'max',
   };
 }
 
@@ -251,6 +269,11 @@ export const WAIT_HINT_MS = 2000;
 /** 等待超過這麼久換成「還在處理、別關頁面」那一句。 */
 export const WAIT_LONG_MS = 15000;
 
+/** 存檔／刪組時開的確認框狀態：刪有報隊的組、收緊預覽（ammount：affected.length 支球隊）。 */
+type AckState =
+  | { kind: 'remove'; dvId: string; name: string; teams: number }
+  | { kind: 'tighten'; affected: readonly CpTightenAffected[] };
+
 /** 0＝不顯示、1＝等超過 2 秒、2＝等超過 15 秒。busy 結束或卸載時兩個計時器都清掉。 */
 function useWaitStage(busy: boolean): 0 | 1 | 2 {
   const [stage, setStage] = useState<0 | 1 | 2>(0);
@@ -312,7 +335,7 @@ function MapPicker({
  * edit：編輯既有賽事（站長 11-21：照活動系統，建立與編輯共用這一份表單）。預填讀到的值；第 3 步主鈕「儲存變更」只送有變的鍵；
  * 取消比對預填值；儲存或放棄後回到進來的頁面（報隊管理或詳情；歷史起點時取代成賽事詳情）。
  */
-function WizardView({ env, edit }: { env: CpInjectedEnv; edit?: EditSource }): JSX.Element {
+function WizardView({ env, edit, onSwitched }: { env: CpInjectedEnv; edit?: EditSource; onSwitched?: () => void }): JSX.Element {
   const cpDict = useCompetitionsT();
   const ct = ctOrKey(cpDict);
   const { route } = useLocation();
@@ -320,6 +343,11 @@ function WizardView({ env, edit }: { env: CpInjectedEnv; edit?: EditSource }): J
   const [step, setStep] = useState<1 | 2 | 3>(preview?.wizardStep === 2 || preview?.wizardStep === 3 ? preview.wizardStep : 1);
   const [done, setDone] = useState(!edit && preview?.wizardStep === 'done');
   const [cid, setCid] = useState('');
+  const [createdCoHosts, setCreatedCoHosts] = useState<CoHostItem[]>([]);
+  // 建立表單先選的協辦人（站長 12-03 下午第 1 項）：還沒有 cid，建立成功後才 addCoHosts；失敗時賽事照樣建立，成功頁提示並可重試。
+  const [pendingCoHosts, setPendingCoHosts] = useState<readonly PickedUser[]>([]);
+  const [coHostFail, setCoHostFail] = useState<{ picked: readonly PickedUser[]; reason: string; params: Record<string, unknown> } | null>(null);
+  const [coHostRetrying, setCoHostRetrying] = useState(false);
   const [form, setForm] = useState<FormState>(() => (edit ? editDraftOf(edit) : formFromEnv(env)));
   // 進頁時的表單：取消與第 1 步返回拿來比對「有沒有填過」（站長 11-21）；編輯時也是送出比對「改了哪些」的基準。
   const startForm = useRef(form);
@@ -335,10 +363,17 @@ function WizardView({ env, edit }: { env: CpInjectedEnv; edit?: EditSource }): J
   const [busy, setBusy] = useState(false);
   // 同步鎖：連按兩下時第二下可能比按鈕停用的重畫早到（busy 還是舊值），建立／發布只送一次。
   const inFlight = useRef(false);
+  // 三方審 F3：這一頁已 resize 成功的組 dvId→隊數
+  const resizedDone = useRef(new Map<string, number>());
   const waitStage = useWaitStage(busy);
   const [mapIndex, setMapIndex] = useState<number | null>(null);
   // 封面上傳中：第 1 步「下一步」先擋（建立時一定要有完整網址組或完全不帶）。
   const [coverBusy, setCoverBusy] = useState(false);
+  // 刪組、收緊規則預覽用的確認框；ackBusy 是主按鈕的 busy（勾選仍保留），job 是批次工作處理中的旗標。
+  const [ack, setAck] = useState<AckState | null>(null);
+  const [ackBusy, setAckBusy] = useState(false);
+  const [ackError, setAckError] = useState<{ reason: string; params?: Record<string, unknown> } | null>(null);
+  const [job, setJob] = useState<{ pending: boolean } | null>(null);
   const clubs = representativeClubs(env.actor);
   // ASSUMPTION: repClubsPending 省略＝清單已定案。還在讀時空陣列不改回個人，晚到的俱樂部仍要補上。
   const clubsPending = env.actor.repClubsPending === true;
@@ -481,6 +516,9 @@ function WizardView({ env, edit }: { env: CpInjectedEnv; edit?: EditSource }): J
     try {
       const result = await env.actions.create(buildCreateInput(draft));
       setCid(result.cid);
+      if (pendingCoHosts.length > 0) await addPendingCoHosts(result.cid, pendingCoHosts);
+      // 抽屜「賽事管理」入口線索（站長 11-30 第 6 項）。
+      setCpManageHint(env.actor.uid, true);
       setDone(true);
     } catch (err) {
       const info = errorOf(err);
@@ -500,7 +538,129 @@ function WizardView({ env, edit }: { env: CpInjectedEnv; edit?: EditSource }): J
     }
   }
 
+  /** 建立後委託表單選的協辦人。整批交易（後端全成或全不寫），失敗只記下來給成功頁提示與重試，不擋建立。 */
+  async function addPendingCoHosts(newCid: string, picked: readonly PickedUser[]): Promise<void> {
+    try {
+      await env.actions.addCoHosts({ cid: newCid, uids: picked.map((p) => p.uid) });
+      setCreatedCoHosts((prev) => [...prev, ...picked.map((p) => ({ uid: p.uid, name: p.name, self: false }))]);
+      setCoHostFail(null);
+    } catch (err) {
+      const info = errorOf(err);
+      setCoHostFail({ picked, reason: info.reason, params: info.params });
+    }
+  }
+
+  /**
+   * 重試只給暫時性失敗（Opus 審 P2-2）：伺服器沒帶原因（網路、unavailable、internal、逾時都會落到 UNKNOWN）或主庫暫時讀不到。
+   * 伺服器明確拒絕的（例如 COHOST_IS_HOST、USER_NOT_FOUND、COHOST_ADD_RATE）重送一樣會失敗，改給「到人員頁處理」。
+   */
+  function coHostRetryable(reason: string): boolean {
+    return reason === 'UNKNOWN' || reason === 'MAIN_DB_UNAVAILABLE';
+  }
+
+  async function retryCoHosts(): Promise<void> {
+    if (!coHostFail || !cid || coHostRetrying) return;
+    setCoHostRetrying(true);
+    try {
+      await addPendingCoHosts(cid, coHostFail.picked);
+    } finally {
+      setCoHostRetrying(false);
+    }
+  }
+
   /** 編輯：送出前整份再驗一次；沒有任何變動直接回去（不打後端、不跳已儲存）。成功回到進來的頁面，那頁掛載時重讀。 */
+  /** 批次工作（update／removeDivision 回的 job.done===false）：自動續跑最多 5 次，之後換「繼續處理」鈕。 */
+  function afterDone(): void {
+    toast.show({ message: ct('editSaved') });
+    setAck(null);
+    setAckError(null);
+    setJob(null);
+    goBack();
+  }
+
+  async function finishJob(first: CpWithdrawJobInfo | undefined, cid: string): Promise<void> {
+    if (!edit) {
+      afterDone();
+      return;
+    }
+    if (!first || first.done) {
+      afterDone();
+      return;
+    }
+    inFlight.current = true;
+    setBusy(true);
+    setJob({ pending: true });
+    const progress = await runWithdrawProgress(cid, first, (c) => env.actions.continueWithdrawJob({ cid: c }));
+    if (progress.done) {
+      setJob(null);
+      afterDone();
+      return;
+    }
+    // 自動續跑用完，換「繼續處理」鈕：放掉頁面鎖讓按鈕可按。
+    setJob({ pending: true });
+    inFlight.current = false;
+    setBusy(false);
+  }
+
+  /** 「繼續處理」鈕：手動呼叫一次 continueWithdrawJob。 */
+  async function continueJob(): Promise<void> {
+    if (!edit || inFlight.current) return;
+    inFlight.current = true;
+    setBusy(true);
+    try {
+      const res = await env.actions.continueWithdrawJob({ cid: edit.cid });
+      if (res.done) {
+        setJob(null);
+        afterDone();
+        return;
+      }
+      inFlight.current = false;
+      setBusy(false);
+    } catch {
+      inFlight.current = false;
+      setBusy(false);
+    }
+  }
+
+  /** 刪有報隊的組：確認框開，使用者按下確認後的流程。 */
+  async function confirmRemove(): Promise<void> {
+    if (!edit || ack?.kind !== 'remove' || ackBusy) return;
+    const { dvId } = ack;
+    setAckBusy(true);
+    setAckError(null);
+    try {
+      const result = await env.actions.removeDivision({ cid: edit.cid, dvId, ack: true });
+      setAck(null);
+      setAckBusy(false);
+      await finishJob(result.job, edit.cid);
+    } catch (err) {
+      setAckError(divisionDenied(errorOf(err)));
+      setAckBusy(false);
+    }
+  }
+
+  /** 收緊預覽：使用者按下「仍要存檔」後的真正送出。重算 input（表單沒被遮罩擋住時仍是最新）。 */
+  async function confirmTighten(): Promise<void> {
+    if (!edit || ack?.kind !== 'tighten' || ackBusy) return;
+    setAckBusy(true);
+    setAckError(null);
+    try {
+      const input = buildUpdateInput(edit.cid, startForm.current, form);
+      if (!input) {
+        setAck(null);
+        setAckBusy(false);
+        return;
+      }
+      const result = await env.actions.update({ ...input, ackAffected: true });
+      setAck(null);
+      setAckBusy(false);
+      await finishJob(result.job, edit.cid);
+    } catch (err) {
+      setAckError(errorOf(err));
+      setAckBusy(false);
+    }
+  }
+
   async function save(): Promise<void> {
     if (!edit || inFlight.current) return;
     const problem = step1Problem(form, now, editCheck) ?? step2Problem(form);
@@ -508,27 +668,93 @@ function WizardView({ env, edit }: { env: CpInjectedEnv; edit?: EditSource }): J
       showProblem(problem);
       return;
     }
+    // 籤位模型 S3（設計書 §3.5）：已排賽程的組改了報隊上限，要先清空這組賽程；送出前逐組確認。
+    // 三方審 F3：同一頁已經 resize 成功的組（例如上一次儲存在 update 失敗），重送時略過，不再確認、不再清空。
+    const resized = form.divisions.flatMap((division) => {
+      const before = edit.divisions.find((row) => row.dvId === division.dvId);
+      return before && division.dvId && divisionScheduled(edit, division.dvId) && before.maxTeams !== division.maxTeams
+        && resizedDone.current.get(division.dvId) !== division.maxTeams
+        ? [{ dvId: division.dvId, name: division.name.trim() || before.name, n: before.scheduledMatches ?? 0, maxTeams: division.maxTeams }]
+        : [];
+    });
     const input = buildUpdateInput(edit.cid, startForm.current, form);
-    if (!input) {
+    if (!input && resized.length === 0) {
       goBack();
       return;
     }
     inFlight.current = true;
+    for (const row of resized) {
+      if (!(await dangerConfirm(ct('resizeAsk', { name: row.name, n: row.n }), { okText: ct('resizeOk'), danger: true }))) {
+        inFlight.current = false;
+        return;
+      }
+    }
     setBusy(true);
     setError(null);
     let saved = false;
     try {
-      await env.actions.update(input);
+      for (const row of resized) {
+        await env.actions.resizeDivision({ cid: edit.cid, dvId: row.dvId, maxTeams: row.maxTeams, clearSchedule: true });
+        resizedDone.current.set(row.dvId, row.maxTeams);
+      }
+      // 有 divisions 變更時先 dryRun 看哪些隊伍的名單不符合新規則；受影響就開收緊預覽、不真正送出。
+      let result: { job?: CpWithdrawJobInfo } | undefined;
+      if (input) {
+        if (input.divisions && needsTightenPreview(edit, form.divisions)) {
+          const dry = await env.actions.update({ ...input, dryRun: true });
+          if (dry.affected && dry.affected.length > 0) {
+            setAck({ kind: 'tighten', affected: dry.affected });
+            setAckError(null);
+            return;
+          }
+        }
+        result = await env.actions.update(input);
+      }
       saved = true;
+      if (result?.job && !result.job.done) {
+        await finishJob(result.job, edit.cid);
+        return;
+      }
       toast.show({ message: ct('editSaved') });
       goBack();
     } catch (err) {
       const info = errorOf(err);
+      // 後端要求先確認收緊（預覽沒擋到的情況，例如規則被別人同時改了）：改跑 dryRun 並開收緊確認框，不只顯示錯誤。
+      if (info.reason === 'TIGHTEN_ACK_REQUIRED' && input) {
+        try {
+          const dry = await env.actions.update({ ...input, dryRun: true });
+          if (dry.affected && dry.affected.length > 0) {
+            setAck({ kind: 'tighten', affected: dry.affected });
+            setAckError(null);
+            return;
+          }
+        } catch {
+          // dryRun 也失敗：落到下面照原樣顯示 TIGHTEN_ACK_REQUIRED
+        }
+      }
+      // 表單刪掉的組別其實還有報隊文件（只剩已拒絕／已撤隊）：後端不給用清單省略，改開 removeDivision 的確認框。
+      if (info.reason === 'DIVISION_HAS_ENTRIES') {
+        const goneRows = edit.divisions.filter((row) => row.dvId && !form.divisions.some((d) => d.dvId === row.dvId));
+        const gone = goneRows[0];
+        if (gone?.dvId) {
+          // 同垃圾桶入口的規則：確認框只會跑 removeDivision、其他改動會被丟掉，所以有其他變更或一次刪多組時，先請使用者存好再一組一組刪
+          const goneIds = new Set(goneRows.map((row) => row.dvId));
+          const rest = { ...startForm.current, divisions: startForm.current.divisions.filter((d) => !d.dvId || !goneIds.has(d.dvId)) };
+          if (goneRows.length > 1 || JSON.stringify(form) !== JSON.stringify(rest)) {
+            toast.show({ message: ct('divSaveFirst') });
+            return;
+          }
+          setAck({ kind: 'remove', dvId: gone.dvId, name: gone.name, teams: gone.entryCount });
+          setAckError(null);
+          return;
+        }
+      }
       const raw = typeof info.params.field === 'string' ? info.params.field : undefined;
       const field = info.reason === 'DIVISION_NAME_DUPLICATE'
         ? (duplicateDivisionField(form.divisions) ?? raw)
         : isCoverField(raw) ? 'cover' : editErrorField(info.reason, raw);
-      showProblem({ reason: info.reason, params: info.params, field });
+      const shown = divisionDenied(info);
+      showProblem({ reason: shown.reason, params: shown.params, field });
     } finally {
       // 成功時維持鎖定與轉圈到換頁（返回是非同步的），不讓第二下再送一次。
       if (!saved) {
@@ -555,15 +781,17 @@ function WizardView({ env, edit }: { env: CpInjectedEnv; edit?: EditSource }): J
   }
 
   /** 取消與第 1 步返回：和進頁時不同才問要不要放棄，沒填過直接走（同 CpFrame 返回）。送出中不動（同步鎖擋按下建立同一刻的取消）。 */
-  async function leave(): Promise<void> {
+  async function leave(target?: string): Promise<void> {
     if (inFlight.current) return;
     // 封面在 form 裡，選好的封面自動算「填過」；上傳中 form 還沒有封面，也當填過一起問。放棄後上傳中那張成孤兒（計畫書第 5 題接受）。
-    if (coverBusy || JSON.stringify(form) !== JSON.stringify(startForm.current)) {
+    if (coverBusy || pendingCoHosts.length > 0 || JSON.stringify(form) !== JSON.stringify(startForm.current)) {
       if (!(await dangerConfirm(ct(edit ? 'discardEdit' : 'discardCreate'), { okText: ct('discard'), danger: true }))) return;
       // 確認框開著時推了一筆同網址紀錄（overlay-back）：先等它退掉，返回才會退到進來前那頁、起點時的取代才蓋到建立頁那筆。
       await waitOverlayReleased();
     }
-    goBack();
+    // 編輯頁上方「回賽事首頁」（站長 12-03 下午第 4 項）：同一道放棄確認，確認後才去首頁
+    if (target) route(target);
+    else goBack();
   }
 
   /** 第 2、3 步回上一步（左上返回與底部上一步）；送出中不動。 */
@@ -590,6 +818,30 @@ function WizardView({ env, edit }: { env: CpInjectedEnv; edit?: EditSource }): J
           <h2 class="cps-title" style="margin:12px 0 4px">{ct('createdDraft')}</h2>
           <p class="cps-sub cps-success__name">{form.name.trim()}</p>
           {error ? <CpError reason={error.reason} params={error.params} /> : null}
+          {coHostFail ? (
+            <div class="cps-actions cps-actions--col" data-cohost-fail="">
+              <p class="cps-warn" role="alert">
+                {ct('cohostCreateFailed', { names: coHostFail.picked.map((p) => p.name).join('、') })}
+                {reasonText(ct, coHostFail.reason, coHostFail.params)}
+              </p>
+              {coHostRetryable(coHostFail.reason) ? (
+                <Button variant="secondary" loading={coHostRetrying} disabled={coHostRetrying} onClick={() => { void retryCoHosts(); }}>{ct('cohostRetry')}</Button>
+              ) : (
+                <Button variant="secondary" onClick={() => route(`/competitions/${cid}/staff`)}>{ct('cohostGoStaff')}</Button>
+              )}
+            </div>
+          ) : null}
+          {/* 成功頁只顯示結果（站長 12-03 第 2 輪定案）：列出已委託的人；要再加人或移除到「人員」頁或編輯頁 */}
+          {createdCoHosts.length > 0 ? (
+            <div class="cps-actions cps-actions--col">
+              <section class="cpco" aria-label={ct('cohostTitle')} data-cohost-result="">
+                <h2 class="cpco-h"><span>{ct('cohostTitle')}</span></h2>
+                <ul class="cps-list cpco-list">
+                  {createdCoHosts.map((item) => <li class="cpco-li" key={item.uid}><span class="cpco-name">{item.name}</span></li>)}
+                </ul>
+              </section>
+            </div>
+          ) : null}
           <div class="cps-actions cps-actions--col">
             <Button variant="primary" loading={busy} onClick={() => { void publish(); }}>{ct('publish')}</Button>
             <Button variant="secondary" onClick={() => route(cid ? `/competitions/${cid}` : '/tournaments')}>{ct('publishLater')}</Button>
@@ -610,6 +862,8 @@ function WizardView({ env, edit }: { env: CpInjectedEnv; edit?: EditSource }): J
       menu={<span class="cph-stepno">{ct('stepOf', { step })}</span>}
       onBack={step === 1 ? () => { void leave(); } : goPrev}
       backDisabled={busy}
+      homeCid={edit?.cid}
+      onHome={edit ? () => { void leave(`/competitions/${edit.cid}`); } : undefined}
     >
       {/* 兩層頁首的第二層：這一步的名稱當大標，下面三段進度條 */}
       <div>
@@ -701,6 +955,7 @@ function WizardView({ env, edit }: { env: CpInjectedEnv; edit?: EditSource }): J
                   onValueChange={(hostDisplay) => { patch({ hostDisplay }); clearField('hostDisplay'); }}
                 />
               ) : null}
+              {edit && onSwitched ? <HostSwitch env={env} ct={ct} edit={edit} now={now} onSwitched={onSwitched} /> : null}
               {form.hostType === 'club' ? (
                 <div>
                   <Textarea
@@ -802,30 +1057,67 @@ function WizardView({ env, edit }: { env: CpInjectedEnv; edit?: EditSource }): J
               {locks?.venues ? <p class="cps-cap" data-edit-lock="venues">{ct('editVenuesLocked')}</p> : null}
             </div>
           </CpCard>
+          {/* 編輯賽事也能管理協辦人（站長 12-03 下午第 3 項）：放第 1 步最後，進頁就看得到；委託／移除是立即生效，不跟「儲存」一起送 */}
+          {edit ? <EditCoHosts env={env} ct={ct} cid={edit.cid} competition={edit.competition} staffRoles={edit.staffRoles ?? []} /> : null}
+          {/* 建立表單的協辦人欄（站長 12-03 下午第 1 項，第 2 輪站長定案放第 1 步）：必填欄位之後的最後一張卡，選填；
+              換步驟時名單由本頁保存，建立成功後立刻委託 */}
+          {edit || !env.actor.uid ? null : (
+            <CpCard>
+              <CoHostPickField ct={ct} value={pendingCoHosts} onChange={setPendingCoHosts} excludeUids={[env.actor.uid]} />
+            </CpCard>
+          )}
         </>
+      ) : null}
+
+      {job?.pending ? (
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <p class="cps-note" role="status">{ct('jobRunning')}</p>
+          <Button variant="secondary" size="sm" disabled={busy} onClick={() => { void continueJob(); }}>{ct('jobContinue')}</Button>
+        </div>
       ) : null}
 
       {step === 2 ? (
         <>
           {locks?.namesOnly ? <p class="cps-note" data-edit-lock="divisions">{ct('editDivLocked')}</p> : null}
           {form.divisions.map((division, index) => {
-            // 編輯：名單鎖定只能改名稱；這一組已有報隊不能刪，人制、年齡、實名、報名費也不能改
-            // （後端 ROSTERS_LOCKED、DIVISION_HAS_ENTRIES、DIVISION_RULES_LOCKED）；隊數不能少於已核准（DIVISION_BELOW_APPROVED）。
+            // 編輯：名單鎖定只能改名稱；有報隊只鎖人制與報名費（定稿 4.1），年齡／真名可改走收緊預覽，
+            // 組別刪除走 removeDivision（後端 ROSTERS_LOCKED、DIVISION_HAS_ENTRIES、DIVISION_RULES_LOCKED）。
             const taken = edit ? divisionTaken(edit, division.dvId) : null;
             const namesOnly = locks?.namesOnly === true;
-            const rulesOff = namesOnly || taken != null;
+            const started = locks?.started === true;
+            const removing = edit ? isDivisionRemoving(edit, division.dvId) : false;
+            const rulesOff = namesOnly || started || removing;
+            const formatFeeOff = rulesOff || taken != null;
+            // 籤位模型 S2（設計書 sched-slot §3.5）：這組已排賽程時不能改隊數、上場人數，也不能刪（後端 DIVISION_SCHEDULED），要先清空這組賽程。
+            const scheduled = edit ? divisionScheduled(edit, division.dvId) : false;
+            const canTrash = form.divisions.length > 1 && (!edit || !division.dvId || canDeleteDivision(edit, representativeClubs(env.actor).map((club) => club.id)));
+            const trashDisabled = namesOnly || started || scheduled || removing;
             return (
-            <CpCard key={index}>
+            <CpCard key={index} class={removing ? 'cps-card--removing' : undefined}>
               <div class="cps-head-row" style="margin-bottom:12px">
                 <h2 class="cp3-sec-h">{ct('divisionN', { n: index + 1 })}</h2>
-                {form.divisions.length > 1 ? (
+                {removing ? <StatusTag kind="neutral" label={ct('divRemoving')} /> : null}
+                {canTrash ? (
                   <button
                     type="button"
                     class="cps-iconbtn cps-iconbtn--flat cph-trash"
                     aria-label={ct('removeDivision')}
-                    disabled={namesOnly || taken != null}
-                    style={namesOnly || taken != null ? 'opacity:.5' : undefined}
-                    onClick={() => removeRow({ divisions: form.divisions.filter((_, i) => i !== index) })}
+                    disabled={trashDisabled}
+                    style={trashDisabled ? 'opacity:.5' : undefined}
+                    onClick={() => {
+                      if (!edit || taken == null) {
+                        // 建立模式，或該組沒報隊：走表單刪除（存檔時送出、後端限主辦／管理員）。
+                        removeRow({ divisions: form.divisions.filter((_, i) => i !== index) });
+                        return;
+                      }
+                      // 有報隊：表單有未存變更時先存檔，避免開了確認框又被存檔改動。
+                      if (JSON.stringify(form) !== JSON.stringify(startForm.current)) {
+                        toast.show({ message: ct('divSaveFirst') });
+                        return;
+                      }
+                      setAck({ kind: 'remove', dvId: division.dvId!, name: division.name, teams: taken.entryCount });
+                      setAckError(null);
+                    }}
                   >
                     <TrashIcon />
                   </button>
@@ -841,7 +1133,7 @@ function WizardView({ env, edit }: { env: CpInjectedEnv; edit?: EditSource }): J
                   error={fieldError(`divisions.${index}.name`)}
                   onValueChange={(name) => { patchDivision(index, { name }); clearField(`divisions.${index}.name`); }}
                 />
-                {taken && !namesOnly ? <p class="cps-cap" data-edit-lock="rules">{ct('reason.DIVISION_RULES_LOCKED')}</p> : null}
+                {taken && !namesOnly && !started ? <p class="cps-cap" data-edit-lock="rules">{ct('reason.DIVISION_RULES_LOCKED')}</p> : null}
                 <div>
                   <span class="cps-label">{ct('playersOnField')}</span>
                   <div class="cps-chips cph-five">
@@ -850,7 +1142,7 @@ function WizardView({ env, edit }: { env: CpInjectedEnv; edit?: EditSource }): J
                         key={count}
                         label={ct('formatN', { n: count })}
                         size="sm"
-                        disabled={rulesOff}
+                        disabled={formatFeeOff || scheduled}
                         selected={division.playersOnField === count}
                         onSelect={() => {
                           const playersOnField = count;
@@ -864,15 +1156,19 @@ function WizardView({ env, edit }: { env: CpInjectedEnv; edit?: EditSource }): J
                 </div>
                 {/* 連續的加減器與開關：細線等高列（列高 48），左標籤、右控制 */}
                 <div class="d2-lines d2-lines--48 cph-ctl">
-                <Stepper id={`cpf-d${index}-maxTeams`} label={ct('maxTeams')} value={division.maxTeams} min={Math.max(2, taken?.approvedCount ?? 0)} max={64} disabled={namesOnly} onValueChange={(maxTeams) => { patchDivision(index, { maxTeams }); clearDivisionNumbers(index); }} />
-                <Stepper id={`cpf-d${index}-rosterMin`} label={ct('rosterMin')} value={division.rosterMin} min={1} max={division.rosterMax} disabled={namesOnly} onValueChange={(rosterMin) => { patchDivision(index, { rosterMin }); clearDivisionNumbers(index); }} />
+                <Stepper id={`cpf-d${index}-maxTeams`} label={ct('maxTeams')} value={division.maxTeams} min={Math.max(2, taken?.approvedCount ?? 0)} max={64} disabled={rulesOff} onValueChange={(maxTeams) => { patchDivision(index, { maxTeams }); clearDivisionNumbers(index); }} />
+                {/* 籤位模型 S3：已排賽程的組可以直接改隊數；改了才提示，送出前再確認（會清空這組賽程） */}
+                {scheduled && !namesOnly && edit!.divisions.find((row) => row.dvId === division.dvId)?.maxTeams !== division.maxTeams ? (
+                  <p class="cps-cap cph-resize" data-edit-lock="schedule">{ct('resizeHint')}</p>
+                ) : null}
+                <Stepper id={`cpf-d${index}-rosterMin`} label={ct('rosterMin')} value={division.rosterMin} min={1} max={division.rosterMax} disabled={rulesOff} onValueChange={(rosterMin) => { patchDivision(index, { rosterMin }); clearDivisionNumbers(index); }} />
                 <Stepper
                   id={`cpf-d${index}-rosterMax`}
                   label={ct('rosterMax')}
                   value={division.rosterMax}
                   min={division.playersOnField}
                   max={40}
-                  disabled={namesOnly}
+                  disabled={rulesOff}
                   onValueChange={(rosterMax) => {
                     patchDivision(index, { rosterMax, rosterMin: Math.min(division.rosterMin, rosterMax) });
                     clearDivisionNumbers(index);
@@ -883,15 +1179,37 @@ function WizardView({ env, edit }: { env: CpInjectedEnv; edit?: EditSource }): J
                   label={ct('limitAge')}
                   disabled={rulesOff}
                   checked={division.limitAge}
-                  onCheckedChange={(limitAge) => patchDivision(index, {
-                    limitAge,
-                    requireRealName: limitAge ? true : division.requireRealName,
-                  })}
+                  onCheckedChange={(limitAge) => {
+                    if (limitAge) {
+                      patchDivision(index, { limitAge: true, requireRealName: true, ageMode: division.ageMode ?? 'max' });
+                    } else {
+                      patchDivision(index, { limitAge: false });
+                    }
+                  }}
                 />
                 {division.limitAge ? (
                   <>
-                    <Stepper id={`cpf-d${index}-minAge`} label={ct('minAge')} value={division.minAge} min={3} max={99} disabled={rulesOff} onValueChange={(minAge) => { patchDivision(index, { minAge }); clearDivisionNumbers(index); }} />
-                    <Stepper id={`cpf-d${index}-maxAge`} label={ct('maxAge')} value={division.maxAge} min={3} max={99} disabled={rulesOff} onValueChange={(maxAge) => { patchDivision(index, { maxAge }); clearDivisionNumbers(index); }} />
+                    <div class="cps-chips cph-five">
+                      {(['max', 'min', 'range'] as const).map((mode) => (
+                        <Chip
+                          key={mode}
+                          label={ct(mode === 'max' ? 'ageModeMax' : mode === 'min' ? 'ageModeMin' : 'ageModeRange')}
+                          size="sm"
+                          disabled={rulesOff}
+                          selected={(division.ageMode ?? 'range') === mode}
+                          onSelect={() => {
+                            patchDivision(index, { ageMode: mode });
+                            clearDivisionNumbers(index);
+                          }}
+                        />
+                      ))}
+                    </div>
+                    {(division.ageMode ?? 'range') !== 'max' ? (
+                      <Stepper id={`cpf-d${index}-minAge`} label={ct('minAge')} value={division.minAge} min={3} max={99} disabled={rulesOff} onValueChange={(minAge) => { patchDivision(index, { minAge }); clearDivisionNumbers(index); }} />
+                    ) : null}
+                    {(division.ageMode ?? 'range') !== 'min' ? (
+                      <Stepper id={`cpf-d${index}-maxAge`} label={ct('maxAge')} value={division.maxAge} min={3} max={99} disabled={rulesOff} onValueChange={(maxAge) => { patchDivision(index, { maxAge }); clearDivisionNumbers(index); }} />
+                    ) : null}
                   </>
                 ) : null}
                 <Switch
@@ -917,7 +1235,7 @@ function WizardView({ env, edit }: { env: CpInjectedEnv; edit?: EditSource }): J
                     id={`cpf-d${index}-feePerTeam`}
                     label={ct('feePerTeam')}
                     type="number"
-                    disabled={rulesOff}
+                    disabled={formatFeeOff}
                     error={fieldError(`divisions.${index}.feePerTeam`)}
                     value={String(division.feePerTeam)}
                     min={0}
@@ -935,7 +1253,7 @@ function WizardView({ env, edit }: { env: CpInjectedEnv; edit?: EditSource }): J
           })}
           {form.divisions.length < 8 ? (
             <div class="cph-start">
-              <Button variant="secondary" size="sm" leading={<PlusIcon />} disabled={locks?.namesOnly} onClick={() => patch({ divisions: [...form.divisions, emptyDivision()] })}>{ct('addDivision')}</Button>
+              <Button variant="secondary" size="sm" leading={<PlusIcon />} disabled={locks?.namesOnly || locks?.started === true} onClick={() => patch({ divisions: [...form.divisions, emptyDivision()] })}>{ct('addDivision')}</Button>
             </div>
           ) : null}
         </>
@@ -981,7 +1299,13 @@ function WizardView({ env, edit }: { env: CpInjectedEnv; edit?: EditSource }): J
                           min: division.rosterMin,
                           max: division.rosterMax,
                         })}
-                        {division.limitAge ? `　${ct('ageLimit', { min: division.minAge, max: division.maxAge })}` : ''}
+                        {division.limitAge ? `　${
+                          (division.ageMode ?? 'range') === 'max'
+                            ? ct('ageLimitMax', { max: division.maxAge })
+                            : (division.ageMode ?? 'range') === 'min'
+                              ? ct('ageLimitMin', { min: division.minAge })
+                              : ct('ageLimit', { min: division.minAge, max: division.maxAge })
+                        }` : ''}
                       </span>
                     </div>
                     {form.hostType === 'club' ? <FeeLine amount={division.feePerTeam} /> : null}
@@ -1029,6 +1353,51 @@ function WizardView({ env, edit }: { env: CpInjectedEnv; edit?: EditSource }): J
         <div class="cph-start">
           <Button variant="ghost" size="sm" disabled={busy} onClick={() => { void leave(); }}>{ct(edit ? 'cancelEdit' : 'cancelCreate')}</Button>
         </div>
+      ) : null}
+
+      {ack?.kind === 'remove' ? (
+        <AckSheet
+          ct={ct}
+          title={ct('divRemoveTitle', { name: ack.name })}
+          lines={[
+            ack.teams > 0 ? ct('divRemoveL1', { n: ack.teams }) : ct('divRemoveL1Zero'),
+            ct('divRemoveL2'),
+            ct('divRemoveL3'),
+            ct('divRemoveL4'),
+          ]}
+          ackLabel={ct('ackKnown')}
+          okText={ct('divRemoveOk')}
+          danger
+          busy={ackBusy}
+          error={ackError}
+          onOk={() => { void confirmRemove(); }}
+          onClose={() => {
+            if (ackBusy) return;
+            setAck(null);
+            setAckError(null);
+          }}
+        />
+      ) : ack?.kind === 'tighten' ? (
+        <AckSheet
+          ct={ct}
+          title={ct('tightenTitle', { teams: ack.affected.length })}
+          body={ct('tightenBody')}
+          rows={ack.affected.map((a) => {
+            const divName = form.divisions.find((d) => d.dvId === a.dvId)?.name
+              ?? edit?.divisions.find((d) => d.dvId === a.dvId)?.name
+              ?? '';
+            return ct('tightenRow', { division: divName, team: a.name, n: a.players });
+          })}
+          okText={ct('tightenOk')}
+          busy={ackBusy}
+          error={ackError}
+          onOk={() => { void confirmTighten(); }}
+          onClose={() => {
+            if (ackBusy) return;
+            setAck(null);
+            setAckError(null);
+          }}
+        />
       ) : null}
 
       {mapIndex != null ? (
@@ -1217,7 +1586,7 @@ function EditGate({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elemen
   // 目前不像主辦，但角色（管理員）或代表俱樂部還在讀：等定案再判斷。
   if (ready && !canHost && (env.actor.rolePending || (ready.competition.hostType === 'club' && env.actor.repClubsPending))) return spinner;
   if (!ready || !canEditCompetition(ready.competition, { canHost, isAdmin })) return <EditDenied cid={cid} />;
-  return <WizardView env={env} edit={{ cid, competition: ready.competition, divisions: ready.divisions, isAdmin }} />;
+  return <WizardView env={env} onSwitched={() => setRetry((n) => n + 1)} edit={{ cid, competition: ready.competition, divisions: ready.divisions, isAdmin, staffRoles: ready.staff?.roles ?? [] }} />;
 }
 
 export default function NewCompetitionPage(): JSX.Element {

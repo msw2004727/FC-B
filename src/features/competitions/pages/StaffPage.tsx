@@ -25,6 +25,8 @@ import type { CpInjectedEnv } from '../env';
 import { useInjectedEnv } from '../env';
 import { ctOrKey, useCompetitionsT, type CompetitionsT } from '../i18n';
 import { LiveBoundary } from '../live';
+import { CoHostPanel, coHostPanelKey } from '../ui/cohost-panel';
+import { canManageCoHosts, coHostList, pickerExclude } from '../data/cohost';
 import { OpenInviteList, StaffDeniedScreen, StaffListScreen, type OpenInviteRow, type StaffListRow } from '../step4b/staff';
 import { inviteRoleText } from './StaffInvitePage';
 import { errorOf, reasonText } from '../ui/feedback';
@@ -51,7 +53,10 @@ function toRows(
   });
   const rows: StaffListRow[] = [];
   for (const item of ordered) {
-    const role = rowRole(item.roles);
+    // 協辦人只列在上方協辦人區（站長 12-03）：只有協辦身分的人不進下方清單；兼記分員／裁判的只顯示記分角色，不再掛協辦人標籤。
+    // 移除鈕仍用原本的 roles 判斷（後端 assertMayTouchStaff 看的是完整角色）。
+    const shown = item.roles.includes('host') ? item.roles : item.roles.filter((r) => r !== 'coHost');
+    const role = rowRole(shown);
     if (!role) continue;
     rows.push({
       id: item.uid,
@@ -206,13 +211,13 @@ function StaffView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Eleme
   if (env.actor.authPending || repPending || phase === 'loading') return <div class="cps-root"><PageSpinner /></div>;
   if (phase === 'error') {
     return (
-      <StaffDeniedScreen title={ct('staffTitle')} message={ct('loadFailed')} backLabel={ct('backToCompetition')} onBack={back} failed />
+      <StaffDeniedScreen title={ct('staffPeopleTitle')} message={ct('loadFailed')} backLabel={ct('backToCompetition')} onBack={back} failed />
     );
   }
   if (phase === 'denied' || !viewer || !env.actor.uid) {
     return (
       <StaffDeniedScreen
-        title={ct('staffTitle')}
+        title={ct('staffPeopleTitle')}
         message={ct('staffNoPermission')}
         backLabel={ct('backToCompetition')}
         onBack={back}
@@ -229,6 +234,12 @@ function StaffView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Eleme
     && comp.status !== 'cancelled'
     && hostEditsOpen(comp, isAdmin, now)
   );
+  const ordered = [...(clubRep ? withRepSelf(list, uid) : list)].sort(compareStaffOrder);
+  const names = staffDisplayNames(ordered, uid, { me: ct('staffMe'), member: ct('staffMember'), memberN: (n) => ct('staffMemberN', { n }) });
+  const coHosts = coHostList(ordered, names, uid, ct('staffMember'));
+  const manage = canManageCoHosts({ viewer, staffOpen, endedAt: comp?.endedAt ?? null });
+  const selfCo = list.some((s) => s.uid === uid && s.roles.includes('coHost'));
+  const canLeave = selfCo && comp?.deletingAt == null;
   // 產生邀請另外擋任何已結束（staff-host.ts createInvite：endedAt 有值一律 COMPETITION_ENDED，管理員也一樣）。
   const inviteOpen = staffOpen && (comp == null || comp.endedAt == null);
   const confirmCopy = confirmTarget?.kind === 'invite'
@@ -237,17 +248,32 @@ function StaffView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Eleme
   return (
     <StaffListScreen
       viewerRole={viewer}
-      title={ct('staffTitle')}
+      title={ct('staffPeopleTitle')}
       context={compName}
       removeLabel={(name) => ct('removePlayer', { name })}
       rows={toRows(ct, clubRep ? withRepSelf(list, uid) : list, uid, viewer).map((row) => (staffOpen ? row : { ...row, removable: false }))}
+      top={(viewer === 'host' || selfCo) ? (
+        <CoHostPanel key={coHostPanelKey(cid, uid)} mode="staff" ct={ct} coHosts={coHosts} canManage={manage} canLeave={canLeave}
+          excludeUids={pickerExclude(uid, list)}
+          onAdd={(uids) => env.actions.addCoHosts({ cid, uids })}
+          onAdded={() => { void reload(); }}
+          onRemove={async (target) => {
+            const res = await env.actions.removeStaff({ cid, uid: target, roles: ['coHost'] }) as { revokedInviteIds?: unknown };
+            // 伺服器回傳被撤銷的邀請 id：直接從畫面拿掉，不重讀邀請
+            const gone = Array.isArray(res?.revokedInviteIds) ? res.revokedInviteIds.filter((x): x is string => typeof x === 'string') : [];
+            if (gone.length) setInvites((prev) => prev.filter((row) => !gone.includes(row.id)));
+            await reload();
+          }}
+          onLeave={async () => { await env.actions.leaveCoHost({ cid }); route(`/competitions/${cid}`, true); }}
+        />
+      ) : null}
       onBack={back}
       onAssign={staffOpen ? () => route(`/competitions/${cid}/staff/assign`) : undefined}
       onRemove={(id) => {
         setRemoveError(null);
         setConfirmTarget({ kind: 'staff', id });
       }}
-      inviteLabel={ct('staffInvite')}
+      inviteLabel={ct('staffInviteAction')}
       onInvite={inviteOpen ? () => route(`/competitions/${cid}/staff/invite`) : undefined}
       confirmBusy={busy}
       confirm={confirmTarget ? {

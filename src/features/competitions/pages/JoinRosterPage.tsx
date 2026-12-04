@@ -3,7 +3,7 @@
 // 生日還沒載入前只顯示載入中，不先畫成年欄位。
 
 import type { JSX } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { useRoute } from 'preact-iso';
 import { useGoBack } from '@/core/back-guard';
 import { ctOrKey, useCompetitionsT } from '../i18n';
@@ -25,6 +25,10 @@ import { CpError, CpLoadFailed, errorOf, loadFailOf, reasonText, RosterBlocked }
 import { POSITION_TEXT_MAX, PositionField } from '../ui/fields';
 import { RosterNameTags } from '../ui/roster-name-tags';
 import { CpCard, CpFrame, CpI18nPending } from '../ui/shell';
+import { EntryTitle } from '../ui/entry-name';
+import { useCoachManager } from '../coach-manage';
+import { liveEntryUnits } from '../data/entry-units';
+import { emit } from '@/core/events';
 
 async function loadHead(env: CpInjectedEnv, cid: string): Promise<CpBundle> {
   const [competition, divisions, entries] = await Promise.all([
@@ -34,6 +38,8 @@ async function loadHead(env: CpInjectedEnv, cid: string): Promise<CpBundle> {
   ]);
   return { competition, divisions, entries, roster: [], privates: [], staff: null };
 }
+
+const LOGIN_STALL_MS = 8000;
 
 function codePoints(value: string): number {
   return [...value].length;
@@ -66,8 +72,29 @@ function JoinView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId: s
   // field：前端檢查擋下時是哪一欄（文案盤點 B14），錯誤畫在那一欄；伺服器錯誤沒有 field，畫在底下。
   const [error, setError] = useState<{ reason: string; params?: Record<string, unknown>; field?: 'number' | 'realName' | 'nickname' } | null>(null);
   const [busy, setBusy] = useState(false);
+  // 分享連結開進來還沒登入：照「我的」頁（LegacyUserCard）發 auth:login-request（auto），由 App 統一導去 LINE 登入並回跳這一頁。
+  // 登入狀態還在確認時不發；只發一次（App 端另有進行中與抑制判斷）。
+  const loginRequested = useRef(false);
+  useEffect(() => {
+    if (env.preview != null || env.actor.uid || env.actor.authPending || loginRequested.current) return;
+    loginRequested.current = true;
+    emit('auth:login-request', { auto: true });
+  }, [env.preview, env.actor.uid, env.actor.authPending]);
+  // 自動登入請求可能被 App 抑制（剛登出、接手失敗過）而一直轉圈：未登入超過 8 秒就給一顆手動「登入」鈕（不帶 auto）。
+  const [loginStalled, setLoginStalled] = useState(false);
+  const waitingLogin = env.preview == null && !env.actor.uid && !env.actor.authPending;
+  useEffect(() => {
+    if (!waitingLogin) {
+      setLoginStalled(false);
+      return;
+    }
+    const timer = setTimeout(() => setLoginStalled(true), LOGIN_STALL_MS);
+    return () => clearTimeout(timer);
+  }, [waitingLogin]);
   // 成員雙鍵（顧問 §3.846）：hook 要在提早 return 之前叫。
   const clubKeys = useClubMemberKeys(env.actor, bundle?.entries.find((row) => row.id === enId)?.teamId ?? '', env.clubKeys);
+  // 報這隊的教練也能登錄（後端 joinRoster 的 manager：canManageEntry）。
+  const coach = useCoachManager(env, cid, bundle?.entries.find((row) => row.id === enId));
 
   useEffect(() => {
     if (env.bundle) return;
@@ -105,12 +132,28 @@ function JoinView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId: s
 
   if (!cpDict.ct) return <CpI18nPending failed={cpDict.failed} retry={cpDict.retry} />;
 
+  // 還沒登入：等 App 導去 LINE 登入（上面的 effect），這裡只轉圈，不閃表單或錯誤。
+  if (env.preview == null && !env.actor.uid) {
+    return (
+      <div class="cps-root">
+        <PageSpinner />
+        {loginStalled ? (
+          <div class="cps-actions">
+            <Button variant="primary" onClick={() => emit('auth:login-request', {})}>{ct('createLogin')}</Button>
+          </div>
+        ) : null}
+      </div>
+    );
+  }
+
   const entry = bundle?.entries.find((row) => row.id === enId) ?? null;
   const division = bundle?.divisions.find((row) => row.dvId === entry?.dvId);
   const competition = bundle?.competition ?? null;
   const now = env.now ?? Date.now();
   const basis = competition?.ageBasisAt ?? competition?.firstMatchAt ?? now;
-  const minor = forcedMinor || (profileBirthday != null && isMinorAt(profileBirthday, basis) === true);
+  // 組別沒有年齡限制時，不進未成年流程（不勾監護同意、不顯示遮字說明）；讀不到組別視為有限制
+  const ageLimited = !division || division.minAge != null || division.maxAge != null;
+  const minor = ageLimited && (forcedMinor || (profileBirthday != null && isMinorAt(profileBirthday, basis) === true));
   const masked = maskedPublicName(realName);
   const lineName = env.preview ? (env.actor.displayName ?? '') : (myProfile?.lineDisplayName ?? myProfile?.displayName ?? env.actor.displayName ?? '');
   const trimmedNick = nickname.trim();
@@ -189,7 +232,8 @@ function JoinView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId: s
   // 代表清單還沒回來時，空陣列不代表「不是成員」。
   if (env.actor.repClubsPending === true) return <div class="cps-root"><PageSpinner /></div>;
 
-  const isRep = env.actor.repClubs.some((club) => club.id === entry?.teamId);
+  if (coach.pending) return <div class="cps-root"><PageSpinner /></div>;
+  const isRep = env.actor.repClubs.some((club) => club.id === entry?.teamId) || coach.mine;
   // 雙鍵還在換算時，「不是成員」還不能下結論（代表不必等）。
   if (!isRep && clubKeys.pending) return <div class="cps-root"><PageSpinner /></div>;
   const isMember = isClubMemberByKeys(env.actor.memberClubIds, entry?.teamId ?? '', clubKeys.keys);
@@ -216,7 +260,7 @@ function JoinView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId: s
     <CpFrame title={ct('joinTitle')} context={competition.name} onBack={backToRoster}>
       {/* 新外觀卡 3-2：隊伍卡縮成一列（隊名可縮並省略、組別賽制不換行） */}
       <CpCard class="cp3-jteam">
-        <h2 class="cps-title">{entry?.name ?? ''}</h2>
+        <h2 class="cps-title">{entry ? <EntryTitle name={entry.name} subgroupName={entry.subgroupName} /> : ''}</h2>
         {division ? <p class="cps-sub">{division.name}　{ct('formatN', { n: division.playersOnField })}</p> : null}
       </CpCard>
       <CpCard>
@@ -284,7 +328,7 @@ export default function JoinRosterPage(): JSX.Element {
   if (injected) return <JoinView env={injected} cid={cid} enId={enId} />;
   return (
     <LiveBoundary>
-      {(actor, repo) => <JoinView env={{ actor, repo, actions: liveCpActions, clubKeys: loadClubMemberKeys }} cid={cid} enId={enId} />}
+      {(actor, repo) => <JoinView env={{ actor, repo, actions: liveCpActions, clubKeys: loadClubMemberKeys, entryUnits: liveEntryUnits }} cid={cid} enId={enId} />}
     </LiveBoundary>
   );
 }

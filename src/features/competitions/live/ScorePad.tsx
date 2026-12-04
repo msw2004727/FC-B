@@ -33,6 +33,7 @@ import {
   subPairLine,
 } from './copy';
 import { EventSheet } from './EventSheet';
+import { reportClientError } from '@/core/error-report';
 import { ConfirmFooter, KickoffConfirmDialog, Mark, PendingTag, PkConfirmDialog, useConfirmArmed } from './score-states';
 import { PlayerSheet, RosterGrid } from './PlayerSheet';
 import {
@@ -129,7 +130,8 @@ export interface ScorePadProps {
   onStartPk?: () => void;
   onReapply?: (id: string) => void;
   onDiscard?: (id: string) => void;
-  onTakeover?: () => void;
+  /** 回傳 Promise 時，等它結束前入口鈕轉圈、不能再接手一次。 */
+  onTakeover?: () => void | Promise<unknown>;
   /** 正式頁：比賽選單最後一項。沒傳不顯示，預覽選單維持原樣。 */
   onLeave?: () => void;
   /** 正式頁：全部記分按鈕停用。預設不關。 */
@@ -377,6 +379,28 @@ export function ScorePad(props: ScorePadProps): JSX.Element {
   const [flash, setFlash] = useState<FlashCard | null>(null);
   const [unappliedOpen, setUnappliedOpen] = useState(false);
   const [takeoverOpen, setTakeoverOpen] = useState(false);
+  // 接手送出中（等伺服器 takeover）：入口鈕轉圈、擋重入；ref 擋重繪前的連點。
+  const [takingOver, setTakingOver] = useState(false);
+  const takingOverRef = useRef(false);
+  // 送出中看到入口鈕收起＝本機已換手（離線時靠本機快照）。之後被搶走或被拒入口鈕重出現：不轉圈、停用到這次接手結束，仍不重入（TAKEOVER-OFFLINE）。
+  const takeoverLandedRef = useRef(false);
+  if (takingOverRef.current && !takeoverOffered) takeoverLandedRef.current = true;
+  async function runTakeover(): Promise<void> {
+    if (takingOverRef.current) return;
+    takingOverRef.current = true;
+    takeoverLandedRef.current = false;
+    setTakingOver(true);
+    try {
+      await props.onTakeover?.();
+    } catch (err) {
+      // 原本 void 呼叫時例外會被 unhandledrejection 上報；接住後要自己報，不漏記分核心的失敗紀錄。
+      reportClientError('scorepad-takeover', err);
+    } finally {
+      takingOverRef.current = false;
+      takeoverLandedRef.current = false;
+      setTakingOver(false);
+    }
+  }
   const [menuOpen, setMenuOpen] = useState(false);
   const [timeoutOpen, setTimeoutOpen] = useState(false);
   const [subFlow, setSubFlow] = useState<SubFlow | null>(null);
@@ -814,7 +838,7 @@ export function ScorePad(props: ScorePadProps): JSX.Element {
   const top = (
     <header key="top" class={`s4-top${holdText ? ' s4-top--held' : ''}${pk ? ' s4-top--pk' : ''}`}>
       <div class="s4-board">
-        <TeamLockup entryId={match.home.teamId} name={match.home.name} crests={crests} align="home" place="board" split />
+        <TeamLockup entryId={match.home.teamId ?? ''} name={match.home.name} crests={crests} align="home" place="board" split />
         <span class="s4-scoreline">
           {pk ? (
             <span class="s4-score">
@@ -826,7 +850,7 @@ export function ScorePad(props: ScorePadProps): JSX.Element {
             <span class="s4-score">{match.score.home}:{match.score.away}</span>
           )}
         </span>
-        <TeamLockup entryId={match.away.teamId} name={match.away.name} crests={crests} align="away" place="board" split />
+        <TeamLockup entryId={match.away.teamId ?? ''} name={match.away.name} crests={crests} align="away" place="board" split />
       </div>
       <div class="s4-clockrow">
         {pk ? (
@@ -883,10 +907,10 @@ export function ScorePad(props: ScorePadProps): JSX.Element {
     <div key="pad" class="s4-pad">
       <div class="s4-tags" aria-hidden="true">
         <span class="s4-tag s4-tag--home">
-          <TeamLockup entryId={match.home.teamId} name={match.home.name} crests={crests} align="home" place="column" split />
+          <TeamLockup entryId={match.home.teamId ?? ''} name={match.home.name} crests={crests} align="home" place="column" split />
         </span>
         <span class="s4-tag s4-tag--away">
-          <TeamLockup entryId={match.away.teamId} name={match.away.name} crests={crests} align="away" place="column" split />
+          <TeamLockup entryId={match.away.teamId ?? ''} name={match.away.name} crests={crests} align="away" place="column" split />
         </span>
       </div>
       {goals}
@@ -966,7 +990,11 @@ export function ScorePad(props: ScorePadProps): JSX.Element {
       {props.topBanner ? <p class="s4-banner s4-banner--block" role="status">{props.topBanner}</p> : null}
       {reserved ? <p class="s4-banner s4-banner--block" role="status">{LIVE_COPY.atCap}</p> : null}
       {takeoverOffered ? (
-        <Button disabled={readerOff} onClick={() => setTakeoverOpen(true)}>
+        <Button
+          disabled={readerOff || (takingOver && takeoverLandedRef.current)}
+          loading={takingOver && !takeoverLandedRef.current}
+          loadingText={link.online ? undefined : LIVE_COPY.takeoverWaiting}
+          onClick={() => { if (!takingOverRef.current) setTakeoverOpen(true); }}>
           {/* 沒有任何裝置在記：入口鈕與框內確認鈕同一句「開始記分」（顧問 §3.791 第 7a 題）。 */}
           {props.takeoverFree ? LIVE_COPY.takeoverFreeAction : props.takeoverSelf ? LIVE_COPY.takeoverAction : LIVE_COPY.takeoverEntry}
         </Button>
@@ -1355,7 +1383,7 @@ export function ScorePad(props: ScorePadProps): JSX.Element {
         free={props.takeoverFree === true}
         onTakeover={() => {
           setTakeoverOpen(false);
-          props.onTakeover?.();
+          void runTakeover();
         }}
         onClose={() => setTakeoverOpen(false)}
       />

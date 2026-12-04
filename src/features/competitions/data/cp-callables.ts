@@ -193,15 +193,28 @@ export interface CpHostUpdateInput {
   category?: CompetitionCategory;
   contactNote?: string | null;
   cover?: CompetitionCover | null;
+  /** 只掃描受影響的隊伍、不寫入；回 affected 給收緊預覽。 */
+  dryRun?: boolean;
+  /** 收緊規則影響到已報名隊伍時必須帶 true，否則後端回 TIGHTEN_ACK_REQUIRED。 */
+  ackAffected?: boolean;
 }
+
+/** 批次退件工作狀態（removeDivision 建立、continueWithdrawJob 續跑）。 */
+export interface CpWithdrawJobInfo { id: string; done: boolean; processed: number }
+
+/** dryRun 回傳：受影響的報隊與需要調整的球員數。 */
+export interface CpTightenAffected { dvId: string; enId: string; name: string; players: number }
+
+/** cpHost update 的回傳：dryRun 或收緊流程帶 affected；removeDivision 走 job。 */
+export interface CpUpdateResult { cid: string; dryRun?: true; affected?: CpTightenAffected[]; job?: CpWithdrawJobInfo }
 
 export interface CpCidResult {
   cid: string;
 }
 
-export function cpHostUpdate(input: CpHostUpdateInput): Promise<CpCidResult> {
+export function cpHostUpdate(input: CpHostUpdateInput): Promise<CpUpdateResult> {
   const { schedule, ...rest } = input;
-  return callAction('cpHost', payload('update', {
+  return callAction<CpUpdateResult>('cpHost', payload('update', {
     ...rest,
     regOpenAt: schedule?.regOpenAt,
     regCloseAt: schedule?.regCloseAt,
@@ -247,14 +260,21 @@ export function cpHostDelete(input: { cid: string }): Promise<CpDeleteResult> {
   return callAction('cpHost', payload('delete', { cid: input.cid }));
 }
 
-export interface CpRegisterEntryInput {
+interface CpRegisterEntryBase {
   cid: string;
   dvId: string;
   teamId: string;
-  teamName?: string;
   contactName?: string;
   contactPhone?: string;
 }
+
+/**
+ * 俱樂部報名：可帶 teamName，不帶小組欄位。
+ * 小組報名（俱樂部小組第二段契約 §2.1）：subgroupId＋subgroupGen 一起帶，不得帶 teamName（隊名後端自組）。
+ */
+export type CpRegisterEntryInput =
+  | (CpRegisterEntryBase & { teamName?: string; subgroupId?: never; subgroupGen?: never })
+  | (CpRegisterEntryBase & { subgroupId: string; subgroupGen: number; teamName?: never });
 
 export function cpEntryRegister(input: CpRegisterEntryInput): Promise<unknown> {
   return callAction('cpEntry', payload('registerEntry', { ...input }));
@@ -302,11 +322,33 @@ export function cpEntryJoinRoster(input: CpJoinRosterInput): Promise<unknown> {
 
 export interface CpAddRosterByRepInput extends CpJoinRosterInput {
   realName: string;
-  birthday: string;
+  birthday?: string;
 }
 
 export function cpEntryAddRosterByRep(input: CpAddRosterByRepInput): Promise<unknown> {
   return callAction('cpEntry', payload('addRosterByRep', { ...input }));
+}
+
+/** 一鍵報名／手動勾選（cpEntry bulkAddRoster，functions-cp entry.ts）。跳過原因只有這六種，不帶年齡資訊。 */
+export type CpBulkSource = 'bulk-club' | 'bulk-group' | 'manual-pick';
+export type CpBulkSkipReason = 'NEEDS_PROXY' | 'ALREADY_JOINED' | 'ALREADY_IN_ROSTER' | 'NOT_MEMBER' | 'SELF_LEFT' | 'ROSTER_FULL';
+export interface CpBulkAddRosterInput {
+  cid: string;
+  enId: string;
+  uids: readonly string[];
+  source: CpBulkSource;
+  privacyAck: true;
+}
+export interface CpBulkAddRosterResult {
+  cid: string;
+  enId: string;
+  mode: 'bulk' | 'manual';
+  added: Array<{ uid: string; plId: string; number: number }>;
+  skipped: Array<{ uid: string; reason: CpBulkSkipReason }>;
+}
+
+export function cpEntryBulkAddRoster(input: CpBulkAddRosterInput): Promise<CpBulkAddRosterResult> {
+  return callAction<CpBulkAddRosterResult>('cpEntry', payload('bulkAddRoster', { ...input, uids: [...input.uids] }));
 }
 
 export function cpEntryLeaveRoster(input: { cid: string; plId: string }): Promise<unknown> {
@@ -325,11 +367,29 @@ export function cpEntryConfirmRoster(input: { cid: string; enId: string }): Prom
   return callAction('cpEntry', payload('confirmRoster', { ...input }));
 }
 
-export function cpEntryLockRosters(input: { cid: string }): Promise<unknown> {
-  return callAction('cpEntry', payload('lockRosters', { ...input }));
+/**
+ * 代表把已確認的名單改回未確認（名單鎖定後後端回 ROSTERS_LOCKED）。
+ * changed:false 表示原本就未確認：後端不寫入也不記稽核，但仍算成功（顧問 §3.1031）。
+ */
+export interface CpUnconfirmRosterResult { cid: string; enId: string; rosterConfirmed: false; changed: boolean }
+export function cpEntryUnconfirmRoster(input: { cid: string; enId: string }): Promise<CpUnconfirmRosterResult> {
+  return callAction<CpUnconfirmRosterResult>('cpEntry', payload('unconfirmRoster', { ...input }));
 }
 
-export function cpEntryUnlockRosters(input: { cid: string; reason: string }): Promise<unknown> {
+/**
+ * 籤位模型 S2：鎖定＝抽籤補位，可重複呼叫（已鎖定時接續補位）。pending 後端永遠回 []；
+ * 「已鎖定但還有組待抽籤」要看組別文件（slotMode 且沒有 draw）。錯誤 ENTRIES_PENDING、SLOTS_UNFILLED {dvId, approved, slots}。
+ */
+export interface CpLockRostersResult { cid: string; locked: true; filled: string[]; pending: string[] }
+export function cpEntryLockRosters(input: { cid: string }): Promise<CpLockRostersResult> {
+  return callAction<CpLockRostersResult>('cpEntry', payload('lockRosters', { ...input }));
+}
+
+/**
+ * clearSchedule 只對舊賽程（沒有 schedule.mode）有意義：舊模式組有場次時前端跳 1L 清空說明、用戶確認才帶 true；
+ * 籤位模式的組解鎖一律只清對戰隊伍（籤位模型 S2）。沒帶而有舊模式場次，後端回 SCHEDULE_EXISTS。
+ */
+export function cpEntryUnlockRosters(input: { cid: string; reason: string; clearSchedule?: boolean }): Promise<unknown> {
   return callAction('cpEntry', payload('unlockRosters', { ...input }));
 }
 
@@ -378,6 +438,19 @@ export interface CpGenerateScheduleInput {
   venueIdx: number[];
   seed?: number;
   dryRun?: boolean;
+  /** 籤位模型 S3（1b 併入）：中午休息 HH:MM，兩個都給或都不給。 */
+  breakStart?: string;
+  breakEnd?: string;
+}
+
+/** 預覽逐場清單一列（籤位模型 S3）。h／a 已補位時帶隊名 n，未補位只有籤位 sl。 */
+export interface CpPreviewRow {
+  no: number;
+  r: number;
+  at: number;
+  vi: number;
+  h: { sl: number; n?: string };
+  a: { sl: number; n?: string };
 }
 
 /** dryRun 回預覽（場數、天數、未排數）。正式寫入的其他欄位由呼叫端另外看。 */
@@ -391,8 +464,17 @@ export interface CpGenerateScheduleResult {
   /** 用到的日期（YYYY-MM-DD）。後端是字串陣列，不是天數。 */
   daysUsed: string[];
   perTeam: number;
+  /** 籤位數 N＝這組的報隊上限（籤位模型 S2）。 */
   teamCount: number;
+  /** 目前已核准隊數（試算提示「目前核准 6／8」）。 */
+  approved?: number;
+  /** 正式產生時有沒有同時補位（賽事已鎖定才會）。 */
+  filled?: boolean;
   dryRun: boolean;
+  /** 籤位模型 S3：每天場數（有午休才帶 am／pm）。只有 dryRun 帶，舊後端沒有。 */
+  perDay?: Array<{ date: string; n: number; am?: number; pm?: number }>;
+  /** 籤位模型 S3：逐場清單（最多 200 列）。只有 dryRun 帶，舊後端沒有。 */
+  rows?: CpPreviewRow[];
 }
 
 export function cpHostGenerateSchedule(input: CpGenerateScheduleInput): Promise<CpGenerateScheduleResult> {
@@ -408,7 +490,19 @@ export function cpHostGenerateSchedule(input: CpGenerateScheduleInput): Promise<
     venueIdx: input.venueIdx,
     seed: input.seed,
     dryRun: input.dryRun,
+    breakStart: input.breakStart,
+    breakEnd: input.breakEnd,
   }));
+}
+
+/** 籤位模型 S3：對調同組兩個籤位的隊伍（已鎖定、已補位、兩籤位都沒有結果）。version＝組別 schedule.version。 */
+export function cpHostSwapSlots(input: { cid: string; dvId: string; slotA: number; slotB: number; version: number }): Promise<{ dvId: string; version: number }> {
+  return callAction('cpHost', payload('swapSlots', input));
+}
+
+/** 籤位模型 S3：改隊數（未鎖定）。這組有賽程時要帶 clearSchedule:true，後端同交易清空。 */
+export function cpHostResizeDivision(input: { cid: string; dvId: string; maxTeams: number; clearSchedule?: boolean }): Promise<{ dvId: string; maxTeams: number; cleared: number }> {
+  return callAction('cpHost', payload('resizeDivision', input));
 }
 
 export function cpHostClearSchedule(input: { cid: string; dvId: string }): Promise<unknown> {
@@ -521,6 +615,19 @@ export function cpHostResetMatch(input: {
   reason: string;
 }): Promise<unknown> {
   return callAction('cpHost', payload('resetMatch', { ...input }));
+}
+
+/**
+ * 改組別規則（rules-host.ts setDivisionRules）。rules 是整份規則（resolveDivisionRules → rulesInputOf）。
+ * 這組已有確認或棄權場次、且計分有變時伺服器要求 reason（2～100，回 REASON_REQUIRED），並發公告。
+ */
+export function cpHostSetDivisionRules(input: {
+  cid: string;
+  dvId: string;
+  rules: Record<string, unknown>;
+  reason?: string;
+}): Promise<{ dvId: string; recomputed: boolean; warnings: string[] }> {
+  return callAction('cpHost', payload('setDivisionRules', { ...input }));
 }
 
 export function cpHostRecalcStandings(input: { cid: string; dvId: string }): Promise<unknown> {
@@ -645,6 +752,42 @@ export function cpHostCreateInvite(input: {
 
 export function cpHostRevokeInvite(input: { cid: string; ivId: string }): Promise<{ ivId: string; status: 'revoked' }> {
   return callAction('cpHost', payload('revokeInvite', { cid: input.cid, ivId: input.ivId }));
+}
+
+export interface CpAddCoHostsResult { cid: string; added: number; already: number; coHostCount: number }
+/** 主辦直接把會員加為共同主辦（1～5 位，伺服器 staff-host.ts addCoHosts）。 */
+export function cpHostAddCoHosts(input: { cid: string; uids: readonly string[] }): Promise<CpAddCoHostsResult> {
+  return callAction('cpHost', payload('addCoHosts', { cid: input.cid, uids: input.uids }));
+}
+
+export interface CpLeaveCoHostResult { cid: string; roles: string[]; deleted: boolean; revokedInviteIds: string[] }
+/** 共同主辦本人退出（伺服器 leaveCoHost）。 */
+export function cpHostLeaveCoHost(input: { cid: string }): Promise<CpLeaveCoHostResult> {
+  return callAction('cpHost', payload('leaveCoHost', { cid: input.cid }));
+}
+
+export interface CpSwitchHostResult { cid: string; hostType: 'club'; hostTeamId: string; hostDisplay: string; revokedInviteIds: string[] }
+/** 個人主辦改成俱樂部主辦（單向，伺服器 host.ts switchHostToClub）。 */
+export function cpHostSwitchHostToClub(input: { cid: string; hostTeamId: string }): Promise<CpSwitchHostResult> {
+  return callAction('cpHost', payload('switchHostToClub', { cid: input.cid, hostTeamId: input.hostTeamId }));
+}
+
+export interface CpRemoveDivisionResult { cid: string; dvId: string; job: CpWithdrawJobInfo }
+/** 有報隊的組別走這支（host.ts removeDivision）；ack 必為 true，否則後端回 ACK_REQUIRED。 */
+export function cpHostRemoveDivision(input: { cid: string; dvId: string; ack: true }): Promise<CpRemoveDivisionResult> {
+  return callAction('cpHost', payload('removeDivision', { cid: input.cid, dvId: input.dvId, ack: input.ack }));
+}
+
+export interface CpContinueWithdrawJobResult { cid: string; done: boolean; processed: number }
+/** 續跑批次退件工作；回 done:true 表示處理完，false 表示還有下批。 */
+export function cpHostContinueWithdrawJob(input: { cid: string }): Promise<CpContinueWithdrawJobResult> {
+  return callAction('cpHost', payload('continueWithdrawJob', { cid: input.cid }));
+}
+
+export interface CpRecheckRosterAgeResult { cid: string; enId: string; updated: number; needsProxy: string[] }
+/** 重新核對報隊名單的年齡（cpEntry recheckRosterAge）。 */
+export function cpEntryRecheckRosterAge(input: { cid: string; enId: string }): Promise<CpRecheckRosterAgeResult> {
+  return callAction('cpEntry', payload('recheckRosterAge', { cid: input.cid, enId: input.enId }));
 }
 
 export interface CpAcceptInviteResult {

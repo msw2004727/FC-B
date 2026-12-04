@@ -216,6 +216,7 @@ export default function TournamentsPage(): JSX.Element {
   const showSourceTabs = inAppOpen || (preferIn && gate === 'pending');
   const [editing, setEditing] = useState<EditingState | null>(null);
   const [busy, setBusy] = useState(false);
+  const [busyAction, setBusyAction] = useState<'save' | 'delete' | null>(null);
   // 站內的狀態下拉選單放在分類分段同一列右邊（站長 11-24，取代狀態頁籤獨立一列）；站內區塊用 portal 畫進這一格。
   // 骨架期間就留好這一格的寬度，站內清單出現時分類分段不再縮。看外部時沒有這一格，分類分段照舊整列。
   const [statusSlot, setStatusSlot] = useState<HTMLDivElement | null>(null);
@@ -302,6 +303,7 @@ export default function TournamentsPage(): JSX.Element {
     }
     busyRef.current = true;
     setBusy(true);
+    setBusyAction('save');
     try {
       let image: UploadedImage | null = null;
       if (imageDataUrl) {
@@ -332,6 +334,7 @@ export default function TournamentsPage(): JSX.Element {
     } finally {
       busyRef.current = false;
       setBusy(false);
+      setBusyAction(null);
     }
   };
 
@@ -346,6 +349,7 @@ export default function TournamentsPage(): JSX.Element {
     if (!(await dangerConfirm(t('tournaments.confirmDelete', { name: card.name })))) return;
     busyRef.current = true;
     setBusy(true);
+    setBusyAction('delete');
     try {
       await deleteTournamentCard(card, actor);
       const next = cardsRef.current.filter((item) => item.id !== card.id);
@@ -361,6 +365,7 @@ export default function TournamentsPage(): JSX.Element {
     } finally {
       busyRef.current = false;
       setBusy(false);
+      setBusyAction(null);
     }
   };
 
@@ -566,6 +571,7 @@ export default function TournamentsPage(): JSX.Element {
             key={editing.id}
             card={editing.card}
             busy={busy}
+            busyAction={busyAction}
             onSubmit={(write, imageDataUrl) => void handleSubmit(write, imageDataUrl)}
             onDelete={(card) => void handleDelete(card)}
             onClose={closeEditor}

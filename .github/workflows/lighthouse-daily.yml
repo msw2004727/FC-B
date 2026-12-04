@@ -1,0 +1,118 @@
+# 正式站首頁手機 LCP 每日量測（顧問 §3.980／§3.981 乙案：GitHub runner 直接跑 Lighthouse CLI）。
+# 為什麼不用 PageSpeed Insights API：不帶金鑰時共用匿名配額，第一發就回 429（11-30 實測）；
+# 建金鑰放 secret 屬站長保留事項，之後和 Cloudflare Web Analytics 一併請站長決定。
+# 數字是 GitHub runner 的實驗室量測（手機模擬＋Lighthouse 預設節流），runner 浮動大，只看多日趨勢。
+# 刻意不做的事：不 checkout、不讀任何 secret、不用第三方 action（只用 actions/ 官方 action）、不建置、不部署、
+# 不寫任何資料；只量 https://toosterx.com/ 首頁、未登入。artifact 只留數字 JSON，不留 HTML 與截圖。
+# 上線後要手動再量一次：Actions 頁對本檔按 Run workflow。回退＝刪掉本檔。
+name: 首頁手機 LCP（Lighthouse）
+
+on:
+  schedule:
+    - cron: '17 19 * * *' # 台北 03:17（離峰）
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: lighthouse-daily
+  cancel-in-progress: false
+
+jobs:
+  lighthouse:
+    name: Lighthouse 手機 3 輪（LCP 中位數）
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      TARGET_URL: https://toosterx.com/
+      LIGHTHOUSE_VERSION: 13.6.0
+    steps:
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: 安裝 Lighthouse（釘版本、不跑安裝腳本）
+        run: npm install --global --ignore-scripts "lighthouse@${LIGHTHOUSE_VERSION}"
+
+      - name: 量測 3 輪
+        shell: bash
+        run: |
+          set -u
+          export CHROME_PATH="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium || true)"
+          if [ -z "$CHROME_PATH" ]; then
+            echo "::error::runner 上找不到 Chrome"
+            exit 1
+          fi
+          mkdir -p out
+          ok=0
+          : > runs.tsv
+          for i in 1 2 3; do
+            if lighthouse "$TARGET_URL" \
+                --only-categories=performance \
+                --output=json --output-path="lh-$i.json" \
+                --chrome-flags="--headless=new --no-sandbox --noerrdialogs" \
+                --quiet; then
+              if jq -e '.audits["largest-contentful-paint"].numericValue' "lh-$i.json" > /dev/null 2>&1; then
+                jq -r --arg i "$i" '[
+                  $i,
+                  (.audits["largest-contentful-paint"].numericValue | round),
+                  (.audits["total-blocking-time"].numericValue | round),
+                  (.audits["cumulative-layout-shift"].numericValue * 1000 | round / 1000),
+                  (.audits["total-byte-weight"].numericValue | round),
+                  ((.categories.performance.score // 0) * 100 | round)
+                ] | @tsv' "lh-$i.json" >> runs.tsv
+                ok=$((ok + 1))
+              else
+                echo "$i 報告缺 LCP" >> errors.txt
+              fi
+            else
+              echo "$i lighthouse 失敗" >> errors.txt
+            fi
+            rm -f "lh-$i.json" # 完整報告含截圖，不留
+          done
+
+          median=""
+          if [ "$ok" -gt 0 ]; then
+            median=$(cut -f2 runs.tsv | sort -n | awk '{a[NR]=$1} END {print a[int((NR+1)/2)]}')
+          fi
+          at="$(TZ=Asia/Taipei date '+%Y-%m-%d %H:%M')"
+          jq -Rn --arg at "$at" --arg url "$TARGET_URL" --arg lh "$LIGHTHOUSE_VERSION" --arg median "$median" --argjson ok "$ok" '
+            { at: $at, url: $url, lighthouse: $lh, okRuns: $ok,
+              lcpMedianMs: (if $median == "" then null else ($median | tonumber) end),
+              runs: [ inputs | split("\t") | { run: (.[0]|tonumber), lcpMs: (.[1]|tonumber), tbtMs: (.[2]|tonumber),
+                      cls: (.[3]|tonumber), transferBytes: (.[4]|tonumber), score: (.[5]|tonumber) } ] }
+          ' < runs.tsv > out/lighthouse-summary.json
+
+          {
+            echo "## 正式站首頁手機 Lighthouse（${at} 台北）"
+            echo
+            echo "> GitHub runner 實驗室數字，只看趨勢（手機模擬＋預設節流；不是真人數據）。"
+            echo
+            echo "目標：${TARGET_URL}（未登入）　Lighthouse ${LIGHTHOUSE_VERSION}　成功輪數：${ok}／3"
+            echo
+            if [ "$ok" -gt 0 ]; then
+              echo "**LCP 中位數：${median} ms**"
+              echo
+              echo "| 輪 | LCP ms | TBT ms | CLS | 傳輸位元組 | 效能分數 |"
+              echo "|---|---|---|---|---|---|"
+              awk -F'\t' '{printf "| %s | %s | %s | %s | %s | %s |\n", $1, $2, $3, $4, $5, $6}' runs.tsv
+            fi
+            if [ -s errors.txt ]; then
+              echo
+              echo "失敗：$(tr '\n' '；' < errors.txt)"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "$ok" -eq 0 ]; then
+            echo "::error::Lighthouse 三輪都失敗，請回報顧問"
+            exit 1
+          fi
+
+      - name: 保存數字（只有 JSON）
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lighthouse-summary
+          path: out/lighthouse-summary.json
+          if-no-files-found: ignore
+          retention-days: 90

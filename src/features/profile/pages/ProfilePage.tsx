@@ -18,6 +18,7 @@ import {
   type UserAttendanceSummary,
 } from '../data/attendance-summary';
 import { useSummarySequencer } from '../data/summary-sequencer';
+import { claimOwn, OWN_SUMMARY_TTL_MS, peekOwn, rememberOwn } from '../data/own-profile-memory';
 import {
   Failure,
   Loading,
@@ -49,6 +50,8 @@ import { LegacyActivityRecordsCard } from '../components/legacy/LegacyActivityRe
 import { ProfileQuickBar, type QuickItem } from '../components/legacy/ProfileQuickBar';
 import { focusPushRow, hasPushFocus } from '../components/legacy/push-focus';
 import { readLineNotify } from '../data/line-notify-settings';
+import { canCreateShortcut, createHomeShortcut, knownCanCreateShortcut } from '@/features/pwa/shortcut';
+import { toast } from '@/ui/Toast';
 // A 的個人頁活動卡沿用活動列表的 tl-event-* 樣式（A 全站載入 activity.css）。
 import '@/features/events/legacy/activity.css';
 import '../legacy/profile.css';
@@ -117,7 +120,11 @@ type OwnProfileState =
  */
 function useOwnProfileCacheFirst(uid: string): { state: OwnProfileState; retry: () => void } {
   const [attempt, setAttempt] = useState(0);
-  const [state, setState] = useState<OwnProfileState>({ status: 'loading' });
+  // 同一次使用再進來：先畫記憶體裡上次的伺服器值（走既有 cached 狀態，editable／首次登入提示仍等伺服器），不轉圈。
+  const [state, setState] = useState<OwnProfileState>(() => {
+    const mem = peekOwn(uid, 'profile');
+    return mem ? { status: 'cached', data: mem.value } : { status: 'loading' };
+  });
 
   useEffect(() => {
     if (!uid) return undefined;
@@ -130,6 +137,7 @@ function useOwnProfileCacheFirst(uid: string): { state: OwnProfileState; retry: 
       .then((data) => {
         if (!active) return;
         serverDone = true;
+        if (data) rememberOwn(uid, 'profile', data);
         setState({ status: 'ready', data });
       })
       .catch(() => {
@@ -146,7 +154,8 @@ function useOwnProfileCacheFirst(uid: string): { state: OwnProfileState; retry: 
         });
       });
 
-    if (attempt === 0) {
+    // 記憶體有值就不讀本機持久化快取（記憶體較新）。
+    if (attempt === 0 && !peekOwn(uid, 'profile')) {
       // PROFILE-SPEED：既有測試以 vi.mock 工廠 mock 這個模組而未提供快取函式；存取不存在的 export 會丟錯，包成「丟錯＝快取沒有」。
       Promise.resolve()
         .then(() => loadOwnUserProfileFromCache(uid))
@@ -197,7 +206,8 @@ function ProfileContent({
   const [afterFirst, setAfterFirst] = useState(false);
   const [editor, setEditor] = useState<Editor>(null);
   const [pendingEditor, setPendingEditor] = useState<Editor>(null);
-  const [summary, setSummary] = useState<UserAttendanceSummary | null>(null);
+  // 先畫記憶體裡上次的統計，頁首不閃 --。
+  const [summary, setSummary] = useState<UserAttendanceSummary | null>(() => peekOwn(uid, 'summary')?.value ?? null);
   // PROFILE-SPEED：editable＝profile 狀態已是伺服器值。不能直接用「伺服器值已到」：它變 true 的那一次 render，profile 還是快取物件，
   // 用它開閘會讓編輯卡拿快取值當初值、俱樂部申請先用快取 profile 讀一次再因換物件重讀（MiMo A5）。沒有快取時一掛載就是伺服器值。
   const [editable, setEditable] = useState(() => serverProfile !== null && serverProfile === initial);
@@ -206,6 +216,19 @@ function ProfileContent({
   // PROFILE-SPEED：首次登入提示要用伺服器值決定，不得用快取資料決定要不要跳。
   const firstOpen = editable && !dismissed && needsFirstLogin(profile);
   const canEditIdentity = viewer.hasPermission('profile.secondary_identity');
+  // 站長 12-01 選 5A：LINE MINI App 內且可加到桌面時，快捷列最後多一格「桌面」。
+  const [shortcutOk, setShortcutOk] = useState(knownCanCreateShortcut);
+  useEffect(() => {
+    let alive = true;
+    canCreateShortcut()
+      .then((ok) => {
+        if (alive) setShortcutOk(ok);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   // 伺服器值到了才換新；閘門讓伺服器值到之前不可能有本地編輯，不會覆蓋使用者改的內容。setProfile 與 setEditable 同一批更新。
   useEffect(() => {
@@ -213,6 +236,11 @@ function ProfileContent({
     setProfile(serverProfile);
     setEditable(true);
   }, [serverProfile]);
+
+  // 伺服器值（含之後成功寫入的 patch）寫回記憶體：編輯後再進來先畫新值。
+  useEffect(() => {
+    if (editable) rememberOwn(uid, 'profile', profile);
+  }, [uid, editable, profile]);
 
   // PROFILE-SPEED：伺服器值到之前按下的編輯先記著，editable 後才真的打開（伺服器一直失敗就一直不開）。
   useEffect(() => {
@@ -240,7 +268,7 @@ function ProfileContent({
 
   useEffect(() => {
     let active = true;
-    setSummary(null);
+    // 取代原本的 setSummary(null)：ProfileContent 以 uid 為 key 掛載，掛載時的值就是起始值（記憶體值或 null），不再清空。
     const token = summarySeq.issue();
     // 外層與個人資料同時發出的那一次讀取（不再等個人資料回來才讀；讀取次數不變）。
     // 那一次失敗（回 null，例如開頁時離線）才在這裡補讀一次，免得重試成功後頁首永遠停在 --（MiMo P1）。
@@ -258,6 +286,7 @@ function ProfileContent({
 
   // 卡片刷新成功後交來的 summary 一定比掛載時發出的讀取新：發新序號套用，之後晚到的舊讀取會被丟棄。
   function summaryRefreshed(next: UserAttendanceSummary): void {
+    rememberOwn(uid, 'summary', next);
     if (summarySeq.accept(summarySeq.issue())) setSummary(next);
   }
 
@@ -362,6 +391,22 @@ function ProfileContent({
           ),
         } satisfies QuickItem]
       : []),
+    ...(shortcutOk
+      ? [{
+          key: 'shortcut',
+          icon: 'shortcut',
+          label: t('ui.shortcut.tile'),
+          ariaLabel: t('ui.shortcut.name'),
+          render: () => null,
+          action: () => {
+            createHomeShortcut()
+              .then((ok) => {
+                if (!ok) toast.show({ message: t('ui.shortcut.failed') });
+              })
+              .catch(() => undefined);
+          },
+        } satisfies QuickItem]
+      : []),
   ];
 
   return (
@@ -437,6 +482,13 @@ function AuthenticatedProfile({
   uid: string;
   viewer: ViewerView;
 }): JSX.Element {
+  // 掛載時（讀記憶體之前）確認擁有者＝目前登入者 uid（本元件以 viewer.uid 為 key）。
+  useState(() => claimOwn(uid));
+  // 卸載後晚到的出席統計不寫記憶體（Flash 外審 P2）。
+  const mountedRef = useRef(true);
+  useEffect(() => () => {
+    mountedRef.current = false;
+  }, []);
   const { state, retry } = useOwnProfileCacheFirst(uid);
   // PROFILE-SPEED：個人資料曾進入 cached 才允許相關活動讀快取（私密文件開過本頁才會有快取，第一次開避免先顯示錯的 0）。
   const cacheHitRef = useRef(false);
@@ -445,7 +497,17 @@ function AuthenticatedProfile({
   // 顧問 §3.930（站長選「先顯示上次資料」）取代 §3.233「不顯示舊資料」：個人資料與相關活動先畫本機快取再換伺服器值。
   // 統計失敗只影響數字（回 null 顯示 --）；個人資料沒有快取時失敗仍是整頁失敗＋重試，有快取時保留畫面＋既有重試提示、不可編輯。
   const related = useRelatedActivitiesData(uid, cacheHitRef.current);
-  const [summaryTask] = useState(() => loadUserAttendanceSummary(uid).catch(() => null));
+  // 出席統計 60 秒內沿用記憶體（同活動紀錄卡 SUMMARY_REUSE_MS），超過才讀伺服器。
+  const [summaryTask] = useState((): Promise<UserAttendanceSummary | null> => {
+    const mem = peekOwn(uid, 'summary');
+    if (mem && Date.now() - mem.at < OWN_SUMMARY_TTL_MS) return Promise.resolve(mem.value);
+    return loadUserAttendanceSummary(uid)
+      .then((res) => {
+        if (res && mountedRef.current) rememberOwn(uid, 'summary', res);
+        return res;
+      })
+      .catch(() => null);
+  });
   // 剛登入時會員文件可能還在建立（data/user-doc-sync.ts 完成後發 viewer:refresh）：查無資料時收到就重讀一次。
   const missing = state.status === 'ready' && !state.data;
   useEffect(() => (missing ? on('viewer:refresh', () => retry()) : undefined), [missing]);

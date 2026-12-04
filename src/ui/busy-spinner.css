@@ -1,0 +1,37 @@
+/* 按鈕送出中的小轉圈：照活動報名鈕／成員升降確認鈕（14px、2px 邊、.7s、tc-loading-spin）。
+   light＝實心主色底按鈕用白圈；current＝淺底／outline／圖示鈕用文字色（currentColor）圈。 */
+.busy-spinner {
+  position: relative;
+  display: inline-block;
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+  border: 2px solid rgba(255, 255, 255, .38);
+  border-top-color: #fff;
+  border-radius: 50%;
+  vertical-align: middle;
+  animation: tc-loading-spin .7s linear infinite;
+}
+
+/* currentColor 版：底圈用偽元素疊一層半透明 currentColor（不依賴 color-mix，相容舊 Safari／LINE WebView） */
+.busy-spinner--current {
+  border-color: transparent;
+  border-top-color: currentColor;
+}
+.busy-spinner--current::before {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+  opacity: .3;
+}
+
+@keyframes tc-loading-spin { to { transform: rotate(360deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .busy-spinner { animation: none; }
+}
+
+/* 非 flex 的文字按鈕：轉圈與文字之間留空 */
+.busy-spinner--gap { margin-inline-end: .4em; }

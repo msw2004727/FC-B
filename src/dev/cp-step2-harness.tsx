@@ -33,7 +33,9 @@ const withShell = params.get('nav') === '1';
 // ?slow=create|publish：建立或發布一直不回（看等待中按鈕轉圈、2 秒與 15 秒兩段說明）；不給就照常立即完成。
 const slow = params.get('slow');
 const never = (): Promise<never> => new Promise(() => {});
-const actions = slow === 'create' ? { ...idleActions(), create: never } : slow === 'publish' ? { ...idleActions(), publish: never } : undefined;
+// 名單取消確認送出中（賽事回饋 ⑤）：unconfirmRoster 一直不回，看按鈕轉圈。
+const actions = slow === 'create' ? { ...idleActions(), create: never } : slow === 'publish' ? { ...idleActions(), publish: never }
+  : screenName === 'roster-unconfirm-busy' ? { ...idleActions(), unconfirmRoster: never } : undefined;
 document.documentElement.setAttribute('data-theme', theme);
 
 const PAGES: Record<string, ComponentType> = {
@@ -98,6 +100,9 @@ const PAGES: Record<string, ComponentType> = {
   'host-rejected-empty': CompetitionManagePage,
   'host-lock-all': CompetitionManagePage,
   'roster-confirmed': RosterPage,
+  // 賽事回饋 ⑤ 名單取消確認：確認框、送出中（資料同 roster-confirmed，畫完由 OPEN 點正式按鈕）
+  'roster-unconfirm-ask': RosterPage,
+  'roster-unconfirm-busy': RosterPage,
   'detail-oneday': CompetitionDetailPage,
   // 編輯賽事（站長 11-21）：建賽精靈同一頁，網址補 edit=cup；入口按鈕看報隊管理主辦區與詳情頁主辦卡
   'edit-1': NewCompetitionPage,
@@ -113,7 +118,7 @@ const PAGES: Record<string, ComponentType> = {
 };
 
 /** 沿用既有資料的畫面：畫面名稱 → screenEnv 的狀態名。 */
-const ENV_OF: Record<string, string> = { 'form-long-name': 'form-rep', 'roster-member-legacy': 'roster-member', 'form-self-legacy': 'form-self-adult', 'edit-entry-manage': 'host-approved', 'edit-entry-detail': 'real-draft-host' };
+const ENV_OF: Record<string, string> = { 'form-long-name': 'form-rep', 'roster-member-legacy': 'roster-member', 'form-self-legacy': 'form-self-adult', 'edit-entry-manage': 'host-approved', 'edit-entry-detail': 'real-draft-host', 'roster-unconfirm-ask': 'roster-confirmed', 'roster-unconfirm-busy': 'roster-confirmed' };
 
 /**
  * 俱樂部雙鍵（顧問 §3.846）預覽：成員清單只有自訂 id（legacy_demo），報隊是文件 id（club_a）；
@@ -179,6 +184,19 @@ const OPEN: Record<string, () => Promise<void>> = {
     await until('垃圾桶', () => !!document.querySelector('[data-roster-row] .cps-iconbtn'));
     document.querySelector<HTMLButtonElement>('[data-roster-row] .cps-iconbtn')?.click();
     await until('移除確認框', () => hasText('確定要移除') && buttonsNamed('移除').length > 0);
+  },
+  'roster-unconfirm-ask': async () => {
+    await until('名單取消確認鈕', () => buttonsNamed('名單取消確認').length > 0);
+    clickButton('名單取消確認');
+    await until('取消確認框', () => hasText('名單會改回未確認'));
+  },
+  'roster-unconfirm-busy': async () => {
+    await until('名單取消確認鈕', () => buttonsNamed('名單取消確認').length > 0);
+    clickButton('名單取消確認');
+    await until('取消確認框', () => hasText('名單會改回未確認'));
+    // 框裡的確定鈕與頁面上的鈕同名：最後一顆是框裡的
+    buttonsNamed('名單取消確認').at(-1)?.click();
+    await until('送出中', () => !!document.querySelector('.cp3-roster-act button[aria-busy="true"]'));
   },
   'roster-self': () => until('退出名單鈕', () => buttonsNamed('退出名單').length > 0),
   'roster-self-confirm': async () => {

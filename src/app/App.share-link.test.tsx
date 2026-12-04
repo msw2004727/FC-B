@@ -57,6 +57,17 @@ describe('App share links', () => {
     expect(push).not.toHaveBeenCalled();
   });
 
+  it('team 深連結帶 sgi：導向 /teams/:id 並保留 ?sgi=…', async () => {
+    const K = 'A'.repeat(20) + '.' + 'b'.repeat(22);
+    history.replaceState(null, '', '/?team=team_123&sgi=' + K);
+    const push = vi.spyOn(history, 'pushState');
+    render(<App />);
+    await screen.findByText('team-test');
+    expect(window.location.pathname).toBe('/teams/team_123');
+    expect(window.location.search).toBe('?sgi=' + K);
+    expect(push).not.toHaveBeenCalled();
+  });
+
   it('profile 深連結（名片 QR）以 replace 導向 /profile/:uid', async () => {
     history.replaceState(null, '', '/?profile=U0123456789abcdef0123456789abcdef');
     const push = vi.spyOn(history, 'pushState');

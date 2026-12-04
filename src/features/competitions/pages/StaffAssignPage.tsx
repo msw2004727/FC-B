@@ -18,6 +18,7 @@ import {
   type ScoreRole,
 } from '../data/staff-assign';
 import { resolveHostAccess } from '../data/host-access';
+import { sideLabel } from '../data/side-label';
 import { recallCompName, rememberCompName } from '../data/comp-name-hint';
 import type { CompetitionDoc, MatchDoc, StaffAssignment } from '../data/types';
 import type { CpInjectedEnv } from '../env';
@@ -37,9 +38,10 @@ function routeUid(env: CpInjectedEnv): string {
 }
 
 /** 一場的三段（時間、場地、對戰）與完整的一句（報讀名稱）。跨日的時間是「M/D HH:MM」，日期拆出來放在時間上面。 */
-function checkboxParts(match: MatchDoc, venues: CompetitionDoc['venues']): { label: string; day?: string; time: string; venue: string; vs: string } {
+function checkboxParts(ct: CompetitionsT, match: MatchDoc, venues: CompetitionDoc['venues']): { label: string; day?: string; time: string; venue: string; vs: string } {
   const venue = matchVenueName(match, venues);
-  const vs = vsText(match.home.name, match.away.name);
+  // 籤位模型 S1：待定寫「籤位 3對籤位 5」（主辦頁）。
+  const vs = vsText(sideLabel(match.home, ct, true), sideLabel(match.away, ct, true));
   if (match.kickoffAt == null) return { label: `${venue} ${vs}`.trim(), time: '', venue, vs };
   const clock = clockLabel(match.kickoffAt).time;
   const cut = clock.lastIndexOf(' ');
@@ -53,7 +55,7 @@ function checkboxParts(match: MatchDoc, venues: CompetitionDoc['venues']): { lab
 }
 
 export function assignDays(ct: CompetitionsT, matches: readonly MatchDoc[], venues: CompetitionDoc['venues']): AssignDayGroup[] {
-  const labeled = matches.map((match) => ({ match, parts: checkboxParts(match, venues) }));
+  const labeled = matches.map((match) => ({ match, parts: checkboxParts(ct, match, venues) }));
   const grouped = groupByCompetitionDay(labeled.map((row) => ({ ...row, kickoffAt: row.match.kickoffAt })));
   const days = grouped.days.map((group) => ({
     key: group.key,
@@ -232,9 +234,12 @@ function StaffAssignView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
       role={role}
       onRole={setRole}
       personLabel={ct('staffPerson')}
-      roleLabel={ct('staffRole')}
+      roleLabel={ct('staffRolePickAssign')}
       scorerLabel={ct('roleScorer')}
       refereeLabel={ct('roleReferee')}
+      scorerDesc={ct('roleScorerDesc')}
+      refereeDesc={ct('roleRefereeDesc')}
+      roleNote={ct('roleSameNote')}
       saveLabel={ct('staffSave')}
       saving={saving}
       error={error}

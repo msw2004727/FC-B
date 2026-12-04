@@ -346,6 +346,17 @@ describe('詳情頂部（新外觀卡 1b-3）', () => {
     expect(rest).toMatchObject({ board: false, lit: false, cells: [] });
   });
 
+  it('籤位模型 S1：下一場待定時帶 homePending／awayPending；有隊伍但隊名空白照舊不帶（畫面不顯示對戰）', () => {
+    const pend = detailHero({ ...base, phase: 'live', summary: [
+      entry({ id: 'p', k: JAN9_PM, st: 'scheduled', h: { id: '', n: '', sl: 3 }, a: { id: '', n: '', sl: 5 } }),
+    ] });
+    expect(pend.cells[0]).toEqual({ kind: 'next', at: JAN9_PM, time: '14:30', venue: '1號場', home: '', away: '', homePending: true, awayPending: true });
+    const blank = detailHero({ ...base, phase: 'live', summary: [
+      entry({ id: 'b', k: JAN9_PM, st: 'scheduled', h: { id: 'en_h', n: '' } }),
+    ] });
+    expect(blank.cells[0]).toEqual({ kind: 'next', at: JAN9_PM, time: '14:30', venue: '1號場', home: '', away: '山貓隊' });
+  });
+
   it('預熱不亮燈：首場＋距開賽；還沒排賽程只剩距開賽', () => {
     const now = taipeiMs(2026, 12, 21, 12, 0);
     const warm = detailHero({ ...base, phase: 'warm', now, summary: [entry({ id: 'm1', k: JAN9_AM, st: 'scheduled' })] });

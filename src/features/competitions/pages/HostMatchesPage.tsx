@@ -47,6 +47,7 @@ import {
   type WriteIntent,
 } from '../data/host-write';
 import { formatKickoffClock } from '../data/schedule-present';
+import { isMatchPending, sideLabel, slotNamer } from '../data/side-label';
 import { rememberCompName } from '../data/comp-name-hint';
 import { hostMatchesBoard, splitCount } from '../data/host-board';
 import { competitionPhase } from '../data/present';
@@ -120,6 +121,13 @@ function holdKind(intent: WriteIntent): Hold['kind'] {
   return intent.kind;
 }
 
+/** 送出中按鈕的鍵：同一種動作的兩顆（儲存並確認／稍後確認、改期／強制改期）分開。 */
+function actingKind(intent: WriteIntent): string {
+  if (intent.kind === 'record') return intent.confirm ? 'record' : 'record-later';
+  if (intent.kind === 'reschedule' && intent.force) return 'reschedule-force';
+  return intent.kind;
+}
+
 function badgeKind(key: HostBadgeKey): StatusKind {
   if (key === 'live') return 'live';
   if (key === 'cancelled') return 'cancelled';
@@ -152,6 +160,10 @@ function HostMatchesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
   };
   const [hold, setHold] = useState<Hold | null>(null);
   const [busy, setBusy] = useState(false);
+  // 送出中的是哪一顆（<動作>:<mtId>、retry:<mtId>、end）：只讓那顆轉圈，busy 只負責停用
+  const [acting, setActing] = useState<string | null>(null);
+  // 「重新送出」觸發的那次寫入標成 retry（只讓重新送出鈕轉圈，不讓面板原本的送出鈕跟著轉）
+  const viaRetry = useRef(false);
   const [posted, setPosted] = useState(false);
   const [reschedClash, setReschedClash] = useState<ScheduleClash | null>(null);
   const [endOpen, setEndOpen] = useState(false);
@@ -227,7 +239,7 @@ function HostMatchesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
   const comp: CompetitionDoc = competition;
 
   function digest(match: MatchDoc): string {
-    return matchDigest(match, { tbd: ct('timeTbd'), status: statusText(ct, match.status) });
+    return matchDigest(match, { tbd: ct('timeTbd'), status: statusText(ct, match.status), nameOf: slotNamer(ct) });
   }
 
   function replaceMatch(next: MatchDoc): void {
@@ -296,8 +308,11 @@ function HostMatchesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
   }
 
   async function commit(mtId: string, rev: number, intent: WriteIntent): Promise<void> {
+    const retried = viaRetry.current;
+    viaRetry.current = false;
     if (lock.current) return;
     lock.current = true;
+    setActing(retried ? `retry:${mtId}` : `${actingKind(intent)}:${mtId}`);
     setBusy(true);
     const wasRetry = hold?.retrying === true && hold.mtId === mtId;
     try {
@@ -349,6 +364,7 @@ function HostMatchesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
       remember(intent, mtId, rev, isTransportFailure(info.reason), message, null);
     } finally {
       lock.current = false;
+      setActing(null);
       setBusy(false);
     }
   }
@@ -486,6 +502,7 @@ function HostMatchesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
       return;
     }
     lock.current = true;
+    setActing('end');
     setBusy(true);
     setEndMessage(null);
     try {
@@ -507,6 +524,7 @@ function HostMatchesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
       setEndMessage(message);
     } finally {
       lock.current = false;
+      setActing(null);
       setBusy(false);
     }
   }
@@ -625,6 +643,17 @@ function HostMatchesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
 
   function retry(): void {
     if (!hold) return;
+    // 各 submit 在第一個 await 前就同步呼叫 commit，commit 會讀走這個標記；沒走到 commit（驗證不過）就在下面清掉。
+    viaRetry.current = true;
+    try {
+      retryHeld();
+    } finally {
+      viaRetry.current = false;
+    }
+  }
+
+  function retryHeld(): void {
+    if (!hold) return;
     if (hold.kind === 'score') {
       void submitScore(scoreConfirmRef.current);
       return;
@@ -668,7 +697,7 @@ function HostMatchesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
         {hold.message ? <p class="cps-note cps-warn" role="alert">{hold.message}</p> : null}
         {hold.retrying ? (
           <div class="cps-actions">
-            <Button variant="secondary" disabled={busy} onClick={retry}>{ct('retrySubmit')}</Button>
+            <Button variant="secondary" disabled={busy} loading={acting === `retry:${hold.mtId}`} onClick={retry}>{ct('retrySubmit')}</Button>
           </div>
         ) : null}
       </div>
@@ -771,6 +800,8 @@ function HostMatchesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
                     // 開賽前不給「登錄比分」（後端 MATCH_NOT_STARTED），判棄權照舊可用（#8）。
                     const scoreOpen = rowActions.includes('score') && scoreEntryOpen(match, now);
                     const forfeitOnly = rowActions.includes('score') && !scoreOpen;
+                    // 籤位模型 S1：對戰待抽籤時改期、換場照常；記結果、棄權、記分、取消停用（後端 TEAMS_PENDING）。
+                    const pending = isMatchPending(match);
                     return (
                       <li class={`cp3-m${badge === 'live' ? ' cp3-m--live' : badge === 'cancelled' ? ' cp3-m--off' : match.id === nextId ? ' cp3-m--next' : ''}`} key={match.id}>
                         <div class="cp3-m__top">
@@ -788,8 +819,8 @@ function HostMatchesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
                           {badge && !reset ? <StatusTag kind={badgeKind(badge)} label={statusText(ct, match.status)} /> : null}
                         </div>
                         <MatchVs
-                          home={{ id: match.home.teamId, name: match.home.name }}
-                          away={{ id: match.away.teamId, name: match.away.name }}
+                          home={{ id: match.home.teamId, name: sideLabel(match.home, ct, true) }}
+                          away={{ id: match.away.teamId, name: sideLabel(match.away, ct, true) }}
                           crests={crests}
                           score={(match.status === 'cancelled'
                             ? match.score.home !== 0 || match.score.away !== 0
@@ -802,25 +833,26 @@ function HostMatchesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
                           <div class="cp3-m__act">
                             {/* 顧問 §3.469：DOM 順序跟著畫面（確認 → 登錄比分 → 記分 → 改期 ……… 取消這場），按鈕的集合與出現條件不動 */}
                             {rowActions.includes('confirm') ? (
-                              <Button key="confirm" variant="primary" size="sm" disabled={busy} onClick={() => { void submitConfirm(match); }}>{ct('confirmMatch')}</Button>
+                              <Button key="confirm" variant="primary" size="sm" disabled={busy} loading={acting === `confirm:${match.id}`} onClick={() => { void submitConfirm(match); }}>{ct('confirmMatch')}</Button>
                             ) : null}
                             {scoreOpen ? (
-                              <Button key="score" variant="secondary" size="sm" disabled={busy} onClick={() => openScore(match)}>{ct('enterScore')}</Button>
+                              <Button key="score" variant="secondary" size="sm" disabled={busy || pending} onClick={() => openScore(match)}>{ct('enterScore')}</Button>
                             ) : null}
                             {forfeitOnly ? (
-                              <Button key="forfeit" variant="secondary" size="sm" disabled={busy} onClick={() => openForfeit(match)}>{ct('forfeitTitle')}</Button>
+                              <Button key="forfeit" variant="secondary" size="sm" disabled={busy || pending} onClick={() => openForfeit(match)}>{ct('forfeitTitle')}</Button>
                             ) : null}
                             {scoreEntry ? (
-                              <Button key="score-live" variant="secondary" size="sm" trailing={<NextIcon />} disabled={busy} onClick={() => route(`/competitions/${cid}/matches/${match.id}/score`)}>{ct('scoreTitle')}</Button>
+                              <Button key="score-live" variant="secondary" size="sm" trailing={<NextIcon />} disabled={busy || pending} onClick={() => route(`/competitions/${cid}/matches/${match.id}/score`)}>{ct('scoreTitle')}</Button>
                             ) : null}
                             {rowActions.includes('reschedule') ? (
                               <Button key="reschedule" variant="secondary" size="sm" disabled={busy} onClick={() => openReschedule(match)}>{ct('reschedTitle')}</Button>
                             ) : null}
                             {rowActions.includes('cancel') ? (
-                              <Button key="cancel" variant="danger" size="sm" disabled={busy} onClick={() => openCancel(match)}>{ct('cancelMatch')}</Button>
+                              <Button key="cancel" variant="danger" size="sm" disabled={busy || pending} onClick={() => openCancel(match)}>{ct('cancelMatch')}</Button>
                             ) : null}
                           </div>
                         ) : null}
+                        {pending && (rowActions.length > 0 || scoreEntry) ? <p class="cpm-reason cps-note">{ct('reason.TEAMS_PENDING')}</p> : null}
                         {notice('confirm', match.id)}
                       </li>
                     );
@@ -865,8 +897,8 @@ function HostMatchesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
               </div>
             </div>
             <div class="cp3-stack-btns">
-              <Button variant="primary" disabled={busy || staleHold} onClick={() => { void submitScore(true); }}>{ct('saveConfirm')}</Button>
-              <Button variant="secondary" disabled={busy || staleHold} onClick={() => { void submitScore(false); }}>{ct('saveLater')}</Button>
+              <Button variant="primary" disabled={busy || staleHold} loading={acting === `record:${panel.mtId}`} onClick={() => { void submitScore(true); }}>{ct('saveConfirm')}</Button>
+              <Button variant="secondary" disabled={busy || staleHold} loading={acting === `record-later:${panel.mtId}`} onClick={() => { void submitScore(false); }}>{ct('saveLater')}</Button>
             </div>
             <button type="button" class="cp3-textlink" disabled={busy} onClick={() => openForfeit(active)}>{ct('toForfeit')}</button>
             {notice('score', panel.mtId)}
@@ -883,7 +915,7 @@ function HostMatchesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
           footer={(
             <div class="cps-footer">
               <Button variant="secondary" disabled={busy} onClick={closePanel}>{ct('cancel')}</Button>
-              <Button variant="danger" disabled={busy || staleHold} onClick={() => { void submitForfeit(); }}>{ct('forfeitOk')}</Button>
+              <Button variant="danger" disabled={busy || staleHold} loading={acting === `walkover:${panel.mtId}`} onClick={() => { void submitForfeit(); }}>{ct('forfeitOk')}</Button>
             </div>
           )}
         >
@@ -921,7 +953,7 @@ function HostMatchesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
           footer={(
             <div class="cps-footer">
               <Button variant="secondary" disabled={busy} onClick={closePanel}>{ct('cancel')}</Button>
-              <Button variant="danger" disabled={busy || staleHold} onClick={() => { void submitReset(); }}>{ct('resetMatch')}</Button>
+              <Button variant="danger" disabled={busy || staleHold} loading={acting === `reset:${panel.mtId}`} onClick={() => { void submitReset(); }}>{ct('resetMatch')}</Button>
             </div>
           )}
         >
@@ -948,7 +980,7 @@ function HostMatchesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
           footer={(
             <div class="cps-footer">
               <Button variant="secondary" disabled={busy} onClick={closePanel}>{ct('keepMatch')}</Button>
-              <Button variant="danger" disabled={busy || staleHold} onClick={() => { void submitCancel(); }}>{ct('cancelOk')}</Button>
+              <Button variant="danger" disabled={busy || staleHold} loading={acting === `cancel:${panel.mtId}`} onClick={() => { void submitCancel(); }}>{ct('cancelOk')}</Button>
             </div>
           )}
         >
@@ -956,7 +988,7 @@ function HostMatchesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
             <p class="cp3-ctx">
               {active.kickoffAt == null ? ct('timeTbd') : `${formatKickoffClock(active.kickoffAt)}${active.venueName ? `　${active.venueName}` : ''}`}
             </p>
-            <p class="cp3-ctx">{active.home.name}　vs　{active.away.name}</p>
+            <p class="cp3-ctx">{sideLabel(active.home, ct, true)}　vs　{sideLabel(active.away, ct, true)}</p>
             <Textarea
               label={ct('cancelReason')}
               required
@@ -982,7 +1014,7 @@ function HostMatchesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
           footer={(
             <div class="cps-footer">
               <Button variant="secondary" disabled={busy} onClick={() => setEndOpen(false)}>{ct('cancel')}</Button>
-              <Button variant="danger" disabled={busy} onClick={() => { void submitEnd(); }}>{ct('endOk')}</Button>
+              <Button variant="danger" disabled={busy} loading={acting === 'end'} onClick={() => { void submitEnd(); }}>{ct('endOk')}</Button>
             </div>
           )}
         >
@@ -1014,12 +1046,12 @@ function HostMatchesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
           footer={(
             <div class="cps-footer">
               <Button variant="secondary" disabled={busy} onClick={closePanel}>{ct('cancel')}</Button>
-              <Button variant="primary" disabled={busy || staleHold} onClick={() => { void submitReschedule(); }}>{ct('reschedOk')}</Button>
+              <Button variant="primary" disabled={busy || staleHold} loading={acting === `reschedule:${panel.mtId}`} onClick={() => { void submitReschedule(); }}>{ct('reschedOk')}</Button>
             </div>
           )}
         >
           <div class="cps-sheet-body">
-            <p class="cp3-ctx">{active.home.name}　vs　{active.away.name}</p>
+            <p class="cp3-ctx">{sideLabel(active.home, ct, true)}　vs　{sideLabel(active.away, ct, true)}</p>
             <p class="cpm-cap">{ct('cap60')}</p>
             <Checkbox
               label={ct('reschedTbd')}
@@ -1077,11 +1109,12 @@ function HostMatchesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
                   ct('clashTeam'),
                   ct('clashVenue'),
                   ct('vsWord'),
+                  slotNamer(ct),
                 )}
               </p>
             ) : null}
             {reschedClash ? (
-              <Button variant="secondary" disabled={busy || staleHold} onClick={() => { void submitReschedule(true); }}>
+              <Button variant="secondary" disabled={busy || staleHold} loading={acting === `reschedule-force:${panel.mtId}`} onClick={() => { void submitReschedule(true); }}>
                 {ct('forceReschedule')}
               </Button>
             ) : null}

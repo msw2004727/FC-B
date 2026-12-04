@@ -17,6 +17,7 @@ import {
   type ScheduleGroup,
 } from '../data/schedule-present';
 import { rankingRuleKeys } from '../data/tie-present';
+import { isEntryPending, sideLabel } from '../data/side-label';
 import { scorerDivisions, type ScorerTables } from '../data/audience';
 import type { CompetitionCategory, DivisionDoc, EntryDoc, StandingDoc, StandingRanking, SummaryEntry } from '../data/types';
 import { ScorersTable } from '../live/ScorersTable';
@@ -26,9 +27,10 @@ import { LiveScoreBadge } from '../live/LiveScoreBadge';
 import { TeamCrest } from './TeamCrest';
 import { MatchVs, MatchWhen } from './match-row';
 import { CpCard, NextIcon } from './shell';
+import { CalendarIcon } from './host-icons';
 import { StatusTag, type StatusKind } from './status-tag';
 
-function ChevronIcon(): JSX.Element {
+export function ChevronIcon(): JSX.Element {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <path d="M6 9l6 6 6-6" />
@@ -155,8 +157,8 @@ export function MatchSchedule({
                             {clock === 'keep' && match.corrected ? <LiveScoreBadge kind="corrected" /> : null}
                           </div>
                           <MatchVs
-                            home={{ id: match.homeId, name: match.homeName, logo: match.homeLogo }}
-                            away={{ id: match.awayId, name: match.awayName, logo: match.awayLogo }}
+                            home={{ id: match.homeId, name: sideLabel({ id: match.homeId, n: match.homeName }, ct), logo: match.homeLogo }}
+                            away={{ id: match.awayId, name: sideLabel({ id: match.awayId, n: match.awayName }, ct), logo: match.awayLogo }}
                             crests={crests}
                             score={match.score}
                             pk={match.pk ? pkScoreLabel(match.pk[0], match.pk[1]) : null}
@@ -494,7 +496,13 @@ export function DetailPhaseBody({
           <Button
             variant="ghost"
             trailing={<NextIcon />}
+            aria-expanded={doneScorers}
             onClick={() => {
+              // 站長 11-30 回報第 8 項：原本每次都 setDoneScorers(true)，展開後收不起來；已展開時再按就收起（顧問 §3.995）
+              if (doneScorers) {
+                setDoneScorers(false);
+                return;
+              }
               const id = scorerState?.dvId || divisionChoices[0]?.id || '';
               if (!id) return;
               setDoneScorers(true);
@@ -562,7 +570,7 @@ export function DetailPhaseBody({
               <div class="cp3-panel">
                 <MatchSchedule ct={ct} groups={shown} standings={standings} crests={crests} clock={clock} nextIds={nextIds} onOpenMatch={onOpenMatch} />
                 <div class="cps-actions">
-                  <Button variant="secondary" trailing={<NextIcon />} onClick={onRequestFull}>{ct('fullSchedule')}</Button>
+                  <Button variant="secondary" leading={<CalendarIcon />} trailing={<NextIcon />} onClick={onRequestFull}>{ct('fullSchedule')}</Button>
                 </div>
               </div>
             ),
@@ -572,7 +580,8 @@ export function DetailPhaseBody({
             label: ct('tabStandings'),
             panel: (
               <div class="cp3-panel">
-                {standings.length > 0 ? standingsNode : <p class="cps-note">{ct('standingsEmpty')}</p>}
+                {/* 籤位模型 S1：還沒抽籤的組沒有積分文件；看得到待定場次時改寫「抽籤後產生」 */}
+                {standings.length > 0 ? standingsNode : <p class="cps-note">{ct((fullSchedule ?? summary).some(isEntryPending) ? 'standingsAfterDraw' : 'standingsEmpty')}</p>}
               </div>
             ),
           },

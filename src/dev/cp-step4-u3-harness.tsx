@@ -42,7 +42,7 @@ export const U3_SCREENS = [
 
 const ANCHORS: Record<string, string> = {
   'u3-staff-host': '我自己',
-  'u3-staff-cohost': '共同主辦',
+  'u3-staff-cohost': '協辦人',
   'u3-remove-confirm': '移除記分角色？',
   'u3-assign': '儲存',
   'u3-assign-error': '找不到這位成員',

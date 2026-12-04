@@ -1,5 +1,5 @@
 // K4 剔除一般隊員、K6 背號／位置編輯：成員卡互動。
-import { cleanup, fireEvent, render, waitFor, within } from '@testing-library/preact';
+import { act, cleanup, fireEvent, render, waitFor, within } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { appConfirm } from '@/ui/AppConfirm';
 import { toast } from '@/ui/Toast';
@@ -124,6 +124,24 @@ describe('K4 剔除一般隊員', () => {
     fireEvent.click(within(rowEl(container, 'member')).getByRole('button', { name: '剔除成員' }));
     await waitFor(() => expect(toast.show).toHaveBeenCalledWith({ message: '僅可移除一般成員', tone: 'error' }));
     expect(onMemberRemoved).not.toHaveBeenCalled();
+  });
+});
+
+describe('剔除送出中', () => {
+  it('確認後該列垃圾桶換成轉圈、aria-busy 並停用；再按不會再送', async () => {
+    let release: () => void = () => undefined;
+    vi.mocked(kickTeamMember).mockImplementation(() => new Promise((resolve) => {
+      release = () => resolve({ ok: true, alreadyRemoved: false });
+    }));
+    const { container } = renderCard();
+    const btn = within(rowEl(container, 'member')).getByRole('button', { name: '剔除成員' }) as HTMLButtonElement;
+    fireEvent.click(btn);
+    await waitFor(() => expect(btn.getAttribute('aria-busy')).toBe('true'));
+    expect(btn.disabled).toBe(true);
+    expect(btn.querySelector('.busy-spinner--current')).not.toBeNull();
+    fireEvent.click(btn);
+    expect(kickTeamMember).toHaveBeenCalledTimes(1);
+    await act(async () => { release(); });
   });
 });
 

@@ -12,18 +12,21 @@ import { CE_INFO, type CeInfoKey } from './ce-info';
 
 export interface CeInfoDialogProps {
   infoKey: CeInfoKey | null;
+  /** B 新增：字典文案（純文字段落）的說明，不走 CE_INFO 的 A 原文 HTML；有值時優先顯示。 */
+  content?: { title: string; paragraphs: readonly string[] } | null;
   onClose(): void;
 }
 
-export function CeInfoDialog({ infoKey, onClose }: CeInfoDialogProps): JSX.Element | null {
+export function CeInfoDialog({ infoKey, content, onClose }: CeInfoDialogProps): JSX.Element | null {
   const lt = useLegacyT();
 
   // 照 A：開啟時登記實體返回鍵，返回鍵先關這個說明視窗。
   // 照 CompanionSelectModal：callback 放 ref，避免父層重繪時重複推退歷史紀錄（Gemini 審 P3）。
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const isOpen = !!content || !!infoKey;
   useEffect(() => {
-    if (!infoKey) return;
+    if (!isOpen) return;
     const release = pushOverlay(() => {
       onCloseRef.current();
       return true;
@@ -31,11 +34,12 @@ export function CeInfoDialog({ infoKey, onClose }: CeInfoDialogProps): JSX.Eleme
     return () => {
       release();
     };
-  }, [infoKey]);
+  }, [isOpen]);
 
-  if (!infoKey) return null;
-  const info = CE_INFO[infoKey];
-  if (!info) return null;
+  if (!isOpen) return null;
+  const info = !content && infoKey ? CE_INFO[infoKey] : null;
+  if (!content && !info) return null;
+  const title = content ? content.title : info ? lt(info.title, info.title) : '';
 
   return createPortal(
     <div class="legacy-ui">
@@ -49,12 +53,20 @@ export function CeInfoDialog({ infoKey, onClose }: CeInfoDialogProps): JSX.Eleme
         }}
       >
         <div class="edu-info-dialog">
-          <div class="edu-info-dialog-title">{lt(info.title, info.title)}</div>
-          <div
-            class="edu-info-dialog-body"
-            // 內容為程式碼常數（ce-info.ts::CE_INFO），A 原本就是 HTML 字串。
-            dangerouslySetInnerHTML={{ __html: info.body }}
-          />
+          <div class="edu-info-dialog-title">{title}</div>
+          {content ? (
+            <div class="edu-info-dialog-body">
+              {content.paragraphs.map((text, index) => (
+                <p key={index} style={{ margin: index === 0 ? 0 : '.3rem 0 0' }}>{text}</p>
+              ))}
+            </div>
+          ) : info ? (
+            <div
+              class="edu-info-dialog-body"
+              // 內容為程式碼常數（ce-info.ts::CE_INFO），A 原本就是 HTML 字串。
+              dangerouslySetInnerHTML={{ __html: info.body }}
+            />
+          ) : null}
           <button
             type="button"
             class="primary-btn"

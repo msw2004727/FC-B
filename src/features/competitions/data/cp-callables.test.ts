@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
   nextError: null as unknown,
+  nextData: null as unknown,
   calls: [] as { name: string; data: Record<string, unknown> }[],
   httpsCallable: vi.fn(),
   getCpFirebase: vi.fn(),
@@ -16,6 +17,11 @@ vi.mock('firebase/functions', () => ({
         const err = h.nextError;
         h.nextError = null;
         throw err;
+      }
+      if (h.nextData) {
+        const data = h.nextData;
+        h.nextData = null;
+        return { data };
       }
       return { data: { cid: 'cid_1', dvIds: ['dv_1'], status: 'published', deleted: true } };
     };
@@ -37,6 +43,7 @@ import {
   cpEntryRegister,
   cpEntryReview,
   cpEntrySetPaymentStatus,
+  cpEntryUnconfirmRoster,
   cpEntryUnlockRosters,
   cpEntryWithdraw,
   cpHostClearSchedule,
@@ -106,6 +113,7 @@ function lastPayload(): Record<string, unknown> {
 describe('cp callables（欄位與錯誤轉換）', () => {
   beforeEach(() => {
     h.nextError = null;
+    h.nextData = null;
     h.calls.length = 0;
     h.httpsCallable.mockClear();
     h.getCpFirebase.mockReset();
@@ -257,6 +265,8 @@ describe('cp callables（欄位與錯誤轉換）', () => {
 
     await cpEntryUnlockRosters({ cid: 'cid_1', reason: '補人' });
     expect(lastPayload()).toEqual({ action: 'unlockRosters', cid: 'cid_1', reason: '補人' });
+    await cpEntryUnlockRosters({ cid: 'cid_1', reason: '補人', clearSchedule: true });
+    expect(lastPayload()).toEqual({ action: 'unlockRosters', cid: 'cid_1', reason: '補人', clearSchedule: true });
 
     await cpEntrySetPaymentStatus({ cid: 'cid_1', enId: 'en_1', paymentStatus: 'paid' });
     expect(lastPayload()).toEqual({
@@ -308,6 +318,24 @@ describe('cp callables（欄位與錯誤轉換）', () => {
 
     const existing = new CpCallError('ROSTERS_LOCKED', { n: 1 });
     expect(toCpCallError(existing)).toBe(existing);
+  });
+
+  it('名單取消確認：送 cpEntry unconfirmRoster；changed:false 照樣回傳成功；鎖定錯誤轉成 ROSTERS_LOCKED', async () => {
+    h.nextData = { cid: 'cid_1', enId: 'en_1', rosterConfirmed: false, changed: true };
+    await expect(cpEntryUnconfirmRoster({ cid: 'cid_1', enId: 'en_1' })).resolves.toEqual({
+      cid: 'cid_1', enId: 'en_1', rosterConfirmed: false, changed: true,
+    });
+    expect(h.calls.at(-1)?.name).toBe('cpEntry');
+    expect(lastPayload()).toEqual({ action: 'unconfirmRoster', cid: 'cid_1', enId: 'en_1' });
+
+    h.nextData = { cid: 'cid_1', enId: 'en_1', rosterConfirmed: false, changed: false };
+    await expect(cpEntryUnconfirmRoster({ cid: 'cid_1', enId: 'en_1' })).resolves.toMatchObject({ changed: false });
+
+    h.nextError = { details: { reason: 'ROSTERS_LOCKED' } };
+    await expect(cpEntryUnconfirmRoster({ cid: 'cid_1', enId: 'en_1' })).rejects.toMatchObject({
+      name: 'CpCallError',
+      reason: 'ROSTERS_LOCKED',
+    });
   });
 
   it('第 3 步動作只送契約列出的鍵，null 與 0 與 false 都留著', async () => {
@@ -363,6 +391,13 @@ describe('cp callables（欄位與錯誤轉換）', () => {
       venueIdx: [0, 1],
       seed: 0,
       dryRun: false,
+    });
+    expect(lastPayload()).not.toHaveProperty('lockRosters');
+
+    // 籤位模型 S2：產生不再鎖定，前端不帶 lockRosters（型別已拿掉；硬塞進來也不送）
+    await cpHostGenerateSchedule({ cid: 'cid_1', dvId: 'dv_1', legs: 1, matchMinutes: 20, days, venueIdx: [0], seed: 7, dryRun: false, ...({ lockRosters: true } as object) });
+    expect(lastPayload()).toEqual({
+      action: 'generateSchedule', cid: 'cid_1', dvId: 'dv_1', legs: 1, matchMinutes: 20, days, venueIdx: [0], seed: 7, dryRun: false,
     });
 
     await cpHostClearSchedule({ cid: 'cid_1', dvId: 'dv_1' });

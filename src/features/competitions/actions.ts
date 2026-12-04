@@ -2,6 +2,7 @@
 
 import {
   cpEntryAddRosterByRep,
+  cpEntryBulkAddRoster,
   cpEntryConfirmRoster,
   cpEntryJoinRoster,
   cpEntryLeaveRoster,
@@ -9,10 +10,13 @@ import {
   cpEntryRegister,
   cpEntryReview,
   cpEntrySetPaymentStatus,
+  cpEntryUnconfirmRoster,
   cpEntryUnlockRosters,
   cpEntryUpdateRosterNickname,
   cpEntrySyncRosterName,
   cpHostClearSchedule,
+  cpHostSwapSlots,
+  cpHostResizeDivision,
   cpHostConfirmMatchResult,
   cpHostCreate,
   cpHostGenerateSchedule,
@@ -28,6 +32,7 @@ import {
   cpHostSwapMatches,
   cpHostCancelMatch,
   cpHostClearTieDecision,
+  cpHostSetDivisionRules,
   cpHostEndCompetition,
   cpHostAssignStaff,
   cpHostExplainTie,
@@ -40,11 +45,17 @@ import {
   cpParticipantReport,
   cpHostCreateInvite,
   cpHostRevokeInvite,
+  cpHostAddCoHosts,
+  cpHostLeaveCoHost,
+  cpHostSwitchHostToClub,
   cpParticipantAcceptInvite,
   cpParticipantRequestMyDataRemoval,
   cpHostModerate,
   cpHostReviewReport,
   type CpAcceptInviteResult,
+  type CpAddCoHostsResult,
+  type CpLeaveCoHostResult,
+  type CpSwitchHostResult,
   type CpCreateInviteResult,
   type CpDataRemovalResult,
   type CpDeleteResult,
@@ -52,6 +63,9 @@ import {
   type CpModerateInput,
   type CpReviewStatus,
   type CpAddRosterByRepInput,
+  type CpBulkAddRosterInput,
+  type CpBulkAddRosterResult,
+  type CpUnconfirmRosterResult,
   type CpUpdateRosterNicknameResult,
   type StaffScoreRole,
   type CpForfeitSide,
@@ -69,26 +83,47 @@ import {
 } from './data/cp-callables';
 import { CpCallError } from './data/cp-callables';
 import type { PaymentStatusWrite } from './data/types';
+import {
+  cpEntryRecheckRosterAge,
+  cpHostContinueWithdrawJob,
+  cpHostRemoveDivision,
+  type CpContinueWithdrawJobResult,
+  type CpRecheckRosterAgeResult,
+  type CpRemoveDivisionResult,
+  type CpUpdateResult,
+} from './data/cp-callables';
 
 export interface CpActions {
   create(input: CpHostCreateInput): Promise<CpHostCreateResult>;
-  /** 編輯已建立的賽事。分類可以改，只送有改的鍵。 */
-  update(input: CpHostUpdateInput): Promise<{ cid: string }>;
+  /** 編輯已建立的賽事。分類可以改，只送有改的鍵。dryRun 只回受影響清單、不寫入；ackAffected 表示已知悉受影響隊伍。 */
+  update(input: CpHostUpdateInput): Promise<CpUpdateResult>;
+  /** 有報隊的組別走這支（批次退件），不允許用 update 清單省略；ack 必為 true。 */
+  removeDivision(input: { cid: string; dvId: string; ack: true }): Promise<CpRemoveDivisionResult>;
+  /** 續跑批次退件工作；回 done:true 表示處理完，false 表示還有下批。 */
+  continueWithdrawJob(input: { cid: string }): Promise<CpContinueWithdrawJobResult>;
+  /** 重新核對報隊名單的年齡（收緊規則後用）。 */
+  recheckRosterAge(input: { cid: string; enId: string }): Promise<CpRecheckRosterAgeResult>;
   publish(input: { cid: string }): Promise<CpPublishResult>;
   registerEntry(input: CpRegisterEntryInput): Promise<unknown>;
   review(input: CpReviewEntryInput): Promise<unknown>;
   joinRoster(input: CpJoinRosterInput): Promise<unknown>;
   addRosterByRep(input: CpAddRosterByRepInput): Promise<unknown>;
+  /** 一鍵報名／手動勾選：代表把俱樂部或小組成員一次加進報隊名單（跳過原因只回六種）。 */
+  bulkAddRoster(input: CpBulkAddRosterInput): Promise<CpBulkAddRosterResult>;
   leaveRoster(input: { cid: string; plId: string }): Promise<unknown>;
   updateRosterNickname(input: { cid: string; plId: string; nickname: string | null }): Promise<CpUpdateRosterNicknameResult>;
   syncRosterName(input: { cid: string; plId: string }): Promise<{ cid: string; plId: string; changed: boolean }>;
   confirmRoster(input: { cid: string; enId: string }): Promise<unknown>;
+  /** changed:false＝原本就未確認，仍算成功。 */
+  unconfirmRoster(input: { cid: string; enId: string }): Promise<CpUnconfirmRosterResult>;
   lockRosters(input: { cid: string }): Promise<unknown>;
-  unlockRosters(input: { cid: string; reason: string }): Promise<unknown>;
+  unlockRosters(input: { cid: string; reason: string; clearSchedule?: boolean }): Promise<unknown>;
   setPaymentStatus(input: { cid: string; enId: string; paymentStatus: PaymentStatusWrite }): Promise<unknown>;
   report(input: CpReportInput): Promise<unknown>;
   generateSchedule(input: CpGenerateScheduleInput): Promise<CpGenerateScheduleResult>;
   clearSchedule(input: { cid: string; dvId: string }): Promise<unknown>;
+  swapSlots(input: { cid: string; dvId: string; slotA: number; slotB: number; version: number }): Promise<{ dvId: string; version: number }>;
+  resizeDivision(input: { cid: string; dvId: string; maxTeams: number; clearSchedule?: boolean }): Promise<{ dvId: string; maxTeams: number; cleared: number }>;
   rescheduleMatch(input: {
     cid: string;
     mtId: string;
@@ -143,6 +178,7 @@ export interface CpActions {
     reason: string;
     expectedVersion: number;
   }): Promise<unknown>;
+  setDivisionRules(input: { cid: string; dvId: string; rules: Record<string, unknown>; reason?: string }): Promise<unknown>;
   clearTieDecision(input: {
     cid: string;
     dvId: string;
@@ -167,6 +203,12 @@ export interface CpActions {
     expiresAt?: number;
   }): Promise<CpCreateInviteResult>;
   revokeInvite(input: { cid: string; ivId: string }): Promise<unknown>;
+  /** 主辦直接把會員加為共同主辦（1～5 位）。 */
+  addCoHosts(input: { cid: string; uids: readonly string[] }): Promise<CpAddCoHostsResult>;
+  /** 共同主辦本人退出。 */
+  leaveCoHost(input: { cid: string }): Promise<CpLeaveCoHostResult>;
+  /** 個人主辦改成俱樂部主辦（單向）。 */
+  switchHostToClub(input: { cid: string; hostTeamId: string }): Promise<CpSwitchHostResult>;
   acceptInvite(input: { cid: string; ivId: string; code: string }): Promise<CpAcceptInviteResult>;
   moderate(input: CpModerateInput): Promise<unknown>;
   reviewReport(input: { cid: string; reportId: string; status: CpReviewStatus }): Promise<unknown>;
@@ -188,16 +230,20 @@ export const liveCpActions: CpActions = {
   review: cpEntryReview,
   joinRoster: cpEntryJoinRoster,
   addRosterByRep: cpEntryAddRosterByRep,
+  bulkAddRoster: cpEntryBulkAddRoster,
   leaveRoster: cpEntryLeaveRoster,
   updateRosterNickname: cpEntryUpdateRosterNickname,
   syncRosterName: cpEntrySyncRosterName,
   confirmRoster: cpEntryConfirmRoster,
+  unconfirmRoster: cpEntryUnconfirmRoster,
   lockRosters: cpEntryLockRosters,
   unlockRosters: cpEntryUnlockRosters,
   setPaymentStatus: cpEntrySetPaymentStatus,
   report: cpParticipantReport,
   generateSchedule: cpHostGenerateSchedule,
   clearSchedule: cpHostClearSchedule,
+  swapSlots: cpHostSwapSlots,
+  resizeDivision: cpHostResizeDivision,
   rescheduleMatch: cpHostRescheduleMatch,
   shiftMatchDay: cpHostShiftMatchDay,
   swapMatches: cpHostSwapMatches,
@@ -211,12 +257,19 @@ export const liveCpActions: CpActions = {
   endCompetition: cpHostEndCompetition,
   restoreCompetition: cpHostRestoreCompetition,
   resolveTie: cpHostResolveTie,
+  setDivisionRules: cpHostSetDivisionRules,
   clearTieDecision: cpHostClearTieDecision,
   explainTie: cpHostExplainTie,
   assignStaff: cpHostAssignStaff,
   removeStaff: cpHostRemoveStaff,
   createInvite: cpHostCreateInvite,
   revokeInvite: cpHostRevokeInvite,
+  addCoHosts: cpHostAddCoHosts,
+  leaveCoHost: cpHostLeaveCoHost,
+  switchHostToClub: cpHostSwitchHostToClub,
+  removeDivision: cpHostRemoveDivision,
+  continueWithdrawJob: cpHostContinueWithdrawJob,
+  recheckRosterAge: cpEntryRecheckRosterAge,
   acceptInvite: cpParticipantAcceptInvite,
   moderate: cpHostModerate,
   reviewReport: cpHostReviewReport,

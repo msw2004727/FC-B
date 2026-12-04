@@ -158,7 +158,9 @@ export function useScopedStaffPicker(
   const candidates = scope.users.filter(user =>
     (!allowUids || allowUids.includes(user.uid))
     && (user.name.toLowerCase().includes(normalizedQuery)
-      || user.uid.toLowerCase().includes(normalizedQuery)),
+      || user.uid.toLowerCase().includes(normalizedQuery)
+      // 只限現有成員時（自建俱樂部）名單顯示 LINE 名稱，也要用它搜得到；候選已限成員，不會被非成員吃名額。
+      || (!!allowUids && user.displayName.toLowerCase().includes(normalizedQuery))),
   );
 
   return {

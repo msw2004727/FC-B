@@ -1,4 +1,4 @@
-// 代表代填。生日只用來判斷年齡。
+// 代表代填。生日只用來判斷年齡；組別沒有年齡限制時生日選填，沒填當成年人、照填的名字公開（不遮字）。
 // 未成年公開名遮字、不收暱稱。成年暱稱選填；沒填就顯示遮字結果。都不送 publicName。
 
 import type { JSX } from 'preact';
@@ -22,6 +22,8 @@ import { CpError, CpLoadFailed, errorOf, loadFailOf, reasonText, RosterBlocked }
 import { DateField, POSITION_TEXT_MAX, PositionField } from '../ui/fields';
 import { CpCard, CpFrame, CpI18nPending } from '../ui/shell';
 import { StatusTag } from '../ui/status-tag';
+import { useCoachManager } from '../coach-manage';
+import { liveEntryUnits } from '../data/entry-units';
 
 async function loadHead(env: CpInjectedEnv, cid: string): Promise<CpBundle> {
   const [competition, divisions, entries] = await Promise.all([
@@ -75,6 +77,8 @@ function AddView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId: st
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cid, env.bundle]);
 
+  // 教練代填自己報的隊（後端 addRosterByRep 的 canManageEntry）；hook 在提早 return 之前叫。
+  const coach = useCoachManager(env, cid, bundle?.entries.find((row) => row.id === enId));
   if (!cpDict.ct) return <CpI18nPending failed={cpDict.failed} retry={cpDict.retry} />;
 
   const entry = bundle?.entries.find((row) => row.id === enId) ?? null;
@@ -82,11 +86,22 @@ function AddView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId: st
   const competition = bundle?.competition ?? null;
   const now = env.now ?? Date.now();
   const basis = competition?.ageBasisAt ?? competition?.firstMatchAt ?? now;
-  const ageFlag = birthday ? isMinorAt(birthday, basis) : null;
+  // 讀不到組別時當成有年齡限制（生日必填），與後端一致（Opus 審 P2）
+  const ageLimited = !division || division.minAge != null || division.maxAge != null;
+  // 沒有年齡限制的組別：一律當成沒生日（不顯示生日欄、不做生日檢查、送出不含生日）
+  const noBirthday = !ageLimited || birthday.trim() === '';
+  const ageFlag = noBirthday ? null : isMinorAt(birthday, basis);
   const minor = ageFlag === true;
   const adult = ageFlag === false;
-  const shown = adult && nickname.trim() ? nickname.trim() : maskedPublicName(realName);
-  const ackKey = adult && nickname.trim() ? 'ackNickname' : 'ackMasked';
+  const noAgeBirthday = !ageLimited;
+  // 組別載入後變成無年齡限制時，把可能的前置生日清掉，避免送出時還原舊值
+  useEffect(() => {
+    if (!ageLimited && birthday !== '') setBirthday('');
+  }, [ageLimited, birthday]);
+  const shown = noAgeBirthday
+    ? realName.trim()
+    : (adult && nickname.trim() ? nickname.trim() : maskedPublicName(realName));
+  const ackKey = noAgeBirthday ? 'ackPublicName' : (adult && nickname.trim() ? 'ackNickname' : 'ackMasked');
 
   const fieldError = (field: 'number' | 'realName'): string | undefined => (
     error?.field === field ? reasonText(ct, error.reason, error.params) : undefined
@@ -97,11 +112,11 @@ function AddView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId: st
       setError({ reason: 'REAL_NAME_REQUIRED', field: 'realName' });
       return;
     }
-    if (!birthday.trim()) {
+    if (ageLimited && noBirthday) {
       setError({ reason: 'FIELD_REQUIRED' });
       return;
     }
-    if (isMinorAt(birthday, basis) == null) {
+    if (!noBirthday && isMinorAt(birthday, basis) == null) {
       setError({ reason: 'BIRTHDAY_INVALID' });
       return;
     }
@@ -156,11 +171,11 @@ function AddView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId: st
   }
 
   // 代表清單還沒回來時，空陣列不代表「不是代表」（一致性盤點 #21，與登錄頁同一條）。
-  if (env.actor.repClubsPending === true) return <div class="cps-root"><PageSpinner /></div>;
+  if (env.actor.repClubsPending === true || coach.pending) return <div class="cps-root"><PageSpinner /></div>;
   const block = rosterFormBlock({
     kind: 'rep',
     isMember: env.actor.memberClubIds.includes(entry?.teamId ?? ''),
-    isRep: env.actor.repClubs.some((club) => club.id === entry?.teamId),
+    isRep: env.actor.repClubs.some((club) => club.id === entry?.teamId) || coach.mine,
     status: entry?.status ?? null,
     locked: competition.rostersLockedAt != null,
     started: now >= competition.firstMatchAt,
@@ -176,11 +191,13 @@ function AddView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId: st
       </CpCard>
       <CpCard>
         <div class="cps-fields cp3-jform">
-          <Input label={ct('realName')} required value={realName} maxLength={40} error={fieldError('realName')} onValueChange={setRealName} />
-          <div>
-            <DateField id="cp-birthday" label={ct('birthday')} required value={birthday} onValueChange={setBirthday} />
-            <p class="cps-cap cp3-cap">{ct('birthdayHint')}</p>
-          </div>
+          <Input label={division?.requireRealName ? ct('realName') : ct('realNameNick')} required value={realName} maxLength={40} error={fieldError('realName')} onValueChange={setRealName} />
+          {ageLimited ? (
+            <div>
+              <DateField id="cp-birthday" label={ct('birthday')} required value={birthday} onValueChange={setBirthday} />
+              <p class="cps-cap cp3-cap">{ct('birthdayHint')}</p>
+            </div>
+          ) : null}
           {minor ? (
             <div class="cps-hint-line"><StatusTag kind="neutral" label={ct('minor')} /></div>
           ) : null}
@@ -190,6 +207,7 @@ function AddView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId: st
           </div>
           <PositionField value={position} text={positionText} onChange={(next, text) => { setPosition(next); setPositionText(text); }} />
           {shown ? <p class="cps-sub cp3-pubname" data-public-name>{ct('maskedPreview', { name: shown })}</p> : null}
+          {!ageLimited ? <p class="cps-cap cp3-cap">{ct('proxyNameHint')}</p> : null}
           {adult ? (
             <Input label={ct('nickname')} value={nickname} maxLength={20} onValueChange={setNickname} />
           ) : null}
@@ -215,7 +233,7 @@ export default function AddRosterPage(): JSX.Element {
   if (injected) return <AddView env={injected} cid={cid} enId={enId} />;
   return (
     <LiveBoundary>
-      {(actor, repo) => <AddView env={{ actor, repo, actions: liveCpActions }} cid={cid} enId={enId} />}
+      {(actor, repo) => <AddView env={{ actor, repo, actions: liveCpActions, entryUnits: liveEntryUnits }} cid={cid} enId={enId} />}
     </LiveBoundary>
   );
 }

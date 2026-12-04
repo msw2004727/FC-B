@@ -13,9 +13,12 @@ import { useLayoutEffect, useRef } from 'preact/hooks';
 
 import { pushOverlay } from '@/core/overlay-back';
 import { lockBody } from '@/ui/Modal';
+import { BusySpinner } from '@/ui/BusySpinner';
 
 import type { MemberRoleTarget } from '../../club-policy';
 import { getRoleChangeLabels } from './member-management-actions';
+// 原為送出中轉圈引入 tc-loading-spin；轉圈已改用共用 BusySpinner，引入保留以免影響既有樣式
+import '../../legacy/team.css';
 
 export interface TeamRoleConfirmDialogProps {
   memberName: string;
@@ -162,13 +165,23 @@ export function TeamRoleConfirmDialog(props: TeamRoleConfirmDialogProps): JSX.El
               ref={confirmRef}
               type="button"
               class="app-confirm-ok"
-              style={{ minWidth: '44px', minHeight: '44px' }}
+              style={{
+                minWidth: '44px',
+                minHeight: '44px',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '.45rem',
+              }}
               disabled={busy}
+              aria-busy={busy ? 'true' : undefined}
               onClick={() => {
                 if (!latest.current.busy) latest.current.onConfirm();
               }}
             >
-              {`確認${actionText}`}
+              {/* 送出中照活動報名鈕的白色小轉圈（14px、2px 邊、.7s） */}
+              {busy ? <BusySpinner class="td-role-confirm-spinner" /> : null}
+              <span>{busy ? '處理中' : `確認${actionText}`}</span>
             </button>
           </div>
         </div>

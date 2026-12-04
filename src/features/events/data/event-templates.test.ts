@@ -633,16 +633,26 @@ describe('templateToFormPatch', () => {
     });
   });
 
-  it('從範本建立時把分類套回表單；缺值與垃圾值當一般', () => {
+  it('從範本建立時，範本有明確分類才套回表單；缺值與垃圾值不寫鍵（保留目前選擇）', () => {
     expect(templateToFormPatch(template({ intensityLevel: 'beginner' }), true).patch.intensityLevel)
       .toBe('beginner');
     expect(templateToFormPatch(template({ intensityLevel: 'high-intensity' }), false).patch.intensityLevel)
       .toBe('high-intensity');
-    expect(templateToFormPatch(template(), true).patch.intensityLevel).toBe('');
+    expect(Object.hasOwn(templateToFormPatch(template(), true).patch, 'intensityLevel')).toBe(false);
     const garbage = template();
     (garbage as { intensityLevel: unknown }).intensityLevel = 'BEGINNER';
-    expect(templateToFormPatch(garbage, true).patch.intensityLevel).toBe('');
+    expect(Object.hasOwn(templateToFormPatch(garbage, true).patch, 'intensityLevel')).toBe(false);
     (garbage as { intensityLevel: unknown }).intensityLevel = null;
-    expect(templateToFormPatch(garbage, true).patch.intensityLevel).toBe('');
+    expect(Object.hasOwn(templateToFormPatch(garbage, true).patch, 'intensityLevel')).toBe(false);
+    (garbage as { intensityLevel: unknown }).intensityLevel = '';
+    expect(Object.hasOwn(templateToFormPatch(garbage, false).patch, 'intensityLevel')).toBe(false);
+  });
+
+  it('先選新手友善再套用沒有分類的舊範本，合併後仍是新手友善；範本有分類則以範本為準', () => {
+    const state = { ...createDefaultFormState(), intensityLevel: 'beginner' as const };
+    const legacy = templateToFormPatch(template({ title: '週三團' }), true).patch;
+    expect({ ...state, ...legacy }.intensityLevel).toBe('beginner');
+    const high = templateToFormPatch(template({ intensityLevel: 'high-intensity' }), true).patch;
+    expect({ ...state, ...high }.intensityLevel).toBe('high-intensity');
   });
 });

@@ -56,6 +56,8 @@ export interface HomeNextActivityProps {
   onAddToCalendar: (event: EventDoc) => void;
   /** 首頁 useEvents 確認向伺服器新取得的 active 清單；'pending' 等待中；undefined 走現行查法。 */
   activeEvents?: NextActivityActiveInput;
+  /** 「我要開團」按下後讀個人資料中：加號換成轉圈、aria-busy（站長 12-01 方案甲）。 */
+  createBusy?: boolean;
 }
 
 export function HomeNextActivity({
@@ -66,6 +68,7 @@ export function HomeNextActivity({
   onOpenDetail,
   onAddToCalendar,
   activeEvents,
+  createBusy = false,
 }: HomeNextActivityProps): JSX.Element {
   const [state, setState] = useState<{
     uid: string | null;
@@ -382,19 +385,24 @@ export function HomeNextActivity({
                 class="home-next-outline"
                 type="button"
                 data-home-next-action="create"
+                aria-busy={createBusy ? 'true' : undefined}
                 onClick={onCreateEvent}
               >
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2.2"
-                  stroke-linecap="round"
-                  aria-hidden="true"
-                >
-                  <path d="M12 5v14" />
-                  <path d="M5 12h14" />
-                </svg>
+                {createBusy ? (
+                  <span class="busy-spinner busy-spinner--current" aria-hidden="true" />
+                ) : (
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2.2"
+                    stroke-linecap="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M12 5v14" />
+                    <path d="M5 12h14" />
+                  </svg>
+                )}
                 <span>我要開團</span>
               </button>
             </div>

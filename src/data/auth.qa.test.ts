@@ -66,6 +66,8 @@ const CLEARED_KEYS = [
   'fcb:home-next:v1',
   // 2026-11-21：站內賽事清單快照（含 owner uid）登出時一起清。
   'fcb:cp-list:v1',
+  // 2026-12-01：抽屜賽事管理入口線索（key 含 uid）登出時一起清（第 6 項審查 P3-4）。
+  'fcb:cpManage:U1',
 ] as const;
 
 const consoleMethods = ['log', 'info', 'warn', 'error', 'debug'] as const;

@@ -361,6 +361,7 @@ beforeEach(() => {
   vi.mocked(useCreateEventEntry).mockReturnValue({
     canCreate: true,
     profileLocked: false,
+    busy: false,
     buttonProps: { lockedClass: '' },
     onClick: vi.fn(),
     onClickCustom: customMock,
@@ -632,6 +633,7 @@ describe('TeamDetailPage (Legacy V2)', () => {
     vi.mocked(useCreateEventEntry).mockReturnValue({
       canCreate: true,
       profileLocked: false,
+      busy: false,
       buttonProps: { lockedClass: '' },
       onClick: vi.fn(),
       onClickCustom: customMock,
@@ -661,6 +663,7 @@ describe('TeamDetailPage (Legacy V2)', () => {
     vi.mocked(useCreateEventEntry).mockReturnValue({
       canCreate: true,
       profileLocked: false,
+      busy: false,
       buttonProps: { lockedClass: '' },
       onClick: vi.fn(),
       onClickCustom: customMock,
@@ -758,7 +761,7 @@ describe('TeamDetailPage (Legacy V2)', () => {
   });
 
   // 測試同步更新（C1）：課程頁籤先隱藏（課程上線後再開），不再出現「請先使用舊版」。
-  it('switches tabs and respects section visibility including courses, record and feed', async () => {
+  it('switches tabs and respects section visibility including courses and record; feed tab removed', async () => {
     vi.mocked(loadTeam).mockResolvedValue({
       ...team,
       teachingEnabled: true,
@@ -773,7 +776,6 @@ describe('TeamDetailPage (Legacy V2)', () => {
       '活動',
       '成員',
       '戰績',
-      '動態',
     ]);
     expect(container.querySelector('.td-v2-panel-courses')).toBeNull();
     expect(screen.queryByText('此功能尚未開放，請先使用舊版')).toBeNull();
@@ -782,9 +784,9 @@ describe('TeamDetailPage (Legacy V2)', () => {
     expect(container.querySelector('.td-v2-panel-record.active')).toBeTruthy();
     expect(screen.getAllByText('60%').length).toBeGreaterThan(0);
 
-    fireEvent.click(screen.getByRole('tab', { name: '動態' }));
-    expect(container.querySelector('.td-v2-panel-feed.active')).toBeTruthy();
-    expect(screen.getByText('本週正常團練')).toBeTruthy();
+    // 站長 12-03：新站拿掉「動態」頁籤，有舊貼文也不出、內容不顯示。
+    expect(screen.queryByRole('tab', { name: '動態' })).toBeNull();
+    expect(screen.queryByText('本週正常團練')).toBeNull();
   });
 
   // K1：課程開關（education/flags COURSES_ENABLED）關閉時一般用戶看不到；打開時教學俱樂部才出「課程」頁籤並按需載入。
@@ -1076,6 +1078,26 @@ describe('TeamDetailPage (Legacy V2)', () => {
     expect(toastSpy).toHaveBeenCalledWith(
       expect.objectContaining({ message: '已退出「測試俱樂部」' }),
     );
+  });
+
+  it('退出送出中：確認後退出圖示換成轉圈、aria-busy，完成後恢復', async () => {
+    vi.mocked(useViewer).mockReturnValue(viewer('u1', ['club']));
+    let release: () => void = () => undefined;
+    vi.mocked(leaveTeam).mockImplementation(() => new Promise((resolve) => {
+      release = () => resolve({ stillStaff: false });
+    }));
+    render(<TeamDetailPage />);
+    await screen.findByText('測試俱樂部');
+    const leave = screen.getByRole('button', { name: '退出俱樂部' }) as HTMLButtonElement;
+    fireEvent.click(leave);
+    await waitFor(() => expect(leaveTeam).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(leave.getAttribute('aria-busy')).toBe('true'));
+    expect(leave.disabled).toBe(true);
+    expect(leave.querySelector('.busy-spinner--current')).not.toBeNull();
+    fireEvent.click(leave);
+    expect(leaveTeam).toHaveBeenCalledTimes(1);
+    await act(async () => { release(); });
+    await waitFor(() => expect(screen.queryByRole('button', { name: '退出俱樂部' })?.getAttribute('aria-busy') ?? null).toBeNull());
   });
 
   // 測試同步更新（C1）：拿掉「尚未開放」的分享鈕，改成所有人都能按的「複製連結」（網址同邀請 QR）。
@@ -1395,6 +1417,9 @@ describe('TeamDetailPage (Legacy V2)', () => {
     expect(avatar.disabled).toBe(true);
     expect(cover.getAttribute('aria-busy')).toBe('true');
     expect(avatar.getAttribute('aria-busy')).toBeNull();
+    // 上傳中的那顆相機鈕換成 current 色轉圈，另一顆維持相機圖示
+    expect(cover.querySelector('.busy-spinner--current')).not.toBeNull();
+    expect(avatar.querySelector('.busy-spinner')).toBeNull();
   });
 
   it('opens a local invite QR dialog for the captain without fetching', async () => {
@@ -1857,6 +1882,32 @@ describe('T-054c V1／V2：俱樂部活動日期與週條', () => {
     ], 1, vi.fn()));
     expect(container.querySelector('.td-v2-event-date em')?.textContent).toBe('10月');
     expect(container.querySelector('.td-v2-event-date strong')?.textContent).toBe('19');
+  });
+
+  it('新增俱樂部活動按下後（creatingEvent）：「+」換成轉圈、帶 aria-busy；平常是「+ 新增俱樂部活動」（站長 12-01）', () => {
+    const onCreateEvent = vi.fn();
+    const props: TeamDetailV2PanelsProps = {
+      team: { id: 'targetA' }, activeTab: 'events', tabKeys: new Set(['overview', 'events', 'members']),
+      roster: [], membersStatus: 'ready',
+      events: [], eventsStatus: 'ready',
+      totalGames: 0, winRate: 0,
+      viewer: { uid: 'uidA', teamIds: new Set<string>(), hasPermission: () => false },
+      onTeamChanged: vi.fn(), canCreateEvent: true, onCreateEvent, busy: false,
+      onSelectTab: vi.fn(), onSelectEvent: vi.fn(), onOpenProfile: vi.fn(),
+      onRetryMembers: vi.fn(), onRetryEvents: vi.fn(), onLogin: vi.fn(),
+    };
+    const view = render(<TeamDetailV2Panels {...props} />);
+    const button = view.container.querySelector('[data-td-v2-action="create-event"]') as HTMLButtonElement;
+    expect(button.getAttribute('aria-busy')).toBeNull();
+    expect(button.textContent).toBe('+ 新增俱樂部活動');
+    expect(button.querySelector('.busy-spinner')).toBeNull();
+
+    view.rerender(<TeamDetailV2Panels {...props} creatingEvent />);
+    expect(button.getAttribute('aria-busy')).toBe('true');
+    expect(button.querySelector('.busy-spinner')?.getAttribute('aria-hidden')).toBe('true');
+    expect(button.textContent).toBe('新增俱樂部活動');
+    fireEvent.click(button);
+    expect(onCreateEvent).toHaveBeenCalledTimes(1);
   });
 
   it('面板載入中顯示圈與骨架，完成後消失', () => {
@@ -2400,5 +2451,64 @@ describe('回訪先顯示（記憶體快取，顧問 §3.233 ④）', () => {
     await act(async () => { await Promise.resolve(); });
     expect(appConfirm).not.toHaveBeenCalled();
     expect(requestTeamJoin).not.toHaveBeenCalled();
+  });
+});
+
+// 小組邀請連結（?sgi=）：頁面 mount 先暫存並把 sgi 從網址拿掉；已登入且俱樂部讀到後才開受邀者確認彈窗。
+vi.mock('../components/legacy/SubgroupInviteAcceptDialog', () => ({
+  SubgroupInviteAcceptDialog: (props: { teamId: string; sgi: string; onDone: () => void }) => (
+    <div data-testid="sgi-accept-stub" data-team={props.teamId} data-sgi={props.sgi}>
+      <button type="button" onClick={props.onDone}>關閉受邀確認</button>
+    </div>
+  ),
+}));
+
+describe('TeamDetailPage 小組邀請連結 ?sgi=', () => {
+  const SGI = `${'A'.repeat(20)}.${'b'.repeat(22)}`;
+  const PENDING_KEY = 'fcb:sgi-pending';
+
+  beforeEach(() => {
+    sessionStorage.removeItem(PENDING_KEY);
+  });
+
+  afterEach(() => {
+    sessionStorage.removeItem(PENDING_KEY);
+    history.replaceState(null, '', '/');
+  });
+
+  it('mount 後網址已無 sgi（其他參數保留）、sessionStorage 有暫存，且已登入成員看到確認彈窗', async () => {
+    history.replaceState(null, '', `/teams/club?sgi=${SGI}&x=1#top`);
+    vi.mocked(useViewer).mockReturnValue(viewer('captain', ['club']));
+    render(<TeamDetailPage />);
+    await screen.findByText('測試俱樂部');
+    expect(window.location.search).toBe('?x=1');
+    expect(window.location.hash).toBe('#top');
+    const stub = await screen.findByTestId('sgi-accept-stub');
+    expect(stub.getAttribute('data-team')).toBe('club');
+    expect(stub.getAttribute('data-sgi')).toBe(SGI);
+    const saved = JSON.parse(sessionStorage.getItem(PENDING_KEY) ?? 'null') as { teamId: string; sgi: string; ts: number } | null;
+    expect(saved?.teamId).toBe('club');
+    expect(saved?.sgi).toBe(SGI);
+    fireEvent.click(screen.getByText('關閉受邀確認'));
+    await waitFor(() => expect(screen.queryByTestId('sgi-accept-stub')).toBeNull());
+  });
+
+  it('sgi 不合格：不暫存也不開彈窗，但網址仍拿掉 sgi', async () => {
+    history.replaceState(null, '', '/teams/club?sgi=bad');
+    vi.mocked(useViewer).mockReturnValue(viewer('captain', ['club']));
+    render(<TeamDetailPage />);
+    await screen.findByText('測試俱樂部');
+    expect(window.location.search).toBe('');
+    expect(sessionStorage.getItem(PENDING_KEY)).toBeNull();
+    expect(screen.queryByTestId('sgi-accept-stub')).toBeNull();
+  });
+
+  it('暫存超過 10 分鐘就丟棄：不開彈窗', async () => {
+    sessionStorage.setItem(PENDING_KEY, JSON.stringify({ teamId: 'club', sgi: SGI, ts: Date.now() - 11 * 60000 }));
+    vi.mocked(useViewer).mockReturnValue(viewer('captain', ['club']));
+    render(<TeamDetailPage />);
+    await screen.findByText('測試俱樂部');
+    await waitFor(() => expect(sessionStorage.getItem(PENDING_KEY)).toBeNull());
+    expect(screen.queryByTestId('sgi-accept-stub')).toBeNull();
   });
 });

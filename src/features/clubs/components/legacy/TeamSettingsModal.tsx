@@ -29,6 +29,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { pushOverlay } from '@/core/overlay-back';
 import { useLegacyT, useT } from '@/i18n/i18n';
 import { lockBody } from '@/ui/Modal';
+import { BusySpinner } from '@/ui/BusySpinner';
 import { toast } from '@/ui/Toast';
 
 import { canEditTeamSettings } from '../../club-policy';
@@ -539,8 +540,10 @@ export function TeamSettingsModal(props: TeamSettingsModalProps): JSX.Element {
                 class="outline-btn td-settings-edit-btn td-settings-delete-btn"
                 type="button"
                 disabled={props.deleting === true || transferring}
+                aria-busy={props.deleting === true ? 'true' : undefined}
                 onClick={() => latest.current.onDeleteTeam?.()}
               >
+                {props.deleting === true ? <BusySpinner tone="current" class="busy-spinner--gap" /> : null}
                 {props.deleting === true ? lt('刪除中...', '刪除中...') : lt('刪除俱樂部', '刪除俱樂部')}
               </button>
             ) : null}

@@ -247,7 +247,8 @@ describe('編輯賽事：只送有變的欄位', () => {
 
   it('新增一組沒有 dvId；刪掉沒有報隊的組別就不在清單裡', async () => {
     const { calls, update } = spyUpdate();
-    draw(editEnv({ update }));
+    // 定稿 4.1／5.4：刪組只限主辦（俱樂部＝目前代表）或管理員，協辦看不到垃圾桶，所以用代表身分
+    draw(editEnv({ update, actor: clubRepActor }));
     await toStep(2);
     await press(button('新增組別'));
     type('cpf-d2-name', '女子組');
@@ -352,16 +353,19 @@ describe('編輯賽事：依狀態鎖欄位', () => {
     expect(document.querySelector('[data-edit-lock="venues"]')).toBeNull();
   });
 
-  it('有報隊的組別：刪除鈕停用、人制年齡實名報名費停用、隊數最少到已核准數；沒報隊的組別照常', async () => {
-    draw(editEnv());
+  it('有報隊的組別：人制與報名費停用（年齡與真名可改走收緊預覽）、刪除改走確認框、隊數最少到已核准數；沒報隊的組別照常', async () => {
+    // 定稿 4.1：有報隊只鎖人制與費用；刪組只限主辦（俱樂部＝目前代表），用代表身分才看得到垃圾桶
+    draw(editEnv({ actor: clubRepActor }));
     await toStep(2);
     const trash = [...document.querySelectorAll<HTMLButtonElement>('button[aria-label="移除組別"]')];
-    expect(trash.map((node) => node.disabled)).toEqual([true, false]);
+    expect(trash.map((node) => node.disabled)).toEqual([false, false]);
     const adult = byId('cpf-d0-name').closest('.cps-card') as HTMLElement;
     const rookie = byId('cpf-d1-name').closest('.cps-card') as HTMLElement;
-    expect(adult.querySelector('[data-edit-lock="rules"]')?.textContent).toBe('已有隊伍報名，部分規則不能改');
+    expect(adult.querySelector('[data-edit-lock="rules"]')?.textContent).toBe('已有隊伍報名，人制與報名費不能改');
     expect(rookie.querySelector('[data-edit-lock="rules"]')).toBeNull();
-    expect([...adult.querySelectorAll<HTMLButtonElement>('.ui-chip button, .ui-switch__button')].every((node) => node.disabled)).toBe(true);
+    // 人制 Chip 停用；年齡開關與真名開關不再停用（改走收緊預覽）
+    expect([...adult.querySelectorAll<HTMLButtonElement>('.ui-chip button')].every((node) => node.disabled)).toBe(true);
+    expect([...adult.querySelectorAll<HTMLButtonElement>('.ui-switch__button')].every((node) => !node.disabled)).toBe(true);
     expect(byId('cpf-d0-feePerTeam').disabled).toBe(true);
     expect([...rookie.querySelectorAll<HTMLButtonElement>('.ui-chip button, .ui-switch__button')].some((node) => node.disabled)).toBe(false);
     expect(byId('cpf-d1-feePerTeam').disabled).toBe(false);
@@ -392,7 +396,7 @@ describe('編輯賽事：後端錯誤對回欄位', () => {
   });
 
   it.each([
-    ['DIVISION_RULES_LOCKED', { field: 'divisions.1' }, 'cpf-d1-name', '已有隊伍報名，部分規則不能改'],
+    ['DIVISION_RULES_LOCKED', { field: 'divisions.1' }, 'cpf-d1-name', '已有隊伍報名，人制與報名費不能改'],
   ])('%s → 回第 2 步，錯誤畫在 %s 並聚焦', async (reason, params, id, text) => {
     await failWith(reason, params);
     expect(screen.getByText('步驟 2／3')).toBeTruthy();
@@ -402,7 +406,7 @@ describe('編輯賽事：後端錯誤對回欄位', () => {
 
   it.each([
     ['ROSTERS_LOCKED', '名單已鎖定，不能再修改'],
-    ['DIVISION_HAS_ENTRIES', '已有報隊的組別不能刪除'],
+    ['DIVISION_HAS_ENTRIES', '已有報隊的組別請用「刪除組別」處理'],
   ])('%s（整份組別清單）→ 留在第 3 步整頁一句，不落到第 1 組名稱', async (reason, text) => {
     await failWith(reason, { field: 'divisions' });
     expect(screen.getByText('步驟 3／3')).toBeTruthy();
@@ -518,7 +522,7 @@ describe('編輯賽事：誰能編輯（入口與直開網址）', () => {
   it('報隊管理：主辦區最後一顆「編輯賽事」，按了進編輯頁；快速「編輯賽事資訊」照舊', async () => {
     history.replaceState(null, '', '/competitions/cup/manage');
     draw(screenEnv('host-approved'), CompetitionManagePage);
-    expect(doors()).toEqual(['排賽程', '賽程管理', '指派記分員', '編輯賽事']);
+    expect(doors()).toEqual(['排賽程', '賽程管理', '指派工作人員', '賽事規則', '編輯賽事']);
     expect(button('編輯賽事資訊')).toBeTruthy();
     await press(button('編輯賽事'));
     expect(`${location.pathname}${location.search}`).toBe(ENTRY_URL);

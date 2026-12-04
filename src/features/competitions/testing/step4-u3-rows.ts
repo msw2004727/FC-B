@@ -5,7 +5,7 @@ import type { StaffListRow } from '../step4b/staff';
 
 export const U3_HOST_ROWS: StaffListRow[] = [
   { id: 'me', name: '我自己', role: 'host', roleLabel: '主辦', countLabel: '0 場', removable: false },
-  { id: 'co', name: '成員 2', role: 'coHost', roleLabel: '共同主辦', countLabel: '0 場', removable: false },
+  { id: 'co', name: '成員 2', role: 'coHost', roleLabel: '協辦人', countLabel: '0 場', removable: false },
   { id: 's1', name: '成員 3', role: 'scorer', roleLabel: '記分員', countLabel: '4 場', removable: true },
   { id: 's2', name: '成員 5', role: 'scorer', roleLabel: '記分員', countLabel: '1 場', removable: true },
   { id: 'ref', name: '成員 6', role: 'referee', roleLabel: '裁判', countLabel: '1 場', removable: true },
@@ -13,7 +13,7 @@ export const U3_HOST_ROWS: StaffListRow[] = [
 
 export const U3_COHOST_ROWS: StaffListRow[] = [
   { id: 'host', name: '成員 1', role: 'host', roleLabel: '主辦', countLabel: '0 場', removable: false },
-  { id: 'me', name: '我自己', role: 'coHost', roleLabel: '共同主辦', countLabel: '0 場', removable: false },
+  { id: 'me', name: '我自己', role: 'coHost', roleLabel: '協辦人', countLabel: '0 場', removable: false },
   { id: 's1', name: '成員 3', role: 'scorer', roleLabel: '記分員', countLabel: '4 場', removable: true },
   { id: 's2', name: '成員 5', role: 'scorer', roleLabel: '記分員', countLabel: '1 場', removable: true },
   { id: 'ref', name: '成員 6', role: 'referee', roleLabel: '裁判', countLabel: '1 場', removable: true },

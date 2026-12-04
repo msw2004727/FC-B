@@ -8,12 +8,15 @@
  *   各檔分別 zlib.gzipSync(buf, { level: 9 }) 後相加，不是先串接再壓。KB = 1000 bytes（不是 1024）。
  *   含入口 index-*.js，再加上 index.html 裡 rel=modulepreload 且路徑以 .js 結尾的檔。
  *   同一實體檔只算一次（入口若也被 modulepreload，不重複）。不含 CSS、不含 inline script。
- *   預設上限 123,904 bytes（＝上線版 6c31586a（0.20261123）實測合計 122,880＋1,024；K2 上 main 前重量）。
+ *   預設上限 130,000 bytes：固定硬上限，不再隨每版浮動（站長 11-30 於顧問對話「照建議改」，顧問 §3.973）。
+ *     取代 123,904（上線版 6c31586a 實測 122,880＋1,024 的棘輪；BASELINE 之後沒更新，0.20261130 只剩 3 B，是訂法造成不是效能極限）。
+ *   變胖警報（不擋）：合計比 BASELINE（上一個上線版）多超過 1,024 B 時印 ⚠，送審要說明原因；BASELINE 每次上線後由 PM 更新。
+ *   之前的棘輪紀錄：
  *   取代 123,823（7514fde4 合計 122,799＋1,024，§3.373 補）。
  *   取代 123,161（首頁批上線版 8be2b2e0 合計 122,137＋1,024，顧問 §3.346）：賽事兩批先上線，基準跟著換。
  *   取代前一版 122,100（基底 18fa8d0 合計 121,043＋1 KB）：首頁「先畫上次內容」批先上線，基準跟著換。
  *   取代原 250KB 觀察用寬鬆上限：合計改為正式門檻，大於上限即失敗，不再只是觀察。
- *   合計是主要把關；之後每批以上一個上線版的合計為基準，增加超過 1 KB 先報 PM。
+ *   合計是主要把關；硬上限之後要再調，須站長本人決定。
  *   大於上限才失敗，等於上限通過。
  *   modulepreload 路徑跳出 dist、檔案不存在、讀不到：合計失敗（fail-closed）。
  *
@@ -25,7 +28,12 @@
  *     入口裡有數百處延後檔檔名（name-<8 碼雜湊>.js），任一延後檔改動都會換雜湊，雜湊幾乎不可壓縮，
  *     實際 gzip 會隨機浮動數十 bytes。正規化只把 dist/assets 裡實際存在、帶雜湊的打包檔名換成固定字串，
  *     其他內容一字不動；實際 gzip 照舊印出對照。
- *   預設上限 60,024 bytes（正規化口徑）：站長 11-20 於顧問對話親選入口 62,000（實際 gzip，§3.373），
+ *   預設上限 62,000 bytes（正規化口徑，實際 gzip 約 64,200）：站長 11-30 第二次答覆「放寬約 2 KB」（顧問 §3.975），
+ *     取代「60,024（正規化）＝實際 62,000」；之後要調仍須站長本人決定。
+ *   前一版 60,024 bytes（正規化口徑）＝固定硬上限「入口單檔 62,000 B（實際 gzip）」（顧問 §3.973 沿用站長 11-20 §3.373 的值），
+ *     口徑說明：判定仍用正規化 gzip（雜湊造成的隨機浮動不算）；62,000 是實際 gzip 口徑，換算沿用 §3.373 同一把尺，
+ *     不改成「正規化 62,000」（那樣會比站長選的寬約 2 KB）。0.20261130 實建：正規化 59,935、實際 62,150。
+ *   原換算：站長 11-20 於顧問對話親選入口 62,000（實際 gzip，§3.373），
  *     照同一把尺換算＝58,902（8be2b2e0 正規化）＋（62,000−60,878（8be2b2e0 實際））；取代 59,124。
  *   前一版 59,124 bytes（正規化口徑）：顧問 §3.365 定（照站長「不放寬」原意換算＝正規化基準 58,902＋原留空間 222），
  *     取代字面沿用的 61,100（61,100 是實際 gzip 口徑的上限，改量正規化後若照字面會寬約 2 KB）。只為 K2 這一批。
@@ -37,6 +45,8 @@
  * 與基準 BASELINE（每次上線後由 PM 更新成上線版實測值）相比，報告印
  *   「與基準相比：入口 ±N B、合計 ±N B」。
  * 入口比基準變小、但合計比基準變大時，另印警告：可能只是把入口的程式搬進預載檔，不算瘦身。
+ *
+ * 延後字典（A-1，顧問 §3.980）：index.html 引用任何 i18n-zh-TW-*.js 即失敗（listDeferredLocaleRefs）。
  *
  * fail-closed：找不到 index.html、沒有入口、入口不是剛好一個、HTML 內有任何其他
  *   <script type="module" src>（不認得的入口一律失敗，不靜默忽略）、路徑跳出 dist、檔案不存在：一律失敗。
@@ -56,7 +66,8 @@ export const KB = 1000;
 // 入口單檔是輔助指標，超過先報 PM、不自行調。
 // → 59,124（正規化口徑）：顧問 §3.365 定，取代 61,100；58,902（8be2b2e0 正規化）＋222（原 61,100−60,878 的空間）。
 // → 60,024（正規化口徑）：站長 11-20 親選入口 62,000 實際 gzip（§3.373）照同一把尺換算＝58,902＋（62,000−60,878），取代 59,124。
-export const DEFAULT_LIMIT_BYTES = 60_024;
+// → 62,000（正規化口徑，實際 gzip 約 64,200）：站長 11-30 第二次答覆「放寬約 2 KB」（顧問 §3.975），取代 60,024；之後要調仍須站長本人。
+export const DEFAULT_LIMIT_BYTES = 62_000;
 // 站長 11-19 在顧問對話同意（§3.337）。
 // 取代原 250KB（250 * KB）觀察用寬鬆上限（§3.337）；再由 122,100（基底 18fa8d0 合計 121,043＋1 KB）
 // 改為首頁批上線版 8be2b2e0 實測合計 122,137＋1,024＝123,161，只適用 K2（顧問 §3.346）；
@@ -64,12 +75,15 @@ export const DEFAULT_LIMIT_BYTES = 60_024;
 // 再改為上線版 6c31586a 實測合計 122,880＋1,024＝123,904（K2 上 main 前重量，取代 123,823）。
 // 超過即失敗，不再只是觀察。為什麼改：合計才是首頁會下載的 JS 本體，250KB 寬到抓不到變胖。
 // 合計是主要把關；之後每批以上一個上線版的合計為基準，增加超過 1 KB 先報 PM。
-export const DEFAULT_PRELOAD_SUM_LIMIT_BYTES = 123_904;
+// → 130,000：固定硬上限（站長 11-30「照建議改」，顧問 §3.973），取代 123,904 的棘輪；之後要調須站長本人決定。
+export const DEFAULT_PRELOAD_SUM_LIMIT_BYTES = 130_000;
+/** 變胖警報門檻（不擋）：合計比 BASELINE 多超過這個值就印 ⚠，送審說明原因（顧問 §3.973）。 */
+export const GROWTH_WARN_BYTES = 1_024;
 // 每次上線後由 PM 更新成上線版實測值。
 // 2026-11-20 起入口改記「檔名雜湊正規化後」的 gzip（站長 11-20 於顧問對話親答（§3.362））；
 // 之前紀錄的入口數字（例如 8be2b2e0 實際 gzip 60,878）是實際值，不回頭改寫。合計仍是實際 gzip。
-// 6c31586a（0.20261123）實建：入口正規化 59,586（實際 61,589）、合計 122,880；取代 7514fde4（59,512／122,799）。
-export const BASELINE = { ref: '6c31586a', entryBytes: 59586, sumBytes: 122880 };
+// 94fe9ef0（0.20261130）實建：入口正規化 59,935（實際 62,150）、合計 123,901；取代 6c31586a（59,586／122,880）。
+export const BASELINE = { ref: '5bbd0a76', entryBytes: 61209, sumBytes: 115321 };
 
 function attr(tagAttrs, name) {
   const re = new RegExp(`(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, 'i');
@@ -127,6 +141,19 @@ export function listModulePreloadJs(html) {
   return found;
 }
 
+/**
+ * 首頁瘦身 A-1（顧問 §3.980 條件 7）：延後載入的 zh-TW 功能字典 chunk（vite.config.ts 命名 i18n-zh-TW-<功能>）
+ * 不得出現在首頁 HTML 的任何引用（script、modulepreload 或其他屬性）；出現＝被搬回首頁，不是真瘦身，判失敗。
+ * 回傳 HTML 裡找到的這類路徑（去重，依出現順序）。
+ */
+export function listDeferredLocaleRefs(html) {
+  const found = [];
+  for (const m of String(html).matchAll(/[^"'\s<>=]*i18n-zh-TW-[A-Za-z0-9_-]+\.js/g)) {
+    if (!found.includes(m[0])) found.push(m[0]);
+  }
+  return found;
+}
+
 /** zlib.gzipSync(buf, { level: 9 }) 的位元組數。 */
 export function gzipByteLength(buf) {
   return zlib.gzipSync(buf, { level: 9 }).length;
@@ -142,7 +169,7 @@ export function exceedsBudget(gzipBytes, limitBytes) {
   return gzipBytes > limitBytes;
 }
 
-/** 解析上限。省略時用 fallback（入口預設 60,024）。`60`、`60.024KB`、`1KB` 皆以 1000 bytes = 1KB。 */
+/** 解析上限。省略時用 fallback（入口預設 62,000）。`60`、`60.024KB`、`1KB` 皆以 1000 bytes = 1KB。 */
 export function parseLimit(raw, fallback = DEFAULT_LIMIT_BYTES) {
   if (raw == null || String(raw).trim() === '') return fallback;
   const m = /^(\d+(?:\.\d+)?)(?:\s*kb)?$/i.exec(String(raw).trim());
@@ -308,6 +335,11 @@ export function inspectHomeBundle(distDir, limitBytes, preloadLimitBytes = DEFAU
     return failed(`讀不到 dist/index.html：${message}`, limitBytes, preloadLimitBytes);
   }
 
+  const deferredRefs = listDeferredLocaleRefs(html);
+  if (deferredRefs.length > 0) {
+    return failed(`index.html 引用了延後載入的字典 chunk（應進路由才下載）：${deferredRefs.join(', ')}`, limitBytes, preloadLimitBytes);
+  }
+
   const others = listOtherModuleScripts(html);
   if (others.length > 0) {
     return failed(`index.html 有不認得的 module script，無法確定入口：${others.join(', ')}`, limitBytes, preloadLimitBytes);
@@ -373,6 +405,9 @@ function appendBaselineComparison(lines, entryBytes, sumBytes) {
   lines.push(`與基準相比：入口 ${formatDeltaBytes(entryDelta)} B、合計 ${formatDeltaBytes(sumDelta)} B`);
   if (entryDelta < 0 && sumDelta > 0) {
     lines.push('⚠ 入口變小但合計變大：可能只是把入口的程式搬進預載檔，不算瘦身');
+  }
+  if (sumDelta > GROWTH_WARN_BYTES) {
+    lines.push(`⚠ 變胖警報：合計比基準多 ${sumDelta} B（超過 ${GROWTH_WARN_BYTES} B），送審請說明原因（不擋）`);
   }
 }
 

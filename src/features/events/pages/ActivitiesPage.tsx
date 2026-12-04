@@ -15,6 +15,7 @@ import {
 import { useSwipeTabs } from '@/core/use-swipe-tabs';
 import { lt, useT } from '@/i18n/i18n';
 import { toast } from '@/ui/Toast';
+import { BusySpinner } from '@/ui/BusySpinner';
 import { useViewer } from '@/features/profile/data/viewer';
 import {
   loadEventFormModal,
@@ -364,11 +365,12 @@ export default function ActivitiesPage(): JSX.Element {
     return scheduleEventFormPrefetch();
   }, [createEntry.canCreate]);
 
-  function handleOpenCreateEvent(): void {
+  async function handleOpenCreateEvent(): Promise<void> {
     // chunk 還沒到時再點會重開類型選擇。只擋這次等待，表單掛上後恢復原行為。
     if (formOpen && !FormModal) return;
-    loadEventFormModal().catch(() => undefined);
-    createEntry.onClick();
+    // 個人資料（含 editors 程式）讀完、開出類型選擇後才下載表單，不跟按下後必要的那段搶頻寬（站長 12-01，與首頁同做法）。
+    // 取代：原本一按就同時下載表單。空閒預載（scheduleEventFormPrefetch）照舊。
+    if (await createEntry.onClick()) loadEventFormModal().catch(() => undefined);
   }
 
   // 當外部改變 location.url（例如首次進入帶 ?sport=、?region=、?type=、?tab=）時同步進狀態與全站運動
@@ -892,21 +894,27 @@ export default function ActivitiesPage(): JSX.Element {
               data-profile-incomplete={createEntry.buttonProps['data-profile-incomplete']}
               title={createEntry.buttonProps.title}
               data-i18n-aria-label="＋我要開團"
+              aria-busy={createEntry.busy ? 'true' : undefined}
               onClick={handleOpenCreateEvent}
             >
               {/* 2026-11-13 液態光澤：上半光澤＋頂緣亮線（activity-head.css），疊在金框內的藍底上、文字下 */}
               <span class="activity-create-gloss" aria-hidden="true" />
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2.2"
-                stroke-linecap="round"
-                aria-hidden="true"
-              >
-                <path d="M12 5v14" />
-                <path d="M5 12h14" />
-              </svg>
+              {/* 按下後讀個人資料中：加號換成轉圈（站長 12-01，與首頁同做法；取代原本固定加號、按下沒回饋） */}
+              {createEntry.busy ? (
+                <BusySpinner />
+              ) : (
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.2"
+                  stroke-linecap="round"
+                  aria-hidden="true"
+                >
+                  <path d="M12 5v14" />
+                  <path d="M5 12h14" />
+                </svg>
+              )}
               <span data-i18n="我要開團">{lt('我要開團', '我要開團')}</span>
             </button>
           </div>

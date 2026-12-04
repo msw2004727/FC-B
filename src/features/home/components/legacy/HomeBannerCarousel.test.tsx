@@ -106,6 +106,24 @@ afterEach(() => {
   for (const link of preloadLinks()) link.remove();
 });
 
+describe('HomeBannerCarousel 我要開團按下後轉圈（站長 12-01 方案甲）', () => {
+  it('createBusy：加號換成轉圈、帶 aria-busy；平常沒有 aria-busy、是加號', () => {
+    const [image] = urls(1) as [string];
+    const list = [banner('b1', image)];
+    const view = render(<HomeBannerCarousel {...props} canCreate banners={list} />);
+    const button = view.container.querySelector('.banner-create-event-btn') as HTMLButtonElement;
+    expect(button.getAttribute('aria-busy')).toBeNull();
+    expect(button.querySelector('svg')).not.toBeNull();
+    expect(button.querySelector('.busy-spinner')).toBeNull();
+
+    view.rerender(<HomeBannerCarousel {...props} canCreate createBusy banners={list} />);
+    expect(button.getAttribute('aria-busy')).toBe('true');
+    expect(button.querySelector('.busy-spinner')?.getAttribute('aria-hidden')).toBe('true');
+    expect(button.querySelector('svg')).toBeNull();
+    expect(button.textContent).toContain('我要開團');
+  });
+});
+
 describe('HomeBannerCarousel 本站活動頁', () => {
   it('輪播連本站活動頁：點擊整頁過去，不開外連視窗', () => {
     const assign = vi.fn();

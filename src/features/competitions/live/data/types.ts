@@ -194,9 +194,11 @@ export interface ServerClock {
 }
 
 export interface ServerSide {
-  teamId: string;
+  /** 籤位模型：待定場次（籤位未補）teamId 是 null、name 是空字串，只有 slot。舊場次沒有 slot。 */
+  teamId: string | null;
   name: string;
   logo: string | null;
+  slot?: number;
 }
 
 export interface ServerMatch {
@@ -262,6 +264,11 @@ export interface DecideServer {
    * eventAtSeq、matchedSeq 只來自已確認的文件；pending 為真時不換號、不重送、不標 applied，等 SDK 結果（第 4 步 A F2）。
    */
   pending?: boolean;
+  /**
+   * 這份讀取的場次文件不是來自快取（loadServerConfirmed；離線會丟錯）。只有為真時，S2 的 rev < seq-1 才換號；
+   * 快取讀到的照舊等待（CP-PO-02，顧問 §3.1112 方案 B）。
+   */
+  confirmed?: boolean;
 }
 
 export type RetryDecision =
@@ -286,13 +293,28 @@ export interface ServerRead {
   pending?: boolean;
 }
 
+/** 按下接手時看到的狀態（TAKEOVER-LWW）：Rules 要求等於伺服器現值才放行，避免離線排隊的接手後寫贏。 */
+export interface TakeoverSeen {
+  /** 當時的 control.sid；沒有 control 文件時是空字串。 */
+  prevSid: string;
+  /** 當時的場次 rev；場次未載入時給 -1（Rules 必拒）。 */
+  baseRev: number;
+}
+
 export interface ScoringPort {
   commit(plan: BatchPlan): Promise<void>;
   loadServer(): Promise<ServerRead>;
+  /**
+   * 同 loadServer，但場次文件用 getDocFromServer：讀到的快照來自快取（離線、尚未同步）就丟錯；
+   * 監聽已同步時拿的是監聽手上的快照，通常不另計讀取。control 照舊。
+   * 只在 S2 等待（rev < seq-1）時用來確認前一號是不是真的不會來（CP-PO-02）。離線時丟錯。
+   * 選用：沒有實作的後端照舊等待。
+   */
+  loadServerConfirmed?(): Promise<ServerRead>;
   /** seq >= minSeq 且 seq > resetRev，由小到大，最多 200 筆，只含已確認文件。 */
   loadTimelineFrom(minSeq: number, resetRev: number): Promise<TimelineRead>;
   knownEvents(): readonly ServerEvent[];
-  takeover(sid: string): Promise<void>;
+  takeover(sid: string, seen: TakeoverSeen): Promise<void>;
 }
 
 export interface BudgetView {

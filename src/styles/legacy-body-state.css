@@ -49,5 +49,11 @@ body > .legacy-ui {
   background: transparent;
 }
 body.modal-open { overflow: hidden; }
+/*
+ * 2026-12-03 既有 bug：私訊對話框（PmDialogOverlay）開著時把 pm-dialog-open 加在 body 上，
+ * 但 legacy/message.css 的 `.pm-dialog-open { overflow:hidden }` 被 legacy-css-scope 改寫成 `.legacy-ui .pm-dialog-open`，
+ * 對不到 body，背景沒被鎖住。比照上面的 body.modal-open 補一條全域規則（message.css 原規則保留不動）。
+ */
+body.pm-dialog-open { overflow: hidden; }
 html.profile-complete-scroll-lock,
 body.profile-complete-scroll-lock { overscroll-behavior: none; }
