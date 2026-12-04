@@ -147,8 +147,14 @@ export const QUERY_LIMIT_REGISTRY: Readonly<Record<string, QueryLimitFile>> = {
     ],
   },
   'src/features/competitions/data/cp-repo.ts': {
-    calls: 19,
+    calls: 20,
     entries: [
+      {
+        purpose: '某一隊名單的私密欄（rosterPrivate where enId ==，CP_READ_LIMIT.private；背號第三階段名單頁批量新增的 inRoster 與編輯彈窗備註現值，設計書 8.2）',
+        orderBy: '無排序',
+        overflow: '每隊名單上限 LIMITS.rosterMaxCap 40（FC functions-cp/src/cp/validate.ts），不大於讀取上限；讀取失敗時不預先停用、交後端 ALREADY_JOINED 跳過，備註讀不到時不送 note',
+        status: 'ok',
+      },
       {
         purpose: '我的賽事索引（cpMine/{uid}/items，CP_READ_LIMIT.mine 50）',
         orderBy: '無排序',
