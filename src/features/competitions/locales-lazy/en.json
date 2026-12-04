@@ -1007,5 +1007,6 @@
   "recheckDone": "已核對 {n} 位",
   "recheckProxy": "{n} 位需要移除後改用「代為新增」重新登錄",
   "jobRunning": "處理中…",
-  "jobContinue": "繼續處理"
+  "jobContinue": "繼續處理",
+  "divNotPrimary": "只有主辦或管理員可以刪除組別"
 }

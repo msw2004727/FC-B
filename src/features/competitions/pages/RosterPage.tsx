@@ -437,7 +437,10 @@ function RosterView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId:
         {entry.fixNeeded === true && (entry.status === 'pending' || entry.status === 'approved') && !locked && canAdd ? (
           <>
             <p class="cps-note cps-warn cp3-roster-note" data-needs-fix>{ct('needsFixBar')}</p>
-            <Button variant="secondary" size="sm" loading={acting === 'recheck'} disabled={busy} onClick={() => { void recheckAge(); }}>{ct('recheckAge')}</Button>
+            {/* 沒開年齡限制的組別，重新核對年齡沒有東西可核（後端直接略過），不給按鈕 */}
+            {division.minAge != null || division.maxAge != null ? (
+              <Button variant="secondary" size="sm" loading={acting === 'recheck'} disabled={busy} onClick={() => { void recheckAge(); }}>{ct('recheckAge')}</Button>
+            ) : null}
           </>
         ) : null}
         {recheck ? (

@@ -90,6 +90,14 @@ const LABEL_KEY: Record<string, string> = {
   hostDisplay: 'hostDisplayField',
 };
 
+/**
+ * 編輯頁裡 NOT_PRIMARY_HOST 只會出現在刪組（協辦省略組別、removeDivision）；帶 at: 'division' 讓 reasonText 換成刪組情境的句子，
+ * 其他頁面的同一個代碼仍是通用句。
+ */
+function divisionDenied(info: { reason: string; params: Record<string, unknown> }): { reason: string; params: Record<string, unknown> } {
+  return info.reason === 'NOT_PRIMARY_HOST' ? { reason: info.reason, params: { ...info.params, at: 'division' } } : info;
+}
+
 /** 錯誤句要說是哪一欄、怎麼改；沒有對應句子的退回後端原因的通用文案。 */
 function problemText(ct: (key: string, params?: Record<string, string | number>) => string, err: WizardError): string {
   const f = err.field ?? '';
@@ -626,7 +634,7 @@ function WizardView({ env, edit, onSwitched }: { env: CpInjectedEnv; edit?: Edit
       setAckBusy(false);
       await finishJob(result.job, edit.cid);
     } catch (err) {
-      setAckError(errorOf(err));
+      setAckError(divisionDenied(errorOf(err)));
       setAckBusy(false);
     }
   }
@@ -711,11 +719,34 @@ function WizardView({ env, edit, onSwitched }: { env: CpInjectedEnv; edit?: Edit
       goBack();
     } catch (err) {
       const info = errorOf(err);
+      // 後端要求先確認收緊（預覽沒擋到的情況，例如規則被別人同時改了）：改跑 dryRun 並開收緊確認框，不只顯示錯誤。
+      if (info.reason === 'TIGHTEN_ACK_REQUIRED' && input) {
+        try {
+          const dry = await env.actions.update({ ...input, dryRun: true });
+          if (dry.affected && dry.affected.length > 0) {
+            setAck({ kind: 'tighten', affected: dry.affected });
+            setAckError(null);
+            return;
+          }
+        } catch {
+          // dryRun 也失敗：落到下面照原樣顯示 TIGHTEN_ACK_REQUIRED
+        }
+      }
+      // 表單刪掉的組別其實還有報隊文件（只剩已拒絕／已撤隊）：後端不給用清單省略，改開 removeDivision 的確認框。
+      if (info.reason === 'DIVISION_HAS_ENTRIES') {
+        const gone = edit.divisions.find((row) => row.dvId && !form.divisions.some((d) => d.dvId === row.dvId));
+        if (gone?.dvId) {
+          setAck({ kind: 'remove', dvId: gone.dvId, name: gone.name, teams: gone.entryCount });
+          setAckError(null);
+          return;
+        }
+      }
       const raw = typeof info.params.field === 'string' ? info.params.field : undefined;
       const field = info.reason === 'DIVISION_NAME_DUPLICATE'
         ? (duplicateDivisionField(form.divisions) ?? raw)
         : isCoverField(raw) ? 'cover' : editErrorField(info.reason, raw);
-      showProblem({ reason: info.reason, params: info.params, field });
+      const shown = divisionDenied(info);
+      showProblem({ reason: shown.reason, params: shown.params, field });
     } finally {
       // 成功時維持鎖定與轉圈到換頁（返回是非同步的），不讓第二下再送一次。
       if (!saved) {

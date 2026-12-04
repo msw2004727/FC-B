@@ -123,6 +123,7 @@ describe('division-edit-roster', () => {
         env.bundle = {
           ...env.bundle,
           entries: env.bundle.entries.map((row) => ({ ...row, status: 'approved', fixNeeded: true })),
+          divisions: env.bundle.divisions.map((row) => ({ ...row, minAge: 10 })),
         };
       }
       const view = mount(RosterPage, env, '/competitions/cup/entries/en_a');
@@ -137,6 +138,20 @@ describe('division-edit-roster', () => {
       expect(view.container.textContent ?? '').toContain(dict['competitions.recheckProxy']!.replace('{n}', '1'));
       // 球員列除了 minor 應有額外 needsFix 標籤（以「需調整」檢核；name 對應 StatusTag 內容）。
       expect(view.container.textContent ?? '').toContain(dict['competitions.needsFix']);
+    });
+
+    it('組別沒開年齡限制（只收緊真名）：顯示需調整提示，但不給「重新核對年齡」鈕', async () => {
+      const actions = spyActions();
+      const env = screenEnv('roster-ready', actions);
+      if (env.bundle) {
+        env.bundle = {
+          ...env.bundle,
+          entries: env.bundle.entries.map((row) => ({ ...row, status: 'approved', fixNeeded: true })),
+        };
+      }
+      const view = mount(RosterPage, env, '/competitions/cup/entries/en_a');
+      await waitFor(() => { expect(view.container.querySelector('[data-needs-fix]')).not.toBeNull(); });
+      expect(screen.queryByRole('button', { name: dict['competitions.recheckAge'] })).toBeNull();
     });
 
     it('fixNeeded 沒有時不顯示 needsFixBar', async () => {

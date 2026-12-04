@@ -287,6 +287,66 @@ describe('收緊預覽（定稿 4.2、8.3）', () => {
   });
 });
 
+describe('後端錯誤碼改走對應確認框（Opus 審 P3-3、P3-5、偏離②）', () => {
+  it('DIVISION_HAS_ENTRIES：刪掉沒有報隊數的組、後端回仍有報隊文件 → 改開 removeDivision 確認框（不顯示整頁錯誤）', async () => {
+    const update: UpdateFn = vi.fn(async () => { throw new CpCallError('DIVISION_HAS_ENTRIES', { field: 'divisions' }); });
+    const removeDivision = vi.fn(async ({ cid, dvId }: { cid: string; dvId: string; ack: true }) => ({
+      cid, dvId, job: { id: 'wj_1', done: true, processed: 0 },
+    }));
+    draw(editEnv({ actor: clubRepActor, update, removeDivision }));
+    await toStep(2);
+    await press(trashes()[1]!);
+    await press(rowButton('下一步'));
+    await press(rowButton('儲存變更'));
+    await waitFor(() => expect(screen.getByText('刪除組別「新秀組」')).toBeTruthy());
+    expect(screen.queryByRole('alert')).toBeNull();
+    await press(screen.getByRole('checkbox', { name: '我已知悉' }));
+    await press(screen.getByRole('button', { name: '確認刪除' }));
+    await waitFor(() => expect(removeDivision).toHaveBeenCalledWith(expect.objectContaining({ dvId: 'dv_rookie', ack: true })));
+  });
+
+  it('NOT_PRIMARY_HOST（刪組確認框）：顯示「只有主辦或管理員可以刪除組別」，不是通用句', async () => {
+    const removeDivision = vi.fn(async () => { throw new CpCallError('NOT_PRIMARY_HOST', {}); });
+    draw(editEnv({ actor: clubRepActor, removeDivision: removeDivision as unknown as CpActions['removeDivision'] }));
+    await toStep(2);
+    await press(trashes()[0]!);
+    await press(screen.getByRole('checkbox', { name: '我已知悉' }));
+    await press(screen.getByRole('button', { name: '確認刪除' }));
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('只有主辦或管理員可以刪除組別'));
+  });
+
+  it('NOT_PRIMARY_HOST（存檔省略組別）：整頁錯誤句同上', async () => {
+    const update: UpdateFn = vi.fn(async () => { throw new CpCallError('NOT_PRIMARY_HOST', {}); });
+    draw(editEnv({ actor: clubRepActor, update }));
+    await toStep(2);
+    await press(trashes()[1]!);
+    await press(rowButton('下一步'));
+    await press(rowButton('儲存變更'));
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('只有主辦或管理員可以刪除組別'));
+  });
+
+  it('TIGHTEN_ACK_REQUIRED：前端沒預覽就送、後端要求確認 → 自動改跑 dryRun 並開收緊確認框', async () => {
+    const affected = [{ dvId: 'dv_adult', enId: 'en_a', name: '示範隊A', players: 7 }];
+    const calls: CpHostUpdateInput[] = [];
+    const update: UpdateFn = vi.fn(async (input) => {
+      calls.push(input);
+      if (input.dryRun) return { cid: input.cid, dryRun: true as const, affected };
+      throw new CpCallError('TIGHTEN_ACK_REQUIRED', { teams: 1 });
+    });
+    draw(editEnv({ actor: clubRepActor, update }));
+    await toStep(2);
+    fireEvent.input(byId('cpf-d0-name'), { target: { value: '成人組乙' } });
+    await flush();
+    await press(rowButton('下一步'));
+    await press(rowButton('儲存變更'));
+    await waitFor(() => expect(screen.getByText('這次修改會影響 1 支隊伍')).toBeTruthy());
+    expect(calls.map((c) => c.dryRun === true)).toEqual([false, true]);
+    await press(screen.getByRole('button', { name: '仍要存檔' }));
+    await waitFor(() => expect(calls).toHaveLength(3));
+    expect(calls[2]?.ackAffected).toBe(true);
+  });
+});
+
 describe('已開賽（定稿 4.1 時間窗）', () => {
   it('年齡開關、隊數加減器停用；新增組別鈕停用；管理員也一樣', async () => {
     draw(editEnv({ actor: adminActor, now: FIRST_MATCH + 60_000 }));
