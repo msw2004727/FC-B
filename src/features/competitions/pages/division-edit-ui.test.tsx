@@ -300,6 +300,8 @@ describe('後端錯誤碼改走對應確認框（Opus 審 P3-3、P3-5、偏離�
     await press(rowButton('儲存變更'));
     await waitFor(() => expect(screen.getByText('刪除組別「新秀組」')).toBeTruthy());
     expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByText('這個組別沒有有效的報名，只剩已拒絕或已撤隊的紀錄。')).toBeTruthy();
+    expect(screen.queryByText(/0 支報名隊伍/)).toBeNull();
     await press(screen.getByRole('checkbox', { name: '我已知悉' }));
     await press(screen.getByRole('button', { name: '確認刪除' }));
     await waitFor(() => expect(removeDivision).toHaveBeenCalledWith(expect.objectContaining({ dvId: 'dv_rookie', ack: true })));

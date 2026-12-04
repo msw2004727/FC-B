@@ -1008,5 +1008,6 @@
   "recheckProxy": "{n} 位需要移除後改用「代為新增」重新登錄",
   "jobRunning": "處理中…",
   "jobContinue": "繼續處理",
-  "divNotPrimary": "只有主辦或管理員可以刪除組別"
+  "divNotPrimary": "只有主辦或管理員可以刪除組別",
+  "divRemoveL1Zero": "這個組別沒有有效的報名，只剩已拒絕或已撤隊的紀錄。"
 }

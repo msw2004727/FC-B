@@ -1352,7 +1352,7 @@ function WizardView({ env, edit, onSwitched }: { env: CpInjectedEnv; edit?: Edit
           ct={ct}
           title={ct('divRemoveTitle', { name: ack.name })}
           lines={[
-            ct('divRemoveL1', { n: ack.teams }),
+            ack.teams > 0 ? ct('divRemoveL1', { n: ack.teams }) : ct('divRemoveL1Zero'),
             ct('divRemoveL2'),
             ct('divRemoveL3'),
             ct('divRemoveL4'),
