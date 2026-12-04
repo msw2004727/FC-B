@@ -154,6 +154,52 @@ describe('division-edit-roster', () => {
       expect(screen.queryByRole('button', { name: dict['competitions.recheckAge'] })).toBeNull();
     });
 
+    describe('缺真名標示（只收緊 requireRealName）', () => {
+      function envFor(opts: { fixNeeded: boolean; requireRealName: boolean; read: (cid: string, enId: string) => Promise<string[]> }) {
+        const env = screenEnv('roster-ready', spyActions());
+        const read = vi.fn(opts.read);
+        env.bundle = {
+          ...env.bundle!,
+          entries: env.bundle!.entries.map((row) => ({ ...row, status: 'approved' as const, fixNeeded: opts.fixNeeded })),
+          divisions: env.bundle!.divisions.map((row) => ({ ...row, requireRealName: opts.requireRealName })),
+        };
+        env.repo = { ...env.repo, listRosterMissingRealName: read };
+        return { env, read };
+      }
+
+      it('fixNeeded 且要求真名：讀一次，缺真名的球員列標「需調整」，其他列不標', async () => {
+        const { env, read } = envFor({ fixNeeded: true, requireRealName: true, read: async () => ['pl_1'] });
+        const view = mount(RosterPage, env, '/competitions/cup/entries/en_a');
+        await waitFor(() => { expect(view.container.querySelectorAll('[data-roster-row]').length).toBeGreaterThan(1); });
+        await waitFor(() => {
+          const tagged = [...view.container.querySelectorAll('[data-roster-row]')].filter((li) => (li.textContent ?? '').includes(dict['competitions.needsFix']!));
+          expect(tagged).toHaveLength(1);
+        });
+        expect(read).toHaveBeenCalledTimes(1);
+        expect(read).toHaveBeenCalledWith('cup', 'en_a');
+      });
+
+      it('fixNeeded 沒有、或組別沒要求真名：完全不讀', async () => {
+        for (const o of [{ fixNeeded: false, requireRealName: true }, { fixNeeded: true, requireRealName: false }]) {
+          const { env, read } = envFor({ ...o, read: async () => ['pl_1'] });
+          const view = mount(RosterPage, env, '/competitions/cup/entries/en_a');
+          await waitFor(() => { expect(view.container.textContent ?? '').toContain(dict['competitions.currentCount']); });
+          expect(read).not.toHaveBeenCalled();
+          cleanup();
+        }
+      });
+
+      it('讀取失敗：不標球員、不擋頁，顯示「讀取失敗」', async () => {
+        const { env } = envFor({ fixNeeded: true, requireRealName: true, read: async () => { throw new Error('boom'); } });
+        const view = mount(RosterPage, env, '/competitions/cup/entries/en_a');
+        await waitFor(() => { expect(view.container.textContent ?? '').toContain(dict['competitions.loadFailed']); });
+        expect(view.container.textContent ?? '').toContain(dict['competitions.needsFixBar']);
+        expect(view.container.textContent ?? '').not.toContain(dict['competitions.needsFix'] + '</');
+        const tagged = [...view.container.querySelectorAll('[data-roster-row]')].filter((li) => (li.textContent ?? '').includes(dict['competitions.needsFix']!));
+        expect(tagged).toHaveLength(0);
+      });
+    });
+
     it('fixNeeded 沒有時不顯示 needsFixBar', async () => {
       const actions = spyActions();
       const env = screenEnv('roster-ready', actions);

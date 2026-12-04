@@ -80,6 +80,11 @@ export interface CompetitionsRepo {
   /** uid 為 null：不帶篩選，最多 100。有值則 where uid。 */
   listRosterPrivate(cid: string, uid: string | null): Promise<RosterPrivateDoc[]>;
   /**
+   * 某一隊名單裡「沒有真名」的球員 id（代表或主辦用；rosterPrivate 必須帶 enId 等值條件）。
+   * 只回 id：真名原文在這裡就丟掉，不進任何快取或 log。省略＝不支援（測試與 harness）。
+   */
+  listRosterMissingRealName?(cid: string, enId: string): Promise<string[]>;
+  /**
    * 教練管理自己報的隊（俱樂部小組）：單筆 entryPrivate。Rules：主辦、代表、或報這隊且仍是鏡像教練的人可讀；
    * 被拒（permission-denied）或不存在回 null。省略＝不支援（測試與 harness）。
    */
@@ -1054,6 +1059,19 @@ export function createCompetitionsRepo(deps: CpRepoDeps): CompetitionsRepo {
           return { id: doc.id, uid: owner };
         })
         .filter((doc): doc is RosterPrivateDoc => doc != null);
+    },
+
+    async listRosterMissingRealName(cid, enId) {
+      if (!isSafeId(cid) || !isSafeId(enId)) return [];
+      const { db, sdk } = await ready();
+      const snap = await sdk.getDocs(sdk.query(
+        sdk.collection(db, `competitions/${cid}/rosterPrivate`),
+        sdk.where('enId', '==', enId),
+        sdk.limit(CP_READ_LIMIT.private),
+      ));
+      return snap.docs
+        .filter((doc) => { const name = (doc.data() ?? {}).realName; return typeof name !== 'string' || name.trim() === ''; })
+        .map((doc) => doc.id);
     },
 
     async getStaff(cid, uid) {

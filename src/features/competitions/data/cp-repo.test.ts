@@ -283,6 +283,19 @@ describe('createCompetitionsRepo（查詢條件與上限）', () => {
     expect(queries.at(-1)?.clauses[0]).toEqual({ kind: 'where', field: 'uid', op: '==', value: 'uid_me' });
   });
 
+  it('listRosterMissingRealName：帶 enId 等值條件；只回沒有真名的球員 id，不回真名', async () => {
+    const { repo, cols, queries } = harness();
+    cols.set('competitions/cid_1/rosterPrivate', [
+      { id: 'pl_1', data: { enId: 'en_1', realName: '王小明' } },
+      { id: 'pl_2', data: { enId: 'en_1', realName: null } },
+      { id: 'pl_3', data: { enId: 'en_1', realName: '  ' } },
+    ]);
+    const ids = await repo.listRosterMissingRealName!('cid_1', 'en_1');
+    expect(ids).toEqual(['pl_2', 'pl_3']);
+    expect(JSON.stringify(ids)).not.toContain('王小明');
+    expect(queries.at(-1)?.clauses[0]).toEqual({ kind: 'where', field: 'enId', op: '==', value: 'en_1' });
+  });
+
   it('單筆 mine（CP-PO-08）：讀 cpMine/{uid}/items/{cid}，plIds 只收非空字串，沒文件回 null', async () => {
     const { repo, docs, gets } = harness();
     docs.set('cpMine/uid_me/items/cid_1', { cid: 'cid_1', roles: ['player'], plIds: ['pl_a', '', 3, null, 'pl_b'] });
