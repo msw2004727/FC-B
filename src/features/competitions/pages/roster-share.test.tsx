@@ -1,6 +1,7 @@
-// 本隊名單頁右上角分享鈕（邀請隊員登錄）＋登錄名單頁未登入先登入。
+// 本隊名單頁右上角分享鈕（邀請隊員登錄）＋登錄名單頁未登入時自動導去登入。
 
 import { cleanup, fireEvent, render, screen } from '@testing-library/preact';
+import { on } from '@/core/events';
 import type { ComponentType } from 'preact';
 import { LocationProvider } from 'preact-iso';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -8,7 +9,7 @@ import coreZh from '@/i18n/messages/zh-TW.json';
 import { CpEnvProvider, type CpInjectedEnv } from '../env';
 import { loadCompetitionsDict } from '../i18n';
 import cpZh from '../locales-lazy/zh-TW.json';
-import { memberActor, screenEnv } from '../testing/screen-fixtures';
+import { NOW, memberActor, screenEnv } from '../testing/screen-fixtures';
 import JoinRosterPage from './JoinRosterPage';
 import RosterPage from './RosterPage';
 
@@ -78,12 +79,12 @@ function shareableEnv(screen: string): CpInjectedEnv {
 }
 
 describe('本隊名單：分享鈕', () => {
-  it('右上角有「分享」圖示鈕（44px 觸控區），按下帶隊伍與組別、entry', () => {
+  it('右上角有「圖示＋邀請登錄」膠囊鈕，按下帶隊伍與組別、entry', () => {
     const view = mount(RosterPage, shareableEnv('roster'));
-    const button = screen.getByRole('button', { name: '分享' });
+    const button = screen.getByRole('button', { name: '分享，邀請隊員登錄名單' });
     expect(view.container.querySelector('.cp3-roster-head')?.contains(button)).toBe(true);
-    expect(button.className).toContain('cps-iconbtn');
-    expect(button.className).not.toContain('cps-iconbtn--flat');
+    expect(button.textContent).toBe('邀請登錄');
+    expect(button.querySelector('svg')).toBeTruthy();
     fireEvent.click(button);
     expect(shareSpy).toHaveBeenCalledTimes(1);
     const call = shareSpy.mock.calls[0] as unknown as [{ id: string }, { invite: unknown }];
@@ -93,24 +94,48 @@ describe('本隊名單：分享鈕', () => {
 
   it('名單已鎖定：不顯示分享鈕（連結進去也登錄不了）', () => {
     mount(RosterPage, screenEnv('roster-locked'));
-    expect(screen.queryByRole('button', { name: '分享' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '分享，邀請隊員登錄名單' })).toBeNull();
   });
 });
 
 describe('登錄名單頁：從分享連結進來', () => {
-  it('還沒登入：顯示登入鈕，按下呼叫登入，不顯示表單', () => {
-    const signIn = vi.fn(async () => undefined);
+  function listen(): { calls: unknown[]; stop: () => void } {
+    const calls: unknown[] = [];
+    const stop = on('auth:login-request', (payload) => { calls.push(payload); });
+    return { calls, stop };
+  }
+
+  it('還沒登入：發一次登入請求（同「我的」頁），只轉圈、不出表單與登入卡；重繪不重發', () => {
+    const { calls, stop } = listen();
     const base = screenEnv('roster-member');
-    mount(JoinRosterPage, { ...base, preview: undefined, actor: { ...memberActor, uid: null }, signIn });
-    expect(screen.getByText('登入後才能登錄名單')).toBeTruthy();
-    expect(screen.queryByText('背號')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: '登入' }));
-    expect(signIn).toHaveBeenCalledTimes(1);
+    const env = { ...base, preview: undefined, actor: { ...memberActor, uid: null } };
+    const view = mount(JoinRosterPage, env);
+    expect(calls).toEqual([{ auto: true }]);
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(view.container.textContent ?? '').not.toContain('登入');
+    view.rerender(
+      <LocationProvider><CpEnvProvider value={{ ...env, now: NOW + 1 }}><JoinRosterPage /></CpEnvProvider></LocationProvider>,
+    );
+    expect(calls).toHaveLength(1);
+    stop();
   });
 
-  it('登入驗證中：只轉圈，不閃登入鈕', () => {
+  it('登入狀態確認中：不發；確認是未登入才發，且只發一次', () => {
+    const { calls, stop } = listen();
     const base = screenEnv('roster-member');
-    mount(JoinRosterPage, { ...base, preview: undefined, actor: { ...memberActor, uid: null, authPending: true } });
-    expect(screen.queryByRole('button', { name: '登入' })).toBeNull();
+    const pending = { ...base, preview: undefined, actor: { ...memberActor, uid: null, authPending: true } };
+    const view = mount(JoinRosterPage, pending);
+    expect(calls).toHaveLength(0);
+    const settled = { ...pending, actor: { ...pending.actor, authPending: false } };
+    view.rerender(<LocationProvider><CpEnvProvider value={settled}><JoinRosterPage /></CpEnvProvider></LocationProvider>);
+    expect(calls).toHaveLength(1);
+    stop();
+  });
+
+  it('已登入：不發登入請求', () => {
+    const { calls, stop } = listen();
+    mount(JoinRosterPage, screenEnv('roster-member'));
+    expect(calls).toHaveLength(0);
+    stop();
   });
 });

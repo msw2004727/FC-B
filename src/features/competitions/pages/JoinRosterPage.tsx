@@ -3,7 +3,7 @@
 // 生日還沒載入前只顯示載入中，不先畫成年欄位。
 
 import type { JSX } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { useRoute } from 'preact-iso';
 import { useGoBack } from '@/core/back-guard';
 import { ctOrKey, useCompetitionsT } from '../i18n';
@@ -28,7 +28,7 @@ import { CpCard, CpFrame, CpI18nPending } from '../ui/shell';
 import { EntryTitle } from '../ui/entry-name';
 import { useCoachManager } from '../coach-manage';
 import { liveEntryUnits } from '../data/entry-units';
-import { cpSignIn } from '../sign-in';
+import { emit } from '@/core/events';
 
 async function loadHead(env: CpInjectedEnv, cid: string): Promise<CpBundle> {
   const [competition, divisions, entries] = await Promise.all([
@@ -70,6 +70,14 @@ function JoinView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId: s
   // field：前端檢查擋下時是哪一欄（文案盤點 B14），錯誤畫在那一欄；伺服器錯誤沒有 field，畫在底下。
   const [error, setError] = useState<{ reason: string; params?: Record<string, unknown>; field?: 'number' | 'realName' | 'nickname' } | null>(null);
   const [busy, setBusy] = useState(false);
+  // 分享連結開進來還沒登入：照「我的」頁（LegacyUserCard）發 auth:login-request（auto），由 App 統一導去 LINE 登入並回跳這一頁。
+  // 登入狀態還在確認時不發；只發一次（App 端另有進行中與抑制判斷）。
+  const loginRequested = useRef(false);
+  useEffect(() => {
+    if (env.preview != null || env.actor.uid || env.actor.authPending || loginRequested.current) return;
+    loginRequested.current = true;
+    emit('auth:login-request', { auto: true });
+  }, [env.preview, env.actor.uid, env.actor.authPending]);
   // 成員雙鍵（顧問 §3.846）：hook 要在提早 return 之前叫。
   const clubKeys = useClubMemberKeys(env.actor, bundle?.entries.find((row) => row.id === enId)?.teamId ?? '', env.clubKeys);
   // 報這隊的教練也能登錄（後端 joinRoster 的 manager：canManageEntry）。
@@ -111,20 +119,8 @@ function JoinView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId: s
 
   if (!cpDict.ct) return <CpI18nPending failed={cpDict.failed} retry={cpDict.retry} />;
 
-  // 分享連結（?competition=…&entry=…）開進來還沒登入：先登入，LINE 登入回跳到這一頁。成員資格仍由下面的檢查與後端 joinRoster 判斷。
-  if (env.preview == null && !env.actor.uid) {
-    if (env.actor.authPending) return <div class="cps-root"><PageSpinner /></div>;
-    return (
-      <CpFrame title={ct('joinTitle')} onBack={backToRoster}>
-        <CpCard>
-          <p class="cps-note">{ct('joinLogin')}</p>
-          <div class="cps-actions">
-            <Button variant="primary" onClick={() => { void (env.signIn ?? cpSignIn)().catch(() => undefined); }}>{ct('acceptLoginButton')}</Button>
-          </div>
-        </CpCard>
-      </CpFrame>
-    );
-  }
+  // 還沒登入：等 App 導去 LINE 登入（上面的 effect），這裡只轉圈，不閃表單或錯誤。
+  if (env.preview == null && !env.actor.uid) return <div class="cps-root"><PageSpinner /></div>;
 
   const entry = bundle?.entries.find((row) => row.id === enId) ?? null;
   const division = bundle?.divisions.find((row) => row.dvId === entry?.dvId);

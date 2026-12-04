@@ -299,7 +299,7 @@ describe('邀請登錄（本隊名單分享）', () => {
   it('新字串七語系都有', () => {
     for (const locale of ['zh-TW', 'zh-CN', 'en', 'ja', 'vi', 'th', 'ko']) {
       const d = JSON.parse(readFileSync(resolve(__dirname, `../locales-lazy/${locale}.json`), 'utf8')) as Record<string, string>;
-      for (const key of ['shareTeam', 'shareDivision', 'shareInvite', 'shareRosterAria', 'joinLogin']) {
+      for (const key of ['shareTeam', 'shareDivision', 'shareInvite', 'shareRosterAria', 'shareInviteBtn']) {
         expect(d[key], `${locale}.${key}`).toBeTruthy();
       }
     }

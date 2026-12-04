@@ -29,7 +29,7 @@ export function ShareCompetitionButton({
   ct: CompetitionsT;
   competition: ShareCompetition;
   loggedIn: boolean;
-  /** 本隊名單頁：只畫圓形圖示鈕，分享內容是邀請這一隊登錄名單。 */
+  /** 本隊名單頁：畫「圖示＋邀請登錄」小膠囊鈕，分享內容是邀請這一隊登錄名單。 */
   invite?: RosterInvite;
 }): JSX.Element | null {
   const alive = useRef(true);
@@ -68,9 +68,16 @@ export function ShareCompetitionButton({
 
   if (invite) {
     return (
-      <button type="button" class="cps-iconbtn" aria-label={ct('shareRosterAria')} onClick={() => { void share(); }}>
-        <ShareIcon />
-      </button>
+      <Button
+        variant="secondary"
+        size="sm"
+        leading={<ShareIcon />}
+        aria-label={ct('shareRosterAria')}
+        style="flex:none;white-space:nowrap"
+        onClick={() => { void share(); }}
+      >
+        {ct('shareInviteBtn')}
+      </Button>
     );
   }
   return (
