@@ -307,6 +307,40 @@ describe('後端錯誤碼改走對應確認框（Opus 審 P3-3、P3-5、偏離�
     await waitFor(() => expect(removeDivision).toHaveBeenCalledWith(expect.objectContaining({ dvId: 'dv_rookie', ack: true })));
   });
 
+  it('DIVISION_HAS_ENTRIES 但同時改了其他欄位：不開刪組框（確認只會跑 removeDivision、其他改動會丟），提示先存檔', async () => {
+    const update: UpdateFn = vi.fn(async () => { throw new CpCallError('DIVISION_HAS_ENTRIES', { field: 'divisions' }); });
+    const removeDivision = vi.fn();
+    const show = vi.spyOn(toast, 'show');
+    draw(editEnv({ actor: clubRepActor, update, removeDivision: removeDivision as unknown as CpActions['removeDivision'] }));
+    await toStep(2);
+    fireEvent.input(byId('cpf-d0-name'), { target: { value: '成人組乙' } });
+    await flush();
+    await press(trashes()[1]!);
+    await press(rowButton('下一步'));
+    await press(rowButton('儲存變更'));
+    await waitFor(() => expect(show).toHaveBeenCalledWith(expect.objectContaining({ message: '請先儲存或取消其他修改，再刪除組別' })));
+    expect(screen.queryByText('刪除組別「新秀組」')).toBeNull();
+    expect(removeDivision).not.toHaveBeenCalled();
+  });
+
+  it('DIVISION_HAS_ENTRIES 一次刪了多組：同樣提示先存檔，不只處理第一組', async () => {
+    const update: UpdateFn = vi.fn(async () => { throw new CpCallError('DIVISION_HAS_ENTRIES', { field: 'divisions' }); });
+    const show = vi.spyOn(toast, 'show');
+    const env = editEnv({ actor: clubRepActor, update });
+    env.bundle = { ...env.bundle!, divisions: env.bundle!.divisions.map((d) => ({ ...d, entryCount: 0 })) };
+    draw(env);
+    await toStep(2);
+    await press(screen.getByRole('button', { name: '新增組別' }));
+    fireEvent.input(byId('cpf-d2-name'), { target: { value: '女子組' } });
+    await flush();
+    await press(trashes()[0]!);
+    await press(trashes()[0]!);
+    await press(rowButton('下一步'));
+    await press(rowButton('儲存變更'));
+    await waitFor(() => expect(show).toHaveBeenCalledWith(expect.objectContaining({ message: '請先儲存或取消其他修改，再刪除組別' })));
+    expect(screen.queryByRole('checkbox', { name: '我已知悉' })).toBeNull();
+  });
+
   it('NOT_PRIMARY_HOST（刪組確認框）：顯示「只有主辦或管理員可以刪除組別」，不是通用句', async () => {
     const removeDivision = vi.fn(async () => { throw new CpCallError('NOT_PRIMARY_HOST', {}); });
     draw(editEnv({ actor: clubRepActor, removeDivision: removeDivision as unknown as CpActions['removeDivision'] }));

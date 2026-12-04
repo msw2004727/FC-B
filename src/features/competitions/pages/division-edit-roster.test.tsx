@@ -3,6 +3,7 @@ import type { ComponentType } from 'preact';
 import { LocationProvider } from 'preact-iso';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import coreZh from '@/i18n/messages/zh-TW.json';
+import { CpCallError } from '../data/cp-callables';
 import { CpEnvProvider, type CpInjectedEnv } from '../env';
 import { idleActions, screenEnv } from '../testing/screen-fixtures';
 import { loadCompetitionsDict } from '../i18n';
@@ -177,6 +178,28 @@ describe('division-edit-roster', () => {
         });
         expect(read).toHaveBeenCalledTimes(1);
         expect(read).toHaveBeenCalledWith('cup', 'en_a');
+      });
+
+      it('fixNeeded 已是 false，但確認名單被後端回「缺真名」：讀一次並標出缺真名的球員；讀取失敗不擋頁', async () => {
+        const { env, read } = envFor({ fixNeeded: false, requireRealName: true, read: async () => ['pl_1'] });
+        env.actions = { ...env.actions, confirmRoster: vi.fn(async () => { throw new CpCallError('ROSTER_NEEDS_FIX', { reason: 'realName', players: 1 }); }) };
+        const view = mount(RosterPage, env, '/competitions/cup/entries/en_a');
+        await waitFor(() => { expect(view.container.textContent ?? '').toContain(dict['competitions.currentCount']); });
+        expect(read).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole('button', { name: dict['competitions.confirmRoster'] }));
+        await waitFor(() => { expect(read).toHaveBeenCalledTimes(1); });
+        await waitFor(() => {
+          const tagged = [...view.container.querySelectorAll('[data-roster-row]')].filter((li) => (li.textContent ?? '').includes(dict['competitions.needsFix']!));
+          expect(tagged).toHaveLength(1);
+        });
+        cleanup();
+        const bad = envFor({ fixNeeded: false, requireRealName: true, read: async () => { throw new Error('boom'); } });
+        bad.env.actions = { ...bad.env.actions, confirmRoster: vi.fn(async () => { throw new CpCallError('ROSTER_NEEDS_FIX', { reason: 'realName', players: 1 }); }) };
+        const view2 = mount(RosterPage, bad.env, '/competitions/cup/entries/en_a');
+        await waitFor(() => { expect(view2.container.textContent ?? '').toContain(dict['competitions.currentCount']); });
+        fireEvent.click(screen.getByRole('button', { name: dict['competitions.confirmRoster'] }));
+        await waitFor(() => { expect(view2.container.textContent ?? '').toContain(dict['competitions.loadFailed']); });
+        expect(view2.container.textContent ?? '').toContain(dict['competitions.currentCount']);
       });
 
       it('fixNeeded 沒有、或組別沒要求真名：完全不讀', async () => {

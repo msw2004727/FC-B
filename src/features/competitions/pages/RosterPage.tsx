@@ -199,20 +199,22 @@ function RosterView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId:
     && fixEntry?.fixNeeded === true
     && (fixEntry.status === 'pending' || fixEntry.status === 'approved')
     && fixDivision?.requireRealName === true;
+  async function readMissingReal(isAlive: () => boolean): Promise<void> {
+    const read = env.repo.listRosterMissingRealName;
+    if (!read) return;
+    try {
+      const ids = await read.call(env.repo, cid, enId);
+      if (isAlive()) { setMissingReal(ids); setMissingFailed(false); }
+    } catch {
+      if (isAlive()) setMissingFailed(true);
+    }
+  }
   useEffect(() => {
     setMissingReal([]);
     setMissingFailed(false);
-    const read = env.repo.listRosterMissingRealName;
-    if (!wantMissingReal || !read) return;
+    if (!wantMissingReal) return;
     let alive = true;
-    void (async () => {
-      try {
-        const ids = await read.call(env.repo, cid, enId);
-        if (alive) setMissingReal(ids);
-      } catch {
-        if (alive) setMissingFailed(true);
-      }
-    })();
+    void readMissingReal(() => alive);
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wantMissingReal, cid, enId, env.repo]);
@@ -357,7 +359,10 @@ function RosterView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId:
         entries: prev.entries.map((row) => row.id === enId ? { ...row, rosterConfirmed: true } : row),
       } : prev);
     } catch (err) {
-      setError(errorOf(err));
+      const info = errorOf(err);
+      setError(info);
+      // 後端說缺真名（fixNeeded 已清掉、球員被去識別後留在名單上也會到這裡）：讀一次，標出是哪幾位；失敗不擋頁
+      if (info.reason === 'ROSTER_NEEDS_FIX' && info.params.reason === 'realName') await readMissingReal(() => true);
     } finally {
       setActing(null);
       setBusy(false);
@@ -464,13 +469,13 @@ function RosterView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId:
         {entry.fixNeeded === true && (entry.status === 'pending' || entry.status === 'approved') && !locked && canAdd ? (
           <>
             <p class="cps-note cps-warn cp3-roster-note" data-needs-fix>{ct('needsFixBar')}</p>
-            {missingFailed ? <p class="cps-cap cp3-roster-note">{ct('loadFailed')}</p> : null}
             {/* 沒開年齡限制的組別，重新核對年齡沒有東西可核（後端直接略過），不給按鈕 */}
             {division.minAge != null || division.maxAge != null ? (
               <Button variant="secondary" size="sm" loading={acting === 'recheck'} disabled={busy} onClick={() => { void recheckAge(); }}>{ct('recheckAge')}</Button>
             ) : null}
           </>
         ) : null}
+        {missingFailed ? <p class="cps-cap cp3-roster-note">{ct('loadFailed')}</p> : null}
         {recheck ? (
           <>
             <p class="cps-cap cp3-roster-note">{ct('recheckDone', { n: recheck.updated })}</p>

@@ -734,8 +734,16 @@ function WizardView({ env, edit, onSwitched }: { env: CpInjectedEnv; edit?: Edit
       }
       // 表單刪掉的組別其實還有報隊文件（只剩已拒絕／已撤隊）：後端不給用清單省略，改開 removeDivision 的確認框。
       if (info.reason === 'DIVISION_HAS_ENTRIES') {
-        const gone = edit.divisions.find((row) => row.dvId && !form.divisions.some((d) => d.dvId === row.dvId));
+        const goneRows = edit.divisions.filter((row) => row.dvId && !form.divisions.some((d) => d.dvId === row.dvId));
+        const gone = goneRows[0];
         if (gone?.dvId) {
+          // 同垃圾桶入口的規則：確認框只會跑 removeDivision、其他改動會被丟掉，所以有其他變更或一次刪多組時，先請使用者存好再一組一組刪
+          const goneIds = new Set(goneRows.map((row) => row.dvId));
+          const rest = { ...startForm.current, divisions: startForm.current.divisions.filter((d) => !d.dvId || !goneIds.has(d.dvId)) };
+          if (goneRows.length > 1 || JSON.stringify(form) !== JSON.stringify(rest)) {
+            toast.show({ message: ct('divSaveFirst') });
+            return;
+          }
           setAck({ kind: 'remove', dvId: gone.dvId, name: gone.name, teams: gone.entryCount });
           setAckError(null);
           return;
