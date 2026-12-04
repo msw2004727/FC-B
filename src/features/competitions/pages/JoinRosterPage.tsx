@@ -39,6 +39,8 @@ async function loadHead(env: CpInjectedEnv, cid: string): Promise<CpBundle> {
   return { competition, divisions, entries, roster: [], privates: [], staff: null };
 }
 
+const LOGIN_STALL_MS = 8000;
+
 function codePoints(value: string): number {
   return [...value].length;
 }
@@ -78,6 +80,17 @@ function JoinView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId: s
     loginRequested.current = true;
     emit('auth:login-request', { auto: true });
   }, [env.preview, env.actor.uid, env.actor.authPending]);
+  // 自動登入請求可能被 App 抑制（剛登出、接手失敗過）而一直轉圈：未登入超過 8 秒就給一顆手動「登入」鈕（不帶 auto）。
+  const [loginStalled, setLoginStalled] = useState(false);
+  const waitingLogin = env.preview == null && !env.actor.uid && !env.actor.authPending;
+  useEffect(() => {
+    if (!waitingLogin) {
+      setLoginStalled(false);
+      return;
+    }
+    const timer = setTimeout(() => setLoginStalled(true), LOGIN_STALL_MS);
+    return () => clearTimeout(timer);
+  }, [waitingLogin]);
   // 成員雙鍵（顧問 §3.846）：hook 要在提早 return 之前叫。
   const clubKeys = useClubMemberKeys(env.actor, bundle?.entries.find((row) => row.id === enId)?.teamId ?? '', env.clubKeys);
   // 報這隊的教練也能登錄（後端 joinRoster 的 manager：canManageEntry）。
@@ -120,7 +133,18 @@ function JoinView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId: s
   if (!cpDict.ct) return <CpI18nPending failed={cpDict.failed} retry={cpDict.retry} />;
 
   // 還沒登入：等 App 導去 LINE 登入（上面的 effect），這裡只轉圈，不閃表單或錯誤。
-  if (env.preview == null && !env.actor.uid) return <div class="cps-root"><PageSpinner /></div>;
+  if (env.preview == null && !env.actor.uid) {
+    return (
+      <div class="cps-root">
+        <PageSpinner />
+        {loginStalled ? (
+          <div class="cps-actions">
+            <Button variant="primary" onClick={() => emit('auth:login-request', {})}>{ct('createLogin')}</Button>
+          </div>
+        ) : null}
+      </div>
+    );
+  }
 
   const entry = bundle?.entries.find((row) => row.id === enId) ?? null;
   const division = bundle?.divisions.find((row) => row.dvId === entry?.dvId);

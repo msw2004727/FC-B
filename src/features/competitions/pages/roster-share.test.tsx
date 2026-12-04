@@ -1,6 +1,6 @@
 // 本隊名單頁右上角分享鈕（邀請隊員登錄）＋登錄名單頁未登入時自動導去登入。
 
-import { cleanup, fireEvent, render, screen } from '@testing-library/preact';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/preact';
 import { on } from '@/core/events';
 import type { ComponentType } from 'preact';
 import { LocationProvider } from 'preact-iso';
@@ -130,6 +130,35 @@ describe('登錄名單頁：從分享連結進來', () => {
     view.rerender(<LocationProvider><CpEnvProvider value={settled}><JoinRosterPage /></CpEnvProvider></LocationProvider>);
     expect(calls).toHaveLength(1);
     stop();
+  });
+
+  it('未登入轉圈超過 8 秒：出現「登入」鈕，按下發不帶 auto 的登入請求；之前不出現', () => {
+    vi.useFakeTimers();
+    try {
+      const { calls, stop } = listen();
+      const base = screenEnv('roster-member');
+      mount(JoinRosterPage, { ...base, preview: undefined, actor: { ...memberActor, uid: null } });
+      act(() => { vi.advanceTimersByTime(7999); });
+      expect(screen.queryByRole('button', { name: '登入' })).toBeNull();
+      act(() => { vi.advanceTimersByTime(1); });
+      fireEvent.click(screen.getByRole('button', { name: '登入' }));
+      expect(calls).toEqual([{ auto: true }, {}]);
+      stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('登入狀態確認中：超過 8 秒也不出登入鈕', () => {
+    vi.useFakeTimers();
+    try {
+      const base = screenEnv('roster-member');
+      mount(JoinRosterPage, { ...base, preview: undefined, actor: { ...memberActor, uid: null, authPending: true } });
+      act(() => { vi.advanceTimersByTime(9000); });
+      expect(screen.queryByRole('button')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('已登入：不發登入請求', () => {
