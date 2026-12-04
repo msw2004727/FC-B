@@ -138,7 +138,7 @@ function PlayerRow({
       {player.isMinor ? <StatusTag kind="neutral" label={ct('minor')} /> : null}
       {flagged ? <StatusTag kind="neutral" label={ct('needsFix')} /> : null}
       {/* 自己那一列給「退出名單」（本人退出），代表移除別人仍是垃圾桶：兩者是不同動作，退出用字說清楚。
-          紅字靠右、右緣對齊垃圾桶，不縮（flex:none，長暱稱由名字省略讓位）；
+          紅字放在與垃圾桶同寬的 44px 框內置中，筆才和其他列對齊（站長 12-04 改字為『退出』的目的），不縮（flex:none，長暱稱由名字省略讓位）；
           用行內樣式是因為賽事樣式已到 check:cp-css 上限，不為一行版面調上限。 */}
       {canLeave ? (
         <>
@@ -148,7 +148,7 @@ function PlayerRow({
           ) : canRename ? (
             <button type="button" class="cps-iconbtn cps-iconbtn--flat cps-edit" aria-label={ct('editNickname')} onClick={onRename}><PencilIcon /></button>
           ) : null}
-          <Button variant="danger" size="sm" disabled={busy} loading={acting === 'leave'} style={canRename || onEditPlayer ? 'flex:none;min-inline-size:0;padding-inline:12px;margin:0 -12px 0 0' : 'flex:none;min-inline-size:0;padding-inline:12px;margin:0 -12px 0 auto'} onClick={onLeave}>{ct('leave')}</Button>
+          <Button variant="danger" size="sm" disabled={busy} loading={acting === 'leave'} style={canRename || onEditPlayer ? 'flex:none;min-inline-size:44px;padding-inline:4px;margin:0 -13px 0 0' : 'flex:none;min-inline-size:44px;padding-inline:4px;margin:0 -13px 0 auto'} onClick={onLeave}>{ct('leave')}</Button>
         </>
       ) : canEdit ? (
         <>

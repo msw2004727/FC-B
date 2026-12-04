@@ -10,7 +10,7 @@ function emptyGroups(): BulkGroups {
 describe('sendBulkAdd', () => {
   it('manual-pick 超過 BULK_MAX 時依序分批呼叫，每批 payload 正確', async () => {
     const uids = Array.from({ length: BULK_MAX * 2 + 1 }, (_, i) => `u${i}`);
-    const bulkAdd = vi.fn(async (_input: CpBulkAddRosterInput) => ({ added: [], skipped: [] } as CpBulkAddRosterResult));
+    const bulkAdd = vi.fn(async (_input: CpBulkAddRosterInput) => ({ added: [], skipped: [] } as unknown as CpBulkAddRosterResult));
 
     await sendBulkAdd(bulkAdd, { cid: 'cup', enId: 'en_a', uids, source: 'manual-pick' });
 
@@ -48,12 +48,12 @@ describe('sendBulkAdd', () => {
             { uid: 'u2', reason: 'NEEDS_PROXY' },
             { uid: 'u3', reason: 'NOT_MEMBER' },
           ],
-        } as CpBulkAddRosterResult;
+        } as unknown as CpBulkAddRosterResult;
       }
       return {
         added: [{ uid: 'u100' }],
         skipped: [],
-      } as CpBulkAddRosterResult;
+      } as unknown as CpBulkAddRosterResult;
     });
 
     const groups = await sendBulkAdd(bulkAdd, { cid: 'cup', enId: 'en_a', uids, source: 'manual-pick' });
@@ -73,7 +73,7 @@ describe('sendBulkAdd', () => {
     const bulkAdd = vi.fn(async (): Promise<CpBulkAddRosterResult> => {
       call += 1;
       if (call === 2) throw new Error('boom');
-      return { added: [], skipped: [] } as CpBulkAddRosterResult;
+      return { added: [], skipped: [] } as unknown as CpBulkAddRosterResult;
     });
 
     await expect(
@@ -85,7 +85,7 @@ describe('sendBulkAdd', () => {
 
   it('isAlive 回 false 時停在半途並回 null', async () => {
     const uids = Array.from({ length: BULK_MAX + 1 }, (_, i) => `u${i}`);
-    const bulkAdd = vi.fn(async () => ({ added: [], skipped: [] } as CpBulkAddRosterResult));
+    const bulkAdd = vi.fn(async () => ({ added: [], skipped: [] } as unknown as CpBulkAddRosterResult));
     const isAlive = vi.fn(() => false);
 
     const groups = await sendBulkAdd(bulkAdd, { cid: 'cup', enId: 'en_a', uids, source: 'manual-pick' }, isAlive);

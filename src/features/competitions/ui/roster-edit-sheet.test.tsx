@@ -79,7 +79,7 @@ const basePlayer = {
   number: 7,
   nickname: '小王',
   isMinor: false,
-  position: 'OH',
+  position: 'custom',
   positionText: '主攻',
   originalName: '王小明',
   displayName: '王小明',
@@ -168,12 +168,12 @@ describe('RosterEditSheet 元件', () => {
     fireEvent.input(numberInput(sheet), { target: { value: '18' } });
     fireEvent.click(within(sheet).getByRole('button', { name: '儲存' }));
     await waitFor(() => expect(save).toHaveBeenCalled());
-    expect(save.mock.calls[0]?.[0]).toEqual({ cid: 'cup', plId: 'pl_1', number: 18 });
-    expect(save.mock.calls[0]?.[0]).not.toHaveProperty('note');
+    expect(vi.mocked(save).mock.calls[0]?.[0]).toEqual({ cid: 'cup', plId: 'pl_1', number: 18 });
+    expect(vi.mocked(save).mock.calls[0]?.[0]).not.toHaveProperty('note');
   });
 
   it('位置改成「無」時送出 position: null', async () => {
-    const { save } = renderSheet({ player: { ...basePlayer, position: 'OH', positionText: '主攻' } as RosterPublicDoc });
+    const { save } = renderSheet({ player: { ...basePlayer, position: 'custom', positionText: '主攻' } as RosterPublicDoc });
     const sheet = await screen.findByRole('dialog', { name: '編輯球員' });
     // 位置欄是 Chip 按鈕組（fields.tsx PositionField），點「無」
     fireEvent.click(within(sheet).getByText('無', { exact: true }));
