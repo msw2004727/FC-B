@@ -82,6 +82,27 @@ export function TeamReservationModal({ state, busy, ring, onSelectTeam, onClose,
   );
 }
 
+export function TeamReservationReleaseModal({ summary, busy, ring, onClose, onConfirm }: {
+  summary: NormalizedTeamReservationSummary;
+  busy: boolean;
+  ring: ActionRingControl;
+  onClose: () => void;
+  onConfirm: () => void;
+}): JSX.Element {
+  return (
+    <ReservationDialog id="team-reservation-release-modal" title="釋出團隊名額" onClose={onClose} actions={
+      <>
+        <button type="button" class="outline-btn" onClick={onClose}>取消</button>
+        <ActionRingButton control={ring} busyLabel="處理中..." type="button" class="primary-btn"
+          id="team-reservation-release-confirm-btn" disabled={busy}
+          onClick={onConfirm}>{busy ? '處理中...' : '釋出'}</ActionRingButton>
+      </>
+    }>
+      <p>{`釋出「${summary.teamName}」保留但尚未報名的 ${summary.remainingSlots} 個名額？已報名的成員不受影響，釋出的名額會開放給所有人報名。`}</p>
+    </ReservationDialog>
+  );
+}
+
 export function TeamReservationSignupChoiceModal({ choices, onClose, onConfirm }: {
   choices: readonly NormalizedTeamReservationSummary[];
   onClose: () => void;

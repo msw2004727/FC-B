@@ -342,6 +342,7 @@ export interface EventDetailInfoSectionProps {
   onContactHost: () => void;
   onOpenTeam: (teamId: string) => void;
   teamSplitSlot?: JSX.Element | null;
+  teamReservationReleaseSlot?: JSX.Element | null;
 }
 
 export function EventDetailInfoSection({
@@ -354,6 +355,7 @@ export function EventDetailInfoSection({
   onContactHost,
   onOpenTeam,
   teamSplitSlot,
+  teamReservationReleaseSlot,
 }: EventDetailInfoSectionProps): JSX.Element {
   const mapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(event.location ?? '')}`;
   const openMap = (click: JSX.TargetedMouseEvent<HTMLAnchorElement>): void => {
@@ -458,6 +460,7 @@ export function EventDetailInfoSection({
           {capacityMeta && <span class="evd-reg-meta">{capacityMeta}</span>}
         </div>
         {regBar && <RegCapacityBar model={regBar} />}
+        {teamReservationReleaseSlot}
         {hasRegChips && (
           <div class="evd-chips">
             {feeEnabled && (

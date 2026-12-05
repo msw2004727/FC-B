@@ -111,6 +111,12 @@
 }
 .evd-reg-count { font-size: 1.06rem; font-weight: 700; color: var(--text-primary); }
 .evd-reg-meta { font-size: .8rem; color: var(--text-secondary); }
+.evd-teamres-host { margin-top: 8px; display: grid; gap: 6px; }
+.evd-teamres-host-row { display: flex; align-items: center; gap: 8px; font-size: .85rem; min-height: 32px; }
+.evd-teamres-host-name { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto; }
+.evd-teamres-host-meta { color: var(--text-secondary); white-space: nowrap; flex: none; }
+.evd-teamres-host-btn { margin-left: auto; flex: none; white-space: nowrap; min-height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--border); background: transparent; color: var(--text-primary); font-size: .8rem; }
+.evd-teamres-host-btn:disabled { opacity: .5; }
 /* 團隊預留自動釋出倒數：不到 1 小時或即將釋出改 warning */
 .evd-reg-release { color: var(--info); font-weight: 600; }
 .evd-reg-release.is-soon { color: var(--warning); }
