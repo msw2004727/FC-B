@@ -12,6 +12,7 @@ import { callFn } from '@/data/callables';
 import { eventStartMs } from './terminal';
 import type { AdjustTeamReservationRequest } from '@/data/contract/callables';
 import {
+  canReleaseOtherTeamReservation,
   createTeamReservationController,
   getHostReleasableTeams,
   HOST_RELEASE_ONLY_MSG,
@@ -105,5 +106,21 @@ describe('release', () => {
     const { controller } = fixture();
     const result = await controller.release('t1');
     expect(result).toEqual({ status: 'error', message: HOST_RELEASE_ONLY_MSG });
+  });
+});
+
+describe('canReleaseOtherTeamReservation（與後端一致：管理員、主辦、委託人）', () => {
+  const ev = { id: 'e1', creatorUid: 'u_host', ownerUid: 'u_owner', captainUid: 'u_cap', delegateUids: ['u_dele'] } as TeamReservationEvent;
+  it.each(['u_host', 'u_owner', 'u_cap', 'u_dele'])('%s 可以', (uid) => {
+    expect(canReleaseOtherTeamReservation(ev, { uid, role: 'user' })).toBe(true);
+  });
+  it.each(['admin', 'super_admin'])('%s 角色可以', (role) => {
+    expect(canReleaseOtherTeamReservation(ev, { uid: 'u_x', role })).toBe(true);
+  });
+  it('教練、一般人、未登入、無活動都不行', () => {
+    expect(canReleaseOtherTeamReservation(ev, { uid: 'u_x', role: 'coach' })).toBe(false);
+    expect(canReleaseOtherTeamReservation(ev, { uid: 'u_x', role: 'user' })).toBe(false);
+    expect(canReleaseOtherTeamReservation(ev, { uid: null, role: 'admin' })).toBe(false);
+    expect(canReleaseOtherTeamReservation(null, { uid: 'u_host', role: 'user' })).toBe(false);
   });
 });

@@ -46,6 +46,19 @@ const FAILED = '團隊名額調整失敗，請稍後重試';
 const BELOW_USED = '團隊名額不能低於已使用人數';
 const OVER_CAPACITY = '團隊名額超過目前活動可用名額';
 const PENDING = '團隊名額處理中，請稍候';
+/** 可釋出他隊名額的人：與後端 adjustTeamReservation 一致，只認管理員、活動主辦、委託人（顧問 §3.1302 條件 2）。 */
+export function canReleaseOtherTeamReservation(
+  event: EventDoc | null | undefined,
+  viewer: { uid: string | null; role?: string },
+): boolean {
+  if (!event || !viewer.uid) return false;
+  // 照後端 isEventOwnerForUid／isEventDelegateForUid 逐欄比對；不 import visibility（多個頁面測試 mock 該模組）。
+  const uid = viewer.uid.trim();
+  const owners = [event.creatorUid, event.ownerUid, event.captainUid].map(value => String(value || '').trim());
+  const delegates = Array.isArray(event.delegateUids) ? event.delegateUids.map(value => String(value || '').trim()) : [];
+  return viewer.role === 'admin' || viewer.role === 'super_admin' || owners.includes(uid) || delegates.includes(uid);
+}
+
 export const HOST_RELEASE_ONLY_MSG = '只能減少其他俱樂部的團隊名額';
 
 /** 與 A／既有 Functions 相同；單有 legacy 課程 ID 不視為課程管理。 */
