@@ -17,7 +17,8 @@
     "coach": "โค้ช"
   },
   "roster": {
-    "member": "สมาชิก"
+    "member": "สมาชิก",
+    "setJersey": "ตั้งเบอร์เสื้อ"
   },
   "actionError": "ดำเนินการไม่สำเร็จ โปรดลองอีกครั้ง",
   "userCreate": {

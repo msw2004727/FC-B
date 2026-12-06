@@ -17,7 +17,8 @@
     "coach": "Huấn luyện viên"
   },
   "roster": {
-    "member": "Thành viên"
+    "member": "Thành viên",
+    "setJersey": "Đặt số áo"
   },
   "actionError": "Thao tác thất bại. Vui lòng thử lại.",
   "userCreate": {

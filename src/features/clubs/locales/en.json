@@ -17,7 +17,8 @@
     "coach": "Coach"
   },
   "roster": {
-    "member": "Member"
+    "member": "Member",
+    "setJersey": "Set No."
   },
   "actionError": "The action failed. Please retry.",
   "userCreate": {

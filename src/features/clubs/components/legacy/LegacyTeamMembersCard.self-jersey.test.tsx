@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, waitFor, within } from '@testing-library/preact';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CallableError } from '@/data/callables';
+import { setLocale } from '@/i18n/i18n';
 import type { ClubViewer, TeamDoc, TeamRosterRow } from '../../data/types';
 import { LegacyTeamMembersCard } from './LegacyTeamMembersCard';
 import { saveMemberMatchData, saveMyTeamMatchData } from './member-management-actions';
@@ -96,10 +97,15 @@ function errorText(): string | null {
 }
 
 function openSelf(container: Element): void {
-  fireEvent.click(within(rowEl(container, 'me')).getByRole('button', { name: '編輯賽事資料' }));
+  fireEvent.click(within(rowEl(container, 'me')).getByRole('button', { name: '設定背號' }));
 }
 
 describe('一般成員自改背號（站長 12-06）', () => {
+  // 「設定背號」鈕文字讀俱樂部字典。
+  beforeAll(async () => {
+    await setLocale('zh-TW');
+  });
+
   beforeEach(() => {
     vi.resetAllMocks();
     vi.mocked(saveMyTeamMatchData).mockResolvedValue({ ok: true });
@@ -110,9 +116,20 @@ describe('一般成員自改背號（站長 12-06）', () => {
     cleanup();
   });
 
-  it('非編輯模式只有本人那一列有編輯賽事資料圖示', () => {
+  it('非編輯模式只有本人那一列有「設定背號」鈕（圖示＋文字，與名字同一列）', async () => {
     const { container } = renderCard();
-    expect(within(rowEl(container, 'me')).getByRole('button', { name: '編輯賽事資料' })).toBeTruthy();
+    const btn = await waitFor(() => within(rowEl(container, 'me')).getByRole('button', { name: '設定背號' }));
+    // 站長 12-06：鈕上有可見文字（不是只有圖示），名稱就是可見文字。
+    expect(btn.querySelector('.td-mc-self-btn-text')?.textContent).toBe('設定背號');
+    expect(btn.querySelector('svg')).not.toBeNull();
+    expect(btn.classList.contains('td-mc-self-btn')).toBe(true);
+    expect(btn.classList.contains('td-member-match-edit-btn')).toBe(true);
+    // 鈕與名字同在 td-mc-top 一列，名字在前讓位（長暱稱省略），鈕在後。
+    const top = rowEl(container, 'me').querySelector('.td-mc-top.has-self-action');
+    expect(top).not.toBeNull();
+    expect(top?.firstElementChild?.classList.contains('td-mc-name')).toBe(true);
+    expect(top?.lastElementChild?.classList.contains('td-member-self-actions')).toBe(true);
+    expect(rowEl(container, 'other').querySelector('.td-mc-top.has-self-action')).toBeNull();
     for (const uid of ['manager', 'other', 'third']) {
       expect(rowEl(container, uid).querySelector('.td-member-action-cell')).toBeNull();
     }

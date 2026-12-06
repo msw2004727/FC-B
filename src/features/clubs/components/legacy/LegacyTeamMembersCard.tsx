@@ -829,22 +829,41 @@ export function LegacyTeamMembersCard({
         data-member-key={rowKey}
         data-member-section={getMemberRoleSectionKey(row)}
       >
-        <span class="td-mc-main">
-          {uid ? (
-            <span class={`td-mc-name${row.isMissingName ? ' missing-name' : ''}`}>
-              <UserTag
-                uid={uid}
-                name={displayName}
-                role={userRole}
-                nameClass="td-member-name-text"
-                onOpenProfile={onOpenProfile}
-              />
-            </span>
-          ) : (
-            <span class={`td-mc-name td-mc-name-static${row.isMissingName ? ' missing-name' : ''}`}>
-              {displayName}
-            </span>
-          )}
+        <div class="td-mc-main">
+          {/* 站長 12-06：自己那張的「設定背號」鈕與名字同一列，鈕不縮；名字讓位，長暱稱用「…」省略。 */}
+          <span class={`td-mc-top${showSelfMatch ? ' has-self-action' : ''}`}>
+            {uid ? (
+              <span class={`td-mc-name${row.isMissingName ? ' missing-name' : ''}`}>
+                <UserTag
+                  uid={uid}
+                  name={displayName}
+                  role={userRole}
+                  nameClass="td-member-name-text"
+                  onOpenProfile={onOpenProfile}
+                />
+              </span>
+            ) : (
+              <span class={`td-mc-name td-mc-name-static${row.isMissingName ? ' missing-name' : ''}`}>
+                {displayName}
+              </span>
+            )}
+            {showSelfMatch && (
+              <span class="td-member-action-cell td-mm-actions td-member-self-actions">
+                <button
+                  class="td-member-row-edit-btn td-mc-self-btn td-member-match-edit-btn"
+                  type="button"
+                  disabled={busy}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    openSelfMatch(row);
+                  }}
+                >
+                  {renderMatchSvgIcon()}
+                  <span class="td-mc-self-btn-text">{t('clubs.roster.setJersey')}</span>
+                </button>
+              </span>
+            )}
+          </span>
           <span class="td-mc-pos">
             {jersey && <span class="td-mm-sr-only">{`背號 ${jersey}`}</span>}
             {lineItems.map((item, idx) => (
@@ -869,7 +888,7 @@ export function LegacyTeamMembersCard({
           ) : (
             <span class="td-mc-wm is-shirt" aria-hidden="true">{renderShirtSvgIcon()}</span>
           )}
-        </span>
+        </div>
         {showActions && (
           <div class="td-member-action-cell td-mm-actions td-member-manage-actions">
             {showTag && st && (
@@ -939,24 +958,6 @@ export function LegacyTeamMembersCard({
             )}
             {showUp && up && renderRoleAction(row, up)}
             {showDown && down && renderRoleAction(row, down)}
-          </div>
-        )}
-        {showSelfMatch && (
-          <div class="td-member-action-cell td-mm-actions td-member-self-actions">
-            <button
-              class="td-member-row-edit-btn td-mm-icon-btn td-member-match-edit-btn"
-              type="button"
-              title="編輯賽事資料"
-              aria-label="編輯賽事資料"
-              disabled={busy}
-              onClick={(event) => {
-                event.stopPropagation();
-                openSelfMatch(row);
-              }}
-            >
-              {renderMatchSvgIcon()}
-              <span class="td-mm-sr-only">編輯賽事資料</span>
-            </button>
           </div>
         )}
       </div>

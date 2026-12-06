@@ -17,7 +17,8 @@
     "coach": "教练"
   },
   "roster": {
-    "member": "成员"
+    "member": "成员",
+    "setJersey": "设置号码"
   },
   "actionError": "操作失败，请重试。",
   "userCreate": {

@@ -17,7 +17,8 @@
     "coach": "コーチ"
   },
   "roster": {
-    "member": "メンバー"
+    "member": "メンバー",
+    "setJersey": "背番号を設定"
   },
   "actionError": "操作に失敗しました。再試行してください。",
   "userCreate": {

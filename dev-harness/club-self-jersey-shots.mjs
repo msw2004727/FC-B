@@ -62,7 +62,7 @@ async function measure(page) {
 }
 
 async function openSelf(page) {
-  await page.locator('.td-mc-card', { hasText: '林小明' }).getByRole('button', { name: '編輯賽事資料' }).click();
+  await page.locator('.td-mc-card', { hasText: '林小明' }).getByRole('button', { name: '設定背號' }).click();
   await page.waitForSelector('#td-member-match-jersey');
 }
 

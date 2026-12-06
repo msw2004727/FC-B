@@ -17,7 +17,8 @@
     "coach": "教練"
   },
   "roster": {
-    "member": "成員"
+    "member": "成員",
+    "setJersey": "設定背號"
   },
   "actionError": "操作失敗，請重試。",
   "userCreate": {

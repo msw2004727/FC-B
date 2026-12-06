@@ -116,8 +116,6 @@
   max-width: none;
   margin: 0;
 }
-.td-member-cards:not(.is-editing) .td-mc-card .td-member-self-actions { position: absolute; top: 7px; right: 7px; }
-.td-member-cards:not(.is-editing) .td-mc-card.is-self .td-mc-name { max-width: calc(100% - 32px); }
 .td-member-cards.is-editing .td-mc-card .td-member-manage-actions { margin-top: 2px; }
 .td-member-cards .td-mc-card .td-mm-icon-btn {
   width: 28px;
@@ -131,6 +129,32 @@
   box-shadow: none;
 }
 .td-member-cards .td-mc-card .td-mm-icon-btn svg { width: 16px; height: 16px; }
-.td-member-cards .td-mc-card .td-member-self-actions .td-mm-icon-btn { color: var(--td-mm-accent-ink); background: var(--td-mm-accent-bg); }
+
+/* 站長 12-06：自己那張的「設定背號」鈕（圖示＋文字）與名字同一列；鈕不縮不換行，名字讓位、長暱稱用「…」。 */
+.td-mc-top { display: flex; align-items: center; gap: 4px; width: 100%; min-width: 0; }
+.td-mc-top .td-mc-name { flex: 0 1 auto; }
+.td-mc-top.has-self-action .td-mc-name { margin-bottom: 0; }
+.td-member-cards .td-mc-card .td-member-self-actions { flex: 0 0 auto; margin-left: auto; }
+.td-member-cards .td-mc-card .td-mc-self-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  width: auto;
+  min-width: 0;
+  height: 26px;
+  min-height: 26px;
+  padding: 0 7px 0 5px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--td-mm-accent-bg);
+  color: var(--td-mm-accent-ink);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  box-shadow: none;
+  cursor: pointer;
+}
+.td-member-cards .td-mc-card .td-mc-self-btn svg { flex: 0 0 auto; width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 
 .td-member-cards .td-member-empty { padding: 14px 16px 10px; color: var(--td-mm-ink-3); font-size: 13px; }
