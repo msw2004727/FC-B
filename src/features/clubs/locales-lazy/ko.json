@@ -2,7 +2,6 @@
   "subgroups": {
     "filterLabel": "그룹별 필터",
     "filterAll": "전체 그룹",
-    "filterOption": "{name} ({count})",
     "editBtn": "소그룹 편집",
     "manageTitle": "소그룹 관리",
     "close": "닫기",

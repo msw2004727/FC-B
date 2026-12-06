@@ -67,10 +67,16 @@ function card(container: Element, uid: string): HTMLElement {
   return el;
 }
 
-// 選下拉：直接設值並送原生 change（這個元件裡 testing-library 的 fireEvent.change 不會觸發 Preact 的 onChange）。
-function pick(select: HTMLSelectElement, value: string): void {
-  select.value = value;
-  select.dispatchEvent(new Event('change', { bubbles: true }));
+// 小組篩選是自訂選單：點觸發鈕展開，再點選項。
+async function openFilter(): Promise<HTMLElement> {
+  const trigger = await screen.findByRole('button', { name: /^依小組篩選/ });
+  fireEvent.click(trigger);
+  return screen.getByRole('menu', { name: '依小組篩選' });
+}
+
+async function pick(name: RegExp): Promise<void> {
+  const menu = await openFilter();
+  fireEvent.click(within(menu).getByRole('menuitemradio', { name }));
 }
 
 const zoomOpen = () => document.body.querySelector('.mz-card') !== null;
@@ -110,6 +116,8 @@ describe('成員卡放大', () => {
     const tone = Array.from(card(container, 'lead').classList).find((c) => c.startsWith('tone-'));
     expect(tone && panel.classList.contains(tone)).toBe(true);
     expect(document.body.querySelector('.ui-modal__title')?.textContent).toBe('張領隊');
+    // 第六輪：置中彈窗（樣式掛在 mz-modal，不是底部面板）。
+    expect(document.body.querySelector('dialog.ui-modal.mz-modal.ui-modal--modal')).not.toBeNull();
   });
 
   it('點名字膠囊開名片、不開放大卡', async () => {
@@ -149,34 +157,58 @@ describe('成員頁小組下拉篩選', () => {
     expect(container.querySelector('.td-mc-filter')).toBeNull();
   });
 
-  it('選項為全部小組與各組（人數只算還在俱樂部的人）', async () => {
-    renderCard();
-    const select = await screen.findByLabelText<HTMLSelectElement>('依小組篩選');
-    expect(Array.from(select.options).map((o) => o.label)).toEqual(['全部小組', 'A 隊（2）', 'B 隊（2）']);
-    expect(select.value).toBe('all');
+  it('觸發鈕顯示目前小組與人數；選單列出全部小組與各組（人數只算還在俱樂部的人），目前選中有勾', async () => {
+    const { container } = renderCard();
+    const trigger = await screen.findByRole('button', { name: /^依小組篩選/ });
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(container.querySelector('.td-gf-name')?.textContent).toBe('全部小組');
+    expect(container.querySelector('.td-gf-count')?.textContent).toBe('5');
+    const menu = await openFilter();
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    const items = within(menu).getAllByRole('menuitemradio');
+    expect(items.map((el) => [el.querySelector('.td-gf-opt-name')?.textContent, el.querySelector('.td-gf-opt-count')?.textContent])).toEqual([
+      ['全部小組', '5'],
+      ['A 隊', '2'],
+      ['B 隊', '2'],
+    ]);
+    expect(items.map((el) => el.getAttribute('aria-checked'))).toEqual(['true', 'false', 'false']);
   });
 
-  it('選了小組只剩該組成員、空的身分段隱藏、人數顯示 篩選數 / 總數', async () => {
+  it('選了小組只剩該組成員、空的身分段隱藏、人數顯示 篩選數／總數，選單收起', async () => {
     const { container } = renderCard();
-    const select = await screen.findByLabelText<HTMLSelectElement>('依小組篩選');
-    pick(select, 'sg01');
+    await pick(/^A 隊/);
     await waitFor(() => expect(container.querySelectorAll('.td-mc-card').length).toBe(2));
+    expect(container.querySelector('.td-gf-menu')).toBeNull();
     expect(Array.from(container.querySelectorAll('.td-mc-card')).map((el) => el.getAttribute('data-member-key'))).toEqual([
       'uid:coach',
       'uid:u1',
     ]);
     expect(Array.from(container.querySelectorAll('.td-mc-sec')).map((el) => el.className)).toEqual(['td-mc-sec is-coach', 'td-mc-sec is-member']);
     expect(container.querySelector('.td-member-total')?.textContent).toBe('2／5');
-    pick(select, 'all');
+    expect(container.querySelector('.td-gf-name')?.textContent).toBe('A 隊');
+    await pick(/^全部小組/);
     await waitFor(() => expect(container.querySelectorAll('.td-mc-card').length).toBe(5));
     expect(container.querySelector('.td-member-total')?.textContent).toBe('5 位成員');
   });
 
+  it('Esc 收起選單；點選單外面收起且這一下不開成員卡', async () => {
+    const { container } = renderCard();
+    await openFilter();
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    await waitFor(() => expect(container.querySelector('.td-gf-menu')).toBeNull());
+    await openFilter();
+    const outside = card(container, 'u2').querySelector<HTMLElement>('.td-mc-open')!;
+    fireEvent.pointerDown(outside);
+    fireEvent.click(outside);
+    await waitFor(() => expect(container.querySelector('.td-gf-menu')).toBeNull());
+    expect(zoomOpen()).toBe(false);
+  });
+
   it('成員管理模式也能篩選', async () => {
     const { container } = renderCard();
-    const select = await screen.findByLabelText<HTMLSelectElement>('依小組篩選');
+    await screen.findByRole('button', { name: /^依小組篩選/ });
     fireEvent.click(screen.getByRole('button', { name: '成員管理' }));
-    pick(select, 'sg02');
+    await pick(/^B 隊/);
     await waitFor(() => expect(container.querySelectorAll('.td-mc-card').length).toBe(2));
     expect(container.querySelector('.td-member-cards.is-editing')).not.toBeNull();
   });

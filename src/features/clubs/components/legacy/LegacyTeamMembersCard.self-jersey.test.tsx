@@ -116,7 +116,7 @@ describe('一般成員自改背號（站長 12-06）', () => {
     cleanup();
   });
 
-  it('非編輯模式只有本人那一列有「設定背號」鈕（圖示＋文字，在卡片左下）', async () => {
+  it('非編輯模式只有本人那一列有「設定背號」鈕（圖示＋文字，在卡片右上）', async () => {
     const { container } = renderCard();
     const btn = await waitFor(() => within(rowEl(container, 'me')).getByRole('button', { name: '設定背號' }));
     // 站長 12-06：鈕上有可見文字（不是只有圖示），名稱就是可見文字。
@@ -124,13 +124,12 @@ describe('一般成員自改背號（站長 12-06）', () => {
     expect(btn.querySelector('svg')).not.toBeNull();
     expect(btn.classList.contains('td-mc-self-btn')).toBe(true);
     expect(btn.classList.contains('td-member-match-edit-btn')).toBe(true);
-    // PM 審圖：鈕在卡片左下（備註那一列開頭），名字那一列只有名字膠囊（整列寬，超長才省略）。
-    const foot = rowEl(container, 'me').querySelector('.td-mc-note.has-self-action');
-    expect(foot).not.toBeNull();
-    expect(foot?.firstElementChild?.classList.contains('td-member-self-actions')).toBe(true);
-    expect(rowEl(container, 'me').querySelector('.td-mc-top .td-mc-self-btn')).toBeNull();
-    expect(rowEl(container, 'me').classList.contains('has-self-action')).toBe(true);
-    expect(rowEl(container, 'other').querySelector('.td-mc-note.has-self-action')).toBeNull();
+    // 第六輪：鈕在卡片右上（名字那一列的最後），名字膠囊在前、有整列剩下的寬度。
+    const top = rowEl(container, 'me').querySelector('.td-mc-top.has-self-action');
+    expect(top).not.toBeNull();
+    expect(top?.firstElementChild?.classList.contains('td-mc-name')).toBe(true);
+    expect(top?.lastElementChild?.classList.contains('td-member-self-actions')).toBe(true);
+    expect(rowEl(container, 'other').querySelector('.td-mc-top.has-self-action')).toBeNull();
     for (const uid of ['manager', 'other', 'third']) {
       expect(rowEl(container, uid).querySelector('.td-member-action-cell')).toBeNull();
     }

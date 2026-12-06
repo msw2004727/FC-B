@@ -2,7 +2,6 @@
   "subgroups": {
     "filterLabel": "グループで絞り込み",
     "filterAll": "すべてのグループ",
-    "filterOption": "{name}（{count}）",
     "editBtn": "グループ編集",
     "manageTitle": "グループ管理",
     "close": "閉じる",

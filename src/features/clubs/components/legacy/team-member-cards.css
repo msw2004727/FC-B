@@ -1,9 +1,9 @@
 /*
  * 成員頁籤卡片（站長 2026-12-06 第五輪定案，取代 11-02 的精簡清單列）：
  * - 依角色分成經理／領隊／教練／成員四段，段名旁色點對應名字膠囊底色。
- * - 每人一張短卡，卡底用身分色；一排幾張依寬度自動排（最小 140px，360 寬兩張、頁面最大 680 寬三張），每張同高。
+ * - 每人一張卡，卡底用身分色。第六輪（12-06）改成一行一張橫卡（取代每排自動並排 2～3 張），每張同高。
  * - 背號是右下角的淡色大數字浮水印（完整在卡內、文字下層）；沒有背號放淡球衣。
- * - 自己那張的改背號鈕在右上角；成員管理模式的操作鈕在卡片底部一排，數字移到操作鈕上方。
+ * - 自己那張的「設定背號」鈕在右上角；成員管理模式的操作鈕在卡片底部一排，數字在操作鈕上方。
  * 只用 team.css 既有的 --td-mm-* 變數，深淺色沿用同一組。路徑含 /legacy/，打包時限定在 .legacy-ui 內。
  */
 
@@ -31,7 +31,7 @@
 .td-mc-dot.is-coach { background: var(--td-mc-role-coach); }
 .td-mc-dot.is-member { background: var(--td-mc-role-member); }
 
-.td-mc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+.td-mc-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 
 .td-mc-card {
   --td-mc-bg: var(--td-mm-row-bg);
@@ -43,7 +43,7 @@
   flex-direction: column;
   gap: 6px;
   min-width: 0;
-  padding: 10px 10px 9px;
+  padding: 10px 12px;
   overflow: hidden;
   border: 1px solid var(--td-mc-line);
   border-radius: 16px;
@@ -60,14 +60,15 @@
 [data-theme="dark"] .td-mc-card.tone-coach { --td-mc-bg: #262013; --td-mc-line: rgba(245, 158, 11, .3); --td-mc-wm: #fbbf24; }
 .td-mc-card.is-self { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--td-mm-accent-ink) 60%, transparent); }
 
-/* 背號浮水印：內容區右下角、完整在卡內、文字下層。 */
+/* 背號浮水印：內容區右下角、完整在卡內、文字下層。第六輪放大（46px → 60px），往下伸進卡片內距，
+ * 頂端仍低於右上角的「設定背號」鈕。 */
 .td-mc-wm {
   position: absolute;
   z-index: -1;
   right: -2px;
-  bottom: -3px;
+  bottom: -8px;
   color: var(--td-mc-wm);
-  font-size: 46px;
+  font-size: 60px;
   font-weight: 900;
   line-height: .78;
   letter-spacing: -.05em;
@@ -77,12 +78,12 @@
   user-select: none;
 }
 [data-theme="dark"] .td-mc-wm { opacity: .34; }
-.td-mc-wm.is-shirt { right: -3px; font-size: 38px; opacity: .15; }
+.td-mc-wm.is-shirt { right: -3px; bottom: -6px; font-size: 48px; opacity: .15; }
 [data-theme="dark"] .td-mc-wm.is-shirt { opacity: .24; }
 .td-mc-wm.is-shirt svg { display: block; width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 
 /* 內容區撐滿操作鈕以上的高度；背號浮水印以它定位，所以管理模式操作鈕換兩排也不會蓋到數字。 */
-.td-mc-main { position: relative; display: flex; flex: 1 1 auto; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; }
+.td-mc-main { position: relative; display: flex; flex: 1 1 auto; flex-direction: column; align-items: stretch; gap: 4px; min-width: 0; }
 
 /* 名字膠囊：底色規則不動（R-UI-021），只讓長名字在卡內省略。 */
 .td-mc-name { display: inline-flex; max-width: 100%; min-width: 0; margin-bottom: 1px; }
@@ -93,12 +94,18 @@
 .td-mc-name.missing-name .user-capsule,
 .td-mc-name-static.missing-name { opacity: .72; }
 
+/* 第二列：位置與統計在前、小組接在後（同一列，各自「…」）；第三列備註。右側讓出浮水印的位置，文字不壓到大數字。 */
+.td-mc-meta { display: flex; gap: 10px; min-width: 0; height: 17px; padding-right: 64px; }
 .td-mc-pos,
 .td-mc-grp,
-.td-mc-note { display: block; max-width: 100%; min-height: 16px; padding-left: 2px; overflow: hidden; font-size: 12px; line-height: 16px; white-space: nowrap; text-overflow: ellipsis; }
+.td-mc-note { display: block; max-width: 100%; min-height: 16px; padding-left: 2px; overflow: hidden; font-size: 12.5px; line-height: 17px; white-space: nowrap; text-overflow: ellipsis; }
+.td-mc-pos { flex: 0 0 auto; max-width: 62%; min-width: 0; }
+.td-mc-pos.is-empty { display: none; }
+.td-mc-grp { flex: 0 1 auto; min-width: 0; }
+.td-mc-note { height: 17px; padding-right: 64px; }
 .td-mc-pos { color: var(--td-mm-ink-2); font-weight: 600; }
 .td-mc-pos-item + .td-mc-pos-item::before { content: "・"; }
-.td-mc-pos .td-mc-pos-name { color: var(--td-mm-ink); font-size: 12.5px; font-weight: 700; }
+.td-mc-pos .td-mc-pos-name { color: var(--td-mm-ink); font-size: 13px; font-weight: 700; }
 .td-mc-grp { color: var(--td-mm-accent-ink); font-weight: 700; }
 .td-mc-grp-item + .td-mc-grp-item::before { content: "・"; }
 .td-mc-note { color: var(--td-mm-ink-3); font-weight: 500; }
@@ -130,24 +137,19 @@
 }
 .td-member-cards .td-mc-card .td-mm-icon-btn svg { width: 16px; height: 16px; }
 
-/* 站長 12-06（PM 審圖取代「與名字同一列」：名字被擠到剩一字）：自己那張的「設定背號」鈕放左下、備註那一列開頭，
- * 名字膠囊保留整列寬。鈕 22px 比文字列高 6px，這張卡各列間距由 3px 收成 1px 抵掉，卡高與其他卡相同。 */
-.td-mc-top { display: flex; align-items: center; width: 100%; min-width: 0; }
+/* 第一列：名字膠囊在左、自己那張的「設定背號」鈕在右上（第六輪，取代上一版放左下）；橫卡夠寬，名字超長才「…」。 */
+.td-mc-top { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; height: 26px; }
 .td-mc-top .td-mc-name { flex: 0 1 auto; }
-.td-mc-card.has-self-action .td-mc-main { gap: 1px; }
-.td-mc-note.has-self-action { display: flex; align-items: center; gap: 5px; height: 22px; min-height: 22px; line-height: 22px; padding-left: 0; }
-.td-mc-note-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.td-mc-note-text > svg { width: 12px; height: 12px; margin-right: 3px; vertical-align: -2px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
-.td-member-cards .td-mc-card .td-member-self-actions { flex: 0 0 auto; }
+.td-member-cards .td-mc-card .td-member-self-actions { flex: 0 0 auto; margin-left: auto; }
 .td-member-cards .td-mc-card .td-mc-self-btn {
   display: inline-flex;
   align-items: center;
   gap: 2px;
   width: auto;
   min-width: 0;
-  height: 22px;
-  min-height: 22px;
-  padding: 0 7px 0 5px;
+  height: 26px;
+  min-height: 26px;
+  padding: 0 9px 0 7px;
   border: 0;
   border-radius: 9px;
   background: var(--td-mm-accent-bg);
@@ -185,9 +187,84 @@
 .td-member-cards:not(.is-editing) .td-mc-main .user-capsule,
 .td-member-cards:not(.is-editing) .td-mc-main .td-mc-self-btn { pointer-events: auto; }
 
-/* 小組篩選（站長 12-06）：標頭下方一列原生下拉（沿用 ui Select），標籤只給報讀。 */
+/* 小組篩選（站長 12-06 第六輪，取代原生下拉）：膠囊觸發鈕＋卡片風格選單；選項附人數、目前選中有勾。 */
 .td-mc-filter { padding: 10px 15px 0; }
-.td-mc-filter .ui-select { display: block; margin: 0; }
-.td-mc-filter .ui-select > label { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
-.td-mc-filter select { width: 100%; max-width: 260px; min-height: 36px; }
+.td-gf { position: relative; display: inline-block; max-width: 100%; }
+.td-gf-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  height: 34px;
+  margin: 0;
+  padding: 0 10px 0 11px;
+  border: 1px solid var(--td-mm-line);
+  border-radius: 999px;
+  background: var(--td-mm-surface);
+  color: var(--td-mm-ink);
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.td-gf-trigger:active { background: var(--td-mm-hover); }
+.td-gf-trigger:focus-visible { outline: 2px solid var(--td-mm-accent-ink); outline-offset: 2px; }
+.td-gf.is-open .td-gf-trigger { border-color: color-mix(in srgb, var(--td-mm-accent-ink) 55%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--td-mm-accent-ink) 14%, transparent); }
+.td-gf-icon { flex: 0 0 auto; width: 15px; height: 15px; fill: none; stroke: var(--td-mm-accent-ink); stroke-width: 1.9; stroke-linejoin: round; }
+.td-gf-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.td-gf-count { flex: 0 0 auto; min-width: 20px; padding: 3px 6px; border-radius: 999px; background: var(--td-mm-chip); color: var(--td-mm-ink-2); font-size: 11.5px; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
+.td-gf-chev { flex: 0 0 auto; width: 15px; height: 15px; fill: none; stroke: var(--td-mm-ink-3); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform .15s ease; }
+.td-gf.is-open .td-gf-chev { transform: rotate(180deg); }
+.td-gf-menu {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 6px);
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: max-content;
+  min-width: 220px;
+  max-width: calc(100vw - 30px);
+  max-height: min(320px, 60vh);
+  padding: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--td-mm-line);
+  border-radius: 14px;
+  background: var(--td-mm-surface);
+  box-shadow: 0 12px 32px rgba(15, 23, 42, .16), 0 2px 6px rgba(15, 23, 42, .08);
+  animation: td-gf-in .14s ease-out;
+}
+[data-theme="dark"] .td-gf-menu { box-shadow: 0 12px 32px rgba(0, 0, 0, .5), 0 2px 6px rgba(0, 0, 0, .35); }
+@keyframes td-gf-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .td-gf-menu { animation: none; } .td-gf-chev { transition: none; } }
+.td-gf-opt {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 40px;
+  margin: 0;
+  padding: 0 10px 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--td-mm-ink);
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.td-gf-opt:active,
+.td-gf-opt:focus-visible { background: var(--td-mm-hover); outline: none; }
+.td-gf-opt.is-selected { background: var(--td-mm-accent-bg); color: var(--td-mm-accent-ink); font-weight: 700; }
+.td-gf-opt-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.td-gf-opt-count { flex: 0 0 auto; color: var(--td-mm-ink-3); font-size: 12.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.td-gf-opt.is-selected .td-gf-opt-count { color: inherit; }
+.td-gf-check { flex: 0 0 auto; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; visibility: hidden; }
+.td-gf-opt.is-selected .td-gf-check { visibility: visible; }
 .td-member-cards .td-member-total .td-mc-total-of { color: var(--td-mm-ink-3); font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }

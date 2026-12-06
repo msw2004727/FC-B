@@ -1,5 +1,20 @@
 /* 放大成員卡（站長 2026-12-06）。Modal 掛在 body、不在 .legacy-ui 裡，所以這份不能放 legacy/ 目錄，
  * 也讀不到成員面板的 --td-mm-* 變數；顏色照 team.css 成員面板與 team-member-cards.css 卡片同一組值另外定義。 */
+
+/* 第六輪（12-06）：改成畫面正中間的置中彈窗（取代底部滑上面板）；遮罩、× 與返回鍵關閉沿用 ui Modal。 */
+.ui-modal.mz-modal[open] { align-items: center; padding: 16px 0; }
+.ui-modal.mz-modal .ui-modal__panel {
+  width: min(92vw, 420px);
+  max-width: min(92vw, 420px);
+  max-height: calc(100vh - 48px);
+  max-height: calc(100dvh - 48px);
+  border-radius: 20px;
+  animation: mz-pop .18s cubic-bezier(.2, .8, .2, 1);
+}
+.ui-modal.mz-modal .ui-modal__header { padding: .85rem 1rem .85rem 1.15rem; border-bottom: 0; }
+.ui-modal.mz-modal .ui-modal__body { padding: 0 14px 14px; }
+@keyframes mz-pop { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .ui-modal.mz-modal .ui-modal__panel { animation: none; } }
 .mz-card {
   --mz-ink: #0f172a;
   --mz-ink-2: #475569;

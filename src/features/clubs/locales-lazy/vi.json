@@ -2,7 +2,6 @@
   "subgroups": {
     "filterLabel": "Lọc theo nhóm",
     "filterAll": "Tất cả nhóm",
-    "filterOption": "{name} ({count})",
     "editBtn": "Sửa nhóm",
     "manageTitle": "Quản lý nhóm",
     "close": "Đóng",
