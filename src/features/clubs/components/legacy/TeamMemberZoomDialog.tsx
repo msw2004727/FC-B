@@ -12,7 +12,8 @@ export interface TeamMemberZoomView {
   sectionLabel: string;
   jersey: string;
   lineItems: readonly { text: string; className: string }[];
-  groups: readonly string[];
+  /** 用小組 id 當 key：同名小組不會撞 key。 */
+  groups: readonly { id: string; name: string }[];
   notes: readonly { label: string; text: string }[];
 }
 
@@ -48,7 +49,7 @@ export function TeamMemberZoomDialog({ view, onClose }: TeamMemberZoomDialogProp
         )}
         {view.groups.length > 0 && (
           <div class="mz-groups">
-            {view.groups.map((name) => <span key={name} class="mz-group">{name}</span>)}
+            {view.groups.map((g) => <span key={g.id} class="mz-group">{g.name}</span>)}
           </div>
         )}
         {view.notes.length > 0 && (

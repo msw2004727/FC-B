@@ -1,4 +1,6 @@
 // 站長 12-06：成員卡放大（點卡片看完整內容）與成員頁小組下拉篩選。
+// 載入 preact/debug 才會對重複 key 發出警告（同名小組測試要靠它）。
+import 'preact/debug';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setLocale } from '@/i18n/i18n';
@@ -118,6 +120,41 @@ describe('成員卡放大', () => {
     expect(document.body.querySelector('.ui-modal__title')?.textContent).toBe('張領隊');
     // 第六輪：置中彈窗（樣式掛在 mz-modal，不是底部面板）。
     expect(document.body.querySelector('dialog.ui-modal.mz-modal.ui-modal--modal')).not.toBeNull();
+  });
+
+  it('兩個同名小組：卡片、放大卡、篩選選單都顯示兩個且沒有重複 key 警告', async () => {
+    vi.mocked(loadTeamSubgroups).mockResolvedValue({
+      groups: [
+        { id: 'sg01', gen: 1, name: '同名組', memberUids: ['lead', 'u1'] },
+        { id: 'sg02', gen: 2, name: '同名組', memberUids: ['lead'] },
+      ],
+      takenIds: ['sg01', 'sg02'],
+    });
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const { container } = renderCard();
+      await waitFor(() => expect(card(container, 'lead').querySelectorAll('.td-mc-grp-item').length).toBe(2));
+      fireEvent.click(within(card(container, 'lead')).getByRole('button', { name: '查看 張領隊 的成員卡' }));
+      const panel = await waitFor(() => {
+        const el = document.body.querySelector<HTMLElement>('.mz-card');
+        if (!el) throw new Error('no zoom');
+        return el;
+      });
+      expect(Array.from(panel.querySelectorAll('.mz-group')).map((el) => el.textContent)).toEqual(['同名組', '同名組']);
+      fireEvent.keyDown(document.body, { key: 'Escape' });
+      const menu = await openFilter();
+      expect(within(menu).getAllByRole('menuitemradio').map((el) => el.querySelector('.td-gf-opt-name')?.textContent)).toEqual([
+        '全部小組',
+        '同名組',
+        '同名組',
+      ]);
+      const keyWarn = [...err.mock.calls, ...warn.mock.calls].map((c) => String(c[0])).filter((m) => /key/i.test(m));
+      expect(keyWarn).toEqual([]);
+    } finally {
+      err.mockRestore();
+      warn.mockRestore();
+    }
   });
 
   it('點名字膠囊開名片、不開放大卡', async () => {

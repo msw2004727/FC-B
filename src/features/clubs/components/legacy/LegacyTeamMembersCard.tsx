@@ -837,7 +837,7 @@ export function LegacyTeamMembersCard({
       sectionLabel: t(SECTION_LABEL_KEY[sectionKey]),
       jersey: view.jersey,
       lineItems: view.lineItems,
-      groups: view.rowGroups.map((g) => g.name),
+      groups: view.rowGroups.map((g) => ({ id: g.id, name: g.name })),
       notes: view.meta.noteItems,
     };
   })();

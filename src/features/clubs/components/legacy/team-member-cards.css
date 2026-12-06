@@ -188,8 +188,9 @@
 .td-member-cards:not(.is-editing) .td-mc-main .td-mc-self-btn { pointer-events: auto; }
 
 /* 小組篩選（站長 12-06 第六輪，取代原生下拉）：膠囊觸發鈕＋卡片風格選單；選項附人數、目前選中有勾。 */
-.td-mc-filter { padding: 10px 15px 0; }
-.td-gf { position: relative; display: inline-block; max-width: 100%; }
+/* 選單的定位基準放在整列（不是觸發鈕）：寬度上限照面板內寬算，窄螢幕時右緣不會伸出面板被外層裁掉（fix1，取代原本 100vw - 30px 的估算）。 */
+.td-mc-filter { position: relative; padding: 10px 15px 0; }
+.td-gf { display: inline-block; max-width: 100%; vertical-align: top; }
 .td-gf-trigger {
   display: inline-flex;
   align-items: center;
@@ -221,13 +222,13 @@
   position: absolute;
   z-index: 30;
   top: calc(100% + 6px);
-  left: 0;
+  left: 15px;
   display: flex;
   flex-direction: column;
   gap: 2px;
   width: max-content;
   min-width: 220px;
-  max-width: calc(100vw - 30px);
+  max-width: calc(100% - 30px);
   max-height: min(320px, 60vh);
   padding: 6px;
   overflow-y: auto;
