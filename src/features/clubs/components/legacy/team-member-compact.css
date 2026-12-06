@@ -109,3 +109,20 @@
     gap: 6px;
   }
 }
+
+/* 背號錯誤（格式、重號；站長 12-06）：背號欄下方紅字。對話框掛在 body 的 .legacy-ui 內，不受成員卡縮高 class 限定。 */
+.td-member-match-form .td-member-match-error {
+  color: var(--danger);
+  font-size: .74rem;
+  font-weight: 700;
+}
+
+.td-member-match-form input[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+/* 背號有錯時儲存停用要看得出來（送出中轉圈另有 aria-busy，不變淡）。 */
+#team-member-match-modal .app-confirm-ok:disabled:not([aria-busy='true']) {
+  opacity: .45;
+  cursor: not-allowed;
+}

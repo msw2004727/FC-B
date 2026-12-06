@@ -589,9 +589,12 @@ describe('LegacyTeamMembersCard', () => {
     expect(container.querySelector('.td-member-role-action-cell')).toBeNull();
   });
 
-  it('非編輯模式沒有 action cell', () => {
+  it('非編輯模式沒有管理 action cell；只有本人那一列有自改賽事資料鈕（站長 12-06）', () => {
     const { container } = renderManagement();
-    expect(container.querySelector('.td-member-action-cell')).toBeNull();
+    expect(container.querySelector('.td-member-manage-actions')).toBeNull();
+    const cells = container.querySelectorAll('.td-member-action-cell');
+    expect(cells).toHaveLength(1);
+    expect(rowElement(container, 'manager').querySelector('.td-member-self-actions')).not.toBeNull();
     expect(container.querySelector('.td-member-list-shell.is-editing')).toBeNull();
   });
 
@@ -963,7 +966,7 @@ describe('LegacyTeamMembersCard', () => {
       />,
     );
     expect(container.querySelector('.td-member-list-shell.is-editing')).toBeNull();
-    expect(container.querySelector('.td-member-action-cell')).toBeNull();
+    expect(container.querySelector('.td-member-manage-actions')).toBeNull();
     expect(document.body.querySelector('textarea')).toBeNull();
   });
 

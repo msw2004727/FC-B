@@ -38,10 +38,19 @@ import {
   getKickErrorMessage,
   getRoleChangeLabels,
   getTeamRoleOfMember,
+  isJerseyTakenError,
   kickTeamMember,
   saveMemberActivityNote,
   saveMemberMatchData,
+  saveMyTeamMatchData,
 } from './member-management-actions';
+import {
+  findClubJerseyConflict,
+  isSelfJerseyInputValid,
+  JERSEY_FORMAT_ERROR,
+  jerseyTakenMessage,
+  normalizeClubJerseyKey,
+} from './club-jersey-check';
 import { TeamMemberMatchDialog, type TeamMemberMatchValue } from './TeamMemberMatchDialog';
 import { TeamMemberNoteDialog } from './TeamMemberNoteDialog';
 import './team-member-compact.css';
@@ -57,6 +66,7 @@ import {
   getMemberMatchData,
   getMemberRowKey,
   getMemberUserTagRole,
+  getTeamMemberDataKeys,
   getTeamMemberFilterOptions,
   readTeamMemberData,
   readTextValue,
@@ -77,6 +87,8 @@ export interface LegacyTeamMembersCardProps {
 type MemberDialog =
   | { kind: 'note'; row: TeamRosterRow; initialNote: string }
   | { kind: 'match'; row: TeamRosterRow; initial: TeamMemberMatchValue }
+  // 站長 12-06：一般成員在非編輯模式改自己的背號／位置（Callable updateMyTeamMatchData）。
+  | { kind: 'selfMatch'; row: TeamRosterRow; initial: TeamMemberMatchValue }
   | { kind: 'role'; row: TeamRosterRow; target: MemberRoleTarget };
 
 /** 俱樂部小組面板（與上面的成員對話框分開：小組管理不在編輯模式裡開）。 */
@@ -158,6 +170,8 @@ export function LegacyTeamMembersCard({
   const [busy, setBusy] = useState(false);
   // 剔除送出中的那一列：只讓該列垃圾桶轉圈（busy 與備註／賽事／升降共用，只負責停用）
   const [kickingUid, setKickingUid] = useState<string | null>(null);
+  // 本人儲存時伺服器回重號（JERSEY_TAKEN）：背號欄仍是送出的值時顯示紅字。
+  const [selfTaken, setSelfTaken] = useState<{ value: string; message: string } | null>(null);
   const alive = useRef(false);
   const actionLock = useRef(false);
   const contextVersion = useRef(0);
@@ -352,6 +366,68 @@ export function LegacyTeamMembersCard({
       // eslint-disable-next-line no-console
       console.error('[LegacyTeamMembersCard] match data update failed');
       if (isCurrent()) toast.show({ message: '更新失敗，請稍後再試', tone: 'error' });
+    } finally {
+      actionLock.current = false;
+      if (alive.current) setBusy(false);
+    }
+  };
+
+  /** 本人那一列（非編輯模式）：在隊、有 users 文件、uid 等於登入者。 */
+  const isSelfRow = (row: TeamRosterRow): boolean => {
+    const uid = String(row.uid ?? '').trim();
+    return uid !== '' && uid === viewer.uid && row.isMember && Boolean(row.user);
+  };
+
+  /** 背號重號檢查（背號有改才查）；排除被編輯者本人的所有 memberMatchData 鍵。 */
+  const jerseyConflictText = (row: TeamRosterRow, initialJersey: string, raw: string): string | null => {
+    const exclude = [...getTeamMemberDataKeys(row), String(row.uid ?? '')];
+    const taken = findClubJerseyConflict(team, raw, initialJersey, exclude);
+    return taken === null ? null : jerseyTakenMessage(taken);
+  };
+
+  const openSelfMatch = (row: TeamRosterRow): void => {
+    if (effectiveEditMode || !isSelfRow(row) || actionLock.current) return;
+    const current = getMemberMatchData(team, row);
+    setSelfTaken(null);
+    setDialog({
+      kind: 'selfMatch',
+      row,
+      initial: { jerseyNumber: current.jerseyNumber, position: current.position, notes: '' },
+    });
+  };
+
+  const saveSelfMatch = async (value: TeamMemberMatchValue): Promise<void> => {
+    if (!alive.current || actionLock.current || dialog?.kind !== 'selfMatch') return;
+    const { row } = dialog;
+    if (!isSelfRow(row)) return;
+    const version = contextVersion.current;
+    const isCurrent = (): boolean =>
+      alive.current
+      && contextVersion.current === version
+      && latestIdentity.current.uid === viewer.uid
+      && latestIdentity.current.teamId === teamId;
+
+    actionLock.current = true;
+    setBusy(true);
+    try {
+      const result = await saveMyTeamMatchData({ team, jerseyNumber: value.jerseyNumber, position: value.position });
+      if (!isCurrent()) return;
+      if (result.ok) {
+        setDialog(null);
+        toast.show({ message: '賽事數據已更新', tone: 'success' });
+        await refreshTeam();
+      } else {
+        toast.show({ message: '更新失敗，請稍後再試', tone: 'error' });
+      }
+    } catch (error: unknown) {
+      if (!isCurrent()) return;
+      if (isJerseyTakenError(error)) {
+        setSelfTaken({ value: value.jerseyNumber, message: jerseyTakenMessage(normalizeClubJerseyKey(value.jerseyNumber)) });
+      } else {
+        // eslint-disable-next-line no-console
+        console.error('[LegacyTeamMembersCard] self match data update failed');
+        toast.show({ message: '更新失敗，請稍後再試', tone: 'error' });
+      }
     } finally {
       actionLock.current = false;
       if (alive.current) setBusy(false);
@@ -794,6 +870,7 @@ export function LegacyTeamMembersCard({
                 const showTag = canTagSg && Boolean(st) && Boolean(groups?.length) && row.isMember && Boolean(uid);
                 const showActions = effectiveEditMode
                   && (showTag || canEditNote || canEditMatch || showRemove || showUp || showDown);
+                const showSelfMatch = !effectiveEditMode && isSelfRow(row);
                 const rowGroups = uid && groups ? groups.filter((g) => g.memberUids.includes(uid)) : [];
                 const meta = buildMemberIntegratedMeta(team, row, {
                   showCourseSection,
@@ -948,6 +1025,24 @@ export function LegacyTeamMembersCard({
                         {showDown && down && renderRoleAction(row, down)}
                       </div>
                     )}
+                    {showSelfMatch && (
+                      <div class="td-member-action-cell td-mm-actions td-member-self-actions">
+                        <button
+                          class="td-member-row-edit-btn td-mm-icon-btn td-member-match-edit-btn"
+                          type="button"
+                          title="編輯賽事資料"
+                          aria-label="編輯賽事資料"
+                          disabled={busy}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            openSelfMatch(row);
+                          }}
+                        >
+                          {renderMatchSvgIcon()}
+                          <span class="td-mm-sr-only">編輯賽事資料</span>
+                        </button>
+                      </div>
+                    )}
                   </div>
                 );
               })
@@ -973,7 +1068,23 @@ export function LegacyTeamMembersCard({
           memberName={getMemberDisplayName(dialog.row)}
           initial={dialog.initial}
           busy={busy}
+          checkJersey={(raw) => jerseyConflictText(dialog.row, dialog.initial.jerseyNumber, raw)}
           onSave={(value) => { void saveMatch(value); }}
+          onCancel={closeDialog}
+        />
+      )}
+      {!effectiveEditMode && dialog?.kind === 'selfMatch' && (
+        <TeamMemberMatchDialog
+          key={`self-match:${dialog.row.uid}`}
+          variant="self"
+          memberName={getMemberDisplayName(dialog.row)}
+          initial={dialog.initial}
+          busy={busy}
+          checkJersey={(raw) => (isSelfJerseyInputValid(raw)
+            ? jerseyConflictText(dialog.row, dialog.initial.jerseyNumber, raw)
+            : JERSEY_FORMAT_ERROR)}
+          takenError={selfTaken}
+          onSave={(value) => { void saveSelfMatch(value); }}
           onCancel={closeDialog}
         />
       )}

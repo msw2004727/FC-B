@@ -182,17 +182,22 @@ export function readScopedText(
   return scoped ? readTextValue(scoped, valueKeys) : '';
 }
 
+/** 成員在俱樂部 member*Data 對應表的鍵：row.uid、users.uid 欄位、users 文件代號（去 uid:／doc: 前綴）。 */
+export function getTeamMemberDataKeys(row: TeamRosterRow): string[] {
+  const user = isRecord(row.user) ? row.user : undefined;
+  return [row.uid, user?.uid, user?._docId]
+    .map((v) => String(v ?? '').trim())
+    .filter(Boolean)
+    .map((v) => v.replace(/^uid:/, '').replace(/^doc:/, ''));
+}
+
 /** A `_readTeamDetailMemberData`（僅以 UID 索引，遵守 R-ID-002）。 */
 export function readTeamMemberData(
   team: TeamDoc,
   row: TeamRosterRow,
   fieldNames: readonly string[],
 ): Record<string, unknown> {
-  const user = isRecord(row.user) ? row.user : undefined;
-  const memberKeys = [row.uid, user?.uid, user?._docId]
-    .map((v) => String(v ?? '').trim())
-    .filter(Boolean)
-    .map((v) => v.replace(/^uid:/, '').replace(/^doc:/, ''));
+  const memberKeys = getTeamMemberDataKeys(row);
 
   for (const fieldName of fieldNames) {
     const map = team[fieldName];

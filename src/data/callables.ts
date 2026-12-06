@@ -150,6 +150,8 @@ import type {
   UpdateCourseLinkedEventResponse,
   UpdateEduCourseSessionRequest,
   UpdateEduCourseSessionResponse,
+  UpdateMyTeamMatchDataRequest,
+  UpdateMyTeamMatchDataResponse,
   UpdatePrivateMessageSettingsRequest,
   UpdatePrivateMessageSettingsResponse,
   VerifyDataSyncPasswordRequest,
@@ -302,6 +304,7 @@ export interface CallableMap {
     req: UpdateEduCourseSessionRequest;
     res: UpdateEduCourseSessionResponse;
   };
+  updateMyTeamMatchData: { req: UpdateMyTeamMatchDataRequest; res: UpdateMyTeamMatchDataResponse };
   updatePrivateMessageSettings: {
     req: UpdatePrivateMessageSettingsRequest;
     res: UpdatePrivateMessageSettingsResponse;
