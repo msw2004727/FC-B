@@ -863,7 +863,7 @@ export function LegacyTeamMembersCard({
     return (
       <div
         key={rowKey || uid}
-        class={`td-mc-card tone-${userRole}${uid !== '' && uid === viewer.uid ? ' is-self' : ''}`}
+        class={`td-mc-card tone-${userRole}${uid !== '' && uid === viewer.uid ? ' is-self' : ''}${showSelfMatch ? ' has-self-action' : ''}`}
         data-member-key={rowKey}
         data-member-section={getMemberRoleSectionKey(row)}
       >
@@ -881,8 +881,7 @@ export function LegacyTeamMembersCard({
           ></button>
         )}
         <div class="td-mc-main">
-          {/* 站長 12-06：自己那張的「設定背號」鈕與名字同一列，鈕不縮；名字讓位，長暱稱用「…」省略。 */}
-          <span class={`td-mc-top${showSelfMatch ? ' has-self-action' : ''}`}>
+          <span class="td-mc-top">
             {uid ? (
               <span class={`td-mc-name${row.isMissingName ? ' missing-name' : ''}`}>
                 <UserTag
@@ -898,7 +897,20 @@ export function LegacyTeamMembersCard({
                 {displayName}
               </span>
             )}
-            {showSelfMatch && (
+          </span>
+          <span class="td-mc-pos">
+            {jersey && <span class="td-mm-sr-only">{`背號 ${jersey}`}</span>}
+            {lineItems.map((item, idx) => (
+              <span key={`${idx}-${item.className}`} class={`td-mc-pos-item ${item.className}`}>{item.text}</span>
+            ))}
+          </span>
+          <span class="td-mc-grp">
+            {rowGroups.map((g) => <span key={g.id} class="td-mc-grp-item">{g.name}</span>)}
+          </span>
+          {/* 站長 12-06（PM 審圖）：自己那張的「設定背號」鈕放卡片左下（備註那一列開頭），名字膠囊保留整列寬、超長才「…」；
+              背號浮水印在右下不衝突。這張卡各列間距收小，卡高與其他卡相同。 */}
+          {showSelfMatch ? (
+            <span class="td-mc-note has-self-action">
               <span class="td-member-action-cell td-mm-actions td-member-self-actions">
                 <button
                   class="td-member-row-edit-btn td-mc-self-btn td-member-match-edit-btn"
@@ -913,26 +925,27 @@ export function LegacyTeamMembersCard({
                   <span class="td-mc-self-btn-text">{t('clubs.roster.setJersey')}</span>
                 </button>
               </span>
-            )}
-          </span>
-          <span class="td-mc-pos">
-            {jersey && <span class="td-mm-sr-only">{`背號 ${jersey}`}</span>}
-            {lineItems.map((item, idx) => (
-              <span key={`${idx}-${item.className}`} class={`td-mc-pos-item ${item.className}`}>{item.text}</span>
-            ))}
-          </span>
-          <span class="td-mc-grp">
-            {rowGroups.map((g) => <span key={g.id} class="td-mc-grp-item">{g.name}</span>)}
-          </span>
-          <span class="td-mc-note">
-            {meta.noteItems.length > 0 && renderNoteSvgIcon()}
-            {meta.noteItems.map((note, idx) => (
-              <span key={`${idx}-${note.label}`} class="td-mc-note-item">
-                {note.label && <span class="td-mc-note-label">{note.label}</span>}
-                {note.text}
+              <span class="td-mc-note-text">
+                {meta.noteItems.length > 0 && renderNoteSvgIcon()}
+                {meta.noteItems.map((note, idx) => (
+                  <span key={`${idx}-${note.label}`} class="td-mc-note-item">
+                    {note.label && <span class="td-mc-note-label">{note.label}</span>}
+                    {note.text}
+                  </span>
+                ))}
               </span>
-            ))}
-          </span>
+            </span>
+          ) : (
+            <span class="td-mc-note">
+              {meta.noteItems.length > 0 && renderNoteSvgIcon()}
+              {meta.noteItems.map((note, idx) => (
+                <span key={`${idx}-${note.label}`} class="td-mc-note-item">
+                  {note.label && <span class="td-mc-note-label">{note.label}</span>}
+                  {note.text}
+                </span>
+              ))}
+            </span>
+          )}
           {/* 站長 12-06 第五輪：背號當右下角浮水印（完整在卡內、文字下層；放在內容區裡，管理模式操作鈕換幾排都不會蓋到）；沒背號放淡球衣。 */}
           {jersey ? (
             <span class="td-mc-wm" aria-hidden="true">{jersey}</span>
@@ -1023,10 +1036,10 @@ export function LegacyTeamMembersCard({
       <div class="td-member-panel-pad">
         <div id="team-members-toggle" class="td-member-top">
           <div class="td-member-head-copy">
-            {/* 篩選小組時顯示「篩選後／全部」。 */}
+            {/* 篩選小組時顯示「篩選後／全部」（短字串，360 寬不擠右側兩鈕）。 */}
             <div class="td-member-total">
               <b>{visibleRoster.length}</b>
-              {filterGroup ? ` / ${roster.length} 位成員` : ' 位成員'}
+              {filterGroup ? <span class="td-mc-total-of">{`／${roster.length}`}</span> : ' 位成員'}
             </div>
           </div>
           {(canManage || showSgEntry) && (

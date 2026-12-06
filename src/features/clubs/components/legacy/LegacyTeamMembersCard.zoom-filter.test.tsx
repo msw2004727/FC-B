@@ -166,7 +166,7 @@ describe('成員頁小組下拉篩選', () => {
       'uid:u1',
     ]);
     expect(Array.from(container.querySelectorAll('.td-mc-sec')).map((el) => el.className)).toEqual(['td-mc-sec is-coach', 'td-mc-sec is-member']);
-    expect(container.querySelector('.td-member-total')?.textContent).toBe('2 / 5 位成員');
+    expect(container.querySelector('.td-member-total')?.textContent).toBe('2／5');
     pick(select, 'all');
     await waitFor(() => expect(container.querySelectorAll('.td-mc-card').length).toBe(5));
     expect(container.querySelector('.td-member-total')?.textContent).toBe('5 位成員');

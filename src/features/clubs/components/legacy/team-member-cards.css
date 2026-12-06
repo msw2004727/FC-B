@@ -130,19 +130,23 @@
 }
 .td-member-cards .td-mc-card .td-mm-icon-btn svg { width: 16px; height: 16px; }
 
-/* 站長 12-06：自己那張的「設定背號」鈕（圖示＋文字）與名字同一列；鈕不縮不換行，名字讓位、長暱稱用「…」。 */
-.td-mc-top { display: flex; align-items: center; gap: 4px; width: 100%; min-width: 0; }
+/* 站長 12-06（PM 審圖取代「與名字同一列」：名字被擠到剩一字）：自己那張的「設定背號」鈕放左下、備註那一列開頭，
+ * 名字膠囊保留整列寬。鈕 22px 比文字列高 6px，這張卡各列間距由 3px 收成 1px 抵掉，卡高與其他卡相同。 */
+.td-mc-top { display: flex; align-items: center; width: 100%; min-width: 0; }
 .td-mc-top .td-mc-name { flex: 0 1 auto; }
-.td-mc-top.has-self-action .td-mc-name { margin-bottom: 0; }
-.td-member-cards .td-mc-card .td-member-self-actions { flex: 0 0 auto; margin-left: auto; }
+.td-mc-card.has-self-action .td-mc-main { gap: 1px; }
+.td-mc-note.has-self-action { display: flex; align-items: center; gap: 5px; height: 22px; min-height: 22px; line-height: 22px; padding-left: 0; }
+.td-mc-note-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.td-mc-note-text > svg { width: 12px; height: 12px; margin-right: 3px; vertical-align: -2px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.td-member-cards .td-mc-card .td-member-self-actions { flex: 0 0 auto; }
 .td-member-cards .td-mc-card .td-mc-self-btn {
   display: inline-flex;
   align-items: center;
   gap: 2px;
   width: auto;
   min-width: 0;
-  height: 26px;
-  min-height: 26px;
+  height: 22px;
+  min-height: 22px;
   padding: 0 7px 0 5px;
   border: 0;
   border-radius: 9px;
@@ -186,3 +190,4 @@
 .td-mc-filter .ui-select { display: block; margin: 0; }
 .td-mc-filter .ui-select > label { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .td-mc-filter select { width: 100%; max-width: 260px; min-height: 36px; }
+.td-member-cards .td-member-total .td-mc-total-of { color: var(--td-mm-ink-3); font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
