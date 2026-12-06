@@ -14,6 +14,9 @@ const GAP = 6; // 觸發鈕與選單的距離（同原本 top: calc(100% + 6px)�
 const EDGE = 8; // 選單與頂部列／底部導覽／視窗邊緣至少留的空隙
 const MAX_H = 320; // 原本 max-height: min(320px, 60vh)
 const MIN_H = 138; // 約 3 個選項（40px＋間距）加上下內距
+// 偏好往下（顧問 §3.1343）：下方放得下約 5 項就往下開、其餘在選單內捲動；往上開會蓋住人數與上方按鈕。
+// 5 × 42（40px 選項＋2px 間距）− 2 ＋ 14（上下內距與框線）＝ 222。
+const PREFER_DOWN_H = 222;
 
 export type GroupFilterPlacement = { up: boolean; top: number; left: number; maxWidth: number; maxHeight: number };
 
@@ -26,7 +29,7 @@ export function placeGroupFilterMenu(
   const want = Math.min(natural, MAX_H, Math.round(limits.viewportH * 0.6));
   const below = limits.bottom - EDGE - (trigger.bottom + GAP);
   const above = trigger.top - GAP - (limits.top + EDGE);
-  const up = want > below && above > below;
+  const up = want > below && below < PREFER_DOWN_H && above > below;
   const room = up ? above : below;
   const maxHeight = Math.max(Math.min(want, room), Math.min(want, MIN_H));
   const top = up ? trigger.top - GAP - maxHeight : trigger.bottom + GAP;

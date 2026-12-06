@@ -16,8 +16,14 @@ describe('placeGroupFilterMenu', () => {
     expect(p).toMatchObject({ up: false, top: 160, left: 36, maxHeight: 320, maxWidth: 288 });
   });
 
-  it('下方到底部導覽不夠、上方夠就往上開，選單下緣貼觸發鈕上方 6px', () => {
+  it('下方 ≥222px 但放不下全部：仍往下開，縮到下方空間、在選單內捲動', () => {
     const p = placeGroupFilterMenu({ top: 449, bottom: 483, left: 36 }, 558, limits(736));
+    // 下方 736-8-489=239（≥222）→ 往下、縮成 239
+    expect(p).toMatchObject({ up: false, top: 489, maxHeight: 239 });
+  });
+
+  it('下方 <222px、上方較多就往上開，選單下緣貼觸發鈕上方 6px', () => {
+    const p = placeGroupFilterMenu({ top: 449, bottom: 483, left: 36 }, 558, limits(700));
     expect(p.up).toBe(true);
     expect(p.maxHeight).toBe(320);
     expect(p.top + p.maxHeight).toBe(449 - 6);
@@ -86,8 +92,16 @@ describe('TeamMemberGroupFilter 掛到 body', () => {
     expect(document.activeElement?.getAttribute('aria-checked')).toBe('true');
   });
 
-  it('觸發鈕靠近底部導覽：往上開', () => {
+  it('下方 ≥222px 但放不下全部：往下開、縮短內捲', () => {
     const { trigger } = setup({ top: 449, bottom: 483, left: 36 }, 736);
+    fireEvent.click(trigger);
+    expect(menu()!.classList.contains('is-up')).toBe(false);
+    expect(menu()!.style.top).toBe('489px');
+    expect(menu()!.style.maxHeight).toBe('239px');
+  });
+
+  it('觸發鈕靠近底部導覽（下方 <222px）：往上開', () => {
+    const { trigger } = setup({ top: 449, bottom: 483, left: 36 }, 700);
     fireEvent.click(trigger);
     expect(menu()!.classList.contains('is-up')).toBe(true);
     expect(menu()!.style.maxHeight).toBe('320px');
