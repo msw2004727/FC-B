@@ -188,8 +188,8 @@
 .td-member-cards:not(.is-editing) .td-mc-main .td-mc-self-btn { pointer-events: auto; }
 
 /* 小組篩選（站長 12-06 第六輪，取代原生下拉）：膠囊觸發鈕＋卡片風格選單；選項附人數、目前選中有勾。 */
-/* 選單的定位基準放在整列（不是觸發鈕）：寬度上限照面板內寬算，窄螢幕時右緣不會伸出面板被外層裁掉（fix1，取代原本 100vw - 30px 的估算）。 */
-.td-mc-filter { position: relative; padding: 10px 15px 0; }
+/* 選單掛到 body、fixed 定位（fix2，取代 fix1 的「定位基準放整列」）：位置、寬高上限由 TeamMemberGroupFilter 依觸發鈕與頂部列／底部導覽算好寫在 style。 */
+.td-mc-filter { padding: 10px 15px 0; }
 .td-gf { display: inline-block; max-width: 100%; vertical-align: top; }
 .td-gf-trigger {
   display: inline-flex;
@@ -219,17 +219,13 @@
 .td-gf-chev { flex: 0 0 auto; width: 15px; height: 15px; fill: none; stroke: var(--td-mm-ink-3); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform .15s ease; }
 .td-gf.is-open .td-gf-chev { transform: rotate(180deg); }
 .td-gf-menu {
-  position: absolute;
-  z-index: 30;
-  top: calc(100% + 6px);
-  left: 15px;
+  position: fixed;
+  z-index: var(--z-dropdown, 300);
   display: flex;
   flex-direction: column;
   gap: 2px;
   width: max-content;
   min-width: 220px;
-  max-width: calc(100% - 30px);
-  max-height: min(320px, 60vh);
   padding: 6px;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -241,6 +237,8 @@
 }
 [data-theme="dark"] .td-gf-menu { box-shadow: 0 12px 32px rgba(0, 0, 0, .5), 0 2px 6px rgba(0, 0, 0, .35); }
 @keyframes td-gf-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+.td-gf-menu.is-up { animation-name: td-gf-in-up; }
+@keyframes td-gf-in-up { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .td-gf-menu { animation: none; } .td-gf-chev { transition: none; } }
 .td-gf-opt {
   display: flex;

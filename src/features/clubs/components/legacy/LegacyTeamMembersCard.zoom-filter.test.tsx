@@ -215,7 +215,7 @@ describe('成員頁小組下拉篩選', () => {
     const { container } = renderCard();
     await pick(/^A 隊/);
     await waitFor(() => expect(container.querySelectorAll('.td-mc-card').length).toBe(2));
-    expect(container.querySelector('.td-gf-menu')).toBeNull();
+    expect(document.body.querySelector('.td-gf-menu')).toBeNull();
     expect(Array.from(container.querySelectorAll('.td-mc-card')).map((el) => el.getAttribute('data-member-key'))).toEqual([
       'uid:coach',
       'uid:u1',
@@ -232,12 +232,12 @@ describe('成員頁小組下拉篩選', () => {
     const { container } = renderCard();
     await openFilter();
     fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
-    await waitFor(() => expect(container.querySelector('.td-gf-menu')).toBeNull());
+    await waitFor(() => expect(document.body.querySelector('.td-gf-menu')).toBeNull());
     await openFilter();
     const outside = card(container, 'u2').querySelector<HTMLElement>('.td-mc-open')!;
     fireEvent.pointerDown(outside);
     fireEvent.click(outside);
-    await waitFor(() => expect(container.querySelector('.td-gf-menu')).toBeNull());
+    await waitFor(() => expect(document.body.querySelector('.td-gf-menu')).toBeNull());
     expect(zoomOpen()).toBe(false);
   });
 
