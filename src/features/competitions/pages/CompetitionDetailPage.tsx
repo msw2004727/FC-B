@@ -14,7 +14,7 @@ import { toast } from '@/ui/Toast';
 import { canEditCompetition, canHostOrCo, canManageCompetition, canRestoreCompetition, hostEditsOpen, isCpAdmin, registerWindowOpen, type CpClub } from '../access';
 import { canDeleteCompetition, isPrimaryHostView } from '../delete-access';
 import { canSetCompetitionStatus } from '../status-access';
-import { UNPUBLISH_ENTRY, unpublishAccess } from '../unpublish-access';
+import { unpublishAccess } from '../unpublish-access';
 import { representativeClubs } from '../rep-clubs';
 import { liveCpActions } from '../actions';
 import type { CpBundle, CpInjectedEnv } from '../env';
@@ -708,7 +708,6 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
     withdrawJob: competition.withdrawJob != null,
     now,
   });
-  const unpublishEntry = env.preview?.unpublishEntry ?? UNPUBLISH_ENTRY;
   // 下架時主辦寫入只留管理員（後端 hostComp COMPETITION_HIDDEN，#14）；發布連管理員也不行（host.ts publish）。
   const hiddenBlock = competition.hidden && !isAdmin;
   const noticeHost = hostOps && !frozen && !hiddenBlock;
@@ -1083,7 +1082,6 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
                 status={competition.status}
                 actions={env.actions}
                 previewOpen={env.preview?.statusDialog}
-                onUnpublish={unpublish && unpublishEntry === 'status' ? () => setUnpublishOpen(true) : undefined}
                 onDone={(next) => {
                   setBundle((current) => (current?.competition
                     ? { ...current, competition: { ...current.competition, status: next.status, statusReason: next.statusReason } }
@@ -1155,7 +1153,7 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
     && deletingAt == null && competition.endedAt == null && !hiddenBlock;
   if (coHostMenu) menuItems.push({ key: 'cohost', label: ct('cohostManage'), onSelect: () => route(`/competitions/${cid}/staff`) });
   if (isAdmin && !competition.hidden) menuItems.push({ key: 'hide', label: ct('moderateHide'), danger: true, onSelect: () => setHideOpen(true) });
-  if (unpublish && unpublishEntry === 'menu') menuItems.push({ key: 'unpublish', label: ct('unpublishTitle'), danger: true, onSelect: () => setUnpublishOpen(true) });
+  if (unpublish) menuItems.push({ key: 'unpublish', label: ct('unpublishTitle'), danger: true, onSelect: () => setUnpublishOpen(true) });
   if (showDelete) menuItems.push({ key: 'delete', label: ct('deleteComp'), danger: true, onSelect: () => setDeleteOpen(true) });
 
   return (

@@ -95,8 +95,6 @@ export interface CpPreview {
   unpublishDialog?: { ack?: boolean; error?: string };
   /** 詳情頁退回籌備處理中：首屏就是這個進度。auto＝自動續跑中（繼續處理鈕轉圈）。 */
   unpublishProgress?: { processed: number; total: number; auto?: boolean };
-  /** 退回籌備入口位置（甲 menu／乙 status）預覽切換；省略照 UNPUBLISH_ENTRY。 */
-  unpublishEntry?: 'menu' | 'status';
   /** 詳情頁主辦卡進度列：首屏打開某一項的說明氣泡。 */
   progressTip?: HostProgressKey;
 }

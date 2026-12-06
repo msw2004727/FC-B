@@ -245,19 +245,11 @@ describe('暫不公開用字', () => {
   });
 });
 
-describe('入口（乙：延期或取消框）', () => {
-  it('主辦在框裡多一個「退回籌備」選項，選了換成退回確認框；選單不再有', async () => {
-    draw(env({ preview: { unpublishEntry: 'status' } }));
+describe('入口只在右上選單（站長 12-06 選甲）', () => {
+  it('延期或取消框沒有「退回籌備」選項', async () => {
+    draw(env());
     await screen.findByText('示範盃');
-    expect(menuItems()).not.toContain('退回籌備');
-    fireEvent.click(findButton('延期或取消賽事') as HTMLButtonElement);
-    fireEvent.click(screen.getByRole('radio', { name: '退回籌備' }));
-    await waitFor(() => expect(dialog().textContent).toContain('目前 8 隊報名會自動退件'));
-  });
-
-  it('協辦打開框沒有這個選項', async () => {
-    draw(env({ actor: coHostActor, staff: ['coHost'], preview: { unpublishEntry: 'status' } }));
-    await screen.findByText('示範盃');
+    expect(menuItems()).toContain('退回籌備');
     fireEvent.click(findButton('延期或取消賽事') as HTMLButtonElement);
     expect(screen.queryByRole('radio', { name: '退回籌備' })).toBeNull();
   });

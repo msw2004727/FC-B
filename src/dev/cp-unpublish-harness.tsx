@@ -32,7 +32,6 @@ document.documentElement.setAttribute('data-theme', theme);
 
 export const UNPUBLISH_SCREENS = [
   'entry-a',
-  'entry-b',
   'sheet-unchecked',
   'sheet-checked',
   'sheet-locked',
@@ -54,10 +53,6 @@ function envOf(screen: string): CpInjectedEnv {
   let comp: Partial<CompetitionDoc> = {};
   let teams = [5, 3];
   if (screen === 'entry-a') preview.menuOpen = true;
-  if (screen === 'entry-b') {
-    preview.unpublishEntry = 'status';
-    preview.statusDialog = {};
-  }
   if (screen === 'sheet-unchecked') preview.unpublishDialog = { ack: false };
   if (screen === 'sheet-checked') preview.unpublishDialog = { ack: true };
   if (screen === 'sheet-error') preview.unpublishDialog = { ack: true, error: 'COMPETITION_STARTED' };
@@ -151,7 +146,6 @@ async function until(label: string, ready: () => boolean): Promise<void> {
 
 const OPEN: Record<string, () => Promise<void>> = {
   'entry-a': () => until('選單', () => hasText('退回籌備')),
-  'entry-b': () => until('狀態框', () => hasText('退回籌備')),
   'sheet-unchecked': () => until('確認框', () => hasText('我已知悉，退回並退件所有報名')),
   'sheet-checked': () => until('確認框', () => hasText('我已知悉，退回並退件所有報名')),
   'sheet-error': () => until('錯誤', () => hasText('賽事已開始，不能再改')),

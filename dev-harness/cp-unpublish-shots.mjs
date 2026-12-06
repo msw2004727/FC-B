@@ -8,7 +8,7 @@ import { resolve, join } from 'node:path';
 const OUT = resolve(process.argv[2] || 'cp-unpublish-shots');
 const BASE = process.argv[3] || 'http://localhost:5747';
 const ONLY = process.argv[4] ? process.argv[4].split(',') : null;
-const ALL = ['entry-a', 'entry-b', 'sheet-unchecked', 'sheet-checked', 'sheet-locked', 'sheet-error', 'progress-auto', 'progress-continue', 'done', 'list', 'scorer-gate'];
+const ALL = ['entry-a', 'sheet-unchecked', 'sheet-checked', 'sheet-locked', 'sheet-error', 'progress-auto', 'progress-continue', 'done', 'list', 'scorer-gate'];
 const SCREENS = ONLY ?? ALL;
 const SIZES = [[360, 780], [1280, 800]];
 const THEMES = ['light', 'dark'];

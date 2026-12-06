@@ -40,9 +40,3 @@ export function unpublishAccess(input: UnpublishAccessInput): UnpublishAccess {
   return 'ok';
 }
 
-/**
- * 入口位置（站長看預覽決定，R-GOV-007）：menu＝右上「⋮」危險項、刪除之前（甲）；status＝延期或取消框裡多一個選項（乙）。
- * 站長選定後刪掉另一種寫法與這個常數。
- */
-export type UnpublishEntry = 'menu' | 'status';
-export const UNPUBLISH_ENTRY: UnpublishEntry = 'menu';
