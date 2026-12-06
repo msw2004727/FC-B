@@ -119,6 +119,7 @@ export function idleActions(): CpActions {
     requestMyDataRemoval: async () => ({ status: 'done', processed: 0, waiting: [] }),
     removeDivision: async ({ cid, dvId }) => ({ cid, dvId, job: { id: 'wj_demo', done: true, processed: 0 } }),
     continueWithdrawJob: async ({ cid }) => ({ cid, done: true, processed: 0 }),
+    unpublish: async ({ cid }) => ({ cid, status: 'draft', entries: 0, job: null }),
     recheckRosterAge: async ({ cid, enId }) => ({ cid, enId, updated: 0, needsProxy: [] }),
   };
 }

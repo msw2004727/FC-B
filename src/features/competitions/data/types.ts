@@ -137,6 +137,11 @@ export interface CompetitionDoc {
    * 報隊清單用它在「已移除的組別」顯示原組別名稱。沒有就不放這個鍵。
    */
   removedDivisions?: Array<{ dvId: string; name: string }>;
+  /**
+   * 第一次發布的時間（毫秒）。再次發布不改（另寫 republishedAt），退回籌備也保留；
+   * 所以 draft＋有這欄＝發布過又退回（畫面寫「暫不公開」）。沒發布過不放這個鍵。
+   */
+  publishedAt?: number;
   /** 批次退件工作：removeDivision 建立、continueWithdrawJob 續跑；null 表示已結束或沒有。 */
   withdrawJob?: { id: string; cause: 'divisionRemoved' | 'unpublished' | 'rulesTightened' } | null;
 }

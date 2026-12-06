@@ -14,6 +14,7 @@ import { toast } from '@/ui/Toast';
 import { canEditCompetition, canHostOrCo, canManageCompetition, canRestoreCompetition, hostEditsOpen, isCpAdmin, registerWindowOpen, type CpClub } from '../access';
 import { canDeleteCompetition, isPrimaryHostView } from '../delete-access';
 import { canSetCompetitionStatus } from '../status-access';
+import { UNPUBLISH_ENTRY, unpublishAccess } from '../unpublish-access';
 import { representativeClubs } from '../rep-clubs';
 import { liveCpActions } from '../actions';
 import type { CpBundle, CpInjectedEnv } from '../env';
@@ -56,6 +57,7 @@ import { TieWorkspace } from '../ui/tie-panel';
 import { AdminPanel, HiddenNotice, restoreHidden } from '../ui/admin-moderation';
 import { DeleteCompetition, teamCountOf } from '../ui/delete-competition';
 import { StatusCompetitionEntry } from '../ui/status-competition';
+import { UnpublishCompetition } from '../ui/unpublish-competition';
 import { EditIcon, EntriesIcon, MatchListIcon, ScheduleAddIcon, StaffIcon, TeamsIcon } from '../ui/host-icons';
 import { HostLine, hostLineShown, PublicBoard } from '../ui/public-board';
 import { StatusTag, type StatusKind } from '../ui/status-tag';
@@ -72,12 +74,17 @@ const REPORTS: ReportReason[] = ['impersonation', 'fake', 'inappropriate', 'priv
 /** 回前景重讀的最短間隔。未滿這段不讀。已結束不重讀。 */
 export const FOREGROUND_RELOAD_MIN_MS = 60_000;
 
+/** draft 而且發布過（publishedAt 保留）＝退回籌備：寫「暫不公開」；沒發布過照舊「草稿」（Opus 審 P2-6）。 */
+function draftLabel(ct: CompetitionsT, competition: CompetitionDoc): string {
+  return competition.publishedAt != null ? ct('draftPaused') : ct('draft');
+}
+
 function statusBadge(
   ct: CompetitionsT,
   competition: CompetitionDoc,
   now: number,
 ): { label: string; kind: StatusKind } {
-  if (competition.status === 'draft') return { label: ct('draft'), kind: 'neutral' };
+  if (competition.status === 'draft') return { label: draftLabel(ct, competition), kind: 'neutral' };
   if (competition.status === 'postponed') return { label: ct('compPostponed'), kind: 'neutral' };
   if (competition.status === 'cancelled') return { label: ct('cancelled'), kind: 'cancelled' };
   if (now < competition.regOpenAt) return { label: ct('reason.REG_NOT_OPEN'), kind: 'neutral' };
@@ -90,7 +97,7 @@ function phaseBadge(
   competition: CompetitionDoc,
   phase: Exclude<CompetitionPhase, 'recruit'>,
 ): { label: string; kind: StatusKind } {
-  if (competition.status === 'draft') return { label: ct('draft'), kind: 'neutral' };
+  if (competition.status === 'draft') return { label: draftLabel(ct, competition), kind: 'neutral' };
   if (competition.status === 'postponed') return { label: ct('compPostponed'), kind: 'neutral' };
   if (competition.status === 'cancelled') return { label: ct('cancelled'), kind: 'cancelled' };
   if (phase === 'warm') return { label: ct('phaseWarm'), kind: 'neutral' };
@@ -243,6 +250,7 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
   const [reportOpen, setReportOpen] = useState(env.preview?.reportOpen === true);
   // 刪除確認框、檢舉紀錄卡由右上「⋮」打開（站長賽事回饋第 4 項：頁面最下方不再放這些按鈕）。
   const [deleteOpen, setDeleteOpen] = useState(env.preview?.deleteDialog != null);
+  const [unpublishOpen, setUnpublishOpen] = useState(env.preview?.unpublishDialog != null);
   // 進度列說明氣泡（站長 12-01 選卡內氣泡）：一次只開一項；記著是哪一場打開的，換賽事不帶過去
   const [tip, setTip] = useState<{ cid: string; key: HostProgressKey } | null>(
     env.preview?.progressTip ? { cid, key: env.preview.progressTip } : null,
@@ -683,6 +691,24 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
   });
   // 刪到一半：只留續刪入口與返回，其他主辦操作一律藏起來（後端也會回 COMPETITION_DELETING）。
   const frozen = deletingAt != null;
+  // 退回籌備：只給主辦與管理員（unpublish-access.ts 對齊後端守衛）；名單已鎖定時入口照樣出現，確認框只說請先解鎖。
+  const unpublish = unpublishAccess({
+    uid: env.actor.uid,
+    role: env.actor.role,
+    hostType: competition.hostType,
+    hostTeamId: competition.hostTeamId,
+    staffRoles: bundle?.staff?.roles ?? [],
+    repClubIds: clubs.map((club) => club.id),
+    status: competition.status,
+    hidden: competition.hidden,
+    deletingAt,
+    endedAt: competition.endedAt,
+    rostersLockedAt: competition.rostersLockedAt,
+    firstMatchAt: competition.firstMatchAt,
+    withdrawJob: competition.withdrawJob != null,
+    now,
+  });
+  const unpublishEntry = env.preview?.unpublishEntry ?? UNPUBLISH_ENTRY;
   // 下架時主辦寫入只留管理員（後端 hostComp COMPETITION_HIDDEN，#14）；發布連管理員也不行（host.ts publish）。
   const hiddenBlock = competition.hidden && !isAdmin;
   const noticeHost = hostOps && !frozen && !hiddenBlock;
@@ -757,6 +783,22 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
       </div>
     </CpCard>
   );
+
+  /** 退回籌備的退件做完：先清掉畫面上的工作與報隊數，再重讀一次（失敗就維持清掉後的畫面）。 */
+  async function afterUnpublish(): Promise<void> {
+    setBundle((current) => (current?.competition ? {
+      ...current,
+      competition: { ...current.competition, withdrawJob: null },
+      divisions: current.divisions.map((division) => ({ ...division, entryCount: 0, approvedCount: 0 })),
+    } : current));
+    try {
+      const next = await loadDetail(env, cid, mineCache.current);
+      if (!mounted.current || pageCid.current !== cid || next.bundle.competition?.status !== 'draft') return;
+      applyDetail(next, setBundle, setSummary, setStandings, setLoadState, setMyAssignment);
+    } catch {
+      // 退回已成功（已提示）；重讀失敗不擋
+    }
+  }
 
   async function publish(): Promise<void> {
     if (busy) return;
@@ -1041,6 +1083,7 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
                 status={competition.status}
                 actions={env.actions}
                 previewOpen={env.preview?.statusDialog}
+                onUnpublish={unpublish && unpublishEntry === 'status' ? () => setUnpublishOpen(true) : undefined}
                 onDone={(next) => {
                   setBundle((current) => (current?.competition
                     ? { ...current, competition: { ...current.competition, status: next.status, statusReason: next.statusReason } }
@@ -1112,6 +1155,7 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
     && deletingAt == null && competition.endedAt == null && !hiddenBlock;
   if (coHostMenu) menuItems.push({ key: 'cohost', label: ct('cohostManage'), onSelect: () => route(`/competitions/${cid}/staff`) });
   if (isAdmin && !competition.hidden) menuItems.push({ key: 'hide', label: ct('moderateHide'), danger: true, onSelect: () => setHideOpen(true) });
+  if (unpublish && unpublishEntry === 'menu') menuItems.push({ key: 'unpublish', label: ct('unpublishTitle'), danger: true, onSelect: () => setUnpublishOpen(true) });
   if (showDelete) menuItems.push({ key: 'delete', label: ct('deleteComp'), danger: true, onSelect: () => setDeleteOpen(true) });
 
   return (
@@ -1137,7 +1181,7 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
         venue={firstVenueName(competition)}
         now={now}
         cover={shownCover(competition, isAdmin)?.url}
-        action={!frozen && manage && competition.status === 'draft' && !competition.hidden ? (
+        action={!frozen && manage && competition.status === 'draft' && !competition.hidden && competition.withdrawJob == null ? (
           <Button variant="primary" size="sm" loading={busy} onClick={() => { void publish(); }}>
             {ct('publish')}
           </Button>
@@ -1155,6 +1199,37 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
       />
       {/* 發布失敗：發布鈕在頂部賽事卡右下角，原因畫在賽事卡正下方（顧問 §3.1122 主辦卡 P3，取代原本畫在主辦卡下面） */}
       {error ? <CpError reason={error.reason} params={error.params} /> : null}
+      {/* 退回籌備：確認框＋處理中卡（退件還在跑時發布鈕藏起來，Opus 審 P2-5） */}
+      {frozen ? null : (
+        <UnpublishCompetition
+          ct={ct}
+          cid={cid}
+          access={unpublish}
+          teams={teamCountOf(divisions)}
+          running={competition.withdrawJob?.cause === 'unpublished'}
+          canContinue={hostOps}
+          open={unpublishOpen && unpublish != null}
+          onOpenChange={setUnpublishOpen}
+          actions={env.actions}
+          onManage={() => route(`/competitions/${cid}/manage`)}
+          onUnpublished={(jobId) => {
+            // 只改畫面上的根文件（+0 讀）；publishedAt 後端會保留，舊文件沒有時補上，徽章才會是「暫不公開」
+            setBundle((current) => (current?.competition ? {
+              ...current,
+              competition: {
+                ...current.competition,
+                status: 'draft',
+                statusReason: null,
+                publishedAt: current.competition.publishedAt ?? (env.now ?? Date.now()),
+                withdrawJob: jobId ? { id: jobId, cause: 'unpublished' } : null,
+              },
+            } : current));
+          }}
+          onFinished={() => { void afterUnpublish(); }}
+          previewDialog={env.preview?.unpublishDialog}
+          previewProgress={env.preview?.unpublishProgress}
+        />
+      )}
       {/* 分享（CP-SHARE）：位置比照活動詳情，緊接在主資訊下面；只給收到連結的人讀得到的賽事（已發布、未下架、公開）。 */}
       {frozen ? null : <ShareCompetitionButton ct={ct} competition={competition} loggedIn={Boolean(env.actor.uid)} />}
       {hostCards}

@@ -118,6 +118,14 @@ function harness() {
 }
 
 describe('competitionFromDoc', () => {
+  it('publishedAt（退回籌備用）：Timestamp 轉毫秒；沒有或格式不對就不放這個鍵', () => {
+    expect(competitionFromDoc('cid_1', rawComp({ publishedAt: { toMillis: () => 1_700_000_000_000 } }))?.publishedAt).toBe(1_700_000_000_000);
+    const bare = competitionFromDoc('cid_1', rawComp());
+    expect(bare && 'publishedAt' in bare).toBe(false);
+    const bad = competitionFromDoc('cid_1', rawComp({ publishedAt: 'x' }));
+    expect(bad && 'publishedAt' in bad).toBe(false);
+  });
+
   it('把 Timestamp 轉成毫秒，丟掉 hostUid，缺數字補 0', () => {
     const doc = competitionFromDoc('cid_1', rawComp({
       hostUid: 'uid_should_drop',

@@ -89,9 +89,11 @@ import {
   cpEntryRecheckRosterAge,
   cpHostContinueWithdrawJob,
   cpHostRemoveDivision,
+  cpHostUnpublish,
   type CpContinueWithdrawJobResult,
   type CpRecheckRosterAgeResult,
   type CpRemoveDivisionResult,
+  type CpUnpublishResult,
   type CpUpdateResult,
 } from './data/cp-callables';
 
@@ -103,6 +105,8 @@ export interface CpActions {
   removeDivision(input: { cid: string; dvId: string; ack: true }): Promise<CpRemoveDivisionResult>;
   /** 續跑批次退件工作；回 done:true 表示處理完，false 表示還有下批。 */
   continueWithdrawJob(input: { cid: string }): Promise<CpContinueWithdrawJobResult>;
+  /** 退回籌備：改回 draft 並退件所有報隊（只限主辦與管理員）；ack 必為 true。job.done 為 false 時用 continueWithdrawJob 續跑。 */
+  unpublish(input: { cid: string; ack: true }): Promise<CpUnpublishResult>;
   /** 重新核對報隊名單的年齡（收緊規則後用）。 */
   recheckRosterAge(input: { cid: string; enId: string }): Promise<CpRecheckRosterAgeResult>;
   publish(input: { cid: string }): Promise<CpPublishResult>;
@@ -274,6 +278,7 @@ export const liveCpActions: CpActions = {
   switchHostToClub: cpHostSwitchHostToClub,
   removeDivision: cpHostRemoveDivision,
   continueWithdrawJob: cpHostContinueWithdrawJob,
+  unpublish: cpHostUnpublish,
   recheckRosterAge: cpEntryRecheckRosterAge,
   acceptInvite: cpParticipantAcceptInvite,
   moderate: cpHostModerate,

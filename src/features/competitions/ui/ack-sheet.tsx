@@ -28,12 +28,14 @@ export interface AckSheetProps {
   error?: { reason: string; params?: Record<string, unknown> } | null;
   onOk: () => void;
   onClose: () => void;
+  /** harness 截圖用：一打開就是已勾。正式頁不帶。 */
+  initialAcked?: boolean;
 }
 
 export function AckSheet(props: AckSheetProps): JSX.Element {
   const { ct, title, lines, body, rows, ackLabel, okText, danger, busy, error, onOk, onClose } = props;
   const cancelId = useId();
-  const [acked, setAcked] = useState(ackLabel == null);
+  const [acked, setAcked] = useState(ackLabel == null || props.initialAcked === true);
 
   useEffect(() => {
     document.getElementById(cancelId)?.focus({ preventScroll: true });

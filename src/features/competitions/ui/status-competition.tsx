@@ -34,6 +34,8 @@ export interface StatusCompetitionProps {
   actions: Pick<CpActions, 'setCompetitionStatus'>;
   /** 成功：頁面就地更新根文件並顯示提示。reason 在 published 時是 null。 */
   onDone: (next: { status: StatusTarget; statusReason: string | null }) => void;
+  /** 退回籌備入口放在這個框裡（乙案）：有值才多一個「退回籌備」選項，選了就關掉這個框、交給頁面開退回確認框。只給主辦與管理員。 */
+  onUnpublish?: () => void;
   /** harness 截圖用：首屏就打開確認框。 */
   previewOpen?: { choice?: StatusTarget; reason?: string; ack?: boolean; armed?: boolean; error?: string };
 }
@@ -65,6 +67,7 @@ export function StatusCompetitionEntry(props: StatusCompetitionProps): JSX.Eleme
       {open ? (
         <StatusCompetitionDialog
           {...props}
+          onUnpublish={props.onUnpublish ? () => { setOpen(false); props.onUnpublish?.(); } : undefined}
           onClose={() => setOpen(false)}
           onDone={(next) => {
             setOpen(false);
@@ -103,9 +106,14 @@ export function StatusCompetitionDialog(props: StatusCompetitionProps & { onClos
   }, [cancelId]);
 
   const targets = statusTargetsOf(status);
-  const options = targets.map((value) => ({ value, label: ct(optionKey(value)) }));
+  const options = targets.map((value) => ({ value: value as string, label: ct(optionKey(value)) }));
+  if (props.onUnpublish) options.push({ value: 'draft', label: ct('unpublishTitle') });
 
   function changeChoice(value: string): void {
+    if (value === 'draft') {
+      props.onUnpublish?.();
+      return;
+    }
     const next = value as StatusTarget;
     setChoice(next);
     setError(null);

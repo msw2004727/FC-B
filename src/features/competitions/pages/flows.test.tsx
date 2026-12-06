@@ -142,6 +142,7 @@ function spyActions() {
     requestMyDataRemoval: vi.fn(actions.requestMyDataRemoval),
     removeDivision: vi.fn(actions.removeDivision),
     continueWithdrawJob: vi.fn(actions.continueWithdrawJob),
+    unpublish: vi.fn(actions.unpublish),
     recheckRosterAge: vi.fn(actions.recheckRosterAge),
   };
 }

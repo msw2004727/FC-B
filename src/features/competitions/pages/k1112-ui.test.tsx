@@ -562,9 +562,10 @@ describe('詳情頁管理員區（K12）', () => {
     expect(view.container.querySelector('[data-admin-panel]')).toBeNull();
     expect(view.container.querySelector('.cps-del-zone')).toBeNull();
     for (const name of ['下架', '恢復', '恢復顯示', '檢舉紀錄', '刪除賽事']) expect(pageButtons()).not.toContain(name);
-    expect(menuLabels()).toEqual(['檢舉', '檢舉紀錄', '管理協辦人', '下架', '刪除賽事']);
+    // 退回籌備（已發布、首場前，管理員也有）紅字排在刪除之前
+    expect(menuLabels()).toEqual(['檢舉', '檢舉紀錄', '管理協辦人', '下架', '退回籌備', '刪除賽事']);
     const danger = [...document.querySelectorAll('[role="menu"] [role="menuitem"]')].map((node) => node.classList.contains('cps-menu__danger'));
-    expect(danger).toEqual([false, false, false, true, true]);
+    expect(danger).toEqual([false, false, false, true, true, true]);
   });
 
   it('管理員按下才讀檢舉（一次）；DOM 不含 reporterUid；標已處理送 reviewReport', async () => {
@@ -628,9 +629,9 @@ describe('詳情頁管理員區（K12）', () => {
     await waitFor(() => expect(moderate).toHaveBeenCalledWith({ cid: 'cup', hidden: true, reason: '冒用他人名義' }));
     expect(await screen.findByText('此賽事已被管理員下架：冒用他人名義')).toBeTruthy();
     // 下架後「⋮」把「下架」換成「恢復顯示」（細線上方），刪除賽事仍是最後一列紅字。
-    expect(menuLabels()).toEqual(['檢舉', '檢舉紀錄', '恢復顯示', '管理協辦人', '刪除賽事']);
+    expect(menuLabels()).toEqual(['檢舉', '檢舉紀錄', '恢復顯示', '管理協辦人', '退回籌備', '刪除賽事']);
     const danger = [...document.querySelectorAll('[role="menu"] [role="menuitem"]')].map((node) => node.classList.contains('cps-menu__danger'));
-    expect(danger).toEqual([false, false, false, false, true]);
+    expect(danger).toEqual([false, false, false, false, true, true]);
   });
 
   it('下架錯誤碼顯示在對話框', async () => {
@@ -679,7 +680,7 @@ describe('詳情頁管理員區（K12）', () => {
     await waitFor(() => expect(screen.queryByText('此賽事已被管理員下架：主辦資料不實')).toBeNull());
     expect(moderate).toHaveBeenCalledTimes(1);
     expect(show).toHaveBeenCalledWith({ message: '已恢復', tone: 'success' });
-    expect(menuLabels()).toEqual(['檢舉', '檢舉紀錄', '管理協辦人', '下架', '刪除賽事']);
+    expect(menuLabels()).toEqual(['檢舉', '檢舉紀錄', '管理協辦人', '下架', '退回籌備', '刪除賽事']);
   });
 
   it('恢復顯示失敗：提示錯誤文字，下架提示留著', async () => {

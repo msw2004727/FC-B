@@ -1030,5 +1030,21 @@
   "bulkPickNone": "未勾選",
   "bulkFilterLabel": "身分",
   "bulkSortLabel": "排序",
-  "bulkSelectAllN": "全選（{count} 人）"
+  "bulkSelectAllN": "全選（{count} 人）",
+  "unpublishTitle": "退回籌備",
+  "unpublishLineHidden": "賽事會回到籌備中，一般人看不到",
+  "unpublishLineTeams": "目前 {n} 隊報名會自動退件，名單一併清除",
+  "unpublishLineNotify": "報名者會收到站內信通知",
+  "unpublishLineFee": "線下已繳的費用請自行與報名者處理",
+  "unpublishLineRepublish": "再次發布時，若報名截止已過，要先修改報名期間",
+  "unpublishAck": "我已知悉，退回並退件所有報名",
+  "unpublishAckEmpty": "我已知悉，退回籌備",
+  "unpublishOk": "確認退回",
+  "unpublishLocked": "名單已鎖定，請先到報隊管理解鎖名單",
+  "unpublishRunning": "已退回籌備，報名退件處理中",
+  "unpublishProgress": "已退件 {done}／{total} 隊",
+  "unpublishDone": "已退回籌備，報名已全部退件",
+  "unpublishDoneEmpty": "已退回籌備",
+  "draftPaused": "暫不公開",
+  "draftVeilPaused": "籌備中・暫不公開"
 }

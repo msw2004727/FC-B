@@ -299,7 +299,14 @@ export function competitionFromDoc(id: string, raw: Record<string, unknown>): Co
     category: categoryOf(raw),
     ...removedDivisionsField(raw.removedDivisions),
     ...withdrawJobField(raw.withdrawJob),
+    ...publishedAtField(raw.publishedAt),
   };
+}
+
+/** 第一次發布時間：是時間才收；沒有或格式不對就不放這個鍵（只用來分辨「發布過又退回」）。 */
+function publishedAtField(value: unknown): { publishedAt?: number } {
+  const at = optNum(value);
+  return at != null ? { publishedAt: at } : {};
 }
 
 /** 組別快照（dvId＋name）：兩者都是字串才收；空陣列或格式不對就不放這個鍵。 */

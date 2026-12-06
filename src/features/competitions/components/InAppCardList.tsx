@@ -165,7 +165,7 @@ function InCard({ card, ct, imgRank, lean, onOpen, onDelete }: {
             // 進行中而當日摘要還沒回來（或今天沒有場次）：不畫那一列，但預留同樣高度，摘要晚到時卡片不跳（顧問 §3.565 第 2 點）。
             <div class="d2-cells d2-cells--row cpl-cells--wait" aria-hidden="true"><div class="d2-cell" /></div>
           ) : null}
-          {draft ? <span class="cpl-draft-veil">{ct('draftVeil')}</span> : null}
+          {draft ? <span class="cpl-draft-veil">{ct(card.paused ? 'draftVeilPaused' : 'draftVeil')}</span> : null}
         </div>
       </a>
       {/* 刪除鈕在連結外面（按鈕不能包在連結裡）；只有名稱的舊「我的賽事」沒有文件，不畫。

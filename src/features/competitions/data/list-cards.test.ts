@@ -19,6 +19,13 @@ const IDE = '\u3000';
 const EN = '\u2013';
 
 describe('站內卡片純函式', () => {
+  it('退回籌備：draft 且發布過才帶 paused（遮罩寫暫不公開）；沒發布過或已發布不帶這個鍵', () => {
+    const card = (patch: Parameters<typeof competition>[0]) => assembleInAppCards({ publicDocs: [], hosted: [competition(patch)], mine: [], now: NOW })[0];
+    expect(card({ status: 'draft', publishedAt: NOW - 1 })).toMatchObject({ statusMark: 'draft', paused: true });
+    expect(card({ status: 'draft' }) && 'paused' in (card({ status: 'draft' }) as InAppListCard)).toBe(false);
+    expect(card({ status: 'published', publishedAt: NOW - 1 }) && 'paused' in (card({ status: 'published', publishedAt: NOW - 1 }) as InAppListCard)).toBe(false);
+  });
+
   it('距開賽是台北日曆日差，當天與已過都是 0', () => {
     const now = taipeiMs(2026, 12, 10, 12, 0);
     expect(daysUntilFirstMatch(now, taipeiMs(2026, 12, 13, 9, 0))).toBe(3);

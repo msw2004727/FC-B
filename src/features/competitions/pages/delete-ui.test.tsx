@@ -172,8 +172,8 @@ describe('刪除鈕顯示', () => {
     expect(findButton('賽程管理')).toBeTruthy();
     expect(document.querySelector('.cps-del-zone')).toBeNull();
     expect(findPageButton('刪除賽事')).toBeUndefined();
-    // 協辦人第 1 批：主辦多一列「管理共同主辦」，排在刪除之前
-    expect(menuLabels()).toEqual(['檢舉', '管理協辦人', '刪除賽事']);
+    // 協辦人第 1 批：主辦多一列「管理共同主辦」，排在刪除之前；退回籌備（已發布、首場前）紅字排在刪除之前
+    expect(menuLabels()).toEqual(['檢舉', '管理協辦人', '退回籌備', '刪除賽事']);
     expect((findMenuItem('刪除賽事') as HTMLButtonElement).className).toContain('cps-menu__danger');
   });
 

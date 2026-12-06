@@ -797,6 +797,12 @@ export function cpHostRemoveDivision(input: { cid: string; dvId: string; ack: tr
   return callAction('cpHost', payload('removeDivision', { cid: input.cid, dvId: input.dvId, ack: input.ack }));
 }
 
+export interface CpUnpublishResult { cid: string; status: 'draft'; entries: number; job: CpWithdrawJobInfo | null }
+/** 退回籌備（host.ts unpublishCompetition）：只限主辦與管理員；ack 必為 true。entries＝要退件的報隊數（重送續跑時是 0）；job 是 null 表示沒有報隊、不用退件。 */
+export function cpHostUnpublish(input: { cid: string; ack: true }): Promise<CpUnpublishResult> {
+  return callAction('cpHost', payload('unpublish', { cid: input.cid, ack: input.ack }));
+}
+
 export interface CpContinueWithdrawJobResult { cid: string; done: boolean; processed: number }
 /** 續跑批次退件工作；回 done:true 表示處理完，false 表示還有下批。 */
 export function cpHostContinueWithdrawJob(input: { cid: string }): Promise<CpContinueWithdrawJobResult> {
