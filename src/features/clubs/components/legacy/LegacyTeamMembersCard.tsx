@@ -53,6 +53,8 @@ import {
 } from './club-jersey-check';
 import { TeamMemberMatchDialog, type TeamMemberMatchValue } from './TeamMemberMatchDialog';
 import { TeamMemberNoteDialog } from './TeamMemberNoteDialog';
+import { TeamMemberZoomDialog, type TeamMemberZoomView } from './TeamMemberZoomDialog';
+import { Select } from '@/ui/Select';
 import './team-member-compact.css';
 import './team-member-cards.css';
 import './team-subgroups.css';
@@ -213,6 +215,10 @@ export function LegacyTeamMembersCard({
   // 刪除小組確認框（標題＋說明＋紅色確認鈕）：開著時記著要刪哪一組與回覆的 resolve。
   const [sgDeleteAsk, setSgDeleteAsk] = useState<{ name: string; resolve: (ok: boolean) => void } | null>(null);
   const [sgDeletingId, setSgDeletingId] = useState<string | null>(null);
+  // 放大卡（站長 12-06）：瀏覽模式點成員卡看完整內容；只記 uid，內容每次由名單現算。
+  const [zoomUid, setZoomUid] = useState<string | null>(null);
+  // 小組篩選（站長 12-06）：'all' 或小組 id；不持久化。
+  const [groupFilter, setGroupFilter] = useState('all');
 
   useLayoutEffect(() => {
     alive.current = true;
@@ -226,6 +232,8 @@ export function LegacyTeamMembersCard({
     contextVersion.current += 1;
     setDialog(null);
     setSgDialog(null);
+    setZoomUid(null);
+    setGroupFilter('all');
     setEditMode(false);
   }, [viewer.uid, teamId]);
 
@@ -259,7 +267,12 @@ export function LegacyTeamMembersCard({
 
   const showCourseSection = isTeamDetailSectionVisible(team, 'courses');
   // 站長 12-06 第五輪：拿掉角色篩選列，改成經理／領隊／教練／成員四段卡片。
-  const sections = groupRosterByRoleSection(roster);
+  // 小組篩選：選到的小組已被刪除時退回全部；沒有任何小組時不出下拉。
+  const filterGroup = groupFilter !== 'all' && groups ? groups.find((g) => g.id === groupFilter) ?? null : null;
+  const visibleRoster = filterGroup
+    ? roster.filter((row) => filterGroup.memberUids.includes(String(row.uid ?? '').trim()))
+    : roster;
+  const sections = groupRosterByRoleSection(visibleRoster);
 
   const showPrivateNotes = canViewMemberNote(viewer, team);
 
@@ -275,6 +288,7 @@ export function LegacyTeamMembersCard({
     }
     if (actionLock.current) return;
     setDialog(null);
+    setZoomUid(null);
     setEditMode((value) => !value);
   };
 
@@ -790,13 +804,48 @@ export function LegacyTeamMembersCard({
     );
   };
 
-  const renderCard = (row: TeamRosterRow): JSX.Element => {
-    const rowKey = getMemberRowKey(row);
+  /** 卡片與放大卡共用的顯示資料（只用名單與俱樂部文件已有的資料）。 */
+  const buildCardView = (row: TeamRosterRow) => {
     const matchData = getMemberMatchData(team, row);
     const jersey = formatCardJersey(matchData.jerseyNumber);
     const position = formatCardPosition(matchData.position);
-    const displayName = getMemberDisplayName(row);
     const uid = String(row.uid ?? '').trim();
+    const rowGroups = uid && groups ? groups.filter((g) => g.memberUids.includes(uid)) : [];
+    const meta = buildMemberIntegratedMeta(team, row, {
+      showCourseSection,
+      showPrivateNotes,
+      matchData,
+    });
+    // 位置那一行：位置在前（粗體），出賽／課程／活動次數、繳費、加入日期接在後面，一行放不下就省略。
+    const lineItems = [
+      ...(position ? [{ text: position, className: 'td-mc-pos-name' }] : []),
+      ...meta.primaryItems,
+    ];
+    return { uid, jersey, rowGroups, meta, lineItems };
+  };
+
+  const zoomView = ((): TeamMemberZoomView | null => {
+    if (!zoomUid || effectiveEditMode) return null;
+    const row = roster.find((candidate) => String(candidate.uid ?? '').trim() === zoomUid);
+    if (!row) return null;
+    const view = buildCardView(row);
+    const sectionKey = getMemberRoleSectionKey(row);
+    return {
+      name: getMemberDisplayName(row),
+      role: getMemberUserTagRole(row),
+      sectionKey,
+      sectionLabel: t(SECTION_LABEL_KEY[sectionKey]),
+      jersey: view.jersey,
+      lineItems: view.lineItems,
+      groups: view.rowGroups.map((g) => g.name),
+      notes: view.meta.noteItems,
+    };
+  })();
+
+  const renderCard = (row: TeamRosterRow): JSX.Element => {
+    const rowKey = getMemberRowKey(row);
+    const { uid, jersey, rowGroups, meta, lineItems } = buildCardView(row);
+    const displayName = getMemberDisplayName(row);
     const userRole = getMemberUserTagRole(row);
     const canEditNote = canEditMemberNote(viewer, team) && Boolean(row.user);
     const up = getMemberRoleChangeTargetForUser(viewer, team, row.user, 'promote');
@@ -810,17 +859,6 @@ export function LegacyTeamMembersCard({
     const showActions = effectiveEditMode
       && (showTag || canEditNote || canEditMatch || showRemove || showUp || showDown);
     const showSelfMatch = !effectiveEditMode && isSelfRow(row);
-    const rowGroups = uid && groups ? groups.filter((g) => g.memberUids.includes(uid)) : [];
-    const meta = buildMemberIntegratedMeta(team, row, {
-      showCourseSection,
-      showPrivateNotes,
-      matchData,
-    });
-    // 位置那一行：位置在前（粗體），出賽／課程／活動次數、繳費、加入日期接在後面，一行放不下就省略。
-    const lineItems = [
-      ...(position ? [{ text: position, className: 'td-mc-pos-name' }] : []),
-      ...meta.primaryItems,
-    ];
 
     return (
       <div
@@ -829,6 +867,19 @@ export function LegacyTeamMembersCard({
         data-member-key={rowKey}
         data-member-section={getMemberRoleSectionKey(row)}
       >
+        {/* 站長 12-06：瀏覽模式點卡片開放大卡。整張卡底下鋪一顆按鈕（鍵盤 Enter／空白鍵可開）；
+            名字膠囊與「設定背號」鈕疊在它上面，各自點擊不會開放大卡。管理模式不放，避免誤觸操作。 */}
+        {!effectiveEditMode && uid && (
+          <button
+            type="button"
+            class="td-mc-open"
+            aria-label={t('clubs.roster.viewCard', { name: displayName })}
+            onClick={() => {
+              if (actionLock.current) return;
+              setZoomUid(uid);
+            }}
+          ></button>
+        )}
         <div class="td-mc-main">
           {/* 站長 12-06：自己那張的「設定背號」鈕與名字同一列，鈕不縮；名字讓位，長暱稱用「…」省略。 */}
           <span class={`td-mc-top${showSelfMatch ? ' has-self-action' : ''}`}>
@@ -972,7 +1023,11 @@ export function LegacyTeamMembersCard({
       <div class="td-member-panel-pad">
         <div id="team-members-toggle" class="td-member-top">
           <div class="td-member-head-copy">
-            <div class="td-member-total"><b>{roster.length}</b>{' 位成員'}</div>
+            {/* 篩選小組時顯示「篩選後／全部」。 */}
+            <div class="td-member-total">
+              <b>{visibleRoster.length}</b>
+              {filterGroup ? ` / ${roster.length} 位成員` : ' 位成員'}
+            </div>
           </div>
           {(canManage || showSgEntry) && (
             <div class="sg-head-actions">
@@ -1013,6 +1068,25 @@ export function LegacyTeamMembersCard({
           )}
         </div>
       </div>
+      {st && groups && groups.length > 0 && (
+        <div class="td-mc-filter">
+          <Select
+            label={st('subgroups.filterLabel')}
+            value={filterGroup ? filterGroup.id : 'all'}
+            options={[
+              { value: 'all', label: st('subgroups.filterAll') },
+              ...groups.map((g) => ({
+                value: g.id,
+                label: st('subgroups.filterOption', {
+                  name: g.name,
+                  count: g.memberUids.filter((u) => rosterUids.has(u)).length,
+                }),
+              })),
+            ]}
+            onValueChange={setGroupFilter}
+          />
+        </div>
+      )}
       {sections.length > 0 ? (
         <div class="td-mc-body">
           {sections.map((section) => (
@@ -1029,6 +1103,7 @@ export function LegacyTeamMembersCard({
       ) : (
         <div class="td-member-empty">{lt('teamDetail.none', '無')}</div>
       )}
+      {zoomView && <TeamMemberZoomDialog view={zoomView} onClose={() => setZoomUid(null)} />}
       {effectiveEditMode && dialog?.kind === 'note' && (
         <TeamMemberNoteDialog
           key={`note:${dialog.row.uid}`}

@@ -18,7 +18,8 @@
   },
   "roster": {
     "member": "メンバー",
-    "setJersey": "背番号を設定"
+    "setJersey": "背番号を設定",
+    "viewCard": "{name} のメンバーカードを表示"
   },
   "actionError": "操作に失敗しました。再試行してください。",
   "userCreate": {

@@ -18,7 +18,8 @@
   },
   "roster": {
     "member": "成員",
-    "setJersey": "設定背號"
+    "setJersey": "設定背號",
+    "viewCard": "查看 {name} 的成員卡"
   },
   "actionError": "操作失敗，請重試。",
   "userCreate": {

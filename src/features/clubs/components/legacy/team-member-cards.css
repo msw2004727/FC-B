@@ -158,3 +158,31 @@
 .td-member-cards .td-mc-card .td-mc-self-btn svg { flex: 0 0 auto; width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 
 .td-member-cards .td-member-empty { padding: 14px 16px 10px; color: var(--td-mm-ink-3); font-size: 13px; }
+
+/* 放大卡入口（站長 12-06）：瀏覽模式整張卡底下鋪一顆透明按鈕；內容在上層但不接點擊（點到文字＝點卡片），
+ * 只有名字膠囊（開名片）與「設定背號」鈕接自己的點擊。 */
+.td-mc-open {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.td-mc-open:active { background: color-mix(in srgb, var(--td-mm-ink) 6%, transparent); }
+.td-mc-open:focus-visible { outline: 2px solid var(--td-mm-accent-ink); outline-offset: -2px; }
+.td-member-cards:not(.is-editing) .td-mc-main { z-index: 1; pointer-events: none; }
+.td-member-cards:not(.is-editing) .td-mc-main .user-capsule,
+.td-member-cards:not(.is-editing) .td-mc-main .td-mc-self-btn { pointer-events: auto; }
+
+/* 小組篩選（站長 12-06）：標頭下方一列原生下拉（沿用 ui Select），標籤只給報讀。 */
+.td-mc-filter { padding: 10px 15px 0; }
+.td-mc-filter .ui-select { display: block; margin: 0; }
+.td-mc-filter .ui-select > label { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.td-mc-filter select { width: 100%; max-width: 260px; min-height: 36px; }

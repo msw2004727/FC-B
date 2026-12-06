@@ -18,7 +18,8 @@
   },
   "roster": {
     "member": "成员",
-    "setJersey": "设置号码"
+    "setJersey": "设置号码",
+    "viewCard": "查看 {name} 的成员卡"
   },
   "actionError": "操作失败，请重试。",
   "userCreate": {

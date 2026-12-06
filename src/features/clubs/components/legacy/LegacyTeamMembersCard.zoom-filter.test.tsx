@@ -1,0 +1,183 @@
+// 站長 12-06：成員卡放大（點卡片看完整內容）與成員頁小組下拉篩選。
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { setLocale } from '@/i18n/i18n';
+import type { ClubViewer, TeamDoc, TeamRosterRow } from '../../data/types';
+import { LegacyTeamMembersCard } from './LegacyTeamMembersCard';
+
+vi.mock('@/ui/Toast', () => ({ toast: { show: vi.fn(), clear: vi.fn() } }));
+vi.mock('@/data/user-roles', () => ({ getCachedUserLevel: () => 5 }));
+vi.mock('../../data/subgroups', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../data/subgroups')>();
+  return { ...actual, loadTeamSubgroups: vi.fn() };
+});
+
+const { loadTeamSubgroups } = await import('../../data/subgroups');
+
+const LONG_NOTE = '週三晨練固定先發中場，週末友誼賽負責帶暖身；左腳傳中穩定，十二月中旬起因工作可能缺席兩週，請教練排替補。';
+
+const team: TeamDoc = {
+  id: 'team-1',
+  _docId: 'team-1',
+  name: '雷霆 FC',
+  captainUid: 'mgr',
+  leaderUids: ['lead'],
+  coachUids: ['coach'],
+  memberMatchData: { lead: { jerseyNumber: '7', position: '中場' } },
+  memberActivityData: { lead: { notes: LONG_NOTE } },
+};
+
+function row(uid: string, name: string, roles: string[] = []): TeamRosterRow {
+  return {
+    uid,
+    name,
+    isMember: true,
+    roles,
+    user: { uid, name, teamIds: ['team-1'] } as never,
+    labelKey: 'clubs.roster.member',
+    isMissingName: false,
+  };
+}
+
+const roster = [
+  row('mgr', '林經理', ['clubs.role.captain']),
+  row('lead', '張領隊', ['clubs.role.leader']),
+  row('coach', '陳教練', ['clubs.role.coach']),
+  row('u1', '王小明'), row('u2', '李大華')];
+const groups = [
+  { id: 'sg01', gen: 1, name: 'A 隊', memberUids: ['coach', 'u1', 'gone'] },
+  { id: 'sg02', gen: 2, name: 'B 隊', memberUids: ['lead', 'u2'] },
+];
+
+function viewer(uid: string): ClubViewer {
+  return { uid, teamIds: new Set(['team-1']), hasPermission: () => false };
+}
+
+function renderCard(uid = 'lead') {
+  const onOpenProfile = vi.fn();
+  const result = render(
+    <LegacyTeamMembersCard team={team} roster={roster} viewer={viewer(uid)} onTeamChanged={vi.fn()} onOpenProfile={onOpenProfile} />,
+  );
+  return { ...result, onOpenProfile };
+}
+
+function card(container: Element, uid: string): HTMLElement {
+  const el = container.querySelector<HTMLElement>(`[data-member-key="uid:${uid}"]`);
+  if (!el) throw new Error(`missing card ${uid}`);
+  return el;
+}
+
+// 選下拉：直接設值並送原生 change（這個元件裡 testing-library 的 fireEvent.change 不會觸發 Preact 的 onChange）。
+function pick(select: HTMLSelectElement, value: string): void {
+  select.value = value;
+  select.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
+const zoomOpen = () => document.body.querySelector('.mz-card') !== null;
+
+beforeAll(async () => {
+  await setLocale('zh-TW');
+});
+
+beforeEach(() => {
+  vi.mocked(loadTeamSubgroups).mockResolvedValue({
+    groups: groups.map((g) => ({ ...g, memberUids: [...g.memberUids] })),
+    takenIds: groups.map((g) => g.id),
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+describe('成員卡放大', () => {
+  it('點卡片開放大卡：完整備註、全部小組、背號與位置', async () => {
+    const { container } = renderCard();
+    await waitFor(() => expect(card(container, 'lead').querySelector('.td-mc-grp-item')).not.toBeNull());
+    const open = within(card(container, 'lead')).getByRole('button', { name: '查看 張領隊 的成員卡' });
+    fireEvent.click(open);
+    const panel = await waitFor(() => {
+      const el = document.body.querySelector<HTMLElement>('.mz-card');
+      if (!el) throw new Error('no zoom');
+      return el;
+    });
+    expect(panel.querySelector('.mz-note')?.textContent).toContain(LONG_NOTE);
+    expect(Array.from(panel.querySelectorAll('.mz-group')).map((el) => el.textContent)).toEqual(['B 隊']);
+    expect(panel.querySelector('.mz-no')?.textContent).toBe('#7');
+    expect(panel.querySelector('.mz-line')?.textContent).toContain('中場');
+    // 放大卡底色與成員卡同一身分色。
+    const tone = Array.from(card(container, 'lead').classList).find((c) => c.startsWith('tone-'));
+    expect(tone && panel.classList.contains(tone)).toBe(true);
+    expect(document.body.querySelector('.ui-modal__title')?.textContent).toBe('張領隊');
+  });
+
+  it('點名字膠囊開名片、不開放大卡', async () => {
+    const { container, onOpenProfile } = renderCard();
+    const capsule = await waitFor(() => {
+      const el = card(container, 'u1').querySelector<HTMLElement>('.user-capsule');
+      if (!el) throw new Error('no capsule');
+      return el;
+    });
+    fireEvent.click(capsule);
+    expect(onOpenProfile).toHaveBeenCalledWith('u1');
+    expect(zoomOpen()).toBe(false);
+  });
+
+  it('點「設定背號」開背號對話框、不開放大卡', async () => {
+    const { container } = renderCard();
+    const btn = await waitFor(() => within(card(container, 'lead')).getByRole('button', { name: '設定背號' }));
+    fireEvent.click(btn);
+    expect(document.body.querySelector('#td-member-match-jersey')).not.toBeNull();
+    expect(zoomOpen()).toBe(false);
+  });
+
+  it('成員管理模式沒有放大卡入口', async () => {
+    const { container } = renderCard();
+    expect(container.querySelectorAll('.td-mc-open').length).toBe(roster.length);
+    fireEvent.click(await screen.findByRole('button', { name: '成員管理' }));
+    expect(container.querySelector('.td-mc-open')).toBeNull();
+  });
+});
+
+describe('成員頁小組下拉篩選', () => {
+  it('俱樂部沒有小組時不顯示下拉', async () => {
+    vi.mocked(loadTeamSubgroups).mockResolvedValue({ groups: [], takenIds: [] });
+    const { container } = renderCard();
+    await waitFor(() => expect(loadTeamSubgroups).toHaveBeenCalled());
+    await new Promise((r) => setTimeout(r, 0));
+    expect(container.querySelector('.td-mc-filter')).toBeNull();
+  });
+
+  it('選項為全部小組與各組（人數只算還在俱樂部的人）', async () => {
+    renderCard();
+    const select = await screen.findByLabelText<HTMLSelectElement>('依小組篩選');
+    expect(Array.from(select.options).map((o) => o.label)).toEqual(['全部小組', 'A 隊（2）', 'B 隊（2）']);
+    expect(select.value).toBe('all');
+  });
+
+  it('選了小組只剩該組成員、空的身分段隱藏、人數顯示 篩選數 / 總數', async () => {
+    const { container } = renderCard();
+    const select = await screen.findByLabelText<HTMLSelectElement>('依小組篩選');
+    pick(select, 'sg01');
+    await waitFor(() => expect(container.querySelectorAll('.td-mc-card').length).toBe(2));
+    expect(Array.from(container.querySelectorAll('.td-mc-card')).map((el) => el.getAttribute('data-member-key'))).toEqual([
+      'uid:coach',
+      'uid:u1',
+    ]);
+    expect(Array.from(container.querySelectorAll('.td-mc-sec')).map((el) => el.className)).toEqual(['td-mc-sec is-coach', 'td-mc-sec is-member']);
+    expect(container.querySelector('.td-member-total')?.textContent).toBe('2 / 5 位成員');
+    pick(select, 'all');
+    await waitFor(() => expect(container.querySelectorAll('.td-mc-card').length).toBe(5));
+    expect(container.querySelector('.td-member-total')?.textContent).toBe('5 位成員');
+  });
+
+  it('成員管理模式也能篩選', async () => {
+    const { container } = renderCard();
+    const select = await screen.findByLabelText<HTMLSelectElement>('依小組篩選');
+    fireEvent.click(screen.getByRole('button', { name: '成員管理' }));
+    pick(select, 'sg02');
+    await waitFor(() => expect(container.querySelectorAll('.td-mc-card').length).toBe(2));
+    expect(container.querySelector('.td-member-cards.is-editing')).not.toBeNull();
+  });
+});

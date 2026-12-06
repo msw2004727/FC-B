@@ -18,7 +18,8 @@
   },
   "roster": {
     "member": "회원",
-    "setJersey": "등번호 설정"
+    "setJersey": "등번호 설정",
+    "viewCard": "{name}님의 멤버 카드 보기"
   },
   "actionError": "작업에 실패했습니다. 다시 시도해 주세요.",
   "userCreate": {

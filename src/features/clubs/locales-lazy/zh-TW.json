@@ -1,5 +1,8 @@
 {
   "subgroups": {
+    "filterLabel": "依小組篩選",
+    "filterAll": "全部小組",
+    "filterOption": "{name}（{count}）",
     "editBtn": "編輯小組",
     "manageTitle": "小組管理",
     "close": "關閉",

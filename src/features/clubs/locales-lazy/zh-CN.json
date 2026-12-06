@@ -1,5 +1,8 @@
 {
   "subgroups": {
+    "filterLabel": "按小组筛选",
+    "filterAll": "全部小组",
+    "filterOption": "{name}（{count}）",
     "editBtn": "编辑小组",
     "manageTitle": "小组管理",
     "close": "关闭",

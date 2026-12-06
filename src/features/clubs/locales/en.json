@@ -18,7 +18,8 @@
   },
   "roster": {
     "member": "Member",
-    "setJersey": "Set No."
+    "setJersey": "Set No.",
+    "viewCard": "View {name}'s member card"
   },
   "actionError": "The action failed. Please retry.",
   "userCreate": {

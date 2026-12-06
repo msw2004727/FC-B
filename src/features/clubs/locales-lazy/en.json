@@ -1,5 +1,8 @@
 {
   "subgroups": {
+    "filterLabel": "Filter by group",
+    "filterAll": "All groups",
+    "filterOption": "{name} ({count})",
     "editBtn": "Edit groups",
     "manageTitle": "Manage groups",
     "close": "Close",

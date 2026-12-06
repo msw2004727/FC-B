@@ -18,7 +18,8 @@
   },
   "roster": {
     "member": "สมาชิก",
-    "setJersey": "ตั้งเบอร์เสื้อ"
+    "setJersey": "ตั้งเบอร์เสื้อ",
+    "viewCard": "ดูการ์ดสมาชิกของ {name}"
   },
   "actionError": "ดำเนินการไม่สำเร็จ โปรดลองอีกครั้ง",
   "userCreate": {

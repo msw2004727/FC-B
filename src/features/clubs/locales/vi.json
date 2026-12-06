@@ -18,7 +18,8 @@
   },
   "roster": {
     "member": "Thành viên",
-    "setJersey": "Đặt số áo"
+    "setJersey": "Đặt số áo",
+    "viewCard": "Xem thẻ thành viên của {name}"
   },
   "actionError": "Thao tác thất bại. Vui lòng thử lại.",
   "userCreate": {

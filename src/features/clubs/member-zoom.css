@@ -1,0 +1,70 @@
+/* 放大成員卡（站長 2026-12-06）。Modal 掛在 body、不在 .legacy-ui 裡，所以這份不能放 legacy/ 目錄，
+ * 也讀不到成員面板的 --td-mm-* 變數；顏色照 team.css 成員面板與 team-member-cards.css 卡片同一組值另外定義。 */
+.mz-card {
+  --mz-ink: #0f172a;
+  --mz-ink-2: #475569;
+  --mz-ink-3: #64748b;
+  --mz-accent: #0b7a5c;
+  --mz-bg: #f8fafc;
+  --mz-line: #e2e8f0;
+  --mz-wm: #64748b;
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 150px;
+  padding: 14px 14px 16px;
+  overflow: hidden;
+  border: 1px solid var(--mz-line);
+  border-radius: 18px;
+  background: var(--mz-bg);
+  color: var(--mz-ink);
+}
+.mz-card.tone-captain { --mz-bg: #f6f3ff; --mz-line: #e6defd; --mz-wm: #7c3aed; }
+.mz-card.tone-team_leader,
+.mz-card.tone-admin { --mz-bg: #f0f6ff; --mz-line: #d8e5fd; --mz-wm: #2563eb; }
+.mz-card.tone-coach { --mz-bg: #fffaec; --mz-line: #f7e2a6; --mz-wm: #d97706; }
+[data-theme="dark"] .mz-card { --mz-ink: #e7ebf1; --mz-ink-2: #9aa6b4; --mz-ink-3: #8a94a3; --mz-accent: #5fe0b0; --mz-bg: #171c25; --mz-line: #263041; --mz-wm: #94a3b8; }
+[data-theme="dark"] .mz-card.tone-captain { --mz-bg: #1d1934; --mz-line: rgba(139, 92, 246, .32); --mz-wm: #a78bfa; }
+[data-theme="dark"] .mz-card.tone-team_leader,
+[data-theme="dark"] .mz-card.tone-admin { --mz-bg: #142036; --mz-line: rgba(59, 130, 246, .32); --mz-wm: #60a5fa; }
+[data-theme="dark"] .mz-card.tone-coach { --mz-bg: #262013; --mz-line: rgba(245, 158, 11, .3); --mz-wm: #fbbf24; }
+
+/* 背號浮水印：右下角、完整在卡內、文字下層（同成員卡，放大）。 */
+.mz-wm {
+  position: absolute;
+  z-index: -1;
+  right: 10px;
+  bottom: 6px;
+  color: var(--mz-wm);
+  font-size: 88px;
+  font-weight: 900;
+  line-height: .78;
+  letter-spacing: -.05em;
+  font-variant-numeric: tabular-nums;
+  opacity: .22;
+  pointer-events: none;
+  user-select: none;
+}
+[data-theme="dark"] .mz-wm { opacity: .3; }
+.mz-wm.is-shirt { font-size: 72px; opacity: .14; }
+.mz-wm.is-shirt svg { display: block; width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+
+.mz-role { display: flex; align-items: center; gap: 6px; color: var(--mz-ink-2); font-size: 13px; font-weight: 700; }
+.mz-dot { display: inline-block; flex: 0 0 auto; width: 8px; height: 8px; border-radius: 50%; background: #a8b0bf; }
+.mz-dot.is-manager { background: #8b5cf6; }
+.mz-dot.is-leader { background: #3b82f6; }
+.mz-dot.is-coach { background: #f59e0b; }
+.mz-no { margin-left: 4px; color: var(--mz-ink); font-variant-numeric: tabular-nums; }
+
+.mz-line { display: flex; flex-wrap: wrap; gap: 2px 0; color: var(--mz-ink-2); font-size: 14px; font-weight: 600; line-height: 1.5; }
+.mz-line-item + .mz-line-item::before { content: "・"; }
+.mz-line .td-mc-pos-name { color: var(--mz-ink); font-size: 15px; font-weight: 700; }
+
+.mz-groups { display: flex; flex-wrap: wrap; gap: 6px; }
+.mz-group { display: inline-flex; align-items: center; min-height: 24px; padding: 2px 9px; border-radius: 999px; background: color-mix(in srgb, var(--mz-accent) 12%, transparent); color: var(--mz-accent); font-size: 13px; font-weight: 700; line-height: 1.4; overflow-wrap: anywhere; }
+
+.mz-notes { display: flex; flex-direction: column; gap: 6px; }
+.mz-note { margin: 0; color: var(--mz-ink-2); font-size: 14px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.mz-note-label { margin-right: 6px; color: var(--mz-ink-3); font-size: 12px; font-weight: 700; }
