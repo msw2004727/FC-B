@@ -60,12 +60,12 @@
 [data-theme="dark"] .td-mc-card.tone-coach { --td-mc-bg: #262013; --td-mc-line: rgba(245, 158, 11, .3); --td-mc-wm: #fbbf24; }
 .td-mc-card.is-self { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--td-mm-accent-ink) 60%, transparent); }
 
-/* 背號浮水印：右下角、完整在卡內、文字下層。 */
+/* 背號浮水印：內容區右下角、完整在卡內、文字下層。 */
 .td-mc-wm {
   position: absolute;
   z-index: -1;
-  right: 8px;
-  bottom: 6px;
+  right: -2px;
+  bottom: -3px;
   color: var(--td-mc-wm);
   font-size: 46px;
   font-weight: 900;
@@ -77,12 +77,12 @@
   user-select: none;
 }
 [data-theme="dark"] .td-mc-wm { opacity: .34; }
-.td-mc-wm.is-shirt { right: 7px; font-size: 38px; opacity: .15; }
+.td-mc-wm.is-shirt { right: -3px; font-size: 38px; opacity: .15; }
 [data-theme="dark"] .td-mc-wm.is-shirt { opacity: .24; }
 .td-mc-wm.is-shirt svg { display: block; width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-.td-member-cards.is-editing .td-mc-wm { bottom: 42px; }
 
-.td-mc-main { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; }
+/* 內容區撐滿操作鈕以上的高度；背號浮水印以它定位，所以管理模式操作鈕換兩排也不會蓋到數字。 */
+.td-mc-main { position: relative; display: flex; flex: 1 1 auto; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; }
 
 /* 名字膠囊：底色規則不動（R-UI-021），只讓長名字在卡內省略。 */
 .td-mc-name { display: inline-flex; max-width: 100%; min-width: 0; margin-bottom: 1px; }

@@ -829,12 +829,6 @@ export function LegacyTeamMembersCard({
         data-member-key={rowKey}
         data-member-section={getMemberRoleSectionKey(row)}
       >
-        {/* 站長 12-06 第五輪：背號當右下角浮水印（完整在卡內、文字下層）；沒背號放淡球衣。 */}
-        {jersey ? (
-          <span class="td-mc-wm" aria-hidden="true">{jersey}</span>
-        ) : (
-          <span class="td-mc-wm is-shirt" aria-hidden="true">{renderShirtSvgIcon()}</span>
-        )}
         <span class="td-mc-main">
           {uid ? (
             <span class={`td-mc-name${row.isMissingName ? ' missing-name' : ''}`}>
@@ -869,6 +863,12 @@ export function LegacyTeamMembersCard({
               </span>
             ))}
           </span>
+          {/* 站長 12-06 第五輪：背號當右下角浮水印（完整在卡內、文字下層；放在內容區裡，管理模式操作鈕換幾排都不會蓋到）；沒背號放淡球衣。 */}
+          {jersey ? (
+            <span class="td-mc-wm" aria-hidden="true">{jersey}</span>
+          ) : (
+            <span class="td-mc-wm is-shirt" aria-hidden="true">{renderShirtSvgIcon()}</span>
+          )}
         </span>
         {showActions && (
           <div class="td-member-action-cell td-mm-actions td-member-manage-actions">
