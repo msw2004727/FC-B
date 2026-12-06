@@ -381,7 +381,9 @@ export function LegacyTeamMembersCard({
   /** 背號重號檢查（背號有改才查）；排除被編輯者本人的所有 memberMatchData 鍵。 */
   const jerseyConflictText = (row: TeamRosterRow, initialJersey: string, raw: string): string | null => {
     const exclude = [...getTeamMemberDataKeys(row), String(row.uid ?? '')];
-    const taken = findClubJerseyConflict(team, raw, initialJersey, exclude);
+    // 只比對現任成員（名單上每一列，含幹部）；已離隊成員留在 memberMatchData 的舊背號不算（站長 12-06）。
+    const currentKeys = new Set(roster.flatMap((r) => getTeamMemberDataKeys(r)));
+    const taken = findClubJerseyConflict(team, raw, initialJersey, exclude, currentKeys);
     return taken === null ? null : jerseyTakenMessage(taken);
   };
 

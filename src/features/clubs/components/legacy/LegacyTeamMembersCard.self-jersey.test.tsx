@@ -53,6 +53,8 @@ const TEAM: TeamDoc = {
     'me-doc': { jerseyNumber: '23' },
     other: { jerseyNumber: '10', position: '前鋒' },
     third: { jerseyNumber: 'A1' },
+    // 已離隊成員留下的舊背號：不算已被使用
+    left: { jerseyNumber: '99' },
   },
 };
 
@@ -149,6 +151,26 @@ describe('一般成員自改背號（站長 12-06）', () => {
     fireEvent.input(jerseyInput(), { target: { value: '23' } });
     expect(errorText()).toBeNull();
     expect(saveButton().disabled).toBe(false);
+  });
+
+  it('離隊成員的舊背號不擋；現任成員同號仍擋', () => {
+    const { container } = renderCard();
+    openSelf(container);
+    fireEvent.input(jerseyInput(), { target: { value: '99' } });
+    expect(errorText()).toBeNull();
+    expect(saveButton().disabled).toBe(false);
+    fireEvent.input(jerseyInput(), { target: { value: '10' } });
+    expect(errorText()).toBe('背號 10 已有成員使用');
+  });
+
+  it('幹部路徑同樣只比對現任成員', () => {
+    const { container } = renderCard(viewerOf('manager'));
+    fireEvent.click(container.querySelector<HTMLButtonElement>('.td-member-edit-btn')!);
+    fireEvent.click(within(rowEl(container, 'other')).getByRole('button', { name: '編輯賽事資料' }));
+    fireEvent.input(jerseyInput(), { target: { value: '99' } });
+    expect(errorText()).toBeNull();
+    fireEvent.input(jerseyInput(), { target: { value: '7' } });
+    expect(errorText()).toBe('背號 7 已有成員使用');
   });
 
   it('背號沒改、只改位置不檢查重號；送出走 saveMyTeamMatchData（不含備註）', async () => {

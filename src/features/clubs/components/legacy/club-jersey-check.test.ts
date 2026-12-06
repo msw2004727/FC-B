@@ -53,29 +53,37 @@ describe('本人背號格式（parseJersey 規則）', () => {
 
 describe('findClubJerseyConflict', () => {
   const selfKeys = ['doc-self', 'uid-self'];
+  const current = new Set(['other', 'legacy', 'staffFree', 'doc-self', 'uid-self', 'broken']);
 
   it('撞到其他成員回正規化背號；"07" 撞 "007"', () => {
-    expect(findClubJerseyConflict(team, '10', '', selfKeys)).toBe('10');
-    expect(findClubJerseyConflict(team, '07', '', selfKeys)).toBe('7');
-    expect(findClubJerseyConflict(team, '7', '', selfKeys)).toBe('7');
-    expect(findClubJerseyConflict(team, 'A1', '', selfKeys)).toBe('A1');
+    expect(findClubJerseyConflict(team, '10', '', selfKeys, current)).toBe('10');
+    expect(findClubJerseyConflict(team, '07', '', selfKeys, current)).toBe('7');
+    expect(findClubJerseyConflict(team, '7', '', selfKeys, current)).toBe('7');
+    expect(findClubJerseyConflict(team, 'A1', '', selfKeys, current)).toBe('A1');
   });
 
   it('本人兩種鍵都排除', () => {
-    expect(findClubJerseyConflict(team, '23', '5', selfKeys)).toBeNull();
-    expect(findClubJerseyConflict(team, '24', '5', selfKeys)).toBeNull();
+    expect(findClubJerseyConflict(team, '23', '5', selfKeys, current)).toBeNull();
+    expect(findClubJerseyConflict(team, '24', '5', selfKeys, current)).toBeNull();
     // 只排除一種鍵時，另一種鍵的舊值會被當成別人
-    expect(findClubJerseyConflict(team, '24', '5', ['doc-self'])).toBe('24');
+    expect(findClubJerseyConflict(team, '24', '5', ['doc-self'], current)).toBe('24');
   });
 
   it('背號沒改（含 "07"→"7"）或清空不檢查', () => {
-    expect(findClubJerseyConflict(team, '10', '10', selfKeys)).toBeNull();
-    expect(findClubJerseyConflict(team, '7', '07', selfKeys)).toBeNull();
-    expect(findClubJerseyConflict(team, '', '10', selfKeys)).toBeNull();
+    expect(findClubJerseyConflict(team, '10', '10', selfKeys, current)).toBeNull();
+    expect(findClubJerseyConflict(team, '7', '07', selfKeys, current)).toBeNull();
+    expect(findClubJerseyConflict(team, '', '10', selfKeys, current)).toBeNull();
+  });
+
+  it('只比對現任成員：離隊成員的舊號不擋，現任成員同號仍擋', () => {
+    const withLeft: TeamDoc = { ...team, memberMatchData: { ...(team.memberMatchData as object), left: { jerseyNumber: '99' } } };
+    expect(findClubJerseyConflict(withLeft, '99', '', selfKeys, current)).toBeNull();
+    expect(findClubJerseyConflict(withLeft, '99', '', selfKeys, new Set([...current, 'left']))).toBe('99');
+    expect(findClubJerseyConflict(withLeft, '10', '', selfKeys, current)).toBe('10');
   });
 
   it('沒有 memberMatchData 或沒撞號回 null', () => {
-    expect(findClubJerseyConflict({ id: 't' }, '10', '', [])).toBeNull();
-    expect(findClubJerseyConflict(team, '11', '', selfKeys)).toBeNull();
+    expect(findClubJerseyConflict({ id: 't' }, '10', '', [], current)).toBeNull();
+    expect(findClubJerseyConflict(team, '11', '', selfKeys, current)).toBeNull();
   });
 });
