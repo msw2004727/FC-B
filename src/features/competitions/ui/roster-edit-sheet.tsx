@@ -129,7 +129,8 @@ export function RosterEditSheet({ ct, cid, player, note, save, onClose, onSaved 
       }
     }
     if (note.state === 'ready' && noteDraft !== null) {
-      const nextNote = noteDraft.trim();
+      // 與後端 cleanLine 同序：NFKC → 去控制字元（含換行）→ 壓空白 → 去頭尾；送出與寫回快取的都是這個值。
+      const nextNote = noteDraft.normalize('NFKC').replace(/[\u0000-\u001f\u007f-\u009f]/g, '').replace(/\s+/g, ' ').trim();
       if (nextNote !== (note.note ?? '')) {
         if (codePoints(nextNote) > NOTE_MAX) {
           setError({ field: 'note', text: ct('editNoteLength', { max: NOTE_MAX }) });

@@ -234,7 +234,7 @@ function RosterView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId:
     const read = env.repo.listRosterMissingRealName;
     if (!read) return;
     try {
-      const ids = await read.call(env.repo, cid, enId);
+      const ids = await read.call(env.repo, cid, enId, fixEntry?.teamId ?? '');
       if (isAlive()) { setMissingReal(ids); setMissingFailed(false); }
     } catch {
       if (isAlive()) setMissingFailed(true);
@@ -324,17 +324,17 @@ function RosterView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId:
   const teamName = entry.name;
   const canJoin = canSelfJoin && !inThisRoster && open && activeEntry;
   // 名單內編輯：與代為新增同一把（代表或報隊教練、名單階段開放；後端 updateRosterPlayer 另以 canManageEntry 守門）。
-  const canEditPlayer = canManage && open;
+  const canEditPlayer = canManage && open && activeEntry;
   const equipment = division.rulesRaw?.equipment;
   const jerseyRequired = !!equipment && typeof equipment === 'object' && (equipment as Record<string, unknown>).jerseyNumber === 'required';
   const noNumber = players.filter((p) => p.number == null).length;
 
-  /** 本隊私密欄（rosterPrivate where enId ==）：只讀一次，失敗回 null（下次按下再讀）。 */
+  /** 本隊私密欄（rosterPrivate where teamId == && enId ==）：只讀一次，失敗回 null（下次按下再讀）。 */
   function readPrivates(): Promise<RosterPrivateOfEntry[] | null> {
     const read = env.repo.listRosterPrivateOfEntry;
     if (!read) return Promise.resolve(null);
     if (!privReq.current) {
-      const req = read.call(env.repo, cid, enId).catch(() => null);
+      const req = read.call(env.repo, cid, enId, entryTeamId).catch(() => null);
       privReq.current = req;
       void req.then((rows) => { if (!rows && privReq.current === req) privReq.current = null; });
     }

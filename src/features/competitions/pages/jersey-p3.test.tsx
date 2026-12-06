@@ -271,7 +271,7 @@ describe('名單頁（RosterPage）編輯、批量新增、背號警示', () => 
     fireEvent.click(within(rowOf('林示範')).getByRole('button', { name: '編輯' }));
     const sheet = await screen.findByRole('dialog', { name: '編輯球員' });
     await waitFor(() => expect((within(sheet).getByRole('textbox', { name: /備註/ }) as HTMLTextAreaElement).value).toBe('左腳'));
-    expect(listPriv).toHaveBeenCalledWith('cup', 'en_a');
+    expect(listPriv).toHaveBeenCalledWith('cup', 'en_a', 'club_a');
     fireEvent.input(numberInput(sheet), { target: { value: '17' } });
     fireEvent.click(within(sheet).getByRole('button', { name: '儲存' }));
     await waitFor(() => expect(save).toHaveBeenCalledWith({ cid: 'cup', plId: 'pl_2', number: 17 }));

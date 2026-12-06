@@ -85,12 +85,12 @@ export interface CompetitionsRepo {
    * 某一隊名單裡「沒有真名」的球員 id（代表或主辦用；rosterPrivate 必須帶 enId 等值條件）。
    * 只回 id：真名原文在這裡就丟掉，不進任何快取或 log。省略＝不支援（測試與 harness）。
    */
-  listRosterMissingRealName?(cid: string, enId: string): Promise<string[]>;
+  listRosterMissingRealName?(cid: string, enId: string, teamId: string): Promise<string[]>;
   /**
    * 某一隊名單的私密欄（代表或報隊教練用；where enId ==，limit 100，設計書 8.2）：
    * 名單頁「批量新增」的已在名單 uid，與「編輯球員」的備註現值。只留 id、uid、note，其他私密欄不帶出。省略＝不支援。
    */
-  listRosterPrivateOfEntry?(cid: string, enId: string): Promise<RosterPrivateOfEntry[]>;
+  listRosterPrivateOfEntry?(cid: string, enId: string, teamId: string): Promise<RosterPrivateOfEntry[]>;
   /**
    * 教練管理自己報的隊（俱樂部小組）：單筆 entryPrivate。Rules：主辦、代表、或報這隊且仍是鏡像教練的人可讀；
    * 被拒（permission-denied）或不存在回 null。省略＝不支援（測試與 harness）。
@@ -1070,11 +1070,13 @@ export function createCompetitionsRepo(deps: CpRepoDeps): CompetitionsRepo {
         .filter((doc): doc is RosterPrivateDoc => doc != null);
     },
 
-    async listRosterPrivateOfEntry(cid, enId) {
-      if (!isSafeId(cid) || !isSafeId(enId)) return [];
+    async listRosterPrivateOfEntry(cid, enId, teamId) {
+      if (!isSafeId(cid) || !isSafeId(enId) || !isSafeId(teamId)) return [];
       const { db, sdk } = await ready();
+      // 代表的 Rules 分支看 teamId、教練看 enId：兩個等值條件都帶，查詢層級才證明得了（只帶 enId 代表會被拒）。
       const snap = await sdk.getDocs(sdk.query(
         sdk.collection(db, `competitions/${cid}/rosterPrivate`),
+        sdk.where('teamId', '==', teamId),
         sdk.where('enId', '==', enId),
         sdk.limit(CP_READ_LIMIT.private),
       ));
@@ -1084,11 +1086,13 @@ export function createCompetitionsRepo(deps: CpRepoDeps): CompetitionsRepo {
       });
     },
 
-    async listRosterMissingRealName(cid, enId) {
-      if (!isSafeId(cid) || !isSafeId(enId)) return [];
+    async listRosterMissingRealName(cid, enId, teamId) {
+      if (!isSafeId(cid) || !isSafeId(enId) || !isSafeId(teamId)) return [];
       const { db, sdk } = await ready();
+      // 同 listRosterPrivateOfEntry：teamId＋enId 都帶，代表才讀得到。
       const snap = await sdk.getDocs(sdk.query(
         sdk.collection(db, `competitions/${cid}/rosterPrivate`),
+        sdk.where('teamId', '==', teamId),
         sdk.where('enId', '==', enId),
         sdk.limit(CP_READ_LIMIT.private),
       ));

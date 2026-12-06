@@ -111,7 +111,8 @@ export function RosterBulkSheet(props: RosterBulkSheetProps): JSX.Element {
 
   async function send(list: readonly string[]): Promise<void> {
     if (busy || list.length === 0) return;
-    if (mode === 'all' && bulkOverLimit(list.length, props.rosterCount, props.rosterMax)) {
+    // 已在名單沒讀到（inRoster null）時 addable 含已在名單的人，前端預檢會重複計算：交給後端回 ROSTER_FULL。
+    if (mode === 'all' && inRoster && bulkOverLimit(list.length, props.rosterCount, props.rosterMax)) {
       setNotice(ct('bulkOverLimit', { count: props.rosterCount + list.length, max: props.rosterMax }));
       return;
     }
