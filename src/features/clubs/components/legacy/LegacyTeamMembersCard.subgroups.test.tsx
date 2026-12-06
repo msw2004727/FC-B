@@ -80,7 +80,7 @@ describe('LegacyTeamMembersCard 俱樂部小組', () => {
     expect(actions).toBeTruthy();
     expect(actions?.contains(screen.getByRole('button', { name: '成員管理' }))).toBe(true);
     const u1 = container.querySelector('[data-member-key="uid:u1"]')!;
-    expect(Array.from(u1.querySelectorAll('.sg-chip')).map((el) => el.textContent)).toEqual(['A 隊']);
+    expect(Array.from(u1.querySelectorAll('.td-mc-grp-item')).map((el) => el.textContent)).toEqual(['A 隊']);
     fireEvent.click(head);
     const first = document.body.querySelector<HTMLElement>('[data-subgroup-id="sg01"]')!;
     expect(within(first).getByText('A 隊')).toBeTruthy();
@@ -99,7 +99,7 @@ describe('LegacyTeamMembersCard 俱樂部小組', () => {
     vi.mocked(saveMemberSubgroups).mockImplementation(async (_doc, uid, list, ids) =>
       list.map((g) => ({ ...g, memberUids: ids.has(g.id) ? [...new Set([...g.memberUids, uid])] : g.memberUids.filter((m) => m !== uid) })));
     const { container } = renderCard(viewer('coach'));
-    await waitFor(() => expect(container.querySelector('.sg-chip')).toBeTruthy());
+    await waitFor(() => expect(container.querySelector('.td-mc-grp-item')).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: '成員管理' }));
     const coachRow = container.querySelector<HTMLElement>('[data-member-key="uid:coach"]')!;
     fireEvent.click(within(coachRow).getByRole('button', { name: '設定小組' }));
@@ -112,7 +112,7 @@ describe('LegacyTeamMembersCard 俱樂部小組', () => {
     expect(uid).toBe('coach');
     expect([...ids].sort()).toEqual(['sg01', 'sg02']);
     await waitFor(() =>
-      expect(Array.from(coachRow.querySelectorAll('.sg-chip')).map((el) => el.textContent)).toEqual(['A 隊', 'B 隊']));
+      expect(Array.from(coachRow.querySelectorAll('.td-mc-grp-item')).map((el) => el.textContent)).toEqual(['A 隊', 'B 隊']));
   });
 
   it('教練有「編輯小組」入口，但只看到邀請連結鈕：沒有新增、改名、刪除', async () => {
@@ -146,7 +146,7 @@ describe('LegacyTeamMembersCard 俱樂部小組', () => {
 
   it('一般成員看得到標籤但沒有入口；非成員不發查詢', async () => {
     const { container, unmount } = renderCard(viewer('u2'));
-    await waitFor(() => expect(container.querySelector('.sg-chip')).toBeTruthy());
+    await waitFor(() => expect(container.querySelector('.td-mc-grp-item')).toBeTruthy());
     expect(screen.queryByRole('button', { name: '編輯小組' })).toBeNull();
     unmount();
     renderCard(viewer('outsider', ['other']));
@@ -167,14 +167,14 @@ describe('LegacyTeamMembersCard 俱樂部小組', () => {
     const { container } = render(
       <LegacyTeamMembersCard team={t} roster={roster} viewer={v} onTeamChanged={vi.fn()} onOpenProfile={vi.fn()} />,
     );
-    await waitFor(() => expect(container.querySelector('.sg-chip')).toBeTruthy());
+    await waitFor(() => expect(container.querySelector('.td-mc-grp-item')).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: '成員管理' }));
     await waitFor(() => expect(container.querySelectorAll('.sg-tag-btn').length).toBe(roster.length));
   });
 
   it('一般成員看不到成員管理與貼標鈕', async () => {
     const { container } = renderCard(viewer('u2'));
-    await waitFor(() => expect(container.querySelector('.sg-chip')).toBeTruthy());
+    await waitFor(() => expect(container.querySelector('.td-mc-grp-item')).toBeTruthy());
     expect(screen.queryByRole('button', { name: '成員管理' })).toBeNull();
     expect(container.querySelector('.sg-tag-btn')).toBeNull();
   });
@@ -182,7 +182,7 @@ describe('LegacyTeamMembersCard 俱樂部小組', () => {
   it('全站管理（非擁有者）進編輯模式：有貼標、備註、背號、升降；沒有剔除鈕（後端 removeTeamMember 不放行）', async () => {
     const admin: ClubViewer = { uid: 'adm', teamIds: new Set(), hasPermission: (c) => c === 'team.manage_all' };
     const { container } = renderCard(admin);
-    await waitFor(() => expect(container.querySelector('.sg-chip')).toBeTruthy());
+    await waitFor(() => expect(container.querySelector('.td-mc-grp-item')).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: '成員管理' }));
     const u1 = container.querySelector<HTMLElement>('[data-member-key="uid:u1"]')!;
     await waitFor(() => expect(u1.querySelector('.sg-tag-btn')).toBeTruthy());
@@ -196,7 +196,7 @@ describe('LegacyTeamMembersCard 俱樂部小組', () => {
     const { container } = render(
       <LegacyTeamMembersCard team={t} roster={roster} viewer={viewer('oldlead', [])} onTeamChanged={vi.fn()} onOpenProfile={vi.fn()} />,
     );
-    await waitFor(() => expect(container.querySelector('.sg-chip')).toBeTruthy());
+    await waitFor(() => expect(container.querySelector('.td-mc-grp-item')).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: '成員管理' }));
     const u1 = container.querySelector<HTMLElement>('[data-member-key="uid:u1"]')!;
     await waitFor(() => expect(u1.querySelector('.sg-tag-btn')).toBeTruthy());

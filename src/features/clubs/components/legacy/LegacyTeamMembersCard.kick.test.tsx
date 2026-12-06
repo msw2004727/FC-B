@@ -169,45 +169,48 @@ describe('K6 背號／位置編輯', () => {
   });
 });
 
-describe('成員卡縮高（站長 11-02）', () => {
-  it('沒有統計內容時不出第二列、不顯示「-」；操作圖示與第一列同在一列容器旁', () => {
+describe('成員卡片（站長 12-06 第五輪）', () => {
+  it('沒有統計內容時位置那一行只有位置、不顯示「-」；操作鈕在卡片內容之後', () => {
     const { container } = renderCard();
-    expect(container.querySelector('section.td-member-management-panel.td-member-compact')).not.toBeNull();
+    expect(container.querySelector('section.td-member-management-panel.td-member-cards')).not.toBeNull();
     const member = rowEl(container, 'member');
-    expect(member.querySelector('.td-member-line2')).toBeNull();
-    expect(member.querySelector('.td-member-meta-muted')).toBeNull();
+    expect(member.classList.contains('td-mc-card')).toBe(true);
+    expect(member.querySelector('.td-mc-pos')?.textContent).toBe('背號 7MF');
+    expect(member.textContent).not.toContain('--');
     const actions = member.querySelector('.td-member-action-cell');
-    expect(actions?.previousElementSibling?.className).toBe('td-member-row-main');
-    expect(member.querySelector('.td-member-row-main .td-member-line1')).not.toBeNull();
+    expect(actions?.previousElementSibling?.className).toBe('td-mc-main');
   });
 
-  it('有統計內容時才出第二列', () => {
+  it('有統計內容時接在位置那一行', () => {
     const joined = { ...team, memberJoinedAt: undefined };
     const rows = [{ ...row('member', '隊員丁'), user: { uid: 'member', teamIds: ['team-1'], clubMatchParticipationCount: 3 } }];
     const { container } = render(
       <LegacyTeamMembersCard team={joined} roster={rows} viewer={viewer('member')} onTeamChanged={vi.fn()} onOpenProfile={vi.fn()} />,
     );
-    const line2 = rowEl(container, 'member').querySelector('.td-member-line2');
-    expect(line2?.textContent).toContain('出賽 3 次');
+    expect(rowEl(container, 'member').querySelector('.td-mc-pos .td-member-match-count')?.textContent).toBe('出賽 3 次');
   });
-});
 
-describe('編輯模式隱藏背號／位置標籤（站長 11-02）', () => {
-  it('一般模式有背號／位置標籤；進入編輯模式不渲染，名字與圖示仍在', () => {
+  it('背號是浮水印；沒有背號改放淡球衣；管理模式背號仍在、操作鈕列在卡片底部', () => {
     const { container } = render(
       <LegacyTeamMembersCard team={team} roster={roster} viewer={viewer('manager')} onTeamChanged={vi.fn()} onOpenProfile={vi.fn()} />,
     );
     const member = () => rowEl(container, 'member');
-    expect(member().querySelector('.td-member-roster-code')).not.toBeNull();
-    expect(member().querySelector('.td-member-roster-no')?.textContent).toBe('#7');
-    expect(member().querySelector('.td-member-roster-pos')?.textContent).toBe('MF');
+    expect(member().querySelector('.td-mc-wm')?.textContent).toBe('7');
+    expect(member().querySelector('.td-mc-wm.is-shirt')).toBeNull();
+    const coachWm = rowEl(container, 'coach').querySelector('.td-mc-wm');
+    expect(coachWm?.classList.contains('is-shirt')).toBe(true);
+    expect(coachWm?.getAttribute('aria-hidden')).toBe('true');
+    expect(coachWm?.textContent).toBe('');
 
     fireEvent.click(within(container as HTMLElement).getByRole('button', { name: '成員管理' }));
-    expect(container.querySelectorAll('.td-member-roster-code')).toHaveLength(0);
+    expect(container.querySelector('.td-member-cards.is-editing')).not.toBeNull();
+    expect(member().querySelector('.td-mc-wm')?.textContent).toBe('7');
     expect(member().textContent).toContain('隊員丁');
+    expect(member().lastElementChild?.classList.contains('td-member-manage-actions')).toBe(true);
     expect(member().querySelector('.td-member-remove-btn')).not.toBeNull();
 
     fireEvent.click(within(container as HTMLElement).getByRole('button', { name: '完成' }));
-    expect(member().querySelector('.td-member-roster-code')).not.toBeNull();
+    expect(container.querySelector('.td-member-cards.is-editing')).toBeNull();
+    expect(container.querySelector('.td-member-manage-actions')).toBeNull();
   });
 });

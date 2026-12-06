@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { setLocale } from '@/i18n/i18n';
 import { toast } from '@/ui/Toast';
 import type { ClubViewer, TeamDoc, TeamRosterRow } from '../../data/types';
 import { LegacyTeamMembersCard } from './LegacyTeamMembersCard';
@@ -138,21 +139,22 @@ describe('LegacyTeamMembersCard', () => {
     expect(container.querySelector('.td-member-panel-pad')).not.toBeNull();
     expect(container.querySelector('#team-members-toggle.td-member-top')).not.toBeNull();
     expect(container.querySelector('.td-member-total')?.textContent).toBe('2 位成員');
-    expect(
-      container.querySelector(
-        '.td-member-list-shell.td-member-list-shell-summary.td-member-filter-all',
-      ),
-    ).not.toBeNull();
-    // 測試同步更新（C1）：名單標題「成員資料」統一為「成員」。
-    expect(container.querySelector('.td-member-list-label')?.textContent).toBe('成員');
-    expect(container.querySelectorAll('.td-member-row')).toHaveLength(2);
+    // 站長 12-06 第五輪：清單列改成依角色分段的卡片。
+    expect(section?.classList.contains('td-member-cards')).toBe(true);
+    expect(container.querySelector('.td-member-total b')?.textContent).toBe('2');
+    expect(container.querySelectorAll('.td-mc-card')).toHaveLength(2);
+    expect(container.querySelector('.td-mc-grid')).not.toBeNull();
+    expect(container.querySelector('.td-member-filter-chip')).toBeNull();
   });
 
-  it('篩選 chip 依 A 規則只在人數 > 0 時出現（全部必出現，學員不出現）並可切換篩選', () => {
+  // 站長 12-06 第五輪：拿掉篩選列，改成經理／領隊／教練／成員四段；沒有人的段不出現，段內照名單順序。
+  it('依角色分段：順序固定、沒人的段不出、段內維持名單順序、多重身分取最高', async () => {
+    await setLocale('zh-TW');
     const roster: TeamRosterRow[] = [
-      makeRow({ uid: 'u-cap', name: '球經A', roles: ['clubs.role.captain'] }),
+      makeRow({ uid: 'u-mem1', name: '一般C', roles: [] }),
       makeRow({ uid: 'u-coach', name: '教練B', roles: ['clubs.role.coach'] }),
-      makeRow({ uid: 'u-mem', name: '一般C', roles: [] }),
+      makeRow({ uid: 'u-cap', name: '球經A', roles: ['clubs.role.captain', 'clubs.role.coach'] }),
+      makeRow({ uid: 'u-mem2', name: '一般D', roles: [] }),
     ];
 
     const { container } = render(
@@ -165,21 +167,19 @@ describe('LegacyTeamMembersCard', () => {
       />,
     );
 
-    const chips = Array.from(container.querySelectorAll('.td-member-filter-chip'));
-    // 測試同步更新（C1）：「球經」改「經理」；A 的「學員」（B 永遠 0）改成「成員」＝沒有幹部身分的人。
-    expect(chips.map((c) => c.textContent)).toEqual(['全部3', '經理1', '教練1', '成員1']);
-
-    const coachChip = chips[2]!;
-    fireEvent.click(coachChip);
-
-    expect(coachChip.classList.contains('active')).toBe(true);
-    expect(coachChip.getAttribute('aria-selected')).toBe('true');
-    expect(container.querySelector('.td-member-filter-coach')).not.toBeNull();
-
-    const rows = container.querySelectorAll('.td-member-row');
-    expect(rows).toHaveLength(1);
-    expect(rows[0]?.getAttribute('data-member-key')).toBe('uid:u-coach');
-    expect(rows[0]?.getAttribute('data-member-filter')).toBe('coach');
+    const sections = Array.from(container.querySelectorAll<HTMLElement>('.td-mc-sec'));
+    expect(sections.map((sec) => sec.className)).toEqual([
+      'td-mc-sec is-manager',
+      'td-mc-sec is-coach',
+      'td-mc-sec is-member',
+    ]);
+    await waitFor(() =>
+      expect(sections.map((sec) => sec.querySelector('.td-mc-h')?.textContent)).toEqual(['經理1', '教練1', '成員2']));
+    expect(Array.from(sections[2]!.querySelectorAll('.td-mc-card')).map((el) => el.getAttribute('data-member-key')))
+      .toEqual(['uid:u-mem1', 'uid:u-mem2']);
+    expect(sections[0]!.querySelector('.td-mc-card')?.getAttribute('data-member-section')).toBe('manager');
+    expect(sections[0]!.querySelector('.td-mc-card')?.classList.contains('tone-captain')).toBe(true);
+    expect(container.querySelector('.td-mc-dot.is-manager')?.getAttribute('aria-hidden')).toBe('true');
   });
 
   it('名字使用 UserTag 膠囊，角色對應正確且點擊觸發 onOpenProfile(uid)', () => {
@@ -198,7 +198,7 @@ describe('LegacyTeamMembersCard', () => {
       />,
     );
 
-    const wrap = container.querySelector('.td-member-line1 .td-member-name-cell .td-member-name-wrap');
+    const wrap = container.querySelector('.td-mc-card .td-mc-main .td-mc-name');
     expect(wrap).not.toBeNull();
 
     const capsule = wrap?.querySelector('.user-capsule.uc-team-leader');
@@ -225,7 +225,7 @@ describe('LegacyTeamMembersCard', () => {
       />,
     );
 
-    const wrap = container.querySelector('.td-member-name-wrap.missing-name');
+    const wrap = container.querySelector('.td-mc-name.missing-name');
     expect(wrap).not.toBeNull();
     expect(wrap?.textContent).toContain('未設定暱稱');
   });
@@ -256,11 +256,13 @@ describe('LegacyTeamMembersCard', () => {
       />,
     );
 
-    expect(container.querySelector('.td-member-roster-no')?.textContent).toBe('#10');
-    expect(container.querySelector('.td-member-roster-pos')?.textContent).toBe('FW');
+    // 站長 12-06 第五輪：背號是浮水印（不加 #，給螢幕報讀另有「背號 10」），位置與加入時間同一行。
+    expect(container.querySelector('.td-mc-wm')?.textContent).toBe('10');
+    expect(container.querySelector('.td-mc-wm')?.getAttribute('aria-hidden')).toBe('true');
+    expect(container.querySelector('.td-mc-pos .td-mm-sr-only')?.textContent).toBe('背號 10');
+    expect(container.querySelector('.td-mc-pos-name')?.textContent).toBe('FW');
     expect(container.querySelector('.td-member-joined')?.textContent).toBe('加入 2025/03/15');
-    expect(container.querySelector('.td-member-list-note-hint')).toBeNull();
-    expect(container.querySelector('.td-member-line3')).toBeNull();
+    expect(container.querySelector('.td-mc-note-item')).toBeNull();
 
     rerender(
       <LegacyTeamMembersCard
@@ -273,8 +275,7 @@ describe('LegacyTeamMembersCard', () => {
     );
 
     // 測試同步更新（C1，R-UI-026）：「備註僅職員可見」提示拿掉，備註本身照舊只給職員看。
-    expect(container.querySelector('.td-member-list-note-hint')).toBeNull();
-    const notes = Array.from(container.querySelectorAll('.td-member-line3 .td-member-note'));
+    const notes = Array.from(container.querySelectorAll('.td-mc-note .td-mc-note-item'));
     expect(notes).toHaveLength(2);
     expect(notes[0]?.textContent).toBe('活動常駐先發');
     expect(notes[1]?.textContent).toBe('賽事主力前鋒');
@@ -316,13 +317,13 @@ describe('LegacyTeamMembersCard', () => {
     expect(editBtn.classList.contains('is-active')).toBe(true);
     expect(editBtn.querySelector('.td-member-edit-text')?.textContent).toBe('完成');
     expect(editBtn.querySelector('path')?.getAttribute('d')).toBe('M20 6 9 17l-5-5');
-    expect(container.querySelector('.td-member-list-shell.is-editing')).not.toBeNull();
+    expect(container.querySelector('.td-member-cards.is-editing')).not.toBeNull();
 
     fireEvent.click(editBtn);
     expect(editBtn.getAttribute('aria-pressed')).toBe('false');
     expect(editBtn.classList.contains('is-active')).toBe(false);
     expect(editBtn.querySelector('.td-member-edit-text')?.textContent).toBe('成員管理');
-    expect(container.querySelector('.td-member-list-shell.is-editing')).toBeNull();
+    expect(container.querySelector('.td-member-cards.is-editing')).toBeNull();
     expect(container.querySelector('.td-member-action-cell')).toBeNull();
     expect(toast.show).not.toHaveBeenCalled();
   });
@@ -553,7 +554,7 @@ describe('LegacyTeamMembersCard', () => {
 
     const actions = requiredElement(member.querySelector<HTMLElement>('.td-member-action-cell'));
     expect(actions.className).toBe('td-member-action-cell td-mm-actions td-member-manage-actions');
-    expect(actions.previousElementSibling?.className).toBe('td-member-row-main');
+    expect(actions.previousElementSibling?.className).toBe('td-mc-main');
     expect(actions.children[0]?.className).toBe(
       'td-member-row-edit-btn td-mm-icon-btn td-member-note-edit-btn',
     );
@@ -595,7 +596,10 @@ describe('LegacyTeamMembersCard', () => {
     const cells = container.querySelectorAll('.td-member-action-cell');
     expect(cells).toHaveLength(1);
     expect(rowElement(container, 'manager').querySelector('.td-member-self-actions')).not.toBeNull();
-    expect(container.querySelector('.td-member-list-shell.is-editing')).toBeNull();
+    // 站長 12-06 第五輪：自己那張卡有外框（is-self），別人的沒有。
+    expect(container.querySelectorAll('.td-mc-card.is-self')).toHaveLength(1);
+    expect(rowElement(container, 'manager').classList.contains('is-self')).toBe(true);
+    expect(container.querySelector('.td-member-cards.is-editing')).toBeNull();
   });
 
   it('沒有 user 文件的列不輸出空 action cell；非成員列只可編輯備註', () => {
@@ -935,8 +939,7 @@ describe('LegacyTeamMembersCard', () => {
     (uid) => {
       const { container } = renderManagement(makeViewer(uid));
       // 測試同步更新（C1）：提示句拿掉，只驗備註可見。
-      expect(container.querySelector('.td-member-list-note-hint')).toBeNull();
-      expect(rowElement(container, 'member').querySelector('.td-member-line3')?.textContent).toBe(
+      expect(rowElement(container, 'member').querySelector('.td-mc-note')?.textContent).toBe(
         '活動目前活動備註',
       );
     },
@@ -948,8 +951,7 @@ describe('LegacyTeamMembersCard', () => {
       displayName: '同名職員',
     };
     const { container } = renderManagement(viewer);
-    expect(container.querySelector('.td-member-list-note-hint')).toBeNull();
-    expect(container.querySelector('.td-member-line3')).toBeNull();
+    expect(container.querySelector('.td-mc-note-item')).toBeNull();
     expect(container.querySelector('.td-member-edit-btn')).toBeNull();
   });
 
@@ -965,7 +967,7 @@ describe('LegacyTeamMembersCard', () => {
         onOpenProfile={onOpenProfile}
       />,
     );
-    expect(container.querySelector('.td-member-list-shell.is-editing')).toBeNull();
+    expect(container.querySelector('.td-member-cards.is-editing')).toBeNull();
     expect(container.querySelector('.td-member-manage-actions')).toBeNull();
     expect(document.body.querySelector('textarea')).toBeNull();
   });

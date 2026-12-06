@@ -27,7 +27,7 @@ async function guard(ctx) {
 async function measure(page) {
   return page.evaluate(() => {
     const de = document.documentElement;
-    const sel = '.td-member-roster-no, .td-member-roster-pos, .td-member-name-text, .td-member-match-error, #team-member-match-title, .td-member-match-form label, .app-confirm-btns button span, .app-confirm-cancel';
+    const sel = '.td-mc-wm, .td-mc-pos, .td-member-name-text, .td-member-match-error, #team-member-match-title, .td-member-match-form label, .app-confirm-btns button span, .app-confirm-cancel';
     const items = [...document.querySelectorAll(sel)].filter((el) => el.getClientRects().length > 0).map((el) => {
       const cs = getComputedStyle(el);
       const lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.4;
@@ -41,7 +41,7 @@ async function measure(page) {
       }
       return { text: (el.textContent || '').trim().slice(0, 20), multi: h > lh * 1.6, cut: !isLabel && el.scrollWidth > el.clientWidth + 1 };
     });
-    const rows = [...document.querySelectorAll('.td-member-row')].map((r) => ({
+    const rows = [...document.querySelectorAll('.td-mc-card')].map((r) => ({
       name: r.querySelector('.td-member-name-text')?.textContent?.trim(),
       h: Math.round(r.getBoundingClientRect().height),
       icon: !!r.querySelector('.td-member-match-edit-btn'),
@@ -62,7 +62,7 @@ async function measure(page) {
 }
 
 async function openSelf(page) {
-  await page.locator('.td-member-row', { hasText: '林小明' }).getByRole('button', { name: '編輯賽事資料' }).click();
+  await page.locator('.td-mc-card', { hasText: '林小明' }).getByRole('button', { name: '編輯賽事資料' }).click();
   await page.waitForSelector('#td-member-match-jersey');
 }
 

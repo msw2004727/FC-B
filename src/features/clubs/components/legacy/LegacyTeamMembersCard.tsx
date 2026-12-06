@@ -1,5 +1,5 @@
-import { Fragment, type JSX } from 'preact';
-import { lt } from '@/i18n/i18n';
+import type { JSX } from 'preact';
+import { lt, useT } from '@/i18n/i18n';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { appConfirm } from '@/ui/AppConfirm';
 import { BusySpinner } from '@/ui/BusySpinner';
@@ -54,24 +54,25 @@ import {
 import { TeamMemberMatchDialog, type TeamMemberMatchValue } from './TeamMemberMatchDialog';
 import { TeamMemberNoteDialog } from './TeamMemberNoteDialog';
 import './team-member-compact.css';
+import './team-member-cards.css';
 import './team-subgroups.css';
 import { TeamRoleConfirmDialog } from './TeamRoleConfirmDialog';
 import { TeamSubgroupDeleteConfirm, TeamSubgroupManageSheet, TeamSubgroupRenameSheet, TeamSubgroupTagSheet } from './TeamSubgroupSheets';
 import { TeamSubgroupInviteSheet } from './TeamSubgroupInviteSheet';
 import {
   buildMemberIntegratedMeta,
-  formatRosterJersey,
-  formatRosterPosition,
+  formatCardJersey,
+  formatCardPosition,
   getMemberDisplayName,
   getMemberMatchData,
+  getMemberRoleSectionKey,
   getMemberRowKey,
   getMemberUserTagRole,
   getTeamMemberDataKeys,
-  getTeamMemberFilterOptions,
+  groupRosterByRoleSection,
   readTeamMemberData,
   readTextValue,
-  teamMemberMatchesFilter,
-  type LegacyMemberFilterKey,
+  type MemberRoleSectionKey,
 } from './legacy-team-member-model';
 
 export interface LegacyTeamMembersCardProps {
@@ -145,6 +146,22 @@ function renderTagSvgIcon(): JSX.Element {
   );
 }
 
+/** 沒有背號時卡片右下角的淡球衣。 */
+function renderShirtSvgIcon(): JSX.Element {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="M8 3 3.5 5.5 5 10l2-.8V21h10V9.2l2 .8 1.5-4.5L16 3c0 1.7-1.8 3-4 3S8 4.7 8 3Z"></path>
+    </svg>
+  );
+}
+
+const SECTION_LABEL_KEY: Record<MemberRoleSectionKey, string> = {
+  manager: 'clubs.role.captain',
+  leader: 'clubs.role.leader',
+  coach: 'clubs.role.coach',
+  member: 'clubs.roster.member',
+};
+
 function renderNoteSvgIcon(): JSX.Element {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -164,7 +181,7 @@ export function LegacyTeamMembersCard({
   onOpenProfile,
   onMemberRemoved,
 }: LegacyTeamMembersCardProps): JSX.Element {
-  const [selectedFilter, setSelectedFilter] = useState<LegacyMemberFilterKey>('all');
+  const t = useT();
   const [editMode, setEditMode] = useState(false);
   const [dialog, setDialog] = useState<MemberDialog | null>(null);
   const [busy, setBusy] = useState(false);
@@ -241,16 +258,8 @@ export function LegacyTeamMembersCard({
   }, [canManage]);
 
   const showCourseSection = isTeamDetailSectionVisible(team, 'courses');
-  const filterOptions = getTeamMemberFilterOptions(roster);
-  const allowedFilters = new Set<LegacyMemberFilterKey>(filterOptions.map((item) => item.key));
-  const activeFilter: LegacyMemberFilterKey = allowedFilters.has(selectedFilter)
-    ? selectedFilter
-    : 'all';
-
-  const visibleRoster =
-    activeFilter === 'all'
-      ? roster
-      : roster.filter((row) => teamMemberMatchesFilter(row, activeFilter));
+  // 站長 12-06 第五輪：拿掉角色篩選列，改成經理／領隊／教練／成員四段卡片。
+  const sections = groupRosterByRoleSection(roster);
 
   const showPrivateNotes = canViewMemberNote(viewer, team);
 
@@ -781,12 +790,188 @@ export function LegacyTeamMembersCard({
     );
   };
 
+  const renderCard = (row: TeamRosterRow): JSX.Element => {
+    const rowKey = getMemberRowKey(row);
+    const matchData = getMemberMatchData(team, row);
+    const jersey = formatCardJersey(matchData.jerseyNumber);
+    const position = formatCardPosition(matchData.position);
+    const displayName = getMemberDisplayName(row);
+    const uid = String(row.uid ?? '').trim();
+    const userRole = getMemberUserTagRole(row);
+    const canEditNote = canEditMemberNote(viewer, team) && Boolean(row.user);
+    const up = getMemberRoleChangeTargetForUser(viewer, team, row.user, 'promote');
+    const down = getMemberRoleChangeTargetForUser(viewer, team, row.user, 'demote');
+    const showUp = row.isMember && Boolean(row.user) && up !== null;
+    const showDown = row.isMember && Boolean(row.user) && down !== null;
+    const canEditMatch = canEditMemberMatchData(viewer, team) && Boolean(row.user);
+    // K4：A 對領隊／教練也顯示剔除鈕（前端多步寫入）；新站只對一般隊員顯示，幹部先降職（站長 11-02）。
+    const showRemove = row.isMember && Boolean(row.user) && canKickMember(viewer, team, uid);
+    const showTag = canTagSg && Boolean(st) && Boolean(groups?.length) && row.isMember && Boolean(uid);
+    const showActions = effectiveEditMode
+      && (showTag || canEditNote || canEditMatch || showRemove || showUp || showDown);
+    const showSelfMatch = !effectiveEditMode && isSelfRow(row);
+    const rowGroups = uid && groups ? groups.filter((g) => g.memberUids.includes(uid)) : [];
+    const meta = buildMemberIntegratedMeta(team, row, {
+      showCourseSection,
+      showPrivateNotes,
+      matchData,
+    });
+    // 位置那一行：位置在前（粗體），出賽／課程／活動次數、繳費、加入日期接在後面，一行放不下就省略。
+    const lineItems = [
+      ...(position ? [{ text: position, className: 'td-mc-pos-name' }] : []),
+      ...meta.primaryItems,
+    ];
+
+    return (
+      <div
+        key={rowKey || uid}
+        class={`td-mc-card tone-${userRole}${uid !== '' && uid === viewer.uid ? ' is-self' : ''}`}
+        data-member-key={rowKey}
+        data-member-section={getMemberRoleSectionKey(row)}
+      >
+        {/* 站長 12-06 第五輪：背號當右下角浮水印（完整在卡內、文字下層）；沒背號放淡球衣。 */}
+        {jersey ? (
+          <span class="td-mc-wm" aria-hidden="true">{jersey}</span>
+        ) : (
+          <span class="td-mc-wm is-shirt" aria-hidden="true">{renderShirtSvgIcon()}</span>
+        )}
+        <span class="td-mc-main">
+          {uid ? (
+            <span class={`td-mc-name${row.isMissingName ? ' missing-name' : ''}`}>
+              <UserTag
+                uid={uid}
+                name={displayName}
+                role={userRole}
+                nameClass="td-member-name-text"
+                onOpenProfile={onOpenProfile}
+              />
+            </span>
+          ) : (
+            <span class={`td-mc-name td-mc-name-static${row.isMissingName ? ' missing-name' : ''}`}>
+              {displayName}
+            </span>
+          )}
+          <span class="td-mc-pos">
+            {jersey && <span class="td-mm-sr-only">{`背號 ${jersey}`}</span>}
+            {lineItems.map((item, idx) => (
+              <span key={`${idx}-${item.className}`} class={`td-mc-pos-item ${item.className}`}>{item.text}</span>
+            ))}
+          </span>
+          <span class="td-mc-grp">
+            {rowGroups.map((g) => <span key={g.id} class="td-mc-grp-item">{g.name}</span>)}
+          </span>
+          <span class="td-mc-note">
+            {meta.noteItems.length > 0 && renderNoteSvgIcon()}
+            {meta.noteItems.map((note, idx) => (
+              <span key={`${idx}-${note.label}`} class="td-mc-note-item">
+                {note.label && <span class="td-mc-note-label">{note.label}</span>}
+                {note.text}
+              </span>
+            ))}
+          </span>
+        </span>
+        {showActions && (
+          <div class="td-member-action-cell td-mm-actions td-member-manage-actions">
+            {showTag && st && (
+              <button
+                class="td-member-row-edit-btn td-mm-icon-btn sg-tag-btn"
+                type="button"
+                title={st('subgroups.tagBtn')}
+                aria-label={st('subgroups.tagBtn')}
+                disabled={busy}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  openTag(row);
+                }}
+              >
+                {renderTagSvgIcon()}
+                <span class="td-mm-sr-only">{st('subgroups.tagBtn')}</span>
+              </button>
+            )}
+            {canEditNote && (
+              <button
+                class="td-member-row-edit-btn td-mm-icon-btn td-member-note-edit-btn"
+                type="button"
+                title="編輯活動備註"
+                aria-label="編輯活動備註"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  openNote(row);
+                }}
+              >
+                {renderNoteSvgIcon()}
+                <span class="td-mm-sr-only">編輯活動備註</span>
+              </button>
+            )}
+            {canEditMatch && (
+              <button
+                class="td-member-row-edit-btn td-mm-icon-btn td-member-match-edit-btn"
+                type="button"
+                title="編輯賽事資料"
+                aria-label="編輯賽事資料"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  openMatch(row);
+                }}
+              >
+                {renderMatchSvgIcon()}
+                <span class="td-mm-sr-only">編輯賽事資料</span>
+              </button>
+            )}
+            {showRemove && (
+              <span class="td-member-remove-cell">
+                <button
+                  class="td-member-remove-btn td-mm-icon-btn td-mm-danger"
+                  type="button"
+                  title="剔除成員"
+                  aria-label="剔除成員"
+                  disabled={busy}
+                  aria-busy={kickingUid === row.uid ? 'true' : undefined}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    void kickRow(row);
+                  }}
+                >
+                  {kickingUid === row.uid ? <BusySpinner tone="current" /> : renderTrashSvgIcon()}
+                  <span class="td-mm-sr-only">剔除</span>
+                </button>
+              </span>
+            )}
+            {showUp && up && renderRoleAction(row, up)}
+            {showDown && down && renderRoleAction(row, down)}
+          </div>
+        )}
+        {showSelfMatch && (
+          <div class="td-member-action-cell td-mm-actions td-member-self-actions">
+            <button
+              class="td-member-row-edit-btn td-mm-icon-btn td-member-match-edit-btn"
+              type="button"
+              title="編輯賽事資料"
+              aria-label="編輯賽事資料"
+              disabled={busy}
+              onClick={(event) => {
+                event.stopPropagation();
+                openSelfMatch(row);
+              }}
+            >
+              {renderMatchSvgIcon()}
+              <span class="td-mm-sr-only">編輯賽事資料</span>
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  };
+
   return (
-    <section class="td-member-management-panel td-member-compact" id="team-members-section">
+    <section
+      class={`td-member-management-panel td-member-cards${effectiveEditMode ? ' is-editing' : ''}`}
+      id="team-members-section"
+    >
       <div class="td-member-panel-pad">
         <div id="team-members-toggle" class="td-member-top">
           <div class="td-member-head-copy">
-            <div class="td-member-total">{`${roster.length} 位成員`}</div>
+            <div class="td-member-total"><b>{roster.length}</b>{' 位成員'}</div>
           </div>
           {(canManage || showSgEntry) && (
             <div class="sg-head-actions">
@@ -826,234 +1011,23 @@ export function LegacyTeamMembersCard({
             </div>
           )}
         </div>
-        <div class="td-member-filters">
-          {filterOptions.map((item) => {
-            const selected = item.key === activeFilter;
-            return (
-              <button
-                key={item.key}
-                type="button"
-                class={`td-member-filter-chip${selected ? ' active' : ''}`}
-                aria-selected={selected ? 'true' : 'false'}
-                onClick={() => setSelectedFilter(item.key)}
-              >
-                {item.label}
-                <span class="td-member-filter-count">{Number(item.count || 0)}</span>
-              </button>
-            );
-          })}
-        </div>
-        <div
-          class={`td-member-list-shell td-member-list-shell-summary${effectiveEditMode ? ' is-editing' : ''} td-member-filter-${activeFilter}`}
-        >
-          <div class="td-member-list-head">
-            <span class="td-member-list-label">成員</span>
-          </div>
-          <div class="td-member-list">
-            {visibleRoster.length > 0 ? (
-              visibleRoster.map((row) => {
-                const rowKey = getMemberRowKey(row);
-                const matchData = getMemberMatchData(team, row);
-                const jersey = formatRosterJersey(matchData.jerseyNumber);
-                const position = formatRosterPosition(matchData.position);
-                const emptyClass = jersey === '--' && position === '--' ? ' is-empty' : '';
-                const displayName = getMemberDisplayName(row);
-                const stateClass = row.isMissingName ? ' missing-name' : '';
-                const uid = String(row.uid ?? '').trim();
-                const userRole = getMemberUserTagRole(row);
-                const canEditNote = canEditMemberNote(viewer, team) && Boolean(row.user);
-                const up = getMemberRoleChangeTargetForUser(viewer, team, row.user, 'promote');
-                const down = getMemberRoleChangeTargetForUser(viewer, team, row.user, 'demote');
-                const showUp = row.isMember && Boolean(row.user) && up !== null;
-                const showDown = row.isMember && Boolean(row.user) && down !== null;
-                const canEditMatch = canEditMemberMatchData(viewer, team) && Boolean(row.user);
-                // K4：A 對領隊／教練也顯示剔除鈕（前端多步寫入）；新站只對一般隊員顯示，幹部先降職（站長 11-02）。
-                const showRemove = row.isMember && Boolean(row.user) && canKickMember(viewer, team, uid);
-                const showTag = canTagSg && Boolean(st) && Boolean(groups?.length) && row.isMember && Boolean(uid);
-                const showActions = effectiveEditMode
-                  && (showTag || canEditNote || canEditMatch || showRemove || showUp || showDown);
-                const showSelfMatch = !effectiveEditMode && isSelfRow(row);
-                const rowGroups = uid && groups ? groups.filter((g) => g.memberUids.includes(uid)) : [];
-                const meta = buildMemberIntegratedMeta(team, row, {
-                  showCourseSection,
-                  showPrivateNotes,
-                  matchData,
-                });
-
-                return (
-                  <div
-                    key={rowKey || uid}
-                    class="td-member-row"
-                    data-member-key={rowKey}
-                    data-member-filter={activeFilter}
-                  >
-                    <div class="td-member-row-main">
-                      <div class="td-member-line1">
-                        {/* 站長 11-02：編輯模式隱藏背號／位置標籤，讓名字在 390px 放得下（一般模式照常顯示）。 */}
-                        {!effectiveEditMode && (
-                          <span
-                            class={`td-member-roster-code${emptyClass}`}
-                            aria-label="背號與位置"
-                          >
-                            <span class="td-member-roster-no">{jersey}</span>
-                            <span class="td-member-roster-pos">{position}</span>
-                          </span>
-                        )}
-                        <span class="td-member-name-cell">
-                          {uid ? (
-                            <span class={`td-member-name-wrap${stateClass}`}>
-                              <UserTag
-                                uid={uid}
-                                name={displayName}
-                                role={userRole}
-                                nameClass="td-member-name-text"
-                                onOpenProfile={onOpenProfile}
-                              />
-                            </span>
-                          ) : (
-                            <span
-                              class={`td-member-name-static${row.isMissingName ? ' missing-name' : ''}`}
-                            >
-                              {displayName}
-                            </span>
-                          )}
-                        </span>
-                      </div>
-                      {/* 站長 11-02 縮高：沒有內容時不出這一列（A 會顯示「-」）。 */}
-                      {meta.primaryItems.length > 0 && (
-                        <div class="td-member-line2">
-                          {meta.primaryItems.map((item, idx) => (
-                            <Fragment key={`${idx}-${item.className}`}>
-                              {idx > 0 && <span class="td-member-meta-sep"></span>}
-                              <span
-                                class={`td-member-meta-item${item.className ? ` ${item.className}` : ''}`}
-                              >
-                                {item.text}
-                              </span>
-                            </Fragment>
-                          ))}
-                        </div>
-                      )}
-                      {meta.noteItems.length > 0 && (
-                        <div class="td-member-line3">
-                          {meta.noteItems.map((note, idx) => (
-                            <span
-                              key={`${idx}-${note.label}`}
-                              class="td-member-meta-item td-member-note"
-                            >
-                              {renderNoteSvgIcon()}
-                              {note.label && (
-                                <span class="td-member-note-label">{note.label}</span>
-                              )}
-                              {note.text}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-                      {rowGroups.length > 0 && (
-                        <div class="sg-chips">
-                          {rowGroups.map((g) => <span key={g.id} class="sg-chip">{g.name}</span>)}
-                        </div>
-                      )}
-                    </div>
-                    {showActions && (
-                      <div class="td-member-action-cell td-mm-actions td-member-manage-actions">
-                        {showTag && st && (
-                          <button
-                            class="td-member-row-edit-btn td-mm-icon-btn sg-tag-btn"
-                            type="button"
-                            title={st('subgroups.tagBtn')}
-                            aria-label={st('subgroups.tagBtn')}
-                            disabled={busy}
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              openTag(row);
-                            }}
-                          >
-                            {renderTagSvgIcon()}
-                            <span class="td-mm-sr-only">{st('subgroups.tagBtn')}</span>
-                          </button>
-                        )}
-                        {canEditNote && (
-                          <button
-                            class="td-member-row-edit-btn td-mm-icon-btn td-member-note-edit-btn"
-                            type="button"
-                            title="編輯活動備註"
-                            aria-label="編輯活動備註"
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              openNote(row);
-                            }}
-                          >
-                            {renderNoteSvgIcon()}
-                            <span class="td-mm-sr-only">編輯活動備註</span>
-                          </button>
-                        )}
-                        {canEditMatch && (
-                          <button
-                            class="td-member-row-edit-btn td-mm-icon-btn td-member-match-edit-btn"
-                            type="button"
-                            title="編輯賽事資料"
-                            aria-label="編輯賽事資料"
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              openMatch(row);
-                            }}
-                          >
-                            {renderMatchSvgIcon()}
-                            <span class="td-mm-sr-only">編輯賽事資料</span>
-                          </button>
-                        )}
-                        {showRemove && (
-                          <span class="td-member-remove-cell">
-                            <button
-                              class="td-member-remove-btn td-mm-icon-btn td-mm-danger"
-                              type="button"
-                              title="剔除成員"
-                              aria-label="剔除成員"
-                              disabled={busy}
-                              aria-busy={kickingUid === row.uid ? 'true' : undefined}
-                              onClick={(event) => {
-                                event.stopPropagation();
-                                void kickRow(row);
-                              }}
-                            >
-                              {kickingUid === row.uid ? <BusySpinner tone="current" /> : renderTrashSvgIcon()}
-                              <span class="td-mm-sr-only">剔除</span>
-                            </button>
-                          </span>
-                        )}
-                        {showUp && up && renderRoleAction(row, up)}
-                        {showDown && down && renderRoleAction(row, down)}
-                      </div>
-                    )}
-                    {showSelfMatch && (
-                      <div class="td-member-action-cell td-mm-actions td-member-self-actions">
-                        <button
-                          class="td-member-row-edit-btn td-mm-icon-btn td-member-match-edit-btn"
-                          type="button"
-                          title="編輯賽事資料"
-                          aria-label="編輯賽事資料"
-                          disabled={busy}
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            openSelfMatch(row);
-                          }}
-                        >
-                          {renderMatchSvgIcon()}
-                          <span class="td-mm-sr-only">編輯賽事資料</span>
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                );
-              })
-            ) : (
-              <div class="td-member-empty">{lt('teamDetail.none', '無')}</div>
-            )}
-          </div>
-        </div>
       </div>
+      {sections.length > 0 ? (
+        <div class="td-mc-body">
+          {sections.map((section) => (
+            <section key={section.key} class={`td-mc-sec is-${section.key}`}>
+              <h4 class="td-mc-h">
+                <i class={`td-mc-dot is-${section.key}`} aria-hidden="true"></i>
+                {t(SECTION_LABEL_KEY[section.key])}
+                <em>{section.rows.length}</em>
+              </h4>
+              <div class="td-mc-grid">{section.rows.map(renderCard)}</div>
+            </section>
+          ))}
+        </div>
+      ) : (
+        <div class="td-member-empty">{lt('teamDetail.none', '無')}</div>
+      )}
       {effectiveEditMode && dialog?.kind === 'note' && (
         <TeamMemberNoteDialog
           key={`note:${dialog.row.uid}`}

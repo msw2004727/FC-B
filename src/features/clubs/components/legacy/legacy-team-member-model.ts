@@ -2,13 +2,10 @@ import type { UserRole } from '@/ui/Avatar';
 import { isTeamDetailSectionVisible } from '../../data/team-detail-model';
 import type { TeamDoc, TeamRosterRow } from '../../data/types';
 
-export type LegacyMemberFilterKey = 'all' | 'manager' | 'leader' | 'coach' | 'member';
+/** 成員頁籤依角色分段（站長 12-06 第五輪定案）：經理 → 領隊 → 教練 → 成員。 */
+export type MemberRoleSectionKey = 'manager' | 'leader' | 'coach' | 'member';
 
-export interface LegacyMemberFilterOption {
-  key: LegacyMemberFilterKey;
-  label: string;
-  count: number;
-}
+export const MEMBER_ROLE_SECTION_ORDER: readonly MemberRoleSectionKey[] = ['manager', 'leader', 'coach', 'member'];
 
 export interface LegacyMemberMatchData {
   count: number | null;
@@ -77,32 +74,22 @@ export function mapRosterRolesToLegacyFilterKeys(
   return result;
 }
 
-/** A `_teamMemberMatchesFilter`（team-detail-render.js:1695-1704）。 */
-export function teamMemberMatchesFilter(
-  row: TeamRosterRow,
-  filter: LegacyMemberFilterKey,
-): boolean {
-  if (filter === 'all') return true;
+/** 一人只進一段：有多個幹部身分時取最高（經理 > 領隊 > 教練）；沒有幹部身分＝一般成員。 */
+export function getMemberRoleSectionKey(row: TeamRosterRow): MemberRoleSectionKey {
   const roles = mapRosterRolesToLegacyFilterKeys(row.roles);
-  // C1：A 的「學員」篩選在 B 永遠是 0 人（沒有教育學員資料），改成「成員」＝沒有幹部身分的一般成員。
-  if (filter === 'member') return roles.size === 0;
-  return roles.has(filter);
+  if (roles.has('manager')) return 'manager';
+  if (roles.has('leader')) return 'leader';
+  if (roles.has('coach')) return 'coach';
+  return 'member';
 }
 
-/** A `_getTeamMemberFilterOptions`（team-detail-render.js:1706-1716）。 */
-export function getTeamMemberFilterOptions(
+/** 依角色分段，段內維持名單原順序；沒有人的段不輸出。 */
+export function groupRosterByRoleSection(
   roster: readonly TeamRosterRow[],
-): LegacyMemberFilterOption[] {
-  const count = (key: LegacyMemberFilterKey): number =>
-    roster.filter((row) => teamMemberMatchesFilter(row, key)).length;
-  const allOptions: LegacyMemberFilterOption[] = [
-    { key: 'all', label: '全部', count: roster.length },
-    { key: 'manager', label: '經理', count: count('manager') },
-    { key: 'leader', label: '領隊', count: count('leader') },
-    { key: 'coach', label: '教練', count: count('coach') },
-    { key: 'member', label: '成員', count: count('member') },
-  ];
-  return allOptions.filter((item) => item.key === 'all' || item.count > 0);
+): { key: MemberRoleSectionKey; rows: TeamRosterRow[] }[] {
+  return MEMBER_ROLE_SECTION_ORDER
+    .map((key) => ({ key, rows: roster.filter((row) => getMemberRoleSectionKey(row) === key) }))
+    .filter((section) => section.rows.length > 0);
 }
 
 /** A `_getTeamDetailMemberUserRoleClass` 對應到 `UserTag` 的 `UserRole`。 */
@@ -414,18 +401,17 @@ export function shouldShowCourseSummary(
   );
 }
 
-/** A `_formatTeamMemberRosterJersey`（team-detail-render.js:1559-1563）。 */
-export function formatRosterJersey(value: string | undefined): string {
+/** 成員卡的背號浮水印：沒有背號回空字串（卡片改畫淡球衣），有前置 # 就拿掉。 */
+export function formatCardJersey(value: string | undefined): string {
   const text = String(value ?? '').trim();
-  if (!text || text === '-') return '--';
-  return text.startsWith('#') ? text : `#${text}`;
+  if (!text || text === '-') return '';
+  return text.replace(/^#+/, '');
 }
 
-/** A `_formatTeamMemberRosterPosition`（team-detail-render.js:1565-1569）。 */
-export function formatRosterPosition(value: string | undefined): string {
+/** 成員卡的位置：沒有就空字串（不畫「--」）。 */
+export function formatCardPosition(value: string | undefined): string {
   const text = String(value ?? '').trim();
-  if (!text || text === '-') return '--';
-  return text;
+  return text === '-' ? '' : text;
 }
 
 /** A `_buildTeamMemberIntegratedMeta`（team-detail-render.js:1615-1652）。 */
