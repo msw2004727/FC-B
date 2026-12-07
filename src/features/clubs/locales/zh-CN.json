@@ -100,5 +100,8 @@
     "memberInvite": "成员可邀请",
     "themeColor": "主题色",
     "detailSections": "详情页显示区块"
+  },
+  "courses": {
+    "redesigning": "课程重新设计中"
   }
 }

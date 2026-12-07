@@ -100,5 +100,8 @@
     "memberInvite": "Members can invite",
     "themeColor": "Theme color",
     "detailSections": "Detail page sections"
+  },
+  "courses": {
+    "redesigning": "Courses are being redesigned"
   }
 }

@@ -104,13 +104,16 @@ function fetchTeamEvents(uid: string | null, reuseActiveIfFresh: boolean): Promi
 
 /**
  * C1 頁籤：戰績沒有資料就不出頁籤；頁籤不帶數字徽章。「動態」頁籤站長 12-03 定案新站不出。
- * 課程（K1）：課程開關 COURSES_ENABLED 打開（K3 驗收前關閉）才出，條件照 A（自建俱樂部不開放、教學標籤＋區塊可見）。
+ * 課程（K1）：教學標籤＋課程區塊可見就出頁籤，不分誰建的。課程開關 COURSES_ENABLED 關著時頁籤照樣出，
+ * 內容換成「課程重新設計中」占位（不載入課程程式、不讀資料）；取代原本「開關關著就不出頁籤」（站長 12-07，舊站下線）。
  */
 function getTabsForTeam(team: TeamDoc, totalGames: number): V2TabDef[] {
   const tabs: V2TabDef[] = [{ key: 'overview', label: '總覽' }];
-  // T-090：自建俱樂部不開放教學（課程）與賽事入口。
+  // T-090：自建俱樂部不開放賽事入口（下方戰績條件）。
+  // 課程頁籤取代 T-090「自建俱樂部不出課程頁籤」這一項：站長 12-07「只要分類是教學就出現頁籤，不分誰建的」。
+  // 只放寬頁籤；自建俱樂部其他限制（賽事入口、勝率、設定不出教學分類等）不動。
   const userCapabilityTeam = isUserCapabilityTeam(team);
-  if (COURSES_ENABLED && !userCapabilityTeam && isTeamDetailSectionVisible(team, 'courses')) {
+  if (isTeamDetailSectionVisible(team, 'courses')) {
     tabs.push({ key: 'courses', label: '課程' });
   }
   if (isTeamDetailSectionVisible(team, 'events')) {
@@ -894,14 +897,18 @@ function TeamDetailContent({
 
             <TeamDetailV2Panels
               team={team}
-              courseSlot={!provisional && COURSES_ENABLED && tabKeys.has('courses') && activeTab === 'courses' ? (
-                <LazyCourseTab
-                  team={team}
-                  viewer={viewer}
-                  onLogin={() => {
-                    void login();
-                  }}
-                />
+              courseSlot={!provisional && tabKeys.has('courses') && activeTab === 'courses' ? (
+                COURSES_ENABLED ? (
+                  <LazyCourseTab
+                    team={team}
+                    viewer={viewer}
+                    onLogin={() => {
+                      void login();
+                    }}
+                  />
+                ) : (
+                  <div class="td-v2-empty" data-course-placeholder>{t('clubs.courses.redesigning')}</div>
+                )
               ) : null}
               activeTab={activeTab}
               tabKeys={tabKeys}

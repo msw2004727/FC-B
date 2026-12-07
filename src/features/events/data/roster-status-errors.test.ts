@@ -21,7 +21,7 @@ describe('名單狀態調整錯誤結果', () => {
     ['EVENT_NOT_FOUND', '活動不存在'],
     ['REG_NOT_FOUND', '找不到報名紀錄'],
     ['PERMISSION_DENIED', '權限不足'],
-    ['COURSE_LINKED_USE_MANAGE_CALLABLE', '請在舊版操作'],
+    ['COURSE_LINKED_USE_MANAGE_CALLABLE', '課程活動名單暫不開放調整'],
     ['WAITLIST_DISABLED', '此活動無名額上限，無法下放候補'],
     ['COMPANION_CANNOT_DEMOTE_ALONE', '請從主報名者操作下放'],
     ['CAPACITY_EXCEEDED', '正取後將超過名額上限'],

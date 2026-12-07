@@ -100,5 +100,8 @@
     "memberInvite": "Thành viên được mời",
     "themeColor": "Màu chủ đề",
     "detailSections": "Mục ở trang chi tiết"
+  },
+  "courses": {
+    "redesigning": "Khóa học đang được thiết kế lại"
   }
 }

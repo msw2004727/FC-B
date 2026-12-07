@@ -32,10 +32,6 @@
       "desc": "仅限 super_admin 查看私信使用记录与指定用户的稽核对话内容。"
     }
   },
-  "legacyFallback": {
-    "body": "此分页将于下一阶段开放，请先前往旧版查看。",
-    "linkLabel": "前往旧版查看"
-  },
   "operation": {
     "searchPlaceholder": "搜索操作者、UID、类型、内容、活动或文档 ID",
     "allTypes": "全部类型",

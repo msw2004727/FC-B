@@ -32,10 +32,6 @@
       "desc": "Chỉ dành cho super_admin xem lịch sử tin nhắn riêng và nội dung hội thoại kiểm toán của người dùng chỉ định."
     }
   },
-  "legacyFallback": {
-    "body": "Tab này sẽ được mở trong giai đoạn tiếp theo, vui lòng xem trên phiên bản cũ.",
-    "linkLabel": "Xem trên phiên bản cũ"
-  },
   "operation": {
     "searchPlaceholder": "Tìm người thao tác, UID, loại, nội dung, sự kiện hoặc ID tài liệu",
     "allTypes": "Tất cả loại",

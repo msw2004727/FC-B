@@ -32,10 +32,6 @@
       "desc": "僅限 super_admin 查看私訊使用紀錄與指定用戶的稽核對話內容。"
     }
   },
-  "legacyFallback": {
-    "body": "此分頁將於下一階段開放，請先前往舊版查看。",
-    "linkLabel": "前往舊版查看"
-  },
   "operation": {
     "searchPlaceholder": "搜尋操作者、UID、類型、內容、活動或文件 ID",
     "allTypes": "全部類型",

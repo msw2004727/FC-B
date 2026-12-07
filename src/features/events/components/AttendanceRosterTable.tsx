@@ -4,7 +4,7 @@
  * 對照舊版 A `event-manage-attendance.js#_doRenderAttendanceTable`。
  *
  * 分隊徽章與排序照 A；不提供名單內球衣挑選器。
- * 已接線：`CALLABLES_DEPLOYED === true` 顯示「完成」，由父層執行伺服器結算；false 回退「關閉編輯」與舊版提示。
+ * 已接線：`CALLABLES_DEPLOYED === true` 顯示「完成」，由父層執行伺服器結算；false 回退「關閉編輯」（站長 12-07 舊站下線：拿掉原本的「請在舊版按完成」提示與連結）。
  * - 任何以名字比對身分的分支（R-ID-002 刻意不移植）
  */
 
@@ -15,7 +15,6 @@ import { getSplitTeams, getTeamSplit, type TeamSplitConfig } from '../data/team-
 import { Jersey } from './legacy/TeamSplitSection';
 import { NO_SHOW_FEATURE_ENABLED, participantNoShowCount } from '../data/noshow-roster';
 import type { RosterNoShowData } from './useRosterNoShow';
-import { LEGACY_SETTLE_URL } from './legacy-links';
 import { useT } from '@/i18n/i18n';
 import { canAdjustRosterStatus } from '../data/roster-status-policy';
 import type { OperateContext } from '../data/operate-permissions';
@@ -315,26 +314,6 @@ export function AttendanceRosterTable({
     );
   }
 
-  function renderLegacySettleBanner(): JSX.Element | null {
-    if (!tableEditing || CALLABLES_DEPLOYED) return null;
-    return (
-      <div
-        role="note"
-        style="display:flex;align-items:center;flex-wrap:wrap;gap:.4rem;margin:.25rem 0 .45rem;padding:.25rem .5rem;border-radius:var(--radius-sm);background:rgba(245,158,11,.14);color:var(--text-primary);font-size:.75rem;line-height:1.4"
-      >
-        <span>請在舊版按完成以結算經驗值與放鴿子</span>
-        <a
-          href={LEGACY_SETTLE_URL}
-          target="_blank"
-          rel="noopener noreferrer"
-          style="color:var(--primary, #1565c0);font-weight:600;text-decoration:underline;white-space:nowrap"
-        >
-          前往舊版
-        </a>
-      </div>
-    );
-  }
-
   if (people.length === 0) {
     if (!showManage) {
       return (
@@ -347,7 +326,6 @@ export function AttendanceRosterTable({
           {`報名名單（0/${maxCount}）`}
           {renderManageButton()}
         </div>
-        {renderLegacySettleBanner()}
         <RosterStatusCourseNote event={event} editing={tableEditing} />
         <div style="font-size:.8rem;color:var(--text-muted);padding:.3rem 0">尚無報名</div>
       </div>
@@ -648,7 +626,6 @@ export function AttendanceRosterTable({
 
   return (
     <div style="overflow-x:auto">
-      {renderLegacySettleBanner()}
       <RosterStatusCourseNote event={event} editing={tableEditing} />
       <table
         class={`att-roster${tableEditing ? ' att-roster-managing' : ''}`}

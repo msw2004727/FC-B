@@ -1,4 +1,5 @@
 import type { UserRole } from '@/ui/Avatar';
+import { COURSES_ENABLED } from '@/features/education/flags';
 import { isTeamDetailSectionVisible } from '../../data/team-detail-model';
 import type { TeamDoc, TeamRosterRow } from '../../data/types';
 
@@ -393,11 +394,16 @@ export function getMemberActivityData(team: TeamDoc, row: TeamRosterRow): Legacy
   };
 }
 
-/** A `_shouldShowTeamMemberCourseSummary`（team-detail-render.js:1605-1613）。 */
+/**
+ * A `_shouldShowTeamMemberCourseSummary`（team-detail-render.js:1605-1613）。
+ * 站長 12-07：課程開關 COURSES_ENABLED 關著時一律不顯示課程堂數、繳費、課程備註（列表卡與放大卡共用這裡）；
+ * 資料不刪不改，課程重新打開時自然恢復。取代原本「有舊資料就顯示」。
+ */
 export function shouldShowCourseSummary(
   course: LegacyMemberCourseData,
   showCourseSection: boolean,
 ): boolean {
+  if (!COURSES_ENABLED) return false;
   if (showCourseSection) return true;
   return Boolean(
     (course.group && course.group !== '-') ||

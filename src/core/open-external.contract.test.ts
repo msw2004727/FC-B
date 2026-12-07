@@ -19,10 +19,6 @@ const BLANK_ALLOWLIST: Record<string, string> = {
     'line.me 分享網址維持原行為，不是一般外連。Mini App 的 Flex 分享走既有 shareTargetPicker，不另寫流程。',
   'src/features/competitions/data/competition-share.ts':
     '賽事分享照 event-share：line.me 分享網址的退路與活動分享同一行為，不是一般外連（CP-SHARE）。',
-  'src/features/events/components/AttendanceRosterTable.tsx':
-    '施工卡禁止修改：名單改版分支在改。「到舊版」目前不顯示，之後再處理。',
-  'src/features/events/components/UnregRosterTable.tsx':
-    '施工卡禁止修改：名單改版分支在改。「到舊版」目前不顯示，之後再處理。',
 };
 
 function toPosix(path: string): string {

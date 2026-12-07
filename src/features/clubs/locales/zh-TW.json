@@ -100,5 +100,8 @@
     "memberInvite": "成員可邀請",
     "themeColor": "主題色",
     "detailSections": "詳情頁顯示區塊"
+  },
+  "courses": {
+    "redesigning": "課程重新設計中"
   }
 }

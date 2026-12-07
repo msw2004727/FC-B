@@ -222,7 +222,8 @@
     "rosterSyncing": "名單資料同步中，請稍後重試",
     "overCapacityRejected": "正取後將超過名額上限",
     "useLegacyForCourse": "請在舊版操作",
-    "legacyTag": "舊版",
+    "courseLocked": "課程活動名單暫不開放調整",
+    "courseTag": "課程",
     "statusFailed": "儲存失敗，請重試",
     "statusTimeout": "連線逾時，請檢查網路後重新整理再試",
     "loginRequired": "請重新登入後再試",
@@ -253,8 +254,6 @@
     "saving": "儲存中...",
     "saveFailed": "{name} 儲存失敗，已還原",
     "noPermission": "權限不足",
-    "settleInLegacy": "請在舊版按完成以結算經驗值與放鴿子",
-    "goLegacy": "前往舊版",
     "settleSuccess": "儲存完成",
     "settleFailed": "儲存失敗，勾選已保留\n請再按一次「完成」重試",
     "expGrantFailed": "有 {count} 人經驗值未發放，請聯繫管理員"

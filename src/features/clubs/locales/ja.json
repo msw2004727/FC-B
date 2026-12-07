@@ -100,5 +100,8 @@
     "memberInvite": "メンバーも招待可",
     "themeColor": "テーマカラー",
     "detailSections": "詳細ページの表示項目"
+  },
+  "courses": {
+    "redesigning": "講座はリニューアル中です"
   }
 }

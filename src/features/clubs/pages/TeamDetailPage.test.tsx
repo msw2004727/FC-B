@@ -218,9 +218,14 @@ vi.mock('@/features/education/flags', () => ({
     return courseFlag.on;
   },
 }));
-vi.mock('@/features/education/components/CourseTab', () => ({
-  CourseTab: (props: { team: TeamDoc }) => <div data-testid="course-tab-stub">{String(props.team.name ?? '')}</div>,
-}));
+// 課程開關關著時占位頁籤不得載入課程程式：模組被載入就記一筆。
+const courseModule = vi.hoisted(() => ({ loaded: 0 }));
+vi.mock('@/features/education/components/CourseTab', () => {
+  courseModule.loaded += 1;
+  return {
+    CourseTab: (props: { team: TeamDoc }) => <div data-testid="course-tab-stub">{String(props.team.name ?? '')}</div>,
+  };
+});
 
 vi.mock('@/ui/AppConfirm', () => ({
   appConfirm: vi.fn(),
@@ -760,7 +765,7 @@ describe('TeamDetailPage (Legacy V2)', () => {
     expect(container.querySelector('.td-v2-staff-row[data-staff="coach"]')).toBeNull();
   });
 
-  // 測試同步更新（C1）：課程頁籤先隱藏（課程上線後再開），不再出現「請先使用舊版」。
+  // 測試同步更新（站長 12-07）：課程開關關著時教學俱樂部改出「課程」占位頁籤；仍不出現「請先使用舊版」。
   it('switches tabs and respects section visibility including courses and record; feed tab removed', async () => {
     vi.mocked(loadTeam).mockResolvedValue({
       ...team,
@@ -773,11 +778,12 @@ describe('TeamDetailPage (Legacy V2)', () => {
     const tabButtons = container.querySelectorAll('.td-v2-tab-list button');
     expect(Array.from(tabButtons).map((b) => b.textContent)).toEqual([
       '總覽',
+      '課程',
       '活動',
       '成員',
       '戰績',
     ]);
-    expect(container.querySelector('.td-v2-panel-courses')).toBeNull();
+    expect(container.querySelector('.td-v2-panel-courses')).toBeTruthy();
     expect(screen.queryByText('此功能尚未開放，請先使用舊版')).toBeNull();
 
     fireEvent.click(screen.getByRole('tab', { name: '戰績' }));
@@ -789,15 +795,19 @@ describe('TeamDetailPage (Legacy V2)', () => {
     expect(screen.queryByText('本週正常團練')).toBeNull();
   });
 
-  // K1：課程開關（education/flags COURSES_ENABLED）關閉時一般用戶看不到；打開時教學俱樂部才出「課程」頁籤並按需載入。
-  it('K1 courses tab: hidden while the course switch is off, lazy panel when on', async () => {
+  // K1：課程開關（education/flags COURSES_ENABLED）關閉時只出占位、不載入課程程式；打開時才按需載入真課程頁。
+  // 測試同步更新（站長 12-07）：原本開關關著就不出頁籤，改成出占位頁籤。
+  it('K1 courses tab: placeholder while the course switch is off, lazy panel when on', async () => {
     vi.mocked(loadTeam).mockResolvedValue({ ...team, teachingEnabled: true });
     try {
       courseFlag.on = false;
       const off = render(<TeamDetailPage />);
       await screen.findByText('測試俱樂部');
-      expect(screen.queryByRole('tab', { name: '課程' })).toBeNull();
-      expect(off.container.querySelector('.td-v2-panel-courses')).toBeNull();
+      fireEvent.click(screen.getByRole('tab', { name: '課程' }));
+      expect(off.container.querySelector('.td-v2-panel-courses.active [data-course-placeholder]')?.textContent)
+        .toBe('課程重新設計中');
+      expect(screen.queryByTestId('course-tab-stub')).toBeNull();
+      expect(courseModule.loaded).toBe(0);
       off.unmount();
 
       courseFlag.on = true;
@@ -811,19 +821,109 @@ describe('TeamDetailPage (Legacy V2)', () => {
       expect(await screen.findByTestId('course-tab-stub')).toBeTruthy();
       on.unmount();
 
-      // 自建俱樂部照 A 不開放課程。
+      // 測試同步更新（站長 12-07）：自建的教學類俱樂部也出課程頁籤（取代 T-090「自建不開放課程」這一項）。
       vi.mocked(loadTeam).mockResolvedValue({ ...team, teachingEnabled: true, createdVia: 'user_capability' });
       const userTeam = render(<TeamDetailPage />);
       await screen.findByText('測試俱樂部');
-      expect(screen.queryByRole('tab', { name: '課程' })).toBeNull();
+      expect(screen.getByRole('tab', { name: '課程' })).toBeTruthy();
       userTeam.unmount();
     } finally {
       courseFlag.on = false;
     }
   });
 
+  // 站長 12-07 課程占位頁籤驗收①～⑤（課程開關關著；條件沿用原課程頁籤：非自建＋教學標籤＋課程區塊沒關）。
+  describe('course placeholder tab (course switch off)', () => {
+    const tabLabels = (root: Element): string[] =>
+      Array.from(root.querySelectorAll('.td-v2-tab-list button')).map((b) => b.textContent ?? '');
+
+    it('① shows for an education club with only the placeholder text', async () => {
+      vi.mocked(loadTeam).mockResolvedValue({ ...team, type: 'education' });
+      const { container } = render(<TeamDetailPage />);
+      await screen.findByText('測試俱樂部');
+      expect(tabLabels(container).slice(0, 2)).toEqual(['總覽', '課程']);
+      fireEvent.click(screen.getByRole('tab', { name: '課程' }));
+      const panel = container.querySelector('.td-v2-panel-courses.active');
+      expect(panel?.textContent).toBe('課程重新設計中');
+      // 課程模組沒載入的證明在 K1 案例（本檔第一次碰課程頁籤）；這裡只確認沒畫出真課程頁。
+      expect(screen.queryByTestId('course-tab-stub')).toBeNull();
+    });
+
+    it.each(['competitive', 'leisure', 'none', undefined])('② does not show for category %s', async (type) => {
+      vi.mocked(loadTeam).mockResolvedValue({ ...team, ...(type ? { type } : {}) });
+      const { container } = render(<TeamDetailPage />);
+      await screen.findByText('測試俱樂部');
+      expect(tabLabels(container)).not.toContain('課程');
+      expect(container.querySelector('.td-v2-panel-courses')).toBeNull();
+    });
+
+    it('③ appears after switching the category to education and disappears after switching back, without reload', async () => {
+      vi.mocked(useViewer).mockReturnValue(viewer('captain', ['club']));
+      vi.mocked(loadTeam).mockResolvedValue({ ...team, type: 'competitive' });
+      const { container } = render(<TeamDetailPage />);
+      const title = await screen.findByText('測試俱樂部');
+      expect(tabLabels(container)).not.toContain('課程');
+
+      fireEvent.click(screen.getByRole('button', { name: '更多操作' }));
+      const dialog = await screen.findByRole('dialog', { name: '俱樂部設定' });
+      // 與 TeamSettingsModal.changeCategory 寫入的欄位相同（type＋teachingEnabled＋eduSettings）。
+      vi.mocked(loadTeam).mockResolvedValue({
+        ...team,
+        type: 'education',
+        teachingEnabled: true,
+        eduSettings: { acceptingStudents: true, teachingEnabled: true },
+      });
+      fireEvent.click(within(dialog).getByRole('button', { name: '已儲存' }));
+      await waitFor(() => expect(tabLabels(container)).toContain('課程'));
+      expect(screen.getByText('測試俱樂部')).toBe(title);
+
+      fireEvent.click(screen.getByRole('tab', { name: '課程' }));
+      expect(container.querySelector('.td-v2-panel-courses.active')?.textContent).toBe('課程重新設計中');
+
+      vi.mocked(loadTeam).mockResolvedValue({ ...team, type: 'competitive', teachingEnabled: false });
+      fireEvent.click(within(dialog).getByRole('button', { name: '已儲存' }));
+      await waitFor(() => expect(tabLabels(container)).not.toContain('課程'));
+      expect(container.querySelector('.td-v2-panel-courses')).toBeNull();
+      // 正在看的課程頁籤消失後退回總覽，不會留在空白面板。
+      expect(container.querySelector('.td-v2-panel-overview.active')).toBeTruthy();
+      expect(screen.getByText('測試俱樂部')).toBe(title);
+    });
+
+    // 站長 12-07：「只要分類是教學就出現頁籤，不分誰建的」，取代 T-090 對課程頁籤的自建排除；其他自建限制不變。
+    it('④ also shows for a user-created education club; its other user-club limits stay', async () => {
+      vi.mocked(loadTeam).mockResolvedValue({
+        ...team,
+        type: 'education',
+        teachingEnabled: true,
+        createdVia: 'user_capability',
+      });
+      const { container } = render(<TeamDetailPage />);
+      await screen.findByText('測試俱樂部');
+      expect(tabLabels(container)).toContain('課程');
+      fireEvent.click(screen.getByRole('tab', { name: '課程' }));
+      expect(container.querySelector('.td-v2-panel-courses.active')?.textContent).toBe('課程重新設計中');
+      // 自建俱樂部其他限制不變：數字列照舊不出勝率（T-090d C-11）。
+      expect(Array.from(container.querySelectorAll('.td-v2-stats .td-v2-stat-label'))
+        .map((el) => el.firstChild?.textContent ?? '')).toEqual(['成員', '活動']);
+    });
+
+    it('⑤ does not show when the courses section is switched off in club settings', async () => {
+      vi.mocked(loadTeam).mockResolvedValue({
+        ...team,
+        type: 'education',
+        teachingEnabled: true,
+        detailVisibility: { courses: false },
+      });
+      const { container } = render(<TeamDetailPage />);
+      await screen.findByText('測試俱樂部');
+      expect(tabLabels(container)).not.toContain('課程');
+      expect(container.querySelector('.td-v2-panel-courses')).toBeNull();
+    });
+  });
+
   // T-090 P2-1：修正前分頁已排除自建俱樂部的課程／賽事，但總覽快速導覽與面板仍依 isTeamDetailSectionVisible 顯示（應失敗）。
-  it('hides courses quick link and panels for a user-created club even when teaching is set', async () => {
+  // 測試同步更新（站長 12-07）：自建教學類俱樂部改為出課程頁籤與面板；快速導覽仍不出、戰績面板仍不出。
+  it('hides courses quick link and record panel for a user-created club; courses panel now follows the teaching tag', async () => {
     vi.mocked(loadTeam).mockResolvedValue({
       ...team,
       createdVia: 'user_capability',
@@ -834,7 +934,7 @@ describe('TeamDetailPage (Legacy V2)', () => {
     await screen.findByText('測試俱樂部');
 
     expect(container.querySelector('.td-v2-quick[data-tab="courses"]')).toBeNull();
-    expect(container.querySelector('.td-v2-panel-courses')).toBeNull();
+    expect(container.querySelector('.td-v2-panel-courses')).toBeTruthy();
     expect(container.querySelector('.td-v2-panel-record')).toBeNull();
   });
 

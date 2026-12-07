@@ -100,5 +100,8 @@
     "memberInvite": "สมาชิกเชิญได้",
     "themeColor": "สีธีม",
     "detailSections": "ส่วนที่แสดงในหน้ารายละเอียด"
+  },
+  "courses": {
+    "redesigning": "หลักสูตรกำลังปรับปรุงใหม่"
   }
 }

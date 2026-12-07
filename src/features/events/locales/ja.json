@@ -163,7 +163,8 @@
     "rosterSyncing": "名簿を同期中です，しばらくしてから再試行してください",
     "overCapacityRejected": "参加を確定すると定員を超えます",
     "useLegacyForCourse": "旧版で操作してください",
-    "legacyTag": "旧版",
+    "courseLocked": "講座イベントの名簿は現在変更できません",
+    "courseTag": "講座",
     "statusFailed": "保存に失敗しました，再試行してください",
     "statusTimeout": "接続がタイムアウトしました，ネットワークを確認してページを再読み込みしてから再試行してください",
     "loginRequired": "再度ログインしてから再試行してください",
@@ -194,8 +195,6 @@
     "saving": "保存中...",
     "saveFailed": "{name} の保存に失敗したため元に戻しました",
     "noPermission": "権限がありません",
-    "settleInLegacy": "経験値とドタキャンの精算は旧版で「完了」を押してください",
-    "goLegacy": "旧版へ移動",
     "settleSuccess": "保存しました",
     "settleFailed": "保存に失敗しました。チェック状態は保持されています。\nもう一度「完了」を押して再試行してください。",
     "expGrantFailed": "{count} 人に経験値が付与されませんでした。管理者にお問い合わせください。"
