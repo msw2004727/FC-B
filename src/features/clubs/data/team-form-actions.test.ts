@@ -1216,6 +1216,27 @@ describe('submitEditTeam', () => {
     expect(editedFields()['teachingEnabled']).toBe(false);
   });
 
+  // 顧問 §3.1388：只有改前或改後有一邊是教學才送 teachingEnabled。
+  it('非管理員非教學改非教學：不送 teachingEnabled', async () => {
+    const input = editInput();
+    input.team.type = 'competitive';
+    input.values.type = 'leisure';
+    await submitEditTeam(input);
+    expect(editedFields()['type']).toBe('leisure');
+    expect(editedFields()).not.toHaveProperty('teachingEnabled');
+    expect(editedFields()).not.toHaveProperty('eduSettings');
+  });
+
+  it('非管理員非教學改教學：送 teachingEnabled:true，不送 eduSettings', async () => {
+    const input = editInput();
+    input.team.type = 'competitive';
+    input.values.type = 'education';
+    await submitEditTeam(input);
+    expect(editedFields()['type']).toBe('education');
+    expect(editedFields()['teachingEnabled']).toBe(true);
+    expect(editedFields()).not.toHaveProperty('eduSettings');
+  });
+
   it('非管理員分類未變：不送 eduSettings 也不送 teachingEnabled（保留現值）', async () => {
     const input = editInput();
     input.team.type = 'education';

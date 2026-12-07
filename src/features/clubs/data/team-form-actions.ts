@@ -587,14 +587,14 @@ export async function submitCreateTeam(
 
 /**
  * 12-07 俱樂部統一（F6、F3、站長 D1；第 3 批 Rules isScopedTeamUpdateSafe）：編輯表單不寫主席欄位（轉移只走 transferUserTeam）；
- * 非管理員不寫 eduSettings，teachingEnabled 只在分類有變時送（值＝type 是否為 education），
- * 分類沒變就不送＝保留現值，一般編輯不會關掉管理員開的教學。
+ * 非管理員不寫 eduSettings；teachingEnabled 只在分類有變、且改前或改後有一邊是 education 時送（值＝改後是否教學），
+ * 其餘不送＝保留現值，不會關掉管理員開的教學（顧問 §3.1388；取代原「分類有變就送」）。
  * 幹部通知與角色重算仍用完整 patch（主席沿用目前值）。
  */
 export function buildEditWritePatch(
   patch: UpdateTeamPatch,
   manageAny: boolean,
-  categoryChanged: boolean,
+  previousType: string,
 ): Partial<UpdateTeamPatch> {
   const write: Partial<UpdateTeamPatch> = { ...patch };
   delete write.captainUid;
@@ -602,7 +602,9 @@ export function buildEditWritePatch(
   delete write.captainName;
   if (!manageAny) {
     delete write.eduSettings;
-    if (!categoryChanged) delete write.teachingEnabled;
+    const touchesEducation = patch.type !== previousType
+      && (patch.type === 'education' || previousType === 'education');
+    if (!touchesEducation) delete write.teachingEnabled;
   }
   return write;
 }
@@ -689,8 +691,7 @@ export async function submitEditTeam(
       ...(variants ? { imageVariants: variants } : {}),
     });
     // 表單初值同 use-team-form initialValues（normalizeTeamCategory(team.type)）。
-    const categoryChanged = patch.type !== normalizeTeamCategory(team.type);
-    await updateTeamBasicDoc(team, buildEditWritePatch(patch, manageAny, categoryChanged));
+    await updateTeamBasicDoc(team, buildEditWritePatch(patch, manageAny, normalizeTeamCategory(team.type)));
 
     let roleSyncOk = false;
     await bestEffort('afterEditTeam', async () => {

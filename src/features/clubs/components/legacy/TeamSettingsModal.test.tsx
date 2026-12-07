@@ -361,6 +361,17 @@ describe('俱樂部設定彈窗', () => {
     await expectSuccess();
   });
 
+  // 顧問 §3.1388：非教學改成另一個非教學不送 teachingEnabled，以免關掉管理員開的教學。
+  it('非管理員從競技切到休閒只送 type，不送 teachingEnabled', async () => {
+    manageAnyMock.mockReturnValue(false);
+    const team = makeTeam({ type: 'competitive' });
+    setup(team);
+
+    fireEvent.click(categoryButton('休閒'));
+    expect(saveMock).toHaveBeenCalledExactlyOnceWith(team, { type: 'leisure' });
+    await expectSuccess();
+  });
+
   // 第三方審查 P3-4：管理員已把自建俱樂部設成教學時，非管理員仍看得到目前分類（選中），點它不寫入。
   it('非管理員打開已是教學的自建俱樂部：教學標籤仍顯示且選中', () => {
     manageAnyMock.mockReturnValue(false);

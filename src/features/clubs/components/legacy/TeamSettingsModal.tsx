@@ -375,9 +375,11 @@ export function TeamSettingsModal(props: TeamSettingsModalProps): JSX.Element {
     // B 的小改良：目前分類不重複寫入；結果資料與 A 相同。
     if (key === category) return;
     const isTeaching = key === 'education';
-    // 非管理員：eduSettings 只限管理員（Rules isScopedTeamUpdateSafe），只送分類與連動的 teachingEnabled。
+    // 非管理員：eduSettings 只限管理員（Rules isScopedTeamUpdateSafe）。顧問 §3.1388：只有改前或改後有一邊是教學才連動送
+    // teachingEnabled（值＝改後是否教學）；非教學改非教學不送，以免關掉管理員開的教學。取代原「非管理員改分類一律送 teachingEnabled」。
     if (!manageAny) {
-      commit({ type: key, teachingEnabled: isTeaching }, () => {
+      const touchesEducation = isTeaching || normalizeTeamCategory(patch.type ?? team.type) === 'education';
+      commit(touchesEducation ? { type: key, teachingEnabled: isTeaching } : { type: key }, () => {
         // 分類由 prop / confirmed / pending 推導；失敗只清除 pending。
       }, button);
       return;
