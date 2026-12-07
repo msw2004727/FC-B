@@ -16,6 +16,10 @@
     "leader": "ผู้จัดการ",
     "coach": "โค้ช"
   },
+  "listGroup": {
+    "mine": "คลับของฉัน",
+    "others": "คลับอื่น ๆ"
+  },
   "roster": {
     "member": "สมาชิก",
     "setJersey": "ตั้งเบอร์เสื้อ",

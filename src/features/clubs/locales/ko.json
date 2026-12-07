@@ -16,6 +16,10 @@
     "leader": "매니저",
     "coach": "코치"
   },
+  "listGroup": {
+    "mine": "내 클럽",
+    "others": "다른 클럽"
+  },
   "roster": {
     "member": "회원",
     "setJersey": "등번호 설정",

@@ -1,11 +1,12 @@
 import type { JSX } from 'preact';
-import { lt } from '@/i18n/i18n';
+import { lt, useT } from '@/i18n/i18n';
 import { SPORTS } from '@/features/events/data/sports';
 import {
   getTeamCategoryMeta,
   getTeamCoverImageUrl,
   getTeamThemeColor,
 } from '../../data/team-list-model';
+import type { MyClubRole } from '../../data/team-list-model';
 import type { TeamCategoryKey, TeamDoc } from '../../data/types';
 
 export interface LegacyTeamCardProps {
@@ -15,6 +16,24 @@ export interface LegacyTeamCardProps {
   isPending?: boolean;
   /** 由列表頁管理的偽進度（0–85），套在 .tc-loading-fill 的 width。 */
   pendingProgress?: number;
+  /** 站長 12-07：登入者在此俱樂部的身分；有值時置頂並顯示圖釘＋身分。 */
+  myRole?: MyClubRole | null;
+}
+
+const MY_ROLE_KEYS: Record<MyClubRole, string> = {
+  captain: 'clubs.role.captain',
+  leader: 'clubs.role.leader',
+  coach: 'clubs.role.coach',
+  member: 'clubs.roster.member',
+};
+
+function renderPinSvgIcon(): JSX.Element {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="M12 17v5" />
+      <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" />
+    </svg>
+  );
 }
 
 const CATEGORY_LABELS: Record<TeamCategoryKey, string> = {
@@ -59,9 +78,12 @@ export function LegacyTeamCard({
   onSelect,
   isPending = false,
   pendingProgress = 0,
+  myRole = null,
 }: LegacyTeamCardProps): JSX.Element {
+  const t = useT();
   const teamId = String(team.id || team._docId || '').trim();
-  const pinnedClass = team.pinned ? ' tc-pinned' : '';
+  const showAdminPin = Boolean(team.pinned) && !myRole;
+  const pinnedClass = myRole ? ' tc-mine' : showAdminPin ? ' tc-pinned' : '';
   const categoryMeta = getTeamCategoryMeta(team);
   const categoryLabel = CATEGORY_LABELS[categoryMeta.key] || '';
 
@@ -111,7 +133,9 @@ export function LegacyTeamCard({
       data-team-id={teamId}
       role="link"
       tabIndex={0}
-      aria-label={team.name || '未命名俱樂部'}
+      aria-label={myRole
+        ? `${team.name || '未命名俱樂部'}（${t(MY_ROLE_KEYS[myRole])}）`
+        : team.name || '未命名俱樂部'}
       aria-busy={isPending ? 'true' : undefined}
       onClick={handleActivate}
       onKeyDown={(e) => {
@@ -140,9 +164,15 @@ export function LegacyTeamCard({
         <div class="tc-name">{name}</div>
         <div class="tc-row-meta">{meta}</div>
       </div>
-      {team.pinned || categoryLabel ? (
+      {myRole || showAdminPin || categoryLabel ? (
         <div class="tc-row-side">
-          {team.pinned && (
+          {myRole ? (
+            <span class="tc-mine-chip">
+              {renderPinSvgIcon()}
+              <span>{t(MY_ROLE_KEYS[myRole])}</span>
+            </span>
+          ) : null}
+          {showAdminPin && (
             <div class="tc-pin-rail" aria-label="置頂俱樂部">
               <span class="tc-pin-mark" aria-hidden="true" />
               <span>置頂</span>

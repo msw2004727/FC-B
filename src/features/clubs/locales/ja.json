@@ -16,6 +16,10 @@
     "leader": "マネージャー",
     "coach": "コーチ"
   },
+  "listGroup": {
+    "mine": "マイクラブ",
+    "others": "その他のクラブ"
+  },
   "roster": {
     "member": "メンバー",
     "setJersey": "背番号を設定",

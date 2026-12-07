@@ -16,6 +16,10 @@
     "leader": "經理",
     "coach": "教練"
   },
+  "listGroup": {
+    "mine": "我的俱樂部",
+    "others": "其他俱樂部"
+  },
   "roster": {
     "member": "成員",
     "setJersey": "設定背號",

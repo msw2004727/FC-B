@@ -16,6 +16,10 @@
     "leader": "Quản lý",
     "coach": "Huấn luyện viên"
   },
+  "listGroup": {
+    "mine": "Câu lạc bộ của tôi",
+    "others": "Câu lạc bộ khác"
+  },
   "roster": {
     "member": "Thành viên",
     "setJersey": "Đặt số áo",

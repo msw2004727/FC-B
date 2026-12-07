@@ -16,6 +16,10 @@
     "leader": "Manager",
     "coach": "Coach"
   },
+  "listGroup": {
+    "mine": "My clubs",
+    "others": "Other clubs"
+  },
   "roster": {
     "member": "Member",
     "setJersey": "Set No.",

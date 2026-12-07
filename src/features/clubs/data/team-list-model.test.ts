@@ -17,6 +17,7 @@ import {
   filterTeams,
   getTeamCategoryMeta,
   getTeamCategoryOptions,
+  getMyClubRole,
   getTeamCoverImageUrl,
   getTeamRank,
   getTeamThemeColor,
@@ -26,6 +27,7 @@ import {
   normalizeTeamCategory,
   normalizeTeamThemeColor,
   sortTeams,
+  sortTeamsForViewer,
 } from './team-list-model';
 import type { TeamDoc } from './types';
 
@@ -245,5 +247,116 @@ describe('getTeamThemeColor / normalizeTeamThemeColor', () => {
     expect(getTeamThemeColor({ themeColor: '#00ff00' })).toBe('#00ff00');
     expect(getTeamThemeColor({ themeColor: 'invalid' })).toBe('');
     expect(getTeamThemeColor(null)).toBe('');
+  });
+});
+
+describe('getMyClubRole（站長 12-07 我的俱樂部置頂）', () => {
+  const none = new Set<string>();
+
+  it('經理優先於其他身分', () => {
+    const team: TeamDoc = { id: 't', captainUid: 'me', leaderUids: ['me'], coachUids: ['me'] };
+    expect(getMyClubRole(team, 'me', new Set(['t']))).toBe('captain');
+  });
+
+  it('領隊：leaderUids 是陣列時忽略 legacy leaderUid', () => {
+    expect(getMyClubRole({ id: 't', leaderUids: ['me'] }, 'me', none)).toBe('leader');
+    expect(getMyClubRole({ id: 't', leaderUids: ['u2'], leaderUid: 'me' }, 'me', none)).toBeNull();
+    expect(getMyClubRole({ id: 't', leaderUids: [], leaderUid: 'me' }, 'me', none)).toBeNull();
+  });
+
+  it('領隊：leaderUids 不是陣列時回退 leaderUid', () => {
+    expect(getMyClubRole({ id: 't', leaderUid: 'me' }, 'me', none)).toBe('leader');
+    expect(getMyClubRole({ id: 't', leaderUid: ' me ' }, 'me', none)).toBe('leader');
+  });
+
+  it('教練看 coachUids，且排在領隊之後', () => {
+    expect(getMyClubRole({ id: 't', coachUids: ['u1', 'me'] }, 'me', none)).toBe('coach');
+    expect(getMyClubRole({ id: 't', coachUids: ['me'], leaderUids: ['me'] }, 'me', none)).toBe('leader');
+  });
+
+  it('成員用 viewer.teamIds 比對 id，沒有 id 時用 _docId', () => {
+    expect(getMyClubRole({ id: 't1' }, 'me', new Set(['t1']))).toBe('member');
+    expect(getMyClubRole({ _docId: 'd1' }, 'me', new Set(['d1']))).toBe('member');
+    expect(getMyClubRole({ id: 't1', _docId: 'd1' }, 'me', new Set(['d1']))).toBeNull();
+    expect(getMyClubRole({ id: 't2' }, 'me', new Set(['t1']))).toBeNull();
+  });
+
+  it('未登入（uid 空）一律回 null', () => {
+    const team: TeamDoc = { id: 't', captainUid: '', coachUids: [''] };
+    expect(getMyClubRole(team, null, new Set(['t']))).toBeNull();
+    expect(getMyClubRole(team, '', new Set(['t']))).toBeNull();
+    expect(getMyClubRole(team, '  ', new Set(['t']))).toBeNull();
+  });
+});
+
+describe('sortTeamsForViewer（站長 12-07：依身分再依人數）', () => {
+  const ids = (entries: ReturnType<typeof sortTeamsForViewer>) =>
+    entries.map((e) => `${e.team.id}:${e.myRole ?? '-'}`);
+
+  it('未登入時沒有置頂區，順序等同 sortTeams', () => {
+    const teams: TeamDoc[] = [
+      { id: 'b', name: 'Bravo', captainUid: 'u1' },
+      { id: 'p', name: 'Pinned', pinned: true },
+      { id: 'a', name: 'Alpha' },
+    ];
+    const result = sortTeamsForViewer(teams, null, new Set(['a']));
+    expect(result.every((e) => e.myRole === null)).toBe(true);
+    expect(result.map((e) => e.team.id)).toEqual(sortTeams(teams).map((t) => t.id));
+  });
+
+  it('置頂區先依身分（經理 → 領隊 → 教練 → 成員），同身分依人數多到少，人數相同依名稱', () => {
+    const teams: TeamDoc[] = [
+      { id: 'm-small', name: 'M small', members: 5 },
+      { id: 'coach', name: 'Coach', coachUids: ['me'], members: 1 },
+      { id: 'm-big', name: 'M big', members: 30 },
+      { id: 'lead-b', name: 'Lead B', leaderUids: ['me'], members: 10 },
+      { id: 'lead-a', name: 'Lead A', leaderUid: 'me', members: 10 },
+      { id: 'lead-big', name: 'Lead Z', leaderUids: ['me'], members: 50 },
+      { id: 'cap', name: 'Cap', captainUid: 'me', members: 2 },
+      { id: 'm-nan', name: 'A first by name', members: Number.NaN },
+    ];
+    const result = sortTeamsForViewer(teams, 'me', new Set(['m-small', 'm-big', 'm-nan']));
+    expect(ids(result)).toEqual([
+      'cap:captain',
+      'lead-big:leader',
+      'lead-a:leader',
+      'lead-b:leader',
+      'coach:coach',
+      'm-big:member',
+      'm-small:member',
+      'm-nan:member',
+    ]);
+  });
+
+  it('成員數不是有限數字視為 0', () => {
+    const teams: TeamDoc[] = [
+      { id: 'inf', name: 'B', members: Number.POSITIVE_INFINITY },
+      { id: 'one', name: 'C', members: 1 },
+      { id: 'missing', name: 'A' },
+    ];
+    expect(ids(sortTeamsForViewer(teams, 'me', new Set(['inf', 'one', 'missing'])))).toEqual([
+      'one:member',
+      'missing:member',
+      'inf:member',
+    ]);
+  });
+
+  it('管理員置頂排在我的俱樂部之後；我的又是管理員置頂時只出現在置頂區一次', () => {
+    const teams: TeamDoc[] = [
+      { id: 'plain', name: 'Plain' },
+      { id: 'admin-2', name: 'Admin 2', pinned: true, pinOrder: 2 },
+      { id: 'admin-1', name: 'Admin 1', pinned: true, pinOrder: 1 },
+      { id: 'mine-pinned', name: 'Mine pinned', pinned: true, pinOrder: 0 },
+      { id: 'mine', name: 'Mine', members: 99 },
+    ];
+    const result = sortTeamsForViewer(teams, 'me', new Set(['mine', 'mine-pinned']));
+    expect(ids(result)).toEqual([
+      'mine:member',
+      'mine-pinned:member',
+      'admin-1:-',
+      'admin-2:-',
+      'plain:-',
+    ]);
+    expect(new Set(result.map((e) => e.team.id)).size).toBe(teams.length);
   });
 });

@@ -3268,3 +3268,11 @@
   white-space: nowrap;
 }
 .tc-row .tc-row-spinner { flex: 0 0 auto; }
+/* 我的俱樂部置頂（站長 12-07）：#team-list 內「我的俱樂部／其他俱樂部」小標題，佔滿整列 */
+.team-list-group-title {
+  grid-column: 1 / -1;
+  margin: .35rem .2rem -.1rem;
+  font-size: .78rem;
+  font-weight: 800;
+  color: var(--text-muted);
+}

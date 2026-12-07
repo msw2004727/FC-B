@@ -16,6 +16,10 @@
     "leader": "经理",
     "coach": "教练"
   },
+  "listGroup": {
+    "mine": "我的俱乐部",
+    "others": "其他俱乐部"
+  },
   "roster": {
     "member": "成员",
     "setJersey": "设置号码",
