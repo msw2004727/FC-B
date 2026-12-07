@@ -74,9 +74,13 @@ describe('kickTeamMember', () => {
     expect(mocks.callFn).not.toHaveBeenCalled();
   });
 
-  it('擁有者（非幹部欄位）可剔除一般成員（後端 isTeamOwner 放行）', async () => {
+  // 測試同步更新（12-07 俱樂部統一 §13.7）：擁有者只認現任主席；主席空白時建立者才算（後端 isCurrentTeamOwner）。
+  it('主席空白時建立者可剔除一般成員；有主席時建立者 forbidden', async () => {
     mocks.callFn.mockResolvedValue({ ok: true });
-    expect(await kickTeamMember({ team, viewer: viewer('U-owner'), targetUid: 'U-mem2' })).toEqual({ ok: true, alreadyRemoved: false });
+    expect(await kickTeamMember({ team: { ...team, captainUid: '' }, viewer: viewer('U-owner'), targetUid: 'U-mem2' }))
+      .toEqual({ ok: true, alreadyRemoved: false });
+    expect(mocks.callFn).toHaveBeenCalledTimes(1);
+    expect(await kickTeamMember({ team, viewer: viewer('U-owner'), targetUid: 'U-mem2' })).toEqual({ ok: false, reason: 'forbidden' });
     expect(mocks.callFn).toHaveBeenCalledTimes(1);
   });
 

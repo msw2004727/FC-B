@@ -14,7 +14,7 @@ import {
   canAssignCoach,
   canCreateTeam,
   canEditTeamSettings,
-  canTransferCaptain,
+  canManageAnyTeamFields,
   getTeamLeaderUidList,
   isUserCapabilityTeam,
   isUserCapabilityTeamCreator,
@@ -27,6 +27,7 @@ import {
   buildCreateTeamPayload,
   buildUpdateTeamPatch,
   diffStaffForNotify,
+  normalizeTeamCategory,
   validateTeamFormValues,
 } from './team-form-model';
 import type {
@@ -35,6 +36,7 @@ import type {
   TeamFormStaffMember,
   TeamFormValues,
   TeamStaffSnapshot,
+  UpdateTeamPatch,
 } from './team-form-model';
 import {
   createTeamDoc,
@@ -117,13 +119,10 @@ function snapshotValues(values: TeamFormValues): TeamFormValues {
 function cachedStaffName(
   team: TeamDoc,
   uid: string,
-  role: 'captain' | 'leader' | 'coach',
+  role: 'leader' | 'coach',
 ): string {
   const text = (value: unknown): string =>
     typeof value === 'string' ? value.trim() : '';
-  if (role === 'captain') {
-    return text(team.captainName) || text(team.captain) || '?';
-  }
 
   const rawUids: unknown = role === 'leader' ? team.leaderUids : team.coachUids;
   const primaryNames: unknown = role === 'leader' ? team.leaderNames : team.coachNames;
@@ -147,7 +146,6 @@ function cachedStaffName(
 }
 
 type PreviousStaffNames = {
-  captain: Map<string, string>;
   leader: Map<string, string>;
   coach: Map<string, string>;
 };
@@ -157,11 +155,7 @@ function snapshotPreviousNames(
   team: TeamDoc,
   prev: TeamStaffSnapshot,
 ): PreviousStaffNames {
-  const captainUid = prev.captainUid?.trim();
   return {
-    captain: new Map(captainUid
-      ? [[captainUid, cachedStaffName(team, captainUid, 'captain')]]
-      : []),
     leader: new Map((prev.leaderUids ?? []).map(uid =>
       [uid, cachedStaffName(team, uid, 'leader')])),
     coach: new Map((prev.coachUids ?? []).map(uid =>
@@ -193,8 +187,6 @@ async function previousDirectoryNames(
   fields: TeamFormCommonFields,
 ): Promise<Map<string, string>> {
   const uids = stringUids([
-    ...(prev.captainUid && fields.captainUid
-      && prev.captainUid !== fields.captainUid ? [prev.captainUid] : []),
     ...(prev.leaderUids ?? []).filter(uid => !fields.leaderUids.includes(uid)),
     ...(prev.coachUids ?? []).filter(uid => !fields.coachUids.includes(uid)),
   ]);
@@ -328,17 +320,7 @@ function operations(
   }
 
   const diff = diffStaffForNotify(prev, fields);
-  if (diff.notifyCaptain) {
-    if (prev.captainUid) {
-      const oldUid = prev.captainUid.trim();
-      const oldName = directoryNames.get(oldUid)
-        || previousNames?.captain.get(oldUid)
-        || '?';
-      position(`「${name}」俱樂部主席由「${oldName}」轉移至「${fields.captain}」`);
-    } else {
-      position(`設定「${fields.captain}」為「${name}」俱樂部主席`);
-    }
-  }
+  // 12-07 俱樂部統一（F6）：編輯不能換主席（submitEditTeam 擋下），主席轉移日誌改由 transferUserTeam 寫；取代原本這裡的主席轉移／設定日誌。
   for (const uid of diff.notifyLeaders) {
     const label = values.leaders.find(member => member.uid === uid)?.name || '?';
     position(`新增「${label}」為「${name}」經理`);
@@ -603,6 +585,28 @@ export async function submitCreateTeam(
   }
 }
 
+/**
+ * 12-07 俱樂部統一（F6、F3、站長 D1；第 3 批 Rules isScopedTeamUpdateSafe）：編輯表單不寫主席欄位（轉移只走 transferUserTeam）；
+ * 非管理員不寫 eduSettings，teachingEnabled 只在分類有變時送（值＝type 是否為 education），
+ * 分類沒變就不送＝保留現值，一般編輯不會關掉管理員開的教學。
+ * 幹部通知與角色重算仍用完整 patch（主席沿用目前值）。
+ */
+export function buildEditWritePatch(
+  patch: UpdateTeamPatch,
+  manageAny: boolean,
+  categoryChanged: boolean,
+): Partial<UpdateTeamPatch> {
+  const write: Partial<UpdateTeamPatch> = { ...patch };
+  delete write.captainUid;
+  delete write.captain;
+  delete write.captainName;
+  if (!manageAny) {
+    delete write.eduSettings;
+    if (!categoryChanged) delete write.teachingEnabled;
+  }
+  return write;
+}
+
 export async function submitEditTeam(
   input: SubmitEditTeamInput,
 ): Promise<SubmitTeamResult> {
@@ -637,16 +641,16 @@ export async function submitEditTeam(
     if (!validation.ok) {
       return { ok: false, reason: 'invalid', message: validation.message };
     }
-    if (
-      (values.captain?.uid || null) !== (team.captainUid || null)
-      && !canTransferCaptain(viewer, team)
-    ) {
+    // 12-07 俱樂部統一（F6）：編輯表單不能換主席（只走 transferUserTeam），主席值必須等於現任；
+    // 取代原「canTransferCaptain 者可在表單換主席」。
+    if ((values.captain?.uid.trim() || null) !== (team.captainUid?.trim() || null)) {
       return { ok: false, reason: 'forbidden', message: '權限不足' };
     }
-
     const userCapabilityTeam = isUserCapabilityTeam(team);
-    if (userCapabilityTeam) {
-      // T-090：自建俱樂部新增的經理／教練必須是現有成員（不可輸入任意 UID）。
+    const manageAny = canManageAnyTeamFields(viewer);
+    if (!manageAny) {
+      // T-090：新增的經理／教練必須是現有成員（不可輸入任意 UID）。
+      // 12-07 俱樂部統一（F9、Q7）：不分自建／官方，管理員不受限；取代「只有自建俱樂部、管理員也受限」。
       const previous = new Set([
         ...(prev.leaderUids ?? []),
         ...(prev.coachUids ?? []),
@@ -684,7 +688,9 @@ export async function submitEditTeam(
       contactLinks: validation.contactLinks,
       ...(variants ? { imageVariants: variants } : {}),
     });
-    await updateTeamBasicDoc(team, patch);
+    // 表單初值同 use-team-form initialValues（normalizeTeamCategory(team.type)）。
+    const categoryChanged = patch.type !== normalizeTeamCategory(team.type);
+    await updateTeamBasicDoc(team, buildEditWritePatch(patch, manageAny, categoryChanged));
 
     let roleSyncOk = false;
     await bestEffort('afterEditTeam', async () => {

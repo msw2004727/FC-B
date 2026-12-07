@@ -3,9 +3,9 @@ import {
   canEditTeamByRoleOrCaptain,
   canManageTeamMembers,
   getTeamStaffIdentity,
+  isCurrentTeamOwner,
 } from './data/team-detail-model';
 import { isUserInTeam } from './data/team-list-model';
-import { isUserCapabilityTeam, USER_CAPABILITY_TEAM_SOURCE } from './data/team-source';
 import type { TeamUserLike } from './data/team-list-model';
 import type { ClubViewer as ClubMemberViewer, TeamDoc } from './data/types';
 
@@ -13,6 +13,7 @@ import type { ClubViewer as ClubMemberViewer, TeamDoc } from './data/types';
 export const CLUB_DETAIL_REQUIRES_LOGIN = true;
 
 export { isUserCapabilityTeam, USER_CAPABILITY_TEAM_SOURCE } from './data/team-source';
+export { isCurrentTeamOwner } from './data/team-detail-model';
 
 /** M-117：加入申請「審核中」與「被拒絕」冷卻毫秒數（照 A js/modules/team/team-form-join.js _TEAM_JOIN_REQUEST_COOLDOWN_MS = 24 * 60 * 60 * 1000）。 */
 export const JOIN_REQUEST_COOLDOWN_MS = 24 * 60 * 60 * 1000;
@@ -193,11 +194,10 @@ export function canKickMember(
   targetUid: string,
 ): boolean {
   if (!team || !isMemberViewerLoggedIn(viewer)) return false;
-  // 後端 removeTeamMember 只放行主席／經理 leaderUids／教練 coachUids（再要求站台教練以上）或建立者、擁有者（FC functions/team-member-removal.js）；
+  // 後端 removeTeamMember 只放行主席／經理 leaderUids／教練 coachUids（再要求站台教練以上）或擁有者（FC functions/team-member-removal.js）；
   // 全站管理（非擁有者）與舊 leaderUid 會被拒，所以不給（站長 2026-12-02 放寬編輯模式時逐一核對）。
-  const actor = viewer.uid.trim();
-  const isCreatorOrOwner = String(team.creatorUid ?? '').trim() === actor || String(team.ownerUid ?? '').trim() === actor;
-  if (!canManageMembers(viewer, team) && !isCreatorOrOwner) return false;
+  // 12-07 俱樂部統一 §13.7：擁有者只認現任主席（isCurrentTeamOwner），取代「建立者或擁有者欄位」。
+  if (!canManageMembers(viewer, team) && !isCurrentTeamOwner(team, viewer.uid)) return false;
   const uid = targetUid.trim();
   if (!uid || uid === viewer.uid.trim()) return false;
   const staff = getTeamStaffIdentity(team);
@@ -530,10 +530,11 @@ export interface TeamDeleteViewer extends ClubMemberViewer {
 }
 
 /**
- * 管理頁「刪除」鈕與 handleDelete 共用，對齊 Callable deleteTeam（functions/team-deletion.js
- * isFrontendTeamDeleter ∧ isCoachPlusAccess）與 A `_canDeleteTeam`：
- * super_admin ∨ ((擁有者 ∨ team.manage_all) ∧ (教練以上 ∨ admin.repair.team_join_repair))。
- * 取代原本只看 `_canEditTeamByRoleOrCaptain`（角色低於教練的擁有者看得到鈕、伺服器卻會拒絕）。
+ * 刪除鈕（管理頁、詳情頁俱樂部設定）與 handler 共用，對齊 Callable deleteTeam（functions/team-deletion.js
+ * isFrontendTeamDeleter ∧（擁有者 ∨ isCoachPlusAccess））：
+ * super_admin ∨ 現任主席（isCurrentTeamOwner）∨（team.manage_all ∧（教練以上 ∨ admin.repair.team_join_repair））。
+ * 12-07 俱樂部統一（F4、F5、§13.7）：不分自建／官方；擁有者只認現任主席。取代「自建擁有者三欄任一可刪、
+ * 官方擁有者要教練以上」與詳情頁只給自建擁有者的 canOwnerDeleteUserTeam。實際刪除一律走 Callable deleteTeam。
  */
 export function canDeleteTeam(
   viewer: TeamDeleteViewer | null | undefined,
@@ -541,32 +542,10 @@ export function canDeleteTeam(
 ): boolean {
   if (!team || !isMemberViewerLoggedIn(viewer)) return false;
   if (viewer.role === 'super_admin') return true;
-  // T-090：自建俱樂部的擁有者（主席／建立者／擁有者 UID）可刪，伺服器 deleteTeam 已放寬；Rules 不允許直刪，一律走 Callable。
-  if (isUserCapabilityTeam(team)) {
-    const uid = viewer.uid.trim();
-    if ([team.captainUid, team.creatorUid, team.ownerUid]
-      .some((value) => String(value ?? '').trim() === uid)) {
-      return true;
-    }
-  }
+  if (isCurrentTeamOwner(team, viewer.uid)) return true;
   const coachPlus = viewer.roleLevel >= (BASE_ROLE_LEVEL_MAP.coach ?? 1)
     || viewer.hasPermission('admin.repair.team_join_repair');
-  return coachPlus && canEditTeamSettings(viewer, team);
-}
-
-/**
- * T-090d：詳情頁（俱樂部設定底部）「刪除俱樂部」鈕。只給自建俱樂部（createdVia 嚴格等於 'user_capability'）的
- * 擁有者本人：captainUid／creatorUid／ownerUid 任一嚴格等於登入 UID（不 trim）。legacy 俱樂部不出此鈕，
- * 維持管理頁原入口。實際刪除一律走 Callable deleteTeam（Rules 不允許擁有者直刪）。
- */
-export function canOwnerDeleteUserTeam(
-  viewer: { readonly uid?: string | null } | null | undefined,
-  team: TeamDoc | null | undefined,
-): boolean {
-  const uid = viewer?.uid;
-  if (!team || typeof uid !== 'string' || uid.length === 0) return false;
-  if (team.createdVia !== USER_CAPABILITY_TEAM_SOURCE) return false;
-  return team.captainUid === uid || team.creatorUid === uid || team.ownerUid === uid;
+  return coachPlus && viewer.hasPermission('team.manage_all');
 }
 
 /** 背號／位置：與編輯模式同一批身分（站長 2026-12-02 放寬；後端同活動備註，寫 memberMatchData＋updatedAt）。 */
@@ -589,17 +568,30 @@ export function canAssignCoach(
   );
 }
 
-/** 對應 A js/modules/team/team-form-init.js:400-411（主席轉移區權限） */
+/**
+ * 俱樂部設定的「轉移主席」區塊（Callable transferUserTeam）：現任主席本人，或管理員代轉
+ * （admin／super_admin，或 team.manage_all；伺服器另讀角色權限文件與個別授權把關）。
+ * 12-07 俱樂部統一（F6、Q3、§13.3）：不分自建／官方；編輯表單不再能換主席。
+ */
 export function canTransferCaptain(
   viewer: ClubCreateTeamViewer | null | undefined,
-  team: Pick<TeamDoc, 'captainUid' | 'createdVia'> | null | undefined,
+  team: Pick<TeamDoc, 'captainUid' | 'creatorUid' | 'ownerUid'> | null | undefined,
 ): boolean {
-  // ASSUMPTION: 附件未含該段函式名稱及完整原碼，依本卡指定條件；
-  // trim 僅判 uid 是否非空，身分採 captainUid === uid，不以名稱或其他擁有者欄位代替。
   if (!team || typeof viewer?.uid !== 'string' || !viewer.uid.trim()) return false;
-  // T-090：自建俱樂部不開放主席轉移（Rules 不允許改主席），入口與送出一併關閉。
-  if (isUserCapabilityTeam(team)) return false;
-  return viewer.hasPermission('team.manage_all') || team.captainUid === viewer.uid;
+  return isCurrentTeamOwner(team, viewer.uid)
+    || viewer.role === 'admin'
+    || viewer.role === 'super_admin'
+    || viewer.hasPermission('team.manage_all');
+}
+
+/**
+ * Rules canManageAnyTeam() 的前端版（super_admin 或 team.manage_all）：可直接改教學旗標、eduSettings，
+ * 新增幹部不限現有成員（12-07 俱樂部統一 F3、F9）。
+ */
+export function canManageAnyTeamFields(
+  viewer: ClubCreateTeamViewer | null | undefined,
+): boolean {
+  return !!viewer && (viewer.role === 'super_admin' || viewer.hasPermission('team.manage_all'));
 }
 
 /* ── 俱樂部小組（2026-12-02；與共用 Rules teams/{teamId}/subgroups 同一套身分） ── */

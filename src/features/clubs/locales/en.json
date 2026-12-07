@@ -66,6 +66,7 @@
     "busy": "Transferring...",
     "confirm": "Transfer the chairman role to \"{name}\"?",
     "confirmFinal": "You will become a regular member and cannot take the chairman role back yourself. The new chairman can delete the club. Transfer now?",
+    "confirmFinalAdmin": "The current chairman will become a regular member. The new chairman can delete the club. Transfer now?",
     "success": "Chairman role transferred to \"{name}\".",
     "error": {
       "authRequired": "Please log in first.",
@@ -75,7 +76,7 @@
       "conflict": "Please reopen settings and try again.",
       "teamNotFound": "This club could not be found.",
       "notUserCreated": "This club does not support chairman transfer.",
-      "denied": "Only the chairman can transfer this club.",
+      "denied": "Only the chairman or an admin can transfer this club.",
       "newOwnerNotFound": "This member could not be found.",
       "newOwnerInvalid": "There is a problem with this member's account, so the transfer cannot be made.",
       "notMember": "This person is no longer a club member.",

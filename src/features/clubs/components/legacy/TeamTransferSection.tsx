@@ -1,7 +1,7 @@
 /**
  * T-090h：俱樂部設定彈窗內「轉移主席」區塊（刪除鈕上方）。
  *
- * - 是否顯示由父層決定（自建俱樂部＋擁有者本人，同刪除鈕判斷）；本元件只負責選人、兩步確認與呼叫 Callable。
+ * - 是否顯示由父層決定（club-policy canTransferCaptain：現任主席或管理員代轉，不分自建／官方）；本元件只負責選人、兩步確認與呼叫 Callable。
  * - requestId：開確認視窗時若沒有同一目標的 requestId 才產生；失敗重送沿用，成功、換人或伺服器回
  *   TRANSFER_REQUEST_ID_CONFLICT 才清掉。
  * - 錯誤只顯示對照表文案，不露原始錯誤。
@@ -21,12 +21,13 @@ import {
   transferUserTeamViaCallable,
   type TransferCandidate,
 } from '../../data/team-transfer';
+import { isCurrentTeamOwner } from '../../data/team-detail-model';
 import { extractCallableReason } from '../../data/user-team-errors';
 import type { TeamDoc } from '../../data/types';
 
 export interface TeamTransferSectionProps {
   team: TeamDoc;
-  /** 目前登入者（舊主席）UID；成功後從列表快取的經理／教練名單移除。 */
+  /** 目前登入者 UID：本人是現任主席時即舊主席；管理員代轉時舊主席取 team.captainUid。 */
   viewerUid?: string | null;
   /** null＝成員名單載入中。 */
   candidates: readonly TransferCandidate[] | null;
@@ -88,14 +89,19 @@ export function TeamTransferSection(props: TeamTransferSectionProps): JSX.Elemen
       const requestId = pendingRequest.current.id;
       if (!(await appConfirm(t('clubs.transfer.confirm', { name })))) return;
       if (!alive.current) return;
-      if (!(await appConfirm(t('clubs.transfer.confirmFinal')))) return;
+      const { team, viewerUid } = latest.current;
+      // 同伺服器 oldOwnerUid：captainUid 非空白就是它；空時本人轉移＝呼叫者，代轉＝無。
+      const captainUid = typeof team.captainUid === 'string' && team.captainUid.trim() ? team.captainUid : '';
+      const selfTransfer = isCurrentTeamOwner(team, viewerUid);
+      const previousOwnerUid = captainUid || (selfTransfer ? viewerUid ?? '' : '');
+      if (!(await appConfirm(t(selfTransfer ? 'clubs.transfer.confirmFinal' : 'clubs.transfer.confirmFinalAdmin')))) return;
       if (!alive.current) return;
 
       await transferUserTeamViaCallable({
         teamId,
         newOwnerUid: target.uid,
         requestId,
-        callerUid: latest.current.viewerUid ?? null,
+        callerUid: previousOwnerUid || null,
         newOwnerName: target.name,
       });
       pendingRequest.current = null;

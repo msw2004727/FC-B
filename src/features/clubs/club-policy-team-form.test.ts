@@ -64,6 +64,17 @@ describe('canTransferCaptain', () => {
     expect(canTransferCaptain(viewer('admin', ['team.manage_all']), {})).toBe(true);
   });
 
+  // 12-07 俱樂部統一（F6、§13.3）：不分自建／官方；admin／super_admin 角色可代轉；主席空白時才認建立者／擁有者。
+  it('不分自建／官方；admin、super_admin 角色可代轉；非主席的建立者不行', () => {
+    const own = { captainUid: 'captain', creatorUid: 'creator', createdVia: 'user_capability' };
+    expect(canTransferCaptain(viewer('captain'), own)).toBe(true);
+    expect(canTransferCaptain(viewer('creator'), own)).toBe(false);
+    expect(canTransferCaptain({ ...viewer('a'), role: 'admin' }, own)).toBe(true);
+    expect(canTransferCaptain({ ...viewer('s'), role: 'super_admin' }, own)).toBe(true);
+    expect(canTransferCaptain({ ...viewer('c'), role: 'coach' }, own)).toBe(false);
+    expect(canTransferCaptain(viewer('creator'), { captainUid: '', creatorUid: 'creator' })).toBe(true);
+  });
+
   it('拒絕訪客與空白 UID，即使具有 manage_all', () => {
     for (const uid of [null, '', ' \t ']) {
       expect(canTransferCaptain(viewer(uid, ['team.manage_all']), { captainUid: 'captain' }))

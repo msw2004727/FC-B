@@ -32,7 +32,7 @@ import { lockBody } from '@/ui/Modal';
 import { BusySpinner } from '@/ui/BusySpinner';
 import { toast } from '@/ui/Toast';
 
-import { canEditTeamSettings } from '../../club-policy';
+import { canEditTeamSettings, canManageAnyTeamFields } from '../../club-policy';
 import { isUserCapabilityTeam } from '../../data/team-source';
 import { getTeamDetailVisibility } from '../../data/team-detail-model';
 import {
@@ -143,8 +143,10 @@ export function TeamSettingsModal(props: TeamSettingsModalProps): JSX.Element {
   const { team, viewer } = props;
   const lt = useLegacyT();
   const t = useT();
-  // T-090：自建俱樂部不開放教學（課程）與賽事，設定裡不出現這兩項。
-  const userCapabilityTeam = isUserCapabilityTeam(team);
+  // 12-07 俱樂部統一（F3、站長 D1）：管理員可改教學旗標與課程設定；其他人改分類只連動 teachingEnabled。
+  const manageAny = canManageAnyTeamFields(viewer);
+  // T-090：自建俱樂部的非管理員仍不出教學分類——現行 Rules 拒絕；第 3 批 Rules 上線後另版拿掉這個限制。
+  const educationHidden = isUserCapabilityTeam(team) && !manageAny;
   const [pending, setPending] = useState<PendingSettings | null>(null);
   const [transferring, setTransferring] = useState(false);
   const confirmed = useRef<{ source: TeamDoc; patch: TeamSettingsPatch }>({
@@ -373,6 +375,13 @@ export function TeamSettingsModal(props: TeamSettingsModalProps): JSX.Element {
     // B 的小改良：目前分類不重複寫入；結果資料與 A 相同。
     if (key === category) return;
     const isTeaching = key === 'education';
+    // 非管理員：eduSettings 只限管理員（Rules isScopedTeamUpdateSafe），只送分類與連動的 teachingEnabled。
+    if (!manageAny) {
+      commit({ type: key, teachingEnabled: isTeaching }, () => {
+        // 分類由 prop / confirmed / pending 推導；失敗只清除 pending。
+      }, button);
+      return;
+    }
     commit({
       type: key,
       teachingEnabled: isTeaching,
@@ -428,7 +437,7 @@ export function TeamSettingsModal(props: TeamSettingsModalProps): JSX.Element {
                   aria-label={typeLabel}
                 >
                   {getTeamCategoryOptions()
-                    .filter((option) => !userCapabilityTeam || option.key !== 'education')
+                    .filter((option) => !educationHidden || option.key !== 'education')
                     .map((option) => {
                     const active = option.key === category;
                     return (

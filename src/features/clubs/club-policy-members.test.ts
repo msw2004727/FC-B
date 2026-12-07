@@ -154,9 +154,12 @@ describe('角色與設定編輯權限', () => {
     ['角色調整', canChangeMemberRole],
     ['設定編輯', canEditTeamSettings],
   ] as const) {
-    it(`${label}允許主席、建立者、擁有者及全域管理者`, () => {
-      for (const uid of ['U-cap', 'U-creator', 'U-owner']) {
-        expect(policy(makeViewer(uid), makeTeam())).toBe(true);
+    // 測試同步更新（12-07 俱樂部統一 §13.7）：擁有者只認現任主席；主席空白時才認建立者／擁有者。
+    it(`${label}允許現任主席及全域管理者；有主席時建立者、擁有者不可`, () => {
+      expect(policy(makeViewer('U-cap'), makeTeam())).toBe(true);
+      for (const uid of ['U-creator', 'U-owner']) {
+        expect(policy(makeViewer(uid), makeTeam())).toBe(false);
+        expect(policy(makeViewer(uid), makeTeam({ captainUid: '' }))).toBe(true);
       }
       expect(policy(makeViewer('U-admin', {
         perms: new Set(['team.manage_all']),
@@ -171,10 +174,12 @@ describe('角色與設定編輯權限', () => {
       }
     });
 
-    it(`${label}沿用資料層對擁有者欄位的空白處理`, () => {
+    it(`${label}擁有者欄位嚴格相等（對齊 Functions isCurrentTeamOwner，不 trim）`, () => {
       expect(policy(makeViewer('U-owner'), makeTeam({
+        captainUid: '',
         ownerUid: ' U-owner ',
-      }))).toBe(true);
+      }))).toBe(false);
+      expect(policy(makeViewer('U-cap'), makeTeam({ captainUid: ' U-cap ' }))).toBe(false);
     });
   }
 });
@@ -432,10 +437,12 @@ describe('角色升降目標', () => {
     });
   });
 
-  it('建立者與擁有者可調整角色', () => {
+  // 測試同步更新（12-07 §13.7）：主席空白時建立者與擁有者才可調整角色。
+  it('主席空白時建立者與擁有者可調整角色；有主席時不可', () => {
     for (const uid of ['U-creator', 'U-owner']) {
-      expect(getMemberRoleChangeTarget(makeViewer(uid), makeTeam(), 'U-coach', 'promote'))
+      expect(getMemberRoleChangeTarget(makeViewer(uid), makeTeam({ captainUid: '' }), 'U-coach', 'promote'))
         .toEqual({ key: 'leader', level: 2, direction: 'promote' });
+      expect(getMemberRoleChangeTarget(makeViewer(uid), makeTeam(), 'U-coach', 'promote')).toBeNull();
     }
   });
 
@@ -495,8 +502,6 @@ describe('角色升降目標', () => {
     // 此測試驗證所有可達轉換皆維持嚴格小於，而不偽造資料層權限。
     const actors = [
       { viewer: makeViewer('U-cap'), level: 3 },
-      { viewer: makeViewer('U-creator'), level: 3 },
-      { viewer: makeViewer('U-owner'), level: 3 },
       {
         viewer: makeViewer('U-admin', { perms: new Set(['team.manage_all']) }),
         level: 4,

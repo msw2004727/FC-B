@@ -2096,37 +2096,60 @@ describe('TeamDetailPage owner delete (T-090d)', () => {
     return screen.findByRole('dialog', { name: '俱樂部設定' });
   }
 
+  // 12-07 俱樂部統一（§13.7）：擁有者只認現任主席；captainUid 空時才認 creatorUid／ownerUid。
   it.each([
     ['captainUid', { captainUid: 'u1' }],
-    ['creatorUid', { creatorUid: 'u1' }],
-    ['ownerUid', { ownerUid: 'u1' }],
+    ['creatorUid', { captainUid: '', creatorUid: 'u1' }],
+    ['ownerUid', { captainUid: '', ownerUid: 'u1' }],
   ])('擁有者欄位 %s 相符時顯示刪除鈕', async (_field, patch) => {
     vi.mocked(loadTeam).mockResolvedValue({ ...ownTeam, ...patch });
     const dialog = await openSettings();
     expect(within(dialog).getByRole('button', { name: '刪除俱樂部' })).toBeTruthy();
   });
 
-  it('非擁有者（team.manage_all 管理員）看得到設定但沒有刪除鈕', async () => {
+  it.each(['creatorUid', 'ownerUid'] as const)(
+    '已有其他主席時 %s 不算擁有者：沒有設定入口',
+    async (field) => {
+      vi.mocked(loadTeam).mockResolvedValue({ ...ownTeam, [field]: 'u1' });
+      render(<TeamDetailPage />);
+      await screen.findByText('測試俱樂部');
+      expect(screen.queryByRole('button', { name: '更多操作' })).toBeNull();
+      expect(settingsModalMock.latestProps).toBeNull();
+    },
+  );
+
+  // 12-07 俱樂部統一（F4/F5）：自建／官方不分，team.manage_all 且教練以上可刪；取代原「只有自建擁有者有刪除鈕」。
+  it('team.manage_all（教練以上）看得到刪除鈕；未達教練不給', async () => {
     vi.mocked(loadTeam).mockResolvedValue(ownTeam);
     vi.mocked(useViewer).mockReturnValue({
       ...viewer('admin1'),
       hasPermission: (code: string) => code === 'team.manage_all',
     });
     const dialog = await openSettings();
-    expect(within(dialog).queryByRole('button', { name: '刪除俱樂部' })).toBeNull();
+    expect(within(dialog).getByRole('button', { name: '刪除俱樂部' })).toBeTruthy();
+    cleanup();
+
+    vi.mocked(useViewer).mockReturnValue({
+      ...viewer('admin1'),
+      roleLevel: 0,
+      hasPermission: (code: string) => code === 'team.manage_all',
+    });
+    const second = await openSettings();
+    expect(within(second).queryByRole('button', { name: '刪除俱樂部' })).toBeNull();
     expect(settingsModalMock.latestProps?.onDeleteTeam).toBeUndefined();
   });
 
-  it('legacy 俱樂部的主席沒有刪除鈕（維持管理頁原入口）', async () => {
+  it('官方俱樂部的現任主席也有刪除鈕', async () => {
     vi.mocked(loadTeam).mockResolvedValue({ ...team, captainUid: 'u1' });
     const dialog = await openSettings();
-    expect(within(dialog).queryByRole('button', { name: '刪除俱樂部' })).toBeNull();
+    expect(within(dialog).getByRole('button', { name: '刪除俱樂部' })).toBeTruthy();
   });
 
-  it('UID 不 trim：前後有空白的擁有者欄位不顯示刪除鈕', async () => {
+  it('UID 不 trim：前後有空白的主席欄位不算擁有者，沒有設定入口', async () => {
     vi.mocked(loadTeam).mockResolvedValue({ ...ownTeam, captainUid: ' u1 ' });
-    const dialog = await openSettings();
-    expect(within(dialog).queryByRole('button', { name: '刪除俱樂部' })).toBeNull();
+    render(<TeamDetailPage />);
+    await screen.findByText('測試俱樂部');
+    expect(screen.queryByRole('button', { name: '更多操作' })).toBeNull();
   });
 
   it('未登入：不開設定，也沒有刪除鈕', async () => {
@@ -2251,8 +2274,8 @@ describe('TeamDetailPage owner transfer (T-090h)', () => {
 
   it.each([
     ['captainUid', { captainUid: 'u1' }],
-    ['creatorUid', { creatorUid: 'u1' }],
-    ['ownerUid', { ownerUid: 'u1' }],
+    ['creatorUid', { captainUid: '', creatorUid: 'u1' }],
+    ['ownerUid', { captainUid: '', ownerUid: 'u1' }],
   ])('擁有者欄位 %s 相符時提供轉移入口，候選人排除本人與非成員', async (_field, patch) => {
     vi.mocked(loadTeam).mockResolvedValue({ ...ownTeam, ...patch });
     vi.mocked(loadTeamMembers).mockResolvedValue(members);
@@ -2264,23 +2287,32 @@ describe('TeamDetailPage owner transfer (T-090h)', () => {
     expect(typeof settingsModalMock.latestProps?.transfer?.onTransferred).toBe('function');
   });
 
-  it('legacy 俱樂部的主席沒有轉移入口', async () => {
+  // 12-07 俱樂部統一（F6）：官方俱樂部的主席、team.manage_all 管理員也有轉移入口；取代原「只有自建擁有者」。
+  it('官方俱樂部的現任主席有轉移入口', async () => {
     vi.mocked(loadTeam).mockResolvedValue({ ...team, captainUid: 'u1' });
+    vi.mocked(loadTeamMembers).mockResolvedValue(members);
     await openSettings();
-    expect(settingsModalMock.latestProps?.transfer).toBeUndefined();
+    await waitFor(() => expect(settingsModalMock.latestProps?.transfer?.candidates).toEqual([
+      { uid: 'm2', name: '成員乙' },
+      { uid: 'm3', name: '成員丙' },
+    ]));
   });
 
-  it('非擁有者（team.manage_all 管理員）看得到設定但沒有轉移入口', async () => {
-    vi.mocked(loadTeam).mockResolvedValue(ownTeam);
+  it('team.manage_all 管理員代轉：候選人排除現任主席與本人', async () => {
+    vi.mocked(loadTeam).mockResolvedValue({ ...ownTeam, captainUid: 'm2' });
+    vi.mocked(loadTeamMembers).mockResolvedValue(members);
     vi.mocked(useViewer).mockReturnValue({
       ...viewer('admin1'),
       hasPermission: (code: string) => code === 'team.manage_all',
     });
     await openSettings();
-    expect(settingsModalMock.latestProps?.transfer).toBeUndefined();
+    await waitFor(() => expect(settingsModalMock.latestProps?.transfer?.candidates).toEqual([
+      { uid: 'u1', name: '小明' },
+      { uid: 'm3', name: '成員丙' },
+    ]));
   });
 
-  it('自建俱樂部的教練（非擁有者）沒有轉移入口', async () => {
+  it('自建俱樂部的教練（非擁有者）沒有轉移入口；另有 team.manage_all 時才有', async () => {
     vi.mocked(loadTeam).mockResolvedValue({ ...ownTeam, coachUids: ['u1'], coaches: ['小明'] });
     vi.mocked(useViewer).mockReturnValue({ ...viewer('u1', ['club']), role: 'coach', roleLevel: 2 });
     render(<TeamDetailPage />);
@@ -2298,7 +2330,8 @@ describe('TeamDetailPage owner transfer (T-090h)', () => {
       hasPermission: (code: string) => code === 'team.manage_all',
     });
     await openSettings();
-    expect(settingsModalMock.latestProps?.transfer).toBeUndefined();
+    // 12-07 俱樂部統一（F6）：有 team.manage_all 就能代轉。
+    expect(settingsModalMock.latestProps?.transfer).toBeDefined();
   });
 
   it('成員與資訊區塊都隱藏時，擁有者開設定才讀成員名單', async () => {

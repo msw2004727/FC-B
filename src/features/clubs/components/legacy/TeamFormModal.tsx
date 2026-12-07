@@ -446,7 +446,7 @@ function TeamFormModalBody(props: TeamFormProps & { open: boolean }): JSX.Elemen
             </div>
 
             <div class="ce-row" id="ct-captain-row" style="position:relative">
-              <label for={api.captain.transferVisible ? 'ct-captain-search' : undefined}>
+              <label>
                 俱樂部主席 {requiredMark()}
               </label>
               <div
@@ -455,55 +455,6 @@ function TeamFormModalBody(props: TeamFormProps & { open: boolean }): JSX.Elemen
               >
                 <CaptainLine text={api.captain.displayText} />
               </div>
-              {api.captain.transferVisible ? (
-                <div id="ct-captain-transfer">
-                  <div class="ct-captain-transfer-warning">
-                    {lt(
-                      '轉移俱樂部主席前請確認：俱樂部主席只能有一位，不是可複選的經理欄位。儲存後管理權限會轉給新主席，原主席可能失去此俱樂部管理權限。',
-                      '轉移俱樂部主席前請確認：俱樂部主席只能有一位，不是可複選的經理欄位。儲存後管理權限會轉給新主席，原主席可能失去此俱樂部管理權限。',
-                    )}
-                  </div>
-                  <div
-                    class="ct-captain-hint"
-                    style="font-size:.75rem;color:var(--text-muted);margin-bottom:.3rem"
-                  >
-                    {lt(
-                      '如需轉移，請搜尋新任俱樂部主席（暱稱或 UID）並點選；未選擇新用戶則維持目前主席。',
-                      '如需轉移，請搜尋新任俱樂部主席（暱稱或 UID）並點選；未選擇新用戶則維持目前主席。',
-                    )}
-                  </div>
-                  <input
-                    type="text"
-                    id="ct-captain-search"
-                    placeholder={lt('搜尋用戶...', '搜尋用戶...')}
-                    autocomplete="off"
-                    value={api.captain.transferPicker.query}
-                    onInput={(event) => {
-                      api.captain.transferPicker.setQuery(event.currentTarget.value);
-                    }}
-                  />
-                  <UserSuggest
-                    id="ct-captain-suggest"
-                    users={api.captain.transferPicker.suggestions}
-                    onPick={(uid) => settle(api.captain.select(uid))}
-                  />
-                  <div id="ct-captain-selected">
-                    {api.captain.pendingName ? (
-                      <span class="team-tag">
-                        {api.captain.pendingName}
-                        <button
-                          type="button"
-                          class="team-tag-x"
-                          aria-label={lt('移除', '移除')}
-                          onClick={() => api.captain.clear()}
-                        >
-                          ✕
-                        </button>
-                      </span>
-                    ) : null}
-                  </div>
-                </div>
-              ) : null}
               <div
                 id="ct-captain-locked"
                 style={api.captain.lockedText

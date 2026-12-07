@@ -66,6 +66,7 @@
     "busy": "Đang chuyển...",
     "confirm": "Chuyển quyền chủ tịch cho \"{name}\"?",
     "confirmFinal": "Sau khi chuyển, bạn sẽ thành thành viên thường và không thể tự lấy lại quyền chủ tịch. Chủ tịch mới có thể xóa câu lạc bộ. Xác nhận chuyển?",
+    "confirmFinalAdmin": "Sau khi chuyển, chủ tịch hiện tại sẽ thành thành viên thường. Chủ tịch mới có thể xóa câu lạc bộ. Xác nhận chuyển?",
     "success": "Đã chuyển quyền chủ tịch cho \"{name}\"",
     "error": {
       "authRequired": "Vui lòng đăng nhập trước",
@@ -75,7 +76,7 @@
       "conflict": "Vui lòng mở lại cài đặt rồi thử lại",
       "teamNotFound": "Không tìm thấy câu lạc bộ này",
       "notUserCreated": "Câu lạc bộ này không hỗ trợ chuyển quyền chủ tịch",
-      "denied": "Chỉ chủ tịch hiện tại mới có thể chuyển",
+      "denied": "Chỉ chủ tịch hiện tại hoặc quản trị viên mới có thể chuyển",
       "newOwnerNotFound": "Không tìm thấy thành viên này",
       "newOwnerInvalid": "Tài khoản của thành viên này có vấn đề, không thể chuyển",
       "notMember": "Người này không còn là thành viên câu lạc bộ",

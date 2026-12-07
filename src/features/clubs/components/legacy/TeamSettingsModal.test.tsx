@@ -20,7 +20,7 @@ import { appConfirm } from '@/ui/AppConfirm';
 import { lockBody } from '@/ui/Modal';
 import { toast } from '@/ui/Toast';
 
-import { canEditTeamSettings } from '../../club-policy';
+import { canEditTeamSettings, canManageAnyTeamFields } from '../../club-policy';
 import { saveTeamSettingsPatch } from '../../data/teams-write';
 import type { ClubViewer, TeamDoc } from '../../data/types';
 import { TeamSettingsModal, type TeamSettingsModalProps } from './TeamSettingsModal';
@@ -30,6 +30,7 @@ vi.mock('../../data/teams-write', () => ({
 }));
 vi.mock('../../club-policy', () => ({
   canEditTeamSettings: vi.fn(),
+  canManageAnyTeamFields: vi.fn(),
 }));
 vi.mock('@/ui/Toast', () => ({
   toast: { show: vi.fn() },
@@ -49,6 +50,8 @@ vi.mock('@/ui/AppConfirm', () => ({ appConfirm: vi.fn() }));
 
 const saveMock = vi.mocked(saveTeamSettingsPatch);
 const policyMock = vi.mocked(canEditTeamSettings);
+// 12-07 俱樂部統一：既有案例以管理員身分（可改教學旗標與 eduSettings）跑；非管理員另列。
+const manageAnyMock = vi.mocked(canManageAnyTeamFields);
 const toastMock = vi.mocked(toast.show);
 const overlayMock = vi.mocked(pushOverlay);
 const lockMock = vi.mocked(lockBody);
@@ -176,6 +179,7 @@ beforeEach(() => {
   saveMock.mockReset();
   saveMock.mockResolvedValue(undefined);
   policyMock.mockReturnValue(true);
+  manageAnyMock.mockReturnValue(true);
   overlayMock.mockReturnValue(releaseBack);
   lockMock.mockReturnValue(unlockBody);
 });
@@ -334,6 +338,32 @@ describe('俱樂部設定彈窗', () => {
     });
     await expectSuccess();
     expect(screen.queryByText('俱樂部課程')).toBeNull();
+  });
+
+  // 12-07 俱樂部統一（站長 D1）：非管理員改分類只送 type 與連動的 teachingEnabled，不送 eduSettings。
+  it('非管理員切換教學只送 type 與 teachingEnabled:true', async () => {
+    manageAnyMock.mockReturnValue(false);
+    const team = makeTeam({ eduSettings: { acceptingStudents: false } });
+    setup(team);
+
+    fireEvent.click(categoryButton('教學'));
+    expect(saveMock).toHaveBeenCalledExactlyOnceWith(team, { type: 'education', teachingEnabled: true });
+    await expectSuccess();
+  });
+
+  it('非管理員從教學切到休閒只送 type 與 teachingEnabled:false', async () => {
+    manageAnyMock.mockReturnValue(false);
+    const team = makeTeam({ type: 'education', teachingEnabled: true });
+    setup(team);
+
+    fireEvent.click(categoryButton('休閒'));
+    expect(saveMock).toHaveBeenCalledExactlyOnceWith(team, { type: 'leisure', teachingEnabled: false });
+    await expectSuccess();
+  });
+
+  it('管理員在自建俱樂部看得到教學分類', () => {
+    setup(makeTeam({ createdVia: 'user_capability' }));
+    expect(document.querySelector('.td-category-tag-education')).not.toBeNull();
   });
 
   it('B 小改良：點目前分類不寫入，結果資料與 A 相同', () => {
@@ -992,6 +1022,7 @@ describe('俱樂部設定彈窗', () => {
 describe('T-090 自建俱樂部設定', () => {
   it('不顯示教學標籤與課程、賽事開關；既有俱樂部照舊', () => {
     policyMock.mockReturnValue(true);
+    manageAnyMock.mockReturnValue(false);
     lockMock.mockReturnValue(unlockBody);
     overlayMock.mockReturnValue(releaseBack);
 

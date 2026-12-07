@@ -233,13 +233,14 @@ describe('清單（K1a）', () => {
     expect(document.getElementById('team-manage-create-btn')).toBeNull();
   });
 
-  it('角色低於教練的擁有者：看得到編輯，看不到刪除（對齊 Callable deleteTeam）', async () => {
+  // 12-07 俱樂部統一（F4/F5）：已部署 deleteTeam 對現任主席免教練以上；取代原「角色低於教練的擁有者看不到刪除」。
+  it('角色低於教練的現任主席：看得到編輯與刪除（對齊已部署 deleteTeam）', async () => {
     state.viewer = { ...makeViewer('U-cap', CAPTAIN), role: 'user', roleLevel: 0 };
     const { container } = render(<TeamManagePage />);
     await waitFor(() => expect(container.querySelector('[aria-busy="true"]')).toBeNull());
     const a = card(container, 'tm_a');
     expect(within(a).getByRole('button', { name: '編輯' })).toBeTruthy();
-    expect(within(a).queryByRole('button', { name: '刪除' })).toBeNull();
+    expect(within(a).getByRole('button', { name: '刪除' })).toBeTruthy();
   });
 
   it('套用全域運動篩選', async () => {

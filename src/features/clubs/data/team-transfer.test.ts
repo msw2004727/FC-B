@@ -85,6 +85,12 @@ describe('getTransferCandidates', () => {
     expect(getTransferCandidates(roster, 'self', '')).toEqual([]);
   });
 
+  // 12-07 俱樂部統一（F6）：管理員代轉時，候選人另外排除現任主席。
+  it('傳入 captainUid 時排除現任主席', () => {
+    expect(getTransferCandidates([row('cap'), row('m1')], 'admin', 'tm1', 'cap'))
+      .toEqual([{ uid: 'm1', name: '名-m1' }]);
+  });
+
   it('沒有登入 uid 時不排除任何成員，空名單回空陣列', () => {
     expect(getTransferCandidates([row('m1')], null, 'tm1')).toEqual([{ uid: 'm1', name: '名-m1' }]);
     expect(getTransferCandidates([], 'self', 'tm1')).toEqual([]);

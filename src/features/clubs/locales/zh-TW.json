@@ -66,6 +66,7 @@
     "busy": "轉移中...",
     "confirm": "確定要將主席轉移給「{name}」？",
     "confirmFinal": "轉移後你將成為一般成員，無法自行取回主席身分，新主席可刪除俱樂部。確定要轉移？",
+    "confirmFinalAdmin": "轉移後原主席將成為一般成員，新主席可刪除俱樂部。確定要轉移？",
     "success": "已將主席轉移給「{name}」",
     "error": {
       "authRequired": "請先登入",
@@ -75,7 +76,7 @@
       "conflict": "請重新開啟設定後再試",
       "teamNotFound": "找不到這個俱樂部",
       "notUserCreated": "此俱樂部不支援轉移主席",
-      "denied": "只有主席本人可以轉移",
+      "denied": "只有主席或管理員可以轉移",
       "newOwnerNotFound": "找不到這位成員",
       "newOwnerInvalid": "這位成員的帳號資料異常，無法轉移",
       "notMember": "對方已不是俱樂部成員",

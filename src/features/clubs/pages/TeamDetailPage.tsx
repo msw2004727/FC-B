@@ -39,9 +39,10 @@ import { deleteTeamViaCallable } from '../data/teams-admin-write';
 import { getTransferCandidates, resolveTransferTeamId } from '../data/team-transfer';
 import {
   canCreateClubEvent,
+  canDeleteTeam,
   canEditTeamSettings,
-  canOwnerDeleteUserTeam,
   canShowInviteQr,
+  canTransferCaptain,
   isUserCapabilityTeam,
   resolveClubDetailAccess,
 } from '../club-policy';
@@ -385,9 +386,9 @@ function TeamDetailContent({
   const showMembers = !!team && isTeamDetailSectionVisible(team, 'members');
   const showEvents = !!team && isTeamDetailSectionVisible(team, 'events');
   const showInfo = !!team && isTeamDetailSectionVisible(team, 'info');
-  // T-090h：轉移主席的候選人取自成員名單；成員與資訊都隱藏時，擁有者開設定才讀名單。
+  // T-090h：轉移主席的候選人取自成員名單；成員與資訊都隱藏時，能轉移的人開設定才讀名單。
   const needMembers = showMembers || showInfo
-    || (teamOverlay === 'settings' && canOwnerDeleteUserTeam(viewer, team));
+    || (teamOverlay === 'settings' && canTransferCaptain(viewer, team));
 
   useEffect(() => {
     const sequence = ++memberSequence.current;
@@ -687,7 +688,7 @@ function TeamDetailContent({
 
   const transferCandidates = membersState.status === 'loading'
     ? null
-    : getTransferCandidates(roster, viewer.uid, resolveTransferTeamId(team));
+    : getTransferCandidates(roster, viewer.uid, resolveTransferTeamId(team), team.captainUid);
 
   const memberCount = getTeamMemberCount(team);
   const eventCount = visibleEvents.length;
@@ -809,9 +810,9 @@ function TeamDetailContent({
     }
   }
 
-  /** T-090d：自建俱樂部擁有者刪除。確認框與文案沿用管理頁；只走 Callable deleteTeam，成功導回列表並重讀 viewer。 */
+  /** T-090d：俱樂部設定的刪除（12-07 統一：所有俱樂部的現任主席與管理員）。確認框與文案沿用管理頁；只走 Callable deleteTeam，成功導回列表並重讀 viewer。 */
   async function handleOwnerDelete(): Promise<void> {
-    if (actionLock.current || !team || provisional || !canOwnerDeleteUserTeam(viewer, team)) return;
+    if (actionLock.current || !team || provisional || !canDeleteTeam(viewer, team)) return;
     actionLock.current = true;
     setBusy(true);
     try {
@@ -982,11 +983,11 @@ function TeamDetailContent({
                 onClose={() => setTeamOverlay(null)}
                 onSaved={() => reloadTeamSilently()}
                 onEditBasic={handleEditBasic}
-                onDeleteTeam={canOwnerDeleteUserTeam(viewer, team)
+                onDeleteTeam={canDeleteTeam(viewer, team)
                   ? () => { void handleOwnerDelete(); }
                   : undefined}
                 deleting={deleting}
-                transfer={canOwnerDeleteUserTeam(viewer, team)
+                transfer={canTransferCaptain(viewer, team)
                   ? {
                       candidates: transferCandidates,
                       loadFailed: membersState.status === 'error',

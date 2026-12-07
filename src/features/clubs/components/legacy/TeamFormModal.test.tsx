@@ -115,13 +115,7 @@ function makeApi(overrides: Partial<TeamFormApi> = {}): TeamFormApi {
   };
   const captain: TeamFormApi['captain'] = {
     displayText: create ? '俱樂部主席（創立者）：創立者' : '目前俱樂部主席：原主席',
-    lockedText: create ? '（創立者自動成為俱樂部主席）' : null,
-    transferVisible: !create,
-    transferPicker: makePicker(),
-    selected: create ? { uid: 'me', name: '創立者' } : { uid: 'cap', name: '原主席' },
-    pendingName: null,
-    select: vi.fn(async () => undefined),
-    clear: vi.fn(),
+    lockedText: create ? '（創立者自動成為俱樂部主席）' : '（轉移主席請到俱樂部設定）',
   };
   const leaders: TeamFormApi['leaders'] = {
     tags: [],
@@ -174,14 +168,7 @@ function makeApi(overrides: Partial<TeamFormApi> = {}): TeamFormApi {
     values: { ...api.values, ...overrides.values },
     region: { ...api.region, ...overrides.region },
     contactLinks: { ...api.contactLinks, ...overrides.contactLinks },
-    captain: {
-      ...api.captain,
-      ...overrides.captain,
-      transferPicker: {
-        ...api.captain.transferPicker,
-        ...overrides.captain?.transferPicker,
-      },
-    },
+    captain: { ...api.captain, ...overrides.captain },
     leaders: {
       ...api.leaders,
       ...overrides.leaders,
@@ -346,68 +333,15 @@ describe('TeamFormModal', () => {
     expect(document.getElementById('ct-captain-search')).toBeNull();
   });
 
-  it('編輯可轉移時顯示警告、提示與搜尋，不顯示鎖定文案', () => {
-    renderModal({
-      mode: 'edit',
-      captain: {
-        displayText: '目前俱樂部主席：原主席',
-        lockedText: null,
-        transferVisible: true,
-        transferPicker: makePicker(),
-        selected: { uid: 'cap', name: '原主席' },
-        pendingName: null,
-        select: vi.fn(async () => undefined),
-        clear: vi.fn(),
-      },
-    });
+  // 12-07 俱樂部統一（F6）：編輯表單不能換主席，只顯示目前主席與「轉移主席請到俱樂部設定」。
+  it('編輯模式只顯示目前主席與鎖定文案，沒有轉移搜尋', () => {
+    renderModal({ mode: 'edit' });
     expect(document.getElementById('ct-captain-display')?.textContent).toBe('目前俱樂部主席：原主席');
-    expect(screen.getByText(/原主席可能失去此俱樂部管理權限/)).toBeTruthy();
-    expect(screen.getByText(/未選擇新用戶則維持目前主席/)).toBeTruthy();
-    expect(document.getElementById('ct-captain-search')).not.toBeNull();
-    expect(screen.queryByText('（僅俱樂部主席或管理員可轉移主席職位）')).toBeNull();
-    const locked = document.getElementById('ct-captain-locked') as HTMLElement;
-    expect(locked.style.display).toBe('none');
-  });
-
-  it('編輯不可轉移時顯示鎖定文案，不顯示轉移區', () => {
-    renderModal({
-      mode: 'edit',
-      captain: {
-        displayText: '目前俱樂部主席：原主席',
-        lockedText: '（僅俱樂部主席或管理員可轉移主席職位）',
-        transferVisible: false,
-        transferPicker: makePicker(),
-        selected: { uid: 'cap', name: '原主席' },
-        pendingName: null,
-        select: vi.fn(async () => undefined),
-        clear: vi.fn(),
-      },
-    });
-    expect(screen.getByText('（僅俱樂部主席或管理員可轉移主席職位）')).toBeTruthy();
+    expect(screen.getByText('（轉移主席請到俱樂部設定）')).toBeTruthy();
     expect(document.getElementById('ct-captain-transfer')).toBeNull();
-  });
-
-  it('待轉移主席以 chip 顯示，✕ 呼叫 clear', () => {
-    const clear = vi.fn();
-    renderModal({
-      mode: 'edit',
-      captain: {
-        displayText: '目前俱樂部主席：原主席',
-        lockedText: null,
-        transferVisible: true,
-        transferPicker: makePicker(),
-        selected: { uid: 'next', name: '姓名-next' },
-        pendingName: '姓名-next',
-        select: vi.fn(async () => undefined),
-        clear,
-      },
-    });
-    const selected = document.getElementById('ct-captain-selected');
-    expect(selected?.textContent).toContain('姓名-next');
-    const remove = selected?.querySelector('.team-tag-x');
-    if (!(remove instanceof HTMLButtonElement)) throw new Error('找不到清除鈕');
-    fireEvent.click(remove);
-    expect(clear).toHaveBeenCalledTimes(1);
+    expect(document.getElementById('ct-captain-search')).toBeNull();
+    expect(document.getElementById('ct-captain-selected')).toBeNull();
+    expect(screen.queryByText(/原主席可能失去此俱樂部管理權限/)).toBeNull();
   });
 
   it('經理 chips 含未連結姓名 title，✕ 呼叫 remove', () => {
@@ -525,37 +459,6 @@ describe('TeamFormModal', () => {
     });
     expect(event.defaultPrevented).toBe(true);
     expect(add).toHaveBeenCalledWith('leader-1');
-  });
-
-  it('主席建議用 mousedown 呼叫 select', () => {
-    const select = vi.fn(async () => undefined);
-    renderModal({
-      mode: 'edit',
-      captain: {
-        displayText: '目前俱樂部主席：原主席',
-        lockedText: null,
-        transferVisible: true,
-        transferPicker: makePicker({
-          suggestions: [{
-            uid: 'next',
-            name: '姓名-next',
-            displayName: '姓名-next',
-            pictureUrl: '',
-            role: 'user',
-          }],
-        }),
-        selected: { uid: 'cap', name: '原主席' },
-        pendingName: null,
-        select,
-        clear: vi.fn(),
-      },
-    });
-    const item = document.querySelector('#ct-captain-suggest .team-user-suggest-item');
-    if (!(item instanceof HTMLButtonElement)) throw new Error('找不到主席建議');
-    fireEvent.click(item);
-    expect(select).not.toHaveBeenCalled();
-    fireEvent.mouseDown(item);
-    expect(select).toHaveBeenCalledWith('next');
   });
 
   it('地區建議用 mousedown 選取並 preventDefault，click 不選', () => {
@@ -894,19 +797,8 @@ describe('TeamFormModal', () => {
   it('搜尋框把字串交給對應 picker', () => {
     const setLeader = vi.fn();
     const setCoach = vi.fn();
-    const setCaptain = vi.fn();
     renderModal({
       mode: 'edit',
-      captain: {
-        displayText: '目前俱樂部主席：原主席',
-        lockedText: null,
-        transferVisible: true,
-        transferPicker: makePicker({ setQuery: setCaptain }),
-        selected: { uid: 'cap', name: '原主席' },
-        pendingName: null,
-        select: vi.fn(async () => undefined),
-        clear: vi.fn(),
-      },
       leaders: {
         tags: [],
         picker: makePicker({ setQuery: setLeader }),
@@ -927,12 +819,8 @@ describe('TeamFormModal', () => {
     fireEvent.input(document.getElementById('ct-coach-search') as HTMLInputElement, {
       target: { value: '教' },
     });
-    fireEvent.input(document.getElementById('ct-captain-search') as HTMLInputElement, {
-      target: { value: '經' },
-    });
     expect(setLeader).toHaveBeenCalledWith('領');
     expect(setCoach).toHaveBeenCalledWith('教');
-    expect(setCaptain).toHaveBeenCalledWith('經');
   });
 
   it('busy 時 ✕、取消、Esc、返回鍵都不呼叫 onClose', () => {
@@ -1017,12 +905,6 @@ describe('TeamFormModal', () => {
       captain: {
         displayText: '目前俱樂部主席:原主席',
         lockedText: null,
-        transferVisible: false,
-        transferPicker: makePicker(),
-        selected: { uid: 'cap', name: '原主席' },
-        pendingName: null,
-        select: vi.fn(async () => undefined),
-        clear: vi.fn(),
       },
     });
     const plain = document.getElementById('ct-captain-display');
