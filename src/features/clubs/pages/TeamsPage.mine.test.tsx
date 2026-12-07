@@ -224,11 +224,20 @@ describe('TeamsPage 我的俱樂部置頂', () => {
 
     const pic = container.querySelector('[data-team-id="pic"]') as HTMLElement;
     expect(pic.dataset.cat).toBe('leisure');
-    const cover = pic.querySelector(':scope > .tc-wm-cover');
+    // 縮圖還沒載好：不開封面浮水印（CSS 背景圖沒有 lazy），也不顯示名稱巨字
+    expect(pic.querySelector('.tc-wm-cover')).toBeNull();
+    expect(pic.querySelector('.tc-wm')).toBeNull();
+    expect(pic.style.getPropertyValue('--tc-wm-img')).toBe('');
+
+    act(() => {
+      pic.querySelector('.tc-row-thumb img')?.dispatchEvent(new Event('load'));
+    });
+    const cover = pic.querySelector(':scope > .tc-wm-cover') as HTMLElement | null;
     expect(cover?.getAttribute('aria-hidden')).toBe('true');
     expect(pic.querySelector('.tc-wm')).toBeNull();
-    const imgVar = pic.style.getPropertyValue('--tc-wm-img');
+    const imgVar = cover?.style.getPropertyValue('--tc-wm-img') ?? '';
     expect(imgVar.startsWith('url("https://img.example.com/')).toBe(true);
+    // 引號不外洩主要靠 sanitizeHttpImageUrl 的 URL 正規化（" 變 %22）；replace 只是多一層保險，這裡驗結果
     expect(imgVar.slice(5, -2)).not.toMatch(/["\\]/);
 
     const txt = container.querySelector('[data-team-id="txt"]') as HTMLElement;

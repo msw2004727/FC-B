@@ -1,4 +1,5 @@
 import type { JSX } from 'preact';
+import { useState } from 'preact/hooks';
 import { lt, useT } from '@/i18n/i18n';
 import { SPORTS } from '@/features/events/data/sports';
 import {
@@ -104,8 +105,10 @@ export function LegacyTeamCard({
   const rawCardImage = getTeamCoverImageUrl(team, 'card');
   const cardImage = sanitizeHttpImageUrl(rawCardImage);
   // 站長 12-07：右側破框浮水印。有封面就鋪封面（跟縮圖同一張，不多下載），沒有就用名稱巨字。
-  // cardImage 已限定 http(s) 並經 URL 正規化；雙引號與反斜線再編碼一次，避免跳出 url("…")。
-  if (cardImage) styleVars['--tc-wm-img'] = `url("${cardImage.replace(/["\\]/g, encodeURIComponent)}")`;
+  // 封面要等縮圖 <img loading="lazy"> 載好才開：CSS 背景圖沒有 lazy，不支援 content-visibility 的
+  // 舊 iOS 會在進頁時把所有封面一次抓完（獨立 Opus 審 P2）。等縮圖載好再用同一張，抓圖節奏跟著縮圖走。
+  const [loadedCover, setLoadedCover] = useState<string | null>(null);
+  const coverReady = cardImage !== '' && loadedCover === cardImage;
   const memberCount = typeof team.members === 'number' && Number.isFinite(team.members)
     ? team.members
     : 0;
@@ -150,7 +153,14 @@ export function LegacyTeamCard({
       }}
     >
       {cardImage ? (
-        <span class="tc-wm-cover" aria-hidden="true" />
+        coverReady ? (
+          <span
+            class="tc-wm-cover"
+            aria-hidden="true"
+            // cardImage 已限定 http(s) 並經 URL 正規化（" 會變 %22）；雙引號與反斜線再編碼一次，多一層保險。
+            style={{ '--tc-wm-img': `url("${cardImage.replace(/["\\]/g, encodeURIComponent)}")` }}
+          />
+        ) : null
       ) : name.trim() ? (
         <span class="tc-wm" aria-hidden="true">{name}</span>
       ) : null}
@@ -163,6 +173,7 @@ export function LegacyTeamCard({
             height={104}
             loading="lazy"
             decoding="async"
+            onLoad={() => setLoadedCover(cardImage)}
           />
         ) : (
           <span class="tc-row-initial" aria-hidden="true">{initial}</span>
