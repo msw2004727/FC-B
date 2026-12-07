@@ -128,6 +128,11 @@
 /* 篩選列（站內、外部共用）：最後一個子項靠最右（建立賽事／＋ 新增賽事；沒有時是開關） */
 #page-tournaments .cpl-bar { display: flex; align-items: center; gap: 12px; min-height: 36px; margin: 0 0 10px; font-size: 13px; line-height: 20px; color: var(--d2-text-2); }
 #page-tournaments .cpl-bar > :last-child { margin-left: auto; }
+/* 站內兩個開關（只看我的＋顯示籌備中，站長 12-07）沒有建立賽事時，第二個開關不被推到最右，兩個並排 */
+#page-tournaments .cpl-bar > .cpl-sw + .cpl-sw:last-child { margin-left: 0; }
+/* 站內篩選列多了第二個開關，360 寬要塞得下：間距 12→10、建立賽事左右內距 14→12（只限站內 .cpl-toolbar；外部篩選列不變） */
+#page-tournaments .cpl-toolbar { gap: 10px; }
+#page-tournaments .cpl-toolbar > .ui-button { padding: 0 12px; }
 /* 按鈕點擊區 44px：上下用負邊界不撐高篩選列。舊站 .legacy-ui button 會把字色蓋成繼承，這裡接回按鈕自己的字色 */
 #page-tournaments .cpl-bar > .ui-button { flex: 0 0 auto; min-inline-size: 0; margin-top: -4px; margin-bottom: -4px; padding: 0 14px; color: var(--comp-button-foreground-default); }
 /* 站內「建立賽事」外觀和左邊開關軌道同高 22px、同一條中線（站長 11-24）；外部「＋ 新增賽事」同高（站長 11-30，取代外部原本 36px）。點擊區仍 44px */

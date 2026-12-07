@@ -3,7 +3,7 @@
 // 套直切由右往左淡出（11-22 由斜切改直切）。重點句拆成數字格（結構化資料，不解析字串、不多讀）；進行中的當日摘要沒回來前預留那一列的高度。
 // 狀態篩選：下拉選單（ui/menu-select）放在賽事頁分類分段同一列的右邊（站長 11-24，取代 11-22 的狀態頁籤獨立一列，少一列畫面較乾淨）；
 // 頁面給 statusSlot 就畫進那一格（portal），沒給（預覽 harness、單元測試）就畫在篩選列最前面。
-// 篩選列：「只看我的」＋最右邊「建立賽事」（第 2 步既有入口，文案沿用）。
+// 篩選列：「只看我的」、「顯示籌備中」（站長 12-07，預設開，關掉隱藏未發布的卡）＋最右邊「建立賽事」（第 2 步既有入口，文案沿用）。
 // 保留 cpl-card、cpl-card--board、ended、data-cid、data-phase（測試在用）；不再輸出 tc-card 一族與 tc-chip。
 
 import type { JSX } from 'preact';
@@ -187,6 +187,8 @@ export function InAppCardList({
   showCreate,
   onStatus,
   onOnlyMine,
+  showDraft,
+  onShowDraft,
   onCreate,
   onOpen,
   onDelete,
@@ -201,10 +203,13 @@ export function InAppCardList({
   showCreate: boolean;
   onStatus: (value: InAppStatusFilter) => void;
   onOnlyMine: (value: boolean) => void;
+  /** 顯示籌備中（站長 12-07）：有給 onShowDraft 才畫這個開關，排在只看我的右邊。 */
+  showDraft?: boolean;
+  onShowDraft?: (value: boolean) => void;
   onCreate: () => void;
   onOpen: (cid: string, event: JSX.TargetedMouseEvent<HTMLAnchorElement>) => void;
   onDelete?: (cid: string, name: string) => void;
-  /** 有套分類、狀態或只看我的。 */
+  /** 有套分類、狀態、只看我的或關掉顯示籌備中。 */
   filtered?: boolean;
   /** 賽事頁分類分段右邊那一格；有就把狀態選單畫進去。 */
   statusSlot?: HTMLElement | null;
@@ -212,6 +217,7 @@ export function InAppCardList({
   onRetry?: () => void;
 }): JSX.Element {
   const onlyMineId = useId();
+  const showDraftId = useId();
   const listRef = useRef<HTMLDivElement>(null);
   // 招募中卡的光軌：有招募中卡才動態載入；卡片組成變了（含快照先畫再換成讀回的清單）先整組清掉再重掛，不殘留。
   const fxKey = cards.filter(isRecruitFx).map((card) => card.cid).join(',');
@@ -278,6 +284,20 @@ export function InAppCardList({
             <span class="toggle-slider" />
           </span>
         </label>
+        {onShowDraft ? (
+          <label class="cpl-sw" for={showDraftId}>
+            <span>{ct('showDraft')}</span>
+            <span class="toggle-switch">
+              <input
+                type="checkbox"
+                id={showDraftId}
+                checked={showDraft !== false}
+                onChange={(event) => onShowDraft(event.currentTarget.checked)}
+              />
+              <span class="toggle-slider" />
+            </span>
+          </label>
+        ) : null}
         {/* 新外觀搬進篩選列最右邊（規格 3.5）。站長 11-24 選「反光每 3 秒一次」：ui/Button 的 trailing 會多包一層並吃到間距，
             這裡照 ui/menu-select 借 ui-button 三個 class 自己畫（取代顧問 §3.294 P2-3 的 <Button>，外觀相同）；
             反光掛點 <i class="cpl-sheen"> 行內先絕對定位、不佔版面，其餘樣式在 create-sheen.ts。 */}

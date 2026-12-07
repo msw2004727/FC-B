@@ -206,6 +206,28 @@ describe('站內卡片純函式', () => {
     expect(filterInAppCards(cards, 'all', 'done', false).map((card) => card.cid)).toEqual(['hosted']);
   });
 
+  it('顯示籌備中（站長 12-07）：預設留草稿（含退回籌備）；關掉只拿掉草稿，延期取消照留；可和只看我的同時作用', () => {
+    const cards = assembleInAppCards({
+      publicDocs: [
+        competition({ id: 'pub', name: '公開盃', status: 'published' }),
+        competition({ id: 'late', name: '延期盃', status: 'postponed' }),
+      ],
+      hosted: [],
+      mine: [
+        { cid: 'drf', name: '我的草稿', category: 'league', doc: competition({ id: 'drf', name: '我的草稿', status: 'draft' }) },
+        { cid: 'back', name: '退回籌備', category: 'league', doc: competition({ id: 'back', name: '退回籌備', status: 'draft', publishedAt: NOW - 86_400_000 }) },
+        { cid: 'myp', name: '我的公開', category: 'league', doc: competition({ id: 'myp', name: '我的公開', status: 'published' }) },
+      ],
+      now: NOW,
+    });
+    const ids = (list: readonly { cid: string }[]) => list.map((card) => card.cid).sort();
+    expect(ids(filterInAppCards(cards, 'all', 'all', false))).toEqual(['back', 'drf', 'late', 'myp', 'pub']);
+    expect(ids(filterInAppCards(cards, 'all', 'all', false, true))).toEqual(['back', 'drf', 'late', 'myp', 'pub']);
+    expect(ids(filterInAppCards(cards, 'all', 'all', false, false))).toEqual(['late', 'myp', 'pub']);
+    expect(ids(filterInAppCards(cards, 'all', 'all', true, true))).toEqual(['back', 'drf', 'myp']);
+    expect(ids(filterInAppCards(cards, 'all', 'all', true, false))).toEqual(['myp']);
+  });
+
   it('日期與場地拆成兩個欄位；同一年省略結束年；同一天不重複；地點用第一個有名稱的場地', () => {
     const doc = competition();
     expect(formatInAppDates(doc)).toBe(`2027/01/09 ${EN} 01/10`);

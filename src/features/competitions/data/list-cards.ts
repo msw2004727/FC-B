@@ -289,15 +289,17 @@ export function passesInAppStatus(card: Pick<InAppListCard, 'phase'>, filter: In
   return card.phase === filter;
 }
 
-/** 分類、階段、只看我的都在記憶體裡篩，不重讀。 */
+/** 分類、階段、只看我的、顯示籌備中都在記憶體裡篩，不重讀。籌備中＝statusMark 'draft'（文件 status 'draft'，含退回籌備）。 */
 export function filterInAppCards(
   cards: readonly InAppListCard[],
   tab: InAppTab,
   status: InAppStatusFilter,
   onlyMine: boolean,
+  showDraft = true,
 ): InAppListCard[] {
   return cards.filter((card) => {
     if (onlyMine && !card.mine) return false;
+    if (!showDraft && card.statusMark === 'draft') return false;
     if (tab !== 'all' && card.category !== tab) return false;
     return passesInAppStatus(card, status);
   });

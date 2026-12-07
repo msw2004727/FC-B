@@ -861,6 +861,67 @@ describe('站內 0 場的空狀態', () => {
     expect(screen.queryByText('目前沒有賽事')).toBeNull();
   });
 
+  it('顯示籌備中（站長 12-07）：排在只看我的右邊、預設開著全部顯示；關掉隱藏籌備中；和只看我的同時作用；都不重讀', async () => {
+    const repo = createFakeCpRepo({
+      launch: { isPublic: true, bannedWords: [] },
+      competitions: [
+        competition({ id: 'pub', name: '公開招募', status: 'published' }),
+        competition({ id: 'myp', name: '我的公開賽', status: 'published' }),
+        competition({ id: 'drf', name: '我的草稿', visibility: 'public', status: 'draft' }),
+      ],
+    });
+    repo.listMine = async () => [
+      { id: 'myp', cid: 'myp', roles: ['host'], host: true, name: '我的公開賽', category: 'league' },
+      { id: 'drf', cid: 'drf', roles: ['host'], host: true, name: '我的草稿', category: 'league' },
+    ];
+    const env = { actor: memberActor, repo, actions: idleActions(), now: NOW };
+    render(
+      <LocationProvider>
+        <CpEnvProvider value={env}>
+          <InAppSection />
+        </CpEnvProvider>
+      </LocationProvider>,
+    );
+    expect(await screen.findByText('我的草稿')).toBeTruthy();
+    const shown = () => [...document.querySelectorAll('[data-cid]')].map((el) => el.getAttribute('data-cid')).sort();
+    const toggles = [...document.querySelectorAll('.cpl-toolbar .cpl-sw')].map((el) => el.textContent);
+    expect(toggles).toEqual(['只看我的', '顯示籌備中']);
+    const showDraft = screen.getByRole('checkbox', { name: '顯示籌備中' }) as HTMLInputElement;
+    expect(showDraft.checked).toBe(true);
+    expect(shown()).toEqual(['drf', 'myp', 'pub']);
+    localStorage.clear();
+    const calls = repo.calls().length;
+
+    fireEvent.click(showDraft);
+    await waitFor(() => expect(shown()).toEqual(['myp', 'pub']));
+    expect(showDraft.checked).toBe(false);
+
+    fireEvent.click(screen.getByRole('checkbox', { name: '只看我的' }));
+    await waitFor(() => expect(shown()).toEqual(['myp']));
+
+    fireEvent.click(showDraft);
+    await waitFor(() => expect(shown()).toEqual(['drf', 'myp']));
+    expect(repo.calls().length).toBe(calls);
+    localStorage.clear();
+  });
+
+  it('顯示籌備中關掉後清單沒卡：說沒有符合條件的賽事', async () => {
+    const repo = createFakeCpRepo({ launch: { isPublic: true, bannedWords: [] }, competitions: [competition({ id: 'drf', name: '我的草稿', visibility: 'public', status: 'draft' })] });
+    repo.listMine = async () => [{ id: 'drf', cid: 'drf', roles: ['host'], host: true, name: '我的草稿', category: 'league' }];
+    const env = { actor: memberActor, repo, actions: idleActions(), now: NOW };
+    render(
+      <LocationProvider>
+        <CpEnvProvider value={env}>
+          <InAppSection />
+        </CpEnvProvider>
+      </LocationProvider>,
+    );
+    expect(await screen.findByText('我的草稿')).toBeTruthy();
+    fireEvent.click(screen.getByRole('checkbox', { name: '顯示籌備中' }));
+    expect(await screen.findByText('沒有符合條件的賽事')).toBeTruthy();
+    localStorage.clear();
+  });
+
   it('有卡時不畫空狀態', async () => {
     const ct = makeCompetitionsT(await loadCompetitionsDict('zh-TW'));
     render(

@@ -57,7 +57,7 @@ function draw(requestMyDataRemoval: () => Promise<CpDataRemovalResult>, mine: Cp
 async function onlyMine(): Promise<void> {
   expect(await screen.findByText('公開友誼賽')).toBeTruthy();
   await act(async () => {
-    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(screen.getByRole('checkbox', { name: '只看我的' }));
   });
 }
 
@@ -75,7 +75,7 @@ describe('移除我的賽事資料：入口位置', () => {
     expect(await screen.findByText('公開友誼賽')).toBeTruthy();
     expect(screen.queryByRole('button', { name: LINK })).toBeNull();
     await act(async () => {
-      fireEvent.click(screen.getByRole('checkbox'));
+      fireEvent.click(screen.getByRole('checkbox', { name: '只看我的' }));
     });
     const link = screen.getByRole('button', { name: LINK });
     expect(link.className).toBe('cp3-textlink');

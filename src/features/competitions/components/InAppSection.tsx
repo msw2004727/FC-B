@@ -169,6 +169,8 @@ function SectionBody({
   // 清單卡刪除鈕（站長 11-22）：第一次確認通過後要刪的那場，打開第二次確認（勾選＋0.6 秒）。
   const [del, setDel] = useState<{ cid: string; name: string } | null>(null);
   const [onlyMine, setOnlyMine] = useState(false);
+  // 顯示籌備中（站長 12-07）：預設開；跟只看我的一樣不記 localStorage，換登入者回預設。
+  const [showDraft, setShowDraft] = useState(true);
   const [todayByCid, setTodayByCid] = useState<ReadonlyMap<string, TodayMatches>>(() => new Map());
   // null＝閘門還沒通過，不要為了俱樂部主辦去讀。
   const [hostQuery, setHostQuery] = useState<{ publicOnly: boolean } | null>(null);
@@ -202,6 +204,7 @@ function SectionBody({
       setStatus('all');
       setDel(null);
       setOnlyMine(false);
+      setShowDraft(true);
       setTodayByCid(new Map());
       shardCache.current.clear();
       setSnap(null);
@@ -346,8 +349,8 @@ function SectionBody({
     [showingSnap, snap, publicDocs, hosted, baseMine, now, todayByCid],
   );
   const visible = useMemo(
-    () => filterInAppCards(cards, tab, status, onlyMine),
-    [cards, tab, status, onlyMine],
+    () => filterInAppCards(cards, tab, status, onlyMine, showDraft),
+    [cards, tab, status, onlyMine, showDraft],
   );
   // 空字串＝現在沒有畫在畫面上的進行中卡（含來源切到外部、字典未到）。未發布的卡不畫數字格，不讀當日摘要（Opus 審 P3-5）。
   const liveKey = !uidStale && phase === 'ready' && active && cpDict.ct
@@ -442,6 +445,8 @@ function SectionBody({
       showCreate={showCreate}
       onStatus={setStatus}
       onOnlyMine={setOnlyMine}
+      showDraft={showDraft}
+      onShowDraft={setShowDraft}
       onCreate={() => route('/competitions/new')}
       onOpen={(cid, event) => {
         event.preventDefault();
@@ -449,7 +454,7 @@ function SectionBody({
         route(`/competitions/${cid}`);
       }}
       onDelete={canDelete ? (cid, name) => void onDelete(cid, name) : undefined}
-      filtered={tab !== 'all' || status !== 'all' || onlyMine}
+      filtered={tab !== 'all' || status !== 'all' || onlyMine || !showDraft}
       statusSlot={statusSlot}
       onRetry={publicFailed && phase === 'ready' ? () => setReloadTick((n) => n + 1) : undefined}
     />
