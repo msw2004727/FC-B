@@ -253,23 +253,23 @@ describe('getTeamThemeColor / normalizeTeamThemeColor', () => {
 describe('getMyClubRole（站長 12-07 我的俱樂部置頂）', () => {
   const none = new Set<string>();
 
-  it('經理優先於其他身分', () => {
+  it('主席優先於其他身分', () => {
     const team: TeamDoc = { id: 't', captainUid: 'me', leaderUids: ['me'], coachUids: ['me'] };
     expect(getMyClubRole(team, 'me', new Set(['t']))).toBe('captain');
   });
 
-  it('領隊：leaderUids 是陣列時忽略 legacy leaderUid', () => {
+  it('經理：leaderUids 是陣列時忽略 legacy leaderUid', () => {
     expect(getMyClubRole({ id: 't', leaderUids: ['me'] }, 'me', none)).toBe('leader');
     expect(getMyClubRole({ id: 't', leaderUids: ['u2'], leaderUid: 'me' }, 'me', none)).toBeNull();
     expect(getMyClubRole({ id: 't', leaderUids: [], leaderUid: 'me' }, 'me', none)).toBeNull();
   });
 
-  it('領隊：leaderUids 不是陣列時回退 leaderUid', () => {
+  it('經理：leaderUids 不是陣列時回退 leaderUid', () => {
     expect(getMyClubRole({ id: 't', leaderUid: 'me' }, 'me', none)).toBe('leader');
     expect(getMyClubRole({ id: 't', leaderUid: ' me ' }, 'me', none)).toBe('leader');
   });
 
-  it('教練看 coachUids，且排在領隊之後', () => {
+  it('教練看 coachUids，且排在經理之後', () => {
     expect(getMyClubRole({ id: 't', coachUids: ['u1', 'me'] }, 'me', none)).toBe('coach');
     expect(getMyClubRole({ id: 't', coachUids: ['me'], leaderUids: ['me'] }, 'me', none)).toBe('leader');
   });
@@ -304,7 +304,7 @@ describe('sortTeamsForViewer（站長 12-07：依身分再依人數）', () => {
     expect(result.map((e) => e.team.id)).toEqual(sortTeams(teams).map((t) => t.id));
   });
 
-  it('置頂區先依身分（經理 → 領隊 → 教練 → 成員），同身分依人數多到少，人數相同依名稱', () => {
+  it('置頂區先依身分（主席 → 經理 → 教練 → 成員），同身分依人數多到少，人數相同依名稱', () => {
     const teams: TeamDoc[] = [
       { id: 'm-small', name: 'M small', members: 5 },
       { id: 'coach', name: 'Coach', coachUids: ['me'], members: 1 },

@@ -356,7 +356,7 @@ function hasUid(list: unknown, uid: string): boolean {
 
 /**
  * 只用已載入的俱樂部文件與 viewer.teamIds 判斷，不另讀資料。
- * 領隊照 club-policy `getTeamLeaderUidList`：leaderUids 是陣列時忽略 legacy leaderUid。
+ * 經理（leaderUids）照 club-policy `getTeamLeaderUidList`：leaderUids 是陣列時忽略 legacy leaderUid。
  */
 export function getMyClubRole(
   team: TeamDoc,
@@ -386,7 +386,7 @@ function getMemberCount(team: TeamDoc): number {
 }
 
 /**
- * 我的俱樂部置頂（站長 12-07 選「依身分再依人數」）：先依我的身分（經理 → 領隊 → 教練 → 成員），
+ * 我的俱樂部置頂（站長 12-07 選「依身分再依人數」）：先依我的身分（主席 → 經理 → 教練 → 成員），
  * 同身分依成員數快取 `members` 由多到少（非有限數字視為 0），再依名稱；
  * 其後才是原本 `sortTeams`（管理員置頂 → pinOrder → 名稱）。每個俱樂部只出現一次。
  */
