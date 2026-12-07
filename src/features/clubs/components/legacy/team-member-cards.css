@@ -119,6 +119,7 @@
 .td-mc-pos { color: var(--td-mm-ink-2); font-weight: 600; }
 .td-mc-pos-item + .td-mc-pos-item::before { content: "・"; }
 .td-mc-pos .td-mc-pos-name { color: var(--td-mm-ink); font-size: 13px; font-weight: 700; }
+.td-mc-pos .td-mc-dup { color: var(--danger); }
 .td-mc-grp { color: var(--td-mm-accent-ink); font-weight: 700; }
 .td-mc-grp-item + .td-mc-grp-item::before { content: "・"; }
 .td-mc-note { color: var(--td-mm-ink-3); font-weight: 500; }

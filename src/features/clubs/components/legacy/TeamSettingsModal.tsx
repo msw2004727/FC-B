@@ -14,6 +14,7 @@
  * - eduSettings ↔ eduSettings：保留既有內容的教學設定物件。
  *   B patch 的 null 是刪除指令，由寫入層轉換為 A 的 deleteField 語意。
  * - allowMemberInvite ↔ allowMemberInvite：boolean。
+ * - allowDupJersey ↔ allowDupJersey：boolean（缺值＝允許）。
  * - themeColor ↔ themeColor：色碼字串或 null（預設）。
  * - themeOverlayEnabled ↔ themeOverlayEnabled：boolean。
  * - detailVisibility ↔ detailVisibility：各欄位 boolean 的完整物件。
@@ -213,6 +214,7 @@ export function TeamSettingsModal(props: TeamSettingsModalProps): JSX.Element {
     ...detailVisibility,
   };
   const memberInvite = patch.allowMemberInvite ?? (team.allowMemberInvite !== false);
+  const dupJersey = patch.allowDupJersey ?? (team.allowDupJersey !== false);
   const themeColor = patch.themeColor !== undefined
     ? patch.themeColor ?? ''
     : getTeamThemeColor(team);
@@ -340,11 +342,11 @@ export function TeamSettingsModal(props: TeamSettingsModalProps): JSX.Element {
     label: string,
     checked: boolean,
     makePatch: (next: boolean) => TeamSettingsPatch,
-    field: 'allowMemberInvite' | VisibilityKey,
+    field: 'allowMemberInvite' | 'allowDupJersey' | VisibilityKey,
   ): JSX.Element {
     const disabled = !!pending?.busy && (
-      field === 'allowMemberInvite'
-        ? pending.patch.allowMemberInvite !== undefined
+      field === 'allowMemberInvite' || field === 'allowDupJersey'
+        ? pending.patch[field] !== undefined
         : pending.control.getAttribute('data-visibility-key') === field
     );
 
@@ -400,6 +402,7 @@ export function TeamSettingsModal(props: TeamSettingsModalProps): JSX.Element {
   }
 
   const memberInviteLabel = t('clubs.settings.memberInvite');
+  const dupJerseyLabel = t('clubs.settings.dupJersey');
   const themeLabel = t('clubs.settings.themeColor');
   const typeLabel = t('clubs.settings.type');
 
@@ -472,6 +475,17 @@ export function TeamSettingsModal(props: TeamSettingsModalProps): JSX.Element {
                   memberInvite,
                   (checked) => ({ allowMemberInvite: checked }),
                   'allowMemberInvite',
+                )}
+              </div>
+              <div class="td-settings-row">
+                <div>
+                  <strong>{dupJerseyLabel}</strong>
+                </div>
+                {renderSwitch(
+                  dupJerseyLabel,
+                  dupJersey,
+                  (checked) => ({ allowDupJersey: checked }),
+                  'allowDupJersey',
                 )}
               </div>
               <div class="td-settings-row td-theme-settings-row">

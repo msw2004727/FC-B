@@ -95,6 +95,7 @@ function PlayerRow({
   busy,
   acting,
   flagged,
+  dupMark,
   onRemove,
   onLeave,
   onRename,
@@ -111,6 +112,8 @@ function PlayerRow({
   acting: 'remove' | 'leave' | null;
   /** 重新核對年齡時，伺服器回報這一位需要調整（缺真名／未成年等）。 */
   flagged?: boolean;
+  /** 組別不允許重複背號、本隊有同號，且看的人能管理名單（站長 12-07：只給主辦與幹部看）。 */
+  dupMark?: boolean;
   onRemove: () => void;
   onLeave: () => void;
   onRename: () => void;
@@ -137,6 +140,7 @@ function PlayerRow({
       <span class="cps-player__pos">{pos}</span>
       {player.isMinor ? <StatusTag kind="neutral" label={ct('minor')} /> : null}
       {flagged ? <StatusTag kind="neutral" label={ct('needsFix')} /> : null}
+      {dupMark ? <StatusTag kind="neutral" label={ct('jerseyDup')} /> : null}
       {/* 自己那一列給「退出名單」（本人退出），代表移除別人仍是垃圾桶：兩者是不同動作，退出用字說清楚。
           紅字放在與垃圾桶同寬的 44px 框內置中，筆才和其他列對齊（站長 12-04 改字為『退出』的目的），不縮（flex:none，長暱稱由名字省略讓位）；
           用行內樣式是因為賽事樣式已到 check:cp-css 上限，不為一行版面調上限。 */}
@@ -328,6 +332,12 @@ function RosterView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId:
   const equipment = division.rulesRaw?.equipment;
   const jerseyRequired = !!equipment && typeof equipment === 'object' && (equipment as Record<string, unknown>).jerseyNumber === 'required';
   const noNumber = players.filter((p) => p.number == null).length;
+  // 不允許重複的組，名單上仍留著的同號（允許改成不允許前就有的，站長 12-07 選保留），只給能管理名單的人看。
+  const numberCount = new Map<number, number>();
+  for (const p of players) if (p.number != null) numberCount.set(p.number, (numberCount.get(p.number) ?? 0) + 1);
+  const showDup = canManage && !division.allowDupJersey;
+  const isDup = (p: RosterPublicDoc): boolean => showDup && p.number != null && (numberCount.get(p.number) ?? 0) > 1;
+  const dupCount = players.filter(isDup).length;
 
   /** 本隊私密欄（rosterPrivate where teamId == && enId ==）：只讀一次，失敗回 null（下次按下再讀）。 */
   function readPrivates(): Promise<RosterPrivateOfEntry[] | null> {
@@ -553,6 +563,7 @@ function RosterView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId:
           <i class={short ? 'low' : ''} style={`width:${Math.min(100, (players.length / max) * 100)}%`} />
         </div>
         {!locked && short ? <p class="cps-note cps-warn cp3-roster-note">{ct('needMore', { n: min - players.length, min })}</p> : null}
+        {dupCount > 0 ? <p class="cps-note cps-warn cp3-roster-note" data-jersey-dup>{ct('jerseyDupNote', { n: dupCount })}</p> : null}
         {canAdd && jerseyRequired && noNumber > 0 ? <p class="cps-note cps-warn cp3-roster-note" data-jersey-missing>{ct('jerseyMissing', { n: noNumber })}</p> : null}
         {entry.fixNeeded === true && (entry.status === 'pending' || entry.status === 'approved') && !locked && canAdd ? (
           <>
@@ -604,6 +615,7 @@ function RosterView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId:
               busy={busy}
               acting={acting === `remove:${player.id}` ? 'remove' : acting === `leave:${player.id}` ? 'leave' : null}
               flagged={recheck?.needsProxy.includes(player.id) === true || missingReal.includes(player.id)}
+              dupMark={isDup(player)}
               onRemove={() => { void remove(player); }}
               onLeave={() => { void remove(player, true); }}
               onRename={() => { setRenaming(player); setNickDraft(player.nickname ?? ''); setRenameError(null); }}

@@ -23,7 +23,8 @@
   "roster": {
     "member": "Thành viên",
     "setJersey": "Đặt số áo",
-    "viewCard": "Xem thẻ thành viên của {name}"
+    "viewCard": "Xem thẻ thành viên của {name}",
+    "jerseyDup": "Trùng số áo"
   },
   "actionError": "Thao tác thất bại. Vui lòng thử lại.",
   "userCreate": {
@@ -105,7 +106,8 @@
     "type": "Loại",
     "memberInvite": "Thành viên được mời",
     "themeColor": "Màu chủ đề",
-    "detailSections": "Mục ở trang chi tiết"
+    "detailSections": "Mục ở trang chi tiết",
+    "dupJersey": "Cho phép trùng số áo"
   },
   "courses": {
     "redesigning": "Khóa học đang được thiết kế lại"

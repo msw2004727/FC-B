@@ -245,6 +245,7 @@ function division(partial: Partial<DivisionDoc> & Pick<DivisionDoc, 'dvId' | 'na
     minAge: null,
     maxAge: null,
     requireRealName: false,
+    allowDupJersey: false,
     feePerTeam: 0,
     entryCount: 0,
     approvedCount: 0,
@@ -353,6 +354,7 @@ export function wizardSeed(name = '示範盃'): WizardSeed {
         minAge: 18,
         maxAge: 40,
         requireRealName: false,
+        allowDupJersey: false,
         feePerTeam: 1500,
       },
       {
@@ -365,6 +367,7 @@ export function wizardSeed(name = '示範盃'): WizardSeed {
         minAge: 8,
         maxAge: 12,
         requireRealName: true,
+        allowDupJersey: false,
         feePerTeam: 0,
       },
     ],

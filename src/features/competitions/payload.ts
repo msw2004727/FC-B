@@ -42,6 +42,8 @@ export interface DivisionDraft {
   minAge: number;
   maxAge: number;
   requireRealName: boolean;
+  /** 同隊允許重複背號（站長 12-07）：新組預設 false，編輯帶舊值。 */
+  allowDupJersey: boolean;
   feePerTeam: number;
 }
 
@@ -89,6 +91,7 @@ function divisionOf(draft: DivisionDraft): DivisionInput {
     rosterMin: draft.rosterMin,
     rosterMax: draft.rosterMax,
     requireRealName: draft.requireRealName,
+    allowDupJersey: draft.allowDupJersey,
     feePerTeam: fee > 0 ? fee : 0,
   };
   if (draft.limitAge) {

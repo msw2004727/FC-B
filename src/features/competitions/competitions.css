@@ -1711,7 +1711,7 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 /* 賽事規則與資訊卡（站長 12-03 選 B）：數字小格＋記分板分區、圓底圖示列、整塊地圖卡 */
 .cpr-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .cpr-tiles + .cpr-tiles { grid-template-columns: 1fr 1fr; margin-top: 8px; }
-.cpr-tile { overflow: hidden; padding: 10px 12px; border-radius: 12px; background: var(--d2-band); box-shadow: inset 0 0 0 1px var(--d2-line); font-size: 12px; line-height: 16px; color: var(--d2-text-2); white-space: nowrap; }
+.cpr-tile { overflow: hidden; padding: 10px 8px; border-radius: 12px; background: var(--d2-band); box-shadow: inset 0 0 0 1px var(--d2-line); font-size: 12px; line-height: 16px; color: var(--d2-text-2); white-space: nowrap; }
 .cpr-tv { margin-top: 6px; overflow: hidden; text-overflow: ellipsis; font-size: 17px; line-height: 24px; color: var(--d2-text); font-variant-numeric: tabular-nums; }
 @media (max-width: 380px) { .cpr-tv { font-size: 15px; } }
 .cpr-sec { margin: 18px 0 8px; font-size: 13px; line-height: 20px; color: var(--d2-text-2); }

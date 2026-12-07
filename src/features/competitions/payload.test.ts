@@ -23,6 +23,7 @@ const draft: WizardDraft = {
     minAge: 8,
     maxAge: 12,
     requireRealName: false,
+    allowDupJersey: false,
     feePerTeam: 1500,
   }, {
     name: 'U12',
@@ -34,11 +35,17 @@ const draft: WizardDraft = {
     minAge: 8,
     maxAge: 12,
     requireRealName: true,
+    allowDupJersey: false,
     feePerTeam: 0,
   }],
 };
 
 describe('送出欄位只含契約的鍵', () => {
+  it('組別允許重複背號照草稿送（站長 12-07）', () => {
+    const input = buildCreateInput({ ...draft, divisions: draft.divisions.map((d, i) => ({ ...d, allowDupJersey: i === 0 })) });
+    expect(input.divisions.map((d) => d.allowDupJersey)).toEqual([true, false]);
+  });
+
   it('個人主辦不送 hostTeamId、feeNote、hostDisplay', () => {
     const input = buildCreateInput(draft);
     expect(input.hostType).toBe('personal');

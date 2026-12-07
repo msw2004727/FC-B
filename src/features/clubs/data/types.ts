@@ -113,6 +113,8 @@ export interface TeamDoc {
 
   type?: string;
   teachingEnabled?: boolean;
+  /** 俱樂部是否允許重複背號；缺值＝允許（站長 12-07）。 */
+  allowDupJersey?: boolean;
   isTeaching?: boolean;
   educationTag?: boolean;
   eduSettings?: TeamEduSettings;

@@ -23,7 +23,8 @@
   "roster": {
     "member": "成员",
     "setJersey": "设置号码",
-    "viewCard": "查看 {name} 的成员卡"
+    "viewCard": "查看 {name} 的成员卡",
+    "jerseyDup": "背号重复"
   },
   "actionError": "操作失败，请重试。",
   "userCreate": {
@@ -105,7 +106,8 @@
     "type": "类型",
     "memberInvite": "成员可邀请",
     "themeColor": "主题色",
-    "detailSections": "详情页显示区块"
+    "detailSections": "详情页显示区块",
+    "dupJersey": "允许重复背号"
   },
   "courses": {
     "redesigning": "课程重新设计中"

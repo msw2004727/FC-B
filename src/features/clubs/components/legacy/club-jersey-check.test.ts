@@ -9,6 +9,7 @@ import {
 
 const team: TeamDoc = {
   id: 'team-1',
+  allowDupJersey: false,
   memberMatchData: {
     other: { jerseyNumber: '10', position: '前鋒' },
     legacy: { jerseyNo: '007' },
@@ -85,5 +86,13 @@ describe('findClubJerseyConflict', () => {
   it('沒有 memberMatchData 或沒撞號回 null', () => {
     expect(findClubJerseyConflict({ id: 't' }, '10', '', [], current)).toBeNull();
     expect(findClubJerseyConflict(team, '11', '', selfKeys, current)).toBeNull();
+  });
+
+  it('allowDupJersey 缺值或 true 不檢查；false 才檢查', () => {
+    const allowMissing: TeamDoc = { ...team, allowDupJersey: undefined };
+    expect(findClubJerseyConflict(allowMissing, '10', '', selfKeys, current)).toBeNull();
+    const allowed: TeamDoc = { ...team, allowDupJersey: true };
+    expect(findClubJerseyConflict(allowed, '10', '', selfKeys, current)).toBeNull();
+    expect(findClubJerseyConflict(team, '10', '', selfKeys, current)).toBe('10');
   });
 });

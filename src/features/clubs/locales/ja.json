@@ -23,7 +23,8 @@
   "roster": {
     "member": "メンバー",
     "setJersey": "背番号を設定",
-    "viewCard": "{name} のメンバーカードを表示"
+    "viewCard": "{name} のメンバーカードを表示",
+    "jerseyDup": "背番号重複"
   },
   "actionError": "操作に失敗しました。再試行してください。",
   "userCreate": {
@@ -105,7 +106,8 @@
     "type": "タイプ",
     "memberInvite": "メンバーも招待可",
     "themeColor": "テーマカラー",
-    "detailSections": "詳細ページの表示項目"
+    "detailSections": "詳細ページの表示項目",
+    "dupJersey": "背番号の重複を許可"
   },
   "courses": {
     "redesigning": "講座はリニューアル中です"

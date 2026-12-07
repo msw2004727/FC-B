@@ -23,7 +23,8 @@
   "roster": {
     "member": "Member",
     "setJersey": "Set No.",
-    "viewCard": "View {name}'s member card"
+    "viewCard": "View {name}'s member card",
+    "jerseyDup": "Duplicate number"
   },
   "actionError": "The action failed. Please retry.",
   "userCreate": {
@@ -105,7 +106,8 @@
     "type": "Type",
     "memberInvite": "Members can invite",
     "themeColor": "Theme color",
-    "detailSections": "Detail page sections"
+    "detailSections": "Detail page sections",
+    "dupJersey": "Allow duplicate jersey numbers"
   },
   "courses": {
     "redesigning": "Courses are being redesigned"

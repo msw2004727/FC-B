@@ -219,7 +219,8 @@ describe('俱樂部設定彈窗', () => {
     for (const hidden of ['俱樂部課程', '俱樂部賽事', '戰績', '半透明遮罩']) {
       expect(document.querySelector(`label.td-settings-switch[aria-label="${hidden}"]`)).toBeNull();
     }
-    expect(screen.getAllByRole('checkbox')).toHaveLength(5);
+    // 站長 12-07 加「允許重複背號」一列：5 → 6。
+    expect(screen.getAllByRole('checkbox')).toHaveLength(6);
     expect(screen.getByText('clubs.settings.detailSections')).toBeTruthy();
     expect(document.querySelector('.td-settings-row > div:first-child > span')).toBeNull();
     expect(screen.getByRole('button', { name: '編輯基本資料' })).toBeTruthy();
@@ -232,8 +233,8 @@ describe('俱樂部設定彈窗', () => {
   it('非教學分類不渲染俱樂部課程列', () => {
     setup();
     expect(screen.queryByText('俱樂部課程')).toBeNull();
-    // 測試同步更新（C1）：邀請＋4 個詳情頁顯示區塊。
-    expect(screen.getAllByRole('checkbox')).toHaveLength(5);
+    // 測試同步更新（C1）：邀請＋允許重複背號（站長 12-07）＋4 個詳情頁顯示區塊。
+    expect(screen.getAllByRole('checkbox')).toHaveLength(6);
   });
 
   it('Esc、關閉鈕與返回鍵關閉，但點遮罩不關閉', async () => {
@@ -403,6 +404,17 @@ describe('俱樂部設定彈窗', () => {
     expect(saveMock).toHaveBeenCalledExactlyOnceWith(team, { allowMemberInvite: false });
     await expectSuccess();
     expect(checkbox('clubs.settings.memberInvite').checked).toBe(false);
+  });
+
+  it('重複背號缺欄位預設允許，切換只寫入 allowDupJersey', async () => {
+    const team = makeTeam();
+    setup(team);
+
+    expect(checkbox('clubs.settings.dupJersey').checked).toBe(true);
+    fireEvent.click(checkbox('clubs.settings.dupJersey'));
+    expect(saveMock).toHaveBeenCalledExactlyOnceWith(team, { allowDupJersey: false });
+    await expectSuccess();
+    expect(checkbox('clubs.settings.dupJersey').checked).toBe(false);
   });
 
   it.each(['#112233', '#ABCDEF'])('合法主題色 %s 依實際 helper 保留大小寫', async (color) => {

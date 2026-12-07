@@ -99,6 +99,8 @@ function Sec({ icon, k }: { icon: JSX.Element; k: string }): JSX.Element {
 export function DivisionRulesBody({ ct, division }: { ct: CompetitionsT; division: DivisionDoc }): JSX.Element {
   const f = factsOf(ct, division);
   const { r } = f;
+  // 站長 12-07 定案：背號重複卡不論允許與否都顯示（同排慣例，不允許＝⊘ 不允許）。
+  const dupOn = division.allowDupJersey === true;
   return (
     <>
       <div class="cpr-tiles">
@@ -106,9 +108,12 @@ export function DivisionRulesBody({ ct, division }: { ct: CompetitionsT; divisio
         <Tile rule="roster" icon={<RosterIcon size={16} />} k={ct('rulesRoster')}>{f.roster}</Tile>
         <Tile rule="age" icon={<CakeIcon size={16} />} k={ct('rulesAge')} on={f.age.on}><State {...f.age} /></Tile>
       </div>
-      <div class="cpr-tiles">
+      {/* 第二排三格：中間「中午休息」要放得下 12:00–13:00，欄寬讓它取內容寬（360 寬實量）。
+          行內是因為賽事 CSS 已到 check:cp-css 上限；瘦身卡完成後收回 CSS。 */}
+      <div class="cpr-tiles" style="grid-template-columns:minmax(0,1fr) minmax(min-content,1fr) minmax(0,1fr)">
         <Tile rule="realName" icon={<IdCardIcon size={16} />} k={ct('rulesRealName')} on={f.realName.on}><State {...f.realName} check /></Tile>
         <Tile rule="rest" icon={<CupIcon size={16} />} k={ct('schedBreak')} on={f.rest.on}><State {...f.rest} /></Tile>
+        <Tile rule="dupJersey" icon={<RosterIcon size={16} />} k={ct('rulesJersey')} on={dupOn}><State on={dupOn} text={dupOn ? ct('rulesDupYes') : ct('rulesDupNo')} check /></Tile>
       </div>
       <div data-cp-rule="points">
         <Sec icon={<TrophyIcon size={16} />} k={ct('rulesPoints')} />

@@ -65,6 +65,7 @@ const adult: DivisionDoc = {
   minAge: null,
   maxAge: null,
   requireRealName: false,
+  allowDupJersey: false,
   feePerTeam: 0,
   entryCount: 2,
   approvedCount: 2,

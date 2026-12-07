@@ -24,7 +24,7 @@ import type { CompetitionDoc, DivisionDoc, StaffDoc } from '../data/types';
 import { DivisionRulesBody, rulesOf } from '../ui/division-rules';
 import { CpError, CpLoadFailed, errorOf, loadFailOf, type CpLoadFail } from '../ui/feedback';
 import { InfoList } from '../ui/info-list';
-import { CpCard, CpFrame, CpI18nPending } from '../ui/shell';
+import { CpCard, CpFrame, CpI18nPending, NextIcon } from '../ui/shell';
 
 interface RulesData {
   competition: CompetitionDoc | null;
@@ -68,13 +68,16 @@ function RulesEditor({
   const resolved = rulesOf(division);
   const [base] = useState<RulesEdit>(() => editOf(resolved));
   const [edit, setEdit] = useState<RulesEdit>(base);
+  // 背號重複開關（站長 12-07）：只改它不算計分改動，伺服器不要求理由、不重算。
+  const [dup, setDup] = useState<boolean>(division.allowDupJersey);
+  const { route } = useLocation();
   const [needReason, setNeedReason] = useState(false);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ reason: string; params: Record<string, unknown> } | null>(null);
   const patch = (next: Partial<RulesEdit>) => setEdit((prev) => ({ ...prev, ...next }));
   const reasonLen = [...reason.trim()].length;
-  const unchanged = sameEdit(base, edit);
+  const unchanged = sameEdit(base, edit) && dup === division.allowDupJersey;
   const ties = [
     { value: 'h2hFirst', label: ct('rulesTieH2h') },
     { value: 'goalDiffFirst', label: ct('rulesTieGd') },
@@ -95,6 +98,8 @@ function RulesEditor({
         dvId: division.dvId,
         rules: rulesInputOf(resolved, edit),
         reason: needReason ? reason.trim() : undefined,
+        // 只在有變時帶；沒帶伺服器就不動這個欄位。
+        allowDupJersey: dup !== division.allowDupJersey ? dup : undefined,
       });
       toast.show({ message: ct('rulesSaved') });
       onSaved();
@@ -115,6 +120,9 @@ function RulesEditor({
     <CpCard>
       <div class="cps-sheet-body" data-cp-rules-editor={division.dvId}>
         <h2 class="cps-h">{division.name}</h2>
+        <div class="d2-lines d2-lines--48 cph-ctl">
+          <Switch class="cph-switch" label={ct('allowDupJersey')} checked={dup} disabled={busy} onCheckedChange={setDup} />
+        </div>
         <div class="d2-lines d2-lines--48 cph-ctl">
           <Stepper id="cpr-win" label={ct('rulesWin')} value={edit.win} min={0} max={20} disabled={busy} onValueChange={(win) => patch({ win })} />
           <Stepper id="cpr-draw" label={ct('rulesDraw')} value={edit.draw} min={0} max={20} disabled={busy} onValueChange={(draw) => patch({ draw })} />
@@ -159,6 +167,7 @@ function RulesEditor({
             />
           </>
         ) : null}
+        <Button variant="ghost" size="sm" trailing={<NextIcon />} disabled={busy} onClick={() => route(`/competitions/new?edit=${cid}`)}>{ct('rulesEditOther')}</Button>
         {error ? <CpError reason={error.reason} params={error.params} /> : null}
         <div class="cps-footer">
           <Button variant="secondary" disabled={busy} onClick={onClose}>{ct('cancel')}</Button>

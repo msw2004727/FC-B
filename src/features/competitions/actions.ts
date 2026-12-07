@@ -194,7 +194,7 @@ export interface CpActions {
     reason: string;
     expectedVersion: number;
   }): Promise<unknown>;
-  setDivisionRules(input: { cid: string; dvId: string; rules: Record<string, unknown>; reason?: string }): Promise<unknown>;
+  setDivisionRules(input: { cid: string; dvId: string; rules: Record<string, unknown>; reason?: string; allowDupJersey?: boolean }): Promise<unknown>;
   clearTieDecision(input: {
     cid: string;
     dvId: string;

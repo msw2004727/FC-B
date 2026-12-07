@@ -58,6 +58,7 @@ function recordJersey(rec: Record<string, unknown>): string {
  * - 背號沒改（正規化後與原值相同）或清空：不檢查，回 null。
  * - excludeKeys：被編輯者本人的 memberMatchData 鍵（users 文件代號與 uid 欄位都要給）。
  * - currentKeys：現任成員（名單上每一列，含幹部）的所有鍵；不在其中的項目（已離隊成員留下的舊背號）略過（站長 12-06）。
+ * - 俱樂部允許重複背號（allowDupJersey 缺值或 true）：不檢查，回 null。
  * 撞號回正規化後的背號（給紅字用），否則 null。
  */
 export function findClubJerseyConflict(
@@ -67,6 +68,7 @@ export function findClubJerseyConflict(
   excludeKeys: readonly string[],
   currentKeys: ReadonlySet<string>,
 ): string | null {
+  if (team.allowDupJersey !== false) return null;
   const next = normalizeClubJerseyKey(nextRaw);
   if (!next || next === normalizeClubJerseyKey(initialRaw)) return null;
   const map = team.memberMatchData;

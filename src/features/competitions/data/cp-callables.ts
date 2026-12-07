@@ -666,6 +666,8 @@ export function cpHostSetDivisionRules(input: {
   dvId: string;
   rules: Record<string, unknown>;
   reason?: string;
+  /** 同隊允許重複背號（站長 12-07）：只在有變時帶；缺鍵＝不動。 */
+  allowDupJersey?: boolean;
 }): Promise<{ dvId: string; recomputed: boolean; warnings: string[] }> {
   return callAction('cpHost', payload('setDivisionRules', { ...input }));
 }

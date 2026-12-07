@@ -65,6 +65,7 @@ export interface DivisionInput {
   minAge?: number;
   maxAge?: number;
   requireRealName?: boolean;
+  allowDupJersey?: boolean;
   feePerTeam?: number;
 }
 
@@ -156,6 +157,8 @@ export interface DivisionDoc {
   minAge: number | null;
   maxAge: number | null;
   requireRealName: boolean;
+  /** 同隊允許重複背號（站長 12-07）；文件缺值讀成 false（不允許）。 */
+  allowDupJersey: boolean;
   feePerTeam: number;
   entryCount: number;
   approvedCount: number;

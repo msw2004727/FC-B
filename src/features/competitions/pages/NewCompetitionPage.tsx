@@ -167,6 +167,7 @@ function emptyDivision(): DivisionDraft {
     minAge: 8,
     maxAge: 12,
     requireRealName: false,
+    allowDupJersey: false,
     feePerTeam: 0,
     ageMode: 'max',
   };
@@ -1218,6 +1219,13 @@ function WizardView({ env, edit, onSwitched }: { env: CpInjectedEnv; edit?: Edit
                   disabled={rulesOff}
                   checked={division.requireRealName}
                   onCheckedChange={(requireRealName) => patchDivision(index, { requireRealName })}
+                />
+                <Switch
+                  class="cph-switch"
+                  label={ct('allowDupJersey')}
+                  disabled={rulesOff}
+                  checked={division.allowDupJersey}
+                  onCheckedChange={(allowDupJersey) => patchDivision(index, { allowDupJersey })}
                 />
                 </div>
                 {/* 加減器沒有自己的錯誤列：這一組的隊數、人數、年齡沒過時，錯誤句畫在控制列下面（同一套欄位錯誤樣式） */}

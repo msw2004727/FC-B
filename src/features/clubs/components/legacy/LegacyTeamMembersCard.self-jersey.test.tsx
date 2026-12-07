@@ -48,6 +48,7 @@ const TEAM: TeamDoc = {
   id: 'team-1',
   name: 'FC 測試',
   captainUid: 'manager',
+  allowDupJersey: false,
   memberMatchData: {
     me: { jerseyNumber: '7', position: '中場' },
     // 本人另一種鍵（users 文件代號）留著舊背號，不得算成別人

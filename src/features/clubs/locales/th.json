@@ -23,7 +23,8 @@
   "roster": {
     "member": "สมาชิก",
     "setJersey": "ตั้งเบอร์เสื้อ",
-    "viewCard": "ดูการ์ดสมาชิกของ {name}"
+    "viewCard": "ดูการ์ดสมาชิกของ {name}",
+    "jerseyDup": "หมายเลขเสื้อซ้ำ"
   },
   "actionError": "ดำเนินการไม่สำเร็จ โปรดลองอีกครั้ง",
   "userCreate": {
@@ -105,7 +106,8 @@
     "type": "ประเภท",
     "memberInvite": "สมาชิกเชิญได้",
     "themeColor": "สีธีม",
-    "detailSections": "ส่วนที่แสดงในหน้ารายละเอียด"
+    "detailSections": "ส่วนที่แสดงในหน้ารายละเอียด",
+    "dupJersey": "อนุญาตหมายเลขเสื้อซ้ำ"
   },
   "courses": {
     "redesigning": "หลักสูตรกำลังปรับปรุงใหม่"

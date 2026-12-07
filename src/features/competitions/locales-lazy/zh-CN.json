@@ -1066,5 +1066,12 @@
   "unpublishDone": "已退回籌備，報名已全部退件",
   "unpublishDoneEmpty": "已退回籌備",
   "draftPaused": "暫不公開",
-  "draftVeilPaused": "籌備中・暫不公開"
+  "draftVeilPaused": "籌備中・暫不公開",
+  "allowDupJersey": "允許重複背號",
+  "rulesJersey": "背號重複",
+  "rulesEditOther": "改隊數、名單、年齡、真名",
+  "jerseyDup": "背號重複",
+  "jerseyDupNote": "有 {n} 位背號重複，不會擋登錄，請自行調整",
+  "rulesDupYes": "允許",
+  "rulesDupNo": "不允許"
 }

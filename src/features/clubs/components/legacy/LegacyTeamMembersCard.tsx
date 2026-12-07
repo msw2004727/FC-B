@@ -1,6 +1,6 @@
 import type { JSX } from 'preact';
 import { lt, useT } from '@/i18n/i18n';
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { appConfirm } from '@/ui/AppConfirm';
 import { BusySpinner } from '@/ui/BusySpinner';
 import { toast } from '@/ui/Toast';
@@ -260,6 +260,22 @@ export function LegacyTeamMembersCard({
 
   const canManage = canEnterMemberEditMode(viewer, team);
   const effectiveEditMode = editMode && canManage;
+  // 站長 12-07：只有不允許重複背號時才算；空背號不算重複。
+  const duplicateJerseyKeys = useMemo(() => {
+    const keys = new Set<string>();
+    if (team.allowDupJersey !== false) return keys;
+    const counts = new Map<string, number>();
+    for (const row of roster) {
+      if (!row.isMember) continue;
+      const key = normalizeClubJerseyKey(getMemberMatchData(team, row).jerseyNumber);
+      if (!key) continue;
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    for (const [key, count] of counts) {
+      if (count >= 2) keys.add(key);
+    }
+    return keys;
+  }, [team, roster]);
 
   useLayoutEffect(() => {
     if (!canManage) setDialog(null);
@@ -817,7 +833,12 @@ export function LegacyTeamMembersCard({
       matchData,
     });
     // 位置那一行：位置在前（粗體），出賽／課程／活動次數、繳費、加入日期接在後面，一行放不下就省略。
+    const duplicateJersey = effectiveEditMode
+      && duplicateJerseyKeys.has(normalizeClubJerseyKey(matchData.jerseyNumber));
     const lineItems = [
+      ...(duplicateJersey
+        ? [{ text: t('clubs.roster.jerseyDup'), className: 'td-mc-pos-name td-mc-dup' }]
+        : []),
       ...(position ? [{ text: position, className: 'td-mc-pos-name' }] : []),
       ...meta.primaryItems,
     ];

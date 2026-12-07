@@ -46,6 +46,7 @@ export function divisionDraft(division: DivisionDoc): DivisionDraft {
     minAge: division.minAge ?? 8,
     maxAge: division.maxAge ?? 12,
     requireRealName: division.requireRealName,
+    allowDupJersey: division.allowDupJersey,
     feePerTeam: division.feePerTeam,
   };
 }

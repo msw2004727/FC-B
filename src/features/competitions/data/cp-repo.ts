@@ -399,6 +399,7 @@ export function divisionFromDoc(id: string, raw: Record<string, unknown>): Divis
     minAge,
     maxAge,
     requireRealName: bool(raw.requireRealName) ?? (minAge != null || maxAge != null),
+    allowDupJersey: bool(raw.allowDupJersey) ?? false,
     feePerTeam: num(raw.feePerTeam) ?? 0,
     entryCount: num(raw.entryCount) ?? 0,
     approvedCount: num(raw.approvedCount) ?? 0,

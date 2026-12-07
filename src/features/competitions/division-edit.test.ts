@@ -25,6 +25,7 @@ function baseDivision(overrides: Partial<DivisionDraft> = {}): DivisionDraft {
     minAge: 6,
     maxAge: 12,
     requireRealName: false,
+    allowDupJersey: false,
     feePerTeam: 0,
     ...overrides,
   };
@@ -94,6 +95,7 @@ function divisionDoc(overrides: Partial<DivisionDoc> = {}): DivisionDoc {
     minAge: null,
     maxAge: null,
     requireRealName: false,
+    allowDupJersey: false,
     feePerTeam: 0,
     entryCount: 0,
     approvedCount: 0,
