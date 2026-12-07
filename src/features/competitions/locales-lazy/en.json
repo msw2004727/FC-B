@@ -374,7 +374,7 @@
   "reviewRejectOnly": "賽事已開始，待審報隊只能拒絕",
   "rejectTitle": "拒絕報隊",
   "rejectReason": "拒絕原因",
-  "rejectPlaceholder": "寫給主席或經理看的原因",
+  "rejectPlaceholder": "寫給報名隊伍看的原因",
   "rejectSubmit": "確認拒絕",
   "tabPending": "待審 {n}",
   "tabApproved": "已核准 {n}",
