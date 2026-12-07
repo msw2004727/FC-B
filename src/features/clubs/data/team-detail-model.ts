@@ -24,7 +24,7 @@ import type {
   TeamRosterRow,
 } from './types';
 
-/* i18n role keys（A 原文：主席 / 經理 / 教練）。 */
+/* i18n role keys（畫面用詞：主席 / 經理 / 教練；A 原文：球經 / 領隊 / 教練）。 */
 const ROLE_KEY_CAPTAIN = 'clubs.role.captain';
 const ROLE_KEY_LEADER = 'clubs.role.leader';
 const ROLE_KEY_COACH = 'clubs.role.coach';

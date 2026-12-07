@@ -41,9 +41,11 @@ describe('成員四段：主席 → 經理 → 教練 → 成員', () => {
     const { container } = render(
       <LegacyTeamMembersCard team={TEAM} roster={ROSTER} viewer={viewer} onTeamChanged={noop} onOpenProfile={noop} />,
     );
-    const sections = Array.from(container.querySelectorAll<HTMLElement>('.td-mc-sec'));
-    await waitFor(() =>
-      expect(sections.map((sec) => sec.querySelector('.td-mc-h')?.textContent)).toEqual(['主席1', '經理1', '教練1', '成員1']));
+    let sections: HTMLElement[] = [];
+    await waitFor(() => {
+      sections = Array.from(container.querySelectorAll<HTMLElement>('.td-mc-sec'));
+      expect(sections.map((sec) => sec.querySelector('.td-mc-h')?.textContent)).toEqual(['主席1', '經理1', '教練1', '成員1']);
+    });
     expect(sections[0]!.textContent).toContain('主席甲');
     expect(sections[1]!.textContent).toContain('經理乙');
   });

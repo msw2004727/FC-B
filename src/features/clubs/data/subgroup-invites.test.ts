@@ -107,12 +107,22 @@ describe('clubLabelOf', () => {
 });
 
 describe('inviterRoleLabel', () => {
-  it('主席欄位（captain／creator／owner）標主席，舊 leaderUid 標經理（職稱改名：兩者分開）', () => {
-    const t: TeamDoc = { captainUid: 'c', creatorUid: 'cr', ownerUid: 'o', leaderUid: 'li' };
+  it('現任 captainUid 標主席，舊 leaderUid 標經理（職稱改名：兩者分開）', () => {
+    const t: TeamDoc = { captainUid: 'c', creatorUid: 'c', ownerUid: 'c', leaderUid: 'li' };
     expect(inviterRoleLabel(t, 'c')).toBe('主席');
-    expect(inviterRoleLabel(t, 'cr')).toBe('主席');
-    expect(inviterRoleLabel(t, 'o')).toBe('主席');
     expect(inviterRoleLabel(t, 'li')).toBe('經理');
+  });
+
+  it('建立者／擁有者 ≠ 現任主席時，建立者與擁有者不標主席（主席唯一）', () => {
+    const t: TeamDoc = { captainUid: 'c', creatorUid: 'cr', ownerUid: 'o', leaderUids: ['o'] };
+    expect(inviterRoleLabel(t, 'c')).toBe('主席');
+    expect(inviterRoleLabel(t, 'cr')).toBe('');
+    expect(inviterRoleLabel(t, 'o')).toBe('經理');
+  });
+
+  it('captainUid 為空時才退回建立者／擁有者標主席', () => {
+    expect(inviterRoleLabel({ creatorUid: 'cr' }, 'cr')).toBe('主席');
+    expect(inviterRoleLabel({ captainUid: '', ownerUid: 'o' }, 'o')).toBe('主席');
   });
 
   it('leaderUids 陣列命中 → 經理', () => {

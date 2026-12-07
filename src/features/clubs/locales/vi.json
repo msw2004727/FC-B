@@ -54,8 +54,8 @@
   "staffMembersOnly": "Chỉ có thể chọn từ thành viên của câu lạc bộ.",
   "transfer": {
     "title": "Chuyển quyền chủ tịch",
-    "select": "Chọn chủ tịch mới",
-    "placeholder": "Chọn chủ tịch mới",
+    "select": "Chủ tịch mới",
+    "placeholder": "Chủ tịch mới",
     "loading": "Đang tải…",
     "empty": "Không có thành viên để chuyển",
     "unnamed": "Thành viên chưa đặt tên",

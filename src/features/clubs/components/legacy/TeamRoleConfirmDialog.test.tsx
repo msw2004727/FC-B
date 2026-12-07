@@ -107,7 +107,7 @@ describe('職務確認對話框', () => {
     expect(screen.getByRole('button', { name: '確認降級' })).toBeTruthy();
   });
 
-  // 測試同步更新（C1）：「隊員」統一為「成員」、「主席」統一為「主席」（只改顯示文字，角色鍵不變）。
+  // 測試同步更新（C1）：「隊員」統一為「成員」、「球經」統一為「主席」（C1 時為「經理」，2026-12-07 職稱改名改叫主席）（只改顯示文字，角色鍵不變）。
   it('降為成員顯示成員文字與預設配色', () => {
     render(<TeamRoleConfirmDialog {...makeProps({
       target: { key: 'member', level: 0, direction: 'demote' },

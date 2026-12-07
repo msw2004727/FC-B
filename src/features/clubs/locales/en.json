@@ -54,8 +54,8 @@
   "staffMembersOnly": "You can only choose from current club members.",
   "transfer": {
     "title": "Transfer chairman",
-    "select": "Choose new chairman",
-    "placeholder": "Choose new chairman",
+    "select": "New chairman",
+    "placeholder": "New chairman",
     "loading": "Loading…",
     "empty": "No members to transfer to",
     "unnamed": "Unnamed member",
