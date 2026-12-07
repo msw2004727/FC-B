@@ -399,6 +399,17 @@ describe('useTeamForm', () => {
     expect(api.showEduSettings).toBe(false);
   });
 
+  // Opus 審查 F-3：自建俱樂部已是教學（管理員設的）時，非管理員編輯仍看得到教學選項。
+  it('非管理員編輯已是教學的自建俱樂部：教學選項保留', async () => {
+    render(<Harness {...props({
+      mode: 'edit',
+      team: { id: 'own-team', captainUid: 'me', createdVia: 'user_capability', type: 'education' },
+    })} />);
+    await flush();
+    expect(api.categoryOptions.map(option => option.key)).toEqual(['none', 'competitive', 'education', 'leisure']);
+    expect(api.values.type).toBe('education');
+  });
+
   // T-090d C-04：修正前 coaches.allowed 只看 canAssignCoach，一般用戶建立若帶 team.manage.entry 仍為 true（應失敗）。
   it('一般用戶建立不能指派教練（含帶教練權限碼）；既有權限建立仍可', async () => {
     render(<Harness {...props()} />);

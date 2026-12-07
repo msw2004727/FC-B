@@ -827,7 +827,9 @@ export function useTeamForm(props: TeamFormProps): TeamFormApi {
   const category = TEAM_CATEGORY_OPTIONS.find(option => option.key === values.type);
   // T-090：一般用戶建立與自建俱樂部編輯不開放「教學」分類（同 TeamSettingsModal）；12-07 俱樂部統一：管理員不受限（F3）。
   const categoryOptions = userCapabilityCreate
-    || (props.mode === 'edit' && isUserCapabilityTeam(props.team) && !canManageAnyTeamFields(props.viewer))
+    // Opus 審查 F-3：管理員已把自建俱樂部設成教學時，編輯仍保留教學選項（同設定彈窗 231c1af1），避免沒有選中項。
+    || (props.mode === 'edit' && isUserCapabilityTeam(props.team) && !canManageAnyTeamFields(props.viewer)
+      && normalizeTeamCategory(props.team?.type) !== 'education')
     ? TEAM_CATEGORY_OPTIONS.filter(option => option.key !== 'education')
     : TEAM_CATEGORY_OPTIONS;
   const oldCaptainName = originalCaptain.current.member?.name
