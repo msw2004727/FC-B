@@ -84,7 +84,8 @@ describe('findClubJerseyConflict', () => {
   });
 
   it('沒有 memberMatchData 或沒撞號回 null', () => {
-    expect(findClubJerseyConflict({ id: 't' }, '10', '', [], current)).toBeNull();
+    // 補 allowDupJersey:false，才會走到「沒有 memberMatchData」那條路，不被缺值＝允許提早回 null（Opus 審查 P3-5）。
+    expect(findClubJerseyConflict({ id: 't', allowDupJersey: false }, '10', '', [], current)).toBeNull();
     expect(findClubJerseyConflict(team, '11', '', selfKeys, current)).toBeNull();
   });
 
