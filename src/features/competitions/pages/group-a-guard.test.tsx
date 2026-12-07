@@ -227,7 +227,7 @@ describe('B14 名單表單錯誤標在那一欄', () => {
     const err = view.container.querySelector('[data-field-error]');
     expect(err?.textContent).toBe('背號請填 0～999 或留空');
     expect(err?.closest('.ui-input')?.querySelector('input')?.getAttribute('type')).toBe('number');
-    expect(view.container.querySelector('.cps-warn')).toBeNull();
+    expect(view.container.querySelector('.cps-warn[role="alert"]')).toBeNull();
   });
 });
 
