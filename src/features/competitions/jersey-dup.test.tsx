@@ -206,7 +206,7 @@ describe('名單頁：同號標示', () => {
     await waitFor(() => expect(view.container.querySelectorAll('[data-roster-row]').length).toBe(3));
     const rows = [...view.container.querySelectorAll('[data-roster-row]')];
     expect(rows.map((row) => (row.textContent ?? '').includes('背號重複'))).toEqual([true, true, false]);
-    expect(view.container.querySelector('[data-jersey-dup]')?.textContent).toBe('有 2 位背號重複，不會擋登錄，請自行調整');
+    expect(view.container.querySelector('[data-jersey-dup]')?.textContent).toBe('有 2 位背號重複，請自行調整');
   });
 
   it('允許組：不標示', async () => {

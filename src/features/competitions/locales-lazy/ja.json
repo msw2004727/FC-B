@@ -1071,7 +1071,7 @@
   "rulesJersey": "背號重複",
   "rulesEditOther": "改隊數、名單、年齡、真名",
   "jerseyDup": "背號重複",
-  "jerseyDupNote": "有 {n} 位背號重複，不會擋登錄，請自行調整",
+  "jerseyDupNote": "有 {n} 位背號重複，請自行調整",
   "rulesDupYes": "允許",
   "rulesDupNo": "不允許"
 }
