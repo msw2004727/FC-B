@@ -3,7 +3,7 @@
 // 修正前應失敗的理由：
 // - canCreateTeam 修正前只看 team.create，role=user＋user.activity.team_create 會回 false（入口不出現）；
 // - isUserCapabilityTeamCreator／isUserCapabilityTeam 修正前不存在；
-// - canTransferCaptain 修正前對自建俱樂部經理回 true（Rules 不允許，送出必失敗）；
+// - canTransferCaptain 修正前對自建俱樂部主席回 true（Rules 不允許，送出必失敗）；
 // - canDeleteTeam 修正前要求教練以上，自建俱樂部的一般用戶擁有者看不到刪除。
 import { describe, expect, it } from 'vitest';
 
@@ -68,7 +68,7 @@ describe('自建俱樂部政策（T-090）', () => {
     expect(isUserCapabilityTeam(null)).toBe(false);
   });
 
-  it('自建俱樂部不開放經理轉移（含 manage_all）；既有俱樂部不變', () => {
+  it('自建俱樂部不開放主席轉移（含 manage_all）；既有俱樂部不變', () => {
     expect(canTransferCaptain(viewer('user', []), own)).toBe(false);
     expect(canTransferCaptain(viewer('admin', [], ['team.manage_all']), own)).toBe(false);
     expect(canTransferCaptain(viewer('user', []), legacy)).toBe(true);

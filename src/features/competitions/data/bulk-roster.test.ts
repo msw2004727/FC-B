@@ -43,13 +43,13 @@ function makeMember(over: Partial<BulkMember> & { uid: string }): BulkMember {
 }
 
 describe('toBulkMembers', () => {
-  it('只收成員列、uid 去重、角色三種、隊長兼教練算 staff、lineDisplayName 優先、沒名字用佔位、保序', () => {
+  it('只收成員列、uid 去重、角色三種、主席兼教練算 staff、lineDisplayName 優先、沒名字用佔位、保序', () => {
     const rows: TeamRosterRow[] = [
       makeRow({ uid: 'u1', name: '非成員', isMember: false }),
       makeRow({ uid: 'u2', name: '阿華', roles: ['clubs.role.captain'] }),
       makeRow({ uid: 'u2', name: '重複' }),
       makeRow({ uid: 'u3', name: '教練', roles: ['clubs.role.coach'] }),
-      makeRow({ uid: 'u4', name: '隊長兼教練', roles: ['clubs.role.captain', 'clubs.role.coach'] }),
+      makeRow({ uid: 'u4', name: '主席兼教練', roles: ['clubs.role.captain', 'clubs.role.coach'] }),
       makeRow({ uid: 'u5', name: '', user: { lineDisplayName: 'LINE 名', name: '其他' } }),
       makeRow({ uid: 'u6', name: '', user: { lineDisplayName: '   ' } }),
       makeRow({ uid: 'u7', name: '一般' }),

@@ -350,7 +350,7 @@ describe('LegacyUserCard（11-06 名片型）', () => {
   it.each([
     ['user', '一般用戶', '#6b7280'],
     ['coach', '教練', '#0d9488'],
-    ['captain', '領隊', '#7c3aed'],
+    ['captain', '主席', '#7c3aed'],
     ['team_leader', '一般用戶', '#6b7280'],
     ['venue_owner', '場主', '#d97706'],
     ['admin', '管理員', '#2563eb'],

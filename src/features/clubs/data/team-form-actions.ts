@@ -321,8 +321,8 @@ function operations(
   };
 
   if (prev === null) {
-    if (fields.captain) position(`設定「${fields.captain}」為「${name}」俱樂部經理`);
-    fields.leaderNames.forEach(label => position(`新增「${label}」為「${name}」領隊`));
+    if (fields.captain) position(`設定「${fields.captain}」為「${name}」俱樂部主席`);
+    fields.leaderNames.forEach(label => position(`新增「${label}」為「${name}」經理`));
     fields.coachNames.forEach(label => position(`新增「${label}」為「${name}」教練`));
     return result;
   }
@@ -334,19 +334,19 @@ function operations(
       const oldName = directoryNames.get(oldUid)
         || previousNames?.captain.get(oldUid)
         || '?';
-      position(`「${name}」俱樂部經理由「${oldName}」轉移至「${fields.captain}」`);
+      position(`「${name}」俱樂部主席由「${oldName}」轉移至「${fields.captain}」`);
     } else {
-      position(`設定「${fields.captain}」為「${name}」俱樂部經理`);
+      position(`設定「${fields.captain}」為「${name}」俱樂部主席`);
     }
   }
   for (const uid of diff.notifyLeaders) {
     const label = values.leaders.find(member => member.uid === uid)?.name || '?';
-    position(`新增「${label}」為「${name}」領隊`);
+    position(`新增「${label}」為「${name}」經理`);
   }
   for (const uid of prev.leaderUids ?? []) {
     if (fields.leaderUids.includes(uid)) continue;
     const label = directoryNames.get(uid) || previousNames?.leader.get(uid) || '?';
-    position(`移除「${label}」的「${name}」領隊職位`);
+    position(`移除「${label}」的「${name}」經理職位`);
   }
   for (const uid of diff.notifyCoaches) {
     const label = values.coaches.find(member => member.uid === uid)?.name || '?';
@@ -390,7 +390,7 @@ async function afterSave(
   }
 
   const notify = (uid: string, key: 'captain' | 'leader' | 'coach'): void => {
-    const label = { captain: '俱樂部經理', leader: '領隊', coach: '教練' }[key];
+    const label = { captain: '俱樂部主席', leader: '經理', coach: '教練' }[key];
     const title = '俱樂部職位指派';
     const body = `您已被設為「${fields.name}」的${label}。`;
     const source = `team_role_assignment:${key}`;
@@ -463,7 +463,7 @@ export function createUserTeamRequestId(): string {
 /**
  * T-090：一般用戶建立俱樂部。先呼叫 Callable 取得 teamId，再上傳圖片並以 updateTeamBasicDoc 寫回；
  * 俱樂部建成之後的任何失敗都只標 imagePending，不回報失敗，避免使用者重複建立。
- * 幹部欄位由伺服器決定（經理＝本人），不送領隊／教練、不呼叫角色升級、不發指派通知。
+ * 幹部欄位由伺服器決定（主席＝本人），不送經理／教練、不呼叫角色升級、不發指派通知。
  */
 async function submitCreateUserTeam(
   viewer: TeamFormViewer,
@@ -472,7 +472,7 @@ async function submitCreateUserTeam(
   requestId: string,
   now?: () => number,
 ): Promise<SubmitTeamResult> {
-  // 只允許本人：表單把領隊固定為本人；其他人（含未連結舊姓名）一律拒絕，不送伺服器。
+  // 只允許本人：表單把經理固定為本人；其他人（含未連結舊姓名）一律拒絕，不送伺服器。
   if (
     values.coaches.length > 0
     || values.leaders.some(member => member.uid !== viewer.uid)
@@ -646,7 +646,7 @@ export async function submitEditTeam(
 
     const userCapabilityTeam = isUserCapabilityTeam(team);
     if (userCapabilityTeam) {
-      // T-090：自建俱樂部新增的領隊／教練必須是現有成員（不可輸入任意 UID）。
+      // T-090：自建俱樂部新增的經理／教練必須是現有成員（不可輸入任意 UID）。
       const previous = new Set([
         ...(prev.leaderUids ?? []),
         ...(prev.coachUids ?? []),

@@ -17,7 +17,7 @@ const LINE_UID = 'U-line-owner';
 const LINE_NAME = '小明LINE';
 const LINE_PIC = 'https://profile.line-scdn.net/owner-line-pic.jpg';
 const QA_UID = 'qa-captain-uid';
-const QA_NAME = 'QA測試-隊長';
+const QA_NAME = 'QA測試-主席';
 
 const qaBannerImported = vi.hoisted(() => ({ count: 0 }));
 

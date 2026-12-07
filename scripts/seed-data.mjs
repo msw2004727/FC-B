@@ -382,7 +382,7 @@ export function buildSeedData(now = Date.now()) {
       body: '這是一則系統通知，用來驗證收件匣的未讀與已讀。',
       preview: '這是一則系統通知，用來驗證收件匣的未讀與已讀。',
     }),
-    // 俱樂部 B 的隊長（admin 帳號）收到的入隊申請：待審核。
+    // 俱樂部 B 的主席（admin 帳號）收到的入隊申請：待審核。
     // 註：依 A 預設權限，純 coach 角色沒有 team.manage.entry／team.review_join，不能審核（A 的 handleTeamJoinAction 第一道檢查）。
     inboxMsg(UIDS.admin, 'msg_seed_join_pending', 30, {
       title: '俱樂部加入申請',

@@ -64,11 +64,11 @@ export interface SaveMemberNoteInput {
 
 export function getRoleChangeLabels(target: MemberRoleTarget): {
   actionText: '晉升' | '降級';
-  roleName: '教練' | '領隊' | '成員';
+  roleName: '教練' | '經理' | '成員';
 } {
   const roleNames = {
     coach: '教練',
-    leader: '領隊',
+    leader: '經理',
     member: '成員',
   } as const;
   return {
@@ -244,7 +244,7 @@ export type KickMemberResult =
 /**
  * 剔除一般隊員（K4）。對應 A `removeTeamMember`（team-detail.js），改走 Callable `removeTeamMember`：
  * 伺服器在交易內重驗幹部身分、改被剔者隊籍、寫 operationLogs，並重算人數。
- * 球經／領隊／教練不可直接剔除（站長 11-02：先降職再剔除）；按鈕與本函式共用 `canKickMember`。
+ * 主席／經理／教練不可直接剔除（站長 11-02：先降職再剔除）；按鈕與本函式共用 `canKickMember`。
  * Callable 錯誤往外拋，由呼叫端以 `getKickErrorMessage` 轉成提示。
  */
 export async function kickTeamMember(input: {

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// T-090：自建俱樂部只能從現有成員選領隊／教練（allowUids）。
+// T-090：自建俱樂部只能從現有成員選經理／教練（allowUids）。
 // 修正前應失敗的理由：修正前 picker 沒有 allowUids，任何目錄使用者都會出現在建議並可被選取。
 import { act, cleanup, render } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

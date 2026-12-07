@@ -120,7 +120,7 @@ describe('LegacyTeamMembersCard', () => {
 
   it('輸出 A 的主要 DOM 結構、id、class 與成員總數', () => {
     const roster: TeamRosterRow[] = [
-      makeRow({ uid: 'u1', name: '隊長甲', roles: ['clubs.role.captain'] }),
+      makeRow({ uid: 'u1', name: '主席甲', roles: ['clubs.role.captain'] }),
       makeRow({ uid: 'u2', name: '隊員乙' }),
     ];
 
@@ -147,13 +147,13 @@ describe('LegacyTeamMembersCard', () => {
     expect(container.querySelector('.td-member-filter-chip')).toBeNull();
   });
 
-  // 站長 12-06 第五輪：拿掉篩選列，改成經理／領隊／教練／成員四段；沒有人的段不出現，段內照名單順序。
+  // 站長 12-06 第五輪：拿掉篩選列，改成主席／經理／教練／成員四段；沒有人的段不出現，段內照名單順序。
   it('依角色分段：順序固定、沒人的段不出、段內維持名單順序、多重身分取最高', async () => {
     await setLocale('zh-TW');
     const roster: TeamRosterRow[] = [
       makeRow({ uid: 'u-mem1', name: '一般C', roles: [] }),
       makeRow({ uid: 'u-coach', name: '教練B', roles: ['clubs.role.coach'] }),
-      makeRow({ uid: 'u-cap', name: '球經A', roles: ['clubs.role.captain', 'clubs.role.coach'] }),
+      makeRow({ uid: 'u-cap', name: '主席A', roles: ['clubs.role.captain', 'clubs.role.coach'] }),
       makeRow({ uid: 'u-mem2', name: '一般D', roles: [] }),
     ];
 
@@ -174,7 +174,7 @@ describe('LegacyTeamMembersCard', () => {
       'td-mc-sec is-member',
     ]);
     await waitFor(() =>
-      expect(sections.map((sec) => sec.querySelector('.td-mc-h')?.textContent)).toEqual(['經理1', '教練1', '成員2']));
+      expect(sections.map((sec) => sec.querySelector('.td-mc-h')?.textContent)).toEqual(['主席1', '教練1', '成員2']));
     expect(Array.from(sections[2]!.querySelectorAll('.td-mc-card')).map((el) => el.getAttribute('data-member-key')))
       .toEqual(['uid:u-mem1', 'uid:u-mem2']);
     expect(sections[0]!.querySelector('.td-mc-card')?.getAttribute('data-member-section')).toBe('manager');
@@ -185,7 +185,7 @@ describe('LegacyTeamMembersCard', () => {
   it('名字使用 UserTag 膠囊，角色對應正確且點擊觸發 onOpenProfile(uid)', () => {
     const onOpenProfile = vi.fn();
     const roster: TeamRosterRow[] = [
-      makeRow({ uid: 'u-leader', name: '領隊甲', roles: ['clubs.role.leader'] }),
+      makeRow({ uid: 'u-leader', name: '經理甲', roles: ['clubs.role.leader'] }),
     ];
 
     const { container } = render(
@@ -203,7 +203,7 @@ describe('LegacyTeamMembersCard', () => {
 
     const capsule = wrap?.querySelector('.user-capsule.uc-team-leader');
     expect(capsule).not.toBeNull();
-    expect(capsule?.textContent).toContain('領隊甲');
+    expect(capsule?.textContent).toContain('經理甲');
 
     fireEvent.click(capsule!);
     expect(onOpenProfile).toHaveBeenCalledTimes(1);
@@ -230,7 +230,7 @@ describe('LegacyTeamMembersCard', () => {
     expect(wrap?.textContent).toContain('未設定暱稱');
   });
 
-  it('讀取背號、位置、加入時間與備註；一般成員不可看，UID 經理可看備註與提示', () => {
+  it('讀取背號、位置、加入時間與備註；一般成員不可看，UID 主席可看備註與提示', () => {
     const roster: TeamRosterRow[] = [
       makeRow({
         uid: 'u1',
@@ -361,13 +361,13 @@ describe('LegacyTeamMembersCard', () => {
   const managementRoster: TeamRosterRow[] = [
     makeRow({
       uid: 'manager',
-      name: '球經甲',
+      name: '主席甲',
       roles: ['clubs.role.captain'],
       user: { uid: 'manager' },
     }),
     makeRow({
       uid: 'leader',
-      name: '領隊乙',
+      name: '經理乙',
       roles: ['clubs.role.leader'],
       user: { uid: 'leader' },
     }),
@@ -430,7 +430,7 @@ describe('LegacyTeamMembersCard', () => {
 
     const coach = rowElement(container, 'coach');
     expect(coach.querySelector('.td-member-role-action-cell')).toBeNull();
-    expect(within(coach).queryByRole('button', { name: '晉升為領隊' })).toBeNull();
+    expect(within(coach).queryByRole('button', { name: '晉升為經理' })).toBeNull();
     expect(within(coach).queryByRole('button', { name: '降級為成員' })).toBeNull();
     expect(within(coach).getByRole('button', { name: '編輯活動備註' })).toBeTruthy();
     expect(changeMemberRole).not.toHaveBeenCalled();
@@ -438,7 +438,7 @@ describe('LegacyTeamMembersCard', () => {
 
   // 測試同步更新：確認時必須重讀最新 roster 的 user，不能沿用開框時的文件。
   it.each([
-    { buttonName: '晉升為領隊', message: '此成員目前無法晉升' },
+    { buttonName: '晉升為經理', message: '此成員目前無法晉升' },
     { buttonName: '降級為成員', message: '此成員目前無法降級' },
   ])('開啟 $buttonName 後目標離隊，確認時拒絕寫入', async ({ buttonName, message }) => {
     const team: TeamDoc = { ...managementTeam, coachUids: ['coach'] };
@@ -531,7 +531,7 @@ describe('LegacyTeamMembersCard', () => {
   });
 
   // 測試同步更新：K4／K6 起補上 A 的賽事資料鈕與剔除鈕；剔除鈕只給一般隊員（站長 11-02：幹部先降職）。
-  it('經理編輯模式依隊員、教練、領隊、球經產出 A action DOM，剔除鈕只在一般隊員', () => {
+  it('主席編輯模式依隊員、教練、經理、主席產出 A action DOM，剔除鈕只在一般隊員', () => {
     const { container } = renderManagement();
     enterEditMode();
 
@@ -541,7 +541,7 @@ describe('LegacyTeamMembersCard', () => {
     expect(member.querySelector('.demote')).toBeNull();
 
     const coach = rowElement(container, 'coach');
-    expect(within(coach).getByRole('button', { name: '晉升為領隊' }).title).toBe('晉升為領隊');
+    expect(within(coach).getByRole('button', { name: '晉升為經理' }).title).toBe('晉升為經理');
     expect(within(coach).getByRole('button', { name: '降級為成員' }).title).toBe('降級為成員');
 
     const leader = rowElement(container, 'leader');
@@ -729,7 +729,7 @@ describe('LegacyTeamMembersCard', () => {
   );
 
   // 測試同步更新
-  it('開框後成員已成為教練，不得把原確認改成晉升領隊', async () => {
+  it('開框後成員已成為教練，不得把原確認改成晉升經理', async () => {
     const { container, rerender, onTeamChanged, onOpenProfile } = renderManagement();
     openMemberPromotion(container);
 
@@ -759,14 +759,14 @@ describe('LegacyTeamMembersCard', () => {
   });
 
   // 測試同步更新
-  it('開框後同 UID 經理變成領隊，確認時拒絕晉升', async () => {
+  it('開框後同 UID 主席變成經理，確認時拒絕晉升', async () => {
     const { container, rerender, onTeamChanged, onOpenProfile } = renderManagement();
     openMemberPromotion(container);
 
-    // ASSUMPTION: 失去經理權指同一帳號變為領隊；切換 UID 仍依既有契約立即關框。
+    // ASSUMPTION: 失去主席權指同一帳號變為經理；切換 UID 仍依既有契約立即關框。
     const managerUid = managerViewer.uid;
     expect(managerUid).not.toBeNull();
-    if (managerUid === null) throw new Error('經理測試資料缺少 UID');
+    if (managerUid === null) throw new Error('主席測試資料缺少 UID');
     const leaderViewer = makeViewer(managerUid);
     rerender(
       <LegacyTeamMembersCard
@@ -859,7 +859,7 @@ describe('LegacyTeamMembersCard', () => {
 
   it.each([
     ['no-target', '此成員目前無法晉升'],
-    ['forbidden', '只有俱樂部經理可調整成員層級'],
+    ['forbidden', '只有俱樂部主席可調整成員層級'],
   ] as const)('升級回傳 %s 顯示指定文案並關閉', async (reason, message) => {
     vi.mocked(changeMemberRole).mockResolvedValueOnce({ ok: false, reason });
     const { container, onTeamChanged } = renderManagement();

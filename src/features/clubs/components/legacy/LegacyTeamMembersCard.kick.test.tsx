@@ -36,7 +36,7 @@ function row(uid: string, name: string): TeamRosterRow {
   };
 }
 
-const roster = [row('manager', '球經甲'), row('leader', '領隊乙'), row('coach', '教練丙'), row('member', '隊員丁')];
+const roster = [row('manager', '主席甲'), row('leader', '經理乙'), row('coach', '教練丙'), row('member', '隊員丁')];
 
 function viewer(uid: string): ClubViewer {
   return { uid, teamIds: new Set(['team-1']), hasPermission: () => false };

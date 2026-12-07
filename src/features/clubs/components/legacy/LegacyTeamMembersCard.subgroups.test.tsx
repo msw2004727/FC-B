@@ -1,4 +1,4 @@
-// 成員卡的俱樂部小組：標頭「小組」鈕只給經理領隊以上、教練在編輯模式貼標、成員看得到標籤、非成員不讀、舊課程分組標籤隱藏。
+// 成員卡的俱樂部小組：標頭「小組」鈕只給主席經理以上、教練在編輯模式貼標、成員看得到標籤、非成員不讀、舊課程分組標籤隱藏。
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ClubViewer, TeamDoc, TeamRosterRow } from '../../data/types';
@@ -42,7 +42,7 @@ function row(uid: string, name: string, extra: Record<string, unknown> = {}): Te
   };
 }
 
-const roster = [row('mgr', '林經理'), row('coach', '陳教練'), row('u1', '王小明', { groupName: '初級班' }), row('u2', '李大華')];
+const roster = [row('mgr', '林主席'), row('coach', '陳教練'), row('u1', '王小明', { groupName: '初級班' }), row('u2', '李大華')];
 const groups = [
   { id: 'sg01', gen: 1, name: 'A 隊', memberUids: ['coach', 'u1', 'gone'] },
   { id: 'sg02', gen: 2, name: 'B 隊', memberUids: ['u2'] },
@@ -71,7 +71,7 @@ afterEach(() => {
 });
 
 describe('LegacyTeamMembersCard 俱樂部小組', () => {
-  it('經理看到「小組」鈕與成員標籤；小組管理只算還在俱樂部的人，未滿 15 組不顯示組數', async () => {
+  it('主席看到「小組」鈕與成員標籤；小組管理只算還在俱樂部的人，未滿 15 組不顯示組數', async () => {
     const { container } = renderCard(viewer('mgr'));
     const head = await screen.findByRole('button', { name: '編輯小組' });
     expect(loadTeamSubgroups).toHaveBeenCalledWith('team-1');
@@ -127,7 +127,7 @@ describe('LegacyTeamMembersCard 俱樂部小組', () => {
     expect(await screen.findByText('「A 隊」邀請連結')).toBeTruthy();
   });
 
-  it('經理的小組管理仍有新增、改名、刪除', async () => {
+  it('主席的小組管理仍有新增、改名、刪除', async () => {
     renderCard(viewer('mgr'));
     fireEvent.click(await screen.findByRole('button', { name: '編輯小組' }));
     const first = document.body.querySelector<HTMLElement>('[data-subgroup-id="sg01"]')!;
@@ -160,7 +160,7 @@ describe('LegacyTeamMembersCard 俱樂部小組', () => {
     ['super_admin（全部權限碼）', { uid: 'sup', teamIds: new Set<string>(), hasPermission: () => true }],
     ['擁有者（ownerUid）', viewer('own', [])],
     ['建立者（creatorUid）', viewer('crt', [])],
-    ['舊 leaderUid 領隊', viewer('oldlead', [])],
+    ['舊 leaderUid 經理', viewer('oldlead', [])],
     ['教練', viewer('coach')],
   ] as [string, ClubViewer][])('%s 看得到成員管理與貼標鈕', async (_label, v) => {
     const t: TeamDoc = { ...team, ownerUid: 'own', creatorUid: 'crt', leaderUid: 'oldlead' };
@@ -191,7 +191,7 @@ describe('LegacyTeamMembersCard 俱樂部小組', () => {
     expect(u1.querySelector('.td-member-remove-btn')).toBeNull();
   });
 
-  it('舊 leaderUid 領隊進編輯模式：沒有剔除與升降鈕（後端不放行）', async () => {
+  it('舊 leaderUid 經理進編輯模式：沒有剔除與升降鈕（後端不放行）', async () => {
     const t: TeamDoc = { ...team, leaderUid: 'oldlead' };
     const { container } = render(
       <LegacyTeamMembersCard team={t} roster={roster} viewer={viewer('oldlead', [])} onTeamChanged={vi.fn()} onOpenProfile={vi.fn()} />,

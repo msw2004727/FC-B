@@ -55,7 +55,7 @@ describe('canAssignCoach', () => {
 });
 
 describe('canTransferCaptain', () => {
-  it('經理 UID 相同或具有 manage_all 可轉移', () => {
+  it('主席 UID 相同或具有 manage_all 可轉移', () => {
     expect(canTransferCaptain(viewer('captain'), { captainUid: 'captain' })).toBe(true);
     expect(canTransferCaptain(
       viewer('admin', ['team.manage_all']),
@@ -83,7 +83,7 @@ describe('canTransferCaptain', () => {
     )).toBe(false);
   });
 
-  it('只比 UID，不比顯示名稱、建立者、擁有者或領隊', () => {
+  it('只比 UID，不比顯示名稱、建立者、擁有者或經理', () => {
     const team: TeamDoc = {
       captainUid: 'real-captain',
       captain: '同名',
@@ -97,7 +97,7 @@ describe('canTransferCaptain', () => {
     expect(canTransferCaptain(viewer('real-captain'), team)).toBe(true);
   });
 
-  it('UID 非空判斷可 trim，經理身分仍依指定嚴格相等', () => {
+  it('UID 非空判斷可 trim，主席身分仍依指定嚴格相等', () => {
     expect(canTransferCaptain(viewer(' captain '), { captainUid: 'captain' })).toBe(false);
     expect(canTransferCaptain(viewer('captain'), { captainUid: ' captain ' })).toBe(false);
   });

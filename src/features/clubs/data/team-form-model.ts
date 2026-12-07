@@ -102,16 +102,16 @@ export function validateTeamFormValues(
   );
   if (contactLinks.error) return { ok: false, message: contactLinks.error };
 
-  // ASSUMPTION: 編輯允許零領隊及未連結舊姓名；依附件 A 的 !editId 條件，
+  // ASSUMPTION: 編輯允許零經理及未連結舊姓名；依附件 A 的 !editId 條件，
   // 不將新增模式的必填限制套到編輯模式。
   // ASSUMPTION: StaffMember 為已解析使用者，目錄存在性由後續寫入層驗證；
   // 本層無法重現 selectedCaptainUser 查無目錄的分支，不偽造遠端驗證結果。
   if (mode === 'create') {
     if (values.leaders.length === 0) {
-      return { ok: false, message: '請選擇至少一位俱樂部領隊' };
+      return { ok: false, message: '請選擇至少一位俱樂部經理' };
     }
     if (!values.captain) {
-      return { ok: false, message: '請設定俱樂部經理（必填）' };
+      return { ok: false, message: '請設定俱樂部主席（必填）' };
     }
   }
 
@@ -363,8 +363,8 @@ export function diffStaffForNotify(
 
   const recalc = [captain, ...notifyLeaders, ...coaches];
   if (prev !== null) {
-    // ASSUMPTION: 本卡明定「被移除的舊經理也重算」，故 next 經理為 null 時
-    // 仍重算舊經理；這個邊界刻意不同於 A 的 captainUid || oldCaptainUid 回退。
+    // ASSUMPTION: 本卡明定「被移除的舊主席也重算」，故 next 主席為 null 時
+    // 仍重算舊主席；這個邊界刻意不同於 A 的 captainUid || oldCaptainUid 回退。
     if (oldCaptain && oldCaptain !== captain) recalc.push(oldCaptain);
     recalc.push(...oldCoaches.filter((uid) => !coaches.includes(uid)));
     recalc.push(...oldLeaders.filter((uid) => !leaders.includes(uid)));

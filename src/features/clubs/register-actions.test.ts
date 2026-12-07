@@ -72,7 +72,7 @@ describe('register-actions: team_join_request', () => {
     expect(handler!.actions.map((a) => a.key)).toEqual(['approve', 'reject', 'ignore']);
   });
 
-  it('隊長可操作（captainUid 相符）', async () => {
+  it('主席可操作（captainUid 相符）', async () => {
     loadTeamMock.mockResolvedValueOnce(
       teamWith({ captainUid: CAPTAIN_UID, coachUids: [] }),
     );
@@ -80,7 +80,7 @@ describe('register-actions: team_join_request', () => {
     expect(await handler.canAct(makeViewer(CAPTAIN_UID), makeMessage())).toBe(true);
   });
 
-  it('多領隊以陣列優先：陣列中的領隊可、只有 legacy leaderUid 的不行', async () => {
+  it('多經理以陣列優先：陣列中的經理可、只有 legacy leaderUid 的不行', async () => {
     loadTeamMock.mockResolvedValue(
       teamWith({
         captainUid: 'Usomeone',
@@ -111,7 +111,7 @@ describe('register-actions: team_join_request', () => {
     expect(await handler.canAct(makeViewer(RANDOM_UID), makeMessage())).toBe(false);
   });
 
-  it('已處理訊息（actionStatus 非 pending）不可操作，即使 viewer 是隊長', async () => {
+  it('已處理訊息（actionStatus 非 pending）不可操作，即使 viewer 是主席', async () => {
     loadTeamMock.mockResolvedValueOnce(teamWith({ captainUid: CAPTAIN_UID }));
     const handler = getMessageAction('team_join_request')!;
     expect(
@@ -147,8 +147,8 @@ describe('register-actions: team_join_request', () => {
     expect(await handler.canAct(deniedViewer, makeMessage())).toBe(false);
   });
 
-  // T-090：修正前一般用戶沒有 team.review_join／team.manage.entry，自建俱樂部的經理永遠看不到審核按鈕（應失敗）。
-  it('T-090：自建俱樂部經理沒有權限碼也可操作；非幹部仍不可', async () => {
+  // T-090：修正前一般用戶沒有 team.review_join／team.manage.entry，自建俱樂部的主席永遠看不到審核按鈕（應失敗）。
+  it('T-090：自建俱樂部主席沒有權限碼也可操作；非幹部仍不可', async () => {
     loadTeamMock.mockResolvedValue(
       teamWith({ captainUid: CAPTAIN_UID, createdVia: 'user_capability' }),
     );
@@ -162,9 +162,9 @@ describe('register-actions: team_join_request', () => {
     expect(await handler.canAct(noPerm(RANDOM_UID), makeMessage())).toBe(false);
   });
 
-  // T-090 P2-2：修正前沒有權限碼時用 isTeamStaff 判斷，自建俱樂部的領隊／教練也會看到審核按鈕，
+  // T-090 P2-2：修正前沒有權限碼時用 isTeamStaff 判斷，自建俱樂部的經理／教練也會看到審核按鈕，
   // 但後端 reviewTeamJoin 只認擁有者（captainUid／creatorUid／ownerUid 嚴格等於本人），按下必失敗（應失敗）。
-  it('T-090：自建俱樂部沒有權限碼時只認擁有者三欄嚴格相等，領隊／教練不可', async () => {
+  it('T-090：自建俱樂部沒有權限碼時只認擁有者三欄嚴格相等，經理／教練不可', async () => {
     const handler = getMessageAction('team_join_request')!;
     const noPerm = (uid: string): MessageActionViewer => ({
       uid,
@@ -190,7 +190,7 @@ describe('register-actions: team_join_request', () => {
     expect(await handler.canAct(noPerm(CAPTAIN_UID), makeMessage())).toBe(false);
   });
 
-  it('T-090：自建俱樂部經理執行 approve 時交給 approveTeamJoin（內部走 reviewTeamJoin）', async () => {
+  it('T-090：自建俱樂部主席執行 approve 時交給 approveTeamJoin（內部走 reviewTeamJoin）', async () => {
     loadTeamMock.mockResolvedValue(
       teamWith({ captainUid: CAPTAIN_UID, createdVia: 'user_capability' }),
     );
@@ -236,14 +236,14 @@ describe('register-actions: team_join_request', () => {
     loadTeamMock.mockResolvedValue(teamWith({ captainUid: CAPTAIN_UID }));
     const handler = getMessageAction('team_join_request')!;
     const message = makeMessage();
-    const viewer = makeViewer(CAPTAIN_UID, { displayName: '隊長' });
+    const viewer = makeViewer(CAPTAIN_UID, { displayName: '主席' });
     await handler.actions[0]!.run(message, viewer);
     expect(approveMock).toHaveBeenCalledTimes(1);
     const arg = (approveMock.mock.calls[0] as unknown[])[0] as Record<string, unknown>;
     expect((arg as { team: TeamDoc }).team.id).toBe(TEAM_ID);
     expect(arg.applicantUid).toBe('Uapplicant');
     expect(arg.message).toBe(message);
-    expect(arg.reviewer).toEqual({ uid: CAPTAIN_UID, displayName: '隊長' });
+    expect(arg.reviewer).toEqual({ uid: CAPTAIN_UID, displayName: '主席' });
   });
 
   it('reject 動作呼叫 rejectTeamJoin', async () => {
@@ -261,13 +261,13 @@ describe('register-actions: team_join_request', () => {
     loadTeamMock.mockResolvedValue(teamWith({ captainUid: CAPTAIN_UID }));
     const handler = getMessageAction('team_join_request')!;
     const message = makeMessage();
-    const viewer = makeViewer(CAPTAIN_UID, { displayName: '隊長' });
+    const viewer = makeViewer(CAPTAIN_UID, { displayName: '主席' });
     await handler.actions[2]!.run(message, viewer);
     expect(ignoreMock).toHaveBeenCalledTimes(1);
     const arg = (ignoreMock.mock.calls[0] as unknown[])[0] as Record<string, unknown>;
     expect((arg as { team: TeamDoc }).team.id).toBe(TEAM_ID);
     expect(arg.message).toBe(message);
-    expect(arg.reviewer).toEqual({ uid: CAPTAIN_UID, displayName: '隊長' });
+    expect(arg.reviewer).toEqual({ uid: CAPTAIN_UID, displayName: '主席' });
   });
 
   it('無權限時 approve／reject／ignore 三個動作都不可見（canAct=false 統一擋）', async () => {

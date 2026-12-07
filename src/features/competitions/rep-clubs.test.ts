@@ -26,7 +26,7 @@ vi.mock('firebase/firestore', () => ({
 import { getDocs, where } from 'firebase/firestore';
 
 describe('俱樂部代表（對齊 Rules isCurrentUserTeamCaptainOrLeader）', () => {
-  it('隊長、建立者、擁有者、領隊算代表；教練不算', () => {
+  it('主席、建立者、擁有者、經理算代表；教練不算', () => {
     expect(isClubRepresentative('u1', { captainUid: 'u1' })).toBe(true);
     expect(isClubRepresentative('u1', { creatorUid: 'u1' })).toBe(true);
     expect(isClubRepresentative('u1', { ownerUid: 'u1' })).toBe(true);
@@ -38,14 +38,14 @@ describe('俱樂部代表（對齊 Rules isCurrentUserTeamCaptainOrLeader）', (
     expect(isClubRepresentative('u1', null)).toBe(false);
   });
 
-  it('合併查詢結果時領隊留下、教練剔除、同文件不重複', () => {
+  it('合併查詢結果時經理留下、教練剔除、同文件不重複', () => {
     const clubs = collectRepClubs('u1', [
-      { id: 'fs_lead', data: { id: 'club_lead', name: '領隊隊', leaderUids: ['u1'], coachUids: ['u9'] } },
+      { id: 'fs_lead', data: { id: 'club_lead', name: '經理隊', leaderUids: ['u1'], coachUids: ['u9'] } },
       { id: 'fs_coach', data: { id: 'club_coach', name: '教練隊', coachUids: ['u1'] } },
-      { id: 'fs_lead', data: { name: '領隊隊', leaderUid: 'u1', id: 'club_lead' } },
+      { id: 'fs_lead', data: { name: '經理隊', leaderUid: 'u1', id: 'club_lead' } },
       { id: 'fs_blank', data: { captainUid: 'u1', name: '  ' } },
     ]);
-    expect(clubs).toEqual([{ id: 'fs_lead', name: '領隊隊' }]);
+    expect(clubs).toEqual([{ id: 'fs_lead', name: '經理隊' }]);
   });
 
   it('欄位 id 與文件 id 不同時用文件 id，名稱仍讀欄位', () => {
@@ -66,7 +66,7 @@ describe('俱樂部代表（對齊 Rules isCurrentUserTeamCaptainOrLeader）', (
 // CI 規則測試的「規則副本對正本」步驟會比對 FC main 的正本（scripts/check-rules-sync.mjs）。
 // 測試環境是 jsdom（import.meta.url 不是 file:），照 drawer-menu.test.ts 用 repo 根目錄組路徑。
 const VECTOR_FILE = join(process.cwd(), 'src/features/competitions/cp-rep-vectors.json');
-const VECTOR_SHA256 = '165e4bac60cc12a3dc61f07301cd31e6539dc4844443780fdf0b6f7badcad92d';
+const VECTOR_SHA256 = '0497110bc73a272b5b6836e5cf21685c7f47302d887865597b2e604468f06b3e';
 describe('俱樂部代表共用向量（cp-rep-vectors.json）', () => {
   const raw = readFileSync(VECTOR_FILE);
   const vectors = (JSON.parse(raw.toString('utf8')) as { vectors: Array<{ name: string; team: Record<string, unknown>; reps: string[]; nonReps: string[] }> }).vectors;
@@ -122,13 +122,13 @@ describe('代表俱樂部清單的讀取量', () => {
     });
     seedViewerTeamScanForTest('u1', {
       fields: new Set(['captainUid', 'leaderUid', 'leaderUids', 'coachUids']),
-      docs: [{ docId: 'path_cap', data: { id: 'field_cap', name: '隊長隊', captainUid: 'u1' } }],
+      docs: [{ docId: 'path_cap', data: { id: 'field_cap', name: '主席隊', captainUid: 'u1' } }],
     });
 
     const clubs = await loadRepClubs('u1');
     expect(queried).toEqual(['creatorUid', 'ownerUid']);
     expect(clubs).toEqual([
-      { id: 'path_cap', name: '隊長隊' },
+      { id: 'path_cap', name: '主席隊' },
       { id: 'path_creator', name: '建立隊' },
     ]);
 

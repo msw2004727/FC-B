@@ -584,7 +584,7 @@ export interface DeleteEventResponse {
 }
 
 /**
- * T-090h：自建俱樂部轉移經理。FC `functions/team-transfer.js#createTransferUserTeamHandler`（人工補登）。
+ * T-090h：自建俱樂部轉移主席。FC `functions/team-transfer.js#createTransferUserTeamHandler`（人工補登）。
  * 只收這三個欄位，其他欄位回 TRANSFER_USER_TEAM_UNKNOWN_FIELD。
  */
 export interface TransferUserTeamRequest {
@@ -592,7 +592,7 @@ export interface TransferUserTeamRequest {
   requestId: string;
   /** 俱樂部文件 ID（伺服器直接 teams.doc(teamId)；自建俱樂部文件 id 即公開 id）。 */
   teamId: string;
-  /** 新經理 UID；必須是現有成員（伺服器只認 users.teamIds）且不是本人。 */
+  /** 新主席 UID；必須是現有成員（伺服器只認 users.teamIds）且不是本人。 */
   newOwnerUid: string;
 }
 
@@ -1175,7 +1175,7 @@ export interface RecountTeamMembersResponse {
 /** FC `functions/team-member-removal.js#createRemoveTeamMemberHandler`（人工補登）。 */
 export interface RemoveTeamMemberRequest {
   teamId: string;
-  /** 被剔者 UID；幹部（球經／領隊／教練）伺服器回 failed-precondition TARGET_IS_STAFF。 */
+  /** 被剔者 UID；幹部（主席／經理／教練）伺服器回 failed-precondition TARGET_IS_STAFF。 */
   memberUid: string;
 }
 

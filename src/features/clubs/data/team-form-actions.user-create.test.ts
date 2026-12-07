@@ -6,7 +6,7 @@
  * - 修正前 canCreateTeam 只看 team.create，一般用戶直接回 forbidden，不會呼叫 createUserTeam；
  * - 修正前建立一律先 generateId 上傳圖片再 setDoc 直寫 teams，沒有 requestId、沒有 Callable；
  * - 修正前錯誤訊息是「儲存失敗：<原始錯誤>」，會露出伺服器原因碼；
- * - 修正前自建俱樂部編輯可加入任何 UID 為領隊，並會呼叫 autoPromoteTeamRole。
+ * - 修正前自建俱樂部編輯可加入任何 UID 為經理，並會呼叫 autoPromoteTeamRole。
  * Firebase、Callable、上傳、目錄、成員讀取為 mock；i18n 的 t 回傳 key 本身。
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -182,7 +182,7 @@ describe('T-090 一般用戶建立俱樂部（createUserTeam）', () => {
     expect(mocks.callFn).not.toHaveBeenCalled();
   });
 
-  it('領隊含他人時拒絕（只能本人），不呼叫 Callable', async () => {
+  it('經理含他人時拒絕（只能本人），不呼叫 Callable', async () => {
     const result = await submitCreateTeam({
       viewer: userViewer(),
       values: values({ leaders: [{ uid: 'me', name: '我' }, { uid: 'other', name: '他' }] }),
@@ -338,7 +338,7 @@ describe('T-090 自建俱樂部編輯', () => {
     }));
   });
 
-  it('新增非成員為領隊被拒，不寫入', async () => {
+  it('新增非成員為經理被拒，不寫入', async () => {
     mocks.loadTeamMembers.mockResolvedValue([{ uid: 'me' }, { uid: 'member1' }]);
     const result = await submitEditTeam({
       viewer: userViewer(),
@@ -362,7 +362,7 @@ describe('T-090 自建俱樂部編輯', () => {
     expect(mocks.updateDoc).not.toHaveBeenCalled();
   });
 
-  it('新增現有成員為領隊可儲存，且不呼叫 autoPromoteTeamRole', async () => {
+  it('新增現有成員為經理可儲存，且不呼叫 autoPromoteTeamRole', async () => {
     mocks.loadTeamMembers.mockResolvedValue([{ uid: 'me' }, { uid: 'member1' }]);
     const result = await submitEditTeam({
       viewer: userViewer(),

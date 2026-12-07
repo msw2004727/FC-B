@@ -305,7 +305,7 @@ export async function saveTeamSettingsPatch(
 }
 
 /**
- * 對應 A 經 updateTeam 寫入的八個領隊／教練欄位及 updatedAt。
+ * 對應 A 經 updateTeam 寫入的八個經理／教練欄位及 updatedAt。
  * 拒絕額外欄位，不寫 captainUid、captainName 或伺服器維護的 members。
  */
 export async function saveTeamRoleUpdates(
@@ -440,7 +440,7 @@ export async function saveTeamMemberMatchData(
 /**
  * 使用 FieldPath 單點更新指定成員的 notes 與 updatedAt。
  * 紀錄 updatedAt 保留 ISO 字串，文件 updatedAt 使用 serverTimestamp，
- * 頂層符合領隊／教練欄位白名單。
+ * 頂層符合經理／教練欄位白名單。
  * @param existingRecord 保留相容，已不使用：改用巢狀欄位路徑單點更新，不再重建整筆紀錄
  */
 export async function saveTeamMemberNote(

@@ -266,7 +266,7 @@ export function LegacyTeamMembersCard({
   }, [canManage]);
 
   const showCourseSection = isTeamDetailSectionVisible(team, 'courses');
-  // 站長 12-06 第五輪：拿掉角色篩選列，改成經理／領隊／教練／成員四段卡片。
+  // 站長 12-06 第五輪：拿掉角色篩選列，改成主席／經理／教練／成員四段卡片。
   // 小組篩選：選到的小組已被刪除時退回全部；沒有任何小組時不出下拉。
   const filterGroup = groupFilter !== 'all' && groups ? groups.find((g) => g.id === groupFilter) ?? null : null;
   const visibleRoster = filterGroup
@@ -315,7 +315,7 @@ export function LegacyTeamMembersCard({
     toast.show({
       message: canChangeMemberRole(viewer, team)
         ? `此成員目前無法${actionText}`
-        : '只有俱樂部經理可調整成員層級',
+        : '只有俱樂部主席可調整成員層級',
       tone: 'error',
     });
   };
@@ -623,7 +623,7 @@ export function LegacyTeamMembersCard({
       } else {
         toast.show({
           message: result.reason === 'forbidden'
-            ? '只有俱樂部經理可調整成員層級'
+            ? '只有俱樂部主席可調整成員層級'
             : `此成員目前無法${actionText}`,
           tone: 'error',
         });
@@ -853,7 +853,7 @@ export function LegacyTeamMembersCard({
     const showUp = row.isMember && Boolean(row.user) && up !== null;
     const showDown = row.isMember && Boolean(row.user) && down !== null;
     const canEditMatch = canEditMemberMatchData(viewer, team) && Boolean(row.user);
-    // K4：A 對領隊／教練也顯示剔除鈕（前端多步寫入）；新站只對一般隊員顯示，幹部先降職（站長 11-02）。
+    // K4：A 對經理／教練也顯示剔除鈕（前端多步寫入）；新站只對一般隊員顯示，幹部先降職（站長 11-02）。
     const showRemove = row.isMember && Boolean(row.user) && canKickMember(viewer, team, uid);
     const showTag = canTagSg && Boolean(st) && Boolean(groups?.length) && row.isMember && Boolean(uid);
     const showActions = effectiveEditMode

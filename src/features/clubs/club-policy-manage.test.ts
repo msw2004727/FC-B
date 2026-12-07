@@ -96,7 +96,7 @@ describe('canDeleteTeam（對齊 Callable deleteTeam）', () => {
     expect(canDeleteTeam(deleter('U-creator', 'user', 0), team)).toBe(false);
   });
 
-  it('教練以上的擁有者三欄看得到；教練以上的領隊、教練、非擁有者看不到', () => {
+  it('教練以上的擁有者三欄看得到；教練以上的經理、教練、非擁有者看不到', () => {
     expect(canDeleteTeam(deleter('U-cap', 'captain', 2), team)).toBe(true);
     expect(canDeleteTeam(deleter('U-creator', 'coach', 1), team)).toBe(true);
     expect(canDeleteTeam(deleter('U-owner', 'coach', 1), team)).toBe(true);
@@ -123,7 +123,7 @@ describe('canDeleteTeam（對齊 Callable deleteTeam）', () => {
 
 describe('canEditMemberMatchData（A editTeamMemberMatchData 守衛＝_canManageTeamMembers）', () => {
   // 測試同步更新（站長 2026-12-02）：背號／位置改跟編輯模式同一批身分，建立者與全站管理可。
-  it('球經、領隊、教練、建立者、全站管理可；一般用戶不可', () => {
+  it('主席、經理、教練、建立者、全站管理可；一般用戶不可', () => {
     expect(canEditMemberMatchData(viewer('U-cap'), team)).toBe(true);
     expect(canEditMemberMatchData(viewer('U-lead'), team)).toBe(true);
     expect(canEditMemberMatchData(viewer('U-coach'), team)).toBe(true);

@@ -608,7 +608,7 @@ export interface UnboundedQueryEntry {
 export const UNBOUNDED_QUERY_WATCH: readonly UnboundedQueryEntry[] = [
   {
     file: 'src/features/events/data/range-stats.ts',
-    purpose: '主辦人活動統計：非全站管理者把本人主辦／擁有／隊長／委託的活動全部讀回再篩日期（全站管理者那條已用 date 範圍篩）',
+    purpose: '主辦人活動統計：非全站管理者把本人主辦／擁有／captainUid／委託的活動全部讀回再篩日期（全站管理者那條已用 date 範圍篩）',
     status: 'known-gap-batch-E',
     dateFormat: PADDED_DATE_NOTE,
   },

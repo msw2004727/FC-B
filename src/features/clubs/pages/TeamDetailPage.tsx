@@ -385,7 +385,7 @@ function TeamDetailContent({
   const showMembers = !!team && isTeamDetailSectionVisible(team, 'members');
   const showEvents = !!team && isTeamDetailSectionVisible(team, 'events');
   const showInfo = !!team && isTeamDetailSectionVisible(team, 'info');
-  // T-090h：轉移經理的候選人取自成員名單；成員與資訊都隱藏時，擁有者開設定才讀名單。
+  // T-090h：轉移主席的候選人取自成員名單；成員與資訊都隱藏時，擁有者開設定才讀名單。
   const needMembers = showMembers || showInfo
     || (teamOverlay === 'settings' && canOwnerDeleteUserTeam(viewer, team));
 
@@ -770,14 +770,14 @@ function TeamDetailContent({
   async function handleLeave(): Promise<void> {
     if (actionLock.current || !team || !viewer.uid || provisional) return;
     const uid = viewer.uid;
-    // C1（P-09）：經理、領隊先擋，不必先按確認框才被告知不能退。
+    // C1（P-09）：主席、經理先擋，不必先按確認框才被告知不能退。
     const staff = getTeamStaffIdentity(team);
     if (staff.captainUids.has(uid)) {
-      toast.show({ message: '經理無法退出俱樂部，請先轉移經理職務', tone: 'warning' });
+      toast.show({ message: '主席無法退出俱樂部，請先轉移主席職務', tone: 'warning' });
       return;
     }
     if (staff.leaderUids.has(uid)) {
-      toast.show({ message: '領隊無法退出俱樂部，請先轉移領隊職務', tone: 'warning' });
+      toast.show({ message: '經理無法退出俱樂部，請先轉移經理職務', tone: 'warning' });
       return;
     }
     actionLock.current = true;
@@ -840,7 +840,7 @@ function TeamDetailContent({
   }
 
   /**
-   * T-090h：轉移成功（toast 已由區塊顯示）後關閉設定、重讀俱樂部與 viewer（本人已不是經理）。
+   * T-090h：轉移成功（toast 已由區塊顯示）後關閉設定、重讀俱樂部與 viewer（本人已不是主席）。
    * 成員名單不另外 +1 重讀：重讀後 captainUid 改變會讓 membersKey 變動，名單只讀一次（審查 P3-1）。
    */
   async function handleTransferred(): Promise<void> {

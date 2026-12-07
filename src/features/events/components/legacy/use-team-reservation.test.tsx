@@ -113,8 +113,8 @@ describe('T-074b 畫面與 T-074a controller 接線', () => {
     }
   });
   it.each([
-    ['一般成員', {}, false], ['隊長', { captainUid: 'u1' }, true],
-    ['領隊', { leaderUids: ['u1'] }, true], ['教練', { coachUids: ['u1'] }, true],
+    ['一般成員', {}, false], ['主席', { captainUid: 'u1' }, true],
+    ['經理', { leaderUids: ['u1'] }, true], ['教練', { coachUids: ['u1'] }, true],
     ['管理員非職員', { ownerUid: 'u1', creatorUid: 'u1' }, false],
   ])('%s 的入口只看職員 UID', (_name, fields, allowed) => {
     render(<Harness who={{ ...viewer, staffTeams: getTeamReservationStaffTeams('u1', [{ id: 't1', ...fields }]) }} />);

@@ -334,8 +334,8 @@ export function genderIcon(gender: string): string {
   return gender === '男' ? '♂' : gender === '女' ? '♀' : '';
 }
 
-/** 舊資料才會出現的角色鍵（B `UserTag` 一直把它當「領隊」顯示；A 的 ROLES 沒有這個鍵，會直接顯示原字串）。 */
-const LEGACY_ROLE_LABELS: Readonly<Record<string, string>> = Object.freeze({ team_leader: '領隊' });
+/** 舊資料才會出現的角色鍵（B `UserTag` 一直把它當「經理」顯示；A 的 ROLES 沒有這個鍵，會直接顯示原字串）。 */
+const LEGACY_ROLE_LABELS: Readonly<Record<string, string>> = Object.freeze({ team_leader: '經理' });
 
 /** 角色顯示名稱：內建 → 自訂角色 → 舊資料角色對照 → 原字串（A `ROLES[role]?.label || role` 多一層舊資料對照）。 */
 export function roleLabel(role: string, customRoles: readonly CustomRoleInput[]): string {

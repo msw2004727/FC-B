@@ -8,7 +8,7 @@
  * themeOverlayEnabled ↔ themeOverlayEnabled；detailVisibility ↔ detailVisibility。
  * eduSettings 的 patch null 由寫入層轉為刪除欄位。
  *
- * Rules 邊界依本卡契約：經理三欄位身分或 team.manage_all；
+ * Rules 邊界依本卡契約：主席三欄位身分或 team.manage_all；
  * 元件共用 canEditTeamSettings，不自行擴充授權。本測試不冒充 Rules 驗證。
  * 測試資料只使用假 id / uid；不執行真實資料寫入。
  */
@@ -42,7 +42,7 @@ vi.mock('@/ui/Modal', () => ({
 }));
 vi.mock('@/i18n/i18n', () => ({
   useLegacyT: () => (_key: string, fallback: string): string => fallback,
-  // T-090h：轉移經理區塊用 useT；測試直接回 key。
+  // T-090h：轉移主席區塊用 useT；測試直接回 key。
   useT: () => (key: string): string => key,
 }));
 vi.mock('@/ui/AppConfirm', () => ({ appConfirm: vi.fn() }));
@@ -1074,8 +1074,8 @@ describe('T-090d 擁有者刪除鈕', () => {
   });
 });
 
-// T-090h：修正前設定彈窗沒有轉移經理區塊（應失敗）。是否顯示由父層傳 transfer 決定。
-describe('T-090h 轉移經理區塊', () => {
+// T-090h：修正前設定彈窗沒有轉移主席區塊（應失敗）。是否顯示由父層傳 transfer 決定。
+describe('T-090h 轉移主席區塊', () => {
   const candidates = [{ uid: 'U-test-2', name: '成員乙' }];
 
   it('未提供 transfer 不顯示轉移區塊', () => {
@@ -1109,7 +1109,7 @@ describe('T-090h 轉移經理區塊', () => {
     expect(screen.getByRole('button', { name: '刪除俱樂部' }).hasAttribute('disabled')).toBe(false);
     // 同 changeColor：直接派送原生 change／input，避開 preact/compat 對 fireEvent.change 的映射（L-42）。
     const picker = screen.getByRole('combobox', { name: 'clubs.transfer.select' });
-    if (!(picker instanceof HTMLSelectElement)) throw new Error('找不到新經理下拉');
+    if (!(picker instanceof HTMLSelectElement)) throw new Error('找不到新主席下拉');
     act(() => {
       picker.value = 'U-test-2';
       picker.dispatchEvent(new Event('change', { bubbles: true }));

@@ -84,7 +84,7 @@ function isMemberViewerLoggedIn(
 /**
  * 成員管理入口與 handler 共用守衛。
  * 對應 A `_canManageTeamMembers`（js/modules/team/team-list-helpers.js:245-254）。
- * 僅球經、領隊陣列與教練陣列可管理，不退回 legacy leaderUid。
+ * 僅主席、經理陣列與教練陣列可管理，不退回 legacy leaderUid。
  */
 export function canManageMembers(
   viewer: ClubMemberViewer | null | undefined,
@@ -96,8 +96,8 @@ export function canManageMembers(
 
 /**
  * 成員卡「成員管理」編輯模式入口（站長 2026-12-02：管理員、總管都有編輯模式，教練以上都能貼小組）。
- * 教練以上＝經理、建立者、擁有者、領隊（leaderUids 與舊 leaderUid）、教練，加全站管理（team.manage_all；super_admin 具全部權限碼），
- * 與 Rules isCurrentUserTeamStaff ‖ canManageAnyTeam 對齊。取代原本編輯模式沿用 canManageMembers（只認經理、leaderUids、coachUids）。
+ * 教練以上＝主席、建立者、擁有者、經理（leaderUids 與舊 leaderUid）、教練，加全站管理（team.manage_all；super_admin 具全部權限碼），
+ * 與 Rules isCurrentUserTeamStaff ‖ canManageAnyTeam 對齊。取代原本編輯模式沿用 canManageMembers（只認主席、經理 leaderUids、教練 coachUids）。
  * 編輯模式內各動作仍各自判斷，後端不允許的身分看不到該按鈕。
  */
 export function canEnterMemberEditMode(
@@ -108,7 +108,7 @@ export function canEnterMemberEditMode(
 }
 
 /**
- * 只有球經、建立者、擁有者或具 team.manage_all 權限者可調整角色。
+ * 只有主席、建立者、擁有者或具 team.manage_all 權限者可調整角色。
  * 對應 A `_canQuickPromoteTeamMember`（js/modules/team/team-detail.js）
  * → `_canEditTeamByRoleOrCaptain`（js/modules/team/team-list-helpers.js:229-232）。
  */
@@ -163,7 +163,7 @@ export function canViewMemberNote(
 /**
  * 邀請 QR 入口與 handler 共用守衛，沿用 B `canInviteToTeam`
  * （src/features/clubs/components/legacy/TeamDetailV2Header.tsx:63-76）。
- * 附件未提供對應 A 函式名稱；依指定 B 契約判斷球經、教練或允許邀請的成員。
+ * 附件未提供對應 A 函式名稱；依指定 B 契約判斷主席、教練或允許邀請的成員。
  */
 export function canShowInviteQr(
   viewer: ClubMemberViewer | null | undefined,
@@ -185,7 +185,7 @@ export function canShowInviteQr(
  * 僅計算是否可剔除一般隊員，不接 UI、不寫入文件。
  * 對應 A `_canManageTeamMembers`（js/modules/team/team-list-helpers.js:245-254）
  * 與 `_getTeamStaffIdentity`（js/modules/team/team-detail.js:158-167）的幹部保護規則。
- * 不允許剔除球經、領隊、教練或自己。
+ * 不允許剔除主席、經理、教練或自己。
  */
 export function canKickMember(
   viewer: ClubMemberViewer | null | undefined,
@@ -193,7 +193,7 @@ export function canKickMember(
   targetUid: string,
 ): boolean {
   if (!team || !isMemberViewerLoggedIn(viewer)) return false;
-  // 後端 removeTeamMember 只放行經理／leaderUids／coachUids（再要求站台教練以上）或建立者、擁有者（FC functions/team-member-removal.js）；
+  // 後端 removeTeamMember 只放行主席／經理 leaderUids／教練 coachUids（再要求站台教練以上）或建立者、擁有者（FC functions/team-member-removal.js）；
   // 全站管理（非擁有者）與舊 leaderUid 會被拒，所以不給（站長 2026-12-02 放寬編輯模式時逐一核對）。
   const actor = viewer.uid.trim();
   const isCreatorOrOwner = String(team.creatorUid ?? '').trim() === actor || String(team.ownerUid ?? '').trim() === actor;
@@ -206,7 +206,7 @@ export function canKickMember(
     && !staff.coachUids.has(uid);
 }
 
-/** A 角色目標設定的 UID 版角色鍵，不包含不可升降的球經。 */
+/** A 角色目標設定的 UID 版角色鍵，不包含不可升降的主席。 */
 export type MemberRoleKey = 'member' | 'coach' | 'leader';
 
 /** A `_getTeamMemberRoleActionTarget` 的升降方向。 */
@@ -234,7 +234,7 @@ function uniqueMemberRoleValues(values: unknown, ignoreCase = false): string[] {
   return result;
 }
 
-/** 領隊 UID 保序去重並修剪空白；只有 leaderUids 非陣列時才回退 legacy 單值。 */
+/** 經理 UID 保序去重並修剪空白；只有 leaderUids 非陣列時才回退 legacy 單值。 */
 export function getTeamLeaderUidList(team: TeamDoc): string[] {
   return uniqueMemberRoleValues(
     Array.isArray(team.leaderUids)
@@ -269,7 +269,7 @@ export function getMemberRoleChangeTargetForUser(
 /**
  * 依 team 文件中的 UID 計算升降目標，不使用名單列的角色字串。
  * 對應 A `_getTeamMemberRoleActionTarget`（js/modules/team/team-detail.js:1209-1239）
- * 與同檔 `_getCurrentTeamRoleLevel`；不允許自我升降或調整球經。
+ * 與同檔 `_getCurrentTeamRoleLevel`；不允許自我升降或調整主席。
  * 純層級判斷，不含成員資格；UI／action 一律用 getMemberRoleChangeTargetForUser
  */
 export function getMemberRoleChangeTarget(
@@ -310,7 +310,7 @@ export function getMemberRoleChangeTarget(
   return target;
 }
 
-/** teams 角色更新專用欄位，不包含伺服器維護的 members 或球經欄位。 */
+/** teams 角色更新專用欄位，不包含伺服器維護的 members 或主席欄位。 */
 export interface MemberRoleUpdates {
   leaderUids: string[];
   leaders: string[];
@@ -541,7 +541,7 @@ export function canDeleteTeam(
 ): boolean {
   if (!team || !isMemberViewerLoggedIn(viewer)) return false;
   if (viewer.role === 'super_admin') return true;
-  // T-090：自建俱樂部的擁有者（經理／建立者／擁有者 UID）可刪，伺服器 deleteTeam 已放寬；Rules 不允許直刪，一律走 Callable。
+  // T-090：自建俱樂部的擁有者（主席／建立者／擁有者 UID）可刪，伺服器 deleteTeam 已放寬；Rules 不允許直刪，一律走 Callable。
   if (isUserCapabilityTeam(team)) {
     const uid = viewer.uid.trim();
     if ([team.captainUid, team.creatorUid, team.ownerUid]
@@ -589,7 +589,7 @@ export function canAssignCoach(
   );
 }
 
-/** 對應 A js/modules/team/team-form-init.js:400-411（經理轉移區權限） */
+/** 對應 A js/modules/team/team-form-init.js:400-411（主席轉移區權限） */
 export function canTransferCaptain(
   viewer: ClubCreateTeamViewer | null | undefined,
   team: Pick<TeamDoc, 'captainUid' | 'createdVia'> | null | undefined,
@@ -597,7 +597,7 @@ export function canTransferCaptain(
   // ASSUMPTION: 附件未含該段函式名稱及完整原碼，依本卡指定條件；
   // trim 僅判 uid 是否非空，身分採 captainUid === uid，不以名稱或其他擁有者欄位代替。
   if (!team || typeof viewer?.uid !== 'string' || !viewer.uid.trim()) return false;
-  // T-090：自建俱樂部不開放經理轉移（Rules 不允許改經理），入口與送出一併關閉。
+  // T-090：自建俱樂部不開放主席轉移（Rules 不允許改主席），入口與送出一併關閉。
   if (isUserCapabilityTeam(team)) return false;
   return viewer.hasPermission('team.manage_all') || team.captainUid === viewer.uid;
 }
@@ -614,7 +614,7 @@ function teamUidListHas(team: TeamDoc, field: 'leaderUids' | 'coachUids', uid: s
   return Array.isArray(value) && value.includes(uid);
 }
 
-/** 建立、改名、刪除小組：經理、建立者、擁有者、領隊，或全站管理（Rules isCurrentUserTeamCaptainOrLeader ‖ canManageAnyTeam）。 */
+/** 建立、改名、刪除小組：主席、建立者、擁有者、經理，或全站管理（Rules isCurrentUserTeamCaptainOrLeader ‖ canManageAnyTeam）。 */
 export function canManageSubgroups(
   viewer: ClubMemberViewer | null | undefined,
   team: TeamDoc | null | undefined,

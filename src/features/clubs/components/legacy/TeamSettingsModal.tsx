@@ -18,7 +18,7 @@
  * - themeOverlayEnabled ↔ themeOverlayEnabled：boolean。
  * - detailVisibility ↔ detailVisibility：各欄位 boolean 的完整物件。
  *
- * Rules 邊界：依本卡契約，teams 更新只接受經理三欄位所認定的身分
+ * Rules 邊界：依本卡契約，teams 更新只接受主席三欄位所認定的身分
  * 或 team.manage_all，與 canEditTeamSettings 一致；UI 不自行擴充身分判定。
  * 最終授權仍由 Rules 執行。本路徑沒有 opLog、通知或額外資料寫入。
  */
@@ -65,7 +65,7 @@ export interface TeamSettingsModalProps {
   onDeleteTeam?: () => void;
   /** 刪除進行中：按鈕停用並顯示「刪除中...」。 */
   deleting?: boolean;
-  /** T-090h：自建俱樂部擁有者的轉移經理區塊（刪除鈕上方），由父層判斷與接線；未提供時不顯示。 */
+  /** T-090h：自建俱樂部擁有者的轉移主席區塊（刪除鈕上方），由父層判斷與接線；未提供時不顯示。 */
   transfer?: Pick<TeamTransferSectionProps, 'candidates' | 'loadFailed' | 'onTransferred'>;
 }
 

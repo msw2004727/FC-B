@@ -335,9 +335,9 @@ const team: TeamDoc = {
   nameEn: 'Test FC',
   active: true,
   captainUid: 'captain',
-  captain: '隊長甲',
+  captain: '主席甲',
   leaderUids: ['leader1'],
-  leaders: ['領隊乙'],
+  leaders: ['經理乙'],
   members: 23,
   bio: '俱樂部介紹',
   region: '台北市',
@@ -713,12 +713,12 @@ describe('TeamDetailPage (Legacy V2)', () => {
     expect(screen.getByText('俱樂部介紹')).toBeTruthy();
     expect(screen.getByText('LINE: @testfc')).toBeTruthy();
 
-    const captainTag = screen.getByRole('button', { name: '隊長甲' });
+    const captainTag = screen.getByRole('button', { name: '主席甲' });
     expect(captainTag.getAttribute('data-uid')).toBe('captain');
     fireEvent.click(captainTag);
     expect(routeState.route).toHaveBeenCalledWith('/profile/captain');
 
-    const leaderTag = screen.getByRole('button', { name: '領隊乙' });
+    const leaderTag = screen.getByRole('button', { name: '經理乙' });
     expect(leaderTag.getAttribute('data-uid')).toBe('leader1');
   });
 
@@ -1087,7 +1087,7 @@ describe('TeamDetailPage (Legacy V2)', () => {
     const manager = viewer('captain', ['club']);
     vi.mocked(useViewer).mockReturnValue(manager);
     vi.mocked(loadTeamMembers).mockResolvedValue([
-      { uid: 'captain', displayName: '隊長甲' },
+      { uid: 'captain', displayName: '主席甲' },
       { uid: 'member', displayName: '成員乙', teamIds: ['club'] },
     ]);
     render(<TeamDetailPage />);
@@ -1153,7 +1153,7 @@ describe('TeamDetailPage (Legacy V2)', () => {
     );
   });
 
-  // 測試同步更新（C1，P-09）：經理、領隊在確認框之前就被擋，不再先跳確認框。
+  // 測試同步更新（C1，P-09）：主席、經理在確認框之前就被擋，不再先跳確認框。
   it('blocks captain and leader from leaving with legacy toast messages', async () => {
     const toastSpy = vi.spyOn(toast, 'show');
     vi.mocked(useViewer).mockReturnValue(viewer('captain', ['club']));
@@ -1166,7 +1166,7 @@ describe('TeamDetailPage (Legacy V2)', () => {
     expect(leaveTeam).not.toHaveBeenCalled();
     expect(toastSpy).toHaveBeenCalledWith(
       expect.objectContaining({
-        message: '經理無法退出俱樂部，請先轉移經理職務',
+        message: '主席無法退出俱樂部，請先轉移主席職務',
       }),
     );
 
@@ -1179,7 +1179,7 @@ describe('TeamDetailPage (Legacy V2)', () => {
     expect(leaveTeam).not.toHaveBeenCalled();
     expect(toastSpy).toHaveBeenCalledWith(
       expect.objectContaining({
-        message: '領隊無法退出俱樂部，請先轉移領隊職務',
+        message: '經理無法退出俱樂部，請先轉移經理職務',
       }),
     );
   });
@@ -1233,7 +1233,7 @@ describe('TeamDetailPage (Legacy V2)', () => {
     const toastSpy = vi.spyOn(toast, 'show');
     const writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
-    // 非成員且非經理/教練：invite 應 disabled
+    // 非成員且非主席/教練：invite 應 disabled
     const view = render(<TeamDetailPage />);
     await screen.findByText('測試俱樂部');
 
@@ -1250,7 +1250,7 @@ describe('TeamDetailPage (Legacy V2)', () => {
     expect(routeState.route).toHaveBeenCalledWith('/profile/captain');
     expect(toastSpy).toHaveBeenCalledTimes(1);
 
-    // 經理身分：顯示頭像/封面編輯按鈕且 invite 啟用
+    // 主席身分：顯示頭像/封面編輯按鈕且 invite 啟用
     vi.mocked(useViewer).mockReturnValue(viewer('captain', ['club']));
     view.rerender(<TeamDetailPage />);
     await screen.findByText('測試俱樂部');
@@ -2117,7 +2117,7 @@ describe('TeamDetailPage owner delete (T-090d)', () => {
     expect(settingsModalMock.latestProps?.onDeleteTeam).toBeUndefined();
   });
 
-  it('legacy 俱樂部的經理沒有刪除鈕（維持管理頁原入口）', async () => {
+  it('legacy 俱樂部的主席沒有刪除鈕（維持管理頁原入口）', async () => {
     vi.mocked(loadTeam).mockResolvedValue({ ...team, captainUid: 'u1' });
     const dialog = await openSettings();
     expect(within(dialog).queryByRole('button', { name: '刪除俱樂部' })).toBeNull();
@@ -2229,7 +2229,7 @@ describe('TeamDetailPage owner delete (T-090d)', () => {
   });
 });
 
-// T-090h：自建俱樂部擁有者在俱樂部設定（刪除鈕上方）的「轉移經理」入口。
+// T-090h：自建俱樂部擁有者在俱樂部設定（刪除鈕上方）的「轉移主席」入口。
 // 修正前應失敗：設定彈窗沒有 transfer 屬性，擁有者看不到轉移入口。
 describe('TeamDetailPage owner transfer (T-090h)', () => {
   const ownTeam: TeamDoc = { ...team, captainUid: 'other', createdVia: 'user_capability' };
@@ -2264,7 +2264,7 @@ describe('TeamDetailPage owner transfer (T-090h)', () => {
     expect(typeof settingsModalMock.latestProps?.transfer?.onTransferred).toBe('function');
   });
 
-  it('legacy 俱樂部的經理沒有轉移入口', async () => {
+  it('legacy 俱樂部的主席沒有轉移入口', async () => {
     vi.mocked(loadTeam).mockResolvedValue({ ...team, captainUid: 'u1' });
     await openSettings();
     expect(settingsModalMock.latestProps?.transfer).toBeUndefined();

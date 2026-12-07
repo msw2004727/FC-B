@@ -90,7 +90,7 @@ export const TARGET_LABELS: Readonly<Partial<Record<MsgTargetType, string>>> = {
   coach_up: '教練以上',
   admin: '管理員',
   coach: '全體教練',
-  captain: '全體領隊',
+  captain: '全體主席',
   venue_owner: '全體場主',
 };
 

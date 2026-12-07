@@ -118,7 +118,7 @@ export interface TeamFormApi {
     clear(): void;
   };
   leaders: {
-    /** T-090：一般用戶建立俱樂部時幹部由伺服器決定，整個領隊列不顯示；只有 false 才隱藏（未給＝照舊）。 */
+    /** T-090：一般用戶建立俱樂部時幹部由伺服器決定，整個經理列不顯示；只有 false 才隱藏（未給＝照舊）。 */
     allowed?: boolean;
     tags: StaffTag[];
     picker: StaffPickerApi;
@@ -285,7 +285,7 @@ function initialValues(
       : captainUid
         ? { uid: captainUid, name: captainUser?.name || captainUser?.displayName || captainName }
         : null,
-    // T-090：一般用戶建立時幹部由伺服器決定（經理＝本人、leaders:[]）；此值不送出、畫面不顯示領隊列（C-D1）。
+    // T-090：一般用戶建立時幹部由伺服器決定（主席＝本人、leaders:[]）；此值不送出、畫面不顯示經理列（C-D1）。
     leaders: create && props.viewer.uid && isUserCapabilityTeamCreator(props.viewer)
       ? [{ uid: props.viewer.uid, name: props.viewer.displayName || '' }]
       : leaders.members,
@@ -517,7 +517,7 @@ export function useTeamForm(props: TeamFormProps): TeamFormApi {
     return mode === 'edit' && !!team && canTransferCaptain(viewer, team);
   };
 
-  // T-090d：一般用戶建立（createUserTeam）不能指派教練，與領隊同樣關閉；送出 payload 本來就濾掉幹部欄位。
+  // T-090d：一般用戶建立（createUserTeam）不能指派教練，與經理同樣關閉；送出 payload 本來就濾掉幹部欄位。
   const coachAllowed = (): boolean => canAssignCoach(latest.current.props.viewer) && !(
     latest.current.props.mode === 'create'
     && isUserCapabilityTeamCreator(latest.current.props.viewer)
@@ -530,7 +530,7 @@ export function useTeamForm(props: TeamFormProps): TeamFormApi {
 
   const transferVisible = props.mode === 'edit'
     && !!props.team && canTransferCaptain(props.viewer, props.team);
-  // T-090：自建俱樂部編輯時，領隊／教練只能從現有成員選；成員載入前不給任何候選。
+  // T-090：自建俱樂部編輯時，經理／教練只能從現有成員選；成員載入前不給任何候選。
   const memberScoped = props.mode === 'edit' && isUserCapabilityTeam(props.team);
   const [memberUids, setMemberUids] = useState<string[] | null>(null);
   useEffect(() => {
@@ -779,18 +779,18 @@ export function useTeamForm(props: TeamFormProps): TeamFormApi {
           });
           const oldUser = findUser(oldUid);
           const newUser = findUser(newUid);
-          const oldName = oldUser?.name || oldUser?.displayName || '原俱樂部經理';
+          const oldName = oldUser?.name || oldUser?.displayName || '原俱樂部主席';
           const newName = submittedValues.captain?.name
-            || newUser?.name || newUser?.displayName || '新俱樂部經理';
+            || newUser?.name || newUser?.displayName || '新俱樂部主席';
           const confirmed = await appConfirm(
-            `確定要轉移俱樂部經理嗎？\n\n` +
-            `目前經理：${oldName}\n` +
-            `新的經理：${newName}\n\n` +
+            `確定要轉移俱樂部主席嗎？\n\n` +
+            `目前主席：${oldName}\n` +
+            `新的主席：${newName}\n\n` +
             `注意：\n` +
-            `- 俱樂部經理只能有一位，不是可複選的領隊欄位。\n` +
-            `- 儲存後，新的經理會取得俱樂部管理權限。\n` +
-            `- 原經理可能失去此俱樂部管理權限，除非仍保留領隊、教練或其他管理身份。\n\n` +
-            `確定要儲存這次經理轉移？`,
+            `- 俱樂部主席只能有一位，不是可複選的經理欄位。\n` +
+            `- 儲存後，新的主席會取得俱樂部管理權限。\n` +
+            `- 原主席可能失去此俱樂部管理權限，除非仍保留經理、教練或其他管理身份。\n\n` +
+            `確定要儲存這次主席轉移？`,
           );
           if (!current() || !confirmed) return;
         }
@@ -999,11 +999,11 @@ export function useTeamForm(props: TeamFormProps): TeamFormApi {
     },
     captain: {
       displayText: props.mode === 'create'
-        ? `俱樂部經理（創立者）：${props.viewer.displayName || ''}`
-        : `目前俱樂部經理：${oldCaptainName}`,
+        ? `俱樂部主席（創立者）：${props.viewer.displayName || ''}`
+        : `目前俱樂部主席：${oldCaptainName}`,
       lockedText: props.mode === 'create'
-        ? '（創立者自動成為俱樂部經理）'
-        : transferVisible ? null : '（僅俱樂部經理或管理員可轉移經理職位）',
+        ? '（創立者自動成為俱樂部主席）'
+        : transferVisible ? null : '（僅俱樂部主席或管理員可轉移主席職位）',
       transferVisible,
       transferPicker,
       selected: values.captain,

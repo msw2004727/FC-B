@@ -49,8 +49,8 @@ const FIELD_LABELS = [
   '國籍',
   '地區 *必填',
   '創立年份',
+  '俱樂部主席 *必填',
   '俱樂部經理 *必填',
-  '俱樂部領隊 *必填',
   '聯繫方式',
   '社群聯繫按鈕',
   '教練（可多位）',
@@ -114,11 +114,11 @@ function makeApi(overrides: Partial<TeamFormApi> = {}): TeamFormApi {
     previews: [],
   };
   const captain: TeamFormApi['captain'] = {
-    displayText: create ? '俱樂部經理（創立者）：創立者' : '目前俱樂部經理：原經理',
-    lockedText: create ? '（創立者自動成為俱樂部經理）' : null,
+    displayText: create ? '俱樂部主席（創立者）：創立者' : '目前俱樂部主席：原主席',
+    lockedText: create ? '（創立者自動成為俱樂部主席）' : null,
     transferVisible: !create,
     transferPicker: makePicker(),
-    selected: create ? { uid: 'me', name: '創立者' } : { uid: 'cap', name: '原經理' },
+    selected: create ? { uid: 'me', name: '創立者' } : { uid: 'cap', name: '原主席' },
     pendingName: null,
     select: vi.fn(async () => undefined),
     clear: vi.fn(),
@@ -338,10 +338,10 @@ describe('TeamFormModal', () => {
     expect(api.setValue).toHaveBeenCalledWith('type', 'education');
   });
 
-  it('新增模式顯示創立者經理與鎖定文案，不顯示轉移區', () => {
+  it('新增模式顯示創立者主席與鎖定文案，不顯示轉移區', () => {
     renderModal({ mode: 'create' });
-    expect(document.getElementById('ct-captain-display')?.textContent).toBe('俱樂部經理（創立者）：創立者');
-    expect(screen.getByText('（創立者自動成為俱樂部經理）')).toBeTruthy();
+    expect(document.getElementById('ct-captain-display')?.textContent).toBe('俱樂部主席（創立者）：創立者');
+    expect(screen.getByText('（創立者自動成為俱樂部主席）')).toBeTruthy();
     expect(document.getElementById('ct-captain-transfer')).toBeNull();
     expect(document.getElementById('ct-captain-search')).toBeNull();
   });
@@ -350,21 +350,21 @@ describe('TeamFormModal', () => {
     renderModal({
       mode: 'edit',
       captain: {
-        displayText: '目前俱樂部經理：原經理',
+        displayText: '目前俱樂部主席：原主席',
         lockedText: null,
         transferVisible: true,
         transferPicker: makePicker(),
-        selected: { uid: 'cap', name: '原經理' },
+        selected: { uid: 'cap', name: '原主席' },
         pendingName: null,
         select: vi.fn(async () => undefined),
         clear: vi.fn(),
       },
     });
-    expect(document.getElementById('ct-captain-display')?.textContent).toBe('目前俱樂部經理：原經理');
-    expect(screen.getByText(/原經理可能失去此俱樂部管理權限/)).toBeTruthy();
-    expect(screen.getByText(/未選擇新用戶則維持目前經理/)).toBeTruthy();
+    expect(document.getElementById('ct-captain-display')?.textContent).toBe('目前俱樂部主席：原主席');
+    expect(screen.getByText(/原主席可能失去此俱樂部管理權限/)).toBeTruthy();
+    expect(screen.getByText(/未選擇新用戶則維持目前主席/)).toBeTruthy();
     expect(document.getElementById('ct-captain-search')).not.toBeNull();
-    expect(screen.queryByText('（僅俱樂部經理或管理員可轉移經理職位）')).toBeNull();
+    expect(screen.queryByText('（僅俱樂部主席或管理員可轉移主席職位）')).toBeNull();
     const locked = document.getElementById('ct-captain-locked') as HTMLElement;
     expect(locked.style.display).toBe('none');
   });
@@ -373,26 +373,26 @@ describe('TeamFormModal', () => {
     renderModal({
       mode: 'edit',
       captain: {
-        displayText: '目前俱樂部經理：原經理',
-        lockedText: '（僅俱樂部經理或管理員可轉移經理職位）',
+        displayText: '目前俱樂部主席：原主席',
+        lockedText: '（僅俱樂部主席或管理員可轉移主席職位）',
         transferVisible: false,
         transferPicker: makePicker(),
-        selected: { uid: 'cap', name: '原經理' },
+        selected: { uid: 'cap', name: '原主席' },
         pendingName: null,
         select: vi.fn(async () => undefined),
         clear: vi.fn(),
       },
     });
-    expect(screen.getByText('（僅俱樂部經理或管理員可轉移經理職位）')).toBeTruthy();
+    expect(screen.getByText('（僅俱樂部主席或管理員可轉移主席職位）')).toBeTruthy();
     expect(document.getElementById('ct-captain-transfer')).toBeNull();
   });
 
-  it('待轉移經理以 chip 顯示，✕ 呼叫 clear', () => {
+  it('待轉移主席以 chip 顯示，✕ 呼叫 clear', () => {
     const clear = vi.fn();
     renderModal({
       mode: 'edit',
       captain: {
-        displayText: '目前俱樂部經理：原經理',
+        displayText: '目前俱樂部主席：原主席',
         lockedText: null,
         transferVisible: true,
         transferPicker: makePicker(),
@@ -410,13 +410,13 @@ describe('TeamFormModal', () => {
     expect(clear).toHaveBeenCalledTimes(1);
   });
 
-  it('領隊 chips 含未連結姓名 title，✕ 呼叫 remove', () => {
+  it('經理 chips 含未連結姓名 title，✕ 呼叫 remove', () => {
     const remove = vi.fn();
     renderModal({
       leaders: {
         tags: [
-          { key: 'uid:leader', uid: 'leader', name: '最新領隊' },
-          { key: 'legacy:0', uid: null, name: '舊領隊' },
+          { key: 'uid:leader', uid: 'leader', name: '最新經理' },
+          { key: 'legacy:0', uid: null, name: '舊經理' },
         ],
         picker: makePicker(),
         add: vi.fn(async () => undefined),
@@ -425,12 +425,12 @@ describe('TeamFormModal', () => {
     });
     const tags = Array.from(document.querySelectorAll('#ct-leaders-tags .team-tag'));
     expect(tags.map((tag) => tag.textContent?.replace('✕', '').trim())).toEqual([
-      '最新領隊', '舊領隊',
+      '最新經理', '舊經理',
     ]);
     expect(tags[0]?.getAttribute('title')).toBeNull();
     expect(tags[1]?.getAttribute('title')).toBe('舊資料尚未連結用戶');
     const button = tags[1]?.querySelector('.team-tag-x');
-    if (!(button instanceof HTMLButtonElement)) throw new Error('找不到領隊移除鈕');
+    if (!(button instanceof HTMLButtonElement)) throw new Error('找不到經理移除鈕');
     fireEvent.click(button);
     expect(remove).toHaveBeenCalledWith('legacy:0');
   });
@@ -494,7 +494,7 @@ describe('TeamFormModal', () => {
     expect(document.querySelector('#ct-coach-tags .team-tag-x')).toBeNull();
   });
 
-  it('領隊建議用 mousedown 加入，click 不加入，姓名與 UID 是文字節點', () => {
+  it('經理建議用 mousedown 加入，click 不加入，姓名與 UID 是文字節點', () => {
     const add = vi.fn(async () => undefined);
     renderModal({
       leaders: {
@@ -502,8 +502,8 @@ describe('TeamFormModal', () => {
         picker: makePicker({
           suggestions: [{
             uid: 'leader-1',
-            name: '領隊甲',
-            displayName: '領隊甲',
+            name: '經理甲',
+            displayName: '經理甲',
             pictureUrl: '',
             role: 'user',
           }],
@@ -513,8 +513,8 @@ describe('TeamFormModal', () => {
       },
     });
     const item = document.querySelector('#ct-leader-suggest .team-user-suggest-item');
-    if (!(item instanceof HTMLButtonElement)) throw new Error('找不到領隊建議');
-    expect(item.querySelector('.tus-name')?.textContent).toBe('領隊甲');
+    if (!(item instanceof HTMLButtonElement)) throw new Error('找不到經理建議');
+    expect(item.querySelector('.tus-name')?.textContent).toBe('經理甲');
     expect(item.querySelector('.tus-uid')?.textContent).toBe('leader-1');
     expect(item.closest('.team-user-suggest')?.classList.contains('show')).toBe(true);
     fireEvent.click(item);
@@ -527,12 +527,12 @@ describe('TeamFormModal', () => {
     expect(add).toHaveBeenCalledWith('leader-1');
   });
 
-  it('經理建議用 mousedown 呼叫 select', () => {
+  it('主席建議用 mousedown 呼叫 select', () => {
     const select = vi.fn(async () => undefined);
     renderModal({
       mode: 'edit',
       captain: {
-        displayText: '目前俱樂部經理：原經理',
+        displayText: '目前俱樂部主席：原主席',
         lockedText: null,
         transferVisible: true,
         transferPicker: makePicker({
@@ -544,14 +544,14 @@ describe('TeamFormModal', () => {
             role: 'user',
           }],
         }),
-        selected: { uid: 'cap', name: '原經理' },
+        selected: { uid: 'cap', name: '原主席' },
         pendingName: null,
         select,
         clear: vi.fn(),
       },
     });
     const item = document.querySelector('#ct-captain-suggest .team-user-suggest-item');
-    if (!(item instanceof HTMLButtonElement)) throw new Error('找不到經理建議');
+    if (!(item instanceof HTMLButtonElement)) throw new Error('找不到主席建議');
     fireEvent.click(item);
     expect(select).not.toHaveBeenCalled();
     fireEvent.mouseDown(item);
@@ -898,11 +898,11 @@ describe('TeamFormModal', () => {
     renderModal({
       mode: 'edit',
       captain: {
-        displayText: '目前俱樂部經理：原經理',
+        displayText: '目前俱樂部主席：原主席',
         lockedText: null,
         transferVisible: true,
         transferPicker: makePicker({ setQuery: setCaptain }),
-        selected: { uid: 'cap', name: '原經理' },
+        selected: { uid: 'cap', name: '原主席' },
         pendingName: null,
         select: vi.fn(async () => undefined),
         clear: vi.fn(),
@@ -995,11 +995,11 @@ describe('TeamFormModal', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('新增與編輯的經理名稱用 accent 標出，沒有全形冒號則整句原樣', () => {
+  it('新增與編輯的主席名稱用 accent 標出，沒有全形冒號則整句原樣', () => {
     renderModal({ mode: 'create' });
     const created = document.getElementById('ct-captain-display');
     const createdName = created?.querySelector('span');
-    expect(created?.textContent).toBe('俱樂部經理（創立者）：創立者');
+    expect(created?.textContent).toBe('俱樂部主席（創立者）：創立者');
     expect(createdName?.textContent).toBe('創立者');
     expect(createdName?.getAttribute('style')?.replace(/\s/g, '')).toContain('color:var(--accent)');
     expect(createdName?.querySelector('*')).toBeNull();
@@ -1008,25 +1008,25 @@ describe('TeamFormModal', () => {
     renderModal({ mode: 'edit' });
     const edited = document.getElementById('ct-captain-display');
     const editedName = edited?.querySelector('span');
-    expect(edited?.textContent).toBe('目前俱樂部經理：原經理');
-    expect(editedName?.textContent).toBe('原經理');
+    expect(edited?.textContent).toBe('目前俱樂部主席：原主席');
+    expect(editedName?.textContent).toBe('原主席');
     expect(editedName?.getAttribute('style')?.replace(/\s/g, '')).toContain('color:var(--accent)');
     cleanup();
 
     renderModal({
       captain: {
-        displayText: '目前俱樂部經理:原經理',
+        displayText: '目前俱樂部主席:原主席',
         lockedText: null,
         transferVisible: false,
         transferPicker: makePicker(),
-        selected: { uid: 'cap', name: '原經理' },
+        selected: { uid: 'cap', name: '原主席' },
         pendingName: null,
         select: vi.fn(async () => undefined),
         clear: vi.fn(),
       },
     });
     const plain = document.getElementById('ct-captain-display');
-    expect(plain?.textContent).toBe('目前俱樂部經理:原經理');
+    expect(plain?.textContent).toBe('目前俱樂部主席:原主席');
     expect(plain?.querySelector('span')).toBeNull();
   });
 

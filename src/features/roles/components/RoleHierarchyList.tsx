@@ -20,7 +20,7 @@ export function RoleHierarchyList({ data, selected, busy, onSelect, onInfo }: {
           style="cursor:pointer" onClick={() => { if (!busy) onSelect(key); }}
           onKeyDown={event => { if (!busy && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); onSelect(key); } }}>
           <span class="role-level-num">Lv.{index}</span>
-          <span class="role-level-badge" style={{ background: info.color }}>{key === 'captain' ? '領隊 / 經理' : info.label}</span>
+          <span class="role-level-badge" style={{ background: info.color }}>{key === 'captain' ? '主席' : info.label}</span>
           <span class="role-perm-count">{currentPermissions(data, key).length}</span>
           <span class="role-level-key">{key} <span class="role-user-count">{data.counts[key] ?? 0}</span>
             {info.custom && <span style="font-size:.6rem;color:var(--accent)">{t('roles.ui.custom')}</span>}

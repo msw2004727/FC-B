@@ -217,7 +217,7 @@ describe('清單（K1a）', () => {
     expect(document.getElementById('team-manage-create-btn')?.textContent).toBe('＋ 新增俱樂部');
   });
 
-  it('經理只看自己是擁有者或幹部的俱樂部；編輯／刪除只在擁有者卡；沒有管理員按鈕', async () => {
+  it('主席只看自己是擁有者或幹部的俱樂部；編輯／刪除只在擁有者卡；沒有管理員按鈕', async () => {
     const { container } = await renderLoaded(CAPTAIN);
     expect(cardIds(container)).toEqual(['tm_a', 'tm_b', 'tm_d']);
     const a = card(container, 'tm_a');

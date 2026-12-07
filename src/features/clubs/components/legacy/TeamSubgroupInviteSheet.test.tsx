@@ -83,7 +83,7 @@ function renderSheet(props: Partial<{
       group={group}
       team={team}
       viewerUid="uid-1"
-      nickname="林經理"
+      nickname="林主席"
       onClose={vi.fn()}
       {...props}
     />,

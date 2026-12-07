@@ -86,7 +86,7 @@ describe('職務確認對話框', () => {
     expect(flow.children.item(2)?.getAttribute('aria-hidden')).toBe('true');
     expect(flow.children.item(2)?.textContent).toBe('→');
     expect(flow.children.item(3)?.className).toBe('td-role-confirm-role-pill role-leader');
-    expect(flow.children.item(3)?.textContent).toBe('晉升為 領隊');
+    expect(flow.children.item(3)?.textContent).toBe('晉升為 經理');
     expect(element('.td-role-confirm-meta').textContent)
       .toBe('確認後將立即同步更新成員名單與俱樂部設定。');
     expect(element('.app-confirm-btns').children).toHaveLength(2);
@@ -102,12 +102,12 @@ describe('職務確認對話框', () => {
     expect(element('.td-role-confirm-action').className).toBe('td-role-confirm-action demote');
     expect(element('.td-role-confirm-action').textContent).toBe('降級確認');
     expect(element('.td-role-confirm-arrow').className).toBe('td-role-confirm-arrow demote');
-    expect(screen.getByText('目前 領隊').className).toBe('td-role-confirm-role-pill role-leader');
+    expect(screen.getByText('目前 經理').className).toBe('td-role-confirm-role-pill role-leader');
     expect(screen.getByText('降級為 教練').className).toBe('td-role-confirm-role-pill role-coach');
     expect(screen.getByRole('button', { name: '確認降級' })).toBeTruthy();
   });
 
-  // 測試同步更新（C1）：「隊員」統一為「成員」、「球經」統一為「經理」（只改顯示文字，角色鍵不變）。
+  // 測試同步更新（C1）：「隊員」統一為「成員」、「主席」統一為「主席」（只改顯示文字，角色鍵不變）。
   it('降為成員顯示成員文字與預設配色', () => {
     render(<TeamRoleConfirmDialog {...makeProps({
       target: { key: 'member', level: 0, direction: 'demote' },
@@ -120,8 +120,8 @@ describe('職務確認對話框', () => {
     label: string;
     className: string;
   }> = [
-    { role: 'captain', label: '經理', className: 'role-manager' },
-    { role: 'leader', label: '領隊', className: 'role-leader' },
+    { role: 'captain', label: '主席', className: 'role-manager' },
+    { role: 'leader', label: '經理', className: 'role-leader' },
     { role: 'coach', label: '教練', className: 'role-coach' },
     { role: 'member', label: '成員', className: 'role-default' },
   ];

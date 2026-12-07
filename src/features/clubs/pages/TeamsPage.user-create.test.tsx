@@ -1,10 +1,10 @@
 /**
  * T-090：一般用戶（role=user＋user.activity.team_create）在俱樂部頁看得到「新增俱樂部」入口，
- * 表單不顯示領隊列（經理＝本人，C-D1），失敗重送沿用同一個 requestId，圖片保底提示不重複建立。
+ * 表單不顯示經理列（主席＝本人，C-D1），失敗重送沿用同一個 requestId，圖片保底提示不重複建立。
  *
  * 修正前應失敗的理由：
  * - 修正前 canCreateTeam 只看 team.create，按鈕不會出現；
- * - 修正前表單沒有 requestId，也沒有領隊固定本人；
+ * - 修正前表單沒有 requestId，也沒有經理固定本人；
  * - 修正前沒有 imagePending 提示。
  * 送出動作（submitCreateTeam）為 mock，表單與 hook 為真實元件。
  */
@@ -111,24 +111,24 @@ describe('T-090 一般用戶建立俱樂部入口', () => {
     expect(screen.getByRole('button', { name: '新增俱樂部' })).toBeTruthy();
   });
 
-  // C-D1：後端 createUserTeam 寫 leaders:[]、captain＝本人，畫面不得宣稱本人是「領隊」。
-  // 修正前應失敗：修正前領隊列照常顯示「俱樂部領隊 *必填」並把本人列為領隊標籤。
-  it('一般用戶建立：不顯示領隊列，只由經理列顯示本人', async () => {
+  // C-D1：後端 createUserTeam 寫 leaders:[]、captain＝本人（主席），畫面不得宣稱本人是「經理」。
+  // 修正前應失敗：修正前經理列照常顯示「俱樂部經理 *必填」並把本人列為經理標籤。
+  it('一般用戶建立：不顯示經理列，只由主席列顯示本人', async () => {
     vi.mocked(useViewer).mockReturnValue(userViewer(['user.activity.team_create']));
     const dialog = await openForm();
     expect(dialog.querySelector('#ct-leader-row')).toBeNull();
     expect(dialog.querySelector('#ct-leaders-tags')).toBeNull();
     expect(dialog.querySelector('#ct-leader-search')).toBeNull();
-    expect(dialog.textContent).not.toContain('俱樂部領隊');
+    expect(dialog.textContent).not.toContain('俱樂部經理');
     expect(dialog.querySelector('#ct-captain-row label')?.textContent?.trim())
-      .toBe('俱樂部經理 *必填');
+      .toBe('俱樂部主席 *必填');
     expect(dialog.querySelector('#ct-captain-display')?.textContent)
-      .toBe('俱樂部經理（創立者）：我');
+      .toBe('俱樂部主席（創立者）：我');
     expect(dialog.querySelector('#ct-captain-locked')?.textContent)
-      .toBe('（創立者自動成為俱樂部經理）');
+      .toBe('（創立者自動成為俱樂部主席）');
   });
 
-  it('一般用戶建立：送出的表單值不因文案調整改變（領隊值仍只有本人、無教練）', async () => {
+  it('一般用戶建立：送出的表單值不因文案調整改變（經理值仍只有本人、無教練）', async () => {
     vi.mocked(useViewer).mockReturnValue(userViewer(['user.activity.team_create']));
     vi.mocked(submitCreateTeam).mockResolvedValueOnce({ ok: true, teamId: 'tm_srv', roleSyncOk: true });
     const dialog = await openForm();
@@ -140,7 +140,7 @@ describe('T-090 一般用戶建立俱樂部入口', () => {
     expect(sent.values.captain).toEqual({ uid: 'me', name: '我' });
   });
 
-  it('具 team.create 權限者建立：領隊列與文案維持原樣', async () => {
+  it('具 team.create 權限者建立：經理列與文案維持原樣', async () => {
     vi.mocked(useViewer).mockReturnValue({
       ...userViewer([]),
       role: 'coach',
@@ -150,11 +150,11 @@ describe('T-090 一般用戶建立俱樂部入口', () => {
     const dialog = await openForm();
     const row = dialog.querySelector('#ct-leader-row');
     expect(row).not.toBeNull();
-    expect(row?.querySelector('label')?.textContent?.trim()).toBe('俱樂部領隊 *必填');
+    expect(row?.querySelector('label')?.textContent?.trim()).toBe('俱樂部經理 *必填');
     expect(dialog.querySelector<HTMLElement>('#ct-leader-add-section')?.hidden).toBe(false);
     expect(dialog.querySelector('#ct-leader-search')).not.toBeNull();
     expect(dialog.querySelector('.ct-leader-hint')?.textContent)
-      .toBe('搜尋俱樂部領隊：輸入暱稱後點選加入（可複數）');
+      .toBe('搜尋俱樂部經理：輸入暱稱後點選加入（可複數）');
   });
 
   it('失敗重送沿用同一個 requestId', async () => {

@@ -86,7 +86,7 @@
         "pending": "Đang kiểm tra",
         "user": "Thành viên",
         "coach": "HLV",
-        "captain": "Đội trưởng",
+        "captain": "Chủ tịch",
         "venue_owner": "Chủ sân",
         "admin": "Quản trị viên",
         "super_admin": "Quản trị cấp cao"
@@ -111,8 +111,8 @@
       "role": {
         "user": "Thành viên",
         "coach": "Huấn luyện viên",
-        "captain": "Đội trưởng",
-        "team_leader": "Trưởng đoàn",
+        "captain": "Chủ tịch",
+        "team_leader": "Quản lý",
         "venue_owner": "Chủ sân",
         "admin": "Quản trị viên",
         "super_admin": "Quản trị viên cấp cao"

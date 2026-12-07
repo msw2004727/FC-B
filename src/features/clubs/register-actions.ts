@@ -91,7 +91,7 @@ const handler: MessageActionHandler = {
 
     // A：若呼叫端提供 hasPermission，且兩個權限碼都沒授予，直接擋。
     // T-090：自建俱樂部（一般用戶沒有這兩個權限碼）例外，改由擁有者身分＋伺服器 reviewTeamJoin 把關；
-    // 既有俱樂部維持原判斷（顧問裁定：有 manage.entry 無 review_join 的舊隊長不能被擋）。
+    // 既有俱樂部維持原判斷（顧問裁定：有 manage.entry 無 review_join 的舊主席不能被擋）。
     const lacksReviewPermission = !!viewer.hasPermission
       && !viewer.hasPermission('team.review_join')
       && !viewer.hasPermission('team.manage.entry');

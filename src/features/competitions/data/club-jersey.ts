@@ -1,7 +1,7 @@
 // 登錄頁「將帶入俱樂部背號 N」提示用：讀主站 teams/{teamId}.memberMatchData 的本人背號（規則同後端 clubJerseyOf）。
 // 只是提示；實際帶入由伺服器 joinRoster 決定（同隊重號時伺服器寫 null）。
 // 讀取順序（先重用已讀資料、最後才多讀一份）：
-//   1. viewer 已查過的隊伍文件（代表／領隊／教練身分的俱樂部，peekViewerTeamScan）
+//   1. viewer 已查過的隊伍文件（代表／經理／教練身分的俱樂部，peekViewerTeamScan）
 //   2. 俱樂部頁已讀的 teams 全集合快取（peekCachedTeam）
 //   3. 都沒有才讀一次 teams/{teamId}（1 讀；同一 session 同一隊只讀一次）
 // 鍵用登入 uid（＝users 文件 id，R-ID-002）；users.uid 欄位與文件 id 不同的舊帳號讀不到時只是不提示。

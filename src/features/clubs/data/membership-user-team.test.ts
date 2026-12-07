@@ -62,7 +62,7 @@ function message(): InboxMessageForReview {
   };
 }
 
-const reviewer = { uid: 'Ucap', displayName: '經理' };
+const reviewer = { uid: 'Ucap', displayName: '主席' };
 
 function okResponse(overrides: Record<string, unknown> = {}) {
   return {

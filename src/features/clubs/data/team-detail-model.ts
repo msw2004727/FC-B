@@ -24,7 +24,7 @@ import type {
   TeamRosterRow,
 } from './types';
 
-/* i18n role keys（A 原文：球經 / 領隊 / 教練）。 */
+/* i18n role keys（A 原文：主席 / 經理 / 教練）。 */
 const ROLE_KEY_CAPTAIN = 'clubs.role.captain';
 const ROLE_KEY_LEADER = 'clubs.role.leader';
 const ROLE_KEY_COACH = 'clubs.role.coach';
@@ -136,7 +136,7 @@ interface RosterDraft {
  *
  * 移植保留：
  *   - 幹部排前、成員次之、再依名稱排序（`zh-Hant`）。
- *   - 角色標記（球經/領隊/教練）以 i18n key 輸出。
+ *   - 角色標記（主席/經理/教練）以 i18n key 輸出。
  *
  * 刻意改寫（R-ID-002 drift）：
  *   - A 以 `_findTeamDetailUserByUidOrName` 對「幹部 UID 對不到 user 時改用名稱比對」。

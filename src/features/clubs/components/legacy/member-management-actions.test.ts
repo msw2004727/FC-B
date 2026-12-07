@@ -40,7 +40,7 @@ function makeTeam(): TeamDoc {
     name: '測試俱樂部',
     captainUid: 'U-cap',
     leaderUids: ['U-lead'],
-    leaders: ['領隊甲'],
+    leaders: ['經理甲'],
     coachUids: ['U-coach'],
     coaches: ['教練甲'],
     members: 4,
@@ -200,15 +200,15 @@ describe('變更成員職務', () => {
     expect(mocks.deliverInboxMessage).not.toHaveBeenCalled();
     expect(mocks.saveTeamMemberNote).not.toHaveBeenCalled();
   });
-  // 測試同步更新：legacy 領隊可降為教練，交易 guard 與稽核採相同角色判定。
-  it('只有 legacy 領隊時降級成功，寫入 coach 並稽核原角色 leader', async () => {
+  // 測試同步更新：legacy 經理可降為教練，交易 guard 與稽核採相同角色判定。
+  it('只有 legacy 經理時降級成功，寫入 coach 並稽核原角色 leader', async () => {
     const team = makeTeam();
     delete team.leaderUids;
     team.leaderUid = 'U-lead';
     const input = roleInput({
       team,
       targetUid: 'U-lead',
-      displayName: '領隊甲',
+      displayName: '經理甲',
       direction: 'demote',
     });
 
@@ -217,7 +217,7 @@ describe('變更成員職務', () => {
       target: { key: 'coach', level: 1, direction: 'demote' },
     });
     expect(mocks.saveTeamRoleChange).toHaveBeenCalledExactlyOnceWith(
-      team, 'U-lead', 'coach', '領隊甲', expect.any(Function),
+      team, 'U-lead', 'coach', '經理甲', expect.any(Function),
     );
     await expect(mocks.saveTeamRoleChange.mock.results[0]?.value)
       .resolves.toMatchObject({
@@ -341,14 +341,14 @@ describe('變更成員職務', () => {
     expect(mocks.saveTeamMemberNote).not.toHaveBeenCalled();
   });
 
-  it('領隊操作角色變更被拒絕，沒有任何寫入', async () => {
+  it('經理操作角色變更被拒絕，沒有任何寫入', async () => {
     await expect(changeMemberRole(roleInput({
       viewer: makeViewer('U-lead'),
     }))).resolves.toEqual({ ok: false, reason: 'forbidden' });
     expectNoWrites();
   });
 
-  it('具全域權限仍不能調整球經', async () => {
+  it('具全域權限仍不能調整主席', async () => {
     await expect(changeMemberRole(roleInput({
       viewer: makeViewer('U-lead', true),
       targetUid: 'U-cap',
@@ -650,7 +650,7 @@ describe('角色文字與 UID 角色辨識', () => {
   const labelCases: Array<{
     target: MemberRoleTarget;
     actionText: '晉升' | '降級';
-    roleName: '教練' | '領隊' | '成員';
+    roleName: '教練' | '經理' | '成員';
   }> = [
     {
       target: { key: 'coach', level: 1, direction: 'promote' },
@@ -658,7 +658,7 @@ describe('角色文字與 UID 角色辨識', () => {
     },
     {
       target: { key: 'leader', level: 2, direction: 'promote' },
-      actionText: '晉升', roleName: '領隊',
+      actionText: '晉升', roleName: '經理',
     },
     {
       target: { key: 'coach', level: 1, direction: 'demote' },
@@ -686,7 +686,7 @@ describe('角色文字與 UID 角色辨識', () => {
     expect(getTeamRoleOfMember(makeTeam(), uid)).toBe(role);
   });
 
-  it('同時具領隊及教練 UID 時優先領隊，球經優先所有角色', () => {
+  it('同時具經理及教練 UID 時優先經理，主席優先所有角色', () => {
     const team: TeamDoc = {
       captainUid: 'U-cap',
       leaderUids: ['U-cap', 'U-lead'],
@@ -696,8 +696,8 @@ describe('角色文字與 UID 角色辨識', () => {
     expect(getTeamRoleOfMember(team, 'U-cap')).toBe('captain');
   });
 
-  // 測試同步更新：只有 legacy 領隊時回退，與教練重疊仍優先領隊。
-  it('缺少或非陣列領隊欄位時採 legacy 單值', () => {
+  // 測試同步更新：只有 legacy 經理時回退，與教練重疊仍優先經理。
+  it('缺少或非陣列經理欄位時採 legacy 單值', () => {
     expect(getTeamRoleOfMember({
       leaderUid: ' U-lead ',
     }, ' U-lead ')).toBe('leader');
@@ -709,7 +709,7 @@ describe('角色文字與 UID 角色辨識', () => {
   });
 
   // 測試同步更新：空陣列與非空陣列均優先於 legacy 單值。
-  it('領隊陣列存在時不回退 legacy', () => {
+  it('經理陣列存在時不回退 legacy', () => {
     for (const leaderUids of [[], ['U-other']]) {
       expect(getTeamRoleOfMember({
         leaderUids,
@@ -724,7 +724,7 @@ describe('角色文字與 UID 角色辨識', () => {
   });
 
   // 測試同步更新：保留非陣列教練、名稱欄位與空 UID 的既有語意。
-  it('忽略非陣列教練與顯示名稱，沒有 UID 不判作球經', () => {
+  it('忽略非陣列教練與顯示名稱，沒有 UID 不判作主席', () => {
     const team: TeamDoc = {
       coachUids: 'U-coach',
       captain: 'U-mem',

@@ -54,7 +54,7 @@ function rosterRow(uid: string, name: string, roles: string[] = []): TeamRosterR
 }
 
 const ROSTER = [
-  rosterRow('manager', '王經理', ['clubs.role.captain']),
+  rosterRow('manager', '王主席', ['clubs.role.captain']),
   rosterRow('coach', '陳教練', ['clubs.role.coach']),
   rosterRow('me', '林小明'),
   rosterRow('m2', '張志豪'),

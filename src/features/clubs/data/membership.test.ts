@@ -346,7 +346,7 @@ describe('approveTeamJoin', () => {
     leaderUids: ['leader_uid'],
     coachUids: [],
   };
-  const reviewer: TeamMember = { uid: 'cap_uid', displayName: '隊長' };
+  const reviewer: TeamMember = { uid: 'cap_uid', displayName: '主席' };
   const message = {
     id: 'msg_cap_1',
     meta: {
@@ -408,7 +408,7 @@ describe('approveTeamJoin', () => {
     expect(sync![1]).toMatchObject({
       groupId: 'tjr_group_1',
       newStatus: 'approved',
-      reviewerName: '隊長',
+      reviewerName: '主席',
     });
 
     // 不直寫審核者收件匣（inbox Rules 只允許本人改 read／readAt），由 syncGroupActionStatus 更新
@@ -500,7 +500,7 @@ describe('rejectTeamJoin', () => {
     leaderUids: ['leader_uid'],
     coachUids: [],
   };
-  const reviewer: TeamMember = { uid: 'cap_uid', displayName: '隊長' };
+  const reviewer: TeamMember = { uid: 'cap_uid', displayName: '主席' };
   const message = {
     id: 'msg_cap_1',
     meta: {
@@ -557,7 +557,7 @@ describe('rejectTeamJoin', () => {
 
     const sync = callFnMock.mock.calls.find((c) => c[0] === 'syncGroupActionStatus');
     expect(sync).toBeTruthy();
-    expect(sync![1]).toMatchObject({ newStatus: 'rejected', reviewerName: '隊長' });
+    expect(sync![1]).toMatchObject({ newStatus: 'rejected', reviewerName: '主席' });
 
     // autoPromoteTeamRole 不應被呼叫
     const autoPromote = callFnMock.mock.calls.find(
@@ -718,7 +718,7 @@ describe('recountTeamMembers（K3）', () => {
         id: 'msg_1',
         meta: { teamId: 'team_main', teamName: 'Main Team', applicantUid: 'applicant_uid', applicantName: '申請者', groupId: 'tjr_1' },
       },
-      reviewer: { uid: 'cap_uid', displayName: '隊長' },
+      reviewer: { uid: 'cap_uid', displayName: '主席' },
     });
     const recount = callFnMock.mock.calls.filter((c) => c[0] === 'recountTeamMembers');
     expect(recount).toHaveLength(1);
@@ -734,7 +734,7 @@ describe('recountTeamMembers（K3）', () => {
         id: 'msg_1',
         meta: { teamId: 'team_main', teamName: 'Main Team', applicantUid: 'applicant_uid', applicantName: '申請者', groupId: 'tjr_1' },
       },
-      reviewer: { uid: 'cap_uid', displayName: '隊長' },
+      reviewer: { uid: 'cap_uid', displayName: '主席' },
     });
     expect(callFnMock.mock.calls.some((c) => c[0] === 'recountTeamMembers')).toBe(false);
   });
@@ -778,7 +778,7 @@ describe('recountTeamMembers 不擋核准通知（K3 終驗修正）', () => {
         id: 'msg_1',
         meta: { teamId: 'team_main', teamName: 'Main Team', applicantUid: 'applicant_uid', applicantName: '申請者', groupId: 'tjr_1' },
       },
-      reviewer: { uid: 'cap_uid', displayName: '隊長' },
+      reviewer: { uid: 'cap_uid', displayName: '主席' },
     }).then((r) => { settled = true; return r; });
 
     await vi.waitFor(() => {
@@ -798,7 +798,7 @@ describe('入隊通知的 source 與關聯鍵', () => {
     leaderUids: ['leader_uid'],
     coachUids: ['coach_uid'],
   };
-  const reviewer: TeamMember = { uid: 'cap_uid', displayName: '隊長' };
+  const reviewer: TeamMember = { uid: 'cap_uid', displayName: '主席' };
   const reviewMessage = {
     id: 'msg_cap_1',
     meta: {
@@ -909,7 +909,7 @@ describe('入隊通知的 source 與關聯鍵', () => {
     expect(applicantLine).toEqual({
       uid: 'applicant_uid',
       title: '俱樂部申請通過',
-      body: '恭喜！您已成功加入「Main Team」俱樂部，審核人：隊長。',
+      body: '恭喜！您已成功加入「Main Team」俱樂部，審核人：主席。',
       category: 'system',
       source: 'team_join_review:approve',
       ...keys,
@@ -917,7 +917,7 @@ describe('入隊通知的 source 與關聯鍵', () => {
     expect(broadcastLine).toEqual({
       uid: 'leader_uid',
       title: '入隊申請審核通知',
-      body: '「隊長」已同意「申請者」加入「Main Team」的申請。',
+      body: '「主席」已同意「申請者」加入「Main Team」的申請。',
       category: 'system',
       source: 'team_join_review:broadcast:approve',
       ...keys,

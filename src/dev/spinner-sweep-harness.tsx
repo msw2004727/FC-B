@@ -74,7 +74,7 @@ function rosterRow(uid: string, name: string): TeamRosterRow {
   };
 }
 
-const ROSTER = [rosterRow('manager', '王經理'), rosterRow('leader', '林領隊'), rosterRow('coach', '陳教練'), rosterRow('m1', '張成員'), rosterRow('m2', '李成員')];
+const ROSTER = [rosterRow('manager', '王主席'), rosterRow('leader', '林經理'), rosterRow('coach', '陳教練'), rosterRow('m1', '張成員'), rosterRow('m2', '李成員')];
 
 function Legacy({ children }: { children: ComponentChildren }): JSX.Element {
   return (

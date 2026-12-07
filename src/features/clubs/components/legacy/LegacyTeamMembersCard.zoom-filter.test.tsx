@@ -42,8 +42,8 @@ function row(uid: string, name: string, roles: string[] = []): TeamRosterRow {
 }
 
 const roster = [
-  row('mgr', '林經理', ['clubs.role.captain']),
-  row('lead', '張領隊', ['clubs.role.leader']),
+  row('mgr', '林主席', ['clubs.role.captain']),
+  row('lead', '張經理', ['clubs.role.leader']),
   row('coach', '陳教練', ['clubs.role.coach']),
   row('u1', '王小明'), row('u2', '李大華')];
 const groups = [
@@ -103,7 +103,7 @@ describe('成員卡放大', () => {
   it('點卡片開放大卡：完整備註、全部小組、背號與位置', async () => {
     const { container } = renderCard();
     await waitFor(() => expect(card(container, 'lead').querySelector('.td-mc-grp-item')).not.toBeNull());
-    const open = within(card(container, 'lead')).getByRole('button', { name: '查看 張領隊 的成員卡' });
+    const open = within(card(container, 'lead')).getByRole('button', { name: '查看 張經理 的成員卡' });
     fireEvent.click(open);
     const panel = await waitFor(() => {
       const el = document.body.querySelector<HTMLElement>('.mz-card');
@@ -117,7 +117,7 @@ describe('成員卡放大', () => {
     // 放大卡底色與成員卡同一身分色。
     const tone = Array.from(card(container, 'lead').classList).find((c) => c.startsWith('tone-'));
     expect(tone && panel.classList.contains(tone)).toBe(true);
-    expect(document.body.querySelector('.ui-modal__title')?.textContent).toBe('張領隊');
+    expect(document.body.querySelector('.ui-modal__title')?.textContent).toBe('張經理');
     // 第六輪：置中彈窗（樣式掛在 mz-modal，不是底部面板）。
     expect(document.body.querySelector('dialog.ui-modal.mz-modal.ui-modal--modal')).not.toBeNull();
   });
@@ -135,7 +135,7 @@ describe('成員卡放大', () => {
     try {
       const { container } = renderCard();
       await waitFor(() => expect(card(container, 'lead').querySelectorAll('.td-mc-grp-item').length).toBe(2));
-      fireEvent.click(within(card(container, 'lead')).getByRole('button', { name: '查看 張領隊 的成員卡' }));
+      fireEvent.click(within(card(container, 'lead')).getByRole('button', { name: '查看 張經理 的成員卡' }));
       const panel = await waitFor(() => {
         const el = document.body.querySelector<HTMLElement>('.mz-card');
         if (!el) throw new Error('no zoom');

@@ -101,7 +101,7 @@ async function commitRoleChange(
     try {
       requireSameRoleActor(actor.uid);
       const cap = initial.action.kind === 'capability';
-      const label = initial.role === 'captain' ? '領隊 / 經理' : BASE_ROLES[initial.role]?.label ?? initial.role;
+      const label = initial.role === 'captain' ? '主席' : BASE_ROLES[initial.role]?.label ?? initial.role;
       const names = (codes: string[]): string => codes.map(code => permissionName(code, data.permissions)).join('、') || '無';
       const action = initial.action.kind === 'save-defaults' ? '儲存成預設'
         : initial.action.kind === 'restore-defaults' ? '復原預設' : cap ? '活動能力' : '權限開關';

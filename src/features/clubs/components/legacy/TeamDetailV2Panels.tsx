@@ -262,7 +262,7 @@ export function TeamDetailV2Panels({
             </div>
             <div class="td-v2-info-staff-grid">
               <div class="td-v2-staff-row">
-                <span class="td-v2-staff-label">經理</span>
+                <span class="td-v2-staff-label">主席</span>
                 <div class="td-v2-person-tags">
                   {captainUids.length > 0 ? (
                     captainUids.map((uid) => (
@@ -280,7 +280,7 @@ export function TeamDetailV2Panels({
                 </div>
               </div>
               <div class="td-v2-staff-row">
-                <span class="td-v2-staff-label">領隊</span>
+                <span class="td-v2-staff-label">經理</span>
                 <div class="td-v2-person-tags">
                   {leaderUids.length > 0 ? (
                     leaderUids.map((uid, idx) => (

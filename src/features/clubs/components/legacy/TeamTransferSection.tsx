@@ -1,5 +1,5 @@
 /**
- * T-090h：俱樂部設定彈窗內「轉移經理」區塊（刪除鈕上方）。
+ * T-090h：俱樂部設定彈窗內「轉移主席」區塊（刪除鈕上方）。
  *
  * - 是否顯示由父層決定（自建俱樂部＋擁有者本人，同刪除鈕判斷）；本元件只負責選人、兩步確認與呼叫 Callable。
  * - requestId：開確認視窗時若沒有同一目標的 requestId 才產生；失敗重送沿用，成功、換人或伺服器回
@@ -26,7 +26,7 @@ import type { TeamDoc } from '../../data/types';
 
 export interface TeamTransferSectionProps {
   team: TeamDoc;
-  /** 目前登入者（舊經理）UID；成功後從列表快取的領隊／教練名單移除。 */
+  /** 目前登入者（舊主席）UID；成功後從列表快取的經理／教練名單移除。 */
   viewerUid?: string | null;
   /** null＝成員名單載入中。 */
   candidates: readonly TransferCandidate[] | null;

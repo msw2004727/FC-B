@@ -60,7 +60,7 @@ const TEAM: TeamDoc = {
 };
 
 const ROSTER = [
-  row('manager', '王經理'),
+  row('manager', '王主席'),
   row('me', '林本人', { uid: 'me', _docId: 'me-doc' }),
   row('other', '陳隊友'),
   row('third', '張隊友'),

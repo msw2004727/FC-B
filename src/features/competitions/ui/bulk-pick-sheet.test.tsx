@@ -18,7 +18,7 @@ function member(uid: string, nm: string, role: BulkMember['role'], joinedAtMs: n
 const FIXTURES: BulkMember[] = [
   member('u1', '小明', 'member', 3000),
   member('u2', '阿明', 'coach', 1000),
-  member('u3', '隊長', 'staff', 2000),
+  member('u3', '幹部', 'staff', 2000),
 ];
 
 afterEach(() => { cleanup(); });
@@ -54,14 +54,14 @@ describe('BulkPickSheet', () => {
     expect(screen.queryByRole('button', { name: 'bulkSelectAll' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'bulkDeselectAll' })).toBeNull();
     pick(filter!, 'staff');
-    await waitFor(() => expect(names()).toEqual(['隊長']));
+    await waitFor(() => expect(names()).toEqual(['幹部']));
   });
 
   it('排序改變列表順序（暱稱 vs 加入時間）', async () => {
     render(<BulkPickSheet ct={ct} members={FIXTURES} inRoster={new Set()} initialPicked={[]} onSubmit={() => undefined} onClose={() => undefined} />);
-    expect(names()).toEqual(['小明', '阿明', '隊長']);
+    expect(names()).toEqual(['小明', '阿明', '幹部']);
     pick(selects()[1]!, 'joinedAt');
-    await waitFor(() => expect(names()).toEqual(['阿明', '隊長', '小明']));
+    await waitFor(() => expect(names()).toEqual(['阿明', '幹部', '小明']));
   });
 
   it('全選列：N＝可勾選人數（已在名單不算）；部分勾＝半勾；點一下全勾、再點全不勾；已勾 N 人在同一列', () => {

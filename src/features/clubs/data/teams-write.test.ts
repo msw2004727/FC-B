@@ -78,10 +78,10 @@ const note = { notes: '測試備註', updatedAt: iso };
 function roles(): MemberRoleUpdates {
   return {
     leaderUids: ['U-test-1'],
-    leaders: ['測試領隊'],
-    leaderNames: ['測試領隊'],
+    leaders: ['測試經理'],
+    leaderNames: ['測試經理'],
     leaderUid: 'U-test-1',
-    leader: '測試領隊',
+    leader: '測試經理',
     coachUids: ['U-test-1'],
     coaches: ['測試教練'],
     coachNames: ['測試教練'],
@@ -438,10 +438,10 @@ describe('儲存職務', () => {
     await saveTeamRoleUpdates(team, roles());
     expectSuccess([ref, {
       leaderUids: ['U-test-1'],
-      leaders: ['測試領隊'],
-      leaderNames: ['測試領隊'],
+      leaders: ['測試經理'],
+      leaderNames: ['測試經理'],
       leaderUid: 'U-test-1',
-      leader: '測試領隊',
+      leader: '測試經理',
       coachUids: ['U-test-1'],
       coaches: ['測試教練'],
       coachNames: ['測試教練'],
@@ -449,7 +449,7 @@ describe('儲存職務', () => {
     }]);
   });
 
-  it('保留空陣列、空名稱與 null 領隊 UID', async () => {
+  it('保留空陣列、空名稱與 null 經理 UID', async () => {
     const updates: MemberRoleUpdates = {
       leaderUids: [],
       leaders: [],
@@ -493,9 +493,9 @@ describe('儲存職務', () => {
   });
 
   it.each([
-    { name: '非陣列領隊名單', field: 'leaders', value: '測試領隊' },
-    { name: '非字串領隊 UID', field: 'leaderUid', value: 123 },
-    { name: '非字串領隊名稱', field: 'leader', value: null },
+    { name: '非陣列經理名單', field: 'leaders', value: '測試經理' },
+    { name: '非字串經理 UID', field: 'leaderUid', value: 123 },
+    { name: '非字串經理名稱', field: 'leader', value: null },
   ])('拒絕 $name', async ({ field, value }) => {
     const updates = { ...roles(), [field]: value };
     await expectInvalid(() => saveTeamRoleUpdates(
@@ -525,7 +525,7 @@ describe('交易變更職務', () => {
       leaderUids: [],
       leaders: [],
       leaderNames: [],
-      // ASSUMPTION: 此共用 fixture 表示沒有領隊，並非驗證 null 輸入拋錯。
+      // ASSUMPTION: 此共用 fixture 表示沒有經理，並非驗證 null 輸入拋錯。
       leaderUid: undefined,
       leader: '',
       coachUids: ['U-other'],

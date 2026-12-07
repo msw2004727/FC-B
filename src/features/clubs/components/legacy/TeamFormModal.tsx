@@ -447,7 +447,7 @@ function TeamFormModalBody(props: TeamFormProps & { open: boolean }): JSX.Elemen
 
             <div class="ce-row" id="ct-captain-row" style="position:relative">
               <label for={api.captain.transferVisible ? 'ct-captain-search' : undefined}>
-                俱樂部經理 {requiredMark()}
+                俱樂部主席 {requiredMark()}
               </label>
               <div
                 id="ct-captain-display"
@@ -459,8 +459,8 @@ function TeamFormModalBody(props: TeamFormProps & { open: boolean }): JSX.Elemen
                 <div id="ct-captain-transfer">
                   <div class="ct-captain-transfer-warning">
                     {lt(
-                      '轉移俱樂部經理前請確認：俱樂部經理只能有一位，不是可複選的領隊欄位。儲存後管理權限會轉給新經理，原經理可能失去此俱樂部管理權限。',
-                      '轉移俱樂部經理前請確認：俱樂部經理只能有一位，不是可複選的領隊欄位。儲存後管理權限會轉給新經理，原經理可能失去此俱樂部管理權限。',
+                      '轉移俱樂部主席前請確認：俱樂部主席只能有一位，不是可複選的經理欄位。儲存後管理權限會轉給新主席，原主席可能失去此俱樂部管理權限。',
+                      '轉移俱樂部主席前請確認：俱樂部主席只能有一位，不是可複選的經理欄位。儲存後管理權限會轉給新主席，原主席可能失去此俱樂部管理權限。',
                     )}
                   </div>
                   <div
@@ -468,8 +468,8 @@ function TeamFormModalBody(props: TeamFormProps & { open: boolean }): JSX.Elemen
                     style="font-size:.75rem;color:var(--text-muted);margin-bottom:.3rem"
                   >
                     {lt(
-                      '如需轉移，請搜尋新任俱樂部經理（暱稱或 UID）並點選；未選擇新用戶則維持目前經理。',
-                      '如需轉移，請搜尋新任俱樂部經理（暱稱或 UID）並點選；未選擇新用戶則維持目前經理。',
+                      '如需轉移，請搜尋新任俱樂部主席（暱稱或 UID）並點選；未選擇新用戶則維持目前主席。',
+                      '如需轉移，請搜尋新任俱樂部主席（暱稱或 UID）並點選；未選擇新用戶則維持目前主席。',
                     )}
                   </div>
                   <input
@@ -516,11 +516,11 @@ function TeamFormModalBody(props: TeamFormProps & { open: boolean }): JSX.Elemen
               </div>
             </div>
 
-            {/* C-D1：一般用戶建立時後端寫 leaders:[]、經理＝本人，經理列已顯示本人，不再另列「領隊」。 */}
+            {/* C-D1：一般用戶建立時後端寫 leaders:[]、主席＝本人，主席列已顯示本人，不再另列「經理」。 */}
             {api.leaders.allowed === false ? null : (
             <div class="ce-row" id="ct-leader-row" style="position:relative">
               <label for="ct-leader-search">
-                俱樂部領隊 {requiredMark()}
+                俱樂部經理 {requiredMark()}
               </label>
               <StaffTags
                 id="ct-leaders-tags"
@@ -534,8 +534,8 @@ function TeamFormModalBody(props: TeamFormProps & { open: boolean }): JSX.Elemen
                   style="font-size:.75rem;color:var(--text-muted);margin-bottom:.3rem"
                 >
                   {lt(
-                    '搜尋俱樂部領隊：輸入暱稱後點選加入（可複數）',
-                    '搜尋俱樂部領隊：輸入暱稱後點選加入（可複數）',
+                    '搜尋俱樂部經理：輸入暱稱後點選加入（可複數）',
+                    '搜尋俱樂部經理：輸入暱稱後點選加入（可複數）',
                   )}
                 </div>
                 <input

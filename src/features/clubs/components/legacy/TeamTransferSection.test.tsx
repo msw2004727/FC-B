@@ -1,5 +1,5 @@
 /**
- * T-090h：俱樂部設定「轉移經理」區塊。
+ * T-090h：俱樂部設定「轉移主席」區塊。
  * 兩步確認、requestId 重送沿用、錯誤對照、成功後 toast 與父層回呼。測試資料只用假 uid。
  */
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
@@ -45,7 +45,7 @@ function setup(overrides: Partial<TeamTransferSectionProps> = {}) {
 
 function select(): HTMLSelectElement {
   const node = screen.getByRole('combobox', { name: 'clubs.transfer.select' });
-  if (!(node instanceof HTMLSelectElement)) throw new Error('找不到新經理下拉');
+  if (!(node instanceof HTMLSelectElement)) throw new Error('找不到新主席下拉');
   return node;
 }
 
@@ -77,7 +77,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('轉移經理區塊', () => {
+describe('轉移主席區塊', () => {
   it('列出候選人（缺名補通用文案），未選人時按鈕停用', () => {
     setup();
     const options = [...select().options].map((option) => [option.value, option.textContent]);
@@ -129,7 +129,7 @@ describe('轉移經理區塊', () => {
     expect(props.onTransferred).not.toHaveBeenCalled();
   });
 
-  it('把目前登入者 UID 當舊經理傳給資料層（更新快取用）', async () => {
+  it('把目前登入者 UID 當舊主席傳給資料層（更新快取用）', async () => {
     setup({ viewerUid: 'self' });
     choose('m1');
     fireEvent.click(button());

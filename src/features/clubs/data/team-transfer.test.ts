@@ -1,5 +1,5 @@
 /**
- * T-090h：轉移經理資料層（候選人、requestId、Callable 呼叫、錯誤對照）。
+ * T-090h：轉移主席資料層（候選人、requestId、Callable 呼叫、錯誤對照）。
  * 原因碼以 FC functions/team-transfer.js 的 fail(...) 與 catch 區為準。測試資料只用假 uid。
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -96,49 +96,49 @@ describe('buildStaffRemoval／buildTransferCachePatch', () => {
   const staffTeam: TeamDoc = {
     id: 'tm1',
     leaderUids: ['old', 'L2', 'new'],
-    leaders: ['舊經理', '領隊二', '新經理'],
-    leaderNames: ['舊經理', '領隊二', '新經理'],
+    leaders: ['舊主席', '經理二', '新主席'],
+    leaderNames: ['舊主席', '經理二', '新主席'],
     leaderUid: 'old',
-    leader: '舊經理',
+    leader: '舊主席',
     coachUids: ['C1', 'new'],
-    coaches: ['教練一', '新經理'],
+    coaches: ['教練一', '新主席'],
   };
 
   it('只移除該 uid 與對位名字，不在名單時不回欄位', () => {
     expect(buildStaffRemoval(staffTeam, 'old')).toEqual({
       leaderUids: ['L2', 'new'],
-      leaders: ['領隊二', '新經理'],
-      leaderNames: ['領隊二', '新經理'],
+      leaders: ['經理二', '新主席'],
+      leaderNames: ['經理二', '新主席'],
       leaderUid: 'L2',
-      leader: '領隊二',
+      leader: '經理二',
     });
     expect(buildStaffRemoval(staffTeam, 'nobody')).toEqual({});
-    expect(buildStaffRemoval({ coachUids: ['C1', 'new'], coaches: ['教練一', '新經理'] }, 'new')).toEqual({
+    expect(buildStaffRemoval({ coachUids: ['C1', 'new'], coaches: ['教練一', '新主席'] }, 'new')).toEqual({
       coachUids: ['C1'],
       coaches: ['教練一'],
       coachNames: ['教練一'],
     });
   });
 
-  it('舊、新經理都從領隊／教練移除，擁有者三欄與經理名字改為新經理', () => {
-    expect(buildTransferCachePatch(staffTeam, 'old', 'new', '新經理')).toEqual({
+  it('舊、新主席都從經理／教練移除，擁有者三欄與主席名字改為新主席', () => {
+    expect(buildTransferCachePatch(staffTeam, 'old', 'new', '新主席')).toEqual({
       leaderUids: ['L2'],
-      leaders: ['領隊二'],
-      leaderNames: ['領隊二'],
+      leaders: ['經理二'],
+      leaderNames: ['經理二'],
       leaderUid: 'L2',
-      leader: '領隊二',
+      leader: '經理二',
       coachUids: ['C1'],
       coaches: ['教練一'],
       coachNames: ['教練一'],
       captainUid: 'new',
       creatorUid: 'new',
       ownerUid: 'new',
-      captain: '新經理',
-      captainName: '新經理',
+      captain: '新主席',
+      captainName: '新主席',
     });
   });
 
-  it('最後一位領隊被移除時 leaderUid 清空、leader 為空字串', () => {
+  it('最後一位經理被移除時 leaderUid 清空、leader 為空字串', () => {
     expect(buildStaffRemoval({ leaderUids: ['old'], leaders: ['舊'], leaderUid: 'old', leader: '舊' }, 'old'))
       .toEqual({ leaderUids: [], leaders: [], leaderNames: [], leaderUid: undefined, leader: '' });
   });
@@ -160,7 +160,7 @@ describe('requestId 與 teamId', () => {
 });
 
 describe('transferUserTeamViaCallable', () => {
-  it('只送三個欄位，成功後就地更新列表快取（擁有者、經理名字、舊新經理移出領隊）', async () => {
+  it('只送三個欄位，成功後就地更新列表快取（擁有者、主席名字、舊新主席移出經理）', async () => {
     callFn.mockResolvedValue({ ok: true, teamId: 'tm1', newOwnerUid: 'm1', deduplicated: false, notification: null });
     const res = await transferUserTeamViaCallable({
       teamId: 'tm1', newOwnerUid: 'm1', requestId: 'utt_abcdefgh', callerUid: 'self', newOwnerName: '成員甲',

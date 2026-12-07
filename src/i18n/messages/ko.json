@@ -86,7 +86,7 @@
         "pending": "확인 중",
         "user": "일반 회원",
         "coach": "코치",
-        "captain": "주장",
+        "captain": "회장",
         "venue_owner": "시설 소유자",
         "admin": "관리자",
         "super_admin": "최고 관리자"
@@ -111,8 +111,8 @@
       "role": {
         "user": "일반 회원",
         "coach": "코치",
-        "captain": "주장",
-        "team_leader": "팀 대표",
+        "captain": "회장",
+        "team_leader": "매니저",
         "venue_owner": "시설 소유자",
         "admin": "관리자",
         "super_admin": "최고 관리자"

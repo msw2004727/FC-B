@@ -3,7 +3,7 @@ import { COURSES_ENABLED } from '@/features/education/flags';
 import { isTeamDetailSectionVisible } from '../../data/team-detail-model';
 import type { TeamDoc, TeamRosterRow } from '../../data/types';
 
-/** 成員頁籤依角色分段（站長 12-06 第五輪定案）：經理 → 領隊 → 教練 → 成員。 */
+/** 成員頁籤依角色分段（站長 12-06 第五輪定案）：主席 → 經理 → 教練 → 成員。 */
 export type MemberRoleSectionKey = 'manager' | 'leader' | 'coach' | 'member';
 
 export const MEMBER_ROLE_SECTION_ORDER: readonly MemberRoleSectionKey[] = ['manager', 'leader', 'coach', 'member'];
@@ -75,7 +75,7 @@ export function mapRosterRolesToLegacyFilterKeys(
   return result;
 }
 
-/** 一人只進一段：有多個幹部身分時取最高（經理 > 領隊 > 教練）；沒有幹部身分＝一般成員。 */
+/** 一人只進一段：有多個幹部身分時取最高（主席 > 經理 > 教練）；沒有幹部身分＝一般成員。 */
 export function getMemberRoleSectionKey(row: TeamRosterRow): MemberRoleSectionKey {
   const roles = mapRosterRolesToLegacyFilterKeys(row.roles);
   if (roles.has('manager')) return 'manager';

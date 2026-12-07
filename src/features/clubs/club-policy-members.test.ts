@@ -96,7 +96,7 @@ describe('成員權限共同守衛', () => {
       }
     });
 
-    it(`${label}允許球經並拒絕陌生人`, () => {
+    it(`${label}允許主席並拒絕陌生人`, () => {
       expect(policy(makeViewer('U-cap'), makeTeam())).toBe(true);
       expect(policy(makeViewer('U-stranger'), makeTeam())).toBe(false);
     });
@@ -108,7 +108,7 @@ describe('成員管理與備註編輯', () => {
   for (const [label, policy] of [
     ['成員管理', canManageMembers],
   ] as const) {
-    it(`${label}允許球經、領隊與教練`, () => {
+    it(`${label}允許主席、經理與教練`, () => {
       for (const uid of ['U-cap', 'U-lead', 'U-coach']) {
         expect(policy(makeViewer(uid), makeTeam())).toBe(true);
       }
@@ -125,7 +125,7 @@ describe('成員管理與備註編輯', () => {
       }), makeTeam())).toBe(false);
     });
 
-    it(`${label}不退回 legacy 領隊也不以同名辨識身分`, () => {
+    it(`${label}不退回 legacy 經理也不以同名辨識身分`, () => {
       expect(policy(makeViewer('U-legacy'), makeTeam())).toBe(false);
       expect(policy(makeViewer('U-legacy'), makeTeam({
         leaderUids: undefined,
@@ -138,7 +138,7 @@ describe('成員管理與備註編輯', () => {
     });
   }
 
-  it('備註編輯（站長 2026-12-02 放寬）：經理、領隊、教練、建立者、擁有者、舊 leaderUid、全站管理可；一般成員與同名陌生人不可', () => {
+  it('備註編輯（站長 2026-12-02 放寬）：主席、經理、教練、建立者、擁有者、舊 leaderUid、全站管理可；一般成員與同名陌生人不可', () => {
     for (const uid of ['U-cap', 'U-lead', 'U-coach', 'U-creator', 'U-owner', 'U-legacy']) {
       expect(canEditMemberNote(makeViewer(uid), makeTeam())).toBe(true);
     }
@@ -154,7 +154,7 @@ describe('角色與設定編輯權限', () => {
     ['角色調整', canChangeMemberRole],
     ['設定編輯', canEditTeamSettings],
   ] as const) {
-    it(`${label}允許球經、建立者、擁有者及全域管理者`, () => {
+    it(`${label}允許主席、建立者、擁有者及全域管理者`, () => {
       for (const uid of ['U-cap', 'U-creator', 'U-owner']) {
         expect(policy(makeViewer(uid), makeTeam())).toBe(true);
       }
@@ -163,7 +163,7 @@ describe('角色與設定編輯權限', () => {
       }), makeTeam())).toBe(true);
     });
 
-    it(`${label}比成員管理嚴格，領隊與教練不可操作`, () => {
+    it(`${label}比成員管理嚴格，經理與教練不可操作`, () => {
       for (const uid of ['U-lead', 'U-coach']) {
         const viewer = makeViewer(uid);
         expect(canManageMembers(viewer, makeTeam())).toBe(true);
@@ -210,7 +210,7 @@ describe('私人備註檢視', () => {
 });
 
 describe('邀請 QR 權限', () => {
-  it('球經與教練不受成員邀請開關限制', () => {
+  it('主席與教練不受成員邀請開關限制', () => {
     for (const uid of ['U-cap', 'U-coach']) {
       expect(canShowInviteQr(makeViewer(uid), makeTeam({
         allowMemberInvite: false,
@@ -225,7 +225,7 @@ describe('邀請 QR 權限', () => {
     expect(canShowInviteQr(viewer, makeTeam({ allowMemberInvite: false }))).toBe(false);
   });
 
-  it('拒絕非成員、只有領隊身分者及僅全域管理者', () => {
+  it('拒絕非成員、只有經理身分者及僅全域管理者', () => {
     expect(canShowInviteQr(makeViewer('U-other'), makeTeam())).toBe(false);
     expect(canShowInviteQr(makeViewer('U-lead'), makeTeam())).toBe(false);
     expect(canShowInviteQr(makeViewer('U-admin', {
@@ -253,13 +253,13 @@ describe('邀請 QR 權限', () => {
 });
 
 describe('剔除成員純判斷', () => {
-  it('球經、領隊與教練可剔除一般隊員', () => {
+  it('主席、經理與教練可剔除一般隊員', () => {
     for (const uid of ['U-cap', 'U-lead', 'U-coach']) {
       expect(canKickMember(makeViewer(uid), makeTeam(), ' U-mem ')).toBe(true);
     }
   });
 
-  it('不可剔除球經、領隊、教練或自己', () => {
+  it('不可剔除主席、經理、教練或自己', () => {
     for (const targetUid of ['U-cap', 'U-lead', 'U-coach']) {
       expect(canKickMember(makeViewer('U-cap'), makeTeam(), targetUid)).toBe(false);
     }
@@ -287,7 +287,7 @@ describe('剔除成員純判斷', () => {
 });
 
  // 測試同步更新：共用 helper 保留既有角色更新的正規化與回退語意。
-describe('領隊 UID 清單', () => {
+describe('經理 UID 清單', () => {
   it('陣列優先，修剪空白、去空並保序去重', () => {
     expect(getTeamLeaderUidList({
       leaderUids: [' U-other ', '', 'U-lead', 'U-other', ' \t ', ' U-lead '],
@@ -343,19 +343,19 @@ describe('角色升降目標', () => {
       expected: { key: 'coach', level: 1, direction: 'promote' },
     },
     {
-      name: '教練晉升為領隊',
+      name: '教練晉升為經理',
       targetUid: 'U-coach',
       direction: 'promote',
       expected: { key: 'leader', level: 2, direction: 'promote' },
     },
     {
-      name: '領隊不可繼續晉升',
+      name: '經理不可繼續晉升',
       targetUid: 'U-lead',
       direction: 'promote',
       expected: null,
     },
     {
-      name: '領隊降級為教練',
+      name: '經理降級為教練',
       targetUid: 'U-lead',
       direction: 'demote',
       expected: { key: 'coach', level: 1, direction: 'demote' },
@@ -399,7 +399,7 @@ describe('角色升降目標', () => {
     }
   });
 
-  it('球經目標不可升降，即使操作者具有全域管理權限', () => {
+  it('主席目標不可升降，即使操作者具有全域管理權限', () => {
     const viewer = makeViewer('U-admin', { perms: new Set(['team.manage_all']) });
     for (const direction of ['promote', 'demote'] as const) {
       expect(getMemberRoleChangeTarget(viewer, makeTeam(), ' U-cap ', direction))
@@ -415,7 +415,7 @@ describe('角色升降目標', () => {
     }
   });
 
-  it('領隊與教練沒有全域權限時不可調整他人角色', () => {
+  it('經理與教練沒有全域權限時不可調整他人角色', () => {
     for (const uid of ['U-lead', 'U-coach']) {
       expect(getMemberRoleChangeTarget(makeViewer(uid), makeTeam(), 'U-mem', 'promote'))
         .toBeNull();
@@ -452,7 +452,7 @@ describe('角色升降目標', () => {
     )).toBeNull();
   });
 
-  it('同時是領隊與教練時採用較高層級', () => {
+  it('同時是經理與教練時採用較高層級', () => {
     const team = makeTeam({ coachUids: ['U-coach', 'U-lead'] });
     expect(getMemberRoleChangeTarget(makeViewer('U-cap'), team, 'U-lead', 'promote'))
       .toBeNull();
@@ -460,8 +460,8 @@ describe('角色升降目標', () => {
       .toEqual({ key: 'coach', level: 1, direction: 'demote' });
   });
 
-  // 測試同步更新：缺少領隊陣列時採 legacy UID，但仍不採名稱欄位。
-  it('只有 legacy 領隊時不可再晉升，降級目標為教練', () => {
+  // 測試同步更新：缺少經理陣列時採 legacy UID，但仍不採名稱欄位。
+  it('只有 legacy 經理時不可再晉升，降級目標為教練', () => {
     const team: TeamDoc = {
       captainUid: 'U-cap',
       leaderUid: 'U-lead',
@@ -479,7 +479,7 @@ describe('角色升降目標', () => {
   });
 
   // 測試同步更新：陣列存在時，即使為空也不得回退 legacy。
-  it.each([[], ['U-other']])('領隊陣列 %j 優先於 legacy 單值', (...leaderUids) => {
+  it.each([[], ['U-other']])('經理陣列 %j 優先於 legacy 單值', (...leaderUids) => {
     const team = makeTeam({
       leaderUids,
       leaderUid: 'U-lead',
@@ -640,8 +640,8 @@ describe('使用者文件的角色升降資格', () => {
 });
 
 describe('角色更新欄位純計算', () => {
-  // 測試同步更新：legacy 領隊降為教練，既有更新欄位契約不變。
-  it('只有 legacy 領隊時降為教練並清除領隊單值', () => {
+  // 測試同步更新：legacy 經理降為教練，既有更新欄位契約不變。
+  it('只有 legacy 經理時降為教練並清除經理單值', () => {
     expect(buildMemberRoleUpdates({
       leaderUid: 'U-lead',
       leader: 'Leader',
@@ -658,7 +658,7 @@ describe('角色更新欄位純計算', () => {
       coachNames: ['Coach', 'Leader'],
     });
   });
-  it('一般隊員加入教練陣列，保留領隊欄位並同步名稱', () => {
+  it('一般隊員加入教練陣列，保留經理欄位並同步名稱', () => {
     expect(buildMemberRoleUpdates(makeTeam(), ' U-mem ', 'coach', ' Bob '))
       .toEqual({
         leaderUids: ['U-lead'],
@@ -672,7 +672,7 @@ describe('角色更新欄位純計算', () => {
       });
   });
 
-  it('教練晉升為領隊時從教練移除並加入領隊', () => {
+  it('教練晉升為經理時從教練移除並加入經理', () => {
     expect(buildMemberRoleUpdates(makeTeam(), 'U-coach', 'leader', 'Coach'))
       .toEqual({
         leaderUids: ['U-lead', 'U-coach'],
@@ -686,7 +686,7 @@ describe('角色更新欄位純計算', () => {
       });
   });
 
-  it('領隊降為一般隊員時從兩邊移除', () => {
+  it('經理降為一般隊員時從兩邊移除', () => {
     const team = makeTeam({
       coachUids: ['U-coach', 'U-lead'],
       coaches: ['Coach', 'LEADER'],
@@ -704,7 +704,7 @@ describe('角色更新欄位純計算', () => {
       });
   });
 
-  it('領隊改任教練時移除領隊並加入教練', () => {
+  it('經理改任教練時移除經理並加入教練', () => {
     expect(buildMemberRoleUpdates(makeTeam(), 'U-lead', 'coach', 'Leader'))
       .toEqual({
         leaderUids: [],
@@ -718,7 +718,7 @@ describe('角色更新欄位純計算', () => {
       });
   });
 
-  it('空領隊欄位回傳空陣列、空值與空字串，空名稱使用 UID', () => {
+  it('空經理欄位回傳空陣列、空值與空字串，空名稱使用 UID', () => {
     expect(buildMemberRoleUpdates({}, ' U-mem ', 'coach', ' \t '))
       .toEqual({
         leaderUids: [],
@@ -776,7 +776,7 @@ describe('角色更新欄位純計算', () => {
     expect(coachResult?.coaches).toEqual(['Other', 'COACH']);
   });
 
-  it('領隊 UID 非陣列時帶入 legacy 欄位與名稱備援', () => {
+  it('經理 UID 非陣列時帶入 legacy 欄位與名稱備援', () => {
     const result = buildMemberRoleUpdates({
       leaderUids: 'invalid',
       leaderUid: ' U-legacy ',
