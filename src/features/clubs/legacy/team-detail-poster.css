@@ -1,0 +1,196 @@
+/* 俱樂部內頁「主場海報」（站長 2026-12-07 從兩個方向選定 A，取代 team-detail-v2.css 的英雄區、數字列、行動列、頁籤與內容卡外觀）：
+ * 封面放大成海報、俱樂部名壓在封面上；數字三塊玻璃磚與行動列浮在封面下緣；總覽、成員分頁同一套液態玻璃。
+ * 依俱樂部分類（.td-v2-shell[data-cat]）換封面調色、封面下緣形狀、紋理與強調色：
+ *   競技＝深藍＋斜紋＋斜切下緣與紅藍速度線；教學＝深湖水綠＋暖金光＋方格紋＋圓弧下緣；
+ *   休閒＝暖陽橘＋圓點＋波浪下緣；未分類＝石板灰＋圓角下緣。
+ * 玻璃配方照首頁 home/legacy/home-glass.css（上半柔光＋頂緣亮線＋內陰影＋投影）；不用 backdrop-filter、不用 color-mix（LINE WebView／舊 Safari）。
+ * 分類色用「r,g,b」三元組變數配 rgba()，不是新的設計 token，只在本檔內用。
+ * 本檔路徑含 /legacy/，打包時每條規則自動加上 .legacy-ui。 */
+
+/* ── 分類色 ── */
+.td-v2-shell[data-cat] { --tp-c1: #0b1a3a; --tp-c2: #2563eb; --tp-cx: 37,99,235; --tp-cxx: 244,63,94; --tp-ink: #0f172a; --tp-mut: #64748b; }
+.td-v2-shell[data-cat="education"] { --tp-c1: #073b36; --tp-c2: #0d9488; --tp-cx: 13,148,136; --tp-cxx: 224,177,90; }
+.td-v2-shell[data-cat="leisure"] { --tp-c1: #9a3412; --tp-c2: #f97316; --tp-cx: 249,115,22; --tp-cxx: 56,189,248; }
+.td-v2-shell[data-cat="none"] { --tp-c1: #1e293b; --tp-c2: #0d9488; --tp-cx: 71,85,105; --tp-cxx: 13,148,136; }
+[data-theme="dark"] .td-v2-shell[data-cat] { --tp-ink: #e5e7eb; --tp-mut: #94a3b8; }
+[data-theme="dark"] .td-v2-shell[data-cat="competitive"] { --tp-c2: #3b82f6; }
+[data-theme="dark"] .td-v2-shell[data-cat="none"] { --tp-cx: 148,163,184; }
+
+/* ── 頁面底：同首頁淡漸層 ── */
+#page-team-detail.td-v2-active #team-detail-body { background: #e9edf3; }
+[data-theme="dark"] #page-team-detail.td-v2-active #team-detail-body { background: #0d1118; }
+.td-v2-shell[data-cat] { color: var(--tp-ink); background: linear-gradient(180deg, #eef1f6 0%, #e5eaf2 100%); }
+[data-theme="dark"] .td-v2-shell[data-cat] { background: linear-gradient(180deg, #0b0f16 0%, #10151f 100%); }
+
+/* ── 頂部列：浮在封面上，只剩兩顆玻璃圓鈕（名字改在封面上） ── */
+.td-v2-shell[data-cat] .td-v2-topbar { position: absolute; top: 0; right: 0; left: 0; z-index: 5; justify-content: space-between; padding: 12px 14px; border-bottom: 0; background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.td-v2-shell[data-cat] .td-v2-topbar-fill { flex: 1; }
+.td-v2-shell[data-cat] .td-v2-topbar .td-v2-icon-btn { border-radius: 50%; color: #fff;
+  background: linear-gradient(180deg, rgba(255,255,255,.28) 0%, rgba(255,255,255,.06) 50%, rgba(255,255,255,0) 56%), rgba(15,23,42,.34);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.45), inset 0 0 0 1px rgba(255,255,255,.14), 0 6px 16px -8px rgba(0,0,0,.6); }
+.td-v2-shell[data-cat] .td-v2-icon-spacer { width: 40px; height: 40px; }
+
+/* ── 英雄區：封面在底層（往下多伸 82px 墊在數字磚下），內容由下往上排 ── */
+.td-v2-shell[data-cat] .td-v2-hero { position: relative; z-index: 1; display: flex; flex-direction: column; justify-content: flex-end; min-height: 266px; padding: 64px 16px 0; overflow: visible; color: #fff; background: none; }
+.td-v2-shell[data-cat] .td-v2-hero-media { position: absolute; top: 0; right: 0; left: 0; z-index: -1; height: calc(100% + 82px); overflow: hidden; background: linear-gradient(150deg, var(--tp-c2) 0%, var(--tp-c1) 70%); }
+.td-v2-shell[data-cat] .td-v2-hero-cover { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; transform: none; }
+.td-v2-shell[data-cat] .td-v2-hero-shade { position: absolute; top: 0; right: 0; bottom: 0; left: 0; pointer-events: none;
+  background: linear-gradient(180deg, rgba(0,0,0,.26) 0%, rgba(0,0,0,0) 26%), linear-gradient(0deg, #111827 8%, rgba(17,24,39,.55) 50%, rgba(17,24,39,0) 82%); }
+.td-v2-shell[data-cat] .td-v2-hero-motif { position: absolute; top: 0; right: 0; bottom: 0; left: 0; pointer-events: none; }
+
+/* 競技：右側斜紋＋斜切下緣＋紅藍速度線（::before 與封面同框、多 6px，沿斜邊畫一條帶） */
+.td-v2-shell[data-cat="competitive"] .td-v2-hero-media { clip-path: polygon(0 0, 100% 0, 100% calc(100% - 38px), 0 100%); }
+.td-v2-shell[data-cat="competitive"] .td-v2-hero-shade { background: linear-gradient(180deg, rgba(0,0,0,.3) 0%, rgba(0,0,0,0) 26%), linear-gradient(0deg, #0b1a3a 8%, rgba(11,26,58,.6) 50%, rgba(11,26,58,0) 80%), linear-gradient(110deg, rgba(37,99,235,.62) 0%, rgba(37,99,235,0) 58%); }
+.td-v2-shell[data-cat="competitive"] .td-v2-hero-motif { background: repeating-linear-gradient(-62deg, rgba(255,255,255,.08) 0 2px, transparent 2px 14px); -webkit-mask-image: linear-gradient(90deg, transparent 45%, #000 100%); mask-image: linear-gradient(90deg, transparent 45%, #000 100%); }
+.td-v2-shell[data-cat="competitive"] .td-v2-hero::before { content: ''; position: absolute; top: 0; right: 0; left: 0; z-index: -1; height: calc(100% + 88px); pointer-events: none;
+  background: linear-gradient(90deg, rgba(244,63,94,.15), #f43f5e 45%, #3b82f6);
+  clip-path: polygon(0 calc(100% - 6px), 100% calc(100% - 44px), 100% calc(100% - 38px), 0 100%); }
+/* 教學：暖金光＋方格紋＋圓弧下緣 */
+.td-v2-shell[data-cat="education"] .td-v2-hero-media { border-radius: 0 0 50% 50% / 0 0 34px 34px; }
+.td-v2-shell[data-cat="education"] .td-v2-hero-shade { background: linear-gradient(180deg, rgba(0,0,0,.26) 0%, rgba(0,0,0,0) 26%), radial-gradient(120% 70% at 100% 0%, rgba(224,177,90,.45), rgba(224,177,90,0) 55%), linear-gradient(0deg, #073b36 8%, rgba(7,59,54,.6) 50%, rgba(7,59,54,0) 82%); }
+.td-v2-shell[data-cat="education"] .td-v2-hero-motif { background-image: linear-gradient(rgba(255,255,255,.08) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.08) 1px, transparent 1px); background-size: 18px 18px; -webkit-mask-image: linear-gradient(180deg, transparent 20%, #000 70%); mask-image: linear-gradient(180deg, transparent 20%, #000 70%); }
+/* 休閒：暖陽橘＋圓點＋波浪下緣（波浪用頁面底色的圓蓋住封面下緣） */
+.td-v2-shell[data-cat="leisure"] .td-v2-hero-shade { background: linear-gradient(180deg, rgba(0,0,0,.22) 0%, rgba(0,0,0,0) 26%), radial-gradient(90% 60% at 0% 0%, rgba(250,204,21,.38), rgba(250,204,21,0) 60%), linear-gradient(0deg, #9a3412 8%, rgba(194,65,12,.55) 50%, rgba(249,115,22,0) 82%); }
+.td-v2-shell[data-cat="leisure"] .td-v2-hero-motif { background-image: radial-gradient(rgba(255,255,255,.18) 1.6px, transparent 2px); background-size: 16px 16px; -webkit-mask-image: linear-gradient(200deg, #000 0%, transparent 55%); mask-image: linear-gradient(200deg, #000 0%, transparent 55%); }
+.td-v2-shell[data-cat="leisure"] .td-v2-hero-media::after { content: ''; position: absolute; right: 0; bottom: -1px; left: 0; height: 16px; background: radial-gradient(circle at 24px 34px, #e8ecf3 25px, transparent 26px) 0 0 / 48px 16px repeat-x; }
+[data-theme="dark"] .td-v2-shell[data-cat="leisure"] .td-v2-hero-media::after { background-image: radial-gradient(circle at 24px 34px, #0e131c 25px, transparent 26px); }
+/* 未分類：石板灰＋圓角下緣 */
+.td-v2-shell[data-cat="none"] .td-v2-hero-media { border-radius: 0 0 28px 28px; }
+
+/* 更換封面鈕：移到「更多」鈕下方，不跟它疊在一起 */
+.td-v2-shell[data-cat] .td-v2-cover-edit { top: 62px; right: 18px; z-index: 6; }
+
+/* ── 名牌：隊徽＋分類標籤＋名字＋英文名 ── */
+.td-v2-shell[data-cat] .td-v2-hero-inner { min-height: 0; padding: 0; gap: 12px; align-items: flex-end; }
+.td-v2-shell[data-cat] .td-v2-hero-logo { width: 66px; height: 66px; border-radius: 20px; color: var(--tp-c2);
+  background: linear-gradient(180deg, #fff 0%, #fff 46%, #f1f5f9 54%, #e8edf4 100%);
+  box-shadow: inset 0 1px 0 #fff, inset 0 -6px 10px -6px rgba(var(--tp-cx),.4), 0 12px 24px -10px rgba(0,0,0,.6), 0 0 0 3px rgba(255,255,255,.22); }
+.td-v2-shell[data-cat] .td-v2-hero-logo span { font-size: 30px; line-height: 1; background: linear-gradient(160deg, var(--tp-c2), var(--tp-c1)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.td-v2-shell[data-cat] .td-v2-hero-text { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; padding-right: 0; }
+.td-v2-shell[data-cat] .td-v2-kicker { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 10px 0 8px; border-radius: 999px; font-size: 12px; font-weight: 800; letter-spacing: .06em; white-space: nowrap; color: #fff;
+  background: linear-gradient(180deg, rgba(255,255,255,.3) 0%, rgba(255,255,255,.08) 50%, rgba(255,255,255,0) 56%), rgba(15,23,42,.4); box-shadow: inset 0 1px 0 rgba(255,255,255,.45), inset 0 0 0 1px rgba(255,255,255,.18); }
+.td-v2-shell[data-cat] .td-v2-kicker svg { width: 14px; height: 14px; stroke-width: 2.2; }
+.td-v2-shell[data-cat] .td-v2-kicker i { font-style: normal; }
+.td-v2-shell[data-cat="competitive"] .td-v2-kicker { border-radius: 6px; transform: skewX(-12deg); background: linear-gradient(180deg, rgba(255,255,255,.3) 0%, rgba(255,255,255,0) 56%), #e11d48; }
+.td-v2-shell[data-cat="education"] .td-v2-kicker { color: #3b2506; background: linear-gradient(180deg, rgba(255,255,255,.6) 0%, rgba(255,255,255,.1) 50%, rgba(255,255,255,0) 56%), #e0b15a; }
+.td-v2-shell[data-cat="leisure"] .td-v2-kicker { color: #7c2d12; background: linear-gradient(180deg, rgba(255,255,255,.7) 0%, rgba(255,255,255,.2) 50%, rgba(255,255,255,0) 56%), #fde68a; }
+.td-v2-shell[data-cat] .td-v2-title { max-width: 100%; margin: 0; font-size: 29px; line-height: 1.12; font-weight: 900; letter-spacing: -.01em; white-space: normal; text-shadow: 0 2px 16px rgba(0,0,0,.35); overflow: hidden; text-overflow: clip; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-word; }
+.td-v2-shell[data-cat] .td-v2-subtitle { max-width: 100%; font-size: 12.5px; font-weight: 700; letter-spacing: .02em; color: rgba(255,255,255,.82); }
+.td-v2-shell[data-cat] .td-v2-hero-meta { margin-top: 12px; gap: 6px; }
+.td-v2-shell[data-cat] .td-v2-hero-chip { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 10px; font-size: 12px; font-weight: 700; white-space: nowrap;
+  background: linear-gradient(180deg, rgba(255,255,255,.24) 0%, rgba(255,255,255,.06) 50%, rgba(255,255,255,0) 56%), rgba(255,255,255,.12); box-shadow: inset 0 1px 0 rgba(255,255,255,.35), inset 0 0 0 1px rgba(255,255,255,.14); }
+.td-v2-shell[data-cat] .td-v2-hero-chip svg { width: 13px; height: 13px; stroke-width: 2.2; }
+.td-v2-shell[data-cat] .td-v2-recruit-chip i { width: 7px; height: 7px; border-radius: 50%; background: #cbd5e1; }
+.td-v2-shell[data-cat] .td-v2-recruit-chip.is-open i { background: #fde68a; box-shadow: 0 0 0 3px rgba(253,230,138,.3); }
+.td-v2-shell[data-cat] .td-v2-hero-status { display: none; }
+
+/* ── 共用玻璃（同首頁下一場活動卡），淡光暈帶分類色 ── */
+.td-v2-shell[data-cat] .td-v2-stat,
+.td-v2-shell[data-cat] .td-v2-cta-bar,
+.td-v2-shell[data-cat] .td-v2-tab-list,
+.td-v2-shell[data-cat] .td-v2-card,
+.td-v2-shell[data-cat] .td-member-management-panel {
+  border: 1px solid rgba(206,214,226,.9); border-top-color: #fff; border-bottom-color: rgba(190,200,214,.9);
+  background: linear-gradient(180deg, rgba(255,255,255,.95) 0, rgba(255,255,255,.3) 34px, rgba(255,255,255,0) 40px), radial-gradient(circle at 96% 0%, rgba(var(--tp-cx),.12), rgba(var(--tp-cx),0) 36%), linear-gradient(180deg, #fdfefe 0%, #edf1f6 100%);
+  box-shadow: inset 0 1px 0 #fff, inset 0 -6px 12px -6px rgba(var(--tp-cx),.18), 0 10px 22px -14px rgba(var(--tp-cx),.55); }
+[data-theme="dark"] .td-v2-shell[data-cat] .td-v2-stat,
+[data-theme="dark"] .td-v2-shell[data-cat] .td-v2-cta-bar,
+[data-theme="dark"] .td-v2-shell[data-cat] .td-v2-tab-list,
+[data-theme="dark"] .td-v2-shell[data-cat] .td-v2-card,
+[data-theme="dark"] .td-v2-shell[data-cat] .td-member-management-panel {
+  border-color: rgba(255,255,255,.06); border-top-color: rgba(255,255,255,.18); border-bottom-color: rgba(0,0,0,.45);
+  background: linear-gradient(180deg, rgba(255,255,255,.11) 0, rgba(255,255,255,.03) 34px, rgba(255,255,255,0) 40px), radial-gradient(circle at 96% 0%, rgba(var(--tp-cx),.2), rgba(var(--tp-cx),0) 38%), linear-gradient(180deg, #262e40 0%, #171c27 100%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.12), inset 0 -6px 12px -6px rgba(var(--tp-cx),.3), 0 10px 22px -12px rgba(0,0,0,.8); }
+
+/* ── 數字：玻璃磚（數字一行，圖示＋名稱一行；有附註的勝率格不放圖示） ── */
+.td-v2-shell[data-cat] .td-v2-stats { position: relative; z-index: 2; gap: 8px; margin: 16px 16px 0; overflow: visible; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.td-v2-shell[data-cat] .td-v2-stat { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 5px; row-gap: 7px; min-width: 0; padding: 13px 12px 12px; border-radius: 18px; color: inherit; text-align: left; }
+.td-v2-shell[data-cat] .td-v2-stat + .td-v2-stat::before { display: none; }
+.td-v2-shell[data-cat] .td-v2-stat-num { grid-row: 1; grid-column: 1 / -1; font-size: 24px; line-height: 1; font-weight: 900; font-variant-numeric: tabular-nums; letter-spacing: -.02em; color: var(--tp-ink); }
+.td-v2-shell[data-cat] .td-v2-stat-ico { grid-row: 2; width: 20px; height: 20px; border-radius: 7px; display: grid; place-items: center; color: var(--tp-c2);
+  background: linear-gradient(180deg, rgba(255,255,255,.85) 0%, rgba(255,255,255,0) 60%), rgba(var(--tp-cx),.13); box-shadow: inset 0 0 0 1px rgba(var(--tp-cx),.22), inset 0 -3px 5px -3px rgba(var(--tp-cx),.3); }
+.td-v2-shell[data-cat] .td-v2-stat-ico svg { width: 13px; height: 13px; stroke-width: 2.4; }
+[data-theme="dark"] .td-v2-shell[data-cat] .td-v2-stat-ico { color: #fff; background: linear-gradient(180deg, rgba(255,255,255,.2) 0%, rgba(255,255,255,0) 60%), rgba(var(--tp-cx),.35); }
+.td-v2-shell[data-cat] .td-v2-stat.has-sub .td-v2-stat-ico { display: none; }
+.td-v2-shell[data-cat] .td-v2-stat .td-v2-stat-label,
+[data-theme="dark"] .td-v2-shell[data-cat] .td-v2-stat.is-link .td-v2-stat-label { grid-row: 2; margin: 0; font-size: 12px; line-height: 1.2; font-weight: 700; color: var(--tp-mut); white-space: nowrap; }
+.td-v2-shell[data-cat] .td-v2-stat .td-v2-stat-label span { display: inline; margin-left: 4px; font-size: 12px; color: var(--tp-c2); }
+[data-theme="dark"] .td-v2-shell[data-cat] .td-v2-stat .td-v2-stat-label span { color: #93c5fd; }
+
+/* ── 行動列 ── */
+.td-v2-shell[data-cat] .td-v2-cta-bar { margin: 10px 16px 0; padding: 8px; gap: 8px; border-radius: 22px; }
+.td-v2-shell[data-cat] .td-v2-cta-primary { min-height: 46px; border: 0; border-radius: 15px; color: #fff; font-size: 15px; white-space: nowrap;
+  background: linear-gradient(180deg, rgba(255,255,255,.34) 0%, rgba(255,255,255,.08) 46%, rgba(255,255,255,0) 54%), linear-gradient(135deg, var(--tp-c2) 0%, var(--tp-c1) 100%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.5), inset 0 -4px 8px -4px rgba(15,23,42,.3), 0 10px 22px -10px rgba(var(--tp-cx),.8); }
+.td-v2-shell[data-cat] .td-v2-cta-primary.joined { border: 0; color: #047857;
+  background: linear-gradient(180deg, rgba(255,255,255,.9) 0%, rgba(255,255,255,.3) 46%, rgba(255,255,255,0) 54%), #ecfdf5;
+  box-shadow: inset 0 0 0 1px #a7f3d0, inset 0 2px 0 -1px #fff, 0 4px 10px -6px rgba(4,120,87,.4); }
+.td-v2-shell[data-cat] .td-v2-cta-primary.pending { border: 0; color: #92400e;
+  background: linear-gradient(180deg, rgba(255,255,255,.8) 0%, rgba(255,255,255,.25) 46%, rgba(255,255,255,0) 54%), #fef3c7;
+  box-shadow: inset 0 0 0 1px #fde68a, inset 0 2px 0 -1px #fff, 0 4px 10px -6px rgba(146,64,14,.4); }
+[data-theme="dark"] .td-v2-shell[data-cat] .td-v2-cta-primary.joined { color: #6ee7b7; background: linear-gradient(180deg, rgba(255,255,255,.1) 0%, rgba(255,255,255,0) 54%), rgba(16,185,129,.16); box-shadow: inset 0 0 0 1px rgba(110,231,183,.3); }
+[data-theme="dark"] .td-v2-shell[data-cat] .td-v2-cta-primary.pending { color: #fcd34d; background: linear-gradient(180deg, rgba(255,255,255,.1) 0%, rgba(255,255,255,0) 54%), rgba(245,158,11,.16); box-shadow: inset 0 0 0 1px rgba(252,211,77,.3); }
+.td-v2-shell[data-cat] .td-v2-cta-icon { height: 46px; border: 0; border-radius: 15px; color: #334155;
+  background: linear-gradient(180deg, rgba(255,255,255,.95) 0%, rgba(255,255,255,.3) 46%, rgba(255,255,255,0) 54%), linear-gradient(180deg, #fdfefe 0%, #edf1f6 100%);
+  box-shadow: inset 0 0 0 1px rgba(190,200,214,.85), inset 0 2px 0 -1px #fff, 0 4px 10px -6px rgba(15,23,42,.35); }
+.td-v2-shell[data-cat] .td-v2-cta-icon.danger { color: #dc2626; box-shadow: inset 0 0 0 1px #fecaca, inset 0 2px 0 -1px #fff, 0 4px 10px -6px rgba(220,38,38,.35); }
+[data-theme="dark"] .td-v2-shell[data-cat] .td-v2-cta-icon { color: #e5e7eb; background: linear-gradient(180deg, rgba(255,255,255,.11) 0%, rgba(255,255,255,.03) 46%, rgba(255,255,255,0) 54%), linear-gradient(180deg, #2b3447 0%, #1b2130 100%); box-shadow: inset 0 0 0 1px rgba(255,255,255,.09), inset 0 2px 0 -1px rgba(255,255,255,.16), 0 4px 10px -6px rgba(0,0,0,.8); }
+[data-theme="dark"] .td-v2-shell[data-cat] .td-v2-cta-icon.danger { color: #f87171; }
+
+/* ── 頁籤 ── */
+.td-v2-shell[data-cat] .td-v2-tab-rail { padding: 14px 16px 0; background: transparent; }
+.td-v2-shell[data-cat] .td-v2-tab-list { padding: 4px; border-radius: 16px; }
+.td-v2-shell[data-cat] .td-v2-tab-list button { min-width: 56px; min-height: 38px; border-radius: 12px; font-size: 14px; }
+.td-v2-shell[data-cat] .td-v2-tab-list button.active:not(.td-course-tab-live) { color: #fff;
+  background: linear-gradient(180deg, rgba(255,255,255,.3) 0%, rgba(255,255,255,.06) 46%, rgba(255,255,255,0) 54%), linear-gradient(135deg, var(--tp-c2), var(--tp-c1));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.45), 0 6px 14px -8px rgba(var(--tp-cx),.9); }
+
+/* ── 內容卡 ── */
+.td-v2-shell[data-cat] .td-v2-content { padding: 14px 16px calc(96px + env(safe-area-inset-bottom)); gap: 12px; }
+.td-v2-shell[data-cat] .td-v2-panel { gap: 12px; }
+.td-v2-shell[data-cat] .td-v2-card { padding: 16px; border-radius: 20px; }
+.td-v2-shell[data-cat] .td-v2-section-head h3 { display: flex; align-items: center; gap: 8px; font-size: 16px; color: var(--tp-ink); }
+.td-v2-shell[data-cat] .td-v2-section-head h3::before { content: ''; flex: 0 0 auto; width: 4px; height: 16px; border-radius: 4px; background: linear-gradient(180deg, var(--tp-c2), rgb(var(--tp-cxx))); }
+.td-v2-shell[data-cat] .td-v2-section-head button { color: var(--tp-c2); }
+[data-theme="dark"] .td-v2-shell[data-cat] .td-v2-section-head button { color: rgb(var(--tp-cxx)); }
+.td-v2-shell[data-cat] .td-v2-bio { font-size: 14px; color: #334155; }
+[data-theme="dark"] .td-v2-shell[data-cat] .td-v2-bio { color: #cbd5e1; }
+.td-v2-shell[data-cat] .td-v2-staff-row,
+.td-v2-shell[data-cat] .td-v2-contact-card,
+.td-v2-shell[data-cat] .td-v2-event-card,
+.td-v2-shell[data-cat] .td-v2-empty,
+.td-v2-shell[data-cat] .td-v2-empty-card {
+  border: 0; border-radius: 14px; background: linear-gradient(180deg, rgba(255,255,255,.9) 0%, rgba(255,255,255,.45) 100%); box-shadow: inset 0 0 0 1px rgba(190,200,214,.7), inset 0 1px 0 #fff; }
+[data-theme="dark"] .td-v2-shell[data-cat] .td-v2-staff-row,
+[data-theme="dark"] .td-v2-shell[data-cat] .td-v2-contact-card,
+[data-theme="dark"] .td-v2-shell[data-cat] .td-v2-event-card,
+[data-theme="dark"] .td-v2-shell[data-cat] .td-v2-empty,
+[data-theme="dark"] .td-v2-shell[data-cat] .td-v2-empty-card {
+  background: linear-gradient(180deg, rgba(255,255,255,.08) 0%, rgba(255,255,255,.03) 100%); box-shadow: inset 0 0 0 1px rgba(255,255,255,.08), inset 0 1px 0 rgba(255,255,255,.1); }
+.td-v2-shell[data-cat] .td-v2-event-cover.empty,
+.td-v2-shell[data-cat] .td-v2-event-date { background: linear-gradient(180deg, rgba(255,255,255,.85) 0%, rgba(255,255,255,0) 70%), rgba(var(--tp-cx),.12); box-shadow: inset 0 0 0 1px rgba(var(--tp-cx),.2); }
+.td-v2-shell[data-cat] .td-v2-event-cover.empty em,
+.td-v2-shell[data-cat] .td-v2-event-cover.empty strong,
+.td-v2-shell[data-cat] .td-v2-event-date em,
+.td-v2-shell[data-cat] .td-v2-event-date strong { color: var(--tp-c2); }
+[data-theme="dark"] .td-v2-shell[data-cat] .td-v2-event-cover.empty,
+[data-theme="dark"] .td-v2-shell[data-cat] .td-v2-event-date { background: linear-gradient(180deg, rgba(255,255,255,.14) 0%, rgba(255,255,255,0) 70%), rgba(var(--tp-cx),.28); }
+[data-theme="dark"] .td-v2-shell[data-cat] .td-v2-event-cover.empty em,
+[data-theme="dark"] .td-v2-shell[data-cat] .td-v2-event-cover.empty strong,
+[data-theme="dark"] .td-v2-shell[data-cat] .td-v2-event-date em,
+[data-theme="dark"] .td-v2-shell[data-cat] .td-v2-event-date strong { color: #fff; }
+
+/* ── 成員分頁：同一套玻璃；自己的卡外框改用分類色 ── */
+.td-v2-shell[data-cat] .td-member-management-panel { border-radius: 20px; }
+.td-v2-shell[data-cat] .td-mc-card { border-color: rgba(206,214,226,.9); border-top-color: #fff;
+  background: linear-gradient(180deg, rgba(255,255,255,.9) 0, rgba(255,255,255,.25) 30px, rgba(255,255,255,0) 36px), var(--td-mc-bg);
+  box-shadow: inset 0 1px 0 #fff, inset 0 -5px 10px -6px rgba(15,23,42,.12), 0 6px 14px -10px rgba(15,23,42,.35); }
+[data-theme="dark"] .td-v2-shell[data-cat] .td-mc-card { border-color: rgba(255,255,255,.06); border-top-color: rgba(255,255,255,.16);
+  background: linear-gradient(180deg, rgba(255,255,255,.09) 0, rgba(255,255,255,.02) 30px, rgba(255,255,255,0) 36px), var(--td-mc-bg);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.1), 0 6px 14px -10px rgba(0,0,0,.8); }
+.td-v2-shell[data-cat] .td-mc-card.is-self { border-color: transparent;
+  background: linear-gradient(180deg, rgba(255,255,255,.9) 0, rgba(255,255,255,.25) 30px, rgba(255,255,255,0) 36px) padding-box, linear-gradient(var(--td-mc-bg), var(--td-mc-bg)) padding-box, linear-gradient(135deg, var(--tp-c2), rgb(var(--tp-cxx))) border-box;
+  box-shadow: 0 0 0 3px rgba(var(--tp-cx),.14), 0 8px 18px -8px rgba(var(--tp-cx),.55); }
+[data-theme="dark"] .td-v2-shell[data-cat] .td-mc-card.is-self {
+  background: linear-gradient(180deg, rgba(255,255,255,.09) 0, rgba(255,255,255,0) 36px) padding-box, linear-gradient(var(--td-mc-bg), var(--td-mc-bg)) padding-box, linear-gradient(135deg, var(--tp-c2), rgb(var(--tp-cxx))) border-box; }
+.td-v2-shell[data-cat] .td-mc-h { font-size: 13px; color: var(--tp-ink); }

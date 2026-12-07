@@ -722,6 +722,34 @@ describe('TeamDetailPage (Legacy V2)', () => {
     expect(leaderTag.getAttribute('data-uid')).toBe('leader1');
   });
 
+  // 主場海報（2026-12-07）：外殼帶分類（決定封面調色與形狀）；分類＋運動項目併成一個標籤；教學俱樂部的招生狀態改成英雄區小標籤；數字格帶圖示。
+  it('poster header follows the club category', async () => {
+    const one = render(<TeamDetailPage />);
+    await screen.findByText('測試俱樂部');
+    expect(one.container.querySelector('.td-v2-shell')?.getAttribute('data-cat')).toBe('competitive');
+    expect(one.container.querySelector('.td-v2-kicker')?.textContent).toBe('競技·足球');
+    expect(one.container.querySelector('.td-v2-recruit-chip')).toBeNull();
+    expect(one.container.querySelectorAll('.td-v2-stats .td-v2-stat .td-v2-stat-ico')).toHaveLength(3);
+    one.unmount();
+
+    vi.mocked(loadTeam).mockResolvedValue({ ...team, type: 'education', teachingEnabled: true, eduSettings: { acceptingStudents: false } });
+    const edu = render(<TeamDetailPage />);
+    await screen.findByText('測試俱樂部');
+    expect(edu.container.querySelector('.td-v2-shell')?.getAttribute('data-cat')).toBe('education');
+    expect(edu.container.querySelector('.td-v2-kicker')?.textContent).toBe('教學·足球');
+    const chip = edu.container.querySelector('.td-v2-recruit-chip');
+    expect(chip?.textContent).toBe('暫停招生');
+    expect(chip?.classList.contains('is-open')).toBe(false);
+    edu.unmount();
+
+    vi.mocked(loadTeam).mockResolvedValue({ ...team, type: 'leisure' });
+    const leisure = render(<TeamDetailPage />);
+    await screen.findByText('測試俱樂部');
+    expect(leisure.container.querySelector('.td-v2-shell')?.getAttribute('data-cat')).toBe('leisure');
+    expect(leisure.container.querySelector('.td-v2-kicker')?.textContent).toBe('休閒·足球');
+    leisure.unmount();
+  });
+
   // C1（P-08）：俱樂部資訊補上教練與社群連結（A 有輸出、B 漏掉），兩者都可多筆換行。
   it('shows coaches and social links in the club info card', async () => {
     vi.mocked(loadTeam).mockResolvedValue({

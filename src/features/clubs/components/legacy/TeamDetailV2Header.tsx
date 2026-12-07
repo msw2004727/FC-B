@@ -8,10 +8,12 @@ import type { ClubViewer, TeamDoc, TeamPrimaryAction } from '../../data/types';
 import { canShowInviteQr } from '../../club-policy';
 import { isUserCapabilityTeam } from '../../data/team-source';
 import {
+  getTeamCategoryMeta,
   getTeamCoverImageUrl,
   getTeamRank,
   isTeamTeachingTagged,
 } from '../../data/team-list-model';
+import type { TeamCategoryKey } from '../../data/types';
 
 export type V2TabKey = 'overview' | 'courses' | 'events' | 'members' | 'record' | 'feed';
 
@@ -40,14 +42,6 @@ export function getSportLabel(team: TeamDoc | null | undefined): string {
   return SPORTS.find((s) => s.sportTag === key)?.label ?? key;
 }
 
-export function getRecruitText(team: TeamDoc | null | undefined, courseCount = 0): string {
-  // C1（R-UI-026）：一般俱樂部不放招募說明句。
-  if (!isTeamTeachingTagged(team)) return '';
-  const accepting = team?.eduSettings?.acceptingStudents !== false;
-  if (!accepting) return '目前暫停招收新學員';
-  return courseCount > 0 ? `正在招收新學員 · ${courseCount} 個課程接受報名` : '正在招收新學員';
-}
-
 /**
  * A `_getTeamDetailAvatarUrl`：先讀 avatarUrl／logoUrl／logo／avatar，
  * 沒有就退回封面圖（`_getTeamCoverImageUrl(t,'cover')`，B 的 `getTeamCoverImageUrl` 已含 image 退回）。
@@ -70,8 +64,58 @@ export function canInviteToTeam(
   return canShowInviteQr(viewer, team);
 }
 
-function SvgIcon({ name }: { name: 'back' | 'more' | 'camera' | 'join' | 'check' | 'link' | 'contact' | 'qr' | 'leave' }): JSX.Element {
+type IconName = 'back' | 'more' | 'camera' | 'join' | 'check' | 'link' | 'contact' | 'qr' | 'leave' | 'pin' | 'people' | 'calendar' | 'trophy' | 'book' | 'leaf' | 'spark';
+
+function SvgIcon({ name }: { name: IconName }): JSX.Element {
   switch (name) {
+    case 'pin':
+      return (
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z" />
+          <circle cx="12" cy="9.5" r="2.5" />
+        </svg>
+      );
+    case 'people':
+      return (
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="9" cy="8" r="3.5" />
+          <path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18.5 20a6.5 6.5 0 0 0-2.5-5.1" />
+        </svg>
+      );
+    case 'calendar':
+      return (
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="3" y="5" width="18" height="16" rx="3" />
+          <path d="M3 10h18M8 3v4M16 3v4" />
+        </svg>
+      );
+    case 'trophy':
+      return (
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M8 4h8v5a4 4 0 0 1-8 0z" />
+          <path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8 21h8M9.5 17h5" />
+        </svg>
+      );
+    case 'book':
+      return (
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z" />
+          <path d="M4 19V5M9 7h6" />
+        </svg>
+      );
+    case 'leaf':
+      return (
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M5 19c0-8 5-14 15-14 0 9-6 14-13 14" />
+          <path d="M5 19c3-4 6-6 10-8" />
+        </svg>
+      );
+    case 'spark':
+      return (
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" />
+        </svg>
+      );
     case 'back':
       return (
         <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -142,6 +186,18 @@ function SvgIcon({ name }: { name: 'back' | 'more' | 'camera' | 'join' | 'check'
   }
 }
 
+/** 站長 12-07 選定「主場海報」：英雄區依俱樂部分類換調色、下緣形狀與紋理；分類標籤的圖示與文字。 */
+const CATEGORY_KICKER: Record<TeamCategoryKey, { label: string; icon: IconName }> = {
+  competitive: { label: '競技', icon: 'trophy' },
+  education: { label: '教學', icon: 'book' },
+  leisure: { label: '休閒', icon: 'leaf' },
+  none: { label: '', icon: 'spark' },
+};
+
+export function getTeamDetailCategory(team: TeamDoc | null | undefined): TeamCategoryKey {
+  return getTeamCategoryMeta(team).key;
+}
+
 export interface TeamDetailV2HeaderProps {
   team: TeamDoc;
   viewer: ClubViewer;
@@ -151,7 +207,6 @@ export interface TeamDetailV2HeaderProps {
   /** 先顯示快取、伺服器資料未到齊（§3.233 ④）：邀請 QR 也一併鎖住（加入、退出由 busy 鎖）。 */
   locked?: boolean;
   memberCount: number;
-  courseCount: number;
   eventCount: number;
   totalGames: number;
   winRate: number;
@@ -186,7 +241,6 @@ export function TeamDetailV2Header({
   busy,
   locked = false,
   memberCount,
-  courseCount,
   eventCount,
   totalGames,
   winRate,
@@ -212,20 +266,18 @@ export function TeamDetailV2Header({
   const idleJoinRing = useActionRingControl();
   const ring = joinRing ?? idleJoinRing;
   const sportLabel = getSportLabel(team);
-  const subtitle = team.nameEn || sportLabel || team.region || '';
   const logoUrl = getTeamDetailAvatarUrl(team);
   const coverUrl = sanitizeHttpImageUrl(getTeamCoverImageUrl(team, 'cover'));
   const detailRank = getTeamRank(Number(team.teamExp || 0));
   const exp = Number(team.teamExp || 0);
   const initial = String(team.name || 'T').trim().charAt(0) || 'T';
-  const recruitText = getRecruitText(team, courseCount);
-
-  const chips = [
-    sportLabel,
-    team.region || (typeof team['nationality'] === 'string' ? team['nationality'] : '') || '',
-    team['founded'] ? `${String(team['founded'])} 創立` : '',
-    isTeamTeachingTagged(team) ? '教學俱樂部' : '',
-  ].filter(Boolean);
+  const category = getTeamDetailCategory(team);
+  const kicker = CATEGORY_KICKER[category];
+  const teaching = isTeamTeachingTagged(team);
+  // 主場海報（12-07）：運動項目併進分類標籤；教學俱樂部的招生狀態改成英雄區的小標籤（取代原本整行招募句與「教學俱樂部」標籤）。
+  const regionText = team.region || (typeof team['nationality'] === 'string' ? team['nationality'] : '') || '';
+  const foundedText = team['founded'] ? `${String(team['founded'])} 創立` : '';
+  const recruitChip = teaching ? (team.eduSettings?.acceptingStudents !== false ? '招生中' : '暫停招生') : '';
 
   const isMember = primaryAction === 'leave';
   const canInvite = !locked && canInviteToTeam(team, viewer);
@@ -234,10 +286,11 @@ export function TeamDetailV2Header({
   // 勝率只在戰績頁籤存在（有戰績資料）時顯示；T-090 自建俱樂部照舊不顯示勝率。
   const tabKeys = new Set(tabs.map((item) => item.key));
   const showWinRate = tabKeys.has('record') && !isUserCapabilityTeam(team);
-  const allStats: ReadonlyArray<[string, string | number, string, V2TabKey]> = [
-    ['成員', memberCount, '', 'members'],
-    ['活動', eventCount, '', 'events'],
-    ['勝率', `${winRate}%`, `${totalGames} 場`, 'record'],
+  // 主場海報（12-07）：每格加圖示。預覽的「課程」格不做：頁面拿不到課程數（課程頁籤內才載入），放了會誤顯示 0。
+  const allStats: ReadonlyArray<[string, string | number, string, V2TabKey, IconName]> = [
+    ['成員', memberCount, '', 'members', 'people'],
+    ['活動', eventCount, '', 'events', 'calendar'],
+    ['勝率', `${winRate}%`, `${totalGames} 場`, 'record', 'trophy'],
   ];
   const stats = allStats.filter(([, , , tab]) => tab !== 'record' || showWinRate);
 
@@ -253,10 +306,7 @@ export function TeamDetailV2Header({
         >
           <SvgIcon name="back" />
         </button>
-        <div class="td-v2-title-wrap">
-          <div class="td-v2-title">{team.name || '俱樂部名稱'}</div>
-          {subtitle ? <div class="td-v2-subtitle">{subtitle}</div> : null}
-        </div>
+        <span class="td-v2-topbar-fill" />
         {onMore ? (
           <button
             class="td-v2-icon-btn"
@@ -273,16 +323,19 @@ export function TeamDetailV2Header({
       </div>
 
       <section class="td-v2-hero">
-        {coverUrl && (
-          <img
-            class="td-v2-hero-cover"
-            src={coverUrl}
-            alt=""
-            loading="eager"
-            decoding="async"
-          />
-        )}
-        <div class="td-v2-hero-shade" />
+        <div class="td-v2-hero-media">
+          {coverUrl && (
+            <img
+              class="td-v2-hero-cover"
+              src={coverUrl}
+              alt=""
+              loading="eager"
+              decoding="async"
+            />
+          )}
+          <div class="td-v2-hero-shade" />
+          <span class="td-v2-hero-motif" />
+        </div>
         {canEdit && (
           <button
             class="td-v2-cover-edit"
@@ -324,36 +377,77 @@ export function TeamDetailV2Header({
             )}
           </div>
           <div class="td-v2-hero-text">
-            <div class="td-v2-hero-meta">
-              {chips.map((text, idx) => (
-                <span key={`${text}-${idx}`} class="td-v2-hero-chip">
-                  {text}
-                </span>
-              ))}
-            </div>
+            {kicker.label || sportLabel ? (
+              <span class="td-v2-kicker">
+                <SvgIcon name={kicker.icon} />
+                {kicker.label ? <span>{kicker.label}</span> : null}
+                {kicker.label && sportLabel ? <i aria-hidden="true">·</i> : null}
+                {sportLabel ? <span>{sportLabel}</span> : null}
+              </span>
+            ) : null}
+            <h1 class="td-v2-title">{team.name || '俱樂部名稱'}</h1>
+            {team.nameEn ? <div class="td-v2-subtitle">{team.nameEn}</div> : null}
           </div>
         </div>
-        {/* C1：EXP 徽章跟著全站 SHOW_EXP；一般俱樂部沒有招募句時整列不出。 */}
-        {recruitText || SHOW_EXP ? (
-          <div class="td-v2-hero-status">
-            {recruitText ? (
-              <>
-                <span class="td-v2-pulse" />
-                <span class="td-v2-hero-status-text">{recruitText}</span>
-              </>
+        {regionText || foundedText || recruitChip ? (
+          <div class="td-v2-hero-meta">
+            {regionText ? (
+              <span class="td-v2-hero-chip">
+                <SvgIcon name="pin" />
+                <span>{regionText}</span>
+              </span>
             ) : null}
-            {SHOW_EXP ? (
-              <span
-                class="td-v2-hero-rank"
-                style={{ '--td-v2-rank-color': detailRank.color || '#94a3b8' }}
-              >
-                <span>{exp.toLocaleString()}</span>
-                <strong>{detailRank.rank || 'E'}</strong>
+            {foundedText ? <span class="td-v2-hero-chip">{foundedText}</span> : null}
+            {recruitChip ? (
+              <span class={`td-v2-hero-chip td-v2-recruit-chip${recruitChip === '招生中' ? ' is-open' : ''}`}>
+                <i aria-hidden="true" />
+                <span>{recruitChip}</span>
               </span>
             ) : null}
           </div>
         ) : null}
+        {/* C1：EXP 徽章跟著全站 SHOW_EXP。 */}
+        {SHOW_EXP ? (
+          <div class="td-v2-hero-status">
+            <span
+              class="td-v2-hero-rank"
+              style={{ '--td-v2-rank-color': detailRank.color || '#94a3b8' }}
+            >
+              <span>{exp.toLocaleString()}</span>
+              <strong>{detailRank.rank || 'E'}</strong>
+            </span>
+          </div>
+        ) : null}
       </section>
+
+      <div
+        class="td-v2-stats"
+        style={`grid-template-columns:repeat(${stats.length},minmax(0,1fr))`}
+      >
+        {stats.map(([label, val, sub, tab, icon]) => {
+          const linked = tabKeys.has(tab);
+          return (
+            <button
+              key={label}
+              type="button"
+              class={`td-v2-stat${linked ? ' is-link' : ''}${sub ? ' has-sub' : ''}`}
+              data-td-v2-action="tab"
+              data-tab={tab}
+              disabled={!linked}
+              onClick={() => onSelectTab(tab)}
+            >
+              <span class="td-v2-stat-num">{val}</span>
+              <span class="td-v2-stat-ico">
+                <SvgIcon name={icon} />
+              </span>
+              <span class="td-v2-stat-label">
+                {label}
+                {sub ? <span>{sub}</span> : null}
+              </span>
+            </button>
+          );
+        })}
+      </div>
 
       <div class={`td-v2-cta-bar${isMember ? ' has-leave' : ''}`}>
         {primaryAction === 'pending' ? (
@@ -441,32 +535,6 @@ export function TeamDetailV2Header({
             {leaving ? <BusySpinner tone="current" /> : <SvgIcon name="leave" />}
           </button>
         )}
-      </div>
-
-      <div
-        class="td-v2-stats"
-        style={`grid-template-columns:repeat(${stats.length},1fr)`}
-      >
-        {stats.map(([label, val, sub, tab]) => {
-          const linked = tabKeys.has(tab);
-          return (
-            <button
-              key={label}
-              type="button"
-              class={`td-v2-stat${linked ? ' is-link' : ''}`}
-              data-td-v2-action="tab"
-              data-tab={tab}
-              disabled={!linked}
-              onClick={() => onSelectTab(tab)}
-            >
-              <span class="td-v2-stat-num">{val}</span>
-              <span class="td-v2-stat-label">
-                {label}
-                {sub ? <span>{sub}</span> : null}
-              </span>
-            </button>
-          );
-        })}
       </div>
 
       <div class="td-v2-tab-rail">

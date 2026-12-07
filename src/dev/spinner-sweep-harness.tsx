@@ -141,7 +141,6 @@ const SCREENS: Record<string, () => JSX.Element> = {
         primaryAction="leave"
         busy
         memberCount={5}
-        courseCount={0}
         eventCount={2}
         totalGames={0}
         winRate={0}

@@ -56,6 +56,7 @@ import {
 } from './clubs-session';
 import {
   TeamDetailV2Header,
+  getTeamDetailCategory,
   type V2TabDef,
   type V2TabKey,
 } from '../components/legacy/TeamDetailV2Header';
@@ -76,6 +77,7 @@ import { useTeamImageUpload } from '../components/legacy/use-team-image-upload';
 import { PageSpinner } from '@/ui/PageSpinner';
 import '../legacy/team.css';
 import '../legacy/team-detail-v2.css';
+import '../legacy/team-detail-poster.css';
 
 type Resource<T> =
   | { status: 'loading' }
@@ -688,7 +690,6 @@ function TeamDetailContent({
     : getTransferCandidates(roster, viewer.uid, resolveTransferTeamId(team));
 
   const memberCount = getTeamMemberCount(team);
-  const courseCount = 0;
   const eventCount = visibleEvents.length;
   const wins = Number(team['wins'] || 0);
   const draws = Number(team['draws'] || 0);
@@ -856,6 +857,7 @@ function TeamDetailContent({
             class="td-v2-shell"
             ref={shellRef}
             data-team-id={teamId}
+            data-cat={getTeamDetailCategory(team)}
             style={themeColor ? { '--td-v2-theme': themeColor } : undefined}
           >
             <TeamDetailV2Header
@@ -866,7 +868,6 @@ function TeamDetailContent({
               busy={busy || provisional}
               locked={provisional}
               memberCount={memberCount}
-              courseCount={courseCount}
               eventCount={eventCount}
               totalGames={totalGames}
               winRate={winRate}
