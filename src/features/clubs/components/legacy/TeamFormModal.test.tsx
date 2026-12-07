@@ -29,6 +29,7 @@ vi.mock('@/core/overlay-back', () => ({
 }));
 vi.mock('@/i18n/i18n', () => ({
   useLegacyT: () => (key: string, fallback?: string): string => fallback ?? key,
+  useT: () => (key: string): string => key,
 }));
 
 const useTeamFormMock = vi.mocked(useTeamForm);
@@ -144,6 +145,7 @@ function makeApi(overrides: Partial<TeamFormApi> = {}): TeamFormApi {
     values,
     setValue: vi.fn(),
     categoryOptions: TEAM_CATEGORY_OPTIONS,
+    staffOneAtATime: false,
     categoryHint: '競技標籤只作為俱樂部分類，賽事系統設定已預留。',
     showEduSettings: false,
     sportOptions: [
@@ -323,6 +325,15 @@ describe('TeamFormModal', () => {
     expect(document.getElementById('ct-team-type-hint')?.textContent).toContain('賽事系統設定已預留');
     buttons[2]?.click();
     expect(api.setValue).toHaveBeenCalledWith('type', 'education');
+  });
+
+  // Opus 審查 F-1、顧問 §3.1393：提示不再寫「可複數」；非管理員編輯顯示每次限一位。
+  it('經理提示依 staffOneAtATime 切換', () => {
+    renderModal({ mode: 'edit', staffOneAtATime: true });
+    expect(document.querySelector('.ct-leader-hint')?.textContent).toBe('clubs.form.leaderHintOne');
+    cleanup();
+    renderModal({ mode: 'edit', staffOneAtATime: false });
+    expect(document.querySelector('.ct-leader-hint')?.textContent).toBe('clubs.form.leaderHint');
   });
 
   it('新增模式顯示創立者主席與鎖定文案，不顯示轉移區', () => {

@@ -1186,3 +1186,13 @@ describe('T-090h 轉移主席區塊', () => {
     expect(screen.getByRole('combobox', { name: 'clubs.transfer.select' }).hasAttribute('disabled')).toBe(true);
   });
 });
+
+// 顧問 §3.1393：刪除鈕與轉移卡片拉開距離，刪除鈕放進獨立的危險區塊。
+it('刪除鈕包在 td-settings-danger-zone 內', () => {
+  policyMock.mockReturnValue(true);
+  lockMock.mockReturnValue(unlockBody);
+  overlayMock.mockReturnValue(releaseBack);
+  setup(makeTeam({ createdVia: 'user_capability' }), { onDeleteTeam: vi.fn() });
+  const remove = screen.getByRole('button', { name: '刪除俱樂部' });
+  expect(remove.parentElement?.classList.contains('td-settings-danger-zone')).toBe(true);
+});

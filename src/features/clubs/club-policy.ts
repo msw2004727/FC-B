@@ -594,6 +594,17 @@ export function canManageAnyTeamFields(
   return !!viewer && (viewer.role === 'super_admin' || viewer.hasPermission('team.manage_all'));
 }
 
+/**
+ * 12-07 俱樂部統一（§3.1390 站長選甲、§3.1391 a）：直接寫 teams（createTeamDoc）只留給 canManageAnyTeam；
+ * 其他可建立俱樂部的人（一般用戶能力、持有 team.create 但沒有 team.manage_all）一律走 createUserTeam（每人 1 個）。
+ * 取代原「只有 role=user＋能力開關才走 createUserTeam」。
+ */
+export function usesUserTeamCreate(
+  viewer: ClubCreateTeamViewer | null | undefined,
+): boolean {
+  return canCreateTeam(viewer) && !canManageAnyTeamFields(viewer);
+}
+
 /* ── 俱樂部小組（2026-12-02；與共用 Rules teams/{teamId}/subgroups 同一套身分） ── */
 
 function teamUidFieldIs(team: TeamDoc, field: 'captainUid' | 'creatorUid' | 'ownerUid' | 'leaderUid', uid: string): boolean {

@@ -15,12 +15,14 @@ import type {
   DirectoryVerification,
 } from '@/features/events/data/user-directory';
 import { toast } from '@/ui/Toast';
+import { t } from '@/i18n/i18n';
 import { appConfirm } from '@/ui/AppConfirm';
 import {
   submitCreateTeam,
   submitEditTeam,
 } from '../../data/team-form-actions';
 import type { SubmitTeamResult } from '../../data/team-form-actions';
+import { loadTeamMembers } from '../../data/teams-repo';
 import { useTeamForm } from './use-team-form';
 import type { TeamFormApi, TeamFormProps } from './use-team-form';
 
@@ -84,6 +86,13 @@ function props(overrides: Partial<TeamFormProps> = {}): TeamFormProps {
     ...overrides,
   };
 }
+
+// 12-07 俱樂部統一（§3.1390／§3.1391 a）：直接寫 teams 只留給 canManageAnyTeam，「既有權限建立」改用 team.manage_all。
+const ADMIN_CREATOR = {
+  uid: 'me',
+  displayName: '創立者',
+  hasPermission: (code: string) => code === 'team.create' || code === 'team.assign_coach' || code === 'team.manage_all',
+};
 
 async function flush(): Promise<void> {
   await act(async () => {
@@ -348,7 +357,7 @@ describe('useTeamForm', () => {
   // T-090 P2-1：修正前 categoryOptions 一律是完整四類，一般用戶建立與自建俱樂部編輯仍可選「教學」。
   it('一般用戶建立與自建俱樂部編輯不提供教學分類；既有權限建立仍提供', async () => {
     const keys = () => api.categoryOptions.map(option => option.key);
-    render(<Harness {...props()} />);
+    render(<Harness {...props({ viewer: ADMIN_CREATOR })} />);
     await flush();
     expect(keys()).toEqual(['none', 'competitive', 'education', 'leisure']);
     cleanup();
@@ -410,9 +419,62 @@ describe('useTeamForm', () => {
     expect(api.values.type).toBe('education');
   });
 
+  // 12-07 俱樂部統一（§3.1391 a）：修正前持有 team.create 但沒有 team.manage_all 走直接寫 teams，可選教學、可指派教練（應失敗）。
+  it('持有 team.create 但沒有 team.manage_all：照一般用戶建立（無教學、不能指派教練與經理）', async () => {
+    render(<Harness {...props()} />);
+    await flush();
+    expect(api.categoryOptions.map(option => option.key)).toEqual(['none', 'competitive', 'leisure']);
+    expect(api.coaches.allowed).toBe(false);
+    expect(api.leaders.allowed).toBe(false);
+    expect(api.values.leaders).toEqual([{ uid: 'me', name: '創立者' }]);
+  });
+
+  // Opus 審查 F-1、顧問 §3.1393：非管理員編輯一次只能新增一位經理或教練（第 3 批 Rules isUserCreatedStaffChangeSafe）。
+  it('非管理員編輯：新增第二位幹部被擋並提示；原有幹部與本人不算新增；管理員不限', async () => {
+    const team = { id: 'club', captainUid: 'me', leaderUids: ['old-leader'], coachUids: ['old-coach'] };
+    vi.mocked(loadTeamMembers).mockResolvedValue(
+      ['me', 'old-leader', 'old-coach', 'new-1', 'new-2'].map(uid => ({ uid })) as never,
+    );
+    render(<Harness {...props({ mode: 'edit', viewer: { uid: 'me', displayName: '主席', hasPermission: code => code === 'team.assign_coach' }, team })} />);
+    await flush();
+    expect(api.staffOneAtATime).toBe(true);
+    await act(async () => {
+      await api.leaders.add('new-1');
+    });
+    vi.mocked(toast.show).mockClear();
+    await act(async () => {
+      await api.coaches.add('new-2');
+    });
+    expect(api.values.coaches.map(member => member.uid)).not.toContain('new-2');
+    expect(toast.show).toHaveBeenCalledExactlyOnceWith({ message: t('clubs.staffOneAtATime'), tone: 'error' });
+    // 同一位改放教練、原有幹部移回都不算第二位。
+    vi.mocked(toast.show).mockClear();
+    await act(async () => {
+      api.leaders.remove('old-leader');
+    });
+    await act(async () => {
+      await api.coaches.add('new-1');
+      await api.leaders.add('old-leader');
+    });
+    expect(api.values.coaches.map(member => member.uid)).toContain('new-1');
+    expect(api.values.leaders.map(member => member.uid)).toContain('old-leader');
+    expect(toast.show).not.toHaveBeenCalledWith({ message: t('clubs.staffOneAtATime'), tone: 'error' });
+    cleanup();
+
+    render(<Harness {...props({ mode: 'edit', viewer: { ...ADMIN_CREATOR, role: 'admin' }, team })} />);
+    await flush();
+    expect(api.staffOneAtATime).toBe(false);
+    await act(async () => {
+      await api.leaders.add('new-1');
+      await api.coaches.add('new-2');
+    });
+    expect(api.values.leaders.map(member => member.uid)).toContain('new-1');
+    expect(api.values.coaches.map(member => member.uid)).toContain('new-2');
+  });
+
   // T-090d C-04：修正前 coaches.allowed 只看 canAssignCoach，一般用戶建立若帶 team.manage.entry 仍為 true（應失敗）。
   it('一般用戶建立不能指派教練（含帶教練權限碼）；既有權限建立仍可', async () => {
-    render(<Harness {...props()} />);
+    render(<Harness {...props({ viewer: ADMIN_CREATOR })} />);
     await flush();
     expect(api.coaches.allowed).toBe(true);
     cleanup();
@@ -574,7 +636,7 @@ describe('useTeamForm', () => {
   });
 
   it('經理／教練新增需驗證，拒絕與重複 uid 不加入', async () => {
-    render(<Harness {...props()} />);
+    render(<Harness {...props({ viewer: ADMIN_CREATOR })} />);
     await flush();
     await act(async () => {
       await api.leaders.add('leader');

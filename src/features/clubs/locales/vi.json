@@ -34,12 +34,13 @@
       "roleDenied": "Với vai trò của bạn, vui lòng dùng mục tạo thông thường.",
       "roleUnverified": "Không xác nhận được vai trò. Vui lòng đăng nhập lại.",
       "disabled": "Hiện chưa mở chức năng tạo câu lạc bộ.",
-      "ownLimit": "Mỗi người tạo tối đa 3 câu lạc bộ.",
       "membershipLimit": "Bạn đã tham gia 10 câu lạc bộ, không thể tạo thêm.",
       "invalid": "Dữ liệu chưa hợp lệ. Vui lòng kiểm tra rồi gửi lại.",
       "typeNotAllowed": "Phân loại này hiện chưa mở. Vui lòng chọn phân loại khác.",
       "retry": "Hệ thống đang bận. Vui lòng thử lại.",
-      "failed": "Tạo thất bại. Vui lòng thử lại sau."
+      "failed": "Tạo thất bại. Vui lòng thử lại sau.",
+      "ownerLimit": "Bạn đã là chủ tịch của một câu lạc bộ. Mỗi người chỉ được sở hữu 1 câu lạc bộ",
+      "ownerLimitNamed": "Bạn đã là chủ tịch của \"{name}\". Mỗi người chỉ được sở hữu 1 câu lạc bộ"
     }
   },
   "joinReview": {
@@ -80,9 +81,9 @@
       "newOwnerNotFound": "Không tìm thấy thành viên này",
       "newOwnerInvalid": "Tài khoản của thành viên này có vấn đề, không thể chuyển",
       "notMember": "Người này không còn là thành viên câu lạc bộ",
-      "newOwnerLimit": "Người này đã sở hữu tối đa 3 câu lạc bộ",
       "retry": "Hệ thống đang bận, vui lòng thử lại",
-      "failed": "Chuyển thất bại, vui lòng thử lại sau"
+      "failed": "Chuyển thất bại, vui lòng thử lại sau",
+      "newOwnerOwnsTeam": "Thành viên này đã là chủ tịch của câu lạc bộ khác. Mỗi người chỉ được sở hữu 1 câu lạc bộ"
     }
   },
   "copyLink": {
@@ -108,5 +109,10 @@
   },
   "courses": {
     "redesigning": "Khóa học đang được thiết kế lại"
+  },
+  "staffOneAtATime": "Mỗi lần chỉ thêm được một quản lý hoặc huấn luyện viên. Hãy lưu trước rồi thêm người tiếp theo",
+  "form": {
+    "leaderHint": "Tìm quản lý câu lạc bộ: nhập biệt danh rồi chạm để thêm",
+    "leaderHintOne": "Tìm quản lý câu lạc bộ: nhập biệt danh rồi chạm để thêm (mỗi lần lưu một người)"
   }
 }

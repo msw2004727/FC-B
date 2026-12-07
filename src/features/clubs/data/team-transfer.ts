@@ -164,7 +164,8 @@ const TEAM_TRANSFER_KEYS: Readonly<Record<string, string>> = {
   NEW_OWNER_NOT_FOUND: 'clubs.transfer.error.newOwnerNotFound',
   NEW_OWNER_IDENTITY_MISMATCH: 'clubs.transfer.error.newOwnerInvalid',
   NEW_OWNER_NOT_MEMBER: 'clubs.transfer.error.notMember',
-  NEW_OWNER_TEAM_LIMIT: 'clubs.transfer.error.newOwnerLimit',
+  // 12-07 俱樂部統一（§3.1391）：接收者已是其他俱樂部的主席；取代舊碼 NEW_OWNER_TEAM_LIMIT（上限 3 個，伺服器已刪）。
+  NEW_OWNER_ALREADY_OWNS_TEAM: 'clubs.transfer.error.newOwnerOwnsTeam',
   TRANSFER_USER_TEAM_RETRY: 'clubs.transfer.error.retry',
   TRANSFER_USER_TEAM_FAILED: 'clubs.transfer.error.failed',
 };

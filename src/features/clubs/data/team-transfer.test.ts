@@ -208,10 +208,10 @@ describe('transferUserTeamViaCallable', () => {
   });
 
   it('Callable 失敗往外拋，不動快取', async () => {
-    callFn.mockRejectedValue(Object.assign(new Error('NEW_OWNER_TEAM_LIMIT'), { code: 'resource-exhausted' }));
+    callFn.mockRejectedValue(Object.assign(new Error('NEW_OWNER_ALREADY_OWNS_TEAM'), { code: 'failed-precondition' }));
     await expect(transferUserTeamViaCallable({
       teamId: 'tm1', newOwnerUid: 'm1', requestId: 'utt_abcdefgh',
-    })).rejects.toThrow('NEW_OWNER_TEAM_LIMIT');
+    })).rejects.toThrow('NEW_OWNER_ALREADY_OWNS_TEAM');
     expect(patchWithMock).not.toHaveBeenCalled();
   });
 });
@@ -233,7 +233,8 @@ describe('teamTransferErrorKey', () => {
     ['NEW_OWNER_NOT_FOUND', 'clubs.transfer.error.newOwnerNotFound'],
     ['NEW_OWNER_IDENTITY_MISMATCH', 'clubs.transfer.error.newOwnerInvalid'],
     ['NEW_OWNER_NOT_MEMBER', 'clubs.transfer.error.notMember'],
-    ['NEW_OWNER_TEAM_LIMIT', 'clubs.transfer.error.newOwnerLimit'],
+    // 12-07 俱樂部統一（§3.1391）：取代已刪除的 NEW_OWNER_TEAM_LIMIT。
+    ['NEW_OWNER_ALREADY_OWNS_TEAM', 'clubs.transfer.error.newOwnerOwnsTeam'],
     ['TRANSFER_USER_TEAM_RETRY', 'clubs.transfer.error.retry'],
     ['TRANSFER_USER_TEAM_FAILED', 'clubs.transfer.error.failed'],
   ];

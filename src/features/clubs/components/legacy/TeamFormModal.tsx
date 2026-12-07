@@ -11,7 +11,7 @@ import { createPortal } from 'preact/compat';
 import { useEffect, useRef } from 'preact/hooks';
 
 import { pushOverlay } from '@/core/overlay-back';
-import { useLegacyT } from '@/i18n/i18n';
+import { useLegacyT, useT } from '@/i18n/i18n';
 import { lockBody } from '@/ui/Modal';
 import { toast } from '@/ui/Toast';
 import { ActionRingButton, useActionRingControl } from '@/ui/action-ring';
@@ -127,6 +127,7 @@ function StaffTags(props: {
 function TeamFormModalBody(props: TeamFormProps & { open: boolean }): JSX.Element {
   const api = useTeamForm(props);
   const lt = useLegacyT();
+  const t = useT();
   const idleRing = useActionRingControl();
   const latest = useRef(props);
   latest.current = props;
@@ -484,10 +485,8 @@ function TeamFormModalBody(props: TeamFormProps & { open: boolean }): JSX.Elemen
                   class="ct-leader-hint"
                   style="font-size:.75rem;color:var(--text-muted);margin-bottom:.3rem"
                 >
-                  {lt(
-                    '搜尋俱樂部經理：輸入暱稱後點選加入（可複數）',
-                    '搜尋俱樂部經理：輸入暱稱後點選加入（可複數）',
-                  )}
+                  {/* 12-07 俱樂部統一（Opus 審查 F-1、顧問 §3.1393）：不再寫「可複數」；非管理員一次只能新增一位。 */}
+                  {api.staffOneAtATime ? t('clubs.form.leaderHintOne') : t('clubs.form.leaderHint')}
                 </div>
                 <input
                   type="text"

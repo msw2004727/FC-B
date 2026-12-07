@@ -17,7 +17,7 @@ import {
   canManageAnyTeamFields,
   getTeamLeaderUidList,
   isUserCapabilityTeam,
-  isUserCapabilityTeamCreator,
+  usesUserTeamCreate,
 } from '../club-policy';
 import {
   bestEffort,
@@ -45,7 +45,7 @@ import {
   updateTeamBasicDoc,
 } from './teams-create';
 import { loadTeamMembers } from './teams-repo';
-import { userTeamCreateErrorKey } from './user-team-errors';
+import { userTeamCreateErrorMessage } from './user-team-errors';
 import type { TeamDoc } from './types';
 
 export type TeamFormImages = {
@@ -490,7 +490,7 @@ async function submitCreateUserTeam(
     teamId = created.teamId;
   } catch (error: unknown) {
     // 不露出原始錯誤；原因碼對照使用者文案。
-    return { ok: false, reason: 'write-failed', message: t(userTeamCreateErrorKey(error)) };
+    return { ok: false, reason: 'write-failed', message: userTeamCreateErrorMessage(error, t) };
   }
 
   let imagePending = false;
@@ -534,7 +534,7 @@ export async function submitCreateTeam(
     // TeamFormImages 的欄位皆為字串；複製物件即與原輸入完全隔離。
     const images: TeamFormImages = { ...input.images };
     if (!canCreateTeam(viewer)) return { ok: false, reason: 'forbidden' };
-    if (isUserCapabilityTeamCreator(viewer)) {
+    if (usesUserTeamCreate(viewer)) {
       return await submitCreateUserTeam(
         viewer,
         values,
@@ -658,9 +658,13 @@ export async function submitEditTeam(
         ...(prev.coachUids ?? []),
         prev.captainUid?.trim() || '',
       ].filter(Boolean));
-      const added = [...values.leaders, ...values.coaches]
+      const added = [...new Set([...values.leaders, ...values.coaches]
         .map(member => member.uid.trim())
-        .filter(uid => uid && !previous.has(uid));
+        .filter(uid => uid && !previous.has(uid) && uid !== viewer.uid))];
+      // 12-07 俱樂部統一（Opus 審查 F-1、顧問 §3.1393；第 3 批 Rules isUserCreatedStaffChangeSafe）：非管理員一次只能新增一位。
+      if (added.length > 1) {
+        return { ok: false, reason: 'forbidden', message: t('clubs.staffOneAtATime') };
+      }
       if (added.length > 0) {
         let members: Awaited<ReturnType<typeof loadTeamMembers>> = null;
         try {

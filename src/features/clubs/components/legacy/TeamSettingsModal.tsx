@@ -547,7 +547,9 @@ export function TeamSettingsModal(props: TeamSettingsModalProps): JSX.Element {
                 onTransferred={props.transfer.onTransferred}
               />
             ) : null}
+            {/* 12-07 俱樂部統一（Opus 審查美感 P3、顧問 §3.1393）：刪除鈕與轉移區塊拉開並加分隔線。 */}
             {props.onDeleteTeam ? (
+              <div class="td-settings-danger-zone">
               <button
                 class="outline-btn td-settings-edit-btn td-settings-delete-btn"
                 type="button"
@@ -558,6 +560,7 @@ export function TeamSettingsModal(props: TeamSettingsModalProps): JSX.Element {
                 {props.deleting === true ? <BusySpinner tone="current" class="busy-spinner--gap" /> : null}
                 {props.deleting === true ? lt('刪除中...', '刪除中...') : lt('刪除俱樂部', '刪除俱樂部')}
               </button>
+              </div>
             ) : null}
           </div>
         </div>

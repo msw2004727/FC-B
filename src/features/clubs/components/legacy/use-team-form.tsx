@@ -15,7 +15,7 @@ import {
   canEditTeamSettings,
   canManageAnyTeamFields,
   isUserCapabilityTeam,
-  isUserCapabilityTeamCreator,
+  usesUserTeamCreate,
 } from '../../club-policy';
 import { loadTeamMembers } from '../../data/teams-repo';
 import {
@@ -86,6 +86,8 @@ export interface TeamFormApi {
   values: TeamFormValues;
   setValue<K extends keyof TeamFormValues>(key: K, value: TeamFormValues[K]): void;
   categoryOptions: typeof TEAM_CATEGORY_OPTIONS;
+  /** 非管理員編輯：一次只能新增一位經理或教練。 */
+  staffOneAtATime: boolean;
   categoryHint: string;
   showEduSettings: boolean;
   sportOptions: { key: string; label: string }[];
@@ -235,6 +237,25 @@ function staffList(
   return { members, unresolved };
 }
 
+/** 第 3 批 Rules teamStaffUidSet 的前端版：原本的經理（leaderUids、leaderUid）與教練。 */
+function originalStaff(team: TeamDoc | null | undefined): Set<string> {
+  const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
+  const uids = [...list(team?.leaderUids), ...list(team?.coachUids), team?.leaderUid];
+  return new Set(uids.filter((uid): uid is string => typeof uid === 'string').map(uid => uid.trim()).filter(Boolean));
+}
+
+/** 這次表單新增的經理／教練（不含原有幹部與本人；Rules 也不把本人算新增）。 */
+function newStaffUids(
+  team: TeamDoc | null | undefined,
+  values: TeamFormValues,
+  viewerUid: string | null,
+): Set<string> {
+  const original = originalStaff(team);
+  return new Set([...values.leaders, ...values.coaches]
+    .map(member => member.uid.trim())
+    .filter(uid => uid && !original.has(uid) && uid !== viewerUid));
+}
+
 function initialValues(
   props: TeamFormProps,
   users: readonly DirectoryUser[],
@@ -280,7 +301,7 @@ function initialValues(
         ? { uid: captainUid, name: captainUser?.name || captainUser?.displayName || captainName }
         : null,
     // T-090：一般用戶建立時幹部由伺服器決定（主席＝本人、leaders:[]）；此值不送出、畫面不顯示經理列（C-D1）。
-    leaders: create && props.viewer.uid && isUserCapabilityTeamCreator(props.viewer)
+    leaders: create && props.viewer.uid && usesUserTeamCreate(props.viewer)
       ? [{ uid: props.viewer.uid, name: props.viewer.displayName || '' }]
       : leaders.members,
     coaches: coaches.members,
@@ -502,11 +523,11 @@ export function useTeamForm(props: TeamFormProps): TeamFormApi {
   // T-090d：一般用戶建立（createUserTeam）不能指派教練，與經理同樣關閉；送出 payload 本來就濾掉幹部欄位。
   const coachAllowed = (): boolean => canAssignCoach(latest.current.props.viewer) && !(
     latest.current.props.mode === 'create'
-    && isUserCapabilityTeamCreator(latest.current.props.viewer)
+    && usesUserTeamCreate(latest.current.props.viewer)
   );
   const leaderAllowed = (): boolean => !(
     latest.current.props.mode === 'create'
-    && isUserCapabilityTeamCreator(latest.current.props.viewer)
+    && usesUserTeamCreate(latest.current.props.viewer)
   );
   const editable = (): boolean => current() && !locked.current;
 
@@ -538,7 +559,7 @@ export function useTeamForm(props: TeamFormProps): TeamFormApi {
   }, [memberScoped, identity]);
   const allowUids = memberScoped ? memberUids ?? [] : null;
   const userCapabilityCreate = props.mode === 'create'
-    && isUserCapabilityTeamCreator(props.viewer);
+    && usesUserTeamCreate(props.viewer);
   const leadersAllowed = !userCapabilityCreate;
   const coachesAllowed = canAssignCoach(props.viewer) && !userCapabilityCreate;
   const leaderPicker = useScopedStaffPicker({
@@ -590,6 +611,15 @@ export function useTeamForm(props: TeamFormProps): TeamFormApi {
     }
     const safeUid = uid.trim();
     if (!safeUid || valuesRef.current[role].some(member => member.uid === safeUid)) return;
+    // 12-07 俱樂部統一（Opus 審查 F-1、顧問 §3.1393）：非管理員一次只能新增一位經理或教練（第 3 批 Rules）。
+    if (latest.current.props.mode === 'edit' && !canManageAnyTeamFields(latest.current.props.viewer)) {
+      const added = newStaffUids(latest.current.props.team, valuesRef.current, latest.current.props.viewer.uid);
+      if (added.size > 0 && !added.has(safeUid) && !originalStaff(latest.current.props.team).has(safeUid)
+        && safeUid !== latest.current.props.viewer.uid) {
+        toast.show({ message: t('clubs.staffOneAtATime'), tone: 'error' });
+        return;
+      }
+    }
     const picker = role === 'leaders' ? leaderPicker : coachPicker;
     const member = await picker.pick(safeUid);
     if (!member || !editable() || (role === 'coaches' && !coachAllowed())) return;
@@ -845,6 +875,7 @@ export function useTeamForm(props: TeamFormProps): TeamFormApi {
     setValue,
     categoryOptions,
     categoryHint: category?.formHint || '',
+    staffOneAtATime: memberScoped,
     // 12-07 俱樂部統一（站長 D1）：課程設定（eduSettings）只限管理員；建立時照舊。
     showEduSettings: (category?.showEduSettings || false)
       && (props.mode === 'create' || canManageAnyTeamFields(props.viewer)),

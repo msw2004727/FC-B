@@ -142,10 +142,13 @@ function team(): TeamDoc {
   };
 }
 
+const DIRECT_CREATE = ['team.create', 'team.assign_coach', 'team.manage_all'] as const;
+
 function createInput(
   overrides: Partial<SubmitCreateTeamInput> = {},
 ): SubmitCreateTeamInput {
-  return { viewer: viewer(), values: values(), images: {}, ...overrides };
+  // 12-07 俱樂部統一（§3.1390／§3.1391 a）：直接寫 teams 只留給 canManageAnyTeam，直接建立的測試改帶 team.manage_all。
+  return { viewer: viewer('cap', DIRECT_CREATE), values: values(), images: {}, ...overrides };
 }
 
 function editInput(
@@ -309,16 +312,26 @@ describe('卡 1b 退修：教練指派權限', () => {
     expectNoWrites();
   });
 
-  it.each([
-    'team.assign_coach',
-    'team.manage_all',
-    'team.manage.entry',
-  ])('建立：%s 單獨提供教練指派權限', async (permission) => {
+  it('建立：team.manage_all 直接建立可指派教練', async () => {
     const result = await submitCreateTeam(createInput({
-      viewer: viewer('cap', ['team.create', permission]),
+      viewer: viewer('cap', ['team.create', 'team.manage_all']),
     }));
     expect(result).toEqual({ ok: true, teamId, roleSyncOk: true });
     expect(createdFields()['coachUids']).toEqual(['coach']);
+  });
+
+  // 12-07 俱樂部統一（§3.1391 a）：修正前 team.create＋教練權限但沒有 team.manage_all 會直接寫 teams（應失敗）。
+  it.each([
+    'team.assign_coach',
+    'team.manage.entry',
+  ])('建立：team.create＋%s 但沒有 team.manage_all 走 createUserTeam，不能帶教練', async (permission) => {
+    const result = await submitCreateTeam(createInput({
+      viewer: viewer('cap', ['team.create', permission]),
+    }));
+    expect(result).toEqual({ ok: false, reason: 'forbidden', message: '權限不足' });
+    expect(mocks.callFn).not.toHaveBeenCalled();
+    expect(mocks.generateId).not.toHaveBeenCalled();
+    expectNoWrites();
   });
 
   it.each([
@@ -358,7 +371,7 @@ describe('卡 1b 退修：教練指派權限', () => {
   });
 
   it('建立時沒有教練不需要指派權限', async () => {
-    const input = createInput({ viewer: viewer('cap', ['team.create']) });
+    const input = createInput({ viewer: viewer('cap', ['team.create', 'team.manage_all']) });
     input.values.coaches = [];
 
     expect(await submitCreateTeam(input))
@@ -373,6 +386,7 @@ describe('卡 1b 退修：送出快照', () => {
     async (mode) => {
       const input = editInput({
         images: { coverDataUrl: 'data:original-cover', cardDataUrl: 'data:original-card' },
+        ...(mode === 'create' ? { viewer: viewer('cap', DIRECT_CREATE) } : {}),
       });
       input.values.unresolvedLeaderNames = ['未連結經理'];
       input.values.unresolvedCoachNames = ['未連結教練'];
@@ -502,7 +516,10 @@ describe('卡 1b 退修：送出快照', () => {
   it.each(['create', 'edit'] as const)(
     '%s deferred 回應未涵蓋快照 UID，即使原表單已改成回應 UID 仍拒絕',
     async (mode) => {
-      const input = editInput({ images: { coverDataUrl: 'data:cover' } });
+      const input = editInput({
+        images: { coverDataUrl: 'data:cover' },
+        ...(mode === 'create' ? { viewer: viewer('cap', DIRECT_CREATE) } : {}),
+      });
       let finish!: (result: DirectoryVerification) => void;
       mocks.verifyUserDirectorySelection.mockImplementationOnce(
         () => new Promise<DirectoryVerification>((resolve) => { finish = resolve; }),
@@ -532,7 +549,10 @@ describe('卡 1b 退修：送出快照', () => {
       const response = verification(['cap', 'lead', 'coach']);
       response.missingUids = [' lead '];
       mocks.verifyUserDirectorySelection.mockResolvedValueOnce(response);
-      const input = editInput({ images: { coverDataUrl: 'data:cover' } });
+      const input = editInput({
+        images: { coverDataUrl: 'data:cover' },
+        ...(mode === 'create' ? { viewer: viewer('cap', DIRECT_CREATE) } : {}),
+      });
 
       expect(await (mode === 'create'
         ? submitCreateTeam(input)
@@ -1047,7 +1067,7 @@ describe('submitCreateTeam', () => {
     await submitCreateTeam(createInput({
       viewer: {
         uid: 'cap',
-        hasPermission: code => ['team.create', 'team.assign_coach'].includes(code),
+        hasPermission: code => ['team.create', 'team.assign_coach', 'team.manage_all'].includes(code),
       },
     }));
     expect(logFields()).toHaveLength(4);
@@ -1157,8 +1177,9 @@ describe('submitEditTeam', () => {
     });
   });
 
+  // 12-07 俱樂部統一：一次新增兩位幹部只有管理員可以（非管理員見下方「一次只能新增一位」）。
   it('新幹部通知；移除者重算及寫日誌，舊人員另查目錄姓名', async () => {
-    const input = editInput();
+    const input = editInput({ viewer: viewer('cap', ['team.manage_all']) });
     input.values.leaders = [{ uid: 'nextLead', name: '舊快取' }];
     input.values.coaches = [{ uid: 'nextCoach', name: '舊快取' }];
 
@@ -1351,5 +1372,27 @@ describe('submitEditTeam', () => {
       '編輯「測試俱樂部」',
       '移除「教練甲」的「測試俱樂部」教練職位',
     ]);
+  });
+});
+
+// Opus 審查 F-1、顧問 §3.1393（第 3 批 Rules isUserCreatedStaffChangeSafe）：非管理員一次只能新增一位經理或教練。
+describe('非管理員編輯：一次只能新增一位幹部', () => {
+  it('新增兩位時在目錄驗證與寫入前拒絕', async () => {
+    const input = editInput({ viewer: viewer('cap', ['team.assign_coach']) });
+    input.values.leaders = [...input.values.leaders, { uid: 'nextLead', name: '經理乙' }];
+    input.values.coaches = [...input.values.coaches, { uid: 'nextCoach', name: '教練乙' }];
+    expect(await submitEditTeam(input)).toEqual({
+      ok: false, reason: 'forbidden', message: 'clubs.staffOneAtATime',
+    });
+    expect(mocks.verifyUserDirectorySelection).not.toHaveBeenCalled();
+    expectNoWrites();
+  });
+
+  it('同一人同時放經理與教練、加回本人都只算一位', async () => {
+    const input = editInput({ viewer: viewer('cap', ['team.assign_coach']) });
+    input.values.leaders = [...input.values.leaders, { uid: 'nextLead', name: '經理乙' }, { uid: 'cap', name: '操作者' }];
+    input.values.coaches = [...input.values.coaches, { uid: 'nextLead', name: '經理乙' }];
+    const result = await submitEditTeam(input);
+    expect(result).not.toEqual(expect.objectContaining({ message: 'clubs.staffOneAtATime' }));
   });
 });

@@ -140,12 +140,14 @@ describe('T-090 一般用戶建立俱樂部入口', () => {
     expect(sent.values.captain).toEqual({ uid: 'me', name: '我' });
   });
 
-  it('具 team.create 權限者建立：經理列與文案維持原樣', async () => {
+  // 12-07 俱樂部統一（§3.1391 a）：只有 team.create 沒有 team.manage_all 改照一般用戶建立；直寫表單只給 manage_all。
+  // 「可複數」字樣也拿掉（Opus 審查 F-1）。
+  it('具 team.manage_all 權限者建立：經理列與文案維持原樣', async () => {
     vi.mocked(useViewer).mockReturnValue({
       ...userViewer([]),
       role: 'coach',
       roleLevel: 2,
-      hasPermission: (code: string) => code === 'team.create',
+      hasPermission: (code: string) => code === 'team.create' || code === 'team.manage_all',
     } as ViewerView);
     const dialog = await openForm();
     const row = dialog.querySelector('#ct-leader-row');
@@ -154,7 +156,7 @@ describe('T-090 一般用戶建立俱樂部入口', () => {
     expect(dialog.querySelector<HTMLElement>('#ct-leader-add-section')?.hidden).toBe(false);
     expect(dialog.querySelector('#ct-leader-search')).not.toBeNull();
     expect(dialog.querySelector('.ct-leader-hint')?.textContent)
-      .toBe('搜尋俱樂部經理：輸入暱稱後點選加入（可複數）');
+      .toBe('clubs.form.leaderHint');
   });
 
   it('失敗重送沿用同一個 requestId', async () => {

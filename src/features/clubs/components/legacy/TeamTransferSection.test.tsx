@@ -246,7 +246,7 @@ describe('轉移主席區塊', () => {
   });
 
   it.each([
-    ['NEW_OWNER_TEAM_LIMIT', 'clubs.transfer.error.newOwnerLimit'],
+    ['NEW_OWNER_ALREADY_OWNS_TEAM', 'clubs.transfer.error.newOwnerOwnsTeam'],
     ['NEW_OWNER_NOT_MEMBER', 'clubs.transfer.error.notMember'],
     ['TEAM_NOT_USER_CREATED', 'clubs.transfer.error.notUserCreated'],
     ['TRANSFER_TO_SELF', 'clubs.transfer.error.toSelf'],

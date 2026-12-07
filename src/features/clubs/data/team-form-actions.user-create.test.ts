@@ -251,13 +251,13 @@ describe('T-090 一般用戶建立俱樂部（createUserTeam）', () => {
 
   it('錯誤原因碼轉成使用者文案 key，不露出原始錯誤', async () => {
     mocks.callFn.mockRejectedValueOnce(
-      Object.assign(new Error('USER_TEAM_CREATE_LIMIT'), { code: 'functions/resource-exhausted' }),
+      Object.assign(new Error('USER_TEAM_OWNER_LIMIT'), { code: 'functions/resource-exhausted' }),
     );
     const limited = await submitCreateTeam({
       viewer: userViewer(), values: values(), images: {}, requestId: REQUEST_ID,
     });
     expect(limited).toEqual({
-      ok: false, reason: 'write-failed', message: 'clubs.userCreate.error.ownLimit',
+      ok: false, reason: 'write-failed', message: 'clubs.userCreate.error.ownerLimit',
     });
 
     mocks.callFn.mockRejectedValueOnce(new Error('internal stack at /srv/functions/index.js:123'));
@@ -292,7 +292,23 @@ describe('T-090 一般用戶建立俱樂部（createUserTeam）', () => {
     expect(result).toMatchObject({ ok: true, teamId: SERVER_TEAM_ID });
   });
 
-  it('教練以上持有 team.create 維持既有直寫路徑（不呼叫 createUserTeam）', async () => {
+  // 12-07 俱樂部統一（§3.1390 站長選甲、§3.1391 a）：直寫路徑只留給 canManageAnyTeam；取代原「教練以上持有 team.create 走直寫」。
+  it('持有 team.create 但沒有 team.manage_all 改走 createUserTeam', async () => {
+    mocks.callFn.mockResolvedValueOnce({ ok: true, teamId: SERVER_TEAM_ID, created: true });
+    const coach: TeamFormViewer = {
+      uid: 'me',
+      displayName: '教練',
+      role: 'coach',
+      capabilities: [],
+      hasPermission: code => code === 'team.create',
+    };
+    const result = await submitCreateTeam({ viewer: coach, values: values(), images: {}, requestId: REQUEST_ID });
+    expect(result).toMatchObject({ ok: true, teamId: SERVER_TEAM_ID });
+    expect(callsOf('createUserTeam')).toHaveLength(1);
+    expect(mocks.setDoc.mock.calls.some(([ref]) => (ref as Ref).collection === 'teams')).toBe(false);
+  });
+
+  it('team.manage_all 維持既有直寫路徑（不呼叫 createUserTeam）', async () => {
     mocks.verifyUserDirectorySelection.mockImplementation(async (uids: string[]) => ({
       ok: true,
       users: uids.map(uid => ({ uid, name: uid, displayName: uid, pictureUrl: '', role: 'coach' })),
@@ -305,7 +321,7 @@ describe('T-090 一般用戶建立俱樂部（createUserTeam）', () => {
       displayName: '教練',
       role: 'coach',
       capabilities: [],
-      hasPermission: code => code === 'team.create',
+      hasPermission: code => code === 'team.create' || code === 'team.manage_all',
     };
     const result = await submitCreateTeam({ viewer: coach, values: values(), images: {} });
     expect(result).toMatchObject({ ok: true, teamId: 'tm_1792700000000_abc123' });

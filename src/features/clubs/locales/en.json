@@ -34,12 +34,13 @@
       "roleDenied": "Please use the standard club creation option for your role.",
       "roleUnverified": "Your role could not be verified. Please log in again.",
       "disabled": "Club creation is not available right now.",
-      "ownLimit": "You can create up to 3 clubs.",
       "membershipLimit": "You have already joined 10 clubs and cannot create another.",
       "invalid": "Some information is invalid. Please check and try again.",
       "typeNotAllowed": "This category is not available right now. Please choose another one.",
       "retry": "The system is busy. Please try again.",
-      "failed": "Could not create the club. Please try again later."
+      "failed": "Could not create the club. Please try again later.",
+      "ownerLimit": "You are already the chairman of a club. Each person can own only 1 club.",
+      "ownerLimitNamed": "You are already the chairman of \"{name}\". Each person can own only 1 club."
     }
   },
   "joinReview": {
@@ -80,9 +81,9 @@
       "newOwnerNotFound": "This member could not be found.",
       "newOwnerInvalid": "There is a problem with this member's account, so the transfer cannot be made.",
       "notMember": "This person is no longer a club member.",
-      "newOwnerLimit": "This person already owns the maximum of 3 clubs.",
       "retry": "The system is busy. Please try again.",
-      "failed": "Could not transfer the chairman role. Please try again later."
+      "failed": "Could not transfer the chairman role. Please try again later.",
+      "newOwnerOwnsTeam": "This member is already the chairman of another club. Each person can own only 1 club."
     }
   },
   "copyLink": {
@@ -108,5 +109,10 @@
   },
   "courses": {
     "redesigning": "Courses are being redesigned"
+  },
+  "staffOneAtATime": "You can add only one manager or coach at a time. Save first, then add the next one.",
+  "form": {
+    "leaderHint": "Search club managers: type a nickname, then tap to add",
+    "leaderHintOne": "Search club managers: type a nickname, then tap to add (one per save)"
   }
 }
