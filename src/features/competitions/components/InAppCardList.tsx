@@ -203,7 +203,7 @@ export function InAppCardList({
   showCreate: boolean;
   onStatus: (value: InAppStatusFilter) => void;
   onOnlyMine: (value: boolean) => void;
-  /** 顯示籌備中（站長 12-07）：有給 onShowDraft 才畫這個開關，排在只看我的右邊。 */
+  /** 顯示籌備中（站長 12-07）：有給 onShowDraft 才畫這個開關，排在只看我的右邊；InAppSection 只在有籌備中的卡時給。 */
   showDraft?: boolean;
   onShowDraft?: (value: boolean) => void;
   onCreate: () => void;

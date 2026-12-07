@@ -905,6 +905,23 @@ describe('站內 0 場的空狀態', () => {
     localStorage.clear();
   });
 
+  it('顯示籌備中（站長 12-07 改）：清單沒有籌備中的卡就不畫開關，只看我的照畫', async () => {
+    const repo = createFakeCpRepo({ launch: { isPublic: true, bannedWords: [] }, competitions: [competition({ id: 'pub', name: '公開招募', status: 'published' })] });
+    const env = { actor: memberActor, repo, actions: idleActions(), now: NOW };
+    render(
+      <LocationProvider>
+        <CpEnvProvider value={env}>
+          <InAppSection />
+        </CpEnvProvider>
+      </LocationProvider>,
+    );
+    expect(await screen.findByText('公開招募')).toBeTruthy();
+    expect(screen.getByRole('checkbox', { name: '只看我的' })).toBeTruthy();
+    expect(screen.queryByRole('checkbox', { name: '顯示籌備中' })).toBeNull();
+    expect(document.querySelectorAll('.cpl-toolbar .cpl-sw')).toHaveLength(1);
+    localStorage.clear();
+  });
+
   it('顯示籌備中關掉後清單沒卡：說沒有符合條件的賽事', async () => {
     const repo = createFakeCpRepo({ launch: { isPublic: true, bannedWords: [] }, competitions: [competition({ id: 'drf', name: '我的草稿', visibility: 'public', status: 'draft' })] });
     repo.listMine = async () => [{ id: 'drf', cid: 'drf', roles: ['host'], host: true, name: '我的草稿', category: 'league' }];

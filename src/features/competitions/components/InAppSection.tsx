@@ -348,6 +348,8 @@ function SectionBody({
       : assembleInAppCards({ publicDocs, hosted, mine: baseMine, now, todayByCid })),
     [showingSnap, snap, publicDocs, hosted, baseMine, now, todayByCid],
   );
+  // 顯示籌備中開關只在清單（未篩選）裡有籌備中的卡時才畫（站長 12-07 看預覽後改，取代「所有人都畫」）。
+  const hasDraft = useMemo(() => cards.some((card) => card.statusMark === 'draft'), [cards]);
   const visible = useMemo(
     () => filterInAppCards(cards, tab, status, onlyMine, showDraft),
     [cards, tab, status, onlyMine, showDraft],
@@ -446,7 +448,7 @@ function SectionBody({
       onStatus={setStatus}
       onOnlyMine={setOnlyMine}
       showDraft={showDraft}
-      onShowDraft={setShowDraft}
+      onShowDraft={hasDraft ? setShowDraft : undefined}
       onCreate={() => route('/competitions/new')}
       onOpen={(cid, event) => {
         event.preventDefault();
@@ -454,7 +456,7 @@ function SectionBody({
         route(`/competitions/${cid}`);
       }}
       onDelete={canDelete ? (cid, name) => void onDelete(cid, name) : undefined}
-      filtered={tab !== 'all' || status !== 'all' || onlyMine || !showDraft}
+      filtered={tab !== 'all' || status !== 'all' || onlyMine || (hasDraft && !showDraft)}
       statusSlot={statusSlot}
       onRetry={publicFailed && phase === 'ready' ? () => setReloadTick((n) => n + 1) : undefined}
     />
