@@ -185,7 +185,7 @@ function emitAuth(uid: string | null): void {
   if (uid === null) {
     try {
       for (const key of Object.keys(localStorage)) {
-        if (key.startsWith('fcb:home-next:') || key.startsWith('fcb:cp-list:') || key.startsWith('fcb:cpManage:')) localStorage.removeItem(key);
+        if (key.startsWith('fcb:home-next:') || key.startsWith('fcb:cp-list:') || key.startsWith('fcb:cpManage:') || key.startsWith('fcb:cpShowDraft:')) localStorage.removeItem(key);
       }
     } catch {
       /* 儲存空間不可用就略過 */
@@ -626,7 +626,8 @@ export interface QaClaims {
 // B1-05：補 'shub_qr_'（UidQrModal 的本人 QR 快取）與 admin_stealth（stealth.ts 的隱身開關），登出與清除快取共用這份清單。
 // 'fcb:home-next:'：首頁「我的下一場活動」快照（含 owner uid 與報名活動），登出與清除快取一起清（2026-11-19）。
 // 'fcb:cp-list:'：站內賽事清單快照（含 owner uid 與本人主辦／草稿賽事名稱），登出與清除快取一起清（2026-11-21，顧問 §3.553）。
-const ACCOUNT_STORAGE_PREFIXES = ['shub_c_', 'shub_ts_', 'shub_cache_', 'shub_qr_', 'LIFF', 'toosterx:auth', 'fcb:events-snapshot:', 'fcb:home-next:', 'fcb:cp-list:', 'fcb:cpManage:'];
+// 'fcb:cpShowDraft:'：賽事清單「顯示籌備中」的本機記憶（key 含 uid），登出與清除快取一起清（2026-12-07）。
+const ACCOUNT_STORAGE_PREFIXES = ['shub_c_', 'shub_ts_', 'shub_cache_', 'shub_qr_', 'LIFF', 'toosterx:auth', 'fcb:events-snapshot:', 'fcb:home-next:', 'fcb:cp-list:', 'fcb:cpManage:', 'fcb:cpShowDraft:'];
 const ACCOUNT_STORAGE_EXACT_KEYS = [
   'sporthub_auto_exp_rules',
   'sporthub_auto_exp_logs',
