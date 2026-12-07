@@ -212,4 +212,37 @@ describe('TeamsPage 我的俱樂部置頂', () => {
       'plain',
     ]);
   });
+  it('右側破框浮水印：有封面鋪封面不放字，沒封面用名稱巨字；依分類標 data-cat；讀屏不念', async () => {
+    vi.mocked(useViewer).mockReturnValue(listViewer(null));
+    vi.mocked(loadTeams).mockResolvedValue([
+      { id: 'pic', name: 'Pic club', active: true, type: 'leisure', image: 'https://img.example.com/a b"c.jpg' },
+      { id: 'txt', name: 'Text club', active: true, type: 'education' },
+      { id: 'bad', name: 'Bad url', active: true, type: 'none', image: 'javascript:alert(1)' },
+    ]);
+    const { container } = render(<TeamsPage />);
+    await screen.findByRole('link', { name: /^Pic club/ });
+
+    const pic = container.querySelector('[data-team-id="pic"]') as HTMLElement;
+    expect(pic.dataset.cat).toBe('leisure');
+    const cover = pic.querySelector(':scope > .tc-wm-cover');
+    expect(cover?.getAttribute('aria-hidden')).toBe('true');
+    expect(pic.querySelector('.tc-wm')).toBeNull();
+    const imgVar = pic.style.getPropertyValue('--tc-wm-img');
+    expect(imgVar.startsWith('url("https://img.example.com/')).toBe(true);
+    expect(imgVar.slice(5, -2)).not.toMatch(/["\\]/);
+
+    const txt = container.querySelector('[data-team-id="txt"]') as HTMLElement;
+    expect(txt.dataset.cat).toBe('education');
+    const wm = txt.querySelector(':scope > .tc-wm');
+    expect(wm?.textContent).toBe('Text club');
+    expect(wm?.getAttribute('aria-hidden')).toBe('true');
+    expect(txt.querySelector('.tc-wm-cover')).toBeNull();
+    expect(txt.style.getPropertyValue('--tc-wm-img')).toBe('');
+
+    // 非 http(s) 封面視為沒有封面，退回名稱巨字
+    const bad = container.querySelector('[data-team-id="bad"]') as HTMLElement;
+    expect(bad.dataset.cat).toBe('none');
+    expect(bad.querySelector('.tc-wm-cover')).toBeNull();
+    expect(bad.querySelector('.tc-wm')?.textContent).toBe('Bad url');
+  });
 });

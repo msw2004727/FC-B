@@ -103,6 +103,9 @@ export function LegacyTeamCard({
 
   const rawCardImage = getTeamCoverImageUrl(team, 'card');
   const cardImage = sanitizeHttpImageUrl(rawCardImage);
+  // 站長 12-07：右側破框浮水印。有封面就鋪封面（跟縮圖同一張，不多下載），沒有就用名稱巨字。
+  // cardImage 已限定 http(s) 並經 URL 正規化；雙引號與反斜線再編碼一次，避免跳出 url("…")。
+  if (cardImage) styleVars['--tc-wm-img'] = `url("${cardImage.replace(/["\\]/g, encodeURIComponent)}")`;
   const memberCount = typeof team.members === 'number' && Number.isFinite(team.members)
     ? team.members
     : 0;
@@ -131,6 +134,7 @@ export function LegacyTeamCard({
       class={`tc-card tc-row${pinnedClass}${attentionClass}${themeClass}${isPending ? ' is-pending' : ''}`}
       style={Object.keys(styleVars).length > 0 ? styleVars : undefined}
       data-team-id={teamId}
+      data-cat={categoryMeta.key}
       role="link"
       tabIndex={0}
       aria-label={myRole
@@ -145,6 +149,11 @@ export function LegacyTeamCard({
         }
       }}
     >
+      {cardImage ? (
+        <span class="tc-wm-cover" aria-hidden="true" />
+      ) : name.trim() ? (
+        <span class="tc-wm" aria-hidden="true">{name}</span>
+      ) : null}
       <div class={`tc-card-media tc-row-thumb${cardImage ? '' : ' tc-img-placeholder'}`}>
         {cardImage ? (
           <img

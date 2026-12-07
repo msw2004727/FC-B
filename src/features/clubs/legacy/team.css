@@ -3276,3 +3276,55 @@
   font-weight: 800;
   color: var(--text-muted);
 }
+/* 俱樂部卡右側破框浮水印（站長 12-07 選 D）：有封面就把封面鋪在右半邊、斜切、超出卡邊、左緣漸淡；
+ * 沒有封面就用俱樂部名稱實心巨字（A 款），字比卡片高、上下被卡邊切掉，顏色依分類（同俱樂部內頁海報色系）。
+ * 浮水印在 z-index 1，卡片內容一律提到 z-index 2；讀屏不念（aria-hidden）。 */
+#page-teams .tc-card.tc-row[data-cat="competitive"] { --tc-wm-color: #2563eb; }
+#page-teams .tc-card.tc-row[data-cat="education"] { --tc-wm-color: #0d9488; }
+#page-teams .tc-card.tc-row[data-cat="leisure"] { --tc-wm-color: #f97316; }
+#page-teams .tc-card.tc-row[data-cat="none"] { --tc-wm-color: #475569; }
+[data-theme="dark"] #page-teams .tc-card.tc-row[data-cat="competitive"] { --tc-wm-color: #60a5fa; }
+[data-theme="dark"] #page-teams .tc-card.tc-row[data-cat="education"] { --tc-wm-color: #2dd4bf; }
+[data-theme="dark"] #page-teams .tc-card.tc-row[data-cat="leisure"] { --tc-wm-color: #fb923c; }
+[data-theme="dark"] #page-teams .tc-card.tc-row[data-cat="none"] { --tc-wm-color: #94a3b8; }
+#page-teams .tc-card.tc-row > :not(.tc-wm):not(.tc-wm-cover) {
+  position: relative;
+  z-index: 2;
+}
+#page-teams .tc-card.tc-row > .tc-wm {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  left: 66.667%;
+  color: var(--tc-wm-color, #475569);
+  font-size: 84px;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -.04em;
+  white-space: nowrap;
+  opacity: .11;
+  transform: translateY(-46%);
+  pointer-events: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+[data-theme="dark"] #page-teams .tc-card.tc-row > .tc-wm { opacity: .16; }
+#page-teams .tc-card.tc-row > .tc-wm-cover {
+  position: absolute;
+  z-index: 1;
+  top: -14px;
+  right: -18px;
+  bottom: -14px;
+  left: 50%;
+  background-image: var(--tc-wm-img);
+  background-position: center;
+  background-size: cover;
+  opacity: .28;
+  -webkit-filter: saturate(.85);
+  filter: saturate(.85);
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, rgba(0,0,0,.55) 45%, #000 100%);
+  mask-image: linear-gradient(90deg, transparent 0, rgba(0,0,0,.55) 45%, #000 100%);
+  transform: skewX(-12deg);
+  pointer-events: none;
+}
+[data-theme="dark"] #page-teams .tc-card.tc-row > .tc-wm-cover { opacity: .34; }
