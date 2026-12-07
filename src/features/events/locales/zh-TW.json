@@ -221,7 +221,6 @@
     "waitlistNotFound": "找不到候補紀錄",
     "rosterSyncing": "名單資料同步中，請稍後重試",
     "overCapacityRejected": "正取後將超過名額上限",
-    "useLegacyForCourse": "請在舊版操作",
     "courseLocked": "課程活動名單暫不開放調整",
     "courseTag": "課程",
     "statusFailed": "儲存失敗，請重試",

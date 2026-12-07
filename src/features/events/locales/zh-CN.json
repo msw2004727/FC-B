@@ -152,7 +152,6 @@
     "waitlistNotFound": "找不到候补记录",
     "rosterSyncing": "名单数据同步中，请稍后重试",
     "overCapacityRejected": "正取后将超过名额上限",
-    "useLegacyForCourse": "请在旧版操作",
     "courseLocked": "课程活动名单暂不开放调整",
     "courseTag": "课程",
     "statusFailed": "保存失败，请重试",

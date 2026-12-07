@@ -166,7 +166,6 @@
     "waitlistNotFound": "No waitlist registration found",
     "rosterSyncing": "Roster is syncing, try again later",
     "overCapacityRejected": "Confirming will exceed the participant limit",
-    "useLegacyForCourse": "Please use the legacy version",
     "courseLocked": "Course event rosters can't be changed for now",
     "courseTag": "Course",
     "statusFailed": "Failed to save, try again",

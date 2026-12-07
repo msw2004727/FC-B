@@ -162,7 +162,6 @@
     "waitlistNotFound": "キャンセル待ちの申込が見つかりません",
     "rosterSyncing": "名簿を同期中です，しばらくしてから再試行してください",
     "overCapacityRejected": "参加を確定すると定員を超えます",
-    "useLegacyForCourse": "旧版で操作してください",
     "courseLocked": "講座イベントの名簿は現在変更できません",
     "courseTag": "講座",
     "statusFailed": "保存に失敗しました，再試行してください",

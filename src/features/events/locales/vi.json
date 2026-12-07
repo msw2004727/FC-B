@@ -162,7 +162,6 @@
     "waitlistNotFound": "Không tìm thấy đăng ký trong danh sách chờ",
     "rosterSyncing": "Đang đồng bộ danh sách, vui lòng thử lại sau",
     "overCapacityRejected": "Xác nhận vào danh sách chính thức sẽ vượt giới hạn người tham gia",
-    "useLegacyForCourse": "Vui lòng thao tác trên bản cũ",
     "courseLocked": "Tạm thời chưa thể điều chỉnh danh sách hoạt động khóa học",
     "courseTag": "Khóa học",
     "statusFailed": "Lưu không thành công, vui lòng thử lại",

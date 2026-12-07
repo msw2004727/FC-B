@@ -93,7 +93,7 @@ export async function adjustRosterStatus(input: RosterStatusInput): Promise<Rost
     const latest = input.getLatest();
     if (!actorUid || latest.context.uid !== actorUid) return result('loginRequired');
     if (isRosterStatusCourseEvent(latest.event)
-      || isRosterStatusCourseTarget(action, latest.registrations, target.userId)) return result('useLegacyForCourse');
+      || isRosterStatusCourseTarget(action, latest.registrations, target.userId)) return result('courseLocked');
     if (demote && Number(latest.event.max || 0) <= 0) return result('noWaitlistCap');
     if (!canAdjustRosterStatus(action, latest.context, latest.event)) return result('noPermission');
     if (demote && target.isCompanion) return result('companionDemoteAlone');
