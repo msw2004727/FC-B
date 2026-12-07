@@ -1,14 +1,14 @@
 {
-  "sha256": "4184c8c67df27df334ba746cc12ff11bf60f1e5c2bed0035c289a0a2994e3924",
+  "sha256": "6069326144c0ae06128efb2de898e835da18d4a832728e7b226f0a752f657ff4",
   "storageSha256": "c239ba0ea8484372bd44d5060a0de417117c2a0cf887f6318259eb34b1236d9a",
-  "copiedAt": "2026-12-07T10:21:59.895Z",
-  "fcRef": "45145869e",
-  "fcHead": "45145869ec726e619545d0178022447374c5d14a",
+  "copiedAt": "2026-12-07T12:15:16.275Z",
+  "fcRef": "0edbe5716",
+  "fcHead": "0edbe5716d12200b72d4eb8ecb1ebeb63e7cdddc",
   "asiaMainRules": {
     "file": "asia-main.rules",
     "sha256": "2456c73736b4597c4993d7363d11218707628271f336c0a6797f8304e7368074",
-    "fcCommit": "45145869e",
-    "source": "FC main 45145869e:firestore.asia-main.rules（俱樂部賽事數據第一期：cpClubContrib／cpClubAgg／cpClubDirty 全拒；正式 asia-main 已於 2026-12-07T08:53Z 部署）",
+    "fcCommit": "0edbe5716",
+    "source": "FC main 0edbe5716:firestore.asia-main.rules（與 45145869e 版逐位元組相同；俱樂部統一第 3 批未動 asia-main。原來源：俱樂部賽事數據第一期 cpClubContrib／cpClubAgg／cpClubDirty 全拒，正式 asia-main 已於 2026-12-07T08:53Z 部署）",
     "copiedAt": "2026-12-07T10:22:21.374Z",
     "note": "規則本文與 source 所記 FC commit 的檔案逐位元組相同。來源記在這裡；寫進規則檔頭會改變 sha256。"
   }
