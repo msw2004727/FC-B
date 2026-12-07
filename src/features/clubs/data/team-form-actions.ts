@@ -235,6 +235,25 @@ function previousStaff(team: TeamDoc): TeamStaffSnapshot {
   };
 }
 
+/**
+ * 12-07 俱樂部統一（b2c 審查 P2-1）：Rules isUserCreatedStaffChangeSafe 要求唯一新增的幹部是 coachUids 或 leaderUids 的最後一位。
+ * 已在任一名單尾端就不動；否則優先移到教練名單尾端（不影響 leaderUid＝首位經理），只在經理名單時才移經理名單。
+ * 例：先加新經理 A 再把既有教練升經理 → [..., A, C] 改成 [..., C, A]。
+ */
+function moveAddedStaffToTail(values: TeamFormValues, addedUid: string): TeamFormValues {
+  const uid = addedUid.trim();
+  const isTail = (list: readonly TeamFormStaffMember[]): boolean =>
+    list.length > 0 && list[list.length - 1]!.uid.trim() === uid;
+  if (isTail(values.coaches) || isTail(values.leaders)) return values;
+  const role = values.coaches.some(member => member.uid.trim() === uid) ? 'coaches' : 'leaders';
+  const list = values[role];
+  if (!list.some(member => member.uid.trim() === uid)) return values;
+  return {
+    ...values,
+    [role]: [...list.filter(member => member.uid.trim() !== uid), ...list.filter(member => member.uid.trim() === uid)],
+  };
+}
+
 /** 只驗本次表單的 UID；名稱快取由最新驗證結果更新，未連結舊名原樣保留。 */
 async function verifyStaff(values: TeamFormValues): Promise<TeamFormValues | null> {
   const uids = staffUids(values);
@@ -650,14 +669,17 @@ export async function submitEditTeam(
     }
     const userCapabilityTeam = isUserCapabilityTeam(team);
     const manageAny = canManageAnyTeamFields(viewer);
+    let addedStaffUid: string | null = null;
     if (!manageAny) {
       // T-090：新增的經理／教練必須是現有成員（不可輸入任意 UID）。
       // 12-07 俱樂部統一（F9、Q7）：不分自建／官方，管理員不受限；取代「只有自建俱樂部、管理員也受限」。
+      // 12-07 俱樂部統一（b2c 審查 P2-1）：「原有幹部」照 Rules teamStaffUidSet（coachUids ∪ leaderUids ∪ leaderUid，不含主席），
+      // 本人不算新增（Rules 排除 request.auth.uid）；取代原「原有＝經理＋教練＋主席」，主席被掛成幹部時 Rules 也算新增。
       const previous = new Set([
         ...(prev.leaderUids ?? []),
         ...(prev.coachUids ?? []),
-        prev.captainUid?.trim() || '',
-      ].filter(Boolean));
+        team.leaderUid ?? '',
+      ].map(uid => String(uid ?? '').trim()).filter(Boolean));
       const added = [...new Set([...values.leaders, ...values.coaches]
         .map(member => member.uid.trim())
         .filter(uid => uid && !previous.has(uid) && uid !== viewer.uid))];
@@ -678,10 +700,13 @@ export async function submitEditTeam(
         if (!memberUids || added.some(uid => !memberUids.has(uid))) {
           return { ok: false, reason: 'forbidden', message: t('clubs.staffMembersOnly') };
         }
+        addedStaffUid = added[0] ?? null;
       }
     }
 
-    const verifiedValues = await verifyStaff(values);
+    const verified = await verifyStaff(values);
+    // 12-07 俱樂部統一（b2c 審查 P2-1）：Rules 要求唯一新增的那位在 coachUids 或 leaderUids 的最後一位，送出前移到尾端。
+    const verifiedValues = verified && addedStaffUid ? moveAddedStaffToTail(verified, addedStaffUid) : verified;
     if (!verifiedValues) {
       return { ok: false, reason: 'verify-failed', message: VERIFY_MESSAGE };
     }

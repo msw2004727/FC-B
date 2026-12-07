@@ -1192,7 +1192,12 @@ it('刪除鈕包在 td-settings-danger-zone 內', () => {
   policyMock.mockReturnValue(true);
   lockMock.mockReturnValue(unlockBody);
   overlayMock.mockReturnValue(releaseBack);
-  setup(makeTeam({ createdVia: 'user_capability' }), { onDeleteTeam: vi.fn() });
+  const onDeleteTeam = vi.fn();
+  setup(makeTeam({ createdVia: 'user_capability' }), { onDeleteTeam });
   const remove = screen.getByRole('button', { name: '刪除俱樂部' });
   expect(remove.parentElement?.classList.contains('td-settings-danger-zone')).toBe(true);
+  // b2c 審查 Flash P2④：包一層後點擊仍只交給父層（確認視窗與 deleteTeam 在 TeamDetailPage），彈窗本身不寫入。
+  fireEvent.click(remove);
+  expect(onDeleteTeam).toHaveBeenCalledTimes(1);
+  expect(saveMock).not.toHaveBeenCalled();
 });

@@ -1388,11 +1388,69 @@ describe('非管理員編輯：一次只能新增一位幹部', () => {
     expectNoWrites();
   });
 
+  // b2c 審查 P3-3：原本只斷言「不是 staffOneAtATime」，其他失敗也會過；改成斷言成功並核對寫入。
   it('同一人同時放經理與教練、加回本人都只算一位', async () => {
     const input = editInput({ viewer: viewer('cap', ['team.assign_coach']) });
     input.values.leaders = [...input.values.leaders, { uid: 'nextLead', name: '經理乙' }, { uid: 'cap', name: '操作者' }];
     input.values.coaches = [...input.values.coaches, { uid: 'nextLead', name: '經理乙' }];
-    const result = await submitEditTeam(input);
-    expect(result).not.toEqual(expect.objectContaining({ message: 'clubs.staffOneAtATime' }));
+    expect(await submitEditTeam(input)).toEqual({ ok: true, teamId, roleSyncOk: true });
+    expect(editedFields()['leaderUids']).toEqual(['lead', 'nextLead', 'cap']);
+    expect(editedFields()['coachUids']).toEqual(['coach', 'nextLead']);
+  });
+
+  // b2c 審查 P3-2：Rules 只排除 request.auth.uid；主席本人原本不在幹部名單，把自己加成經理＋另一位新教練仍算一位。
+  // 修正前若拿掉「本人不算新增」，這裡會算成兩位而被擋。
+  it('本人加成經理不算新增：再加一位新教練仍可儲存', async () => {
+    const input = editInput({ viewer: viewer('cap', ['team.assign_coach']) });
+    input.values.leaders = [...input.values.leaders, { uid: 'cap', name: '操作者' }];
+    input.values.coaches = [...input.values.coaches, { uid: 'nextCoach', name: '教練乙' }];
+    expect(await submitEditTeam(input)).toEqual({ ok: true, teamId, roleSyncOk: true });
+    expect(editedFields()['leaderUids']).toEqual(['lead', 'cap']);
+    expect(editedFields()['coachUids']).toEqual(['coach', 'nextCoach']);
+  });
+});
+
+// b2c 審查 P2-1：Rules isUserCreatedStaffChangeSafe 要求唯一新增的幹部在 coachUids 或 leaderUids 尾端。
+// 修正前前端只數人數，以下名單照原順序寫入，Rules 會拒絕（應失敗）。
+describe('非管理員編輯：新幹部送出前移到名單尾端', () => {
+  it('先加新經理再把既有教練升經理：[lead, A, coach] 寫成 [lead, coach, A]', async () => {
+    const input = editInput({ viewer: viewer('cap', ['team.assign_coach']) });
+    input.values.leaders = [
+      { uid: 'lead', name: '經理甲' }, { uid: 'nextLead', name: '經理乙' }, { uid: 'coach', name: '教練甲' },
+    ];
+    expect(await submitEditTeam(input)).toEqual({ ok: true, teamId, roleSyncOk: true });
+    expect(editedFields()['leaderUids']).toEqual(['lead', 'coach', 'nextLead']);
+    expect(editedFields()['leaderUid']).toBe('lead');
+    expect(editedFields()['coachUids']).toEqual(['coach']);
+  });
+
+  it('先加新經理再把既有經理移除後加回：[A, lead] 寫成 [lead, A]，首位經理仍是原經理', async () => {
+    const input = editInput({ viewer: viewer('cap', ['team.assign_coach']) });
+    input.values.leaders = [{ uid: 'nextLead', name: '經理乙' }, { uid: 'lead', name: '經理甲' }];
+    expect(await submitEditTeam(input)).toEqual({ ok: true, teamId, roleSyncOk: true });
+    expect(editedFields()['leaderUids']).toEqual(['lead', 'nextLead']);
+    expect(editedFields()['leaderUid']).toBe('lead');
+  });
+
+  it('新人同時在兩份名單且都不在尾端：只移教練名單，經理順序不動', async () => {
+    const input = editInput({ viewer: viewer('cap', ['team.assign_coach']) });
+    input.values.leaders = [{ uid: 'nextLead', name: '經理乙' }, { uid: 'lead', name: '經理甲' }];
+    input.values.coaches = [{ uid: 'nextLead', name: '經理乙' }, { uid: 'coach', name: '教練甲' }];
+    expect(await submitEditTeam(input)).toEqual({ ok: true, teamId, roleSyncOk: true });
+    expect(editedFields()['leaderUids']).toEqual(['nextLead', 'lead']);
+    expect(editedFields()['coachUids']).toEqual(['coach', 'nextLead']);
+  });
+
+  it('已在尾端或管理員編輯：順序不動', async () => {
+    const tail = editInput({ viewer: viewer('cap', ['team.assign_coach']) });
+    tail.values.leaders = [{ uid: 'lead', name: '經理甲' }, { uid: 'nextLead', name: '經理乙' }];
+    expect(await submitEditTeam(tail)).toEqual({ ok: true, teamId, roleSyncOk: true });
+    expect(editedFields()['leaderUids']).toEqual(['lead', 'nextLead']);
+    mocks.updateDoc.mockClear();
+
+    const admin = editInput({ viewer: viewer('cap', ['team.manage_all']) });
+    admin.values.leaders = [{ uid: 'nextLead', name: '經理乙' }, { uid: 'lead', name: '經理甲' }];
+    expect(await submitEditTeam(admin)).toEqual({ ok: true, teamId, roleSyncOk: true });
+    expect(editedFields()['leaderUids']).toEqual(['nextLead', 'lead']);
   });
 });

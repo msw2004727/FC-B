@@ -429,6 +429,33 @@ describe('useTeamForm', () => {
     expect(api.values.leaders).toEqual([{ uid: 'me', name: '創立者' }]);
   });
 
+  // b2c 審查 P3-4：修正前檢查在等選人結果之前，經理、教練兩個搜尋框連點，兩位都會加入（應失敗）。
+  // 同一個搜尋框連點時，選人器本身只採用最後一次（sequence），所以用兩個框。
+  it('非管理員編輯：經理與教練連點兩位新幹部，選人結果回來後只加入第一位並提示', async () => {
+    const team = { id: 'club', captainUid: 'me', leaderUids: ['old-leader'], coachUids: [] };
+    vi.mocked(loadTeamMembers).mockResolvedValue(['me', 'old-leader', 'new-1', 'new-2'].map(uid => ({ uid })) as never);
+    render(<Harness {...props({ mode: 'edit', viewer: { uid: 'me', displayName: '主席', hasPermission: code => code === 'team.assign_coach' }, team })} />);
+    await flush();
+    const first = deferred<Awaited<ReturnType<typeof verifyUserDirectorySelection>>>();
+    const second = deferred<Awaited<ReturnType<typeof verifyUserDirectorySelection>>>();
+    vi.mocked(verifyUserDirectorySelection)
+      .mockImplementationOnce(() => first.promise)
+      .mockImplementationOnce(() => second.promise);
+    vi.mocked(toast.show).mockClear();
+    let adds!: Promise<unknown>;
+    act(() => {
+      adds = Promise.all([api.leaders.add('new-1'), api.coaches.add('new-2')]);
+    });
+    await act(async () => {
+      first.resolve({ ok: true, users: [user('new-1', '甲')], missingUids: [], reason: '' });
+      second.resolve({ ok: true, users: [user('new-2', '乙')], missingUids: [], reason: '' });
+      await adds;
+    });
+    expect(api.values.leaders.map(member => member.uid)).toEqual(['old-leader', 'new-1']);
+    expect(api.values.coaches).toEqual([]);
+    expect(toast.show).toHaveBeenCalledExactlyOnceWith({ message: t('clubs.staffOneAtATime'), tone: 'error' });
+  });
+
   // Opus 審查 F-1、顧問 §3.1393：非管理員編輯一次只能新增一位經理或教練（第 3 批 Rules isUserCreatedStaffChangeSafe）。
   it('非管理員編輯：新增第二位幹部被擋並提示；原有幹部與本人不算新增；管理員不限', async () => {
     const team = { id: 'club', captainUid: 'me', leaderUids: ['old-leader'], coachUids: ['old-coach'] };
@@ -447,17 +474,20 @@ describe('useTeamForm', () => {
     });
     expect(api.values.coaches.map(member => member.uid)).not.toContain('new-2');
     expect(toast.show).toHaveBeenCalledExactlyOnceWith({ message: t('clubs.staffOneAtATime'), tone: 'error' });
-    // 同一位改放教練、原有幹部移回都不算第二位。
+    // 同一位改放教練、原有幹部移回、本人都不算第二位。
+    // b2c 審查 P3-1：removeStaff 只認 uid:／legacy: 開頭的 key；原本寫 remove('old-leader') 沒有作用（假陽性）。
     vi.mocked(toast.show).mockClear();
     await act(async () => {
-      api.leaders.remove('old-leader');
+      api.leaders.remove('uid:old-leader');
     });
+    expect(api.values.leaders.map(member => member.uid)).not.toContain('old-leader');
     await act(async () => {
       await api.coaches.add('new-1');
       await api.leaders.add('old-leader');
+      await api.coaches.add('me');
     });
-    expect(api.values.coaches.map(member => member.uid)).toContain('new-1');
-    expect(api.values.leaders.map(member => member.uid)).toContain('old-leader');
+    expect(api.values.coaches.map(member => member.uid)).toEqual(['old-coach', 'new-1', 'me']);
+    expect(api.values.leaders.map(member => member.uid)).toEqual(['new-1', 'old-leader']);
     expect(toast.show).not.toHaveBeenCalledWith({ message: t('clubs.staffOneAtATime'), tone: 'error' });
     cleanup();
 

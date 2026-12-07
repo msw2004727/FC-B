@@ -602,6 +602,14 @@ export function useTeamForm(props: TeamFormProps): TeamFormApi {
     write(next);
   };
 
+  // 非管理員編輯：已經有一位新幹部時，再加另一位非原有幹部、非本人就超過一次一位。
+  const staffLimitReached = (uid: string): boolean => {
+    const { mode, viewer, team } = latest.current.props;
+    if (mode !== 'edit' || canManageAnyTeamFields(viewer)) return false;
+    const added = newStaffUids(team, valuesRef.current, viewer.uid);
+    return added.size > 0 && !added.has(uid) && !originalStaff(team).has(uid) && uid !== viewer.uid;
+  };
+
   const addStaff = async (role: 'leaders' | 'coaches', uid: string): Promise<void> => {
     if (!editable()) return;
     if (role === 'leaders' && !leaderAllowed()) return;
@@ -612,18 +620,19 @@ export function useTeamForm(props: TeamFormProps): TeamFormApi {
     const safeUid = uid.trim();
     if (!safeUid || valuesRef.current[role].some(member => member.uid === safeUid)) return;
     // 12-07 俱樂部統一（Opus 審查 F-1、顧問 §3.1393）：非管理員一次只能新增一位經理或教練（第 3 批 Rules）。
-    if (latest.current.props.mode === 'edit' && !canManageAnyTeamFields(latest.current.props.viewer)) {
-      const added = newStaffUids(latest.current.props.team, valuesRef.current, latest.current.props.viewer.uid);
-      if (added.size > 0 && !added.has(safeUid) && !originalStaff(latest.current.props.team).has(safeUid)
-        && safeUid !== latest.current.props.viewer.uid) {
-        toast.show({ message: t('clubs.staffOneAtATime'), tone: 'error' });
-        return;
-      }
+    if (staffLimitReached(safeUid)) {
+      toast.show({ message: t('clubs.staffOneAtATime'), tone: 'error' });
+      return;
     }
     const picker = role === 'leaders' ? leaderPicker : coachPicker;
     const member = await picker.pick(safeUid);
     if (!member || !editable() || (role === 'coaches' && !coachAllowed())) return;
     if (valuesRef.current[role].some(item => item.uid === member.uid)) return;
+    // b2c 審查 P3-4：選人是非同步，連點兩個結果時第一次檢查都會過；結果回來後依最新名單再比一次。
+    if (staffLimitReached(member.uid)) {
+      toast.show({ message: t('clubs.staffOneAtATime'), tone: 'error' });
+      return;
+    }
     dirtyRoles.current.add(role);
     write({ ...valuesRef.current, [role]: [...valuesRef.current[role], member] });
     picker.setQuery('');
