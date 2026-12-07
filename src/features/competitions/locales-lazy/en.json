@@ -46,6 +46,8 @@
   "schedBreak": "中午休息",
   "schedBreakFrom": "休息開始",
   "schedBreakTo": "休息結束",
+  "schedBreakHour": "時",
+  "schedBreakMinute": "分",
   "schedDayAmPm": "{n} 場（上午 {am}・下午 {pm}）",
   "schedRowsToggle": "逐場清單（{n} 場）",
   "slotTableTitle": "籤位表",

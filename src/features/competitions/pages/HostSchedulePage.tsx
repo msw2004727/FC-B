@@ -4,7 +4,7 @@
 // 未鎖定時場次先排籤位，鎖定（報隊管理）時才抽籤補上隊伍；籤位數＝報隊上限，只支援 2～16。
 
 import type { JSX } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import { useLocation, useRoute } from 'preact-iso';
 import { Button } from '@/ui/Button';
 import { Checkbox } from '@/ui/Checkbox';
@@ -58,13 +58,64 @@ type PreviewCard =
     perDay: Array<{ date: string; n: number; am?: number; pm?: number }> | null; rows: CpPreviewRow[] | null }
   | { kind: 'bad'; n: number };
 
-/** 午休下拉：10:00～15:00，每 30 分（sched-v2 設計，站長 11-30 看過）。 */
-const BREAK_TIMES = Array.from({ length: 11 }, (_, i) => `${String(10 + Math.floor(i / 2)).padStart(2, '0')}:${i % 2 ? '30' : '00'}`);
+/**
+ * 午休時刻：「時」＋「分」兩個下拉，分每 5 分一格，範圍 10:00～15:00（站長 12-08 選定；
+ * 取代 sched-v2 每 30 分一格的單一下拉）。上次存的值不在刻度上就一起列出，不改掉原值。
+ */
+const BREAK_HOURS = ['10', '11', '12', '13', '14', '15'];
+const BREAK_MINUTES = Array.from({ length: 12 }, (_, i) => String(i * 5).padStart(2, '0'));
+const BREAK_LAST_HOUR = '15';
 
-/** 午休下拉選項；目前值不在刻度上（上次存的）就一起列出。 */
-function breakOptions(current: string): Array<{ value: string; label: string }> {
-  const list = BREAK_TIMES.includes(current) ? BREAK_TIMES : [...BREAK_TIMES, current].sort();
-  return list.map((t) => ({ value: t, label: t }));
+function withCurrent(list: readonly string[], current: string): string[] {
+  return list.includes(current) ? [...list] : [...list, current].sort();
+}
+
+/** 選了某個時之後的值：15 點只有 00 分（範圍到 15:00）。 */
+export function breakAfterHour(hour: string, minute: string): string {
+  return `${hour}:${hour === BREAK_LAST_HOUR ? '00' : minute}`;
+}
+
+/** 某個時底下可選的分：15 點只有 00；目前值不在刻度上就一起列出。 */
+export function breakMinuteOptions(hour: string, minute: string): string[] {
+  return withCurrent(hour === BREAK_LAST_HOUR ? ['00'] : BREAK_MINUTES, minute);
+}
+
+function BreakTime({ label, hourLabel, minuteLabel, value, disabled, onChange }: {
+  label: string;
+  hourLabel: string;
+  minuteLabel: string;
+  value: string;
+  disabled: boolean;
+  onChange: (value: string) => void;
+}) {
+  const id = useId();
+  const [hour = '12', minute = '00'] = value.split(':');
+  const pick = (options: readonly string[]) => options.map((o) => <option key={o} value={o} label={o} />);
+  return (
+    <div class="ui-select ui-select--native">
+      <label for={`${id}-h`}>{label}</label>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+        <select
+          id={`${id}-h`}
+          aria-label={`${label} ${hourLabel}`}
+          value={hour}
+          disabled={disabled}
+          onChange={(event) => onChange(breakAfterHour(event.currentTarget.value, minute))}
+        >
+          {pick(withCurrent(BREAK_HOURS, hour))}
+        </select>
+        <span aria-hidden="true">:</span>
+        <select
+          aria-label={`${label} ${minuteLabel}`}
+          value={minute}
+          disabled={disabled}
+          onChange={(event) => onChange(`${hour}:${event.currentTarget.value}`)}
+        >
+          {pick(breakMinuteOptions(hour, minute))}
+        </select>
+      </div>
+    </div>
+  );
 }
 
 function hhmm(ms: number): string {
@@ -836,8 +887,8 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
           <Switch class="cph-switch" label={ct('schedBreak')} checked={breakOn} disabled={busy} onCheckedChange={(on) => { setBreakOn(on); clearHeld(); }} />
           {breakOn ? (
             <div class="cps-grid2">
-              <Select label={ct('schedBreakFrom')} value={breakFrom} disabled={busy} onValueChange={(value) => { setBreakFrom(value); clearHeld(); }} options={breakOptions(breakFrom)} />
-              <Select label={ct('schedBreakTo')} value={breakTo} disabled={busy} onValueChange={(value) => { setBreakTo(value); clearHeld(); }} options={breakOptions(breakTo)} />
+              <BreakTime label={ct('schedBreakFrom')} hourLabel={ct('schedBreakHour')} minuteLabel={ct('schedBreakMinute')} value={breakFrom} disabled={busy} onChange={(value) => { setBreakFrom(value); clearHeld(); }} />
+              <BreakTime label={ct('schedBreakTo')} hourLabel={ct('schedBreakHour')} minuteLabel={ct('schedBreakMinute')} value={breakTo} disabled={busy} onChange={(value) => { setBreakTo(value); clearHeld(); }} />
             </div>
           ) : null}
         </div>
