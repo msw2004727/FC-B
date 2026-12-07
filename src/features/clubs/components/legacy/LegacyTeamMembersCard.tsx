@@ -272,7 +272,7 @@ export function LegacyTeamMembersCard({
   const visibleRoster = filterGroup
     ? roster.filter((row) => filterGroup.memberUids.includes(String(row.uid ?? '').trim()))
     : roster;
-  const sections = groupRosterByRoleSection(visibleRoster);
+  const sections = groupRosterByRoleSection(visibleRoster, String(viewer.uid ?? '').trim());
 
   const showPrivateNotes = canViewMemberNote(viewer, team);
 

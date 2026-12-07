@@ -83,12 +83,18 @@ export function getMemberRoleSectionKey(row: TeamRosterRow): MemberRoleSectionKe
   return 'member';
 }
 
-/** 依角色分段，段內維持名單原順序；沒有人的段不輸出。 */
+/** 依角色分段，段內維持名單原順序；沒有人的段不輸出。
+ * 站長 12-07：自己的卡置頂在自己所屬那一段（selfUid 為空時不調整）。 */
 export function groupRosterByRoleSection(
   roster: readonly TeamRosterRow[],
+  selfUid = '',
 ): { key: MemberRoleSectionKey; rows: TeamRosterRow[] }[] {
+  const isSelf = (row: TeamRosterRow): boolean => selfUid !== '' && String(row.uid ?? '').trim() === selfUid;
   return MEMBER_ROLE_SECTION_ORDER
-    .map((key) => ({ key, rows: roster.filter((row) => getMemberRoleSectionKey(row) === key) }))
+    .map((key) => {
+      const rows = roster.filter((row) => getMemberRoleSectionKey(row) === key);
+      return { key, rows: [...rows.filter(isSelf), ...rows.filter((row) => !isSelf(row))] };
+    })
     .filter((section) => section.rows.length > 0);
 }
 

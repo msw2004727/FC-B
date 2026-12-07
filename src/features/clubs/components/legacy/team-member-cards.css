@@ -58,7 +58,20 @@
 [data-theme="dark"] .td-mc-card.tone-team_leader,
 [data-theme="dark"] .td-mc-card.tone-admin { --td-mc-bg: #142036; --td-mc-line: rgba(59, 130, 246, .32); --td-mc-wm: #60a5fa; }
 [data-theme="dark"] .td-mc-card.tone-coach { --td-mc-bg: #262013; --td-mc-line: rgba(245, 158, 11, .3); --td-mc-wm: #fbbf24; }
-.td-mc-card.is-self { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--td-mm-accent-ink) 60%, transparent); }
+/* 自己的卡（站長 12-07，取代原本 1.5px 內框）：置頂在所屬段，2px 漸層外框（主色 → 身分色）＋淡光暈。
+ * 外框多 1px，內距少 1px，卡片高度不變。 */
+.td-mc-card.is-self {
+  --td-mc-ring-end: var(--td-mc-wm);
+  padding: 9px 11px;
+  border: 2px solid transparent;
+  background: linear-gradient(var(--td-mc-bg), var(--td-mc-bg)) padding-box,
+    linear-gradient(135deg, var(--td-mm-accent-ink), var(--td-mc-ring-end)) border-box;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--td-mm-accent-ink) 14%, transparent),
+    0 6px 16px -6px color-mix(in srgb, var(--td-mm-accent-ink) 45%, transparent);
+}
+.td-mc-card.is-self:not(.tone-captain):not(.tone-team_leader):not(.tone-admin):not(.tone-coach) {
+  --td-mc-ring-end: color-mix(in srgb, var(--td-mm-accent-ink) 40%, #38bdf8);
+}
 
 /* 背號浮水印：內容區右下角、完整在卡內、文字下層。第六輪放大（46px → 60px），往下伸進卡片內距，
  * 頂端仍低於右上角的「設定背號」鈕。 */

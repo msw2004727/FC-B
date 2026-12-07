@@ -250,3 +250,45 @@ describe('成員頁小組下拉篩選', () => {
     expect(container.querySelector('.td-member-cards.is-editing')).not.toBeNull();
   });
 });
+
+describe('自己的卡置頂所屬分段', () => {
+  const order = (container: Element) =>
+    Array.from(container.querySelectorAll('.td-mc-sec')).map((sec) => [
+      sec.className.replace('td-mc-sec ', ''),
+      Array.from(sec.querySelectorAll('.td-mc-card')).map((el) => el.getAttribute('data-member-key')),
+    ]);
+
+  it('一般成員：自己排在成員段第一張、有特殊外框，其他段不動', async () => {
+    const { container } = renderCard('u2');
+    await screen.findByRole('button', { name: /^依小組篩選/ });
+    expect(order(container)).toEqual([
+      ['is-manager', ['uid:mgr']],
+      ['is-leader', ['uid:lead']],
+      ['is-coach', ['uid:coach']],
+      ['is-member', ['uid:u2', 'uid:u1']],
+    ]);
+    expect(Array.from(container.querySelectorAll('.td-mc-card.is-self')).map((el) => el.getAttribute('data-member-key'))).toEqual(['uid:u2']);
+  });
+
+  it('教練：自己排在教練段第一張；篩選小組後仍置頂', async () => {
+    const extra = [...roster.slice(0, 2), row('coach2', '吳教練', ['clubs.role.coach']), ...roster.slice(2)];
+    const { container } = render(
+      <LegacyTeamMembersCard team={team} roster={extra} viewer={viewer('coach')} onTeamChanged={vi.fn()} onOpenProfile={vi.fn()} />,
+    );
+    await screen.findByRole('button', { name: /^依小組篩選/ });
+    expect(order(container).find(([k]) => k === 'is-coach')?.[1]).toEqual(['uid:coach', 'uid:coach2']);
+    await pick(/^A 隊/);
+    await waitFor(() => expect(container.querySelectorAll('.td-mc-card').length).toBe(2));
+    expect(order(container)).toEqual([
+      ['is-coach', ['uid:coach']],
+      ['is-member', ['uid:u1']],
+    ]);
+  });
+
+  it('不在名單裡的訪客：順序照原名單', async () => {
+    const { container } = renderCard('outsider');
+    await screen.findByRole('button', { name: /^依小組篩選/ });
+    expect(order(container).find(([k]) => k === 'is-member')?.[1]).toEqual(['uid:u1', 'uid:u2']);
+    expect(container.querySelector('.td-mc-card.is-self')).toBeNull();
+  });
+});
