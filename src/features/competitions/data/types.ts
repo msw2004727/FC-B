@@ -181,6 +181,10 @@ export interface DivisionDoc {
   schedVersion?: number;
   /** 籤位模型 S3：schedule.draw.slots（index 0＝籤位 1，值是 enId）。沒抽籤或格式不對是空陣列。 */
   drawSlots?: string[];
+  /** 預貼籤位：divisions.preSlots（鍵 '1'..'16'→enId）。鎖定前主辦指定；沒有或格式不對是 {}。 */
+  preSlots?: Record<string, string>;
+  /** divisions.preSlotsVer（預貼籤位的樂觀鎖），缺欄 0。 */
+  preSlotsVer?: number;
   /** 籤位模型 S3（1b）：divisions.schedule.breakStart／breakEnd（HH:MM）。沒存是 null。排賽程頁切到這組時帶入。 */
   schedBreak?: { start: string; end: string } | null;
   /** 規則頁：divisions.rules 原文與 schedule.matchMinutes。交給 resolveDivisionRules 補預設；沒讀到組別是 undefined。 */

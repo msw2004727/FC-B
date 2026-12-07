@@ -103,6 +103,8 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
   const [rejectError, setRejectError] = useState<{ reason: string; params?: Record<string, unknown> } | null>(null);
   const [unlockError, setUnlockError] = useState<{ reason: string; params?: Record<string, unknown> } | null>(null);
   const [busy, setBusy] = useState(false);
+  // 底部「預貼籤位」清單開著哪一隊（enId）；null＝關著
+  const [sheetFor, setSheetFor] = useState<string | null>(null);
   // 送出中的是哪一顆（approve:<enId>／paid:<enId>／lock／contact）：只讓那顆轉圈；ref 擋重繪前的連點
   const [acting, setActingState] = useState<string | null>(null);
   const actingRef = useRef(false);
@@ -503,6 +505,123 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
   const reviewClosed = locked ? 'reason.ROSTERS_LOCKED' : started && coverClosed ? 'reason.COMPETITION_STARTED' : null;
   const canReview = manage && !competition.hidden && reviewClosed == null;
   const rejectOnly = canReview && started;
+
+  // 預貼籤位（計畫書 cp-slot-preassign §4）：鎖定前、首場前，主辦在已核准卡片指定籤位；鎖定時指定的隊直接排入、其餘抽籤
+  /** 這組可不可以預貼：能審核、未開賽、2～16 隊、不是舊賽程、沒在刪組。 */
+  function slotPickable(dv: DivisionDoc | undefined): dv is DivisionDoc {
+    return !!dv && canReview && !started && dv.maxTeams >= 2 && dv.maxTeams <= 16
+      && !((dv.scheduledMatches ?? 0) > 0 && dv.slotMode !== true) && dv.removingAt !== true;
+  }
+  /** 這組目前的預貼籤位（只認同組已核准的隊、籤位在 1..上限；其他當空位）。 */
+  function slotOwners(dv: DivisionDoc): Map<number, EntryDoc> {
+    const map = new Map<number, EntryDoc>();
+    for (const [key, id] of Object.entries(dv.preSlots ?? {})) {
+      const n = Number(key);
+      const row = approved.find((entry) => entry.id === id && entry.dvId === dv.dvId);
+      if (row && Number.isInteger(n) && n >= 1 && n <= dv.maxTeams && !map.has(n)) map.set(n, row);
+    }
+    return map;
+  }
+  function slotOf(dv: DivisionDoc, enId: string): number | null {
+    for (const [n, row] of slotOwners(dv)) if (row.id === enId) return n;
+    return null;
+  }
+
+  async function pickSlot(entry: EntryDoc, target: number | null): Promise<void> {
+    const division = divisionOf(entry.dvId);
+    if (!manage || !slotPickable(division) || busy || actingRef.current) return;
+    const mine = slotOf(division, entry.id);
+    if (target === mine) { setSheetFor(null); return; }
+    if (target !== null) {
+      const other = slotOwners(division).get(target);
+      if (other) {
+        const ok = mine !== null
+          ? await dangerConfirm(ct('preSlotSwapAsk', { a: mine, an: entry.name, b: target, bn: other.name }), { okText: ct('slotSwapOk'), danger: true })
+          : await dangerConfirm(ct('preSlotTakeAsk', { b: target, bn: other.name, an: entry.name }), { okText: ct('preSlotTakeOk'), danger: true });
+        if (!ok || actingRef.current) return;
+      }
+    }
+    setActing(`slot:${entry.id}`);
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await env.actions.assignSlot({ cid, dvId: division.dvId, enId: entry.id, slot: target, ver: division.preSlotsVer ?? 0 });
+      setSheetFor(null);
+      setBundle((prev) => prev ? {
+        ...prev,
+        divisions: prev.divisions.map((row) => row.dvId === res.dvId
+          ? { ...row, preSlots: res.preSlots, preSlotsVer: res.ver }
+          : row),
+      } : prev);
+    } catch (err) {
+      setSheetFor(null);
+      const info = errorOf(err);
+      setError(info);
+      if (info.reason === 'PRESLOT_CHANGED') await refreshLock();
+    } finally {
+      setActing(null);
+      setBusy(false);
+    }
+  }
+
+  async function revert(entry: EntryDoc): Promise<void> {
+    if (!manage || busy || actingRef.current) return;
+    const from = entry.status;
+    const division = divisionOf(entry.dvId);
+    const slot = from === 'approved' && division ? slotOf(division, entry.id) : null;
+    const message = from === 'approved'
+      ? (slot != null ? ct('unapproveAskSlot', { name: entry.name, n: slot }) : ct('unapproveAsk', { name: entry.name }))
+      : ct('unrejectAsk', { name: entry.name });
+    const ok = await dangerConfirm(message, { okText: ct('revertOk'), danger: true });
+    if (!ok || actingRef.current) return;
+    setActing(`revert:${entry.id}`);
+    setBusy(true);
+    setError(null);
+    try {
+      await env.actions.revertReview({ cid, enId: entry.id });
+      setBundle((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          entries: prev.entries.map((row) => row.id === entry.id
+            ? { ...row, status: 'pending', ...(from === 'rejected' ? { rosterCount: 0 } : {}) }
+            : row),
+          divisions: prev.divisions.map((row) => {
+            if (row.dvId !== entry.dvId) return row;
+            if (from === 'approved') {
+              const pre = row.preSlots ?? {};
+              const nextPre: Record<string, string> = {};
+              let dropped = false;
+              for (const [k, id] of Object.entries(pre)) {
+                if (id === entry.id) dropped = true;
+                else nextPre[k] = id;
+              }
+              return {
+                ...row,
+                approvedCount: Math.max(0, row.approvedCount - 1),
+                ...(dropped ? { preSlots: nextPre, preSlotsVer: (row.preSlotsVer ?? 0) + 1 } : {}),
+              };
+            }
+            return { ...row, entryCount: row.entryCount + 1 };
+          }),
+          // 只清這一隊的拒絕原因（privateOf：先認 enId，舊資料才退回 teamId），不動同俱樂部其他組（審查 P3）
+          privates: from === 'rejected'
+            ? (() => {
+              const target = privateOf(prev.privates, entry);
+              return prev.privates.map((row) => row === target ? { ...row, reviewNote: null } : row);
+            })()
+            : prev.privates,
+        };
+      });
+      toast.show({ message: ct('revertDone', { name: entry.name }) });
+    } catch (err) {
+      setError(errorOf(err));
+    } finally {
+      setActing(null);
+      setBusy(false);
+    }
+  }
+
   // 分類與聯絡文字走 update：已結束／已取消回 COMPETITION_CLOSED（#17），下架非管理員回 COMPETITION_HIDDEN。
   const infoEditable = !coverClosed && !hiddenBlock;
   const coverField = manage && !(competition.hidden && !isAdmin) && (!coverClosed || coverNow) ? (
@@ -568,6 +687,9 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
         const pay = payLabel(ct, priv?.paymentStatus ?? 'none');
         // 報名費、繳費標籤、標示已繳費只限俱樂部主辦（顧問 §3.257）
         const club = competition?.hostType === 'club';
+        // 預貼籤位（計畫書 cp-slot-preassign §4）：可選時畫可點標籤；已鎖定且已補位時顯示唯讀籤位
+        const pickable = !locked && slotPickable(division);
+        const preSlot = pickable && division !== undefined ? slotOf(division, entry.id) : null;
         return (
           <CpCard key={entry.id} class="cph-team">
             <div class="cps-head-row">
@@ -583,6 +705,22 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
                   ? <StatusTag kind="neutral" label={ct('rosterConfirmed')} />
                   : <StatusTag kind="neutral" label={ct('rosterUnconfirmed')} />}
               {entry.fixNeeded === true && !entry.rosterConfirmed ? <StatusTag kind="neutral" label={ct('needsFix')} /> : null}
+              {pickable ? (
+                <button
+                  type="button"
+                  class="ui-badge ui-badge--neutral ui-badge--soft ui-badge--sm d2-tag d2-tag--neutral cph-pslot"
+                  data-set={preSlot != null ? '' : undefined}
+                  data-none={preSlot == null ? '' : undefined}
+                  aria-haspopup="dialog"
+                  disabled={busy}
+                  onClick={() => setSheetFor(entry.id)}
+                >
+                  <span class="ui-text ui-badge__label">{preSlot != null ? ct('sideSlot', { n: preSlot }) : ct('preSlotNone')}</span>
+                </button>
+              ) : null}
+              {locked && division?.slotDrawn && (division.drawSlots ?? []).includes(entry.id)
+                ? <StatusTag kind="neutral" label={ct('sideSlot', { n: (division.drawSlots ?? []).indexOf(entry.id) + 1 })} />
+                : null}
             </div>
             <p class="cps-sub">{divisionName(entry.dvId)}</p>
             <div class="d2-lines">
@@ -604,6 +742,11 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
                 />
               ) : null}
             </div>
+            {canReview && !started ? (
+              <div class="cph-decide">
+                <Button variant="secondary" disabled={busy} loading={acting === `revert:${entry.id}`} onClick={() => { void revert(entry); }}>{ct('unapprove')}</Button>
+              </div>
+            ) : null}
           </CpCard>
         );
       })}
@@ -652,6 +795,11 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
             {priv?.reviewNote ? (
               <div class="d2-lines">
                 <div class="cph-kv cph-kv--wrap"><span>{ct('rejectReason')}</span><span>{priv.reviewNote}</span></div>
+              </div>
+            ) : null}
+            {canReview && !started ? (
+              <div class="cph-decide">
+                <Button variant="secondary" disabled={busy} loading={acting === `revert:${entry.id}`} onClick={() => { void revert(entry); }}>{ct('unreject')}</Button>
               </div>
             ) : null}
           </CpCard>
@@ -817,6 +965,28 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
         />
       </div>
       {error ? <CpError reason={error.reason} params={error.params} /> : null}
+      {(() => {
+        const sheetEntry = sheetFor ? approved.find((row) => row.id === sheetFor) ?? null : null;
+        const sheetDivision = sheetEntry ? divisionOf(sheetEntry.dvId) : undefined;
+        if (!sheetEntry || !sheetDivision || locked || !slotPickable(sheetDivision)) return null;
+        const owners = slotOwners(sheetDivision);
+        const mine = slotOf(sheetDivision, sheetEntry.id);
+        return (
+          <BottomSheet open class="d2-panel" title={ct('preSlotPickTitle', { name: sheetEntry.name })} onClose={() => setSheetFor(null)}>
+            <div class="cps-stack" style="gap:6px" data-slot-sheet>
+              {Array.from({ length: sheetDivision.maxTeams }, (_, i) => i + 1).map((n) => (
+                <button key={n} type="button" class={`cph-slot${mine === n ? ' is-picked' : ''}`} aria-pressed={mine === n} disabled={busy} onClick={() => { void pickSlot(sheetEntry, n); }}>
+                  <span class="cps-sub cph-slot__n">{ct('sideSlot', { n })}</span>
+                  <span class="cph-slot__t">{owners.get(n)?.name ?? ''}</span>
+                </button>
+              ))}
+              <button type="button" class={`cph-slot${mine == null ? ' is-picked' : ''}`} aria-pressed={mine == null} disabled={busy} onClick={() => { void pickSlot(sheetEntry, null); }}>
+                <span class="cph-slot__t">{ct('preSlotClear')}</span>
+              </button>
+            </div>
+          </BottomSheet>
+        );
+      })()}
       {rejectEntry ? (
         <BottomSheet
           open

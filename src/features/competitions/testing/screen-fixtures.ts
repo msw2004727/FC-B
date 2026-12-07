@@ -54,11 +54,26 @@ export const HARNESS_SCREENS = [
 ] as const;
 
 export function idleActions(): CpActions {
+  // 預貼籤位假實作：記住各組籤位並照後端規則（對調／改給／清除）回傳完整對照，預覽才看得到對調
+  const preByDv = new Map<string, Record<string, string>>();
   return {
     create: async () => ({ cid: 'cup', dvIds: ['dv_adult', 'dv_u12'] }),
     publish: async () => ({ cid: 'cup', status: 'published' }),
     registerEntry: async () => ({}),
     review: async () => ({}),
+    assignSlot: async (input) => {
+      const cur = { ...(preByDv.get(input.dvId) ?? {}) };
+      const mine = Object.keys(cur).find((k) => cur[k] === input.enId) ?? null;
+      if (mine != null) delete cur[mine];
+      if (input.slot != null) {
+        const other = cur[String(input.slot)];
+        if (other && mine != null) cur[mine] = other;
+        cur[String(input.slot)] = input.enId;
+      }
+      preByDv.set(input.dvId, cur);
+      return { dvId: input.dvId, preSlots: cur, ver: input.ver + 1 };
+    },
+    revertReview: async (input) => ({ cid: input.cid, enId: input.enId, dvId: 'dv_adult', status: 'pending', from: 'approved' }),
     joinRoster: async () => ({}),
     addRosterByRep: async () => ({}),
     bulkAddRoster: async (input) => ({ cid: input.cid, enId: input.enId, mode: input.source === 'manual-pick' ? 'manual' : 'bulk', added: [], skipped: [] }),

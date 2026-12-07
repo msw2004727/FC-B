@@ -193,6 +193,11 @@ export const CP_REASON_CODES = [
   'ACK_REQUIRED',
   'DIVISION_LAST',
   'WITHDRAW_IN_PROGRESS',
+  // 預貼籤位、取消核准／取消拒絕（cpEntry assignSlot／revertReview）。
+  'PRESLOT_CHANGED',
+  'SLOT_MODE_REQUIRED',
+  'DIVISION_REMOVING',
+  'CLUB_NOT_FOUND',
 ] as const;
 
 export type CpReasonCode = (typeof CP_REASON_CODES)[number];

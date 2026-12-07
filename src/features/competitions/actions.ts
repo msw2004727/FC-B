@@ -2,6 +2,7 @@
 
 import {
   cpEntryAddRosterByRep,
+  cpEntryAssignSlot,
   cpEntryBulkAddRoster,
   cpEntryConfirmRoster,
   cpEntryJoinRoster,
@@ -9,6 +10,7 @@ import {
   cpEntryLockRosters,
   cpEntryRegister,
   cpEntryReview,
+  cpEntryRevertReview,
   cpEntrySetPaymentStatus,
   cpEntryUnconfirmRoster,
   cpEntryUnlockRosters,
@@ -55,6 +57,7 @@ import {
   cpHostReviewReport,
   type CpAcceptInviteResult,
   type CpAddCoHostsResult,
+  type CpAssignSlotResult,
   type CpLeaveCoHostResult,
   type CpSwitchHostResult,
   type CpCreateInviteResult,
@@ -81,6 +84,7 @@ import {
   type CpRegisterEntryInput,
   type CpReportInput,
   type CpReviewEntryInput,
+  type CpRevertReviewResult,
   type TieMethod,
 } from './data/cp-callables';
 import { CpCallError } from './data/cp-callables';
@@ -112,6 +116,10 @@ export interface CpActions {
   publish(input: { cid: string }): Promise<CpPublishResult>;
   registerEntry(input: CpRegisterEntryInput): Promise<unknown>;
   review(input: CpReviewEntryInput): Promise<unknown>;
+  /** 預貼籤位（鎖定前；slot null＝清除）。 */
+  assignSlot(input: { cid: string; dvId: string; enId: string; slot: number | null; ver: number }): Promise<CpAssignSlotResult>;
+  /** 取消核准／取消拒絕：回到待審（鎖定前、首場前）。 */
+  revertReview(input: { cid: string; enId: string }): Promise<CpRevertReviewResult>;
   joinRoster(input: CpJoinRosterInput): Promise<unknown>;
   addRosterByRep(input: CpAddRosterByRepInput): Promise<unknown>;
   /** 一鍵報名／手動勾選：代表把俱樂部或小組成員一次加進報隊名單（跳過原因只回六種）。 */
@@ -236,6 +244,8 @@ export const liveCpActions: CpActions = {
   publish: cpHostPublish,
   registerEntry: cpEntryRegister,
   review: cpEntryReview,
+  assignSlot: cpEntryAssignSlot,
+  revertReview: cpEntryRevertReview,
   joinRoster: cpEntryJoinRoster,
   addRosterByRep: cpEntryAddRosterByRep,
   bulkAddRoster: cpEntryBulkAddRoster,

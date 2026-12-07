@@ -395,6 +395,27 @@ export function cpEntryUnconfirmRoster(input: { cid: string; enId: string }): Pr
   return callAction<CpUnconfirmRosterResult>('cpEntry', payload('unconfirmRoster', { ...input }));
 }
 
+/** 預貼籤位（cpEntry assignSlot）：slot null＝清除。成功回最新 map 與版本；別的主辦剛改過回 PRESLOT_CHANGED {ver}。 */
+export interface CpAssignSlotResult { dvId: string; preSlots: Record<string, string>; ver: number }
+export function cpEntryAssignSlot(input: { cid: string; dvId: string; enId: string; slot: number | null; ver: number }): Promise<CpAssignSlotResult> {
+  return callAction<CpAssignSlotResult>('cpEntry', payload('assignSlot', {
+    cid: input.cid,
+    dvId: input.dvId,
+    enId: input.enId,
+    slot: input.slot,
+    ver: input.ver,
+  }));
+}
+
+/** 取消核准／取消拒絕（cpEntry revertReview）：回到待審。取消核准時若有預貼籤位會一併釋出（releasedSlot）。 */
+export interface CpRevertReviewResult { cid: string; enId: string; dvId: string; status: 'pending'; from: 'approved' | 'rejected'; releasedSlot?: number }
+export function cpEntryRevertReview(input: { cid: string; enId: string }): Promise<CpRevertReviewResult> {
+  return callAction<CpRevertReviewResult>('cpEntry', payload('revertReview', {
+    cid: input.cid,
+    enId: input.enId,
+  }));
+}
+
 /**
  * 籤位模型 S2：鎖定＝抽籤補位，可重複呼叫（已鎖定時接續補位）。pending 後端永遠回 []；
  * 「已鎖定但還有組待抽籤」要看組別文件（slotMode 且沒有 draw）。錯誤 ENTRIES_PENDING、SLOTS_UNFILLED {dvId, approved, slots}。

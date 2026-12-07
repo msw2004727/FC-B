@@ -144,6 +144,8 @@ function spyActions() {
     continueWithdrawJob: vi.fn(actions.continueWithdrawJob),
     unpublish: vi.fn(actions.unpublish),
     recheckRosterAge: vi.fn(actions.recheckRosterAge),
+    assignSlot: vi.fn(actions.assignSlot),
+    revertReview: vi.fn(actions.revertReview),
   };
 }
 

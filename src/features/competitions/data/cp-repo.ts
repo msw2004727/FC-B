@@ -355,6 +355,29 @@ function noticesOf(value: unknown): CompetitionNotice[] {
   return out;
 }
 
+/**
+ * divisions.preSlots → 乾淨的 { '籤位': enId }：只收 1..16 的整數鍵（無前導 0）、isSafeId 的值；
+ * 同一隊只留籤位號最小的。
+ */
+export function preSlotsOf(raw: unknown): Record<string, string> {
+  if (!isRecord(raw)) return {};
+  const picked: Array<[number, string]> = [];
+  for (const [k, v] of Object.entries(raw)) {
+    if (!/^(?:[1-9]|1[0-6])$/.test(k)) continue;
+    if (typeof v !== 'string' || !isSafeId(v)) continue;
+    picked.push([Number(k), v]);
+  }
+  picked.sort((a, b) => a[0] - b[0]);
+  const seen = new Set<string>();
+  const out: Record<string, string> = {};
+  for (const [slot, enId] of picked) {
+    if (seen.has(enId)) continue;
+    seen.add(enId);
+    out[String(slot)] = enId;
+  }
+  return out;
+}
+
 export function divisionFromDoc(id: string, raw: Record<string, unknown>): DivisionDoc | null {
   const name = str(raw.name);
   const playersOnField = oneOf<`${PlayersOnField}`>(String(raw.playersOnField), PLAYERS.map(String) as `${PlayersOnField}`[]);
@@ -396,6 +419,8 @@ export function divisionFromDoc(id: string, raw: Record<string, unknown>): Divis
     drawSlots: isRecord(raw.schedule) && isRecord(raw.schedule.draw) && Array.isArray(raw.schedule.draw.slots) && raw.schedule.draw.slots.every((x) => typeof x === 'string' && isSafeId(x))
       ? (raw.schedule.draw.slots as string[]).slice(0, CP_READ_LIMIT.slotEntries)
       : [],
+    preSlots: preSlotsOf(raw.preSlots),
+    preSlotsVer: num(raw.preSlotsVer) ?? 0,
   };
 }
 

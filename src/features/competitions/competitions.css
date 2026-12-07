@@ -284,7 +284,8 @@
 .cps-root .d2-tag--live::before { content: ''; flex: 0 0 auto; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; background: var(--d2-sb-now); }
 .cps-root .d2-tag--cancelled,
 .cps-root .d2-tag--closed { color: var(--d2-danger); box-shadow: inset 0 0 0 1px var(--d2-danger-line); }
-.cps-root .d2-tag--next { color: var(--d2-accent-ink); box-shadow: inset 0 0 0 1px var(--d2-accent-line); }
+/* 預貼籤位已指定（cph-pslot[data-set]）併入同一條，顧問 §3.1408 */
+.cps-root .d2-tag--next, .cps-root .cph-pslot[data-set] { color: var(--d2-accent-ink); box-shadow: inset 0 0 0 1px var(--d2-accent-line); }
 .cps-root .d2-tag--neutral,
 .s4-page .d2-tag--neutral { color: var(--d2-text-2); box-shadow: inset 0 0 0 1px var(--d2-line-strong); }
 .cps-root .ui-switch { --comp-switch-track-default: var(--d2-line); --comp-switch-track-checked: var(--d2-accent); }
@@ -937,6 +938,11 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 .cph-slot__n { flex: none; width: 52px; }
 .cph-slot__t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .d2-lines--48 > .cph-resize { min-height: 0; margin: -4px 0 0; padding-bottom: 8px; color: var(--color-warning-fg); }
+/* 預貼籤位（計畫書 cp-slot-preassign §4）：報隊管理已核准卡片上的籤位標籤 */
+.cph-team .cps-head-row .cps-h{margin-right:auto}
+.cph-pslot{flex:none;position:relative;cursor:pointer}
+.cph-pslot::after{content:'';position:absolute;inset:-11px -4px}
+.cph-pslot[data-none]{box-shadow:none;outline:1px dashed var(--d2-line-strong);outline-offset:-1px}
 /* 每隊卡：隊名 17／24／700 太長省略（省略號只在最內層 .cph-nm，標籤不縮不折）；組別一行；下面細線等高列 */
 .cph-team { padding: 14px 16px 2px; }
 .cph-team .cps-head-row .cps-h { flex: 0 1 auto; min-width: 0; line-height: 24px; font-weight: 700; color: var(--d2-text); }
