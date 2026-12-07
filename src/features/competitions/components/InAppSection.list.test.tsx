@@ -886,20 +886,20 @@ describe('站內 0 場的空狀態', () => {
     const shown = () => [...document.querySelectorAll('[data-cid]')].map((el) => el.getAttribute('data-cid')).sort();
     const toggles = [...document.querySelectorAll('.cpl-toolbar .cpl-sw')].map((el) => el.textContent);
     expect(toggles).toEqual(['只看我的', '顯示籌備中']);
-    const showDraft = screen.getByRole('checkbox', { name: '顯示籌備中' }) as HTMLInputElement;
-    expect(showDraft.checked).toBe(true);
+    const showDraft = () => screen.getByRole('checkbox', { name: '顯示籌備中' }) as HTMLInputElement;
+    expect(showDraft().checked).toBe(true);
     expect(shown()).toEqual(['drf', 'myp', 'pub']);
     localStorage.clear();
     const calls = repo.calls().length;
 
-    fireEvent.click(showDraft);
+    fireEvent.click(showDraft());
     await waitFor(() => expect(shown()).toEqual(['myp', 'pub']));
-    expect(showDraft.checked).toBe(false);
+    expect(showDraft().checked).toBe(false);
 
     fireEvent.click(screen.getByRole('checkbox', { name: '只看我的' }));
     await waitFor(() => expect(shown()).toEqual(['myp']));
 
-    fireEvent.click(showDraft);
+    fireEvent.click(showDraft());
     await waitFor(() => expect(shown()).toEqual(['drf', 'myp']));
     expect(repo.calls().length).toBe(calls);
     localStorage.clear();

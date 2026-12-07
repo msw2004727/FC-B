@@ -132,9 +132,10 @@
 #page-tournaments .cpl-bar > .cpl-sw + .cpl-sw:last-child { margin-left: 0; }
 /* 站內篩選列多了第二個開關，360 寬要塞得下：間距 12→10、建立賽事左右內距 14→12（只限站內 .cpl-toolbar；外部篩選列不變） */
 #page-tournaments .cpl-toolbar { gap: 10px; }
-#page-tournaments .cpl-toolbar > .ui-button { padding: 0 12px; }
 /* 按鈕點擊區 44px：上下用負邊界不撐高篩選列。舊站 .legacy-ui button 會把字色蓋成繼承，這裡接回按鈕自己的字色 */
 #page-tournaments .cpl-bar > .ui-button { flex: 0 0 auto; min-inline-size: 0; margin-top: -4px; margin-bottom: -4px; padding: 0 14px; color: var(--comp-button-foreground-default); }
+/* 站內建立賽事內距 14→12（見上方 .cpl-toolbar 註解）：要排在上一條之後才蓋得過（同特異性，DeepSeek 審 P2） */
+#page-tournaments .cpl-toolbar > .ui-button { padding: 0 12px; }
 /* 站內「建立賽事」外觀和左邊開關軌道同高 22px、同一條中線（站長 11-24）；外部「＋ 新增賽事」同高（站長 11-30，取代外部原本 36px）。點擊區仍 44px */
 #page-tournaments .cpl-bar > .ui-button::before { top: 11px; bottom: 11px; }
 /* 開關：舊站標記，軌道尺寸不動；輸入框改成看不見但在原位，鍵盤停得到、有焦點框（規格第 10 節第 11 題） */

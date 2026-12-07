@@ -350,6 +350,10 @@ function SectionBody({
   );
   // 顯示籌備中開關只在清單（未篩選）裡有籌備中的卡時才畫（站長 12-07 看預覽後改，取代「所有人都畫」）。
   const hasDraft = useMemo(() => cards.some((card) => card.statusMark === 'draft'), [cards]);
+  // 籌備中的卡都不見了（開關跟著消失）就回預設開，之後再出現籌備中的卡時不會被看不見的關閉狀態藏起來（DeepSeek 審 P3）。
+  useEffect(() => {
+    if (!hasDraft) setShowDraft(true);
+  }, [hasDraft]);
   const visible = useMemo(
     () => filterInAppCards(cards, tab, status, onlyMine, showDraft),
     [cards, tab, status, onlyMine, showDraft],
