@@ -1056,6 +1056,25 @@ describe('站內 0 場的空狀態', () => {
       expect(shown()).toEqual(['pub']);
       expect(localStorage.getItem(KEY(memberActor.uid!))).toBe('0');
     });
+
+    it('同一個畫面內籌備中的卡消失又出現（Flash 審 P2）：中間不誤藏、不寫回，再出現仍是關著', async () => {
+      localStorage.setItem(KEY(memberActor.uid!), '0');
+      const noDraft = createFakeCpRepo({ launch: { isPublic: true, bannedWords: [] }, competitions: [competition({ id: 'pub', name: '公開招募', status: 'published' })] });
+      const r = render(view(draftRepo(), memberActor));
+      expect(await screen.findByText('公開招募')).toBeTruthy();
+      expect(toggle().checked).toBe(false);
+      expect(shown()).toEqual(['pub']);
+
+      r.rerender(view(noDraft, memberActor));
+      await waitFor(() => expect(screen.queryByRole('checkbox', { name: '顯示籌備中' })).toBeNull());
+      expect(shown()).toEqual(['pub']);
+      expect(screen.queryByText('沒有符合條件的賽事')).toBeNull();
+
+      r.rerender(view(draftRepo(), memberActor));
+      await waitFor(() => expect(toggle().checked).toBe(false));
+      expect(shown()).toEqual(['pub']);
+      expect(localStorage.getItem(KEY(memberActor.uid!))).toBe('0');
+    });
   });
 
   it('有卡時不畫空狀態', async () => {
