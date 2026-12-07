@@ -127,7 +127,8 @@ export function PositionField({
     <div>
       <span class="cps-label">{ct('position')}</span>
       {/* 位置會進賽事統計（零封率等），選前先提醒；沿用既有紅字 class，不加 CSS */}
-      <p class="cps-note cps-warn cps-warn--danger" style="margin-bottom:8px">{ct('positionStatsNote')}</p>
+      <p class="cps-note cps-warn cps-warn--danger">{ct('positionStatsNote')}</p>
+      <p class="cps-note cps-warn cps-warn--danger" style="margin-bottom:8px">{ct('positionCustomNoStats')}</p>
       {/* 新外觀卡 3-2：位置六個選項固定三欄兩列（.cps-chips 另有建立賽事在用，只加修飾 class） */}
       <div class="cps-chips cp3-pos">
         {POSITIONS.map((choice) => (
