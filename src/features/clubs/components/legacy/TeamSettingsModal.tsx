@@ -437,7 +437,8 @@ export function TeamSettingsModal(props: TeamSettingsModalProps): JSX.Element {
                   aria-label={typeLabel}
                 >
                   {getTeamCategoryOptions()
-                    .filter((option) => !educationHidden || option.key !== 'education')
+                    // 管理員已設成教學時仍顯示目前分類（點它不會重複寫入），避免沒有選中項。
+                    .filter((option) => !educationHidden || option.key !== 'education' || category === 'education')
                     .map((option) => {
                     const active = option.key === category;
                     return (

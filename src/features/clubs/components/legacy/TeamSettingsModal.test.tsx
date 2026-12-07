@@ -361,6 +361,17 @@ describe('俱樂部設定彈窗', () => {
     await expectSuccess();
   });
 
+  // 第三方審查 P3-4：管理員已把自建俱樂部設成教學時，非管理員仍看得到目前分類（選中），點它不寫入。
+  it('非管理員打開已是教學的自建俱樂部：教學標籤仍顯示且選中', () => {
+    manageAnyMock.mockReturnValue(false);
+    setup(makeTeam({ type: 'education', teachingEnabled: true, createdVia: 'user_capability' }));
+    const chip = document.querySelector('.td-category-tag-education');
+    expect(chip).not.toBeNull();
+    expect(chip?.getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(categoryButton('教學'));
+    expect(saveMock).not.toHaveBeenCalled();
+  });
+
   it('管理員在自建俱樂部看得到教學分類', () => {
     setup(makeTeam({ createdVia: 'user_capability' }));
     expect(document.querySelector('.td-category-tag-education')).not.toBeNull();
@@ -1026,7 +1037,7 @@ describe('T-090 自建俱樂部設定', () => {
     lockMock.mockReturnValue(unlockBody);
     overlayMock.mockReturnValue(releaseBack);
 
-    const own = setup(makeTeam({ type: 'education', createdVia: 'user_capability' }));
+    const own = setup(makeTeam({ type: 'competitive', createdVia: 'user_capability' }));
     try {
       expect(document.querySelector('.td-category-tag-education')).toBeNull();
       expect(document.querySelector('label.td-settings-switch[aria-label="俱樂部課程"]')).toBeNull();
