@@ -217,6 +217,7 @@ function StaffAssignView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
   return (
     <StaffAssignScreen
       title={ct('staffTitle')}
+      flat
       context={compName}
       people={assignPeople(list, uid, labels).map((item) => ({ id: item.uid, name: item.name }))}
       person={person}

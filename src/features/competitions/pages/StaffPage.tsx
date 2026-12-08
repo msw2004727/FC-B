@@ -1,4 +1,5 @@
 // 人員清單。主辦或共同主辦指派記分角色、邀請記分員（K11）。平面卡片，沿用 v4 清單。
+// 重設計第 3 批：頁名同入口「指派工作人員」；順序 工作人員清單（卡標題）→［指派｜邀請］→ 尚未使用的邀請 → 協辦人卡。
 // 尚未使用的邀請：listInvites（status open、limit 30），只在確認是主辦／共同主辦後才讀。
 
 import type { JSX } from 'preact';
@@ -243,13 +244,13 @@ function StaffView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Eleme
   if (env.actor.authPending || repPending || phase === 'loading') return <div class="cps-root"><PageSpinner /></div>;
   if (phase === 'error') {
     return (
-      <StaffDeniedScreen title={ct('staffPeopleTitle')} message={ct('loadFailed')} backLabel={ct('backToCompetition')} onBack={back} failed />
+      <StaffDeniedScreen title={ct('assignScorer')} message={ct('loadFailed')} backLabel={ct('backToCompetition')} onBack={back} failed />
     );
   }
   if (phase === 'denied' || !viewer || !env.actor.uid) {
     return (
       <StaffDeniedScreen
-        title={ct('staffPeopleTitle')}
+        title={ct('assignScorer')}
         message={ct('staffNoPermission')}
         backLabel={ct('backToCompetition')}
         onBack={back}
@@ -282,11 +283,13 @@ function StaffView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Eleme
   return (
     <StaffListScreen
       viewerRole={viewer}
-      title={ct('staffPeopleTitle')}
+      title={ct('assignScorer')}
+      listTitle={ct('staffPeopleTitle')}
+      flat
       context={compName}
       removeLabel={(name) => ct('removePlayer', { name })}
       rows={toRows(ct, clubRep ? withRepSelf(list, uid) : list, uid, viewer).map((row) => (staffOpen ? row : { ...row, removable: false }))}
-      top={(viewer === 'host' || selfCo) ? (
+      tail={(viewer === 'host' || selfCo) ? (
         <CoHostPanel key={coHostPanelKey(cid, uid)} mode="staff" ct={ct} coHosts={coHosts} canManage={manage} canLeave={canLeave}
           excludeUids={pickerExclude(uid, list)}
           onAdd={(uids) => env.actions.addCoHosts({ cid, uids })}

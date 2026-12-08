@@ -138,6 +138,78 @@ function rowOf(name: string): HTMLElement {
   return row;
 }
 
+// cp-host 第 3 批版面：每場只留一顆主要動作在 .cp3-m__act，其餘收進該場右上 ⋮（「更多」→ role=menu／menuitem）。
+// 待抽籤時停用的動作不列入選單；⋮ 沒有停用狀態。以下小工具讓斷言找新結構，意義不變。
+function matchRows(): HTMLElement[] {
+  return [...document.querySelectorAll<HTMLElement>('li.cp3-m')];
+}
+
+function primaryButtons(row: HTMLElement): HTMLButtonElement[] {
+  return [...row.querySelectorAll<HTMLButtonElement>('.cp3-m__act button')];
+}
+
+/** 打開這場 ⋮ 讀出選單項目後收起；沒有 ⋮ 回空陣列。 */
+function menuItemsOf(row: HTMLElement): Array<{ name: string; danger: boolean }> {
+  const more = within(row).queryByRole('button', { name: /^更多 / });
+  if (!more) return [];
+  fireEvent.click(more);
+  const items = within(row).getAllByRole('menuitem').map((node) => ({ name: node.textContent ?? '', danger: node.classList.contains('cps-menu__danger') }));
+  fireEvent.click(more);
+  return items;
+}
+
+function actionsOf(row: HTMLElement): { primary: string[]; menu: string[] } {
+  return { primary: primaryButtons(row).map((node) => node.textContent ?? ''), menu: menuItemsOf(row).map((item) => item.name) };
+}
+
+/** 這場的動作名稱集合＝主要鈕＋⋮ 選單項目。 */
+function actionNames(row: HTMLElement): string[] {
+  const { primary, menu } = actionsOf(row);
+  return [...primary, ...menu];
+}
+
+/** 頁上任一場有這個動作（主要鈕或 ⋮ 選單）。 */
+function hasAction(name: string): boolean {
+  return matchRows().some((row) => actionNames(row).includes(name));
+}
+
+/** 點某動作：主要鈕直接點，否則打開該場 ⋮ 再點選單項目；不給 row 就照文件順序找第一場有的。 */
+function pressAction(name: string, scope?: HTMLElement): void {
+  for (const row of scope ? [scope] : matchRows()) {
+    const main = primaryButtons(row).find((node) => node.textContent === name);
+    if (main) {
+      fireEvent.click(main);
+      return;
+    }
+    const more = within(row).queryByRole('button', { name: /^更多 / });
+    if (!more) continue;
+    fireEvent.click(more);
+    const item = within(row).queryByRole('menuitem', { name });
+    if (item) {
+      fireEvent.click(item);
+      return;
+    }
+    fireEvent.click(more);
+  }
+  throw new Error(`找不到場次動作 ${name}`);
+}
+
+/** 頁頂「調整賽程 ▾」選單：打開讀出項目名稱後收起。 */
+function flexMenuNames(): string[] {
+  const adjust = buttonOf('調整賽程');
+  fireEvent.click(adjust);
+  const names = within(screen.getByRole('menu', { name: '調整賽程' })).getAllByRole('menuitem').map((node) => node.textContent ?? '');
+  fireEvent.click(adjust);
+  return names;
+}
+
+/** 打開「調整賽程」再點「整天順延」或「兩場對調」。 */
+function pressFlex(name: '整天順延' | '兩場對調'): void {
+  const adjust = buttonOf('調整賽程');
+  if (adjust.getAttribute('aria-expanded') !== 'true') fireEvent.click(adjust);
+  fireEvent.click(within(screen.getByRole('menu', { name: '調整賽程' })).getByRole('menuitem', { name }));
+}
+
 // 開始帶建立賽事的首場鐘點（假資料 FIRST_MATCH＝08:00），取代原本固定 09:00（站長 12-08）。
 // 最後一場（LAST_MATCH＝1/10 18:00）不早於 18:00：最後一天結束 23:59（顧問 §3.1452 ①）。
 const PREVIEW_DAYS = [
@@ -694,14 +766,14 @@ describe('排賽程參數列：目前賽程與清除這組賽程（重設計第 
 });
 
 describe('賽程管理按鈕', () => {
-  const rows: Array<{ id: string; status: MatchStatus; home: string; away: string; score: [number, number]; kickoff: number | null; buttons: string[] }> = [
-    { id: 'mt_sched', status: 'scheduled', home: '海風隊', away: '山貓隊', score: [0, 0], kickoff: taipeiMs(2027, 1, 9, 9, 0), buttons: ['登錄比分', '記分', '改期', '取消這場'] },
-    { id: 'mt_fin', status: 'finished', home: '銀河隊', away: '晨光隊', score: [2, 1], kickoff: taipeiMs(2027, 1, 9, 11, 0), buttons: ['確認', '登錄比分', '取消這場'] },
-    { id: 'mt_ok', status: 'confirmed', home: '青鳥隊', away: '赤羽隊', score: [1, 0], kickoff: taipeiMs(2027, 1, 9, 13, 0), buttons: ['重置'] },
-    { id: 'mt_wo', status: 'walkover', home: '白浪隊', away: '黑潮隊', score: [0, 2], kickoff: taipeiMs(2027, 1, 9, 15, 0), buttons: ['重置'] },
-    { id: 'mt_live', status: 'live', home: '綠洲隊', away: '黃沙隊', score: [1, 1], kickoff: taipeiMs(2027, 1, 9, 17, 0), buttons: ['記分'] },
-    { id: 'mt_half', status: 'halftime', home: '赤陽隊', away: '青石隊', score: [0, 0], kickoff: taipeiMs(2027, 1, 9, 18, 0), buttons: ['記分'] },
-    { id: 'mt_move', status: 'postponed', home: '北風隊', away: '南風隊', score: [0, 0], kickoff: null, buttons: ['改期', '取消這場'] },
+  const rows: Array<{ id: string; status: MatchStatus; home: string; away: string; score: [number, number]; kickoff: number | null; primary: string[]; menu: string[] }> = [
+    { id: 'mt_sched', status: 'scheduled', home: '海風隊', away: '山貓隊', score: [0, 0], kickoff: taipeiMs(2027, 1, 9, 9, 0), primary: ['記分'], menu: ['登錄比分', '改期', '取消這場'] },
+    { id: 'mt_fin', status: 'finished', home: '銀河隊', away: '晨光隊', score: [2, 1], kickoff: taipeiMs(2027, 1, 9, 11, 0), primary: ['確認'], menu: ['登錄比分', '取消這場'] },
+    { id: 'mt_ok', status: 'confirmed', home: '青鳥隊', away: '赤羽隊', score: [1, 0], kickoff: taipeiMs(2027, 1, 9, 13, 0), primary: [], menu: ['重置'] },
+    { id: 'mt_wo', status: 'walkover', home: '白浪隊', away: '黑潮隊', score: [0, 2], kickoff: taipeiMs(2027, 1, 9, 15, 0), primary: [], menu: ['重置'] },
+    { id: 'mt_live', status: 'live', home: '綠洲隊', away: '黃沙隊', score: [1, 1], kickoff: taipeiMs(2027, 1, 9, 17, 0), primary: ['記分'], menu: [] },
+    { id: 'mt_half', status: 'halftime', home: '赤陽隊', away: '青石隊', score: [0, 0], kickoff: taipeiMs(2027, 1, 9, 18, 0), primary: ['記分'], menu: [] },
+    { id: 'mt_move', status: 'postponed', home: '北風隊', away: '南風隊', score: [0, 0], kickoff: null, primary: [], menu: ['改期', '取消這場'] },
   ];
 
   function list(): MatchDoc[] {
@@ -726,8 +798,10 @@ describe('賽程管理按鈕', () => {
     expect(screen.getAllByText('時間待定').length).toBeGreaterThan(0);
     for (const row of rows) {
       const item = rowOf(row.home);
-      const names = within(item).queryAllByRole('button').map((node) => node.textContent);
-      expect(names, row.status).toEqual(row.buttons);
+      // 原本整列按鈕集合 → 主要鈕＋⋮ 選單（集合不變，只是分兩處；選單順序 記分→登錄比分→登錄棄權→改期→取消這場→重置）
+      expect(actionsOf(item), row.status).toEqual({ primary: row.primary, menu: row.menu });
+      // 一場沒有任何選單項目時不畫 ⋮
+      expect(within(item).queryByRole('button', { name: /^更多 / }) === null, row.status).toBe(row.menu.length === 0);
     }
     expect(within(rowOf('海風隊')).getByText('vs')).toBeTruthy();
     expect(within(rowOf('海風隊')).getByText('未賽')).toBeTruthy();
@@ -737,9 +811,23 @@ describe('賽程管理按鈕', () => {
     expect(within(rowOf('白浪隊')).getByText('棄權')).toBeTruthy();
     expect(within(rowOf('綠洲隊')).getByText('進行中')).toBeTruthy();
     expect(within(rowOf('北風隊')).getAllByText('改期').length).toBeGreaterThan(0);
-    expect(within(rowOf('銀河隊')).queryByRole('button', { name: '記分' })).toBeNull();
+    expect(actionNames(rowOf('銀河隊'))).not.toContain('記分');
     // 新外觀卡 1b-4：主辦版比賽列改用 ui/match-row.tsx 共用兩小塊，比賽列隊徽 22→24
     expect(view.container.querySelector('.cp3-crest')?.getAttribute('style')?.replace(/\s/g, '')).toContain('width:24px');
+  });
+
+  it('cp-host 第 3 批：每場主要動作最多一顆，取消這場與重置在 ⋮ 選單裡是紅字', () => {
+    draw(matchesEnv(hostActor, { uid: 'uid_host', roles: ['host'] }, list()), HostMatchesPage);
+    const items = matchRows();
+    expect(items).toHaveLength(rows.length);
+    for (const item of items) {
+      for (const act of item.querySelectorAll('.cp3-m__act')) expect(act.querySelectorAll('button').length).toBeLessThanOrEqual(1);
+      expect(item.querySelectorAll('.cp3-m__act')).toHaveLength(primaryButtons(item).length > 0 ? 1 : 0);
+    }
+    const danger = (name: string) => Object.fromEntries(menuItemsOf(rowOf(name)).map((entry) => [entry.name, entry.danger]));
+    expect(danger('海風隊')).toEqual({ 登錄比分: false, 改期: false, 取消這場: true });
+    expect(danger('青鳥隊')).toEqual({ 重置: true });
+    expect(danger('北風隊')).toEqual({ 改期: false, 取消這場: true });
   });
 
   it('賽程管理矮板：進行中在第一格、待確認一格，整句給報讀；場次讀到上限 100 不放板（第 4 批 3.4）', () => {
@@ -777,8 +865,9 @@ describe('賽程管理按鈕', () => {
         away: { teamId: 'en_a', name: '山貓隊' },
       }),
     ]), HostMatchesPage);
-    expect(within(rowOf('近終隊')).getByRole('button', { name: '記分' })).toBeTruthy();
-    expect(within(rowOf('久終隊')).queryByRole('button', { name: '記分' })).toBeNull();
+    expect(actionNames(rowOf('近終隊'))).toContain('記分');
+    // 「沒有記分」要主要鈕與 ⋮ 選單都沒有
+    expect(actionNames(rowOf('久終隊'))).not.toContain('記分');
   });
 
   it('籤位模型 S1：待抽籤場次寫籤位 N、不畫隊徽；改期可用，登錄比分、記分、取消停用並提示', async () => {
@@ -796,10 +885,12 @@ describe('賽程管理按鈕', () => {
     expect(item.querySelector('.cp3-crest')).toBeNull();
     // 沒有隊徽時留同寬空位，隊名和上下列對齊（顧問 §3.1129）
     expect([...item.querySelectorAll('.cp3-tn > span[aria-hidden="true"]')].map((node) => (node as HTMLElement).style.width)).toEqual(['24px', '24px']);
-    const state = Object.fromEntries(within(item).getAllByRole('button').map((node) => [node.textContent, (node as HTMLButtonElement).disabled]));
-    expect(state).toEqual({ 登錄比分: true, 記分: true, 改期: false, 取消這場: true });
+    // 主要鈕（記分）照原本條件停用；⋮ 沒有停用狀態，原本會停用的登錄比分、取消這場在待抽籤時不列入選單，改期照常可用
+    const state = Object.fromEntries(primaryButtons(item).map((node) => [node.textContent, node.disabled]));
+    expect(state).toEqual({ 記分: true });
+    expect(actionsOf(item).menu).toEqual(['改期']);
     expect(within(item).getByText('抽籤後才能記錄')).toBeTruthy();
-    fireEvent.click(within(item).getByRole('button', { name: '改期' }));
+    pressAction('改期', item);
     await waitFor(() => expect([...document.querySelectorAll('.cp3-ctx')].map((node) => node.textContent)).toContain('籤位 3　vs　籤位 5'));
   });
 
@@ -812,17 +903,18 @@ describe('賽程管理按鈕', () => {
   it.each(PEOPLE)('注入權限 $label', ({ actor, staff, allowed }) => {
     draw(matchesEnv(actor, staff, [match({ id: 'mt_1', status: 'scheduled' })]), HostMatchesPage);
     if (allowed) {
-      expect(screen.getByRole('button', { name: '登錄比分' })).toBeTruthy();
+      expect(hasAction('登錄比分')).toBe(true);
     } else {
       expect(screen.getByRole('alert').textContent).toContain('只有主辦可以做這個操作');
-      expect(screen.queryByRole('button', { name: '登錄比分' })).toBeNull();
+      expect(hasAction('登錄比分')).toBe(false);
+      expect(screen.queryByRole('button', { name: /^更多/ })).toBeNull();
     }
   });
 });
 
 describe('登錄比分、確認、棄權、重置、改期', () => {
   function openScore(): void {
-    fireEvent.click(buttonOf('登錄比分'));
+    pressAction('登錄比分');
   }
 
   it('登錄並確認送 confirm 與 expectedRev，先登錄則不確認', async () => {
@@ -1095,7 +1187,7 @@ describe('登錄比分、確認、棄權、重置、改期', () => {
       ...matchesEnv(hostActor, { uid: 'uid_host', roles: ['host'] }, [row], { ...idleActions(), resetMatch }),
       repo,
     }, HostMatchesPage);
-    fireEvent.click(buttonOf('重置'));
+    pressAction('重置');
     const dialog = screen.getByRole('dialog', { name: '重置比分' });
     expect(within(dialog).getByText('重置後比分歸零，積分榜會重算')).toBeTruthy();
     fireEvent.click(within(dialog).getByRole('button', { name: '重置' }));
@@ -1125,7 +1217,7 @@ describe('登錄比分、確認、棄權、重置、改期', () => {
       { ...idleActions(), rescheduleMatch },
       { competition: comp },
     ), HostMatchesPage);
-    fireEvent.click(buttonOf('改期'));
+    pressAction('改期');
     expect(screen.getByRole('heading', { name: '改期' })).toBeTruthy();
     fireEvent.input(inputOf('日期'), { target: { value: '2027-01-11' } });
     fireEvent.input(inputOf('時間'), { target: { value: '14:30' } });
@@ -1157,7 +1249,7 @@ describe('登錄比分、確認、棄權、重置、改期', () => {
 
     const tbd = vi.fn(async () => ({}));
     draw(matchesEnv(hostActor, { uid: 'uid_host', roles: ['host'] }, [row], { ...idleActions(), rescheduleMatch: tbd }), HostMatchesPage);
-    fireEvent.click(buttonOf('改期'));
+    pressAction('改期');
     fireEvent.click(screen.getByRole('checkbox', { name: '待定' }));
     expect(inputOf('日期').disabled).toBe(true);
     expect(inputOf('時間').disabled).toBe(true);
@@ -1185,7 +1277,7 @@ describe('登錄比分、確認、棄權、重置、改期', () => {
       ...matchesEnv(hostActor, { uid: 'uid_host', roles: ['host'] }, [row], { ...idleActions(), rescheduleMatch }),
       repo,
     }, HostMatchesPage);
-    fireEvent.click(buttonOf('改期'));
+    pressAction('改期');
     fireEvent.input(inputOf('時間'), { target: { value: '15:00' } });
     fireEvent.click(buttonOf('確認改期'));
     expect(await screen.findByRole('button', { name: '重新送出' })).toBeTruthy();
@@ -1416,7 +1508,8 @@ describe('假資料載入', () => {
       now: taipeiMs(2027, 1, 9, 12, 0),
       route: { cid: 'cup' },
     }, HostMatchesPage);
-    expect(await screen.findByRole('button', { name: '登錄比分' })).toBeTruthy();
+    await waitFor(() => expect(matchRows()).toHaveLength(1));
+    expect(hasAction('登錄比分')).toBe(true);
     host.unmount();
     cleanup();
 
@@ -1427,7 +1520,8 @@ describe('假資料載入', () => {
       now: taipeiMs(2027, 1, 9, 12, 0),
       route: { cid: 'cup' },
     }, HostMatchesPage);
-    expect(await screen.findByRole('button', { name: '登錄比分' })).toBeTruthy();
+    await waitFor(() => expect(matchRows()).toHaveLength(1));
+    expect(hasAction('登錄比分')).toBe(true);
     repView.unmount();
     cleanup();
 
@@ -1606,7 +1700,7 @@ describe('撞期警示與仍要送出', () => {
     draw(matchesEnv(hostActor, { uid: 'uid_host', roles: ['host'] }, [first, second], {
       ...idleActions(), rescheduleMatch,
     }), HostMatchesPage);
-    fireEvent.click(buttonOf('改期'));
+    pressAction('改期');
     fireEvent.input(inputOf('時間'), { target: { value: '15:00' } });
     fireEvent.click(buttonOf('確認改期'));
     await expectClash(teamClash);
@@ -1637,7 +1731,7 @@ describe('撞期警示與仍要送出', () => {
     draw(matchesEnv(hostActor, { uid: 'uid_host', roles: ['host'] }, [first, second], {
       ...idleActions(), shiftMatchDay,
     }), HostMatchesPage);
-    fireEvent.click(buttonOf('整天順延'));
+    pressFlex('整天順延');
     fireEvent.input(inputOf('新日期'), { target: { value: '2027-01-12' } });
     fireEvent.input(areaOf(/順延原因/), { target: { value: '雨天' } });
     fireEvent.click(buttonOf('確認順延'));
@@ -1660,7 +1754,7 @@ describe('撞期警示與仍要送出', () => {
     draw(matchesEnv(hostActor, { uid: 'uid_host', roles: ['host'] }, [first, second], {
       ...idleActions(), swapMatches,
     }), HostMatchesPage);
-    fireEvent.click(buttonOf('兩場對調'));
+    pressFlex('兩場對調');
     fireEvent.input(areaOf(/對調原因/), { target: { value: '場地對調' } });
     fireEvent.click(buttonOf('確認對調'));
     await expectClash(teamClash);
@@ -1684,14 +1778,14 @@ describe('撞期警示與仍要送出', () => {
     draw(matchesEnv(hostActor, { uid: 'uid_host', roles: ['host'] }, [first, second], {
       ...idleActions(), shiftMatchDay,
     }), HostMatchesPage);
-    fireEvent.click(buttonOf('整天順延'));
+    pressFlex('整天順延');
     fireEvent.input(inputOf('新日期'), { target: { value: '2027-01-12' } });
     fireEvent.input(areaOf(/順延原因/), { target: { value: '雨天' } });
     fireEvent.click(buttonOf('確認順延'));
     await waitFor(() => expect(shiftMatchDay).toHaveBeenCalledTimes(1));
     // 成功後表單收回；再展開時欄位已清空。
     await waitFor(() => expect(screen.queryByLabelText('新日期')).toBeNull());
-    fireEvent.click(buttonOf('整天順延'));
+    pressFlex('整天順延');
     await waitFor(() => {
       expect(inputOf('新日期').value).toBe('');
       expect(areaOf(/順延原因/).value).toBe('');
@@ -1718,7 +1812,7 @@ describe('撞期警示與仍要送出', () => {
     draw(matchesEnv(hostActor, { uid: 'uid_host', roles: ['host'] }, [first, second, third], {
       ...idleActions(), swapMatches,
     }), HostMatchesPage);
-    fireEvent.click(buttonOf('兩場對調'));
+    pressFlex('兩場對調');
     const secondPick = selectOf('第二場');
     secondPick.value = 'mt_3';
     secondPick.dispatchEvent(new Event('change', { bubbles: true }));
@@ -1736,7 +1830,7 @@ describe('撞期警示與仍要送出', () => {
     });
     // 成功後表單收回；再展開時理由與選取已清空。
     await waitFor(() => expect(screen.queryByLabelText(/對調原因/)).toBeNull());
-    fireEvent.click(buttonOf('兩場對調'));
+    pressFlex('兩場對調');
     await waitFor(() => {
       expect(areaOf(/對調原因/).value).toBe('');
       // 選取回到排序後的前兩場，不再停在剛對調的那一場。
@@ -1779,7 +1873,7 @@ describe('撞期警示與仍要送出', () => {
       }),
       repo,
     }, HostMatchesPage);
-    fireEvent.click(buttonOf('兩場對調'));
+    pressFlex('兩場對調');
     fireEvent.input(areaOf(/對調原因/), { target: { value: '場地對調' } });
     fireEvent.click(buttonOf('確認對調'));
     await screen.findByText('更新隊');
@@ -1810,29 +1904,29 @@ describe('順延與對調卡片', () => {
 
   it('已發布且未結束才顯示；已結束只留管理員；草稿延期取消與沒場次都不顯示', () => {
     drawStatus('published', null);
-    expect(screen.getByRole('button', { name: '整天順延' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: '兩場對調' })).toBeTruthy();
+    // 兩顆合成「調整賽程」：顯示條件改成選單項目的顯示條件
+    expect(flexMenuNames()).toEqual(['整天順延', '兩場對調']);
     cleanup();
 
     drawStatus('published', 1);
-    expect(screen.queryByRole('button', { name: '整天順延' })).toBeNull();
-    expect(screen.queryByRole('button', { name: '兩場對調' })).toBeNull();
+    // 兩項都不顯示時沒有「調整賽程」（也就沒有選單）
+    expect(screen.queryByRole('button', { name: '調整賽程' })).toBeNull();
     cleanup();
 
     drawStatus('published', 1, adminActor, null);
-    expect(screen.getByRole('button', { name: '整天順延' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: '兩場對調' })).toBeTruthy();
+    // 兩顆合成「調整賽程」：顯示條件改成選單項目的顯示條件
+    expect(flexMenuNames()).toEqual(['整天順延', '兩場對調']);
     cleanup();
 
     for (const status of ['draft', 'postponed', 'cancelled'] as const) {
       drawStatus(status, null);
-      expect(screen.queryByRole('button', { name: '整天順延' }), status).toBeNull();
+      expect(screen.queryByRole('button', { name: '調整賽程' }), status).toBeNull();
       cleanup();
     }
 
     draw(matchesEnv(hostActor, hostStaff, [], idleActions()), HostMatchesPage);
-    expect(screen.queryByRole('button', { name: '整天順延' })).toBeNull();
-    expect(screen.queryByRole('button', { name: '兩場對調' })).toBeNull();
+    // 兩項都不顯示時沒有「調整賽程」（也就沒有選單）
+    expect(screen.queryByRole('button', { name: '調整賽程' })).toBeNull();
   });
 });
 
@@ -1845,27 +1939,27 @@ describe('已自動發布公告', () => {
     draw(matchesEnv(hostActor, { uid: 'uid_host', roles: ['host'] }, [first, second], {
       ...idleActions(), rescheduleMatch, shiftMatchDay, swapMatches,
     }), HostMatchesPage);
-    fireEvent.click(buttonOf('改期'));
+    pressAction('改期');
     fireEvent.input(inputOf('時間'), { target: { value: '15:00' } });
     fireEvent.click(buttonOf('確認改期'));
     expect(await screen.findByText('已自動發布公告')).toBeTruthy();
-    fireEvent.click(buttonOf('改期'));
+    pressAction('改期');
     expect(screen.queryByText('已自動發布公告')).toBeNull();
     fireEvent.click(buttonOf('取消'));
 
-    fireEvent.click(buttonOf('整天順延'));
+    pressFlex('整天順延');
     fireEvent.input(inputOf('新日期'), { target: { value: '2027-01-12' } });
     fireEvent.input(areaOf(/順延原因/), { target: { value: '雨天' } });
     fireEvent.click(buttonOf('確認順延'));
     expect(await screen.findByText('已自動發布公告')).toBeTruthy();
-    fireEvent.click(buttonOf('整天順延'));
+    pressFlex('整天順延');
     expect(screen.queryByText('已自動發布公告')).toBeNull();
 
-    fireEvent.click(buttonOf('兩場對調'));
+    pressFlex('兩場對調');
     fireEvent.input(areaOf(/對調原因/), { target: { value: '場地對調' } });
     fireEvent.click(buttonOf('確認對調'));
     expect(await screen.findByText('已自動發布公告')).toBeTruthy();
-    fireEvent.click(buttonOf('兩場對調'));
+    pressFlex('兩場對調');
     expect(screen.queryByText('已自動發布公告')).toBeNull();
   });
 });
@@ -2035,31 +2129,51 @@ describe('主辦表單預設收合', () => {
     draw(matchesEnv(hostActor, { uid: 'uid_host', roles: ['host'] }, [first, second], idleActions()), HostMatchesPage);
     expect(screen.queryByLabelText('新日期')).toBeNull();
     expect(screen.queryByLabelText(/對調原因/)).toBeNull();
-    const shift = buttonOf('整天順延');
-    const swap = buttonOf('兩場對調');
+    // 兩顆合成「調整賽程 ▾」：觸發鈕標示選單；選單項目帶 aria-expanded／aria-controls 指向面板
+    const adjust = buttonOf('調整賽程');
+    expect(adjust.id).toBe('cp-flex-adjust');
+    expect(adjust.getAttribute('aria-haspopup')).toBe('menu');
+    expect(adjust.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByRole('menu')).toBeNull();
+    const flexItem = (name: string): HTMLElement => {
+      if (buttonOf('調整賽程').getAttribute('aria-expanded') !== 'true') fireEvent.click(buttonOf('調整賽程'));
+      return within(screen.getByRole('menu', { name: '調整賽程' })).getByRole('menuitem', { name });
+    };
+    const closeMenu = (): void => { fireEvent.click(buttonOf('調整賽程')); };
+    const shift = flexItem('整天順延');
+    expect(buttonOf('調整賽程').getAttribute('aria-expanded')).toBe('true');
+    const swap = flexItem('兩場對調');
     expect(shift.getAttribute('aria-expanded')).toBe('false');
     expect(swap.getAttribute('aria-expanded')).toBe('false');
     expect(shift.getAttribute('aria-controls')).toBe('cp-flex-shift');
     expect(swap.getAttribute('aria-controls')).toBe('cp-flex-swap');
 
     fireEvent.click(shift);
-    expect(buttonOf('整天順延').getAttribute('aria-expanded')).toBe('true');
+    // 選了才打開對應面板，選單同時收起
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(flexItem('整天順延').getAttribute('aria-expanded')).toBe('true');
+    closeMenu();
     expect(document.getElementById('cp-flex-shift')).not.toBeNull();
     expect(screen.getByRole('heading', { name: '整天順延' })).toBeTruthy();
     expect(inputOf('新日期')).toBeTruthy();
     expect(areaOf(/順延原因/)).toBeTruthy();
 
-    fireEvent.click(buttonOf('兩場對調'));
+    pressFlex('兩場對調');
     expect(screen.queryByLabelText('新日期')).toBeNull();
-    expect(buttonOf('兩場對調').getAttribute('aria-expanded')).toBe('true');
+    expect(flexItem('兩場對調').getAttribute('aria-expanded')).toBe('true');
+    expect(flexItem('整天順延').getAttribute('aria-expanded')).toBe('false');
+    closeMenu();
     expect(selectOf('第一場')).toBeTruthy();
     fireEvent.input(areaOf(/對調原因/), { target: { value: '場地對調' } });
     fireEvent.click(buttonOf('取消'));
     expect(screen.queryByLabelText(/對調原因/)).toBeNull();
-    expect(buttonOf('兩場對調').getAttribute('aria-expanded')).toBe('false');
-    fireEvent.click(buttonOf('兩場對調'));
+    // 面板內取消把焦點還給「調整賽程」
+    expect(document.activeElement).toBe(buttonOf('調整賽程'));
+    expect(flexItem('兩場對調').getAttribute('aria-expanded')).toBe('false');
+    closeMenu();
+    pressFlex('兩場對調');
     expect(areaOf(/對調原因/).value).toBe('');
-    fireEvent.click(buttonOf('兩場對調'));
+    pressFlex('兩場對調');
     expect(screen.queryByLabelText(/對調原因/)).toBeNull();
   });
 
@@ -2082,7 +2196,7 @@ describe('主辦表單預設收合', () => {
 });
 
 describe('顧問 R2 版面', () => {
-  it('結束賽事在場次清單之後，第一屏只有順延與對調兩顆', () => {
+  it('結束賽事在場次清單之後，第一屏只有一顆「調整賽程」，打開後是順延與對調兩項', () => {
     const [first, second] = flexMatches();
     draw(matchesEnv(hostActor, { uid: 'uid_host', roles: ['host'] }, [first, second], idleActions()), HostMatchesPage);
     const end = buttonOf('結束賽事');
@@ -2091,10 +2205,19 @@ describe('顧問 R2 版面', () => {
     const firstList = lists[0];
     const lastList = lists[lists.length - 1];
     if (!firstList || !lastList) throw new Error('找不到場次清單');
-    // 結束賽事排在最後一張場次清單之後；順延、對調在清單之前。
+    // 結束賽事排在最後一張場次清單之後；調整賽程（含打開的選單）在清單之前。
     expect(lastList.compareDocumentPosition(end) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(firstList.compareDocumentPosition(buttonOf('整天順延')) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
-    expect(firstList.compareDocumentPosition(buttonOf('兩場對調')) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+    // 第一屏只剩一顆「調整賽程」：原本的順延、對調兩顆不再是頁上的按鈕
+    expect(screen.getAllByRole('button', { name: '調整賽程' })).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: '整天順延' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '兩場對調' })).toBeNull();
+    const adjust = buttonOf('調整賽程');
+    expect(firstList.compareDocumentPosition(adjust) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+    fireEvent.click(adjust);
+    const menu = screen.getByRole('menu', { name: '調整賽程' });
+    expect(within(menu).getAllByRole('menuitem').map((node) => node.textContent)).toEqual(['整天順延', '兩場對調']);
+    expect(firstList.compareDocumentPosition(menu) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+    fireEvent.click(adjust);
     expect(end.className).toContain('danger');
     fireEvent.click(end);
     expect(screen.getByRole('dialog')).toBeTruthy();

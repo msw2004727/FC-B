@@ -631,10 +631,9 @@ describe('編輯賽事：已排賽程的組改隊數', () => {
     };
   }
 
-  const next = () => [...document.querySelectorAll('.cph-split button')].find((node) => node.textContent === '下一步') as HTMLButtonElement;
-
+  // 編輯改成三個分頁（主辦設置頁重設計第 3 批）：組別分頁改隊數，切到確認分頁再按儲存
   async function bumpAndSave(): Promise<void> {
-    fireEvent.click(next());
+    fireEvent.click(screen.getByRole('tab', { name: '組別' }));
     await waitFor(() => expect(document.getElementById('cpf-d0-maxTeams')).not.toBeNull());
     expect(document.querySelector('.cph-resize')).toBeNull();
     const stepper = document.getElementById('cpf-d0-maxTeams')!.closest('.ui-stepper') ?? document.getElementById('cpf-d0-maxTeams')!.parentElement!;
@@ -642,7 +641,7 @@ describe('編輯賽事：已排賽程的組改隊數', () => {
     expect(plus.disabled).toBe(false);
     fireEvent.click(plus);
     await waitFor(() => expect(document.querySelector('.cph-resize')?.textContent).toBe('改隊數會清空這組賽程'));
-    fireEvent.click(next());
+    fireEvent.click(screen.getByRole('tab', { name: '確認變更' }));
     const save = await waitFor(() => {
       const node = [...document.querySelectorAll('.cph-split button')].find((n) => n.textContent === '儲存變更');
       if (!node) throw new Error('no save');

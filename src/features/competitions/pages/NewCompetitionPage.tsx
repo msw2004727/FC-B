@@ -1,7 +1,7 @@
 // 建賽精靈：基本資料、組別（全部展開）、確認後建立草稿，再發布。
 // 場地選點沿用活動的 EventLocationPicker，只在點開時才載入。
 
-import type { JSX } from 'preact';
+import type { ComponentChildren, JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { CoHostPickField } from '../ui/cohost-pick-field';
 import type { PickedUser } from '../ui/use-cohost-picker';
@@ -18,6 +18,9 @@ import { RadioGroup } from '@/ui/RadioGroup';
 import { Select } from '@/ui/Select';
 import { Stepper } from '@/ui/Stepper';
 import { Switch } from '@/ui/Switch';
+import { Tabs } from '@/ui/Tabs';
+import { Text } from '@/ui/Text';
+import { useT } from '@/i18n/i18n';
 import { Textarea } from '@/ui/Textarea';
 import type { EventLocationSelection } from '@/features/events/components/event-form/EventLocationPicker';
 import { liveCpActions } from '../actions';
@@ -30,7 +33,7 @@ import { clipCodePoints, fromDatetimeLocalValue, formatTaipeiDateTime } from '..
 import { buildCreateInput, buildUpdateInput, type DivisionDraft, type VenueDraft, type WizardDraft } from '../payload';
 import { NO_ORGS, type CompetitionCategory, type CompetitionDoc, type CompetitionOrgs, type DivisionDoc, type StaffDoc } from '../data/types';
 import { OrgsField } from '../ui/orgs-field';
-import { categoryText } from '../ui/schedule-board';
+import { categoryText, ChevronIcon } from '../ui/schedule-board';
 import { representativeClubs } from '../rep-clubs';
 import { dangerConfirm } from '../ui/danger-confirm';
 import { HostSwitch } from '../ui/host-switch';
@@ -57,6 +60,9 @@ import '../live/score-fullscreen.css';
 const FULLSCREEN_CLASS = 'cp-score-full';
 
 const FORMATS = [5, 7, 8, 9, 11] as const;
+
+/** 編輯賽事底部固定列（主辦設置頁重設計第 3 批）：行內樣式、沿用既有變數，不佔賽事 CSS 預算。左右各 -8px 貼齊 .cps-root 內距。 */
+const EDIT_BAR = 'position:sticky;bottom:0;z-index:5;margin:12px -8px 0;padding:8px 8px calc(8px + env(safe-area-inset-bottom));background:var(--d2-menu-bg);box-shadow:0 -1px 0 var(--d2-line)';
 
 /** field：後端 params.field 同一套路徑（例如 venues.0.name）；畫面有對應欄位時錯誤畫在那一欄。 */
 interface WizardError {
@@ -183,6 +189,121 @@ function hasPoint(venue: VenueDraft): boolean {
 
 function emptyVenue(): VenueDraft {
   return { name: '', address: '' };
+}
+
+/**
+ * 首場／最後一場的時刻（主辦設置頁重設計第 3 批）：日期欄＋原生時刻下拉，15 分一格、24 小時制，範圍與排賽程比賽日相同（05:00～23:45）。
+ * 跟 HostSchedulePage 的 NarrowSelect 同一種外觀（.ui-select.cph-tm），不從那支匯入（會把排賽程頁帶進建賽頁的 chunk）。
+ */
+const MATCH_TIMES = Array.from({ length: (23 * 60 + 45 - 5 * 60) / 15 + 1 }, (_, i) => {
+  const t = 5 * 60 + i * 15;
+  return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
+});
+
+/**
+ * 存的值與 DateTimeField 完全相同：兩格都選了才回 "YYYY-MM-DDTHH:mm"，只選一格回 ''（同 datetime-local 沒填完）；
+ * 填到一半的那一格留在元件裡。既有值不在 15 分刻度上（例如 08:20）照樣列在選項裡，不改掉原值。
+ */
+function MatchTimeField({ id, label, value, error, disabled, onValueChange }: {
+  id: string;
+  label: string;
+  value: string;
+  error?: string;
+  disabled?: boolean;
+  onValueChange: (value: string) => void;
+}): JSX.Element {
+  const t = useT();
+  const [half, setHalf] = useState<{ date: string; time: string }>({ date: '', time: '' });
+  const [fullDate = '', fullTime = ''] = value ? value.split('T') : [];
+  const date = value ? fullDate : half.date;
+  const time = value ? fullTime : half.time;
+  const times = !time || MATCH_TIMES.includes(time) ? MATCH_TIMES : [...MATCH_TIMES, time].sort();
+  function set(next: { date: string; time: string }): void {
+    setHalf(next);
+    onValueChange(next.date && next.time ? `${next.date}T${next.time}` : '');
+  }
+  // iOS 的日期選擇器可能只送 change、不送 input（同 DateTimeField）：change 接在外層，兩種事件都寫進表單。
+  return (
+    <div
+      class={`ui-input${error ? ' ui-input--error' : ''}`}
+      onChange={(event) => {
+        const target = event.target;
+        if (target instanceof HTMLInputElement && !target.disabled) set({ date: target.value, time });
+      }}
+    >
+      <label for={id}>
+        <Text>{label}</Text>
+        <small><Text>{t('ui.input.required')}</Text></small>
+      </label>
+      <div style="display:flex;gap:8px;align-items:center">
+        <input
+          id={id}
+          type="date"
+          style="flex:1 1 0;min-width:0;width:auto"
+          value={date}
+          required
+          disabled={disabled}
+          aria-invalid={Boolean(error)}
+          aria-describedby={error ? `${id}-error` : undefined}
+          onInput={(event) => set({ date: event.currentTarget.value, time })}
+        />
+        <span class="ui-select cph-tm">
+          <select id={`${id}-time`} aria-label={label} aria-invalid={Boolean(error)} aria-describedby={error ? `${id}-error` : undefined} value={time} disabled={disabled} onChange={(event) => set({ date, time: event.currentTarget.value })}>
+            {time ? null : <option value="">--:--</option>}
+            {times.map((o) => <option key={o} value={o}>{o}</option>)}
+          </select>
+        </span>
+      </div>
+      {error ? <div id={`${id}-error`} data-field-error aria-live="polite"><Text>{error}</Text></div> : null}
+    </div>
+  );
+}
+
+/**
+ * 選填收合列（主辦設置頁重設計第 3 批）：沿用共用的 .d2-foldcard＋.cp3-fold（列高 48）。
+ * 收起來時內容只加 hidden、不卸載：封面上傳中、協辦人搜尋、協辦方輸入到一半的狀態都保留（卸載會讓上傳中的旗標卡住）。
+ */
+function Fold({ id, label, open, onToggle, children }: {
+  id: string;
+  label: string;
+  open: boolean;
+  onToggle: () => void;
+  children: ComponentChildren;
+}): JSX.Element {
+  return (
+    <CpCard class="d2-foldcard">
+      <button type="button" class={`cp3-fold${open ? ' cp3-fold--open' : ''}`} aria-expanded={open} aria-controls={id} onClick={onToggle}>
+        <span>{label}</span>
+        <ChevronIcon />
+      </button>
+      <div id={id} hidden={!open}>{children}</div>
+    </CpCard>
+  );
+}
+
+/** 錯誤欄位落在哪一個收合列：錯誤出現時先展開，捲動定位才找得到欄位。 */
+function foldOfField(field: string | undefined): string | null {
+  if (!field) return null;
+  if (isCoverField(field) || field === 'contactNote') return 'info';
+  if (field.startsWith('orgs')) return 'orgs';
+  const age = /^divisions\.(\d+)\.(minAge|maxAge)$/.exec(field);
+  return age ? `adv-${age[1]}` : null;
+}
+
+/** 組別的三個進階開關有任何一個開著。 */
+function advancedOn(division: DivisionDraft): boolean {
+  return division.limitAge || division.requireRealName || division.allowDupJersey;
+}
+
+/** 進頁時哪些收合列展開：已填內容的區塊直接看得到（編輯時預填的封面、聯絡文字、協辦方、開著的進階開關）。 */
+function initialFolds(form: FormState): ReadonlySet<string> {
+  const open = new Set<string>();
+  if (form.cover || form.contactNote.trim()) open.add('info');
+  if (form.orgs.co.length > 0 || form.orgs.guide.length > 0 || form.orgs.sponsors.length > 0) open.add('orgs');
+  form.divisions.forEach((division, index) => {
+    if (advancedOn(division)) open.add(`adv-${index}`);
+  });
+  return open;
 }
 
 interface FormState {
@@ -360,6 +481,8 @@ function WizardView({ env, edit, onSwitched }: { env: CpInjectedEnv; edit?: Edit
   const [form, setForm] = useState<FormState>(() => (edit ? editDraftOf(edit) : formFromEnv(env)));
   // 進頁時的表單：取消與第 1 步返回拿來比對「有沒有填過」（站長 11-21）；編輯時也是送出比對「改了哪些」的基準。
   const startForm = useRef(form);
+  // 選填收合列與組別「進階」哪幾個展開（id：info、orgs、cohost、adv-<組別索引>）。
+  const [folds, setFolds] = useState<ReadonlySet<string>>(() => initialFolds(startForm.current));
   const goBack = useGoBack(edit ? `/competitions/${edit.cid}` : '/tournaments');
   const now = env.now ?? Date.now();
   const locks = edit ? editLocks(edit, now) : null;
@@ -448,6 +571,29 @@ function WizardView({ env, edit, onSwitched }: { env: CpInjectedEnv; edit?: Edit
     setForm((prev) => ({ ...prev, ...partial }));
   }
 
+  function toggleFold(id: string): void {
+    setFolds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  /** 刪掉第 index 組：後面各組的「進階」展開狀態跟著往前移一格。 */
+  function dropDivisionFold(index: number): void {
+    setFolds((prev) => {
+      const next = new Set<string>();
+      for (const id of prev) {
+        const m = /^adv-(\d+)$/.exec(id);
+        const n = m ? Number(m[1]) : -1;
+        if (n < 0 || n < index) next.add(id);
+        else if (n > index) next.add(`adv-${n - 1}`);
+      }
+      return next;
+    });
+  }
+
   function patchDivision(index: number, partial: Partial<DivisionDraft>): void {
     setForm((prev) => ({
       ...prev,
@@ -465,6 +611,8 @@ function WizardView({ env, edit, onSwitched }: { env: CpInjectedEnv; edit?: Edit
   /** 欄位有問題：回到那一欄所在的步驟、錯誤畫在欄位上、捲過去聚焦。畫面上沒有對應欄位就留在原步驟顯示整頁錯誤。 */
   function showProblem(problem: WizardError | FieldProblem): void {
     const spot = spotOf(problem.field);
+    const fold = foldOfField(spot?.field ?? problem.field);
+    if (fold) setFolds((prev) => (prev.has(fold) ? prev : new Set([...prev, fold])));
     setLostField(false);
     setError(spot ? { ...problem, field: spot.field } : problem);
     if (!spot) return;
@@ -672,6 +820,11 @@ function WizardView({ env, edit, onSwitched }: { env: CpInjectedEnv; edit?: Edit
 
   async function save(): Promise<void> {
     if (!edit || inFlight.current) return;
+    // 分頁可以在第 1 頁直接按儲存：封面上傳中先擋（原本「下一步」擋在第 1 步，到不了儲存）
+    if (coverBusy) {
+      showProblem({ field: 'cover', reason: 'COVER_BUSY' });
+      return;
+    }
     const problem = step1Problem(form, now, editCheck) ?? step2Problem(form);
     if (problem) {
       showProblem(problem);
@@ -810,7 +963,8 @@ function WizardView({ env, edit, onSwitched }: { env: CpInjectedEnv; edit?: Edit
     setStep(step === 3 ? 2 : 1);
   }
 
-  const stepName = step === 1 ? ct('stepBasic') : step === 2 ? ct('stepDivisions') : ct(edit ? 'stepConfirmEdit' : 'stepConfirm');
+  // 建立的步驟名稱（編輯改用分頁標籤 editTabs）
+  const stepName = step === 1 ? ct('stepBasic') : step === 2 ? ct('stepDivisions') : ct('stepConfirm');
   // 等待說明：轉圈的按鈕下面一句，螢幕閱讀器也會唸（role="status"）
   const waitHint = waitStage ? <p class="cps-note" role="status">{ct(waitStage === 2 ? 'waitLong' : 'waitSlow')}</p> : null;
   const hostName = edit
@@ -821,7 +975,7 @@ function WizardView({ env, edit, onSwitched }: { env: CpInjectedEnv; edit?: Edit
 
   if (done) {
     return (
-      <CpFrame title={ct('createTitle')} backDisabled={busy}>
+      <CpFrame flat title={ct('createTitle')} backDisabled={busy}>
         <CpCard class="cps-success">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="M7.5 12.5l3 3 6-6.5" /></svg>
           <h2 class="cps-title" style="margin:12px 0 4px">{ct('createdDraft')}</h2>
@@ -865,37 +1019,14 @@ function WizardView({ env, edit, onSwitched }: { env: CpInjectedEnv; edit?: Edit
 
   const pageError = error && (lostField || spotOf(error.field)?.step !== step) ? error : null;
 
-  return (
-    <CpFrame
-      title={ct(edit ? 'editTitle' : 'createTitle')}
-      menu={<span class="cph-stepno">{ct('stepOf', { step })}</span>}
-      onBack={step === 1 ? () => { void leave(); } : goPrev}
-      backDisabled={busy}
-      homeCid={edit?.cid}
-      onHome={edit ? () => { void leave(`/competitions/${edit.cid}`); } : undefined}
-    >
-      {/* 兩層頁首的第二層：這一步的名稱當大標，下面三段進度條 */}
-      <div>
-        <div class="cps-stepname"><b>{stepName}</b></div>
-        <div class="cps-steps" aria-hidden="true">
-          {[1, 2, 3].map((n) => <i key={n} class={n <= step ? 'on' : ''} />)}
-        </div>
-      </div>
-
-      {/* 第 1 步收緊（站長 11-21）：卡片 .cph-tight，分類與主辦身分標籤和選項同一列；兩段期間合成一張卡 */}
+  // 這一步的內容：建立時照三步驟依序顯示；編輯時放進三個分頁的那一頁。
+  const body = (
+    <>
+      {/* 第 1 步（主辦設置頁重設計第 3 批）：必填在前（名稱、分類、主辦身分 → 兩段期間 → 場地），選填收在後面的收合列（封面與聯絡、協辦與贊助、協辦人） */}
       {step === 1 ? (
         <>
           <CpCard class="cph-tight">
             <div class="cps-fields">
-              <CoverField
-                ct={ct}
-                value={form.cover}
-                upload={env.coverUpload}
-                error={fieldError('cover')}
-                onDirty={() => clearField('cover')}
-                onBusyChange={setCoverBusy}
-                onChange={(cover) => patch({ cover })}
-              />
               <Input
                 id="cpf-name"
                 label={ct('name')}
@@ -965,6 +1096,7 @@ function WizardView({ env, edit, onSwitched }: { env: CpInjectedEnv; edit?: Edit
                 />
               ) : null}
               {edit && onSwitched ? <HostSwitch env={env} ct={ct} edit={edit} now={now} onSwitched={onSwitched} /> : null}
+              {/* 報名費說明只在俱樂部主辦出現，跟著主辦身分留在這張卡 */}
               {form.hostType === 'club' ? (
                 <div>
                   <Textarea
@@ -981,32 +1113,7 @@ function WizardView({ env, edit, onSwitched }: { env: CpInjectedEnv; edit?: Edit
                   </p>
                 </div>
               ) : null}
-              <Input
-                id="cpf-contact"
-                label={ct('contactField')}
-                hint={ct('publicHint')}
-                value={form.contactNote}
-                maxLength={60}
-                error={fieldError('contactNote')}
-                onValueChange={(value) => {
-                  patch({ contactNote: clipCodePoints(value.replace(/[\r\n]/g, ''), 60) });
-                  clearField('contactNote');
-                }}
-              />
-              {form.hostType === 'personal' ? <p class="cps-cap cph-hint">{ct('contactEmptyHint')}</p> : null}
             </div>
-          </CpCard>
-          {/* 協辦方／指導單位／贊助商（站長 12-08 選 B 版）：選填，排在主辦卡下面，與首頁主辦列下面的順序相同 */}
-          <CpCard class="cph-tight">
-            <h2 class="cp3-sec-h">{ct('orgsTitle')}</h2>
-            <OrgsField
-              ct={ct}
-              value={form.orgs}
-              onChange={(orgs) => {
-                patch({ orgs });
-                setError((current) => (current?.field?.startsWith('orgs') ? null : current));
-              }}
-            />
           </CpCard>
           <CpCard class="cph-tight">
             <h2 class="cp3-sec-h">{ct('regPeriod')}</h2>
@@ -1016,8 +1123,8 @@ function WizardView({ env, edit, onSwitched }: { env: CpInjectedEnv; edit?: Edit
             </div>
             <h2 class="cp3-sec-h">{ct('matchPeriod')}</h2>
             <div class="cps-fields cph-pair">
-              <DateTimeField id="cp-first" required disabled={locks?.times} label={ct('firstMatch')} value={form.firstMatch} error={fieldError('firstMatchAt')} onValueChange={(firstMatch) => { patch({ firstMatch }); clearField('firstMatchAt'); }} />
-              <DateTimeField id="cp-last" required disabled={locks?.times} label={ct('lastMatch')} value={form.lastMatch} error={fieldError('lastMatchAt')} onValueChange={(lastMatch) => { patch({ lastMatch }); clearField('lastMatchAt'); }} />
+              <MatchTimeField id="cp-first" disabled={locks?.times} label={ct('firstMatch')} value={form.firstMatch} error={fieldError('firstMatchAt')} onValueChange={(firstMatch) => { patch({ firstMatch }); clearField('firstMatchAt'); }} />
+              <MatchTimeField id="cp-last" disabled={locks?.times} label={ct('lastMatch')} value={form.lastMatch} error={fieldError('lastMatchAt')} onValueChange={(lastMatch) => { patch({ lastMatch }); clearField('lastMatchAt'); }} />
             </div>
             {/* 編輯：首場已過且不是管理員，四個時間停用（後端 COMPETITION_STARTED） */}
             {locks?.times ? <p class="cps-cap cph-hint" data-edit-lock="times">{ct('editTimesLocked')}</p> : null}
@@ -1078,14 +1185,53 @@ function WizardView({ env, edit, onSwitched }: { env: CpInjectedEnv; edit?: Edit
               {locks?.venues ? <p class="cps-cap" data-edit-lock="venues">{ct('editVenuesLocked')}</p> : null}
             </div>
           </CpCard>
-          {/* 編輯賽事也能管理協辦人（站長 12-03 下午第 3 項）：放第 1 步最後，進頁就看得到；委託／移除是立即生效，不跟「儲存」一起送 */}
+          {/* 選填：收合列，有內容或有錯誤時展開（foldOfField、initialFolds） */}
+          <Fold id="cpf-fold-info" label={ct('foldCoverContact')} open={folds.has('info')} onToggle={() => toggleFold('info')}>
+            <div class="cps-fields">
+              <CoverField
+                ct={ct}
+                value={form.cover}
+                upload={env.coverUpload}
+                error={fieldError('cover')}
+                onDirty={() => clearField('cover')}
+                onBusyChange={setCoverBusy}
+                onChange={(cover) => patch({ cover })}
+              />
+              <Input
+                id="cpf-contact"
+                label={ct('contactField')}
+                hint={ct('publicHint')}
+                value={form.contactNote}
+                maxLength={60}
+                error={fieldError('contactNote')}
+                onValueChange={(value) => {
+                  patch({ contactNote: clipCodePoints(value.replace(/[\r\n]/g, ''), 60) });
+                  clearField('contactNote');
+                }}
+              />
+              {form.hostType === 'personal' ? <p class="cps-cap cph-hint">{ct('contactEmptyHint')}</p> : null}
+            </div>
+          </Fold>
+          {/* 協辦方／指導單位／贊助商（站長 12-08 選 B 版）：三組合成一張收合列 */}
+          <Fold id="cpf-fold-orgs" label={ct('orgsTitle')} open={folds.has('orgs')} onToggle={() => toggleFold('orgs')}>
+            <OrgsField
+              ct={ct}
+              value={form.orgs}
+              onChange={(orgs) => {
+                patch({ orgs });
+                setError((current) => (current?.field?.startsWith('orgs') ? null : current));
+              }}
+            />
+          </Fold>
+          {/* 編輯賽事也能管理協辦人（站長 12-03 下午第 3 項）：委託／移除是立即生效，不跟「儲存」一起送。
+              這張自帶卡片、標題與人數（1/5），進頁就讀名單，所以不收進收合列（收進去會變成卡中卡） */}
           {edit ? <EditCoHosts env={env} ct={ct} cid={edit.cid} competition={edit.competition} staffRoles={edit.staffRoles ?? []} /> : null}
-          {/* 建立表單的協辦人欄（站長 12-03 下午第 1 項，第 2 輪站長定案放第 1 步）：必填欄位之後的最後一張卡，選填；
+          {/* 建立表單的協辦人欄（站長 12-03 下午第 1 項，第 2 輪站長定案放第 1 步）：選填的最後一列；
               換步驟時名單由本頁保存，建立成功後立刻委託 */}
           {edit || !env.actor.uid ? null : (
-            <CpCard>
+            <Fold id="cpf-fold-cohost" label={ct('cohostTitle')} open={folds.has('cohost')} onToggle={() => toggleFold('cohost')}>
               <CoHostPickField ct={ct} value={pendingCoHosts} onChange={setPendingCoHosts} excludeUids={[env.actor.uid]} />
-            </CpCard>
+            </Fold>
           )}
         </>
       ) : null}
@@ -1129,6 +1275,7 @@ function WizardView({ env, edit, onSwitched }: { env: CpInjectedEnv; edit?: Edit
                       if (!edit || taken == null) {
                         // 建立模式，或該組沒報隊：走表單刪除（存檔時送出、後端限主辦／管理員）。
                         removeRow({ divisions: form.divisions.filter((_, i) => i !== index) });
+                        dropDivisionFold(index);
                         return;
                       }
                       // 有報隊：表單有未存變更時先存檔，避免開了確認框又被存檔改動。
@@ -1195,58 +1342,73 @@ function WizardView({ env, edit, onSwitched }: { env: CpInjectedEnv; edit?: Edit
                     clearDivisionNumbers(index);
                   }}
                 />
-                <Switch
-                  class="cph-switch"
-                  label={ct('limitAge')}
-                  disabled={rulesOff}
-                  checked={division.limitAge}
-                  onCheckedChange={(limitAge) => {
-                    if (limitAge) {
-                      patchDivision(index, { limitAge: true, requireRealName: true, ageMode: division.ageMode ?? 'max' });
-                    } else {
-                      patchDivision(index, { limitAge: false });
-                    }
-                  }}
-                />
-                {division.limitAge ? (
-                  <>
-                    <div class="cps-chips cph-five">
-                      {(['max', 'min', 'range'] as const).map((mode) => (
-                        <Chip
-                          key={mode}
-                          label={ct(mode === 'max' ? 'ageModeMax' : mode === 'min' ? 'ageModeMin' : 'ageModeRange')}
-                          size="sm"
-                          disabled={rulesOff}
-                          selected={(division.ageMode ?? 'range') === mode}
-                          onSelect={() => {
-                            patchDivision(index, { ageMode: mode });
-                            clearDivisionNumbers(index);
-                          }}
-                        />
-                      ))}
-                    </div>
-                    {(division.ageMode ?? 'range') !== 'max' ? (
-                      <Stepper id={`cpf-d${index}-minAge`} label={ct('minAge')} value={division.minAge} min={3} max={99} disabled={rulesOff} onValueChange={(minAge) => { patchDivision(index, { minAge }); clearDivisionNumbers(index); }} />
+                {/* 年齡限制、球員必填真名、允許重複背號收在「進階」（主辦設置頁重設計第 3 批）：進頁時有任何一個開著就展開、年齡欄有錯誤時自動展開；收起來只加 hidden */}
+                <button
+                  type="button"
+                  class={`cp3-fold${folds.has(`adv-${index}`) ? ' cp3-fold--open' : ''}`}
+                  aria-expanded={folds.has(`adv-${index}`)}
+                  aria-controls={`cpf-d${index}-adv`}
+                  onClick={() => toggleFold(`adv-${index}`)}
+                >
+                  <span>{ct('divAdvanced')}</span>
+                  <ChevronIcon />
+                </button>
+                <div id={`cpf-d${index}-adv`} hidden={!folds.has(`adv-${index}`)} style="padding:0;border-top:0">
+                  <div class="d2-lines d2-lines--48 cph-ctl">
+                    <Switch
+                      class="cph-switch"
+                      label={ct('limitAge')}
+                      disabled={rulesOff}
+                      checked={division.limitAge}
+                      onCheckedChange={(limitAge) => {
+                        if (limitAge) {
+                          patchDivision(index, { limitAge: true, requireRealName: true, ageMode: division.ageMode ?? 'max' });
+                        } else {
+                          patchDivision(index, { limitAge: false });
+                        }
+                      }}
+                    />
+                    {division.limitAge ? (
+                      <>
+                        <div class="cps-chips cph-five">
+                          {(['max', 'min', 'range'] as const).map((mode) => (
+                            <Chip
+                              key={mode}
+                              label={ct(mode === 'max' ? 'ageModeMax' : mode === 'min' ? 'ageModeMin' : 'ageModeRange')}
+                              size="sm"
+                              disabled={rulesOff}
+                              selected={(division.ageMode ?? 'range') === mode}
+                              onSelect={() => {
+                                patchDivision(index, { ageMode: mode });
+                                clearDivisionNumbers(index);
+                              }}
+                            />
+                          ))}
+                        </div>
+                        {(division.ageMode ?? 'range') !== 'max' ? (
+                          <Stepper id={`cpf-d${index}-minAge`} label={ct('minAge')} value={division.minAge} min={3} max={99} disabled={rulesOff} onValueChange={(minAge) => { patchDivision(index, { minAge }); clearDivisionNumbers(index); }} />
+                        ) : null}
+                        {(division.ageMode ?? 'range') !== 'min' ? (
+                          <Stepper id={`cpf-d${index}-maxAge`} label={ct('maxAge')} value={division.maxAge} min={3} max={99} disabled={rulesOff} onValueChange={(maxAge) => { patchDivision(index, { maxAge }); clearDivisionNumbers(index); }} />
+                        ) : null}
+                      </>
                     ) : null}
-                    {(division.ageMode ?? 'range') !== 'min' ? (
-                      <Stepper id={`cpf-d${index}-maxAge`} label={ct('maxAge')} value={division.maxAge} min={3} max={99} disabled={rulesOff} onValueChange={(maxAge) => { patchDivision(index, { maxAge }); clearDivisionNumbers(index); }} />
-                    ) : null}
-                  </>
-                ) : null}
-                <Switch
-                  class="cph-switch"
-                  label={ct('requireRealName')}
-                  disabled={rulesOff}
-                  checked={division.requireRealName}
-                  onCheckedChange={(requireRealName) => patchDivision(index, { requireRealName })}
-                />
-                <Switch
-                  class="cph-switch"
-                  label={ct('allowDupJersey')}
-                  disabled={rulesOff}
-                  checked={division.allowDupJersey}
-                  onCheckedChange={(allowDupJersey) => patchDivision(index, { allowDupJersey })}
-                />
+                    <Switch
+                      class="cph-switch"
+                      label={ct('requireRealName')}
+                      disabled={rulesOff}
+                      checked={division.requireRealName}
+                      onCheckedChange={(requireRealName) => patchDivision(index, { requireRealName })}
+                    />
+                    <Switch
+                      class="cph-switch"
+                      label={ct('allowDupJersey')}
+                      disabled={rulesOff}
+                      checked={division.allowDupJersey}
+                      onCheckedChange={(allowDupJersey) => patchDivision(index, { allowDupJersey })}
+                    />
+                  </div>
+                </div>
                 </div>
                 {/* 加減器沒有自己的錯誤列：這一組的隊數、人數、年齡沒過時，錯誤句畫在控制列下面（同一套欄位錯誤樣式） */}
                 {(['maxTeams', 'rosterMin', 'rosterMax', 'minAge', 'maxAge'] as const).map((kind) => {
@@ -1287,7 +1449,8 @@ function WizardView({ env, edit, onSwitched }: { env: CpInjectedEnv; edit?: Edit
         </>
       ) : null}
 
-      {step === 3 && draftTimes ? (
+      {/* 編輯分頁可以直接切到「確認」：時間沒填完（draftTimes 為 null）時兩段期間先不列 */}
+      {step === 3 ? (
         <>
           <CpCard>
             {form.cover ? <img class="d2-hero__cover" src={form.cover.src ?? form.cover.url} alt="" width={1200} height={450} /> : null}
@@ -1299,14 +1462,18 @@ function WizardView({ env, edit, onSwitched }: { env: CpInjectedEnv; edit?: Edit
             <dl class="cps-rows">
               <CpRow k={ct('category')}>{categoryText(ct, form.category)}</CpRow>
               <CpRow k={ct('host')}>{hostName}</CpRow>
-              <CpRow k={ct('regPeriod')}>
-                <span class="cps-line">{formatTaipeiDateTime(draftTimes.regOpenAt)}</span>
-                <span class="cps-line">{ct('until')} {formatTaipeiDateTime(draftTimes.regCloseAt)}</span>
-              </CpRow>
-              <CpRow k={ct('matchPeriod')}>
-                <span class="cps-line">{formatTaipeiDateTime(draftTimes.firstMatchAt)}</span>
-                <span class="cps-line">{ct('until')} {formatTaipeiDateTime(draftTimes.lastMatchAt)}</span>
-              </CpRow>
+              {draftTimes ? (
+                <>
+                  <CpRow k={ct('regPeriod')}>
+                    <span class="cps-line">{formatTaipeiDateTime(draftTimes.regOpenAt)}</span>
+                    <span class="cps-line">{ct('until')} {formatTaipeiDateTime(draftTimes.regCloseAt)}</span>
+                  </CpRow>
+                  <CpRow k={ct('matchPeriod')}>
+                    <span class="cps-line">{formatTaipeiDateTime(draftTimes.firstMatchAt)}</span>
+                    <span class="cps-line">{ct('until')} {formatTaipeiDateTime(draftTimes.lastMatchAt)}</span>
+                  </CpRow>
+                </>
+              ) : null}
               <CpRow k={ct('venue')}>
                 {form.venues.map((venue) => <span class="cps-line" key={venue.name}>{venue.name}</span>)}
               </CpRow>
@@ -1345,6 +1512,57 @@ function WizardView({ env, edit, onSwitched }: { env: CpInjectedEnv; edit?: Edit
           {edit ? null : <p class="cps-note">{ct('draftNote')}</p>}
         </>
       ) : null}
+    </>
+  );
+  // 編輯分頁（基本資料｜組別｜確認）：自由切換、不先驗證；「儲存變更」照 save() 的全表驗證，沒過跳回錯誤欄位所在的分頁。
+  const editTabs = [
+    { id: '1', label: ct('stepBasic') },
+    { id: '2', label: ct('stepDivisions') },
+    { id: '3', label: ct('stepConfirmEdit') },
+  ] as const;
+
+  return (
+    <CpFrame
+      flat
+      title={ct(edit ? 'editTitle' : 'createTitle')}
+      menu={edit ? undefined : <span class="cph-stepno">{ct('stepOf', { step })}</span>}
+      onBack={edit || step === 1 ? () => { void leave(); } : goPrev}
+      backDisabled={busy}
+      homeCid={edit?.cid}
+      onHome={edit ? () => { void leave(`/competitions/${edit.cid}`); } : undefined}
+    >
+      {edit ? (
+        <Tabs
+          label={ct('editTitle')}
+          variant="segmented"
+          value={String(step)}
+          disabled={busy}
+          onValueChange={(id) => {
+            if (inFlight.current) return;
+            // 封面上傳中不離開基本資料（同「下一步」的擋法）：離開會卸載封面欄，上傳結果寫不回來
+            if (step === 1 && coverBusy && id !== '1') {
+              showProblem({ field: 'cover', reason: 'COVER_BUSY' });
+              return;
+            }
+            if (id === '1' || id === '2' || id === '3') {
+              setError(null);
+              setStep(Number(id) as 1 | 2 | 3);
+            }
+          }}
+          items={editTabs.map((tab) => ({ id: tab.id, label: tab.label, panel: tab.id === String(step) ? body : null }))}
+        />
+      ) : (
+        <>
+          {/* 兩層頁首的第二層：這一步的名稱當大標，下面三段進度條 */}
+          <div>
+            <div class="cps-stepname"><b>{stepName}</b></div>
+            <div class="cps-steps" aria-hidden="true">
+              {[1, 2, 3].map((n) => <i key={n} class={n <= step ? 'on' : ''} />)}
+            </div>
+          </div>
+          {body}
+        </>
+      )}
 
       {/* 沒有對應欄位的錯誤（後端沒帶欄位、或欄位使用者改不到）：整頁一句，至少說出後端給的原因 */}
       {pageError?.field === 'hostDisplay' ? (
@@ -1365,23 +1583,34 @@ function WizardView({ env, edit, onSwitched }: { env: CpInjectedEnv; edit?: Edit
         </p>
       ) : pageError ? <p class="cps-note cps-warn" role="alert">{problemText(ct, pageError)}</p> : null}
 
-      <div class="cph-split">
-        {/* 第 1 步「取消｜下一步」；第 2、3 步「上一步｜主鈕」，取消改成下面一行小字（站長 11-21） */}
-        {step === 1
-          ? <Button variant="secondary" class="cph-narrow" onClick={() => { void leave(); }}>{ct('cancel')}</Button>
-          : <Button variant="secondary" class="cph-narrow" disabled={busy} onClick={goPrev}>{ct('prev')}</Button>}
-        {step < 3 ? <Button variant="primary" onClick={goNext}>{ct('next')}</Button> : edit ? (
-          <Button variant="primary" loading={busy} onClick={() => { void save(); }}>{ct('saveChanges')}</Button>
-        ) : (
-          <Button variant="primary" loading={busy} onClick={() => { void create(); }}>{ct('createAction')}</Button>
-        )}
-      </div>
-      {waitHint}
-      {step > 1 ? (
-        <div class="cph-start">
-          <Button variant="ghost" size="sm" disabled={busy} onClick={() => { void leave(); }}>{ct(edit ? 'cancelEdit' : 'cancelCreate')}</Button>
+      {edit ? (
+        // 編輯：三個分頁共用一列固定在底部的「取消編輯｜儲存變更」，每頁只有這一顆主要鈕（行內樣式，不佔賽事 CSS 預算）
+        <div style={EDIT_BAR}>
+          <div class="cph-split">
+            <Button variant="secondary" class="cph-narrow" disabled={busy} onClick={() => { void leave(); }}>{ct('cancelEdit')}</Button>
+            <Button variant="primary" loading={busy} onClick={() => { void save(); }}>{ct('saveChanges')}</Button>
+          </div>
+          {waitHint}
         </div>
-      ) : null}
+      ) : (
+        <>
+          <div class="cph-split">
+            {/* 第 1 步「取消｜下一步」；第 2、3 步「上一步｜主鈕」，取消改成下面一行小字（站長 11-21） */}
+            {step === 1
+              ? <Button variant="secondary" class="cph-narrow" onClick={() => { void leave(); }}>{ct('cancel')}</Button>
+              : <Button variant="secondary" class="cph-narrow" disabled={busy} onClick={goPrev}>{ct('prev')}</Button>}
+            {step < 3
+              ? <Button variant="primary" onClick={goNext}>{ct('next')}</Button>
+              : <Button variant="primary" loading={busy} onClick={() => { void create(); }}>{ct('createAction')}</Button>}
+          </div>
+          {waitHint}
+          {step > 1 ? (
+            <div class="cph-start">
+              <Button variant="ghost" size="sm" disabled={busy} onClick={() => { void leave(); }}>{ct('cancelCreate')}</Button>
+            </div>
+          ) : null}
+        </>
+      )}
 
       {ack?.kind === 'remove' ? (
         <AckSheet

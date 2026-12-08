@@ -93,8 +93,14 @@ export function StaffListScreen(props: {
   context?: string;
   /** 垃圾桶的報讀名稱（帶對象）；沒給時用「移除」加名字。 */
   removeLabel?: (name: string) => string;
-  /** 清單卡上方的區塊（共同主辦面板）。 */
+  /** 清單卡上方的區塊。 */
   top?: ComponentChildren;
+  /** 清單卡標題（有給才畫）。 */
+  listTitle?: string;
+  /** 最下面的區塊（尚未使用的邀請之後；人員頁放協辦人卡）。 */
+  tail?: ComponentChildren;
+  /** 主辦設置頁平面外觀（S4bFrame flat）。 */
+  flat?: boolean;
 } = {}): JSX.Element {
   const viewerRole = props.viewerRole ?? 'host';
   const controlled = props.rows != null;
@@ -111,9 +117,10 @@ export function StaffListScreen(props: {
       removable: canRemoveStaff(viewerRole, staff.role),
     }));
   return (
-    <S4bFrame title={props.title ?? copy.staffTitle} screen={screen} context={props.context} onBack={props.onBack}>
+    <S4bFrame title={props.title ?? copy.staffTitle} screen={screen} context={props.context} onBack={props.onBack} flat={props.flat}>
       {props.top}
       <S4bCard class="s4b-listcard">
+        {props.listTitle ? <h2 class="s4b-h s4b-inv__h">{props.listTitle}</h2> : null}
         <ul class="cps-list s4b-staff-list">
           {rows.map((staff) => {
             // 主辦兼記分：第一列只放名字、場次、移除鈕；角色標籤（不壓縮、不拆字、放不下整顆換行）與到期放第二列。
@@ -166,6 +173,7 @@ export function StaffListScreen(props: {
         </div>
       ) : null}
       {props.children}
+      {props.tail}
       {props.confirm ? (
         <Modal
           open
@@ -199,6 +207,9 @@ export interface AssignDayGroup {
    */
   matches: readonly { id: string; label: string; day?: string; time?: string; venue?: string; vs?: string }[];
 }
+
+/** 平面外觀的角色卡壓扁：上下內距 12→8、標題與說明不留間距（一張卡 72→60，仍 ≥44）。行內樣式，不加 CSS（重設計第 3 批）。 */
+const ROLE_FLAT = 'padding:8px 12px;gap:0';
 
 /** 指派表單的一場：外觀沿用勾選元件的 class，標記自己畫（共用 Checkbox 的標籤只收字串）；可及名稱仍是整句。 */
 function MatchCheckRow({
@@ -264,6 +275,8 @@ export function StaffAssignScreen(props: {
   screen?: string;
   /** 頁首賽事名小字（拿不到就不畫）。 */
   context?: string;
+  /** 主辦設置頁平面外觀（S4bFrame flat）；角色卡同時壓扁。 */
+  flat?: boolean;
 } = {}): JSX.Element {
   const controlled = props.days != null;
   const [personState, setPersonState] = useState<string>(S4B_ASSIGN_PEOPLE[0].id);
@@ -303,7 +316,7 @@ export function StaffAssignScreen(props: {
   }
   const error = props.error ?? '';
   return (
-    <S4bFrame title={props.title ?? copy.assignTitle} screen={props.screen ?? 'staff-assign'} context={props.context} onBack={props.onBack}>
+    <S4bFrame title={props.title ?? copy.assignTitle} screen={props.screen ?? 'staff-assign'} context={props.context} onBack={props.onBack} flat={props.flat}>
       <S4bCard>
         <div class="s4b-gap">
           {props.showPerson === false ? null : <Select
@@ -315,7 +328,7 @@ export function StaffAssignScreen(props: {
             }}
             options={people.map((item) => ({ value: item.id, label: item.name }))}
           />}
-          {/* 角色兩張卡（站長 12-03）：邀請頁的第一個問題、指派頁選完人之後；各附一句工作說明 */}
+          {/* 角色兩張卡（站長 12-03）：邀請頁的第一個問題、指派頁選完人之後；各附一句工作說明。先選角色再勾場次（重設計第 3 批）。 */}
           {props.scorerDesc && props.refereeDesc ? (
             <fieldset class="s4b-roles">
               <legend class="ui-radio-group__label">{props.roleLabel ?? copy.role}</legend>
@@ -323,7 +336,7 @@ export function StaffAssignScreen(props: {
                 ['scorer', props.scorerLabel ?? assignRoleLabel.scorer, props.scorerDesc],
                 ['referee', props.refereeLabel ?? assignRoleLabel.referee, props.refereeDesc],
               ] as const).map(([value, label, desc]) => (
-                <label key={value} class={`s4b-role${role === value ? ' s4b-role--on' : ''}`}>
+                <label key={value} class={`s4b-role${role === value ? ' s4b-role--on' : ''}`} style={props.flat ? ROLE_FLAT : undefined}>
                   <input type="radio" name="s4b-assign-role" value={value} checked={role === value} onChange={() => setRole(value)} />
                   <b>{label}</b>
                   <span>{desc}</span>
@@ -331,7 +344,18 @@ export function StaffAssignScreen(props: {
               ))}
               {props.roleNote ? <p class="cps-cap s4b-roles__note">{props.roleNote}</p> : null}
             </fieldset>
-          ) : null}
+          ) : (
+            <RadioGroup
+              name="s4b-assign-role"
+              label={props.roleLabel ?? copy.role}
+              value={role}
+              onValueChange={(value) => setRole(value === 'referee' ? 'referee' : 'scorer')}
+              options={[
+                { value: 'scorer', label: props.scorerLabel ?? assignRoleLabel.scorer },
+                { value: 'referee', label: props.refereeLabel ?? assignRoleLabel.referee },
+              ]}
+            />
+          )}
           {days.map((group) => (
             <div key={group.key} class="s4b-daygroup">
               <p class="s4b-day">{group.heading}</p>
@@ -347,18 +371,6 @@ export function StaffAssignScreen(props: {
               )))}
             </div>
           ))}
-          {props.scorerDesc && props.refereeDesc ? null : (
-            <RadioGroup
-              name="s4b-assign-role"
-              label={props.roleLabel ?? copy.role}
-              value={role}
-              onValueChange={(value) => setRole(value === 'referee' ? 'referee' : 'scorer')}
-              options={[
-                { value: 'scorer', label: props.scorerLabel ?? assignRoleLabel.scorer },
-                { value: 'referee', label: props.refereeLabel ?? assignRoleLabel.referee },
-              ]}
-            />
-          )}
           {error ? <p class="s4b-err" role="alert">{error}</p> : null}
           <div class="s4b-blockbtn">
             <Button
