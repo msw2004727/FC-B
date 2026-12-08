@@ -83,7 +83,7 @@ function ManageCard({ ct, item, actor, now, onRestore, onDelete }: {
     <div
       class="msg-manage-card"
       data-cid={doc.id}
-      style="margin-bottom:.5rem;cursor:pointer"
+      style="padding:10px;cursor:pointer"
       onClick={(ev) => {
         if ((ev.target as HTMLElement | null)?.closest('button')) return;
         route(`/competitions/${encodeURIComponent(doc.id)}`);
@@ -101,7 +101,7 @@ function ManageCard({ ct, item, actor, now, onRestore, onDelete }: {
           {ct('cpm.reason', { reason: doc.hiddenReason })}
         </div>
       ) : null}
-      <div class="cps-fee">
+      <div class="cps-fee" style="min-height:0;margin-top:8px">
         <span style="display:flex;gap:8px;min-width:0">
           <Button variant="secondary" size="sm" onClick={() => route(`/competitions/${encodeURIComponent(doc.id)}`)}>{ct('cpm.view')}</Button>
           {canManage ? (
@@ -269,7 +269,7 @@ function ManageBody({ ct, actor, actions, repo, source, now, initialTab }: BodyP
 
   return (
     <div class="legacy-ui">
-      <section class="page active d2-panel cph-flat" id="page-cp-manage">
+      <section class="page active d2-panel cph-flat cph-cmp" id="page-cp-manage">
         <div class="page-header">
           <button type="button" class="back-btn" aria-label={ct('back')} onClick={goBack}>
             <svg class="back-btn-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
