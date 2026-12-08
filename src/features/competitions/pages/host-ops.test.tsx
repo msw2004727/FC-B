@@ -633,11 +633,32 @@ describe('排賽程參數列：目前賽程與清除這組賽程（重設計第 
     expect(clearSchedule).not.toHaveBeenCalled();
   });
 
+  it('目前賽程列顯示「時間待定 N 場」：只算這一組、不算已取消；沒有待定不顯示（顧問 §3.1458 補回）', async () => {
+    draw(cardEnv(12, [
+      sumRow(0, 'dv_adult', taipeiMs(2027, 1, 9, 9, 0)),
+      sumRow(1, 'dv_adult', null),
+      { ...sumRow(2, 'dv_adult', null), st: 'postponed' },
+      { ...sumRow(3, 'dv_adult', null), st: 'cancelled' },
+      // 別組待定不算
+      sumRow(4, 'dv_u12', null),
+    ]), HostSchedulePage);
+    expect(await screen.findByText('時間待定 2 場')).toBeTruthy();
+    cleanup();
+    draw(cardEnv(12, [sumRow(0, 'dv_adult', taipeiMs(2027, 1, 9, 9, 0))]), HostSchedulePage);
+    await waitFor(() => expect(moreBtn()).toBeTruthy());
+    expect(screen.queryByText(/^時間待定/)).toBeNull();
+  });
+
   it('摘要片讀滿上限（14 個比賽日）：可能少算，不拿摘要判斷，⋮ 照常出現交給後端擋', async () => {
-    const rows = Array.from({ length: 14 }, (_, i) => ({ ...sumRow(i, 'dv_adult', taipeiMs(2027, 1, 9 + i, 9, 0)), ...(i === 0 ? { st: 'final' } : {}) }));
+    const rows = [
+      ...Array.from({ length: 14 }, (_, i) => ({ ...sumRow(i, 'dv_adult', taipeiMs(2027, 1, 9 + i, 9, 0)), ...(i === 0 ? { st: 'final' } : {}) })),
+      sumRow(20, 'dv_adult', null),
+    ];
     draw(cardEnv(30, rows), HostSchedulePage);
     expect(buttonOf('30 場')).toBeTruthy();
     await waitFor(() => expect(moreBtn()).toBeTruthy());
+    // 讀滿上限可能少算：待定也不顯示
+    expect(screen.queryByText(/^時間待定/)).toBeNull();
   });
 
   it('13 個比賽日（未達上限）照常用摘要判斷：看到已結束的場次就不出現 ⋮', async () => {

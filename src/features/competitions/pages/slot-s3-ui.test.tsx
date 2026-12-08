@@ -323,6 +323,20 @@ describe('排賽程：比賽日鐘點帶入', () => {
 describe('排賽程：新增比賽日補缺口、每場分鐘數帶入（整合稿 §2.6）', () => {
   const dates = () => dayGroups().map(dayDate);
 
+  it('組別存過不在刻度上的分鐘數（37）：下拉照樣顯示並保留，送出就是 37', async () => {
+    const gen = vi.fn(async (input: CpGenerateScheduleInput) => genResult(input));
+    const env = schedEnv({ actions: { generateSchedule: gen } });
+    const [adult, youth] = env.bundle!.divisions;
+    draw({ ...env, bundle: { ...env.bundle!, divisions: [{ ...adult!, matchMinutes: 37 }, youth!] } }, HostSchedulePage);
+    const minutes = () => screen.getByRole('combobox', { name: '每場分鐘數' }) as HTMLSelectElement;
+    await waitFor(() => expect(minutes().value).toBe('37'));
+    const vals = [...minutes().options].map((o) => o.value);
+    expect(vals.indexOf('37')).toBe(vals.indexOf('35') + 1);
+    fireEvent.click(btn('預覽'));
+    await waitFor(() => expect(gen).toHaveBeenCalledTimes(1));
+    expect(gen.mock.calls[0]![0].matchMinutes).toBe(37);
+  });
+
   it('新增比賽日先補首末日之間缺的日期、依日期插入；沒有缺口才用最後一天的隔天；時間一律 dayClock', async () => {
     draw(schedEnv(), HostSchedulePage);
     const second = dayGroups()[1]!.querySelector('input[type="date"]') as HTMLInputElement;
@@ -345,9 +359,19 @@ describe('排賽程：新增比賽日補缺口、每場分鐘數帶入（整合�
     draw({ ...env, bundle: { ...env.bundle!, divisions: [{ ...adult!, matchMinutes: null }, { ...youth!, matchMinutes: 25 }] } }, HostSchedulePage);
     const minutes = () => screen.getByRole('combobox', { name: '每場分鐘數' }) as HTMLSelectElement;
     expect(minutes().value).toBe('40');
-    // 每場 5～180、每 5 分一格（與組別規則 schedule.matchMinutes 採用範圍一致）
+    // 每場 1～30 每 1 分、之後每 5 分到 180；緩衝 0～15 每 1 分、之後每 5 分到 60（顧問 §3.1458：不丟掉改前數字欄填得到的值）
     const vals = [...minutes().options].map((o) => o.value);
-    expect([vals[0], vals[1], vals[vals.length - 1], vals.length]).toEqual(['5', '10', '180', 36]);
+    expect([vals[0], vals[1], vals[29], vals[30], vals[vals.length - 1], vals.length]).toEqual(['1', '2', '30', '35', '180', 60]);
+    expect(vals).toEqual(expect.arrayContaining(['8', '12']));
+    const buffer = () => screen.getByRole('combobox', { name: '場間緩衝（分鐘）' }) as HTMLSelectElement;
+    const bufs = [...buffer().options].map((o) => o.value);
+    expect([bufs[0], bufs[15], bufs[16], bufs[bufs.length - 1], bufs.length]).toEqual(['0', '15', '20', '60', 25]);
+    pickOption(minutes(), '12');
+    await waitFor(() => expect(minutes().value).toBe('12'));
+    pickOption(minutes(), '8');
+    await waitFor(() => expect(minutes().value).toBe('8'));
+    pickOption(buffer(), '3');
+    await waitFor(() => expect(buffer().value).toBe('3'));
     pickOption(minutes(), '50');
     await waitFor(() => expect(minutes().value).toBe('50'));
     pickOption(screen.getByRole('combobox', { name: '組別' }) as HTMLSelectElement, 'dv_u12');

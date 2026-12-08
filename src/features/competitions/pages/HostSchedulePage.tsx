@@ -120,11 +120,13 @@ function NarrowSelect({ label, options, value, disabled, onChange }: {
 }
 
 /**
- * 分鐘數：每 5 分一格，選項只寫數字（單位在既有標籤「每場分鐘數」「場間緩衝（分鐘）」裡）。
- * 每場 5～180（與組別規則 schedule.matchMinutes 採用範圍一致）、緩衝 0～60；不在刻度上的已存值照樣列出。
+ * 分鐘數：選項只寫數字（單位在既有標籤「每場分鐘數」「場間緩衝（分鐘）」裡）。from～fine 每 1 分，之後每 5 分到 to
+ * （顧問 §3.1458：改前是數字欄，不能丟掉原本填得到的值）。每場 1～30／35～180、緩衝 0～15／20～60；
+ * 不在刻度上的已存值（例如 37、200）照樣列出並保留。
  */
-function numSteps(from: number, to: number, current: string): string[] {
-  const steps = Array.from({ length: (to - from) / 5 + 1 }, (_, i) => String(from + i * 5));
+function numSteps(from: number, fine: number, to: number, current: string): string[] {
+  const steps: string[] = [];
+  for (let n = from; n <= to; n += n < fine ? 1 : 5) steps.push(String(n));
   return !current || steps.includes(current) ? steps : [...steps, current].sort((a, b) => Number(a) - Number(b));
 }
 
@@ -873,6 +875,8 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
   // 清除這組賽程（站長 12-02 方案甲）：摘要還沒讀到、或摘要已看到有結果的場次時不出現；摘要讀不全時照常出現，後端 RESULTS_EXIST 擋。
   const dvSummary = summary == null ? null : summaryCut(summary, summaryShards) ? [] : summary.filter((row) => row.dv === dvId);
   const canClear = dvCount > 0 && dvSummary != null && !dvSummary.some((row) => !CLEARABLE.includes(row.st));
+  // 時間待定（顧問 §3.1458 補回）：只算這組、不算已取消；摘要讀滿上限時可能少算，不顯示
+  const tbd = dvCount > 0 ? (dvSummary ?? []).filter((row) => row.k == null && row.st !== 'cancelled').length : 0;
 
   return (
     <CpFrame
@@ -894,11 +898,15 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
             </span>
           </label>
         ) : null}
-        <div class="cph-trow">
-          <span style="flex:1">{ct('schedNow')}</span>
-          {dvCount > 0 ? (
-            <Button variant="ghost" size="sm" trailing={<NextIcon />} onClick={() => route(`/competitions/${cid}/matches`)}>{ct('schedNMatches', { n: dvCount })}</Button>
-          ) : <span style="color:var(--d2-text-2)">{ct('schedNone')}</span>}
+        {/* 長譯文（en、vi）放不下一行時，待定＋場數整組換到下一列靠右，標籤不折行 */}
+        <div class="cph-trow" style="flex-wrap:wrap">
+          <span style="flex:1;white-space:nowrap">{ct('schedNow')}</span>
+          <span style="display:flex;align-items:center;gap:4px;margin-left:auto">
+            {tbd > 0 ? <span style="color:var(--d2-text-2);white-space:nowrap">{`${ct('timeTbd')} ${ct('schedNMatches', { n: tbd })}`}</span> : null}
+            {dvCount > 0 ? (
+              <Button variant="ghost" size="sm" trailing={<NextIcon />} onClick={() => route(`/competitions/${cid}/matches`)}>{ct('schedNMatches', { n: dvCount })}</Button>
+            ) : <span style="color:var(--d2-text-2)">{ct('schedNone')}</span>}
+          </span>
         </div>
         <label class="cph-trow">
           <span style="flex:1">{ct('schedFormat')}</span>
@@ -911,11 +919,11 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
         </label>
         <label class="cph-trow">
           <span style="flex:1">{ct('schedMinutes')}</span>
-          <NarrowSelect label={ct('schedMinutes')} options={numSteps(5, 180, minutes)} value={minutes} disabled={busy} onChange={(value) => { setMinutes(value); clearHeld(); }} />
+          <NarrowSelect label={ct('schedMinutes')} options={numSteps(1, 30, 180, minutes)} value={minutes} disabled={busy} onChange={(value) => { setMinutes(value); clearHeld(); }} />
         </label>
         <label class="cph-trow">
           <span style="flex:1">{ct('schedBuffer')}</span>
-          <NarrowSelect label={ct('schedBuffer')} options={numSteps(0, 60, buffer)} value={buffer} disabled={busy} onChange={(value) => { setBuffer(value); clearHeld(); }} />
+          <NarrowSelect label={ct('schedBuffer')} options={numSteps(0, 15, 60, buffer)} value={buffer} disabled={busy} onChange={(value) => { setBuffer(value); clearHeld(); }} />
         </label>
         {/* 使用場地：勾選框靠右緣、放不下整顆換列。不掛 .cph-trow（.cph-trow label 會把勾選框的 label 藏成讀屏專用） */}
         <div style="display:flex;align-items:center;flex-wrap:wrap;gap:4px;min-height:44px;padding:2px 0">
