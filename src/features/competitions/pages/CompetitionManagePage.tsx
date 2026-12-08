@@ -27,7 +27,9 @@ import { splitCount } from '../data/host-board';
 import { dangerConfirm } from '../ui/danger-confirm';
 import { CpError, CpLoadFailed, errorOf, loadFailOf } from '../ui/feedback';
 import { FeeLine } from '../ui/fields';
-import { AlertIcon, CpCard, CpFrame, CpI18nPending, DownIcon, NextIcon } from '../ui/shell';
+import { AlertIcon, CpCard, CpFrame, CpI18nPending, NextIcon } from '../ui/shell';
+import { MoreMenu, type MoreMenuItem } from '../ui/more-menu';
+import { hostNavItems } from '../ui/host-nav';
 import { StatusTag } from '../ui/status-tag';
 import { CoverField, type CoverShown } from '../ui/cover-field';
 import { coverInput, shownCover } from '../data/cover';
@@ -847,27 +849,25 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
     </div>
   ) : null;
 
+  // 頁首「主辦 ▾」（cp-host 第 2 批，整合稿 §4.3）：取代原本的「編輯賽事資訊 ▾」與頁中連結列 .cph-doors。
+  // 順序共用 hostNavItems（與詳情頁主辦卡相同）；目前這一頁（報隊管理）不列、選單不放號碼。可見條件照舊：
+  // 排賽程、賽程管理、指派工作人員、賽事規則看 hostOps，編輯賽事看 canEditCompetition。
+  // 細線下面「封面與聯絡」打開原本的快速編輯面板（條件同原本的「編輯賽事資訊」）。
+  const quickInfo = (manage && (infoEditable || coverField)) || (hostOps && infoEditable);
+  const hostMenu: MoreMenuItem[] = hostNavItems(cid, {
+    edit: canEditCompetition(competition, { canHost: hostOps, isAdmin }),
+    manage: false,
+    ops: hostOps,
+  }).map((item) => ({ key: item.key, label: ct(item.label), onSelect: () => route(item.path) }));
+  if (quickInfo) hostMenu.push({ key: 'info', label: ct('hostQuickInfo'), sep: hostMenu.length > 0, onSelect: () => toggleInfo(!infoOpen) });
+
   return (
     <CpFrame
       title={ct('manageTitle')}
       context={competition.name}
-      menu={(manage && (infoEditable || coverField)) || (hostOps && infoEditable) ? (
-        <Button
-          id={INFO_TOGGLE_ID}
-          class="cph-pill"
-          variant="secondary"
-          size="sm"
-          trailing={<DownIcon />}
-          aria-expanded={infoOpen}
-          aria-controls={INFO_PANEL_ID}
-          disabled={coverBusy}
-          onClick={() => toggleInfo(!infoOpen)}
-        >
-          {ct('editCompInfo')}
-        </Button>
-      ) : null}
+      menu={hostMenu.length > 0 ? <MoreMenu label={ct('hostOnly')} text={ct('host')} id={INFO_TOGGLE_ID} items={hostMenu} /> : null}
     >
-      {((manage && (infoEditable || coverField)) || (hostOps && infoEditable)) && infoOpen ? (
+      {quickInfo && infoOpen ? (
       <div id={INFO_PANEL_ID} class="cps-stack">
       {manage && (infoEditable || coverField) ? (
         <CpCard>
@@ -915,24 +915,7 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
       </div>
       </div>
       ) : null}
-      {board || hostOps ? (
-        <section class={hostOps ? 'd2-hero' : 'd2-hero d2-hero--bare'}>
-          {board}
-          {hostOps ? (
-            <div class="d2-foot cph-doors">
-              <Button variant="ghost" size="sm" trailing={<NextIcon />} onClick={() => route(`/competitions/${cid}/schedule`)}>{ct('hostSchedTitle')}</Button>
-              <Button variant="ghost" size="sm" trailing={<NextIcon />} onClick={() => route(`/competitions/${cid}/matches`)}>{ct('hostListTitle')}</Button>
-              <Button variant="ghost" size="sm" trailing={<NextIcon />} onClick={() => route(`/competitions/${cid}/staff`)}>{ct('assignScorer')}</Button>
-              {/* 賽事規則頁：主辦在那裡改各組積分、同分排序與棄權（cpHost setDivisionRules） */}
-              <Button variant="ghost" size="sm" trailing={<NextIcon />} onClick={() => route(`/competitions/${cid}/rules`)}>{ct('cpRulesTitle')}</Button>
-              {/* 完整編輯（建賽精靈同一份表單）；上面的「編輯賽事資訊」快速面板照舊 */}
-              {canEditCompetition(competition, { canHost: hostOps, isAdmin }) ? (
-                <Button variant="ghost" size="sm" trailing={<NextIcon />} onClick={() => route(`/competitions/new?edit=${cid}`)}>{ct('editTitle')}</Button>
-              ) : null}
-            </div>
-          ) : null}
-        </section>
-      ) : null}
+      {board ? <section class="d2-hero d2-hero--bare">{board}</section> : null}
       {/* 籤位模型 S2：已鎖定但還有組待抽籤（中途失敗）時明顯顯示「繼續抽籤」（顧問 §3.1111 條件①）；下架只留管理員 */}
       {manage && drawLeft > 0 && !hiddenBlock && competition.status === 'published' ? (
         <CpCard>

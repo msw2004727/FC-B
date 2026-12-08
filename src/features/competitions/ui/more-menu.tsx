@@ -7,19 +7,26 @@
 
 import type { JSX } from 'preact';
 import { useEffect, useId, useRef, useState } from 'preact/hooks';
-import { MoreIcon } from './shell';
+import { Text } from '@/ui/Text';
+import { DownIcon, MoreIcon } from './shell';
 
 export interface MoreMenuItem {
   key: string;
   label: string;
   /** 紅字、上面一條細線（連著兩列紅字只留第一條）。 */
   danger?: boolean;
+  /** 上面一條細線、字色照舊（cp-host 第 2 批「主辦 ▾」的「封面與聯絡」；行內樣式，不加 CSS）。 */
+  sep?: boolean;
   onSelect: () => void;
 }
 
-export function MoreMenu({ label, items, initialOpen = false }: {
+export function MoreMenu({ label, items, initialOpen = false, text, id }: {
   /** 觸發鈕與選單的讀屏名稱（「更多」）。 */
   label: string;
+  /** 有給：觸發鈕改成文字鈕「text ▾」（.cph-pill，報隊管理頁「主辦 ▾」）；沒給照舊是 ⋮ 圖示鈕。 */
+  text?: string;
+  /** 觸發鈕 id（收起面板時焦點回這顆）。 */
+  id?: string;
   items: readonly MoreMenuItem[];
   /** harness 截圖用：首屏就展開（不搬焦點）。 */
   initialOpen?: boolean;
@@ -107,7 +114,8 @@ export function MoreMenu({ label, items, initialOpen = false }: {
       <button
         type="button"
         ref={buttonRef}
-        class="cps-iconbtn"
+        id={id}
+        class={text ? 'ui-button ui-button--secondary ui-button--sm cph-pill' : 'cps-iconbtn'}
         aria-label={label}
         aria-haspopup="menu"
         aria-expanded={open ? 'true' : 'false'}
@@ -118,7 +126,12 @@ export function MoreMenu({ label, items, initialOpen = false }: {
         }}
         onKeyDown={onButtonKeyDown}
       >
-        <MoreIcon />
+        {text ? (
+          <>
+            <Text class="ui-button__label">{text}</Text>
+            <span class="ui-button__icon" aria-hidden="true"><DownIcon /></span>
+          </>
+        ) : <MoreIcon />}
       </button>
       {open ? (
         <div class="cps-menu" id={menuId} role="menu" aria-label={label} ref={menuRef} onKeyDown={onMenuKeyDown}>
@@ -129,6 +142,7 @@ export function MoreMenu({ label, items, initialOpen = false }: {
               role="menuitem"
               tabIndex={-1}
               class={item.danger ? 'cps-menu__danger' : undefined}
+              style={item.sep ? 'border-top:1px solid var(--d2-line);border-radius:0 0 10px 10px' : undefined}
               onClick={() => choose(item)}
             >
               {item.label}

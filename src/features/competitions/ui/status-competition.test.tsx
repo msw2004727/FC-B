@@ -3,7 +3,19 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/preact
 import type { CpActions } from '../actions';
 import { CpCallError } from '../data/cp-callables';
 import { DELETE_ARM_MS } from './delete-competition';
-import { StatusCompetitionEntry } from './status-competition';
+import { useState } from 'preact/hooks';
+import { StatusCompetitionDialog, statusEntryKey, type StatusCompetitionProps } from './status-competition';
+
+// 入口已移到詳情頁右上「⋮」（cp-host 第 2 批）；這裡用最小入口鈕＋確認框測確認框本身（開關方式同頁面）
+function StatusCompetitionEntry(props: StatusCompetitionProps): preact.JSX.Element {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)}>{props.ct(statusEntryKey(props.status))}</button>
+      {open ? <StatusCompetitionDialog {...props} onClose={() => setOpen(false)} onDone={(next) => { setOpen(false); props.onDone(next); }} /> : null}
+    </>
+  );
+}
 
 const ct = (k: string, p?: Record<string, string | number>) => (p ? `${k}:${JSON.stringify(p)}` : k);
 

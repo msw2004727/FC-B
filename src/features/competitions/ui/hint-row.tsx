@@ -9,16 +9,18 @@ import { Action } from '@/ui/action';
 import { Text } from '@/ui/Text';
 import { NextIcon } from './shell';
 
-export function HintRow({ label, hint, icon, onClick }: {
+export function HintRow({ label, hint, icon, onClick, style }: {
   label: string;
   hint: string;
   icon: JSX.Element;
   onClick: () => void;
+  /** 行內樣式（主辦卡「賽前設定」展開後的子層導線，cp-host 第 2 批） */
+  style?: string;
 }): JSX.Element {
   const hintId = useId();
   const words = hint.split('・');
   return (
-    <Action class="ui-button ui-button--ghost ui-button--md" aria-label={label} aria-describedby={hintId} onClick={onClick}>
+    <Action class="ui-button ui-button--ghost ui-button--md" style={style} aria-label={label} aria-describedby={hintId} onClick={onClick}>
       <span class="ui-button__icon" aria-hidden="true">{icon}</span>
       <span class="ui-button__label">
         <Text>{label}</Text>

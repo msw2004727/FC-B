@@ -1363,7 +1363,9 @@ describe('賽事第 2 步畫面', () => {
       } : undefined,
     });
     expect(empty.container.querySelector('.d2-sb--row')).toBeNull();
-    expect(screen.getByRole('button', { name: '排賽程' })).toBeTruthy();
+    // 沒有板也照樣有主辦入口（cp-host 第 2 批收在頁首「主辦 ▾」）
+    fireEvent.click(screen.getByRole('button', { name: '主辦專用' }));
+    expect(screen.getByRole('menuitem', { name: '排賽程' })).toBeTruthy();
   });
 
   it('鎖定全部名單的確認框是危險確認：開著時掛紅框 class，預設焦點在取消（顧問 §3.465）', async () => {

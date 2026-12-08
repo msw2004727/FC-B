@@ -1,6 +1,6 @@
 // 賽事 A 組 commit 2：顯示條件對齊後端（按了一定失敗的鈕收起來）。
 // 每一段都是「對齊前看得到、後端一定拒絕 → 對齊後看不到」，並留一個仍該看得到的對照。
-import { cleanup, render, screen, waitFor } from '@testing-library/preact';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import type { ComponentType } from 'preact';
 import { LocationProvider } from 'preact-iso';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -60,6 +60,16 @@ function draw(env: CpInjectedEnv, Page: ComponentType) {
 
 function hasButton(name: string): boolean {
   return screen.queryAllByRole('button', { name }).length > 0;
+}
+
+/** 報隊管理頁首「主辦 ▾」裡有沒有「封面與聯絡」（cp-host 第 2 批，取代「編輯賽事資訊 ▾」）；看完收起。 */
+function hasInfoEntry(): boolean {
+  const trigger = screen.queryByRole('button', { name: '主辦專用' });
+  if (!trigger) return false;
+  fireEvent.click(trigger);
+  const has = screen.queryByRole('menuitem', { name: '封面與聯絡' }) != null;
+  fireEvent.click(trigger);
+  return has;
 }
 
 function match(partial: Partial<MatchDoc> & Pick<MatchDoc, 'id' | 'status'>): MatchDoc {
@@ -259,11 +269,11 @@ describe('#17 已結束不給改分類與聯絡文字', () => {
     const base = manageBundle(HOST_STAFF);
     const ended = { ...base, competition: { ...base.competition!, endedAt: NOW - 1000, endedBy: 'host' as const } };
     const view = draw({ ...screenEnv('host-approved'), actor: hostActor, bundle: ended }, CompetitionManagePage);
-    expect(hasButton('編輯賽事資訊')).toBe(false);
+    expect(hasInfoEntry()).toBe(false);
     expect(screen.queryByLabelText(/聯絡文字/)).toBeNull();
     view.unmount();
     draw({ ...screenEnv('host-approved'), actor: hostActor, bundle: base }, CompetitionManagePage);
-    expect(hasButton('編輯賽事資訊')).toBe(true);
+    expect(hasInfoEntry()).toBe(true);
   });
 });
 

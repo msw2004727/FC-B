@@ -67,7 +67,14 @@ function draw(value: CpInjectedEnv) {
 }
 
 function findButton(name: string): HTMLButtonElement | undefined {
-  return [...document.querySelectorAll('button')].find((node) => (node.getAttribute('aria-label') ?? node.textContent ?? '').trim() === name) as HTMLButtonElement | undefined;
+  const pick = (): HTMLButtonElement | undefined => [...document.querySelectorAll('button')].find((node) => (node.getAttribute('aria-label') ?? node.textContent ?? '').trim() === name) as HTMLButtonElement | undefined;
+  const found = pick();
+  if (found) return found;
+  // 延期或取消賽事的入口在右上「⋮」紅字區（cp-host 第 2 批，站長 12-09 題 2）：選單收著時先打開再找
+  const more = [...document.querySelectorAll('button[aria-haspopup="menu"]')].find((node) => node.getAttribute('aria-label') === '更多');
+  if (!more || more.getAttribute('aria-expanded') === 'true') return undefined;
+  fireEvent.click(more);
+  return pick();
 }
 
 function button(name: string): HTMLButtonElement {
@@ -147,19 +154,18 @@ describe('狀態變更入口顯示', () => {
     expect(findButton('恢復或取消賽事')).toBeUndefined();
   });
 
-  // 站長賽事回饋第 4 項：刪除賽事改收進右上「⋮」，頁面上「延期或取消賽事」之後不再有刪除鈕。
-  it('入口在「編輯賽事」之後、是主辦卡最後一列；「刪除賽事」只在右上「⋮」', async () => {
+  // cp-host 第 2 批（站長 12-09 題 2）：入口從主辦卡最後一列移到右上「⋮」紅字區第一列；刪除賽事仍是最後一列。
+  it('入口在右上「⋮」細線下紅字區第一列；主辦卡不再有這一列；「刪除賽事」是最後一列', async () => {
     draw(env({ actor: adminActor }));
     await screen.findByText('示範盃');
-    const all = [...document.querySelectorAll('button:not([role="menuitem"])')].map((node) => (node.getAttribute('aria-label') ?? node.textContent ?? '').trim());
-    const idx = all.indexOf('延期或取消賽事');
-    expect(idx).toBeGreaterThan(all.indexOf('編輯賽事'));
-    expect(all).not.toContain('刪除賽事');
-    const card = (findButton('延期或取消賽事') as HTMLButtonElement).parentElement as HTMLElement;
-    const rows = [...card.querySelectorAll(':scope > button')].map((node) => (node.getAttribute('aria-label') ?? node.textContent ?? '').trim());
-    expect(rows.at(-1)).toBe('延期或取消賽事');
+    expect(document.querySelector('nav.d2-manage [aria-label="延期或取消賽事"]')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '更多' }));
-    const menu = [...document.querySelectorAll('[role="menu"] [role="menuitem"]')].map((node) => (node.textContent ?? '').trim());
+    const items = [...document.querySelectorAll('[role="menu"] [role="menuitem"]')];
+    const menu = items.map((node) => (node.textContent ?? '').trim());
+    const idx = menu.indexOf('延期或取消賽事');
+    expect(idx).toBeGreaterThan(0);
+    expect(items[idx]?.classList.contains('cps-menu__danger')).toBe(true);
+    expect(items.slice(0, idx).some((node) => node.classList.contains('cps-menu__danger'))).toBe(false);
     expect(menu.at(-1)).toBe('刪除賽事');
   });
 });
@@ -190,11 +196,11 @@ describe('狀態顯示規則', () => {
     expect(findButton('延期或取消賽事')).toBeUndefined();
   });
 
-  it('入口說明小字：延期中寫恢復；個人主辦不寫報名費與繳費（只限俱樂部主辦）', async () => {
+  it('入口說明小字：個人主辦不寫報名費與繳費（只限俱樂部主辦）', async () => {
     draw(env({ actor: hostActor, staff: ['host'], comp: { ...PERSONAL, status: 'postponed' } }));
     await screen.findByText('示範盃');
-    const hint = (name: string) => document.getElementById(findButton(name)?.getAttribute('aria-describedby') ?? '')?.textContent;
-    expect(hint('恢復或取消賽事')).toBe('恢復比賽・取消・取消後不能恢復');
+    // 報隊管理有待審時標題後面接「待審 n」（cp-host 第 2 批），用開頭比對
+    const hint = (name: string) => document.getElementById(document.querySelector(`nav.d2-manage [aria-label^="${name}"]`)?.getAttribute('aria-describedby') ?? '')?.textContent;
     expect(hint('編輯賽事')).toBe('名稱・日期・場地・組別');
     expect(hint('報隊管理')).toBe('審核報隊・抽籤・鎖定名單');
   });
@@ -202,8 +208,8 @@ describe('狀態顯示規則', () => {
   it('入口說明小字：俱樂部主辦寫報名費與繳費', async () => {
     draw(env({ actor: clubRepActor }));
     await screen.findByText('示範盃');
-    const hint = (name: string) => document.getElementById(findButton(name)?.getAttribute('aria-describedby') ?? '')?.textContent;
-    expect(hint('延期或取消賽事')).toBe('延期・取消・取消後不能恢復');
+    // 報隊管理有待審時標題後面接「待審 n」（cp-host 第 2 批），用開頭比對
+    const hint = (name: string) => document.getElementById(document.querySelector(`nav.d2-manage [aria-label^="${name}"]`)?.getAttribute('aria-describedby') ?? '')?.textContent;
     expect(hint('編輯賽事')).toBe('名稱・日期・場地・組別・報名費');
     expect(hint('報隊管理')).toBe('審核報隊・繳費・抽籤・鎖定名單');
   });
@@ -245,7 +251,7 @@ describe('狀態確認框', () => {
       expect(setCompetitionStatus).toHaveBeenCalledWith({ cid: 'cup', status: 'postponed', reason: '場地整修' });
     });
     await waitFor(() => expect(dialog()).toBeNull());
-    await screen.findByText('恢復或取消賽事');
+    await waitFor(() => expect(findButton('恢復或取消賽事')).toBeTruthy());
   });
 
   it('取消流程：勾選後按鈕解鎖，參數正確、入口消失', async () => {

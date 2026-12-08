@@ -233,8 +233,24 @@ function manageEnv(patch: { endedAt?: number; status?: 'cancelled'; hidden?: boo
   return { env, update };
 }
 
+// 快速編輯面板：頁首「主辦 ▾」（讀屏名稱「主辦專用」）→「封面與聯絡」（cp-host 第 2 批，取代「編輯賽事資訊 ▾」）
+function infoItem(): HTMLElement {
+  fireEvent.click(screen.getByRole('button', { name: '主辦專用' }));
+  return screen.getByRole('menuitem', { name: '封面與聯絡' });
+}
+
 function openPanel(): void {
-  fireEvent.click(screen.getByRole('button', { name: '編輯賽事資訊' }));
+  fireEvent.click(infoItem());
+}
+
+/** 有沒有「封面與聯絡」入口（看完收起選單）。 */
+function hasInfoEntry(): boolean {
+  const trigger = screen.queryByRole('button', { name: '主辦專用' });
+  if (!trigger) return false;
+  fireEvent.click(trigger);
+  const has = screen.queryByRole('menuitem', { name: '封面與聯絡' }) != null;
+  fireEvent.click(trigger);
+  return has;
 }
 
 // 建賽「取消」（cp-create-cancel）：封面在 form 裡，選了封面就算填過；上傳中 form 還沒封面，也一樣先問。
@@ -340,7 +356,7 @@ describe('報隊管理：換封面、移除（按下去直接存）', () => {
   it('已取消沒封面：不畫封面欄；分類與聯絡文字也改不了（後端 COMPETITION_CLOSED，#17），整個編輯入口不出現', () => {
     const { env } = manageEnv({ status: 'cancelled', cover: null });
     draw(env, CompetitionManagePage);
-    expect(screen.queryByRole('button', { name: '編輯賽事資訊' })).toBeNull();
+    expect(hasInfoEntry()).toBe(false);
     expect(document.querySelector('.cpc')).toBeNull();
     expect(screen.queryByRole('radio', { name: '聯賽' })).toBeNull();
   });
@@ -349,7 +365,7 @@ describe('報隊管理：換封面、移除（按下去直接存）', () => {
     const host = manageEnv({ hidden: true, cover: COVER });
     const view = draw(host.env, CompetitionManagePage);
     // 下架時主辦連分類、聯絡文字都改不了（後端 COMPETITION_HIDDEN，#14），編輯入口不出現
-    expect(screen.queryByRole('button', { name: '編輯賽事資訊' })).toBeNull();
+    expect(hasInfoEntry()).toBe(false);
     expect(document.querySelector('.cpc')).toBeNull();
     expect(document.body.innerHTML).not.toContain(URL1);
     view.unmount();
@@ -360,7 +376,7 @@ describe('報隊管理：換封面、移除（按下去直接存）', () => {
     expect(document.querySelector('.cpc-pic img')?.getAttribute('src')).toBe(URL1);
   });
 
-  it('上傳中：「編輯賽事資訊」與「完成」都不能按，面板收不起來；傳完照常存檔、按鈕恢復', async () => {
+  it('上傳中：「封面與聯絡」與「完成」都收不起面板；傳完照常存檔、可以收起', async () => {
     const { env, update } = manageEnv();
     let finish: (up: UploadedCover) => void = () => {};
     const upload = vi.fn(() => new Promise<UploadedCover>((resolve) => { finish = resolve; }));
@@ -368,17 +384,14 @@ describe('報隊管理：換封面、移除（按下去直接存）', () => {
     openPanel();
     await pickAndCrop();
     expect(screen.getByRole('status').textContent).toContain('上傳中');
-    const toggle = screen.getByRole('button', { name: '編輯賽事資訊' }) as HTMLButtonElement;
     const done = screen.getByRole('button', { name: '完成' }) as HTMLButtonElement;
-    expect(toggle.disabled).toBe(true);
     expect(done.disabled).toBe(true);
-    fireEvent.click(toggle);
+    fireEvent.click(infoItem());
     fireEvent.click(done);
     expect(document.querySelector('.cpc')).not.toBeNull();
     await act(async () => { finish({ url: URL2, thumb: THUMB2, card: CARD2, thumbSrc: THUMB_SRC }); });
     await waitFor(() => expect(update).toHaveBeenCalledWith({ cid: 'cup', cover: { url: URL2, thumb: THUMB2, card: CARD2 } }));
     await screen.findByRole('button', { name: '更換' });
-    expect(toggle.disabled).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: '完成' }));
     expect(document.querySelector('.cpc')).toBeNull();
   });
@@ -400,7 +413,6 @@ describe('上傳逾時與錯誤記錄', () => {
     await pickAndCrop();
     await waitFor(() => expect(coverError()).toBe('封面上傳逾時，請檢查網路後重新選圖'));
     expect(screen.getByRole('button', { name: '封面圖 上傳封面' })).toBeTruthy();
-    expect((screen.getByRole('button', { name: '編輯賽事資訊' }) as HTMLButtonElement).disabled).toBe(false);
     expect(update).not.toHaveBeenCalled();
     expect(warn).toHaveBeenCalledWith('[cover] upload failed', 'timeout');
     expect(JSON.stringify(warn.mock.calls)).not.toContain('SECRET');
