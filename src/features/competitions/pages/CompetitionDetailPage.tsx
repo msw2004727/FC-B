@@ -1067,7 +1067,9 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
     matches: ct('hostHintMatches'),
   };
   let stepNo = 0;
-  const navRow = (key: HostNavKey, numbered: boolean): JSX.Element | null => {
+  // 開賽後「賽前設定 ▾」展開的子項：左側 2px 導線＋縮排，跟排賽程頁休息時段掛在比賽時間下面同一種表示（m3 審查 P2-1；行內樣式，CSS 0 B）
+  const SUB = 'margin-left:9px;width:calc(100% - 9px);padding-left:12px;border-left:2px solid var(--d2-line)';
+  const navRow = (key: HostNavKey, numbered: boolean, sub = false): JSX.Element | null => {
     const item = navItems.find((row) => row.key === key);
     if (!item) return null;
     const go = (): void => route(item.path);
@@ -1076,7 +1078,7 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
     if (key === 'rules') {
       const child = navItems.some((row) => row.key === 'edit');
       return (
-        <Action key={key} class="ui-button ui-button--ghost ui-button--md" style={child ? 'border-top:0' : undefined} onClick={go}>
+        <Action key={key} class="ui-button ui-button--ghost ui-button--md" style={[child ? 'border-top:0' : '', sub ? SUB : ''].filter(Boolean).join(';') || undefined} onClick={go}>
           <span class="ui-button__icon" aria-hidden="true"><svg class="cps-ico d2-ico" /></span>
           <span class="ui-button__label" style="font-size:14px;font-weight:500">{ct(item.label)}</span>
           <span class="ui-button__icon" aria-hidden="true"><NextIcon /></span>
@@ -1085,7 +1087,7 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
     }
     const label = key === 'manage' && pendingTeams > 0 ? `${ct(item.label)}　${ct('tabPending', { n: pendingTeams })}` : ct(item.label);
     const icon = numbered ? <span class="cph-no">{++stepNo}</span> : navIcons[key];
-    return <HintRow key={key} label={label} hint={navHints[key]} icon={icon} onClick={go} />;
+    return <HintRow key={key} label={label} hint={navHints[key]} icon={icon} onClick={go} style={sub ? SUB : undefined} />;
   };
   const setupKeys: HostNavKey[] = ['edit', 'rules', 'manage', 'schedule'];
   const hasSetup = navItems.some((row) => setupKeys.includes(row.key));
@@ -1106,7 +1108,7 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
           <span class="ui-button__icon" aria-hidden="true" style={setupOpen ? 'transform:rotate(180deg)' : undefined}><DownIcon /></span>
         </Action>
       ) : null}
-      {hasSetup && setupOpen ? setupKeys.map((key) => navRow(key, false)) : null}
+      {hasSetup && setupOpen ? setupKeys.map((key) => navRow(key, false, true)) : null}
     </>
   );
   const hostCards = frozen ? null : (
