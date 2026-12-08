@@ -143,6 +143,9 @@ describe('ProfilePage + 報名紀錄卡：頁首 summary 競態（T-048 F1）', 
   // 個人頁與卡片的掛載 effect 都跑過（各發一次掛載讀取）才按：真實使用者的 Callable 要數百毫秒，effect 早就跑完了。
   async function renderAndWaitMountEffects(): Promise<void> {
     render(<ProfilePage />);
+    // 站長 12-08：報名紀錄卡搬進「報名」頁籤，打開報名頁籤才掛載。
+    await waitFor(() => expect(document.getElementById('profile-quick-btn-reg')).toBeTruthy());
+    fireEvent.click(document.getElementById('profile-quick-btn-reg') as HTMLButtonElement);
     await waitFor(() => expect(refreshBtn()).toBeTruthy());
     // PROFILE-SPEED：卡片沿用頁面的 summaryTask，掛載後只讀一次（原本頁面＋卡片各一次）；頁面那次在 render 時就發出，
     // 不能再拿「第 2 次呼叫」判斷掛載 effect 跑過。Preact 的 useEffect 排在下一個畫格（requestAnimationFrame 後的 setTimeout），
@@ -199,6 +202,49 @@ describe('ProfilePage + 報名紀錄卡：頁首 summary 競態（T-048 F1）', 
 
     fireEvent.click(refreshBtn());
     await waitFor(() => expect(headerDone()).toBe('16'));
+  });
+
+  // 站長 12-08：報名紀錄卡搬進「報名」頁籤。讀取次數（改前→改後）：
+  // 統計讀成功時頁面 1 次、紀錄 0 次（不變）；統計讀失敗時改前卡片掛在頁底會再補讀 1 次（共 3 次），改後沒開報名頁籤就是 2 次。
+  it('切推播／資料／開團／夥伴不讀報名紀錄；打開報名頁籤也不讀，展開紀錄卡才讀一次', async () => {
+    mockedLoadSummary.mockResolvedValue(summaryOf(14, new Date(2026, 0, 1, 8, 0, 0)));
+    render(<ProfilePage />);
+    await waitFor(() => expect(headerDone()).toBe('14'));
+    for (const key of ['info', 'line', 'host', 'mate']) {
+      fireEvent.click(document.getElementById(`profile-quick-btn-${key}`) as HTMLButtonElement);
+    }
+    await act(async () => {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
+    });
+    expect(refreshBtn()).toBeNull();
+    expect(mockedLoadUserStats).toHaveBeenCalledTimes(0);
+    expect(mockedLoadSummary).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(document.getElementById('profile-quick-btn-reg') as HTMLButtonElement);
+    await waitFor(() => expect(refreshBtn()).toBeTruthy());
+    await act(async () => {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
+    });
+    expect(mockedLoadUserStats).toHaveBeenCalledTimes(0);
+    expect(mockedLoadSummary).toHaveBeenCalledTimes(1);
+
+    // 展開紀錄卡：讀紀錄一次（統計 60 秒內沿用，不重讀）。
+    fireEvent.click(document.querySelector('#profile-activity-records .profile-collapse-toggle') as HTMLElement);
+    await waitFor(() => expect(mockedLoadUserStats).toHaveBeenCalledTimes(1));
+    expect(mockedLoadSummary).toHaveBeenCalledTimes(1);
+  });
+
+  it('統計讀取失敗時，沒打開報名頁籤不會由紀錄卡再補讀（改前 3 次 → 改後 2 次）', async () => {
+    mockedLoadSummary.mockResolvedValue(null);
+    render(<ProfilePage />);
+    await waitFor(() => expect(document.getElementById('profile-quick-btn-line')).toBeTruthy());
+    await waitFor(() => expect(mockedLoadSummary).toHaveBeenCalledTimes(2));
+    await act(async () => {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
+      await new Promise<void>((resolve) => setTimeout(resolve, 20));
+    });
+    expect(mockedLoadSummary).toHaveBeenCalledTimes(2);
+    expect(mockedLoadUserStats).toHaveBeenCalledTimes(0);
   });
 
   it('沒有刷新時，掛載讀取完成後頁首正常顯示（序號保護不擋第一次套用）', async () => {

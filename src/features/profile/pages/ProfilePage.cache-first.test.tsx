@@ -70,7 +70,8 @@ vi.mock('../components/legacy/LegacyProfileCards', () => ({
   ),
 }));
 vi.mock('../components/legacy/LegacyIdentityCard', () => ({ LegacyIdentityCard: () => null }));
-vi.mock('../components/legacy/LegacyLineNotifyCard', () => ({ LegacyLineNotifyCard: () => null }));
+// 12-08：推播是預設頁籤，畫成占位元素檢查它何時掛載（推播卡有寫入，不能拿快取資料先掛）。
+vi.mock('../components/legacy/LegacyLineNotifyCard', () => ({ LegacyLineNotifyCard: () => <div id="stub-line-notify" /> }));
 vi.mock('../components/legacy/LegacyFavoritesCard', () => ({ LegacyFavoritesCard: () => null }));
 vi.mock('../components/legacy/LegacyCompanionsCard', () => ({ LegacyCompanionsCard: () => null }));
 vi.mock('../components/legacy/LegacyApplicationsCard', () => ({
@@ -270,6 +271,31 @@ describe('ProfilePage 快取先畫、伺服器後到換新（PROFILE-SPEED F2）
       await Promise.resolve();
     });
     await waitFor(() => expect(nameNode()).toBe('B名'));
+  });
+
+  it('站長 12-08 預設推播：快取階段不展開推播（推播卡不拿快取資料掛載），伺服器值到了才展開', async () => {
+    const cache = deferred<FakeProfile | null>();
+    const server = deferred<FakeProfile | null>();
+    profileModel.loadOwnUserProfileFromCache.mockReturnValue(cache.promise as never);
+    profileModel.loadOwnUserProfile.mockReturnValue(server.promise as never);
+
+    render(<ProfilePage />);
+    await act(async () => {
+      cache.resolve(profileOf('舊名'));
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(nameNode()).toBe('舊名'));
+    const lineBtn = document.getElementById('profile-quick-btn-line') as HTMLButtonElement;
+    expect(lineBtn.getAttribute('aria-expanded')).toBe('false');
+    expect(document.getElementById('stub-line-notify')).toBeNull();
+
+    await act(async () => {
+      server.resolve(profileOf('新名'));
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(nameNode()).toBe('新名'));
+    await waitFor(() => expect(lineBtn.getAttribute('aria-expanded')).toBe('true'));
+    expect(document.getElementById('stub-line-notify')).not.toBeNull();
   });
 
   it('伺服器值到之前不能編輯：按快捷列資料不展開；伺服器值到後才展開並顯示伺服器值', async () => {
