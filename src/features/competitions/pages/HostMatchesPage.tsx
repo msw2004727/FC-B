@@ -768,7 +768,7 @@ function HostMatchesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
           onSwap={runSwap}
           onOpen={() => setPosted(false)}
         />
-      ) : board ? <section class="d2-hero d2-hero--bare">{board}</section> : null}
+      ) : board}
       {matches.length === 0 ? (
         competitionPhase(comp, now) === 'done' ? (
           <CpCard>

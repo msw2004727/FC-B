@@ -915,7 +915,8 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
       </div>
       </div>
       ) : null}
-      {board ? <section class="d2-hero d2-hero--bare">{board}</section> : null}
+      {/* cp-host 第 3 批退修：板外不再包 .d2-hero 框；第 2 批連結列已移到頁首「主辦 ▾」 */}
+      {board}
       {/* 籤位模型 S2：已鎖定但還有組待抽籤（中途失敗）時明顯顯示「繼續抽籤」（顧問 §3.1111 條件①）；下架只留管理員 */}
       {manage && drawLeft > 0 && !hiddenBlock && competition.status === 'published' ? (
         <CpCard>
