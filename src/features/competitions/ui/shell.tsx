@@ -164,6 +164,7 @@ export function CpFrame({
   menu,
   homeCid: homeCidProp,
   onHome,
+  flat,
   children,
 }: {
   title: string;
@@ -177,6 +178,8 @@ export function CpFrame({
   homeCid?: string;
   /** 房子鈕要先經過頁面自己的離開確認時給（例如編輯賽事有未儲存變更）；沒給就直接回賽事首頁。 */
   onHome?: () => void;
+  /** 主辦設置頁的平面外觀（.cph-flat，站長 12-08）。記分員、裁判、前台頁不給。 */
+  flat?: boolean;
   children: ComponentChildren;
 }): JSX.Element {
   const cpDict = useCompetitionsT();
@@ -186,7 +189,7 @@ export function CpFrame({
   const homeCid = homeCidProp ?? subPageCid(path);
   if (!cpDict.ct) return <CpI18nPending failed={cpDict.failed} retry={cpDict.retry} />;
   return (
-    <div class="cps-root">
+    <div class={flat ? 'cps-root cph-flat' : 'cps-root'}>
       <header class="cps-top">
         <button type="button" class="cps-iconbtn" aria-label={ct('back')} disabled={backDisabled} style={backDisabled ? 'opacity:.5' : undefined} onClick={backDisabled ? undefined : onBack ?? goBack}>
           <BackIcon />

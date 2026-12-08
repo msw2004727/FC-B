@@ -1,6 +1,6 @@
 // 冷開（直接連結或重新整理）時序：登入判定中 → uid 到了 → 代表清單（快取為空）才讀完。
 // 正式頁走真的 LiveBoundary；viewer、代表清單、repo 換成可控的假資料。鎖住每頁的讀取次數（Opus 審 P2、顧問 §3.440）。
-import { act, cleanup, render, screen, within } from '@testing-library/preact';
+import { act, cleanup, render, screen } from '@testing-library/preact';
 import type { ComponentType } from 'preact';
 import { LocationProvider, Route, Router } from 'preact-iso';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -113,12 +113,8 @@ function summaryRow(id: string, k: number | null): SummaryEntry {
   return { id, dv: 'dv_adult', r: 1, no: 1, k, v: null, h: { id: 'en_h', n: '海風隊' }, a: { id: 'en_a', n: '山貓隊' }, s: [0, 0], st: 'scheduled', wo: null };
 }
 
-// 頂端「目前賽程」卡（排賽程表單另有「比賽日」欄位標題，要限定在卡片裡找）
-function nowCard(): HTMLElement {
-  const card = screen.getByRole('heading', { name: '目前賽程' }).closest('section');
-  if (!card) throw new Error('找不到頂端卡');
-  return card as HTMLElement;
-}
+// 頁首 ⋮（清除這組賽程）：摘要片讀到、而且沒看到有結果的場次才出現（重設計第 1 批取代頂端卡的清除鈕）
+const moreBtn = () => screen.queryByRole('button', { name: '更多' });
 
 async function flush(): Promise<void> {
   for (let i = 0; i < 5; i += 1) {
@@ -214,39 +210,45 @@ describe('冷開讀取次數（代表、代表清單快取為空）', () => {
     expect(await screen.findByRole('button', { name: '預覽' })).toBeTruthy();
   });
 
-  it('排賽程：有賽程時頂端卡多讀一次摘要片（2 片＋1 讀），只讀一次、不重讀', async () => {
+  it('排賽程：有賽程時多讀一次摘要片（2 片＋1 讀），只讀一次、不重讀', async () => {
     const plain = await coldOpen(routed(HostSchedulePage, '/competitions/:cid/schedule'), '/competitions/cup/schedule');
     cleanup();
     const { after, reads } = await coldOpen(routed(HostSchedulePage, '/competitions/:cid/schedule'), '/competitions/cup/schedule', true);
     expect([...after].sort()).toEqual(['getCompetition', 'getStaff', 'listDivisions', 'listSummary']);
     expect(reads - plain.reads).toBe(3);
-    expect(await screen.findByText('1 場')).toBeTruthy();
+    expect(await screen.findByText('3 場')).toBeTruthy();
+    // 摘要片讀到了：全部待開賽，頁首 ⋮ 出現
+    await flush();
+    expect(moreBtn()).toBeTruthy();
   });
 
-  it('摘要片有空片、讀滿 14 片：只顯示場數，不顯示可能少算的範圍（P3 R2-1）', async () => {
+  it('摘要片有空片、讀滿 14 片：可能少算，不拿摘要判斷能不能清除，⋮ 照常出現交給後端擋（P3 R2-1）', async () => {
     const shards: { id: string; entries: SummaryEntry[] }[] = [];
     for (let i = 0; i < 13; i += 1) {
       const day = 9 + i;
-      shards.push({ id: `d202701${String(day).padStart(2, '0')}`, entries: [summaryRow(`mt_${i}`, taipeiMs(2027, 1, day, 9, 0))] });
+      // 第一場已結束：沒讀滿時會讓 ⋮ 消失（見下一個案例）
+      shards.push({ id: `d202701${String(day).padStart(2, '0')}`, entries: [{ ...summaryRow(`mt_${i}`, taipeiMs(2027, 1, day, 9, 0)), ...(i === 0 ? { st: 'final' } : {}) }] });
     }
     shards.push({ id: 'd20270122', entries: [] });
     const { after, reads } = await coldOpen(routed(HostSchedulePage, '/competitions/:cid/schedule'), '/competitions/cup/schedule', true, shards);
     await screen.findByText('3 場');
     await flush();
-    // 正面訊號：摘要片確實讀過（14 片）而且沒有多讀，不是因為還沒讀才看不到範圍（審查 R2-2 的假綠顧慮）
+    // 正面訊號：摘要片確實讀過（14 片）而且沒有多讀（審查 R2-2 的假綠顧慮）
     expect(after.filter((name) => name === 'listSummary')).toHaveLength(1);
     expect(reads).toBeGreaterThanOrEqual(14);
-    expect(within(nowCard()).queryByText('比賽日')).toBeNull();
+    expect(moreBtn()).toBeTruthy();
   });
 
-  it('13 片沒有空片：照常顯示範圍', async () => {
+  it('13 片沒有空片：照常用摘要判斷，看到已結束的場次就不出現 ⋮', async () => {
     const shards: { id: string; entries: SummaryEntry[] }[] = [];
     for (let i = 0; i < 13; i += 1) {
       const day = 9 + i;
-      shards.push({ id: `d202701${String(day).padStart(2, '0')}`, entries: [summaryRow(`mt_${i}`, taipeiMs(2027, 1, day, 9, 0))] });
+      shards.push({ id: `d202701${String(day).padStart(2, '0')}`, entries: [{ ...summaryRow(`mt_${i}`, taipeiMs(2027, 1, day, 9, 0)), ...(i === 0 ? { st: 'final' } : {}) }] });
     }
-    await coldOpen(routed(HostSchedulePage, '/competitions/:cid/schedule'), '/competitions/cup/schedule', true, shards);
+    const { after } = await coldOpen(routed(HostSchedulePage, '/competitions/:cid/schedule'), '/competitions/cup/schedule', true, shards);
+    await screen.findByText('3 場');
     await flush();
-    expect(await within(nowCard()).findByText('比賽日')).toBeTruthy();
+    expect(after.filter((name) => name === 'listSummary')).toHaveLength(1);
+    expect(moreBtn()).toBeNull();
   });
 });

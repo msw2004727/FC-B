@@ -42,6 +42,7 @@ export function S4bFrame({
   screen,
   context,
   onBack,
+  flat,
   children,
 }: {
   title: string;
@@ -50,9 +51,11 @@ export function S4bFrame({
   /** 頁名右邊的賽事名小字（與 CpFrame 的 context 同一個標記與 class）；沒有就不畫。 */
   context?: string;
   onBack?: () => void;
+  /** 主辦設置頁的平面外觀（.cph-flat，站長 12-08）。記分員頁（ScorerMatchesScreen）不給。 */
+  flat?: boolean;
   children: ComponentChildren;
 }): JSX.Element {
-  const root = admin ? 'cps-root s4b s4b-admin' : 'cps-root s4b';
+  const root = `${admin ? 'cps-root s4b s4b-admin' : 'cps-root s4b'}${flat ? ' cph-flat' : ''}`;
   // 回賽事首頁（站長 12-03）：與 CpFrame 同一顆，只在 /competitions/:cid/… 子頁出現
   const { path, route } = useLocation();
   const homeCid = subPageCid(path);

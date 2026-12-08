@@ -124,17 +124,21 @@ export function dayClock(firstMatchAt: number): { start: string; end: string } {
 /**
  * 比賽日預設。同一天只留一筆。日期取首場、最後一場的台北日期。
  * 開始取首場台北鐘點（取代原本固定 09:00，站長 12-08）；最後一天若最後一場鐘點更早，開始改用最後一場鐘點，免得排除最後一場。
- * 結束仍是 18:00（「最後一場」是開賽或結束時刻無法從資料判斷，不拿來推結束）。
+ * 結束 18:00；最後一場開賽時刻不早於 18:00 時，最後一天（只有一天就是那天）結束改 23:59，免得排不下最後一場
+ * （顧問 §3.1452 ①；取代原本「最後一場不拿來推結束」）。
  */
 export function initialDays(firstMatchAt: number, lastMatchAt: number): DayDraft[] {
   const first = dayKey(firstMatchAt);
   const last = dayKey(lastMatchAt);
   const clock = dayClock(firstMatchAt);
-  const row: DayDraft = { id: 'day-1', date: first, ...clock };
-  if (first === last) return [row];
   const lastClock = clockOf(lastMatchAt);
+  const lateEnd = lastClock != null && lastClock >= DEFAULT_END;
+  if (first === last) return [{ id: 'day-1', date: first, start: clock.start, end: lateEnd ? '23:59' : clock.end }];
   const lastStart = lastClock && lastClock < clock.start ? lastClock : clock.start;
-  return [row, { id: 'day-2', date: last, start: lastStart, end: endFor(lastStart) }];
+  return [
+    { id: 'day-1', date: first, ...clock },
+    { id: 'day-2', date: last, start: lastStart, end: lateEnd ? '23:59' : endFor(lastStart) },
+  ];
 }
 
 export function allVenueIdx(count: number): number[] {

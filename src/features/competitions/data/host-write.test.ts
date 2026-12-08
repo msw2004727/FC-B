@@ -79,11 +79,36 @@ describe('排賽程表單', () => {
     expect(initialDays(taipeiMs(2027, 1, 9, 8, 20), taipeiMs(2027, 1, 9, 13, 30))).toEqual([
       { id: 'day-1', date: '2027-01-09', start: '08:20', end: '18:00' },
     ]);
-    expect(initialDays(taipeiMs(2027, 1, 9, 8, 0), taipeiMs(2027, 1, 10, 18, 0))).toEqual([
+    expect(initialDays(taipeiMs(2027, 1, 9, 8, 0), taipeiMs(2027, 1, 10, 17, 0))).toEqual([
       { id: 'day-1', date: '2027-01-09', start: '08:00', end: '18:00' },
       { id: 'day-2', date: '2027-01-10', start: '08:00', end: '18:00' },
     ]);
     expect(allVenueIdx(2)).toEqual([0, 1]);
+  });
+
+  it('最後一場開賽不早於 18:00 時，最後一天結束改 23:59（顧問 §3.1452 ①）', () => {
+    expect(initialDays(taipeiMs(2027, 1, 9, 8, 0), taipeiMs(2027, 1, 10, 18, 0))).toEqual([
+      { id: 'day-1', date: '2027-01-09', start: '08:00', end: '18:00' },
+      { id: 'day-2', date: '2027-01-10', start: '08:00', end: '23:59' },
+    ]);
+    expect(initialDays(taipeiMs(2027, 1, 9, 8, 0), taipeiMs(2027, 1, 10, 17, 55))).toEqual([
+      { id: 'day-1', date: '2027-01-09', start: '08:00', end: '18:00' },
+      { id: 'day-2', date: '2027-01-10', start: '08:00', end: '18:00' },
+    ]);
+    // 同一天：08:00 開賽、最後一場 19:30
+    expect(initialDays(taipeiMs(2027, 1, 9, 8, 0), taipeiMs(2027, 1, 9, 19, 30))).toEqual([
+      { id: 'day-1', date: '2027-01-09', start: '08:00', end: '23:59' },
+    ]);
+    // 首場沒填鐘點（00:00）、最後一場 19:00
+    expect(initialDays(taipeiMs(2027, 1, 9, 0, 0), taipeiMs(2027, 1, 10, 19, 0))).toEqual([
+      { id: 'day-1', date: '2027-01-09', start: '09:00', end: '18:00' },
+      { id: 'day-2', date: '2027-01-10', start: '09:00', end: '23:59' },
+    ]);
+    // 驗收第 6 項：首場 08:20、最後一場隔天 19:00
+    expect(initialDays(taipeiMs(2027, 1, 9, 8, 20), taipeiMs(2027, 1, 10, 19, 0))).toEqual([
+      { id: 'day-1', date: '2027-01-09', start: '08:20', end: '18:00' },
+      { id: 'day-2', date: '2027-01-10', start: '08:20', end: '23:59' },
+    ]);
   });
 
   it('最後一天的最後一場比首場鐘點早時，最後一天從最後一場開始', () => {
