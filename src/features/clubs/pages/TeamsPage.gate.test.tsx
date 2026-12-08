@@ -31,6 +31,7 @@ vi.mock('@/features/profile/data/viewer', () => ({
     capabilities: [] as string[],
     hasPermission: () => false,
   }),
+  useSettledViewerRole: () => null,
 }));
 
 vi.mock('../data/teams-repo', () => ({

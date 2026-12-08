@@ -92,6 +92,7 @@ export function useJoinReview({
   viewer,
   enabled,
   deepLink,
+  roleReady,
   onMembershipChanged,
 }: {
   team: TeamDoc | null;
@@ -100,6 +101,8 @@ export function useJoinReview({
   enabled: boolean;
   /** 從站內信「前往審核」進來（?review=1）。 */
   deepLink: boolean;
+  /** 角色與權限已讀完（不是登入當下的暫時最小權限）；沒讀完前深連結不判定「不能審」，避免 admin 先看到非職員提示。 */
+  roleReady: boolean;
   /** 有人被同意加入：頁面重讀成員。 */
   onMembershipChanged: () => void;
 }): JoinReviewController {
@@ -125,6 +128,8 @@ export function useJoinReview({
   const sequence = useRef(0);
   const mergedTick = useRef(-1);
   const deepLinkDone = useRef(!deepLink);
+  const deepLinkStripped = useRef(!deepLink);
+  const deniedByLink = useRef(false);
   const callbacks = useRef({ onMembershipChanged });
   callbacks.current = { onMembershipChanged };
   const sheetOpen = sheet !== null;
@@ -208,16 +213,33 @@ export function useJoinReview({
     setSheet({ status: 'loading', items: [], remaining: 0, loadingMore: false });
   }
 
-  // 深連結：權限判定後只處理一次——能審就開清單，不能審就提示；之後從網址拿掉。
+  // 深連結：能審就開清單；不能審要等角色讀完（roleReady）才提示，admin 角色晚到時不會先誤顯示（站長裁定 r1）。
+  // 網址參數在第一次判定時拿掉；提示後若權限才補到（例如個別授權 team.manage_all），收掉提示改開清單。
   useEffect(() => {
-    if (deepLinkDone.current || !enabled || !team) return;
-    deepLinkDone.current = true;
-    stripJoinReviewDeepLink();
-    if (canReview) openSheet();
-    else setDenied(true);
+    if (!enabled || !team) return;
+    if (!deepLinkStripped.current) {
+      deepLinkStripped.current = true;
+      stripJoinReviewDeepLink();
+    }
+    if (deepLinkDone.current) {
+      if (deniedByLink.current && canReview) {
+        deniedByLink.current = false;
+        setDenied(false);
+        openSheet();
+      }
+      return;
+    }
+    if (canReview) {
+      deepLinkDone.current = true;
+      openSheet();
+    } else if (roleReady) {
+      deepLinkDone.current = true;
+      deniedByLink.current = true;
+      setDenied(true);
+    }
     // openSheet 只讀當下的 copies／canReview。
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled, team, canReview]);
+  }, [enabled, team, canReview, roleReady]);
 
   return {
     canReview,
@@ -255,6 +277,9 @@ export function useJoinReview({
       return toReviewOutcome(res, decision);
     },
     denied,
-    clearDenied: () => setDenied(false),
+    clearDenied: () => {
+      deniedByLink.current = false;
+      setDenied(false);
+    },
   };
 }

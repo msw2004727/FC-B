@@ -45,6 +45,7 @@ vi.mock('@/data/auth', () => ({
 vi.mock('@/features/profile/data/viewer', () => ({
   useViewer: vi.fn(),
   requestViewerRefresh: vi.fn(),
+  useSettledViewerRole: vi.fn(() => null),
 }));
 
 vi.mock('../data/teams-repo', () => ({

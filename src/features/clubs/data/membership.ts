@@ -400,7 +400,7 @@ export async function requestTeamJoin({
     throw new Error('[membership] requestTeamJoin: no staff to review');
   }
 
-  const groupId = `tjr_${Date.now()}_${Math.random().toString(36).slice(2, 6).padEnd(4, '0')}`;
+  const groupId = resolveJoinGroupId(applicantUid, teamId);
   const body = `${applicantName} 申請加入「${teamName}」俱樂部，請審核此申請。`;
   const meta = { teamId, teamName, applicantUid, applicantName, groupId };
   const relationKeys = pickRelationKeys({ teamId, applicantUid });
@@ -469,6 +469,82 @@ export async function requestTeamJoin({
   return { groupId };
 }
 
+/* ── 入隊申請：重試沿用同一輪 groupId ───────────────── */
+
+/**
+ * 顧問 §3.1438②：每次申請都換新 groupId 時，第一輪只投遞到部分幹部、或其實成功只是回應遺失，
+ * 使用者重試會被伺服器當成新一輪而擋 24 小時（JOIN_REQUEST_PENDING）。
+ * 改成同一位使用者對同一個俱樂部 24 小時內沿用同一個 groupId（sessionStorage，key 綁 uid＋teamId）；
+ * 伺服器對已投遞過的幹部回 delivered: 0、同一封信回 already-exists，前端都當成功（inbox-delivery 已處理）。
+ * 儲存不可用或資料壞掉時退回產生新 groupId（同 clubs-session 的寫法，全部包 try/catch）。
+ */
+const JOIN_GROUP_TTL_MS = 24 * 60 * 60 * 1000; // 同 club-policy JOIN_REQUEST_COOLDOWN_MS
+// 同伺服器 team-join-request-delivery.js GROUP_ID_RE。
+const JOIN_GROUP_ID_RE = /^tjr_\d{10,16}_[a-z0-9]{1,8}$/;
+
+function joinGroupStorageKey(uid: string, teamId: string): string | undefined {
+  if (!uid || !teamId || uid.includes(':') || teamId.includes(':')) return undefined;
+  return `club-join-group:${uid}:${teamId}`;
+}
+
+function newJoinGroupId(nowMs: number): string {
+  return `tjr_${nowMs}_${Math.random().toString(36).slice(2, 6).padEnd(4, '0')}`;
+}
+
+function removeStoredJoinGroup(key: string): void {
+  try {
+    window.sessionStorage.removeItem(key);
+  } catch {
+    // 儲存不可用：略過。
+  }
+}
+
+/** 24 小時內沿用上次的 groupId；沒有、過期或壞資料就產生新的並記下。 */
+export function resolveJoinGroupId(uid: string, teamId: string, nowMs: number = Date.now()): string {
+  const key = joinGroupStorageKey(uid, teamId);
+  if (key) {
+    let raw: string | null = null;
+    try {
+      raw = window.sessionStorage.getItem(key);
+    } catch {
+      raw = null;
+    }
+    if (raw !== null) {
+      let parsed: unknown = null;
+      try {
+        parsed = JSON.parse(raw);
+      } catch {
+        parsed = null;
+      }
+      const rec = parsed as { groupId?: unknown; createdAt?: unknown } | null;
+      if (
+        rec && typeof rec === 'object'
+        && typeof rec.groupId === 'string' && JOIN_GROUP_ID_RE.test(rec.groupId)
+        && typeof rec.createdAt === 'number' && Number.isFinite(rec.createdAt)
+        && nowMs >= rec.createdAt && nowMs - rec.createdAt < JOIN_GROUP_TTL_MS
+      ) {
+        return rec.groupId;
+      }
+      removeStoredJoinGroup(key);
+    }
+  }
+  const groupId = newJoinGroupId(nowMs);
+  if (key) {
+    try {
+      window.sessionStorage.setItem(key, JSON.stringify({ groupId, createdAt: nowMs }));
+    } catch {
+      // 儲存不可用：這次照樣送，只是重試時不能沿用。
+    }
+  }
+  return groupId;
+}
+
+/** 退出俱樂部後再申請要算新一輪，不沿用已結案的 groupId。 */
+function clearJoinGroupId(uid: string, teamId: string): void {
+  const key = joinGroupStorageKey(uid, teamId);
+  if (key) removeStoredJoinGroup(key);
+}
+
 /* ── 非同步：退出 ─────────────────────────────────── */
 
 export async function leaveTeam({
@@ -513,5 +589,6 @@ export async function leaveTeam({
     teamId,
   );
 
+  clearJoinGroupId(uid, teamId);
   return { stillStaff };
 }

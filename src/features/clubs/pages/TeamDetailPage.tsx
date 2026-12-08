@@ -9,7 +9,7 @@ import { appConfirm } from '@/ui/AppConfirm';
 import { Text } from '@/ui/Text';
 import { toast } from '@/ui/Toast';
 import { useActionRingControl } from '@/ui/action-ring';
-import { useViewer, requestViewerRefresh, type ViewerView } from '@/features/profile/data/viewer';
+import { useViewer, requestViewerRefresh, useSettledViewerRole, type ViewerView } from '@/features/profile/data/viewer';
 import { getEventsRepo } from '@/features/events/data/events-repo';
 import {
   loadEventFormModal,
@@ -338,11 +338,14 @@ function TeamDetailContent({
     onSaved: () => reloadTeamSilently(),
   });
   const createEntry = useCreateEventEntry(viewer);
+  // 角色確定且完整 viewer 已到（登入當下的暫時最小權限 role 固定是 user，admin 會對不上）才算讀完。
+  const settledRole = useSettledViewerRole(viewer.uid);
   const joinReview = useJoinReview({
     team,
     viewer,
     enabled: !!team && !provisional && !!viewer.uid,
     deepLink: reviewLink.review,
+    roleReady: settledRole !== null && settledRole === viewer.role,
     onMembershipChanged: () => setMemberAttempt((v) => v + 1),
   });
   const reviewT = useSubgroupT(joinReview.canReview);

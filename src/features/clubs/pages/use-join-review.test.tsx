@@ -31,8 +31,8 @@ function centralRow(uid: string, groupId: string, ms: number) {
 }
 
 let ctl: JoinReviewController;
-function Probe(props: { viewer: ViewerView; deepLink?: boolean; onChanged?: () => void }) {
-  ctl = useJoinReview({ team, viewer: props.viewer, enabled: true, deepLink: props.deepLink ?? false, onMembershipChanged: props.onChanged ?? (() => undefined) });
+function Probe(props: { viewer: ViewerView; deepLink?: boolean; roleReady?: boolean; onChanged?: () => void }) {
+  ctl = useJoinReview({ team, viewer: props.viewer, enabled: true, deepLink: props.deepLink ?? false, roleReady: props.roleReady ?? true, onMembershipChanged: props.onChanged ?? (() => undefined) });
   return <div data-count={ctl.count} />;
 }
 const countNow = (): string | null => document.querySelector('[data-count]')?.getAttribute('data-count') ?? null;
@@ -106,5 +106,25 @@ describe('useJoinReview', () => {
     expect(countNow()).toBe('0');
     expect(countPendingJoinRequests).not.toHaveBeenCalled();
     expect(loadCentralJoinRequests).not.toHaveBeenCalled();
+  });
+
+  it('admin 角色晚到：角色讀完前不提示，讀完是 admin 就直接開清單（站長裁定 r1）', async () => {
+    const admin = { ...member, role: 'admin' } as unknown as ViewerView;
+    const view = render(<Probe viewer={member} deepLink roleReady={false} />);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(ctl.denied).toBe(false);
+    expect(ctl.sheet).toBeNull();
+    view.rerender(<Probe viewer={admin} deepLink roleReady />);
+    await waitFor(() => expect(ctl.sheet).not.toBeNull());
+    expect(ctl.denied).toBe(false);
+  });
+
+  it('提示之後權限才補到（個別授權）：收掉提示改開清單', async () => {
+    const granted = { ...member, hasPermission: (code: string) => code === 'team.manage_all' } as unknown as ViewerView;
+    const view = render(<Probe viewer={member} deepLink />);
+    await waitFor(() => expect(ctl.denied).toBe(true));
+    view.rerender(<Probe viewer={granted} deepLink />);
+    await waitFor(() => expect(ctl.sheet).not.toBeNull());
+    expect(ctl.denied).toBe(false);
   });
 });

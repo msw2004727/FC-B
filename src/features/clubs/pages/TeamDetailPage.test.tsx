@@ -17,7 +17,7 @@ import { loadTeam, loadTeamMembers, peekCachedTeam } from '../data/teams-repo';
 import { JoinRequestBlockedError, leaveTeam, requestTeamJoin } from '../data/membership';
 import { countPendingJoinRequests, loadApplicantProfiles, loadCentralJoinRequests } from '../data/join-requests';
 import { deleteTeamViaCallable } from '../data/teams-admin-write';
-import { useViewer, requestViewerRefresh, type ViewerView } from '@/features/profile/data/viewer';
+import { useViewer, requestViewerRefresh, useSettledViewerRole, type ViewerView } from '@/features/profile/data/viewer';
 import { getEventsRepo } from '@/features/events/data/events-repo';
 import { loadViewerRegistrations } from '@/features/events/data/viewer-registrations';
 import type { EventDoc, RegistrationDoc } from '@/features/events/data/types';
@@ -175,6 +175,8 @@ vi.mock('../data/teams-admin-write', () => ({
 vi.mock('@/features/profile/data/viewer', () => ({
   useViewer: vi.fn(),
   requestViewerRefresh: vi.fn(),
+  // 預設角色已確定且與 viewer 一致（測試替身的 role 都是 user）。
+  useSettledViewerRole: vi.fn(() => 'user'),
 }));
 
 vi.mock('@/features/profile/data/qr', () => ({
@@ -2725,6 +2727,17 @@ describe('TeamDetailPage 入隊審核（club-unify §10.5／§10.11）', () => {
     expect(window.location.search).toBe('?x=1');
     act(() => panelsMock.latestProps?.reviewDenied?.onDone());
     await waitFor(() => expect(panelsMock.latestProps?.reviewDenied).toBeUndefined());
+  });
+
+  it('角色還沒讀完（登入當下的暫時最小權限）：深連結先不判定，不出非職員提示（站長裁定 r1）', async () => {
+    history.replaceState(null, '', '/teams/club?tab=members&review=1');
+    vi.mocked(useSettledViewerRole).mockReturnValue(null);
+    vi.mocked(useViewer).mockReturnValue(viewer('u1', ['club']));
+    render(<TeamDetailPage />);
+    await screen.findByText('測試俱樂部');
+    await waitFor(() => expect(window.location.search).toBe(''));
+    expect(panelsMock.latestProps?.reviewDenied).toBeUndefined();
+    vi.mocked(useSettledViewerRole).mockReturnValue('user');
   });
 
   it('幹部從站內信進來：自動打開審核清單', async () => {
