@@ -99,7 +99,15 @@ export function FriendFollowButtons({
       return;
     }
     if (rel.pendingIn) return void run('accept');
-    if (rel.pendingOut) return void run('cancel');
+    if (rel.pendingOut) {
+      // 取消後今天不能再對他送出（伺服器 REQ_TODAY 每人每天一次），所以先確認（站長 12-08 同意，取代原本按了直接取消）。
+      const ok = await appConfirm(
+        lt('取消對 {name} 的好友申請？\n今天就不能再對他送出。', '取消對 {name} 的好友申請？\n今天就不能再對他送出。', { name: peerName }),
+        { okText: lt('取消申請', '取消申請'), danger: false },
+      );
+      if (ok) await run('cancel');
+      return;
+    }
     await run('request');
   };
 

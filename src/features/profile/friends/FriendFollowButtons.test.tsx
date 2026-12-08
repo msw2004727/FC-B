@@ -96,6 +96,21 @@ describe('FriendFollowButtons', () => {
     expect(mocks.callFn).not.toHaveBeenCalled();
   });
 
+  it('已送出申請：取消前要確認（取消後今天不能再送），確認才送 cancel', async () => {
+    mocks.getDoc.mockResolvedValue(snap({ entries: { [PEER]: { f: true, fr: false } }, pendingOut: { [PEER]: { at: Date.now(), exp: Date.now() + 60_000 } } }));
+    mocks.confirm.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    mocks.callFn.mockResolvedValue(ok({ f: true, fr: false }));
+    render(<FriendFollowButtons viewerUid={ME} peerUid={PEER} peerName="小美" />);
+    await waitFor(() => expect(btn('friend').textContent).toContain('已送出'));
+    await waitFor(() => expect(btn('friend').className).not.toContain('ff-wait'));
+    fireEvent.click(btn('friend'));
+    await waitFor(() => expect(mocks.confirm).toHaveBeenCalledTimes(1));
+    expect(String((mocks.confirm.mock.calls[0] as unknown[])[0])).toContain('今天就不能再對他送出');
+    expect(mocks.callFn).not.toHaveBeenCalled();
+    fireEvent.click(btn('friend'));
+    await waitFor(() => expect(mocks.callFn).toHaveBeenCalledWith('socialAction', expect.objectContaining({ action: 'cancel', peerUid: PEER }), expect.anything()));
+  });
+
   it('對方申請我：顯示「回覆申請」，按下直接接受', async () => {
     mocks.getDoc.mockResolvedValue(snap({ entries: {}, pendingIn: { [PEER]: { at: Date.now(), exp: Date.now() + 60_000 } } }));
     mocks.callFn.mockResolvedValue(ok({ f: true, fr: true, n: '小美' }));
