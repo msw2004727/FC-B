@@ -441,7 +441,8 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
   }, [competition, divisions]);
 
   // 切到某組時，帶入那組上次產生時存的時段（schedule.breaks）；只有舊午休（breakStart／breakEnd）時，每個比賽日一段「午休」。
-  // 放在比賽日 seeding 之後：同一次 commit 裡先 setDays(rows) 再套時段，不會被蓋掉。
+  // 放在比賽日 seeding 之後：兩個 effect 同時跑時先 setDays(rows) 再套時段（functional update），時段不會被蓋掉；
+  // 冷開時 seeding 先設 dvId，下一次 render 才帶入。
   // 每組只帶入一次（seededDv）：新格式不必等字典；舊午休要等字典給「午休」名稱。之後切語系、重讀組別都不蓋掉主辦正在改的值（Opus 交叉審 P3-3）。
   const lunchLabel = cpDict.ct ? ct('schedSegLunch') : '';
   const seededDv = useRef<string | null>(null);
