@@ -316,6 +316,9 @@
 }
 .cps-root .ui-input input::-webkit-date-and-time-value,
 .d2-panel .ui-input input::-webkit-date-and-time-value { min-height: 24px; text-align: left; }
+/* 唯讀排在聚焦前：唯讀欄聚焦時仍是主色框＋外圈（Flash 初審 P2） */
+.cps-root .ui-input input[readonly],
+.d2-panel .ui-input input[readonly] { border-color: var(--d2-off-line); background: transparent; }
 .cps-root .ui-input input:focus-visible,
 .cps-root .ui-select select:focus-visible,
 .cps-root .ui-textarea textarea:focus-visible,
@@ -329,8 +332,6 @@
 .d2-panel .ui-input input[aria-invalid="true"],
 .d2-panel .ui-select select[aria-invalid="true"],
 .d2-panel .ui-textarea textarea[aria-invalid="true"] { border-color: var(--d2-danger); --cpi-r: var(--d2-danger-line); }
-.cps-root .ui-input input[readonly],
-.d2-panel .ui-input input[readonly] { border-color: var(--d2-off-line); background: transparent; }
 .cps-root .ui-input input::placeholder,
 .cps-root .ui-textarea textarea::placeholder,
 .d2-panel .ui-input input::placeholder,
