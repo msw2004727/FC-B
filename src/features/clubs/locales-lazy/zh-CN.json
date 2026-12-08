@@ -12,7 +12,9 @@
     "sort": {
       "default": "默认排序",
       "jerseyAsc": "号码 小→大",
-      "jerseyDesc": "号码 大→小"
+      "jerseyDesc": "号码 大→小",
+      "joinedDesc": "最近加入",
+      "joinedAsc": "最早加入"
     },
     "editBtn": "编辑小组",
     "manageTitle": "小组管理",

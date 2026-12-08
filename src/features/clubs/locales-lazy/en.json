@@ -12,7 +12,9 @@
     "sort": {
       "default": "Default",
       "jerseyAsc": "No. ↑",
-      "jerseyDesc": "No. ↓"
+      "jerseyDesc": "No. ↓",
+      "joinedDesc": "Newest",
+      "joinedAsc": "Oldest"
     },
     "editBtn": "Groups",
     "manageTitle": "Manage groups",

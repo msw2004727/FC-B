@@ -12,7 +12,9 @@
     "sort": {
       "default": "標準",
       "jerseyAsc": "番号 ↑",
-      "jerseyDesc": "番号 ↓"
+      "jerseyDesc": "番号 ↓",
+      "joinedDesc": "新しい順",
+      "joinedAsc": "古い順"
     },
     "editBtn": "グループ",
     "manageTitle": "グループ管理",

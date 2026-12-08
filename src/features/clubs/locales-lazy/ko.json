@@ -12,7 +12,9 @@
     "sort": {
       "default": "기본",
       "jerseyAsc": "번호 ↑",
-      "jerseyDesc": "번호 ↓"
+      "jerseyDesc": "번호 ↓",
+      "joinedDesc": "최신순",
+      "joinedAsc": "오래된순"
     },
     "editBtn": "소그룹",
     "manageTitle": "소그룹 관리",

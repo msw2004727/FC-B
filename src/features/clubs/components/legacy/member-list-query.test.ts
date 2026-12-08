@@ -1,7 +1,7 @@
 // 成員搜尋與背號排序（站長 12-08）：純函式。
 import { describe, expect, it } from 'vitest';
 import type { TeamDoc, TeamRosterRow } from '../../data/types';
-import { matchMemberQuery, normalizeMemberQuery, sortMemberRows } from './member-list-query';
+import { MEMBER_SORT_KEYS, matchMemberQuery, normalizeMemberQuery, sortMemberRows } from './member-list-query';
 
 function row(uid: string, name: string, missing = false): TeamRosterRow {
   return { uid, name, isMember: true, roles: [], user: { uid, teamIds: ['t'] } as never, labelKey: 'clubs.roster.member', isMissingName: missing };
@@ -77,5 +77,35 @@ describe('sortMemberRows', () => {
   });
   it('背號大→小：沒有背號仍在最後、同號仍維持原順序', () => {
     expect(sortMemberRows(team, rows, 'jerseyDesc').map((r) => r.uid)).toEqual(['e', 'a', 'b', 'd', 'f', 'g', 'c']);
+  });
+});
+
+describe('sortMemberRows 加入時間（club-joined-at）', () => {
+  const ts = (ms: number) => ({ toMillis: () => ms, toDate: () => new Date(ms) });
+  const joinedRow = (uid: string, joined: Record<string, unknown> | undefined, extra: Record<string, unknown> = {}): TeamRosterRow => ({
+    uid, name: uid, isMember: true, roles: [], labelKey: 'clubs.roster.member', isMissingName: false,
+    user: { uid, teamIds: ['t'], ...(joined ? { teamJoinedAtByTeam: joined } : {}), ...extra } as never,
+  });
+  const P = joinedRow('p', { t: ts(3000) });
+  const Q = joinedRow('q', undefined);
+  const R = joinedRow('r', { t: ts(1000) });
+  const S = joinedRow('s', { t: ts(3000) });
+  const U = joinedRow('u', { other: ts(9000) });
+  // 根層 joinedAt 可能是帳號建立時間：排序不採用，視為沒有日期。
+  const V = joinedRow('v', undefined, { joinedAt: ts(5000) });
+  const W = joinedRow('w', { t: { seconds: 2 } });
+  const rows = [P, Q, R, S, U, V, W];
+
+  it('最近加入：新到舊、同時間維持原順序、沒有日期（含只有別隊日期、只有根層 joinedAt）排最後且維持原順序', () => {
+    expect(sortMemberRows(team, rows, 'joinedDesc').map((r) => r.uid)).toEqual(['p', 's', 'w', 'r', 'q', 'u', 'v']);
+  });
+  it('最早加入：舊到新、沒有日期仍在最後（不隨方向反轉）', () => {
+    expect(sortMemberRows(team, rows, 'joinedAsc').map((r) => r.uid)).toEqual(['r', 'w', 'p', 's', 'q', 'u', 'v']);
+  });
+  it('全部沒有日期：維持原順序', () => {
+    expect(sortMemberRows(team, [Q, U, V], 'joinedDesc').map((r) => r.uid)).toEqual(['q', 'u', 'v']);
+  });
+  it('排序選項順序：預設、背號兩項、最近加入、最早加入', () => {
+    expect(MEMBER_SORT_KEYS).toEqual(['default', 'jerseyAsc', 'jerseyDesc', 'joinedDesc', 'joinedAsc']);
   });
 });

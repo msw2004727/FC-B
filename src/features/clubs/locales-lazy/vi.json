@@ -12,7 +12,9 @@
     "sort": {
       "default": "Mặc định",
       "jerseyAsc": "Số áo ↑",
-      "jerseyDesc": "Số áo ↓"
+      "jerseyDesc": "Số áo ↓",
+      "joinedDesc": "Mới nhất",
+      "joinedAsc": "Cũ nhất"
     },
     "editBtn": "Nhóm",
     "manageTitle": "Quản lý nhóm",

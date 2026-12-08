@@ -12,7 +12,9 @@
     "sort": {
       "default": "ค่าเริ่มต้น",
       "jerseyAsc": "เบอร์ ↑",
-      "jerseyDesc": "เบอร์ ↓"
+      "jerseyDesc": "เบอร์ ↓",
+      "joinedDesc": "ใหม่สุด",
+      "joinedAsc": "เก่าสุด"
     },
     "editBtn": "กลุ่ม",
     "manageTitle": "จัดการกลุ่ม",

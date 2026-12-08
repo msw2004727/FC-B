@@ -302,6 +302,47 @@ export function getMemberJoinTime(team: TeamDoc, row: TeamRosterRow): string {
   );
 }
 
+/** 日期值轉毫秒（Timestamp、{seconds}、Date、毫秒數、可解析字串）；無效回 null。 */
+function dateValueMs(value: unknown): number | null {
+  if (!value) return null;
+  let ms = Number.NaN;
+  if (value instanceof Date) ms = value.getTime();
+  else if (isRecord(value) && typeof value.toMillis === 'function') ms = Number((value.toMillis as () => unknown)());
+  else if (isRecord(value) && typeof value.toDate === 'function') {
+    const d = (value.toDate as () => unknown)();
+    ms = d instanceof Date ? d.getTime() : Number.NaN;
+  } else if (isRecord(value) && typeof value.seconds === 'number') ms = value.seconds * 1000;
+  else if (typeof value === 'number') ms = value;
+  else if (typeof value === 'string') {
+    // 先照原字串解析（含 ISO 毫秒 "...00.000Z"）；失敗才把 2024.03.02 這類點分隔換成斜線再試。
+    const raw = value.trim();
+    ms = Date.parse(raw);
+    if (!Number.isFinite(ms)) ms = Date.parse(raw.replace(/\./g, '/'));
+  }
+  return Number.isFinite(ms) && ms > 0 ? ms : null;
+}
+
+/**
+ * 俱樂部加入時間（毫秒），給「最近加入／最早加入」排序用（club-joined-at，站長 12-08）。
+ * 後端 reviewTeamJoin／createUserTeam 寫 users.teamJoinedAtByTeam.{teamId}（key＝寫進 teamIds 的值，通常是 team.id）；
+ * 舊格式俱樂部若以文件 id 申請，key 會是文件 id，所以 team.id 讀不到時再讀 _docId（文件 id 唯一，不會讀到別隊）。
+ * 只讀俱樂部範圍的 map，不讀 getMemberJoinTime 會退回的根層 joinedAt 等鍵（那些可能是帳號建立時間，不是入隊時間）。沒有日期回 null。
+ */
+export function getMemberJoinMs(team: TeamDoc, row: TeamRosterRow): number | null {
+  const user = row.user;
+  if (!isRecord(user)) return null;
+  const keys = [...new Set([String(team.id ?? '').trim(), String(team._docId ?? '').trim()])].filter(Boolean);
+  for (const teamKey of keys) {
+    for (const key of ['teamJoinedAtByTeam', 'teamJoinDates', 'teamJoinedAtMap', 'teamMemberSince']) {
+      const map = user[key];
+      if (!isRecord(map)) continue;
+      const ms = dateValueMs(map[teamKey]);
+      if (ms !== null) return ms;
+    }
+  }
+  return null;
+}
+
 /** A `_getTeamDetailMemberMatchData`（team-detail-render.js:1400-1412）。 */
 export function getMemberMatchData(team: TeamDoc, row: TeamRosterRow): LegacyMemberMatchData {
   const teamId = String(team.id ?? '').trim();

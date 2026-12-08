@@ -12,7 +12,9 @@
     "sort": {
       "default": "預設排序",
       "jerseyAsc": "背號 小→大",
-      "jerseyDesc": "背號 大→小"
+      "jerseyDesc": "背號 大→小",
+      "joinedDesc": "最近加入",
+      "joinedAsc": "最早加入"
     },
     "editBtn": "編輯小組",
     "manageTitle": "小組管理",
