@@ -238,6 +238,7 @@ export function LegacyTeamMembersCard({
   // 排序與搜尋（站長 12-08）：不持久化，切換俱樂部或登入者時回預設。
   const [sortKey, setSortKey] = useState<MemberSortKey>('default');
   const [query, setQuery] = useState('');
+  const searchRef = useRef<HTMLInputElement>(null);
 
   useLayoutEffect(() => {
     alive.current = true;
@@ -347,6 +348,8 @@ export function LegacyTeamMembersCard({
     setGroupFilter('all');
     setSortKey('default');
     setQuery('');
+    // 按鈕清除後會消失：焦點移回搜尋框，鍵盤與讀屏不迷路（Opus 審 P3-4）。
+    searchRef.current?.focus({ preventScroll: true });
   };
 
   const showPrivateNotes = canViewMemberNote(viewer, team);
@@ -1168,7 +1171,7 @@ export function LegacyTeamMembersCard({
           )}
         </div>
       </div>
-      {qt && roster.length > 1 && (
+      {qt && roster.length > 0 && (
         <div class="td-mc-tools">
           <div class="td-mc-search-row">
           <label class="td-mc-search">
@@ -1177,6 +1180,7 @@ export function LegacyTeamMembersCard({
               <path d="m16 16 4.5 4.5"></path>
             </svg>
             <input
+              ref={searchRef}
               type="search"
               class="td-mc-search-input"
               value={query}
@@ -1188,7 +1192,7 @@ export function LegacyTeamMembersCard({
               onInput={(event) => setQuery((event.currentTarget as HTMLInputElement).value)}
             />
             {query !== '' && (
-              <button type="button" class="td-mc-search-clear" aria-label={qt('subgroups.searchClear')} onClick={() => setQuery('')}>
+              <button type="button" class="td-mc-search-clear" aria-label={qt('subgroups.searchClear')} onClick={() => { setQuery(''); searchRef.current?.focus({ preventScroll: true }); }}>
                 <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 7l10 10M17 7 7 17"></path></svg>
               </button>
             )}

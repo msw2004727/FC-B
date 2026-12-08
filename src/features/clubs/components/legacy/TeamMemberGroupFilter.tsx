@@ -138,7 +138,8 @@ export function TeamMemberGroupFilter({ label, value, options, onChange, icon = 
       if (v) vars[name] = v;
     }
     const t = trigger.getBoundingClientRect();
-    const row = rootRef.current?.parentElement;
+    // 成員頁工具列（站長 12-08）：左右內距在外層 .td-mc-tools，量它才是原本的列寬（Opus 審 P3-2）。
+    const row = rootRef.current?.closest<HTMLElement>('.td-mc-tools') ?? rootRef.current?.parentElement;
     const place = placeGroupFilterMenu(t, menuNatural(), {
       top: barEdge('#top-bar', 'bottom') ?? 0,
       bottom: barEdge('#bottom-tabs', 'top') ?? window.innerHeight,

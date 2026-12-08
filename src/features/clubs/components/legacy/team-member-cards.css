@@ -204,7 +204,7 @@
 /* 小組篩選（站長 12-06 第六輪，取代原生下拉）：膠囊觸發鈕＋卡片風格選單；選項附人數、目前選中有勾。 */
 /* 選單掛到 body、fixed 定位（fix2，取代 fix1 的「定位基準放整列」）：位置、寬高上限由 TeamMemberGroupFilter 依觸發鈕與頂部列／底部導覽算好寫在 style。 */
 .td-mc-filter { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; }
-/* 站長 12-08：搜尋＋小組＋排序工具列。搜尋框一整排，下面一排是小組、排序膠囊與「清除條件」。 */
+/* 站長 12-08：搜尋＋小組＋排序工具列。搜尋框（右側有條件時多「清除條件」）一整排，下面一排是小組、排序膠囊。 */
 .td-mc-tools { display: flex; flex-direction: column; gap: 8px; padding: 10px 15px 0; }
 .td-mc-search-row { display: flex; align-items: center; gap: 8px; }
 /* 兩顆膠囊照內容寬度；放不下時先縮小組那顆（名稱用刪節號），排序那顆保持完整（最多 60%），不換行。 */
@@ -221,6 +221,7 @@
 .td-mc-search-clear svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
 .td-mc-clear { flex: 0 0 auto; height: 34px; margin: 0; padding: 0 4px; border: 0; background: transparent; color: var(--td-mm-accent-ink); font-size: 13.5px; font-weight: 700; white-space: nowrap; cursor: pointer; }
 .td-gf.is-active .td-gf-trigger { border-color: color-mix(in srgb, var(--td-mm-accent-ink) 45%, transparent); background: var(--td-mm-accent-bg); color: var(--td-mm-accent-ink); font-weight: 700; }
+.td-gf.is-active .td-gf-trigger:active { background: color-mix(in srgb, var(--td-mm-accent-bg) 80%, var(--td-mm-accent-ink)); }
 .td-mc-noresult { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 28px 16px 18px; color: var(--td-mm-ink-3); font-size: 13.5px; }
 .td-mc-noresult p { margin: 0; white-space: nowrap; }
 .td-gf { display: inline-block; max-width: 100%; vertical-align: top; }

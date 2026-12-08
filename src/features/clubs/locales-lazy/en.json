@@ -11,8 +11,8 @@
     "noResult": "No matching members",
     "sort": {
       "default": "Default",
-      "jerseyAsc": "No. 1→99",
-      "jerseyDesc": "No. 99→1"
+      "jerseyAsc": "No. ↑",
+      "jerseyDesc": "No. ↓"
     },
     "editBtn": "Edit groups",
     "manageTitle": "Manage groups",

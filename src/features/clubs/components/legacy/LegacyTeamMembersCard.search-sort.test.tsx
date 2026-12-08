@@ -111,6 +111,22 @@ describe('LegacyTeamMembersCard 搜尋與排序', () => {
     expect((screen.getByRole('searchbox') as HTMLInputElement).value).toBe('');
   });
 
+  it('切換俱樂部後搜尋與排序回預設；清除後焦點回搜尋框', async () => {
+    const { container, rerender } = renderCard(viewer('me'));
+    const input = await screen.findByRole('searchbox');
+    fireEvent.input(input, { target: { value: '前鋒' } });
+    pick(1, '背號 大→小');
+    fireEvent.click(screen.getByRole('button', { name: '清除搜尋' }));
+    expect(document.activeElement).toBe(screen.getByRole('searchbox'));
+    fireEvent.input(screen.getByRole('searchbox'), { target: { value: '前鋒' } });
+    const team2 = { ...team, id: 'team-2', _docId: 'team-2' } as TeamDoc;
+    rerender(<LegacyTeamMembersCard team={team2} roster={roster} viewer={viewer('me', ['team-2'])} onTeamChanged={vi.fn()} onOpenProfile={vi.fn()} />);
+    await waitFor(() => expect((screen.getByRole('searchbox') as HTMLInputElement).value).toBe(''));
+    expect(total(container)).toBe('5 位成員');
+    expect(screen.queryByRole('button', { name: '清除條件' })).toBeNull();
+    expect(memberOrder(container)).toEqual(['uid:me', 'uid:u1', 'uid:u2', 'uid:u3']);
+  });
+
   it('非本隊成員看不到小組篩選，但仍可搜尋與排序', async () => {
     const { container } = renderCard(viewer('outsider', []));
     await screen.findByRole('searchbox');
