@@ -212,7 +212,10 @@ export function LegacyTeamMembersCard({
   // 成員賽事數據（俱樂部接賽事數據第三期）：登入者一頁讀一次 clubCompMembers，成員卡與放大卡共用，不另讀。
   // undefined＝讀取中、null＝讀不到（未登入或失敗：不顯示登錄場次與賽事數據區）。
   const compTeamDocId = clubCompTeamDocId(team);
-  const [compMembers, setCompMembers] = useState<ClubCompMembers | null | undefined>(undefined);
+  // 讀到的資料連同它屬於哪個俱樂部／登入者一起存：切換俱樂部後第一幀不會拿上一隊的資料查表（Flash 審 F5）。
+  const compKey = `${compTeamDocId}|${viewer.uid ?? ''}`;
+  const [compState, setCompState] = useState<{ key: string; members: ClubCompMembers | null } | null>(null);
+  const compMembers: ClubCompMembers | null | undefined = compState && compState.key === compKey ? compState.members : undefined;
   // 教練只有邀請入口：沒有任何小組時沒東西可邀請，不顯示入口。
   const showSgEntry = canInviteSg && !!st && !!groups && (canManageSg || groups.length > 0);
   // 所有已存在的小組文件代號（含解析失敗沒列進 groups 的），新增時挑空號要全部避開。
@@ -266,18 +269,18 @@ export function LegacyTeamMembersCard({
   }, [subgroupDocId, viewer.uid, canReadSg, sgAttempt]);
 
   useEffect(() => {
-    setCompMembers(undefined);
+    const key = compKey;
     if (!viewer.uid || !compTeamDocId) {
-      setCompMembers(null);
+      setCompState({ key, members: null });
       return undefined;
     }
     let cancelled = false;
     loadClubCompMembers(compTeamDocId).then(
       (members) => {
-        if (!cancelled) setCompMembers(members);
+        if (!cancelled) setCompState({ key, members });
       },
       () => {
-        if (!cancelled) setCompMembers(null);
+        if (!cancelled) setCompState({ key, members: null });
         // eslint-disable-next-line no-console
         console.warn('[LegacyTeamMembersCard] comp stats load failed');
       },
@@ -285,7 +288,7 @@ export function LegacyTeamMembersCard({
     return () => {
       cancelled = true;
     };
-  }, [compTeamDocId, viewer.uid]);
+  }, [compKey]);
 
   const canManage = canEnterMemberEditMode(viewer, team);
   const effectiveEditMode = editMode && canManage;

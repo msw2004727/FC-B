@@ -98,7 +98,9 @@ export function buildHexAxes(
   if (num(s, 'reg') <= 0) return axes.map((code) => ({ code, value: null, r: 0 }));
   const max = clubAxisMax(members, axes);
   return axes.map((code) => {
-    const value = memberStat(code, s) ?? 0;
+    // 單軸沒有數據（例如舊正本缺 cs 的零封率）：顯示「—」、落點收在中心，不當 0 畫（Flash 審 F1）。
+    const value = memberStat(code, s);
+    if (value === null) return { code, value: null, r: 0 };
     return { code, value, r: Math.max(MIN_DRAW, axisRatio(scale, code, value, max[code] ?? 0)) };
   });
 }

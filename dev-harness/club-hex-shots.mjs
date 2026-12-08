@@ -105,6 +105,18 @@ for (const s of shots) {
       await page.waitForSelector('.mz-help-layer', { state: 'detached' });
     }
     report[s.tag].zoomStillOpen = await page.locator('.mz-modal .mz-card').isVisible();
+    // Esc：只關說明、不關放大卡；焦點回到「?」（真 Chromium 的 showModal 行為，jsdom 驗不到）
+    const firstHelp = page.locator('.mz-comp .mz-help').nth(1);
+    await firstHelp.click();
+    await page.waitForSelector('.mz-help-layer .edu-info-dialog');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('.mz-help-layer', { state: 'detached' });
+    await page.waitForTimeout(200);
+    report[s.tag].escKeepsZoom = await page.locator('.mz-modal .mz-card').isVisible();
+    report[s.tag].escFocusBack = await page.evaluate(() => document.activeElement?.classList.contains('mz-help') ?? false);
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(400);
+    report[s.tag].secondEscClosesZoom = !(await page.locator('.mz-modal .mz-card').isVisible().catch(() => false));
   }
   if (!s.measureOnly) await page.screenshot({ path: join(OUT, `${s.tag}.png`) });
   await ctx.close();

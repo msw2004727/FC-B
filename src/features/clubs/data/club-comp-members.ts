@@ -36,10 +36,10 @@ export function parseClubCompMembers(data: unknown): ClubCompMembers {
   if (!members || typeof members !== 'object' || Array.isArray(members)) return {};
   const out: Record<string, MemberStats> = {};
   for (const [key, value] of Object.entries(members as Record<string, unknown>)) {
-    if (!key || !value || typeof value !== 'object' || Array.isArray(value)) continue;
+    if (!key || key === '__proto__' || !value || typeof value !== 'object' || Array.isArray(value)) continue;
     const stats: Record<string, number> = {};
     for (const [code, v] of Object.entries(value as Record<string, unknown>)) {
-      if (typeof v === 'number' && Number.isFinite(v)) stats[code] = v;
+      if (code !== '__proto__' && typeof v === 'number' && Number.isFinite(v)) stats[code] = v;
     }
     out[key] = stats;
   }

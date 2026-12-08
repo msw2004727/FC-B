@@ -15,6 +15,10 @@ describe('parseClubCompMembers', () => {
     expect(parseClubCompMembers('x')).toEqual({});
     expect(parseClubCompMembers({ members: [] })).toEqual({});
     expect(parseClubCompMembers({ members: { d1: [1], d2: null, d3: 5, d4: { reg: 1 } } })).toEqual({ d4: { reg: 1 } });
+    const evil = JSON.parse('{"members":{"__proto__":{"reg":9},"d5":{"reg":2}}}');
+    const parsed = parseClubCompMembers(evil);
+    expect(Object.keys(parsed)).toEqual(['d5']);
+    expect(Object.getPrototypeOf(parsed)).toBe(Object.prototype);
   });
 });
 

@@ -152,6 +152,53 @@ describe('放大卡賽事數據', () => {
     expect(document.body.querySelector('.mz-comp')).not.toBeNull();
   });
 
+  it('說明彈窗掛在放大卡面板內；Esc 只關說明、不關放大卡；焦點回到「?」', async () => {
+    const { container } = renderCard();
+    await waitFor(() => expect(card(container, 'u2').textContent).toContain('登錄 6 場'));
+    const comp = await openZoom(container, 'u2', '丙成員');
+    const helpBtn = within(comp).getByRole('button', { name: '紀律分' });
+    helpBtn.focus();
+    fireEvent.click(helpBtn);
+    const dialog = await waitFor(() => {
+      const el = document.body.querySelector<HTMLElement>('.mz-help-layer [role="dialog"]');
+      if (!el) throw new Error('no help');
+      return el;
+    });
+    expect(dialog.closest('.ui-modal__panel')).not.toBeNull();
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    await waitFor(() => expect(document.body.querySelector('.mz-help-layer')).toBeNull());
+    expect(document.body.querySelector('.mz-card')).not.toBeNull();
+    expect(document.activeElement).toBe(helpBtn);
+  });
+
+  it('管理模式同號提示與登錄場次並存', async () => {
+    const team: TeamDoc = {
+      ...baseTeam,
+      allowDupJersey: false,
+      memberMatchData: { u1: { jerseyNumber: '7' }, u2: { jerseyNumber: '07', position: '前鋒' } },
+    };
+    const { container } = renderCard(team);
+    await waitFor(() => expect(card(container, 'u2').textContent).toContain('登錄 6 場'));
+    const btn = container.querySelector<HTMLButtonElement>('.td-member-edit-btn');
+    if (!btn) throw new Error('missing edit mode button');
+    fireEvent.click(btn);
+    await waitFor(() => expect(card(container, 'u2').textContent).toContain('背號重複'));
+    expect(card(container, 'u2').textContent).toContain('登錄 6 場');
+    expect(card(container, 'u2').textContent).not.toContain('出賽');
+  });
+
+  it('切換俱樂部：新資料到之前不拿上一隊的資料查表', async () => {
+    const { container, rerender } = renderCard();
+    await waitFor(() => expect(card(container, 'u2').textContent).toContain('登錄 6 場'));
+    let resolve: (v: Record<string, Record<string, number>>) => void = () => {};
+    vi.mocked(loadClubCompMembers).mockImplementationOnce(() => new Promise((r) => { resolve = r; }));
+    rerender(<LegacyTeamMembersCard team={{ ...baseTeam, id: 'team-2', _docId: 'team-doc-2' }} roster={roster} viewer={viewer} onTeamChanged={vi.fn()} onOpenProfile={vi.fn()} />);
+    expect(card(container, 'u2').textContent).not.toContain('登錄 6 場');
+    resolve({ 'doc-u2': { reg: 2 } });
+    await waitFor(() => expect(card(container, 'u2').textContent).toContain('登錄 2 場'));
+    expect(loadClubCompMembers).toHaveBeenLastCalledWith('team-doc-2');
+  });
+
   it('讀取失敗：不顯示登錄與賽事區', async () => {
     vi.mocked(loadClubCompMembers).mockRejectedValue(new Error('denied'));
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});

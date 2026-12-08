@@ -3,7 +3,7 @@
 // reg = 0 照畫底網與軸名、不畫落點，中央一行「尚無站內賽事紀錄」（站長 12-07）。
 import type { JSX } from 'preact';
 import { createPortal } from 'preact/compat';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { pushOverlay } from '@/core/overlay-back';
 import { useT } from '@/i18n/i18n';
 // 站內說明按鈕與說明彈窗（.edu-info-overlay／.edu-info-dialog）；樣式限定在 .legacy-ui 內，彈窗外包一層。
@@ -51,7 +51,10 @@ function HelpDialog({ help, host, onClose }: { help: CompStatHelpKeys; host: Ele
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   const okRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
+  // useLayoutEffect：彈窗畫出來的同一刻就攔 Esc；改用 useEffect 會晚一幀，那一幀按 Esc 會變成關掉放大卡（無頭 Chromium 實測）。
+  useLayoutEffect(() => {
+    // 關閉後焦點回到按下的「?」（Flash 審 F7）。
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     okRef.current?.focus();
     const release = pushOverlay(() => {
       closeRef.current();
@@ -68,6 +71,7 @@ function HelpDialog({ help, host, onClose }: { help: CompStatHelpKeys; host: Ele
     return () => {
       release();
       document.removeEventListener('keydown', onKey, true);
+      if (opener?.isConnected) opener.focus({ preventScroll: true });
     };
   }, []);
   // 掛在放大卡面板裡：放大卡是 showModal 的最上層，掛 body 會被蓋住且不能點。
@@ -104,6 +108,7 @@ function HexChart({ axes, label, onHelp }: { axes: readonly HexAxisView[]; label
         })}
         {!empty && <polygon class="mz-hex-area" points={poly(n, (i) => axes[i]?.r ?? 0)} />}
         {!empty && axes.map((a, i) => {
+          if (a.value === null) return null;
           const [x, y] = pt(i, n, a.r);
           return <circle key={a.code} class="mz-hex-dot" cx={x.toFixed(1)} cy={y.toFixed(1)} r="2.75" />;
         })}

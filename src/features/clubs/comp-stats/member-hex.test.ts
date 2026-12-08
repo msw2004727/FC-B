@@ -89,6 +89,14 @@ describe('buildHexAxes', () => {
     expect(axes.every((a) => a.value === null && a.r === 0)).toBe(true);
   });
 
+  it('舊正本缺 cs：零封率軸 null、半徑 0，其他軸照畫', () => {
+    const me = { reg: 4, w: 2, g: 1, y: 0, r: 0 };
+    const axes = buildHexAxes(me, [me], 'a', HEX_DEFAULT);
+    const csr = axes.find((a) => a.code === 'csr');
+    expect(csr).toEqual({ code: 'csr', value: null, r: 0 });
+    expect(axes.find((a) => a.code === 'wr')?.value).toBe(50);
+  });
+
   it('登錄 1 場也照實畫；0 值軸最小 6%', () => {
     const me = { reg: 1, w: 0, g: 0, y: 0, r: 0, cs: 0 };
     const axes = buildHexAxes(me, [me, { reg: 6, g: 4, w: 3, cs: 2 }], 'a', HEX_DEFAULT);
