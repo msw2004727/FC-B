@@ -49,12 +49,13 @@ interface Facts {
 }
 
 /**
- * 「中午休息」格：舊午休寫時間；休息／活動時段（站長 12-08）只有一段時寫那段時間，多段寫段數。
+ * 「中午休息」格：舊午休寫時間；休息／活動時段（站長 12-08）只有一段、或每段起訖都相同（例如舊午休轉成每天一段）時寫那段時間，
+ * 其餘寫段數（Opus 交叉審 P3-7）。
  * 有新格式時段時格名改「休息時段」（不再只是午休）。
  */
 function restOf(ct: CompetitionsT, division: DivisionDoc): { on: boolean; text: string; k: string } {
   const segs = division.schedBreaks ?? [];
-  if (segs.length === 1) return { on: true, text: `${segs[0]!.start}–${segs[0]!.end}`, k: ct('rulesBreakSegs') };
+  if (segs.length > 0 && segs.every((b) => b.start === segs[0]!.start && b.end === segs[0]!.end)) return { on: true, text: `${segs[0]!.start}–${segs[0]!.end}`, k: ct('rulesBreakSegs') };
   if (segs.length > 1) return { on: true, text: ct('rulesBreakSegN', { n: segs.length }), k: ct('rulesBreakSegs') };
   const brk = division.schedBreak;
   return { on: !!brk, text: brk ? `${brk.start}–${brk.end}` : ct('rulesBreakNone'), k: ct('schedBreak') };

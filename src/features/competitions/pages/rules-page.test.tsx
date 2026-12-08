@@ -97,10 +97,10 @@ afterEach(() => {
 });
 
 describe('賽事規則頁（唯讀）', () => {
-  it('休息／活動時段（站長 12-08）：一段寫起訖、多段寫段數，格名改「休息時段」', async () => {
-    const seg = (start: string, end: string, label: string) => ({ date: '2026-12-13', start, end, label });
+  it('休息／活動時段（站長 12-08）：一段或每段起訖相同寫起訖、其餘寫段數，格名改「休息時段」', async () => {
+    const seg = (start: string, end: string, label: string, date = '2026-12-13') => ({ date, start, end, label });
     const r = repo({ divisions: { cup: [
-      { ...PLAIN, schedBreaks: [seg('10:45', '11:05', '四隊大合照')] },
+      { ...PLAIN, schedBreaks: [seg('10:45', '11:05', '四隊大合照'), seg('10:45', '11:05', '四隊大合照', '2026-12-14')] },
       { ...CUSTOM, schedBreak: null, schedBreaks: [seg('10:45', '11:05', '四隊大合照'), seg('13:30', '14:00', '頒獎')] },
     ] } });
     const view = draw({ actor: memberActor, repo: r, actions: idleActions(), route: { cid: 'cup' }, now: NOW }, <CompetitionRulesPage />);

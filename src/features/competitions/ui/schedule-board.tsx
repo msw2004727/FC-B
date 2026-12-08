@@ -132,7 +132,7 @@ export function MatchSchedule({
                     {withBreaks(day.matches, clock === 'keep' ? day.breaks ?? [] : [], (match) => match.time ?? '99:99').map((item) => {
                       if ('label' in item) {
                         return (
-                          <li class="cp3-m cp3-m--off" key={`b-${item.start}`} data-seg-row>
+                          <li class="cp3-m cp3-m--off" key={`b-${item.start}-${item.end}-${item.label}`} data-seg-row>
                             <div class="cp3-m__top">
                               <MatchWhen time={`${item.start}～${item.end}`} venue={item.label} />
                             </div>

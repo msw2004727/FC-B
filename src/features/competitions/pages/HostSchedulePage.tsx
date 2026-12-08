@@ -52,6 +52,8 @@ interface HeldPreview {
 
 /** 每天最多幾段休息／活動時段；名稱上限（與後端 breaksOf 一致）。 */
 const SEG_MAX = 4;
+/** 全部比賽日合計的時段上限（後端 BREAKS_MAX）。 */
+const SEGS_TOTAL_MAX = 20;
 const SEG_NAME_MAX = 10;
 
 /** t＝籤位數（報隊上限），a＝目前核准數（舊後端沒有就是 null）。perDay／rows 舊後端沒有。 */
@@ -125,10 +127,11 @@ function hhmm(ms: number): string {
   return `${String(t.hour).padStart(2, '0')}:${String(t.minute).padStart(2, '0')}`;
 }
 
-/** 表單的時段 → 送後端的 breaks。名稱空白 FIELD_REQUIRED；超過字數、開始不早於結束、同日重疊 FIELD_RANGE。 */
+/** 表單的時段 → 送後端的 breaks。名稱空白 FIELD_REQUIRED；超過字數、開始不早於結束、同日重疊、一天超過 4 段、全部超過 20 段 FIELD_RANGE。 */
 export function breaksOfForm(days: readonly DayDraft[]): { ok: true; breaks: SchedBreak[] } | { ok: false; reason: 'FIELD_REQUIRED' | 'FIELD_RANGE' } {
   const breaks: SchedBreak[] = [];
   for (const day of days) {
+    if ((day.segs ?? []).length > SEG_MAX) return { ok: false, reason: 'FIELD_RANGE' };
     const segs = [...(day.segs ?? [])].sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0));
     let prevEnd = '';
     for (const seg of segs) {
@@ -139,6 +142,7 @@ export function breaksOfForm(days: readonly DayDraft[]): { ok: true; breaks: Sch
       breaks.push({ date: day.date.trim(), start: seg.start, end: seg.end, label });
     }
   }
+  if (breaks.length > SEGS_TOTAL_MAX) return { ok: false, reason: 'FIELD_RANGE' };
   return { ok: true, breaks };
 }
 
@@ -171,7 +175,7 @@ function PreviewRows({ ct, rows, venues, weekdays, breaks }: {
               <h4 class="cp3-sec-h">{ymdLabel(group.key, weekdays)}</h4>
               <ol class="cph-rows__l">
                 {withBreaks(group.list, breaks.filter((b) => b.date === group.key), (row) => hhmm(row.at)).map((item) => ('label' in item ? (
-                  <li key={`b-${item.start}`} data-seg-row style="color:var(--d2-text-2)">
+                  <li key={`b-${item.start}-${item.end}-${item.label}`} data-seg-row style="color:var(--d2-text-2)">
                     <span>{item.start}</span>
                     <span />
                     <span>{item.label}　～{item.end}</span>
@@ -376,23 +380,6 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
   const [venueOn, setVenueOn] = useState<number[]>(() => allVenueIdx(competition?.venues.length ?? 0));
   const segSerial = useRef(0);
   const [dvId, setDvId] = useState(divisions[0]?.dvId ?? '');
-  // 切到某組時，帶入那組上次產生時存的時段（schedule.breaks）；只有舊午休（breakStart／breakEnd）時，每個比賽日一段「午休」。
-  const lunchLabel = cpDict.ct ? ct('schedSegLunch') : '';
-  useEffect(() => {
-    if (!lunchLabel) return;
-    const division = divisions.find((item) => item.dvId === dvId);
-    const saved = division?.schedBreaks ?? [];
-    const legacy = division?.schedBreak ?? null;
-    const segId = () => { segSerial.current += 1; return `seg-${segSerial.current}`; };
-    setDays((prev) => prev.map((day) => ({
-      ...day,
-      segs: saved.length > 0
-        ? saved.filter((b) => b.date === day.date).map((b) => ({ id: segId(), label: b.label, start: b.start, end: b.end }))
-        : legacy ? [{ id: segId(), label: lunchLabel, start: legacy.start, end: legacy.end }] : [],
-    })));
-    // 只在換組時帶入；同一組重讀組別（refreshState）不蓋掉主辦正在改的值
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dvId, lunchLabel]);
   const [held, setHeld] = useState<HeldPreview | null>(null);
   const [preview, setPreview] = useState<PreviewCard | null>(null);
   const [formError, setFormError] = useState<{ reason: string; params?: Record<string, unknown> } | null>(null);
@@ -452,6 +439,28 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
     setVenueOn(allVenueIdx(competition.venues.length));
     setDvId(divisions[0]?.dvId ?? '');
   }, [competition, divisions]);
+
+  // 切到某組時，帶入那組上次產生時存的時段（schedule.breaks）；只有舊午休（breakStart／breakEnd）時，每個比賽日一段「午休」。
+  // 放在比賽日 seeding 之後：同一次 commit 裡先 setDays(rows) 再套時段，不會被蓋掉。
+  // 每組只帶入一次（seededDv）：新格式不必等字典；舊午休要等字典給「午休」名稱。之後切語系、重讀組別都不蓋掉主辦正在改的值（Opus 交叉審 P3-3）。
+  const lunchLabel = cpDict.ct ? ct('schedSegLunch') : '';
+  const seededDv = useRef<string | null>(null);
+  useEffect(() => {
+    if (seededDv.current === dvId) return;
+    const division = divisions.find((item) => item.dvId === dvId);
+    const saved = division?.schedBreaks ?? [];
+    const legacy = saved.length > 0 ? null : division?.schedBreak ?? null;
+    if (legacy && !lunchLabel) return;
+    seededDv.current = dvId;
+    const segId = () => { segSerial.current += 1; return `seg-${segSerial.current}`; };
+    setDays((prev) => prev.map((day) => ({
+      ...day,
+      segs: saved.length > 0
+        ? saved.filter((b) => b.date === day.date).map((b) => ({ id: segId(), label: b.label, start: b.start, end: b.end }))
+        : legacy ? [{ id: segId(), label: lunchLabel, start: legacy.start, end: legacy.end }] : [],
+    })));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dvId, lunchLabel]);
 
   // 頂端「目前賽程」卡：通過主辦、未結束、未下架三道門，而且至少一組已排賽程，才讀一次摘要片
   // （listSummaryShards，片數上限 CP_READ_LIMIT.summary＝14，一片一讀）。沒有賽程不讀。注入環境用 env.schedule，不打網路。
