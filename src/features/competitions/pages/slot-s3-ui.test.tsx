@@ -245,6 +245,40 @@ describe('排賽程：休息／活動時段（站長 12-08）', () => {
     expect(opts).toContain('12:07');
     expect([...segCb(box, 'end').options].map((o) => o.value)).not.toContain('12:07');
   });
+
+  it('刪比賽日（顧問 §3.1460 B1-3）：有時段先確認，取消不刪、確認才刪；沒有時段直接刪', async () => {
+    draw(schedEnv({}), HostSchedulePage);
+    const days = () => screen.getAllByRole('group', { name: /^第 \d+ 天$/ });
+    await waitFor(() => expect(days().length).toBeGreaterThan(0));
+    const base = days().length;
+    fireEvent.click(btn('新增比賽日'));
+    fireEvent.click(btn('新增比賽日'));
+    await waitFor(() => expect(days()).toHaveLength(base + 2));
+    const last = base + 2;
+    // 最後一天加一段休息
+    fireEvent.click(within(days()[last - 1]!).getByRole('button', { name: '新增時段' }));
+    await waitFor(() => expect(within(days()[last - 1]!).getAllByRole('combobox').length).toBeGreaterThan(2));
+
+    fireEvent.click(screen.getByRole('button', { name: `移除 第 ${last} 天` }));
+    const ask = await screen.findByRole('alertdialog');
+    expect(ask.textContent ?? '').toContain(`確定要移除 第 ${last} 天？`);
+    expect(ask.textContent ?? '').toContain('休息時段');
+    expect(ask.textContent ?? '').toContain('休息');
+    fireEvent.click(document.getElementById('app-confirm-cancel')!);
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(days()).toHaveLength(last);
+
+    fireEvent.click(screen.getByRole('button', { name: `移除 第 ${last} 天` }));
+    await screen.findByRole('alertdialog');
+    fireEvent.click(document.getElementById('app-confirm-ok')!);
+    await waitFor(() => expect(days()).toHaveLength(last - 1));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+
+    // 沒有時段的那天：不跳確認，同步直接刪
+    fireEvent.click(screen.getByRole('button', { name: `移除 第 ${last - 1} 天` }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(days()).toHaveLength(last - 2);
+  });
 });
 
 describe('排賽程：時段帶入', () => {

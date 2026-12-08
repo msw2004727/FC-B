@@ -971,7 +971,14 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
                       class="cps-iconbtn cps-iconbtn--flat"
                       aria-label={ct('removePlayer', { name: dayName })}
                       disabled={busy}
-                      onClick={() => {
+                      onClick={async () => {
+                        // 顧問 §3.1460（B1-3）：這天有休息時段才確認一次，訊息列出會一併移除的時段；沒有時段照舊直接刪。
+                        // 只拼既有字串（移除確認＋「休息時段」＋時刻與名稱各一行），不新增 key。
+                        if (segs.length > 0) {
+                          const lines = segs.map((seg) => `${seg.start}–${seg.end} ${seg.label || ct('schedSegDefault')}`);
+                          const ok = await dangerConfirm([ct('removePlayerConfirm', { name: dayName }), ct('rulesBreakSegs'), ...lines].join('\n'), { okText: ct('remove'), danger: true });
+                          if (!ok) return;
+                        }
                         setDays((prev) => prev.filter((_, i) => i !== index));
                         clearHeld();
                       }}
