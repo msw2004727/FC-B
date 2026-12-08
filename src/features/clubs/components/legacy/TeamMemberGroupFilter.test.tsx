@@ -16,6 +16,12 @@ describe('placeGroupFilterMenu', () => {
     expect(p).toMatchObject({ up: false, top: 160, left: 36, maxHeight: 320, maxWidth: 288 });
   });
 
+  it('站長 12-08 排序鈕在右邊：最小寬 220px 會超出視窗時往左挪，右邊留 15px', () => {
+    const p = placeGroupFilterMenu({ top: 120, bottom: 154, left: 190 }, 130, limits(736));
+    expect(p.left).toBe(360 - 15 - 220);
+    expect(p.left + p.maxWidth).toBe(360 - 15);
+  });
+
   it('下方 ≥222px 但放不下全部：仍往下開，縮到下方空間、在選單內捲動', () => {
     const p = placeGroupFilterMenu({ top: 449, bottom: 483, left: 36 }, 558, limits(736));
     // 下方 736-8-489=239（≥222）→ 往下、縮成 239

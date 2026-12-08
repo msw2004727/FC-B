@@ -17,6 +17,7 @@ const MIN_H = 138; // 約 3 個選項（40px＋間距）加上下內距
 // 偏好往下（顧問 §3.1343）：下方放得下約 5 項就往下開、其餘在選單內捲動；往上開會蓋住人數與上方按鈕。
 // 5 × 42（40px 選項＋2px 間距）− 2 ＋ 14（上下內距與框線）＝ 222。
 const PREFER_DOWN_H = 222;
+const MENU_MIN_W = 220; // 同 CSS .td-gf-menu min-width
 
 export type GroupFilterPlacement = { up: boolean; top: number; left: number; maxWidth: number; maxHeight: number };
 
@@ -33,8 +34,10 @@ export function placeGroupFilterMenu(
   const room = up ? above : below;
   const maxHeight = Math.max(Math.min(want, room), Math.min(want, MIN_H));
   const top = up ? trigger.top - GAP - maxHeight : trigger.bottom + GAP;
-  const maxWidth = Math.max(0, Math.min(limits.rowW - 30, limits.viewportW - trigger.left - 15));
-  return { up, top, left: trigger.left, maxWidth, maxHeight };
+  // 站長 12-08 排序鈕在右邊：選單最小寬 220px，從觸發鈕左緣往右放會超出視窗時往左挪，右邊至少留 15px。
+  const left = Math.max(Math.min(15, trigger.left), Math.min(trigger.left, limits.viewportW - 15 - MENU_MIN_W));
+  const maxWidth = Math.max(0, Math.min(limits.rowW - 30, limits.viewportW - left - 15));
+  return { up, top, left, maxWidth, maxHeight };
 }
 
 function barEdge(selector: string, edge: 'top' | 'bottom'): number | null {
@@ -47,7 +50,8 @@ function barEdge(selector: string, edge: 'top' | 'bottom'): number | null {
 export interface GroupFilterOption {
   value: string;
   name: string;
-  count: number;
+  /** 人數；排序選單不給（不畫人數）。 */
+  count?: number;
 }
 
 export interface TeamMemberGroupFilterProps {
@@ -56,9 +60,13 @@ export interface TeamMemberGroupFilterProps {
   value: string;
   options: readonly GroupFilterOption[];
   onChange: (value: string) => void;
+  /** 觸發鈕圖示：篩選（漏斗，預設）或排序（上下箭頭）。站長 12-08 排序選單共用同一個元件。 */
+  icon?: 'filter' | 'sort';
+  /** 非預設值時觸發鈕加強調色（讓人看出條件生效中）。 */
+  active?: boolean;
 }
 
-export function TeamMemberGroupFilter({ label, value, options, onChange }: TeamMemberGroupFilterProps): JSX.Element {
+export function TeamMemberGroupFilter({ label, value, options, onChange, icon = 'filter', active = false }: TeamMemberGroupFilterProps): JSX.Element {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -166,7 +174,7 @@ export function TeamMemberGroupFilter({ label, value, options, onChange }: TeamM
 
   return (
     <div
-      class={`td-gf${open ? ' is-open' : ''}`}
+      class={`td-gf${open ? ' is-open' : ''}${active ? ' is-active' : ''}`}
       ref={rootRef}
       onKeyDown={(event) => {
         // 剛點開、選單的監聽還沒掛上時按 Esc 也要收起。
@@ -187,10 +195,12 @@ export function TeamMemberGroupFilter({ label, value, options, onChange }: TeamM
         onClick={() => setOpen((v) => !v)}
       >
         <svg class="td-gf-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-          <path d="M3 5h18l-7 8.2V19l-4 2v-7.8L3 5Z"></path>
+          {icon === 'sort'
+            ? <path d="M7 4v16m0 0-3.5-3.5M7 20l3.5-3.5M17 20V4m0 0-3.5 3.5M17 4l3.5 3.5"></path>
+            : <path d="M3 5h18l-7 8.2V19l-4 2v-7.8L3 5Z"></path>}
         </svg>
         <span class="td-gf-name">{current?.name}</span>
-        <span class="td-gf-count">{current?.count}</span>
+        {current?.count !== undefined && <span class="td-gf-count">{current.count}</span>}
         <svg class="td-gf-chev" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
           <path d="m6 9 6 6 6-6"></path>
         </svg>
@@ -235,7 +245,7 @@ export function TeamMemberGroupFilter({ label, value, options, onChange }: TeamM
                 }}
               >
                 <span class="td-gf-opt-name">{o.name}</span>
-                <span class="td-gf-opt-count">{o.count}</span>
+                {o.count !== undefined && <span class="td-gf-opt-count">{o.count}</span>}
                 <svg class="td-gf-check" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                   <path d="m5 12.5 4.5 4.5L19 7.5"></path>
                 </svg>

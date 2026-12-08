@@ -58,6 +58,7 @@ import { TeamMemberMatchDialog, type TeamMemberMatchValue } from './TeamMemberMa
 import { TeamMemberNoteDialog } from './TeamMemberNoteDialog';
 import { TeamMemberZoomDialog, type TeamMemberZoomView } from './TeamMemberZoomDialog';
 import { TeamMemberGroupFilter } from './TeamMemberGroupFilter';
+import { MEMBER_SORT_KEYS, matchMemberQuery, sortMemberRows, type MemberSortKey } from './member-list-query';
 import './team-member-compact.css';
 import './team-member-cards.css';
 import './team-subgroups.css';
@@ -160,6 +161,9 @@ function renderShirtSvgIcon(): JSX.Element {
   );
 }
 
+/** 小組篩選「未分組」的值（小組 id 固定是 sg01～sg20，不會撞到）。 */
+const UNGROUPED = '__none';
+
 const SECTION_LABEL_KEY: Record<MemberRoleSectionKey, string> = {
   manager: 'clubs.role.captain',
   leader: 'clubs.role.leader',
@@ -208,6 +212,8 @@ export function LegacyTeamMembersCard({
   // 教練也能建邀請連結（站長 2026-12-03；後端 canManage 含教練）：只放行邀請入口，改名、新增、刪除仍限 canManageSg。
   const canInviteSg = canTagSg;
   const st = useSubgroupT(canReadSg);
+  // 搜尋與排序（站長 12-08）：看得到名單的人都能用，字典跟小組同一包（按需載入），不看小組讀取權限。
+  const qt = useSubgroupT(true);
   const [groups, setGroups] = useState<TeamSubgroup[] | null>(null);
   // 成員賽事數據（俱樂部接賽事數據第三期）：登入者一頁讀一次 clubCompMembers，成員卡與放大卡共用，不另讀。
   // undefined＝讀取中、null＝讀不到（未登入或失敗：不顯示登錄場次與賽事數據區）。
@@ -229,6 +235,9 @@ export function LegacyTeamMembersCard({
   const [zoomUid, setZoomUid] = useState<string | null>(null);
   // 小組篩選（站長 12-06）：'all' 或小組 id；不持久化。
   const [groupFilter, setGroupFilter] = useState('all');
+  // 排序與搜尋（站長 12-08）：不持久化，切換俱樂部或登入者時回預設。
+  const [sortKey, setSortKey] = useState<MemberSortKey>('default');
+  const [query, setQuery] = useState('');
 
   useLayoutEffect(() => {
     alive.current = true;
@@ -244,6 +253,8 @@ export function LegacyTeamMembersCard({
     setSgDialog(null);
     setZoomUid(null);
     setGroupFilter('all');
+    setSortKey('default');
+    setQuery('');
     setEditMode(false);
   }, [viewer.uid, teamId]);
 
@@ -316,11 +327,27 @@ export function LegacyTeamMembersCard({
   const showCourseSection = isTeamDetailSectionVisible(team, 'courses');
   // 站長 12-06 第五輪：拿掉角色篩選列，改成主席／經理／教練／成員四段卡片。
   // 小組篩選：選到的小組已被刪除時退回全部；沒有任何小組時不出下拉。
-  const filterGroup = groupFilter !== 'all' && groups ? groups.find((g) => g.id === groupFilter) ?? null : null;
-  const visibleRoster = filterGroup
-    ? roster.filter((row) => filterGroup.memberUids.includes(String(row.uid ?? '').trim()))
-    : roster;
+  // 站長 12-08：小組篩選多「未分組」（不屬於任何小組的成員），值為 '__none'。
+  const filterGroup = groupFilter !== 'all' && groupFilter !== UNGROUPED && groups ? groups.find((g) => g.id === groupFilter) ?? null : null;
+  const filterUngrouped = groupFilter === UNGROUPED && !!groups && groups.length > 0;
+  const groupedUids = useMemo(() => new Set((groups ?? []).flatMap((g) => g.memberUids)), [groups]);
+  const trimmedQuery = query.trim();
+  const visibleRoster = useMemo(() => {
+    let rows: readonly TeamRosterRow[] = roster;
+    if (filterGroup) rows = rows.filter((row) => filterGroup.memberUids.includes(String(row.uid ?? '').trim()));
+    else if (filterUngrouped) rows = rows.filter((row) => !groupedUids.has(String(row.uid ?? '').trim()));
+    if (trimmedQuery) rows = rows.filter((row) => matchMemberQuery(team, row, trimmedQuery));
+    return sortMemberRows(team, rows, sortKey);
+  }, [roster, team, filterGroup, filterUngrouped, groupedUids, trimmedQuery, sortKey]);
+  const anyCondition = !!filterGroup || filterUngrouped || trimmedQuery !== '' || sortKey !== 'default';
+  const anyNarrowing = !!filterGroup || filterUngrouped || trimmedQuery !== '';
+  // 自己置頂（站長 12-07）；選了排序也仍置頂（站長 12-08）。
   const sections = groupRosterByRoleSection(visibleRoster, String(viewer.uid ?? '').trim());
+  const clearConditions = (): void => {
+    setGroupFilter('all');
+    setSortKey('default');
+    setQuery('');
+  };
 
   const showPrivateNotes = canViewMemberNote(viewer, team);
 
@@ -1099,7 +1126,7 @@ export function LegacyTeamMembersCard({
             {/* 篩選小組時顯示「篩選後／全部」（短字串，360 寬不擠右側兩鈕）。 */}
             <div class="td-member-total">
               <b>{visibleRoster.length}</b>
-              {filterGroup ? <span class="td-mc-total-of">{`／${roster.length}`}</span> : ' 位成員'}
+              {anyNarrowing ? <span class="td-mc-total-of">{`／${roster.length}`}</span> : ' 位成員'}
             </div>
           </div>
           {(canManage || showSgEntry) && (
@@ -1141,21 +1168,62 @@ export function LegacyTeamMembersCard({
           )}
         </div>
       </div>
-      {st && groups && groups.length > 0 && (
-        <div class="td-mc-filter">
-          <TeamMemberGroupFilter
-            label={st('subgroups.filterLabel')}
-            value={filterGroup ? filterGroup.id : 'all'}
-            options={[
-              { value: 'all', name: st('subgroups.filterAll'), count: roster.length },
-              ...groups.map((g) => ({
-                value: g.id,
-                name: g.name,
-                count: g.memberUids.filter((u) => rosterUids.has(u)).length,
-              })),
-            ]}
-            onChange={setGroupFilter}
-          />
+      {qt && roster.length > 1 && (
+        <div class="td-mc-tools">
+          <div class="td-mc-search-row">
+          <label class="td-mc-search">
+            <svg class="td-mc-search-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <circle cx="11" cy="11" r="6.5"></circle>
+              <path d="m16 16 4.5 4.5"></path>
+            </svg>
+            <input
+              type="search"
+              class="td-mc-search-input"
+              value={query}
+              maxLength={30}
+              enterKeyHint="search"
+              autoComplete="off"
+              placeholder={qt('subgroups.searchPlaceholder')}
+              aria-label={qt('subgroups.searchLabel')}
+              onInput={(event) => setQuery((event.currentTarget as HTMLInputElement).value)}
+            />
+            {query !== '' && (
+              <button type="button" class="td-mc-search-clear" aria-label={qt('subgroups.searchClear')} onClick={() => setQuery('')}>
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 7l10 10M17 7 7 17"></path></svg>
+              </button>
+            )}
+          </label>
+            {anyCondition && (
+              <button type="button" class="td-mc-clear" onClick={clearConditions}>{qt('subgroups.clearAll')}</button>
+            )}
+          </div>
+          <div class="td-mc-filter">
+            {st && groups && groups.length > 0 && (
+              <TeamMemberGroupFilter
+                label={st('subgroups.filterLabel')}
+                value={filterGroup ? filterGroup.id : filterUngrouped ? UNGROUPED : 'all'}
+                active={!!filterGroup || filterUngrouped}
+                options={[
+                  { value: 'all', name: st('subgroups.filterAll'), count: roster.length },
+                  { value: UNGROUPED, name: st('subgroups.filterNone'), count: roster.filter((row) => !groupedUids.has(String(row.uid ?? '').trim())).length },
+                  ...groups.map((g) => ({
+                    value: g.id,
+                    name: g.name,
+                    count: g.memberUids.filter((u) => rosterUids.has(u)).length,
+                  })),
+                ]}
+                onChange={setGroupFilter}
+              />
+            )}
+            <TeamMemberGroupFilter
+              label={qt('subgroups.sortLabel')}
+              icon="sort"
+              value={sortKey}
+              active={sortKey !== 'default'}
+              options={MEMBER_SORT_KEYS.map((key) => ({ value: key, name: qt(`subgroups.sort.${key}`) }))}
+              onChange={(value) => setSortKey(value as MemberSortKey)}
+            />
+          </div>
         </div>
       )}
       {sections.length > 0 ? (
@@ -1172,7 +1240,14 @@ export function LegacyTeamMembersCard({
           ))}
         </div>
       ) : (
-        <div class="td-member-empty">{lt('teamDetail.none', '無')}</div>
+        anyNarrowing && qt ? (
+          <div class="td-mc-noresult">
+            <p>{qt('subgroups.noResult')}</p>
+            <button type="button" class="td-mc-clear" onClick={clearConditions}>{qt('subgroups.clearAll')}</button>
+          </div>
+        ) : (
+          <div class="td-member-empty">{lt('teamDetail.none', '無')}</div>
+        )
       )}
       {zoomView && <TeamMemberZoomDialog view={zoomView} comp={zoomComp} onClose={() => setZoomUid(null)} />}
       {effectiveEditMode && dialog?.kind === 'note' && (

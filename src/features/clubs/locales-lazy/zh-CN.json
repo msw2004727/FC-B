@@ -2,6 +2,18 @@
   "subgroups": {
     "filterLabel": "按小组筛选",
     "filterAll": "全部小组",
+    "filterNone": "未分组",
+    "searchPlaceholder": "搜索昵称、号码、位置",
+    "searchLabel": "搜索成员",
+    "searchClear": "清除搜索",
+    "sortLabel": "排序",
+    "clearAll": "清除条件",
+    "noResult": "找不到符合的成员",
+    "sort": {
+      "default": "默认排序",
+      "jerseyAsc": "号码 小→大",
+      "jerseyDesc": "号码 大→小"
+    },
     "editBtn": "编辑小组",
     "manageTitle": "小组管理",
     "close": "关闭",

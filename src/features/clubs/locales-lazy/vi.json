@@ -1,7 +1,19 @@
 {
   "subgroups": {
     "filterLabel": "Lọc theo nhóm",
-    "filterAll": "Tất cả nhóm",
+    "filterAll": "Mọi nhóm",
+    "filterNone": "Chưa có nhóm",
+    "searchPlaceholder": "Tìm tên, số áo, vị trí",
+    "searchLabel": "Tìm thành viên",
+    "searchClear": "Xóa tìm kiếm",
+    "sortLabel": "Sắp xếp",
+    "clearAll": "Xóa lọc",
+    "noResult": "Không có thành viên phù hợp",
+    "sort": {
+      "default": "Mặc định",
+      "jerseyAsc": "Số áo ↑",
+      "jerseyDesc": "Số áo ↓"
+    },
     "editBtn": "Sửa nhóm",
     "manageTitle": "Quản lý nhóm",
     "close": "Đóng",

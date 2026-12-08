@@ -146,6 +146,7 @@ describe('成員卡放大', () => {
       const menu = await openFilter();
       expect(within(menu).getAllByRole('menuitemradio').map((el) => el.querySelector('.td-gf-opt-name')?.textContent)).toEqual([
         '全部小組',
+        '未分組',
         '同名組',
         '同名組',
       ]);
@@ -191,7 +192,9 @@ describe('成員頁小組下拉篩選', () => {
     const { container } = renderCard();
     await waitFor(() => expect(loadTeamSubgroups).toHaveBeenCalled());
     await new Promise((r) => setTimeout(r, 0));
-    expect(container.querySelector('.td-mc-filter')).toBeNull();
+    // 站長 12-08：工具列（搜尋、排序）仍在，只是沒有小組下拉。
+    expect(container.querySelector('.td-mc-filter .td-gf-icon path')?.getAttribute('d')).not.toContain('M3 5h18');
+    expect(container.querySelectorAll('.td-mc-filter .td-gf').length).toBe(1);
   });
 
   it('觸發鈕顯示目前小組與人數；選單列出全部小組與各組（人數只算還在俱樂部的人），目前選中有勾', async () => {
@@ -205,10 +208,11 @@ describe('成員頁小組下拉篩選', () => {
     const items = within(menu).getAllByRole('menuitemradio');
     expect(items.map((el) => [el.querySelector('.td-gf-opt-name')?.textContent, el.querySelector('.td-gf-opt-count')?.textContent])).toEqual([
       ['全部小組', '5'],
+      ['未分組', '1'],
       ['A 隊', '2'],
       ['B 隊', '2'],
     ]);
-    expect(items.map((el) => el.getAttribute('aria-checked'))).toEqual(['true', 'false', 'false']);
+    expect(items.map((el) => el.getAttribute('aria-checked'))).toEqual(['true', 'false', 'false', 'false']);
   });
 
   it('選了小組只剩該組成員、空的身分段隱藏、人數顯示 篩選數／總數，選單收起', async () => {

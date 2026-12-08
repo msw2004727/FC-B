@@ -2,6 +2,18 @@
   "subgroups": {
     "filterLabel": "그룹별 필터",
     "filterAll": "전체 그룹",
+    "filterNone": "그룹 없음",
+    "searchPlaceholder": "이름·등번호·포지션 검색",
+    "searchLabel": "멤버 검색",
+    "searchClear": "검색 지우기",
+    "sortLabel": "정렬",
+    "clearAll": "초기화",
+    "noResult": "일치하는 멤버가 없습니다",
+    "sort": {
+      "default": "기본",
+      "jerseyAsc": "번호 ↑",
+      "jerseyDesc": "번호 ↓"
+    },
     "editBtn": "소그룹 편집",
     "manageTitle": "소그룹 관리",
     "close": "닫기",

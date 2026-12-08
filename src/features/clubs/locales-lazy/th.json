@@ -2,6 +2,18 @@
   "subgroups": {
     "filterLabel": "กรองตามกลุ่ม",
     "filterAll": "ทุกกลุ่ม",
+    "filterNone": "ไม่มีกลุ่ม",
+    "searchPlaceholder": "ค้นหาชื่อ เบอร์ ตำแหน่ง",
+    "searchLabel": "ค้นหาสมาชิก",
+    "searchClear": "ล้างการค้นหา",
+    "sortLabel": "เรียงลำดับ",
+    "clearAll": "ล้าง",
+    "noResult": "ไม่พบสมาชิกที่ตรงกัน",
+    "sort": {
+      "default": "ค่าเริ่มต้น",
+      "jerseyAsc": "เบอร์ ↑",
+      "jerseyDesc": "เบอร์ ↓"
+    },
     "editBtn": "แก้ไขกลุ่ม",
     "manageTitle": "จัดการกลุ่ม",
     "close": "ปิด",

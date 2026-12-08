@@ -2,6 +2,18 @@
   "subgroups": {
     "filterLabel": "依小組篩選",
     "filterAll": "全部小組",
+    "filterNone": "未分組",
+    "searchPlaceholder": "搜尋暱稱、背號、位置",
+    "searchLabel": "搜尋成員",
+    "searchClear": "清除搜尋",
+    "sortLabel": "排序",
+    "clearAll": "清除條件",
+    "noResult": "找不到符合的成員",
+    "sort": {
+      "default": "預設排序",
+      "jerseyAsc": "背號 小→大",
+      "jerseyDesc": "背號 大→小"
+    },
     "editBtn": "編輯小組",
     "manageTitle": "小組管理",
     "close": "關閉",

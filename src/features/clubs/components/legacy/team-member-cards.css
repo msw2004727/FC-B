@@ -203,7 +203,26 @@
 
 /* 小組篩選（站長 12-06 第六輪，取代原生下拉）：膠囊觸發鈕＋卡片風格選單；選項附人數、目前選中有勾。 */
 /* 選單掛到 body、fixed 定位（fix2，取代 fix1 的「定位基準放整列」）：位置、寬高上限由 TeamMemberGroupFilter 依觸發鈕與頂部列／底部導覽算好寫在 style。 */
-.td-mc-filter { padding: 10px 15px 0; }
+.td-mc-filter { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; }
+/* 站長 12-08：搜尋＋小組＋排序工具列。搜尋框一整排，下面一排是小組、排序膠囊與「清除條件」。 */
+.td-mc-tools { display: flex; flex-direction: column; gap: 8px; padding: 10px 15px 0; }
+.td-mc-search-row { display: flex; align-items: center; gap: 8px; }
+/* 兩顆膠囊照內容寬度；放不下時先縮小組那顆（名稱用刪節號），排序那顆保持完整（最多 60%），不換行。 */
+.td-mc-filter > .td-gf { flex: 0 1 auto; min-width: 0; }
+.td-mc-filter > .td-gf:last-child { flex-shrink: 0; max-width: 60%; }
+.td-mc-filter .td-gf-trigger { gap: 4px; padding: 0 8px 0 9px; }
+.td-mc-search { position: relative; flex: 1 1 auto; min-width: 0; display: flex; align-items: center; height: 38px; padding: 0 6px 0 12px; border: 1px solid var(--td-mm-line); border-radius: 999px; background: var(--td-mm-surface); }
+.td-mc-search:focus-within { border-color: color-mix(in srgb, var(--td-mm-accent-ink) 55%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--td-mm-accent-ink) 14%, transparent); }
+.td-mc-search-icon { flex: 0 0 auto; width: 16px; height: 16px; fill: none; stroke: var(--td-mm-ink-3); stroke-width: 2; stroke-linecap: round; }
+.td-mc-search-input { flex: 1 1 auto; min-width: 0; height: 100%; margin: 0 0 0 8px; padding: 0; border: 0; outline: none; background: transparent; color: var(--td-mm-ink); font-size: 16px; -webkit-appearance: none; appearance: none; }
+.td-mc-search-input::placeholder { color: var(--td-mm-ink-3); opacity: 1; }
+.td-mc-search-input::-webkit-search-cancel-button { display: none; }
+.td-mc-search-clear { display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; width: 28px; height: 28px; margin: 0; padding: 0; border: 0; border-radius: 50%; background: var(--td-mm-chip); color: var(--td-mm-ink-2); cursor: pointer; }
+.td-mc-search-clear svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
+.td-mc-clear { flex: 0 0 auto; height: 34px; margin: 0; padding: 0 4px; border: 0; background: transparent; color: var(--td-mm-accent-ink); font-size: 13.5px; font-weight: 700; white-space: nowrap; cursor: pointer; }
+.td-gf.is-active .td-gf-trigger { border-color: color-mix(in srgb, var(--td-mm-accent-ink) 45%, transparent); background: var(--td-mm-accent-bg); color: var(--td-mm-accent-ink); font-weight: 700; }
+.td-mc-noresult { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 28px 16px 18px; color: var(--td-mm-ink-3); font-size: 13.5px; }
+.td-mc-noresult p { margin: 0; white-space: nowrap; }
 .td-gf { display: inline-block; max-width: 100%; vertical-align: top; }
 .td-gf-trigger {
   display: inline-flex;

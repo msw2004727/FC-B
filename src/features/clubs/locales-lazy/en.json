@@ -1,7 +1,19 @@
 {
   "subgroups": {
     "filterLabel": "Filter by group",
-    "filterAll": "All groups",
+    "filterAll": "All",
+    "filterNone": "No group",
+    "searchPlaceholder": "Search name, number, position",
+    "searchLabel": "Search members",
+    "searchClear": "Clear search",
+    "sortLabel": "Sort",
+    "clearAll": "Clear",
+    "noResult": "No matching members",
+    "sort": {
+      "default": "Default",
+      "jerseyAsc": "No. 1→99",
+      "jerseyDesc": "No. 99→1"
+    },
     "editBtn": "Edit groups",
     "manageTitle": "Manage groups",
     "close": "Close",

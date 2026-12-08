@@ -1,7 +1,19 @@
 {
   "subgroups": {
     "filterLabel": "グループで絞り込み",
-    "filterAll": "すべてのグループ",
+    "filterAll": "全グループ",
+    "filterNone": "グループなし",
+    "searchPlaceholder": "名前・背番号・ポジションで検索",
+    "searchLabel": "メンバー検索",
+    "searchClear": "検索をクリア",
+    "sortLabel": "並び替え",
+    "clearAll": "クリア",
+    "noResult": "該当するメンバーがいません",
+    "sort": {
+      "default": "標準",
+      "jerseyAsc": "番号 ↑",
+      "jerseyDesc": "番号 ↓"
+    },
     "editBtn": "グループ編集",
     "manageTitle": "グループ管理",
     "close": "閉じる",
