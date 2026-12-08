@@ -194,23 +194,27 @@ describe('賽事首頁的指派記分員入口（第 9 項）', () => {
       return;
     }
     expect(entry).not.toBeNull();
-    // 主辦專用卡裡緊接在「賽程管理」下面
+    // 主辦專用卡（cp-host 第 2 批）：開賽前排在「排賽程」下面、第 4 號，之後是「比賽日」群組的賽程管理
     const rows = [...(entry?.parentElement?.querySelectorAll(':scope > button') ?? [])].map((node) => (node.getAttribute('aria-label') ?? node.textContent ?? '').trim());
-    expect(rows[rows.indexOf('賽程管理') + 1]).toBe('指派工作人員');
+    expect(rows[rows.indexOf('排賽程') + 1]).toBe('指派工作人員');
+    expect(rows[rows.indexOf('指派工作人員') + 1]).toBe('賽程管理');
     fireEvent.click(entry as HTMLElement);
     expect(window.location.pathname).toBe('/competitions/cup/staff');
   });
 
-  // 站長 11-30 第 2 項：主辦專用卡每個入口列左邊有 18px 線性圖示（讀屏名稱不變）。
-  it('主辦專用卡的入口列都有前置圖示', async () => {
+  // 站長 11-30 第 2 項：主辦專用卡每個入口列左邊有前置格（讀屏名稱不變）。cp-host 第 2 批：開賽前設定四項換成順序號碼 1～4
+  // （只表示順序、不讀出），賽事規則子列放空圖示格對齊，比賽日群組的賽程管理維持 18px 線性圖示。
+  it('主辦專用卡的入口列都有前置格：設定四項是號碼 1～4，賽程管理是圖示', async () => {
     draw(envOf(hostActor, HOST_STAFF));
     await screen.findAllByText('示範盃');
     const card = screen.getByRole('navigation', { name: '主辦專用' });
     const rows = [...card.querySelectorAll<HTMLElement>(':scope > button')];
     expect(rows.length).toBeGreaterThan(0);
     for (const row of rows) {
-      expect(row.querySelector(':scope > .ui-button__icon:first-child svg.d2-ico'), row.textContent ?? '').not.toBeNull();
+      expect(row.querySelector(':scope > .ui-button__icon:first-child'), row.textContent ?? '').not.toBeNull();
     }
+    expect([...card.querySelectorAll('.cph-no')].map((n) => n.textContent)).toEqual(['1', '2', '3', '4']);
+    expect(card.querySelector('[aria-label="賽程管理"] > .ui-button__icon:first-child svg.d2-ico')).not.toBeNull();
   });
 
   it('刪到一半時主辦卡整張不出現，入口也不出現', async () => {

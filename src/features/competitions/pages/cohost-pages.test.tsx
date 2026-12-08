@@ -205,28 +205,16 @@ describe('詳情頁共同主辦選單', () => {
     return [...document.querySelectorAll('[role="menu"] [role="menuitem"]')].map((el) => (el.textContent ?? '').trim());
   }
 
-  it('主辦在選單看到共同主辦管理項目', async () => {
-    draw(detailEnv(hostActor, ['host']), <CompetitionDetailPage />);
-    await waitFor(() => expect(menuTexts().length).toBeGreaterThan(0));
-    expect(menuTexts().some((t) => t.includes('管理協辦人'))).toBe(true);
-  });
-
-  it('共同主辦在選單看不到共同主辦管理項目', async () => {
-    draw(detailEnv(coHostActor, ['coHost']), <CompetitionDetailPage />);
-    await waitFor(() => expect(menuTexts().length).toBeGreaterThan(0));
-    expect(menuTexts().some((t) => t.includes('管理協辦人'))).toBe(false);
-  });
-
-  it('賽事已結束時主辦也看不到共同主辦管理項目', async () => {
-    draw(detailEnv(hostActor, ['host'], NOW - 60_000), <CompetitionDetailPage />);
-    await waitFor(() => expect(menuTexts().length).toBeGreaterThan(0));
-    expect(menuTexts().some((t) => t.includes('管理協辦人'))).toBe(false);
-  });
-
-  it('管理員在選單也看到共同主辦管理項目', async () => {
-    draw(detailEnv(adminActor, null), <CompetitionDetailPage />);
-    await waitFor(() => expect(menuTexts().length).toBeGreaterThan(0));
-    expect(menuTexts().some((t) => t.includes('管理協辦人'))).toBe(true);
+  // 「管理協辦人」已從 ⋮ 拿掉（cp-host 第 2 批，顧問 §3.1455）：跟主辦卡「指派工作人員」同一頁 /staff；主辦卡入口照舊看得到
+  it('主辦、管理員、共同主辦的選單都沒有「管理協辦人」；主辦與管理員從主辦卡「指派工作人員」進同一頁', async () => {
+    for (const [actor, roles] of [[hostActor, ['host']], [adminActor, null], [coHostActor, ['coHost']]] as const) {
+      const view = draw(detailEnv(actor, roles ? [...roles] : null), <CompetitionDetailPage />);
+      await waitFor(() => expect(menuTexts().length).toBeGreaterThan(0));
+      expect(menuTexts().some((t) => t.includes('管理協辦人'))).toBe(false);
+      expect(view.container.querySelector('nav.d2-manage [aria-label="指派工作人員"]')).not.toBeNull();
+      view.unmount();
+      cleanup();
+    }
   });
 });
 

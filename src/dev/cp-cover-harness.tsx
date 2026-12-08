@@ -326,9 +326,12 @@ async function pickPhoto(): Promise<void> {
 }
 
 async function openEdit(): Promise<void> {
-  await until('編輯賽事資訊鈕', () => buttonsNamed('編輯賽事資訊').length > 0);
-  click('編輯賽事資訊');
-  await until('編輯展開', () => buttonsNamed('編輯賽事資訊')[0]?.getAttribute('aria-expanded') === 'true');
+  // cp-host 第 2 批：快速編輯面板改由頁首「主辦 ▾」（看得到的字「主辦」）→「封面與聯絡」打開
+  await until('主辦選單鈕', () => buttonsNamed('主辦').length > 0);
+  click('主辦');
+  await until('封面與聯絡', () => document.querySelector('[role="menuitem"]') != null);
+  [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find((n) => (n.textContent ?? '').trim() === '封面與聯絡')?.click();
+  await until('編輯展開', () => document.getElementById('cp-comp-info') != null);
 }
 
 function hostManage(patch: Partial<CompetitionDoc>, upload?: CpInjectedEnv['coverUpload'], admin = false): CpInjectedEnv {

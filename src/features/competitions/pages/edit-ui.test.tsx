@@ -518,13 +518,19 @@ describe('編輯賽事：誰能編輯（入口與直開網址）', () => {
     expect([...repo.calls()].sort()).toEqual(['getCompetition', 'getStaff', 'listDivisions']);
   });
 
-  const doors = () => [...document.querySelectorAll('.cph-doors button')].map((node) => node.textContent);
-  it('報隊管理：主辦區最後一顆「編輯賽事」，按了進編輯頁；快速「編輯賽事資訊」照舊', async () => {
+  // 報隊管理頁首「主辦 ▾」（cp-host 第 2 批，取代連結列 .cph-doors 與「編輯賽事資訊 ▾」）：打開後讀選單列
+  const doors = () => {
+    const trigger = screen.queryByRole('button', { name: '主辦專用' });
+    if (!trigger) return [];
+    if (trigger.getAttribute('aria-expanded') !== 'true') fireEvent.click(trigger);
+    return [...document.querySelectorAll('[role="menu"] [role="menuitem"]')].map((node) => node.textContent);
+  };
+  it('報隊管理：「主辦 ▾」順序同主辦卡（目前這頁不列），細線下面是「封面與聯絡」；按「編輯賽事」進編輯頁', async () => {
     history.replaceState(null, '', '/competitions/cup/manage');
     draw(screenEnv('host-approved'), CompetitionManagePage);
-    expect(doors()).toEqual(['排賽程', '賽程管理', '指派工作人員', '賽事規則', '編輯賽事']);
-    expect(button('編輯賽事資訊')).toBeTruthy();
-    await press(button('編輯賽事'));
+    expect(doors()).toEqual(['編輯賽事', '賽事規則', '排賽程', '指派工作人員', '賽程管理', '封面與聯絡']);
+    expect((screen.getByRole('menuitem', { name: '封面與聯絡' }) as HTMLElement).style.borderTop).toContain('1px');
+    await press(screen.getByRole('menuitem', { name: '編輯賽事' }) as HTMLButtonElement);
     expect(`${location.pathname}${location.search}`).toBe(ENTRY_URL);
   });
 

@@ -910,7 +910,9 @@ describe('指派頁與我的場次', () => {
   it('管理頁有指派記分員連結', async () => {
     const previous = `${window.location.pathname}${window.location.search}`;
     draw(screenEnv('host-pending'), <CompetitionManagePage />);
-    const link = await screen.findByRole('button', { name: '指派工作人員' });
+    // cp-host 第 2 批：收在頁首「主辦 ▾」
+    fireEvent.click(await screen.findByRole('button', { name: '主辦專用' }));
+    const link = screen.getByRole('menuitem', { name: '指派工作人員' });
     fireEvent.click(link);
     expect(window.location.pathname).toBe('/competitions/cup/staff');
     window.history.pushState(null, '', previous || '/');

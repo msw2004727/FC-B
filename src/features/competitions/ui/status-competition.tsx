@@ -1,8 +1,8 @@
-// 賽事狀態入口與確認框（詳情頁主辦卡）。
+// 賽事狀態確認框：入口在詳情頁右上「⋮」紅字區（cp-host 第 2 批，站長 12-09 題 2；取代原本主辦卡最後一列 StatusCompetitionEntry）。
 // 對齊 status-access 的 canSetCompetitionStatus／statusTargetsOf；頁面用 canSetCompetitionStatus 擋顯示。
 // 取消賽事要勾「我了解」＋0.6 秒防連點，比照 DeleteDialog。
 // 左鈕用「返回」而不是「取消」，避免和右邊的「取消賽事」混淆。
-// 成功後入口先關框，再交給頁面的 onDone 就地更新根文件。
+// 成功後交給頁面的 onDone 關框並就地更新根文件。
 
 import type { JSX } from 'preact';
 import { useEffect, useId, useRef, useState } from 'preact/hooks';
@@ -24,8 +24,6 @@ import { cleanLine } from '../data/names';
 import { DELETE_ARM_MS, useArmed } from './delete-competition';
 import { errorOf, reasonText } from './feedback';
 import { AlertIcon } from './shell';
-import { ClockIcon } from './host-icons';
-import { HintRow } from './hint-row';
 
 export interface StatusCompetitionProps {
   ct: CompetitionsT;
@@ -39,7 +37,8 @@ export interface StatusCompetitionProps {
   previewOpen?: { choice?: StatusTarget; reason?: string; ack?: boolean; armed?: boolean; error?: string };
 }
 
-function entryKey(status: 'published' | 'postponed'): string {
+/** 入口與確認框標題：已發布「延期或取消賽事」、延期中「恢復或取消賽事」。 */
+export function statusEntryKey(status: 'published' | 'postponed'): string {
   return status === 'published' ? 'statusEntry' : 'statusEntryResume';
 }
 
@@ -53,31 +52,6 @@ function confirmKey(choice: StatusTarget): string {
   if (choice === 'postponed') return 'statusPostponeOk';
   if (choice === 'published') return 'statusResumeOk';
   return 'statusCancelOk';
-}
-
-export function StatusCompetitionEntry(props: StatusCompetitionProps): JSX.Element {
-  const { ct, status, previewOpen } = props;
-  const [open, setOpen] = useState(previewOpen != null);
-  return (
-    <>
-      <HintRow
-        label={ct(entryKey(status))}
-        hint={ct(status === 'published' ? 'hostHintStatus' : 'hostHintStatusResume')}
-        icon={<ClockIcon />}
-        onClick={() => setOpen(true)}
-      />
-      {open ? (
-        <StatusCompetitionDialog
-          {...props}
-          onClose={() => setOpen(false)}
-          onDone={(next) => {
-            setOpen(false);
-            props.onDone(next);
-          }}
-        />
-      ) : null}
-    </>
-  );
 }
 
 export function StatusCompetitionDialog(props: StatusCompetitionProps & { onClose: () => void }): JSX.Element {
@@ -190,7 +164,7 @@ export function StatusCompetitionDialog(props: StatusCompetitionProps & { onClos
       open
       size="sm"
       class="d2-panel"
-      title={ct(entryKey(status))}
+      title={ct(statusEntryKey(status))}
       busy={busy}
       onClose={onClose}
       footer={(
