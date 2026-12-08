@@ -330,6 +330,7 @@ function StaffView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Eleme
         empty={ct('inviteNone')}
         rows={inviteRows(ct, invites, savedCodes)}
         revokeLabel={ct('inviteRevoke')}
+        moreLabel={ct('more')}
         copyLabel={ct('inviteCopy')}
         rotateLabel={ct('inviteRotate')}
         onCopy={(id) => {
