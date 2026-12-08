@@ -3,7 +3,7 @@
 // 送出只送有變的鍵在 payload.ts#buildUpdateInput；權限與入口在 access.ts#canEditCompetition。
 
 import { shownCover } from '../data/cover';
-import type { CompetitionDoc, DivisionDoc, StaffRole } from '../data/types';
+import { NO_ORGS, type CompetitionDoc, type CompetitionOrgs, type DivisionDoc, type StaffRole } from '../data/types';
 import { isPrimaryHostView } from '../delete-access';
 import { toDatetimeLocalValue } from '../format';
 import type { DivisionDraft, EditDraft, VenueDraft } from '../payload';
@@ -52,7 +52,7 @@ export function divisionDraft(division: DivisionDoc): DivisionDraft {
 }
 
 /** 預填值：取消時拿來比對「有沒有改過」，送出時拿來比對要送哪些鍵。 */
-export function editDraftOf(source: EditSource): EditDraft & { hostTeamId: string } {
+export function editDraftOf(source: EditSource): EditDraft & { hostTeamId: string; orgs: CompetitionOrgs } {
   const c = source.competition;
   return {
     name: c.name,
@@ -69,6 +69,7 @@ export function editDraftOf(source: EditSource): EditDraft & { hostTeamId: strin
     venues: c.venues.length > 0 ? c.venues.map(venueDraft) : [{ name: '', address: '' }],
     divisions: source.divisions.map(divisionDraft),
     cover: shownCover(c, source.isAdmin),
+    orgs: c.orgs ?? NO_ORGS,
   };
 }
 

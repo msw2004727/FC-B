@@ -12,7 +12,7 @@ import type {
   CpReportInput,
   CpReviewEntryInput,
 } from './data/cp-callables';
-import type { CompetitionCategory, CompetitionCover, DivisionInput, PaymentStatusWrite, ReportReason, RosterPositionCode, Venue } from './data/types';
+import type { CompetitionCategory, CompetitionCover, CompetitionOrgs, DivisionInput, PaymentStatusWrite, ReportReason, RosterPositionCode, Venue } from './data/types';
 
 export type PositionChoice = 'none' | RosterPositionCode;
 
@@ -64,6 +64,20 @@ export interface WizardDraft {
   contactNote?: string;
   /** 已上傳好的封面；沒選是 null／省略，這時 payload 不帶 cover 鍵（舊 cpHost 會回 UNKNOWN_FIELD）。 */
   cover?: CompetitionCover | null;
+  /** 協辦方／指導單位／贊助商（站長 12-08）。三類都空時 payload 不帶 orgs 鍵。 */
+  orgs?: CompetitionOrgs;
+}
+
+/** 送出前整理：名稱去頭尾空白、空名稱丟掉；三類都空回 null（建立不帶鍵、編輯送 null 清空）。 */
+export function orgsPayload(orgs: CompetitionOrgs | undefined): CompetitionOrgs | null {
+  if (!orgs) return null;
+  const names = (list: readonly string[]): string[] => list.map((name) => name.trim()).filter(Boolean);
+  const sponsors = orgs.sponsors
+    .map((s) => ({ ...s, name: s.name.trim() }))
+    .filter((s) => s.name)
+    .map((s) => (s.tier ? { name: s.name, tier: s.tier } : { name: s.name }));
+  const out = { co: names(orgs.co), guide: names(orgs.guide), sponsors };
+  return out.co.length + out.guide.length + sponsors.length > 0 ? out : null;
 }
 
 function venueOf(draft: VenueDraft): Venue {
@@ -105,6 +119,7 @@ function divisionOf(draft: DivisionDraft): DivisionInput {
 /** 個人不送 hostTeamId／feeNote；俱樂部不送 hostDisplay。liveLinks 這期畫面沒有，送空陣列。 */
 export function buildCreateInput(draft: WizardDraft): CpHostCreateInput {
   const contactNote = draft.contactNote?.trim() ?? '';
+  const orgs = orgsPayload(draft.orgs);
   const common = {
     name: draft.name.trim(),
     sport: 'football' as const,
@@ -119,6 +134,7 @@ export function buildCreateInput(draft: WizardDraft): CpHostCreateInput {
     category: draft.category,
     ...(contactNote ? { contactNote } : {}),
     ...(draft.cover ? { cover: coverInput(draft.cover) } : {}),
+    ...(orgs ? { orgs } : {}),
   };
   if (draft.hostType === 'club') {
     const feeNote = draft.feeNote.trim();
@@ -147,6 +163,8 @@ export interface EditDraft {
   venues: VenueDraft[];
   divisions: DivisionDraft[];
   cover: CompetitionCover | null;
+  /** 協辦方／指導單位／贊助商；沒有＝三類都空。 */
+  orgs?: CompetitionOrgs;
 }
 
 function divisionRow(draft: DivisionDraft, club: boolean): DivisionInput {
@@ -196,6 +214,8 @@ export function buildUpdateInput(
   if (coverKey(after.cover) !== coverKey(before.cover)) {
     out.cover = after.cover ? coverInput(after.cover) : null;
   }
+  const orgs = orgsPayload(after.orgs);
+  if (JSON.stringify(orgs) !== JSON.stringify(orgsPayload(before.orgs))) out.orgs = orgs;
   if (Object.keys(out).length <= 1) return null;
   // dryRun／ackAffected 只在組別有變更時才有意義（後端只在 divisions 存在時理會這兩個鍵）。
   if (out.divisions) {

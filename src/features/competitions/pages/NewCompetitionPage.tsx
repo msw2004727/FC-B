@@ -28,7 +28,8 @@ import { useInjectedEnv, type CpActor, type CpInjectedEnv } from '../env';
 import { LiveBoundary } from '../live';
 import { clipCodePoints, fromDatetimeLocalValue, formatTaipeiDateTime } from '../format';
 import { buildCreateInput, buildUpdateInput, type DivisionDraft, type VenueDraft, type WizardDraft } from '../payload';
-import type { CompetitionCategory, CompetitionDoc, DivisionDoc, StaffDoc } from '../data/types';
+import { NO_ORGS, type CompetitionCategory, type CompetitionDoc, type CompetitionOrgs, type DivisionDoc, type StaffDoc } from '../data/types';
+import { OrgsField } from '../ui/orgs-field';
 import { categoryText } from '../ui/schedule-board';
 import { representativeClubs } from '../rep-clubs';
 import { dangerConfirm } from '../ui/danger-confirm';
@@ -106,7 +107,9 @@ function problemText(ct: (key: string, params?: Record<string, string | number>)
   const num = (v: unknown): number => (typeof v === 'number' ? v : 0);
   const kind = f.split('.').pop() ?? '';
   const nameKey = f.startsWith('venues.') ? 'venueName' : f.startsWith('divisions.') ? 'divisionName' : 'name';
-  const key = kind === 'name' ? nameKey : LABEL_KEY[kind];
+  // 協辦方／指導單位／贊助商（orgs.co.N、orgs.guide.N、orgs.sponsors.N.name…）一律報那一類的欄名
+  const orgKey = f.startsWith('orgs.co') ? 'orgCoField' : f.startsWith('orgs.guide') ? 'orgGuideField' : f.startsWith('orgs.') ? 'orgSponsorField' : null;
+  const key = orgKey ?? (kind === 'name' ? nameKey : LABEL_KEY[kind]);
   const label = key ? ct(key) : '';
   const timeKey = TIME_REQUIRED_KEY[f];
   const orderKey = ORDER_KEY[f];
@@ -199,6 +202,8 @@ interface FormState {
   divisions: DivisionDraft[];
   /** 已上傳好的封面（選填）；null＝沒選，送出時不帶 cover 鍵。 */
   cover: CoverShown | null;
+  /** 協辦方／指導單位／贊助商（站長 12-08，選填）。 */
+  orgs: CompetitionOrgs;
 }
 
 function blankForm(): FormState {
@@ -217,6 +222,7 @@ function blankForm(): FormState {
     venues: [emptyVenue()],
     divisions: [{ ...emptyDivision(), name: '' }],
     cover: null,
+    orgs: NO_ORGS,
   };
 }
 
@@ -238,6 +244,7 @@ function formFromEnv(env: CpInjectedEnv): FormState {
     venues: seed.venues.map((venue) => ({ ...venue })),
     divisions: seed.divisions.map((division) => ({ ...division })),
     cover: seed.cover ?? null,
+    orgs: NO_ORGS,
   };
 }
 
@@ -262,6 +269,7 @@ function toDraft(form: FormState, hostDisplay: string): WizardDraft | null {
     venues: form.venues,
     divisions: form.divisions,
     cover: form.cover,
+    orgs: form.orgs,
   };
 }
 
@@ -987,6 +995,18 @@ function WizardView({ env, edit, onSwitched }: { env: CpInjectedEnv; edit?: Edit
               />
               {form.hostType === 'personal' ? <p class="cps-cap cph-hint">{ct('contactEmptyHint')}</p> : null}
             </div>
+          </CpCard>
+          {/* 協辦方／指導單位／贊助商（站長 12-08 選 B 版）：選填，排在主辦卡下面，與首頁主辦列下面的順序相同 */}
+          <CpCard class="cph-tight">
+            <h2 class="cp3-sec-h">{ct('orgsTitle')}</h2>
+            <OrgsField
+              ct={ct}
+              value={form.orgs}
+              onChange={(orgs) => {
+                patch({ orgs });
+                setError((current) => (current?.field?.startsWith('orgs') ? null : current));
+              }}
+            />
           </CpCard>
           <CpCard class="cph-tight">
             <h2 class="cp3-sec-h">{ct('regPeriod')}</h2>

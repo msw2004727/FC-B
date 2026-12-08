@@ -7,7 +7,7 @@
 // 「emulator 一律禁止」擋板。那道擋板是為了避免打到正式 Functions；這裡的實例在模擬器模式已接到本機。
 // ASSUMPTION: 更新的四個時間在型別裡包成 schedule，送出時攤成四個欄位，不送 schedule 這個鍵。
 
-import type { CompetitionCategory, CompetitionCover, DivisionInput, PaymentStatusWrite, ReportReason, Venue } from './types';
+import type { CompetitionCategory, CompetitionCover, CompetitionOrgs, DivisionInput, PaymentStatusWrite, ReportReason, Venue } from './types';
 import { getCpFirebase } from './cp-firebase';
 
 export type CpCallableName = 'cpHost' | 'cpEntry' | 'cpParticipant';
@@ -133,6 +133,8 @@ interface CpHostCommon {
    * UNKNOWN_FIELD，前端比後端先上時一般建賽才不會失敗。
    */
   cover?: CompetitionCover;
+  /** 協辦方／指導單位／贊助商（站長 12-08）。三類都空時不帶這個鍵（同 cover：舊 cpHost 收到會回 UNKNOWN_FIELD）。 */
+  orgs?: CompetitionOrgs;
 }
 
 export type CpHostCreateInput = CpHostCommon & (
@@ -161,6 +163,7 @@ export function cpHostCreate(input: CpHostCreateInput): Promise<CpHostCreateResu
     category: input.category,
     contactNote: input.contactNote,
     cover: input.cover,
+    orgs: input.orgs,
   };
   if (input.hostType === 'club') {
     return callAction('cpHost', payload('create', {
@@ -181,6 +184,7 @@ export function cpHostCreate(input: CpHostCreateInput): Promise<CpHostCreateResu
 // category 是卡 A 新增的欄位；不送時不帶這個鍵。
 // contactNote 送 null 或空字串，伺服器寫 null。不送這個鍵就不動原本的文字。
 // cover：物件＝換新、null＝移除、不送＝不動（已結束／已取消只能單獨送 { cid, cover: null }）。
+// orgs（站長 12-08）：物件＝整份換新、null＝清空、不送＝不動。
 export interface CpHostUpdateInput {
   cid: string;
   name?: string;
@@ -193,6 +197,8 @@ export interface CpHostUpdateInput {
   category?: CompetitionCategory;
   contactNote?: string | null;
   cover?: CompetitionCover | null;
+  /** 協辦方／指導單位／贊助商：物件＝整份換新、null＝清空、不送＝不動。 */
+  orgs?: CompetitionOrgs | null;
   /** 只掃描受影響的隊伍、不寫入；回 affected 給收緊預覽。 */
   dryRun?: boolean;
   /** 收緊規則影響到已報名隊伍時必須帶 true，否則後端回 TIGHTEN_ACK_REQUIRED。 */

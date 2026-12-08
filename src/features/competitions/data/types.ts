@@ -69,6 +69,23 @@ export interface DivisionInput {
   feePerTeam?: number;
 }
 
+/** 贊助商分級（站長 12-08）：title＝冠名、major＝主要；沒有這鍵＝一般贊助。 */
+export type SponsorTier = 'title' | 'major';
+export interface Sponsor {
+  name: string;
+  tier?: SponsorTier;
+}
+/** 各類筆數與名稱長度上限（與 functions-cp validate.ts 的 LIMITS.orgs* 相同）。 */
+export const ORG_LIMITS = Object.freeze({ co: 10, guide: 10, sponsors: 40, nameMax: 30, titleMax: 3 });
+/** 主辦以外的單位（站長 12-08）：協辦方、指導單位、贊助商，各自照主辦輸入的順序。舊賽事沒有這欄。 */
+export interface CompetitionOrgs {
+  co: string[];
+  guide: string[];
+  sponsors: Sponsor[];
+}
+/** 三類都空（表單預設值；不可變，編輯一律產生新陣列）。 */
+export const NO_ORGS: CompetitionOrgs = Object.freeze({ co: [], guide: [], sponsors: [] }) as unknown as CompetitionOrgs;
+
 /** 賽事封面的 Firebase Storage 下載網址（同一個 images/competitions/c_… 資料夾）。 */
 export interface CompetitionCover {
   url: string;
@@ -123,6 +140,8 @@ export interface CompetitionDoc {
   liveLinks: string[];
   /** 公開聯絡文字。沒有或空白讀成 null。 */
   contactNote: string | null;
+  /** 協辦方、指導單位、贊助商（站長 12-08）。三類都空時不放這個鍵。 */
+  orgs?: CompetitionOrgs;
   /** 沒有這個欄位時是空陣列（舊賽事）。 */
   notices: CompetitionNotice[];
   /**

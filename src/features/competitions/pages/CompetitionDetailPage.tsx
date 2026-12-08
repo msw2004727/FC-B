@@ -60,6 +60,7 @@ import { StatusCompetitionEntry } from '../ui/status-competition';
 import { UnpublishCompetition } from '../ui/unpublish-competition';
 import { EditIcon, EntriesIcon, MatchListIcon, ScheduleAddIcon, StaffIcon, TeamsIcon } from '../ui/host-icons';
 import { HostLine, hostLineShown, PublicBoard } from '../ui/public-board';
+import { OrgRows, orgsShown } from '../ui/org-rows';
 import { StatusTag, type StatusKind } from '../ui/status-tag';
 import { InfoList } from '../ui/info-list';
 import { CpCard, CpFrame, CpI18nPending, CpRow, AlertIcon, NextIcon } from '../ui/shell';
@@ -1191,15 +1192,19 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
             {ct('publish')}
           </Button>
         ) : undefined}
-        foot={hostLineShown(clubTeamId, competition.contactNote) ? (
-          <HostLine
-            ct={ct}
-            hostName={hostName(competition, env)}
-            hostType={phase === 'recruit' ? (competition.hostType === 'club' ? ct('hostClub') : ct('hostPersonal')) : undefined}
-            contactNote={competition.contactNote}
-            clubTeamId={clubTeamId}
-            onOpenClub={openClub}
-          />
+        foot={hostLineShown(clubTeamId, competition.contactNote) || orgsShown(competition.orgs) ? (
+          <>
+            <HostLine
+              ct={ct}
+              hostName={hostName(competition, env)}
+              hostType={phase === 'recruit' ? (competition.hostType === 'club' ? ct('hostClub') : ct('hostPersonal')) : undefined}
+              contactNote={competition.contactNote}
+              clubTeamId={clubTeamId}
+              onOpenClub={openClub}
+            />
+            {/* 協辦方／指導單位／贊助商（站長 12-08 選 B 版） */}
+            <OrgRows ct={ct} orgs={competition.orgs} />
+          </>
         ) : undefined}
       />
       {/* 發布失敗：發布鈕在頂部賽事卡右下角，原因畫在賽事卡正下方（顧問 §3.1122 主辦卡 P3，取代原本畫在主辦卡下面） */}

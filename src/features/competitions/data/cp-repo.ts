@@ -18,6 +18,9 @@ import { rosterNumberOf } from './jersey';
 import {
   CP_READ_LIMIT,
   type CompetitionDoc,
+  type CompetitionOrgs,
+  ORG_LIMITS,
+  type Sponsor,
   type CompetitionSport,
   type CompetitionStatus,
   type CpMineItem,
@@ -294,6 +297,7 @@ export function competitionFromDoc(id: string, raw: Record<string, unknown>): Co
     feeNote: str(raw.feeNote),
     liveLinks,
     contactNote: contactNoteOf(raw.contactNote),
+    ...orgsField(raw.orgs),
     notices: noticesOf(raw.notices),
     lastMatchOriginAt: optNum(raw.lastMatchOriginAt),
     stateVersion: num(raw.stateVersion) ?? 0,
@@ -331,6 +335,23 @@ function withdrawJobField(value: unknown): { withdrawJob?: { id: string; cause: 
   const cause = value.cause;
   if (cause !== 'divisionRemoved' && cause !== 'unpublished' && cause !== 'rulesTightened') return {};
   return { withdrawJob: { id, cause } };
+}
+
+/** 協辦方、指導單位、贊助商（站長 12-08）：只收非空字串；三類都空就不放這個鍵（舊賽事形狀不變）。上限由伺服器把關，這裡只多防一層。 */
+function orgsField(value: unknown): { orgs?: CompetitionOrgs } {
+  if (!isRecord(value)) return {};
+  // 同名只留第一筆（伺服器已去重；這裡防壞資料讓表單的 key 重複）
+  const names = (list: unknown, max: number): string[] => [...new Set((Array.isArray(list) ? list : [])
+    .filter((name): name is string => typeof name === 'string' && name.trim() !== ''))].slice(0, max);
+  const sponsors: Sponsor[] = [];
+  for (const row of Array.isArray(value.sponsors) ? value.sponsors.slice(0, ORG_LIMITS.sponsors) : []) {
+    const name = isRecord(row) ? str(row.name) : null;
+    if (!name || sponsors.some((s) => s.name === name)) continue;
+    const tier = (row as Record<string, unknown>).tier;
+    sponsors.push(tier === 'title' || tier === 'major' ? { name, tier } : { name });
+  }
+  const orgs = { co: names(value.co, ORG_LIMITS.co), guide: names(value.guide, ORG_LIMITS.guide), sponsors };
+  return orgs.co.length + orgs.guide.length + sponsors.length > 0 ? { orgs } : {};
 }
 
 const NOTICE_KINDS: readonly NoticeKind[] = ['host', 'system'];

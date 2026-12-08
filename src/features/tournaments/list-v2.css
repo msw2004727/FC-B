@@ -93,7 +93,7 @@
 }
 /* 站內選中格用 accent-ink（淺色白字對比 5.5:1；accent 只有 3.75:1，審查 P3-5）；深色兩者同色 */
 #page-tournaments .cpl-src button.on { background: var(--d2-accent-ink); color: var(--d2-accent-on); font-weight: 700; }
-#page-tournaments .cpl-src button.on:last-child { background: var(--d2-ext); }
+#page-tournaments .cpl-src button.on:last-child, #page-tournaments.d2-ext .cpl-sw input:checked + .toggle-slider { background: var(--d2-ext); }
 #page-tournaments .cpl-src button:focus-visible { outline: 2px solid var(--d2-accent); outline-offset: -2px; }
 /* 玻璃面三處共用一條（切換軌道、分類分段、站內骨架卡；11-22 併範圍騰樣式預算） */
 #page-tournaments .cpl-src, #page-tournaments .cpl-seg, #page-tournaments .cpl-skel__card {
@@ -121,7 +121,6 @@
 /* 外部頁用外部主題色：分類選中、已結束開關、新增賽事 */
 #page-tournaments.d2-ext .cpl-seg__tab.on { color: var(--d2-ext-ink); }
 #page-tournaments.d2-ext .cpl-seg__tab.on::after { background: var(--d2-ext-soft); box-shadow: inset 0 0 0 1px var(--d2-ext-line); }
-#page-tournaments.d2-ext .cpl-sw input:checked + .toggle-slider { background: var(--d2-ext); }
 #page-tournaments.d2-ext .cpl-bar > .ui-button { --comp-button-background-default: var(--d2-ext); --comp-button-foreground-default: var(--d2-accent-on); }
 #page-tournaments .cpl-seg__tab:focus-visible { outline: 2px solid var(--d2-accent); outline-offset: -2px; border-radius: 8px; }
 
@@ -157,7 +156,6 @@
 #page-tournaments .cpl-xmsg { margin: 0; padding: 20px 0; text-align: center; font-size: 13px; line-height: 20px; color: var(--d2-text-2); }
 #page-tournaments .cpl-xmsg p { margin: 0 0 8px; }
 /* 站內卡右邊的 56×42 縮圖（InAppCardList 沿用這一格；外部清單已不用） */
-#page-tournaments .cpl-xrow__img { flex: 0 0 auto; width: 56px; height: 42px; border-radius: 8px; object-fit: cover; }
 
 /* 外部清單（站長 11-22）：外觀照 0.20261121a（8bbf5cea）的 .tc-panel／.tc-toolbar／.tc-status／.tc-card 一族，數值逐項照抄；
  * 深淺色不同的值放在上面兩條色票（--d2-xp-*、--d2-xc-*、--d2-chip-*）。面板左上角原本接資料夾頁籤是直角，
