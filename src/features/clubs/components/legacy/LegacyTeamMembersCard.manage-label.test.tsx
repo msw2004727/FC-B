@@ -63,7 +63,8 @@ describe('成員卡「成員管理／完成」鈕文案', () => {
     const css = readFileSync(resolve(__dirname, '../../team-join-review-sheet.css'), 'utf8');
     expect(css).toMatch(/\.tjr-row \{\s*display: flex;\s*flex-wrap: wrap;/);
     expect(css).toContain('.tjr-info { display: flex; flex: 1 1 0; flex-direction: column; gap: 2px; min-width: min-content; }');
-    expect(css).toMatch(/\.tjr-name \{\s*min-width: 0;\s*contain: inline-size;/);
+    // r4：舊 Safari 不支援 contain: inline-size，靠 width:0＋min-width:100% 讓長名字不撐寬（contain 保留作第二道），照樣省略號。
+    expect(css).toMatch(/\.tjr-name \{\s*width: 0;\s*min-width: 100%;\s*contain: inline-size;\s*overflow: hidden;\s*text-overflow: ellipsis;\s*white-space: nowrap;/);
     expect(css).toContain('margin-right: calc(-1 * var(--space-3))');
   });
 });
