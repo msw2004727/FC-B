@@ -65,8 +65,26 @@ export interface DivisionInput {
   minAge?: number;
   maxAge?: number;
   requireRealName?: boolean;
+  allowDupJersey?: boolean;
   feePerTeam?: number;
 }
+
+/** 贊助商分級（站長 12-08）：title＝冠名、major＝主要；沒有這鍵＝一般贊助。 */
+export type SponsorTier = 'title' | 'major';
+export interface Sponsor {
+  name: string;
+  tier?: SponsorTier;
+}
+/** 各類筆數與名稱長度上限（與 functions-cp validate.ts 的 LIMITS.orgs* 相同）。 */
+export const ORG_LIMITS = Object.freeze({ co: 10, guide: 10, sponsors: 40, nameMax: 30, titleMax: 3 });
+/** 主辦以外的單位（站長 12-08）：協辦方、指導單位、贊助商，各自照主辦輸入的順序。舊賽事沒有這欄。 */
+export interface CompetitionOrgs {
+  co: string[];
+  guide: string[];
+  sponsors: Sponsor[];
+}
+/** 三類都空（表單預設值；不可變，編輯一律產生新陣列）。 */
+export const NO_ORGS: CompetitionOrgs = Object.freeze({ co: [], guide: [], sponsors: [] }) as unknown as CompetitionOrgs;
 
 /** 賽事封面的 Firebase Storage 下載網址（同一個 images/competitions/c_… 資料夾）。 */
 export interface CompetitionCover {
@@ -122,6 +140,8 @@ export interface CompetitionDoc {
   liveLinks: string[];
   /** 公開聯絡文字。沒有或空白讀成 null。 */
   contactNote: string | null;
+  /** 協辦方、指導單位、贊助商（站長 12-08）。三類都空時不放這個鍵。 */
+  orgs?: CompetitionOrgs;
   /** 沒有這個欄位時是空陣列（舊賽事）。 */
   notices: CompetitionNotice[];
   /**
@@ -137,6 +157,11 @@ export interface CompetitionDoc {
    * 報隊清單用它在「已移除的組別」顯示原組別名稱。沒有就不放這個鍵。
    */
   removedDivisions?: Array<{ dvId: string; name: string }>;
+  /**
+   * 第一次發布的時間（毫秒）。再次發布不改（另寫 republishedAt），退回籌備也保留；
+   * 所以 draft＋有這欄＝發布過又退回（畫面寫「暫不公開」）。沒發布過不放這個鍵。
+   */
+  publishedAt?: number;
   /** 批次退件工作：removeDivision 建立、continueWithdrawJob 續跑；null 表示已結束或沒有。 */
   withdrawJob?: { id: string; cause: 'divisionRemoved' | 'unpublished' | 'rulesTightened' } | null;
 }
@@ -151,6 +176,8 @@ export interface DivisionDoc {
   minAge: number | null;
   maxAge: number | null;
   requireRealName: boolean;
+  /** 同隊允許重複背號（站長 12-07）；文件缺值讀成 false（不允許）。 */
+  allowDupJersey: boolean;
   feePerTeam: number;
   entryCount: number;
   approvedCount: number;
@@ -176,8 +203,14 @@ export interface DivisionDoc {
   schedVersion?: number;
   /** 籤位模型 S3：schedule.draw.slots（index 0＝籤位 1，值是 enId）。沒抽籤或格式不對是空陣列。 */
   drawSlots?: string[];
+  /** 預貼籤位：divisions.preSlots（鍵 '1'..'16'→enId）。鎖定前主辦指定；沒有或格式不對是 {}。 */
+  preSlots?: Record<string, string>;
+  /** divisions.preSlotsVer（預貼籤位的樂觀鎖），缺欄 0。 */
+  preSlotsVer?: number;
   /** 籤位模型 S3（1b）：divisions.schedule.breakStart／breakEnd（HH:MM）。沒存是 null。排賽程頁切到這組時帶入。 */
   schedBreak?: { start: string; end: string } | null;
+  /** 休息／活動時段（站長 12-08）：divisions.schedule.breaks，依日期、開始排序。沒存是空陣列。 */
+  schedBreaks?: SchedBreak[];
   /** 規則頁：divisions.rules 原文與 schedule.matchMinutes。交給 resolveDivisionRules 補預設；沒讀到組別是 undefined。 */
   rulesRaw?: Record<string, unknown> | null;
   matchMinutes?: number | null;
@@ -199,6 +232,8 @@ export interface EntryDoc {
   teamLogo: string | null;
   /** 小組隊的小組名快照（俱樂部小組第二段 §3.1）。俱樂部報名與舊報隊沒有這欄。顯示隊名時小組段不縮。 */
   subgroupName?: string;
+  /** 小組隊的小組 id（名單頁批量新增用來找小組成員）。俱樂部報名與舊報隊沒有這欄。 */
+  subgroupId?: string;
   /** 誰報的（第二段 §3.1）：'rep' 代表、'coach' 教練。舊報隊沒有這欄＝代表報的。公開文件不放 uid。 */
   regRole?: 'rep' | 'coach';
   /** 收緊規則後待調整；只在 pending／approved 有意義。代表看到就顯示待調整橫列。 */
@@ -243,6 +278,13 @@ export interface RosterPublicDoc {
 export interface RosterPrivateDoc {
   id: string;
   uid: string;
+}
+
+/** 一隊名單的私密欄（名單頁批量新增與編輯球員用）：uid 代填列是 null；note 只有代表、報隊教練與本人讀得到。 */
+export interface RosterPrivateOfEntry {
+  id: string;
+  uid: string | null;
+  note: string | null;
 }
 
 /** cpMine/{uid}/items。roles 含 host／rep／player；host true 表示我發起的。 */
@@ -313,6 +355,8 @@ export interface InviteDoc {
   createdAt: number | null;
   usedAt: number | null;
   usedMemberNo: number | null;
+  /** sha256(代碼) 小寫十六進位。只用來核對本機記住的代碼是否還是現行的（另一台裝置可能換過連結）。 */
+  codeHash?: string | null;
 }
 
 /** 檢舉紀錄（competitions/{cid}/reports/{reportId}，只有管理員可讀）。刻意不帶 reporterUid。 */
@@ -507,3 +551,6 @@ export const CP_READ_LIMIT = {
   /** 籤位模型 S3：排賽程頁籤位表，本組核准報隊（≤16 籤位，多 1 保險）。顧問 §3.1159。 */
   slotEntries: 17,
 } as const;
+
+/** 一段休息／活動時段。date YYYY-MM-DD，start／end HH:MM，label 主辦自填（1～10 字）。 */
+export interface SchedBreak { date: string; start: string; end: string; label: string }

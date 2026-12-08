@@ -23,6 +23,8 @@ const ALLOWED_CORE_USERS = [
   'src/features/home/pages/HomePage.tsx',
   // 營運儀表板 W6 截圖台的假模組（不進正式建置）：把 getFirebaseCore 換成一律拒絕，不是執行期呼叫端。
   'src/dev/ops-w6-firebase-fake.ts',
+  // 好友／關注截圖台的假模組（不進正式建置）：getFirebaseCore 回假 db，不是執行期呼叫端。
+  'src/dev/friends-harness/firebase-fake.ts',
 ];
 
 describe('getFirebaseCore 的使用者', () => {

@@ -67,7 +67,7 @@ function draw(value: CpInjectedEnv) {
 }
 
 function findButton(name: string): HTMLButtonElement | undefined {
-  return [...document.querySelectorAll('button')].find((node) => (node.textContent ?? '').trim() === name) as HTMLButtonElement | undefined;
+  return [...document.querySelectorAll('button')].find((node) => (node.getAttribute('aria-label') ?? node.textContent ?? '').trim() === name) as HTMLButtonElement | undefined;
 }
 
 function button(name: string): HTMLButtonElement {
@@ -151,12 +151,12 @@ describe('狀態變更入口顯示', () => {
   it('入口在「編輯賽事」之後、是主辦卡最後一列；「刪除賽事」只在右上「⋮」', async () => {
     draw(env({ actor: adminActor }));
     await screen.findByText('示範盃');
-    const all = [...document.querySelectorAll('button:not([role="menuitem"])')].map((node) => (node.textContent ?? '').trim());
+    const all = [...document.querySelectorAll('button:not([role="menuitem"])')].map((node) => (node.getAttribute('aria-label') ?? node.textContent ?? '').trim());
     const idx = all.indexOf('延期或取消賽事');
     expect(idx).toBeGreaterThan(all.indexOf('編輯賽事'));
     expect(all).not.toContain('刪除賽事');
     const card = (findButton('延期或取消賽事') as HTMLButtonElement).parentElement as HTMLElement;
-    const rows = [...card.querySelectorAll(':scope > button')].map((node) => (node.textContent ?? '').trim());
+    const rows = [...card.querySelectorAll(':scope > button')].map((node) => (node.getAttribute('aria-label') ?? node.textContent ?? '').trim());
     expect(rows.at(-1)).toBe('延期或取消賽事');
     fireEvent.click(screen.getByRole('button', { name: '更多' }));
     const menu = [...document.querySelectorAll('[role="menu"] [role="menuitem"]')].map((node) => (node.textContent ?? '').trim());
@@ -188,6 +188,24 @@ describe('狀態顯示規則', () => {
     await screen.findByText('示範盃');
     expect(findButton('恢復或取消賽事')).toBeTruthy();
     expect(findButton('延期或取消賽事')).toBeUndefined();
+  });
+
+  it('入口說明小字：延期中寫恢復；個人主辦不寫報名費與繳費（只限俱樂部主辦）', async () => {
+    draw(env({ actor: hostActor, staff: ['host'], comp: { ...PERSONAL, status: 'postponed' } }));
+    await screen.findByText('示範盃');
+    const hint = (name: string) => document.getElementById(findButton(name)?.getAttribute('aria-describedby') ?? '')?.textContent;
+    expect(hint('恢復或取消賽事')).toBe('恢復比賽・取消・取消後不能恢復');
+    expect(hint('編輯賽事')).toBe('名稱・日期・場地・組別');
+    expect(hint('報隊管理')).toBe('審核報隊・抽籤・鎖定名單');
+  });
+
+  it('入口說明小字：俱樂部主辦寫報名費與繳費', async () => {
+    draw(env({ actor: clubRepActor }));
+    await screen.findByText('示範盃');
+    const hint = (name: string) => document.getElementById(findButton(name)?.getAttribute('aria-describedby') ?? '')?.textContent;
+    expect(hint('延期或取消賽事')).toBe('延期・取消・取消後不能恢復');
+    expect(hint('編輯賽事')).toBe('名稱・日期・場地・組別・報名費');
+    expect(hint('報隊管理')).toBe('審核報隊・繳費・抽籤・鎖定名單');
   });
 
   it('下架時主辦看不到、管理員看得到', async () => {

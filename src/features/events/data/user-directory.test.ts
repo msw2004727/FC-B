@@ -4,11 +4,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   uid: 'viewer' as string | null,
   callFn: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
+  loadGraph: vi.fn(async () => ({})),
 }));
 vi.mock('@/data/auth', () => ({
   getCurrentUser: async () => mocks.uid ? { uid: mocks.uid } : null,
 }));
 vi.mock('@/data/callables', () => ({ callFn: mocks.callFn }));
+vi.mock('@/features/profile/friends/friends-cache', () => ({ loadGraph: mocks.loadGraph }));
 
 type DirectoryModule = typeof import('./user-directory');
 let directory: DirectoryModule;
@@ -27,6 +29,7 @@ beforeEach(async () => {
   vi.resetModules();
   mocks.uid = 'viewer';
   mocks.callFn.mockReset();
+  mocks.loadGraph.mockClear();
   document.documentElement.lang = 'zh-TW';
   directory = await import('./user-directory');
 });
@@ -177,5 +180,53 @@ describe('使用者目錄（1E-1）', () => {
     const result = directory.searchUserDirectory(users, ' ALPHA ', ['UID-A', 'b0']);
     expect(result.map(value => value.uid)).toEqual(['b1', 'b2', 'b3', 'b4', 'b5']);
     expect(directory.searchUserDirectory(users, '不存在', [])).toEqual([]);
+  });
+
+  it('search 好友→關注→其他，先過濾、組內維持原順序、最後才截五筆', async () => {
+    const rank = await import('@/core/friend-rank');
+    const ranks: Record<string, number> = { b6: 0, b5: 1 };
+    rank.setFriendRankProvider((uid) => ranks[uid] ?? 2);
+    try {
+      const users = Array.from({ length: 7 }, (_, index) => user(`b${index}`, `Alpha ${index}`));
+      const result = directory.searchUserDirectory(users, 'alpha', ['b0']);
+      expect(result.map(value => value.uid)).toEqual(['b6', 'b5', 'b1', 'b2', 'b3']);
+    } finally {
+      rank.setFriendRankProvider(null);
+    }
+  });
+
+  it('載入名錄時順便預讀自己的好友 graph（讀不到不影響名錄）', async () => {
+    mocks.loadGraph.mockRejectedValueOnce(new Error('x'));
+    mocks.callFn.mockResolvedValue({ users: [user('a')] });
+    await expect(directory.loadUserDirectory()).resolves.toBe(true);
+    await vi.waitFor(() => expect(mocks.loadGraph).toHaveBeenCalledWith('viewer'));
+  });
+
+  it('名錄先回來時等 graph 讀完才算載入完成（第一次搜尋就有好友排序，P2-1）', async () => {
+    const graph = deferred<unknown>();
+    mocks.loadGraph.mockReturnValueOnce(graph.promise as never);
+    mocks.callFn.mockResolvedValue({ users: [user('a')] });
+    let done = false;
+    const p = directory.loadUserDirectory().then((v) => { done = true; return v; });
+    await new Promise((r) => setTimeout(r, 30));
+    expect(done).toBe(false);
+    graph.resolve({});
+    await expect(p).resolves.toBe(true);
+  });
+
+  it('graph 一直沒回來：最多等 1.5 秒就照原排序', async () => {
+    vi.useFakeTimers();
+    try {
+      mocks.loadGraph.mockReturnValueOnce(new Promise(() => undefined) as never);
+      mocks.callFn.mockResolvedValue({ users: [user('a')] });
+      let done = false;
+      const p = directory.loadUserDirectory().then((v) => { done = true; return v; });
+      await vi.advanceTimersByTimeAsync(1400);
+      expect(done).toBe(false);
+      await vi.advanceTimersByTimeAsync(200);
+      await expect(p).resolves.toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

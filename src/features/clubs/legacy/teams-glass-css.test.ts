@@ -102,6 +102,16 @@ describe('teams-glass.css：俱樂部列表液態光澤', () => {
     for (const r of hovers) expect(r.selector).toContain(':not(.tc-attention-effect)');
   });
 
+  it('我的俱樂部卡（站長 12-07）：淺深色主色外框，排除光跡卡；圖釘身分標籤只套列表頁且不斷行', () => {
+    const light = get(rules, '.legacy-ui #page-teams .tc-card.tc-row.tc-mine:not(.tc-attention-effect)');
+    const dark = get(rules, '[data-theme="dark"] .legacy-ui #page-teams .tc-card.tc-row.tc-mine:not(.tc-attention-effect)');
+    expect(light.decls['border-color']).toMatch(/rgba\(13,148,136,/);
+    expect(dark.decls['border-color']).toMatch(/rgba\(45,212,191,/);
+    expect(rules.some((r) => /\.tc-mine(?!:not\(\.tc-attention-effect\))/.test(r.selector) && /tc-card/.test(r.selector))).toBe(false);
+    expect(get(rules, '.legacy-ui #page-teams .tc-mine-chip').decls['white-space']).toBe('nowrap');
+    expect(get(rules, '[data-theme="dark"] .legacy-ui #page-teams .tc-mine-chip').decls.color).toBe('#5eead4');
+  });
+
   it('返回／搜尋鈕改 position: relative 時把 A .back-btn 的 top／left 歸零（預覽時曾因此位移）', () => {
     for (const r of rules.filter((x) => x.decls.position === 'relative' && /back-btn/.test(x.selector))) {
       expect(r.decls.top, r.selector).toBe('0');

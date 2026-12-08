@@ -19,7 +19,7 @@ const team: TeamDoc = {
 };
 
 describe('俱樂部小組權限', () => {
-  it('建立／改名／刪除：經理、建立者、擁有者、領隊、全站管理', () => {
+  it('建立／改名／刪除：主席、建立者、擁有者、經理、全站管理', () => {
     for (const uid of ['cap', 'creator', 'owner', 'lead']) expect(canManageSubgroups(viewer(uid), team)).toBe(true);
     expect(canManageSubgroups(viewer('admin', [], ['team.manage_all']), team)).toBe(true);
     expect(canManageSubgroups(viewer('coach', ['doc-1']), team)).toBe(false);
@@ -27,7 +27,7 @@ describe('俱樂部小組權限', () => {
     expect(canManageSubgroups(viewer(null), team)).toBe(false);
   });
 
-  it('舊 leaderUid 欄位也算領隊', () => {
+  it('舊 leaderUid 欄位也算經理', () => {
     expect(canManageSubgroups(viewer('old-lead'), { id: 't', leaderUid: 'old-lead' })).toBe(true);
   });
 

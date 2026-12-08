@@ -8,6 +8,7 @@ import {
   teamJoinReviewErrorKey,
   UserFacingError,
   userTeamCreateErrorKey,
+  userTeamCreateErrorMessage,
 } from './user-team-errors';
 
 function httpsError(message: string, code = 'functions/failed-precondition'): Error {
@@ -25,7 +26,9 @@ describe('userTeamCreateErrorKey', () => {
     ['CREATE_USER_TEAM_ROLE_UNVERIFIED', 'clubs.userCreate.error.roleUnverified'],
     ['TEAM_CREATE_CAPABILITY_DISABLED', 'clubs.userCreate.error.disabled'],
     ['TEAM_CREATE_CAPABILITY_INVALID', 'clubs.userCreate.error.disabled'],
-    ['USER_TEAM_CREATE_LIMIT', 'clubs.userCreate.error.ownLimit'],
+    // 12-07 俱樂部統一（§3.1391）：取代已刪除的 USER_TEAM_CREATE_LIMIT；舊碼改落通用文案（見下）。
+    ['USER_TEAM_OWNER_LIMIT', 'clubs.userCreate.error.ownerLimit'],
+    ['USER_TEAM_CREATE_LIMIT', 'clubs.userCreate.error.failed'],
     ['TEAM_MEMBERSHIP_LIMIT', 'clubs.userCreate.error.membershipLimit'],
     ['CREATE_USER_TEAM_INVALID_FIELD', 'clubs.userCreate.error.invalid'],
     ['CREATE_USER_TEAM_UNKNOWN_FIELD', 'clubs.userCreate.error.invalid'],
@@ -54,6 +57,37 @@ describe('userTeamCreateErrorKey', () => {
     expect(extractCallableReason(
       Object.assign(new Error('bad'), { details: { reason: 'USER_TEAM_CREATE_LIMIT' } }),
     )).toBe('USER_TEAM_CREATE_LIMIT');
+  });
+});
+
+describe('userTeamCreateErrorMessage', () => {
+  const translate = (key: string, params?: Record<string, string>): string =>
+    params ? `${key}|${JSON.stringify(params)}` : key;
+  const ownerLimit = (details?: unknown): Error => Object.assign(
+    new Error('USER_TEAM_OWNER_LIMIT'), { code: 'functions/resource-exhausted', details },
+  );
+
+  it('有 details.teamName 時帶出既有俱樂部名稱（去頭尾空白）', () => {
+    expect(userTeamCreateErrorMessage(ownerLimit({ teamName: '  晨跑同好會 ' }), translate)).toBe(
+      'clubs.userCreate.error.ownerLimitNamed|{"name":"晨跑同好會"}',
+    );
+  });
+
+  it('teamName 最多取 50 字', () => {
+    const message = userTeamCreateErrorMessage(ownerLimit({ teamName: '甲'.repeat(80) }), translate);
+    expect(message).toBe(`clubs.userCreate.error.ownerLimitNamed|{"name":"${'甲'.repeat(50)}"}`);
+  });
+
+  it.each([undefined, null, {}, { teamName: '' }, { teamName: '   ' }, { teamName: 42 }])(
+    'details 沒有可用名稱（%j）時用不帶名稱的文案', (details) => {
+      expect(userTeamCreateErrorMessage(ownerLimit(details), translate)).toBe('clubs.userCreate.error.ownerLimit');
+    },
+  );
+
+  it('其他原因碼不讀 teamName', () => {
+    const error = Object.assign(new Error('TEAM_MEMBERSHIP_LIMIT'), { details: { teamName: 'X' } });
+    expect(userTeamCreateErrorMessage(error, translate)).toBe('clubs.userCreate.error.membershipLimit');
+    expect(userTeamCreateErrorMessage(new Error('boom'), translate)).toBe('clubs.userCreate.error.failed');
   });
 });
 

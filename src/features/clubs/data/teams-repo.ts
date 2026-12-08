@@ -140,7 +140,7 @@ export async function loadTeam(teamId: string): Promise<TeamDoc | null> {
  *   3. 以 `getDoc(users/{uid})` 補齊幹部 UID（可能不在上兩查詢結果內）。
  *      缺席的幹部同時讀，不循序等。讀取筆數不變。
  *   4. 以同一人鍵（uid → lineUserId → 文件 ID）去重，舊文件與正本並存時取正本。
- *      順序仍是查詢結果，再依隊長、領隊、教練補上。
+ *      順序仍是查詢結果，再依主席、經理、教練補上。
  *      非幹部只由舊文件列出時補查正本（`documentId in`，每批 30）：正本存在＝已退隊，不列出。
  *      正本不存在（尚未遷移）照舊列出。注意後端人數重算目前仍會算到已退隊的舊文件（健檢 N-01）。
  *
@@ -198,7 +198,7 @@ export async function loadTeamMembers(team: TeamDoc): Promise<TeamMember[] | nul
   for (const uid of staff.leaderUids) staffUids.add(uid);
   for (const uid of staff.coachUids) staffUids.add(uid);
 
-  // 非幹部只由舊文件列出：補查正本，正本存在卻沒被查到＝已退隊，剔除（否則可被選為領隊／教練，T-090）。
+  // 非幹部只由舊文件列出：補查正本，正本存在卻沒被查到＝已退隊，剔除（否則可被選為經理／教練，T-090）。
   const legacyOnlyMembers = [...byUid]
     .filter(([uid, member]) => !staffUids.has(uid) && !isCanonicalUserDoc(member._docId ?? '', uid))
     .map(([uid]) => uid);

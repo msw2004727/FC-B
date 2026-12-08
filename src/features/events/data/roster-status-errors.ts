@@ -5,7 +5,7 @@ export const ROSTER_STATUS_ERROR_KEYS: Readonly<Record<string, string>> = {
   EVENT_NOT_FOUND: 'eventMissing',
   REG_NOT_FOUND: 'regMissing',
   PERMISSION_DENIED: 'noPermission',
-  COURSE_LINKED_USE_MANAGE_CALLABLE: 'useLegacyForCourse',
+  COURSE_LINKED_USE_MANAGE_CALLABLE: 'courseLocked',
   REGISTRATION_NOT_CONFIRMED: 'statusFailed',
   REGISTRATION_NOT_WAITLISTED: 'statusFailed',
   WAITLIST_DISABLED: 'noWaitlistCap',

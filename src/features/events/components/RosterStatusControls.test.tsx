@@ -57,7 +57,10 @@ describe('名單狀態調整元件', () => {
     expect(screen.queryByRole('columnheader', { name: '候' })).toBeNull();
     expect(screen.queryByRole('columnheader', { name: '正取' })).toBeNull();
     expect(screen.getAllByRole('note')).toHaveLength(2);
-    expect(screen.getAllByText('請在舊版操作')).toHaveLength(2);
+    // 站長 12-07 舊站下線：改成一行說明、不帶「前往舊版」連結。
+    expect(screen.getAllByText('課程活動名單暫不開放調整')).toHaveLength(2);
+    expect(screen.queryByRole('link')).toBeNull();
+    expect(screen.queryByText(/舊版/)).toBeNull();
   });
   it.each(['courseLinkState', 'coursePriority', 'courseStudentId'])('C5：報名連動 %s', key => {
     const registrations = regs.map(reg => ({ ...reg, [key]: key === 'courseLinkState'
@@ -65,7 +68,10 @@ describe('名單狀態調整元件', () => {
     render(<Tables registrations={registrations} />);
     expect(screen.queryByRole('button', { name: '將 小明 下放到候補' })).toBeNull();
     expect(screen.queryByRole('button', { name: '將 小明 正取' })).toBeNull();
-    expect(screen.getAllByTitle('請在舊版操作').length).toBeGreaterThan(0);
+    // 站長 12-07：「候」欄小標籤由「舊版」改「課程」。
+    expect(screen.getAllByTitle('課程活動名單暫不開放調整').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('課程').length).toBeGreaterThan(0);
+    expect(screen.queryByText('舊版')).toBeNull();
   });
   it.each(matrix)('$id：按鈕與權限矩陣一致', row => {
     const state = { ...snapshot(), ...matrixInput(row) };

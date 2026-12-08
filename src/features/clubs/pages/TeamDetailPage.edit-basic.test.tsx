@@ -45,6 +45,7 @@ vi.mock('@/data/auth', () => ({
 vi.mock('@/features/profile/data/viewer', () => ({
   useViewer: vi.fn(),
   requestViewerRefresh: vi.fn(),
+  useSettledViewerRole: vi.fn(() => null),
 }));
 
 vi.mock('../data/teams-repo', () => ({
@@ -96,8 +97,8 @@ vi.mock('@/features/events/data/user-directory', async (importOriginal) => {
   >();
   const captain: import('@/features/events/data/user-directory').DirectoryUser = {
     uid: 'captain',
-    name: '經理甲',
-    displayName: '經理甲',
+    name: '主席甲',
+    displayName: '主席甲',
     pictureUrl: '',
     role: 'user',
   };
@@ -131,7 +132,7 @@ const team: TeamDoc = {
   bio: '原俱樂部簡介',
   active: true,
   captainUid: 'captain',
-  captain: '經理甲',
+  captain: '主席甲',
   leaderUids: [],
   leaders: [],
   coachUids: [],
@@ -147,7 +148,7 @@ const team: TeamDoc = {
 function viewer(uid = 'captain'): ViewerView {
   return {
     uid,
-    displayName: '經理甲',
+    displayName: '主席甲',
     pictureUrl: null,
     role: 'user',
     roleLevel: 1,
@@ -235,7 +236,7 @@ beforeEach(() => {
   vi.mocked(updateTeamBasicDoc).mockReset();
   vi.mocked(updateTeamBasicDoc).mockResolvedValue(undefined);
 
-  // 本案例不轉移經理。若純基本資料編輯出現確認，仍沿用真 AppConfirm UI；
+  // 本案例不轉移主席。若純基本資料編輯出現確認，仍沿用真 AppConfirm UI；
   // 沒有替換表單或 action 的判斷。
   vi.mocked(callFn).mockReset();
   vi.mocked(callFn).mockResolvedValue({ ok: true });
@@ -336,13 +337,13 @@ describe('TeamDetailPage 編輯基本資料：真表單 jsdom 整頁流程', () 
 
   // 測試同步更新（C1）：非管理者頂欄不再出「⋯」（原本按了只跳「尚未開放」）。
   it.each(['member', 'leader', 'coach'])(
-    '非經理 %s 沒有「⋯」，不出現基本資料編輯',
+    '非主席 %s 沒有「⋯」，不出現基本資料編輯',
     async (uid) => {
       vi.mocked(useViewer).mockReturnValue(viewer(uid));
       vi.mocked(loadTeam).mockResolvedValue({
         ...team,
         leaderUids: ['leader'],
-        leaders: ['領隊'],
+        leaders: ['經理'],
         coachUids: ['coach'],
         coaches: ['教練'],
       });
@@ -357,10 +358,10 @@ describe('TeamDetailPage 編輯基本資料：真表單 jsdom 整頁流程', () 
     },
   );
 
-  it('同名但 uid 不同的 viewer 不能取得經理編輯入口', async () => {
+  it('同名但 uid 不同的 viewer 不能取得主席編輯入口', async () => {
     vi.mocked(useViewer).mockReturnValue({
       ...viewer('another-user'),
-      displayName: '經理甲',
+      displayName: '主席甲',
     });
 
     render(<TeamDetailPage />);
@@ -373,7 +374,7 @@ describe('TeamDetailPage 編輯基本資料：真表單 jsdom 整頁流程', () 
     expect(updateTeamBasicDoc).not.toHaveBeenCalled();
   });
 
-  it('設定開啟後經理 uid 被更新，點編輯仍重新檢查政策', async () => {
+  it('設定開啟後主席 uid 被更新，點編輯仍重新檢查政策', async () => {
     const toastSpy = vi.spyOn(toast, 'show');
     const currentViewer = viewer();
     vi.mocked(useViewer).mockReturnValue(currentViewer);

@@ -91,6 +91,10 @@ export interface CpPreview {
   deleteDialog?: { ack: boolean; armed?: boolean; error?: string };
   /** 詳情頁延期／取消確認框：首屏打開。 */
   statusDialog?: { choice?: 'published' | 'postponed' | 'cancelled'; reason?: string; ack?: boolean; armed?: boolean; error?: string };
+  /** 詳情頁退回籌備確認框：首屏打開。ack＝已勾；error＝顯示這個錯誤碼。 */
+  unpublishDialog?: { ack?: boolean; error?: string };
+  /** 詳情頁退回籌備處理中：首屏就是這個進度。auto＝自動續跑中（繼續處理鈕轉圈）。 */
+  unpublishProgress?: { processed: number; total: number; auto?: boolean };
   /** 詳情頁主辦卡進度列：首屏打開某一項的說明氣泡。 */
   progressTip?: HostProgressKey;
 }
@@ -153,6 +157,11 @@ export interface CpInjectedEnv {
   entryUnits?: EntryUnitsPort;
   /** 自己的 users 文件（生日、LINE 暱稱、身分）。名單頁的名字補正用；省略＝不讀、不補正（測試與 harness）。正式頁一律帶 loadMyRosterProfile。 */
   myRosterProfile?: (uid: string) => Promise<MyRosterProfile>;
+  /**
+   * 登錄頁的俱樂部背號提示（主站 teams.memberMatchData，data/club-jersey.ts）。
+   * 省略＝不讀、不提示（測試與 harness 可換假的）；正式登錄頁帶 loadClubJersey。
+   */
+  clubJersey?: (uid: string, teamId: string) => Promise<number | null>;
   /** 抽屜賽事管理頁的分頁來源。省略＝注入環境不出清單；正式頁走 data/manage-source.ts。 */
   manageSource?: ManageSource;
   /** harness：一進頁停在哪個分頁。 */

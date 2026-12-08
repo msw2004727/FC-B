@@ -220,7 +220,7 @@ export function useTeamImageUpload(
     abortReader();
     setSequence(null);
 
-    // 使用與按鈕一致的 helper，不自行推導隊長或角色權限。
+    // 使用與按鈕一致的 helper，不自行推導主席或角色權限。
     if (!team || !canEditTeamSettings(viewer, team)) {
       toast.show({ message: '您沒有編輯此俱樂部的權限', tone: 'error' });
       return;

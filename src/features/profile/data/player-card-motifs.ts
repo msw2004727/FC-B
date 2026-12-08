@@ -35,7 +35,7 @@ const PETAL_DARK = { petal: '#F2AFC0', petalEdge: '#F9D3DC', petalOpacity: 0.88 
 
 /**
  * gold＝男性／未填（與卡面金色同一組 #BA7517／#FAC775）；一般用戶・女的櫻花枝也用 gold（金枝、金花心、粉花瓣）。
- * pink＝女性的身分圖騰（教練／領隊／場主／管理員／總管）：
+ * pink＝女性的身分圖騰（教練／主席／場主／管理員／總管）：
  * - 淺色卡線條 #B94A72（玫瑰粉；對卡底 #FAEEDA 對比約 4.3:1，高於金線 #BA7517 的約 3.2:1）
  * - 深色卡線條 #F28DAA（亮櫻粉；對卡底 #2C2C2A 對比約 6.1:1）
  */
@@ -163,7 +163,7 @@ export const PLAYER_CARD_MOTIFS: Record<PlayerCardMotifKey, readonly PlayerCardM
     { d: 'M27.8 36.3L30.6 38.6L27.6 40.6', stroke: 'line', width: 0.9 },
     { d: 'M31.5 20.5l4 4M35.5 20.5l-4 4', stroke: 'line', width: 1 },
   ],
-  /** 領隊（captain）：三角隊旗加星。 */
+  /** 主席（captain）：三角隊旗加星。 */
   flag: [
     { d: 'M20 47V9.5', stroke: 'line', width: 1.3 },
     { d: circle(20, 8.2, 1.6), fill: 'line' },

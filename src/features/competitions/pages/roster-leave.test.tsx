@@ -1,9 +1,9 @@
-// CP-PO-08 球員本人退出名單：自己那一列（cpMine 的 plIds）顯示「退出名單」，先確認再呼叫 leaveRoster。
+// CP-PO-08 球員本人退出名單：自己那一列（cpMine 的 plIds）顯示「退出」（背號第三階段由「退出名單」改短），先確認再呼叫 leaveRoster。
 // 顯示條件跟後端 leaveRoster 的 assertRosterPhase 一致（rosterPhaseOpen）：已發布、未下架、未結束、名單未鎖定、尚未開賽。
 // 登錄時後端回 ALREADY_IN_ROSTER 要提示先退出原本隊伍。
 // 後半段併入 po-host（CP-PO-05）原本同名測試檔的撤回報名與 assertRosterPhase 情境（整合 cp-batch-0930，顧問 §3.852 甲案）。
 
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import type { ComponentType } from 'preact';
 import { LocationProvider } from 'preact-iso';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -85,7 +85,7 @@ function rowOf(name: string): HTMLElement {
   return row;
 }
 
-const LEAVE = '退出名單';
+const LEAVE = '退出';
 
 describe('名單頁：球員本人退出（CP-PO-08）', () => {
   it('只有自己那一列有「退出名單」，別人的列沒有；已在本隊名單就不再顯示「登錄名單」', () => {
@@ -115,7 +115,7 @@ describe('名單頁：球員本人退出（CP-PO-08）', () => {
     expect(leaveRoster).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole('button', { name: LEAVE }));
-    fireEvent.click(screen.getByRole('button', { name: '退出' }));
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: '退出' }));
     await waitFor(() => expect(leaveRoster).toHaveBeenCalledWith({ cid: 'cup', plId: 'pl_2' }));
     await waitFor(() => expect(view.container.textContent ?? '').not.toContain('林示範'));
     expect(screen.queryByRole('button', { name: LEAVE })).toBeNull();
@@ -130,7 +130,7 @@ describe('名單頁：球員本人退出（CP-PO-08）', () => {
     };
     const view = mount(RosterPage, env);
     fireEvent.click(screen.getByRole('button', { name: LEAVE }));
-    fireEvent.click(screen.getByRole('button', { name: '退出' }));
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: '退出' }));
     expect(await screen.findByText('名單已鎖定，不能再修改')).toBeTruthy();
     expect(view.container.textContent ?? '').toContain('林示範');
   });
@@ -165,8 +165,10 @@ describe('名單頁：球員本人退出（CP-PO-08）', () => {
     env.bundle = { ...env.bundle!, myPlIds: ['pl_1'] };
     mount(RosterPage, env);
     expect(rowOf('王示範').textContent).toContain(LEAVE);
-    expect(rowOf('王示範').querySelector('.cps-iconbtn')).toBeNull();
-    expect(rowOf('林示範').querySelector('.cps-iconbtn')).toBeTruthy();
+    // 自己那列只有一顆編輯鈕（背號第三階段），沒有垃圾桶
+    expect(rowOf('王示範').querySelectorAll('.cps-iconbtn')).toHaveLength(1);
+    expect(rowOf('王示範').querySelector('.cps-iconbtn:not(.cps-edit)')).toBeNull();
+    expect(rowOf('林示範').querySelector('.cps-iconbtn:not(.cps-edit)')).toBeTruthy();
     expect(screen.getAllByRole('button', { name: LEAVE })).toHaveLength(1);
   });
 });
@@ -355,7 +357,8 @@ describe('登錄：已在本賽事其他隊伍名單', () => {
     for (const [file, json] of Object.entries(files)) {
       const flat = flatten(json);
       expect(flat['reason.ALREADY_IN_ROSTER'], file).toBe('你已在本賽事其他隊伍名單，要換隊請先退出原本隊伍');
-      expect(flat.leaveRoster, file).toBe('退出名單');
+      expect(flat.leave, file).toBe('退出');
+      expect(flat.leaveRoster, file).toBeUndefined();
       expect(flat.leaveRosterConfirm, file).toContain('{team}');
     }
   });

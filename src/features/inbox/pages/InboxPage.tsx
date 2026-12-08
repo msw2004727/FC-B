@@ -1,6 +1,7 @@
 import '@/styles/legacy/reg-loading.css';
 import type { JSX } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { lazy, Suspense } from 'preact/compat';
 import { t, useLegacyT } from '@/i18n/i18n';
 import { useLocation } from 'preact-iso';
 import { useViewer } from '@/features/profile/data/viewer';
@@ -13,6 +14,7 @@ import {
   applyInboxView,
   clearAll,
   deleteMessage,
+  effectiveActionStatus,
   filterByDate,
   getMessageDisplayTime,
   isPendingActionMessage,
@@ -36,6 +38,12 @@ import { appConfirm } from '@/ui/AppConfirm';
 import { pushOverlay } from '@/core/overlay-back';
 import { toast } from '@/ui/Toast';
 import { getUserFacingMessage } from '@/features/clubs/data/user-team-errors';
+import { FRIENDS_ENABLED } from '@/core/hidden-features';
+import { FollowNoticeList, isFollowNotice } from '@/features/profile/friends/FollowNoticeList';
+import { useTeamJoinInboxT } from '../team-join-i18n';
+
+// 「關注的人開團」一區（2026-12-08 預覽 07）：延後載入（含 friends-cache），沒關注任何人時不畫。
+const FollowOpenSection = lazy(() => import('@/features/profile/friends/FollowOpenSection'));
 
 const STORAGE_TOTAL = 50;
 const SEARCH_DEBOUNCE_MS = 180;
@@ -45,6 +53,10 @@ const ACTION_SUCCESS_MESSAGE: Record<string, string> = {
   approve: '已同意加入申請',
   reject: '已拒絕加入申請',
   ignore: '已忽略此申請',
+};
+/** 依 actionType 覆寫成功文字（好友申請，plan-v2 §7 第 1 點）；沒列的 actionType 照上表。 */
+const ACTION_SUCCESS_BY_TYPE: Record<string, Record<string, string>> = {
+  friend_request: { approve: '已成為好友', reject: '已拒絕好友申請' },
 };
 
 type InboxTabKey = 'all' | 'system' | 'activity' | 'tournament' | 'pm-conversation';
@@ -61,7 +73,12 @@ const TEAM_JOIN_STATUS: Record<string, { style: string; label: string }> = {
   approved: { style: 'background:var(--success);color:#fff', label: '已同意' },
   rejected: { style: 'background:var(--danger);color:#fff', label: '已拒絕' },
   ignored: { style: 'background:var(--border);color:var(--text-secondary)', label: '已忽略' },
+  // 好友申請（2026-12-08 預覽 06）：申請者取消、14 天過期。
+  cancelled: { style: 'background:var(--border);color:var(--text-secondary)', label: '已取消' },
+  expired: { style: 'background:var(--border);color:var(--text-secondary)', label: '已過期' },
 };
+/** 列表不掛審核標籤的終態（預覽 06：已取消、已過期不掛「已審核」）。 */
+const NO_RIBBON_STATUS = new Set(['cancelled', 'expired']);
 
 // 連結類動作（不是審核）：不掛審核標籤。event_comment＝活動留言通知「前往活動」（計畫書 v3 §3.7）。
 const LINK_ACTION_TYPES = new Set(['event_comment']);
@@ -75,8 +92,8 @@ const LINK_ACTION_TYPES = new Set(['event_comment']);
 function reviewRibbon(msg: InboxMessage): 'pending' | 'reviewed' | null {
   const actionType = String(msg.actionType ?? '').trim();
   if (!actionType || LINK_ACTION_TYPES.has(actionType)) return null;
-  const status = String(msg.actionStatus ?? '').trim().toLowerCase();
-  if (!status) return null;
+  const status = effectiveActionStatus(msg);
+  if (!status || NO_RIBBON_STATUS.has(status)) return null;
   return status === 'pending' ? 'pending' : 'reviewed';
 }
 
@@ -126,6 +143,7 @@ function pmTimeMs(value: unknown): number {
 
 export default function InboxPage(): JSX.Element {
   const lt = useLegacyT();
+  const teamJoinT = useTeamJoinInboxT();
   const { route } = useLocation();
   const viewer = useViewer();
   const uid = viewer.uid;
@@ -231,6 +249,7 @@ export default function InboxPage(): JSX.Element {
     () => messages.find((m) => m.id === selectedMsgId) ?? null,
     [messages, selectedMsgId],
   );
+  const selectedFollowNotice = FRIENDS_ENABLED && isFollowNotice(selectedMessage);
 
   // 檢查目前選取訊息的可執行動作（沿用既有 ensureMessageAction 呼叫與錯誤處理）
   const actionCheckSeq = useRef(0);
@@ -240,7 +259,7 @@ export default function InboxPage(): JSX.Element {
       setActionUi({ status: 'idle', canAct: false, actions: [], runningKey: null });
       return;
     }
-    const status = String(selectedMessage.actionStatus ?? '').trim().toLowerCase();
+    const status = effectiveActionStatus(selectedMessage);
     if (status && status !== 'pending') {
       setActionUi({ status: 'ready', canAct: false, actions: [], runningKey: null });
       return;
@@ -520,7 +539,9 @@ export default function InboxPage(): JSX.Element {
       if (!mountedRef.current) return;
       // 照 A `message-actions-team.js`：成功後依動作 key 顯示對應文字；
       // 無對照的動作（其他 actionType/未知 key）不顯示。
-      const successKey = ACTION_SUCCESS_MESSAGE[entry.key];
+      const successKey =
+        ACTION_SUCCESS_BY_TYPE[String(selectedMessage.actionType ?? '').trim()]?.[entry.key]
+        ?? ACTION_SUCCESS_MESSAGE[entry.key];
       if (successKey) {
         toast.show({ message: lt(successKey, successKey) });
       }
@@ -553,7 +574,39 @@ export default function InboxPage(): JSX.Element {
   const renderActionSection = (msg: InboxMessage): JSX.Element | null => {
     const actionType = String(msg.actionType ?? '').trim();
     if (!actionType) return null;
-    const status = String(msg.actionStatus ?? '').trim().toLowerCase();
+    const status = effectiveActionStatus(msg);
+
+    // 入隊申請（club-unify plan §10.11）：站內信只當提醒，不在這裡審；一律給「前往審核」，已審的信另顯示「已由某某同意／拒絕」。
+    if (actionType === 'team_join_request') {
+      const teamId = String(msg.meta?.teamId ?? '').trim();
+      const entry = status && status !== 'pending' ? TEAM_JOIN_STATUS[status] : null;
+      const reviewer = String((msg as { reviewerName?: unknown }).reviewerName ?? '').trim();
+      const reviewedKey = status === 'approved' ? 'teamJoin.approvedBy' : status === 'rejected' ? 'teamJoin.rejectedBy' : '';
+      return (
+        <>
+          {entry && (
+            <div class="msg-action-status" style={entry.style} data-no-translate>
+              {reviewer && reviewedKey ? teamJoinT(reviewedKey, { name: reviewer }) : lt(entry.label, entry.label)}
+            </div>
+          )}
+          {teamId && (
+            <div class="msg-action-btns">
+              <button
+                type="button"
+                class="primary-btn"
+                style={{ whiteSpace: 'nowrap' }}
+                onClick={() => {
+                  setSelectedMsgId(null);
+                  route(`/teams/${encodeURIComponent(teamId)}?tab=members&review=1`);
+                }}
+              >
+                {teamJoinT('teamJoin.goReview')}
+              </button>
+            </div>
+          )}
+        </>
+      );
+    }
 
     // 非 pending：顯示狀態標籤（照 A message-render.js#133-273 team_join 分支）
     if (status && status !== 'pending') {
@@ -672,6 +725,15 @@ export default function InboxPage(): JSX.Element {
           {backButton}
           <h2 class="page-header-title">{lt('訊息', '訊息')}</h2>
         </div>
+
+        {/* 私訊頁籤只隱藏不卸載：卸載會寫入「已看過」，切回來紅點就沒了（Opus 審查 P3-10，取代原本 !isPmTab 才渲染）。 */}
+        {FRIENDS_ENABLED && uid && (
+          <div style={{ display: isPmTab ? 'none' : undefined }}>
+            <Suspense fallback={null}>
+              <FollowOpenSection owner={uid} viewer={viewer} onOpenEvent={(id) => route(`/events/${encodeURIComponent(id)}`)} />
+            </Suspense>
+          </div>
+        )}
 
         {/* 工具列（私訊頁籤隱藏，照 A _togglePmConversationUI） */}
         <div
@@ -924,6 +986,8 @@ export default function InboxPage(): JSX.Element {
             visibleMessages.map((msg) => {
               const unread = isUnread(msg, uid);
               const ribbon = reviewRibbon(msg);
+              // 關注通知（預覽 10）：標題直接寫「小明 等 3 人關注了你」，不另列預覽行。
+              const followNotice = FRIENDS_ENABLED && isFollowNotice(msg);
               return (
                 <div
                   key={msg.id}
@@ -948,9 +1012,9 @@ export default function InboxPage(): JSX.Element {
                     <span class={`msg-type msg-type-${String(msg.type ?? 'system')}`}>
                       {resolveTypeLabel(msg)}
                     </span>
-                    <span class="msg-title">{String(msg.title ?? '')}</span>
+                    <span class="msg-title">{String((followNotice ? msg.body : msg.title) ?? '')}</span>
                   </div>
-                  <div class="msg-preview">{String(msg.preview ?? '')}</div>
+                  {!followNotice && <div class="msg-preview">{String(msg.preview ?? '')}</div>}
                   <div class="msg-time">{getMessageDisplayTime(msg)}</div>
                 </div>
               );
@@ -1059,7 +1123,7 @@ export default function InboxPage(): JSX.Element {
               </button>
               <div id="msg-inbox-detail-content">
                 <h3 style={{ margin: '0 0 .6rem', fontSize: '1rem' }}>
-                  {String(selectedMessage.title ?? '')}
+                  {String((selectedFollowNotice ? selectedMessage.body : selectedMessage.title) ?? '')}
                 </h3>
                 <div
                   style={{
@@ -1082,18 +1146,28 @@ export default function InboxPage(): JSX.Element {
                     </span>
                   )}
                 </div>
-                <div
-                  style={{
-                    fontSize: '.85rem',
-                    lineHeight: 1.7,
-                    padding: '.6rem',
-                    background: 'var(--bg-elevated)',
-                    borderRadius: 'var(--radius-sm)',
-                    whiteSpace: 'pre-wrap',
-                  }}
-                >
-                  {String(selectedMessage.body ?? '')}
-                </div>
+                {selectedFollowNotice ? (
+                  <FollowNoticeList
+                    meta={selectedMessage.meta}
+                    onOpenProfile={(peer) => {
+                      setSelectedMsgId(null);
+                      route(`/profile/${encodeURIComponent(peer)}`);
+                    }}
+                  />
+                ) : (
+                  <div
+                    style={{
+                      fontSize: '.85rem',
+                      lineHeight: 1.7,
+                      padding: '.6rem',
+                      background: 'var(--bg-elevated)',
+                      borderRadius: 'var(--radius-sm)',
+                      whiteSpace: 'pre-wrap',
+                    }}
+                  >
+                    {String(selectedMessage.body ?? '')}
+                  </div>
+                )}
                 {renderActionSection(selectedMessage)}
                 <div class="msg-detail-remove-row">
                   <button

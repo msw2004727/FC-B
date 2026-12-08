@@ -1,14 +1,12 @@
 import type { UserRole } from '@/ui/Avatar';
+import { COURSES_ENABLED } from '@/features/education/flags';
 import { isTeamDetailSectionVisible } from '../../data/team-detail-model';
 import type { TeamDoc, TeamRosterRow } from '../../data/types';
 
-export type LegacyMemberFilterKey = 'all' | 'manager' | 'leader' | 'coach' | 'member';
+/** 成員頁籤依角色分段（站長 12-06 第五輪定案）：主席 → 經理 → 教練 → 成員。 */
+export type MemberRoleSectionKey = 'manager' | 'leader' | 'coach' | 'member';
 
-export interface LegacyMemberFilterOption {
-  key: LegacyMemberFilterKey;
-  label: string;
-  count: number;
-}
+export const MEMBER_ROLE_SECTION_ORDER: readonly MemberRoleSectionKey[] = ['manager', 'leader', 'coach', 'member'];
 
 export interface LegacyMemberMatchData {
   count: number | null;
@@ -77,32 +75,28 @@ export function mapRosterRolesToLegacyFilterKeys(
   return result;
 }
 
-/** A `_teamMemberMatchesFilter`（team-detail-render.js:1695-1704）。 */
-export function teamMemberMatchesFilter(
-  row: TeamRosterRow,
-  filter: LegacyMemberFilterKey,
-): boolean {
-  if (filter === 'all') return true;
+/** 一人只進一段：有多個幹部身分時取最高（主席 > 經理 > 教練）；沒有幹部身分＝一般成員。 */
+export function getMemberRoleSectionKey(row: TeamRosterRow): MemberRoleSectionKey {
   const roles = mapRosterRolesToLegacyFilterKeys(row.roles);
-  // C1：A 的「學員」篩選在 B 永遠是 0 人（沒有教育學員資料），改成「成員」＝沒有幹部身分的一般成員。
-  if (filter === 'member') return roles.size === 0;
-  return roles.has(filter);
+  if (roles.has('manager')) return 'manager';
+  if (roles.has('leader')) return 'leader';
+  if (roles.has('coach')) return 'coach';
+  return 'member';
 }
 
-/** A `_getTeamMemberFilterOptions`（team-detail-render.js:1706-1716）。 */
-export function getTeamMemberFilterOptions(
+/** 依角色分段，段內維持名單原順序；沒有人的段不輸出。
+ * 站長 12-07：自己的卡置頂在自己所屬那一段（selfUid 為空時不調整）。 */
+export function groupRosterByRoleSection(
   roster: readonly TeamRosterRow[],
-): LegacyMemberFilterOption[] {
-  const count = (key: LegacyMemberFilterKey): number =>
-    roster.filter((row) => teamMemberMatchesFilter(row, key)).length;
-  const allOptions: LegacyMemberFilterOption[] = [
-    { key: 'all', label: '全部', count: roster.length },
-    { key: 'manager', label: '經理', count: count('manager') },
-    { key: 'leader', label: '領隊', count: count('leader') },
-    { key: 'coach', label: '教練', count: count('coach') },
-    { key: 'member', label: '成員', count: count('member') },
-  ];
-  return allOptions.filter((item) => item.key === 'all' || item.count > 0);
+  selfUid = '',
+): { key: MemberRoleSectionKey; rows: TeamRosterRow[] }[] {
+  const isSelf = (row: TeamRosterRow): boolean => selfUid !== '' && String(row.uid ?? '').trim() === selfUid;
+  return MEMBER_ROLE_SECTION_ORDER
+    .map((key) => {
+      const rows = roster.filter((row) => getMemberRoleSectionKey(row) === key);
+      return { key, rows: [...rows.filter(isSelf), ...rows.filter((row) => !isSelf(row))] };
+    })
+    .filter((section) => section.rows.length > 0);
 }
 
 /** A `_getTeamDetailMemberUserRoleClass` 對應到 `UserTag` 的 `UserRole`。 */
@@ -182,17 +176,22 @@ export function readScopedText(
   return scoped ? readTextValue(scoped, valueKeys) : '';
 }
 
+/** 成員在俱樂部 member*Data 對應表的鍵：row.uid、users.uid 欄位、users 文件代號（去 uid:／doc: 前綴）。 */
+export function getTeamMemberDataKeys(row: TeamRosterRow): string[] {
+  const user = isRecord(row.user) ? row.user : undefined;
+  return [row.uid, user?.uid, user?._docId]
+    .map((v) => String(v ?? '').trim())
+    .filter(Boolean)
+    .map((v) => v.replace(/^uid:/, '').replace(/^doc:/, ''));
+}
+
 /** A `_readTeamDetailMemberData`（僅以 UID 索引，遵守 R-ID-002）。 */
 export function readTeamMemberData(
   team: TeamDoc,
   row: TeamRosterRow,
   fieldNames: readonly string[],
 ): Record<string, unknown> {
-  const user = isRecord(row.user) ? row.user : undefined;
-  const memberKeys = [row.uid, user?.uid, user?._docId]
-    .map((v) => String(v ?? '').trim())
-    .filter(Boolean)
-    .map((v) => v.replace(/^uid:/, '').replace(/^doc:/, ''));
+  const memberKeys = getTeamMemberDataKeys(row);
 
   for (const fieldName of fieldNames) {
     const map = team[fieldName];
@@ -303,6 +302,47 @@ export function getMemberJoinTime(team: TeamDoc, row: TeamRosterRow): string {
   );
 }
 
+/** 日期值轉毫秒（Timestamp、{seconds}、Date、毫秒數、可解析字串）；無效回 null。 */
+function dateValueMs(value: unknown): number | null {
+  if (!value) return null;
+  let ms = Number.NaN;
+  if (value instanceof Date) ms = value.getTime();
+  else if (isRecord(value) && typeof value.toMillis === 'function') ms = Number((value.toMillis as () => unknown)());
+  else if (isRecord(value) && typeof value.toDate === 'function') {
+    const d = (value.toDate as () => unknown)();
+    ms = d instanceof Date ? d.getTime() : Number.NaN;
+  } else if (isRecord(value) && typeof value.seconds === 'number') ms = value.seconds * 1000;
+  else if (typeof value === 'number') ms = value;
+  else if (typeof value === 'string') {
+    // 先照原字串解析（含 ISO 毫秒 "...00.000Z"）；失敗才把 2024.03.02 這類點分隔換成斜線再試。
+    const raw = value.trim();
+    ms = Date.parse(raw);
+    if (!Number.isFinite(ms)) ms = Date.parse(raw.replace(/\./g, '/'));
+  }
+  return Number.isFinite(ms) && ms > 0 ? ms : null;
+}
+
+/**
+ * 俱樂部加入時間（毫秒），給「最近加入／最早加入」排序用（club-joined-at，站長 12-08）。
+ * 後端 reviewTeamJoin／createUserTeam 寫 users.teamJoinedAtByTeam.{teamId}（key＝寫進 teamIds 的值，通常是 team.id）；
+ * 舊格式俱樂部若以文件 id 申請，key 會是文件 id，所以 team.id 讀不到時再讀 _docId（文件 id 唯一，不會讀到別隊）。
+ * 只讀俱樂部範圍的 map，不讀 getMemberJoinTime 會退回的根層 joinedAt 等鍵（那些可能是帳號建立時間，不是入隊時間）。沒有日期回 null。
+ */
+export function getMemberJoinMs(team: TeamDoc, row: TeamRosterRow): number | null {
+  const user = row.user;
+  if (!isRecord(user)) return null;
+  const keys = [...new Set([String(team.id ?? '').trim(), String(team._docId ?? '').trim()])].filter(Boolean);
+  for (const teamKey of keys) {
+    for (const key of ['teamJoinedAtByTeam', 'teamJoinDates', 'teamJoinedAtMap', 'teamMemberSince']) {
+      const map = user[key];
+      if (!isRecord(map)) continue;
+      const ms = dateValueMs(map[teamKey]);
+      if (ms !== null) return ms;
+    }
+  }
+  return null;
+}
+
 /** A `_getTeamDetailMemberMatchData`（team-detail-render.js:1400-1412）。 */
 export function getMemberMatchData(team: TeamDoc, row: TeamRosterRow): LegacyMemberMatchData {
   const teamId = String(team.id ?? '').trim();
@@ -395,11 +435,16 @@ export function getMemberActivityData(team: TeamDoc, row: TeamRosterRow): Legacy
   };
 }
 
-/** A `_shouldShowTeamMemberCourseSummary`（team-detail-render.js:1605-1613）。 */
+/**
+ * A `_shouldShowTeamMemberCourseSummary`（team-detail-render.js:1605-1613）。
+ * 站長 12-07：課程開關 COURSES_ENABLED 關著時一律不顯示課程堂數、繳費、課程備註（列表卡與放大卡共用這裡）；
+ * 資料不刪不改，課程重新打開時自然恢復。取代原本「有舊資料就顯示」。
+ */
 export function shouldShowCourseSummary(
   course: LegacyMemberCourseData,
   showCourseSection: boolean,
 ): boolean {
+  if (!COURSES_ENABLED) return false;
   if (showCourseSection) return true;
   return Boolean(
     (course.group && course.group !== '-') ||
@@ -409,18 +454,17 @@ export function shouldShowCourseSummary(
   );
 }
 
-/** A `_formatTeamMemberRosterJersey`（team-detail-render.js:1559-1563）。 */
-export function formatRosterJersey(value: string | undefined): string {
+/** 成員卡的背號浮水印：沒有背號回空字串（卡片改畫淡球衣），有前置 # 就拿掉。 */
+export function formatCardJersey(value: string | undefined): string {
   const text = String(value ?? '').trim();
-  if (!text || text === '-') return '--';
-  return text.startsWith('#') ? text : `#${text}`;
+  if (!text || text === '-') return '';
+  return text.replace(/^#+/, '');
 }
 
-/** A `_formatTeamMemberRosterPosition`（team-detail-render.js:1565-1569）。 */
-export function formatRosterPosition(value: string | undefined): string {
+/** 成員卡的位置：沒有就空字串（不畫「--」）。 */
+export function formatCardPosition(value: string | undefined): string {
   const text = String(value ?? '').trim();
-  if (!text || text === '-') return '--';
-  return text;
+  return text === '-' ? '' : text;
 }
 
 /** A `_buildTeamMemberIntegratedMeta`（team-detail-render.js:1615-1652）。 */

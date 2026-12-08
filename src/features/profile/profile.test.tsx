@@ -130,8 +130,9 @@ vi.mock('./components/legacy/LegacyApplicationsCard', () => ({
   LegacyApplicationsCard: () => null,
   useMyTeamApplications: useMyTeamApplicationsMock,
 }));
+// 12-08：報名紀錄卡搬進「報名」頁籤；畫成占位元素好檢查它掛在哪裡（卡片本身另有測試）。
 vi.mock('./components/legacy/LegacyActivityRecordsCard', () => ({
-  LegacyActivityRecordsCard: () => null,
+  LegacyActivityRecordsCard: () => <div id="stub-activity-records" />,
 }));
 
 function flatten(value: Record<string, unknown>, prefix = 'profile'): Record<string, string> {
@@ -703,9 +704,9 @@ describe('我的個人頁（A 版結構）', () => {
       expect(group.getAttribute('aria-label')).toBe('個人設定');
 
       const buttons = Array.from(group.querySelectorAll('button'));
-      expect(buttons.map((b) => b.dataset['key'])).toEqual(['reg', 'info', 'id2', 'line', 'host', 'mate']);
+      expect(buttons.map((b) => b.dataset['key'])).toEqual(['reg', 'info', 'id2', 'line', 'host', 'mate', 'friends']);
       expect(buttons.map((b) => b.querySelector('.profile-quick-lb')?.textContent))
-        .toEqual(['報名', '資料', '身份', '推播', '開團', '夥伴']);
+        .toEqual(['報名', '資料', '身份', '推播', '開團', '夥伴', '好友']);
       for (const b of buttons) {
         expect(b.getAttribute('type')).toBe('button');
         expect(b.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
@@ -714,14 +715,18 @@ describe('我的個人頁（A 版結構）', () => {
       expect(quickBtn('info').getAttribute('aria-label')).toBe('我的資料');
       expect(quickBtn('id2').getAttribute('aria-label')).toBe('第二身份');
       expect(quickBtn('mate').getAttribute('aria-label')).toBe('我的運動夥伴');
+      expect(quickBtn('friends').getAttribute('aria-label')).toBe('好友與關注');
       await waitFor(() => expect(quickBtn('reg').getAttribute('aria-label')).toBe('我的報名，0 筆'));
       expect(quickBtn('host').getAttribute('aria-label')).toBe('開團（我開的團），0 筆');
 
-      // 收合時展開區存在但隱藏、沒有內容；報名紀錄仍是獨立區塊（本檔 mock 成空元件）。
+      // 測試同步更新（站長 12-08）：進頁預設展開「推播」，只掛載推播一個區塊；報名紀錄不在頁面上（只在報名頁籤裡）。
       const panel = document.getElementById('profile-quick-panel')!;
       expect(panel.getAttribute('role')).toBe('region');
-      expect(panel.hidden).toBe(true);
-      expect(panel.childElementCount).toBe(0);
+      expect(panel.hidden).toBe(false);
+      expect(panel.getAttribute('aria-labelledby')).toBe('profile-quick-btn-line');
+      expect(panel.childElementCount).toBe(1);
+      expect(quickBtn('line').getAttribute('aria-expanded')).toBe('true');
+      expect(document.getElementById('stub-activity-records')).toBeNull();
     });
 
     it('沒有 profile.secondary_identity 權限時不出現「身份」圖示', async () => {
@@ -733,7 +738,7 @@ describe('我的個人頁（A 版結構）', () => {
       expect(await screen.findByText('王小明')).toBeTruthy();
       expect(document.getElementById('profile-quick-btn-id2')).toBeNull();
       expect(document.getElementById('profile-identity-card')).toBeNull();
-      expect(document.querySelectorAll('.profile-quick-btn').length).toBe(5);
+      expect(document.querySelectorAll('.profile-quick-btn').length).toBe(6);
     });
 
     it('有申請紀錄才出現「申請」圖示（照 A _showApplicationsCard）', async () => {
@@ -803,7 +808,8 @@ describe('我的個人頁（A 版結構）', () => {
       render(<ProfilePage />);
       expect(await screen.findByText('王小明')).toBeTruthy();
 
-      fireEvent.click(quickBtn('line'));
+      // 測試同步更新（站長 12-08）：推播是預設頁籤，進頁已展開，不必再按。
+      expect(quickBtn('line').getAttribute('aria-expanded')).toBe('true');
       fireEvent.click(document.getElementById('line-toggle-activity') as HTMLInputElement);
       await waitFor(() => expect(saveLineNotifyMock).toHaveBeenCalledTimes(1));
 
@@ -960,13 +966,15 @@ describe('我的個人頁（A 版結構）', () => {
     it('展開才渲染：收合時各區塊內容都不在 DOM，相關活動只讀一次（重繪不重讀）', async () => {
       render(<ProfilePage />);
       expect(await screen.findByText('王小明')).toBeTruthy();
+      // 測試同步更新（站長 12-08）：預設展開的「推播」之外，其他區塊都還沒掛載。
+      expect(document.getElementById('profile-line-notify')).not.toBeNull();
       for (const id of [
         'profile-registered-activities-list',
         'profile-hosted-activities-list',
         'profile-info-card',
         'profile-identity-card',
-        'profile-line-notify',
         'my-companions-card',
+        'stub-activity-records',
       ]) {
         expect(document.getElementById(id)).toBeNull();
       }
@@ -975,6 +983,51 @@ describe('我的個人頁（A 版結構）', () => {
       for (const key of ['info', 'reg', 'line', 'host', 'mate', 'id2', 'id2']) fireEvent.click(quickBtn(key));
       await new Promise((r) => setTimeout(r, 30));
       expect(loadRelatedActivities).toHaveBeenCalledTimes(1);
+    });
+
+    describe('站長 12-08：預設「推播」、報名紀錄只在報名頁籤', () => {
+      afterEach(() => {
+        history.replaceState(null, '', '/');
+      });
+
+      it('進頁預設展開推播；報名紀錄只在報名頁籤出現，切到其他頁籤就藏起來', async () => {
+        render(<ProfilePage />);
+        expect(await screen.findByText('王小明')).toBeTruthy();
+        expect(quickBtn('line').getAttribute('aria-expanded')).toBe('true');
+        expect(document.getElementById('stub-activity-records')).toBeNull();
+
+        fireEvent.click(quickBtn('reg'));
+        const records = document.getElementById('stub-activity-records')!;
+        expect(records).not.toBeNull();
+        expect(records.closest('#profile-quick-panel')).not.toBeNull();
+        expect(records.closest('[data-key]')?.getAttribute('data-key')).toBe('reg');
+        expect(isHiddenPane('stub-activity-records')).toBe(false);
+
+        for (const key of ['info', 'line', 'host', 'mate', 'friends']) {
+          fireEvent.click(quickBtn(key));
+          expect(isHiddenPane('stub-activity-records')).toBe(true);
+        }
+        // 收合（再按同一個）時也不出現在頁底。
+        fireEvent.click(quickBtn('friends'));
+        expect(document.getElementById('profile-quick-panel')!.hidden).toBe(true);
+        expect(isHiddenPane('stub-activity-records')).toBe(true);
+      });
+
+      it('網址 ?open=mate 照舊打開指定頁籤，不打開推播', async () => {
+        history.replaceState(null, '', '/profile?open=mate');
+        render(<ProfilePage />);
+        expect(await screen.findByText('王小明')).toBeTruthy();
+        await waitFor(() => expect(quickBtn('mate').getAttribute('aria-expanded')).toBe('true'));
+        expect(quickBtn('line').getAttribute('aria-expanded')).toBe('false');
+        expect(document.getElementById('profile-line-notify')).toBeNull();
+      });
+
+      it('網址 ?open= 帶不存在的頁籤：退回預設推播', async () => {
+        history.replaceState(null, '', '/profile?open=nope');
+        render(<ProfilePage />);
+        expect(await screen.findByText('王小明')).toBeTruthy();
+        expect(quickBtn('line').getAttribute('aria-expanded')).toBe('true');
+      });
     });
   });
 

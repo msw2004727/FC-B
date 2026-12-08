@@ -13,6 +13,7 @@ import { CpCallError } from '../data/cp-callables';
 import { NOW, adminActor, competition, idleActions, memberActor } from '../testing/screen-fixtures';
 import { InAppCardList } from './InAppCardList';
 import { InAppSection, MINE_HOST_DOC_READS } from './InAppSection';
+import { readShowDraftPref, writeShowDraftPref } from '../data/show-draft-pref';
 
 const IDE = '\u3000';
 const EN = '\u2013';
@@ -859,6 +860,221 @@ describe('站內 0 場的空狀態', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: '只看我的' }));
     expect(await screen.findByText('沒有符合條件的賽事')).toBeTruthy();
     expect(screen.queryByText('目前沒有賽事')).toBeNull();
+  });
+
+  it('顯示籌備中（站長 12-07）：排在只看我的右邊、預設開著全部顯示；關掉隱藏籌備中；和只看我的同時作用；都不重讀', async () => {
+    const repo = createFakeCpRepo({
+      launch: { isPublic: true, bannedWords: [] },
+      competitions: [
+        competition({ id: 'pub', name: '公開招募', status: 'published' }),
+        competition({ id: 'myp', name: '我的公開賽', status: 'published' }),
+        competition({ id: 'drf', name: '我的草稿', visibility: 'public', status: 'draft' }),
+      ],
+    });
+    repo.listMine = async () => [
+      { id: 'myp', cid: 'myp', roles: ['host'], host: true, name: '我的公開賽', category: 'league' },
+      { id: 'drf', cid: 'drf', roles: ['host'], host: true, name: '我的草稿', category: 'league' },
+    ];
+    const env = { actor: memberActor, repo, actions: idleActions(), now: NOW };
+    render(
+      <LocationProvider>
+        <CpEnvProvider value={env}>
+          <InAppSection />
+        </CpEnvProvider>
+      </LocationProvider>,
+    );
+    expect(await screen.findByText('我的草稿')).toBeTruthy();
+    const shown = () => [...document.querySelectorAll('[data-cid]')].map((el) => el.getAttribute('data-cid')).sort();
+    const toggles = [...document.querySelectorAll('.cpl-toolbar .cpl-sw')].map((el) => el.textContent);
+    expect(toggles).toEqual(['只看我的', '顯示籌備中']);
+    const showDraft = () => screen.getByRole('checkbox', { name: '顯示籌備中' }) as HTMLInputElement;
+    expect(showDraft().checked).toBe(true);
+    expect(shown()).toEqual(['drf', 'myp', 'pub']);
+    localStorage.clear();
+    const calls = repo.calls().length;
+
+    fireEvent.click(showDraft());
+    await waitFor(() => expect(shown()).toEqual(['myp', 'pub']));
+    expect(showDraft().checked).toBe(false);
+
+    fireEvent.click(screen.getByRole('checkbox', { name: '只看我的' }));
+    await waitFor(() => expect(shown()).toEqual(['myp']));
+
+    fireEvent.click(showDraft());
+    await waitFor(() => expect(shown()).toEqual(['drf', 'myp']));
+    expect(repo.calls().length).toBe(calls);
+    localStorage.clear();
+  });
+
+  it('顯示籌備中（站長 12-07 改）：清單沒有籌備中的卡就不畫開關，只看我的照畫', async () => {
+    const repo = createFakeCpRepo({ launch: { isPublic: true, bannedWords: [] }, competitions: [competition({ id: 'pub', name: '公開招募', status: 'published' })] });
+    const env = { actor: memberActor, repo, actions: idleActions(), now: NOW };
+    render(
+      <LocationProvider>
+        <CpEnvProvider value={env}>
+          <InAppSection />
+        </CpEnvProvider>
+      </LocationProvider>,
+    );
+    expect(await screen.findByText('公開招募')).toBeTruthy();
+    expect(screen.getByRole('checkbox', { name: '只看我的' })).toBeTruthy();
+    expect(screen.queryByRole('checkbox', { name: '顯示籌備中' })).toBeNull();
+    expect(document.querySelectorAll('.cpl-toolbar .cpl-sw')).toHaveLength(1);
+    localStorage.clear();
+  });
+
+  it('顯示籌備中關掉後清單沒卡：說沒有符合條件的賽事', async () => {
+    const repo = createFakeCpRepo({ launch: { isPublic: true, bannedWords: [] }, competitions: [competition({ id: 'drf', name: '我的草稿', visibility: 'public', status: 'draft' })] });
+    repo.listMine = async () => [{ id: 'drf', cid: 'drf', roles: ['host'], host: true, name: '我的草稿', category: 'league' }];
+    const env = { actor: memberActor, repo, actions: idleActions(), now: NOW };
+    render(
+      <LocationProvider>
+        <CpEnvProvider value={env}>
+          <InAppSection />
+        </CpEnvProvider>
+      </LocationProvider>,
+    );
+    expect(await screen.findByText('我的草稿')).toBeTruthy();
+    fireEvent.click(screen.getByRole('checkbox', { name: '顯示籌備中' }));
+    expect(await screen.findByText('沒有符合條件的賽事')).toBeTruthy();
+    localStorage.clear();
+  });
+
+  describe('顯示籌備中本機記憶（站長 12-07：要在本機記住用戶的選項）', () => {
+    const KEY = (uid: string) => `fcb:cpShowDraft:${uid}`;
+    const draftRepo = () => {
+      const repo = createFakeCpRepo({
+        launch: { isPublic: true, bannedWords: [] },
+        competitions: [
+          competition({ id: 'pub', name: '公開招募', status: 'published' }),
+          competition({ id: 'drf', name: '我的草稿', visibility: 'public', status: 'draft' }),
+        ],
+      });
+      repo.listMine = async () => [{ id: 'drf', cid: 'drf', roles: ['host'], host: true, name: '我的草稿', category: 'league' }];
+      return repo;
+    };
+    const view = (repo: ReturnType<typeof createFakeCpRepo>, actor: typeof memberActor) => (
+      <LocationProvider>
+        <CpEnvProvider value={{ actor, repo, actions: idleActions(), now: NOW }}>
+          <InAppSection />
+        </CpEnvProvider>
+      </LocationProvider>
+    );
+    const shown = () => [...document.querySelectorAll('[data-cid]')].map((el) => el.getAttribute('data-cid')).sort();
+    const toggle = () => screen.getByRole('checkbox', { name: '顯示籌備中' }) as HTMLInputElement;
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+      localStorage.clear();
+    });
+
+    it('關掉後記在本機（依 uid）；重新 render 沿用關、開關照畫；切換都不重讀', async () => {
+      localStorage.clear();
+      const repo = draftRepo();
+      render(view(repo, memberActor));
+      expect(await screen.findByText('我的草稿')).toBeTruthy();
+      expect(localStorage.getItem(KEY(memberActor.uid!))).toBeNull();
+      const calls = repo.calls().length;
+      fireEvent.click(toggle());
+      await waitFor(() => expect(shown()).toEqual(['pub']));
+      expect(localStorage.getItem(KEY(memberActor.uid!))).toBe('0');
+      expect(repo.calls().length).toBe(calls);
+      cleanup();
+
+      render(view(draftRepo(), memberActor));
+      expect(await screen.findByText('公開招募')).toBeTruthy();
+      expect(toggle().checked).toBe(false);
+      expect(shown()).toEqual(['pub']);
+      fireEvent.click(toggle());
+      await waitFor(() => expect(shown()).toEqual(['drf', 'pub']));
+      expect(localStorage.getItem(KEY(memberActor.uid!))).toBe('1');
+    });
+
+    it('不同登入者各自獨立：換登入者讀新登入者自己的值，沒記就預設開', async () => {
+      localStorage.setItem(KEY(memberActor.uid!), '0');
+      const other = { ...memberActor, uid: 'uid_other' };
+      const repo = draftRepo();
+      const r = render(view(repo, other));
+      expect(await screen.findByText('我的草稿')).toBeTruthy();
+      expect(toggle().checked).toBe(true);
+
+      r.rerender(view(repo, memberActor));
+      await waitFor(() => expect(screen.getByText('公開招募')).toBeTruthy());
+      await waitFor(() => expect(toggle().checked).toBe(false));
+      expect(shown()).toEqual(['pub']);
+      expect(localStorage.getItem(KEY('uid_other'))).toBeNull();
+      expect(localStorage.getItem(KEY(memberActor.uid!))).toBe('0');
+    });
+
+    it('訪客不記：讀一律預設開、寫不留任何 key（訪客清單本來就不含籌備中的卡）', () => {
+      localStorage.clear();
+      writeShowDraftPref(null, false);
+      writeShowDraftPref(undefined, false);
+      expect(Object.keys(localStorage).filter((key) => key.startsWith('fcb:cpShowDraft:'))).toEqual([]);
+      expect(readShowDraftPref(null)).toBe(true);
+    });
+
+    it('非法值當作沒記：預設開', async () => {
+      for (const raw of ['false', 'x', '', ' 0', 'null']) {
+        localStorage.setItem(KEY(memberActor.uid!), raw);
+        render(view(draftRepo(), memberActor));
+        expect(await screen.findByText('我的草稿')).toBeTruthy();
+        expect(toggle().checked).toBe(true);
+        cleanup();
+      }
+    });
+
+    it('localStorage 讀寫丟錯：退回預設開，開關照常切換、畫面不壞', async () => {
+      vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+        throw new Error('SecurityError');
+      });
+      vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+        throw new Error('QuotaExceededError');
+      });
+      render(view(draftRepo(), memberActor));
+      expect(await screen.findByText('我的草稿')).toBeTruthy();
+      expect(toggle().checked).toBe(true);
+      fireEvent.click(toggle());
+      await waitFor(() => expect(shown()).toEqual(['pub']));
+      expect(toggle().checked).toBe(false);
+    });
+
+    it('記住關、清單沒有籌備中的卡：不畫開關、不誤藏卡、不寫回本機；有籌備中的卡時依記住的值藏起並畫出關著的開關', async () => {
+      localStorage.setItem(KEY(memberActor.uid!), '0');
+      const repo = createFakeCpRepo({ launch: { isPublic: true, bannedWords: [] }, competitions: [competition({ id: 'pub', name: '公開招募', status: 'published' })] });
+      render(view(repo, memberActor));
+      expect(await screen.findByText('公開招募')).toBeTruthy();
+      expect(screen.queryByRole('checkbox', { name: '顯示籌備中' })).toBeNull();
+      expect(shown()).toEqual(['pub']);
+      expect(screen.queryByText('沒有符合條件的賽事')).toBeNull();
+      expect(localStorage.getItem(KEY(memberActor.uid!))).toBe('0');
+      cleanup();
+
+      render(view(draftRepo(), memberActor));
+      expect(await screen.findByText('公開招募')).toBeTruthy();
+      expect(toggle().checked).toBe(false);
+      expect(shown()).toEqual(['pub']);
+      expect(localStorage.getItem(KEY(memberActor.uid!))).toBe('0');
+    });
+
+    it('同一個畫面內籌備中的卡消失又出現（Flash 審 P2）：中間不誤藏、不寫回，再出現仍是關著', async () => {
+      localStorage.setItem(KEY(memberActor.uid!), '0');
+      const noDraft = createFakeCpRepo({ launch: { isPublic: true, bannedWords: [] }, competitions: [competition({ id: 'pub', name: '公開招募', status: 'published' })] });
+      const r = render(view(draftRepo(), memberActor));
+      expect(await screen.findByText('公開招募')).toBeTruthy();
+      expect(toggle().checked).toBe(false);
+      expect(shown()).toEqual(['pub']);
+
+      r.rerender(view(noDraft, memberActor));
+      await waitFor(() => expect(screen.queryByRole('checkbox', { name: '顯示籌備中' })).toBeNull());
+      expect(shown()).toEqual(['pub']);
+      expect(screen.queryByText('沒有符合條件的賽事')).toBeNull();
+
+      r.rerender(view(draftRepo(), memberActor));
+      await waitFor(() => expect(toggle().checked).toBe(false));
+      expect(shown()).toEqual(['pub']);
+      expect(localStorage.getItem(KEY(memberActor.uid!))).toBe('0');
+    });
   });
 
   it('有卡時不畫空狀態', async () => {

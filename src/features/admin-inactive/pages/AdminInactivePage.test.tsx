@@ -39,7 +39,7 @@ function seed(): void {
   resetStore({
     teams: Array.from({ length: 30 }, (_, i) => ({
       id: `tm_${String(i).padStart(2, '0')}`,
-      data: { name: `解散隊${i}`, captain: `領隊${i}`, members: i, region: '台北', active: false },
+      data: { name: `解散隊${i}`, captain: `主席${i}`, members: i, region: '台北', active: false },
     })),
     events: Array.from({ length: 25 }, (_, i) => ({
       id: `ce_${String(i).padStart(2, '0')}`,
@@ -144,7 +144,7 @@ describe('讀取預算（每頁籤進頁 ≤ 26）', () => {
     await waitFor(() => expect(container.querySelectorAll('[data-team-id]')).toHaveLength(20));
     expect(calls.every((c) => c.name === 'teams')).toBe(true);
     expect(totalReads()).toBeLessThanOrEqual(21);
-    expect(screen.getByText('原領隊：領隊0 ・ 原成員：0 人')).toBeTruthy();
+    expect(screen.getByText('原主席：主席0 ・ 原成員：0 人')).toBeTruthy();
     calls.length = 0;
     fireEvent.click(screen.getByRole('button', { name: '載入更多' }));
     await waitFor(() => expect(container.querySelectorAll('[data-team-id]')).toHaveLength(30));

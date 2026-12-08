@@ -69,7 +69,7 @@ export function InactiveTeamsPanel(): JSX.Element {
         <div class="inactive-card" key={team.id} data-team-id={team.id}>
           <div style="font-weight:700">{team.name}</div>
           <div style={`${META_STYLE};margin-top:.3rem`}>
-            原領隊：{team.captain || '—'} ・ 原成員：{team.members} 人
+            原主席：{team.captain || '—'} ・ 原成員：{team.members} 人
           </div>
           <div style={META_STYLE}>{team.region || '—'}</div>
         </div>

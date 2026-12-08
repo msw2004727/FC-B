@@ -61,6 +61,63 @@ describe('ProfileQuickBar', () => {
     expect(document.activeElement).toBe(btn('a'));
   });
 
+  describe('defaultOpenKey（站長 12-08：進「我的」預設推播）', () => {
+    const withDeferred = (deferred: boolean): QuickItem[] =>
+      items().map((it) => (it.key === 'b' ? { ...it, deferred } : it));
+
+    it('項目可開：進頁就展開預設項目，只掛載它', () => {
+      render(<ProfileQuickBar items={items()} groupLabel="個人設定" defaultOpenKey="b" />);
+      expect(btn('b').getAttribute('aria-expanded')).toBe('true');
+      expect(btn('a').getAttribute('aria-expanded')).toBe('false');
+      expect(document.body.textContent).toContain('B 內容');
+      expect(document.body.textContent).not.toContain('內容按鈕');
+    });
+
+    it('initialOpenKey 優先於預設；不存在的預設忽略', () => {
+      const { unmount } = render(<ProfileQuickBar items={items()} groupLabel="個人設定" initialOpenKey="a" defaultOpenKey="b" />);
+      expect(btn('a').getAttribute('aria-expanded')).toBe('true');
+      expect(document.body.textContent).not.toContain('B 內容');
+      unmount();
+      render(<ProfileQuickBar items={items()} groupLabel="個人設定" defaultOpenKey="nope" />);
+      expect(document.getElementById('profile-quick-panel')!.hidden).toBe(true);
+    });
+
+    it('預設項目還在等資料（deferred）：先不展開，資料到了才展開', () => {
+      const { rerender } = render(<ProfileQuickBar items={withDeferred(true)} groupLabel="個人設定" defaultOpenKey="b" />);
+      expect(btn('b').getAttribute('aria-expanded')).toBe('false');
+      expect(document.getElementById('profile-quick-panel')!.hidden).toBe(true);
+      rerender(<ProfileQuickBar items={withDeferred(false)} groupLabel="個人設定" defaultOpenKey="b" />);
+      expect(btn('b').getAttribute('aria-expanded')).toBe('true');
+    });
+
+    it('等資料期間使用者先開了別的：資料到了不搶走、也不掛載預設項目', () => {
+      const { rerender } = render(<ProfileQuickBar items={withDeferred(true)} groupLabel="個人設定" defaultOpenKey="b" />);
+      fireEvent.click(btn('a'));
+      expect(btn('a').getAttribute('aria-expanded')).toBe('true');
+      rerender(<ProfileQuickBar items={withDeferred(false)} groupLabel="個人設定" defaultOpenKey="b" />);
+      expect(btn('a').getAttribute('aria-expanded')).toBe('true');
+      expect(btn('b').getAttribute('aria-expanded')).toBe('false');
+      expect(document.body.textContent).not.toContain('B 內容');
+    });
+
+    it('等資料期間使用者開了別的又收起：資料到了也不自動展開預設項目', () => {
+      const { rerender } = render(<ProfileQuickBar items={withDeferred(true)} groupLabel="個人設定" defaultOpenKey="b" />);
+      fireEvent.click(btn('a'));
+      fireEvent.click(btn('a'));
+      expect(document.getElementById('profile-quick-panel')!.hidden).toBe(true);
+      rerender(<ProfileQuickBar items={withDeferred(false)} groupLabel="個人設定" defaultOpenKey="b" />);
+      expect(btn('b').getAttribute('aria-expanded')).toBe('false');
+      expect(document.getElementById('profile-quick-panel')!.hidden).toBe(true);
+    });
+
+    it('等資料期間網址指定了別的項目（initialOpenKey 後到）：照網址開，不再跳回預設', () => {
+      const { rerender } = render(<ProfileQuickBar items={withDeferred(true)} groupLabel="個人設定" initialOpenKey={null} defaultOpenKey="b" />);
+      rerender(<ProfileQuickBar items={withDeferred(false)} groupLabel="個人設定" initialOpenKey="a" defaultOpenKey="b" />);
+      expect(btn('a').getAttribute('aria-expanded')).toBe('true');
+      expect(btn('b').getAttribute('aria-expanded')).toBe('false');
+    });
+  });
+
   it('initialOpenKey：進頁就展開該項（首頁浮球 ?open=line）；不存在的 key 忽略', () => {
     const { unmount } = render(<ProfileQuickBar items={items()} groupLabel="個人設定" initialOpenKey="b" />);
     expect(btn('b').getAttribute('aria-expanded')).toBe('true');

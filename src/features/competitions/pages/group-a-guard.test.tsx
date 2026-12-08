@@ -5,7 +5,6 @@ import { LocationProvider } from 'preact-iso';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { getCurrentLocale } from '@/i18n/i18n';
 import { AppConfirmHost, _resetAppConfirmForTest } from '@/ui/AppConfirm';
-import { toast } from '@/ui/Toast';
 import { InAppSection } from '../components/InAppSection';
 import type { CompetitionDoc } from '../data/types';
 import { CpEnvProvider, type CpInjectedEnv } from '../env';
@@ -77,14 +76,14 @@ describe('B3 已有賽程時產生賽程先確認', () => {
   }
   const result = (dryRun: boolean) => ({ dvId: 'dv_adult', seed: 7, matchCount: 6, unplacedCount: 0, daysUsed: ['2027-01-09'], perTeam: 3, teamCount: 4, dryRun });
 
-  it('已有 6 場、沒預覽就按產生：只跳吐司，不跳危險確認也不送出（站長 11-30：取代也要先預覽）', async () => {
+  it('已有 6 場、沒預覽就按產生：直接跑預覽開彈窗，不跳危險確認也不正式送出（站長 11-30：取代也要先預覽；顧問 §3.1455 改直接預覽）', async () => {
     const generate = vi.fn(async (input: { dryRun: boolean }) => result(input.dryRun));
-    const toastShow = vi.spyOn(toast, 'show').mockImplementation(() => 1);
     draw(schedEnv(6, generate), HostSchedulePage);
     fireEvent.click(await screen.findByRole('button', { name: '產生賽程' }));
-    expect(toastShow).toHaveBeenCalledWith(expect.objectContaining({ message: '請先預覽賽程，再按產生賽程' }));
+    expect(await screen.findByRole('dialog', { name: '預覽賽程' })).toBeTruthy();
     expect(screen.queryByRole('alertdialog')).toBeNull();
-    expect(generate).not.toHaveBeenCalled();
+    expect(generate).toHaveBeenCalledTimes(1);
+    expect(generate.mock.calls[0]![0]).toEqual(expect.objectContaining({ dryRun: true }));
   });
 
   it('已有 6 場：從預覽彈窗按產生跳危險確認寫明取代 6 場；確認期間預覽彈窗留著，按取消回到預覽且頁面仍可操作', async () => {
@@ -218,16 +217,16 @@ describe('B13 無權限畫面有返回鈕', () => {
 });
 
 describe('B14 名單表單錯誤標在那一欄', () => {
-  it('自己登錄：沒填背號時錯誤畫在背號欄，不在底下', async () => {
+  it('自己登錄：背號超出 0～999 時錯誤畫在背號欄，不在底下（背號第三階段改選填）', async () => {
     const view = draw(screenEnv('form-self-adult'), JoinRosterPage);
     const number = view.container.querySelector('input[type="number"]') as HTMLInputElement;
-    fireEvent.input(number, { target: { value: '' } });
+    fireEvent.input(number, { target: { value: '1000' } });
     fireEvent.click(await screen.findByRole('button', { name: '送出' }));
     await waitFor(() => expect(view.container.querySelector('[data-field-error]')).toBeTruthy());
     const err = view.container.querySelector('[data-field-error]');
-    expect(err?.textContent).toBe('還有必填項目沒填');
+    expect(err?.textContent).toBe('背號請填 0～999 或留空');
     expect(err?.closest('.ui-input')?.querySelector('input')?.getAttribute('type')).toBe('number');
-    expect(view.container.querySelector('.cps-warn')).toBeNull();
+    expect(view.container.querySelector('.cps-warn[role="alert"]')).toBeNull();
   });
 });
 

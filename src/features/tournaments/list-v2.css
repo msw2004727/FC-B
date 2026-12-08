@@ -93,7 +93,7 @@
 }
 /* 站內選中格用 accent-ink（淺色白字對比 5.5:1；accent 只有 3.75:1，審查 P3-5）；深色兩者同色 */
 #page-tournaments .cpl-src button.on { background: var(--d2-accent-ink); color: var(--d2-accent-on); font-weight: 700; }
-#page-tournaments .cpl-src button.on:last-child { background: var(--d2-ext); }
+#page-tournaments .cpl-src button.on:last-child, #page-tournaments.d2-ext .cpl-sw input:checked + .toggle-slider { background: var(--d2-ext); }
 #page-tournaments .cpl-src button:focus-visible { outline: 2px solid var(--d2-accent); outline-offset: -2px; }
 /* 玻璃面三處共用一條（切換軌道、分類分段、站內骨架卡；11-22 併範圍騰樣式預算） */
 #page-tournaments .cpl-src, #page-tournaments .cpl-seg, #page-tournaments .cpl-skel__card {
@@ -121,15 +121,20 @@
 /* 外部頁用外部主題色：分類選中、已結束開關、新增賽事 */
 #page-tournaments.d2-ext .cpl-seg__tab.on { color: var(--d2-ext-ink); }
 #page-tournaments.d2-ext .cpl-seg__tab.on::after { background: var(--d2-ext-soft); box-shadow: inset 0 0 0 1px var(--d2-ext-line); }
-#page-tournaments.d2-ext .cpl-sw input:checked + .toggle-slider { background: var(--d2-ext); }
 #page-tournaments.d2-ext .cpl-bar > .ui-button { --comp-button-background-default: var(--d2-ext); --comp-button-foreground-default: var(--d2-accent-on); }
 #page-tournaments .cpl-seg__tab:focus-visible { outline: 2px solid var(--d2-accent); outline-offset: -2px; border-radius: 8px; }
 
 /* 篩選列（站內、外部共用）：最後一個子項靠最右（建立賽事／＋ 新增賽事；沒有時是開關） */
 #page-tournaments .cpl-bar { display: flex; align-items: center; gap: 12px; min-height: 36px; margin: 0 0 10px; font-size: 13px; line-height: 20px; color: var(--d2-text-2); }
 #page-tournaments .cpl-bar > :last-child { margin-left: auto; }
+/* 站內兩個開關（只看我的＋顯示籌備中，站長 12-07）沒有建立賽事時，第二個開關不被推到最右，兩個並排 */
+#page-tournaments .cpl-bar > .cpl-sw + .cpl-sw:last-child { margin-left: 0; }
+/* 站內篩選列多了第二個開關，360 寬要塞得下：間距 12→10、建立賽事左右內距 14→12（只限站內 .cpl-toolbar；外部篩選列不變） */
+#page-tournaments .cpl-toolbar { gap: 10px; }
 /* 按鈕點擊區 44px：上下用負邊界不撐高篩選列。舊站 .legacy-ui button 會把字色蓋成繼承，這裡接回按鈕自己的字色 */
 #page-tournaments .cpl-bar > .ui-button { flex: 0 0 auto; min-inline-size: 0; margin-top: -4px; margin-bottom: -4px; padding: 0 14px; color: var(--comp-button-foreground-default); }
+/* 站內建立賽事內距 14→12（見上方 .cpl-toolbar 註解）：要排在上一條之後才蓋得過（同特異性，DeepSeek 審 P2） */
+#page-tournaments .cpl-toolbar > .ui-button { padding: 0 12px; }
 /* 站內「建立賽事」外觀和左邊開關軌道同高 22px、同一條中線（站長 11-24）；外部「＋ 新增賽事」同高（站長 11-30，取代外部原本 36px）。點擊區仍 44px */
 #page-tournaments .cpl-bar > .ui-button::before { top: 11px; bottom: 11px; }
 /* 開關：舊站標記，軌道尺寸不動；輸入框改成看不見但在原位，鍵盤停得到、有焦點框（規格第 10 節第 11 題） */
@@ -151,7 +156,6 @@
 #page-tournaments .cpl-xmsg { margin: 0; padding: 20px 0; text-align: center; font-size: 13px; line-height: 20px; color: var(--d2-text-2); }
 #page-tournaments .cpl-xmsg p { margin: 0 0 8px; }
 /* 站內卡右邊的 56×42 縮圖（InAppCardList 沿用這一格；外部清單已不用） */
-#page-tournaments .cpl-xrow__img { flex: 0 0 auto; width: 56px; height: 42px; border-radius: 8px; object-fit: cover; }
 
 /* 外部清單（站長 11-22）：外觀照 0.20261121a（8bbf5cea）的 .tc-panel／.tc-toolbar／.tc-status／.tc-card 一族，數值逐項照抄；
  * 深淺色不同的值放在上面兩條色票（--d2-xp-*、--d2-xc-*、--d2-chip-*）。面板左上角原本接資料夾頁籤是直角，

@@ -32,10 +32,6 @@
       "desc": "Restricted to super_admin to view private message usage records and audit conversations of specified users."
     }
   },
-  "legacyFallback": {
-    "body": "This tab will be available in the next phase. Please view it on the legacy site for now.",
-    "linkLabel": "Open Legacy Site"
-  },
   "operation": {
     "searchPlaceholder": "Search operator, UID, type, content, event, or doc ID",
     "allTypes": "All Types",

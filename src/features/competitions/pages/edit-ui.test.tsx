@@ -585,7 +585,7 @@ describe('純函式：buildUpdateInput、step1Problem（編輯）、editErrorFie
     firstMatch: '2027-01-09T08:00',
     lastMatch: '2027-01-10T18:00',
     venues: [{ name: '示範球場', address: '' }],
-    divisions: [{ dvId: 'dv_a', name: '成人組', playersOnField: 5, maxTeams: 8, rosterMin: 7, rosterMax: 12, limitAge: false, minAge: 8, maxAge: 12, requireRealName: false, feePerTeam: 0 }],
+    divisions: [{ dvId: 'dv_a', name: '成人組', playersOnField: 5, maxTeams: 8, rosterMin: 7, rosterMax: 12, limitAge: false, minAge: 8, maxAge: 12, requireRealName: false, allowDupJersey: false, feePerTeam: 0 }],
     cover: null,
   };
 
@@ -604,7 +604,7 @@ describe('純函式：buildUpdateInput、step1Problem（編輯）、editErrorFie
 
   it('個人主辦的組別報名費一律送 0；改分類只送 category', () => {
     const out = buildUpdateInput('cup', before, { ...before, divisions: [{ ...before.divisions[0]!, feePerTeam: 500, maxTeams: 10 }] });
-    expect(out?.divisions).toEqual([{ dvId: 'dv_a', name: '成人組', playersOnField: 5, maxTeams: 10, rosterMin: 7, rosterMax: 12, requireRealName: false, feePerTeam: 0 }]);
+    expect(out?.divisions).toEqual([{ dvId: 'dv_a', name: '成人組', playersOnField: 5, maxTeams: 10, rosterMin: 7, rosterMax: 12, requireRealName: false, allowDupJersey: false, feePerTeam: 0 }]);
     expect(buildUpdateInput('cup', before, { ...before, category: 'cup' })).toEqual({ cid: 'cup', category: 'cup' });
   });
 

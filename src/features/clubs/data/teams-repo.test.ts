@@ -266,7 +266,7 @@ describe('loadTeamMembers', () => {
     expect(getDocsMock).not.toHaveBeenCalled();
   });
 
-  it('缺席的幹部同時讀取，合併順序仍是隊長、領隊、教練', async () => {
+  it('缺席的幹部同時讀取，合併順序仍是主席、經理、教練', async () => {
     const team: TeamDoc = {
       id: 't1',
       captainUid: 'cap',
@@ -370,7 +370,7 @@ describe('loadTeamMembers', () => {
       expect(again[0]).toMatchObject({ uid: 'Ualice', _docId: 'legacyDoc1', name: '舊名' });
     });
 
-    // 名單是 T-090「新增領隊／教練必須是成員」的依據（team-form-actions），不列出＝不能被選為幹部。
+    // 名單是 T-090「新增經理／教練必須是成員」的依據（team-form-actions），不列出＝不能被選為幹部。
     it('已退隊者只剩舊文件掛隊（正本存在但不在此隊）：不列出', async () => {
       getCurrentUserMock.mockResolvedValueOnce({ uid: 'me' });
       routeGetDocs({ teamId: [legacy()], teamIds: [{ id: 'u2', data: () => ({ uid: 'u2' }) }], existingIds: ['Ualice'] });

@@ -1,5 +1,5 @@
 // 籤位模型 S3 前端（設計書 sched-slot §2.5、§2.8、§3.5；1b 午休／每天場數／逐場清單；站長 12-02 看過預覽定案）：
-// 排賽程頁中午休息送出欄位、預覽彈窗每天場數與逐場清單（預設收起）、籤位表與對調、編輯賽事改隊數確認。
+// 排賽程頁休息／活動時段（站長 12-08 取代中午休息）送出欄位、預覽彈窗每天場數與逐場清單（預設收起）、籤位表與對調、編輯賽事改隊數確認。
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { LocationProvider } from 'preact-iso';
 import type { ComponentType } from 'preact';
@@ -117,62 +117,292 @@ function pickOption(select: HTMLSelectElement, value: string): void {
 
 const slotButtons = () => [...document.querySelectorAll<HTMLButtonElement>('[data-slot-table] button')];
 
-describe('排賽程：中午休息', () => {
-  it('預設關閉、送出不帶午休；打開後出現兩個下拉，預覽與產生都帶 breakStart／breakEnd', async () => {
+const segBoxes = () => [...document.querySelectorAll<HTMLElement>('[data-sched-seg]')];
+/** 休息時段一列：開始、結束兩個時刻下拉（重設計第 1 批：一個時刻一個下拉，讀屏名稱帶時段名稱）。 */
+const segCb = (box: HTMLElement, which: 'start' | 'end') => box.querySelectorAll('select')[which === 'start' ? 0 : 1] as HTMLSelectElement;
+// 讀屏名稱「第 N 天 名稱」
+const segName = (box: HTMLElement) => within(box).getByRole('textbox', { name: /^第 \d+ 天 名稱$/ }) as HTMLInputElement;
+/** 比賽日：每天一個 role=group（讀屏名稱「第 N 天」），日期欄＋開始、結束下拉。 */
+const dayGroups = () => [...document.querySelectorAll<HTMLElement>('[role="group"]')].filter((g) => /^第 \d+ 天$/.test(g.getAttribute('aria-label') ?? ''));
+const dayDate = (g: HTMLElement) => (g.querySelector('input[type="date"]') as HTMLInputElement).value;
+const firstDayDate = () => dayDate(dayGroups()[0]!);
+/** 一次改一個下拉並等畫面更新。 */
+async function pickSeg(box: HTMLElement, which: 'start' | 'end', value: string): Promise<void> {
+  pickOption(segCb(box, which), value);
+  await waitFor(() => expect(segCb(box, which).value).toBe(value));
+}
+function typeIn(input: HTMLInputElement, value: string): void {
+  fireEvent.input(input, { target: { value } });
+}
+
+describe('排賽程：休息／活動時段（站長 12-08）', () => {
+  it('預設沒有時段、送出不帶；新增一段（預設「休息」12:00～13:00），預覽與產生都帶 breaks，不帶舊午休欄位', async () => {
     const gen = vi.fn(async (input: CpGenerateScheduleInput) => genResult(input));
     draw(schedEnv({ actions: { generateSchedule: gen } }), HostSchedulePage);
-    const box = document.querySelector('[data-sched-break]') as HTMLElement;
-    expect(box.querySelectorAll('.cps-grid2')).toHaveLength(0);
+    expect(segBoxes()).toHaveLength(0);
     fireEvent.click(btn('預覽'));
     await waitFor(() => expect(gen).toHaveBeenCalledTimes(1));
+    expect(gen.mock.calls[0]![0]).not.toHaveProperty('breaks');
     expect(gen.mock.calls[0]![0]).not.toHaveProperty('breakStart');
     fireEvent.click(btn('關閉'));
 
-    fireEvent.click(within(box).getByRole('switch'));
-    await waitFor(() => expect(box.querySelectorAll('.cps-grid2 select')).toHaveLength(2));
+    fireEvent.click(screen.getAllByRole('button', { name: '新增時段' })[0]!);
+    await waitFor(() => expect(segBoxes()).toHaveLength(1));
+    const box = segBoxes()[0]!;
+    expect(segName(box).value).toBe('休息');
+    expect(box.querySelectorAll('select')).toHaveLength(2);
+    const date = firstDayDate();
     fireEvent.click(btn('預覽'));
     await waitFor(() => expect(gen).toHaveBeenCalledTimes(2));
-    expect(gen.mock.calls[1]![0]).toMatchObject({ breakStart: '12:00', breakEnd: '13:00', dryRun: true });
+    expect(gen.mock.calls[1]![0]).toMatchObject({ breaks: [{ date, start: '12:00', end: '13:00', label: '休息' }], dryRun: true });
+    expect(gen.mock.calls[1]![0]).not.toHaveProperty('breakStart');
     fireEvent.click(await screen.findByRole('button', { name: '產生這份賽程' }));
     await waitFor(() => expect(gen).toHaveBeenCalledTimes(3));
-    expect(gen.mock.calls[2]![0]).toMatchObject({ breakStart: '12:00', breakEnd: '13:00', dryRun: false, seed: 7 });
+    expect(gen.mock.calls[2]![0]).toMatchObject({ breaks: [{ date, start: '12:00', end: '13:00', label: '休息' }], dryRun: false, seed: 7 });
   });
 
-  it('休息開始不早於結束：不送出、顯示格式錯誤', async () => {
+  it('改名稱、改時刻後送出就是新值；名稱前後空白去掉；輸入框上限 10 字', async () => {
     const gen = vi.fn(async (input: CpGenerateScheduleInput) => genResult(input));
     draw(schedEnv({ actions: { generateSchedule: gen } }), HostSchedulePage);
-    const box = document.querySelector('[data-sched-break]') as HTMLElement;
-    fireEvent.click(within(box).getByRole('switch'));
-    const selects = await waitFor(() => {
-      const list = box.querySelectorAll('select');
-      if (list.length < 2) throw new Error('no selects');
-      return list;
-    });
-    expect(selects).toHaveLength(2);
-    const sel = screen.getByRole('combobox', { name: '休息開始' }) as HTMLSelectElement;
-    // fireEvent.change 在這頁不會觸發 Select 的 onChange（原因未明），改用原生 change 事件
-    sel.value = '14:00';
-    sel.dispatchEvent(new Event('change', { bubbles: true }));
-    await new Promise((r) => setTimeout(r, 50));
+    fireEvent.click(screen.getAllByRole('button', { name: '新增時段' })[0]!);
+    await waitFor(() => expect(segBoxes()).toHaveLength(1));
+    const box = segBoxes()[0]!;
+    expect(segName(box).maxLength).toBe(10);
+    typeIn(segName(box), ' 四隊大合照 ');
+    await pickSeg(box, 'start', '10:45');
+    await pickSeg(box, 'end', '11:05');
+    fireEvent.click(btn('預覽'));
+    await waitFor(() => expect(gen).toHaveBeenCalledTimes(1));
+    expect(gen.mock.calls[0]![0].breaks).toEqual([{ date: firstDayDate(), start: '10:45', end: '11:05', label: '四隊大合照' }]);
+  });
+
+  it('名稱空白、開始不早於結束、同日重疊：不送出、顯示錯誤；首尾相接可以', async () => {
+    const gen = vi.fn(async (input: CpGenerateScheduleInput) => genResult(input));
+    draw(schedEnv({ actions: { generateSchedule: gen } }), HostSchedulePage);
+    const add = () => fireEvent.click(screen.getAllByRole('button', { name: '新增時段' })[0]!);
+    add();
+    await waitFor(() => expect(segBoxes()).toHaveLength(1));
+    const a = segBoxes()[0]!;
+    typeIn(segName(a), '  ');
     fireEvent.click(btn('預覽'));
     await waitFor(() => expect(document.querySelector('[role="alert"]')).not.toBeNull());
     expect(gen).not.toHaveBeenCalled();
+
+    typeIn(segName(a), '午休');
+    await pickSeg(a, 'start', '14:00');
+    fireEvent.click(btn('預覽'));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(gen).not.toHaveBeenCalled();
+
+    await pickSeg(a, 'start', '12:00');
+    add();
+    await waitFor(() => expect(segBoxes()).toHaveLength(2));
+    const b = segBoxes()[1]!;
+    // 新增的第二段接在上一段結束後、長 30 分，一新增不重疊
+    expect(`${segCb(b, 'start').value}-${segCb(b, 'end').value}`).toBe('13:00-13:30');
+    await pickSeg(b, 'start', '12:30');
+    await pickSeg(b, 'end', '14:00');
+    fireEvent.click(btn('預覽'));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(gen).not.toHaveBeenCalled();
+
+    await pickSeg(b, 'start', '13:00');
+    fireEvent.click(btn('預覽'));
+    await waitFor(() => expect(gen).toHaveBeenCalledTimes(1));
+    expect(gen.mock.calls[0]![0].breaks!.map((x) => `${x.start}-${x.end}`)).toEqual(['12:00-13:00', '13:00-14:00']);
+  });
+
+  it('一天最多 4 段：滿了那天的「新增時段」整列不顯示；✕ 刪掉一段後又出現', async () => {
+    draw(schedEnv(), HostSchedulePage);
+    const adds = () => screen.queryAllByRole('button', { name: '新增時段' }) as HTMLButtonElement[];
+    const days = dayGroups().length;
+    expect(adds()).toHaveLength(days);
+    for (let i = 0; i < 4; i += 1) fireEvent.click(within(dayGroups()[0]!).getByRole('button', { name: '新增時段' }));
+    await waitFor(() => expect(segBoxes()).toHaveLength(4));
+    // 每段接在上一段後面：12:00–13:00、13:00–13:30、13:30–14:00、14:00–14:30
+    expect(segBoxes().map((b) => `${segCb(b, 'start').value}-${segCb(b, 'end').value}`)).toEqual(['12:00-13:00', '13:00-13:30', '13:30-14:00', '14:00-14:30']);
+    expect(within(dayGroups()[0]!).queryByRole('button', { name: '新增時段' })).toBeNull();
+    expect(adds()).toHaveLength(days - 1);
+    fireEvent.click(within(segBoxes()[1]!).getByRole('button'));
+    await waitFor(() => expect(segBoxes()).toHaveLength(3));
+    expect(adds()).toHaveLength(days);
+  });
+
+  it('時刻下拉：比賽日每 15 分（05:00～23:45，結束另有 23:59）；休息時段每 5 分、只列當天開始～結束；上次存的值不在刻度上（12:07）保留', async () => {
+    draw(schedEnv({ brk: { start: '12:07', end: '13:00' } }), HostSchedulePage);
+    await waitFor(() => expect(segBoxes().length).toBeGreaterThan(0));
+    const day = dayGroups()[0]!;
+    const [dayStart, dayEnd] = [...day.querySelectorAll('select')].map((x) => [...(x as HTMLSelectElement).options].map((o) => o.value));
+    expect(dayStart).toHaveLength(76);
+    expect([dayStart![0], dayStart![1], dayStart![dayStart!.length - 1]]).toEqual(['05:00', '05:15', '23:45']);
+    expect(dayEnd).toEqual([...dayStart!, '23:59']);
+    const box = segBoxes()[0]!;
+    const opts = [...segCb(box, 'start').options].map((o) => o.value);
+    // 第 1 天 08:00–18:00：每 5 分 121 格，再加上不在刻度上的 12:07
+    expect(opts).toHaveLength(122);
+    expect([opts[0], opts[1], opts[opts.length - 1]]).toEqual(['08:00', '08:05', '18:00']);
+    expect(segCb(box, 'start').value).toBe('12:07');
+    expect(opts).toContain('12:07');
+    expect([...segCb(box, 'end').options].map((o) => o.value)).not.toContain('12:07');
   });
 });
 
-describe('排賽程：中午休息帶入（三方審 F2）', () => {
-  it('組別上次存了午休：開關打開並帶入時間；切到沒存的組就關閉、回到 12:00～13:00', async () => {
-    draw(schedEnv({ brk: { start: '12:30', end: '13:45' } }), HostSchedulePage);
-    const box = document.querySelector('[data-sched-break]') as HTMLElement;
-    await waitFor(() => expect(within(box).getByRole('switch').getAttribute('aria-checked')).toBe('true'));
-    const from = screen.getByRole('combobox', { name: '休息開始' }) as HTMLSelectElement;
-    const to = screen.getByRole('combobox', { name: '休息結束' }) as HTMLSelectElement;
-    expect(from.value).toBe('12:30');
-    // 13:45 不在刻度上，也要列出來並選到
-    expect(to.value).toBe('13:45');
+describe('排賽程：時段帶入', () => {
+  it('組別存了 schedule.breaks：依日期帶入名稱與時間；切到沒存的組就沒有時段', async () => {
+    const env = schedEnv();
+    const dv = env.bundle!.divisions[0]!;
+    const dates = (await (async () => {
+      draw(env, HostSchedulePage);
+      return dayGroups().map(dayDate);
+    })());
+    cleanup();
+    const segs = [
+      { date: dates[0]!, start: '10:45', end: '11:05', label: '四隊大合照' },
+      { date: dates[0]!, start: '13:30', end: '14:00', label: '頒獎、撤場' },
+    ];
+    const env2 = { ...env, bundle: { ...env.bundle!, divisions: [{ ...dv, schedBreaks: segs }, env.bundle!.divisions[1]!] } };
+    draw(env2, HostSchedulePage);
+    await waitFor(() => expect(segBoxes()).toHaveLength(2));
+    expect(segBoxes().map((b) => segName(b).value)).toEqual(['四隊大合照', '頒獎、撤場']);
+    expect(segCb(segBoxes()[1]!, 'start').value).toBe('13:30');
     pickOption(screen.getByRole('combobox', { name: '組別' }) as HTMLSelectElement, 'dv_u12');
-    await waitFor(() => expect(within(box).getByRole('switch').getAttribute('aria-checked')).toBe('false'));
-    expect(box.querySelectorAll('select')).toHaveLength(0);
+    await waitFor(() => expect(segBoxes()).toHaveLength(0));
+  });
+
+  it('只有舊午休（breakStart／breakEnd）：每個比賽日一段「午休」，送出改成 breaks', async () => {
+    const gen = vi.fn(async (input: CpGenerateScheduleInput) => genResult(input));
+    draw(schedEnv({ brk: { start: '12:30', end: '13:45' }, actions: { generateSchedule: gen } }), HostSchedulePage);
+    const days = dayGroups().length;
+    await waitFor(() => expect(segBoxes()).toHaveLength(days));
+    for (const b of segBoxes()) expect(segName(b).value).toBe('午休');
+    fireEvent.click(btn('預覽'));
+    await waitFor(() => expect(gen).toHaveBeenCalledTimes(1));
+    const sent = gen.mock.calls[0]![0];
+    expect(sent).not.toHaveProperty('breakStart');
+    expect(sent.breaks).toHaveLength(days);
+    for (const x of sent.breaks!) expect(x).toMatchObject({ start: '12:30', end: '13:45', label: '午休' });
+  });
+});
+
+describe('排賽程：比賽日鐘點帶入', () => {
+  // 每天：日期、比賽時間的開始與結束（同一個 group 裡後面還有休息時段的下拉，只取前兩個）
+  const dayCells = () => dayGroups().map((g) => [dayDate(g), ...[...g.querySelectorAll('select')].slice(0, 2).map((x) => (x as HTMLSelectElement).value)]);
+
+  it('開始帶建立賽事的首場鐘點（08:00），新增比賽日也一樣；送出照表單值', async () => {
+    const gen = vi.fn(async (input: CpGenerateScheduleInput) => genResult(input));
+    draw(schedEnv({ actions: { generateSchedule: gen } }), HostSchedulePage);
+    // 最後一場 1/10 18:00 不早於 18:00：最後一天結束 23:59（顧問 §3.1452 ①）
+    expect(dayCells()).toEqual([['2027-01-09', '08:00', '18:00'], ['2027-01-10', '08:00', '23:59']]);
+    fireEvent.click(btn('新增比賽日'));
+    // 首末日之間沒有缺口：日期是最後一天的隔天（整合稿 §2.6）；時間用 dayClock
+    expect(dayCells()[2]).toEqual(['2027-01-11', '08:00', '18:00']);
+    fireEvent.click(btn('移除 第 3 天'));
+    fireEvent.click(btn('預覽'));
+    await waitFor(() => expect(gen).toHaveBeenCalledTimes(1));
+    expect(gen.mock.calls[0]![0].days).toEqual([
+      { date: '2027-01-09', start: '08:00', end: '18:00' },
+      { date: '2027-01-10', start: '08:00', end: '23:59' },
+    ]);
+  });
+
+  it('主辦改過的鐘點與已存時段不被蓋掉：切組別後仍保留', async () => {
+    const env = schedEnv();
+    const dv = env.bundle!.divisions[0]!;
+    const segs = [{ date: '2027-01-09', start: '10:45', end: '11:05', label: '四隊大合照' }];
+    draw({ ...env, bundle: { ...env.bundle!, divisions: [{ ...dv, schedBreaks: segs }, env.bundle!.divisions[1]!] } }, HostSchedulePage);
+    await waitFor(() => expect(segBoxes()).toHaveLength(1));
+    expect(dayCells()[0]).toEqual(['2027-01-09', '08:00', '18:00']);
+    pickOption(dayGroups()[0]!.querySelector('select') as HTMLSelectElement, '10:15');
+    await waitFor(() => expect(dayCells()[0]![1]).toBe('10:15'));
+    pickOption(screen.getByRole('combobox', { name: '組別' }) as HTMLSelectElement, 'dv_u12');
+    await waitFor(() => expect(segBoxes()).toHaveLength(0));
+    expect(dayCells()[0]).toEqual(['2027-01-09', '10:15', '18:00']);
+  });
+});
+
+describe('排賽程：新增比賽日補缺口、每場分鐘數帶入（整合稿 §2.6）', () => {
+  const dates = () => dayGroups().map(dayDate);
+
+  it('組別存過不在刻度上的分鐘數（37）：下拉照樣顯示並保留，送出就是 37', async () => {
+    const gen = vi.fn(async (input: CpGenerateScheduleInput) => genResult(input));
+    const env = schedEnv({ actions: { generateSchedule: gen } });
+    const [adult, youth] = env.bundle!.divisions;
+    draw({ ...env, bundle: { ...env.bundle!, divisions: [{ ...adult!, matchMinutes: 37 }, youth!] } }, HostSchedulePage);
+    const minutes = () => screen.getByRole('combobox', { name: '每場分鐘數' }) as HTMLSelectElement;
+    await waitFor(() => expect(minutes().value).toBe('37'));
+    const vals = [...minutes().options].map((o) => o.value);
+    expect(vals.indexOf('37')).toBe(vals.indexOf('35') + 1);
+    fireEvent.click(btn('預覽'));
+    await waitFor(() => expect(gen).toHaveBeenCalledTimes(1));
+    expect(gen.mock.calls[0]![0].matchMinutes).toBe(37);
+  });
+
+  it('新增比賽日先補首末日之間缺的日期、依日期插入；沒有缺口才用最後一天的隔天；時間一律 dayClock', async () => {
+    draw(schedEnv(), HostSchedulePage);
+    const second = dayGroups()[1]!.querySelector('input[type="date"]') as HTMLInputElement;
+    fireEvent.input(second, { target: { value: '2027-01-12' } });
+    await waitFor(() => expect(dates()).toEqual(['2027-01-09', '2027-01-12']));
+    fireEvent.click(btn('新增比賽日'));
+    expect(dates()).toEqual(['2027-01-09', '2027-01-10', '2027-01-12']);
+    fireEvent.click(btn('新增比賽日'));
+    expect(dates()).toEqual(['2027-01-09', '2027-01-10', '2027-01-11', '2027-01-12']);
+    fireEvent.click(btn('新增比賽日'));
+    expect(dates()).toEqual(['2027-01-09', '2027-01-10', '2027-01-11', '2027-01-12', '2027-01-13']);
+    // 插進中間的那天用 dayClock（首場 08:00），不沿用最後一天的 23:59
+    const mid = [...dayGroups()[1]!.querySelectorAll('select')].slice(0, 2).map((x) => (x as HTMLSelectElement).value);
+    expect(mid).toEqual(['08:00', '18:00']);
+  });
+
+  it('每場分鐘數：組別存過就帶組別的值，沒存就保留目前欄位的值', async () => {
+    const env = schedEnv();
+    const [adult, youth] = env.bundle!.divisions;
+    draw({ ...env, bundle: { ...env.bundle!, divisions: [{ ...adult!, matchMinutes: null }, { ...youth!, matchMinutes: 25 }] } }, HostSchedulePage);
+    const minutes = () => screen.getByRole('combobox', { name: '每場分鐘數' }) as HTMLSelectElement;
+    expect(minutes().value).toBe('40');
+    // 每場 1～30 每 1 分、之後每 5 分到 180；緩衝 0～15 每 1 分、之後每 5 分到 60（顧問 §3.1458：不丟掉改前數字欄填得到的值）
+    const vals = [...minutes().options].map((o) => o.value);
+    expect([vals[0], vals[1], vals[29], vals[30], vals[vals.length - 1], vals.length]).toEqual(['1', '2', '30', '35', '180', 60]);
+    expect(vals).toEqual(expect.arrayContaining(['8', '12']));
+    const buffer = () => screen.getByRole('combobox', { name: '場間緩衝（分鐘）' }) as HTMLSelectElement;
+    const bufs = [...buffer().options].map((o) => o.value);
+    expect([bufs[0], bufs[15], bufs[16], bufs[bufs.length - 1], bufs.length]).toEqual(['0', '15', '20', '60', 25]);
+    pickOption(minutes(), '12');
+    await waitFor(() => expect(minutes().value).toBe('12'));
+    pickOption(minutes(), '8');
+    await waitFor(() => expect(minutes().value).toBe('8'));
+    pickOption(buffer(), '3');
+    await waitFor(() => expect(buffer().value).toBe('3'));
+    pickOption(minutes(), '50');
+    await waitFor(() => expect(minutes().value).toBe('50'));
+    pickOption(screen.getByRole('combobox', { name: '組別' }) as HTMLSelectElement, 'dv_u12');
+    await waitFor(() => expect(minutes().value).toBe('25'));
+    pickOption(screen.getByRole('combobox', { name: '組別' }) as HTMLSelectElement, 'dv_adult');
+    await waitFor(() => expect((screen.getByRole('combobox', { name: '組別' }) as HTMLSelectElement).value).toBe('dv_adult'));
+    expect(minutes().value).toBe('25');
+  });
+});
+
+describe('排賽程：晚場比賽日、目前賽程入口', () => {
+  it('晚場（19:30–23:59）：休息時段只列 19:30～23:55；新增的第一段從當天開始起算（放不下 12:00–13:00）', async () => {
+    draw(schedEnv(), HostSchedulePage);
+    const [start, end] = [...dayGroups()[0]!.querySelectorAll('select')] as HTMLSelectElement[];
+    pickOption(end!, '23:59');
+    await waitFor(() => expect((dayGroups()[0]!.querySelectorAll('select')[1] as HTMLSelectElement).value).toBe('23:59'));
+    pickOption(start!, '19:30');
+    await waitFor(() => expect((dayGroups()[0]!.querySelector('select') as HTMLSelectElement).value).toBe('19:30'));
+    fireEvent.click(within(dayGroups()[0]!).getByRole('button', { name: '新增時段' }));
+    await waitFor(() => expect(segBoxes()).toHaveLength(1));
+    const box = segBoxes()[0]!;
+    expect(`${segCb(box, 'start').value}-${segCb(box, 'end').value}`).toBe('19:30-20:00');
+    const opts = [...segCb(box, 'start').options].map((o) => o.value);
+    expect([opts[0], opts[opts.length - 1], opts.length]).toEqual(['19:30', '23:55', 54]);
+  });
+
+  it('目前賽程「N 場 ›」到賽程管理', async () => {
+    draw(schedEnv({ locked: true }), HostSchedulePage);
+    fireEvent.click(btn('6 場'));
+    await waitFor(() => expect(location.pathname).toMatch(/^\/competitions\/[^/]+\/matches$/));
+    window.history.replaceState(null, '', '/');
   });
 });
 
@@ -198,6 +428,23 @@ describe('預覽彈窗：每天場數、逐場清單', () => {
     expect(first.textContent).toContain('河濱 A 場');
     expect(first.textContent).toContain('籤位 1');
     expect(first.textContent).toContain('籤位 2');
+  });
+
+  it('逐場清單依時間插入後端回的時段（名稱用後端清理後的值），一列寫開始、名稱與結束', async () => {
+    const gen = vi.fn(async (input: CpGenerateScheduleInput) => genResult(input, {
+      perDay: [{ date: '2027-01-09', n: 3 }, { date: '2027-01-10', n: 3 }],
+      rows: ROWS,
+      breaks: [{ date: '2027-01-09', start: '10:45', end: '11:05', label: '四隊 大合照' }, { date: '2027-01-10', start: '13:30', end: '14:00', label: '頒獎' }],
+    }));
+    draw(schedEnv({ actions: { generateSchedule: gen } }), HostSchedulePage);
+    fireEvent.click(btn('預覽'));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: /逐場清單/ }));
+    await waitFor(() => expect(dialog.querySelectorAll('.cph-rows__l li')).toHaveLength(8));
+    const text = [...dialog.querySelectorAll('.cph-rows__l li')].map((li) => li.textContent ?? '');
+    expect(text[2]).toBe('10:45四隊 大合照　～11:05');
+    expect(text[7]).toBe('13:30頒獎　～14:00');
+    expect(text[3]).toContain('13:00');
   });
 
   it('沒午休只寫場數；鎖定中已補位的列寫隊名；舊後端沒有 perDay／rows 就不畫', async () => {
@@ -421,9 +668,14 @@ describe('編輯賽事：已排賽程的組改隊數', () => {
 });
 
 describe('排賽程：清除這組賽程（站長 12-02 方案甲）', () => {
-  const clearBtn = () => screen.queryByRole('button', { name: '清除這組賽程' }) as HTMLButtonElement | null;
+  // 重設計第 1 批：清除這組賽程收進頁首 ⋮（取代頂端卡的紅框鈕），選了照舊跳二次確認
+  const clearBtn = () => screen.queryByRole('button', { name: '更多' }) as HTMLButtonElement | null;
+  const openClear = () => {
+    fireEvent.click(clearBtn()!);
+    fireEvent.click(screen.getByRole('menuitem', { name: '清除這組賽程' }));
+  };
 
-  it('目前賽程卡有清除鈕；確認後呼叫 clearSchedule，這組回到尚未排賽程、籤位表拿掉；取消則不送', async () => {
+  it('頁首 ⋮ 有清除這組賽程；確認後呼叫 clearSchedule，這組回到尚未排賽程、籤位表拿掉；取消則不送', async () => {
     const clear = vi.fn(async () => ({}));
     const env = schedEnv({ locked: true, actions: { clearSchedule: clear as CpActions['clearSchedule'] } });
     const repo = env.repo as FakeCpRepo;
@@ -431,7 +683,7 @@ describe('排賽程：清除這組賽程（站長 12-02 方案甲）', () => {
     await waitFor(() => expect(slotButtons()).toHaveLength(4));
     const reads = () => repo.calls().filter((name) => name === 'listApprovedInDivision').length;
     expect(reads()).toBe(1);
-    fireEvent.click(clearBtn()!);
+    openClear();
     let ask = await screen.findByRole('alertdialog');
     expect(ask.textContent).toContain('成人組已排 6 場，');
     expect(ask.textContent).toContain('清除後這組賽程會全部刪掉，');
@@ -439,7 +691,7 @@ describe('排賽程：清除這組賽程（站長 12-02 方案甲）', () => {
     fireEvent.click(ask.querySelector('#app-confirm-cancel') as HTMLButtonElement);
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     expect(clear).not.toHaveBeenCalled();
-    fireEvent.click(clearBtn()!);
+    openClear();
     ask = await screen.findByRole('alertdialog');
     fireEvent.click(within(ask).getByRole('button', { name: '清除賽程' }));
     await waitFor(() => expect(clear).toHaveBeenCalledWith({ cid: expect.any(String), dvId: 'dv_adult' }));
@@ -462,7 +714,7 @@ describe('排賽程：清除這組賽程（站長 12-02 方案甲）', () => {
     const clear = vi.fn(async () => { throw new CpCallError('RESULTS_EXIST', {}); });
     draw(schedEnv({ locked: true, summary: [], actions: { clearSchedule: clear as never } }), HostSchedulePage);
     await waitFor(() => expect(clearBtn()).not.toBeNull());
-    fireEvent.click(clearBtn()!);
+    openClear();
     fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: '清除賽程' }));
     await waitFor(() => expect(document.querySelector('[role="alert"]')?.textContent).toBe('已有比賽結果，不能重排賽程'));
     expect(screen.queryByText('尚未排賽程')).toBeNull();

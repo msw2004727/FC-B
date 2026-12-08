@@ -19,6 +19,13 @@ const IDE = '\u3000';
 const EN = '\u2013';
 
 describe('站內卡片純函式', () => {
+  it('退回籌備：draft 且發布過才帶 paused（遮罩寫暫不公開）；沒發布過或已發布不帶這個鍵', () => {
+    const card = (patch: Parameters<typeof competition>[0]) => assembleInAppCards({ publicDocs: [], hosted: [competition(patch)], mine: [], now: NOW })[0];
+    expect(card({ status: 'draft', publishedAt: NOW - 1 })).toMatchObject({ statusMark: 'draft', paused: true });
+    expect(card({ status: 'draft' }) && 'paused' in (card({ status: 'draft' }) as InAppListCard)).toBe(false);
+    expect(card({ status: 'published', publishedAt: NOW - 1 }) && 'paused' in (card({ status: 'published', publishedAt: NOW - 1 }) as InAppListCard)).toBe(false);
+  });
+
   it('距開賽是台北日曆日差，當天與已過都是 0', () => {
     const now = taipeiMs(2026, 12, 10, 12, 0);
     expect(daysUntilFirstMatch(now, taipeiMs(2026, 12, 13, 9, 0))).toBe(3);
@@ -197,6 +204,28 @@ describe('站內卡片純函式', () => {
     expect(filterInAppCards(cards, 'all', 'open', true).map((card) => card.cid)).toEqual(['later', 'named']);
     expect(filterInAppCards(cards, 'friendly', 'all', false).map((card) => card.cid)).toEqual(['named']);
     expect(filterInAppCards(cards, 'all', 'done', false).map((card) => card.cid)).toEqual(['hosted']);
+  });
+
+  it('顯示籌備中（站長 12-07）：預設留草稿（含退回籌備）；關掉只拿掉草稿，延期取消照留；可和只看我的同時作用', () => {
+    const cards = assembleInAppCards({
+      publicDocs: [
+        competition({ id: 'pub', name: '公開盃', status: 'published' }),
+        competition({ id: 'late', name: '延期盃', status: 'postponed' }),
+      ],
+      hosted: [],
+      mine: [
+        { cid: 'drf', name: '我的草稿', category: 'league', doc: competition({ id: 'drf', name: '我的草稿', status: 'draft' }) },
+        { cid: 'back', name: '退回籌備', category: 'league', doc: competition({ id: 'back', name: '退回籌備', status: 'draft', publishedAt: NOW - 86_400_000 }) },
+        { cid: 'myp', name: '我的公開', category: 'league', doc: competition({ id: 'myp', name: '我的公開', status: 'published' }) },
+      ],
+      now: NOW,
+    });
+    const ids = (list: readonly { cid: string }[]) => list.map((card) => card.cid).sort();
+    expect(ids(filterInAppCards(cards, 'all', 'all', false))).toEqual(['back', 'drf', 'late', 'myp', 'pub']);
+    expect(ids(filterInAppCards(cards, 'all', 'all', false, true))).toEqual(['back', 'drf', 'late', 'myp', 'pub']);
+    expect(ids(filterInAppCards(cards, 'all', 'all', false, false))).toEqual(['late', 'myp', 'pub']);
+    expect(ids(filterInAppCards(cards, 'all', 'all', true, true))).toEqual(['back', 'drf', 'myp']);
+    expect(ids(filterInAppCards(cards, 'all', 'all', true, false))).toEqual(['myp']);
   });
 
   it('日期與場地拆成兩個欄位；同一年省略結束年；同一天不重複；地點用第一個有名稱的場地', () => {

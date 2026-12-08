@@ -112,6 +112,8 @@ export const CP_REASON_CODES = [
   'INVITE_REVOKED',
   'INVITE_USED',
   'INVITE_EXPIRED',
+  // 12-08 換新連結：同一張邀請換連結次數上限。
+  'INVITE_ROTATE_LIMIT',
   'NO_CHANGE',
   'REPORT_NOT_FOUND',
   // 賽事封面圖（cpHost create／update 的 cover 欄；field 是 cover、cover.url 或 cover.thumb）。
@@ -181,8 +183,6 @@ export const CP_REASON_CODES = [
   'COHOST_ADD_RATE',
   'COHOST_ADD_COMP_LIMIT',
   'NOT_COHOST',
-  // 一鍵報名（cpEntry bulkAddRoster）：1～99 與 0 號都被占滿。
-  'NUMBER_EXHAUSTED',
   // 個人主辦改成俱樂部主辦（cpHost switchHostToClub）
   'HOST_ALREADY_CLUB',
   // FC-B：無年齡限制的組別收到生日／未成年同意；名單需調整；收緊影響；批次退件；刪組。
@@ -195,6 +195,11 @@ export const CP_REASON_CODES = [
   'ACK_REQUIRED',
   'DIVISION_LAST',
   'WITHDRAW_IN_PROGRESS',
+  // 預貼籤位、取消核准／取消拒絕（cpEntry assignSlot／revertReview）。
+  'PRESLOT_CHANGED',
+  'SLOT_MODE_REQUIRED',
+  'DIVISION_REMOVING',
+  'CLUB_NOT_FOUND',
 ] as const;
 
 export type CpReasonCode = (typeof CP_REASON_CODES)[number];

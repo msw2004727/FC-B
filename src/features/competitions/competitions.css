@@ -29,7 +29,7 @@
   --d2-off-line: #c5cdd9;
   --d2-field-bg: #ffffff;
   --d2-input-bg: #ffffff;
-  --d2-input-edge: #5f6b80;
+  --d2-input-edge: #7c879b;
   --d2-danger: #b91c1c;
   --d2-danger-line: rgba(185, 28, 28, .42);
   --d2-glass-base: linear-gradient(180deg, #fdfefe 0%, #edf1f6 100%);
@@ -284,23 +284,29 @@
 .cps-root .d2-tag--live::before { content: ''; flex: 0 0 auto; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; background: var(--d2-sb-now); }
 .cps-root .d2-tag--cancelled,
 .cps-root .d2-tag--closed { color: var(--d2-danger); box-shadow: inset 0 0 0 1px var(--d2-danger-line); }
-.cps-root .d2-tag--next { color: var(--d2-accent-ink); box-shadow: inset 0 0 0 1px var(--d2-accent-line); }
+/* 預貼籤位已指定（cph-pslot[data-set]）併入同一條，顧問 §3.1408 */
+.cps-root .d2-tag--next, .cps-root .cph-pslot[data-set] { color: var(--d2-accent-ink); box-shadow: inset 0 0 0 1px var(--d2-accent-line); }
 .cps-root .d2-tag--neutral,
 .s4-page .d2-tag--neutral { color: var(--d2-text-2); box-shadow: inset 0 0 0 1px var(--d2-line-strong); }
 .cps-root .ui-switch { --comp-switch-track-default: var(--d2-line); --comp-switch-track-checked: var(--d2-accent); }
 .cps-root .ui-switch .ui-switch__track { border-color: var(--d2-switch-edge); box-shadow: inset 0 1px 3px rgba(0,0,0,.22); }
 .cps-root .ui-switch--checked .ui-switch__track { border-color: var(--d2-accent); }
+/* 輸入框平面化（站長 12-08：立體感只留給按鈕與欄位容器）：純色底＋1px 細框，不用光澤漸層與內外陰影。
+ * 狀態只換框色：滑過加深（有游標的裝置、滑過整個欄位含標題；手機點過不留深框）、聚焦主色框＋3px 無模糊外圈、錯誤紅框、停用灰底、唯讀透明底。padding 少 1px 抵框寬，文字位置不變。
+ * 全站欄位的滑過、按下底色規則權重較高；在欄位本身把那兩個色值換成欄位底，滑過不變底色（設計 11-21 10:14 的 --d2-input-* 保留） */
 .cps-root .ui-input input,
 .cps-root .ui-select select,
 .cps-root .ui-textarea textarea,
 .d2-panel .ui-input input,
 .d2-panel .ui-select select,
 .d2-panel .ui-textarea textarea {
-  min-height: 44px; padding: 8px 12px; border: 0; border-radius: 12px; background: var(--d2-glass-gloss), var(--d2-input-bg);
-  box-shadow: inset 0 0 0 1px var(--d2-input-edge), var(--d2-glass-sh); color: var(--d2-text); line-height: 24px; color-scheme: var(--d2-scheme);
-  /* 全站欄位的滑過、按下底色規則權重較高；在欄位本身把那兩個色值換成欄位底，設計是平的不變色 */
-  /* 欄位底與框線改用 --d2-input-*（設計 11-21 10:14：原本欄位底與卡片底在深淺兩色都太接近） */
-  --color-bg-hover: var(--d2-glass-gloss), var(--d2-input-bg); --color-bg-active: var(--d2-glass-gloss), var(--d2-input-bg);
+  min-height: 44px; padding: 7px 11px; border: 1px solid var(--cpi-e, var(--d2-input-edge)); border-radius: 12px; background: var(--d2-input-bg);
+  color: var(--d2-text); line-height: 24px; color-scheme: var(--d2-scheme);
+  --color-bg-hover: var(--d2-input-bg); --color-bg-active: var(--d2-input-bg);
+}
+@media (hover: hover) {
+  .cps-root .ui-input:hover, .cps-root .ui-select:hover, .cps-root .ui-textarea:hover,
+  .d2-panel .ui-input:hover, .d2-panel .ui-select:hover, .d2-panel .ui-textarea:hover { --cpi-e: var(--d2-text-2); }
 }
 /* iOS Safari／LINE 的日期時間欄：原生外觀有固有最小寬度，也不畫上面的內陰影框線（站長 iPhone：超出卡片約 20px、沒有框）。
  * 改平面外觀才吃得到 100% 寬與框線；值靠左對齊其他欄。底色不動。 */
@@ -310,21 +316,22 @@
 }
 .cps-root .ui-input input::-webkit-date-and-time-value,
 .d2-panel .ui-input input::-webkit-date-and-time-value { min-height: 24px; text-align: left; }
-/* 錯誤欄位聚焦時仍是紅框（:focus-visible 版權重較高，蓋過下面的聚焦主色框）：建賽沒過會捲到該欄並聚焦，紅框不能不見 */
-.cps-root .ui-input [aria-invalid="true"],
-.cps-root .ui-textarea [aria-invalid="true"],
-.d2-panel .ui-select [aria-invalid="true"],
-.d2-panel .ui-textarea [aria-invalid="true"],
-.cps-root .ui-input [aria-invalid="true"]:focus-visible,
-.cps-root .ui-textarea [aria-invalid="true"]:focus-visible,
-.d2-panel .ui-select [aria-invalid="true"]:focus-visible,
-.d2-panel .ui-textarea [aria-invalid="true"]:focus-visible { box-shadow: inset 0 0 0 2px var(--d2-danger), var(--d2-glass-sh); }
+/* 唯讀排在聚焦前：唯讀欄聚焦時仍是主色框＋外圈（Flash 初審 P2） */
+.cps-root .ui-input input[readonly],
+.d2-panel .ui-input input[readonly] { border-color: var(--d2-off-line); background: transparent; }
 .cps-root .ui-input input:focus-visible,
 .cps-root .ui-select select:focus-visible,
 .cps-root .ui-textarea textarea:focus-visible,
 .d2-panel .ui-input input:focus-visible,
 .d2-panel .ui-select select:focus-visible,
-.d2-panel .ui-textarea textarea:focus-visible { outline: 0; box-shadow: inset 0 0 0 2px var(--d2-accent), var(--d2-glass-sh); }
+.d2-panel .ui-textarea textarea:focus-visible { outline: 0; border-color: var(--d2-accent); box-shadow: 0 0 0 3px var(--cpi-r, var(--d2-accent-line)); }
+/* 錯誤欄位聚焦時仍是紅框紅圈（排在聚焦後、權重相同）：建賽沒過會捲到該欄並聚焦，紅框不能不見 */
+.cps-root .ui-input input[aria-invalid="true"],
+.cps-root .ui-select select[aria-invalid="true"],
+.cps-root .ui-textarea textarea[aria-invalid="true"],
+.d2-panel .ui-input input[aria-invalid="true"],
+.d2-panel .ui-select select[aria-invalid="true"],
+.d2-panel .ui-textarea textarea[aria-invalid="true"] { border-color: var(--d2-danger); --cpi-r: var(--d2-danger-line); }
 .cps-root .ui-input input::placeholder,
 .cps-root .ui-textarea textarea::placeholder,
 .d2-panel .ui-input input::placeholder,
@@ -336,7 +343,7 @@
 .d2-panel .ui-input input:disabled,
 .d2-panel .ui-select select:disabled,
 .d2-panel .ui-textarea textarea:disabled {
-  background: var(--d2-off-bg); box-shadow: inset 0 0 0 1px var(--d2-off-line);
+  background: var(--d2-off-bg); border-color: var(--d2-off-line);
   color: var(--d2-text-3); -webkit-text-fill-color: var(--d2-text-3); opacity: 1;
 }
 .cps-root .ui-input label,
@@ -420,15 +427,10 @@
 .d2-panel .ui-modal__header { min-height: 56px; padding: 6px 8px 6px 16px; border-bottom: 1px solid var(--d2-line); }
 .d2-panel .ui-modal__title { font-size: 17px; line-height: 24px; font-weight: 700; color: var(--d2-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .d2-panel.ui-modal .ui-modal__close { position: relative; z-index: 0; flex: 0 0 44px; width: 44px; height: 44px; background: none; color: var(--d2-text); }
-.d2-panel .ui-modal__close::before {
-  content: ''; position: absolute; z-index: -1; top: 4px; right: 4px; bottom: 4px; left: 4px; border-radius: 50%;
-  background: var(--d2-glass-gloss), var(--d2-glass-base); box-shadow: var(--d2-glass-sh);
-}
 .d2-panel .ui-modal__close:focus-visible { outline: 2px solid var(--d2-accent); outline-offset: -2px; }
 .d2-panel .ui-modal__body { padding: 16px; font-size: 15px; line-height: 24px; color: var(--d2-text); }
 .d2-panel .ui-modal__footer { flex-wrap: nowrap; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--d2-line); }
 .d2-panel .ui-modal__footer > * { flex: 1 1 0; }
-.d2-panel .ui-modal__footer .ui-button { min-height: 48px; }
 .d2-panel .ui-modal__footer .ui-button::before { top: 0; bottom: 0; }
 /* 危險確認框（第 1b 批卡 1b-6）：共用確認框在頁面掛 .cp-danger-confirm 時，確認鈕換成紅框紅字 */
 .cp-danger-confirm #app-confirm-modal .app-confirm-ok{background:var(--d2-glass-gloss),var(--d2-glass-base);color:var(--d2-danger);box-shadow:inset 0 0 0 1.5px var(--d2-danger),var(--d2-glass-sh);font-weight:700}
@@ -441,7 +443,7 @@
 .d2-panel .ui-button[data-confirm-armed="false"]::before { background: none; box-shadow: inset 0 0 0 1.5px var(--d2-off-line); }
 
 /* 視覺隱藏：只給報讀，不佔版面 */
-.cps-vh { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.cps-vh, .cph-trow label { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
 /* 記分板共用元件與窄體數字字型（第 0 批卡 0-6）：先寫好，還沒有畫面使用；class 是新的，只會出現在賽事頁，所以不帶根節點前綴。
  * 字型用新的家族名稱指向站內已有的字型檔，不沿用球員卡的 Bebas Neue 宣告；涵蓋數字、冒號與斜線。
@@ -534,7 +536,7 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
   position: relative; z-index: 0; flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center;
   width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--d2-text); cursor: pointer;
 }
-.cps-iconbtn::before {
+.d2-panel .ui-modal__close::before, .cps-iconbtn::before {
   content: ''; position: absolute; z-index: -1; top: 4px; right: 4px; bottom: 4px; left: 4px; border-radius: 50%;
   background: var(--d2-glass-gloss), var(--d2-glass-base); box-shadow: var(--d2-glass-sh);
 }
@@ -564,6 +566,7 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
   position: relative; padding: 16px; border: 0; border-radius: 14px;
   background: var(--d2-card-gloss), var(--d2-glass-base); box-shadow: var(--d2-glass-sh);
 }
+.cph-flat .cps-card, .cps-card.cph-flat { padding: 12px; border-radius: 12px; box-shadow: inset 0 0 0 1px var(--d2-line); }
 .cps-card .cps-card { padding: 0; border-radius: 0; background: none; box-shadow: none; }
 
 .cps-h { margin: 0 0 var(--space-3); font-size: 17px; line-height: 24px; font-weight: 700; color: var(--d2-text); white-space: nowrap; }
@@ -618,13 +621,16 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 .cpco-n{margin-left:auto;font-size:13px;color:var(--d2-text-2)}
 .cpco-li{display:flex;align-items:center;gap:var(--space-2);min-height:44px}
 .cpco-li+.cpco-li{border-top:1px solid var(--d2-line)}
-.cpco-name,.cpco-opt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cpco-name{flex:1;min-width:0}
 .cpco .cpco-drop{margin:var(--space-2) 0 var(--space-3);padding:4px 0;background:var(--d2-field-bg);border:1px solid var(--d2-line);border-radius:12px;box-shadow:var(--d2-glass-sh)}
 .cpco-opt{width:100%;min-height:44px;border:0;background:none;color:var(--d2-text);padding:0 12px}
-.cpco-find{margin-top:var(--space-4)}
 .cpco .cps-chips{margin-top:var(--space-3)}
 .cpco .ui-chip__remove{border:0}
+/* 協辦與贊助欄（站長 12-08）：輸入＋加入同一列，放不下往下排；欄名由段標題代替，label 只留給讀屏；贊助商每列一個級別下拉 */
+.cpog-add{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0 0}
+.cpog-add .ui-input{flex:1 1 180px}
+.cpog-add label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.cpog-tier{min-height:36px;padding:0 6px;border:1px solid var(--d2-line);border-radius:8px;background:var(--d2-field-bg);color:inherit;font:inherit}
 .cp3-modal-p.cpco-p{white-space:normal;overflow-wrap:anywhere}
 .cps-label { display: block; margin-bottom: var(--space-2); white-space: nowrap; }
 
@@ -641,7 +647,6 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 .cps-row dd .cps-link { position: relative; white-space: normal; overflow-wrap: anywhere; text-decoration: underline; text-decoration-color: var(--d2-line-strong); text-underline-offset: 3px; } /* 場地名稱是使用者內容：太長就換行，不出卡（卡 1b-8）；底線只留給資訊卡資料列（設計 05:16） */
 .cps-row dd .cps-link::after { content: ''; position: absolute; top: -10px; right: 0; bottom: -10px; left: 0; }
 /* 招募中「以俱樂部報隊」：資訊卡最下面、整列寬、高 48、與資料列距離 16 */
-.cps-rows + .cps-actions .ui-button { min-height: 48px; }
 
 /* 建立賽事兩層頁首的第二層（卡 4-E）：這一步的名稱當大標，下面三段進度條（到過的青綠）；「步驟 N／3」在頁首右側槽 .cph-stepno */
 .cps-steps { display: flex; gap: 4px; margin-top: 6px; }
@@ -676,7 +681,7 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 .cps-player__pos { font-size: 13px; color: var(--d2-text-2); }
 .cps-player .cps-iconbtn { width: 44px; height: 44px; margin: 0 -13px 0 auto; }
 /* 顧問 §3.471 X-02：使用者取的暱稱（名單頁）。長暱稱可縮、超過省略，背號、位置、標籤、刪除鈕不讓位（取代上方「不截斷」只對暱稱）。 */
-.cps-player__name.cps-player__name--fit { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.d2-board__meta span:last-child, .cps-player__name.cps-player__name--fit { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .cps-player .ui-badge { flex: 0 0 auto; white-space: nowrap; }
 
 /* 賽事名單名字斜方標籤（站長 11-27 B 版）：形狀取自活動名單同行者 .cr-cap.att-skew，底色用 user-capsule 身分 mapping。 */
@@ -708,7 +713,6 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 }
 .cps-success { text-align: center; padding: var(--space-6) var(--space-4); }
 .cps-success > svg { width: 44px; height: 44px; fill: none; stroke: var(--d2-accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.cps-pre { white-space: pre-line; }
 .cps-link { color: var(--d2-text); font-weight: 600; white-space: nowrap; }
 .cps-head-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .cps-head-row .cps-h { margin: 0; }
@@ -767,7 +771,7 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 .d2-hero--bare { padding-bottom: 6px; }
 .d2-foot { margin: 0 -6px; padding: 0 10px 0 14px; background: var(--d2-glass-gloss); }
 .d2-board { --sb-radius: 11px; --sb-pad: 12px 14px 14px; }
-.d2-board__top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.d2-board__top, .cpl-sb__top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .d2-board__cat { font-size: 12px; line-height: 16px; color: var(--d2-sb-fg2); }
 /* 賽事名稱是這一頁唯一的 h1：自然折行、最多兩行，第三行以上省略 */
 .d2-board__name {
@@ -776,14 +780,13 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 }
 .d2-board__meta { display: flex; align-items: center; min-width: 0; margin: 0; white-space: nowrap; font-size: 13px; line-height: 20px; color: var(--d2-sb-fg2); font-variant-numeric: tabular-nums; }
 .d2-board__meta span { flex: 0 0 auto; }
-.d2-board__meta span:last-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* 同一行兩段資訊中間一顆 3px 圓點 */
 .d2-board__meta span + span::before,
 .d2-board .d2-cell__k span + span::before { content: ''; display: inline-block; width: 3px; height: 3px; margin: 0 8px; border-radius: 50%; background: currentColor; vertical-align: middle; }
 .d2-board .d2-cells { margin-top: 12px; padding-top: 10px; }
 .d2-board .d2-cell:first-child { flex: 1 1 auto; }
 .d2-board .d2-cell + .d2-cell { flex: 0 0 auto; min-width: 72px; }
-.d2-board .d2-cell__k { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cpco-name, .cpco-opt, .d2-board .d2-cell__k { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .d2-board .d2-cell__v { min-width: 0; gap: 8px; }
 .d2-board .d2-cell__v .d2-num { flex: 0 0 auto; }
 .d2-cell__t { display: inline-grid; grid-template-columns: minmax(0, max-content) auto minmax(0, max-content); column-gap: 6px; align-items: baseline; min-width: 0; overflow: hidden; font-size: 13px; line-height: 28px; font-weight: 600; color: var(--d2-sb-fg); }
@@ -816,11 +819,30 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 .cpm-contact .ui-badge { flex: 0 0 auto; }
 .cpm-contact .ui-button { flex: 0 0 auto; min-inline-size: 0; margin-left: auto; padding: 0 12px; }
 .cpm-public { margin: -4px 0 12px; font-size: 13px; line-height: 20px; color: var(--d2-text-2); overflow-wrap: anywhere; }
+/* 協辦方／指導單位／贊助商（站長 12-08 選 B 版）：協辦、指導是「小字類別｜名稱」一類一列；名稱不拆開，放不下整個換到下一行，單一名稱太長才省略。
+ * 贊助商放深色記分板（.d2-sb）：右上家數，冠名大字／主要中字／一般小字，一般超過 8 家收成「全部 N 家」。主辦列沒畫時各自成段、不畫上細線。 */
+.d2-orgs { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 12px; margin: 0; padding: 12px 0; border-top: 1px solid var(--d2-line); }
+.d2-foot > .d2-orgs:first-child { border-top: 0; }
+.d2-orgs div { display: contents; }
+.d2-orgs dt { font-size: 12px; line-height: 24px; color: var(--d2-text-2); }
+.d2-orgs dd, .d2-spons p { display: flex; flex-wrap: wrap; gap: 0 14px; min-width: 0; margin: 0; font-size: 14px; line-height: 24px; font-weight: 600; color: var(--d2-text); }
+.d2-orgs dd span, .d2-spons p span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.d2-spons { --sb-pad: 10px 14px 12px; margin: 0 0 10px; white-space: normal; }
+.d2-foot > .d2-spons:first-child { margin-top: 10px; }
+.d2-spons__top { display: flex; align-items: baseline; justify-content: space-between; margin: 0; }
+.d2-spons__top .d2-cell__v { height: auto; }
+.d2-spons__tier { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--d2-sb-line); }
+.d2-spons__tier .d2-cell__k { line-height: 24px; }
+.d2-spons__tier > p:only-child { grid-column: 1 / -1; }
+.d2-spons p { font-size: 13px; font-weight: 400; color: var(--d2-sb-fg2); }
+.d2-spons__tier--title p { font-size: 17px; line-height: 26px; font-weight: 700; color: var(--d2-sb-fg); }
+.d2-spons__tier--major p { font-size: 15px; font-weight: 600; color: var(--d2-sb-fg); }
+.d2-spons__more { padding: 0 8px; border: 0; border-radius: 6px; background: none; box-shadow: inset 0 0 0 1px var(--d2-sb-line); font-family: inherit; font-size: 13px; line-height: 24px; font-weight: 500; color: var(--d2-sb-fg); cursor: pointer; }
 
 /* 細線分列（共用，第 3、4 批引用）：直接子層每列最小高 44、列與列之間 1px 細線；--48 是列高 48 的變體。只管列高與分線，列內怎麼排由各頁決定 */
 .d2-lines > * { min-height: 44px; }
 .d2-lines > * + * { border-top: 1px solid var(--d2-line); }
-.d2-lines--48 > * { min-height: 48px; }
+.d2-panel .ui-modal__footer .ui-button, .cps-rows + .cps-actions .ui-button, .d2-lines--48 > * { min-height: 48px; }
 /* 入口列卡（共用，第 3、4 批引用）：<nav class="cps-card d2-rows d2-lines d2-lines--48">，一列一個入口（文字鈕＋右邊箭頭），
  * 整列寬、靠左；分線與列高來自 .d2-lines。展開在卡內的內容（已結束的射手榜）下緣留 16 */
 .cps-card.d2-rows { padding: 0 10px 0 16px; }
@@ -832,7 +854,6 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 .d2-hicon { display: inline-flex; align-items: center; gap: 8px; }
 .cp3-fold .d2-ico { transform: none; color: var(--d2-text-2); }
 .cps-actions .d2-ico { color: currentColor; } /* 「全部賽程」按鈕：前置日曆跟按鈕文字同色 */
-.cps-card.d2-rows > div:last-child { padding-bottom: 16px; }
 /* 主辦專用卡第一行：小字「主辦專用」；最小高 44、上留 4（草稿的「發布」12-01 起移到頂部賽事卡右下角） */
 .d2-manage__k { display: flex; align-items: center; min-height: 44px; padding: 4px 0 0; font-size: 12px; line-height: 16px; font-weight: 600; letter-spacing: .04em; color: var(--d2-text-2); }
 .d2-manage__k + * { border-top: 0; }
@@ -846,7 +867,6 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 .d2-prog__ico--done path { fill: none; stroke: var(--d2-accent-on); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 /* 進度列（含打開的說明氣泡）和下方入口之間照入口列畫淺色分線（站長 12-01，取代原本進度列後第一列不畫上分線） */
 .d2-manage > .d2-prog { min-height: 0; } /* 不吃 .d2-lines--48 的列高 48 */
-@media (max-width: 359px) { .d2-prog { display: grid; grid-template-columns: 1fr 1fr; row-gap: 6px; } } /* 320 寬一列放不下：改兩欄兩列，不擠、不重疊 */
 .d2-prog__sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .d2-prog__btn, .d2-prog__x { border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
 .d2-prog__btn { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; margin: -7px -6px; padding: 0 6px; border-radius: 8px; -webkit-tap-highlight-color: transparent; }
@@ -863,15 +883,14 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 .d2-cells__act .ui-button, .d2-hero__act .ui-button { min-inline-size: 0; margin: 0; padding: 0 16px; }
 .d2-hero__act { display: flex; justify-content: flex-end; margin-top: 10px; }
 /* 360 以下招募中三格放不下：只有帶動作的數字列換行，「發布」自成一列靠右（用 > 提高權重蓋過 .d2-cells__act 的 flex） */
-@media (max-width: 359px) { .d2-cells--act { flex-wrap: wrap; } .d2-cells--act > .d2-cells__act { flex: 1 0 100%; display: flex; justify-content: flex-end; margin-top: 8px; } }
+@media (max-width: 359px) { .d2-prog { display: grid; grid-template-columns: 1fr 1fr; row-gap: 6px; } .d2-cells--act { flex-wrap: wrap; } .d2-cells--act > .d2-cells__act { flex: 1 0 100%; display: flex; justify-content: flex-end; margin-top: 8px; } }
 /* 卡片標題列（共用）：左標題、右邊這張卡自己的小鈕（外觀 32、點擊區 44，負外距不撐高標題列） */
 .d2-cardhead { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; }
 .d2-cardhead > .ui-button { flex: 0 0 auto; min-inline-size: 0; margin: -6px 0; padding: 0 12px; }
 .cps-ico--next { width: 18px; height: 18px; }
 /* 分頁面板、收合卡裡的提示：與上面距離 12 */
-.cp3-panel { margin-top: 12px; }
 .cp3-panel > div + .cps-actions { margin-top: 0; } /* 賽程分頁「全部賽程」：上面只留每天那張卡下的 12（鈕外觀再內縮 2，共 14，跟卡與卡之間一樣） */
-.d2-foldcard > .cp3-panel { padding-bottom: 16px; }
+.cps-card.d2-rows > div:last-child, .d2-foldcard > .cp3-panel { padding-bottom: 16px; }
 
 /* 矮板（第 4 批；記分板共用元件的一個尺寸）：一列數字格、板高 44（內距 10＋列高 24＋10）；外框交給 .d2-hero、不亮燈 */
 .d2-sb--row { --sb-pad: 10px 14px; --sb-radius: 11px; }
@@ -881,7 +900,6 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 /* 頁首右側槽：靠右、不縮。「編輯賽事資訊」小膠囊尾端向下箭頭，展開時轉向 */
 .cph-pill { flex: 0 0 auto; min-inline-size: 0; margin-left: auto; padding: 0 8px 0 12px; }
 .cph-pill .ui-button__icon { color: var(--d2-text-2); }
-.cph-pill[aria-expanded="true"] .ui-button__icon { transform: rotate(180deg); }
 /* 一頁一顆的危險鈕：置中、不佔整列、上面一條細線 */
 .cph-end { display: flex; justify-content: center; margin-top: 12px; padding-top: 16px; border-top: 1px solid var(--d2-line); }
 .cph-end .ui-button { min-inline-size: 200px; }
@@ -895,11 +913,6 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 .cph-start { display: flex; }
 .cph-start .ui-button { min-inline-size: 0; }
 /* 比賽日「日期｜開始｜結束」同一列、底緣對齊；日期格的原生日曆小圖示收成整格可點，值才放得下 */
-.cph-day3 { display: grid; grid-template-columns: 3fr 2fr 2fr; gap: 8px; align-items: end; }
-.cph-day3 > * { min-width: 0; }
-.cph-day3 .ui-input input { padding-inline: 10px; }
-.cph-day3 input[type="date"] { position: relative; }
-.cph-day3 input[type="date"]::-webkit-calendar-picker-indicator { position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: auto; height: auto; margin: 0; padding: 0; opacity: 0; cursor: pointer; }
 /* 左標籤、右內容的等高列（放在 .d2-lines 裡）；內容太長單行省略 */
 .cph-kv { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; }
 .cph-kv > :first-child { flex: 0 0 auto; font-size: 13px; line-height: 20px; color: var(--d2-text-2); white-space: nowrap; }
@@ -927,7 +940,7 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 .cph-caps .cph-nw, .d2-div .cph-nw { color: var(--color-warning-fg); }
 .cph-caps .cph-full, .d2-div .cph-full { color: var(--color-success-fg); }
 /* 籤位模型 S3：中午休息、預覽逐場清單、籤位表、改隊數提示（標題、間距、說明字沿用 cp3-sec-h／cps-stack／cps-cap／cps-sub） */
-.cph-break, .cph-rows { display: flex; flex-direction: column; gap: 12px; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--d2-line); }
+.cph-rows { display: flex; flex-direction: column; gap: 12px; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--d2-line); }
 .cph-rows__l { list-style: none; margin: 0; padding: 0; }
 .cph-rows__l li { display: grid; grid-template-columns: 44px minmax(0, 64px) minmax(0, 1fr); gap: 8px; padding: 6px 0; font-size: 14px; line-height: 20px; border-bottom: 1px solid var(--d2-line); font-variant-numeric: tabular-nums; }
 .cph-rows__v { color: var(--d2-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -937,6 +950,11 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 .cph-slot__n { flex: none; width: 52px; }
 .cph-slot__t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .d2-lines--48 > .cph-resize { min-height: 0; margin: -4px 0 0; padding-bottom: 8px; color: var(--color-warning-fg); }
+/* 預貼籤位（計畫書 cp-slot-preassign §4）：報隊管理已核准卡片上的籤位標籤 */
+.cph-team .cps-head-row .cps-h{margin-right:auto}
+.cph-pslot{flex:none;position:relative;cursor:pointer}
+.cph-pslot::after{content:'';position:absolute;inset:-11px -4px}
+.cph-pslot[data-none]{box-shadow:none;outline:1px dashed var(--d2-line-strong);outline-offset:-1px}
 /* 每隊卡：隊名 17／24／700 太長省略（省略號只在最內層 .cph-nm，標籤不縮不折）；組別一行；下面細線等高列 */
 .cph-team { padding: 14px 16px 2px; }
 .cph-team .cps-head-row .cps-h { flex: 0 1 auto; min-width: 0; line-height: 24px; font-weight: 700; color: var(--d2-text); }
@@ -968,12 +986,10 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 .cp3-tags .cph-reset { --comp-button-foreground-default: var(--d2-text-2); min-inline-size: 0; margin: -10px -8px -10px 0; padding-inline: 8px; gap: 4px; }
 .cp3-tags .cph-reset .ui-button__icon { color: var(--d2-text-3); }
 /* 每天之間的距離由清單容器負責（取代原本的 12px 空白 div） */
-.cph-day + .cph-day { margin-top: 12px; }
-.cps-note + .cph-start { margin-top: 12px; }
 /* 整天順延、兩場對調展開的卡：欄位間距 12；「這次會動到什麼」左邊一條直線；撞期警示到按鈕列 16；底部取消窄、確認寬，撞期時「仍要…」排同一列最後（可換列） */
 .cph-flex { padding: 14px 16px 16px; }
 .cph-flex .cpm-h { margin-bottom: 10px; }
-.cph-flex .cps-fields { gap: 12px; }
+.cph-flex .cps-fields, .cph-tight .cps-fields { gap: 12px; }
 .cph-flex .cph-split { flex-wrap: wrap; }
 .cph-flex .cpm-warn + .cph-split { margin-top: 4px; }
 .cph-effect { padding-left: 10px; border-left: 2px solid var(--d2-line-strong); }
@@ -986,8 +1002,6 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 .cph-hint .cps-line { display: block; }
 .cps-fields > .cph-hint { margin-top: -10px; } /* 欄距 12（.cph-tight）減 10＝貼 2px */
 /* 排賽程 1a：頂端「目前賽程」卡（長組別名只省略名稱）、預覽彈窗的「模擬」提示、名單未鎖定說明 */
-.cph-now-h { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.cph-now-none { margin: 0; font-size: 15px; line-height: 24px; color: var(--d2-text-2); }
 .cph-sim { margin: 0 0 14px; padding: 8px 12px; border-radius: 10px; background: var(--d2-seg-on); box-shadow: inset 0 0 0 1px var(--d2-accent-line); font-size: 13px; line-height: 20px; font-weight: 600; color: var(--d2-accent-ink); }
 .cph-sim .cps-line { display: block; white-space: nowrap; }
 /* 籤位模型 S2：報隊管理鎖定鈕下的說明與原因（置中；擋鎖定的原因用危險色） */
@@ -996,9 +1010,8 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 .cph-lockblock { color: var(--d2-danger); }
 /* 排賽程 1L：產生時鎖定／解鎖時清空的說明彈窗（字串內的換行照畫、清單加點） */
 .cph-why { gap: 10px; }
-.cph-why p, .cph-why-list { margin: 0; font-size: 14px; line-height: 22px; color: var(--d2-text-2); line-break: strict; }
-.cph-why-list { margin-top: 2px; padding-left: 1.25em; list-style: disc; }
-.cph-why p, .cph-why .cps-del-warn { white-space: pre-line; }
+.cph-why p { margin: 0; font-size: 14px; line-height: 22px; color: var(--d2-text-2); line-break: strict; }
+.cps-pre, .cph-why p, .cph-why .cps-del-warn { white-space: pre-line; }
 /* 場地名稱那一格撐滿、垃圾桶在右；垃圾桶 44×44，圖示右緣對齊卡片內容 */
 .cph-venue { align-items: flex-end; }
 .cph-venue > .ui-input { flex: 1 1 auto; min-width: 0; }
@@ -1007,7 +1020,6 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 /* 第 1 步收緊（站長 11-21「留太多空白」）：卡片上下 16→14、欄距 16→12、標籤到欄位 8→6；
  * 分類與主辦身分的標籤和選項同一列（放不下才整組折到下一列，字不斷行） */
 .cph-tight { padding: 14px 16px; }
-.cph-tight .cps-fields { gap: 12px; }
 .cph-tight .ui-input, .cph-tight .ui-select, .cph-tight .ui-textarea { gap: 6px; }
 .cph-tight .ui-radio-group { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; }
 /* 開始／截止、首場／最後一場、場地名稱／地址：寬度夠時兩欄並排，360 寬仍一欄 */
@@ -1108,7 +1120,6 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 .cp-tbl--cards th:nth-child(2) { width: 28%; }
 .cp-tbl--cards th:nth-child(3), .cp-tbl--cards th:nth-child(4) { width: 64px; }
 .cp-tbl--cards td.n { font-size: 15px; font-weight: 700; color: var(--d2-text); }
-.cp-tbl--cards td.cp-tbl__zero { font-weight: 400; color: var(--d2-text-3); }
 /* 電腦寬版（視窗 ≥600，內容 560～640）數字欄放寬，不再全擠在右側；390 不吃這段（站長賽事回饋第 1 項） */
 @media (min-width: 600px) {
   .cp-tbl--st th:nth-child(1) { width: 40px; }
@@ -1131,7 +1142,6 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 .cps-card.cp-sc__empty { padding: 20px 16px; text-align: center; font-size: 13px; line-height: 20px; color: var(--d2-text-2); }
 .cp-sc__cap { margin: 8px 0 0; font-size: 12px; line-height: 16px; color: var(--d2-text-2); }
 /* 射手榜區塊（ScorerBlock）：在分頁裡與上面隔 12；在已結束的入口列卡裡緊接細線、線下留 8（設計總監 04:56：按鈕上方那一段空白收掉） */
-.cp-scb { margin-top: 12px; }
 .d2-rows > .cp-scb { margin-top: 0; padding-top: 8px; }
 /* 組別切換：整組單行；每格最寬 8 個全形字；放不下時這一條自己橫向捲動（隱藏捲軸），整頁不捲 */
 .cp-grp { order: 2; min-width: 0; max-width: 100%; margin: -6px 0 -6px auto; padding: 6px 0; overflow-x: auto; scrollbar-width: none; }
@@ -1145,14 +1155,14 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 .cps-card.d2-foldcard { padding: 0 14px 0 16px; }
 .cp3-fold { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 48px; padding: 0; border: 0; background: none; color: var(--d2-text); font: inherit; font-size: 15px; line-height: 24px; font-weight: 600; white-space: nowrap; cursor: pointer; }
 .cp3-fold svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; color: var(--d2-text-3); }
-.cp3-fold--open { border-bottom: 1px solid var(--d2-line); }
-.cp3-fold--open svg { transform: rotate(180deg); }
+.cp3-fold--open, .cps-picklist__all { border-bottom: 1px solid var(--d2-line); }
+.cph-pill[aria-expanded="true"] .ui-button__icon, .cp3-fold--open svg { transform: rotate(180deg); }
 .cp3-fold--open + * { padding: 12px 2px 16px 0; }
 /* 參賽隊伍收合卡（站長賽事回饋第 6 項）：收合列下緣已有細線，清單不再畫上緣線；隊伍列自帶 48 高，不另加上距 */
 .cp3-fold--open + .cp-teams { padding: 0 0 4px; }
 .cp-teams .cps-list:first-child { margin-top: 0; border-top: 0; }
 
-.cps-card--ok { border-left: 3px solid var(--d2-accent); }
+.cpm-tie > .cps-card { border-left: 3px solid var(--d2-accent); }
 
 .cp3-crest { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; border-radius: 50%; object-fit: cover; overflow: hidden; }
 .cp3-crest--txt { font-weight: 700; line-height: 1; box-shadow: inset 0 0 0 1px rgba(255,255,255,.18); color: var(--crest-fg); }
@@ -1174,7 +1184,7 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 .cp3-roster-head__t { min-width: 0; flex: 1 1 auto; }
 .cp3-roster-head__t .cps-title { overflow: hidden; text-overflow: ellipsis; font-size: 19px; line-height: 28px; color: var(--d2-text); }
 .cp3-roster-head__t .cps-sub { line-height: 20px; color: var(--d2-text-2); }
-.cp3-roster-tags { margin-top: 12px; }
+.cp3-panel, .cph-day + .cph-day, .cps-note + .cph-start, .cp-scb, .cp3-roster-tags { margin-top: 12px; }
 .cp3-roster-count { align-items: baseline; margin-top: 6px; font-size: 13px; line-height: 20px; }
 .cp3-roster-count > span:first-child { color: var(--d2-text-2); }
 .cp3-roster-count > span:last-child { font-weight: 600; color: var(--d2-text); font-variant-numeric: tabular-nums; }
@@ -1212,12 +1222,8 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
   .cp3-m__act .ui-button { padding-inline: 8px; }
 }
 /* 排賽程（卡 4-C）：比賽日不加框、細線分段（第一天沒有上線）；標題列 24 高，垃圾桶 44×44 往上偏（下緣只伸出標題列下距 6px，不蓋到欄位標題；3.15），圖示右緣對齊卡片內容 */
-.cp3-dayform + .cp3-dayform { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--d2-line); }
-.cp3-dayform__h { display: flex; align-items: center; justify-content: space-between; min-height: 24px; margin-bottom: 6px; font-size: 13px; line-height: 24px; font-weight: 700; color: var(--d2-text); white-space: nowrap; }
-.cp3-dayform__h .cps-iconbtn { width: 44px; height: 44px; margin: -14px -13px -6px 0; }
-.cp3-dayform + .cph-start { margin-top: 8px; }
 .cp3-checks { display: flex; flex-wrap: wrap; gap: 0 20px; }
-.cp3-result, .cp3-result--bad { margin: 0; font-size: 15px; line-height: 24px; font-weight: 700; color: var(--d2-text); white-space: nowrap; }
+.cp3-result--bad { margin: 0; font-size: 15px; line-height: 24px; font-weight: 700; color: var(--d2-text); white-space: nowrap; }
 .cp3-sec-h { margin: 0 0 10px; font-size: 15px; line-height: 24px; font-weight: 700; color: var(--d2-text); white-space: nowrap; }
 /* 主辦面板內容（新外觀卡 2-5）：登錄比分是兩隊各一組「− 數字 ＋」，加減鈕靠樣式搬到數字兩側（標記不動：隊名 → 數字 → 兩顆鈕的容器）。 */
 .cp3-ctx { margin: 0; text-align: center; font-size: 13px; line-height: 20px; color: var(--d2-text-2); white-space: nowrap; }
@@ -1237,10 +1243,9 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 .cp3-textlink:disabled { opacity: 0.45; cursor: default; }
 /* 提示列一般級（與 .s4b-alert 同一套）：棄權判定、同分「全部相同，待主辦裁定」 */
 .cp3-judge,
-.cpm-mark.cpm-mark--wait { margin: 0; padding: 6px 10px; border-radius: 8px; background: var(--d2-line); color: var(--d2-text); font-size: 13px; line-height: 20px; font-weight: 600; white-space: nowrap; }
+.cpm-mark.cpm-mark--wait, .s4b-alert, .s4-alerts .s4-banner, .s4-block .s4-banner, .s4-sheet .s4-hint, .s4-sheet .s4-goal-lock { margin: 0; padding: 6px 10px; border-radius: 8px; background: var(--d2-line); color: var(--d2-text); font-size: 13px; line-height: 20px; font-weight: 600; white-space: nowrap; }
 .cpm-mark.cpm-mark--wait { margin-top: 8px; }
 .cp3-modal-p { margin: 0; font-size: var(--font-size-body); line-height: var(--line-height-body); white-space: nowrap; }
-.cps-card--warn { border-left: 3px solid var(--d2-text-3); }
 
 /* 卡 G 第一批：取消、結束、同分、排序說明。公告與聯絡留給下一批。 */
 .cpm-h {
@@ -1295,7 +1300,7 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 }
 .cpm-hint + .cpm-hint { margin-top: -6px; }
 /* 同分「已有裁定」卡、裁定小卡：提示句與原因列後面接表單時，留與卡內表單相同的 16px（設計審查 03:52） */
-.cpm-hint + .cps-sheet-body,
+.cpco-find, .cpm-hint + .cps-sheet-body,
 .cpm-reason + .cps-sheet-body { margin-top: var(--space-4); }
 .cpm-hint::before,
 .cpm-warn::before {
@@ -1320,7 +1325,6 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 .cpm-tiebtn { padding: 0; border: 0; background: none; color: var(--d2-accent-ink); font: inherit; font-size: 12px; line-height: 12px; font-weight: 600; cursor: pointer; }
 .cpm-tiebtn::after { content: ''; position: absolute; top: -36px; right: -10px; bottom: -4px; left: -10px; }
 /* 同分裁定（新外觀卡 2-5）：比較表與裁定表單兩張卡接成一塊（.cpm-tie 容器）、左緣 3px 青綠＝正在處理這一組；下卡不疊光澤。 */
-.cpm-tie > .cps-card { border-left: 3px solid var(--d2-accent); }
 .cpm-tie > .cps-card:not(:last-child) { border-radius: 14px 14px 0 0; }
 .cpm-tie > .cps-card + .cps-card { border-radius: 0 0 14px 14px; background: var(--d2-glass-base); }
 .cpm-tie .cpm-h { font-size: 17px; line-height: 24px; }
@@ -1341,7 +1345,6 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 .cpm-cmp__r > span:nth-child(n + 2) { text-align: right; font-weight: 700; }
 .cpm-cmp__k { font-size: 13px; font-weight: 600; color: var(--d2-text-2); }
 .cpm-cmp__r--h { min-height: 28px; border-top: 0; }
-.cpm-cmp__r--h > span { font-size: 12px; line-height: 16px; color: var(--d2-text-2); }
 .cpm-cmp__r--h > span:nth-child(n + 2) { font-weight: 600; }
 /* 分出高下的那一列：左右各外推 8px 畫淡青綠底，欄位不跟著位移 */
 .cpm-cmp__r--hit {
@@ -1478,16 +1481,14 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 .cpl-card__link { display: block; padding: 6px; background: var(--d2-glass-base); box-shadow: inset 0 0 0 var(--st-w, 1.5px) var(--st-edge), var(--d2-glass-sh); color: var(--d2-text); text-decoration: none; }
 /* 狀態邊框色（站長 11-22）：每種狀態只設 --st-edge，共用上面那條框線；已結束、取消、沒有階段是中性灰。
  * 進行中框線加粗到 2px（顧問 §3.576：和招募中的青綠一眼可辨，不新增色票）。有沒有封面都一樣（規則不掛在 .cpl-sb--img）。 */
-.cpl-card { --st-edge: rgba(148, 163, 184, .45); }
 .cpl-card[data-phase="recruit"] { --st-edge: #2dd4bf; }
 .cpl-card[data-phase="warm"] { --st-edge: #60a5fa; }
 .cpl-card[data-soon] { --st-edge: #a78bfa; }
 .cpl-card[data-phase="live"] { --st-edge: var(--d2-sb-now); --st-w: 2px; }
 .cpl-card[data-mark="postponed"] { --st-edge: #f59e0b; --st-w: 1.5px; }
-.cpl-card[data-mark="cancelled"] { --st-edge: rgba(148, 163, 184, .45); }
+.cpl-card, .cpl-card[data-mark="cancelled"] { --st-edge: rgba(148, 163, 184, .45); }
 .cpl-card[data-mark="cancelled"] .d2-sb__st { color: var(--d2-sb-alarm); }
 .cpl-card .d2-sb { --sb-pad: 11px 14px; }
-.cpl-sb__top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .cpl-sb__cat { font-size: 12px; line-height: 16px; color: var(--d2-sb-fg2); }
 .cpl-card__name { margin-top: 5px; font-size: 19px; line-height: 28px; font-weight: 700; color: var(--d2-sb-fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cpl-meta {
@@ -1536,11 +1537,8 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 }
 .cpm-warn {
   margin: 0;
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-sm);
   font-size: var(--font-size-body-sm);
   line-height: var(--line-height-body-sm);
-  font-weight: 700;
 }
 /* 撞期警示（新外觀卡 2-5）：提示列的長相（中性底＋三角驚嘆號），是內容句子可以折行；
  * 撞期句由「原因　時間　對戰」三段以空白分開；窄螢幕只在段落之間換行，不把隊名拆成兩行 */
@@ -1623,21 +1621,6 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 .cpm-ann__foot .cpm-meta { margin: 0; white-space: nowrap; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* 提示列：一般級（中性底深字）與資料可能遺失級（深紅底白字）。同一個長相只寫一份，記分頁的提示列（.s4-root .s4-alerts，
  * 第 2 批卡 2-1）把選擇器加進清單，尺寸另寫在 live.css。一般級原本在 step4b.css，記分頁不載那支檔，卡 2-1 整條搬來（內容不改）。 */
-.s4b-alert,
-.s4-alerts .s4-banner,
-.s4-block .s4-banner,
-.s4-sheet .s4-hint,
-.s4-sheet .s4-goal-lock {
-  margin: 0;
-  padding: 6px 10px;
-  border-radius: 8px;
-  background: var(--d2-line);
-  color: var(--d2-text);
-  font-size: 13px;
-  line-height: 20px;
-  font-weight: 600;
-  white-space: nowrap;
-}
 .cpa-hidden,
 .s4-alerts .s4-banner--danger,
 .s4-alerts .s4-banner--held {
@@ -1705,7 +1688,7 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 /* 賽事規則與資訊卡（站長 12-03 選 B）：數字小格＋記分板分區、圓底圖示列、整塊地圖卡 */
 .cpr-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .cpr-tiles + .cpr-tiles { grid-template-columns: 1fr 1fr; margin-top: 8px; }
-.cpr-tile { overflow: hidden; padding: 10px 12px; border-radius: 12px; background: var(--d2-band); box-shadow: inset 0 0 0 1px var(--d2-line); font-size: 12px; line-height: 16px; color: var(--d2-text-2); white-space: nowrap; }
+.cpr-tile { overflow: hidden; padding: 10px 8px; border-radius: 12px; background: var(--d2-band); box-shadow: inset 0 0 0 1px var(--d2-line); font-size: 12px; line-height: 16px; color: var(--d2-text-2); white-space: nowrap; }
 .cpr-tv { margin-top: 6px; overflow: hidden; text-overflow: ellipsis; font-size: 17px; line-height: 24px; color: var(--d2-text); font-variant-numeric: tabular-nums; }
 @media (max-width: 380px) { .cpr-tv { font-size: 15px; } }
 .cpr-sec { margin: 18px 0 8px; font-size: 13px; line-height: 20px; color: var(--d2-text-2); }
@@ -1732,3 +1715,48 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 .cps-ack-rows { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; max-height: 40vh; overflow: auto; }
 .cps-ack-rows li { font-size: 13px; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--d2-text-2); }
 .cps-card--removing { opacity: .55; }
+
+/* 背號第三階段（站長 12-04 方案 A）：報名成員等寬分段（2～3 段）與手動勾選整列入口共用玻璃底 */
+.d2-panel .cps-seg .ui-radio-group__options,.cps-pickrow{border-radius:12px;background:var(--d2-glass-gloss),var(--d2-glass-base);box-shadow:var(--d2-glass-sh)}
+.d2-panel .cps-seg .ui-radio-group__options{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:0}
+.d2-panel .cps-seg .ui-radio{position:relative;min-width:0}
+.d2-panel .cps-seg .ui-radio+.ui-radio::after{content:'';position:absolute;top:14px;bottom:14px;left:0;width:1px;background:var(--d2-divider)}
+.d2-panel .cps-seg .ui-radio--checked::after,.d2-panel .cps-seg .ui-radio--checked+.ui-radio::after{content:none}
+.d2-panel .cps-seg .ui-radio__label{min-width:0;padding:0 4px}
+.d2-panel .cps-seg .ui-radio__label::before{inset:4px;border-radius:8px;background:none;box-shadow:none}
+.d2-panel .cps-seg .ui-radio--checked .ui-radio__label::before{background:var(--d2-seg-on);box-shadow:inset 0 0 0 1px var(--d2-accent-line)}
+.d2-panel .cps-seg .ui-radio__label:focus-within::before{box-shadow:inset 0 0 0 2px var(--d2-accent)}
+.d2-panel .cps-seg .ui-radio__text{font-size:14px}
+.cps-pickrow{display:flex;align-items:center;gap:8px;width:100%;min-height:48px;padding:0 10px 0 14px;border:0;color:var(--d2-text);font:inherit;cursor:pointer}
+.cps-pickrow:focus-visible{outline:2px solid var(--d2-accent);outline-offset:2px}
+.cps-pickrow__t{flex:1 1 auto;font-size:15px;line-height:24px;font-weight:600;text-align:start;white-space:nowrap}
+.cps-pickrow__n{font-size:14px;font-weight:600;color:var(--d2-accent-ink);white-space:nowrap}
+.cp-tbl--cards td.cp-tbl__zero,.cps-pickrow__n--off{font-weight:400;color:var(--d2-text-3)}
+.cps-pickrow .cps-ico--next{color:var(--d2-text-3)}
+/* 勾選頁：全選列（右側已勾 N 人）、已在名單的人右側標示 */
+.cps-picklist>li{display:flex;align-items:center;gap:8px}
+.cps-picklist .ui-checkbox{flex:1 1 auto;min-width:0}
+.cps-picklist__all .ui-checkbox__text{font-weight:600}
+/* 名單頁：標題列兩顆等寬鈕；編輯鈕在刪除鈕左邊；編輯彈窗背號窄欄＋暱稱、備註提示與字數同一行 */
+.cps-btn2{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}
+.cps-player .cps-edit{margin-right:-4px}
+.cps-edit+.cps-iconbtn{margin-left:0}
+.cps-grid-nn{display:grid;grid-template-columns:88px minmax(0,1fr);gap:12px}
+.d2-panel .cps-label{font-size:13px;line-height:20px;font-weight:600;color:var(--d2-text-2)}
+.cps-tx{grid-template-columns:1fr auto}
+.cps-tx>label,.cps-tx>.ui-textarea__grow{grid-column:1/-1}
+.cps-tx>.ui-textarea__count{grid-area:3/2}
+.cps-tx>[data-field-hint]{grid-area:3/1}
+.cpm-cmp__r--h>span,.d2-panel .cps-tx>.ui-textarea__count,.d2-panel .cps-tx>[data-field-hint]{font-size:12px;line-height:16px;color:var(--d2-text-2)}
+/* 主辦專用卡入口列的說明小字（站長 12-08，寫法 A 關鍵字）：沿用 .cph-hint，但不吃按鈕的粗體與標題的 nowrap（放大字級時在「・」處換行，不蓋到右箭頭） */
+.d2-rows .cph-hint { font-weight: 400; white-space: normal; }
+/* 主辦設置頁平面化（站長 12-08，重設計第 1 批）：只在 .cph-flat 底下換變數，記分員、裁判、前台不掛 */
+[data-theme] .cph-flat{--d2-glass-base:var(--d2-field-bg);--d2-glass-gloss:none;--d2-card-gloss:none;--d2-glass-sh:inset 0 0 0 1px var(--d2-input-edge);--d2-glass-edge:var(--d2-glass-sh);--d2-seg-on:rgba(13,148,136,.09);--d2-menu-sh:0 2px 8px rgba(0,0,0,.16),inset 0 0 0 1px var(--d2-line);--d2-sb-sh:none}
+[data-theme=dark] .cph-flat{--d2-seg-on:rgba(52,211,153,.14)}
+.cph-flat .ui-button{--comp-button-background-default:var(--d2-accent-ink);--comp-button-shadow-default:none}
+.cph-flat .cps-stack{gap:8px}
+/* 排賽程緊湊列：一列 44；時刻欄 58 寬不帶箭頭 */
+.cph-trow{display:flex;align-items:center;gap:4px;min-height:44px;padding:2px 0}
+.cph-trow>.ui-input,.cph-trow>.cph-grow{flex:1;min-width:0;max-width:200px}
+.cps-root .cph-tm select{width:58px;padding:0;text-align-last:center;appearance:none}
+.cph-trow>.cps-iconbtn{width:44px;height:44px;margin-left:auto}

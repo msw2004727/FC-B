@@ -177,7 +177,7 @@ describe('division-edit-roster', () => {
           expect(tagged).toHaveLength(1);
         });
         expect(read).toHaveBeenCalledTimes(1);
-        expect(read).toHaveBeenCalledWith('cup', 'en_a');
+        expect(read).toHaveBeenCalledWith('cup', 'en_a', 'club_a');
       });
 
       it('fixNeeded 已是 false，但確認名單被後端回「缺真名」：讀一次並標出缺真名的球員；讀取失敗不擋頁', async () => {

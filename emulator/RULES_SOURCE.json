@@ -1,15 +1,15 @@
 {
-  "sha256": "426758d2352080f27ff5a0e147706dc153ae9be2fb382735e393c14fde1688eb",
+  "sha256": "6069326144c0ae06128efb2de898e835da18d4a832728e7b226f0a752f657ff4",
   "storageSha256": "c239ba0ea8484372bd44d5060a0de417117c2a0cf887f6318259eb34b1236d9a",
-  "copiedAt": "2026-12-02T23:34:39.642Z",
-  "fcRef": "3c8b8f32c803f0e837c2fd6e865fcb95674f852f",
-  "fcHead": "3c8b8f32c803f0e837c2fd6e865fcb95674f852f",
+  "copiedAt": "2026-12-07T12:15:16.275Z",
+  "fcRef": "0edbe5716",
+  "fcHead": "0edbe5716d12200b72d4eb8ecb1ebeb63e7cdddc",
   "asiaMainRules": {
     "file": "asia-main.rules",
-    "sha256": "002a77822c5e62f8dc6b6e776bdffefc19e975d15ab81b0b7db5e259ca9c4dbc",
-    "fcCommit": "3c8b8f32c",
-    "source": "FC main 3c8b8f32c:firestore.asia-main.rules（俱樂部小組第二段 isCoachOf；正式 asia-main 部署為步驟 4，另送裁）",
-    "copiedAt": "2026-12-03T07:45:00.000Z",
+    "sha256": "2456c73736b4597c4993d7363d11218707628271f336c0a6797f8304e7368074",
+    "fcCommit": "0edbe5716",
+    "source": "FC main 0edbe5716:firestore.asia-main.rules（與 45145869e 版逐位元組相同；俱樂部統一第 3 批未動 asia-main。原來源：俱樂部賽事數據第一期 cpClubContrib／cpClubAgg／cpClubDirty 全拒，正式 asia-main 已於 2026-12-07T08:53Z 部署）",
+    "copiedAt": "2026-12-07T10:22:21.374Z",
     "note": "規則本文與 source 所記 FC commit 的檔案逐位元組相同。來源記在這裡；寫進規則檔頭會改變 sha256。"
   }
 }

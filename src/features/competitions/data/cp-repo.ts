@@ -18,6 +18,9 @@ import { rosterNumberOf } from './jersey';
 import {
   CP_READ_LIMIT,
   type CompetitionDoc,
+  type CompetitionOrgs,
+  ORG_LIMITS,
+  type Sponsor,
   type CompetitionSport,
   type CompetitionStatus,
   type CpMineItem,
@@ -50,6 +53,7 @@ import {
   type PlayersOnField,
   type RosterPositionCode,
   type RosterPrivateDoc,
+  type RosterPrivateOfEntry,
   type RosterPublicDoc,
   type StaffAssignment,
   type StaffAssignmentRole,
@@ -59,6 +63,7 @@ import {
   type StandingRanking,
   type StandingRow,
   type TieDecisionMethod,
+  type SchedBreak,
   type SummaryEntry,
   type Venue,
 } from './types';
@@ -84,7 +89,12 @@ export interface CompetitionsRepo {
    * 某一隊名單裡「沒有真名」的球員 id（代表或主辦用；rosterPrivate 必須帶 enId 等值條件）。
    * 只回 id：真名原文在這裡就丟掉，不進任何快取或 log。省略＝不支援（測試與 harness）。
    */
-  listRosterMissingRealName?(cid: string, enId: string): Promise<string[]>;
+  listRosterMissingRealName?(cid: string, enId: string, teamId: string): Promise<string[]>;
+  /**
+   * 某一隊名單的私密欄（代表或報隊教練用；where enId ==，limit 100，設計書 8.2）：
+   * 名單頁「批量新增」的已在名單 uid，與「編輯球員」的備註現值。只留 id、uid、note，其他私密欄不帶出。省略＝不支援。
+   */
+  listRosterPrivateOfEntry?(cid: string, enId: string, teamId: string): Promise<RosterPrivateOfEntry[]>;
   /**
    * 教練管理自己報的隊（俱樂部小組）：單筆 entryPrivate。Rules：主辦、代表、或報這隊且仍是鏡像教練的人可讀；
    * 被拒（permission-denied）或不存在回 null。省略＝不支援（測試與 harness）。
@@ -287,13 +297,21 @@ export function competitionFromDoc(id: string, raw: Record<string, unknown>): Co
     feeNote: str(raw.feeNote),
     liveLinks,
     contactNote: contactNoteOf(raw.contactNote),
+    ...orgsField(raw.orgs),
     notices: noticesOf(raw.notices),
     lastMatchOriginAt: optNum(raw.lastMatchOriginAt),
     stateVersion: num(raw.stateVersion) ?? 0,
     category: categoryOf(raw),
     ...removedDivisionsField(raw.removedDivisions),
     ...withdrawJobField(raw.withdrawJob),
+    ...publishedAtField(raw.publishedAt),
   };
+}
+
+/** 第一次發布時間：是時間才收；沒有或格式不對就不放這個鍵（只用來分辨「發布過又退回」）。 */
+function publishedAtField(value: unknown): { publishedAt?: number } {
+  const at = optNum(value);
+  return at != null ? { publishedAt: at } : {};
 }
 
 /** 組別快照（dvId＋name）：兩者都是字串才收；空陣列或格式不對就不放這個鍵。 */
@@ -319,6 +337,23 @@ function withdrawJobField(value: unknown): { withdrawJob?: { id: string; cause: 
   return { withdrawJob: { id, cause } };
 }
 
+/** 協辦方、指導單位、贊助商（站長 12-08）：只收非空字串；三類都空就不放這個鍵（舊賽事形狀不變）。上限由伺服器把關，這裡只多防一層。 */
+function orgsField(value: unknown): { orgs?: CompetitionOrgs } {
+  if (!isRecord(value)) return {};
+  // 同名只留第一筆（伺服器已去重；這裡防壞資料讓表單的 key 重複）
+  const names = (list: unknown, max: number): string[] => [...new Set((Array.isArray(list) ? list : [])
+    .filter((name): name is string => typeof name === 'string' && name.trim() !== ''))].slice(0, max);
+  const sponsors: Sponsor[] = [];
+  for (const row of Array.isArray(value.sponsors) ? value.sponsors.slice(0, ORG_LIMITS.sponsors) : []) {
+    const name = isRecord(row) ? str(row.name) : null;
+    if (!name || sponsors.some((s) => s.name === name)) continue;
+    const tier = (row as Record<string, unknown>).tier;
+    sponsors.push(tier === 'title' || tier === 'major' ? { name, tier } : { name });
+  }
+  const orgs = { co: names(value.co, ORG_LIMITS.co), guide: names(value.guide, ORG_LIMITS.guide), sponsors };
+  return orgs.co.length + orgs.guide.length + sponsors.length > 0 ? { orgs } : {};
+}
+
 const NOTICE_KINDS: readonly NoticeKind[] = ['host', 'system'];
 
 function contactNoteOf(value: unknown): string | null {
@@ -338,6 +373,29 @@ function noticesOf(value: unknown): CompetitionNotice[] {
     const at = num(item.at);
     if (!id || text == null || !kind || at == null) continue;
     out.push({ id, text, kind, at, by: str(item.by) });
+  }
+  return out;
+}
+
+/**
+ * divisions.preSlots → 乾淨的 { '籤位': enId }：只收 1..16 的整數鍵（無前導 0）、isSafeId 的值；
+ * 同一隊只留籤位號最小的。
+ */
+export function preSlotsOf(raw: unknown): Record<string, string> {
+  if (!isRecord(raw)) return {};
+  const picked: Array<[number, string]> = [];
+  for (const [k, v] of Object.entries(raw)) {
+    if (!/^(?:[1-9]|1[0-6])$/.test(k)) continue;
+    if (typeof v !== 'string' || !isSafeId(v)) continue;
+    picked.push([Number(k), v]);
+  }
+  picked.sort((a, b) => a[0] - b[0]);
+  const seen = new Set<string>();
+  const out: Record<string, string> = {};
+  for (const [slot, enId] of picked) {
+    if (seen.has(enId)) continue;
+    seen.add(enId);
+    out[String(slot)] = enId;
   }
   return out;
 }
@@ -363,6 +421,7 @@ export function divisionFromDoc(id: string, raw: Record<string, unknown>): Divis
     minAge,
     maxAge,
     requireRealName: bool(raw.requireRealName) ?? (minAge != null || maxAge != null),
+    allowDupJersey: bool(raw.allowDupJersey) ?? false,
     feePerTeam: num(raw.feePerTeam) ?? 0,
     entryCount: num(raw.entryCount) ?? 0,
     approvedCount: num(raw.approvedCount) ?? 0,
@@ -379,11 +438,29 @@ export function divisionFromDoc(id: string, raw: Record<string, unknown>): Divis
       ? { start: raw.schedule.breakStart, end: raw.schedule.breakEnd }
       : null,
     rulesRaw: isRecord(raw.rules) ? raw.rules : null,
+    schedBreaks: isRecord(raw.schedule) ? schedBreaksOf(raw.schedule.breaks) : [],
     matchMinutes: isRecord(raw.schedule) ? num(raw.schedule.matchMinutes) : null,
     drawSlots: isRecord(raw.schedule) && isRecord(raw.schedule.draw) && Array.isArray(raw.schedule.draw.slots) && raw.schedule.draw.slots.every((x) => typeof x === 'string' && isSafeId(x))
       ? (raw.schedule.draw.slots as string[]).slice(0, CP_READ_LIMIT.slotEntries)
       : [],
+    preSlots: preSlotsOf(raw.preSlots),
+    preSlotsVer: num(raw.preSlotsVer) ?? 0,
   };
+}
+
+/** schedule.breaks：格式不對的段丟掉，最多 20 段。 */
+function schedBreaksOf(raw: unknown): SchedBreak[] {
+  if (!Array.isArray(raw)) return [];
+  const out: SchedBreak[] = [];
+  for (const x of raw.slice(0, 20)) {
+    if (!isRecord(x)) continue;
+    const { date, start, end, label } = x;
+    if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
+    if (typeof start !== 'string' || typeof end !== 'string' || !/^\d{2}:\d{2}$/.test(start) || !/^\d{2}:\d{2}$/.test(end) || !(start < end)) continue;
+    if (typeof label !== 'string' || !label) continue;
+    out.push({ date, start, end, label: label.slice(0, 20) });
+  }
+  return out;
 }
 
 /** generateSchedule 寫在 division.schedule.ranking。缺欄或不認得是 null。 */
@@ -398,7 +475,8 @@ function entryFromDoc(id: string, raw: Record<string, unknown>): EntryDoc | null
   const name = str(raw.name);
   const status = oneOf(raw.status, ENTRY_STATUSES);
   if (!dvId || !teamId || !name || !status) return null;
-  const subgroupName = typeof raw.subgroupId === 'string' ? str(raw.subgroupName)?.trim() : '';
+  const subgroupId = typeof raw.subgroupId === 'string' ? str(raw.subgroupId) : null;
+  const subgroupName = subgroupId ? str(raw.subgroupName)?.trim() : '';
   const regRole = oneOf(raw.regRole, ['rep', 'coach'] as const);
   return {
     id,
@@ -410,6 +488,7 @@ function entryFromDoc(id: string, raw: Record<string, unknown>): EntryDoc | null
     rosterConfirmed: bool(raw.rosterConfirmed) ?? false,
     teamLogo: teamLogoOf(raw.teamLogo),
     ...(subgroupName ? { subgroupName } : {}),
+    ...(subgroupId ? { subgroupId } : {}),
     ...(regRole ? { regRole } : {}),
     ...(raw.fixNeeded === true ? { fixNeeded: true } : {}),
   };
@@ -552,6 +631,7 @@ export function inviteFromDoc(id: string, raw: Record<string, unknown>): InviteD
     createdAt: optNum(raw.createdAt),
     usedAt: optNum(raw.usedAt),
     usedMemberNo: memberNoOf(raw.usedMemberNo) ?? null,
+    codeHash: typeof raw.codeHash === 'string' && /^[0-9a-f]{64}$/.test(raw.codeHash) ? raw.codeHash : null,
   };
 }
 
@@ -1062,11 +1142,29 @@ export function createCompetitionsRepo(deps: CpRepoDeps): CompetitionsRepo {
         .filter((doc): doc is RosterPrivateDoc => doc != null);
     },
 
-    async listRosterMissingRealName(cid, enId) {
-      if (!isSafeId(cid) || !isSafeId(enId)) return [];
+    async listRosterPrivateOfEntry(cid, enId, teamId) {
+      if (!isSafeId(cid) || !isSafeId(enId) || !isSafeId(teamId)) return [];
       const { db, sdk } = await ready();
+      // 代表的 Rules 分支看 teamId、教練看 enId：兩個等值條件都帶，查詢層級才證明得了（只帶 enId 代表會被拒）。
       const snap = await sdk.getDocs(sdk.query(
         sdk.collection(db, `competitions/${cid}/rosterPrivate`),
+        sdk.where('teamId', '==', teamId),
+        sdk.where('enId', '==', enId),
+        sdk.limit(CP_READ_LIMIT.private),
+      ));
+      return snap.docs.map((doc) => {
+        const data = doc.data() ?? {};
+        return { id: doc.id, uid: str(data.uid) ?? null, note: str(data.note) ?? null };
+      });
+    },
+
+    async listRosterMissingRealName(cid, enId, teamId) {
+      if (!isSafeId(cid) || !isSafeId(enId) || !isSafeId(teamId)) return [];
+      const { db, sdk } = await ready();
+      // 同 listRosterPrivateOfEntry：teamId＋enId 都帶，代表才讀得到。
+      const snap = await sdk.getDocs(sdk.query(
+        sdk.collection(db, `competitions/${cid}/rosterPrivate`),
+        sdk.where('teamId', '==', teamId),
         sdk.where('enId', '==', enId),
         sdk.limit(CP_READ_LIMIT.private),
       ));

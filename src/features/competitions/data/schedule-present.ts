@@ -5,7 +5,7 @@ import { taipeiParts } from '../format';
 import { pkPair, showsCorrected, summaryVenue } from './audience';
 import { kickoffTimeLabel, matchDayNoon, matchDayOf } from './match-day';
 import { rowNeedsRuling } from './tie-present';
-import type { StandingDoc, SummaryEntry } from './types';
+import type { SchedBreak, StandingDoc, SummaryEntry } from './types';
 
 export type PublicMark = 'pending' | 'forfeit' | 'moved' | 'cancelled';
 
@@ -38,6 +38,8 @@ export interface ScheduleDay {
   key: string;
   label: string;
   matches: ScheduleMatch[];
+  /** 這天的休息／活動時段（站長 12-08），依時間插進場次之間。 */
+  breaks?: SchedBreak[];
 }
 
 export interface ScheduleGroup {
@@ -489,4 +491,15 @@ export function championName(doc: StandingDoc): ChampionName {
 
 export function formatGoalDiff(diff: number): string {
   return diff > 0 ? `+${diff}` : String(diff);
+}
+
+/** 依時間把時段插進同一天的場次：時段開始早於或等於某場開賽就排在那場前面（同一刻時段在前）。 */
+export function withBreaks<T>(list: readonly T[], segs: readonly SchedBreak[], timeOf: (row: T) => string): Array<T | SchedBreak> {
+  const rest = [...segs].sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0));
+  const out: Array<T | SchedBreak> = [];
+  for (const row of list) {
+    while (rest.length > 0 && rest[0]!.start <= timeOf(row)) out.push(rest.shift()!);
+    out.push(row);
+  }
+  return [...out, ...rest];
 }

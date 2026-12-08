@@ -1,5 +1,21 @@
 {
   "subgroups": {
+    "filterLabel": "依小組篩選",
+    "filterAll": "全部小組",
+    "filterNone": "未分組",
+    "searchPlaceholder": "搜尋暱稱、背號、位置",
+    "searchLabel": "搜尋成員",
+    "searchClear": "清除搜尋",
+    "sortLabel": "排序",
+    "clearAll": "清除條件",
+    "noResult": "找不到符合的成員",
+    "sort": {
+      "default": "預設排序",
+      "jerseyAsc": "背號 小→大",
+      "jerseyDesc": "背號 大→小",
+      "joinedDesc": "最近加入",
+      "joinedAsc": "最早加入"
+    },
     "editBtn": "編輯小組",
     "manageTitle": "小組管理",
     "close": "關閉",
@@ -16,8 +32,8 @@
     "cancel": "取消",
     "save": "儲存",
     "deleteConfirm": "刪除「{name}」？",
-    "deleteNote": "已用這個小組報名的賽事隊伍會保留，但之後只有經理或領隊能登錄名單。",
-    "deleteNoteCoach": "已用這個小組報名的賽事隊伍會保留，但之後只有經理、領隊或報名的教練能登錄名單。",
+    "deleteNote": "已用這個小組報名的賽事隊伍會保留，但之後只有主席或經理能登錄名單。",
+    "deleteNoteCoach": "已用這個小組報名的賽事隊伍會保留，但之後只有主席、經理或報名的教練能登錄名單。",
     "tagBtn": "設定小組",
     "tagTitle": "設定小組：{name}",
     "tagTitleSelf": "設定小組：{name}（你）",
@@ -70,5 +86,36 @@
       "joined": "已加入「{sg}」小組。",
       "close": "關閉"
     }
+  },
+  "joinReview": {
+    "title": "加入申請",
+    "reviewBtn": "審核",
+    "badgeLabel": "{count} 筆待審",
+    "approve": "同意",
+    "reject": "拒絕",
+    "viewProfile": "看資料",
+    "approvedBy": "已由{name}同意",
+    "rejectedBy": "已由{name}拒絕",
+    "approved": "已同意",
+    "rejected": "已拒絕",
+    "alreadyMember": "已是成員",
+    "removeFromList": "移出清單",
+    "empty": "目前沒有待審申請",
+    "remaining": "還有 {count} 筆",
+    "loadMore": "載入更多",
+    "rejectConfirm": "確定拒絕 {name} 的申請？",
+    "cancel": "取消",
+    "failed": "操作失敗，請重試。",
+    "loadError": "讀取申請失敗，請稍後再試。",
+    "unknownApplicant": "帳號已不存在",
+    "denied": "你目前不是這個俱樂部的職員，無法審核",
+    "blocked": {
+      "pending": "您已申請此俱樂部，請等候審核（可於 {hours} 小時後再次申請）",
+      "cooldown": "申請未通過，可於 {hours} 小時後再次申請"
+    }
+  },
+  "memberCard": {
+    "manageBtn": "成員管理",
+    "doneBtn": "完成"
   }
 }

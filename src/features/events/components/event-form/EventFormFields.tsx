@@ -36,6 +36,8 @@ import { EventFormAddons, type EventFormAddonsProps } from './EventFormAddons';
 import type { EventTemplatesView } from './use-event-templates';
 import type { MultiDateView } from './use-multi-date';
 import { EventDatePickerSheet, localTodayIso } from './EventDatePickerSheet';
+import { FRIENDS_ENABLED } from '@/core/hidden-features';
+import { FriendMark } from '@/ui/FriendMark';
 
 /** 預覽 ① 的選項順序：預設 2 小時排第一，「不設定」第二。 */
 const LATE_CANCEL_OPTION_ORDER = [2, 0, 3, 6, 12, 24, 48] as const;
@@ -1056,7 +1058,7 @@ export function EventFormFields(props: EventFormFieldsProps): JSX.Element {
                     delegates.onPick(chip.uid);
                   }}
                 >
-                  <span class="ce-delegate-item-name">{chip.name}</span>
+                  <span class="ce-delegate-item-name">{FRIENDS_ENABLED && <FriendMark uid={chip.uid} />}{chip.name}</span>
                   <span class="ce-delegate-item-meta">
                     {[chip.uid, roleLabel].filter(Boolean).join(' · ')}
                   </span>

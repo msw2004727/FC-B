@@ -11,7 +11,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
  * - 各區塊內容元件沿用原卡片（embedded 模式），本元件只負責外殼。
  */
 
-export type QuickIconName = 'reg' | 'info' | 'id2' | 'bell' | 'host' | 'mate' | 'apply' | 'shortcut';
+export type QuickIconName = 'reg' | 'info' | 'id2' | 'bell' | 'host' | 'mate' | 'apply' | 'shortcut' | 'friends';
 
 export interface QuickItem {
   key: string;
@@ -86,6 +86,14 @@ const ICONS: Record<QuickIconName, JSX.Element> = {
       <path d="M12 8.5V12l2.3 1.6" />
     </>
   ),
+  // 人像＋勾（好友，站長 12-08 預覽 01 定案 Q1-A／Q2「好友」）。
+  friends: (
+    <>
+      <circle cx="9.5" cy="8" r="3.2" />
+      <path d="M3.5 19.5c.7-3.3 2.9-5 6-5 1.4 0 2.6.3 3.6 1" />
+      <path d="M14.5 17.2l2.2 2.2 4.3-4.6" />
+    </>
+  ),
   // 手機外框＋加號（加到手機桌面，站長 12-01 選 5A）。
   shortcut: (
     <>
@@ -105,17 +113,30 @@ export function ProfileQuickBar({
   items,
   groupLabel,
   initialOpenKey,
+  defaultOpenKey,
 }: {
   items: readonly QuickItem[];
   groupLabel: string;
   /** 進頁就展開的項目（首頁浮球帶 ?open=line 來開通知；2026-11-26）。不存在的 key 忽略。 */
   initialOpenKey?: string | null;
+  /**
+   * 沒有 initialOpenKey 時進頁預設展開的項目（站長 12-08：進「我的」預設「推播」）。
+   * 項目還是 deferred（伺服器資料沒到）就先等，資料到了才展開；等的期間使用者按了任何項目、或網址指定了項目，就不再自動展開。
+   */
+  defaultOpenKey?: string | null;
 }): JSX.Element {
-  const initial = initialOpenKey && items.some((item) => item.key === initialOpenKey && !item.action) ? initialOpenKey : null;
-  const [openKey, setOpenKey] = useState<string | null>(initial);
+  const openable = (key: string | null | undefined): key is string =>
+    !!key && items.some((item) => item.key === key && !item.action);
+  const initial = openable(initialOpenKey) ? initialOpenKey : null;
+  const fallback = !initial && openable(defaultOpenKey) ? defaultOpenKey : null;
+  const fallbackDeferred = !!fallback && !!items.find((item) => item.key === fallback)?.deferred;
+  const first = initial ?? (fallback && !fallbackDeferred ? fallback : null);
+  const [openKey, setOpenKey] = useState<string | null>(first);
   // 打開過的區塊（保持掛載）。
-  const [mountedKeys, setMountedKeys] = useState<readonly string[]>(initial ? [initial] : []);
+  const [mountedKeys, setMountedKeys] = useState<readonly string[]>(first ? [first] : []);
   const buttonsRef = useRef<Record<string, HTMLButtonElement | null>>({});
+  // 預設項目還在等資料（deferred）：記著，資料到了才展開。使用者先按了別的、或網址指定項目時清掉（不搶使用者的選擇）。
+  const defaultWaitRef = useRef<string | null>(fallback && fallbackDeferred ? fallback : null);
 
   const active = items.find((item) => item.key === openKey) ?? null;
   const itemKeys = items.map((item) => item.key).join('|');
@@ -127,6 +148,7 @@ export function ProfileQuickBar({
   // 同一頁再次帶 ?open=（例如九宮格存檔後「開啟通知」）時展開該項；不存在的 key 忽略。
   useEffect(() => {
     if (!initialOpenKey || !items.some((item) => item.key === initialOpenKey && !item.action)) return;
+    defaultWaitRef.current = null;
     setOpenKey(initialOpenKey);
     setMountedKeys((prev) => (prev.includes(initialOpenKey) ? prev : [...prev, initialOpenKey]));
   }, [initialOpenKey]);
@@ -141,6 +163,20 @@ export function ProfileQuickBar({
     });
   }, [itemKeys, openKey]);
 
+  // 預設項目的資料到了（deferred 變 false）才展開；這之前已展開別的就不搶、也不掛載預設項目。
+  // 寫在 initialOpenKey 那個 effect 之後：同一次提交網址指定項目會先清掉 defaultWaitRef。
+  useEffect(() => {
+    const key = defaultWaitRef.current;
+    if (key === null) return;
+    const item = items.find((it) => it.key === key);
+    if (!item || item.deferred) return;
+    defaultWaitRef.current = null;
+    if (openKey !== null) return;
+    setOpenKey(key);
+    setMountedKeys((prev) => (prev.includes(key) ? prev : [...prev, key]));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [itemKeyDeferrals]);
+
   // PROFILE-SPEED：deferred 項目按了不展開（不改 openKey／mountedKeys），先記在 pendingKey 等 fresh 後再開。
   useEffect(() => {
     if (pendingKey === null) return;
@@ -153,6 +189,7 @@ export function ProfileQuickBar({
   }, [itemKeyDeferrals]);
 
   function toggle(key: string): void {
+    defaultWaitRef.current = null;
     const item = items.find((it) => it.key === key);
     if (item?.deferred) {
       setPendingKey(key);

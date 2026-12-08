@@ -28,6 +28,8 @@ import { CpCard, CpFrame, CpI18nPending } from '../ui/shell';
 import { EntryTitle } from '../ui/entry-name';
 import { useCoachManager } from '../coach-manage';
 import { liveEntryUnits } from '../data/entry-units';
+import { jerseyInputOf } from '../data/jersey';
+import { loadClubJersey } from '../data/club-jersey';
 import { emit } from '@/core/events';
 
 async function loadHead(env: CpInjectedEnv, cid: string): Promise<CpBundle> {
@@ -58,6 +60,9 @@ function JoinView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId: s
   const [bundle, setBundle] = useState<CpBundle | null>(env.bundle ?? null);
   const [phase, setPhase] = useState(env.bundle ? 'ready' : 'loading');
   const [number, setNumber] = useState(prefill ? '14' : '');
+  // 背號欄沒動過就不送 number 鍵，由伺服器帶入俱樂部背號（設計書 6.3）；預覽預填視為動過。
+  const [numberDirty, setNumberDirty] = useState(prefill);
+  const [clubJersey, setClubJersey] = useState<number | null>(null);
   const [position, setPosition] = useState<PositionChoice>(prefill ? 'FW' : 'none');
   const [positionText, setPositionText] = useState('');
   const [nickname, setNickname] = useState(prefill && !forcedMinor ? '阿範' : '');
@@ -95,6 +100,19 @@ function JoinView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId: s
   const clubKeys = useClubMemberKeys(env.actor, bundle?.entries.find((row) => row.id === enId)?.teamId ?? '', env.clubKeys);
   // 報這隊的教練也能登錄（後端 joinRoster 的 manager：canManageEntry）。
   const coach = useCoachManager(env, cid, bundle?.entries.find((row) => row.id === enId));
+  // 俱樂部背號提示：讀不到就不提示（只是提示，實際由伺服器帶入）。
+  const jerseyTeamId = bundle?.entries.find((row) => row.id === enId)?.teamId ?? '';
+  useEffect(() => {
+    const read = env.clubJersey;
+    const uid = env.actor.uid;
+    if (!read || !uid || !jerseyTeamId) return;
+    let alive = true;
+    void read(uid, jerseyTeamId).then(
+      (n) => { if (alive) setClubJersey(n); },
+      () => { if (alive) setClubJersey(null); },
+    );
+    return () => { alive = false; };
+  }, [env.clubJersey, env.actor.uid, jerseyTeamId]);
 
   useEffect(() => {
     if (env.bundle) return;
@@ -164,17 +182,15 @@ function JoinView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId: s
       ? 'ackDisplayName'
       : 'ackMasked';
 
-  const fieldError = (field: 'number' | 'realName' | 'nickname'): string | undefined => (
-    error?.field === field ? reasonText(ct, error.reason, error.params) : undefined
-  );
+  const fieldError = (field: 'number' | 'realName' | 'nickname'): string | undefined => {
+    if (error?.field !== field) return undefined;
+    return field === 'number' && error.reason === 'FIELD_RANGE' ? ct('jerseyRange') : reasonText(ct, error.reason, error.params);
+  };
 
   async function submit(): Promise<void> {
-    if (number.trim() === '') {
-      setError({ reason: 'FIELD_REQUIRED', field: 'number' });
-      return;
-    }
-    const parsed = Number(number);
-    if (!Number.isInteger(parsed) || parsed < 0 || parsed > 99) {
+    // 沒動過＝不送鍵（伺服器帶入俱樂部背號）；動過：空白＝null、0～999＝自填。
+    const parsed = numberDirty ? jerseyInputOf(number) : undefined;
+    if (parsed === 'bad') {
       setError({ reason: 'FIELD_RANGE', field: 'number' });
       return;
     }
@@ -218,7 +234,8 @@ function JoinView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId: s
       }));
       backToRoster();
     } catch (err) {
-      setError(errorOf(err));
+      const info = errorOf(err);
+      setError(info.reason === 'FIELD_RANGE' && info.params.field === 'number' ? { ...info, field: 'number' } : info);
     } finally {
       setBusy(false);
     }
@@ -266,7 +283,17 @@ function JoinView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId: s
       <CpCard>
         <div class="cps-fields cp3-jform">
           <div class="cps-grid2">
-            <Input label={ct('number')} type="number" value={number} min={0} max={99} error={fieldError('number')} onValueChange={setNumber} />
+            <Input
+              label={ct('number')}
+              type="number"
+              value={number}
+              min={0}
+              max={999}
+              placeholder={!numberDirty && clubJersey != null ? String(clubJersey) : undefined}
+              hint={!numberDirty && clubJersey != null ? ct('clubJerseyHint', { n: clubJersey }) : undefined}
+              error={fieldError('number')}
+              onValueChange={(v) => { setNumber(v); setNumberDirty(true); }}
+            />
             <div />
           </div>
           <PositionField value={position} text={positionText} onChange={(next, text) => { setPosition(next); setPositionText(text); }} />
@@ -328,7 +355,7 @@ export default function JoinRosterPage(): JSX.Element {
   if (injected) return <JoinView env={injected} cid={cid} enId={enId} />;
   return (
     <LiveBoundary>
-      {(actor, repo) => <JoinView env={{ actor, repo, actions: liveCpActions, clubKeys: loadClubMemberKeys, entryUnits: liveEntryUnits }} cid={cid} enId={enId} />}
+      {(actor, repo) => <JoinView env={{ actor, repo, actions: liveCpActions, clubKeys: loadClubMemberKeys, entryUnits: liveEntryUnits, clubJersey: loadClubJersey }} cid={cid} enId={enId} />}
     </LiveBoundary>
   );
 }

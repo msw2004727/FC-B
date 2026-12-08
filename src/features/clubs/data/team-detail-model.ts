@@ -24,7 +24,7 @@ import type {
   TeamRosterRow,
 } from './types';
 
-/* i18n role keys（A 原文：球經 / 領隊 / 教練）。 */
+/* i18n role keys（畫面用詞：主席 / 經理 / 教練；A 原文：球經 / 領隊 / 教練）。 */
 const ROLE_KEY_CAPTAIN = 'clubs.role.captain';
 const ROLE_KEY_LEADER = 'clubs.role.leader';
 const ROLE_KEY_COACH = 'clubs.role.coach';
@@ -136,7 +136,7 @@ interface RosterDraft {
  *
  * 移植保留：
  *   - 幹部排前、成員次之、再依名稱排序（`zh-Hant`）。
- *   - 角色標記（球經/領隊/教練）以 i18n key 輸出。
+ *   - 角色標記（主席/經理/教練）以 i18n key 輸出。
  *
  * 刻意改寫（R-ID-002 drift）：
  *   - A 以 `_findTeamDetailUserByUidOrName` 對「幹部 UID 對不到 user 時改用名稱比對」。
@@ -352,7 +352,22 @@ export function getTeamPrimaryAction(
 /* ── 權限 helper ─────────────────────────────────── */
 
 /**
- * A `_canEditTeamByRoleOrCaptain`（team-list-helpers.js:229-232）。
+ * 俱樂部擁有者＝現任主席（captainUid）本人；captainUid 不是非空白字串時才認建立者／擁有者欄位。
+ * 嚴格相等、不 trim，對齊 FC functions/team-membership-core.js isCurrentTeamOwner 與 Rules isTeamOwner
+ * （12-07 俱樂部統一 §13.7、站長 §3.1370；取代「captainUid／creatorUid／ownerUid 任一，trim 後比對」）。
+ */
+export function isCurrentTeamOwner(
+  team: Pick<TeamDoc, 'captainUid' | 'creatorUid' | 'ownerUid'> | null | undefined,
+  uid: string | null | undefined,
+): boolean {
+  if (!team || typeof uid !== 'string' || !uid) return false;
+  const captain: unknown = team.captainUid;
+  if (typeof captain === 'string' && captain.trim()) return captain === uid;
+  return team.creatorUid === uid || team.ownerUid === uid;
+}
+
+/**
+ * A `_canEditTeamByRoleOrCaptain`（team-list-helpers.js:229-232）：現任主席（isCurrentTeamOwner）或 team.manage_all。
  * 幹部判斷只用 uid（不看 _docId、不看名稱）。
  */
 export function canEditTeamByRoleOrCaptain(
@@ -360,17 +375,7 @@ export function canEditTeamByRoleOrCaptain(
   viewer: ClubViewer | null | undefined,
 ): boolean {
   if (!team || !viewer || !viewer.uid) return false;
-  const myUid = viewer.uid;
-  const ownerFields: ReadonlyArray<'captainUid' | 'creatorUid' | 'ownerUid'> = [
-    'captainUid',
-    'creatorUid',
-    'ownerUid',
-  ];
-  for (const field of ownerFields) {
-    const id = String(team[field] ?? '').trim();
-    if (id && id === myUid) return true;
-  }
-  return viewer.hasPermission('team.manage_all');
+  return isCurrentTeamOwner(team, viewer.uid) || viewer.hasPermission('team.manage_all');
 }
 
 /**

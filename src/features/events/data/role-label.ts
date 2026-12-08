@@ -6,7 +6,7 @@ import type { CustomRole } from '@/features/profile/data/permissions';
 const BASE_ROLE_LABELS: Readonly<Record<string, string>> = {
   user: '一般用戶',
   coach: '教練',
-  captain: '領隊',
+  captain: '主席',
   venue_owner: '場主',
   admin: '管理員',
   super_admin: '總管',

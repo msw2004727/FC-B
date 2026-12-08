@@ -12,12 +12,19 @@
   "loadError": "Could not load club information. Please retry.",
   "retry": "Retry",
   "role": {
-    "captain": "Manager",
-    "leader": "Team leader",
+    "captain": "Chairman",
+    "leader": "Manager",
     "coach": "Coach"
   },
+  "listGroup": {
+    "mine": "My clubs",
+    "others": "Other clubs"
+  },
   "roster": {
-    "member": "Member"
+    "member": "Member",
+    "setJersey": "Set No.",
+    "viewCard": "View {name}'s member card",
+    "jerseyDup": "Duplicate number"
   },
   "actionError": "The action failed. Please retry.",
   "userCreate": {
@@ -28,12 +35,13 @@
       "roleDenied": "Please use the standard club creation option for your role.",
       "roleUnverified": "Your role could not be verified. Please log in again.",
       "disabled": "Club creation is not available right now.",
-      "ownLimit": "You can create up to 3 clubs.",
       "membershipLimit": "You have already joined 10 clubs and cannot create another.",
       "invalid": "Some information is invalid. Please check and try again.",
       "typeNotAllowed": "This category is not available right now. Please choose another one.",
       "retry": "The system is busy. Please try again.",
-      "failed": "Could not create the club. Please try again later."
+      "failed": "Could not create the club. Please try again later.",
+      "ownerLimit": "You are already the chairman of a club. Each person can own only 1 club.",
+      "ownerLimitNamed": "You are already the chairman of \"{name}\". Each person can own only 1 club."
     }
   },
   "joinReview": {
@@ -51,16 +59,17 @@
   },
   "staffMembersOnly": "You can only choose from current club members.",
   "transfer": {
-    "title": "Transfer manager",
-    "select": "Choose new manager",
-    "placeholder": "Choose new manager",
+    "title": "Transfer chairman",
+    "select": "New chairman",
+    "placeholder": "New chairman",
     "loading": "Loading…",
     "empty": "No members to transfer to",
     "unnamed": "Unnamed member",
     "busy": "Transferring...",
-    "confirm": "Transfer the manager role to \"{name}\"?",
-    "confirmFinal": "You will become a regular member and cannot take the manager role back yourself. The new manager can delete the club. Transfer now?",
-    "success": "Manager role transferred to \"{name}\".",
+    "confirm": "Transfer the chairman role to \"{name}\"?",
+    "confirmFinal": "You will become a regular member and cannot take the chairman role back yourself. The new chairman can delete the club. Transfer now?",
+    "confirmFinalAdmin": "The current chairman will become a regular member. The new chairman can delete the club. Transfer now?",
+    "success": "Chairman role transferred to \"{name}\".",
     "error": {
       "authRequired": "Please log in first.",
       "accountInvalid": "There is a problem with your account. Please log in again or contact an administrator.",
@@ -68,14 +77,14 @@
       "toSelf": "You cannot transfer to yourself.",
       "conflict": "Please reopen settings and try again.",
       "teamNotFound": "This club could not be found.",
-      "notUserCreated": "This club does not support manager transfer.",
-      "denied": "Only the manager can transfer this club.",
+      "notUserCreated": "This club does not support chairman transfer.",
+      "denied": "Only the chairman or an admin can transfer this club.",
       "newOwnerNotFound": "This member could not be found.",
       "newOwnerInvalid": "There is a problem with this member's account, so the transfer cannot be made.",
       "notMember": "This person is no longer a club member.",
-      "newOwnerLimit": "This person already owns the maximum of 3 clubs.",
       "retry": "The system is busy. Please try again.",
-      "failed": "Could not transfer the manager role. Please try again later."
+      "failed": "Could not transfer the chairman role. Please try again later.",
+      "newOwnerOwnsTeam": "This member is already the chairman of another club. Each person can own only 1 club."
     }
   },
   "copyLink": {
@@ -97,6 +106,68 @@
     "type": "Type",
     "memberInvite": "Members can invite",
     "themeColor": "Theme color",
-    "detailSections": "Detail page sections"
+    "detailSections": "Detail page sections",
+    "dupJersey": "Allow duplicate jersey numbers"
+  },
+  "courses": {
+    "redesigning": "Courses are being redesigned"
+  },
+  "staffOneAtATime": "You can add only one manager or coach at a time. Save first, then add the next one.",
+  "form": {
+    "leaderHint": "Search club managers: type a nickname, then tap to add",
+    "leaderHintOne": "Search club managers: type a nickname, then tap to add (one per save)"
+  },
+  "compStats": {
+    "title": "Match stats",
+    "empty": "No match records yet",
+    "stat": {
+      "comps": "Events",
+      "reg": "Listed",
+      "g": "Goals",
+      "gpa": "Avg goals",
+      "disc": "Discipline",
+      "wr": "Win %",
+      "champ": "Titles",
+      "csr": "Shutouts"
+    },
+    "fig": {
+      "reg": "Listed",
+      "g": "Goals",
+      "y": "Yellow",
+      "r": "Red",
+      "champ": "Titles"
+    },
+    "ok": "Got it",
+    "regCount": "{count} listed",
+    "help": {
+      "hex": {
+        "body": "In-app events only, updated per match.\nDiscipline, win % and shutouts as is.\nOther axes: club best or a floor."
+      },
+      "reg": {
+        "body": "Counts when listed for a confirmed match.\nForfeits and cancelled matches do not count.\nNo lineup data, so not proof you played."
+      },
+      "g": {
+        "body": "Goals under your name, incl. penalties.\nOwn goals and shootouts do not count.\nGoals with no scorer count for no one."
+      },
+      "gpa": {
+        "formula": "Goals ÷ Listed",
+        "body": "Rounded to two decimals."
+      },
+      "disc": {
+        "formula": "100 − 50 × (Yellow + 3 × Red) ÷ Listed",
+        "body": "One yellow per match costs 50 points.\nA red counts as 3 yellows; range 0–100."
+      },
+      "wr": {
+        "formula": "Wins ÷ Listed",
+        "body": "Team results in matches you were listed for.\nShootouts are draws. Competitive clubs only."
+      },
+      "csr": {
+        "formula": "Clean sheets ÷ Listed",
+        "body": "Your team results in matches you were listed for."
+      },
+      "comps": {
+        "body": "In-app events you were on the list for."
+      }
+    }
   }
 }

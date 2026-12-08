@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // 依附件撰寫；未在專案環境執行，不代表 TS／Vitest／瀏覽器驗收已通過。
-// 經理降職預覽為本段範圍外；本檔不執行遠端寫入或部署。
+// 主席降職預覽為本段範圍外；本檔不執行遠端寫入或部署。
 import { act, cleanup, render } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ImageCropperProps } from '@/features/events/components/event-form/ImageCropper';
@@ -15,12 +15,14 @@ import type {
   DirectoryVerification,
 } from '@/features/events/data/user-directory';
 import { toast } from '@/ui/Toast';
+import { t } from '@/i18n/i18n';
 import { appConfirm } from '@/ui/AppConfirm';
 import {
   submitCreateTeam,
   submitEditTeam,
 } from '../../data/team-form-actions';
 import type { SubmitTeamResult } from '../../data/team-form-actions';
+import { loadTeamMembers } from '../../data/teams-repo';
 import { useTeamForm } from './use-team-form';
 import type { TeamFormApi, TeamFormProps } from './use-team-form';
 
@@ -85,6 +87,13 @@ function props(overrides: Partial<TeamFormProps> = {}): TeamFormProps {
   };
 }
 
+// 12-07 俱樂部統一（§3.1390／§3.1391 a）：直接寫 teams 只留給 canManageAnyTeam，「既有權限建立」改用 team.manage_all。
+const ADMIN_CREATOR = {
+  uid: 'me',
+  displayName: '創立者',
+  hasPermission: (code: string) => code === 'team.create' || code === 'team.assign_coach' || code === 'team.manage_all',
+};
+
 async function flush(): Promise<void> {
   await act(async () => {
     await Promise.resolve();
@@ -132,7 +141,7 @@ describe('useTeamForm', () => {
   )('空白姓名回退並保留身分界線：%j', async ({ directoryOk, blank, withUid }) => {
     vi.mocked(loadUserDirectory).mockResolvedValue(directoryOk);
     vi.mocked(getUserDirectory).mockReturnValue(directoryOk
-      ? [user('leader', '目錄領隊'), user('coach', '目錄教練'), user('same', '舊領隊')]
+      ? [user('leader', '目錄經理'), user('coach', '目錄教練'), user('same', '舊經理')]
       : []);
     render(<Harness {...props({
       mode: 'edit',
@@ -140,7 +149,7 @@ describe('useTeamForm', () => {
         id: 'old-team',
         captainUid: 'me',
         leaderNames: [blank],
-        leader: '舊領隊',
+        leader: '舊經理',
         leaderUids: withUid ? ['leader'] : [],
         coachNames: [blank],
         coaches: ['舊教練'],
@@ -150,30 +159,30 @@ describe('useTeamForm', () => {
     await flush();
 
     expect(api.values.leaders).toEqual(withUid
-      ? [{ uid: 'leader', name: directoryOk ? '目錄領隊' : '舊領隊' }]
+      ? [{ uid: 'leader', name: directoryOk ? '目錄經理' : '舊經理' }]
       : []);
     expect(api.values.coaches).toEqual(withUid
       ? [{ uid: 'coach', name: directoryOk ? '目錄教練' : '舊教練' }]
       : []);
-    expect(api.values.unresolvedLeaderNames).toEqual(withUid ? [] : ['舊領隊']);
+    expect(api.values.unresolvedLeaderNames).toEqual(withUid ? [] : ['舊經理']);
     expect(api.values.unresolvedCoachNames).toEqual(withUid ? [] : ['舊教練']);
   });
 
-  it('領隊空白陣列優先回退 leaders，仍保留未連結姓名', async () => {
-    vi.mocked(getUserDirectory).mockReturnValue([user('same', '舊領隊甲')]);
+  it('經理空白陣列優先回退 leaders，仍保留未連結姓名', async () => {
+    vi.mocked(getUserDirectory).mockReturnValue([user('same', '舊經理甲')]);
     render(<Harness {...props({
       mode: 'edit',
       team: {
         id: 'old-team',
         captainUid: 'me',
         leaderNames: ['', ' '],
-        leaders: ['舊領隊甲', '舊領隊乙'],
-        leader: '單一舊領隊',
+        leaders: ['舊經理甲', '舊經理乙'],
+        leader: '單一舊經理',
       },
     })} />);
     await flush();
     expect(api.values.leaders).toEqual([]);
-    expect(api.values.unresolvedLeaderNames).toEqual(['舊領隊甲', '舊領隊乙']);
+    expect(api.values.unresolvedLeaderNames).toEqual(['舊經理甲', '舊經理乙']);
   });
 
   it.each([true, false])('回退姓名保留空白位置，目錄成功=%s', async directoryOk => {
@@ -231,76 +240,6 @@ describe('useTeamForm', () => {
       expect(api[role].tags).toEqual([third]);
       act(() => api[role].remove(second.key));
       expect(api[role].tags).toEqual([third]);
-    },
-  );
-
-  it.each([true, false])(
-    '清除使進行中的經理驗證失效，原經理有 UID=%s',
-    async withUid => {
-      const verifying = deferred<DirectoryVerification>();
-      vi.mocked(verifyUserDirectorySelection).mockReturnValue(verifying.promise);
-      render(<Harness {...props({
-        mode: 'edit',
-        viewer: {
-          uid: 'me',
-          displayName: '管理員',
-          hasPermission: () => true,
-        },
-        team: {
-          id: 'old-team',
-          captainUid: withUid ? 'me' : '',
-          captainName: '原經理',
-        },
-      })} />);
-      await flush();
-      const original = api.values.captain;
-      const unresolved = api.values.unresolvedCaptainName;
-      let selection!: Promise<void>;
-      act(() => { selection = api.captain.select('next'); });
-      expect(verifyUserDirectorySelection).toHaveBeenCalledTimes(1);
-      act(() => api.captain.clear());
-      await act(async () => {
-        verifying.resolve({
-          ok: true, users: [user('next', '新經理')], missingUids: [], reason: '',
-        });
-        await selection;
-      });
-      expect(api.values.captain).toEqual(original);
-      expect(api.values.unresolvedCaptainName).toBe(unresolved);
-      expect(api.captain.pendingName).toBeNull();
-    },
-  );
-
-  it.each(['switch', 'unmount'] as const)(
-    '經理驗證等待期間 %s，結果不得寫入',
-    async change => {
-      const verifying = deferred<DirectoryVerification>();
-      vi.mocked(verifyUserDirectorySelection).mockReturnValue(verifying.promise);
-      const view = render(<Harness {...props({
-        mode: 'edit',
-        team: { id: 'old-team', captainUid: 'me', captainName: '原經理' },
-      })} />);
-      await flush();
-      let selection!: Promise<void>;
-      act(() => { selection = api.captain.select('next'); });
-      if (change === 'switch') {
-        view.rerender(<Harness {...props()} />);
-        await flush();
-      } else {
-        view.unmount();
-      }
-      const count = renders;
-      await act(async () => {
-        verifying.resolve({
-          ok: true, users: [user('next')], missingUids: [], reason: '',
-        });
-        await selection;
-      });
-      expect(renders).toBe(count);
-      expect(api.values.captain?.uid).toBe('me');
-      expect(api.values.unresolvedCaptainName).toBe('');
-      expect(api.captain.pendingName).toBeNull();
-      expect(toast.show).not.toHaveBeenCalled();
     },
   );
 
@@ -364,117 +303,25 @@ describe('useTeamForm', () => {
     },
   );
 
-  it.each([false, true])(
-    '經理轉移等待確認才呼叫 action，確認結果=%s',
-    async confirmed => {
-      const confirmation = deferred<boolean>();
-      vi.mocked(appConfirm).mockReturnValue(confirmation.promise);
-      vi.mocked(getUserDirectory).mockReturnValue([user('me', '原經理')]);
-      const options = props({
-        mode: 'edit',
-        team: { id: 'old-team', captainUid: 'me', captainName: '過去名稱' },
-      });
-      render(<Harness {...options} />);
-      await flush();
-      await act(async () => { await api.captain.select('next'); });
-      let submission!: Promise<void>;
-      act(() => { submission = api.submit(); });
-      expect(appConfirm).toHaveBeenCalledExactlyOnceWith(
-        '確定要轉移俱樂部經理嗎？\n\n' +
-        '目前經理：原經理\n' +
-        '新的經理：姓名-next\n\n' +
-        '注意：\n' +
-        '- 俱樂部經理只能有一位，不是可複選的領隊欄位。\n' +
-        '- 儲存後，新的經理會取得俱樂部管理權限。\n' +
-        '- 原經理可能失去此俱樂部管理權限，除非仍保留領隊、教練或其他管理身份。\n\n' +
-        '確定要儲存這次經理轉移？',
-      );
-      expect(submitEditTeam).not.toHaveBeenCalled();
-      expect(toast.show).not.toHaveBeenCalled();
-      expect(api.busy).toBe(true);
-      await act(async () => {
-        confirmation.resolve(confirmed);
-        await submission;
-      });
-      expect(submitEditTeam).toHaveBeenCalledTimes(confirmed ? 1 : 0);
-      expect(options.onSaved).toHaveBeenCalledTimes(confirmed ? 1 : 0);
-      expect(toast.show).toHaveBeenCalledTimes(confirmed ? 1 : 0);
-      expect(api.busy).toBe(false);
-    },
-  );
-
-  it('轉移確認找不到姓名時使用 A 的經理名稱回退', async () => {
-    vi.mocked(appConfirm).mockResolvedValue(false);
-    render(<Harness {...props({
-      mode: 'edit',
-      team: { id: 'old-team', captainUid: 'me' },
-    })} />);
-    await flush();
-    act(() => api.setValue('captain', { uid: 'next', name: '' }));
-    await act(async () => { await api.submit(); });
-    expect(appConfirm).toHaveBeenCalledWith(expect.stringContaining(
-      '目前經理：原俱樂部經理\n新的經理：新俱樂部經理\n\n',
-    ));
-    expect(submitEditTeam).not.toHaveBeenCalled();
-    expect(toast.show).not.toHaveBeenCalled();
-    expect(api.busy).toBe(false);
-  });
-
-  it.each(['same', 'no-old', 'create'] as const)(
-    '%s 不跳經理轉移確認',
-    async scenario => {
-      const mode = scenario === 'create' ? 'create' : 'edit';
+  it.each(['edit', 'create'] as const)(
+    '%s 主席欄不能經 setValue 更換，送出不跳確認',
+    async mode => {
       render(<Harness {...props({
         mode,
         viewer: { uid: 'me', displayName: '本人', hasPermission: () => true },
-        team: mode === 'edit'
-          ? { id: 'old-team', captainUid: scenario === 'same' ? 'me' : '' }
-          : undefined,
+        team: mode === 'edit' ? { id: 'old-team', captainUid: 'me' } : undefined,
       })} />);
       await flush();
-      if (scenario === 'no-old') {
-        act(() => api.setValue('captain', { uid: 'next', name: '新經理' }));
-      }
+      const original = api.values.captain;
+      act(() => api.setValue('captain', { uid: 'next', name: '新主席' }));
+      act(() => api.setValue('unresolvedCaptainName', '新姓名'));
+      expect(api.values.captain).toEqual(original);
       await act(async () => { await api.submit(); });
       expect(appConfirm).not.toHaveBeenCalled();
       expect(mode === 'create' ? submitCreateTeam : submitEditTeam).toHaveBeenCalledTimes(1);
     },
   );
 
-  it.each(['switch', 'unmount'] as const)(
-    '轉移確認期間 %s，確認後不得呼叫 action 或通知',
-    async change => {
-      const confirmation = deferred<boolean>();
-      vi.mocked(appConfirm).mockReturnValue(confirmation.promise);
-      const options = props({
-        mode: 'edit',
-        team: { id: 'old-team', captainUid: 'me' },
-      });
-      const view = render(<Harness {...options} />);
-      await flush();
-      await act(async () => { await api.captain.select('next'); });
-      let submission!: Promise<void>;
-      act(() => { submission = api.submit(); });
-      expect(appConfirm).toHaveBeenCalledTimes(1);
-      if (change === 'switch') {
-        view.rerender(<Harness {...props()} />);
-        await flush();
-        expect(api.busy).toBe(false);
-      } else {
-        view.unmount();
-      }
-      const count = renders;
-      await act(async () => {
-        confirmation.resolve(true);
-        await submission;
-      });
-      expect(renders).toBe(count);
-      expect(submitEditTeam).not.toHaveBeenCalled();
-      expect(submitCreateTeam).not.toHaveBeenCalled();
-      expect(options.onSaved).not.toHaveBeenCalled();
-      expect(toast.show).not.toHaveBeenCalled();
-    },
-  );
   it('新增初始值、文案、運動 key 與單次目錄載入', async () => {
     render(<Harness {...props()} />);
     await flush();
@@ -487,9 +334,8 @@ describe('useTeamForm', () => {
     expect(api.title).toBe('新增俱樂部');
     expect(api.submitLabel).toBe('建立俱樂部');
     expect(api.busyLabel).toBe('建立中...');
-    expect(api.captain.displayText).toBe('俱樂部經理（創立者）：創立者');
-    expect(api.captain.lockedText).toBe('（創立者自動成為俱樂部經理）');
-    expect(api.captain.transferVisible).toBe(false);
+    expect(api.captain.displayText).toBe('俱樂部主席（創立者）：創立者');
+    expect(api.captain.lockedText).toBe('（創立者自動成為俱樂部主席）');
     expect(api.sportOptions).toHaveLength(22);
     expect(api.sportOptions[0]).toEqual({ key: '', label: '未指定' });
     expect(api.sportOptions[1]).toEqual({ key: 'football', label: '⚽ 足球' });
@@ -499,7 +345,6 @@ describe('useTeamForm', () => {
       api.setValue('name', '測試俱樂部');
       api.setValue('type', 'education');
       api.setValue('sportTag', 'football');
-      api.captain.clear();
       api.setValue('captain', { uid: 'other', name: '其他人' });
     });
     expect(api.values.name).toBe('測試俱樂部');
@@ -512,7 +357,7 @@ describe('useTeamForm', () => {
   // T-090 P2-1：修正前 categoryOptions 一律是完整四類，一般用戶建立與自建俱樂部編輯仍可選「教學」。
   it('一般用戶建立與自建俱樂部編輯不提供教學分類；既有權限建立仍提供', async () => {
     const keys = () => api.categoryOptions.map(option => option.key);
-    render(<Harness {...props()} />);
+    render(<Harness {...props({ viewer: ADMIN_CREATOR })} />);
     await flush();
     expect(keys()).toEqual(['none', 'competitive', 'education', 'leisure']);
     cleanup();
@@ -538,9 +383,128 @@ describe('useTeamForm', () => {
     expect(keys()).toEqual(['none', 'competitive', 'leisure']);
   });
 
+  // 12-07 俱樂部統一（F3、站長 D1）：管理員編輯自建俱樂部可選教學；課程設定只給管理員（建立時照舊）。
+  it('管理員編輯自建俱樂部可選教學且顯示課程設定；非管理員編輯不顯示課程設定', async () => {
+    const keys = () => api.categoryOptions.map(option => option.key);
+    render(<Harness {...props({
+      mode: 'edit',
+      viewer: {
+        uid: 'admin', displayName: '管理員', role: 'admin',
+        hasPermission: code => code === 'team.manage_all',
+      },
+      team: { id: 'own-team', captainUid: 'me', createdVia: 'user_capability', type: 'education' },
+    })} />);
+    await flush();
+    expect(keys()).toEqual(['none', 'competitive', 'education', 'leisure']);
+    expect(api.showEduSettings).toBe(true);
+    cleanup();
+
+    render(<Harness {...props({
+      mode: 'edit',
+      team: { id: 'club', captainUid: 'me', type: 'education' },
+    })} />);
+    await flush();
+    expect(keys()).toEqual(['none', 'competitive', 'education', 'leisure']);
+    expect(api.showEduSettings).toBe(false);
+  });
+
+  // Opus 審查 F-3：自建俱樂部已是教學（管理員設的）時，非管理員編輯仍看得到教學選項。
+  it('非管理員編輯已是教學的自建俱樂部：教學選項保留', async () => {
+    render(<Harness {...props({
+      mode: 'edit',
+      team: { id: 'own-team', captainUid: 'me', createdVia: 'user_capability', type: 'education' },
+    })} />);
+    await flush();
+    expect(api.categoryOptions.map(option => option.key)).toEqual(['none', 'competitive', 'education', 'leisure']);
+    expect(api.values.type).toBe('education');
+  });
+
+  // 12-07 俱樂部統一（§3.1391 a）：修正前持有 team.create 但沒有 team.manage_all 走直接寫 teams，可選教學、可指派教練（應失敗）。
+  it('持有 team.create 但沒有 team.manage_all：照一般用戶建立（無教學、不能指派教練與經理）', async () => {
+    render(<Harness {...props()} />);
+    await flush();
+    expect(api.categoryOptions.map(option => option.key)).toEqual(['none', 'competitive', 'leisure']);
+    expect(api.coaches.allowed).toBe(false);
+    expect(api.leaders.allowed).toBe(false);
+    expect(api.values.leaders).toEqual([{ uid: 'me', name: '創立者' }]);
+  });
+
+  // b2c 審查 P3-4：修正前檢查在等選人結果之前，經理、教練兩個搜尋框連點，兩位都會加入（應失敗）。
+  // 同一個搜尋框連點時，選人器本身只採用最後一次（sequence），所以用兩個框。
+  it('非管理員編輯：經理與教練連點兩位新幹部，選人結果回來後只加入第一位並提示', async () => {
+    const team = { id: 'club', captainUid: 'me', leaderUids: ['old-leader'], coachUids: [] };
+    vi.mocked(loadTeamMembers).mockResolvedValue(['me', 'old-leader', 'new-1', 'new-2'].map(uid => ({ uid })) as never);
+    render(<Harness {...props({ mode: 'edit', viewer: { uid: 'me', displayName: '主席', hasPermission: code => code === 'team.assign_coach' }, team })} />);
+    await flush();
+    const first = deferred<Awaited<ReturnType<typeof verifyUserDirectorySelection>>>();
+    const second = deferred<Awaited<ReturnType<typeof verifyUserDirectorySelection>>>();
+    vi.mocked(verifyUserDirectorySelection)
+      .mockImplementationOnce(() => first.promise)
+      .mockImplementationOnce(() => second.promise);
+    vi.mocked(toast.show).mockClear();
+    let adds!: Promise<unknown>;
+    act(() => {
+      adds = Promise.all([api.leaders.add('new-1'), api.coaches.add('new-2')]);
+    });
+    await act(async () => {
+      first.resolve({ ok: true, users: [user('new-1', '甲')], missingUids: [], reason: '' });
+      second.resolve({ ok: true, users: [user('new-2', '乙')], missingUids: [], reason: '' });
+      await adds;
+    });
+    expect(api.values.leaders.map(member => member.uid)).toEqual(['old-leader', 'new-1']);
+    expect(api.values.coaches).toEqual([]);
+    expect(toast.show).toHaveBeenCalledExactlyOnceWith({ message: t('clubs.staffOneAtATime'), tone: 'error' });
+  });
+
+  // Opus 審查 F-1、顧問 §3.1393：非管理員編輯一次只能新增一位經理或教練（第 3 批 Rules isUserCreatedStaffChangeSafe）。
+  it('非管理員編輯：新增第二位幹部被擋並提示；原有幹部與本人不算新增；管理員不限', async () => {
+    const team = { id: 'club', captainUid: 'me', leaderUids: ['old-leader'], coachUids: ['old-coach'] };
+    vi.mocked(loadTeamMembers).mockResolvedValue(
+      ['me', 'old-leader', 'old-coach', 'new-1', 'new-2'].map(uid => ({ uid })) as never,
+    );
+    render(<Harness {...props({ mode: 'edit', viewer: { uid: 'me', displayName: '主席', hasPermission: code => code === 'team.assign_coach' }, team })} />);
+    await flush();
+    expect(api.staffOneAtATime).toBe(true);
+    await act(async () => {
+      await api.leaders.add('new-1');
+    });
+    vi.mocked(toast.show).mockClear();
+    await act(async () => {
+      await api.coaches.add('new-2');
+    });
+    expect(api.values.coaches.map(member => member.uid)).not.toContain('new-2');
+    expect(toast.show).toHaveBeenCalledExactlyOnceWith({ message: t('clubs.staffOneAtATime'), tone: 'error' });
+    // 同一位改放教練、原有幹部移回、本人都不算第二位。
+    // b2c 審查 P3-1：removeStaff 只認 uid:／legacy: 開頭的 key；原本寫 remove('old-leader') 沒有作用（假陽性）。
+    vi.mocked(toast.show).mockClear();
+    await act(async () => {
+      api.leaders.remove('uid:old-leader');
+    });
+    expect(api.values.leaders.map(member => member.uid)).not.toContain('old-leader');
+    await act(async () => {
+      await api.coaches.add('new-1');
+      await api.leaders.add('old-leader');
+      await api.coaches.add('me');
+    });
+    expect(api.values.coaches.map(member => member.uid)).toEqual(['old-coach', 'new-1', 'me']);
+    expect(api.values.leaders.map(member => member.uid)).toEqual(['new-1', 'old-leader']);
+    expect(toast.show).not.toHaveBeenCalledWith({ message: t('clubs.staffOneAtATime'), tone: 'error' });
+    cleanup();
+
+    render(<Harness {...props({ mode: 'edit', viewer: { ...ADMIN_CREATOR, role: 'admin' }, team })} />);
+    await flush();
+    expect(api.staffOneAtATime).toBe(false);
+    await act(async () => {
+      await api.leaders.add('new-1');
+      await api.coaches.add('new-2');
+    });
+    expect(api.values.leaders.map(member => member.uid)).toContain('new-1');
+    expect(api.values.coaches.map(member => member.uid)).toContain('new-2');
+  });
+
   // T-090d C-04：修正前 coaches.allowed 只看 canAssignCoach，一般用戶建立若帶 team.manage.entry 仍為 true（應失敗）。
   it('一般用戶建立不能指派教練（含帶教練權限碼）；既有權限建立仍可', async () => {
-    render(<Harness {...props()} />);
+    render(<Harness {...props({ viewer: ADMIN_CREATOR })} />);
     await flush();
     expect(api.coaches.allowed).toBe(true);
     cleanup();
@@ -567,17 +531,17 @@ describe('useTeamForm', () => {
   it('編輯預填、legacy UID 回退、未連結姓名不以同名配對', async () => {
     vi.mocked(getUserDirectory).mockReturnValue([
       user('same-name', '舊教練'),
-      user('leader', '最新領隊'),
+      user('leader', '最新經理'),
     ]);
     render(<Harness {...props({
       mode: 'edit',
       team: {
         id: 'old-team',
         captainUid: 'me',
-        captainName: '原經理',
+        captainName: '原主席',
         leaderUids: [],
         leaderUid: 'leader',
-        leader: '舊領隊',
+        leader: '舊經理',
         coachNames: ['舊教練'],
         name: '俱樂部',
         nationality: '日本',
@@ -597,7 +561,7 @@ describe('useTeamForm', () => {
       nationality: '日本',
       founded: '2020',
       eduAccepting: false,
-      leaders: [{ uid: 'leader', name: '最新領隊' }],
+      leaders: [{ uid: 'leader', name: '最新經理' }],
       coaches: [],
       unresolvedCoachNames: ['舊教練'],
     });
@@ -605,7 +569,8 @@ describe('useTeamForm', () => {
       { key: expect.stringMatching(/^legacy:\d+$/), uid: null, name: '舊教練' },
     ]);
     expect(api.image.previewUrl).toBe('cover.jpg');
-    expect(api.captain.transferVisible).toBe(true);
+    expect(api.captain.displayText).toBe('目前俱樂部主席：原主席');
+    expect(api.captain.lockedText).toBe('（轉移主席請到俱樂部設定）');
   });
 
   it('目錄失敗保留 UID、姓名與尚未連結姓名', async () => {
@@ -615,15 +580,15 @@ describe('useTeamForm', () => {
       team: {
         id: 'old-team',
         captainUid: 'me',
-        captainName: '舊經理',
+        captainName: '舊主席',
         leaderUids: ['missing-leader'],
-        leaderNames: ['舊領隊'],
+        leaderNames: ['舊經理'],
         coachNames: ['未連結教練'],
       },
     })} />);
     await flush();
-    expect(api.values.captain).toEqual({ uid: 'me', name: '舊經理' });
-    expect(api.values.leaders).toEqual([{ uid: 'missing-leader', name: '舊領隊' }]);
+    expect(api.values.captain).toEqual({ uid: 'me', name: '舊主席' });
+    expect(api.values.leaders).toEqual([{ uid: 'missing-leader', name: '舊經理' }]);
     expect(api.values.unresolvedCoachNames).toEqual(['未連結教練']);
     expect(toast.show).toHaveBeenCalledTimes(1);
   });
@@ -700,8 +665,8 @@ describe('useTeamForm', () => {
     expect(api.values.contactLinksEnabled).toBe(false);
   });
 
-  it('領隊／教練新增需驗證，拒絕與重複 uid 不加入', async () => {
-    render(<Harness {...props()} />);
+  it('經理／教練新增需驗證，拒絕與重複 uid 不加入', async () => {
+    render(<Harness {...props({ viewer: ADMIN_CREATOR })} />);
     await flush();
     await act(async () => {
       await api.leaders.add('leader');
@@ -722,40 +687,23 @@ describe('useTeamForm', () => {
     expect(api.values.coaches).toHaveLength(1);
   });
 
-  it('無教練權限不驗證、不改 state；creator 不等於可轉移經理', async () => {
+  it('無教練權限不驗證、不改 state；已有主席時 creator 不能送出', async () => {
     render(<Harness {...props({
       mode: 'edit',
       viewer: { uid: 'me', displayName: null, hasPermission: () => false },
       team: { id: 'old-team', creatorUid: 'me', captainUid: 'captain' },
     })} />);
     await flush();
-    expect(api.canSubmit).toBe(true);
+    // 12-07 俱樂部統一（§13.7）：captainUid 有值時只認現任主席，creator 不算擁有者。
+    expect(api.canSubmit).toBe(false);
     expect(api.coaches.allowed).toBe(false);
-    expect(api.captain.transferVisible).toBe(false);
-    expect(api.captain.lockedText).toBe('（僅俱樂部經理或管理員可轉移經理職位）');
     await act(async () => {
       await api.coaches.add('coach');
-      await api.captain.select('other');
     });
     expect(api.values.coaches).toEqual([]);
     expect(api.values.captain?.uid).toBe('captain');
     expect(verifyUserDirectorySelection).not.toHaveBeenCalled();
     expect(toast.show).toHaveBeenCalledWith({ message: '權限不足', tone: 'error' });
-  });
-
-  it('經理選取後可清除並恢復原經理；displayText 保持原經理', async () => {
-    render(<Harness {...props({
-      mode: 'edit',
-      team: { id: 'old-team', captainUid: 'me', captainName: '原經理' },
-    })} />);
-    await flush();
-    await act(async () => { await api.captain.select('next'); });
-    expect(api.captain.pendingName).toBe('姓名-next');
-    expect(api.captain.selected?.uid).toBe('next');
-    expect(api.captain.displayText).toBe('目前俱樂部經理：原經理');
-    act(() => api.captain.clear());
-    expect(api.captain.selected).toEqual({ uid: 'me', name: '原經理' });
-    expect(api.captain.pendingName).toBeNull();
   });
 
   it.each(['create', 'edit'] as const)('%s 送出正確 action、參數與成功通知', async mode => {

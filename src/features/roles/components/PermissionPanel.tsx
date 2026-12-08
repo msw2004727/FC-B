@@ -92,7 +92,7 @@ export function PermissionPanel({ data, role, busy, onAction, onInfo }: {
       }}>
       <span id="role-perm-panel-title">
         <span class="role-level-badge" style={{ background: info.color, fontSize: '.7rem', padding: '.1rem .4rem' }}>
-          {role === 'captain' ? '領隊 / 經理' : info.label}
+          {role === 'captain' ? '主席' : info.label}
         </span> {t(isUser ? 'roles.ui.userPermissions' : 'roles.ui.backend')}
       </span>
       <span class="role-perm-arrow" id="role-perm-arrow">{collapsed ? '▼' : '▲'}</span>

@@ -4,12 +4,12 @@ import { useLocation, useRoute } from 'preact-iso';
 import { useGoBack } from '@/core/back-guard';
 import { COURSES_ENABLED } from '@/features/education/flags';
 import { getLastKnownAuthUid } from '@/data/auth';
-import { lt, useT } from '@/i18n/i18n';
+import { getCurrentLocale, lt, useT } from '@/i18n/i18n';
 import { appConfirm } from '@/ui/AppConfirm';
 import { Text } from '@/ui/Text';
 import { toast } from '@/ui/Toast';
 import { useActionRingControl } from '@/ui/action-ring';
-import { useViewer, requestViewerRefresh, type ViewerView } from '@/features/profile/data/viewer';
+import { useViewer, requestViewerRefresh, useSettledViewerRole, type ViewerView } from '@/features/profile/data/viewer';
 import { getEventsRepo } from '@/features/events/data/events-repo';
 import {
   loadEventFormModal,
@@ -25,7 +25,7 @@ import { copyToClipboard } from '@/features/events/data/activity-share';
 import { buildShareUrl } from '@/features/events/data/event-share-builders';
 import { loadTeam, loadTeamMembers, peekCachedTeam } from '../data/teams-repo';
 import { readTeamDetailCache, writeTeamDetailCache } from '../data/team-detail-cache';
-import { leaveTeam, requestTeamJoin } from '../data/membership';
+import { clearJoinGroupId, JoinRequestBlockedError, leaveTeam, requestTeamJoin } from '../data/membership';
 import {
   buildTeamRoster,
   // ASSUMPTION: 未附 import 區塊，此具名 import 為獨立一行且僅供原 canManageRoster 使用。
@@ -39,9 +39,10 @@ import { deleteTeamViaCallable } from '../data/teams-admin-write';
 import { getTransferCandidates, resolveTransferTeamId } from '../data/team-transfer';
 import {
   canCreateClubEvent,
+  canDeleteTeam,
   canEditTeamSettings,
-  canOwnerDeleteUserTeam,
   canShowInviteQr,
+  canTransferCaptain,
   isUserCapabilityTeam,
   resolveClubDetailAccess,
 } from '../club-policy';
@@ -56,6 +57,7 @@ import {
 } from './clubs-session';
 import {
   TeamDetailV2Header,
+  getTeamDetailCategory,
   type V2TabDef,
   type V2TabKey,
 } from '../components/legacy/TeamDetailV2Header';
@@ -74,8 +76,12 @@ import {
 } from '../components/legacy/team-form-loader';
 import { useTeamImageUpload } from '../components/legacy/use-team-image-upload';
 import { PageSpinner } from '@/ui/PageSpinner';
+import { TeamJoinReviewSheet } from '../components/legacy/TeamJoinReviewSheet';
+import { loadSubgroupDict, makeSubgroupT, useSubgroupT } from '../subgroups-i18n';
+import { readJoinReviewDeepLink, useJoinReview } from './use-join-review';
 import '../legacy/team.css';
 import '../legacy/team-detail-v2.css';
+import '../legacy/team-detail-poster.css';
 
 type Resource<T> =
   | { status: 'loading' }
@@ -104,13 +110,16 @@ function fetchTeamEvents(uid: string | null, reuseActiveIfFresh: boolean): Promi
 
 /**
  * C1 頁籤：戰績沒有資料就不出頁籤；頁籤不帶數字徽章。「動態」頁籤站長 12-03 定案新站不出。
- * 課程（K1）：課程開關 COURSES_ENABLED 打開（K3 驗收前關閉）才出，條件照 A（自建俱樂部不開放、教學標籤＋區塊可見）。
+ * 課程（K1）：教學標籤＋課程區塊可見就出頁籤，不分誰建的。課程開關 COURSES_ENABLED 關著時頁籤照樣出，
+ * 內容換成「課程重新設計中」占位（不載入課程程式、不讀資料）；取代原本「開關關著就不出頁籤」（站長 12-07，舊站下線）。
  */
 function getTabsForTeam(team: TeamDoc, totalGames: number): V2TabDef[] {
   const tabs: V2TabDef[] = [{ key: 'overview', label: '總覽' }];
-  // T-090：自建俱樂部不開放教學（課程）與賽事入口。
+  // T-090：自建俱樂部不開放賽事入口（下方戰績條件）。
+  // 課程頁籤取代 T-090「自建俱樂部不出課程頁籤」這一項：站長 12-07「只要分類是教學就出現頁籤，不分誰建的」。
+  // 只放寬頁籤；自建俱樂部其他限制（賽事入口、勝率、設定不出教學分類等）不動。
   const userCapabilityTeam = isUserCapabilityTeam(team);
-  if (COURSES_ENABLED && !userCapabilityTeam && isTeamDetailSectionVisible(team, 'courses')) {
+  if (isTeamDetailSectionVisible(team, 'courses')) {
     tabs.push({ key: 'courses', label: '課程' });
   }
   if (isTeamDetailSectionVisible(team, 'events')) {
@@ -215,7 +224,11 @@ function TeamDetailContent({
   const [teamAttempt, setTeamAttempt] = useState(0);
   const [memberAttempt, setMemberAttempt] = useState(0);
   const [eventAttempt, setEventAttempt] = useState(0);
-  const [pickedTab, setPickedTab] = useState<V2TabKey | null>(null);
+  // 站內信「前往審核」深連結（?tab=members&review=1，plan §10.11）：開頁時讀一次，權限判定後才從網址拿掉。
+  const [reviewLink] = useState(() => readJoinReviewDeepLink());
+  const [pickedTab, setPickedTab] = useState<V2TabKey | null>(
+    reviewLink.review && reviewLink.tab === 'members' ? 'members' : null,
+  );
   const shellRef = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
   // 退出俱樂部送出中（確認後才設）：只讓退出圖示鈕轉圈，其他鈕照舊由 busy 停用
@@ -325,6 +338,17 @@ function TeamDetailContent({
     onSaved: () => reloadTeamSilently(),
   });
   const createEntry = useCreateEventEntry(viewer);
+  // 角色確定且完整 viewer 已到（登入當下的暫時最小權限 role 固定是 user，admin 會對不上）才算讀完。
+  const settledRole = useSettledViewerRole(viewer.uid);
+  const joinReview = useJoinReview({
+    team,
+    viewer,
+    enabled: !!team && !provisional && !!viewer.uid,
+    deepLink: reviewLink.review,
+    roleReady: settledRole !== null && settledRole === viewer.role,
+    onMembershipChanged: () => setMemberAttempt((v) => v + 1),
+  });
+  const reviewT = useSubgroupT(joinReview.canReview);
   const onFormSaved = useEventFormPostSave({
     viewer,
     close: createEntry.closeForm,
@@ -380,9 +404,9 @@ function TeamDetailContent({
   const showMembers = !!team && isTeamDetailSectionVisible(team, 'members');
   const showEvents = !!team && isTeamDetailSectionVisible(team, 'events');
   const showInfo = !!team && isTeamDetailSectionVisible(team, 'info');
-  // T-090h：轉移經理的候選人取自成員名單；成員與資訊都隱藏時，擁有者開設定才讀名單。
+  // T-090h：轉移主席的候選人取自成員名單；成員與資訊都隱藏時，能轉移的人開設定才讀名單。
   const needMembers = showMembers || showInfo
-    || (teamOverlay === 'settings' && canOwnerDeleteUserTeam(viewer, team));
+    || (teamOverlay === 'settings' && canTransferCaptain(viewer, team));
 
   useEffect(() => {
     const sequence = ++memberSequence.current;
@@ -442,6 +466,7 @@ function TeamDetailContent({
   useEffect(() => {
     if (!team?.id || !viewer.uid || !viewer.teamIds.has(team.id)) return;
     clearPendingJoin(team.id, viewer.uid);
+    clearJoinGroupId(viewer.uid, team.id);
   }, [team, viewer.uid, viewer.teamIds]);
 
   // 小組邀請：已登入且俱樂部文件已讀到（非先顯示的快取）才取暫存，沒有就不開彈窗。
@@ -682,10 +707,9 @@ function TeamDetailContent({
 
   const transferCandidates = membersState.status === 'loading'
     ? null
-    : getTransferCandidates(roster, viewer.uid, resolveTransferTeamId(team));
+    : getTransferCandidates(roster, viewer.uid, resolveTransferTeamId(team), team.captainUid);
 
   const memberCount = getTeamMemberCount(team);
-  const courseCount = 0;
   const eventCount = visibleEvents.length;
   const wins = Number(team['wins'] || 0);
   const draws = Number(team['draws'] || 0);
@@ -693,7 +717,11 @@ function TeamDetailContent({
   const totalGames = wins + draws + losses;
   const winRate = totalGames > 0 ? Math.round((wins / totalGames) * 100) : 0;
 
-  const tabs = getTabsForTeam(team, totalGames);
+  const tabs = getTabsForTeam(team, totalGames).map((item) =>
+    item.key === 'members' && joinReview.count > 0 && reviewT
+      ? { ...item, badge: joinReview.count, badgeLabel: reviewT('joinReview.badgeLabel', { count: joinReview.count }) }
+      : item,
+  );
   const tabKeys = new Set(tabs.map((item) => item.key));
   const activeTab = pickedTab && tabs.some((item) => item.key === pickedTab)
     ? pickedTab
@@ -755,6 +783,16 @@ function TeamDetailContent({
       }
     } catch (error) {
       if (!alive.current) return;
+      if (error instanceof JoinRequestBlockedError) {
+        // 伺服器擋下（審核中／被拒冷卻中，club-unify §10）：按需字典到了再提示剩餘小時；字典讀不到退回通用錯誤。
+        const key = error.code === 'JOIN_REQUEST_PENDING' ? 'joinReview.blocked.pending' : 'joinReview.blocked.cooldown';
+        const hours = error.retryAfterHours;
+        void loadSubgroupDict(getCurrentLocale()).then(
+          (dict) => toast.show({ message: makeSubgroupT(dict)(key, { hours }) }),
+          () => toast.show({ message: t('clubs.actionError'), tone: 'error' }),
+        );
+        return;
+      }
       toast.show({ message: t('clubs.actionError'), tone: 'error' });
     } finally {
       joinRing.fail();
@@ -766,14 +804,14 @@ function TeamDetailContent({
   async function handleLeave(): Promise<void> {
     if (actionLock.current || !team || !viewer.uid || provisional) return;
     const uid = viewer.uid;
-    // C1（P-09）：經理、領隊先擋，不必先按確認框才被告知不能退。
+    // C1（P-09）：主席、經理先擋，不必先按確認框才被告知不能退。
     const staff = getTeamStaffIdentity(team);
     if (staff.captainUids.has(uid)) {
-      toast.show({ message: '經理無法退出俱樂部，請先轉移經理職務', tone: 'warning' });
+      toast.show({ message: '主席無法退出俱樂部，請先轉移主席職務', tone: 'warning' });
       return;
     }
     if (staff.leaderUids.has(uid)) {
-      toast.show({ message: '領隊無法退出俱樂部，請先轉移領隊職務', tone: 'warning' });
+      toast.show({ message: '經理無法退出俱樂部，請先轉移經理職務', tone: 'warning' });
       return;
     }
     actionLock.current = true;
@@ -805,9 +843,9 @@ function TeamDetailContent({
     }
   }
 
-  /** T-090d：自建俱樂部擁有者刪除。確認框與文案沿用管理頁；只走 Callable deleteTeam，成功導回列表並重讀 viewer。 */
+  /** T-090d：俱樂部設定的刪除（12-07 統一：所有俱樂部的現任主席與管理員）。確認框與文案沿用管理頁；只走 Callable deleteTeam，成功導回列表並重讀 viewer。 */
   async function handleOwnerDelete(): Promise<void> {
-    if (actionLock.current || !team || provisional || !canOwnerDeleteUserTeam(viewer, team)) return;
+    if (actionLock.current || !team || provisional || !canDeleteTeam(viewer, team)) return;
     actionLock.current = true;
     setBusy(true);
     try {
@@ -836,7 +874,7 @@ function TeamDetailContent({
   }
 
   /**
-   * T-090h：轉移成功（toast 已由區塊顯示）後關閉設定、重讀俱樂部與 viewer（本人已不是經理）。
+   * T-090h：轉移成功（toast 已由區塊顯示）後關閉設定、重讀俱樂部與 viewer（本人已不是主席）。
    * 成員名單不另外 +1 重讀：重讀後 captainUid 改變會讓 membersKey 變動，名單只讀一次（審查 P3-1）。
    */
   async function handleTransferred(): Promise<void> {
@@ -853,6 +891,7 @@ function TeamDetailContent({
             class="td-v2-shell"
             ref={shellRef}
             data-team-id={teamId}
+            data-cat={getTeamDetailCategory(team)}
             style={themeColor ? { '--td-v2-theme': themeColor } : undefined}
           >
             <TeamDetailV2Header
@@ -863,7 +902,6 @@ function TeamDetailContent({
               busy={busy || provisional}
               locked={provisional}
               memberCount={memberCount}
-              courseCount={courseCount}
               eventCount={eventCount}
               totalGames={totalGames}
               winRate={winRate}
@@ -894,14 +932,18 @@ function TeamDetailContent({
 
             <TeamDetailV2Panels
               team={team}
-              courseSlot={!provisional && COURSES_ENABLED && tabKeys.has('courses') && activeTab === 'courses' ? (
-                <LazyCourseTab
-                  team={team}
-                  viewer={viewer}
-                  onLogin={() => {
-                    void login();
-                  }}
-                />
+              courseSlot={!provisional && tabKeys.has('courses') && activeTab === 'courses' ? (
+                COURSES_ENABLED ? (
+                  <LazyCourseTab
+                    team={team}
+                    viewer={viewer}
+                    onLogin={() => {
+                      void login();
+                    }}
+                  />
+                ) : (
+                  <div class="td-v2-empty" data-course-placeholder>{t('clubs.courses.redesigning')}</div>
+                )
               ) : null}
               activeTab={activeTab}
               tabKeys={tabKeys}
@@ -914,6 +956,8 @@ function TeamDetailContent({
               viewer={viewer}
               onTeamChanged={() => reloadTeamSilently()}
               onMemberRemoved={handleMemberRemoved}
+              joinReview={joinReview.canReview ? { count: joinReview.count, onOpen: joinReview.openSheet } : undefined}
+              reviewDenied={joinReview.denied ? { onDone: joinReview.clearDenied } : undefined}
               canCreateEvent={!provisional && canCreateEvent}
               onCreateEvent={handleCreateEvent}
               creatingEvent={createEntry.busy}
@@ -929,6 +973,21 @@ function TeamDetailContent({
                 void login();
               }}
             />
+
+            {joinReview.sheet && reviewT ? (
+              <TeamJoinReviewSheet
+                t={reviewT}
+                status={joinReview.sheet.status}
+                items={joinReview.sheet.items}
+                remaining={joinReview.sheet.remaining}
+                loadingMore={joinReview.sheet.loadingMore}
+                onReview={joinReview.review}
+                onOpenProfile={onOpenProfile}
+                onLoadMore={joinReview.loadMore}
+                onRetry={joinReview.retry}
+                onClose={joinReview.closeSheet}
+              />
+            ) : null}
 
             <div class="td-v2-course-modal" hidden aria-hidden="true">
               <div class="td-v2-modal-backdrop" data-td-v2-action="close-course" />
@@ -974,11 +1033,11 @@ function TeamDetailContent({
                 onClose={() => setTeamOverlay(null)}
                 onSaved={() => reloadTeamSilently()}
                 onEditBasic={handleEditBasic}
-                onDeleteTeam={canOwnerDeleteUserTeam(viewer, team)
+                onDeleteTeam={canDeleteTeam(viewer, team)
                   ? () => { void handleOwnerDelete(); }
                   : undefined}
                 deleting={deleting}
-                transfer={canOwnerDeleteUserTeam(viewer, team)
+                transfer={canTransferCaptain(viewer, team)
                   ? {
                       candidates: transferCandidates,
                       loadFailed: membersState.status === 'error',

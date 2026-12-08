@@ -393,7 +393,7 @@ describe('權限矩陣：誰能做什麼（按鈕顯示與送出守衛共用這�
   const targetAdmin = user({ _docId: 'ad', uid: 'ad', role: 'admin' });
   const targetSuper = user({ _docId: 'su', uid: 'su', role: 'super_admin' });
 
-  it('一般用戶、教練、領隊沒有任何後台權限碼：全部 false', () => {
+  it('一般用戶、教練、主席沒有任何後台權限碼：全部 false', () => {
     for (const role of ['user', 'coach', 'captain']) {
       const a = actor(role, []);
       for (const target of [targetUser, targetCoach, targetAdmin, targetSuper]) {
@@ -406,7 +406,7 @@ describe('權限矩陣：誰能做什麼（按鈕顯示與送出守衛共用這�
     }
   });
 
-  it('即使拿到權限碼（個別授權），教練／領隊／場主與自訂角色也改不了角色（伺服器要求呼叫者至少 admin）', () => {
+  it('即使拿到權限碼（個別授權），教練／主席／場主與自訂角色也改不了角色（伺服器要求呼叫者至少 admin）', () => {
     for (const role of ['coach', 'captain', 'venue_owner', 'custom_x']) {
       const a = actor(role, ALL_USER_PERMS);
       expect(canChangeRoleOf(a, targetUser)).toBe(false);
@@ -515,9 +515,9 @@ describe('權限矩陣：誰能做什麼（按鈕顯示與送出守衛共用這�
     expect(canAssignRole(a, 'super_admin')).toBe(false);
   });
 
-  it('F11：roleLabel 對舊資料角色 team_leader 回「領隊」，自訂標籤優先，完全沒有對照才回原字串', () => {
-    expect(roleLabel('team_leader', [])).toBe('領隊');
-    expect(roleLabel('team_leader', [{ key: 'team_leader', label: '自訂隊長' }])).toBe('自訂隊長');
+  it('F11：roleLabel 對舊資料角色 team_leader 回「經理」，自訂標籤優先，完全沒有對照才回原字串', () => {
+    expect(roleLabel('team_leader', [])).toBe('經理');
+    expect(roleLabel('team_leader', [{ key: 'team_leader', label: '自訂經理' }])).toBe('自訂經理');
     expect(roleLabel('mystery_role', [])).toBe('mystery_role');
     expect(roleLabel('coach', [])).toBe('教練');
   });
@@ -605,7 +605,7 @@ describe('操作日誌措辭（operationLogs：type／typeName／content）', ()
       type: 'role', typeName: '角色變更', content: '小明 手動晉升為「教練」（原：一般用戶）',
     });
     expect(buildRoleChangeOpLog('小明', 'captain', 'user', [])).toEqual({
-      type: 'role', typeName: '角色變更', content: '小明 手動調整為「一般用戶」（原：領隊）',
+      type: 'role', typeName: '角色變更', content: '小明 手動調整為「一般用戶」（原：主席）',
     });
   });
 

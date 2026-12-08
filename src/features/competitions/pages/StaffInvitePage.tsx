@@ -1,5 +1,6 @@
 // 邀請記分員（K11）。主辦或共同主辦選角色與場次 → createInvite → 顯示連結（只顯示這一次）。
-// 連結格式見 data/invite-link.ts（代碼放 # 之後，不放查詢字串）。代碼只留在這一頁的記憶體，不寫進 log、toast 或儲存。
+// 連結格式見 data/invite-link.ts（代碼放 # 之後，不放查詢字串）。代碼不寫進 log 或 toast。
+// 站長 12-08：代碼另記在這支裝置（data/invite-code-store.ts），人員頁「尚未使用的邀請」可再複製；取代原「只留在這一頁的記憶體」。
 
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
@@ -10,6 +11,7 @@ import { toast } from '@/ui/Toast';
 import { isCpAdmin } from '../access';
 import { liveCpActions } from '../actions';
 import { buildInviteUrl } from '../data/invite-link';
+import { rememberInviteCode } from '../data/invite-code-store';
 import type { ScoreRole } from '../data/staff-assign';
 import { resolveHostAccess } from '../data/host-access';
 import { recallCompName, rememberCompName } from '../data/comp-name-hint';
@@ -144,6 +146,7 @@ function StaffInviteView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
       const create = env.actions.createInvite;
       const result = await create({ cid, roles: [role], matchIds });
       const origin = typeof window === 'undefined' ? '' : window.location.origin;
+      rememberInviteCode(cid, result.ivId, result.code, result.expiresAt);
       setCreated({ url: buildInviteUrl(origin, cid, result.ivId, result.code), role, expiresAt: result.expiresAt });
     } catch (err) {
       const info = errorOf(err);

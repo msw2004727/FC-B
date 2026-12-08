@@ -14,10 +14,10 @@ import {
   canAssignCoach,
   canCreateTeam,
   canEditTeamSettings,
-  canTransferCaptain,
+  canManageAnyTeamFields,
   getTeamLeaderUidList,
   isUserCapabilityTeam,
-  isUserCapabilityTeamCreator,
+  usesUserTeamCreate,
 } from '../club-policy';
 import {
   bestEffort,
@@ -27,6 +27,7 @@ import {
   buildCreateTeamPayload,
   buildUpdateTeamPatch,
   diffStaffForNotify,
+  normalizeTeamCategory,
   validateTeamFormValues,
 } from './team-form-model';
 import type {
@@ -35,6 +36,7 @@ import type {
   TeamFormStaffMember,
   TeamFormValues,
   TeamStaffSnapshot,
+  UpdateTeamPatch,
 } from './team-form-model';
 import {
   createTeamDoc,
@@ -43,7 +45,7 @@ import {
   updateTeamBasicDoc,
 } from './teams-create';
 import { loadTeamMembers } from './teams-repo';
-import { userTeamCreateErrorKey } from './user-team-errors';
+import { userTeamCreateErrorMessage } from './user-team-errors';
 import type { TeamDoc } from './types';
 
 export type TeamFormImages = {
@@ -117,13 +119,10 @@ function snapshotValues(values: TeamFormValues): TeamFormValues {
 function cachedStaffName(
   team: TeamDoc,
   uid: string,
-  role: 'captain' | 'leader' | 'coach',
+  role: 'leader' | 'coach',
 ): string {
   const text = (value: unknown): string =>
     typeof value === 'string' ? value.trim() : '';
-  if (role === 'captain') {
-    return text(team.captainName) || text(team.captain) || '?';
-  }
 
   const rawUids: unknown = role === 'leader' ? team.leaderUids : team.coachUids;
   const primaryNames: unknown = role === 'leader' ? team.leaderNames : team.coachNames;
@@ -147,7 +146,6 @@ function cachedStaffName(
 }
 
 type PreviousStaffNames = {
-  captain: Map<string, string>;
   leader: Map<string, string>;
   coach: Map<string, string>;
 };
@@ -157,11 +155,7 @@ function snapshotPreviousNames(
   team: TeamDoc,
   prev: TeamStaffSnapshot,
 ): PreviousStaffNames {
-  const captainUid = prev.captainUid?.trim();
   return {
-    captain: new Map(captainUid
-      ? [[captainUid, cachedStaffName(team, captainUid, 'captain')]]
-      : []),
     leader: new Map((prev.leaderUids ?? []).map(uid =>
       [uid, cachedStaffName(team, uid, 'leader')])),
     coach: new Map((prev.coachUids ?? []).map(uid =>
@@ -193,8 +187,6 @@ async function previousDirectoryNames(
   fields: TeamFormCommonFields,
 ): Promise<Map<string, string>> {
   const uids = stringUids([
-    ...(prev.captainUid && fields.captainUid
-      && prev.captainUid !== fields.captainUid ? [prev.captainUid] : []),
     ...(prev.leaderUids ?? []).filter(uid => !fields.leaderUids.includes(uid)),
     ...(prev.coachUids ?? []).filter(uid => !fields.coachUids.includes(uid)),
   ]);
@@ -240,6 +232,25 @@ function previousStaff(team: TeamDoc): TeamStaffSnapshot {
     captainUid: team.captainUid,
     leaderUids: getTeamLeaderUidList(team),
     coachUids: stringUids(team.coachUids),
+  };
+}
+
+/**
+ * 12-07 俱樂部統一（b2c 審查 P2-1）：Rules isUserCreatedStaffChangeSafe 要求唯一新增的幹部是 coachUids 或 leaderUids 的最後一位。
+ * 已在任一名單尾端就不動；否則優先移到教練名單尾端（不影響 leaderUid＝首位經理），只在經理名單時才移經理名單。
+ * 例：先加新經理 A 再把既有教練升經理 → [..., A, C] 改成 [..., C, A]。
+ */
+function moveAddedStaffToTail(values: TeamFormValues, addedUid: string): TeamFormValues {
+  const uid = addedUid.trim();
+  const isTail = (list: readonly TeamFormStaffMember[]): boolean =>
+    list.length > 0 && list[list.length - 1]!.uid.trim() === uid;
+  if (isTail(values.coaches) || isTail(values.leaders)) return values;
+  const role = values.coaches.some(member => member.uid.trim() === uid) ? 'coaches' : 'leaders';
+  const list = values[role];
+  if (!list.some(member => member.uid.trim() === uid)) return values;
+  return {
+    ...values,
+    [role]: [...list.filter(member => member.uid.trim() !== uid), ...list.filter(member => member.uid.trim() === uid)],
   };
 }
 
@@ -321,32 +332,22 @@ function operations(
   };
 
   if (prev === null) {
-    if (fields.captain) position(`設定「${fields.captain}」為「${name}」俱樂部經理`);
-    fields.leaderNames.forEach(label => position(`新增「${label}」為「${name}」領隊`));
+    if (fields.captain) position(`設定「${fields.captain}」為「${name}」俱樂部主席`);
+    fields.leaderNames.forEach(label => position(`新增「${label}」為「${name}」經理`));
     fields.coachNames.forEach(label => position(`新增「${label}」為「${name}」教練`));
     return result;
   }
 
   const diff = diffStaffForNotify(prev, fields);
-  if (diff.notifyCaptain) {
-    if (prev.captainUid) {
-      const oldUid = prev.captainUid.trim();
-      const oldName = directoryNames.get(oldUid)
-        || previousNames?.captain.get(oldUid)
-        || '?';
-      position(`「${name}」俱樂部經理由「${oldName}」轉移至「${fields.captain}」`);
-    } else {
-      position(`設定「${fields.captain}」為「${name}」俱樂部經理`);
-    }
-  }
+  // 12-07 俱樂部統一（F6）：編輯不能換主席（submitEditTeam 擋下），主席轉移日誌改由 transferUserTeam 寫；取代原本這裡的主席轉移／設定日誌。
   for (const uid of diff.notifyLeaders) {
     const label = values.leaders.find(member => member.uid === uid)?.name || '?';
-    position(`新增「${label}」為「${name}」領隊`);
+    position(`新增「${label}」為「${name}」經理`);
   }
   for (const uid of prev.leaderUids ?? []) {
     if (fields.leaderUids.includes(uid)) continue;
     const label = directoryNames.get(uid) || previousNames?.leader.get(uid) || '?';
-    position(`移除「${label}」的「${name}」領隊職位`);
+    position(`移除「${label}」的「${name}」經理職位`);
   }
   for (const uid of diff.notifyCoaches) {
     const label = values.coaches.find(member => member.uid === uid)?.name || '?';
@@ -390,7 +391,7 @@ async function afterSave(
   }
 
   const notify = (uid: string, key: 'captain' | 'leader' | 'coach'): void => {
-    const label = { captain: '俱樂部經理', leader: '領隊', coach: '教練' }[key];
+    const label = { captain: '俱樂部主席', leader: '經理', coach: '教練' }[key];
     const title = '俱樂部職位指派';
     const body = `您已被設為「${fields.name}」的${label}。`;
     const source = `team_role_assignment:${key}`;
@@ -463,7 +464,7 @@ export function createUserTeamRequestId(): string {
 /**
  * T-090：一般用戶建立俱樂部。先呼叫 Callable 取得 teamId，再上傳圖片並以 updateTeamBasicDoc 寫回；
  * 俱樂部建成之後的任何失敗都只標 imagePending，不回報失敗，避免使用者重複建立。
- * 幹部欄位由伺服器決定（經理＝本人），不送領隊／教練、不呼叫角色升級、不發指派通知。
+ * 幹部欄位由伺服器決定（主席＝本人），不送經理／教練、不呼叫角色升級、不發指派通知。
  */
 async function submitCreateUserTeam(
   viewer: TeamFormViewer,
@@ -472,7 +473,7 @@ async function submitCreateUserTeam(
   requestId: string,
   now?: () => number,
 ): Promise<SubmitTeamResult> {
-  // 只允許本人：表單把領隊固定為本人；其他人（含未連結舊姓名）一律拒絕，不送伺服器。
+  // 只允許本人：表單把經理固定為本人；其他人（含未連結舊姓名）一律拒絕，不送伺服器。
   if (
     values.coaches.length > 0
     || values.leaders.some(member => member.uid !== viewer.uid)
@@ -508,7 +509,7 @@ async function submitCreateUserTeam(
     teamId = created.teamId;
   } catch (error: unknown) {
     // 不露出原始錯誤；原因碼對照使用者文案。
-    return { ok: false, reason: 'write-failed', message: t(userTeamCreateErrorKey(error)) };
+    return { ok: false, reason: 'write-failed', message: userTeamCreateErrorMessage(error, t) };
   }
 
   let imagePending = false;
@@ -552,7 +553,7 @@ export async function submitCreateTeam(
     // TeamFormImages 的欄位皆為字串；複製物件即與原輸入完全隔離。
     const images: TeamFormImages = { ...input.images };
     if (!canCreateTeam(viewer)) return { ok: false, reason: 'forbidden' };
-    if (isUserCapabilityTeamCreator(viewer)) {
+    if (usesUserTeamCreate(viewer)) {
       return await submitCreateUserTeam(
         viewer,
         values,
@@ -603,6 +604,30 @@ export async function submitCreateTeam(
   }
 }
 
+/**
+ * 12-07 俱樂部統一（F6、F3、站長 D1；第 3 批 Rules isScopedTeamUpdateSafe）：編輯表單不寫主席欄位（轉移只走 transferUserTeam）；
+ * 非管理員不寫 eduSettings；teachingEnabled 只在分類有變、且改前或改後有一邊是 education 時送（值＝改後是否教學），
+ * 其餘不送＝保留現值，不會關掉管理員開的教學（顧問 §3.1388；取代原「分類有變就送」）。
+ * 幹部通知與角色重算仍用完整 patch（主席沿用目前值）。
+ */
+export function buildEditWritePatch(
+  patch: UpdateTeamPatch,
+  manageAny: boolean,
+  previousType: string,
+): Partial<UpdateTeamPatch> {
+  const write: Partial<UpdateTeamPatch> = { ...patch };
+  delete write.captainUid;
+  delete write.captain;
+  delete write.captainName;
+  if (!manageAny) {
+    delete write.eduSettings;
+    const touchesEducation = patch.type !== previousType
+      && (patch.type === 'education' || previousType === 'education');
+    if (!touchesEducation) delete write.teachingEnabled;
+  }
+  return write;
+}
+
 export async function submitEditTeam(
   input: SubmitEditTeamInput,
 ): Promise<SubmitTeamResult> {
@@ -637,24 +662,31 @@ export async function submitEditTeam(
     if (!validation.ok) {
       return { ok: false, reason: 'invalid', message: validation.message };
     }
-    if (
-      (values.captain?.uid || null) !== (team.captainUid || null)
-      && !canTransferCaptain(viewer, team)
-    ) {
+    // 12-07 俱樂部統一（F6）：編輯表單不能換主席（只走 transferUserTeam），主席值必須等於現任；
+    // 取代原「canTransferCaptain 者可在表單換主席」。
+    if ((values.captain?.uid.trim() || null) !== (team.captainUid?.trim() || null)) {
       return { ok: false, reason: 'forbidden', message: '權限不足' };
     }
-
     const userCapabilityTeam = isUserCapabilityTeam(team);
-    if (userCapabilityTeam) {
-      // T-090：自建俱樂部新增的領隊／教練必須是現有成員（不可輸入任意 UID）。
+    const manageAny = canManageAnyTeamFields(viewer);
+    let addedStaffUid: string | null = null;
+    if (!manageAny) {
+      // T-090：新增的經理／教練必須是現有成員（不可輸入任意 UID）。
+      // 12-07 俱樂部統一（F9、Q7）：不分自建／官方，管理員不受限；取代「只有自建俱樂部、管理員也受限」。
+      // 12-07 俱樂部統一（b2c 審查 P2-1）：「原有幹部」照 Rules teamStaffUidSet（coachUids ∪ leaderUids ∪ leaderUid，不含主席），
+      // 本人不算新增（Rules 排除 request.auth.uid）；取代原「原有＝經理＋教練＋主席」，主席被掛成幹部時 Rules 也算新增。
       const previous = new Set([
         ...(prev.leaderUids ?? []),
         ...(prev.coachUids ?? []),
-        prev.captainUid?.trim() || '',
-      ].filter(Boolean));
-      const added = [...values.leaders, ...values.coaches]
+        team.leaderUid ?? '',
+      ].map(uid => String(uid ?? '').trim()).filter(Boolean));
+      const added = [...new Set([...values.leaders, ...values.coaches]
         .map(member => member.uid.trim())
-        .filter(uid => uid && !previous.has(uid));
+        .filter(uid => uid && !previous.has(uid) && uid !== viewer.uid))];
+      // 12-07 俱樂部統一（Opus 審查 F-1、顧問 §3.1393；第 3 批 Rules isUserCreatedStaffChangeSafe）：非管理員一次只能新增一位。
+      if (added.length > 1) {
+        return { ok: false, reason: 'forbidden', message: t('clubs.staffOneAtATime') };
+      }
       if (added.length > 0) {
         let members: Awaited<ReturnType<typeof loadTeamMembers>> = null;
         try {
@@ -668,10 +700,13 @@ export async function submitEditTeam(
         if (!memberUids || added.some(uid => !memberUids.has(uid))) {
           return { ok: false, reason: 'forbidden', message: t('clubs.staffMembersOnly') };
         }
+        addedStaffUid = added[0] ?? null;
       }
     }
 
-    const verifiedValues = await verifyStaff(values);
+    const verified = await verifyStaff(values);
+    // 12-07 俱樂部統一（b2c 審查 P2-1）：Rules 要求唯一新增的那位在 coachUids 或 leaderUids 的最後一位，送出前移到尾端。
+    const verifiedValues = verified && addedStaffUid ? moveAddedStaffToTail(verified, addedStaffUid) : verified;
     if (!verifiedValues) {
       return { ok: false, reason: 'verify-failed', message: VERIFY_MESSAGE };
     }
@@ -684,7 +719,8 @@ export async function submitEditTeam(
       contactLinks: validation.contactLinks,
       ...(variants ? { imageVariants: variants } : {}),
     });
-    await updateTeamBasicDoc(team, patch);
+    // 表單初值同 use-team-form initialValues（normalizeTeamCategory(team.type)）。
+    await updateTeamBasicDoc(team, buildEditWritePatch(patch, manageAny, normalizeTeamCategory(team.type)));
 
     let roleSyncOk = false;
     await bestEffort('afterEditTeam', async () => {

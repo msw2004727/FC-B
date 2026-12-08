@@ -32,7 +32,7 @@ td.cr-name-cell {
   border-left: 3px solid var(--cr-g);
 }
 
-/* 底色表示角色（R-UI-021）：只有中性角色換成淡組色底，教練／隊長等保留角色底色（Opus 審 P2-4）。 */
+/* 底色表示角色（R-UI-021）：只有中性角色換成淡組色底，教練／主席等保留角色底色（Opus 審 P2-4）。 */
 .att-roster .cr-lead > .user-capsule.uc-user {
   background-color: color-mix(in srgb, var(--cr-g) 14%, var(--bg-card));
 }

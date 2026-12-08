@@ -6,7 +6,7 @@
  * - 修正前 canCreateTeam 只看 team.create，一般用戶直接回 forbidden，不會呼叫 createUserTeam；
  * - 修正前建立一律先 generateId 上傳圖片再 setDoc 直寫 teams，沒有 requestId、沒有 Callable；
  * - 修正前錯誤訊息是「儲存失敗：<原始錯誤>」，會露出伺服器原因碼；
- * - 修正前自建俱樂部編輯可加入任何 UID 為領隊，並會呼叫 autoPromoteTeamRole。
+ * - 修正前自建俱樂部編輯可加入任何 UID 為經理，並會呼叫 autoPromoteTeamRole。
  * Firebase、Callable、上傳、目錄、成員讀取為 mock；i18n 的 t 回傳 key 本身。
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -182,7 +182,7 @@ describe('T-090 一般用戶建立俱樂部（createUserTeam）', () => {
     expect(mocks.callFn).not.toHaveBeenCalled();
   });
 
-  it('領隊含他人時拒絕（只能本人），不呼叫 Callable', async () => {
+  it('經理含他人時拒絕（只能本人），不呼叫 Callable', async () => {
     const result = await submitCreateTeam({
       viewer: userViewer(),
       values: values({ leaders: [{ uid: 'me', name: '我' }, { uid: 'other', name: '他' }] }),
@@ -251,13 +251,13 @@ describe('T-090 一般用戶建立俱樂部（createUserTeam）', () => {
 
   it('錯誤原因碼轉成使用者文案 key，不露出原始錯誤', async () => {
     mocks.callFn.mockRejectedValueOnce(
-      Object.assign(new Error('USER_TEAM_CREATE_LIMIT'), { code: 'functions/resource-exhausted' }),
+      Object.assign(new Error('USER_TEAM_OWNER_LIMIT'), { code: 'functions/resource-exhausted' }),
     );
     const limited = await submitCreateTeam({
       viewer: userViewer(), values: values(), images: {}, requestId: REQUEST_ID,
     });
     expect(limited).toEqual({
-      ok: false, reason: 'write-failed', message: 'clubs.userCreate.error.ownLimit',
+      ok: false, reason: 'write-failed', message: 'clubs.userCreate.error.ownerLimit',
     });
 
     mocks.callFn.mockRejectedValueOnce(new Error('internal stack at /srv/functions/index.js:123'));
@@ -292,7 +292,23 @@ describe('T-090 一般用戶建立俱樂部（createUserTeam）', () => {
     expect(result).toMatchObject({ ok: true, teamId: SERVER_TEAM_ID });
   });
 
-  it('教練以上持有 team.create 維持既有直寫路徑（不呼叫 createUserTeam）', async () => {
+  // 12-07 俱樂部統一（§3.1390 站長選甲、§3.1391 a）：直寫路徑只留給 canManageAnyTeam；取代原「教練以上持有 team.create 走直寫」。
+  it('持有 team.create 但沒有 team.manage_all 改走 createUserTeam', async () => {
+    mocks.callFn.mockResolvedValueOnce({ ok: true, teamId: SERVER_TEAM_ID, created: true });
+    const coach: TeamFormViewer = {
+      uid: 'me',
+      displayName: '教練',
+      role: 'coach',
+      capabilities: [],
+      hasPermission: code => code === 'team.create',
+    };
+    const result = await submitCreateTeam({ viewer: coach, values: values(), images: {}, requestId: REQUEST_ID });
+    expect(result).toMatchObject({ ok: true, teamId: SERVER_TEAM_ID });
+    expect(callsOf('createUserTeam')).toHaveLength(1);
+    expect(mocks.setDoc.mock.calls.some(([ref]) => (ref as Ref).collection === 'teams')).toBe(false);
+  });
+
+  it('team.manage_all 維持既有直寫路徑（不呼叫 createUserTeam）', async () => {
     mocks.verifyUserDirectorySelection.mockImplementation(async (uids: string[]) => ({
       ok: true,
       users: uids.map(uid => ({ uid, name: uid, displayName: uid, pictureUrl: '', role: 'coach' })),
@@ -305,7 +321,7 @@ describe('T-090 一般用戶建立俱樂部（createUserTeam）', () => {
       displayName: '教練',
       role: 'coach',
       capabilities: [],
-      hasPermission: code => code === 'team.create',
+      hasPermission: code => code === 'team.create' || code === 'team.manage_all',
     };
     const result = await submitCreateTeam({ viewer: coach, values: values(), images: {} });
     expect(result).toMatchObject({ ok: true, teamId: 'tm_1792700000000_abc123' });
@@ -338,7 +354,7 @@ describe('T-090 自建俱樂部編輯', () => {
     }));
   });
 
-  it('新增非成員為領隊被拒，不寫入', async () => {
+  it('新增非成員為經理被拒，不寫入', async () => {
     mocks.loadTeamMembers.mockResolvedValue([{ uid: 'me' }, { uid: 'member1' }]);
     const result = await submitEditTeam({
       viewer: userViewer(),
@@ -362,7 +378,7 @@ describe('T-090 自建俱樂部編輯', () => {
     expect(mocks.updateDoc).not.toHaveBeenCalled();
   });
 
-  it('新增現有成員為領隊可儲存，且不呼叫 autoPromoteTeamRole', async () => {
+  it('新增現有成員為經理可儲存，且不呼叫 autoPromoteTeamRole', async () => {
     mocks.loadTeamMembers.mockResolvedValue([{ uid: 'me' }, { uid: 'member1' }]);
     const result = await submitEditTeam({
       viewer: userViewer(),

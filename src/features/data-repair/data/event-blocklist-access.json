@@ -18,7 +18,7 @@
     "write": false
   },
   {
-    "label": "領隊",
+    "label": "主席",
     "role": "captain",
     "permissions": [],
     "grants": [],
@@ -62,7 +62,7 @@
     "write": true
   },
   {
-    "label": "領隊完整",
+    "label": "主席完整",
     "role": "captain",
     "permissions": [
       "admin.repair.entry",

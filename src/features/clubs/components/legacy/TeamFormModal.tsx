@@ -11,7 +11,7 @@ import { createPortal } from 'preact/compat';
 import { useEffect, useRef } from 'preact/hooks';
 
 import { pushOverlay } from '@/core/overlay-back';
-import { useLegacyT } from '@/i18n/i18n';
+import { useLegacyT, useT } from '@/i18n/i18n';
 import { lockBody } from '@/ui/Modal';
 import { toast } from '@/ui/Toast';
 import { ActionRingButton, useActionRingControl } from '@/ui/action-ring';
@@ -19,6 +19,8 @@ import { ActionRingButton, useActionRingControl } from '@/ui/action-ring';
 import { PlatformGlyph } from './TeamContactGlyph';
 import type { TeamFormApi, TeamFormProps } from './use-team-form';
 import { useTeamForm } from './use-team-form';
+import { FRIENDS_ENABLED } from '@/core/hidden-features';
+import { FriendMark } from '@/ui/FriendMark';
 
 export function TeamFormModal(
   props: TeamFormProps & { open: boolean },
@@ -81,7 +83,7 @@ function UserSuggest(props: {
             props.onPick(user.uid);
           }}
         >
-          <span class="tus-name">{user.name}</span>
+          <span class="tus-name">{FRIENDS_ENABLED && <FriendMark uid={user.uid} />}{user.name}</span>
           <span class="tus-uid">{user.uid}</span>
         </button>
       ))}
@@ -127,6 +129,7 @@ function StaffTags(props: {
 function TeamFormModalBody(props: TeamFormProps & { open: boolean }): JSX.Element {
   const api = useTeamForm(props);
   const lt = useLegacyT();
+  const t = useT();
   const idleRing = useActionRingControl();
   const latest = useRef(props);
   latest.current = props;
@@ -446,8 +449,8 @@ function TeamFormModalBody(props: TeamFormProps & { open: boolean }): JSX.Elemen
             </div>
 
             <div class="ce-row" id="ct-captain-row" style="position:relative">
-              <label for={api.captain.transferVisible ? 'ct-captain-search' : undefined}>
-                俱樂部經理 {requiredMark()}
+              <label>
+                俱樂部主席 {requiredMark()}
               </label>
               <div
                 id="ct-captain-display"
@@ -455,55 +458,6 @@ function TeamFormModalBody(props: TeamFormProps & { open: boolean }): JSX.Elemen
               >
                 <CaptainLine text={api.captain.displayText} />
               </div>
-              {api.captain.transferVisible ? (
-                <div id="ct-captain-transfer">
-                  <div class="ct-captain-transfer-warning">
-                    {lt(
-                      '轉移俱樂部經理前請確認：俱樂部經理只能有一位，不是可複選的領隊欄位。儲存後管理權限會轉給新經理，原經理可能失去此俱樂部管理權限。',
-                      '轉移俱樂部經理前請確認：俱樂部經理只能有一位，不是可複選的領隊欄位。儲存後管理權限會轉給新經理，原經理可能失去此俱樂部管理權限。',
-                    )}
-                  </div>
-                  <div
-                    class="ct-captain-hint"
-                    style="font-size:.75rem;color:var(--text-muted);margin-bottom:.3rem"
-                  >
-                    {lt(
-                      '如需轉移，請搜尋新任俱樂部經理（暱稱或 UID）並點選；未選擇新用戶則維持目前經理。',
-                      '如需轉移，請搜尋新任俱樂部經理（暱稱或 UID）並點選；未選擇新用戶則維持目前經理。',
-                    )}
-                  </div>
-                  <input
-                    type="text"
-                    id="ct-captain-search"
-                    placeholder={lt('搜尋用戶...', '搜尋用戶...')}
-                    autocomplete="off"
-                    value={api.captain.transferPicker.query}
-                    onInput={(event) => {
-                      api.captain.transferPicker.setQuery(event.currentTarget.value);
-                    }}
-                  />
-                  <UserSuggest
-                    id="ct-captain-suggest"
-                    users={api.captain.transferPicker.suggestions}
-                    onPick={(uid) => settle(api.captain.select(uid))}
-                  />
-                  <div id="ct-captain-selected">
-                    {api.captain.pendingName ? (
-                      <span class="team-tag">
-                        {api.captain.pendingName}
-                        <button
-                          type="button"
-                          class="team-tag-x"
-                          aria-label={lt('移除', '移除')}
-                          onClick={() => api.captain.clear()}
-                        >
-                          ✕
-                        </button>
-                      </span>
-                    ) : null}
-                  </div>
-                </div>
-              ) : null}
               <div
                 id="ct-captain-locked"
                 style={api.captain.lockedText
@@ -516,11 +470,11 @@ function TeamFormModalBody(props: TeamFormProps & { open: boolean }): JSX.Elemen
               </div>
             </div>
 
-            {/* C-D1：一般用戶建立時後端寫 leaders:[]、經理＝本人，經理列已顯示本人，不再另列「領隊」。 */}
+            {/* C-D1：一般用戶建立時後端寫 leaders:[]、主席＝本人，主席列已顯示本人，不再另列「經理」。 */}
             {api.leaders.allowed === false ? null : (
             <div class="ce-row" id="ct-leader-row" style="position:relative">
               <label for="ct-leader-search">
-                俱樂部領隊 {requiredMark()}
+                俱樂部經理 {requiredMark()}
               </label>
               <StaffTags
                 id="ct-leaders-tags"
@@ -533,10 +487,8 @@ function TeamFormModalBody(props: TeamFormProps & { open: boolean }): JSX.Elemen
                   class="ct-leader-hint"
                   style="font-size:.75rem;color:var(--text-muted);margin-bottom:.3rem"
                 >
-                  {lt(
-                    '搜尋俱樂部領隊：輸入暱稱後點選加入（可複數）',
-                    '搜尋俱樂部領隊：輸入暱稱後點選加入（可複數）',
-                  )}
+                  {/* 12-07 俱樂部統一（Opus 審查 F-1、顧問 §3.1393）：不再寫「可複數」；非管理員一次只能新增一位。 */}
+                  {api.staffOneAtATime ? t('clubs.form.leaderHintOne') : t('clubs.form.leaderHint')}
                 </div>
                 <input
                   type="text"

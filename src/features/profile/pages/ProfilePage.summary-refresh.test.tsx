@@ -117,6 +117,10 @@ describe('ProfilePage：報名紀錄卡刷新後頁首統計一併更新', () =>
 
     await waitFor(() => expect(document.getElementById('stub-header-done')?.textContent).toBe('14'));
 
+    // 站長 12-08：報名紀錄卡搬進「報名」頁籤，打開報名頁籤才掛載。
+    await act(async () => {
+      fireEvent.click(document.getElementById('profile-quick-btn-reg') as HTMLButtonElement);
+    });
     await act(async () => {
       fireEvent.click(screen.getByText('refresh'));
     });

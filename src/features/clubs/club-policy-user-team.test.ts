@@ -3,15 +3,14 @@
 // 修正前應失敗的理由：
 // - canCreateTeam 修正前只看 team.create，role=user＋user.activity.team_create 會回 false（入口不出現）；
 // - isUserCapabilityTeamCreator／isUserCapabilityTeam 修正前不存在；
-// - canTransferCaptain 修正前對自建俱樂部經理回 true（Rules 不允許，送出必失敗）；
-// - canDeleteTeam 修正前要求教練以上，自建俱樂部的一般用戶擁有者看不到刪除。
+// - canTransferCaptain、canDeleteTeam：12-07 俱樂部統一改成不分自建／官方（見各案註記）。
 import { describe, expect, it } from 'vitest';
 
 import {
   canCreateTeam,
   canDeleteTeam,
-  canOwnerDeleteUserTeam,
   canTransferCaptain,
+  isCurrentTeamOwner,
   isUserCapabilityTeam,
   isUserCapabilityTeamCreator,
 } from './club-policy';
@@ -68,42 +67,45 @@ describe('自建俱樂部政策（T-090）', () => {
     expect(isUserCapabilityTeam(null)).toBe(false);
   });
 
-  it('自建俱樂部不開放經理轉移（含 manage_all）；既有俱樂部不變', () => {
-    expect(canTransferCaptain(viewer('user', []), own)).toBe(false);
-    expect(canTransferCaptain(viewer('admin', [], ['team.manage_all']), own)).toBe(false);
+  // 測試同步更新（12-07 俱樂部統一 F6、Q3）：取代「自建俱樂部不開放主席轉移」，不分來源都可轉（伺服器 transferUserTeam）。
+  it('自建與既有俱樂部都可轉移：主席本人或 manage_all', () => {
+    expect(canTransferCaptain(viewer('user', []), own)).toBe(true);
+    expect(canTransferCaptain(viewer('admin', [], ['team.manage_all'], 'u9'), own)).toBe(true);
     expect(canTransferCaptain(viewer('user', []), legacy)).toBe(true);
+    expect(canTransferCaptain(viewer('user', [], [], 'u9'), own)).toBe(false);
   });
 
   function deleter(uid: string, role: string, roleLevel: number): TeamDeleteViewer {
     return { uid, role, roleLevel, teamIds: new Set<string>(), hasPermission: () => false };
   }
 
-  it('自建俱樂部的一般用戶擁有者可刪；非擁有者不可；既有俱樂部仍要教練以上', () => {
+  // 測試同步更新（12-07 俱樂部統一 F4）：既有俱樂部的一般用戶主席也可刪（伺服器 deleteTeam 擁有者免教練以上）。
+  it('一般用戶主席可刪，不分自建／既有；非擁有者不可', () => {
     expect(canDeleteTeam(deleter('u1', 'user', 0), own)).toBe(true);
     expect(canDeleteTeam(deleter('u9', 'user', 0), own)).toBe(false);
-    expect(canDeleteTeam(deleter('u1', 'user', 0), legacy)).toBe(false);
+    expect(canDeleteTeam(deleter('u1', 'user', 0), legacy)).toBe(true);
   });
 });
 
-// T-090d：修正前 canOwnerDeleteUserTeam 不存在（詳情頁沒有擁有者刪除鈕）。
-describe('canOwnerDeleteUserTeam（T-090d）', () => {
-  const base: TeamDoc = { id: 'tm_1', _docId: 'tm_1', createdVia: 'user_capability' };
-
-  it('三個擁有者欄位任一嚴格相符才回 true', () => {
-    expect(canOwnerDeleteUserTeam({ uid: 'u1' }, { ...base, captainUid: 'u1' })).toBe(true);
-    expect(canOwnerDeleteUserTeam({ uid: 'u1' }, { ...base, creatorUid: 'u1' })).toBe(true);
-    expect(canOwnerDeleteUserTeam({ uid: 'u1' }, { ...base, ownerUid: 'u1' })).toBe(true);
-    expect(canOwnerDeleteUserTeam({ uid: 'u1' }, { ...base, captainUid: 'u2' })).toBe(false);
+// 12-07 俱樂部統一 §13.7：取代 canOwnerDeleteUserTeam（三欄任一、只限自建）；擁有者只認現任主席，對齊 Functions isCurrentTeamOwner。
+describe('isCurrentTeamOwner（§13.7）', () => {
+  it('主席非空白時只認主席，嚴格相等', () => {
+    expect(isCurrentTeamOwner({ captainUid: 'u1', creatorUid: 'u2', ownerUid: 'u3' }, 'u1')).toBe(true);
+    expect(isCurrentTeamOwner({ captainUid: 'u1', creatorUid: 'u2', ownerUid: 'u3' }, 'u2')).toBe(false);
+    expect(isCurrentTeamOwner({ captainUid: 'u1', creatorUid: 'u2', ownerUid: 'u3' }, 'u3')).toBe(false);
+    expect(isCurrentTeamOwner({ captainUid: ' u1 ' }, 'u1')).toBe(false);
   });
 
-  it('不 trim、legacy、未登入一律 false', () => {
-    expect(canOwnerDeleteUserTeam({ uid: 'u1' }, { ...base, captainUid: ' u1 ' })).toBe(false);
-    expect(canOwnerDeleteUserTeam({ uid: ' u1' }, { ...base, captainUid: 'u1' })).toBe(false);
-    expect(canOwnerDeleteUserTeam({ uid: 'u1' }, { ...base, createdVia: ' user_capability ', captainUid: 'u1' })).toBe(false);
-    expect(canOwnerDeleteUserTeam({ uid: 'u1' }, { id: 'tm_1', captainUid: 'u1' })).toBe(false);
-    expect(canOwnerDeleteUserTeam({ uid: null }, { ...base, captainUid: 'u1' })).toBe(false);
-    expect(canOwnerDeleteUserTeam({ uid: '' }, { ...base, captainUid: '' })).toBe(false);
-    expect(canOwnerDeleteUserTeam(null, { ...base, captainUid: 'u1' })).toBe(false);
-    expect(canOwnerDeleteUserTeam({ uid: 'u1' }, null)).toBe(false);
+  it('主席空白、缺或非字串時才認建立者／擁有者', () => {
+    expect(isCurrentTeamOwner({ captainUid: '  ', creatorUid: 'u2' }, 'u2')).toBe(true);
+    expect(isCurrentTeamOwner({ ownerUid: 'u3' }, 'u3')).toBe(true);
+    expect(isCurrentTeamOwner({ captainUid: 42 as unknown as string, creatorUid: 'u2' }, 'u2')).toBe(true);
+    expect(isCurrentTeamOwner({ creatorUid: ' u2' }, 'u2')).toBe(false);
+  });
+
+  it('未登入或沒有俱樂部一律 false', () => {
+    expect(isCurrentTeamOwner({ captainUid: 'u1' }, null)).toBe(false);
+    expect(isCurrentTeamOwner({ captainUid: '' }, '')).toBe(false);
+    expect(isCurrentTeamOwner(null, 'u1')).toBe(false);
   });
 });

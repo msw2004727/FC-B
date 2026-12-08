@@ -106,18 +106,23 @@ export function clubLabelOf(name: string): string {
   return trimmed.endsWith('俱樂部') ? trimmed : `${trimmed}俱樂部`;
 }
 
-/** 以 uid 在 team 的身分：領隊（captain/creator/owner/leader/leaderUids）優先，其次教練。 */
+/**
+ * 以 uid 在 team 的身分：主席優先，其次經理（leaderUids／舊 leaderUid），再其次教練。
+ * 主席只認現任 captainUid；captainUid 為空時才退回 creatorUid／ownerUid（與 functions/team-transfer.js 顧問 §3.1371 同口徑，
+ * 轉移過主席的隊建立者／擁有者仍是舊人，不能標成第二位主席）。
+ * 職稱改名 A 段：取代原本五欄一律標同一個職稱（會把主席標成經理）。
+ */
 export function inviterRoleLabel(team: TeamDoc, uid: string): string {
   if (!uid) return '';
-  const leaderSet = new Set<string>();
-  for (const key of ['captainUid', 'creatorUid', 'ownerUid', 'leaderUid'] as const) {
-    const v = team[key];
-    if (typeof v === 'string' && v) leaderSet.add(v);
+  if (String(team.captainUid ?? '').trim()) {
+    if (team.captainUid === uid) return '主席';
+  } else if (team.creatorUid === uid || team.ownerUid === uid) {
+    return '主席';
   }
+  if (team.leaderUid === uid) return '經理';
   if (Array.isArray(team.leaderUids)) {
-    for (const v of team.leaderUids as unknown[]) if (typeof v === 'string') leaderSet.add(v);
+    for (const v of team.leaderUids as unknown[]) if (v === uid) return '經理';
   }
-  if (leaderSet.has(uid)) return '領隊';
   if (Array.isArray(team.coachUids)) {
     for (const v of team.coachUids as unknown[]) if (v === uid) return '教練';
   }

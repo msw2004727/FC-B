@@ -270,7 +270,7 @@ describe('getTeamPrimaryAction（照 A 三態）', () => {
     expect(getTeamPrimaryAction(team, viewer, { status: 'pending' })).toBe('leave');
   });
 
-  it('隊長仍是 leave（管理入口另外判斷，不取代退出）', () => {
+  it('主席仍是 leave（管理入口另外判斷，不取代退出）', () => {
     const viewer = makeViewer({ uid: 'cap', teamIds: new Set(['t1']) });
     expect(getTeamPrimaryAction(team, viewer, null)).toBe('leave');
   });

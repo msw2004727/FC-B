@@ -38,18 +38,47 @@ export interface TeamReservationSnapshot {
   loading?: boolean;
   /** 收到 course-managed 結果後，本頁生命週期須保持 true。 */
   courseRejected?: boolean;
+  /** 活動主辦／委託人／可營運者，由頁面傳入。 */
+  canManageEvent?: boolean;
 }
 
 const FAILED = '團隊名額調整失敗，請稍後重試';
 const BELOW_USED = '團隊名額不能低於已使用人數';
 const OVER_CAPACITY = '團隊名額超過目前活動可用名額';
 const PENDING = '團隊名額處理中，請稍候';
+/** 可釋出他隊名額的人：與後端 adjustTeamReservation 一致，只認管理員、活動主辦、委託人（顧問 §3.1302 條件 2）。 */
+export function canReleaseOtherTeamReservation(
+  event: EventDoc | null | undefined,
+  viewer: { uid: string | null; role?: string },
+): boolean {
+  if (!event || !viewer.uid) return false;
+  // 照後端 isEventOwnerForUid／isEventDelegateForUid 逐欄比對；不 import visibility（多個頁面測試 mock 該模組）。
+  const uid = viewer.uid.trim();
+  const owners = [event.creatorUid, event.ownerUid, event.captainUid].map(value => String(value || '').trim());
+  const delegates = Array.isArray(event.delegateUids) ? event.delegateUids.map(value => String(value || '').trim()) : [];
+  return viewer.role === 'admin' || viewer.role === 'super_admin' || owners.includes(uid) || delegates.includes(uid);
+}
+
+export const HOST_RELEASE_ONLY_MSG = '只能減少其他俱樂部的團隊名額';
 
 /** 與 A／既有 Functions 相同；單有 legacy 課程 ID 不視為課程管理。 */
 export function isTeamReservationCourseManaged(event: TeamReservationEvent | null): boolean {
   return event?.courseLinked === true
     && typeof event.courseLinkSource === 'string'
     && event.courseLinkSource.trim().slice(0, 80) === 'eduCourseLesson';
+}
+
+export function getHostReleasableTeams(
+  snapshot: TeamReservationSnapshot,
+  now = Date.now(),
+): NormalizedTeamReservationSummary[] {
+  const { event, viewer } = snapshot;
+  if (!event?.id || !viewer?.uid || snapshot.loading || snapshot.courseRejected
+    || isTeamReservationCourseManaged(event) || snapshot.canManageEvent !== true
+    || event.status === 'ended' || event.status === 'cancelled') return [];
+  const start = eventStartMs(event);
+  if (start > 0 && start <= now) return [];
+  return normalizeTeamReservationSummaries(event).filter(summary => summary.remainingSlots > 0);
 }
 
 /** 資料層狀態，T-074b 據此決定入口；Q-4 回 null，不附課程提示。 */
@@ -146,7 +175,7 @@ function errorCode(error: unknown): string {
   for (const value of [details?.code, e?.message, e?.code, error]) {
     if (typeof value !== 'string') continue;
     const code = value.trim().replace(/^functions\//i, '').toUpperCase().replace(/-/g, '_');
-    if (['RESERVED_BELOW_USED', 'RESERVED_OVER_CAPACITY', 'COURSE_LINKED_EVENT_MANAGED_BY_COURSE'].includes(code)) return code;
+    if (['RESERVED_BELOW_USED', 'RESERVED_OVER_CAPACITY', 'COURSE_LINKED_EVENT_MANAGED_BY_COURSE', 'HOST_RELEASE_ONLY'].includes(code)) return code;
   }
   return '';
 }
@@ -154,7 +183,10 @@ function errorCode(error: unknown): string {
 /** 僅兩個簡報指定業務錯誤提供細節；其餘固定中文，不回傳原始錯誤。 */
 export function teamReservationErrorMessage(error: unknown): string {
   const code = errorCode(error);
-  return code === 'RESERVED_BELOW_USED' ? BELOW_USED : code === 'RESERVED_OVER_CAPACITY' ? OVER_CAPACITY : FAILED;
+  return code === 'RESERVED_BELOW_USED' ? BELOW_USED
+    : code === 'RESERVED_OVER_CAPACITY' ? OVER_CAPACITY
+      : code === 'HOST_RELEASE_ONLY' ? HOST_RELEASE_ONLY_MSG
+        : FAILED;
 }
 
 export interface TeamReservationEventPatch {
@@ -304,6 +336,64 @@ export function createTeamReservationController(
       } finally {
         if (key) pending.delete(key);
         // key 有值＝已送出 adjustTeamReservation；寫入呼叫一結束就失效（成功、失敗、逾時都算）：伺服器可能已寫入。
+        if (key) invalidateViewerRegistrations();
+      }
+    },
+    async release(teamId: string): Promise<TeamReservationResult> {
+      let key: string | undefined;
+      let isCurrent = () => true;
+      let targetEventId = '';
+      try {
+        const snapshot = getSnapshot();
+        const event = snapshot?.event;
+        const uid = snapshot?.viewer?.uid;
+        if (!snapshot || !event?.id || !uid) return { status: 'error', message: FAILED };
+        targetEventId = event.id;
+        const generation = snapshot.generation;
+        isCurrent = () => {
+          const latest = getSnapshot();
+          return latest?.generation === generation && latest.event?.id === targetEventId && latest.viewer?.uid === uid;
+        };
+        if (snapshot.courseRejected || courseRejected.has(event.id) || isTeamReservationCourseManaged(event)) {
+          return { status: 'course-managed', message: '' };
+        }
+        const summary = getHostReleasableTeams(snapshot, now()).find(item => item.teamId === teamId);
+        if (!summary) return { status: 'error', message: FAILED };
+        const busyKey = JSON.stringify([event.id, teamId]);
+        if (pending.has(busyKey)) return { status: 'busy', message: PENDING };
+        const reservedSlots = summary.usedSlots;
+        const payload: AdjustTeamReservationRequest = {
+          eventId: event.id, teamId, reservedSlots,
+          // 後端只保留前 100 字：時間與亂數須先於可能很長的身分／活動／俱樂部 ID。
+          requestId: ('team_rel_' + now() + '_' + (options.randomSuffix?.() ?? Math.random().toString(36).slice(2, 5))
+            + '_' + uid + '_' + event.id + '_' + teamId).slice(0, 100),
+        };
+        key = busyKey;
+        pending.add(key);
+        const release = beginSubmitting('event-save');
+        let response: Awaited<ReturnType<typeof callFn<'adjustTeamReservation'>>>;
+        try {
+          response = await callFn('adjustTeamReservation', payload);
+        } finally {
+          release();
+        }
+        if (!isCurrent()) return { status: 'ignored', message: '' };
+        if (response?.deduplicated === true) return { status: 'success', deduplicated: true, message: PENDING };
+        const patch = response?.success === true ? eventPatch(response.event) : null;
+        if (!patch) return { status: 'error', message: FAILED };
+        return {
+          status: 'success', deduplicated: false, eventPatch: patch, promoted: validatedPromotions(response.promoted),
+          message: `已釋出 ${summary.remainingSlots} 個團隊名額`,
+        };
+      } catch (error) {
+        if (!isCurrent()) return { status: 'ignored', message: '' };
+        if (errorCode(error) === 'COURSE_LINKED_EVENT_MANAGED_BY_COURSE') {
+          courseRejected.add(targetEventId);
+          return { status: 'course-managed', message: '' };
+        }
+        return { status: 'error', message: teamReservationErrorMessage(error) };
+      } finally {
+        if (key) pending.delete(key);
         if (key) invalidateViewerRegistrations();
       }
     },

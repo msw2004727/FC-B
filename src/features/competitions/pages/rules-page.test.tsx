@@ -26,6 +26,7 @@ function dv(partial: Partial<DivisionDoc> & Pick<DivisionDoc, 'dvId' | 'name'>):
     minAge: null,
     maxAge: null,
     requireRealName: false,
+    allowDupJersey: false,
     feePerTeam: 0,
     entryCount: 0,
     approvedCount: 0,
@@ -96,6 +97,20 @@ afterEach(() => {
 });
 
 describe('賽事規則頁（唯讀）', () => {
+  it('休息／活動時段（站長 12-08）：一段或每段起訖相同寫起訖、其餘寫段數，格名改「休息時段」', async () => {
+    const seg = (start: string, end: string, label: string, date = '2026-12-13') => ({ date, start, end, label });
+    const r = repo({ divisions: { cup: [
+      { ...PLAIN, schedBreaks: [seg('10:45', '11:05', '四隊大合照'), seg('10:45', '11:05', '四隊大合照', '2026-12-14')] },
+      { ...CUSTOM, schedBreak: null, schedBreaks: [seg('10:45', '11:05', '四隊大合照'), seg('13:30', '14:00', '頒獎')] },
+    ] } });
+    const view = draw({ actor: memberActor, repo: r, actions: idleActions(), route: { cid: 'cup' }, now: NOW }, <CompetitionRulesPage />);
+    expect(await screen.findByText('公開組')).toBeTruthy();
+    const cards = [...view.container.querySelectorAll('.cps-card')];
+    expect(rulesIn(cards[1] as Element)).toMatchObject({ 休息時段: '10:45–11:05' });
+    expect(rulesIn(cards[2] as Element)).toMatchObject({ 休息時段: '2 段' });
+    expect(rulesIn(cards[2] as Element)).not.toHaveProperty('中午休息');
+  });
+
   it('預設組與自訂組逐列顯示；讀取＝賽事、組別、自己的職員文件', async () => {
     const r = repo();
     const view = draw({ actor: memberActor, repo: r, actions: idleActions(), route: { cid: 'cup' }, now: NOW }, <CompetitionRulesPage />);
@@ -109,6 +124,7 @@ describe('賽事規則頁（唯讀）', () => {
       年齡限制: '不限',
       球員真名: '不必填',
       中午休息: '未安排',
+      背號重複: '不允許',
       積分: '勝3和1負0',
       同分排序: '先比積分，高者在前積分相同，比直接對戰積分再比直接對戰淨勝再比全組淨勝再比進球同分且條件用盡時由主辦裁定',
       棄權: '2:0',
@@ -116,8 +132,8 @@ describe('賽事規則頁（唯讀）', () => {
     // 沒設定的是非項：淡字＋斜線圈；同分排序一步一個編號圓點
     const plain = cards[1] as Element;
     expect(plain.querySelector('[data-cp-rule="realName"] .cpr-off svg')).toBeTruthy();
-    // 數量與是非五格；積分、棄權是記分板
-    expect(plain.querySelectorAll('.cpr-tile')).toHaveLength(5);
+    // 數量與是非六格（站長 12-07 加背號重複，不論允許與否都顯示）；積分、棄權是記分板
+    expect(plain.querySelectorAll('.cpr-tile')).toHaveLength(6);
     expect(plain.querySelector('[data-cp-rule="points"] .d2-sb')).toBeTruthy();
     expect(plain.querySelector('[data-cp-rule="walkover"] .d2-sb')).toBeTruthy();
     expect(cards[0]?.querySelectorAll('.cpr-it')).toHaveLength(2);

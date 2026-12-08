@@ -1,8 +1,8 @@
 /**
- * T-090h：自建俱樂部轉移經理（Callable `transferUserTeam`，FC functions/team-transfer.js）。
+ * T-090h：自建俱樂部轉移主席（Callable `transferUserTeam`，FC functions/team-transfer.js）。
  *
- * - 只給自建俱樂部擁有者使用；入口顯示判斷沿用 club-policy `canOwnerDeleteUserTeam`，最終授權在伺服器。
- * - 候選人取自詳情頁成員名單（buildTeamRoster 的成員列），排除本人、沒有使用者資料的幹部佔位列，
+ * - 12-07 俱樂部統一：所有俱樂部的現任主席與管理員（代轉）都可用；入口顯示判斷是 club-policy `canTransferCaptain`，最終授權在伺服器。
+ * - 候選人取自詳情頁成員名單（buildTeamRoster 的成員列），排除本人、現任主席、沒有使用者資料的幹部佔位列，
  *   以及 users.teamIds 不含本俱樂部的人（伺服器同一判斷，不符回 NEW_OWNER_NOT_MEMBER）。
  * - requestId 由呼叫端在開確認視窗時產生，同一目標重送沿用；伺服器以 _regDedupe 去重。
  */
@@ -23,7 +23,7 @@ export interface TransferCandidate {
 }
 
 /**
- * 成員名單 → 可選的新經理（排除本人；幹部佔位列沒有使用者資料，伺服器會回 NEW_OWNER_NOT_FOUND，不列）。
+ * 成員名單 → 可選的新主席（排除本人與現任主席，伺服器兩者都回 TRANSFER_TO_SELF；幹部佔位列沒有使用者資料，伺服器會回 NEW_OWNER_NOT_FOUND，不列）。
  * 審查 P3-2：只收 user.teamIds 含該俱樂部文件 ID 的人，與伺服器會籍判斷一致（只有舊式 teamId 欄位的人送出必被拒）；
  * 用已載入的名單資料，不增加讀取。
  */
@@ -31,14 +31,16 @@ export function getTransferCandidates(
   roster: readonly TeamRosterRow[],
   viewerUid: string | null | undefined,
   teamDocId: string,
+  captainUid?: string | null,
 ): TransferCandidate[] {
   const self = typeof viewerUid === 'string' ? viewerUid : '';
+  const captain = typeof captainUid === 'string' ? captainUid : '';
   const seen = new Set<string>();
   const out: TransferCandidate[] = [];
   if (!teamDocId) return out;
   for (const row of roster) {
     const uid = String(row.uid ?? '');
-    if (!uid || uid === self || !row.isMember || !row.user || seen.has(uid)) continue;
+    if (!uid || uid === self || uid === captain || !row.isMember || !row.user || seen.has(uid)) continue;
     const teamIds = row.user.teamIds;
     if (!Array.isArray(teamIds) || !teamIds.includes(teamDocId)) continue;
     seen.add(uid);
@@ -64,9 +66,9 @@ export interface TransferUserTeamInput {
   teamId: string;
   newOwnerUid: string;
   requestId: string;
-  /** 舊經理（呼叫者）UID；成功後從列表快取的領隊／教練名單移除。 */
+  /** 舊主席 UID（本人轉移＝呼叫者；管理員代轉＝原 captainUid）；成功後從列表快取的經理／教練名單移除。 */
   callerUid?: string | null;
-  /** 成功後就地更新列表快取的經理名字；空字串不改名字。 */
+  /** 成功後就地更新列表快取的主席名字；空字串不改名字。 */
   newOwnerName?: string;
 }
 
@@ -76,7 +78,7 @@ type StaffFields = Pick<
 >;
 
 /**
- * 後端 functions/team-transfer.js#buildStaffRemoval 的前端版（審查 P3-1）：依 uid 移除領隊／教練，
+ * 後端 functions/team-transfer.js#buildStaffRemoval 的前端版（審查 P3-1）：依 uid 移除經理／教練，
  * 名字陣列依索引與 uid 陣列對位移除；只回有變動的欄位。用於成功後就地更新列表快取。
  */
 export function buildStaffRemoval(team: StaffFields, uid: string): Partial<StaffFields> {
@@ -97,7 +99,7 @@ export function buildStaffRemoval(team: StaffFields, uid: string): Partial<Staff
     updates.leaderNames = Array.isArray(team.leaderNames)
       ? removePaired(team.leaderNames, leaderUids) : nextLeaderNames;
     if (team.leaderUid === uid || !nextLeaderUids.includes(String(team.leaderUid ?? ''))) {
-      // 後端寫 null；快取型別不收 null，以 undefined 表示無領隊。
+      // 後端寫 null；快取型別不收 null，以 undefined 表示無經理。
       updates.leaderUid = nextLeaderUids[0];
     }
     if (!team.leader || !nextLeaderNames.includes(team.leader)) updates.leader = nextLeaderNames[0] ?? '';
@@ -112,7 +114,7 @@ export function buildStaffRemoval(team: StaffFields, uid: string): Partial<Staff
   return updates;
 }
 
-/** 與後端 teamUpdate 同形：先移除舊經理、再從結果移除新經理，三個擁有者欄位與經理名字改為新經理。 */
+/** 與後端 teamUpdate 同形：先移除舊主席、再從結果移除新主席，三個擁有者欄位與主席名字改為新主席。 */
 export function buildTransferCachePatch(
   cached: TeamDoc,
   callerUid: string,
@@ -162,7 +164,8 @@ const TEAM_TRANSFER_KEYS: Readonly<Record<string, string>> = {
   NEW_OWNER_NOT_FOUND: 'clubs.transfer.error.newOwnerNotFound',
   NEW_OWNER_IDENTITY_MISMATCH: 'clubs.transfer.error.newOwnerInvalid',
   NEW_OWNER_NOT_MEMBER: 'clubs.transfer.error.notMember',
-  NEW_OWNER_TEAM_LIMIT: 'clubs.transfer.error.newOwnerLimit',
+  // 12-07 俱樂部統一（§3.1391）：接收者已是其他俱樂部的主席；取代舊碼 NEW_OWNER_TEAM_LIMIT（上限 3 個，伺服器已刪）。
+  NEW_OWNER_ALREADY_OWNS_TEAM: 'clubs.transfer.error.newOwnerOwnsTeam',
   TRANSFER_USER_TEAM_RETRY: 'clubs.transfer.error.retry',
   TRANSFER_USER_TEAM_FAILED: 'clubs.transfer.error.failed',
 };

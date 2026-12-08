@@ -370,7 +370,7 @@ describe('名單、分頁與篩選', () => {
     mockFetchRoles.mockResolvedValue([{ key: 'vip', label: 'VIP 會員', afterRole: 'captain' }]);
     await renderReady([makeUser('a', { role: 'legacy_role' })]);
     const labels = Array.from((document.getElementById('admin-user-role-filter') as HTMLSelectElement).options).map((o) => o.textContent);
-    expect(labels).toEqual(['全部身份', '一般用戶', '教練', '領隊', 'VIP 會員', '場主', '管理員', '總管', 'legacy_role']);
+    expect(labels).toEqual(['全部身份', '一般用戶', '教練', '主席', 'VIP 會員', '場主', '管理員', '總管', 'legacy_role']);
   });
 
   it('旗標開：載入失敗顯示錯誤與重試，重試成功後顯示名單', async () => {
@@ -640,14 +640,14 @@ describe('編輯用戶彈窗', () => {
     expect((document.getElementById('ue-email') as HTMLInputElement).value).toBe('a@b.co');
     expect((document.getElementById('ue-birthday') as HTMLInputElement).value).toBe('1990-05-01');
     const roles = Array.from((document.getElementById('ue-role') as HTMLSelectElement).options).map((o) => o.textContent);
-    expect(roles).toEqual(['一般用戶', '教練', '領隊', '場主']);
+    expect(roles).toEqual(['一般用戶', '教練', '主席', '場主']);
   });
 
   it('super_admin 的角色下拉包含管理員與總管', async () => {
     await renderReady([makeUser('uid-target', { name: 'Ann' })], viewerOf('super_admin', 'all'));
     fireEvent.click(within(cardOf('Ann')).getByText('編輯'));
     const roles = Array.from((document.getElementById('ue-role') as HTMLSelectElement).options).map((o) => o.textContent);
-    expect(roles).toEqual(['一般用戶', '教練', '領隊', '場主', '管理員', '總管']);
+    expect(roles).toEqual(['一般用戶', '教練', '主席', '場主', '管理員', '總管']);
   });
 
   it('目前值不在選項內（舊資料地區）時保留「目前值：xxx」', async () => {
@@ -1156,7 +1156,7 @@ describe('退修 1：目標文件不一致、序號保護、可指派角色、�
     await renderReady([makeUser('a', { name: 'Ann' })]);
     fireEvent.click(within(cardOf('Ann')).getByText('編輯'));
     const labels = Array.from((document.getElementById('ue-role') as HTMLSelectElement).options).map((o) => o.textContent);
-    expect(labels).toEqual(['一般用戶', '教練', '領隊', 'VIP 會員', '場主']);
+    expect(labels).toEqual(['一般用戶', '教練', '主席', 'VIP 會員', '場主']);
   });
 
   it('F4：super_admin 的角色下拉含全部自訂角色', async () => {
@@ -1167,7 +1167,7 @@ describe('退修 1：目標文件不一致、序號保護、可指派角色、�
     await renderReady([makeUser('a', { name: 'Ann' })], viewerOf('super_admin', 'all'));
     fireEvent.click(within(cardOf('Ann')).getByText('編輯'));
     const labels = Array.from((document.getElementById('ue-role') as HTMLSelectElement).options).map((o) => o.textContent);
-    expect(labels).toEqual(['一般用戶', '教練', '領隊', 'VIP 會員', '場主', '管理員', '頂級管理', '總管']);
+    expect(labels).toEqual(['一般用戶', '教練', '主席', 'VIP 會員', '場主', '管理員', '頂級管理', '總管']);
   });
 
   it('F4：即使有人用開發者工具把下拉改成排在 admin 之後的自訂角色，送出時仍被擋（不呼叫 Callable）', async () => {
@@ -1198,12 +1198,12 @@ describe('退修 1：目標文件不一致、序號保護、可指派角色、�
     expect(mockCallFn.mock.calls[0]?.[1]).toEqual({ targetUid: 'uid-target', roleChange: { role: 'vip', manualRole: 'vip' } });
   });
 
-  it('F11：舊資料角色 team_leader 顯示「領隊」，完全沒有對照的角色才顯示原字串', async () => {
+  it('F11：舊資料角色 team_leader 顯示「經理」，完全沒有對照的角色才顯示原字串', async () => {
     await renderReady([
       makeUser('t1', { name: 'Legacy', role: 'team_leader' }),
       makeUser('m1', { name: 'Mystery', role: 'mystery_role' }),
     ], viewerOf('super_admin', 'all'));
-    expect(cardOf('Legacy').textContent).toContain('領隊');
+    expect(cardOf('Legacy').textContent).toContain('經理');
     expect(cardOf('Legacy').textContent).not.toContain('team_leader');
     expect(cardOf('Mystery').textContent).toContain('mystery_role');
   });

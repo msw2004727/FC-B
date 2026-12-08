@@ -27,15 +27,15 @@ function values(overrides: Partial<TeamFormValues> = {}): TeamFormValues {
     eduAccepting: false,
     contactLinksEnabled: false,
     contactLinkDrafts: [],
-    captain: { uid: 'captain', name: '經理' },
+    captain: { uid: 'captain', name: '主席' },
     leaders: [
       { uid: 'leader-1', name: ' Alice ' },
       { uid: 'leader-2', name: 'ALICE' },
     ],
     coaches: [{ uid: 'coach', name: '教練' }],
-    unresolvedLeaderNames: [' alice ', '舊領隊', ' '],
+    unresolvedLeaderNames: [' alice ', '舊經理', ' '],
     unresolvedCoachNames: [' 教練 ', '舊教練'],
-    unresolvedCaptainName: '舊經理',
+    unresolvedCaptainName: '舊主席',
     ...overrides,
   };
 }
@@ -60,12 +60,12 @@ function expectedCommon() {
     contactLinks: [{ url: 'https://line.me/club', platform: 'line', label: 'LINE', host: 'line.me' }],
     leader: 'Alice',
     leaderUid: 'leader-1',
-    leaders: ['Alice', '舊領隊'],
+    leaders: ['Alice', '舊經理'],
     leaderUids: ['leader-1', 'leader-2'],
-    leaderNames: ['Alice', '舊領隊'],
-    captain: '經理',
+    leaderNames: ['Alice', '舊經理'],
+    captain: '主席',
     captainUid: 'captain',
-    captainName: '經理',
+    captainName: '主席',
     coaches: ['教練', '舊教練'],
     coachUids: ['coach'],
     coachNames: ['教練', '舊教練'],
@@ -114,7 +114,7 @@ describe('分類：對應 A _normalizeTeamCategory / _getTeamCategoryOptions', (
 });
 
 describe('validateTeamFormValues', () => {
-  it('依序排除錯誤：名稱 → 運動 → 地區 → 聯絡 → 領隊 → 經理', () => {
+  it('依序排除錯誤：名稱 → 運動 → 地區 → 聯絡 → 經理 → 主席', () => {
     const form = values({
       name: ' ',
       sportTag: '',
@@ -140,10 +140,10 @@ describe('validateTeamFormValues', () => {
     form.contactLinkDrafts = ['ftp://example.com'];
     expectError('聯絡連結格式不正確，請以 https:// 開頭或輸入有效網址');
     form.contactLinkDrafts = ['line.me/club'];
-    expectError('請選擇至少一位俱樂部領隊');
-    form.leaders = [{ uid: 'leader', name: '領隊' }];
-    expectError('請設定俱樂部經理（必填）');
-    form.captain = { uid: 'captain', name: '經理' };
+    expectError('請選擇至少一位俱樂部經理');
+    form.leaders = [{ uid: 'leader', name: '經理' }];
+    expectError('請設定俱樂部主席（必填）');
+    form.captain = { uid: 'captain', name: '主席' };
     expect(validateTeamFormValues(form, 'create')).toEqual({
       ok: true,
       contactLinks: contacts(),
@@ -170,23 +170,23 @@ describe('validateTeamFormValues', () => {
     }
   });
 
-  it('編輯允許零領隊、無經理；新增未連結姓名不替代已解析人員', () => {
+  it('編輯允許零經理、無主席；新增未連結姓名不替代已解析人員', () => {
     const form = values({
       leaders: [],
       captain: null,
-      unresolvedLeaderNames: ['舊領隊'],
-      unresolvedCaptainName: '舊經理',
+      unresolvedLeaderNames: ['舊經理'],
+      unresolvedCaptainName: '舊主席',
     });
     expect(validateTeamFormValues(form, 'edit')).toEqual({
       ok: true, contactLinks: { enabled: false, links: [] },
     });
     expect(validateTeamFormValues(form, 'create')).toEqual({
-      ok: false, message: '請選擇至少一位俱樂部領隊',
+      ok: false, message: '請選擇至少一位俱樂部經理',
     });
     expect(validateTeamFormValues(values({
-      captain: null, unresolvedCaptainName: '舊經理',
+      captain: null, unresolvedCaptainName: '舊主席',
     }), 'create')).toEqual({
-      ok: false, message: '請設定俱樂部經理（必填）',
+      ok: false, message: '請設定俱樂部主席（必填）',
     });
   });
 
@@ -357,14 +357,14 @@ describe('buildUpdateTeamPatch', () => {
         captain: null,
         leaders: [],
         coaches: [],
-        unresolvedCaptainName: ' 舊經理 ',
+        unresolvedCaptainName: ' 舊主席 ',
         unresolvedLeaderNames: ['Legacy', ' legacy ', ''],
         unresolvedCoachNames: ['Coach', 'COACH', ' 舊教練 '],
       }),
       contactLinks: { enabled: false, links: [] },
     });
-    expect(patch.captain).toBe('舊經理');
-    expect(patch.captainName).toBe('舊經理');
+    expect(patch.captain).toBe('舊主席');
+    expect(patch.captainName).toBe('舊主席');
     expect(patch.captainUid).toBeNull();
     expect(patch.leader).toBe('Legacy');
     expect(patch.leaderUid).toBeNull();
@@ -411,7 +411,7 @@ describe('buildUpdateTeamPatch', () => {
     create.contactLinks.splice(0);
     if (patch.imageVariants) patch.imageVariants.cover = 'changed';
     expect(JSON.stringify({ form, links, variants })).toBe(before);
-    expect(patch.leaderNames).toEqual(['Alice', '舊領隊']);
+    expect(patch.leaderNames).toEqual(['Alice', '舊經理']);
   });
 });
 
@@ -429,7 +429,7 @@ describe('diffStaffForNotify', () => {
     });
   });
 
-  it('不變：經理與全部教練仍重算，既有領隊不重算、不通知', () => {
+  it('不變：主席與全部教練仍重算，既有經理不重算、不通知', () => {
     const staff = { captainUid: 'c', leaderUids: ['l'], coachUids: ['k'] };
     expect(diffStaffForNotify(staff, staff)).toEqual({
       recalcUids: ['c', 'k'],
@@ -439,7 +439,7 @@ describe('diffStaffForNotify', () => {
     });
   });
 
-  it('新增、移除及經理轉移同時發生，保留 A 重算順序', () => {
+  it('新增、移除及主席轉移同時發生，保留 A 重算順序', () => {
     expect(diffStaffForNotify(
       { captainUid: 'old-c', leaderUids: ['old-l', 'l'], coachUids: ['old-k', 'k'] },
       { captainUid: 'new-c', leaderUids: ['l', 'new-l'], coachUids: ['k', 'new-k'] },
@@ -451,7 +451,7 @@ describe('diffStaffForNotify', () => {
     });
   });
 
-  it('清除全部職務：被移除的舊經理也重算', () => {
+  it('清除全部職務：被移除的舊主席也重算', () => {
     expect(diffStaffForNotify(
       { captainUid: 'c', leaderUids: ['l'], coachUids: ['k'] },
       { captainUid: null, leaderUids: [], coachUids: [] },
@@ -463,7 +463,7 @@ describe('diffStaffForNotify', () => {
     });
   });
 
-  it('經理轉為領隊、新經理由舊教練轉任：只按 UID 與職務變化通知', () => {
+  it('主席轉為經理、新主席由舊教練轉任：只按 UID 與職務變化通知', () => {
     expect(diffStaffForNotify(
       { captainUid: 'a', leaderUids: [], coachUids: ['b'] },
       { captainUid: 'b', leaderUids: ['a'], coachUids: [] },

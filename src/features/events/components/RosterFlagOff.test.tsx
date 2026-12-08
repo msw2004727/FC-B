@@ -30,7 +30,8 @@ afterEach(() => {
 });
 
 describe('CALLABLES_DEPLOYED=false 回退開關', () => {
-  it('正取名單顯示「關閉編輯」與舊版結算提示', () => {
+  // 測試同步更新（站長 12-07 舊站下線）：回退時只剩「關閉編輯」，不再有舊版結算提示與連結。
+  it('正取名單顯示「關閉編輯」、沒有舊版結算提示', () => {
     render(
       <AttendanceRosterTable
         event={{ id: 'ce_1', max: 10 }}
@@ -45,12 +46,11 @@ describe('CALLABLES_DEPLOYED=false 回退開關', () => {
 
     expect(screen.getByRole('button', { name: '關閉編輯' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: '完成' })).toBeNull();
-    expect(screen.getByText('請在舊版按完成以結算經驗值與放鴿子')).toBeTruthy();
-    expect(screen.getByRole('link', { name: '前往舊版' }).getAttribute('href'))
-      .toBe('https://toosterx.com/');
+    expect(screen.queryByText(/舊版/)).toBeNull();
+    expect(screen.queryByRole('link')).toBeNull();
   });
 
-  it('未報名單進入編輯後顯示回退提示，關閉時不提示儲存完成', async () => {
+  it('未報名單進入編輯後顯示「關閉編輯」、沒有舊版提示，關閉時不提示儲存完成', async () => {
     const onToast = vi.fn();
     render(
       <UnregRosterTable
@@ -75,7 +75,8 @@ describe('CALLABLES_DEPLOYED=false 回退開關', () => {
     fireEvent.click(screen.getByRole('button', { name: '編輯' }));
     expect(screen.getByRole('button', { name: '關閉編輯' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: '完成' })).toBeNull();
-    expect(screen.getByText('請在舊版按完成以結算經驗值與放鴿子')).toBeTruthy();
+    expect(screen.queryByText(/舊版/)).toBeNull();
+    expect(screen.queryByRole('link')).toBeNull();
 
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: '關閉編輯' }));

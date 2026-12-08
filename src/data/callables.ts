@@ -134,6 +134,8 @@ import type {
   SendPrivateMessageResponse,
   SaveSportPrefsRequest,
   SaveSportPrefsResponse,
+  SocialActionRequest,
+  SocialActionResponse,
   SubgroupInviteRequest,
   SubgroupInviteResponse,
   SubmitContactMessageRequest,
@@ -150,6 +152,8 @@ import type {
   UpdateCourseLinkedEventResponse,
   UpdateEduCourseSessionRequest,
   UpdateEduCourseSessionResponse,
+  UpdateMyTeamMatchDataRequest,
+  UpdateMyTeamMatchDataResponse,
   UpdatePrivateMessageSettingsRequest,
   UpdatePrivateMessageSettingsResponse,
   VerifyDataSyncPasswordRequest,
@@ -288,6 +292,7 @@ export interface CallableMap {
   saveSportPrefs: { req: SaveSportPrefsRequest; res: SaveSportPrefsResponse };
   searchPmAuditUsers: { req: SearchPmAuditUsersRequest; res: SearchPmAuditUsersResponse };
   sendPrivateMessage: { req: SendPrivateMessageRequest; res: SendPrivateMessageResponse };
+  socialAction: { req: SocialActionRequest; res: SocialActionResponse };
   subgroupInvite: { req: SubgroupInviteRequest; res: SubgroupInviteResponse };
   submitContactMessage: { req: SubmitContactMessageRequest; res: SubmitContactMessageResponse };
   syncGroupActionStatus: { req: SyncGroupActionStatusRequest; res: SyncGroupActionStatusResponse };
@@ -302,6 +307,7 @@ export interface CallableMap {
     req: UpdateEduCourseSessionRequest;
     res: UpdateEduCourseSessionResponse;
   };
+  updateMyTeamMatchData: { req: UpdateMyTeamMatchDataRequest; res: UpdateMyTeamMatchDataResponse };
   updatePrivateMessageSettings: {
     req: UpdatePrivateMessageSettingsRequest;
     res: UpdatePrivateMessageSettingsResponse;

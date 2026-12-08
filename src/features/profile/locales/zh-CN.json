@@ -54,8 +54,8 @@
   "role": {
     "user": "普通用户",
     "coach": "教练",
-    "captain": "队长",
-    "team_leader": "俱乐部干部",
+    "captain": "主席",
+    "team_leader": "经理",
     "venue_owner": "场主",
     "admin": "管理员",
     "super_admin": "超级管理员"

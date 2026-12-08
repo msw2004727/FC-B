@@ -54,6 +54,7 @@ import type { CpActor, CpListSnapshotPorts } from '../env';
 import { useInjectedEnv } from '../env';
 import { LiveBoundary } from '../live';
 import { representativeClubs } from '../rep-clubs';
+import { readShowDraftPref, writeShowDraftPref } from '../data/show-draft-pref';
 import { InAppCardList } from './InAppCardList';
 import { MyDataRemoval } from './MyDataRemoval';
 import { liveCpActions, type CpActions } from '../actions';
@@ -169,6 +170,9 @@ function SectionBody({
   // 清單卡刪除鈕（站長 11-22）：第一次確認通過後要刪的那場，打開第二次確認（勾選＋0.6 秒）。
   const [del, setDel] = useState<{ cid: string; name: string } | null>(null);
   const [onlyMine, setOnlyMine] = useState(false);
+  // 顯示籌備中（站長 12-07）：預設開；依登入者記在本機（data/show-draft-pref.ts，取代先前「不記、換登入者回預設」），
+  // 換登入者時改讀新登入者自己的值；訪客不記。只有使用者按開關才寫回。
+  const [showDraft, setShowDraft] = useState(() => readShowDraftPref(actor.uid));
   const [todayByCid, setTodayByCid] = useState<ReadonlyMap<string, TodayMatches>>(() => new Map());
   // null＝閘門還沒通過，不要為了俱樂部主辦去讀。
   const [hostQuery, setHostQuery] = useState<{ publicOnly: boolean } | null>(null);
@@ -202,6 +206,7 @@ function SectionBody({
       setStatus('all');
       setDel(null);
       setOnlyMine(false);
+      setShowDraft(readShowDraftPref(actor.uid));
       setTodayByCid(new Map());
       shardCache.current.clear();
       setSnap(null);
@@ -345,10 +350,18 @@ function SectionBody({
       : assembleInAppCards({ publicDocs, hosted, mine: baseMine, now, todayByCid })),
     [showingSnap, snap, publicDocs, hosted, baseMine, now, todayByCid],
   );
+  // 顯示籌備中開關只在清單（未篩選）裡有籌備中的卡時才畫（站長 12-07 看預覽後改，取代「所有人都畫」）。
+  const hasDraft = useMemo(() => cards.some((card) => card.statusMark === 'draft'), [cards]);
+  // 籌備中的卡都不見了（開關跟著消失）時不套用這個篩選，但不改記住的選擇（取代先前「回預設開」的重設，DeepSeek 審 P3 的顧慮改這樣處理）：
+  // 之後再出現籌備中的卡，就依記住的選擇藏起來，同時開關一定畫出來（顯示為關），使用者看得到、可以打開。
   const visible = useMemo(
-    () => filterInAppCards(cards, tab, status, onlyMine),
-    [cards, tab, status, onlyMine],
+    () => filterInAppCards(cards, tab, status, onlyMine, showDraft || !hasDraft),
+    [cards, tab, status, onlyMine, showDraft, hasDraft],
   );
+  const onShowDraft = (value: boolean) => {
+    setShowDraft(value);
+    writeShowDraftPref(actor.uid, value);
+  };
   // 空字串＝現在沒有畫在畫面上的進行中卡（含來源切到外部、字典未到）。未發布的卡不畫數字格，不讀當日摘要（Opus 審 P3-5）。
   const liveKey = !uidStale && phase === 'ready' && active && cpDict.ct
     ? visible.filter((card) => card.phase === 'live' && card.statusMark !== 'draft').map((card) => card.cid).join('\n')
@@ -442,6 +455,8 @@ function SectionBody({
       showCreate={showCreate}
       onStatus={setStatus}
       onOnlyMine={setOnlyMine}
+      showDraft={showDraft}
+      onShowDraft={hasDraft ? onShowDraft : undefined}
       onCreate={() => route('/competitions/new')}
       onOpen={(cid, event) => {
         event.preventDefault();
@@ -449,7 +464,7 @@ function SectionBody({
         route(`/competitions/${cid}`);
       }}
       onDelete={canDelete ? (cid, name) => void onDelete(cid, name) : undefined}
-      filtered={tab !== 'all' || status !== 'all' || onlyMine}
+      filtered={tab !== 'all' || status !== 'all' || onlyMine || (hasDraft && !showDraft)}
       statusSlot={statusSlot}
       onRetry={publicFailed && phase === 'ready' ? () => setReloadTick((n) => n + 1) : undefined}
     />

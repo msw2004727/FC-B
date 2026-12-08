@@ -2,6 +2,7 @@
 
 import {
   cpEntryAddRosterByRep,
+  cpEntryAssignSlot,
   cpEntryBulkAddRoster,
   cpEntryConfirmRoster,
   cpEntryJoinRoster,
@@ -9,10 +10,12 @@ import {
   cpEntryLockRosters,
   cpEntryRegister,
   cpEntryReview,
+  cpEntryRevertReview,
   cpEntrySetPaymentStatus,
   cpEntryUnconfirmRoster,
   cpEntryUnlockRosters,
   cpEntryUpdateRosterNickname,
+  cpEntryUpdateRosterPlayer,
   cpEntrySyncRosterName,
   cpHostClearSchedule,
   cpHostSwapSlots,
@@ -45,6 +48,7 @@ import {
   cpParticipantReport,
   cpHostCreateInvite,
   cpHostRevokeInvite,
+  cpHostRotateInvite,
   cpHostAddCoHosts,
   cpHostLeaveCoHost,
   cpHostSwitchHostToClub,
@@ -54,6 +58,7 @@ import {
   cpHostReviewReport,
   type CpAcceptInviteResult,
   type CpAddCoHostsResult,
+  type CpAssignSlotResult,
   type CpLeaveCoHostResult,
   type CpSwitchHostResult,
   type CpCreateInviteResult,
@@ -67,6 +72,7 @@ import {
   type CpBulkAddRosterResult,
   type CpUnconfirmRosterResult,
   type CpUpdateRosterNicknameResult,
+  type CpUpdateRosterPlayerInput,
   type StaffScoreRole,
   type CpForfeitSide,
   type CpGenerateScheduleInput,
@@ -79,6 +85,7 @@ import {
   type CpRegisterEntryInput,
   type CpReportInput,
   type CpReviewEntryInput,
+  type CpRevertReviewResult,
   type TieMethod,
 } from './data/cp-callables';
 import { CpCallError } from './data/cp-callables';
@@ -87,9 +94,11 @@ import {
   cpEntryRecheckRosterAge,
   cpHostContinueWithdrawJob,
   cpHostRemoveDivision,
+  cpHostUnpublish,
   type CpContinueWithdrawJobResult,
   type CpRecheckRosterAgeResult,
   type CpRemoveDivisionResult,
+  type CpUnpublishResult,
   type CpUpdateResult,
 } from './data/cp-callables';
 
@@ -101,11 +110,17 @@ export interface CpActions {
   removeDivision(input: { cid: string; dvId: string; ack: true }): Promise<CpRemoveDivisionResult>;
   /** 續跑批次退件工作；回 done:true 表示處理完，false 表示還有下批。 */
   continueWithdrawJob(input: { cid: string }): Promise<CpContinueWithdrawJobResult>;
+  /** 退回籌備：改回 draft 並退件所有報隊（只限主辦與管理員）；ack 必為 true。job.done 為 false 時用 continueWithdrawJob 續跑。 */
+  unpublish(input: { cid: string; ack: true }): Promise<CpUnpublishResult>;
   /** 重新核對報隊名單的年齡（收緊規則後用）。 */
   recheckRosterAge(input: { cid: string; enId: string }): Promise<CpRecheckRosterAgeResult>;
   publish(input: { cid: string }): Promise<CpPublishResult>;
   registerEntry(input: CpRegisterEntryInput): Promise<unknown>;
   review(input: CpReviewEntryInput): Promise<unknown>;
+  /** 預貼籤位（鎖定前；slot null＝清除）。 */
+  assignSlot(input: { cid: string; dvId: string; enId: string; slot: number | null; ver: number }): Promise<CpAssignSlotResult>;
+  /** 取消核准／取消拒絕：回到待審（鎖定前、首場前）。 */
+  revertReview(input: { cid: string; enId: string }): Promise<CpRevertReviewResult>;
   joinRoster(input: CpJoinRosterInput): Promise<unknown>;
   addRosterByRep(input: CpAddRosterByRepInput): Promise<unknown>;
   /** 一鍵報名／手動勾選：代表把俱樂部或小組成員一次加進報隊名單（跳過原因只回六種）。 */
@@ -113,6 +128,8 @@ export interface CpActions {
   leaveRoster(input: { cid: string; plId: string }): Promise<unknown>;
   updateRosterNickname(input: { cid: string; plId: string; nickname: string | null }): Promise<CpUpdateRosterNicknameResult>;
   syncRosterName(input: { cid: string; plId: string }): Promise<{ cid: string; plId: string; changed: boolean }>;
+  /** 名單內編輯（代表與報隊教練）：背號、暱稱、位置、備註，只送有改的鍵。 */
+  updateRosterPlayer(input: CpUpdateRosterPlayerInput): Promise<{ ok: true }>;
   confirmRoster(input: { cid: string; enId: string }): Promise<unknown>;
   /** changed:false＝原本就未確認，仍算成功。 */
   unconfirmRoster(input: { cid: string; enId: string }): Promise<CpUnconfirmRosterResult>;
@@ -178,7 +195,7 @@ export interface CpActions {
     reason: string;
     expectedVersion: number;
   }): Promise<unknown>;
-  setDivisionRules(input: { cid: string; dvId: string; rules: Record<string, unknown>; reason?: string }): Promise<unknown>;
+  setDivisionRules(input: { cid: string; dvId: string; rules: Record<string, unknown>; reason?: string; allowDupJersey?: boolean }): Promise<unknown>;
   clearTieDecision(input: {
     cid: string;
     dvId: string;
@@ -203,6 +220,8 @@ export interface CpActions {
     expiresAt?: number;
   }): Promise<CpCreateInviteResult>;
   revokeInvite(input: { cid: string; ivId: string }): Promise<unknown>;
+  /** 換新連結（舊連結作廢，不占額度）。 */
+  rotateInvite(input: { cid: string; ivId: string }): Promise<CpCreateInviteResult>;
   /** 主辦直接把會員加為共同主辦（1～5 位）。 */
   addCoHosts(input: { cid: string; uids: readonly string[] }): Promise<CpAddCoHostsResult>;
   /** 共同主辦本人退出。 */
@@ -228,12 +247,15 @@ export const liveCpActions: CpActions = {
   publish: cpHostPublish,
   registerEntry: cpEntryRegister,
   review: cpEntryReview,
+  assignSlot: cpEntryAssignSlot,
+  revertReview: cpEntryRevertReview,
   joinRoster: cpEntryJoinRoster,
   addRosterByRep: cpEntryAddRosterByRep,
   bulkAddRoster: cpEntryBulkAddRoster,
   leaveRoster: cpEntryLeaveRoster,
   updateRosterNickname: cpEntryUpdateRosterNickname,
   syncRosterName: cpEntrySyncRosterName,
+  updateRosterPlayer: cpEntryUpdateRosterPlayer,
   confirmRoster: cpEntryConfirmRoster,
   unconfirmRoster: cpEntryUnconfirmRoster,
   lockRosters: cpEntryLockRosters,
@@ -264,11 +286,13 @@ export const liveCpActions: CpActions = {
   removeStaff: cpHostRemoveStaff,
   createInvite: cpHostCreateInvite,
   revokeInvite: cpHostRevokeInvite,
+  rotateInvite: cpHostRotateInvite,
   addCoHosts: cpHostAddCoHosts,
   leaveCoHost: cpHostLeaveCoHost,
   switchHostToClub: cpHostSwitchHostToClub,
   removeDivision: cpHostRemoveDivision,
   continueWithdrawJob: cpHostContinueWithdrawJob,
+  unpublish: cpHostUnpublish,
   recheckRosterAge: cpEntryRecheckRosterAge,
   acceptInvite: cpParticipantAcceptInvite,
   moderate: cpHostModerate,

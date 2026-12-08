@@ -32,10 +32,6 @@
       "desc": "super_admin専用。DMの利用記録や指定ユーザーの監査対象チャット内容を確認します。"
     }
   },
-  "legacyFallback": {
-    "body": "このタブは次期フェーズで公開予定です。現在は旧版サイトでご確認ください。",
-    "linkLabel": "旧版サイトで見る"
-  },
   "operation": {
     "searchPlaceholder": "操作者、UID、種別、内容、イベント、ドキュメントIDを検索",
     "allTypes": "すべての種別",

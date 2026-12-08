@@ -337,3 +337,75 @@ export function normalizeTeamThemeColor(value: unknown): string {
 export function getTeamThemeColor(team: TeamDoc | null | undefined): string {
   return normalizeTeamThemeColor(team?.themeColor);
 }
+
+/* ── 我的俱樂部置頂（站長 12-07） ───────────────── */
+
+/** 登入者在該俱樂部的身分；不相關回 null。 */
+export type MyClubRole = 'captain' | 'leader' | 'coach' | 'member';
+
+const MY_CLUB_ROLE_RANK: Record<MyClubRole, number> = {
+  captain: 0,
+  leader: 1,
+  coach: 2,
+  member: 3,
+};
+
+function hasUid(list: unknown, uid: string): boolean {
+  return Array.isArray(list) && list.some((value) => String(value ?? '').trim() === uid);
+}
+
+/**
+ * 只用已載入的俱樂部文件與 viewer.teamIds 判斷，不另讀資料。
+ * 經理（leaderUids）照 club-policy `getTeamLeaderUidList`：leaderUids 是陣列時忽略 legacy leaderUid。
+ */
+export function getMyClubRole(
+  team: TeamDoc,
+  uid: string | null | undefined,
+  teamIds: ReadonlySet<string>,
+): MyClubRole | null {
+  const me = String(uid ?? '').trim();
+  if (!me) return null;
+  if (String(team.captainUid ?? '').trim() === me) return 'captain';
+  const isLeader = Array.isArray(team.leaderUids)
+    ? hasUid(team.leaderUids, me)
+    : String(team.leaderUid ?? '').trim() === me;
+  if (isLeader) return 'leader';
+  if (hasUid(team.coachUids, me)) return 'coach';
+  const teamId = String(team.id || team._docId || '').trim();
+  if (teamId && teamIds.has(teamId)) return 'member';
+  return null;
+}
+
+export interface TeamListEntry {
+  team: TeamDoc;
+  myRole: MyClubRole | null;
+}
+
+function getMemberCount(team: TeamDoc): number {
+  return typeof team.members === 'number' && Number.isFinite(team.members) ? team.members : 0;
+}
+
+/**
+ * 我的俱樂部置頂（站長 12-07 選「依身分再依人數」）：先依我的身分（主席 → 經理 → 教練 → 成員），
+ * 同身分依成員數快取 `members` 由多到少（非有限數字視為 0），再依名稱；
+ * 其後才是原本 `sortTeams`（管理員置頂 → pinOrder → 名稱）。每個俱樂部只出現一次。
+ */
+export function sortTeamsForViewer(
+  teams: readonly TeamDoc[],
+  uid: string | null | undefined,
+  teamIds: ReadonlySet<string>,
+): TeamListEntry[] {
+  const mine: TeamListEntry[] = [];
+  const others: TeamDoc[] = [];
+  for (const team of teams) {
+    const myRole = getMyClubRole(team, uid, teamIds);
+    if (myRole) mine.push({ team, myRole });
+    else others.push(team);
+  }
+  mine.sort((a, b) => (
+    MY_CLUB_ROLE_RANK[a.myRole as MyClubRole] - MY_CLUB_ROLE_RANK[b.myRole as MyClubRole]
+    || getMemberCount(b.team) - getMemberCount(a.team)
+    || String(a.team.name ?? '').localeCompare(String(b.team.name ?? ''))
+  ));
+  return [...mine, ...sortTeams(others).map((team) => ({ team, myRole: null }))];
+}

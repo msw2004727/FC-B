@@ -1,5 +1,5 @@
 
-import type { JSX } from 'preact';
+import { Fragment, type JSX } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { useLocation } from 'preact-iso';
 import {
@@ -21,7 +21,7 @@ import { LegacyTeamCard } from '../components/legacy/LegacyTeamCard';
 import {
   filterTeams,
   normalizeTeamCategory,
-  sortTeams,
+  sortTeamsForViewer,
 } from '../data/team-list-model';
 import { loadTeams } from '../data/teams-repo';
 import type { TeamDoc } from '../data/types';
@@ -289,8 +289,10 @@ export default function TeamsPage(): JSX.Element {
       sportTag: applied.sportTag,
       typeTab: applied.typeTab,
     });
-    return sortTeams(filtered);
-  }, [state, applied]);
+    return sortTeamsForViewer(filtered, viewer.uid, viewer.teamIds);
+  }, [state, applied, viewer.uid, viewer.teamIds]);
+  // 置頂區排在最前面，所以第一張是我的俱樂部就代表有置頂區。
+  const hasMyTeams = sortedTeams[0]?.myRole != null;
 
   function switchTeamTypeTab(rawType: string): void {
     const nextType = rawType ? normalizeTeamCategory(rawType) : '';
@@ -654,18 +656,32 @@ export default function TeamsPage(): JSX.Element {
           )}
           {state.status === 'ready' &&
             (sortedTeams.length > 0 ? (
-              sortedTeams.map((team, idx) => (
-                <LegacyTeamCard
-                  key={team.id || team._docId || `team-${idx}`}
-                  team={team}
-                  isPending={
-                    visibleTeamId !== null
-                    && visibleTeamId === String(team.id || team._docId || '').trim()
-                  }
-                  pendingProgress={progress}
-                  onSelect={handleSelectTeam}
-                />
-              ))
+              sortedTeams.map(({ team, myRole }, idx) => {
+                const cardKey = team.id || team._docId || `team-${idx}`;
+                // 站長 12-07：有我的俱樂部時，置頂區與其他俱樂部前各加一個小標題；沒有就不顯示。
+                const groupTitle = !hasMyTeams
+                  ? null
+                  : idx === 0
+                    ? t('clubs.listGroup.mine')
+                    : myRole === null && sortedTeams[idx - 1]?.myRole
+                      ? t('clubs.listGroup.others')
+                      : null;
+                return (
+                  <Fragment key={cardKey}>
+                    {groupTitle ? <h3 class="team-list-group-title">{groupTitle}</h3> : null}
+                    <LegacyTeamCard
+                      team={team}
+                      myRole={myRole}
+                      isPending={
+                        visibleTeamId !== null
+                        && visibleTeamId === String(team.id || team._docId || '').trim()
+                      }
+                      pendingProgress={progress}
+                      onSelect={handleSelectTeam}
+                    />
+                  </Fragment>
+                );
+              })
             ) : (
               <div style="grid-column:1/-1;text-align:center;padding:2rem;color:var(--text-muted);font-size:.85rem">
                 {emptyMessage}

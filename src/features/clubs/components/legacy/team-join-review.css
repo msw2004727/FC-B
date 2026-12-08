@@ -1,0 +1,40 @@
+/* 俱樂部加入申請審核（club-unify plan §10.5）：頁籤／按鈕紅點、審核清單、非職員提示。 */
+
+/* 紅點：沿用頂列鈴鐺 .notif-badge（紅底白字 16px）；兩位數以上改膠囊，不撐開按鈕。 */
+.td-review-badge-host { position: relative; display: inline-flex; align-items: center; }
+.td-review-badge-host > .notif-badge.td-review-badge {
+  top: -11px;
+  right: -17px;
+  left: auto;
+  width: auto;
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 0 0 2px var(--bg-card, #fff);
+}
+.td-member-edit-btn.td-member-review-btn { position: relative; overflow: visible; }
+.td-member-edit-btn.td-member-review-btn > .notif-badge.td-review-badge { top: -6px; right: -6px; }
+
+/* 站長 Q1（01c）：三顆按鈕時人數獨立一行、按鈕排下一行不換行。 */
+.td-member-top.is-stacked { flex-wrap: wrap; row-gap: 10px; }
+.td-member-top.is-stacked .td-member-head-copy { flex: 1 0 100%; }
+.td-member-top.is-stacked .sg-head-actions { flex-wrap: nowrap; margin-left: 0; }
+
+/* 非職員點「前往審核」進來：成員頁頂端一行提示，2 秒後淡出。 */
+.td-review-denied {
+  margin: 14px 15px 0;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--td-mm-accent-bg, rgba(15, 118, 110, .1));
+  color: var(--td-mm-ink-2, var(--text-primary));
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+  white-space: nowrap;
+  transition: opacity .3s ease;
+}
+.td-review-denied.is-leaving { opacity: 0; }

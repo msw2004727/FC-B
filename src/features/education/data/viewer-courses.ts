@@ -97,7 +97,7 @@ export async function loadViewerCourses(
 }
 
 /**
- * 「管理」入口顯示條件：照伺服器 isTeamStaffForData（經理、建立者、擁有者、領隊、教練），
+ * 「管理」入口顯示條件：照伺服器 isTeamStaffForData（主席、建立者、擁有者、經理、教練），
  * 加上 super_admin 與 team.manage_all。只控制按鈕顯示，實際權限由 Callable 判斷。
  */
 export function isCourseStaff(team: TeamDoc, viewer: Pick<ViewerView, 'uid' | 'role' | 'hasPermission'>): boolean {

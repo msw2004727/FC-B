@@ -8,7 +8,7 @@
  * themeOverlayEnabled ↔ themeOverlayEnabled；detailVisibility ↔ detailVisibility。
  * eduSettings 的 patch null 由寫入層轉為刪除欄位。
  *
- * Rules 邊界依本卡契約：經理三欄位身分或 team.manage_all；
+ * Rules 邊界依本卡契約：主席三欄位身分或 team.manage_all；
  * 元件共用 canEditTeamSettings，不自行擴充授權。本測試不冒充 Rules 驗證。
  * 測試資料只使用假 id / uid；不執行真實資料寫入。
  */
@@ -20,7 +20,7 @@ import { appConfirm } from '@/ui/AppConfirm';
 import { lockBody } from '@/ui/Modal';
 import { toast } from '@/ui/Toast';
 
-import { canEditTeamSettings } from '../../club-policy';
+import { canEditTeamSettings, canManageAnyTeamFields } from '../../club-policy';
 import { saveTeamSettingsPatch } from '../../data/teams-write';
 import type { ClubViewer, TeamDoc } from '../../data/types';
 import { TeamSettingsModal, type TeamSettingsModalProps } from './TeamSettingsModal';
@@ -30,6 +30,7 @@ vi.mock('../../data/teams-write', () => ({
 }));
 vi.mock('../../club-policy', () => ({
   canEditTeamSettings: vi.fn(),
+  canManageAnyTeamFields: vi.fn(),
 }));
 vi.mock('@/ui/Toast', () => ({
   toast: { show: vi.fn() },
@@ -42,13 +43,15 @@ vi.mock('@/ui/Modal', () => ({
 }));
 vi.mock('@/i18n/i18n', () => ({
   useLegacyT: () => (_key: string, fallback: string): string => fallback,
-  // T-090h：轉移經理區塊用 useT；測試直接回 key。
+  // T-090h：轉移主席區塊用 useT；測試直接回 key。
   useT: () => (key: string): string => key,
 }));
 vi.mock('@/ui/AppConfirm', () => ({ appConfirm: vi.fn() }));
 
 const saveMock = vi.mocked(saveTeamSettingsPatch);
 const policyMock = vi.mocked(canEditTeamSettings);
+// 12-07 俱樂部統一：既有案例以管理員身分（可改教學旗標與 eduSettings）跑；非管理員另列。
+const manageAnyMock = vi.mocked(canManageAnyTeamFields);
 const toastMock = vi.mocked(toast.show);
 const overlayMock = vi.mocked(pushOverlay);
 const lockMock = vi.mocked(lockBody);
@@ -176,6 +179,7 @@ beforeEach(() => {
   saveMock.mockReset();
   saveMock.mockResolvedValue(undefined);
   policyMock.mockReturnValue(true);
+  manageAnyMock.mockReturnValue(true);
   overlayMock.mockReturnValue(releaseBack);
   lockMock.mockReturnValue(unlockBody);
 });
@@ -215,7 +219,8 @@ describe('俱樂部設定彈窗', () => {
     for (const hidden of ['俱樂部課程', '俱樂部賽事', '戰績', '半透明遮罩']) {
       expect(document.querySelector(`label.td-settings-switch[aria-label="${hidden}"]`)).toBeNull();
     }
-    expect(screen.getAllByRole('checkbox')).toHaveLength(5);
+    // 站長 12-07 加「允許重複背號」一列：5 → 6。
+    expect(screen.getAllByRole('checkbox')).toHaveLength(6);
     expect(screen.getByText('clubs.settings.detailSections')).toBeTruthy();
     expect(document.querySelector('.td-settings-row > div:first-child > span')).toBeNull();
     expect(screen.getByRole('button', { name: '編輯基本資料' })).toBeTruthy();
@@ -228,8 +233,8 @@ describe('俱樂部設定彈窗', () => {
   it('非教學分類不渲染俱樂部課程列', () => {
     setup();
     expect(screen.queryByText('俱樂部課程')).toBeNull();
-    // 測試同步更新（C1）：邀請＋4 個詳情頁顯示區塊。
-    expect(screen.getAllByRole('checkbox')).toHaveLength(5);
+    // 測試同步更新（C1）：邀請＋允許重複背號（站長 12-07）＋4 個詳情頁顯示區塊。
+    expect(screen.getAllByRole('checkbox')).toHaveLength(6);
   });
 
   it('Esc、關閉鈕與返回鍵關閉，但點遮罩不關閉', async () => {
@@ -336,6 +341,54 @@ describe('俱樂部設定彈窗', () => {
     expect(screen.queryByText('俱樂部課程')).toBeNull();
   });
 
+  // 12-07 俱樂部統一（站長 D1）：非管理員改分類只送 type 與連動的 teachingEnabled，不送 eduSettings。
+  it('非管理員切換教學只送 type 與 teachingEnabled:true', async () => {
+    manageAnyMock.mockReturnValue(false);
+    const team = makeTeam({ eduSettings: { acceptingStudents: false } });
+    setup(team);
+
+    fireEvent.click(categoryButton('教學'));
+    expect(saveMock).toHaveBeenCalledExactlyOnceWith(team, { type: 'education', teachingEnabled: true });
+    await expectSuccess();
+  });
+
+  it('非管理員從教學切到休閒只送 type 與 teachingEnabled:false', async () => {
+    manageAnyMock.mockReturnValue(false);
+    const team = makeTeam({ type: 'education', teachingEnabled: true });
+    setup(team);
+
+    fireEvent.click(categoryButton('休閒'));
+    expect(saveMock).toHaveBeenCalledExactlyOnceWith(team, { type: 'leisure', teachingEnabled: false });
+    await expectSuccess();
+  });
+
+  // 顧問 §3.1388：非教學改成另一個非教學不送 teachingEnabled，以免關掉管理員開的教學。
+  it('非管理員從競技切到休閒只送 type，不送 teachingEnabled', async () => {
+    manageAnyMock.mockReturnValue(false);
+    const team = makeTeam({ type: 'competitive' });
+    setup(team);
+
+    fireEvent.click(categoryButton('休閒'));
+    expect(saveMock).toHaveBeenCalledExactlyOnceWith(team, { type: 'leisure' });
+    await expectSuccess();
+  });
+
+  // 第三方審查 P3-4：管理員已把自建俱樂部設成教學時，非管理員仍看得到目前分類（選中），點它不寫入。
+  it('非管理員打開已是教學的自建俱樂部：教學標籤仍顯示且選中', () => {
+    manageAnyMock.mockReturnValue(false);
+    setup(makeTeam({ type: 'education', teachingEnabled: true, createdVia: 'user_capability' }));
+    const chip = document.querySelector('.td-category-tag-education');
+    expect(chip).not.toBeNull();
+    expect(chip?.getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(categoryButton('教學'));
+    expect(saveMock).not.toHaveBeenCalled();
+  });
+
+  it('管理員在自建俱樂部看得到教學分類', () => {
+    setup(makeTeam({ createdVia: 'user_capability' }));
+    expect(document.querySelector('.td-category-tag-education')).not.toBeNull();
+  });
+
   it('B 小改良：點目前分類不寫入，結果資料與 A 相同', () => {
     setup();
     fireEvent.click(categoryButton('競技'));
@@ -351,6 +404,17 @@ describe('俱樂部設定彈窗', () => {
     expect(saveMock).toHaveBeenCalledExactlyOnceWith(team, { allowMemberInvite: false });
     await expectSuccess();
     expect(checkbox('clubs.settings.memberInvite').checked).toBe(false);
+  });
+
+  it('重複背號缺欄位預設允許，切換只寫入 allowDupJersey', async () => {
+    const team = makeTeam();
+    setup(team);
+
+    expect(checkbox('clubs.settings.dupJersey').checked).toBe(true);
+    fireEvent.click(checkbox('clubs.settings.dupJersey'));
+    expect(saveMock).toHaveBeenCalledExactlyOnceWith(team, { allowDupJersey: false });
+    await expectSuccess();
+    expect(checkbox('clubs.settings.dupJersey').checked).toBe(false);
   });
 
   it.each(['#112233', '#ABCDEF'])('合法主題色 %s 依實際 helper 保留大小寫', async (color) => {
@@ -992,10 +1056,11 @@ describe('俱樂部設定彈窗', () => {
 describe('T-090 自建俱樂部設定', () => {
   it('不顯示教學標籤與課程、賽事開關；既有俱樂部照舊', () => {
     policyMock.mockReturnValue(true);
+    manageAnyMock.mockReturnValue(false);
     lockMock.mockReturnValue(unlockBody);
     overlayMock.mockReturnValue(releaseBack);
 
-    const own = setup(makeTeam({ type: 'education', createdVia: 'user_capability' }));
+    const own = setup(makeTeam({ type: 'competitive', createdVia: 'user_capability' }));
     try {
       expect(document.querySelector('.td-category-tag-education')).toBeNull();
       expect(document.querySelector('label.td-settings-switch[aria-label="俱樂部課程"]')).toBeNull();
@@ -1074,8 +1139,8 @@ describe('T-090d 擁有者刪除鈕', () => {
   });
 });
 
-// T-090h：修正前設定彈窗沒有轉移經理區塊（應失敗）。是否顯示由父層傳 transfer 決定。
-describe('T-090h 轉移經理區塊', () => {
+// T-090h：修正前設定彈窗沒有轉移主席區塊（應失敗）。是否顯示由父層傳 transfer 決定。
+describe('T-090h 轉移主席區塊', () => {
   const candidates = [{ uid: 'U-test-2', name: '成員乙' }];
 
   it('未提供 transfer 不顯示轉移區塊', () => {
@@ -1109,7 +1174,7 @@ describe('T-090h 轉移經理區塊', () => {
     expect(screen.getByRole('button', { name: '刪除俱樂部' }).hasAttribute('disabled')).toBe(false);
     // 同 changeColor：直接派送原生 change／input，避開 preact/compat 對 fireEvent.change 的映射（L-42）。
     const picker = screen.getByRole('combobox', { name: 'clubs.transfer.select' });
-    if (!(picker instanceof HTMLSelectElement)) throw new Error('找不到新經理下拉');
+    if (!(picker instanceof HTMLSelectElement)) throw new Error('找不到新主席下拉');
     act(() => {
       picker.value = 'U-test-2';
       picker.dispatchEvent(new Event('change', { bubbles: true }));
@@ -1132,4 +1197,19 @@ describe('T-090h 轉移經理區塊', () => {
     });
     expect(screen.getByRole('combobox', { name: 'clubs.transfer.select' }).hasAttribute('disabled')).toBe(true);
   });
+});
+
+// 顧問 §3.1393：刪除鈕與轉移卡片拉開距離，刪除鈕放進獨立的危險區塊。
+it('刪除鈕包在 td-settings-danger-zone 內', () => {
+  policyMock.mockReturnValue(true);
+  lockMock.mockReturnValue(unlockBody);
+  overlayMock.mockReturnValue(releaseBack);
+  const onDeleteTeam = vi.fn();
+  setup(makeTeam({ createdVia: 'user_capability' }), { onDeleteTeam });
+  const remove = screen.getByRole('button', { name: '刪除俱樂部' });
+  expect(remove.parentElement?.classList.contains('td-settings-danger-zone')).toBe(true);
+  // b2c 審查 Flash P2④：包一層後點擊仍只交給父層（確認視窗與 deleteTeam 在 TeamDetailPage），彈窗本身不寫入。
+  fireEvent.click(remove);
+  expect(onDeleteTeam).toHaveBeenCalledTimes(1);
+  expect(saveMock).not.toHaveBeenCalled();
 });

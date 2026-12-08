@@ -54,17 +54,33 @@ export const HARNESS_SCREENS = [
 ] as const;
 
 export function idleActions(): CpActions {
+  // 預貼籤位假實作：記住各組籤位並照後端規則（對調／改給／清除）回傳完整對照，預覽才看得到對調
+  const preByDv = new Map<string, Record<string, string>>();
   return {
     create: async () => ({ cid: 'cup', dvIds: ['dv_adult', 'dv_u12'] }),
     publish: async () => ({ cid: 'cup', status: 'published' }),
     registerEntry: async () => ({}),
     review: async () => ({}),
+    assignSlot: async (input) => {
+      const cur = { ...(preByDv.get(input.dvId) ?? {}) };
+      const mine = Object.keys(cur).find((k) => cur[k] === input.enId) ?? null;
+      if (mine != null) delete cur[mine];
+      if (input.slot != null) {
+        const other = cur[String(input.slot)];
+        if (other && mine != null) cur[mine] = other;
+        cur[String(input.slot)] = input.enId;
+      }
+      preByDv.set(input.dvId, cur);
+      return { dvId: input.dvId, preSlots: cur, ver: input.ver + 1 };
+    },
+    revertReview: async (input) => ({ cid: input.cid, enId: input.enId, dvId: 'dv_adult', status: 'pending', from: 'approved' }),
     joinRoster: async () => ({}),
     addRosterByRep: async () => ({}),
     bulkAddRoster: async (input) => ({ cid: input.cid, enId: input.enId, mode: input.source === 'manual-pick' ? 'manual' : 'bulk', added: [], skipped: [] }),
     leaveRoster: async () => ({}),
     updateRosterNickname: async (input) => ({ cid: input.cid, plId: input.plId, changed: true, displayName: input.nickname ?? '' }),
     syncRosterName: async (input) => ({ cid: input.cid, plId: input.plId, changed: false }),
+    updateRosterPlayer: async () => ({ ok: true }),
     confirmRoster: async () => ({}),
     unconfirmRoster: async (input) => ({ cid: input.cid, enId: input.enId, rosterConfirmed: false, changed: true }),
     lockRosters: async () => ({}),
@@ -106,6 +122,7 @@ export function idleActions(): CpActions {
     // K11／K12（PM 11-20 補上，CpActions 改回必填）：假資料，不連任何後端。
     createInvite: async () => ({ ivId: 'iv_' + 'a'.repeat(20), code: 'A'.repeat(22), expiresAt: 0 }),
     revokeInvite: async () => ({}),
+    rotateInvite: async ({ ivId }) => ({ ivId, code: 'B'.repeat(22), expiresAt: 0 }),
     addCoHosts: async ({ cid, uids }) => ({ cid, added: uids.length, already: 0, coHostCount: uids.length }),
     leaveCoHost: async ({ cid }) => ({ cid, roles: [], deleted: true, revokedInviteIds: [] }),
     switchHostToClub: async ({ cid, hostTeamId }) => ({ cid, hostType: 'club', hostTeamId, hostDisplay: '示範俱樂部', revokedInviteIds: [] }),
@@ -118,6 +135,7 @@ export function idleActions(): CpActions {
     requestMyDataRemoval: async () => ({ status: 'done', processed: 0, waiting: [] }),
     removeDivision: async ({ cid, dvId }) => ({ cid, dvId, job: { id: 'wj_demo', done: true, processed: 0 } }),
     continueWithdrawJob: async ({ cid }) => ({ cid, done: true, processed: 0 }),
+    unpublish: async ({ cid }) => ({ cid, status: 'draft', entries: 0, job: null }),
     recheckRosterAge: async ({ cid, enId }) => ({ cid, enId, updated: 0, needsProxy: [] }),
   };
 }
@@ -228,6 +246,7 @@ function division(partial: Partial<DivisionDoc> & Pick<DivisionDoc, 'dvId' | 'na
     minAge: null,
     maxAge: null,
     requireRealName: false,
+    allowDupJersey: false,
     feePerTeam: 0,
     entryCount: 0,
     approvedCount: 0,
@@ -336,6 +355,7 @@ export function wizardSeed(name = '示範盃'): WizardSeed {
         minAge: 18,
         maxAge: 40,
         requireRealName: false,
+        allowDupJersey: false,
         feePerTeam: 1500,
       },
       {
@@ -348,6 +368,7 @@ export function wizardSeed(name = '示範盃'): WizardSeed {
         minAge: 8,
         maxAge: 12,
         requireRealName: true,
+        allowDupJersey: false,
         feePerTeam: 0,
       },
     ],

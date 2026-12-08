@@ -207,7 +207,7 @@ afterEach(() => {
 });
 
 describe('QaLoginPage', () => {
-  it('初始密碼欄有防記入屬性，身分下拉預設隊長且沒有 placeholder，送出鈕可按', () => {
+  it('初始密碼欄有防記入屬性，身分下拉預設主席且沒有 placeholder，送出鈕可按', () => {
     const { input, select, submit } = mountPage();
 
     expect(document.querySelector('h1')?.textContent).toBe('QA 測試模式');
@@ -228,7 +228,7 @@ describe('QaLoginPage', () => {
       'memberB',
     ]);
     expect(options.map((option) => option.getAttribute('label'))).toEqual([
-      'QA測試-隊長',
+      'QA測試-主席',
       'QA測試-教練',
       'QA測試-場主',
       'QA測試-會員甲',
@@ -732,7 +732,7 @@ describe('QaLoginPage 已用一般帳號登入時的切換提示（T-047）', ()
   });
 
   it('已經是 QA 登入者（claims.qa）→ 不顯示', async () => {
-    useViewerMock.mockReturnValue(viewerOf('uid-qa-1', 'QA測試-隊長'));
+    useViewerMock.mockReturnValue(viewerOf('uid-qa-1', 'QA測試-主席'));
     inspectQaAccountMock.mockResolvedValue(QA_STATUS);
     mountPage();
     await waitFor(() => {
@@ -816,7 +816,7 @@ describe('QaLoginPage 已用一般帳號登入時的切換提示（T-047）', ()
       expect(switchNotice()).toBeNull();
     });
 
-    useViewerMock.mockReturnValue(viewerOf('uid-qa-1', 'QA測試-隊長'));
+    useViewerMock.mockReturnValue(viewerOf('uid-qa-1', 'QA測試-主席'));
     inspectQaAccountMock.mockResolvedValue(QA_STATUS);
     await act(async () => {
       emit('auth:changed', { uid: 'uid-qa-1' });
@@ -844,7 +844,7 @@ describe('QaLoginPage 已用一般帳號登入時的切換提示（T-047）', ()
             resolveQa = resolve;
           }),
       );
-      useViewerMock.mockReturnValue(viewerOf('uid-qa-1', 'QA測試-隊長'));
+      useViewerMock.mockReturnValue(viewerOf('uid-qa-1', 'QA測試-主席'));
       await act(async () => {
         if (withEvent) emit('auth:changed', { uid: 'uid-qa-1' });
         view.rerender(<QaLoginPage />);
@@ -879,7 +879,7 @@ describe('QaLoginPage 已用一般帳號登入時的切換提示（T-047）', ()
     });
     expect(switchNotice()).toBeNull();
 
-    useViewerMock.mockReturnValue(viewerOf('uid-qa-1', 'QA測試-隊長'));
+    useViewerMock.mockReturnValue(viewerOf('uid-qa-1', 'QA測試-主席'));
     await act(async () => {
       emit('auth:changed', { uid: 'uid-qa-1' });
       view.rerender(<QaLoginPage />);

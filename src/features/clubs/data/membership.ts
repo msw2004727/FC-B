@@ -1,21 +1,19 @@
 /**
  * 俱樂部成員資格寫入（FC-B p46 teams）。
  *
- * 決策（已定案，不改）：
- * - 核准、退出 → 前端直寫 `users/{uid}`；payload 形狀必須通過 Rules 的
- *   `isTeamFieldShrinkOrClear` / `isSafeTeamMembershipUpdateByStaff` /
- *   `isSafeGrantedTeamReviewJoinUpdate`；`updatedAt` 用 `serverTimestamp()`。
- * - 不寫 `teams.members`；核准、退出後 best-effort 呼叫 Callable `recountTeamMembers` 由伺服器重算，
- *   不寫 `teams.coachUids`（Rules 的 `isTeamStaffFieldsOnly` 不含 coachUids）。
+ * 決策：
+ * - 退出 → 前端直寫 `users/{uid}`；payload 形狀必須通過 Rules 的 `isTeamFieldShrinkOrClear`；
+ *   `updatedAt` 用 `serverTimestamp()`。
+ * - 不寫 `teams.members`；退出、審核同意後 best-effort 呼叫 Callable `recountTeamMembers` 由伺服器重算。
  * - 角色重算只走 `autoPromoteTeamRole` Callable。
- * - 申請加入走 `deliverToInbox` + `enqueuePrivilegedLineNotification` + `writeAuditLog`。
- * - 同 groupId 其他幹部訊息同步走 `syncGroupActionStatus`。
+ * - 申請加入走 `deliverToInbox` + `enqueuePrivilegedLineNotification` + `writeAuditLog`；
+ *   伺服器回 JOIN_REQUEST_PENDING／JOIN_REQUEST_COOLDOWN 時拋 JoinRequestBlockedError（帶 retryAfterHours），不再投遞其他幹部。
+ * - 審核（同意／拒絕）一律走 Callable `reviewTeamJoin`（club-unify §10.4）：伺服器把關幹部身分、寫會籍、
+ *   更新同輪副本與集中文件、通知申請人；前端不直寫 users、不呼叫 syncGroupActionStatus、不自發通知。
+ *   取代 T-090 的「自建俱樂部走 Callable、既有俱樂部前端直寫」雙路徑；忽略（ignored）已無入口，一併移除。
  * - 名稱比對分支不移植（R-ID-002），只以 uid 判定。
- * - T-090：自建俱樂部（createdVia === 'user_capability'）的核准／拒絕／忽略一律走 Callable `reviewTeamJoin`，
- *   通知由伺服器代發（客戶端不再發，避免重複）、不呼叫 syncGroupActionStatus；
- *   membershipAdded 為 true 才 best-effort 呼叫 recountTeamMembers。既有俱樂部維持原路徑。
- * - best-effort 副作用（audit log／推播／broadcast／syncGroupActionStatus）失敗只 warn，
- *   不得讓主結果失敗；主要寫入（users/updateDoc、deliverToInbox-of-request）失敗往外拋。
+ * - best-effort 副作用（audit log／推播／recount）失敗只 warn，不得讓主結果失敗；
+ *   主要寫入（users/updateDoc、deliverToInbox-of-request）失敗往外拋。
  *
  * ASSUMPTION: buildLeaveMembershipUpdate 只拿到 selfDoc，無法作 `ApiService.getTeam(id)` 名稱補齊；
  * 這裡以 selfDoc.teamNames 為優先，缺名時用 teamId 補位，與 A 於 `handleLeaveTeam` 中的
@@ -41,25 +39,14 @@ import { getFirebase } from '@/data/firebase';
 import { users } from '@/data/paths';
 import { t } from '@/i18n/i18n';
 
-import { isUserCapabilityTeam } from './team-source';
 import type { TeamDoc, TeamMember } from './types';
-import { teamJoinReviewErrorKey, UserFacingError } from './user-team-errors';
+import { extractCallableReason, teamJoinReviewErrorKey, UserFacingError } from './user-team-errors';
 
 /* ── 型別 ─────────────────────────────────────────── */
 
 export interface MembershipNormalized {
   ids: string[];
   names: string[];
-}
-
-export interface ApproveMembershipUpdate {
-  changed: boolean;
-  update: {
-    teamId: string | null;
-    teamName: string | null;
-    teamIds: string[];
-    teamNames: string[];
-  };
 }
 
 export interface LeaveMembershipUpdate {
@@ -69,36 +56,9 @@ export interface LeaveMembershipUpdate {
   teamNames: string[];
 }
 
-export interface InboxMessageForReview {
-  id: string;
-  meta?: {
-    teamId?: string;
-    teamName?: string;
-    applicantUid?: string;
-    applicantName?: string;
-    groupId?: string;
-    [key: string]: unknown;
-  } | null;
-  [key: string]: unknown;
-}
-
 export interface RequestTeamJoinInput {
   team: TeamDoc;
   applicant: TeamMember;
-}
-
-export interface ApproveTeamJoinInput {
-  team: TeamDoc;
-  applicantUid: string;
-  message: InboxMessageForReview;
-  reviewer: TeamMember;
-}
-
-export interface RejectTeamJoinInput {
-  team: TeamDoc;
-  applicantUid: string;
-  message: InboxMessageForReview;
-  reviewer: TeamMember;
 }
 
 export interface LeaveTeamInput {
@@ -147,50 +107,6 @@ export function normalizeMembership(
 }
 
 /**
- * 對應 A `handleTeamJoinAction` 的 approve 分支：
- *  1. 以 live doc 為基礎，
- *  2. 若 applicant 已在 targetTeamId 內 → changed=false，
- *  3. 否則 append 到尾端；新隊名稱缺時用 teamId 補位，
- *  4. teamId/teamName 永遠 == teamIds[0]/teamNames[0]。
- */
-export function buildApproveMembershipUpdate(
-  applicantLiveDoc: Record<string, unknown> | null | undefined,
-  teamId: string,
-  teamName: string,
-): ApproveMembershipUpdate {
-  const targetTeamId = String(teamId ?? '').trim();
-  const targetTeamName = String(teamName ?? '').trim();
-
-  const membership = normalizeMembership(applicantLiveDoc);
-  const alreadyIn = membership.ids.includes(targetTeamId);
-
-  const update: ApproveMembershipUpdate['update'] = {
-    teamId: membership.ids[0] ?? null,
-    teamName: membership.names[0] ?? '',
-    teamIds: [...membership.ids],
-    teamNames: [...membership.names],
-  };
-
-  if (!targetTeamId || alreadyIn) {
-    return { changed: false, update };
-  }
-
-  // ASSUMPTION: A 於 approve 分支只補新隊名稱（不變動既有隊名），
-  // 如此才能通過前端 Rules 的 isTeamMembershipPrefixUnchanged 檢查。
-  const nextIds = [...membership.ids, targetTeamId];
-  const nextNames = [...membership.names, targetTeamName || targetTeamId];
-  return {
-    changed: true,
-    update: {
-      teamId: nextIds[0] ?? null,
-      teamName: nextNames[0] ?? '',
-      teamIds: nextIds,
-      teamNames: nextNames,
-    },
-  };
-}
-
-/**
  * 對應 A `handleLeaveTeam` 的 `userTeamUpdates`。
  * 剩餘隊伍 → 取下一隊為第一順位；全部退出 → 清空（必須符合 Rules 的 clear 分支）。
  *
@@ -223,7 +139,6 @@ export function buildLeaveMembershipUpdate(
 
 /* ── 內部 helper ──────────────────────────────────── */
 
-const SYSTEM_SENDER = '系統';
 const SYSTEM_CATEGORY = 'system';
 const SYSTEM_CATEGORY_NAME = '系統';
 
@@ -242,15 +157,6 @@ function getApplicantName(applicant: TeamMember): string {
     || trimName(applicant.nickname)
     || trimName(applicant._docId)
     || '未知'
-  );
-}
-
-function getReviewerName(reviewer: TeamMember): string {
-  return (
-    trimName(reviewer.displayName)
-    || trimName(reviewer.name)
-    || trimName(reviewer.uid)
-    || '審核人'
   );
 }
 
@@ -383,73 +289,43 @@ async function writeAudit(payload: Omit<WriteAuditLogRequest, 'source'>): Promis
   return callFn('writeAuditLog', { ...payload, source: 'web' });
 }
 
-async function broadcastToOtherStaff(
-  team: TeamDoc,
-  teamId: string,
-  reviewerUid: string,
-  body: string,
-  lineSource: 'approve' | 'reject',
-  labelPrefix: string,
-  applicantUid: string,
-): Promise<void> {
-  const source = `team_join_review:broadcast:${lineSource}`;
-  const relationKeys = pickRelationKeys({ teamId, applicantUid });
-  const others = collectStaffUids(team).filter((uid) => uid && uid !== reviewerUid);
-  for (const staffUid of others) {
-    await runBestEffort(
-      () =>
-        deliverInboxMessage(staffUid, {
-          title: '入隊申請審核通知',
-          body,
-          senderName: SYSTEM_SENDER,
-          source,
-          relationKeys,
-        }),
-      `${labelPrefix}.deliverBroadcast`,
-      teamId,
-    );
-    await runBestEffort(
-      () =>
-        enqueuePrivilegedLine({
-          uid: staffUid,
-          title: '入隊申請審核通知',
-          body,
-          source,
-          relationKeys,
-        }),
-      `${labelPrefix}.enqueueLineBroadcast`,
-      teamId,
-    );
-  }
+/* ── 入隊審核：一律走 Callable reviewTeamJoin（club-unify §10.4） ─────── */
+
+/** 送給 reviewTeamJoin 的一筆申請；teamId 維持申請當時的格式（meta.teamId／team.id），不得改成別的代號。 */
+export interface TeamJoinReviewTarget {
+  teamId: string;
+  groupId: string;
+  applicantUid: string;
+  /** 審計紀錄的顯示名稱（不影響審核）。 */
+  teamName?: string;
 }
 
-/* ── T-090：自建俱樂部審核走 Callable ─────────────── */
-
-async function reviewUserCapabilityTeamJoin(
-  team: TeamDoc,
-  applicantUid: string,
-  message: InboxMessageForReview,
-  action: 'approve' | 'reject' | 'ignore',
+/**
+ * 同意／拒絕入隊申請：所有俱樂部都走 Callable `reviewTeamJoin`（伺服器把關幹部身分、寫會籍、更新同輪所有副本與集中文件、通知申請人）。
+ * 取代 T-090 只有自建俱樂部走 Callable、官方俱樂部前端直寫＋syncGroupActionStatus 的雙路徑（§10.4／§10.11：站內信不再審，只在成員頁審）。
+ * 錯誤轉成使用者文案（UserFacingError），不露出原始錯誤。
+ */
+export async function reviewTeamJoinRequest(
+  target: TeamJoinReviewTarget,
+  action: 'approve' | 'reject',
 ): Promise<ReviewTeamJoinResponse> {
-  // 後端以申請的 meta.teamId 比對（舊格式俱樂部為公開 id）；沒有才用 team.id。
-  const teamId = trimUid(message?.meta?.teamId) || trimUid(team?.id);
-  const groupId = trimName(message?.meta?.groupId);
-  const targetApplicantUid = trimUid(applicantUid);
-  if (!teamId || !groupId || !targetApplicantUid) {
+  const teamId = trimUid(target?.teamId);
+  const groupId = trimName(target?.groupId);
+  const applicantUid = trimUid(target?.applicantUid);
+  if (!teamId || !groupId || !applicantUid) {
     throw new UserFacingError(t('clubs.joinReview.error.notFound'));
   }
 
   let response: ReviewTeamJoinResponse;
   try {
-    response = await callFn('reviewTeamJoin', {
-      teamId,
-      groupId,
-      applicantUid: targetApplicantUid,
-      action,
-    });
+    response = await callFn('reviewTeamJoin', { teamId, groupId, applicantUid, action });
   } catch (err) {
     // 不露出原始錯誤；原因碼對照使用者文案。
-    throw new UserFacingError(t(teamJoinReviewErrorKey(err)));
+    throw new UserFacingError(t(teamJoinReviewErrorKey(err)), extractCallableReason(err));
+  }
+  // 這一輪已結案：同一瀏覽器若存著申請人這隊的 groupId，清掉（退修 r2，Opus P3）。
+  if (response?.actionStatus === 'approved' || response?.actionStatus === 'rejected') {
+    clearJoinGroupId(applicantUid, teamId);
   }
 
   if (response?.membershipAdded === true) {
@@ -459,9 +335,8 @@ async function reviewUserCapabilityTeamJoin(
       teamId,
     );
   }
-  // 與既有俱樂部路徑相同的審計紀錄（忽略不寫）；只在本次真的做出決定時寫。
-  // 不等待：失敗只記 warn，不影響審核結果、不延後畫面更新（runBestEffort 不會 reject）。
-  if (action !== 'ignore' && response?.alreadyReviewed === false) {
+  // 審計紀錄只在本次真的做出決定時寫；不等待，失敗只記 warn（runBestEffort 不會 reject）。
+  if (response?.alreadyReviewed === false) {
     const approved = action === 'approve';
     void runBestEffort(
       () =>
@@ -469,7 +344,7 @@ async function reviewUserCapabilityTeamJoin(
           action: approved ? 'team_join_approve' : 'team_join_reject',
           targetType: 'team',
           targetId: teamId,
-          targetLabel: trimName(message?.meta?.teamName) || trimName(team?.name),
+          targetLabel: trimName(target?.teamName),
           result: 'success',
           meta: { teamId, statusTo: approved ? 'approved' : 'rejected' },
         }),
@@ -481,6 +356,32 @@ async function reviewUserCapabilityTeamJoin(
 }
 
 /* ── 非同步：申請加入 ─────────────────────────────── */
+
+export type JoinRequestBlockedCode = 'JOIN_REQUEST_PENDING' | 'JOIN_REQUEST_COOLDOWN';
+
+/** 伺服器擋下重複申請（審核中／被拒冷卻中）；retryAfterHours 取自錯誤 details，至少 1。 */
+export class JoinRequestBlockedError extends Error {
+  readonly code: JoinRequestBlockedCode;
+  readonly retryAfterHours: number;
+
+  constructor(code: JoinRequestBlockedCode, retryAfterHours: number) {
+    super(code);
+    this.name = 'JoinRequestBlockedError';
+    this.code = code;
+    this.retryAfterHours = retryAfterHours;
+  }
+}
+
+function toJoinRequestBlocked(err: unknown): JoinRequestBlockedError | null {
+  const reason = extractCallableReason(err);
+  if (reason !== 'JOIN_REQUEST_PENDING' && reason !== 'JOIN_REQUEST_COOLDOWN') return null;
+  const details = err && typeof err === 'object' ? (err as { details?: unknown }).details : null;
+  const raw = details && typeof details === 'object'
+    ? Number((details as Record<string, unknown>)['retryAfterHours'])
+    : NaN;
+  const hours = Number.isFinite(raw) ? Math.min(24, Math.max(1, Math.ceil(raw))) : 24;
+  return new JoinRequestBlockedError(reason, hours);
+}
 
 export async function requestTeamJoin({
   team,
@@ -503,7 +404,7 @@ export async function requestTeamJoin({
     throw new Error('[membership] requestTeamJoin: no staff to review');
   }
 
-  const groupId = `tjr_${Date.now()}_${Math.random().toString(36).slice(2, 6).padEnd(4, '0')}`;
+  const groupId = resolveJoinGroupId(applicantUid, teamId);
   const body = `${applicantName} 申請加入「${teamName}」俱樂部，請審核此申請。`;
   const meta = { teamId, teamName, applicantUid, applicantName, groupId };
   const relationKeys = pickRelationKeys({ teamId, applicantUid });
@@ -526,6 +427,13 @@ export async function requestTeamJoin({
       });
       successCount += 1;
     } catch (err) {
+      // 審核中／冷卻中是針對申請人本身，換別的幹部也一樣會被擋：直接停，不送 LINE。
+      const blocked = toJoinRequestBlocked(err);
+      if (blocked) {
+        // 冷卻中＝上一輪已被拒絕結案，冷卻過後要用新的一輪。
+        if (blocked.code === 'JOIN_REQUEST_COOLDOWN') clearJoinGroupId(applicantUid, teamId);
+        throw blocked;
+      }
       // eslint-disable-next-line no-console
       // R-SAFE-012：log 不印收件人 UID。
       console.warn('[membership] requestTeamJoin.deliverToInbox failed', {
@@ -569,290 +477,84 @@ export async function requestTeamJoin({
   return { groupId };
 }
 
-/* ── 非同步：核准 ─────────────────────────────────── */
+/* ── 入隊申請：重試沿用同一輪 groupId ───────────────── */
 
-export async function approveTeamJoin({
-  team,
-  applicantUid,
-  message,
-  reviewer,
-}: ApproveTeamJoinInput): Promise<{ changed: boolean }> {
-  if (isUserCapabilityTeam(team)) {
-    const response = await reviewUserCapabilityTeamJoin(team, applicantUid, message, 'approve');
-    return { changed: response?.membershipAdded === true };
-  }
-  const teamId = trimUid(team?.id);
-  const metaTeamName = trimName(message?.meta?.teamName);
-  const teamName = metaTeamName || trimName(team?.name);
-  const reviewerUid = trimUid(reviewer?.uid);
-  const reviewerName = getReviewerName(reviewer ?? {});
-  const applicantName = trimName(message?.meta?.applicantName) || '未知';
-  const groupId = trimName(message?.meta?.groupId);
-  const targetApplicantUid = trimUid(applicantUid);
+/**
+ * 顧問 §3.1438②：每次申請都換新 groupId 時，第一輪只投遞到部分幹部、或其實成功只是回應遺失，
+ * 使用者重試會被伺服器當成新一輪而擋 24 小時（JOIN_REQUEST_PENDING）。
+ * 改成同一位使用者對同一個俱樂部 24 小時內沿用同一個 groupId（sessionStorage，key 綁 uid＋teamId）；
+ * 伺服器對已投遞過的幹部回 delivered: 0、同一封信回 already-exists，前端都當成功（inbox-delivery 已處理）。
+ * 儲存不可用或資料壞掉時退回產生新 groupId（同 clubs-session 的寫法，全部包 try/catch）。
+ */
+const JOIN_GROUP_TTL_MS = 24 * 60 * 60 * 1000; // 同 club-policy JOIN_REQUEST_COOLDOWN_MS
+// 同伺服器 team-join-request-delivery.js GROUP_ID_RE。
+const JOIN_GROUP_ID_RE = /^tjr_\d{10,16}_[a-z0-9]{1,8}$/;
 
-  if (!teamId) throw new Error('[membership] approveTeamJoin: team.id is required');
-  if (!targetApplicantUid) {
-    throw new Error('[membership] approveTeamJoin: applicantUid is required');
-  }
-
-  // 1. 讀 applicant live 文件
-  const db = await getDb();
-  const { doc, getDoc, updateDoc, serverTimestamp } = await import('firebase/firestore');
-  const liveSnap = await getDoc(doc(db, users, targetApplicantUid));
-  const liveData = (liveSnap.exists() ? liveSnap.data() : null) as Record<string, unknown> | null;
-  if (!liveData) {
-    throw new Error(`[membership] approveTeamJoin: applicant ${targetApplicantUid} not found`);
-  }
-
-  // 2. build
-  const result = buildApproveMembershipUpdate(liveData, teamId, teamName);
-
-  // 3. 若 changed，寫 users（主要寫入，失敗往外拋）
-  if (result.changed) {
-    await updateDoc(doc(db, users, targetApplicantUid), {
-      ...result.update,
-      updatedAt: serverTimestamp(),
-    });
-
-    // A 核准不重算角色（新成員沒有幹部職位）；角色重算只在退出時走 autoPromoteTeamRole。
-
-    // K3：人數交給伺服器 recountTeamMembers 重算；與下面的通知並行（best-effort，不會 reject），
-    // 不擋通知，本區塊最後才等它結束。
-    const recount = runBestEffort(
-      () => callFn('recountTeamMembers', { teamId }),
-      'approveTeamJoin.recountTeamMembers',
-      teamId,
-    );
-
-    // 5. 通知 applicant
-    const finalTeamName = result.update.teamName || teamName || result.update.teamId || '';
-    const notifyBody = `恭喜！您已成功加入「${finalTeamName}」俱樂部，審核人：${reviewerName}。`;
-    const relationKeys = pickRelationKeys({ teamId, applicantUid: targetApplicantUid });
-    await runBestEffort(
-      () =>
-        deliverInboxMessage(targetApplicantUid, {
-          title: '俱樂部申請通過',
-          body: notifyBody,
-          senderName: SYSTEM_SENDER,
-          source: 'team_join_review:approve',
-          relationKeys,
-        }),
-      'approveTeamJoin.deliverApplicant',
-      teamId,
-    );
-    await runBestEffort(
-      () =>
-        enqueuePrivilegedLine({
-          uid: targetApplicantUid,
-          title: '俱樂部申請通過',
-          body: notifyBody,
-          source: 'team_join_review:approve',
-          relationKeys,
-        }),
-      'approveTeamJoin.enqueueLineToApplicant',
-      teamId,
-    );
-
-    // 6. audit log
-    await runBestEffort(
-      () =>
-        writeAudit({
-          action: 'team_join_approve',
-          targetType: 'team',
-          targetId: teamId,
-          targetLabel: finalTeamName,
-          result: 'success',
-          meta: { teamId, statusTo: 'approved' },
-        }),
-      'approveTeamJoin.writeAuditLog',
-      teamId,
-    );
-    await recount;
-  }
-
-  // 審核者自己的那則訊息不直寫：inbox Rules 只允許本人改 read／readAt（A 的 updateMessage 對非 admin 會被拒），
-  // syncGroupActionStatus 以 collectionGroup 更新同 groupId 所有 pending 訊息（含審核者自己的）。
-  // 8. syncGroupActionStatus（best-effort）
-  if (groupId) {
-    await runBestEffort(
-      () =>
-        callFn('syncGroupActionStatus', {
-          groupId,
-          newStatus: 'approved',
-          reviewerName,
-        }),
-      'approveTeamJoin.syncGroupActionStatus',
-      teamId,
-    );
-
-    // 9. broadcast 給其他幹部
-    await broadcastToOtherStaff(
-      team,
-      teamId,
-      reviewerUid,
-      `「${reviewerName}」已同意「${applicantName}」加入「${teamName}」的申請。`,
-      'approve',
-      'approveTeamJoin',
-      targetApplicantUid,
-    );
-  }
-
-  return { changed: result.changed };
+function joinGroupStorageKey(uid: string, teamId: string): string | undefined {
+  if (!uid || !teamId || uid.includes(':') || teamId.includes(':')) return undefined;
+  return `club-join-group:${uid}:${teamId}`;
 }
 
-/* ── 非同步：拒絕 ─────────────────────────────────── */
-
-export async function rejectTeamJoin({
-  team,
-  applicantUid,
-  message,
-  reviewer,
-}: RejectTeamJoinInput): Promise<void> {
-  if (isUserCapabilityTeam(team)) {
-    await reviewUserCapabilityTeamJoin(team, applicantUid, message, 'reject');
-    return;
-  }
-  const teamId = trimUid(team?.id);
-  const metaTeamName = trimName(message?.meta?.teamName);
-  const teamName = metaTeamName || trimName(team?.name);
-  const reviewerUid = trimUid(reviewer?.uid);
-  const reviewerName = getReviewerName(reviewer ?? {});
-  const applicantName = trimName(message?.meta?.applicantName) || '未知';
-  const groupId = trimName(message?.meta?.groupId);
-  const targetApplicantUid = trimUid(applicantUid);
-
-  if (!teamId) throw new Error('[membership] rejectTeamJoin: team.id is required');
-  if (!targetApplicantUid) {
-    throw new Error('[membership] rejectTeamJoin: applicantUid is required');
-  }
-  // 拒絕沒有其他持久化寫入，審核狀態只能經 syncGroupActionStatus 落地；沒有 groupId 的舊訊息無法更新，直接拒絕操作。
-  if (!groupId) {
-    throw new Error('[membership] rejectTeamJoin: message.meta.groupId is required');
-  }
-
-  // 1. 主要寫入：先把同 groupId 的申請訊息改為 rejected，失敗往外拋（避免已通知申請人但訊息仍是 pending）。
-  await callFn('syncGroupActionStatus', {
-    groupId,
-    newStatus: 'rejected',
-    reviewerName,
-  });
-
-  // 2. 通知 applicant（best-effort，文案照 A）
-  const body = `很抱歉，您申請加入「${teamName}」俱樂部未獲通過。如有疑問，請聯繫俱樂部職員。`;
-  const relationKeys = pickRelationKeys({ teamId, applicantUid: targetApplicantUid });
-  await runBestEffort(
-    () =>
-      deliverInboxMessage(targetApplicantUid, {
-        title: '俱樂部申請結果',
-        body,
-        senderName: SYSTEM_SENDER,
-        source: 'team_join_review:reject',
-        relationKeys,
-      }),
-    'rejectTeamJoin.deliverApplicant',
-    teamId,
-  );
-  await runBestEffort(
-    () =>
-      enqueuePrivilegedLine({
-        uid: targetApplicantUid,
-        title: '俱樂部申請結果',
-        body,
-        source: 'team_join_review:reject',
-        relationKeys,
-      }),
-    'rejectTeamJoin.enqueueLineToApplicant',
-    teamId,
-  );
-
-  // 3. audit log（best-effort）
-  await runBestEffort(
-    () =>
-      writeAudit({
-        action: 'team_join_reject',
-        targetType: 'team',
-        targetId: teamId,
-        targetLabel: teamName,
-        result: 'success',
-        meta: { teamId, statusTo: 'rejected' },
-      }),
-    'rejectTeamJoin.writeAuditLog',
-    teamId,
-  );
-
-  // 4. 通知其他幹部（best-effort）
-  await broadcastToOtherStaff(
-    team,
-    teamId,
-    reviewerUid,
-    `「${reviewerName}」已拒絕「${applicantName}」加入「${teamName}」的申請。`,
-    'reject',
-    'rejectTeamJoin',
-    targetApplicantUid,
-  );
+function newJoinGroupId(nowMs: number): string {
+  return `tjr_${nowMs}_${Math.random().toString(36).slice(2, 6).padEnd(4, '0')}`;
 }
 
-/* ── 非同步：忽略（M-137）───────────────────────── */
-
-// 照 A `handleTeamJoinAction` 的 `ignore` 分支：
-//   只做同步審核狀態（syncGroupActionStatus）＋ opLog（best-effort）；
-//   不通知申請人、不通知其他幹部、不寫 audit、不改 users／teams。
-export interface IgnoreTeamJoinInput {
-  team: TeamDoc;
-  message: InboxMessageForReview;
-  reviewer: TeamMember;
+function removeStoredJoinGroup(key: string): void {
+  try {
+    window.sessionStorage.removeItem(key);
+  } catch {
+    // 儲存不可用：略過。
+  }
 }
 
-export async function ignoreTeamJoin({
-  team,
-  message,
-  reviewer,
-}: IgnoreTeamJoinInput): Promise<void> {
-  if (isUserCapabilityTeam(team)) {
-    await reviewUserCapabilityTeamJoin(
-      team,
-      trimUid(message?.meta?.applicantUid),
-      message,
-      'ignore',
-    );
-    return;
+/** 24 小時內沿用上次的 groupId；沒有、過期或壞資料就產生新的並記下。 */
+export function resolveJoinGroupId(uid: string, teamId: string, nowMs: number = Date.now()): string {
+  const key = joinGroupStorageKey(uid, teamId);
+  if (key) {
+    let raw: string | null = null;
+    try {
+      raw = window.sessionStorage.getItem(key);
+    } catch {
+      raw = null;
+    }
+    if (raw !== null) {
+      let parsed: unknown = null;
+      try {
+        parsed = JSON.parse(raw);
+      } catch {
+        parsed = null;
+      }
+      const rec = parsed as { groupId?: unknown; createdAt?: unknown } | null;
+      if (
+        rec && typeof rec === 'object'
+        && typeof rec.groupId === 'string' && JOIN_GROUP_ID_RE.test(rec.groupId)
+        && typeof rec.createdAt === 'number' && Number.isFinite(rec.createdAt)
+        && nowMs >= rec.createdAt && nowMs - rec.createdAt < JOIN_GROUP_TTL_MS
+      ) {
+        return rec.groupId;
+      }
+      removeStoredJoinGroup(key);
+    }
   }
-  const teamId = trimUid(team?.id);
-  const groupId = trimName(message?.meta?.groupId);
-  const reviewerUid = trimUid(reviewer?.uid);
-  const reviewerName = getReviewerName(reviewer ?? {});
-  const teamName = trimName(message?.meta?.teamName) || trimName(team?.name);
-  const applicantName = trimName(message?.meta?.applicantName) || '未知';
-
-  if (!teamId) throw new Error('[membership] ignoreTeamJoin: team.id is required');
-  // 照 A：沒有 groupId 就無法同步審核狀態（同 rejectTeamJoin 的理由），直接拒絕操作。
-  if (!groupId) {
-    throw new Error('[membership] ignoreTeamJoin: message.meta.groupId is required');
+  const groupId = newJoinGroupId(nowMs);
+  if (key) {
+    try {
+      window.sessionStorage.setItem(key, JSON.stringify({ groupId, createdAt: nowMs }));
+    } catch {
+      // 儲存不可用：這次照樣送，只是重試時不能沿用。
+    }
   }
+  return groupId;
+}
 
-  // 1. 主要寫入：把同 groupId 的 pending 訊息改為 ignored（Callable 白名單含 'ignored'）；失敗往外拋。
-  await callFn('syncGroupActionStatus', {
-    groupId,
-    newStatus: 'ignored',
-    reviewerName,
-  });
-
-  // 2. opLog（best-effort）。照 A `_writeOpLog('team_approve', '俱樂部審批', \`${reviewerName} 忽略「${applicantName}」加入「${teamName}」的申請\`)`。
-  // 以動態 import 呼叫 writeOpLog，避免 firebase/firestore 進入首屏靜態依賴（效能底線）。
-  await runBestEffort(
-    async () => {
-      const { writeOpLog } = await import('@/data/op-log');
-      await writeOpLog({
-        type: 'team_approve',
-        typeName: '俱樂部審批',
-        content: `${reviewerName} 忽略「${applicantName}」加入「${teamName}」的申請`,
-        actorUid: reviewerUid || null,
-        operator: reviewerName,
-      });
-    },
-    'ignoreTeamJoin.writeOpLog',
-    teamId,
-  );
+/**
+ * 這一輪已結案就清掉暫存的 groupId，之後再申請算新一輪（退修 r2，Opus P3：被剔除不經過 leaveTeam，
+ * 沿用已同意的 groupId 會讓新申請在審核時被當成「已由X同意」吞掉）。
+ * 呼叫點：退出成功、頁面確認已是成員、審核回 approved／rejected、申請被回冷卻中。
+ */
+export function clearJoinGroupId(uid: string, teamId: string): void {
+  const key = joinGroupStorageKey(uid, teamId);
+  if (key) removeStoredJoinGroup(key);
 }
 
 /* ── 非同步：退出 ─────────────────────────────────── */
@@ -899,5 +601,6 @@ export async function leaveTeam({
     teamId,
   );
 
+  clearJoinGroupId(uid, teamId);
   return { stillStaff };
 }

@@ -26,7 +26,7 @@ export interface TeamSubgroupManageSheetProps {
   deletingId?: string | null;
   onAdd: (name: string) => Promise<boolean>;
   onRename: (group: TeamSubgroup) => void;
-  /** 開邀請連結彈窗（經理、領隊、教練都能開）。 */
+  /** 開邀請連結彈窗（主席、經理、教練都能開）。 */
   onInvites: (group: TeamSubgroup) => void;
   onDelete: (group: TeamSubgroup) => void;
   onClose: () => void;

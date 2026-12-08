@@ -145,13 +145,13 @@ describe('QaBanner', () => {
     expect(screen.queryByRole('status')).toBeNull();
   });
 
-  it('QA 隊長顯示測試模式文案與登出按鈕', async () => {
+  it('QA 主席顯示測試模式文案與登出按鈕', async () => {
     readQaClaimsMock.mockResolvedValue({ persona: 'captain', agent: 'agent-1', exp: 1 });
     render(<QaBanner uid="uid-qa" />);
 
     const status = await screen.findByRole('status');
     expect(status.getAttribute('role')).toBe('status');
-    expect(bannerLabel()).toBe('QA 測試模式：QA測試-隊長');
+    expect(bannerLabel()).toBe('QA 測試模式：QA測試-主席');
     expect(screen.getByRole('button', { name: '登出 QA' })).toBeTruthy();
   });
 
@@ -185,14 +185,14 @@ describe('QaBanner', () => {
     expect(isInternalTestMode()).toBe(true);
     readQaClaimsMock.mockResolvedValue({ persona: 'captain', agent: 'agent-1', exp: 1 });
     const internalOn = render(<QaBanner uid="uid-qa" />);
-    expect((await screen.findByRole('status')).textContent).toContain('QA 測試模式：QA測試-隊長');
+    expect((await screen.findByRole('status')).textContent).toContain('QA 測試模式：QA測試-主席');
     internalOn.unmount();
 
     vi.stubEnv('DEV', false);
     vi.stubEnv('VITE_PUBLIC_LAUNCH', '1');
     expect(isInternalTestMode()).toBe(false);
     const internalOff = render(<QaBanner uid="uid-qa" />);
-    expect((await screen.findByRole('status')).textContent).toContain('QA 測試模式：QA測試-隊長');
+    expect((await screen.findByRole('status')).textContent).toContain('QA 測試模式：QA測試-主席');
     internalOff.unmount();
 
     readQaClaimsMock.mockResolvedValue(null);
@@ -388,7 +388,7 @@ describe('QaBanner', () => {
     const labelText = textElement(label);
     expect(labelText).not.toBeNull();
     expect(labelText?.classList.contains('ui-text')).toBe(true);
-    expect(labelText?.textContent).toBe('QA 測試模式：QA測試-隊長');
+    expect(labelText?.textContent).toBe('QA 測試模式：QA測試-主席');
 
     const button = screen.getByRole('button', { name: '登出 QA' });
     const buttonText = textElement(button);

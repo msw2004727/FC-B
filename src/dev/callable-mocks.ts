@@ -41,6 +41,42 @@ registerMock('listUserDirectory', async (req) => {
 
 registerMock('recordProfileView', async () => ({ status: 'counted' as const }));
 
+// 好友／關注（2026-12-08）：截圖台用的簡化狀態機，只記每位對方的關係，不模擬上限與每日一次。
+const socialMockState = new Map<string, { f: boolean; fr: boolean; out: boolean; inn: boolean }>();
+registerMock('socialAction', async (req) => {
+  const peer = req.peerUid ?? '';
+  const cur = socialMockState.get(peer) ?? { f: false, fr: false, out: false, inn: false };
+  const next = { ...cur };
+  if (req.action === 'follow') next.f = true;
+  if (req.action === 'unfollow') next.f = false;
+  if (req.action === 'request') {
+    next.f = true;
+    if (cur.inn) {
+      next.fr = true;
+      next.inn = false;
+    } else next.out = true;
+  }
+  if (req.action === 'cancel') next.out = false;
+  if (req.action === 'accept') Object.assign(next, { f: true, fr: true, inn: false });
+  if (req.action === 'reject') next.inn = false;
+  if (req.action === 'unfriend') Object.assign(next, { f: false, fr: false });
+  socialMockState.set(peer, next);
+  let following = 0;
+  let friends = 0;
+  socialMockState.forEach((v) => {
+    if (v.f) following += 1;
+    if (v.fr) friends += 1;
+  });
+  const keep = next.f || next.fr || next.out;
+  return {
+    ok: true as const,
+    entry: keep ? { f: next.f, fr: next.fr } : null,
+    pendingOut: next.out,
+    pendingIn: next.inn,
+    counts: { following, friends },
+  };
+});
+
 registerMock('incrementEventViewCount', async (req) => {
   const [{ getFirebase }, fs] = await Promise.all([
     import('@/data/firebase'),

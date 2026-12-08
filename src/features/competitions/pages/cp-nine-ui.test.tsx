@@ -195,7 +195,7 @@ describe('賽事首頁的指派記分員入口（第 9 項）', () => {
     }
     expect(entry).not.toBeNull();
     // 主辦專用卡裡緊接在「賽程管理」下面
-    const rows = [...(entry?.parentElement?.querySelectorAll(':scope > button') ?? [])].map((node) => (node.textContent ?? '').trim());
+    const rows = [...(entry?.parentElement?.querySelectorAll(':scope > button') ?? [])].map((node) => (node.getAttribute('aria-label') ?? node.textContent ?? '').trim());
     expect(rows[rows.indexOf('賽程管理') + 1]).toBe('指派工作人員');
     fireEvent.click(entry as HTMLElement);
     expect(window.location.pathname).toBe('/competitions/cup/staff');

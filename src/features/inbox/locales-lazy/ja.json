@@ -1,0 +1,7 @@
+{
+  "teamJoin": {
+    "goReview": "審査へ",
+    "approvedBy": "{name} が承認済み",
+    "rejectedBy": "{name} が却下済み"
+  }
+}

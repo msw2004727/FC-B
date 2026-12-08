@@ -10,6 +10,7 @@
  * - 設定：type → type；teachingEnabled → teachingEnabled；
  *   eduSettings → eduSettings（null 轉 deleteField）；
  *   allowMemberInvite → allowMemberInvite；
+ *   allowDupJersey → allowDupJersey；
  *   themeColor → themeColor（null 保留）；
  *   themeOverlayEnabled → themeOverlayEnabled；
  *   detailVisibility → detailVisibility。
@@ -64,7 +65,7 @@ export type TeamImageVariantsWrite = {
 
 /**
  * 對應 A 設定控制項、setTeamCategoryTag 與 clearTeamThemeColor。
- * 僅允許以下七欄；eduSettings 的 null 表示刪除，themeColor 的 null 原樣寫入。
+ * 僅允許以下八欄；eduSettings 的 null 表示刪除，themeColor 的 null 原樣寫入。
  */
 export type TeamSettingsPatch = Partial<{
   type: 'none' | 'competitive' | 'education' | 'leisure';
@@ -74,6 +75,7 @@ export type TeamSettingsPatch = Partial<{
     teachingEnabled: true;
   } & Record<string, unknown> | null;
   allowMemberInvite: boolean;
+  allowDupJersey: boolean;
   themeColor: string | null;
   themeOverlayEnabled: boolean;
   detailVisibility: Record<string, boolean>;
@@ -87,6 +89,7 @@ const settingsKeys = new Set<string>([
   'teachingEnabled',
   'eduSettings',
   'allowMemberInvite',
+  'allowDupJersey',
   'themeColor',
   'themeOverlayEnabled',
   'detailVisibility',
@@ -246,6 +249,7 @@ export async function saveTeamSettingsPatch(
         break;
       case 'teachingEnabled':
       case 'allowMemberInvite':
+      case 'allowDupJersey':
       case 'themeOverlayEnabled':
         if (typeof value !== 'boolean') fail(`${key} must be boolean`);
         validated[key] = value;
@@ -305,7 +309,7 @@ export async function saveTeamSettingsPatch(
 }
 
 /**
- * 對應 A 經 updateTeam 寫入的八個領隊／教練欄位及 updatedAt。
+ * 對應 A 經 updateTeam 寫入的八個經理／教練欄位及 updatedAt。
  * 拒絕額外欄位，不寫 captainUid、captainName 或伺服器維護的 members。
  */
 export async function saveTeamRoleUpdates(
@@ -440,7 +444,7 @@ export async function saveTeamMemberMatchData(
 /**
  * 使用 FieldPath 單點更新指定成員的 notes 與 updatedAt。
  * 紀錄 updatedAt 保留 ISO 字串，文件 updatedAt 使用 serverTimestamp，
- * 頂層符合領隊／教練欄位白名單。
+ * 頂層符合經理／教練欄位白名單。
  * @param existingRecord 保留相容，已不使用：改用巢狀欄位路徑單點更新，不再重建整筆紀錄
  */
 export async function saveTeamMemberNote(

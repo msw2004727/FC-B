@@ -1,6 +1,22 @@
 {
   "subgroups": {
-    "editBtn": "소그룹 편집",
+    "filterLabel": "그룹별 필터",
+    "filterAll": "전체 그룹",
+    "filterNone": "그룹 없음",
+    "searchPlaceholder": "이름·등번호·포지션 검색",
+    "searchLabel": "멤버 검색",
+    "searchClear": "검색 지우기",
+    "sortLabel": "정렬",
+    "clearAll": "초기화",
+    "noResult": "일치하는 멤버가 없습니다",
+    "sort": {
+      "default": "기본",
+      "jerseyAsc": "번호 ↑",
+      "jerseyDesc": "번호 ↓",
+      "joinedDesc": "최신순",
+      "joinedAsc": "오래된순"
+    },
+    "editBtn": "소그룹",
     "manageTitle": "소그룹 관리",
     "close": "닫기",
     "rename": "이름 변경",
@@ -16,8 +32,8 @@
     "cancel": "취소",
     "save": "저장",
     "deleteConfirm": "\"{name}\"을(를) 삭제할까요?",
-    "deleteNote": "이 소그룹으로 신청한 대회 팀은 유지되지만, 이후 명단 등록은 매니저나 리더만 할 수 있습니다.",
-    "deleteNoteCoach": "이 소그룹으로 신청한 대회 팀은 유지되지만, 이후 명단 등록은 매니저, 리더 또는 신청한 코치만 할 수 있습니다.",
+    "deleteNote": "이 소그룹으로 신청한 대회 팀은 유지되지만, 이후 명단 등록은 회장이나 매니저만 할 수 있습니다.",
+    "deleteNoteCoach": "이 소그룹으로 신청한 대회 팀은 유지되지만, 이후 명단 등록은 회장, 매니저 또는 신청한 코치만 할 수 있습니다.",
     "tagBtn": "소그룹 설정",
     "tagTitle": "소그룹 설정: {name}",
     "tagTitleSelf": "소그룹 설정: {name} (나)",
@@ -70,5 +86,36 @@
       "joined": "{sg} 소그룹에 참여했습니다.",
       "close": "닫기"
     }
+  },
+  "joinReview": {
+    "title": "가입 신청",
+    "reviewBtn": "심사",
+    "badgeLabel": "대기 {count}건",
+    "approve": "승인",
+    "reject": "거절",
+    "viewProfile": "프로필",
+    "approvedBy": "{name} 님이 승인함",
+    "rejectedBy": "{name} 님이 거절함",
+    "approved": "승인됨",
+    "rejected": "거절됨",
+    "alreadyMember": "이미 멤버",
+    "removeFromList": "목록에서 제거",
+    "empty": "대기 중인 신청이 없습니다",
+    "remaining": "{count}건 더 있음",
+    "loadMore": "더 보기",
+    "rejectConfirm": "{name} 님의 신청을 거절할까요?",
+    "cancel": "취소",
+    "failed": "처리에 실패했습니다. 다시 시도해 주세요.",
+    "loadError": "신청을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.",
+    "unknownApplicant": "존재하지 않는 계정",
+    "denied": "클럽 스태프만 심사할 수 있습니다",
+    "blocked": {
+      "pending": "이미 이 클럽에 신청했습니다. 심사를 기다려 주세요({hours}시간 후 다시 신청 가능)",
+      "cooldown": "신청이 승인되지 않았습니다. {hours}시간 후 다시 신청할 수 있습니다"
+    }
+  },
+  "memberCard": {
+    "manageBtn": "멤버",
+    "doneBtn": "완료"
   }
 }

@@ -1,0 +1,7 @@
+{
+  "teamJoin": {
+    "goReview": "Go to review",
+    "approvedBy": "Approved by {name}",
+    "rejectedBy": "Declined by {name}"
+  }
+}

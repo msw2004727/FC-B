@@ -1,6 +1,22 @@
 {
   "subgroups": {
-    "editBtn": "Sửa nhóm",
+    "filterLabel": "Lọc theo nhóm",
+    "filterAll": "Mọi nhóm",
+    "filterNone": "Chưa có nhóm",
+    "searchPlaceholder": "Tìm tên, số áo, vị trí",
+    "searchLabel": "Tìm thành viên",
+    "searchClear": "Xóa tìm kiếm",
+    "sortLabel": "Sắp xếp",
+    "clearAll": "Xóa lọc",
+    "noResult": "Không có thành viên phù hợp",
+    "sort": {
+      "default": "Mặc định",
+      "jerseyAsc": "Số áo ↑",
+      "jerseyDesc": "Số áo ↓",
+      "joinedDesc": "Mới nhất",
+      "joinedAsc": "Cũ nhất"
+    },
+    "editBtn": "Nhóm",
     "manageTitle": "Quản lý nhóm",
     "close": "Đóng",
     "rename": "Đổi tên",
@@ -16,8 +32,8 @@
     "cancel": "Hủy",
     "save": "Lưu",
     "deleteConfirm": "Xóa \"{name}\"?",
-    "deleteNote": "Các đội đã đăng ký giải bằng nhóm này vẫn được giữ, nhưng sau đó chỉ quản lý hoặc trưởng nhóm mới có thể đăng ký danh sách.",
-    "deleteNoteCoach": "Các đội đã đăng ký giải bằng nhóm này vẫn được giữ, nhưng sau đó chỉ quản lý, trưởng nhóm hoặc huấn luyện viên đã đăng ký mới có thể đăng ký danh sách.",
+    "deleteNote": "Các đội đã đăng ký giải bằng nhóm này vẫn được giữ, nhưng sau đó chỉ chủ tịch hoặc quản lý mới có thể đăng ký danh sách.",
+    "deleteNoteCoach": "Các đội đã đăng ký giải bằng nhóm này vẫn được giữ, nhưng sau đó chỉ chủ tịch, quản lý hoặc huấn luyện viên đã đăng ký mới có thể đăng ký danh sách.",
     "tagBtn": "Chọn nhóm",
     "tagTitle": "Chọn nhóm: {name}",
     "tagTitleSelf": "Chọn nhóm: {name} (bạn)",
@@ -70,5 +86,36 @@
       "joined": "Đã tham gia nhóm \"{sg}\".",
       "close": "Đóng"
     }
+  },
+  "joinReview": {
+    "title": "Yêu cầu tham gia",
+    "reviewBtn": "Duyệt",
+    "badgeLabel": "{count} chờ duyệt",
+    "approve": "Đồng ý",
+    "reject": "Từ chối",
+    "viewProfile": "Hồ sơ",
+    "approvedBy": "{name} đã đồng ý",
+    "rejectedBy": "{name} đã từ chối",
+    "approved": "Đã đồng ý",
+    "rejected": "Đã từ chối",
+    "alreadyMember": "Đã là thành viên",
+    "removeFromList": "Bỏ khỏi danh sách",
+    "empty": "Không có yêu cầu chờ duyệt",
+    "remaining": "Còn {count} yêu cầu",
+    "loadMore": "Tải thêm",
+    "rejectConfirm": "Từ chối yêu cầu của {name}?",
+    "cancel": "Hủy",
+    "failed": "Thao tác thất bại, vui lòng thử lại.",
+    "loadError": "Không tải được yêu cầu, vui lòng thử lại sau.",
+    "unknownApplicant": "Tài khoản không còn tồn tại",
+    "denied": "Chỉ nhân sự câu lạc bộ mới duyệt được",
+    "blocked": {
+      "pending": "Bạn đã gửi yêu cầu tham gia câu lạc bộ này, vui lòng chờ duyệt (có thể gửi lại sau {hours} giờ)",
+      "cooldown": "Yêu cầu không được chấp nhận, có thể gửi lại sau {hours} giờ"
+    }
+  },
+  "memberCard": {
+    "manageBtn": "Quản lý",
+    "doneBtn": "Xong"
   }
 }

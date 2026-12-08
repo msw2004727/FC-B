@@ -55,13 +55,24 @@ describe('canAssignCoach', () => {
 });
 
 describe('canTransferCaptain', () => {
-  it('經理 UID 相同或具有 manage_all 可轉移', () => {
+  it('主席 UID 相同或具有 manage_all 可轉移', () => {
     expect(canTransferCaptain(viewer('captain'), { captainUid: 'captain' })).toBe(true);
     expect(canTransferCaptain(
       viewer('admin', ['team.manage_all']),
       { captainUid: 'captain' },
     )).toBe(true);
     expect(canTransferCaptain(viewer('admin', ['team.manage_all']), {})).toBe(true);
+  });
+
+  // 12-07 俱樂部統一（F6、§13.3）：不分自建／官方；admin／super_admin 角色可代轉；主席空白時才認建立者／擁有者。
+  it('不分自建／官方；admin、super_admin 角色可代轉；非主席的建立者不行', () => {
+    const own = { captainUid: 'captain', creatorUid: 'creator', createdVia: 'user_capability' };
+    expect(canTransferCaptain(viewer('captain'), own)).toBe(true);
+    expect(canTransferCaptain(viewer('creator'), own)).toBe(false);
+    expect(canTransferCaptain({ ...viewer('a'), role: 'admin' }, own)).toBe(true);
+    expect(canTransferCaptain({ ...viewer('s'), role: 'super_admin' }, own)).toBe(true);
+    expect(canTransferCaptain({ ...viewer('c'), role: 'coach' }, own)).toBe(false);
+    expect(canTransferCaptain(viewer('creator'), { captainUid: '', creatorUid: 'creator' })).toBe(true);
   });
 
   it('拒絕訪客與空白 UID，即使具有 manage_all', () => {
@@ -83,7 +94,7 @@ describe('canTransferCaptain', () => {
     )).toBe(false);
   });
 
-  it('只比 UID，不比顯示名稱、建立者、擁有者或領隊', () => {
+  it('只比 UID，不比顯示名稱、建立者、擁有者或經理', () => {
     const team: TeamDoc = {
       captainUid: 'real-captain',
       captain: '同名',
@@ -97,7 +108,7 @@ describe('canTransferCaptain', () => {
     expect(canTransferCaptain(viewer('real-captain'), team)).toBe(true);
   });
 
-  it('UID 非空判斷可 trim，經理身分仍依指定嚴格相等', () => {
+  it('UID 非空判斷可 trim，主席身分仍依指定嚴格相等', () => {
     expect(canTransferCaptain(viewer(' captain '), { captainUid: 'captain' })).toBe(false);
     expect(canTransferCaptain(viewer('captain'), { captainUid: ' captain ' })).toBe(false);
   });

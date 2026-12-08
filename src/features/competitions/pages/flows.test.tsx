@@ -98,6 +98,7 @@ function spyActions() {
     leaveRoster: vi.fn(actions.leaveRoster),
     updateRosterNickname: vi.fn(actions.updateRosterNickname),
     syncRosterName: vi.fn(actions.syncRosterName),
+    updateRosterPlayer: vi.fn(actions.updateRosterPlayer),
     confirmRoster: vi.fn(actions.confirmRoster),
     unconfirmRoster: vi.fn(actions.unconfirmRoster),
     lockRosters: vi.fn(actions.lockRosters),
@@ -129,6 +130,7 @@ function spyActions() {
     removeStaff: vi.fn(actions.removeStaff),
     createInvite: vi.fn(actions.createInvite),
     revokeInvite: vi.fn(actions.revokeInvite),
+    rotateInvite: vi.fn(actions.rotateInvite),
     addCoHosts: vi.fn(actions.addCoHosts),
     leaveCoHost: vi.fn(actions.leaveCoHost),
     switchHostToClub: vi.fn(actions.switchHostToClub),
@@ -141,7 +143,10 @@ function spyActions() {
     requestMyDataRemoval: vi.fn(actions.requestMyDataRemoval),
     removeDivision: vi.fn(actions.removeDivision),
     continueWithdrawJob: vi.fn(actions.continueWithdrawJob),
+    unpublish: vi.fn(actions.unpublish),
     recheckRosterAge: vi.fn(actions.recheckRosterAge),
+    assignSlot: vi.fn(actions.assignSlot),
+    revertReview: vi.fn(actions.revertReview),
   };
 }
 

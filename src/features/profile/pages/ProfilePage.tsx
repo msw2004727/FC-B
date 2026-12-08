@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 
 import { emit, on } from '@/core/events';
 import { useGoBack } from '@/core/back-guard';
-import { SHOW_FAVORITES } from '@/core/hidden-features';
+import { FRIENDS_ENABLED, SHOW_FAVORITES } from '@/core/hidden-features';
 import { lt, useT } from '@/i18n/i18n';
 import { GuestAvatarIcon } from '@/ui/GuestAvatarIcon';
 import { useViewer, type ViewerView } from '../data/viewer';
@@ -53,6 +53,9 @@ import { readLineNotify } from '../data/line-notify-settings';
 import { canCreateShortcut, createHomeShortcut, knownCanCreateShortcut } from '@/features/pwa/shortcut';
 import { toast } from '@/ui/Toast';
 // A 的個人頁活動卡沿用活動列表的 tl-event-* 樣式（A 全站載入 activity.css）。
+// 好友頁籤（2026-12-08）：第一次展開才載入（friends-cache、名單、樣式都不進個人頁首屏）。
+const FriendsPanel = lazy(() => import('../friends/FriendsPanel'));
+
 import '@/features/events/legacy/activity.css';
 import '../legacy/profile.css';
 // 2026-11-16 站長選定液態玻璃（PROFILE-GLASS），寫在 A 的 profile.css 之後。
@@ -62,6 +65,9 @@ const SportPrefsGate = lazy(() => import('@/features/sport-prefs/SportPrefsGate'
 
 // M-128：移除 eduChildren；M-127：companions 改成就地展開的 LegacyCompanionsCard，
 // 不再走 B 既有 PeopleEditor。
+/** 進「我的」預設展開的頁籤（站長 12-08：推播）。 */
+const DEFAULT_QUICK_KEY = 'line';
+
 type Editor =
   | { kind: 'first' }
   | { kind: 'social'; platform: Platform }
@@ -318,7 +324,14 @@ function ProfileContent({
       ),
       badge: relatedLoading ? null : (relatedCounts?.registered.length ?? null),
       loading: relatedLoading,
-      render: (active) => <LegacyRelatedActivities section="registered" data={related} active={active} />,
+      // 站長 12-08：報名紀錄只在「報名」頁籤內顯示（原本固定在頁底、每個頁籤都看得到）。
+      // 第一次打開報名頁籤才掛載，沒打開過不讀紀錄；清單本身仍是卡片展開才讀（loadUserStats）。
+      render: (active) => (
+        <>
+          <LegacyRelatedActivities section="registered" data={related} active={active} />
+          <LegacyActivityRecordsCard uid={uid} summaryTask={summaryTask} onSummaryRefreshed={summaryRefreshed} />
+        </>
+      ),
     },
     {
       key: 'info',
@@ -378,6 +391,20 @@ function ProfileContent({
       deferred: !editable,
       render: () => <LegacyCompanionsCard embedded uid={uid} profile={profile} onSaved={saved} />,
     },
+    // 好友（站長 12-08 Q1-A「夥伴｜好友｜申請」、Q2「好友」）。名單只有本人看得到。
+    ...(FRIENDS_ENABLED && uid
+      ? [{
+          key: 'friends',
+          icon: 'friends',
+          label: lt('好友', '好友'),
+          ariaLabel: lt('好友與關注', '好友與關注'),
+          render: (active: boolean) => (
+            <Suspense fallback={<div class="profile-quick-body ff-panel-wait" aria-busy="true" />}>
+              <FriendsPanel owner={uid} active={active} />
+            </Suspense>
+          ),
+        } satisfies QuickItem]
+      : []),
     // 照 A `_showApplicationsCard`：有申請才留。讀取中（null）不畫鈕：多數使用者沒有申請，
     // 讀取中先畫、讀完才拿掉會讓置中的快捷列整排左右位移一次（Opus 交叉審 P2-1，站長「不造成版面位移」原則）。
     ...((applications?.length ?? 0) > 0
@@ -409,6 +436,10 @@ function ProfileContent({
       : []),
   ];
 
+  // 網址 ?open=<key>（首頁浮球、九宮格「開啟通知」）照舊優先；沒帶或帶了不存在的 key 才用預設「推播」（站長 12-08）。
+  const openParam = new URLSearchParams(location.search).get('open');
+  const openParamValid = !!openParam && quickItems.some((item) => item.key === openParam && !item.action);
+
   return (
     <div id="profile-content">
       <LegacyProfileTopSection
@@ -433,13 +464,13 @@ function ProfileContent({
       <ProfileQuickBar
         items={quickItems}
         groupLabel={t('profile.quick.group')}
-        initialOpenKey={editable ? new URLSearchParams(location.search).get('open') : null}
+        initialOpenKey={editable ? openParam : null}
+        defaultOpenKey={openParamValid ? null : DEFAULT_QUICK_KEY}
       />
 
       {SHOW_FAVORITES && (
         <LegacyFavoritesCard uid={uid} profile={profile} />
       )}
-      <LegacyActivityRecordsCard uid={uid} summaryTask={summaryTask} onSummaryRefreshed={summaryRefreshed} />
 
       {(firstOpen || editor?.kind === 'first') && (
         <FirstLoginEditor

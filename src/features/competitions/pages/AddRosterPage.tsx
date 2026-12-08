@@ -24,6 +24,7 @@ import { CpCard, CpFrame, CpI18nPending } from '../ui/shell';
 import { StatusTag } from '../ui/status-tag';
 import { useCoachManager } from '../coach-manage';
 import { liveEntryUnits } from '../data/entry-units';
+import { jerseyInputOf } from '../data/jersey';
 
 async function loadHead(env: CpInjectedEnv, cid: string): Promise<CpBundle> {
   const [competition, divisions, entries] = await Promise.all([
@@ -103,9 +104,10 @@ function AddView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId: st
     : (adult && nickname.trim() ? nickname.trim() : maskedPublicName(realName));
   const ackKey = noAgeBirthday ? 'ackPublicName' : (adult && nickname.trim() ? 'ackNickname' : 'ackMasked');
 
-  const fieldError = (field: 'number' | 'realName'): string | undefined => (
-    error?.field === field ? reasonText(ct, error.reason, error.params) : undefined
-  );
+  const fieldError = (field: 'number' | 'realName'): string | undefined => {
+    if (error?.field !== field) return undefined;
+    return field === 'number' && error.reason === 'FIELD_RANGE' ? ct('jerseyRange') : reasonText(ct, error.reason, error.params);
+  };
 
   async function submit(): Promise<void> {
     if (!realName.trim()) {
@@ -120,12 +122,9 @@ function AddView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId: st
       setError({ reason: 'BIRTHDAY_INVALID' });
       return;
     }
-    if (number.trim() === '') {
-      setError({ reason: 'FIELD_REQUIRED', field: 'number' });
-      return;
-    }
-    const parsed = Number(number);
-    if (!Number.isInteger(parsed) || parsed < 0 || parsed > 99) {
+    // 背號選填（設計書 6.3）：空白＝null（不要背號），0～999 才送。
+    const parsed = jerseyInputOf(number);
+    if (parsed === 'bad') {
       setError({ reason: 'FIELD_RANGE', field: 'number' });
       return;
     }
@@ -159,7 +158,8 @@ function AddView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId: st
       }));
       backToRoster();
     } catch (err) {
-      setError(errorOf(err));
+      const info = errorOf(err);
+      setError(info.reason === 'FIELD_RANGE' && info.params.field === 'number' ? { ...info, field: 'number' } : info);
     } finally {
       setBusy(false);
     }
@@ -202,7 +202,7 @@ function AddView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId: st
             <div class="cps-hint-line"><StatusTag kind="neutral" label={ct('minor')} /></div>
           ) : null}
           <div class="cps-grid2">
-            <Input label={ct('number')} type="number" value={number} min={0} max={99} error={fieldError('number')} onValueChange={setNumber} />
+            <Input label={ct('number')} type="number" value={number} min={0} max={999} error={fieldError('number')} onValueChange={setNumber} />
             <div />
           </div>
           <PositionField value={position} text={positionText} onChange={(next, text) => { setPosition(next); setPositionText(text); }} />

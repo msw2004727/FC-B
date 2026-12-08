@@ -32,7 +32,7 @@ export const BUILTIN_ROLE_KEYS = [
 export const BASE_ROLES: Readonly<Record<string, RoleInfo>> = {
   user:        { level: 0, label: '一般用戶', color: '#6b7280' },
   coach:       { level: 1, label: '教練',     color: '#0d9488' },
-  captain:     { level: 2, label: '領隊',     color: '#7c3aed' },
+  captain:     { level: 2, label: '主席',     color: '#7c3aed' },
   venue_owner: { level: 3, label: '場主',     color: '#d97706' },
   admin:       { level: 4, label: '管理員',   color: '#2563eb' },
   super_admin: { level: 5, label: '總管',     color: '#dc2626' },
@@ -187,7 +187,7 @@ export interface DrawerMenuEntry {
 
 /**
  * B 的抽屜順序（DRAWER-GLASS，站長 2026-11-16）：權限由低到高，不再照 A 把黑名單插在總管項目中間。
- * ①所有人 ②教練／領隊 ③管理員（含黑名單）④總管。誰看得到仍只看 canAccessDrawerItem。
+ * ①所有人 ②教練／主席 ③管理員（含黑名單）④總管。誰看得到仍只看 canAccessDrawerItem。
  * routePath 對照 `b_routes-summary.txt`（B 已註冊的後台／管理路由）：
  * - page-my-activities → /my-activities
  * - page-admin-dashboard → /admin/ops
@@ -348,7 +348,7 @@ function drawerGroupTone(
 }
 
 /**
- * 可見項目收成四張卡（一般 → 教練／領隊 → 管理員 → 總管）。
+ * 可見項目收成四張卡（一般 → 教練／主席 → 管理員 → 總管）。
  * 空卡不畫。分隔線與舊的 auto-divider 不再產出。
  * 「後台管理」只在管理員卡或總管卡至少一張有項目時畫一次，放在這兩張卡前面。
  */

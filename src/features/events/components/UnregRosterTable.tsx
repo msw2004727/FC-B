@@ -10,12 +10,11 @@
  * - 資料來源：該活動 `attendanceRecords` 中 `type === 'unreg'` 且未刪除（排除 `removed`／`cancelled`）的紀錄；同一 `uid` 只列一次，依名字排序。
  * - 權限：照 A `canManage = canOperateEventSite(e) === true`。無權限時不顯示「編輯」按鈕，僅唯讀顯示表格。
  * - 「踢掉」：`appConfirm('確定要將 {名字} 從未報名單中移除嗎？')` → 以 `removeAttendance` 軟刪該用戶於此活動的所有有效出席紀錄（unreg / checkin / checkout / note），寫 `writeOpLog('unreg_removed', '移除未報名掃碼', '從「{活動}」移除 {名字}')`，toast「已將 {名字} 從未報名單中移除」。
- * - 「編輯／完成」：編輯模式開放勾選簽到／簽退與備註；旗標 true 時「完成」只 flush 即時存檔並提示「儲存完成」，不呼叫結算或發經驗值；false 回退「關閉編輯」與舊版結算提示。
+ * - 「編輯／完成」：編輯模式開放勾選簽到／簽退與備註；旗標 true 時「完成」只 flush 即時存檔並提示「儲存完成」，不呼叫結算或發經驗值；false 回退「關閉編輯」（站長 12-07 舊站下線：拿掉舊版結算提示與連結）。
  * - R-ID-002：只以 `uid` 比對，不移植名字比對分支。
  */
 
 import type { JSX } from 'preact';
-import { LEGACY_SETTLE_URL } from './legacy-links';
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { reportClientError } from '@/core/error-report';
 import { CALLABLES_DEPLOYED } from '@/data/callables-deployed';
@@ -709,32 +708,11 @@ export function UnregRosterTable({
     );
   }
 
-  function renderLegacySettleBanner(): JSX.Element | null {
-    if (!tableEditing || CALLABLES_DEPLOYED) return null;
-    return (
-      <div
-        role="note"
-        style="display:flex;align-items:center;flex-wrap:wrap;gap:.4rem;margin:.25rem 0 .45rem;padding:.25rem .5rem;border-radius:var(--radius-sm);background:rgba(245,158,11,.14);color:var(--text-primary);font-size:.75rem;line-height:1.4"
-      >
-        <span>請在舊版按完成以結算經驗值與放鴿子</span>
-        <a
-          href={LEGACY_SETTLE_URL}
-          target="_blank"
-          rel="noopener noreferrer"
-          style="color:var(--primary, #1565c0);font-weight:600;text-decoration:underline;white-space:nowrap"
-        >
-          前往舊版
-        </a>
-      </div>
-    );
-  }
-
   const topBtn = renderTopButton();
   const headerTitle = `未報名單（${people.length}）`;
 
   return (
     <div style="overflow-x:auto">
-      {renderLegacySettleBanner()}
       <table style="width:100%;border-collapse:collapse;font-size:.8rem;table-layout:fixed">
         <thead>
           <tr style="border-bottom:2px solid var(--border)">

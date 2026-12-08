@@ -65,10 +65,11 @@ describe('canManageAllTeams（置頂／上下架／光跡）', () => {
 });
 
 describe('canAccessTeamManageRecord（A _canEditTeamByRoleOrCaptain ∨ _canManageTeamMembers）', () => {
+  // 測試同步更新（12-07 俱樂部統一 §13.7）：擁有者只認現任主席；有主席時建立者／擁有者欄位不算。
   it.each([
     ['U-cap', true],
-    ['U-creator', true],
-    ['U-owner', true],
+    ['U-creator', false],
+    ['U-owner', false],
     ['U-lead', true],
     ['U-coach', true],
     ['U-user', false],
@@ -82,7 +83,8 @@ describe('canAccessTeamManageRecord（A _canEditTeamByRoleOrCaptain ∨ _canMana
 });
 
 /**
- * 刪除判斷對齊 Callable deleteTeam：super_admin ∨ ((擁有者 ∨ manage_all) ∧ (教練以上 ∨ team_join_repair))。
+ * 刪除判斷對齊 Callable deleteTeam：super_admin ∨ 現任主席 ∨（manage_all ∧（教練以上 ∨ team_join_repair））。
+ * 測試同步更新（12-07 俱樂部統一 F4、§13.7）：擁有者不分角色可刪（伺服器 isTeamOwner 免教練以上）；擁有者只認現任主席。
  * 已知限制（顧問裁定接受）：Callable 只比對 uid（第二身分不參與擁有權）；rolePermissions 缺文件不套預設
  * （正式三個角色文件都存在）；Callable 角色等級表不含自訂角色（正式 customRoles 為 0，日後與 T-079a 一起開卡）。
  */
@@ -91,15 +93,28 @@ describe('canDeleteTeam（對齊 Callable deleteTeam）', () => {
     return { ...viewer(uid, perms), role, roleLevel };
   }
 
-  it('角色低於教練的擁有者看不到', () => {
-    expect(canDeleteTeam(deleter('U-cap', 'user', 0), team)).toBe(false);
+  it('現任主席不分角色看得到；有主席時建立者看不到', () => {
+    expect(canDeleteTeam(deleter('U-cap', 'user', 0), team)).toBe(true);
     expect(canDeleteTeam(deleter('U-creator', 'user', 0), team)).toBe(false);
   });
 
-  it('教練以上的擁有者三欄看得到；教練以上的領隊、教練、非擁有者看不到', () => {
+  it('主席空白時才認建立者／擁有者欄位（嚴格相等）', () => {
+    const noCaptain: TeamDoc = { ...team, captainUid: '  ', ownerUid: 'U-owner' };
+    expect(canDeleteTeam(deleter('U-creator', 'user', 0), noCaptain)).toBe(true);
+    expect(canDeleteTeam(deleter('U-owner', 'user', 0), noCaptain)).toBe(true);
+    expect(canDeleteTeam(deleter('U-owner', 'user', 0), { ...noCaptain, ownerUid: ' U-owner ' })).toBe(false);
+  });
+
+  it('不分自建／官方：自建俱樂部同一判斷', () => {
+    const own: TeamDoc = { ...team, createdVia: 'user_capability' };
+    expect(canDeleteTeam(deleter('U-cap', 'user', 0), own)).toBe(true);
+    expect(canDeleteTeam(deleter('U-creator', 'user', 0), own)).toBe(false);
+  });
+
+  it('教練以上的主席看得到；教練以上的建立者、擁有者（非主席）、經理、教練、非擁有者看不到', () => {
     expect(canDeleteTeam(deleter('U-cap', 'captain', 2), team)).toBe(true);
-    expect(canDeleteTeam(deleter('U-creator', 'coach', 1), team)).toBe(true);
-    expect(canDeleteTeam(deleter('U-owner', 'coach', 1), team)).toBe(true);
+    expect(canDeleteTeam(deleter('U-creator', 'coach', 1), team)).toBe(false);
+    expect(canDeleteTeam(deleter('U-owner', 'coach', 1), team)).toBe(false);
     expect(canDeleteTeam(deleter('U-lead', 'coach', 1), team)).toBe(false);
     expect(canDeleteTeam(deleter('U-coach', 'coach', 1), team)).toBe(false);
     expect(canDeleteTeam(deleter('U-user', 'coach', 1), team)).toBe(false);
@@ -110,8 +125,8 @@ describe('canDeleteTeam（對齊 Callable deleteTeam）', () => {
     expect(canDeleteTeam(deleter('U-user', 'user', 0, ['team.manage_all']), team)).toBe(false);
   });
 
-  it('admin.repair.team_join_repair 可抵教練以上：user 擁有者看得到；非擁有者只有此權限看不到', () => {
-    expect(canDeleteTeam(deleter('U-cap', 'user', 0, ['admin.repair.team_join_repair']), team)).toBe(true);
+  it('admin.repair.team_join_repair 可抵教練以上（需另有 team.manage_all）；只有此權限看不到', () => {
+    expect(canDeleteTeam(deleter('U-user', 'user', 0, ['admin.repair.team_join_repair', 'team.manage_all']), team)).toBe(true);
     expect(canDeleteTeam(deleter('U-user', 'user', 0, ['admin.repair.team_join_repair']), team)).toBe(false);
   });
 
@@ -123,7 +138,7 @@ describe('canDeleteTeam（對齊 Callable deleteTeam）', () => {
 
 describe('canEditMemberMatchData（A editTeamMemberMatchData 守衛＝_canManageTeamMembers）', () => {
   // 測試同步更新（站長 2026-12-02）：背號／位置改跟編輯模式同一批身分，建立者與全站管理可。
-  it('球經、領隊、教練、建立者、全站管理可；一般用戶不可', () => {
+  it('主席、經理、教練、建立者、全站管理可；一般用戶不可', () => {
     expect(canEditMemberMatchData(viewer('U-cap'), team)).toBe(true);
     expect(canEditMemberMatchData(viewer('U-lead'), team)).toBe(true);
     expect(canEditMemberMatchData(viewer('U-coach'), team)).toBe(true);

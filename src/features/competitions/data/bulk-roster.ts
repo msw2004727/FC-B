@@ -1,5 +1,5 @@
 import type { TeamRosterRow } from '@/features/clubs/data/types';
-import type { CpBulkAddRosterResult } from './cp-callables';
+import type { CpBulkAddRosterInput, CpBulkAddRosterResult, CpBulkSource } from './cp-callables';
 
 /** 單次呼叫上限（與後端 BULK_MAX 相同）。 */
 export const BULK_MAX = 100;
@@ -260,4 +260,29 @@ export function bulkCanSubmit(picked: ReadonlySet<string>, inRoster: ReadonlySet
     if (!inRoster.has(uid)) out.push(uid);
   }
   return out;
+}
+
+/** 跳過（需要代填、已在他隊、已非隊員、名額已滿）任一組有人。 */
+export function bulkHasSkip(groups: BulkGroups): boolean {
+  return groups.needsProxy.length > 0 || groups.inOther.length > 0 || groups.notMember.length > 0 || groups.full.length > 0;
+}
+
+/**
+ * 送一鍵報名／手動勾選（報隊彈窗與名單頁「批量新增」共用，設計書 8.2）。
+ * 手動勾選每批 ≤100 分段送、結果合併；全隊／全組一次送。isAlive 回 false 時停在半途並回 null。
+ */
+export async function sendBulkAdd(
+  bulkAdd: (input: CpBulkAddRosterInput) => Promise<CpBulkAddRosterResult>,
+  input: { cid: string; enId: string; uids: readonly string[]; source: CpBulkSource },
+  isAlive: () => boolean = () => true,
+): Promise<BulkGroups | null> {
+  let groups = emptyBulkGroups();
+  const batches = input.source === 'manual-pick' ? chunkUids(input.uids) : [[...input.uids]];
+  for (const batch of batches) {
+    const res = await bulkAdd({ cid: input.cid, enId: input.enId, uids: batch, source: input.source, privacyAck: true });
+    if (!isAlive()) return null;
+    const partial = groupBulkResult(res);
+    groups = batches.length === 1 ? partial : mergeBulkGroups(groups, partial);
+  }
+  return groups;
 }

@@ -116,6 +116,18 @@ export const QUERY_LIMIT_REGISTRY: Readonly<Record<string, QueryLimitFile>> = {
       },
     ],
   },
+  'src/features/clubs/data/join-requests.ts': {
+    calls: 2,
+    entries: [
+      {
+        sites: 2,
+        purpose: '俱樂部成員頁審核清單：joinRequests 待審（每頁 JOIN_REQUESTS_PAGE_SIZE；缺複合索引時退回單欄位條件）',
+        orderBy: 'requestedAt asc（退回時依文件代號，頁內前端排序）',
+        overflow: '游標分頁（startAfter），可讀完',
+        status: 'ok',
+      },
+    ],
+  },
   'src/features/clubs/data/teams-repo.ts': {
     calls: 1,
     entries: [
@@ -147,8 +159,14 @@ export const QUERY_LIMIT_REGISTRY: Readonly<Record<string, QueryLimitFile>> = {
     ],
   },
   'src/features/competitions/data/cp-repo.ts': {
-    calls: 19,
+    calls: 20,
     entries: [
+      {
+        purpose: '某一隊名單的私密欄（rosterPrivate where enId ==，CP_READ_LIMIT.private；背號第三階段名單頁批量新增的 inRoster 與編輯彈窗備註現值，設計書 8.2）',
+        orderBy: '無排序',
+        overflow: '每隊名單上限 LIMITS.rosterMaxCap 40（FC functions-cp/src/cp/validate.ts），不大於讀取上限；讀取失敗時不預先停用、交後端 ALREADY_JOINED 跳過，備註讀不到時不送 note',
+        status: 'ok',
+      },
       {
         purpose: '我的賽事索引（cpMine/{uid}/items，CP_READ_LIMIT.mine 50）',
         orderBy: '無排序',
@@ -602,7 +620,7 @@ export interface UnboundedQueryEntry {
 export const UNBOUNDED_QUERY_WATCH: readonly UnboundedQueryEntry[] = [
   {
     file: 'src/features/events/data/range-stats.ts',
-    purpose: '主辦人活動統計：非全站管理者把本人主辦／擁有／隊長／委託的活動全部讀回再篩日期（全站管理者那條已用 date 範圍篩）',
+    purpose: '主辦人活動統計：非全站管理者把本人主辦／擁有／captainUid／委託的活動全部讀回再篩日期（全站管理者那條已用 date 範圍篩）',
     status: 'known-gap-batch-E',
     dateFormat: PADDED_DATE_NOTE,
   },

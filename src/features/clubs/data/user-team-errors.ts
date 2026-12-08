@@ -33,7 +33,9 @@ const USER_TEAM_CREATE_KEYS: Readonly<Record<string, string>> = {
   CREATE_USER_TEAM_ROLE_UNVERIFIED: 'clubs.userCreate.error.roleUnverified',
   TEAM_CREATE_CAPABILITY_DISABLED: 'clubs.userCreate.error.disabled',
   TEAM_CREATE_CAPABILITY_INVALID: 'clubs.userCreate.error.disabled',
-  USER_TEAM_CREATE_LIMIT: 'clubs.userCreate.error.ownLimit',
+  // 12-07 俱樂部統一（§3.1391）：所有俱樂部的現任主席最多 1 個，取代舊碼 USER_TEAM_CREATE_LIMIT（每人 3 個，伺服器已刪）；
+  // 有既有俱樂部名稱時改用 ownerLimitNamed（見 userTeamCreateErrorMessage）。
+  USER_TEAM_OWNER_LIMIT: 'clubs.userCreate.error.ownerLimit',
   TEAM_MEMBERSHIP_LIMIT: 'clubs.userCreate.error.membershipLimit',
   CREATE_USER_TEAM_INVALID_FIELD: 'clubs.userCreate.error.invalid',
   CREATE_USER_TEAM_UNKNOWN_FIELD: 'clubs.userCreate.error.invalid',
@@ -51,6 +53,27 @@ export function userTeamCreateErrorKey(error: unknown): string {
   return USER_TEAM_CREATE_KEYS[reason] ?? USER_TEAM_CREATE_FALLBACK_KEY;
 }
 
+// 伺服器 USER_TEAM_OWNER_LIMIT 的 details 是 { teamName }（最多 50 字）。
+function ownerLimitTeamName(error: unknown): string {
+  if (!error || typeof error !== 'object') return '';
+  const details = (error as { details?: unknown }).details;
+  if (!details || typeof details !== 'object') return '';
+  const name = (details as Record<string, unknown>)['teamName'];
+  return typeof name === 'string' ? name.trim().slice(0, 50) : '';
+}
+
+/** createUserTeam 錯誤 → 使用者文案；已是主席時帶出既有俱樂部名稱。 */
+export function userTeamCreateErrorMessage(
+  error: unknown,
+  translate: (key: string, params?: Record<string, string>) => string,
+): string {
+  if (extractCallableReason(error) === 'USER_TEAM_OWNER_LIMIT') {
+    const name = ownerLimitTeamName(error);
+    if (name) return translate('clubs.userCreate.error.ownerLimitNamed', { name });
+  }
+  return translate(userTeamCreateErrorKey(error));
+}
+
 const TEAM_JOIN_REVIEW_KEYS: Readonly<Record<string, string>> = {
   AUTH_REQUIRED: 'clubs.joinReview.error.authRequired',
   INVALID_CALLER_UID: 'clubs.joinReview.error.accountInvalid',
@@ -63,6 +86,10 @@ const TEAM_JOIN_REVIEW_KEYS: Readonly<Record<string, string>> = {
   TEAM_JOIN_SELF_REVIEW_DENIED: 'clubs.joinReview.error.selfReview',
   TEAM_JOIN_REVIEW_RETRY: 'clubs.joinReview.error.retry',
   TEAM_JOIN_REVIEW_FAILED: 'clubs.joinReview.error.failed',
+  // club-unify §10 伺服器新增的原因碼：沿用既有文案，不加首頁字典（申請人帳號不存在時清單本身只留「拒絕」）。
+  APPLICANT_NOT_FOUND: 'clubs.joinReview.error.notFound',
+  TEAM_JOIN_REQUEST_MISMATCH: 'clubs.joinReview.error.notFound',
+  TEAM_NOT_FOUND: 'clubs.joinReview.error.teamInvalid',
 };
 
 export const TEAM_JOIN_REVIEW_FALLBACK_KEY = 'clubs.joinReview.error.failed';
@@ -76,11 +103,14 @@ export function teamJoinReviewErrorKey(error: unknown): string {
 /** 帶「可直接顯示給使用者」文案的錯誤；收件匣等呼叫端優先顯示 userMessage。 */
 export class UserFacingError extends Error {
   readonly userMessage: string;
+  /** 伺服器原因碼（例如 APPLICANT_NOT_FOUND）；呼叫端要依原因改畫面時用，沒有就是空字串。 */
+  readonly reason: string;
 
-  constructor(userMessage: string) {
+  constructor(userMessage: string, reason = '') {
     super(userMessage);
     this.name = 'UserFacingError';
     this.userMessage = userMessage;
+    this.reason = reason;
   }
 }
 

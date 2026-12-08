@@ -23,8 +23,9 @@ import { boundedReason } from '../data/host-write';
 import { cleanLine } from '../data/names';
 import { DELETE_ARM_MS, useArmed } from './delete-competition';
 import { errorOf, reasonText } from './feedback';
-import { AlertIcon, NextIcon } from './shell';
+import { AlertIcon } from './shell';
 import { ClockIcon } from './host-icons';
+import { HintRow } from './hint-row';
 
 export interface StatusCompetitionProps {
   ct: CompetitionsT;
@@ -59,9 +60,12 @@ export function StatusCompetitionEntry(props: StatusCompetitionProps): JSX.Eleme
   const [open, setOpen] = useState(previewOpen != null);
   return (
     <>
-      <Button variant="ghost" leading={<ClockIcon />} trailing={<NextIcon />} onClick={() => setOpen(true)}>
-        {ct(entryKey(status))}
-      </Button>
+      <HintRow
+        label={ct(entryKey(status))}
+        hint={ct(status === 'published' ? 'hostHintStatus' : 'hostHintStatusResume')}
+        icon={<ClockIcon />}
+        onClick={() => setOpen(true)}
+      />
       {open ? (
         <StatusCompetitionDialog
           {...props}

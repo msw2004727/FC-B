@@ -32,10 +32,6 @@
       "desc": "super_admin 전용. 개인 메시지 사용 기록과 지정된 사용자의 감사 대화 내용을 확인합니다."
     }
   },
-  "legacyFallback": {
-    "body": "이 탭은 다음 단계에서 오픈될 예정입니다. 먼저 구버전에서 확인해 주세요.",
-    "linkLabel": "구버전에서 보기"
-  },
   "operation": {
     "searchPlaceholder": "작업자, UID, 유형, 내용, 활동 또는 문서 ID 검색",
     "allTypes": "전체 유형",

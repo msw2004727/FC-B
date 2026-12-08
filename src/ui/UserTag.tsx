@@ -40,8 +40,8 @@ export interface UserTagProps {
 const ROLE_LABELS: Record<UserRole, string> = {
   user: '一般用戶',
   coach: '教練',
-  captain: '領隊',
-  team_leader: '領隊',
+  captain: '主席',
+  team_leader: '經理',
   venue_owner: '場主',
   admin: '管理員',
   super_admin: '總管',

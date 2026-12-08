@@ -55,11 +55,11 @@ beforeEach(() => {
 
 describe('職員與入口狀態（純資料，不查詢）', () => {
   it.each([
-    ['一般成員', {}, false], ['隊長', { captainUid: 'u1' }, true],
-    ['舊領隊', { leaderUid: 'u1' }, true], ['領隊', { leaderUids: ['u1'] }, true],
+    ['一般成員', {}, false], ['主席', { captainUid: 'u1' }, true],
+    ['舊經理', { leaderUid: 'u1' }, true], ['經理', { leaderUids: ['u1'] }, true],
     ['教練', { coachUids: ['u1'] }, true], ['管理員非職員', { ownerUid: 'u1', creatorUid: 'u1' }, false],
-    ['空領隊陣列優先', { leaderUids: [], leaderUid: 'u1' }, false],
-    ['不同領隊陣列優先', { leaderUids: ['other'], leaderUid: 'u1' }, false],
+    ['空經理陣列優先', { leaderUids: [], leaderUid: 'u1' }, false],
+    ['不同經理陣列優先', { leaderUids: ['other'], leaderUid: 'u1' }, false],
     ['同名不授權', { captainName: 'u1' }, false],
   ])('%s', (_name, fields, allowed) => {
     const options = getTeamReservationStaffTeams('u1', [{ id: 't1', name: '一隊', ...fields }]);

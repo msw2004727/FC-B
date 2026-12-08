@@ -4,6 +4,7 @@ import { useLocation } from 'preact-iso';
 
 import { emit } from '@/core/events';
 import { SHOW_EXP } from '@/core/exp-display';
+import { FRIENDS_ENABLED } from '@/core/hidden-features';
 import { LOCKED_FEATURE_MSG } from '@/core/unavailable';
 import { useIdentitySettings } from '@/data/identity-settings';
 import { getEffectiveIdentity } from '@/data/identity-resolver';
@@ -41,6 +42,7 @@ import {
   resolveEffectiveRole,
   sanitizeHttpAvatarUrl,
 } from './profile-legacy-helpers';
+import { DeactivatedPeer, FriendFollowButtons } from '../../friends/FriendFollowButtons';
 import './public-profile.css';
 
 type RecordFilter = 'all' | 'completed' | 'cancelled';
@@ -289,6 +291,7 @@ export function LegacyUserCard({ uid }: LegacyUserCardProps): JSX.Element {
           <div style="font-size:.82rem;color:var(--text-muted);padding:.5rem 0">
             {lt('找不到用戶資料', '找不到用戶資料')}
           </div>
+          {FRIENDS_ENABLED && !isSelf && <DeactivatedPeer viewerUid={viewer.uid || null} peerUid={targetUid} />}
         </div>
       </div>
     );
@@ -490,20 +493,26 @@ export function LegacyUserCard({ uid }: LegacyUserCardProps): JSX.Element {
               <span>{t('profile.pp.pm')}</span>
             </button>
           ) : null}
-          <button type="button" class="pp-ab" data-action="friend" onClick={handleNotOpen}>
-            <LineIcon>
-              <circle cx="9.5" cy="8.5" r="3.3" />
-              <path d="M3.5 19.5c.7-3.3 3-5.1 6-5.1 1.6 0 3 .5 4.1 1.5" />
-              <path d="M18 13.5v6M15 16.5h6" />
-            </LineIcon>
-            <span>{t('profile.pp.addFriend')}</span>
-          </button>
-          <button type="button" class="pp-ab" data-action="follow" onClick={handleNotOpen}>
-            <LineIcon>
-              <path d="M12 3.8l2.4 4.9 5.4.8-3.9 3.8.9 5.4L12 16.2l-4.8 2.5.9-5.4-3.9-3.8 5.4-.8z" />
-            </LineIcon>
-            <span>{t('profile.pp.follow')}</span>
-          </button>
+          {FRIENDS_ENABLED && LINE_UID_RE.test(pmUid) ? (
+            <FriendFollowButtons viewerUid={viewer.uid || null} peerUid={pmUid} peerName={displayName} />
+          ) : (
+            <>
+            <button type="button" class="pp-ab" data-action="friend" onClick={handleNotOpen}>
+              <LineIcon>
+                <circle cx="9.5" cy="8.5" r="3.3" />
+                <path d="M3.5 19.5c.7-3.3 3-5.1 6-5.1 1.6 0 3 .5 4.1 1.5" />
+                <path d="M18 13.5v6M15 16.5h6" />
+              </LineIcon>
+              <span>{t('profile.pp.addFriend')}</span>
+            </button>
+            <button type="button" class="pp-ab" data-action="follow" onClick={handleNotOpen}>
+              <LineIcon>
+                <path d="M12 3.8l2.4 4.9 5.4.8-3.9 3.8.9 5.4L12 16.2l-4.8 2.5.9-5.4-3.9-3.8 5.4-.8z" />
+              </LineIcon>
+              <span>{t('profile.pp.follow')}</span>
+            </button>
+            </>
+          )}
         </div>
       ) : null}
       {popularityViews != null ? (

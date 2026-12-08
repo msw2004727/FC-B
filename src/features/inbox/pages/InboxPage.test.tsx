@@ -477,7 +477,9 @@ describe('InboxPage', () => {
     });
   });
 
-  it('審核同意成功後顯示 A 原文「已同意加入申請」（照 A 項目 2 message-actions-team.js）', async () => {
+  // club-unify plan §10.11：入隊申請站內信只當提醒，不在收件匣審；一律給「前往審核」連到成員頁審核清單。
+  // 修正前應失敗的理由：修正前 pending 的入隊申請在詳情裡畫「同意／拒絕／忽略」，沒有「前往審核」。
+  it('入隊申請（待審）只顯示「前往審核」，點了關詳情並帶 ?tab=members&review=1 前往俱樂部', async () => {
     const run = vi.fn().mockResolvedValue(undefined);
     mockEnsureMessageAction.mockResolvedValue({
       canAct: vi.fn().mockResolvedValue(true),
@@ -491,12 +493,13 @@ describe('InboxPage', () => {
           _docId: 'm1',
           type: 'system',
           typeName: '系統',
-          title: '俱樂部申請',
+          title: '俱樂部加入申請',
           body: '申請內容',
           time: '2025/01/01 10:00',
           read: true,
           actionType: 'team_join_request',
           actionStatus: 'pending',
+          meta: { teamId: 'tm 1', applicantUid: 'Uapplicant', groupId: 'tjr_1' },
         },
       ],
     });
@@ -504,20 +507,40 @@ describe('InboxPage', () => {
     const card = document.querySelector<HTMLElement>('.msg-card');
     if (!card) throw new Error('msg card missing');
     fireEvent.click(card);
-
-    await waitFor(() => {
-      expect(document.getElementById('msg-inbox-detail-modal')).toBeTruthy();
-    });
-
-    const approveBtn = await screen.findByText('同意');
+    const goBtn = await screen.findByText('前往審核');
+    expect(screen.queryByText('同意')).toBeNull();
+    expect(screen.queryByText('拒絕')).toBeNull();
     await act(async () => {
-      fireEvent.click(approveBtn);
+      fireEvent.click(goBtn);
+    });
+    expect(mockRoute).toHaveBeenCalledWith('/teams/tm%201?tab=members&review=1');
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('入隊申請（已審）顯示「已由某某同意」並保留「前往審核」', async () => {
+    renderPage({
+      messages: [
+        {
+          id: 'm1',
+          _docId: 'm1',
+          type: 'system',
+          title: '俱樂部加入申請',
+          body: '申請內容',
+          time: '2025/01/01 10:00',
+          read: true,
+          actionType: 'team_join_request',
+          actionStatus: 'approved',
+          reviewerName: '王主席',
+          meta: { teamId: 'tm1', applicantUid: 'Uapplicant', groupId: 'tjr_1' },
+        },
+      ],
     });
 
-    await waitFor(() => {
-      expect(run).toHaveBeenCalledTimes(1);
-      expect(mockToastShow).toHaveBeenCalledWith({ message: '已同意加入申請' });
-    });
+    const card = document.querySelector<HTMLElement>('.msg-card');
+    if (!card) throw new Error('msg card missing');
+    fireEvent.click(card);
+    expect(await screen.findByText('已由王主席同意')).toBeTruthy();
+    expect(screen.getByText('前往審核')).toBeTruthy();
   });
 
   it('搜尋輸入 180ms 去抖後才篩選（照 A U-043）', async () => {

@@ -179,7 +179,7 @@ describe('buildManageUserRequest（請求形狀契約）', () => {
       denied(() => buildManageUserRequest({ actor: actor('admin', 'all', 'uid-1'), target: target({ uid: 'uid-1' }), restriction: true }));
     });
 
-    it('缺 change_role 不能改角色；教練／領隊即使有權限碼也不行', () => {
+    it('缺 change_role 不能改角色；教練／主席即使有權限碼也不行', () => {
       denied(() => buildManageUserRequest({ actor: actor('admin', [PERM_USERS_RESTRICT]), target: target(), role: 'coach' }));
       denied(() => buildManageUserRequest({ actor: actor('coach', 'all'), target: target(), role: 'captain' }));
       denied(() => buildManageUserRequest({ actor: actor('captain', 'all'), target: target(), role: 'coach' }));

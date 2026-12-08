@@ -63,7 +63,8 @@ describe('賽事新外觀色票（第 0 批卡 0-2）', () => {
   const varsOf = (body: string) => [...body.matchAll(/(--d2-[\w-]+)\s*:/g)].map((m) => m[1] ?? '');
 
   it('--d2-* 只宣告在淺色、深色兩條規則裡，每個變數每個主題一次', () => {
-    const declaring = rules.filter((r) => varsOf(r.body).length > 0);
+    // 主辦設置頁平面化（.cph-flat，重設計第 1 批）只在自己範圍內覆寫既有變數，另一個案例檢查
+    const declaring = rules.filter((r) => varsOf(r.body).length > 0 && !r.sel.includes('.cph-flat'));
     expect(declaring.map((r) => r.sel)).toEqual([
       // 第 2 批卡 2-1 把記分頁根節點 .s4-root 加進兩條（施工-第2批 3.0）；清-2 把賽事清單根節點 .tournaments-root[data-d2] 加進兩條
       '.cps-root, .s4-page, .s4-root, .d2-panel, .tournaments-root[data-d2], .cp-danger-confirm #app-confirm-modal',
@@ -73,6 +74,13 @@ describe('賽事新外觀色票（第 0 批卡 0-2）', () => {
     expect(new Set(light).size).toBe(light.length);
     expect(new Set(dark).size).toBe(dark.length);
     expect(dark.filter((v) => !light.includes(v))).toEqual([]);
+  });
+
+  it('.cph-flat 只覆寫淺色規則已宣告的 --d2-* 變數，不新增變數；選擇器都限定在 .cph-flat 範圍', () => {
+    const light = varsOf(rules.find((r) => r.sel.startsWith('.cps-root, .s4-page'))?.body ?? '');
+    const flat = rules.filter((r) => varsOf(r.body).length > 0 && r.sel.includes('.cph-flat'));
+    expect(flat.map((r) => r.sel)).toEqual(['[data-theme] .cph-flat', '[data-theme=dark] .cph-flat']);
+    expect(flat.flatMap((r) => varsOf(r.body)).filter((v) => !light.includes(v))).toEqual([]);
   });
 
   it('賽事樣式不用 !important', () => {

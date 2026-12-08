@@ -1,10 +1,12 @@
-// 手動勾選成員：五個篩選、三種排序、全選／取消全選、inRoster 已勾停用。
+// 手動勾選成員（背號第三階段方案 A，站長 12-04）：身分、排序兩個等寬下拉；清單第一列「全選（N 人）」勾選框（可半勾），
+// 「已勾 N 人」放在這一列右側；已在名單的人勾起、停用並標「已在名單」。
+// 另匯出報隊彈窗與名單頁共用的「勾選成員 → 已勾 N 人」整列入口。
 import type { JSX } from 'preact';
 import { useMemo, useState } from 'preact/hooks';
 import { BottomSheet } from '@/ui/BottomSheet';
 import { Button } from '@/ui/Button';
 import { Checkbox } from '@/ui/Checkbox';
-import { Chip } from '@/ui/Chip';
+import { Select } from '@/ui/Select';
 import type { CompetitionsT } from '../i18n';
 import {
   BULK_FILTERS,
@@ -17,6 +19,7 @@ import {
   type BulkSort,
 } from '../data/bulk-roster';
 import { CpError } from './feedback';
+import { NextIcon } from './shell';
 
 export interface BulkPickSheetProps {
   ct: CompetitionsT;
@@ -29,6 +32,19 @@ export interface BulkPickSheetProps {
   error?: { reason: string; params?: Record<string, unknown> } | null;
   onSubmit: (uids: string[]) => void | Promise<void>;
   onClose: () => void;
+}
+
+/** 手動勾選的整列入口：左「勾選成員」，右「已勾 N 人 ›」（沒勾時「未勾選 ›」）。 */
+export function PickMembersRow({ ct, count, onOpen }: { ct: CompetitionsT; count: number; onOpen: () => void }): JSX.Element {
+  return (
+    <button type="button" class="cps-pickrow" onClick={onOpen}>
+      <span class="cps-pickrow__t">{ct('bulkPickRow')}</span>
+      <span class={count > 0 ? 'cps-pickrow__n' : 'cps-pickrow__n cps-pickrow__n--off'}>
+        {count > 0 ? ct('bulkPickedCount', { count }) : ct('bulkPickNone')}
+      </span>
+      <NextIcon />
+    </button>
+  );
 }
 
 export function BulkPickSheet(props: BulkPickSheetProps): JSX.Element {
@@ -44,6 +60,11 @@ export function BulkPickSheet(props: BulkPickSheetProps): JSX.Element {
 
   const canSubmitList = useMemo(() => bulkCanSubmit(pickedSet, inRoster), [pickedSet, inRoster]);
   const canSubmitCount = canSubmitList.length;
+
+  // 全選列：N＝目前篩選結果中可勾選的人（已在名單的不算）；只影響這些人。
+  const pickable = rows.filter((row) => !inRoster.has(row.uid));
+  const pickedHere = pickable.filter((row) => pickedSet.has(row.uid)).length;
+  const allOn = pickable.length > 0 && pickedHere === pickable.length;
 
   function filterLabel(value: BulkFilter): string {
     if (value === 'all') return ct('bulkFilterAll');
@@ -69,18 +90,13 @@ export function BulkPickSheet(props: BulkPickSheetProps): JSX.Element {
     });
   }
 
-  function selectAll(): void {
+  function toggleAll(): void {
     setPickedSet((prev) => {
       const copy = new Set(prev);
-      for (const row of rows) if (!inRoster.has(row.uid)) copy.add(row.uid);
-      return copy;
-    });
-  }
-
-  function deselectAll(): void {
-    setPickedSet((prev) => {
-      const copy = new Set(prev);
-      for (const row of rows) if (!inRoster.has(row.uid)) copy.delete(row.uid);
+      for (const row of pickable) {
+        if (allOn) copy.delete(row.uid);
+        else copy.add(row.uid);
+      }
       return copy;
     });
   }
@@ -99,7 +115,6 @@ export function BulkPickSheet(props: BulkPickSheetProps): JSX.Element {
       onClose={onClose}
       footer={(
         <div class="cps-footer">
-          <span class="cps-cap">{ct('bulkPickedCount', { count: canSubmitCount })}</span>
           <Button variant="secondary" onClick={onClose}>{ct('cancel')}</Button>
           <Button variant="primary" loading={busy} disabled={canSubmitCount === 0} onClick={submit}>{ct('submit')}</Button>
         </div>
@@ -107,35 +122,34 @@ export function BulkPickSheet(props: BulkPickSheetProps): JSX.Element {
     >
       <div class="cps-sheet-body">
         {error ? <CpError reason={error.reason} params={error.params} /> : null}
-        <div class="cps-chips">
-          {BULK_FILTERS.map((value) => (
-            <Chip
-              key={value}
-              label={filterLabel(value)}
-              selected={filter === value}
-              onSelect={() => setFilter(value)}
-            />
-          ))}
-        </div>
-        <div class="cps-chips">
-          {BULK_SORTS.map((value) => (
-            <Chip
-              key={value}
-              label={sortLabel(value)}
-              selected={sort === value}
-              onSelect={() => setSort(value)}
-            />
-          ))}
-        </div>
-        <div>
-          <Button variant="secondary" onClick={selectAll}>{ct('bulkSelectAll')}</Button>
-          {' '}
-          <Button variant="secondary" onClick={deselectAll}>{ct('bulkDeselectAll')}</Button>
+        <div class="cps-grid2">
+          <Select
+            label={ct('bulkFilterLabel')}
+            value={filter}
+            onValueChange={(next) => setFilter(next as BulkFilter)}
+            options={BULK_FILTERS.map((value) => ({ value, label: filterLabel(value) }))}
+          />
+          <Select
+            label={ct('bulkSortLabel')}
+            value={sort}
+            onValueChange={(next) => setSort(next as BulkSort)}
+            options={BULK_SORTS.map((value) => ({ value, label: sortLabel(value) }))}
+          />
         </div>
         {rows.length === 0 ? (
           <p class="cps-cap">{ct('bulkPickEmpty')}</p>
         ) : (
-          <ul class="cps-list">
+          <ul class="cps-list cps-picklist">
+            <li class="cpco-opt cps-picklist__all">
+              <Checkbox
+                label={ct('bulkSelectAllN', { count: pickable.length })}
+                checked={allOn}
+                indeterminate={pickedHere > 0 && !allOn}
+                disabled={pickable.length === 0}
+                onCheckedChange={toggleAll}
+              />
+              <span class="cps-pickrow__n">{ct('bulkPickedCount', { count: canSubmitCount })}</span>
+            </li>
             {rows.map((row) => {
               const inR = inRoster.has(row.uid);
               const checked = inR || pickedSet.has(row.uid);
@@ -147,6 +161,7 @@ export function BulkPickSheet(props: BulkPickSheetProps): JSX.Element {
                     disabled={inR}
                     onCheckedChange={(next) => toggle(row.uid, next)}
                   />
+                  {inR ? <span class="cps-cap">{ct('bulkFilterInRoster')}</span> : null}
                 </li>
               );
             })}

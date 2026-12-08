@@ -31,11 +31,13 @@ import {
   clearAll,
   countUnread,
   deleteMessage,
+  effectiveActionStatus,
   filterByDate,
   filterByType,
   getMessageDisplayTime,
   getMessageTimeMs,
   INBOX_LISTEN_LIMIT,
+  isPendingActionMessage,
   isUnread,
   markAllRead,
   markRead,
@@ -362,5 +364,24 @@ describe('inbox-repo 寫入', () => {
     const deleted = await clearAll('user1', msgs);
     expect(deleted).toBe(0);
     expect(mocks.writeBatch).not.toHaveBeenCalled();
+  });
+});
+
+describe('inbox-repo 審核狀態（好友申請過期）', () => {
+  const NOW = 1_800_000_000_000;
+  it('pending 且 meta.expiresAt 已過 → expired；其他不變', () => {
+    expect(effectiveActionStatus({ id: 'm', actionStatus: 'pending', meta: { expiresAt: NOW - 1 } }, NOW)).toBe('expired');
+    expect(effectiveActionStatus({ id: 'm', actionStatus: 'PENDING', meta: { expiresAt: NOW + 1 } }, NOW)).toBe('pending');
+    expect(effectiveActionStatus({ id: 'm', actionStatus: 'approved', meta: { expiresAt: NOW - 1 } }, NOW)).toBe('approved');
+    expect(effectiveActionStatus({ id: 'm', actionStatus: 'pending', meta: { expiresAt: 'x' } }, NOW)).toBe('pending');
+    expect(effectiveActionStatus(null, NOW)).toBe('');
+  });
+
+  it('俱樂部入隊申請（沒有 expiresAt）照舊算待審；過期好友申請不算', () => {
+    expect(isPendingActionMessage({ id: 'm', actionType: 'team_join_request', actionStatus: 'pending', meta: { teamId: 't' } })).toBe(true);
+    expect(isPendingActionMessage({ id: 'm', actionType: 'team_join_request', actionStatus: 'approved' })).toBe(false);
+    expect(isPendingActionMessage({ id: 'm', actionType: 'friend_request', actionStatus: 'pending', meta: { expiresAt: 1 } })).toBe(false);
+    expect(isPendingActionMessage({ id: 'm', actionType: 'friend_request', actionStatus: 'pending', meta: { expiresAt: Date.now() + 60_000 } })).toBe(true);
+    expect(isPendingActionMessage({ id: 'm', actionStatus: 'pending' })).toBe(false);
   });
 });

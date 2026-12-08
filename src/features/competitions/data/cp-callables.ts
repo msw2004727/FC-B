@@ -7,7 +7,7 @@
 // 「emulator 一律禁止」擋板。那道擋板是為了避免打到正式 Functions；這裡的實例在模擬器模式已接到本機。
 // ASSUMPTION: 更新的四個時間在型別裡包成 schedule，送出時攤成四個欄位，不送 schedule 這個鍵。
 
-import type { CompetitionCategory, CompetitionCover, DivisionInput, PaymentStatusWrite, ReportReason, Venue } from './types';
+import type { CompetitionCategory, CompetitionCover, CompetitionOrgs, DivisionInput, PaymentStatusWrite, ReportReason, Venue } from './types';
 import { getCpFirebase } from './cp-firebase';
 
 export type CpCallableName = 'cpHost' | 'cpEntry' | 'cpParticipant';
@@ -133,6 +133,8 @@ interface CpHostCommon {
    * UNKNOWN_FIELD，前端比後端先上時一般建賽才不會失敗。
    */
   cover?: CompetitionCover;
+  /** 協辦方／指導單位／贊助商（站長 12-08）。三類都空時不帶這個鍵（同 cover：舊 cpHost 收到會回 UNKNOWN_FIELD）。 */
+  orgs?: CompetitionOrgs;
 }
 
 export type CpHostCreateInput = CpHostCommon & (
@@ -161,6 +163,7 @@ export function cpHostCreate(input: CpHostCreateInput): Promise<CpHostCreateResu
     category: input.category,
     contactNote: input.contactNote,
     cover: input.cover,
+    orgs: input.orgs,
   };
   if (input.hostType === 'club') {
     return callAction('cpHost', payload('create', {
@@ -181,6 +184,7 @@ export function cpHostCreate(input: CpHostCreateInput): Promise<CpHostCreateResu
 // category 是卡 A 新增的欄位；不送時不帶這個鍵。
 // contactNote 送 null 或空字串，伺服器寫 null。不送這個鍵就不動原本的文字。
 // cover：物件＝換新、null＝移除、不送＝不動（已結束／已取消只能單獨送 { cid, cover: null }）。
+// orgs（站長 12-08）：物件＝整份換新、null＝清空、不送＝不動。
 export interface CpHostUpdateInput {
   cid: string;
   name?: string;
@@ -193,6 +197,8 @@ export interface CpHostUpdateInput {
   category?: CompetitionCategory;
   contactNote?: string | null;
   cover?: CompetitionCover | null;
+  /** 協辦方／指導單位／贊助商：物件＝整份換新、null＝清空、不送＝不動。 */
+  orgs?: CompetitionOrgs | null;
   /** 只掃描受影響的隊伍、不寫入；回 affected 給收緊預覽。 */
   dryRun?: boolean;
   /** 收緊規則影響到已報名隊伍時必須帶 true，否則後端回 TIGHTEN_ACK_REQUIRED。 */
@@ -307,7 +313,8 @@ export function cpEntryWithdraw(input: { cid: string; enId: string }): Promise<u
 export interface CpJoinRosterInput {
   cid: string;
   enId: string;
-  number: number;
+  /** 背號 0～999 或 null（不要背號）。joinRoster 省略這個鍵＝伺服器自動帶入俱樂部背號；addRosterByRep 省略視同 null。 */
+  number?: number | null;
   position?: 'GK' | 'DF' | 'MF' | 'FW' | 'custom';
   positionText?: string;
   nickname?: string;
@@ -343,12 +350,30 @@ export interface CpBulkAddRosterResult {
   cid: string;
   enId: string;
   mode: 'bulk' | 'manual';
-  added: Array<{ uid: string; plId: string; number: number }>;
+  /** number：俱樂部背號；沒有背號或同隊已被佔用時是 null。 */
+  added: Array<{ uid: string; plId: string; number: number | null }>;
   skipped: Array<{ uid: string; reason: CpBulkSkipReason }>;
 }
 
 export function cpEntryBulkAddRoster(input: CpBulkAddRosterInput): Promise<CpBulkAddRosterResult> {
   return callAction<CpBulkAddRosterResult>('cpEntry', payload('bulkAddRoster', { ...input, uids: [...input.uids] }));
+}
+
+/**
+ * 名單內編輯（cpEntry updateRosterPlayer，代表與報隊教練）。只送有改的鍵；
+ * number 0～999 或 null；nickname／note 空字串或 null＝清空；position 為 custom 時要帶 positionText。
+ */
+export interface CpUpdateRosterPlayerInput {
+  cid: string;
+  plId: string;
+  number?: number | null;
+  nickname?: string | null;
+  position?: 'GK' | 'DF' | 'MF' | 'FW' | 'custom' | null;
+  positionText?: string | null;
+  note?: string | null;
+}
+export function cpEntryUpdateRosterPlayer(input: CpUpdateRosterPlayerInput): Promise<{ ok: true }> {
+  return callAction<{ ok: true }>('cpEntry', payload('updateRosterPlayer', { ...input }));
 }
 
 export function cpEntryLeaveRoster(input: { cid: string; plId: string }): Promise<unknown> {
@@ -374,6 +399,27 @@ export function cpEntryConfirmRoster(input: { cid: string; enId: string }): Prom
 export interface CpUnconfirmRosterResult { cid: string; enId: string; rosterConfirmed: false; changed: boolean }
 export function cpEntryUnconfirmRoster(input: { cid: string; enId: string }): Promise<CpUnconfirmRosterResult> {
   return callAction<CpUnconfirmRosterResult>('cpEntry', payload('unconfirmRoster', { ...input }));
+}
+
+/** 預貼籤位（cpEntry assignSlot）：slot null＝清除。成功回最新 map 與版本；別的主辦剛改過回 PRESLOT_CHANGED {ver}。 */
+export interface CpAssignSlotResult { dvId: string; preSlots: Record<string, string>; ver: number }
+export function cpEntryAssignSlot(input: { cid: string; dvId: string; enId: string; slot: number | null; ver: number }): Promise<CpAssignSlotResult> {
+  return callAction<CpAssignSlotResult>('cpEntry', payload('assignSlot', {
+    cid: input.cid,
+    dvId: input.dvId,
+    enId: input.enId,
+    slot: input.slot,
+    ver: input.ver,
+  }));
+}
+
+/** 取消核准／取消拒絕（cpEntry revertReview）：回到待審。取消核准時若有預貼籤位會一併釋出（releasedSlot）。 */
+export interface CpRevertReviewResult { cid: string; enId: string; dvId: string; status: 'pending'; from: 'approved' | 'rejected'; releasedSlot?: number }
+export function cpEntryRevertReview(input: { cid: string; enId: string }): Promise<CpRevertReviewResult> {
+  return callAction<CpRevertReviewResult>('cpEntry', payload('revertReview', {
+    cid: input.cid,
+    enId: input.enId,
+  }));
 }
 
 /**
@@ -441,6 +487,8 @@ export interface CpGenerateScheduleInput {
   /** 籤位模型 S3（1b 併入）：中午休息 HH:MM，兩個都給或都不給。 */
   breakStart?: string;
   breakEnd?: string;
+  /** 休息／活動時段（站長 12-08）。與 breakStart／breakEnd 互斥。 */
+  breaks?: Array<{ date: string; start: string; end: string; label: string }>;
 }
 
 /** 預覽逐場清單一列（籤位模型 S3）。h／a 已補位時帶隊名 n，未補位只有籤位 sl。 */
@@ -475,6 +523,8 @@ export interface CpGenerateScheduleResult {
   perDay?: Array<{ date: string; n: number; am?: number; pm?: number }>;
   /** 籤位模型 S3：逐場清單（最多 200 列）。只有 dryRun 帶，舊後端沒有。 */
   rows?: CpPreviewRow[];
+  /** 休息／活動時段（站長 12-08）：後端清理後的段（名稱已清理），只有 dryRun 且有送 breaks 時帶。 */
+  breaks?: Array<{ date: string; start: string; end: string; label: string }>;
 }
 
 export function cpHostGenerateSchedule(input: CpGenerateScheduleInput): Promise<CpGenerateScheduleResult> {
@@ -492,6 +542,7 @@ export function cpHostGenerateSchedule(input: CpGenerateScheduleInput): Promise<
     dryRun: input.dryRun,
     breakStart: input.breakStart,
     breakEnd: input.breakEnd,
+    breaks: input.breaks,
   }));
 }
 
@@ -626,6 +677,8 @@ export function cpHostSetDivisionRules(input: {
   dvId: string;
   rules: Record<string, unknown>;
   reason?: string;
+  /** 同隊允許重複背號（站長 12-07）：只在有變時帶；缺鍵＝不動。 */
+  allowDupJersey?: boolean;
 }): Promise<{ dvId: string; recomputed: boolean; warnings: string[] }> {
   return callAction('cpHost', payload('setDivisionRules', { ...input }));
 }
@@ -754,6 +807,11 @@ export function cpHostRevokeInvite(input: { cid: string; ivId: string }): Promis
   return callAction('cpHost', payload('revokeInvite', { cid: input.cid, ivId: input.ivId }));
 }
 
+/** 換新連結：同一張 open 邀請重發代碼，舊連結失效，不占邀請額度（伺服器 staff-host.ts rotateInvite）。 */
+export function cpHostRotateInvite(input: { cid: string; ivId: string }): Promise<CpCreateInviteResult> {
+  return callAction('cpHost', payload('rotateInvite', { cid: input.cid, ivId: input.ivId }));
+}
+
 export interface CpAddCoHostsResult { cid: string; added: number; already: number; coHostCount: number }
 /** 主辦直接把會員加為共同主辦（1～5 位，伺服器 staff-host.ts addCoHosts）。 */
 export function cpHostAddCoHosts(input: { cid: string; uids: readonly string[] }): Promise<CpAddCoHostsResult> {
@@ -776,6 +834,12 @@ export interface CpRemoveDivisionResult { cid: string; dvId: string; job: CpWith
 /** 有報隊的組別走這支（host.ts removeDivision）；ack 必為 true，否則後端回 ACK_REQUIRED。 */
 export function cpHostRemoveDivision(input: { cid: string; dvId: string; ack: true }): Promise<CpRemoveDivisionResult> {
   return callAction('cpHost', payload('removeDivision', { cid: input.cid, dvId: input.dvId, ack: input.ack }));
+}
+
+export interface CpUnpublishResult { cid: string; status: 'draft'; entries: number; job: CpWithdrawJobInfo | null }
+/** 退回籌備（host.ts unpublishCompetition）：只限主辦與管理員；ack 必為 true。entries＝要退件的報隊數（重送續跑時是 0）；job 是 null 表示沒有報隊、不用退件。 */
+export function cpHostUnpublish(input: { cid: string; ack: true }): Promise<CpUnpublishResult> {
+  return callAction('cpHost', payload('unpublish', { cid: input.cid, ack: input.ack }));
 }
 
 export interface CpContinueWithdrawJobResult { cid: string; done: boolean; processed: number }

@@ -91,7 +91,7 @@ describe('報隊管理：鎖定＝抽籤補位', () => {
     const lockRosters = vi.fn(async () => ({}));
     draw(screenEnv('host-approved', { ...idleActions(), lockRosters }), CompetitionManagePage);
     expect(btn('鎖定全部名單').disabled).toBe(true);
-    expect(hints()[0]).toBe('鎖定時會抽籤，把隊伍補進籤位');
+    expect(hints()[0]).toBe('鎖定時，指定籤位的隊伍直接排入，其餘抽籤補位');
     expect(blocks()).toEqual(['還有 2 隊待審，請先到「待審」處理', '成人組 2／8，報滿 8 隊才能鎖定', 'U12 1／6，報滿 6 隊才能鎖定']);
     fireEvent.click(btn('鎖定全部名單'));
     expect(screen.queryByRole('alertdialog')).toBeNull();
@@ -115,7 +115,7 @@ describe('報隊管理：鎖定＝抽籤補位', () => {
     expect(btn('鎖定全部名單').disabled).toBe(false);
     expect(blocks()).toEqual([]);
     expect(hints()).toEqual([
-      '鎖定時會抽籤，把隊伍補進籤位',
+      '鎖定時，指定籤位的隊伍直接排入，其餘抽籤補位',
       'U12沒有核准隊伍，鎖定後不會排賽程',
       '成人組上限 20 隊，超過 16 隊排不了賽程，請先改隊數',
     ]);

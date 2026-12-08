@@ -31,6 +31,7 @@ import {
   saveTeamRoleChange,
 } from '../../data/teams-write';
 import type { ClubViewer, TeamDoc } from '../../data/types';
+import { selfJerseyValueOf } from './club-jersey-check';
 
 export type RoleChangeResult =
   | { ok: true; target: MemberRoleTarget }
@@ -63,11 +64,11 @@ export interface SaveMemberNoteInput {
 
 export function getRoleChangeLabels(target: MemberRoleTarget): {
   actionText: '晉升' | '降級';
-  roleName: '教練' | '領隊' | '成員';
+  roleName: '教練' | '經理' | '成員';
 } {
   const roleNames = {
     coach: '教練',
-    leader: '領隊',
+    leader: '經理',
     member: '成員',
   } as const;
   return {
@@ -243,7 +244,7 @@ export type KickMemberResult =
 /**
  * 剔除一般隊員（K4）。對應 A `removeTeamMember`（team-detail.js），改走 Callable `removeTeamMember`：
  * 伺服器在交易內重驗幹部身分、改被剔者隊籍、寫 operationLogs，並重算人數。
- * 球經／領隊／教練不可直接剔除（站長 11-02：先降職再剔除）；按鈕與本函式共用 `canKickMember`。
+ * 主席／經理／教練不可直接剔除（站長 11-02：先降職再剔除）；按鈕與本函式共用 `canKickMember`。
  * Callable 錯誤往外拋，由呼叫端以 `getKickErrorMessage` 轉成提示。
  */
 export async function kickTeamMember(input: {
@@ -274,6 +275,41 @@ export function getKickErrorMessage(error: unknown): string {
     return '您沒有移除成員的權限';
   }
   return '移除失敗，請稍後再試';
+}
+
+/**
+ * 一般成員自改背號／位置（站長 12-06）：走 Callable `updateMyTeamMatchData`（伺服器驗證本人在隊、格式與重號），
+ * 不寫操作日誌。背號送出前先轉成 0～999 去前導零字串；格式不符回 invalid、不呼叫。
+ * Callable 錯誤往外拋，由呼叫端以 `isJerseyTakenError` 判斷是否顯示重號紅字。
+ */
+export async function saveMyTeamMatchData(input: {
+  team: TeamDoc;
+  jerseyNumber: string;
+  position: string;
+}): Promise<{ ok: true } | { ok: false; reason: 'invalid' }> {
+  const teamId = String(input.team.id ?? input.team._docId ?? '').trim();
+  const jerseyNumber = selfJerseyValueOf(input.jerseyNumber);
+  const position = String(input.position ?? '').trim();
+  if (!teamId || jerseyNumber === null || position.length > MEMBER_MATCH_LIMITS.position) {
+    return { ok: false, reason: 'invalid' };
+  }
+  await callFn('updateMyTeamMatchData', { teamId, jerseyNumber, position });
+  return { ok: true };
+}
+
+/** updateMyTeamMatchData 的重號錯誤：already-exists 且 details 或 message 含 JERSEY_TAKEN。 */
+export function isJerseyTakenError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const e = error as { code?: unknown; message?: unknown; details?: unknown };
+  const code = typeof e.code === 'string' ? e.code.replace(/^functions\//, '') : '';
+  if (code !== 'already-exists') return false;
+  let details = '';
+  try {
+    details = typeof e.details === 'string' ? e.details : JSON.stringify(e.details ?? '');
+  } catch {
+    details = '';
+  }
+  return String(e.message ?? '').includes('JERSEY_TAKEN') || details.includes('JERSEY_TAKEN');
 }
 
 export interface SaveMemberMatchInput {

@@ -107,23 +107,44 @@ describe('clubLabelOf', () => {
 });
 
 describe('inviterRoleLabel', () => {
-  it('領隊候選欄位一律視為領隊', () => {
-    const t: TeamDoc = { captainUid: 'c', creatorUid: 'cr', ownerUid: 'o', leaderUid: 'li' };
-    expect(inviterRoleLabel(t, 'c')).toBe('領隊');
-    expect(inviterRoleLabel(t, 'cr')).toBe('領隊');
-    expect(inviterRoleLabel(t, 'o')).toBe('領隊');
-    expect(inviterRoleLabel(t, 'li')).toBe('領隊');
+  it('現任 captainUid 標主席，舊 leaderUid 標經理（職稱改名：兩者分開）', () => {
+    const t: TeamDoc = { captainUid: 'c', creatorUid: 'c', ownerUid: 'c', leaderUid: 'li' };
+    expect(inviterRoleLabel(t, 'c')).toBe('主席');
+    expect(inviterRoleLabel(t, 'li')).toBe('經理');
   });
 
-  it('leaderUids 陣列命中 → 領隊', () => {
+  it('建立者／擁有者 ≠ 現任主席時，建立者與擁有者不標主席（主席唯一）', () => {
+    const t: TeamDoc = { captainUid: 'c', creatorUid: 'cr', ownerUid: 'o', leaderUids: ['o'] };
+    expect(inviterRoleLabel(t, 'c')).toBe('主席');
+    expect(inviterRoleLabel(t, 'cr')).toBe('');
+    expect(inviterRoleLabel(t, 'o')).toBe('經理');
+  });
+
+  it('captainUid 為空時才退回建立者／擁有者標主席', () => {
+    expect(inviterRoleLabel({ creatorUid: 'cr' }, 'cr')).toBe('主席');
+    expect(inviterRoleLabel({ captainUid: '', ownerUid: 'o' }, 'o')).toBe('主席');
+  });
+
+  it('leaderUids 陣列命中 → 經理', () => {
     const t: TeamDoc = { leaderUids: ['l1', 'l2'] };
-    expect(inviterRoleLabel(t, 'l2')).toBe('領隊');
+    expect(inviterRoleLabel(t, 'l2')).toBe('經理');
+  });
+
+  it('同時是主席與經理 → 主席優先；經理不會被標成主席', () => {
+    const t: TeamDoc = { captainUid: 'both', leaderUids: ['both', 'l1'] };
+    expect(inviterRoleLabel(t, 'both')).toBe('主席');
+    expect(inviterRoleLabel(t, 'l1')).toBe('經理');
   });
 
   it('教練優先序較低', () => {
     const t: TeamDoc = { captainUid: 'both', coachUids: ['co1', 'both'] };
-    expect(inviterRoleLabel(t, 'both')).toBe('領隊');
+    expect(inviterRoleLabel(t, 'both')).toBe('主席');
     expect(inviterRoleLabel(t, 'co1')).toBe('教練');
+  });
+
+  it('經理兼教練 → 經理', () => {
+    const t: TeamDoc = { leaderUids: ['lc'], coachUids: ['lc'] };
+    expect(inviterRoleLabel(t, 'lc')).toBe('經理');
   });
 
   it('非名單回空字串', () => {
@@ -142,13 +163,13 @@ describe('buildInviteShareText', () => {
   it('有限期（帶人名）', () => {
     const text = buildInviteShareText({
       clubName: '雷霆',
-      roleLabel: '領隊',
+      roleLabel: '經理',
       nickname: '王小明',
       sgName: 'A 隊',
       expiresAtMs: Date.UTC(2026, 0, 15, 4, 30),
       url: 'https://x/y',
     });
-    expect(text).toBe('雷霆俱樂部｜領隊王小明 邀請您加入「A 隊」小組，點連結確認加入（2026/01/15 12:30前有效）\nhttps://x/y');
+    expect(text).toBe('雷霆俱樂部｜經理王小明 邀請您加入「A 隊」小組，點連結確認加入（2026/01/15 12:30前有效）\nhttps://x/y');
   });
 
   it('永久（帶人名）', () => {
@@ -166,7 +187,7 @@ describe('buildInviteShareText', () => {
   it('nickname 空白 → 不帶人名版本二', () => {
     const text = buildInviteShareText({
       clubName: '雷霆',
-      roleLabel: '領隊',
+      roleLabel: '經理',
       nickname: '   ',
       sgName: 'A 隊',
       expiresAtMs: Date.UTC(2026, 0, 15, 4, 30),

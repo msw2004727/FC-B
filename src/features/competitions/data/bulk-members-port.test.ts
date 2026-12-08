@@ -28,17 +28,17 @@ describe('liveEntryUnits.members', () => {
   it('成功回 BulkMember（含幹部角色、lineDisplayName 優先）', async () => {
     h.loadTeam.mockResolvedValue(team);
     h.loadTeamMembers.mockResolvedValue([
-      { uid: 'u_cap', lineDisplayName: '隊長LINE', name: '隊長' },
+      { uid: 'u_cap', lineDisplayName: '主席LINE', name: '主席' },
       { uid: 'u_coach', name: '教練' },
-      { uid: 'u_leader', name: '領隊' },
+      { uid: 'u_leader', name: '經理' },
     ]);
 
     const out = await liveEntryUnits.members!('tm_a');
     expect(out).not.toBeNull();
     expect(out).toHaveLength(3);
-    expect(out!.find((m) => m.uid === 'u_cap')).toMatchObject({ role: 'staff', name: '隊長LINE' });
+    expect(out!.find((m) => m.uid === 'u_cap')).toMatchObject({ role: 'staff', name: '主席LINE' });
     expect(out!.find((m) => m.uid === 'u_coach')).toMatchObject({ role: 'coach', name: '教練' });
-    expect(out!.find((m) => m.uid === 'u_leader')).toMatchObject({ role: 'staff', name: '領隊' });
+    expect(out!.find((m) => m.uid === 'u_leader')).toMatchObject({ role: 'staff', name: '經理' });
     expect(h.loadTeam).toHaveBeenCalledWith('tm_a');
     expect(h.loadTeamMembers).toHaveBeenCalledWith(team);
   });

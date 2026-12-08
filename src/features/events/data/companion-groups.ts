@@ -7,7 +7,7 @@
 
 import type { ConfirmedRosterPerson } from './attendance-roster-model';
 
-/** 組色順序：accent → 領隊 → 場主 → 隊長，第 5 組回到 0。 */
+/** 組色順序：accent → 主席 → 場主 → 經理，第 5 組回到 0。 */
 export const COMPANION_GROUP_COLOR_VARS = [
   'var(--accent)',
   'var(--color-role-captain)',

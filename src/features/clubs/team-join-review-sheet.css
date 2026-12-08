@@ -1,0 +1,76 @@
+/* 俱樂部加入申請審核清單（plan §10.5）。不放 legacy/ 底下：彈窗 portal 到 body，不在 .legacy-ui 內，不能被 legacy-css-scope 限定範圍。 */
+/* 審核清單 */
+.tjr-list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+/* 退修 r3（站長 12-08：窄版時按鈕移到名字下方）：原 grid（頭像 auto｜資訊 1fr｜按鈕 auto）改成會換行的 flex。
+ * 放得下時三欄寬度與 grid 完全相同（頭像不縮、資訊 1 1 0、按鈕不縮、欄距同 space-3），中文 360 與 1280 版面不變；
+ * 資訊欄最小寬度＝「申請時間＋看資料」那一行（名字用 contain: inline-size 不撐寬、照舊省略號），
+ * 外語按鈕太寬放不下這一行時，按鈕整組換到下一行靠右，「看資料」完整露出。 */
+.tjr-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--space-3);
+  row-gap: var(--space-2);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--color-border-subtle, var(--color-border));
+  transition: opacity .15s ease;
+}
+.tjr-row:last-child { border-bottom: 0; }
+.tjr-row > .ui-avatar, .tjr-row > :first-child { flex: none; }
+.tjr-row.is-busy { opacity: .55; }
+.tjr-info { display: flex; flex: 1 1 0; flex-direction: column; gap: 2px; min-width: min-content; }
+/* 長名字不撐寬資訊欄（r4，PM 指定）：width:0＋min-width:100% 讓名字對最小寬度的貢獻是 0、實際寬度仍佔滿資訊欄，
+ * 舊 Safari（不支援 contain: inline-size）也有效；contain 保留作第二道。外層 .tjr-info 已有 min-width／overflow 由 flex 決定。 */
+.tjr-name {
+  width: 0;
+  min-width: 100%;
+  contain: inline-size;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-size-body);
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+/* 時間＋看資料可伸進與按鈕之間的欄距（原 grid 版本即如此，中文「已是成員」列靠這段空間放下），所以最小寬度扣掉一個欄距。 */
+.tjr-sub { display: flex; align-items: center; gap: var(--space-2); min-width: 0; margin-right: calc(-1 * var(--space-3)); white-space: nowrap; }
+.tjr-time { font-size: var(--font-size-body-sm); color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
+.tjr-profile {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent, var(--color-accent));
+  font-size: var(--font-size-body-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.tjr-profile:disabled { cursor: default; }
+.tjr-actions { display: flex; flex: none; align-items: center; justify-content: flex-end; gap: var(--space-2); margin-left: auto; }
+.tjr-actions .ui-button { min-inline-size: 56px; white-space: nowrap; }
+.tjr-status {
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: var(--font-size-body-sm);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.tjr-status.is-approved { background: var(--color-success-bg); color: var(--color-success-fg); }
+.tjr-status.is-rejected { background: var(--color-danger-bg); color: var(--color-danger-fg); }
+.tjr-status.is-member { padding: 0; color: var(--color-text-secondary); }
+.tjr-empty { margin: 0; padding: var(--space-6) 0; text-align: center; font-size: var(--font-size-body); color: var(--color-text-secondary); white-space: nowrap; }
+.tjr-more {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border-subtle, var(--color-border));
+}
+.tjr-more-count { font-size: var(--font-size-body-sm); color: var(--color-text-secondary); white-space: nowrap; }
+/* 處理中：按下的那顆只留轉圈，按鈕寬度不變，整列不位移。 */
+.tjr-row.is-busy .ui-button--loading .ui-button__label { display: none; }
+.tjr-row.is-busy .ui-button--loading .ui-button__spinner { margin: 0; }
+.tjr-error-text { margin: 0 0 var(--space-3); }
+/* 拒絕確認框：確認鈕紅底（站長 Q2，同小組刪除確認）。 */
+#tjr-reject-confirm .app-confirm-ok { background: var(--danger); color: #fff; }

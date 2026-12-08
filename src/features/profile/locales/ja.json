@@ -54,8 +54,8 @@
   "role": {
     "user": "一般ユーザー",
     "coach": "コーチ",
-    "captain": "キャプテン",
-    "team_leader": "クラブ運営",
+    "captain": "会長",
+    "team_leader": "マネージャー",
     "venue_owner": "施設オーナー",
     "admin": "管理者",
     "super_admin": "最高管理者"

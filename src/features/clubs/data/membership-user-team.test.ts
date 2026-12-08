@@ -1,8 +1,8 @@
-// T-090：自建俱樂部（createdVia === 'user_capability'）入隊審核改走 Callable reviewTeamJoin。
+// club-unify §10.4：所有俱樂部的入隊審核都走 Callable reviewTeamJoin（成員頁審核清單呼叫 reviewTeamJoinRequest）；
+// 申請端遇到伺服器 JOIN_REQUEST_PENDING／JOIN_REQUEST_COOLDOWN 時拋 JoinRequestBlockedError。
 //
-// 修正前應失敗的理由：修正前 approve／reject／ignore 一律直寫 users、呼叫 syncGroupActionStatus，
-// 並由客戶端自己發核准／拒絕通知（deliverInboxMessage／enqueuePrivilegedLineNotification），
-// 沒有任何 reviewTeamJoin 呼叫；錯誤也不會轉成使用者可懂的文案。
+// 修正前應失敗的理由：修正前官方俱樂部的同意／拒絕由前端直寫 users、呼叫 syncGroupActionStatus 並自發通知，
+// 只有自建俱樂部走 reviewTeamJoin；申請被伺服器擋下時只回通用錯誤，拿不到剩餘小時。
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
@@ -16,7 +16,6 @@ const { callFnMock, deliverMock, getDocMock, updateDocMock } = vi.hoisted(() => 
 vi.mock('@/data/callables', () => ({ callFn: callFnMock }));
 vi.mock('@/data/firebase', () => ({ getFirebase: vi.fn(async () => ({ db: {} })) }));
 vi.mock('@/data/inbox-delivery', () => ({ deliverInboxMessage: deliverMock }));
-vi.mock('@/data/op-log', () => ({ writeOpLog: vi.fn() }));
 vi.mock('firebase/firestore', () => ({
   doc: vi.fn((_db: unknown, c: string, id: string) => ({ c, id })),
   getDoc: getDocMock,
@@ -29,176 +28,132 @@ vi.mock('@/i18n/i18n', async (importOriginal) => ({
 }));
 
 import {
-  approveTeamJoin,
-  ignoreTeamJoin,
-  rejectTeamJoin,
+  JoinRequestBlockedError,
+  requestTeamJoin,
+  reviewTeamJoinRequest,
 } from '@/features/clubs/data/membership';
-import type { InboxMessageForReview } from '@/features/clubs/data/membership';
 import type { TeamDoc } from '@/features/clubs/data/types';
 import { getUserFacingMessage } from '@/features/clubs/data/user-team-errors';
 
-const TEAM_ID = 'tm_1792700000000_own001';
+const TEAM_ID = 'team_official_1';
+const target = { teamId: TEAM_ID, groupId: 'tjr_1', applicantUid: 'Uapplicant', teamName: '官方隊' };
 
-function ownTeam(overrides: Partial<TeamDoc> = {}): TeamDoc {
-  return {
-    id: TEAM_ID,
-    name: '自建隊',
-    captainUid: 'Ucap',
-    createdVia: 'user_capability',
-    ...overrides,
-  } as TeamDoc;
+function callsNamed(name: string): unknown[] {
+  return callFnMock.mock.calls.filter((c) => c[0] === name).map((c) => c[1]);
 }
 
-function message(): InboxMessageForReview {
-  return {
-    id: 'msg1',
-    meta: {
-      teamId: TEAM_ID,
-      teamName: '自建隊',
-      applicantUid: 'Uapplicant',
-      applicantName: '候選人',
-      groupId: 'tjr_1',
-    },
-  };
-}
+beforeEach(() => {
+  callFnMock.mockReset();
+  deliverMock.mockReset();
+  getDocMock.mockReset();
+  updateDocMock.mockReset();
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+});
 
-const reviewer = { uid: 'Ucap', displayName: '經理' };
-
-function okResponse(overrides: Record<string, unknown> = {}) {
-  return {
-    ok: true,
-    teamId: TEAM_ID,
-    groupId: 'tjr_1',
-    applicantUid: 'Uapplicant',
-    actionStatus: 'approved',
-    alreadyReviewed: false,
-    membershipAdded: true,
-    alreadyMember: false,
-    updatedMessages: 1,
-    notification: null,
-    ...overrides,
-  };
-}
-
-function calledNames(): string[] {
-  return callFnMock.mock.calls.map(([name]) => name as string);
-}
-
-describe('T-090 自建俱樂部入隊審核走 reviewTeamJoin', () => {
-  beforeEach(() => {
-    callFnMock.mockReset();
-    deliverMock.mockReset();
-    getDocMock.mockReset();
-    updateDocMock.mockReset();
-    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-  });
-
-  it('approve：呼叫 reviewTeamJoin，membershipAdded 時重算人數；不直寫 users、不自發通知、不呼叫 syncGroupActionStatus', async () => {
+describe('reviewTeamJoinRequest（所有俱樂部走 reviewTeamJoin）', () => {
+  it('approve：只呼叫 reviewTeamJoin，membershipAdded 時重算人數並寫審計；不直寫 users、不自發通知、不呼叫 syncGroupActionStatus', async () => {
     callFnMock.mockImplementation(async (name: string) =>
-      name === 'reviewTeamJoin' ? okResponse() : { success: true, members: 2 });
-    const result = await approveTeamJoin({
-      team: ownTeam(), applicantUid: 'Uapplicant', message: message(), reviewer,
-    });
-    expect(result).toEqual({ changed: true });
-    expect(callFnMock).toHaveBeenCalledWith('reviewTeamJoin', {
-      teamId: TEAM_ID, groupId: 'tjr_1', applicantUid: 'Uapplicant', action: 'approve',
-    });
-    expect(callFnMock).toHaveBeenCalledWith('recountTeamMembers', { teamId: TEAM_ID });
-    expect(calledNames()).not.toContain('syncGroupActionStatus');
-    expect(calledNames()).not.toContain('enqueuePrivilegedLineNotification');
-    // 測試同步更新（T-090 P2-4）：原斷言「不呼叫 writeAuditLog」；審查要求自建路徑補寫與既有路徑相同的審計紀錄。
-    expect(callFnMock).toHaveBeenCalledWith('writeAuditLog', {
-      action: 'team_join_approve',
-      targetType: 'team',
-      targetId: TEAM_ID,
-      targetLabel: '自建隊',
-      result: 'success',
-      meta: { teamId: TEAM_ID, statusTo: 'approved' },
-      source: 'web',
-    });
-    expect(deliverMock).not.toHaveBeenCalled();
-    expect(getDocMock).not.toHaveBeenCalled();
+      name === 'reviewTeamJoin'
+        ? { ok: true, teamId: TEAM_ID, groupId: 'tjr_1', applicantUid: 'Uapplicant', actionStatus: 'approved', alreadyReviewed: false, membershipAdded: true, alreadyMember: false, updatedMessages: 2, reviewerName: '主席' }
+        : { success: true });
+
+    const res = await reviewTeamJoinRequest(target, 'approve');
+
+    expect(res.actionStatus).toBe('approved');
+    expect(callsNamed('reviewTeamJoin')).toEqual([{ teamId: TEAM_ID, groupId: 'tjr_1', applicantUid: 'Uapplicant', action: 'approve' }]);
+    expect(callsNamed('recountTeamMembers')).toEqual([{ teamId: TEAM_ID }]);
+    await vi.waitFor(() => expect(callsNamed('writeAuditLog')).toHaveLength(1));
+    expect(callsNamed('writeAuditLog')[0]).toMatchObject({ action: 'team_join_approve', targetId: TEAM_ID, targetLabel: '官方隊', meta: { teamId: TEAM_ID, statusTo: 'approved' } });
+    expect(callsNamed('syncGroupActionStatus')).toHaveLength(0);
+    expect(callsNamed('deliverToInbox')).toHaveLength(0);
+    expect(callsNamed('enqueuePrivilegedLineNotification')).toHaveLength(0);
     expect(updateDocMock).not.toHaveBeenCalled();
-  });
-
-  it('approve：已是成員（membershipAdded=false）不重算人數', async () => {
-    // 測試同步更新（T-090 P2-4）：本次做出決定（alreadyReviewed=false）會補寫審計紀錄。
-    callFnMock.mockResolvedValue(okResponse({ membershipAdded: false, alreadyMember: true }));
-    const result = await approveTeamJoin({
-      team: ownTeam(), applicantUid: 'Uapplicant', message: message(), reviewer,
-    });
-    expect(result).toEqual({ changed: false });
-    expect(calledNames()).toEqual(['reviewTeamJoin', 'writeAuditLog']);
-  });
-
-  it('reject／ignore：呼叫 reviewTeamJoin（action 各自對應），只有拒絕寫審計紀錄', async () => {
-    // 測試同步更新（T-090 P2-4）：拒絕補寫 team_join_reject；忽略照既有路徑不寫。
-    callFnMock.mockResolvedValue(okResponse({ membershipAdded: false, actionStatus: 'rejected' }));
-    await rejectTeamJoin({ team: ownTeam(), applicantUid: 'Uapplicant', message: message(), reviewer });
-    await ignoreTeamJoin({ team: ownTeam(), message: message(), reviewer });
-    expect(callFnMock.mock.calls).toEqual([
-      ['reviewTeamJoin', { teamId: TEAM_ID, groupId: 'tjr_1', applicantUid: 'Uapplicant', action: 'reject' }],
-      ['writeAuditLog', {
-        action: 'team_join_reject',
-        targetType: 'team',
-        targetId: TEAM_ID,
-        targetLabel: '自建隊',
-        result: 'success',
-        meta: { teamId: TEAM_ID, statusTo: 'rejected' },
-        source: 'web',
-      }],
-      ['reviewTeamJoin', { teamId: TEAM_ID, groupId: 'tjr_1', applicantUid: 'Uapplicant', action: 'ignore' }],
-    ]);
     expect(deliverMock).not.toHaveBeenCalled();
   });
 
-  // T-090 P2-4：修正前自建路徑完全不寫審計紀錄（應失敗）；先前已審過（alreadyReviewed=true）則不重寫。
-  it('先前已審過不重寫審計紀錄；審計失敗不影響審核結果', async () => {
-    callFnMock.mockResolvedValue(okResponse({ alreadyReviewed: true, membershipAdded: false }));
-    await approveTeamJoin({ team: ownTeam(), applicantUid: 'Uapplicant', message: message(), reviewer });
-    expect(calledNames()).toEqual(['reviewTeamJoin']);
+  it('已是成員（membershipAdded=false）不重算人數', async () => {
+    callFnMock.mockResolvedValue({ ok: true, actionStatus: 'approved', alreadyReviewed: false, membershipAdded: false, alreadyMember: true });
+    await reviewTeamJoinRequest(target, 'approve');
+    expect(callsNamed('recountTeamMembers')).toHaveLength(0);
+  });
+
+  it('reject：action 帶 reject，審計寫 team_join_reject', async () => {
+    callFnMock.mockResolvedValue({ ok: true, actionStatus: 'rejected', alreadyReviewed: false, membershipAdded: false });
+    await reviewTeamJoinRequest(target, 'reject');
+    expect(callsNamed('reviewTeamJoin')[0]).toMatchObject({ action: 'reject' });
+    await vi.waitFor(() => expect(callsNamed('writeAuditLog')).toHaveLength(1));
+    expect(callsNamed('writeAuditLog')[0]).toMatchObject({ action: 'team_join_reject', meta: { statusTo: 'rejected' } });
+  });
+
+  it('已由別人審過（alreadyReviewed=true）不重寫審計；審計失敗不影響結果', async () => {
+    callFnMock.mockResolvedValue({ ok: true, actionStatus: 'rejected', alreadyReviewed: true, reviewerName: '經理' });
+    await expect(reviewTeamJoinRequest(target, 'approve')).resolves.toMatchObject({ alreadyReviewed: true, reviewerName: '經理' });
+    expect(callsNamed('writeAuditLog')).toHaveLength(0);
 
     callFnMock.mockReset();
     callFnMock.mockImplementation(async (name: string) => {
       if (name === 'writeAuditLog') throw new Error('audit down');
-      return name === 'reviewTeamJoin' ? okResponse({ membershipAdded: false }) : {};
+      return { ok: true, actionStatus: 'approved', alreadyReviewed: false, membershipAdded: false };
     });
-    await expect(approveTeamJoin({
-      team: ownTeam(), applicantUid: 'Uapplicant', message: message(), reviewer,
-    })).resolves.toEqual({ changed: false });
-    expect(calledNames()).toEqual(['reviewTeamJoin', 'writeAuditLog']);
+    await expect(reviewTeamJoinRequest(target, 'approve')).resolves.toMatchObject({ actionStatus: 'approved' });
   });
 
-  // T-090 P3-6：修正前送 team.id；舊格式俱樂部（公開 id ≠ 文件 ID）時後端比對 meta.teamId 會不符（應失敗）。
-  it('送出的 teamId 以申請 meta.teamId 優先，沒有才用 team.id', async () => {
-    callFnMock.mockResolvedValue(okResponse({ alreadyReviewed: true, membershipAdded: false }));
-    await ignoreTeamJoin({ team: ownTeam({ id: 'doc_id_1' }), message: message(), reviewer });
-    const noMetaTeam = message();
-    noMetaTeam.meta = { ...noMetaTeam.meta, teamId: '' };
-    await ignoreTeamJoin({ team: ownTeam({ id: 'doc_id_1' }), message: noMetaTeam, reviewer });
-    expect(callFnMock.mock.calls.map(([, payload]) => (payload as { teamId: string }).teamId))
-      .toEqual([TEAM_ID, 'doc_id_1']);
+  it('teamId 照呼叫端給的原樣送出（不改格式），只去空白', async () => {
+    callFnMock.mockResolvedValue({ ok: true, actionStatus: 'approved', alreadyReviewed: false });
+    await reviewTeamJoinRequest({ ...target, teamId: ' tm_1792700000000_own001 ' }, 'approve');
+    expect(callsNamed('reviewTeamJoin')[0]).toMatchObject({ teamId: 'tm_1792700000000_own001' });
+  });
+
+  it('缺 teamId／groupId／applicantUid 時不呼叫 Callable，回 notFound 文案', async () => {
+    const err = await reviewTeamJoinRequest({ ...target, groupId: ' ' }, 'approve').catch((e: unknown) => e);
+    expect(getUserFacingMessage(err)).toBe('clubs.joinReview.error.notFound');
+    expect(callFnMock).not.toHaveBeenCalled();
   });
 
   it('錯誤碼轉成使用者文案（UserFacingError），不露出原始錯誤', async () => {
-    callFnMock.mockRejectedValueOnce(
-      Object.assign(new Error('TEAM_JOIN_REQUEST_NOT_PENDING'), { code: 'functions/failed-precondition' }),
-    );
-    const error = await approveTeamJoin({
-      team: ownTeam(), applicantUid: 'Uapplicant', message: message(), reviewer,
-    }).catch((err: unknown) => err);
-    expect(getUserFacingMessage(error)).toBe('clubs.joinReview.error.notPending');
+    callFnMock.mockRejectedValue(Object.assign(new Error('TEAM_JOIN_REVIEW_DENIED'), { code: 'functions/permission-denied' }));
+    const denied = await reviewTeamJoinRequest(target, 'approve').catch((e: unknown) => e);
+    expect(getUserFacingMessage(denied)).toBe('clubs.joinReview.error.denied');
 
-    callFnMock.mockRejectedValueOnce(new Error('Error: internal at index.js:99'));
-    const unknown = await rejectTeamJoin({
-      team: ownTeam(), applicantUid: 'Uapplicant', message: message(), reviewer,
-    }).catch((err: unknown) => err);
+    callFnMock.mockRejectedValue(Object.assign(new Error('APPLICANT_NOT_FOUND'), { code: 'functions/not-found' }));
+    const missing = await reviewTeamJoinRequest(target, 'approve').catch((e: unknown) => e);
+    expect(getUserFacingMessage(missing)).toBe('clubs.joinReview.error.notFound');
+
+    callFnMock.mockRejectedValue(new Error('internal stack trace'));
+    const unknown = await reviewTeamJoinRequest(target, 'approve').catch((e: unknown) => e);
     expect(getUserFacingMessage(unknown)).toBe('clubs.joinReview.error.failed');
   });
+});
 
-  it('既有俱樂部不倒退：仍走 syncGroupActionStatus，不呼叫 reviewTeamJoin', async () => {
-    callFnMock.mockResolvedValue({ success: true, updated: 1 });
-    await ignoreTeamJoin({ team: ownTeam({ createdVia: undefined }), message: message(), reviewer });
-    expect(calledNames()).toEqual(['syncGroupActionStatus']);
+describe('requestTeamJoin：伺服器擋下重複申請', () => {
+  const team = { id: TEAM_ID, name: '官方隊', captainUid: 'Ucap', leaderUids: ['Uleader'] } as TeamDoc;
+
+  it.each([
+    ['JOIN_REQUEST_PENDING', 5, 5],
+    ['JOIN_REQUEST_COOLDOWN', 0.2, 1],
+    ['JOIN_REQUEST_COOLDOWN', undefined, 24],
+  ] as const)('%s（retryAfterHours=%s）→ JoinRequestBlockedError，小時=%s；不再投遞下一位、不送 LINE', async (code, hours, expected) => {
+    deliverMock.mockRejectedValue(Object.assign(new Error(code), {
+      code: 'functions/failed-precondition',
+      details: hours === undefined ? undefined : { retryAfterHours: hours },
+    }));
+    callFnMock.mockResolvedValue({ success: true });
+
+    const err = await requestTeamJoin({ team, applicant: { uid: 'Uapplicant', displayName: '候選人' } }).catch((e: unknown) => e);
+
+    expect(err).toBeInstanceOf(JoinRequestBlockedError);
+    expect((err as JoinRequestBlockedError).code).toBe(code);
+    expect((err as JoinRequestBlockedError).retryAfterHours).toBe(expected);
+    expect(deliverMock).toHaveBeenCalledTimes(1);
+    expect(callsNamed('enqueuePrivilegedLineNotification')).toHaveLength(0);
+    expect(callsNamed('writeAuditLog')).toHaveLength(0);
+  });
+
+  it('其他投遞錯誤維持原行為：逐位嘗試，全部失敗才拋一般錯誤', async () => {
+    deliverMock.mockRejectedValue(Object.assign(new Error('RECIPIENT_NOT_TEAM_STAFF'), { code: 'functions/permission-denied' }));
+    callFnMock.mockResolvedValue({ success: true });
+    const err = await requestTeamJoin({ team, applicant: { uid: 'Uapplicant', displayName: '候選人' } }).catch((e: unknown) => e);
+    expect(err).not.toBeInstanceOf(JoinRequestBlockedError);
+    expect(deliverMock).toHaveBeenCalledTimes(2);
   });
 });

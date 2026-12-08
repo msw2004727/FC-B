@@ -54,8 +54,8 @@
   "role": {
     "user": "Member",
     "coach": "Coach",
-    "captain": "Captain",
-    "team_leader": "Club leader",
+    "captain": "Chairman",
+    "team_leader": "Manager",
     "venue_owner": "Venue owner",
     "admin": "Administrator",
     "super_admin": "Super administrator"

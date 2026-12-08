@@ -198,7 +198,7 @@ describe('報隊彈窗：以小組報名', () => {
 
   it.each([
     ['NOT_SUBGROUP_MEMBER', '你不在這個小組裡'],
-    ['NOT_CLUB_STAFF', '只有俱樂部經理、領隊或教練可以用小組報名'],
+    ['NOT_CLUB_STAFF', '只有俱樂部主席、經理或教練可以用小組報名'],
     ['CLUB_SYNC_PENDING', '俱樂部資料同步中'],
     ['MAIN_DB_UNAVAILABLE', '暫時無法確認俱樂部資料，請稍後再試'],
     ['NOT_CLUB_REP', '只有俱樂部代表可以做這個操作'],

@@ -112,6 +112,20 @@ describe('登入旗標的寫入與清除（fcb:signed-in）', () => {
     expect(localStorage.getItem('fcb:cpManage:U1')).toBeNull();
   });
 
+  it('帳號被動失效 → 賽事清單「顯示籌備中」本機記憶一起清（2026-12-07）', () => {
+    emitState(user('U1'));
+    localStorage.setItem('fcb:cpShowDraft:U1', '0');
+    emitState(null);
+    expect(localStorage.getItem('fcb:cpShowDraft:U1')).toBeNull();
+  });
+
+  it('帳號被動失效 → 賽事邀請代碼一起清（2026-12-08 Opus 審 P2）', () => {
+    emitState(user('U1'));
+    localStorage.setItem('fcb:cpInvite:cp_x:iv_x', '{"c":"AbCdEfGhIjKlMnOpQrStUv","e":null}');
+    emitState(null);
+    expect(localStorage.getItem('fcb:cpInvite:cp_x:iv_x')).toBeNull();
+  });
+
   it('登入者的狀態事件不清站內賽事清單快照', () => {
     localStorage.setItem('fcb:cp-list:v1', '{"v":1,"owner":"uid:U1"}');
     emitState(user('U1'));

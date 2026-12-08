@@ -4,7 +4,12 @@ import { getFirebase } from '@/data/firebase';
 import type { CustomRoleInput } from '@/ui/drawer-menu';
 
 import { loadUserStats, type UserStatsSnapshot } from './activity-records';
-import { loadUserAttendanceSummary, type UserAttendanceSummary } from './attendance-summary';
+import {
+  loadUserAttendanceSummary,
+  normalizeUserAttendanceSummary,
+  USER_ATTENDANCE_STATS_COLLECTION,
+  type UserAttendanceSummary,
+} from './attendance-summary';
 
 /**
  * 11-06 他人公開個人頁（名片型）：同一工作階段內，同一 uid 幾分鐘內不重讀。
@@ -68,6 +73,52 @@ export async function getPublicStats(
   return value;
 }
 
+const PRIME_CHUNK = 30;
+const primeInflight = new Map<string, Promise<void>>();
+
+/**
+ * 好友名單一次讀多人的三格統計（2026-12-08 plan-v2 §10.2）：和名片共用同一份 summaryCache，同一人不讀兩次。
+ * - 只讀快取裡沒有（或過期）的人；每 30 人一次 `documentId() in` 查詢，各組平行；讀取中的 uid 共用同一個請求。
+ * - 沒有文件的人也記成 exists:false（畫面顯示 --），5 分鐘內不重讀。
+ * - 任一組失敗：該組不寫快取（下次重讀），整體 reject，呼叫端照先例把那些列顯示 --。
+ */
+export async function primePublicSummaries(uids: readonly string[]): Promise<void> {
+  const want = [...new Set(uids)].filter((uid) => uid && !fresh(summaryCache, uid));
+  const waits: Promise<void>[] = [];
+  const todo: string[] = [];
+  want.forEach((uid) => {
+    const p = primeInflight.get(uid);
+    if (p) waits.push(p);
+    else todo.push(uid);
+  });
+  if (todo.length > 0) {
+    const firestore = import('firebase/firestore');
+    for (let i = 0; i < todo.length; i += PRIME_CHUNK) {
+      const batch = todo.slice(i, i + PRIME_CHUNK);
+      const job = (async () => {
+        const [{ collection: col, documentId, getDocs: get, query, where }, { db }] = await Promise.all([
+          firestore,
+          getFirebase(),
+        ]);
+        const snap = await get(query(col(db, USER_ATTENDANCE_STATS_COLLECTION), where(documentId(), 'in', batch)));
+        const found = new Map<string, Record<string, unknown>>();
+        snap.docs.forEach((d) => found.set(d.id, (d.data() as Record<string, unknown> | undefined) ?? {}));
+        const at = Date.now();
+        batch.forEach((uid) => {
+          const data = found.get(uid);
+          summaryCache.set(uid, { value: normalizeUserAttendanceSummary(uid, data ?? null, Boolean(data)), at });
+        });
+      })();
+      batch.forEach((uid) => primeInflight.set(uid, job));
+      void job.finally(() => batch.forEach((uid) => {
+        if (primeInflight.get(uid) === job) primeInflight.delete(uid);
+      })).catch(() => undefined);
+      waits.push(job);
+    }
+  }
+  await Promise.all(waits);
+}
+
 // 自訂角色（照 A `ROLES` Proxy → getRuntimeRoleInfo）：只有對方角色不是內建角色時才讀，整個工作階段讀一次。
 let customRolesPromise: Promise<CustomRoleInput[]> | null = null;
 
@@ -105,5 +156,6 @@ export function loadCustomRolesCached(): Promise<CustomRoleInput[]> {
 export function _resetPublicProfileCacheForTest(): void {
   summaryCache.clear();
   statsCache.clear();
+  primeInflight.clear();
   customRolesPromise = null;
 }

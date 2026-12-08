@@ -1,3 +1,5 @@
+import { FRIENDS_ENABLED } from '@/core/hidden-features';
+import { sortByFriendRank } from '@/core/friend-rank';
 import { getCurrentUser } from '@/data/auth';
 import { callFn } from '@/data/callables';
 
@@ -69,6 +71,14 @@ export function getUserDirectory(): readonly DirectoryUser[] {
 export async function loadUserDirectory(options: { force?: boolean } = {}): Promise<boolean> {
   const uid = await currentOwner();
   if (!uid) return false;
+  // 找人好友優先：和名錄平行讀自己的好友 graph（工作階段 1 讀）；讀不到就照原排序。
+  // 名錄回來時最多再等 graph 1.5 秒，避免第一次搜尋沒有好友排序與標記（Opus 審查 P2-1，取代原本完全不等）。
+  const graphReady = FRIENDS_ENABLED
+    ? import('@/features/profile/friends/friends-cache').then((m) => m.loadGraph(uid)).then(
+        () => undefined,
+        () => undefined,
+      )
+    : null;
   if (pending && pending.uid === uid) return pending.promise;
   if (!options.force && loaded) return true;
   const requestGeneration = generation;
@@ -80,6 +90,7 @@ export async function loadUserDirectory(options: { force?: boolean } = {}): Prom
       if (!Array.isArray(response?.users)) return false;
       cache = normalize(response.users);
       loaded = true;
+      if (graphReady) await Promise.race([graphReady, new Promise((resolve) => setTimeout(resolve, 1500))]);
       return true;
     } catch {
       return false;
@@ -159,9 +170,10 @@ export function searchUserDirectory(
 ): DirectoryUser[] {
   const normalizedQuery = query.trim().toLowerCase();
   const excluded = new Set(excludeUids);
-  return users.filter(user =>
+  // 2026-12-08：先過濾，再依好友→關注→其他分組（組內原順序），最後才截 5 筆（plan-v2 §11.2）。
+  return sortByFriendRank(users.filter(user =>
     !excluded.has(user.uid)
     && [user.displayName, user.name, user.uid]
       .some(value => value.toLowerCase().includes(normalizedQuery)),
-  ).slice(0, 5);
+  )).slice(0, 5);
 }

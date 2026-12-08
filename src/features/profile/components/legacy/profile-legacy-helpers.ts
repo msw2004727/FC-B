@@ -61,7 +61,7 @@ export function calcLevelFromExp(totalExp: unknown): {
 export const ROLE_DISPLAY_MAP: Record<UserRole, { label: string; color: string }> = {
   user: { label: '一般用戶', color: '#6b7280' },
   coach: { label: '教練', color: '#0d9488' },
-  captain: { label: '領隊', color: '#7c3aed' },
+  captain: { label: '主席', color: '#7c3aed' },
   team_leader: { label: '一般用戶', color: '#6b7280' },
   venue_owner: { label: '場主', color: '#d97706' },
   admin: { label: '管理員', color: '#2563eb' },

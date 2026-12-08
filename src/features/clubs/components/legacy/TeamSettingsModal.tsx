@@ -14,11 +14,12 @@
  * - eduSettings ↔ eduSettings：保留既有內容的教學設定物件。
  *   B patch 的 null 是刪除指令，由寫入層轉換為 A 的 deleteField 語意。
  * - allowMemberInvite ↔ allowMemberInvite：boolean。
+ * - allowDupJersey ↔ allowDupJersey：boolean（缺值＝允許）。
  * - themeColor ↔ themeColor：色碼字串或 null（預設）。
  * - themeOverlayEnabled ↔ themeOverlayEnabled：boolean。
  * - detailVisibility ↔ detailVisibility：各欄位 boolean 的完整物件。
  *
- * Rules 邊界：依本卡契約，teams 更新只接受經理三欄位所認定的身分
+ * Rules 邊界：依本卡契約，teams 更新只接受主席三欄位所認定的身分
  * 或 team.manage_all，與 canEditTeamSettings 一致；UI 不自行擴充身分判定。
  * 最終授權仍由 Rules 執行。本路徑沒有 opLog、通知或額外資料寫入。
  */
@@ -32,7 +33,7 @@ import { lockBody } from '@/ui/Modal';
 import { BusySpinner } from '@/ui/BusySpinner';
 import { toast } from '@/ui/Toast';
 
-import { canEditTeamSettings } from '../../club-policy';
+import { canEditTeamSettings, canManageAnyTeamFields } from '../../club-policy';
 import { isUserCapabilityTeam } from '../../data/team-source';
 import { getTeamDetailVisibility } from '../../data/team-detail-model';
 import {
@@ -65,7 +66,7 @@ export interface TeamSettingsModalProps {
   onDeleteTeam?: () => void;
   /** 刪除進行中：按鈕停用並顯示「刪除中...」。 */
   deleting?: boolean;
-  /** T-090h：自建俱樂部擁有者的轉移經理區塊（刪除鈕上方），由父層判斷與接線；未提供時不顯示。 */
+  /** T-090h：自建俱樂部擁有者的轉移主席區塊（刪除鈕上方），由父層判斷與接線；未提供時不顯示。 */
   transfer?: Pick<TeamTransferSectionProps, 'candidates' | 'loadFailed' | 'onTransferred'>;
 }
 
@@ -143,8 +144,10 @@ export function TeamSettingsModal(props: TeamSettingsModalProps): JSX.Element {
   const { team, viewer } = props;
   const lt = useLegacyT();
   const t = useT();
-  // T-090：自建俱樂部不開放教學（課程）與賽事，設定裡不出現這兩項。
-  const userCapabilityTeam = isUserCapabilityTeam(team);
+  // 12-07 俱樂部統一（F3、站長 D1）：管理員可改教學旗標與課程設定；其他人改分類只連動 teachingEnabled。
+  const manageAny = canManageAnyTeamFields(viewer);
+  // T-090：自建俱樂部的非管理員仍不出教學分類——現行 Rules 拒絕；第 3 批 Rules 上線後另版拿掉這個限制。
+  const educationHidden = isUserCapabilityTeam(team) && !manageAny;
   const [pending, setPending] = useState<PendingSettings | null>(null);
   const [transferring, setTransferring] = useState(false);
   const confirmed = useRef<{ source: TeamDoc; patch: TeamSettingsPatch }>({
@@ -211,6 +214,7 @@ export function TeamSettingsModal(props: TeamSettingsModalProps): JSX.Element {
     ...detailVisibility,
   };
   const memberInvite = patch.allowMemberInvite ?? (team.allowMemberInvite !== false);
+  const dupJersey = patch.allowDupJersey ?? (team.allowDupJersey !== false);
   const themeColor = patch.themeColor !== undefined
     ? patch.themeColor ?? ''
     : getTeamThemeColor(team);
@@ -338,11 +342,11 @@ export function TeamSettingsModal(props: TeamSettingsModalProps): JSX.Element {
     label: string,
     checked: boolean,
     makePatch: (next: boolean) => TeamSettingsPatch,
-    field: 'allowMemberInvite' | VisibilityKey,
+    field: 'allowMemberInvite' | 'allowDupJersey' | VisibilityKey,
   ): JSX.Element {
     const disabled = !!pending?.busy && (
-      field === 'allowMemberInvite'
-        ? pending.patch.allowMemberInvite !== undefined
+      field === 'allowMemberInvite' || field === 'allowDupJersey'
+        ? pending.patch[field] !== undefined
         : pending.control.getAttribute('data-visibility-key') === field
     );
 
@@ -373,6 +377,15 @@ export function TeamSettingsModal(props: TeamSettingsModalProps): JSX.Element {
     // B 的小改良：目前分類不重複寫入；結果資料與 A 相同。
     if (key === category) return;
     const isTeaching = key === 'education';
+    // 非管理員：eduSettings 只限管理員（Rules isScopedTeamUpdateSafe）。顧問 §3.1388：只有改前或改後有一邊是教學才連動送
+    // teachingEnabled（值＝改後是否教學）；非教學改非教學不送，以免關掉管理員開的教學。取代原「非管理員改分類一律送 teachingEnabled」。
+    if (!manageAny) {
+      const touchesEducation = isTeaching || normalizeTeamCategory(patch.type ?? team.type) === 'education';
+      commit(touchesEducation ? { type: key, teachingEnabled: isTeaching } : { type: key }, () => {
+        // 分類由 prop / confirmed / pending 推導；失敗只清除 pending。
+      }, button);
+      return;
+    }
     commit({
       type: key,
       teachingEnabled: isTeaching,
@@ -389,6 +402,7 @@ export function TeamSettingsModal(props: TeamSettingsModalProps): JSX.Element {
   }
 
   const memberInviteLabel = t('clubs.settings.memberInvite');
+  const dupJerseyLabel = t('clubs.settings.dupJersey');
   const themeLabel = t('clubs.settings.themeColor');
   const typeLabel = t('clubs.settings.type');
 
@@ -428,7 +442,8 @@ export function TeamSettingsModal(props: TeamSettingsModalProps): JSX.Element {
                   aria-label={typeLabel}
                 >
                   {getTeamCategoryOptions()
-                    .filter((option) => !userCapabilityTeam || option.key !== 'education')
+                    // 管理員已設成教學時仍顯示目前分類（點它不會重複寫入），避免沒有選中項。
+                    .filter((option) => !educationHidden || option.key !== 'education' || category === 'education')
                     .map((option) => {
                     const active = option.key === category;
                     return (
@@ -460,6 +475,17 @@ export function TeamSettingsModal(props: TeamSettingsModalProps): JSX.Element {
                   memberInvite,
                   (checked) => ({ allowMemberInvite: checked }),
                   'allowMemberInvite',
+                )}
+              </div>
+              <div class="td-settings-row">
+                <div>
+                  <strong>{dupJerseyLabel}</strong>
+                </div>
+                {renderSwitch(
+                  dupJerseyLabel,
+                  dupJersey,
+                  (checked) => ({ allowDupJersey: checked }),
+                  'allowDupJersey',
                 )}
               </div>
               <div class="td-settings-row td-theme-settings-row">
@@ -535,7 +561,9 @@ export function TeamSettingsModal(props: TeamSettingsModalProps): JSX.Element {
                 onTransferred={props.transfer.onTransferred}
               />
             ) : null}
+            {/* 12-07 俱樂部統一（Opus 審查美感 P3、顧問 §3.1393）：刪除鈕與轉移區塊拉開並加分隔線。 */}
             {props.onDeleteTeam ? (
+              <div class="td-settings-danger-zone">
               <button
                 class="outline-btn td-settings-edit-btn td-settings-delete-btn"
                 type="button"
@@ -546,6 +574,7 @@ export function TeamSettingsModal(props: TeamSettingsModalProps): JSX.Element {
                 {props.deleting === true ? <BusySpinner tone="current" class="busy-spinner--gap" /> : null}
                 {props.deleting === true ? lt('刪除中...', '刪除中...') : lt('刪除俱樂部', '刪除俱樂部')}
               </button>
+              </div>
             ) : null}
           </div>
         </div>

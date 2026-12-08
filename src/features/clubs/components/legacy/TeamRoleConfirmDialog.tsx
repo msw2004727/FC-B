@@ -37,8 +37,8 @@ const ROLE_CLASSES = {
 } as const;
 
 const ROLE_NAMES = {
-  captain: '經理',
-  leader: '領隊',
+  captain: '主席',
+  leader: '經理',
   coach: '教練',
   member: '成員',
 } as const;

@@ -46,6 +46,7 @@ function division(dvId: string, order: number): DivisionDoc {
     minAge: null,
     maxAge: null,
     requireRealName: false,
+    allowDupJersey: false,
     feePerTeam: 0,
     entryCount: 0,
     approvedCount: 0,

@@ -1,0 +1,4 @@
+/* 背號第三階段截圖底色（照 cp-step3-real-harness.css）。 */
+html, body { margin: 0; background: #eef1f6; }
+html[data-theme="dark"], html[data-theme="dark"] body { background: #0b0f16; }
+#app { min-height: 100vh; }

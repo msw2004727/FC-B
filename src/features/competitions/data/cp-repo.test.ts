@@ -118,6 +118,14 @@ function harness() {
 }
 
 describe('competitionFromDoc', () => {
+  it('publishedAt（退回籌備用）：Timestamp 轉毫秒；沒有或格式不對就不放這個鍵', () => {
+    expect(competitionFromDoc('cid_1', rawComp({ publishedAt: { toMillis: () => 1_700_000_000_000 } }))?.publishedAt).toBe(1_700_000_000_000);
+    const bare = competitionFromDoc('cid_1', rawComp());
+    expect(bare && 'publishedAt' in bare).toBe(false);
+    const bad = competitionFromDoc('cid_1', rawComp({ publishedAt: 'x' }));
+    expect(bad && 'publishedAt' in bad).toBe(false);
+  });
+
   it('把 Timestamp 轉成毫秒，丟掉 hostUid，缺數字補 0', () => {
     const doc = competitionFromDoc('cid_1', rawComp({
       hostUid: 'uid_should_drop',
@@ -292,17 +300,32 @@ describe('createCompetitionsRepo（查詢條件與上限）', () => {
     expect(queries.at(-1)?.clauses[0]).toEqual({ kind: 'where', field: 'uid', op: '==', value: 'uid_me' });
   });
 
-  it('listRosterMissingRealName：帶 enId 等值條件；只回沒有真名的球員 id，不回真名', async () => {
+  it('listRosterMissingRealName：帶 teamId＋enId 等值條件（代表的 Rules 分支要 teamId）；只回沒有真名的球員 id，不回真名', async () => {
     const { repo, cols, queries } = harness();
     cols.set('competitions/cid_1/rosterPrivate', [
-      { id: 'pl_1', data: { enId: 'en_1', realName: '王小明' } },
-      { id: 'pl_2', data: { enId: 'en_1', realName: null } },
-      { id: 'pl_3', data: { enId: 'en_1', realName: '  ' } },
+      { id: 'pl_1', data: { enId: 'en_1', teamId: 'club_a', realName: '王小明' } },
+      { id: 'pl_2', data: { enId: 'en_1', teamId: 'club_a', realName: null } },
+      { id: 'pl_3', data: { enId: 'en_1', teamId: 'club_a', realName: '  ' } },
     ]);
-    const ids = await repo.listRosterMissingRealName!('cid_1', 'en_1');
+    const ids = await repo.listRosterMissingRealName!('cid_1', 'en_1', 'club_a');
     expect(ids).toEqual(['pl_2', 'pl_3']);
     expect(JSON.stringify(ids)).not.toContain('王小明');
-    expect(queries.at(-1)?.clauses[0]).toEqual({ kind: 'where', field: 'enId', op: '==', value: 'en_1' });
+    expect(queries.at(-1)?.clauses[0]).toEqual({ kind: 'where', field: 'teamId', op: '==', value: 'club_a' });
+    expect(queries.at(-1)?.clauses[1]).toEqual({ kind: 'where', field: 'enId', op: '==', value: 'en_1' });
+  });
+
+  it('listRosterPrivateOfEntry：帶 teamId＋enId 等值條件與 limit 100；只回 id、uid、note；teamId 不安全回空', async () => {
+    const { repo, cols, queries } = harness();
+    cols.set('competitions/cid_1/rosterPrivate', [
+      { id: 'pl_1', data: { enId: 'en_1', teamId: 'club_a', uid: 'u1', realName: '王小明', note: '左腳' } },
+    ]);
+    const rows = await repo.listRosterPrivateOfEntry!('cid_1', 'en_1', 'club_a');
+    expect(rows).toEqual([{ id: 'pl_1', uid: 'u1', note: '左腳' }]);
+    expect(queries.at(-1)?.clauses[0]).toEqual({ kind: 'where', field: 'teamId', op: '==', value: 'club_a' });
+    expect(queries.at(-1)?.clauses[1]).toEqual({ kind: 'where', field: 'enId', op: '==', value: 'en_1' });
+    const before = queries.length;
+    expect(await repo.listRosterPrivateOfEntry!('cid_1', 'en_1', '')).toEqual([]);
+    expect(queries.length).toBe(before);
   });
 
   it('單筆 mine（CP-PO-08）：讀 cpMine/{uid}/items/{cid}，plIds 只收非空字串，沒文件回 null', async () => {

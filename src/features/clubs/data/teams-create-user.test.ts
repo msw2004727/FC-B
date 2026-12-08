@@ -64,7 +64,7 @@ describe('createUserTeamViaCallable', () => {
   });
 
   it('伺服器錯誤原樣往外拋（由呼叫端轉文案），不清快取', async () => {
-    const error = Object.assign(new Error('USER_TEAM_CREATE_LIMIT'), { code: 'functions/resource-exhausted' });
+    const error = Object.assign(new Error('USER_TEAM_OWNER_LIMIT'), { code: 'functions/resource-exhausted' });
     callFnMock.mockRejectedValue(error);
     await expect(createUserTeamViaCallable('req_12345678', { name: 'A' })).rejects.toBe(error);
     expect(invalidateMock).not.toHaveBeenCalled();

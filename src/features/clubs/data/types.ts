@@ -90,11 +90,11 @@ export interface TeamDoc {
   gf?: number;
   ga?: number;
 
-  /** legacy：隊長顯示名稱（只用於關鍵字搜尋）。 */
+  /** legacy：主席顯示名稱（只用於關鍵字搜尋）。 */
   captain?: string;
-  /** legacy：領隊顯示名稱（只用於關鍵字搜尋）。 */
+  /** legacy：經理顯示名稱（只用於關鍵字搜尋）。 */
   leader?: string;
-  /** legacy：領隊名稱陣列（本層不用於身分判定）。 */
+  /** legacy：經理名稱陣列（本層不用於身分判定）。 */
   leaders?: unknown;
 
   captainUid?: string;
@@ -113,6 +113,8 @@ export interface TeamDoc {
 
   type?: string;
   teachingEnabled?: boolean;
+  /** 俱樂部是否允許重複背號；缺值＝允許（站長 12-07）。 */
+  allowDupJersey?: boolean;
   isTeaching?: boolean;
   educationTag?: boolean;
   eduSettings?: TeamEduSettings;

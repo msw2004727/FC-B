@@ -490,9 +490,9 @@ describe('T-074 viewer 職員清單（重用既有查詢）', () => {
     mockFirestore({
       users: { role: 'user', teamIds: ['member'] },
       teams: [
-        { id: 'captain', name: '隊長隊', captainUid: 'u1', coachUids: ['u1'] },
-        { id: 'leader', teamName: '領隊隊', leaderUids: ['u1'] },
-        { id: 'legacy', name: '舊領隊', leaderUid: 'u1' },
+        { id: 'captain', name: '主席隊', captainUid: 'u1', coachUids: ['u1'] },
+        { id: 'leader', teamName: '經理隊', leaderUids: ['u1'] },
+        { id: 'legacy', name: '舊經理', leaderUid: 'u1' },
         { id: 'coach', coachUids: ['u1'] },
         { id: 'blocked-legacy', leaderUid: 'u1', leaderUids: [] },
         { id: 'member', captainUid: 'other' },
@@ -500,8 +500,8 @@ describe('T-074 viewer 職員清單（重用既有查詢）', () => {
     });
     const v = await loadViewer('u1');
     expect(v.staffTeams).toEqual([
-      { id: 'captain', name: '隊長隊' }, { id: 'legacy', name: '舊領隊' },
-      { id: 'leader', name: '領隊隊' }, { id: 'coach', name: 'coach' },
+      { id: 'captain', name: '主席隊' }, { id: 'legacy', name: '舊經理' },
+      { id: 'leader', name: '經理隊' }, { id: 'coach', name: 'coach' },
     ]);
     expect(v.teamIds.has('member')).toBe(true);
     expect(v.teamIds.has('blocked-legacy')).toBe(false);

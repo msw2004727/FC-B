@@ -14,9 +14,10 @@ import { _resetTeamTabMemoryForTest } from '../components/legacy/team-detail-tab
 import { renderEventRows, TeamDetailV2Panels, type TeamDetailV2PanelsProps } from '../components/legacy/TeamDetailV2Panels';
 import type { TeamDetailWeekStripProps } from '../components/legacy/TeamDetailWeekStrip';
 import { loadTeam, loadTeamMembers, peekCachedTeam } from '../data/teams-repo';
-import { leaveTeam, requestTeamJoin } from '../data/membership';
+import { clearJoinGroupId, JoinRequestBlockedError, leaveTeam, requestTeamJoin } from '../data/membership';
+import { countPendingJoinRequests, loadApplicantProfiles, loadCentralJoinRequests } from '../data/join-requests';
 import { deleteTeamViaCallable } from '../data/teams-admin-write';
-import { useViewer, requestViewerRefresh, type ViewerView } from '@/features/profile/data/viewer';
+import { useViewer, requestViewerRefresh, useSettledViewerRole, type ViewerView } from '@/features/profile/data/viewer';
 import { getEventsRepo } from '@/features/events/data/events-repo';
 import { loadViewerRegistrations } from '@/features/events/data/viewer-registrations';
 import type { EventDoc, RegistrationDoc } from '@/features/events/data/types';
@@ -152,9 +153,20 @@ vi.mock('../data/teams-repo', () => ({
   peekCachedTeam: vi.fn(() => null),
 }));
 
-vi.mock('../data/membership', () => ({
+vi.mock('../data/membership', async (importOriginal) => ({
+  JoinRequestBlockedError: (await importOriginal<typeof import('../data/membership')>()).JoinRequestBlockedError,
   requestTeamJoin: vi.fn(),
   leaveTeam: vi.fn(),
+  reviewTeamJoinRequest: vi.fn(),
+  clearJoinGroupId: vi.fn(),
+}));
+
+// 入隊審核資料層（club-unify §10.5）：純函式用真的，讀取改替身；預設沒有待審。
+vi.mock('../data/join-requests', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../data/join-requests')>()),
+  countPendingJoinRequests: vi.fn(),
+  loadCentralJoinRequests: vi.fn(),
+  loadApplicantProfiles: vi.fn(),
 }));
 
 vi.mock('../data/teams-admin-write', () => ({
@@ -164,6 +176,8 @@ vi.mock('../data/teams-admin-write', () => ({
 vi.mock('@/features/profile/data/viewer', () => ({
   useViewer: vi.fn(),
   requestViewerRefresh: vi.fn(),
+  // 預設角色已確定且與 viewer 一致（測試替身的 role 都是 user）。
+  useSettledViewerRole: vi.fn(() => 'user'),
 }));
 
 vi.mock('@/features/profile/data/qr', () => ({
@@ -218,9 +232,14 @@ vi.mock('@/features/education/flags', () => ({
     return courseFlag.on;
   },
 }));
-vi.mock('@/features/education/components/CourseTab', () => ({
-  CourseTab: (props: { team: TeamDoc }) => <div data-testid="course-tab-stub">{String(props.team.name ?? '')}</div>,
-}));
+// 課程開關關著時占位頁籤不得載入課程程式：模組被載入就記一筆。
+const courseModule = vi.hoisted(() => ({ loaded: 0 }));
+vi.mock('@/features/education/components/CourseTab', () => {
+  courseModule.loaded += 1;
+  return {
+    CourseTab: (props: { team: TeamDoc }) => <div data-testid="course-tab-stub">{String(props.team.name ?? '')}</div>,
+  };
+});
 
 vi.mock('@/ui/AppConfirm', () => ({
   appConfirm: vi.fn(),
@@ -330,9 +349,9 @@ const team: TeamDoc = {
   nameEn: 'Test FC',
   active: true,
   captainUid: 'captain',
-  captain: '隊長甲',
+  captain: '主席甲',
   leaderUids: ['leader1'],
-  leaders: ['領隊乙'],
+  leaders: ['經理乙'],
   members: 23,
   bio: '俱樂部介紹',
   region: '台北市',
@@ -394,6 +413,9 @@ beforeEach(() => {
   vi.mocked(loginForClubs).mockResolvedValue();
   vi.mocked(loadViewerRegistrations).mockResolvedValue([]);
   vi.mocked(appConfirm).mockResolvedValue(true);
+  vi.mocked(countPendingJoinRequests).mockResolvedValue(0);
+  vi.mocked(loadCentralJoinRequests).mockResolvedValue({ rows: [], cursor: null });
+  vi.mocked(loadApplicantProfiles).mockResolvedValue(new Map());
   loadEvents.mockResolvedValue(['events']);
   snapshot.mockReturnValue({ active: [], terminal: [] });
   vi.mocked(getEventsRepo).mockReturnValue({
@@ -708,13 +730,41 @@ describe('TeamDetailPage (Legacy V2)', () => {
     expect(screen.getByText('俱樂部介紹')).toBeTruthy();
     expect(screen.getByText('LINE: @testfc')).toBeTruthy();
 
-    const captainTag = screen.getByRole('button', { name: '隊長甲' });
+    const captainTag = screen.getByRole('button', { name: '主席甲' });
     expect(captainTag.getAttribute('data-uid')).toBe('captain');
     fireEvent.click(captainTag);
     expect(routeState.route).toHaveBeenCalledWith('/profile/captain');
 
-    const leaderTag = screen.getByRole('button', { name: '領隊乙' });
+    const leaderTag = screen.getByRole('button', { name: '經理乙' });
     expect(leaderTag.getAttribute('data-uid')).toBe('leader1');
+  });
+
+  // 主場海報（2026-12-07）：外殼帶分類（決定封面調色與形狀）；分類＋運動項目併成一個標籤；教學俱樂部的招生狀態改成英雄區小標籤；數字格帶圖示。
+  it('poster header follows the club category', async () => {
+    const one = render(<TeamDetailPage />);
+    await screen.findByText('測試俱樂部');
+    expect(one.container.querySelector('.td-v2-shell')?.getAttribute('data-cat')).toBe('competitive');
+    expect(one.container.querySelector('.td-v2-kicker')?.textContent).toBe('競技·足球');
+    expect(one.container.querySelector('.td-v2-recruit-chip')).toBeNull();
+    expect(one.container.querySelectorAll('.td-v2-stats .td-v2-stat .td-v2-stat-ico')).toHaveLength(3);
+    one.unmount();
+
+    vi.mocked(loadTeam).mockResolvedValue({ ...team, type: 'education', teachingEnabled: true, eduSettings: { acceptingStudents: false } });
+    const edu = render(<TeamDetailPage />);
+    await screen.findByText('測試俱樂部');
+    expect(edu.container.querySelector('.td-v2-shell')?.getAttribute('data-cat')).toBe('education');
+    expect(edu.container.querySelector('.td-v2-kicker')?.textContent).toBe('教學·足球');
+    const chip = edu.container.querySelector('.td-v2-recruit-chip');
+    expect(chip?.textContent).toBe('暫停招生');
+    expect(chip?.classList.contains('is-open')).toBe(false);
+    edu.unmount();
+
+    vi.mocked(loadTeam).mockResolvedValue({ ...team, type: 'leisure' });
+    const leisure = render(<TeamDetailPage />);
+    await screen.findByText('測試俱樂部');
+    expect(leisure.container.querySelector('.td-v2-shell')?.getAttribute('data-cat')).toBe('leisure');
+    expect(leisure.container.querySelector('.td-v2-kicker')?.textContent).toBe('休閒·足球');
+    leisure.unmount();
   });
 
   // C1（P-08）：俱樂部資訊補上教練與社群連結（A 有輸出、B 漏掉），兩者都可多筆換行。
@@ -760,7 +810,7 @@ describe('TeamDetailPage (Legacy V2)', () => {
     expect(container.querySelector('.td-v2-staff-row[data-staff="coach"]')).toBeNull();
   });
 
-  // 測試同步更新（C1）：課程頁籤先隱藏（課程上線後再開），不再出現「請先使用舊版」。
+  // 測試同步更新（站長 12-07）：課程開關關著時教學俱樂部改出「課程」占位頁籤；仍不出現「請先使用舊版」。
   it('switches tabs and respects section visibility including courses and record; feed tab removed', async () => {
     vi.mocked(loadTeam).mockResolvedValue({
       ...team,
@@ -773,11 +823,12 @@ describe('TeamDetailPage (Legacy V2)', () => {
     const tabButtons = container.querySelectorAll('.td-v2-tab-list button');
     expect(Array.from(tabButtons).map((b) => b.textContent)).toEqual([
       '總覽',
+      '課程',
       '活動',
       '成員',
       '戰績',
     ]);
-    expect(container.querySelector('.td-v2-panel-courses')).toBeNull();
+    expect(container.querySelector('.td-v2-panel-courses')).toBeTruthy();
     expect(screen.queryByText('此功能尚未開放，請先使用舊版')).toBeNull();
 
     fireEvent.click(screen.getByRole('tab', { name: '戰績' }));
@@ -789,15 +840,19 @@ describe('TeamDetailPage (Legacy V2)', () => {
     expect(screen.queryByText('本週正常團練')).toBeNull();
   });
 
-  // K1：課程開關（education/flags COURSES_ENABLED）關閉時一般用戶看不到；打開時教學俱樂部才出「課程」頁籤並按需載入。
-  it('K1 courses tab: hidden while the course switch is off, lazy panel when on', async () => {
+  // K1：課程開關（education/flags COURSES_ENABLED）關閉時只出占位、不載入課程程式；打開時才按需載入真課程頁。
+  // 測試同步更新（站長 12-07）：原本開關關著就不出頁籤，改成出占位頁籤。
+  it('K1 courses tab: placeholder while the course switch is off, lazy panel when on', async () => {
     vi.mocked(loadTeam).mockResolvedValue({ ...team, teachingEnabled: true });
     try {
       courseFlag.on = false;
       const off = render(<TeamDetailPage />);
       await screen.findByText('測試俱樂部');
-      expect(screen.queryByRole('tab', { name: '課程' })).toBeNull();
-      expect(off.container.querySelector('.td-v2-panel-courses')).toBeNull();
+      fireEvent.click(screen.getByRole('tab', { name: '課程' }));
+      expect(off.container.querySelector('.td-v2-panel-courses.active [data-course-placeholder]')?.textContent)
+        .toBe('課程重新設計中');
+      expect(screen.queryByTestId('course-tab-stub')).toBeNull();
+      expect(courseModule.loaded).toBe(0);
       off.unmount();
 
       courseFlag.on = true;
@@ -811,19 +866,109 @@ describe('TeamDetailPage (Legacy V2)', () => {
       expect(await screen.findByTestId('course-tab-stub')).toBeTruthy();
       on.unmount();
 
-      // 自建俱樂部照 A 不開放課程。
+      // 測試同步更新（站長 12-07）：自建的教學類俱樂部也出課程頁籤（取代 T-090「自建不開放課程」這一項）。
       vi.mocked(loadTeam).mockResolvedValue({ ...team, teachingEnabled: true, createdVia: 'user_capability' });
       const userTeam = render(<TeamDetailPage />);
       await screen.findByText('測試俱樂部');
-      expect(screen.queryByRole('tab', { name: '課程' })).toBeNull();
+      expect(screen.getByRole('tab', { name: '課程' })).toBeTruthy();
       userTeam.unmount();
     } finally {
       courseFlag.on = false;
     }
   });
 
+  // 站長 12-07 課程占位頁籤驗收①～⑤（課程開關關著；條件沿用原課程頁籤：非自建＋教學標籤＋課程區塊沒關）。
+  describe('course placeholder tab (course switch off)', () => {
+    const tabLabels = (root: Element): string[] =>
+      Array.from(root.querySelectorAll('.td-v2-tab-list button')).map((b) => b.textContent ?? '');
+
+    it('① shows for an education club with only the placeholder text', async () => {
+      vi.mocked(loadTeam).mockResolvedValue({ ...team, type: 'education' });
+      const { container } = render(<TeamDetailPage />);
+      await screen.findByText('測試俱樂部');
+      expect(tabLabels(container).slice(0, 2)).toEqual(['總覽', '課程']);
+      fireEvent.click(screen.getByRole('tab', { name: '課程' }));
+      const panel = container.querySelector('.td-v2-panel-courses.active');
+      expect(panel?.textContent).toBe('課程重新設計中');
+      // 課程模組沒載入的證明在 K1 案例（本檔第一次碰課程頁籤）；這裡只確認沒畫出真課程頁。
+      expect(screen.queryByTestId('course-tab-stub')).toBeNull();
+    });
+
+    it.each(['competitive', 'leisure', 'none', undefined])('② does not show for category %s', async (type) => {
+      vi.mocked(loadTeam).mockResolvedValue({ ...team, ...(type ? { type } : {}) });
+      const { container } = render(<TeamDetailPage />);
+      await screen.findByText('測試俱樂部');
+      expect(tabLabels(container)).not.toContain('課程');
+      expect(container.querySelector('.td-v2-panel-courses')).toBeNull();
+    });
+
+    it('③ appears after switching the category to education and disappears after switching back, without reload', async () => {
+      vi.mocked(useViewer).mockReturnValue(viewer('captain', ['club']));
+      vi.mocked(loadTeam).mockResolvedValue({ ...team, type: 'competitive' });
+      const { container } = render(<TeamDetailPage />);
+      const title = await screen.findByText('測試俱樂部');
+      expect(tabLabels(container)).not.toContain('課程');
+
+      fireEvent.click(screen.getByRole('button', { name: '更多操作' }));
+      const dialog = await screen.findByRole('dialog', { name: '俱樂部設定' });
+      // 與 TeamSettingsModal.changeCategory 寫入的欄位相同（type＋teachingEnabled＋eduSettings）。
+      vi.mocked(loadTeam).mockResolvedValue({
+        ...team,
+        type: 'education',
+        teachingEnabled: true,
+        eduSettings: { acceptingStudents: true, teachingEnabled: true },
+      });
+      fireEvent.click(within(dialog).getByRole('button', { name: '已儲存' }));
+      await waitFor(() => expect(tabLabels(container)).toContain('課程'));
+      expect(screen.getByText('測試俱樂部')).toBe(title);
+
+      fireEvent.click(screen.getByRole('tab', { name: '課程' }));
+      expect(container.querySelector('.td-v2-panel-courses.active')?.textContent).toBe('課程重新設計中');
+
+      vi.mocked(loadTeam).mockResolvedValue({ ...team, type: 'competitive', teachingEnabled: false });
+      fireEvent.click(within(dialog).getByRole('button', { name: '已儲存' }));
+      await waitFor(() => expect(tabLabels(container)).not.toContain('課程'));
+      expect(container.querySelector('.td-v2-panel-courses')).toBeNull();
+      // 正在看的課程頁籤消失後退回總覽，不會留在空白面板。
+      expect(container.querySelector('.td-v2-panel-overview.active')).toBeTruthy();
+      expect(screen.getByText('測試俱樂部')).toBe(title);
+    });
+
+    // 站長 12-07：「只要分類是教學就出現頁籤，不分誰建的」，取代 T-090 對課程頁籤的自建排除；其他自建限制不變。
+    it('④ also shows for a user-created education club; its other user-club limits stay', async () => {
+      vi.mocked(loadTeam).mockResolvedValue({
+        ...team,
+        type: 'education',
+        teachingEnabled: true,
+        createdVia: 'user_capability',
+      });
+      const { container } = render(<TeamDetailPage />);
+      await screen.findByText('測試俱樂部');
+      expect(tabLabels(container)).toContain('課程');
+      fireEvent.click(screen.getByRole('tab', { name: '課程' }));
+      expect(container.querySelector('.td-v2-panel-courses.active')?.textContent).toBe('課程重新設計中');
+      // 自建俱樂部其他限制不變：數字列照舊不出勝率（T-090d C-11）。
+      expect(Array.from(container.querySelectorAll('.td-v2-stats .td-v2-stat-label'))
+        .map((el) => el.firstChild?.textContent ?? '')).toEqual(['成員', '活動']);
+    });
+
+    it('⑤ does not show when the courses section is switched off in club settings', async () => {
+      vi.mocked(loadTeam).mockResolvedValue({
+        ...team,
+        type: 'education',
+        teachingEnabled: true,
+        detailVisibility: { courses: false },
+      });
+      const { container } = render(<TeamDetailPage />);
+      await screen.findByText('測試俱樂部');
+      expect(tabLabels(container)).not.toContain('課程');
+      expect(container.querySelector('.td-v2-panel-courses')).toBeNull();
+    });
+  });
+
   // T-090 P2-1：修正前分頁已排除自建俱樂部的課程／賽事，但總覽快速導覽與面板仍依 isTeamDetailSectionVisible 顯示（應失敗）。
-  it('hides courses quick link and panels for a user-created club even when teaching is set', async () => {
+  // 測試同步更新（站長 12-07）：自建教學類俱樂部改為出課程頁籤與面板；快速導覽仍不出、戰績面板仍不出。
+  it('hides courses quick link and record panel for a user-created club; courses panel now follows the teaching tag', async () => {
     vi.mocked(loadTeam).mockResolvedValue({
       ...team,
       createdVia: 'user_capability',
@@ -834,7 +979,7 @@ describe('TeamDetailPage (Legacy V2)', () => {
     await screen.findByText('測試俱樂部');
 
     expect(container.querySelector('.td-v2-quick[data-tab="courses"]')).toBeNull();
-    expect(container.querySelector('.td-v2-panel-courses')).toBeNull();
+    expect(container.querySelector('.td-v2-panel-courses')).toBeTruthy();
     expect(container.querySelector('.td-v2-panel-record')).toBeNull();
   });
 
@@ -959,7 +1104,7 @@ describe('TeamDetailPage (Legacy V2)', () => {
     const manager = viewer('captain', ['club']);
     vi.mocked(useViewer).mockReturnValue(manager);
     vi.mocked(loadTeamMembers).mockResolvedValue([
-      { uid: 'captain', displayName: '隊長甲' },
+      { uid: 'captain', displayName: '主席甲' },
       { uid: 'member', displayName: '成員乙', teamIds: ['club'] },
     ]);
     render(<TeamDetailPage />);
@@ -1025,7 +1170,7 @@ describe('TeamDetailPage (Legacy V2)', () => {
     );
   });
 
-  // 測試同步更新（C1，P-09）：經理、領隊在確認框之前就被擋，不再先跳確認框。
+  // 測試同步更新（C1，P-09）：主席、經理在確認框之前就被擋，不再先跳確認框。
   it('blocks captain and leader from leaving with legacy toast messages', async () => {
     const toastSpy = vi.spyOn(toast, 'show');
     vi.mocked(useViewer).mockReturnValue(viewer('captain', ['club']));
@@ -1038,7 +1183,7 @@ describe('TeamDetailPage (Legacy V2)', () => {
     expect(leaveTeam).not.toHaveBeenCalled();
     expect(toastSpy).toHaveBeenCalledWith(
       expect.objectContaining({
-        message: '經理無法退出俱樂部，請先轉移經理職務',
+        message: '主席無法退出俱樂部，請先轉移主席職務',
       }),
     );
 
@@ -1051,7 +1196,7 @@ describe('TeamDetailPage (Legacy V2)', () => {
     expect(leaveTeam).not.toHaveBeenCalled();
     expect(toastSpy).toHaveBeenCalledWith(
       expect.objectContaining({
-        message: '領隊無法退出俱樂部，請先轉移領隊職務',
+        message: '經理無法退出俱樂部，請先轉移經理職務',
       }),
     );
   });
@@ -1105,7 +1250,7 @@ describe('TeamDetailPage (Legacy V2)', () => {
     const toastSpy = vi.spyOn(toast, 'show');
     const writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
-    // 非成員且非經理/教練：invite 應 disabled
+    // 非成員且非主席/教練：invite 應 disabled
     const view = render(<TeamDetailPage />);
     await screen.findByText('測試俱樂部');
 
@@ -1122,7 +1267,7 @@ describe('TeamDetailPage (Legacy V2)', () => {
     expect(routeState.route).toHaveBeenCalledWith('/profile/captain');
     expect(toastSpy).toHaveBeenCalledTimes(1);
 
-    // 經理身分：顯示頭像/封面編輯按鈕且 invite 啟用
+    // 主席身分：顯示頭像/封面編輯按鈕且 invite 啟用
     vi.mocked(useViewer).mockReturnValue(viewer('captain', ['club']));
     view.rerender(<TeamDetailPage />);
     await screen.findByText('測試俱樂部');
@@ -1853,6 +1998,8 @@ describe('join pending persistence (M-117)', () => {
 
     await waitFor(() => expect(localStorage.getItem(key)).toBeNull());
     expect(requestTeamJoin).not.toHaveBeenCalled();
+    // 退修 r2：已是成員＝這一輪已結案，暫存的申請 groupId 也清掉。
+    expect(clearJoinGroupId).toHaveBeenCalledWith('u1', 'club');
   });
 });
 
@@ -1968,37 +2115,60 @@ describe('TeamDetailPage owner delete (T-090d)', () => {
     return screen.findByRole('dialog', { name: '俱樂部設定' });
   }
 
+  // 12-07 俱樂部統一（§13.7）：擁有者只認現任主席；captainUid 空時才認 creatorUid／ownerUid。
   it.each([
     ['captainUid', { captainUid: 'u1' }],
-    ['creatorUid', { creatorUid: 'u1' }],
-    ['ownerUid', { ownerUid: 'u1' }],
+    ['creatorUid', { captainUid: '', creatorUid: 'u1' }],
+    ['ownerUid', { captainUid: '', ownerUid: 'u1' }],
   ])('擁有者欄位 %s 相符時顯示刪除鈕', async (_field, patch) => {
     vi.mocked(loadTeam).mockResolvedValue({ ...ownTeam, ...patch });
     const dialog = await openSettings();
     expect(within(dialog).getByRole('button', { name: '刪除俱樂部' })).toBeTruthy();
   });
 
-  it('非擁有者（team.manage_all 管理員）看得到設定但沒有刪除鈕', async () => {
+  it.each(['creatorUid', 'ownerUid'] as const)(
+    '已有其他主席時 %s 不算擁有者：沒有設定入口',
+    async (field) => {
+      vi.mocked(loadTeam).mockResolvedValue({ ...ownTeam, [field]: 'u1' });
+      render(<TeamDetailPage />);
+      await screen.findByText('測試俱樂部');
+      expect(screen.queryByRole('button', { name: '更多操作' })).toBeNull();
+      expect(settingsModalMock.latestProps).toBeNull();
+    },
+  );
+
+  // 12-07 俱樂部統一（F4/F5）：自建／官方不分，team.manage_all 且教練以上可刪；取代原「只有自建擁有者有刪除鈕」。
+  it('team.manage_all（教練以上）看得到刪除鈕；未達教練不給', async () => {
     vi.mocked(loadTeam).mockResolvedValue(ownTeam);
     vi.mocked(useViewer).mockReturnValue({
       ...viewer('admin1'),
       hasPermission: (code: string) => code === 'team.manage_all',
     });
     const dialog = await openSettings();
-    expect(within(dialog).queryByRole('button', { name: '刪除俱樂部' })).toBeNull();
+    expect(within(dialog).getByRole('button', { name: '刪除俱樂部' })).toBeTruthy();
+    cleanup();
+
+    vi.mocked(useViewer).mockReturnValue({
+      ...viewer('admin1'),
+      roleLevel: 0,
+      hasPermission: (code: string) => code === 'team.manage_all',
+    });
+    const second = await openSettings();
+    expect(within(second).queryByRole('button', { name: '刪除俱樂部' })).toBeNull();
     expect(settingsModalMock.latestProps?.onDeleteTeam).toBeUndefined();
   });
 
-  it('legacy 俱樂部的經理沒有刪除鈕（維持管理頁原入口）', async () => {
+  it('官方俱樂部的現任主席也有刪除鈕', async () => {
     vi.mocked(loadTeam).mockResolvedValue({ ...team, captainUid: 'u1' });
     const dialog = await openSettings();
-    expect(within(dialog).queryByRole('button', { name: '刪除俱樂部' })).toBeNull();
+    expect(within(dialog).getByRole('button', { name: '刪除俱樂部' })).toBeTruthy();
   });
 
-  it('UID 不 trim：前後有空白的擁有者欄位不顯示刪除鈕', async () => {
+  it('UID 不 trim：前後有空白的主席欄位不算擁有者，沒有設定入口', async () => {
     vi.mocked(loadTeam).mockResolvedValue({ ...ownTeam, captainUid: ' u1 ' });
-    const dialog = await openSettings();
-    expect(within(dialog).queryByRole('button', { name: '刪除俱樂部' })).toBeNull();
+    render(<TeamDetailPage />);
+    await screen.findByText('測試俱樂部');
+    expect(screen.queryByRole('button', { name: '更多操作' })).toBeNull();
   });
 
   it('未登入：不開設定，也沒有刪除鈕', async () => {
@@ -2101,7 +2271,7 @@ describe('TeamDetailPage owner delete (T-090d)', () => {
   });
 });
 
-// T-090h：自建俱樂部擁有者在俱樂部設定（刪除鈕上方）的「轉移經理」入口。
+// T-090h：自建俱樂部擁有者在俱樂部設定（刪除鈕上方）的「轉移主席」入口。
 // 修正前應失敗：設定彈窗沒有 transfer 屬性，擁有者看不到轉移入口。
 describe('TeamDetailPage owner transfer (T-090h)', () => {
   const ownTeam: TeamDoc = { ...team, captainUid: 'other', createdVia: 'user_capability' };
@@ -2123,8 +2293,8 @@ describe('TeamDetailPage owner transfer (T-090h)', () => {
 
   it.each([
     ['captainUid', { captainUid: 'u1' }],
-    ['creatorUid', { creatorUid: 'u1' }],
-    ['ownerUid', { ownerUid: 'u1' }],
+    ['creatorUid', { captainUid: '', creatorUid: 'u1' }],
+    ['ownerUid', { captainUid: '', ownerUid: 'u1' }],
   ])('擁有者欄位 %s 相符時提供轉移入口，候選人排除本人與非成員', async (_field, patch) => {
     vi.mocked(loadTeam).mockResolvedValue({ ...ownTeam, ...patch });
     vi.mocked(loadTeamMembers).mockResolvedValue(members);
@@ -2136,23 +2306,32 @@ describe('TeamDetailPage owner transfer (T-090h)', () => {
     expect(typeof settingsModalMock.latestProps?.transfer?.onTransferred).toBe('function');
   });
 
-  it('legacy 俱樂部的經理沒有轉移入口', async () => {
+  // 12-07 俱樂部統一（F6）：官方俱樂部的主席、team.manage_all 管理員也有轉移入口；取代原「只有自建擁有者」。
+  it('官方俱樂部的現任主席有轉移入口', async () => {
     vi.mocked(loadTeam).mockResolvedValue({ ...team, captainUid: 'u1' });
+    vi.mocked(loadTeamMembers).mockResolvedValue(members);
     await openSettings();
-    expect(settingsModalMock.latestProps?.transfer).toBeUndefined();
+    await waitFor(() => expect(settingsModalMock.latestProps?.transfer?.candidates).toEqual([
+      { uid: 'm2', name: '成員乙' },
+      { uid: 'm3', name: '成員丙' },
+    ]));
   });
 
-  it('非擁有者（team.manage_all 管理員）看得到設定但沒有轉移入口', async () => {
-    vi.mocked(loadTeam).mockResolvedValue(ownTeam);
+  it('team.manage_all 管理員代轉：候選人排除現任主席與本人', async () => {
+    vi.mocked(loadTeam).mockResolvedValue({ ...ownTeam, captainUid: 'm2' });
+    vi.mocked(loadTeamMembers).mockResolvedValue(members);
     vi.mocked(useViewer).mockReturnValue({
       ...viewer('admin1'),
       hasPermission: (code: string) => code === 'team.manage_all',
     });
     await openSettings();
-    expect(settingsModalMock.latestProps?.transfer).toBeUndefined();
+    await waitFor(() => expect(settingsModalMock.latestProps?.transfer?.candidates).toEqual([
+      { uid: 'u1', name: '小明' },
+      { uid: 'm3', name: '成員丙' },
+    ]));
   });
 
-  it('自建俱樂部的教練（非擁有者）沒有轉移入口', async () => {
+  it('自建俱樂部的教練（非擁有者）沒有轉移入口；另有 team.manage_all 時才有', async () => {
     vi.mocked(loadTeam).mockResolvedValue({ ...ownTeam, coachUids: ['u1'], coaches: ['小明'] });
     vi.mocked(useViewer).mockReturnValue({ ...viewer('u1', ['club']), role: 'coach', roleLevel: 2 });
     render(<TeamDetailPage />);
@@ -2170,7 +2349,8 @@ describe('TeamDetailPage owner transfer (T-090h)', () => {
       hasPermission: (code: string) => code === 'team.manage_all',
     });
     await openSettings();
-    expect(settingsModalMock.latestProps?.transfer).toBeUndefined();
+    // 12-07 俱樂部統一（F6）：有 team.manage_all 就能代轉。
+    expect(settingsModalMock.latestProps?.transfer).toBeDefined();
   });
 
   it('成員與資訊區塊都隱藏時，擁有者開設定才讀成員名單', async () => {
@@ -2510,5 +2690,84 @@ describe('TeamDetailPage 小組邀請連結 ?sgi=', () => {
     await screen.findByText('測試俱樂部');
     await waitFor(() => expect(sessionStorage.getItem(PENDING_KEY)).toBeNull());
     expect(screen.queryByTestId('sgi-accept-stub')).toBeNull();
+  });
+});
+
+describe('TeamDetailPage 入隊審核（club-unify §10.5／§10.11）', () => {
+  afterEach(() => {
+    history.replaceState(null, '', '/');
+  });
+
+  it('幹部：成員頁籤紅點與成員卡審核鈕用同一個待審數', async () => {
+    vi.mocked(countPendingJoinRequests).mockResolvedValue(3);
+    vi.mocked(useViewer).mockReturnValue(viewer('captain', ['club']));
+    render(<TeamDetailPage />);
+    await screen.findByText('測試俱樂部');
+    const badge = (): Element | null => document.querySelector('[data-tab="members"] .td-review-badge');
+    await waitFor(() => expect(badge()?.textContent).toBe('3'));
+    expect(badge()?.getAttribute('aria-label')).toBe('3 筆待審');
+    expect(panelsMock.latestProps?.joinReview?.count).toBe(3);
+    expect(vi.mocked(countPendingJoinRequests)).toHaveBeenCalledWith('club');
+    // 自己收件匣沒有這隊的副本：只發 count，不讀清單。
+    expect(vi.mocked(loadCentralJoinRequests)).not.toHaveBeenCalled();
+  });
+
+  it('非幹部：不讀待審數、不給審核入口', async () => {
+    vi.mocked(useViewer).mockReturnValue(viewer('u1', ['club']));
+    render(<TeamDetailPage />);
+    await screen.findByText('測試俱樂部');
+    expect(vi.mocked(countPendingJoinRequests)).not.toHaveBeenCalled();
+    expect(panelsMock.latestProps?.joinReview).toBeUndefined();
+  });
+
+  it('非幹部從站內信進來（?tab=members&review=1）：切到成員頁、給一次提示，網址拿掉參數', async () => {
+    history.replaceState(null, '', '/teams/club?tab=members&review=1&x=1');
+    vi.mocked(useViewer).mockReturnValue(viewer('u1', ['club']));
+    const view = render(<TeamDetailPage />);
+    await screen.findByText('測試俱樂部');
+    await waitFor(() => expect(panelsMock.latestProps?.reviewDenied).toBeDefined());
+    expect(view.container.querySelector('.td-v2-panel-members.active')).toBeTruthy();
+    expect(window.location.search).toBe('?x=1');
+    act(() => panelsMock.latestProps?.reviewDenied?.onDone());
+    await waitFor(() => expect(panelsMock.latestProps?.reviewDenied).toBeUndefined());
+  });
+
+  it('角色還沒讀完（登入當下的暫時最小權限）：深連結先不判定，不出非職員提示（站長裁定 r1）', async () => {
+    history.replaceState(null, '', '/teams/club?tab=members&review=1');
+    vi.mocked(useSettledViewerRole).mockReturnValue(null);
+    vi.mocked(useViewer).mockReturnValue(viewer('u1', ['club']));
+    render(<TeamDetailPage />);
+    await screen.findByText('測試俱樂部');
+    await waitFor(() => expect(window.location.search).toBe(''));
+    expect(panelsMock.latestProps?.reviewDenied).toBeUndefined();
+    vi.mocked(useSettledViewerRole).mockReturnValue('user');
+  });
+
+  it('幹部從站內信進來：自動打開審核清單', async () => {
+    history.replaceState(null, '', '/teams/club?tab=members&review=1');
+    vi.mocked(countPendingJoinRequests).mockResolvedValue(1);
+    vi.mocked(loadCentralJoinRequests).mockResolvedValue({
+      rows: [{ applicantUid: 'Ua', groupId: 'tjr_1', teamId: 'club', requestedAtMs: Date.UTC(2026, 11, 1, 2), source: 'central', fallbackName: '', coveredGroupIds: ['tjr_1'] }],
+      cursor: null,
+    } as never);
+    vi.mocked(loadApplicantProfiles).mockResolvedValue(new Map([['Ua', { exists: true, name: '申請人甲', pictureUrl: null, teamIds: [] }]]));
+    vi.mocked(useViewer).mockReturnValue(viewer('captain', ['club']));
+    render(<TeamDetailPage />);
+    await screen.findByText('申請人甲');
+    expect(screen.getByText('加入申請')).toBeTruthy();
+    expect(window.location.search).toBe('');
+    expect(panelsMock.latestProps?.reviewDenied).toBeUndefined();
+  });
+
+  it('申請被伺服器擋下（冷卻中）：提示剩餘小時，不顯示通用錯誤', async () => {
+    const toastSpy = vi.spyOn(toast, 'show');
+    vi.mocked(requestTeamJoin).mockRejectedValue(new JoinRequestBlockedError('JOIN_REQUEST_COOLDOWN', 5));
+    render(<TeamDetailPage />);
+    await screen.findByText('測試俱樂部');
+    fireEvent.click(screen.getByRole('button', { name: '加入俱樂部' }));
+    await waitFor(() => expect(toastSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ message: '申請未通過，可於 5 小時後再次申請' }),
+    ));
+    expect(toastSpy).not.toHaveBeenCalledWith(expect.objectContaining({ tone: 'error' }));
   });
 });

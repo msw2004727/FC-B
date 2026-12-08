@@ -140,6 +140,8 @@ import {
 } from '../components/legacy/EventDetailLoadingShell';
 import type { RegistrationDoc } from '../data/types';
 import { useTeamReservation, type ReservationSuccess } from '../components/legacy/use-team-reservation';
+import { canReleaseOtherTeamReservation } from '../data/team-reservation';
+import { HostTeamReservationList } from '../components/legacy/HostTeamReservationList';
 import { applyReservationPromotions } from '../components/legacy/team-reservation-sync';
 import '../legacy/activity.css';
 import '../legacy/tournament-td-img-placeholder.css';
@@ -1187,6 +1189,8 @@ function EventDetailSession({
     loading: phase !== 'ready' || !visible || profileLoading || historyFailed || regsPending
       || refreshFailed || rosterPhase === 'loading',
     blocked: busy || rosterSubmitting,
+    // 釋出他隊名額：與後端 adjustTeamReservation 一致，只認管理員、活動主辦、委託人（顧問 §3.1302 條件 2）。
+    canManageEvent: snapshot ? canReleaseOtherTeamReservation(snapshot.event, viewer) : false,
     now,
     sessionKey: reload,
     onSuccess: async result => {
@@ -2561,6 +2565,7 @@ function EventDetailSession({
                 onAction={action => { runTeamBatch(action).catch(() => {}); }}
               />
             </>}
+            teamReservationReleaseSlot={provisional ? null : <HostTeamReservationList teams={reservation.releasable} disabled={busy || reservation.busy || refreshFailed} onRelease={reservation.openRelease} />}
             onOpenProfile={profile}
             onContactHost={() => {
               // 照 A contactEventOrganizer；身分只認 UID。

@@ -1,5 +1,21 @@
 {
   "subgroups": {
+    "filterLabel": "按小组筛选",
+    "filterAll": "全部小组",
+    "filterNone": "未分组",
+    "searchPlaceholder": "搜索昵称、号码、位置",
+    "searchLabel": "搜索成员",
+    "searchClear": "清除搜索",
+    "sortLabel": "排序",
+    "clearAll": "清除条件",
+    "noResult": "找不到符合的成员",
+    "sort": {
+      "default": "默认排序",
+      "jerseyAsc": "号码 小→大",
+      "jerseyDesc": "号码 大→小",
+      "joinedDesc": "最近加入",
+      "joinedAsc": "最早加入"
+    },
     "editBtn": "编辑小组",
     "manageTitle": "小组管理",
     "close": "关闭",
@@ -16,8 +32,8 @@
     "cancel": "取消",
     "save": "保存",
     "deleteConfirm": "删除「{name}」？",
-    "deleteNote": "已用这个小组报名的赛事队伍会保留，但之后只有经理或领队能登记名单。",
-    "deleteNoteCoach": "已用这个小组报名的赛事队伍会保留，但之后只有经理、领队或报名的教练能登记名单。",
+    "deleteNote": "已用这个小组报名的赛事队伍会保留，但之后只有主席或经理能登记名单。",
+    "deleteNoteCoach": "已用这个小组报名的赛事队伍会保留，但之后只有主席、经理或报名的教练能登记名单。",
     "tagBtn": "设置小组",
     "tagTitle": "设置小组：{name}",
     "tagTitleSelf": "设置小组：{name}（你）",
@@ -70,5 +86,36 @@
       "joined": "已加入「{sg}」小组。",
       "close": "关闭"
     }
+  },
+  "joinReview": {
+    "title": "加入申请",
+    "reviewBtn": "审核",
+    "badgeLabel": "{count} 笔待审",
+    "approve": "同意",
+    "reject": "拒绝",
+    "viewProfile": "看资料",
+    "approvedBy": "已由{name}同意",
+    "rejectedBy": "已由{name}拒绝",
+    "approved": "已同意",
+    "rejected": "已拒绝",
+    "alreadyMember": "已是成员",
+    "removeFromList": "移出列表",
+    "empty": "目前没有待审申请",
+    "remaining": "还有 {count} 笔",
+    "loadMore": "加载更多",
+    "rejectConfirm": "确定拒绝 {name} 的申请？",
+    "cancel": "取消",
+    "failed": "操作失败，请重试。",
+    "loadError": "读取申请失败，请稍后再试。",
+    "unknownApplicant": "账号已不存在",
+    "denied": "你目前不是这个俱乐部的职员，无法审核",
+    "blocked": {
+      "pending": "您已申请此俱乐部，请等候审核（可于 {hours} 小时后再次申请）",
+      "cooldown": "申请未通过，可于 {hours} 小时后再次申请"
+    }
+  },
+  "memberCard": {
+    "manageBtn": "成员管理",
+    "doneBtn": "完成"
   }
 }

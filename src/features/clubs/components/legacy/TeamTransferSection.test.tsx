@@ -1,5 +1,5 @@
 /**
- * T-090h：俱樂部設定「轉移經理」區塊。
+ * T-090h：俱樂部設定「轉移主席」區塊。
  * 兩步確認、requestId 重送沿用、錯誤對照、成功後 toast 與父層回呼。測試資料只用假 uid。
  */
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
@@ -45,7 +45,7 @@ function setup(overrides: Partial<TeamTransferSectionProps> = {}) {
 
 function select(): HTMLSelectElement {
   const node = screen.getByRole('combobox', { name: 'clubs.transfer.select' });
-  if (!(node instanceof HTMLSelectElement)) throw new Error('找不到新經理下拉');
+  if (!(node instanceof HTMLSelectElement)) throw new Error('找不到新主席下拉');
   return node;
 }
 
@@ -77,7 +77,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('轉移經理區塊', () => {
+describe('轉移主席區塊', () => {
   it('列出候選人（缺名補通用文案），未選人時按鈕停用', () => {
     setup();
     const options = [...select().options].map((option) => [option.value, option.textContent]);
@@ -129,12 +129,31 @@ describe('轉移經理區塊', () => {
     expect(props.onTransferred).not.toHaveBeenCalled();
   });
 
-  it('把目前登入者 UID 當舊經理傳給資料層（更新快取用）', async () => {
+  it('把目前登入者 UID 當舊主席傳給資料層（更新快取用）', async () => {
     setup({ viewerUid: 'self' });
     choose('m1');
     fireEvent.click(button());
     await waitFor(() => expect(callMock).toHaveBeenCalledTimes(1));
     expect(callMock.mock.calls[0]?.[0]).toMatchObject({ callerUid: 'self', newOwnerUid: 'm1' });
+  });
+
+  // 12-07 俱樂部統一（F6）：管理員代轉——第二步改代轉文案，舊主席取 team.captainUid（不是登入者）。
+  it('管理員代轉：第二步用代轉文案，舊主席傳 captainUid', async () => {
+    setup({ viewerUid: 'admin1' });
+    choose('m1');
+    fireEvent.click(button());
+    await waitFor(() => expect(callMock).toHaveBeenCalledTimes(1));
+    expect(confirmMock.mock.calls[1]?.[0]).toBe('clubs.transfer.confirmFinalAdmin');
+    expect(callMock.mock.calls[0]?.[0]).toMatchObject({ callerUid: 'self', newOwnerUid: 'm1' });
+  });
+
+  it('主席空白時由建立者轉移：本人文案，舊主席傳登入者', async () => {
+    setup({ viewerUid: 'creator1', team: { ...team, captainUid: '', creatorUid: 'creator1' } });
+    choose('m1');
+    fireEvent.click(button());
+    await waitFor(() => expect(callMock).toHaveBeenCalledTimes(1));
+    expect(confirmMock.mock.calls[1]?.[0]).toBe('clubs.transfer.confirmFinal');
+    expect(callMock.mock.calls[0]?.[0]).toMatchObject({ callerUid: 'creator1' });
   });
 
   it('disabled（刪除中）時停用下拉與按鈕', () => {
@@ -147,7 +166,7 @@ describe('轉移經理區塊', () => {
     const order: string[] = [];
     toastMock.mockImplementation(() => { order.push('toast'); return 1; });
     const onTransferred = vi.fn(() => { order.push('onTransferred'); });
-    setup({ onTransferred });
+    setup({ onTransferred, viewerUid: 'self' });
     choose('m1');
     fireEvent.click(button());
 
@@ -227,7 +246,7 @@ describe('轉移經理區塊', () => {
   });
 
   it.each([
-    ['NEW_OWNER_TEAM_LIMIT', 'clubs.transfer.error.newOwnerLimit'],
+    ['NEW_OWNER_ALREADY_OWNS_TEAM', 'clubs.transfer.error.newOwnerOwnsTeam'],
     ['NEW_OWNER_NOT_MEMBER', 'clubs.transfer.error.notMember'],
     ['TEAM_NOT_USER_CREATED', 'clubs.transfer.error.notUserCreated'],
     ['TRANSFER_TO_SELF', 'clubs.transfer.error.toSelf'],
