@@ -92,6 +92,8 @@ for (const s of shots) {
     await page.waitForTimeout(300);
   }
   report[s.tag] = await measure(page);
+  // 截圖要在下面的說明逐顆測試與 Esc 測試之前（Esc 第二次會關掉放大卡）
+  if (!s.measureOnly) await page.screenshot({ path: join(OUT, `${s.tag}.png`) });
   // 非繁中：逐一打開每顆「?」量說明彈窗
   if (s.q?.includes('lang=') || s.tag === 'zoom-360-light') {
     const n = await page.locator('.mz-comp .mz-help').count();
@@ -118,7 +120,6 @@ for (const s of shots) {
     await page.waitForTimeout(400);
     report[s.tag].secondEscClosesZoom = !(await page.locator('.mz-modal .mz-card').isVisible().catch(() => false));
   }
-  if (!s.measureOnly) await page.screenshot({ path: join(OUT, `${s.tag}.png`) });
   await ctx.close();
 }
 
