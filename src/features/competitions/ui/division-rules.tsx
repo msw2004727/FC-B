@@ -41,11 +41,23 @@ interface Facts {
   roster: string;
   age: { on: boolean; text: string };
   realName: { on: boolean; text: string };
-  rest: { on: boolean; text: string };
+  rest: { on: boolean; text: string; k: string };
   steps: string[];
   r: ResolvedDivisionRules;
   woPoints: string;
   woGoals: { on: boolean; text: string };
+}
+
+/**
+ * 「中午休息」格：舊午休寫時間；休息／活動時段（站長 12-08）只有一段時寫那段時間，多段寫段數。
+ * 有新格式時段時格名改「休息時段」（不再只是午休）。
+ */
+function restOf(ct: CompetitionsT, division: DivisionDoc): { on: boolean; text: string; k: string } {
+  const segs = division.schedBreaks ?? [];
+  if (segs.length === 1) return { on: true, text: `${segs[0]!.start}–${segs[0]!.end}`, k: ct('rulesBreakSegs') };
+  if (segs.length > 1) return { on: true, text: ct('rulesBreakSegN', { n: segs.length }), k: ct('rulesBreakSegs') };
+  const brk = division.schedBreak;
+  return { on: !!brk, text: brk ? `${brk.start}–${brk.end}` : ct('rulesBreakNone'), k: ct('schedBreak') };
 }
 
 function factsOf(ct: CompetitionsT, division: DivisionDoc): Facts {
@@ -56,10 +68,7 @@ function factsOf(ct: CompetitionsT, division: DivisionDoc): Facts {
     roster: ct('rulesRosterRange', { min: division.rosterMin, max: division.rosterMax }),
     age: { on: division.minAge != null || division.maxAge != null, text: ageText(ct, division.minAge, division.maxAge) },
     realName: { on: division.requireRealName, text: division.requireRealName ? ct('rulesRealNameYes') : ct('rulesRealNameNo') },
-    rest: {
-      on: !!division.schedBreak,
-      text: division.schedBreak ? `${division.schedBreak.start}–${division.schedBreak.end}` : ct('rulesBreakNone'),
-    },
+    rest: restOf(ct, division),
     steps: tieSteps(ct, r),
     r,
     woPoints: wo.penaltyPoints < 0
@@ -112,7 +121,7 @@ export function DivisionRulesBody({ ct, division }: { ct: CompetitionsT; divisio
           行內是因為賽事 CSS 已到 check:cp-css 上限；瘦身卡完成後收回 CSS。 */}
       <div class="cpr-tiles" style="grid-template-columns:minmax(0,1fr) minmax(min-content,1fr) minmax(0,1fr)">
         <Tile rule="realName" icon={<IdCardIcon size={16} />} k={ct('rulesRealName')} on={f.realName.on}><State {...f.realName} check /></Tile>
-        <Tile rule="rest" icon={<CupIcon size={16} />} k={ct('schedBreak')} on={f.rest.on}><State {...f.rest} /></Tile>
+        <Tile rule="rest" icon={<CupIcon size={16} />} k={f.rest.k} on={f.rest.on}><State on={f.rest.on} text={f.rest.text} /></Tile>
         <Tile rule="dupJersey" icon={<RosterIcon size={16} />} k={ct('rulesJersey')} on={dupOn}><State on={dupOn} text={dupOn ? ct('rulesDupYes') : ct('rulesDupNo')} check /></Tile>
       </div>
       <div data-cp-rule="points">

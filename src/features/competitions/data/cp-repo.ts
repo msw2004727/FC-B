@@ -60,6 +60,7 @@ import {
   type StandingRanking,
   type StandingRow,
   type TieDecisionMethod,
+  type SchedBreak,
   type SummaryEntry,
   type Venue,
 } from './types';
@@ -416,6 +417,7 @@ export function divisionFromDoc(id: string, raw: Record<string, unknown>): Divis
       ? { start: raw.schedule.breakStart, end: raw.schedule.breakEnd }
       : null,
     rulesRaw: isRecord(raw.rules) ? raw.rules : null,
+    schedBreaks: isRecord(raw.schedule) ? schedBreaksOf(raw.schedule.breaks) : [],
     matchMinutes: isRecord(raw.schedule) ? num(raw.schedule.matchMinutes) : null,
     drawSlots: isRecord(raw.schedule) && isRecord(raw.schedule.draw) && Array.isArray(raw.schedule.draw.slots) && raw.schedule.draw.slots.every((x) => typeof x === 'string' && isSafeId(x))
       ? (raw.schedule.draw.slots as string[]).slice(0, CP_READ_LIMIT.slotEntries)
@@ -423,6 +425,21 @@ export function divisionFromDoc(id: string, raw: Record<string, unknown>): Divis
     preSlots: preSlotsOf(raw.preSlots),
     preSlotsVer: num(raw.preSlotsVer) ?? 0,
   };
+}
+
+/** schedule.breaks：格式不對的段丟掉，最多 20 段。 */
+function schedBreaksOf(raw: unknown): SchedBreak[] {
+  if (!Array.isArray(raw)) return [];
+  const out: SchedBreak[] = [];
+  for (const x of raw.slice(0, 20)) {
+    if (!isRecord(x)) continue;
+    const { date, start, end, label } = x;
+    if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
+    if (typeof start !== 'string' || typeof end !== 'string' || !/^\d{2}:\d{2}$/.test(start) || !/^\d{2}:\d{2}$/.test(end) || !(start < end)) continue;
+    if (typeof label !== 'string' || !label) continue;
+    out.push({ date, start, end, label: label.slice(0, 20) });
+  }
+  return out;
 }
 
 /** generateSchedule 寫在 division.schedule.ranking。缺欄或不認得是 null。 */

@@ -9,6 +9,7 @@ import {
   formatGoalDiff,
   groupSchedule,
   scheduleHeading,
+  withBreaks,
   standingHeading,
   standingLines,
   standingsNeedWide,
@@ -128,7 +129,17 @@ export function MatchSchedule({
                 <h4 class="cp3-day">{day.label}</h4>
                 <CpCard>
                   <ul class="cp3-ml">
-                    {day.matches.map((match) => {
+                    {withBreaks(day.matches, clock === 'keep' ? day.breaks ?? [] : [], (match) => match.time ?? '99:99').map((item) => {
+                      if ('label' in item) {
+                        return (
+                          <li class="cp3-m cp3-m--off" key={`b-${item.start}`} data-seg-row>
+                            <div class="cp3-m__top">
+                              <MatchWhen time={`${item.start}～${item.end}`} venue={item.label} />
+                            </div>
+                          </li>
+                        );
+                      }
+                      const match = item;
                       const badge = clock === 'keep' && match.mark ? markBadge(ct, match.mark) : null;
                       const live = clock === 'keep' && match.live;
                       // 「下一場」標籤：這一列沒有別的狀態標籤、也不是進行中才掛
@@ -291,20 +302,36 @@ export function StandingsTable({
   );
 }
 
-function scheduleGroups(
+export function scheduleGroups(
   ct: CompetitionsT,
   summary: readonly SummaryEntry[],
   divisions: readonly DivisionDoc[],
   now: number,
   venues?: readonly { name?: string | null }[],
 ): ScheduleGroup[] {
-  return groupSchedule(
+  const groups = groupSchedule(
     summary,
     now,
     scheduleLabels(ct),
     divisions.map((division) => division.dvId),
     venues,
   );
+  // 休息／活動時段（站長 12-08）：組別文件已讀，0 額外讀。只有舊午休時每個比賽日一段「午休」。
+  return groups.map((group) => {
+    const division = divisions.find((item) => item.dvId === group.divisionId);
+    const saved = division?.schedBreaks ?? [];
+    const legacy = division?.schedBreak ?? null;
+    if (saved.length === 0 && !legacy) return group;
+    return {
+      ...group,
+      days: group.days.map((day) => ({
+        ...day,
+        breaks: saved.length > 0
+          ? saved.filter((b) => b.date === day.key)
+          : day.key === 'tbd' ? [] : [{ date: day.key, start: legacy!.start, end: legacy!.end, label: ct('schedSegLunch') }],
+      })),
+    };
+  });
 }
 
 /**

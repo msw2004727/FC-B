@@ -13,7 +13,6 @@ import { Modal } from '@/ui/Modal';
 import { PageSpinner } from '@/ui/PageSpinner';
 import { RadioGroup } from '@/ui/RadioGroup';
 import { Select } from '@/ui/Select';
-import { Switch } from '@/ui/Switch';
 import { toast } from '@/ui/Toast';
 import { canEditCompetition, canHostOrCo, hostEditsOpen, isCpAdmin } from '../access';
 import { representativeClubs } from '../rep-clubs';
@@ -25,11 +24,13 @@ import {
   parseScheduleForm,
   previewFromResult,
   type DayDraft,
+  type SegDraft,
   type ParsedSchedule,
 } from '../data/host-write';
 import { CP_READ_LIMIT } from '../data/types';
-import type { CompetitionDoc, DivisionDoc, StaffDoc, SummaryEntry } from '../data/types';
+import type { CompetitionDoc, DivisionDoc, SchedBreak, StaffDoc, SummaryEntry } from '../data/types';
 import { taipeiParts } from '../format';
+import { withBreaks } from '../data/schedule-present';
 import { matchDayOf } from '../data/match-day';
 import { scheduleLabels } from '../ui/schedule-board';
 import type { CpBundle, CpInjectedEnv } from '../env';
@@ -46,25 +47,26 @@ import { SLOT_MAX, withDivisionName } from '../data/slot-lock';
 interface HeldPreview {
   value: ParsedSchedule;
   seed: number;
-  brk: Brk | null;
+  breaks: SchedBreak[];
 }
 
-/** 中午休息（籤位模型 S3，1b 併入）。 */
-interface Brk { breakStart: string; breakEnd: string }
+/** 每天最多幾段休息／活動時段；名稱上限（與後端 breaksOf 一致）。 */
+const SEG_MAX = 4;
+const SEG_NAME_MAX = 10;
 
 /** t＝籤位數（報隊上限），a＝目前核准數（舊後端沒有就是 null）。perDay／rows 舊後端沒有。 */
 type PreviewCard =
   | { kind: 'ok'; m: number; d: number; p: number; t: number; a: number | null; days: string[];
-    perDay: Array<{ date: string; n: number; am?: number; pm?: number }> | null; rows: CpPreviewRow[] | null }
+    perDay: Array<{ date: string; n: number; am?: number; pm?: number }> | null; rows: CpPreviewRow[] | null; breaks: SchedBreak[] }
   | { kind: 'bad'; n: number };
 
 /**
- * 午休時刻：「時」＋「分」兩個下拉，分每 5 分一格，範圍 10:00～15:00（站長 12-08 選定；
- * 取代 sched-v2 每 30 分一格的單一下拉）。上次存的值不在刻度上就一起列出，不改掉原值。
+ * 時段時刻：「時」＋「分」兩個下拉，分每 5 分一格。範圍 05:00～23:00（站長 12-08 多段時段：
+ * 取代 10:00～15:00，頒獎等排在最後一場之後的時段也要能選）。上次存的值不在刻度上就一起列出，不改掉原值。
  */
-const BREAK_HOURS = ['10', '11', '12', '13', '14', '15'];
+const BREAK_HOURS = Array.from({ length: 19 }, (_, i) => String(i + 5).padStart(2, '0'));
 const BREAK_MINUTES = Array.from({ length: 12 }, (_, i) => String(i * 5).padStart(2, '0'));
-const BREAK_LAST_HOUR = '15';
+const BREAK_LAST_HOUR = '23';
 
 function withCurrent(list: readonly string[], current: string): string[] {
   return list.includes(current) ? [...list] : [...list, current].sort();
@@ -123,12 +125,30 @@ function hhmm(ms: number): string {
   return `${String(t.hour).padStart(2, '0')}:${String(t.minute).padStart(2, '0')}`;
 }
 
-/** 預覽彈窗的逐場清單：依日期分段，一列一場。預設收起，按一下展開。 */
-function PreviewRows({ ct, rows, venues, weekdays }: {
+/** 表單的時段 → 送後端的 breaks。名稱空白 FIELD_REQUIRED；超過字數、開始不早於結束、同日重疊 FIELD_RANGE。 */
+export function breaksOfForm(days: readonly DayDraft[]): { ok: true; breaks: SchedBreak[] } | { ok: false; reason: 'FIELD_REQUIRED' | 'FIELD_RANGE' } {
+  const breaks: SchedBreak[] = [];
+  for (const day of days) {
+    const segs = [...(day.segs ?? [])].sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0));
+    let prevEnd = '';
+    for (const seg of segs) {
+      const label = seg.label.trim();
+      if (!label) return { ok: false, reason: 'FIELD_REQUIRED' };
+      if ([...label].length > SEG_NAME_MAX || !(seg.start < seg.end) || (prevEnd && seg.start < prevEnd)) return { ok: false, reason: 'FIELD_RANGE' };
+      prevEnd = seg.end;
+      breaks.push({ date: day.date.trim(), start: seg.start, end: seg.end, label });
+    }
+  }
+  return { ok: true, breaks };
+}
+
+/** 預覽彈窗的逐場清單：依日期分段，一列一場；休息／活動時段依時間插進去。預設收起，按一下展開。 */
+function PreviewRows({ ct, rows, venues, weekdays, breaks }: {
   ct: ReturnType<typeof ctOrKey>;
   rows: readonly CpPreviewRow[];
   venues: readonly { name: string }[];
   weekdays: readonly string[];
+  breaks: readonly SchedBreak[];
 }): JSX.Element {
   const [open, setOpen] = useState(false);
   const side = (x: CpPreviewRow['h']) => x.n || ct('sideSlot', { n: x.sl });
@@ -150,13 +170,19 @@ function PreviewRows({ ct, rows, venues, weekdays }: {
             <section key={group.key}>
               <h4 class="cp3-sec-h">{ymdLabel(group.key, weekdays)}</h4>
               <ol class="cph-rows__l">
-                {group.list.map((row) => (
-                  <li key={row.no}>
-                    <span>{hhmm(row.at)}</span>
-                    <span class="cph-rows__v">{venues[row.vi]?.name || ct('venue')}</span>
-                    <span>{side(row.h)} vs {side(row.a)}</span>
+                {withBreaks(group.list, breaks.filter((b) => b.date === group.key), (row) => hhmm(row.at)).map((item) => ('label' in item ? (
+                  <li key={`b-${item.start}`} data-seg-row style="color:var(--d2-text-2)">
+                    <span>{item.start}</span>
+                    <span />
+                    <span>{item.label}　～{item.end}</span>
                   </li>
-                ))}
+                ) : (
+                  <li key={item.no}>
+                    <span>{hhmm(item.at)}</span>
+                    <span class="cph-rows__v">{venues[item.vi]?.name || ct('venue')}</span>
+                    <span>{side(item.h)} vs {side(item.a)}</span>
+                  </li>
+                )))}
               </ol>
             </section>
           ))}
@@ -348,19 +374,25 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
     return rows;
   });
   const [venueOn, setVenueOn] = useState<number[]>(() => allVenueIdx(competition?.venues.length ?? 0));
-  const [breakOn, setBreakOn] = useState(false);
-  const [breakFrom, setBreakFrom] = useState('12:00');
-  const [breakTo, setBreakTo] = useState('13:00');
+  const segSerial = useRef(0);
   const [dvId, setDvId] = useState(divisions[0]?.dvId ?? '');
-  // 三方審 F2（sched-v2 §3.1「下次進頁帶入預設」）：切到某組時，帶入那組上次產生時存的午休；沒存就關閉、回到 12:00～13:00。
+  // 切到某組時，帶入那組上次產生時存的時段（schedule.breaks）；只有舊午休（breakStart／breakEnd）時，每個比賽日一段「午休」。
+  const lunchLabel = cpDict.ct ? ct('schedSegLunch') : '';
   useEffect(() => {
-    const saved = divisions.find((division) => division.dvId === dvId)?.schedBreak ?? null;
-    setBreakOn(saved != null);
-    setBreakFrom(saved?.start ?? '12:00');
-    setBreakTo(saved?.end ?? '13:00');
+    if (!lunchLabel) return;
+    const division = divisions.find((item) => item.dvId === dvId);
+    const saved = division?.schedBreaks ?? [];
+    const legacy = division?.schedBreak ?? null;
+    const segId = () => { segSerial.current += 1; return `seg-${segSerial.current}`; };
+    setDays((prev) => prev.map((day) => ({
+      ...day,
+      segs: saved.length > 0
+        ? saved.filter((b) => b.date === day.date).map((b) => ({ id: segId(), label: b.label, start: b.start, end: b.end }))
+        : legacy ? [{ id: segId(), label: lunchLabel, start: legacy.start, end: legacy.end }] : [],
+    })));
     // 只在換組時帶入；同一組重讀組別（refreshState）不蓋掉主辦正在改的值
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dvId]);
+  }, [dvId, lunchLabel]);
   const [held, setHeld] = useState<HeldPreview | null>(null);
   const [preview, setPreview] = useState<PreviewCard | null>(null);
   const [formError, setFormError] = useState<{ reason: string; params?: Record<string, unknown> } | null>(null);
@@ -545,13 +577,14 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
       setPreview(null);
       return;
     }
-    if (breakOn && breakFrom >= breakTo) {
-      showReason('FIELD_RANGE');
+    const segCheck = breaksOfForm(days);
+    if (!segCheck.ok) {
+      showReason(segCheck.reason);
       dropHeld();
       setPreview(null);
       return;
     }
-    const brk: Brk | null = breakOn ? { breakStart: breakFrom, breakEnd: breakTo } : null;
+    const breaks = segCheck.breaks;
     const seq = previewSeq.current + 1;
     previewSeq.current = seq;
     lock.current = true;
@@ -567,7 +600,7 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
       days: parsed.value.days,
       venueIdx: parsed.value.venueIdx,
       dryRun: true,
-      ...(brk ?? {}),
+      ...(breaks.length > 0 ? { breaks } : {}),
     };
     try {
       const result = await env.actions.generateSchedule(input);
@@ -584,8 +617,10 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
         a: typeof result.approved === 'number' ? result.approved : null, days: result.daysUsed,
         perDay: Array.isArray(result.perDay) ? result.perDay : null,
         rows: Array.isArray(result.rows) ? result.rows : null,
+        // 逐場清單插的時段：用後端清理後的名稱；沒帶（舊後端）就用表單值
+        breaks: Array.isArray(result.breaks) ? result.breaks : breaks,
       });
-      setHeld({ value: parsed.value, seed: view.seed, brk });
+      setHeld({ value: parsed.value, seed: view.seed, breaks });
       everPreviewed.current = true;
       setSheetOpen(true);
     } catch (err) {
@@ -639,7 +674,7 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
         venueIdx: value.venueIdx,
         seed,
         dryRun: false,
-        ...(held.brk ?? {}),
+        ...(held.breaks.length > 0 ? { breaks: held.breaks } : {}),
       });
       const view = previewFromResult(result);
       if (view.kind === 'bad') {
@@ -727,7 +762,7 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
       setBundle((current) => (current ? {
         ...current,
         divisions: current.divisions.map((division) => (division.dvId === dvId
-          ? { ...division, scheduledMatches: 0, slotDrawn: false, drawSlots: undefined, schedVersion: undefined, schedBreak: null }
+          ? { ...division, scheduledMatches: 0, slotDrawn: false, drawSlots: undefined, schedVersion: undefined, schedBreak: null, schedBreaks: [] }
           : division)),
       } : current));
       setSummary((rows) => (rows ? rows.filter((row) => row.dv !== dvId) : rows));
@@ -799,6 +834,13 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
     clearHeld();
   }
 
+  function patchSeg(index: number, id: string, patch: Partial<SegDraft>): void {
+    setDays((prev) => prev.map((day, i) => (i === index
+      ? { ...day, segs: (day.segs ?? []).map((seg) => (seg.id === id ? { ...seg, ...patch } : seg)) }
+      : day)));
+    clearHeld();
+  }
+
   return (
     <CpFrame title={ct('hostSchedTitle')} context={competition.name}>
       <ScheduleNowCard
@@ -865,6 +907,42 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
               <Input label={ct('schedStart')} value={day.start} disabled={busy} onValueChange={(value) => patchDay(index, { start: value })} />
               <Input label={ct('schedEnd')} value={day.end} disabled={busy} onValueChange={(value) => patchDay(index, { end: value })} />
             </div>
+            {(day.segs ?? []).map((seg) => (
+              <div class="cph-break" data-sched-seg key={seg.id}>
+                <div style={{ display: 'flex', alignItems: 'flex-end', gap: '4px' }}>
+                  <div style={{ flex: '1 1 auto', minWidth: 0 }}>
+                    <Input label={ct('schedSegName')} value={seg.label} maxLength={SEG_NAME_MAX} disabled={busy} onValueChange={(value) => patchSeg(index, seg.id, { label: value })} />
+                  </div>
+                  <button
+                    type="button"
+                    class="cps-iconbtn cps-iconbtn--flat"
+                    aria-label={ct('removePlayer', { name: seg.label || ct('schedSegName') })}
+                    disabled={busy}
+                    onClick={() => patchDay(index, { segs: (day.segs ?? []).filter((item) => item.id !== seg.id) })}
+                  >
+                    <TrashIcon />
+                  </button>
+                </div>
+                <div class="cps-grid2">
+                  <BreakTime label={ct('schedStart')} hourLabel={ct('schedBreakHour')} minuteLabel={ct('schedBreakMinute')} value={seg.start} disabled={busy} onChange={(value) => patchSeg(index, seg.id, { start: value })} />
+                  <BreakTime label={ct('schedEnd')} hourLabel={ct('schedBreakHour')} minuteLabel={ct('schedBreakMinute')} value={seg.end} disabled={busy} onChange={(value) => patchSeg(index, seg.id, { end: value })} />
+                </div>
+              </div>
+            ))}
+            <div class="cph-start" style="margin-top:12px">
+              <Button
+                variant="ghost"
+                size="sm"
+                leading={<PlusIcon />}
+                disabled={busy || (day.segs ?? []).length >= SEG_MAX}
+                onClick={() => {
+                  segSerial.current += 1;
+                  patchDay(index, { segs: [...(day.segs ?? []), { id: `seg-${segSerial.current}`, label: ct('schedSegDefault'), start: '12:00', end: '13:00' }] });
+                }}
+              >
+                {ct('schedSegAdd')}
+              </Button>
+            </div>
           </div>
         ))}
         <div class="cph-start">
@@ -882,15 +960,6 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
           >
             {ct('schedAddDay')}
           </Button>
-        </div>
-        <div class="cph-break" data-sched-break>
-          <Switch class="cph-switch" label={ct('schedBreak')} checked={breakOn} disabled={busy} onCheckedChange={(on) => { setBreakOn(on); clearHeld(); }} />
-          {breakOn ? (
-            <div class="cps-grid2">
-              <BreakTime label={ct('schedBreakFrom')} hourLabel={ct('schedBreakHour')} minuteLabel={ct('schedBreakMinute')} value={breakFrom} disabled={busy} onChange={(value) => { setBreakFrom(value); clearHeld(); }} />
-              <BreakTime label={ct('schedBreakTo')} hourLabel={ct('schedBreakHour')} minuteLabel={ct('schedBreakMinute')} value={breakTo} disabled={busy} onChange={(value) => { setBreakTo(value); clearHeld(); }} />
-            </div>
-          ) : null}
         </div>
       </CpCard>
       <CpCard>
@@ -955,7 +1024,7 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
             <p class="cp3-result--bad">{ct('schedPreviewBad', { n: preview.n })}</p>
           )}
           {preview.kind === 'ok' && preview.rows && preview.rows.length > 0 ? (
-            <PreviewRows ct={ct} rows={preview.rows} venues={competition.venues} weekdays={scheduleLabels(ct).weekdays} />
+            <PreviewRows ct={ct} rows={preview.rows} venues={competition.venues} weekdays={scheduleLabels(ct).weekdays} breaks={preview.breaks} />
           ) : null}
         </Modal>
       ) : null}

@@ -1,5 +1,5 @@
 // 籤位模型 S3 前端（設計書 sched-slot §2.5、§2.8、§3.5；1b 午休／每天場數／逐場清單；站長 12-02 看過預覽定案）：
-// 排賽程頁中午休息送出欄位、預覽彈窗每天場數與逐場清單（預設收起）、籤位表與對調、編輯賽事改隊數確認。
+// 排賽程頁休息／活動時段（站長 12-08 取代中午休息）送出欄位、預覽彈窗每天場數與逐場清單（預設收起）、籤位表與對調、編輯賽事改隊數確認。
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { LocationProvider } from 'preact-iso';
 import type { ComponentType } from 'preact';
@@ -117,104 +117,159 @@ function pickOption(select: HTMLSelectElement, value: string): void {
 
 const slotButtons = () => [...document.querySelectorAll<HTMLButtonElement>('[data-slot-table] button')];
 
-describe('排賽程：中午休息', () => {
-  it('預設關閉、送出不帶午休；打開後出現開始／結束各「時＋分」兩個下拉，預覽與產生都帶 breakStart／breakEnd', async () => {
+const segBoxes = () => [...document.querySelectorAll<HTMLElement>('[data-sched-seg]')];
+const segCb = (box: HTMLElement, name: string) => within(box).getByRole('combobox', { name }) as HTMLSelectElement;
+const segName = (box: HTMLElement) => within(box).getByRole('textbox', { name: '名稱' }) as HTMLInputElement;
+const firstDayDate = () => (document.querySelector('.cph-day3 input') as HTMLInputElement).value;
+/** 一次改一個下拉並等畫面更新：BreakTime 的時／分 onChange 用渲染時的另一半值，連改不等會用到舊值。 */
+async function pickSeg(box: HTMLElement, name: string, value: string): Promise<void> {
+  pickOption(segCb(box, name), value);
+  await waitFor(() => expect(segCb(box, name).value).toBe(value));
+}
+function typeIn(input: HTMLInputElement, value: string): void {
+  fireEvent.input(input, { target: { value } });
+}
+
+describe('排賽程：休息／活動時段（站長 12-08）', () => {
+  it('預設沒有時段、送出不帶；新增一段（預設「休息」12:00～13:00），預覽與產生都帶 breaks，不帶舊午休欄位', async () => {
     const gen = vi.fn(async (input: CpGenerateScheduleInput) => genResult(input));
     draw(schedEnv({ actions: { generateSchedule: gen } }), HostSchedulePage);
-    const box = document.querySelector('[data-sched-break]') as HTMLElement;
-    expect(box.querySelectorAll('.cps-grid2')).toHaveLength(0);
+    expect(segBoxes()).toHaveLength(0);
     fireEvent.click(btn('預覽'));
     await waitFor(() => expect(gen).toHaveBeenCalledTimes(1));
+    expect(gen.mock.calls[0]![0]).not.toHaveProperty('breaks');
     expect(gen.mock.calls[0]![0]).not.toHaveProperty('breakStart');
     fireEvent.click(btn('關閉'));
 
-    fireEvent.click(within(box).getByRole('switch'));
-    await waitFor(() => expect(box.querySelectorAll('.cps-grid2 select')).toHaveLength(4));
+    fireEvent.click(screen.getAllByRole('button', { name: '新增時段' })[0]!);
+    await waitFor(() => expect(segBoxes()).toHaveLength(1));
+    const box = segBoxes()[0]!;
+    expect(segName(box).value).toBe('休息');
+    expect(box.querySelectorAll('select')).toHaveLength(4);
+    const date = firstDayDate();
     fireEvent.click(btn('預覽'));
     await waitFor(() => expect(gen).toHaveBeenCalledTimes(2));
-    expect(gen.mock.calls[1]![0]).toMatchObject({ breakStart: '12:00', breakEnd: '13:00', dryRun: true });
+    expect(gen.mock.calls[1]![0]).toMatchObject({ breaks: [{ date, start: '12:00', end: '13:00', label: '休息' }], dryRun: true });
+    expect(gen.mock.calls[1]![0]).not.toHaveProperty('breakStart');
     fireEvent.click(await screen.findByRole('button', { name: '產生這份賽程' }));
     await waitFor(() => expect(gen).toHaveBeenCalledTimes(3));
-    expect(gen.mock.calls[2]![0]).toMatchObject({ breakStart: '12:00', breakEnd: '13:00', dryRun: false, seed: 7 });
+    expect(gen.mock.calls[2]![0]).toMatchObject({ breaks: [{ date, start: '12:00', end: '13:00', label: '休息' }], dryRun: false, seed: 7 });
   });
 
-  it('休息開始不早於結束：不送出、顯示格式錯誤', async () => {
+  it('改名稱、改時刻後送出就是新值；名稱前後空白去掉；輸入框上限 10 字', async () => {
     const gen = vi.fn(async (input: CpGenerateScheduleInput) => genResult(input));
     draw(schedEnv({ actions: { generateSchedule: gen } }), HostSchedulePage);
-    const box = document.querySelector('[data-sched-break]') as HTMLElement;
-    fireEvent.click(within(box).getByRole('switch'));
-    const selects = await waitFor(() => {
-      const list = box.querySelectorAll('select');
-      if (list.length < 4) throw new Error('no selects');
-      return list;
-    });
-    expect(selects).toHaveLength(4);
-    const sel = screen.getByRole('combobox', { name: '休息開始 時' }) as HTMLSelectElement;
-    // fireEvent.change 在這頁不會觸發 Select 的 onChange（原因未明），改用原生 change 事件
-    sel.value = '14';
-    sel.dispatchEvent(new Event('change', { bubbles: true }));
-    await new Promise((r) => setTimeout(r, 50));
+    fireEvent.click(screen.getAllByRole('button', { name: '新增時段' })[0]!);
+    await waitFor(() => expect(segBoxes()).toHaveLength(1));
+    const box = segBoxes()[0]!;
+    expect(segName(box).maxLength).toBe(10);
+    typeIn(segName(box), ' 四隊大合照 ');
+    await pickSeg(box, '開始 時', '10');
+    await pickSeg(box, '開始 分', '45');
+    await pickSeg(box, '結束 時', '11');
+    await pickSeg(box, '結束 分', '05');
+    fireEvent.click(btn('預覽'));
+    await waitFor(() => expect(gen).toHaveBeenCalledTimes(1));
+    expect(gen.mock.calls[0]![0].breaks).toEqual([{ date: firstDayDate(), start: '10:45', end: '11:05', label: '四隊大合照' }]);
+  });
+
+  it('名稱空白、開始不早於結束、同日重疊：不送出、顯示錯誤；首尾相接可以', async () => {
+    const gen = vi.fn(async (input: CpGenerateScheduleInput) => genResult(input));
+    draw(schedEnv({ actions: { generateSchedule: gen } }), HostSchedulePage);
+    const add = () => fireEvent.click(screen.getAllByRole('button', { name: '新增時段' })[0]!);
+    add();
+    await waitFor(() => expect(segBoxes()).toHaveLength(1));
+    const a = segBoxes()[0]!;
+    typeIn(segName(a), '  ');
     fireEvent.click(btn('預覽'));
     await waitFor(() => expect(document.querySelector('[role="alert"]')).not.toBeNull());
     expect(gen).not.toHaveBeenCalled();
-  });
-});
 
-describe('排賽程：中午休息帶入（三方審 F2）', () => {
-  it('組別上次存了午休：開關打開並帶入時間；切到沒存的組就關閉、回到 12:00～13:00', async () => {
-    draw(schedEnv({ brk: { start: '12:30', end: '13:45' } }), HostSchedulePage);
-    const box = document.querySelector('[data-sched-break]') as HTMLElement;
-    await waitFor(() => expect(within(box).getByRole('switch').getAttribute('aria-checked')).toBe('true'));
-    const val = (name: string) => (screen.getByRole('combobox', { name }) as HTMLSelectElement).value;
-    expect(`${val('休息開始 時')}:${val('休息開始 分')}`).toBe('12:30');
-    expect(`${val('休息結束 時')}:${val('休息結束 分')}`).toBe('13:45');
-    pickOption(screen.getByRole('combobox', { name: '組別' }) as HTMLSelectElement, 'dv_u12');
-    await waitFor(() => expect(within(box).getByRole('switch').getAttribute('aria-checked')).toBe('false'));
-    expect(box.querySelectorAll('select')).toHaveLength(0);
-  });
-});
+    typeIn(segName(a), '午休');
+    await pickSeg(a, '開始 時', '14');
+    fireEvent.click(btn('預覽'));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(gen).not.toHaveBeenCalled();
 
-describe('排賽程：午休每 5 分一格（站長 12-08）', () => {
-  it('分只有 00～55 每 5 分；改到 12:05～13:40 送出就是這個值', async () => {
-    const gen = vi.fn(async (input: CpGenerateScheduleInput) => genResult(input));
-    draw(schedEnv({ actions: { generateSchedule: gen } }), HostSchedulePage);
-    const box = document.querySelector('[data-sched-break]') as HTMLElement;
-    fireEvent.click(within(box).getByRole('switch'));
-    await waitFor(() => expect(box.querySelectorAll('select')).toHaveLength(4));
-    const cb = (name: string) => screen.getByRole('combobox', { name }) as HTMLSelectElement;
-    expect([...cb('休息開始 時').options].map((o) => o.value)).toEqual(['10', '11', '12', '13', '14', '15']);
-    expect([...cb('休息開始 分').options].map((o) => o.value)).toEqual(
-      ['00', '05', '10', '15', '20', '25', '30', '35', '40', '45', '50', '55']);
-    cb('休息開始 分').value = '05';
-    cb('休息開始 分').dispatchEvent(new Event('change', { bubbles: true }));
-    await waitFor(() => expect(cb('休息開始 分').value).toBe('05'));
-    cb('休息結束 分').value = '40';
-    cb('休息結束 分').dispatchEvent(new Event('change', { bubbles: true }));
-    await waitFor(() => expect(cb('休息結束 分').value).toBe('40'));
+    await pickSeg(a, '開始 時', '12');
+    add();
+    await waitFor(() => expect(segBoxes()).toHaveLength(2));
+    const b = segBoxes()[1]!;
+    await pickSeg(b, '開始 時', '12');
+    await pickSeg(b, '開始 分', '30');
+    await pickSeg(b, '結束 時', '14');
+    fireEvent.click(btn('預覽'));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(gen).not.toHaveBeenCalled();
+
+    await pickSeg(b, '開始 時', '13');
+    await pickSeg(b, '開始 分', '00');
     fireEvent.click(btn('預覽'));
     await waitFor(() => expect(gen).toHaveBeenCalledTimes(1));
-    expect(gen.mock.calls[0]![0]).toMatchObject({ breakStart: '12:05', breakEnd: '13:40', dryRun: true });
+    expect(gen.mock.calls[0]![0].breaks!.map((x) => `${x.start}-${x.end}`)).toEqual(['12:00-13:00', '13:00-14:00']);
   });
 
-  it('選 15 點時分只剩 00，原本的分改成 00', async () => {
-    draw(schedEnv({ brk: { start: '12:00', end: '13:45' } }), HostSchedulePage);
-    const box = document.querySelector('[data-sched-break]') as HTMLElement;
-    await waitFor(() => expect(within(box).getByRole('switch').getAttribute('aria-checked')).toBe('true'));
-    const cb = (name: string) => screen.getByRole('combobox', { name }) as HTMLSelectElement;
-    cb('休息結束 時').value = '15';
-    cb('休息結束 時').dispatchEvent(new Event('change', { bubbles: true }));
-    await waitFor(() => expect(cb('休息結束 時').value).toBe('15'));
-    expect(cb('休息結束 分').value).toBe('00');
-    expect([...cb('休息結束 分').options].map((o) => o.value)).toEqual(['00']);
+  it('一天最多 4 段：滿了「新增時段」停用；垃圾桶刪掉一段後又可以加', async () => {
+    draw(schedEnv(), HostSchedulePage);
+    const add = () => screen.getAllByRole('button', { name: '新增時段' })[0]! as HTMLButtonElement;
+    for (let i = 0; i < 4; i += 1) fireEvent.click(add());
+    await waitFor(() => expect(segBoxes()).toHaveLength(4));
+    expect(add().disabled).toBe(true);
+    fireEvent.click(within(segBoxes()[1]!).getByRole('button'));
+    await waitFor(() => expect(segBoxes()).toHaveLength(3));
+    expect(add().disabled).toBe(false);
   });
 
-  it('上次存的值不在 5 分刻度上（12:07）：保留原值並列出來', async () => {
+  it('時刻下拉：時 05～23、分每 5 分；選 23 點分只剩 00；上次存的值不在刻度上（12:07）保留', async () => {
     draw(schedEnv({ brk: { start: '12:07', end: '13:00' } }), HostSchedulePage);
-    const box = document.querySelector('[data-sched-break]') as HTMLElement;
-    await waitFor(() => expect(within(box).getByRole('switch').getAttribute('aria-checked')).toBe('true'));
-    const min = screen.getByRole('combobox', { name: '休息開始 分' }) as HTMLSelectElement;
-    expect(min.value).toBe('07');
-    expect([...min.options].map((o) => o.value)).toContain('07');
+    await waitFor(() => expect(segBoxes().length).toBeGreaterThan(0));
+    const box = segBoxes()[0]!;
+    expect([...segCb(box, '開始 時').options].map((o) => o.value)).toEqual(
+      ['05', '06', '07', '08', '09', '10', '11', '12', '13', '14', '15', '16', '17', '18', '19', '20', '21', '22', '23']);
+    expect(segCb(box, '開始 分').value).toBe('07');
+    expect([...segCb(box, '開始 分').options].map((o) => o.value)).toContain('07');
+    expect([...segCb(box, '結束 分').options].map((o) => o.value)).toEqual(
+      ['00', '05', '10', '15', '20', '25', '30', '35', '40', '45', '50', '55']);
+    await pickSeg(box, '結束 時', '23');
+    expect(segCb(box, '結束 分').value).toBe('00');
+    expect([...segCb(box, '結束 分').options].map((o) => o.value)).toEqual(['00']);
+  });
+});
+
+describe('排賽程：時段帶入', () => {
+  it('組別存了 schedule.breaks：依日期帶入名稱與時間；切到沒存的組就沒有時段', async () => {
+    const env = schedEnv();
+    const dv = env.bundle!.divisions[0]!;
+    const dates = (await (async () => {
+      draw(env, HostSchedulePage);
+      return [...document.querySelectorAll<HTMLInputElement>('.cph-day3 input')].filter((_, i) => i % 3 === 0).map((x) => x.value);
+    })());
+    cleanup();
+    const segs = [
+      { date: dates[0]!, start: '10:45', end: '11:05', label: '四隊大合照' },
+      { date: dates[0]!, start: '13:30', end: '14:00', label: '頒獎、撤場' },
+    ];
+    const env2 = { ...env, bundle: { ...env.bundle!, divisions: [{ ...dv, schedBreaks: segs }, env.bundle!.divisions[1]!] } };
+    draw(env2, HostSchedulePage);
+    await waitFor(() => expect(segBoxes()).toHaveLength(2));
+    expect(segBoxes().map((b) => segName(b).value)).toEqual(['四隊大合照', '頒獎、撤場']);
+    expect(`${segCb(segBoxes()[1]!, '開始 時').value}:${segCb(segBoxes()[1]!, '開始 分').value}`).toBe('13:30');
+    pickOption(screen.getByRole('combobox', { name: '組別' }) as HTMLSelectElement, 'dv_u12');
+    await waitFor(() => expect(segBoxes()).toHaveLength(0));
+  });
+
+  it('只有舊午休（breakStart／breakEnd）：每個比賽日一段「午休」，送出改成 breaks', async () => {
+    const gen = vi.fn(async (input: CpGenerateScheduleInput) => genResult(input));
+    draw(schedEnv({ brk: { start: '12:30', end: '13:45' }, actions: { generateSchedule: gen } }), HostSchedulePage);
+    const days = document.querySelectorAll('.cph-day3').length;
+    await waitFor(() => expect(segBoxes()).toHaveLength(days));
+    for (const b of segBoxes()) expect(segName(b).value).toBe('午休');
+    fireEvent.click(btn('預覽'));
+    await waitFor(() => expect(gen).toHaveBeenCalledTimes(1));
+    const sent = gen.mock.calls[0]![0];
+    expect(sent).not.toHaveProperty('breakStart');
+    expect(sent.breaks).toHaveLength(days);
+    for (const x of sent.breaks!) expect(x).toMatchObject({ start: '12:30', end: '13:45', label: '午休' });
   });
 });
 
@@ -240,6 +295,23 @@ describe('預覽彈窗：每天場數、逐場清單', () => {
     expect(first.textContent).toContain('河濱 A 場');
     expect(first.textContent).toContain('籤位 1');
     expect(first.textContent).toContain('籤位 2');
+  });
+
+  it('逐場清單依時間插入後端回的時段（名稱用後端清理後的值），一列寫開始、名稱與結束', async () => {
+    const gen = vi.fn(async (input: CpGenerateScheduleInput) => genResult(input, {
+      perDay: [{ date: '2027-01-09', n: 3 }, { date: '2027-01-10', n: 3 }],
+      rows: ROWS,
+      breaks: [{ date: '2027-01-09', start: '10:45', end: '11:05', label: '四隊 大合照' }, { date: '2027-01-10', start: '13:30', end: '14:00', label: '頒獎' }],
+    }));
+    draw(schedEnv({ actions: { generateSchedule: gen } }), HostSchedulePage);
+    fireEvent.click(btn('預覽'));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: /逐場清單/ }));
+    await waitFor(() => expect(dialog.querySelectorAll('.cph-rows__l li')).toHaveLength(8));
+    const text = [...dialog.querySelectorAll('.cph-rows__l li')].map((li) => li.textContent ?? '');
+    expect(text[2]).toBe('10:45四隊 大合照　～11:05');
+    expect(text[7]).toBe('13:30頒獎　～14:00');
+    expect(text[3]).toContain('13:00');
   });
 
   it('沒午休只寫場數；鎖定中已補位的列寫隊名；舊後端沒有 perDay／rows 就不畫', async () => {

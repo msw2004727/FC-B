@@ -190,6 +190,8 @@ export interface DivisionDoc {
   preSlotsVer?: number;
   /** 籤位模型 S3（1b）：divisions.schedule.breakStart／breakEnd（HH:MM）。沒存是 null。排賽程頁切到這組時帶入。 */
   schedBreak?: { start: string; end: string } | null;
+  /** 休息／活動時段（站長 12-08）：divisions.schedule.breaks，依日期、開始排序。沒存是空陣列。 */
+  schedBreaks?: SchedBreak[];
   /** 規則頁：divisions.rules 原文與 schedule.matchMinutes。交給 resolveDivisionRules 補預設；沒讀到組別是 undefined。 */
   rulesRaw?: Record<string, unknown> | null;
   matchMinutes?: number | null;
@@ -528,3 +530,6 @@ export const CP_READ_LIMIT = {
   /** 籤位模型 S3：排賽程頁籤位表，本組核准報隊（≤16 籤位，多 1 保險）。顧問 §3.1159。 */
   slotEntries: 17,
 } as const;
+
+/** 一段休息／活動時段。date YYYY-MM-DD，start／end HH:MM，label 主辦自填（1～10 字）。 */
+export interface SchedBreak { date: string; start: string; end: string; label: string }

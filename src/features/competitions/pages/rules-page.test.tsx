@@ -97,6 +97,20 @@ afterEach(() => {
 });
 
 describe('賽事規則頁（唯讀）', () => {
+  it('休息／活動時段（站長 12-08）：一段寫起訖、多段寫段數，格名改「休息時段」', async () => {
+    const seg = (start: string, end: string, label: string) => ({ date: '2026-12-13', start, end, label });
+    const r = repo({ divisions: { cup: [
+      { ...PLAIN, schedBreaks: [seg('10:45', '11:05', '四隊大合照')] },
+      { ...CUSTOM, schedBreak: null, schedBreaks: [seg('10:45', '11:05', '四隊大合照'), seg('13:30', '14:00', '頒獎')] },
+    ] } });
+    const view = draw({ actor: memberActor, repo: r, actions: idleActions(), route: { cid: 'cup' }, now: NOW }, <CompetitionRulesPage />);
+    expect(await screen.findByText('公開組')).toBeTruthy();
+    const cards = [...view.container.querySelectorAll('.cps-card')];
+    expect(rulesIn(cards[1] as Element)).toMatchObject({ 休息時段: '10:45–11:05' });
+    expect(rulesIn(cards[2] as Element)).toMatchObject({ 休息時段: '2 段' });
+    expect(rulesIn(cards[2] as Element)).not.toHaveProperty('中午休息');
+  });
+
   it('預設組與自訂組逐列顯示；讀取＝賽事、組別、自己的職員文件', async () => {
     const r = repo();
     const view = draw({ actor: memberActor, repo: r, actions: idleActions(), route: { cid: 'cup' }, now: NOW }, <CompetitionRulesPage />);

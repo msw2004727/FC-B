@@ -481,6 +481,8 @@ export interface CpGenerateScheduleInput {
   /** 籤位模型 S3（1b 併入）：中午休息 HH:MM，兩個都給或都不給。 */
   breakStart?: string;
   breakEnd?: string;
+  /** 休息／活動時段（站長 12-08）。與 breakStart／breakEnd 互斥。 */
+  breaks?: Array<{ date: string; start: string; end: string; label: string }>;
 }
 
 /** 預覽逐場清單一列（籤位模型 S3）。h／a 已補位時帶隊名 n，未補位只有籤位 sl。 */
@@ -515,6 +517,8 @@ export interface CpGenerateScheduleResult {
   perDay?: Array<{ date: string; n: number; am?: number; pm?: number }>;
   /** 籤位模型 S3：逐場清單（最多 200 列）。只有 dryRun 帶，舊後端沒有。 */
   rows?: CpPreviewRow[];
+  /** 休息／活動時段（站長 12-08）：後端清理後的段（名稱已清理），只有 dryRun 且有送 breaks 時帶。 */
+  breaks?: Array<{ date: string; start: string; end: string; label: string }>;
 }
 
 export function cpHostGenerateSchedule(input: CpGenerateScheduleInput): Promise<CpGenerateScheduleResult> {
@@ -532,6 +536,7 @@ export function cpHostGenerateSchedule(input: CpGenerateScheduleInput): Promise<
     dryRun: input.dryRun,
     breakStart: input.breakStart,
     breakEnd: input.breakEnd,
+    breaks: input.breaks,
   }));
 }
 

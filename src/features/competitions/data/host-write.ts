@@ -24,7 +24,12 @@ export interface DayDraft {
   date: string;
   start: string;
   end: string;
+  /** 這天的休息／活動時段（站長 12-08）。不送進 days，另組成 breaks。 */
+  segs?: SegDraft[];
 }
+
+/** 一段休息／活動時段的表單值。 */
+export interface SegDraft { id: string; label: string; start: string; end: string }
 
 export interface ParsedSchedule {
   dvId: string;
