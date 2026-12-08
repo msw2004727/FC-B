@@ -69,6 +69,8 @@ export interface StaffConfirm {
   confirmLabel: string;
   cancelLabel: string;
   error?: string;
+  /** 確認鈕外觀。預設 danger（移除、撤銷）；換新連結用 primary。 */
+  tone?: 'danger' | 'primary';
 }
 
 export function StaffListScreen(props: {
@@ -177,7 +179,7 @@ export function StaffListScreen(props: {
           footer={(
             <div class="cps-footer">
               <Button variant="secondary" disabled={props.confirmBusy} onClick={props.onDismiss}>{props.confirm.cancelLabel}</Button>
-              <Button variant="danger" loading={props.confirmBusy} disabled={props.confirmBusy} onClick={props.onConfirm}>{props.confirm.confirmLabel}</Button>
+              <Button variant={props.confirm.tone ?? 'danger'} loading={props.confirmBusy} disabled={props.confirmBusy} onClick={props.onConfirm}>{props.confirm.confirmLabel}</Button>
             </div>
           )}
         >
@@ -603,6 +605,8 @@ export interface OpenInviteRow {
   roleLabel: string;
   countLabel: string;
   expiresLabel: string;
+  /** 本機記得這張的連結：出「複製連結」；否則出「換新連結」。 */
+  saved?: boolean;
 }
 
 export function OpenInviteList(props: {
@@ -612,6 +616,12 @@ export function OpenInviteList(props: {
   revokeLabel: string;
   /** 沒給就不畫撤銷鈕（賽事結束後撤銷會被後端拒絕）。 */
   onRevoke?: (id: string) => void;
+  copyLabel?: string;
+  rotateLabel?: string;
+  /** 本機有存的列：複製連結。 */
+  onCopy?: (id: string) => void;
+  /** 本機沒存的列：換新連結。沒給就不畫（賽事結束後後端會拒絕）。 */
+  onRotate?: (id: string) => void;
   /** 讀取失敗：顯示訊息與重試，不顯示「沒有」。 */
   failed?: { message: string; retryLabel: string; onRetry: () => void } | null;
 }): JSX.Element {
@@ -634,11 +644,21 @@ export function OpenInviteList(props: {
                   <span class="s4b-k s4b-inv__role">{row.roleLabel}</span>
                   <span class="s4b-k s4b-inv__n">{row.countLabel}</span>
                   <span class="s4b-staff__gap" />
-                  {props.onRevoke ? (
-                    <span class="s4b-mini">
-                      <Button variant="danger" size="sm" onClick={() => props.onRevoke?.(row.id)}>{props.revokeLabel}</Button>
-                    </span>
-                  ) : null}
+                  {(() => {
+                    // 12-08：本機記得連結出「複製連結」，沒有就「換新連結」；與撤銷同一行、同樣無框小字鈕。
+                    const link = row.saved && props.onCopy && props.copyLabel
+                      ? <Button variant="ghost" size="sm" onClick={() => props.onCopy?.(row.id)}>{props.copyLabel}</Button>
+                      : !row.saved && props.onRotate && props.rotateLabel
+                        ? <Button variant="ghost" size="sm" onClick={() => props.onRotate?.(row.id)}>{props.rotateLabel}</Button>
+                        : null;
+                    if (!link && !props.onRevoke) return null;
+                    return (
+                      <span class="s4b-mini" {...(link ? { 'data-invite-link': row.saved ? 'copy' : 'rotate' } : {})}>
+                        {link}
+                        {props.onRevoke ? <Button variant="danger" size="sm" onClick={() => props.onRevoke?.(row.id)}>{props.revokeLabel}</Button> : null}
+                      </span>
+                    );
+                  })()}
                 </div>
                 <p class="s4b-inv__exp">{row.expiresLabel}</p>
               </div>

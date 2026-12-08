@@ -28,7 +28,10 @@ import { LiveBoundary } from '../live';
 import { CoHostPanel, coHostPanelKey } from '../ui/cohost-panel';
 import { canManageCoHosts, coHostList, pickerExclude } from '../data/cohost';
 import { OpenInviteList, StaffDeniedScreen, StaffListScreen, type OpenInviteRow, type StaffListRow } from '../step4b/staff';
-import { inviteRoleText } from './StaffInvitePage';
+import { copyInviteText, inviteRoleText } from './StaffInvitePage';
+import { buildInviteUrl } from '../data/invite-link';
+import { forgetInviteCode, rememberInviteCode, savedInviteCodes } from '../data/invite-code-store';
+import { toast } from '@/ui/Toast';
 import { errorOf, reasonText } from '../ui/feedback';
 import { CpI18nPending } from '../ui/shell';
 
@@ -83,16 +86,17 @@ function toRows(
   return rows;
 }
 
-function inviteRows(ct: CompetitionsT, list: readonly InviteDoc[]): OpenInviteRow[] {
+function inviteRows(ct: CompetitionsT, list: readonly InviteDoc[], saved: ReadonlyMap<string, string>): OpenInviteRow[] {
   return list.filter((row) => row.status === 'open').map((row) => ({
     id: row.id,
+    saved: saved.has(row.id),
     roleLabel: inviteRoleText(ct, row.roles),
     countLabel: ct('assignedCount', { n: row.matchIds.length }),
     expiresLabel: row.expiresAt == null ? '' : ct('inviteExpires', { date: formatTaipeiShort(row.expiresAt) }),
   }));
 }
 
-type ConfirmTarget = { kind: 'staff' | 'invite'; id: string };
+type ConfirmTarget = { kind: 'staff' | 'invite' | 'rotate'; id: string };
 
 function StaffView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Element {
   const cpDict = useCompetitionsT();
@@ -104,6 +108,8 @@ function StaffView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Eleme
   const [invites, setInvites] = useState<InviteDoc[]>([]);
   // 邀請讀取失敗不當成「沒有邀請」（Opus 審 P3-3）。
   const [invitesFailed, setInvitesFailed] = useState(false);
+  // 本機記得代碼的邀請（ivId → 代碼）。只在這支裝置；換裝置或被清掉的列出「換新連結」。
+  const [savedCodes, setSavedCodes] = useState<ReadonlyMap<string, string>>(new Map());
   const [confirmTarget, setConfirmTarget] = useState<ConfirmTarget | null>(null);
   const [busy, setBusy] = useState(false);
   const [removeError, setRemoveError] = useState<string | null>(null);
@@ -152,6 +158,12 @@ function StaffView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Eleme
       setList(next);
       setInvites(open.rows);
       setInvitesFailed(!open.ok);
+      // 讀取失敗時不清本機（清單是空的，不能當成全部用掉）。
+      if (open.ok) {
+        const codes = await savedInviteCodes(cid, open.rows, env.now ?? Date.now());
+        if (!alive) return;
+        setSavedCodes(codes);
+      }
       setClubRep(access.clubRep);
       if (access.competition) rememberCompName(cid, access.competition.name);
       setCompName(access.competition?.name ?? recallCompName(cid));
@@ -174,8 +186,10 @@ function StaffView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Eleme
 
   async function retryInvites(): Promise<void> {
     try {
-      setInvites(await env.repo.listInvites(cid));
+      const rows = await env.repo.listInvites(cid);
+      setInvites(rows);
       setInvitesFailed(false);
+      setSavedCodes(await savedInviteCodes(cid, rows, env.now ?? Date.now()));
     } catch {
       setInvitesFailed(true);
     }
@@ -191,8 +205,20 @@ function StaffView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Eleme
         await revoke({ cid, ivId: confirmTarget.id });
         // 撤銷成功只從畫面拿掉，不重讀（+0 讀）。
         const gone = confirmTarget.id;
+        forgetInviteCode(cid, gone);
         setInvites((prev) => prev.filter((row) => row.id !== gone));
         setConfirmTarget(null);
+        return;
+      }
+      if (confirmTarget.kind === 'rotate') {
+        const ivId = confirmTarget.id;
+        const res = await env.actions.rotateInvite({ cid, ivId });
+        // 新代碼記在這支裝置，這一列改出「複製連結」。不重讀（+0 讀）；文件上的 codeHash 下次進頁才會是新的，所以先清掉畫面上的舊雜湊。
+        rememberInviteCode(cid, ivId, res.code, res.expiresAt);
+        setInvites((prev) => prev.map((row) => (row.id === ivId ? { ...row, codeHash: null } : row)));
+        setSavedCodes((prev) => new Map(prev).set(ivId, res.code));
+        setConfirmTarget(null);
+        toast.show({ message: ct('inviteRotated'), tone: 'success' });
         return;
       }
       await env.actions.removeStaff({ cid, uid: confirmTarget.id });
@@ -200,6 +226,12 @@ function StaffView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Eleme
       await reload();
     } catch (err) {
       const info = errorOf(err);
+      // 換新時邀請剛被接受、撤銷或已過期：這張已不能用，從畫面拿掉並清本機代碼（Opus 審 P3）。錯誤照樣顯示在確認框。
+      if (confirmTarget.kind === 'rotate' && (info.reason === 'INVITE_NOT_OPEN' || info.reason === 'INVITE_EXPIRED' || info.reason === 'INVITE_NOT_FOUND')) {
+        const gone = confirmTarget.id;
+        forgetInviteCode(cid, gone);
+        setInvites((prev) => prev.filter((row) => row.id !== gone));
+      }
       setRemoveError(reasonText(ct, info.reason, info.params));
     } finally {
       setBusy(false);
@@ -244,7 +276,9 @@ function StaffView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Eleme
   const inviteOpen = staffOpen && (comp == null || comp.endedAt == null);
   const confirmCopy = confirmTarget?.kind === 'invite'
     ? { title: ct('inviteRevokeTitle'), body: ct('inviteRevokeBody'), confirmLabel: ct('inviteRevoke') }
-    : { title: ct('staffRemoveTitle'), body: ct('staffRemoveBody'), confirmLabel: ct('remove') };
+    : confirmTarget?.kind === 'rotate'
+      ? { title: ct('inviteRotateTitle'), body: ct('inviteRotateBody'), confirmLabel: ct('inviteRotate'), tone: 'primary' as const }
+      : { title: ct('staffRemoveTitle'), body: ct('staffRemoveBody'), confirmLabel: ct('remove') };
   return (
     <StaffListScreen
       viewerRole={viewer}
@@ -291,8 +325,22 @@ function StaffView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Eleme
       <OpenInviteList
         title={ct('inviteOpenList')}
         empty={ct('inviteNone')}
-        rows={inviteRows(ct, invites)}
+        rows={inviteRows(ct, invites, savedCodes)}
         revokeLabel={ct('inviteRevoke')}
+        copyLabel={ct('inviteCopy')}
+        rotateLabel={ct('inviteRotate')}
+        onCopy={(id) => {
+          const code = savedCodes.get(id);
+          if (!code) return;
+          const origin = typeof window === 'undefined' ? '' : window.location.origin;
+          void copyInviteText(buildInviteUrl(origin, cid, id, code)).then((ok) => {
+            toast.show({ message: ok ? ct('inviteCopied') : ct('inviteCopyFailed'), tone: ok ? 'success' : 'error' });
+          });
+        }}
+        onRotate={inviteOpen ? (id) => {
+          setRemoveError(null);
+          setConfirmTarget({ kind: 'rotate', id });
+        } : undefined}
         failed={invitesFailed ? { message: ct('loadFailed'), retryLabel: ct('retry'), onRetry: () => { void retryInvites(); } } : null}
         onRevoke={staffOpen ? (id) => {
           setRemoveError(null);

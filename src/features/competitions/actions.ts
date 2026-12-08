@@ -48,6 +48,7 @@ import {
   cpParticipantReport,
   cpHostCreateInvite,
   cpHostRevokeInvite,
+  cpHostRotateInvite,
   cpHostAddCoHosts,
   cpHostLeaveCoHost,
   cpHostSwitchHostToClub,
@@ -219,6 +220,8 @@ export interface CpActions {
     expiresAt?: number;
   }): Promise<CpCreateInviteResult>;
   revokeInvite(input: { cid: string; ivId: string }): Promise<unknown>;
+  /** 換新連結（舊連結作廢，不占額度）。 */
+  rotateInvite(input: { cid: string; ivId: string }): Promise<CpCreateInviteResult>;
   /** 主辦直接把會員加為共同主辦（1～5 位）。 */
   addCoHosts(input: { cid: string; uids: readonly string[] }): Promise<CpAddCoHostsResult>;
   /** 共同主辦本人退出。 */
@@ -283,6 +286,7 @@ export const liveCpActions: CpActions = {
   removeStaff: cpHostRemoveStaff,
   createInvite: cpHostCreateInvite,
   revokeInvite: cpHostRevokeInvite,
+  rotateInvite: cpHostRotateInvite,
   addCoHosts: cpHostAddCoHosts,
   leaveCoHost: cpHostLeaveCoHost,
   switchHostToClub: cpHostSwitchHostToClub,

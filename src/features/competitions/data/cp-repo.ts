@@ -610,6 +610,7 @@ export function inviteFromDoc(id: string, raw: Record<string, unknown>): InviteD
     createdAt: optNum(raw.createdAt),
     usedAt: optNum(raw.usedAt),
     usedMemberNo: memberNoOf(raw.usedMemberNo) ?? null,
+    codeHash: typeof raw.codeHash === 'string' && /^[0-9a-f]{64}$/.test(raw.codeHash) ? raw.codeHash : null,
   };
 }
 

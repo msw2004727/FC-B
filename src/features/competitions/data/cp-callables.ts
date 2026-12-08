@@ -801,6 +801,11 @@ export function cpHostRevokeInvite(input: { cid: string; ivId: string }): Promis
   return callAction('cpHost', payload('revokeInvite', { cid: input.cid, ivId: input.ivId }));
 }
 
+/** 換新連結：同一張 open 邀請重發代碼，舊連結失效，不占邀請額度（伺服器 staff-host.ts rotateInvite）。 */
+export function cpHostRotateInvite(input: { cid: string; ivId: string }): Promise<CpCreateInviteResult> {
+  return callAction('cpHost', payload('rotateInvite', { cid: input.cid, ivId: input.ivId }));
+}
+
 export interface CpAddCoHostsResult { cid: string; added: number; already: number; coHostCount: number }
 /** 主辦直接把會員加為共同主辦（1～5 位，伺服器 staff-host.ts addCoHosts）。 */
 export function cpHostAddCoHosts(input: { cid: string; uids: readonly string[] }): Promise<CpAddCoHostsResult> {

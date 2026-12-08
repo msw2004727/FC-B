@@ -336,6 +336,8 @@ export interface InviteDoc {
   createdAt: number | null;
   usedAt: number | null;
   usedMemberNo: number | null;
+  /** sha256(代碼) 小寫十六進位。只用來核對本機記住的代碼是否還是現行的（另一台裝置可能換過連結）。 */
+  codeHash?: string | null;
 }
 
 /** 檢舉紀錄（competitions/{cid}/reports/{reportId}，只有管理員可讀）。刻意不帶 reporterUid。 */

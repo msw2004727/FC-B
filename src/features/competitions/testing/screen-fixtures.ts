@@ -122,6 +122,7 @@ export function idleActions(): CpActions {
     // K11／K12（PM 11-20 補上，CpActions 改回必填）：假資料，不連任何後端。
     createInvite: async () => ({ ivId: 'iv_' + 'a'.repeat(20), code: 'A'.repeat(22), expiresAt: 0 }),
     revokeInvite: async () => ({}),
+    rotateInvite: async ({ ivId }) => ({ ivId, code: 'B'.repeat(22), expiresAt: 0 }),
     addCoHosts: async ({ cid, uids }) => ({ cid, added: uids.length, already: 0, coHostCount: uids.length }),
     leaveCoHost: async ({ cid }) => ({ cid, roles: [], deleted: true, revokedInviteIds: [] }),
     switchHostToClub: async ({ cid, hostTeamId }) => ({ cid, hostType: 'club', hostTeamId, hostDisplay: '示範俱樂部', revokedInviteIds: [] }),

@@ -112,6 +112,8 @@ export const CP_REASON_CODES = [
   'INVITE_REVOKED',
   'INVITE_USED',
   'INVITE_EXPIRED',
+  // 12-08 換新連結：同一張邀請換連結次數上限。
+  'INVITE_ROTATE_LIMIT',
   'NO_CHANGE',
   'REPORT_NOT_FOUND',
   // 賽事封面圖（cpHost create／update 的 cover 欄；field 是 cover、cover.url 或 cover.thumb）。

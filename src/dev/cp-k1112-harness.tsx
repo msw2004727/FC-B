@@ -70,6 +70,10 @@ export const K1112_SCREENS = [
   'detail-admin-reports-loading',
   'detail-admin-reports-empty',
   'detail-admin-reports-error',
+  // 12-08 站長：未使用的邀請「複製連結」（本機有存）／「換新連結」（本機沒存）、換新確認框、換新成功。
+  'staff-invite-links',
+  'staff-rotate-confirm',
+  'staff-rotate-done',
 ] as const;
 
 const CODE = 'AbCdEfGhIjKlMnOpQrStUv';
@@ -130,6 +134,7 @@ function actions(): CpActions {
     ...idleActions(),
     createInvite: async () => ({ ivId: IV, code: CODE, expiresAt: EXP }),
     revokeInvite: async () => ({}),
+    rotateInvite: async ({ ivId }) => ({ ivId, code: 'ZyXwVuTsRqPoNmLkJiHgFe', expiresAt: EXP }),
     acceptInvite: async () => { throw new CpCallError('INVITE_REVOKED', {}); },
     moderate: async () => ({}),
     reviewReport: async () => ({}),
@@ -274,7 +279,7 @@ const OPEN: Record<string, () => Promise<void>> = {
     document.querySelector<HTMLInputElement>('input[type="checkbox"]')?.click();
     await new Promise((resolve) => setTimeout(resolve, 30));
     buttonsNamed('產生邀請連結')[0]?.click();
-    await until('邀請連結', () => hasText('連結只顯示這一次'));
+    await until('邀請連結', () => hasText('已存在這支手機'));
   },
   'accept-guest': () => until('登入提示', () => hasText('登入後才能接受邀請')),
   'accept-signed': () => until('接受頁', () => hasText('2027 春季社區足球聯賽')),
@@ -319,6 +324,21 @@ const OPEN: Record<string, () => Promise<void>> = {
   'detail-admin-reports-empty': () => until('沒有檢舉', () => hasText('目前沒有檢舉')),
   'detail-admin-reports-error': () => until('檢舉紀錄讀取失敗', () => hasText('讀取失敗') && buttonsNamed('重試').length > 0),
   'accept-long-name': () => until('長賽事名', () => hasText(LONG_COMP_NAME)),
+  'staff-invite-links': () => until('複製與換新', () => buttonsNamed('複製連結').length > 0 && buttonsNamed('換新連結').length > 0),
+  'staff-rotate-confirm': async () => {
+    await until('換新鈕', () => buttonsNamed('換新連結').length > 0);
+    buttonsNamed('換新連結')[0]?.click();
+    await until('換新確認框', () => hasText('換新連結？') && hasText('舊連結會立刻失效，請改傳新連結'));
+  },
+  'staff-rotate-done': async () => {
+    await until('換新鈕', () => buttonsNamed('換新連結').length > 0);
+    buttonsNamed('換新連結')[0]?.click();
+    await until('換新確認框', () => hasText('換新連結？'));
+    const dialog = document.querySelector('[role="dialog"]');
+    const btn = [...(dialog?.querySelectorAll('button') ?? [])].find((node) => (node.textContent ?? '').trim() === '換新連結');
+    btn?.click();
+    await until('換新成功', () => hasText('已換新連結') && buttonsNamed('換新連結').length === 0 && buttonsNamed('複製連結').length === 2);
+  },
 };
 
 void start();
@@ -334,6 +354,11 @@ async function start(): Promise<void> {
       history.replaceState(null, '', `${location.pathname}${location.search}`);
     } else if (screenName.startsWith('accept-')) {
       history.replaceState(null, '', `${location.pathname}${location.search}#i=${IV}&c=${CODE}`);
+    }
+    // 未使用的邀請：第一張（iv_open1）這支裝置記得代碼，第二張沒有。其他畫面清掉，維持原樣。
+    for (const key of Object.keys(localStorage)) if (key.startsWith('fcb:cpInvite:')) localStorage.removeItem(key);
+    if (screenName === 'staff-invite-links' || screenName.startsWith('staff-rotate-')) {
+      localStorage.setItem('fcb:cpInvite:cup:iv_open1', JSON.stringify({ c: CODE, e: EXP }));
     }
     await setLocale('zh-TW');
     await loadCompetitionsDict('zh-TW');

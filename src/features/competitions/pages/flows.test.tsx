@@ -130,6 +130,7 @@ function spyActions() {
     removeStaff: vi.fn(actions.removeStaff),
     createInvite: vi.fn(actions.createInvite),
     revokeInvite: vi.fn(actions.revokeInvite),
+    rotateInvite: vi.fn(actions.rotateInvite),
     addCoHosts: vi.fn(actions.addCoHosts),
     leaveCoHost: vi.fn(actions.leaveCoHost),
     switchHostToClub: vi.fn(actions.switchHostToClub),

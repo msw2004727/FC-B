@@ -121,6 +121,7 @@ afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
   sessionStorage.clear();
+  localStorage.clear();
   history.replaceState(null, '', '/');
 });
 
@@ -233,6 +234,135 @@ describe('工作人員頁（K11）', () => {
   });
 });
 
+describe('未使用的邀請：複製連結／換新連結（站長 12-08）', () => {
+  const NOW = taipeiMs(2027, 1, 10, 12, 0);
+  const env = (actions: CpActions, repo: FakeCpRepo = staffRepo()): CpInjectedEnv => ({ actor: hostActor, repo, actions, route: { cid: 'cup' }, now: NOW });
+
+  it('本機有存出「複製連結」，按下複製 # 格式網址；沒存出「換新連結」；兩者都和撤銷同列', async () => {
+    localStorage.setItem('fcb:cpInvite:cup:iv_open1', JSON.stringify({ c: CODE, e: EXP }));
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const show = vi.spyOn(toast, 'show');
+    const view = draw(env(idleActions()), <StaffPage />);
+    await waitFor(() => expect(view.container.querySelector('[data-invite-link="copy"]')).toBeTruthy());
+    const row = view.container.querySelector('[data-invite="iv_open1"]') as Element;
+    expect(row.querySelector('[data-invite-link]')?.textContent).toBe('複製連結撤銷');
+    fireEvent.click(button('複製連結', row));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(`${location.origin}/competitions/cup/invite#i=iv_open1&c=${CODE}`));
+    await waitFor(() => expect(show).toHaveBeenCalledWith({ message: '已複製', tone: 'success' }));
+    // toast 不含代碼
+    for (const call of show.mock.calls) expect(JSON.stringify(call)).not.toContain(CODE);
+
+    cleanup();
+    localStorage.clear();
+    const view2 = draw(env(idleActions()), <StaffPage />);
+    await waitFor(() => expect(view2.container.querySelector('[data-invite-link="rotate"]')).toBeTruthy());
+    expect(view2.container.querySelector('[data-invite-link="copy"]')).toBeNull();
+  });
+
+  it('換新連結：確認框（主色鈕）→ 送 {cid, ivId} → 記住新代碼、該列改成複製連結、提示已換新；不重讀', async () => {
+    const rotateInvite = vi.fn(async () => ({ ivId: 'iv_open1', code: 'ZyXwVuTsRqPoNmLkJiHgFe', expiresAt: EXP }));
+    const show = vi.spyOn(toast, 'show');
+    const repo = staffRepo();
+    const view = draw(env({ ...idleActions(), rotateInvite }, repo), <StaffPage />);
+    await waitFor(() => expect(view.container.querySelector('[data-invite-link="rotate"]')).toBeTruthy());
+    const before = repo.calls().length;
+    fireEvent.click(button('換新連結', view.container.querySelector('[data-invite="iv_open1"]') as Element));
+    expect(await screen.findByText('換新連結？')).toBeTruthy();
+    expect(screen.getByText('舊連結會立刻失效，請改傳新連結。')).toBeTruthy();
+    const dialog = document.querySelector('[role="dialog"]') as HTMLElement;
+    const confirmBtn = button('換新連結', dialog);
+    expect(confirmBtn.className).toContain('ui-button--primary');
+    fireEvent.click(confirmBtn);
+    await waitFor(() => expect(rotateInvite).toHaveBeenCalledWith({ cid: 'cup', ivId: 'iv_open1' }));
+    await waitFor(() => expect(view.container.querySelector('[data-invite-link="copy"]')).toBeTruthy());
+    expect(JSON.parse(localStorage.getItem('fcb:cpInvite:cup:iv_open1') ?? 'null')).toEqual({ c: 'ZyXwVuTsRqPoNmLkJiHgFe', e: EXP });
+    expect(show).toHaveBeenCalledWith({ message: '已換新連結，可以複製了', tone: 'success' });
+    expect(repo.calls().length).toBe(before);
+  });
+
+  it('換新失敗顯示錯誤文字（INVITE_ROTATE_LIMIT 帶上限），不記代碼', async () => {
+    const rotateInvite = vi.fn(async () => { throw new CpCallError('INVITE_ROTATE_LIMIT', { max: 10 }); });
+    const view = draw(env({ ...idleActions(), rotateInvite }), <StaffPage />);
+    await waitFor(() => expect(view.container.querySelector('[data-invite-link="rotate"]')).toBeTruthy());
+    fireEvent.click(button('換新連結', view.container.querySelector('[data-invite="iv_open1"]') as Element));
+    await screen.findByText('換新連結？');
+    fireEvent.click(button('換新連結', document.querySelector('[role="dialog"]') as HTMLElement));
+    expect(await screen.findByText('這個邀請已換過 10 次連結，請撤銷後重新邀請')).toBeTruthy();
+    expect(localStorage.getItem('fcb:cpInvite:cup:iv_open1')).toBeNull();
+  });
+
+  it('換新時邀請已被接受（INVITE_NOT_OPEN）：顯示錯誤、該列拿掉、清本機代碼', async () => {
+    localStorage.setItem('fcb:cpInvite:cup:iv_open1', JSON.stringify({ c: CODE, e: EXP }));
+    const repo = staffRepo();
+    const withHash = { ...repo, listInvites: async () => [{ ...INVITES[0]!, codeHash: 'f'.repeat(64) }] };
+    const rotateInvite = vi.fn(async () => { throw new CpCallError('INVITE_NOT_OPEN', {}); });
+    const view = draw(env({ ...idleActions(), rotateInvite }, withHash as FakeCpRepo), <StaffPage />);
+    await waitFor(() => expect(view.container.querySelector('[data-invite-link="rotate"]')).toBeTruthy());
+    fireEvent.click(button('換新連結', view.container.querySelector('[data-invite="iv_open1"]') as Element));
+    await screen.findByText('換新連結？');
+    fireEvent.click(button('換新連結', document.querySelector('[role="dialog"]') as HTMLElement));
+    expect(await screen.findByText('這個邀請已使用或已撤銷')).toBeTruthy();
+    await waitFor(() => expect(view.container.querySelector('[data-invite="iv_open1"]')).toBeNull());
+  });
+
+  it('撤銷成功清掉本機代碼；進頁時這場不在 open 清單的、任何賽事已過期的都清掉，別場未過期的留著', async () => {
+    localStorage.setItem('fcb:cpInvite:cup:iv_open1', JSON.stringify({ c: CODE, e: EXP }));
+    localStorage.setItem('fcb:cpInvite:cup:iv_used1', JSON.stringify({ c: CODE, e: EXP }));
+    localStorage.setItem('fcb:cpInvite:other:iv_old', JSON.stringify({ c: CODE, e: NOW - 1 }));
+    localStorage.setItem('fcb:cpInvite:other:iv_live', JSON.stringify({ c: CODE, e: EXP }));
+    localStorage.setItem('fcb:cpInvite:other:iv_bad', '{oops');
+    const revokeInvite = vi.fn(async () => ({}));
+    const view = draw(env({ ...idleActions(), revokeInvite }), <StaffPage />);
+    await waitFor(() => expect(view.container.querySelector('[data-invite-link="copy"]')).toBeTruthy());
+    expect(Object.keys(localStorage).filter((k) => k.startsWith('fcb:cpInvite:')).sort()).toEqual(['fcb:cpInvite:cup:iv_open1', 'fcb:cpInvite:other:iv_live']);
+    fireEvent.click(button('撤銷', view.container.querySelector('[data-invite="iv_open1"]') as Element));
+    await screen.findByText('撤銷邀請？');
+    fireEvent.click(button('撤銷', document.querySelector('[role="dialog"]') as HTMLElement));
+    await waitFor(() => expect(revokeInvite).toHaveBeenCalled());
+    await waitFor(() => expect(localStorage.getItem('fcb:cpInvite:cup:iv_open1')).toBeNull());
+    expect(localStorage.getItem('fcb:cpInvite:other:iv_live')).not.toBeNull();
+  });
+
+  it('另一台裝置換過連結（codeHash 不符）：本機代碼刪掉、改出換新連結；相符照出複製連結', async () => {
+    const { createHash } = await import('node:crypto');
+    const hash = (code: string) => createHash('sha256').update(code).digest('hex');
+    localStorage.setItem('fcb:cpInvite:cup:iv_open1', JSON.stringify({ c: CODE, e: EXP }));
+    const repo = staffRepo();
+    const stale = { ...repo, listInvites: async () => [{ ...INVITES[0]!, codeHash: hash('ZyXwVuTsRqPoNmLkJiHgFe') }] };
+    const view = draw(env(idleActions(), stale as FakeCpRepo), <StaffPage />);
+    await waitFor(() => expect(view.container.querySelector('[data-invite-link="rotate"]')).toBeTruthy());
+    expect(localStorage.getItem('fcb:cpInvite:cup:iv_open1')).toBeNull();
+
+    cleanup();
+    localStorage.setItem('fcb:cpInvite:cup:iv_open1', JSON.stringify({ c: CODE, e: EXP }));
+    const fresh = { ...repo, listInvites: async () => [{ ...INVITES[0]!, codeHash: hash(CODE) }] };
+    const view2 = draw(env(idleActions(), fresh as FakeCpRepo), <StaffPage />);
+    await waitFor(() => expect(view2.container.querySelector('[data-invite-link="copy"]')).toBeTruthy());
+  });
+
+  it('邀請讀取失敗不清本機代碼；賽事已結束不出換新連結（後端會拒絕），本機有存仍可複製', async () => {
+    localStorage.setItem('fcb:cpInvite:cup:iv_open1', JSON.stringify({ c: CODE, e: EXP }));
+    const repo = staffRepo();
+    const broken = { ...repo, listInvites: async () => { throw new Error('offline'); } };
+    draw(env(idleActions(), broken as FakeCpRepo), <StaffPage />);
+    expect(await screen.findByText('讀取失敗')).toBeTruthy();
+    expect(localStorage.getItem('fcb:cpInvite:cup:iv_open1')).not.toBeNull();
+
+    cleanup();
+    const ended = createFakeCpRepo({
+      competitions: [competition({ id: 'cup', endedAt: NOW - 86400_000 } as Parameters<typeof competition>[0])],
+      staff: { cup: [{ uid: 'uid_host', roles: hostRole }] },
+      assignments: { cup: ASSIGN },
+      invites: { cup: [INVITES[0]!, { ...INVITES[0]!, id: 'iv_open2' }] },
+      matches: { cup: [match('mt_9', 9)] },
+    });
+    const view = draw(env(idleActions(), ended), <StaffPage />);
+    await waitFor(() => expect(view.container.querySelector('[data-invite-link="copy"]')).toBeTruthy());
+    expect(view.container.querySelector('[data-invite-link="rotate"]')).toBeNull();
+  });
+});
+
 describe('邀請表單（K11）', () => {
   it('第一個問題是「要邀請哪種人員」：記分員、裁判兩張卡各附工作說明；標題「邀請工作人員」（站長 12-03）', async () => {
     const view = draw({ actor: hostActor, repo: staffRepo(), actions: idleActions(), route: { cid: 'cup' } }, <StaffInvitePage />);
@@ -267,8 +397,10 @@ describe('邀請表單（K11）', () => {
     const url = (await screen.findByText(/\/competitions\/cup\/invite#/)).textContent ?? '';
     expect(url).toBe(`${location.origin}/competitions/cup/invite#i=${IV}&c=${CODE}`);
     expect(url).not.toContain('?');
-    expect(screen.getByText('連結只顯示這一次，請先複製或分享')).toBeTruthy();
+    expect(screen.getByText('已存在這支手機，可在清單再複製')).toBeTruthy();
     expect(view.container.textContent).toContain('角色：裁判');
+    // 12-08：代碼記在這支裝置，人員頁可再複製
+    expect(JSON.parse(localStorage.getItem(`fcb:cpInvite:cup:${IV}`) ?? 'null')).toEqual({ c: CODE, e: EXP });
   });
 
   it('錯誤碼顯示文字（INVITE_LIMIT 帶上限）', async () => {
