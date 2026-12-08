@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 
 import { emit, on } from '@/core/events';
 import { useGoBack } from '@/core/back-guard';
-import { SHOW_FAVORITES } from '@/core/hidden-features';
+import { FRIENDS_ENABLED, SHOW_FAVORITES } from '@/core/hidden-features';
 import { lt, useT } from '@/i18n/i18n';
 import { GuestAvatarIcon } from '@/ui/GuestAvatarIcon';
 import { useViewer, type ViewerView } from '../data/viewer';
@@ -53,6 +53,9 @@ import { readLineNotify } from '../data/line-notify-settings';
 import { canCreateShortcut, createHomeShortcut, knownCanCreateShortcut } from '@/features/pwa/shortcut';
 import { toast } from '@/ui/Toast';
 // A 的個人頁活動卡沿用活動列表的 tl-event-* 樣式（A 全站載入 activity.css）。
+// 好友頁籤（2026-12-08）：第一次展開才載入（friends-cache、名單、樣式都不進個人頁首屏）。
+const FriendsPanel = lazy(() => import('../friends/FriendsPanel'));
+
 import '@/features/events/legacy/activity.css';
 import '../legacy/profile.css';
 // 2026-11-16 站長選定液態玻璃（PROFILE-GLASS），寫在 A 的 profile.css 之後。
@@ -378,6 +381,20 @@ function ProfileContent({
       deferred: !editable,
       render: () => <LegacyCompanionsCard embedded uid={uid} profile={profile} onSaved={saved} />,
     },
+    // 好友（站長 12-08 Q1-A「夥伴｜好友｜申請」、Q2「好友」）。名單只有本人看得到。
+    ...(FRIENDS_ENABLED && uid
+      ? [{
+          key: 'friends',
+          icon: 'friends',
+          label: lt('好友', '好友'),
+          ariaLabel: lt('好友與關注', '好友與關注'),
+          render: (active: boolean) => (
+            <Suspense fallback={<div class="profile-quick-body ff-panel-wait" aria-busy="true" />}>
+              <FriendsPanel owner={uid} active={active} />
+            </Suspense>
+          ),
+        } satisfies QuickItem]
+      : []),
     // 照 A `_showApplicationsCard`：有申請才留。讀取中（null）不畫鈕：多數使用者沒有申請，
     // 讀取中先畫、讀完才拿掉會讓置中的快捷列整排左右位移一次（Opus 交叉審 P2-1，站長「不造成版面位移」原則）。
     ...((applications?.length ?? 0) > 0

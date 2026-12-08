@@ -703,9 +703,9 @@ describe('我的個人頁（A 版結構）', () => {
       expect(group.getAttribute('aria-label')).toBe('個人設定');
 
       const buttons = Array.from(group.querySelectorAll('button'));
-      expect(buttons.map((b) => b.dataset['key'])).toEqual(['reg', 'info', 'id2', 'line', 'host', 'mate']);
+      expect(buttons.map((b) => b.dataset['key'])).toEqual(['reg', 'info', 'id2', 'line', 'host', 'mate', 'friends']);
       expect(buttons.map((b) => b.querySelector('.profile-quick-lb')?.textContent))
-        .toEqual(['報名', '資料', '身份', '推播', '開團', '夥伴']);
+        .toEqual(['報名', '資料', '身份', '推播', '開團', '夥伴', '好友']);
       for (const b of buttons) {
         expect(b.getAttribute('type')).toBe('button');
         expect(b.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
@@ -714,6 +714,7 @@ describe('我的個人頁（A 版結構）', () => {
       expect(quickBtn('info').getAttribute('aria-label')).toBe('我的資料');
       expect(quickBtn('id2').getAttribute('aria-label')).toBe('第二身份');
       expect(quickBtn('mate').getAttribute('aria-label')).toBe('我的運動夥伴');
+      expect(quickBtn('friends').getAttribute('aria-label')).toBe('好友與關注');
       await waitFor(() => expect(quickBtn('reg').getAttribute('aria-label')).toBe('我的報名，0 筆'));
       expect(quickBtn('host').getAttribute('aria-label')).toBe('開團（我開的團），0 筆');
 
@@ -733,7 +734,7 @@ describe('我的個人頁（A 版結構）', () => {
       expect(await screen.findByText('王小明')).toBeTruthy();
       expect(document.getElementById('profile-quick-btn-id2')).toBeNull();
       expect(document.getElementById('profile-identity-card')).toBeNull();
-      expect(document.querySelectorAll('.profile-quick-btn').length).toBe(5);
+      expect(document.querySelectorAll('.profile-quick-btn').length).toBe(6);
     });
 
     it('有申請紀錄才出現「申請」圖示（照 A _showApplicationsCard）', async () => {

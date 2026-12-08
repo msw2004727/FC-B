@@ -19,6 +19,8 @@ import { ActionRingButton, useActionRingControl } from '@/ui/action-ring';
 import { PlatformGlyph } from './TeamContactGlyph';
 import type { TeamFormApi, TeamFormProps } from './use-team-form';
 import { useTeamForm } from './use-team-form';
+import { FRIENDS_ENABLED } from '@/core/hidden-features';
+import { FriendMark } from '@/ui/FriendMark';
 
 export function TeamFormModal(
   props: TeamFormProps & { open: boolean },
@@ -81,7 +83,7 @@ function UserSuggest(props: {
             props.onPick(user.uid);
           }}
         >
-          <span class="tus-name">{user.name}</span>
+          <span class="tus-name">{FRIENDS_ENABLED && <FriendMark uid={user.uid} />}{user.name}</span>
           <span class="tus-uid">{user.uid}</span>
         </button>
       ))}

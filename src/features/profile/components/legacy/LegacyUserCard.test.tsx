@@ -40,6 +40,19 @@ vi.mock('@/core/events', async (importOriginal) => ({
   emit: vi.fn(),
 }));
 vi.mock('@/data/firebase', () => ({ getFirebase: vi.fn(async () => ({ db: {} })) }));
+const friendsMock = vi.hoisted(() => ({ run: vi.fn(async () => ({})) }));
+vi.mock('../../friends/friends-cache', () => {
+  class SocialBusyError extends Error {}
+  const view = { owner: '', entries: {}, pendingOut: {}, pendingIn: {}, counts: { following: 0, friends: 0 }, prefs: {}, loadedAt: 0 };
+  return {
+    loadGraph: vi.fn(async () => view),
+    peekGraph: () => view,
+    relationOf: () => ({ f: false, fr: false, m: false, pendingOut: false, pendingIn: false, busy: false }),
+    runSocialAction: friendsMock.run,
+    SocialBusyError,
+    subscribeFriends: () => () => undefined,
+  };
+});
 vi.mock('firebase/firestore', () => ({
   collection: vi.fn(() => ({})),
   getDocs: vi.fn(),
@@ -300,14 +313,18 @@ describe('LegacyUserCard（11-06 名片型）', () => {
     expect(openPmDialog).not.toHaveBeenCalled();
   });
 
-  it('加好友、關注：顯示「功能尚未開放」（照 A）', async () => {
+  it('加好友、關注：2026-12-08 起開放，送出 request／follow（取代原「功能尚未開放」）', async () => {
+    friendsMock.run.mockClear();
     const { container } = await renderCard();
+    await waitFor(() => expect(container.querySelector('[data-action="follow"]')?.className).not.toContain('ff-wait'));
     fireEvent.click(container.querySelector('[data-action="friend"]') as Element);
     fireEvent.click(container.querySelector('[data-action="follow"]') as Element);
-    expect(vi.mocked(toast.show).mock.calls).toEqual([
-      [{ message: '功能尚未開放' }],
-      [{ message: '功能尚未開放' }],
+    await waitFor(() => expect(friendsMock.run).toHaveBeenCalledTimes(2));
+    expect(friendsMock.run.mock.calls).toEqual([
+      [VIEWER, TARGET, 'request'],
+      [VIEWER, TARGET, 'follow'],
     ]);
+    expect(vi.mocked(toast.show)).not.toHaveBeenCalled();
   });
 
   it('本人看自己：沒有動作列（無私訊），有聯繫方式', async () => {
@@ -568,6 +585,7 @@ describe('LegacyUserCard（11-06 名片型）', () => {
   async function cardHtmlWhen(settle: () => void): Promise<{ before: string; after: string; hdClass: string; cardClass: string }> {
     const view = await renderCard();
     await waitFor(() => expect(view.container.querySelector('#uc-stat-total')?.textContent).toBe('5'));
+    await waitFor(() => expect(view.container.querySelector('.ff-wait')).toBeNull());
     const before = (view.container.querySelector('.pp-card') as HTMLElement).outerHTML;
     await act(async () => {
       settle();

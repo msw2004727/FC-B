@@ -7,6 +7,8 @@ import { Input } from '@/ui/Input';
 import type { CompetitionsT } from '../i18n';
 import { COHOST_MAX } from '../data/cohost';
 import { useCoHostPicker, type PickedUser } from './use-cohost-picker';
+import { FRIENDS_ENABLED } from '@/core/hidden-features';
+import { FriendMark } from '@/ui/FriendMark';
 
 export interface CoHostPickFieldProps {
   ct: CompetitionsT;
@@ -54,7 +56,7 @@ export function CoHostPickField({ ct, value, onChange, excludeUids }: CoHostPick
               {picker.suggestions.map((user) => (
                 <li role="option" aria-selected="false" key={user.uid}>
                   <button type="button" class="cpco-opt" disabled={picker.verifying} onClick={() => { void picker.pick(user.uid); }}>
-                    {user.name}
+                    {FRIENDS_ENABLED && <FriendMark uid={user.uid} />}{user.name}
                   </button>
                 </li>
               ))}

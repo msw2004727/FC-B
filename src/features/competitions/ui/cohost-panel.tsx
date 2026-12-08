@@ -9,6 +9,8 @@ import { COHOST_MAX, type CoHostItem } from '../data/cohost';
 import { errorOf, reasonText } from './feedback';
 import { TrashIcon } from './shell';
 import { useCoHostPicker, type PickedUser } from './use-cohost-picker';
+import { FRIENDS_ENABLED } from '@/core/hidden-features';
+import { FriendMark } from '@/ui/FriendMark';
 
 /**
  * 面板的 key：賽事或登入者一換就整個重掛，已選清單、搜尋字與進行中的驗證一起作廢（Opus 審 P2-2）。
@@ -194,7 +196,7 @@ export function CoHostPanel(props: CoHostPanelProps): JSX.Element {
                         disabled={picker.verifying}
                         onClick={() => { void picker.pick(user.uid); }}
                       >
-                        {user.name}
+                        {FRIENDS_ENABLED && <FriendMark uid={user.uid} />}{user.name}
                       </button>
                     </li>
                   ))}

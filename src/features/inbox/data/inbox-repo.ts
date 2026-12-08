@@ -152,11 +152,23 @@ export function applyInboxView(
   return sortByTimeDesc(filterByType(messages, type));
 }
 
-/** 照 A `_isPendingActionMessage`：`actionType` 存在且 `actionStatus === 'pending'`。 */
+/**
+ * 審核類訊息的實際狀態（小寫）。pending 但 `meta.expiresAt`（毫秒）已過 → 'expired'
+ * （好友申請 14 天過期是讀取時判斷，伺服器不會主動改訊息；plan-v2 §7 第 3 點）。沒有 expiresAt 的訊息（俱樂部入隊申請）不變。
+ */
+export function effectiveActionStatus(msg: InboxMessage | null | undefined, now = Date.now()): string {
+  const status = String(msg?.actionStatus ?? '').trim().toLowerCase();
+  if (status !== 'pending') return status;
+  const meta = msg?.meta as { expiresAt?: unknown } | undefined;
+  const exp = meta && typeof meta === 'object' ? meta.expiresAt : undefined;
+  return typeof exp === 'number' && Number.isFinite(exp) && exp < now ? 'expired' : status;
+}
+
+/** 照 A `_isPendingActionMessage`：`actionType` 存在且 `actionStatus === 'pending'`；已過期（meta.expiresAt）不算。 */
 export function isPendingActionMessage(msg: InboxMessage | null | undefined): boolean {
   if (!msg) return false;
   if (!msg.actionType) return false;
-  return String(msg.actionStatus ?? '').trim().toLowerCase() === 'pending';
+  return effectiveActionStatus(msg) === 'pending';
 }
 
 /** Firestore 文件 → 正規化訊息（補上 `_docId` 與 `id`）。 */

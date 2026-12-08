@@ -83,6 +83,36 @@
 .pp-card .pp-ab.pp-pri { color: var(--accent); }
 .pp-card .pp-ab.pp-pri > span { font-weight: 700; }
 
+/* 好友／關注兩顆鈕的狀態（2026-12-08 預覽 05 A 版）：好友／回覆申請＝主色、已關注＝星星填色、已送出＝淡、處理中＝鈕下細線 */
+.pp-card .pp-ab { position: relative; }
+.pp-card .pp-ab.ff-on { color: var(--accent); }
+.pp-card .pp-ab.ff-star { color: var(--warning); }
+.pp-card .pp-ab.ff-star .pp-ic { fill: currentColor; fill-opacity: .18; }
+.pp-card .pp-ab.ff-muted { color: var(--text-muted); }
+.pp-card .pp-ab.ff-dot::before {
+  content: "";
+  position: absolute;
+  top: 6px;
+  left: calc(50% + 8px);
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--danger);
+}
+.pp-card .pp-ab.ff-busy::after {
+  content: "";
+  position: absolute;
+  bottom: 3px;
+  left: 50%;
+  width: 18px;
+  height: 2px;
+  margin-left: -9px;
+  border-radius: 1px;
+  background: currentColor;
+  opacity: .7;
+}
+.pp-card .pp-ab.ff-wait { opacity: .5; cursor: default; }
+
 /* 社群列：只列已填的（沿用 .social-btn 外觀） */
 .pp-card .pp-social { margin: 6px 0 0; padding: 0; }
 
@@ -238,3 +268,7 @@
   .pp-card .pp-ab, .pp-card .pp-tab::after, .pp-card .pp-more .pp-ic { transition: none; }
   .pp-card .pp-refresh.spinning .pp-ic { animation: none; }
 }
+/* 對方帳號已移除：名片上的「已停用」與移除（plan-v2.1 §18；.legacy-ui button 重設權重 0,1,1，所以按鈕寫兩層）。 */
+.ff-gone { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin-top: .5rem; padding: .6rem .75rem; border-radius: 10px; background: var(--bg-elevated); font-size: .82rem; color: var(--text-muted); white-space: nowrap; }
+.ff-gone-rm, .legacy-ui .ff-gone-rm { flex: none; padding: .3rem .8rem; border: 1px solid var(--danger); border-radius: 999px; background: transparent; color: var(--danger); font-size: .8rem; cursor: pointer; }
+.ff-gone-rm[aria-busy='true'] { opacity: .6; }

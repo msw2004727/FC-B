@@ -11,6 +11,7 @@
  *   原始 UID 只對 admin／super_admin 顯示（同 B 其他頁的 canViewRawUid）。
  */
 import type { JSX } from 'preact';
+import { sortByFriendRank } from '@/core/friend-rank';
 import { useEffect, useRef, useState } from 'preact/hooks';
 
 import { useT } from '@/i18n/i18n';
@@ -45,6 +46,8 @@ import {
 import { createAdminMessage } from '../data/admin-messages-repo';
 import { deliverAdminMessage, queueLinePushByTarget } from '../data/admin-message-send';
 import { AdminOverlay } from './AdminOverlay';
+import { FRIENDS_ENABLED } from '@/core/hidden-features';
+import { FriendMark } from '@/ui/FriendMark';
 
 const DROPDOWN_ITEM_HINT = 'padding:.4rem .6rem;font-size:.78rem;color:var(--text-muted)';
 const RESULT_STYLE = 'font-size:.75rem;margin-top:.2rem;color:var(--text-muted)';
@@ -67,9 +70,10 @@ export interface MessageComposeModalProps {
 }
 
 function matchUsers(users: readonly DirectoryUser[], q: string, byUid: boolean): DirectoryUser[] {
-  return users
-    .filter((u) => (u.name && u.name.toLowerCase().includes(q)) || (byUid && u.uid && u.uid.toLowerCase().includes(q)))
-    .slice(0, 8);
+  // 2026-12-08 站長 Q13：後台站內信找人也好友→關注→其他（先過濾、再分組、最後截 8 筆）。
+  return sortByFriendRank(
+    users.filter((u) => (u.name && u.name.toLowerCase().includes(q)) || (byUid && u.uid && u.uid.toLowerCase().includes(q))),
+  ).slice(0, 8);
 }
 
 function matchTeams(teams: readonly TeamDoc[], q: string): TeamDoc[] {
@@ -354,7 +358,7 @@ export function MessageComposeModal(props: MessageComposeModalProps): JSX.Elemen
                 });
               }}
             >
-              <span class="ce-delegate-item-name">{u.name}</span>
+              <span class="ce-delegate-item-name">{FRIENDS_ENABLED && <FriendMark uid={u.uid} />}{u.name}</span>
               <span class="ce-delegate-item-meta">{userMeta(u)}</span>
             </div>
           ))

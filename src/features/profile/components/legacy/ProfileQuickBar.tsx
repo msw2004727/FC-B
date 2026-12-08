@@ -11,7 +11,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
  * - 各區塊內容元件沿用原卡片（embedded 模式），本元件只負責外殼。
  */
 
-export type QuickIconName = 'reg' | 'info' | 'id2' | 'bell' | 'host' | 'mate' | 'apply' | 'shortcut';
+export type QuickIconName = 'reg' | 'info' | 'id2' | 'bell' | 'host' | 'mate' | 'apply' | 'shortcut' | 'friends';
 
 export interface QuickItem {
   key: string;
@@ -84,6 +84,14 @@ const ICONS: Record<QuickIconName, JSX.Element> = {
     <>
       <path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z" />
       <path d="M12 8.5V12l2.3 1.6" />
+    </>
+  ),
+  // 人像＋勾（好友，站長 12-08 預覽 01 定案 Q1-A／Q2「好友」）。
+  friends: (
+    <>
+      <circle cx="9.5" cy="8" r="3.2" />
+      <path d="M3.5 19.5c.7-3.3 2.9-5 6-5 1.4 0 2.6.3 3.6 1" />
+      <path d="M14.5 17.2l2.2 2.2 4.3-4.6" />
     </>
   ),
   // 手機外框＋加號（加到手機桌面，站長 12-01 選 5A）。

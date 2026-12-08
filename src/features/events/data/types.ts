@@ -39,6 +39,8 @@ export interface EventDoc {
   /** teamOnly 下額外允許可見的旗標 */
   isPublic?: boolean;
   creatorUid?: string;
+  /** 建立時間（Firestore Timestamp；舊資料可能是毫秒或 ISO 字串）。好友「關注的人開團」用，轉換見 friends/follow-open.ts。 */
+  createdAt?: unknown;
   ownerUid?: string;
   captainUid?: string;
   creatorTeamId?: string;
