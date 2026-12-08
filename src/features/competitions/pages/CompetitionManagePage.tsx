@@ -722,29 +722,26 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
                 ? <StatusTag kind="neutral" label={ct('sideSlot', { n: (division.drawSlots ?? []).indexOf(entry.id) + 1 })} />
                 : null}
             </div>
-            <p class="cps-sub">{divisionName(entry.dvId)}</p>
-            <div class="d2-lines">
-              <div class="cph-kv">
-                <span>{ct('rosterPeople')}</span>
-                <span>{ct('rosterCount', { n: entry.rosterCount, max: division?.rosterMax ?? 0, min: division?.rosterMin ?? 0 })}</span>
-              </div>
-              {division && club ? (
-                <FeeLine amount={division.feePerTeam} tag={manage ? <StatusTag kind="neutral" label={pay} /> : null} />
-              ) : null}
-              {manage && club && !hiddenBlock ? (
-                <Switch
-                  class="cph-switch"
-                  label={ct('markPaid')}
-                  checked={priv?.paymentStatus === 'paid'}
-                  disabled={busy}
-                  loading={acting === `paid:${entry.id}`}
-                  onCheckedChange={(checked) => { void markPaid(entry, checked); }}
-                />
-              ) : null}
-            </div>
-            {canReview && !started ? (
+            {/* cp-host 第 3 批：組別與名單人數併成一行副標；費用一列；已繳開關與動作同一列 */}
+            <p class="cps-sub">{divisionName(entry.dvId)}・<span class="cps-vh">{ct('rosterPeople')} </span><span>{ct('rosterCount', { n: entry.rosterCount, max: division?.rosterMax ?? 0, min: division?.rosterMin ?? 0 })}</span></p>
+            {division && club ? (
+              <FeeLine amount={division.feePerTeam} tag={manage ? <StatusTag kind="neutral" label={pay} /> : null} />
+            ) : null}
+            {(manage && club && !hiddenBlock) || (canReview && !started) ? (
               <div class="cph-decide">
-                <Button variant="secondary" disabled={busy} loading={acting === `revert:${entry.id}`} onClick={() => { void revert(entry); }}>{ct('unapprove')}</Button>
+                {manage && club && !hiddenBlock ? (
+                  <Switch
+                    class="cph-switch"
+                    label={ct('markPaid')}
+                    checked={priv?.paymentStatus === 'paid'}
+                    disabled={busy}
+                    loading={acting === `paid:${entry.id}`}
+                    onCheckedChange={(checked) => { void markPaid(entry, checked); }}
+                  />
+                ) : null}
+                {canReview && !started ? (
+                  <Button variant="secondary" class="cph-last" disabled={busy} loading={acting === `revert:${entry.id}`} onClick={() => { void revert(entry); }}>{ct('unapprove')}</Button>
+                ) : null}
               </div>
             ) : null}
           </CpCard>
@@ -754,25 +751,27 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
       {/* 鎖定只在已發布（後端 lockRosters COMPETITION_NOT_OPEN，#6）、下架只留管理員（#14）。
           籤位模型 S2：鎖定時抽籤補位；有待審或核准數不足時停用並寫原因，空組與上限超過 16 只提示（顧問 §3.1132） */}
       {manage && !locked && competition.status === 'published' && !hiddenBlock ? (
-        <div>
-          <div class="cph-end">
-            <Button variant="danger" disabled={lockBlocked(ready)} loading={acting === 'lock'} onClick={() => { void lock(); }}>{ct('lockAll')}</Button>
-          </div>
-          {/* 長組名（顧問 §3.1143）：前半含組名可自行換行，後半句（.cph-nw）整塊換行、不拆開 */}
-          <div class="cph-lockhints" data-lock-hints>
-            <p class="cph-hint">{ct('lockDrawHint')}</p>
-            {ready.pending > 0 ? <p class="cph-hint cph-lockblock" data-lock-block>{ct('lockPendingN', { n: ready.pending })}</p> : null}
+        /* cp-host 第 3 批：鎖定區改成卡內 checklist（灰字＋右側「尚未完成」標籤），紅字只留給錯誤；長組名前半可換行、後半句（.cph-nw）整塊換行 */
+        <CpCard>
+          <div data-lock-hints>
+            <p class="cps-cap">{ct('lockDrawHint')}</p>
+            {ready.pending > 0 ? (
+              <div class="cph-chk"><p class="cps-cap" data-lock-block>{ct('lockPendingN', { n: ready.pending })}</p><StatusTag kind="neutral" label={ct('progTodo')} /></div>
+            ) : null}
             {ready.short.map((row) => (
-              <p class="cph-hint cph-lockblock" data-lock-block key={`s-${row.dvId}`}>{ct('lockShort', { name: row.name, approved: row.approved, slots: row.slots })}<span class="cph-nw">{ct('lockShortTail', { slots: row.slots })}</span></p>
+              <div class="cph-chk" key={`s-${row.dvId}`}><p class="cps-cap" data-lock-block>{ct('lockShort', { name: row.name, approved: row.approved, slots: row.slots })}<span class="cph-nw">{ct('lockShortTail', { slots: row.slots })}</span></p><StatusTag kind="neutral" label={ct('progTodo')} /></div>
             ))}
             {ready.empty.map((row) => (
-              <p class="cph-hint" key={`e-${row.dvId}`}>{ct('lockEmpty', { name: row.name })}<span class="cph-nw">{ct('lockEmptyTail')}</span></p>
+              <div class="cph-chk" key={`e-${row.dvId}`}><p class="cps-cap">{ct('lockEmpty', { name: row.name })}<span class="cph-nw">{ct('lockEmptyTail')}</span></p></div>
             ))}
             {ready.over.map((row) => (
-              <p class="cph-hint" key={`o-${row.dvId}`}>{ct('lockOver16', { name: row.name, n: row.slots })}<span class="cph-nw">{ct('lockOver16Tail')}</span></p>
+              <div class="cph-chk" key={`o-${row.dvId}`}><p class="cps-cap">{ct('lockOver16', { name: row.name, n: row.slots })}<span class="cph-nw">{ct('lockOver16Tail')}</span></p></div>
             ))}
           </div>
-        </div>
+          <div class="cph-decide">
+            <Button variant="danger" class="cph-last" disabled={lockBlocked(ready)} loading={acting === 'lock'} onClick={() => { void lock(); }}>{ct('lockAll')}</Button>
+          </div>
+        </CpCard>
       ) : null}
       {showUnlock ? (
         <div class="cph-end">
@@ -849,6 +848,7 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
 
   return (
     <CpFrame
+      flat
       title={ct('manageTitle')}
       context={competition.name}
       menu={(manage && (infoEditable || coverField)) || (hostOps && infoEditable) ? (
@@ -972,7 +972,7 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
         const owners = slotOwners(sheetDivision);
         const mine = slotOf(sheetDivision, sheetEntry.id);
         return (
-          <BottomSheet open class="d2-panel" title={ct('preSlotPickTitle', { name: sheetEntry.name })} onClose={() => setSheetFor(null)}>
+          <BottomSheet open class="d2-panel cph-flat" title={ct('preSlotPickTitle', { name: sheetEntry.name })} onClose={() => setSheetFor(null)}>
             <div class="cps-stack" style="gap:6px" data-slot-sheet>
               {Array.from({ length: sheetDivision.maxTeams }, (_, i) => i + 1).map((n) => (
                 <button key={n} type="button" class={`cph-slot${mine === n ? ' is-picked' : ''}`} aria-pressed={mine === n} disabled={busy} onClick={() => { void pickSlot(sheetEntry, n); }}>
@@ -990,7 +990,7 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
       {rejectEntry ? (
         <BottomSheet
           open
-          class="d2-panel"
+          class="d2-panel cph-flat"
           title={ct('rejectTitle')}
           onClose={() => { setRejectId(null); setRejectError(null); }}
           footer={(
@@ -1021,7 +1021,7 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
       {unlockOpen ? (
         <BottomSheet
           open
-          class="d2-panel"
+          class="d2-panel cph-flat"
           title={ct('unlockTitle')}
           onClose={() => { setUnlockOpen(false); setUnlockError(null); }}
           footer={(

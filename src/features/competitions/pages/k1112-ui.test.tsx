@@ -368,6 +368,7 @@ describe('邀請表單（K11）', () => {
     const view = draw({ actor: hostActor, repo: staffRepo(), actions: idleActions(), route: { cid: 'cup' } }, <StaffInvitePage />);
     await screen.findByText('產生邀請連結');
     expect(view.container.querySelector('.cps-top h1')?.textContent).toBe('邀請工作人員');
+    expect(view.container.querySelector('.cps-root')?.classList.contains('cph-flat')).toBe(true);
     const fieldset = view.container.querySelector('fieldset.s4b-roles');
     expect(fieldset?.querySelector('legend')?.textContent).toBe('要邀請哪種人員');
     // 卡片在場次勾選之前

@@ -331,9 +331,9 @@ describe('編輯賽事：已排賽程的組', () => {
     };
   }
 
+  // 編輯改成三個分頁（主辦設置頁重設計第 3 批）：切到「組別」分頁
   async function toStep2(): Promise<void> {
-    const next = [...document.querySelectorAll('.cph-split button')].find((node) => node.textContent === '下一步') as HTMLButtonElement;
-    fireEvent.click(next);
+    fireEvent.click(screen.getByRole('tab', { name: '組別' }));
     await waitFor(() => expect(document.getElementById('cpf-d0-maxTeams')).not.toBeNull());
   }
 
@@ -354,10 +354,9 @@ describe('編輯賽事：已排賽程的組', () => {
     const update = vi.fn().mockRejectedValueOnce(new CpCallError('DIVISION_SCHEDULED', { field: 'divisions.1', dvId: 'dv_rookie' }));
     draw(editEnv(update as never), NewCompetitionPage);
     fireEvent.input(document.getElementById('cpf-name')!, { target: { value: '示範盃改名' } });
-    const next = () => [...document.querySelectorAll('.cph-split button')].find((node) => node.textContent === '下一步') as HTMLButtonElement;
-    fireEvent.click(next());
+    fireEvent.click(screen.getByRole('tab', { name: '組別' }));
     await waitFor(() => expect(document.getElementById('cpf-d0-maxTeams')).not.toBeNull());
-    fireEvent.click(next());
+    fireEvent.click(screen.getByRole('tab', { name: '確認變更' }));
     const save = await waitFor(() => {
       const node = [...document.querySelectorAll('.cph-split button')].find((n) => n.textContent === '儲存變更');
       if (!node) throw new Error('no save');

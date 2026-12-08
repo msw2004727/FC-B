@@ -64,6 +64,36 @@ function rowOf(name: string): HTMLElement {
   return row;
 }
 
+// cp-host 第 3 批版面：每場只留一顆主要動作在 .cp3-m__act，其餘收進該場右上 ⋮（「更多」→ menuitem）。
+function actionsOf(row: HTMLElement): { primary: string[]; menu: string[] } {
+  const primary = [...row.querySelectorAll('.cp3-m__act button')].map((node) => node.textContent ?? '');
+  const more = within(row).queryByRole('button', { name: /^更多 / });
+  if (!more) return { primary, menu: [] };
+  fireEvent.click(more);
+  const menu = within(row).getAllByRole('menuitem').map((node) => node.textContent ?? '');
+  fireEvent.click(more);
+  return { primary, menu };
+}
+
+/** 頁上任一場有這個動作（主要鈕或 ⋮ 選單）。 */
+function hasAction(name: string): boolean {
+  return [...document.querySelectorAll<HTMLElement>('li.cp3-m')].some((row) => {
+    const { primary, menu } = actionsOf(row);
+    return primary.includes(name) || menu.includes(name);
+  });
+}
+
+/** 點這場的某動作：主要鈕直接點，否則打開 ⋮ 再點選單項目。 */
+function pressAction(row: HTMLElement, name: string): void {
+  const main = [...row.querySelectorAll<HTMLButtonElement>('.cp3-m__act button')].find((node) => node.textContent === name);
+  if (main) {
+    fireEvent.click(main);
+    return;
+  }
+  fireEvent.click(within(row).getByRole('button', { name: /^更多 / }));
+  fireEvent.click(within(row).getByRole('menuitem', { name }));
+}
+
 function tieButton(name: string): HTMLElement {
   const row = screen.getByText(name).closest('.cp3-st__r');
   if (!(row instanceof HTMLElement)) throw new Error(`找不到 ${name}`);
@@ -216,7 +246,7 @@ describe('取消單場與結束賽事', () => {
       [match({ id: 'mt_1', status: 'scheduled', home: { teamId: 'en_h', name: '晨星隊' }, away: { teamId: 'en_a', name: '飛燕隊' } })],
       { ...idleActions(), cancelMatch },
     ), HostMatchesPage);
-    fireEvent.click(within(rowOf('晨星隊')).getByRole('button', { name: '取消這場' }));
+    pressAction(rowOf('晨星隊'), '取消這場');
     expect(screen.getByText('取消原因會公開在場次、賽程摘要與公告')).toBeTruthy();
     expect(screen.getByText('取消的場次不計分，之後可用重置恢復')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '確認取消' }));
@@ -236,8 +266,9 @@ describe('取消單場與結束賽事', () => {
       expect(row.textContent ?? '').toContain('已取消');
       expect(row.textContent ?? '').toContain('原因');
       expect(row.textContent ?? '').toContain('大雨，場地無法使用');
-      expect(within(row).queryAllByRole('button').map((node) => node.textContent)).toEqual(['重置']);
     });
+    // 只剩重置：沒有主要鈕，⋮ 選單只有重置
+    expect(actionsOf(rowOf('晨星隊'))).toEqual({ primary: [], menu: ['重置'] });
     expect(view.container.querySelector('.cpm-reason')).toBeTruthy();
   });
 
@@ -391,13 +422,14 @@ describe('取消單場與結束賽事', () => {
     const rows = [match({ id: 'mt_1', status: 'scheduled' })];
     draw(hostEnv(rows, idleActions(), memberActor), HostMatchesPage);
     expect(screen.getByRole('alert').textContent).toContain('只有主辦可以做這個操作');
+    expect(hasAction('取消這場')).toBe(false);
     expect(screen.queryByRole('button', { name: '取消這場' })).toBeNull();
     cleanup();
     draw(hostEnv(rows, idleActions(), coHostActor), HostMatchesPage);
-    expect(screen.getByRole('button', { name: '取消這場' })).toBeTruthy();
+    expect(hasAction('取消這場')).toBe(true);
     cleanup();
     draw(hostEnv(rows, idleActions(), adminActor), HostMatchesPage);
-    expect(screen.getByRole('button', { name: '取消這場' })).toBeTruthy();
+    expect(hasAction('取消這場')).toBe(true);
   });
 });
 

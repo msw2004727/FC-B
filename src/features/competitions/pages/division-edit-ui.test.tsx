@@ -127,9 +127,9 @@ async function press(node: HTMLElement): Promise<void> {
   await flush();
 }
 
+/** 編輯改成三個分頁（主辦設置頁重設計第 3 批）：切分頁不先檢查，「儲存變更」才整份檢查。 */
 async function toStep(n: 2 | 3): Promise<void> {
-  await press(rowButton('下一步'));
-  if (n === 3) await press(rowButton('下一步'));
+  await press(screen.getByRole('tab', { name: n === 2 ? '組別' : '確認變更' }));
 }
 
 /** 第 i 組的卡片。 */
@@ -165,7 +165,7 @@ describe('年齡三選一（定稿 3.4）', () => {
     draw(editEnv({ personal: true, update }));
     await toStep(2);
     await press(switches(1)[0]!);
-    await press(rowButton('下一步'));
+    await press(screen.getByRole('tab', { name: '確認變更' }));
     await press(rowButton('儲存變更'));
     await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
     const rookie = calls[0]?.divisions?.find((d) => d.dvId === 'dv_rookie');
@@ -244,7 +244,7 @@ describe('收緊預覽（定稿 4.2、8.3）', () => {
     draw(editEnv({ actor: clubRepActor, update }));
     await toStep(2);
     await press(switches(0)[0]!);
-    await press(rowButton('下一步'));
+    await press(screen.getByRole('tab', { name: '確認變更' }));
     await press(rowButton('儲存變更'));
     await waitFor(() => expect(screen.getByText('這次修改會影響 1 支隊伍')).toBeTruthy());
     expect(calls).toHaveLength(1);
@@ -265,7 +265,7 @@ describe('收緊預覽（定稿 4.2、8.3）', () => {
     draw(editEnv({ actor: clubRepActor, update }));
     await toStep(2);
     await press(switches(0)[0]!);
-    await press(rowButton('下一步'));
+    await press(screen.getByRole('tab', { name: '確認變更' }));
     await press(rowButton('儲存變更'));
     await waitFor(() => expect(calls).toHaveLength(2));
     expect(calls[0]?.dryRun).toBe(true);
@@ -280,7 +280,7 @@ describe('收緊預覽（定稿 4.2、8.3）', () => {
     await toStep(2);
     fireEvent.input(byId('cpf-d0-name'), { target: { value: '成人組乙' } });
     await flush();
-    await press(rowButton('下一步'));
+    await press(screen.getByRole('tab', { name: '確認變更' }));
     await press(rowButton('儲存變更'));
     await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
     expect(calls[0]?.dryRun).toBeUndefined();
@@ -296,7 +296,7 @@ describe('後端錯誤碼改走對應確認框（Opus 審 P3-3、P3-5、偏離�
     draw(editEnv({ actor: clubRepActor, update, removeDivision }));
     await toStep(2);
     await press(trashes()[1]!);
-    await press(rowButton('下一步'));
+    await press(screen.getByRole('tab', { name: '確認變更' }));
     await press(rowButton('儲存變更'));
     await waitFor(() => expect(screen.getByText('刪除組別「新秀組」')).toBeTruthy());
     expect(screen.queryByRole('alert')).toBeNull();
@@ -316,7 +316,7 @@ describe('後端錯誤碼改走對應確認框（Opus 審 P3-3、P3-5、偏離�
     fireEvent.input(byId('cpf-d0-name'), { target: { value: '成人組乙' } });
     await flush();
     await press(trashes()[1]!);
-    await press(rowButton('下一步'));
+    await press(screen.getByRole('tab', { name: '確認變更' }));
     await press(rowButton('儲存變更'));
     await waitFor(() => expect(show).toHaveBeenCalledWith(expect.objectContaining({ message: '請先儲存或取消其他修改，再刪除組別' })));
     expect(screen.queryByText('刪除組別「新秀組」')).toBeNull();
@@ -335,7 +335,7 @@ describe('後端錯誤碼改走對應確認框（Opus 審 P3-3、P3-5、偏離�
     await flush();
     await press(trashes()[0]!);
     await press(trashes()[0]!);
-    await press(rowButton('下一步'));
+    await press(screen.getByRole('tab', { name: '確認變更' }));
     await press(rowButton('儲存變更'));
     await waitFor(() => expect(show).toHaveBeenCalledWith(expect.objectContaining({ message: '請先儲存或取消其他修改，再刪除組別' })));
     expect(screen.queryByRole('checkbox', { name: '我已知悉' })).toBeNull();
@@ -356,7 +356,7 @@ describe('後端錯誤碼改走對應確認框（Opus 審 P3-3、P3-5、偏離�
     draw(editEnv({ actor: clubRepActor, update }));
     await toStep(2);
     await press(trashes()[1]!);
-    await press(rowButton('下一步'));
+    await press(screen.getByRole('tab', { name: '確認變更' }));
     await press(rowButton('儲存變更'));
     await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('只有主辦或管理員可以刪除組別'));
   });
@@ -373,7 +373,7 @@ describe('後端錯誤碼改走對應確認框（Opus 審 P3-3、P3-5、偏離�
     await toStep(2);
     fireEvent.input(byId('cpf-d0-name'), { target: { value: '成人組乙' } });
     await flush();
-    await press(rowButton('下一步'));
+    await press(screen.getByRole('tab', { name: '確認變更' }));
     await press(rowButton('儲存變更'));
     await waitFor(() => expect(screen.getByText('這次修改會影響 1 支隊伍')).toBeTruthy());
     expect(calls.map((c) => c.dryRun === true)).toEqual([false, true]);

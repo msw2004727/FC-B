@@ -173,7 +173,7 @@ function StaffInviteView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
   if (created) {
     const url = created.url;
     return (
-      <S4bFrame title={ct('staffInviteTitle')} screen="staff-invite-link" context={compName} onBack={back}>
+      <S4bFrame title={ct('staffInviteTitle')} screen="staff-invite-link" context={compName} onBack={back} flat>
         <InviteLinkCard
           title={ct('inviteLinkTitle')}
           url={url}
@@ -196,6 +196,7 @@ function StaffInviteView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
     <StaffAssignScreen
       title={ct('staffInviteTitle')}
       screen="staff-invite-form"
+      flat
       context={compName}
       showPerson={false}
       days={assignDays(ct, matches, venues)}

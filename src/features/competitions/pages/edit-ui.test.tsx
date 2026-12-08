@@ -33,6 +33,7 @@ import {
   manageBundle,
   memberActor,
   screenEnv,
+  wizardSeed,
 } from '../testing/screen-fixtures';
 import CompetitionDetailPage from './CompetitionDetailPage';
 import CompetitionManagePage from './CompetitionManagePage';
@@ -122,11 +123,13 @@ async function press(node: HTMLElement): Promise<void> {
   await flush();
 }
 
-/** 第 1 步→第 2 步→第 3 步（每一步都過檢查）。 */
+const TAB_NAMES = { 1: '基本資料', 2: '組別', 3: '確認變更' } as const;
+const tab = (n: 1 | 2 | 3) => screen.getByRole('tab', { name: TAB_NAMES[n] }) as HTMLButtonElement;
+/** 編輯改成三個分頁（主辦設置頁重設計第 3 批）：切分頁不先檢查，「儲存變更」才整份檢查。 */
 async function toStep(n: 2 | 3): Promise<void> {
-  await press(rowButton('下一步'));
-  if (n === 3) await press(rowButton('下一步'));
+  await press(tab(n));
 }
+const onStep = (n: 1 | 2 | 3) => tab(n).getAttribute('aria-selected') === 'true';
 
 function spyUpdate() {
   const calls: CpHostUpdateInput[] = [];
@@ -158,8 +161,9 @@ describe('編輯賽事：預填', () => {
     expect(byId('cpf-contact').value).toBe('LINE：@demo-cup');
     expect(byId('cp-reg-open').value).toBe(toDatetimeLocalValue(REG_OPEN));
     expect(byId('cp-reg-close').value).toBe(toDatetimeLocalValue(REG_CLOSE));
-    expect(byId('cp-first').value).toBe(toDatetimeLocalValue(FIRST_MATCH));
-    expect(byId('cp-last').value).toBe(toDatetimeLocalValue(LAST_MATCH));
+    // 首場／最後一場拆成日期欄＋時刻下拉（主辦設置頁重設計第 3 批）：兩格合起來就是原本的 datetime-local 值
+    expect(`${byId('cp-first').value}T${byId<HTMLSelectElement>('cp-first-time').value}`).toBe(toDatetimeLocalValue(FIRST_MATCH));
+    expect(`${byId('cp-last').value}T${byId<HTMLSelectElement>('cp-last-time').value}`).toBe(toDatetimeLocalValue(LAST_MATCH));
     expect(byId('cpf-v0-name').value).toBe('示範球場');
     expect(byId('cpf-v0-address').value).toBe('示範路 1 號');
     expect(screen.getByText('已設定地圖座標')).toBeTruthy();
@@ -180,8 +184,8 @@ describe('編輯賽事：預填', () => {
     expect(byId('cpf-d0-name').value).toBe('成人組');
     expect(byId('cpf-d1-name').value).toBe('新秀組');
     expect(byId('cpf-d1-maxTeams').textContent).toContain('6');
-    await press(rowButton('下一步'));
-    expect(screen.getByText('確認變更')).toBeTruthy();
+    await press(tab(3));
+    expect(onStep(3)).toBe(true);
     expect(rowButton('儲存變更')).toBeTruthy();
     expect(screen.queryByText('草稿')).toBeNull();
     expect(screen.queryByText('建立後是草稿，發布後才會公開招募')).toBeNull();
@@ -222,6 +226,37 @@ describe('編輯賽事：只送有變的欄位', () => {
     }]);
   });
 
+  it('首場改日期與時刻（日期欄＋15 分一格的時刻下拉）：送出的毫秒值與原本 datetime-local 相同', async () => {
+    const { calls, update } = spyUpdate();
+    draw(editEnv({ update }));
+    const time = byId<HTMLSelectElement>('cp-first-time');
+    expect(time.options[0]?.value).toBe('05:00');
+    expect(time.options[time.options.length - 1]?.value).toBe('23:45');
+    expect([...time.options].every((o) => Number(o.value.slice(3)) % 15 === 0)).toBe(true);
+    type('cp-first', '2027-01-10');
+    // 原生 change（載了 preact/compat 時 fireEvent.change 會改發 input）
+    time.value = '09:15';
+    act(() => { time.dispatchEvent(new Event('change', { bubbles: true })); });
+    await saveWith(update);
+    expect(calls).toEqual([{
+      cid: CID,
+      schedule: { regOpenAt: REG_OPEN, regCloseAt: REG_CLOSE, firstMatchAt: taipeiMs(2027, 1, 10, 9, 15), lastMatchAt: LAST_MATCH },
+    }]);
+  });
+
+  it('首場清掉日期：時刻留著，但值算沒填（儲存擋在首場必填）', async () => {
+    const { update } = spyUpdate();
+    draw(editEnv({ update }));
+    type('cp-first', '');
+    expect(byId<HTMLSelectElement>('cp-first-time').value).toBe('08:00');
+    await toStep(3);
+    await press(rowButton('儲存變更'));
+    expect(update).not.toHaveBeenCalled();
+    expect(onStep(1)).toBe(true);
+    await waitFor(() => expect(document.activeElement?.id).toBe('cp-first'));
+    expect(document.getElementById('cp-first-error')?.textContent).toBe('請填首場時間');
+  });
+
   it('清空聯絡文字送 null', async () => {
     const { calls, update } = spyUpdate();
     draw(editEnv({ update }));
@@ -235,7 +270,7 @@ describe('編輯賽事：只送有變的欄位', () => {
     draw(editEnv({ update }));
     await toStep(2);
     type('cpf-d1-name', '新秀 A 組');
-    await press(rowButton('下一步'));
+    await press(tab(3));
     await press(rowButton('儲存變更'));
     await waitFor(() => expect(update).toHaveBeenCalled());
     expect(calls[0]?.divisions?.map((d) => [d.dvId, d.name, d.maxTeams, d.feePerTeam])).toEqual([
@@ -255,7 +290,7 @@ describe('編輯賽事：只送有變的欄位', () => {
     // 移除第 2 組（新秀組，沒有報隊）
     const trash = [...document.querySelectorAll<HTMLButtonElement>('button[aria-label="移除組別"]')];
     await press(trash[1]!);
-    await press(rowButton('下一步'));
+    await press(tab(3));
     await press(rowButton('儲存變更'));
     await waitFor(() => expect(update).toHaveBeenCalled());
     expect(calls[0]?.divisions?.map((d) => [d.dvId ?? null, d.name])).toEqual([['dv_adult', '成人組'], [null, '女子組']]);
@@ -275,7 +310,7 @@ describe('編輯賽事：只送有變的欄位', () => {
     expect(shown).not.toHaveBeenCalled();
   });
 
-  it('送出中：主鈕轉圈、上一步與取消編輯停用；連按只送一次', async () => {
+  it('送出中：主鈕轉圈、分頁與取消編輯停用；連按只送一次', async () => {
     const update = vi.fn(() => new Promise<{ cid: string }>(() => {}));
     draw(editEnv({ update }));
     type('cpf-name', '示範盃改名');
@@ -284,7 +319,7 @@ describe('編輯賽事：只送有變的欄位', () => {
     fireEvent.click(rowButton('儲存變更'));
     await flush();
     expect(update).toHaveBeenCalledTimes(1);
-    expect(rowButton('上一步').disabled).toBe(true);
+    expect(tab(1).disabled).toBe(true);
     expect(button('取消編輯').disabled).toBe(true);
   });
 });
@@ -292,7 +327,7 @@ describe('編輯賽事：只送有變的欄位', () => {
 describe('編輯賽事：依狀態鎖欄位', () => {
   it('首場已過、非管理員：四個時間停用並說原因；其他欄位可改', () => {
     draw(editEnv({ now: LIVE_NOW }));
-    for (const id of ['cp-reg-open', 'cp-reg-close', 'cp-first', 'cp-last']) expect(byId(id).disabled, id).toBe(true);
+    for (const id of ['cp-reg-open', 'cp-reg-close', 'cp-first', 'cp-last', 'cp-first-time', 'cp-last-time']) expect(byId(id).disabled, id).toBe(true);
     expect(document.querySelector('[data-edit-lock="times"]')?.textContent).toBe('首場已開始，時間不能再改');
     expect(byId('cpf-name').disabled).toBe(false);
   });
@@ -324,7 +359,7 @@ describe('編輯賽事：依狀態鎖欄位', () => {
     expect(controls.length).toBeGreaterThan(5);
     expect(controls.every((node) => node.disabled)).toBe(true);
     type('cpf-d1-name', '新秀 B 組');
-    await press(rowButton('下一步'));
+    await press(tab(3));
     await press(rowButton('儲存變更'));
     await waitFor(() => expect(update).toHaveBeenCalled());
     expect(calls[0]?.divisions?.map((d) => [d.dvId, d.name])).toEqual([['dv_adult', '成人組'], ['dv_rookie', '新秀 B 組']]);
@@ -390,7 +425,7 @@ describe('編輯賽事：後端錯誤對回欄位', () => {
     ['SCHEDULE_PAST', { field: 'firstMatchAt' }, 'cp-first', '首場須晚於現在'],
   ])('%s → 回第 1 步，錯誤畫在 %s 並聚焦', async (reason, params, id, text) => {
     await failWith(reason, params);
-    expect(screen.getByText('步驟 1／3')).toBeTruthy();
+    expect(onStep(1)).toBe(true);
     await waitFor(() => expect(document.activeElement?.id).toBe(id));
     expect(document.getElementById(`${id}-error`)?.textContent).toBe(text);
   });
@@ -399,7 +434,7 @@ describe('編輯賽事：後端錯誤對回欄位', () => {
     ['DIVISION_RULES_LOCKED', { field: 'divisions.1' }, 'cpf-d1-name', '已有隊伍報名，人制與報名費不能改'],
   ])('%s → 回第 2 步，錯誤畫在 %s 並聚焦', async (reason, params, id, text) => {
     await failWith(reason, params);
-    expect(screen.getByText('步驟 2／3')).toBeTruthy();
+    expect(onStep(2)).toBe(true);
     await waitFor(() => expect(document.activeElement?.id).toBe(id));
     expect(document.getElementById(`${id}-error`)?.textContent).toBe(text);
   });
@@ -409,7 +444,7 @@ describe('編輯賽事：後端錯誤對回欄位', () => {
     ['DIVISION_HAS_ENTRIES', '已有報隊的組別請用「刪除組別」處理'],
   ])('%s（整份組別清單）→ 留在第 3 步整頁一句，不落到第 1 組名稱', async (reason, text) => {
     await failWith(reason, { field: 'divisions' });
-    expect(screen.getByText('步驟 3／3')).toBeTruthy();
+    expect(onStep(3)).toBe(true);
     expect(screen.getByRole('alert').textContent).toBe(text);
     expect(document.querySelector('[data-field-error]')).toBeNull();
   });
@@ -422,7 +457,7 @@ describe('編輯賽事：後端錯誤對回欄位', () => {
 
   it('沒有對應欄位（賽事剛被取消）：留在第 3 步整頁一句，鈕可再按', async () => {
     await failWith('COMPETITION_CLOSED', {});
-    expect(screen.getByText('步驟 3／3')).toBeTruthy();
+    expect(onStep(3)).toBe(true);
     expect(screen.getByRole('alert').textContent).toBe('賽事目前的狀態不能修改，請重新整理');
     expect(rowButton('儲存變更').disabled).toBe(false);
   });
@@ -431,7 +466,7 @@ describe('編輯賽事：後端錯誤對回欄位', () => {
 describe('編輯賽事：取消比對預填值', () => {
   it('沒改：不問，直接回賽事頁', async () => {
     draw(editEnv());
-    await press(rowButton('取消'));
+    await press(rowButton('取消編輯'));
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(location.pathname).toBe(DETAIL);
   });
@@ -440,11 +475,11 @@ describe('編輯賽事：取消比對預填值', () => {
     draw(editEnv());
     type('cpf-contact', 'x');
     type('cpf-contact', 'LINE：@demo-cup');
-    await press(rowButton('取消'));
+    await press(rowButton('取消編輯'));
     expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 
-  it('改過：第 2 步「取消編輯」問放棄編輯；按放棄才回去，沒送任何東西', async () => {
+  it('改過：組別分頁「取消編輯」問放棄編輯；按放棄才回去，沒送任何東西', async () => {
     const { update } = spyUpdate();
     draw(editEnv({ update }));
     await toStep(2);
@@ -565,10 +600,49 @@ describe('建立模式不受影響', () => {
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('建立賽事');
     expect([...document.querySelectorAll<HTMLInputElement>('input[value="personal"]')].every((node) => !node.disabled)).toBe(true);
     expect(byId('cpf-host-display')).toBeNull();
-    await toStep(3);
+    // 建立模式仍是三步驟（沒有分頁）：下一步兩次到第 3 步
+    expect(screen.queryByRole('tab')).toBeNull();
+    await press(rowButton('下一步'));
+    await press(rowButton('下一步'));
     await press(rowButton('建立賽事'));
     await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
     expect(update).not.toHaveBeenCalled();
+  });
+
+  it('第 1 步選填收合列：沒填的收起；收起後按下一步、聯絡文字有錯，自動展開「封面與聯絡」並聚焦聯絡欄', async () => {
+    history.replaceState(null, '', '/competitions/new');
+    const create = vi.fn(async () => ({ cid: 'cup', dvIds: [] }));
+    draw({ ...screenEnv('wizard-3'), actions: { ...idleActions(), create }, wizardSeed: { ...wizardSeed(), contactNote: '好'.repeat(61) } });
+    // 預覽從第 3 步開始：退回第 1 步
+    await press(rowButton('上一步'));
+    await press(rowButton('上一步'));
+    // 種子有聯絡文字：「封面與聯絡」進頁就展開；協辦與贊助、協辦人沒填，收著
+    const fold = (name: string) => screen.getByRole('button', { name });
+    expect(fold('封面與聯絡').getAttribute('aria-expanded')).toBe('true');
+    expect(fold('協辦與贊助').getAttribute('aria-expanded')).toBe('false');
+    expect(fold('協辦人').getAttribute('aria-expanded')).toBe('false');
+    await press(fold('封面與聯絡'));
+    expect(fold('封面與聯絡').getAttribute('aria-expanded')).toBe('false');
+    expect(byId('cpf-contact').closest('[hidden]')).not.toBeNull();
+    await press(rowButton('下一步'));
+    expect(fold('封面與聯絡').getAttribute('aria-expanded')).toBe('true');
+    expect(byId('cpf-contact').closest('[hidden]')).toBeNull();
+    await waitFor(() => expect(document.activeElement?.id).toBe('cpf-contact'));
+    expect(document.getElementById('cpf-contact-error')?.textContent).toBe('聯絡文字最多 60 字');
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it('第 2 步每組的年齡、真名、背號開關收在「進階」：都關著就收起，點開才看得到；有開著的組進頁就展開', async () => {
+    history.replaceState(null, '', '/competitions/new');
+    const seed = wizardSeed();
+    draw({ ...screenEnv('wizard-2'), wizardSeed: { ...seed, divisions: seed.divisions.map((d, i) => ({ ...d, limitAge: false, requireRealName: i === 1, allowDupJersey: false })) } });
+    const adv = () => screen.getAllByRole('button', { name: '進階' });
+    expect(adv().map((node) => node.getAttribute('aria-expanded'))).toEqual(['false', 'true']);
+    expect(byId('cpf-d0-adv').hidden).toBe(true);
+    expect(byId('cpf-d1-adv').hidden).toBe(false);
+    await press(adv()[0]!);
+    expect(byId('cpf-d0-adv').hidden).toBe(false);
+    expect(byId('cpf-d0-adv').querySelectorAll('.ui-switch').length).toBe(3);
   });
 });
 

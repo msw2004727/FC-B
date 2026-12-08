@@ -1,6 +1,6 @@
 // 賽事 A 組 commit 2：顯示條件對齊後端（按了一定失敗的鈕收起來）。
 // 每一段都是「對齊前看得到、後端一定拒絕 → 對齊後看不到」，並留一個仍該看得到的對照。
-import { cleanup, render, screen, waitFor } from '@testing-library/preact';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import type { ComponentType } from 'preact';
 import { LocationProvider } from 'preact-iso';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -59,7 +59,23 @@ function draw(env: CpInjectedEnv, Page: ComponentType) {
 }
 
 function hasButton(name: string): boolean {
-  return screen.queryAllByRole('button', { name }).length > 0;
+  if (screen.queryAllByRole('button', { name }).length > 0) return true;
+  // cp-host 第 3 批：賽程管理的場次動作收進每場 ⋮、順延／對調收進「調整賽程」選單；「有沒有」要連選單一起看
+  return menuItemNames().includes(name);
+}
+
+/** 打開頁上每個選單觸發鈕（每場 ⋮、調整賽程）讀出項目後收起。 */
+function menuItemNames(): string[] {
+  const names: string[] = [];
+  for (const trigger of document.querySelectorAll<HTMLElement>('li.cp3-m [aria-haspopup="menu"], #cp-flex-adjust')) {
+    fireEvent.click(trigger);
+    const menuId = trigger.getAttribute('aria-controls');
+    const menu = menuId ? document.getElementById(menuId) : null;
+    if (!menu) throw new Error('選單沒打開');
+    names.push(...[...menu.querySelectorAll('[role="menuitem"]')].map((node) => node.textContent ?? ''));
+    fireEvent.click(trigger);
+  }
+  return names;
 }
 
 function match(partial: Partial<MatchDoc> & Pick<MatchDoc, 'id' | 'status'>): MatchDoc {

@@ -117,7 +117,14 @@ function wizard(opts: {
     wizardSeed: { ...wizardSeed(), cover: opts.cover ?? null },
     coverUpload: opts.upload,
   }, NewCompetitionPage);
+  openCoverFold();
   return { create };
+}
+
+/** 封面欄收在第 1 步選填的「封面與聯絡」收合列（主辦設置頁重設計第 3 批）：沒展開就先展開；已有封面時進頁就展開。 */
+function openCoverFold(): void {
+  const fold = screen.queryByRole('button', { name: '封面與聯絡' });
+  if (fold?.getAttribute('aria-expanded') === 'false') fireEvent.click(fold);
 }
 
 describe('封面欄：選圖、裁切、上傳', () => {
@@ -263,6 +270,7 @@ describe('建賽取消與封面', () => {
         <AppConfirmHost />
       </LocationProvider>,
     );
+    openCoverFold();
   }
 
   const cancelBtn = () => [...document.querySelectorAll<HTMLButtonElement>('.cph-split button')].find((node) => node.textContent === '取消')!;

@@ -217,8 +217,6 @@
 .cps-root .ui-button.ui-button--danger[aria-disabled="true"]::before,
 .s4-root .ui-button.ui-button--danger[aria-disabled="true"]::before,
 .d2-panel .ui-button.ui-button--danger[aria-disabled="true"]::before { background: none; box-shadow: inset 0 0 0 1.5px var(--d2-off-line); }
-/* 籤位模型 S1（顧問 §3.1129）：主辦賽程列的「取消這場」是文字鈕，停用時只變灰字、不加框（只限這一列，退隊等其他鈕不變） */
-.cp3-m__act .ui-button.ui-button--danger.ui-button--sm[aria-disabled="true"]::before { box-shadow: none; }
 /* 線上支付預留鈕：安靜的停用小鈕 */
 .cps-root .cps-fee .ui-button[aria-disabled="true"] { min-inline-size: 0; color: var(--d2-text-3); }
 .cps-root .cps-fee .ui-button[aria-disabled="true"]::before { background: none; box-shadow: inset 0 0 0 1px var(--d2-line); }
@@ -976,15 +974,9 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 .cph-decide .ui-button { flex: 0 0 auto; min-inline-size: 88px; }
 .cph-decide .ui-button--primary { min-inline-size: 168px; }
 
-/* 賽程管理（卡 4-B）：頁首那一片下半的工具列（整天順延、兩場對調，小顆次要鈕靠左） */
-.cph-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; min-height: 48px; padding: 0 10px; }
-.cph-tools .ui-button { min-inline-size: 0; }
 /* 矮板三格：單行高、可換行、超出的裁掉——格子不縮、標籤不省略，放不下時最後一格整格看不到 */
 .cph-sb .d2-cells { flex-wrap: wrap; height: 24px; overflow: hidden; }
 .cph-sb .d2-cell { flex: 1 0 auto; }
-/* 標籤旁的「重置」：中性文字鈕＋前置圖示；點擊區 44 用負邊界不撐高那一行 */
-.cp3-tags .cph-reset { --comp-button-foreground-default: var(--d2-text-2); min-inline-size: 0; margin: -10px -8px -10px 0; padding-inline: 8px; gap: 4px; }
-.cp3-tags .cph-reset .ui-button__icon { color: var(--d2-text-3); }
 /* 每天之間的距離由清單容器負責（取代原本的 12px 空白 div） */
 /* 整天順延、兩場對調展開的卡：欄位間距 12；「這次會動到什麼」左邊一條直線；撞期警示到按鈕列 16；底部取消窄、確認寬，撞期時「仍要…」排同一列最後（可換列） */
 .cph-flex { padding: 14px 16px 16px; }
@@ -1004,10 +996,7 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 /* 排賽程 1a：頂端「目前賽程」卡（長組別名只省略名稱）、預覽彈窗的「模擬」提示、名單未鎖定說明 */
 .cph-sim { margin: 0 0 14px; padding: 8px 12px; border-radius: 10px; background: var(--d2-seg-on); box-shadow: inset 0 0 0 1px var(--d2-accent-line); font-size: 13px; line-height: 20px; font-weight: 600; color: var(--d2-accent-ink); }
 .cph-sim .cps-line { display: block; white-space: nowrap; }
-/* 籤位模型 S2：報隊管理鎖定鈕下的說明與原因（置中；擋鎖定的原因用危險色） */
-.cph-lockhints { margin-top: 6px; text-align: center; line-break: strict; }
 .cph-nw { display: inline-block; white-space: nowrap; }
-.cph-lockblock { color: var(--d2-danger); }
 /* 排賽程 1L：產生時鎖定／解鎖時清空的說明彈窗（字串內的換行照畫、清單加點） */
 .cph-why { gap: 10px; }
 .cph-why p { margin: 0; font-size: 14px; line-height: 22px; color: var(--d2-text-2); line-break: strict; }
@@ -1211,12 +1200,9 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 .cp3-jact .ui-button.ui-button--secondary { flex: 0 0 104px; }
 
 /* 主辦排賽程、賽程管理、比分面板。class 對照預覽 harness。 */
-.cp3-tags { display: flex; align-items: center; gap: 2px; flex: 0 0 auto; }
 /* 顧問 §3.294 P2-1：窄螢幕三、四顆按鈕放不下時換行，不得被卡片裁掉（取代原本單行 nowrap 不換行） */
-/* 賽程管理每一場的動作列（卡 4-B）：一列排完、靠左；「取消這場」紅字推到最右，放不下整顆掉到下一列靠右 */
 .cp3-m__act { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; margin-top: 2px; }
 .cp3-m__act .ui-button { min-inline-size: 0; padding-inline: 12px; }
-.cp3-m__act .ui-button--danger { margin-left: auto; margin-right: -12px; } /* 紅字右緣對齊標籤與「重置」，點擊區不變 */
 @media (max-width: 340px) {
   .cp3-m__act { gap: 0 6px; }
   .cp3-m__act .ui-button { padding-inline: 8px; }
@@ -1760,3 +1746,8 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 .cph-trow>.ui-input,.cph-trow>.cph-grow{flex:1;min-width:0;max-width:200px}
 .cps-root .cph-tm select{width:58px;padding:0;text-align-last:center;appearance:none}
 .cph-trow>.cps-iconbtn{width:44px;height:44px;margin-left:auto}
+/* cp-host 第 3 批：報隊管理鎖定 checklist 列、動作推右；賽程管理每場右上 ⋮（44 點擊區用負邊界不撐高時間列） */
+.cph-chk{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;border-top:1px solid var(--d2-line)}
+.cph-last{margin-left:auto}
+.cph-mmore{position:relative;margin:-10px -10px -10px 0}
+.cph-mmore .cps-iconbtn::before{content:none}
