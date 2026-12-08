@@ -64,7 +64,7 @@ function draw(value: CpInjectedEnv) {
 }
 
 function findButton(name: string, scope: ParentNode = document): HTMLButtonElement | undefined {
-  return [...scope.querySelectorAll('button')].find((node) => (node.textContent ?? '').trim() === name) as HTMLButtonElement | undefined;
+  return [...scope.querySelectorAll('button')].find((node) => (node.getAttribute('aria-label') ?? node.textContent ?? '').trim() === name) as HTMLButtonElement | undefined;
 }
 
 function dialog(): HTMLElement {

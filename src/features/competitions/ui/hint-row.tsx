@@ -1,0 +1,33 @@
+// 主辦專用卡入口列＋說明小字（站長 12-08 看預覽選寫法 A「關鍵字」並同意施工）。
+// Button 的 children 只收字串，這裡用 Action 組同一套 ui-button 外觀，標題下多一行 .cph-hint 小字。
+// 說明是「・」分隔的關鍵字；每個詞包 .ui-nobr，真的放不下（放大字級）時只在「・」處換行，不拆詞。
+// 可及名稱維持只有標題（aria-label），小字用 aria-describedby 當說明，讀屏照樣會念。
+import type { JSX } from 'preact';
+import { useId } from 'preact/hooks';
+import { Action } from '@/ui/action';
+import { Text } from '@/ui/Text';
+import { NextIcon } from './shell';
+
+export function HintRow({ label, hint, icon, onClick }: {
+  label: string;
+  hint: string;
+  icon: JSX.Element;
+  onClick: () => void;
+}): JSX.Element {
+  const hintId = useId();
+  const words = hint.split('・');
+  return (
+    <Action class="ui-button ui-button--ghost ui-button--md" aria-label={label} aria-describedby={hintId} onClick={onClick}>
+      <span class="ui-button__icon" aria-hidden="true">{icon}</span>
+      <span class="ui-button__label">
+        <Text>{label}</Text>
+        <span class="cph-hint" id={hintId}>
+          <span class="cps-line">
+            {words.map((word, i) => <span class="ui-nobr" key={i}>{word}{i < words.length - 1 ? '・' : ''}</span>)}
+          </span>
+        </span>
+      </span>
+      <span class="ui-button__icon" aria-hidden="true"><NextIcon /></span>
+    </Action>
+  );
+}

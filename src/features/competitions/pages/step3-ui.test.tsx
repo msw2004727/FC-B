@@ -293,7 +293,12 @@ describe('詳情四狀態', () => {
     expect(card?.querySelector('.d2-manage__k span')?.textContent).toBe('主辦專用');
     expect(card?.querySelector('.d2-manage__k .ui-button')).toBeNull();
     expect(view.container.querySelector('section.d2-hero .d2-cells__act .ui-button')?.textContent).toBe('發布');
-    expect([...(card?.querySelectorAll(':scope > .ui-button') ?? [])].map((node) => node.textContent)).toEqual(['編輯賽事', '報隊管理', '排賽程', '賽程管理', '指派工作人員']);
+    // 入口列的可及名稱只有標題；標題下的關鍵字小字用 aria-describedby 當說明（站長 12-08 選寫法 A）
+    const rowButtons = [...(card?.querySelectorAll(':scope > .ui-button') ?? [])];
+    expect(rowButtons.map((node) => node.getAttribute('aria-label'))).toEqual(['編輯賽事', '報隊管理', '排賽程', '賽程管理', '指派工作人員']);
+    expect(rowButtons.map((node) => document.getElementById(node.getAttribute('aria-describedby') ?? '')?.textContent)).toEqual([
+      '名稱・日期・場地・組別・報名費', '審核報隊・繳費・抽籤・鎖定名單', '產生賽程・比賽日時段・籤位對調', '比分・棄權・改期・順延・結束賽事', '記分員・裁判・協辦人',
+    ]);
     expect(screen.queryByRole('button', { name: '報隊' })).toBeNull();
   });
 

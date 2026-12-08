@@ -63,6 +63,7 @@ import { HostLine, hostLineShown, PublicBoard } from '../ui/public-board';
 import { StatusTag, type StatusKind } from '../ui/status-tag';
 import { InfoList } from '../ui/info-list';
 import { CpCard, CpFrame, CpI18nPending, CpRow, AlertIcon, NextIcon } from '../ui/shell';
+import { HintRow } from '../ui/hint-row';
 import { MoreMenu, type MoreMenuItem } from '../ui/more-menu';
 import { TeamCrest } from '../ui/TeamCrest';
 import { HostProgress, hostProgressNeedsStaff, hostProgressOf, hostProgressShown, HostProgressTip, type HostProgressKey } from '../ui/host-progress';
@@ -1033,6 +1034,10 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
   const entryRow = (label: string, path: string, icon?: JSX.Element): JSX.Element => (
     <Button variant="ghost" leading={icon} trailing={<NextIcon />} onClick={() => route(`/competitions/${cid}/${path}`)}>{label}</Button>
   );
+  // 主辦專用卡的入口列：標題下一行關鍵字說明（站長 12-08 選寫法 A），讓找功能的人知道在哪一顆。
+  const hintRow = (label: string, path: string, icon: JSX.Element, hint: string): JSX.Element => (
+    <HintRow label={label} hint={hint} icon={icon} onClick={() => route(`/competitions/${cid}/${path}`)} />
+  );
   const hostCards = frozen ? null : (
     <>
       {showMyMatches ? (
@@ -1066,13 +1071,13 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
               延期或取消範圍最廣但屬危險操作，照慣例留最後（站長選定）。取代原本編輯賽事排在指派記分員之後。 */}
           {/* 編輯賽事：建賽精靈同一份表單（/competitions/new?edit=…，不另加路由） */}
           {canEditCompetition(competition, { canHost: hostOps, isAdmin: hostInput.isAdmin }) ? (
-            <Button variant="ghost" leading={<EditIcon />} trailing={<NextIcon />} onClick={() => route(`/competitions/new?edit=${cid}`)}>{ct('editTitle')}</Button>
+            <HintRow label={ct('editTitle')} hint={ct('hostHintEdit')} icon={<EditIcon />} onClick={() => route(`/competitions/new?edit=${cid}`)} />
           ) : null}
-          {manage ? entryRow(ct('manageLink'), 'manage', <EntriesIcon />) : null}
-          {hostOps ? entryRow(ct('hostSchedTitle'), 'schedule', <ScheduleAddIcon />) : null}
-          {hostOps ? entryRow(ct('hostListTitle'), 'matches', <MatchListIcon />) : null}
+          {manage ? hintRow(ct('manageLink'), 'manage', <EntriesIcon />, ct('hostHintManage')) : null}
+          {hostOps ? hintRow(ct('hostSchedTitle'), 'schedule', <ScheduleAddIcon />, ct('hostHintSched')) : null}
+          {hostOps ? hintRow(ct('hostListTitle'), 'matches', <MatchListIcon />, ct('hostHintMatches')) : null}
           {/* 指派記分員／裁判（站長賽事回饋第 9 項）：與報隊管理頁入口同一條 hostOps；StaffPage 進頁仍由 resolveHostAccess 擋 */}
-          {hostOps ? entryRow(ct('assignScorer'), 'staff', <StaffIcon />) : null}
+          {hostOps ? hintRow(ct('assignScorer'), 'staff', <StaffIcon />, ct('hostHintStaff')) : null}
           {/* CP-PO-05：延期、取消、延期後恢復（cpHost setStatus）。顯示條件對齊後端（status-access.ts）。 */}
           {(competition.status === 'published' || competition.status === 'postponed')
             && canSetCompetitionStatus(competition, { canHost: hostOps, isAdmin: hostInput.isAdmin }) ? (
