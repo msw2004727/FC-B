@@ -108,7 +108,8 @@
 .mz-hex-ring { fill: none; stroke: var(--mz-grid); stroke-width: 1; }
 .mz-hex-ring.is-outer { stroke-width: 1.25; }
 .mz-hex-spoke { stroke: var(--mz-grid); stroke-width: 1; }
-.mz-hex-area { fill: color-mix(in srgb, var(--mz-accent) 20%, transparent); stroke: var(--mz-accent); stroke-width: 1.75; stroke-linejoin: round; }
+/* SVG fill 不用 color-mix：舊 iOS LINE WebView 不支援時 fill 會退回黑色（Opus 審 O2）。 */
+.mz-hex-area { fill: var(--mz-accent); fill-opacity: .2; stroke: var(--mz-accent); stroke-width: 1.75; stroke-linejoin: round; }
 .mz-hex-dot { fill: var(--mz-bg); stroke: var(--mz-accent); stroke-width: 1.75; }
 .mz-hex-empty { position: absolute; left: 50%; top: 49.5%; transform: translate(-50%, -50%); padding: 3px 10px; border: 1px solid var(--mz-grid); border-radius: 999px; background: var(--mz-bg); color: var(--mz-ink-3); font-size: 12px; font-weight: 600; line-height: 1.4; white-space: nowrap; }
 /* 軸名：HTML 疊在圖上（才能放「?」按鈕）；位置由元件以百分比給頂點旁的錨點。 */

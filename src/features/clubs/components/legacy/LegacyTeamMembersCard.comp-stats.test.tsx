@@ -199,6 +199,19 @@ describe('放大卡賽事數據', () => {
     expect(loadClubCompMembers).toHaveBeenLastCalledWith('team-doc-2');
   });
 
+  it('未登入不讀；同一俱樂部重新 render（新物件）不重讀', async () => {
+    const guest: ClubViewer = { uid: '', teamIds: new Set(), hasPermission: () => false };
+    const { container, rerender } = render(<LegacyTeamMembersCard team={baseTeam} roster={roster} viewer={guest} onTeamChanged={vi.fn()} onOpenProfile={vi.fn()} />);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(loadClubCompMembers).not.toHaveBeenCalled();
+    expect(container.querySelector('.td-member-match-count')).toBeNull();
+    rerender(<LegacyTeamMembersCard team={baseTeam} roster={roster} viewer={viewer} onTeamChanged={vi.fn()} onOpenProfile={vi.fn()} />);
+    await waitFor(() => expect(card(container, 'u2').textContent).toContain('登錄 6 場'));
+    rerender(<LegacyTeamMembersCard team={{ ...baseTeam, name: '改名 FC' }} roster={[...roster]} viewer={{ ...viewer }} onTeamChanged={vi.fn()} onOpenProfile={vi.fn()} />);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(loadClubCompMembers).toHaveBeenCalledTimes(1);
+  });
+
   it('讀取失敗：不顯示登錄與賽事區', async () => {
     vi.mocked(loadClubCompMembers).mockRejectedValue(new Error('denied'));
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});

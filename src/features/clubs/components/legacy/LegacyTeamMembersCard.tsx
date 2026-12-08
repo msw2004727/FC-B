@@ -879,7 +879,7 @@ export function LegacyTeamMembersCard({
       ...(reg > 0 ? [{ text: t('clubs.compStats.regCount', { count: reg }), className: 'td-member-num td-member-match-count' }] : []),
       ...meta.primaryItems,
     ];
-    return { uid, jersey, rowGroups, meta, lineItems, compStats };
+    return { uid, jersey, rowGroups, meta, lineItems };
   };
 
   const zoomView = ((): TeamMemberZoomView | null => {
