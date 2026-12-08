@@ -99,16 +99,42 @@ function whole(value: string): number | null {
   return Number.isSafeInteger(n) ? n : null;
 }
 
+const DEFAULT_START = '09:00';
+const DEFAULT_END = '18:00';
+
+/** 台北鐘點 HH:MM；不是有限數字或剛好 00:00（視為沒填鐘點）回 null。 */
+function clockOf(ms: number): string | null {
+  if (!Number.isFinite(ms)) return null;
+  const part = taipeiParts(ms);
+  if (part.hour === 0 && part.minute === 0) return null;
+  return `${pad(part.hour)}:${pad(part.minute)}`;
+}
+
+/** 結束預設 18:00；開始不早於 18:00（晚場）時改 23:59，避免一帶入就開始晚於結束。 */
+function endFor(start: string): string {
+  return start < DEFAULT_END ? DEFAULT_END : '23:59';
+}
+
+/** 每個比賽日的預設開始／結束：開始取建立賽事時填的首場台北鐘點，沒有就 09:00。「新增比賽日」也用這組。 */
+export function dayClock(firstMatchAt: number): { start: string; end: string } {
+  const start = clockOf(firstMatchAt) ?? DEFAULT_START;
+  return { start, end: endFor(start) };
+}
+
 /**
- * 比賽日預設。同一天只留一筆。
- * ASSUMPTION: 開始 09:00、結束 18:00，對齊預覽 harness，不讀賽事文件上的開賽鐘點。
+ * 比賽日預設。同一天只留一筆。日期取首場、最後一場的台北日期。
+ * 開始取首場台北鐘點（取代原本固定 09:00，站長 12-08）；最後一天若最後一場鐘點更早，開始改用最後一場鐘點，免得排除最後一場。
+ * 結束仍是 18:00（「最後一場」是開賽或結束時刻無法從資料判斷，不拿來推結束）。
  */
 export function initialDays(firstMatchAt: number, lastMatchAt: number): DayDraft[] {
   const first = dayKey(firstMatchAt);
   const last = dayKey(lastMatchAt);
-  const row: DayDraft = { id: 'day-1', date: first, start: '09:00', end: '18:00' };
+  const clock = dayClock(firstMatchAt);
+  const row: DayDraft = { id: 'day-1', date: first, ...clock };
   if (first === last) return [row];
-  return [row, { id: 'day-2', date: last, start: '09:00', end: '18:00' }];
+  const lastClock = clockOf(lastMatchAt);
+  const lastStart = lastClock && lastClock < clock.start ? lastClock : clock.start;
+  return [row, { id: 'day-2', date: last, start: lastStart, end: endFor(lastStart) }];
 }
 
 export function allVenueIdx(count: number): number[] {

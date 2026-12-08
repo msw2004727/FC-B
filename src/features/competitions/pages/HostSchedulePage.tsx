@@ -20,6 +20,7 @@ import { liveCpActions } from '../actions';
 import type { CpGenerateScheduleInput, CpPreviewRow } from '../data/cp-callables';
 import {
   allVenueIdx,
+  dayClock,
   initialDays,
   parseScheduleForm,
   previewFromResult,
@@ -964,7 +965,7 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
             onClick={() => {
               daySerial.current += 1;
               const id = `day-${daySerial.current}`;
-              setDays((prev) => [...prev, { id, date: '', start: '09:00', end: '18:00' }]);
+              setDays((prev) => [...prev, { id, date: '', ...dayClock(competition.firstMatchAt) }]);
               clearHeld();
             }}
           >

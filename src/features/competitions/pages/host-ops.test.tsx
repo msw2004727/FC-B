@@ -120,9 +120,10 @@ function rowOf(name: string): HTMLElement {
   return row;
 }
 
+// 開始帶建立賽事的首場鐘點（假資料 FIRST_MATCH＝08:00），取代原本固定 09:00（站長 12-08）。
 const PREVIEW_DAYS = [
-  { date: '2027-01-09', start: '09:00', end: '18:00' },
-  { date: '2027-01-10', start: '09:00', end: '18:00' },
+  { date: '2027-01-09', start: '08:00', end: '18:00' },
+  { date: '2027-01-10', start: '08:00', end: '18:00' },
 ];
 
 function previewResult(dryRun: boolean, unplacedCount = 0): CpGenerateScheduleResult {
@@ -463,7 +464,7 @@ describe('排賽程', () => {
       legs: 2,
       matchMinutes: 40,
       bufferMinutes: 15,
-      days: [...PREVIEW_DAYS, { date: '2027-01-11', start: '09:00', end: '18:00' }],
+      days: [...PREVIEW_DAYS, { date: '2027-01-11', start: '08:00', end: '18:00' }],
       venueIdx: [0],
       dryRun: true,
     }));

@@ -273,6 +273,40 @@ describe('排賽程：時段帶入', () => {
   });
 });
 
+describe('排賽程：比賽日鐘點帶入', () => {
+  const dayCells = () => [...document.querySelectorAll('.cph-day3')].map((row) => [...row.querySelectorAll<HTMLInputElement>('input')].map((x) => x.value));
+
+  it('開始帶建立賽事的首場鐘點（08:00），新增比賽日也一樣；送出照表單值', async () => {
+    const gen = vi.fn(async (input: CpGenerateScheduleInput) => genResult(input));
+    draw(schedEnv({ actions: { generateSchedule: gen } }), HostSchedulePage);
+    expect(dayCells()).toEqual([['2027-01-09', '08:00', '18:00'], ['2027-01-10', '08:00', '18:00']]);
+    fireEvent.click(btn('新增比賽日'));
+    expect(dayCells()[2]).toEqual(['', '08:00', '18:00']);
+    fireEvent.click(document.querySelectorAll('.cp3-dayform__h button')[1] as HTMLButtonElement);
+    fireEvent.click(btn('預覽'));
+    await waitFor(() => expect(gen).toHaveBeenCalledTimes(1));
+    expect(gen.mock.calls[0]![0].days).toEqual([
+      { date: '2027-01-09', start: '08:00', end: '18:00' },
+      { date: '2027-01-10', start: '08:00', end: '18:00' },
+    ]);
+  });
+
+  it('主辦改過的鐘點與已存時段不被蓋掉：切組別後仍保留', async () => {
+    const env = schedEnv();
+    const dv = env.bundle!.divisions[0]!;
+    const segs = [{ date: '2027-01-09', start: '10:45', end: '11:05', label: '四隊大合照' }];
+    draw({ ...env, bundle: { ...env.bundle!, divisions: [{ ...dv, schedBreaks: segs }, env.bundle!.divisions[1]!] } }, HostSchedulePage);
+    await waitFor(() => expect(segBoxes()).toHaveLength(1));
+    expect(dayCells()[0]).toEqual(['2027-01-09', '08:00', '18:00']);
+    const start = document.querySelectorAll<HTMLInputElement>('.cph-day3 input')[1]!;
+    fireEvent.input(start, { target: { value: '10:15' } });
+    expect(dayCells()[0]![1]).toBe('10:15');
+    pickOption(screen.getByRole('combobox', { name: '組別' }) as HTMLSelectElement, 'dv_u12');
+    await waitFor(() => expect(segBoxes()).toHaveLength(0));
+    expect(dayCells()[0]).toEqual(['2027-01-09', '10:15', '18:00']);
+  });
+});
+
 describe('預覽彈窗：每天場數、逐場清單', () => {
   it('每天一列，有午休寫上下午；逐場清單預設收起，按了才依日期展開', async () => {
     const gen = vi.fn(async (input: CpGenerateScheduleInput) => genResult(input, {
