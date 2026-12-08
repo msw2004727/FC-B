@@ -2093,6 +2093,22 @@ describe('主辦表單預設收合', () => {
     expect(postNotice).toHaveBeenCalledTimes(1);
   });
 
+  it('調整賽程 ▾：手指或滑鼠點開不搬焦點，鍵盤（Enter／空白鍵，click detail 0）打開焦點到第一項（M3 審查 Q3-5）', () => {
+    const [first, second] = flexMatches();
+    draw(matchesEnv(hostActor, { uid: 'uid_host', roles: ['host'] }, [first, second], idleActions()), HostMatchesPage);
+    const adjust = buttonOf('調整賽程');
+    adjust.focus();
+    fireEvent.click(adjust, { detail: 1 });
+    const menu = screen.getByRole('menu', { name: '調整賽程' });
+    expect(menu.contains(document.activeElement)).toBe(false);
+    expect(document.activeElement).toBe(adjust);
+    fireEvent.click(adjust, { detail: 1 });
+    expect(screen.queryByRole('menu', { name: '調整賽程' })).toBeNull();
+    fireEvent.click(adjust, { detail: 0 });
+    const items = within(screen.getByRole('menu', { name: '調整賽程' })).getAllByRole('menuitem');
+    expect(document.activeElement).toBe(items[0]);
+  });
+
   it('賽程管理的順延與對調預設收合，一次只開一張，取消會清空並收回', () => {
     const [first, second] = flexMatches();
     draw(matchesEnv(hostActor, { uid: 'uid_host', roles: ['host'] }, [first, second], idleActions()), HostMatchesPage);

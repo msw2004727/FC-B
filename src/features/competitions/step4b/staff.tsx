@@ -9,6 +9,7 @@ import { RadioGroup } from '@/ui/RadioGroup';
 import { Select } from '@/ui/Select';
 import { CpGate } from '../ui/feedback';
 import { CpFrame, InfoIcon, LockIcon, TrashIcon } from '../ui/shell';
+import { MoreMenu } from '../ui/more-menu';
 import { StatusTag, type StatusKind } from '../ui/status-tag';
 import {
   S4B_ASSIGN_PEOPLE,
@@ -626,6 +627,8 @@ export function OpenInviteList(props: {
   empty: string;
   rows: readonly OpenInviteRow[];
   revokeLabel: string;
+  /** ⋮ 觸發鈕的讀屏名稱前綴（「更多」）；後面接角色與場數。 */
+  moreLabel?: string;
   /** 沒給就不畫撤銷鈕（賽事結束後撤銷會被後端拒絕）。 */
   onRevoke?: (id: string) => void;
   copyLabel?: string;
@@ -664,11 +667,21 @@ export function OpenInviteList(props: {
                         ? <Button variant="ghost" size="sm" onClick={() => props.onRotate?.(row.id)}>{props.rotateLabel}</Button>
                         : null;
                     if (!link && !props.onRevoke) return null;
+                    // M3 審查 Q3-10：撤銷（危險）不緊鄰換新／複製，收進這一列的 ⋮（紅字），確認框照舊由 onRevoke 開
                     return (
-                      <span class="s4b-mini" {...(link ? { 'data-invite-link': row.saved ? 'copy' : 'rotate' } : {})}>
-                        {link}
-                        {props.onRevoke ? <Button variant="danger" size="sm" onClick={() => props.onRevoke?.(row.id)}>{props.revokeLabel}</Button> : null}
-                      </span>
+                      <>
+                        {link ? (
+                          <span class="s4b-mini" data-invite-link={row.saved ? 'copy' : 'rotate'} style={props.onRevoke ? 'margin-right:0' : undefined}>{link}</span>
+                        ) : null}
+                        {props.onRevoke ? (
+                          <span class="cph-mmore">
+                            <MoreMenu
+                              label={`${props.moreLabel ?? props.revokeLabel} ${row.roleLabel} ${row.countLabel}`}
+                              items={[{ key: 'revoke', label: props.revokeLabel, danger: true, onSelect: () => props.onRevoke?.(row.id) }]}
+                            />
+                          </span>
+                        ) : null}
+                      </>
                     );
                   })()}
                 </div>

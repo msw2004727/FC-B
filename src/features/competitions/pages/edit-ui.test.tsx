@@ -492,6 +492,30 @@ describe('編輯賽事：取消比對預填值', () => {
   });
 });
 
+describe('編輯賽事：左上返回只在有改動時確認（M3 審查 Q3-2）', () => {
+  const back = () => screen.getByRole('button', { name: '返回' }) as HTMLButtonElement;
+
+  it('沒改：組別分頁按左上返回不跳確認，直接回賽事頁', async () => {
+    draw(editEnv());
+    await toStep(2);
+    await press(back());
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(location.pathname).toBe(DETAIL);
+  });
+
+  it('改一欄：左上返回跳「放棄編輯」確認，按取消留在原頁、改動還在', async () => {
+    const { update } = spyUpdate();
+    draw(editEnv({ update }));
+    type('cpf-contact', 'LINE：@other');
+    await press(back());
+    expect(screen.getByRole('alertdialog').textContent).toContain('變更不會保存，確定放棄編輯？');
+    await press(document.getElementById('app-confirm-cancel')!);
+    expect(location.pathname).not.toBe(DETAIL);
+    expect(byId('cpf-contact').value).toBe('LINE：@other');
+    expect(update).not.toHaveBeenCalled();
+  });
+});
+
 describe('編輯賽事：誰能編輯（入口與直開網址）', () => {
   const host = { canHost: true, isAdmin: false };
   const base = competition();

@@ -144,14 +144,17 @@ export function CoHostPanel(props: CoHostPanelProps): JSX.Element {
             <li class="cpco-li" key={item.uid}>
               <span class="cpco-name">{item.name}</span>
               {canManage && !item.self && props.onRemove ? (
-                <button
-                  type="button"
-                  class="cps-iconbtn cps-iconbtn--flat"
-                  aria-label={ct('cohostRemoveAria', { name: item.name })}
-                  onClick={() => openRemove(item.uid, item.name)}
-                >
-                  <TrashIcon />
-                </button>
+                // s4b-mini：外觀 36、點擊區 44（同人員清單垃圾桶，step4b.css 既有規則，0 B；M3 審查 Q3-8）
+                <span class="s4b-mini">
+                  <button
+                    type="button"
+                    class="cps-iconbtn cps-iconbtn--flat"
+                    aria-label={ct('cohostRemoveAria', { name: item.name })}
+                    onClick={() => openRemove(item.uid, item.name)}
+                  >
+                    <TrashIcon />
+                  </button>
+                </span>
               ) : null}
               {canLeave && item.self ? (
                 // s4b-mini：沿用人員頁垃圾桶那格的「內容寬度」按鈕樣式，不另寫 CSS

@@ -106,9 +106,11 @@ export function HostFlexCards({
     document.addEventListener('pointerdown', onDown, true);
     return () => document.removeEventListener('pointerdown', onDown, true);
   }, [menuOpen]);
-  // 鍵盤同 more-menu：打開時焦點到第一項；↑↓ 繞回、Esc 收起回觸發鈕、Tab 移出就收起
+  // 鍵盤同 more-menu：用鍵盤（Enter／空白鍵，click 的 detail 為 0）打開時焦點到第一項，手指或滑鼠點開不搬焦點（M3 審查 Q3-5）；
+  // ↑↓ 繞回、Esc 收起回觸發鈕、Tab 移出就收起
+  const keyboardOpen = useRef(false);
   useEffect(() => {
-    if (menuOpen) menuRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus();
+    if (menuOpen && keyboardOpen.current) menuRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus();
   }, [menuOpen]);
   const onMenuKey = (event: JSX.TargetedKeyboardEvent<HTMLDivElement>): void => {
     if (event.key === 'Tab') { setMenuOpen(false); return; }
@@ -266,7 +268,7 @@ export function HostFlexCards({
             aria-haspopup="menu"
             aria-expanded={menuOpen}
             aria-controls={menuOpen ? ADJUST_MENU_ID : undefined}
-            onClick={() => setMenuOpen(!menuOpen)}
+            onClick={(event) => { keyboardOpen.current = event.detail === 0; setMenuOpen(!menuOpen); }}
           >
             {ct('adjustSchedule')}
           </Button>
