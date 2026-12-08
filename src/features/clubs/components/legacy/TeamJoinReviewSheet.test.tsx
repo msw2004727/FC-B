@@ -129,6 +129,26 @@ describe('TeamJoinReviewSheet', () => {
     expect(buttonIn(row('Ua'), '拒絕')).toBeTruthy();
   });
 
+  it('退修 r2：只是 users 文件讀不到（noProfile）：同意與拒絕照常，只收掉「看資料」', () => {
+    renderSheet({ items: [{ ...ITEMS[0]!, noProfile: true }] });
+    expect(row('Ua')?.textContent).not.toContain('帳號已不存在');
+    expect(buttonIn(row('Ua'), '同意')).toBeTruthy();
+    expect(buttonIn(row('Ua'), '拒絕')).toBeTruthy();
+    expect(() => buttonIn(row('Ua'), '看資料')).toThrow();
+  });
+
+  it('退修 r2：伺服器回 APPLICANT_NOT_FOUND：該列改成「帳號已不存在」只留拒絕，並顯示伺服器文案', async () => {
+    const showSpy = vi.spyOn(toast, 'show');
+    renderSheet({ onReview: vi.fn().mockRejectedValue(Object.assign(new Error('x'), { userMessage: '找不到這位申請人', reason: 'APPLICANT_NOT_FOUND' })) });
+    await act(async () => {
+      fireEvent.click(buttonIn(row('Ub'), '同意'));
+    });
+    await waitFor(() => expect(row('Ub')?.textContent).toContain('帳號已不存在'));
+    expect(() => buttonIn(row('Ub'), '同意')).toThrow();
+    expect(buttonIn(row('Ub'), '拒絕')).toBeTruthy();
+    expect(showSpy).toHaveBeenCalledWith({ message: '找不到這位申請人', tone: 'error' });
+  });
+
   it('失敗：該列還原、顯示伺服器文案', async () => {
     const showSpy = vi.spyOn(toast, 'show');
     renderSheet({ onReview: vi.fn().mockRejectedValue(Object.assign(new Error('x'), { userMessage: '您沒有審核這筆申請的權限' })) });

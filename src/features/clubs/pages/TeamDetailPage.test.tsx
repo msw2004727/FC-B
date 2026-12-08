@@ -14,7 +14,7 @@ import { _resetTeamTabMemoryForTest } from '../components/legacy/team-detail-tab
 import { renderEventRows, TeamDetailV2Panels, type TeamDetailV2PanelsProps } from '../components/legacy/TeamDetailV2Panels';
 import type { TeamDetailWeekStripProps } from '../components/legacy/TeamDetailWeekStrip';
 import { loadTeam, loadTeamMembers, peekCachedTeam } from '../data/teams-repo';
-import { JoinRequestBlockedError, leaveTeam, requestTeamJoin } from '../data/membership';
+import { clearJoinGroupId, JoinRequestBlockedError, leaveTeam, requestTeamJoin } from '../data/membership';
 import { countPendingJoinRequests, loadApplicantProfiles, loadCentralJoinRequests } from '../data/join-requests';
 import { deleteTeamViaCallable } from '../data/teams-admin-write';
 import { useViewer, requestViewerRefresh, useSettledViewerRole, type ViewerView } from '@/features/profile/data/viewer';
@@ -158,6 +158,7 @@ vi.mock('../data/membership', async (importOriginal) => ({
   requestTeamJoin: vi.fn(),
   leaveTeam: vi.fn(),
   reviewTeamJoinRequest: vi.fn(),
+  clearJoinGroupId: vi.fn(),
 }));
 
 // 入隊審核資料層（club-unify §10.5）：純函式用真的，讀取改替身；預設沒有待審。
@@ -1997,6 +1998,8 @@ describe('join pending persistence (M-117)', () => {
 
     await waitFor(() => expect(localStorage.getItem(key)).toBeNull());
     expect(requestTeamJoin).not.toHaveBeenCalled();
+    // 退修 r2：已是成員＝這一輪已結案，暫存的申請 groupId 也清掉。
+    expect(clearJoinGroupId).toHaveBeenCalledWith('u1', 'club');
   });
 });
 

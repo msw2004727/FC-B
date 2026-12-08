@@ -103,11 +103,14 @@ export function teamJoinReviewErrorKey(error: unknown): string {
 /** 帶「可直接顯示給使用者」文案的錯誤；收件匣等呼叫端優先顯示 userMessage。 */
 export class UserFacingError extends Error {
   readonly userMessage: string;
+  /** 伺服器原因碼（例如 APPLICANT_NOT_FOUND）；呼叫端要依原因改畫面時用，沒有就是空字串。 */
+  readonly reason: string;
 
-  constructor(userMessage: string) {
+  constructor(userMessage: string, reason = '') {
     super(userMessage);
     this.name = 'UserFacingError';
     this.userMessage = userMessage;
+    this.reason = reason;
   }
 }
 

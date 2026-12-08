@@ -1,6 +1,8 @@
 // 成員卡的入隊審核入口（club-unify plan §10.5／§10.11，站長 12-07 預覽 Q1、Q3）：
 // 審核鈕＋紅點、三顆按鈕時人數獨立一行（01c）、非職員從站內信進來的頂端提示 2 秒後淡出。
 // 修正前應失敗的理由：修正前成員卡沒有審核入口與非職員提示。
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ClubViewer, TeamDoc, TeamRosterRow } from '../../data/types';
@@ -76,6 +78,17 @@ describe('成員卡入隊審核', () => {
     await waitFor(() => expect(loadTeamSubgroups).toHaveBeenCalled());
     expect(coachView.container.querySelectorAll('.sg-head-actions > button')).toHaveLength(2);
     expect(coachView.container.querySelector('.td-member-top')?.classList.contains('is-stacked')).toBe(false);
+  });
+
+  it('站長裁定 r1／退修 r2：標頭按鈕外框規則權重高於 team.css，含 hover／active（選取中無框）', () => {
+    const css = readFileSync(resolve(__dirname, 'team-subgroups.css'), 'utf8');
+    const ring = 'box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--td-mm-accent-ink) 32%, transparent)';
+    expect(css).toContain(`.td-member-management-panel .sg-head-actions .td-member-edit-btn { min-height: 36px; ${ring}; }`);
+    const sel = '.td-member-management-panel .sg-head-actions .td-member-edit-btn';
+    expect(css).toContain(`${sel}:hover,
+${sel}:active { ${ring}; }`);
+    expect(css).toContain(`${sel}.is-active:hover,
+${sel}.is-active:active { box-shadow: none; }`);
   });
 
   it('非職員提示：頂端一行，2 秒後淡出再通知頁面清掉', async () => {

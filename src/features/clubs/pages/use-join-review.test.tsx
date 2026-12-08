@@ -99,6 +99,34 @@ describe('useJoinReview', () => {
     expect(countNow()).toBe('1');
   });
 
+  it('退修 r2：清單第一次讀取失敗、按重試第二次成功，不會一直轉圈', async () => {
+    vi.mocked(countPendingJoinRequests).mockResolvedValue(1);
+    vi.mocked(loadCentralJoinRequests)
+      .mockRejectedValueOnce(new Error('net'))
+      .mockResolvedValueOnce({ rows: [centralRow('Ua', 'tjr_a', 10)], cursor: null } as never);
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    render(<Probe viewer={captain} />);
+    act(() => ctl.openSheet());
+    await waitFor(() => expect(ctl.sheet?.status).toBe('error'));
+    act(() => ctl.retry());
+    await waitFor(() => expect(ctl.sheet?.status).toBe('ready'));
+    expect(ctl.sheet?.items.map((i) => i.applicantUid)).toEqual(['Ua']);
+    expect(loadCentralJoinRequests).toHaveBeenCalledTimes(2);
+  });
+
+  it('退修 r2：清單比待審數先回來時，「還有 N 筆」等待審數到了再算', async () => {
+    let resolveCount: (n: number) => void = () => undefined;
+    vi.mocked(countPendingJoinRequests).mockImplementation(() => new Promise<number>((r) => { resolveCount = r; }));
+    const rows = Array.from({ length: 50 }, (_, i) => centralRow(`U${i}`, `tjr_${i}`, i));
+    vi.mocked(loadCentralJoinRequests).mockResolvedValue({ rows, cursor: { id: 'last' } } as never);
+    render(<Probe viewer={captain} />);
+    act(() => ctl.openSheet());
+    await waitFor(() => expect(ctl.sheet?.status).toBe('ready'));
+    expect(ctl.sheet?.remaining).toBe(0);
+    await act(async () => { resolveCount(57); });
+    await waitFor(() => expect(ctl.sheet?.remaining).toBe(7));
+  });
+
   it('非幹部：不讀任何資料；深連結進來只給提示', async () => {
     render(<Probe viewer={member} deepLink />);
     await waitFor(() => expect(ctl.denied).toBe(true));

@@ -7,9 +7,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const { callFnMock } = vi.hoisted(() => ({ callFnMock: vi.fn() }));
 vi.mock('@/data/callables', () => ({ callFn: callFnMock }));
 vi.mock('@/data/firebase', () => ({ getFirebase: vi.fn(async () => ({ db: {} })) }));
+vi.mock('firebase/firestore', () => ({
+  doc: vi.fn((_db: unknown, c: string, id: string) => ({ c, id })),
+  getDoc: vi.fn(async () => ({ exists: () => true, data: () => ({ teamIds: ['team_join_1'], teamNames: ['測試隊'] }) })),
+  updateDoc: vi.fn(async () => undefined),
+  serverTimestamp: vi.fn(() => ({ __ts: true })),
+}));
 
 import { _resetRecentInboxDeliveryForTest } from '@/data/inbox-delivery';
-import { JoinRequestBlockedError, requestTeamJoin, resolveJoinGroupId } from '@/features/clubs/data/membership';
+import {
+  JoinRequestBlockedError,
+  leaveTeam,
+  requestTeamJoin,
+  resolveJoinGroupId,
+  reviewTeamJoinRequest,
+} from '@/features/clubs/data/membership';
 import type { TeamDoc } from '@/features/clubs/data/types';
 
 const TEAM_ID = 'team_join_1';
@@ -143,5 +155,47 @@ describe('requestTeamJoin：重試沿用同一輪 groupId', () => {
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('denied'); });
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('denied'); });
     expect(resolveJoinGroupId(UID, TEAM_ID)).toMatch(/^tjr_/);
+  });
+
+  it('退修 r2：退出俱樂部成功後清掉暫存的 groupId，再申請用新的一輪', async () => {
+    const before = resolveJoinGroupId(UID, TEAM_ID);
+    callFnMock.mockResolvedValue({ success: true });
+    await leaveTeam({ team, self: { uid: UID, displayName: '候選人' } });
+    expect(window.sessionStorage.getItem(KEY)).toBeNull();
+    expect(resolveJoinGroupId(UID, TEAM_ID)).not.toBe(before);
+  });
+
+  it.each(['approved', 'rejected'])('退修 r2：審核回 %s（含已由別人審過）時清掉申請人這隊的 groupId', async (status) => {
+    resolveJoinGroupId(UID, TEAM_ID);
+    callFnMock.mockImplementation(async (name: string) =>
+      name === 'reviewTeamJoin' ? { ok: true, actionStatus: status, alreadyReviewed: true, membershipAdded: false } : { success: true });
+    await reviewTeamJoinRequest({ teamId: TEAM_ID, groupId: 'tjr_1765160000000_ab12', applicantUid: UID, teamName: '測試隊' }, 'approve');
+    expect(window.sessionStorage.getItem(KEY)).toBeNull();
+  });
+
+  it('退修 r2：審核失敗不清（這一輪還沒結案）', async () => {
+    resolveJoinGroupId(UID, TEAM_ID);
+    callFnMock.mockRejectedValue(Object.assign(new Error('x'), { code: 'functions/unavailable' }));
+    await expect(reviewTeamJoinRequest({ teamId: TEAM_ID, groupId: 'tjr_1765160000000_ab12', applicantUid: UID }, 'approve')).rejects.toThrow();
+    expect(window.sessionStorage.getItem(KEY)).not.toBeNull();
+  });
+
+  it('退修 r2：申請被回冷卻中（上一輪被拒）時清掉 groupId；審核中則保留', async () => {
+    for (const [code, kept] of [['JOIN_REQUEST_COOLDOWN', false], ['JOIN_REQUEST_PENDING', true]] as const) {
+      window.sessionStorage.clear();
+      _resetRecentInboxDeliveryForTest();
+      callFnMock.mockImplementation(async (name: string) => {
+        if (name === 'deliverToInbox') throw Object.assign(new Error(code), { code: 'functions/failed-precondition', details: { retryAfterHours: 3 } });
+        return { success: true };
+      });
+      await expect(requestTeamJoin({ team, applicant })).rejects.toBeInstanceOf(JoinRequestBlockedError);
+      expect(window.sessionStorage.getItem(KEY) !== null).toBe(kept);
+    }
+  });
+
+  it('退修 r2：伺服器錯誤原因碼保留在 UserFacingError.reason（清單據此改成帳號已不存在）', async () => {
+    callFnMock.mockRejectedValue(Object.assign(new Error('APPLICANT_NOT_FOUND'), { code: 'functions/not-found' }));
+    const err = await reviewTeamJoinRequest({ teamId: TEAM_ID, groupId: 'tjr_1765160000000_ab12', applicantUid: UID }, 'approve').catch((e: unknown) => e);
+    expect((err as { reason?: string }).reason).toBe('APPLICANT_NOT_FOUND');
   });
 });

@@ -1,7 +1,8 @@
 /**
  * 俱樂部成員頁籤的「加入申請」審核清單（club-unify plan §10.5、§10.8 三／五，站長 12-07 預覽定案）。
  *
- * - 每列：頭像、名字、申請時間、「看資料」、拒絕／同意。申請人帳號已不存在：只留「拒絕」（§10.8 三）。
+ * - 每列：頭像、名字、申請時間、「看資料」、拒絕／同意。伺服器回 APPLICANT_NOT_FOUND（帳號已不存在）：只留「拒絕」（§10.8 三）。
+ * - 只讀 users/{uid} 查不到（noProfile）時照常給同意與拒絕、只收掉「看資料」（退修 r2：伺服器還會查舊格式文件）。
  * - 拒絕前先跳紅色確認框（站長 Q2）；處理中整列停用、按下的那顆轉圈。
  * - 成功：該列移除；紅點由呼叫端在 onReview 完成時同步減 1（見 use-join-review.ts）。
  * - 伺服器回「已被其他人處理」：該列改顯示「已由某某同意／拒絕」；回「已是成員」：顯示「已是成員」＋「移出清單」。
@@ -38,8 +39,10 @@ export interface JoinReviewItem {
   name: string;
   pictureUrl?: string | null;
   requestedAtMs: number;
-  /** 申請人 users 文件不存在：只能拒絕。 */
+  /** 伺服器已確認申請人帳號不存在：只能拒絕。 */
   missing?: boolean;
+  /** users/{uid} 讀不到：不給「看資料」，同意與拒絕照常。 */
+  noProfile?: boolean;
   /** 初始狀態（載入時已比對出已是成員）；未給＝pending。 */
   initialState?: JoinReviewRowState;
 }
@@ -69,6 +72,7 @@ export function TeamJoinReviewSheet(props: TeamJoinReviewSheetProps): JSX.Elemen
   const gt = useT();
   const [states, setStates] = useState<Record<string, JoinReviewRowState>>({});
   const [removed, setRemoved] = useState<ReadonlySet<string>>(() => new Set());
+  const [goneUids, setGoneUids] = useState<ReadonlySet<string>>(() => new Set());
   const [confirming, setConfirming] = useState<{ name: string; settle: (ok: boolean) => void } | null>(null);
 
   const stateOf = (item: JoinReviewItem): JoinReviewRowState =>
@@ -114,6 +118,9 @@ export function TeamJoinReviewSheet(props: TeamJoinReviewSheetProps): JSX.Elemen
       }
     } catch (err) {
       setState(uid, prev);
+      if (err && typeof err === 'object' && (err as { reason?: unknown }).reason === 'APPLICANT_NOT_FOUND') {
+        setGoneUids((p) => new Set(p).add(uid));
+      }
       const message = err && typeof err === 'object' && typeof (err as { userMessage?: unknown }).userMessage === 'string'
         ? (err as { userMessage: string }).userMessage
         : '';
@@ -121,7 +128,9 @@ export function TeamJoinReviewSheet(props: TeamJoinReviewSheetProps): JSX.Elemen
     }
   };
 
-  const visible = items.filter((item) => !removed.has(item.applicantUid));
+  const visible = items
+    .filter((item) => !removed.has(item.applicantUid))
+    .map((item) => (goneUids.has(item.applicantUid) ? { ...item, missing: true } : item));
 
   const renderActions = (item: JoinReviewItem, state: JoinReviewRowState): JSX.Element => {
     if (state.kind === 'approved' || state.kind === 'rejected') {
@@ -201,7 +210,7 @@ export function TeamJoinReviewSheet(props: TeamJoinReviewSheetProps): JSX.Elemen
                 <span class="tjr-name">{name}</span>
                 <span class="tjr-sub">
                   <span class="tjr-time">{formatRequestedAt(item.requestedAtMs)}</span>
-                  {!item.missing && (
+                  {!item.missing && !item.noProfile && (
                     <button
                       type="button"
                       class="tjr-profile"

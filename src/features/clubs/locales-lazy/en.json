@@ -106,7 +106,7 @@
     "failed": "Something went wrong. Please try again.",
     "loadError": "Couldn't load requests. Please try again later.",
     "unknownApplicant": "Account no longer exists",
-    "denied": "You're not on this club's staff, so you can't review requests.",
+    "denied": "Only club staff can review requests.",
     "blocked": {
       "pending": "You already asked to join this club. Please wait for review (you can ask again in {hours} h).",
       "cooldown": "Your request was declined. You can ask again in {hours} h."

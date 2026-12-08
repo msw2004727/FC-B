@@ -321,7 +321,11 @@ export async function reviewTeamJoinRequest(
     response = await callFn('reviewTeamJoin', { teamId, groupId, applicantUid, action });
   } catch (err) {
     // 不露出原始錯誤；原因碼對照使用者文案。
-    throw new UserFacingError(t(teamJoinReviewErrorKey(err)));
+    throw new UserFacingError(t(teamJoinReviewErrorKey(err)), extractCallableReason(err));
+  }
+  // 這一輪已結案：同一瀏覽器若存著申請人這隊的 groupId，清掉（退修 r2，Opus P3）。
+  if (response?.actionStatus === 'approved' || response?.actionStatus === 'rejected') {
+    clearJoinGroupId(applicantUid, teamId);
   }
 
   if (response?.membershipAdded === true) {
@@ -425,7 +429,11 @@ export async function requestTeamJoin({
     } catch (err) {
       // 審核中／冷卻中是針對申請人本身，換別的幹部也一樣會被擋：直接停，不送 LINE。
       const blocked = toJoinRequestBlocked(err);
-      if (blocked) throw blocked;
+      if (blocked) {
+        // 冷卻中＝上一輪已被拒絕結案，冷卻過後要用新的一輪。
+        if (blocked.code === 'JOIN_REQUEST_COOLDOWN') clearJoinGroupId(applicantUid, teamId);
+        throw blocked;
+      }
       // eslint-disable-next-line no-console
       // R-SAFE-012：log 不印收件人 UID。
       console.warn('[membership] requestTeamJoin.deliverToInbox failed', {
@@ -539,8 +547,12 @@ export function resolveJoinGroupId(uid: string, teamId: string, nowMs: number = 
   return groupId;
 }
 
-/** 退出俱樂部後再申請要算新一輪，不沿用已結案的 groupId。 */
-function clearJoinGroupId(uid: string, teamId: string): void {
+/**
+ * 這一輪已結案就清掉暫存的 groupId，之後再申請算新一輪（退修 r2，Opus P3：被剔除不經過 leaveTeam，
+ * 沿用已同意的 groupId 會讓新申請在審核時被當成「已由X同意」吞掉）。
+ * 呼叫點：退出成功、頁面確認已是成員、審核回 approved／rejected、申請被回冷卻中。
+ */
+export function clearJoinGroupId(uid: string, teamId: string): void {
   const key = joinGroupStorageKey(uid, teamId);
   if (key) removeStoredJoinGroup(key);
 }

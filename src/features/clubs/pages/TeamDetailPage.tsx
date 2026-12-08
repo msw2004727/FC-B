@@ -25,7 +25,7 @@ import { copyToClipboard } from '@/features/events/data/activity-share';
 import { buildShareUrl } from '@/features/events/data/event-share-builders';
 import { loadTeam, loadTeamMembers, peekCachedTeam } from '../data/teams-repo';
 import { readTeamDetailCache, writeTeamDetailCache } from '../data/team-detail-cache';
-import { JoinRequestBlockedError, leaveTeam, requestTeamJoin } from '../data/membership';
+import { clearJoinGroupId, JoinRequestBlockedError, leaveTeam, requestTeamJoin } from '../data/membership';
 import {
   buildTeamRoster,
   // ASSUMPTION: 未附 import 區塊，此具名 import 為獨立一行且僅供原 canManageRoster 使用。
@@ -466,6 +466,7 @@ function TeamDetailContent({
   useEffect(() => {
     if (!team?.id || !viewer.uid || !viewer.teamIds.has(team.id)) return;
     clearPendingJoin(team.id, viewer.uid);
+    clearJoinGroupId(viewer.uid, team.id);
   }, [team, viewer.uid, viewer.teamIds]);
 
   // 小組邀請：已登入且俱樂部文件已讀到（非先顯示的快取）才取暫存，沒有就不開彈窗。

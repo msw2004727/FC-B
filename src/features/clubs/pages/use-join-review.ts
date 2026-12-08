@@ -76,13 +76,15 @@ export function stripJoinReviewDeepLink(): void {
 }
 
 function toItem(entry: PendingJoinRequest, profile: ApplicantProfile | undefined, team: TeamDoc): JoinReviewItem {
-  const missing = profile?.exists === false;
+  // 退修 r2（Opus P3）：只讀 users/{uid} 查不到不代表帳號不存在（伺服器還會用 uid／lineUserId 欄位查舊格式文件），
+  // 照常給同意與拒絕，只收掉「看資料」；伺服器回 APPLICANT_NOT_FOUND 時清單才改成「帳號已不存在」。
+  const noProfile = profile?.exists === false;
   return {
     applicantUid: entry.applicantUid,
     name: profile?.name || entry.fallbackName || '—',
     pictureUrl: profile?.pictureUrl ?? null,
     requestedAtMs: entry.requestedAtMs,
-    ...(missing ? { missing: true } : {}),
+    ...(noProfile ? { noProfile: true } : {}),
     ...(isApplicantAlreadyMember(profile, team) ? { initialState: { kind: 'member' as const, settled: false } } : {}),
   };
 }
@@ -149,6 +151,7 @@ export function useJoinReview({
   }, [canReview, docId, openTick]);
 
   // 集中文件第一頁：自己有這隊的副本（紅點要合併去重）或開清單時才讀。
+  // 相依含 openTick（退修 r2，Opus P2）：讀取失敗時 central 本來就是 null，按重試只有 openTick 會變，否則會一直轉圈。
   const needCentral = canReview && (copies.length > 0 || sheetOpen);
   useEffect(() => {
     if (!needCentral || central || !team) return undefined;
@@ -166,7 +169,7 @@ export function useJoinReview({
       },
     );
     return () => { alive = false; };
-  }, [needCentral, central, team]);
+  }, [needCentral, central, team, openTick]);
 
   const unloadedCentral = (rows: CentralRows, cursor: DocumentSnapshot | null): number =>
     cursor ? Math.max(0, (centralCount ?? 0) - rows.length) : 0;
@@ -189,11 +192,9 @@ export function useJoinReview({
         const added = merged
           .filter((e) => !known.has(e.applicantUid))
           .map((e) => toItem(e, profiles.current.get(e.applicantUid), team));
-        return { status: 'ready', items: [...prev.items, ...added], remaining: unloadedCentral(central.rows, central.cursor), loadingMore: false };
+        return { status: 'ready', items: [...prev.items, ...added], remaining: 0, loadingMore: false };
       });
     })();
-    // unloadedCentral 只讀 centralCount。
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sheetOpen, central, team, mergeTick]);
 
   const count = !canReview
@@ -244,7 +245,10 @@ export function useJoinReview({
   return {
     canReview,
     count,
-    sheet,
+    // 「還有 N 筆」每次 render 依目前的待審數重算（退修 r2，Opus P3）：清單比 count 先回來時，count 到了才補上。
+    sheet: sheet && sheet.status === 'ready' && central
+      ? { ...sheet, remaining: unloadedCentral(central.rows, central.cursor) }
+      : sheet,
     openSheet,
     closeSheet: () => {
       sequence.current += 1;

@@ -43,6 +43,7 @@ vi.mock('../data/teams-repo', () => ({
 vi.mock('../data/membership', () => ({
   requestTeamJoin: vi.fn(),
   leaveTeam: vi.fn(),
+  clearJoinGroupId: vi.fn(),
 }));
 
 vi.mock('@/features/events/data/events-repo', () => ({ getEventsRepo: vi.fn() }));
