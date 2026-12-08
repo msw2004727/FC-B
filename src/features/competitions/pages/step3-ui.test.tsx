@@ -296,6 +296,8 @@ describe('詳情四狀態', () => {
     // 入口列的可及名稱只有標題；標題下的關鍵字小字用 aria-describedby 當說明（站長 12-08 選寫法 A）
     const rowButtons = [...(card?.querySelectorAll(':scope > .ui-button') ?? [])];
     expect(rowButtons.map((node) => node.getAttribute('aria-label'))).toEqual(['編輯賽事', '報隊管理', '排賽程', '賽程管理', '指派工作人員']);
+    // 看得到的標題（小字前面那一段）與 aria-label 一致
+    expect(rowButtons.map((node) => node.querySelector('.ui-button__label > :first-child')?.textContent)).toEqual(['編輯賽事', '報隊管理', '排賽程', '賽程管理', '指派工作人員']);
     expect(rowButtons.map((node) => document.getElementById(node.getAttribute('aria-describedby') ?? '')?.textContent)).toEqual([
       '名稱・日期・場地・組別・報名費', '審核報隊・繳費・抽籤・鎖定名單', '產生賽程・比賽日時段・籤位對調', '比分・棄權・改期・順延・結束賽事', '記分員・裁判・協辦人',
     ]);

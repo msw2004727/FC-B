@@ -877,6 +877,8 @@
   "statusEntryResume": "恢復或取消賽事",
   "hostHintEdit": "名稱・日期・場地・組別・報名費",
   "hostHintManage": "審核報隊・繳費・抽籤・鎖定名單",
+  "hostHintEditPersonal": "名稱・日期・場地・組別",
+  "hostHintManagePersonal": "審核報隊・抽籤・鎖定名單",
   "hostHintSched": "產生賽程・比賽日時段・籤位對調",
   "hostHintMatches": "比分・棄權・改期・順延・結束賽事",
   "hostHintStaff": "記分員・裁判・協辦人",

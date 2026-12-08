@@ -190,6 +190,24 @@ describe('狀態顯示規則', () => {
     expect(findButton('延期或取消賽事')).toBeUndefined();
   });
 
+  it('入口說明小字：延期中寫恢復；個人主辦不寫報名費與繳費（只限俱樂部主辦）', async () => {
+    draw(env({ actor: hostActor, staff: ['host'], comp: { ...PERSONAL, status: 'postponed' } }));
+    await screen.findByText('示範盃');
+    const hint = (name: string) => document.getElementById(findButton(name)?.getAttribute('aria-describedby') ?? '')?.textContent;
+    expect(hint('恢復或取消賽事')).toBe('恢復比賽・取消・取消後不能恢復');
+    expect(hint('編輯賽事')).toBe('名稱・日期・場地・組別');
+    expect(hint('報隊管理')).toBe('審核報隊・抽籤・鎖定名單');
+  });
+
+  it('入口說明小字：俱樂部主辦寫報名費與繳費', async () => {
+    draw(env({ actor: clubRepActor }));
+    await screen.findByText('示範盃');
+    const hint = (name: string) => document.getElementById(findButton(name)?.getAttribute('aria-describedby') ?? '')?.textContent;
+    expect(hint('延期或取消賽事')).toBe('延期・取消・取消後不能恢復');
+    expect(hint('編輯賽事')).toBe('名稱・日期・場地・組別・報名費');
+    expect(hint('報隊管理')).toBe('審核報隊・繳費・抽籤・鎖定名單');
+  });
+
   it('下架時主辦看不到、管理員看得到', async () => {
     draw(env({ actor: hostActor, staff: ['host'], comp: { ...PERSONAL, hidden: true, hiddenReason: '資料不實' } }));
     await screen.findByText('示範盃');

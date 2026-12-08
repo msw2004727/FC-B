@@ -1778,5 +1778,5 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 .cps-tx>.ui-textarea__count{grid-area:3/2}
 .cps-tx>[data-field-hint]{grid-area:3/1}
 .d2-panel .cps-tx>.ui-textarea__count,.d2-panel .cps-tx>[data-field-hint]{font-size:12px;line-height:16px;color:var(--d2-text-2)}
-/* 主辦專用卡入口列的說明小字（站長 12-08，寫法 A 關鍵字）：沿用 .cph-hint，但不吃按鈕的粗體 */
-.d2-rows .cph-hint { font-weight: 400; }
+/* 主辦專用卡入口列的說明小字（站長 12-08，寫法 A 關鍵字）：沿用 .cph-hint，但不吃按鈕的粗體與標題的 nowrap（放大字級時在「・」處換行，不蓋到右箭頭） */
+.d2-rows .cph-hint { font-weight: 400; white-space: normal; }

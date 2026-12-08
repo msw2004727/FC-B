@@ -23,7 +23,7 @@ import { boundedReason } from '../data/host-write';
 import { cleanLine } from '../data/names';
 import { DELETE_ARM_MS, useArmed } from './delete-competition';
 import { errorOf, reasonText } from './feedback';
-import { AlertIcon, NextIcon } from './shell';
+import { AlertIcon } from './shell';
 import { ClockIcon } from './host-icons';
 import { HintRow } from './hint-row';
 

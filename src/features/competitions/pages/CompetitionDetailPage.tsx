@@ -1035,6 +1035,8 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
     <Button variant="ghost" leading={icon} trailing={<NextIcon />} onClick={() => route(`/competitions/${cid}/${path}`)}>{label}</Button>
   );
   // 主辦專用卡的入口列：標題下一行關鍵字說明（站長 12-08 選寫法 A），讓找功能的人知道在哪一顆。
+  // 報名費與繳費只限俱樂部主辦（NewCompetitionPage 費用欄、報隊管理 FeeLine／markPaid 都看 hostType），個人主辦的說明不寫（Opus 交叉審 P1）。
+  const clubHost = competition.hostType === 'club';
   const hintRow = (label: string, path: string, icon: JSX.Element, hint: string): JSX.Element => (
     <HintRow label={label} hint={hint} icon={icon} onClick={() => route(`/competitions/${cid}/${path}`)} />
   );
@@ -1071,9 +1073,9 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
               延期或取消範圍最廣但屬危險操作，照慣例留最後（站長選定）。取代原本編輯賽事排在指派記分員之後。 */}
           {/* 編輯賽事：建賽精靈同一份表單（/competitions/new?edit=…，不另加路由） */}
           {canEditCompetition(competition, { canHost: hostOps, isAdmin: hostInput.isAdmin }) ? (
-            <HintRow label={ct('editTitle')} hint={ct('hostHintEdit')} icon={<EditIcon />} onClick={() => route(`/competitions/new?edit=${cid}`)} />
+            <HintRow label={ct('editTitle')} hint={ct(clubHost ? 'hostHintEdit' : 'hostHintEditPersonal')} icon={<EditIcon />} onClick={() => route(`/competitions/new?edit=${cid}`)} />
           ) : null}
-          {manage ? hintRow(ct('manageLink'), 'manage', <EntriesIcon />, ct('hostHintManage')) : null}
+          {manage ? hintRow(ct('manageLink'), 'manage', <EntriesIcon />, ct(clubHost ? 'hostHintManage' : 'hostHintManagePersonal')) : null}
           {hostOps ? hintRow(ct('hostSchedTitle'), 'schedule', <ScheduleAddIcon />, ct('hostHintSched')) : null}
           {hostOps ? hintRow(ct('hostListTitle'), 'matches', <MatchListIcon />, ct('hostHintMatches')) : null}
           {/* 指派記分員／裁判（站長賽事回饋第 9 項）：與報隊管理頁入口同一條 hostOps；StaffPage 進頁仍由 resolveHostAccess 擋 */}

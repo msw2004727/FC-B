@@ -1,6 +1,7 @@
 // 主辦專用卡入口列＋說明小字（站長 12-08 看預覽選寫法 A「關鍵字」並同意施工）。
 // Button 的 children 只收字串，這裡用 Action 組同一套 ui-button 外觀，標題下多一行 .cph-hint 小字。
-// 說明是「・」分隔的關鍵字；每個詞包 .ui-nobr，真的放不下（放大字級）時只在「・」處換行，不拆詞。
+// 說明是「・」分隔的關鍵字；每個詞包 .ui-nobr，真的放不下（放大字級）時只在「・」處換行，不拆詞
+// （.cps-root 的按鈕標題是 nowrap，小字在 competitions.css 改回 normal 才換得了行）。
 // 可及名稱維持只有標題（aria-label），小字用 aria-describedby 當說明，讀屏照樣會念。
 import type { JSX } from 'preact';
 import { useId } from 'preact/hooks';
