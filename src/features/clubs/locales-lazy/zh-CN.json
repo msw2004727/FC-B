@@ -84,5 +84,32 @@
       "joined": "已加入「{sg}」小组。",
       "close": "关闭"
     }
+  },
+  "joinReview": {
+    "title": "加入申请",
+    "reviewBtn": "审核",
+    "badgeLabel": "{count} 笔待审",
+    "approve": "同意",
+    "reject": "拒绝",
+    "viewProfile": "看资料",
+    "approvedBy": "已由{name}同意",
+    "rejectedBy": "已由{name}拒绝",
+    "approved": "已同意",
+    "rejected": "已拒绝",
+    "alreadyMember": "已是成员",
+    "removeFromList": "移出列表",
+    "empty": "目前没有待审申请",
+    "remaining": "还有 {count} 笔",
+    "loadMore": "加载更多",
+    "rejectConfirm": "确定拒绝 {name} 的申请？",
+    "cancel": "取消",
+    "failed": "操作失败，请重试。",
+    "loadError": "读取申请失败，请稍后再试。",
+    "unknownApplicant": "账号已不存在",
+    "denied": "你目前不是这个俱乐部的职员，无法审核",
+    "blocked": {
+      "pending": "您已申请此俱乐部，请等候审核（可于 {hours} 小时后再次申请）",
+      "cooldown": "申请未通过，可于 {hours} 小时后再次申请"
+    }
   }
 }

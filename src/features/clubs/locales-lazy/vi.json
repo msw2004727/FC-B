@@ -84,5 +84,32 @@
       "joined": "Đã tham gia nhóm \"{sg}\".",
       "close": "Đóng"
     }
+  },
+  "joinReview": {
+    "title": "Yêu cầu tham gia",
+    "reviewBtn": "Duyệt",
+    "badgeLabel": "{count} chờ duyệt",
+    "approve": "Đồng ý",
+    "reject": "Từ chối",
+    "viewProfile": "Hồ sơ",
+    "approvedBy": "{name} đã đồng ý",
+    "rejectedBy": "{name} đã từ chối",
+    "approved": "Đã đồng ý",
+    "rejected": "Đã từ chối",
+    "alreadyMember": "Đã là thành viên",
+    "removeFromList": "Bỏ khỏi danh sách",
+    "empty": "Không có yêu cầu chờ duyệt",
+    "remaining": "Còn {count} yêu cầu",
+    "loadMore": "Tải thêm",
+    "rejectConfirm": "Từ chối yêu cầu của {name}?",
+    "cancel": "Hủy",
+    "failed": "Thao tác thất bại, vui lòng thử lại.",
+    "loadError": "Không tải được yêu cầu, vui lòng thử lại sau.",
+    "unknownApplicant": "Tài khoản không còn tồn tại",
+    "denied": "Bạn không phải nhân sự của câu lạc bộ này nên không thể duyệt",
+    "blocked": {
+      "pending": "Bạn đã gửi yêu cầu tham gia câu lạc bộ này, vui lòng chờ duyệt (có thể gửi lại sau {hours} giờ)",
+      "cooldown": "Yêu cầu không được chấp nhận, có thể gửi lại sau {hours} giờ"
+    }
   }
 }

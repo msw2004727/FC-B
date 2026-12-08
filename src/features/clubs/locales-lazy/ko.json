@@ -84,5 +84,32 @@
       "joined": "{sg} 소그룹에 참여했습니다.",
       "close": "닫기"
     }
+  },
+  "joinReview": {
+    "title": "가입 신청",
+    "reviewBtn": "심사",
+    "badgeLabel": "대기 {count}건",
+    "approve": "승인",
+    "reject": "거절",
+    "viewProfile": "프로필",
+    "approvedBy": "{name} 님이 승인함",
+    "rejectedBy": "{name} 님이 거절함",
+    "approved": "승인됨",
+    "rejected": "거절됨",
+    "alreadyMember": "이미 멤버",
+    "removeFromList": "목록에서 제거",
+    "empty": "대기 중인 신청이 없습니다",
+    "remaining": "{count}건 더 있음",
+    "loadMore": "더 보기",
+    "rejectConfirm": "{name} 님의 신청을 거절할까요?",
+    "cancel": "취소",
+    "failed": "처리에 실패했습니다. 다시 시도해 주세요.",
+    "loadError": "신청을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.",
+    "unknownApplicant": "존재하지 않는 계정",
+    "denied": "이 클럽의 스태프가 아니어서 심사할 수 없습니다",
+    "blocked": {
+      "pending": "이미 이 클럽에 신청했습니다. 심사를 기다려 주세요({hours}시간 후 다시 신청 가능)",
+      "cooldown": "신청이 승인되지 않았습니다. {hours}시간 후 다시 신청할 수 있습니다"
+    }
   }
 }

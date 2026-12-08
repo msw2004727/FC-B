@@ -567,6 +567,8 @@ export interface ReviewTeamJoinResponse {
   membershipAdded: boolean;
   alreadyMember: boolean;
   updatedMessages: number;
+  /** club-unify §10.8 二：已被審過時為先到者名稱，否則為本次審核者（舊版伺服器沒有此欄）。 */
+  reviewerName?: string;
   notification: unknown;
 }
 

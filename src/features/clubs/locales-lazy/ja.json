@@ -84,5 +84,32 @@
       "joined": "「{sg}」グループに参加しました。",
       "close": "閉じる"
     }
+  },
+  "joinReview": {
+    "title": "参加申請",
+    "reviewBtn": "審査",
+    "badgeLabel": "未審査 {count} 件",
+    "approve": "承認",
+    "reject": "却下",
+    "viewProfile": "プロフィール",
+    "approvedBy": "{name} が承認済み",
+    "rejectedBy": "{name} が却下済み",
+    "approved": "承認済み",
+    "rejected": "却下済み",
+    "alreadyMember": "メンバー済み",
+    "removeFromList": "一覧から外す",
+    "empty": "未審査の申請はありません",
+    "remaining": "あと {count} 件",
+    "loadMore": "さらに読み込む",
+    "rejectConfirm": "{name} さんの申請を却下しますか？",
+    "cancel": "キャンセル",
+    "failed": "操作に失敗しました。もう一度お試しください。",
+    "loadError": "申請を読み込めませんでした。しばらくしてからお試しください。",
+    "unknownApplicant": "アカウントは存在しません",
+    "denied": "このクラブのスタッフではないため、審査できません",
+    "blocked": {
+      "pending": "このクラブには申請済みです。審査をお待ちください（{hours} 時間後に再申請できます）",
+      "cooldown": "申請は承認されませんでした。{hours} 時間後に再申請できます"
+    }
   }
 }

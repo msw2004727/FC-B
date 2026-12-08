@@ -1,0 +1,7 @@
+{
+  "teamJoin": {
+    "goReview": "前往審核",
+    "approvedBy": "已由{name}同意",
+    "rejectedBy": "已由{name}拒絕"
+  }
+}

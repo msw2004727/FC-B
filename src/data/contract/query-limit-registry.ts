@@ -116,6 +116,18 @@ export const QUERY_LIMIT_REGISTRY: Readonly<Record<string, QueryLimitFile>> = {
       },
     ],
   },
+  'src/features/clubs/data/join-requests.ts': {
+    calls: 2,
+    entries: [
+      {
+        sites: 2,
+        purpose: '俱樂部成員頁審核清單：joinRequests 待審（每頁 JOIN_REQUESTS_PAGE_SIZE；缺複合索引時退回單欄位條件）',
+        orderBy: 'requestedAt asc（退回時依文件代號，頁內前端排序）',
+        overflow: '游標分頁（startAfter），可讀完',
+        status: 'ok',
+      },
+    ],
+  },
   'src/features/clubs/data/teams-repo.ts': {
     calls: 1,
     entries: [

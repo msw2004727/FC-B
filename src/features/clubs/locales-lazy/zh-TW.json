@@ -84,5 +84,32 @@
       "joined": "已加入「{sg}」小組。",
       "close": "關閉"
     }
+  },
+  "joinReview": {
+    "title": "加入申請",
+    "reviewBtn": "審核",
+    "badgeLabel": "{count} 筆待審",
+    "approve": "同意",
+    "reject": "拒絕",
+    "viewProfile": "看資料",
+    "approvedBy": "已由{name}同意",
+    "rejectedBy": "已由{name}拒絕",
+    "approved": "已同意",
+    "rejected": "已拒絕",
+    "alreadyMember": "已是成員",
+    "removeFromList": "移出清單",
+    "empty": "目前沒有待審申請",
+    "remaining": "還有 {count} 筆",
+    "loadMore": "載入更多",
+    "rejectConfirm": "確定拒絕 {name} 的申請？",
+    "cancel": "取消",
+    "failed": "操作失敗，請重試。",
+    "loadError": "讀取申請失敗，請稍後再試。",
+    "unknownApplicant": "帳號已不存在",
+    "denied": "你目前不是這個俱樂部的職員，無法審核",
+    "blocked": {
+      "pending": "您已申請此俱樂部，請等候審核（可於 {hours} 小時後再次申請）",
+      "cooldown": "申請未通過，可於 {hours} 小時後再次申請"
+    }
   }
 }

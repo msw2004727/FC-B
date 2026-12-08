@@ -1,0 +1,7 @@
+{
+  "teamJoin": {
+    "goReview": "Đi duyệt",
+    "approvedBy": "{name} đã đồng ý",
+    "rejectedBy": "{name} đã từ chối"
+  }
+}

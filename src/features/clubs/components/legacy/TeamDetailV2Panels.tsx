@@ -19,7 +19,7 @@ import {
 } from '../../data/team-detail-model';
 import { normalizeTeamContactLinks } from '../../data/team-contact-links';
 import type { TeamDoc, TeamRosterRow } from '../../data/types';
-import { LegacyTeamMembersCard } from './LegacyTeamMembersCard';
+import { LegacyTeamMembersCard, type LegacyTeamMembersCardProps } from './LegacyTeamMembersCard';
 import { PlatformGlyph } from './TeamContactGlyph';
 import {
   sanitizeHttpImageUrl,
@@ -155,6 +155,10 @@ export interface TeamDetailV2PanelsProps {
   onTeamChanged: () => void | Promise<void>;
   /** K4：剔除成功後就地移除該列。 */
   onMemberRemoved?: (uid: string) => void;
+  /** 加入申請審核（plan §10.5）：只有能審的人才傳。 */
+  joinReview?: LegacyTeamMembersCardProps['joinReview'];
+  /** 非職員從站內信「前往審核」進來的提示（plan §10.11）。 */
+  reviewDenied?: LegacyTeamMembersCardProps['reviewDenied'];
   canCreateEvent: boolean;
   onCreateEvent: () => void;
   /** 「新增俱樂部活動」按下後讀個人資料中：「+」換成轉圈、aria-busy（站長 12-01，與首頁同做法）。取代：原本固定顯示「+」，按下後沒有回饋。 */
@@ -183,6 +187,8 @@ export function TeamDetailV2Panels({
   viewer,
   onTeamChanged,
   onMemberRemoved,
+  joinReview,
+  reviewDenied,
   canCreateEvent,
   onCreateEvent,
   creatingEvent = false,
@@ -480,6 +486,8 @@ export function TeamDetailV2Panels({
                 onTeamChanged={onTeamChanged}
                 onOpenProfile={onOpenProfile}
                 onMemberRemoved={onMemberRemoved}
+                joinReview={joinReview}
+                reviewDenied={reviewDenied}
               />
             )}
           </div>

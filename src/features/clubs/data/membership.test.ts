@@ -26,12 +26,9 @@ import {
 import { _resetRecentInboxDeliveryForTest } from '@/data/inbox-delivery';
 import golden from './__fixtures__/membership-golden.json';
 import {
-  approveTeamJoin,
-  buildApproveMembershipUpdate,
   buildLeaveMembershipUpdate,
   leaveTeam,
   normalizeMembership,
-  rejectTeamJoin,
   requestTeamJoin,
 } from './membership';
 import type { TeamDoc, TeamMember } from './types';
@@ -44,21 +41,6 @@ describe('normalizeMembership (golden)', () => {
   for (const tc of golden.normalizeMembership) {
     it(tc.name, () => {
       expect(normalizeMembership(tc.input as Record<string, unknown>)).toEqual(tc.output);
-    });
-  }
-});
-
-describe('buildApproveMembershipUpdate (golden)', () => {
-  for (const tc of golden.buildApproveMembershipUpdate) {
-    it(tc.name, () => {
-      const { applicantLiveDoc, teamId, teamName } = tc.input as {
-        applicantLiveDoc: Record<string, unknown>;
-        teamId: string;
-        teamName: string;
-      };
-      expect(buildApproveMembershipUpdate(applicantLiveDoc, teamId, teamName)).toEqual(
-        tc.output,
-      );
     });
   }
 });
@@ -338,246 +320,7 @@ describe('requestTeamJoin', () => {
 
 /* ── approveTeamJoin ─────────────────────────── */
 
-describe('approveTeamJoin', () => {
-  const team: TeamDoc = {
-    id: 'team_main',
-    name: 'Main Team',
-    captainUid: 'cap_uid',
-    leaderUids: ['leader_uid'],
-    coachUids: [],
-  };
-  const reviewer: TeamMember = { uid: 'cap_uid', displayName: '主席' };
-  const message = {
-    id: 'msg_cap_1',
-    meta: {
-      teamId: 'team_main',
-      teamName: 'Main Team',
-      applicantUid: 'applicant_uid',
-      applicantName: '申請者',
-      groupId: 'tjr_group_1',
-    },
-  };
-
-  it('先讀 applicant live doc，再寫 users（含 serverTimestamp）；照 A 不呼叫 autoPromoteTeamRole', async () => {
-    getDocMock.mockResolvedValue({
-      exists: () => true,
-      data: () => ({
-        teamIds: ['team_a'],
-        teamNames: ['Team A'],
-        teamId: 'team_a',
-        teamName: 'Team A',
-      }),
-    } as never);
-    updateDocMock.mockResolvedValue(undefined as never);
-
-    const result = await approveTeamJoin({
-      team,
-      applicantUid: 'applicant_uid',
-      message,
-      reviewer,
-    });
-
-    expect(result.changed).toBe(true);
-
-    // 讀 users/applicant_uid
-    expect(getDocMock).toHaveBeenCalled();
-    const readRef = docMock.mock.calls.find((c) =>
-      (c as unknown[]).slice(1).join('/').endsWith('users/applicant_uid'),
-    );
-    expect(readRef).toBeTruthy();
-
-    // 寫 users/applicant_uid 帶 serverTimestamp + 正確 payload
-    const userWrite = updateDocMock.mock.calls.find((c) => {
-      const ref = (c[0] as { __ref?: string } | undefined)?.__ref ?? '';
-      return ref === 'users/applicant_uid';
-    });
-    expect(userWrite).toBeTruthy();
-    const payload = userWrite![1] as unknown as Record<string, unknown>;
-    expect(payload['teamIds']).toEqual(['team_a', 'team_main']);
-    expect(payload['teamNames']).toEqual(['Team A', 'Main Team']);
-    expect(payload['teamId']).toBe('team_a');
-    expect(payload['teamName']).toBe('Team A');
-    expect(payload['updatedAt']).toEqual({ __serverTimestamp: true });
-
-    // A handleTeamJoinAction 核准分支不重算角色
-    expect(callFnMock.mock.calls.some((c) => c[0] === 'autoPromoteTeamRole')).toBe(false);
-
-    // syncGroupActionStatus
-    const sync = callFnMock.mock.calls.find((c) => c[0] === 'syncGroupActionStatus');
-    expect(sync).toBeTruthy();
-    expect(sync![1]).toMatchObject({
-      groupId: 'tjr_group_1',
-      newStatus: 'approved',
-      reviewerName: '主席',
-    });
-
-    // 不直寫審核者收件匣（inbox Rules 只允許本人改 read／readAt），由 syncGroupActionStatus 更新
-    const inboxWrite = updateDocMock.mock.calls.find((c) => {
-      const ref = (c[0] as { __ref?: string } | undefined)?.__ref ?? '';
-      return ref.includes('/inbox/');
-    });
-    expect(inboxWrite).toBeUndefined();
-  });
-
-  it('changed=false（已在隊上）時不寫 users 但仍同步訊息狀態', async () => {
-    getDocMock.mockResolvedValue({
-      exists: () => true,
-      data: () => ({
-        teamIds: ['team_main'],
-        teamNames: ['Main Team'],
-        teamId: 'team_main',
-        teamName: 'Main Team',
-      }),
-    } as never);
-
-    const result = await approveTeamJoin({
-      team,
-      applicantUid: 'applicant_uid',
-      message,
-      reviewer,
-    });
-    expect(result.changed).toBe(false);
-
-    const userWrite = updateDocMock.mock.calls.find((c) => {
-      const ref = (c[0] as { __ref?: string } | undefined)?.__ref ?? '';
-      return ref === 'users/applicant_uid';
-    });
-    expect(userWrite).toBeUndefined();
-
-    const sync = callFnMock.mock.calls.find((c) => c[0] === 'syncGroupActionStatus');
-    expect(sync).toBeTruthy();
-  });
-
-  it('writeAuditLog 失敗不影響主結果', async () => {
-    getDocMock.mockResolvedValue({
-      exists: () => true,
-      data: () => ({
-        teamIds: ['team_a'],
-        teamNames: ['Team A'],
-        teamId: 'team_a',
-        teamName: 'Team A',
-      }),
-    } as never);
-    callFnMock.mockImplementation((async (name: string, request: unknown) => {
-      if (name === 'writeAuditLog') throw new Error('audit down');
-      return defaultCallFnImpl(name, request);
-    }) as never);
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
-
-    await expect(
-      approveTeamJoin({ team, applicantUid: 'applicant_uid', message, reviewer }),
-    ).resolves.toMatchObject({ changed: true });
-  });
-
-  it('users 主寫入失敗往外拋', async () => {
-    getDocMock.mockResolvedValue({
-      exists: () => true,
-      data: () => ({
-        teamIds: ['team_a'],
-        teamNames: ['Team A'],
-        teamId: 'team_a',
-        teamName: 'Team A',
-      }),
-    } as never);
-    updateDocMock.mockImplementation((async (ref: unknown) => {
-      const r = ref as { __ref?: string };
-      if (r.__ref === 'users/applicant_uid') throw new Error('permission-denied');
-    }) as never);
-
-    await expect(
-      approveTeamJoin({ team, applicantUid: 'applicant_uid', message, reviewer }),
-    ).rejects.toThrow(/permission-denied/);
-  });
-});
-
 /* ── rejectTeamJoin ──────────────────────────── */
-
-describe('rejectTeamJoin', () => {
-  const team: TeamDoc = {
-    id: 'team_main',
-    name: 'Main Team',
-    captainUid: 'cap_uid',
-    leaderUids: ['leader_uid'],
-    coachUids: [],
-  };
-  const reviewer: TeamMember = { uid: 'cap_uid', displayName: '主席' };
-  const message = {
-    id: 'msg_cap_1',
-    meta: {
-      teamId: 'team_main',
-      teamName: 'Main Team',
-      applicantUid: 'applicant_uid',
-      applicantName: '申請者',
-      groupId: 'tjr_group_1',
-    },
-  };
-
-  it('syncGroupActionStatus 是主要寫入：失敗時往外拋，且不通知申請人、不寫 audit', async () => {
-    callFnMock.mockImplementation((async (name: string) => {
-      if (name === 'syncGroupActionStatus') throw new Error('sync down');
-      return { success: true };
-    }) as never);
-    await expect(
-      rejectTeamJoin({ team, applicantUid: 'applicant_uid', message, reviewer }),
-    ).rejects.toThrow('sync down');
-    const names = callFnMock.mock.calls.map((c) => c[0]);
-    expect(names).toEqual(['syncGroupActionStatus']);
-  });
-
-  it('訊息沒有 groupId 時拒絕操作，不呼叫任何 Callable', async () => {
-    const legacy = { ...message, meta: { ...message.meta, groupId: undefined } };
-    await expect(
-      rejectTeamJoin({ team, applicantUid: 'applicant_uid', message: legacy as never, reviewer }),
-    ).rejects.toThrow(/groupId/);
-    expect(callFnMock).not.toHaveBeenCalled();
-  });
-
-  it('先同步審核狀態，再通知申請人', async () => {
-    await rejectTeamJoin({ team, applicantUid: 'applicant_uid', message, reviewer });
-    const names = callFnMock.mock.calls.map((c) => c[0]);
-    expect(names[0]).toBe('syncGroupActionStatus');
-    expect(names.indexOf('deliverToInbox')).toBeGreaterThan(0);
-  });
-
-  it('不寫 users、不直寫收件匣，只用 syncGroupActionStatus 更新審核狀態', async () => {
-    await rejectTeamJoin({ team, applicantUid: 'applicant_uid', message, reviewer });
-
-    const userWrite = updateDocMock.mock.calls.find((c) => {
-      const ref = (c[0] as { __ref?: string } | undefined)?.__ref ?? '';
-      return ref === 'users/applicant_uid';
-    });
-    expect(userWrite).toBeUndefined();
-
-    // inbox Rules 只允許本人改 read／readAt；審核者訊息由 syncGroupActionStatus 更新
-    const inboxWrite = updateDocMock.mock.calls.find((c) => {
-      const ref = (c[0] as { __ref?: string } | undefined)?.__ref ?? '';
-      return ref.includes('/inbox/');
-    });
-    expect(inboxWrite).toBeUndefined();
-
-    const sync = callFnMock.mock.calls.find((c) => c[0] === 'syncGroupActionStatus');
-    expect(sync).toBeTruthy();
-    expect(sync![1]).toMatchObject({ newStatus: 'rejected', reviewerName: '主席' });
-
-    // autoPromoteTeamRole 不應被呼叫
-    const autoPromote = callFnMock.mock.calls.find(
-      (c) => c[0] === 'autoPromoteTeamRole',
-    );
-    expect(autoPromote).toBeUndefined();
-  });
-
-  it('通知 applicant 透過 deliverToInbox', async () => {
-    await rejectTeamJoin({ team, applicantUid: 'applicant_uid', message, reviewer });
-    const calls = callFnMock.mock.calls.filter((c) => c[0] === 'deliverToInbox');
-    const toApplicant = calls.find(
-      (c) => (c[1] as { targetUid: string }).targetUid === 'applicant_uid',
-    );
-    expect(toApplicant).toBeTruthy();
-    const req = toApplicant![1] as { message: Record<string, unknown> };
-    expect(req.message['title']).toBe('俱樂部申請結果');
-    expect(req.message['body']).toContain('很抱歉');
-  });
-});
 
 /* ── leaveTeam ───────────────────────────────── */
 
@@ -709,36 +452,6 @@ describe('recountTeamMembers（K3）', () => {
     }),
   };
 
-  it('核准成功後呼叫 recountTeamMembers({ teamId })', async () => {
-    getDocMock.mockResolvedValue({ exists: () => true, data: () => ({ teamIds: [] }) } as never);
-    await approveTeamJoin({
-      team,
-      applicantUid: 'applicant_uid',
-      message: {
-        id: 'msg_1',
-        meta: { teamId: 'team_main', teamName: 'Main Team', applicantUid: 'applicant_uid', applicantName: '申請者', groupId: 'tjr_1' },
-      },
-      reviewer: { uid: 'cap_uid', displayName: '主席' },
-    });
-    const recount = callFnMock.mock.calls.filter((c) => c[0] === 'recountTeamMembers');
-    expect(recount).toHaveLength(1);
-    expect(recount[0]![1]).toEqual({ teamId: 'team_main' });
-  });
-
-  it('已在隊上（changed=false）不重算', async () => {
-    getDocMock.mockResolvedValue(liveSingleTeam as never);
-    await approveTeamJoin({
-      team,
-      applicantUid: 'applicant_uid',
-      message: {
-        id: 'msg_1',
-        meta: { teamId: 'team_main', teamName: 'Main Team', applicantUid: 'applicant_uid', applicantName: '申請者', groupId: 'tjr_1' },
-      },
-      reviewer: { uid: 'cap_uid', displayName: '主席' },
-    });
-    expect(callFnMock.mock.calls.some((c) => c[0] === 'recountTeamMembers')).toBe(false);
-  });
-
   it('退出後呼叫 recountTeamMembers；失敗只 warn、主結果成功', async () => {
     getDocMock.mockResolvedValue(liveSingleTeam as never);
     callFnMock.mockImplementation((async (name: string) => {
@@ -757,39 +470,6 @@ describe('recountTeamMembers（K3）', () => {
   });
 });
 
-describe('recountTeamMembers 不擋核准通知（K3 終驗修正）', () => {
-  it('人數重算尚未回來時，申請人通知已送出；核准在重算結束後才回傳', async () => {
-    getDocMock.mockResolvedValue({ exists: () => true, data: () => ({ teamIds: [] }) } as never);
-    let releaseRecount!: () => void;
-    const recountGate = new Promise<void>((resolve) => { releaseRecount = resolve; });
-    callFnMock.mockImplementation((async (name: string, request: unknown) => {
-      if (name === 'recountTeamMembers') {
-        await recountGate;
-        return { success: true, members: 3 };
-      }
-      return defaultCallFnImpl(name, request);
-    }) as never);
-
-    let settled = false;
-    const pending = approveTeamJoin({
-      team: { id: 'team_main', name: 'Main Team', captainUid: 'cap_uid', leaderUids: [], coachUids: [] },
-      applicantUid: 'applicant_uid',
-      message: {
-        id: 'msg_1',
-        meta: { teamId: 'team_main', teamName: 'Main Team', applicantUid: 'applicant_uid', applicantName: '申請者', groupId: 'tjr_1' },
-      },
-      reviewer: { uid: 'cap_uid', displayName: '主席' },
-    }).then((r) => { settled = true; return r; });
-
-    await vi.waitFor(() => {
-      expect(callFnMock.mock.calls.some((c) => c[0] === 'deliverToInbox')).toBe(true);
-    });
-    expect(settled).toBe(false);
-    releaseRecount();
-    await expect(pending).resolves.toMatchObject({ changed: true });
-  });
-});
-
 describe('入隊通知的 source 與關聯鍵', () => {
   const team: TeamDoc = {
     id: 'team_main',
@@ -797,17 +477,6 @@ describe('入隊通知的 source 與關聯鍵', () => {
     captainUid: 'cap_uid',
     leaderUids: ['leader_uid'],
     coachUids: ['coach_uid'],
-  };
-  const reviewer: TeamMember = { uid: 'cap_uid', displayName: '主席' };
-  const reviewMessage = {
-    id: 'msg_cap_1',
-    meta: {
-      teamId: 'team_main',
-      teamName: 'Main Team',
-      applicantUid: 'applicant_uid',
-      applicantName: '申請者',
-      groupId: 'tjr_group_1',
-    },
   };
   const keys = { teamId: 'team_main', applicantUid: 'applicant_uid' };
 
@@ -877,96 +546,4 @@ describe('入隊通知的 source 與關聯鍵', () => {
     expect(callFnMock).not.toHaveBeenCalled();
   });
 
-  it('approve：申請人與其他幹部的請求帶審核 source 與鍵，沒有多餘欄位', async () => {
-    await approveTeamJoin({
-      team,
-      applicantUid: 'applicant_uid',
-      message: reviewMessage,
-      reviewer,
-    });
-
-    const inbox = callsNamed('deliverToInbox');
-    const applicant = inbox.find((req) => req['targetUid'] === 'applicant_uid');
-    const broadcast = inbox.find((req) => req['targetUid'] === 'leader_uid');
-    expect(applicant).toBeTruthy();
-    expect(broadcast).toBeTruthy();
-    expect(inbox.filter((req) => req['targetUid'] === 'coach_uid')).toHaveLength(1);
-
-    for (const req of [applicant!, broadcast!]) {
-      expect(Object.keys(req).sort()).toEqual([
-        'applicantUid', 'message', 'targetRoles', 'targetTeamId', 'targetType', 'targetUid', 'teamId',
-      ]);
-      expect(req['teamId']).toBe('team_main');
-      expect(req['applicantUid']).toBe('applicant_uid');
-    }
-    expect((applicant!['message'] as Record<string, unknown>)['source']).toBe('team_join_review:approve');
-    expect((applicant!['message'] as Record<string, unknown>)['title']).toBe('俱樂部申請通過');
-    expect((broadcast!['message'] as Record<string, unknown>)['source']).toBe('team_join_review:broadcast:approve');
-
-    const line = callsNamed('enqueuePrivilegedLineNotification');
-    const applicantLine = line.find((req) => req['uid'] === 'applicant_uid');
-    const broadcastLine = line.find((req) => req['uid'] === 'leader_uid');
-    expect(applicantLine).toEqual({
-      uid: 'applicant_uid',
-      title: '俱樂部申請通過',
-      body: '恭喜！您已成功加入「Main Team」俱樂部，審核人：主席。',
-      category: 'system',
-      source: 'team_join_review:approve',
-      ...keys,
-    });
-    expect(broadcastLine).toEqual({
-      uid: 'leader_uid',
-      title: '入隊申請審核通知',
-      body: '「主席」已同意「申請者」加入「Main Team」的申請。',
-      category: 'system',
-      source: 'team_join_review:broadcast:approve',
-      ...keys,
-    });
-
-    const audit = callsNamed('writeAuditLog')[0]!;
-    expect(audit).toEqual({
-      action: 'team_join_approve',
-      targetType: 'team',
-      targetId: 'team_main',
-      targetLabel: 'Main Team',
-      result: 'success',
-      source: 'web',
-      meta: { teamId: 'team_main', statusTo: 'approved' },
-    });
-    expect(audit).not.toHaveProperty('applicantUid');
-  });
-
-  it('reject：申請人與其他幹部帶 reject source 與同一組鍵', async () => {
-    await rejectTeamJoin({
-      team,
-      applicantUid: ' applicant_uid ',
-      message: reviewMessage,
-      reviewer,
-    });
-
-    const applicant = callsNamed('deliverToInbox').find((req) => req['targetUid'] === 'applicant_uid');
-    expect((applicant?.['message'] as Record<string, unknown>)['source']).toBe('team_join_review:reject');
-    expect(applicant?.['applicantUid']).toBe('applicant_uid');
-    expect(applicant?.['teamId']).toBe('team_main');
-
-    const applicantLine = callsNamed('enqueuePrivilegedLineNotification')
-      .find((req) => req['uid'] === 'applicant_uid');
-    expect(applicantLine).toEqual({
-      uid: 'applicant_uid',
-      title: '俱樂部申請結果',
-      body: '很抱歉，您申請加入「Main Team」俱樂部未獲通過。如有疑問，請聯繫俱樂部職員。',
-      category: 'system',
-      source: 'team_join_review:reject',
-      ...keys,
-    });
-    const broadcastLine = callsNamed('enqueuePrivilegedLineNotification')
-      .find((req) => req['uid'] === 'coach_uid');
-    expect(broadcastLine).toMatchObject({
-      source: 'team_join_review:broadcast:reject',
-      ...keys,
-    });
-    expect(Object.keys(broadcastLine!).sort()).toEqual([
-      'applicantUid', 'body', 'category', 'source', 'teamId', 'title', 'uid',
-    ]);
-  });
 });

@@ -1,5 +1,5 @@
 // 俱樂部小組畫面的翻譯：字典放 locales-lazy/，跟著俱樂部詳情頁按需載入，不進首頁主程式與預載的 i18n 包。
-// 7 語系一致性由 scripts/check-i18n.mjs 檢查（namespace「clubs:lazy」）。key 一律 `subgroups.` 開頭。
+// 7 語系一致性由 scripts/check-i18n.mjs 檢查（namespace「clubs:lazy」）。key 以 `subgroups.`（小組）或 `joinReview.`（成員頁入隊審核、申請端被擋提示）開頭。
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { getCurrentLocale, useT } from '@/i18n/i18n';
 import type { Locale } from '@/i18n/locales';

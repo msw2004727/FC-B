@@ -62,6 +62,8 @@ import { MEMBER_SORT_KEYS, matchMemberQuery, sortMemberRows, type MemberSortKey 
 import './team-member-compact.css';
 import './team-member-cards.css';
 import './team-subgroups.css';
+import './team-join-review.css';
+import { formatReviewBadge } from './join-review-model';
 import { TeamRoleConfirmDialog } from './TeamRoleConfirmDialog';
 import { TeamSubgroupDeleteConfirm, TeamSubgroupManageSheet, TeamSubgroupRenameSheet, TeamSubgroupTagSheet } from './TeamSubgroupSheets';
 import { TeamSubgroupInviteSheet } from './TeamSubgroupInviteSheet';
@@ -89,6 +91,10 @@ export interface LegacyTeamMembersCardProps {
   onOpenProfile: (uid: string) => void;
   /** K4：剔除成功後由頁面就地移除該列（不重讀成員）。 */
   onMemberRemoved?: (uid: string) => void;
+  /** 加入申請審核（plan §10.5）：只有能審的人才傳（§10.4 同一判斷）；count 與成員頁籤紅點同一份。 */
+  joinReview?: { count: number; onOpen: () => void };
+  /** 非職員從站內信「前往審核」進來（plan §10.11）：頂端提示，2 秒後消失。 */
+  reviewDenied?: { onDone: () => void; durationMs?: number };
 }
 
 type MemberDialog =
@@ -115,6 +121,37 @@ function renderEditSvgIcon(): JSX.Element {
       <path d="M12 20h9"></path>
       <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"></path>
     </svg>
+  );
+}
+
+/** 審核鈕圖示（清單打勾）。 */
+function renderReviewSvgIcon(): JSX.Element {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"></path>
+      <path d="M9 3h6v4H9z"></path>
+      <path d="m9 14 2 2 4-4"></path>
+    </svg>
+  );
+}
+
+/** 非職員從站內信進來的一行提示：durationMs（預設 2 秒）後淡出並通知頁面清掉。 */
+function TeamReviewDeniedNotice({ text, onDone, durationMs = 2000 }: { text: string; onDone: () => void; durationMs?: number }): JSX.Element {
+  const [leaving, setLeaving] = useState(false);
+  useEffect(() => {
+    const fade = window.setTimeout(() => setLeaving(true), durationMs);
+    const done = window.setTimeout(onDone, durationMs + 300);
+    return () => {
+      window.clearTimeout(fade);
+      window.clearTimeout(done);
+    };
+    // 只在掛上時計時一次。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return (
+    <div class={`td-review-denied${leaving ? ' is-leaving' : ''}`} role="status">
+      {text}
+    </div>
   );
 }
 
@@ -189,6 +226,8 @@ export function LegacyTeamMembersCard({
   onTeamChanged,
   onOpenProfile,
   onMemberRemoved,
+  joinReview,
+  reviewDenied,
 }: LegacyTeamMembersCardProps): JSX.Element {
   const t = useT();
   const [editMode, setEditMode] = useState(false);
@@ -214,6 +253,8 @@ export function LegacyTeamMembersCard({
   const st = useSubgroupT(canReadSg);
   // 搜尋與排序（站長 12-08）：看得到名單的人都能用，字典跟小組同一包（按需載入），不看小組讀取權限。
   const qt = useSubgroupT(true);
+  // 入隊審核文案（joinReview.*）與小組同一份按需字典；字典到之前不畫審核鈕與提示。
+  const jt = useSubgroupT(!!joinReview || !!reviewDenied);
   const [groups, setGroups] = useState<TeamSubgroup[] | null>(null);
   // 成員賽事數據（俱樂部接賽事數據第三期）：登入者一頁讀一次 clubCompMembers，成員卡與放大卡共用，不另讀。
   // undefined＝讀取中、null＝讀不到（未登入或失敗：不顯示登錄場次與賽事數據區）。
@@ -224,6 +265,7 @@ export function LegacyTeamMembersCard({
   const compMembers: ClubCompMembers | null | undefined = compState && compState.key === compKey ? compState.members : undefined;
   // 教練只有邀請入口：沒有任何小組時沒東西可邀請，不顯示入口。
   const showSgEntry = canInviteSg && !!st && !!groups && (canManageSg || groups.length > 0);
+  const showReviewBtn = !!joinReview && !!jt;
   // 所有已存在的小組文件代號（含解析失敗沒列進 groups 的），新增時挑空號要全部避開。
   const takenSgIds = useRef<Set<string>>(new Set());
   const [sgDialog, setSgDialog] = useState<SubgroupDialog | null>(null);
@@ -1123,8 +1165,10 @@ export function LegacyTeamMembersCard({
       class={`td-member-management-panel td-member-cards${effectiveEditMode ? ' is-editing' : ''}`}
       id="team-members-section"
     >
+      {reviewDenied && jt && <TeamReviewDeniedNotice text={jt('joinReview.denied')} {...reviewDenied} />}
       <div class="td-member-panel-pad">
-        <div id="team-members-toggle" class="td-member-top">
+        {/* 站長 Q1（01c）：審核、小組、成員管理三顆都出現時，人數獨立一行、三顆排下一行。 */}
+        <div id="team-members-toggle" class={`td-member-top${showReviewBtn && showSgEntry && canManage ? ' is-stacked' : ''}`}>
           <div class="td-member-head-copy">
             {/* 篩選小組時顯示「篩選後／全部」（短字串，360 寬不擠右側兩鈕）。 */}
             <div class="td-member-total">
@@ -1132,8 +1176,28 @@ export function LegacyTeamMembersCard({
               {anyNarrowing ? <span class="td-mc-total-of">{`／${roster.length}`}</span> : ' 位成員'}
             </div>
           </div>
-          {(canManage || showSgEntry) && (
+          {(canManage || showSgEntry || showReviewBtn) && (
             <div class="sg-head-actions">
+              {joinReview && jt && (
+                <button
+                  class="td-member-edit-btn td-member-review-btn"
+                  type="button"
+                  disabled={busy}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    if (actionLock.current) return;
+                    joinReview.onOpen();
+                  }}
+                >
+                  <span class="td-member-edit-icon">{renderReviewSvgIcon()}</span>
+                  <span class="td-member-edit-text">{jt('joinReview.reviewBtn')}</span>
+                  {formatReviewBadge(joinReview.count) && (
+                    <span class="notif-badge td-review-badge" aria-label={jt('joinReview.badgeLabel', { count: joinReview.count })}>
+                      {formatReviewBadge(joinReview.count)}
+                    </span>
+                  )}
+                </button>
+              )}
               {showSgEntry && (
                 <button
                   class="td-member-edit-btn sg-head-btn"

@@ -14,7 +14,8 @@ import { _resetTeamTabMemoryForTest } from '../components/legacy/team-detail-tab
 import { renderEventRows, TeamDetailV2Panels, type TeamDetailV2PanelsProps } from '../components/legacy/TeamDetailV2Panels';
 import type { TeamDetailWeekStripProps } from '../components/legacy/TeamDetailWeekStrip';
 import { loadTeam, loadTeamMembers, peekCachedTeam } from '../data/teams-repo';
-import { leaveTeam, requestTeamJoin } from '../data/membership';
+import { JoinRequestBlockedError, leaveTeam, requestTeamJoin } from '../data/membership';
+import { countPendingJoinRequests, loadApplicantProfiles, loadCentralJoinRequests } from '../data/join-requests';
 import { deleteTeamViaCallable } from '../data/teams-admin-write';
 import { useViewer, requestViewerRefresh, type ViewerView } from '@/features/profile/data/viewer';
 import { getEventsRepo } from '@/features/events/data/events-repo';
@@ -152,9 +153,19 @@ vi.mock('../data/teams-repo', () => ({
   peekCachedTeam: vi.fn(() => null),
 }));
 
-vi.mock('../data/membership', () => ({
+vi.mock('../data/membership', async (importOriginal) => ({
+  JoinRequestBlockedError: (await importOriginal<typeof import('../data/membership')>()).JoinRequestBlockedError,
   requestTeamJoin: vi.fn(),
   leaveTeam: vi.fn(),
+  reviewTeamJoinRequest: vi.fn(),
+}));
+
+// 入隊審核資料層（club-unify §10.5）：純函式用真的，讀取改替身；預設沒有待審。
+vi.mock('../data/join-requests', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../data/join-requests')>()),
+  countPendingJoinRequests: vi.fn(),
+  loadCentralJoinRequests: vi.fn(),
+  loadApplicantProfiles: vi.fn(),
 }));
 
 vi.mock('../data/teams-admin-write', () => ({
@@ -399,6 +410,9 @@ beforeEach(() => {
   vi.mocked(loginForClubs).mockResolvedValue();
   vi.mocked(loadViewerRegistrations).mockResolvedValue([]);
   vi.mocked(appConfirm).mockResolvedValue(true);
+  vi.mocked(countPendingJoinRequests).mockResolvedValue(0);
+  vi.mocked(loadCentralJoinRequests).mockResolvedValue({ rows: [], cursor: null });
+  vi.mocked(loadApplicantProfiles).mockResolvedValue(new Map());
   loadEvents.mockResolvedValue(['events']);
   snapshot.mockReturnValue({ active: [], terminal: [] });
   vi.mocked(getEventsRepo).mockReturnValue({
@@ -2671,5 +2685,73 @@ describe('TeamDetailPage 小組邀請連結 ?sgi=', () => {
     await screen.findByText('測試俱樂部');
     await waitFor(() => expect(sessionStorage.getItem(PENDING_KEY)).toBeNull());
     expect(screen.queryByTestId('sgi-accept-stub')).toBeNull();
+  });
+});
+
+describe('TeamDetailPage 入隊審核（club-unify §10.5／§10.11）', () => {
+  afterEach(() => {
+    history.replaceState(null, '', '/');
+  });
+
+  it('幹部：成員頁籤紅點與成員卡審核鈕用同一個待審數', async () => {
+    vi.mocked(countPendingJoinRequests).mockResolvedValue(3);
+    vi.mocked(useViewer).mockReturnValue(viewer('captain', ['club']));
+    render(<TeamDetailPage />);
+    await screen.findByText('測試俱樂部');
+    const badge = (): Element | null => document.querySelector('[data-tab="members"] .td-review-badge');
+    await waitFor(() => expect(badge()?.textContent).toBe('3'));
+    expect(badge()?.getAttribute('aria-label')).toBe('3 筆待審');
+    expect(panelsMock.latestProps?.joinReview?.count).toBe(3);
+    expect(vi.mocked(countPendingJoinRequests)).toHaveBeenCalledWith('club');
+    // 自己收件匣沒有這隊的副本：只發 count，不讀清單。
+    expect(vi.mocked(loadCentralJoinRequests)).not.toHaveBeenCalled();
+  });
+
+  it('非幹部：不讀待審數、不給審核入口', async () => {
+    vi.mocked(useViewer).mockReturnValue(viewer('u1', ['club']));
+    render(<TeamDetailPage />);
+    await screen.findByText('測試俱樂部');
+    expect(vi.mocked(countPendingJoinRequests)).not.toHaveBeenCalled();
+    expect(panelsMock.latestProps?.joinReview).toBeUndefined();
+  });
+
+  it('非幹部從站內信進來（?tab=members&review=1）：切到成員頁、給一次提示，網址拿掉參數', async () => {
+    history.replaceState(null, '', '/teams/club?tab=members&review=1&x=1');
+    vi.mocked(useViewer).mockReturnValue(viewer('u1', ['club']));
+    const view = render(<TeamDetailPage />);
+    await screen.findByText('測試俱樂部');
+    await waitFor(() => expect(panelsMock.latestProps?.reviewDenied).toBeDefined());
+    expect(view.container.querySelector('.td-v2-panel-members.active')).toBeTruthy();
+    expect(window.location.search).toBe('?x=1');
+    act(() => panelsMock.latestProps?.reviewDenied?.onDone());
+    await waitFor(() => expect(panelsMock.latestProps?.reviewDenied).toBeUndefined());
+  });
+
+  it('幹部從站內信進來：自動打開審核清單', async () => {
+    history.replaceState(null, '', '/teams/club?tab=members&review=1');
+    vi.mocked(countPendingJoinRequests).mockResolvedValue(1);
+    vi.mocked(loadCentralJoinRequests).mockResolvedValue({
+      rows: [{ applicantUid: 'Ua', groupId: 'tjr_1', teamId: 'club', requestedAtMs: Date.UTC(2026, 11, 1, 2), source: 'central', fallbackName: '', coveredGroupIds: ['tjr_1'] }],
+      cursor: null,
+    } as never);
+    vi.mocked(loadApplicantProfiles).mockResolvedValue(new Map([['Ua', { exists: true, name: '申請人甲', pictureUrl: null, teamIds: [] }]]));
+    vi.mocked(useViewer).mockReturnValue(viewer('captain', ['club']));
+    render(<TeamDetailPage />);
+    await screen.findByText('申請人甲');
+    expect(screen.getByText('加入申請')).toBeTruthy();
+    expect(window.location.search).toBe('');
+    expect(panelsMock.latestProps?.reviewDenied).toBeUndefined();
+  });
+
+  it('申請被伺服器擋下（冷卻中）：提示剩餘小時，不顯示通用錯誤', async () => {
+    const toastSpy = vi.spyOn(toast, 'show');
+    vi.mocked(requestTeamJoin).mockRejectedValue(new JoinRequestBlockedError('JOIN_REQUEST_COOLDOWN', 5));
+    render(<TeamDetailPage />);
+    await screen.findByText('測試俱樂部');
+    fireEvent.click(screen.getByRole('button', { name: '加入俱樂部' }));
+    await waitFor(() => expect(toastSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ message: '申請未通過，可於 5 小時後再次申請' }),
+    ));
+    expect(toastSpy).not.toHaveBeenCalledWith(expect.objectContaining({ tone: 'error' }));
   });
 });

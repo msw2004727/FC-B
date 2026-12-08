@@ -86,6 +86,10 @@ const TEAM_JOIN_REVIEW_KEYS: Readonly<Record<string, string>> = {
   TEAM_JOIN_SELF_REVIEW_DENIED: 'clubs.joinReview.error.selfReview',
   TEAM_JOIN_REVIEW_RETRY: 'clubs.joinReview.error.retry',
   TEAM_JOIN_REVIEW_FAILED: 'clubs.joinReview.error.failed',
+  // club-unify §10 伺服器新增的原因碼：沿用既有文案，不加首頁字典（申請人帳號不存在時清單本身只留「拒絕」）。
+  APPLICANT_NOT_FOUND: 'clubs.joinReview.error.notFound',
+  TEAM_JOIN_REQUEST_MISMATCH: 'clubs.joinReview.error.notFound',
+  TEAM_NOT_FOUND: 'clubs.joinReview.error.teamInvalid',
 };
 
 export const TEAM_JOIN_REVIEW_FALLBACK_KEY = 'clubs.joinReview.error.failed';

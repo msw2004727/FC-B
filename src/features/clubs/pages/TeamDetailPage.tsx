@@ -4,7 +4,7 @@ import { useLocation, useRoute } from 'preact-iso';
 import { useGoBack } from '@/core/back-guard';
 import { COURSES_ENABLED } from '@/features/education/flags';
 import { getLastKnownAuthUid } from '@/data/auth';
-import { lt, useT } from '@/i18n/i18n';
+import { getCurrentLocale, lt, useT } from '@/i18n/i18n';
 import { appConfirm } from '@/ui/AppConfirm';
 import { Text } from '@/ui/Text';
 import { toast } from '@/ui/Toast';
@@ -25,7 +25,7 @@ import { copyToClipboard } from '@/features/events/data/activity-share';
 import { buildShareUrl } from '@/features/events/data/event-share-builders';
 import { loadTeam, loadTeamMembers, peekCachedTeam } from '../data/teams-repo';
 import { readTeamDetailCache, writeTeamDetailCache } from '../data/team-detail-cache';
-import { leaveTeam, requestTeamJoin } from '../data/membership';
+import { JoinRequestBlockedError, leaveTeam, requestTeamJoin } from '../data/membership';
 import {
   buildTeamRoster,
   // ASSUMPTION: 未附 import 區塊，此具名 import 為獨立一行且僅供原 canManageRoster 使用。
@@ -76,6 +76,9 @@ import {
 } from '../components/legacy/team-form-loader';
 import { useTeamImageUpload } from '../components/legacy/use-team-image-upload';
 import { PageSpinner } from '@/ui/PageSpinner';
+import { TeamJoinReviewSheet } from '../components/legacy/TeamJoinReviewSheet';
+import { loadSubgroupDict, makeSubgroupT, useSubgroupT } from '../subgroups-i18n';
+import { readJoinReviewDeepLink, useJoinReview } from './use-join-review';
 import '../legacy/team.css';
 import '../legacy/team-detail-v2.css';
 import '../legacy/team-detail-poster.css';
@@ -221,7 +224,11 @@ function TeamDetailContent({
   const [teamAttempt, setTeamAttempt] = useState(0);
   const [memberAttempt, setMemberAttempt] = useState(0);
   const [eventAttempt, setEventAttempt] = useState(0);
-  const [pickedTab, setPickedTab] = useState<V2TabKey | null>(null);
+  // 站內信「前往審核」深連結（?tab=members&review=1，plan §10.11）：開頁時讀一次，權限判定後才從網址拿掉。
+  const [reviewLink] = useState(() => readJoinReviewDeepLink());
+  const [pickedTab, setPickedTab] = useState<V2TabKey | null>(
+    reviewLink.review && reviewLink.tab === 'members' ? 'members' : null,
+  );
   const shellRef = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
   // 退出俱樂部送出中（確認後才設）：只讓退出圖示鈕轉圈，其他鈕照舊由 busy 停用
@@ -331,6 +338,14 @@ function TeamDetailContent({
     onSaved: () => reloadTeamSilently(),
   });
   const createEntry = useCreateEventEntry(viewer);
+  const joinReview = useJoinReview({
+    team,
+    viewer,
+    enabled: !!team && !provisional && !!viewer.uid,
+    deepLink: reviewLink.review,
+    onMembershipChanged: () => setMemberAttempt((v) => v + 1),
+  });
+  const reviewT = useSubgroupT(joinReview.canReview);
   const onFormSaved = useEventFormPostSave({
     viewer,
     close: createEntry.closeForm,
@@ -698,7 +713,11 @@ function TeamDetailContent({
   const totalGames = wins + draws + losses;
   const winRate = totalGames > 0 ? Math.round((wins / totalGames) * 100) : 0;
 
-  const tabs = getTabsForTeam(team, totalGames);
+  const tabs = getTabsForTeam(team, totalGames).map((item) =>
+    item.key === 'members' && joinReview.count > 0 && reviewT
+      ? { ...item, badge: joinReview.count, badgeLabel: reviewT('joinReview.badgeLabel', { count: joinReview.count }) }
+      : item,
+  );
   const tabKeys = new Set(tabs.map((item) => item.key));
   const activeTab = pickedTab && tabs.some((item) => item.key === pickedTab)
     ? pickedTab
@@ -760,6 +779,16 @@ function TeamDetailContent({
       }
     } catch (error) {
       if (!alive.current) return;
+      if (error instanceof JoinRequestBlockedError) {
+        // 伺服器擋下（審核中／被拒冷卻中，club-unify §10）：按需字典到了再提示剩餘小時；字典讀不到退回通用錯誤。
+        const key = error.code === 'JOIN_REQUEST_PENDING' ? 'joinReview.blocked.pending' : 'joinReview.blocked.cooldown';
+        const hours = error.retryAfterHours;
+        void loadSubgroupDict(getCurrentLocale()).then(
+          (dict) => toast.show({ message: makeSubgroupT(dict)(key, { hours }) }),
+          () => toast.show({ message: t('clubs.actionError'), tone: 'error' }),
+        );
+        return;
+      }
       toast.show({ message: t('clubs.actionError'), tone: 'error' });
     } finally {
       joinRing.fail();
@@ -923,6 +952,8 @@ function TeamDetailContent({
               viewer={viewer}
               onTeamChanged={() => reloadTeamSilently()}
               onMemberRemoved={handleMemberRemoved}
+              joinReview={joinReview.canReview ? { count: joinReview.count, onOpen: joinReview.openSheet } : undefined}
+              reviewDenied={joinReview.denied ? { onDone: joinReview.clearDenied } : undefined}
               canCreateEvent={!provisional && canCreateEvent}
               onCreateEvent={handleCreateEvent}
               creatingEvent={createEntry.busy}
@@ -938,6 +969,21 @@ function TeamDetailContent({
                 void login();
               }}
             />
+
+            {joinReview.sheet && reviewT ? (
+              <TeamJoinReviewSheet
+                t={reviewT}
+                status={joinReview.sheet.status}
+                items={joinReview.sheet.items}
+                remaining={joinReview.sheet.remaining}
+                loadingMore={joinReview.sheet.loadingMore}
+                onReview={joinReview.review}
+                onOpenProfile={onOpenProfile}
+                onLoadMore={joinReview.loadMore}
+                onRetry={joinReview.retry}
+                onClose={joinReview.closeSheet}
+              />
+            ) : null}
 
             <div class="td-v2-course-modal" hidden aria-hidden="true">
               <div class="td-v2-modal-backdrop" data-td-v2-action="close-course" />

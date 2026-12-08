@@ -1,0 +1,7 @@
+{
+  "teamJoin": {
+    "goReview": "ไปพิจารณา",
+    "approvedBy": "{name} อนุมัติแล้ว",
+    "rejectedBy": "{name} ปฏิเสธแล้ว"
+  }
+}

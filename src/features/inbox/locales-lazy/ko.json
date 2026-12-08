@@ -1,0 +1,7 @@
+{
+  "teamJoin": {
+    "goReview": "심사하러 가기",
+    "approvedBy": "{name} 님이 승인함",
+    "rejectedBy": "{name} 님이 거절함"
+  }
+}

@@ -14,12 +14,18 @@ import {
   isTeamTeachingTagged,
 } from '../../data/team-list-model';
 import type { TeamCategoryKey } from '../../data/types';
+import { formatReviewBadge } from './join-review-model';
+import './team-join-review.css';
 
 export type V2TabKey = 'overview' | 'courses' | 'events' | 'members' | 'record' | 'feed';
 
 export interface V2TabDef {
   key: V2TabKey;
   label: string;
+  /** 成員頁籤的待審申請數（plan §10.5）：>0 時名稱右上角顯示紅點數字。 */
+  badge?: number;
+  /** 紅點的無障礙名稱（例：「3 筆待審」），由頁面帶字典文案。 */
+  badgeLabel?: string;
 }
 
 export function sanitizeHttpImageUrl(rawUrl: unknown): string {
@@ -553,7 +559,14 @@ export function TeamDetailV2Header({
                 data-tab={item.key}
                 onClick={() => onSelectTab(item.key)}
               >
-                {item.label}
+                {formatReviewBadge(item.badge ?? 0) ? (
+                  <span class="td-review-badge-host">
+                    {item.label}
+                    <span class="notif-badge td-review-badge" aria-label={item.badgeLabel}>
+                      {formatReviewBadge(item.badge ?? 0)}
+                    </span>
+                  </span>
+                ) : item.label}
               </button>
             );
           })}

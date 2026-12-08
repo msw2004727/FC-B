@@ -40,6 +40,7 @@ import { toast } from '@/ui/Toast';
 import { getUserFacingMessage } from '@/features/clubs/data/user-team-errors';
 import { FRIENDS_ENABLED } from '@/core/hidden-features';
 import { FollowNoticeList, isFollowNotice } from '@/features/profile/friends/FollowNoticeList';
+import { useTeamJoinInboxT } from '../team-join-i18n';
 
 // 「關注的人開團」一區（2026-12-08 預覽 07）：延後載入（含 friends-cache），沒關注任何人時不畫。
 const FollowOpenSection = lazy(() => import('@/features/profile/friends/FollowOpenSection'));
@@ -142,6 +143,7 @@ function pmTimeMs(value: unknown): number {
 
 export default function InboxPage(): JSX.Element {
   const lt = useLegacyT();
+  const teamJoinT = useTeamJoinInboxT();
   const { route } = useLocation();
   const viewer = useViewer();
   const uid = viewer.uid;
@@ -573,6 +575,38 @@ export default function InboxPage(): JSX.Element {
     const actionType = String(msg.actionType ?? '').trim();
     if (!actionType) return null;
     const status = effectiveActionStatus(msg);
+
+    // 入隊申請（club-unify plan §10.11）：站內信只當提醒，不在這裡審；一律給「前往審核」，已審的信另顯示「已由某某同意／拒絕」。
+    if (actionType === 'team_join_request') {
+      const teamId = String(msg.meta?.teamId ?? '').trim();
+      const entry = status && status !== 'pending' ? TEAM_JOIN_STATUS[status] : null;
+      const reviewer = String((msg as { reviewerName?: unknown }).reviewerName ?? '').trim();
+      const reviewedKey = status === 'approved' ? 'teamJoin.approvedBy' : status === 'rejected' ? 'teamJoin.rejectedBy' : '';
+      return (
+        <>
+          {entry && (
+            <div class="msg-action-status" style={entry.style} data-no-translate>
+              {reviewer && reviewedKey ? teamJoinT(reviewedKey, { name: reviewer }) : lt(entry.label, entry.label)}
+            </div>
+          )}
+          {teamId && (
+            <div class="msg-action-btns">
+              <button
+                type="button"
+                class="primary-btn"
+                style={{ whiteSpace: 'nowrap' }}
+                onClick={() => {
+                  setSelectedMsgId(null);
+                  route(`/teams/${encodeURIComponent(teamId)}?tab=members&review=1`);
+                }}
+              >
+                {teamJoinT('teamJoin.goReview')}
+              </button>
+            </div>
+          )}
+        </>
+      );
+    }
 
     // 非 pending：顯示狀態標籤（照 A message-render.js#133-273 team_join 分支）
     if (status && status !== 'pending') {
