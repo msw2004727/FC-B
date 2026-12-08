@@ -904,7 +904,7 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 /* 比賽日「日期｜開始｜結束」同一列、底緣對齊；日期格的原生日曆小圖示收成整格可點，值才放得下 */
 .cph-day3 { display: grid; grid-template-columns: 3fr 2fr 2fr; gap: 8px; align-items: end; }
 .cph-day3 > * { min-width: 0; }
-.cph-day3 .ui-input input { padding-inline: 10px; }
+.cph-day3 .ui-input input { padding-inline: 9px; }
 .cph-day3 input[type="date"] { position: relative; }
 .cph-day3 input[type="date"]::-webkit-calendar-picker-indicator { position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: auto; height: auto; margin: 0; padding: 0; opacity: 0; cursor: pointer; }
 /* 左標籤、右內容的等高列（放在 .d2-lines 裡）；內容太長單行省略 */
