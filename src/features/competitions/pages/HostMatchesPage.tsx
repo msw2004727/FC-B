@@ -61,7 +61,8 @@ import { LiveBoundary } from '../live';
 import { CpGate, CpLoadFailed, errorOf, loadFailOf, reasonText } from '../ui/feedback';
 import { DateField } from '../ui/fields';
 import { scheduleLabels } from '../ui/schedule-board';
-import { CpCard, CpFrame, CpI18nPending, LockIcon, NextIcon, ResetIcon } from '../ui/shell';
+import { CpCard, CpFrame, CpI18nPending, LockIcon, NextIcon } from '../ui/shell';
+import { MoreMenu, type MoreMenuItem } from '../ui/more-menu';
 import { StatusTag, type StatusKind } from '../ui/status-tag';
 import { MatchVs, MatchWhen } from '../ui/match-row';
 import { HostFlexCards, type FlexWriteResult, type ShiftRequest, type SwapRequest } from './host-flex';
@@ -228,7 +229,7 @@ function HostMatchesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
   }
   if (!allowedOf(env, competition, bundle?.staff ?? null)) {
     return (
-      <CpFrame title={ct('hostListTitle')}>
+      <CpFrame flat title={ct('hostListTitle')}>
         <CpGate icon={<LockIcon />} text={ct('reason.NOT_HOST')}>
           <Button variant="primary" onClick={() => route(`/competitions/${cid}`)}>{ct('backToCompetition')}</Button>
         </CpGate>
@@ -754,7 +755,7 @@ function HostMatchesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
   const nextId = sb?.next?.id ?? null;
 
   return (
-    <CpFrame title={ct('hostListTitle')} context={comp.name}>
+    <CpFrame flat title={ct('hostListTitle')} context={comp.name}>
       {posted ? <p class="s4b-alert" role="status">{ct('autoPost')}</p> : null}
       {showFlex ? (
         <HostFlexCards
@@ -767,7 +768,7 @@ function HostMatchesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
           onSwap={runSwap}
           onOpen={() => setPosted(false)}
         />
-      ) : board ? <section class="d2-hero d2-hero--bare">{board}</section> : null}
+      ) : board}
       {matches.length === 0 ? (
         competitionPhase(comp, now) === 'done' ? (
           <CpCard>
@@ -802,6 +803,24 @@ function HostMatchesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
                     const forfeitOnly = rowActions.includes('score') && !scoreOpen;
                     // 籤位模型 S1：對戰待抽籤時改期、換場照常；記結果、棄權、記分、取消停用（後端 TEAMS_PENDING）。
                     const pending = isMatchPending(match);
+                    const scoreLive = (): void => route(`/competitions/${cid}/matches/${match.id}/score`);
+                    const primaryKind = rowActions.includes('confirm') ? 'confirm' : scoreEntry ? 'score-live' : scoreOpen ? 'score' : null;
+                    const primary = primaryKind === 'confirm'
+                      ? <Button key="confirm" variant="primary" size="sm" class="cph-last" disabled={busy} loading={acting === `confirm:${match.id}`} onClick={() => { void submitConfirm(match); }}>{ct('confirmMatch')}</Button>
+                      : primaryKind === 'score-live'
+                        ? <Button key="score-live" variant="secondary" size="sm" class="cph-last" trailing={<NextIcon />} disabled={busy || pending} onClick={scoreLive}>{ct('scoreTitle')}</Button>
+                        : primaryKind === 'score'
+                          ? <Button key="score" variant="secondary" size="sm" class="cph-last" disabled={busy || pending} onClick={() => openScore(match)}>{ct('enterScore')}</Button>
+                          : null;
+                    // ⋮ 選單沒有停用狀態：待抽籤時停用的動作不列出，送出中選了不動作（同原本按鈕的停用條件）
+                    const guard = (fn: () => void) => () => { if (!busy) fn(); };
+                    const menuItems: MoreMenuItem[] = [];
+                    if (scoreEntry && primaryKind !== 'score-live' && !pending) menuItems.push({ key: 'score-live', label: ct('scoreTitle'), onSelect: guard(scoreLive) });
+                    if (scoreOpen && primaryKind !== 'score' && !pending) menuItems.push({ key: 'score', label: ct('enterScore'), onSelect: guard(() => openScore(match)) });
+                    if (forfeitOnly && !pending) menuItems.push({ key: 'forfeit', label: ct('forfeitTitle'), onSelect: guard(() => openForfeit(match)) });
+                    if (rowActions.includes('reschedule')) menuItems.push({ key: 'reschedule', label: ct('reschedTitle'), onSelect: guard(() => openReschedule(match)) });
+                    if (rowActions.includes('cancel') && !pending) menuItems.push({ key: 'cancel', label: ct('cancelMatch'), danger: true, onSelect: guard(() => openCancel(match)) });
+                    if (reset) menuItems.push({ key: 'reset', label: ct('resetMatch'), danger: true, onSelect: guard(() => openReset(match)) });
                     return (
                       <li class={`cp3-m${badge === 'live' ? ' cp3-m--live' : badge === 'cancelled' ? ' cp3-m--off' : match.id === nextId ? ' cp3-m--next' : ''}`} key={match.id}>
                         <div class="cp3-m__top">
@@ -810,13 +829,12 @@ function HostMatchesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
                           ) : (
                             <MatchWhen time={formatKickoffClock(match.kickoffAt)} venue={match.venueName} />
                           )}
-                          {badge && reset ? (
-                            <span class="cp3-tags">
-                              <StatusTag kind={badgeKind(badge)} label={statusText(ct, match.status)} />
-                              <Button variant="ghost" size="sm" class="cph-reset" leading={<ResetIcon />} disabled={busy} onClick={() => openReset(match)}>{ct('resetMatch')}</Button>
+                          {badge ? <StatusTag kind={badgeKind(badge)} label={statusText(ct, match.status)} class={menuItems.length > 0 ? 'cph-last' : undefined} /> : null}
+                          {menuItems.length > 0 ? (
+                            <span class="cph-mmore">
+                              <MoreMenu label={`${ct('more')} ${sideLabel(match.home, ct, true)} ${ct('vsWord')} ${sideLabel(match.away, ct, true)}`} items={menuItems} />
                             </span>
                           ) : null}
-                          {badge && !reset ? <StatusTag kind={badgeKind(badge)} label={statusText(ct, match.status)} /> : null}
                         </div>
                         <MatchVs
                           home={{ id: match.home.teamId, name: sideLabel(match.home, ct, true) }}
@@ -829,29 +847,8 @@ function HostMatchesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
                         {match.status === 'cancelled' && match.cancelReason ? (
                           <p class="cpm-reason"><b>{ct('reasonPrefix')}</b>　{match.cancelReason}</p>
                         ) : null}
-                        {rowActions.length > 0 || scoreEntry ? (
-                          <div class="cp3-m__act">
-                            {/* 顧問 §3.469：DOM 順序跟著畫面（確認 → 登錄比分 → 記分 → 改期 ……… 取消這場），按鈕的集合與出現條件不動 */}
-                            {rowActions.includes('confirm') ? (
-                              <Button key="confirm" variant="primary" size="sm" disabled={busy} loading={acting === `confirm:${match.id}`} onClick={() => { void submitConfirm(match); }}>{ct('confirmMatch')}</Button>
-                            ) : null}
-                            {scoreOpen ? (
-                              <Button key="score" variant="secondary" size="sm" disabled={busy || pending} onClick={() => openScore(match)}>{ct('enterScore')}</Button>
-                            ) : null}
-                            {forfeitOnly ? (
-                              <Button key="forfeit" variant="secondary" size="sm" disabled={busy || pending} onClick={() => openForfeit(match)}>{ct('forfeitTitle')}</Button>
-                            ) : null}
-                            {scoreEntry ? (
-                              <Button key="score-live" variant="secondary" size="sm" trailing={<NextIcon />} disabled={busy || pending} onClick={() => route(`/competitions/${cid}/matches/${match.id}/score`)}>{ct('scoreTitle')}</Button>
-                            ) : null}
-                            {rowActions.includes('reschedule') ? (
-                              <Button key="reschedule" variant="secondary" size="sm" disabled={busy} onClick={() => openReschedule(match)}>{ct('reschedTitle')}</Button>
-                            ) : null}
-                            {rowActions.includes('cancel') ? (
-                              <Button key="cancel" variant="danger" size="sm" disabled={busy || pending} onClick={() => openCancel(match)}>{ct('cancelMatch')}</Button>
-                            ) : null}
-                          </div>
-                        ) : null}
+                        {/* cp-host 第 3 批：每場只留一顆依狀態決定的主要動作（確認 → 記分 → 登錄比分），其餘收進右上 ⋮；集合與出現條件不變 */}
+                        {primary ? <div class="cp3-m__act">{primary}</div> : null}
                         {pending && (rowActions.length > 0 || scoreEntry) ? <p class="cpm-reason cps-note">{ct('reason.TEAMS_PENDING')}</p> : null}
                         {notice('confirm', match.id)}
                       </li>
@@ -872,7 +869,7 @@ function HostMatchesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
         </div>
       ) : null}
       {panel?.kind === 'score' && active ? (
-        <BottomSheet open class="d2-panel" title={ct('scoreSheetTitle')} onClose={closePanel} busy={busy}>
+        <BottomSheet open class="d2-panel cph-flat" title={ct('scoreSheetTitle')} onClose={closePanel} busy={busy}>
           <div class="cps-sheet-body">
             <p class="cp3-ctx">
               {active.kickoffAt == null ? ct('timeTbd') : `${formatKickoffClock(active.kickoffAt)}${active.venueName ? `　${active.venueName}` : ''}`}
@@ -908,7 +905,7 @@ function HostMatchesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
       {panel?.kind === 'forfeit' && active ? (
         <BottomSheet
           open
-          class="d2-panel"
+          class="d2-panel cph-flat"
           title={ct('forfeitTitle')}
           onClose={closePanel}
           busy={busy}
@@ -946,7 +943,7 @@ function HostMatchesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
       {panel?.kind === 'reset' && active ? (
         <Modal
           open
-          class="d2-panel"
+          class="d2-panel cph-flat"
           title={ct('resetTitle')}
           onClose={closePanel}
           busy={busy}
@@ -973,7 +970,7 @@ function HostMatchesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
       {panel?.kind === 'cancel' && active ? (
         <BottomSheet
           open
-          class="d2-panel"
+          class="d2-panel cph-flat"
           title={ct('cancelMatch')}
           onClose={closePanel}
           busy={busy}
@@ -1007,7 +1004,7 @@ function HostMatchesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
       {endOpen ? (
         <Modal
           open
-          class="d2-panel"
+          class="d2-panel cph-flat"
           title={ct('endTitle')}
           onClose={() => { if (!lock.current) setEndOpen(false); }}
           busy={busy}
@@ -1039,7 +1036,7 @@ function HostMatchesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
       {panel?.kind === 'reschedule' && active ? (
         <BottomSheet
           open
-          class="d2-panel"
+          class="d2-panel cph-flat"
           title={ct('reschedTitle')}
           onClose={closePanel}
           busy={busy}

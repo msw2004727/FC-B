@@ -218,15 +218,33 @@ describe('詳情頁共同主辦選單', () => {
   });
 });
 
-describe('人員頁與指派頁標題（站長 12-03：人員頁改「人員」，指派頁維持「指派」）', () => {
-  it('人員頁頁首「人員」、指派頁頁首「指派」', async () => {
+describe('人員頁與指派頁標題（重設計第 3 批：人員頁頁名同入口「指派工作人員」、清單卡標題「人員」；指派頁維持「指派」）', () => {
+  it('人員頁頁首「指派工作人員」、清單卡標題「人員」；指派頁頁首「指派」', async () => {
     const a = baseEnvFactory(hostActor);
     const staffView = draw(a.env, <StaffPage />);
-    await waitFor(() => expect(staffView.container.querySelector('.cps-top h1')?.textContent).toBe('人員'));
+    await waitFor(() => expect(staffView.container.querySelector('.cps-top h1')?.textContent).toBe('指派工作人員'));
+    expect(staffView.container.querySelector('.s4b-listcard h2')?.textContent).toBe('人員');
     cleanup();
     const b = baseEnvFactory(hostActor);
     const assignView = draw(b.env, <StaffAssignPage />);
     await waitFor(() => expect(assignView.container.querySelector('.cps-top h1')?.textContent).toBe('指派'));
+  });
+
+  it('人員頁順序：清單卡 →［指派｜邀請］→ 尚未使用的邀請 → 協辦人卡；平面外觀（cph-flat）', async () => {
+    const { env } = baseEnvFactory(hostActor);
+    const view = draw(env, <StaffPage />);
+    await waitFor(() => expect(view.container.querySelector('.cpco')).not.toBeNull());
+    const root = view.container.querySelector('.cps-root')!;
+    expect(root.classList.contains('cph-flat')).toBe(true);
+    const list = root.querySelector('.s4b-listcard')!;
+    const pair = root.querySelector('.s4b-pair')!;
+    const invites = screen.getByText('尚未使用的邀請');
+    const cohost = root.querySelector('.cpco')!;
+    const after = (x: Node, y: Node) => (x.compareDocumentPosition(y) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+    expect(after(list, pair)).toBe(true);
+    expect(after(pair, invites)).toBe(true);
+    expect(after(invites, cohost)).toBe(true);
+    expect([...pair.querySelectorAll('button')].map((x) => x.textContent)).toEqual(['指派工作人員', '邀請工作人員']);
   });
 
   it('路由標題鍵：/staff 用 staffPeopleTitle，/staff/assign 仍用 staffTitle', () => {

@@ -234,7 +234,9 @@ describe('B17 順延／對調原因會發公告', () => {
   it('整天順延面板寫出原因會自動發成公告', async () => {
     const env = screenEnv('real-shift-day');
     draw(env, HostMatchesPage);
-    fireEvent.click(await screen.findByRole('button', { name: '整天順延' }));
+    // cp-host 第 3 批：整天順延收進「調整賽程」選單
+    fireEvent.click(await screen.findByRole('button', { name: '調整賽程' }));
+    fireEvent.click(within(screen.getByRole('menu', { name: '調整賽程' })).getByRole('menuitem', { name: '整天順延' }));
     expect(await screen.findByText('原因會自動發成公告')).toBeTruthy();
   });
 });

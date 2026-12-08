@@ -24,7 +24,7 @@ import type { MatchDoc } from '../data/types';
 import type { CompetitionsT } from '../i18n';
 import { reasonText } from '../ui/feedback';
 import { DateField } from '../ui/fields';
-import { CpCard } from '../ui/shell';
+import { CpCard, DownIcon } from '../ui/shell';
 
 export interface ShiftRequest {
   fromDate: string;
@@ -48,9 +48,12 @@ export type FlexWriteResult =
   | { ok: false; clash: ScheduleClash | null };
 
 type FlexPanel = 'shift' | 'swap';
+// 兩個面板共用一顆「調整賽程 ▾」觸發鈕：收起面板時焦點回到它
+const ADJUST_ID = 'cp-flex-adjust';
+const ADJUST_MENU_ID = 'cp-flex-adjust-menu';
 const FLEX_IDS: Record<FlexPanel, { toggle: string; card: string }> = {
-  shift: { toggle: 'cp-flex-shift-toggle', card: 'cp-flex-shift' },
-  swap: { toggle: 'cp-flex-swap-toggle', card: 'cp-flex-swap' },
+  shift: { toggle: ADJUST_ID, card: 'cp-flex-shift' },
+  swap: { toggle: ADJUST_ID, card: 'cp-flex-swap' },
 };
 
 function reject(ct: CompetitionsT, reason: string, params?: Record<string, number>): void {
@@ -90,6 +93,34 @@ export function HostFlexCards({
   const [swapClash, setSwapClash] = useState<ScheduleClash | null>(null);
   // 站長「畫面要簡潔」：兩張表單預設收合成按鈕，一次只開一張；送出成功或取消後收回。
   const [open, setOpen] = useState<FlexPanel | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  // 選單開著時點外面就收起（擷取階段，不搶焦點；同 more-menu）
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const onDown = (event: Event): void => {
+      const target = event.target;
+      if (target instanceof Node && (menuRef.current?.contains(target) || document.getElementById(ADJUST_ID)?.contains(target))) return;
+      setMenuOpen(false);
+    };
+    document.addEventListener('pointerdown', onDown, true);
+    return () => document.removeEventListener('pointerdown', onDown, true);
+  }, [menuOpen]);
+  // 鍵盤同 more-menu：用鍵盤（Enter／空白鍵，click 的 detail 為 0）打開時焦點到第一項，手指或滑鼠點開不搬焦點（M3 審查 Q3-5）；
+  // ↑↓ 繞回、Esc 收起回觸發鈕、Tab 移出就收起
+  const keyboardOpen = useRef(false);
+  useEffect(() => {
+    if (menuOpen && keyboardOpen.current) menuRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus();
+  }, [menuOpen]);
+  const onMenuKey = (event: JSX.TargetedKeyboardEvent<HTMLDivElement>): void => {
+    if (event.key === 'Tab') { setMenuOpen(false); return; }
+    if (event.key === 'Escape') { event.preventDefault(); setMenuOpen(false); document.getElementById(ADJUST_ID)?.focus(); return; }
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    event.preventDefault();
+    const nodes = Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? []);
+    const at = nodes.findIndex((node) => node === event.target);
+    nodes[(at + (event.key === 'ArrowDown' ? 1 : nodes.length - 1)) % nodes.length]?.focus();
+  };
   // 送出中的是哪一顆（順延／強制順延／對調／強制對調）：只讓那顆轉圈，busy 只負責停用
   const [sending, setSending] = useState<'shift' | 'shift-force' | 'swap' | 'swap-force' | null>(null);
   const focusAfter = useRef<string | null>(null);
@@ -221,39 +252,35 @@ export function HostFlexCards({
   return (
     <>
       {board || showShift || showSwap ? (
-        <section class={showShift || showSwap ? 'd2-hero' : 'd2-hero d2-hero--bare'}>
+        <div style="position:relative">
+        {/* cp-host 第 3 批退修：拿掉板外的 .d2-hero 框（框裡只剩板和一顆鈕、下方空一塊），「調整賽程 ▾」改放板下方一列靠右 */}
         {board}
         {showShift || showSwap ? (
-        <div class="d2-foot cph-tools">
-          {showShift ? (
-            <Button
-              id={FLEX_IDS.shift.toggle}
-              variant="secondary"
-              size="sm"
-              disabled={busy}
-              aria-expanded={open === 'shift'}
-              aria-controls={FLEX_IDS.shift.card}
-              onClick={() => openPanel('shift')}
-            >
-              {ct('shiftDay')}
-            </Button>
-          ) : null}
-          {showSwap ? (
-            <Button
-              id={FLEX_IDS.swap.toggle}
-              variant="secondary"
-              size="sm"
-              disabled={busy}
-              aria-expanded={open === 'swap'}
-              aria-controls={FLEX_IDS.swap.card}
-              onClick={() => openPanel('swap')}
-            >
-              {ct('swapTwo')}
-            </Button>
-          ) : null}
+        /* cp-host 第 3 批：「整天順延」「兩場對調」合成「調整賽程 ▾」；面板、送出流程不變 */
+        <div style={board ? 'display:flex;margin-top:8px' : 'display:flex'}>
+          <Button
+            id={ADJUST_ID}
+            class="cph-pill"
+            variant="secondary"
+            size="sm"
+            trailing={<DownIcon />}
+            disabled={busy}
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            aria-controls={menuOpen ? ADJUST_MENU_ID : undefined}
+            onClick={(event) => { keyboardOpen.current = event.detail === 0; setMenuOpen(!menuOpen); }}
+          >
+            {ct('adjustSchedule')}
+          </Button>
         </div>
         ) : null}
-        </section>
+        {menuOpen ? (
+          <div class="cps-menu" id={ADJUST_MENU_ID} role="menu" aria-label={ct('adjustSchedule')} ref={menuRef} style="top:100%" onKeyDown={onMenuKey}>
+            {showShift ? <button type="button" role="menuitem" tabIndex={-1} aria-expanded={open === 'shift'} aria-controls={FLEX_IDS.shift.card} onClick={() => { setMenuOpen(false); if (!busy) openPanel('shift'); }}>{ct('shiftDay')}</button> : null}
+            {showSwap ? <button type="button" role="menuitem" tabIndex={-1} aria-expanded={open === 'swap'} aria-controls={FLEX_IDS.swap.card} onClick={() => { setMenuOpen(false); if (!busy) openPanel('swap'); }}>{ct('swapTwo')}</button> : null}
+          </div>
+        ) : null}
+        </div>
       ) : null}
       {showShift && open === 'shift' ? (
         <div id={FLEX_IDS.shift.card} onClick={opened} onFocusCapture={opened}>

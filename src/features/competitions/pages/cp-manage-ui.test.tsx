@@ -197,4 +197,19 @@ describe('賽事管理頁（站長 11-30 第 6 項）', () => {
     fireEvent.click(within(ask).getAllByRole('button').at(-1)!);
     expect(await screen.findByRole('checkbox', { name: '我了解刪除後無法復原' })).toBeTruthy();
   });
+
+  it('按鈕用賽事頁的 Button（重設計第 3 批）：刪除獨自一組、不跟查看／報隊管理同組；不再用舊站小鈕', async () => {
+    draw(hostActor, source([[row('del_me')]]));
+    await waitFor(() => expect(card('del_me')).not.toBeNull());
+    const c = card('del_me')!;
+    const view = within(c).getByRole('button', { name: '查看' });
+    const manage = within(c).getByRole('button', { name: '報隊管理' });
+    const del = within(c).getByRole('button', { name: '刪除' });
+    expect([view, manage, del].every((b) => b.classList.contains('ui-button'))).toBe(true);
+    expect(del.classList.contains('ui-button--danger')).toBe(true);
+    expect(view.parentElement).toBe(manage.parentElement);
+    expect(del.parentElement).not.toBe(view.parentElement);
+    expect(document.querySelector('#page-cp-manage .outline-btn, #page-cp-manage .primary-btn')).toBeNull();
+    expect(document.querySelector('#page-cp-manage')?.classList.contains('cph-flat')).toBe(true);
+  });
 });

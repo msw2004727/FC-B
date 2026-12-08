@@ -59,7 +59,23 @@ function draw(env: CpInjectedEnv, Page: ComponentType) {
 }
 
 function hasButton(name: string): boolean {
-  return screen.queryAllByRole('button', { name }).length > 0;
+  if (screen.queryAllByRole('button', { name }).length > 0) return true;
+  // cp-host 第 3 批：賽程管理的場次動作收進每場 ⋮、順延／對調收進「調整賽程」選單；「有沒有」要連選單一起看
+  return menuItemNames().includes(name);
+}
+
+/** 打開頁上每個選單觸發鈕（每場 ⋮、調整賽程）讀出項目後收起。 */
+function menuItemNames(): string[] {
+  const names: string[] = [];
+  for (const trigger of document.querySelectorAll<HTMLElement>('li.cp3-m [aria-haspopup="menu"], #cp-flex-adjust')) {
+    fireEvent.click(trigger);
+    const menuId = trigger.getAttribute('aria-controls');
+    const menu = menuId ? document.getElementById(menuId) : null;
+    if (!menu) throw new Error('選單沒打開');
+    names.push(...[...menu.querySelectorAll('[role="menuitem"]')].map((node) => node.textContent ?? ''));
+    fireEvent.click(trigger);
+  }
+  return names;
 }
 
 /** 報隊管理頁首「主辦 ▾」裡有沒有「封面與聯絡」（cp-host 第 2 批，取代「編輯賽事資訊 ▾」）；看完收起。 */

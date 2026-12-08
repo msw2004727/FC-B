@@ -1,5 +1,5 @@
 // 協辦人第 1.5 批（站長 12-03 下午）：建立表單選協辦人、建立後委託與失敗重試、編輯頁協辦人區、編輯頁回賽事首頁（經過放棄確認）。
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { LocationProvider } from 'preact-iso';
 import type { ComponentType } from 'preact';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -56,18 +56,23 @@ const flush = () => act(async () => { await Promise.resolve(); await Promise.res
 async function pickNewFriend(scope: Element): Promise<void> {
   const input = scope.querySelector('input') as HTMLInputElement;
   fireEvent.input(input, { target: { value: '新' } });
-  await waitFor(() => expect(screen.getByRole('option')).toBeTruthy());
+  // 只找協辦人搜尋的選項：同一頁還有首場／最後一場的時刻下拉（主辦設置頁重設計第 3 批）
+  await waitFor(() => expect(within(scope as HTMLElement).getByRole('option')).toBeTruthy());
   fireEvent.click(screen.getByRole('button', { name: '新朋友' }));
   // 驗證通過後才出現已選膠囊（下拉選項本身也有名字，不能只看文字）
   await waitFor(() => expect(scope.querySelector('.ui-chip')?.textContent ?? '').toContain('新朋友'));
 }
 
-/** 預覽從第 3 步開始（表單已填好）：退回第 1 步找協辦人欄。 */
+/** 預覽從第 3 步開始（表單已填好）：退回第 1 步，展開選填的「協辦人」收合列找協辦人欄（主辦設置頁重設計第 3 批）。 */
 async function fieldOnStep1(view: { container: Element }): Promise<Element> {
   for (let i = 0; i < 2; i += 1) {
     fireEvent.click(await screen.findByRole('button', { name: '上一步' }));
     await flush();
   }
+  const fold = await screen.findByRole('button', { name: '協辦人' });
+  expect(fold.getAttribute('aria-expanded')).toBe('false');
+  fireEvent.click(fold);
+  await flush();
   return waitFor(() => {
     const node = view.container.querySelector('section.cpco');
     expect(node).not.toBeNull();

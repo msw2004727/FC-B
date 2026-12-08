@@ -113,6 +113,17 @@ function button(name: string, root: ParentNode = document): HTMLButtonElement {
   return found as HTMLButtonElement;
 }
 
+/** M3 審查 Q3-10：撤銷收進每列的 ⋮（紅字）；打開該列 ⋮ 再點「撤銷」。 */
+function revokeIn(row: Element): void {
+  const more = row.querySelector('button[aria-haspopup="menu"]') as HTMLButtonElement | null;
+  if (!more) throw new Error('這列沒有 ⋮');
+  expect(more.getAttribute('aria-label')).toMatch(/^更多 /);
+  fireEvent.click(more);
+  const item = [...row.querySelectorAll('[role="menuitem"]')].find((node) => node.textContent === '撤銷') as HTMLButtonElement;
+  expect(item.classList.contains('cps-menu__danger')).toBe(true);
+  fireEvent.click(item);
+}
+
 beforeAll(async () => {
   await loadCompetitionsDict('zh-TW');
 });
@@ -178,7 +189,7 @@ describe('工作人員頁（K11）', () => {
     expect(rows[0]?.textContent).toContain('記分員');
     expect(rows[0]?.textContent).toContain('2 場');
     expect(rows[0]?.textContent).toContain('01/16 18:00 到期');
-    fireEvent.click(button('撤銷', rows[0] as Element));
+    revokeIn(rows[0] as Element);
     expect(await screen.findByText('撤銷邀請？')).toBeTruthy();
     const dialog = document.querySelector('[role="dialog"]') as HTMLElement;
     fireEvent.click(button('撤銷', dialog));
@@ -191,7 +202,7 @@ describe('工作人員頁（K11）', () => {
     const actions: CpActions = { ...idleActions(), revokeInvite: async () => { throw new CpCallError('INVITE_NOT_OPEN', {}); } };
     const view = draw({ actor: hostActor, repo: staffRepo(), actions, route: { cid: 'cup' } }, <StaffPage />);
     await screen.findByText('尚未使用的邀請');
-    fireEvent.click(button('撤銷', view.container.querySelector('[data-invite]') as Element));
+    revokeIn(view.container.querySelector('[data-invite]') as Element);
     await screen.findByText('撤銷邀請？');
     fireEvent.click(button('撤銷', document.querySelector('[role="dialog"]') as HTMLElement));
     expect(await screen.findByText('這個邀請已使用或已撤銷')).toBeTruthy();
@@ -238,7 +249,7 @@ describe('未使用的邀請：複製連結／換新連結（站長 12-08）', (
   const NOW = taipeiMs(2027, 1, 10, 12, 0);
   const env = (actions: CpActions, repo: FakeCpRepo = staffRepo()): CpInjectedEnv => ({ actor: hostActor, repo, actions, route: { cid: 'cup' }, now: NOW });
 
-  it('本機有存出「複製連結」，按下複製 # 格式網址；沒存出「換新連結」；兩者都和撤銷同列', async () => {
+  it('本機有存出「複製連結」，按下複製 # 格式網址；沒存出「換新連結」；撤銷收在同列的 ⋮', async () => {
     localStorage.setItem('fcb:cpInvite:cup:iv_open1', JSON.stringify({ c: CODE, e: EXP }));
     const writeText = vi.fn(async () => undefined);
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
@@ -246,7 +257,10 @@ describe('未使用的邀請：複製連結／換新連結（站長 12-08）', (
     const view = draw(env(idleActions()), <StaffPage />);
     await waitFor(() => expect(view.container.querySelector('[data-invite-link="copy"]')).toBeTruthy());
     const row = view.container.querySelector('[data-invite="iv_open1"]') as Element;
-    expect(row.querySelector('[data-invite-link]')?.textContent).toBe('複製連結撤銷');
+    // 撤銷不再緊鄰複製連結：同一列，但收在 ⋮ 裡（M3 審查 Q3-10）
+    expect(row.querySelector('[data-invite-link]')?.textContent).toBe('複製連結');
+    expect(row.querySelector('button[aria-haspopup="menu"]')).toBeTruthy();
+    expect([...row.querySelectorAll('button')].some((node) => node.textContent === '撤銷')).toBe(false);
     fireEvent.click(button('複製連結', row));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(`${location.origin}/competitions/cup/invite#i=iv_open1&c=${CODE}`));
     await waitFor(() => expect(show).toHaveBeenCalledWith({ message: '已複製', tone: 'success' }));
@@ -316,7 +330,7 @@ describe('未使用的邀請：複製連結／換新連結（站長 12-08）', (
     const view = draw(env({ ...idleActions(), revokeInvite }), <StaffPage />);
     await waitFor(() => expect(view.container.querySelector('[data-invite-link="copy"]')).toBeTruthy());
     expect(Object.keys(localStorage).filter((k) => k.startsWith('fcb:cpInvite:')).sort()).toEqual(['fcb:cpInvite:cup:iv_open1', 'fcb:cpInvite:other:iv_live']);
-    fireEvent.click(button('撤銷', view.container.querySelector('[data-invite="iv_open1"]') as Element));
+    revokeIn(view.container.querySelector('[data-invite="iv_open1"]') as Element);
     await screen.findByText('撤銷邀請？');
     fireEvent.click(button('撤銷', document.querySelector('[role="dialog"]') as HTMLElement));
     await waitFor(() => expect(revokeInvite).toHaveBeenCalled());
@@ -368,6 +382,7 @@ describe('邀請表單（K11）', () => {
     const view = draw({ actor: hostActor, repo: staffRepo(), actions: idleActions(), route: { cid: 'cup' } }, <StaffInvitePage />);
     await screen.findByText('產生邀請連結');
     expect(view.container.querySelector('.cps-top h1')?.textContent).toBe('邀請工作人員');
+    expect(view.container.querySelector('.cps-root')?.classList.contains('cph-flat')).toBe(true);
     const fieldset = view.container.querySelector('fieldset.s4b-roles');
     expect(fieldset?.querySelector('legend')?.textContent).toBe('要邀請哪種人員');
     // 卡片在場次勾選之前

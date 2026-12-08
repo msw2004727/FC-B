@@ -503,7 +503,8 @@ describe('指派頁與我的場次', () => {
       actions: idleActions(),
       route: { cid: 'cup' },
     }, <StaffPage />);
-    expect(await screen.findByText('指派工作人員')).toBeTruthy();
+    // 頁名也是「指派工作人員」（重設計第 3 批）：用按鈕找，確認清單已載入、指派鈕在
+    expect(await screen.findByRole('button', { name: '指派工作人員' })).toBeTruthy();
     // A 組 #11：主辦、管理員另讀賽事主文件一次（與名單並行），判斷結束後收起按鈕
     expect(repo.calls()).toEqual(['getStaff', 'listStaff', 'listInvites', 'getCompetition']);
   });
@@ -521,6 +522,8 @@ describe('指派頁與我的場次', () => {
     expect(select.compareDocumentPosition(fieldset) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(fieldset.textContent).toContain('兩者系統權限相同，只差名單上的稱呼');
     expect(view.container.querySelector('.cps-top h1')?.textContent).toBe('指派');
+    // 主辦設置頁平面外觀（重設計第 3 批）
+    expect(view.container.querySelector('.cps-root')?.classList.contains('cph-flat')).toBe(true);
   });
 
   it('指派頁點「裁判」卡後儲存，送出 roles referee（審查建議）', async () => {
@@ -637,6 +640,8 @@ describe('指派頁與我的場次', () => {
       route: { cid: 'cup' },
     }, <ScorerMatchesPage />);
     expect(await screen.findByRole('heading', { name: '我的場次' })).toBeTruthy();
+    // 記分員頁不套主辦的平面外觀（站長 12-08：記分員與裁判的頁面不動）
+    expect(view.container.querySelector('.cps-root')?.classList.contains('cph-flat')).toBe(false);
     const text = view.container.textContent ?? '';
     expect(text).toContain('1/9（');
     expect(text).toContain('1/10（');
