@@ -14,7 +14,7 @@
       "jerseyAsc": "번호 ↑",
       "jerseyDesc": "번호 ↓"
     },
-    "editBtn": "소그룹 편집",
+    "editBtn": "소그룹",
     "manageTitle": "소그룹 관리",
     "close": "닫기",
     "rename": "이름 변경",
@@ -111,5 +111,9 @@
       "pending": "이미 이 클럽에 신청했습니다. 심사를 기다려 주세요({hours}시간 후 다시 신청 가능)",
       "cooldown": "신청이 승인되지 않았습니다. {hours}시간 후 다시 신청할 수 있습니다"
     }
+  },
+  "memberCard": {
+    "manageBtn": "멤버",
+    "doneBtn": "완료"
   }
 }

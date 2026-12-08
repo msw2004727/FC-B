@@ -14,7 +14,7 @@
       "jerseyAsc": "番号 ↑",
       "jerseyDesc": "番号 ↓"
     },
-    "editBtn": "グループ編集",
+    "editBtn": "グループ",
     "manageTitle": "グループ管理",
     "close": "閉じる",
     "rename": "名前変更",
@@ -111,5 +111,9 @@
       "pending": "このクラブには申請済みです。審査をお待ちください（{hours} 時間後に再申請できます）",
       "cooldown": "申請は承認されませんでした。{hours} 時間後に再申請できます"
     }
+  },
+  "memberCard": {
+    "manageBtn": "メンバー",
+    "doneBtn": "完了"
   }
 }

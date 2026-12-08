@@ -14,7 +14,7 @@
       "jerseyAsc": "No. ↑",
       "jerseyDesc": "No. ↓"
     },
-    "editBtn": "Edit groups",
+    "editBtn": "Groups",
     "manageTitle": "Manage groups",
     "close": "Close",
     "rename": "Rename",
@@ -111,5 +111,9 @@
       "pending": "You already asked to join this club. Please wait for review (you can ask again in {hours} h).",
       "cooldown": "Your request was declined. You can ask again in {hours} h."
     }
+  },
+  "memberCard": {
+    "manageBtn": "Roster",
+    "doneBtn": "Done"
   }
 }

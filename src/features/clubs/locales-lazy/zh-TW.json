@@ -111,5 +111,9 @@
       "pending": "您已申請此俱樂部，請等候審核（可於 {hours} 小時後再次申請）",
       "cooldown": "申請未通過，可於 {hours} 小時後再次申請"
     }
+  },
+  "memberCard": {
+    "manageBtn": "成員管理",
+    "doneBtn": "完成"
   }
 }

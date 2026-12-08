@@ -14,7 +14,7 @@
       "jerseyAsc": "Số áo ↑",
       "jerseyDesc": "Số áo ↓"
     },
-    "editBtn": "Sửa nhóm",
+    "editBtn": "Nhóm",
     "manageTitle": "Quản lý nhóm",
     "close": "Đóng",
     "rename": "Đổi tên",
@@ -111,5 +111,9 @@
       "pending": "Bạn đã gửi yêu cầu tham gia câu lạc bộ này, vui lòng chờ duyệt (có thể gửi lại sau {hours} giờ)",
       "cooldown": "Yêu cầu không được chấp nhận, có thể gửi lại sau {hours} giờ"
     }
+  },
+  "memberCard": {
+    "manageBtn": "Quản lý",
+    "doneBtn": "Xong"
   }
 }

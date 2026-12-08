@@ -1,20 +1,27 @@
 /* 俱樂部加入申請審核清單（plan §10.5）。不放 legacy/ 底下：彈窗 portal 到 body，不在 .legacy-ui 內，不能被 legacy-css-scope 限定範圍。 */
 /* 審核清單 */
 .tjr-list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+/* 退修 r3（站長 12-08：窄版時按鈕移到名字下方）：原 grid（頭像 auto｜資訊 1fr｜按鈕 auto）改成會換行的 flex。
+ * 放得下時三欄寬度與 grid 完全相同（頭像不縮、資訊 1 1 0、按鈕不縮、欄距同 space-3），中文 360 與 1280 版面不變；
+ * 資訊欄最小寬度＝「申請時間＋看資料」那一行（名字用 contain: inline-size 不撐寬、照舊省略號），
+ * 外語按鈕太寬放不下這一行時，按鈕整組換到下一行靠右，「看資料」完整露出。 */
 .tjr-row {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-3);
+  column-gap: var(--space-3);
+  row-gap: var(--space-2);
   padding: var(--space-3) 0;
   border-bottom: 1px solid var(--color-border-subtle, var(--color-border));
   transition: opacity .15s ease;
 }
 .tjr-row:last-child { border-bottom: 0; }
+.tjr-row > .ui-avatar, .tjr-row > :first-child { flex: none; }
 .tjr-row.is-busy { opacity: .55; }
-.tjr-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.tjr-info { display: flex; flex: 1 1 0; flex-direction: column; gap: 2px; min-width: min-content; }
 .tjr-name {
   min-width: 0;
+  contain: inline-size;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -22,7 +29,8 @@
   font-weight: 600;
   color: var(--color-text-primary);
 }
-.tjr-sub { display: flex; align-items: center; gap: var(--space-2); min-width: 0; white-space: nowrap; }
+/* 時間＋看資料可伸進與按鈕之間的欄距（原 grid 版本即如此，中文「已是成員」列靠這段空間放下），所以最小寬度扣掉一個欄距。 */
+.tjr-sub { display: flex; align-items: center; gap: var(--space-2); min-width: 0; margin-right: calc(-1 * var(--space-3)); white-space: nowrap; }
 .tjr-time { font-size: var(--font-size-body-sm); color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
 .tjr-profile {
   padding: 0;
@@ -35,7 +43,7 @@
   cursor: pointer;
 }
 .tjr-profile:disabled { cursor: default; }
-.tjr-actions { display: flex; align-items: center; gap: var(--space-2); }
+.tjr-actions { display: flex; flex: none; align-items: center; justify-content: flex-end; gap: var(--space-2); margin-left: auto; }
 .tjr-actions .ui-button { min-inline-size: 56px; white-space: nowrap; }
 .tjr-status {
   padding: 4px 10px;

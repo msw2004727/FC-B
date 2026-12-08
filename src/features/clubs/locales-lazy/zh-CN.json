@@ -111,5 +111,9 @@
       "pending": "您已申请此俱乐部，请等候审核（可于 {hours} 小时后再次申请）",
       "cooldown": "申请未通过，可于 {hours} 小时后再次申请"
     }
+  },
+  "memberCard": {
+    "manageBtn": "成员管理",
+    "doneBtn": "完成"
   }
 }

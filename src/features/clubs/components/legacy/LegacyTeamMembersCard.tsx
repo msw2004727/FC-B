@@ -1228,7 +1228,11 @@ export function LegacyTeamMembersCard({
                       </svg>
                     ) : renderEditSvgIcon()}
                   </span>
-                  <span class="td-member-edit-text">{effectiveEditMode ? '完成' : '成員管理'}</span>
+                  {/* 退修 r3：走按需字典（memberCard.*）。字典到之前先顯示中文（中文字典同字，畫面不閃）；
+                      不放主字典是因為 zh-TW 主字典打包進首頁入口，會吃入口預算。 */}
+                  <span class="td-member-edit-text">
+                    {effectiveEditMode ? (st ? st('memberCard.doneBtn') : '完成') : (st ? st('memberCard.manageBtn') : '成員管理')}
+                  </span>
                 </button>
               )}
             </div>
