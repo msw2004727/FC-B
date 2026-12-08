@@ -7,6 +7,7 @@ import { ctOrKey, useCompetitionsT, type CompetitionsT } from '../i18n';
 import { dangerConfirm } from '../ui/danger-confirm';
 import { BottomSheet } from '@/ui/BottomSheet';
 import { Button } from '@/ui/Button';
+import { Action } from '@/ui/action';
 import { PageSpinner } from '@/ui/PageSpinner';
 import { RadioGroup } from '@/ui/RadioGroup';
 import { Textarea } from '@/ui/Textarea';
@@ -56,14 +57,15 @@ import { shownCover } from '../data/cover';
 import { TieWorkspace } from '../ui/tie-panel';
 import { AdminPanel, HiddenNotice, restoreHidden } from '../ui/admin-moderation';
 import { DeleteCompetition, teamCountOf } from '../ui/delete-competition';
-import { StatusCompetitionEntry } from '../ui/status-competition';
+import { StatusCompetitionDialog, statusEntryKey } from '../ui/status-competition';
 import { UnpublishCompetition } from '../ui/unpublish-competition';
 import { EditIcon, EntriesIcon, MatchListIcon, ScheduleAddIcon, StaffIcon, TeamsIcon } from '../ui/host-icons';
 import { HostLine, hostLineShown, PublicBoard } from '../ui/public-board';
 import { OrgRows, orgsShown } from '../ui/org-rows';
 import { StatusTag, type StatusKind } from '../ui/status-tag';
 import { InfoList } from '../ui/info-list';
-import { CpCard, CpFrame, CpI18nPending, CpRow, AlertIcon, NextIcon } from '../ui/shell';
+import { CpCard, CpFrame, CpI18nPending, CpRow, AlertIcon, DownIcon, NextIcon } from '../ui/shell';
+import { hostNavItems, type HostNavKey } from '../ui/host-nav';
 import { HintRow } from '../ui/hint-row';
 import { MoreMenu, type MoreMenuItem } from '../ui/more-menu';
 import { TeamCrest } from '../ui/TeamCrest';
@@ -253,6 +255,10 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
   // 刪除確認框、檢舉紀錄卡由右上「⋮」打開（站長賽事回饋第 4 項：頁面最下方不再放這些按鈕）。
   const [deleteOpen, setDeleteOpen] = useState(env.preview?.deleteDialog != null);
   const [unpublishOpen, setUnpublishOpen] = useState(env.preview?.unpublishDialog != null);
+  // 延期或取消賽事：入口在右上「⋮」紅字區（cp-host 第 2 批，站長 12-09 題 2），確認框照舊
+  const [statusOpen, setStatusOpen] = useState(env.preview?.statusDialog != null);
+  // 開賽後主辦卡的「賽前設定 ▾」收合（cp-host 第 2 批）
+  const [setupOpen, setSetupOpen] = useState(false);
   // 進度列說明氣泡（站長 12-01 選卡內氣泡）：一次只開一項；記著是哪一場打開的，換賽事不帶過去
   const [tip, setTip] = useState<{ cid: string; key: HostProgressKey } | null>(
     env.preview?.progressTip ? { cid, key: env.preview.progressTip } : null,
@@ -1038,8 +1044,70 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
   // 主辦專用卡的入口列：標題下一行關鍵字說明（站長 12-08 選寫法 A），讓找功能的人知道在哪一顆。
   // 報名費與繳費只限俱樂部主辦（NewCompetitionPage 費用欄、報隊管理 FeeLine／markPaid 都看 hostType），個人主辦的說明不寫（Opus 交叉審 P1）。
   const clubHost = competition.hostType === 'club';
-  const hintRow = (label: string, path: string, icon: JSX.Element, hint: string): JSX.Element => (
-    <HintRow label={label} hint={hint} icon={icon} onClick={() => route(`/competitions/${cid}/${path}`)} />
+  // 主辦卡入口（cp-host 第 2 批，站長 12-09 題 1 選保留進度列＝整合稿 §4.6 備案）：順序共用 hostNavItems。
+  // 開賽前：1 編輯賽事（子列賽事規則，不編號）→ 2 報隊管理（待審 n）→ 3 排賽程 → 4 指派工作人員，號碼只表示順序、
+  // 完成狀態仍由上面的進度列表示；「比賽日」群組放賽程管理。開賽後：賽程管理、指派工作人員常駐，其餘收進「賽前設定 ▾」。
+  // 延期或取消賽事移到右上「⋮」紅字區（題 2）。可見條件照舊：編輯 canEditCompetition、報隊 manage、其餘 hostOps。
+  const preLive = phase === 'recruit' || phase === 'warm';
+  const navItems = hostNavItems(cid, {
+    edit: canEditCompetition(competition, { canHost: hostOps, isAdmin: hostInput.isAdmin }),
+    manage,
+    ops: hostOps,
+  });
+  // 待審＝各組報隊數−核准數（開賽前才讀組別；已讀到的欄位，不另外讀）
+  const pendingTeams = preLive ? divisions.reduce((sum, d) => sum + Math.max(0, d.entryCount - d.approvedCount), 0) : 0;
+  const navIcons: Record<Exclude<HostNavKey, 'rules'>, JSX.Element> = {
+    edit: <EditIcon />, manage: <EntriesIcon />, schedule: <ScheduleAddIcon />, staff: <StaffIcon />, matches: <MatchListIcon />,
+  };
+  const navHints: Record<Exclude<HostNavKey, 'rules'>, string> = {
+    edit: ct(clubHost ? 'hostHintEdit' : 'hostHintEditPersonal'),
+    manage: ct(clubHost ? 'hostHintManage' : 'hostHintManagePersonal'),
+    schedule: ct('hostHintSched'),
+    staff: ct('hostHintStaff'),
+    matches: ct('hostHintMatches'),
+  };
+  let stepNo = 0;
+  const navRow = (key: HostNavKey, numbered: boolean): JSX.Element | null => {
+    const item = navItems.find((row) => row.key === key);
+    if (!item) return null;
+    const go = (): void => route(item.path);
+    // 賽事規則是編輯賽事的子列：不編號、沒有說明小字、字級 14／字重 500、跟上一列之間沒有分隔線（行內樣式，CSS 0 B）；
+    // 編輯賽事看不到時（例如下架中的主辦）沒有父列，保留分隔線
+    if (key === 'rules') {
+      const child = navItems.some((row) => row.key === 'edit');
+      return (
+        <Action key={key} class="ui-button ui-button--ghost ui-button--md" style={child ? 'border-top:0' : undefined} onClick={go}>
+          <span class="ui-button__icon" aria-hidden="true"><svg class="cps-ico d2-ico" /></span>
+          <span class="ui-button__label" style="font-size:14px;font-weight:500">{ct(item.label)}</span>
+          <span class="ui-button__icon" aria-hidden="true"><NextIcon /></span>
+        </Action>
+      );
+    }
+    const label = key === 'manage' && pendingTeams > 0 ? `${ct(item.label)}　${ct('tabPending', { n: pendingTeams })}` : ct(item.label);
+    const icon = numbered ? <span class="cph-no">{++stepNo}</span> : navIcons[key];
+    return <HintRow key={key} label={label} hint={navHints[key]} icon={icon} onClick={go} />;
+  };
+  const setupKeys: HostNavKey[] = ['edit', 'rules', 'manage', 'schedule'];
+  const hasSetup = navItems.some((row) => setupKeys.includes(row.key));
+  const hostRows = preLive ? (
+    <>
+      {setupKeys.map((key) => navRow(key, true))}
+      {navRow('staff', true)}
+      {navItems.some((row) => row.key === 'matches') ? <div class="d2-manage__k"><span>{ct('schedMatchDay')}</span></div> : null}
+      {navRow('matches', false)}
+    </>
+  ) : (
+    <>
+      {navRow('matches', false)}
+      {navRow('staff', false)}
+      {hasSetup ? (
+        <Action class="ui-button ui-button--ghost ui-button--md" aria-expanded={setupOpen} onClick={() => setSetupOpen(!setupOpen)}>
+          <span class="ui-button__label">{ct('hostSetupFold')}</span>
+          <span class="ui-button__icon" aria-hidden="true" style={setupOpen ? 'transform:rotate(180deg)' : undefined}><DownIcon /></span>
+        </Action>
+      ) : null}
+      {hasSetup && setupOpen ? setupKeys.map((key) => navRow(key, false)) : null}
+    </>
   );
   const hostCards = frozen ? null : (
     <>
@@ -1047,7 +1115,7 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
         <nav class="cps-card d2-rows d2-lines d2-lines--48">{entryRow(ct('myMatches'), 'my-matches')}</nav>
       ) : null}
       {manage || hostOps ? (
-        <nav class="cps-card d2-rows d2-manage d2-lines d2-lines--48" aria-label={ct('hostOnly')}>
+        <nav class="cps-card d2-rows d2-manage d2-lines d2-lines--48 cph-flat" aria-label={ct('hostOnly')}>
           <div class="d2-manage__k">
             <span>{ct('hostOnly')}</span>
           </div>
@@ -1070,37 +1138,7 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
           {drawLeft > 0 ? (
             <ContinueDraw label={ct} count={drawLeft} busy={drawing} disabled={busy} onDraw={() => { void continueDraw(); }} />
           ) : null}
-          {/* 依影響賽事範圍由廣到窄（站長 12-01）：編輯賽事 → 報隊管理 → 排賽程 → 賽程管理 → 指派記分員；
-              延期或取消範圍最廣但屬危險操作，照慣例留最後（站長選定）。取代原本編輯賽事排在指派記分員之後。 */}
-          {/* 編輯賽事：建賽精靈同一份表單（/competitions/new?edit=…，不另加路由） */}
-          {canEditCompetition(competition, { canHost: hostOps, isAdmin: hostInput.isAdmin }) ? (
-            <HintRow label={ct('editTitle')} hint={ct(clubHost ? 'hostHintEdit' : 'hostHintEditPersonal')} icon={<EditIcon />} onClick={() => route(`/competitions/new?edit=${cid}`)} />
-          ) : null}
-          {manage ? hintRow(ct('manageLink'), 'manage', <EntriesIcon />, ct(clubHost ? 'hostHintManage' : 'hostHintManagePersonal')) : null}
-          {hostOps ? hintRow(ct('hostSchedTitle'), 'schedule', <ScheduleAddIcon />, ct('hostHintSched')) : null}
-          {hostOps ? hintRow(ct('hostListTitle'), 'matches', <MatchListIcon />, ct('hostHintMatches')) : null}
-          {/* 指派記分員／裁判（站長賽事回饋第 9 項）：與報隊管理頁入口同一條 hostOps；StaffPage 進頁仍由 resolveHostAccess 擋 */}
-          {hostOps ? hintRow(ct('assignScorer'), 'staff', <StaffIcon />, ct('hostHintStaff')) : null}
-          {/* CP-PO-05：延期、取消、延期後恢復（cpHost setStatus）。顯示條件對齊後端（status-access.ts）。 */}
-          {(competition.status === 'published' || competition.status === 'postponed')
-            && canSetCompetitionStatus(competition, { canHost: hostOps, isAdmin: hostInput.isAdmin }) ? (
-              <StatusCompetitionEntry
-                ct={ct}
-                cid={cid}
-                status={competition.status}
-                actions={env.actions}
-                previewOpen={env.preview?.statusDialog}
-                onDone={(next) => {
-                  setBundle((current) => (current?.competition
-                    ? { ...current, competition: { ...current.competition, status: next.status, statusReason: next.statusReason } }
-                    : current));
-                  toast.show({
-                    message: ct(next.status === 'postponed' ? 'statusDonePostponed' : next.status === 'cancelled' ? 'statusDoneCancelled' : 'statusDoneResumed'),
-                    tone: 'success',
-                  });
-                }}
-              />
-            ) : null}
+          {hostRows}
         </nav>
       ) : null}
       {drawError ? <CpError reason={drawError.reason} params={drawError.params} /> : null}
@@ -1142,7 +1180,10 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
   };
 
   // 右上「⋮」（站長賽事回饋第 4 項）：檢舉 →（管理員）檢舉紀錄 →（管理員，已下架）恢復顯示 → 細線 →
-  // （管理員，未下架）下架 →（canDeleteCompetition）刪除賽事。權限判斷照舊，確認流程照舊。
+  // 延期或取消賽事 →（管理員，未下架）下架 → 退回籌備 →（canDeleteCompetition）刪除賽事。權限判斷照舊，確認流程照舊。
+  const statusShown = !frozen && (manage || hostOps)
+    && (competition.status === 'published' || competition.status === 'postponed')
+    && canSetCompetitionStatus(competition, { canHost: hostOps, isAdmin: hostInput.isAdmin });
   const menuItems: MoreMenuItem[] = [
     { key: 'report', label: ct('report'), onSelect: () => { setReportError(null); setReportOpen(true); } },
   ];
@@ -1156,10 +1197,11 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
       },
     });
   }
-  // 管理共同主辦（放在紅字危險列之前，維持「細線後紅字」分組）：只給主辦（個人主辦、俱樂部目前代表）或管理員；刪除中、已結束、下架（非管理員）不給（後端 addCoHosts 的 openHost 也會擋）。
-  const coHostMenu = (isAdmin || isPrimaryHostView({ hostType: competition.hostType, hostTeamId: competition.hostTeamId, staffRoles: bundle?.staff?.roles ?? [], repClubIds: clubs.map((club) => club.id) }))
-    && deletingAt == null && competition.endedAt == null && !hiddenBlock;
-  if (coHostMenu) menuItems.push({ key: 'cohost', label: ct('cohostManage'), onSelect: () => route(`/competitions/${cid}/staff`) });
+  // 「管理協辦人」已拿掉（cp-host 第 2 批，顧問 §3.1455 代裁）：跟主辦卡「指派工作人員」導到同一頁 /staff，看得到它的人一定也看得到主辦卡入口。
+  // 延期或取消賽事（cp-host 第 2 批，站長 12-09 題 2）：紅字區第一列；顯示條件照舊（主辦卡可見、已發布或延期中、canSetCompetitionStatus，對齊後端 status-access.ts）。
+  if (statusShown) {
+    menuItems.push({ key: 'status', label: ct(statusEntryKey(competition.status === 'published' ? 'published' : 'postponed')), danger: true, onSelect: () => setStatusOpen(true) });
+  }
   if (isAdmin && !competition.hidden) menuItems.push({ key: 'hide', label: ct('moderateHide'), danger: true, onSelect: () => setHideOpen(true) });
   if (unpublish) menuItems.push({ key: 'unpublish', label: ct('unpublishTitle'), danger: true, onSelect: () => setUnpublishOpen(true) });
   if (showDelete) menuItems.push({ key: 'delete', label: ct('deleteComp'), danger: true, onSelect: () => setDeleteOpen(true) });
@@ -1240,6 +1282,27 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
           previewProgress={env.preview?.unpublishProgress}
         />
       )}
+      {/* CP-PO-05：延期、取消、延期後恢復（cpHost setStatus）的確認框；入口在右上「⋮」 */}
+      {statusShown && statusOpen && (competition.status === 'published' || competition.status === 'postponed') ? (
+        <StatusCompetitionDialog
+          ct={ct}
+          cid={cid}
+          status={competition.status}
+          actions={env.actions}
+          previewOpen={env.preview?.statusDialog}
+          onClose={() => setStatusOpen(false)}
+          onDone={(next) => {
+            setStatusOpen(false);
+            setBundle((current) => (current?.competition
+              ? { ...current, competition: { ...current.competition, status: next.status, statusReason: next.statusReason } }
+              : current));
+            toast.show({
+              message: ct(next.status === 'postponed' ? 'statusDonePostponed' : next.status === 'cancelled' ? 'statusDoneCancelled' : 'statusDoneResumed'),
+              tone: 'success',
+            });
+          }}
+        />
+      ) : null}
       {/* 分享（CP-SHARE）：位置比照活動詳情，緊接在主資訊下面；只給收到連結的人讀得到的賽事（已發布、未下架、公開）。 */}
       {frozen ? null : <ShareCompetitionButton ct={ct} competition={competition} loggedIn={Boolean(env.actor.uid)} />}
       {hostCards}

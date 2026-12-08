@@ -46,6 +46,8 @@ function detailEnv(screen: string): CpInjectedEnv {
   if (!bundle?.competition) throw new Error('fixture');
   const postponed = screen === 'detail-postponed' || screen === 'status-resume';
   const preview: CpPreview = {};
+  // cp-host 第 2 批：延期或取消賽事的入口在右上「⋮」紅字區，入口畫面首屏就展開選單
+  if (screen === 'detail-host' || screen === 'detail-postponed') preview.menuOpen = true;
   if (screen === 'status-empty') preview.statusDialog = {};
   if (screen === 'status-postpone') preview.statusDialog = { choice: 'postponed', reason: '場地整修，日期另行通知' };
   if (screen === 'status-cancel') preview.statusDialog = { choice: 'cancelled', reason: '報名隊伍不足' };

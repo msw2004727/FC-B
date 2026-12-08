@@ -294,12 +294,16 @@ describe('詳情四狀態', () => {
     expect(card?.querySelector('.d2-manage__k .ui-button')).toBeNull();
     expect(view.container.querySelector('section.d2-hero .d2-cells__act .ui-button')?.textContent).toBe('發布');
     // 入口列的可及名稱只有標題；標題下的關鍵字小字用 aria-describedby 當說明（站長 12-08 選寫法 A）
-    const rowButtons = [...(card?.querySelectorAll(':scope > .ui-button') ?? [])];
-    expect(rowButtons.map((node) => node.getAttribute('aria-label'))).toEqual(['編輯賽事', '報隊管理', '排賽程', '賽程管理', '指派工作人員']);
+    // cp-host 第 2 批（站長 12-09 題 1 備案）：依生命週期 1 編輯賽事（子列賽事規則）→ 2 報隊管理 → 3 排賽程 → 4 指派工作人員，
+    // 「比賽日」群組放賽程管理；延期或取消移到右上「⋮」
+    const all = [...(card?.querySelectorAll(':scope > .ui-button') ?? [])];
+    expect(all.map((node) => node.getAttribute('aria-label') ?? node.textContent)).toEqual(['編輯賽事', '賽事規則', '報隊管理', '排賽程', '指派工作人員', '賽程管理']);
+    expect([...(card?.querySelectorAll(':scope > .d2-manage__k') ?? [])].map((node) => node.textContent)).toEqual(['主辦專用', '比賽日']);
+    const rowButtons = all.filter((node) => node.hasAttribute('aria-describedby'));
     // 看得到的標題（小字前面那一段）與 aria-label 一致
-    expect(rowButtons.map((node) => node.querySelector('.ui-button__label > :first-child')?.textContent)).toEqual(['編輯賽事', '報隊管理', '排賽程', '賽程管理', '指派工作人員']);
+    expect(rowButtons.map((node) => node.querySelector('.ui-button__label > :first-child')?.textContent)).toEqual(['編輯賽事', '報隊管理', '排賽程', '指派工作人員', '賽程管理']);
     expect(rowButtons.map((node) => document.getElementById(node.getAttribute('aria-describedby') ?? '')?.textContent)).toEqual([
-      '名稱・日期・場地・組別・報名費', '審核報隊・繳費・抽籤・鎖定名單', '產生賽程・比賽日時段・籤位對調', '比分・棄權・改期・順延・結束賽事', '記分員・裁判・協辦人',
+      '名稱・日期・場地・組別・報名費', '審核報隊・繳費・抽籤・鎖定名單', '產生賽程・比賽日時段・籤位對調', '記分員・裁判・協辦人', '比分・棄權・改期・順延・結束賽事',
     ]);
     expect(screen.queryByRole('button', { name: '報隊' })).toBeNull();
   });
@@ -380,7 +384,8 @@ describe('建賽分類', () => {
     const actions = idleActions();
     const update = vi.fn(actions.update);
     const view = draw({ ...screenEnv('host-pending'), actions: { ...actions, update } }, CompetitionManagePage);
-    fireEvent.click(screen.getByRole('button', { name: '編輯賽事資訊' }));
+    fireEvent.click(screen.getByRole('button', { name: '主辦專用' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: '封面與聯絡' }));
     fireEvent.click(screen.getByRole('radio', { name: '友誼賽' }));
     await waitFor(() => expect(update).toHaveBeenCalledWith({ cid: 'cup', category: 'friendly' }));
     expect((screen.getByRole('radio', { name: '友誼賽' }) as HTMLInputElement).checked).toBe(true);
@@ -390,7 +395,8 @@ describe('建賽分類', () => {
       throw new CpCallError('UNKNOWN', {});
     });
     draw({ ...screenEnv('host-pending'), actions: { ...actions, update: failing } }, CompetitionManagePage);
-    fireEvent.click(screen.getByRole('button', { name: '編輯賽事資訊' }));
+    fireEvent.click(screen.getByRole('button', { name: '主辦專用' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: '封面與聯絡' }));
     fireEvent.click(screen.getByRole('radio', { name: '盃賽' }));
     expect(await screen.findByRole('alert')).toBeTruthy();
     expect((screen.getByRole('radio', { name: '聯賽' }) as HTMLInputElement).checked).toBe(true);

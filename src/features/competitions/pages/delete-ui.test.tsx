@@ -168,12 +168,13 @@ describe('刪除鈕顯示', () => {
   it('刪除賽事收在「⋮」最後一列、紅字；頁面最下方不再有刪除鈕', async () => {
     draw(env({ actor: hostActor, staff: ['host'], comp: PERSONAL }));
     await screen.findByText('示範盃');
-    expect(findButton('報隊管理')).toBeTruthy();
+    // 報隊管理有待審時標題後面接「待審 n」（cp-host 第 2 批）
+    expect(document.querySelector('nav.d2-manage button[aria-label^="報隊管理"]')).toBeTruthy();
     expect(findButton('賽程管理')).toBeTruthy();
     expect(document.querySelector('.cps-del-zone')).toBeNull();
     expect(findPageButton('刪除賽事')).toBeUndefined();
-    // 協辦人第 1 批：主辦多一列「管理共同主辦」，排在刪除之前；退回籌備（已發布、首場前）紅字排在刪除之前
-    expect(menuLabels()).toEqual(['檢舉', '管理協辦人', '退回籌備', '刪除賽事']);
+    // cp-host 第 2 批：「管理協辦人」拿掉（同主辦卡「指派工作人員」）；紅字區依序延期或取消、退回籌備（已發布、首場前）、刪除
+    expect(menuLabels()).toEqual(['檢舉', '延期或取消賽事', '退回籌備', '刪除賽事']);
     expect((findMenuItem('刪除賽事') as HTMLButtonElement).className).toContain('cps-menu__danger');
   });
 
@@ -181,13 +182,13 @@ describe('刪除鈕顯示', () => {
     draw(env({ actor: hostActor, staff: ['host'], comp: PERSONAL, now: LIVE }));
     await screen.findAllByText('示範盃');
     expect(findPageButton('刪除賽事')).toBeUndefined();
-    // 開賽後仍可管理共同主辦（後端只擋結束、刪除中），刪除不在
-    expect(menuLabels()).toEqual(['檢舉', '管理協辦人']);
+    // 開賽後仍可延期或取消（後端 status-access 只看已發布／延期中），刪除不在
+    expect(menuLabels()).toEqual(['檢舉', '延期或取消賽事']);
     cleanup();
     draw(env({ actor: clubRepActor, now: LIVE }));
     await screen.findAllByText('示範盃');
     expect(findPageButton('刪除賽事')).toBeUndefined();
-    expect(menuLabels()).toEqual(['檢舉', '管理協辦人']);
+    expect(menuLabels()).toEqual(['檢舉', '延期或取消賽事']);
     cleanup();
     draw(env({ actor: adminActor, now: LIVE }));
     await screen.findAllByText('示範盃');

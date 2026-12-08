@@ -19,7 +19,7 @@ const ONE = [[390, 844], [1280, 800]];
 const NEW = [[360, 800], [1280, 800]];
 // 一定要拍到的文字（整頁截圖時要在頁面上；面板只截可視範圍時要在視窗內）
 const ANCHORS = {
-  'host-approved-personal': '名單', 'host-locked': '解鎖名單', 'host-edit-open': '編輯賽事資訊', 'host-long': '三重示範青年足球俱樂部隊',
+  'host-approved-personal': '名單', 'host-locked': '解鎖名單', 'host-edit-open': '封面與聯絡', 'host-long': '三重示範青年足球俱樂部隊',
   'host-long-pending': '三重示範青年足球俱樂部隊', 'gate-guest': '登入後才能建立賽事', 'gate-member': '建立賽事尚未開放', 'gate-error': '讀取失敗',
   'host-pending-empty': '目前沒有待審的隊伍', 'host-approved-empty': '目前沒有已核准的隊伍', 'host-rejected-empty': '目前沒有已拒絕的隊伍',
   'host-lock-all': '鎖定後各隊不能再改名單', 'roster-confirmed': '名單取消確認', 'roster-unconfirm-ask': '名單會改回未確認', 'roster-unconfirm-busy': '名單已確認', 'detail-oneday': '比賽期間',

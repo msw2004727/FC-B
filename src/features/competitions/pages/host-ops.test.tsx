@@ -85,6 +85,12 @@ function holdOpen(): { promise: Promise<void>; release: () => void } {
   return { promise, release };
 }
 
+// 報隊管理的快速編輯面板：頁首「主辦 ▾」（讀屏名稱「主辦專用」）→「封面與聯絡」（cp-host 第 2 批，取代「編輯賽事資訊 ▾」）
+function toggleInfo(): void {
+  fireEvent.click(buttonOf('主辦專用'));
+  fireEvent.click(screen.getByRole('menuitem', { name: '封面與聯絡' }));
+}
+
 function buttonOf(name: string, index = 0): HTMLButtonElement {
   const node = screen.getAllByRole('button', { name })[index];
   if (!(node instanceof HTMLButtonElement)) throw new Error(`找不到按鈕 ${name}`);
@@ -1245,19 +1251,23 @@ describe('從賽事頁進入', () => {
     expect(screen.getByRole('button', { name: '排賽程' })).toBeTruthy();
     cleanup();
 
+    // 報隊管理：入口收在頁首「主辦 ▾」（cp-host 第 2 批）
     draw(screenEnv('host-approved'), CompetitionManagePage);
-    expect(screen.getByRole('button', { name: '排賽程' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: '賽程管理' })).toBeTruthy();
+    fireEvent.click(buttonOf('主辦專用'));
+    expect(screen.getByRole('menuitem', { name: '排賽程' })).toBeTruthy();
+    expect(screen.getByRole('menuitem', { name: '賽程管理' })).toBeTruthy();
     cleanup();
 
     draw({ ...screenEnv('host-approved'), actor: clubRepActor, bundle: manageBundle(null) }, CompetitionManagePage);
-    expect(screen.getByRole('button', { name: '排賽程' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: '指派工作人員' })).toBeTruthy();
+    fireEvent.click(buttonOf('主辦專用'));
+    expect(screen.getByRole('menuitem', { name: '排賽程' })).toBeTruthy();
+    expect(screen.getByRole('menuitem', { name: '指派工作人員' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: '報隊管理' })).toBeTruthy();
     cleanup();
 
     draw({ ...screenEnv('host-approved'), actor: { ...clubRepActor, repClubs: [] }, bundle: manageBundle(null) }, CompetitionManagePage);
-    expect(screen.queryByRole('button', { name: '排賽程' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '主辦專用' })).toBeNull();
+    expect(document.body.textContent ?? '').not.toContain('排賽程');
   });
 });
 
@@ -1919,7 +1929,7 @@ describe('聯絡文字', () => {
       return { cid: 'cup' };
     });
     draw({ ...screenEnv('host-pending'), actions: { ...idleActions(), update } }, CompetitionManagePage);
-    fireEvent.click(buttonOf('編輯賽事資訊'));
+    toggleInfo();
     fireEvent.input(inputOf('聯絡文字'), { target: { value: '賽前群組' } });
     const save = buttonOf('儲存');
     save.click();
@@ -1929,7 +1939,7 @@ describe('聯絡文字', () => {
     door.release();
     // 儲存成功後收回；再展開時儲存鈕已解鎖。
     await waitFor(() => expect(screen.queryByRole('button', { name: '儲存' })).toBeNull());
-    fireEvent.click(buttonOf('編輯賽事資訊'));
+    toggleInfo();
     expect(buttonOf('儲存').disabled).toBe(false);
     expect(update).toHaveBeenCalledTimes(1);
   });
@@ -2058,19 +2068,16 @@ describe('主辦表單預設收合', () => {
     draw({ ...screenEnv('host-pending'), actions: { ...idleActions(), update } }, CompetitionManagePage);
     expect(screen.queryByRole('radio', { name: '聯賽' })).toBeNull();
     expect(screen.queryByLabelText('聯絡文字')).toBeNull();
-    const toggle = buttonOf('編輯賽事資訊');
-    expect(toggle.getAttribute('aria-expanded')).toBe('false');
-    expect(toggle.getAttribute('aria-controls')).toBe('cp-comp-info');
+    expect(document.getElementById('cp-comp-info')).toBeNull();
 
-    fireEvent.click(toggle);
-    expect(buttonOf('編輯賽事資訊').getAttribute('aria-expanded')).toBe('true');
+    toggleInfo();
     expect(document.getElementById('cp-comp-info')).not.toBeNull();
     expect(screen.getByRole('radio', { name: '聯賽' })).toBeTruthy();
     fireEvent.input(inputOf('聯絡文字'), { target: { value: '賽前群組' } });
     fireEvent.click(buttonOf('儲存'));
     await waitFor(() => expect(update).toHaveBeenCalledWith({ cid: 'cup', contactNote: '賽前群組' }));
     await waitFor(() => expect(screen.queryByLabelText('聯絡文字')).toBeNull());
-    expect(buttonOf('編輯賽事資訊').getAttribute('aria-expanded')).toBe('false');
+    expect(document.getElementById('cp-comp-info')).toBeNull();
   });
 });
 
@@ -2093,20 +2100,19 @@ describe('顧問 R2 版面', () => {
     expect(screen.getByRole('dialog')).toBeTruthy();
   });
 
-  it('報隊管理展開後按「完成」收回，再點「編輯賽事資訊」也能收回', async () => {
+  it('報隊管理展開後按「完成」收回（焦點回「主辦 ▾」），再選「封面與聯絡」也能收回', async () => {
     draw({ ...screenEnv('host-pending'), actions: idleActions() }, CompetitionManagePage);
-    fireEvent.click(buttonOf('編輯賽事資訊'));
+    toggleInfo();
     const done = buttonOf('完成');
     expect(document.getElementById('cp-comp-info')?.contains(done)).toBe(true);
     expect(screen.queryByRole('button', { name: '取消' })).toBeNull();
     fireEvent.click(done);
     expect(screen.queryByLabelText('聯絡文字')).toBeNull();
-    expect(buttonOf('編輯賽事資訊').getAttribute('aria-expanded')).toBe('false');
-    await waitFor(() => expect(document.activeElement).toBe(buttonOf('編輯賽事資訊')));
+    await waitFor(() => expect(document.activeElement).toBe(buttonOf('主辦專用')));
 
-    fireEvent.click(buttonOf('編輯賽事資訊'));
+    toggleInfo();
     expect(screen.getByRole('radio', { name: '聯賽' })).toBeTruthy();
-    fireEvent.click(buttonOf('編輯賽事資訊'));
+    toggleInfo();
     expect(screen.queryByRole('radio', { name: '聯賽' })).toBeNull();
     expect(screen.queryByRole('button', { name: '完成' })).toBeNull();
   });

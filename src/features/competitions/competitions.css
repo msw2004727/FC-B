@@ -855,7 +855,7 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 .cp3-fold .d2-ico { transform: none; color: var(--d2-text-2); }
 .cps-actions .d2-ico { color: currentColor; } /* 「全部賽程」按鈕：前置日曆跟按鈕文字同色 */
 /* 主辦專用卡第一行：小字「主辦專用」；最小高 44、上留 4（草稿的「發布」12-01 起移到頂部賽事卡右下角） */
-.d2-manage__k { display: flex; align-items: center; min-height: 44px; padding: 4px 0 0; font-size: 12px; line-height: 16px; font-weight: 600; letter-spacing: .04em; color: var(--d2-text-2); }
+.d2-manage__k { display: flex; align-items: center; min-height: 44px; padding: 4px 0 0; font-size: 13px; line-height: 20px; font-weight: 600; color: var(--d2-text-2); }
 .d2-manage__k + * { border-top: 0; }
 /* 主辦卡進度列（籤位模型 S0，顧問 §3.1111）：標題列下一行，四項圓圈＋短字等距排開、不斷行；完成實心打勾、未完成空圈 */
 .d2-prog { display: flex; justify-content: space-between; gap: 6px; margin: 0; padding: 4px 0 14px; list-style: none; }
@@ -869,7 +869,7 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 .d2-manage > .d2-prog { min-height: 0; } /* 不吃 .d2-lines--48 的列高 48 */
 .d2-prog__sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .d2-prog__btn, .d2-prog__x { border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
-.d2-prog__btn { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; margin: -7px -6px; padding: 0 6px; border-radius: 8px; -webkit-tap-highlight-color: transparent; }
+.d2-prog__btn { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; margin: -13px -6px; padding: 0 6px; border-radius: 8px; -webkit-tap-highlight-color: transparent; }
 .d2-prog__btn[aria-expanded="true"], .d2-prog__tip { background: var(--d2-off-bg); }
 /* 說明氣泡：卡內一句話，箭頭（::before）指著點的那一項；放不下時在標點處換行，不從詞中間斷 */
 .d2-prog__tip { position: relative; display: flex; gap: 4px; margin: -4px 0 14px; padding: 8px 6px 8px 12px; border-radius: 10px; font-size: 13px; line-height: 20px; color: var(--d2-text); }
@@ -929,10 +929,6 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 /* 兩顆並排裡窄的那一顆（建立賽事「上一步」） */
 .cph-split > .cph-narrow { flex: 0 0 auto; min-inline-size: 104px; }
 
-/* 報隊管理（卡 4-A）：頁首那一片下半的三個文字入口；放不下整顆掉到下一列 */
-.cph-doors { display: flex; flex-wrap: wrap; align-items: center; gap: 0 20px; min-height: 44px; padding: 0 14px; }
-.cph-doors .ui-button { --comp-button-foreground-default: var(--d2-text-2); min-inline-size: 0; padding-inline: 0; gap: 2px; }
-.cph-doors .ui-button__icon { color: var(--d2-text-3); }
 /* 各組小字：排成一列；組名可折，「已核准 N／M 隊」整塊不拆 */
 .cph-caps { display: flex; flex-wrap: wrap; gap: 0 16px; margin: 0 4px 8px; }
 .cph-caps .cps-cap { margin: 0; font-size: 12px; line-height: 16px; color: var(--d2-text); font-variant-numeric: tabular-nums; min-width: 0; }
@@ -967,8 +963,7 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 /* 隊名連結：點擊區高 44（上下各外擴 10，落在卡片內距與組別那一行上）；祖先都不裁切 */
 .cph-name { display: flex; align-items: center; gap: 2px; min-height: 44px; margin: -10px 0; max-width: 100%; font-weight: inherit; }
 .cph-name .cps-ico { flex: 0 0 auto; color: var(--d2-text-3); }
-/* 共用的往右箭頭（NextIcon，入口列 18px）在報隊管理的文字入口、隊名與賽程管理的「記分」鈕上用 14px */
-.cph-doors .cps-ico--next,
+/* 共用的往右箭頭（NextIcon，入口列 18px）在隊名與賽程管理的「記分」鈕上用 14px */
 .cph-name .cps-ico--next,
 .cp3-m__act .cps-ico--next { width: 14px; height: 14px; }
 /* 待審卡的決定列：拒絕（窄、靠左）｜核准（寬、靠右） */
@@ -1760,3 +1755,6 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 .cph-trow>.ui-input,.cph-trow>.cph-grow{flex:1;min-width:0;max-width:200px}
 .cps-root .cph-tm select{width:58px;padding:0;text-align-last:center;appearance:none}
 .cph-trow>.cps-iconbtn{width:44px;height:44px;margin-left:auto}
+/* cp-host 第 2 批：主辦卡入口列的順序號碼（只表示順序，完成狀態看進度列）；放在圖示格裡跟有圖示的列對齊 */
+.cph-no{display:inline-grid;place-items:center;flex:none;width:24px;height:24px;margin-right:4px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--d2-input-edge);font-size:13px;font-weight:700;color:var(--d2-text-2);font-variant-numeric:tabular-nums}
+.ui-button__icon>.cph-no{margin:-3px}
