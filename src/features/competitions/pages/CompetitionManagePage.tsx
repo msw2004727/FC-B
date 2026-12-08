@@ -915,11 +915,10 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
       </div>
       </div>
       ) : null}
-      {board || hostOps ? (
-        <section class={hostOps ? 'd2-hero' : 'd2-hero d2-hero--bare'}>
-          {board}
+      {/* cp-host 第 3 批退修：板外不再包 .d2-hero 框（第 2 批拿掉連結列後框裡只剩板）；合併第 2 批時這段只留 {board} */}
+      {board}
           {hostOps ? (
-            <div class="d2-foot cph-doors">
+            <div class="cph-doors">
               <Button variant="ghost" size="sm" trailing={<NextIcon />} onClick={() => route(`/competitions/${cid}/schedule`)}>{ct('hostSchedTitle')}</Button>
               <Button variant="ghost" size="sm" trailing={<NextIcon />} onClick={() => route(`/competitions/${cid}/matches`)}>{ct('hostListTitle')}</Button>
               <Button variant="ghost" size="sm" trailing={<NextIcon />} onClick={() => route(`/competitions/${cid}/staff`)}>{ct('assignScorer')}</Button>
@@ -931,8 +930,6 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
               ) : null}
             </div>
           ) : null}
-        </section>
-      ) : null}
       {/* 籤位模型 S2：已鎖定但還有組待抽籤（中途失敗）時明顯顯示「繼續抽籤」（顧問 §3.1111 條件①）；下架只留管理員 */}
       {manage && drawLeft > 0 && !hiddenBlock && competition.status === 'published' ? (
         <CpCard>

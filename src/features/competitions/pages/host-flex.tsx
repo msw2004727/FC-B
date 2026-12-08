@@ -253,11 +253,11 @@ export function HostFlexCards({
     <>
       {board || showShift || showSwap ? (
         <div style="position:relative">
-        <section class={showShift || showSwap ? 'd2-hero' : 'd2-hero d2-hero--bare'}>
+        {/* cp-host 第 3 批退修：拿掉板外的 .d2-hero 框（框裡只剩板和一顆鈕、下方空一塊），「調整賽程 ▾」改放板下方一列靠右 */}
         {board}
         {showShift || showSwap ? (
         /* cp-host 第 3 批：「整天順延」「兩場對調」合成「調整賽程 ▾」；面板、送出流程不變 */
-        <div class="d2-foot" style="display:flex;align-items:center;min-height:48px">
+        <div style={board ? 'display:flex;margin-top:8px' : 'display:flex'}>
           <Button
             id={ADJUST_ID}
             class="cph-pill"
@@ -274,7 +274,6 @@ export function HostFlexCards({
           </Button>
         </div>
         ) : null}
-        </section>
         {menuOpen ? (
           <div class="cps-menu" id={ADJUST_MENU_ID} role="menu" aria-label={ct('adjustSchedule')} ref={menuRef} style="top:100%" onKeyDown={onMenuKey}>
             {showShift ? <button type="button" role="menuitem" tabIndex={-1} aria-expanded={open === 'shift'} aria-controls={FLEX_IDS.shift.card} onClick={() => { setMenuOpen(false); if (!busy) openPanel('shift'); }}>{ct('shiftDay')}</button> : null}
