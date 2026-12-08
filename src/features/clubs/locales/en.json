@@ -116,5 +116,58 @@
   "form": {
     "leaderHint": "Search club managers: type a nickname, then tap to add",
     "leaderHintOne": "Search club managers: type a nickname, then tap to add (one per save)"
+  },
+  "compStats": {
+    "title": "Match stats",
+    "empty": "No match records yet",
+    "stat": {
+      "comps": "Events",
+      "reg": "Listed",
+      "g": "Goals",
+      "gpa": "Avg goals",
+      "disc": "Discipline",
+      "wr": "Win %",
+      "champ": "Titles",
+      "csr": "Shutouts"
+    },
+    "fig": {
+      "reg": "Listed",
+      "g": "Goals",
+      "y": "Yellow",
+      "r": "Red",
+      "champ": "Titles"
+    },
+    "ok": "Got it",
+    "regCount": "{count} listed",
+    "help": {
+      "hex": {
+        "body": "In-app events only, updated per match.\nDiscipline, win % and shutouts as is.\nOther axes: club best or a floor."
+      },
+      "reg": {
+        "body": "Counts when listed for a confirmed match.\nForfeits and cancelled matches do not count.\nNo lineup data, so not proof you played."
+      },
+      "g": {
+        "body": "Goals under your name, incl. penalties.\nOwn goals and shootouts do not count.\nGoals with no scorer count for no one."
+      },
+      "gpa": {
+        "formula": "Goals ÷ Listed",
+        "body": "Rounded to two decimals."
+      },
+      "disc": {
+        "formula": "100 − 50 × (Yellow + 3 × Red) ÷ Listed",
+        "body": "One yellow per match costs 50 points.\nA red counts as 3 yellows; range 0–100."
+      },
+      "wr": {
+        "formula": "Wins ÷ Listed",
+        "body": "Team results in matches you were listed for.\nShootouts are draws. Competitive clubs only."
+      },
+      "csr": {
+        "formula": "Clean sheets ÷ Listed",
+        "body": "Your team results in matches you were listed for."
+      },
+      "comps": {
+        "body": "In-app events you were on the list for."
+      }
+    }
   }
 }

@@ -12,6 +12,8 @@ import { getFirebaseCore } from './firebase';
 export const events = 'events' as const;
 export const users = 'users' as const;
 export const teams = 'teams' as const;
+/** 俱樂部成員賽事數據投影（functions-cp 寫；登入者可 get，不開 list）。 */
+export const clubCompMembers = 'clubCompMembers' as const;
 
 // ── 路徑函式 ──────────────────────────────────────────
 

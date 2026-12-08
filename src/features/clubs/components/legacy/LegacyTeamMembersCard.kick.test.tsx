@@ -181,13 +181,15 @@ describe('成員卡片（站長 12-06 第五輪）', () => {
     expect(actions?.previousElementSibling?.className).toBe('td-mc-main');
   });
 
-  it('有統計內容時接在位置那一行', () => {
+  // 第三期（計畫書 v2.1 §5.3）：「出賽 N 次」改成賽事投影的「登錄 N 場」（見 LegacyTeamMembersCard.comp-stats.test.tsx），users.clubMatchParticipationCount 不再顯示。
+  it('舊的出賽次數不再顯示在位置那一行', () => {
     const joined = { ...team, memberJoinedAt: undefined };
     const rows = [{ ...row('member', '隊員丁'), user: { uid: 'member', teamIds: ['team-1'], clubMatchParticipationCount: 3 } }];
     const { container } = render(
       <LegacyTeamMembersCard team={joined} roster={rows} viewer={viewer('member')} onTeamChanged={vi.fn()} onOpenProfile={vi.fn()} />,
     );
-    expect(rowEl(container, 'member').querySelector('.td-mc-pos .td-member-match-count')?.textContent).toBe('出賽 3 次');
+    expect(rowEl(container, 'member').querySelector('.td-mc-pos .td-member-match-count')).toBeNull();
+    expect(rowEl(container, 'member').textContent).not.toContain('出賽');
   });
 
   it('背號是浮水印；沒有背號改放淡球衣；管理模式背號仍在、操作鈕列在卡片底部', () => {

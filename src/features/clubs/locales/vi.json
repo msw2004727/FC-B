@@ -116,5 +116,58 @@
   "form": {
     "leaderHint": "Tìm quản lý câu lạc bộ: nhập biệt danh rồi chạm để thêm",
     "leaderHintOne": "Tìm quản lý câu lạc bộ: nhập biệt danh rồi chạm để thêm (mỗi lần lưu một người)"
+  },
+  "compStats": {
+    "title": "Thống kê giải",
+    "empty": "Chưa có dữ liệu giải đấu",
+    "stat": {
+      "comps": "Giải đấu",
+      "reg": "Trận đăng ký",
+      "g": "Bàn thắng",
+      "gpa": "Bàn/trận",
+      "disc": "Kỷ luật",
+      "wr": "Tỉ lệ thắng",
+      "champ": "Vô địch",
+      "csr": "Sạch lưới"
+    },
+    "fig": {
+      "reg": "Đăng ký",
+      "g": "Bàn",
+      "y": "Vàng",
+      "r": "Đỏ",
+      "champ": "Vô địch"
+    },
+    "ok": "Đã hiểu",
+    "regCount": "Đăng ký {count} trận",
+    "help": {
+      "hex": {
+        "body": "Chỉ tính giải trong ứng dụng.\nKỷ luật, tỉ lệ thắng, sạch lưới vẽ theo điểm.\nTrục khác chia cho mức cao nhất hoặc mức sàn."
+      },
+      "reg": {
+        "body": "Có tên trong trận đã xác nhận là một trận.\nTrận xử thua và trận hủy không tính.\nKhông có đội hình nên không chắc đã ra sân."
+      },
+      "g": {
+        "body": "Bàn ghi dưới tên bạn, gồm phạt đền.\nKhông tính phản lưới và loạt luân lưu.\nBàn không ghi người ghi sẽ không tính cho ai."
+      },
+      "gpa": {
+        "formula": "Bàn thắng ÷ Trận đăng ký",
+        "body": "Làm tròn hai chữ số thập phân."
+      },
+      "disc": {
+        "formula": "100 − 50 × (Vàng + 3 × Đỏ) ÷ Trận đăng ký",
+        "body": "Trung bình 1 thẻ vàng mỗi trận trừ 50 điểm.\nThẻ đỏ bằng 3 thẻ vàng; từ 0 đến 100."
+      },
+      "wr": {
+        "formula": "Thắng ÷ Trận đăng ký",
+        "body": "Theo kết quả của đội trong trận bạn đăng ký.\nLuân lưu tính hòa; chỉ hiện ở CLB thi đấu."
+      },
+      "csr": {
+        "formula": "Trận sạch lưới ÷ Trận đăng ký",
+        "body": "Theo kết quả của đội trong trận bạn đăng ký."
+      },
+      "comps": {
+        "body": "Số giải bạn có tên trong danh sách."
+      }
+    }
   }
 }

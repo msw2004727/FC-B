@@ -3,6 +3,7 @@
 import type { JSX } from 'preact';
 import type { UserRole } from '@/ui/Avatar';
 import { Modal } from '@/ui/Modal';
+import { TeamMemberCompStats, type TeamMemberCompView } from './TeamMemberCompStats';
 import '../../member-zoom.css';
 
 export interface TeamMemberZoomView {
@@ -19,10 +20,12 @@ export interface TeamMemberZoomView {
 
 export interface TeamMemberZoomDialogProps {
   view: TeamMemberZoomView;
+  /** 賽事數據區（計畫書 v2.1 §5.3）；沒給就不出這一區。 */
+  comp?: TeamMemberCompView | null;
   onClose: () => void;
 }
 
-export function TeamMemberZoomDialog({ view, onClose }: TeamMemberZoomDialogProps): JSX.Element {
+export function TeamMemberZoomDialog({ view, comp, onClose }: TeamMemberZoomDialogProps): JSX.Element {
   return (
     <Modal open title={view.name} size="sm" class="mz-modal" onClose={onClose}>
       <div class={`mz-card tone-${view.role}`}>
@@ -63,6 +66,7 @@ export function TeamMemberZoomDialog({ view, onClose }: TeamMemberZoomDialogProp
           </div>
         )}
       </div>
+      {comp && <TeamMemberCompStats view={comp} />}
     </Modal>
   );
 }

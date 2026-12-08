@@ -32,6 +32,9 @@ import {
   subgroupTeamDocId,
   type TeamSubgroup,
 } from '../../data/subgroups';
+import { clubCompTeamDocId, loadClubCompMembers, memberStatsKey, type ClubCompMembers } from '../../data/club-comp-members';
+import { normalizeTeamCategory } from '../../data/team-list-model';
+import { buildHexAxes, HEX_DEFAULT, HEX_NON_COMPETITIVE, HEX_SCALE } from '../../comp-stats/member-hex';
 import { useSubgroupT } from '../../subgroups-i18n';
 import {
   changeMemberRole,
@@ -206,6 +209,10 @@ export function LegacyTeamMembersCard({
   const canInviteSg = canTagSg;
   const st = useSubgroupT(canReadSg);
   const [groups, setGroups] = useState<TeamSubgroup[] | null>(null);
+  // 成員賽事數據（俱樂部接賽事數據第三期）：登入者一頁讀一次 clubCompMembers，成員卡與放大卡共用，不另讀。
+  // undefined＝讀取中、null＝讀不到（未登入或失敗：不顯示登錄場次與賽事數據區）。
+  const compTeamDocId = clubCompTeamDocId(team);
+  const [compMembers, setCompMembers] = useState<ClubCompMembers | null | undefined>(undefined);
   // 教練只有邀請入口：沒有任何小組時沒東西可邀請，不顯示入口。
   const showSgEntry = canInviteSg && !!st && !!groups && (canManageSg || groups.length > 0);
   // 所有已存在的小組文件代號（含解析失敗沒列進 groups 的），新增時挑空號要全部避開。
@@ -257,6 +264,28 @@ export function LegacyTeamMembersCard({
       cancelled = true;
     };
   }, [subgroupDocId, viewer.uid, canReadSg, sgAttempt]);
+
+  useEffect(() => {
+    setCompMembers(undefined);
+    if (!viewer.uid || !compTeamDocId) {
+      setCompMembers(null);
+      return undefined;
+    }
+    let cancelled = false;
+    loadClubCompMembers(compTeamDocId).then(
+      (members) => {
+        if (!cancelled) setCompMembers(members);
+      },
+      () => {
+        if (!cancelled) setCompMembers(null);
+        // eslint-disable-next-line no-console
+        console.warn('[LegacyTeamMembersCard] comp stats load failed');
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [compTeamDocId, viewer.uid]);
 
   const canManage = canEnterMemberEditMode(viewer, team);
   const effectiveEditMode = editMode && canManage;
@@ -827,12 +856,16 @@ export function LegacyTeamMembersCard({
     const position = formatCardPosition(matchData.position);
     const uid = String(row.uid ?? '').trim();
     const rowGroups = uid && groups ? groups.filter((g) => g.memberUids.includes(uid)) : [];
+    // 舊「出賽 N 次」改為站內賽事「登錄 N 場」（計畫書 §5.3）：舊欄位的次數不再顯示。
     const meta = buildMemberIntegratedMeta(team, row, {
       showCourseSection,
       showPrivateNotes,
-      matchData,
+      matchData: { ...matchData, count: null },
     });
-    // 位置那一行：位置在前（粗體），出賽／課程／活動次數、繳費、加入日期接在後面，一行放不下就省略。
+    const statsKey = memberStatsKey(row);
+    const compStats = compMembers && statsKey ? compMembers[statsKey] : undefined;
+    const reg = typeof compStats?.reg === 'number' ? compStats.reg : 0;
+    // 位置那一行：位置在前（粗體），登錄場次／課程／活動次數、繳費、加入日期接在後面，一行放不下就省略。
     const duplicateJersey = effectiveEditMode
       && duplicateJerseyKeys.has(normalizeClubJerseyKey(matchData.jerseyNumber));
     const lineItems = [
@@ -840,9 +873,10 @@ export function LegacyTeamMembersCard({
         ? [{ text: t('clubs.roster.jerseyDup'), className: 'td-mc-pos-name td-mc-dup' }]
         : []),
       ...(position ? [{ text: position, className: 'td-mc-pos-name' }] : []),
+      ...(reg > 0 ? [{ text: t('clubs.compStats.regCount', { count: reg }), className: 'td-member-num td-member-match-count' }] : []),
       ...meta.primaryItems,
     ];
-    return { uid, jersey, rowGroups, meta, lineItems };
+    return { uid, jersey, rowGroups, meta, lineItems, compStats };
   };
 
   const zoomView = ((): TeamMemberZoomView | null => {
@@ -861,6 +895,16 @@ export function LegacyTeamMembersCard({
       groups: view.rowGroups.map((g) => ({ id: g.id, name: g.name })),
       notes: view.meta.noteItems,
     };
+  })();
+  // 放大卡賽事數據區：用頁面已讀的那一份；刻度甲的「隊上最高」取這份文件裡的成員（投影只收目前成員）。
+  const zoomComp = (() => {
+    if (!zoomView || !compMembers || !zoomUid) return null;
+    const row = roster.find((candidate) => String(candidate.uid ?? '').trim() === zoomUid);
+    if (!row) return null;
+    const key = memberStatsKey(row);
+    const stats = (key && compMembers[key]) || {};
+    const axes = normalizeTeamCategory(team.type) === 'competitive' ? HEX_DEFAULT : HEX_NON_COMPETITIVE;
+    return { stats, axes: buildHexAxes(stats, Object.values(compMembers), HEX_SCALE, axes) };
   })();
 
   const renderCard = (row: TeamRosterRow): JSX.Element => {
@@ -1127,7 +1171,7 @@ export function LegacyTeamMembersCard({
       ) : (
         <div class="td-member-empty">{lt('teamDetail.none', '無')}</div>
       )}
-      {zoomView && <TeamMemberZoomDialog view={zoomView} onClose={() => setZoomUid(null)} />}
+      {zoomView && <TeamMemberZoomDialog view={zoomView} comp={zoomComp} onClose={() => setZoomUid(null)} />}
       {effectiveEditMode && dialog?.kind === 'note' && (
         <TeamMemberNoteDialog
           key={`note:${dialog.row.uid}`}
