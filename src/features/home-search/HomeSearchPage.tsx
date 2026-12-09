@@ -264,6 +264,8 @@ export function HomeSearchPage({ onClose, onOpenFilter }: HomeSearchPageProps): 
 
   useEffect(() => {
     if (isFresh(index)) return undefined;
+    // 只在開頁時已有（舊快取）索引才延後套用；第一次用（沒索引）要直接套上，否則邊等邊打字會一直停在「找不到」。
+    const hadIndex = index !== null;
     const controller = typeof AbortController === 'function' ? new AbortController() : undefined;
     let alive = true;
     void fetchSearchIndex({ signal: controller?.signal }).then((res) => {
@@ -274,7 +276,7 @@ export function HomeSearchPage({ onClose, onOpenFilter }: HomeSearchPageProps): 
         return;
       }
       writeSearchCache(res.cache);
-      if (qRef.current.trim()) pendingRef.current = res.data;
+      if (hadIndex && qRef.current.trim()) pendingRef.current = res.data;
       else setIndex(res.data);
       setLoad('ready');
     });

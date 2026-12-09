@@ -5,6 +5,7 @@ import type { SearchDoc } from './match';
 
 const state = vi.hoisted(() => ({
   fetchResult: null as unknown,
+  gate: null as Promise<void> | null,
   viewer: { uid: null as string | null, authPending: false },
   active: [] as Array<Record<string, unknown>>,
   routes: [] as string[],
@@ -14,7 +15,10 @@ const state = vi.hoisted(() => ({
 
 vi.mock('./search-index-client', async (orig) => ({
   ...(await orig<typeof import('./search-index-client')>()),
-  fetchSearchIndex: vi.fn(async () => state.fetchResult),
+  fetchSearchIndex: vi.fn(async () => {
+    if (state.gate) await state.gate;
+    return state.fetchResult;
+  }),
 }));
 vi.mock('@/features/profile/data/viewer', async (orig) => ({
   ...(await orig<typeof import('@/features/profile/data/viewer')>()),
@@ -35,7 +39,7 @@ vi.mock('preact-iso', async (orig) => ({
 }));
 
 import { blockedForViewer, filterBlocked, HomeSearchPage } from './HomeSearchPage';
-import { parseRows, RECENT_KEY } from './search-index-client';
+import { parseRows, RECENT_KEY, writeSearchCache } from './search-index-client';
 
 function row(d: SearchDoc): unknown[] {
   const kind = { event: 'e', competition: 'c', club: 'k', venue: 'v' }[d.k];
@@ -74,12 +78,44 @@ beforeEach(() => {
   state.active = [];
   state.routes = [];
   state.fetchResult = null;
+  state.gate = null;
   state.regs = [];
   state.regCalls = [];
 });
 afterEach(() => cleanup());
 
 describe('HomeSearchPage', () => {
+  it('第一次用（沒快取）：索引還沒回來就打字，回來後直接出結果，不顯示找不到', async () => {
+    ready();
+    let release: () => void = () => undefined;
+    state.gate = new Promise<void>((r) => { release = r; });
+    const v = render(<HomeSearchPage onClose={() => undefined} onOpenFilter={() => undefined} />);
+    await flush();
+    type(v.getByRole('searchbox'), '西屯');
+    release();
+    await flush();
+    await flush();
+    expect(document.body.textContent).toContain('西屯夜踢一');
+    expect(document.body.textContent).not.toContain('找不到');
+  });
+
+  it('已有舊快取：正在看結果時背景換新的索引先暫存，不讓畫面跳動', async () => {
+    const oldRows = JSON.stringify([['e', 'old1', '西屯舊快取活動', '西屯', [], '2026-12-20', 'open', '', 0, '']]);
+    writeSearchCache({ v: 1, builtAt: 'old', fetchedAt: 0, hot: [], syn: [], rows: oldRows } as never);
+    ready();
+    let release: () => void = () => undefined;
+    state.gate = new Promise<void>((r) => { release = r; });
+    const v = render(<HomeSearchPage onClose={() => undefined} onOpenFilter={() => undefined} />);
+    await flush();
+    type(v.getByRole('searchbox'), '西屯');
+    expect(document.body.textContent).toContain('西屯舊快取活動');
+    release();
+    await flush();
+    await flush();
+    expect(document.body.textContent).toContain('西屯舊快取活動');
+    expect(document.body.textContent).not.toContain('西屯夜踢一');
+  });
+
   it('沒快取又讀不到：顯示暫時無法搜尋與退路，不說找不到', async () => {
     const onFilter = vi.fn();
     const v = render(<HomeSearchPage onClose={() => undefined} onOpenFilter={onFilter} />);
