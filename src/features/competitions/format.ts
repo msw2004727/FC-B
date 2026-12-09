@@ -84,10 +84,15 @@ export function fromDateValue(value: string): string | null {
   return `${match[1]}-${match[2]}-${match[3]}`;
 }
 
+/** 報名費是否免費：0、負數、非數字都算（畫面顯示「免費」與報隊管理藏繳費共用這一個判斷）。 */
+export function isFreeFee(amount: number): boolean {
+  return Math.trunc(Number.isFinite(amount) ? amount : 0) <= 0;
+}
+
 /** 0 或負數當免費。千分位用 zh-TW。 */
 export function formatFee(amount: number, freeLabel: string): string {
-  const n = Math.trunc(Number.isFinite(amount) ? amount : 0);
-  if (n <= 0) return freeLabel;
+  if (isFreeFee(amount)) return freeLabel;
+  const n = Math.trunc(amount);
   return `NT$${n.toLocaleString('zh-TW')}`;
 }
 

@@ -1749,5 +1749,3 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 .cph-last{margin-left:auto}
 .cph-mmore{position:relative;margin:-10px -10px -10px 0}
 .cph-mmore .cps-iconbtn::before{content:none}
-/* cp-host 第 3 批退修：抽屜賽事管理清單收緊（卡距只留清單本身的 gap）；小鈕外觀 28、盒子仍 44（上下負外距不撐高） */
-.cph-cmp .ui-button--sm{margin-block:-8px}.cph-cmp .ui-button--sm::before{inset-block:8px}
