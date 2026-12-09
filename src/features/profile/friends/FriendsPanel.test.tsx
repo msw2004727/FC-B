@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   toast: vi.fn(),
   pm: vi.fn(),
   route: vi.fn(),
+  summaries: {} as Record<string, unknown>,
 }));
 vi.mock('./friends-cache', () => {
   class SocialBusyError extends Error {}
@@ -28,13 +29,17 @@ vi.mock('./friends-cache', () => {
     subscribeFriends: () => () => undefined,
   };
 });
-vi.mock('../data/public-profile-cache', () => ({ peekPublicSummary: () => null, primePublicSummaries: mocks.prime }));
+vi.mock('../data/public-profile-cache', () => ({
+  peekPublicSummary: (uid: string) => mocks.summaries[uid] ?? null,
+  primePublicSummaries: mocks.prime,
+}));
 vi.mock('@/data/user-roles', async (orig) => ({ ...(await orig<typeof import('@/data/user-roles')>()), useUserRoles: () => ({}) }));
 vi.mock('@/features/inbox/components/pm-dialog-store', () => ({ openPmDialog: mocks.pm }));
 vi.mock('@/ui/AppConfirm', () => ({ appConfirm: mocks.confirm }));
 vi.mock('@/ui/Toast', () => ({ toast: { show: mocks.toast } }));
 vi.mock('preact-iso', () => ({ useLocation: () => ({ route: mocks.route }) }));
 
+import { normalizeUserAttendanceSummary } from '../data/attendance-summary';
 import { FriendsPanel } from './FriendsPanel';
 
 function setGraph(entries: Record<string, { f: boolean; fr: boolean; n?: string }>) {
@@ -56,6 +61,7 @@ beforeEach(() => {
   mocks.confirm.mockClear();
   mocks.toast.mockClear();
   mocks.pm.mockClear();
+  mocks.summaries = {};
   setGraph({
     [F1]: { f: true, fr: true, n: '阿明' },
     [F2]: { f: false, fr: true, n: 'Betty' },
@@ -67,6 +73,24 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe('FriendsPanel', () => {
+  it('「一起」：只算互為好友；沒有欄位顯示 --、排最後；關注的列空白；統計連自己一起讀', async () => {
+    const co = (...ks: number[]) => ks.map((k) => 'h' + String(k).padStart(5, '0')).join('');
+    const s = (uid: string, coEvents?: string) => normalizeUserAttendanceSummary(uid, coEvents === undefined ? { expectedCount: 1 } : { expectedCount: 1, coEvents });
+    mocks.summaries = { [ME]: s(ME, co(1, 2, 3)), [F1]: s(F1, co(2, 9)), [F2]: s(F2), [W1]: s(W1, co(1, 2, 3)) };
+    render(<FriendsPanel owner={ME} active />);
+    const cell = (label: string) =>
+      (screen.getByLabelText(label).closest('tr') as HTMLElement).querySelector('.ff-col-co')?.textContent;
+    expect(cell('私訊 阿明')).toBe('1');
+    expect(cell('私訊 Betty')).toBe('--');
+    expect(cell('私訊 小美')).toBe('');
+    fireEvent.click(screen.getByText('一起'));
+    // 有數字的排前面；沒數字的（-- 與關注列）排最後、彼此依名字。
+    expect(names()[0]).toBe('私訊 阿明');
+    fireEvent.click(screen.getByText('一起'));
+    expect(names()[0]).toBe('私訊 阿明');
+    await waitFor(() => expect(mocks.prime).toHaveBeenCalledWith(expect.arrayContaining([ME])));
+  });
+
   it('篩選：全部／好友／關注的人數與列', async () => {
     render(<FriendsPanel owner={ME} active />);
     expect(mocks.loadGraph).toHaveBeenCalledWith(ME, { force: true });

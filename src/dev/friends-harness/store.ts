@@ -46,6 +46,13 @@ const DAY = 86_400_000;
 
 export const DB: Record<string, Record<string, unknown>> = {};
 
+/** 假的「參與活動雜湊串」：第 from～to-1 場，每場 6 字元。 */
+function fakeCo(from: number, to: number): string {
+  let s = '';
+  for (let k = from; k < to; k += 1) s += 'h' + String(k).padStart(5, '0');
+  return s;
+}
+
 export function seed(scene: string): void {
   const entries: Record<string, Record<string, unknown>> = {
     [P.ming]: { f: true, fr: true, n: '阿明', fAt: NOW - 30 * DAY, frAt: NOW - 30 * DAY },
@@ -81,8 +88,11 @@ export function seed(scene: string): void {
       expectedCount: 6 + ((i * 7) % 30),
       attendedCount: 5 + ((i * 5) % 26),
       completedCount: 4 + ((i * 3) % 20),
+      // 「一起參與」假雜湊串：和我重疊的場數隨 i 變化；黃志豪模擬「還沒重算」（沒有欄位）、阿哲模擬超過 500 場被截斷。
+      ...(id === P.hank ? {} : { coEvents: fakeCo(i * 3, i * 3 + 6 + ((i * 7) % 30)), coEventsCapped: id === P.longName }),
     };
   });
+  DB[`userAttendanceStats/${ME}`] = { expectedCount: 48, attendedCount: 44, completedCount: 40, coEvents: fakeCo(0, 48) };
   DB[`users/${ME}`] = { uid: ME, name: '我自己', displayName: '我自己', role: 'user', gender: '男', birthday: '1990/01/01', region: '台北市', sports: '羽球' };
 }
 
