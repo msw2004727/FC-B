@@ -6,7 +6,7 @@ import { Button } from '@/ui/Button';
 import { Chip } from '@/ui/Chip';
 import { Input } from '@/ui/Input';
 import { Text } from '@/ui/Text';
-import { formatFee } from '../format';
+import { formatFee, isFreeFee } from '../format';
 import type { PositionChoice } from '../payload';
 
 /** 自訂位置上限：360px 名單列（背號 99＋10 字顯示名）實測 6 字溢出 6px、5 字可放，取 5（與後端 POSITION_TEXT_MAX 一致） */
@@ -167,7 +167,10 @@ export function PayButton(): JSX.Element {
   );
 }
 
-/** tag：金額後面的節點（報隊管理放繳費標籤）；沒傳時標記與原本相同。 */
+/**
+ * tag：金額後面的節點（報隊管理放繳費標籤）；沒傳時標記與原本相同。
+ * 免費組（isFreeFee，與顯示「免費」同一個判斷）不畫線上支付鈕（站長 12-09）；收費組照舊。
+ */
 export function FeeLine({ amount, tag }: { amount: number; tag?: JSX.Element | null }): JSX.Element {
   const cpDict = useCompetitionsT();
   const ct = ctOrKey(cpDict);
@@ -176,7 +179,7 @@ export function FeeLine({ amount, tag }: { amount: number; tag?: JSX.Element | n
   return (
     <div class="cps-fee">
       {tag ? <span class="cps-fee__lead">{amountNode}{tag}</span> : amountNode}
-      <PayButton />
+      {isFreeFee(amount) ? null : <PayButton />}
     </div>
   );
 }

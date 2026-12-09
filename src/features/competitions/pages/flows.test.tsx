@@ -297,7 +297,7 @@ describe('賽事第 2 步畫面', () => {
     expect(await screen.findByText('冠軍')).toBeTruthy();
   });
 
-  it('免費組（站長 12-09）：該隊組別報名費為 0 時不顯示繳費標籤與標示已繳費開關，線上支付鈕照舊；收費組照舊', () => {
+  it('免費組（站長 12-09）：該隊組別報名費為 0 時不顯示繳費標籤、標示已繳費開關與線上支付鈕，「免費」字樣保留；收費組照舊', () => {
     const actions = spyActions();
     mount(CompetitionManagePage, { ...screenEnv('host-approved', actions) });
     const cardOf = (name: string): HTMLElement => {
@@ -310,15 +310,26 @@ describe('賽事第 2 步畫面', () => {
     expect(free.textContent ?? '').toContain('免費');
     expect(free.textContent ?? '').not.toMatch(/未繳費|已繳費|已退費/);
     expect(free.querySelector('[role="switch"]')).toBeNull();
-    expect(free.querySelector('button[disabled]')?.textContent ?? '').toContain('線上支付（未開放）');
+    expect(free.querySelector('.cps-fee')?.textContent).toBe('免費');
+    expect(free.textContent ?? '').not.toContain('線上支付');
     // 示範隊C、D 在成人組（NT$1,500）
     for (const name of ['示範隊C', '示範隊D']) {
       const paying = cardOf(name);
       expect(paying.textContent ?? '').toMatch(/未繳費|已繳費/);
       expect(paying.querySelector('[role="switch"]')).not.toBeNull();
+      expect(paying.querySelector('.cps-fee button[disabled]')?.textContent).toBe('線上支付（未開放）');
     }
     expect(screen.getAllByRole('switch', { name: '標示已繳費' })).toHaveLength(2);
     expect(actions.setPaymentStatus).not.toHaveBeenCalled();
+  });
+
+  it('免費組（站長 12-09）：賽事詳情各組金額旁，免費組不畫線上支付鈕、「免費」保留；收費組照舊', () => {
+    mount(CompetitionDetailPage, { ...screenEnv('detail-rep') });
+    const fee = (name: string) => [...document.querySelectorAll<HTMLElement>('.d2-div')].find((card) => card.querySelector('.cps-h')?.textContent === name)?.querySelector('.cps-fee');
+    expect(fee('U12')?.textContent).toBe('免費');
+    expect(fee('U12')?.querySelector('button')).toBeNull();
+    expect(fee('成人組')?.textContent).toContain('NT$1,500');
+    expect(fee('成人組')?.querySelector('button[disabled]')?.textContent).toBe('線上支付（未開放）');
   });
 
   it('isFreeFee：0、負數、非數字是免費，正數不是（與 formatFee 顯示「免費」同一個判斷）', () => {
