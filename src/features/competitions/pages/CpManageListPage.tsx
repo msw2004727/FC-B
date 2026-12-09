@@ -11,7 +11,6 @@ import { useGoBack } from '@/core/back-guard';
 import { setCpManageHint } from '@/core/cp-manage-hint';
 import { useSwipeTabs } from '@/core/use-swipe-tabs';
 import { toast } from '@/ui/Toast';
-import { Button } from '@/ui/Button';
 import { isCpAdmin } from '../access';
 import { canDeleteCompetition } from '../delete-access';
 import { useInjectedEnv, type CpActor } from '../env';
@@ -36,11 +35,7 @@ import {
 } from '../data/manage-list';
 import type { CompetitionDoc } from '../data/types';
 
-// 重設計第 3 批：按鈕換成賽事頁的 Button（.cps-fee 排法：常用鈕靠左一組、刪除獨自靠右）；外框掛 .d2-panel.cph-flat 取得賽事色票與平面按鈕。
-// 舊站的 `.legacy-ui button { color: inherit }` 比 .ui-button 的字色優先，所以主要鈕自己帶白字。卡片仍是舊站的平面卡（.msg-manage-card）。
-const PRIMARY_ON = 'color:var(--d2-accent-on)';
-// 舊站 `.legacy-ui *{padding:0}` 與 .ui-button 同特異度、先後不定：卡外的按鈕自己帶左右內距（卡內的由 .cps-fee .ui-button 給）。
-const BTN_PAD = 'padding:0 20px';
+const BTN = 'font-size:.72rem;padding:.2rem .5rem';
 
 interface BodyProps {
   ct: CompetitionsT;
@@ -83,7 +78,7 @@ function ManageCard({ ct, item, actor, now, onRestore, onDelete }: {
     <div
       class="msg-manage-card"
       data-cid={doc.id}
-      style="padding:10px;cursor:pointer"
+      style="margin-bottom:.5rem;cursor:pointer"
       onClick={(ev) => {
         if ((ev.target as HTMLElement | null)?.closest('button')) return;
         route(`/competitions/${encodeURIComponent(doc.id)}`);
@@ -97,22 +92,20 @@ function ManageCard({ ct, item, actor, now, onRestore, onDelete }: {
         {admin && doc.hostDisplay ? `${doc.hostDisplay} ・ ${manageMeta(doc)}` : manageMeta(doc)}
       </div>
       {doc.hidden && doc.hiddenReason ? (
-        <div style="font-size:.75rem;color:var(--danger);margin-top:.3rem;overflow-wrap:anywhere">
+        <div style="font-size:.72rem;color:var(--danger);margin-top:.3rem;overflow-wrap:anywhere">
           {ct('cpm.reason', { reason: doc.hiddenReason })}
         </div>
       ) : null}
-      <div class="cps-fee" style="min-height:0;margin-top:8px">
-        <span style="display:flex;gap:8px;min-width:0">
-          <Button variant="secondary" size="sm" onClick={() => route(`/competitions/${encodeURIComponent(doc.id)}`)}>{ct('cpm.view')}</Button>
-          {canManage ? (
-            <Button variant="secondary" size="sm" onClick={() => route(`/competitions/${encodeURIComponent(doc.id)}/manage`)}>{ct('manageLink')}</Button>
-          ) : null}
-          {admin && doc.hidden ? (
-            <Button variant="secondary" size="sm" onClick={() => onRestore(doc.id)}>{ct('moderateRestore')}</Button>
-          ) : null}
-        </span>
+      <div style="display:flex;gap:.3rem;margin-top:.4rem;flex-wrap:wrap;align-items:center">
+        <button type="button" class="outline-btn" style={BTN} onClick={() => route(`/competitions/${encodeURIComponent(doc.id)}`)}>{ct('cpm.view')}</button>
+        {canManage ? (
+          <button type="button" class="outline-btn" style={BTN} onClick={() => route(`/competitions/${encodeURIComponent(doc.id)}/manage`)}>{ct('manageLink')}</button>
+        ) : null}
+        {admin && doc.hidden ? (
+          <button type="button" class="outline-btn" style={`${BTN};color:var(--success)`} onClick={() => onRestore(doc.id)}>{ct('moderateRestore')}</button>
+        ) : null}
         {canDelete ? (
-          <Button variant="danger" size="sm" onClick={() => onDelete(doc)}>{ct('cpm.delete')}</Button>
+          <button type="button" class="outline-btn" style={`${BTN};color:var(--danger)`} onClick={() => onDelete(doc)}>{ct('cpm.delete')}</button>
         ) : null}
       </div>
     </div>
@@ -260,16 +253,16 @@ function ManageBody({ ct, actor, actions, repo, source, now, initialTab }: BodyP
 
   const loadMoreRow = poolMore ? (
     <div style="padding:.85rem 0 1rem;text-align:center">
-      <div style="margin-bottom:.45rem;color:var(--text-muted);font-size:.75rem;white-space:nowrap">{ct('cpm.shown', { n: rows.length })}</div>
-      <Button variant="secondary" style={BTN_PAD} disabled={loadingMore} onClick={() => void loadMore()}>
+      <div style="margin-bottom:.45rem;color:var(--text-muted);font-size:.7rem;white-space:nowrap">{ct('cpm.shown', { n: rows.length })}</div>
+      <button type="button" class="outline-btn" style="min-width:8rem;padding:.45rem 1.25rem;font-size:.8rem" disabled={loadingMore} onClick={() => void loadMore()}>
         {loadingMore ? ct('cpm.loadingMore') : ct('cpm.more')}
-      </Button>
+      </button>
     </div>
   ) : null;
 
   return (
     <div class="legacy-ui">
-      <section class="page active d2-panel cph-flat cph-cmp" id="page-cp-manage">
+      <section class="page active" id="page-cp-manage">
         <div class="page-header">
           <button type="button" class="back-btn" aria-label={ct('back')} onClick={goBack}>
             <svg class="back-btn-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -277,7 +270,7 @@ function ManageBody({ ct, actor, actions, repo, source, now, initialTab }: BodyP
             </svg>
           </button>
           <h2>{ct('cpm.title')}</h2>
-          <Button variant="primary" size="sm" style={`margin-left:auto;min-inline-size:0;padding:0 12px;${PRIMARY_ON}`} onClick={() => route('/competitions/new')}>{ct('cpm.add')}</Button>
+          <button type="button" class="primary-btn small" style="margin-left:auto" onClick={() => route('/competitions/new')}>{ct('cpm.add')}</button>
         </div>
         <div class="tab-bar" ref={tabsRef}>
           {MANAGE_TABS.map((row) => (
@@ -294,7 +287,7 @@ function ManageBody({ ct, actor, actions, repo, source, now, initialTab }: BodyP
           ) : poolError ? (
             <div role="alert" style="padding:1rem;font-size:.82rem;color:var(--text-muted);text-align:center">
               <div>{ct('loadFailed')}</div>
-              <Button variant="secondary" style={`margin-top:.65rem;${BTN_PAD}`} onClick={() => (adminHidden ? setHiddenError(false) : void loadFirst())}>{ct('retry')}</Button>
+              <button type="button" class="outline-btn" style="margin-top:.65rem" onClick={() => (adminHidden ? setHiddenError(false) : void loadFirst())}>{ct('retry')}</button>
             </div>
           ) : rows.length === 0 ? (
             <>
