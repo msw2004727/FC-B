@@ -928,14 +928,16 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 .cph-pslot{flex:none;position:relative;cursor:pointer}
 .cph-pslot::after{content:'';position:absolute;inset:-11px -4px}
 .cph-pslot[data-none]{box-shadow:none;outline:1px dashed var(--d2-line-strong);outline-offset:-1px}
-/* 每隊卡：隊名 17／24／700 太長省略（省略號只在最內層 .cph-nm，標籤不縮不折）；組別一行；下面細線等高列 */
-.cph-team { padding: 14px 16px 2px; }
+/* 每隊卡：隊名 17／24／700 太長省略（省略號只在最內層 .cph-nm）；組別一行；標籤列；動作細列（站長 12-09 緊湊化，取代原本費用列＋細線動作列） */
+.cps-card.cph-team { padding: 10px 12px; }
 .cph-team .cps-head-row .cps-h { flex: 0 1 auto; min-width: 0; line-height: 24px; font-weight: 700; color: var(--d2-text); }
 .cph-team .cps-head-row > .ui-badge { flex: 0 0 auto; }
-.cph-team > .cps-sub { margin: 2px 0 2px; color: var(--d2-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cph-team .cps-fee { margin-top: 0; }
-.cph-team .cps-fee__amount { font-weight: 700; }
-.cps-fee__lead { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.cph-team > .cps-sub { margin: 2px 0 0; color: var(--d2-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* 標籤列 24 高：開關、小鈕用負外距不撐高（點擊區仍 44）；收費組的線上支付鈕 360 寬放不下時換到下一列 */
+.cph-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; }
+.cph-tags .ui-switch__button { margin-block: -10px; }
+.cph-tags .ui-button, .cph-strip .ui-button { min-inline-size: 72px; margin-block: -6px; padding: 0 12px; white-space: nowrap; }
+.cph-strip { display: flex; gap: 8px; margin-top: 6px; }
 .cph-nm { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* 隊名連結：點擊區高 44（上下各外擴 10，落在卡片內距與組別那一行上）；祖先都不裁切 */
 .cph-name { display: flex; align-items: center; gap: 2px; min-height: 44px; margin: -10px 0; max-width: 100%; font-weight: inherit; }
@@ -943,10 +945,9 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 /* 共用的往右箭頭（NextIcon，入口列 18px）在隊名與賽程管理的「記分」鈕上用 14px */
 .cph-name .cps-ico--next,
 .cp3-m__act .cps-ico--next { width: 14px; height: 14px; }
-/* 待審卡的決定列：拒絕（窄、靠左）｜核准（寬、靠右） */
+/* 鎖定卡的動作列 */
 .cph-decide { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0 6px; border-top: 1px solid var(--d2-line); }
 .cph-decide .ui-button { flex: 0 0 auto; min-inline-size: 88px; }
-.cph-decide .ui-button--primary { min-inline-size: 168px; }
 
 /* 矮板三格：單行高、可換行、超出的裁掉——格子不縮、標籤不省略，放不下時最後一格整格看不到 */
 .cph-sb .d2-cells { flex-wrap: wrap; height: 24px; overflow: hidden; }

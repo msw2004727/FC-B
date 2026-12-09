@@ -14,7 +14,7 @@ import { Tabs } from '@/ui/Tabs';
 import { Textarea } from '@/ui/Textarea';
 import { canEditCompetition, canHostOrCo, canManageCompetition, canUnlockRosters, isCpAdmin } from '../access';
 import { contactNoteProblem } from '../data/flex-schedule';
-import { clipCodePoints, isFreeFee } from '../format';
+import { clipCodePoints, formatFee, isFreeFee } from '../format';
 import { liveCpActions } from '../actions';
 import { representativeClubs } from '../rep-clubs';
 import type { CpBundle, CpInjectedEnv } from '../env';
@@ -26,7 +26,7 @@ import { rememberCompName } from '../data/comp-name-hint';
 import { splitCount } from '../data/host-board';
 import { dangerConfirm } from '../ui/danger-confirm';
 import { CpError, CpLoadFailed, errorOf, loadFailOf } from '../ui/feedback';
-import { FeeLine } from '../ui/fields';
+import { PayButton } from '../ui/fields';
 import { AlertIcon, CpCard, CpFrame, CpI18nPending, NextIcon } from '../ui/shell';
 import { MoreMenu, type MoreMenuItem } from '../ui/more-menu';
 import { hostNavItems } from '../ui/host-nav';
@@ -666,18 +666,14 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
               <h3 class="cps-h">{teamName(entry.name)}</h3>
               {entry.fixNeeded === true && !entry.rosterConfirmed ? <StatusTag kind="neutral" label={ct('needsFix')} /> : null}
             </div>
-            <p class="cps-sub">{divisionName(entry.dvId)}</p>
-            {priv?.contactName ? (
-              <div class="d2-lines">
-                <div class="cph-kv"><span>{ct('contact')}</span><span>{priv.contactName}</span></div>
-              </div>
-            ) : null}
+            {/* 隊卡緊湊化（站長 12-09）：聯絡人併進副標；拒絕（紅字、最左）｜核准（最右）同一條細列 */}
+            <p class="cps-sub">{divisionName(entry.dvId)}{priv?.contactName ? <>・{ct('contact')} {priv.contactName}</> : null}</p>
             {rejectOnly ? <p class="cps-cap" data-reject-only>{ct('reviewRejectOnly')}</p> : null}
             {canReview ? (
-              <div class="cph-decide">
-                <Button variant="danger" onClick={() => { setRejectError(null); setRejectId(entry.id); }}>{ct('reject')}</Button>
+              <div class="cph-strip">
+                <Button variant="danger" size="sm" onClick={() => { setRejectError(null); setRejectId(entry.id); }}>{ct('reject')}</Button>
                 {rejectOnly ? null : (
-                  <Button variant="primary" disabled={busy} loading={acting === `approve:${entry.id}`} onClick={() => { void approve(entry.id); }}>{ct('approve')}</Button>
+                  <Button variant="primary" size="sm" class="cph-last" disabled={busy} loading={acting === `approve:${entry.id}`} onClick={() => { void approve(entry.id); }}>{ct('approve')}</Button>
                 )}
               </div>
             ) : manage && reviewClosed ? <p class="cps-cap" data-review-closed>{ct(reviewClosed)}</p> : null}
@@ -702,6 +698,10 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
         // 預貼籤位（計畫書 cp-slot-preassign §4）：可選時畫可點標籤；已鎖定且已補位時顯示唯讀籤位
         const pickable = !locked && slotPickable(division);
         const preSlot = pickable && division !== undefined ? slotOf(division, entry.id) : null;
+        const canUnapprove = canReview && !started;
+        // 隊卡緊湊化（站長 12-09 選定）：三行。①隊名 ＞｜⋮（取消核准，同賽程管理每場的 ⋮）②組別・人數・費用
+        // ③名單、籤位標籤｜已繳費開關｜線上支付（未開放）（收費組才有，360 寬放不下時自己換到下一列）。
+        // 繳費狀態看開關；只有已退費開關表達不了，才另掛標籤。
         return (
           <CpCard key={entry.id} class="cph-team">
             <div class="cps-head-row">
@@ -711,6 +711,17 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
                   <NextIcon />
                 </a>
               </h3>
+              {canUnapprove ? (
+                <span class="cph-mmore">
+                  <MoreMenu
+                    label={`${ct('more')}：${ct('unapprove')}・${entry.name}`}
+                    items={[{ key: 'unapprove', label: ct('unapprove'), danger: true, onSelect: () => { void revert(entry); } }]}
+                  />
+                </span>
+              ) : null}
+            </div>
+            <p class="cps-sub">{divisionName(entry.dvId)}・<span class="cps-vh">{ct('rosterPeople')} </span><span>{ct('rosterCount', { n: entry.rosterCount, max: division?.rosterMax ?? 0, min: division?.rosterMin ?? 0 })}</span>{division && club ? <>・{formatFee(division.feePerTeam, ct('feeFree'))}</> : null}</p>
+            <div class="cph-tags">
               {locked
                 ? <StatusTag kind="neutral" label={ct('rosterLockedTag')} />
                 : entry.rosterConfirmed
@@ -733,29 +744,19 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
               {locked && division?.slotDrawn && (division.drawSlots ?? []).includes(entry.id)
                 ? <StatusTag kind="neutral" label={ct('sideSlot', { n: (division.drawSlots ?? []).indexOf(entry.id) + 1 })} />
                 : null}
+              {manage && paying && priv?.paymentStatus === 'refunded' ? <StatusTag kind="neutral" label={pay} /> : null}
+              {manage && paying && !hiddenBlock ? (
+                <Switch
+                  class="cph-switch cph-last"
+                  label={ct('paid')}
+                  checked={priv?.paymentStatus === 'paid'}
+                  disabled={busy}
+                  loading={acting === `paid:${entry.id}`}
+                  onCheckedChange={(checked) => { void markPaid(entry, checked); }}
+                />
+              ) : null}
+              {paying ? <PayButton /> : null}
             </div>
-            {/* cp-host 第 3 批：組別與名單人數併成一行副標；費用一列；已繳開關與動作同一列 */}
-            <p class="cps-sub">{divisionName(entry.dvId)}・<span class="cps-vh">{ct('rosterPeople')} </span><span>{ct('rosterCount', { n: entry.rosterCount, max: division?.rosterMax ?? 0, min: division?.rosterMin ?? 0 })}</span></p>
-            {division && club ? (
-              <FeeLine amount={division.feePerTeam} tag={manage && paying ? <StatusTag kind="neutral" label={pay} /> : null} />
-            ) : null}
-            {(manage && paying && !hiddenBlock) || (canReview && !started) ? (
-              <div class="cph-decide">
-                {manage && paying && !hiddenBlock ? (
-                  <Switch
-                    class="cph-switch"
-                    label={ct('markPaid')}
-                    checked={priv?.paymentStatus === 'paid'}
-                    disabled={busy}
-                    loading={acting === `paid:${entry.id}`}
-                    onCheckedChange={(checked) => { void markPaid(entry, checked); }}
-                  />
-                ) : null}
-                {canReview && !started ? (
-                  <Button variant="secondary" class="cph-last" disabled={busy} loading={acting === `revert:${entry.id}`} onClick={() => { void revert(entry); }}>{ct('unapprove')}</Button>
-                ) : null}
-              </div>
-            ) : null}
           </CpCard>
         );
       })}
@@ -809,8 +810,8 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
               </div>
             ) : null}
             {canReview && !started ? (
-              <div class="cph-decide">
-                <Button variant="secondary" disabled={busy} loading={acting === `revert:${entry.id}`} onClick={() => { void revert(entry); }}>{ct('unreject')}</Button>
+              <div class="cph-strip">
+                <Button variant="secondary" size="sm" class="cph-last" disabled={busy} loading={acting === `revert:${entry.id}`} onClick={() => { void revert(entry); }}>{ct('unreject')}</Button>
               </div>
             ) : null}
           </CpCard>

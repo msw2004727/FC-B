@@ -168,17 +168,16 @@ export function PayButton(): JSX.Element {
 }
 
 /**
- * tag：金額後面的節點（報隊管理放繳費標籤）；沒傳時標記與原本相同。
  * 免費組（isFreeFee，與顯示「免費」同一個判斷）不畫線上支付鈕（站長 12-09）；收費組照舊。
+ * 報隊管理隊卡（12-09 緊湊化）改把金額併進副標、線上支付鈕直接放標籤列，不再用這裡（原本的 tag 參數一併移除）。
  */
-export function FeeLine({ amount, tag }: { amount: number; tag?: JSX.Element | null }): JSX.Element {
+export function FeeLine({ amount }: { amount: number }): JSX.Element {
   const cpDict = useCompetitionsT();
   const ct = ctOrKey(cpDict);
   if (!cpDict.ct) return <CpI18nPending failed={cpDict.failed} retry={cpDict.retry} />;
-  const amountNode = <span class="cps-fee__amount">{formatFee(amount, ct('feeFree'))}</span>;
   return (
     <div class="cps-fee">
-      {tag ? <span class="cps-fee__lead">{amountNode}{tag}</span> : amountNode}
+      <span class="cps-fee__amount">{formatFee(amount, ct('feeFree'))}</span>
       {isFreeFee(amount) ? null : <PayButton />}
     </div>
   );

@@ -272,7 +272,7 @@ describe('賽事第 2 步畫面', () => {
     cleanup();
     mount(CompetitionManagePage, { ...screenEnv('host-approved-personal') });
     expect(screen.queryAllByRole('button', { name: /線上支付/ })).toHaveLength(0);
-    expect(screen.queryAllByRole('switch', { name: '標示已繳費' })).toHaveLength(0);
+    expect(screen.queryAllByRole('switch', { name: '已繳費' })).toHaveLength(0);
     expect(document.body.textContent ?? '').not.toMatch(/未繳費|已繳費/);
   });
 
@@ -310,16 +310,18 @@ describe('賽事第 2 步畫面', () => {
     expect(free.textContent ?? '').toContain('免費');
     expect(free.textContent ?? '').not.toMatch(/未繳費|已繳費|已退費/);
     expect(free.querySelector('[role="switch"]')).toBeNull();
-    expect(free.querySelector('.cps-fee')?.textContent).toBe('免費');
+    // 隊卡緊湊化（站長 12-09）：金額併進副標
+    expect(free.querySelector('.cps-sub')?.textContent).toMatch(/・免費$/);
     expect(free.textContent ?? '').not.toContain('線上支付');
     // 示範隊C、D 在成人組（NT$1,500）
     for (const name of ['示範隊C', '示範隊D']) {
       const paying = cardOf(name);
       expect(paying.textContent ?? '').toMatch(/未繳費|已繳費/);
       expect(paying.querySelector('[role="switch"]')).not.toBeNull();
-      expect(paying.querySelector('.cps-fee button[disabled]')?.textContent).toBe('線上支付（未開放）');
+      expect(paying.querySelector('.cps-sub')?.textContent).toMatch(/・NT\$1,500$/);
+      expect(paying.querySelector('.cph-tags button[disabled]')?.textContent).toBe('線上支付（未開放）');
     }
-    expect(screen.getAllByRole('switch', { name: '標示已繳費' })).toHaveLength(2);
+    expect(screen.getAllByRole('switch', { name: '已繳費' })).toHaveLength(2);
     expect(actions.setPaymentStatus).not.toHaveBeenCalled();
   });
 
@@ -351,7 +353,7 @@ describe('賽事第 2 步畫面', () => {
       fireEvent.click(button);
     }
     expect(actions.setPaymentStatus).not.toHaveBeenCalled();
-    const switches = screen.getAllByRole('switch', { name: '標示已繳費' });
+    const switches = screen.getAllByRole('switch', { name: '已繳費' });
     fireEvent.click(switches[1]!);
     await waitFor(() => expect(actions.setPaymentStatus).toHaveBeenCalledWith({
       cid: 'cup', enId: 'en_d', paymentStatus: 'paid',
@@ -1115,7 +1117,8 @@ describe('賽事第 2 步畫面', () => {
         </CpEnvProvider>
       </LocationProvider>,
     );
-    expect(await screen.findByText('王聯絡')).toBeTruthy();
+    // 隊卡緊湊化（站長 12-09）：聯絡人併進副標
+    expect(await screen.findByText(/・聯絡人 王聯絡$/)).toBeTruthy();
   });
 
   it('發布成功後重讀；失敗只顯示通用文案', async () => {
