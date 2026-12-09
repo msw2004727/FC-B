@@ -127,7 +127,7 @@ describe('報隊管理預設分頁', () => {
     await waitFor(() => expect(selectedTab()).toContain('待審'));
     fireEvent.click(screen.getByRole('tab', { name: /已核准/ }));
     await waitFor(() => expect(selectedTab()).toContain('已核准'));
-    const toggle = screen.getAllByRole('switch', { name: '標示已繳費' })[0]!;
+    const toggle = screen.getAllByRole('switch', { name: '已繳費' })[0]!;
     await act(async () => { fireEvent.click(toggle); });
     await waitFor(() => expect(toggle.getAttribute('aria-busy')).toBeNull());
     expect(selectedTab()).toContain('已核准');
