@@ -22,6 +22,7 @@ import { ShortcutHomeCardLoader } from '../components/ShortcutHomeCardLoader';
 import { SportPrefsLoader } from '../components/SportPrefsLoader';
 import { HomeBannerCarousel } from '../components/legacy/HomeBannerCarousel';
 import { HomeNextActivity } from '../components/legacy/HomeNextActivity';
+import { HomeSearchEntry } from '@/features/home-search/HomeSearchEntry';
 import {
   computeMarqueeDurationSeconds,
   loadActiveAnnouncements,
@@ -472,6 +473,9 @@ export default function HomePage(): JSX.Element {
             </div>
           </div>
         )}
+
+        {/* 站內搜尋（站長 12-09：放在「我的下一場活動」上方） */}
+        <HomeSearchEntry onOpenFilter={() => handleOpenSearchModal()} />
 
         {/* My Next Activity */}
         <HomeNextActivity
