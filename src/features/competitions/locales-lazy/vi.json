@@ -806,6 +806,7 @@
     "GUARDIAN_NOT_NEEDED": "這個組別的登錄方式已更新，請重新整理頁面後再試",
     "ROSTER_NEEDS_FIX": "名單有 {players} 位球員需要調整，調整後才能確認",
     "ROSTERS_NEED_FIX": "有 {teams} 隊名單需調整：請該隊代表調整名單，或將該隊退件後再鎖定",
+    "ROSTERS_SHORT": "有 {teams} 隊名單未達人數下限（{names}），補足球員後才能鎖定",
     "TIGHTEN_ACK_REQUIRED": "這次修改會影響 {teams} 支隊伍，請先確認",
     "TIGHTEN_SCAN_LIMIT": "受影響的隊伍太多，請分次調整或聯絡管理員",
     "ACK_REQUIRED": "請先勾選「我已知悉」",

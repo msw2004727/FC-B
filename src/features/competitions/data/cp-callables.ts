@@ -424,7 +424,7 @@ export function cpEntryRevertReview(input: { cid: string; enId: string }): Promi
 
 /**
  * 籤位模型 S2：鎖定＝抽籤補位，可重複呼叫（已鎖定時接續補位）。pending 後端永遠回 []；
- * 「已鎖定但還有組待抽籤」要看組別文件（slotMode 且沒有 draw）。錯誤 ENTRIES_PENDING、SLOTS_UNFILLED {dvId, approved, slots}。
+ * 「已鎖定但還有組待抽籤」要看組別文件（slotMode 且沒有 draw）。錯誤 ENTRIES_PENDING、SLOTS_UNFILLED {dvId, approved, slots}、ROSTERS_SHORT {teams, names, more}。
  */
 export interface CpLockRostersResult { cid: string; locked: true; filled: string[]; pending: string[] }
 export function cpEntryLockRosters(input: { cid: string }): Promise<CpLockRostersResult> {
