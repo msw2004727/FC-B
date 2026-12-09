@@ -1,0 +1,70 @@
+/* 聖誕上下邊條裝飾（站長 12-09 混搭定案：上＝燈串＋紅緞帶；下兩角＝禮物＋聖誕樹；中央＝蝴蝶結）。
+   只在開關打開時由 seasonal-gate 延後載入；裝飾一律不吃點擊、不進安全區。
+   層級：上層 898（低於標題列 900、同步列 899，不蓋同步文字）；凸起緞帶 901（要壓在凸起邊線上）；
+   兩角禮物 55（低於首頁浮球 60，不蓋浮球）。 */
+.xd {
+  --xd-red: #d7263d;
+  --xd-red2: #a3162b;
+  --xd-green: #17803d;
+  --xd-green2: #0f5d2c;
+  --xd-gold: #f2a900;
+  --xd-blue: #2563eb;
+  --xd-wire: #3d4a3a;
+  --xd-glow: 0;
+  pointer-events: none;
+  position: fixed;
+  left: 0;
+  right: 0;
+  overflow: hidden;
+}
+[data-theme="dark"] .xd {
+  --xd-red: #f0435a;
+  --xd-red2: #c0283e;
+  --xd-green: #2fb35f;
+  --xd-green2: #1c7f41;
+  --xd-gold: #ffc53d;
+  --xd-blue: #4f8cff;
+  --xd-wire: #8a94a6;
+  --xd-glow: .45;
+}
+.xd * { pointer-events: none; }
+/* 上層：從標題列下緣往下 20px（含 QA 橫幅位移，算式同 qa-login.css 的 #top-bar） */
+.xd-top {
+  z-index: 898;
+  top: calc(var(--qa-banner-h, 0px) + var(--topbar-h) + var(--qa-topbar-safe, env(safe-area-inset-top, 0px)));
+  height: 20px;
+}
+/* 下層：從分頁列上緣往上，底邊多 4px 壓住列的上框線 */
+.xd-bump, .xd-corner {
+  bottom: calc(var(--bottombar-h) + env(safe-area-inset-bottom, 0px) - 4px);
+  height: 96px;
+}
+.xd-bump { z-index: 901; }
+.xd-corner { z-index: 55; }
+@media (min-width: 800px) {
+  .xd { max-width: 640px; width: 100%; left: 50%; right: auto; transform: translateX(-50%); }
+  /* 640 寬時邊緣剛好落在燈泡上：燈串不必對準凸起，寬螢幕平移 20px 讓兩端燈泡離邊 20px */
+  .xd-top .xd-c { margin-left: -380px; }
+}
+html.cp-score-full .xd { display: none; }
+/* 蝴蝶結比凸起高約 18px：裝飾顯示中（XmasDeco 掛載時加 html.xd-on）頁尾多留 24px，捲到底時最後一筆不被蓋住
+   （原留白 bottombar＋55px，app-shell.css）。綁 class 不綁檔案載入：後台關掉開關後 CSS 還在，class 會跟著拿掉。
+   記分全螢幕（padding 0）與更新提示列（+68px）兩條規則跟這裡同權重、本檔又是延後插入，會被本條蓋掉：
+   用 :not() 排除，更新提示列另寫一條（Opus 交叉審 12-09 P2-1）。 */
+html.xd-on:not(.cp-score-full) body:not(.fcb-update-open) .ui-app-shell .app-main { padding-bottom: calc(var(--bottombar-h, 64px) + 79px + env(safe-area-inset-bottom, 0px)); }
+html.xd-on:not(.cp-score-full) body.fcb-update-open .ui-app-shell .app-main { padding-bottom: calc(var(--bottombar-h, 64px) + 79px + 68px + env(safe-area-inset-bottom, 0px)); }
+/* 800 寬固定畫布、置中裁切：兩側對稱，中央永遠對準 QR 凸起 */
+.xd-c { position: absolute; left: 50%; margin-left: -400px; width: 800px; top: 0; }
+.xd-l { position: absolute; left: 6px; bottom: 6px; }
+.xd-r { position: absolute; right: 6px; bottom: 6px; }
+/* 首頁聯絡站長浮球固定在右下：凸起右腳到浮球左緣只剩約 46～59px，放不下右角禮物堆，有浮球時右角整組不畫
+   （不支援 :has 的舊瀏覽器維持被浮球蓋住，浮球 z 60 在上，不影響點擊） */
+html:has(.contact-owner-fab) .xd-r { display: none; }
+.xd-glow { opacity: var(--xd-glow); }
+.xd-tw { animation: xd-tw 2.4s ease-in-out infinite; }
+.xd-d1 { animation-delay: -.8s; }
+.xd-d2 { animation-delay: -1.6s; }
+@keyframes xd-tw { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) {
+  .xd-tw { animation: none; }
+}

@@ -1,0 +1,11 @@
+{
+  "title": "Quản lý thông báo hệ thống",
+  "back": "Quay lại",
+  "xmas": "Giao diện Giáng sinh",
+  "xmasOn": "Đã bật giao diện Giáng sinh",
+  "xmasOff": "Đã tắt giao diện Giáng sinh",
+  "saveFailed": "Lưu thất bại, vui lòng thử lại sau",
+  "noPermission": "Không có quyền",
+  "loadError": "Tải thất bại",
+  "retry": "Tải lại"
+}

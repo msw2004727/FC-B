@@ -1,0 +1,11 @@
+{
+  "title": "系統公告管理",
+  "back": "返回",
+  "xmas": "聖誕風格",
+  "xmasOn": "聖誕風格已開啟",
+  "xmasOff": "聖誕風格已關閉",
+  "saveFailed": "儲存失敗，請稍後再試",
+  "noPermission": "權限不足",
+  "loadError": "載入失敗",
+  "retry": "重新載入"
+}

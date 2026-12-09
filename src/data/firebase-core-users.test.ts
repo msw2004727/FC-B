@@ -21,6 +21,10 @@ const ALLOWED_CORE_USERS = [
   'src/features/clubs/data/teams-repo.ts',
   'src/features/home/data/announcements.ts',
   'src/features/home/pages/HomePage.tsx',
+  // 季節裝飾閘門讀 `siteThemes/xmasSeason`（allow read: if true），只用 db；首頁訪客也要讀得到，不等 auth。
+  'src/features/seasonal/seasonal-gate.ts',
+  // 聖誕裝飾截圖台的假模組（不進正式建置）：getFirebaseCore 回假 db，不是執行期呼叫端。
+  'src/dev/xmas-stubs/firebase.ts',
   // 營運儀表板 W6 截圖台的假模組（不進正式建置）：把 getFirebaseCore 換成一律拒絕，不是執行期呼叫端。
   'src/dev/ops-w6-firebase-fake.ts',
   // 好友／關注截圖台的假模組（不進正式建置）：getFirebaseCore 回假 db，不是執行期呼叫端。
@@ -54,11 +58,12 @@ describe('getFirebaseCore 的使用者', () => {
         '../features/clubs/data/teams-repo.ts',
         '../features/home/data/announcements.ts',
         '../features/home/pages/HomePage.tsx',
+        '../features/seasonal/seasonal-gate.ts',
       ],
       { query: '?raw', import: 'default', eager: true },
     ) as Record<string, string>;
 
-    expect(Object.keys(sources)).toHaveLength(6);
+    expect(Object.keys(sources)).toHaveLength(7);
     for (const [file, source] of Object.entries(sources)) {
       expect(source, file).not.toMatch(/\{[^}]*\b(auth|functions)\b[^}]*\}\s*=\s*await\s+\w*[Ff]irebase/);
       expect(source, file).not.toMatch(/\bctx\.(auth|functions)\b/);

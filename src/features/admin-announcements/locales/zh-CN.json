@@ -1,0 +1,11 @@
+{
+  "title": "系统公告管理",
+  "back": "返回",
+  "xmas": "圣诞风格",
+  "xmasOn": "圣诞风格已开启",
+  "xmasOff": "圣诞风格已关闭",
+  "saveFailed": "保存失败，请稍后再试",
+  "noPermission": "权限不足",
+  "loadError": "加载失败",
+  "retry": "重新加载"
+}

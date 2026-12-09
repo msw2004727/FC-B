@@ -11,6 +11,7 @@ export const DEFERRED_LOCALE_FEATURES = [
   'data-repair',
   'ops-dashboard',
   'checkin',
+  'admin-announcements',
 ] as const;
 
 export type DeferredLocaleFeature = (typeof DEFERRED_LOCALE_FEATURES)[number];

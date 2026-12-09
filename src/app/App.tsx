@@ -97,6 +97,7 @@ import { LazyUidQrModal } from './LazyUidQrModal';
 import { LazySideDrawer } from './LazySideDrawer';
 import { SyncStatusBar } from './SyncStatusBar';
 import { LazyDiagLoadsBadge } from './LazyDiagLoadsBadge';
+import { LazySeasonalDeco } from './LazySeasonalDeco';
 import { MobileLineLoginHintModal } from './MobileLineLoginHintModal';
 
 // M-139：全站私訊即時泡泡與浮層外框一律 lazy 載入，避免首屏帶入 firestore。
@@ -567,6 +568,7 @@ export function App({
           </div>
         )}
         <LazyDiagLoadsBadge />
+        <LazySeasonalDeco />
       </div>
       <LazySideDrawer
         open={drawerOpen}

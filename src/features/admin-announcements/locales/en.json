@@ -1,0 +1,11 @@
+{
+  "title": "System Announcements",
+  "back": "Back",
+  "xmas": "Christmas theme",
+  "xmasOn": "Christmas theme is on",
+  "xmasOff": "Christmas theme is off",
+  "saveFailed": "Save failed. Please try again later.",
+  "noPermission": "Permission denied",
+  "loadError": "Failed to load",
+  "retry": "Reload"
+}
