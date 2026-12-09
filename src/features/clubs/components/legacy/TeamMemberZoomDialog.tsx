@@ -1,9 +1,11 @@
 // 放大成員卡（站長 2026-12-06）：瀏覽模式點成員卡開啟，顯示卡片被省略的完整內容（暱稱、位置與統計、全部小組、完整備註）。
 // 只用卡片已有的資料，不另外讀取。Modal 掛在 body（不在 .legacy-ui 裡），樣式放 src/features/clubs/member-zoom.css（不能放 legacy/ 目錄）。
 import type { JSX } from 'preact';
+import { useRef } from 'preact/hooks';
 import type { UserRole } from '@/ui/Avatar';
 import { Modal } from '@/ui/Modal';
 import { TeamMemberCompStats, type TeamMemberCompView } from './TeamMemberCompStats';
+import { HoloLayers, useHoloPointer } from '@/ui/HoloFoil';
 import '../../member-zoom.css';
 
 export interface TeamMemberZoomView {
@@ -26,9 +28,11 @@ export interface TeamMemberZoomDialogProps {
 }
 
 export function TeamMemberZoomDialog({ view, comp, onClose }: TeamMemberZoomDialogProps): JSX.Element {
+  const cardRef = useRef<HTMLDivElement>(null);
+  useHoloPointer(cardRef, { parentZone: true });
   return (
     <Modal open title={view.name} size="sm" class="mz-modal" onClose={onClose}>
-      <div class={`mz-card tone-${view.role}`}>
+      <div ref={cardRef} class={`mz-card holo-host tone-${view.role}`}>
         {view.jersey ? (
           <span class="mz-wm" aria-hidden="true">{view.jersey}</span>
         ) : (
@@ -65,6 +69,7 @@ export function TeamMemberZoomDialog({ view, comp, onClose }: TeamMemberZoomDial
             ))}
           </div>
         )}
+        <HoloLayers />
       </div>
       {comp && <TeamMemberCompStats view={comp} />}
     </Modal>

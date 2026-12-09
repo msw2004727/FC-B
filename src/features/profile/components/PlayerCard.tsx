@@ -32,6 +32,7 @@ import {
 } from '../data/player-card-motifs';
 import { popularityStars } from '../data/popularity-tiers';
 import { PopularityStars } from './PopularityStars';
+import { HoloLayers, useHoloPointer } from '@/ui/HoloFoil';
 import './player-card.css';
 
 /** 右下身分圖案（裝飾）：路徑與色票都來自 player-card-motifs，與 PNG 同一份；右下圓角裁切由 CSS clip-path 處理。 */
@@ -151,6 +152,16 @@ export function PlayerCard({
   const gaugeWidth = `${Math.round(model.gaugeRatio * 100)}%`;
   const [locked, setLocked] = useState(readPlayerCardLocked);
   const { flipRef, stageRef, rpmRef, bestRef, needleRef, initialBest, handlers } = usePlayerCardSpin(locked);
+  // 閃卡特效（站長 12-09）：滑鼠停在卡上時光跟著指標；轉卡時光帶跟著旋轉角度掃過
+  // （只讀 player-card-spin 寫好的 rotateY，不改轉卡邏輯、不另排影格）；手不動時是預設角度的靜態光澤。
+  useHoloPointer(stageRef, {
+    observe: () => flipRef.current,
+    tiltX: (host) => {
+      const m = /rotateY\((-?[\d.e+-]+)deg\)/.exec(flipRef.current?.style.transform ?? '');
+      const angle = m ? Number(m[1]) + (host.classList.contains('player-card-back') ? 180 : 0) : 0;
+      return Number.isFinite(angle) ? -Math.sin((angle * Math.PI) / 180) * 55 : 0;
+    },
+  });
   const toggleLock = (): void => {
     const next = !locked;
     setLocked(next);
@@ -200,7 +211,7 @@ export function PlayerCard({
         onDragStart={(e) => e.preventDefault()}
       >
         <div class="player-card-flip" ref={flipRef}>
-          <div class={popularityCount !== null ? 'player-card has-popularity' : 'player-card'} data-theme-variant={theme}>
+          <div class={popularityCount !== null ? 'player-card holo-host has-popularity' : 'player-card holo-host'} data-theme-variant={theme}>
             <div class="player-card-frame" aria-hidden="true" />
             <div class="player-card-att">
               <span class="player-card-att-num">{model.attendText}</span>
@@ -270,11 +281,13 @@ export function PlayerCard({
               loading="lazy"
             />
             {model.motif && <PlayerCardMotifSvg motif={model.motif} theme={theme} />}
+            <HoloLayers />
             <PlayerCardShine theme={theme} face="front" />
           </div>
-          <div class="player-card-back" data-theme-variant={theme} aria-hidden="true">
+          <div class="player-card-back holo-host" data-theme-variant={theme} aria-hidden="true">
             <div class="player-card-frame" />
             <img class="player-card-back-logo" src={logoUrl} alt="" draggable={false} decoding="async" loading="lazy" />
+            <HoloLayers />
             <PlayerCardShine theme={theme} face="back" />
           </div>
         </div>
