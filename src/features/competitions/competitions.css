@@ -1740,8 +1740,9 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 .cph-last{margin-left:auto}
 .cph-mmore{position:relative;margin:-10px -10px -10px 0}
 .cph-mmore .cps-iconbtn::before{content:none}
-/* 賽程管理籤位區與緊湊列（站長 12-09） */
+/* 賽程管理籤位摘要與緊湊列（站長 12-09） */
 .cph-sgs{margin-bottom:12px}.cph-sgh{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}.cph-sgh .cp3-day{margin:0 4px}
-.cph-sg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.cph-sg .cph-slot__n{width:auto;min-width:16px}.cph-slot.is-empty .cph-slot__t{font-weight:400;color:var(--d2-text-3)}
-@media(min-width:720px){.cph-sg{grid-template-columns:repeat(4,minmax(0,1fr))}}
-.cph-ml>.cp3-m:not(:first-child){padding-top:8px}.cph-ml>.cp3-m:not(:last-child){padding-bottom:8px}.cph-vsr{display:flex;align-items:center;gap:8px;margin-top:4px}.cph-vsr .cp3-m__vs{flex:1;margin-top:0}.cph-vsr .cp3-m__act{flex:none;margin:0}
+.cph-slst{margin:0;padding:0 4px;list-style:none;font-size:14px;line-height:30px}.cph-slst li{display:flex;gap:10px}.cph-slst span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}.cph-slst i{font-style:normal;color:var(--d2-text-2)}.cph-slst b,.cph-slst .is-empty span{width:16px;font-weight:400;color:var(--d2-text-3)}
+/* 場次三欄（站長 12-09 第二輪）：左時間／場地／狀態｜中兩隊各一行（左分隔線）｜右 ⋮ 與主要動作；淡色虛線＝籤位可換 */
+.cph-mg{display:grid;grid-template-columns:68px minmax(0,1fr) minmax(72px,auto);column-gap:10px}.cph-mw,.cph-mg>.cph-vs{grid-row:span 2}.cph-mw .cp3-m__when{flex-direction:column;gap:0;white-space:normal}.cph-mw .cp3-m__court{line-height:16px;overflow-wrap:anywhere}.cph-mw .d2-tag{margin-top:4px;white-space:nowrap}.cph-mg>.cph-vs{display:flex;flex-direction:column;align-items:stretch;gap:4px;margin:0;padding-left:10px;border-left:1px solid var(--d2-line)}.cph-mg>.cph-mmore{justify-self:end}.cph-mg>.cp3-m__act{align-self:end}.cph-mg>:nth-child(n+5){grid-column:1/-1}.cph-vl{display:flex;align-items:center;justify-content:space-between;gap:8px}.cph-vl>b{font-size:19px;line-height:24px}.cph-side{position:relative;max-width:100%;padding:1px 8px;border:1px dashed var(--d2-line-strong);border-radius:8px;background:none;color:var(--d2-text-2);font:inherit;text-align:left}.cph-side::after{content:'';position:absolute;inset:-8px -2px}.cph-side span{color:inherit;font-weight:inherit}.cph-side[data-none]{padding:1px 0;border-color:transparent;color:var(--d2-text-3)}
+.cph-ml>.cp3-m:not(:first-child){padding-top:8px}.cph-ml>.cp3-m:not(:last-child){padding-bottom:8px}

@@ -64,9 +64,9 @@ import { scheduleLabels } from '../ui/schedule-board';
 import { CpCard, CpFrame, CpI18nPending, LockIcon, NextIcon } from '../ui/shell';
 import { MoreMenu, type MoreMenuItem } from '../ui/more-menu';
 import { StatusTag, type StatusKind } from '../ui/status-tag';
-import { MatchVs, MatchWhen } from '../ui/match-row';
+import { MatchWhen } from '../ui/match-row';
 import { HostFlexCards, type FlexWriteResult, type ShiftRequest, type SwapRequest } from './host-flex';
-import { SlotSection, SlotSheet } from './host-slots';
+import { HostVs, SlotSection, SlotSheet } from './host-slots';
 import { applySlotTeams, slotBoardOf, slotOfEntry, type SlotBoard } from '../data/slot-board';
 import { AckSheet } from '../ui/ack-sheet';
 import { dangerConfirm } from '../ui/danger-confirm';
@@ -855,6 +855,12 @@ function HostMatchesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
   const showFlex = canShowFlexSchedule(comp, isAdmin, now) && matches.length > 0;
   // 籤位區：與順延／對調同一組前提（已發布、未下架、結束後寬限內）
   const slotsEditable = canShowFlexSchedule(comp, isAdmin, now);
+  // 站長 12-09 第二輪：只有一個組別、且有「調整賽程」那一列時，「隨機抽籤」放到同一列左側
+  const soloDv = showFlex && divisions.length === 1 ? divisions[0] : undefined;
+  const soloBoard = soloDv ? boardOf(soloDv) : null;
+  const topShuffle = soloDv && soloBoard?.canShuffle
+    ? <Button variant="secondary" size="sm" disabled={busy} onClick={() => { setShuffleError(null); setShuffleDv(soloDv.dvId); }}>{ct('slotShuffle')}</Button>
+    : null;
   // 場次按鈕（確認、登錄比分、改期、取消、重置、棄權）都先過後端 assertNotEnded；結束後照同一條收起（#4）。
   const rowsEditable = hostEditsOpen(comp, isAdmin, now) && !hiddenBlock;
   // 「記分」走 Rules compScorableData（已發布、未下架）；賽事結束後記完也確認不了，一律不給（記分盤點 S1）。
@@ -908,6 +914,7 @@ function HostMatchesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
           onShift={runShift}
           onSwap={runSwap}
           onOpen={() => setPosted(false)}
+          lead={topShuffle}
         />
       ) : board}
       {matches.length === 0 ? (
@@ -925,16 +932,15 @@ function HostMatchesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
           </CpCard>
         )
       ) : null}
-      {groups.map((group) => (
+      {groups.map((group) => {
+        const division = divisions.find((row) => row.dvId === group.divisionId);
+        const slotBoard = division ? boardOf(division) : null;
+        return (
         <div key={group.divisionId}>
           {group.heading ? <h3 class="cp3-day">{group.heading}</h3> : null}
-          {(() => {
-            const division = divisions.find((row) => row.dvId === group.divisionId);
-            const board = division ? boardOf(division) : null;
-            return division && board ? (
-              <SlotSection ct={ct} board={board} busy={busy} onOpen={(n) => openSlot(division, n)} onShuffle={() => { setShuffleError(null); setShuffleDv(division.dvId); }} />
-            ) : null;
-          })()}
+          {division && slotBoard ? (
+            <SlotSection ct={ct} board={slotBoard} busy={busy} shuffleUp={topShuffle != null} teams={teamsOf(division.dvId)} matches={matches} dvId={division.dvId} onShuffle={() => { setShuffleError(null); setShuffleDv(division.dvId); }} />
+          ) : null}
           {group.days.map((day) => (
             <div key={day.key} class="cph-day">
               <h4 class="cp3-day">{day.label}</h4>
@@ -970,32 +976,33 @@ function HostMatchesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
                     if (rowActions.includes('cancel') && !pending) menuItems.push({ key: 'cancel', label: ct('cancelMatch'), danger: true, onSelect: guard(() => openCancel(match)) });
                     if (reset) menuItems.push({ key: 'reset', label: ct('resetMatch'), danger: true, onSelect: guard(() => openReset(match)) });
                     return (
-                      <li class={`cp3-m${badge === 'live' ? ' cp3-m--live' : badge === 'cancelled' ? ' cp3-m--off' : match.id === nextId ? ' cp3-m--next' : ''}`} key={match.id}>
-                        <div class="cp3-m__top">
+                      <li class={`cp3-m cph-mg${badge === 'live' ? ' cp3-m--live' : badge === 'cancelled' ? ' cp3-m--off' : match.id === nextId ? ' cp3-m--next' : ''}`} key={match.id}>
+                        {/* 站長 12-09 第二輪：左欄時間＋場地＋狀態、中欄兩隊各一行（左側分隔線）、右欄 ⋮ 與主要動作 */}
+                        <div class="cph-mw">
                           {match.kickoffAt == null ? (
                             <MatchWhen time={ct('timeTbd')} />
                           ) : (
                             <MatchWhen time={formatKickoffClock(match.kickoffAt)} venue={match.venueName} />
                           )}
-                          {badge ? <StatusTag kind={badgeKind(badge)} label={statusText(ct, match.status)} class={menuItems.length > 0 ? 'cph-last' : undefined} /> : null}
+                          {badge ? <StatusTag kind={badgeKind(badge)} label={statusText(ct, match.status)} /> : null}
+                        </div>
+                        <HostVs
+                          match={match}
+                          board={slotBoard}
+                          ct={ct}
+                          onSlot={(n) => { if (division) openSlot(division, n); }}
+                          crests={crests}
+                          score={(match.status === 'cancelled'
+                            ? match.score.home !== 0 || match.score.away !== 0
+                            : hostShowsScore(match.status)) ? [match.score.home, match.score.away] : null}
+                        />
+                        <span class="cph-mmore">
                           {menuItems.length > 0 ? (
-                            <span class="cph-mmore">
-                              <MoreMenu label={`${ct('more')} ${sideLabel(match.home, ct, true)} ${ct('vsWord')} ${sideLabel(match.away, ct, true)}`} items={menuItems} />
-                            </span>
+                            <MoreMenu label={`${ct('more')} ${sideLabel(match.home, ct, true)} ${ct('vsWord')} ${sideLabel(match.away, ct, true)}`} items={menuItems} />
                           ) : null}
-                        </div>
-                        {/* 站長 12-09 緊湊化：主要動作放在對戰列右側，不另佔一列 */}
-                        <div class="cph-vsr">
-                          <MatchVs
-                            home={{ id: match.home.teamId, name: sideLabel(match.home, ct, true) }}
-                            away={{ id: match.away.teamId, name: sideLabel(match.away, ct, true) }}
-                            crests={crests}
-                            score={(match.status === 'cancelled'
-                              ? match.score.home !== 0 || match.score.away !== 0
-                              : hostShowsScore(match.status)) ? [match.score.home, match.score.away] : null}
-                          />
-                          {primary && !pending ? <div class="cp3-m__act">{primary}</div> : null}
-                        </div>
+                        </span>
+                        {/* 動作格固定佔位：取消原因、提示一律從第 5 格起整列（.cph-mg>:nth-child(n+5)） */}
+                        {primary && !pending ? <div class="cp3-m__act">{primary}</div> : <div />}
                         {match.status === 'cancelled' && match.cancelReason ? (
                           <p class="cpm-reason"><b>{ct('reasonPrefix')}</b>　{match.cancelReason}</p>
                         ) : null}
@@ -1009,7 +1016,8 @@ function HostMatchesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
             </div>
           ))}
         </div>
-      ))}
+        );
+      })}
       {(() => {
         const division = slotSheet ? divisions.find((row) => row.dvId === slotSheet.dvId) : undefined;
         const board = division ? boardOf(division) : null;

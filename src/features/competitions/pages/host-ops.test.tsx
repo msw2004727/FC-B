@@ -803,7 +803,9 @@ describe('賽程管理按鈕', () => {
       // 一場沒有任何選單項目時不畫 ⋮
       expect(within(item).queryByRole('button', { name: /^更多 / }) === null, row.status).toBe(row.menu.length === 0);
     }
-    expect(within(rowOf('海風隊')).getByText('vs')).toBeTruthy();
+    // 站長 12-09 第二輪：兩隊各一行、未賽不寫 vs 也不寫比分
+    expect(rowOf('海風隊').textContent).toContain('山貓隊');
+    expect(within(rowOf('海風隊')).queryByText('vs')).toBeNull();
     expect(within(rowOf('海風隊')).getByText('未賽')).toBeTruthy();
     expect(within(rowOf('銀河隊')).getByText('2：1')).toBeTruthy();
     expect(within(rowOf('銀河隊')).getByText('待確認')).toBeTruthy();
