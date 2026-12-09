@@ -1,7 +1,7 @@
 /* 聖誕上下邊條裝飾（站長 12-09 混搭定案：上＝燈串＋紅緞帶；下兩角＝禮物＋聖誕樹；中央＝蝴蝶結）。
    只在開關打開時由 seasonal-gate 延後載入；裝飾一律不吃點擊、不進安全區。
    層級：上層 898（低於標題列 900、同步列 899，不蓋同步文字）；凸起緞帶 901（要壓在凸起邊線上）；
-   兩角禮物 55（低於首頁浮球 60，不蓋浮球）。 */
+   兩角禮物 55（低於首頁浮球 60，不蓋浮球；首頁右角被浮球蓋住是站長 12-09 選定的乙案）。 */
 .xd {
   --xd-red: #d7263d;
   --xd-red2: #a3162b;
@@ -57,9 +57,6 @@ html.xd-on:not(.cp-score-full) body.fcb-update-open .ui-app-shell .app-main { pa
 .xd-c { position: absolute; left: 50%; margin-left: -400px; width: 800px; top: 0; }
 .xd-l { position: absolute; left: 6px; bottom: 6px; }
 .xd-r { position: absolute; right: 6px; bottom: 6px; }
-/* 首頁聯絡站長浮球固定在右下：凸起右腳到浮球左緣只剩約 46～59px，放不下右角禮物堆，有浮球時右角整組不畫
-   （不支援 :has 的舊瀏覽器維持被浮球蓋住，浮球 z 60 在上，不影響點擊） */
-html:has(.contact-owner-fab) .xd-r { display: none; }
 .xd-glow { opacity: var(--xd-glow); }
 .xd-tw { animation: xd-tw 2.4s ease-in-out infinite; }
 .xd-d1 { animation-delay: -.8s; }

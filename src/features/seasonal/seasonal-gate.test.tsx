@@ -1,5 +1,5 @@
 // 季節裝飾閘門：開關關閉時不載入裝飾；同一分頁只讀一次；讀取失敗不顯示、不寫快取；後台切換可立即收起或顯示。
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const loads = vi.hoisted(() => ({ deco: 0 }));
 vi.mock('./xmas/XmasDeco', () => {
@@ -11,7 +11,7 @@ vi.mock('./xmas/XmasDeco', () => {
 vi.mock('@/data/firebase', () => ({ getFirebaseCore: async () => ({ db: {} }) }));
 vi.mock('@/data/firestore-sdk', () => ({ loadFirestoreSdk: async () => sdk }));
 
-import { _resetSeasonalForTest, applyXmas, readXmasEnabled, startSeasonal } from './seasonal-gate';
+import { _resetSeasonalForTest, applyXmas, inXmasWindow, readXmasEnabled, startSeasonal } from './seasonal-gate';
 import { SEASONAL_CACHE_KEY } from './seasonal-config';
 
 const store = { data: undefined as Record<string, unknown> | undefined, readError: null as unknown, hold: null as Promise<void> | null };
@@ -32,6 +32,33 @@ beforeEach(() => {
   store.hold = null;
   vi.clearAllMocks();
   _resetSeasonalForTest();
+  // 只假 Date（檔期內），setTimeout 照真的跑
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-12-15T04:00:00Z'));
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('inXmasWindow（台北時間 12/1～1/5）', () => {
+  it.each([
+    ['2026-11-30T15:59:59Z', false], // 台北 11/30 23:59:59
+    ['2026-11-30T16:00:00Z', true], // 台北 12/1 00:00
+    ['2026-12-31T23:00:00Z', true],
+    ['2027-01-05T15:59:59Z', true], // 台北 1/5 23:59:59
+    ['2027-01-05T16:00:00Z', false], // 台北 1/6 00:00
+    ['2027-07-01T00:00:00Z', false],
+  ])('%s → %s', (iso, want) => {
+    expect(inXmasWindow(new Date(iso))).toBe(want);
+  });
+  it('檔期外 startSeasonal 不讀文件、不載入裝飾', async () => {
+    vi.setSystemTime(new Date('2027-03-01T04:00:00Z'));
+    store.data = { enabled: true };
+    const set = vi.fn();
+    await startSeasonal(set);
+    expect(sdk.getDoc).not.toHaveBeenCalled();
+    expect(set).not.toHaveBeenCalled();
+  });
 });
 
 describe('readXmasEnabled', () => {

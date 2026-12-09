@@ -71,9 +71,19 @@ function whenIdle(): Promise<void> {
   });
 }
 
+/** 聖誕檔期（台北時間 12/1～1/5，含頭尾）：窗外不讀開關、視為關，省掉全年每分頁 1 次讀取（顧問 §3.1534 第 4 點）。
+ *  後台頁不受限：管理員在窗外切開關照樣寫入，本分頁也照樣顯示，方便預先確認。 */
+export function inXmasWindow(now: Date): boolean {
+  const tpe = new Date(now.getTime() + 8 * 3600 * 1000);
+  const m = tpe.getUTCMonth() + 1;
+  const d = tpe.getUTCDate();
+  return m === 12 || (m === 1 && d <= 5);
+}
+
 /** App 殼層進入點：登記畫面 setter，等首頁忙完（idle）再讀開關。讀取或下載失敗就不顯示裝飾，不影響畫面。 */
 export async function startSeasonal(set: DecoSetter): Promise<void> {
   setter = set;
+  if (!inXmasWindow(new Date())) return;
   await whenIdle();
   // 讀取期間後台若切換過（applyXmas 已被呼叫），以那次為準，舊讀取結果整個丟掉（Opus 交叉審 12-09 P3-2）
   const seqAtRead = applySeq;
