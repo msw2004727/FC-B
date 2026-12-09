@@ -114,6 +114,27 @@ describe('HomeSearchPage', () => {
     await flush();
     expect(document.body.textContent).toContain('西屯舊快取活動');
     expect(document.body.textContent).not.toContain('西屯夜踢一');
+    // 下一次輸入才換成新索引
+    type(v.getByRole('searchbox'), '西屯夜');
+    await flush();
+    expect(document.body.textContent).toContain('西屯夜踢一');
+    expect(document.body.textContent).not.toContain('西屯舊快取活動');
+  });
+
+  it('沒快取、索引還沒回來就打字、最後讀取失敗：顯示暫時無法搜尋，不說找不到', async () => {
+    state.fetchResult = null;
+    let release: () => void = () => undefined;
+    state.gate = new Promise<void>((r) => { release = r; });
+    const v = render(<HomeSearchPage onClose={() => undefined} onOpenFilter={() => undefined} />);
+    await flush();
+    type(v.getByRole('searchbox'), '西屯');
+    expect(document.body.textContent).not.toContain('找不到');
+    release();
+    await flush();
+    await flush();
+    expect(document.body.textContent).toContain('暫時無法搜尋');
+    expect(document.body.textContent).toContain('用條件找活動');
+    expect(document.body.textContent).not.toContain('找不到');
   });
 
   it('沒快取又讀不到：顯示暫時無法搜尋與退路，不說找不到', async () => {
