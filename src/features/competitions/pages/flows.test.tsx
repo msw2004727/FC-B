@@ -11,6 +11,7 @@ import { _resetForTest, getActiveRoutes, registerFeatures } from '@/core/feature
 import { competitionRoutes } from '../index';
 import coreZh from '@/i18n/messages/zh-TW.json';
 import { CpCallError } from '../data/cp-callables';
+import { formatFee, isFreeFee } from '../format';
 import { CpEnvProvider, type CpActor, type CpInjectedEnv } from '../env';
 import { createFakeCpRepo } from '../testing/fake-cp-repo';
 import {
@@ -294,6 +295,39 @@ describe('賽事第 2 步畫面', () => {
     cleanup();
     mount(CompetitionDetailPage, screenEnv('real-done'));
     expect(await screen.findByText('冠軍')).toBeTruthy();
+  });
+
+  it('免費組（站長 12-09）：該隊組別報名費為 0 時不顯示繳費標籤與標示已繳費開關，線上支付鈕照舊；收費組照舊', () => {
+    const actions = spyActions();
+    mount(CompetitionManagePage, { ...screenEnv('host-approved', actions) });
+    const cardOf = (name: string): HTMLElement => {
+      const card = [...document.querySelectorAll<HTMLElement>('.cph-team')].find((node) => node.querySelector('.cph-name')?.textContent?.includes(name));
+      if (!card) throw new Error(`找不到 ${name}`);
+      return card;
+    };
+    // 示範隊E 在 U12（免費）
+    const free = cardOf('示範隊E');
+    expect(free.textContent ?? '').toContain('免費');
+    expect(free.textContent ?? '').not.toMatch(/未繳費|已繳費|已退費/);
+    expect(free.querySelector('[role="switch"]')).toBeNull();
+    expect(free.querySelector('button[disabled]')?.textContent ?? '').toContain('線上支付（未開放）');
+    // 示範隊C、D 在成人組（NT$1,500）
+    for (const name of ['示範隊C', '示範隊D']) {
+      const paying = cardOf(name);
+      expect(paying.textContent ?? '').toMatch(/未繳費|已繳費/);
+      expect(paying.querySelector('[role="switch"]')).not.toBeNull();
+    }
+    expect(screen.getAllByRole('switch', { name: '標示已繳費' })).toHaveLength(2);
+    expect(actions.setPaymentStatus).not.toHaveBeenCalled();
+  });
+
+  it('isFreeFee：0、負數、非數字是免費，正數不是（與 formatFee 顯示「免費」同一個判斷）', () => {
+    for (const fee of [0, -1, 0.5, Number.NaN]) {
+      expect(isFreeFee(fee)).toBe(true);
+      expect(formatFee(fee, '免費')).toBe('免費');
+    }
+    expect(isFreeFee(1)).toBe(false);
+    expect(formatFee(1500, '免費')).toBe('NT$1,500');
   });
 
   it('線上支付鈕沒有行為；標示已繳費才呼叫 setPaymentStatus', async () => {

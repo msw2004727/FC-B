@@ -14,7 +14,7 @@ import { Tabs } from '@/ui/Tabs';
 import { Textarea } from '@/ui/Textarea';
 import { canEditCompetition, canHostOrCo, canManageCompetition, canUnlockRosters, isCpAdmin } from '../access';
 import { contactNoteProblem } from '../data/flex-schedule';
-import { clipCodePoints } from '../format';
+import { clipCodePoints, isFreeFee } from '../format';
 import { liveCpActions } from '../actions';
 import { representativeClubs } from '../rep-clubs';
 import type { CpBundle, CpInjectedEnv } from '../env';
@@ -687,6 +687,8 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
         const pay = payLabel(ct, priv?.paymentStatus ?? 'none');
         // 報名費、繳費標籤、標示已繳費只限俱樂部主辦（顧問 §3.257）
         const club = competition?.hostType === 'club';
+        // 站長 12-09：該隊所屬組別免費（isFreeFee，與畫面顯示「免費」同一個判斷）時不顯示繳費標籤與「標示已繳費」開關；只藏顯示，資料不動
+        const paying = club && division !== undefined && !isFreeFee(division.feePerTeam);
         // 預貼籤位（計畫書 cp-slot-preassign §4）：可選時畫可點標籤；已鎖定且已補位時顯示唯讀籤位
         const pickable = !locked && slotPickable(division);
         const preSlot = pickable && division !== undefined ? slotOf(division, entry.id) : null;
@@ -725,11 +727,11 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
             {/* cp-host 第 3 批：組別與名單人數併成一行副標；費用一列；已繳開關與動作同一列 */}
             <p class="cps-sub">{divisionName(entry.dvId)}・<span class="cps-vh">{ct('rosterPeople')} </span><span>{ct('rosterCount', { n: entry.rosterCount, max: division?.rosterMax ?? 0, min: division?.rosterMin ?? 0 })}</span></p>
             {division && club ? (
-              <FeeLine amount={division.feePerTeam} tag={manage ? <StatusTag kind="neutral" label={pay} /> : null} />
+              <FeeLine amount={division.feePerTeam} tag={manage && paying ? <StatusTag kind="neutral" label={pay} /> : null} />
             ) : null}
-            {(manage && club && !hiddenBlock) || (canReview && !started) ? (
+            {(manage && paying && !hiddenBlock) || (canReview && !started) ? (
               <div class="cph-decide">
-                {manage && club && !hiddenBlock ? (
+                {manage && paying && !hiddenBlock ? (
                   <Switch
                     class="cph-switch"
                     label={ct('markPaid')}
