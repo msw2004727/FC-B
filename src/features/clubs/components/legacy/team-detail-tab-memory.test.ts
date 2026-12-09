@@ -15,7 +15,7 @@ const ALL_TABS: readonly V2TabKey[] = [
   'courses',
   'events',
   'members',
-  'record',
+  'comp',
   'feed',
 ];
 
@@ -53,8 +53,8 @@ describe('俱樂部詳情頁籤記憶', () => {
   });
 
   it('俱樂部識別碼前後空白視為同一筆', () => {
-    rememberTeamTab('  team-a \n', 'record');
-    expect(getRememberedTeamTab('team-a', ALL_TABS)).toBe('record');
+    rememberTeamTab('  team-a \n', 'comp');
+    expect(getRememberedTeamTab('team-a', ALL_TABS)).toBe('comp');
 
     rememberTeamTab('team-a', 'members');
     expect(getRememberedTeamTab('\tteam-a  ', ALL_TABS)).toBe('members');
@@ -88,9 +88,9 @@ describe('俱樂部詳情頁籤記憶', () => {
     }
     expect(getRememberedTeamTab('team-50', ALL_TABS)).toBe('feed');
 
-    rememberTeamTab('team-51', 'record');
+    rememberTeamTab('team-51', 'comp');
     expect(getRememberedTeamTab('team-1', ALL_TABS)).toBe('overview');
-    expect(getRememberedTeamTab('team-51', ALL_TABS)).toBe('record');
+    expect(getRememberedTeamTab('team-51', ALL_TABS)).toBe('comp');
   });
 
   it('重設後清空所有俱樂部記憶', () => {

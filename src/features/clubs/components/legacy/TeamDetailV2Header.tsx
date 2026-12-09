@@ -6,7 +6,6 @@ import { ActionRingButton, useActionRingControl, type ActionRingControl } from '
 import { BusySpinner } from '@/ui/BusySpinner';
 import type { ClubViewer, TeamDoc, TeamPrimaryAction } from '../../data/types';
 import { canShowInviteQr } from '../../club-policy';
-import { isUserCapabilityTeam } from '../../data/team-source';
 import {
   getTeamCategoryMeta,
   getTeamCoverImageUrl,
@@ -17,7 +16,7 @@ import type { TeamCategoryKey } from '../../data/types';
 import { formatReviewBadge } from './join-review-model';
 import './team-join-review.css';
 
-export type V2TabKey = 'overview' | 'courses' | 'events' | 'members' | 'record' | 'feed';
+export type V2TabKey = 'overview' | 'courses' | 'events' | 'members' | 'comp' | 'feed';
 
 export interface V2TabDef {
   key: V2TabKey;
@@ -214,8 +213,8 @@ export interface TeamDetailV2HeaderProps {
   locked?: boolean;
   memberCount: number;
   eventCount: number;
-  totalGames: number;
-  winRate: number;
+  /** 勝率格（俱樂部接賽事數據第二期）：站內賽事 clubCompStats.club 的 w÷mp；show 由頁面依「競技類且 mp>0」決定。 */
+  compWin: { show: boolean; rate: number; mp: number };
   tabs: readonly V2TabDef[];
   activeTab: V2TabKey;
   onBack: () => void;
@@ -248,8 +247,7 @@ export function TeamDetailV2Header({
   locked = false,
   memberCount,
   eventCount,
-  totalGames,
-  winRate,
+  compWin,
   tabs,
   activeTab,
   onBack,
@@ -289,16 +287,15 @@ export function TeamDetailV2Header({
   const canInvite = !locked && canInviteToTeam(team, viewer);
 
   // C1：數字列只留成員、活動、勝率，點了切到對應頁籤（頁籤沒開就不能點）。
-  // 勝率只在戰績頁籤存在（有戰績資料）時顯示；T-090 自建俱樂部照舊不顯示勝率。
+  // 勝率改用站內賽事、只在競技類且有完賽場次時顯示，不分誰建的（第二期；取代舊 teams 戰績欄位與 T-090 自建俱樂部不顯示，顧問 §3.1365 N3）。
   const tabKeys = new Set(tabs.map((item) => item.key));
-  const showWinRate = tabKeys.has('record') && !isUserCapabilityTeam(team);
   // 主場海報（12-07）：每格加圖示。預覽的「課程」格不做：頁面拿不到課程數（課程頁籤內才載入），放了會誤顯示 0。
   const allStats: ReadonlyArray<[string, string | number, string, V2TabKey, IconName]> = [
     ['成員', memberCount, '', 'members', 'people'],
     ['活動', eventCount, '', 'events', 'calendar'],
-    ['勝率', `${winRate}%`, `${totalGames} 場`, 'record', 'trophy'],
+    ['勝率', `${compWin.rate}%`, `${compWin.mp} 場`, 'comp', 'trophy'],
   ];
-  const stats = allStats.filter(([, , , tab]) => tab !== 'record' || showWinRate);
+  const stats = allStats.filter(([, , , tab]) => tab !== 'comp' || compWin.show);
 
   return (
     <>

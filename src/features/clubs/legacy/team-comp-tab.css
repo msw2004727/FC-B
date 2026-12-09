@@ -1,0 +1,80 @@
+/* 俱樂部「賽事」頁籤（俱樂部接賽事數據第二期，站長 12-09 選甲版六張卡）。外框沿用主場海報的 .td-v2-card 玻璃與分類色變數（--tp-c1／--tp-c2／--tp-cx），
+ * 只補頁籤內部的格子、清單與計分板。不用 backdrop-filter、不用 color-mix（LINE WebView／舊 Safari）。本檔路徑含 /legacy/，打包時自動加 .legacy-ui。 */
+
+.tc-wrap { display: flex; flex-direction: column; gap: 12px; }
+.tc-note { margin: 0 2px; font-size: 12px; line-height: 1.3; font-weight: 700; color: #b45309; white-space: nowrap; }
+[data-theme="dark"] .tc-note { color: #fbbf24; }
+.tc-empty { padding: 22px 16px; text-align: center; font-size: 14px; font-weight: 700; color: var(--tp-mut, #64748b); white-space: nowrap; }
+
+/* 戰績：沿用舊戰績的環與長條，換成分類色 */
+.td-v2-shell[data-cat] .tc-card .td-v2-donut circle + circle { stroke: var(--tp-c2); }
+/* 勝和負標籤寬度跟著語系（泰文、越南文較長），三列共用一個欄寬才對齊：清單改格線、列用 display:contents */
+.tc-card .td-v2-record-list { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: 8px; row-gap: 8px; }
+.tc-card .td-v2-record-row { display: contents; }
+.tc-card .td-v2-record-row span { width: auto; min-width: 26px; padding: 0 5px; box-sizing: border-box; white-space: nowrap; }
+.tc-card .td-v2-record-row strong { min-width: 22px; text-align: right; font-variant-numeric: tabular-nums; }
+.tc-card .td-v2-record-row i.d { background: #94a3b8; }
+[data-theme="dark"] .tc-card .td-v2-record-row i.d { background: #64748b; }
+.tc-card .td-v2-record-row span.d { background: rgba(148,163,184,.2); color: #475569; }
+[data-theme="dark"] .tc-card .td-v2-record-row span.d { color: #cbd5e1; }
+.tc-card .td-v2-record-row i.l { background: #ef4444; }
+.td-v2-shell[data-cat] .tc-card .td-v2-record-row i.w { background: var(--tp-c2); }
+.tc-record-plain .td-v2-record-list { row-gap: 10px; }
+
+/* 數字格 */
+.tc-tiles { display: grid; gap: 8px; }
+.tc-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.tc-cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.tc-cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.tc-tile { display: flex; flex-direction: column; gap: 5px; min-width: 0; padding: 10px 10px 9px; border-radius: 13px;
+  background: linear-gradient(180deg, rgba(255,255,255,.9) 0%, rgba(255,255,255,.45) 100%); box-shadow: inset 0 0 0 1px rgba(190,200,214,.7), inset 0 1px 0 #fff; }
+[data-theme="dark"] .tc-tile { background: linear-gradient(180deg, rgba(255,255,255,.08) 0%, rgba(255,255,255,.03) 100%); box-shadow: inset 0 0 0 1px rgba(255,255,255,.08), inset 0 1px 0 rgba(255,255,255,.1); }
+.tc-tile strong { font-size: 22px; line-height: 1; font-weight: 900; font-variant-numeric: tabular-nums; letter-spacing: -.02em; color: var(--tp-ink, #0f172a); white-space: nowrap; }
+.tc-tile span { display: flex; align-items: center; gap: 4px; font-size: 12px; line-height: 1.2; font-weight: 700; color: var(--tp-mut, #64748b); white-space: nowrap; }
+.tc-tile svg, .tc-comp-sub svg { width: 13px; height: 13px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.tc-tile span svg { color: var(--tp-c2, #0d9488); }
+.tc-tile .tc-tile-k { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tc-tile.is-gold strong, .tc-tile.is-gold span svg { color: #b7791f; }
+.tc-tile.is-gold span svg { fill: rgba(234,179,8,.25); }
+.tc-tile.is-yellow span svg { color: #ca8a04; fill: #facc15; }
+.tc-tile.is-red span svg { color: #dc2626; fill: #ef4444; }
+[data-theme="dark"] .tc-tile.is-gold strong, [data-theme="dark"] .tc-tile.is-gold span svg { color: #fbbf24; }
+[data-theme="dark"] .tc-tile span svg { color: rgb(var(--tp-cxx, 13,148,136)); }
+
+/* 360 窄螢幕四格（攻守）留給較長的語系（越南文） */
+@media (max-width: 380px) { .tc-tiles { gap: 6px; } .tc-tile { padding: 9px 6px 8px; } }
+
+.tc-pair { display: grid; grid-template-columns: 1fr; gap: 12px; }
+@media (min-width: 560px) { .tc-pair { grid-template-columns: 3fr 2fr; } }
+
+/* 個人榜 */
+.tc-leaders { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.tc-leader-col h4 { margin: 0 0 6px; font-size: 12px; font-weight: 800; color: var(--tp-mut, #64748b); white-space: nowrap; }
+.tc-leader-col ol { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 7px; }
+.tc-leader-col li { display: flex; align-items: center; gap: 7px; min-width: 0; font-size: 13.5px; white-space: nowrap; }
+.tc-rank { flex: 0 0 auto; width: 20px; height: 20px; border-radius: 6px; display: grid; place-items: center; font-size: 11.5px; font-weight: 900; color: var(--tp-mut, #64748b); background: rgba(148,163,184,.16); font-style: normal; }
+.tc-rank.r1 { color: #fff; background: linear-gradient(135deg, #f59e0b, #b45309); }
+.tc-leader-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 700; color: var(--tp-ink, #0f172a); }
+.tc-leader-col em { flex: 0 0 auto; font-style: normal; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--tp-c2, #0d9488); }
+.tc-leader-none { margin: 0; color: var(--tp-mut, #64748b); }
+
+/* 參賽賽事清單 */
+.tc-comp-list { display: flex; flex-direction: column; gap: 8px; }
+.tc-comp-row { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; padding: 11px 10px 11px 12px; border: 0; border-radius: 14px; text-align: left; color: inherit; cursor: pointer;
+  background: linear-gradient(180deg, rgba(255,255,255,.9) 0%, rgba(255,255,255,.45) 100%); box-shadow: inset 0 0 0 1px rgba(190,200,214,.7), inset 0 1px 0 #fff; }
+[data-theme="dark"] .tc-comp-row { background: linear-gradient(180deg, rgba(255,255,255,.08) 0%, rgba(255,255,255,.03) 100%); box-shadow: inset 0 0 0 1px rgba(255,255,255,.08), inset 0 1px 0 rgba(255,255,255,.1); }
+.tc-comp-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.tc-comp-name { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.tc-comp-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14.5px; font-weight: 800; color: var(--tp-ink, #0f172a); }
+.tc-st { flex: 0 0 auto; padding: 2px 7px; border-radius: 999px; font-size: 11px; font-weight: 800; font-style: normal; white-space: nowrap; }
+.tc-st.is-active { color: #047857; background: #d1fae5; }
+.tc-st.is-ended { color: #475569; background: rgba(148,163,184,.2); }
+[data-theme="dark"] .tc-st.is-active { color: #6ee7b7; background: rgba(16,185,129,.18); }
+[data-theme="dark"] .tc-st.is-ended { color: #cbd5e1; }
+.tc-comp-sub { display: flex; align-items: center; gap: 10px; font-size: 12px; font-weight: 700; color: var(--tp-mut, #64748b); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tc-comp-sub b { display: inline-flex; align-items: center; gap: 3px; color: var(--tp-ink, #0f172a); }
+.tc-comp-sub b.is-champ { color: #b45309; }
+.tc-comp-sub b.is-champ svg { fill: rgba(234,179,8,.3); }
+[data-theme="dark"] .tc-comp-sub b.is-champ { color: #fbbf24; }
+.tc-chev { flex: 0 0 auto; color: var(--tp-mut, #94a3b8); }
+.tc-chev svg { width: 16px; height: 16px; display: block; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }

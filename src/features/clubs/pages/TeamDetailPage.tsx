@@ -24,6 +24,9 @@ import type { EventDoc, RegistrationDoc } from '@/features/events/data/types';
 import { copyToClipboard } from '@/features/events/data/activity-share';
 import { buildShareUrl } from '@/features/events/data/event-share-builders';
 import { loadTeam, loadTeamMembers, peekCachedTeam } from '../data/teams-repo';
+import { loadClubCompStats } from '../data/club-comp-stats';
+import { clubCompTeamDocId } from '../data/club-comp-members';
+import { clubWinRate, type ClubCompStats } from '../comp-stats/club-comp-view';
 import { readTeamDetailCache, writeTeamDetailCache } from '../data/team-detail-cache';
 import { clearJoinGroupId, JoinRequestBlockedError, leaveTeam, requestTeamJoin } from '../data/membership';
 import {
@@ -43,7 +46,6 @@ import {
   canEditTeamSettings,
   canShowInviteQr,
   canTransferCaptain,
-  isUserCapabilityTeam,
   resolveClubDetailAccess,
 } from '../club-policy';
 import { getTeamThemeColor } from '../data/team-list-model';
@@ -109,16 +111,14 @@ function fetchTeamEvents(uid: string | null, reuseActiveIfFresh: boolean): Promi
 }
 
 /**
- * C1 頁籤：戰績沒有資料就不出頁籤；頁籤不帶數字徽章。「動態」頁籤站長 12-03 定案新站不出。
+ * C1 頁籤：頁籤不帶數字徽章。「賽事」頁籤所有俱樂部一律出現（含自建），放在成員之後，取代舊「戰績」
+ * （第二期，站長 12-07；舊戰績看 teams.wins 且只在有資料、非自建時出，T-090 這條隨俱樂部統一案作廢）。「動態」頁籤站長 12-03 定案新站不出。
  * 課程（K1）：教學標籤＋課程區塊可見就出頁籤，不分誰建的。課程開關 COURSES_ENABLED 關著時頁籤照樣出，
  * 內容換成「課程重新設計中」占位（不載入課程程式、不讀資料）；取代原本「開關關著就不出頁籤」（站長 12-07，舊站下線）。
  */
-function getTabsForTeam(team: TeamDoc, totalGames: number): V2TabDef[] {
+function getTabsForTeam(team: TeamDoc): V2TabDef[] {
   const tabs: V2TabDef[] = [{ key: 'overview', label: '總覽' }];
-  // T-090：自建俱樂部不開放賽事入口（下方戰績條件）。
   // 課程頁籤取代 T-090「自建俱樂部不出課程頁籤」這一項：站長 12-07「只要分類是教學就出現頁籤，不分誰建的」。
-  // 只放寬頁籤；自建俱樂部其他限制（賽事入口、勝率、設定不出教學分類等）不動。
-  const userCapabilityTeam = isUserCapabilityTeam(team);
   if (isTeamDetailSectionVisible(team, 'courses')) {
     tabs.push({ key: 'courses', label: '課程' });
   }
@@ -128,14 +128,7 @@ function getTabsForTeam(team: TeamDoc, totalGames: number): V2TabDef[] {
   if (isTeamDetailSectionVisible(team, 'members')) {
     tabs.push({ key: 'members', label: '成員' });
   }
-  if (
-    totalGames > 0 && (
-      isTeamDetailSectionVisible(team, 'record') ||
-      (!userCapabilityTeam && isTeamDetailSectionVisible(team, 'matches'))
-    )
-  ) {
-    tabs.push({ key: 'record', label: '戰績' });
-  }
+  tabs.push({ key: 'comp', label: '賽事' });
   // 站長 12-03：新站拿掉「動態」頁籤（舊站俱樂部貼文），資料不刪；動態面板因此不會再顯示。
   return tabs;
 }
@@ -463,6 +456,29 @@ function TeamDetailContent({
     };
   }, [teamId, showEvents, viewer.uid, eventAttempt]);
 
+  // 俱樂部層級賽事數據（第二期）：一頁讀一次 clubCompStats，頁首與賽事頁籤共用；所有人可讀、不含任何帳號。
+  // 連同俱樂部文件 id 一起存，切換俱樂部後第一幀不會用上一隊的數字。讀不到就當沒有紀錄。
+  const compTeamDocId = team ? clubCompTeamDocId(team) : '';
+  const [compState, setCompState] = useState<{ key: string; stats: ClubCompStats | null } | null>(null);
+  const compStats = compState && compState.key === compTeamDocId ? compState.stats : null;
+  useEffect(() => {
+    if (!compTeamDocId) return undefined;
+    let cancelled = false;
+    loadClubCompStats(compTeamDocId).then(
+      (stats) => {
+        if (!cancelled) setCompState({ key: compTeamDocId, stats });
+      },
+      () => {
+        if (!cancelled) setCompState({ key: compTeamDocId, stats: null });
+        // eslint-disable-next-line no-console
+        console.warn('[TeamDetailPage] club comp stats load failed');
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [compTeamDocId]);
+
   useEffect(() => {
     if (!team?.id || !viewer.uid || !viewer.teamIds.has(team.id)) return;
     clearPendingJoin(team.id, viewer.uid);
@@ -710,14 +726,14 @@ function TeamDetailContent({
     : getTransferCandidates(roster, viewer.uid, resolveTransferTeamId(team), team.captainUid);
 
   const memberCount = getTeamMemberCount(team);
-  const eventCount = visibleEvents.length;
-  const wins = Number(team['wins'] || 0);
-  const draws = Number(team['draws'] || 0);
-  const losses = Number(team['losses'] || 0);
-  const totalGames = wins + draws + losses;
-  const winRate = totalGames > 0 ? Math.round((wins / totalGames) * 100) : 0;
+  // 頁首「活動」＝未來俱樂部活動＋進行中站內賽事（含已核准未開賽，N4）＋開課中課程；
+  // 課程開關關著所以課程一律 0，打開後的來源另案（N6）。賽事資料沒到或讀不到時賽事部分當 0。
+  const eventCount = visibleEvents.length + (compStats ? compStats.active.length : 0);
+  const competitive = getTeamDetailCategory(team) === 'competitive';
+  const compRate = clubWinRate(compStats);
+  const compWin = { show: competitive && compRate !== null, rate: compRate ?? 0, mp: compStats?.club.mp ?? 0 };
 
-  const tabs = getTabsForTeam(team, totalGames).map((item) =>
+  const tabs = getTabsForTeam(team).map((item) =>
     item.key === 'members' && joinReview.count > 0 && reviewT
       ? { ...item, badge: joinReview.count, badgeLabel: reviewT('joinReview.badgeLabel', { count: joinReview.count }) }
       : item,
@@ -903,8 +919,7 @@ function TeamDetailContent({
               locked={provisional}
               memberCount={memberCount}
               eventCount={eventCount}
-              totalGames={totalGames}
-              winRate={winRate}
+              compWin={compWin}
               tabs={tabs}
               activeTab={activeTab}
               onBack={handleBack}
@@ -951,8 +966,9 @@ function TeamDetailContent({
               membersStatus={membersStatus}
               events={visibleEvents}
               eventsStatus={eventsState.status}
-              totalGames={totalGames}
-              winRate={winRate}
+              compStats={compStats}
+              competitive={competitive}
+              onOpenComp={(cid) => location.route(`/competitions/${encodeURIComponent(cid)}`)}
               viewer={viewer}
               onTeamChanged={() => reloadTeamSilently()}
               onMemberRemoved={handleMemberRemoved}

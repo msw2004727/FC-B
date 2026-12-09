@@ -1,7 +1,7 @@
 import type { JSX } from 'preact';
 import { parseEventStartMs } from '@/core/event-time';
 import { formatTaipei, taipeiParts } from '@/core/taipei-time';
-import { useMemo } from 'preact/hooks';
+import { useMemo, useState } from 'preact/hooks';
 import { TeamDetailWeekStrip } from './TeamDetailWeekStrip';
 import { BusySpinner } from '@/ui/BusySpinner';
 import { openHttpAnchor } from '@/core/open-external';
@@ -20,6 +20,9 @@ import {
 import { normalizeTeamContactLinks } from '../../data/team-contact-links';
 import type { TeamDoc, TeamRosterRow } from '../../data/types';
 import { LegacyTeamMembersCard, type LegacyTeamMembersCardProps } from './LegacyTeamMembersCard';
+import { TeamCompTab } from './TeamCompTab';
+import { buildLeaders, type ClubCompStats } from '../../comp-stats/club-comp-view';
+import { memberStatsKey, type ClubCompMembers } from '../../data/club-comp-members';
 import { PlatformGlyph } from './TeamContactGlyph';
 import {
   sanitizeHttpImageUrl,
@@ -148,8 +151,11 @@ export interface TeamDetailV2PanelsProps {
   membersStatus: 'loading' | 'error' | 'guest' | 'ready';
   events: readonly EventDoc[];
   eventsStatus: 'loading' | 'error' | 'ready';
-  totalGames: number;
-  winRate: number;
+  /** 俱樂部層級賽事數據（頁面讀一次 clubCompStats，頁首共用）；null＝沒有紀錄或讀不到。 */
+  compStats: ClubCompStats | null;
+  /** 競技類才出勝率環。 */
+  competitive: boolean;
+  onOpenComp: (cid: string) => void;
   // ASSUMPTION: 未附介面原文，既有宣告為此單行；使用 import type 運算式避免假設檔頭 import 排列。
   viewer: import('../../data/types').ClubViewer;
   onTeamChanged: () => void | Promise<void>;
@@ -181,8 +187,9 @@ export function TeamDetailV2Panels({
   membersStatus,
   events,
   eventsStatus,
-  totalGames,
-  winRate,
+  compStats,
+  competitive,
+  onOpenComp,
   // ASSUMPTION: 未附完整解構，既有成員管理 prop 採此單行解構。
   viewer,
   onTeamChanged,
@@ -211,7 +218,18 @@ export function TeamDetailV2Panels({
   }, [events]);
   const showEvents = tabKeys.has('events');
   const showMembers = tabKeys.has('members');
-  const showRecord = tabKeys.has('record');
+  const showComp = tabKeys.has('comp');
+  // 個人榜用成員卡已讀的 clubCompMembers（只給登入者），查表鍵＝users 文件 id（R-ID-002）；成員頁籤沒出現就沒有個人榜。
+  const [compMembers, setCompMembers] = useState<ClubCompMembers | null>(null);
+  const leaders = useMemo(() => {
+    if (!compMembers || membersStatus !== 'ready') return null;
+    // 只列目前成員（buildLeaders 契約）；roster 也含非成員職員。
+    const rows = roster.filter((row) => row.isMember).map((row) => {
+      const key = memberStatsKey(row);
+      return { name: row.name, stats: (key && compMembers[key]) || {} };
+    });
+    return { g: buildLeaders(rows, 'g'), reg: buildLeaders(rows, 'reg') };
+  }, [compMembers, membersStatus, roster]);
   const showFeed = tabKeys.has('feed');
   const showBio = isTeamDetailSectionVisible(team, 'bio');
   const showInfo = isTeamDetailSectionVisible(team, 'info');
@@ -234,10 +252,6 @@ export function TeamDetailV2Panels({
   const contactText = String(team['contact'] ?? '').trim();
   const bioText = typeof team.bio === 'string' ? team.bio : '';
 
-  const wins = Number(team['wins'] || 0);
-  const draws = Number(team['draws'] || 0);
-  const losses = Number(team['losses'] || 0);
-  const circle = Math.max(0, Math.min(289, Math.round(((winRate || 0) / 100) * 289)));
 
   const rawFeed = team['feed'];
   const feedPosts = Array.isArray(rawFeed) ? rawFeed.slice(0, 10) : [];
@@ -488,62 +502,20 @@ export function TeamDetailV2Panels({
                 onMemberRemoved={onMemberRemoved}
                 joinReview={joinReview}
                 reviewDenied={reviewDenied}
+                onCompMembers={setCompMembers}
               />
             )}
           </div>
         </section>
       )}
 
-      {/* 戰績 */}
-      {showRecord && (
+      {/* 賽事（第二期，取代舊戰績頁籤） */}
+      {showComp && (
         <section
-          class={`td-v2-panel td-v2-panel-record${activeTab === 'record' ? ' active' : ''}`}
-          data-panel="record"
+          class={`td-v2-panel td-v2-panel-comp${activeTab === 'comp' ? ' active' : ''}`}
+          data-panel="comp"
         >
-          <div class="td-v2-card">
-            <div class="td-v2-section-head">
-              <h3>俱樂部戰績</h3>
-              <span>近況總覽</span>
-            </div>
-            <div class="td-v2-record-hero">
-              <div class="td-v2-donut">
-                <svg viewBox="0 0 110 110">
-                  <circle cx="55" cy="55" r="46" />
-                  <circle
-                    cx="55"
-                    cy="55"
-                    r="46"
-                    style={{ strokeDasharray: `${circle} 289` }}
-                  />
-                </svg>
-                <div>
-                  <strong>{totalGames > 0 ? `${winRate}%` : '-'}</strong>
-                  <span>勝率</span>
-                </div>
-              </div>
-              <div class="td-v2-record-list">
-                {(
-                  [
-                    ['勝', wins, 'w'],
-                    ['和', draws, 'd'],
-                    ['負', losses, 'l'],
-                  ] as const
-                ).map(([label, val, cls]) => {
-                  const pct = totalGames > 0 ? Math.round((val / totalGames) * 100) : 0;
-                  return (
-                    <div key={cls} class="td-v2-record-row">
-                      <span class={cls}>{label}</span>
-                      <div>
-                        <i style={{ width: `${pct}%` }} />
-                      </div>
-                      <strong>{val}</strong>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-          {/* 下一批補：俱樂部賽事列表 (_renderTeamTournaments) */}
+          <TeamCompTab stats={compStats} competitive={competitive} leaders={leaders} onOpenComp={onOpenComp} />
         </section>
       )}
 

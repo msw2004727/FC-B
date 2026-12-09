@@ -95,6 +95,8 @@ export interface LegacyTeamMembersCardProps {
   joinReview?: { count: number; onOpen: () => void };
   /** 非職員從站內信「前往審核」進來（plan §10.11）：頂端提示，2 秒後消失。 */
   reviewDenied?: { onDone: () => void; durationMs?: number };
+  /** 成員賽事數據讀到後交給頁面（賽事頁籤的個人榜共用同一份，不另讀；第二期）。null＝讀不到或未登入。 */
+  onCompMembers?: (members: ClubCompMembers | null) => void;
 }
 
 type MemberDialog =
@@ -228,6 +230,7 @@ export function LegacyTeamMembersCard({
   onMemberRemoved,
   joinReview,
   reviewDenied,
+  onCompMembers,
 }: LegacyTeamMembersCardProps): JSX.Element {
   const t = useT();
   const [editMode, setEditMode] = useState(false);
@@ -343,6 +346,10 @@ export function LegacyTeamMembersCard({
       cancelled = true;
     };
   }, [compKey]);
+
+  useEffect(() => {
+    onCompMembers?.(compMembers ?? null);
+  }, [compMembers, onCompMembers]);
 
   const canManage = canEnterMemberEditMode(viewer, team);
   const effectiveEditMode = editMode && canManage;
