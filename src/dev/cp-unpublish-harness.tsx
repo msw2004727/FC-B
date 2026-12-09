@@ -157,7 +157,7 @@ const OPEN: Record<string, () => Promise<void>> = {
     toast.show({ message: '已退回籌備，報名已全部退件', tone: 'success', duration: 600_000 });
     await until('提示', () => hasText('已退回籌備，報名已全部退件'));
   },
-  list: () => until('卡片', () => hasText('籌備中・暫不公開')),
+  list: () => until('卡片', () => hasText('已退回籌備中・暫不公開')),
   'scorer-gate': () => until('不公開', () => hasText('這場賽事目前不公開')),
 };
 
