@@ -52,7 +52,7 @@ import { rememberCompName } from '../data/comp-name-hint';
 import { hostMatchesBoard, splitCount } from '../data/host-board';
 import { competitionPhase } from '../data/present';
 import { hasPendingTie } from '../data/tie-present';
-import { CP_READ_LIMIT, type CompetitionDoc, type EntryDoc, type MatchDoc, type MatchStatus, type StaffDoc } from '../data/types';
+import { CP_READ_LIMIT, type CompetitionDoc, type DivisionDoc, type EntryDoc, type MatchDoc, type MatchStatus, type StaffDoc } from '../data/types';
 import type { CpBundle, CpInjectedEnv } from '../env';
 import { useInjectedEnv } from '../env';
 import { ctOrKey, useCompetitionsT, type CompetitionsT } from '../i18n';
@@ -66,6 +66,10 @@ import { MoreMenu, type MoreMenuItem } from '../ui/more-menu';
 import { StatusTag, type StatusKind } from '../ui/status-tag';
 import { MatchVs, MatchWhen } from '../ui/match-row';
 import { HostFlexCards, type FlexWriteResult, type ShiftRequest, type SwapRequest } from './host-flex';
+import { SlotSection, SlotSheet } from './host-slots';
+import { applySlotTeams, slotBoardOf, slotOfEntry, type SlotBoard } from '../data/slot-board';
+import { AckSheet } from '../ui/ack-sheet';
+import { dangerConfirm } from '../ui/danger-confirm';
 
 type Panel =
   | { kind: 'score'; mtId: string; home: number; away: number }
@@ -172,6 +176,11 @@ function HostMatchesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
   const [endMessage, setEndMessage] = useState<string | null>(null);
   const [endTie, setEndTie] = useState(false);
   const endSeq = useRef(0);
+  // 籤位區（站長 12-09）：開著的籤位清單、要隨機抽籤的組、隊徽那份讀不齊時補讀的本組核准隊
+  const [slotSheet, setSlotSheet] = useState<{ dvId: string; n: number } | null>(null);
+  const [shuffleDv, setShuffleDv] = useState<string | null>(null);
+  const [shuffleError, setShuffleError] = useState<{ reason: string; params?: Record<string, unknown> } | null>(null);
+  const [dvTeams, setDvTeams] = useState<Record<string, EntryDoc[]>>({});
   const lock = useRef(false);
   const scoreConfirmRef = useRef(true);
   const now = env.now ?? Date.now();
@@ -216,6 +225,30 @@ function HostMatchesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
   const competition = bundle?.competition ?? null;
   const divisions = bundle?.divisions ?? [];
   const crests = bundle?.entries ?? [];
+  // Opus 審 P2-3：籤位模式的組，隊徽那份（全賽事上限 32）讀不齊核准數時，補讀本組核准隊（每組 ≤17 讀）；讀失敗就不畫籤位表
+  const slotAllowed = competition != null && allowedOf(env, competition, bundle?.staff ?? null);
+  const missingDvs = slotAllowed
+    ? divisions.filter((d) => d.slotMode === true && !dvTeams[d.dvId]
+      && crests.filter((row) => row.dvId === d.dvId && row.status === 'approved').length < d.approvedCount).map((d) => d.dvId).join(',')
+    : '';
+  useEffect(() => {
+    if (!missingDvs) return undefined;
+    let alive = true;
+    for (const dvId of missingDvs.split(',')) {
+      void (async () => {
+        try {
+          const rows = await env.repo.listApprovedInDivision(cid, dvId);
+          if (alive) setDvTeams((cur) => ({ ...cur, [dvId]: rows }));
+        } catch {
+          // 不畫這組籤位表
+        }
+      })();
+    }
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cid, missingDvs]);
   const compName = competition?.name;
   useEffect(() => {
     // 頁首賽事名小字：記下來給人員、指派頁用（不為名稱多讀）。
@@ -599,6 +632,112 @@ function HostMatchesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
     }
   }
 
+  // ── 籤位區（站長 12-09）：鎖定前寫 assignSlot（preSlots），鎖定後寫 swapSlots（draw）；兩份都是報隊管理讀的同一份 ──
+  /** 本組已核准隊：隊徽那份讀不齊（上限 32）時用補讀的那份。 */
+  function teamsOf(dvId: string): EntryDoc[] {
+    return dvTeams[dvId] ?? crests.filter((row) => row.dvId === dvId && row.status === 'approved');
+  }
+  function boardOf(division: DivisionDoc): SlotBoard | null {
+    if (!slotsEditable) return null;
+    // Opus 審 P2-3：隊徽那份（全賽事上限 32）讀不齊這組時，等補讀完才畫，不把有隊的格子畫成未指定
+    if (teamsOf(division.dvId).length < division.approvedCount) return null;
+    // Opus 審 P3-2：下架賽事鎖定前連管理員也不能改預貼（後端 COMPETITION_HIDDEN），不畫
+    if (comp.hidden && comp.rostersLockedAt == null) return null;
+    return slotBoardOf(division, teamsOf(division.dvId), matches, { locked: comp.rostersLockedAt != null, started: now >= comp.firstMatchAt });
+  }
+  /** Opus 審 P2-2：別人剛改過籤位或鎖定／解鎖（版號、階段不符），重讀賽事、組別、場次再讓人重選（≤ 1＋8＋100 讀）。 */
+  const STALE_SLOT = new Set(['PRESLOT_CHANGED', 'SCHEDULE_CHANGED', 'ROSTERS_LOCKED', 'ROSTERS_NOT_LOCKED', 'SLOTS_NOT_FILLED']);
+  async function refreshSlots(reason: string): Promise<void> {
+    if (!STALE_SLOT.has(reason)) return;
+    try {
+      const [nextComp, nextDivs, rows] = await Promise.all([env.repo.getCompetition(cid), env.repo.listDivisions(cid), env.repo.listMatches(cid)]);
+      if (!nextComp) return;
+      setBundle((cur) => (cur ? { ...cur, competition: nextComp, divisions: nextDivs } : cur));
+      setMatches(rows);
+    } catch {
+      // 讀不到就維持畫面，錯誤訊息照樣顯示
+    }
+  }
+  function slotFail(err: unknown): void {
+    const info = errorOf(err);
+    toast.show({ message: reasonText(ct, info.reason, info.params), tone: 'error' });
+    void refreshSlots(info.reason);
+  }
+  function openSlot(division: DivisionDoc, n: number): void {
+    if (!busy) setSlotSheet({ dvId: division.dvId, n });
+  }
+  function patchDivision(dvId: string, fields: Partial<DivisionDoc>): void {
+    setBundle((cur) => (cur ? { ...cur, divisions: cur.divisions.map((row) => (row.dvId === dvId ? { ...row, ...fields } : row)) } : cur));
+  }
+  async function pickSlotTeam(division: DivisionDoc, board: SlotBoard, n: number, entry: EntryDoc | null): Promise<void> {
+    if (lock.current) return;
+    const cell = board.cells[n - 1];
+    const from = entry ? slotOfEntry(board, entry.id) : null;
+    if (entry && from === n) { setSlotSheet(null); return; }
+    const holder = cell?.entry ?? null;
+    if (entry && holder) {
+      const ask = from != null
+        ? ct(board.phase === 'pre' ? 'preSlotSwapAsk' : 'slotSwapAsk', { a: from, an: entry.name, b: n, bn: holder.name })
+        : ct('preSlotTakeAsk', { b: n, bn: holder.name, an: entry.name });
+      const ok = await dangerConfirm(ask, { okText: ct(from != null ? 'slotSwapOk' : 'preSlotTakeOk'), danger: true });
+      if (!ok || lock.current) return;
+    }
+    lock.current = true;
+    setBusy(true);
+    try {
+      if (board.phase === 'pre') {
+        const target = entry ?? holder;
+        if (!target) return;
+        const res = await env.actions.assignSlot({ cid, dvId: division.dvId, enId: target.id, slot: entry ? n : null, ver: division.preSlotsVer ?? 0 });
+        patchDivision(res.dvId, { preSlots: res.preSlots, preSlotsVer: res.ver });
+      } else if (entry && from != null) {
+        const res = await env.actions.swapSlots({ cid, dvId: division.dvId, slotA: n, slotB: from, version: division.schedVersion ?? 0 });
+        const old = division.drawSlots ?? [];
+        const draw = old.map((id, i) => (i === n - 1 ? old[from - 1] ?? id : i === from - 1 ? old[n - 1] ?? id : id));
+        patchDivision(res.dvId, { drawSlots: draw, schedVersion: res.version });
+        const swapped = new Map<number, EntryDoc>();
+        if (holder) swapped.set(from, holder);
+        swapped.set(n, entry);
+        setMatches((rows) => applySlotTeams(rows, division.dvId, swapped));
+        toast.show({ message: ct('slotSwapDone', { a: Math.min(n, from), b: Math.max(n, from) }), tone: 'success' });
+      }
+      setSlotSheet(null);
+    } catch (err) {
+      setSlotSheet(null);
+      slotFail(err);
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  }
+  async function runShuffle(division: DivisionDoc, board: SlotBoard): Promise<void> {
+    if (lock.current) return;
+    lock.current = true;
+    setBusy(true);
+    setShuffleError(null);
+    try {
+      const res = await env.actions.shuffleSlots({ cid, dvId: division.dvId, phase: board.phase, ver: board.phase === 'pre' ? division.preSlotsVer ?? 0 : division.schedVersion ?? 0 });
+      if (res.phase === 'pre') {
+        patchDivision(res.dvId, { preSlots: res.preSlots, preSlotsVer: res.ver });
+      } else {
+        patchDivision(res.dvId, { drawSlots: res.slots, schedVersion: res.ver });
+        const byId = new Map(teamsOf(division.dvId).map((row) => [row.id, row]));
+        const next = new Map<number, EntryDoc>();
+        res.slots.forEach((id, i) => { const row = byId.get(id); if (row) next.set(i + 1, row); });
+        setMatches((rows) => applySlotTeams(rows, division.dvId, next));
+      }
+      setShuffleDv(null);
+      toast.show({ message: ct('slotShuffleDone'), tone: 'success' });
+    } catch (err) {
+      const info = errorOf(err);
+      setShuffleError(info);
+      void refreshSlots(info.reason);
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  }
+
   async function runSwap(input: SwapRequest): Promise<FlexWriteResult> {
     if (lock.current) return { ok: false, clash: null };
     setPosted(false);
@@ -714,6 +853,8 @@ function HostMatchesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
   const showEnd = canEndCompetition(comp) && !hiddenBlock;
   // 順延／對調：末場確認結束 3 天內主辦仍可用，管理員不受限（一致性盤點 #4）。沒有場次不顯示。
   const showFlex = canShowFlexSchedule(comp, isAdmin, now) && matches.length > 0;
+  // 籤位區：與順延／對調同一組前提（已發布、未下架、結束後寬限內）
+  const slotsEditable = canShowFlexSchedule(comp, isAdmin, now);
   // 場次按鈕（確認、登錄比分、改期、取消、重置、棄權）都先過後端 assertNotEnded；結束後照同一條收起（#4）。
   const rowsEditable = hostEditsOpen(comp, isAdmin, now) && !hiddenBlock;
   // 「記分」走 Rules compScorableData（已發布、未下架）；賽事結束後記完也確認不了，一律不給（記分盤點 S1）。
@@ -787,11 +928,18 @@ function HostMatchesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
       {groups.map((group) => (
         <div key={group.divisionId}>
           {group.heading ? <h3 class="cp3-day">{group.heading}</h3> : null}
+          {(() => {
+            const division = divisions.find((row) => row.dvId === group.divisionId);
+            const board = division ? boardOf(division) : null;
+            return division && board ? (
+              <SlotSection ct={ct} board={board} busy={busy} onOpen={(n) => openSlot(division, n)} onShuffle={() => { setShuffleError(null); setShuffleDv(division.dvId); }} />
+            ) : null;
+          })()}
           {group.days.map((day) => (
             <div key={day.key} class="cph-day">
               <h4 class="cp3-day">{day.label}</h4>
               <CpCard>
-                <ul class="cp3-ml">
+                <ul class="cp3-ml cph-ml">
                   {day.matches.map((match) => {
                     const actions = rowsEditable ? hostActions(match.status) : [];
                     const badge = hostBadgeKey(match.status);
@@ -836,20 +984,22 @@ function HostMatchesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
                             </span>
                           ) : null}
                         </div>
-                        <MatchVs
-                          home={{ id: match.home.teamId, name: sideLabel(match.home, ct, true) }}
-                          away={{ id: match.away.teamId, name: sideLabel(match.away, ct, true) }}
-                          crests={crests}
-                          score={(match.status === 'cancelled'
-                            ? match.score.home !== 0 || match.score.away !== 0
-                            : hostShowsScore(match.status)) ? [match.score.home, match.score.away] : null}
-                        />
+                        {/* 站長 12-09 緊湊化：主要動作放在對戰列右側，不另佔一列 */}
+                        <div class="cph-vsr">
+                          <MatchVs
+                            home={{ id: match.home.teamId, name: sideLabel(match.home, ct, true) }}
+                            away={{ id: match.away.teamId, name: sideLabel(match.away, ct, true) }}
+                            crests={crests}
+                            score={(match.status === 'cancelled'
+                              ? match.score.home !== 0 || match.score.away !== 0
+                              : hostShowsScore(match.status)) ? [match.score.home, match.score.away] : null}
+                          />
+                          {primary && !pending ? <div class="cp3-m__act">{primary}</div> : null}
+                        </div>
                         {match.status === 'cancelled' && match.cancelReason ? (
                           <p class="cpm-reason"><b>{ct('reasonPrefix')}</b>　{match.cancelReason}</p>
                         ) : null}
                         {/* cp-host 第 3 批：每場只留一顆依狀態決定的主要動作（確認 → 記分 → 登錄比分），其餘收進右上 ⋮；集合與出現條件不變 */}
-                        {primary ? <div class="cp3-m__act">{primary}</div> : null}
-                        {pending && (rowActions.length > 0 || scoreEntry) ? <p class="cpm-reason cps-note">{ct('reason.TEAMS_PENDING')}</p> : null}
                         {notice('confirm', match.id)}
                       </li>
                     );
@@ -860,6 +1010,42 @@ function HostMatchesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
           ))}
         </div>
       ))}
+      {(() => {
+        const division = slotSheet ? divisions.find((row) => row.dvId === slotSheet.dvId) : undefined;
+        const board = division ? boardOf(division) : null;
+        if (!slotSheet || !division || !board) return null;
+        return (
+          <SlotSheet
+            ct={ct}
+            board={board}
+            n={slotSheet.n}
+            teams={teamsOf(division.dvId)}
+            busy={busy}
+            onPick={(entry) => { void pickSlotTeam(division, board, slotSheet.n, entry); }}
+            onClear={() => { void pickSlotTeam(division, board, slotSheet.n, null); }}
+            onClose={() => setSlotSheet(null)}
+          />
+        );
+      })()}
+      {(() => {
+        const division = shuffleDv ? divisions.find((row) => row.dvId === shuffleDv) : undefined;
+        const board = division ? boardOf(division) : null;
+        if (!division || !board) return null;
+        return (
+          <AckSheet
+            ct={ct}
+            title={ct('slotShuffle')}
+            lines={[ct('slotShuffleAsk', { dv: division.name }), ...(board.phase === 'drawn' ? [ct('slotShuffleAskDrawn')] : [])]}
+            ackLabel={ct('slotShuffleAck')}
+            okText={ct('slotShuffleOk')}
+            danger
+            busy={busy}
+            error={shuffleError}
+            onOk={() => { void runShuffle(division, board); }}
+            onClose={() => { if (!busy) setShuffleDv(null); }}
+          />
+        );
+      })()}
       {/* 顧問 §R2：結束賽事移到場次清單之後，第一屏只留順延／對調；危險色與確認流程不變。 */}
       {showEnd ? (
         <div class="cph-end">

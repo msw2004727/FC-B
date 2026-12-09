@@ -870,7 +870,7 @@ describe('賽程管理按鈕', () => {
     expect(actionNames(rowOf('久終隊'))).not.toContain('記分');
   });
 
-  it('籤位模型 S1：待抽籤場次寫籤位 N、不畫隊徽；改期可用，登錄比分、記分、取消停用並提示', async () => {
+  it('籤位模型 S1：待抽籤場次寫籤位 N、不畫隊徽；改期可用，登錄比分、記分、取消不出現（站長 12-09 緊湊化：不放停用鈕與每列提示）', async () => {
     draw(matchesEnv(hostActor, { uid: 'uid_host', roles: ['host'] }, [
       match({
         id: 'mt_slot',
@@ -885,11 +885,10 @@ describe('賽程管理按鈕', () => {
     expect(item.querySelector('.cp3-crest')).toBeNull();
     // 沒有隊徽時留同寬空位，隊名和上下列對齊（顧問 §3.1129）
     expect([...item.querySelectorAll('.cp3-tn > span[aria-hidden="true"]')].map((node) => (node as HTMLElement).style.width)).toEqual(['24px', '24px']);
-    // 主要鈕（記分）照原本條件停用；⋮ 沒有停用狀態，原本會停用的登錄比分、取消這場在待抽籤時不列入選單，改期照常可用
-    const state = Object.fromEntries(primaryButtons(item).map((node) => [node.textContent, node.disabled]));
-    expect(state).toEqual({ 記分: true });
+    // 站長 12-09 緊湊化：待抽籤不放停用的主要鈕，也不每列重複「抽籤後才能記錄」；⋮ 只剩改期
+    expect(primaryButtons(item)).toEqual([]);
     expect(actionsOf(item).menu).toEqual(['改期']);
-    expect(within(item).getByText('抽籤後才能記錄')).toBeTruthy();
+    expect(within(item).queryByText('抽籤後才能記錄')).toBeNull();
     pressAction('改期', item);
     await waitFor(() => expect([...document.querySelectorAll('.cp3-ctx')].map((node) => node.textContent)).toContain('籤位 3　vs　籤位 5'));
   });

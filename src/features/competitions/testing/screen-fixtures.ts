@@ -100,6 +100,15 @@ export function idleActions(): CpActions {
     }),
     clearSchedule: async () => ({}),
     swapSlots: async (input) => ({ dvId: input.dvId, version: input.version + 1 }),
+    // 隨機抽籤假實作：鎖定前把目前預貼的隊伍往後挪一格（預覽看得出有變）；鎖定後回固定順序
+    shuffleSlots: async (input) => {
+      const cur = preByDv.get(input.dvId) ?? {};
+      const ids = Object.values(cur);
+      const next: Record<string, string> = {};
+      ids.forEach((id, i) => { next[String(i + 2)] = id; });
+      preByDv.set(input.dvId, next);
+      return { dvId: input.dvId, phase: 'pre', preSlots: next, ver: input.ver + 1 };
+    },
     resizeDivision: async (input) => ({ dvId: input.dvId, maxTeams: input.maxTeams, cleared: 0 }),
     rescheduleMatch: async () => ({}),
     shiftMatchDay: async () => ({}),
@@ -579,6 +588,46 @@ function withSecondVenue(env: CpInjectedEnv): CpInjectedEnv {
     bundle: {
       ...bundle,
       competition: { ...bundle.competition, venues: [...bundle.competition.venues, { ...first, name: '第二球場', address: '示範路 2 號' }] },
+    },
+  };
+}
+
+// 賽程管理籤位區（站長 12-09）預覽：成人組 6 籤位、6 隊核准；鎖定前預貼 3 隊，鎖定後已補位且第 1 場已確認。
+const SLOT_TEAMS = ['海風隊', '山貓隊', '銀河隊', '晨光隊', '青鳥隊', '赤焰隊'];
+function slotEntries(): EntryDoc[] {
+  return SLOT_TEAMS.map((name, i) => entry({ id: `en_s${i + 1}`, name, status: 'approved', dvId: 'dv_adult', teamId: `club_s${i + 1}`, rosterCount: 8, rosterConfirmed: true }));
+}
+function slotMatches(drawn: boolean, doneFirst: boolean): MatchDoc[] {
+  const pairs: Array<[number, number]> = [[1, 2], [3, 4], [5, 6], [1, 3], [2, 5], [4, 6]];
+  const side = (n: number) => (drawn ? { teamId: `en_s${n}`, name: SLOT_TEAMS[n - 1] ?? '', slot: n } : { teamId: null, name: '', slot: n });
+  return pairs.map(([h, a], i) => matchDoc({
+    id: `mt_s${i + 1}`,
+    status: doneFirst && i === 0 ? 'confirmed' : 'scheduled',
+    matchNo: i + 1,
+    kickoffAt: taipeiMs(2027, 1, 16, 9 + i, 0),
+    venueName: i % 2 === 0 ? '1號場' : '2號場',
+    score: doneFirst && i === 0 ? { home: 2, away: 1 } : { home: 0, away: 0 },
+    home: side(h),
+    away: side(a),
+    teamIds: drawn ? [`en_s${h}`, `en_s${a}`] : [],
+  }));
+}
+function slotEnv(actions: CpActions, locked: boolean): CpInjectedEnv {
+  const b = manageBundle(HOST_STAFF, locked);
+  const env = hostEnv(slotMatches(locked, locked), actions);
+  return {
+    ...env,
+    now: taipeiMs(2027, 1, 5, 10, 0),
+    bundle: {
+      ...b,
+      competition: { ...b.competition!, firstMatchAt: taipeiMs(2027, 1, 16, 9, 0), lastMatchAt: taipeiMs(2027, 1, 16, 14, 0) },
+      divisions: [{
+        ...adultDivision, maxTeams: 6, approvedCount: 6, entryCount: 6, slotMode: true, scheduledMatches: 6,
+        ...(locked
+          ? { slotDrawn: true, drawSlots: slotEntries().map((row) => row.id), schedVersion: 3 }
+          : { slotDrawn: false, preSlots: { '1': 'en_s1', '3': 'en_s2', '4': 'en_s3' }, preSlotsVer: 2 }),
+      }],
+      entries: slotEntries(),
     },
   };
 }
@@ -1554,6 +1603,10 @@ export function screenEnv(screen: string, actions: CpActions = idleActions()): C
         feeNote: null,
         contactNote: null,
       }, { summary: [], standings: [] });
+    case 'real-host-slots-pre':
+      return slotEnv(actions, false);
+    case 'real-host-slots-drawn':
+      return slotEnv(actions, true);
     case 'real-host-matches':
       return hostEnv(statusMatches(), actions);
     case 'real-host-matches-many':

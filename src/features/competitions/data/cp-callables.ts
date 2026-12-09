@@ -551,6 +551,14 @@ export function cpHostSwapSlots(input: { cid: string; dvId: string; slotA: numbe
   return callAction('cpHost', payload('swapSlots', input));
 }
 
+/** 隨機抽籤（站長 12-09）：鎖定前重排預貼籤位（phase 'pre'、ver＝preSlotsVer），鎖定後重抽 draw（phase 'drawn'（ver＝schedule.version，本組有結果回 RESULTS_EXIST）。 */
+export type CpShuffleSlotsResult =
+  | { dvId: string; phase: 'pre'; preSlots: Record<string, string>; ver: number }
+  | { dvId: string; phase: 'drawn'; slots: string[]; ver: number };
+export function cpHostShuffleSlots(input: { cid: string; dvId: string; phase: 'pre' | 'drawn'; ver: number }): Promise<CpShuffleSlotsResult> {
+  return callAction<CpShuffleSlotsResult>('cpHost', payload('shuffleSlots', input));
+}
+
 /** 籤位模型 S3：改隊數（未鎖定）。這組有賽程時要帶 clearSchedule:true，後端同交易清空。 */
 export function cpHostResizeDivision(input: { cid: string; dvId: string; maxTeams: number; clearSchedule?: boolean }): Promise<{ dvId: string; maxTeams: number; cleared: number }> {
   return callAction('cpHost', payload('resizeDivision', input));
