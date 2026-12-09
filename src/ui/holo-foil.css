@@ -1,5 +1,5 @@
 /* 球員卡閃卡特效（站長 2026-12-09）：在卡片（.holo-host）內容上方疊三層 pointer-events:none 圖層，元件見 HoloFoil.tsx。
- * 目前用在俱樂部成員放大卡與賽事數據區、個人頁球員卡正反面。
+ * 目前用在俱樂部成員放大卡與賽事數據區、個人頁球員卡正反面，以及俱樂部成員名單卡（名單只放靜態光澤、不掛事件）。
  * 宿主要自己有 position 與 isolation: isolate（混色只算到卡片為止）；--holo-k 可調整單張卡的強度。
  * --mx/--my（光源位置，百分比）、--px/--py（-1～1）、--act（0～1，互動中的強度）由 HoloFoil.tsx 寫在 .holo-host 上；
  * 這裡的預設值＝不動時的靜態光澤（光在左上），要跟 HoloFoil.tsx 的 REST_X／REST_Y 一致。
