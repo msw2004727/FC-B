@@ -30,7 +30,10 @@ interface CacheShape {
 }
 
 const KIND: Record<string, SearchKind> = { e: 'event', c: 'competition', k: 'club', v: 'venue' };
-const STATUSES = new Set(['open', 'full', 'soon', 'live', 'ended']);
+// 後端 functions/search-index.js STATUS：upcoming 對到前端 soon，其餘同名。
+const STATUS_MAP: Record<string, NonNullable<SearchDoc['s']>> = {
+  open: 'open', full: 'full', upcoming: 'soon', closed: 'closed', live: 'live', postponed: 'postponed', ended: 'ended', cancelled: 'cancelled',
+};
 
 function str(v: unknown): string {
   return typeof v === 'string' ? v : '';
@@ -50,7 +53,7 @@ export function rowToDoc(row: unknown): SearchDoc | null {
   if (Array.isArray(row[4])) doc.t = row[4].filter((x): x is string => typeof x === 'string' && x.trim() !== '').slice(0, 12);
   const d = str(row[5]);
   if (/^\d{4}-\d{2}-\d{2}$/.test(d)) doc.d = d;
-  if (STATUSES.has(s)) doc.s = s as SearchDoc['s'];
+  if (Object.prototype.hasOwnProperty.call(STATUS_MAP, s)) doc.s = STATUS_MAP[s];
   const sp = str(row[7]);
   if (sp) doc.sp = sp;
   if (typeof row[8] === 'number' && Number.isFinite(row[8]) && row[8] > 0) doc.c = Math.floor(row[8]);
@@ -97,8 +100,18 @@ export function parseRestDoc(json: unknown): RestPart | null {
   if (v !== SEARCH_INDEX_VERSION) return null;
   const parts = Math.max(1, Math.min(MAX_PARTS, Number(f.parts?.integerValue) || 1));
   const data = str(f.data?.stringValue);
-  const synValues = (f.syn as { arrayValue?: { values?: unknown[] } } | undefined)?.arrayValue?.values;
-  const syn = Array.isArray(synValues) ? synValues.map(strArray).filter((g) => g.length > 1) : [];
+  // 後端把 syn 存成 JSON 字串（Firestore 不支援巢狀陣列）。
+  let synRaw: unknown = null;
+  try {
+    synRaw = JSON.parse(str(f.syn?.stringValue) || 'null');
+  } catch {
+    synRaw = null;
+  }
+  const syn = Array.isArray(synRaw)
+    ? synRaw
+        .map((g) => (Array.isArray(g) ? g.filter((w): w is string => typeof w === 'string' && w !== '') : []))
+        .filter((g) => g.length > 1)
+    : [];
   return { v, parts, builtAt: str(f.builtAt?.timestampValue), hot: strArray(f.hot).slice(0, 8), syn, data };
 }
 

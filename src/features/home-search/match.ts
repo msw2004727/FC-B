@@ -14,8 +14,8 @@ export interface SearchDoc {
   t?: string[];
   /** 日期（YYYY-MM-DD；俱樂部、場地沒有） */
   d?: string;
-  /** 狀態：open 報名中／full 已額滿／live 進行中／soon 即將開始／ended 已結束 */
-  s?: 'open' | 'full' | 'live' | 'soon' | 'ended';
+  /** 狀態：open 報名中／full 已額滿／live 進行中／soon 未開放／closed 報名截止／postponed 延期／ended 已結束／cancelled 已取消 */
+  s?: 'open' | 'full' | 'live' | 'soon' | 'closed' | 'postponed' | 'ended' | 'cancelled';
   /** 運動 key（畫圖示用） */
   sp?: string;
   /** 俱樂部人數、場地活動數等附加數字 */
@@ -80,7 +80,12 @@ function expand(q: string, groups: string[][]): string[] {
   return [...out].filter((a) => !a.includes(q));
 }
 
-const STATUS_RANK: Record<string, number> = { live: 0, open: 1, soon: 2, full: 3, ended: 9 };
+const STATUS_RANK: Record<string, number> = { live: 0, open: 1, soon: 2, full: 3, closed: 4, postponed: 6, ended: 9, cancelled: 9 };
+
+/** 已結束與已取消都收在「已結束」區。 */
+export function isDone(doc: SearchDoc): boolean {
+  return doc.s === 'ended' || doc.s === 'cancelled';
+}
 
 export function searchIndex(docs: SearchDoc[], raw: string, synonyms: string[][] = SYNONYMS): SearchHit[] {
   const q = norm(raw);
@@ -115,8 +120,8 @@ export function searchIndex(docs: SearchDoc[], raw: string, synonyms: string[][]
     if (best > 0) hits.push({ doc, score: best, marks, fuzzy });
   }
   return hits.sort((a, b) => {
-    const ea = a.doc.s === 'ended' ? 1 : 0;
-    const eb = b.doc.s === 'ended' ? 1 : 0;
+    const ea = isDone(a.doc) ? 1 : 0;
+    const eb = isDone(b.doc) ? 1 : 0;
     if (ea !== eb) return ea - eb;
     if (b.score !== a.score) return b.score - a.score;
     const ra = STATUS_RANK[a.doc.s ?? ''] ?? 5;

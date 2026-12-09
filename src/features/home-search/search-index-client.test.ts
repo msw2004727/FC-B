@@ -21,7 +21,7 @@ function restDoc(over: Record<string, unknown> = {}): unknown {
       parts: { integerValue: '1' },
       builtAt: { timestampValue: '2026-12-09T04:30:00Z' },
       hot: { arrayValue: { values: [{ stringValue: '足球' }, { stringValue: '西屯' }] } },
-      syn: { arrayValue: { values: [{ arrayValue: { values: [{ stringValue: '比賽' }, { stringValue: '賽事' }] } }] } },
+      syn: { stringValue: JSON.stringify([['比賽', '賽事'], ['只有一個']]) },
       data: { stringValue: JSON.stringify([['e', 'ce_1', '週三夜踢', '西屯足球場', ['足球'], '2026-12-10', 'open', 'football', 0, 'b']]) },
       ...over,
     },
@@ -45,6 +45,15 @@ describe('rowToDoc / parseRows', () => {
       k: 'event', id: 'ce_1', n: '週三夜踢', p: '西屯', t: ['足球'], d: '2026-12-10', s: 'open', sp: 'football', b: true,
     });
   });
+  it('後端狀態碼對到前端：upcoming→soon，不認得的不帶狀態', () => {
+    const s = (code: string) => rowToDoc(['c', 'cp_1', '盃', '', [], '2026-12-20', code, '', 0, ''])?.s;
+    expect(s('upcoming')).toBe('soon');
+    expect(s('closed')).toBe('closed');
+    expect(s('postponed')).toBe('postponed');
+    expect(s('cancelled')).toBe('cancelled');
+    expect(s('soon')).toBeUndefined();
+    expect(s('constructor')).toBeUndefined();
+  });
   it('形狀不對的條目丟掉，不影響其他條目', () => {
     expect(parseRows(JSON.stringify([['x', 'a', 'b'], ['k', '', '名'], 'bad', ['k', 't1', '西屯 FC', '', [], '', '', '', 48, '']]))).toEqual([
       { k: 'club', id: 't1', n: '西屯 FC', t: [], c: 48 },
@@ -54,6 +63,9 @@ describe('rowToDoc / parseRows', () => {
 });
 
 describe('parseRestDoc', () => {
+  it('syn 是壞掉的 JSON 字串時當成沒有', () => {
+    expect(parseRestDoc(restDoc({ syn: { stringValue: '{bad' } }))?.syn).toEqual([]);
+  });
   it('版本不是 1 不用', () => {
     expect(parseRestDoc(restDoc({ v: { integerValue: '2' } }))).toBeNull();
     expect(parseRestDoc({})).toBeNull();

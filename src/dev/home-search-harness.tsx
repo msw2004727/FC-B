@@ -71,8 +71,8 @@ const REST_DOC = {
     parts: { integerValue: '1' },
     builtAt: { timestampValue: '2026-12-09T04:30:00Z' },
     hot: { arrayValue: { values: POPULAR.map((p) => ({ stringValue: p })) } },
-    syn: { arrayValue: { values: [] } },
-    data: { stringValue: JSON.stringify(DOCS.map((d) => [KIND[d.k], d.id, d.n, d.p ?? '', d.t ?? [], d.d ?? '', d.s ?? '', d.sp ?? '', d.c ?? 0, ''])) },
+    syn: { stringValue: '[]' },
+    data: { stringValue: JSON.stringify(DOCS.map((d) => [KIND[d.k], d.id, d.n, d.p ?? '', d.t ?? [], d.d ?? '', d.s === 'soon' ? 'upcoming' : d.s ?? '', d.sp ?? '', d.c ?? 0, ''])) },
   },
 };
 const realFetch = window.fetch.bind(window);

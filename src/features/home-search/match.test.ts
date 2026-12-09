@@ -1,6 +1,6 @@
 // 站內搜尋比對：包含、同義詞、二字詞、容錯一字、已結束排後、建議詞。
 import { describe, expect, it } from 'vitest';
-import { norm, searchIndex, suggest, type SearchDoc } from './match';
+import { isDone, norm, searchIndex, suggest, type SearchDoc } from './match';
 
 const DOCS: SearchDoc[] = [
   { k: 'event', id: 'e1', n: '週三夜踢｜五人制足球', p: '西屯足球場', d: '2026-12-10', s: 'open', t: ['足球'] },
@@ -25,6 +25,15 @@ describe('searchIndex', () => {
     expect(got).toEqual(expect.arrayContaining(['e1', 'e2', 'e4', 'c1', 'k1', 'v1']));
     expect(got[got.length - 1]).toBe('e4');
     expect(got).not.toContain('e3');
+  });
+  it('已取消與已結束一樣排最後、算已結束', () => {
+    const docs: SearchDoc[] = [
+      { k: 'competition', id: 'x1', n: '西屯盃', s: 'cancelled' },
+      { k: 'competition', id: 'x2', n: '西屯盃二', s: 'postponed' },
+    ];
+    expect(searchIndex(docs, '西屯盃').map((h) => h.doc.id)).toEqual(['x2', 'x1']);
+    expect(isDone(docs[0]!)).toBe(true);
+    expect(isDone(docs[1]!)).toBe(false);
   });
   it('同義詞：比賽找到聯賽；新手團找到「新手」但不產生「新手團團」', () => {
     const hits = searchIndex(DOCS, '比賽');

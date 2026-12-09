@@ -11,7 +11,7 @@ import { getVisibleEvents } from '@/features/events/data/visibility';
 import { useViewer, type ViewerView } from '@/features/profile/data/viewer';
 import { formatDate, useLegacyT } from '@/i18n/i18n';
 import { SportIcon } from '@/ui/SportIcon';
-import { norm, searchIndex, suggest, SYNONYMS, type SearchDoc, type SearchHit, type SearchKind } from './match';
+import { isDone, norm, searchIndex, suggest, SYNONYMS, type SearchDoc, type SearchHit, type SearchKind } from './match';
 import {
   clearRecent,
   fetchSearchIndex,
@@ -35,12 +35,17 @@ function kindLabel(lt: Lt, k: SearchKind): string {
   return lt('場地', '場地');
 }
 
-const TONE: Record<string, string> = { open: 'ok', full: 'warn', soon: 'info', live: 'brand', ended: 'muted' };
+const TONE: Record<string, string> = {
+  open: 'ok', full: 'warn', soon: 'info', live: 'brand', closed: 'muted', postponed: 'warn', ended: 'muted', cancelled: 'muted',
+};
 function statusLabel(lt: Lt, s: string): string {
   if (s === 'open') return lt('報名中', '報名中');
   if (s === 'full') return lt('已額滿', '已額滿');
   if (s === 'soon') return lt('未開放', '未開放');
   if (s === 'live') return lt('進行中', '進行中');
+  if (s === 'closed') return lt('報名截止', '報名截止');
+  if (s === 'postponed') return lt('延期', '延期');
+  if (s === 'cancelled') return lt('已取消', '已取消');
   return lt('已結束', '已結束');
 }
 
@@ -143,7 +148,7 @@ function Chevron(): JSX.Element {
 function Row({ hit, lt, onPick }: { hit: SearchHit; lt: Lt; onPick: (doc: SearchDoc) => void }): JSX.Element {
   const { doc } = hit;
   return (
-    <button class={`hs-row${doc.s === 'ended' ? ' is-ended' : ''}`} type="button" onClick={() => onPick(doc)}>
+    <button class={`hs-row${isDone(doc) ? ' is-ended' : ''}`} type="button" onClick={() => onPick(doc)}>
       <KindIcon doc={doc} />
       <span class="hs-row-main">
         <span class="hs-row-title">
@@ -283,8 +288,8 @@ export function HomeSearchPage({ onClose, onOpenFilter }: HomeSearchPageProps): 
     for (const k of ['event', 'competition'] as const) {
       const list = m.get(k);
       if (!list) continue;
-      const live = list.filter((h) => h.doc.s !== 'ended').sort((a, b) => tier(a) - tier(b) || (a.doc.d ?? '').localeCompare(b.doc.d ?? ''));
-      const done = list.filter((h) => h.doc.s === 'ended').sort((a, b) => (b.doc.d ?? '').localeCompare(a.doc.d ?? ''));
+      const live = list.filter((h) => !isDone(h.doc)).sort((a, b) => tier(a) - tier(b) || (a.doc.d ?? '').localeCompare(b.doc.d ?? ''));
+      const done = list.filter((h) => isDone(h.doc)).sort((a, b) => (b.doc.d ?? '').localeCompare(a.doc.d ?? ''));
       m.set(k, [...live, ...done]);
     }
     return m;
@@ -415,7 +420,7 @@ export function HomeSearchPage({ onClose, onOpenFilter }: HomeSearchPageProps): 
       </div>
     );
   } else if (scope === 'all') {
-    const ended = hits.filter((h) => h.doc.s === 'ended');
+    const ended = hits.filter((h) => isDone(h.doc));
     body = (
       <div class="hs-results">
         {also.length > 0 ? (
@@ -427,7 +432,7 @@ export function HomeSearchPage({ onClose, onOpenFilter }: HomeSearchPageProps): 
         ) : null}
         {KINDS.map((k) => {
           // 每區先列 3 筆未結束的；數字只算未結束的，已結束的一律收在最下面。
-          const list = (byKind.get(k) ?? []).filter((h) => h.doc.s !== 'ended');
+          const list = (byKind.get(k) ?? []).filter((h) => !isDone(h.doc));
           if (list.length === 0) return null;
           return (
             <section key={k} class="hs-section">
@@ -463,16 +468,16 @@ export function HomeSearchPage({ onClose, onOpenFilter }: HomeSearchPageProps): 
     const all = byKind.get(scope) ?? [];
     body = (
       <div class="hs-results">
-        {all.some((h) => h.doc.s !== 'ended') ? (
+        {all.some((h) => !isDone(h.doc)) ? (
           <div class="hs-list hs-list--full">
             {all
-              .filter((h) => h.doc.s !== 'ended')
+              .filter((h) => !isDone(h.doc))
               .map((h) => (
                 <Row key={`${scope}:${h.doc.id}`} hit={h} lt={lt} onPick={pick} />
               ))}
           </div>
         ) : null}
-        <EndedFold hits={all.filter((h) => h.doc.s === 'ended')} open={endedOpen} onToggle={() => setEndedOpen(!endedOpen)} lt={lt} onPick={pick} />
+        <EndedFold hits={all.filter((h) => isDone(h.doc))} open={endedOpen} onToggle={() => setEndedOpen(!endedOpen)} lt={lt} onPick={pick} />
       </div>
     );
   }
@@ -551,7 +556,7 @@ export function HomeSearchPage({ onClose, onOpenFilter }: HomeSearchPageProps): 
             {KINDS.map((k) => {
               const all = byKind.get(k) ?? [];
               if (all.length === 0) return null;
-              const n = all.filter((h) => h.doc.s !== 'ended').length;
+              const n = all.filter((h) => !isDone(h.doc)).length;
               return (
                 <button
                   key={k}
