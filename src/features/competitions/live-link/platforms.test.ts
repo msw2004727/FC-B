@@ -1,0 +1,115 @@
+// 場次直播連結登記表（站長 12-09）。網址向量與後端 functions-cp/test/cp-live-link.test.ts 同一組，兩邊結果必須一致。
+import { describe, expect, it } from 'vitest';
+import { PLATFORMS, liveLinkUrl, liveLinksOf, parseLiveUrl, platformOf } from './platforms';
+
+const ACCEPT: Array<[string, { p: string; id: string }]> = [
+  ['https://www.youtube.com/watch?v=4t4AQ15yj1M', { p: 'youtube', id: '4t4AQ15yj1M' }],
+  ['https://youtube.com/watch?v=4t4AQ15yj1M&t=30s', { p: 'youtube', id: '4t4AQ15yj1M' }],
+  ['https://m.youtube.com/watch?v=aqz-KE-bpKQ', { p: 'youtube', id: 'aqz-KE-bpKQ' }],
+  ['https://youtu.be/aqz-KE-bpKQ?si=abc', { p: 'youtube', id: 'aqz-KE-bpKQ' }],
+  ['https://www.youtube.com/live/4t4AQ15yj1M?feature=share', { p: 'youtube', id: '4t4AQ15yj1M' }],
+  ['https://youtube.com/shorts/aqz-KE-bpKQ', { p: 'youtube', id: 'aqz-KE-bpKQ' }],
+  ['https://www.youtube.com/embed/aqz-KE-bpKQ', { p: 'youtube', id: 'aqz-KE-bpKQ' }],
+  ['  HTTPS://WWW.YOUTUBE.COM/watch?v=4t4AQ15yj1M  ', { p: 'youtube', id: '4t4AQ15yj1M' }],
+  ['https://discord.gg/demo-cup', { p: 'discord', id: 'demo-cup' }],
+  ['https://discord.com/invite/AbC123', { p: 'discord', id: 'AbC123' }],
+  ['https://www.discord.com/invite/AbC123', { p: 'discord', id: 'AbC123' }],
+];
+
+const REJECT: string[] = [
+  'https://www.youtube.com@evil.com/watch?v=4t4AQ15yj1M', // @ 混淆
+  'https://evil.com\\@www.youtube.com/watch?v=4t4AQ15yj1M', // 反斜線混淆
+  'https://youtube.com./watch?v=4t4AQ15yj1M', // 尾點
+  'https://www.youtube.com:0/watch?v=4t4AQ15yj1M', // 埠號 0
+  'https://xn--yutube-wqf.com/watch?v=4t4AQ15yj1M', // punycode 仿冒
+  'https://www.youtube.com/watch?v=4t4AQ15yj1M%2F', // ID 夾 %2F
+  '//www.youtube.com/watch?v=4t4AQ15yj1M', // 無協定
+  'https://discord.gg/abc%2F..%2Fx', // 邀請碼夾 %2F
+  'http://www.youtube.com/watch?v=4t4AQ15yj1M',
+  'javascript:alert(1)',
+  'data:text/html,<script>alert(1)</script>',
+  'https://evil.youtube.com/watch?v=4t4AQ15yj1M',
+  'https://youtube.com.evil.com/watch?v=4t4AQ15yj1M',
+  'https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ',
+  'https://user:pw@www.youtube.com/watch?v=4t4AQ15yj1M',
+  'https://www.youtube.com:8443/watch?v=4t4AQ15yj1M',
+  'https://www.youtube.com/watch?v=short',
+  'https://www.youtube.com/watch?v=4t4AQ15yj1M"onload=x',
+  'https://www.youtube.com/@LofiGirl/live',
+  'https://www.youtube.com/channel/UCSJ4gkVC6NrvII8umztf0Ow/live',
+  'https://youtu.be/aqz-KE-bpKQ/extra',
+  'https://discord.com/channels/1/2',
+  'https://discord.gg/a',
+  'https://discord.gg/abc/def',
+  'https://discord.gg/abc%20def',
+  'https://example.com/live/abc',
+  'https://www.twitch.tv/somechannel',
+  'not a url',
+  `https://www.youtube.com/watch?v=4t4AQ15yj1M&x=${'a'.repeat(300)}`,
+];
+
+describe('直播網址白名單（與後端同一組向量）', () => {
+  it.each(ACCEPT)('收：%s', (url, want) => {
+    expect(parseLiveUrl(url)).toEqual(want);
+  });
+  it.each(REJECT)('不收：%s', (url) => {
+    expect(parseLiveUrl(url)).toBeNull();
+  });
+});
+
+describe('樣板組網址', () => {
+  it('YouTube 嵌入用隱私加強網域、靜音自動播放；開啟網址可再解析回同一筆', () => {
+    const yt = platformOf('youtube')!;
+    expect(yt.embedUrl!('aqz-KE-bpKQ')).toBe('https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ?autoplay=1&mute=1&playsinline=1&rel=0');
+    for (const link of [{ p: 'youtube', id: 'aqz-KE-bpKQ' }, { p: 'discord', id: 'demo-cup' }] as const) {
+      expect(parseLiveUrl(liveLinkUrl(link))).toEqual(link);
+    }
+  });
+  it('Discord 不嵌入（邀請頁 X-Frame-Options: DENY）', () => {
+    expect(platformOf('discord')!.mode).toBe('external');
+    expect(platformOf('discord')!.embedUrl).toBeUndefined();
+  });
+  it('每個平台都有樣板；嵌入網址只用 https 固定網域', () => {
+    for (const p of PLATFORMS) {
+      expect(new URL(p.openUrl('abc-1234567')).protocol).toBe('https:');
+      if (p.embedUrl) expect(new URL(p.embedUrl('aqz-KE-bpKQ')).hostname).toBe('www.youtube-nocookie.com');
+    }
+  });
+});
+
+describe('讀取端 liveLinksOf', () => {
+  it('丟掉壞資料、未知平台、重複平台、可疑 ID', () => {
+    expect(liveLinksOf(undefined)).toEqual([]);
+    expect(liveLinksOf('https://youtu.be/aqz-KE-bpKQ')).toEqual([]);
+    expect(liveLinksOf([
+      { p: 'youtube', id: 'aqz-KE-bpKQ' },
+      { p: 'youtube', id: '4t4AQ15yj1M' },
+      { p: 'twitch', id: 'x' },
+      { p: 'discord', id: 'javascript:alert(1)' },
+      { p: 'discord', id: 'demo-cup' },
+    ])).toEqual([{ p: 'youtube', id: 'aqz-KE-bpKQ' }]);
+  });
+});
+
+describe('資料解析帶直播連結', async () => {
+  const { matchFromDoc, summaryEntriesFromDoc } = await import('../data/cp-repo');
+  const { audienceMatchFromDoc } = await import('../data/audience');
+  const raw = {
+    divisionId: 'dv_a', status: 'live', round: 1, matchNo: 1,
+    home: { teamId: 'a', name: '甲' }, away: { teamId: 'b', name: '乙' },
+    live: [{ p: 'youtube', id: 'aqz-KE-bpKQ' }, { p: 'discord', id: 'javascript:x' }],
+  };
+  it('場次文件：live 再驗一次；沒有就沒有鍵', () => {
+    expect(matchFromDoc('mt_1', raw)?.live).toEqual([{ p: 'youtube', id: 'aqz-KE-bpKQ' }]);
+    expect(matchFromDoc('mt_1', { ...raw, live: undefined }) ?? {}).not.toHaveProperty('live');
+    expect(audienceMatchFromDoc('mt_1', raw)?.live).toEqual([{ p: 'youtube', id: 'aqz-KE-bpKQ' }]);
+    expect(audienceMatchFromDoc('mt_1', { ...raw, live: [] }) ?? {}).not.toHaveProperty('live');
+  });
+  it('摘要片：lv 再驗一次；沒有就沒有鍵', () => {
+    const entry = { dv: 'dv_a', r: 1, h: { id: 'a', n: '甲' }, a: { id: 'b', n: '乙' }, s: [0, 0], st: 'live' };
+    const [withLv] = summaryEntriesFromDoc({ m: { mt_1: { ...entry, lv: [{ p: 'discord', id: 'demo-cup' }, { p: 'x', id: 'y' }] } } });
+    expect(withLv?.lv).toEqual([{ p: 'discord', id: 'demo-cup' }]);
+    const [without] = summaryEntriesFromDoc({ m: { mt_1: entry } });
+    expect(without).not.toHaveProperty('lv');
+  });
+});

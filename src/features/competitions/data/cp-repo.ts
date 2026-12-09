@@ -14,6 +14,7 @@ import { clipCodePoints } from '../format';
 import { getCpFirebase } from './cp-firebase';
 import { categoryOf } from './present';
 import { coverOf } from './cover';
+import { liveLinksOf, type LiveLink } from '../live-link/platforms';
 import { rosterNumberOf } from './jersey';
 import {
   CP_READ_LIMIT,
@@ -738,7 +739,14 @@ export function matchFromDoc(id: string, raw: Record<string, unknown>): MatchDoc
     updatedAt: optNum(raw.updatedAt),
     cancelReason: str(raw.cancelReason),
     cancelledAt: optNum(raw.cancelledAt),
+    ...liveOf(raw.live),
   };
+}
+
+/** 直播連結（站長 12-09）：再驗一次 { p, id }，沒有就不掛鍵（既有斷言不變）。 */
+function liveOf(raw: unknown): { live?: LiveLink[] } {
+  const live = liveLinksOf(raw);
+  return live.length ? { live } : {};
 }
 
 function summaryLogo(value: unknown): string | undefined {
@@ -788,6 +796,7 @@ function summaryEntryOf(id: string, raw: unknown): SummaryEntry | null {
   const vi = optNum(raw.vi);
   const cx = optNum(raw.cx);
   const pk = summaryPk(raw.p);
+  const lv = liveLinksOf(raw.lv);
   return {
     id,
     dv,
@@ -805,6 +814,7 @@ function summaryEntryOf(id: string, raw: unknown): SummaryEntry | null {
     ...(vi != null && Number.isInteger(vi) && vi >= 0 ? { vi } : {}),
     ...(cx != null ? { cx } : {}),
     ...(pk ? { p: pk } : {}),
+    ...(lv.length ? { lv } : {}),
   };
 }
 

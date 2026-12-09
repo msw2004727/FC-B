@@ -69,6 +69,8 @@ import { HostFlexCards, type FlexWriteResult, type ShiftRequest, type SwapReques
 import { HostVs, SlotSection, SlotSheet } from './host-slots';
 import { applySlotTeams, slotBoardOf, slotOfEntry, type SlotBoard } from '../data/slot-board';
 import { AckSheet } from '../ui/ack-sheet';
+import { LiveLinkSheet } from '../live-link/LiveLinkSheet';
+import { parseLiveUrl, type LiveLink } from '../live-link/platforms';
 import { dangerConfirm } from '../ui/danger-confirm';
 
 type Panel =
@@ -171,6 +173,9 @@ function HostMatchesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
   const viaRetry = useRef(false);
   const [posted, setPosted] = useState(false);
   const [reschedClash, setReschedClash] = useState<ScheduleClash | null>(null);
+  // 直播連結（站長 12-09）：不走 rev／hold 流程（後端不核 rev），只記開著哪一場與送出錯誤
+  const [liveFor, setLiveFor] = useState<MatchDoc | null>(null);
+  const [liveErr, setLiveErr] = useState<string | null>(null);
   const [endOpen, setEndOpen] = useState(false);
   const [endReason, setEndReason] = useState('');
   const [endMessage, setEndMessage] = useState<string | null>(null);
@@ -278,6 +283,33 @@ function HostMatchesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
 
   function replaceMatch(next: MatchDoc): void {
     setMatches((rows) => rows.map((row) => (row.id === next.id ? next : row)));
+  }
+
+  async function submitLive(urls: string[]): Promise<void> {
+    if (!liveFor || busy) return;
+    const mtId = liveFor.id;
+    setBusy(true);
+    setActing(`live:${mtId}`);
+    setLiveErr(null);
+    try {
+      await env.actions.setMatchLive({ cid, mtId, links: urls });
+      const live = urls.map(parseLiveUrl).filter((link): link is LiveLink => link != null);
+      setMatches((rows) => rows.map((row) => {
+        if (row.id !== mtId) return row;
+        const next: MatchDoc = { ...row };
+        if (live.length) next.live = live;
+        else delete next.live;
+        return next;
+      }));
+      toast.show({ message: ct('liveSaved'), tone: 'success' });
+      setLiveFor(null);
+    } catch (err) {
+      const info = errorOf(err);
+      setLiveErr(reasonText(ct, info.reason, info.params));
+    } finally {
+      setBusy(false);
+      setActing(null);
+    }
   }
 
   function withVenue(next: MatchDoc, venueIdx: number | null): MatchDoc {
@@ -973,6 +1005,10 @@ function HostMatchesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
                     if (scoreOpen && primaryKind !== 'score' && !pending) menuItems.push({ key: 'score', label: ct('enterScore'), onSelect: guard(() => openScore(match)) });
                     if (forfeitOnly && !pending) menuItems.push({ key: 'forfeit', label: ct('forfeitTitle'), onSelect: guard(() => openForfeit(match)) });
                     if (rowActions.includes('reschedule')) menuItems.push({ key: 'reschedule', label: ct('reschedTitle'), onSelect: guard(() => openReschedule(match)) });
+                    // 直播連結：已發布、可編輯、未取消就給（比賽中途也能補）
+                    if (rowsEditable && comp.status === 'published' && match.status !== 'cancelled') {
+                      menuItems.push({ key: 'live', label: ct('liveTitle'), onSelect: guard(() => { setLiveErr(null); setLiveFor(match); }) });
+                    }
                     if (rowActions.includes('cancel') && !pending) menuItems.push({ key: 'cancel', label: ct('cancelMatch'), danger: true, onSelect: guard(() => openCancel(match)) });
                     if (reset) menuItems.push({ key: 'reset', label: ct('resetMatch'), danger: true, onSelect: guard(() => openReset(match)) });
                     return (
@@ -1312,6 +1348,18 @@ function HostMatchesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
             {notice('reschedule', panel.mtId)}
           </div>
         </BottomSheet>
+      ) : null}
+      {liveFor ? (
+        <LiveLinkSheet
+          key={liveFor.id}
+          ct={ct}
+          vsText={`${sideLabel(liveFor.home, ct, true)}　vs　${sideLabel(liveFor.away, ct, true)}`}
+          initial={liveFor.live ?? []}
+          busy={busy}
+          error={liveErr}
+          onClose={() => { if (!busy) setLiveFor(null); }}
+          onSave={(urls) => { void submitLive(urls); }}
+        />
       ) : null}
     </CpFrame>
   );

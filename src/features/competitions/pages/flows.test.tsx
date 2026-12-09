@@ -113,6 +113,7 @@ function spyActions() {
     shuffleSlots: vi.fn(actions.shuffleSlots),
     resizeDivision: vi.fn(actions.resizeDivision),
     rescheduleMatch: vi.fn(actions.rescheduleMatch),
+    setMatchLive: vi.fn(actions.setMatchLive),
     shiftMatchDay: vi.fn(actions.shiftMatchDay),
     swapMatches: vi.fn(actions.swapMatches),
     postNotice: vi.fn(actions.postNotice),

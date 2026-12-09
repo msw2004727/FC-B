@@ -1,3 +1,4 @@
+import type { LiveLink } from '../live-link/platforms';
 // 賽程、積分榜、預熱倒數、進行中條的純函式。不讀時鐘、不讀網路。
 // 分組用台北日曆（format.taipeiParts）。文案裡的「今天」「時間待定」由呼叫端傳入。
 
@@ -32,6 +33,8 @@ export interface ScheduleMatch {
   /** 摘要 h.l。沒有是 null，畫面改用報名隊徽或字首。 */
   homeLogo: string | null;
   awayLogo: string | null;
+  /** 直播連結（原型）。沒有是空陣列或缺。 */
+  liveLinks?: LiveLink[];
 }
 
 export interface ScheduleDay {
@@ -306,6 +309,7 @@ function matchOf(
     pk: pkPair(entry.p),
     homeLogo: entry.h.l ?? null,
     awayLogo: entry.a.l ?? null,
+    ...(entry.lv ? { liveLinks: entry.lv } : {}),
   };
 }
 

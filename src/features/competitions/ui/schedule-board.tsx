@@ -30,6 +30,8 @@ import { MatchVs, MatchWhen } from './match-row';
 import { CpCard, NextIcon } from './shell';
 import { CalendarIcon } from './host-icons';
 import { StatusTag, type StatusKind } from './status-tag';
+import { LiveLinkChips, LiveLinkDialog } from '../live-link/LiveLinks';
+import type { LiveLink } from '../live-link/platforms';
 
 export function ChevronIcon(): JSX.Element {
   return (
@@ -117,8 +119,10 @@ export function MatchSchedule({
   onOpenMatch?: (mtId: string) => void;
 }): JSX.Element {
   const multiple = groups.length > 1;
+  const [liveOpen, setLiveOpen] = useState<{ link: LiveLink; title: string } | null>(null);
   return (
     <div>
+      <LiveLinkDialog ct={ct} link={liveOpen?.link ?? null} title={liveOpen?.title ?? ''} onClose={() => setLiveOpen(null)} />
       {groups.map((group, index) => {
         const heading = headingText(ct, scheduleHeading(group.divisionId, index, multiple, standings));
         return (
@@ -162,10 +166,13 @@ export function MatchSchedule({
                             ) : (
                               <MatchWhen time={match.time} venue={match.venue} />
                             )}
+                            <span class="lvl-end">
                             {badge ? <StatusTag kind={badge.kind} label={badge.label} /> : null}
                             {next ? <StatusTag kind="next" label={ct('boardNext')} /> : null}
                             {live ? <LiveScoreBadge kind="live" /> : null}
                             {clock === 'keep' && match.corrected ? <LiveScoreBadge kind="corrected" /> : null}
+                            {clock === 'keep' && match.mark !== 'cancelled' ? <LiveLinkChips ct={ct} links={match.liveLinks ?? []} onPick={(l) => setLiveOpen({ link: l, title: `${sideLabel({ id: match.homeId, n: match.homeName }, ct)} vs ${sideLabel({ id: match.awayId, n: match.awayName }, ct)}` })} /> : null}
+                            </span>
                           </div>
                           <MatchVs
                             home={{ id: match.homeId, name: sideLabel({ id: match.homeId, n: match.homeName }, ct), logo: match.homeLogo }}

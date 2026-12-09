@@ -587,6 +587,11 @@ export function cpHostRescheduleMatch(input: {
   }));
 }
 
+/** 場次直播連結（站長 12-09）：links 是主辦貼的網址，空陣列＝清除。後端只存 { p, id }，不動 rev。 */
+export function cpHostSetMatchLive(input: { cid: string; mtId: string; links: string[] }): Promise<unknown> {
+  return callAction('cpHost', payload('setMatchLive', { cid: input.cid, mtId: input.mtId, links: input.links }));
+}
+
 /** 整天順延。fromDate／toDate 是台北 YYYY-MM-DD。原因只進稽核。 */
 export function cpHostShiftMatchDay(input: {
   cid: string;

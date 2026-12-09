@@ -32,6 +32,7 @@ import {
   cpHostPublish,
   cpHostRecordResult,
   cpHostRescheduleMatch,
+  cpHostSetMatchLive,
   cpHostShiftMatchDay,
   cpHostSwapMatches,
   cpHostCancelMatch,
@@ -152,6 +153,7 @@ export interface CpActions {
     venueIdx: number | null;
     force?: boolean;
   }): Promise<unknown>;
+  setMatchLive(input: { cid: string; mtId: string; links: string[] }): Promise<unknown>;
   shiftMatchDay(input: {
     cid: string;
     fromDate: string;
@@ -271,6 +273,7 @@ export const liveCpActions: CpActions = {
   shuffleSlots: cpHostShuffleSlots,
   resizeDivision: cpHostResizeDivision,
   rescheduleMatch: cpHostRescheduleMatch,
+  setMatchLive: cpHostSetMatchLive,
   shiftMatchDay: cpHostShiftMatchDay,
   swapMatches: cpHostSwapMatches,
   postNotice: cpHostPostNotice,

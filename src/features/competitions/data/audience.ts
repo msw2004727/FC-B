@@ -6,6 +6,7 @@ import type { ServerEvent } from '../live/data/types';
 import type { VoidMark } from '../live/types';
 import type { EntryDoc, MatchClock, MatchStatus, SummaryEntry } from './types';
 import { matchDayOf } from './match-day';
+import { liveLinksOf, type LiveLink } from '../live-link/platforms';
 
 export const LOG_PAGE = 100;
 export const LOG_MAX = 200;
@@ -43,6 +44,8 @@ export interface AudienceMatch {
   scoreCorrectedAt: number | null;
   /** 已取消的原因（主辦填的；同一份場次文件，不另讀）。公開賽程列本來就顯示。 */
   cancelReason: string | null;
+  /** 直播連結（站長 12-09）。沒有就沒有這個鍵。 */
+  live?: LiveLink[];
 }
 
 export type AudienceMatchResult =
@@ -403,7 +406,13 @@ export function audienceMatchFromDoc(id: string, raw: unknown): AudienceMatch | 
     penaltyScore: penaltyOf(raw.penaltyScore),
     scoreCorrectedAt: timeMillis(raw.scoreCorrectedAt),
     cancelReason: text(raw.cancelReason),
+    ...liveOf(raw.live),
   };
+}
+
+function liveOf(raw: unknown): { live?: LiveLink[] } {
+  const live = liveLinksOf(raw);
+  return live.length ? { live } : {};
 }
 
 function eventSide(value: unknown): 'home' | 'away' | null {
