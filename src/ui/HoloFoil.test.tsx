@@ -105,4 +105,42 @@ describe('閃卡特效圖層', () => {
     expect(rafQueue).toHaveLength(0);
     flip.remove();
   });
+
+  it('followPointer:false（個人頁球員卡）：滑鼠與手指都不動光，只有轉動會帶光、停下回到靜態光澤', async () => {
+    const flip = document.createElement('div');
+    document.body.appendChild(flip);
+    let tilt = 0;
+    const { getByTestId, container } = render(<Card options={{ followPointer: false, observe: () => flip, tiltX: () => tilt }} />);
+    const host = getByTestId('host');
+    hostRect(host);
+    const zone = container.querySelector('.zone') as HTMLElement;
+    fireEvent.pointerMove(zone, { clientX: 180, clientY: 90, pointerType: 'mouse' });
+    fireEvent.touchMove(zone, { touches: [{ clientX: 20, clientY: 50 }] });
+    flushFrames();
+    expect(rafQueue).toHaveLength(0);
+    expect(host.style.getPropertyValue('--mx')).toBe('');
+    tilt = -40;
+    flip.style.transform = 'rotateY(47deg)';
+    await Promise.resolve();
+    expect(host.style.getPropertyValue('--mx')).toBe('-12.00%');
+    tilt = 0;
+    flip.style.transform = 'rotateY(180deg)';
+    await Promise.resolve();
+    expect(host.style.getPropertyValue('--mx')).toBe('28.00%');
+    expect(host.style.getPropertyValue('--act')).toBe('0.000');
+    flip.remove();
+  });
+
+  it('sweep：由卡片直接給光源位置與強度（個人頁球員卡沿對角線掃）', async () => {
+    const flip = document.createElement('div');
+    document.body.appendChild(flip);
+    const { getByTestId } = render(<Card options={{ followPointer: false, observe: () => flip, sweep: () => ({ x: 80, y: 75, a: 0.6 }) }} />);
+    const host = getByTestId('host');
+    flip.style.transform = 'rotateY(20deg)';
+    await Promise.resolve();
+    expect(host.style.getPropertyValue('--mx')).toBe('80.00%');
+    expect(host.style.getPropertyValue('--my')).toBe('75.00%');
+    expect(host.style.getPropertyValue('--act')).toBe('0.600');
+    flip.remove();
+  });
 });

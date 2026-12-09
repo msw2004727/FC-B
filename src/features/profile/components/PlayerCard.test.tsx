@@ -54,10 +54,9 @@ import type { UserProfile } from '../data/profile-model';
 import type { ViewerView } from '../data/viewer';
 import type { UserAttendanceSummary } from '../data/attendance-summary';
 import { LegacyProfileTopSection } from './legacy/LegacyProfileHeader';
-import { playerCardShineCssGradient, playerCardShineLayers } from '../data/player-card-model';
 import { popularityStars } from '../data/popularity-tiers';
 import { options } from 'preact';
-import { PLAYER_CARD_SAFE_MAX_RPM, classifyPlayerCardGesture, playerCardShineOffsetPct, rpmToNeedleDeg } from './player-card-spin';
+import { PLAYER_CARD_SAFE_MAX_RPM, classifyPlayerCardGesture, rpmToNeedleDeg } from './player-card-spin';
 import { _resetPlayerCardPreloadForTest } from './PlayerCardShareButton';
 import { _resetOverlayBackForTest } from '@/core/overlay-back';
 
@@ -232,7 +231,7 @@ describe('T-092 球員卡（DOM）', () => {
     expect(container.querySelector('.player-card-att-num')?.textContent).toBe('--');
   });
 
-  it('固定斜光：網頁卡面無動畫、無計時器，淺深兩版都有斜光且與 PNG 同一組常數；減少動態時照常顯示同一道光', () => {
+  it('卡面無斜光、只有閃卡三層（站長 12-09）；靜止時無動畫、無計時器、不排影格', () => {
     const setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout');
     const setIntervalSpy = vi.spyOn(globalThis, 'setInterval');
     const rafSpy = vi.fn();
@@ -240,60 +239,21 @@ describe('T-092 球員卡（DOM）', () => {
     const animate = vi.fn();
     (HTMLElement.prototype as unknown as { animate: unknown }).animate = animate;
     try {
-      document.documentElement.setAttribute('data-theme', 'light');
-      const lightView = renderTop(viewer());
-      const card = lightView.container.querySelector('.player-card')!;
-      expect([...card.classList].some((c) => c.startsWith('is-shine'))).toBe(false);
-      const shines = [...card.querySelectorAll(':scope > .player-card-shine')] as HTMLElement[];
-      const lightLayers = playerCardShineLayers('light', 'front');
-      expect(shines).toHaveLength(2);
-      shines.forEach((shine, i) => {
-        expect(shine.getAttribute('aria-hidden')).toBe('true');
-        expect(shine.style.cssText).toBe(cssTextOf(`background:${playerCardShineCssGradient(lightLayers[i]!)}`));
-        expect(shine.style.background).toContain('115deg');
-        expect(shine.style.width).toBe('');
-        expect(shine.style.transform).toBe('');
-        expect(shine.style.animation).toBe('');
-      });
-      // 第①層 soft-light（CSS class 設 mix-blend-mode），第②層一般疊加；淺色 alpha 為預覽減半
-      expect(shines[0]!.classList.contains('is-soft-light')).toBe(true);
-      expect(shines[1]!.classList.contains('is-soft-light')).toBe(false);
-      expect(shines[0]!.style.background).toContain('rgba(255, 255, 240, 0.425) 50%');
-      expect(shines[1]!.style.background).toContain('rgba(255, 250, 232, 0.225) 50%');
-      // 斜光是最後兩層（與 PNG 一樣疊在內容上）
-      expect(card.lastElementChild).toBe(shines[1]);
-      expect(shines[1]!.previousElementSibling).toBe(shines[0]);
-      // 淺色背面只有第②層
-      const back = lightView.container.querySelector('.player-card-back')!;
-      const backShines = [...back.querySelectorAll('.player-card-shine')] as HTMLElement[];
-      expect(backShines).toHaveLength(1);
-      expect(backShines[0]!.classList.contains('is-soft-light')).toBe(false);
-      expect(backShines[0]!.style.cssText).toBe(shines[1]!.style.cssText);
-      const lightStyle = shines[1]!.style.cssText;
-      cleanup();
-
-      stubMatchMedia(true);
-      document.documentElement.setAttribute('data-theme', 'light');
-      const reduced = renderTop(viewer());
-      expect((reduced.container.querySelector('.player-card .player-card-shine:last-child') as HTMLElement).style.cssText)
-        .toBe(lightStyle);
-      cleanup();
-
-      document.documentElement.setAttribute('data-theme', 'dark');
-      const darkView = renderTop(viewer());
-      const darkShines = [...darkView.container.querySelectorAll('.player-card > .player-card-shine')] as HTMLElement[];
-      expect(darkShines).toHaveLength(1);
-      const darkShine = darkShines[0]!;
-      expect(darkShine.style.cssText).toBe(
-        cssTextOf(`background:${playerCardShineCssGradient(playerCardShineLayers('dark', 'front')[0]!)}`),
-      );
-      expect(darkShine.classList.contains('is-soft-light')).toBe(false);
-      expect(darkShine.style.cssText).not.toBe(lightStyle);
-      expect(darkShine.style.background).toContain('rgba(255, 255, 255, 0.2) 50%');
-      const darkBack = [...darkView.container.querySelectorAll('.player-card-back .player-card-shine')] as HTMLElement[];
-      expect(darkBack).toHaveLength(1);
-      expect(darkBack[0]!.style.cssText).toBe(darkShine.style.cssText);
-
+      for (const theme of ['light', 'dark'] as const) {
+        document.documentElement.setAttribute('data-theme', theme);
+        const view = renderTop(viewer());
+        // 站長 12-09：網頁卡面不再畫斜光，正背兩面最後都是閃卡三層（彩色雷射、閃粉、高光），裝飾性、讀屏略過
+        expect(view.container.querySelector('.player-card-shine')).toBeNull();
+        for (const face of [view.container.querySelector('.player-card')!, view.container.querySelector('.player-card-back')!]) {
+          expect(face.classList.contains('holo-host')).toBe(true);
+          const tail = [...face.children].slice(-3);
+          expect(tail.map((el) => el.className)).toEqual(['holo-foil', 'holo-glitter', 'holo-glare']);
+          tail.forEach((el) => expect(el.getAttribute('aria-hidden')).toBe('true'));
+          // 靜止時不寫光源變數（用 CSS 預設的靜態光澤）
+          expect((face as HTMLElement).style.getPropertyValue('--mx')).toBe('');
+        }
+        cleanup();
+      }
       expect(animate).not.toHaveBeenCalled();
       expect(rafSpy).not.toHaveBeenCalled();
       expect(setIntervalSpy).not.toHaveBeenCalled();
@@ -1302,117 +1262,57 @@ describe('T-092 球員卡（DOM）', () => {
         });
       });
 
-      describe('動態反光（站長 11-06 方案①）', () => {
-        const shineParts = (container: Element) => ({
-          front: [...container.querySelectorAll('.player-card > .player-card-shine')] as HTMLElement[],
-          back: [...container.querySelectorAll('.player-card-back > .player-card-shine')] as HTMLElement[],
-        });
-        const pct = (el: HTMLElement): number => {
-          const m = /^translateX\((-?[\d.]+)%\)$/.exec(el.style.transform);
-          return m ? Number(m[1]) : NaN;
-        };
+      describe('閃卡彩色反光（站長 12-09）', () => {
         /** 拖到指定角度（0.8°/px），不放手。 */
         function dragTo(stage: Element, deg: number): void {
           fireEvent.pointerDown(stage, ptr(100));
           fireEvent.pointerMove(stage, ptr(100 + deg / 0.8 / 2));
           fireEvent.pointerMove(stage, ptr(100 + deg / 0.8));
         }
+        const hosts = (container: Element): HTMLElement[] => [...container.querySelectorAll<HTMLElement>('.player-card, .player-card-back')];
 
-        it('位移公式：sin(該面角度)×60%，正面 sin(θ)、背面 −sin(θ)；180° 倍數一律 0', () => {
-          expect(playerCardShineOffsetPct(45, 'front')).toBeCloseTo(42.4264, 3);
-          expect(playerCardShineOffsetPct(45, 'back')).toBeCloseTo(-42.4264, 3);
-          expect(playerCardShineOffsetPct(90, 'front')).toBeCloseTo(60, 6);
-          expect(playerCardShineOffsetPct(135, 'front')).toBeCloseTo(42.4264, 3);
-          expect(playerCardShineOffsetPct(-45, 'front')).toBeCloseTo(-42.4264, 3);
-          for (const a of [0, 180, -180, 360, 540, -720, 1800]) {
-            expect(playerCardShineOffsetPct(a, 'front'), String(a)).toBe(0);
-            expect(playerCardShineOffsetPct(a, 'back'), String(a)).toBe(0);
-          }
-        });
-
-        for (const theme of ['light', 'dark'] as const) {
-          it(`${theme}：拖到 45°／90°／135° 光帶跟著滑（正背兩面、只寫 transform）；0／180° 時回到與 PNG 相同的靜止值`, () => {
-            document.documentElement.setAttribute('data-theme', theme);
-            const { container } = renderTop(viewer());
-            const { stage, flip } = parts(container);
-            const { front, back } = shineParts(container);
-            expect(front.length).toBeGreaterThan(0);
-            expect(back).toHaveLength(1);
-            const restFront = front.map((el) => el.style.cssText);
-            const restBack = back.map((el) => el.style.cssText);
-            const restBg = front.map((el) => el.style.background);
-            expect(restFront[0]).not.toContain('transform');
-            dragTo(stage, 45);
-            expect(flip.style.transform).toBe('rotateY(45deg)');
-            expect(flip.classList.contains('is-turning')).toBe(true);
-            for (const el of front) expect(pct(el)).toBeCloseTo(42.426, 3);
-            for (const el of back) expect(pct(el)).toBeCloseTo(-42.426, 3);
-            // 漸層本身不重算：background 與靜止時相同
-            expect(front.map((el) => el.style.background)).toEqual(restBg);
-            fireEvent.pointerMove(stage, ptr(100 + 90 / 0.8));
-            for (const el of front) expect(pct(el)).toBeCloseTo(60, 3);
-            fireEvent.pointerMove(stage, ptr(100 + 135 / 0.8));
-            for (const el of front) expect(pct(el)).toBeCloseTo(42.426, 3);
-            for (const el of back) expect(pct(el)).toBeCloseTo(-42.426, 3);
-            // 剛好 180°：拖曳中也回到靜止值
-            fireEvent.pointerMove(stage, ptr(100 + 180 / 0.8));
-            expect(flip.style.transform).toBe('rotateY(180deg)');
-            expect(flip.classList.contains('is-turning')).toBe(false);
-            expect(front.map((el) => el.style.cssText)).toEqual(restFront);
-            expect(back.map((el) => el.style.cssText)).toEqual(restBack);
-            fireEvent.pointerMove(stage, ptr(100 + 135 / 0.8));
-            fireEvent.pointerUp(stage, ptr(100 + 135 / 0.8));
-            flush();
-            expect(flip.style.transform).toBe('rotateY(180deg)');
-            expect(flip.classList.contains('is-turning')).toBe(false);
-            expect(front.map((el) => el.style.cssText)).toEqual(restFront);
-            expect(back.map((el) => el.style.cssText)).toEqual(restBack);
-          });
-        }
-
-        it('用力撥：慣性每幀光帶位移＝sin(角度)×60%，停下（0／180°）回到靜止值', () => {
-          document.documentElement.setAttribute('data-theme', 'light');
+        it('轉動中掛 is-turning、光源變數跟著轉動寫在正背兩面；剛好 180° 回到靜態光澤', async () => {
           const { container } = renderTop(viewer());
           const { stage, flip } = parts(container);
-          const angles = recordAngles(flip);
-          const { front, back } = shineParts(container);
-          const rest = front.map((el) => el.style.cssText);
-          flick(stage, 300);
-          let checked = 0;
-          for (let i = 0; i < 20 && pending.size; i++) {
-            const [id, cb] = pending.entries().next().value as [number, FrameRequestCallback];
-            pending.delete(id);
-            now += 16;
-            cb(now);
-            const a = angles[angles.length - 1]!;
-            if (a % 180 === 0) continue;
-            const expected = playerCardShineOffsetPct(a, 'front');
-            for (const el of front) expect(pct(el)).toBeCloseTo(expected, 2);
-            for (const el of back) expect(pct(el)).toBeCloseTo(-expected, 2);
-            checked++;
-          }
-          expect(checked).toBeGreaterThan(10);
-          flush();
-          expect([0, 180]).toContain(angles[angles.length - 1]);
-          expect(front.map((el) => el.style.cssText)).toEqual(rest);
-          expect(back.every((el) => el.style.transform === '')).toBe(true);
+          dragTo(stage, 45);
+          expect(flip.style.transform).toBe('rotateY(45deg)');
+          expect(flip.classList.contains('is-turning')).toBe(true);
+          await Promise.resolve();
+          for (const h of hosts(container)) expect(h.style.getPropertyValue('--mx')).not.toBe('');
+          fireEvent.pointerMove(stage, ptr(100 + 180 / 0.8));
+          expect(flip.style.transform).toBe('rotateY(180deg)');
           expect(flip.classList.contains('is-turning')).toBe(false);
+          await Promise.resolve();
+          for (const h of hosts(container)) {
+            expect(h.style.getPropertyValue('--mx')).toBe('28.00%');
+            expect(h.style.getPropertyValue('--my')).toBe('18.00%');
+            expect(h.style.getPropertyValue('--act')).toBe('0.000');
+          }
+          fireEvent.pointerUp(stage, ptr(100 + 180 / 0.8));
         });
 
-        it('減少動態：拖曳照樣跟手翻，但斜光完全不動（無 transform、無 is-turning）', () => {
+        it('沒轉時滑鼠移過卡面不動光（不排影格、不寫變數）', () => {
+          const { container } = renderTop(viewer());
+          const { stage } = parts(container);
+          raf.mockClear();
+          fireEvent.pointerMove(stage, { clientX: 50, clientY: 50, pointerType: 'mouse' });
+          expect(raf).not.toHaveBeenCalled();
+          for (const h of hosts(container)) expect(h.style.getPropertyValue('--mx')).toBe('');
+        });
+
+        it('減少動態：拖曳照樣跟手翻，但不掛 is-turning、反光不動', async () => {
           stubMatchMedia(true);
           const { container } = renderTop(viewer());
           const { stage, flip } = parts(container);
-          const { front, back } = shineParts(container);
           dragTo(stage, 45);
           expect(flip.style.transform).toBe('rotateY(45deg)');
           expect(flip.classList.contains('is-turning')).toBe(false);
-          for (const el of [...front, ...back]) expect(el.style.transform).toBe('');
+          await Promise.resolve();
+          for (const h of hosts(container)) expect(h.style.getPropertyValue('--mx')).toBe('');
           fireEvent.pointerUp(stage, ptr(100 + 45 / 0.8));
-          for (const el of [...front, ...back]) expect(el.style.transform).toBe('');
         });
 
-        it('轉動全程不觸發 Preact 重繪（斜光、轉速、指針都直寫 DOM）', () => {
+        it('轉動全程不觸發 Preact 重繪（反光、轉速、指針都直寫 DOM）', () => {
           const { container } = renderTop(viewer());
           const { stage, flip } = parts(container);
           recordAngles(flip);
@@ -1432,7 +1332,7 @@ describe('T-092 球員卡（DOM）', () => {
             opts.diffed = prev;
           }
           expect(diffs).toBe(0);
-          expect(container.querySelector('.player-card-shine')!.isConnected).toBe(true);
+          expect(container.querySelector('.holo-foil')!.isConnected).toBe(true);
         });
       });
 
@@ -1626,7 +1526,7 @@ describe('球員卡身分圖案（網頁卡面）', () => {
     );
   }
 
-  it('教練・女：正面有粉色戰術板 svg（logo 之後、斜光之前），背面沒有', () => {
+  it('教練・女：正面有粉色戰術板 svg（logo 之後、閃卡圖層之前），背面沒有', () => {
     const { container } = renderWith({ role: 'coach', gender: '女' });
     const front = container.querySelector('.player-card')!;
     const svgs = front.querySelectorAll('svg.player-card-motif');
@@ -1637,7 +1537,7 @@ describe('球員卡身分圖案（網頁卡面）', () => {
     expect(svg.getAttribute('aria-hidden')).toBe('true');
     expect(svg.getAttribute('viewBox')).toBe('0 0 51.25 53.25');
     const logo = front.querySelector('.player-card-logo')!;
-    const shine = front.querySelector('.player-card-shine')!;
+    const shine = front.querySelector('.holo-foil')!;
     expect(logo.compareDocumentPosition(svg) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(svg.compareDocumentPosition(shine) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // 粉色線條＋花瓣點綴

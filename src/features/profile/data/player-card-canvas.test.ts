@@ -615,7 +615,7 @@ describe('T-092 球員卡 Canvas 產圖', () => {
     for (const theme of ['light', 'dark'] as const) {
       const fake = makeFakeCtx();
       drawPlayerCard(fake.ctx as unknown as CanvasRenderingContext2D, model(), theme, labels, { avatar: null, logo: logoImg });
-      const layers = playerCardShineLayers(theme, 'front');
+      const layers = playerCardShineLayers(theme);
       const shineGradients = fake.gradients.filter((gr) => gr.args.join(',') === [g.x0, g.y0, g.x1, g.y1].join(','));
       expect(shineGradients).toHaveLength(layers.length);
       shineGradients.forEach((gr, i) => expect(gr.stops).toEqual(playerCardShineCanvasStops(layers[i]!)));
@@ -629,8 +629,8 @@ describe('T-092 球員卡 Canvas 產圖', () => {
       expect(fake.ctx.globalCompositeOperation).toBe('source-over');
     }
     // 淺色有 soft-light 層，深色沒有
-    expect(playerCardShineLayers('light', 'front').some((l) => l.blend === 'soft-light')).toBe(true);
-    expect(playerCardShineLayers('dark', 'front').some((l) => l.blend === 'soft-light')).toBe(false);
+    expect(playerCardShineLayers('light').some((l) => l.blend === 'soft-light')).toBe(true);
+    expect(playerCardShineLayers('dark').some((l) => l.blend === 'soft-light')).toBe(false);
   });
 });
 

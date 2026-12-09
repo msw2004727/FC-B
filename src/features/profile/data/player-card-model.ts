@@ -265,17 +265,15 @@ export interface PlayerCardShineLayer {
   stops: readonly PlayerCardShineStop[];
 }
 
-export type PlayerCardShineFace = 'front' | 'back';
-
 /**
- * 固定斜光唯一參數來源：PNG（player-card-canvas.ts drawShine）與網頁卡面（PlayerCard.tsx 的 .player-card-shine）都由這裡推導，
- * 兩邊角度、停點、強度、疊加方式完全相同；網頁靜止時與 PNG 同位置，轉動時由 player-card-spin 直寫 translateX 讓光帶滑過
- * （站長 11-06 方案①，取代原「網頁不做動畫」；PNG 維持固定斜光）。
+ * 固定斜光參數：只剩分享圖 PNG（player-card-canvas.ts drawShine）使用。
+ * 站長 12-09：網頁卡面拿掉斜光，改成閃卡彩色反光（src/ui/HoloFoil.tsx），分享圖維持原樣；
+ * 取代 11-06 方案①「網頁與 PNG 同一道斜光、轉動時滑過」，原本網頁用的背面光層與 CSS 漸層換算一併移除。
  * 取代 11-05 先前 20.3° 柔光帶（from／to＋bandStart／bandEnd 那一套），改回站長預覽的 115deg 雙層光；淺色 alpha 減半為站長要求。
  * - 角度：CSS linear-gradient 115deg，漸層線通過卡面中心、長度依 CSS 規範 L＝|w·sinθ|＋|h·cosθ|，停點為該線上的百分比。
- * - 淺色正面兩層：①金白高光帶（soft-light 疊加）＋②奶白柔光（一般疊加）；淺色背面只有第②層。
+ * - 淺色兩層：①金白高光帶（soft-light 疊加）＋②奶白柔光（一般疊加）。
  *   預覽原值 ①.75／.85／.75、②.45，站長 11-05 要求淺色再淡 50%，全部 alpha ×0.5。
- * - 深色正背面同一層白光（預覽原值不變）。
+ * - 深色一層白光（預覽原值不變）。
  * - 預覽的 `transparent` 一律寫成相鄰顏色的 alpha 0：CSS 以預乘 alpha 內插兩者看起來相同，
  *   Canvas 部分瀏覽器不預乘、用透明黑會在光帶兩側拉出灰邊。
  */
@@ -317,17 +315,14 @@ export const PLAYER_CARD_SHINE = {
   angleDeg: 115,
   /** 由下往上疊：陣列前面的先畫。 */
   layers: {
-    light: { front: [SHINE_LIGHT_SOFT, SHINE_LIGHT_GLOW], back: [SHINE_LIGHT_GLOW] },
-    dark: { front: [SHINE_DARK], back: [SHINE_DARK] },
-  } as Record<PlayerCardTheme, Record<PlayerCardShineFace, readonly PlayerCardShineLayer[]>>,
+    light: [SHINE_LIGHT_SOFT, SHINE_LIGHT_GLOW],
+    dark: [SHINE_DARK],
+  } as Record<PlayerCardTheme, readonly PlayerCardShineLayer[]>,
 } as const;
 
-/** 某主題某一面的光層（PNG 只畫正面）。 */
-export function playerCardShineLayers(
-  theme: PlayerCardTheme,
-  face: PlayerCardShineFace = 'front',
-): readonly PlayerCardShineLayer[] {
-  return PLAYER_CARD_SHINE.layers[theme][face];
+/** 某主題的光層（分享圖 PNG 正面）。 */
+export function playerCardShineLayers(theme: PlayerCardTheme): readonly PlayerCardShineLayer[] {
+  return PLAYER_CARD_SHINE.layers[theme];
 }
 
 export interface PlayerCardShineGeometry {
@@ -367,12 +362,6 @@ export function playerCardShineGeometry(
 /** Canvas 漸層停點：與 CSS 同一組百分比（CSS 首尾停點之外延伸首尾色，Canvas 行為相同）。 */
 export function playerCardShineCanvasStops(layer: PlayerCardShineLayer): Array<[number, string]> {
   return layer.stops.map((stop) => [stop.at, stop.color]);
-}
-
-/** 網頁光層背景：`linear-gradient(115deg, …)`，停點百分比與 Canvas 相同。 */
-export function playerCardShineCssGradient(layer: PlayerCardShineLayer): string {
-  const parts = layer.stops.map((stop) => `${stop.color} ${+(stop.at * 100).toFixed(3)}%`);
-  return `linear-gradient(${PLAYER_CARD_SHINE.angleDeg}deg, ${parts.join(', ')})`;
 }
 
 export function playerCardLogoUrl(theme: PlayerCardTheme): string {

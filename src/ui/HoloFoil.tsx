@@ -7,8 +7,10 @@ import { useEffect, useRef } from 'preact/hooks';
 import './holo-foil.css';
 
 /** 靜態光澤的預設光源位置（卡片寬高的百分比）。holo-foil.css 的預設值要跟這裡一致。 */
-const REST_X = 28;
-const REST_Y = 18;
+export const HOLO_REST_X = 28;
+export const HOLO_REST_Y = 18;
+const REST_X = HOLO_REST_X;
+const REST_Y = HOLO_REST_Y;
 
 /** 放在 .holo-host 元素的最後面（要蓋在卡片內容上方）。 */
 export function HoloLayers(): JSX.Element {
@@ -24,13 +26,20 @@ export function HoloLayers(): JSX.Element {
 export interface HoloPointerOptions {
   /** true：監聽 ref 元素的父層（例如放大卡要連同下方賽事數據區一起感應）。 */
   parentZone?: boolean;
-  /** 額外加在水平光源位置上的位移（百分比），例如翻轉卡依旋轉角度讓光掃過。 */
+  /** 指標跟隨時額外加在水平光源位置上的位移（百分比）。 */
   tiltX?: (host: HTMLElement) => number;
+  /**
+   * 翻轉卡：observe 的元素變化時，直接給這張卡的光源位置（x、y 百分比）與強度 a（0～1）。
+   * 由卡片自己依旋轉角度與轉速決定光怎麼掃（個人頁球員卡：沿對角線、方向跟著轉向）。
+   */
+  sweep?: (host: HTMLElement) => { x: number; y: number; a: number };
   /**
    * 翻轉卡：回傳轉卡程式每格寫入 style 的元素。特效用 MutationObserver 跟著它的 style 變化同步更新光源，
    * 不另外排 requestAnimationFrame（不跟轉卡搶影格，也不用另外猜什麼時候在轉）。
    */
   observe?: () => HTMLElement | null;
+  /** false：不跟滑鼠和手指，光只跟著 observe 的轉動走（個人頁球員卡：站長 12-09「卡片沒轉時反光不要掃過」）。 */
+  followPointer?: boolean;
 }
 
 interface HostState { el: HTMLElement; x: number; y: number; a: number }
@@ -46,6 +55,7 @@ export function useHoloPointer(ref: RefObject<HTMLElement>, options: HoloPointer
   const opts = useRef(options);
   opts.current = options;
   const parentZone = options.parentZone === true;
+  const followPointer = options.followPointer !== false;
   useEffect(() => {
     const zone = parentZone ? ref.current?.parentElement : ref.current;
     if (!zone || typeof window.matchMedia !== 'function' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
@@ -95,13 +105,20 @@ export function useHoloPointer(ref: RefObject<HTMLElement>, options: HoloPointer
     const observer = target && typeof MutationObserver === 'function'
       ? new MutationObserver(() => {
         if (point && !pressed) return;
-        const { tiltX } = opts.current;
+        const { tiltX, sweep } = opts.current;
         syncStates();
         states.forEach((s) => {
-          const tilt = tiltX ? tiltX(s.el) : 0;
-          s.x = clamp(REST_X + tilt);
-          s.y = REST_Y;
-          s.a = Math.min(1, Math.abs(tilt) / 25);
+          if (sweep) {
+            const v = sweep(s.el);
+            s.x = clamp(v.x);
+            s.y = clamp(v.y);
+            s.a = Math.min(1, Math.max(0, v.a));
+          } else {
+            const tilt = tiltX ? tiltX(s.el) : 0;
+            s.x = clamp(REST_X + tilt);
+            s.y = REST_Y;
+            s.a = Math.min(1, Math.abs(tilt) / 25);
+          }
           write(s);
         });
       })
@@ -131,6 +148,12 @@ export function useHoloPointer(ref: RefObject<HTMLElement>, options: HoloPointer
       point = null;
       schedule();
     };
+    if (!followPointer) {
+      return () => {
+        observer?.disconnect();
+        if (frame) cancelAnimationFrame(frame);
+      };
+    }
     const passive = { passive: true } as const;
     zone.addEventListener('pointermove', onPointerMove);
     zone.addEventListener('pointerleave', onPointerLeave);
@@ -154,5 +177,5 @@ export function useHoloPointer(ref: RefObject<HTMLElement>, options: HoloPointer
       zone.removeEventListener('touchcancel', onTouchEnd);
       if (frame) cancelAnimationFrame(frame);
     };
-  }, [ref, parentZone]);
+  }, [ref, parentZone, followPointer]);
 }
