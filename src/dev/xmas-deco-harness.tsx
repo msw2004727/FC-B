@@ -1,6 +1,6 @@
-// 聖誕上下邊條＋系統公告管理頁截圖台（站長 12-09 定案的施工驗收）：正式 TopBar、BottomNav、LazySeasonalDeco（走真的閘門與延後載入）、
+// 聖誕上下邊條＋站台顯示設定頁截圖台（站長 12-09 定案的施工驗收）：正式 TopBar、BottomNav、LazySeasonalDeco（走真的閘門與延後載入）、
 // AdminAnnouncementsPage。連線與檢視者由 vite.xmas-deco.config.ts 換成假資料，不連 Firestore。
-// ?theme=light|dark ?on=1（開關開）?scene=home|admin
+// ?theme=light|dark ?on=1（聖誕開）?cf=0（右下光球關）?scene=home|admin ?fab=1（掛首頁右下光球閘門）
 import { render } from 'preact';
 import { LocationProvider } from 'preact-iso';
 import '../styles/legacy-vars.css';
@@ -21,7 +21,7 @@ import { TopBar } from '@/ui/TopBar';
 import { BottomNav } from '@/ui/BottomNav';
 import { ToastHost } from '@/ui/ToastHost';
 import { LazySeasonalDeco } from '@/app/LazySeasonalDeco';
-import { ContactOwnerFab } from '@/features/home/components/ContactOwnerFab';
+import { ContactOwnerGate } from '@/features/home/components/ContactOwnerGate';
 import AdminAnnouncementsPage from '@/features/admin-announcements/pages/AdminAnnouncementsPage';
 import { ensureFeatureLocale } from '@/i18n/i18n';
 
@@ -74,7 +74,7 @@ function App(): preact.JSX.Element {
         <main class="app-main">{scene === 'admin' ? <AdminAnnouncementsPage /> : <Home />}</main>
         <BottomNav user={null} onLogin={noop} />
         {scene === 'home' && params.get('fab') === '1' ? (
-          <ContactOwnerFab onClick={noop} />
+          <ContactOwnerGate signedIn={false} />
         ) : null}
         <LazySeasonalDeco />
       </div>

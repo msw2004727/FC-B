@@ -132,7 +132,7 @@
     "admin.themes.entry": {"title":"佈景主題","body":"允許進入佈景主題管理，可切換或自訂系統的視覺主題配色。"},
     "admin.exp.entry": {"title":"手動 EXP 管理","body":"允許進入手動 EXP 管理功能，可為用戶個別或批次加減經驗值。"},
     "admin.auto_exp.entry": {"title":"自動 EXP 管理","body":"允許進入自動 EXP 管理功能，可設定自動發放經驗值的規則條件與數值。"},
-    "admin.announcements.entry": {"title":"系統公告管理","body":"允許進入系統公告管理功能，可建立、編輯、排程與刪除系統公告。"},
+    "admin.announcements.entry": {"title":"站台顯示設定","body":"允許進入站台顯示設定（原系統公告管理），查看聖誕風格、首頁光球等畫面元素開關；切換開關另需管理員或佈景主題權限。"},
     "admin.achievements.entry": {"title":"成就 / 徽章管理","body":"允許進入成就與徽章管理功能，可建立、編輯成就條件、設定獎勵徽章與自動發放規則。"},
     "admin.notif.entry": {"title":"推播通知設定","body":"允許進入推播通知設定頁面，查看目前的分類與通知類型開關。這個入口本身不代表可修改設定，若要儲存仍需另外具備「修改推播開關」權限。"},
     "admin.notif.toggle": {"title":"修改推播開關","body":"允許修改 LINE 推播通知的分類開關與指定模板開關。此權限只應影響 siteConfig/featureFlags 的 notificationToggles 欄位，不會擴及其他站台設定文件。"},

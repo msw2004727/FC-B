@@ -16,7 +16,7 @@ import { getFirebaseCore, trackPublicRead } from '@/data/firebase';
 import { useViewer } from '@/features/profile/data/viewer';
 import { SportIcon } from '@/ui/SportIcon';
 import { toast } from '@/ui/Toast';
-import { ContactOwnerEntry } from '../components/ContactOwnerEntry';
+import { ContactOwnerGate } from '../components/ContactOwnerGate';
 import { PwaInstallFabLoader } from '../components/PwaInstallFabLoader';
 import { ShortcutHomeCardLoader } from '../components/ShortcutHomeCardLoader';
 import { SportPrefsLoader } from '../components/SportPrefsLoader';
@@ -665,7 +665,7 @@ export default function HomePage(): JSX.Element {
 
         {/* Floating Ads */}
         <div class="floating-ads" id="floating-ads" />
-        <ContactOwnerEntry signedIn={Boolean(viewer.uid)} />
+        <ContactOwnerGate signedIn={Boolean(viewer.uid)} />
         <PwaInstallFabLoader />
         <SportPrefsLoader uid={viewer.uid} due={viewer.sportPromptDue} />
 

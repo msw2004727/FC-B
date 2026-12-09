@@ -1,9 +1,9 @@
 // @vitest-environment node
 /**
- * 聖誕風格開關（siteThemes/xmasSeason）寫入 × 未修改的 Firestore Rules（emulator）。
- * 寫入形狀對應 `saveXmasEnabled`：setDoc(siteThemes/xmasSeason, { enabled, updatedAt, updatedBy }, { merge: true })。
+ * 站台顯示設定（siteThemes/siteDisplay）寫入 × 未修改的 Firestore Rules（emulator）。
+ * 寫入形狀對應 `saveSiteDisplayField`：setDoc(siteThemes/siteDisplay, { <xmas|contactFab|pwaFab>, updatedAt, updatedBy }, { merge: true })。
  *
- * RUN_FIRESTORE_RULES_TESTS=1 FIRESTORE_EMULATOR_HOST=127.0.0.1:8080  *   node node_modules/vitest/vitest.mjs run src/features/admin-announcements/data/seasonal-toggle.rules.test.ts
+ * RUN_FIRESTORE_RULES_TESTS=1 FIRESTORE_EMULATOR_HOST=127.0.0.1:8080  *   node node_modules/vitest/vitest.mjs run src/features/admin-announcements/data/site-display-admin.rules.test.ts
  *
  * 未明確啟用時整組 skip；啟用但缺少 emulator／依賴時必須失敗，不偽裝通過。
  */
@@ -38,7 +38,7 @@ let env: RulesEnvironment;
 let testing: RulesTesting;
 let sdk: typeof import('firebase/firestore');
 
-describe.skipIf(!enabled)('聖誕風格開關 siteThemes/xmasSeason × 未修改的 Firestore Rules', () => {
+describe.skipIf(!enabled)('站台顯示設定 siteThemes/siteDisplay × 未修改的 Firestore Rules', () => {
   beforeAll(async () => {
     const address = process.env.FIRESTORE_EMULATOR_HOST || '';
     if (!/^(127\.0\.0\.1|localhost):\d+$/.test(address)) {
@@ -52,7 +52,7 @@ describe.skipIf(!enabled)('聖誕風格開關 siteThemes/xmasSeason × 未修改
     testing = require(modulePath) as RulesTesting;
     sdk = createRequire(modulePath)('firebase/firestore') as typeof sdk;
     env = await testing.initializeTestEnvironment({
-      projectId: 'demo-seasonal-toggle',
+      projectId: 'demo-site-display',
       firestore: {
         host: host!,
         port: Number(port),
@@ -72,19 +72,20 @@ describe.skipIf(!enabled)('聖誕風格開關 siteThemes/xmasSeason × 未修改
   afterAll(async () => { await env?.cleanup(); });
 
   const dbOf = (uid: string): Firestore => env.authenticatedContext(uid).firestore();
-  // 對應 saveXmasEnabled 的寫入形狀：setDoc(siteThemes/xmasSeason, { enabled, updatedAt, updatedBy }, { merge: true })。
-  const save = (uid: string, enabled: boolean) => {
+  // 對應 saveSiteDisplayField 的寫入形狀：一次一個開關，merge。
+  const save = (uid: string, value: boolean, field: 'xmas' | 'contactFab' | 'pwaFab' = 'xmas') => {
     const db = dbOf(uid);
     return sdk.setDoc(
-      sdk.doc(db, 'siteThemes', 'xmasSeason'),
-      { enabled, updatedAt: sdk.serverTimestamp(), updatedBy: uid },
+      sdk.doc(db, 'siteThemes', 'siteDisplay'),
+      { [field]: value, updatedAt: sdk.serverTimestamp(), updatedBy: uid },
       { merge: true },
     );
   };
 
   it('super_admin 建立與更新：允許', async () => {
     await testing.assertSucceeds(save(SUPER, true));
-    await testing.assertSucceeds(save(SUPER, false));
+    await testing.assertSucceeds(save(SUPER, false, 'contactFab'));
+    await testing.assertSucceeds(save(SUPER, false, 'pwaFab'));
   });
 
   it('admin 寫入：允許（isAdmin 通道）', async () => {
@@ -93,22 +94,23 @@ describe.skipIf(!enabled)('聖誕風格開關 siteThemes/xmasSeason × 未修改
 
   it('一般使用者寫入：拒絕', async () => {
     await testing.assertFails(save(USER, true));
+    await testing.assertFails(save(USER, false, 'contactFab'));
   });
 
   it('未登入寫入：拒絕', async () => {
     const db = env.unauthenticatedContext().firestore();
-    await testing.assertFails(sdk.setDoc(sdk.doc(db, 'siteThemes', 'xmasSeason'), { enabled: true }, { merge: true }));
+    await testing.assertFails(sdk.setDoc(sdk.doc(db, 'siteThemes', 'siteDisplay'), { pwaFab: false }, { merge: true }));
   });
 
   it('未登入讀取：允許（首頁訪客也要能讀開關）', async () => {
     await testing.assertSucceeds(save(SUPER, true));
     const db = env.unauthenticatedContext().firestore();
-    const snap = await testing.assertSucceeds(sdk.getDoc(sdk.doc(db, 'siteThemes', 'xmasSeason')));
-    expect(snap.data()?.enabled).toBe(true);
+    const snap = await testing.assertSucceeds(sdk.getDoc(sdk.doc(db, 'siteThemes', 'siteDisplay')));
+    expect(snap.data()?.xmas).toBe(true);
   });
 
   it('super_admin 刪除：拒絕（Rules delete: false）', async () => {
     await testing.assertSucceeds(save(SUPER, true));
-    await testing.assertFails(sdk.deleteDoc(sdk.doc(dbOf(SUPER), 'siteThemes', 'xmasSeason')));
+    await testing.assertFails(sdk.deleteDoc(sdk.doc(dbOf(SUPER), 'siteThemes', 'siteDisplay')));
   });
 });

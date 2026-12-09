@@ -14,6 +14,8 @@ const jobs = [];
 for (const on of ['0', '1']) for (const w of [360, 390, 1280]) for (const theme of ['light', 'dark']) jobs.push({ scene: 'home', on, w, theme });
 jobs.push({ scene: 'home', on: '1', w: 360, theme: 'light', rm: true });
 for (const theme of ['light', 'dark']) jobs.push({ scene: 'home', on: '1', w: 390, theme, fab: true });
+// 站台顯示設定：首頁右下光球關掉（站長 12-09）
+for (const theme of ['light', 'dark']) jobs.push({ scene: 'home', on: '1', w: 390, theme, fab: true, cf: '0' });
 for (const w of [360, 390]) for (const theme of ['light', 'dark']) jobs.push({ scene: 'admin', on: '1', w, theme });
 for (const lang of ['en', 'ja', 'ko', 'th', 'vi', 'zh-CN']) jobs.push({ scene: 'admin', on: '0', w: 390, theme: 'light', lang });
 
@@ -21,8 +23,8 @@ const browser = await chromium.launch({ args: ['--noerrdialogs'] });
 await mkdir(OUT, { recursive: true });
 const report = { shots: [], consoleErrors: [], blocked: [], problems: [] };
 for (const j of jobs) {
-  const { scene, on, w, theme, rm = false, fab = false, lang = 'zh-TW' } = j;
-  const tag = `${scene}-${on === '1' ? 'on' : 'off'}-${w}-${theme}${rm ? '-rm' : ''}${fab ? '-fab' : ''}${lang !== 'zh-TW' ? `-${lang}` : ''}`;
+  const { scene, on, w, theme, rm = false, fab = false, cf = '1', lang = 'zh-TW' } = j;
+  const tag = `${scene}-${on === '1' ? 'on' : 'off'}-${w}-${theme}${rm ? '-rm' : ''}${fab ? '-fab' : ''}${cf === '0' ? '-cf0' : ''}${lang !== 'zh-TW' ? `-${lang}` : ''}`;
   const ctx = await browser.newContext({ viewport: { width: w, height: HEIGHT[w] }, deviceScaleFactor: w >= 1000 ? 1 : 2, colorScheme: theme, locale: 'zh-TW', reducedMotion: rm ? 'reduce' : 'no-preference', hasTouch: w < 1000 });
   const decoRequests = [];
   await ctx.route('**/*', (r) => {
@@ -39,15 +41,17 @@ for (const j of jobs) {
   const page = await ctx.newPage();
   page.on('console', (m) => { if (m.type() === 'error') report.consoleErrors.push(`${tag}: ${m.text()}`); });
   page.on('pageerror', (e) => report.consoleErrors.push(`${tag}: pageerror ${e.message}`));
-  await page.goto(`${BASE}/dev-harness/xmas-deco.html?theme=${theme}&on=${on}&scene=${scene}&lang=${lang}${fab ? '&fab=1' : ''}`);
+  await page.goto(`${BASE}/dev-harness/xmas-deco.html?theme=${theme}&on=${on}&scene=${scene}&lang=${lang}${fab ? '&fab=1' : ''}${cf === '0' ? '&cf=0' : ''}`);
   await page.waitForFunction(() => window.__XD_READY === true || window.__XD_ERROR, null, { timeout: 30000 });
   if (on === '1') await page.waitForSelector('.xd-bump', { timeout: 8000 }).catch(() => report.problems.push(`${tag}: 開關開但裝飾沒出現`));
   else await page.waitForTimeout(3500);
+  if (fab && cf !== '0') await page.waitForSelector('.contact-owner-fab', { timeout: 8000 }).catch(() => report.problems.push(`${tag}: 右下光球開著卻沒出現`));
+  if (scene === 'admin') await page.waitForSelector('#ann-pwafab-toggle', { state: 'attached', timeout: 8000 }).catch(() => report.problems.push(`${tag}: 三個開關沒出現`));
   await page.waitForTimeout(400);
   const m = await page.evaluate(() => {
     const vis = (el) => el.checkVisibility({ visibilityProperty: true, opacityProperty: true });
-    const out = { overflowX: document.documentElement.scrollWidth > window.innerWidth, hitMiss: [], anim: null, wraps: [], deco: !!document.querySelector('.xd') };
-    for (const el of document.querySelectorAll('#top-bar button, #top-bar a, #bottom-tabs button, .contact-owner-fab, #ann-xmas-toggle + .toggle-slider')) {
+    const out = { overflowX: document.documentElement.scrollWidth > window.innerWidth, hitMiss: [], anim: null, wraps: [], deco: !!document.querySelector('.xd'), fabShown: !!document.querySelector('.contact-owner-fab'), toggles: document.querySelectorAll('#page-admin-announcements .toggle-switch input').length };
+    for (const el of document.querySelectorAll('#top-bar button, #top-bar a, #bottom-tabs button, .contact-owner-fab, #ann-xmas-toggle + .toggle-slider, #ann-contactfab-toggle + .toggle-slider, #ann-pwafab-toggle + .toggle-slider')) {
       const r = el.getBoundingClientRect();
       if (!r.width || !vis(el)) continue;
       for (const [fx, fy] of [[0.5, 0.5], [0.5, 0.12], [0.5, 0.88], [0.12, 0.5], [0.88, 0.5]]) {
@@ -68,6 +72,8 @@ for (const j of jobs) {
     return out;
   });
   if (m.overflowX) report.problems.push(`${tag}: 橫向捲動`);
+  if (fab && cf === '0' && m.fabShown) report.problems.push(`${tag}: 右下光球關掉卻出現`);
+  if (scene === 'admin' && m.toggles !== 3) report.problems.push(`${tag}: 開關數 ${m.toggles}`);
   if (m.hitMiss.length) report.problems.push(`${tag}: 點擊被擋 ${m.hitMiss.join(' | ')}`);
   if (m.wraps.length) report.problems.push(`${tag}: 文字斷行或截斷 ${m.wraps.join('、')}`);
   if (on === '0' && (m.deco || decoRequests.length)) report.problems.push(`${tag}: 開關關閉卻載入裝飾 ${decoRequests.join(',')}`);

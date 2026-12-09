@@ -1,6 +1,7 @@
-/* 後台「系統公告管理」：站長 12-09 先只放聖誕風格開關。照推播通知設定頁（admin-notif.css）的一般後台風格，
+/* 後台「站台顯示設定」（原「系統公告管理」）：站長 12-09 放畫面元素開關（聖誕風格、首頁左右下光球）。照推播通知設定頁（admin-notif.css）的一般後台風格，
    只用 A 原檔變數；文字不斷行，過長以省略號收尾。 */
 #page-admin-announcements .ann-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: .25rem .75rem; margin-bottom: .65rem; }
+#page-admin-announcements .ann-row + .ann-row { border-top: 1px solid var(--border); }
 #page-admin-announcements .ann-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .62rem 0; font-size: .9rem; white-space: nowrap; }
 #page-admin-announcements .ann-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #page-admin-announcements .ann-row .toggle-switch { flex-shrink: 0; margin: 0; }
