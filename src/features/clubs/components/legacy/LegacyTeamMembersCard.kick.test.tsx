@@ -208,7 +208,8 @@ describe('成員卡片（站長 12-06 第五輪）', () => {
     expect(container.querySelector('.td-member-cards.is-editing')).not.toBeNull();
     expect(member().querySelector('.td-mc-wm')?.textContent).toBe('7');
     expect(member().textContent).toContain('隊員丁');
-    expect(member().lastElementChild?.classList.contains('td-member-manage-actions')).toBe(true);
+    // 閃卡光澤三層（絕對定位、不佔版面）排在最後，略過它們再看最後一個內容元素。
+    expect([...member().children].filter((el) => !/^holo-/.test(el.className)).pop()?.classList.contains('td-member-manage-actions')).toBe(true);
     expect(member().querySelector('.td-member-remove-btn')).not.toBeNull();
 
     fireEvent.click(within(container as HTMLElement).getByRole('button', { name: '完成' }));

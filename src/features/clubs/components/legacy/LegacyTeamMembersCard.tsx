@@ -5,6 +5,7 @@ import { appConfirm } from '@/ui/AppConfirm';
 import { BusySpinner } from '@/ui/BusySpinner';
 import { toast } from '@/ui/Toast';
 import { UserTag } from '@/ui/UserTag';
+import { HoloLayers } from '@/ui/HoloFoil';
 import { isTeamDetailSectionVisible } from '../../data/team-detail-model';
 import type { ClubViewer, TeamDoc, TeamRosterRow } from '../../data/types';
 import {
@@ -1010,7 +1011,7 @@ export function LegacyTeamMembersCard({
     return (
       <div
         key={rowKey || uid}
-        class={`td-mc-card tone-${userRole}${uid !== '' && uid === viewer.uid ? ' is-self' : ''}`}
+        class={`td-mc-card holo-host tone-${userRole}${uid !== '' && uid === viewer.uid ? ' is-self' : ''}`}
         data-member-key={rowKey}
         data-member-section={getMemberRoleSectionKey(row)}
       >
@@ -1163,6 +1164,8 @@ export function LegacyTeamMembersCard({
             {showDown && down && renderRoleAction(row, down)}
           </div>
         )}
+        {/* 閃卡光澤（站長 12-09）：名單卡只放靜態光澤，不跟游標與手勢。 */}
+        <HoloLayers />
       </div>
     );
   };

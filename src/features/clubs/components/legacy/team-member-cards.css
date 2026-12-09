@@ -301,3 +301,6 @@
 .td-gf-check { flex: 0 0 auto; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; visibility: hidden; }
 .td-gf-opt.is-selected .td-gf-check { visibility: visible; }
 .td-member-cards .td-member-total .td-mc-total-of { color: var(--td-mm-ink-3); font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* 閃卡光澤（站長 12-09）：名單卡只放靜態光澤（HoloFoil 的預設角度），不掛游標與手勢；整排卡片強度略低於放大卡。 */
+.td-mc-card.holo-host { --holo-k: .72; }
