@@ -632,6 +632,47 @@ function slotEnv(actions: CpActions, locked: boolean): CpInjectedEnv {
   };
 }
 
+/** 排賽程「資料多」：名單已鎖定、成人組 6 籤位已抽定、兩天兩場地、各天有休息時段、已排 15 場（1 場已確認、2 場時間待定）。 */
+function scheduleFullEnv(actions: CpActions): CpInjectedEnv {
+  const b = manageBundle(HOST_STAFF, true);
+  const day = (d: number, h: number, m = 0) => taipeiMs(2027, 1, d, h, m);
+  const pairs: Array<[number, number]> = [[1, 2], [3, 4], [5, 6], [1, 3], [2, 5], [4, 6], [1, 4], [2, 6], [3, 5], [1, 5], [2, 4], [3, 6], [1, 6], [2, 3], [4, 5]];
+  const summary = pairs.map(([h, a], i) => summaryEntry({
+    id: `mt_f${i + 1}`,
+    no: i + 1,
+    k: i >= 13 ? null : day(i < 7 ? 16 : 17, 9 + Math.floor((i % 7) / 2), (i % 2) * 50),
+    st: i === 0 ? 'confirmed' : 'scheduled',
+    s: i === 0 ? [2, 1] : [0, 0],
+    vi: i % 2,
+    h: { id: `en_s${h}`, n: SLOT_TEAMS[h - 1] ?? '', sl: h },
+    a: { id: `en_s${a}`, n: SLOT_TEAMS[a - 1] ?? '', sl: a },
+  }));
+  return {
+    ...base(actions, hostActor, {
+      ...b,
+      competition: {
+        ...b.competition!,
+        firstMatchAt: day(16, 9),
+        lastMatchAt: day(17, 18),
+        venues: [...b.competition!.venues, { ...b.competition!.venues[0]!, name: '第二球場', address: '示範路 2 號' }],
+      },
+      divisions: [{
+        ...adultDivision, maxTeams: 6, approvedCount: 6, entryCount: 6, slotMode: true, scheduledMatches: 15,
+        slotDrawn: true, drawSlots: slotEntries().map((row) => row.id), schedVersion: 3, matchMinutes: 40,
+        schedBreaks: [
+          { date: '2027-01-16', start: '12:00', end: '13:00', label: '午休' },
+          { date: '2027-01-16', start: '15:00', end: '15:30', label: '頒獎彩排' },
+          { date: '2027-01-17', start: '12:00', end: '13:00', label: '午休' },
+        ],
+      }, youthDivision],
+      entries: slotEntries(),
+    }),
+    repo: createFakeCpRepo({ entries: { cup: slotEntries() } }),
+    now: taipeiMs(2027, 1, 5, 10, 0),
+    schedule: { summary, standings: [] },
+  };
+}
+
 function hostEnv(
   matches: readonly MatchDoc[],
   actions: CpActions = idleActions(),
@@ -1614,6 +1655,8 @@ export function screenEnv(screen: string, actions: CpActions = idleActions()): C
       return hostEnv([...statusMatches(), ...manyMatches()], actions);
     case 'real-host-schedule':
       return { ...base(actions, hostActor, manageBundle(HOST_STAFF)), now: NOW };
+    case 'real-host-schedule-full':
+      return scheduleFullEnv(actions);
     case 'real-score-sheet':
       return hostEnv([matchDoc({ id: 'mt_1', status: 'scheduled', home: { teamId: 'en_h', name: '海風隊' }, away: { teamId: 'en_a', name: '山貓隊' } })], actions);
     case 'real-reschedule-clash':

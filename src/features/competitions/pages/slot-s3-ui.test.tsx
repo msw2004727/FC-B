@@ -1,5 +1,5 @@
 // 籤位模型 S3 前端（設計書 sched-slot §2.5、§2.8、§3.5；1b 午休／每天場數／逐場清單；站長 12-02 看過預覽定案）：
-// 排賽程頁休息／活動時段（站長 12-08 取代中午休息）送出欄位、預覽彈窗每天場數與逐場清單（預設收起）、籤位表與對調、編輯賽事改隊數確認。
+// 排賽程頁休息／活動時段（站長 12-08 取代中午休息）送出欄位、預覽彈窗每天場數與逐場清單（預設收起）、籤位摘要＋明細（站長 12-09 取代籤位表對調）、編輯賽事改隊數確認。
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { LocationProvider } from 'preact-iso';
 import type { ComponentType } from 'preact';
@@ -115,7 +115,10 @@ function pickOption(select: HTMLSelectElement, value: string): void {
   select.dispatchEvent(new Event('change', { bubbles: true }));
 }
 
-const slotButtons = () => [...document.querySelectorAll<HTMLButtonElement>('[data-slot-table] button')];
+/** 籤位摘要（站長 12-09）：標題列文字、「明細／收合」、展開後的列。 */
+const slotHead = () => document.querySelector('[data-slot-board] h4');
+const slotToggle = () => document.querySelector<HTMLButtonElement>('[data-slot-board] .cp3-textlink');
+const slotItems = () => [...document.querySelectorAll<HTMLElement>('[data-slot-list] li')];
 
 const segBoxes = () => [...document.querySelectorAll<HTMLElement>('[data-sched-seg]')];
 /** 休息時段一列：開始、結束兩個時刻下拉（重設計第 1 批：一個時刻一個下拉，讀屏名稱帶時段名稱）。 */
@@ -506,43 +509,42 @@ describe('預覽彈窗：每天場數、逐場清單', () => {
   });
 });
 
-describe('排賽程：籤位表（對調籤位）', () => {
-  it('籤位照 draw.slots、隊名讀本組核准報隊（只讀一次）；有結果的籤位停用並寫原因', async () => {
+describe('排賽程：籤位摘要＋明細（站長 12-09 緊湊化，對齊賽程管理）', () => {
+  it('已鎖定且已抽籤：一列「籤位 4／4・已抽定」，按「明細」才展開每籤位隊名、場數與首末場時間；未鎖定、未抽籤都不出現', async () => {
     draw(schedEnv({ locked: true, done: [3, 4] }), HostSchedulePage);
-    await waitFor(() => expect(slotButtons()).toHaveLength(4));
-    expect(slotButtons().map((node) => node.textContent)).toEqual([
-      '籤位 1海風隊', '籤位 2雷霆隊', '籤位 3北區青年已有比賽結果', '籤位 4山貓隊已有比賽結果',
+    await waitFor(() => expect(slotHead()?.textContent).toBe('籤位 4／4・已抽定'));
+    expect(slotItems()).toHaveLength(0);
+    fireEvent.click(slotToggle()!);
+    expect(slotToggle()!.getAttribute('aria-expanded')).toBe('true');
+    expect(slotItems().map((node) => node.textContent)).toEqual([
+      '1海風隊3 場・09:00–10:00', '2雷霆隊3 場・09:00–10:00', '3北區青年3 場・09:00–10:00', '4山貓隊3 場・09:00–10:00',
     ]);
-    expect(slotButtons().map((node) => node.disabled)).toEqual([false, false, true, true]);
+    fireEvent.click(slotToggle()!);
+    expect(slotItems()).toHaveLength(0);
     cleanup();
     _resetAppConfirmForTest();
     draw(schedEnv(), HostSchedulePage);
-    expect(document.querySelector('[data-slot-table]')).toBeNull();
+    await waitFor(() => expect(document.querySelector('.cph-split')).not.toBeNull());
+    expect(document.querySelector('[data-slot-board]')).toBeNull();
     cleanup();
     draw(schedEnv({ locked: true, drawn: false }), HostSchedulePage);
     await waitFor(() => expect(document.querySelector('.cph-split')).not.toBeNull());
-    expect(document.querySelector('[data-slot-table]')).toBeNull();
+    expect(document.querySelector('[data-slot-board]')).toBeNull();
   });
 
-  it('點兩個籤位：跳確認、確認後帶版本呼叫 swapSlots，畫面上兩隊互換、說明回到初始', async () => {
-    const swap = vi.fn(async (input: { dvId: string; version: number }) => ({ dvId: input.dvId, version: input.version + 1 }));
-    draw(schedEnv({ locked: true, actions: { swapSlots: swap as CpActions['swapSlots'] } }), HostSchedulePage);
-    await waitFor(() => expect(slotButtons()).toHaveLength(4));
-    fireEvent.click(slotButtons()[0]!);
-    expect(slotButtons()[0]!.getAttribute('aria-pressed')).toBe('true');
-    expect(document.querySelector('.cph-slot-hint')?.textContent).toBe('已選籤位 1，再點一個籤位對調');
-    fireEvent.click(slotButtons()[2]!);
-    const ask = await screen.findByRole('alertdialog');
-    expect(ask.textContent).toContain('對調籤位 1（海風隊）');
-    expect(ask.textContent).toContain('與籤位 3（北區青年）？');
-    fireEvent.click(within(ask).getByRole('button', { name: '確認對調' }));
-    await waitFor(() => expect(swap).toHaveBeenCalledWith({ cid: expect.any(String), dvId: 'dv_adult', slotA: 1, slotB: 3, version: 3 }));
-    await waitFor(() => expect(slotButtons()[0]!.textContent).toBe('籤位 1北區青年'));
-    expect(slotButtons()[2]!.textContent).toBe('籤位 3海風隊');
-    expect(document.querySelector('.cph-slot-hint')?.textContent).toBe('點兩個籤位，可以對調兩隊');
+  it('明細只供檢查：沒有按鈕、不會對調籤位（換籤在賽程管理的場次列）', async () => {
+    const swap = vi.fn();
+    draw(schedEnv({ locked: true, actions: { swapSlots: swap as never } }), HostSchedulePage);
+    await waitFor(() => expect(slotToggle()).not.toBeNull());
+    fireEvent.click(slotToggle()!);
+    expect(slotItems()).toHaveLength(4);
+    expect(document.querySelectorAll('[data-slot-list] button')).toHaveLength(0);
+    fireEvent.click(slotItems()[0]!);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(swap).not.toHaveBeenCalled();
   });
 
-  it('摘要讀滿（14 個比賽日、只涵蓋籤位 1、2）：籤位表照 draw 畫出 4 個籤位與隊名，沒涵蓋到的不反灰', async () => {
+  it('摘要讀滿（14 個比賽日、只涵蓋籤位 1、2）：明細照 draw 畫出 4 個籤位與隊名，沒涵蓋到的寫 0 場；隊名只讀一次', async () => {
     const long: SummaryEntry[] = Array.from({ length: 14 }, (_, i) => ({
       id: `mt_l${i}`, dv: 'dv_adult', r: i + 1, no: i + 1, k: taipeiMs(2027, 1, 1 + i, 9, 0), v: null, vi: 0,
       h: { id: 'en_1', n: '海風隊', sl: 1 }, a: { id: 'en_2', n: '雷霆隊', sl: 2 }, s: [0, 0], st: 'scheduled', wo: null,
@@ -550,66 +552,35 @@ describe('排賽程：籤位表（對調籤位）', () => {
     const env = schedEnv({ locked: true, summary: long });
     const repo = env.repo as FakeCpRepo;
     draw(env, HostSchedulePage);
-    await waitFor(() => expect(slotButtons()).toHaveLength(4));
-    expect(slotButtons().map((node) => node.textContent)).toEqual(['籤位 1海風隊', '籤位 2雷霆隊', '籤位 3北區青年', '籤位 4山貓隊']);
-    expect(slotButtons().every((node) => !node.disabled)).toBe(true);
+    await waitFor(() => expect(slotToggle()).not.toBeNull());
+    fireEvent.click(slotToggle()!);
+    expect(slotItems().map((node) => node.textContent)).toEqual([
+      '1海風隊14 場・09:00–09:00', '2雷霆隊14 場・09:00–09:00', '3北區青年0 場', '4山貓隊0 場',
+    ]);
     expect(repo.calls().filter((name) => name === 'listApprovedInDivision')).toHaveLength(1);
   });
 
-  it('沒反灰的籤位其實已有結果：後端 SLOT_HAS_RESULT 擋下時顯示原因並重讀組別', async () => {
-    const swap = vi.fn(async () => { throw new CpCallError('SLOT_HAS_RESULT', { mtId: 'mt_x' }); });
-    const env = schedEnv({ locked: true, actions: { swapSlots: swap as never }, summary: [] });
-    const repo = env.repo as FakeCpRepo;
-    draw(env, HostSchedulePage);
-    await waitFor(() => expect(slotButtons()).toHaveLength(4));
-    const before = repo.calls().filter((name) => name === 'listDivisions').length;
-    fireEvent.click(slotButtons()[2]!);
-    fireEvent.click(slotButtons()[3]!);
-    const ask = await screen.findByRole('alertdialog');
-    fireEvent.click(within(ask).getByRole('button', { name: '確認對調' }));
-    await waitFor(() => expect(document.querySelector('[role="alert"]')?.textContent).toBe('這個籤位已有比賽結果，不能對調'));
-    await waitFor(() => expect(repo.calls().filter((name) => name === 'listDivisions').length).toBeGreaterThan(before));
-  });
-
-  it('兩組都已抽籤、隊名讀不到改用摘要：對調後本組換成本組的隊，不會抓到別組同號籤位（三方審 F1）', async () => {
+  it('兩組都已抽籤、隊名讀不到改用摘要：只拿本組的隊名，不會抓到別組同號籤位（三方審 F1）', async () => {
     const repo = createFakeCpRepo();
     Object.assign(repo, { listApprovedInDivision: async () => { throw new Error('offline'); } });
-    const swap = vi.fn(async (input: { dvId: string; version: number }) => ({ dvId: input.dvId, version: input.version + 1 }));
-    draw(schedEnv({ locked: true, youthDrawn: true, repo, actions: { swapSlots: swap as CpActions['swapSlots'] } }), HostSchedulePage);
-    await waitFor(() => expect(slotButtons()).toHaveLength(4));
-    expect(slotButtons()[0]!.textContent).toBe('籤位 1海風隊');
-    fireEvent.click(slotButtons()[0]!);
-    fireEvent.click(slotButtons()[2]!);
-    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: '確認對調' }));
-    await waitFor(() => expect(slotButtons()[0]!.textContent).toBe('籤位 1北區青年'));
-    expect(slotButtons()[2]!.textContent).toBe('籤位 3海風隊');
-    expect(slotButtons().map((node) => node.textContent).join()).not.toContain('少');
+    draw(schedEnv({ locked: true, youthDrawn: true, repo }), HostSchedulePage);
+    await waitFor(() => expect(slotToggle()).not.toBeNull());
+    fireEvent.click(slotToggle()!);
+    await waitFor(() => expect(slotItems()[0]?.textContent).toContain('海風隊'));
+    expect(slotItems().map((node) => node.textContent).join()).not.toContain('少');
   });
 
-  it('切換組別後，上一組點選的籤位不會留著（三方審 F4）', async () => {
+  it('切換組別：明細換成那一組的籤位與隊名、回到收合', async () => {
     draw(schedEnv({ locked: true, youthDrawn: true }), HostSchedulePage);
-    await waitFor(() => expect(slotButtons()).toHaveLength(4));
-    fireEvent.click(slotButtons()[2]!);
-    expect(slotButtons()[2]!.getAttribute('aria-pressed')).toBe('true');
+    await waitFor(() => expect(slotToggle()).not.toBeNull());
+    fireEvent.click(slotToggle()!);
+    expect(slotItems()[0]!.textContent).toContain('海風隊');
     pickOption(screen.getByRole('combobox', { name: '組別' }) as HTMLSelectElement, 'dv_u12');
-    await waitFor(() => expect(slotButtons()[0]?.textContent).toBe('籤位 1少1隊'));
-    expect(slotButtons().some((node) => node.getAttribute('aria-pressed') === 'true')).toBe(false);
-    expect(document.querySelector('.cph-slot-hint')?.textContent).toBe('點兩個籤位，可以對調兩隊');
-  });
-
-  it('確認框按取消不送出；同一個籤位點兩次就取消選取', async () => {
-    const swap = vi.fn();
-    draw(schedEnv({ locked: true, actions: { swapSlots: swap as never } }), HostSchedulePage);
-    await waitFor(() => expect(slotButtons()).toHaveLength(4));
-    fireEvent.click(slotButtons()[1]!);
-    fireEvent.click(slotButtons()[1]!);
-    expect(slotButtons()[1]!.getAttribute('aria-pressed')).toBe('false');
-    fireEvent.click(slotButtons()[0]!);
-    fireEvent.click(slotButtons()[1]!);
-    const ask = await screen.findByRole('alertdialog');
-    fireEvent.click(ask.querySelector('#app-confirm-cancel') as HTMLButtonElement);
-    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
-    expect(swap).not.toHaveBeenCalled();
+    // 換組先收起（那組隊名讀到才畫），讀到後再展開
+    await waitFor(() => expect(slotToggle()?.getAttribute('aria-expanded')).toBe('false'));
+    expect(slotItems()).toHaveLength(0);
+    fireEvent.click(slotToggle()!);
+    await waitFor(() => expect(slotItems()[0]?.textContent).toContain('少1隊'));
   });
 });
 
@@ -708,12 +679,12 @@ describe('排賽程：清除這組賽程（站長 12-02 方案甲）', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: '清除這組賽程' }));
   };
 
-  it('頁首 ⋮ 有清除這組賽程；確認後呼叫 clearSchedule，這組回到尚未排賽程、籤位表拿掉；取消則不送', async () => {
+  it('頁首 ⋮ 有清除這組賽程；確認後呼叫 clearSchedule，這組回到尚未排賽程、籤位摘要拿掉；取消則不送', async () => {
     const clear = vi.fn(async () => ({}));
     const env = schedEnv({ locked: true, actions: { clearSchedule: clear as CpActions['clearSchedule'] } });
     const repo = env.repo as FakeCpRepo;
     draw(env, HostSchedulePage);
-    await waitFor(() => expect(slotButtons()).toHaveLength(4));
+    await waitFor(() => expect(slotToggle()).not.toBeNull());
     const reads = () => repo.calls().filter((name) => name === 'listApprovedInDivision').length;
     expect(reads()).toBe(1);
     openClear();
@@ -730,16 +701,16 @@ describe('排賽程：清除這組賽程（站長 12-02 方案甲）', () => {
     await waitFor(() => expect(clear).toHaveBeenCalledWith({ cid: expect.any(String), dvId: 'dv_adult' }));
     await waitFor(() => expect(screen.getByText('尚未排賽程')).toBeTruthy());
     expect(clearBtn()).toBeNull();
-    expect(document.querySelector('[data-slot-table]')).toBeNull();
-    // 清除後不再讀籤位隊名（組別的籤位欄位已一併清掉），之後也不會冒出籤位表
+    expect(document.querySelector('[data-slot-board]')).toBeNull();
+    // 清除後不再讀籤位隊名（組別的籤位欄位已一併清掉），之後也不會冒出籤位摘要
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(reads()).toBe(1);
-    expect(document.querySelector('[data-slot-table]')).toBeNull();
+    expect(document.querySelector('[data-slot-board]')).toBeNull();
   });
 
   it('摘要看得到有結果的場次：不顯示清除鈕', async () => {
     draw(schedEnv({ locked: true, done: [3, 4] }), HostSchedulePage);
-    await waitFor(() => expect(slotButtons()).toHaveLength(4));
+    await waitFor(() => expect(slotToggle()).not.toBeNull());
     expect(clearBtn()).toBeNull();
   });
 

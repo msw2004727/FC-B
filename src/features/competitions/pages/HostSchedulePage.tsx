@@ -26,9 +26,9 @@ import {
   type ParsedSchedule,
 } from '../data/host-write';
 import { CP_READ_LIMIT } from '../data/types';
-import type { CompetitionDoc, DivisionDoc, SchedBreak, StaffDoc, SummaryEntry } from '../data/types';
+import type { CompetitionDoc, SchedBreak, StaffDoc, SummaryEntry } from '../data/types';
 import { taipeiParts } from '../format';
-import { withBreaks } from '../data/schedule-present';
+import { formatKickoffClock, withBreaks } from '../data/schedule-present';
 import { matchDayOf } from '../data/match-day';
 import { scheduleLabels } from '../ui/schedule-board';
 import type { CpBundle, CpInjectedEnv } from '../env';
@@ -243,67 +243,53 @@ function PreviewRows({ ct, rows, venues, weekdays, breaks }: {
   );
 }
 
-/** 籤位表一列：籤位、隊名、是否已有比賽結果（有就不能對調）。 */
-interface SlotRow { sl: number; name: string; done: boolean }
+/** 籤位摘要一列：籤位、隊名、場數與首末場時間。 */
+interface SlotRow { sl: number; name: string; stat: string }
 
 /**
- * 籤位表的列（顧問 §3.1159 採 A）：籤位以組別文件的 draw.slots 為準（不靠摘要，長賽事也完整）。
- * 隊名先用本組核准報隊，沒有再用摘要；反灰只看已讀到的摘要片（摘要沒涵蓋的籤位不反灰，按下去由後端 SLOT_HAS_RESULT 擋）。
+ * 籤位摘要的列（顧問 §3.1159 採 A）：籤位以組別文件的 draw.slots 為準（不靠摘要，長賽事也完整）。
+ * 隊名先用本組核准報隊，沒有再用摘要；場數與首末場時間只看已讀到的摘要片（已取消不算，時間待定只算場數）。
  */
-function slotRowsOf(draw: readonly string[], names: ReadonlyMap<string, string>, rows: readonly SummaryEntry[]): SlotRow[] {
-  const bySl = new Map<number, { name: string; done: boolean }>();
-  for (const row of rows) {
-    const done = row.st !== 'scheduled' && row.st !== 'postponed';
-    for (const side of [row.h, row.a]) {
-      if (typeof side.sl !== 'number') continue;
-      const cur = bySl.get(side.sl) ?? { name: side.n, done: false };
-      cur.done = cur.done || done;
-      bySl.set(side.sl, cur);
-    }
-  }
-  return draw.map((enId, i) => ({ sl: i + 1, name: names.get(enId) ?? bySl.get(i + 1)?.name ?? '', done: bySl.get(i + 1)?.done ?? false }));
+function slotRowsOf(ct: ReturnType<typeof ctOrKey>, draw: readonly string[], names: ReadonlyMap<string, string>, rows: readonly SummaryEntry[]): SlotRow[] {
+  return draw.map((enId, i) => {
+    const sl = i + 1;
+    const mine = rows.filter((row) => row.st !== 'cancelled' && (row.h.sl === sl || row.a.sl === sl));
+    const times = mine.flatMap((row) => (row.k == null ? [] : [row.k])).sort((a, b) => a - b);
+    const side = mine.flatMap((row) => [row.h, row.a]).find((x) => x.sl === sl);
+    return {
+      sl,
+      name: names.get(enId) ?? side?.n ?? '',
+      stat: times.length > 0
+        ? ct('slotStat', { n: mine.length, from: formatKickoffClock(times[0]!), to: formatKickoffClock(times[times.length - 1]!) })
+        : ct('slotStatN', { n: mine.length }),
+    };
+  });
 }
 
 /**
- * 籤位表（籤位模型 S3，設計書 §2.5）：已鎖定、這組已抽籤時出現。點兩列跳確認，兩隊的場次互換、時間場地不變。
- * 已有比賽結果的籤位反灰、旁邊寫原因。
+ * 籤位摘要（站長 12-09，對齊賽程管理）：已鎖定、這組已抽籤時出現。一列「籤位 6／6・已抽定」＋「明細」展開。
+ * 只供檢查，不再是換籤入口（換籤在賽程管理的場次列點隊名）。
  */
-function SlotTable({ ct, rows, busy, onSwap }: {
-  ct: ReturnType<typeof ctOrKey>;
-  rows: readonly SlotRow[];
-  busy: boolean;
-  onSwap: (a: SlotRow, b: SlotRow) => Promise<void>;
-}): JSX.Element {
-  const [pick, setPick] = useState<number | null>(null);
-  async function choose(row: SlotRow): Promise<void> {
-    if (busy || row.done) return;
-    if (pick == null) { setPick(row.sl); return; }
-    if (pick === row.sl) { setPick(null); return; }
-    const first = rows.find((item) => item.sl === pick);
-    setPick(null);
-    if (first) await onSwap(first, row);
-  }
+function SlotSummary({ ct, rows }: { ct: ReturnType<typeof ctOrKey>; rows: readonly SlotRow[] }): JSX.Element {
+  const [open, setOpen] = useState(false);
   return (
-    <CpCard>
-      <h3 class="cp3-sec-h">{ct('slotTableTitle')}</h3>
-      <p class="cps-cap cph-slot-hint" style="margin:-4px 0 8px">{ct(pick == null ? 'slotTableHint' : 'slotTablePickSecond', { n: pick ?? 0 })}</p>
-      <div class="cps-stack" style="gap:6px" data-slot-table>
-        {rows.map((row) => (
-            <button
-              key={row.sl}
-              type="button"
-              class={`cph-slot${pick === row.sl ? ' is-picked' : ''}`}
-              aria-pressed={pick === row.sl}
-              disabled={busy || row.done}
-              onClick={() => { void choose(row); }}
-            >
-              <span class="cps-sub cph-slot__n">{ct('sideSlot', { n: row.sl })}</span>
-              <span class="cph-slot__t">{row.name}</span>
-              {row.done ? <span class="cps-cap">{ct('slotHasResult')}</span> : null}
-            </button>
-        ))}
+    <section class="cph-sgs" style={`${FORM_W};margin:-4px 0`} data-slot-board>
+      <div class="cph-sgh">
+        <h4 class="cp3-day">{ct('slotSumDrawn', { a: rows.filter((row) => row.name).length, b: rows.length })}</h4>
+        <button type="button" class="cp3-textlink" aria-expanded={open} onClick={() => setOpen(!open)}>{ct(open ? 'slotLess' : 'slotMore')}</button>
       </div>
-    </CpCard>
+      {open ? (
+        <ul class="cph-slst" data-slot-list>
+          {rows.map((row) => (
+            <li key={row.sl} class={row.name ? undefined : 'is-empty'}>
+              <b>{row.sl}</b>
+              <span>{row.name || ct('slotVacant')}</span>
+              <i>{row.stat}</i>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </section>
   );
 }
 
@@ -386,7 +372,7 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
   const [formError, setFormError] = useState<{ reason: string; params?: Record<string, unknown> } | null>(null);
   const [busy, setBusy] = useState(false);
   // 送出中的是哪一顆（預覽／產生賽程／清除）：只讓那顆轉圈，busy 只負責停用
-  const [acting, setActing] = useState<'preview' | 'generate' | 'clear' | 'swap' | null>(null);
+  const [acting, setActing] = useState<'preview' | 'generate' | 'clear' | null>(null);
   const [clearOpen, setClearOpen] = useState(false);
   // 預覽彈窗（臨時）：只讀不寫，關掉後表單不變。
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -521,18 +507,6 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slotKey]);
-
-  /** 重讀摘要片（對調被 SLOT_HAS_RESULT 擋下時，更新反灰）。注入環境不重讀。 */
-  async function reloadSummary(): Promise<void> {
-    if (env.bundle) return;
-    try {
-      const read = await env.repo.listSummaryShards(cid);
-      setSummaryShards(read.shards);
-      setSummary(read.rows);
-    } catch {
-      // 維持畫面
-    }
-  }
 
   function dropHeld(): void {
     setHeld(null);
@@ -713,50 +687,6 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
     }
   }
 
-  /** 籤位模型 S3：對調兩個籤位。成功後就地換摘要片上的隊伍、版本 +1（0 額外讀）。 */
-  async function swapSlots(division: DivisionDoc, a: SlotRow, b: SlotRow): Promise<void> {
-    if (lock.current) return;
-    lock.current = true;
-    const ok = await dangerConfirm(ct('slotSwapAsk', { a: a.sl, an: a.name, b: b.sl, bn: b.name }), { okText: ct('slotSwapOk') });
-    if (!ok) {
-      lock.current = false;
-      return;
-    }
-    setBusy(true);
-    setActing('swap');
-    try {
-      const res = await env.actions.swapSlots({ cid, dvId: division.dvId, slotA: a.sl, slotB: b.sl, version: division.schedVersion ?? 0 });
-      const swapSide = (side: SummaryEntry['h']): SummaryEntry['h'] => {
-        if (side.sl !== a.sl && side.sl !== b.sl) return side;
-        // 三方審 F1：只在本組的摘要找來源隊伍（別組也有同號籤位）；隊徽照來源覆寫，來源沒有就拿掉
-        const src = (summary ?? []).filter((row) => row.dv === division.dvId).flatMap((row) => [row.h, row.a])
-          .find((x) => x.sl === (side.sl === a.sl ? b.sl : a.sl) && x.id);
-        if (!src) return side;
-        const { l: _l, ...rest } = side;
-        return { ...rest, id: src.id, n: src.n, ...(src.l ? { l: src.l } : {}) };
-      };
-      setSummary((rows) => (rows ? rows.map((row) => (row.dv === division.dvId ? { ...row, h: swapSide(row.h), a: swapSide(row.a) } : row)) : rows));
-      const nextDraw = [...(division.drawSlots ?? [])];
-      [nextDraw[a.sl - 1], nextDraw[b.sl - 1]] = [nextDraw[b.sl - 1]!, nextDraw[a.sl - 1]!];
-      setBundle((cur) => (cur ? {
-        ...cur,
-        divisions: cur.divisions.map((item) => (item.dvId === division.dvId ? { ...item, schedVersion: res.version, drawSlots: nextDraw } : item)),
-      } : cur));
-      setSlotNames((cur) => (cur ? { key: `${division.dvId}@${res.version}`, names: cur.names } : cur));
-      toast.show({ message: ct('slotSwapDone', { a: a.sl, b: b.sl }), tone: 'success' });
-    } catch (err) {
-      const info = errorOf(err);
-      showReason(info.reason, info.params);
-      // 被擋（例如摘要沒涵蓋到、其實已有結果的籤位）：重讀組別與摘要片，籤位表跟著更新反灰
-      void refreshState();
-      if (info.reason === 'SLOT_HAS_RESULT') void reloadSummary();
-    } finally {
-      lock.current = false;
-      setBusy(false);
-      setActing(null);
-    }
-  }
-
   async function askClear(name: string, n: number): Promise<void> {
     if (lock.current) return;
     if (!(await dangerConfirm(ct('schedClearDvAsk', { name, n }), { okText: ct('schedClear'), danger: true }))) return;
@@ -838,7 +768,7 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
   const over = (current?.maxTeams ?? 0) > SLOT_MAX;
   // 籤位表：已鎖定、這組已抽籤；籤位照 draw.slots，隊名讀到才畫（顧問 §3.1159）
   const slotRows = slotKey != null && slotNames?.key === slotKey && current
-    ? slotRowsOf(current.drawSlots ?? [], slotNames.names, (summary ?? []).filter((row) => row.dv === dvId))
+    ? slotRowsOf(ct, current.drawSlots ?? [], slotNames.names, (summary ?? []).filter((row) => row.dv === dvId))
     : [];
 
   function patchDay(index: number, patch: Partial<DayDraft>): void {
@@ -886,18 +816,29 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
       // 危險動作收進頁首 ⋮，跟頁底的產生賽程隔開；選了照舊跳二次確認
       menu={canClear ? <MoreMenu label={ct('more')} items={[{ key: 'clear', label: ct('schedClearDv'), danger: true, onSelect: () => { void askClear(dvName, dvCount); } }]} /> : undefined}
     >
-      {/* 參數列卡：組別→目前賽程→賽制→每場→緩衝→場地，一列一項；標籤用行內 flex:1（.cph-grow 的 max-width 會讓長譯文折行） */}
+      {/* 參數列卡（站長 12-09 緊湊化）：組別＋賽制同列→目前賽程→每場＋緩衝同列→場地；放不下時右半整組換到下一列靠右，標籤不折行 */}
       <section class="cps-card d2-rows d2-lines" style={FORM_W}>
-        {divisions.length > 1 ? (
-          <label class="cph-trow">
-            <span style="flex:1">{ct('divisionPick')}</span>
+        <div class="cph-trow" style="flex-wrap:wrap;column-gap:16px">
+          {divisions.length > 1 ? (
+            <span style="flex:1;display:flex;align-items:center;gap:8px;white-space:nowrap">
+              <span aria-hidden="true">{ct('divisionPick')}</span>
+              <span class="ui-select">
+                <select aria-label={ct('divisionPick')} value={dvId} disabled={busy} onChange={(event) => { setDvId(event.currentTarget.value); clearHeld(); }}>
+                  {divisions.map((division) => <option key={division.dvId} value={division.dvId}>{division.name}</option>)}
+                </select>
+              </span>
+            </span>
+          ) : null}
+          <span style={`display:flex;align-items:center;gap:8px;white-space:nowrap;margin-left:auto${divisions.length > 1 ? '' : ';flex:1'}`}>
+            <span aria-hidden="true" style={divisions.length > 1 ? undefined : 'flex:1'}>{ct('schedFormat')}</span>
             <span class="ui-select">
-              <select aria-label={ct('divisionPick')} value={dvId} disabled={busy} onChange={(event) => { setDvId(event.currentTarget.value); clearHeld(); }}>
-                {divisions.map((division) => <option key={division.dvId} value={division.dvId}>{division.name}</option>)}
+              <select aria-label={ct('schedFormat')} value={legs === 2 ? '2' : '1'} disabled={busy} onChange={(event) => { setLegs(event.currentTarget.value === '2' ? 2 : 1); clearHeld(); }}>
+                <option value="1">{ct('schedSingle')}</option>
+                <option value="2">{ct('schedDouble')}</option>
               </select>
             </span>
-          </label>
-        ) : null}
+          </span>
+        </div>
         {/* 長譯文（en、vi）放不下一行時，待定＋場數整組換到下一列靠右，標籤不折行 */}
         <div class="cph-trow" style="flex-wrap:wrap">
           <span style="flex:1;white-space:nowrap">{ct('schedNow')}</span>
@@ -908,23 +849,19 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
             ) : <span style="color:var(--d2-text-2)">{ct('schedNone')}</span>}
           </span>
         </div>
-        <label class="cph-trow">
-          <span style="flex:1">{ct('schedFormat')}</span>
-          <span class="ui-select">
-            <select aria-label={ct('schedFormat')} value={legs === 2 ? '2' : '1'} disabled={busy} onChange={(event) => { setLegs(event.currentTarget.value === '2' ? 2 : 1); clearHeld(); }}>
-              <option value="1">{ct('schedSingle')}</option>
-              <option value="2">{ct('schedDouble')}</option>
-            </select>
+        {/* 每場＋緩衝同列：畫面用短標籤，讀屏仍念完整的「每場分鐘數」「場間緩衝（分鐘）」 */}
+        <div class="cph-trow" style="flex-wrap:wrap;column-gap:16px">
+          <span style="flex:1;display:flex;align-items:center;gap:6px;white-space:nowrap">
+            <span aria-hidden="true">{ct('schedMinShort')}</span>
+            <NarrowSelect label={ct('schedMinutes')} options={numSteps(1, 30, 180, minutes)} value={minutes} disabled={busy} onChange={(value) => { setMinutes(value); clearHeld(); }} />
+            <span aria-hidden="true">{ct('schedMinUnit')}</span>
           </span>
-        </label>
-        <label class="cph-trow">
-          <span style="flex:1">{ct('schedMinutes')}</span>
-          <NarrowSelect label={ct('schedMinutes')} options={numSteps(1, 30, 180, minutes)} value={minutes} disabled={busy} onChange={(value) => { setMinutes(value); clearHeld(); }} />
-        </label>
-        <label class="cph-trow">
-          <span style="flex:1">{ct('schedBuffer')}</span>
-          <NarrowSelect label={ct('schedBuffer')} options={numSteps(0, 15, 60, buffer)} value={buffer} disabled={busy} onChange={(value) => { setBuffer(value); clearHeld(); }} />
-        </label>
+          <span style="display:flex;align-items:center;gap:6px;white-space:nowrap;margin-left:auto">
+            <span aria-hidden="true">{ct('schedBufShort')}</span>
+            <NarrowSelect label={ct('schedBuffer')} options={numSteps(0, 15, 60, buffer)} value={buffer} disabled={busy} onChange={(value) => { setBuffer(value); clearHeld(); }} />
+            <span aria-hidden="true">{ct('schedMinUnit')}</span>
+          </span>
+        </div>
         {/* 使用場地：勾選框靠右緣、放不下整顆換列。不掛 .cph-trow（.cph-trow label 會把勾選框的 label 藏成讀屏專用） */}
         <div style="display:flex;align-items:center;flex-wrap:wrap;gap:4px;min-height:44px;padding:2px 0">
           <span style="flex:1">{ct('schedVenues')}</span>
@@ -950,18 +887,22 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
         </div>
       </section>
       {slotRows.length > 1 && current ? (
-        <SlotTable key={dvId} ct={ct} rows={slotRows} busy={busy} onSwap={(a, b) => swapSlots(current, a, b)} />
+        <SlotSummary key={dvId} ct={ct} rows={slotRows} />
       ) : null}
       {/* 比賽日卡（議程式）：「第 N 天＋日期」→ 比賽時間列（時鐘圖示，父）→ 休息時段列（左側導線，子） */}
       <section class="cps-card" style={FORM_W}>
-        <h3 class="cp3-sec-h">{ct('schedMatchDay')}</h3>
+        {/* 標題列右側放「新增比賽日」（站長 12-09 緊湊化，取代卡片底部單獨一列） */}
+        <div class="cps-head-row">
+          <h3 class="cp3-sec-h">{ct('schedMatchDay')}</h3>
+          <Button variant="secondary" size="sm" leading={<PlusIcon />} disabled={busy} onClick={addDay}>{ct('schedAddDay')}</Button>
+        </div>
         <div class="d2-lines">
           {days.map((day, index) => {
             const segs = day.segs ?? [];
             const dayName = ct('schedDayN', { n: index + 1 });
             const segOptions = segSteps(day.start, day.end);
             return (
-              <div key={day.id ?? `idx-${index}`} role="group" aria-label={dayName} style="padding:8px 0">
+              <div key={day.id ?? `idx-${index}`} role="group" aria-label={dayName} style="padding:4px 0">
                 <div class="cph-trow">
                   <span aria-hidden="true" style="flex:0 0 auto;min-width:52px;font-size:15px;font-weight:600;color:var(--d2-text);white-space:nowrap">{dayName}</span>
                   <DateField id={`cp-day-${day.id ?? index}`} label={`${dayName} ${ct('schedDate')}`} value={day.date} disabled={busy} onValueChange={(value) => patchDay(index, { date: value })} />
@@ -992,8 +933,14 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
                   <NarrowSelect label={`${dayName} ${ct('schedStart')}`} options={withCurrent(DAY_STEPS, day.start)} value={day.start} disabled={busy} onChange={(value) => patchDay(index, { start: value })} />
                   <span aria-hidden="true">–</span>
                   <NarrowSelect label={`${dayName} ${ct('schedEnd')}`} options={withCurrent(DAY_END_STEPS, day.end)} value={day.end} disabled={busy} onChange={(value) => patchDay(index, { end: value })} />
+                  {/* 「新增時段」併進比賽時間列右側（取代導線下方單獨一列）；滿 4 段不出現 */}
+                  {segs.length >= SEG_MAX ? null : (
+                    <span style="margin-left:auto">
+                      <Button variant="ghost" size="sm" leading={<PlusIcon />} disabled={busy} onClick={() => addSeg(index)}>{ct('schedSegAdd')}</Button>
+                    </span>
+                  )}
                 </div>
-                <div style="margin-left:25px;padding-left:29px;border-left:2px solid var(--d2-line)">
+                {segs.length > 0 ? <div style="margin-left:25px;padding-left:29px;border-left:2px solid var(--d2-line)">
                   {segs.map((seg) => {
                     const segName = seg.label || ct('schedSegName');
                     return (
@@ -1016,18 +963,10 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
                       </div>
                     );
                   })}
-                  {segs.length >= SEG_MAX ? null : (
-                    <div class="cph-trow">
-                      <Button variant="ghost" size="sm" leading={<PlusIcon />} disabled={busy} onClick={() => addSeg(index)}>{ct('schedSegAdd')}</Button>
-                    </div>
-                  )}
-                </div>
+                </div> : null}
               </div>
             );
           })}
-        </div>
-        <div class="cph-start">
-          <Button variant="secondary" size="sm" leading={<PlusIcon />} disabled={busy} onClick={addDay}>{ct('schedAddDay')}</Button>
         </div>
       </section>
       {sheetOpen && preview ? (

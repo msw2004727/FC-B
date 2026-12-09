@@ -65,6 +65,7 @@ const PAGES: Record<string, ComponentType> = {
   'real-host-slots-drawn': HostMatchesPage,
   'real-host-matches-many': HostMatchesPage,
   'real-host-schedule': HostSchedulePage,
+  'real-host-schedule-full': HostSchedulePage,
   'real-score-sheet': HostMatchesPage,
   'real-reschedule-clash': HostMatchesPage,
   'real-shift-day': HostMatchesPage,
