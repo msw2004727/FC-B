@@ -3,24 +3,28 @@
 // 說明是「・」分隔的關鍵字；每個詞包 .ui-nobr，真的放不下（放大字級）時只在「・」處換行，不拆詞
 // （.cps-root 的按鈕標題是 nowrap，小字在 competitions.css 改回 normal 才換得了行）。
 // 可及名稱維持只有標題（aria-label），小字用 aria-describedby 當說明，讀屏照樣會念。
+// state（主辦卡開賽前四步，站長 12-09）：「已完成／尚未完成」放在 hidden 節點，只接進 aria-describedby 讓讀屏唸，畫面不顯示（CSS 0 B）。
 import type { JSX } from 'preact';
 import { useId } from 'preact/hooks';
 import { Action } from '@/ui/action';
 import { Text } from '@/ui/Text';
 import { NextIcon } from './shell';
 
-export function HintRow({ label, hint, icon, onClick, style }: {
+export function HintRow({ label, hint, icon, onClick, style, state }: {
   label: string;
   hint: string;
   icon: JSX.Element;
   onClick: () => void;
   /** 行內樣式（主辦卡「賽前設定」展開後的子層導線，cp-host 第 2 批） */
   style?: string;
+  /** 讀屏額外唸的完成狀態（看不到） */
+  state?: string;
 }): JSX.Element {
   const hintId = useId();
+  const stateId = useId();
   const words = hint.split('・');
   return (
-    <Action class="ui-button ui-button--ghost ui-button--md" style={style} aria-label={label} aria-describedby={hintId} onClick={onClick}>
+    <Action class="ui-button ui-button--ghost ui-button--md" style={style} aria-label={label} aria-describedby={state ? `${stateId} ${hintId}` : hintId} onClick={onClick}>
       <span class="ui-button__icon" aria-hidden="true">{icon}</span>
       <span class="ui-button__label">
         <Text>{label}</Text>
@@ -31,6 +35,7 @@ export function HintRow({ label, hint, icon, onClick, style }: {
         </span>
       </span>
       <span class="ui-button__icon" aria-hidden="true"><NextIcon /></span>
+      {state ? <span id={stateId} hidden>{state}</span> : null}
     </Action>
   );
 }

@@ -1,10 +1,7 @@
-// 主辦卡進度列（籤位模型 S0，顧問 §3.1111）：四項判斷、記分員覆蓋、顯示與另讀條件、畫面。
-import { cleanup, fireEvent, render } from '@testing-library/preact';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+// 主辦卡開賽前四步（籤位模型 S0，顧問 §3.1111；站長 12-09 改成號碼圓圈填滿）：四項判斷與缺項、記分員覆蓋、顯示與另讀條件。
+import { describe, expect, it } from 'vitest';
 import type { StaffAssignment } from '../data/types';
-import { HostProgress, HostProgressTip, hostProgressNeedsStaff, hostProgressOf, hostProgressShown, scorersCover } from './host-progress';
-
-afterEach(() => cleanup());
+import { hostProgressNeedsStaff, hostProgressOf, hostProgressShown, scorersCover, STEP4_NEEDS_PUBLISH } from './host-progress';
 
 const COVER = { url: 'https://example.test/c.jpg', thumb: 'https://example.test/t.jpg' };
 const VENUE = { name: '示範球場' } as never;
@@ -72,6 +69,43 @@ describe('hostProgressOf', () => {
     expect(p('published', null)).toBe(false);
     expect(p('published', full, null as never)).toBe(false); // 摘要讀不到：不能打勾
   });
+
+  it('④ 另一種對法（needsPublish=false）：只看每場都有記分員，草稿也算完成（顧問 §3.1466 C）', () => {
+    const divisions = [dv({ scheduledMatches: 1 })];
+    const p = (needsPublish?: boolean) =>
+      hostProgressOf({ competition: comp({ status: 'draft' }), divisions, staff: [scorer(['a0'])], matches: ms(['a0']), now: NOW, needsPublish })[3];
+    expect(STEP4_NEEDS_PUBLISH).toBe(true);
+    expect(p()).toEqual({ key: 'publish', done: false, needs: [{ key: 'hostNeedPublish' }] });
+    expect(p(false)).toEqual({ key: 'publish', done: true, needs: [] });
+  });
+});
+
+describe('缺項（未完成的列畫「還差：…」，顧問 §3.1466 B1）', () => {
+  const needs = (over: Record<string, unknown>, divisions: ReturnType<typeof dv>[], staff: StaffAssignment[] | null = null, matches: ReturnType<typeof ms> | null = null) =>
+    Object.fromEntries(hostProgressOf({ competition: comp(over), divisions, staff, matches, now: NOW }).map((i) => [i.key, i.needs.map((n) => n.params ? `${n.key}:${n.params.n}` : n.key)]));
+  it('完成的項目沒有缺項；① 只列缺的（場地、封面）', () => {
+    expect(needs({}, [dv()]).info).toEqual([]);
+    expect(needs({ venues: [] }, [dv()]).info).toEqual(['hostNeedVenue']);
+    expect(needs({ cover: null }, [dv()]).info).toEqual(['hostNeedCover']);
+    expect(needs({ venues: [], cover: null }, [dv()]).info).toEqual(['hostNeedVenue', 'hostNeedCover']);
+  });
+  it('② 有待審寫待審隊數（各組合計），沒有待審寫補滿上限', () => {
+    expect(needs({}, [dv({ entryCount: 9 }), dv({ approvedCount: 2, entryCount: 4 })]).teams).toEqual(['hostNeedPending:3']);
+    expect(needs({}, [dv({ approvedCount: 6, entryCount: 6 })]).teams).toEqual(['hostNeedSlots']);
+    expect(needs({}, []).teams).toEqual(['hostNeedSlots']);
+  });
+  it('③ 未鎖定＋未排列兩項；已鎖未排只列產生賽程；待抽籤只寫抽籤', () => {
+    expect(needs({}, [dv()]).schedule).toEqual(['hostNeedLock', 'hostNeedSchedule']);
+    expect(needs({}, [dv({ scheduledMatches: 3 })]).schedule).toEqual(['hostNeedLock']);
+    expect(needs({ rostersLockedAt: 1 }, [dv(), dv({ scheduledMatches: 3 })]).schedule).toEqual(['hostNeedSchedule']);
+    expect(needs({ rostersLockedAt: 1 }, [dv({ scheduledMatches: 3, slotMode: true, slotDrawn: false })]).schedule).toEqual(['hostNeedDraw']);
+  });
+  it('④ 記分員沒排滿寫排記分員（草稿也一樣，不先提發布）；排滿但草稿寫發布', () => {
+    const divisions = [dv({ scheduledMatches: 1 })];
+    expect(needs({ status: 'draft' }, divisions, null, ms(['a0'])).publish).toEqual(['hostNeedScorers']);
+    expect(needs({ status: 'draft' }, divisions, [scorer(['a0'])], ms(['a0'])).publish).toEqual(['hostNeedPublish']);
+    expect(needs({}, divisions, [scorer(['a0'])], ms(['a0'])).publish).toEqual([]);
+  });
 });
 
 describe('scorersCover', () => {
@@ -121,44 +155,5 @@ describe('顯示與另讀條件', () => {
     expect(hostProgressNeedsStaff({ canHost: true, phase: 'warm', divisions: [dv()] })).toBe(false);
     expect(hostProgressNeedsStaff({ canHost: false, phase: 'warm', divisions: withSched })).toBe(false);
     expect(hostProgressNeedsStaff({ canHost: true, phase: 'live', divisions: withSched })).toBe(false);
-  });
-});
-
-describe('HostProgress 畫面', () => {
-  it('完成畫打勾、未完成畫空圈；看得到短字，讀屏讀隱藏的「全名：狀態」', () => {
-    const label = (k: string) => ({
-      progAria: '準備進度', progDone: '已完成', progTodo: '尚未完成',
-      prog_info: '資料封面', prog_info_full: '賽事資料＋封面',
-      prog_teams: '組別隊數', prog_teams_full: '組別與隊數',
-    } as Record<string, string>)[k] ?? k;
-    render(<HostProgress items={[{ key: 'info', done: true }, { key: 'teams', done: false }]} label={label} open="teams" onPick={() => {}} />);
-    expect(document.querySelector('ol.d2-prog')?.getAttribute('aria-label')).toBe('準備進度');
-    const rows = [...document.querySelectorAll('ol.d2-prog > li')];
-    expect(rows.map((li) => li.querySelector('span[aria-hidden="true"]')?.textContent)).toEqual(['資料封面', '組別隊數']);
-    expect(rows.map((li) => li.querySelector('.d2-prog__sr')?.textContent)).toEqual(['賽事資料＋封面：已完成', '組別與隊數：尚未完成']);
-    expect(rows.every((li) => !li.hasAttribute('aria-label'))).toBe(true);
-    expect(rows[0]?.classList.contains('is-done')).toBe(true);
-    expect(rows[0]?.querySelector('svg path')).not.toBeNull();
-    expect(rows[1]?.querySelector('svg path')).toBeNull();
-    expect(rows.map((li) => li.querySelector('button.d2-prog__btn')?.getAttribute('aria-expanded'))).toEqual(['false', 'true']);
-  });
-});
-
-describe('HostProgressTip 點外面', () => {
-  it('點進度列的項目不算外面（交給按鈕自己切換；真機監聽器之間會先重繪，先關會讓同一項又打開）；點氣泡裡面不關；點其他地方關', async () => {
-    const onClose = vi.fn();
-    const label = (k: string) => k;
-    render(
-      <nav>
-        <HostProgress items={[{ key: 'info', done: false }]} label={label} open="info" onPick={() => {}} />
-        <HostProgressTip itemKey="info" label={label} onClose={onClose} />
-      </nav>,
-    );
-    await new Promise((r) => setTimeout(r, 30)); // 等 document 監聽掛上
-    fireEvent.click(document.querySelector('ol.d2-prog .d2-prog__btn')!);
-    fireEvent.click(document.querySelector('.d2-prog__tip p')!);
-    expect(onClose).not.toHaveBeenCalled();
-    fireEvent.click(document.body);
-    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

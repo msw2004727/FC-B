@@ -294,16 +294,17 @@ describe('詳情四狀態', () => {
     expect(card?.querySelector('.d2-manage__k .ui-button')).toBeNull();
     expect(view.container.querySelector('section.d2-hero .d2-cells__act .ui-button')?.textContent).toBe('發布');
     // 入口列的可及名稱只有標題；標題下的關鍵字小字用 aria-describedby 當說明（站長 12-08 選寫法 A）
-    // cp-host 第 2 批（站長 12-09 題 1 備案）：依生命週期 1 編輯賽事（子列賽事規則）→ 2 報隊管理 → 3 排賽程 → 4 指派工作人員，
+    // cp-host 第 2 批（站長 12-09 題 1 備案）：依生命週期 1 編輯賽事 → 2 報隊管理 → 3 排賽程 → 4 指派工作人員（12-09 賽事規則子列拿掉，資訊卡已有入口），
     // 「比賽日」群組放賽程管理；延期或取消移到右上「⋮」
     const all = [...(card?.querySelectorAll(':scope > .ui-button') ?? [])];
-    expect(all.map((node) => node.getAttribute('aria-label') ?? node.textContent)).toEqual(['編輯賽事', '賽事規則', '報隊管理', '排賽程', '指派工作人員', '賽程管理']);
+    expect(all.map((node) => node.getAttribute('aria-label') ?? node.textContent)).toEqual(['編輯賽事', '報隊管理', '排賽程', '指派工作人員', '賽程管理']);
     expect([...(card?.querySelectorAll(':scope > .d2-manage__k') ?? [])].map((node) => node.textContent)).toEqual(['主辦專用', '比賽日']);
     const rowButtons = all.filter((node) => node.hasAttribute('aria-describedby'));
     // 看得到的標題（小字前面那一段）與 aria-label 一致
     expect(rowButtons.map((node) => node.querySelector('.ui-button__label > :first-child')?.textContent)).toEqual(['編輯賽事', '報隊管理', '排賽程', '指派工作人員', '賽程管理']);
-    expect(rowButtons.map((node) => document.getElementById(node.getAttribute('aria-describedby') ?? '')?.textContent)).toEqual([
-      '名稱・日期・場地・組別・報名費', '審核報隊・繳費・抽籤・鎖定名單', '產生賽程・比賽日時段・籤位對調', '記分員・裁判・協辦人', '比分・棄權・改期・順延・結束賽事',
+    expect(rowButtons.map((node) => document.getElementById((node.getAttribute('aria-describedby') ?? '').split(' ').at(-1) ?? '')?.textContent)).toEqual([
+      // 開賽前四步未完成的列，說明小字換成缺項（站長 12-09，顧問 §3.1466 B1）；完成或不編號的列是原本的關鍵字
+      '還差：封面', '還差：每組隊數補滿上限', '還差：鎖定名單・產生賽程', '還差：每場都排記分員', '比分・棄權・改期・順延・結束賽事',
     ]);
     expect(screen.queryByRole('button', { name: '報隊' })).toBeNull();
   });
