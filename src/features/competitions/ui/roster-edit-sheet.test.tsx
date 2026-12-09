@@ -136,11 +136,14 @@ describe('editErrorOf 錯誤碼對照', () => {
 });
 
 describe('RosterEditSheet 元件', () => {
-  it('未成年列的暱稱欄停用', async () => {
-    renderSheet({ player: { ...basePlayer, isMinor: true } as RosterPublicDoc });
+  it('未成年列也可改暱稱（站長 12-09）', async () => {
+    const { save } = renderSheet({ player: { ...basePlayer, isMinor: true } as RosterPublicDoc });
     const sheet = await screen.findByRole('dialog', { name: '編輯球員' });
     const nick = within(sheet).getByRole('textbox', { name: /暱稱/ }) as HTMLInputElement;
-    expect(nick.disabled).toBe(true);
+    expect(nick.disabled).toBe(false);
+    fireEvent.input(nick, { target: { value: '小明' } });
+    fireEvent.click(within(sheet).getByRole('button', { name: '儲存' }));
+    await waitFor(() => expect(save).toHaveBeenCalledWith({ cid: 'cup', plId: 'pl_1', nickname: '小明' }));
   });
 
   it('只改背號時送出的 payload 只含 cid、plId、number', async () => {

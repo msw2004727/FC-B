@@ -1,6 +1,6 @@
-// 名單內編輯（背號第三階段【四】，設計書 7.8）：代表與報隊教練改背號、暱稱、位置、備註。
+// 名單內編輯（背號第三階段【四】，設計書 7.8）：代表、該俱樂部教練、主辦、協辦、管理員改背號、暱稱、位置、備註（站長 12-09）。
 // 只送有改的鍵；全部沒改不送，顯示「沒有修改任何欄位」。成功後由呼叫端關閉並重讀名單（不自行拼公開文件）。
-// 未成年：暱稱停用並說明（後端一律拒 NICKNAME_NOT_ALLOWED）。備註只存 rosterPrivate，本人也看得到；
+// 未成年也可設暱稱（站長 12-09，取代原本停用）。備註只存 rosterPrivate，本人也看得到；
 // 備註現值讀不到時備註欄停用、不送 note 鍵，避免把現值蓋掉。
 import type { JSX } from 'preact';
 import { useState } from 'preact/hooks';
@@ -71,11 +71,13 @@ export interface RosterEditSheetProps {
   note: NoteState;
   save: (input: CpUpdateRosterPlayerInput) => Promise<unknown>;
   onClose: () => void;
+  /** 讀不到私密欄的編輯者（只靠俱樂部教練身分，Rules 不給讀 rosterPrivate）：不顯示備註欄、不送 note。 */
+  hideNote?: boolean;
   /** 送出成功；note 是這次送出的備註（沒送 note 鍵時 undefined）。 */
   onSaved: (note: string | null | undefined) => void;
 }
 
-export function RosterEditSheet({ ct, cid, player, note, save, onClose, onSaved }: RosterEditSheetProps): JSX.Element {
+export function RosterEditSheet({ ct, cid, player, note, save, onClose, onSaved, hideNote = false }: RosterEditSheetProps): JSX.Element {
   const initPos: PositionChoice = player.position ?? 'none';
   const [number, setNumber] = useState(player.number == null ? '' : String(player.number));
   const [nick, setNick] = useState(player.nickname ?? '');
@@ -100,19 +102,17 @@ export function RosterEditSheet({ ct, cid, player, note, save, onClose, onSaved 
       return;
     }
     if (parsed !== player.number) input.number = parsed;
-    if (!player.isMinor) {
-      const trimmed = nick.trim();
-      if (trimmed !== (player.nickname ?? '')) {
-        if (trimmed && !nicknameShapeOk(trimmed)) {
-          setError({ field: 'nickname', text: ct('nicknameShape') });
-          return;
-        }
-        if (codePoints(trimmed) > NICK_MAX) {
-          setError({ field: 'nickname', text: ct('editNickLength', { max: NICK_MAX }) });
-          return;
-        }
-        input.nickname = trimmed || null;
+    const trimmed = nick.trim();
+    if (trimmed !== (player.nickname ?? '')) {
+      if (trimmed && !nicknameShapeOk(trimmed)) {
+        setError({ field: 'nickname', text: ct('nicknameShape') });
+        return;
       }
+      if (codePoints(trimmed) > NICK_MAX) {
+        setError({ field: 'nickname', text: ct('editNickLength', { max: NICK_MAX }) });
+        return;
+      }
+      input.nickname = trimmed || null;
     }
     const text = posText.trim();
     if (pos !== initPos || (pos === 'custom' && text !== (player.positionText ?? ''))) {
@@ -182,21 +182,17 @@ export function RosterEditSheet({ ct, cid, player, note, save, onClose, onSaved 
             error={fieldError('number')}
             onValueChange={(v) => { setNumber(v); setError(null); }}
           />
-          {player.isMinor ? (
-            <Input label={ct('nickname')} value="" disabled hint={ct('editMinorNick')} />
-          ) : (
-            <Input
-              label={ct('nickname')}
-              value={nick}
-              placeholder={player.originalName ?? player.displayName}
-              maxLength={NICK_MAX}
-              error={fieldError('nickname')}
-              onValueChange={(v) => { setNick(v); setError(null); }}
-            />
-          )}
+          <Input
+            label={ct('nickname')}
+            value={nick}
+            placeholder={player.originalName ?? player.displayName}
+            maxLength={NICK_MAX}
+            error={fieldError('nickname')}
+            onValueChange={(v) => { setNick(v); setError(null); }}
+          />
         </div>
         <PositionField value={pos} text={posText} onChange={(next, t) => { setPos(next); setPosText(t.slice(0, POSITION_TEXT_MAX)); setError(null); }} />
-        <Textarea
+        {hideNote ? null : <Textarea
           class="cps-tx"
           label={ct('note')}
           value={noteValue}
@@ -205,7 +201,7 @@ export function RosterEditSheet({ ct, cid, player, note, save, onClose, onSaved 
           hint={note.state === 'failed' ? ct('loadFailed') : ct('noteSelfVisible')}
           error={fieldError('note')}
           onValueChange={(v) => { setNoteDraft(v); setError(null); }}
-        />
+        />}
         {error && error.field === null ? <p class="cps-note cps-warn" role="alert">{error.text}</p> : null}
       </div>
     </BottomSheet>

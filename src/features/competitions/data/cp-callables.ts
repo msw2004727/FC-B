@@ -360,7 +360,7 @@ export function cpEntryBulkAddRoster(input: CpBulkAddRosterInput): Promise<CpBul
 }
 
 /**
- * 名單內編輯（cpEntry updateRosterPlayer，代表與報隊教練）。只送有改的鍵；
+ * 名單內編輯（cpEntry updateRosterPlayer：代表、該俱樂部教練、主辦、協辦、管理員；本人只送 number／nickname，站長 12-09）。只送有改的鍵；
  * number 0～999 或 null；nickname／note 空字串或 null＝清空；position 為 custom 時要帶 positionText。
  */
 export interface CpUpdateRosterPlayerInput {

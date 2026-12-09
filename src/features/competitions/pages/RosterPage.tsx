@@ -13,7 +13,7 @@ import { PageSpinner } from '@/ui/PageSpinner';
 import { BusySpinner } from '@/ui/BusySpinner';
 import { BottomSheet } from '@/ui/BottomSheet';
 import { Input } from '@/ui/Input';
-import { rosterPhaseOpen } from '../access';
+import { canHostOrCo, isCpAdmin, rosterPhaseOpen } from '../access';
 import { liveCpActions } from '../actions';
 import type { CpBundle, CpInjectedEnv } from '../env';
 import { useInjectedEnv } from '../env';
@@ -23,9 +23,9 @@ import { isClubMemberByKeys, loadClubMemberKeys, useClubMemberKeys } from '../cl
 import { nicknameShapeOk, rosterNameParts, rosterRoleOf } from '../data/names';
 import { runFirstLoad } from '../data/first-load';
 import type { EntryStatus, RosterPublicDoc } from '../data/types';
-import { CpError, CpLoadFailed, errorOf, loadFailOf, reasonText, type CpLoadFail } from '../ui/feedback';
+import { CpError, CpLoadFailed, errorOf, loadFailOf, type CpLoadFail } from '../ui/feedback';
 import { dangerConfirm } from '../ui/danger-confirm';
-import { loadMyRosterProfile } from '../rep-clubs';
+import { loadMyRosterProfile, representativeClubs } from '../rep-clubs';
 import { RosterNameTags } from '../ui/roster-name-tags';
 import { CpCard, CpFrame, CpI18nPending, PencilIcon, TrashIcon } from '../ui/shell';
 import { StatusTag } from '../ui/status-tag';
@@ -36,9 +36,9 @@ import { ShareCompetitionButton } from '../ui/share-button';
 import { EntryTitle } from '../ui/entry-name';
 import { useCoachManager } from '../coach-manage';
 import { liveEntryUnits } from '../data/entry-units';
-import { jerseyText } from '../data/jersey';
+import { jerseyInputOf, jerseyText } from '../data/jersey';
 import type { RosterPrivateOfEntry } from '../data/types';
-import { RosterEditSheet, type NoteState } from '../ui/roster-edit-sheet';
+import { RosterEditSheet, editErrorOf, type NoteState } from '../ui/roster-edit-sheet';
 import { RosterBulkSheet } from '../ui/roster-bulk-sheet';
 
 /** 我在這場賽事的名單列 id。讀不到（沒登入、沒文件、讀取失敗）就當空：只是不顯示退出鍵，名單照常顯示。 */
@@ -105,7 +105,7 @@ function PlayerRow({
   canEdit: boolean;
   /** 這一列是我自己，而且還能退出（rosterPhaseOpen：已發布、未下架、未結束、名單未鎖、首場前；與後端 leaveRoster 的 assertRosterPhase 一致）。 */
   canLeave: boolean;
-  /** 這一列是我自己、成年、而且是新規則的列（有原始暱稱）才有筆；舊列、未成年、代填都沒有。 */
+  /** 這一列是我自己（myPlIds）而且名單階段開放、報隊有效：本人編輯背號、暱稱的筆（站長 12-09，含未成年與舊列）。 */
   canRename: boolean;
   busy: boolean;
   /** 這一列正在送出的動作：只讓那顆轉圈（busy 只負責停用）。 */
@@ -117,7 +117,7 @@ function PlayerRow({
   onRemove: () => void;
   onLeave: () => void;
   onRename: () => void;
-  /** 代表／報隊教練的名單內編輯（canEditPlayer）；省略＝沒有編輯鈕。本人列有它時取代改暱稱的筆。 */
+  /** 名單內編輯（canEditPlayer）；省略＝沒有編輯鈕。本人列有它時取代本人編輯（背號、暱稱）的筆。 */
   onEditPlayer?: () => void;
 }): JSX.Element {
   const cpDict = useCompetitionsT();
@@ -150,7 +150,7 @@ function PlayerRow({
           {onEditPlayer ? (
             <button type="button" class="cps-iconbtn cps-iconbtn--flat cps-edit" aria-label={ct('edit')} disabled={busy} onClick={onEditPlayer}><PencilIcon /></button>
           ) : canRename ? (
-            <button type="button" class="cps-iconbtn cps-iconbtn--flat cps-edit" aria-label={ct('editNickname')} onClick={onRename}><PencilIcon /></button>
+            <button type="button" class="cps-iconbtn cps-iconbtn--flat cps-edit" aria-label={ct('edit')} onClick={onRename}><PencilIcon /></button>
           ) : null}
           <Button variant="danger" size="sm" disabled={busy} loading={acting === 'leave'} style={canRename || onEditPlayer ? 'flex:none;min-inline-size:44px;padding-inline:4px;margin:0 -13px 0 0' : 'flex:none;min-inline-size:44px;padding-inline:4px;margin:0 -13px 0 auto'} onClick={onLeave}>{ct('leave')}</Button>
         </>
@@ -163,6 +163,9 @@ function PlayerRow({
             {acting === 'remove' ? <BusySpinner tone="current" /> : <TrashIcon />}
           </button>
         </>
+      ) : onEditPlayer ? (
+        // 能編輯但不能移除的人（主辦、協辦、管理員、俱樂部其他教練，站長 12-09）：只有筆，靠右
+        <button type="button" class="cps-iconbtn cps-iconbtn--flat cps-edit" style="margin-inline-start:auto" aria-label={ct('edit')} disabled={busy} onClick={onEditPlayer}><PencilIcon /></button>
       ) : null}
     </li>
   );
@@ -190,10 +193,11 @@ function RosterView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId:
     actingRef.current = next !== null;
     setActingState(next);
   }
-  // 改暱稱面板（B 版斜方標籤，站長 11-27）：按筆開，改完即時更新那列。
+  // 本人編輯面板（B 版斜方標籤，站長 11-27；12-09 加背號）：按筆開，存檔後重讀名單。
   const [renaming, setRenaming] = useState<RosterPublicDoc | null>(null);
   const [nickDraft, setNickDraft] = useState('');
-  const [renameError, setRenameError] = useState<string | null>(null);
+  const [numDraft, setNumDraft] = useState('');
+  const [renameError, setRenameError] = useState<{ field: 'number' | 'nickname' | 'note' | null; text: string } | null>(null);
   const [renameBusy, setRenameBusy] = useState(false);
   // 名單內編輯與批量新增（背號第三階段）：私密欄（uid、備註）按下才讀，一份共用；名單有變就作廢重讀。
   const [editing, setEditing] = useState<RosterPublicDoc | null>(null);
@@ -207,6 +211,26 @@ function RosterView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId:
   const clubKeys = useClubMemberKeys(env.actor, entryTeamId, env.clubKeys);
   // 教練管理自己報的隊（顧問 §3.1199）：hook 也要在提早 return 之前叫。總開關關閉時一筆都不讀。
   const coach = useCoachManager(env, cid, bundle?.entries.find((row) => row.id === enId));
+  // 該俱樂部任何教練都能編輯名單列（站長 12-09；後端 canEditRosterPlayer 認鏡像 coachUids）。代表不必讀。
+  // 教練俱樂部清單登入期間快取，不另讀 Firestore 以外的東西。
+  const [clubCoach, setClubCoach] = useState(false);
+  const coachUid = env.actor.uid ?? '';
+  const coachIsRep = !!entryTeamId && env.actor.repClubs.some((club) => club.id === entryTeamId);
+  useEffect(() => {
+    setClubCoach(false);
+    const units = env.entryUnits;
+    // 名單階段沒開放就不會有編輯鍵，不查（Opus 交叉審 P3-1：一般觀眾不必多一次查詢）。
+    const comp = bundle?.competition;
+    const phaseOpen = !!comp && rosterPhaseOpen(comp, env.now ?? Date.now());
+    if (!entryTeamId || !coachUid || coachIsRep || !units || !phaseOpen) return undefined;
+    let alive = true;
+    void units.coachClubs(coachUid).then(
+      (clubs) => { if (alive) setClubCoach(clubs.some((club) => club.id === entryTeamId)); },
+      () => undefined,
+    );
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [entryTeamId, coachUid, coachIsRep, !!bundle?.competition]);
 
   useEffect(() => {
     if (env.bundle) return;
@@ -322,13 +346,24 @@ function RosterView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId:
   const isMine = (player: RosterPublicDoc): boolean => myPlIds.includes(player.id);
   // 本人退出（leaveRoster）同樣走 assertRosterPhase：用 rosterPhaseOpen，延期、下架、結束時也不顯示（整合 po-host×CP-PO-08，顧問 §3.852）。
   const canLeave = open;
-  // 改暱稱：自己那一列、成年、而且是新規則的列（有原始暱稱）才有筆；舊列、未成年、代填都沒有。
-  const canRename = (player: RosterPublicDoc): boolean => canLeave && isMine(player) && !player.isMinor && !!player.originalName;
+  // 本人編輯（背號、暱稱，站長 12-09）：自己那一列就有筆，含未成年與舊列；代填的列不在 myPlIds。
+  // 走 updateRosterPlayer，後端要求報隊審核中或已核准（ENTRY_STATE），這裡同步。
+  const canRename = (player: RosterPublicDoc): boolean => canLeave && activeEntry && isMine(player);
   const inThisRoster = players.some(isMine);
   const teamName = entry.name;
   const canJoin = canSelfJoin && !inThisRoster && open && activeEntry;
-  // 名單內編輯：與代為新增同一把（代表或報隊教練、名單階段開放；後端 updateRosterPlayer 另以 canManageEntry 守門）。
-  const canEditPlayer = canManage && open && activeEntry;
+  // 名單內編輯（站長 12-09）：代表、報隊教練、該俱樂部任何教練、主辦、協辦、管理員；名單階段開放。
+  // 對齊後端 updateRosterPlayer 的 canEditRosterPlayer（裁判、記分員不算）。
+  const hostOps = canHostOrCo({
+    staffRoles: bundle?.staff?.roles ?? [],
+    hostType: competition.hostType,
+    hostTeamId: competition.hostTeamId,
+    repClubIds: representativeClubs(env.actor).map((club) => club.id),
+    isAdmin: isCpAdmin(env.actor.role),
+  });
+  const canEditPlayer = (canManage || clubCoach || hostOps) && open && activeEntry;
+  // 讀得到本隊 rosterPrivate 的人（Rules：代表、報隊教練、主辦／協辦／管理員）才看備註欄。
+  const noteReadable = canManage || hostOps;
   const equipment = division.rulesRaw?.equipment;
   const jerseyRequired = !!equipment && typeof equipment === 'object' && (equipment as Record<string, unknown>).jerseyNumber === 'required';
   const noNumber = players.filter((p) => p.number == null).length;
@@ -358,6 +393,8 @@ function RosterView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId:
 
   function openEdit(player: RosterPublicDoc): void {
     setEditing(player);
+    // 只靠俱樂部教練身分能編輯的人讀不到 rosterPrivate（Rules），不發注定被拒的查詢，面板也不顯示備註。
+    if (!noteReadable) return;
     setPrivates({ state: 'loading' });
     void readPrivates().then((rows) => setPrivates(rows ? { state: 'rows', rows } : { state: 'failed' }));
   }
@@ -497,31 +534,36 @@ function RosterView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId:
     }
   }
 
-  async function saveNickname(): Promise<void> {
+  async function saveSelf(): Promise<void> {
     if (renameBusy || !renaming) return;
+    const input: { cid: string; plId: string; number?: number | null; nickname?: string | null } = { cid, plId: renaming.id };
+    const parsed = jerseyInputOf(numDraft);
+    if (parsed === 'bad') {
+      setRenameError({ field: 'number', text: ct('jerseyRange') });
+      return;
+    }
+    if (parsed !== renaming.number) input.number = parsed;
     const trimmed = nickDraft.trim();
-    if (trimmed && !nicknameShapeOk(trimmed)) {
-      setRenameError(ct('nicknameShape'));
+    if (trimmed !== (renaming.nickname ?? '')) {
+      if (trimmed && !nicknameShapeOk(trimmed)) {
+        setRenameError({ field: 'nickname', text: ct('nicknameShape') });
+        return;
+      }
+      input.nickname = trimmed || null;
+    }
+    if (input.number === undefined && input.nickname === undefined) {
+      setRenaming(null);
       return;
     }
     setRenameBusy(true);
     setRenameError(null);
-    const targetId = renaming.id;
     try {
-      const result = await env.actions.updateRosterNickname({ cid, plId: targetId, nickname: trimmed || null });
-      setBundle((prev) => {
-        if (!prev) return prev;
-        return {
-          ...prev,
-          roster: prev.roster.map((row) => row.id === targetId
-            ? { ...row, nickname: trimmed && trimmed !== row.originalName ? trimmed : null, displayName: result.displayName }
-            : row),
-        };
-      });
+      await env.actions.updateRosterPlayer(input);
       setRenaming(null);
+      void reloadRoster();
     } catch (err) {
       const e = errorOf(err);
-      setRenameError(reasonText(ct, e.reason, e.params));
+      setRenameError(editErrorOf(ct, e.reason, e.params));
     } finally {
       setRenameBusy(false);
     }
@@ -618,7 +660,7 @@ function RosterView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId:
               dupMark={isDup(player)}
               onRemove={() => { void remove(player); }}
               onLeave={() => { void remove(player, true); }}
-              onRename={() => { setRenaming(player); setNickDraft(player.nickname ?? ''); setRenameError(null); }}
+              onRename={() => { setRenaming(player); setNickDraft(player.nickname ?? ''); setNumDraft(player.number == null ? '' : String(player.number)); setRenameError(null); }}
               onEditPlayer={canEditPlayer ? () => openEdit(player) : undefined}
             />
           ))}
@@ -652,6 +694,7 @@ function RosterView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId:
           cid={cid}
           player={editing}
           note={noteOf(editing)}
+          hideNote={!noteReadable}
           save={(input) => env.actions.updateRosterPlayer(input)}
           onClose={() => setEditing(null)}
           onSaved={(note) => {
@@ -693,29 +736,43 @@ function RosterView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId:
       {renaming ? (
         <BottomSheet
           open
-          title={ct('editNickname')}
+          title={ct('editPlayer')}
           busy={renameBusy}
           onClose={() => setRenaming(null)}
           footer={(
             <div class="cps-actions">
               <Button variant="secondary" onClick={() => setRenaming(null)}>{ct('cancel')}</Button>
-              <Button variant="primary" loading={renameBusy} onClick={() => { void saveNickname(); }}>{ct('save')}</Button>
+              <Button variant="primary" loading={renameBusy} onClick={() => { void saveSelf(); }}>{ct('save')}</Button>
             </div>
           )}
         >
           <div class="cps-fields">
-            <Input
-              label={ct('nickname')}
-              value={nickDraft}
-              placeholder={renaming.originalName ?? ''}
-              maxLength={20}
-              error={renameError ?? undefined}
-              onValueChange={(v) => { setNickDraft(v); setRenameError(null); }}
-            />
+            <div class="cps-grid-nn">
+              <Input
+                label={ct('number')}
+                type="number"
+                value={numDraft}
+                min={0}
+                max={999}
+                placeholder="—"
+                error={renameError?.field === 'number' ? renameError.text : undefined}
+                onValueChange={(v) => { setNumDraft(v); setRenameError(null); }}
+              />
+              <Input
+                label={ct('nickname')}
+                value={nickDraft}
+                placeholder={renaming.originalName ?? renaming.displayName}
+                maxLength={20}
+                error={renameError?.field === 'nickname' ? renameError.text : undefined}
+                onValueChange={(v) => { setNickDraft(v); setRenameError(null); }}
+              />
+            </div>
+            {renameError && renameError.field !== 'number' && renameError.field !== 'nickname' ? <p class="cps-note cps-warn" role="alert">{renameError.text}</p> : null}
             <div class="cps-sub cpn-preview">
               {ct('publicShown')}
+              {/* 未成年與舊列沒有原始暱稱：後端存成「暱稱，清空回遮罩名」、不帶第二段，預覽照這樣畫 */}
               <RosterNameTags row={{
-                displayName: renaming.originalName ?? '',
+                displayName: renaming.originalName ?? (nickDraft.trim() || renaming.displayName),
                 originalName: renaming.originalName ?? null,
                 nickname: nickDraft.trim() || null,
                 role: renaming.role ?? null,
