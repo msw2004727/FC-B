@@ -26,7 +26,6 @@ import type { DivisionDraft, VenueDraft } from './payload';
 import type { ClubKeysPort } from './club-member-keys';
 import type { EntryUnitsPort } from './data/entry-units';
 import type { ManageSource, ManageTab } from './data/manage-list';
-import type { HostProgressKey } from './ui/host-progress';
 
 export interface CpActor {
   uid: string | null;
@@ -95,8 +94,6 @@ export interface CpPreview {
   unpublishDialog?: { ack?: boolean; error?: string };
   /** 詳情頁退回籌備處理中：首屏就是這個進度。auto＝自動續跑中（繼續處理鈕轉圈）。 */
   unpublishProgress?: { processed: number; total: number; auto?: boolean };
-  /** 詳情頁主辦卡進度列：首屏打開某一項的說明氣泡。 */
-  progressTip?: HostProgressKey;
 }
 
 export interface CpScheduleSnapshot {

@@ -1,7 +1,7 @@
 // 賽事詳情。報隊鈕只給代表且在報名期間；檢舉在右上選單。
 
 import type { JSX } from 'preact';
-import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { useLocation, useRoute } from 'preact-iso';
 import { ctOrKey, useCompetitionsT, type CompetitionsT } from '../i18n';
 import { dangerConfirm } from '../ui/danger-confirm';
@@ -69,7 +69,7 @@ import { hostNavItems, type HostNavKey } from '../ui/host-nav';
 import { HintRow } from '../ui/hint-row';
 import { MoreMenu, type MoreMenuItem } from '../ui/more-menu';
 import { TeamCrest } from '../ui/TeamCrest';
-import { HostProgress, hostProgressNeedsStaff, hostProgressOf, hostProgressShown, HostProgressTip, type HostProgressKey } from '../ui/host-progress';
+import { hostProgressNeedsStaff, hostProgressOf, hostProgressShown, type HostProgressKey } from '../ui/host-progress';
 import { ContinueDraw } from '../ui/continue-draw';
 import { pendingDrawCount, withDivisionName } from '../data/slot-lock';
 
@@ -259,11 +259,6 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
   const [statusOpen, setStatusOpen] = useState(env.preview?.statusDialog != null);
   // 開賽後主辦卡的「賽前設定 ▾」收合（cp-host 第 2 批）
   const [setupOpen, setSetupOpen] = useState(false);
-  // 進度列說明氣泡（站長 12-01 選卡內氣泡）：一次只開一項；記著是哪一場打開的，換賽事不帶過去
-  const [tip, setTip] = useState<{ cid: string; key: HostProgressKey } | null>(
-    env.preview?.progressTip ? { cid, key: env.preview.progressTip } : null,
-  );
-  const closeTip = useCallback(() => setTip(null), []);
   const [reportsShown, setReportsShown] = useState(env.preview?.reportsOpen === true);
   const moderateLock = useRef(false);
   const [reportReason, setReportReason] = useState<ReportReason>('fake');
@@ -668,9 +663,8 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
   // 「報隊」：代表（canRegisterClubEntry 同一條）或只是教練的俱樂部，且在報名期間。
   const showRegister = regWindow && (clubs.length > 0 || coachClubs.length > 0);
   const phase: CompetitionPhase = competitionPhase(competition, now);
-  // 籤位模型 S0：進度列只在開賽前（招募／預熱，組別已讀）畫給主辦（顧問 §3.1111 D6）。
+  // 籤位模型 S0：完成狀態只在開賽前（招募／預熱，組別已讀）畫給主辦（顧問 §3.1111 D6）。
   const progressShown = hostProgressShown({ canHost: hostOps, phase });
-  const tipKey = progressShown && tip?.cid === cid ? tip.key : null;
   const badge = phase === 'recruit' ? statusBadge(ct, competition, now) : phaseBadge(ct, competition, phase);
   const clock: ScheduleClock = competition.status === 'cancelled'
     ? 'cancelled'
@@ -1044,9 +1038,10 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
   // 主辦專用卡的入口列：標題下一行關鍵字說明（站長 12-08 選寫法 A），讓找功能的人知道在哪一顆。
   // 報名費與繳費只限俱樂部主辦（NewCompetitionPage 費用欄、報隊管理 FeeLine／markPaid 都看 hostType），個人主辦的說明不寫（Opus 交叉審 P1）。
   const clubHost = competition.hostType === 'club';
-  // 主辦卡入口（cp-host 第 2 批，站長 12-09 題 1 選保留進度列＝整合稿 §4.6 備案）：順序共用 hostNavItems。
-  // 開賽前：1 編輯賽事（子列賽事規則，不編號）→ 2 報隊管理（待審 n）→ 3 排賽程 → 4 指派工作人員，號碼只表示順序、
-  // 完成狀態仍由上面的進度列表示；「比賽日」群組放賽程管理。開賽後：賽程管理、指派工作人員常駐，其餘收進「賽前設定 ▾」。
+  // 主辦卡入口（cp-host 第 2 批）：順序共用 hostNavItems。
+  // 開賽前：1 編輯賽事 → 2 報隊管理（待審 n）→ 3 排賽程 → 4 指派工作人員；站長 12-09：拿掉上方進度列，
+  // 完成的那一步號碼圓圈底色填滿，未完成的列說明小字換成「還差：…」（顧問 §3.1466 B1）；「比賽日」群組放賽程管理。
+  // 開賽後：賽程管理、指派工作人員常駐，其餘收進「賽前設定 ▾」。賽事規則不在主辦卡（資訊卡已有入口，站長 12-09），頁首「主辦 ▾」照舊保留。
   // 延期或取消賽事移到右上「⋮」紅字區（題 2）。可見條件照舊：編輯 canEditCompetition、報隊 manage、其餘 hostOps。
   const preLive = phase === 'recruit' || phase === 'warm';
   const navItems = hostNavItems(cid, {
@@ -1056,41 +1051,47 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
   });
   // 待審＝各組報隊數−核准數（開賽前才讀組別；已讀到的欄位，不另外讀）
   const pendingTeams = preLive ? divisions.reduce((sum, d) => sum + Math.max(0, d.entryCount - d.approvedCount), 0) : 0;
-  const navIcons: Record<Exclude<HostNavKey, 'rules'>, JSX.Element> = {
+  // 主辦卡不列賽事規則（站長 12-09）
+  type CardKey = Exclude<HostNavKey, 'rules'>;
+  const navIcons: Record<CardKey, JSX.Element> = {
     edit: <EditIcon />, manage: <EntriesIcon />, schedule: <ScheduleAddIcon />, staff: <StaffIcon />, matches: <MatchListIcon />,
   };
-  const navHints: Record<Exclude<HostNavKey, 'rules'>, string> = {
+  const navHints: Record<CardKey, string> = {
     edit: ct(clubHost ? 'hostHintEdit' : 'hostHintEditPersonal'),
     manage: ct(clubHost ? 'hostHintManage' : 'hostHintManagePersonal'),
     schedule: ct('hostHintSched'),
     staff: ct('hostHintStaff'),
     matches: ct('hostHintMatches'),
   };
+  // 開賽前四步的完成狀態（籤位模型 S0）：記分員那項用另讀的 staff 與摘要片，沒讀到＝未完成
+  const progress = progressShown ? hostProgressOf({
+    competition,
+    divisions,
+    staff: progressData?.cid === cid ? progressData.staff : null,
+    matches: progressData?.cid === cid ? progressData.matches : null,
+    now,
+  }) : null;
+  const stepOf: Partial<Record<CardKey, HostProgressKey>> = { edit: 'info', manage: 'teams', schedule: 'schedule', staff: 'publish' };
   let stepNo = 0;
   // 開賽後「賽前設定 ▾」展開的子項：左側 2px 導線＋縮排，跟排賽程頁休息時段掛在比賽時間下面同一種表示（m3 審查 P2-1；行內樣式，CSS 0 B）
   const SUB = 'margin-left:9px;width:calc(100% - 9px);padding-left:12px;border-left:2px solid var(--d2-line)';
-  const navRow = (key: HostNavKey, numbered: boolean, sub = false): JSX.Element | null => {
+  const navRow = (key: CardKey, numbered: boolean, sub = false): JSX.Element | null => {
     const item = navItems.find((row) => row.key === key);
     if (!item) return null;
     const go = (): void => route(item.path);
-    // 賽事規則是編輯賽事的子列：不編號、沒有說明小字、字級 14／字重 500、跟上一列之間沒有分隔線（行內樣式，CSS 0 B）；
-    // 編輯賽事看不到時（例如下架中的主辦）沒有父列，保留分隔線
-    if (key === 'rules') {
-      const child = navItems.some((row) => row.key === 'edit');
-      return (
-        <Action key={key} class="ui-button ui-button--ghost ui-button--md" style={[child ? 'border-top:0' : '', sub ? SUB : ''].filter(Boolean).join(';') || undefined} onClick={go}>
-          <span class="ui-button__icon" aria-hidden="true"><svg class="cps-ico d2-ico" /></span>
-          <span class="ui-button__label" style="font-size:14px;font-weight:500">{ct(item.label)}</span>
-          <span class="ui-button__icon" aria-hidden="true"><NextIcon /></span>
-        </Action>
-      );
-    }
     const label = key === 'manage' && pendingTeams > 0 ? `${ct(item.label)}　${ct('tabPending', { n: pendingTeams })}` : ct(item.label);
-    const icon = numbered ? <span class="cph-no">{++stepNo}</span> : navIcons[key];
-    return <HintRow key={key} label={label} hint={navHints[key]} icon={icon} onClick={go} style={sub ? SUB : undefined} />;
+    const step = numbered ? progress?.find((row) => row.key === stepOf[key]) : undefined;
+    const icon = numbered ? <span class={step?.done ? 'cph-no is-done' : 'cph-no'}>{++stepNo}</span> : navIcons[key];
+    const hint = step && !step.done
+      ? ct('hostNeed', { items: step.needs.map((need) => ct(need.key, need.params)).join('・') })
+      : navHints[key];
+    return (
+      <HintRow key={key} label={label} hint={hint} icon={icon} onClick={go} style={sub ? SUB : undefined}
+        state={step ? ct(step.done ? 'progDone' : 'progTodo') : undefined} />
+    );
   };
-  const setupKeys: HostNavKey[] = ['edit', 'rules', 'manage', 'schedule'];
-  const hasSetup = navItems.some((row) => setupKeys.includes(row.key));
+  const setupKeys: CardKey[] = ['edit', 'manage', 'schedule'];
+  const hasSetup = navItems.some((row) => (setupKeys as HostNavKey[]).includes(row.key));
   const hostRows = preLive ? (
     <>
       {setupKeys.map((key) => navRow(key, true))}
@@ -1121,21 +1122,6 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
           <div class="d2-manage__k">
             <span>{ct('hostOnly')}</span>
           </div>
-          {progressShown ? (
-            <HostProgress
-              items={hostProgressOf({
-                competition,
-                divisions,
-                staff: progressData?.cid === cid ? progressData.staff : null,
-                matches: progressData?.cid === cid ? progressData.matches : null,
-                now,
-              })}
-              label={ct}
-              open={tipKey}
-              onPick={(key) => setTip(tipKey === key ? null : { cid, key })}
-            />
-          ) : null}
-          {tipKey ? <HostProgressTip itemKey={tipKey} label={ct} onClose={closeTip} /> : null}
           {/* 籤位模型 S2：已鎖定但還有組待抽籤時明顯顯示「繼續抽籤」（顧問 §3.1111 條件①）；與報隊管理頁的鎖定同一條件（已發布、下架只留管理員） */}
           {drawLeft > 0 ? (
             <ContinueDraw label={ct} count={drawLeft} busy={drawing} disabled={busy} onDraw={() => { void continueDraw(); }} />

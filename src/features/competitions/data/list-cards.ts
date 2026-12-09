@@ -45,7 +45,7 @@ export interface InAppListCard {
   ended: boolean;
   /** 整場延期或取消時，列表膠囊改顯示這個，不再用階段。draft：還沒發布（站長 12-01：封面蓋深色遮罩、寫「籌備中・尚未公開」）。 */
   statusMark: 'postponed' | 'cancelled' | 'draft' | null;
-  /** draft 而且發布過（退回籌備）：遮罩改寫「籌備中・暫不公開」。只有 true 才放這個鍵。 */
+  /** draft 而且發布過（退回籌備）：遮罩改寫「已退回籌備中・暫不公開」。只有 true 才放這個鍵。 */
   paused?: true;
   /** 招募階段但報名還沒開始（now < regOpenAt）：膠囊寫「即將開放」、不跑光軌（站長 11-22）。 */
   soon?: boolean;

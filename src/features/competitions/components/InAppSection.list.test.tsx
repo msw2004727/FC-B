@@ -70,6 +70,21 @@ function card(partial: Partial<InAppListCard> & Pick<InAppListCard, 'cid' | 'nam
 }
 
 describe('站內卡文案與分類小標', () => {
+  it('退回籌備（draft 且發布過，paused）：遮罩寫「已退回籌備中・暫不公開」（站長 12-09 更名）；沒發布過照舊「籌備中・尚未公開」', async () => {
+    const ct = makeCompetitionsT(await loadCompetitionsDict('zh-TW'));
+    render(
+      <InAppCardList
+        cards={[
+          card({ cid: 'ps', name: '退回的', category: 'league', phase: 'recruit', statusMark: 'draft', paused: true }),
+          card({ cid: 'nw', name: '新草稿', category: 'league', phase: 'recruit', statusMark: 'draft' }),
+        ]}
+        ct={ct} status="open" onlyMine={false} showCreate={false}
+        onStatus={() => {}} onOnlyMine={() => {}} onCreate={() => {}} onOpen={() => {}} />,
+    );
+    expect(document.querySelector('[data-cid="ps"] .cpl-draft-veil')?.textContent).toBe('已退回籌備中・暫不公開');
+    expect(document.querySelector('[data-cid="nw"] .cpl-draft-veil')?.textContent).toBe('籌備中・尚未公開');
+  });
+
   it('站長 11-24：給了分類列右邊那一格，狀態選單畫進那一格、不畫在篩選列；選了照常回報', async () => {
     const ct = makeCompetitionsT(await loadCompetitionsDict('zh-TW'));
     const slotEl = document.createElement('div');

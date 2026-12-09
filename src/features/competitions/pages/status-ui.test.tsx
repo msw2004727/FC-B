@@ -25,6 +25,8 @@ import CompetitionDetailPage from './CompetitionDetailPage';
 
 const DIVS: DivisionDoc[] = [{ ...adultDivision, entryCount: 3 }, { ...youthDivision, entryCount: 2 }];
 const PERSONAL: Partial<CompetitionDoc> = { hostType: 'personal', hostTeamId: null, feeNote: null };
+// ①② 已完成（有封面、已鎖定）：說明小字是原本的關鍵字，不是「還差：…」（站長 12-09）
+const STEPS_DONE: Partial<CompetitionDoc> = { cover: { url: 'https://example.test/c.jpg', thumb: 'https://example.test/t.jpg' }, rostersLockedAt: 1 };
 
 const guestActor: CpActor = { ...memberActor, uid: null, memberClubIds: [] };
 const formerRepActor: CpActor = { ...clubRepActor, repClubs: [], memberClubIds: [] };
@@ -197,19 +199,21 @@ describe('狀態顯示規則', () => {
   });
 
   it('入口說明小字：個人主辦不寫報名費與繳費（只限俱樂部主辦）', async () => {
-    draw(env({ actor: hostActor, staff: ['host'], comp: { ...PERSONAL, status: 'postponed' } }));
+    draw(env({ actor: hostActor, staff: ['host'], comp: { ...PERSONAL, status: 'postponed', ...STEPS_DONE } }));
     await screen.findByText('示範盃');
     // 報隊管理有待審時標題後面接「待審 n」（cp-host 第 2 批），用開頭比對
-    const hint = (name: string) => document.getElementById(document.querySelector(`nav.d2-manage [aria-label^="${name}"]`)?.getAttribute('aria-describedby') ?? '')?.textContent;
+    // 開賽前四步的列 aria-describedby 是「完成狀態 說明小字」兩個 id（站長 12-09），說明小字取最後一個
+    const hint = (name: string) => document.getElementById((document.querySelector(`nav.d2-manage [aria-label^="${name}"]`)?.getAttribute('aria-describedby') ?? '').split(' ').at(-1) ?? '')?.textContent;
     expect(hint('編輯賽事')).toBe('名稱・日期・場地・組別');
     expect(hint('報隊管理')).toBe('審核報隊・抽籤・鎖定名單');
   });
 
   it('入口說明小字：俱樂部主辦寫報名費與繳費', async () => {
-    draw(env({ actor: clubRepActor }));
+    draw(env({ actor: clubRepActor, comp: STEPS_DONE }));
     await screen.findByText('示範盃');
     // 報隊管理有待審時標題後面接「待審 n」（cp-host 第 2 批），用開頭比對
-    const hint = (name: string) => document.getElementById(document.querySelector(`nav.d2-manage [aria-label^="${name}"]`)?.getAttribute('aria-describedby') ?? '')?.textContent;
+    // 開賽前四步的列 aria-describedby 是「完成狀態 說明小字」兩個 id（站長 12-09），說明小字取最後一個
+    const hint = (name: string) => document.getElementById((document.querySelector(`nav.d2-manage [aria-label^="${name}"]`)?.getAttribute('aria-describedby') ?? '').split(' ').at(-1) ?? '')?.textContent;
     expect(hint('編輯賽事')).toBe('名稱・日期・場地・組別・報名費');
     expect(hint('報隊管理')).toBe('審核報隊・繳費・抽籤・鎖定名單');
   });
