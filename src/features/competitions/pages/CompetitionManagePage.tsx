@@ -36,6 +36,7 @@ import { coverInput, shownCover } from '../data/cover';
 import { toast } from '@/ui/Toast';
 import { hasLegacySchedule, lockBlocked, lockReadiness, pendingDrawCount, withDivisionName } from '../data/slot-lock';
 import { ContinueDraw } from '../ui/continue-draw';
+import { defaultEntryTab, type EntryTab } from '../data/entry-tab';
 
 const INFO_TOGGLE_ID = 'cp-comp-info-toggle';
 const INFO_PANEL_ID = 'cp-comp-info';
@@ -93,9 +94,10 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
   // 籤位模型 S2（設計書 sched-slot §2.4、§6）：只有舊賽程（沒有 schedule.mode）的組解鎖才清空賽程、沿用 1L 確認並帶 clearSchedule；
   // 全部是籤位模式時解鎖只清對戰隊伍。
   const legacySched = hasLegacySchedule(bundle?.divisions ?? []);
-  const [tab, setTab] = useState(() => {
+  // null＝還沒決定：第一次載入完照 defaultEntryTab 定一次（取代原本固定停待審，站長 12-09）。
+  const [tab, setTab] = useState<EntryTab | null>(() => {
     if (env.preview?.unlockOpen || env.preview?.lockDialog) return 'approved';
-    return env.preview?.manageTab ?? 'pending';
+    return env.preview?.manageTab ?? null;
   });
   const [rejectId, setRejectId] = useState<string | null>(env.preview?.rejectOpen ? 'pending' : null);
   const [rejectReason, setRejectReason] = useState('');
@@ -195,6 +197,8 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
   const pending = entries.filter((entry) => entry.status === 'pending');
   const approved = entries.filter((entry) => entry.status === 'approved');
   const rejected = entries.filter((entry) => entry.status === 'rejected');
+  // 還沒定分頁時照目前數字算（第一次畫面不閃）；下面的 effect 把它固定下來，之後資料更新不再跳。
+  const shownTab: EntryTab = tab ?? defaultEntryTab({ pending: pending.length, approved: approved.length, rejected: rejected.length });
   // 與名單頁一致：主辦鎖定名單後一律算已確認（只是標示，不改資料）。
   const unconfirmed = approved.filter((entry) => !entry.rosterConfirmed && !locked).length;
   // 全部已確認時不再寫「還有 0 隊尚未確認」。
@@ -219,6 +223,10 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
       setTab('pending');
     }
   }, [env.preview?.rejectOpen, pending, rejectId]);
+
+  useEffect(() => {
+    if (tab === null && competition) setTab(shownTab);
+  }, [tab, competition, shownTab]);
 
   if (!cpDict.ct) return <CpI18nPending failed={cpDict.failed} retry={cpDict.retry} />;
   if (phase === 'loading') return <div class="cps-root"><PageSpinner /></div>;
@@ -939,7 +947,7 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
         <Tabs
           label={ct('entryTabs')}
           variant="segmented"
-          value={tab}
+          value={shownTab}
           onValueChange={(id) => {
             if (id === 'pending' || id === 'approved' || id === 'rejected') setTab(id);
           }}
