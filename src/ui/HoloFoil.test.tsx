@@ -64,6 +64,18 @@ describe('閃卡特效圖層', () => {
     expect(host.style.getPropertyValue('--act')).toBe('0.000');
   });
 
+  it('沒有 observe 的卡（俱樂部放大卡）：滑鼠按住拖曳時光照常跟指標（Flash 初審 P2-1）', () => {
+    const { getByTestId, container } = render(<Card />);
+    const host = getByTestId('host');
+    hostRect(host);
+    const zone = container.querySelector('.zone') as HTMLElement;
+    fireEvent.pointerDown(zone, { pointerType: 'mouse' });
+    fireEvent.pointerMove(zone, { clientX: 20, clientY: 10, pointerType: 'mouse' });
+    flushFrames();
+    expect(host.style.getPropertyValue('--mx')).toBe('10.00%');
+    expect(host.style.getPropertyValue('--my')).toBe('10.00%');
+  });
+
   it('手指拖曳：touchmove 跟著手指；放開回到預設角度', () => {
     const { getByTestId, container } = render(<Card />);
     const host = getByTestId('host');

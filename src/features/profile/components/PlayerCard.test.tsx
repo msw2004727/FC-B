@@ -1291,6 +1291,28 @@ describe('T-092 球員卡（DOM）', () => {
           fireEvent.pointerUp(stage, ptr(100 + 180 / 0.8));
         });
 
+        it('正背兩面的反光強度一致（同一格只算一次轉速；計時器每次呼叫都前進也一樣，Opus 交叉審 P2-1）', async () => {
+          let clock = 1000;
+          const spy = vi.spyOn(performance, 'now').mockImplementation(() => (clock += 0.01));
+          try {
+            const { container } = renderTop(viewer());
+            const { stage } = parts(container);
+            fireEvent.pointerDown(stage, ptr(100));
+            for (let i = 1; i <= 3; i++) {
+              clock += 16;
+              fireEvent.pointerMove(stage, ptr(100 + i * 10));
+              await Promise.resolve();
+            }
+            const [front, back] = hosts(container) as [HTMLElement, HTMLElement];
+            const act = front.style.getPropertyValue('--act');
+            expect(Number(act)).toBeGreaterThan(0);
+            expect(back.style.getPropertyValue('--act')).toBe(act);
+            fireEvent.pointerUp(stage, ptr(130));
+          } finally {
+            spy.mockRestore();
+          }
+        });
+
         it('沒轉時滑鼠移過卡面不動光（不排影格、不寫變數）', () => {
           const { container } = renderTop(viewer());
           const { stage } = parts(container);

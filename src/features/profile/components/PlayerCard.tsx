@@ -149,7 +149,8 @@ export function PlayerCard({
       const angle = m ? Number(m[1]) : 0;
       const st = sweepState.current;
       const now = performance.now();
-      if (now !== st.t) {
+      // 正背兩面在同一次回呼各呼叫一次：4ms 內視為同一格，只算一次轉速，兩面強度一致（Opus 交叉審 P2-1）。
+      if (now - st.t >= 4) {
         const dt = now - st.t;
         const speed = dt > 0 && dt < 200 && Number.isFinite(angle) ? Math.abs(angle - st.angle) / dt : 0;
         st.w = st.w * 0.5 + Math.min(1, speed / HOLO_SWEEP_FULL_DEG_PER_MS) * 0.5;

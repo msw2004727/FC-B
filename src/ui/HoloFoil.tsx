@@ -48,7 +48,7 @@ const clamp = (v: number): number => Math.min(120, Math.max(-20, v));
 
 /**
  * 監聽感應區的指標與觸控，用 requestAnimationFrame 節流，把光源位置寫成區內每個 .holo-host 的
- * --mx、--my（百分比）、--px、--py（-1～1）、--act（0～1，互動中的強度）。
+ * --mx、--my（百分比，可略超出卡片 -20～120）、--px、--py（約 -1～1，超出時到 ±1.4）、--act（0～1，互動中的強度）。
  * 同一個指標對每張卡各自換算，光線會連續掃過相鄰的卡。每格先讀完所有位置再一次寫入，避免讀寫交錯造成重排。
  */
 export function useHoloPointer(ref: RefObject<HTMLElement>, options: HoloPointerOptions = {}): void {
@@ -60,7 +60,7 @@ export function useHoloPointer(ref: RefObject<HTMLElement>, options: HoloPointer
     const zone = parentZone ? ref.current?.parentElement : ref.current;
     if (!zone || typeof window.matchMedia !== 'function' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
     let point: { x: number; y: number } | null = null;
-    /** 有指標按著（拖曳轉卡）：不跟指標，光只跟著轉動角度走。 */
+    /** 翻轉卡（有 observe）被按著拖曳轉卡：不跟指標，光只跟著轉動角度走。沒有 observe 的卡按住也照常跟指標。 */
     let pressed = false;
     let frame = 0;
     let states: HostState[] = [];
@@ -127,7 +127,7 @@ export function useHoloPointer(ref: RefObject<HTMLElement>, options: HoloPointer
     const onPointerDown = (): void => { pressed = true; };
     const onPointerUp = (): void => { pressed = false; };
     const onPointerMove = (e: PointerEvent): void => {
-      if (e.pointerType === 'touch' || pressed) return;
+      if (e.pointerType === 'touch' || (pressed && target)) return;
       point = { x: e.clientX, y: e.clientY };
       schedule();
     };
