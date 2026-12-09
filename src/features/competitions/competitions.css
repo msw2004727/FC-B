@@ -852,8 +852,8 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 .d2-hicon { display: inline-flex; align-items: center; gap: 8px; }
 .cp3-fold .d2-ico { transform: none; color: var(--d2-text-2); }
 .cps-actions .d2-ico { color: currentColor; } /* 「全部賽程」按鈕：前置日曆跟按鈕文字同色 */
-/* 主辦專用卡第一行：小字「主辦專用」；最小高 44、上留 4（草稿的「發布」12-01 起移到頂部賽事卡右下角） */
-.d2-manage__k { display: flex; align-items: center; min-height: 44px; padding: 4px 0 0; font-size: 13px; line-height: 20px; font-weight: 600; color: var(--d2-text-2); }
+/* 主辦專用卡第一行：小字「主辦專用」；最小高 44、上留 10 下留 2（站長 12-09 加大；草稿的「發布」12-01 起移到頂部賽事卡右下角） */
+.d2-manage__k { display: flex; align-items: center; min-height: 44px; padding: 10px 0 2px; font-size: 13px; line-height: 20px; font-weight: 600; color: var(--d2-text-2); }
 .d2-manage__k + * { border-top: 0; }
 /* 頂部卡右下角的動作（草稿「發布」）：記分板時在數字列最右邊，沒有記分板自成一列靠右 */
 .d2-cells__act { flex: none; align-self: flex-end; margin-left: auto; padding-left: 12px; }
@@ -1719,6 +1719,8 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 .d2-rows .cph-hint { font-weight: 400; white-space: normal; }
 /* 未完成的「還差：…」（站長 12-09 選 A 膠囊）：沿用全站提醒色 token，列高不變；放大字級換行時每行都保留圓角 */
 .d2-rows .cph-need { display: block; margin-top: 4px; }
+/* 主辦專用卡（站長 12-09「太擁擠」）：入口列上下各留 10、說明小字離標題 4、膠囊離標題 6，膠囊不再貼分隔線 */
+.d2-manage>.ui-button{padding-block:10px}.d2-manage .cph-hint{margin-top:4px}.d2-manage .cph-need{margin-top:6px}
 .cph-need .cps-line { display: inline; padding: 1px 8px; border-radius: 999px; background: var(--color-warning-bg); color: var(--color-warning-fg); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 /* 主辦設置頁平面化（站長 12-08，重設計第 1 批）：只在 .cph-flat 底下換變數，記分員、裁判、前台不掛 */
 [data-theme] .cph-flat{--d2-glass-base:var(--d2-field-bg);--d2-glass-gloss:none;--d2-card-gloss:none;--d2-glass-sh:inset 0 0 0 1px var(--d2-input-edge);--d2-glass-edge:var(--d2-glass-sh);--d2-seg-on:rgba(13,148,136,.09);--d2-menu-sh:0 2px 8px rgba(0,0,0,.16),inset 0 0 0 1px var(--d2-line);--d2-sb-sh:none}
