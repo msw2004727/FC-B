@@ -114,6 +114,8 @@ describe('主辦卡進度列', () => {
     expect(hint('編輯賽事')).toBe('名稱・日期・場地・組別');
     expect(hint('排賽程')).toBe('還差：鎖定名單・產生賽程');
     expect(hint('指派工作人員')).toBe('還差：每場都排記分員');
+    // 站長 12-09 選 A：只有「還差：…」的說明帶 .cph-need（淡琥珀色膠囊），已完成的維持一般小字
+    expect([...document.querySelectorAll('nav.d2-manage .cph-need')].map((n) => n.textContent)).toEqual(['還差：鎖定名單・產生賽程', '還差：每場都排記分員']);
     expect(rows()).toEqual([
       '編輯賽事：已完成',
       '報隊管理：已完成',

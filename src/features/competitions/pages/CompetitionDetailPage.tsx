@@ -1086,7 +1086,7 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
       ? ct('hostNeed', { items: step.needs.map((need) => ct(need.key, need.params)).join('・') })
       : navHints[key];
     return (
-      <HintRow key={key} label={label} hint={hint} icon={icon} onClick={go} style={sub ? SUB : undefined}
+      <HintRow key={key} label={label} hint={hint} need={step != null && !step.done} icon={icon} onClick={go} style={sub ? SUB : undefined}
         state={step ? ct(step.done ? 'progDone' : 'progTodo') : undefined} />
     );
   };

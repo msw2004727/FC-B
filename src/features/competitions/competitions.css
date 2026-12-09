@@ -1710,6 +1710,9 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 .cpm-cmp__r--h>span,.d2-panel .cps-tx>.ui-textarea__count,.d2-panel .cps-tx>[data-field-hint]{font-size:12px;line-height:16px;color:var(--d2-text-2)}
 /* 主辦專用卡入口列的說明小字（站長 12-08，寫法 A 關鍵字）：沿用 .cph-hint，但不吃按鈕的粗體與標題的 nowrap（放大字級時在「・」處換行，不蓋到右箭頭） */
 .d2-rows .cph-hint { font-weight: 400; white-space: normal; }
+/* 未完成的「還差：…」（站長 12-09 選 A 膠囊）：沿用全站提醒色 token，列高不變；放大字級換行時每行都保留圓角 */
+.d2-rows .cph-need { display: block; margin-top: 4px; }
+.cph-need .cps-line { display: inline; padding: 1px 8px; border-radius: 999px; background: var(--color-warning-bg); color: var(--color-warning-fg); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 /* 主辦設置頁平面化（站長 12-08，重設計第 1 批）：只在 .cph-flat 底下換變數，記分員、裁判、前台不掛 */
 [data-theme] .cph-flat{--d2-glass-base:var(--d2-field-bg);--d2-glass-gloss:none;--d2-card-gloss:none;--d2-glass-sh:inset 0 0 0 1px var(--d2-input-edge);--d2-glass-edge:var(--d2-glass-sh);--d2-seg-on:rgba(13,148,136,.09);--d2-menu-sh:0 2px 8px rgba(0,0,0,.16),inset 0 0 0 1px var(--d2-line);--d2-sb-sh:none}
 [data-theme=dark] .cph-flat{--d2-seg-on:rgba(52,211,153,.14)}
