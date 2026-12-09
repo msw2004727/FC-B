@@ -79,6 +79,13 @@ export function ImageCropper({
   const [busy, setBusy] = useState(false);
   const fillCanvas = useRef<HTMLCanvasElement>(null);
   const source = useRef<HTMLImageElement | null>(null);
+  const fillCache = useRef<{
+    image: HTMLImageElement;
+    w: number;
+    h: number;
+    fill: HTMLCanvasElement | null;
+    drawn: HTMLCanvasElement | null;
+  } | null>(null);
 
   // 照 A _normalizeImageCropperOptions。
   const aspectRatio = Number(options.aspectRatio) > 0 ? Number(options.aspectRatio) : null;
@@ -498,20 +505,34 @@ export function ImageCropper({
     return () => element.removeEventListener('wheel', onWheel);
   }, [imageSrc, closed]);
 
-  // 預覽同一個毛玻璃底；隱藏與否只由這裡管。
+  // 預覽同一個毛玻璃底；隱藏與否只由這裡管。底只跟「哪張圖＋框寬高」有關，
+  // 同一組只算一次（顧問 §3.1468），拖曳縮放每一格只切換顯示。
   useLayoutEffect(() => {
     const target = fillCanvas.current;
     const image = source.current;
     if (!target || !editor || !image) return;
     const rect = { x: editor.tx, y: editor.ty, w: editor.imgW * editor.scale, h: editor.imgH * editor.scale };
-    const fill = leavesGap(editor.vpW, editor.vpH, rect)
-      ? makeBlurFill(image, image.naturalWidth || 1, image.naturalHeight || 1, editor.vpW, editor.vpH)
-      : null;
-    target.hidden = !fill;
-    if (!fill) return;
-    target.width = fill.width;
-    target.height = fill.height;
-    target.getContext('2d')?.drawImage(fill, 0, 0);
+    if (!leavesGap(editor.vpW, editor.vpH, rect)) {
+      target.hidden = true;
+      return;
+    }
+    let cache = fillCache.current;
+    if (!cache || cache.image !== image || cache.w !== editor.vpW || cache.h !== editor.vpH) {
+      cache = {
+        image,
+        w: editor.vpW,
+        h: editor.vpH,
+        fill: makeBlurFill(image, image.naturalWidth || 1, image.naturalHeight || 1, editor.vpW, editor.vpH),
+        drawn: null,
+      };
+      fillCache.current = cache;
+    }
+    target.hidden = !cache.fill;
+    if (!cache.fill || cache.drawn === target) return;
+    target.width = cache.fill.width;
+    target.height = cache.fill.height;
+    target.getContext('2d')?.drawImage(cache.fill, 0, 0);
+    cache.drawn = target;
   }, [editor]);
 
   if (closed) return null;

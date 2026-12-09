@@ -231,6 +231,48 @@ describe('ImageCropper', () => {
     }
   });
 
+  it('預覽毛玻璃底同一張圖只算一次；旋轉後改用旋轉後的圖重算，輸出底也用同一張', async () => {
+    const pixelApi = {
+      getImageData: vi.fn((_x: number, _y: number, w: number, h: number) =>
+        ({ data: new Uint8ClampedArray(w * h * 4).fill(255) })),
+      putImageData: vi.fn(),
+    };
+    Object.assign(context, pixelApi);
+    // 鋪底的小畫布第一筆 drawImage：(來源圖, dx, dy, dw, dh)。
+    const fillSources = () => context.drawImage.mock.calls
+      .filter((call) => call[0] instanceof TestImage && call.length === 5)
+      .map((call) => call[0]);
+    try {
+      render(
+        <ImageCropper src="data:image/png;base64,SOURCE" options={options}
+          onCancel={vi.fn()} onConfirm={vi.fn()} />,
+      );
+      await ready();
+      const slider = screen.getByRole('slider');
+      fireEvent.input(slider, { target: { value: '50' } });
+      fireEvent.input(slider, { target: { value: '45' } });
+      fireEvent.input(slider, { target: { value: '40' } });
+      const viewport = document.querySelector('.image-cropper-viewport')!;
+      fireEvent.wheel(viewport, { deltaY: 1, clientX: 50, clientY: 50 });
+      expect(pixelApi.getImageData).toHaveBeenCalledTimes(1);
+      expect(fillSources()).toEqual([TestImage.instances[0]]);
+
+      fireEvent.click(screen.getByRole('button', { name: '旋轉' }));
+      await waitFor(() => expect(TestImage.instances).toHaveLength(2));
+      await ready();
+      fireEvent.input(screen.getByRole('slider'), { target: { value: '30' } });
+      const rotated = TestImage.instances[1];
+      expect(pixelApi.getImageData).toHaveBeenCalledTimes(2);
+      expect(fillSources().at(-1)).toBe(rotated);
+
+      context.drawImage.mockClear();
+      fireEvent.click(screen.getByRole('button', { name: '下一步' }));
+      expect(fillSources()).toEqual([rotated]);
+    } finally {
+      for (const key of Object.keys(pixelApi)) delete (context as Record<string, unknown>)[key];
+    }
+  });
+
   it('縮放按鈕、滑桿、滾輪與重設會更新比例', async () => {
     render(
       <ImageCropper src="data:image/png;base64,SOURCE" options={options}
