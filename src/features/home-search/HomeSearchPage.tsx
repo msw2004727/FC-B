@@ -6,7 +6,8 @@ import { createPortal } from 'preact/compat';
 import { useLocation } from 'preact-iso';
 import { pushOverlay } from '@/core/overlay-back';
 import { getEventsRepo } from '@/features/events/data/events-repo';
-import type { EventDoc } from '@/features/events/data/types';
+import type { EventDoc, RegistrationDoc } from '@/features/events/data/types';
+import { loadViewerRegistrations } from '@/features/events/data/viewer-registrations';
 import { getVisibleEvents } from '@/features/events/data/visibility';
 import { useViewer, type ViewerView } from '@/features/profile/data/viewer';
 import { formatDate, useLegacyT } from '@/i18n/i18n';
@@ -192,10 +193,16 @@ function EndedFold({ hits, open, onToggle, lt, onPick }: FoldProps): JSX.Element
 }
 
 /**
- * 黑名單（R-EVT-011）：索引只有旗標沒有 UID。訪客一律可見；登入者（含登入還原中）只在首頁已載入的活動清單裡找得到、
- * 而且現有可見性判斷通過時才顯示，找不到就不顯示（寧可少列，不洩漏）。不另讀資料庫。
+ * 黑名單（R-EVT-011 四態）：索引只有旗標沒有 UID。訪客一律可見；登入者（含登入還原中）只在首頁已載入的活動清單裡找得到、
+ * 而且現有可見性判斷（getVisibleEvents，帶本人在該場的報名紀錄）通過時才顯示，找不到就不顯示（寧可少列，不洩漏）。
+ * 被擋的場次才另讀本人在該場的報名（見 blockedForViewer），沒報名過仍不顯示。
  */
-export function filterBlocked(docs: SearchDoc[], viewer: ViewerView, active: readonly EventDoc[]): SearchDoc[] {
+export function filterBlocked(
+  docs: SearchDoc[],
+  viewer: ViewerView,
+  active: readonly EventDoc[],
+  registrations: readonly RegistrationDoc[] = [],
+): SearchDoc[] {
   const guest = !viewer.uid && viewer.authPending !== true;
   if (guest || !docs.some((d) => d.b)) return docs;
   const byId = new Map(active.map((e) => [String(e.id ?? '').trim(), e]));
@@ -203,9 +210,20 @@ export function filterBlocked(docs: SearchDoc[], viewer: ViewerView, active: rea
     if (!d.b) return true;
     const ev = byId.get(d.id);
     if (!ev || !viewer.uid) return false;
-    return getVisibleEvents([ev], viewer, []).length > 0;
+    return getVisibleEvents([ev], viewer, registrations).length > 0;
   });
 }
+
+/** 索引帶旗標、首頁清單有、而且本人在 blockedUids 裡的場次：只有這些要讀本人在該場的報名紀錄（R-EVT-011 第三態）。 */
+export function blockedForViewer(docs: readonly SearchDoc[], viewer: ViewerView, active: readonly EventDoc[]): EventDoc[] {
+  const uid = viewer.uid;
+  if (!uid || !docs.some((d) => d.b)) return [];
+  const flagged = new Set(docs.filter((d) => d.b).map((d) => d.id));
+  return active.filter((e) => flagged.has(String(e.id ?? '').trim())
+    && Array.isArray(e.blockedUids) && e.blockedUids.includes(uid));
+}
+
+const BLOCKED_REG_LOOKUP_MAX = 5;
 
 export interface HomeSearchPageProps {
   onClose: () => void;
@@ -273,9 +291,31 @@ export function HomeSearchPage({ onClose, onOpenFilter }: HomeSearchPageProps): 
     }
   }
 
+  // 被擋場次的本人報名（每場只查 events/{docId}/registrations 本人那筆；最多 BLOCKED_REG_LOOKUP_MAX 場，失敗當沒報名）。
+  const [blockedRegs, setBlockedRegs] = useState<{ uid: string | null; docs: RegistrationDoc[] }>({ uid: null, docs: [] });
+  useEffect(() => {
+    const uid = viewer.uid;
+    if (!uid || !index) return undefined;
+    const need = blockedForViewer(index.docs, viewer, getEventsRepo().getSnapshot().active).slice(0, BLOCKED_REG_LOOKUP_MAX);
+    if (need.length === 0) return undefined;
+    let cancelled = false;
+    void Promise.all(need.map((ev) => loadViewerRegistrations(uid, String(ev._docId ?? ev.id ?? '')).catch(() => [])))
+      .then((lists) => {
+        if (!cancelled) setBlockedRegs({ uid, docs: lists.flat() });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [index, viewer.uid]);
+
   const docs = useMemo(
-    () => filterBlocked(index?.docs ?? [], viewer, getEventsRepo().getSnapshot().active),
-    [index, viewer],
+    () => filterBlocked(
+      index?.docs ?? [],
+      viewer,
+      getEventsRepo().getSnapshot().active,
+      blockedRegs.uid === viewer.uid ? blockedRegs.docs : [],
+    ),
+    [index, viewer, blockedRegs],
   );
   const synonyms = index && index.syn.length > 0 ? index.syn : SYNONYMS;
   const popular = index?.hot ?? [];

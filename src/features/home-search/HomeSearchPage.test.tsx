@@ -8,6 +8,8 @@ const state = vi.hoisted(() => ({
   viewer: { uid: null as string | null, authPending: false },
   active: [] as Array<Record<string, unknown>>,
   routes: [] as string[],
+  regs: [] as unknown[],
+  regCalls: [] as string[],
 }));
 
 vi.mock('./search-index-client', async (orig) => ({
@@ -21,12 +23,18 @@ vi.mock('@/features/profile/data/viewer', async (orig) => ({
 vi.mock('@/features/events/data/events-repo', () => ({
   getEventsRepo: () => ({ getSnapshot: () => ({ active: state.active, terminal: [] }) }),
 }));
+vi.mock('@/features/events/data/viewer-registrations', () => ({
+  loadViewerRegistrations: vi.fn(async (_uid: string, docId: string) => {
+    state.regCalls.push(docId);
+    return state.regs;
+  }),
+}));
 vi.mock('preact-iso', async (orig) => ({
   ...(await orig<typeof import('preact-iso')>()),
   useLocation: () => ({ route: (p: string) => state.routes.push(p), path: '/', url: '/', query: {} }),
 }));
 
-import { filterBlocked, HomeSearchPage } from './HomeSearchPage';
+import { blockedForViewer, filterBlocked, HomeSearchPage } from './HomeSearchPage';
 import { parseRows, RECENT_KEY } from './search-index-client';
 
 function row(d: SearchDoc): unknown[] {
@@ -66,6 +74,8 @@ beforeEach(() => {
   state.active = [];
   state.routes = [];
   state.fetchResult = null;
+  state.regs = [];
+  state.regCalls = [];
 });
 afterEach(() => cleanup());
 
@@ -126,6 +136,35 @@ describe('HomeSearchPage', () => {
     expect(document.body.textContent).not.toContain('西屯黑名單活動');
   });
 
+  it('黑名單旗標：被擋的登入者只查該場本人報名；有紀錄才顯示，沒報名的場次不查', async () => {
+    ready();
+    state.viewer = { uid: 'Uviewer', authPending: false };
+    state.active = [{ id: 'eb', _docId: 'doc_eb', blockedUids: ['Uviewer'] }];
+    state.regs = [{ eventId: 'eb', userId: 'Uviewer', status: 'removed' }];
+    const v = render(<HomeSearchPage onClose={() => undefined} onOpenFilter={() => undefined} />);
+    await flush();
+    await flush();
+    type(v.getByRole('searchbox'), '黑名單');
+    expect(state.regCalls).toEqual(['doc_eb']);
+    expect(document.body.textContent).toContain('西屯黑名單活動');
+    cleanup();
+    state.regs = [];
+    state.regCalls = [];
+    const w = render(<HomeSearchPage onClose={() => undefined} onOpenFilter={() => undefined} />);
+    await flush();
+    await flush();
+    type(w.getByRole('searchbox'), '黑名單');
+    expect(document.body.textContent).not.toContain('西屯黑名單活動');
+    cleanup();
+    state.active = [{ id: 'eb', _docId: 'doc_eb', blockedUids: ['Uother'] }];
+    state.regCalls = [];
+    const x = render(<HomeSearchPage onClose={() => undefined} onOpenFilter={() => undefined} />);
+    await flush();
+    type(x.getByRole('searchbox'), '黑名單');
+    expect(state.regCalls).toEqual([]);
+    expect(document.body.textContent).toContain('西屯黑名單活動');
+  });
+
   it('點活動跳詳情並關閉；點場地留在頁內搜活動；記入最近搜尋', async () => {
     ready();
     await flush();
@@ -165,5 +204,17 @@ describe('filterBlocked', () => {
     expect(filterBlocked([b], viewer('Ua'), [{ id: 'ce_9', blockedUids: ['Ub'] }])).toEqual([b]);
     expect(filterBlocked([b], viewer('Ua'), [{ id: 'ce_9', blockedUids: ['Ua'] }])).toEqual([]);
     expect(filterBlocked([b], viewer('Ua'), [])).toEqual([]);
+  });
+  it('被擋但在該場有報名紀錄（含已取消）仍可見；別場的紀錄不算（R-EVT-011 第三態）', () => {
+    const ev = { id: 'ce_9', _docId: 'd9', blockedUids: ['Ua'] };
+    expect(filterBlocked([b], viewer('Ua'), [ev], [{ eventId: 'ce_9', userId: 'Ua', status: 'cancelled' } as never])).toEqual([b]);
+    expect(filterBlocked([b], viewer('Ua'), [ev], [{ eventId: 'ce_8', userId: 'Ua', status: 'confirmed' } as never])).toEqual([]);
+  });
+  it('blockedForViewer：只挑本人被擋、而且索引帶旗標的場次', () => {
+    const evBlocked = { id: 'ce_9', blockedUids: ['Ua'] };
+    const evOther = { id: 'ce_1', blockedUids: ['Ua'] };
+    expect(blockedForViewer([b, plain], viewer('Ua'), [evBlocked, evOther])).toEqual([evBlocked]);
+    expect(blockedForViewer([b], viewer('Ub'), [evBlocked])).toEqual([]);
+    expect(blockedForViewer([b], viewer(null), [evBlocked])).toEqual([]);
   });
 });
