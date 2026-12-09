@@ -4,6 +4,7 @@ import { pushOverlay } from '@/core/overlay-back';
 import { useLegacyT } from '@/i18n/i18n';
 import { toast } from '@/ui/Toast';
 import '@/styles/legacy/image-cropper.css';
+import { leavesGap, makeBlurFill } from './blur-fill';
 
 export interface ImageCropperOptions {
   aspectRatio?: number | null;
@@ -76,6 +77,8 @@ export function ImageCropper({
   const [editor, setEditor] = useState<EditorView | null>(null);
   const [closed, setClosed] = useState(false);
   const [busy, setBusy] = useState(false);
+  const fillCanvas = useRef<HTMLCanvasElement>(null);
+  const source = useRef<HTMLImageElement | null>(null);
 
   // 照 A _normalizeImageCropperOptions。
   const aspectRatio = Number(options.aspectRatio) > 0 ? Number(options.aspectRatio) : null;
@@ -227,6 +230,7 @@ export function ImageCropper({
         image.onerror = null;
         loadingImage = null;
         sourceImage = image;
+        source.current = image;
 
         // 照 A _cropperComputeViewport。
         const naturalW = image.naturalWidth || image.width || 1;
@@ -332,6 +336,16 @@ export function ImageCropper({
         const canvasScale = Math.min(outputWidth / state.vpW, outputH / state.vpH);
         const offsetX = (outputWidth - state.vpW * canvasScale) / 2;
         const offsetY = (outputH - state.vpH * canvasScale) / 2;
+        // 站長 12-09：圖片沒填滿時，空白處用同一張圖的毛玻璃底補滿，不再輸出透明／黑邊。
+        if (leavesGap(outputWidth, outputH, {
+          x: offsetX + state.tx * canvasScale,
+          y: offsetY + state.ty * canvasScale,
+          w: state.imgW * state.scale * canvasScale,
+          h: state.imgH * state.scale * canvasScale,
+        })) {
+          const fill = makeBlurFill(sourceImage, naturalW, naturalH, outputWidth, outputH);
+          if (fill) ctx.drawImage(fill, 0, 0, outputWidth, outputH);
+        }
         ctx.drawImage(
           sourceImage,
           0,
@@ -484,6 +498,22 @@ export function ImageCropper({
     return () => element.removeEventListener('wheel', onWheel);
   }, [imageSrc, closed]);
 
+  // 預覽同一個毛玻璃底；隱藏與否只由這裡管。
+  useLayoutEffect(() => {
+    const target = fillCanvas.current;
+    const image = source.current;
+    if (!target || !editor || !image) return;
+    const rect = { x: editor.tx, y: editor.ty, w: editor.imgW * editor.scale, h: editor.imgH * editor.scale };
+    const fill = leavesGap(editor.vpW, editor.vpH, rect)
+      ? makeBlurFill(image, image.naturalWidth || 1, image.naturalHeight || 1, editor.vpW, editor.vpH)
+      : null;
+    target.hidden = !fill;
+    if (!fill) return;
+    target.width = fill.width;
+    target.height = fill.height;
+    target.getContext('2d')?.drawImage(fill, 0, 0);
+  }, [editor]);
+
   if (closed) return null;
 
   return createPortal(
@@ -515,6 +545,7 @@ export function ImageCropper({
                   onPointerUp={(event) => actions.current?.end(event)}
                   onPointerCancel={(event) => actions.current?.end(event)}
                 >
+                  <canvas ref={fillCanvas} class="image-cropper-fill" aria-hidden="true" />
                   <img
                     class="image-cropper-image"
                     alt=""

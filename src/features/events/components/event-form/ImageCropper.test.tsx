@@ -198,6 +198,39 @@ describe('ImageCropper', () => {
     expect(HTMLCanvasElement.prototype.toDataURL).toHaveBeenCalledWith('image/jpeg', 0.5);
   });
 
+  it('縮小沒填滿時，預覽與輸出都先鋪毛玻璃底再畫圖；填滿時不鋪', async () => {
+    const pixelApi = {
+      getImageData: vi.fn((_x: number, _y: number, w: number, h: number) =>
+        ({ data: new Uint8ClampedArray(w * h * 4).fill(255) })),
+      putImageData: vi.fn(),
+    };
+    Object.assign(context, pixelApi);
+    try {
+      render(
+        <ImageCropper src="data:image/png;base64,SOURCE" options={options}
+          onCancel={vi.fn()} onConfirm={vi.fn()} />,
+      );
+      await ready();
+      const fill = document.querySelector('.image-cropper-fill') as HTMLCanvasElement;
+      expect(fill.hidden).toBe(true);
+
+      fireEvent.input(screen.getByRole('slider'), { target: { value: '50' } });
+      expect(fill.hidden).toBe(false);
+
+      context.drawImage.mockClear();
+      fireEvent.click(screen.getByRole('button', { name: '下一步' }));
+      const calls = context.drawImage.mock.calls;
+      const bgIndex = calls.findIndex((call) =>
+        call[0] instanceof HTMLCanvasElement && call.length === 5
+        && call[3] === 1200 && call[4] === 450);
+      const imageIndex = calls.findIndex((call) => call.length === 9);
+      expect(bgIndex).toBeGreaterThanOrEqual(0);
+      expect(imageIndex).toBeGreaterThan(bgIndex);
+    } finally {
+      for (const key of Object.keys(pixelApi)) delete (context as Record<string, unknown>)[key];
+    }
+  });
+
   it('縮放按鈕、滑桿、滾輪與重設會更新比例', async () => {
     render(
       <ImageCropper src="data:image/png;base64,SOURCE" options={options}
