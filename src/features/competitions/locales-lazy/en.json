@@ -126,6 +126,7 @@
   "statusSoon": "即將開放",
   "statusLive": "進行中",
   "statusDone": "已結束",
+  "statusUpcoming": "尚未開始",
   "statusLabel": "狀態",
   "filterAll": "全部",
   "onlyMine": "只看我的",

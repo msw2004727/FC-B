@@ -109,7 +109,7 @@ function ListScreen(): ComponentChildren {
   return (
     <div class="legacy-ui tournaments-root" data-d2="1">
       <section class="page active tc-page" id="page-tournaments">
-        <InAppCardList cards={cards} ct={ct} status="open" onlyMine={false} showCreate={false}
+        <InAppCardList cards={cards} ct={ct} status="all" onlyMine={false} showCreate={false}
           onStatus={noop} onOnlyMine={noop} onCreate={noop} onOpen={(_cid, e) => e.preventDefault()} />
       </section>
     </div>

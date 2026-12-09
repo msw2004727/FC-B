@@ -1449,6 +1449,12 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 .cpl-card[data-mark="postponed"] { --st-edge: #f59e0b; --st-w: 1.5px; }
 .cpl-card, .cpl-card[data-mark="cancelled"] { --st-edge: rgba(148, 163, 184, .45); }
 .cpl-card[data-mark="cancelled"] .d2-sb__st { color: var(--d2-sb-alarm); }
+/* 狀態底色（站長 12-09）：板底依列表四類換深色調，字色不變（淺色、深色主題的板都是深底）；狀態字仍寫在膠囊。 */
+.cpl-card[data-st] .d2-sb { background: var(--st-bg); }
+.cpl-card[data-st="live"] { --st-bg: #0a2e24; }
+.cpl-card[data-st="upcoming"] { --st-bg: #0f2547; }
+.cpl-card[data-st="done"] { --st-bg: #25282e; }
+.cpl-card[data-st="cancelled"] { --st-bg: #3a1418; }
 .cpl-card .d2-sb { --sb-pad: 11px 14px; }
 .cpl-sb__cat { font-size: 12px; line-height: 16px; color: var(--d2-sb-fg2); }
 .cpl-card__name { margin-top: 5px; font-size: 19px; line-height: 28px; font-weight: 700; color: var(--d2-sb-fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

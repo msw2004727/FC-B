@@ -193,6 +193,15 @@ const SCREENS: Record<string, Screen> = {
   'in-marks': { seed: { comps: [warm('warm_lg', '冬季聯賽'), warm('pp_lg', '延期聯賽', { status: 'postponed' }), recruit('cc_fr', '取消友誼賽', { status: 'cancelled' })] } },
   // 總收尾示範缺口：整場取消的賽事卡（狀態選「已結束」才看得到，紅字「已取消」膠囊）。
   'in-cancelled': { seed: { comps: [...BASIC, done('done_a', '秋季聯賽'), recruit('cc_fr', '取消友誼賽', { status: 'cancelled' })] } },
+  // 狀態底色（站長 12-09）：四類各一張以上，延期算尚未開始；兩張帶封面看底色與封面淡出的接法。
+  'in-tint': { seed: { comps: [
+    live('live_cup', '示範盃五人制足球賽', 'cup', '示範運動公園'),
+    recruit('rec_fr', '新春迎新友誼賽', { cover: { url: `${location.origin}/og.png`, thumb: `${location.origin}/og.png` } }),
+    warm('warm_lg', '冬季聯賽'),
+    warm('pp_lg', '延期聯賽', { status: 'postponed' }),
+    done('done_a', '秋季聯賽'),
+    recruit('cc_fr', '取消友誼賽', { status: 'cancelled', cover: { url: `${location.origin}/og.png`, thumb: `${location.origin}/og.png` } }),
+  ] } },
   'in-noboard': { seed: { comps: [], summary: {}, mine: NAMED } },
   'in-long': { seed: { comps: [live('live_long', LONG_COMP_NAME, 'cup', LONG_VENUE), warm('warm_long', LONG_COMP_NAME, { venues: [{ name: LONG_VENUE }] })], summary: { live_long: todayShard() } } },
   'in-guest': { seed: { guest: true }, viewer: 'guest' },

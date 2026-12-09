@@ -1,7 +1,7 @@
 // 站內賽事卡（新外觀清-4，第 1a 批規格 3.5、3.6、3.9）。站長 11-22（顧問 §3.565）：每一張都是記分板卡
 // （一圈玻璃框包一塊深色記分板，原本只有 pickInAppBoard 挑的那一張），取代「淺色一般卡＋小縮圖」；有封面就在板後
 // 套直切由右往左淡出（11-22 由斜切改直切）。重點句拆成數字格（結構化資料，不解析字串、不多讀）；進行中的當日摘要沒回來前預留那一列的高度。
-// 狀態篩選：下拉選單（ui/menu-select）放在賽事頁分類分段同一列的右邊（站長 11-24，取代 11-22 的狀態頁籤獨立一列，少一列畫面較乾淨）；
+// 狀態篩選：下拉選單（ui/menu-select；選項站長 12-09 改成全部／進行中／尚未開始／已結束／已取消）放在賽事頁分類分段同一列的右邊（站長 11-24，取代 11-22 的狀態頁籤獨立一列，少一列畫面較乾淨）；
 // 頁面給 statusSlot 就畫進那一格（portal），沒給（預覽 harness、單元測試）就畫在篩選列最前面。
 // 篩選列：「只看我的」、「顯示籌備中」（站長 12-07，預設開，關掉隱藏未發布的卡）＋最右邊「建立賽事」（第 2 步既有入口，文案沿用）。
 // 保留 cpl-card、cpl-card--board、ended、data-cid、data-phase（測試在用）；不再輸出 tc-card 一族與 tc-chip。
@@ -12,7 +12,7 @@ import { createPortal } from 'preact/compat';
 import { Button } from '@/ui/Button';
 import { MenuSelect } from '../ui/menu-select';
 import type { CompetitionsT } from '../i18n';
-import type { InAppListCard, InAppStatusFilter, InAppStatusLine } from '../data/list-cards';
+import { listStatusOf, type InAppListCard, type InAppStatusFilter, type InAppStatusLine } from '../data/list-cards';
 import type { CompetitionCategory } from '../data/types';
 import type { CompetitionPhase } from '../data/present';
 
@@ -29,16 +29,15 @@ function statusKey(phase: CompetitionPhase): 'recruiting' | 'statusWarm' | 'stat
   return 'statusDone';
 }
 
-/** 狀態選項（站長 11-22）：全部在最前且是預設；「未結束」不再單獨一項。 */
-const STATUS_OPTIONS: readonly InAppStatusFilter[] = ['all', 'recruit', 'warm', 'live', 'done'];
+/** 狀態選項（站長 12-09 四類，取代 11-22 的招募中／預熱中／進行中／已結束）：全部在最前且是預設。 */
+const STATUS_OPTIONS: readonly InAppStatusFilter[] = ['all', 'live', 'upcoming', 'done', 'cancelled'];
 
-const FILTER_KEY: Record<InAppStatusFilter, 'statusOpen' | 'recruiting' | 'statusWarm' | 'statusLive' | 'statusDone' | 'filterAll'> = {
-  open: 'statusOpen',
-  recruit: 'recruiting',
-  warm: 'statusWarm',
-  live: 'statusLive',
-  done: 'statusDone',
+const FILTER_KEY: Record<InAppStatusFilter, 'statusLive' | 'statusUpcoming' | 'statusDone' | 'cancelled' | 'filterAll'> = {
   all: 'filterAll',
+  live: 'statusLive',
+  upcoming: 'statusUpcoming',
+  done: 'statusDone',
+  cancelled: 'cancelled',
 };
 
 function Meta({ card }: { card: InAppListCard }): JSX.Element | null {
@@ -149,8 +148,9 @@ function InCard({ card, ct, imgRank, lean, onOpen, onDelete }: {
             : '';
   const lit = card.phase === 'live' && card.statusMark === null;
   // data-mark：整場延期、取消或未發布（邊框色、灰罩、取消紅字、未發布深色遮罩吃這個）；招募中才放光軌掛點（recruit-orbit.ts 動態載入後填）。
+  // data-st：列表四類（站長 12-09），板底色吃這個；狀態字照樣寫在膠囊，不只靠顏色。
   return (
-    <div class={`cpl-card cpl-card--board${card.ended ? ' ended' : ''}`} data-cid={card.cid} data-phase={card.phase ?? 'unknown'} data-mark={card.statusMark ?? undefined} data-soon={card.soon && card.statusMark === null ? '' : undefined}>
+    <div class={`cpl-card cpl-card--board${card.ended ? ' ended' : ''}`} data-cid={card.cid} data-phase={card.phase ?? 'unknown'} data-mark={card.statusMark ?? undefined} data-st={listStatusOf(card) ?? undefined} data-soon={card.soon && card.statusMark === null ? '' : undefined}>
       <a class="cpl-card__link" href={href} onClick={open}>
         {isRecruitFx(card) ? <i class="cpl-fx-slot" aria-hidden="true" /> : null}
         <div class={`d2-sb${lit ? ' d2-sb--lit' : ''}${cover ? ' cpl-sb--img' : ''}`}>

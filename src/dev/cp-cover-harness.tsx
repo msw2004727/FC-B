@@ -134,7 +134,7 @@ function BoardList({ lists }: { lists: InAppListCard[][] }): ComponentChildren {
       <section class="page active tc-page" id="page-tournaments">
         {lists.map((cards, i) => (
           <div class={i === 0 ? 'cvb-1' : 'cvb-2'} key={cards[0]!.cid}>
-            <InAppCardList cards={cards} ct={ct} status="open" onlyMine={false} showCreate={i === 0}
+            <InAppCardList cards={cards} ct={ct} status="all" onlyMine={false} showCreate={i === 0}
               onStatus={noop} onOnlyMine={noop} onCreate={noop} onOpen={(_cid, e) => e.preventDefault()} />
           </div>
         ))}
