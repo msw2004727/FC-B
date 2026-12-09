@@ -142,6 +142,11 @@ body.image-cropper-open {
   touch-action: none;
 }
 
+/* 圖框尺寸由程式算好，不讓 flex 擠扁（擠扁時畫面與輸出不一致）。 */
+.image-cropper-panel--previews .image-cropper-viewport {
+  flex-shrink: 0;
+}
+
 .image-cropper-viewport:active {
   cursor: grabbing;
 }
@@ -560,4 +565,9 @@ body.image-cropper-open {
 
 .icp-card-body {
   padding: 8px 10px 10px;
+}
+
+.image-cropper-panel--compact .image-cropper-frame-meta,
+.image-cropper-panel--compact .icp-rail-title {
+  display: none;
 }

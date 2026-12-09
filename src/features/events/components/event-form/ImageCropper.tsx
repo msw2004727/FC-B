@@ -5,7 +5,7 @@ import { useLegacyT } from '@/i18n/i18n';
 import { toast } from '@/ui/Toast';
 import '@/styles/legacy/image-cropper.css';
 import { leavesGap, makeBlurFill } from './blur-fill';
-import { CropPreviews, type CropPreview, type CropStage } from './crop-previews';
+import { CropPreviews, cropPreviewsHeight, type CropPreview, type CropStage } from './crop-previews';
 
 export interface ImageCropperOptions {
   aspectRatio?: number | null;
@@ -92,6 +92,12 @@ export function ImageCropper({
   } | null>(null);
   const previews = options.previews?.length ? options.previews : null;
   const wideRail = previews !== null && window.innerWidth >= 860;
+  // 窄螢幕的縮影列：矮螢幕（<700px）縮小縮影，讓圖框與按鈕都放得下（顧問 §3.1476）。
+  const shortScreen = window.innerHeight < 700;
+  const railTile = wideRail ? 236 : shortScreen ? 112 : 150;
+  // 極矮螢幕（例：320×568）連縮小縮影都放不下時，收起縮影標題與尺寸標籤，空間留給圖框。
+  const compact = previews !== null && !wideRail
+    && window.innerHeight * 0.94 - 305 - cropPreviewsHeight(previews, railTile) < 120;
 
   /** 毛玻璃底：只跟「哪張圖＋框寬高」有關，同一組只算一次（顧問 §3.1468）。 */
   function blurFillFor(image: HTMLImageElement, w: number, h: number) {
@@ -265,14 +271,17 @@ export function ImageCropper({
         const naturalW = image.naturalWidth || image.width || 1;
         const naturalH = image.naturalHeight || image.height || 1;
         const ratio = aspectRatio || naturalW / naturalH || 1;
-        // 有「實際呈現」時：寬螢幕讓出右側一欄，窄螢幕讓出下方一列。
-        const railW = previews && window.innerWidth >= 860 ? 268 : 0;
-        const railH = previews && !railW ? 112 : 0;
+        // 有「實際呈現」時：寬螢幕讓出右側一欄；窄螢幕讓出下方一列（照縮影估列高），
+        // 並以面板上限 94vh 扣掉標題、尺寸標籤、滑桿、按鈕約 305px 計算，讓整個面板不必捲動。
+        const railW = wideRail ? 268 : 0;
+        const railH = previews && !wideRail ? cropPreviewsHeight(previews, railTile) : 0;
         const maxW = Math.max(220, Math.min(window.innerWidth - 76 - railW, 760));
-        const maxH = Math.max(
-          180,
-          Math.min(window.innerHeight - 330 - railH, window.innerHeight * 0.58, 560),
-        );
+        const maxH = railH
+          ? Math.max(120, Math.min(window.innerHeight * 0.94 - 305 - railH, 560))
+          : Math.max(
+            180,
+            Math.min(window.innerHeight - 330, window.innerHeight * 0.58, 560),
+          );
         let width: number;
         let height: number;
         if (maxW / ratio <= maxH) {
@@ -561,7 +570,7 @@ export function ImageCropper({
   return createPortal(
     <div class="legacy-ui image-cropper-open">
       <div class="image-cropper-overlay">
-        <div class={`image-cropper-panel${previews ? ' image-cropper-panel--previews' : ''}`} role="dialog" aria-modal="true">
+        <div class={`image-cropper-panel${previews ? ' image-cropper-panel--previews' : ''}${compact ? ' image-cropper-panel--compact' : ''}`} role="dialog" aria-modal="true">
           <div class="image-cropper-header">
             <div class="image-cropper-heading">
               <div class="image-cropper-title">{lt(title, title)}</div>
@@ -612,7 +621,7 @@ export function ImageCropper({
               title={lt('實際呈現', '實際呈現')}
               previews={previews.map((preview) => ({ ...preview, label: lt(preview.label, preview.label) }))}
               stage={stage}
-              width={wideRail ? 236 : 150}
+              width={railTile}
             />
           )}
           <div class="image-cropper-controls">

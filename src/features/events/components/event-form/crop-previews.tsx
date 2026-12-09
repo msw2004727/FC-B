@@ -124,6 +124,15 @@ function Scene({ preview, stage, width }: { preview: CropPreview; stage: CropSta
   );
 }
 
+/** 窄螢幕縮影列的高度估計（縮影最高者＋標題、說明字、內距約 75px），給圖框讓出空間用。 */
+export function cropPreviewsHeight(previews: CropPreview[], width: number): number {
+  const scene = (preview: CropPreview) => {
+    if (preview.layout !== 'full') return Math.max((preview.size ?? 48) + 18, 66);
+    return preview.below ? Math.round((width - 2) / preview.aspect) + 40 : Math.round(width / preview.aspect);
+  };
+  return 75 + Math.max(...previews.map(scene));
+}
+
 export function CropPreviews({ title, previews, stage, width }: {
   title: string;
   previews: CropPreview[];
