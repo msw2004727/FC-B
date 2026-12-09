@@ -176,6 +176,11 @@ export function useCoverUpload(): {
       recommendedSize: '800 x 300',
       aspectLabel: '8:3',
       confirmText: lt('下一步', '下一步'),
+      previews: [
+        { label: '活動詳細頁', layout: 'full', aspect: 2.5, radius: 14 },
+        { label: '活動列表', layout: 'thumb', aspect: 1, size: 48, radius: 8 },
+        { label: '俱樂部活動列', layout: 'thumb', aspect: 112 / 82, size: 60, radius: 11 },
+      ],
     } : {
       aspectRatio: 4 / 3,
       outputWidth: 1000,
@@ -189,6 +194,7 @@ export function useCoverUpload(): {
       recommendedSize: '800 x 600',
       aspectLabel: '4:3',
       confirmText: lt('完成', '完成'),
+      previews: [{ label: '首頁下一場', layout: 'thumb', aspect: 4 / 3, size: 72, radius: 10 }],
     };
     options.outputType = 'image/webp';
     options.quality = 0.9;

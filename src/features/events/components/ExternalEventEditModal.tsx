@@ -18,7 +18,18 @@ import {
 import type { EventDoc } from '../data/types';
 import { SportTagPicker } from './event-form/SportTagPicker';
 import { useEventLocation } from './event-form/use-event-location';
-import type { ImageCropperProps } from './event-form/ImageCropper';
+import type { ImageCropperOptions, ImageCropperProps } from './event-form/ImageCropper';
+
+const EXTERNAL_COVER_CROP: ImageCropperOptions = {
+  aspectRatio: 8 / 3,
+  outputWidth: 1200,
+  outputType: 'image/webp',
+  quality: 0.9,
+  previews: [
+    { label: '外部活動卡', layout: 'full', aspect: 128 / 81, radius: 16 },
+    { label: '活動列表', layout: 'thumb', aspect: 1, size: 48, radius: 8 },
+  ],
+};
 
 export interface ExternalEventEditModalProps {
   event: EventDoc;
@@ -275,7 +286,7 @@ export function ExternalEventEditModal(props: ExternalEventEditModalProps): JSX.
         </div>
       </div>
       {location.picker}
-      {crop && <crop.Component src={crop.src} options={{ aspectRatio: 8 / 3, outputWidth: 1200, outputType: 'image/webp', quality: 0.9 }}
+      {crop && <crop.Component src={crop.src} options={EXTERNAL_COVER_CROP}
         onConfirm={image => { patch({ image }); setCrop(null); }} onCancel={() => setCrop(null)} />}
     </div>, document.body,
   );

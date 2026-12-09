@@ -5,6 +5,7 @@ import { useLegacyT } from '@/i18n/i18n';
 import { toast } from '@/ui/Toast';
 import '@/styles/legacy/image-cropper.css';
 import { leavesGap, makeBlurFill } from './blur-fill';
+import { CropPreviews, type CropPreview, type CropStage } from './crop-previews';
 
 export interface ImageCropperOptions {
   aspectRatio?: number | null;
@@ -24,6 +25,8 @@ export interface ImageCropperOptions {
   cancelText?: string;
   resetText?: string;
   rotateLabel?: string;
+  /** 這張圖會出現的地方；有給就在編輯器顯示「實際呈現」縮影。 */
+  previews?: CropPreview[];
 }
 
 export interface ImageCropperProps {
@@ -85,7 +88,26 @@ export function ImageCropper({
     h: number;
     fill: HTMLCanvasElement | null;
     drawn: HTMLCanvasElement | null;
+    url?: string | null;
   } | null>(null);
+  const previews = options.previews?.length ? options.previews : null;
+  const wideRail = previews !== null && window.innerWidth >= 860;
+
+  /** 毛玻璃底：只跟「哪張圖＋框寬高」有關，同一組只算一次（顧問 §3.1468）。 */
+  function blurFillFor(image: HTMLImageElement, w: number, h: number) {
+    let cache = fillCache.current;
+    if (!cache || cache.image !== image || cache.w !== w || cache.h !== h) {
+      cache = {
+        image,
+        w,
+        h,
+        fill: makeBlurFill(image, image.naturalWidth || 1, image.naturalHeight || 1, w, h),
+        drawn: null,
+      };
+      fillCache.current = cache;
+    }
+    return cache;
+  }
 
   // 照 A _normalizeImageCropperOptions。
   const aspectRatio = Number(options.aspectRatio) > 0 ? Number(options.aspectRatio) : null;
@@ -243,10 +265,13 @@ export function ImageCropper({
         const naturalW = image.naturalWidth || image.width || 1;
         const naturalH = image.naturalHeight || image.height || 1;
         const ratio = aspectRatio || naturalW / naturalH || 1;
-        const maxW = Math.max(220, Math.min(window.innerWidth - 76, 760));
+        // 有「實際呈現」時：寬螢幕讓出右側一欄，窄螢幕讓出下方一列。
+        const railW = previews && window.innerWidth >= 860 ? 268 : 0;
+        const railH = previews && !railW ? 112 : 0;
+        const maxW = Math.max(220, Math.min(window.innerWidth - 76 - railW, 760));
         const maxH = Math.max(
           180,
-          Math.min(window.innerHeight - 330, window.innerHeight * 0.58, 560),
+          Math.min(window.innerHeight - 330 - railH, window.innerHeight * 0.58, 560),
         );
         let width: number;
         let height: number;
@@ -505,8 +530,7 @@ export function ImageCropper({
     return () => element.removeEventListener('wheel', onWheel);
   }, [imageSrc, closed]);
 
-  // 預覽同一個毛玻璃底；隱藏與否只由這裡管。底只跟「哪張圖＋框寬高」有關，
-  // 同一組只算一次（顧問 §3.1468），拖曳縮放每一格只切換顯示。
+  // 預覽同一個毛玻璃底；隱藏與否只由這裡管，拖曳縮放每一格只切換顯示。
   useLayoutEffect(() => {
     const target = fillCanvas.current;
     const image = source.current;
@@ -516,17 +540,7 @@ export function ImageCropper({
       target.hidden = true;
       return;
     }
-    let cache = fillCache.current;
-    if (!cache || cache.image !== image || cache.w !== editor.vpW || cache.h !== editor.vpH) {
-      cache = {
-        image,
-        w: editor.vpW,
-        h: editor.vpH,
-        fill: makeBlurFill(image, image.naturalWidth || 1, image.naturalHeight || 1, editor.vpW, editor.vpH),
-        drawn: null,
-      };
-      fillCache.current = cache;
-    }
+    const cache = blurFillFor(image, editor.vpW, editor.vpH);
     target.hidden = !cache.fill;
     if (!cache.fill || cache.drawn === target) return;
     target.width = cache.fill.width;
@@ -537,10 +551,17 @@ export function ImageCropper({
 
   if (closed) return null;
 
+  let stage: CropStage | null = null;
+  if (previews && editor && source.current) {
+    const cache = blurFillFor(source.current, editor.vpW, editor.vpH);
+    if (cache.url === undefined) cache.url = cache.fill?.toDataURL('image/png') ?? null;
+    stage = { ...editor, fillUrl: cache.url };
+  }
+
   return createPortal(
     <div class="legacy-ui image-cropper-open">
       <div class="image-cropper-overlay">
-        <div class="image-cropper-panel" role="dialog" aria-modal="true">
+        <div class={`image-cropper-panel${previews ? ' image-cropper-panel--previews' : ''}`} role="dialog" aria-modal="true">
           <div class="image-cropper-header">
             <div class="image-cropper-heading">
               <div class="image-cropper-title">{lt(title, title)}</div>
@@ -586,6 +607,14 @@ export function ImageCropper({
               </div>
             )}
           </div>
+          {stage && previews && (
+            <CropPreviews
+              title={lt('實際呈現', '實際呈現')}
+              previews={previews.map((preview) => ({ ...preview, label: lt(preview.label, preview.label) }))}
+              stage={stage}
+              width={wideRail ? 236 : 150}
+            />
+          )}
           <div class="image-cropper-controls">
             <div class="image-cropper-tool-row">
               <button

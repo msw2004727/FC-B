@@ -130,7 +130,16 @@ describe('ExternalEventEditModal', () => {
     mount();
     pickFile(new File(['image'], 'cover.png', { type: 'image/png' }));
     await screen.findByRole('button', { name: '確認裁圖' });
-    expect(mocks.crop).toHaveBeenLastCalledWith({ aspectRatio: 8 / 3, outputWidth: 1200, outputType: 'image/webp', quality: 0.9 });
+    expect(mocks.crop).toHaveBeenLastCalledWith({
+      aspectRatio: 8 / 3,
+      outputWidth: 1200,
+      outputType: 'image/webp',
+      quality: 0.9,
+      previews: [
+        { label: '外部活動卡', layout: 'full', aspect: 128 / 81, radius: 16 },
+        { label: '活動列表', layout: 'thumb', aspect: 1, size: 48, radius: 8 },
+      ],
+    });
     fireEvent.click(screen.getByRole('button', { name: '確認裁圖' }));
     expect(screen.queryByRole('button', { name: '確認裁圖' })).toBeNull();
     expect(document.querySelector('#cee-upload-preview img')?.getAttribute('src')).toBe('data:image/webp;base64,AA==');

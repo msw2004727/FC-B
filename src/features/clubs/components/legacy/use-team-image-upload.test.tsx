@@ -256,6 +256,7 @@ describe('俱樂部圖片上傳', () => {
       aspectLabel: '1:1',
       maxZoom: 5,
       cancelText: '取消',
+      previews: [{ label: '俱樂部頁頭像', layout: 'avatar', aspect: 1, size: 66, radius: 20 }],
     });
 
     await confirmAll('avatar');
@@ -299,6 +300,7 @@ describe('俱樂部圖片上傳', () => {
       recommendedSize: '800 x 300',
       aspectLabel: '8:3',
       confirmText: '下一步',
+      previews: [{ label: '俱樂部頁頂部', layout: 'full', aspect: 1.1, overlay: 'bottom' }],
     });
 
     fireEvent.click(screen.getByText('確認'));
@@ -314,6 +316,7 @@ describe('俱樂部圖片上傳', () => {
       recommendedSize: '800 x 800',
       aspectLabel: '1:1',
       confirmText: '完成',
+      previews: [{ label: '俱樂部列表', layout: 'thumb', aspect: 1, size: 52, radius: 12 }],
     });
     expect(uploadImageDataUrl).not.toHaveBeenCalled();
 

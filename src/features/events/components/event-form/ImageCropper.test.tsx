@@ -273,6 +273,43 @@ describe('ImageCropper', () => {
     }
   });
 
+  it('有給 previews 時顯示「實際呈現」縮影，縮放時縮影跟著變；沒給時不顯示', async () => {
+    const first = render(
+      <ImageCropper src="data:image/png;base64,SOURCE" options={options}
+        onCancel={vi.fn()} onConfirm={vi.fn()} />,
+    );
+    await ready();
+    expect(document.querySelector('.icp-rail')).toBeNull();
+    expect(document.querySelector('.image-cropper-panel--previews')).toBeNull();
+    first.unmount();
+
+    render(
+      <ImageCropper src="data:image/png;base64,SOURCE"
+        options={{
+          ...options,
+          previews: [
+            { label: '活動詳細頁', layout: 'full', aspect: 2.5, radius: 14 },
+            { label: '活動列表', layout: 'thumb', aspect: 1, size: 48, radius: 8 },
+            { label: '頂欄', layout: 'avatar', aspect: 1, size: 32, radius: 'round' },
+          ],
+        }}
+        onCancel={vi.fn()} onConfirm={vi.fn()} />,
+    );
+    await ready();
+    expect(document.querySelector('.image-cropper-panel--previews')).not.toBeNull();
+    expect(screen.getByText('實際呈現')).toBeTruthy();
+    for (const label of ['活動詳細頁', '活動列表', '頂欄']) expect(screen.getByText(label)).toBeTruthy();
+    const shots = [...document.querySelectorAll<HTMLElement>('.icp-shot')];
+    expect(shots).toHaveLength(3);
+    expect(shots[1]!.style.width).toBe('48px');
+    expect(shots[2]!.style.borderRadius).toBe('50%');
+    const shotImg = () => document.querySelector<HTMLImageElement>('.icp-shot-img')!.style.transform;
+    const before = shotImg();
+    fireEvent.input(screen.getByRole('slider'), { target: { value: '200' } });
+    expect(shotImg()).not.toBe(before);
+    expect(shotImg()).toContain('scale(2)');
+  });
+
   it('縮放按鈕、滑桿、滾輪與重設會更新比例', async () => {
     render(
       <ImageCropper src="data:image/png;base64,SOURCE" options={options}
