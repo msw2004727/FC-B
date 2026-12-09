@@ -8,8 +8,9 @@ const VENUE = { name: '示範球場' } as never;
 const comp = (over: Record<string, unknown> = {}) => ({
   status: 'published' as const, cover: COVER, venues: [VENUE], rostersLockedAt: null, ...over,
 });
+let dvSeq = 0;
 const dv = (over: Record<string, unknown> = {}) => ({
-  maxTeams: 8, approvedCount: 8, entryCount: 8, scheduledMatches: 0, ...over,
+  dvId: `dv${dvSeq++}`, name: '組別', maxTeams: 8, approvedCount: 8, entryCount: 8, scheduledMatches: 0, ...over,
 });
 const scorer = (matchIds: string[], roles: StaffAssignment['roles'] = ['scorer']): StaffAssignment =>
   ({ uid: `u_${roles.join('')}_${matchIds.length}`, roles, matchIds, expiresAt: null });
@@ -19,7 +20,7 @@ const NOW = 1_000_000;
 const done = (items: ReturnType<typeof hostProgressOf>) => Object.fromEntries(items.map((i) => [i.key, i.done]));
 
 describe('hostProgressOf', () => {
-  it('四項依序、全部未完成：沒封面、隊數未滿、未排未鎖、草稿', () => {
+  it('四項依序、全部未完成：沒封面、草稿、沒賽程、沒記分員', () => {
     const items = hostProgressOf({ competition: comp({ cover: null, status: 'draft' }), divisions: [dv({ approvedCount: 6, entryCount: 6 })], staff: null, matches: null, now: NOW });
     expect(items.map((i) => i.key)).toEqual(['info', 'teams', 'schedule', 'publish']);
     expect(items.every((i) => !i.done)).toBe(true);
@@ -30,80 +31,88 @@ describe('hostProgressOf', () => {
     expect(done(hostProgressOf({ competition: comp({ venues: [] }), divisions: [dv()], staff: null, matches: null, now: NOW })).info).toBe(false);
   });
 
-  it('組別隊數：每組核准＝上限且沒有待審；任一組不符就未完成；沒有組別未完成；已鎖定一律完成', () => {
+  it('② 報隊管理（站長 12-09 第 1 題）：完成＝已鎖定而且沒有組待抽籤；未鎖定一律未完成', () => {
     const t = (divisions: ReturnType<typeof dv>[], over = {}) => done(hostProgressOf({ competition: comp(over), divisions, staff: null, matches: null, now: NOW })).teams;
-    expect(t([dv(), dv({ maxTeams: 4, approvedCount: 4, entryCount: 4 })])).toBe(true);
-    expect(t([dv(), dv({ approvedCount: 7, entryCount: 7 })])).toBe(false);
-    expect(t([dv({ entryCount: 9 })])).toBe(false); // 額滿但還有 1 隊待審
-    expect(t([])).toBe(false);
-    expect(t([dv({ approvedCount: 6, entryCount: 6 })], { rostersLockedAt: 1 })).toBe(true);
+    expect(t([dv(), dv({ maxTeams: 4, approvedCount: 4, entryCount: 4 })])).toBe(false); // 額滿但未鎖定
+    expect(t([dv()], { rostersLockedAt: 1 })).toBe(true);
+    expect(t([dv({ approvedCount: 6, entryCount: 6 })], { rostersLockedAt: 1 })).toBe(true); // 鎖定後不再看隊數
+    expect(t([dv({ scheduledMatches: 6, slotMode: true, slotDrawn: false })], { rostersLockedAt: 1 })).toBe(false);
+    expect(t([dv({ scheduledMatches: 6, slotMode: true, slotDrawn: true })], { rostersLockedAt: 1 })).toBe(true);
+    // 舊賽程（沒有 schedule.mode）視為已補位
+    expect(t([dv({ scheduledMatches: 6 })], { rostersLockedAt: 1 })).toBe(true);
+    // 草稿：就算已鎖定也未完成（發布是 ② 第一項）
+    expect(t([dv()], { rostersLockedAt: 1, status: 'draft' })).toBe(false);
   });
 
-  it('賽程鎖定：要已鎖定且每組都有賽程', () => {
-    const s = (divisions: ReturnType<typeof dv>[], locked: boolean) =>
+  it('③ 排賽程：只看每組都有賽程，不看鎖定與抽籤；空組（核准 0、沒有賽程）跳過；沒有組或全是空組未完成', () => {
+    const s = (divisions: ReturnType<typeof dv>[], locked = false) =>
       done(hostProgressOf({ competition: comp({ rostersLockedAt: locked ? 1 : null }), divisions, staff: null, matches: null, now: NOW })).schedule;
-    expect(s([dv({ scheduledMatches: 28 }), dv({ scheduledMatches: 6 })], true)).toBe(true);
+    expect(s([dv({ scheduledMatches: 28 }), dv({ scheduledMatches: 6 })])).toBe(true); // 未鎖定也算
     expect(s([dv({ scheduledMatches: 28 }), dv({ scheduledMatches: 0 })], true)).toBe(false);
-    expect(s([dv({ scheduledMatches: 28 })], false)).toBe(false);
+    expect(s([dv({ scheduledMatches: 6, slotMode: true, slotDrawn: false })], true)).toBe(true); // 待抽籤歸 ②
+    expect(s([dv({ scheduledMatches: 28 }), dv({ approvedCount: 0, entryCount: 0 })], true)).toBe(true);
+    expect(s([dv({ approvedCount: 0, entryCount: 0 })], true)).toBe(false);
     expect(s([], true)).toBe(false);
   });
 
-  it('賽程鎖定（籤位模型 S2，顧問 §3.1133）：任一組待抽籤（slot 模式、沒有 draw）就不打勾；已補位與舊賽程照常', () => {
-    const s = (divisions: ReturnType<typeof dv>[]) =>
-      done(hostProgressOf({ competition: comp({ rostersLockedAt: 1 }), divisions, staff: null, matches: null, now: NOW })).schedule;
-    expect(s([dv({ scheduledMatches: 28, slotMode: true, slotDrawn: true }), dv({ scheduledMatches: 6, slotMode: true, slotDrawn: false })])).toBe(false);
-    expect(s([dv({ scheduledMatches: 28, slotMode: true, slotDrawn: true }), dv({ scheduledMatches: 6, slotMode: true, slotDrawn: true })])).toBe(true);
-    // 舊賽程（沒有 schedule.mode）視為已補位
-    expect(s([dv({ scheduledMatches: 28 }), dv({ scheduledMatches: 6, slotMode: true, slotDrawn: true })])).toBe(true);
-  });
-
-  it('記分發布：不是草稿且記分員涵蓋目前全部場次', () => {
+  it('④ 指派工作人員：只看記分員涵蓋目前全部場次，草稿也算完成（站長 12-09 第 2 題）', () => {
     const divisions = [dv({ scheduledMatches: 3 }), dv({ scheduledMatches: 2 })];
     const matches = ms(['a0', 'a1', 'a2', 'b0', 'b1']);
     const full = [scorer(['a0', 'a1']), scorer(['a2', 'b0', 'b1'])];
     const p = (status: 'draft' | 'published', staff: StaffAssignment[] | null, list = matches) =>
       done(hostProgressOf({ competition: comp({ status }), divisions, staff, matches: list, now: NOW })).publish;
     expect(p('published', full)).toBe(true);
-    expect(p('draft', full)).toBe(false);
+    expect(p('draft', full)).toBe(true);
     expect(p('published', [scorer(['a0', 'a1'])])).toBe(false);
     expect(p('published', null)).toBe(false);
     expect(p('published', full, null as never)).toBe(false); // 摘要讀不到：不能打勾
   });
 
-  it('④ 另一種對法（needsPublish=false）：只看每場都有記分員，草稿也算完成（顧問 §3.1466 C）', () => {
+  it('④ 另一種對法（needsPublish=true）：記分員排滿但草稿仍未完成（保留 §3.1466 C 的開關）', () => {
     const divisions = [dv({ scheduledMatches: 1 })];
     const p = (needsPublish?: boolean) =>
       hostProgressOf({ competition: comp({ status: 'draft' }), divisions, staff: [scorer(['a0'])], matches: ms(['a0']), now: NOW, needsPublish })[3];
-    expect(STEP4_NEEDS_PUBLISH).toBe(true);
-    expect(p()).toEqual({ key: 'publish', done: false, needs: [{ key: 'hostNeedPublish' }] });
-    expect(p(false)).toEqual({ key: 'publish', done: true, needs: [] });
+    expect(STEP4_NEEDS_PUBLISH).toBe(false);
+    expect(p()).toEqual({ key: 'publish', done: true, needs: [] });
+    expect(p(true)).toEqual({ key: 'publish', done: false, needs: [{ key: 'hostNeedPublish' }] });
   });
 });
 
-describe('缺項（未完成的列畫「還差：…」，顧問 §3.1466 B1）', () => {
-  const needs = (over: Record<string, unknown>, divisions: ReturnType<typeof dv>[], staff: StaffAssignment[] | null = null, matches: ReturnType<typeof ms> | null = null) =>
-    Object.fromEntries(hostProgressOf({ competition: comp(over), divisions, staff, matches, now: NOW }).map((i) => [i.key, i.needs.map((n) => n.params ? `${n.key}:${n.params.n}` : n.key)]));
+describe('缺項（未完成的列畫「還差：…」，顧問 §3.1466 B1；站長 12-09 三題）', () => {
+  const needs = (over: Record<string, unknown>, divisions: ReturnType<typeof dv>[], staff: StaffAssignment[] | null = null, matches: ReturnType<typeof ms> | null = null, canPublish?: boolean) =>
+    Object.fromEntries(hostProgressOf({ competition: comp(over), divisions, staff, matches, now: NOW, canPublish }).map((i) => [i.key, i.needs.map((n) => n.params ? `${n.key}:${n.params.n}` : n.key)]));
   it('完成的項目沒有缺項；① 只列缺的（場地、封面）', () => {
     expect(needs({}, [dv()]).info).toEqual([]);
     expect(needs({ venues: [] }, [dv()]).info).toEqual(['hostNeedVenue']);
     expect(needs({ cover: null }, [dv()]).info).toEqual(['hostNeedCover']);
     expect(needs({ venues: [], cover: null }, [dv()]).info).toEqual(['hostNeedVenue', 'hostNeedCover']);
   });
-  it('② 有待審寫待審隊數（各組合計），沒有待審寫補滿上限', () => {
+  it('② 只列下一步，依序：（草稿）發布 → 待審 N 隊 → 補滿上限 → 鎖定名單 → 抽籤', () => {
+    expect(needs({ status: 'draft' }, [dv({ entryCount: 9 })]).teams).toEqual(['hostNeedPublish']);
     expect(needs({}, [dv({ entryCount: 9 }), dv({ approvedCount: 2, entryCount: 4 })]).teams).toEqual(['hostNeedPending:3']);
     expect(needs({}, [dv({ approvedCount: 6, entryCount: 6 })]).teams).toEqual(['hostNeedSlots']);
     expect(needs({}, []).teams).toEqual(['hostNeedSlots']);
+    expect(needs({}, [dv()]).teams).toEqual(['hostNeedLock']);
+    expect(needs({ rostersLockedAt: 1 }, [dv({ scheduledMatches: 3, slotMode: true, slotDrawn: false })]).teams).toEqual(['hostNeedDraw']);
+    expect(needs({ rostersLockedAt: 1 }, [dv({ scheduledMatches: 3, slotMode: true, slotDrawn: true })]).teams).toEqual([]);
   });
-  it('③ 未鎖定＋未排列兩項；已鎖未排只列產生賽程；待抽籤只寫抽籤', () => {
-    expect(needs({}, [dv()]).schedule).toEqual(['hostNeedLock', 'hostNeedSchedule']);
-    expect(needs({}, [dv({ scheduledMatches: 3 })]).schedule).toEqual(['hostNeedLock']);
-    expect(needs({ rostersLockedAt: 1 }, [dv(), dv({ scheduledMatches: 3 })]).schedule).toEqual(['hostNeedSchedule']);
-    expect(needs({ rostersLockedAt: 1 }, [dv({ scheduledMatches: 3, slotMode: true, slotDrawn: false })]).schedule).toEqual(['hostNeedDraw']);
+  it('② 空組（核准 0、沒有賽程）不擋鎖定；全部都是空組仍要補滿', () => {
+    expect(needs({}, [dv(), dv({ approvedCount: 0, entryCount: 0 })]).teams).toEqual(['hostNeedLock']);
+    expect(needs({}, [dv({ approvedCount: 0, entryCount: 0 })]).teams).toEqual(['hostNeedSlots']);
   });
-  it('④ 記分員沒排滿寫排記分員（草稿也一樣，不先提發布）；排滿但草稿寫發布', () => {
+  it('② 上方沒有發布鈕（canPublish=false：下架、退賽處理中）就不列發布，改列下一步', () => {
+    expect(needs({ status: 'draft' }, [dv()], null, null, false).teams).toEqual(['hostNeedLock']);
+    expect(needs({ status: 'draft' }, [dv()], null, null, true).teams).toEqual(['hostNeedPublish']);
+  });
+  it('③ 只列產生賽程（不再列鎖定、抽籤）', () => {
+    expect(needs({}, [dv()]).schedule).toEqual(['hostNeedSchedule']);
+    expect(needs({}, [dv({ scheduledMatches: 3 })]).schedule).toEqual([]);
+    expect(needs({ rostersLockedAt: 1 }, [dv({ scheduledMatches: 3, slotMode: true, slotDrawn: false })]).schedule).toEqual([]);
+  });
+  it('④ 只列排記分員；排滿就算完成，草稿不再寫發布', () => {
     const divisions = [dv({ scheduledMatches: 1 })];
     expect(needs({ status: 'draft' }, divisions, null, ms(['a0'])).publish).toEqual(['hostNeedScorers']);
-    expect(needs({ status: 'draft' }, divisions, [scorer(['a0'])], ms(['a0'])).publish).toEqual(['hostNeedPublish']);
+    expect(needs({ status: 'draft' }, divisions, [scorer(['a0'])], ms(['a0'])).publish).toEqual([]);
     expect(needs({}, divisions, [scorer(['a0'])], ms(['a0'])).publish).toEqual([]);
   });
 });

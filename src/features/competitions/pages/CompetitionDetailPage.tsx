@@ -1070,6 +1070,8 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
     staff: progressData?.cid === cid ? progressData.staff : null,
     matches: progressData?.cid === cid ? progressData.matches : null,
     now,
+    // 「發布」鈕的顯示條件（上方賽事卡）：下架或退賽處理中沒有鈕，就不列「還差：發布」。主辦與共同主辦都有鈕（canManageCompetition＝canHostOrCo）。
+    canPublish: manage && !competition.hidden && competition.withdrawJob == null,
   }) : null;
   const stepOf: Partial<Record<CardKey, HostProgressKey>> = { edit: 'info', manage: 'teams', schedule: 'schedule', staff: 'publish' };
   let stepNo = 0;

@@ -578,6 +578,27 @@ function detailEnv(
   };
 }
 
+/**
+ * 主辦卡「還差」四種狀態（站長 12-09 對應修正預覽）：草稿、隊數補滿但未鎖定、已鎖定待抽籤、有空組（U12 核准 0 隊）。
+ * 共同條件：主辦身分、開賽前、還沒上封面；記分員都還沒排。
+ */
+function hostProgEnv(state: 'draft' | 'full' | 'draw' | 'empty'): CpInjectedEnv {
+  const full = (dv: DivisionDoc, extra: Partial<DivisionDoc> = {}): DivisionDoc => ({ ...dv, maxTeams: 4, approvedCount: 4, entryCount: 4, ...extra });
+  const drawn = { slotMode: true, slotDrawn: true, scheduledMatches: 6, drawSlots: ['a', 'b', 'c', 'd'], schedVersion: 1 };
+  const divisions: DivisionDoc[] = state === 'draft'
+    ? [{ ...adultDivision, maxTeams: 4, approvedCount: 0, entryCount: 0 }, { ...youthDivision, maxTeams: 4, approvedCount: 0, entryCount: 0 }]
+    : state === 'full'
+      ? [full(adultDivision, { slotMode: true, scheduledMatches: 6 }), full(youthDivision)]
+      : state === 'draw'
+        ? [full(adultDivision, { slotMode: true, slotDrawn: false, scheduledMatches: 6 }), full(youthDivision, drawn)]
+        : [full(adultDivision, drawn), { ...youthDivision, maxTeams: 4, approvedCount: 0, entryCount: 0 }];
+  const env = detailEnv(hostActor, NOW, {
+    status: state === 'draft' ? 'draft' : 'published',
+    rostersLockedAt: state === 'draw' || state === 'empty' ? taipeiMs(2026, 12, 5, 10, 0) : null,
+  }, { summary: [], standings: [] }, HOST_STAFF);
+  return { ...env, bundle: { ...env.bundle!, divisions } };
+}
+
 /** 撞期截圖用：賽事多一個「第二球場」，改期表單才選得到撞期那場的場地。 */
 function withSecondVenue(env: CpInjectedEnv): CpInjectedEnv {
   const bundle = env.bundle;
@@ -1836,6 +1857,11 @@ export function screenEnv(screen: string, actions: CpActions = idleActions()): C
       }, { summary: [], standings: [] });
     case 'real-draft-host':
       return detailEnv(hostActor, NOW, { status: 'draft' }, { summary: [], standings: [] }, HOST_STAFF);
+    case 'real-host-prog-draft':
+    case 'real-host-prog-full':
+    case 'real-host-prog-draw':
+    case 'real-host-prog-empty':
+      return hostProgEnv(screen.replace('real-host-prog-', '') as 'draft' | 'full' | 'draw' | 'empty');
     case 'real-scorer':
       return repoDetailEnv(scorerActor, LIVE_NOW, scorerRepo(), actions);
     case 'real-admin-menu':
