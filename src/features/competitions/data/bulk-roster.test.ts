@@ -200,29 +200,49 @@ describe('chunkUids', () => {
 });
 
 describe('groupBulkResult', () => {
-  it('六種 reason 分五組；ALREADY_JOINED 併 added、SELF_LEFT 併 notMember；各組去重保序', () => {
-    const res: Pick<CpBulkAddRosterResult, 'added' | 'skipped'> = {
+  it('新後端：有 attn 的加入者歸 attention 並記原因；NOT_MEMBER 依 detail 分兩組；SELF_LEFT 自成一組；各組去重保序', () => {
+    const res = {
       added: [
-        { uid: 'a1', plId: 'p1', number: 1 },
-        { uid: 'a2', plId: 'p2', number: 2 },
+        { uid: 'a1', plId: 'p1', number: 1, attn: [] },
+        { uid: 'a2', plId: 'p2', number: 2, attn: ['minor', 'realName'] },
       ],
       skipped: [
-        { uid: 's1', reason: 'NEEDS_PROXY' },
         { uid: 's2', reason: 'ALREADY_JOINED' },
         { uid: 's3', reason: 'ALREADY_IN_ROSTER' },
-        { uid: 's4', reason: 'NOT_MEMBER' },
-        { uid: 's4', reason: 'NOT_MEMBER' },
+        { uid: 's4', reason: 'NOT_MEMBER', detail: 'NOT_CLUB_MEMBER' },
+        { uid: 's4', reason: 'NOT_MEMBER', detail: 'NOT_CLUB_MEMBER' },
+        { uid: 's7', reason: 'NOT_MEMBER', detail: 'ACCOUNT_UNAVAILABLE' },
         { uid: 's5', reason: 'SELF_LEFT' },
         { uid: 's6', reason: 'ROSTER_FULL' },
       ],
-    };
+    } as unknown as Pick<CpBulkAddRosterResult, 'added' | 'skipped'>;
     expect(groupBulkResult(res)).toEqual({
-      added: ['a1', 'a2', 's2'],
-      needsProxy: ['s1'],
+      ...emptyBulkGroups(),
+      added: ['a1', 's2'],
+      attention: ['a2'],
+      attn: { a2: ['minor', 'realName'] },
       inOther: ['s3'],
-      notMember: ['s4', 's5'],
+      notClub: ['s4'],
+      unavailable: ['s7'],
+      selfLeft: ['s5'],
       full: ['s6'],
     });
+  });
+
+  it('舊後端：沒有 attn 的加入者歸 added；NEEDS_PROXY 與沒 detail 的 NOT_MEMBER 各自保留', () => {
+    const res = {
+      added: [{ uid: 'a1', plId: 'p1', number: 1 }],
+      skipped: [
+        { uid: 's1', reason: 'NEEDS_PROXY' },
+        { uid: 's4', reason: 'NOT_MEMBER' },
+      ],
+    } as unknown as Pick<CpBulkAddRosterResult, 'added' | 'skipped'>;
+    expect(groupBulkResult(res)).toEqual({ ...emptyBulkGroups(), added: ['a1'], needsProxy: ['s1'], notMember: ['s4'] });
+  });
+
+  it('不認得的 attn 代碼丟掉；全被丟掉就算一般加入', () => {
+    const res = { added: [{ uid: 'a1', plId: 'p1', number: 1, attn: ['weird'] }], skipped: [] } as unknown as Pick<CpBulkAddRosterResult, 'added' | 'skipped'>;
+    expect(groupBulkResult(res)).toEqual({ ...emptyBulkGroups(), added: ['a1'] });
   });
 });
 
@@ -236,26 +256,24 @@ describe('mergeBulkGroups', () => {
   });
 
   it('next 內出現的 uid 從 prev 所有組移除再加入', () => {
-    const prev: BulkGroups = {
-      added: ['u1'],
-      needsProxy: ['u1', 'old'],
-      inOther: [],
-      notMember: [],
-      full: ['u1', 'u2'],
-    };
-    const next: BulkGroups = { ...emptyBulkGroups(), notMember: ['u1'] };
+    const prev: BulkGroups = { ...emptyBulkGroups(), added: ['u1'], needsProxy: ['u1', 'old'], full: ['u1', 'u2'] };
+    const next: BulkGroups = { ...emptyBulkGroups(), notClub: ['u1'] };
     const merged = mergeBulkGroups(prev, next);
     expect(merged.added).toEqual([]);
     expect(merged.needsProxy).toEqual(['old']);
     expect(merged.full).toEqual(['u2']);
-    expect(merged.notMember).toEqual(['u1']);
+    expect(merged.notClub).toEqual(['u1']);
   });
 
-  it('added 的 uid 會從其他組移除', () => {
-    const prev: BulkGroups = { ...emptyBulkGroups(), added: ['x'], needsProxy: ['x', 'y'] };
-    const merged = mergeBulkGroups(prev, emptyBulkGroups());
+  it('added 與 attention 的 uid 會從其他組移除；attn 以後一批為準', () => {
+    const prev: BulkGroups = { ...emptyBulkGroups(), added: ['x'], needsProxy: ['x', 'y'], full: ['z'] };
+    const next: BulkGroups = { ...emptyBulkGroups(), attention: ['z'], attn: { z: ['birthdayMissing'] } };
+    const merged = mergeBulkGroups(prev, next);
     expect(merged.added).toEqual(['x']);
+    expect(merged.attention).toEqual(['z']);
+    expect(merged.attn).toEqual({ z: ['birthdayMissing'] });
     expect(merged.needsProxy).toEqual(['y']);
+    expect(merged.full).toEqual([]);
   });
 });
 

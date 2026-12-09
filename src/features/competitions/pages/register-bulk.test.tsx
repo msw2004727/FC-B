@@ -262,13 +262,50 @@ describe('FE2 報隊彈窗：一鍵報名', () => {
     expect(text).toContain('阿勇');
     expect(text).toContain('阿良');
     expect(text).toContain(dict['competitions.bulkNeedsProxyHint']!);
-    // 五類各一個區塊，標題含人數、名字是獨立標籤
+    // 舊後端回應（前後端分開上線的相容）：每類一個區塊，標題含人數、名字是獨立標籤；本人退出自成一組
     const groups = [...sheet().querySelectorAll('[data-bulk-group]')].map((n) => n.getAttribute('data-bulk-group'));
-    expect(groups).toEqual(['added', 'needsProxy', 'inOther', 'notMember', 'full']);
+    expect(groups).toEqual(['added', 'needsProxy', 'inOther', 'selfLeft', 'notMember', 'full']);
     expect(sheet().querySelector('[data-bulk-group="needsProxy"] .cps-br__h')!.textContent).toBe('需要代填（1）');
     expect([...sheet().querySelectorAll('[data-bulk-group="added"] .cps-br__n')].map((n) => n.textContent)).toEqual(['小明']);
     fireEvent.click(screen.getByRole('button', { name: dict['competitions.bulkDone']! }));
     await waitFor(() => expect(document.querySelector('.d2-panel')).toBeFalsy());
+  });
+
+  it('新後端：已加入需留意逐人寫原因與改善方式；沒加入的每組都寫原因與改善方式；不顯示 uid', async () => {
+    const members = [bm('u1', '小明'), bm('u2', '阿花'), bm('u3', '阿華'), bm('u4', '阿美'), bm('u5', '阿勇')];
+    const port = makeUnits({ members });
+    const { env: e, bulkAddRoster } = setup(port);
+    bulkAddRoster.mockResolvedValueOnce({
+      cid: 'cup',
+      enId: 'en_AAAAAAAAAAAAAAAAAAAA',
+      mode: 'bulk',
+      added: [
+        { uid: 'u1', plId: 'p1', number: 1, attn: [] },
+        { uid: 'u2', plId: 'p2', number: 2, attn: ['minor'] },
+        { uid: 'u3', plId: 'p3', number: 3, attn: ['birthdayMissing'] },
+      ],
+      skipped: [
+        { uid: 'u4', reason: 'NOT_MEMBER', detail: 'NOT_CLUB_MEMBER' },
+        { uid: 'u5', reason: 'NOT_MEMBER', detail: 'ACCOUNT_UNAVAILABLE' },
+      ],
+    });
+    mount(e);
+    await openSheet();
+    await waitFor(() => expect(port.members).toHaveBeenCalled());
+    pickAll();
+    fireEvent.click(screen.getByRole('button', { name: '送出報名' }));
+    await waitFor(() => expect(sheet().textContent).toContain('小明'));
+    const text = sheet().textContent ?? '';
+    expect(text).not.toMatch(/u[1-5]/);
+    const groups = [...sheet().querySelectorAll('[data-bulk-group]')].map((n) => n.getAttribute('data-bulk-group'));
+    expect(groups).toEqual(['added', 'attention', 'notClub', 'unavailable']);
+    const attention = sheet().querySelector('[data-bulk-group="attention"]')!.textContent ?? '';
+    expect(attention).toContain('阿花');
+    expect(attention).toContain(dict['competitions.bulkAttnMinor']!);
+    expect(attention).toContain(dict['competitions.bulkAttnFixMinor']!);
+    expect(attention).toContain(dict['competitions.bulkAttnFixBirthday']!);
+    expect(sheet().querySelector('[data-bulk-group="notClub"]')!.textContent).toContain(dict['competitions.bulkFixNotClub']!);
+    expect(sheet().querySelector('[data-bulk-group="unavailable"]')!.textContent).toContain(dict['competitions.bulkWhyUnavailable']!);
   });
 
   it('結果畫面：只有「需要代填」時只出一個區塊，按「去代為新增」關彈窗並導到該報隊的代為新增頁', async () => {

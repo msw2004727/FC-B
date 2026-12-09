@@ -598,6 +598,16 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 .cps-br__h::before { content: ""; flex: none; inline-size: 10px; block-size: 10px; border-radius: 50%; background: var(--br-c); }
 .cps-br__names { display: flex; flex-wrap: wrap; gap: 6px; max-inline-size: 100%; }
 .cps-br__n { max-inline-size: 100%; padding: 2px 10px; border: 1px solid var(--d2-line); border-radius: 6px; font-size: 13px; line-height: 20px; color: var(--d2-text); overflow-wrap: anywhere; }
+.cps-attn { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; inline-size: 100%; }
+.cps-attn__i { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--d2-line); background: var(--color-warning-bg); }
+.cps-attn__who { font-size: 14px; line-height: 20px; font-weight: 700; color: var(--d2-text); white-space: nowrap; }
+.cps-attn__tag { font-size: 12px; line-height: 18px; font-weight: 700; color: var(--color-warning-fg); white-space: nowrap; }
+.cps-attn__do { flex-basis: 100%; margin: 0; font-size: 12px; line-height: 18px; color: var(--d2-text-2); white-space: normal; overflow-wrap: anywhere; }
+.cps-player__main { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; padding-block: 4px; }
+.cps-player__top { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; min-width: 0; }
+.cps-player__top .cps-player__name--fit { flex-shrink: 0; max-width: 100%; }
+.cps-player__note { font-size: 12px; line-height: 16px; color: var(--color-warning-fg); white-space: normal; }
+.cps-root .d2-tag.cps-attn-chip { color: var(--color-warning-fg); background: var(--color-warning-bg); box-shadow: none; }
 .cps-warn { color: var(--d2-text-2); }
 /* 錯誤訊息是紅字（刪除確認框的警告句卡 1b-7 已改用 .cps-del-warn 自己的紅字，見下方刪除確認框） */
 .cps-warn[role="alert"] { font-size: 13px; line-height: 20px; font-weight: 600; color: var(--d2-danger); }

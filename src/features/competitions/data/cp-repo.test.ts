@@ -314,13 +314,18 @@ describe('createCompetitionsRepo（查詢條件與上限）', () => {
     expect(queries.at(-1)?.clauses[1]).toEqual({ kind: 'where', field: 'enId', op: '==', value: 'en_1' });
   });
 
-  it('listRosterPrivateOfEntry：帶 teamId＋enId 等值條件與 limit 100；只回 id、uid、note；teamId 不安全回空', async () => {
+  it('listRosterPrivateOfEntry：帶 teamId＋enId 等值條件與 limit 100；真名只回有沒有填；teamId 不安全回空', async () => {
     const { repo, cols, queries } = harness();
     cols.set('competitions/cid_1/rosterPrivate', [
-      { id: 'pl_1', data: { enId: 'en_1', teamId: 'club_a', uid: 'u1', realName: '王小明', note: '左腳' } },
+      { id: 'pl_1', data: { enId: 'en_1', teamId: 'club_a', uid: 'u1', realName: '王小明', note: '左腳', isMinor: true, guardianConsent: false, ageEligible: false, ageUnknown: true, source: 'bulk-club' } },
+      { id: 'pl_2', data: { enId: 'en_1', teamId: 'club_a', uid: null, realName: '  ', guardianConsent: 'x', ageEligible: 'y', removedAt: 1 } },
     ]);
     const rows = await repo.listRosterPrivateOfEntry!('cid_1', 'en_1', 'club_a');
-    expect(rows).toEqual([{ id: 'pl_1', uid: 'u1', note: '左腳' }]);
+    expect(rows).toEqual([
+      { id: 'pl_1', uid: 'u1', note: '左腳', isMinor: true, guardianConsent: false, hasRealName: true, ageEligible: false, ageUnknown: true, source: 'bulk-club', removed: false },
+      { id: 'pl_2', uid: null, note: null, isMinor: false, guardianConsent: null, hasRealName: false, ageEligible: null, ageUnknown: false, source: null, removed: true },
+    ]);
+    expect(JSON.stringify(rows)).not.toContain('王小明');
     expect(queries.at(-1)?.clauses[0]).toEqual({ kind: 'where', field: 'teamId', op: '==', value: 'club_a' });
     expect(queries.at(-1)?.clauses[1]).toEqual({ kind: 'where', field: 'enId', op: '==', value: 'en_1' });
     const before = queries.length;

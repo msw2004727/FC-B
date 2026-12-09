@@ -291,13 +291,13 @@ describe('名單頁（RosterPage）編輯、批量新增、背號警示', () => 
     expect(save).not.toHaveBeenCalled();
   });
 
-  it('批量新增：按下才讀成員與已在名單；已在名單的人不算進 N', async () => {
+  it('批量新增：按下才讀成員；已在名單與補資料提醒共用同一次私密欄讀取；已在名單的人不算進 N', async () => {
     const { env, listPriv } = repEnv({ members: true, privates: [{ id: 'pl_9', uid: 'u_old', note: null }] });
     mount(RosterPage, env);
     expect(env.entryUnits!.members).not.toHaveBeenCalled();
-    expect(listPriv).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: '批量新增' }));
     expect(await screen.findByRole('radio', { name: '全隊 1 人' })).toBeTruthy();
+    expect(listPriv).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('radio', { name: '手動勾選' })).toBeTruthy();
     expect(screen.queryByRole('radio', { name: /只報隊/ })).toBeNull();
   });

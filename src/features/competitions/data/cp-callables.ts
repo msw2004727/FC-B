@@ -336,9 +336,17 @@ export function cpEntryAddRosterByRep(input: CpAddRosterByRepInput): Promise<unk
   return callAction('cpEntry', payload('addRosterByRep', { ...input }));
 }
 
-/** 一鍵報名／手動勾選（cpEntry bulkAddRoster，functions-cp entry.ts）。跳過原因只有這六種，不帶年齡資訊。 */
+/**
+ * 一鍵報名／手動勾選（cpEntry bulkAddRoster，functions-cp entry.ts）。不帶年齡數字或生日。
+ * 站長 12-09 起：未成年、生日不明、年齡不符、要求真名、沒有名字照樣加入，added[].attn 標要留意的地方；
+ * NEEDS_PROXY 只剩舊後端會回（前後端分開上線的相容）。
+ */
 export type CpBulkSource = 'bulk-club' | 'bulk-group' | 'manual-pick';
 export type CpBulkSkipReason = 'NEEDS_PROXY' | 'ALREADY_JOINED' | 'ALREADY_IN_ROSTER' | 'NOT_MEMBER' | 'SELF_LEFT' | 'ROSTER_FULL';
+/** NOT_MEMBER 的細分（新後端才有）：帳號無法加入（不存在或停權，不區分）／不是本俱樂部或小組成員。 */
+export type CpBulkNotMemberDetail = 'ACCOUNT_UNAVAILABLE' | 'NOT_CLUB_MEMBER';
+/** 已加入但要留意（順序固定）。 */
+export type CpBulkAttn = 'minor' | 'birthdayMissing' | 'ageMismatch' | 'realName' | 'noName';
 export interface CpBulkAddRosterInput {
   cid: string;
   enId: string;
@@ -351,8 +359,8 @@ export interface CpBulkAddRosterResult {
   enId: string;
   mode: 'bulk' | 'manual';
   /** number：俱樂部背號；沒有背號或同隊已被佔用時是 null。 */
-  added: Array<{ uid: string; plId: string; number: number | null }>;
-  skipped: Array<{ uid: string; reason: CpBulkSkipReason }>;
+  added: Array<{ uid: string; plId: string; number: number | null; attn?: CpBulkAttn[] }>;
+  skipped: Array<{ uid: string; reason: CpBulkSkipReason; detail?: CpBulkNotMemberDetail }>;
 }
 
 export function cpEntryBulkAddRoster(input: CpBulkAddRosterInput): Promise<CpBulkAddRosterResult> {
@@ -371,6 +379,10 @@ export interface CpUpdateRosterPlayerInput {
   position?: 'GK' | 'DF' | 'MF' | 'FW' | 'custom' | null;
   positionText?: string | null;
   note?: string | null;
+  /** 只給批量加入的列（後端 FILL_NOT_ALLOWED）：真名不公開；未成年列公開名改成遮字。 */
+  realName?: string;
+  /** 只收 true，只給未成年列，且要有真名（REAL_NAME_REQUIRED）。 */
+  guardianConsent?: true;
 }
 export function cpEntryUpdateRosterPlayer(input: CpUpdateRosterPlayerInput): Promise<{ ok: true }> {
   return callAction<{ ok: true }>('cpEntry', payload('updateRosterPlayer', { ...input }));

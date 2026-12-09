@@ -286,6 +286,15 @@ export interface RosterPrivateOfEntry {
   id: string;
   uid: string | null;
   note: string | null;
+  /** 補資料提醒用（站長 12-09）：真名只帶「有沒有填」，不把真名帶進畫面狀態。 */
+  isMinor?: boolean;
+  guardianConsent?: boolean | null;
+  hasRealName?: boolean;
+  ageEligible?: boolean | null;
+  ageUnknown?: boolean;
+  source?: string | null;
+  /** 已去識別（removedAt）：不再提醒、也補不了。 */
+  removed?: boolean;
 }
 
 /** cpMine/{uid}/items。roles 含 host／rep／player；host true 表示我發起的。 */

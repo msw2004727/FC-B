@@ -448,6 +448,7 @@ export function RegisterSheet(props: RegisterSheetProps): JSX.Element {
             ct={ct}
             groups={result.groups}
             members={result.members}
+            division={division}
             onGoProxy={() => { props.onClose(); route(`/competitions/${encodeURIComponent(props.cid)}/entries/${encodeURIComponent(result.enId)}/add`); }}
           />
         </div>

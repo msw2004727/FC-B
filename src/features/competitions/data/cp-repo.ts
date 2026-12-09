@@ -1164,7 +1164,19 @@ export function createCompetitionsRepo(deps: CpRepoDeps): CompetitionsRepo {
       ));
       return snap.docs.map((doc) => {
         const data = doc.data() ?? {};
-        return { id: doc.id, uid: str(data.uid) ?? null, note: str(data.note) ?? null };
+        const realName = data.realName;
+        return {
+          id: doc.id,
+          uid: str(data.uid) ?? null,
+          note: str(data.note) ?? null,
+          isMinor: data.isMinor === true,
+          guardianConsent: typeof data.guardianConsent === 'boolean' ? data.guardianConsent : null,
+          hasRealName: typeof realName === 'string' && realName.trim() !== '',
+          ageEligible: typeof data.ageEligible === 'boolean' ? data.ageEligible : null,
+          ageUnknown: data.ageUnknown === true,
+          source: str(data.source) ?? null,
+          removed: data.removedAt != null,
+        };
       });
     },
 

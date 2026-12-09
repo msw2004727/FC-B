@@ -37,6 +37,7 @@ import { toast } from '@/ui/Toast';
 import { hasLegacySchedule, lockBlocked, lockReadiness, pendingDrawCount, withDivisionName } from '../data/slot-lock';
 import { ContinueDraw } from '../ui/continue-draw';
 import { defaultEntryTab, type EntryTab } from '../data/entry-tab';
+import { rosterAttnCounts } from '../data/roster-attn';
 
 const INFO_TOGGLE_ID = 'cp-comp-info-toggle';
 const INFO_PANEL_ID = 'cp-comp-info';
@@ -227,6 +228,26 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
   useEffect(() => {
     if (tab === null && competition) setTab(shownTab);
   }, [tab, competition, shownTab]);
+
+  // 主辦審核看批量加入的提醒（站長 12-09：全部只提醒、主辦看得到）：只在待審分頁、只讀有名單的待審隊，各讀一次；讀不到就不寫。
+  const [attnByEntry, setAttnByEntry] = useState<Record<string, { ageMismatch: number; minorPending: number }>>({});
+  const attnAsked = useRef(new Set<string>());
+  const attnWant = manage && shownTab === 'pending' && !!env.repo.listRosterPrivateOfEntry
+    ? pending.filter((entry) => entry.rosterCount > 0 && !attnAsked.current.has(entry.id))
+    : [];
+  const attnWantKey = attnWant.map((entry) => entry.id).join(',');
+  useEffect(() => {
+    const read = env.repo.listRosterPrivateOfEntry;
+    if (!read || attnWant.length === 0) return;
+    for (const entry of attnWant) {
+      attnAsked.current.add(entry.id);
+      void read.call(env.repo, cid, entry.id, entry.teamId).then(
+        (rows) => setAttnByEntry((prev) => ({ ...prev, [entry.id]: rosterAttnCounts(rows) })),
+        () => undefined,
+      );
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [attnWantKey]);
 
   if (!cpDict.ct) return <CpI18nPending failed={cpDict.failed} retry={cpDict.retry} />;
   if (phase === 'loading') return <div class="cps-root"><PageSpinner /></div>;
@@ -668,6 +689,12 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
             </div>
             {/* 隊卡緊湊化（站長 12-09）：聯絡人併進副標；拒絕（紅字、最左）｜核准（最右）同一條細列 */}
             <p class="cps-sub">{divisionName(entry.dvId)}{priv?.contactName ? <>・{ct('contact')} {priv.contactName}</> : null}</p>
+            {attnByEntry[entry.id]?.ageMismatch || attnByEntry[entry.id]?.minorPending ? (
+              <div class="cph-tags" data-host-attn>
+                {attnByEntry[entry.id]!.ageMismatch > 0 ? <StatusTag kind="neutral" class="cps-attn-chip" label={ct('hostAttnAge', { count: attnByEntry[entry.id]!.ageMismatch })} /> : null}
+                {attnByEntry[entry.id]!.minorPending > 0 ? <StatusTag kind="neutral" class="cps-attn-chip" label={ct('hostAttnMinor', { count: attnByEntry[entry.id]!.minorPending })} /> : null}
+              </div>
+            ) : null}
             {rejectOnly ? <p class="cps-cap" data-reject-only>{ct('reviewRejectOnly')}</p> : null}
             {canReview ? (
               <div class="cph-strip">
