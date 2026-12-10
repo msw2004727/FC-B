@@ -1,0 +1,45 @@
+/* 富文字顯示器＋PDF 附件列（全站共用元件；只用全站 token，顧問 §3.1567 A1）。
+   上限：本目錄全部 .css 壓縮後合計 ≤ 6,000 B（scripts/check-rich-text-css-budget.mjs，A2）。 */
+.rt-doc { margin-top: 10px; font-size: var(--font-size-body); line-height: 1.65; color: var(--color-text-primary); overflow-wrap: anywhere; }
+.rt-doc h3 { margin: 14px 0 4px; font-size: 16px; font-weight: 700; }
+.rt-doc h3:first-child { margin-top: 0; }
+.rt-doc p, .rt-doc ul { margin: 0 0 6px; }
+.rt-doc ul { padding-inline-start: 1.2em; }
+.rt-b { font-weight: 700; }
+.rt-i { font-style: italic; }
+.rt-s { font-size: var(--font-size-body-sm); }
+.rt-l { font-size: 18px; }
+.rt-c-red { color: var(--color-danger); }
+.rt-c-orange { color: var(--color-warning); }
+.rt-c-green { color: var(--color-success); }
+.rt-c-blue { color: var(--color-info); }
+.rt-c-muted { color: var(--color-text-muted); }
+.rt-bg { border-radius: 4px; padding: 0 2px; }
+.rt-bg-red { background: var(--color-danger-bg); }
+.rt-bg-orange { background: var(--color-warning-bg); }
+.rt-bg-green { background: var(--color-success-bg); }
+.rt-bg-blue { background: var(--color-info-bg); }
+.rt-bg-muted { background: var(--color-bg-hover); }
+.rt-a { color: var(--color-brand); text-decoration: underline; text-underline-offset: 2px; }
+.rt-a__h { display: inline-block; margin-inline-start: 4px; font-size: 11px; color: var(--color-text-muted); text-decoration: none; }
+.rt-club { display: inline-block; padding: 0 6px; border: 0; border-radius: 6px; background: var(--color-brand-soft-bg); color: var(--color-brand-soft-fg); font: inherit; font-weight: 600; line-height: inherit; cursor: pointer; }
+span.rt-club { cursor: default; }
+.rt-img { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 56px; padding: 8px 12px; border: 1px dashed var(--color-border-strong); border-radius: 10px; background: none; color: var(--color-text-secondary); font: inherit; text-align: start; cursor: pointer; }
+.rt-img svg { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; }
+.rt-img__t { font-weight: 600; }
+.rt-img-pic { display: block; max-width: 100%; height: auto; border-radius: 10px; }
+
+.rt-files { display: grid; gap: 6px; margin-top: 12px; }
+.rt-files__k { font-size: var(--font-size-body-sm); font-weight: 600; color: var(--color-text-secondary); }
+.rt-pdf { position: relative; display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 6px 6px 6px 10px; border-radius: 10px; background: var(--color-bg-surface); overflow: hidden; }
+.rt-pdf__ico { width: 26px; height: 26px; flex: none; fill: none; stroke: var(--color-danger); stroke-width: 1.5; }
+.rt-pdf__ico text { fill: var(--color-danger); stroke: none; font-size: 6px; font-weight: 800; }
+.rt-pdf__n { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.rt-img__h, .rt-pdf__s { flex: none; margin-inline-start: auto; font-size: 12px; color: var(--color-text-muted); }
+.rt-pdf__go, .rt-pdf__x { flex: none; border: 0; border-radius: 8px; background: none; font: inherit; cursor: pointer; }
+.rt-pdf__go { padding: 8px 12px; color: var(--color-brand); font-weight: 700; }
+.rt-pdf__x { display: grid; place-items: center; width: 40px; height: 40px; color: var(--color-text-muted); }
+.rt-pdf__x svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.rt-pdf.is-up .rt-pdf__s { margin-inline-end: 10px; }
+.rt-pdf__bar { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--color-brand); }
+.rt-files__add { justify-self: start; }

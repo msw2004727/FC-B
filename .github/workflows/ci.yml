@@ -80,6 +80,11 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: node scripts/check-rules-sync.mjs
 
+      # 顧問 §3.1567 A2：全站共用富文字樣式 ≤ 6,000 B（第四條固定硬上限，調整只能站長決定）。
+      - name: 共用富文字樣式上限
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: node scripts/check-rich-text-css-budget.mjs 6000
+
   # T-054c／Q-7：正式 UTC 全套守門；只跑 vitest，不另跑型別或 i18n 檢查。
   utc-full:
     name: 全套（TZ=UTC）
