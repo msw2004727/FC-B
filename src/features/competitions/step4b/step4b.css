@@ -20,7 +20,9 @@
 .s4b .ui-switch__label,
 .s4b h1,
 .s4b h2,
-.s4b h3 {
+.s4b h3,
+.s4b-k, .s4b-v,
+.s4b-m__top span, .s4b-between span {
   white-space: nowrap;
 }
 
@@ -58,7 +60,6 @@ h3.s4b-h {
   line-height: var(--line-height-body);
   color: var(--color-text-primary);
 }
-.s4b-k, .s4b-v { white-space: nowrap; }
 .s4b-strong { font-weight: 700; }
 .s4b-age-no,
 .s4b-age-no .s4b-k,
@@ -99,7 +100,6 @@ h3.s4b-h {
 .s4b-staff > .s4b-staff__exp,
 .s4b-staff--multi > .s4b-staff__roles { grid-row: 2; grid-column: 1 / 5; min-width: 0; }
 .s4b-staff--multi > .s4b-staff__roles { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
-.s4b-staff__roles > .s4b-role-tag { flex: none; }
 /* 次要色等寬數字的一組字：場數、到期、邀請列的場數與到期（整段不折行） */
 .s4b-staff__meta,
 .s4b-staff__exp,
@@ -109,7 +109,7 @@ h3.s4b-h {
 /* 垃圾桶 44×44：圖示右緣對齊卡片內容右緣 */
 .s4b-mini .cps-iconbtn { width: 44px; height: 44px; margin-right: -13px; }
 /* 邀請列：第一行角色｜場數 ……… 撤銷（紅字無框、點擊區 44，往外延伸不撐高列、字的右緣對齊卡片內容） */
-.s4b-inv__role { font-size: 15px; line-height: 24px; font-weight: 600; color: var(--d2-text); }
+.s4b-inv__role, .s4b-mr__vs { font-size: 15px; line-height: 24px; font-weight: 600; color: var(--d2-text); }
 .s4b-inv .s4b-mini { flex: 0 0 auto; margin: -10px -16px -10px 0; }
 .s4b-inv .s4b-mini .ui-button { min-inline-size: 44px; }
 
@@ -144,12 +144,11 @@ h3.s4b-h {
   gap: 8px;
   min-width: 0;
 }
-.s4b-m__top span, .s4b-between span { white-space: nowrap; }
 .s4b-between { justify-content: space-between; }
 .s4b-between .ui-button { flex: 0 0 auto; min-inline-size: 0; }
 /* 對戰文字可縮並省略，長隊名不撐破版面、不把「進入記分」擠出畫面（11-20 外框驗收 P2-2）。 */
 .s4b-between > .s4b-k { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.s4b-m__top .ui-badge { flex: 0 0 auto; }
+.s4b-staff__roles > .s4b-role-tag, .s4b-m__top .ui-badge { flex: 0 0 auto; }
 
 .s4b-err {
   margin: 0;
@@ -249,7 +248,6 @@ h2.s4b-accept__name { margin: 0 0 -10px; font-size: 19px; line-height: 28px; fon
 .s4b-mr__venue { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; line-height: 24px; color: var(--d2-text-2); }
 .s4b-mr__top .ui-badge { flex: 0 0 auto; align-self: center; }
 .s4b-mr__top .s4b-mr__st { margin-left: auto; }
-.s4b-mr__vs { font-size: 15px; line-height: 24px; font-weight: 600; color: var(--d2-text); }
 .s4b-mempty { margin: 0; padding: 12px 0; text-align: center; font-size: 13px; line-height: 20px; color: var(--d2-text-2); }
 /* 角色兩張卡（站長 12-03：裁判要好找）：記分員／裁判各一張，選中加青綠框 */
 .s4b-roles{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0;padding:0;border:0;min-width:0}
