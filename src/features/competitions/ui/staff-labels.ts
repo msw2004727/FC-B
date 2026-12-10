@@ -9,7 +9,7 @@ export interface StaffLabel {
   text: string;
 }
 
-/** 一般用戶沒有標籤；其餘照快照身分給一個（站上層級一人只有一個）。 */
+/** 一般用戶沒有標籤；其餘照快照身分給一個（站上層級一人只有一個）。隱身管理員由伺服器寫快照時就寫成 user（functions-cp main-profile.ts rosterRoleOf），公開名單沒有 stealth 欄。 */
 export function staffLabels(row: { role?: string | null }, tr: typeof translate): StaffLabel[] {
   const role = rosterRoleOf(row.role);
   if (role === 'user') return [];

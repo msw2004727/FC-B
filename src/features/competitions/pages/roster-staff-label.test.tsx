@@ -91,7 +91,7 @@ describe('名單頁：職員身份整列色系＋職稱標籤', () => {
     const rows = [
       ...roles.map((role, i) => makeRow({ id: `pl_${role}`, number: i + 1, displayName: `示範${i}`, role })),
       makeRow({ id: 'pl_user', number: 20, displayName: '一般', role: 'user' }),
-      makeRow({ id: 'pl_old', number: 21, displayName: '舊列' }),
+      makeRow({ id: 'pl_old', number: 21, displayName: '舊列', role: undefined }),
       makeRow({ id: 'pl_bad', number: 22, displayName: '怪值', role: 'hacker' }),
     ];
     mount(RosterPage, envWithRows(rows, []));
