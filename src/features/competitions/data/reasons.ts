@@ -189,6 +189,7 @@ export const CP_REASON_CODES = [
   // FC-B：無年齡限制的組別收到生日／未成年同意；名單需調整；收緊影響；批次退件；刪組。
   'BIRTHDAY_NOT_NEEDED',
   'GUARDIAN_NOT_NEEDED',
+  'FILL_NOT_ALLOWED',
   'ROSTER_NEEDS_FIX',
   'ROSTERS_NEED_FIX',
   // 鎖定名單：已核准隊伍名單人數未達組別下限（站長 12-09，顧問 §3.1520）

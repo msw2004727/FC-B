@@ -147,7 +147,7 @@ function PlayerRow({
       {/* 顧問 §3.471 X-02：20 字暱稱把這列撐出卡片。只在名單頁暱稱加 --fit：可縮、超過省略（單行列）。 */}
       {/* 外層沿用 --fit 讓位與省略；標籤放裡面，身分顏色才不會被 .cps-player__name 的字色蓋掉。 */}
       {attn && attn.length > 0 ? (
-        // 名字＋職稱標籤＋黃色標籤一行，下一行寫要怎麼補（站長 12-09 預覽做法甲）。
+        // 名字＋職稱標籤＋黃色標籤一行，下一行一句短說明（站長 12-10：縮成一行、360 寬不斷行）；詳細改善方式在結果彈窗與編輯彈窗。
         <span class="cps-player__main">
           <span class="cps-player__top">
             <span class="cps-player__name cps-player__name--fit"><RosterNameTags row={player} /></span>
@@ -205,13 +205,13 @@ const ROSTER_CHIP: Record<CpBulkAttn, string> = {
   noName: 'bulkAttnNoName',
 };
 
-/** 名單列下一行的補資料說明（比結果畫面短；完整改善方式在編輯彈窗）。 */
+/** 名單列下一行的補資料說明：每項一句短語，多項以「；」相接、單行不換行（站長 12-10）；完整改善方式在編輯彈窗。 */
 const ROSTER_NOTE: Record<CpBulkAttn, string> = {
   minor: 'rosterNoteMinor',
   birthdayMissing: 'rosterNoteBirthday',
   ageMismatch: 'rosterNoteAge',
   realName: 'rosterNoteRealName',
-  noName: 'bulkAttnFixNoName',
+  noName: 'rosterNoteNoName',
 };
 
 function RosterView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId: string }): JSX.Element {
@@ -447,8 +447,10 @@ function RosterView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId:
   const attnOf = (player: RosterPublicDoc): CpBulkAttn[] => (canEditPlayer
     ? rosterAttnOf(privRows.find((row) => row.id === player.id), { requireRealName })
     : []);
-  const hasAgeUnknown = canEditPlayer && privRows.some((row) => row.ageUnknown && isBulkSource(row.source));
+  // 重新核對年齡、補真名與監護人同意只給代表或報隊教練（後端 canManageEntry；顧問 §3.1543 R5a），放寬後的編輯者看得到提醒但沒有這些欄位
+  const hasAgeUnknown = canManage && privRows.some((row) => row.ageUnknown && isBulkSource(row.source));
   function fillOf(player: RosterPublicDoc): RosterFill | undefined {
+    if (!canManage) return undefined;
     const row = privRows.find((item) => item.id === player.id);
     if (!row) return undefined;
     const attn = attnOf(player);

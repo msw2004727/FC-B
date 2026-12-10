@@ -72,7 +72,7 @@ const ct = ((key: string, params?: Record<string, unknown>) => {
     guardianConsent: '我已取得監護人同意',
     fillHint: '公開名單會用真實姓名遮字顯示',
     bulkAttnMinor: '未成年',
-    bulkAttnFixMinor: '補真實姓名並勾選監護人同意',
+    fillDoMinor: '補真實姓名並勾選監護人同意',
   };
   let text = map[key] ?? key;
   for (const [name, value] of Object.entries(params ?? {})) text = text.replace(`{${name}}`, String(value));

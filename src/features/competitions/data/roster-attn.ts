@@ -27,10 +27,18 @@ export function rosterAttnOf(row: RosterPrivateOfEntry | undefined, opts: { requ
   return BULK_ATTN_ORDER.filter((code) => codes.has(code));
 }
 
-/** 主辦審核要看的人數：年齡不符、未成年待補監護人同意。 */
-export function rosterAttnCounts(rows: readonly RosterPrivateOfEntry[]): { ageMismatch: number; minorPending: number } {
+export interface RosterAttnCounts { ageMismatch: number; minorPending: number; realNameMissing: number }
+
+/**
+ * 主辦審核要看的人數：年齡不符、未成年待補監護人同意、待補真名（站長 12-10：要求真名的組別缺真名改只提醒）。
+ * 待補真名不重算未成年待補同意的人（那些人本來就要補真名）；任何來源都算（確認名單原本對所有列檢查）。
+ */
+export function rosterAttnCounts(rows: readonly RosterPrivateOfEntry[], opts: { requireRealName: boolean }): RosterAttnCounts {
   return {
     ageMismatch: rows.filter((row) => !row.removed && row.ageEligible === false).length,
     minorPending: rows.filter(minorPending).length,
+    realNameMissing: opts.requireRealName
+      ? rows.filter((row) => !row.removed && row.hasRealName === false && !minorPending(row)).length
+      : 0,
   };
 }

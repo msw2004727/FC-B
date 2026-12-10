@@ -84,15 +84,31 @@ describe('主辦審核：批量加入提醒人數', () => {
     const env = envWith(async () => [
       row({ id: 'a', ageEligible: false }),
       row({ id: 'b', isMinor: true, guardianConsent: false }),
-      row({ id: 'c', isMinor: true, guardianConsent: true }),
+      row({ id: 'c', isMinor: true, guardianConsent: true, hasRealName: true }),
     ]);
     mount(env);
     expect(await screen.findAllByText('年齡不符 1 人')).not.toHaveLength(0);
     expect(screen.getAllByText('未成年待補同意 1 人')).not.toHaveLength(0);
+    // 組別沒要求真名：不寫待補真名
+    expect(screen.queryByText(/待補真名 \d+ 人/)).toBeNull();
     const read = env.repo.listRosterPrivateOfEntry as ReturnType<typeof vi.fn>;
     const pending = env.bundle!.entries.filter((entry) => entry.status === 'pending');
     expect(read).toHaveBeenCalledTimes(pending.length);
     for (const entry of pending) expect(read).toHaveBeenCalledWith(env.bundle!.competition!.id, entry.id, entry.teamId);
+  });
+
+  it('要求真名的組別：同一排另寫待補真名人數（未成年待補同意的人不重算）', async () => {
+    const base = envWith(async () => [
+      row({ id: 'a', ageEligible: false }),
+      row({ id: 'b', isMinor: true, guardianConsent: false }),
+      row({ id: 'c', isMinor: true, guardianConsent: true, hasRealName: true }),
+    ]);
+    const bundle = base.bundle!;
+    const env = { ...base, bundle: { ...bundle, divisions: bundle.divisions.map((dv) => ({ ...dv, requireRealName: true })) } };
+    mount(env);
+    expect(await screen.findAllByText('待補真名 1 人')).not.toHaveLength(0);
+    const chip = screen.getAllByText('待補真名 1 人')[0]!;
+    expect(chip.closest('[data-host-attn]')?.textContent).toContain('年齡不符 1 人');
   });
 
   it('讀取失敗或沒有人要留意：不寫任何提醒，不影響審核', async () => {

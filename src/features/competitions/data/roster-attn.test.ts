@@ -48,6 +48,17 @@ describe('rosterAttnCounts', () => {
       priv({ id: 'e', isMinor: true, guardianConsent: true }),
       priv({ id: 'f', removed: true, ageEligible: false, isMinor: true, guardianConsent: false }),
     ];
-    expect(rosterAttnCounts(rows)).toEqual({ ageMismatch: 2, minorPending: 2 });
+    expect(rosterAttnCounts(rows, { requireRealName: false })).toEqual({ ageMismatch: 2, minorPending: 2, realNameMissing: 0 });
+  });
+  it('要求真名的組別另數待補真名：任何來源都算，不重算未成年待補同意的人，已移除不算', () => {
+    const rows = [
+      priv({ id: 'a', hasRealName: false }),
+      priv({ id: 'b', hasRealName: false, source: 'self' }),
+      priv({ id: 'c', hasRealName: false, isMinor: true, guardianConsent: false }),
+      priv({ id: 'd', hasRealName: true }),
+      priv({ id: 'e', hasRealName: false, removed: true }),
+    ];
+    expect(rosterAttnCounts(rows, { requireRealName: true }).realNameMissing).toBe(2);
+    expect(rosterAttnCounts(rows, { requireRealName: false }).realNameMissing).toBe(0);
   });
 });

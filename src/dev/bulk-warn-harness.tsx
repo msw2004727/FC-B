@@ -107,11 +107,15 @@ function EditScreen() {
 function hostEnv() {
   const env = screenEnv('host-pending');
   const bundle = env.bundle
-    ? { ...env.bundle, entries: env.bundle.entries.map((entry) => ({ ...entry, rosterCount: entry.status === 'pending' ? 9 : entry.rosterCount })) }
+    ? {
+      ...env.bundle,
+      divisions: env.bundle.divisions.map((dv) => ({ ...dv, requireRealName: true })),
+      entries: env.bundle.entries.map((entry) => ({ ...entry, rosterCount: entry.status === 'pending' ? 9 : entry.rosterCount })),
+    }
     : undefined;
   const repo = {
     ...env.repo,
-    listRosterPrivateOfEntry: async () => [PRIV({ id: 'a', ageEligible: false }), PRIV({ id: 'b', isMinor: true, guardianConsent: false }), PRIV({ id: 'c', isMinor: true, guardianConsent: false })],
+    listRosterPrivateOfEntry: async () => [PRIV({ id: 'a', ageEligible: false, hasRealName: true }), PRIV({ id: 'b', isMinor: true, guardianConsent: false }), PRIV({ id: 'c', isMinor: true, guardianConsent: false }), PRIV({ id: 'd' }), PRIV({ id: 'e' }), PRIV({ id: 'f' })],
   };
   return { ...env, repo, bundle, preview: { ...env.preview, manageTab: 'pending' as const } };
 }

@@ -358,10 +358,10 @@
   "hostAttnMinor": "未成年待補同意 {count} 人",
   "rosterChipMinor": "未成年・待補",
   "rosterChipAge": "年齡不符",
-  "rosterNoteMinor": "請補真實姓名，並勾監護人同意",
-  "rosterNoteBirthday": "請本人補生日，再按「重新核對年齡」",
-  "rosterNoteAge": "請改報符合年齡的組別，或請主辦調整",
-  "rosterNoteRealName": "請補真實姓名",
+  "rosterNoteMinor": "待補真名與監護人同意",
+  "rosterNoteBirthday": "請本人補生日後重新核對",
+  "rosterNoteAge": "年齡不符，請改組別",
+  "rosterNoteRealName": "待補真名",
   "subgroup": "小組",
   "pickSubgroup": "請選擇小組",
   "coachNoSubgroup": "你還不在任何小組",
@@ -1175,5 +1175,12 @@
   "orgRemoveAria": "移除 {name}",
   "orgTierAria": "{name} 的贊助級別",
   "orgCount": "{n}／{max}",
-  "sponsorTierGeneral": "一般"
+  "sponsorTierGeneral": "一般",
+  "hostAttnRealName": "待補真名 {count} 人",
+  "rosterNoteNoName": "可替他填暱稱",
+  "fillDoMinor": "請在下方補真實姓名並勾選監護人同意；公開名單會遮名",
+  "fillDoBirthday": "請本人到「個人資料」補生日，再回名單按「重新核對年齡」；補好前比照未成年遮名",
+  "fillDoRealName": "請在下方補真實姓名（不公開）",
+  "fillDoNoName": "名單先顯示「球員」；可在下方替他填暱稱",
+  "fillDoConsent": "已有真實姓名，請在下方勾選監護人同意；公開名單會遮名"
 }

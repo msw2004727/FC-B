@@ -16,7 +16,7 @@ import type { RosterPublicDoc } from '../data/types';
 import { jerseyInputOf } from '../data/jersey';
 import { nicknameShapeOk } from '../data/names';
 import type { PositionChoice } from '../payload';
-import { BULK_ATTN_FIX, bulkAttnTag } from './bulk-result';
+import { bulkAttnTag } from './bulk-result';
 import { errorOf, reasonText } from './feedback';
 import { POSITION_TEXT_MAX, PositionField } from './fields';
 
@@ -95,6 +95,15 @@ export interface RosterEditSheetProps {
   /** 送出成功；note 是這次送出的備註（沒送 note 鍵時 undefined）；filled＝這次有補真名或監護人同意。 */
   onSaved: (note: string | null | undefined, filled: boolean) => void;
 }
+
+/** 編輯彈窗裡的改善方式：人已經在彈窗裡，直接說要補什麼（顧問 §3.1543 R3；結果彈窗仍用 BULK_ATTN_FIX）。 */
+const FILL_FIX: Record<CpBulkAttn, string> = {
+  minor: 'fillDoMinor',
+  birthdayMissing: 'fillDoBirthday',
+  ageMismatch: 'bulkAttnFixAge',
+  realName: 'fillDoRealName',
+  noName: 'fillDoNoName',
+};
 
 export function RosterEditSheet({ ct, cid, player, note, fill, save, onClose, onSaved, hideNote = false }: RosterEditSheetProps): JSX.Element {
   const initPos: PositionChoice = player.position ?? 'none';
@@ -210,7 +219,7 @@ export function RosterEditSheet({ ct, cid, player, note, fill, save, onClose, on
         {fill && fill.attn.length > 0 ? (
           <div class="cps-attn__i" data-roster-fill>
             {fill.attn.map((code) => <span key={`t-${code}`} class="cps-attn__tag">{bulkAttnTag(ct, code, fill.range)}</span>)}
-            {fill.attn.map((code) => <p key={`f-${code}`} class="cps-attn__do">{ct(BULK_ATTN_FIX[code])}</p>)}
+            {fill.attn.map((code) => <p key={`f-${code}`} class="cps-attn__do">{ct(code === 'minor' && !fill.realName ? 'fillDoConsent' : FILL_FIX[code])}</p>)}
           </div>
         ) : null}
         {fill?.realName ? (
@@ -218,7 +227,7 @@ export function RosterEditSheet({ ct, cid, player, note, fill, save, onClose, on
             label={ct('fillRealName')}
             value={realName}
             maxLength={REAL_MAX}
-            hint={player.isMinor ? ct('fillHint') : undefined}
+            hint={player.isMinor && !player.nickname ? ct('fillHint') : undefined}
             error={fieldError('realName')}
             onValueChange={(v) => { setRealName(v); setError(null); }}
           />
