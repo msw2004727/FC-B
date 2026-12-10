@@ -700,8 +700,9 @@ function hostEnv(
   actions: CpActions = idleActions(),
   schedule?: { summary: SummaryEntry[]; standings: StandingDoc[] },
 ): CpInjectedEnv {
+  // manageBundle 是俱樂部賽事（club_host）：主辦賽程頁用目前代表的身分，結束賽事等只限主辦的入口才會出現
   return {
-    ...base(actions, hostActor, manageBundle(HOST_STAFF)),
+    ...base(actions, clubRepActor, manageBundle(HOST_STAFF)),
     now: LIVE_NOW,
     matches,
     schedule,

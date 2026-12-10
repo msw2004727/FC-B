@@ -273,6 +273,8 @@ describe('賽事第 2 步畫面', () => {
       ...env,
       bundle: { ...env.bundle, competition: { ...base, hidden: true } },
     });
+    // 先確認頁面有畫出來，避免空白頁也讓下面的斷言通過
+    expect(screen.getAllByText(base.name).length).toBeGreaterThan(0);
     expect(screen.queryByRole('menuitem', { name: '檢舉' })).toBeNull();
   });
 
