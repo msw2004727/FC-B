@@ -36,8 +36,9 @@ import zlib from 'node:zlib';
 
 export const KB = 1000;
 
-/** 變胖警報基準（上一個上線版實量，PM 每次上線後更新）。3a7a9cf9（0.20261130d）七支合計 131,475。 */
-export const CP_CSS_BASELINE = Object.freeze({ ref: '3a7a9cf9', total: 131475 });
+/** 變胖警報基準（上一個上線版實量，PM 每次上線後更新）。cd8262f4（賽事樣式瘦身後，疊在 0.20261210e 上）八支合計 148,014。
+ * 2026-12-10 取代 3a7a9cf9（0.20261130d）七支 131,475：舊基準過期、警報一直亮（+16,152），改以瘦身後狀態為基準（顧問 §3.1554）。 */
+export const CP_CSS_BASELINE = Object.freeze({ ref: 'cd8262f4', total: 148014 });
 /** 變胖警報門檻（不擋）：合計比基準多超過這個值就印 ⚠（顧問 §3.1003）。 */
 export const CP_CSS_GROWTH_WARN_BYTES = 1024;
 
