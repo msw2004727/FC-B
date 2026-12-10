@@ -1623,7 +1623,8 @@ function TeamsBlock({ divisions, entries, cid, initialOpen, uid, cheer }: {
                       <CheerButton
                         pct={cheerPct(entry, entries, cheers.counts)}
                         state={!uid ? 'anon' : cheers.mine.has(entry.id) ? 'on' : 'off'}
-                        label={ct('cheerLabel', { name: entry.name, pct: cheerPct(entry, entries, cheers.counts) })}
+                        busy={cheers.busy}
+                        label={ct(cheers.mine.has(entry.id) ? 'cheerUndoLabel' : 'cheerLabel', { name: entry.name, pct: cheerPct(entry, entries, cheers.counts) })}
                         onPress={() => cheers.press(entry.id)}
                       />
                     ) : null}

@@ -61,18 +61,27 @@ describe('CheerButton', () => {
     expect(onPress).toHaveBeenCalledTimes(1);
     expect(go).not.toHaveBeenCalled();
   });
-  it('已支持再按沒反應', () => {
+  it('已支持再按會呼叫 onPress（收回）', () => {
     const onPress = vi.fn();
     const view = render(<CheerButton pct={60} state="on" label="支持" onPress={onPress} />);
     const btn = view.container.querySelector('button')!;
     expect(btn.getAttribute('aria-pressed')).toBe('true');
     fireEvent.click(btn);
-    expect(onPress).not.toHaveBeenCalled();
+    expect(onPress).toHaveBeenCalledTimes(1);
   });
   it('沒登入按下也會呼叫（由頁面開登入引導）', () => {
     const onPress = vi.fn();
     const view = render(<CheerButton pct={0} state="anon" label="支持" onPress={onPress} />);
     fireEvent.click(view.container.querySelector('button')!);
     expect(onPress).toHaveBeenCalledTimes(1);
+  });
+  it('busy 時 button 有 aria-disabled=true、膠囊 opacity .55', () => {
+    const onPress = vi.fn();
+    const view = render(<CheerButton pct={20} state="off" busy={true} label="支持" onPress={onPress} />);
+    const btn = view.container.querySelector('button')!;
+    expect(btn.getAttribute('aria-disabled')).toBe('true');
+    const pill = btn.querySelector('span')!;
+    const st = pill.getAttribute('style') ?? '';
+    expect(pill.style.opacity).toBe('0.55');
   });
 });

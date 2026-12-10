@@ -1,7 +1,7 @@
 // 參賽隊伍支持（站長 12-10）正式資料層。讀取一律 getDoc 一次，監聽這支不放 onSnapshot。
 // competitions/{cid}/cheer/count：{ n: { [enId]: number } }
-// competitions/{cid}/cheerers/{uid}：{ u: uid, ids: string[] }
-// 投一票＝writeBatch 兩筆（count.increment＋cheerers.set／update(arrayUnion)）。
+// competitions/{cid}/cheerers/{uid}：{ u: uid, ids: string[], t: 這次加入或收回的 enId, at: serverTimestamp }
+// 新增或收回＝writeBatch 兩筆（count.increment／increment(-1)＋cheerers.set／update(arrayUnion/arrayRemove)）。
 
 import { getCpFirebase } from './cp-firebase';
 
@@ -10,7 +10,7 @@ export interface MyCheers { exists: boolean; ids: string[] }
 export interface CheerPorts {
   readCounts(cid: string): Promise<Record<string, number>>;
   readMine(cid: string, uid: string): Promise<MyCheers>;
-  cast(cid: string, uid: string, enId: string, first: boolean): Promise<void>;
+  toggle(cid: string, uid: string, enId: string, op: 'add' | 'remove', first: boolean): Promise<void>;
 }
 
 function isSafeId(id: string): boolean {
@@ -69,18 +69,21 @@ export function createCheerPorts(): CheerPorts {
       return { exists: true, ids: myCheersFromDoc(snap.data()) };
     },
 
-    async cast(cid, uid, enId, first) {
+    async toggle(cid, uid, enId, op, first) {
       if (!isSafeId(cid) || !isSafeId(uid) || !isSafeId(enId)) throw new Error('BAD_ID');
+      if (op === 'remove' && first) throw new Error('BAD_STATE');
       const { db, sdk } = await open();
       const cheerersRef = sdk.doc(db, `competitions/${cid}/cheerers/${uid}`);
       const countRef = sdk.doc(db, `competitions/${cid}/cheer/count`);
       const batch = sdk.writeBatch(db);
-      if (first) {
-        batch.set(cheerersRef, { u: uid, ids: [enId] });
+      if (op === 'add' && first) {
+        batch.set(cheerersRef, { u: uid, ids: [enId], t: enId, at: sdk.serverTimestamp() });
+      } else if (op === 'add') {
+        batch.update(cheerersRef, { ids: sdk.arrayUnion(enId), t: enId, at: sdk.serverTimestamp() });
       } else {
-        batch.update(cheerersRef, { ids: sdk.arrayUnion(enId) });
+        batch.update(cheerersRef, { ids: sdk.arrayRemove(enId), t: enId, at: sdk.serverTimestamp() });
       }
-      batch.set(countRef, { n: { [enId]: sdk.increment(1) } }, { merge: true });
+      batch.set(countRef, { n: { [enId]: sdk.increment(op === 'add' ? 1 : -1) } }, { merge: true });
       await batch.commit();
     },
   };

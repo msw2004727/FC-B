@@ -1,5 +1,5 @@
 // 參賽隊伍「支持」（站長 12-10）：列右側一顆支持鈕＋支持%，背景依支持% 由右往左露出俱樂部徽章（100% 時列寬 2/3）。
-// 每個登入帳號每隊可支持一次、不能取消或改；票數存在 competitions/{cid}/cheer/count（n.{enId}）。
+// 每個登入帳號每隊可支持一次、再點一次收回；票數存在 competitions/{cid}/cheer/count（n.{enId}）。
 // 支持% ＝ 該隊票數 ÷ 同組別已核准各隊票數加總（站長 12-10 按鈕作答「同組別的加總」）。徽章風格比照俱樂部列表卡片。
 
 import type { JSX } from 'preact';
@@ -45,16 +45,17 @@ const PILL_BASE = 'display:inline-flex;align-items:center;gap:4px;height:28px;pa
 const HEART = 'M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z';
 
 /** 支持鈕：必須放在列連結（a）旁邊當兄弟元素，不可包進連結裡（結構上與「點整列進入隊伍」分開）。 */
-export function CheerButton({ pct, state, label, onPress }: { pct: number; state: CheerState; label: string; onPress: () => void }): JSX.Element {
+export function CheerButton({ pct, state, busy = false, label, onPress }: { pct: number; state: CheerState; busy?: boolean; label: string; onPress: () => void }): JSX.Element {
   return (
     <button
       type="button"
       style={BTN_BASE}
       aria-pressed={state === 'on'}
       aria-label={label}
-      onClick={() => { if (state !== 'on') onPress(); }}
+      aria-disabled={busy ? 'true' : undefined}
+      onClick={() => onPress()}
     >
-      <span style={`${PILL_BASE};${BTN[state]}`}>
+      <span style={`${PILL_BASE};${BTN[state]}${busy ? ';opacity:.55' : ''}`}>
         <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d={HEART} fill={state === 'on' ? 'currentColor' : 'none'} stroke="currentColor" stroke-width="2" stroke-linejoin="round" /></svg>
         <span class="d2-num">{pct}%</span>
       </span>
