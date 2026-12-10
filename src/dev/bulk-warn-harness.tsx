@@ -73,20 +73,24 @@ function rosterEnv() {
   const env = screenEnv('roster-ready');
   const rows: RosterPublicDoc[] = [
     { id: 'r1', enId: 'en_a', displayName: '王示範', originalName: '王示範', nickname: null, role: 'user', number: 10, position: 'MF', positionText: null, isMinor: false },
-    { id: 'r2', enId: 'en_a', displayName: '陳小明', number: 7, position: 'FW', positionText: null, isMinor: false },
+    { id: 'r2', enId: 'en_a', displayName: '陳小明', role: 'coach', number: 7, position: 'FW', positionText: null, isMinor: false },
     { id: 'r3', enId: 'en_a', displayName: '林○傑', number: 12, position: 'DF', positionText: null, isMinor: true },
     { id: 'r4', enId: 'en_a', displayName: '黃○君', number: 15, position: null, positionText: null, isMinor: true },
-    { id: 'r5', enId: 'en_a', displayName: '李阿德', number: 21, position: 'GK', positionText: null, isMinor: false },
+    { id: 'r5', enId: 'en_a', displayName: '李阿德', role: 'admin', number: 21, position: 'GK', positionText: null, isMinor: false },
+    { id: 'r6', enId: 'en_a', displayName: '歐陽大文大文', role: 'super_admin', number: 88, position: 'MF', positionText: null, isMinor: false },
+    { id: 'r7', enId: 'en_a', displayName: '張場地', role: 'venue_owner', number: 99, position: null, positionText: null, isMinor: false },
   ];
   const bundle = env.bundle
-    ? { ...env.bundle, roster: rows, myPlIds: [], divisions: env.bundle.divisions.map((dv) => ({ ...dv, minAge: 8, maxAge: 20 })) }
+    ? { ...env.bundle, roster: rows, myPlIds: [], divisions: env.bundle.divisions.map((dv) => ({ ...dv, minAge: 8, maxAge: 20, requireRealName: true })) }
     : undefined;
   const privs = [
-    PRIV({ id: 'r1', source: 'self' }),
+    PRIV({ id: 'r1', source: 'self', hasRealName: true }),
     PRIV({ id: 'r2' }),
     PRIV({ id: 'r3', isMinor: true, guardianConsent: false }),
     PRIV({ id: 'r4', isMinor: true, guardianConsent: false, ageUnknown: true }),
-    PRIV({ id: 'r5', ageEligible: false }),
+    PRIV({ id: 'r5', ageEligible: false, hasRealName: true }),
+    PRIV({ id: 'r6', ageEligible: false }),
+    PRIV({ id: 'r7' }),
   ];
   const repo = { ...env.repo, listRosterPrivateOfEntry: async () => privs };
   return { ...env, repo, bundle };
