@@ -61,7 +61,7 @@ function envWith(): CpInjectedEnv {
   const rows: RosterPublicDoc[] = [
     { id: 'r1', enId: 'en_a', displayName: '陳一', number: 1, position: null, positionText: null, isMinor: false },
     { id: 'r2', enId: 'en_a', displayName: '陳二', number: 2, position: null, positionText: null, isMinor: false },
-    { id: 'r3', enId: 'en_a', displayName: '陳三', number: 3, position: null, positionText: null, isMinor: false, role: 'coach', cpRoles: ['referee'] },
+    { id: 'r3', enId: 'en_a', displayName: '陳三', number: 3, position: null, positionText: null, isMinor: false, clubRole: 'coach', cpRoles: ['referee'] },
   ];
   const bundle = env.bundle!;
   return {
@@ -96,7 +96,7 @@ describe('名單列提醒：說明和黃色標籤同字時不寫第二行（顧�
     expect(rowOf('陳三').querySelector('[data-roster-attn]')?.textContent).toBe('年齡不符，請改組別；待補真名');
     // 有提醒又有兩顆職稱的列：照樣全部顯示，但不套多標籤縮排（crs-m），名字那行自然換行
     expect(rowOf('陳三').querySelectorAll('[data-staff-label]')).toHaveLength(2);
-    expect(rowOf('陳三').className).toContain('crs crs-referee');
+    expect(rowOf('陳三').className).toContain('crs crs-coach');
     expect(rowOf('陳三').className).not.toContain('crs-m');
   });
 });

@@ -9,11 +9,16 @@ export interface StaffLabel {
   /** 色系 key，對應 competitions.css 的 .crs-<key>。 */
   key: string;
   text: string;
+  /** 俱樂部職位那顆：整列底色跟它（站長 12-10）。 */
+  club?: true;
 }
 
-/** 一般用戶沒有標籤；其餘照快照身分給一個（站上層級一人只有一個）。隱身管理員由伺服器寫快照時就寫成 user（functions-cp main-profile.ts rosterRoleOf），公開名單沒有 stealth 欄。 */
+/**
+ * 站長 12-10：賽事職務排第一（各有專屬色）→ 這一隊所屬俱樂部的職位（主席紫、經理藍、教練琥珀；整列底色以它為主）→ 場主。
+ * 站上的主席／經理／教練可能是別隊的職位，不顯示；管理員以上不在球員名單顯示。
+ */
 export function staffLabels(
-  row: { role?: string | null; cpRoles?: readonly string[] | null },
+  row: { role?: string | null; cpRoles?: readonly string[] | null; clubRole?: string | null },
   tr: typeof translate,
   ct: (key: string) => string,
 ): StaffLabel[] {
@@ -26,7 +31,8 @@ export function staffLabels(
           : ct('roleScorer');
     out.push({ key: r, text });
   }
-  const role = rosterRoleOf(row.role);
-  if (role !== 'user') out.push({ key: role, text: tr(`ui.userTag.role.${role}`) });
+  const club = row.clubRole === 'captain' ? 'captain' : row.clubRole === 'leader' ? 'team_leader' : row.clubRole === 'coach' ? 'coach' : null;
+  if (club) out.push({ key: club, text: tr(`ui.userTag.role.${club}`), club: true });
+  if (rosterRoleOf(row.role) === 'venue_owner') out.push({ key: 'venue_owner', text: tr('ui.userTag.role.venue_owner') });
   return out;
 }

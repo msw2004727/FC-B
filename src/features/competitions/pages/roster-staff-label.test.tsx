@@ -1,4 +1,4 @@
-// FC-B 賽事名單職員身份（站長 12-09 方案 B）：有站上層級身份的列加 crs 色系與職稱標籤；一般用戶與舊資料沒有。
+// FC-B 賽事名單職員身份（站長 12-09 方案 B；12-10 加俱樂部職位）：賽事職務 → 俱樂部職位 → 場主；底色以俱樂部職位為主。
 import { cleanup, render } from '@testing-library/preact';
 import type { ComponentType } from 'preact';
 import { LocationProvider } from 'preact-iso';
@@ -86,7 +86,7 @@ function envWithRows(rows: RosterPublicDoc[], myPlIds: string[] = []): CpInjecte
 }
 
 describe('名單頁：職員身份整列色系＋職稱標籤', () => {
-  it('六種身份各給 crs-<role> 與對應職稱；一般用戶、舊資料、白名單外的值沒有', () => {
+  it('站上層級只留場主；站上主席／經理／教練與管理員以上不顯示（站長 12-10）；一般用戶、舊資料、白名單外的值沒有', () => {
     const roles = ['coach', 'captain', 'team_leader', 'venue_owner', 'admin', 'super_admin'] as const;
     const rows = [
       ...roles.map((role, i) => makeRow({ id: `pl_${role}`, number: i + 1, displayName: `示範${i}`, role })),
@@ -97,30 +97,49 @@ describe('名單頁：職員身份整列色系＋職稱標籤', () => {
     mount(RosterPage, envWithRows(rows, []));
     const items = [...document.querySelectorAll<HTMLElement>('[data-roster-row]')];
     expect(items).toHaveLength(9);
-    const want: Record<string, string> = {
-      coach: dict['ui.userTag.role.coach']!,
-      captain: dict['ui.userTag.role.captain']!,
-      team_leader: dict['ui.userTag.role.team_leader']!,
-      venue_owner: dict['ui.userTag.role.venue_owner']!,
-      admin: dict['ui.userTag.role.admin']!,
-      super_admin: dict['ui.userTag.role.super_admin']!,
-    };
-    roles.forEach((role, i) => {
-      const li = items[i]!;
-      expect(li.classList.contains('crs')).toBe(true);
-      expect(li.classList.contains(`crs-${role}`)).toBe(true);
-      const labels = li.querySelectorAll<HTMLElement>('[data-staff-label]');
-      expect(labels).toHaveLength(1);
-      expect(labels[0]!.textContent).toBe(want[role]);
-      expect(labels[0]!.className).toBe(`crs-lab crs-${role}`);
-      // 職稱在名字之後、位置之前
-      expect(labels[0]!.previousElementSibling?.classList.contains('cps-player__name')).toBe(true);
-      expect(labels[0]!.nextElementSibling?.classList.contains('cps-player__pos')).toBe(true);
+    items.forEach((li, i) => {
+      if (roles[i] === 'venue_owner') {
+        expect(li.className).toBe('cps-li cps-player crs crs-venue_owner');
+        const labels = li.querySelectorAll<HTMLElement>('[data-staff-label]');
+        expect(labels).toHaveLength(1);
+        expect(labels[0]!.textContent).toBe(dict['ui.userTag.role.venue_owner']);
+        expect(labels[0]!.className).toBe('crs-lab crs-venue_owner');
+        // 職稱在名字之後、位置之前
+        expect(labels[0]!.previousElementSibling?.classList.contains('cps-player__name')).toBe(true);
+        expect(labels[0]!.nextElementSibling?.classList.contains('cps-player__pos')).toBe(true);
+      } else {
+        expect(li.className).toBe('cps-li cps-player');
+        expect(li.querySelector('[data-staff-label]')).toBeNull();
+      }
     });
-    for (const li of items.slice(6)) {
-      expect(li.className).toBe('cps-li cps-player');
-      expect(li.querySelector('[data-staff-label]')).toBeNull();
-    }
+  });
+
+  it('俱樂部職位三種：字沿用全域職稱、色系沿用同名職稱，整列底色跟它', () => {
+    const club = [['captain', 'captain'], ['leader', 'team_leader'], ['coach', 'coach']] as const;
+    mount(RosterPage, envWithRows(club.map(([c], i) => makeRow({ id: `pl_club_${c}`, number: 40 + i, displayName: `俱${i}`, role: 'user', clubRole: c }))));
+    const items = [...document.querySelectorAll<HTMLElement>('[data-roster-row]')];
+    club.forEach(([, key], i) => {
+      expect(items[i]!.className).toBe(`cps-li cps-player crs crs-${key}`);
+      const labels = items[i]!.querySelectorAll<HTMLElement>('[data-staff-label]');
+      expect(labels).toHaveLength(1);
+      expect(labels[0]!.textContent).toBe(dict[`ui.userTag.role.${key}`]);
+      expect(labels[0]!.className).toBe(`crs-lab crs-${key}`);
+    });
+  });
+
+  it('站上身分與俱樂部職位同名、或站上是管理員：只顯示俱樂部那顆', () => {
+    mount(RosterPage, envWithRows([
+      makeRow({ id: 'pl_dup', number: 50, displayName: '同名', role: 'coach', clubRole: 'coach' }),
+      makeRow({ id: 'pl_adm', number: 51, displayName: '管', role: 'admin', clubRole: 'leader' }),
+      makeRow({ id: 'pl_vo', number: 52, displayName: '場', role: 'venue_owner', clubRole: 'captain' }),
+    ]));
+    const items = [...document.querySelectorAll<HTMLElement>('[data-roster-row]')];
+    const texts = (li: HTMLElement) => [...li.querySelectorAll<HTMLElement>('[data-staff-label]')].map((el) => el.textContent);
+    expect(texts(items[0]!)).toEqual([dict['ui.userTag.role.coach']]);
+    expect(texts(items[1]!)).toEqual([dict['ui.userTag.role.team_leader']]);
+    // 場主照留在俱樂部職位後面；底色跟俱樂部職位
+    expect(texts(items[2]!)).toEqual([dict['ui.userTag.role.captain'], dict['ui.userTag.role.venue_owner']]);
+    expect(items[2]!.classList.contains('crs-captain')).toBe(true);
   });
 
   it('職稱字取自全域字典且非空（不是 key 本身）', () => {
@@ -130,14 +149,15 @@ describe('名單頁：職員身份整列色系＋職稱標籤', () => {
     }
   });
 
-  it('賽事職務排在站上層級前、全部顯示，列色系跟第一顆', () => {
+  it('賽事職務排第一、俱樂部職位第二，整列底色跟俱樂部職位（站長 12-10）', () => {
     mount(RosterPage, envWithRows([
-      makeRow({ id: 'pl_cp_mix', number: 30, displayName: '混合', role: 'coach', cpRoles: ['referee', 'host'] }),
+      makeRow({ id: 'pl_cp_mix', number: 30, displayName: '混合', role: 'coach', cpRoles: ['referee', 'host'], clubRole: 'coach' }),
     ]));
     const li = document.querySelector<HTMLElement>('[data-roster-row]')!;
     expect(li.classList.contains('crs')).toBe(true);
     expect(li.classList.contains('crs-m')).toBe(true);
-    expect(li.classList.contains('crs-host')).toBe(true);
+    expect(li.classList.contains('crs-coach')).toBe(true);
+    expect(li.classList.contains('crs-host')).toBe(false);
     const labels = [...li.querySelectorAll<HTMLElement>('[data-staff-label]')];
     expect(labels.map((el) => el.textContent)).toEqual([
       dict['competitions.host']!,
@@ -148,6 +168,18 @@ describe('名單頁：職員身份整列色系＋職稱標籤', () => {
       'crs-lab crs-host',
       'crs-lab crs-referee',
       'crs-lab crs-coach',
+    ]);
+  });
+
+  it('沒有俱樂部職位時：底色跟第一顆賽事職務', () => {
+    mount(RosterPage, envWithRows([
+      makeRow({ id: 'pl_cp_only', number: 32, displayName: '只賽事', role: 'coach', cpRoles: ['referee', 'host'] }),
+    ]));
+    const li = document.querySelector<HTMLElement>('[data-roster-row]')!;
+    expect(li.classList.contains('crs-host')).toBe(true);
+    expect([...li.querySelectorAll<HTMLElement>('[data-staff-label]')].map((el) => el.textContent)).toEqual([
+      dict['competitions.host']!,
+      dict['competitions.roleReferee']!,
     ]);
   });
 

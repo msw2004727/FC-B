@@ -282,6 +282,8 @@ export interface RosterPublicDoc {
   role?: string | null;
   /** 本賽事職務快照（伺服器觸發器寫，固定順序 host→coHost→referee→scorer；沒有就沒有欄位）。 */
   cpRoles?: CpRosterRole[];
+  /** 這一隊所屬俱樂部的職位快照（伺服器寫；主席＞經理＞教練取最高一個；沒有就沒有欄位）。 */
+  clubRole?: 'captain' | 'leader' | 'coach' | null;
 }
 
 /**

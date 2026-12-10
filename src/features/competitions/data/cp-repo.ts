@@ -573,6 +573,7 @@ function rosterFromDoc(id: string, raw: Record<string, unknown>): RosterPublicDo
     nameSource: oneOf(raw.nameSource, NAME_SOURCES),
     role: str(raw.role),
     cpRoles: cpRosterRolesOf(raw.cpRoles),
+    clubRole: oneOf(raw.clubRole, ['captain', 'leader', 'coach'] as const),
   };
 }
 
