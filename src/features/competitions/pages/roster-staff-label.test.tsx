@@ -129,4 +129,47 @@ describe('名單頁：職員身份整列色系＋職稱標籤', () => {
       expect(text && text.length > 0 && !text.startsWith('ui.')).toBe(true);
     }
   });
+
+  it('賽事職務排在站上層級前、全部顯示，列色系跟第一顆', () => {
+    mount(RosterPage, envWithRows([
+      makeRow({ id: 'pl_cp_mix', number: 30, displayName: '混合', role: 'coach', cpRoles: ['referee', 'host'] }),
+    ]));
+    const li = document.querySelector<HTMLElement>('[data-roster-row]')!;
+    expect(li.classList.contains('crs')).toBe(true);
+    expect(li.classList.contains('crs-m')).toBe(true);
+    expect(li.classList.contains('crs-host')).toBe(true);
+    const labels = [...li.querySelectorAll<HTMLElement>('[data-staff-label]')];
+    expect(labels.map((el) => el.textContent)).toEqual([
+      dict['competitions.host']!,
+      dict['competitions.roleReferee']!,
+      dict['ui.userTag.role.coach']!,
+    ]);
+    expect(labels.map((el) => el.className)).toEqual([
+      'crs-lab crs-host',
+      'crs-lab crs-referee',
+      'crs-lab crs-coach',
+    ]);
+  });
+
+  it('單一賽事職務列：列色系跟賽事職務，沒有 crs-m', () => {
+    mount(RosterPage, envWithRows([
+      makeRow({ id: 'pl_cp_scorer', number: 31, displayName: '計分', role: 'user', cpRoles: ['scorer'] }),
+    ]));
+    const li = document.querySelector<HTMLElement>('[data-roster-row]')!;
+    expect(li.className).toBe('cps-li cps-player crs crs-scorer');
+    const labels = li.querySelectorAll<HTMLElement>('[data-staff-label]');
+    expect(labels).toHaveLength(1);
+    expect(labels[0]!.textContent).toBe(dict['competitions.roleScorer']);
+  });
+
+  it('只有 coHost 賽事職務、站上層級缺：顯示一顆 coHost', () => {
+    mount(RosterPage, envWithRows([
+      makeRow({ id: 'pl_cp_cohost', number: 32, displayName: '共同主持', cpRoles: ['coHost'] }),
+    ]));
+    const li = document.querySelector<HTMLElement>('[data-roster-row]')!;
+    const labels = li.querySelectorAll<HTMLElement>('[data-staff-label]');
+    expect(labels).toHaveLength(1);
+    expect(labels[0]!.textContent).toBe(dict['competitions.roleCoHost']);
+    expect(labels[0]!.className).toBe('crs-lab crs-coHost');
+  });
 });

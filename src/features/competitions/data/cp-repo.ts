@@ -18,6 +18,7 @@ import { liveLinksOf, type LiveLink } from '../live-link/platforms';
 import { rosterNumberOf } from './jersey';
 import {
   CP_READ_LIMIT,
+  CP_ROSTER_ROLES,
   type CompetitionDoc,
   type CompetitionOrgs,
   ORG_LIMITS,
@@ -52,6 +53,7 @@ import {
   type MineRole,
   type PaymentStatus,
   type PlayersOnField,
+  type CpRosterRole,
   type RosterPositionCode,
   type RosterPrivateDoc,
   type RosterPrivateOfEntry,
@@ -519,6 +521,12 @@ function entryPrivateFromDoc(id: string, raw: Record<string, unknown>): EntryPri
   };
 }
 
+/** 名單職務白名單解析：非陣列→[]；只留認得的值、去重、照固定順序。 */
+export function cpRosterRolesOf(raw: unknown): CpRosterRole[] {
+  if (!Array.isArray(raw)) return [];
+  return CP_ROSTER_ROLES.filter((r) => raw.includes(r));
+}
+
 function rosterFromDoc(id: string, raw: Record<string, unknown>): RosterPublicDoc | null {
   const enId = str(raw.enId);
   const displayName = str(raw.displayName);
@@ -536,6 +544,7 @@ function rosterFromDoc(id: string, raw: Record<string, unknown>): RosterPublicDo
     nickname: str(raw.nickname),
     nameSource: oneOf(raw.nameSource, NAME_SOURCES),
     role: str(raw.role),
+    cpRoles: cpRosterRolesOf(raw.cpRoles),
   };
 }
 

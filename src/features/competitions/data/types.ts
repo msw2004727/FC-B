@@ -253,6 +253,9 @@ export interface EntryPrivateDoc {
   regRole?: 'rep' | 'coach';
 }
 
+export type CpRosterRole = 'host' | 'coHost' | 'referee' | 'scorer';
+export const CP_ROSTER_ROLES: readonly CpRosterRole[] = ['host', 'coHost', 'referee', 'scorer'];
+
 /** 公開名單投影：displayName、number、position、positionText、isMinor。 */
 export interface RosterPublicDoc {
   id: string;
@@ -270,6 +273,8 @@ export interface RosterPublicDoc {
   nameSource?: 'line' | 'profile' | null;
   /** 身分快照（伺服器寫；舊資料沒有 → 當 user）。 */
   role?: string | null;
+  /** 本賽事職務快照（伺服器觸發器寫，固定順序 host→coHost→referee→scorer；沒有就沒有欄位）。 */
+  cpRoles?: CpRosterRole[];
 }
 
 /**

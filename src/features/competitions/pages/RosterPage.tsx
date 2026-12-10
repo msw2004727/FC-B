@@ -140,13 +140,13 @@ function PlayerRow({
     FW: ct('positionFW'),
     custom: ct('positionCustom'),
   });
-  const labs = staffLabels(player, tr);
+  const labs = staffLabels(player, tr, ct);
   const chipText = attn && attn.length > 0 ? ct(ROSTER_CHIP[attn[0]!]) : '';
   const noteJoined = attn && attn.length > 0 ? attn.map((code) => ct(ROSTER_NOTE[code])).join('；') : '';
   // 只有一項提醒、說明和黃色標籤同字（例如「待補真名」）時不寫第二行，該列回到單行（顧問 §3.1556 F1）
   const noteText = noteJoined && !(attn!.length === 1 && noteJoined === chipText) ? noteJoined : null;
   return (
-    <li class={labs[0] ? `cps-li cps-player crs crs-${labs[0].key}` : 'cps-li cps-player'} data-roster-row>
+    <li class={labs[0] ? `cps-li cps-player crs${labs.length > 1 ? ' crs-m' : ''} crs-${labs[0].key}` : 'cps-li cps-player'} data-roster-row>
       <span class="cps-num">{jerseyText(player.number)}</span>
       {/* 顧問 §3.471 X-02：20 字暱稱把這列撐出卡片。只在名單頁暱稱加 --fit：可縮、超過省略（單行列）。 */}
       {/* 外層沿用 --fit 讓位與省略；標籤放裡面，身分顏色才不會被 .cps-player__name 的字色蓋掉。 */}
