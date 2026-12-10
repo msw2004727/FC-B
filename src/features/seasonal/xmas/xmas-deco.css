@@ -75,7 +75,9 @@ html.xd-on:not(.cp-score-full) body.fcb-update-open .ui-app-shell .app-main { pa
 }
 /* 降雪畫布（站長 12-10）：單一 canvas，蓋在內容與兩角禮物（55）之上、首頁浮球（60）與標題列／分頁列（200）之下，
    所以落雪從標題列底下飄出、落到分頁列上緣就停；積雪畫在緞帶上緣與禮物頂上。寬螢幕跟著 .xd 限寬 640 置中。 */
-.xd-snow { top: 0; width: 100%; height: 100%; z-index: 56; display: block; }
+/* 高度固定用「最大視窗高」（lvh，舊瀏覽器退回 vh）：手機上下滑時網址列／LINE 工具列伸縮不再改變畫布高度，
+   雪花不會被拉伸或跟著畫面上下跑（站長 12-10；取代原 height:100%，它會隨工具列伸縮即時變高變矮）。 */
+.xd-snow { top: 0; width: 100%; height: 100vh; height: 100lvh; z-index: 56; display: block; }
 /* 結冰：--xd-ice（0～1）由 xmas-snow 設在 .xd-bump／.xd-corner 上，跟積雪同步；只動透明度與縮放，不重排版面。 */
 .xd-ice-a { opacity: calc(var(--xd-ice, 0) * .78); }
 .xd-ice-b { opacity: calc(var(--xd-ice, 0) * .85); }
