@@ -151,3 +151,25 @@ describe('小修', () => {
     expect(doc?.blocks[0]?.s).toEqual([{ t: '連', href: 'https://a.com/' }, { t: ' 粗', b: 1 }]);
   });
 });
+
+describe('瀏覽器改寫的顏色（切換清單、跳出清單時）', () => {
+  it('<font color> 與 style 顏色對得上色盤實際色就換回標記，對不上就拿掉', () => {
+    const style = document.createElement('style');
+    style.textContent = '.rt-c-red { color: #dc2626; } .rt-bg-orange { background-color: #ffedd5; }';
+    document.head.appendChild(style);
+    try {
+      const el = root('<ul><li><font color="#dc2626"><span style="caret-color: rgb(220, 38, 38);">清單項</span></font></li></ul><p><font color="#123456">怪色</font><span style="background-color: rgb(255, 237, 213)">底</span></p>');
+      document.body.appendChild(el);
+      normalizeMarks(el);
+      expect(el.querySelector('font')).toBeNull();
+      expect(el.querySelector('[style]')).toBeNull();
+      expect(domToDoc(el)?.blocks).toEqual([
+        { k: 'li', s: [{ t: '清單項', c: 'red' }] },
+        { k: 'p', s: [{ t: '怪色' }, { t: '底', bg: 'orange' }] },
+      ]);
+      el.remove();
+    } finally {
+      style.remove();
+    }
+  });
+});

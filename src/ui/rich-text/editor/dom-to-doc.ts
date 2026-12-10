@@ -32,6 +32,42 @@ export function sentinelOf(value: string | null | undefined): RichColor | 'none'
   return null;
 }
 
+function normColor(v: string): string {
+  return v.trim().toLowerCase().replace(/\s+/g, '');
+}
+
+/**
+ * 瀏覽器切換清單、跳出清單時會把我們的顏色標記改寫成 <font color="#實際色">／style="color:…"（不是哨兵色）。
+ * 用目前主題下色盤 class 的實際顏色對回色盤名；對不上回 null（呼叫端拿掉，編輯中看到的就是會存下的）。
+ */
+function paletteOf(root: HTMLElement, value: string | null | undefined, kind: 'c' | 'bg'): RichColor | null {
+  if (!value) return null;
+  const view = root.ownerDocument.defaultView;
+  if (!view) return null;
+  const probe = root.ownerDocument.createElement('span');
+  probe.setAttribute('aria-hidden', 'true');
+  probe.style.display = 'none';
+  root.appendChild(probe);
+  const target = sentinelRgb(value);
+  let found: RichColor | null = null;
+  for (const color of RICH_COLORS) {
+    probe.className = kind === 'c' ? `rt-c-${color}` : `rt-bg rt-bg-${color}`;
+    const cs = view.getComputedStyle(probe);
+    const actual = normColor(kind === 'c' ? cs.color : cs.backgroundColor);
+    if (actual && actual === target) { found = color; break; }
+  }
+  probe.remove();
+  return found;
+}
+
+/** 色碼或 rgb() 統一成無空白的 rgb(r,g,b)；其他寫法原樣小寫。 */
+function sentinelRgb(value: string): string {
+  const v = normColor(value);
+  if (/^#[0-9a-f]{6}$/.test(v)) return normColor(hexToRgb(v));
+  if (/^#[0-9a-f]{3}$/.test(v)) return normColor(hexToRgb(`#${v[1]}${v[1]}${v[2]}${v[2]}${v[3]}${v[3]}`));
+  return v;
+}
+
 function markSpan(doc: Document, attrs: Record<string, string>, cls: string): HTMLSpanElement {
   const span = doc.createElement('span');
   for (const [k, v] of Object.entries(attrs)) span.setAttribute(k, v);
@@ -78,7 +114,8 @@ export function normalizeMarks(root: HTMLElement): Element[] {
   const doc = root.ownerDocument;
   const touched: Element[] = [];
   for (const font of Array.from(root.querySelectorAll('font'))) {
-    const color = sentinelOf(font.getAttribute('color'));
+    const raw = font.getAttribute('color');
+    const color = sentinelOf(raw) ?? paletteOf(root, raw, 'c');
     const size = font.getAttribute('size');
     if (color) stripInner(font, 'data-rt-c', IS_C);
     if (size) stripInner(font, 'data-rt-sz', IS_SZ);
@@ -100,8 +137,8 @@ export function normalizeMarks(root: HTMLElement): Element[] {
   }
   // 背景色（與 styleWithCSS 下的字色）：帶 style 的 span。style 一律拿掉，只留哨兵換成的標記。
   for (const el of Array.from(root.querySelectorAll<HTMLElement>('[style]'))) {
-    const bg = sentinelOf(el.style.backgroundColor);
-    const fg = sentinelOf(el.style.color);
+    const bg = sentinelOf(el.style.backgroundColor) ?? paletteOf(root, el.style.backgroundColor, 'bg');
+    const fg = sentinelOf(el.style.color) ?? paletteOf(root, el.style.color, 'c');
     el.removeAttribute('style');
     if (bg) { stripSelf(el, 'data-rt-bg', IS_BG); stripInner(el, 'data-rt-bg', IS_BG); }
     if (fg) { stripSelf(el, 'data-rt-c', IS_C); stripInner(el, 'data-rt-c', IS_C); }

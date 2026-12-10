@@ -150,6 +150,22 @@ export default function RichTextEditor({ initial, labels, mentionSource, onChang
   function emit(): void {
     const el = area.current;
     if (!el || composing.current) return;
+    // 瀏覽器自己產生的 <font>／style（切換清單、跳出清單時）先換回標記，游標放回原位，畫面才和存下的一致。
+    if (el.querySelector('font, [style]')) {
+      const sel = document.getSelection();
+      const r = sel && sel.rangeCount ? sel.getRangeAt(0) : null;
+      const at = r ? { sc: r.startContainer, so: r.startOffset, ec: r.endContainer, eo: r.endOffset } : null;
+      normalizeMarks(el);
+      if (sel && at && el.contains(at.sc) && el.contains(at.ec)) {
+        try {
+          const next = document.createRange();
+          next.setStart(at.sc, at.so);
+          next.setEnd(at.ec, at.eo);
+          sel.removeAllRanges();
+          sel.addRange(next);
+        } catch { /* 節點已不存在就不放回 */ }
+      }
+    }
     const raw = domToDoc(el);
     const checked = raw ? checkRichDoc(raw) : null;
     const n = checked?.ok ? checked.chars : charsOf(raw);
