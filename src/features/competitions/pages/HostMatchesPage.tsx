@@ -14,6 +14,7 @@ import { Select } from '@/ui/Select';
 import { Textarea } from '@/ui/Textarea';
 import { toast } from '@/ui/Toast';
 import { canEndCompetition, canHostOrCo, canShowFlexSchedule, hostEditsOpen, isCpAdmin } from '../access';
+import { isPrimaryHostView } from '../delete-access';
 import { representativeClubs } from '../rep-clubs';
 import { liveCpActions } from '../actions';
 import {
@@ -882,7 +883,14 @@ function HostMatchesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
   const isAdmin = isCpAdmin(env.actor.role);
   // 下架時只留管理員（後端 hostComp：hidden 且非管理員回 COMPETITION_HIDDEN，一致性盤點 #14）。
   const hiddenBlock = comp.hidden && !isAdmin;
-  const showEnd = canEndCompetition(comp) && !hiddenBlock;
+  // 站長 12-10：結束賽事只限主辦（俱樂部賽事＝目前代表；個人賽事＝staff host）或管理員；協辦看不到這個入口。
+  const primary = isAdmin || isPrimaryHostView({
+    hostType: comp.hostType,
+    hostTeamId: comp.hostTeamId,
+    staffRoles: bundle?.staff?.roles ?? [],
+    repClubIds: representativeClubs(env.actor).map((club) => club.id),
+  });
+  const showEnd = canEndCompetition(comp) && !hiddenBlock && primary;
   // 順延／對調：末場確認結束 3 天內主辦仍可用，管理員不受限（一致性盤點 #4）。沒有場次不顯示。
   const showFlex = canShowFlexSchedule(comp, isAdmin, now) && matches.length > 0;
   // 籤位區：與順延／對調同一組前提（已發布、未下架、結束後寬限內）

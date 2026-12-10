@@ -776,9 +776,10 @@ describe('詳情頁管理員區（K12）', () => {
     await waitFor(() => expect(moderate).toHaveBeenCalledWith({ cid: 'cup', hidden: true, reason: '冒用他人名義' }));
     expect(await screen.findByText('此賽事已被管理員下架：冒用他人名義')).toBeTruthy();
     // 下架後「⋮」把「下架」換成「恢復顯示」（細線上方），刪除賽事仍是最後一列紅字。
-    expect(menuLabels()).toEqual(['檢舉', '檢舉紀錄', '恢復顯示', '延期或取消賽事', '退回籌備', '刪除賽事']);
+    // 下架中不受理檢舉，選單不放檢舉
+    expect(menuLabels()).toEqual(['檢舉紀錄', '恢復顯示', '延期或取消賽事', '退回籌備', '刪除賽事']);
     const danger = [...document.querySelectorAll('[role="menu"] [role="menuitem"]')].map((node) => node.classList.contains('cps-menu__danger'));
-    expect(danger).toEqual([false, false, false, true, true, true]);
+    expect(danger).toEqual([false, false, true, true, true]);
   });
 
   it('下架錯誤碼顯示在對話框', async () => {

@@ -2215,7 +2215,8 @@ describe('主辦表單預設收合', () => {
 describe('顧問 R2 版面', () => {
   it('結束賽事在場次清單之後，第一屏只有一顆「調整賽程」，打開後是順延與對調兩項', () => {
     const [first, second] = flexMatches();
-    draw(matchesEnv(hostActor, { uid: 'uid_host', roles: ['host'] }, [first, second], idleActions()), HostMatchesPage);
+    // fixture 是俱樂部賽事：結束賽事只給目前代表（或管理員）
+    draw(matchesEnv(clubRepActor, null, [first, second], idleActions()), HostMatchesPage);
     const end = buttonOf('結束賽事');
     const lists = [...document.querySelectorAll('.cp3-ml')];
     expect(lists.length).toBeGreaterThan(0);

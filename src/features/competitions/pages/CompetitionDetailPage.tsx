@@ -1174,9 +1174,12 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
   const statusShown = !frozen && (manage || hostOps)
     && (competition.status === 'published' || competition.status === 'postponed')
     && canSetCompetitionStatus(competition, { canHost: hostOps, isAdmin: hostInput.isAdmin });
-  const menuItems: MoreMenuItem[] = [
-    { key: 'report', label: ct('report'), onSelect: () => { setReportError(null); setReportOpen(true); } },
-  ];
+  // 站長 12-10：已下架（hidden）的賽事不再受理檢舉，所以選單不放檢舉項目。
+  // 下架時一般主辦可能一項都沒有：空選單就不顯示「⋮」
+  const menuItems: MoreMenuItem[] = [];
+  if (!competition.hidden) {
+    menuItems.push({ key: 'report', label: ct('report'), onSelect: () => { setReportError(null); setReportOpen(true); } });
+  }
   if (isAdmin) menuItems.push({ key: 'reports', label: ct('reportsTitle'), onSelect: () => setReportsShown((open) => !open) });
   if (isAdmin && competition.hidden) {
     menuItems.push({
@@ -1200,7 +1203,7 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
     <CpFrame
       title={ct('detailTitle')}
       crumb={ct('title')}
-      menu={frozen ? undefined : <MoreMenu label={ct('more')} items={menuItems} initialOpen={env.preview?.menuOpen === true} />}
+      menu={frozen || menuItems.length === 0 ? undefined : <MoreMenu label={ct('more')} items={menuItems} initialOpen={env.preview?.menuOpen === true} />}
     >
       {/* 下架後一般人讀不到根文件（走不公開畫面）；Rules 只放行管理員與主辦／共同主辦（俱樂部主辦的賽事，俱樂部代表算主辦）。 */}
       {competition.hidden && deletingAt == null ? <HiddenNotice ct={ct} reason={competition.hiddenReason} /> : null}
