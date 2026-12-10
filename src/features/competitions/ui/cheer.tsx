@@ -55,7 +55,7 @@ export function CheerButton({ pct, state, busy = false, label, onPress }: { pct:
       aria-disabled={busy ? 'true' : undefined}
       onClick={() => onPress()}
     >
-      <span style={`${PILL_BASE};${BTN[state]}${busy ? ';opacity:.55' : ''}`}>
+      <span style={`${PILL_BASE};${BTN[state]}${busy ? ';opacity:var(--cpc-busy-op,.55)' : ''}`}>
         <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d={HEART} fill={state === 'on' ? 'currentColor' : 'none'} stroke="currentColor" stroke-width="2" stroke-linejoin="round" /></svg>
         <span class="d2-num">{pct}%</span>
       </span>

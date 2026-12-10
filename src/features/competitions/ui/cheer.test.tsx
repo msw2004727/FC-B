@@ -82,6 +82,6 @@ describe('CheerButton', () => {
     expect(btn.getAttribute('aria-disabled')).toBe('true');
     const pill = btn.querySelector('span')!;
     const st = pill.getAttribute('style') ?? '';
-    expect(pill.style.opacity).toBe('0.55');
+    expect(pill.getAttribute('style') ?? '').toContain('--cpc-busy-op');
   });
 });
