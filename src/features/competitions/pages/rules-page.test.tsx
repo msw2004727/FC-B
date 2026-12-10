@@ -174,7 +174,7 @@ describe('主辦改規則（cpHost setDivisionRules）', () => {
     const r = repo();
     draw({ actor: hostActor, repo: r, actions, route: { cid: 'cup' }, now: NOW }, <CompetitionRulesPage />);
     await screen.findByText('公開組');
-    fireEvent.click(document.querySelectorAll('.cps-actions button')[0] as HTMLButtonElement);
+    fireEvent.click(screen.getByRole('button', { name: /：公開組$/ }));
     const sheet = await waitFor(() => {
       const el = document.querySelector('[data-cp-rules-editor="dv_open"]');
       if (!el) throw new Error('沒開');
@@ -218,7 +218,7 @@ describe('主辦改規則（cpHost setDivisionRules）', () => {
     };
     draw({ actor: hostActor, repo: r, actions, route: { cid: 'cup' }, now: NOW }, <CompetitionRulesPage />);
     await screen.findByText('公開組');
-    fireEvent.click(document.querySelectorAll('.cps-actions button')[0] as HTMLButtonElement);
+    fireEvent.click(screen.getByRole('button', { name: /：公開組$/ }));
     const sheet = await waitFor(() => {
       const el = document.querySelector('[data-cp-rules-editor="dv_open"]');
       if (!el) throw new Error('沒開');
@@ -240,7 +240,7 @@ describe('主辦改規則（cpHost setDivisionRules）', () => {
     const actions: CpActions = { ...idleActions(), setDivisionRules };
     draw({ actor: hostActor, repo: repo(), actions, route: { cid: 'cup' }, now: NOW }, <CompetitionRulesPage />);
     await screen.findByText('公開組');
-    fireEvent.click(document.querySelectorAll('.cps-actions button')[0] as HTMLButtonElement);
+    fireEvent.click(screen.getByRole('button', { name: /：公開組$/ }));
     const sheet = await waitFor(() => {
       const el = document.querySelector('[data-cp-rules-editor="dv_open"]');
       if (!el) throw new Error('沒開');

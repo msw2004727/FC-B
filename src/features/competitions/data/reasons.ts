@@ -204,6 +204,17 @@ export const CP_REASON_CODES = [
   'SLOT_MODE_REQUIRED',
   'DIVISION_REMOVING',
   'CLUB_NOT_FOUND',
+  // 補充規則（cpHost setRulesText／addRulesFile／removeRulesFile）
+  'RICH_INVALID',
+  'URL_NOT_ALLOWED',
+  'TOO_MANY',
+  'FILE_NOT_PDF',
+  'FILE_TOO_LARGE',
+  'FILE_UNSAFE',
+  'FILE_NOT_FOUND',
+  'BAD_PATH',
+  'BAD_BUCKET',
+  'STORAGE_UNAVAILABLE',
 ] as const;
 
 export type CpReasonCode = (typeof CP_REASON_CODES)[number];

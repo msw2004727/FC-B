@@ -150,6 +150,9 @@ function spyActions() {
     recheckRosterAge: vi.fn(actions.recheckRosterAge),
     assignSlot: vi.fn(actions.assignSlot),
     revertReview: vi.fn(actions.revertReview),
+    setRulesText: vi.fn(actions.setRulesText),
+    addRulesFile: vi.fn(actions.addRulesFile),
+    removeRulesFile: vi.fn(actions.removeRulesFile),
   };
 }
 

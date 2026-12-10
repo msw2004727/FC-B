@@ -121,6 +121,8 @@ export interface CompetitionDoc {
    * 有值代表上次中途失敗，主辦／管理員可再按一次續刪。舊文件沒有這欄。
    */
   deletingAt?: number | null;
+  /** 補充規則最後更新時間（毫秒）。沒有＝沒有 texts/rules，不讀。 */
+  rulesTextAt?: number | null;
   regOpenAt: number;
   regCloseAt: number;
   firstMatchAt: number;
@@ -166,6 +168,11 @@ export interface CompetitionDoc {
   /** 批次退件工作：removeDivision 建立、continueWithdrawJob 續跑；null 表示已結束或沒有。 */
   withdrawJob?: { id: string; cause: 'divisionRemoved' | 'unpublished' | 'rulesTightened' } | null;
 }
+
+/** 補充規則 PDF 附件（texts/rules.files 一項）。 */
+export interface RulesFile { id: string; name: string; size: number; at: number; bucket: string }
+/** competitions/{cid}/texts/rules。doc 不可信，交給 RichTextView／編輯器自己過濾。 */
+export interface RulesTextDoc { doc: unknown; files: RulesFile[]; rev: number; updatedAt: number | null }
 
 export interface DivisionDoc {
   dvId: string;

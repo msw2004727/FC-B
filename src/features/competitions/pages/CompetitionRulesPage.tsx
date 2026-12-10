@@ -1,5 +1,6 @@
 // 賽事規則：報名與比賽期間，加上每個組別的隊數、名單、年齡、真名、中午休息、積分、同分排序、棄權。
 // 每次進頁讀：賽事 1 筆、組別查詢（至少 1 筆，每組 1 筆）、登入時自己的職員文件 1 筆。
+// 有補充規則時（賽事 rulesTextAt）另讀 texts/rules 1 筆。
 // 主辦（後端 hostComp 會放行的人）可在這裡改積分、同分排序與棄權（cpHost setDivisionRules）。
 
 import type { JSX } from 'preact';
@@ -25,6 +26,7 @@ import { DivisionRulesBody, rulesOf } from '../ui/division-rules';
 import { CpError, CpLoadFailed, errorOf, loadFailOf, type CpLoadFail } from '../ui/feedback';
 import { InfoList } from '../ui/info-list';
 import { CpCard, CpFrame, CpI18nPending, NextIcon } from '../ui/shell';
+import { RulesTextCard } from '../ui/rules-text';
 
 interface RulesData {
   competition: CompetitionDoc | null;
@@ -255,6 +257,7 @@ function RulesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Eleme
       <CpCard>
         <InfoList ct={ct} competition={competition} now={now} />
       </CpCard>
+      <RulesTextCard ct={ct} env={env} cid={cid} competition={competition} canEdit={canEdit} />
       {/* 主辦改規則：就地換成編輯卡（不用底部面板，面板在頁面根節點外，加減器樣式吃不到） */}
       {data.divisions.map((division) => (canEdit && editingDivision?.dvId === division.dvId ? (
         <RulesEditor

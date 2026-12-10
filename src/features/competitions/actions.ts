@@ -98,12 +98,16 @@ import {
   cpHostContinueWithdrawJob,
   cpHostRemoveDivision,
   cpHostUnpublish,
+  cpHostSetRulesText,
+  cpHostAddRulesFile,
+  cpHostRemoveRulesFile,
   type CpContinueWithdrawJobResult,
   type CpRecheckRosterAgeResult,
   type CpRemoveDivisionResult,
   type CpUnpublishResult,
   type CpUpdateResult,
 } from './data/cp-callables';
+import type { RichDoc } from '@/ui/rich-text';
 
 export interface CpActions {
   create(input: CpHostCreateInput): Promise<CpHostCreateResult>;
@@ -201,6 +205,9 @@ export interface CpActions {
     expectedVersion: number;
   }): Promise<unknown>;
   setDivisionRules(input: { cid: string; dvId: string; rules: Record<string, unknown>; reason?: string; allowDupJersey?: boolean }): Promise<unknown>;
+  setRulesText(input: { cid: string; doc: RichDoc | null; expectedRev: number }): Promise<{ rev: number }>;
+  addRulesFile(input: { cid: string; bucket: string; tmpPath: string; name: string; expectedRev: number }): Promise<{ rev: number; file: { id: string; name: string; size: number; at: number } }>;
+  removeRulesFile(input: { cid: string; fileId: string; expectedRev: number }): Promise<{ rev: number }>;
   clearTieDecision(input: {
     cid: string;
     dvId: string;
@@ -287,6 +294,9 @@ export const liveCpActions: CpActions = {
   restoreCompetition: cpHostRestoreCompetition,
   resolveTie: cpHostResolveTie,
   setDivisionRules: cpHostSetDivisionRules,
+  setRulesText: cpHostSetRulesText,
+  addRulesFile: cpHostAddRulesFile,
+  removeRulesFile: cpHostRemoveRulesFile,
   clearTieDecision: cpHostClearTieDecision,
   explainTie: cpHostExplainTie,
   assignStaff: cpHostAssignStaff,

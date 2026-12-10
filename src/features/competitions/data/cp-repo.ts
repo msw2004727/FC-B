@@ -28,6 +28,8 @@ import {
   type CpMineItem,
   type DivisionDoc,
   CP_INVITE_LIST_LIMIT,
+  type RulesFile,
+  type RulesTextDoc,
   CP_REPORT_LIST_LIMIT,
   type InviteDoc,
   type InviteStatus,
@@ -81,6 +83,8 @@ export interface CompetitionsRepo {
   listPublic(includeInternal?: boolean): Promise<CompetitionDoc[]>;
   listByHostTeam(teamId: string, publicOnly: boolean): Promise<CompetitionDoc[]>;
   getCompetition(cid: string): Promise<CompetitionDoc | null>;
+  /** 補充規則（texts/rules）。呼叫端只在 competition.rulesTextAt != null 時才呼叫；沒有文件回 null。讀取 1。 */
+  getRulesText(cid: string): Promise<RulesTextDoc | null>;
   listDivisions(cid: string): Promise<DivisionDoc[]>;
   listEntries(cid: string): Promise<EntryDoc[]>;
   listRoster(cid: string, enId: string): Promise<RosterPublicDoc[]>;
@@ -228,6 +232,29 @@ function optNum(value: unknown): number | null {
   return value == null ? null : num(value);
 }
 
+/**
+ * texts/rules 轉成 RulesTextDoc。files 只收形狀正確的項目（id、name、bucket 是非空字串、size、at 是有限數字；最多 5 筆）；
+ * rev 是 ≥0 整數否則 0；updatedAt 用 num（Timestamp 轉毫秒）。doc 原樣交給顯示端過濾。
+ */
+export function rulesTextFromDoc(raw: Record<string, unknown>): RulesTextDoc {
+  const rawFiles = Array.isArray(raw.files) ? raw.files : [];
+  const files: RulesFile[] = [];
+  for (const item of rawFiles) {
+    if (files.length >= 5) break;
+    if (!isRecord(item)) continue;
+    const id = str(item.id);
+    const name = str(item.name);
+    const bucket = str(item.bucket);
+    const size = num(item.size);
+    const at = num(item.at);
+    if (!id || !name || !bucket || size == null || at == null) continue;
+    files.push({ id, name, size, at, bucket });
+  }
+  const revRaw = raw.rev;
+  const rev = typeof revRaw === 'number' && Number.isInteger(revRaw) && revRaw >= 0 ? revRaw : 0;
+  return { doc: raw.doc ?? null, files, rev, updatedAt: num(raw.updatedAt) };
+}
+
 /** staff.memberNo。只收正整數。0、負數、小數、非數字丟掉，不把字串轉成數字。 */
 function memberNoOf(value: unknown): number | undefined {
   if (typeof value !== 'number' || !Number.isInteger(value) || value < 1) return undefined;
@@ -286,6 +313,7 @@ export function competitionFromDoc(id: string, raw: Record<string, unknown>): Co
     hiddenReason: str(raw.hiddenReason),
     hiddenAt: optNum(raw.hiddenAt),
     deletingAt: optNum(raw.deletingAt),
+    rulesTextAt: optNum(raw.rulesTextAt),
     regOpenAt,
     regCloseAt,
     firstMatchAt,
@@ -1064,6 +1092,15 @@ export function createCompetitionsRepo(deps: CpRepoDeps): CompetitionsRepo {
       if (!snap.exists()) return null;
       const data = snap.data();
       return data ? competitionFromDoc(snap.id, data) : null;
+    },
+
+    async getRulesText(cid) {
+      if (!isSafeId(cid)) return null;
+      const { db, sdk } = await ready();
+      const snap = await sdk.getDoc(sdk.doc(db, `competitions/${cid}/texts/rules`));
+      if (!snap.exists()) return null;
+      const data = snap.data();
+      return data ? rulesTextFromDoc(data) : null;
     },
 
     async listDivisions(cid) {

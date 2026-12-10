@@ -8,6 +8,7 @@
 // ASSUMPTION: 更新的四個時間在型別裡包成 schedule，送出時攤成四個欄位，不送 schedule 這個鍵。
 
 import type { CompetitionCategory, CompetitionCover, CompetitionOrgs, DivisionInput, PaymentStatusWrite, ReportReason, Venue } from './types';
+import type { RichDoc } from '@/ui/rich-text';
 import { getCpFirebase } from './cp-firebase';
 
 export type CpCallableName = 'cpHost' | 'cpEntry' | 'cpParticipant';
@@ -706,6 +707,41 @@ export function cpHostSetDivisionRules(input: {
   allowDupJersey?: boolean;
 }): Promise<{ dvId: string; recomputed: boolean; warnings: string[] }> {
   return callAction('cpHost', payload('setDivisionRules', { ...input }));
+}
+
+/**
+ * 覆寫補充規則文字（functions-cp rules-text-host.ts setRulesText）。doc 為 null＝刪除文字。
+ * 寫入後回 { rev }；下一次寫入要帶最新的 expectedRev。
+ */
+export function cpHostSetRulesText(input: {
+  cid: string;
+  doc: RichDoc | null;
+  expectedRev: number;
+}): Promise<{ rev: number }> {
+  return callAction('cpHost', payload('setRulesText', { ...input }));
+}
+
+/**
+ * 新增補充規則 PDF 附件（functions-cp rules-file-host.ts addRulesFile）。
+ * bucket／tmpPath 由前端先上傳暫存後帶入；成功回 { rev, file }。
+ */
+export function cpHostAddRulesFile(input: {
+  cid: string;
+  bucket: string;
+  tmpPath: string;
+  name: string;
+  expectedRev: number;
+}): Promise<{ rev: number; file: { id: string; name: string; size: number; at: number } }> {
+  return callAction('cpHost', payload('addRulesFile', { ...input }));
+}
+
+/** 移除補充規則 PDF 附件（functions-cp rules-file-host.ts removeRulesFile）。成功回 { rev }。 */
+export function cpHostRemoveRulesFile(input: {
+  cid: string;
+  fileId: string;
+  expectedRev: number;
+}): Promise<{ rev: number }> {
+  return callAction('cpHost', payload('removeRulesFile', { ...input }));
 }
 
 export function cpHostRecalcStandings(input: { cid: string; dvId: string }): Promise<unknown> {

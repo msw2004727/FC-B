@@ -162,6 +162,10 @@ export interface CpInjectedEnv {
    * 省略＝不讀、不提示（測試與 harness 可換假的）；正式登錄頁帶 loadClubJersey。
    */
   clubJersey?: (uid: string, teamId: string) => Promise<number | null>;
+  /** 補充規則 PDF 上傳到暫存（data/rules-pdf-upload.ts）。省略時正式頁動態載入該檔；測試換假的。onProgress 給 0～100。 */
+  rulesPdfUpload?: (uid: string, file: File, onProgress: (percent: number) => void) => Promise<{ bucket: string; tmpPath: string }>;
+  /** 編輯補充規則時 @俱樂部 的搜尋（data/club-search.ts）。省略時正式頁動態載入該檔；測試換假的。 */
+  clubSearch?: (query: string) => Promise<Array<{ id: string; name: string; sub?: string }>>;
   /** 抽屜賽事管理頁的分頁來源。省略＝注入環境不出清單；正式頁走 data/manage-source.ts。 */
   manageSource?: ManageSource;
   /** harness：一進頁停在哪個分頁。 */

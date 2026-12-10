@@ -57,6 +57,9 @@ export function idleActions(): CpActions {
   // 預貼籤位假實作：記住各組籤位並照後端規則（對調／改給／清除）回傳完整對照，預覽才看得到對調
   const preByDv = new Map<string, Record<string, string>>();
   return {
+    setRulesText: async () => ({ rev: 1 }),
+    addRulesFile: async () => ({ rev: 1, file: { id: 'pf_x', name: 'x.pdf', size: 1, at: 0 } }),
+    removeRulesFile: async () => ({ rev: 0 }),
     create: async () => ({ cid: 'cup', dvIds: ['dv_adult', 'dv_u12'] }),
     publish: async () => ({ cid: 'cup', status: 'published' }),
     registerEntry: async () => ({}),
