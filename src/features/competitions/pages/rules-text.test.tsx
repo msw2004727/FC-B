@@ -2,9 +2,13 @@
 import type { JSX } from 'preact';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { LocationProvider } from 'preact-iso';
+
+// 確認框換成假的（直接回答「確定」）：真的 AppConfirm 在 jsdom 會讓上傳案收不到 file input 的 change 事件。
+const appConfirmMock = vi.hoisted(() => vi.fn(async () => true));
+vi.mock('@/ui/AppConfirm', () => ({ appConfirm: appConfirmMock, AppConfirmHost: () => null }));
 
 vi.mock('firebase/functions', () => ({
   httpsCallable: () => async () => ({ data: {} }),
@@ -328,13 +332,10 @@ describe('補充規則卡', () => {
 
     const reloadBtn = await screen.findByRole('button', { name: /rtReloadLatest|載入最新版本/ });
     r.getRulesText = async () => rulesDoc({ rev: 5, doc: { v: 1, blocks: [{ k: 'p', s: [{ t: '對方的新內容' }] }] } });
-    // 確認框在案內才載入：檔頭靜態匯入 AppConfirm 會讓前面的上傳案在 jsdom 收不到 change 事件。
-    const { AppConfirmHost } = await import('@/ui/AppConfirm');
-    render(<AppConfirmHost />);
     fireEvent.click(reloadBtn);
     // 先確認會捨棄目前的修改
-    const dialog = await screen.findByRole('alertdialog');
-    fireEvent.click(within(dialog).getByRole('button', { name: /rtReloadLatest|載入最新版本/ }));
+    await waitFor(() => expect(appConfirmMock).toHaveBeenCalledTimes(1));
+    expect((appConfirmMock.mock.calls[0] as unknown[])[0]).toMatch(/rtReloadConfirm|捨棄/);
     await waitFor(() => expect(container.querySelector('[data-cp-rules-text-editor] [contenteditable]')?.textContent).toContain('對方的新內容'));
     const fresh = container.querySelector('[data-cp-rules-text-editor] [contenteditable]') as HTMLElement;
     expect(fresh.textContent).not.toContain('新增字');

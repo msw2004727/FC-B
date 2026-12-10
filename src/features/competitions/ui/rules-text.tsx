@@ -5,6 +5,7 @@
 import type { ComponentType, JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { useLocation } from 'preact-iso';
+import { appConfirm } from '@/ui/AppConfirm';
 import { Button } from '@/ui/Button';
 import { PageSpinner } from '@/ui/PageSpinner';
 import { toast } from '@/ui/Toast';
@@ -180,8 +181,6 @@ export function RulesTextCard({
   async function reloadLatest(): Promise<void> {
     if (busy) return;
     if (dirty) {
-      // 確認框只在這裡用到，按下時才載入。
-      const { appConfirm } = await import('@/ui/AppConfirm');
       const ok = await appConfirm(ct('rtReloadConfirm'), { okText: ct('rtReloadLatest') });
       if (!ok) return;
     }
