@@ -733,6 +733,8 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
   const entries = bundle?.entries ?? [];
   // 已排賽程：首屏摘要有場次、有積分榜，或組別記著產生過的場次數（都是手上已有的資料，不另讀）。
   const scheduled = summary.length > 0 || standings.length > 0 || divisions.some((division) => (division.scheduledMatches ?? 0) > 0);
+  // 參賽隊伍預設展開：還沒排賽程，或名單已鎖定（站長 12-10：俱樂部鎖定名單後預設展開，取代「排好賽程預設收合」）。
+  const teamsOpen = !scheduled || competition.rostersLockedAt != null;
   // 頂部一律用首屏的摘要（當日或首場日那一片），不用「全部賽程」。不增加讀取。
   const heroModel = detailHero({
     phase,
@@ -1370,10 +1372,10 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
       </>
       ) : (
         <>
-          {/* 參賽隊伍（站長賽事回饋第 6 項）：報名截止後也看得到已核准隊伍。還沒排賽程預設展開、排好預設收合（站長選「保留、預設收合」），
+          {/* 參賽隊伍（站長賽事回饋第 6 項）：報名截止後也看得到已核准隊伍。還沒排賽程或名單已鎖定預設展開，其餘預設收合（站長 12-10 改），
               已結束不畫。隊伍用頁面已有的隊徽查詢結果（已核准、上限 CP_READ_LIMIT.crest），不另讀。排好賽程的判斷也只看手上的資料。 */}
           {phase !== 'done' ? (
-            <TeamsBlock key={scheduled ? 'folded' : 'open'} divisions={divisions} entries={entries} cid={cid} initialOpen={!scheduled} />
+            <TeamsBlock key={teamsOpen ? 'open' : 'folded'} divisions={divisions} entries={entries} cid={cid} initialOpen={teamsOpen} />
           ) : null}
           <DetailPhaseBody
             ct={ct}
