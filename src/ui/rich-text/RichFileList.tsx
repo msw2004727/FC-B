@@ -53,17 +53,17 @@ export function RichFileList({ files, mode, labels, uploading, onOpen, onRemove,
   return (
     <div class="rt-files">
       <div class="rt-files__k">{labels.title}</div>
-      {files.map((f) => (
+      {files.map((f, i) => (
         <div class="rt-pdf" key={f.id}>
           <PdfIcon />
-          <span class="rt-pdf__n" id={`${uid}-${f.id}`}>{f.name}</span>
+          <span class="rt-pdf__n" id={`${uid}-f${i}`}>{f.name}</span>
           <span class="rt-pdf__s">{formatFileSize(f.size)}</span>
           {editing ? (
             <button type="button" class="rt-pdf__x" aria-label={labels.remove(f.name)} disabled={busy} onClick={() => onRemove?.(f)}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
             </button>
           ) : (
-            <button type="button" class="rt-pdf__go" aria-describedby={`${uid}-${f.id}`} onClick={() => onOpen?.(f)}>{labels.open}</button>
+            <button type="button" class="rt-pdf__go" aria-describedby={`${uid}-f${i}`} onClick={() => onOpen?.(f)}>{labels.open}</button>
           )}
         </div>
       ))}

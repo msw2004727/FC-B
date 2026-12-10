@@ -234,3 +234,67 @@ describe('審查修正：編輯器', () => {
     expect(screen.getByText('5400 / 5000').className).toContain('is-over');
   });
 });
+
+describe('小修', () => {
+  const CLUBS = [{ id: 'tm_1', name: '藍鯨' }, { id: 'tm_2', name: '藍天' }];
+
+  it('游標離開 @ 後，下次在同一位置重打 @ 會再開選單', async () => {
+    const source = vi.fn(async () => CLUBS);
+    render(<RichTextEditor initial={null} labels={LABELS} mentionSource={source} />);
+    const el = area();
+    const p = el.querySelector('p') as HTMLElement;
+    p.replaceChildren(document.createTextNode('由 @藍'));
+    const t = p.firstChild as Text;
+    placeCaretAtEnd(t);
+    await act(async () => { fireEvent.input(el); });
+    await screen.findAllByRole('option');
+    fireEvent.keyDown(el, { key: 'Escape' });
+    expect(screen.queryByRole('listbox')).toBeNull();
+    t.nodeValue = '由 ';
+    placeCaretAtEnd(t);
+    await act(async () => { fireEvent.input(el); });
+    t.nodeValue = '由 @藍';
+    placeCaretAtEnd(t);
+    await act(async () => { fireEvent.input(el); });
+    expect(await screen.findByRole('listbox')).toBeTruthy();
+  });
+
+  it('選過俱樂部後再打同樣查詢，會重新查詢並開選單', async () => {
+    const source = vi.fn(async () => CLUBS);
+    render(<RichTextEditor initial={null} labels={LABELS} mentionSource={source} />);
+    const el = area();
+    const p = el.querySelector('p') as HTMLElement;
+    p.replaceChildren(document.createTextNode('由 @藍'));
+    placeCaretAtEnd(p.firstChild as Node);
+    await act(async () => { fireEvent.input(el); });
+    const opts = await screen.findAllByRole('option');
+    fireEvent.click(opts[0] as HTMLElement);
+    p.replaceChildren(document.createTextNode('由 @藍'));
+    placeCaretAtEnd(p.firstChild as Node);
+    await act(async () => { fireEvent.input(el); });
+    expect(await screen.findByRole('listbox')).toBeTruthy();
+    expect(source).toHaveBeenCalledTimes(2);
+  });
+
+  it('新查詢結果回來前不顯示舊選項', async () => {
+    let n = 0;
+    const source = vi.fn(() => {
+      n += 1;
+      if (n === 1) return Promise.resolve(CLUBS);
+      return new Promise<Array<{ id: string; name: string }>>(() => {});
+    });
+    render(<RichTextEditor initial={null} labels={LABELS} mentionSource={source} />);
+    const el = area();
+    const p = el.querySelector('p') as HTMLElement;
+    p.replaceChildren(document.createTextNode('由 @藍'));
+    const t = p.firstChild as Text;
+    placeCaretAtEnd(t);
+    await act(async () => { fireEvent.input(el); });
+    await screen.findAllByRole('option');
+    t.nodeValue = '由 @藍鯨';
+    placeCaretAtEnd(t);
+    await act(async () => { fireEvent.input(el); });
+    expect(screen.queryAllByRole('option')).toHaveLength(0);
+    expect(screen.getByText('找不到俱樂部')).toBeTruthy();
+  });
+});

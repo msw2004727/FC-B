@@ -75,8 +75,8 @@ export function codePoints(text: string): number {
  */
 export function cleanRichText(value: unknown): string | null {
   if (typeof value !== 'string') return null;
-  // 換行、tab 先變空白再拿掉其他控制字元，避免前後兩個字黏在一起；contenteditable 連打空白會產生 NBSP（\xa0）。
-  return value.replace(/[\t\n\v\f\r\xa0]/g, ' ').replace(INVISIBLE_RE, '').replace(/\p{Cs}/gu, '').normalize('NFC').replace(/ {2,}/g, ' ');
+  // 換行、tab、U+2028、U+2029 先變空白再拿掉其他控制字元，避免前後兩個字黏在一起；contenteditable 連打空白會產生 NBSP（\xa0）。
+  return value.replace(/[\t\n\v\f\r\u2028\u2029\xa0]/g, ' ').replace(INVISIBLE_RE, '').replace(/\p{Cs}/gu, '').normalize('NFC').replace(/ {2,}/g, ' ');
 }
 
 const BLOCKED_HOST_SUFFIXES = ['.localhost', '.local', '.internal', '.home.arpa'];

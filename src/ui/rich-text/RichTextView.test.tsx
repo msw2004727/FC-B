@@ -122,3 +122,15 @@ describe('RichFileList', () => {
     expect(formatFileSize(-1)).toBe('');
   });
 });
+
+describe('小修', () => {
+  it('RichFileList 的 aria-describedby 用索引，檔名 id 不含空白', () => {
+    render(<RichFileList files={[{ id: 'a b', name: '檔名.pdf', size: 1, at: 1 }]} mode="view" labels={FILE_LABELS} />);
+    const btn = screen.getByRole('button', { name: '開啟' });
+    const desc = btn.getAttribute('aria-describedby') ?? '';
+    expect(desc).not.toBe('');
+    expect(desc).not.toContain(' ');
+    const target = document.getElementById(desc);
+    expect(target?.textContent).toBe('檔名.pdf');
+  });
+});

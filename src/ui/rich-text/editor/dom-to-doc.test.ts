@@ -134,3 +134,20 @@ describe('審查修正：常見排版要能通過嚴格驗證', () => {
     expect(span?.className).toBe('rt-bg rt-bg-blue');
   });
 });
+
+describe('小修', () => {
+  it('長文字切段不切斷組合 emoji，接回原文且合格', () => {
+    const text = `${'字'.repeat(1999)}👨‍👩‍👧尾`;
+    const doc = domToDoc(root(`<p><b>${text}</b></p>`));
+    const spans = doc?.blocks[0]?.s ?? [];
+    const parts = spans.map((s) => ('t' in s ? s.t : ''));
+    expect(parts.join('')).toBe(text);
+    expect(parts.every((s) => !s.startsWith('\u200d') && !s.endsWith('\u200d'))).toBe(true);
+    expect(checkRichDoc(doc).ok).toBe(true);
+  });
+
+  it('空白要留給下一段文字時，前一段有連結就不併進前一段', () => {
+    const doc = domToDoc(root('<p><a href="https://a.com">連</a> <b>粗</b></p>'));
+    expect(doc?.blocks[0]?.s).toEqual([{ t: '連', href: 'https://a.com/' }, { t: ' 粗', b: 1 }]);
+  });
+});

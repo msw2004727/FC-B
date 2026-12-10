@@ -118,10 +118,10 @@ export default function RichTextEditor({ initial, labels, mentionSource, onChang
   const dismissed = useRef<{ node: Text; start: number } | null>(null);
   const querySeq = useRef(0);
   const uid = useId();
-  const startDoc = useRef(viewRichDoc(initial));
+  const [startDoc] = useState(() => viewRichDoc(initial));
   const [pop, setPop] = useState<Pop>(null);
   const [active, setActive] = useState({ bold: false, italic: false });
-  const [chars, setChars] = useState(() => charsOf(startDoc.current));
+  const [chars, setChars] = useState(() => charsOf(startDoc));
   const [url, setUrl] = useState('');
   const [linkText, setLinkText] = useState('');
   const [urlError, setUrlError] = useState(false);
@@ -132,7 +132,7 @@ export default function RichTextEditor({ initial, labels, mentionSource, onChang
     const el = area.current;
     if (!el) return undefined;
     exec('defaultParagraphSeparator', 'p');
-    docToDom(el, startDoc.current, (u) => ({ word: labels.imageWord, host: hostOf(u) }));
+    docToDom(el, startDoc, (u) => ({ word: labels.imageWord, host: hostOf(u) }));
     const onSel = () => {
       const sel = document.getSelection();
       if (!sel || !sel.anchorNode || !el.contains(sel.anchorNode)) return;
@@ -290,16 +290,19 @@ export default function RichTextEditor({ initial, labels, mentionSource, onChang
       if (pop === 'mention') setPop(null);
       mentionAt.current = null;
       lastQuery.current = null;
+      dismissed.current = null;
       return;
     }
     const at = { node: node as Text, start: sel.anchorOffset - q.length - 1, end: sel.anchorOffset };
     mentionAt.current = at;
     const gone = dismissed.current;
     if (gone && gone.node === at.node && gone.start === at.start) return;
+    setPop('mention');
     const prev = lastQuery.current;
     if (prev && prev.node === at.node && prev.start === at.start && prev.q === q) return;
     lastQuery.current = { node: at.node, start: at.start, q };
-    setPop('mention');
+    setOptions([]);
+    setPick(0);
     const seq = ++querySeq.current;
     try {
       const found = await mentionSource(q);
@@ -342,6 +345,7 @@ export default function RichTextEditor({ initial, labels, mentionSource, onChang
     sel?.removeAllRanges();
     sel?.addRange(after);
     mentionAt.current = null;
+    lastQuery.current = null;
     setPop(null);
     emit();
   }

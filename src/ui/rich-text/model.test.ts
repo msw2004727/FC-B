@@ -182,3 +182,9 @@ describe('審查修正：上限邊界', () => {
     expect(r2).toEqual({ ok: false, issue: { field: '', reason: 'FIELD_LENGTH' } });
   });
 });
+
+describe('小修', () => {
+  it('cleanRichText 把 U+2028、U+2029 當換行轉成空白', () => {
+    expect(cleanRichText('a\u2028b\u2029c')).toBe('a b c');
+  });
+});

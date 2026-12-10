@@ -24,6 +24,7 @@
 .rt-a__h { display: inline-block; margin-inline-start: 4px; font-size: 11px; color: var(--color-text-muted); text-decoration: none; }
 .rt-club { display: inline-block; padding: 0 6px; border: 0; border-radius: 6px; background: var(--color-brand-soft-bg); color: var(--color-brand-soft-fg); font: inherit; font-weight: 600; line-height: inherit; cursor: pointer; }
 span.rt-club { cursor: default; }
+.rt-club + .rt-club { margin-left: 4px; }
 .rt-img { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 56px; padding: 8px 12px; border: 1px dashed var(--color-border-strong); border-radius: 10px; background: none; color: var(--color-text-secondary); font: inherit; text-align: start; cursor: pointer; }
 .rt-img svg { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; }
 .rt-img__t { font-weight: 600; }

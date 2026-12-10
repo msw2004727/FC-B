@@ -254,24 +254,74 @@ function mergeBlankSpans(spans: RichSpan[]): RichSpan[] {
   for (const span of spans) {
     if ('t' in span && span.t.trim() === '') {
       const prev = out[out.length - 1];
-      if (prev && 't' in prev) prev.t = `${prev.t}${span.t}`.replace(/ {2,}/g, ' ');
-      else carry += span.t;
+      if (prev && 't' in prev && !prev.href && !prev.bg) {
+        prev.t = `${prev.t}${span.t}`.replace(/ {2,}/g, ' ');
+      } else {
+        carry += span.t;
+      }
       continue;
     }
     if (carry && 't' in span) span.t = `${carry}${span.t}`.replace(/ {2,}/g, ' ');
     carry = '';
     out.push(span);
   }
+  if (carry) {
+    const prev = out[out.length - 1];
+    if (prev && 't' in prev) prev.t = `${prev.t}${carry}`.replace(/ {2,}/g, ' ');
+  }
   return out;
 }
 
-/** 同格式合併後超過單段上限的文字，照碼位切成多段（不切斷代理字元對）。 */
+function isVariantOrJoiner(ch: string): boolean {
+  const cp = ch.codePointAt(0) ?? 0;
+  return ch === '\u200d' || (cp >= 0xfe00 && cp <= 0xfe0f) || (cp >= 0x1f3fb && cp <= 0x1f3ff) || /\p{M}/u.test(ch);
+}
+
+function splitTextByGrapheme(text: string, limit: number): string[] {
+  const Segmenter = (Intl as unknown as { Segmenter?: new (locales?: string | string[], options?: { granularity: 'grapheme' }) => { segment(input: string): Iterable<{ segment: string }> } }).Segmenter;
+  if (Segmenter) {
+    const seg = new Segmenter(undefined, { granularity: 'grapheme' });
+    const out: string[] = [];
+    let cur = '';
+    let n = 0;
+    for (const { segment } of seg.segment(text)) {
+      const len = codePoints(segment);
+      if (n > 0 && n + len > limit) {
+        out.push(cur);
+        cur = '';
+        n = 0;
+      }
+      cur += segment;
+      n += len;
+    }
+    if (cur) out.push(cur);
+    return out;
+  }
+  const chars = Array.from(text);
+  const out: string[] = [];
+  let start = 0;
+  while (start < chars.length) {
+    let cut = Math.min(start + limit, chars.length);
+    if (cut < chars.length) {
+      while (cut > start + 1) {
+        const after = chars[cut];
+        const before = chars[cut - 1];
+        if (after !== undefined && before !== undefined && (isVariantOrJoiner(after) || before === '\u200d')) cut -= 1;
+        else break;
+      }
+    }
+    out.push(chars.slice(start, cut).join(''));
+    start = cut;
+  }
+  return out;
+}
+
+/** 同格式合併後超過單段上限的文字，照字素切成多段（不切斷組合 emoji）。 */
 function splitLongSpans(spans: RichSpan[]): RichSpan[] {
   const out: RichSpan[] = [];
   for (const span of spans) {
     if (!('t' in span) || codePoints(span.t) <= RICH_LIMITS.spanChars) { out.push(span); continue; }
-    const chars = Array.from(span.t);
-    for (let i = 0; i < chars.length; i += RICH_LIMITS.spanChars) out.push({ ...span, t: chars.slice(i, i + RICH_LIMITS.spanChars).join('') });
+    for (const t of splitTextByGrapheme(span.t, RICH_LIMITS.spanChars)) out.push({ ...span, t });
   }
   return out;
 }
