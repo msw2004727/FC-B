@@ -1,15 +1,22 @@
 {
   "sha256": "6069326144c0ae06128efb2de898e835da18d4a832728e7b226f0a752f657ff4",
-  "storageSha256": "c239ba0ea8484372bd44d5060a0de417117c2a0cf887f6318259eb34b1236d9a",
+  "storageSha256": "4562fa9949957122b288deb31642a87ea21f2f72dc5dcb1ea1389a108df8169d",
   "copiedAt": "2026-12-07T12:15:16.275Z",
   "fcRef": "0edbe5716",
   "fcHead": "0edbe5716d12200b72d4eb8ecb1ebeb63e7cdddc",
   "asiaMainRules": {
     "file": "asia-main.rules",
-    "sha256": "f5f6e60fc2c26b42586d65712534683456c1ada6b01fc049bea279912c853d74",
-    "fcCommit": "5020535db",
-    "source": "FC main 5020535db:firestore.asia-main.rules（參賽隊伍支持 cheer／cheerers；正式 asia-main 已於 2026-12-10 部署，讀回雜湊 f5f6e60fc2c26b42，顧問 §3.1597）",
-    "copiedAt": "2026-12-10T08:53:41.185Z",
+    "sha256": "34c2b2a5928f8ce95184ff597decb3b91cac30777683d1b8796192ea0c3728b2",
+    "fcCommit": "2c1b1f1ff",
+    "source": "FC main 2c1b1f1ff:firestore.asia-main.rules（補充規則 texts 讀取＋參賽隊伍支持 cheer／cheerers；正式 asia-main 已於 2026-12-10 部署，讀回雜湊 34c2b2a5928f8ce9，顧問 §3.1601）",
+    "copiedAt": "2026-12-10T10:28:12.000Z",
     "note": "規則本文與 source 所記 FC commit 的檔案逐位元組相同。來源記在這裡；寫進規則檔頭會改變 sha256。"
+  },
+  "storageRules": {
+    "file": "storage.rules",
+    "sha256": "4562fa9949957122b288deb31642a87ea21f2f72dc5dcb1ea1389a108df8169d",
+    "fcCommit": "2c1b1f1ff",
+    "source": "FC main 2c1b1f1ff:storage.rules（補充規則 PDF 暫存與正式檔兩條路徑；正式兩個 bucket 已於 2026-12-10 部署，雜湊 4562fa9949957122，顧問 §3.1601）。上方 fcRef／fcHead 只描述 firestore.rules。",
+    "copiedAt": "2026-12-10T10:28:12.000Z"
   }
 }
