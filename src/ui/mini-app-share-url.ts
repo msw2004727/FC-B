@@ -4,6 +4,7 @@
 /**
  * 全站分享連結網域（唯一設定值）。
  * 2026-12-10 LINE 社群會收回 miniapp.line.me 連結（liff.line.me 不會），暫用 liff；LINE 社群不再收回時，把這行改回 'https://miniapp.line.me' 即可。
+ * 對應 FC 規則 R-SHARE-003，12-10 站長指示暫改。
  */
 export const LINE_SHARE_ORIGIN = 'https://liff.line.me';
 
