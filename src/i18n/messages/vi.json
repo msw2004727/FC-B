@@ -115,7 +115,7 @@
         "team_leader": "Quản lý",
         "venue_owner": "Chủ sân",
         "admin": "Quản trị viên",
-        "super_admin": "Quản trị viên cấp cao"
+        "super_admin": "Quản trị cấp cao"
       }
     },
     "input": { "required": "* Bắt buộc", "loading": "Đang tải", "success": "Dữ liệu hợp lệ" },

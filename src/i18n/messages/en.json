@@ -118,7 +118,7 @@
         "team_leader": "Manager",
         "venue_owner": "Venue owner",
         "admin": "Administrator",
-        "super_admin": "Super administrator"
+        "super_admin": "Super admin"
       }
     },
     "input": { "required": "* Required", "loading": "Loading", "success": "Valid input" },

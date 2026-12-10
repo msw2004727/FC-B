@@ -115,7 +115,7 @@
         "team_leader": "ผู้จัดการ",
         "venue_owner": "เจ้าของสนาม",
         "admin": "ผู้ดูแลระบบ",
-        "super_admin": "ผู้ดูแลระบบสูงสุด"
+        "super_admin": "ผู้ดูแลสูงสุด"
       }
     },
     "input": { "required": "* จำเป็น", "loading": "กำลังโหลด", "success": "ข้อมูลถูกต้อง" },
