@@ -8,7 +8,7 @@
     "file": "asia-main.rules",
     "sha256": "f5f6e60fc2c26b42586d65712534683456c1ada6b01fc049bea279912c853d74",
     "fcCommit": "5020535db",
-    "source": "FC work/cp-cheer-be 5020535db:firestore.asia-main.rules（參賽隊伍支持 cheer／cheerers；未部署、未推 main，部署前要以 FC main 上的 commit 重記）",
+    "source": "FC main 5020535db:firestore.asia-main.rules（參賽隊伍支持 cheer／cheerers；正式 asia-main 已於 2026-12-10 部署，讀回雜湊 f5f6e60fc2c26b42，顧問 §3.1597）",
     "copiedAt": "2026-12-10T08:53:41.185Z",
     "note": "規則本文與 source 所記 FC commit 的檔案逐位元組相同。來源記在這裡；寫進規則檔頭會改變 sha256。"
   }
