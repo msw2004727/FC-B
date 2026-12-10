@@ -926,7 +926,7 @@
     "TOO_MANY": "超過數量上限",
     "FILE_NOT_PDF": "只能上傳 PDF 檔",
     "FILE_TOO_LARGE": "檔案不能超過 10 MB",
-    "FILE_UNSAFE": "這個 PDF 含有不支援的內容，請另存後再上傳",
+    "FILE_UNSAFE": "這個 PDF 含有不支援的內容，請用「列印」選「另存為 PDF」重新匯出後再上傳",
     "FILE_NOT_FOUND": "找不到檔案，請重新上傳",
     "BAD_PATH": "上傳失敗，請重新上傳",
     "BAD_BUCKET": "上傳失敗，請重新上傳",

@@ -291,7 +291,8 @@ describe('補充規則卡', () => {
       if (!el) throw new Error('找不到錯誤區塊');
       return el;
     });
-    expect((alert.textContent ?? '').trim().length).toBeGreaterThan(0);
+    // 被擋時要告訴使用者改用「列印成 PDF」重新匯出
+    expect(alert.textContent ?? "").toContain("另存為 PDF");
 
     fireEvent.change(input, { target: { files: [new File(['%PDF-'], 'b.pdf', { type: 'application/pdf' })] } });
     await waitFor(() => expect(upload).toHaveBeenCalledTimes(2));
