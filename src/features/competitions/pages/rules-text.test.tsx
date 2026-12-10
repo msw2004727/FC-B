@@ -2,7 +2,7 @@
 import type { JSX } from 'preact';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { LocationProvider } from 'preact-iso';
 
@@ -295,7 +295,7 @@ describe('補充規則卡', () => {
     expect(addRulesFile).toHaveBeenCalledTimes(1);
   });
 
-  it('版本衝突：出現載入最新版本鈕，按下後保留草稿並用新 rev 再存', async () => {
+  it('版本衝突：出現載入最新版本鈕，確認捨棄後顯示最新內容，再改再存帶新 rev', async () => {
     const setRulesText = vi.fn()
       .mockRejectedValueOnce(new CpCallError('REV_CONFLICT', { rev: 5 }))
       .mockResolvedValueOnce({ rev: 6 });
@@ -327,14 +327,22 @@ describe('補充規則卡', () => {
     await waitFor(() => expect(setRulesText).toHaveBeenCalledTimes(1));
 
     const reloadBtn = await screen.findByRole('button', { name: /rtReloadLatest|載入最新版本/ });
-    r.getRulesText = async () => rulesDoc({ rev: 5 });
+    r.getRulesText = async () => rulesDoc({ rev: 5, doc: { v: 1, blocks: [{ k: 'p', s: [{ t: '對方的新內容' }] }] } });
+    // 確認框在案內才載入：檔頭靜態匯入 AppConfirm 會讓前面的上傳案在 jsdom 收不到 change 事件。
+    const { AppConfirmHost } = await import('@/ui/AppConfirm');
+    render(<AppConfirmHost />);
     fireEvent.click(reloadBtn);
-    await waitFor(() => expect(screen.queryByRole('button', { name: /rtReloadLatest|載入最新版本/ })).toBeNull());
+    // 先確認會捨棄目前的修改
+    const dialog = await screen.findByRole('alertdialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: /rtReloadLatest|載入最新版本/ }));
+    await waitFor(() => expect(container.querySelector('[data-cp-rules-text-editor] [contenteditable]')?.textContent).toContain('對方的新內容'));
+    const fresh = container.querySelector('[data-cp-rules-text-editor] [contenteditable]') as HTMLElement;
+    expect(fresh.textContent).not.toContain('新增字');
+    expect((screen.getByRole('button', { name: /^(save|儲存)$/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByRole('button', { name: /rtReloadLatest|載入最新版本/ })).toBeNull();
 
-    const editorAfterReload = container.querySelector('[data-cp-rules-text-editor] [contenteditable]') as HTMLElement | null;
-    expect(editorAfterReload).toBeTruthy();
-    expect(editorAfterReload?.textContent).toContain('新增字');
-
+    fresh.querySelector('p')?.append('再改');
+    await act(async () => { fireEvent.input(fresh); });
     fireEvent.click(screen.getByRole('button', { name: /^(save|儲存)$/ }));
     await waitFor(() => expect(setRulesText).toHaveBeenCalledTimes(2));
     expect((setRulesText.mock.calls[1] as unknown[])[0]).toMatchObject({ expectedRev: 5 });
@@ -359,7 +367,8 @@ describe('補充規則卡', () => {
       ranking: null,
     };
     const setDivisionRules = vi.fn(async () => ({ dvId: 'dv_open', recomputed: false, warnings: [] }));
-    const actions = { ...idleActions(), setDivisionRules };
+    const setRulesText = vi.fn(async () => ({ rev: 2 }));
+    const actions = { ...idleActions(), setDivisionRules, setRulesText };
     const r = repo({
       competitions: [competition({ id: 'cup', rulesTextAt: NOW })],
       divisions: { cup: [division] },
@@ -392,13 +401,27 @@ describe('補充規則卡', () => {
     });
     fireEvent.click(sheet.querySelector('.ui-stepper__decrease') as HTMLButtonElement);
     const saveDivision = [...sheet.querySelectorAll('button')].find((b) => (b.textContent ?? '').trim() === '儲存') as HTMLButtonElement;
+    // 重讀回來的賽事 rulesTextAt 變了（例如主辦剛上傳過附件），補充規則卡編輯中也不能被重讀換掉。
+    let reloaded = 0;
+    // 別人在這期間改過：伺服器上的 rev 已變成 9。編輯中的卡不能把 rev 換掉，存檔要帶開始編輯時的 rev，交給伺服器回衝突。
+    r.getRulesText = async () => rulesDoc({ rev: 9 });
+    r.getCompetition = async () => {
+      reloaded += 1;
+      return competition({ id: 'cup', rulesTextAt: NOW + 1 });
+    };
     fireEvent.click(saveDivision);
 
     await waitFor(() => expect(setDivisionRules).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(document.querySelector('[data-cp-rules-editor="dv_open"]')).toBeNull());
+    // 等頁面重讀真的回來，補充規則卡收到新的 rulesTextAt 之後再檢查。
+    await waitFor(() => expect(reloaded).toBeGreaterThan(0));
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
 
     const textEditor = container.querySelector('[data-cp-rules-text-editor] [contenteditable]') as HTMLElement | null;
     expect(textEditor).toBeTruthy();
     expect(textEditor?.textContent).toContain('新增字');
+    fireEvent.click(screen.getByRole('button', { name: /^(save|儲存)$/ }));
+    await waitFor(() => expect(setRulesText).toHaveBeenCalledTimes(1));
+    expect((setRulesText.mock.calls[0] as unknown[])[0]).toMatchObject({ expectedRev: 1 });
   });
 });

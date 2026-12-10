@@ -73,6 +73,8 @@ export function RulesTextCard({
   const [uploading, setUploading] = useState<{ name: string; percent: number } | null>(null);
   const [EditorCmp, setEditorCmp] = useState<ComponentType<RichTextEditorProps> | null>(null);
   const [editorLoading, setEditorLoading] = useState(false);
+  // 載入最新版本後換一個值，讓編輯器用最新內容重掛（編輯器只在掛上時讀 initial）。
+  const [editorKey, setEditorKey] = useState(0);
   const fileInput = useRef<HTMLInputElement | null>(null);
   // 編輯中不因頁面重讀而換掉 rev／內容，避免草稿被下一次儲存默默蓋掉別人的版本；要換用「載入最新版本」。
   const editingRef = useRef(false);
@@ -148,6 +150,8 @@ export function RulesTextCard({
 
   function cancel(): void {
     setEditing(false);
+    // 編輯中略過的重讀在這裡補做，畫面回到伺服器上的最新內容與 rev。
+    if (hasRemote) setTick((n) => n + 1);
     setError(null);
     setIssue(null);
     setDirty(false);
@@ -172,16 +176,27 @@ export function RulesTextCard({
     }
   }
 
-  // 版本衝突：重讀最新的內容、附件與 rev，保留正在編輯的草稿，讓主辦決定是否再存。
+  // 版本衝突：先確認會捨棄目前的修改，再重讀最新的內容、附件與 rev，編輯器用最新內容重開。
   async function reloadLatest(): Promise<void> {
     if (busy) return;
+    if (dirty) {
+      // 確認框只在這裡用到，按下時才載入。
+      const { appConfirm } = await import('@/ui/AppConfirm');
+      const ok = await appConfirm(ct('rtReloadConfirm'), { okText: ct('rtReloadLatest') });
+      if (!ok) return;
+    }
     setBusy(true);
     try {
       const data: RulesTextDoc | null = await env.repo.getRulesText(cid);
-      setDoc(data ? data.doc : null);
+      const latest = data ? data.doc : null;
+      setDoc(latest);
       setFiles(data ? data.files : []);
       setRev(data ? data.rev : 0);
       setUpdatedAt(data ? data.updatedAt : null);
+      setDraft(viewRichDoc(latest));
+      setIssue(null);
+      setDirty(false);
+      setEditorKey((n) => n + 1);
       setError(null);
     } catch {
       toast.show({ message: ct('rtLoadFailed'), tone: 'error' });
@@ -337,6 +352,7 @@ export function RulesTextCard({
         <div class="cps-sheet-body" data-cp-rules-text-editor="">
           <h2 class="cps-h">{ct('rtTitle')}</h2>
           <Editor
+            key={editorKey}
             initial={viewDoc}
             labels={editorLabels}
             mentionSource={mention}

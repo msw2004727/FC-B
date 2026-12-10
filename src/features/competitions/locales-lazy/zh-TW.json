@@ -1203,6 +1203,7 @@
   "rtEdit": "編輯補充規則",
   "rtSaved": "補充規則已更新",
   "rtReloadLatest": "載入最新版本",
+  "rtReloadConfirm": "目前的修改會捨棄，改用最新版本繼續編輯",
   "rtLoadFailed": "補充規則載入失敗",
   "rtEditorFailed": "編輯器載入失敗，請稍後再試",
   "rtPdfType": "只能上傳 PDF 檔",
