@@ -46,16 +46,20 @@ describe('CheerBg', () => {
 });
 
 describe('CheerButton', () => {
-  it('未支持按下會送出，不觸發外層連結', () => {
+  it('未支持按下會送出；鈕跟列連結是兄弟元素，不會觸發進入隊伍', () => {
     const onPress = vi.fn();
-    const outer = vi.fn();
-    const view = render(<div onClick={outer}><CheerButton pct={12} state="off" label="支持" onPress={onPress} /></div>);
+    const go = vi.fn();
+    const view = render(<ul><li><a href="/x" onClick={(e) => { e.preventDefault(); go(); }}>隊名</a><CheerButton pct={12} state="off" label="支持" onPress={onPress} /></li></ul>);
     const btn = view.container.querySelector('button')!;
+    expect(btn.closest('a')).toBeNull();
     expect(btn.getAttribute('aria-pressed')).toBe('false');
     expect(btn.textContent).toBe('12%');
+    const st = btn.getAttribute('style')?.replace(/\s/g, '') ?? '';
+    expect(st).toContain('height:44px');
+    expect(st).toContain('min-width:44px');
     fireEvent.click(btn);
     expect(onPress).toHaveBeenCalledTimes(1);
-    expect(outer).not.toHaveBeenCalled();
+    expect(go).not.toHaveBeenCalled();
   });
   it('已支持再按沒反應', () => {
     const onPress = vi.fn();

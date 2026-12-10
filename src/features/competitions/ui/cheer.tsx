@@ -38,21 +38,26 @@ const BTN: Record<CheerState, string> = {
   on: 'border:1px solid transparent;background:#f43f5e;color:#fff',
   anon: 'border:1px solid transparent;background:none;color:var(--d2-text-2)',
 };
-const BTN_BASE = 'position:absolute;top:50%;right:22px;display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 9px;border-radius:14px;font-size:12px;font-weight:600;transform:translateY(-50%)';
+// 按鈕本身是透明的 44px 高點擊區（顧問 §3.1588：點擊範圍 ≥44px），看得到的膠囊是裡面的 span。
+const BTN_BASE = 'position:absolute;top:50%;right:18px;display:inline-flex;align-items:center;min-width:44px;height:44px;padding:0 4px;border:0;background:none;transform:translateY(-50%)';
+const PILL_BASE = 'display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 9px;border-radius:14px;font-size:12px;font-weight:600';
 
 const HEART = 'M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z';
 
+/** 支持鈕：必須放在列連結（a）旁邊當兄弟元素，不可包進連結裡（結構上與「點整列進入隊伍」分開）。 */
 export function CheerButton({ pct, state, label, onPress }: { pct: number; state: CheerState; label: string; onPress: () => void }): JSX.Element {
   return (
     <button
       type="button"
-      style={`${BTN_BASE};${BTN[state]}`}
+      style={BTN_BASE}
       aria-pressed={state === 'on'}
       aria-label={label}
-      onClick={(event) => { event.preventDefault(); event.stopPropagation(); if (state !== 'on') onPress(); }}
+      onClick={() => { if (state !== 'on') onPress(); }}
     >
-      <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d={HEART} fill={state === 'on' ? 'currentColor' : 'none'} stroke="currentColor" stroke-width="2" stroke-linejoin="round" /></svg>
-      <span class="d2-num">{pct}%</span>
+      <span style={`${PILL_BASE};${BTN[state]}`}>
+        <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d={HEART} fill={state === 'on' ? 'currentColor' : 'none'} stroke="currentColor" stroke-width="2" stroke-linejoin="round" /></svg>
+        <span class="d2-num">{pct}%</span>
+      </span>
     </button>
   );
 }
