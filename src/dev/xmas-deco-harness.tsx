@@ -24,8 +24,13 @@ import { LazySeasonalDeco } from '@/app/LazySeasonalDeco';
 import { ContactOwnerGate } from '@/features/home/components/ContactOwnerGate';
 import AdminAnnouncementsPage from '@/features/admin-announcements/pages/AdminAnnouncementsPage';
 import { ensureFeatureLocale } from '@/i18n/i18n';
+import { snowClock } from '@/features/seasonal/xmas/xmas-snow';
 
 const params = new URLSearchParams(location.search);
+// 降雪截圖用（12-10）：?snowk=倍率 ?snowt=開場先快轉秒數；腳本也可直接改 window.__XD_SNOW
+snowClock.k = Number(params.get('snowk') || 1);
+snowClock.jump = Number(params.get('snowt') || 0) * 1000;
+(window as unknown as { __XD_SNOW: typeof snowClock }).__XD_SNOW = snowClock;
 const theme = params.get('theme') === 'dark' ? 'dark' : 'light';
 const lang = (params.get('lang') || 'zh-TW') as Locale;
 const scene = params.get('scene') || 'home';
