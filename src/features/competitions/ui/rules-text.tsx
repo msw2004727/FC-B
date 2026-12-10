@@ -248,6 +248,8 @@ export function RulesTextCard({
 
   async function removeFile(f: RichFile): Promise<void> {
     if (busy) return;
+    // 刪除附件無法復原：先確認（站長 12-10 按鈕選「要加確認視窗」）
+    if (!(await appConfirm(ct('rtRemoveConfirm', { name: f.name }), { okText: ct('rtRemoveOk'), danger: true }))) return;
     setBusy(true);
     setError(null);
     try {

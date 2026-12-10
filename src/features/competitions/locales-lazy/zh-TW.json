@@ -1212,6 +1212,8 @@
   "rtFiles": "附件",
   "rtOpen": "開啟",
   "rtRemove": "刪除 {name}",
+  "rtRemoveConfirm": "確定刪除「{name}」？",
+  "rtRemoveOk": "刪除",
   "rtUpload": "上傳 PDF（{n}/5）",
   "rtShowImage": "點一下顯示圖片",
   "rtImageAlt": "規則圖片",

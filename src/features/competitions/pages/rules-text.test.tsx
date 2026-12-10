@@ -243,8 +243,11 @@ describe('補充規則卡', () => {
       if (!btn) throw new Error('找不到移除 PDF 的按鈕');
       return btn as HTMLButtonElement;
     });
+    appConfirmMock.mockClear();
     fireEvent.click(removeBtn);
     await waitFor(() => expect(removeRulesFile).toHaveBeenCalledTimes(1));
+    expect(appConfirmMock).toHaveBeenCalledTimes(1);
+    expect(appConfirmMock.mock.calls[0]).toEqual([expect.stringMatching(/a\.pdf/), expect.objectContaining({ danger: true })]);
 
     const area = await waitFor(() => {
       const el = container.querySelector('[data-cp-rules-text-editor] [contenteditable]') as HTMLElement | null;
@@ -264,6 +267,34 @@ describe('補充規則卡', () => {
     expect((addRulesFile.mock.calls[0] as unknown[])[0]).toMatchObject({ expectedRev: 1 });
     expect((removeRulesFile.mock.calls[0] as unknown[])[0]).toMatchObject({ expectedRev: 2, fileId: 'pf_new' });
     expect((setRulesText.mock.calls[0] as unknown[])[0]).toMatchObject({ expectedRev: 3 });
+  });
+
+  it('刪除附件先確認：按取消不呼叫 removeRulesFile、檔名還在', async () => {
+    const removeRulesFile = vi.fn(async () => ({ rev: 2 }));
+    const actions = { ...idleActions(), removeRulesFile };
+    const r = repo({
+      competitions: [competition({ id: 'cup', rulesTextAt: NOW })],
+      rulesTexts: { cup: rulesDoc() },
+    });
+    const { container } = draw(
+      { actor: hostActor, repo: r, actions, route: { cid: 'cup' }, now: NOW },
+      <CompetitionRulesPage />,
+    );
+    await waitFor(() => expect(container.querySelector('[data-cp-rules-text]')).toBeTruthy());
+    await enterEdit(container);
+    const removeBtn = await waitFor(() => {
+      const btn = screen.getAllByRole('button').find((b) => (b.getAttribute('aria-label') ?? '').includes('rules.pdf'));
+      if (!btn) throw new Error('找不到移除 PDF 的按鈕');
+      return btn as HTMLButtonElement;
+    });
+    appConfirmMock.mockClear();
+    appConfirmMock.mockResolvedValueOnce(false);
+    fireEvent.click(removeBtn);
+    await waitFor(() => expect(appConfirmMock).toHaveBeenCalledTimes(1));
+    expect((appConfirmMock.mock.calls[0] as unknown[])[0]).toMatch(/rules\.pdf/);
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+    expect(removeRulesFile).not.toHaveBeenCalled();
+    expect(screen.getByText('rules.pdf')).toBeTruthy();
   });
 
   it('上傳失敗分流：伺服器拒絕顯示原因，上傳本身失敗跳提示', async () => {
@@ -333,6 +364,7 @@ describe('補充規則卡', () => {
 
     const reloadBtn = await screen.findByRole('button', { name: /rtReloadLatest|載入最新版本/ });
     r.getRulesText = async () => rulesDoc({ rev: 5, doc: { v: 1, blocks: [{ k: 'p', s: [{ t: '對方的新內容' }] }] } });
+    appConfirmMock.mockClear();
     fireEvent.click(reloadBtn);
     // 先確認會捨棄目前的修改
     await waitFor(() => expect(appConfirmMock).toHaveBeenCalledTimes(1));
