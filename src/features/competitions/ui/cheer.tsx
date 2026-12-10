@@ -44,8 +44,18 @@ const PILL_BASE = 'display:inline-flex;align-items:center;gap:4px;height:28px;pa
 
 const HEART = 'M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z';
 
-/** 支持鈕：必須放在列連結（a）旁邊當兄弟元素，不可包進連結裡（結構上與「點整列進入隊伍」分開）。 */
-export function CheerButton({ pct, state, label, onPress }: { pct: number; state: CheerState; label: string; onPress: () => void }): JSX.Element {
+/**
+ * 支持鈕：必須放在列連結（a）旁邊當兄弟元素，不可包進連結裡（結構上與「點整列進入隊伍」分開）。
+ * closed＝賽事已結束（站長 12-10 16:27「結束的賽事也不能按」）：外觀照舊（含已支持的紅底），改成不能按的純顯示。
+ */
+export function CheerButton({ pct, state, label, onPress, closed = false }: { pct: number; state: CheerState; label: string; onPress: () => void; closed?: boolean }): JSX.Element {
+  const pill = (
+    <span style={`${PILL_BASE};${BTN[state]}`}>
+      <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d={HEART} fill={state === 'on' ? 'currentColor' : 'none'} stroke="currentColor" stroke-width="2" stroke-linejoin="round" /></svg>
+      <span class="d2-num">{pct}%</span>
+    </span>
+  );
+  if (closed) return <span class="cpc-closed" style={BTN_BASE} aria-label={label}>{pill}</span>;
   return (
     <button
       type="button"
@@ -54,10 +64,7 @@ export function CheerButton({ pct, state, label, onPress }: { pct: number; state
       aria-label={label}
       onClick={() => { if (state !== 'on') onPress(); }}
     >
-      <span style={`${PILL_BASE};${BTN[state]}`}>
-        <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d={HEART} fill={state === 'on' ? 'currentColor' : 'none'} stroke="currentColor" stroke-width="2" stroke-linejoin="round" /></svg>
-        <span class="d2-num">{pct}%</span>
-      </span>
+      {pill}
     </button>
   );
 }
