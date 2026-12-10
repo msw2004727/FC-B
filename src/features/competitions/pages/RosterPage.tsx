@@ -141,6 +141,10 @@ function PlayerRow({
     custom: ct('positionCustom'),
   });
   const labs = staffLabels(player, tr);
+  const chipText = attn && attn.length > 0 ? ct(ROSTER_CHIP[attn[0]!]) : '';
+  const noteJoined = attn && attn.length > 0 ? attn.map((code) => ct(ROSTER_NOTE[code])).join('；') : '';
+  // 只有一項提醒、說明和黃色標籤同字（例如「待補真名」）時不寫第二行，該列回到單行（顧問 §3.1556 F1）
+  const noteText = noteJoined && !(attn!.length === 1 && noteJoined === chipText) ? noteJoined : null;
   return (
     <li class={labs[0] ? `cps-li cps-player crs crs-${labs[0].key}` : 'cps-li cps-player'} data-roster-row>
       <span class="cps-num">{jerseyText(player.number)}</span>
@@ -152,9 +156,9 @@ function PlayerRow({
           <span class="cps-player__top">
             <span class="cps-player__name cps-player__name--fit"><RosterNameTags row={player} /></span>
             {labs.map((l) => <span key={l.key} class={`crs-lab crs-${l.key}`} data-staff-label>{l.text}</span>)}
-            <StatusTag kind="neutral" class="cps-attn-chip" label={ct(ROSTER_CHIP[attn[0]!])} />
+            <StatusTag kind="neutral" class="cps-attn-chip" label={chipText} />
           </span>
-          <span class="cps-player__note" data-roster-attn>{attn.map((code) => ct(ROSTER_NOTE[code])).join('；')}</span>
+          {noteText !== null ? <span class="cps-player__note" data-roster-attn>{noteText}</span> : null}
         </span>
       ) : (
         <>
