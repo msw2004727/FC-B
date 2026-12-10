@@ -84,7 +84,7 @@ describe('check-cp-css-budget：固定上限與變胖警報（站長 11-30，顧
     const { readFileSync } = await import('node:fs');
     const pkg = JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
     expect(pkg.scripts['check:cp-css']).toBe('node scripts/check-cp-css-budget.mjs 150000');
-    expect(CP_CSS_BASELINE).toEqual({ ref: 'cd8262f4', total: 148014 });
+    expect(CP_CSS_BASELINE).toEqual({ ref: '0.20261210f', total: 148014 });
     expect(CP_CSS_GROWTH_WARN_BYTES).toBe(1024);
   });
   it('多 1024 不警告、多 1025 警告，都不擋', () => {
