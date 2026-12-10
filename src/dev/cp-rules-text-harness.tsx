@@ -1,5 +1,6 @@
 // 賽事規則頁「補充規則」預覽。渲染正式規則頁，資料是記憶體假資料，不連 Firestore、不呼叫 Functions。
-// ?screen=view|host|edit|empty 與 ?theme=light|dark；?frame=1 包正式 App 的內容容器（1280 寬用）。截圖腳本等 window.__CPS_READY。
+// ?screen=view|host|edit|empty|flow|flowview 與 ?theme=light|dark；flow／flowview 是代測用：寫入存在 localStorage，主辦存檔後換觀眾重開可讀到同一份。
+// ?frame=1 包正式 App 的內容容器（1280 寬用）。截圖腳本等 window.__CPS_READY。
 import { render } from 'preact';
 import { LocationProvider } from 'preact-iso';
 import '../styles/legacy-vars.css';
@@ -10,7 +11,8 @@ import '@/ui/app-shell.css';
 import { setLocale } from '@/i18n/i18n';
 import { AppConfirmHost } from '@/ui/AppConfirm';
 import { ToastHost } from '@/ui/ToastHost';
-import type { RichDoc } from '@/ui/rich-text';
+import { checkRichDoc, type RichDoc } from '@/ui/rich-text';
+import { CpCallError } from '@/features/competitions/data/cp-callables';
 import { CpEnvProvider, type CpInjectedEnv } from '@/features/competitions/env';
 import type { DivisionDoc, RulesTextDoc } from '@/features/competitions/data/types';
 import { createFakeCpRepo } from '@/features/competitions/testing/fake-cp-repo';
@@ -49,7 +51,77 @@ const DIVISION: DivisionDoc = {
   requireRealName: false, allowDupJersey: false, feePerTeam: 0, entryCount: 0, approvedCount: 0, order: 0, ranking: null,
 };
 
+const FLOW_KEY = 'cp-rules-text-flow';
+function flowLoad(): RulesTextDoc | null {
+  const raw = localStorage.getItem(FLOW_KEY);
+  return raw ? (JSON.parse(raw) as RulesTextDoc) : null;
+}
+function flowSave(next: RulesTextDoc | null): void {
+  if (next) localStorage.setItem(FLOW_KEY, JSON.stringify(next));
+  else localStorage.removeItem(FLOW_KEY);
+}
+
+// 代測：狀態放 localStorage；寫入照後端檢查文件格式與 rev，PDF 上傳只記檔名與大小。
+function flowEnv(): CpInjectedEnv {
+  const cur = flowLoad();
+  const repo = createFakeCpRepo({
+    competitions: [competition({ id: 'cup', rulesTextAt: cur ? NOW : null })],
+    divisions: { cup: [DIVISION] },
+    staff: { cup: [{ uid: 'uid_host', roles: ['host'] }] },
+  });
+  repo.getRulesText = async () => flowLoad();
+  const revOf = () => flowLoad()?.rev ?? 0;
+  const actions = {
+    ...idleActions(),
+    setRulesText: async ({ doc, expectedRev }: { doc: RichDoc | null; expectedRev: number }) => {
+      if (expectedRev !== revOf()) throw new CpCallError('REV_CONFLICT', { rev: revOf() });
+      const now = flowLoad();
+      let clean: RichDoc | null = null;
+      if (doc) {
+        const checked = checkRichDoc(doc);
+        if (!checked.ok) throw new CpCallError(checked.issue.reason, { field: checked.issue.field });
+        clean = checked.doc;
+      }
+      const rev = revOf() + 1;
+      flowSave({ doc: clean, files: now?.files ?? [], rev, updatedAt: Date.now() });
+      (window as unknown as { __FLOW_LAST?: unknown }).__FLOW_LAST = clean;
+      return { rev };
+    },
+    addRulesFile: async ({ name, expectedRev, bucket }: { name: string; expectedRev: number; bucket: string }) => {
+      if (expectedRev !== revOf()) throw new CpCallError('REV_CONFLICT', { rev: revOf() });
+      const now = flowLoad();
+      const file = { id: `pf_${String(Date.now()).padStart(20, '0').slice(-20)}`, name, size: (window as unknown as { __FLOW_SIZE?: number }).__FLOW_SIZE ?? 1, at: Date.now() };
+      const rev = revOf() + 1;
+      flowSave({ doc: now?.doc ?? null, files: [...(now?.files ?? []), { ...file, bucket }], rev, updatedAt: Date.now() });
+      return { rev, file };
+    },
+    removeRulesFile: async ({ fileId, expectedRev }: { fileId: string; expectedRev: number }) => {
+      if (expectedRev !== revOf()) throw new CpCallError('REV_CONFLICT', { rev: revOf() });
+      const now = flowLoad();
+      const rev = revOf() + 1;
+      flowSave({ doc: now?.doc ?? null, files: (now?.files ?? []).filter((f) => f.id !== fileId), rev, updatedAt: Date.now() });
+      return { rev };
+    },
+  } as unknown as CpInjectedEnv['actions'];
+  return {
+    actor: screenName === 'flowview' ? memberActor : hostActor,
+    repo,
+    actions,
+    route: { cid: 'cup' },
+    now: NOW,
+    clubSearch: async (q) => [{ id: 'tm_blue', name: '藍鯨足球俱樂部' }, { id: 'tm_sea', name: '海風 FC' }].filter((c) => c.name.includes(q)),
+    rulesPdfUpload: async (_uid, file, onProgress) => {
+      (window as unknown as { __FLOW_SIZE?: number }).__FLOW_SIZE = file.size;
+      onProgress(50);
+      await new Promise((r) => setTimeout(r, 100));
+      onProgress(100);
+      return { bucket: 'demo-bucket', tmpPath: 'uploads/pdf/uid_host/AAAAAAAAAAAAAAAAAAAA.pdf' };
+    },
+  };
+}
+
 function envOf(): CpInjectedEnv {
+  if (screenName === 'flow' || screenName === 'flowview') return flowEnv();
   const empty = screenName === 'empty';
   const repo = createFakeCpRepo({
     competitions: [competition({ id: 'cup', rulesTextAt: empty ? null : NOW })],
@@ -76,6 +148,7 @@ async function until(label: string, check: () => boolean, ms = 8000): Promise<vo
 }
 
 async function open(): Promise<void> {
+  if (screenName === 'flow' || screenName === 'flowview') return;
   if (screenName === 'empty') {
     await until('新增鈕', () => [...document.querySelectorAll('button')].some((b) => (b.textContent ?? '').includes('新增補充規則')));
     return;
