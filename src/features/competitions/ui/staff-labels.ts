@@ -1,0 +1,17 @@
+// 賽事名單職員身份（站長 12-09 選方案 B）：站上層級快照 role → 整列色系 key＋職稱標籤。
+// 職稱用全域字典 ui.userTag.role（七語已齊，tr 由元件的 useT 傳入，切語系會重繪）；不從 UserTag.tsx 新增匯出，首頁入口不變。
+import type { t as translate } from '@/i18n/i18n';
+import { rosterRoleOf } from '../data/names';
+
+export interface StaffLabel {
+  /** 色系 key，對應 competitions.css 的 .crs-<key>。 */
+  key: string;
+  text: string;
+}
+
+/** 一般用戶沒有標籤；其餘照快照身分給一個（站上層級一人只有一個）。 */
+export function staffLabels(row: { role?: string | null }, tr: typeof translate): StaffLabel[] {
+  const role = rosterRoleOf(row.role);
+  if (role === 'user') return [];
+  return [{ key: role, text: tr(`ui.userTag.role.${role}`) }];
+}

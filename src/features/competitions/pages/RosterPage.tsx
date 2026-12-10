@@ -7,6 +7,7 @@ import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { useLocation, useRoute } from 'preact-iso';
 import { useGoBack } from '@/core/back-guard';
+import { useT } from '@/i18n/i18n';
 import { ctOrKey, useCompetitionsT, type CompetitionsT } from '../i18n';
 import { Button } from '@/ui/Button';
 import { PageSpinner } from '@/ui/PageSpinner';
@@ -27,6 +28,7 @@ import { CpError, CpLoadFailed, errorOf, loadFailOf, type CpLoadFail } from '../
 import { dangerConfirm } from '../ui/danger-confirm';
 import { loadMyRosterProfile, representativeClubs } from '../rep-clubs';
 import { RosterNameTags } from '../ui/roster-name-tags';
+import { staffLabels } from '../ui/staff-labels';
 import { CpCard, CpFrame, CpI18nPending, PencilIcon, TrashIcon } from '../ui/shell';
 import { StatusTag } from '../ui/status-tag';
 import { toast } from '@/ui/Toast';
@@ -122,6 +124,7 @@ function PlayerRow({
 }): JSX.Element {
   const cpDict = useCompetitionsT();
   const ct = ctOrKey(cpDict);
+  const tr = useT();
   if (!cpDict.ct) return <CpI18nPending failed={cpDict.failed} retry={cpDict.retry} />;
   const pos = positionLabel(player.position, player.positionText, {
     none: ct('positionNone'),
@@ -131,12 +134,14 @@ function PlayerRow({
     FW: ct('positionFW'),
     custom: ct('positionCustom'),
   });
+  const labs = staffLabels(player, tr);
   return (
-    <li class="cps-li cps-player" data-roster-row>
+    <li class={labs[0] ? `cps-li cps-player crs crs-${labs[0].key}` : 'cps-li cps-player'} data-roster-row>
       <span class="cps-num">{jerseyText(player.number)}</span>
       {/* 顧問 §3.471 X-02：20 字暱稱把這列撐出卡片。只在名單頁暱稱加 --fit：可縮、超過省略（單行列）。 */}
       {/* 外層沿用 --fit 讓位與省略；標籤放裡面，身分顏色才不會被 .cps-player__name 的字色蓋掉。 */}
       <span class="cps-player__name cps-player__name--fit"><RosterNameTags row={player} /></span>
+      {labs.map((l) => <span key={l.key} class={`crs-lab crs-${l.key}`} data-staff-label>{l.text}</span>)}
       <span class="cps-player__pos">{pos}</span>
       {player.isMinor ? <StatusTag kind="neutral" label={ct('minor')} /> : null}
       {flagged ? <StatusTag kind="neutral" label={ct('needsFix')} /> : null}
