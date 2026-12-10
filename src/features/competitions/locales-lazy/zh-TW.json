@@ -265,6 +265,7 @@
   "approvedTeams": "已核准 {teams}／{max} 隊",
   "teamsTitle": "參賽隊伍　{n} 隊",
   "cheerLabel": "支持 {name}（目前 {pct}%）",
+  "cheerFailed": "沒有送出，請再試一次",
   "approved": "已核准",
   "heroMaxTeams": "／{max} 隊",
   "heroMoreGroups": "等 {n} 組",

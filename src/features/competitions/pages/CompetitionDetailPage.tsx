@@ -44,6 +44,10 @@ import {
   type ScorerTables,
 } from '../data/audience';
 import { createAudiencePorts } from '../data/audience-watch';
+import { createCheerPorts } from '../data/cheer-repo';
+import type { CheerPorts } from '../data/cheer-repo';
+import { CheerBg, CheerButton, cheerPct } from '../ui/cheer';
+import { useCheers } from '../ui/use-cheers';
 import { matchDayOf } from '../data/match-day';
 import { loadFullSchedule, loadScheduleDetail } from '../data/schedule-load';
 import { runFirstLoad } from '../data/first-load';
@@ -1373,7 +1377,7 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
           {/* 參賽隊伍（站長賽事回饋第 6 項）：報名截止後也看得到已核准隊伍。還沒排賽程預設展開、排好預設收合（站長選「保留、預設收合」），
               已結束不畫。隊伍用頁面已有的隊徽查詢結果（已核准、上限 CP_READ_LIMIT.crest），不另讀。排好賽程的判斷也只看手上的資料。 */}
           {phase !== 'done' ? (
-            <TeamsBlock key={scheduled ? 'folded' : 'open'} divisions={divisions} entries={entries} cid={cid} initialOpen={!scheduled} />
+            <TeamsBlock key={scheduled ? 'folded' : 'open'} divisions={divisions} entries={entries} cid={cid} initialOpen={!scheduled} uid={env.actor.uid} cheer={env.cheer !== undefined ? env.cheer : env.bundle ? null : createCheerPorts()} />
           ) : null}
           <DetailPhaseBody
             ct={ct}
@@ -1566,16 +1570,20 @@ function DivisionBlock({
  * 預熱中／進行中的參賽隊伍收合卡（站長賽事回饋第 6 項）。沿用共用收合列（.d2-foldcard＋.cp3-fold）與組別卡的隊伍列。
  * 進行中首屏不讀組別（divisions 是空的）：不分組、整串列出。手上有組別且不只一組時用組名小標分段。
  */
-function TeamsBlock({ divisions, entries, cid, initialOpen }: {
+function TeamsBlock({ divisions, entries, cid, initialOpen, uid, cheer }: {
   divisions: DivisionDoc[];
   entries: EntryDoc[];
   cid: string;
   initialOpen: boolean;
+  uid: string | null;
+  cheer: CheerPorts | null;
 }): JSX.Element | null {
   const cpDict = useCompetitionsT();
   const ct = ctOrKey(cpDict);
   const { route } = useLocation();
   const [open, setOpen] = useState(initialOpen);
+  const portsRef = useRef<CheerPorts | null>(cheer);
+  const cheers = useCheers({ ports: portsRef.current, cid, uid, open, onSignIn: () => { void cpSignIn(); }, onFail: () => toast.show({ message: ct('cheerFailed'), tone: 'error' }) });
   const approved = entries.filter((entry) => entry.status === 'approved');
   if (approved.length === 0) return null;
   const known = new Set(divisions.map((division) => division.dvId));
@@ -1598,7 +1606,8 @@ function TeamsBlock({ divisions, entries, cid, initialOpen }: {
               {titled && group.name ? <h3 class="cp3-day">{group.name}</h3> : null}
               <ul class="cps-list">
                 {group.rows.map((entry) => (
-                  <li class="cps-li" key={entry.id}>
+                  <li class={cheers.ready ? 'cps-li cpc-li' : 'cps-li'} key={entry.id}>
+                    {cheers.ready ? <CheerBg entry={entry} pct={cheerPct(entry, entries, cheers.counts)} /> : null}
                     <a class="d2-div__team" href={`/competitions/${cid}/entries/${entry.id}`} onClick={(event) => { event.preventDefault(); route(`/competitions/${cid}/entries/${entry.id}`); }}>
                       <span class="cps-li__main">
                         <span class="cp3-tn">
@@ -1608,6 +1617,14 @@ function TeamsBlock({ divisions, entries, cid, initialOpen }: {
                       </span>
                       <NextIcon />
                     </a>
+                    {cheers.ready ? (
+                      <CheerButton
+                        pct={cheerPct(entry, entries, cheers.counts)}
+                        state={!uid ? 'anon' : cheers.mine.has(entry.id) ? 'on' : 'off'}
+                        label={ct('cheerLabel', { name: entry.name, pct: cheerPct(entry, entries, cheers.counts) })}
+                        onPress={() => cheers.press(entry.id)}
+                      />
+                    ) : null}
                   </li>
                 ))}
               </ul>

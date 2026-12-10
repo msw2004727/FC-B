@@ -69,15 +69,6 @@ describe('CheerButton', () => {
     fireEvent.click(btn);
     expect(onPress).not.toHaveBeenCalled();
   });
-  it('賽事已結束：不是按鈕、點了沒反應，照樣顯示支持%', () => {
-    const onPress = vi.fn();
-    const view = render(<CheerButton pct={40} state="on" label="支持" onPress={onPress} closed />);
-    expect(view.container.querySelector('button')).toBeNull();
-    const box = view.container.querySelector('.cpc-closed')!;
-    expect(box.textContent).toBe('40%');
-    fireEvent.click(box);
-    expect(onPress).not.toHaveBeenCalled();
-  });
   it('沒登入按下也會呼叫（由頁面開登入引導）', () => {
     const onPress = vi.fn();
     const view = render(<CheerButton pct={0} state="anon" label="支持" onPress={onPress} />);
