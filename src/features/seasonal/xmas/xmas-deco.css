@@ -77,7 +77,9 @@ html.xd-on:not(.cp-score-full) body.fcb-update-open .ui-app-shell .app-main { pa
    所以落雪從標題列底下飄出、落到分頁列上緣就停；積雪畫在緞帶上緣與禮物頂上。寬螢幕跟著 .xd 限寬 640 置中。 */
 /* 高度固定用「最大視窗高」（lvh，舊瀏覽器退回 vh）：手機上下滑時網址列／LINE 工具列伸縮不再改變畫布高度，
    雪花不會被拉伸或跟著畫面上下跑（站長 12-10；取代原 height:100%，它會隨工具列伸縮即時變高變矮）。 */
-.xd-snow { top: 0; width: 100%; height: 100vh; height: 100lvh; z-index: 56; display: block; }
+/* 改貼底部（站長 12-10 Android Chrome 實測：網址列被推出畫面時雪跟著往上移）：貼頂的 fixed 層會隨網址列收起整片上移，
+   貼底則固定在螢幕底緣不動，分頁列與緞帶也貼底，積雪不會錯開；網址列顯示時畫布頂端多出的部分藏在網址列後面。 */
+.xd-snow { top: auto; bottom: 0; width: 100%; height: 100vh; height: 100lvh; z-index: 56; display: block; }
 /* 結冰：--xd-ice（0～1）由 xmas-snow 設在 .xd-bump／.xd-corner 上，跟積雪同步；只動透明度與縮放，不重排版面。 */
 .xd-ice-a { opacity: calc(var(--xd-ice, 0) * .78); }
 .xd-ice-b { opacity: calc(var(--xd-ice, 0) * .85); }
