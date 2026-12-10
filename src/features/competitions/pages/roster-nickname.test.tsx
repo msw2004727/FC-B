@@ -91,7 +91,7 @@ function envWithRows(rows: RosterPublicDoc[], myPlIds: string[] = []): CpInjecte
 describe('名單頁：斜方身分標籤 B 版（暱稱改過才有第二段原始名）', () => {
   it('改過的列一個 data-roster-name、class 含 uc-coach 與 cpn-tag、文字含阿範與 .cpn-seg 王示範；沒改與舊列只有主名', () => {
     const rows = [
-      makeRow({ id: 'pl_changed', number: 7, displayName: '阿範', nickname: '阿範', originalName: '王示範', role: 'coach' }),
+      makeRow({ id: 'pl_changed', number: 7, displayName: '阿範', nickname: '阿範', originalName: '王示範', role: 'user', clubRole: 'coach' }),
       makeRow({ id: 'pl_unchanged', number: 10, displayName: '林示範', nickname: null, originalName: '林示範', role: 'user' }),
       makeRow({ id: 'pl_old', number: 11, displayName: '舊名', nickname: null, originalName: null }),
     ];
