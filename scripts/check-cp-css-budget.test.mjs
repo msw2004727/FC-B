@@ -9,7 +9,7 @@ const SCRIPT = fileURLToPath(new URL('./check-cp-css-budget.mjs', import.meta.ur
 const ROOT = path.dirname(path.dirname(SCRIPT));
 
 describe('check-cp-css-budget：口徑', () => {
-  it('七支清單固定（新增第八支賽事樣式檔要加進來）', () => {
+  it('八支清單固定（新增賽事樣式檔要加進來）', () => {
     expect(CP_CSS_FILES).toEqual([
       'src/features/tournaments/tournaments.css',
       'src/features/tournaments/list-v2.css',
@@ -18,6 +18,7 @@ describe('check-cp-css-budget：口徑', () => {
       'src/features/competitions/live/live.css',
       'src/features/competitions/step4b/step4b.css',
       'src/features/competitions/live/score-fullscreen.css',
+      'src/features/competitions/live-link/live-link.css',
     ]);
   });
 
@@ -69,7 +70,7 @@ describe('check-cp-css-budget：打包量測', () => {
   it('CLI：沒給上限結束碼 0 並註明不判定；上限 1 位元組結束碼 1', () => {
     const plain = spawnSync(process.execPath, [SCRIPT, '--dist', 'no-such-dist'], { cwd: ROOT, encoding: 'utf8' });
     expect(plain.status).toBe(0);
-    expect(plain.stdout).toContain('七支合計');
+    expect(plain.stdout).toContain('八支合計');
     expect(plain.stdout).toContain('不判定');
     const over = spawnSync(process.execPath, [SCRIPT, '1', '--dist', 'no-such-dist'], { cwd: ROOT, encoding: 'utf8' });
     expect(over.status).toBe(1);
@@ -91,7 +92,7 @@ describe('check-cp-css-budget：固定上限與變胖警報（站長 11-30，顧
     expect(ok.text).not.toContain('變胖警報');
     expect(exceedsLimit(ok.total, 150000)).toBe(false);
     const warn = renderReport(rowsOf(CP_CSS_BASELINE.total + 1025), 150000, null, null);
-    expect(warn.text).toContain('⚠ 變胖警報：七支合計比基準多 1025 B（超過 1024 B）');
+    expect(warn.text).toContain('⚠ 變胖警報：八支合計比基準多 1025 B（超過 1024 B）');
     expect(exceedsLimit(warn.total, 150000)).toBe(false);
   });
   it('150000 通過、150001 超過', () => {
