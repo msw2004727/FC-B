@@ -29,7 +29,7 @@ import { buildReportInput } from '../payload';
 import { COACH_SUBGROUP_ENTRY_ENABLED, liveEntryUnits } from '../data/entry-units';
 import { RegisterSheet } from '../ui/register-sheet';
 import { pickCoachEntries } from '../coach-manage';
-import { EntryNameParts, subgroupFirst } from '../ui/entry-name';
+import { EntryNameParts, subgroupDot, subgroupFirst } from '../ui/entry-name';
 import { competitionPhase, type CompetitionPhase } from '../data/present';
 import { detailHero, nextUp } from '../data/schedule-present';
 import { firstVenueName, formatInAppDates } from '../data/list-cards';
@@ -1532,8 +1532,8 @@ function DivisionBlock({
       <a class="d2-div__team" href={`/competitions/${cid}/entries/${entry.id}`} onClick={(event) => { event.preventDefault(); event.stopPropagation(); route(`/competitions/${cid}/entries/${entry.id}`); }}>
         <span class="cps-li__main">
           <span class="cp3-tn">
-            <TeamCrest teamId={entry.teamId} name={entry.name} teamLogo={entry.teamLogo} size={28} subgroup={entry.subgroupName} />
-            <EntryNameParts name={entry.name} subgroupName={entry.subgroupName} />
+            <TeamCrest teamId={entry.teamId} name={entry.name} teamLogo={entry.teamLogo} size={28} dot={subgroupDot(entry.id, entries)} />
+            <EntryNameParts name={entry.name} subgroupName={entry.subgroupName} stack />
           </span>
         </span>
         {/* 顧問 §3.463：長隊名時「已核准」被擠成兩行。只在這一列讓標籤不縮、不換行，隊名讓位省略；不動共用 Badge。 */}
@@ -1602,8 +1602,8 @@ function TeamsBlock({ divisions, entries, cid, initialOpen }: {
                     <a class="d2-div__team" href={`/competitions/${cid}/entries/${entry.id}`} onClick={(event) => { event.preventDefault(); route(`/competitions/${cid}/entries/${entry.id}`); }}>
                       <span class="cps-li__main">
                         <span class="cp3-tn">
-                          <TeamCrest teamId={entry.teamId} name={entry.name} teamLogo={entry.teamLogo} size={28} subgroup={entry.subgroupName} />
-                          <EntryNameParts name={entry.name} subgroupName={entry.subgroupName} />
+                          <TeamCrest teamId={entry.teamId} name={entry.name} teamLogo={entry.teamLogo} size={28} dot={subgroupDot(entry.id, entries)} />
+                          <EntryNameParts name={entry.name} subgroupName={entry.subgroupName} stack />
                         </span>
                       </span>
                       <NextIcon />

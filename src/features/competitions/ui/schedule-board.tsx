@@ -25,7 +25,7 @@ import { ScorersTable } from '../live/ScorersTable';
 import type { CompetitionPhase } from '../data/present';
 import { pkScoreLabel } from '../live/copy';
 import { LiveScoreBadge } from '../live/LiveScoreBadge';
-import { EntryNameParts } from './entry-name';
+import { EntryNameParts, subgroupDot } from './entry-name';
 import { TeamCrest } from './TeamCrest';
 import { MatchVs, MatchWhen } from './match-row';
 import { CpCard, NextIcon } from './shell';
@@ -53,12 +53,13 @@ function standingCrest(teamId: string, name: string, crests: readonly EntryDoc[]
   name: string;
   teamLogo: string | null;
   subgroupName?: string;
+  dot?: string | null;
 } {
   // ASSUMPTION: 積分列的 teamId 可能是報名文件 id，也可能是俱樂部 id。兩種都試。
   const found = crests.find((row) => row.id === teamId || row.teamId === teamId);
   if (!found) return { teamId, name, teamLogo: null };
   // 首字跟畫面上顯示的隊名一致；報隊資料只用來取隊徽圖片（截圖驗收：兩個來源名稱不一致時首字會對不上）
-  return { teamId: found.teamId || teamId, name: name || found.name, teamLogo: found.teamLogo, subgroupName: found.subgroupName };
+  return { teamId: found.teamId || teamId, name: name || found.name, teamLogo: found.teamLogo, subgroupName: found.subgroupName, dot: subgroupDot(found.id, crests) };
 }
 
 function markBadge(ct: CompetitionsT, mark: PublicMark): { label: string; kind: StatusKind } {
@@ -272,8 +273,8 @@ export function StandingsTable({
                         </td>
                         <td class="t">
                           <span class="cp3-tn">
-                            <TeamCrest teamId={shown.teamId} name={shown.name} teamLogo={shown.teamLogo} size={24} subgroup={shown.subgroupName} />
-                            <EntryNameParts name={line.name} subgroupName={shown.subgroupName} />
+                            <TeamCrest teamId={shown.teamId} name={shown.name} teamLogo={shown.teamLogo} size={24} dot={shown.dot} />
+                            <EntryNameParts name={line.name} subgroupName={shown.subgroupName} stack />
                           </span>
                         </td>
                         <td>{line.played}</td>

@@ -28,9 +28,9 @@ export function SideName({
   // 籤位模型 S1：待定（沒有報隊 id）不畫隊徽，留同寬空位讓隊名和上下列對齊（顧問 §3.1129）；name 由呼叫端傳「待定」或「籤位 N」。
   const crest = entryId ? crestFromEntry(entryId, name, crests) : null;
   const mark = crest
-    ? <TeamCrest teamId={crest.teamId} name={crest.name} teamLogo={logo || crest.teamLogo} size={24} subgroup={crest.subgroupName} />
+    ? <TeamCrest teamId={crest.teamId} name={crest.name} teamLogo={logo || crest.teamLogo} size={24} dot={crest.dot} />
     : <span aria-hidden="true" style="width:24px;flex:none" />;
-  const label = <EntryNameParts name={name} subgroupName={crest?.subgroupName} />;
+  const label = <EntryNameParts name={name} subgroupName={crest?.subgroupName} stack />;
   if (align === 'home') {
     return <span class="cp3-tn cp3-tn--h">{label}{mark}</span>;
   }

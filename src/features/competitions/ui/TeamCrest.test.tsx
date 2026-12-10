@@ -98,40 +98,40 @@ describe('TeamCrest', () => {
 
   it('首字跟畫面顯示的隊名一致；報隊資料只補隊徽與隊 id', () => {
     const entries = [{ id: 'en_b', teamId: 'club_g', name: '舊隊名', teamLogo: null }] as unknown as Parameters<typeof crestFromEntry>[2];
-    expect(crestFromEntry('en_b', '銀河隊', entries)).toEqual({ teamId: 'club_g', name: '銀河隊', teamLogo: null });
+    expect(crestFromEntry('en_b', '銀河隊', entries)).toEqual({ teamId: 'club_g', name: '銀河隊', teamLogo: null, dot: null });
     expect(crestFromEntry('en_b', '', entries).name).toBe('舊隊名');
-    expect(crestFromEntry('en_x', '雷霆隊', entries)).toEqual({ teamId: 'en_x', name: '雷霆隊', teamLogo: null });
+    expect(crestFromEntry('en_x', '雷霆隊', entries)).toEqual({ teamId: 'en_x', name: '雷霆隊', teamLogo: null, dot: null });
   });
 });
 
-describe('TeamCrest 小組角標（站長 12-10）', () => {
-  it('小組隊：隊徽外包 .cp3-cw，右上角圓寫小組名第一個字；尺寸照隊徽算（24→14px／10px，48→28px／20px）', () => {
-    const view = render(<TeamCrest teamId="club_fe" name="台北飛鷹 藍隊" teamLogo={null} size={24} subgroup="藍隊" />);
+describe('TeamCrest 小組小點（站長 12-10 第二版）', () => {
+  it('給 dot：隊徽外包 .cp3-cw，右上角畫該色小點；尺寸照隊徽算（24→9px，48→17px，20→8px）', () => {
+    const view = render(<TeamCrest teamId="club_fe" name="台北飛鷹 A隊" teamLogo={null} size={24} dot="#ef4444" />);
     const wrap = view.container.firstElementChild as HTMLElement;
     expect(wrap.className).toBe('cp3-cw');
     expect(wrap.querySelector('.cp3-crest')?.textContent).toBe('台');
-    const mark = wrap.querySelector('.cp3-sg') as HTMLElement;
-    expect(mark.textContent).toBe('藍');
-    expect(mark.getAttribute('aria-hidden')).toBe('true');
-    const style = mark.getAttribute('style')?.replace(/\s/g, '') ?? '';
-    expect(style).toContain('width:14px');
-    expect(style).toContain('font-size:10px');
+    const dot = wrap.querySelector('.cp3-sg') as HTMLElement;
+    expect(dot.textContent).toBe('');
+    expect(dot.getAttribute('aria-hidden')).toBe('true');
+    const style = dot.getAttribute('style')?.replace(/\s/g, '') ?? '';
+    expect(style).toContain('width:9px');
+    expect(style).toContain('background:rgb(239,68,68)');
     view.unmount();
-    const big = render(<TeamCrest teamId="club_fe" name="台北飛鷹 藍隊" teamLogo={null} size={48} subgroup="藍隊" />);
-    const bigStyle = big.container.querySelector('.cp3-sg')?.getAttribute('style')?.replace(/\s/g, '') ?? '';
-    expect(bigStyle).toContain('width:28px');
-    expect(bigStyle).toContain('font-size:20px');
+    const sizeOf = (size: 48 | 20): string => render(<TeamCrest teamId="c" name="n" teamLogo={null} size={size} dot="#3b82f6" />)
+      .container.querySelector('.cp3-sg')?.getAttribute('style')?.replace(/\s/g, '') ?? '';
+    expect(sizeOf(48)).toContain('width:17px');
+    expect(sizeOf(20)).toContain('width:8px');
   });
 
-  it('有圖片隊徽也加角標；emoji 小組名不切半', () => {
-    const view = render(<TeamCrest teamId="club_fe" name="台北飛鷹" teamLogo={STORAGE_URL} size={28} subgroup="🦅組" />);
+  it('有圖片隊徽也畫小點', () => {
+    const view = render(<TeamCrest teamId="club_fe" name="台北飛鷹" teamLogo={STORAGE_URL} size={28} dot="#22c55e" />);
     expect(view.container.querySelector('.cp3-cw img.cp3-crest')).not.toBeNull();
-    expect(view.container.querySelector('.cp3-sg')?.textContent).toBe('🦅');
+    expect(view.container.querySelector('.cp3-sg')).not.toBeNull();
   });
 
-  it('非小組隊（沒給、空白）：不加圓、不包外層', () => {
-    for (const subgroup of [undefined, null, '  ']) {
-      const view = render(<TeamCrest teamId="club_hf" name="海風隊" teamLogo={null} size={24} subgroup={subgroup} />);
+  it('沒有 dot（null、省略）：不畫小點、不包外層', () => {
+    for (const dot of [undefined, null]) {
+      const view = render(<TeamCrest teamId="club_hf" name="海風隊" teamLogo={null} size={24} dot={dot} />);
       expect(view.container.querySelector('.cp3-cw')).toBeNull();
       expect(view.container.querySelector('.cp3-sg')).toBeNull();
       expect((view.container.firstElementChild as HTMLElement).classList.contains('cp3-crest')).toBe(true);
@@ -139,13 +139,16 @@ describe('TeamCrest 小組角標（站長 12-10）', () => {
     }
   });
 
-  it('crestFromEntry 帶出報隊的小組名；舊報隊沒有', () => {
+  it('crestFromEntry 帶出小組名與小點：同俱樂部兩組才有點，舊報隊沒有', () => {
+    const base = { dvId: 'dv', status: 'approved' as const, rosterCount: 0, rosterConfirmed: false, teamLogo: null };
     const rows = [
-      { id: 'en_1', dvId: 'dv', teamId: 'club_fe', name: '台北飛鷹 藍隊', status: 'approved' as const, rosterCount: 0, rosterConfirmed: false, teamLogo: null, subgroupName: '藍隊' },
-      { id: 'en_2', dvId: 'dv', teamId: 'club_hf', name: '海風隊', status: 'approved' as const, rosterCount: 0, rosterConfirmed: false, teamLogo: null },
+      { ...base, id: 'en_1', teamId: 'club_fe', name: '台北飛鷹 A隊', subgroupName: 'A隊' },
+      { ...base, id: 'en_2', teamId: 'club_fe', name: '台北飛鷹 B隊', subgroupName: 'B隊' },
+      { ...base, id: 'en_3', teamId: 'club_hf', name: '海風隊' },
     ];
-    expect(crestFromEntry('en_1', '台北飛鷹 藍隊', rows).subgroupName).toBe('藍隊');
-    expect(crestFromEntry('en_2', '海風隊', rows).subgroupName).toBeUndefined();
+    expect(crestFromEntry('en_1', '台北飛鷹 A隊', rows)).toMatchObject({ subgroupName: 'A隊', dot: '#ef4444' });
+    expect(crestFromEntry('en_2', '台北飛鷹 B隊', rows).dot).toBe('#3b82f6');
+    expect(crestFromEntry('en_3', '海風隊', rows)).toMatchObject({ subgroupName: undefined, dot: null });
   });
 });
 

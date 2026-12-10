@@ -3,6 +3,7 @@
 // 俱樂部報名與舊報隊（沒有 subgroupName）照原本整串顯示。
 
 import type { JSX } from 'preact';
+import type { EntryDoc } from '../data/types';
 
 /** 小組隊（有 subgroupName 快照、隊名以它結尾、前面還有字）才拆；其他回 null。 */
 export function splitEntryName(name: string, subgroupName: string | null | undefined): { head: string; tail: string } | null {
@@ -29,19 +30,45 @@ export function subgroupFirst(name: string, entries: readonly { name: string; su
   return parts ? `${parts.tail} ${parts.head}` : name;
 }
 
-/** 隊徽角標的字：小組名的第一個字（Array.from 以碼位切，emoji 與組合字不會切成半個）。 */
-export function subgroupMark(subgroupName: string | null | undefined): string {
-  const sg = typeof subgroupName === 'string' ? subgroupName.trim() : '';
-  return Array.from(sg)[0] ?? '';
+/** 隊徽小點的顏色（站長 12-10 第二版：鮮豔好辨識）。行內樣式，不佔賽事 CSS。 */
+export const SUBGROUP_DOT_COLORS = ['#ef4444', '#3b82f6', '#facc15', '#22c55e', '#a855f7', '#f97316', '#ec4899', '#06b6d4'] as const;
+
+/**
+ * 同一俱樂部有兩個以上已核准小組隊時，回這一隊的小點顏色；其他（俱樂部報名、舊報隊、只有一個小組、未核准）回 null。
+ * 同俱樂部的小組依小組名（碼位順序，同名再比 id）排序後依序取色，同一份報隊名單在各頁顏色一致。
+ */
+export function subgroupDot(entryId: string, entries: readonly Pick<EntryDoc, 'id' | 'teamId' | 'status' | 'subgroupName'>[]): string | null {
+  const me = entries.find((row) => row.id === entryId);
+  if (!me?.subgroupName || me.status !== 'approved') return null;
+  const key = (row: Pick<EntryDoc, 'id' | 'subgroupName'>): string => `${row.subgroupName ?? ''}\u0000${row.id}`;
+  const sibs = entries
+    .filter((row) => row.teamId === me.teamId && row.status === 'approved' && row.subgroupName)
+    .sort((x, y) => (key(x) < key(y) ? -1 : key(x) > key(y) ? 1 : 0));
+  if (sibs.length < 2) return null;
+  return SUBGROUP_DOT_COLORS[sibs.findIndex((row) => row.id === me.id) % SUBGROUP_DOT_COLORS.length] ?? null;
 }
 
 // 站長 12-10：同俱樂部多個小組報名時，窄版只看得到俱樂部名、分不出哪一隊 → 小組名放前面、俱樂部名放後面且先省略，
 // 俱樂部名改次要文字色，讓小組名先被看到。
 const CLUB: JSX.CSSProperties = { flexShrink: 1000, minWidth: '2em', color: 'var(--d2-text-2)' };
 
-export function EntryNameParts({ name, subgroupName }: { name: string; subgroupName?: string | null }): JSX.Element {
+// 站長 12-10 第二版：賽程、積分、隊伍清單改兩行——小組名在上，俱樂部名用小灰字放下方；兩行合計 28px，不撐高原本的列。
+const STACK: JSX.CSSProperties = { display: 'inline-grid', minWidth: 0, maxWidth: '100%' };
+const ONE_LINE: JSX.CSSProperties = { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' };
+const SG_LINE: JSX.CSSProperties = { ...ONE_LINE, lineHeight: '16px' };
+const CLUB_LINE: JSX.CSSProperties = { ...ONE_LINE, display: 'block', fontSize: '10px', lineHeight: '12px', fontWeight: 400, color: 'var(--d2-text-3)' };
+
+export function EntryNameParts({ name, subgroupName, stack = false }: { name: string; subgroupName?: string | null; stack?: boolean }): JSX.Element {
   const parts = splitEntryName(name, subgroupName);
   if (!parts) return <em>{name}</em>;
+  if (stack) {
+    return (
+      <span style={STACK}>
+        <em style={SG_LINE} data-entry-tail>{parts.tail}</em>
+        <small style={CLUB_LINE} data-entry-head>{parts.head}</small>
+      </span>
+    );
+  }
   return (
     <span style={WRAP}>
       <em style={{ ...TAIL, ...(approxEm(parts.tail) > 4 ? { minWidth: '4em' } : { flexShrink: 0 }) }} data-entry-tail>{parts.tail}</em>
