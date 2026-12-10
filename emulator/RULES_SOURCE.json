@@ -6,10 +6,10 @@
   "fcHead": "0edbe5716d12200b72d4eb8ecb1ebeb63e7cdddc",
   "asiaMainRules": {
     "file": "asia-main.rules",
-    "sha256": "34c2b2a5928f8ce95184ff597decb3b91cac30777683d1b8796192ea0c3728b2",
-    "fcCommit": "2c1b1f1ff",
-    "source": "FC main 2c1b1f1ff:firestore.asia-main.rules（補充規則 texts 讀取＋參賽隊伍支持 cheer／cheerers；正式 asia-main 已於 2026-12-10 部署，讀回雜湊 34c2b2a5928f8ce9，顧問 §3.1601）",
-    "copiedAt": "2026-12-10T10:28:12.000Z",
+    "sha256": "5b7c96a12b87ba0a19685cd638eb43c831b8cb7ec7530473cce942c290fbfc3f",
+    "fcCommit": "2b7283b93",
+    "source": "FC work/cp-cheer-toggle 2b7283b93:firestore.asia-main.rules（支持鈕再點一次收回＋過渡期新舊格式並存，含 Opus 逐行審 F1 修正；基底 FC main 2c1b1f1ff，含補充規則 ① 的 texts 讀取規則；未部署、未推 main，推上後改記 main 上的 commit）",
+    "copiedAt": "2026-12-10T11:21:47.909Z",
     "note": "規則本文與 source 所記 FC commit 的檔案逐位元組相同。來源記在這裡；寫進規則檔頭會改變 sha256。"
   },
   "storageRules": {
