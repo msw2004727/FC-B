@@ -1131,6 +1131,12 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 span.cp3-cw { position: relative; display: inline-flex; flex: none; overflow: visible; }
 .cp3-sg { position: absolute; top: 0; right: 0; border-radius: 50%; color: #fff; box-shadow: 0 0 0 1.5px; }
 [data-theme=dark] .cp3-sg { color: #10151f; }
+/* 參賽隊伍支持鈕（站長 12-10）：背景徽章在最底、整列連結在中、支持鈕浮在箭頭左邊（箭頭左側讓出位置）。其餘樣式在 ui/cheer.tsx 行內。 */
+.cpc-li { position: relative; overflow: hidden; }
+.cpc-li > a { position: relative; }
+.cpc-li .cps-ico { margin-left: 60px; }
+.cpc-bg { opacity: .36; }
+[data-theme=dark] .cpc-bg { opacity: .3; }
 .cp3-tn { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0; vertical-align: middle; }
 .cp3-tn em { font-style: normal; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cp3-tn--h { justify-content: flex-end; width: 100%; }

@@ -264,6 +264,7 @@
   "cancelled": "已取消",
   "approvedTeams": "已核准 {teams}／{max} 隊",
   "teamsTitle": "參賽隊伍　{n} 隊",
+  "cheerLabel": "Cổ vũ {name} (hiện {pct}%)",
   "approved": "已核准",
   "heroMaxTeams": "／{max} 隊",
   "heroMoreGroups": "等 {n} 組",
