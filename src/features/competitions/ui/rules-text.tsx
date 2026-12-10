@@ -79,6 +79,8 @@ export function RulesTextCard({
   const fileInput = useRef<HTMLInputElement | null>(null);
   // 編輯中不因頁面重讀而換掉 rev／內容，避免草稿被下一次儲存默默蓋掉別人的版本；要換用「載入最新版本」。
   const editingRef = useRef(false);
+  // 刪除確認框開著時：擋住重按 X（雙擊或鍵盤）與上傳，避免第二個請求帶舊 rev 並行
+  const confirmingRef = useRef(false);
   editingRef.current = editing;
   const { route } = useLocation();
 
@@ -205,6 +207,7 @@ export function RulesTextCard({
   }
 
   function pickFile(): void {
+    if (confirmingRef.current) return;
     fileInput.current?.click();
   }
 
@@ -212,7 +215,7 @@ export function RulesTextCard({
     const input = event.currentTarget;
     const file = input.files?.[0];
     input.value = '';
-    if (!file) return;
+    if (!file || confirmingRef.current) return;
     const lower = file.name.toLowerCase();
     if (file.type !== 'application/pdf' && !lower.endsWith('.pdf')) {
       toast.show({ message: ct('rtPdfType'), tone: 'error' });
@@ -247,9 +250,16 @@ export function RulesTextCard({
   }
 
   async function removeFile(f: RichFile): Promise<void> {
-    if (busy) return;
+    if (busy || confirmingRef.current) return;
     // 刪除附件無法復原：先確認（站長 12-10 按鈕選「要加確認視窗」）
-    if (!(await appConfirm(ct('rtRemoveConfirm', { name: f.name }), { okText: ct('rtRemoveOk'), danger: true }))) return;
+    confirmingRef.current = true;
+    let ok = false;
+    try {
+      ok = await appConfirm(ct('rtRemoveConfirm', { name: f.name }), { okText: ct('rtRemoveOk'), danger: true });
+    } finally {
+      confirmingRef.current = false;
+    }
+    if (!ok) return;
     setBusy(true);
     setError(null);
     try {

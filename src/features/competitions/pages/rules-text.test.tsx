@@ -297,6 +297,35 @@ describe('補充規則卡', () => {
     expect(screen.getByText('rules.pdf')).toBeTruthy();
   });
 
+  it('刪除確認框開著時再按 X：只跳一次確認、只送一次刪除', async () => {
+    const removeRulesFile = vi.fn(async () => ({ rev: 2 }));
+    const actions = { ...idleActions(), removeRulesFile };
+    const r = repo({
+      competitions: [competition({ id: 'cup', rulesTextAt: NOW })],
+      rulesTexts: { cup: rulesDoc() },
+    });
+    const { container } = draw(
+      { actor: hostActor, repo: r, actions, route: { cid: 'cup' }, now: NOW },
+      <CompetitionRulesPage />,
+    );
+    await waitFor(() => expect(container.querySelector('[data-cp-rules-text]')).toBeTruthy());
+    await enterEdit(container);
+    const removeBtn = await waitFor(() => {
+      const btn = screen.getAllByRole('button').find((b) => (b.getAttribute('aria-label') ?? '').includes('rules.pdf'));
+      if (!btn) throw new Error('找不到移除 PDF 的按鈕');
+      return btn as HTMLButtonElement;
+    });
+    let answer: (v: boolean) => void = () => {};
+    appConfirmMock.mockClear();
+    appConfirmMock.mockImplementationOnce(() => new Promise<boolean>((resolve) => { answer = resolve; }));
+    fireEvent.click(removeBtn);
+    fireEvent.click(removeBtn);
+    await waitFor(() => expect(appConfirmMock).toHaveBeenCalledTimes(1));
+    await act(async () => { answer(true); await new Promise((resolve) => setTimeout(resolve, 20)); });
+    await waitFor(() => expect(removeRulesFile).toHaveBeenCalledTimes(1));
+    expect(appConfirmMock).toHaveBeenCalledTimes(1);
+  });
+
   it('上傳失敗分流：伺服器拒絕顯示原因，上傳本身失敗跳提示', async () => {
     const upload = vi.fn()
       .mockResolvedValueOnce({ bucket: 'bk', tmpPath: 'uploads/pdf/uid_host/AAAAAAAAAAAAAAAAAAAA.pdf' })
