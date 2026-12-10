@@ -1056,12 +1056,19 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
   const navIcons: Record<CardKey, JSX.Element> = {
     edit: <EditIcon />, manage: <EntriesIcon />, schedule: <ScheduleAddIcon />, staff: <StaffIcon />, matches: <MatchListIcon />,
   };
+  // 取消賽事、結束賽事只限主辦（俱樂部＝目前代表、個人＝staff host）或管理員（站長 12-10）；協辦的選單、對話框、說明文字都不提這兩項
+  const canCancel = hostInput.isAdmin || isPrimaryHostView({
+    hostType: competition.hostType,
+    hostTeamId: competition.hostTeamId,
+    staffRoles: bundle?.staff?.roles ?? [],
+    repClubIds: clubs.map((club) => club.id),
+  });
   const navHints: Record<CardKey, string> = {
     edit: ct(clubHost ? 'hostHintEdit' : 'hostHintEditPersonal'),
     manage: ct(clubHost ? 'hostHintManage' : 'hostHintManagePersonal'),
     schedule: ct('hostHintSched'),
     staff: ct('hostHintStaff'),
-    matches: ct('hostHintMatches'),
+    matches: ct(canCancel ? 'hostHintMatches' : 'hostHintMatchesCo'),
   };
   // 開賽前四步的完成狀態（籤位模型 S0）：記分員那項用另讀的 staff 與摘要片，沒讀到＝未完成
   const progress = progressShown ? hostProgressOf({
@@ -1193,7 +1200,7 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
   // 「管理協辦人」已拿掉（cp-host 第 2 批，顧問 §3.1455 代裁）：跟主辦卡「指派工作人員」導到同一頁 /staff，看得到它的人一定也看得到主辦卡入口。
   // 延期或取消賽事（cp-host 第 2 批，站長 12-09 題 2）：紅字區第一列；顯示條件照舊（主辦卡可見、已發布或延期中、canSetCompetitionStatus，對齊後端 status-access.ts）。
   if (statusShown) {
-    menuItems.push({ key: 'status', label: ct(statusEntryKey(competition.status === 'published' ? 'published' : 'postponed')), danger: true, onSelect: () => setStatusOpen(true) });
+    menuItems.push({ key: 'status', label: ct(statusEntryKey(competition.status === 'published' ? 'published' : 'postponed', canCancel)), danger: true, onSelect: () => setStatusOpen(true) });
   }
   if (isAdmin && !competition.hidden) menuItems.push({ key: 'hide', label: ct('moderateHide'), danger: true, onSelect: () => setHideOpen(true) });
   if (unpublish) menuItems.push({ key: 'unpublish', label: ct('unpublishTitle'), danger: true, onSelect: () => setUnpublishOpen(true) });
@@ -1281,6 +1288,7 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
           ct={ct}
           cid={cid}
           status={competition.status}
+          canCancel={canCancel}
           actions={env.actions}
           previewOpen={env.preview?.statusDialog}
           onClose={() => setStatusOpen(false)}

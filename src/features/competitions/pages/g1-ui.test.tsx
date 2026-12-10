@@ -902,3 +902,59 @@ describe('整場延期與取消', () => {
     expect(states.some((t) => t.includes('已取消'))).toBe(true);
   });
 });
+
+describe('協辦的狀態選單與說明（站長 12-10）', () => {
+  function detailAs(role: 'co' | 'host', status: 'published' | 'postponed'): CpInjectedEnv {
+    const base = screenEnv('real-recruit');
+    const b = base.bundle!;
+    return {
+      ...base,
+      actor: role === 'co' ? coHostActor : hostActor,
+      preview: { menuOpen: true },
+      bundle: {
+        ...b,
+        staff: role === 'co' ? { uid: 'uid_co', roles: ['coHost'] } : { uid: 'uid_host', roles: ['host'] },
+        competition: {
+          ...b.competition, hostType: 'personal', hostTeamId: null, hidden: false, endedAt: null,
+          status, statusReason: status === 'postponed' ? '場地整修' : null,
+        },
+      },
+    } as CpInjectedEnv;
+  }
+  const items = () => screen.getAllByRole('menuitem').map((n) => n.textContent?.trim());
+
+  it('協辦：選單是「延期賽事」／「恢復賽事」，賽程管理說明不提結束賽事', async () => {
+    draw(detailAs('co', 'published'), CompetitionDetailPage);
+    await screen.findByRole('menuitem', { name: '延期賽事' });
+    expect(items()).not.toContain('延期或取消賽事');
+    const body = document.body.textContent ?? '';
+    expect(body).toContain('籤位抽籤');
+    expect(body).not.toContain('結束賽事');
+    cleanup();
+    draw(detailAs('co', 'postponed'), CompetitionDetailPage);
+    await screen.findByRole('menuitem', { name: '恢復賽事' });
+    expect(items()).not.toContain('恢復或取消賽事');
+  });
+
+  it('俱樂部賽事：staff 掛 host 但不是目前代表看協辦文字；管理員看原本文字', async () => {
+    const club = (env: CpInjectedEnv): CpInjectedEnv => {
+      const b = env.bundle!;
+      return { ...env, bundle: { ...b, competition: { ...b.competition!, hostType: 'club', hostTeamId: 'club_host' } } };
+    };
+    draw(club(detailAs('host', 'published')), CompetitionDetailPage);
+    await screen.findByRole('menuitem', { name: '延期賽事' });
+    cleanup();
+    draw({ ...club(detailAs('host', 'published')), actor: adminActor }, CompetitionDetailPage);
+    await screen.findByRole('menuitem', { name: '延期或取消賽事' });
+  });
+
+  it('主辦：選單與說明照舊', async () => {
+    draw(detailAs('host', 'published'), CompetitionDetailPage);
+    await screen.findByRole('menuitem', { name: '延期或取消賽事' });
+    expect(document.body.textContent ?? '').toContain('籤位抽籤');
+    expect(document.body.textContent ?? '').toContain('結束賽事');
+    cleanup();
+    draw(detailAs('host', 'postponed'), CompetitionDetailPage);
+    await screen.findByRole('menuitem', { name: '恢復或取消賽事' });
+  });
+});

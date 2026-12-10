@@ -19,9 +19,8 @@ export function canSetCompetitionStatus(
   return true;
 }
 
-/** published → ['postponed','cancelled']；postponed → ['published','cancelled']；其他 → []。 */
-export function statusTargetsOf(status: CompetitionStatus): StatusTarget[] {
-  if (status === 'published') return ['postponed', 'cancelled'];
-  if (status === 'postponed') return ['published', 'cancelled'];
-  return [];
+/** published → ['postponed','cancelled']；postponed → ['published','cancelled']；其他 → []。canCancel=false（協辦）時去掉 'cancelled'。 */
+export function statusTargetsOf(status: CompetitionStatus, canCancel = true): StatusTarget[] {
+  const all: StatusTarget[] = status === 'published' ? ['postponed', 'cancelled'] : status === 'postponed' ? ['published', 'cancelled'] : [];
+  return canCancel ? all : all.filter((t) => t !== 'cancelled');
 }

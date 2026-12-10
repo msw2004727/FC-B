@@ -593,7 +593,7 @@ function hostProgEnv(state: 'draft' | 'full' | 'draw' | 'empty'): CpInjectedEnv 
       : state === 'draw'
         ? [full(adultDivision, { slotMode: true, slotDrawn: false, scheduledMatches: 6 }), full(youthDivision, drawn)]
         : [full(adultDivision, drawn), { ...youthDivision, maxTeams: 4, approvedCount: 0, entryCount: 0 }];
-  const env = detailEnv(hostActor, NOW, {
+  const env = detailEnv(clubRepActor, NOW, {
     status: state === 'draft' ? 'draft' : 'published',
     rostersLockedAt: state === 'draw' || state === 'empty' ? taipeiMs(2026, 12, 5, 10, 0) : null,
   }, { summary: [], standings: [] }, HOST_STAFF);
@@ -1637,7 +1637,7 @@ export function screenEnv(screen: string, actions: CpActions = idleActions()): C
       }, { summary: [], standings: [] });
     case 'real-notices-host':
       // 主辦視角的詳情頁（公告輸入框在最上方）。比照 real-notices 的公告，換成主辦身分。
-      return detailEnv(hostActor, NOW, {
+      return detailEnv(clubRepActor, NOW, {
         hostType: 'personal',
         hostTeamId: null,
         hostDisplay: '王示範',
@@ -1858,7 +1858,7 @@ export function screenEnv(screen: string, actions: CpActions = idleActions()): C
         ],
       }, { summary: [], standings: [] });
     case 'real-draft-host':
-      return detailEnv(hostActor, NOW, { status: 'draft' }, { summary: [], standings: [] }, HOST_STAFF);
+      return detailEnv(clubRepActor, NOW, { status: 'draft' }, { summary: [], standings: [] }, HOST_STAFF);
     case 'real-host-prog-draft':
     case 'real-host-prog-full':
     case 'real-host-prog-draw':

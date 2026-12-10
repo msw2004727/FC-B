@@ -11,7 +11,7 @@ function StatusCompetitionEntry(props: StatusCompetitionProps): preact.JSX.Eleme
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)}>{props.ct(statusEntryKey(props.status))}</button>
+      <button type="button" onClick={() => setOpen(true)}>{props.ct(statusEntryKey(props.status, props.canCancel !== false))}</button>
       {open ? <StatusCompetitionDialog {...props} onClose={() => setOpen(false)} onDone={(next) => { setOpen(false); props.onDone(next); }} /> : null}
     </>
   );
@@ -69,6 +69,32 @@ describe('StatusCompetitionEntry', () => {
     fireEvent.click(screen.getByText('statusEntryResume'));
     expect(screen.getByText('statusResume')).toBeTruthy();
     expect(screen.getByText('statusCancel')).toBeTruthy();
+  });
+});
+
+describe('不能取消（協辦，站長 12-10）', () => {
+  it('published：入口與標題 statusEntryPostpone；只有延期且已選好，沒有取消；送出 postponed', async () => {
+    const actions = makeActions();
+    render(<StatusCompetitionEntry ct={ct} cid="cup" status="published" canCancel={false} actions={actions} onDone={vi.fn()} />);
+    fireEvent.click(screen.getByText('statusEntryPostpone'));
+    expect(screen.getAllByText('statusEntryPostpone').length).toBe(2);
+    expect(screen.getByText('statusPostpone')).toBeTruthy();
+    expect(screen.queryByText('statusCancel')).toBeNull();
+    expect(screen.queryByText('statusCancelWarn')).toBeNull();
+    fireEvent.input(screen.getByRole('textbox'), { target: { value: '場地整修' } });
+    fireEvent.click(screen.getByText('statusPostponeOk'));
+    await flush();
+    expect(actions.setCompetitionStatus).toHaveBeenCalledWith({ cid: 'cup', status: 'postponed', reason: '場地整修' });
+  });
+
+  it('postponed：入口與標題 statusResume；只有恢復且已選好，沒有取消', async () => {
+    const actions = makeActions();
+    render(<StatusCompetitionEntry ct={ct} cid="cup" status="postponed" canCancel={false} actions={actions} onDone={vi.fn()} />);
+    fireEvent.click(screen.getByText('statusResume'));
+    expect(screen.queryByText('statusCancel')).toBeNull();
+    fireEvent.click(screen.getByText('statusResumeOk'));
+    await flush();
+    expect(actions.setCompetitionStatus).toHaveBeenCalledWith({ cid: 'cup', status: 'published' });
   });
 });
 

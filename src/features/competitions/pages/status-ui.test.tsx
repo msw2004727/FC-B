@@ -143,10 +143,13 @@ describe('狀態變更入口顯示', () => {
     ['未登入', { actor: guestActor }],
   ];
 
-  it.each(shown)('%s 看得到入口', async (_label, opts) => {
+  it.each(shown)('%s 看得到入口', async (label, opts) => {
     draw(env(opts));
     await screen.findByText('示範盃');
-    expect(findButton('延期或取消賽事')).toBeTruthy();
+    // 取消只限主辦或管理員（站長 12-10）：共同主辦與前代表的入口是「延期賽事」
+    const coLike = label.startsWith('共同主辦') || label.startsWith('前代表');
+    expect(findButton(coLike ? '延期賽事' : '延期或取消賽事')).toBeTruthy();
+    expect(findButton(coLike ? '延期或取消賽事' : '延期賽事')).toBeUndefined();
   });
 
   it.each(hidden)('%s 看不到入口', async (_label, opts) => {
