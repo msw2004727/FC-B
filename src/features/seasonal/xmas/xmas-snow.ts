@@ -128,7 +128,8 @@ export function startSnow(canvas: HTMLCanvasElement, hosts: () => HTMLElement[])
     pile.width = Math.round(W * dpr);
     pile.height = Math.round(bandH * dpr);
     top = new Float32Array(g.cap.length);
-    const n = still ? 0 : Math.max(40, Math.min(60, Math.round(W / 8)));
+    // 站長 12-10：雪量減半（原 40～60 片），積雪速度照舊（由 FILL_MS 時間決定，與片數無關）。
+    const n = still ? 0 : Math.max(20, Math.min(30, Math.round(W / 16)));
     while (flakes.length < n) flakes.push(spawn(null, true));
     flakes.length = n;
     pileLevel = -1;
