@@ -1202,6 +1202,7 @@
   "rtAdd": "新增補充規則",
   "rtEdit": "編輯補充規則",
   "rtSaved": "補充規則已更新",
+  "rtReloadLatest": "최신 버전 불러오기",
   "rtLoadFailed": "補充規則載入失敗",
   "rtEditorFailed": "編輯器載入失敗，請稍後再試",
   "rtPdfType": "只能上傳 PDF 檔",

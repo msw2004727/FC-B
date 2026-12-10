@@ -74,10 +74,14 @@ export function RulesTextCard({
   const [EditorCmp, setEditorCmp] = useState<ComponentType<RichTextEditorProps> | null>(null);
   const [editorLoading, setEditorLoading] = useState(false);
   const fileInput = useRef<HTMLInputElement | null>(null);
+  // 編輯中不因頁面重讀而換掉 rev／內容，避免草稿被下一次儲存默默蓋掉別人的版本；要換用「載入最新版本」。
+  const editingRef = useRef(false);
+  editingRef.current = editing;
   const { route } = useLocation();
 
   // 讀取：只有 competition.rulesTextAt != null 時才打一次 getRulesText。
   useEffect(() => {
+    if (editingRef.current) return undefined;
     if (!hasRemote) {
       setLoading(false);
       setDoc(null);
@@ -163,6 +167,24 @@ export function RulesTextCard({
       setDirty(false);
     } catch (err) {
       setError(errorOf(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // 版本衝突：重讀最新的內容、附件與 rev，保留正在編輯的草稿，讓主辦決定是否再存。
+  async function reloadLatest(): Promise<void> {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const data: RulesTextDoc | null = await env.repo.getRulesText(cid);
+      setDoc(data ? data.doc : null);
+      setFiles(data ? data.files : []);
+      setRev(data ? data.rev : 0);
+      setUpdatedAt(data ? data.updatedAt : null);
+      setError(null);
+    } catch {
+      toast.show({ message: ct('rtLoadFailed'), tone: 'error' });
     } finally {
       setBusy(false);
     }
@@ -349,6 +371,11 @@ export function RulesTextCard({
             />
           ) : null}
           {error ? <CpError reason={error.reason} params={error.params} /> : null}
+          {error?.reason === 'REV_CONFLICT' ? (
+            <div class="cps-actions">
+              <Button variant="secondary" size="sm" disabled={busy} onClick={() => { void reloadLatest(); }}>{ct('rtReloadLatest')}</Button>
+            </div>
+          ) : null}
           <div class="cps-footer">
             <Button variant="secondary" disabled={busy} onClick={cancel}>{ct('cancel')}</Button>
             <Button variant="primary" loading={busy} disabled={!dirty || issue != null} onClick={() => { void save(); }}>{ct('save')}</Button>

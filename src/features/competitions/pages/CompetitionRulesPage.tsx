@@ -189,6 +189,8 @@ function RulesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Eleme
   const [tick, setTick] = useState(0);
   const [editing, setEditing] = useState<string | null>(null);
   const [opening, setOpening] = useState<string | null>(null);
+  // 改完組別規則後重讀：保留畫面（補充規則卡的草稿不會被卸掉），重讀完成前不給開編輯卡（審查 P2-1）。
+  const [reloading, setReloading] = useState(false);
   const uid = env.actor.uid;
 
   // 後端整段覆寫 division.rules、沒有版本比對（審查 P2-1）：開編輯卡前先重讀組別（1 次查詢），用最新值當基準，
@@ -217,9 +219,15 @@ function RulesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Eleme
         env.repo.listDivisions(cid),
         uid ? env.repo.getStaff(cid, uid) : Promise.resolve(null),
       ]);
-      if (alive) setData({ competition, divisions, staff });
+      if (alive) {
+        setData({ competition, divisions, staff });
+        setReloading(false);
+      }
     })().catch((err: unknown) => {
-      if (alive) setFail(loadFailOf(err));
+      if (alive) {
+        setReloading(false);
+        setFail(loadFailOf(err));
+      }
     });
     return () => {
       alive = false;
@@ -269,13 +277,12 @@ function RulesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Eleme
           onClose={() => setEditing(null)}
           onSaved={() => {
             setEditing(null);
-            // 重讀期間不留舊資料，避免在新值回來前又用舊值開編輯卡（審查 P2-1）。
-            setData(null);
+            setReloading(true);
             setTick((n) => n + 1);
           }}
         />
       ) : (
-        <DivisionRules key={division.dvId} ct={ct} division={division} onEdit={canEdit && !editing && !opening ? () => { void openEditor(division.dvId); } : null} />
+        <DivisionRules key={division.dvId} ct={ct} division={division} onEdit={canEdit && !editing && !opening && !reloading ? () => { void openEditor(division.dvId); } : null} />
       )))}
     </CpFrame>
   );

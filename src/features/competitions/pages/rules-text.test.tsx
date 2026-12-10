@@ -2,7 +2,7 @@
 import type { JSX } from 'preact';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { LocationProvider } from 'preact-iso';
 
@@ -12,7 +12,7 @@ vi.mock('firebase/functions', () => ({
 
 import { CpCallError } from '../data/cp-callables';
 import { rulesTextFromDoc } from '../data/cp-repo';
-import type { RulesTextDoc } from '../data/types';
+import type { DivisionDoc, RulesTextDoc } from '../data/types';
 import { loadCompetitionsDict } from '../i18n';
 import { CpEnvProvider, type CpInjectedEnv } from '../env';
 import { createFakeCpRepo } from '../testing/fake-cp-repo';
@@ -210,5 +210,195 @@ describe('補充規則卡', () => {
   it('rules-text.tsx 不得有編輯器的靜態 import', () => {
     const source = readFileSync(resolve(process.cwd(), 'src/features/competitions/ui/rules-text.tsx'), 'utf8');
     expect(/^import\s+(?!type\b)[^;]*rich-text\/editor/m.test(source)).toBe(false);
+  });
+
+  it('rev 接續：上傳 → 刪除 → 儲存，各自帶上一步回傳的 rev', async () => {
+    const upload = vi.fn(async () => ({ bucket: 'bk', tmpPath: 'uploads/pdf/uid_host/AAAAAAAAAAAAAAAAAAAA.pdf' }));
+    const addRulesFile = vi.fn(async () => ({ rev: 2, file: { id: 'pf_new', name: 'a.pdf', size: 10, at: 1 } }));
+    const removeRulesFile = vi.fn(async () => ({ rev: 3 }));
+    const setRulesText = vi.fn(async () => ({ rev: 4 }));
+    const actions = { ...idleActions(), addRulesFile, removeRulesFile, setRulesText };
+    const r = repo({
+      competitions: [competition({ id: 'cup', rulesTextAt: NOW })],
+      rulesTexts: { cup: rulesDoc({ rev: 1, files: [] }) },
+    });
+    const { container } = draw(
+      { actor: hostActor, repo: r, actions, route: { cid: 'cup' }, now: NOW, rulesPdfUpload: upload },
+      <CompetitionRulesPage />,
+    );
+    await waitFor(() => expect(container.querySelector('[data-cp-rules-text]')).toBeTruthy());
+    await enterEdit(container);
+
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+    fireEvent.change(input, { target: { files: [new File(['%PDF-'], 'a.pdf', { type: 'application/pdf' })] } });
+    await waitFor(() => expect(addRulesFile).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByText('a.pdf')).toBeTruthy());
+
+    const removeBtn = await waitFor(() => {
+      const btn = screen.getAllByRole('button').find((b) => (b.getAttribute('aria-label') ?? '').includes('a.pdf'));
+      if (!btn) throw new Error('找不到移除 PDF 的按鈕');
+      return btn as HTMLButtonElement;
+    });
+    fireEvent.click(removeBtn);
+    await waitFor(() => expect(removeRulesFile).toHaveBeenCalledTimes(1));
+
+    const area = await waitFor(() => {
+      const el = container.querySelector('[data-cp-rules-text-editor] [contenteditable]') as HTMLElement | null;
+      if (!el) throw new Error('找不到補充規則編輯區');
+      return el;
+    });
+    // 等編輯器把初始內容畫上去再加字，否則會被初始化蓋掉。
+    await waitFor(() => expect(area.textContent).toContain('比賽規則補充'));
+    const p = area.querySelector('p');
+    if (p) p.append('新增字');
+    else area.append(Object.assign(document.createElement('p'), { textContent: '新增字' }));
+    await act(async () => { fireEvent.input(area); });
+
+    fireEvent.click(screen.getByRole('button', { name: /^(save|儲存)$/ }));
+    await waitFor(() => expect(setRulesText).toHaveBeenCalledTimes(1));
+
+    expect((addRulesFile.mock.calls[0] as unknown[])[0]).toMatchObject({ expectedRev: 1 });
+    expect((removeRulesFile.mock.calls[0] as unknown[])[0]).toMatchObject({ expectedRev: 2, fileId: 'pf_new' });
+    expect((setRulesText.mock.calls[0] as unknown[])[0]).toMatchObject({ expectedRev: 3 });
+  });
+
+  it('上傳失敗分流：伺服器拒絕顯示原因，上傳本身失敗跳提示', async () => {
+    const upload = vi.fn()
+      .mockResolvedValueOnce({ bucket: 'bk', tmpPath: 'uploads/pdf/uid_host/AAAAAAAAAAAAAAAAAAAA.pdf' })
+      .mockRejectedValueOnce(new Error('net'));
+    const addRulesFile = vi.fn().mockRejectedValue(new CpCallError('FILE_UNSAFE', { field: 'file' }));
+    const actions = { ...idleActions(), addRulesFile };
+    const r = repo({
+      competitions: [competition({ id: 'cup', rulesTextAt: NOW })],
+      rulesTexts: { cup: rulesDoc({ rev: 1, files: [] }) },
+    });
+    const { container } = draw(
+      { actor: hostActor, repo: r, actions, route: { cid: 'cup' }, now: NOW, rulesPdfUpload: upload },
+      <CompetitionRulesPage />,
+    );
+    await waitFor(() => expect(container.querySelector('[data-cp-rules-text]')).toBeTruthy());
+    await enterEdit(container);
+
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+    fireEvent.change(input, { target: { files: [new File(['%PDF-'], 'a.pdf', { type: 'application/pdf' })] } });
+    await waitFor(() => expect(addRulesFile).toHaveBeenCalledTimes(1));
+    const alert = await waitFor(() => {
+      const el = container.querySelector('[data-cp-rules-text-editor] [role="alert"]');
+      if (!el) throw new Error('找不到錯誤區塊');
+      return el;
+    });
+    expect((alert.textContent ?? '').trim().length).toBeGreaterThan(0);
+
+    fireEvent.change(input, { target: { files: [new File(['%PDF-'], 'b.pdf', { type: 'application/pdf' })] } });
+    await waitFor(() => expect(upload).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(container.querySelector('[data-cp-rules-text-editor] [role="alert"]')).toBeNull());
+    expect(addRulesFile).toHaveBeenCalledTimes(1);
+  });
+
+  it('版本衝突：出現載入最新版本鈕，按下後保留草稿並用新 rev 再存', async () => {
+    const setRulesText = vi.fn()
+      .mockRejectedValueOnce(new CpCallError('REV_CONFLICT', { rev: 5 }))
+      .mockResolvedValueOnce({ rev: 6 });
+    const actions = { ...idleActions(), setRulesText };
+    const r = repo({
+      competitions: [competition({ id: 'cup', rulesTextAt: NOW })],
+      rulesTexts: { cup: rulesDoc({ rev: 1 }) },
+    });
+    const { container } = draw(
+      { actor: hostActor, repo: r, actions, route: { cid: 'cup' }, now: NOW },
+      <CompetitionRulesPage />,
+    );
+    await waitFor(() => expect(container.querySelector('[data-cp-rules-text]')).toBeTruthy());
+    await enterEdit(container);
+
+    const area = await waitFor(() => {
+      const el = container.querySelector('[data-cp-rules-text-editor] [contenteditable]') as HTMLElement | null;
+      if (!el) throw new Error('找不到補充規則編輯區');
+      return el;
+    });
+    // 等編輯器把初始內容畫上去再加字，否則會被初始化蓋掉。
+    await waitFor(() => expect(area.textContent).toContain('比賽規則補充'));
+    const p = area.querySelector('p');
+    if (p) p.append('新增字');
+    else area.append(Object.assign(document.createElement('p'), { textContent: '新增字' }));
+    await act(async () => { fireEvent.input(area); });
+
+    fireEvent.click(screen.getByRole('button', { name: /^(save|儲存)$/ }));
+    await waitFor(() => expect(setRulesText).toHaveBeenCalledTimes(1));
+
+    const reloadBtn = await screen.findByRole('button', { name: /rtReloadLatest|載入最新版本/ });
+    r.getRulesText = async () => rulesDoc({ rev: 5 });
+    fireEvent.click(reloadBtn);
+    await waitFor(() => expect(screen.queryByRole('button', { name: /rtReloadLatest|載入最新版本/ })).toBeNull());
+
+    const editorAfterReload = container.querySelector('[data-cp-rules-text-editor] [contenteditable]') as HTMLElement | null;
+    expect(editorAfterReload).toBeTruthy();
+    expect(editorAfterReload?.textContent).toContain('新增字');
+
+    fireEvent.click(screen.getByRole('button', { name: /^(save|儲存)$/ }));
+    await waitFor(() => expect(setRulesText).toHaveBeenCalledTimes(2));
+    expect((setRulesText.mock.calls[1] as unknown[])[0]).toMatchObject({ expectedRev: 5 });
+  });
+
+  it('改完組別規則重讀時，補充規則的編輯區與草稿不會消失', async () => {
+    const division: DivisionDoc = {
+      dvId: 'dv_open',
+      name: '公開組',
+      playersOnField: 5,
+      maxTeams: 8,
+      rosterMin: 7,
+      rosterMax: 12,
+      minAge: null,
+      maxAge: null,
+      requireRealName: false,
+      allowDupJersey: false,
+      feePerTeam: 0,
+      entryCount: 0,
+      approvedCount: 0,
+      order: 0,
+      ranking: null,
+    };
+    const setDivisionRules = vi.fn(async () => ({ dvId: 'dv_open', recomputed: false, warnings: [] }));
+    const actions = { ...idleActions(), setDivisionRules };
+    const r = repo({
+      competitions: [competition({ id: 'cup', rulesTextAt: NOW })],
+      divisions: { cup: [division] },
+      rulesTexts: { cup: rulesDoc() },
+    });
+    const { container } = draw(
+      { actor: hostActor, repo: r, actions, route: { cid: 'cup' }, now: NOW },
+      <CompetitionRulesPage />,
+    );
+    await waitFor(() => expect(container.querySelector('[data-cp-rules-text]')).toBeTruthy());
+    await enterEdit(container);
+
+    const area = await waitFor(() => {
+      const el = container.querySelector('[data-cp-rules-text-editor] [contenteditable]') as HTMLElement | null;
+      if (!el) throw new Error('找不到補充規則編輯區');
+      return el;
+    });
+    // 等編輯器把初始內容畫上去再加字，否則會被初始化蓋掉。
+    await waitFor(() => expect(area.textContent).toContain('比賽規則補充'));
+    const p = area.querySelector('p');
+    if (p) p.append('新增字');
+    else area.append(Object.assign(document.createElement('p'), { textContent: '新增字' }));
+    await act(async () => { fireEvent.input(area); });
+
+    fireEvent.click(screen.getByRole('button', { name: /：公開組$/ }));
+    const sheet = await waitFor(() => {
+      const el = document.querySelector('[data-cp-rules-editor="dv_open"]');
+      if (!el) throw new Error('找不到組別規則編輯卡');
+      return el as HTMLElement;
+    });
+    fireEvent.click(sheet.querySelector('.ui-stepper__decrease') as HTMLButtonElement);
+    const saveDivision = [...sheet.querySelectorAll('button')].find((b) => (b.textContent ?? '').trim() === '儲存') as HTMLButtonElement;
+    fireEvent.click(saveDivision);
+
+    await waitFor(() => expect(setDivisionRules).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(document.querySelector('[data-cp-rules-editor="dv_open"]')).toBeNull());
+
+    const textEditor = container.querySelector('[data-cp-rules-text-editor] [contenteditable]') as HTMLElement | null;
+    expect(textEditor).toBeTruthy();
+    expect(textEditor?.textContent).toContain('新增字');
   });
 });
