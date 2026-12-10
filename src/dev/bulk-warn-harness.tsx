@@ -74,8 +74,9 @@ function rosterEnv() {
   const rows: RosterPublicDoc[] = [
     { id: 'r1', enId: 'en_a', displayName: '王示範', originalName: '王示範', nickname: null, role: 'user', number: 10, position: 'MF', positionText: null, isMinor: false },
     { id: 'r2', enId: 'en_a', displayName: '陳小明', role: 'coach', number: 7, position: 'FW', positionText: null, isMinor: false },
-    { id: 'r3', enId: 'en_a', displayName: '林○傑', number: 12, position: 'DF', positionText: null, isMinor: true },
-    { id: 'r4', enId: 'en_a', displayName: '黃○君', number: 15, position: null, positionText: null, isMinor: true },
+    // 版面檢查用（顧問 §3.1555）：正式資料的保護列 role 一律是 user，這裡刻意給職稱看最擠的情況
+    { id: 'r3', enId: 'en_a', displayName: '林○傑', role: 'coach', number: 12, position: 'DF', positionText: null, isMinor: true },
+    { id: 'r4', enId: 'en_a', displayName: '黃○君', role: 'super_admin', number: 15, position: null, positionText: null, isMinor: true },
     { id: 'r5', enId: 'en_a', displayName: '李阿德', role: 'admin', number: 21, position: 'GK', positionText: null, isMinor: false },
     { id: 'r6', enId: 'en_a', displayName: '歐陽大文大文', role: 'super_admin', number: 88, position: 'MF', positionText: null, isMinor: false },
     { id: 'r7', enId: 'en_a', displayName: '張場地', role: 'venue_owner', number: 99, position: null, positionText: null, isMinor: false },
