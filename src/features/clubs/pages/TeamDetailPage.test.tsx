@@ -34,6 +34,7 @@ import { renderQrToCanvas } from '@/features/profile/data/qr';
 import { appConfirm } from '@/ui/AppConfirm';
 import { toast } from '@/ui/Toast';
 import zh from '../locales/zh-TW.json';
+import { LINE_SHARE_ORIGIN } from '@/ui/mini-app-share-url';
 
 const weekToday = vi.hoisted(() => ({ value: undefined as string | undefined }));
 vi.mock('../components/legacy/TeamDetailWeekStrip', async (importOriginal) => {
@@ -1342,7 +1343,7 @@ describe('TeamDetailPage (Legacy V2)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '複製連結' }));
     await waitFor(() => expect(toastSpy).toHaveBeenCalledWith({ message: '已複製連結', tone: 'success' }));
-    expect(writeText).toHaveBeenCalledWith('https://miniapp.line.me/2009525300-AuPGQ0sh?team=club');
+    expect(writeText).toHaveBeenCalledWith(`${LINE_SHARE_ORIGIN}/2009525300-AuPGQ0sh?team=club`);
 
     fireEvent.click(screen.getByRole('button', { name: '聯繫負責人' }));
     // 測試同步更新：聯繫負責人已接線

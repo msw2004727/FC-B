@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { canUseShareTargetPicker, loadShareLiff, shareEvent, type ShareLiff } from './event-share';
+import { LINE_SHARE_ORIGIN } from '@/ui/mini-app-share-url';
 
 const sdk = vi.hoisted(() => ({
   isLoggedIn: vi.fn(() => false),
@@ -58,7 +59,7 @@ it('登入者複製 OG 文字，LINE 好友使用 Mini App Flex', async () => {
   });
   expect(liff.shareTargetPicker).toHaveBeenCalledWith([expect.objectContaining({
     type: 'flex',
-    altText: '＜活動＞\n日期：今天\n地點：球場\nhttps://miniapp.line.me/2009525300-AuPGQ0sh?event=public-1',
+    altText: `＜活動＞\n日期：今天\n地點：球場\n${LINE_SHARE_ORIGIN}/2009525300-AuPGQ0sh?event=public-1`,
   })]);
   expect(opt.showToast).toHaveBeenCalledWith('活動已分享到 LINE');
 });

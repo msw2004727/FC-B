@@ -18,6 +18,7 @@ import {
   shareCompetition,
   shareSheetLabels,
 } from './competition-share';
+import { LINE_SHARE_ORIGIN } from '@/ui/mini-app-share-url';
 
 vi.mock('@line/liff', () => ({ default: { isLoggedIn: () => false, isApiAvailable: () => false, shareTargetPicker: vi.fn() } }));
 
@@ -84,7 +85,7 @@ describe('顯示條件與 id', () => {
 
 describe('網址', () => {
   it('LINE 內用 Mini App ?competition=，複製用網站 /competitions/', () => {
-    expect(buildCompetitionLiffUrl(CID)).toBe(`https://miniapp.line.me/2009525300-AuPGQ0sh?competition=${CID}`);
+    expect(buildCompetitionLiffUrl(CID)).toBe(`${LINE_SHARE_ORIGIN}/2009525300-AuPGQ0sh?competition=${CID}`);
     expect(buildCompetitionLiffUrl(CID)).not.toContain('tournament');
     expect(buildCompetitionCopyUrl(CID)).toBe(`https://toosterx.com/competitions/${CID}`);
   });
@@ -189,7 +190,7 @@ describe('shareCompetition 流程（照 shareEvent）', () => {
     await shareCompetition(doc(), opt, { loadLiff: async () => null, showSheet: async () => 'copy', copy });
     expect(copy).toHaveBeenCalledOnce();
     expect(copy.mock.calls[0]?.[0]).toContain(`https://toosterx.com/competitions/${CID}`);
-    expect(copy.mock.calls[0]?.[0]).not.toContain('miniapp');
+    expect(copy.mock.calls[0]?.[0]).not.toContain(LINE_SHARE_ORIGIN);
     expect(opt.showToast).toHaveBeenCalledWith('連結已複製');
 
     await shareCompetition(doc(), opt, { loadLiff: async () => null, showSheet: async () => 'line-share', openLine });
@@ -256,7 +257,7 @@ describe('邀請登錄（本隊名單分享）', () => {
   const invite = { enId: EN, teamName: '示範隊A', divisionName: '成人組' };
 
   it('連結：Mini App 帶 entry，複製用網站登錄頁', () => {
-    expect(buildRosterInviteLiffUrl(CID, EN)).toBe(`https://miniapp.line.me/2009525300-AuPGQ0sh?competition=${CID}&entry=${EN}`);
+    expect(buildRosterInviteLiffUrl(CID, EN)).toBe(`${LINE_SHARE_ORIGIN}/2009525300-AuPGQ0sh?competition=${CID}&entry=${EN}`);
     expect(buildRosterInviteCopyUrl(CID, EN)).toBe(`https://toosterx.com/competitions/${CID}/entries/${EN}/join`);
   });
 

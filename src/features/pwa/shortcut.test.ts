@@ -28,6 +28,7 @@ import {
   shortcutUrl,
   shouldShowHomeCard,
 } from './shortcut';
+import { LINE_SHARE_ORIGIN } from '@/ui/mini-app-share-url';
 
 const MINI = 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Safari Line/26.1.0 LIFF';
 const LINE_CHAT = 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Safari Line/26.1.0';
@@ -167,7 +168,8 @@ describe('createHomeShortcut', () => {
   it('帶捷徑網址（MINI App 網址＋fcbLaunch=shortcut）', async () => {
     await expect(createHomeShortcut()).resolves.toBe(true);
     expect(sdk.createShortcutOnHomeScreen).toHaveBeenCalledWith({ url: shortcutUrl() });
-    expect(shortcutUrl()).toMatch(/^https:\/\/miniapp\.line\.me\/[^?]*\?fcbLaunch=shortcut$/);
+    expect(shortcutUrl().startsWith(`${LINE_SHARE_ORIGIN}/`)).toBe(true);
+    expect(shortcutUrl().slice(LINE_SHARE_ORIGIN.length)).toMatch(/^\/[^?]*\?fcbLaunch=shortcut$/);
     expect(isShortcutLaunch(new URL(shortcutUrl()).search)).toBe(true);
   });
   it('連點：進行中回同一支，只跳一次畫面；結束後可再按', async () => {

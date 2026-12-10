@@ -59,6 +59,7 @@ import { options } from 'preact';
 import { PLAYER_CARD_SAFE_MAX_RPM, classifyPlayerCardGesture, rpmToNeedleDeg } from './player-card-spin';
 import { _resetPlayerCardPreloadForTest } from './PlayerCardShareButton';
 import { _resetOverlayBackForTest } from '@/core/overlay-back';
+import { LINE_SHARE_ORIGIN } from '@/ui/mini-app-share-url';
 
 const profile = { exp: 0 } as unknown as UserProfile;
 
@@ -436,12 +437,12 @@ describe('T-092 球員卡（DOM）', () => {
     const card = container.querySelector('.player-card')!;
     expect(card.querySelector('canvas')).toBeNull();
     expect(card.querySelector('[class*="qr"], [id*="qr"]')).toBeNull();
-    expect(card.innerHTML).not.toContain('miniapp.line.me');
+    expect(card.innerHTML).not.toContain(LINE_SHARE_ORIGIN);
     fireEvent.click(container.querySelector('#player-card-share-btn')!);
     await waitFor(() => expect(canvasMock.renderPlayerCardPng).toHaveBeenCalledTimes(1));
     const args = canvasMock.renderPlayerCardPng.mock.calls[0] as unknown as unknown[];
     expect(args[3]).toBe(canvasMock.browserRenderDeps);
-    expect(args[4]).toEqual({ qrText: 'https://miniapp.line.me/2009525300-AuPGQ0sh?profile=U-me' });
+    expect(args[4]).toEqual({ qrText: `${LINE_SHARE_ORIGIN}/2009525300-AuPGQ0sh?profile=U-me` });
   });
 
   it('QR：不是本人的球員卡不放 QR', async () => {

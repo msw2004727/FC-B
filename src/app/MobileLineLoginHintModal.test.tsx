@@ -8,7 +8,7 @@ import { isIosStandalone } from '@/data/login-redirect';
 import { MobileLineLoginHintModal } from './MobileLineLoginHintModal';
 
 vi.mock('@/ui/mini-app-share-url', () => ({
-  getMiniAppShareUrl: () => 'https://miniapp.line.me/2008123456-AbCd',
+  getMiniAppShareUrl: () => 'https://liff.line.me/2008123456-AbCd',
 }));
 
 vi.mock('@/features/pwa/pwa-install', () => ({
@@ -47,7 +47,7 @@ describe('MobileLineLoginHintModal', () => {
 
     const link = screen.getByRole('link', { name: '在 LINE App 中登入' });
     const url = getMiniAppShareUrl();
-    expect(url).toBe('https://miniapp.line.me/2008123456-AbCd');
+    expect(url).toBe('https://liff.line.me/2008123456-AbCd');
     expect(link.getAttribute('href')).toBe(url);
     expect(link.getAttribute('target')).toBeNull();
     expect(link.querySelector('path')?.getAttribute('d')).toContain('M12 3C6.48 3');

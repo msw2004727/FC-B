@@ -13,6 +13,7 @@ import {
   TeamInviteQrOverlay,
   buildTeamInviteShareText,
 } from './TeamInviteQrOverlay';
+import { LINE_SHARE_ORIGIN } from '@/ui/mini-app-share-url';
 
 const { release } = vi.hoisted(() => ({
   release: vi.fn<() => void>(),
@@ -145,7 +146,8 @@ describe('俱樂部邀請 QR 浮層', () => {
     expect(document.getElementById('qr-invite-title')?.textContent).toBe(
       `${teamName} 邀請加入`,
     );
-    expect(url).toMatch(/^https:\/\/miniapp\.line\.me\/[^?]+\?team=/);
+    expect(url.startsWith(`${LINE_SHARE_ORIGIN}/`)).toBe(true);
+    expect(url.slice(LINE_SHARE_ORIGIN.length)).toMatch(/^\/[^?]+\?team=/);
     expect(url.endsWith(`?team=${encodeURIComponent(teamId)}`)).toBe(true);
 
     const preview = Array.from(dialog.querySelectorAll('div')).find(
