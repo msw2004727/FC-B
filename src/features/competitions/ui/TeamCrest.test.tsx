@@ -104,6 +104,51 @@ describe('TeamCrest', () => {
   });
 });
 
+describe('TeamCrest 小組角標（站長 12-10）', () => {
+  it('小組隊：隊徽外包 .cp3-cw，右上角圓寫小組名第一個字；尺寸照隊徽算（24→14px／10px，48→28px／20px）', () => {
+    const view = render(<TeamCrest teamId="club_fe" name="台北飛鷹 藍隊" teamLogo={null} size={24} subgroup="藍隊" />);
+    const wrap = view.container.firstElementChild as HTMLElement;
+    expect(wrap.className).toBe('cp3-cw');
+    expect(wrap.querySelector('.cp3-crest')?.textContent).toBe('台');
+    const mark = wrap.querySelector('.cp3-sg') as HTMLElement;
+    expect(mark.textContent).toBe('藍');
+    expect(mark.getAttribute('aria-hidden')).toBe('true');
+    const style = mark.getAttribute('style')?.replace(/\s/g, '') ?? '';
+    expect(style).toContain('width:14px');
+    expect(style).toContain('font-size:10px');
+    view.unmount();
+    const big = render(<TeamCrest teamId="club_fe" name="台北飛鷹 藍隊" teamLogo={null} size={48} subgroup="藍隊" />);
+    const bigStyle = big.container.querySelector('.cp3-sg')?.getAttribute('style')?.replace(/\s/g, '') ?? '';
+    expect(bigStyle).toContain('width:28px');
+    expect(bigStyle).toContain('font-size:20px');
+  });
+
+  it('有圖片隊徽也加角標；emoji 小組名不切半', () => {
+    const view = render(<TeamCrest teamId="club_fe" name="台北飛鷹" teamLogo={STORAGE_URL} size={28} subgroup="🦅組" />);
+    expect(view.container.querySelector('.cp3-cw img.cp3-crest')).not.toBeNull();
+    expect(view.container.querySelector('.cp3-sg')?.textContent).toBe('🦅');
+  });
+
+  it('非小組隊（沒給、空白）：不加圓、不包外層', () => {
+    for (const subgroup of [undefined, null, '  ']) {
+      const view = render(<TeamCrest teamId="club_hf" name="海風隊" teamLogo={null} size={24} subgroup={subgroup} />);
+      expect(view.container.querySelector('.cp3-cw')).toBeNull();
+      expect(view.container.querySelector('.cp3-sg')).toBeNull();
+      expect((view.container.firstElementChild as HTMLElement).classList.contains('cp3-crest')).toBe(true);
+      view.unmount();
+    }
+  });
+
+  it('crestFromEntry 帶出報隊的小組名；舊報隊沒有', () => {
+    const rows = [
+      { id: 'en_1', dvId: 'dv', teamId: 'club_fe', name: '台北飛鷹 藍隊', status: 'approved' as const, rosterCount: 0, rosterConfirmed: false, teamLogo: null, subgroupName: '藍隊' },
+      { id: 'en_2', dvId: 'dv', teamId: 'club_hf', name: '海風隊', status: 'approved' as const, rosterCount: 0, rosterConfirmed: false, teamLogo: null },
+    ];
+    expect(crestFromEntry('en_1', '台北飛鷹 藍隊', rows).subgroupName).toBe('藍隊');
+    expect(crestFromEntry('en_2', '海風隊', rows).subgroupName).toBeUndefined();
+  });
+});
+
 describe('isProjectStorageDownloadUrl 上傳 bucket', () => {
   const uploadUrl = 'https://firebasestorage.googleapis.com/v0/b/fc-football-6c8dc-asia-east1/o/images%2Fteams%2Fx_avatar_1.webp?alt=media&token=t';
 

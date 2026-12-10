@@ -1127,6 +1127,10 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 .cp3-crest--c5 { background: var(--crest-5); }
 .cp3-crest--c6 { background: var(--crest-6); }
 .cp3-crest--c7 { background: var(--crest-7); }
+/* 小組隊徽角標（站長 12-10）：隊徽右上角實心圓寫小組名第一個字；尺寸走行內樣式。深色模式反轉成淺底深字。 */
+span.cp3-cw { position: relative; display: inline-flex; flex: none; overflow: visible; }
+.cp3-sg { position: absolute; top: 0; right: 0; border-radius: 50%; background: var(--d2-text); color: #fff; box-shadow: 0 0 0 1.5px; text-align: center; }
+[data-theme=dark] .cp3-sg { color: #10151f; }
 .cp3-tn { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0; vertical-align: middle; }
 .cp3-tn em { font-style: normal; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cp3-tn--h { justify-content: flex-end; width: 100%; }

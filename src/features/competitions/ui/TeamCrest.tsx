@@ -8,6 +8,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { FIREBASE_CONFIG } from '@/data/firebase-config';
 import { crestIndex, crestInitial } from '../data/present';
 import type { EntryDoc } from '../data/types';
+import { subgroupMark } from './entry-name';
 
 /** 上傳 bucket，與 src/data/storage.ts UPLOAD_STORAGE_BUCKET（去掉 gs://）相同；後端 CP_LOGO_BUCKETS 也收這個。測試會比對兩邊一致。 */
 export const CREST_UPLOAD_BUCKET = 'fc-football-6c8dc-asia-east1';
@@ -65,6 +66,33 @@ export function TeamCrest({
   name,
   teamLogo,
   size,
+  subgroup,
+}: {
+  teamId: string;
+  name: string;
+  teamLogo: string | null;
+  size: CrestSize;
+  /** 小組隊的小組名：右上角加實心圓、寫小組名第一個字（站長 12-10）。俱樂部報名與舊報隊不給。 */
+  subgroup?: string | null;
+}): JSX.Element {
+  const mark = subgroupMark(subgroup);
+  const crest = <CrestFace teamId={teamId} name={name} teamLogo={teamLogo} size={size} />;
+  if (!mark) return crest;
+  // 圓的直徑約隊徽 0.58 倍（最小 14px），字級約直徑 0.72 倍；尺寸走行內樣式，CSS 只放位置與配色。
+  const d = Math.max(14, Math.round(size * 0.58));
+  return (
+    <span class="cp3-cw">
+      {crest}
+      <b class="cp3-sg" aria-hidden="true" style={`width:${d}px;height:${d}px;line-height:${d}px;font-size:${Math.round(d * 0.72)}px`}>{mark}</b>
+    </span>
+  );
+}
+
+function CrestFace({
+  teamId,
+  name,
+  teamLogo,
+  size,
 }: {
   teamId: string;
   name: string;
@@ -110,6 +138,7 @@ export function crestFromEntry(entryId: string, name: string, crests: readonly E
   teamId: string;
   name: string;
   teamLogo: string | null;
+  subgroupName?: string;
 } {
   const found = crests.find((row) => row.id === entryId);
   return {
@@ -117,5 +146,6 @@ export function crestFromEntry(entryId: string, name: string, crests: readonly E
     // 首字跟旁邊顯示的隊名一致；報隊資料只補隊徽圖片（截圖驗收：兩個來源名稱不一致時首字對不上）
     name: name || found?.name || '',
     teamLogo: found?.teamLogo ?? null,
+    subgroupName: found?.subgroupName,
   };
 }

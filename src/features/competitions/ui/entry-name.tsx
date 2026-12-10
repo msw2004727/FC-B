@@ -23,19 +23,29 @@ function approxEm(text: string): number {
   return w;
 }
 
-function headStyle(head: string): JSX.CSSProperties {
-  // 約 4 個全形字寬以內不縮（nowrap 的內容寬就是下限，不會多留空白）；更長才給 4em 下限、優先縮。
-  return approxEm(head) > 4 ? { flexShrink: 1000, minWidth: '4em' } : { flexShrink: 0 };
+/** 純文字的地方（詳情頂部「下一場」、冠軍）：小組隊改成「小組名 俱樂部名」，末端省略時先省略俱樂部名。對不到報隊就原樣。 */
+export function subgroupFirst(name: string, entries: readonly { name: string; subgroupName?: string }[]): string {
+  const parts = splitEntryName(name, entries.find((row) => row.name === name)?.subgroupName);
+  return parts ? `${parts.tail} ${parts.head}` : name;
 }
+
+/** 隊徽角標的字：小組名的第一個字（Array.from 以碼位切，emoji 與組合字不會切成半個）。 */
+export function subgroupMark(subgroupName: string | null | undefined): string {
+  const sg = typeof subgroupName === 'string' ? subgroupName.trim() : '';
+  return Array.from(sg)[0] ?? '';
+}
+
+// 站長 12-10：同俱樂部多個小組報名時，窄版只看得到俱樂部名、分不出哪一隊 → 小組名放前面、俱樂部名放後面且先省略，
+// 俱樂部名改次要文字色，讓小組名先被看到。
+const CLUB: JSX.CSSProperties = { flexShrink: 1000, minWidth: '2em', color: 'var(--d2-text-2)' };
 
 export function EntryNameParts({ name, subgroupName }: { name: string; subgroupName?: string | null }): JSX.Element {
   const parts = splitEntryName(name, subgroupName);
   if (!parts) return <em>{name}</em>;
   return (
     <span style={WRAP}>
-      <em style={headStyle(parts.head)} data-entry-head>{parts.head}</em>
-      {/* 小組段也用 em：字重與俱樂部段一致（組別卡的 em 是粗體）。 */}
-      <em style={TAIL} data-entry-tail>{parts.tail}</em>
+      <em style={{ ...TAIL, ...(approxEm(parts.tail) > 4 ? { minWidth: '4em' } : { flexShrink: 0 }) }} data-entry-tail>{parts.tail}</em>
+      <em style={CLUB} data-entry-head>{parts.head}</em>
     </span>
   );
 }

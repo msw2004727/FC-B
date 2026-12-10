@@ -668,7 +668,7 @@ function RosterView({ env, cid, enId }: { env: CpInjectedEnv; cid: string; enId:
       <CpCard>
         <div class="cp3-roster-head">
           {/* ASSUMPTION: 名單這頁的 listEntries 已經帶 teamLogo，不再多打一筆 listEntriesForCrest。 */}
-          <TeamCrest teamId={entry.teamId} name={entry.name} teamLogo={entry.teamLogo} size={48} />
+          <TeamCrest teamId={entry.teamId} name={entry.name} teamLogo={entry.teamLogo} size={48} subgroup={entry.subgroupName} />
           <div class="cp3-roster-head__t">
             <h2 class="cps-title"><EntryTitle name={entry.name} subgroupName={entry.subgroupName} /></h2>
             <p class="cps-sub">{division.name}　{ct('formatN', { n: division.playersOnField })}</p>

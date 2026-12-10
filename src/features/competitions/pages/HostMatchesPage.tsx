@@ -70,6 +70,7 @@ import { HostFlexCards, type FlexWriteResult, type ShiftRequest, type SwapReques
 import { HostVs, SlotSection, SlotSheet } from './host-slots';
 import { applySlotTeams, slotBoardOf, slotOfEntry, type SlotBoard } from '../data/slot-board';
 import { AckSheet } from '../ui/ack-sheet';
+import { subgroupFirst } from '../ui/entry-name';
 import { LiveLinkSheet } from '../live-link/LiveLinkSheet';
 import { parseLiveUrl, type LiveLink } from '../live-link/platforms';
 import { dangerConfirm } from '../ui/danger-confirm';
@@ -1114,7 +1115,7 @@ function HostMatchesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
             </p>
             <div class="cp3-score">
               <div class="cp3-score__team">
-                <span class="cp3-score__name">{active.home.name}</span>
+                <span class="cp3-score__name">{subgroupFirst(active.home.name, crests)}</span>
                 <div class="cp3-score__num">{panel.home}</div>
                 <div class="cp3-score__btns">
                   <button type="button" class="cp3-stepbtn" aria-label={ct('scoreMinus')} disabled={busy || panel.home <= 0} onClick={() => patchPanel({ home: stepScore(panel.home, -1) })}>−</button>
@@ -1123,7 +1124,7 @@ function HostMatchesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
               </div>
               <span class="cp3-score__colon">：</span>
               <div class="cp3-score__team">
-                <span class="cp3-score__name">{active.away.name}</span>
+                <span class="cp3-score__name">{subgroupFirst(active.away.name, crests)}</span>
                 <div class="cp3-score__num">{panel.away}</div>
                 <div class="cp3-score__btns">
                   <button type="button" class="cp3-stepbtn" aria-label={ct('scoreMinus')} disabled={busy || panel.away <= 0} onClick={() => patchPanel({ away: stepScore(panel.away, -1) })}>−</button>
@@ -1162,8 +1163,8 @@ function HostMatchesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
                 if (value === 'home' || value === 'away') patchPanel({ side: value });
               }}
               options={[
-                { value: 'home', label: active.home.name },
-                { value: 'away', label: active.away.name },
+                { value: 'home', label: subgroupFirst(active.home.name, crests) },
+                { value: 'away', label: subgroupFirst(active.away.name, crests) },
               ]}
             />
             <Textarea

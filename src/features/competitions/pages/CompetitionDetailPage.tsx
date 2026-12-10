@@ -29,7 +29,7 @@ import { buildReportInput } from '../payload';
 import { COACH_SUBGROUP_ENTRY_ENABLED, liveEntryUnits } from '../data/entry-units';
 import { RegisterSheet } from '../ui/register-sheet';
 import { pickCoachEntries } from '../coach-manage';
-import { EntryNameParts } from '../ui/entry-name';
+import { EntryNameParts, subgroupFirst } from '../ui/entry-name';
 import { competitionPhase, type CompetitionPhase } from '../data/present';
 import { detailHero, nextUp } from '../data/schedule-present';
 import { firstVenueName, formatInAppDates } from '../data/list-cards';
@@ -734,7 +734,7 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
   // 已排賽程：首屏摘要有場次、有積分榜，或組別記著產生過的場次數（都是手上已有的資料，不另讀）。
   const scheduled = summary.length > 0 || standings.length > 0 || divisions.some((division) => (division.scheduledMatches ?? 0) > 0);
   // 頂部一律用首屏的摘要（當日或首場日那一片），不用「全部賽程」。不增加讀取。
-  const hero = detailHero({
+  const heroModel = detailHero({
     phase,
     status: competition.status,
     statusReason: competition.statusReason,
@@ -746,6 +746,14 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
     venues: competition.venues,
     now,
   });
+  // 站長 12-10：頂部「下一場／首場」與冠軍是純文字，小組隊改成小組名在前（同俱樂部兩隊不會都顯示成同一串俱樂部名）。
+  const hero = {
+    ...heroModel,
+    cells: heroModel.cells.map((cell) => (cell.kind === 'next' || cell.kind === 'first'
+      ? { ...cell, home: cell.home && subgroupFirst(cell.home, entries), away: cell.away && subgroupFirst(cell.away, entries) }
+      : cell)),
+    champions: heroModel.champions.map((row) => (row.name ? { ...row, name: subgroupFirst(row.name, entries) } : row)),
+  };
   const clubTeamId = competition.hostType === 'club' ? competition.hostTeamId : null;
 
   // 賽事資訊卡（站長 12-03）：所有階段都留著；報名截止或名單已鎖時報名期間列加「報名已結束」，完整規則在賽事規則頁。
@@ -1524,7 +1532,7 @@ function DivisionBlock({
       <a class="d2-div__team" href={`/competitions/${cid}/entries/${entry.id}`} onClick={(event) => { event.preventDefault(); event.stopPropagation(); route(`/competitions/${cid}/entries/${entry.id}`); }}>
         <span class="cps-li__main">
           <span class="cp3-tn">
-            <TeamCrest teamId={entry.teamId} name={entry.name} teamLogo={entry.teamLogo} size={28} />
+            <TeamCrest teamId={entry.teamId} name={entry.name} teamLogo={entry.teamLogo} size={28} subgroup={entry.subgroupName} />
             <EntryNameParts name={entry.name} subgroupName={entry.subgroupName} />
           </span>
         </span>
@@ -1594,7 +1602,7 @@ function TeamsBlock({ divisions, entries, cid, initialOpen }: {
                     <a class="d2-div__team" href={`/competitions/${cid}/entries/${entry.id}`} onClick={(event) => { event.preventDefault(); route(`/competitions/${cid}/entries/${entry.id}`); }}>
                       <span class="cps-li__main">
                         <span class="cp3-tn">
-                          <TeamCrest teamId={entry.teamId} name={entry.name} teamLogo={entry.teamLogo} size={28} />
+                          <TeamCrest teamId={entry.teamId} name={entry.name} teamLogo={entry.teamLogo} size={28} subgroup={entry.subgroupName} />
                           <EntryNameParts name={entry.name} subgroupName={entry.subgroupName} />
                         </span>
                       </span>
