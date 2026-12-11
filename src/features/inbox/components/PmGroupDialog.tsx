@@ -1,0 +1,698 @@
+// 群組聊天室（2026-12-11 站長第二版）：和 1:1 私訊同一套外觀與行為（樂觀送出、表情回應、編輯撤回、iOS 鍵盤保護），
+// 另外顯示發言者頭像與名字（連續發言只顯示一次）、標題顯示群組名＋人數，成員面板可看成員、改名與加人（建立者）、退出群組。
+// 資料一律走 pm-chat-api（後端未開放時這個元件不會被打開：入口只在 available=true 時出現）。
+import type { ComponentChildren, JSX } from 'preact';
+import { createPortal } from 'preact/compat';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
+
+import { pushOverlay } from '@/core/overlay-back';
+import { useLegacyT } from '@/i18n/i18n';
+import { useViewer } from '@/features/profile/data/viewer';
+import { appConfirm } from '@/ui/AppConfirm';
+import { Avatar } from '@/ui/Avatar';
+import { toast } from '@/ui/Toast';
+
+import {
+  PM_GROUP_MAX_MEMBERS,
+  PM_GROUP_NAME_MAX,
+  getPmChatApi,
+  normalizePmGroupName,
+  type PmGroupInfo,
+  type PmGroupMessage,
+  type PmReaction,
+} from '../data/pm-chat-api';
+import {
+  discardGroupMessage,
+  enqueueGroupMessage,
+  mergeGroupOutbox,
+  pruneGroupDelivered,
+  pruneGroupSentFor,
+  retryGroupMessage,
+  useGroupOutbox,
+  type PmGroupOutboxItem,
+} from '../data/pm-group-outbox';
+import { PM_MAX_BODY_LENGTH } from '../data/pm-repo';
+import {
+  effectiveReactions,
+  settleReactions,
+  summarizeReactions,
+  toggleMyReaction,
+  usePmReactionVersion,
+} from '../data/pm-reactions';
+import {
+  PmBubbleMenu,
+  PmReactButton,
+  PmReactionChips,
+  layoutPmRows,
+  useDismissReactTray,
+  useLongPress,
+  usePmViewportGuard,
+} from './pm-chat-parts';
+import { pmGroupColorIndex, pmGroupColorStyle } from './pm-group-colors';
+import { GroupIcon } from './pm-group-icon';
+import { closePmGroupDialog, usePmGroupTarget } from './pm-group-store';
+import { PmFriendPicker, usePickerFriends } from './PmFriendPicker';
+import { renderPmMessageBody } from './pm-message-format';
+import { PmRoleTag, pmRoleCardClass, pmSpecialRole } from './pm-role';
+import { pmClock, pmDayKey, pmDayLabel, pmMillis } from './pm-time';
+import './pm-dialog.css';
+import './pm-group.css';
+
+const MARK_READ_DEBOUNCE_MS = 500;
+const COUNT_SHOW_FROM = 250;
+
+function errorCode(err: unknown): string {
+  return err && typeof err === 'object' && 'code' in err ? String((err as { code?: unknown }).code ?? '') : '';
+}
+function errorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : '';
+}
+
+function Bubble(props: { interactive: boolean; open: boolean; onToggle: () => void; children: ComponentChildren }): JSX.Element {
+  const press = useLongPress(() => {
+    if (props.interactive && !props.open) props.onToggle();
+  });
+  if (!props.interactive) return <div class="pm-message-bubble">{props.children}</div>;
+  return (
+    <div
+      class="pm-message-bubble"
+      role="button"
+      tabIndex={0}
+      aria-expanded={props.open}
+      aria-haspopup="menu"
+      onPointerDown={press.onPointerDown}
+      onPointerUp={press.onPointerUp}
+      onPointerLeave={press.onPointerLeave}
+      onPointerCancel={press.onPointerCancel}
+      onClick={(event) => {
+        if (press.consumeClick()) return;
+        if ((event.target as Element | null)?.closest('a')) return;
+        props.onToggle();
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        event.preventDefault();
+        props.onToggle();
+      }}
+    >
+      {props.children}
+    </div>
+  );
+}
+
+type SheetMode = 'list' | 'rename' | 'add';
+
+/** 成員面板：成員名單、改名與加人（建立者）、退出群組。 */
+function MembersSheet(props: {
+  info: PmGroupInfo;
+  myUid: string;
+  onClose: () => void;
+}): JSX.Element {
+  const lt = useLegacyT();
+  const api = getPmChatApi();
+  const { info, myUid } = props;
+  const isOwner = info.ownerUid === myUid;
+  const [mode, setMode] = useState<SheetMode>('list');
+  const [name, setName] = useState(info.name);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const friends = usePickerFriends(myUid);
+  const memberSet = useMemo(() => new Set(info.members.map((m) => m.uid)), [info.members]);
+  const room = Math.max(0, PM_GROUP_MAX_MEMBERS - info.members.length);
+  const unknown = lt('未知用戶', '未知用戶');
+
+  const run = async (task: () => Promise<void>, failText: string): Promise<boolean> => {
+    setBusy(true);
+    try {
+      await task();
+      return true;
+    } catch (err) {
+      console.warn('[pm-group] action failed', err);
+      toast.show({ message: failText, tone: 'error' });
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const saveName = async (): Promise<void> => {
+    const safe = normalizePmGroupName(name);
+    if (!safe || busy) return;
+    if (safe === info.name) {
+      setMode('list');
+      return;
+    }
+    const ok = await run(() => api.renamePmGroup({ groupId: info.groupId, name: safe }), lt('改名失敗，請稍後再試', '改名失敗，請稍後再試'));
+    if (ok) setMode('list');
+  };
+  const addMembers = async (): Promise<void> => {
+    if (picked.length === 0 || busy) return;
+    const ok = await run(
+      () => api.addPmGroupMembers({ groupId: info.groupId, memberUids: picked }),
+      lt('邀請失敗，請稍後再試', '邀請失敗，請稍後再試'),
+    );
+    if (ok) {
+      setPicked([]);
+      setMode('list');
+    }
+  };
+  const leave = async (): Promise<void> => {
+    if (busy) return;
+    const yes = await appConfirm(lt('退出「{name}」？', '退出「{name}」？', { name: info.name }), {
+      okText: lt('退出群組', '退出群組'),
+      danger: true,
+    });
+    if (!yes) return;
+    const ok = await run(() => api.leavePmGroup({ groupId: info.groupId }), lt('退出失敗，請稍後再試', '退出失敗，請稍後再試'));
+    if (ok) closePmGroupDialog();
+  };
+
+  let title = lt('成員 {n}', '成員 {n}', { n: info.members.length });
+  if (mode === 'rename') title = lt('群組名稱', '群組名稱');
+  if (mode === 'add') title = lt('邀請好友', '邀請好友');
+
+  return (
+    <div class="pmg-sheet" role="dialog" aria-modal="true" aria-label={title}>
+      <header class="pmg-sheet-head">
+        <button
+          type="button"
+          class="pm-dialog-close pmg-sheet-back"
+          aria-label={lt('返回', '返回')}
+          onClick={() => (mode === 'list' ? props.onClose() : setMode('list'))}
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M14.5 5.5 8 12l6.5 6.5" /></svg>
+        </button>
+        <strong>{title}</strong>
+        {mode === 'add' && <span class="pmg-sheet-count">{picked.length}/{room}</span>}
+      </header>
+
+      {mode === 'list' && (
+        <div class="pmg-sheet-body">
+          {isOwner && (
+            <div class="pmg-actions">
+              <button type="button" class="pmg-action" onClick={() => { setName(info.name); setMode('rename'); }}>
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4.5 19.5h4l10-10-4-4-10 10z" /><path d="M13 7l4 4" /></svg>
+                {lt('改名', '改名')}
+              </button>
+              <button type="button" class="pmg-action" disabled={room === 0} onClick={() => setMode('add')}>
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="9.5" cy="8.5" r="3.3" /><path d="M3.5 19.5c.7-3.3 3-5.1 6-5.1 1.6 0 3 .5 4.1 1.5" /><path d="M18 13.5v6M15 16.5h6" /></svg>
+                {lt('加人', '加人')}
+              </button>
+            </div>
+          )}
+          <ul class="pmg-members">
+            {info.members.map((m) => (
+              <li key={m.uid} class={`pmg-member${pmRoleCardClass(pmSpecialRole(m.siteRole))}`}>
+                <Avatar name={m.name || unknown} pictureUrl={m.avatar || null} size="md" decorative class="pmp-av" />
+                <span class="pmp-name" data-no-translate>{m.name || unknown}</span>
+                <PmRoleTag role={pmSpecialRole(m.siteRole)} />
+                {m.uid === info.ownerUid && <span class="pmg-badge">{lt('建立者', '建立者')}</span>}
+                {m.uid === myUid && <span class="pmg-badge is-me">{lt('你', '你')}</span>}
+              </li>
+            ))}
+          </ul>
+          <button type="button" class="pmg-leave" disabled={busy} onClick={() => void leave()}>
+            {lt('退出群組', '退出群組')}
+          </button>
+        </div>
+      )}
+
+      {mode === 'rename' && (
+        <form
+          class="pmg-sheet-body pmg-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void saveName();
+          }}
+        >
+          <input
+            class="pmg-input pm-dialog-search"
+            value={name}
+            maxLength={PM_GROUP_NAME_MAX}
+            aria-label={lt('群組名稱', '群組名稱')}
+            onInput={(event) => setName(event.currentTarget.value)}
+          />
+          <button type="submit" class="pmg-primary" disabled={busy || !normalizePmGroupName(name)}>
+            {lt('儲存', '儲存')}
+          </button>
+        </form>
+      )}
+
+      {mode === 'add' && (
+        <div class="pmg-sheet-body pmg-add">
+          <div class="pmg-scroll">
+            <PmFriendPicker friends={friends} exclude={memberSet} max={room} selected={picked} onChange={setPicked} />
+          </div>
+          <button type="button" class="pmg-primary" disabled={busy || picked.length === 0} onClick={() => void addMembers()}>
+            {picked.length > 0 ? lt('邀請 {n} 人', '邀請 {n} 人', { n: picked.length }) : lt('邀請', '邀請')}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function PmGroupDialog(): JSX.Element | null {
+  const lt = useLegacyT();
+  const { uid } = useViewer();
+  const target = usePmGroupTarget();
+  const api = getPmChatApi();
+  const myUid = String(uid ?? '');
+  const groupId = target?.groupId ?? '';
+  const scope = `g:${groupId}`;
+
+  const overlayRef = useRef<HTMLDivElement | null>(null);
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const mountedRef = useRef(true);
+  const [info, setInfo] = useState<PmGroupInfo | null | undefined>(undefined);
+  const [messages, setMessages] = useState<PmGroupMessage[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const [composeBody, setComposeBody] = useState('');
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [reactKey, setReactKey] = useState<string | null>(null);
+  useDismissReactTray(reactKey, () => setReactKey(null));
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [sheet, setSheet] = useState(false);
+  usePmReactionVersion();
+
+  const outbox = useGroupOutbox(myUid, groupId);
+  const merged = useMemo(() => mergeGroupOutbox(messages, outbox), [messages, outbox]);
+  const rows = merged.rows;
+  const lastKey = rows.length > 0 ? rows[rows.length - 1]!.key : '';
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    setInfo(undefined);
+    setMessages([]);
+    setLoaded(false);
+    setComposeBody('');
+    setSelectedKey(null);
+    setSheet(false);
+  }, [groupId]);
+
+  useEffect(() => {
+    if (merged.delivered.length > 0) pruneGroupDelivered(merged.delivered);
+  }, [merged]);
+
+  useEffect(() => {
+    if (!myUid || !groupId) return undefined;
+    return () => pruneGroupSentFor(myUid, groupId);
+  }, [myUid, groupId]);
+
+  useEffect(() => {
+    settleReactions(scope, messages, myUid);
+  }, [messages, scope, myUid]);
+
+  useEffect(() => {
+    if (!target) return undefined;
+    document.body.classList.add('pm-dialog-open');
+    return () => document.body.classList.remove('pm-dialog-open');
+  }, [target]);
+
+  usePmViewportGuard(overlayRef, listRef, groupId || null);
+
+  // 送出後輸入框回到一行高。
+  useEffect(() => {
+    if (!composeBody && inputRef.current) inputRef.current.style.height = '';
+  }, [composeBody]);
+
+  useEffect(() => {
+    const list = listRef.current;
+    if (list) list.scrollTop = list.scrollHeight;
+  }, [rows.length, lastKey]);
+
+  // 返回鍵／Esc：先關成員面板，再關聊天室。
+  useEffect(() => {
+    if (!target) return undefined;
+    const release = pushOverlay(() => {
+      closePmGroupDialog();
+      return true;
+    });
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (sheet) setSheet(false);
+      else closePmGroupDialog();
+    };
+    document.addEventListener('keydown', onKey, true);
+    return () => {
+      release();
+      document.removeEventListener('keydown', onKey, true);
+    };
+  }, [target, sheet]);
+
+  // 訂閱群組資料與訊息；有新訊息就（延遲）標記已讀。
+  useEffect(() => {
+    if (!groupId || !myUid) return undefined;
+    let active = true;
+    let readTimer: ReturnType<typeof setTimeout> | null = null;
+    const offInfo = api.subscribeGroup(groupId, (next) => {
+      if (active) setInfo(next);
+    }, (err) => console.warn('[pm-group] info load failed', err));
+    const offMsgs = api.subscribeGroupMessages(groupId, (next) => {
+      if (!active) return;
+      setMessages(next);
+      setLoaded(true);
+      if (readTimer) clearTimeout(readTimer);
+      readTimer = setTimeout(() => {
+        api.markPmGroupRead({ groupId }).catch((err) => console.warn('[pm-group] mark read failed', err));
+      }, MARK_READ_DEBOUNCE_MS);
+    }, (err) => {
+      if (!active) return;
+      console.warn('[pm-group] messages load failed', err);
+      setLoaded(true);
+    });
+    return () => {
+      active = false;
+      if (readTimer) clearTimeout(readTimer);
+      offInfo();
+      offMsgs();
+    };
+  }, [groupId, myUid, api]);
+
+  const handleSend = useCallback((): void => {
+    if (!groupId || !myUid || !info) return;
+    const body = composeBody.trim();
+    if (!body) return;
+    if (body.length > PM_MAX_BODY_LENGTH) {
+      toast.show({ message: lt('訊息最多 {max} 字', '訊息最多 {max} 字', { max: PM_MAX_BODY_LENGTH }), tone: 'error' });
+      return;
+    }
+    enqueueGroupMessage(myUid, groupId, body);
+    setComposeBody('');
+    setSelectedKey(null);
+  }, [groupId, myUid, info, composeBody, lt]);
+
+  const actFail = useCallback((err: unknown, fallback: string): void => {
+    const code = errorCode(err);
+    if (code.includes('failed-precondition') && errorMessage(err).includes('already read')) {
+      toast.show({ message: lt('已有人讀過，無法編輯或撤回', '已有人讀過，無法編輯或撤回'), tone: 'error' });
+    } else {
+      toast.show({ message: fallback, tone: 'error' });
+    }
+  }, [lt]);
+
+  const handleEdit = useCallback(async (message: PmGroupMessage): Promise<void> => {
+    if (busyId) return;
+    const next = window.prompt(lt('編輯訊息', '編輯訊息'), message.body);
+    if (next == null) return;
+    const body = next.trim();
+    if (!body || body.length > PM_MAX_BODY_LENGTH) return;
+    setBusyId(message.id);
+    try {
+      await api.editGroupMessage({ groupId, messageId: message.id, body });
+    } catch (err) {
+      if (mountedRef.current) actFail(err, lt('編輯失敗，請稍後再試', '編輯失敗，請稍後再試'));
+    } finally {
+      if (mountedRef.current) setBusyId(null);
+    }
+  }, [api, groupId, busyId, lt, actFail]);
+
+  const handleRecall = useCallback(async (message: PmGroupMessage): Promise<void> => {
+    if (busyId) return;
+    if (!window.confirm(lt('確定要撤回這則訊息嗎？', '確定要撤回這則訊息嗎？'))) return;
+    setBusyId(message.id);
+    try {
+      await api.recallGroupMessage({ groupId, messageId: message.id });
+    } catch (err) {
+      if (mountedRef.current) actFail(err, lt('撤回失敗，請稍後再試', '撤回失敗，請稍後再試'));
+    } finally {
+      if (mountedRef.current) setBusyId(null);
+    }
+  }, [api, groupId, busyId, lt, actFail]);
+
+  const handleReact = useCallback(async (message: PmGroupMessage, picked: PmReaction): Promise<void> => {
+    setSelectedKey(null);
+    const ok = await toggleMyReaction({
+      scope,
+      messageId: message.id,
+      myUid,
+      server: message.reactions,
+      picked,
+      send: (reaction) => api.reactGroupMessage({ groupId, messageId: message.id, reaction }),
+    });
+    if (!ok && mountedRef.current) {
+      toast.show({ message: lt('表情回應失敗，請稍後再試', '表情回應失敗，請稍後再試'), tone: 'error' });
+    }
+  }, [scope, myUid, api, groupId, lt]);
+
+  const sendFailText = (item: PmGroupOutboxItem): string => {
+    if (item.error === 'rate') return lt('私訊太頻繁，請稍後再試', '私訊太頻繁，請稍後再試');
+    if (item.error === 'denied') return lt('你已不在這個群組', '你已不在這個群組');
+    return lt('私訊送出失敗', '私訊送出失敗');
+  };
+
+  if (!target) return null;
+
+  const unknown = lt('未知用戶', '未知用戶');
+  const title = info?.name || target.name || lt('群組', '群組');
+  const memberCount = info?.members.length ?? 0;
+  const members = new Map((info?.members ?? []).map((m) => [m.uid, m]));
+  const otherMembers = (info?.members ?? []).filter((m) => m.uid !== myUid);
+  const othersReadAt = otherMembers.map((m) => m.lastReadAt ?? 0);
+  const othersReadSeq = otherMembers.map((m) => m.readSeq ?? 0);
+  const nowMs = Date.now();
+
+  const cells = layoutPmRows(rows.map((row) => {
+    if (row.item) return { sender: myUid, at: row.item.createdAt };
+    const m = row.message!;
+    return { sender: m.kind === 'system' ? 'system' : m.fromUid, at: pmMillis(m.createdAt) };
+  }));
+
+  const nodes: JSX.Element[] = [];
+  rows.forEach((row, i) => {
+    const { at, newDay, joinsPrev, isLast } = cells[i]!;
+    if (newDay && at != null) {
+      nodes.push(<div key={`day-${pmDayKey(at)}`} class="pm-day" role="separator"><span>{pmDayLabel(at, nowMs)}</span></div>);
+    }
+    const message = row.message;
+    if (message?.kind === 'system') {
+      const text = message.body || message.preview || '';
+      nodes.push(<div key={row.key} class="pmg-system" role="note"><span data-no-translate>{text}</span></div>);
+      return;
+    }
+    const item = row.item;
+    const own = item ? true : message!.fromUid === myUid;
+    const status = message?.status ?? 'active';
+    const recalled = status === 'recalled';
+    const edited = status === 'edited';
+    const createdMs = at ?? 0;
+    const seqRead = typeof message?.seq === 'number' ? othersReadSeq.filter((s) => s >= message!.seq!).length : -1;
+    const readCount = own && message
+      ? (seqRead >= 0 ? seqRead : othersReadAt.filter((t) => t >= createdMs).length)
+      : 0;
+    const within24h = !!message && !recalled && createdMs > 0 && (nowMs - createdMs) <= 24 * 60 * 60 * 1000;
+    const isBusy = !!message && busyId === message.id;
+    const canEdit = own && !!message && !recalled && readCount === 0 && !isBusy;
+    const canRecall = own && !!message && !recalled && within24h && !isBusy;
+    const menuable = canEdit || canRecall;
+    const canReact = !!message && !recalled && !isBusy;
+    const selected = menuable && selectedKey === row.key;
+    const reactOpen = canReact && reactKey === row.key;
+    const reactionMap = message && !recalled ? effectiveReactions(scope, message.id, message.reactions, myUid) : {};
+    const summary = summarizeReactions(reactionMap, myUid);
+    const rendered = renderPmMessageBody(item ? item.body : recalled ? lt('訊息已撤回', '訊息已撤回') : message!.body);
+    const sending = item?.state === 'sending';
+    const failed = item?.state === 'failed';
+    const sender = message && !own ? members.get(message.fromUid) : undefined;
+    const senderName = sender?.name || message?.senderName || unknown;
+    const senderAvatar = sender?.avatar || message?.senderAvatar || '';
+    const showSender = !own && !joinsPrev;
+    const senderRole = sender ? pmSpecialRole(sender.siteRole) : null;
+    // 對方的氣泡依伺服器色號上色（backend-plan §8.1）；自己的維持藍綠漸層。
+    const colorStyle = message && !own ? pmGroupColorStyle(pmGroupColorIndex(message.fromUid, info?.memberColors)) : undefined;
+
+    const meta: string[] = [];
+    if (sending) meta.push(lt('傳送中', '傳送中'));
+    else if (!failed) {
+      if (at != null && (isLast || edited || isBusy)) meta.push(pmClock(at));
+      if (isBusy) meta.push(lt('處理中', '處理中'));
+      if (edited) meta.push(lt('已編輯', '已編輯'));
+      if (own && isLast && readCount > 0) meta.push(lt('已讀 {n}', '已讀 {n}', { n: readCount }));
+    }
+
+    const cls = [
+      'pm-message', own ? 'is-own' : 'is-peer', 'is-group',
+      joinsPrev ? 'is-joined' : '', isLast ? 'is-last' : '', recalled ? 'is-recalled' : '',
+      sending ? 'is-sending' : '', failed ? 'is-failed' : '', item ? 'is-local' : '',
+      isBusy ? 'is-pending' : '', selected ? 'is-selected' : '', reactOpen ? 'is-reacting' : '',
+      summary.length > 0 ? 'has-reacts' : '',
+    ].filter(Boolean).join(' ');
+
+    nodes.push(
+      <article key={row.key} class={cls} data-message-id={message?.id} style={colorStyle}>
+        {showSender && (
+          <span class="pmg-sender">
+            <span class="pmg-sender-name" data-no-translate>{senderName}</span>
+            <PmRoleTag role={senderRole} />
+          </span>
+        )}
+        <div class="pmg-line">
+          {!own && (
+            <span class="pmg-av-slot">
+              {showSender && <Avatar name={senderName} pictureUrl={senderAvatar || null} size="sm" decorative class="pmg-av" />}
+            </span>
+          )}
+          <div class="pmg-col">
+            <div class="pm-message-wrap">
+              <Bubble interactive={menuable} open={selected} onToggle={() => setSelectedKey(selected ? null : row.key)}>
+                {rendered.nodes}
+              </Bubble>
+              <PmReactionChips summary={summary} />
+              {canReact && message && (
+                <PmReactButton
+                  open={reactOpen}
+                  mine={reactionMap[myUid] ?? null}
+                  below={i === 0}
+                  onToggle={() => {
+                    setSelectedKey(null);
+                    setReactKey(reactOpen ? null : row.key);
+                  }}
+                  onPick={(picked) => {
+                    setReactKey(null);
+                    void handleReact(message, picked);
+                  }}
+                />
+              )}
+            </div>
+            {(meta.length > 0 || failed) && (
+              <div class="pm-message-meta">
+                {failed && item ? (
+                  <>
+                    <span class="pm-message-fail">
+                      <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="7" /><path d="M8 4.6v4.1M8 11.2v.2" /></svg>
+                      {sendFailText(item)}
+                    </span>
+                    <button type="button" class="pm-message-retry" onClick={() => retryGroupMessage(item.localId)}>{lt('重試', '重試')}</button>
+                    <button type="button" class="pm-message-discard" onClick={() => discardGroupMessage(item.localId)}>{lt('刪除', '刪除')}</button>
+                  </>
+                ) : (
+                  <span>{meta.join(' · ')}</span>
+                )}
+              </div>
+            )}
+            {selected && message && (
+              <PmBubbleMenu
+                messageId={message.id}
+                onEdit={() => {
+                  setSelectedKey(null);
+                  void handleEdit(message);
+                }}
+                onRecall={() => {
+                  setSelectedKey(null);
+                  void handleRecall(message);
+                }}
+              />
+            )}
+          </div>
+        </div>
+      </article>,
+    );
+  });
+
+  const gone = info === null;
+  const canSend = composeBody.trim().length > 0 && !gone && !!info;
+
+  return createPortal(
+    <div
+      class="pm-dialog-overlay pmg-overlay"
+      ref={overlayRef}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) closePmGroupDialog();
+      }}
+    >
+      <section class="pm-dialog" role="dialog" aria-modal="true" aria-label={title}>
+        <header class="pm-dialog-header">
+          <button type="button" class="pm-dialog-close" aria-label={lt('關閉', '關閉')} onClick={() => closePmGroupDialog()}>
+            <svg class="pm-dialog-close-back" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M14.5 5.5 8 12l6.5 6.5" /></svg>
+            <svg class="pm-dialog-close-x" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" /></svg>
+          </button>
+          <span class="pmg-head-av" aria-hidden="true"><GroupIcon /></span>
+          <span class="pm-dialog-title">
+            <strong class="pm-dialog-peer-name" data-no-translate>{title}</strong>
+            {memberCount > 0 && <span class="pm-dialog-sub">({memberCount})</span>}
+          </span>
+          <button
+            type="button"
+            class="pm-dialog-search-toggle"
+            aria-label={lt('成員', '成員')}
+            aria-expanded={sheet}
+            disabled={!info}
+            onClick={() => setSheet(true)}
+          >
+            <GroupIcon />
+          </button>
+        </header>
+
+        <div
+          class="pm-dialog-messages"
+          ref={listRef}
+          onClick={(event) => {
+            if (selectedKey && !(event.target as Element | null)?.closest('.pm-message.is-selected')) setSelectedKey(null);
+          }}
+        >
+          {nodes.length > 0 ? nodes : gone ? (
+            <div class="pm-empty-dialog">{lt('你已不在這個群組', '你已不在這個群組')}</div>
+          ) : loaded ? (
+            <div class="pm-dialog-hello" aria-hidden="true">
+              <span class="pm-dialog-hello-avatar pmg-hello"><GroupIcon /></span>
+              <strong data-no-translate>{title}</strong>
+            </div>
+          ) : null}
+        </div>
+
+        <form
+          class="pm-dialog-compose"
+          onSubmit={(event) => {
+            event.preventDefault();
+            handleSend();
+          }}
+        >
+          <div class="pm-dialog-field">
+            <textarea
+              ref={inputRef}
+              class="pm-dialog-input"
+              maxLength={PM_MAX_BODY_LENGTH}
+              rows={1}
+              disabled={gone}
+              placeholder={lt('輸入訊息', '輸入訊息')}
+              aria-label={lt('輸入訊息', '輸入訊息')}
+              value={composeBody}
+              onInput={(event) => {
+                setComposeBody(event.currentTarget.value);
+                const el = event.currentTarget;
+                el.style.height = 'auto';
+                el.style.height = `${Math.min(el.scrollHeight, 112)}px`;
+              }}
+            />
+            {composeBody.length >= COUNT_SHOW_FROM && (
+              <span class="pm-dialog-count" aria-live="polite">{composeBody.length}/{PM_MAX_BODY_LENGTH}</span>
+            )}
+          </div>
+          <button
+            type="submit"
+            class="pm-dialog-send"
+            aria-label={lt('送出', '送出')}
+            disabled={!canSend}
+            onPointerDown={(event) => event.preventDefault()}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 19V5.5M6.2 11.2 12 5.4l5.8 5.8" /></svg>
+          </button>
+        </form>
+
+        {sheet && info && <MembersSheet info={info} myUid={myUid} onClose={() => setSheet(false)} />}
+      </section>
+    </div>,
+    document.body,
+  );
+}
+
+export default PmGroupDialog;

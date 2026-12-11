@@ -68,6 +68,7 @@ export function HostFlexCards({
   onShift,
   onSwap,
   onOpen,
+  lead,
   board,
 }: {
   ct: CompetitionsT;
@@ -78,6 +79,8 @@ export function HostFlexCards({
   onSwap: (input: SwapRequest) => Promise<FlexWriteResult>;
   /** 展開或點進順延、對調卡片時呼叫，父層用來清掉上一則成功公告。 */
   onOpen?: () => void;
+  /** 同一列左側（單一組別時放「隨機抽籤」，站長 12-09）。 */
+  lead?: JSX.Element | null;
   /** 矮板（新外觀卡 4-B）：與兩顆工具鈕放在同一片玻璃頂部；展開的卡接在這一片正下方。 */
   board?: JSX.Element | null;
 }): JSX.Element {
@@ -251,13 +254,15 @@ export function HostFlexCards({
 
   return (
     <>
-      {board || showShift || showSwap ? (
+      {board || showShift || showSwap || lead ? (
         <div style="position:relative">
         {/* cp-host 第 3 批退修：拿掉板外的 .d2-hero 框（框裡只剩板和一顆鈕、下方空一塊），「調整賽程 ▾」改放板下方一列靠右 */}
         {board}
-        {showShift || showSwap ? (
+        {showShift || showSwap || lead ? (
         /* cp-host 第 3 批：「整天順延」「兩場對調」合成「調整賽程 ▾」；面板、送出流程不變 */
         <div style={board ? 'display:flex;margin-top:8px' : 'display:flex'}>
+          {lead}
+          {showShift || showSwap ? (
           <Button
             id={ADJUST_ID}
             class="cph-pill"
@@ -272,6 +277,7 @@ export function HostFlexCards({
           >
             {ct('adjustSchedule')}
           </Button>
+          ) : null}
         </div>
         ) : null}
         {menuOpen ? (

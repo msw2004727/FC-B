@@ -11,6 +11,7 @@ import { toast } from '@/ui/Toast';
 import { UserTag } from '@/ui/UserTag';
 
 import { deriveAttendanceDisplay } from '../data/attendance-summary';
+import { coEventCount, coEventText } from './co-events';
 import { peekPublicSummary, primePublicSummaries } from '../data/public-profile-cache';
 import { FRIENDS_MAX_ENTRIES, loadAvatars, loadGraph, peekGraph, runSocialAction, SocialBusyError, subscribeFriends } from './friends-cache';
 import type { SocialEntry } from './social-callable';
@@ -27,7 +28,7 @@ import './friends.css';
  */
 
 type Filter = 'all' | 'friends' | 'following';
-type SortKey = 'name' | 'part' | 'done' | 'rate';
+type SortKey = 'name' | 'co' | 'part' | 'done' | 'rate';
 interface SortState {
   key: SortKey;
   dir: 1 | -1;
@@ -62,8 +63,15 @@ const PM_ICON = (
   </svg>
 );
 
+/** 「一起」只算互為好友（站長 12-09 預設）；只是關注的列不算。 */
+function coValue(owner: string, row: Row): number | null {
+  if (!row.entry.fr) return null;
+  const count = coEventCount(peekPublicSummary(owner), peekPublicSummary(row.uid));
+  return count ? count.n : null;
+}
+
 /** 排序值：沒有統計（讀取中、讀不到、沒文件）一律排最後。 */
-function statValue(uid: string, key: SortKey): number | null {
+function statValue(uid: string, key: Exclude<SortKey, 'co'>): number | null {
   const summary = peekPublicSummary(uid);
   if (!summary || !summary.exists) return null;
   const v2 = summary.v2;
@@ -132,8 +140,8 @@ export function FriendsPanel({ owner, active }: { owner: string; active: boolean
     const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
     list.sort((a, b) => {
       if (sort.key === 'name') return collator.compare(a.name, b.name) * sort.dir;
-      const va = statValue(a.uid, sort.key);
-      const vb = statValue(b.uid, sort.key);
+      const va = sort.key === 'co' ? coValue(owner, a) : statValue(a.uid, sort.key);
+      const vb = sort.key === 'co' ? coValue(owner, b) : statValue(b.uid, sort.key);
       if (va === null && vb === null) return collator.compare(a.name, b.name);
       if (va === null) return 1;
       if (vb === null) return -1;
@@ -153,6 +161,8 @@ export function FriendsPanel({ owner, active }: { owner: string; active: boolean
     if (!active) return;
     const uids = sort.key === 'name' ? shown.map((r) => r.uid) : rows.map((r) => r.uid);
     if (uids.length === 0) return;
+    // 「一起」要用自己的統計（和名片共用快取，通常已讀過）。
+    if (owner) uids.push(owner);
     let alive = true;
     primePublicSummaries(uids)
       .catch(() => undefined)
@@ -288,6 +298,7 @@ export function FriendsPanel({ owner, active }: { owner: string; active: boolean
               <tr>
                 {sortHead('name', lt('名字', '名字'), 'ff-col-name')}
                 <th class="ff-col-pm" scope="col"><span class="ff-sr">{lt('私訊', '私訊')}</span></th>
+                {sortHead('co', lt('一起', '一起'), 'ff-col-num ff-col-co')}
                 {sortHead('part', lt('參與', '參與'), 'ff-col-num')}
                 {sortHead('done', lt('完成', '完成'), 'ff-col-num')}
                 {sortHead('rate', lt('出席', '出席'), 'ff-col-num ff-col-rate')}
@@ -299,6 +310,7 @@ export function FriendsPanel({ owner, active }: { owner: string; active: boolean
                     <tr key={`sk${i}`} class="ff-skel" aria-hidden="true">
                       <td class="ff-col-name"><span class="ff-sk ff-sk-ic" /><span class="ff-sk ff-sk-av" /><span class="ff-sk ff-sk-name" /></td>
                       <td class="ff-col-pm"><span class="ff-sk ff-sk-btn" /></td>
+                      <td class="ff-col-num ff-col-co"><span class="ff-sk ff-sk-num" /></td>
                       <td class="ff-col-num"><span class="ff-sk ff-sk-num" /></td>
                       <td class="ff-col-num"><span class="ff-sk ff-sk-num" /></td>
                       <td class="ff-col-num ff-col-rate"><span class="ff-sk ff-sk-num" /></td>
@@ -354,6 +366,9 @@ export function FriendsPanel({ owner, active }: { owner: string; active: boolean
                           >
                             {PM_ICON}
                           </button>
+                        </td>
+                        <td class="ff-col-num ff-col-co">
+                          {friend ? coEventText(coEventCount(peekPublicSummary(owner), summary)) : ''}
                         </td>
                         <td class="ff-col-num">{d ? d.participatedText : '--'}</td>
                         <td class="ff-col-num">{d ? d.completedText : '--'}</td>

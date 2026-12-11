@@ -54,6 +54,12 @@ describe('statusTargetsOf', () => {
     expect(statusTargetsOf('postponed')).toEqual(['published', 'cancelled']);
   });
 
+  it('不能取消（協辦）：published → [postponed]、postponed → [published]；預設參數照舊', () => {
+    expect(statusTargetsOf('published', false)).toEqual(['postponed']);
+    expect(statusTargetsOf('postponed', false)).toEqual(['published']);
+    expect(statusTargetsOf('published', true)).toEqual(['postponed', 'cancelled']);
+  });
+
   it('draft → []', () => {
     expect(statusTargetsOf('draft')).toEqual([]);
   });

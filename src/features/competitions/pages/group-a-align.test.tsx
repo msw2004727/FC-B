@@ -246,10 +246,10 @@ describe('#14 下架：排賽程、標示繳費、發布', () => {
     const base = manageBundle(HOST_STAFF);
     const hidden = { ...base, competition: { ...base.competition!, hidden: true } };
     const view = draw({ ...screenEnv('host-approved'), actor: hostActor, bundle: hidden }, CompetitionManagePage);
-    expect(screen.queryAllByLabelText('標示已繳費')).toHaveLength(0);
+    expect(screen.queryAllByLabelText('已繳費')).toHaveLength(0);
     view.unmount();
     draw({ ...screenEnv('host-approved'), actor: adminActor, bundle: hidden }, CompetitionManagePage);
-    expect(screen.queryAllByLabelText('標示已繳費').length).toBeGreaterThan(0);
+    expect(screen.queryAllByLabelText('已繳費').length).toBeGreaterThan(0);
   });
 
   it('詳情頁：草稿被下架時不給「發布」（後端 publish 連管理員都擋）', () => {

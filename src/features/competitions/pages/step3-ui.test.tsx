@@ -304,7 +304,8 @@ describe('詳情四狀態', () => {
     expect(rowButtons.map((node) => node.querySelector('.ui-button__label > :first-child')?.textContent)).toEqual(['編輯賽事', '報隊管理', '排賽程', '指派工作人員', '賽程管理']);
     expect(rowButtons.map((node) => document.getElementById((node.getAttribute('aria-describedby') ?? '').split(' ').at(-1) ?? '')?.textContent)).toEqual([
       // 開賽前四步未完成的列，說明小字換成缺項（站長 12-09，顧問 §3.1466 B1）；完成或不編號的列是原本的關鍵字
-      '還差：封面', '還差：每組隊數補滿上限', '還差：鎖定名單・產生賽程', '還差：每場都排記分員', '比分・棄權・改期・順延・結束賽事',
+      // 站長 12-09 三題：草稿時發布是 ② 第一個缺項；③ 只列產生賽程
+      '還差：封面', '還差：發布（上方賽事卡）', '還差：產生賽程', '還差：每場都排記分員', '比分・棄權・改期・順延・籤位抽籤・結束賽事',
     ]);
     expect(screen.queryByRole('button', { name: '報隊' })).toBeNull();
   });

@@ -59,6 +59,7 @@ import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
+import { inspectPreloadDeps, renderPreloadDepsReport } from './check-preload-deps.mjs';
 
 export const KB = 1000;
 // 2026-11-19：60,000 → 60,500（§3.293 補）→ 61,000（首頁「先畫上次內容」批，站長本人同意）。
@@ -475,7 +476,13 @@ function main() {
   const result = inspectHomeBundle(distDir, limitBytes, preloadLimitBytes);
   console.log(renderReport(result));
   const preloadOk = result.preload ? result.preload.ok : false;
-  process.exitCode = result.ok && preloadOk ? 0 : 1;
+  // 入口瘦身 C1（§3.1538）：動態 import 依賴表複核；找不到唯一入口時算失敗。
+  const deps = result.entries.length === 1
+    ? inspectPreloadDeps(distDir, result.entries[0].href)
+    : { ok: false, problems: ['找不到唯一入口，無法複核依賴表'], entryClosure: [], tables: 0, dynamicTargets: 0, removedChecked: 0 };
+  console.log('');
+  console.log(renderPreloadDepsReport(deps));
+  process.exitCode = result.ok && preloadOk && deps.ok ? 0 : 1;
 }
 
 // 兩邊都取 realpath 再比：ESM 的 import.meta.url 已解析符號連結／junction，argv[1] 不會，

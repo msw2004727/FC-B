@@ -1,0 +1,13 @@
+{
+  "title": "Cài đặt hiển thị",
+  "back": "Quay lại",
+  "xmas": "Giao diện Giáng sinh",
+  "contactFab": "Nút góc phải dưới trang chủ",
+  "pwaFab": "Nút góc trái dưới trang chủ",
+  "turnedOn": "Đã bật {name}",
+  "turnedOff": "Đã tắt {name}",
+  "saveFailed": "Lưu thất bại, vui lòng thử lại sau",
+  "noPermission": "Không có quyền",
+  "loadError": "Tải thất bại",
+  "retry": "Tải lại"
+}

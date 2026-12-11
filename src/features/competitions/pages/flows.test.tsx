@@ -110,8 +110,10 @@ function spyActions() {
     generateSchedule: vi.fn(actions.generateSchedule),
     clearSchedule: vi.fn(actions.clearSchedule),
     swapSlots: vi.fn(actions.swapSlots),
+    shuffleSlots: vi.fn(actions.shuffleSlots),
     resizeDivision: vi.fn(actions.resizeDivision),
     rescheduleMatch: vi.fn(actions.rescheduleMatch),
+    setMatchLive: vi.fn(actions.setMatchLive),
     shiftMatchDay: vi.fn(actions.shiftMatchDay),
     swapMatches: vi.fn(actions.swapMatches),
     postNotice: vi.fn(actions.postNotice),
@@ -136,6 +138,7 @@ function spyActions() {
     leaveCoHost: vi.fn(actions.leaveCoHost),
     switchHostToClub: vi.fn(actions.switchHostToClub),
     acceptInvite: vi.fn(actions.acceptInvite),
+    recordView: vi.fn(actions.recordView),
     moderate: vi.fn(actions.moderate),
     reviewReport: vi.fn(actions.reviewReport),
     deleteCompetition: vi.fn(actions.deleteCompetition),
@@ -148,6 +151,9 @@ function spyActions() {
     recheckRosterAge: vi.fn(actions.recheckRosterAge),
     assignSlot: vi.fn(actions.assignSlot),
     revertReview: vi.fn(actions.revertReview),
+    setRulesText: vi.fn(actions.setRulesText),
+    addRulesFile: vi.fn(actions.addRulesFile),
+    removeRulesFile: vi.fn(actions.removeRulesFile),
   };
 }
 
@@ -263,6 +269,19 @@ describe('賽事第 2 步畫面', () => {
     expect(screen.getByRole('menuitem', { name: '檢舉' })).toBeTruthy();
   });
 
+  it('下架中的賽事選單不顯示檢舉', () => {
+    const env = screenEnv('detail-member');
+    const base = env.bundle?.competition;
+    if (!env.bundle || !base) throw new Error('測試環境沒有賽事');
+    mount(CompetitionDetailPage, {
+      ...env,
+      bundle: { ...env.bundle, competition: { ...base, hidden: true } },
+    });
+    // 先確認頁面有畫出來，避免空白頁也讓下面的斷言通過
+    expect(screen.getAllByText(base.name).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('menuitem', { name: '檢舉' })).toBeNull();
+  });
+
   it('報名費只限俱樂部主辦（顧問 §3.257）：個人主辦不顯示費用欄、線上支付鈕、繳費標籤與開關', () => {
     const wizard = mount(NewCompetitionPage, screenEnv('wizard-2'));
     expect(wizard.container.textContent ?? '').not.toContain('每隊報名費');
@@ -272,7 +291,7 @@ describe('賽事第 2 步畫面', () => {
     cleanup();
     mount(CompetitionManagePage, { ...screenEnv('host-approved-personal') });
     expect(screen.queryAllByRole('button', { name: /線上支付/ })).toHaveLength(0);
-    expect(screen.queryAllByRole('switch', { name: '標示已繳費' })).toHaveLength(0);
+    expect(screen.queryAllByRole('switch', { name: '已繳費' })).toHaveLength(0);
     expect(document.body.textContent ?? '').not.toMatch(/未繳費|已繳費/);
   });
 
@@ -310,16 +329,18 @@ describe('賽事第 2 步畫面', () => {
     expect(free.textContent ?? '').toContain('免費');
     expect(free.textContent ?? '').not.toMatch(/未繳費|已繳費|已退費/);
     expect(free.querySelector('[role="switch"]')).toBeNull();
-    expect(free.querySelector('.cps-fee')?.textContent).toBe('免費');
+    // 隊卡緊湊化（站長 12-09）：金額併進副標
+    expect(free.querySelector('.cps-sub')?.textContent).toMatch(/・免費$/);
     expect(free.textContent ?? '').not.toContain('線上支付');
     // 示範隊C、D 在成人組（NT$1,500）
     for (const name of ['示範隊C', '示範隊D']) {
       const paying = cardOf(name);
       expect(paying.textContent ?? '').toMatch(/未繳費|已繳費/);
       expect(paying.querySelector('[role="switch"]')).not.toBeNull();
-      expect(paying.querySelector('.cps-fee button[disabled]')?.textContent).toBe('線上支付（未開放）');
+      expect(paying.querySelector('.cps-sub')?.textContent).toMatch(/・NT\$1,500$/);
+      expect(paying.querySelector('.cph-tags button[disabled]')?.textContent).toBe('線上支付（未開放）');
     }
-    expect(screen.getAllByRole('switch', { name: '標示已繳費' })).toHaveLength(2);
+    expect(screen.getAllByRole('switch', { name: '已繳費' })).toHaveLength(2);
     expect(actions.setPaymentStatus).not.toHaveBeenCalled();
   });
 
@@ -351,7 +372,7 @@ describe('賽事第 2 步畫面', () => {
       fireEvent.click(button);
     }
     expect(actions.setPaymentStatus).not.toHaveBeenCalled();
-    const switches = screen.getAllByRole('switch', { name: '標示已繳費' });
+    const switches = screen.getAllByRole('switch', { name: '已繳費' });
     fireEvent.click(switches[1]!);
     await waitFor(() => expect(actions.setPaymentStatus).toHaveBeenCalledWith({
       cid: 'cup', enId: 'en_d', paymentStatus: 'paid',
@@ -1115,7 +1136,8 @@ describe('賽事第 2 步畫面', () => {
         </CpEnvProvider>
       </LocationProvider>,
     );
-    expect(await screen.findByText('王聯絡')).toBeTruthy();
+    // 隊卡緊湊化（站長 12-09）：聯絡人併進副標
+    expect(await screen.findByText(/・聯絡人 王聯絡$/)).toBeTruthy();
   });
 
   it('發布成功後重讀；失敗只顯示通用文案', async () => {

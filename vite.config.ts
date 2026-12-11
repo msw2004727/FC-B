@@ -10,6 +10,7 @@ import { legacyCssScope } from './scripts/legacy-css-scope.mjs';
 import { earlyBannersHtml } from './scripts/early-banners-html.ts';
 import { earlyEventHtml } from './scripts/early-event-html.ts';
 import { bootPreloadHtml } from './scripts/boot-preload-html.ts';
+import { entryClosurePreload } from './scripts/entry-closure-preload.ts';
 import {
   ASSET_CACHE_MAX_AGE_SECONDS,
   ASSET_CACHE_MAX_ENTRIES,
@@ -152,6 +153,8 @@ function internalTestNoIndex(): Plugin {
  * - 註冊由 src/core/sw-control.ts 先讀 /runtime-config.json（遠端開關）再決定，所以 injectRegister 關閉。
  */
 const swShell = swShellPrecache();
+// 入口瘦身 C1（§3.1538）：動態 import 依賴表濾掉入口靜態閉包已載入的 JS；說明見 scripts/entry-closure-preload.ts。
+const entryPreload = entryClosurePreload();
 const pwa = VitePWA({
   strategies: 'generateSW',
   registerType: 'autoUpdate',
@@ -232,7 +235,7 @@ const pwa = VitePWA({
 
 export default defineConfig({
   // T-042d／T-093：index.html 冷啟動提早 REST。橫幅與活動文件各一段 script、各自外掛；emulator 建置整段移除。
-  plugins: [preact(), earlyBannersHtml({ projectId: FIREBASE_CONFIG.projectId }), earlyEventHtml({ projectId: FIREBASE_CONFIG.projectId }), appBuildMeta(), internalTestNoIndex(), bootPreloadHtml(), swShell.plugin, pwa],
+  plugins: [preact(), earlyBannersHtml({ projectId: FIREBASE_CONFIG.projectId }), earlyEventHtml({ projectId: FIREBASE_CONFIG.projectId }), appBuildMeta(), internalTestNoIndex(), bootPreloadHtml(), entryPreload.plugin, swShell.plugin, pwa],
   css: {
     // 舊版 A 的 CSS 原檔照搬，打包時限定到 .legacy-ui（見 scripts/legacy-css-scope.mjs）
     postcss: { plugins: [legacyCssScope()] },
@@ -246,6 +249,7 @@ export default defineConfig({
     // LINE 內建瀏覽器相容目標
     target: ['es2020', 'chrome87', 'safari14'],
     cssCodeSplit: true,
+    modulePreload: { resolveDependencies: entryPreload.resolveDependencies },
     sourcemap: false,
     rollupOptions: {
       output: {

@@ -41,10 +41,13 @@ export function FriendFollowButtons({
   viewerUid,
   peerUid,
   peerName,
+  variant = 'card',
 }: {
   viewerUid: string | null;
   peerUid: string;
   peerName: string;
+  /** chat＝私訊對話框標題列上的兩顆圓鈕（同一組圖示與行為，只顯示圖示，文字放 aria-label／title）。 */
+  variant?: 'card' | 'chat';
 }): JSX.Element {
   const t = useT();
   const mod = useFriends(null);
@@ -126,7 +129,8 @@ export function FriendFollowButtons({
 
   let friendIcon = ICON_ADD;
   let friendText = t('profile.pp.addFriend');
-  let friendClass = 'pp-ab';
+  const base = variant === 'chat' ? 'pm-soc' : 'pp-ab';
+  let friendClass = base;
   if (rel?.fr) {
     friendIcon = ICON_FRIEND;
     friendText = lt('好友', '好友');
@@ -140,7 +144,9 @@ export function FriendFollowButtons({
     friendClass += ' ff-muted';
   }
   const followed = Boolean(rel?.f);
-  let followClass = followed ? 'pp-ab ff-star' : 'pp-ab';
+  const followText = followed ? lt('已關注', '已關注') : t('profile.pp.follow');
+  const iconOnly = variant === 'chat';
+  let followClass = followed ? `${base} ff-star` : base;
   if (rel?.busy) {
     friendClass += ' ff-busy';
     followClass += ' ff-busy';
@@ -153,14 +159,16 @@ export function FriendFollowButtons({
   return (
     <>
       <button type="button" class={friendClass} data-action="friend" aria-busy={rel?.busy || wait ? 'true' : undefined}
-        aria-pressed={rel?.fr ? 'true' : 'false'} onClick={() => void onFriend()}>
+        aria-pressed={rel?.fr ? 'true' : 'false'} onClick={() => void onFriend()}
+        aria-label={iconOnly ? friendText : undefined} title={iconOnly ? friendText : undefined}>
         {friendIcon}
-        <span>{friendText}</span>
+        {!iconOnly && <span>{friendText}</span>}
       </button>
       <button type="button" class={followClass} data-action="follow" aria-busy={rel?.busy || wait ? 'true' : undefined}
-        aria-pressed={followed ? 'true' : 'false'} onClick={() => void onFollow()}>
+        aria-pressed={followed ? 'true' : 'false'} onClick={() => void onFollow()}
+        aria-label={iconOnly ? followText : undefined} title={iconOnly ? followText : undefined}>
         {ICON_STAR}
-        <span>{followed ? lt('已關注', '已關注') : t('profile.pp.follow')}</span>
+        {!iconOnly && <span>{followText}</span>}
       </button>
     </>
   );

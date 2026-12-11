@@ -208,7 +208,15 @@ describe('成員卡片（站長 12-06 第五輪）', () => {
     expect(container.querySelector('.td-member-cards.is-editing')).not.toBeNull();
     expect(member().querySelector('.td-mc-wm')?.textContent).toBe('7');
     expect(member().textContent).toContain('隊員丁');
-    expect(member().lastElementChild?.classList.contains('td-member-manage-actions')).toBe(true);
+    // 閃卡光澤三層（絕對定位、不佔版面）排在最後，略過它們再看最後一個內容元素。
+    expect([...member().children].filter((el) => !['holo-foil', 'holo-glitter', 'holo-glare'].some((c) => el.classList.contains(c))).pop()?.classList.contains('td-member-manage-actions')).toBe(true);
+    // 名單卡閃卡光澤（站長 12-09）：每張卡三層 aria-hidden 圖層，靜態不掛事件（卡上不會被寫入 --mx）。
+    for (const card of container.querySelectorAll<HTMLElement>('.td-mc-card')) {
+      expect(card.classList.contains('holo-host')).toBe(true);
+      expect([...card.querySelectorAll(':scope > .holo-foil, :scope > .holo-glitter, :scope > .holo-glare')].map((el) => el.getAttribute('aria-hidden'))).toEqual(['true', 'true', 'true']);
+      fireEvent.pointerMove(card, { clientX: 10, clientY: 10, pointerType: 'mouse' });
+      expect(card.style.getPropertyValue('--mx')).toBe('');
+    }
     expect(member().querySelector('.td-member-remove-btn')).not.toBeNull();
 
     fireEvent.click(within(container as HTMLElement).getByRole('button', { name: '完成' }));

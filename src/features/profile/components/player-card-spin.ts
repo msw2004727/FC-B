@@ -7,8 +7,8 @@
  * 反向拖或抓住超過 150ms 則丟掉剩餘轉速、只照本次撥速（審查 P3④取代原「反向抵銷減速」：避免倒退與抓住卻停不下），
  * 點一下＝煞車停最近一面。轉速以「{數字}/RPM」寫在卡片左上外側（同樣直寫 DOM、100ms 節流）。
  * 轉速上限（站長 11-06 第二次）：完全解除，取代原「疊加夾在 900 RPM」；只留 PLAYER_CARD_SAFE_MAX_RPM 防數值溢位。
- * 動態反光（站長 11-06 方案①）：每幀寫 rotateY 時一併寫斜光層的 translateX（不走 state），靜止於 180° 倍數時清掉 transform，
- * 回到與 PNG 相同的固定斜光；減少動態時斜光不動。
+ * 反光（站長 12-09）：卡面不再畫斜光（取代 11-06 方案①「轉動時斜光層 translateX」），改由閃卡彩色反光（src/ui/HoloFoil.tsx）
+ * 讀這裡寫的 rotateY 與轉動中 class 自己掃光；這裡只負責掛／拿掉 is-turning。減少動態時不掛 is-turning。PNG 仍畫固定斜光。
  * 11-07 站長方案 A：斜撥 60° 內算撥卡（取代原 45°）、touchmove 搶先 preventDefault 避免瀏覽器接走、靜止點一下翻面；原因：拇指畫弧斜撥常被判成捲動而翻不動。
  */
 import { useEffect, useRef } from 'preact/hooks';
@@ -44,12 +44,7 @@ export const PLAYER_CARD_GAUGE_MAX_RPM = 900;
  */
 export const PLAYER_CARD_SAFE_MAX_RPM = 99999;
 const MAX_DEG_PER_MS = (PLAYER_CARD_SAFE_MAX_RPM * 360) / 60000;
-/**
- * 斜光隨轉動的位移幅度（光層寬度的百分比）：位移＝sin(該面自身角度)×此值。
- * 正面自身角度＝θ、背面＝θ+180°（背面在 θ=180° 時正對使用者），所以兩面正對時位移都是 0、轉到側面時光帶滑到卡邊。
- */
-export const PLAYER_CARD_SHINE_SWEEP_PCT = 60;
-/** 轉動中掛在 .player-card-flip 的 class（CSS 只在轉動時讓斜光層 will-change，靜止不多佔圖層記憶體）。 */
+/** 轉動中（不在 0／180° 倍數）掛在 .player-card-flip 的 class；閃卡彩色反光據此判斷卡片正在轉。 */
 export const PLAYER_CARD_TURNING_CLASS = 'is-turning';
 /** RPM 文字最快每 100ms 更新一次；歸零立即寫。 */
 const RPM_UPDATE_MS = 100;
@@ -67,17 +62,6 @@ export const PLAYER_CARD_RPM_REDLINE = 750;
 export function rpmToNeedleDeg(rpm: number): number {
   const r = Math.max(0, Math.min(PLAYER_CARD_GAUGE_MAX_RPM, rpm));
   return -90 + (r / PLAYER_CARD_GAUGE_MAX_RPM) * 180;
-}
-
-/**
- * 斜光層位移（%）：flip 角度 θ 時，正面 sin(θ)×幅度、背面 sin(θ+180°)＝−sin(θ)×幅度。
- * 用 sin 而非線性：週期連續、正對時（0／180° 倍數）剛好 0 且附近最跟手，轉到側面（該面看不見）時平順減速，沒有折角跳動。
- * θ 為 180° 倍數時回傳 0（不受浮點 sin(π)≈1e-16 影響）。
- */
-export function playerCardShineOffsetPct(angle: number, face: 'front' | 'back'): number {
-  if (angle % 180 === 0) return 0;
-  const v = Math.sin((angle * Math.PI) / 180) * PLAYER_CARD_SHINE_SWEEP_PCT;
-  return face === 'front' ? v : -v;
 }
 
 /** 角速度（°/ms）換算 RPM。 */
@@ -189,10 +173,10 @@ interface SpinState {
   downAtRest: boolean;
   /** 頁面最後一次捲動的時間（performance.now）。 */
   lastScrollT: number;
-  /** 減少動態：斜光不跟著動（按下與對齊時重讀）。 */
+  /** 減少動態：不掛 is-turning（閃卡反光不掃），按下與對齊時重讀。 */
   reduced: boolean;
-  /** 斜光目前是否有位移（is-turning 已掛上）。 */
-  shineMoving: boolean;
+  /** is-turning 是否已掛上。 */
+  turning: boolean;
   /** 轉速表是否超表（is-over 已掛上）。 */
   over: boolean;
 }
@@ -247,7 +231,7 @@ export function usePlayerCardSpin(locked: boolean): {
     downAtRest: false,
     lastScrollT: -Infinity,
     reduced: false,
-    shineMoving: false,
+    turning: false,
     over: false,
   }).current;
 
@@ -259,34 +243,17 @@ export function usePlayerCardSpin(locked: boolean): {
   } | null>(null);
 
   if (!api.current) {
-    /** 兩面的斜光層（live collection：深淺色切換重畫後自動換成新元素，每幀不用重查）。 */
-    let shineFlip: HTMLDivElement | null = null;
-    let shineFront: HTMLCollectionOf<Element> | null = null;
-    let shineBack: HTMLCollectionOf<Element> | null = null;
-    const writeShine = (el: HTMLDivElement): void => {
-      if (shineFlip !== el) {
-        shineFlip = el;
-        shineFront = el.querySelector('.player-card')?.getElementsByClassName('player-card-shine') ?? null;
-        shineBack = el.querySelector('.player-card-back')?.getElementsByClassName('player-card-shine') ?? null;
-      }
+    const writeTurning = (el: HTMLDivElement): void => {
       const moving = !st.reduced && st.angle % 180 !== 0;
-      if (!moving && !st.shineMoving) return;
-      if (moving !== st.shineMoving) {
-        st.shineMoving = moving;
-        el.classList.toggle(PLAYER_CARD_TURNING_CLASS, moving);
-      }
-      for (const [list, face] of [[shineFront, 'front'], [shineBack, 'back']] as const) {
-        if (!list) continue;
-        // 靜止清空 transform：與首次畫面（＝PNG 固定斜光）完全相同
-        const tf = moving ? `translateX(${playerCardShineOffsetPct(st.angle, face).toFixed(3)}%)` : '';
-        for (let i = 0; i < list.length; i++) (list[i] as HTMLElement).style.transform = tf;
-      }
+      if (moving === st.turning) return;
+      st.turning = moving;
+      el.classList.toggle(PLAYER_CARD_TURNING_CLASS, moving);
     };
     const render = (): void => {
       const el = flipRef.current;
       if (!el) return;
       el.style.transform = `rotateY(${st.angle}deg)`;
-      writeShine(el);
+      writeTurning(el);
     };
     st.reduced = prefersReducedMotion();
     st.best = readPlayerCardBestRpm();

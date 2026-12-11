@@ -9,7 +9,7 @@ const SCRIPT = fileURLToPath(new URL('./check-cp-css-budget.mjs', import.meta.ur
 const ROOT = path.dirname(path.dirname(SCRIPT));
 
 describe('check-cp-css-budget：口徑', () => {
-  it('七支清單固定（新增第八支賽事樣式檔要加進來）', () => {
+  it('八支清單固定（新增賽事樣式檔要加進來）', () => {
     expect(CP_CSS_FILES).toEqual([
       'src/features/tournaments/tournaments.css',
       'src/features/tournaments/list-v2.css',
@@ -18,6 +18,7 @@ describe('check-cp-css-budget：口徑', () => {
       'src/features/competitions/live/live.css',
       'src/features/competitions/step4b/step4b.css',
       'src/features/competitions/live/score-fullscreen.css',
+      'src/features/competitions/live-link/live-link.css',
     ]);
   });
 
@@ -69,7 +70,7 @@ describe('check-cp-css-budget：打包量測', () => {
   it('CLI：沒給上限結束碼 0 並註明不判定；上限 1 位元組結束碼 1', () => {
     const plain = spawnSync(process.execPath, [SCRIPT, '--dist', 'no-such-dist'], { cwd: ROOT, encoding: 'utf8' });
     expect(plain.status).toBe(0);
-    expect(plain.stdout).toContain('七支合計');
+    expect(plain.stdout).toContain('八支合計');
     expect(plain.stdout).toContain('不判定');
     const over = spawnSync(process.execPath, [SCRIPT, '1', '--dist', 'no-such-dist'], { cwd: ROOT, encoding: 'utf8' });
     expect(over.status).toBe(1);
@@ -79,23 +80,23 @@ describe('check-cp-css-budget：打包量測', () => {
 
 describe('check-cp-css-budget：固定上限與變胖警報（站長 11-30，顧問 §3.1003）', () => {
   const rowsOf = (total) => [{ rel: 'x.css', min: total, raw: total, gzip: 1, removedImports: [] }];
-  it('package.json 的上限是 146000，基準與門檻常數', async () => {
+  it('package.json 的上限是 150000，基準與門檻常數', async () => {
     const { readFileSync } = await import('node:fs');
     const pkg = JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-    expect(pkg.scripts['check:cp-css']).toBe('node scripts/check-cp-css-budget.mjs 146000');
-    expect(CP_CSS_BASELINE).toEqual({ ref: '3a7a9cf9', total: 131475 });
+    expect(pkg.scripts['check:cp-css']).toBe('node scripts/check-cp-css-budget.mjs 150000');
+    expect(CP_CSS_BASELINE).toEqual({ ref: '0.20261210f', total: 148014 });
     expect(CP_CSS_GROWTH_WARN_BYTES).toBe(1024);
   });
   it('多 1024 不警告、多 1025 警告，都不擋', () => {
-    const ok = renderReport(rowsOf(CP_CSS_BASELINE.total + 1024), 146000, null, null);
+    const ok = renderReport(rowsOf(CP_CSS_BASELINE.total + 1024), 150000, null, null);
     expect(ok.text).not.toContain('變胖警報');
-    expect(exceedsLimit(ok.total, 146000)).toBe(false);
-    const warn = renderReport(rowsOf(CP_CSS_BASELINE.total + 1025), 146000, null, null);
-    expect(warn.text).toContain('⚠ 變胖警報：七支合計比基準多 1025 B（超過 1024 B）');
-    expect(exceedsLimit(warn.total, 146000)).toBe(false);
+    expect(exceedsLimit(ok.total, 150000)).toBe(false);
+    const warn = renderReport(rowsOf(CP_CSS_BASELINE.total + 1025), 150000, null, null);
+    expect(warn.text).toContain('⚠ 變胖警報：八支合計比基準多 1025 B（超過 1024 B）');
+    expect(exceedsLimit(warn.total, 150000)).toBe(false);
   });
-  it('146000 通過、146001 超過', () => {
-    expect(exceedsLimit(146000, 146000)).toBe(false);
-    expect(exceedsLimit(146001, 146000)).toBe(true);
+  it('150000 通過、150001 超過', () => {
+    expect(exceedsLimit(150000, 150000)).toBe(false);
+    expect(exceedsLimit(150001, 150000)).toBe(true);
   });
 });

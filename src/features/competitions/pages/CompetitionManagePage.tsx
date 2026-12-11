@@ -14,7 +14,7 @@ import { Tabs } from '@/ui/Tabs';
 import { Textarea } from '@/ui/Textarea';
 import { canEditCompetition, canHostOrCo, canManageCompetition, canUnlockRosters, isCpAdmin } from '../access';
 import { contactNoteProblem } from '../data/flex-schedule';
-import { clipCodePoints, isFreeFee } from '../format';
+import { clipCodePoints, formatFee, isFreeFee } from '../format';
 import { liveCpActions } from '../actions';
 import { representativeClubs } from '../rep-clubs';
 import type { CpBundle, CpInjectedEnv } from '../env';
@@ -26,7 +26,7 @@ import { rememberCompName } from '../data/comp-name-hint';
 import { splitCount } from '../data/host-board';
 import { dangerConfirm } from '../ui/danger-confirm';
 import { CpError, CpLoadFailed, errorOf, loadFailOf } from '../ui/feedback';
-import { FeeLine } from '../ui/fields';
+import { PayButton } from '../ui/fields';
 import { AlertIcon, CpCard, CpFrame, CpI18nPending, NextIcon } from '../ui/shell';
 import { MoreMenu, type MoreMenuItem } from '../ui/more-menu';
 import { hostNavItems } from '../ui/host-nav';
@@ -36,6 +36,8 @@ import { coverInput, shownCover } from '../data/cover';
 import { toast } from '@/ui/Toast';
 import { hasLegacySchedule, lockBlocked, lockReadiness, pendingDrawCount, withDivisionName } from '../data/slot-lock';
 import { ContinueDraw } from '../ui/continue-draw';
+import { defaultEntryTab, type EntryTab } from '../data/entry-tab';
+import { rosterAttnCounts, type RosterAttnCounts } from '../data/roster-attn';
 
 const INFO_TOGGLE_ID = 'cp-comp-info-toggle';
 const INFO_PANEL_ID = 'cp-comp-info';
@@ -93,9 +95,10 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
   // 籤位模型 S2（設計書 sched-slot §2.4、§6）：只有舊賽程（沒有 schedule.mode）的組解鎖才清空賽程、沿用 1L 確認並帶 clearSchedule；
   // 全部是籤位模式時解鎖只清對戰隊伍。
   const legacySched = hasLegacySchedule(bundle?.divisions ?? []);
-  const [tab, setTab] = useState(() => {
+  // null＝還沒決定：第一次載入完照 defaultEntryTab 定一次（取代原本固定停待審，站長 12-09）。
+  const [tab, setTab] = useState<EntryTab | null>(() => {
     if (env.preview?.unlockOpen || env.preview?.lockDialog) return 'approved';
-    return env.preview?.manageTab ?? 'pending';
+    return env.preview?.manageTab ?? null;
   });
   const [rejectId, setRejectId] = useState<string | null>(env.preview?.rejectOpen ? 'pending' : null);
   const [rejectReason, setRejectReason] = useState('');
@@ -195,6 +198,8 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
   const pending = entries.filter((entry) => entry.status === 'pending');
   const approved = entries.filter((entry) => entry.status === 'approved');
   const rejected = entries.filter((entry) => entry.status === 'rejected');
+  // 還沒定分頁時照目前數字算（第一次畫面不閃）；下面的 effect 把它固定下來，之後資料更新不再跳。
+  const shownTab: EntryTab = tab ?? defaultEntryTab({ pending: pending.length, approved: approved.length, rejected: rejected.length });
   // 與名單頁一致：主辦鎖定名單後一律算已確認（只是標示，不改資料）。
   const unconfirmed = approved.filter((entry) => !entry.rosterConfirmed && !locked).length;
   // 全部已確認時不再寫「還有 0 隊尚未確認」。
@@ -219,6 +224,31 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
       setTab('pending');
     }
   }, [env.preview?.rejectOpen, pending, rejectId]);
+
+  useEffect(() => {
+    if (tab === null && competition) setTab(shownTab);
+  }, [tab, competition, shownTab]);
+
+  // 主辦審核看批量加入的提醒（站長 12-09：全部只提醒、主辦看得到）：只在待審分頁、只讀有名單的待審隊，各讀一次；讀不到就不寫。
+  const [attnByEntry, setAttnByEntry] = useState<Record<string, RosterAttnCounts>>({});
+  const attnAsked = useRef(new Set<string>());
+  const attnWant = manage && shownTab === 'pending' && !!env.repo.listRosterPrivateOfEntry
+    ? pending.filter((entry) => entry.rosterCount > 0 && !attnAsked.current.has(entry.id))
+    : [];
+  const attnWantKey = attnWant.map((entry) => entry.id).join(',');
+  useEffect(() => {
+    const read = env.repo.listRosterPrivateOfEntry;
+    if (!read || attnWant.length === 0) return;
+    for (const entry of attnWant) {
+      attnAsked.current.add(entry.id);
+      const requireRealName = bundle?.divisions.find((row) => row.dvId === entry.dvId)?.requireRealName === true;
+      void read.call(env.repo, cid, entry.id, entry.teamId).then(
+        (rows) => setAttnByEntry((prev) => ({ ...prev, [entry.id]: rosterAttnCounts(rows, { requireRealName }) })),
+        () => undefined,
+      );
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [attnWantKey]);
 
   if (!cpDict.ct) return <CpI18nPending failed={cpDict.failed} retry={cpDict.retry} />;
   if (phase === 'loading') return <div class="cps-root"><PageSpinner /></div>;
@@ -658,18 +688,21 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
               <h3 class="cps-h">{teamName(entry.name)}</h3>
               {entry.fixNeeded === true && !entry.rosterConfirmed ? <StatusTag kind="neutral" label={ct('needsFix')} /> : null}
             </div>
-            <p class="cps-sub">{divisionName(entry.dvId)}</p>
-            {priv?.contactName ? (
-              <div class="d2-lines">
-                <div class="cph-kv"><span>{ct('contact')}</span><span>{priv.contactName}</span></div>
+            {/* 隊卡緊湊化（站長 12-09）：聯絡人併進副標；拒絕（紅字、最左）｜核准（最右）同一條細列 */}
+            <p class="cps-sub">{divisionName(entry.dvId)}{priv?.contactName ? <>・{ct('contact')} {priv.contactName}</> : null}</p>
+            {attnByEntry[entry.id]?.ageMismatch || attnByEntry[entry.id]?.minorPending || attnByEntry[entry.id]?.realNameMissing ? (
+              <div class="cph-tags" data-host-attn>
+                {attnByEntry[entry.id]!.ageMismatch > 0 ? <StatusTag kind="neutral" class="cps-attn-chip" label={ct('hostAttnAge', { count: attnByEntry[entry.id]!.ageMismatch })} /> : null}
+                {attnByEntry[entry.id]!.minorPending > 0 ? <StatusTag kind="neutral" class="cps-attn-chip" label={ct('hostAttnMinor', { count: attnByEntry[entry.id]!.minorPending })} /> : null}
+                {attnByEntry[entry.id]!.realNameMissing > 0 ? <StatusTag kind="neutral" class="cps-attn-chip" label={ct('hostAttnRealName', { count: attnByEntry[entry.id]!.realNameMissing })} /> : null}
               </div>
             ) : null}
             {rejectOnly ? <p class="cps-cap" data-reject-only>{ct('reviewRejectOnly')}</p> : null}
             {canReview ? (
-              <div class="cph-decide">
-                <Button variant="danger" onClick={() => { setRejectError(null); setRejectId(entry.id); }}>{ct('reject')}</Button>
+              <div class="cph-strip">
+                <Button variant="danger" size="sm" onClick={() => { setRejectError(null); setRejectId(entry.id); }}>{ct('reject')}</Button>
                 {rejectOnly ? null : (
-                  <Button variant="primary" disabled={busy} loading={acting === `approve:${entry.id}`} onClick={() => { void approve(entry.id); }}>{ct('approve')}</Button>
+                  <Button variant="primary" size="sm" class="cph-last" disabled={busy} loading={acting === `approve:${entry.id}`} onClick={() => { void approve(entry.id); }}>{ct('approve')}</Button>
                 )}
               </div>
             ) : manage && reviewClosed ? <p class="cps-cap" data-review-closed>{ct(reviewClosed)}</p> : null}
@@ -694,6 +727,10 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
         // 預貼籤位（計畫書 cp-slot-preassign §4）：可選時畫可點標籤；已鎖定且已補位時顯示唯讀籤位
         const pickable = !locked && slotPickable(division);
         const preSlot = pickable && division !== undefined ? slotOf(division, entry.id) : null;
+        const canUnapprove = canReview && !started;
+        // 隊卡緊湊化（站長 12-09 選定）：三行。①隊名 ＞｜⋮（取消核准，同賽程管理每場的 ⋮）②組別・人數・費用
+        // ③名單、籤位標籤｜已繳費開關｜線上支付（未開放）（收費組才有，360 寬放不下時自己換到下一列）。
+        // 繳費狀態看開關；只有已退費開關表達不了，才另掛標籤。
         return (
           <CpCard key={entry.id} class="cph-team">
             <div class="cps-head-row">
@@ -703,6 +740,17 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
                   <NextIcon />
                 </a>
               </h3>
+              {canUnapprove ? (
+                <span class="cph-mmore">
+                  <MoreMenu
+                    label={`${ct('more')}：${ct('unapprove')}・${entry.name}`}
+                    items={[{ key: 'unapprove', label: ct('unapprove'), danger: true, onSelect: () => { void revert(entry); } }]}
+                  />
+                </span>
+              ) : null}
+            </div>
+            <p class="cps-sub">{divisionName(entry.dvId)}・<span class="cps-vh">{ct('rosterPeople')} </span><span>{ct('rosterCount', { n: entry.rosterCount, max: division?.rosterMax ?? 0, min: division?.rosterMin ?? 0 })}</span>{division && club ? <>・{formatFee(division.feePerTeam, ct('feeFree'))}</> : null}</p>
+            <div class="cph-tags">
               {locked
                 ? <StatusTag kind="neutral" label={ct('rosterLockedTag')} />
                 : entry.rosterConfirmed
@@ -725,29 +773,19 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
               {locked && division?.slotDrawn && (division.drawSlots ?? []).includes(entry.id)
                 ? <StatusTag kind="neutral" label={ct('sideSlot', { n: (division.drawSlots ?? []).indexOf(entry.id) + 1 })} />
                 : null}
+              {manage && paying && priv?.paymentStatus === 'refunded' ? <StatusTag kind="neutral" label={pay} /> : null}
+              {manage && paying && !hiddenBlock ? (
+                <Switch
+                  class="cph-switch cph-last"
+                  label={ct('paid')}
+                  checked={priv?.paymentStatus === 'paid'}
+                  disabled={busy}
+                  loading={acting === `paid:${entry.id}`}
+                  onCheckedChange={(checked) => { void markPaid(entry, checked); }}
+                />
+              ) : null}
+              {paying ? <PayButton /> : null}
             </div>
-            {/* cp-host 第 3 批：組別與名單人數併成一行副標；費用一列；已繳開關與動作同一列 */}
-            <p class="cps-sub">{divisionName(entry.dvId)}・<span class="cps-vh">{ct('rosterPeople')} </span><span>{ct('rosterCount', { n: entry.rosterCount, max: division?.rosterMax ?? 0, min: division?.rosterMin ?? 0 })}</span></p>
-            {division && club ? (
-              <FeeLine amount={division.feePerTeam} tag={manage && paying ? <StatusTag kind="neutral" label={pay} /> : null} />
-            ) : null}
-            {(manage && paying && !hiddenBlock) || (canReview && !started) ? (
-              <div class="cph-decide">
-                {manage && paying && !hiddenBlock ? (
-                  <Switch
-                    class="cph-switch"
-                    label={ct('markPaid')}
-                    checked={priv?.paymentStatus === 'paid'}
-                    disabled={busy}
-                    loading={acting === `paid:${entry.id}`}
-                    onCheckedChange={(checked) => { void markPaid(entry, checked); }}
-                  />
-                ) : null}
-                {canReview && !started ? (
-                  <Button variant="secondary" class="cph-last" disabled={busy} loading={acting === `revert:${entry.id}`} onClick={() => { void revert(entry); }}>{ct('unapprove')}</Button>
-                ) : null}
-              </div>
-            ) : null}
           </CpCard>
         );
       })}
@@ -801,8 +839,8 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
               </div>
             ) : null}
             {canReview && !started ? (
-              <div class="cph-decide">
-                <Button variant="secondary" disabled={busy} loading={acting === `revert:${entry.id}`} onClick={() => { void revert(entry); }}>{ct('unreject')}</Button>
+              <div class="cph-strip">
+                <Button variant="secondary" size="sm" class="cph-last" disabled={busy} loading={acting === `revert:${entry.id}`} onClick={() => { void revert(entry); }}>{ct('unreject')}</Button>
               </div>
             ) : null}
           </CpCard>
@@ -939,7 +977,7 @@ function ManageView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
         <Tabs
           label={ct('entryTabs')}
           variant="segmented"
-          value={tab}
+          value={shownTab}
           onValueChange={(id) => {
             if (id === 'pending' || id === 'approved' || id === 'rejected') setTab(id);
           }}

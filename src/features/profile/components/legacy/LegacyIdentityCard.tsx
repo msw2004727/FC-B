@@ -450,6 +450,11 @@ export function LegacyIdentityCard(props: {
     aspectLabel: '1:1',
     confirmText: lt('使用此頭像', '使用此頭像'),
     cancelText: lt('取消', '取消'),
+    previews: [
+      { label: '個人頁身份卡', layout: 'avatar', aspect: 1, size: 58, radius: 'round' },
+      { label: '頂欄', layout: 'avatar', aspect: 1, size: 32, radius: 'round' },
+      { label: '活動留言', layout: 'avatar', aspect: 1, size: 30, radius: 'round' },
+    ],
   };
 
   const CropComponent = crop?.Component;

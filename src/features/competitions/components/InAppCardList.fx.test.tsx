@@ -53,7 +53,7 @@ function card(cid: string, patch: Partial<InAppListCard> = {}): InAppListCard {
 
 const ct = makeCompetitionsT({});
 const list = (cards: InAppListCard[]) => (
-  <InAppCardList cards={cards} ct={ct} status="open" onlyMine={false} showCreate={false}
+  <InAppCardList cards={cards} ct={ct} status="all" onlyMine={false} showCreate={false}
     onStatus={() => {}} onOnlyMine={() => {}} onCreate={() => {}} onOpen={() => {}} />
 );
 

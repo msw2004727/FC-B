@@ -1,4 +1,5 @@
 import { taipeiParts } from '@/core/taipei-time';
+import { LINE_SHARE_ORIGIN } from '@/ui/mini-app-share-url';
 
 type PickerMessages = Parameters<
   typeof import('@line/liff').default.shareTargetPicker
@@ -107,9 +108,9 @@ const TYPE_LABELS: Readonly<Record<string, string>> = {
   course: '課程',
 };
 
-// 照 A js/config.js：MINI_APP_BASE_URL = 'https://miniapp.line.me/' + LINE_CONFIG.MINI_APP_ID。
-// 分享連結一律指向 A 的 Mini App（新舊站分享出去的連結必須相同）；公開 client 識別碼，不是秘密（R-CTX-003）。
-const MINI_APP_BASE_URL = 'https://miniapp.line.me/2009525300-AuPGQ0sh';
+// 網域讀 @/ui/mini-app-share-url 的 LINE_SHARE_ORIGIN（全站唯一設定值，要換網域只改那一行）。
+// LIFF ID 是公開 client 識別碼，不是秘密（R-CTX-003）。
+const MINI_APP_BASE_URL = `${LINE_SHARE_ORIGIN}/2009525300-AuPGQ0sh`;
 
 function miniAppBaseUrl(): string {
   return MINI_APP_BASE_URL;
@@ -117,7 +118,6 @@ function miniAppBaseUrl(): string {
 
 export function buildEventLiffUrl(eventId: string): string {
   return miniAppBaseUrl() + '?event=' + encodeURIComponent(String(eventId || '').trim());
-  // [備用] 舊 LIFF URL：'https://liff.line.me/' + LINE_CONFIG.LIFF_ID + '?event=' + encodeURIComponent(String(eventId || '').trim());
 }
 
 export function buildShareUrl(paramKey: string, paramValue: string): string {

@@ -4,6 +4,7 @@
 
 import type { JSX } from 'preact';
 import type { EntryDoc } from '../data/types';
+import { EntryNameParts } from './entry-name';
 import { crestFromEntry, TeamCrest } from './TeamCrest';
 
 /** 純時間（HH:mm）才用窄體數字；「隔日 01:30」「時間待定」「待定」「已取消」是一般字（窄體字沒有中文）。 */
@@ -27,12 +28,13 @@ export function SideName({
   // 籤位模型 S1：待定（沒有報隊 id）不畫隊徽，留同寬空位讓隊名和上下列對齊（顧問 §3.1129）；name 由呼叫端傳「待定」或「籤位 N」。
   const crest = entryId ? crestFromEntry(entryId, name, crests) : null;
   const mark = crest
-    ? <TeamCrest teamId={crest.teamId} name={crest.name} teamLogo={logo || crest.teamLogo} size={24} />
+    ? <TeamCrest teamId={crest.teamId} name={crest.name} teamLogo={logo || crest.teamLogo} size={24} dot={crest.dot} />
     : <span aria-hidden="true" style="width:24px;flex:none" />;
+  const label = <EntryNameParts name={name} subgroupName={crest?.subgroupName} stack />;
   if (align === 'home') {
-    return <span class="cp3-tn cp3-tn--h"><em>{name}</em>{mark}</span>;
+    return <span class="cp3-tn cp3-tn--h">{label}{mark}</span>;
   }
-  return <span class="cp3-tn">{mark}<em>{name}</em></span>;
+  return <span class="cp3-tn">{mark}{label}</span>;
 }
 
 /** 上排左邊：時間（純時間用窄體數字）＋場地（太長省略）。 */

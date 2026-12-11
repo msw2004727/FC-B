@@ -543,7 +543,7 @@ describe('清單卡', () => {
       <InAppCardList
         cards={[card('with', URL1), card('none', '')]}
         ct={makeCompetitionsT({})}
-        status="open"
+        status="all"
         onlyMine={false}
         showCreate={false}
         onStatus={() => {}}
@@ -580,7 +580,7 @@ describe('清單卡', () => {
       <InAppCardList
         cards={[card]}
         ct={makeCompetitionsT({})}
-        status="open"
+        status="all"
         onlyMine={false}
         showCreate={false}
         onStatus={() => {}}
@@ -642,7 +642,7 @@ describe('清單卡', () => {
       line: null, mine: false, ended: false, statusMark: null, cover: noCoverAt.includes(i) ? '' : `${URL1}&n=${i}`,
     }));
     const drawList = (cards: InAppListCard[]) => render(
-      <InAppCardList cards={cards} ct={makeCompetitionsT({})} status="open" onlyMine={false} showCreate={false}
+      <InAppCardList cards={cards} ct={makeCompetitionsT({})} status="all" onlyMine={false} showCreate={false}
         onStatus={() => {}} onOnlyMine={() => {}} onCreate={() => {}} onOpen={() => {}} />,
     );
     const imgOf = (cid: string) => document.querySelector<HTMLImageElement>(`[data-cid="${cid}"] img.cpl-sb__img`);
@@ -734,7 +734,7 @@ describe('清單卡', () => {
       <InAppCardList
         cards={[card]}
         ct={makeCompetitionsT({})}
-        status="open"
+        status="all"
         onlyMine={false}
         showCreate={false}
         onStatus={() => {}}

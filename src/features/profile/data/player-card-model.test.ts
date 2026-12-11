@@ -10,7 +10,6 @@ import {
   PLAYER_CARD_SHINE,
   playerCardLogoUrl,
   playerCardShineCanvasStops,
-  playerCardShineCssGradient,
   playerCardShineGeometry,
   playerCardShineLayers,
   resolvePlayerCardName,
@@ -167,7 +166,7 @@ describe('T-092 球員卡資料模型', () => {
     expect(existsSync(resolve(process.cwd(), 'public/fonts/BebasNeue-OFL.txt'))).toBe(true);
   });
 
-  describe('固定斜光共用常數（網頁與 PNG 同一組）', () => {
+  describe('固定斜光常數（分享圖 PNG 用；網頁卡面站長 12-09 改閃卡彩色反光）', () => {
     it('角度 115deg：Canvas 漸層線依 CSS 規範換算（L＝|w·sinθ|＋|h·cosθ|、通過卡面中心）', () => {
       expect(PLAYER_CARD_SHINE.angleDeg).toBe(115);
       const g = playerCardShineGeometry();
@@ -185,54 +184,30 @@ describe('T-092 球員卡資料模型', () => {
       expect(g.y1).toBeGreaterThan(g.y0);
     });
 
-    it('網頁 CSS 漸層與 Canvas 停點同一組百分比', () => {
-      for (const theme of ['light', 'dark'] as const) {
-        for (const face of ['front', 'back'] as const) {
-          for (const layer of playerCardShineLayers(theme, face)) {
-            const canvas = playerCardShineCanvasStops(layer);
-            const css = playerCardShineCssGradient(layer);
-            expect(css.startsWith('linear-gradient(115deg, ')).toBe(true);
-            const cssStops = css.slice('linear-gradient(115deg, '.length, -1).split(/,\s*(?=rgba)/);
-            expect(cssStops).toHaveLength(canvas.length);
-            cssStops.forEach((stop, i) => {
-              const [offset, color] = canvas[i]!;
-              const pct = Number(/([\d.]+)%$/.exec(stop)![1]);
-              expect(stop.startsWith(color)).toBe(true);
-              expect(pct / 100).toBeCloseTo(offset, 9);
-            });
-          }
-        }
-      }
-    });
-
-    it('淺色正面兩層（soft-light 高光＋一般柔光）、背面只有柔光層；alpha 為預覽值減半', () => {
-      const front = playerCardShineLayers('light', 'front');
-      expect(front.map((l) => l.blend)).toEqual(['soft-light', 'normal']);
-      expect(playerCardShineCssGradient(front[0]!)).toBe(
-        'linear-gradient(115deg, rgba(255, 236, 190, 0) 38%, rgba(255, 236, 190, 0) 42%, rgba(255, 241, 205, 0.375) 49%, '
-          + 'rgba(255, 255, 240, 0.425) 50%, rgba(255, 241, 205, 0.375) 51%, rgba(255, 236, 190, 0) 58%, rgba(255, 236, 190, 0) 62%)',
-      );
-      expect(playerCardShineCssGradient(front[1]!)).toBe(
-        'linear-gradient(115deg, rgba(255, 250, 232, 0) 44%, rgba(255, 250, 232, 0.225) 50%, rgba(255, 250, 232, 0) 56%)',
-      );
-      const back = playerCardShineLayers('light', 'back');
-      expect(back).toHaveLength(1);
-      expect(back[0]).toBe(front[1]);
+    it('淺色兩層（soft-light 高光＋一般柔光）；alpha 為預覽值減半（停點照原值）', () => {
+      const layers = playerCardShineLayers('light');
+      expect(layers.map((l) => l.blend)).toEqual(['soft-light', 'normal']);
+      expect(playerCardShineCanvasStops(layers[0]!)).toEqual([
+        [0.38, 'rgba(255, 236, 190, 0)'], [0.42, 'rgba(255, 236, 190, 0)'], [0.49, 'rgba(255, 241, 205, 0.375)'],
+        [0.5, 'rgba(255, 255, 240, 0.425)'], [0.51, 'rgba(255, 241, 205, 0.375)'], [0.58, 'rgba(255, 236, 190, 0)'], [0.62, 'rgba(255, 236, 190, 0)'],
+      ]);
+      expect(playerCardShineCanvasStops(layers[1]!)).toEqual([
+        [0.44, 'rgba(255, 250, 232, 0)'], [0.5, 'rgba(255, 250, 232, 0.225)'], [0.56, 'rgba(255, 250, 232, 0)'],
+      ]);
       // 預覽原值 .75／.85／.45 減半
-      const alphas = front.flatMap((l) => l.stops.map((s) => Number(/,\s*([\d.]+)\)$/.exec(s.color)![1])));
+      const alphas = layers.flatMap((l) => l.stops.map((s) => Number(/,\s*([\d.]+)\)$/.exec(s.color)![1])));
       expect(Math.max(...alphas)).toBe(0.425);
       expect(alphas).toEqual(expect.arrayContaining([0.375, 0.425, 0.225]));
     });
 
-    it('深色正背面同一層白光（預覽原值）', () => {
-      const front = playerCardShineLayers('dark', 'front');
-      expect(front).toHaveLength(1);
-      expect(playerCardShineLayers('dark', 'back')).toEqual(front);
-      expect(front[0]!.blend).toBe('normal');
-      expect(playerCardShineCssGradient(front[0]!)).toBe(
-        'linear-gradient(115deg, rgba(255, 255, 255, 0) 42%, rgba(255, 255, 255, 0.14) 49%, rgba(255, 255, 255, 0.2) 50%, '
-          + 'rgba(255, 255, 255, 0.14) 51%, rgba(255, 255, 255, 0) 58%)',
-      );
+    it('深色一層白光（預覽原值）', () => {
+      const layers = playerCardShineLayers('dark');
+      expect(layers).toHaveLength(1);
+      expect(layers[0]!.blend).toBe('normal');
+      expect(playerCardShineCanvasStops(layers[0]!)).toEqual([
+        [0.42, 'rgba(255, 255, 255, 0)'], [0.49, 'rgba(255, 255, 255, 0.14)'], [0.5, 'rgba(255, 255, 255, 0.2)'],
+        [0.51, 'rgba(255, 255, 255, 0.14)'], [0.58, 'rgba(255, 255, 255, 0)'],
+      ]);
     });
   });
 });

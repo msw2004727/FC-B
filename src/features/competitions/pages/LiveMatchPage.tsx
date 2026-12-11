@@ -26,6 +26,8 @@ import { LiveBoundary } from '../live';
 import { clockFromBase, type LiveClock } from '../live/clock';
 import { pkScoreLabel } from '../live/copy';
 import { LiveMatchView, type LiveKickoff, type LiveOff } from '../live/LiveMatchView';
+import { LiveLinkChips, LiveLinkDialog } from '../live-link/LiveLinks';
+import type { LiveLink } from '../live-link/platforms';
 import { timelineFrom } from '../live/scoring-adapter';
 import type { TimelineEvent, VoidMark } from '../live/types';
 import { CpGate, reasonText } from '../ui/feedback';
@@ -129,6 +131,7 @@ export function LiveMatchScreen({
   // 返回：不是起點就上一頁；從分享連結直接進來（起點）就把這筆取代成賽事詳情頁（第 3 批 3.1.1）。要在所有提早 return 之前。
   const goBack = useGoBack(`/competitions/${cid}`);
   const [result, setResult] = useState<AudienceMatchResult | null>(null);
+  const [liveOpen, setLiveOpen] = useState<LiveLink | null>(null);
   const [events, setEvents] = useState<TimelineEvent[]>([]);
   const [voids, setVoids] = useState<VoidMark[]>([]);
   const [homeRoster, setHomeRoster] = useState<RosterPublicDoc[]>([]);
@@ -299,6 +302,12 @@ export function LiveMatchScreen({
           void readLog(true);
         }}
       />
+      {match.status !== 'cancelled' && match.live?.length ? (
+        <div class="lvl-bar">
+          <LiveLinkChips ct={ct} links={match.live} onPick={setLiveOpen} />
+        </div>
+      ) : null}
+      <LiveLinkDialog ct={ct} link={liveOpen} title={`${sideLabel(match.home, ct)} vs ${sideLabel(match.away, ct)}`} onClose={() => setLiveOpen(null)} />
     </CpFrame>
   );
 }

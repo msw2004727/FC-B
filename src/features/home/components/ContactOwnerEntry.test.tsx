@@ -102,27 +102,36 @@ describe('ContactOwnerEntry', () => {
       .filter(([, source]) => source.includes('ContactOwnerEntry'))
       .map(([path]) => path.replaceAll('\\', '/'));
     expect(hits.length).toBeGreaterThan(0);
+    // 站台顯示設定（站長 12-09）：首頁改掛 ContactOwnerGate（讀到右下光球開關才掛載 ContactOwnerEntry）。
     for (const path of hits) {
       expect(
-        path.endsWith('HomePage.tsx') || path.endsWith('ContactOwnerEntry.tsx'),
+        path.endsWith('HomePage.tsx') || path.endsWith('ContactOwnerEntry.tsx') || path.endsWith('ContactOwnerGate.tsx'),
         path,
       ).toBe(true);
     }
+    const gateHits = Object.entries(files)
+      .filter(([, source]) => source.includes('ContactOwnerGate'))
+      .map(([path]) => path.replaceAll('\\', '/'));
+    for (const path of gateHits) {
+      expect(path.endsWith('HomePage.tsx') || path.endsWith('ContactOwnerGate.tsx') || path.includes('/src/dev/') || path.startsWith('../../../dev/'), path).toBe(true);
+    }
 
     const guarded = import.meta.glob(
-      ['./ContactOwnerEntry.tsx', '../data/contact-owner-loader.ts', '../pages/HomePage.tsx'],
+      ['./ContactOwnerEntry.tsx', './ContactOwnerGate.tsx', '../data/contact-owner-loader.ts', '../pages/HomePage.tsx'],
       { query: '?raw', import: 'default', eager: true },
     ) as Record<string, string>;
-    expect(Object.keys(guarded).length).toBe(3);
+    expect(Object.keys(guarded).length).toBe(4);
     for (const [file, source] of Object.entries(guarded)) {
       const staticImports = [...source.matchAll(/^import\s+(?!type\b)[^;]*?from\s+['"]([^'"]+)['"]/gm)]
         .map((match) => match[1] ?? '');
       const offending = staticImports.filter((spec) =>
         /ContactOwnerModal|submit-contact-message|data\/callables/.test(spec));
       expect(offending, file).toEqual([]);
-      expect(source.includes('<ContactOwnerEntry') || file.endsWith('ContactOwnerEntry.tsx') || file.endsWith('contact-owner-loader.ts')).toBe(true);
+      expect(source.includes('<ContactOwnerEntry') || source.includes('<ContactOwnerGate') || file.endsWith('ContactOwnerGate.tsx') || file.endsWith('ContactOwnerEntry.tsx') || file.endsWith('contact-owner-loader.ts')).toBe(true);
     }
     const home = Object.entries(guarded).find(([file]) => file.endsWith('HomePage.tsx'))?.[1] ?? '';
-    expect(home).toContain('<ContactOwnerEntry');
+    expect(home).toContain('<ContactOwnerGate');
+    const gate = Object.entries(guarded).find(([file]) => file.endsWith('ContactOwnerGate.tsx'))?.[1] ?? '';
+    expect(gate).toContain("import('./ContactOwnerEntry')");
   });
 });

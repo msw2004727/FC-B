@@ -1,10 +1,10 @@
 // 測試 sendBulkAdd 的分批送出、payload、結果合併、失敗中止與 bulkHasSkip。
 import { describe, expect, it, vi } from 'vitest';
 import type { CpBulkAddRosterInput, CpBulkAddRosterResult } from './cp-callables';
-import { BULK_MAX, bulkHasSkip, sendBulkAdd, type BulkGroups } from './bulk-roster';
+import { BULK_MAX, bulkHasSkip, emptyBulkGroups, sendBulkAdd, type BulkGroups } from './bulk-roster';
 
 function emptyGroups(): BulkGroups {
-  return { added: [], needsProxy: [], inOther: [], notMember: [], full: [] };
+  return emptyBulkGroups();
 }
 
 describe('sendBulkAdd', () => {
@@ -58,13 +58,7 @@ describe('sendBulkAdd', () => {
 
     const groups = await sendBulkAdd(bulkAdd, { cid: 'cup', enId: 'en_a', uids, source: 'manual-pick' });
 
-    expect(groups).toEqual({
-      added: ['u0', 'u1', 'u100'],
-      needsProxy: ['u2'],
-      inOther: [],
-      notMember: ['u3'],
-      full: [],
-    });
+    expect(groups).toEqual({ ...emptyBulkGroups(), added: ['u0', 'u1', 'u100'], needsProxy: ['u2'], notMember: ['u3'] });
   });
 
   it('某批失敗時往外拋，後續批次不再呼叫', async () => {
@@ -102,9 +96,9 @@ describe('bulkHasSkip', () => {
     expect(bulkHasSkip({ ...empty, added: ['u1'] })).toBe(false);
   });
 
-  it('needsProxy、inOther、notMember、full 任一有人就為 true', () => {
+  it('需留意或任一跳過組有人就為 true（要停在結果畫面說明）', () => {
     const empty = emptyGroups();
-    for (const key of ['needsProxy', 'inOther', 'notMember', 'full'] as const) {
+    for (const key of ['attention', 'needsProxy', 'inOther', 'selfLeft', 'notClub', 'unavailable', 'notMember', 'full'] as const) {
       expect(bulkHasSkip({ ...empty, [key]: ['u1'] })).toBe(true);
     }
   });

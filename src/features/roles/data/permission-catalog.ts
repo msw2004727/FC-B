@@ -1,6 +1,7 @@
 import { normalizePermissionCode } from '@/features/profile/data/permissions';
 
-/** 名稱逐字取自 A js/config.js 的抽屜、額外權限及個人資料目錄；授權 allowlist 仍使用共用 permissions.ts。 */
+/** 名稱逐字取自 A js/config.js 的抽屜、額外權限及個人資料目錄；授權 allowlist 仍使用共用 permissions.ts。
+ *  例外：「站台顯示設定」原為 A 的「系統公告管理」，站長 12-09 改名（權限碼不變）。 */
 export interface CatalogItem { code: string; name: string }
 export interface CatalogCategory { cat: string; minRole?: string | null; items: CatalogItem[] }
 export const BUILTIN_CATALOG: readonly CatalogCategory[] = [
@@ -18,7 +19,7 @@ export const BUILTIN_CATALOG: readonly CatalogCategory[] = [
   {"cat":"手動 EXP 管理","minRole":"super_admin","items":[{"code":"admin.exp.entry","name":"顯示入口"}]},
   {"cat":"自動 EXP 管理","minRole":"super_admin","items":[{"code":"admin.auto_exp.entry","name":"顯示入口"}]},
   {"cat":"推播通知設定","minRole":"super_admin","items":[{"code":"admin.notif.entry","name":"顯示入口"},{"code":"admin.notif.toggle","name":"修改推播開關"}]},
-  {"cat":"系統公告管理","minRole":"super_admin","items":[{"code":"admin.announcements.entry","name":"顯示入口"}]},
+  {"cat":"站台顯示設定","minRole":"super_admin","items":[{"code":"admin.announcements.entry","name":"顯示入口"}]},
   {"cat":"成就/徽章管理","minRole":"super_admin","items":[{"code":"admin.achievements.entry","name":"顯示入口"}]},
   {"cat":"日誌中心","minRole":"super_admin","items":[{"code":"admin.logs.entry","name":"顯示入口"},{"code":"admin.logs.error_read","name":"錯誤日誌讀取"},{"code":"admin.logs.error_delete","name":"錯誤日誌清除"},{"code":"admin.logs.audit_read","name":"稽核日誌讀取"}]},
   {"cat":"用戶補正管理","minRole":"admin","items":[{"code":"admin.repair.entry","name":"顯示入口"},{"code":"admin.repair.team_join_repair","name":"歷史入隊補正"},{"code":"admin.repair.no_show_adjust","name":"放鴿子修改"},{"code":"admin.repair.data_sync","name":"系統資料同步 / UID檢查"},{"code":"admin.repair.event_blocklist","name":"活動黑名單"},{"code":"activity.view_noshow","name":"查看放鴿子次數"}]},

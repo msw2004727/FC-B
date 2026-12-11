@@ -1,5 +1,6 @@
 // 賽事第 2 步讀取模型。欄位照後端契約 §3；根文件沒有 hostUid。
 // 文件 id 是 Firestore 文件名稱，不是儲存欄位。
+import type { LiveLink } from '../live-link/platforms';
 
 export type HostType = 'personal' | 'club';
 export type CompetitionSport = 'football';
@@ -97,6 +98,8 @@ export interface CompetitionCover {
 /** 根文件。沒有 hostUid（主辦身分在 staff/{uid}.roles）。 */
 export interface CompetitionDoc {
   id: string;
+  /** 瀏覽次數（cpParticipant recordView 計：每人每天一次，站長 12-11）。缺欄或格式不對是 0。 */
+  viewCount?: number;
   name: string;
   sport: CompetitionSport;
   hostType: HostType;
@@ -120,6 +123,8 @@ export interface CompetitionDoc {
    * 有值代表上次中途失敗，主辦／管理員可再按一次續刪。舊文件沒有這欄。
    */
   deletingAt?: number | null;
+  /** 補充規則最後更新時間（毫秒）。沒有＝沒有 texts/rules，不讀。 */
+  rulesTextAt?: number | null;
   regOpenAt: number;
   regCloseAt: number;
   firstMatchAt: number;
@@ -165,6 +170,11 @@ export interface CompetitionDoc {
   /** 批次退件工作：removeDivision 建立、continueWithdrawJob 續跑；null 表示已結束或沒有。 */
   withdrawJob?: { id: string; cause: 'divisionRemoved' | 'unpublished' | 'rulesTightened' } | null;
 }
+
+/** 補充規則 PDF 附件（texts/rules.files 一項）。 */
+export interface RulesFile { id: string; name: string; size: number; at: number; bucket: string }
+/** competitions/{cid}/texts/rules。doc 不可信，交給 RichTextView／編輯器自己過濾。 */
+export interface RulesTextDoc { doc: unknown; files: RulesFile[]; rev: number; updatedAt: number | null }
 
 export interface DivisionDoc {
   dvId: string;
@@ -252,6 +262,9 @@ export interface EntryPrivateDoc {
   regRole?: 'rep' | 'coach';
 }
 
+export type CpRosterRole = 'host' | 'coHost' | 'referee' | 'scorer';
+export const CP_ROSTER_ROLES: readonly CpRosterRole[] = ['host', 'coHost', 'referee', 'scorer'];
+
 /** 公開名單投影：displayName、number、position、positionText、isMinor。 */
 export interface RosterPublicDoc {
   id: string;
@@ -269,6 +282,10 @@ export interface RosterPublicDoc {
   nameSource?: 'line' | 'profile' | null;
   /** 身分快照（伺服器寫；舊資料沒有 → 當 user）。 */
   role?: string | null;
+  /** 本賽事職務快照（伺服器觸發器寫，固定順序 host→coHost→referee→scorer；沒有就沒有欄位）。 */
+  cpRoles?: CpRosterRole[];
+  /** 這一隊所屬俱樂部的職位快照（伺服器寫；主席＞經理＞教練取最高一個；沒有就沒有欄位）。 */
+  clubRole?: 'captain' | 'leader' | 'coach' | null;
 }
 
 /**
@@ -285,6 +302,15 @@ export interface RosterPrivateOfEntry {
   id: string;
   uid: string | null;
   note: string | null;
+  /** 補資料提醒用（站長 12-09）：真名只帶「有沒有填」，不把真名帶進畫面狀態。 */
+  isMinor?: boolean;
+  guardianConsent?: boolean | null;
+  hasRealName?: boolean;
+  ageEligible?: boolean | null;
+  ageUnknown?: boolean;
+  source?: string | null;
+  /** 已去識別（removedAt）：不再提醒、也補不了。 */
+  removed?: boolean;
 }
 
 /** cpMine/{uid}/items。roles 含 host／rep／player；host true 表示我發起的。 */
@@ -439,6 +465,8 @@ export interface MatchDoc {
   /** 取消當下寫入。2～100 字。沒有取消是 null。 */
   cancelReason: string | null;
   cancelledAt: number | null;
+  /** 直播連結（站長 12-09）。沒有就沒有這個鍵。 */
+  live?: LiveLink[];
 }
 
 /** 契約 §1.4／§7 的摘要條目。id 是摘要 map 的鍵。 */
@@ -466,6 +494,8 @@ export interface SummaryEntry {
    * 沒有、空白、或不是已取消就不寫。公開賽程與全部賽程都讀這個欄位。
    */
   cr?: string;
+  /** 直播連結（摘要片欄位 lv）。沒有就不寫。 */
+  lv?: LiveLink[];
 }
 
 /**

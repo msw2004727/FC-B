@@ -767,13 +767,13 @@ describe('排賽程參數列：目前賽程與清除這組賽程（重設計第 
 
 describe('賽程管理按鈕', () => {
   const rows: Array<{ id: string; status: MatchStatus; home: string; away: string; score: [number, number]; kickoff: number | null; primary: string[]; menu: string[] }> = [
-    { id: 'mt_sched', status: 'scheduled', home: '海風隊', away: '山貓隊', score: [0, 0], kickoff: taipeiMs(2027, 1, 9, 9, 0), primary: ['記分'], menu: ['登錄比分', '改期', '取消這場'] },
-    { id: 'mt_fin', status: 'finished', home: '銀河隊', away: '晨光隊', score: [2, 1], kickoff: taipeiMs(2027, 1, 9, 11, 0), primary: ['確認'], menu: ['登錄比分', '取消這場'] },
-    { id: 'mt_ok', status: 'confirmed', home: '青鳥隊', away: '赤羽隊', score: [1, 0], kickoff: taipeiMs(2027, 1, 9, 13, 0), primary: [], menu: ['重置'] },
-    { id: 'mt_wo', status: 'walkover', home: '白浪隊', away: '黑潮隊', score: [0, 2], kickoff: taipeiMs(2027, 1, 9, 15, 0), primary: [], menu: ['重置'] },
-    { id: 'mt_live', status: 'live', home: '綠洲隊', away: '黃沙隊', score: [1, 1], kickoff: taipeiMs(2027, 1, 9, 17, 0), primary: ['記分'], menu: [] },
-    { id: 'mt_half', status: 'halftime', home: '赤陽隊', away: '青石隊', score: [0, 0], kickoff: taipeiMs(2027, 1, 9, 18, 0), primary: ['記分'], menu: [] },
-    { id: 'mt_move', status: 'postponed', home: '北風隊', away: '南風隊', score: [0, 0], kickoff: null, primary: [], menu: ['改期', '取消這場'] },
+    { id: 'mt_sched', status: 'scheduled', home: '海風隊', away: '山貓隊', score: [0, 0], kickoff: taipeiMs(2027, 1, 9, 9, 0), primary: ['記分'], menu: ['登錄比分', '改期', '直播連結', '取消這場'] },
+    { id: 'mt_fin', status: 'finished', home: '銀河隊', away: '晨光隊', score: [2, 1], kickoff: taipeiMs(2027, 1, 9, 11, 0), primary: ['確認'], menu: ['登錄比分', '直播連結', '取消這場'] },
+    { id: 'mt_ok', status: 'confirmed', home: '青鳥隊', away: '赤羽隊', score: [1, 0], kickoff: taipeiMs(2027, 1, 9, 13, 0), primary: [], menu: ['直播連結', '重置'] },
+    { id: 'mt_wo', status: 'walkover', home: '白浪隊', away: '黑潮隊', score: [0, 2], kickoff: taipeiMs(2027, 1, 9, 15, 0), primary: [], menu: ['直播連結', '重置'] },
+    { id: 'mt_live', status: 'live', home: '綠洲隊', away: '黃沙隊', score: [1, 1], kickoff: taipeiMs(2027, 1, 9, 17, 0), primary: ['記分'], menu: ['直播連結'] },
+    { id: 'mt_half', status: 'halftime', home: '赤陽隊', away: '青石隊', score: [0, 0], kickoff: taipeiMs(2027, 1, 9, 18, 0), primary: ['記分'], menu: ['直播連結'] },
+    { id: 'mt_move', status: 'postponed', home: '北風隊', away: '南風隊', score: [0, 0], kickoff: null, primary: [], menu: ['改期', '直播連結', '取消這場'] },
   ];
 
   function list(): MatchDoc[] {
@@ -803,7 +803,9 @@ describe('賽程管理按鈕', () => {
       // 一場沒有任何選單項目時不畫 ⋮
       expect(within(item).queryByRole('button', { name: /^更多 / }) === null, row.status).toBe(row.menu.length === 0);
     }
-    expect(within(rowOf('海風隊')).getByText('vs')).toBeTruthy();
+    // 站長 12-09 第二輪：兩隊各一行、未賽不寫 vs 也不寫比分
+    expect(rowOf('海風隊').textContent).toContain('山貓隊');
+    expect(within(rowOf('海風隊')).queryByText('vs')).toBeNull();
     expect(within(rowOf('海風隊')).getByText('未賽')).toBeTruthy();
     expect(within(rowOf('銀河隊')).getByText('2：1')).toBeTruthy();
     expect(within(rowOf('銀河隊')).getByText('待確認')).toBeTruthy();
@@ -825,9 +827,9 @@ describe('賽程管理按鈕', () => {
       expect(item.querySelectorAll('.cp3-m__act')).toHaveLength(primaryButtons(item).length > 0 ? 1 : 0);
     }
     const danger = (name: string) => Object.fromEntries(menuItemsOf(rowOf(name)).map((entry) => [entry.name, entry.danger]));
-    expect(danger('海風隊')).toEqual({ 登錄比分: false, 改期: false, 取消這場: true });
-    expect(danger('青鳥隊')).toEqual({ 重置: true });
-    expect(danger('北風隊')).toEqual({ 改期: false, 取消這場: true });
+    expect(danger('海風隊')).toEqual({ 登錄比分: false, 改期: false, 直播連結: false, 取消這場: true });
+    expect(danger('青鳥隊')).toEqual({ 直播連結: false, 重置: true });
+    expect(danger('北風隊')).toEqual({ 改期: false, 直播連結: false, 取消這場: true });
   });
 
   it('賽程管理矮板：進行中在第一格、待確認一格，整句給報讀；場次讀到上限 100 不放板（第 4 批 3.4）', () => {
@@ -870,7 +872,7 @@ describe('賽程管理按鈕', () => {
     expect(actionNames(rowOf('久終隊'))).not.toContain('記分');
   });
 
-  it('籤位模型 S1：待抽籤場次寫籤位 N、不畫隊徽；改期可用，登錄比分、記分、取消停用並提示', async () => {
+  it('籤位模型 S1：待抽籤場次寫籤位 N、不畫隊徽；改期可用，登錄比分、記分、取消不出現（站長 12-09 緊湊化：不放停用鈕與每列提示）', async () => {
     draw(matchesEnv(hostActor, { uid: 'uid_host', roles: ['host'] }, [
       match({
         id: 'mt_slot',
@@ -885,11 +887,10 @@ describe('賽程管理按鈕', () => {
     expect(item.querySelector('.cp3-crest')).toBeNull();
     // 沒有隊徽時留同寬空位，隊名和上下列對齊（顧問 §3.1129）
     expect([...item.querySelectorAll('.cp3-tn > span[aria-hidden="true"]')].map((node) => (node as HTMLElement).style.width)).toEqual(['24px', '24px']);
-    // 主要鈕（記分）照原本條件停用；⋮ 沒有停用狀態，原本會停用的登錄比分、取消這場在待抽籤時不列入選單，改期照常可用
-    const state = Object.fromEntries(primaryButtons(item).map((node) => [node.textContent, node.disabled]));
-    expect(state).toEqual({ 記分: true });
-    expect(actionsOf(item).menu).toEqual(['改期']);
-    expect(within(item).getByText('抽籤後才能記錄')).toBeTruthy();
+    // 站長 12-09 緊湊化：待抽籤不放停用的主要鈕，也不每列重複「抽籤後才能記錄」；⋮ 只剩改期與直播連結
+    expect(primaryButtons(item)).toEqual([]);
+    expect(actionsOf(item).menu).toEqual(['改期', '直播連結']);
+    expect(within(item).queryByText('抽籤後才能記錄')).toBeNull();
     pressAction('改期', item);
     await waitFor(() => expect([...document.querySelectorAll('.cp3-ctx')].map((node) => node.textContent)).toContain('籤位 3　vs　籤位 5'));
   });
@@ -2214,7 +2215,8 @@ describe('主辦表單預設收合', () => {
 describe('顧問 R2 版面', () => {
   it('結束賽事在場次清單之後，第一屏只有一顆「調整賽程」，打開後是順延與對調兩項', () => {
     const [first, second] = flexMatches();
-    draw(matchesEnv(hostActor, { uid: 'uid_host', roles: ['host'] }, [first, second], idleActions()), HostMatchesPage);
+    // fixture 是俱樂部賽事：結束賽事只給目前代表（或管理員）
+    draw(matchesEnv(clubRepActor, null, [first, second], idleActions()), HostMatchesPage);
     const end = buttonOf('結束賽事');
     const lists = [...document.querySelectorAll('.cp3-ml')];
     expect(lists.length).toBeGreaterThan(0);

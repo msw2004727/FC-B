@@ -214,6 +214,7 @@ export function BannerForm({
     targetLabel: t('admin-banners.cropper.targetLabel'),
     recommendedSize: '1200 x 545',
     aspectLabel: '2.2:1',
+    previews: [{ label: '首頁輪播', layout: 'full', aspect: 2.2, radius: 14, overlay: 'left' }],
   };
 
   // F12：預覽只顯示安全來源；`image` 狀態保留原值，沒換圖時儲存會原樣寫回。

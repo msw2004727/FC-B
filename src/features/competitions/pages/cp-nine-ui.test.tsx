@@ -3,7 +3,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/preact';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { LocationProvider } from 'preact-iso';
-import type { DivisionDoc, StaffDoc } from '../data/types';
+import type { CompetitionDoc, DivisionDoc, StaffDoc } from '../data/types';
 import { CpEnvProvider, type CpActor, type CpInjectedEnv } from '../env';
 import { loadCompetitionsDict } from '../i18n';
 import { createFakeCpRepo, type FakeCpRepo } from '../testing/fake-cp-repo';
@@ -107,6 +107,27 @@ describe('參賽隊伍收合卡（第 6 項）', () => {
     fireEvent.click(toggle);
     expect(document.querySelector('[data-teams]')).toBeNull();
     expect(repo.calls()).toEqual([]);
+  });
+
+  it('已排賽程但名單已鎖定：預設展開（站長 12-10）', async () => {
+    const base = screenEnv('real-warm');
+    const bundle = base.bundle;
+    if (!bundle) throw new Error('fixture');
+    const { env, repo } = withRepo({ ...base, bundle: { ...bundle, competition: { ...(bundle.competition as CompetitionDoc), rostersLockedAt: 1 } } });
+    draw(env);
+    await screen.findAllByText('示範盃');
+    expect(teamsToggle()?.getAttribute('aria-expanded')).toBe('true');
+    expect(teamRows()).toHaveLength(3);
+    expect(repo.calls()).toEqual([]);
+  });
+
+  it('進行中且名單已鎖定：預設展開', async () => {
+    const base = screenEnv('real-live');
+    const bundle = base.bundle;
+    if (!bundle) throw new Error('fixture');
+    draw({ ...base, bundle: { ...bundle, divisions: [], competition: { ...(bundle.competition as CompetitionDoc), rostersLockedAt: 1 } } });
+    await screen.findAllByText('示範盃');
+    expect(teamsToggle()?.getAttribute('aria-expanded')).toBe('true');
   });
 
   it('首屏摘要沒有場次，但組別記著已產生的場次：當成已排、預設收合', async () => {

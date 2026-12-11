@@ -36,6 +36,7 @@ import {
   playerCardShineLayers,
 } from './player-card-model';
 import { MOTIF_PALETTES, PLAYER_CARD_MOTIFS } from './player-card-motifs';
+import { LINE_SHARE_ORIGIN } from '@/ui/mini-app-share-url';
 
 interface FillRecord {
   fillStyle: unknown;
@@ -431,7 +432,7 @@ describe('T-092 球員卡 Canvas 產圖', () => {
   });
 
   describe('PNG CMP 欄下方 QR（本人名片分享網址）', () => {
-    const PROFILE_URL = 'https://miniapp.line.me/2009525300-AuPGQ0sh?profile='
+    const PROFILE_URL = `${LINE_SHARE_ORIGIN}/2009525300-AuPGQ0sh?profile=`
       + encodeURIComponent('U0123456789abcdef0123456789abcdef');
 
     async function realMatrix(text: string): Promise<{ matrix: QrMatrix; version: number }> {
@@ -581,7 +582,7 @@ describe('T-092 球員卡 Canvas 產圖', () => {
   });
 
   it('browserCreateQrMatrix 用錯誤修正 L：個人名片網址得到 33 模組（M 會是 37）', async () => {
-    const url = 'https://miniapp.line.me/2009525300-AuPGQ0sh?profile=U0123456789abcdef0123456789abcdef';
+    const url = `${LINE_SHARE_ORIGIN}/2009525300-AuPGQ0sh?profile=U0123456789abcdef0123456789abcdef`;
     const matrix = await browserCreateQrMatrix(url);
     expect(matrix?.size).toBe(33);
     const mod = (await import('qrcode')) as unknown as {
@@ -594,7 +595,7 @@ describe('T-092 球員卡 Canvas 產圖', () => {
     const mod = (await import('qrcode')) as unknown as {
       create: (t: string, o: { errorCorrectionLevel: 'L' }) => { modules: QrMatrix };
     };
-    const matrix = mod.create('https://miniapp.line.me/x?profile=U1', { errorCorrectionLevel: 'L' }).modules;
+    const matrix = mod.create(`${LINE_SHARE_ORIGIN}/x?profile=U1`, { errorCorrectionLevel: 'L' }).modules;
     const fake = makeFakeCtx();
     drawPlayerCard(fake.ctx as unknown as CanvasRenderingContext2D, model(), 'light', labels, {
       avatar: null,
@@ -615,7 +616,7 @@ describe('T-092 球員卡 Canvas 產圖', () => {
     for (const theme of ['light', 'dark'] as const) {
       const fake = makeFakeCtx();
       drawPlayerCard(fake.ctx as unknown as CanvasRenderingContext2D, model(), theme, labels, { avatar: null, logo: logoImg });
-      const layers = playerCardShineLayers(theme, 'front');
+      const layers = playerCardShineLayers(theme);
       const shineGradients = fake.gradients.filter((gr) => gr.args.join(',') === [g.x0, g.y0, g.x1, g.y1].join(','));
       expect(shineGradients).toHaveLength(layers.length);
       shineGradients.forEach((gr, i) => expect(gr.stops).toEqual(playerCardShineCanvasStops(layers[i]!)));
@@ -629,8 +630,8 @@ describe('T-092 球員卡 Canvas 產圖', () => {
       expect(fake.ctx.globalCompositeOperation).toBe('source-over');
     }
     // 淺色有 soft-light 層，深色沒有
-    expect(playerCardShineLayers('light', 'front').some((l) => l.blend === 'soft-light')).toBe(true);
-    expect(playerCardShineLayers('dark', 'front').some((l) => l.blend === 'soft-light')).toBe(false);
+    expect(playerCardShineLayers('light').some((l) => l.blend === 'soft-light')).toBe(true);
+    expect(playerCardShineLayers('dark').some((l) => l.blend === 'soft-light')).toBe(false);
   });
 });
 

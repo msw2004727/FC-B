@@ -127,7 +127,7 @@ describe('drawer-menu (M-002 ~ M-008, M-014 ~ M-015)', () => {
     expect(labelsOf('user')).toEqual(['個人數據', '排行榜', '使用手冊', '分享網頁', '申請（俱樂部/場主/教練）']);
     expect(labelsOf('staff')).toEqual(['活動管理', '賽事管理', '俱樂部管理']);
     expect(labelsOf('admin')).toEqual(['用戶管理', '首頁管理', '站內信管理', '黑名單管理']);
-    expect(labelsOf('super')).toEqual(['數據儀表板', '推播通知設定', '系統公告管理', '權限管理', '日誌中心', '無效資料查詢']);
+    expect(labelsOf('super')).toEqual(['數據儀表板', '推播通知設定', '站台顯示設定', '權限管理', '日誌中心', '無效資料查詢']);
 
     const byLabel = new Map(
       nodes.flatMap((n) => (n.kind === 'group' ? n.items.map((item) => [item.label, item] as const) : [])),

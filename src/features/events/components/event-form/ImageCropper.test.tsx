@@ -198,6 +198,118 @@ describe('ImageCropper', () => {
     expect(HTMLCanvasElement.prototype.toDataURL).toHaveBeenCalledWith('image/jpeg', 0.5);
   });
 
+  it('縮小沒填滿時，預覽與輸出都先鋪毛玻璃底再畫圖；填滿時不鋪', async () => {
+    const pixelApi = {
+      getImageData: vi.fn((_x: number, _y: number, w: number, h: number) =>
+        ({ data: new Uint8ClampedArray(w * h * 4).fill(255) })),
+      putImageData: vi.fn(),
+    };
+    Object.assign(context, pixelApi);
+    try {
+      render(
+        <ImageCropper src="data:image/png;base64,SOURCE" options={options}
+          onCancel={vi.fn()} onConfirm={vi.fn()} />,
+      );
+      await ready();
+      const fill = document.querySelector('.image-cropper-fill') as HTMLCanvasElement;
+      expect(fill.hidden).toBe(true);
+
+      fireEvent.input(screen.getByRole('slider'), { target: { value: '50' } });
+      expect(fill.hidden).toBe(false);
+
+      context.drawImage.mockClear();
+      fireEvent.click(screen.getByRole('button', { name: '下一步' }));
+      const calls = context.drawImage.mock.calls;
+      const bgIndex = calls.findIndex((call) =>
+        call[0] instanceof HTMLCanvasElement && call.length === 5
+        && call[3] === 1200 && call[4] === 450);
+      const imageIndex = calls.findIndex((call) => call.length === 9);
+      expect(bgIndex).toBeGreaterThanOrEqual(0);
+      expect(imageIndex).toBeGreaterThan(bgIndex);
+    } finally {
+      for (const key of Object.keys(pixelApi)) delete (context as Record<string, unknown>)[key];
+    }
+  });
+
+  it('預覽毛玻璃底同一張圖只算一次；旋轉後改用旋轉後的圖重算，輸出底也用同一張', async () => {
+    const pixelApi = {
+      getImageData: vi.fn((_x: number, _y: number, w: number, h: number) =>
+        ({ data: new Uint8ClampedArray(w * h * 4).fill(255) })),
+      putImageData: vi.fn(),
+    };
+    Object.assign(context, pixelApi);
+    // 鋪底的小畫布第一筆 drawImage：(來源圖, dx, dy, dw, dh)。
+    const fillSources = () => context.drawImage.mock.calls
+      .filter((call) => call[0] instanceof TestImage && call.length === 5)
+      .map((call) => call[0]);
+    try {
+      render(
+        <ImageCropper src="data:image/png;base64,SOURCE" options={options}
+          onCancel={vi.fn()} onConfirm={vi.fn()} />,
+      );
+      await ready();
+      const slider = screen.getByRole('slider');
+      fireEvent.input(slider, { target: { value: '50' } });
+      fireEvent.input(slider, { target: { value: '45' } });
+      fireEvent.input(slider, { target: { value: '40' } });
+      const viewport = document.querySelector('.image-cropper-viewport')!;
+      fireEvent.wheel(viewport, { deltaY: 1, clientX: 50, clientY: 50 });
+      expect(pixelApi.getImageData).toHaveBeenCalledTimes(1);
+      expect(fillSources()).toEqual([TestImage.instances[0]]);
+
+      fireEvent.click(screen.getByRole('button', { name: '旋轉' }));
+      await waitFor(() => expect(TestImage.instances).toHaveLength(2));
+      await ready();
+      fireEvent.input(screen.getByRole('slider'), { target: { value: '30' } });
+      const rotated = TestImage.instances[1];
+      expect(pixelApi.getImageData).toHaveBeenCalledTimes(2);
+      expect(fillSources().at(-1)).toBe(rotated);
+
+      context.drawImage.mockClear();
+      fireEvent.click(screen.getByRole('button', { name: '下一步' }));
+      expect(fillSources()).toEqual([rotated]);
+    } finally {
+      for (const key of Object.keys(pixelApi)) delete (context as Record<string, unknown>)[key];
+    }
+  });
+
+  it('有給 previews 時顯示「實際呈現」縮影，縮放時縮影跟著變；沒給時不顯示', async () => {
+    const first = render(
+      <ImageCropper src="data:image/png;base64,SOURCE" options={options}
+        onCancel={vi.fn()} onConfirm={vi.fn()} />,
+    );
+    await ready();
+    expect(document.querySelector('.icp-rail')).toBeNull();
+    expect(document.querySelector('.image-cropper-panel--previews')).toBeNull();
+    first.unmount();
+
+    render(
+      <ImageCropper src="data:image/png;base64,SOURCE"
+        options={{
+          ...options,
+          previews: [
+            { label: '活動詳細頁', layout: 'full', aspect: 2.5, radius: 14 },
+            { label: '活動列表', layout: 'thumb', aspect: 1, size: 48, radius: 8 },
+            { label: '頂欄', layout: 'avatar', aspect: 1, size: 32, radius: 'round' },
+          ],
+        }}
+        onCancel={vi.fn()} onConfirm={vi.fn()} />,
+    );
+    await ready();
+    expect(document.querySelector('.image-cropper-panel--previews')).not.toBeNull();
+    expect(screen.getByText('實際呈現')).toBeTruthy();
+    for (const label of ['活動詳細頁', '活動列表', '頂欄']) expect(screen.getByText(label)).toBeTruthy();
+    const shots = [...document.querySelectorAll<HTMLElement>('.icp-shot')];
+    expect(shots).toHaveLength(3);
+    expect(shots[1]!.style.width).toBe('48px');
+    expect(shots[2]!.style.borderRadius).toBe('50%');
+    const shotImg = () => document.querySelector<HTMLImageElement>('.icp-shot-img')!.style.transform;
+    const before = shotImg();
+    fireEvent.input(screen.getByRole('slider'), { target: { value: '200' } });
+    expect(shotImg()).not.toBe(before);
+    expect(shotImg()).toContain('scale(2)');
+  });
+
   it('縮放按鈕、滑桿、滾輪與重設會更新比例', async () => {
     render(
       <ImageCropper src="data:image/png;base64,SOURCE" options={options}

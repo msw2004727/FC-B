@@ -1,0 +1,57 @@
+/* 身分色調：各身分一組 RGB（色相對齊 tokens.css 的 --palette-role-*），卡片上疊一層淡漸層＋同色細邊。 */
+.is-role-coach { --pm-role-rgb: 245, 158, 11; }
+.is-role-captain { --pm-role-rgb: 139, 92, 246; }
+.is-role-team_leader { --pm-role-rgb: 79, 70, 229; }
+.is-role-venue_owner { --pm-role-rgb: 234, 88, 12; }
+.is-role-admin { --pm-role-rgb: 14, 165, 233; }
+.is-role-super_admin { --pm-role-rgb: 239, 68, 68; }
+
+.dm-card.is-role { --pm-role-base: var(--dm-card); --pm-role-edge: var(--dm-card-shadow); }
+.pmp-row.is-role {
+  --pm-role-base: var(--pmp-card, var(--color-bg-surface));
+  --pm-role-edge: var(--pmp-card-shadow, inset 0 0 0 1px var(--color-border-subtle));
+}
+.dm-card.is-role,
+.pmp-row.is-role {
+  background:
+    linear-gradient(115deg, rgba(var(--pm-role-rgb), .17) 0%, rgba(var(--pm-role-rgb), .05) 72%),
+    var(--pm-role-base);
+  box-shadow: var(--pm-role-edge), inset 0 0 0 1px rgba(var(--pm-role-rgb), .28);
+}
+.pmg-member.is-role {
+  margin: 0 -8px;
+  padding: 0 8px;
+  border-radius: 12px;
+  background: linear-gradient(115deg, rgba(var(--pm-role-rgb), .13) 0%, rgba(var(--pm-role-rgb), .03) 72%);
+}
+[data-theme="dark"] .dm-card.is-role,
+[data-theme="dark"] .pmp-row.is-role {
+  background:
+    linear-gradient(115deg, rgba(var(--pm-role-rgb), .24) 0%, rgba(var(--pm-role-rgb), .07) 72%),
+    var(--pm-role-base);
+  box-shadow: var(--pm-role-edge), inset 0 0 0 1px rgba(var(--pm-role-rgb), .34);
+}
+[data-theme="dark"] .pmg-member.is-role {
+  background: linear-gradient(115deg, rgba(var(--pm-role-rgb), .2) 0%, rgba(var(--pm-role-rgb), .05) 72%);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .dm-card.is-role,
+  :root:not([data-theme="light"]) .pmp-row.is-role {
+    background:
+      linear-gradient(115deg, rgba(var(--pm-role-rgb), .24) 0%, rgba(var(--pm-role-rgb), .07) 72%),
+      var(--pm-role-base);
+    box-shadow: var(--pm-role-edge), inset 0 0 0 1px rgba(var(--pm-role-rgb), .34);
+  }
+}
+
+/* 身分小標籤：沿用膠囊配色，縮成名字旁的小字，不可點。 */
+.user-capsule.pm-role-tag {
+  flex: none;
+  margin-top: 0;
+  padding: 0 7px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  cursor: inherit;
+  pointer-events: none;
+}

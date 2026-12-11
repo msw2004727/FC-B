@@ -158,14 +158,9 @@ describe('T-092 球員卡 CSS 不被舊個人頁樣式蓋掉', () => {
     expect(spin[1]).toMatch(/width:\s*100%/);
     expect(spin[1]).toMatch(/max-width:\s*360px/);
     expect(raw).toMatch(/@supports \(width: 1cqw\)/);
-    const shine = card.find((r) => r.selector === '.player-card-shine')!;
-    expect(shine.body).toMatch(/position:\s*absolute/);
-    expect(shine.body).toMatch(/pointer-events:\s*none/);
-    // 每層鋪滿卡面（115deg 漸層百分比與 PNG 同一套換算）
-    for (const side of ['top', 'right', 'bottom', 'left']) expect(shine.body).toMatch(new RegExp(`${side}:\\s*0;`));
-    const soft = card.find((r) => r.selector === '.player-card-shine.is-soft-light')!;
-    expect(soft.body).toMatch(/mix-blend-mode:\s*soft-light/);
-    // soft-light 只與卡面內容混色
+    // 站長 12-09：網頁卡面拿掉斜光（改閃卡彩色反光，src/ui/holo-foil.css），不留斜光樣式
+    expect(card.some((r) => r.selector.includes('player-card-shine'))).toBe(false);
+    // 閃卡圖層的混色只算到卡面為止
     expect(base.body).toMatch(/isolation:\s*isolate/);
   });
 

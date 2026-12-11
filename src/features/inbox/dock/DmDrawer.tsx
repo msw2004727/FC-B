@@ -1,0 +1,415 @@
+// 私訊抽屜（2026-12-11 站長第二版）：由左滑出（和主選單 #side-drawer 同一條曲線與時長），底板毛玻璃、每位好友一張玻璃卡片。
+// 頁籤：好友／關注／群組（群組要等後端開放：pm-chat-api available=false 時只有前兩個）。
+// 讀取只在打開時發生：好友名單（socialGraph，工作階段一次，超過 10 分鐘再打開才重讀）＋頭像（工作階段一次）；
+// 最後一句與未讀用收件匣已訂閱的 pmThreads（limit 50），不另讀；群組列表只在抽屜開著時訂閱 users/{uid}/pmGroupThreads。
+import type { JSX } from 'preact';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+
+import { pushOverlay } from '@/core/overlay-back';
+import { useUserRoles } from '@/data/user-roles';
+import { useLegacyT } from '@/i18n/i18n';
+import { Avatar } from '@/ui/Avatar';
+import { toast } from '@/ui/Toast';
+import { loadFriendsModule } from '@/features/profile/friends/use-friends';
+
+import { ensureInboxStore, useInboxStore } from '../data/inbox-store';
+import {
+  PM_GROUP_MAX_MEMBERS,
+  PM_GROUP_NAME_MAX,
+  getPmChatApi,
+  normalizePmGroupName,
+  type PmGroupThread,
+} from '../data/pm-chat-api';
+import { openPmDialog } from '../components/pm-dialog-store';
+import { openPmGroupDialog } from '../components/pm-group-store';
+import { GroupIcon } from '../components/pm-group-icon';
+import { PmFriendPicker, usePickerFriends } from '../components/PmFriendPicker';
+import { PmRoleTag, pmRoleCardClass, pmSpecialRole } from '../components/pm-role';
+import { pmShortStamp } from '../components/pm-time';
+import { buildDmRows, buildGroupRows, indexThreads, type DmEntryLike, type DmTab } from './dm-dock-model';
+import './dm-drawer.css';
+
+type FriendsModule = Awaited<ReturnType<typeof loadFriendsModule>>;
+type LoadState = 'loading' | 'ready' | 'error';
+
+const GRAPH_STALE_MS = 10 * 60_000;
+const SKELETON_ROWS = 6;
+
+export interface DmDrawerProps {
+  uid: string;
+  open: boolean;
+  onClose: () => void;
+}
+
+function Skeleton(): JSX.Element {
+  return (
+    <ul class="dm-list" aria-busy="true">
+      {Array.from({ length: SKELETON_ROWS }, (_, i) => (
+        <li key={i} class="dm-skel">
+          <span class="dm-skel-av" />
+          <span class="dm-skel-lines"><span /><span /></span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** 建立群組：名稱＋從好友勾選成員（上限含自己 20 人）。 */
+function CreateGroup({ uid, onBack, onDone }: { uid: string; onBack: () => void; onDone: (groupId: string, name: string) => void }): JSX.Element {
+  const lt = useLegacyT();
+  const friends = usePickerFriends(uid);
+  const [name, setName] = useState('');
+  const [picked, setPicked] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const max = PM_GROUP_MAX_MEMBERS - 1;
+  const safeName = normalizePmGroupName(name);
+  const ready = !!safeName && picked.length > 0 && !busy;
+
+  const submit = async (): Promise<void> => {
+    if (!ready || !safeName) return;
+    setBusy(true);
+    try {
+      const { groupId } = await getPmChatApi().createPmGroup({ name: safeName, memberUids: picked });
+      onDone(groupId, safeName);
+    } catch (err) {
+      console.warn('[dm-drawer] create group failed', err);
+      toast.show({ message: lt('建立失敗，請稍後再試', '建立失敗，請稍後再試'), tone: 'error' });
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div class="dm-create">
+      <header class="dm-create-head">
+        <button type="button" class="dm-close" aria-label={lt('返回', '返回')} onClick={onBack}>
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M14.5 5.5 8 12l6.5 6.5" /></svg>
+        </button>
+        <strong>{lt('建立群組', '建立群組')}</strong>
+      </header>
+      <div class="dm-create-body">
+        <input
+          class="dm-create-name"
+          value={name}
+          maxLength={PM_GROUP_NAME_MAX}
+          placeholder={lt('群組名稱', '群組名稱')}
+          aria-label={lt('群組名稱', '群組名稱')}
+          onInput={(event) => setName(event.currentTarget.value)}
+        />
+        <div class="dm-create-label">
+          <span>{lt('選擇好友', '選擇好友')}</span>
+          <span class="dm-create-count">{picked.length}/{max}</span>
+        </div>
+        <div class="dm-create-scroll">
+          <PmFriendPicker friends={friends} max={max} selected={picked} onChange={setPicked} />
+        </div>
+      </div>
+      <div class="dm-create-foot">
+        <button type="button" class="dm-create-go" disabled={!ready} onClick={() => void submit()}>
+          {picked.length > 0 ? lt('建立群組（{n} 人）', '建立群組（{n} 人）', { n: picked.length + 1 }) : lt('建立群組', '建立群組')}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export function DmDrawer({ uid, open, onClose }: DmDrawerProps): JSX.Element {
+  const lt = useLegacyT();
+  const store = useInboxStore();
+  const api = getPmChatApi();
+  const groupsOn = api.available;
+  const panelRef = useRef<HTMLElement | null>(null);
+  const [mod, setMod] = useState<FriendsModule | null>(null);
+  const [state, setState] = useState<LoadState>('loading');
+  const [avatars, setAvatars] = useState<Record<string, string>>({});
+  const [tab, setTab] = useState<DmTab>('friends');
+  const [creating, setCreating] = useState(false);
+  const [groups, setGroups] = useState<PmGroupThread[] | null>(null);
+  const [groupsFailed, setGroupsFailed] = useState(false);
+  const [, setTick] = useState(0);
+
+  const load = async (force: boolean): Promise<void> => {
+    setState('loading');
+    let m: FriendsModule | null = null;
+    try {
+      m = await loadFriendsModule();
+      setMod(m);
+      const cached = m.peekGraph(uid);
+      const stale = !cached || Date.now() - cached.loadedAt > GRAPH_STALE_MS;
+      await m.loadGraph(uid, { force: force || stale });
+      setState('ready');
+      m.loadAvatars(uid).then(setAvatars).catch(() => undefined);
+    } catch (err) {
+      console.warn('[dm-drawer] load failed', err);
+      // 重讀失敗但手上有舊名單：照舊顯示。
+      setState(m?.peekGraph(uid) ? 'ready' : 'error');
+    }
+  };
+
+  // 打開時才讀；收件匣共用訂閱若還沒啟動（閒置前就打開）就順手啟動，不另開監聽。
+  useEffect(() => {
+    if (!open) return;
+    ensureInboxStore(uid);
+    load(false).catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, uid]);
+
+  // 群組列表：只在抽屜開著時訂閱。
+  useEffect(() => {
+    if (!open || !groupsOn) return undefined;
+    setGroupsFailed(false);
+    return api.subscribeGroupThreads(uid, (next) => setGroups(next), (err) => {
+      console.warn('[dm-drawer] groups load failed', err);
+      setGroupsFailed(true);
+    });
+  }, [open, groupsOn, uid, api]);
+
+  useEffect(() => {
+    if (!open) setCreating(false);
+  }, [open]);
+
+  useEffect(() => {
+    if (!mod) return undefined;
+    return mod.subscribeFriends(() => setTick((n) => n + 1));
+  }, [mod]);
+
+  // 返回鍵／Esc 關閉（返回鍵比照其他彈窗：推一筆同網址紀錄）。
+  useEffect(() => {
+    if (!open) return undefined;
+    const release = pushOverlay(() => {
+      onClose();
+      return true;
+    });
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+      onClose();
+    };
+    document.addEventListener('keydown', onKey, true);
+    requestAnimationFrame(() => panelRef.current?.focus({ preventScroll: true }));
+    return () => {
+      release();
+      document.removeEventListener('keydown', onKey, true);
+    };
+  }, [open, onClose]);
+
+  const graph = mod ? mod.peekGraph(uid) : null;
+  const entries = useMemo(
+    () => (graph?.entries ?? {}) as Record<string, DmEntryLike>,
+    [graph],
+  );
+  const threadsByPeer = useMemo(() => indexThreads(store.threads, uid), [store.threads, uid]);
+  const unknown = lt('未知用戶', '未知用戶');
+  const recalledText = lt('訊息已撤回', '訊息已撤回');
+  const friends = useMemo(
+    () => buildDmRows(entries, 'friends', threadsByPeer, avatars, unknown),
+    [entries, threadsByPeer, avatars, unknown],
+  );
+  const following = useMemo(
+    () => buildDmRows(entries, 'following', threadsByPeer, avatars, unknown),
+    [entries, threadsByPeer, avatars, unknown],
+  );
+  const groupRows = useMemo(() => (groups ? buildGroupRows(groups, recalledText) : []), [groups, recalledText]);
+  // 身分：users 文件依 uid 分批讀（30 個一批、每人 1 讀），與好友頁共用 5 分鐘快取；只在抽屜開著時掛載。
+  const roleUids = useMemo(
+    () => Array.from(new Set([...friends, ...following].map((r) => r.uid))),
+    [friends, following],
+  );
+  const roles = useUserRoles(roleUids);
+  const now = Date.now();
+
+  const openChat = (row: { uid: string; name: string; avatar: string }): void => {
+    onClose();
+    openPmDialog({
+      uid: row.uid,
+      ...(row.name && row.name !== unknown ? { name: row.name } : {}),
+      ...(row.avatar ? { pictureUrl: row.avatar } : {}),
+    });
+  };
+
+  const empty = (title: string, hint: string): JSX.Element => (
+    <div class="dm-state">
+      <strong>{title}</strong>
+      <span class="dm-state-hint">{hint}</span>
+    </div>
+  );
+
+  let body: JSX.Element;
+  if (tab === 'groups') {
+    body = (
+      <>
+        <button type="button" class="dm-card dm-new" onClick={() => setCreating(true)}>
+          <span class="dm-new-ic" aria-hidden="true">
+            <svg viewBox="0 0 24 24" focusable="false"><path d="M12 6.5v11M6.5 12h11" /></svg>
+          </span>
+          <span class="dm-row-name">{lt('建立群組', '建立群組')}</span>
+        </button>
+        {groups === null && !groupsFailed ? (
+          <Skeleton />
+        ) : groupsFailed ? (
+          <div class="dm-state"><span>{lt('名單讀取失敗', '名單讀取失敗')}</span></div>
+        ) : groupRows.length === 0 ? (
+          <div class="dm-state is-soft"><span>{lt('還沒有群組', '還沒有群組')}</span></div>
+        ) : (
+          <ul class="dm-list">
+            {groupRows.map((row) => (
+              <li key={row.groupId}>
+                <button
+                  type="button"
+                  class={`dm-card dm-row${row.unread > 0 ? ' is-unread' : ''}${row.lastLine == null ? ' is-quiet' : ''}`}
+                  data-group-id={row.groupId}
+                  onClick={() => {
+                    onClose();
+                    openPmGroupDialog({ groupId: row.groupId, name: row.name });
+                  }}
+                >
+                  <span class="dm-group-av" aria-hidden="true"><GroupIcon /></span>
+                  <span class="dm-row-main">
+                    <span class="dm-row-top">
+                      <span class="dm-row-name" data-no-translate>{row.name}</span>
+                      <span class="dm-row-count">({row.memberCount})</span>
+                      {row.lastAt != null && <span class="dm-row-time">{pmShortStamp(row.lastAt, now)}</span>}
+                    </span>
+                    {row.lastLine != null && (
+                      <span class="dm-row-sub">
+                        <span class="dm-row-last" data-no-translate={!row.recalled || undefined}>{row.lastLine}</span>
+                        {row.unread > 0 && <span class="dm-row-badge">{row.unread > 99 ? '99+' : row.unread}</span>}
+                      </span>
+                    )}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </>
+    );
+  } else if (state === 'loading' && !graph) {
+    body = <Skeleton />;
+  } else if (state === 'error' && !graph) {
+    body = (
+      <div class="dm-state">
+        <span>{lt('名單讀取失敗', '名單讀取失敗')}</span>
+        <button type="button" class="dm-state-btn" onClick={() => load(true).catch(() => undefined)}>
+          {lt('重試', '重試')}
+        </button>
+      </div>
+    );
+  } else {
+    const rows = tab === 'friends' ? friends : following;
+    body = rows.length === 0
+      ? tab === 'friends'
+        ? empty(lt('還沒有好友', '還沒有好友'), lt('到活動名單點對方頭像，進個人頁加好友保持聯繫', '到活動名單點對方頭像，進個人頁加好友保持聯繫'))
+        : empty(lt('還沒有關注的人', '還沒有關注的人'), lt('關注後，對方開的活動會出現在上方鈴鐺', '關注後，對方開的活動會出現在上方鈴鐺'))
+      : (
+        <ul class="dm-list">
+          {rows.map((row) => {
+            const role = pmSpecialRole(roles[row.uid]);
+            return (
+            <li key={row.uid}>
+              <button
+                type="button"
+                class={`dm-card dm-row${row.unread > 0 ? ' is-unread' : ''}${row.lastBody == null ? ' is-quiet' : ''}${pmRoleCardClass(role)}`}
+                data-peer-uid={row.uid}
+                onClick={() => openChat(row)}
+              >
+                <Avatar name={row.name} pictureUrl={row.avatar || null} size="md" decorative class="dm-row-av" />
+                <span class="dm-row-main">
+                  <span class="dm-row-top">
+                    <span class="dm-row-name" data-no-translate>{row.name}</span>
+                    <PmRoleTag role={role} />
+                    {row.lastAt != null && <span class="dm-row-time">{pmShortStamp(row.lastAt, now)}</span>}
+                  </span>
+                  {row.lastBody != null && (
+                    <span class="dm-row-sub">
+                      <span class="dm-row-last" data-no-translate={!row.recalled || undefined}>
+                        {row.recalled ? recalledText : row.lastBody}
+                      </span>
+                      {row.unread > 0 && (
+                        <span class="dm-row-badge">{row.unread > 99 ? '99+' : row.unread}</span>
+                      )}
+                    </span>
+                  )}
+                </span>
+              </button>
+            </li>
+            );
+          })}
+        </ul>
+      );
+  }
+
+  const tabs: DmTab[] = groupsOn ? ['friends', 'following', 'groups'] : ['friends', 'following'];
+  const tabLabel = (key: DmTab): string => {
+    if (key === 'friends') return lt('好友', '好友');
+    if (key === 'following') return lt('關注', '關注');
+    return lt('群組', '群組');
+  };
+  const tabCount = (key: DmTab): number | null => {
+    if (key === 'groups') return groups ? groups.length : null;
+    if (!graph) return null;
+    return key === 'friends' ? friends.length : following.length;
+  };
+
+  return (
+    <div
+      class={`dm-drawer${open ? ' is-open' : ''}`}
+      aria-hidden={!open}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <aside
+        class="dm-panel"
+        role="dialog"
+        aria-modal="true"
+        aria-label={lt('好友與私訊', '好友與私訊')}
+        tabIndex={-1}
+        ref={panelRef}
+      >
+        {creating ? (
+          <CreateGroup
+            uid={uid}
+            onBack={() => setCreating(false)}
+            onDone={(groupId, name) => {
+              onClose();
+              openPmGroupDialog({ groupId, name });
+            }}
+          />
+        ) : (
+          <>
+            <header class="dm-head">
+              <div class="dm-tabs" role="tablist">
+                {tabs.map((key) => {
+                  const count = tabCount(key);
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      role="tab"
+                      aria-selected={tab === key}
+                      class={`dm-tab${tab === key ? ' is-active' : ''}`}
+                      data-tab={key}
+                      onClick={() => setTab(key)}
+                    >
+                      {tabLabel(key)}
+                      {count != null && <span class="dm-tab-n">{count}</span>}
+                    </button>
+                  );
+                })}
+              </div>
+              <button type="button" class="dm-close" aria-label={lt('關閉', '關閉')} onClick={onClose}>
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                  <path d="M14.5 5.5 8 12l6.5 6.5" />
+                </svg>
+              </button>
+            </header>
+            <div class="dm-body" role="tabpanel">{body}</div>
+          </>
+        )}
+      </aside>
+    </div>
+  );
+}
+
+export default DmDrawer;

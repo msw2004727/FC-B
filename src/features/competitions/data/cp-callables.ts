@@ -8,6 +8,7 @@
 // ASSUMPTION: 更新的四個時間在型別裡包成 schedule，送出時攤成四個欄位，不送 schedule 這個鍵。
 
 import type { CompetitionCategory, CompetitionCover, CompetitionOrgs, DivisionInput, PaymentStatusWrite, ReportReason, Venue } from './types';
+import type { RichDoc } from '@/ui/rich-text';
 import { getCpFirebase } from './cp-firebase';
 
 export type CpCallableName = 'cpHost' | 'cpEntry' | 'cpParticipant';
@@ -336,9 +337,17 @@ export function cpEntryAddRosterByRep(input: CpAddRosterByRepInput): Promise<unk
   return callAction('cpEntry', payload('addRosterByRep', { ...input }));
 }
 
-/** 一鍵報名／手動勾選（cpEntry bulkAddRoster，functions-cp entry.ts）。跳過原因只有這六種，不帶年齡資訊。 */
+/**
+ * 一鍵報名／手動勾選（cpEntry bulkAddRoster，functions-cp entry.ts）。不帶年齡數字或生日。
+ * 站長 12-09 起：未成年、生日不明、年齡不符、要求真名、沒有名字照樣加入，added[].attn 標要留意的地方；
+ * NEEDS_PROXY 只剩舊後端會回（前後端分開上線的相容）。
+ */
 export type CpBulkSource = 'bulk-club' | 'bulk-group' | 'manual-pick';
 export type CpBulkSkipReason = 'NEEDS_PROXY' | 'ALREADY_JOINED' | 'ALREADY_IN_ROSTER' | 'NOT_MEMBER' | 'SELF_LEFT' | 'ROSTER_FULL';
+/** NOT_MEMBER 的細分（新後端才有）：帳號無法加入（不存在或停權，不區分）／不是本俱樂部或小組成員。 */
+export type CpBulkNotMemberDetail = 'ACCOUNT_UNAVAILABLE' | 'NOT_CLUB_MEMBER';
+/** 已加入但要留意（順序固定）。 */
+export type CpBulkAttn = 'minor' | 'birthdayMissing' | 'ageMismatch' | 'realName' | 'noName';
 export interface CpBulkAddRosterInput {
   cid: string;
   enId: string;
@@ -351,8 +360,8 @@ export interface CpBulkAddRosterResult {
   enId: string;
   mode: 'bulk' | 'manual';
   /** number：俱樂部背號；沒有背號或同隊已被佔用時是 null。 */
-  added: Array<{ uid: string; plId: string; number: number | null }>;
-  skipped: Array<{ uid: string; reason: CpBulkSkipReason }>;
+  added: Array<{ uid: string; plId: string; number: number | null; attn?: CpBulkAttn[] }>;
+  skipped: Array<{ uid: string; reason: CpBulkSkipReason; detail?: CpBulkNotMemberDetail }>;
 }
 
 export function cpEntryBulkAddRoster(input: CpBulkAddRosterInput): Promise<CpBulkAddRosterResult> {
@@ -360,7 +369,7 @@ export function cpEntryBulkAddRoster(input: CpBulkAddRosterInput): Promise<CpBul
 }
 
 /**
- * 名單內編輯（cpEntry updateRosterPlayer，代表與報隊教練）。只送有改的鍵；
+ * 名單內編輯（cpEntry updateRosterPlayer：代表、該俱樂部教練、主辦、協辦、管理員；本人只送 number／nickname，站長 12-09）。只送有改的鍵；
  * number 0～999 或 null；nickname／note 空字串或 null＝清空；position 為 custom 時要帶 positionText。
  */
 export interface CpUpdateRosterPlayerInput {
@@ -371,6 +380,10 @@ export interface CpUpdateRosterPlayerInput {
   position?: 'GK' | 'DF' | 'MF' | 'FW' | 'custom' | null;
   positionText?: string | null;
   note?: string | null;
+  /** 只給批量加入的列（後端 FILL_NOT_ALLOWED）：真名不公開；未成年列公開名改成遮字。 */
+  realName?: string;
+  /** 只收 true，只給未成年列，且要有真名（REAL_NAME_REQUIRED）。 */
+  guardianConsent?: true;
 }
 export function cpEntryUpdateRosterPlayer(input: CpUpdateRosterPlayerInput): Promise<{ ok: true }> {
   return callAction<{ ok: true }>('cpEntry', payload('updateRosterPlayer', { ...input }));
@@ -424,7 +437,7 @@ export function cpEntryRevertReview(input: { cid: string; enId: string }): Promi
 
 /**
  * 籤位模型 S2：鎖定＝抽籤補位，可重複呼叫（已鎖定時接續補位）。pending 後端永遠回 []；
- * 「已鎖定但還有組待抽籤」要看組別文件（slotMode 且沒有 draw）。錯誤 ENTRIES_PENDING、SLOTS_UNFILLED {dvId, approved, slots}。
+ * 「已鎖定但還有組待抽籤」要看組別文件（slotMode 且沒有 draw）。錯誤 ENTRIES_PENDING、SLOTS_UNFILLED {dvId, approved, slots}、ROSTERS_SHORT {teams, names, more}。
  */
 export interface CpLockRostersResult { cid: string; locked: true; filled: string[]; pending: string[] }
 export function cpEntryLockRosters(input: { cid: string }): Promise<CpLockRostersResult> {
@@ -551,6 +564,14 @@ export function cpHostSwapSlots(input: { cid: string; dvId: string; slotA: numbe
   return callAction('cpHost', payload('swapSlots', input));
 }
 
+/** 隨機抽籤（站長 12-09）：鎖定前重排預貼籤位（phase 'pre'、ver＝preSlotsVer），鎖定後重抽 draw（phase 'drawn'（ver＝schedule.version，本組有結果回 RESULTS_EXIST）。 */
+export type CpShuffleSlotsResult =
+  | { dvId: string; phase: 'pre'; preSlots: Record<string, string>; ver: number }
+  | { dvId: string; phase: 'drawn'; slots: string[]; ver: number };
+export function cpHostShuffleSlots(input: { cid: string; dvId: string; phase: 'pre' | 'drawn'; ver: number }): Promise<CpShuffleSlotsResult> {
+  return callAction<CpShuffleSlotsResult>('cpHost', payload('shuffleSlots', input));
+}
+
 /** 籤位模型 S3：改隊數（未鎖定）。這組有賽程時要帶 clearSchedule:true，後端同交易清空。 */
 export function cpHostResizeDivision(input: { cid: string; dvId: string; maxTeams: number; clearSchedule?: boolean }): Promise<{ dvId: string; maxTeams: number; cleared: number }> {
   return callAction('cpHost', payload('resizeDivision', input));
@@ -577,6 +598,11 @@ export function cpHostRescheduleMatch(input: {
     venueIdx: input.venueIdx,
     force: input.force ? true : undefined,
   }));
+}
+
+/** 場次直播連結（站長 12-09）：links 是主辦貼的網址，空陣列＝清除。後端只存 { p, id }，不動 rev。 */
+export function cpHostSetMatchLive(input: { cid: string; mtId: string; links: string[] }): Promise<unknown> {
+  return callAction('cpHost', payload('setMatchLive', { cid: input.cid, mtId: input.mtId, links: input.links }));
 }
 
 /** 整天順延。fromDate／toDate 是台北 YYYY-MM-DD。原因只進稽核。 */
@@ -681,6 +707,41 @@ export function cpHostSetDivisionRules(input: {
   allowDupJersey?: boolean;
 }): Promise<{ dvId: string; recomputed: boolean; warnings: string[] }> {
   return callAction('cpHost', payload('setDivisionRules', { ...input }));
+}
+
+/**
+ * 覆寫補充規則文字（functions-cp rules-text-host.ts setRulesText）。doc 為 null＝刪除文字。
+ * 寫入後回 { rev }；下一次寫入要帶最新的 expectedRev。
+ */
+export function cpHostSetRulesText(input: {
+  cid: string;
+  doc: RichDoc | null;
+  expectedRev: number;
+}): Promise<{ rev: number }> {
+  return callAction('cpHost', payload('setRulesText', { ...input }));
+}
+
+/**
+ * 新增補充規則 PDF 附件（functions-cp rules-file-host.ts addRulesFile）。
+ * bucket／tmpPath 由前端先上傳暫存後帶入；成功回 { rev, file }。
+ */
+export function cpHostAddRulesFile(input: {
+  cid: string;
+  bucket: string;
+  tmpPath: string;
+  name: string;
+  expectedRev: number;
+}): Promise<{ rev: number; file: { id: string; name: string; size: number; at: number } }> {
+  return callAction('cpHost', payload('addRulesFile', { ...input }));
+}
+
+/** 移除補充規則 PDF 附件（functions-cp rules-file-host.ts removeRulesFile）。成功回 { rev }。 */
+export function cpHostRemoveRulesFile(input: {
+  cid: string;
+  fileId: string;
+  expectedRev: number;
+}): Promise<{ rev: number }> {
+  return callAction('cpHost', payload('removeRulesFile', { ...input }));
 }
 
 export function cpHostRecalcStandings(input: { cid: string; dvId: string }): Promise<unknown> {
@@ -858,6 +919,11 @@ export interface CpAcceptInviteResult {
   cid: string;
   roles: string[];
   matchCount: number;
+}
+
+/** 瀏覽次數（站長 12-11）：伺服器每人每賽事台北同一天只算一次；counted＝這次有加 1。 */
+export function cpParticipantRecordView(input: { cid: string }): Promise<{ cid: string; counted: boolean }> {
+  return callAction('cpParticipant', payload('recordView', { cid: input.cid }));
 }
 
 /** 接受邀請。code 只放在 Callable 本文，不放網址查詢字串。 */

@@ -1,5 +1,6 @@
 // 賽事規則：報名與比賽期間，加上每個組別的隊數、名單、年齡、真名、中午休息、積分、同分排序、棄權。
 // 每次進頁讀：賽事 1 筆、組別查詢（至少 1 筆，每組 1 筆）、登入時自己的職員文件 1 筆。
+// 有補充規則時（賽事 rulesTextAt）另讀 texts/rules 1 筆。
 // 主辦（後端 hostComp 會放行的人）可在這裡改積分、同分排序與棄權（cpHost setDivisionRules）。
 
 import type { JSX } from 'preact';
@@ -25,6 +26,7 @@ import { DivisionRulesBody, rulesOf } from '../ui/division-rules';
 import { CpError, CpLoadFailed, errorOf, loadFailOf, type CpLoadFail } from '../ui/feedback';
 import { InfoList } from '../ui/info-list';
 import { CpCard, CpFrame, CpI18nPending, NextIcon } from '../ui/shell';
+import { RulesTextCard } from '../ui/rules-text';
 
 interface RulesData {
   competition: CompetitionDoc | null;
@@ -93,15 +95,17 @@ function RulesEditor({
     setBusy(true);
     setError(null);
     try {
-      await env.actions.setDivisionRules({
+      const res = (await env.actions.setDivisionRules({
         cid,
         dvId: division.dvId,
         rules: rulesInputOf(resolved, edit),
         reason: needReason ? reason.trim() : undefined,
         // 只在有變時帶；沒帶伺服器就不動這個欄位。
         allowDupJersey: dup !== division.allowDupJersey ? dup : undefined,
-      });
-      toast.show({ message: ct('rulesSaved') });
+      })) as { warnings?: unknown } | undefined;
+      // 後端只警告不擋（POINTS_ORDER：勝分低於和分、或負分高於和分），存好後提醒主辦再看一次（規則頁 P3④）。
+      const warned = Array.isArray(res?.warnings) && res.warnings.includes('POINTS_ORDER');
+      toast.show(warned ? { message: ct('rulesPointsOrder'), tone: 'warning' } : { message: ct('rulesSaved') });
       onSaved();
     } catch (err) {
       const info = errorOf(err);
@@ -187,6 +191,8 @@ function RulesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Eleme
   const [tick, setTick] = useState(0);
   const [editing, setEditing] = useState<string | null>(null);
   const [opening, setOpening] = useState<string | null>(null);
+  // 改完組別規則後重讀：保留畫面（補充規則卡的草稿不會被卸掉），重讀完成前不給開編輯卡（審查 P2-1）。
+  const [reloading, setReloading] = useState(false);
   const uid = env.actor.uid;
 
   // 後端整段覆寫 division.rules、沒有版本比對（審查 P2-1）：開編輯卡前先重讀組別（1 次查詢），用最新值當基準，
@@ -215,9 +221,15 @@ function RulesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Eleme
         env.repo.listDivisions(cid),
         uid ? env.repo.getStaff(cid, uid) : Promise.resolve(null),
       ]);
-      if (alive) setData({ competition, divisions, staff });
+      if (alive) {
+        setData({ competition, divisions, staff });
+        setReloading(false);
+      }
     })().catch((err: unknown) => {
-      if (alive) setFail(loadFailOf(err));
+      if (alive) {
+        setReloading(false);
+        setFail(loadFailOf(err));
+      }
     });
     return () => {
       alive = false;
@@ -255,6 +267,7 @@ function RulesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Eleme
       <CpCard>
         <InfoList ct={ct} competition={competition} now={now} />
       </CpCard>
+      <RulesTextCard ct={ct} env={env} cid={cid} competition={competition} canEdit={canEdit} />
       {/* 主辦改規則：就地換成編輯卡（不用底部面板，面板在頁面根節點外，加減器樣式吃不到） */}
       {data.divisions.map((division) => (canEdit && editingDivision?.dvId === division.dvId ? (
         <RulesEditor
@@ -266,13 +279,12 @@ function RulesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Eleme
           onClose={() => setEditing(null)}
           onSaved={() => {
             setEditing(null);
-            // 重讀期間不留舊資料，避免在新值回來前又用舊值開編輯卡（審查 P2-1）。
-            setData(null);
+            setReloading(true);
             setTick((n) => n + 1);
           }}
         />
       ) : (
-        <DivisionRules key={division.dvId} ct={ct} division={division} onEdit={canEdit && !editing && !opening ? () => { void openEditor(division.dvId); } : null} />
+        <DivisionRules key={division.dvId} ct={ct} division={division} onEdit={canEdit && !editing && !opening && !reloading ? () => { void openEditor(division.dvId); } : null} />
       )))}
     </CpFrame>
   );

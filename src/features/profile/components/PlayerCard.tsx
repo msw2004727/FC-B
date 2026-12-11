@@ -3,22 +3,20 @@
  * 三格保留 A 的 `.profile-stats .stat-item` 與 `#profile-stat-*` id，既有個人頁測試與 A 對照仍可用。
  */
 import type { ComponentChildren, JSX } from 'preact';
-import { useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import { useTheme } from '@/core/theme';
 import { useT } from '@/i18n/i18n';
 import {
   PLAYER_CARD_ABBR,
   playerCardLogoUrl,
-  playerCardShineCssGradient,
-  playerCardShineLayers,
   resolvePlayerCardTheme,
   type PlayerCardModel,
-  type PlayerCardShineFace,
   type PlayerCardTheme,
 } from '../data/player-card-model';
 import {
   PLAYER_CARD_GAUGE_MAX_RPM,
   PLAYER_CARD_RPM_REDLINE,
+  PLAYER_CARD_TURNING_CLASS,
   readPlayerCardLocked,
   rpmToNeedleDeg,
   usePlayerCardSpin,
@@ -32,7 +30,11 @@ import {
 } from '../data/player-card-motifs';
 import { popularityStars } from '../data/popularity-tiers';
 import { PopularityStars } from './PopularityStars';
+import { HOLO_REST_X, HOLO_REST_Y, HoloLayers, useHoloPointer } from '@/ui/HoloFoil';
 import './player-card.css';
+
+/** 閃卡彩色反光：轉速達此值（°/ms，約 42 RPM）時光走完整條對角線，慢慢轉時只掃一部分。 */
+const HOLO_SWEEP_FULL_DEG_PER_MS = 0.25;
 
 /** 右下身分圖案（裝飾）：路徑與色票都來自 player-card-motifs，與 PNG 同一份；右下圓角裁切由 CSS clip-path 處理。 */
 function PlayerCardMotifSvg({ motif, theme }: { motif: PlayerCardMotif; theme: PlayerCardTheme }): JSX.Element {
@@ -111,23 +113,6 @@ function LockIcon({ locked }: { locked: boolean }): JSX.Element {
   );
 }
 
-/** 斜光（與 PNG 同一組常數）：每層一個鋪滿卡面的元素，soft-light 層加 is-soft-light（CSS 設 mix-blend-mode）；
- * 轉動時由 player-card-spin 直寫 transform 讓光帶滑過（不重畫），靜止回到這裡的固定位置。 */
-function PlayerCardShine({ theme, face }: { theme: PlayerCardTheme; face: PlayerCardShineFace }): JSX.Element {
-  return (
-    <>
-      {playerCardShineLayers(theme, face).map((layer, i) => (
-        <div
-          key={i}
-          class={`player-card-shine${layer.blend === 'soft-light' ? ' is-soft-light' : ''}`}
-          aria-hidden="true"
-          style={`background:${playerCardShineCssGradient(layer)}`}
-        />
-      ))}
-    </>
-  );
-}
-
 export function PlayerCard({
   model,
   avatar,
@@ -146,11 +131,45 @@ export function PlayerCard({
   popularityViews?: number | null;
 }): JSX.Element {
   const t = useT();
-  useTheme(); // 深淺色切換時重畫 logo 與斜光
+  useTheme(); // 深淺色切換時重畫 logo
   const theme = resolvePlayerCardTheme();
   const gaugeWidth = `${Math.round(model.gaugeRatio * 100)}%`;
   const [locked, setLocked] = useState(readPlayerCardLocked);
   const { flipRef, stageRef, rpmRef, bestRef, needleRef, initialBest, handlers } = usePlayerCardSpin(locked);
+  // 閃卡特效（站長 12-09）：卡片沒轉時反光不動（預設角度的靜態光澤，不跟滑鼠或手指）；
+  // 轉卡時彩色反光沿對角線掃過：角度增加時左上→右下、反方向轉時右下→左上；轉得越快越接近整條對角線，停下平順回到靜態光澤。
+  // 只讀 player-card-spin 寫好的 rotateY 與轉動中 class，不改轉卡邏輯、不另排影格。
+  const sweepState = useRef({ angle: 0, t: 0, w: 0 });
+  useHoloPointer(stageRef, {
+    followPointer: false,
+    observe: () => flipRef.current,
+    sweep: (host) => {
+      const flip = flipRef.current;
+      const m = /rotateY\((-?[\d.e+-]+)deg\)/.exec(flip?.style.transform ?? '');
+      const angle = m ? Number(m[1]) : 0;
+      const st = sweepState.current;
+      const now = performance.now();
+      // 正背兩面在同一次回呼各呼叫一次：4ms 內視為同一格，只算一次轉速，兩面強度一致（Opus 交叉審 P2-1）。
+      if (now - st.t >= 4) {
+        const dt = now - st.t;
+        const speed = dt > 0 && dt < 200 && Number.isFinite(angle) ? Math.abs(angle - st.angle) / dt : 0;
+        st.w = st.w * 0.5 + Math.min(1, speed / HOLO_SWEEP_FULL_DEG_PER_MS) * 0.5;
+        st.angle = angle;
+        st.t = now;
+      }
+      const turning = flip?.classList.contains(PLAYER_CARD_TURNING_CLASS) === true;
+      const w = turning && Number.isFinite(angle) ? st.w : 0;
+      if (!turning) st.w = 0;
+      // 這一面自己的角度（-180～180）：-90～90 是看得到的範圍，換算成對角線上的位置 -1～1。
+      const own = (((angle + (host.classList.contains('player-card-back') ? 180 : 0)) % 360) + 540) % 360 - 180;
+      const pos = Math.max(-1, Math.min(1, own / 90));
+      return {
+        x: HOLO_REST_X + (50 + pos * 62 - HOLO_REST_X) * w,
+        y: HOLO_REST_Y + (50 + pos * 62 - HOLO_REST_Y) * w,
+        a: w,
+      };
+    },
+  });
   const toggleLock = (): void => {
     const next = !locked;
     setLocked(next);
@@ -200,7 +219,7 @@ export function PlayerCard({
         onDragStart={(e) => e.preventDefault()}
       >
         <div class="player-card-flip" ref={flipRef}>
-          <div class={popularityCount !== null ? 'player-card has-popularity' : 'player-card'} data-theme-variant={theme}>
+          <div class={popularityCount !== null ? 'player-card holo-host has-popularity' : 'player-card holo-host'} data-theme-variant={theme}>
             <div class="player-card-frame" aria-hidden="true" />
             <div class="player-card-att">
               <span class="player-card-att-num">{model.attendText}</span>
@@ -270,12 +289,12 @@ export function PlayerCard({
               loading="lazy"
             />
             {model.motif && <PlayerCardMotifSvg motif={model.motif} theme={theme} />}
-            <PlayerCardShine theme={theme} face="front" />
+            <HoloLayers />
           </div>
-          <div class="player-card-back" data-theme-variant={theme} aria-hidden="true">
+          <div class="player-card-back holo-host" data-theme-variant={theme} aria-hidden="true">
             <div class="player-card-frame" />
             <img class="player-card-back-logo" src={logoUrl} alt="" draggable={false} decoding="async" loading="lazy" />
-            <PlayerCardShine theme={theme} face="back" />
+            <HoloLayers />
           </div>
         </div>
       </div>

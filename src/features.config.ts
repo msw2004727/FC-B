@@ -27,6 +27,7 @@ import { manifest as competitions } from './features/competitions/index';
 import { manifest as qaLogin } from './features/qa-login/index';
 import { manifest as adminInactive } from './features/admin-inactive/index';
 import { manifest as adminNotif } from './features/admin-notif/index';
+import { manifest as adminAnnouncements } from './features/admin-announcements/index';
 
 export { FEATURE_OVERRIDES } from './feature-overrides';
 
@@ -55,4 +56,5 @@ export const ALL_FEATURES: FeatureManifest[] = [
   qaLogin,
   adminInactive,
   adminNotif,
+  adminAnnouncements,
 ];

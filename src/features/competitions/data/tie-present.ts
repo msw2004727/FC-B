@@ -120,6 +120,10 @@ const CRITERION_KEY: Readonly<Record<string, string>> = {
   headToHeadGoalsFor: 'critH2hGf',
   goalDiff: 'critGd',
   goalsFor: 'critGf',
+  // 自訂同分排序的另外三項（規則頁 P3③：缺鍵時會略過、編號跳號）
+  headToHeadWins: 'critH2hW',
+  wins: 'critWins',
+  seed: 'critSeed',
   // 引擎 RR_FEDA_DEFAULT（h2hFirst）比到最後還有這兩項；值是 -失球數（越大越前），畫面上轉回失球數。
   goalsAgainstAsc: 'critGa',
   fairPlay: 'critFp',

@@ -333,14 +333,15 @@ function StaffView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Eleme
         moreLabel={ct('more')}
         copyLabel={ct('inviteCopy')}
         rotateLabel={ct('inviteRotate')}
-        onCopy={(id) => {
+        // 賽事結束後邀請連結已不能用，不再出「複製連結」（staff-invite P3-2）。
+        onCopy={inviteOpen ? (id) => {
           const code = savedCodes.get(id);
           if (!code) return;
           const origin = typeof window === 'undefined' ? '' : window.location.origin;
           void copyInviteText(buildInviteUrl(origin, cid, id, code)).then((ok) => {
             toast.show({ message: ok ? ct('inviteCopied') : ct('inviteCopyFailed'), tone: ok ? 'success' : 'error' });
           });
-        }}
+        } : undefined}
         onRotate={inviteOpen ? (id) => {
           setRemoveError(null);
           setConfirmTarget({ kind: 'rotate', id });

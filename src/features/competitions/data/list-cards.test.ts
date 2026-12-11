@@ -13,6 +13,7 @@ import {
   statusLineFor,
   todayFromShard,
   type InAppListCard,
+  listStatusOf,
 } from './list-cards';
 
 const IDE = '\u3000';
@@ -134,7 +135,7 @@ describe('站內卡片純函式', () => {
     expect(cards.map((card) => card.cid)).toEqual(['still']);
   });
 
-  it('合併去重、我的與主辦做記號、沒時間的排後面；未結束仍含未知階段', () => {
+  it('合併去重、我的與主辦做記號、沒時間的排後面；沒有階段只在全部', () => {
     const early = competition({ id: 'early', name: '較早', firstMatchAt: taipeiMs(2026, 12, 1, 8, 0) });
     const later = competition({ id: 'later', name: '較晚', firstMatchAt: taipeiMs(2027, 3, 1, 8, 0) });
     const hosted = competition({
@@ -198,10 +199,13 @@ describe('站內卡片純函式', () => {
     expect(marked.find((card) => card.cid === 'stop_comp')?.ended).toBe(true);
 
     const named = cards.find((card) => card.cid === 'named')!;
-    expect(passesInAppStatus(named, 'open')).toBe(true);
+    // 沒有階段的舊「我的賽事」只在全部出現（站長 12-09 四類篩選）
     expect(passesInAppStatus(named, 'all')).toBe(true);
-    expect(passesInAppStatus(named, 'recruit')).toBe(false);
-    expect(filterInAppCards(cards, 'all', 'open', true).map((card) => card.cid)).toEqual(['later', 'named']);
+    expect(passesInAppStatus(named, 'upcoming')).toBe(false);
+    expect(filterInAppCards(cards, 'all', 'all', true).map((card) => card.cid)).toEqual(['later', 'hosted', 'named']);
+    expect(listStatusOf(marked.find((card) => card.cid === 'stop_comp')!)).toBe('cancelled');
+    expect(filterInAppCards(marked, 'all', 'done', false)).toEqual([]);
+    expect(filterInAppCards(marked, 'all', 'cancelled', false).map((card) => card.cid)).toEqual(['stop_comp']);
     expect(filterInAppCards(cards, 'friendly', 'all', false).map((card) => card.cid)).toEqual(['named']);
     expect(filterInAppCards(cards, 'all', 'done', false).map((card) => card.cid)).toEqual(['hosted']);
   });
@@ -277,4 +281,23 @@ describe('站內卡片純函式', () => {
     expect(isTrulyLive(cards[0]!)).toBe(true);
   });
 
+});
+
+describe('listStatusOf（站長 12-09 列表四類）', () => {
+  it('取消優先、延期未過末場日算尚未開始、過了算已結束、籌備中照時間、沒有階段不歸類', () => {
+    const s = (phase: Parameters<typeof listStatusOf>[0]['phase'], statusMark: Parameters<typeof listStatusOf>[0]['statusMark']) => listStatusOf({ phase, statusMark });
+    expect(s('live', null)).toBe('live');
+    expect(s('recruit', null)).toBe('upcoming');
+    expect(s('warm', null)).toBe('upcoming');
+    expect(s('warm', 'draft')).toBe('upcoming');
+    expect(s('live', 'draft')).toBe('live');
+    expect(s('recruit', 'postponed')).toBe('upcoming');
+    expect(s('live', 'postponed')).toBe('upcoming');
+    expect(s('done', 'postponed')).toBe('done');
+    expect(s('done', null)).toBe('done');
+    expect(s('done', 'cancelled')).toBe('cancelled');
+    expect(s('recruit', 'cancelled')).toBe('cancelled');
+    expect(s(null, null)).toBeNull();
+    expect(passesInAppStatus({ phase: 'done', statusMark: 'cancelled' }, 'done')).toBe(false);
+  });
 });

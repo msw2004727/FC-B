@@ -517,7 +517,7 @@ function drawShine(ctx: Ctx, theme: PlayerCardTheme): void {
   roundRectPath(ctx, 0, 0, W, H, radius);
   ctx.clip();
   const prevComposite = ctx.globalCompositeOperation;
-  for (const layer of playerCardShineLayers(theme, 'front')) {
+  for (const layer of playerCardShineLayers(theme)) {
     const g = ctx.createLinearGradient(x0, y0, x1, y1);
     for (const [offset, color] of playerCardShineCanvasStops(layer)) g.addColorStop(offset, color);
     ctx.globalCompositeOperation = layer.blend === 'soft-light' ? 'soft-light' : 'source-over';

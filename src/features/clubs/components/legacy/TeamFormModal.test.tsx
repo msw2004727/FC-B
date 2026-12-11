@@ -460,7 +460,9 @@ describe('TeamFormModal', () => {
     const item = document.querySelector('#ct-leader-suggest .team-user-suggest-item');
     if (!(item instanceof HTMLButtonElement)) throw new Error('找不到經理建議');
     expect(item.querySelector('.tus-name')?.textContent).toBe('經理甲');
-    expect(item.querySelector('.tus-uid')?.textContent).toBe('leader-1');
+    // 2026-12-11：建議清單不再顯示 UID。
+    expect(item.querySelector('.tus-uid')).toBeNull();
+    expect(item.textContent).not.toContain('leader-1');
     expect(item.closest('.team-user-suggest')?.classList.contains('show')).toBe(true);
     fireEvent.click(item);
     expect(add).not.toHaveBeenCalled();

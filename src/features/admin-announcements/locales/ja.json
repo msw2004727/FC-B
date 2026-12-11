@@ -1,0 +1,13 @@
+{
+  "title": "サイト表示設定",
+  "back": "戻る",
+  "xmas": "クリスマス風デザイン",
+  "contactFab": "ホーム右下ボタン",
+  "pwaFab": "ホーム左下ボタン",
+  "turnedOn": "{name}をオンにしました",
+  "turnedOff": "{name}をオフにしました",
+  "saveFailed": "保存に失敗しました。しばらくしてから再度お試しください",
+  "noPermission": "権限がありません",
+  "loadError": "読み込みに失敗しました",
+  "retry": "再読み込み"
+}

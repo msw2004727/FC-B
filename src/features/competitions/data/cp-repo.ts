@@ -14,9 +14,11 @@ import { clipCodePoints } from '../format';
 import { getCpFirebase } from './cp-firebase';
 import { categoryOf } from './present';
 import { coverOf } from './cover';
+import { liveLinksOf, type LiveLink } from '../live-link/platforms';
 import { rosterNumberOf } from './jersey';
 import {
   CP_READ_LIMIT,
+  CP_ROSTER_ROLES,
   type CompetitionDoc,
   type CompetitionOrgs,
   ORG_LIMITS,
@@ -26,6 +28,8 @@ import {
   type CpMineItem,
   type DivisionDoc,
   CP_INVITE_LIST_LIMIT,
+  type RulesFile,
+  type RulesTextDoc,
   CP_REPORT_LIST_LIMIT,
   type InviteDoc,
   type InviteStatus,
@@ -51,6 +55,7 @@ import {
   type MineRole,
   type PaymentStatus,
   type PlayersOnField,
+  type CpRosterRole,
   type RosterPositionCode,
   type RosterPrivateDoc,
   type RosterPrivateOfEntry,
@@ -78,6 +83,8 @@ export interface CompetitionsRepo {
   listPublic(includeInternal?: boolean): Promise<CompetitionDoc[]>;
   listByHostTeam(teamId: string, publicOnly: boolean): Promise<CompetitionDoc[]>;
   getCompetition(cid: string): Promise<CompetitionDoc | null>;
+  /** 補充規則（texts/rules）。呼叫端只在 competition.rulesTextAt != null 時才呼叫；沒有文件回 null。讀取 1。 */
+  getRulesText(cid: string): Promise<RulesTextDoc | null>;
   listDivisions(cid: string): Promise<DivisionDoc[]>;
   listEntries(cid: string): Promise<EntryDoc[]>;
   listRoster(cid: string, enId: string): Promise<RosterPublicDoc[]>;
@@ -225,6 +232,29 @@ function optNum(value: unknown): number | null {
   return value == null ? null : num(value);
 }
 
+/**
+ * texts/rules 轉成 RulesTextDoc。files 只收形狀正確的項目（id、name、bucket 是非空字串、size、at 是有限數字；最多 5 筆）；
+ * rev 是 ≥0 整數否則 0；updatedAt 用 num（Timestamp 轉毫秒）。doc 原樣交給顯示端過濾。
+ */
+export function rulesTextFromDoc(raw: Record<string, unknown>): RulesTextDoc {
+  const rawFiles = Array.isArray(raw.files) ? raw.files : [];
+  const files: RulesFile[] = [];
+  for (const item of rawFiles) {
+    if (files.length >= 5) break;
+    if (!isRecord(item)) continue;
+    const id = str(item.id);
+    const name = str(item.name);
+    const bucket = str(item.bucket);
+    const size = num(item.size);
+    const at = num(item.at);
+    if (!id || !name || !bucket || size == null || at == null) continue;
+    files.push({ id, name, size, at, bucket });
+  }
+  const revRaw = raw.rev;
+  const rev = typeof revRaw === 'number' && Number.isInteger(revRaw) && revRaw >= 0 ? revRaw : 0;
+  return { doc: raw.doc ?? null, files, rev, updatedAt: num(raw.updatedAt) };
+}
+
 /** staff.memberNo。只收正整數。0、負數、小數、非數字丟掉，不把字串轉成數字。 */
 function memberNoOf(value: unknown): number | undefined {
   if (typeof value !== 'number' || !Number.isInteger(value) || value < 1) return undefined;
@@ -280,9 +310,11 @@ export function competitionFromDoc(id: string, raw: Record<string, unknown>): Co
     statusReason: str(raw.statusReason),
     hidden: bool(raw.hidden) ?? false,
     cover: coverOf(raw.cover),
+    viewCount: typeof raw.viewCount === 'number' && Number.isSafeInteger(raw.viewCount) && raw.viewCount > 0 ? raw.viewCount : 0,
     hiddenReason: str(raw.hiddenReason),
     hiddenAt: optNum(raw.hiddenAt),
     deletingAt: optNum(raw.deletingAt),
+    rulesTextAt: optNum(raw.rulesTextAt),
     regOpenAt,
     regCloseAt,
     firstMatchAt,
@@ -518,6 +550,12 @@ function entryPrivateFromDoc(id: string, raw: Record<string, unknown>): EntryPri
   };
 }
 
+/** 名單職務白名單解析：非陣列→[]；只留認得的值、去重、照固定順序。 */
+export function cpRosterRolesOf(raw: unknown): CpRosterRole[] {
+  if (!Array.isArray(raw)) return [];
+  return CP_ROSTER_ROLES.filter((r) => raw.includes(r));
+}
+
 function rosterFromDoc(id: string, raw: Record<string, unknown>): RosterPublicDoc | null {
   const enId = str(raw.enId);
   const displayName = str(raw.displayName);
@@ -535,6 +573,8 @@ function rosterFromDoc(id: string, raw: Record<string, unknown>): RosterPublicDo
     nickname: str(raw.nickname),
     nameSource: oneOf(raw.nameSource, NAME_SOURCES),
     role: str(raw.role),
+    cpRoles: cpRosterRolesOf(raw.cpRoles),
+    clubRole: oneOf(raw.clubRole, ['captain', 'leader', 'coach'] as const),
   };
 }
 
@@ -738,7 +778,14 @@ export function matchFromDoc(id: string, raw: Record<string, unknown>): MatchDoc
     updatedAt: optNum(raw.updatedAt),
     cancelReason: str(raw.cancelReason),
     cancelledAt: optNum(raw.cancelledAt),
+    ...liveOf(raw.live),
   };
+}
+
+/** 直播連結（站長 12-09）：再驗一次 { p, id }，沒有就不掛鍵（既有斷言不變）。 */
+function liveOf(raw: unknown): { live?: LiveLink[] } {
+  const live = liveLinksOf(raw);
+  return live.length ? { live } : {};
 }
 
 function summaryLogo(value: unknown): string | undefined {
@@ -788,6 +835,7 @@ function summaryEntryOf(id: string, raw: unknown): SummaryEntry | null {
   const vi = optNum(raw.vi);
   const cx = optNum(raw.cx);
   const pk = summaryPk(raw.p);
+  const lv = liveLinksOf(raw.lv);
   return {
     id,
     dv,
@@ -805,6 +853,7 @@ function summaryEntryOf(id: string, raw: unknown): SummaryEntry | null {
     ...(vi != null && Number.isInteger(vi) && vi >= 0 ? { vi } : {}),
     ...(cx != null ? { cx } : {}),
     ...(pk ? { p: pk } : {}),
+    ...(lv.length ? { lv } : {}),
   };
 }
 
@@ -1047,6 +1096,15 @@ export function createCompetitionsRepo(deps: CpRepoDeps): CompetitionsRepo {
       return data ? competitionFromDoc(snap.id, data) : null;
     },
 
+    async getRulesText(cid) {
+      if (!isSafeId(cid)) return null;
+      const { db, sdk } = await ready();
+      const snap = await sdk.getDoc(sdk.doc(db, `competitions/${cid}/texts/rules`));
+      if (!snap.exists()) return null;
+      const data = snap.data();
+      return data ? rulesTextFromDoc(data) : null;
+    },
+
     async listDivisions(cid) {
       if (!isSafeId(cid)) return [];
       const { db, sdk } = await ready();
@@ -1154,7 +1212,19 @@ export function createCompetitionsRepo(deps: CpRepoDeps): CompetitionsRepo {
       ));
       return snap.docs.map((doc) => {
         const data = doc.data() ?? {};
-        return { id: doc.id, uid: str(data.uid) ?? null, note: str(data.note) ?? null };
+        const realName = data.realName;
+        return {
+          id: doc.id,
+          uid: str(data.uid) ?? null,
+          note: str(data.note) ?? null,
+          isMinor: data.isMinor === true,
+          guardianConsent: typeof data.guardianConsent === 'boolean' ? data.guardianConsent : null,
+          hasRealName: typeof realName === 'string' && realName.trim() !== '',
+          ageEligible: typeof data.ageEligible === 'boolean' ? data.ageEligible : null,
+          ageUnknown: data.ageUnknown === true,
+          source: str(data.source) ?? null,
+          removed: data.removedAt != null,
+        };
       });
     },
 

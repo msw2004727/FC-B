@@ -200,7 +200,8 @@ describe('刪除鈕顯示', () => {
     draw(env({ actor: hostActor, staff: ['host'], comp: { ...PERSONAL, hidden: true, hiddenReason: '資料不實' } }));
     await screen.findByText('示範盃');
     expect(findPageButton('刪除賽事')).toBeUndefined();
-    expect(menuLabels()).toEqual(['檢舉']);
+    // 下架中不受理檢舉，主辦的選單沒有任何項目，「⋮」整個不出現
+    expect(menuLabels()).toBeNull();
     cleanup();
     draw(env({ actor: adminActor, comp: { hidden: true, hiddenReason: '資料不實' } }));
     await screen.findByText('示範盃');

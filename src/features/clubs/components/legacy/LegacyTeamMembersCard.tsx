@@ -5,6 +5,7 @@ import { appConfirm } from '@/ui/AppConfirm';
 import { BusySpinner } from '@/ui/BusySpinner';
 import { toast } from '@/ui/Toast';
 import { UserTag } from '@/ui/UserTag';
+import { HoloLayers } from '@/ui/HoloFoil';
 import { isTeamDetailSectionVisible } from '../../data/team-detail-model';
 import type { ClubViewer, TeamDoc, TeamRosterRow } from '../../data/types';
 import {
@@ -95,6 +96,8 @@ export interface LegacyTeamMembersCardProps {
   joinReview?: { count: number; onOpen: () => void };
   /** 非職員從站內信「前往審核」進來（plan §10.11）：頂端提示，2 秒後消失。 */
   reviewDenied?: { onDone: () => void; durationMs?: number };
+  /** 成員賽事數據讀到後交給頁面（賽事頁籤的個人榜共用同一份，不另讀；第二期）。null＝讀不到或未登入。 */
+  onCompMembers?: (members: ClubCompMembers | null) => void;
 }
 
 type MemberDialog =
@@ -228,6 +231,7 @@ export function LegacyTeamMembersCard({
   onMemberRemoved,
   joinReview,
   reviewDenied,
+  onCompMembers,
 }: LegacyTeamMembersCardProps): JSX.Element {
   const t = useT();
   const [editMode, setEditMode] = useState(false);
@@ -343,6 +347,10 @@ export function LegacyTeamMembersCard({
       cancelled = true;
     };
   }, [compKey]);
+
+  useEffect(() => {
+    onCompMembers?.(compMembers ?? null);
+  }, [compMembers, onCompMembers]);
 
   const canManage = canEnterMemberEditMode(viewer, team);
   const effectiveEditMode = editMode && canManage;
@@ -1003,7 +1011,7 @@ export function LegacyTeamMembersCard({
     return (
       <div
         key={rowKey || uid}
-        class={`td-mc-card tone-${userRole}${uid !== '' && uid === viewer.uid ? ' is-self' : ''}`}
+        class={`td-mc-card holo-host tone-${userRole}${uid !== '' && uid === viewer.uid ? ' is-self' : ''}`}
         data-member-key={rowKey}
         data-member-section={getMemberRoleSectionKey(row)}
       >
@@ -1156,6 +1164,8 @@ export function LegacyTeamMembersCard({
             {showDown && down && renderRoleAction(row, down)}
           </div>
         )}
+        {/* 閃卡光澤（站長 12-09）：名單卡只放靜態光澤，不跟游標與手勢。 */}
+        <HoloLayers />
       </div>
     );
   };

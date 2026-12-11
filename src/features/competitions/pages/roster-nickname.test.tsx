@@ -91,7 +91,7 @@ function envWithRows(rows: RosterPublicDoc[], myPlIds: string[] = []): CpInjecte
 describe('名單頁：斜方身分標籤 B 版（暱稱改過才有第二段原始名）', () => {
   it('改過的列一個 data-roster-name、class 含 uc-coach 與 cpn-tag、文字含阿範與 .cpn-seg 王示範；沒改與舊列只有主名', () => {
     const rows = [
-      makeRow({ id: 'pl_changed', number: 7, displayName: '阿範', nickname: '阿範', originalName: '王示範', role: 'coach' }),
+      makeRow({ id: 'pl_changed', number: 7, displayName: '阿範', nickname: '阿範', originalName: '王示範', role: 'user', clubRole: 'coach' }),
       makeRow({ id: 'pl_unchanged', number: 10, displayName: '林示範', nickname: null, originalName: '林示範', role: 'user' }),
       makeRow({ id: 'pl_old', number: 11, displayName: '舊名', nickname: null, originalName: null }),
     ];
@@ -111,72 +111,147 @@ describe('名單頁：斜方身分標籤 B 版（暱稱改過才有第二段原�
     expect(old.className).toContain('uc-user');
   });
 
-  it('自己的新列有「改暱稱」鍵；別人的列、自己的舊列、未成年列沒有', () => {
+  it('自己的列（含舊列、未成年）有「編輯」鍵；別人的列沒有（站長 12-09）', () => {
     const rows = [
       makeRow({ id: 'pl_mine', number: 7, displayName: '王示範', nickname: null, originalName: '王示範', role: 'user' }),
       makeRow({ id: 'pl_other', number: 10, displayName: '林示範', nickname: null, originalName: '林示範', role: 'user' }),
       makeRow({ id: 'pl_old', number: 11, displayName: '舊名', nickname: null, originalName: null }),
-      makeRow({ id: 'pl_minor', number: 12, displayName: '小明', nickname: null, originalName: '歐陽小明', role: 'user', isMinor: true }),
+      makeRow({ id: 'pl_minor', number: 12, displayName: '歐陽O明', nickname: null, originalName: null, role: 'user', isMinor: true }),
     ];
-    const env = envWithRows(rows, ['pl_mine']);
+    const env = envWithRows(rows, ['pl_mine', 'pl_old', 'pl_minor']);
     mount(RosterPage, env);
-    const buttons = screen.getAllByRole('button', { name: '改暱稱' });
-    expect(buttons).toHaveLength(1);
-    const mineRow = [...document.querySelectorAll<HTMLElement>('[data-roster-row]')]
-      .find((r) => r.textContent?.includes('王示範'));
-    expect(mineRow?.contains(buttons[0]!)).toBe(true);
+    const buttons = screen.getAllByRole('button', { name: '編輯' });
+    expect(buttons).toHaveLength(3);
+    const otherRow = [...document.querySelectorAll<HTMLElement>('[data-roster-row]')]
+      .find((r) => r.textContent?.includes('林示範'));
+    expect(otherRow?.querySelector('.cps-edit')).toBeNull();
+    expect(screen.queryByRole('button', { name: '改暱稱' })).toBeNull();
   });
 
-  it('按改暱稱 → 面板；輸入「小黑」→ 預覽顯示小黑與 .cpn-seg 王示範；按儲存 → updateRosterNickname 收到參數、面板關閉、列顯示小黑', async () => {
+  it('按編輯 → 面板有背號與暱稱；改成 9 與「小黑」→ updateRosterPlayer 收到兩欄、面板關閉', async () => {
     const rows = [makeRow({ id: 'pl_mine', number: 7, displayName: '王示範', nickname: null, originalName: '王示範', role: 'user' })];
     const env = envWithRows(rows, ['pl_mine']);
-    const updateRosterNickname = vi.fn(async () => ({ cid: 'cup', plId: 'pl_mine', changed: true, displayName: '小黑' }));
-    env.actions = { ...env.actions, updateRosterNickname: updateRosterNickname as unknown as CpActions['updateRosterNickname'] };
+    const updateRosterPlayer = vi.fn(async () => ({ ok: true as const }));
+    const updateRosterNickname = vi.fn();
+    env.actions = {
+      ...env.actions,
+      updateRosterPlayer: updateRosterPlayer as unknown as CpActions['updateRosterPlayer'],
+      updateRosterNickname: updateRosterNickname as unknown as CpActions['updateRosterNickname'],
+    };
     mount(RosterPage, env);
-    fireEvent.click(screen.getByRole('button', { name: '改暱稱' }));
-    const input = screen.getByLabelText('暱稱') as HTMLInputElement;
-    fireEvent.input(input, { target: { value: '小黑' } });
+    fireEvent.click(screen.getByRole('button', { name: '編輯' }));
+    expect(screen.getByRole('dialog', { name: '編輯球員' })).toBeTruthy();
+    fireEvent.input(screen.getByLabelText('背號'), { target: { value: '9' } });
+    fireEvent.input(screen.getByLabelText('暱稱'), { target: { value: '小黑' } });
     const previewTag = document.querySelector('.cpn-preview [data-roster-name]');
     expect(previewTag?.textContent ?? '').toContain('小黑');
     expect(previewTag?.querySelector('.cpn-seg')?.textContent).toBe('王示範');
     fireEvent.click(screen.getByRole('button', { name: '儲存' }));
     await waitFor(() => {
-      expect(updateRosterNickname).toHaveBeenCalledWith({ cid: 'cup', plId: 'pl_mine', nickname: '小黑' });
+      expect(updateRosterPlayer).toHaveBeenCalledWith({ cid: 'cup', plId: 'pl_mine', number: 9, nickname: '小黑' });
       expect(screen.queryByRole('button', { name: '儲存' })).toBeNull();
-      expect(document.querySelector('[data-roster-row] [data-roster-name]')?.textContent ?? '').toContain('小黑');
     });
-  });
-
-  it('輸入「阿(範)」按儲存 → 顯示「暱稱不能有括號或換行」，updateRosterNickname 沒被呼叫', async () => {
-    const rows = [makeRow({ id: 'pl_mine', number: 7, displayName: '王示範', nickname: null, originalName: '王示範', role: 'user' })];
-    const env = envWithRows(rows, ['pl_mine']);
-    const updateRosterNickname = vi.fn();
-    env.actions = { ...env.actions, updateRosterNickname: updateRosterNickname as unknown as CpActions['updateRosterNickname'] };
-    mount(RosterPage, env);
-    fireEvent.click(screen.getByRole('button', { name: '改暱稱' }));
-    const input = screen.getByLabelText('暱稱') as HTMLInputElement;
-    fireEvent.input(input, { target: { value: '阿(範)' } });
-    fireEvent.click(screen.getByRole('button', { name: '儲存' }));
-    expect(await screen.findByText('暱稱不能有括號或換行')).toBeTruthy();
     expect(updateRosterNickname).not.toHaveBeenCalled();
   });
 
-  it('updateRosterNickname reject NICK_EDIT_LIMIT → 面板內顯示含 5 的錯誤、面板不關', async () => {
+  it('只改背號 → 只送 number；沒改直接儲存 → 不送、面板關閉', async () => {
+    const rows = [makeRow({ id: 'pl_mine', number: 7, displayName: '王示範', nickname: null, originalName: '王示範', role: 'user' })];
+    const env = envWithRows(rows, ['pl_mine']);
+    const updateRosterPlayer = vi.fn(async () => ({ ok: true as const }));
+    env.actions = { ...env.actions, updateRosterPlayer: updateRosterPlayer as unknown as CpActions['updateRosterPlayer'] };
+    mount(RosterPage, env);
+    fireEvent.click(screen.getByRole('button', { name: '編輯' }));
+    fireEvent.click(screen.getByRole('button', { name: '儲存' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: '儲存' })).toBeNull());
+    expect(updateRosterPlayer).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: '編輯' }));
+    fireEvent.input(screen.getByLabelText('背號'), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: '儲存' }));
+    await waitFor(() => expect(updateRosterPlayer).toHaveBeenCalledWith({ cid: 'cup', plId: 'pl_mine', number: null }));
+  });
+
+  it('輸入「阿(範)」或背號 1000 → 顯示錯誤，updateRosterPlayer 沒被呼叫', async () => {
+    const rows = [makeRow({ id: 'pl_mine', number: 7, displayName: '王示範', nickname: null, originalName: '王示範', role: 'user' })];
+    const env = envWithRows(rows, ['pl_mine']);
+    const updateRosterPlayer = vi.fn();
+    env.actions = { ...env.actions, updateRosterPlayer: updateRosterPlayer as unknown as CpActions['updateRosterPlayer'] };
+    mount(RosterPage, env);
+    fireEvent.click(screen.getByRole('button', { name: '編輯' }));
+    fireEvent.input(screen.getByLabelText('暱稱'), { target: { value: '阿(範)' } });
+    fireEvent.click(screen.getByRole('button', { name: '儲存' }));
+    expect(await screen.findByText('暱稱不能有括號或換行')).toBeTruthy();
+    fireEvent.input(screen.getByLabelText('暱稱'), { target: { value: '' } });
+    fireEvent.input(screen.getByLabelText('背號'), { target: { value: '1000' } });
+    fireEvent.click(screen.getByRole('button', { name: '儲存' }));
+    expect(await screen.findByText('背號請填 0～999 或留空')).toBeTruthy();
+    expect(updateRosterPlayer).not.toHaveBeenCalled();
+  });
+
+  it('updateRosterPlayer reject NUMBER_TAKEN → 面板內顯示「這個背號已經有人使用」、面板不關', async () => {
     const rows = [makeRow({ id: 'pl_mine', number: 7, displayName: '王示範', nickname: null, originalName: '王示範', role: 'user' })];
     const env = envWithRows(rows, ['pl_mine']);
     env.actions = {
       ...env.actions,
-      updateRosterNickname: (async () => { throw new CpCallError('NICK_EDIT_LIMIT', { max: 5 }); }) as unknown as CpActions['updateRosterNickname'],
+      updateRosterPlayer: (async () => { throw new CpCallError('NUMBER_TAKEN', {}); }) as unknown as CpActions['updateRosterPlayer'],
     };
     mount(RosterPage, env);
-    fireEvent.click(screen.getByRole('button', { name: '改暱稱' }));
-    const input = screen.getByLabelText('暱稱') as HTMLInputElement;
-    fireEvent.input(input, { target: { value: '小黑' } });
+    fireEvent.click(screen.getByRole('button', { name: '編輯' }));
+    fireEvent.input(screen.getByLabelText('背號'), { target: { value: '10' } });
     fireEvent.click(screen.getByRole('button', { name: '儲存' }));
-    await waitFor(() => {
-      expect(document.querySelector('.cps-fields')?.textContent ?? '').toContain('5');
-    });
+    expect(await screen.findByText('這個背號已經有人使用')).toBeTruthy();
     expect(screen.getByRole('button', { name: '儲存' })).toBeTruthy();
+  });
+});
+
+describe('名單頁：誰有編輯鍵（站長 12-09）', () => {
+  const rows = () => [
+    makeRow({ id: 'pl_a', number: 7, displayName: '王示範', nickname: null, originalName: '王示範', role: 'user' }),
+    makeRow({ id: 'pl_b', number: 10, displayName: '林示範', nickname: null, originalName: '林示範', role: 'user' }),
+  ];
+  const editCount = () => document.querySelectorAll('[data-roster-row] .cps-edit').length;
+  const trashCount = () => document.querySelectorAll('[data-roster-row] button[aria-label^="移除"]').length;
+
+  it('協辦：每列都有編輯鍵、沒有移除鍵', () => {
+    const env = envWithRows(rows());
+    env.bundle = { ...env.bundle!, staff: { roles: ['coHost'] } as never };
+    mount(RosterPage, env);
+    expect(editCount()).toBe(2);
+    expect(trashCount()).toBe(0);
+  });
+
+  it('管理員：每列都有編輯鍵', () => {
+    const env = envWithRows(rows());
+    env.actor = { ...env.actor, role: 'admin' };
+    mount(RosterPage, env);
+    expect(editCount()).toBe(2);
+  });
+
+  it('裁判、記分員：沒有編輯鍵', () => {
+    const env = envWithRows(rows());
+    env.bundle = { ...env.bundle!, staff: { roles: ['referee', 'scorer'] } as never };
+    mount(RosterPage, env);
+    expect(editCount()).toBe(0);
+  });
+
+  it('該俱樂部教練（不是報隊人）：每列都有編輯鍵', async () => {
+    const env = envWithRows(rows());
+    const teamId = env.bundle!.entries.find((e) => e.id === 'en_a')!.teamId;
+    env.entryUnits = {
+      coachClubs: async () => [{ id: teamId, name: '示範隊A' }],
+      subgroups: async () => [],
+      members: async () => [],
+    } as never;
+    mount(RosterPage, env);
+    await waitFor(() => expect(editCount()).toBe(2));
+  });
+
+  it('別的俱樂部的教練：沒有編輯鍵', async () => {
+    const env = envWithRows(rows());
+    const coachClubs = vi.fn(async () => [{ id: 'club_other', name: '別隊' }]);
+    env.entryUnits = { coachClubs, subgroups: async () => [], members: async () => [] } as never;
+    mount(RosterPage, env);
+    await waitFor(() => expect(coachClubs).toHaveBeenCalled());
+    expect(editCount()).toBe(0);
   });
 });
 

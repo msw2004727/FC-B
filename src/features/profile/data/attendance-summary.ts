@@ -23,6 +23,13 @@ export interface UserAttendanceSummary {
     /** 計入場次中的放鴿子次數（名單 🕊 用；個人頁不顯示）。 */
     countedNoShowCount: number;
   } | null;
+  /**
+   * 好友列表「一起參與」（站長 12-09 做法 C＋定義甲）：伺服器寫的參與活動雜湊串（每 6 字元一場，最近 500 場）。
+   * 沒有這個欄位（上線後還沒重算、或伺服器計算失敗）時不放這兩個鍵——不可當成 0 場。
+   */
+  coEvents?: string;
+  /** 參與超過 500 場、清單被截斷。 */
+  coEventsCapped?: boolean;
 }
 
 function toSafeCount(value: unknown): number {
@@ -60,6 +67,9 @@ export function normalizeUserAttendanceSummary(
         countedNoShowCount: toSafeCount(data?.['countedNoShowCount']),
       }
       : null,
+    ...(typeof data?.['coEvents'] === 'string'
+      ? { coEvents: data['coEvents'] as string, coEventsCapped: data?.['coEventsCapped'] === true }
+      : {}),
   };
 }
 

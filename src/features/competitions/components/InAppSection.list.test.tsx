@@ -27,7 +27,7 @@ afterEach(() => {
   cleanup();
 });
 
-const STATUS_LABEL: Record<string, string> = { open: '未結束', recruit: '招募中', warm: '預熱中', live: '進行中', done: '已結束', all: '全部' };
+const STATUS_LABEL: Record<string, string> = { live: '進行中', upcoming: '尚未開始', done: '已結束', cancelled: '已取消', all: '全部' };
 
 /** 狀態下拉選單（站長 11-24 起取代 11-22 的狀態頁籤；沒給頁面格子時畫在篩選列）：展開後點那一項。 */
 function statusOptions(): HTMLElement[] {
@@ -78,7 +78,7 @@ describe('站內卡文案與分類小標', () => {
           card({ cid: 'ps', name: '退回的', category: 'league', phase: 'recruit', statusMark: 'draft', paused: true }),
           card({ cid: 'nw', name: '新草稿', category: 'league', phase: 'recruit', statusMark: 'draft' }),
         ]}
-        ct={ct} status="open" onlyMine={false} showCreate={false}
+        ct={ct} status="all" onlyMine={false} showCreate={false}
         onStatus={() => {}} onOnlyMine={() => {}} onCreate={() => {}} onOpen={() => {}} />,
     );
     expect(document.querySelector('[data-cid="ps"] .cpl-draft-veil')?.textContent).toBe('已退回籌備中・暫不公開');
@@ -145,7 +145,7 @@ describe('站內卡文案與分類小標', () => {
           }),
         ]}
         ct={ct}
-        status="open"
+        status="all"
         onlyMine={false}
         showCreate={false}
         onStatus={() => {}}
@@ -181,7 +181,7 @@ describe('卡板與狀態標籤（清-4）', () => {
       <InAppCardList
         cards={cards}
         ct={ct}
-        status="open"
+        status="all"
         onlyMine={false}
         showCreate
         onStatus={() => {}}
@@ -201,7 +201,7 @@ describe('卡板與狀態標籤（清-4）', () => {
           card({ cid: 'b', name: '乙盃', category: 'league', phase: 'live', line: { kind: 'today', count: 2 } }),
         ]}
         ct={makeCompetitionsT(dict)}
-        status="open"
+        status="all"
         onlyMine={false}
         showCreate
         onStatus={() => {}}
@@ -235,7 +235,7 @@ describe('卡板與狀態標籤（清-4）', () => {
     const dict = await loadCompetitionsDict('zh-TW');
     const ct = makeCompetitionsT(dict);
     const one = (c: InAppListCard) => (
-      <InAppCardList cards={[c]} ct={ct} status="open" onlyMine={false} showCreate={false}
+      <InAppCardList cards={[c]} ct={ct} status="all" onlyMine={false} showCreate={false}
         onStatus={() => {}} onOnlyMine={() => {}} onCreate={() => {}} onOpen={() => {}} />
     );
     const view = render(one(card({ cid: 'w', name: '預熱', category: 'league', phase: 'warm', line: { kind: 'warm', days: 3 } })));
@@ -248,6 +248,27 @@ describe('卡板與狀態標籤（清-4）', () => {
     expect(infoOf('r')).toBe('報名截止 12/20 23:59');
   });
 
+  it('狀態底色（站長 12-09）：卡上帶 data-st 四類，延期算尚未開始、取消獨立；狀態字照樣寫在膠囊', async () => {
+    const dict = await loadCompetitionsDict('zh-TW');
+    const ct = makeCompetitionsT(dict);
+    render(
+      <InAppCardList
+        cards={[
+          card({ cid: 'l', name: '進行', category: 'cup', phase: 'live' }),
+          card({ cid: 'r', name: '招募', category: 'league', phase: 'recruit' }),
+          card({ cid: 'p', name: '延期', category: 'league', phase: 'live', statusMark: 'postponed' }),
+          card({ cid: 'd', name: '結束', category: 'league', phase: 'done', ended: true }),
+          card({ cid: 'c', name: '取消', category: 'friendly', phase: 'done', ended: true, statusMark: 'cancelled' }),
+        ]}
+        ct={ct} status="all" onlyMine={false} showCreate={false}
+        onStatus={() => {}} onOnlyMine={() => {}} onCreate={() => {}} onOpen={() => {}} />,
+    );
+    const st = (cid: string) => document.querySelector(`[data-cid="${cid}"]`)?.getAttribute('data-st');
+    expect(['l', 'r', 'p', 'd', 'c'].map(st)).toEqual(['live', 'upcoming', 'upcoming', 'done', 'cancelled']);
+    expect(document.querySelector('[data-cid="p"] .d2-sb__st')?.textContent).toBe('已延期');
+    expect(document.querySelector('[data-cid="c"] .d2-sb__st')?.textContent).toBe('已取消');
+  });
+
   it('已延期、已取消：板上狀態寫已延期／已取消、不亮燈、不畫數字格', async () => {
     const dict = await loadCompetitionsDict('zh-TW');
     render(
@@ -257,7 +278,7 @@ describe('卡板與狀態標籤（清-4）', () => {
           card({ cid: 'cc', name: '取消', category: 'league', phase: 'done', statusMark: 'cancelled' }),
         ]}
         ct={makeCompetitionsT(dict)}
-        status="open"
+        status="all"
         onlyMine={false}
         showCreate={false}
         onStatus={() => {}}
@@ -283,7 +304,7 @@ describe('卡板與狀態標籤（清-4）', () => {
           card({ cid: 'dn', name: '沒封面草稿', category: 'league', phase: 'recruit', statusMark: 'draft' }),
           card({ cid: 'nm', name: '一般卡', category: 'league', phase: 'recruit' }),
         ]}
-        ct={ct} status="open" onlyMine={false} showCreate={false}
+        ct={ct} status="all" onlyMine={false} showCreate={false}
         onStatus={() => {}} onOnlyMine={() => {}} onCreate={() => {}} onOpen={onOpen} onDelete={onDelete}
       />,
     );
@@ -378,7 +399,7 @@ describe('站內清單篩選不重讀', () => {
     );
     expect(await screen.findByText('招募聯賽')).toBeTruthy();
     const options = statusOptions();
-    expect(options.map((option) => option.textContent)).toEqual(['全部', '招募中', '預熱中', '進行中', '已結束']);
+    expect(options.map((option) => option.textContent)).toEqual(['全部', '進行中', '尚未開始', '已結束', '已取消']);
     expect(options.map((option) => option.getAttribute('aria-selected'))).toEqual(['true', 'false', 'false', 'false', 'false']);
     expect(document.querySelector('[data-cid="done_lg"]')).toBeTruthy();
 
@@ -416,10 +437,12 @@ describe('站內清單篩選不重讀', () => {
     expect(infoOf('warm_cup')).toBe('距開賽 3天');
     expect(document.querySelectorAll('.cpl-card--board')).toHaveLength(document.querySelectorAll('.cpl-card').length);
 
-    await pickStatus('warm');
+    // 尚未開始（站長 12-09）：招募中與預熱中都在，進行中、已結束不在
+    await pickStatus('upcoming');
     expect(document.querySelector('[data-cid="warm_cup"]')).toBeTruthy();
-    expect(document.querySelector('[data-cid="rec_lg"]')).toBeNull();
+    expect(document.querySelector('[data-cid="rec_lg"]')).toBeTruthy();
     expect(document.querySelector('[data-cid="live_fr"]')).toBeNull();
+    expect(document.querySelector('[data-cid="done_lg"]')).toBeNull();
 
     await pickStatus('done');
     const done = document.querySelector('[data-cid="done_lg"]');
@@ -433,7 +456,7 @@ describe('站內清單篩選不重讀', () => {
     expect(document.querySelector('[data-cid="rec_lg"]')).toBeTruthy();
     expect(document.querySelector('[data-cid="mine_only"]')).toBeTruthy();
 
-    await pickStatus('recruit');
+    await pickStatus('cancelled');
     expect(document.querySelector('[data-cid="done_lg"]')).toBeNull();
     await pickStatus('all');
     fireEvent.click(screen.getByRole('checkbox', { name: '只看我的' }));
@@ -784,7 +807,7 @@ describe('進行中卡當日摘要', () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     expect(infoOf('live_fr')).toBe('');
-    await pickStatus('warm');
+    await pickStatus('upcoming');
     fail = false;
     await pickStatus('all');
     await waitFor(() => {
@@ -1098,7 +1121,7 @@ describe('站內 0 場的空狀態', () => {
       <InAppCardList
         cards={[card({ cid: 'a', name: '有一場', category: 'cup', phase: 'recruit' })]}
         ct={ct}
-        status="open"
+        status="all"
         onlyMine={false}
         showCreate={false}
         onStatus={() => undefined}

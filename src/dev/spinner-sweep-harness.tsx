@@ -142,8 +142,7 @@ const SCREENS: Record<string, () => JSX.Element> = {
         busy
         memberCount={5}
         eventCount={2}
-        totalGames={0}
-        winRate={0}
+        compWin={{ show: false, rate: 0, mp: 0 }}
         tabs={[{ key: 'overview', label: '總覽' }, { key: 'members', label: '成員' }]}
         activeTab="overview"
         onBack={noop}

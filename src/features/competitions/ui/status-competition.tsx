@@ -30,6 +30,8 @@ export interface StatusCompetitionProps {
   cid: string;
   /** 目前狀態；只會是 published 或 postponed（頁面已用 canSetCompetitionStatus 擋）。 */
   status: 'published' | 'postponed';
+  /** false＝協辦：不列取消，只剩一個選項時預設選好（站長 12-10）。預設 true。 */
+  canCancel?: boolean;
   actions: Pick<CpActions, 'setCompetitionStatus'>;
   /** 成功：頁面就地更新根文件並顯示提示。reason 在 published 時是 null。 */
   onDone: (next: { status: StatusTarget; statusReason: string | null }) => void;
@@ -37,8 +39,9 @@ export interface StatusCompetitionProps {
   previewOpen?: { choice?: StatusTarget; reason?: string; ack?: boolean; armed?: boolean; error?: string };
 }
 
-/** 入口與確認框標題：已發布「延期或取消賽事」、延期中「恢復或取消賽事」。 */
-export function statusEntryKey(status: 'published' | 'postponed'): string {
+/** 入口與確認框標題：已發布「延期或取消賽事」、延期中「恢復或取消賽事」；不能取消（協辦）時為「延期賽事」「恢復賽事」。 */
+export function statusEntryKey(status: 'published' | 'postponed', canCancel = true): string {
+  if (!canCancel) return status === 'published' ? 'statusEntryPostpone' : 'statusResume';
   return status === 'published' ? 'statusEntry' : 'statusEntryResume';
 }
 
@@ -56,8 +59,10 @@ function confirmKey(choice: StatusTarget): string {
 
 export function StatusCompetitionDialog(props: StatusCompetitionProps & { onClose: () => void }): JSX.Element {
   const { ct, cid, status, actions, onDone, previewOpen, onClose } = props;
+  const canCancel = props.canCancel !== false;
+  const only = statusTargetsOf(status, canCancel);
   const cancelId = useId();
-  const [choice, setChoice] = useState<StatusTarget | undefined>(previewOpen?.choice);
+  const [choice, setChoice] = useState<StatusTarget | undefined>(previewOpen?.choice ?? (only.length === 1 ? only[0] : undefined));
   const [reason, setReason] = useState<string>(previewOpen?.reason ?? '');
   const [ack, setAck] = useState(previewOpen?.ack === true);
   const [busy, setBusy] = useState(false);
@@ -80,7 +85,7 @@ export function StatusCompetitionDialog(props: StatusCompetitionProps & { onClos
     };
   }, [cancelId]);
 
-  const targets = statusTargetsOf(status);
+  const targets = only;
   const options = targets.map((value) => ({ value, label: ct(optionKey(value)) }));
 
   function changeChoice(value: string): void {
@@ -164,7 +169,7 @@ export function StatusCompetitionDialog(props: StatusCompetitionProps & { onClos
       open
       size="sm"
       class="d2-panel"
-      title={ct(statusEntryKey(status))}
+      title={ct(statusEntryKey(status, canCancel))}
       busy={busy}
       onClose={onClose}
       footer={(

@@ -94,8 +94,9 @@ describe('名單頁：球員本人退出（CP-PO-08）', () => {
     expect(buttons).toHaveLength(1);
     expect(rowOf('林示範').contains(buttons[0]!)).toBe(true);
     expect(rowOf('王示範').querySelector('button')).toBeNull();
-    // 隊員沒有垃圾桶
-    expect(document.querySelector('[data-roster-row] .cps-iconbtn')).toBeNull();
+    // 隊員沒有垃圾桶；自己那一列有本人編輯（背號、暱稱）的筆（站長 12-09）
+    expect(document.querySelector('[data-roster-row] button[aria-label^="移除"]')).toBeNull();
+    expect(rowOf('林示範').querySelector('.cps-edit')).not.toBeNull();
     expect(screen.queryByRole('button', { name: '登錄名單' })).toBeNull();
   });
 

@@ -1,0 +1,44 @@
+/* 首頁搜尋框（站長 12-09：放在「我的下一場活動」上方）。跟首頁 CSS 走（CSS 不算入口 JS 預算）；液態玻璃照同頁運動小卡。 */
+
+.hs-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  height: 44px;
+  margin: 0 0 .68rem;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-full);
+  background: var(--color-bg-surface);
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: var(--font-size-body);
+  text-align: left;
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .05);
+}
+.hs-bar svg, .hs-bar .busy-spinner { flex: none; }
+.hs-bar svg { color: var(--color-text-secondary); }
+.hs-bar > span:last-child { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.hs-bar:active { opacity: .85; }
+/* 首頁液態玻璃：照同頁運動小卡（home-glass.css #page-home .home-sport-chip）的做法。 */
+#page-home .hs-bar {
+  border-color: transparent;
+  font-size: var(--font-size-body);
+  color: #64748b;
+  background:
+    linear-gradient(180deg, rgba(255,255,255,.95) 0%, rgba(255,255,255,.3) 46%, rgba(255,255,255,0) 54%),
+    linear-gradient(180deg, #fdfefe 0%, #edf1f6 100%);
+  box-shadow: inset 0 0 0 1px rgba(190,200,214,.85), inset 0 2px 0 -1px #fff, inset 0 -5px 10px -6px rgba(100,116,139,.22), 0 5px 12px -9px rgba(15,23,42,.4);
+}
+#page-home .hs-bar svg { color: #0d9488; }
+[data-theme="dark"] #page-home .hs-bar {
+  color: #94a3b8;
+  background:
+    linear-gradient(180deg, rgba(255,255,255,.11) 0%, rgba(255,255,255,.03) 46%, rgba(255,255,255,0) 54%),
+    linear-gradient(180deg, #262e40 0%, #171c27 100%);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.09), inset 0 2px 0 -1px rgba(255,255,255,.16), inset 0 -5px 10px -6px rgba(0,0,0,.5), 0 5px 12px -9px rgba(0,0,0,.8);
+}
+[data-theme="dark"] #page-home .hs-bar svg { color: #34d399; }
+

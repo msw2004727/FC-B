@@ -152,6 +152,7 @@ export const CP_REASON_CODES = [
   'SCHEDULE_TOO_FAR',
   'DIVISION_NAME_DUPLICATE',
   'LIVE_LINK_NOT_ALLOWED',
+  'LIVE_LINK_DUP',
   'FIELD_DUPLICATE',
   // 籤位模型 S1：對戰隊伍還沒抽籤（recordResult／setWalkover／confirmMatchResult／cancelMatch，設計書 sched-slot §2.7）。
   'TEAMS_PENDING',
@@ -188,8 +189,11 @@ export const CP_REASON_CODES = [
   // FC-B：無年齡限制的組別收到生日／未成年同意；名單需調整；收緊影響；批次退件；刪組。
   'BIRTHDAY_NOT_NEEDED',
   'GUARDIAN_NOT_NEEDED',
+  'FILL_NOT_ALLOWED',
   'ROSTER_NEEDS_FIX',
   'ROSTERS_NEED_FIX',
+  // 鎖定名單：已核准隊伍名單人數未達組別下限（站長 12-09，顧問 §3.1520）
+  'ROSTERS_SHORT',
   'TIGHTEN_ACK_REQUIRED',
   'TIGHTEN_SCAN_LIMIT',
   'ACK_REQUIRED',
@@ -200,6 +204,17 @@ export const CP_REASON_CODES = [
   'SLOT_MODE_REQUIRED',
   'DIVISION_REMOVING',
   'CLUB_NOT_FOUND',
+  // 補充規則（cpHost setRulesText／addRulesFile／removeRulesFile）
+  'RICH_INVALID',
+  'URL_NOT_ALLOWED',
+  'TOO_MANY',
+  'FILE_NOT_PDF',
+  'FILE_TOO_LARGE',
+  'FILE_UNSAFE',
+  'FILE_NOT_FOUND',
+  'BAD_PATH',
+  'BAD_BUCKET',
+  'STORAGE_UNAVAILABLE',
 ] as const;
 
 export type CpReasonCode = (typeof CP_REASON_CODES)[number];

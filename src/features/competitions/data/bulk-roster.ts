@@ -1,5 +1,5 @@
 import type { TeamRosterRow } from '@/features/clubs/data/types';
-import type { CpBulkAddRosterInput, CpBulkAddRosterResult, CpBulkSource } from './cp-callables';
+import type { CpBulkAddRosterInput, CpBulkAddRosterResult, CpBulkAttn, CpBulkSource } from './cp-callables';
 
 /** 單次呼叫上限（與後端 BULK_MAX 相同）。 */
 export const BULK_MAX = 100;
@@ -177,61 +177,100 @@ export function chunkUids(uids: readonly string[], size = BULK_MAX): string[][] 
   return chunks;
 }
 
+/**
+ * 畫面分組（站長 12-09：每一組都寫原因與改善方式）。
+ * added＝已加入不必處理；attention＝已加入但要留意（原因在 attn）；其餘是沒加入的各種原因。
+ * needsProxy 與 notMember 只有舊後端會出現（前後端分開上線時的相容）。
+ */
 export interface BulkGroups {
   added: string[];
+  attention: string[];
   needsProxy: string[];
   inOther: string[];
+  selfLeft: string[];
+  notClub: string[];
+  unavailable: string[];
   notMember: string[];
   full: string[];
+  attn: Record<string, CpBulkAttn[]>;
 }
 
-/** 把後端結果分成畫面用的五組；各組內去重、保持原順序。 */
+export const BULK_ATTN_ORDER: readonly CpBulkAttn[] = ['minor', 'birthdayMissing', 'ageMismatch', 'realName', 'noName'];
+
+function attnOfItem(raw: unknown): CpBulkAttn[] {
+  if (!Array.isArray(raw)) return [];
+  return BULK_ATTN_ORDER.filter((code) => raw.includes(code));
+}
+
+/** 把後端結果分組；各組內去重、保持原順序。 */
 export function groupBulkResult(res: Pick<CpBulkAddRosterResult, 'added' | 'skipped'>): BulkGroups {
   const groups = emptyBulkGroups();
-  const put = (key: keyof BulkGroups, uid: string): void => {
+  const put = (key: BulkGroupKey, uid: string): void => {
     if (!groups[key].includes(uid)) groups[key].push(uid);
   };
-  for (const item of res.added) put('added', item.uid);
+  for (const item of res.added) {
+    const attn = attnOfItem(item.attn);
+    if (attn.length > 0) {
+      put('attention', item.uid);
+      groups.attn[item.uid] = attn;
+    } else {
+      put('added', item.uid);
+    }
+  }
   for (const item of res.skipped) {
     if (item.reason === 'NEEDS_PROXY') put('needsProxy', item.uid);
     else if (item.reason === 'ALREADY_JOINED') put('added', item.uid);
     else if (item.reason === 'ALREADY_IN_ROSTER') put('inOther', item.uid);
-    else if (item.reason === 'NOT_MEMBER') put('notMember', item.uid);
-    else if (item.reason === 'SELF_LEFT') put('notMember', item.uid);
+    else if (item.reason === 'NOT_MEMBER') {
+      if (item.detail === 'NOT_CLUB_MEMBER') put('notClub', item.uid);
+      else if (item.detail === 'ACCOUNT_UNAVAILABLE') put('unavailable', item.uid);
+      else put('notMember', item.uid);
+    }
+    else if (item.reason === 'SELF_LEFT') put('selfLeft', item.uid);
     else if (item.reason === 'ROSTER_FULL') put('full', item.uid);
   }
   return groups;
 }
 
 export function emptyBulkGroups(): BulkGroups {
-  return { added: [], needsProxy: [], inOther: [], notMember: [], full: [] };
+  return {
+    added: [], attention: [], needsProxy: [], inOther: [], selfLeft: [], notClub: [], unavailable: [], notMember: [], full: [],
+    attn: {},
+  };
 }
 
-const GROUP_KEYS = ['added', 'needsProxy', 'inOther', 'notMember', 'full'] as const;
+export type BulkGroupKey = Exclude<keyof BulkGroups, 'attn'>;
+export const BULK_GROUP_KEYS: readonly BulkGroupKey[] = [
+  'added', 'attention', 'needsProxy', 'inOther', 'selfLeft', 'notClub', 'unavailable', 'notMember', 'full',
+];
 
 /**
  * 手動勾選分批送出時合併：以 next 為準。
  * next 內出現過的 uid 先從 prev 所有組移除，再加入 next 對應組；
- * added 的 uid 一旦出現在 added 就從其他組移除。
+ * 已加入（added／attention）的 uid 從其他組移除。attn 以 next 為準。
  */
 export function mergeBulkGroups(prev: BulkGroups, next: BulkGroups): BulkGroups {
   const result = emptyBulkGroups();
   const nextUids = new Set<string>();
-  for (const key of GROUP_KEYS) {
+  for (const key of BULK_GROUP_KEYS) {
     for (const uid of next[key]) nextUids.add(uid);
   }
-  for (const key of GROUP_KEYS) {
+  for (const key of BULK_GROUP_KEYS) {
     result[key] = prev[key].filter((uid) => !nextUids.has(uid));
   }
-  for (const key of GROUP_KEYS) {
+  for (const key of BULK_GROUP_KEYS) {
     for (const uid of next[key]) {
       if (!result[key].includes(uid)) result[key].push(uid);
     }
   }
-  const addedSet = new Set(result.added);
-  for (const key of GROUP_KEYS) {
-    if (key === 'added') continue;
-    result[key] = result[key].filter((uid) => !addedSet.has(uid));
+  const inSet = new Set([...result.added, ...result.attention]);
+  for (const key of BULK_GROUP_KEYS) {
+    if (key === 'added' || key === 'attention') continue;
+    result[key] = result[key].filter((uid) => !inSet.has(uid));
+  }
+  for (const uid of result.attention) {
+    const codes = next.attn[uid] ?? prev.attn[uid];
+    if (codes) result.attn[uid] = codes;
   }
   return result;
 }
@@ -262,9 +301,9 @@ export function bulkCanSubmit(picked: ReadonlySet<string>, inRoster: ReadonlySet
   return out;
 }
 
-/** 跳過（需要代填、已在他隊、已非隊員、名額已滿）任一組有人。 */
+/** 需留意或任一跳過組有人：要停在結果畫面說明原因與改善方式。 */
 export function bulkHasSkip(groups: BulkGroups): boolean {
-  return groups.needsProxy.length > 0 || groups.inOther.length > 0 || groups.notMember.length > 0 || groups.full.length > 0;
+  return BULK_GROUP_KEYS.some((key) => key !== 'added' && groups[key].length > 0);
 }
 
 /**

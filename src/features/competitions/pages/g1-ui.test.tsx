@@ -13,6 +13,7 @@ import { loadCompetitionsDict } from '../i18n';
 import { createFakeCpRepo } from '../testing/fake-cp-repo';
 import {
   adminActor,
+  clubRepActor,
   coHostActor,
   competition,
   hostActor,
@@ -279,7 +280,7 @@ describe('取消單場與結束賽事', () => {
       match({ id: 'mt_2', status: 'finished', score: { home: 1, away: 0 }, matchNo: 2 }),
       match({ id: 'mt_3', status: 'confirmed', score: { home: 2, away: 1 }, matchNo: 3 }),
       match({ id: 'mt_4', status: 'cancelled', matchNo: 4 }),
-    ], { ...idleActions(), endCompetition }), HostMatchesPage);
+    ], { ...idleActions(), endCompetition }, clubRepActor), HostMatchesPage);
     fireEvent.click(screen.getByRole('button', { name: '結束賽事' }));
     // 顧問 §3.863：補一句有進行中的場次時先不要結束
     expect(screen.getByText(/結束後不能再改比分；還沒確認的場次不計分。\s*還有比賽進行中時，請先不要結束/)).toBeTruthy();
@@ -297,7 +298,7 @@ describe('取消單場與結束賽事', () => {
     const hint = '還有同分尚未裁定，結束後就不能裁定同分';
     const rows = [match({ id: 'mt_1', status: 'scheduled' })];
     const pending = draw({
-      ...hostEnv(rows),
+      ...hostEnv(rows, idleActions(), clubRepActor),
       schedule: { summary: [], standings: [standing({ rows: TIE_ROWS })] },
     }, HostMatchesPage);
     fireEvent.click(screen.getByRole('button', { name: '結束賽事' }));
@@ -306,7 +307,7 @@ describe('取消單場與結束賽事', () => {
     cleanup();
 
     draw({
-      ...hostEnv(rows),
+      ...hostEnv(rows, idleActions(), clubRepActor),
       schedule: {
         summary: [],
         standings: [standing({
@@ -343,7 +344,7 @@ describe('取消單場與結束賽事', () => {
 
   it('沒有場次也能結束賽事（站長 11-23）：未確認 0 場，送出只有賽事 id 與原因', async () => {
     const endCompetition = vi.fn(async () => ({}));
-    draw(hostEnv([], { ...idleActions(), endCompetition }), HostMatchesPage);
+    draw(hostEnv([], { ...idleActions(), endCompetition }, clubRepActor), HostMatchesPage);
     expect(screen.getByText('請先排賽程')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '結束賽事' }));
     const dialog = screen.getByRole('dialog', { name: '結束賽事' });
@@ -355,7 +356,7 @@ describe('取消單場與結束賽事', () => {
   });
 
   it('CP-PO-06：主辦看得到不能自行恢復的提示，管理員看不到', () => {
-    draw(hostEnv([], idleActions(), hostActor), HostMatchesPage);
+    draw(hostEnv([], idleActions(), clubRepActor), HostMatchesPage);
     fireEvent.click(screen.getByRole('button', { name: '結束賽事' }));
     expect(screen.getByText(/主辦不能自行恢復/)).toBeTruthy();
     expect(screen.getByText(/聯繫站長/)).toBeTruthy();
@@ -364,6 +365,36 @@ describe('取消單場與結束賽事', () => {
     draw(hostEnv([], idleActions(), adminActor), HostMatchesPage);
     fireEvent.click(screen.getByRole('button', { name: '結束賽事' }));
     expect(screen.queryByText(/主辦不能自行恢復/)).toBeNull();
+  });
+
+  it('協辦看不到結束賽事，主辦與管理員看得到', () => {
+    // 俱樂部賽事（fixture 由 club_host 主辦）：協辦、staff 掛 host 但不是目前代表的人都看不到；目前代表看得到
+    draw(hostEnv([], idleActions(), coHostActor), HostMatchesPage);
+    expect(screen.queryByRole('button', { name: '結束賽事' })).toBeNull();
+    cleanup();
+
+    draw(hostEnv([], idleActions(), hostActor), HostMatchesPage);
+    expect(screen.queryByRole('button', { name: '結束賽事' })).toBeNull();
+    cleanup();
+
+    draw(hostEnv([], idleActions(), clubRepActor), HostMatchesPage);
+    expect(screen.getByRole('button', { name: '結束賽事' })).toBeTruthy();
+    cleanup();
+
+    // 個人賽事：staff host 是主辦，看得到；協辦仍看不到
+    const personal = (actor: typeof hostActor) => {
+      const env = hostEnv([], idleActions(), actor);
+      return { ...env, bundle: { ...env.bundle!, competition: competition({ hostType: 'personal', hostTeamId: null }) } };
+    };
+    draw(personal(hostActor), HostMatchesPage);
+    expect(screen.getByRole('button', { name: '結束賽事' })).toBeTruthy();
+    cleanup();
+    draw(personal(coHostActor), HostMatchesPage);
+    expect(screen.queryByRole('button', { name: '結束賽事' })).toBeNull();
+    cleanup();
+
+    draw(hostEnv([], idleActions(), adminActor), HostMatchesPage);
+    expect(screen.getByRole('button', { name: '結束賽事' })).toBeTruthy();
   });
 
   it('CP-PO-HOSTMATCH-ENDED：已結束且沒有場次時不提示排賽程；未結束仍提示', () => {
@@ -869,5 +900,61 @@ describe('整場延期與取消', () => {
     const states = [...document.querySelectorAll('.d2-sb__st')].map((el) => el.textContent ?? '');
     expect(states.some((t) => t.includes('已延期'))).toBe(true);
     expect(states.some((t) => t.includes('已取消'))).toBe(true);
+  });
+});
+
+describe('協辦的狀態選單與說明（站長 12-10）', () => {
+  function detailAs(role: 'co' | 'host', status: 'published' | 'postponed'): CpInjectedEnv {
+    const base = screenEnv('real-recruit');
+    const b = base.bundle!;
+    return {
+      ...base,
+      actor: role === 'co' ? coHostActor : hostActor,
+      preview: { menuOpen: true },
+      bundle: {
+        ...b,
+        staff: role === 'co' ? { uid: 'uid_co', roles: ['coHost'] } : { uid: 'uid_host', roles: ['host'] },
+        competition: {
+          ...b.competition, hostType: 'personal', hostTeamId: null, hidden: false, endedAt: null,
+          status, statusReason: status === 'postponed' ? '場地整修' : null,
+        },
+      },
+    } as CpInjectedEnv;
+  }
+  const items = () => screen.getAllByRole('menuitem').map((n) => n.textContent?.trim());
+
+  it('協辦：選單是「延期賽事」／「恢復賽事」，賽程管理說明不提結束賽事', async () => {
+    draw(detailAs('co', 'published'), CompetitionDetailPage);
+    await screen.findByRole('menuitem', { name: '延期賽事' });
+    expect(items()).not.toContain('延期或取消賽事');
+    const body = document.body.textContent ?? '';
+    expect(body).toContain('籤位抽籤');
+    expect(body).not.toContain('結束賽事');
+    cleanup();
+    draw(detailAs('co', 'postponed'), CompetitionDetailPage);
+    await screen.findByRole('menuitem', { name: '恢復賽事' });
+    expect(items()).not.toContain('恢復或取消賽事');
+  });
+
+  it('俱樂部賽事：staff 掛 host 但不是目前代表看協辦文字；管理員看原本文字', async () => {
+    const club = (env: CpInjectedEnv): CpInjectedEnv => {
+      const b = env.bundle!;
+      return { ...env, bundle: { ...b, competition: { ...b.competition!, hostType: 'club', hostTeamId: 'club_host' } } };
+    };
+    draw(club(detailAs('host', 'published')), CompetitionDetailPage);
+    await screen.findByRole('menuitem', { name: '延期賽事' });
+    cleanup();
+    draw({ ...club(detailAs('host', 'published')), actor: adminActor }, CompetitionDetailPage);
+    await screen.findByRole('menuitem', { name: '延期或取消賽事' });
+  });
+
+  it('主辦：選單與說明照舊', async () => {
+    draw(detailAs('host', 'published'), CompetitionDetailPage);
+    await screen.findByRole('menuitem', { name: '延期或取消賽事' });
+    expect(document.body.textContent ?? '').toContain('籤位抽籤');
+    expect(document.body.textContent ?? '').toContain('結束賽事');
+    cleanup();
+    draw(detailAs('host', 'postponed'), CompetitionDetailPage);
+    await screen.findByRole('menuitem', { name: '恢復或取消賽事' });
   });
 });

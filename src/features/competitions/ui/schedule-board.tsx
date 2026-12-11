@@ -18,6 +18,7 @@ import {
   type ScheduleGroup,
 } from '../data/schedule-present';
 import { rankingRuleKeys } from '../data/tie-present';
+import { rulesOf, tieSteps } from './division-rules';
 import { isEntryPending, sideLabel } from '../data/side-label';
 import { scorerDivisions, type ScorerTables } from '../data/audience';
 import type { CompetitionCategory, DivisionDoc, EntryDoc, StandingDoc, StandingRanking, SummaryEntry } from '../data/types';
@@ -25,11 +26,14 @@ import { ScorersTable } from '../live/ScorersTable';
 import type { CompetitionPhase } from '../data/present';
 import { pkScoreLabel } from '../live/copy';
 import { LiveScoreBadge } from '../live/LiveScoreBadge';
+import { EntryNameParts, subgroupDot } from './entry-name';
 import { TeamCrest } from './TeamCrest';
 import { MatchVs, MatchWhen } from './match-row';
 import { CpCard, NextIcon } from './shell';
 import { CalendarIcon } from './host-icons';
 import { StatusTag, type StatusKind } from './status-tag';
+import { LiveLinkChips, LiveLinkDialog } from '../live-link/LiveLinks';
+import type { LiveLink } from '../live-link/platforms';
 
 export function ChevronIcon(): JSX.Element {
   return (
@@ -49,12 +53,14 @@ function standingCrest(teamId: string, name: string, crests: readonly EntryDoc[]
   teamId: string;
   name: string;
   teamLogo: string | null;
+  subgroupName?: string;
+  dot?: string | null;
 } {
   // ASSUMPTION: 積分列的 teamId 可能是報名文件 id，也可能是俱樂部 id。兩種都試。
   const found = crests.find((row) => row.id === teamId || row.teamId === teamId);
   if (!found) return { teamId, name, teamLogo: null };
   // 首字跟畫面上顯示的隊名一致；報隊資料只用來取隊徽圖片（截圖驗收：兩個來源名稱不一致時首字會對不上）
-  return { teamId: found.teamId || teamId, name: name || found.name, teamLogo: found.teamLogo };
+  return { teamId: found.teamId || teamId, name: name || found.name, teamLogo: found.teamLogo, subgroupName: found.subgroupName, dot: subgroupDot(found.id, crests) };
 }
 
 function markBadge(ct: CompetitionsT, mark: PublicMark): { label: string; kind: StatusKind } {
@@ -117,8 +123,10 @@ export function MatchSchedule({
   onOpenMatch?: (mtId: string) => void;
 }): JSX.Element {
   const multiple = groups.length > 1;
+  const [liveOpen, setLiveOpen] = useState<{ link: LiveLink; title: string } | null>(null);
   return (
     <div>
+      <LiveLinkDialog ct={ct} link={liveOpen?.link ?? null} title={liveOpen?.title ?? ''} onClose={() => setLiveOpen(null)} />
       {groups.map((group, index) => {
         const heading = headingText(ct, scheduleHeading(group.divisionId, index, multiple, standings));
         return (
@@ -162,10 +170,13 @@ export function MatchSchedule({
                             ) : (
                               <MatchWhen time={match.time} venue={match.venue} />
                             )}
+                            <span class="lvl-end">
                             {badge ? <StatusTag kind={badge.kind} label={badge.label} /> : null}
                             {next ? <StatusTag kind="next" label={ct('boardNext')} /> : null}
                             {live ? <LiveScoreBadge kind="live" /> : null}
                             {clock === 'keep' && match.corrected ? <LiveScoreBadge kind="corrected" /> : null}
+                            {clock === 'keep' && match.mark !== 'cancelled' ? <LiveLinkChips ct={ct} links={match.liveLinks ?? []} onPick={(l) => setLiveOpen({ link: l, title: `${sideLabel({ id: match.homeId, n: match.homeName }, ct)} vs ${sideLabel({ id: match.awayId, n: match.awayName }, ct)}` })} /> : null}
+                            </span>
                           </div>
                           <MatchVs
                             home={{ id: match.homeId, name: sideLabel({ id: match.homeId, n: match.homeName }, ct), logo: match.homeLogo }}
@@ -190,6 +201,14 @@ export function MatchSchedule({
       })}
     </div>
   );
+}
+
+/** 公開積分榜「排序規則」：主辦在規則頁改過同分排序（rules.tieBreak）就照組別規則，跟實際排序同一份；沒改過才用舊 ranking（規則頁 P2）。 */
+function standingRuleLines(ct: CompetitionsT, doc: StandingDoc, divisions: readonly DivisionDoc[]): string[] {
+  const division = divisions.find((item) => item.dvId === doc.divisionId);
+  const raw = division?.rulesRaw;
+  if (division && raw && typeof raw === 'object' && raw.tieBreak && typeof raw.tieBreak === 'object') return tieSteps(ct, rulesOf(division));
+  return rankingRuleKeys(rankingFor(doc, divisions)).map((key) => ct(key));
 }
 
 function rankingFor(doc: StandingDoc, divisions: readonly DivisionDoc[]): StandingRanking | null {
@@ -263,8 +282,8 @@ export function StandingsTable({
                         </td>
                         <td class="t">
                           <span class="cp3-tn">
-                            <TeamCrest teamId={shown.teamId} name={shown.name} teamLogo={shown.teamLogo} size={24} />
-                            <em>{line.name}</em>
+                            <TeamCrest teamId={shown.teamId} name={shown.name} teamLogo={shown.teamLogo} size={24} dot={shown.dot} />
+                            <EntryNameParts name={line.name} subgroupName={shown.subgroupName} stack />
                           </span>
                         </td>
                         <td>{line.played}</td>
@@ -291,7 +310,7 @@ export function StandingsTable({
               </button>
               {open ? (
                 <ol id={rulesId} class="cpm-rules">
-                  {rankingRuleKeys(rankingFor(doc, divisions)).map((key) => <li key={key}>{ct(key)}</li>)}
+                  {standingRuleLines(ct, doc, divisions).map((line, i) => <li key={i}>{line}</li>)}
                 </ol>
               ) : null}
             </CpCard>
@@ -300,6 +319,13 @@ export function StandingsTable({
       })}
     </div>
   );
+}
+
+/** 舊午休只在當天有場次早於午休開始、也有場次在午休結束後（含）時才插列（顧問 §3.1427 ②）。待定日一律不插。 */
+export function legacyLunchFits(dayKey: string, matches: readonly { time?: string | null }[], lunch: { start: string; end: string }): boolean {
+  if (dayKey === 'tbd') return false;
+  const times = matches.map((m) => m.time).filter((t): t is string => typeof t === 'string' && t !== '');
+  return times.some((t) => t < lunch.start) && times.some((t) => t >= lunch.end);
 }
 
 export function scheduleGroups(
@@ -328,7 +354,7 @@ export function scheduleGroups(
         ...day,
         breaks: saved.length > 0
           ? saved.filter((b) => b.date === day.key)
-          : day.key === 'tbd' ? [] : [{ date: day.key, start: legacy!.start, end: legacy!.end, label: ct('schedSegLunch') }],
+          : legacyLunchFits(day.key, day.matches, legacy!) ? [{ date: day.key, start: legacy!.start, end: legacy!.end, label: ct('schedSegLunch') }] : [],
       })),
     };
   });

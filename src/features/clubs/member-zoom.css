@@ -148,3 +148,6 @@
 .mz-fig.is-y .mz-fig-v::before,
 .mz-fig.is-r .mz-fig-v::before { content: ""; width: 8px; height: 11px; border-radius: 1.5px; background: #eab308; }
 .mz-fig.is-r .mz-fig-v::before { background: #dc2626; }
+
+/* 閃卡特效（src/ui/holo-foil.css）：賽事數據區當特效宿主要有定位與獨立混色；數字多，強度收到七成。 */
+.mz-comp.holo-host { position: relative; isolation: isolate; --holo-k: .72; }

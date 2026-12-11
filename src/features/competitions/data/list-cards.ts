@@ -5,7 +5,7 @@
 // （公開文件是最新根文件，我的索引名稱可能過期）。
 // ASSUMPTION: 卡片日期用首場到末場（比賽期間）。同一年的結束日省略年份。地點用第一個有名稱的場地。
 // ASSUMPTION: 距開賽是台北日曆日差，不是滿 24 小時才算一天。
-// ASSUMPTION: 沒有時間的「我的賽事」階段未知。「未結束」篩選仍列出（未知不是已結束；站長 11-22 起畫面預設全部、未結束不再有頁籤）。指定階段不含未知。
+// ASSUMPTION: 沒有時間的「我的賽事」階段未知，只在「全部」出現（站長 12-09 四類篩選取代 11-22 的未結束／階段篩選）。
 // ASSUMPTION: 只看我的關閉時是公開、cpMine、代表俱樂部主辦的聯集，以 cid 去重。打開時只留後兩者。
 // ASSUMPTION: 排序先放「真的在進行中」（進行中且沒有整場延期或取消），其餘照首場時間新到舊；
 // 沒有時間的排後面，再用 cid 固定順序（站長 11-20 定案，取代原本只看首場新到舊）。
@@ -18,8 +18,12 @@ import { formatTaipeiShort, taipeiParts } from '../format';
 
 export type InAppTab = 'all' | CompetitionCategory;
 
-/** 未結束不是階段名稱（畫面上已無頁籤，站長 11-22 起預設全部）。全部表示不篩階段。 */
-export type InAppStatusFilter = 'open' | 'recruit' | 'warm' | 'live' | 'done' | 'all';
+/**
+ * 列表四類（站長 12-09）：板底色與狀態篩選共用，取代 11-22 的「招募中／預熱中／進行中／已結束」篩選。
+ * 招募中、預熱中、延期都算尚未開始；整場取消獨立成一類，不再混在已結束。全部表示不篩。
+ */
+export type InAppListStatus = 'live' | 'upcoming' | 'done' | 'cancelled';
+export type InAppStatusFilter = 'all' | InAppListStatus;
 
 export type InAppStatusLine =
   | { kind: 'deadline'; date: string }
@@ -54,6 +58,8 @@ export interface InAppListCard {
    * 每張記分板卡都用這一張。沒有封面或下架是空字串，卡片版面照舊（純深色板）。
    */
   cover: string;
+  /** 瀏覽次數（站長 12-11）。只有名稱的舊「我的賽事」沒有根文件，是 null、不顯示。 */
+  views?: number | null;
 }
 
 /**
@@ -62,7 +68,7 @@ export interface InAppListCard {
  */
 export type InAppListDoc = Pick<
   CompetitionDoc,
-  'id' | 'name' | 'category' | 'status' | 'regOpenAt' | 'regCloseAt' | 'firstMatchAt' | 'lastMatchAt' | 'endedAt' | 'hidden' | 'cover' | 'publishedAt'
+  'id' | 'name' | 'category' | 'status' | 'regOpenAt' | 'regCloseAt' | 'firstMatchAt' | 'lastMatchAt' | 'endedAt' | 'hidden' | 'cover' | 'publishedAt' | 'viewCount'
 > & { venues: readonly { name: string }[] };
 
 export interface MineListRow {
@@ -182,6 +188,7 @@ function cardFromDoc(
     ...(doc.status === 'draft' && doc.publishedAt != null ? { paused: true as const } : {}),
     soon: phase === 'recruit' && now < doc.regOpenAt,
     cover: listImage(shownCover(doc, false)),
+    views: doc.viewCount ?? 0,
   };
 }
 
@@ -276,6 +283,7 @@ export function assembleInAppCards(input: InAppListInput & {
       ended: false,
       statusMark: null,
       cover: '',
+      views: null,
     });
   }
 
@@ -283,10 +291,20 @@ export function assembleInAppCards(input: InAppListInput & {
   return cards;
 }
 
-export function passesInAppStatus(card: Pick<InAppListCard, 'phase'>, filter: InAppStatusFilter): boolean {
-  if (filter === 'all') return true;
-  if (filter === 'open') return card.phase !== 'done';
-  return card.phase === filter;
+/**
+ * 卡片屬於哪一類（站長 12-09）。取消優先；延期而階段仍是進行中算尚未開始（還沒照新日期開打），
+ * 延期但已過末場日或已寫 endedAt 照時間算已結束。籌備中照時間走（卡上另有遮罩）。沒有階段是 null。
+ */
+export function listStatusOf(card: Pick<InAppListCard, 'phase' | 'statusMark'>): InAppListStatus | null {
+  if (card.statusMark === 'cancelled') return 'cancelled';
+  if (!card.phase) return null;
+  if (card.phase === 'done') return 'done';
+  if (card.phase === 'live' && card.statusMark !== 'postponed') return 'live';
+  return 'upcoming';
+}
+
+export function passesInAppStatus(card: Pick<InAppListCard, 'phase' | 'statusMark'>, filter: InAppStatusFilter): boolean {
+  return filter === 'all' || listStatusOf(card) === filter;
 }
 
 /** 分類、階段、只看我的、顯示籌備中都在記憶體裡篩，不重讀。籌備中＝statusMark 'draft'（文件 status 'draft'，含退回籌備）。 */

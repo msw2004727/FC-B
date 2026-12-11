@@ -1,0 +1,96 @@
+/* 球員卡閃卡特效（站長 2026-12-09）：在卡片（.holo-host）內容上方疊三層 pointer-events:none 圖層，元件見 HoloFoil.tsx。
+ * 目前用在俱樂部成員放大卡與賽事數據區、個人頁球員卡正反面，以及俱樂部成員名單卡（名單只放靜態光澤、不掛事件）。
+ * 宿主要自己有 position 與 isolation: isolate（混色只算到卡片為止）；--holo-k 可調整單張卡的強度。
+ * --mx/--my（光源位置，百分比）、--px/--py（-1～1）、--act（0～1，互動中的強度）由 HoloFoil.tsx 寫在 .holo-host 上；
+ * 這裡的預設值＝不動時的靜態光澤（光在左上），要跟 HoloFoil.tsx 的 REST_X／REST_Y 一致。
+ * 每層的「光照範圍」用 background-blend-mode 疊在同一個背景裡（不用 mask：mask 會讓混色只在圖層內部算，蓋不到卡片內容）。
+ * 深色：雷射與閃粉用 color-dodge（黑色＝不影響），高光用 overlay。
+ * 淺色：color-dodge 疊在近白底上會直接變白、看不到顏色，改用 multiply（白色＝不影響），高光用 soft-light。 */
+.holo-host {
+  --mx: 28%;
+  --my: 18%;
+  --px: -.44;
+  --py: -.64;
+  --act: 0;
+  --holo-k: 1;
+  --holo-noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n' x='0' y='0'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.62' numOctaves='2' seed='5' stitchTiles='stitch'/%3E%3CfeColorMatrix values='3 -1 -1 0 0 -1 3 -1 0 0 -1 -1 3 0 0 0 0 0 18 -13.2'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+.holo-foil,
+.holo-glitter,
+.holo-glare { position: absolute; inset: 0; z-index: 3; border-radius: inherit; pointer-events: none; }
+
+/* 彩虹雷射：光譜色帶（青、紫、粉、金）×細斜紋金屬帶，再乘上以光源為中心的光照；色帶位置與色相跟著指標角度微調。 */
+.holo-foil {
+  background-color: #000;
+  background-image:
+    radial-gradient(farthest-corner circle at var(--mx) var(--my), #e6e6e6 0%, #9a9a9a 26%, #333 64%, #121212 100%),
+    repeating-linear-gradient(115deg, #3ee0e8 0%, #8f6bff 7%, #ff6fc6 14%, #ffd25e 21%, #3ee0e8 28%),
+    repeating-linear-gradient(-45deg, #2a2f3a 0%, #9fb3b8 3.8%, #c7dcd9 4.5%, #9fb3b8 5.2%, #2a2f3a 10%, #2a2f3a 12%);
+  background-size: 100% 100%, 170% 170%, 130% 130%;
+  background-position:
+    0 0,
+    calc(50% + var(--px) * 18%) calc(50% + var(--py) * 18%),
+    calc(50% - var(--px) * 10%) calc(50% - var(--py) * 10%);
+  background-blend-mode: multiply, overlay, normal;
+  filter: hue-rotate(calc(var(--px) * 24deg)) contrast(1.2) saturate(1.3);
+  mix-blend-mode: color-dodge;
+  opacity: calc((.48 + .3 * var(--act)) * var(--holo-k));
+}
+
+/* 閃粉：內嵌 SVG feTurbulence 雜訊（只留最亮的點、顏色拉開），兩層不同尺寸反向位移，光掃過時亮片一顆顆亮起。 */
+.holo-glitter {
+  background-color: #000;
+  background-image:
+    radial-gradient(farthest-corner circle at var(--mx) var(--my), #fff 0%, #8c8c8c 26%, #262626 66%, #000 100%),
+    var(--holo-noise),
+    var(--holo-noise);
+  background-size: 100% 100%, 120px 120px, 170px 170px;
+  background-position:
+    0 0,
+    calc(var(--px) * 10px) calc(var(--py) * 10px),
+    calc(var(--px) * -16px + 37px) calc(var(--py) * -16px + 53px);
+  background-blend-mode: multiply, screen, normal;
+  filter: brightness(1.5) contrast(1.6);
+  mix-blend-mode: color-dodge;
+  opacity: calc((.55 + .45 * var(--act)) * var(--holo-k));
+}
+
+/* 高光：跟著光源的白色光暈，外圈微暗，做出卡面的立體感。 */
+.holo-glare {
+  background: radial-gradient(farthest-corner circle at var(--mx) var(--my), rgba(255, 255, 255, .85) 0%, rgba(255, 255, 255, .22) 34%, rgba(0, 0, 0, .3) 100%);
+  mix-blend-mode: overlay;
+  opacity: calc((.5 + .4 * var(--act)) * var(--holo-k));
+}
+
+/* 淺色主題：同樣三層，改成「白色＝不影響」的 multiply，顏色收淡，深色文字只會更深、不會被洗白。 */
+:root:not([data-theme="dark"]) .holo-foil {
+  background-color: #fff;
+  background-image:
+    radial-gradient(farthest-corner circle at var(--mx) var(--my), rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, .55) 30%, #fff 74%),
+    repeating-linear-gradient(115deg, #7ff0f4 0%, #b9a3ff 7%, #ffa8dc 14%, #ffe08f 21%, #7ff0f4 28%),
+    repeating-linear-gradient(-45deg, #e9eef0 0%, #fff 4.5%, #e9eef0 10%, #e9eef0 12%);
+  background-blend-mode: normal, multiply, normal;
+  filter: hue-rotate(calc(var(--px) * 24deg));
+  mix-blend-mode: multiply;
+  opacity: calc((.42 + .3 * var(--act)) * var(--holo-k));
+}
+:root:not([data-theme="dark"]) .holo-glitter {
+  background-color: #fff;
+  background-image:
+    radial-gradient(farthest-corner circle at var(--mx) var(--my), rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, .5) 22%, #fff 56%),
+    var(--holo-noise),
+    var(--holo-noise);
+  background-blend-mode: normal, multiply, multiply;
+  filter: saturate(1.6) contrast(1.15);
+  mix-blend-mode: multiply;
+  opacity: calc((.5 + .3 * var(--act)) * var(--holo-k));
+}
+:root:not([data-theme="dark"]) .holo-glare {
+  background: radial-gradient(farthest-corner circle at var(--mx) var(--my), rgba(255, 255, 255, .9) 0%, rgba(255, 255, 255, .25) 34%, rgba(0, 0, 0, .1) 100%);
+  mix-blend-mode: soft-light;
+}
+
+/* 減少動態效果：光源固定在預設角度（JS 也不掛事件），只留靜態光澤。 */
+@media (prefers-reduced-motion: reduce) {
+  .holo-host { --mx: 28% !important; --my: 18% !important; --px: -.44 !important; --py: -.64 !important; --act: 0 !important; }
+}

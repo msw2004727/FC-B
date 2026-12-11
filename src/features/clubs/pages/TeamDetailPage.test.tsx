@@ -14,6 +14,8 @@ import { _resetTeamTabMemoryForTest } from '../components/legacy/team-detail-tab
 import { renderEventRows, TeamDetailV2Panels, type TeamDetailV2PanelsProps } from '../components/legacy/TeamDetailV2Panels';
 import type { TeamDetailWeekStripProps } from '../components/legacy/TeamDetailWeekStrip';
 import { loadTeam, loadTeamMembers, peekCachedTeam } from '../data/teams-repo';
+import { loadClubCompStats } from '../data/club-comp-stats';
+import type { ClubCompStats } from '../comp-stats/club-comp-view';
 import { clearJoinGroupId, JoinRequestBlockedError, leaveTeam, requestTeamJoin } from '../data/membership';
 import { countPendingJoinRequests, loadApplicantProfiles, loadCentralJoinRequests } from '../data/join-requests';
 import { deleteTeamViaCallable } from '../data/teams-admin-write';
@@ -32,6 +34,7 @@ import { renderQrToCanvas } from '@/features/profile/data/qr';
 import { appConfirm } from '@/ui/AppConfirm';
 import { toast } from '@/ui/Toast';
 import zh from '../locales/zh-TW.json';
+import { LINE_SHARE_ORIGIN } from '@/ui/mini-app-share-url';
 
 const weekToday = vi.hoisted(() => ({ value: undefined as string | undefined }));
 vi.mock('../components/legacy/TeamDetailWeekStrip', async (importOriginal) => {
@@ -152,6 +155,9 @@ vi.mock('../data/teams-repo', () => ({
   loadTeamMembers: vi.fn(),
   peekCachedTeam: vi.fn(() => null),
 }));
+
+// 第二期：俱樂部層級賽事數據（clubCompStats）一頁讀一次；預設給一份競技類有紀錄的假文件。
+vi.mock('../data/club-comp-stats', () => ({ loadClubCompStats: vi.fn() }));
 
 vi.mock('../data/membership', async (importOriginal) => ({
   JoinRequestBlockedError: (await importOriginal<typeof import('../data/membership')>()).JoinRequestBlockedError,
@@ -364,6 +370,16 @@ const team: TeamDoc = {
   losses: 1,
 };
 
+const COMP_STATS: ClubCompStats = {
+  club: { comps: 2, mp: 5, w: 3, d: 1, l: 1, gf: 9, ga: 4, cs: 2, champ: 1, best: 1, y: 2, r: 0 },
+  comps: [
+    { cid: 'cp_a', name: '冬季盃', st: 'active', rank: 2, champ: 0, mp: 2, w: 1, d: 1, l: 0, gf: 3, ga: 2, endedMs: null },
+    { cid: 'cp_b', name: '秋季聯賽', st: 'ended', rank: 1, champ: 1, mp: 3, w: 2, d: 0, l: 1, gf: 6, ga: 2, endedMs: 1 },
+  ],
+  active: [{ cid: 'cp_a', name: '冬季盃' }],
+  incomplete: false,
+};
+
 const loadEvents = vi.fn<() => Promise<string[]>>();
 const snapshot = vi.fn<() => { active: EventDoc[]; terminal: EventDoc[] }>();
 
@@ -408,6 +424,7 @@ beforeEach(() => {
   vi.mocked(useViewer).mockReturnValue(viewer());
   vi.mocked(loadTeam).mockResolvedValue(team);
   vi.mocked(loadTeamMembers).mockResolvedValue([]);
+  vi.mocked(loadClubCompStats).mockResolvedValue(COMP_STATS);
   vi.mocked(requestTeamJoin).mockResolvedValue({ groupId: 'group' });
   vi.mocked(leaveTeam).mockResolvedValue({ stillStaff: false });
   vi.mocked(loginForClubs).mockResolvedValue();
@@ -719,10 +736,11 @@ describe('TeamDetailPage (Legacy V2)', () => {
     expect(container.querySelector('.td-v2-hero-rank')).toBeNull();
     expect(container.querySelector('.td-v2-hero-status')).toBeNull();
     // 測試同步更新（C1）：數字列只留成員、活動、勝率；快速導覽與開發備註拿掉、頁籤不帶數字徽章。
-    expect(
+    // 第二期：勝率改看站內賽事（clubCompStats 到了才出）。
+    await waitFor(() => expect(
       Array.from(container.querySelectorAll('.td-v2-stats .td-v2-stat-label'))
         .map((el) => el.firstChild?.textContent ?? ''),
-    ).toEqual(['成員', '活動', '勝率']);
+    ).toEqual(['成員', '活動', '勝率']));
     expect(container.querySelector('.td-v2-quick')).toBeNull();
     expect(screen.queryByText('所有原有內容都保留在分頁內')).toBeNull();
     expect(container.querySelector('.td-v2-tab-badge')).toBeNull();
@@ -746,7 +764,7 @@ describe('TeamDetailPage (Legacy V2)', () => {
     expect(one.container.querySelector('.td-v2-shell')?.getAttribute('data-cat')).toBe('competitive');
     expect(one.container.querySelector('.td-v2-kicker')?.textContent).toBe('競技·足球');
     expect(one.container.querySelector('.td-v2-recruit-chip')).toBeNull();
-    expect(one.container.querySelectorAll('.td-v2-stats .td-v2-stat .td-v2-stat-ico')).toHaveLength(3);
+    await waitFor(() => expect(one.container.querySelectorAll('.td-v2-stats .td-v2-stat .td-v2-stat-ico')).toHaveLength(3));
     one.unmount();
 
     vi.mocked(loadTeam).mockResolvedValue({ ...team, type: 'education', teachingEnabled: true, eduSettings: { acceptingStudents: false } });
@@ -811,7 +829,7 @@ describe('TeamDetailPage (Legacy V2)', () => {
   });
 
   // 測試同步更新（站長 12-07）：課程開關關著時教學俱樂部改出「課程」占位頁籤；仍不出現「請先使用舊版」。
-  it('switches tabs and respects section visibility including courses and record; feed tab removed', async () => {
+  it('switches tabs and respects section visibility including courses and comp; feed tab removed', async () => {
     vi.mocked(loadTeam).mockResolvedValue({
       ...team,
       teachingEnabled: true,
@@ -826,14 +844,17 @@ describe('TeamDetailPage (Legacy V2)', () => {
       '課程',
       '活動',
       '成員',
-      '戰績',
+      '賽事',
     ]);
     expect(container.querySelector('.td-v2-panel-courses')).toBeTruthy();
     expect(screen.queryByText('此功能尚未開放，請先使用舊版')).toBeNull();
 
-    fireEvent.click(screen.getByRole('tab', { name: '戰績' }));
-    expect(container.querySelector('.td-v2-panel-record.active')).toBeTruthy();
-    expect(screen.getAllByText('60%').length).toBeGreaterThan(0);
+    // 第二期：「賽事」取代「戰績」；教學類不出勝率環（只有競技類有）。
+    fireEvent.click(screen.getByRole('tab', { name: '賽事' }));
+    expect(container.querySelector('.td-v2-panel-comp.active')).toBeTruthy();
+    expect(container.querySelector('.td-v2-panel-record')).toBeNull();
+    await waitFor(() => expect(container.querySelector('.td-v2-panel-comp .tc-comp-row')).toBeTruthy());
+    expect(container.querySelector('.td-v2-panel-comp .td-v2-donut')).toBeNull();
 
     // 站長 12-03：新站拿掉「動態」頁籤，有舊貼文也不出、內容不顯示。
     expect(screen.queryByRole('tab', { name: '動態' })).toBeNull();
@@ -947,7 +968,7 @@ describe('TeamDetailPage (Legacy V2)', () => {
       expect(tabLabels(container)).toContain('課程');
       fireEvent.click(screen.getByRole('tab', { name: '課程' }));
       expect(container.querySelector('.td-v2-panel-courses.active')?.textContent).toBe('課程重新設計中');
-      // 自建俱樂部其他限制不變：數字列照舊不出勝率（T-090d C-11）。
+      // 教學類不出勝率格（第二期：勝率只看分類，不再看是否自建）。
       expect(Array.from(container.querySelectorAll('.td-v2-stats .td-v2-stat-label'))
         .map((el) => el.firstChild?.textContent ?? '')).toEqual(['成員', '活動']);
     });
@@ -983,8 +1004,9 @@ describe('TeamDetailPage (Legacy V2)', () => {
     expect(container.querySelector('.td-v2-panel-record')).toBeNull();
   });
 
-  // T-090d C-11：修正前頁籤已隱藏課程／戰績，但上方統計列仍顯示「課程」「勝率」（應失敗）。
-  it('stats row drops 課程 and 勝率 for a user-created club; legacy keeps all four', async () => {
+  // T-090d C-11（測試同步更新，第二期）：勝率改看站內賽事，只在競技類且有完賽場次時出；自建俱樂部照分類（顧問 §3.1365 N3）。
+  // 舊 teams.wins 不再影響頁首；「賽事」頁籤一律出現。
+  it('stats row shows 勝率 only for competitive clubs with comp matches; user-created clubs follow the category', async () => {
     const statLabels = (root: Element): string[] =>
       Array.from(root.querySelectorAll('.td-v2-stats .td-v2-stat-label'))
         .map((el) => el.firstChild?.textContent ?? '');
@@ -992,22 +1014,83 @@ describe('TeamDetailPage (Legacy V2)', () => {
     vi.mocked(loadTeam).mockResolvedValue({ ...team, createdVia: 'user_capability' });
     const own = render(<TeamDetailPage />);
     await screen.findByText('測試俱樂部');
-    expect(statLabels(own.container)).toEqual(['成員', '活動']);
+    await waitFor(() => expect(statLabels(own.container)).toEqual(['成員', '活動', '勝率']));
+    expect(own.container.querySelector('.td-v2-stat[data-tab="comp"]')?.textContent).toContain('60%');
+    expect(own.container.querySelector('.td-v2-stat[data-tab="comp"]')?.textContent).toContain('5 場');
     own.unmount();
 
-    vi.mocked(loadTeam).mockResolvedValue({ ...team });
-    const legacy = render(<TeamDetailPage />);
+    vi.mocked(loadTeam).mockResolvedValue({ ...team, type: 'leisure' });
+    const leisure = render(<TeamDetailPage />);
     await screen.findByText('測試俱樂部');
-    // 測試同步更新（C1）：數字列拿掉課程，順序成員、活動、勝率。
-    expect(statLabels(legacy.container)).toEqual(['成員', '活動', '勝率']);
-    legacy.unmount();
+    await waitFor(() => expect(loadClubCompStats).toHaveBeenCalledTimes(2));
+    await act(async () => {});
+    expect(statLabels(leisure.container)).toEqual(['成員', '活動']);
+    leisure.unmount();
 
-    // C1：沒有戰績資料就不出戰績頁籤，勝率一起隱藏。
-    vi.mocked(loadTeam).mockResolvedValue({ ...team, wins: 0, draws: 0, losses: 0 });
-    const noRecord = render(<TeamDetailPage />);
+    // 沒有站內賽事紀錄（文件不存在或墓碑，讀取函式回 null）：不出勝率，舊 wins 也不再拿來顯示；賽事頁籤照樣在。
+    vi.mocked(loadClubCompStats).mockResolvedValue(null);
+    vi.mocked(loadTeam).mockResolvedValue({ ...team, wins: 9, draws: 0, losses: 1 });
+    const none = render(<TeamDetailPage />);
     await screen.findByText('測試俱樂部');
-    expect(statLabels(noRecord.container)).toEqual(['成員', '活動']);
-    expect(screen.queryByRole('tab', { name: '戰績' })).toBeNull();
+    await waitFor(() => expect(loadClubCompStats).toHaveBeenCalledTimes(3));
+    await act(async () => {});
+    expect(statLabels(none.container)).toEqual(['成員', '活動']);
+    expect(screen.getByRole('tab', { name: '賽事' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: '賽事' }));
+    expect(none.container.querySelector('.td-v2-panel-comp .tc-empty')?.textContent).toBe('尚無站內賽事紀錄');
+  });
+
+  it('activity count adds live comps; comp stats read once by the club doc id; comp rows open the competition', async () => {
+    vi.mocked(loadTeam).mockResolvedValue({ ...team, _docId: 'club-doc' });
+    const { container } = render(<TeamDetailPage />);
+    await screen.findByText('測試俱樂部');
+    await waitFor(() => expect(container.querySelector('.td-v2-stat[data-tab="events"] .td-v2-stat-num')?.textContent).toBe('1'));
+    expect(loadClubCompStats).toHaveBeenCalledTimes(1);
+    expect(loadClubCompStats).toHaveBeenCalledWith('club-doc');
+    fireEvent.click(screen.getByRole('tab', { name: '賽事' }));
+    fireEvent.click(container.querySelector('.tc-comp-row[data-cid="cp_b"]') as HTMLElement);
+    expect(routeState.route).toHaveBeenCalledWith('/competitions/cp_b');
+    expect(loadClubCompStats).toHaveBeenCalledTimes(1);
+  });
+
+  it('comp stats load failure keeps the page usable (no 勝率, empty comp tab)', async () => {
+    vi.mocked(loadClubCompStats).mockRejectedValue(new Error('offline'));
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { container } = render(<TeamDetailPage />);
+    await screen.findByText('測試俱樂部');
+    await waitFor(() => expect(warn).toHaveBeenCalled());
+    expect(container.querySelector('.td-v2-stat[data-tab="comp"]')).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: '賽事' }));
+    expect(container.querySelector('.td-v2-panel-comp .tc-empty')).toBeTruthy();
+    warn.mockRestore();
+  });
+
+  it('comp stats race: a slow reply for the previous club never overwrites the current club (L-29)', async () => {
+    vi.mocked(loadTeam).mockImplementation((id) => Promise.resolve({
+      ...team, id, _docId: id, name: id === 'club' ? '測試俱樂部' : '另一俱樂部',
+    }));
+    const pending = new Map<string, (v: typeof COMP_STATS) => void>();
+    vi.mocked(loadClubCompStats).mockImplementation((id) => new Promise((resolve) => { pending.set(id, resolve); }));
+    const winText = (root: Element): string | undefined =>
+      root.querySelector('.td-v2-stat[data-tab="comp"]')?.textContent ?? undefined;
+
+    const view = render(<TeamDetailPage />);
+    await screen.findByText('測試俱樂部');
+    await waitFor(() => expect(pending.has('club')).toBe(true));
+
+    routeState.id = 'other-club';
+    view.rerender(<TeamDetailPage />);
+    await screen.findByText('另一俱樂部');
+    await waitFor(() => expect(pending.has('other-club')).toBe(true));
+    await act(async () => {
+      pending.get('other-club')?.({ ...COMP_STATS, club: { ...COMP_STATS.club, mp: 4, w: 1 } });
+    });
+    await waitFor(() => expect(winText(view.container)).toContain('25%'));
+
+    await act(async () => { pending.get('club')?.(COMP_STATS); });
+    expect(winText(view.container)).toContain('25%');
+    expect(winText(view.container)).toContain('4 場');
+    expect(loadClubCompStats).toHaveBeenCalledTimes(2);
   });
 
   it('honours detailVisibility by hiding disabled tabs and sections', async () => {
@@ -1025,9 +1108,9 @@ describe('TeamDetailPage (Legacy V2)', () => {
     const { container } = render(<TeamDetailPage />);
     await screen.findByText('測試俱樂部');
 
-    // 測試同步更新（C1）：沒有貼文的「動態」不出頁籤。
+    // 測試同步更新（C1）：沒有貼文的「動態」不出頁籤。第二期：「賽事」頁籤所有俱樂部一律出現，舊 record／matches 開關不影響。
     const tabButtons = container.querySelectorAll('.td-v2-tab-list button');
-    expect(Array.from(tabButtons).map((b) => b.textContent)).toEqual(['總覽']);
+    expect(Array.from(tabButtons).map((b) => b.textContent)).toEqual(['總覽', '賽事']);
     expect(screen.queryByText('俱樂部介紹')).toBeNull();
     expect(loadTeamMembers).not.toHaveBeenCalled();
     expect(loadEvents).not.toHaveBeenCalled();
@@ -1260,7 +1343,7 @@ describe('TeamDetailPage (Legacy V2)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '複製連結' }));
     await waitFor(() => expect(toastSpy).toHaveBeenCalledWith({ message: '已複製連結', tone: 'success' }));
-    expect(writeText).toHaveBeenCalledWith('https://miniapp.line.me/2009525300-AuPGQ0sh?team=club');
+    expect(writeText).toHaveBeenCalledWith(`${LINE_SHARE_ORIGIN}/2009525300-AuPGQ0sh?team=club`);
 
     fireEvent.click(screen.getByRole('button', { name: '聯繫負責人' }));
     // 測試同步更新：聯繫負責人已接線
@@ -2037,7 +2120,7 @@ describe('T-054c V1／V2：俱樂部活動日期與週條', () => {
       team: { id: 'targetA' }, activeTab: 'events', tabKeys: new Set(['overview', 'events', 'members']),
       roster: [], membersStatus: 'ready',
       events: [], eventsStatus: 'ready',
-      totalGames: 0, winRate: 0,
+      compStats: null, competitive: false, onOpenComp: vi.fn(),
       viewer: { uid: 'uidA', teamIds: new Set<string>(), hasPermission: () => false },
       onTeamChanged: vi.fn(), canCreateEvent: true, onCreateEvent, busy: false,
       onSelectTab: vi.fn(), onSelectEvent: vi.fn(), onOpenProfile: vi.fn(),
@@ -2062,7 +2145,7 @@ describe('T-054c V1／V2：俱樂部活動日期與週條', () => {
       team: { id: 'targetA' }, activeTab: 'events', tabKeys: new Set(['overview', 'events', 'members']),
       roster: [], membersStatus: 'loading',
       events: [], eventsStatus: 'loading',
-      totalGames: 0, winRate: 0,
+      compStats: null, competitive: false, onOpenComp: vi.fn(),
       viewer: { uid: 'uidA', teamIds: new Set<string>(), hasPermission: () => false },
       onTeamChanged: vi.fn(), canCreateEvent: false, onCreateEvent: vi.fn(), busy: false,
       onSelectTab: vi.fn(), onSelectEvent: vi.fn(), onOpenProfile: vi.fn(),
@@ -2086,7 +2169,7 @@ describe('T-054c V1／V2：俱樂部活動日期與週條', () => {
       team: { id: 'targetA' }, activeTab: 'events', tabKeys: new Set(['overview', 'events', 'members']),
       roster: [], membersStatus: 'ready',
       events: [{ id: 'evtA', date: '2026/10/19 00:30~02:00' }], eventsStatus: 'ready',
-      totalGames: 0, winRate: 0,
+      compStats: null, competitive: false, onOpenComp: vi.fn(),
       viewer: { uid: 'uidA', teamIds: new Set<string>(), hasPermission: () => false },
       onTeamChanged: vi.fn(), canCreateEvent: false, onCreateEvent: vi.fn(), busy: false,
       onSelectTab: vi.fn(), onSelectEvent: vi.fn(), onOpenProfile: vi.fn(),

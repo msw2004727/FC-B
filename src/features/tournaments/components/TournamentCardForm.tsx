@@ -58,6 +58,7 @@ const CROP_OPTIONS: ImageCropperOptions = {
   quality: 0.9,
   recommendedSize: '800 x 300',
   aspectLabel: '8:3',
+  previews: [{ label: '賽事卡', layout: 'full', aspect: 2, radius: 14, overlay: 'bottom' }],
 };
 
 function readAsDataUrl(file: File): Promise<string> {

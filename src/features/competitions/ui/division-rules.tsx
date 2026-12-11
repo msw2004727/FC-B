@@ -26,7 +26,7 @@ function ageText(ct: CompetitionsT, minAge: number | null, maxAge: number | null
 }
 
 /** 同分排序的每一步（編號由圓點畫，文字不帶編號）。 */
-function tieSteps(ct: CompetitionsT, r: ResolvedDivisionRules): string[] {
+export function tieSteps(ct: CompetitionsT, r: ResolvedDivisionRules): string[] {
   if (r.tieBreak.preset === 'h2hFirst' || r.tieBreak.preset === 'goalDiffFirst') {
     return rankingRuleKeys(r.tieBreak.preset).map((key) => ct(key));
   }

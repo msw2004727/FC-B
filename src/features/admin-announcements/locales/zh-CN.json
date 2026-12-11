@@ -1,0 +1,13 @@
+{
+  "title": "站台显示设置",
+  "back": "返回",
+  "xmas": "圣诞风格",
+  "contactFab": "首页右下光球",
+  "pwaFab": "首页左下光球",
+  "turnedOn": "{name}已开启",
+  "turnedOff": "{name}已关闭",
+  "saveFailed": "保存失败，请稍后再试",
+  "noPermission": "权限不足",
+  "loadError": "加载失败",
+  "retry": "重新加载"
+}

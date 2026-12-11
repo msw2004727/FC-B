@@ -9,9 +9,9 @@ import {
 } from '@testing-library/preact';
 
 import type { PmMessage } from '../data/pm-repo';
+import { _resetPmOutboxForTest } from '../data/pm-outbox';
 import { closePmDialog, openPmDialog } from './pm-dialog-store';
 import PmDialogOverlay from './PmDialogOverlay';
-import { stubReducedMotion, watchActionRing } from '@/ui/action-ring-test-utils';
 
 const MY_UID = `U${'b'.repeat(32)}`;
 const PEER_UID = `U${'a'.repeat(32)}`;
@@ -31,9 +31,11 @@ vi.mock('../data/pm-repo', () => pmRepoMock);
 const inboxStoreMock = vi.hoisted(() => ({
   settles: [] as Array<ReturnType<typeof vi.fn>>,
   beginOptimisticPmRead: vi.fn(),
+  threads: [] as Array<Record<string, unknown>>,
 }));
 vi.mock('../data/inbox-store', () => ({
   beginOptimisticPmRead: inboxStoreMock.beginOptimisticPmRead,
+  getInboxStoreState: () => ({ threads: inboxStoreMock.threads }),
 }));
 
 const routeMock = vi.hoisted(() => vi.fn());
@@ -63,6 +65,8 @@ function setConversation(messages: PmMessage[]): void {
 
 beforeEach(() => {
   document.documentElement.lang = 'zh-TW';
+  _resetPmOutboxForTest();
+  inboxStoreMock.threads = [];
   conversationOnChange = null;
   unsubscribeMock = vi.fn();
   pmRepoMock.subscribeConversation.mockReset();
@@ -249,7 +253,7 @@ describe('PmDialogOverlay', () => {
     render(<PmDialogOverlay />);
     setConversation([]);
 
-    const input = screen.getByPlaceholderText('輸入訊息，最多 300 字') as HTMLTextAreaElement;
+    const input = screen.getByPlaceholderText('輸入訊息') as HTMLTextAreaElement;
     fireEvent.input(input, { target: { value: 'hello' } });
 
     const form = screen.getByRole('button', { name: '送出' }).closest('form');
@@ -257,7 +261,7 @@ describe('PmDialogOverlay', () => {
     fireEvent.submit(form);
 
     await waitFor(() => {
-      expect(pmRepoMock.sendPrivateMessage).toHaveBeenCalledWith(PEER_UID, 'hello');
+      expect(pmRepoMock.sendPrivateMessage).toHaveBeenCalledWith(PEER_UID, 'hello', expect.any(String));
     });
     expect(input.value).toBe('');
   });
@@ -308,90 +312,178 @@ describe('PmDialogOverlay', () => {
   });
 });
 
-describe('PmDialogOverlay「送出」進度環', () => {
+describe('PmDialogOverlay 樂觀送出（2026-12-11）', () => {
   const sendButton = (): HTMLButtonElement =>
-    document.querySelector('.pm-dialog-send') as HTMLButtonElement;
+    screen.getByRole('button', { name: '送出' }) as HTMLButtonElement;
+  const input = (): HTMLTextAreaElement =>
+    screen.getByPlaceholderText('輸入訊息') as HTMLTextAreaElement;
   function typeAndSend(text: string): void {
-    const input = screen.getByPlaceholderText('輸入訊息，最多 300 字') as HTMLTextAreaElement;
-    fireEvent.input(input, { target: { value: text } });
+    fireEvent.input(input(), { target: { value: text } });
     const form = sendButton().closest('form');
     if (!form) throw new Error('form not found');
     fireEvent.submit(form);
   }
   function deferSend() {
-    let resolve!: () => void;
-    let reject!: (error: Error) => void;
+    let resolve!: (value: { conversationId: string; messageId: string }) => void;
+    let reject!: (error: unknown) => void;
     pmRepoMock.sendPrivateMessage.mockImplementationOnce(
-      () => new Promise<void>((done, fail) => { resolve = done; reject = fail; }),
+      () => new Promise((done, fail) => { resolve = done; reject = fail; }),
     );
-    return { resolve: () => resolve(), reject: (error: Error) => reject(error) };
+    return {
+      resolve: (value: { conversationId: string; messageId: string }) => resolve(value),
+      reject: (error: unknown) => reject(error),
+    };
   }
+  const bubbles = (): string[] =>
+    Array.from(document.querySelectorAll('.pm-message-bubble')).map((el) => el.textContent ?? '');
 
-  it('成功：小按鈕縮成環，送達打勾後展開回「送出」', async () => {
+  it('按下送出：氣泡立刻出現、顯示傳送中，輸入框清空且送出鈕不鎖', async () => {
+    deferSend();
+    render(<PmDialogOverlay />);
+    setConversation([]);
+    typeAndSend('hello');
+    expect(bubbles()).toEqual(['hello']);
+    expect(screen.getByText('傳送中')).toBeTruthy();
+    expect(input().value).toBe('');
+    // 可以接著送下一則（輸入後按鈕可按）。
+    fireEvent.input(input(), { target: { value: 'again' } });
+    expect(sendButton().disabled).toBe(false);
+  });
+
+  it('成功：伺服器訊息回來後無縫替換，不重複、傳送中消失、同一個節點', async () => {
     const send = deferSend();
     render(<PmDialogOverlay />);
     setConversation([]);
-    const watch = watchActionRing();
     typeAndSend('hello');
-    await waitFor(() => expect(sendButton().classList.contains('is-collapsed')).toBe(true));
-    expect(sendButton().getAttribute('aria-label')).toBe('送出中');
-    expect(sendButton().getAttribute('aria-busy')).toBe('true');
-    send.resolve();
-    await waitFor(() => expect(sendButton().querySelector('.signup-ring-check')).not.toBeNull());
-    await waitFor(() => expect(sendButton().classList.contains('action-ring-btn')).toBe(false));
-    expect(sendButton().textContent).toBe('送出');
-    expect(watch.seen.has('check')).toBe(true);
-    watch.stop();
+    const node = document.querySelector('.pm-message');
+    await act(async () => {
+      send.resolve({ conversationId: EXPECTED_CID, messageId: 'srv-1' });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    setConversation([
+      { id: 'srv-1', messageId: 'srv-1', fromUid: MY_UID, direction: 'out', body: 'hello', createdAt: Date.now() },
+    ]);
+    expect(bubbles()).toEqual(['hello']);
+    expect(screen.queryByText('傳送中')).toBeNull();
+    expect(document.querySelector('.pm-message')).toBe(node);
   });
 
-  it('失敗：不打勾展開回原狀，訊息放回輸入框並照舊提示', async () => {
-    const alert = vi.spyOn(window, 'alert').mockImplementation(() => {});
-    try {
-      const send = deferSend();
-      render(<PmDialogOverlay />);
-      setConversation([]);
-      const watch = watchActionRing();
-      typeAndSend('hello');
-      await waitFor(() => expect(sendButton().classList.contains('is-collapsed')).toBe(true));
-      send.reject(new Error('boom'));
-      await waitFor(() => expect(alert).toHaveBeenCalledWith('私訊送出失敗'));
-      await waitFor(() => expect(sendButton().classList.contains('action-ring-btn')).toBe(false));
-      expect((screen.getByPlaceholderText('輸入訊息，最多 300 字') as HTMLTextAreaElement).value).toBe('hello');
-      expect(watch.seen.has('check')).toBe(false);
-      watch.stop();
-    } finally { alert.mockRestore(); }
+  it('訂閱比 Callable 先回來：不會出現兩則', async () => {
+    deferSend();
+    render(<PmDialogOverlay />);
+    setConversation([]);
+    typeAndSend('hello');
+    setConversation([
+      { id: 'srv-2', messageId: 'srv-2', fromUid: MY_UID, direction: 'out', body: 'hello', createdAt: Date.now() },
+    ]);
+    expect(bubbles()).toEqual(['hello']);
+    expect(screen.queryByText('傳送中')).toBeNull();
   });
 
-  it('本地驗證失敗（空白訊息）：不送出、不縮圓', async () => {
+  it('失敗：氣泡標示失敗（沿用錯誤文案），可重試或刪除', async () => {
+    const first = deferSend();
+    render(<PmDialogOverlay />);
+    setConversation([]);
+    typeAndSend('hello');
+    await act(async () => {
+      first.reject(Object.assign(new Error('x'), { code: 'functions/resource-exhausted' }));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(screen.getByText('私訊太頻繁，請稍後再試')).toBeTruthy());
+    expect(document.querySelector('.pm-message.is-failed')).not.toBeNull();
+
+    const second = deferSend();
+    fireEvent.click(screen.getByRole('button', { name: '重試' }));
+    expect(screen.getByText('傳送中')).toBeTruthy();
+    expect(pmRepoMock.sendPrivateMessage).toHaveBeenCalledTimes(2);
+    await act(async () => {
+      second.reject(new Error('boom'));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(screen.getByText('私訊送出失敗')).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: '刪除' }));
+    expect(bubbles()).toEqual([]);
+  });
+
+  it('多則連送：依序顯示、依序送出', async () => {
+    const a = deferSend();
+    deferSend();
+    render(<PmDialogOverlay />);
+    setConversation([]);
+    typeAndSend('one');
+    typeAndSend('two');
+    expect(bubbles()).toEqual(['one', 'two']);
+    expect(pmRepoMock.sendPrivateMessage).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      a.resolve({ conversationId: EXPECTED_CID, messageId: 'm1' });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(pmRepoMock.sendPrivateMessage).toHaveBeenCalledTimes(2));
+    expect(pmRepoMock.sendPrivateMessage.mock.calls.map((c) => c[1])).toEqual(['one', 'two']);
+  });
+
+  it('空白訊息：送出鈕不能按、不送出也不跳提示', () => {
     const alert = vi.spyOn(window, 'alert').mockImplementation(() => {});
     try {
       render(<PmDialogOverlay />);
       setConversation([]);
-      const watch = watchActionRing();
+      expect(sendButton().disabled).toBe(true);
       typeAndSend('   ');
-      expect(alert).toHaveBeenCalledWith('請輸入訊息');
-      await new Promise(done => setTimeout(done, 20));
       expect(pmRepoMock.sendPrivateMessage).not.toHaveBeenCalled();
-      expect(watch.seen.size).toBe(0);
-      watch.stop();
+      expect(alert).not.toHaveBeenCalled();
     } finally { alert.mockRestore(); }
   });
+});
 
-  it('減少動態：顯示原本「送出中」文字，不變形', async () => {
-    stubReducedMotion();
-    try {
-      const send = deferSend();
-      render(<PmDialogOverlay />);
-      setConversation([]);
-      const watch = watchActionRing();
-      typeAndSend('hello');
-      await waitFor(() => expect(sendButton().textContent).toBe('送出中'));
-      await new Promise(done => setTimeout(done, 20));
-      expect(sendButton().classList.contains('action-ring-btn')).toBe(false);
-      send.resolve();
-      await waitFor(() => expect(sendButton().textContent).toBe('送出'));
-      expect(watch.seen.size).toBe(0);
-      watch.stop();
-    } finally { vi.unstubAllGlobals(); }
+describe('PmDialogOverlay 不顯示 UID（2026-12-11）', () => {
+  it('標題只顯示名字，畫面文字沒有對方 UID', () => {
+    render(<PmDialogOverlay />);
+    setConversation([]);
+    const dialog = screen.getByRole('dialog');
+    expect(dialog.textContent).toContain('Peer');
+    expect(dialog.textContent).not.toContain(PEER_UID);
+  });
+
+  it('沒有名字：先用收件匣對話列表的名字，再沒有就顯示「未知用戶」', () => {
+    act(() => {
+      openPmDialog({ uid: PEER_UID });
+    });
+    const first = render(<PmDialogOverlay />);
+    expect(screen.getByRole('dialog').textContent).toContain('未知用戶');
+    expect(screen.getByRole('dialog').textContent).not.toContain(PEER_UID);
+    first.unmount();
+
+    inboxStoreMock.threads = [{ id: EXPECTED_CID, peerUid: PEER_UID, peerName: '小明' }];
+    act(() => {
+      openPmDialog({ uid: PEER_UID });
+    });
+    render(<PmDialogOverlay />);
+    expect(screen.getByRole('dialog').textContent).toContain('小明');
+  });
+});
+
+describe('PmDialogOverlay 自己的訊息點一下才出現編輯／撤回', () => {
+  it('點氣泡切換動作列', () => {
+    render(<PmDialogOverlay />);
+    setConversation([
+      { id: 'o1', messageId: 'o1', fromUid: MY_UID, direction: 'out', body: 'mine', createdAt: Date.now() },
+    ]);
+    expect(document.querySelector('[data-pm-action="edit"]')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'mine' }));
+    expect(document.querySelector('[data-pm-action="edit"]')).not.toBeNull();
+    expect(document.querySelector('[data-pm-action="recall"]')).not.toBeNull();
+  });
+
+  it('對方已讀：不能點出動作列', () => {
+    render(<PmDialogOverlay />);
+    setConversation([
+      { id: 'o2', messageId: 'o2', fromUid: MY_UID, direction: 'out', body: 'read', peerRead: true, createdAt: Date.now() },
+    ]);
+    expect(screen.queryByRole('button', { name: 'read' })).toBeNull();
+    expect(screen.getByText(/已讀/)).toBeTruthy();
   });
 });

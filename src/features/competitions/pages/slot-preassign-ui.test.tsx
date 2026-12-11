@@ -177,7 +177,7 @@ describe('預貼籤位：鎖定後與開賽後', () => {
     };
     draw({ ...base, bundle: lockedBundle }, CompetitionManagePage);
     expect(document.querySelectorAll('button.cph-pslot').length).toBe(0);
-    expect(screen.queryByRole('button', { name: '取消核准' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /取消核准/ })).toBeNull();
     // en_c 在 drawSlots 位置 2（索引 1）→ 唯讀顯示「籤位 2」
     expect(cardOf('示範隊C').textContent).toContain('籤位 2');
   });
@@ -187,7 +187,7 @@ describe('預貼籤位：鎖定後與開賽後', () => {
     const started = base.bundle!.competition!.firstMatchAt + 60_000;
     draw({ ...base, now: started }, CompetitionManagePage);
     expect(document.querySelectorAll('button.cph-pslot').length).toBe(0);
-    expect(screen.queryByRole('button', { name: '取消核准' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /取消核准/ })).toBeNull();
   });
 });
 
@@ -195,7 +195,9 @@ describe('取消核准／取消拒絕', () => {
   it('取消核准（有籤位）：確認框寫「將被釋出」，確定後呼叫 revertReview 並移出已核准', async () => {
     const revertReview = vi.fn(async () => ({ cid: 'cup', enId: 'en_c', dvId: 'dv_adult', status: 'pending', from: 'approved', releasedSlot: 1 }));
     draw(envWith({}, { ...idleActions(), revertReview: revertReview as never }), CompetitionManagePage);
-    fireEvent.click(within(cardOf('示範隊C')).getByRole('button', { name: '取消核准' }));
+    // 隊卡緊湊化（站長 12-09）：取消核准收進右上 ⋮
+    fireEvent.click(within(cardOf('示範隊C')).getByRole('button', { name: '更多：取消核准・示範隊C' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: '取消核准' }));
     const dlg = await screen.findByRole('alertdialog');
     expect(dlg.textContent).toContain('將被釋出');
     expect(within(dlg).getByRole('button', { name: '退回待審' })).toBeTruthy();

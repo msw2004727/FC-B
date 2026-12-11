@@ -1,0 +1,13 @@
+{
+  "title": "Display Settings",
+  "back": "Back",
+  "xmas": "Christmas theme",
+  "contactFab": "Home bottom-right button",
+  "pwaFab": "Home bottom-left button",
+  "turnedOn": "{name} is on",
+  "turnedOff": "{name} is off",
+  "saveFailed": "Save failed. Please try again later.",
+  "noPermission": "Permission denied",
+  "loadError": "Failed to load",
+  "retry": "Reload"
+}

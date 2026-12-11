@@ -78,6 +78,8 @@ export interface PmMessage {
   peerRead?: boolean;
   createdAt?: unknown;
   updatedAt?: unknown;
+  /** 送出時的冪等鍵（寄件人副本）；1:1 sendPrivateMessage 選填，對上樂觀泡泡用。 */
+  clientMsgId?: string;
   [key: string]: unknown;
 }
 
@@ -271,15 +273,18 @@ function conversationParticipants(conversationId: string): string[] {
   return match ? [match[1]!, match[2]!] : [];
 }
 
-/** 照 A `sendPmMessage`：Callable `sendPrivateMessage({ toUid, body })`。 */
+/** 照 A `sendPmMessage`：Callable `sendPrivateMessage({ toUid, body, clientMsgId? })`。 */
 export async function sendPrivateMessage(
   toUid: string,
   body: string,
+  clientMsgId?: string,
 ): Promise<{ conversationId: string; messageId: string }> {
   const safeToUid = String(toUid ?? '').trim();
   if (!safeToUid) throw new Error('sendPrivateMessage: toUid is required');
   const trimmed = assertValidPmBody(body);
-  const res = await callFn('sendPrivateMessage', { toUid: safeToUid, body: trimmed });
+  const request: { toUid: string; body: string; clientMsgId?: string } = { toUid: safeToUid, body: trimmed };
+  if (clientMsgId) request.clientMsgId = String(clientMsgId);
+  const res = await callFn('sendPrivateMessage', request);
   return { conversationId: String(res?.conversationId ?? ''), messageId: String(res?.messageId ?? '') };
 }
 

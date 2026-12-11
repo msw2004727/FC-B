@@ -37,6 +37,8 @@ export interface RosterBulkSheetProps {
   /** 目前名單人數與上限（全隊加入前的超額預檢）。 */
   rosterCount: number;
   rosterMax: number;
+  /** 本隊組別年齡限制（結果畫面寫「年齡不符」的範圍）；不知道就省略。 */
+  ageRule?: { minAge?: number | null; maxAge?: number | null };
   bulkAdd: (input: CpBulkAddRosterInput) => Promise<CpBulkAddRosterResult>;
   onClose: () => void;
   /** 有人加入或結果畫面按完成：呼叫端關閉並重讀名單。 */
@@ -149,7 +151,7 @@ export function RosterBulkSheet(props: RosterBulkSheetProps): JSX.Element {
         )}
       >
         <div class="cps-sheet-body">
-          <BulkResultView ct={ct} groups={result.groups} members={result.members} onGoProxy={props.onGoProxy} />
+          <BulkResultView ct={ct} groups={result.groups} members={result.members} division={{ ...props.ageRule, rosterMax: props.rosterMax }} onGoProxy={props.onGoProxy} />
         </div>
       </BottomSheet>
     );

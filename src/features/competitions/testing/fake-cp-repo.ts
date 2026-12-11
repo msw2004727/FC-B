@@ -18,6 +18,7 @@ import {
   type MatchDoc,
   type RosterPrivateDoc,
   type RosterPublicDoc,
+  type RulesTextDoc,
   type StaffAssignment,
   type StaffDoc,
   type StandingDoc,
@@ -49,6 +50,8 @@ export interface FakeCpSeed {
   invites?: Readonly<Record<string, readonly InviteDoc[]>>;
   /** key 是 cid。 */
   reports?: Readonly<Record<string, readonly ReportDoc[]>>;
+  /** key 是 cid。 */
+  rulesTexts?: Readonly<Record<string, RulesTextDoc>>;
 }
 
 /** 測試用計數。查詢是回傳文件數＋1（Rules 讀父文件；0 筆仍是 1）。單筆 get 不加。calls 不含快取命中與非法 id。 */
@@ -92,6 +95,7 @@ export function createFakeCpRepo(seed: FakeCpSeed = {}): FakeCpRepo {
   const standings = seed.standings ?? {};
   const invites = seed.invites ?? {};
   const reports = seed.reports ?? {};
+  const rulesTexts = seed.rulesTexts ?? {};
   const calls: string[] = [];
   let reads = 0;
   const crestCache = new Map<string, Promise<EntryDoc[]>>();
@@ -235,6 +239,12 @@ export function createFakeCpRepo(seed: FakeCpSeed = {}): FakeCpRepo {
       if (!isSafeId(cid) || !isSafeId(uid)) return null;
       note('getStaff', 1);
       return (staff[cid] ?? []).find((row) => row.uid === uid) ?? null;
+    },
+
+    async getRulesText(cid) {
+      if (!isSafeId(cid)) return null;
+      note('getRulesText', 1);
+      return rulesTexts[cid] ?? null;
     },
 
     async listStaff(cid) {

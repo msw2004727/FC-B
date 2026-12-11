@@ -16,12 +16,13 @@ import { getFirebaseCore, trackPublicRead } from '@/data/firebase';
 import { useViewer } from '@/features/profile/data/viewer';
 import { SportIcon } from '@/ui/SportIcon';
 import { toast } from '@/ui/Toast';
-import { ContactOwnerEntry } from '../components/ContactOwnerEntry';
+import { ContactOwnerGate } from '../components/ContactOwnerGate';
 import { PwaInstallFabLoader } from '../components/PwaInstallFabLoader';
 import { ShortcutHomeCardLoader } from '../components/ShortcutHomeCardLoader';
 import { SportPrefsLoader } from '../components/SportPrefsLoader';
 import { HomeBannerCarousel } from '../components/legacy/HomeBannerCarousel';
 import { HomeNextActivity } from '../components/legacy/HomeNextActivity';
+import { HomeSearchEntry } from '@/features/home-search/HomeSearchEntry';
 import {
   computeMarqueeDurationSeconds,
   loadActiveAnnouncements,
@@ -473,6 +474,9 @@ export default function HomePage(): JSX.Element {
           </div>
         )}
 
+        {/* 站內搜尋（站長 12-09：放在「我的下一場活動」上方） */}
+        <HomeSearchEntry onOpenFilter={() => handleOpenSearchModal()} />
+
         {/* My Next Activity */}
         <HomeNextActivity
           viewer={viewer}
@@ -661,7 +665,7 @@ export default function HomePage(): JSX.Element {
 
         {/* Floating Ads */}
         <div class="floating-ads" id="floating-ads" />
-        <ContactOwnerEntry signedIn={Boolean(viewer.uid)} />
+        <ContactOwnerGate signedIn={Boolean(viewer.uid)} />
         <PwaInstallFabLoader />
         <SportPrefsLoader uid={viewer.uid} due={viewer.sportPromptDue} />
 

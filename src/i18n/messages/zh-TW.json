@@ -115,7 +115,7 @@
         "team_leader": "經理",
         "venue_owner": "場主",
         "admin": "管理員",
-        "super_admin": "超級管理員"
+        "super_admin": "總管"
       }
     },
     "input": { "required": "* 必填", "loading": "載入中", "success": "輸入有效" },

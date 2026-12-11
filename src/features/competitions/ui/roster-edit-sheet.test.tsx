@@ -7,7 +7,7 @@ import type { RosterPublicDoc } from '../data/types';
 import type { CompetitionsT } from '../i18n';
 import { loadCompetitionsDict } from '../i18n';
 import cpZh from '../locales-lazy/zh-TW.json';
-import { editErrorOf, RosterEditSheet, type NoteState } from './roster-edit-sheet';
+import { editErrorOf, RosterEditSheet, type NoteState, type RosterFill } from './roster-edit-sheet';
 
 function flatten(obj: Record<string, unknown>, prefix = '', out: Record<string, string> = {}) {
   for (const [key, value] of Object.entries(obj)) {
@@ -68,6 +68,11 @@ const ct = ((key: string, params?: Record<string, unknown>) => {
     editLocked: '名單已鎖定',
     editNotFound: '找不到球員',
     editBannedNick: '暱稱含禁用字',
+    fillRealName: '真實姓名（不公開）',
+    guardianConsent: '我已取得監護人同意',
+    fillHint: '公開名單會用真實姓名遮字顯示',
+    bulkAttnMinor: '未成年',
+    fillDoMinor: '補真實姓名並勾選監護人同意',
   };
   let text = map[key] ?? key;
   for (const [name, value] of Object.entries(params ?? {})) text = text.replace(`{${name}}`, String(value));
@@ -85,7 +90,7 @@ const basePlayer = {
   displayName: '王小明',
 } as RosterPublicDoc;
 
-function renderSheet(overrides: { player?: RosterPublicDoc; note?: NoteState; save?: (input: unknown) => Promise<unknown> } = {}) {
+function renderSheet(overrides: { player?: RosterPublicDoc; note?: NoteState; save?: (input: unknown) => Promise<unknown>; fill?: RosterFill } = {}) {
   const save = overrides.save ?? vi.fn(async () => ({}));
   const onSaved = vi.fn();
   const onClose = vi.fn();
@@ -98,6 +103,7 @@ function renderSheet(overrides: { player?: RosterPublicDoc; note?: NoteState; sa
         cid="cup"
         player={player}
         note={note}
+        fill={overrides.fill}
         save={save as never}
         onClose={onClose}
         onSaved={onSaved}
@@ -136,11 +142,14 @@ describe('editErrorOf 錯誤碼對照', () => {
 });
 
 describe('RosterEditSheet 元件', () => {
-  it('未成年列的暱稱欄停用', async () => {
-    renderSheet({ player: { ...basePlayer, isMinor: true } as RosterPublicDoc });
+  it('未成年列也可改暱稱（站長 12-09）', async () => {
+    const { save } = renderSheet({ player: { ...basePlayer, isMinor: true } as RosterPublicDoc });
     const sheet = await screen.findByRole('dialog', { name: '編輯球員' });
     const nick = within(sheet).getByRole('textbox', { name: /暱稱/ }) as HTMLInputElement;
-    expect(nick.disabled).toBe(true);
+    expect(nick.disabled).toBe(false);
+    fireEvent.input(nick, { target: { value: '小明' } });
+    fireEvent.click(within(sheet).getByRole('button', { name: '儲存' }));
+    await waitFor(() => expect(save).toHaveBeenCalledWith({ cid: 'cup', plId: 'pl_1', nickname: '小明' }));
   });
 
   it('只改背號時送出的 payload 只含 cid、plId、number', async () => {
@@ -180,5 +189,35 @@ describe('RosterEditSheet 元件', () => {
     fireEvent.click(within(sheet).getByRole('button', { name: '儲存' }));
     await waitFor(() => expect(save).toHaveBeenCalled());
     expect(save).toHaveBeenCalledWith({ cid: 'cup', plId: 'pl_1', position: null });
+  });
+
+  it('補資料：未成年待補時顯示要留意的地方、真名欄與監護人同意；一起送 realName 與 guardianConsent', async () => {
+    const fill: RosterFill = { attn: ['minor'], range: null, realName: true, consent: true };
+    const { save, onSaved } = renderSheet({ player: { ...basePlayer, isMinor: true, nickname: null } as RosterPublicDoc, fill });
+    const sheet = await screen.findByRole('dialog', { name: '編輯球員' });
+    expect(within(sheet).getByText('補真實姓名並勾選監護人同意')).toBeTruthy();
+    fireEvent.input(within(sheet).getByRole('textbox', { name: /真實姓名/ }), { target: { value: ' 林小傑 ' } });
+    fireEvent.click(within(sheet).getByRole('checkbox', { name: /監護人同意/ }));
+    fireEvent.click(within(sheet).getByRole('button', { name: '儲存' }));
+    await waitFor(() => expect(save).toHaveBeenCalled());
+    expect(save).toHaveBeenCalledWith({ cid: 'cup', plId: 'pl_1', realName: '林小傑', guardianConsent: true });
+    expect(onSaved).toHaveBeenCalledWith(undefined, true);
+  });
+
+  it('補資料：勾了同意但沒填真名，不送出並提示填真名', async () => {
+    const fill: RosterFill = { attn: ['minor'], range: null, realName: true, consent: true };
+    const { save } = renderSheet({ player: { ...basePlayer, isMinor: true, nickname: null } as RosterPublicDoc, fill });
+    const sheet = await screen.findByRole('dialog', { name: '編輯球員' });
+    fireEvent.click(within(sheet).getByRole('checkbox', { name: /監護人同意/ }));
+    fireEvent.click(within(sheet).getByRole('button', { name: '儲存' }));
+    expect(await within(sheet).findByText('reason:REAL_NAME_REQUIRED')).toBeTruthy();
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('沒有補資料需求時不顯示真名欄與監護人同意', async () => {
+    renderSheet();
+    const sheet = await screen.findByRole('dialog', { name: '編輯球員' });
+    expect(within(sheet).queryByRole('textbox', { name: /真實姓名/ })).toBeNull();
+    expect(within(sheet).queryByRole('checkbox', { name: /監護人同意/ })).toBeNull();
   });
 });

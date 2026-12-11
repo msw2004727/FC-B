@@ -38,13 +38,13 @@ export interface BundleChunkLike {
   viteMetadata?: { importedCss: Set<string> };
 }
 
-type BundleLike = Record<string, BundleChunkLike | { type: 'asset'; fileName: string }>;
+export type BundleLike = Record<string, BundleChunkLike | { type: 'asset'; fileName: string }>;
 
-function chunksOf(bundle: BundleLike): BundleChunkLike[] {
+export function chunksOf(bundle: BundleLike): BundleChunkLike[] {
   return Object.values(bundle).filter((item): item is BundleChunkLike => item.type === 'chunk');
 }
 
-function staticClosure(start: readonly string[], byFile: Map<string, BundleChunkLike>): Set<string> {
+export function staticClosure(start: readonly string[], byFile: Map<string, BundleChunkLike>): Set<string> {
   const seen = new Set<string>();
   const stack = [...start];
   while (stack.length) {

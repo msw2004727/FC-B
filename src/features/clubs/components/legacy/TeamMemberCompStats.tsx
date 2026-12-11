@@ -10,6 +10,7 @@ import { useT } from '@/i18n/i18n';
 import '@/styles/legacy/edu-info-btn.css';
 import { MEMBER_FIGURES, memberStat, type HexAxisView, type MemberStats } from '../../comp-stats/member-hex';
 import { compStatHelpKeys, type CompStatHelpKeys } from '../../comp-stats/comp-stat-help';
+import { HoloLayers } from '@/ui/HoloFoil';
 
 export interface TeamMemberCompView {
   stats: MemberStats;
@@ -143,7 +144,7 @@ export function TeamMemberCompStats({ view }: { view: TeamMemberCompView }): JSX
   const help = helpKey ? compStatHelpKeys(helpKey) : null;
   const host = ref.current?.closest('.ui-modal__panel') ?? (typeof document !== 'undefined' ? document.body : null);
   return (
-    <section ref={ref} class="mz-comp" aria-label={title}>
+    <section ref={ref} class="mz-comp holo-host" aria-label={title}>
       <h3 class="mz-comp-title">
         {title}
         <HelpButton label={title} onOpen={() => setHelpKey('hex')} />
@@ -157,6 +158,7 @@ export function TeamMemberCompStats({ view }: { view: TeamMemberCompView }): JSX
           </div>
         ))}
       </dl>
+      <HoloLayers />
       {help && host && <HelpDialog help={help} host={host} onClose={() => setHelpKey(null)} />}
     </section>
   );

@@ -98,9 +98,57 @@ describe('TeamCrest', () => {
 
   it('首字跟畫面顯示的隊名一致；報隊資料只補隊徽與隊 id', () => {
     const entries = [{ id: 'en_b', teamId: 'club_g', name: '舊隊名', teamLogo: null }] as unknown as Parameters<typeof crestFromEntry>[2];
-    expect(crestFromEntry('en_b', '銀河隊', entries)).toEqual({ teamId: 'club_g', name: '銀河隊', teamLogo: null });
+    expect(crestFromEntry('en_b', '銀河隊', entries)).toEqual({ teamId: 'club_g', name: '銀河隊', teamLogo: null, dot: null });
     expect(crestFromEntry('en_b', '', entries).name).toBe('舊隊名');
-    expect(crestFromEntry('en_x', '雷霆隊', entries)).toEqual({ teamId: 'en_x', name: '雷霆隊', teamLogo: null });
+    expect(crestFromEntry('en_x', '雷霆隊', entries)).toEqual({ teamId: 'en_x', name: '雷霆隊', teamLogo: null, dot: null });
+  });
+});
+
+describe('TeamCrest 小組小點（站長 12-10 第二版）', () => {
+  it('給 dot：隊徽外包 .cp3-cw，右上角畫該色小點；尺寸照隊徽算（24→9px，48→17px，20→8px）', () => {
+    const view = render(<TeamCrest teamId="club_fe" name="台北飛鷹 A隊" teamLogo={null} size={24} dot="#ef4444" />);
+    const wrap = view.container.firstElementChild as HTMLElement;
+    expect(wrap.className).toBe('cp3-cw');
+    expect(wrap.querySelector('.cp3-crest')?.textContent).toBe('台');
+    const dot = wrap.querySelector('.cp3-sg') as HTMLElement;
+    expect(dot.textContent).toBe('');
+    expect(dot.getAttribute('aria-hidden')).toBe('true');
+    const style = dot.getAttribute('style')?.replace(/\s/g, '') ?? '';
+    expect(style).toContain('width:9px');
+    expect(style).toContain('background:rgb(239,68,68)');
+    view.unmount();
+    const sizeOf = (size: 48 | 20): string => render(<TeamCrest teamId="c" name="n" teamLogo={null} size={size} dot="#3b82f6" />)
+      .container.querySelector('.cp3-sg')?.getAttribute('style')?.replace(/\s/g, '') ?? '';
+    expect(sizeOf(48)).toContain('width:17px');
+    expect(sizeOf(20)).toContain('width:8px');
+  });
+
+  it('有圖片隊徽也畫小點', () => {
+    const view = render(<TeamCrest teamId="club_fe" name="台北飛鷹" teamLogo={STORAGE_URL} size={28} dot="#22c55e" />);
+    expect(view.container.querySelector('.cp3-cw img.cp3-crest')).not.toBeNull();
+    expect(view.container.querySelector('.cp3-sg')).not.toBeNull();
+  });
+
+  it('沒有 dot（null、省略）：不畫小點、不包外層', () => {
+    for (const dot of [undefined, null]) {
+      const view = render(<TeamCrest teamId="club_hf" name="海風隊" teamLogo={null} size={24} dot={dot} />);
+      expect(view.container.querySelector('.cp3-cw')).toBeNull();
+      expect(view.container.querySelector('.cp3-sg')).toBeNull();
+      expect((view.container.firstElementChild as HTMLElement).classList.contains('cp3-crest')).toBe(true);
+      view.unmount();
+    }
+  });
+
+  it('crestFromEntry 帶出小組名與小點：同俱樂部兩組才有點，舊報隊沒有', () => {
+    const base = { dvId: 'dv', status: 'approved' as const, rosterCount: 0, rosterConfirmed: false, teamLogo: null };
+    const rows = [
+      { ...base, id: 'en_1', teamId: 'club_fe', name: '台北飛鷹 A隊', subgroupName: 'A隊' },
+      { ...base, id: 'en_2', teamId: 'club_fe', name: '台北飛鷹 B隊', subgroupName: 'B隊' },
+      { ...base, id: 'en_3', teamId: 'club_hf', name: '海風隊' },
+    ];
+    expect(crestFromEntry('en_1', '台北飛鷹 A隊', rows)).toMatchObject({ subgroupName: 'A隊', dot: '#ef4444' });
+    expect(crestFromEntry('en_2', '台北飛鷹 B隊', rows).dot).toBe('#3b82f6');
+    expect(crestFromEntry('en_3', '海風隊', rows)).toMatchObject({ subgroupName: undefined, dot: null });
   });
 });
 

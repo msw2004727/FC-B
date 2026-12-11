@@ -76,6 +76,11 @@ export const COVER_CROP: ImageCropperOptions = {
   quality: 0.72,
   recommendedSize: '1200 x 450',
   aspectLabel: '8:3',
+  previews: [
+    { label: '賽事詳細頁', layout: 'full', aspect: 8 / 3, radius: 11 },
+    { label: '賽事清單卡', layout: 'full', aspect: 2.4, overlay: 'fade' },
+    { label: 'LINE 分享卡', layout: 'full', aspect: 8 / 3, below: 2 },
+  ],
 };
 
 function readAsDataUrl(file: File): Promise<string> {

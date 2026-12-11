@@ -57,6 +57,9 @@ export function idleActions(): CpActions {
   // 預貼籤位假實作：記住各組籤位並照後端規則（對調／改給／清除）回傳完整對照，預覽才看得到對調
   const preByDv = new Map<string, Record<string, string>>();
   return {
+    setRulesText: async () => ({ rev: 1 }),
+    addRulesFile: async () => ({ rev: 1, file: { id: 'pf_x', name: 'x.pdf', size: 1, at: 0 } }),
+    removeRulesFile: async () => ({ rev: 0 }),
     create: async () => ({ cid: 'cup', dvIds: ['dv_adult', 'dv_u12'] }),
     publish: async () => ({ cid: 'cup', status: 'published' }),
     registerEntry: async () => ({}),
@@ -100,8 +103,18 @@ export function idleActions(): CpActions {
     }),
     clearSchedule: async () => ({}),
     swapSlots: async (input) => ({ dvId: input.dvId, version: input.version + 1 }),
+    // 隨機抽籤假實作：鎖定前把目前預貼的隊伍往後挪一格（預覽看得出有變）；鎖定後回固定順序
+    shuffleSlots: async (input) => {
+      const cur = preByDv.get(input.dvId) ?? {};
+      const ids = Object.values(cur);
+      const next: Record<string, string> = {};
+      ids.forEach((id, i) => { next[String(i + 2)] = id; });
+      preByDv.set(input.dvId, next);
+      return { dvId: input.dvId, phase: 'pre', preSlots: next, ver: input.ver + 1 };
+    },
     resizeDivision: async (input) => ({ dvId: input.dvId, maxTeams: input.maxTeams, cleared: 0 }),
     rescheduleMatch: async () => ({}),
+    setMatchLive: async () => ({}),
     shiftMatchDay: async () => ({}),
     swapMatches: async () => ({}),
     postNotice: async () => ({ noticeId: 'nt_1' }),
@@ -127,6 +140,7 @@ export function idleActions(): CpActions {
     leaveCoHost: async ({ cid }) => ({ cid, roles: [], deleted: true, revokedInviteIds: [] }),
     switchHostToClub: async ({ cid, hostTeamId }) => ({ cid, hostType: 'club', hostTeamId, hostDisplay: '示範俱樂部', revokedInviteIds: [] }),
     acceptInvite: async ({ cid }) => ({ cid, roles: ['scorer'], matchCount: 1 }),
+    recordView: async ({ cid }) => ({ cid, counted: false }),
     moderate: async () => ({}),
     reviewReport: async () => ({}),
     deleteCompetition: async ({ cid }) => ({ cid, deleted: true }),
@@ -569,6 +583,27 @@ function detailEnv(
   };
 }
 
+/**
+ * 主辦卡「還差」四種狀態（站長 12-09 對應修正預覽）：草稿、隊數補滿但未鎖定、已鎖定待抽籤、有空組（U12 核准 0 隊）。
+ * 共同條件：主辦身分、開賽前、還沒上封面；記分員都還沒排。
+ */
+function hostProgEnv(state: 'draft' | 'full' | 'draw' | 'empty'): CpInjectedEnv {
+  const full = (dv: DivisionDoc, extra: Partial<DivisionDoc> = {}): DivisionDoc => ({ ...dv, maxTeams: 4, approvedCount: 4, entryCount: 4, ...extra });
+  const drawn = { slotMode: true, slotDrawn: true, scheduledMatches: 6, drawSlots: ['a', 'b', 'c', 'd'], schedVersion: 1 };
+  const divisions: DivisionDoc[] = state === 'draft'
+    ? [{ ...adultDivision, maxTeams: 4, approvedCount: 0, entryCount: 0 }, { ...youthDivision, maxTeams: 4, approvedCount: 0, entryCount: 0 }]
+    : state === 'full'
+      ? [full(adultDivision, { slotMode: true, scheduledMatches: 6 }), full(youthDivision)]
+      : state === 'draw'
+        ? [full(adultDivision, { slotMode: true, slotDrawn: false, scheduledMatches: 6 }), full(youthDivision, drawn)]
+        : [full(adultDivision, drawn), { ...youthDivision, maxTeams: 4, approvedCount: 0, entryCount: 0 }];
+  const env = detailEnv(clubRepActor, NOW, {
+    status: state === 'draft' ? 'draft' : 'published',
+    rostersLockedAt: state === 'draw' || state === 'empty' ? taipeiMs(2026, 12, 5, 10, 0) : null,
+  }, { summary: [], standings: [] }, HOST_STAFF);
+  return { ...env, bundle: { ...env.bundle!, divisions } };
+}
+
 /** 撞期截圖用：賽事多一個「第二球場」，改期表單才選得到撞期那場的場地。 */
 function withSecondVenue(env: CpInjectedEnv): CpInjectedEnv {
   const bundle = env.bundle;
@@ -583,13 +618,95 @@ function withSecondVenue(env: CpInjectedEnv): CpInjectedEnv {
   };
 }
 
+// 賽程管理籤位區（站長 12-09）預覽：成人組 6 籤位、6 隊核准；鎖定前預貼 3 隊，鎖定後已補位且第 1 場已確認。
+const SLOT_TEAMS = ['海風隊', '山貓隊', '銀河隊', '晨光隊', '青鳥隊', '赤焰隊'];
+function slotEntries(): EntryDoc[] {
+  return SLOT_TEAMS.map((name, i) => entry({ id: `en_s${i + 1}`, name, status: 'approved', dvId: 'dv_adult', teamId: `club_s${i + 1}`, rosterCount: 8, rosterConfirmed: true }));
+}
+function slotMatches(drawn: boolean, doneFirst: boolean): MatchDoc[] {
+  const pairs: Array<[number, number]> = [[1, 2], [3, 4], [5, 6], [1, 3], [2, 5], [4, 6]];
+  const side = (n: number) => (drawn ? { teamId: `en_s${n}`, name: SLOT_TEAMS[n - 1] ?? '', slot: n } : { teamId: null, name: '', slot: n });
+  return pairs.map(([h, a], i) => matchDoc({
+    id: `mt_s${i + 1}`,
+    status: doneFirst && i === 0 ? 'confirmed' : 'scheduled',
+    matchNo: i + 1,
+    kickoffAt: taipeiMs(2027, 1, 16, 9 + i, 0),
+    venueName: i % 2 === 0 ? '1號場' : '2號場',
+    score: doneFirst && i === 0 ? { home: 2, away: 1 } : { home: 0, away: 0 },
+    home: side(h),
+    away: side(a),
+    teamIds: drawn ? [`en_s${h}`, `en_s${a}`] : [],
+  }));
+}
+function slotEnv(actions: CpActions, locked: boolean): CpInjectedEnv {
+  const b = manageBundle(HOST_STAFF, locked);
+  const env = hostEnv(slotMatches(locked, locked), actions);
+  return {
+    ...env,
+    now: taipeiMs(2027, 1, 5, 10, 0),
+    bundle: {
+      ...b,
+      competition: { ...b.competition!, firstMatchAt: taipeiMs(2027, 1, 16, 9, 0), lastMatchAt: taipeiMs(2027, 1, 16, 14, 0) },
+      divisions: [{
+        ...adultDivision, maxTeams: 6, approvedCount: 6, entryCount: 6, slotMode: true, scheduledMatches: 6,
+        ...(locked
+          ? { slotDrawn: true, drawSlots: slotEntries().map((row) => row.id), schedVersion: 3 }
+          : { slotDrawn: false, preSlots: { '1': 'en_s1', '3': 'en_s2', '4': 'en_s3' }, preSlotsVer: 2 }),
+      }],
+      entries: slotEntries(),
+    },
+  };
+}
+
+/** 排賽程「資料多」：名單已鎖定、成人組 6 籤位已抽定、兩天兩場地、各天有休息時段、已排 15 場（1 場已確認、2 場時間待定）。 */
+function scheduleFullEnv(actions: CpActions): CpInjectedEnv {
+  const b = manageBundle(HOST_STAFF, true);
+  const day = (d: number, h: number, m = 0) => taipeiMs(2027, 1, d, h, m);
+  const pairs: Array<[number, number]> = [[1, 2], [3, 4], [5, 6], [1, 3], [2, 5], [4, 6], [1, 4], [2, 6], [3, 5], [1, 5], [2, 4], [3, 6], [1, 6], [2, 3], [4, 5]];
+  const summary = pairs.map(([h, a], i) => summaryEntry({
+    id: `mt_f${i + 1}`,
+    no: i + 1,
+    k: i >= 13 ? null : day(i < 7 ? 16 : 17, 9 + Math.floor((i % 7) / 2), (i % 2) * 50),
+    st: i === 0 ? 'confirmed' : 'scheduled',
+    s: i === 0 ? [2, 1] : [0, 0],
+    vi: i % 2,
+    h: { id: `en_s${h}`, n: SLOT_TEAMS[h - 1] ?? '', sl: h },
+    a: { id: `en_s${a}`, n: SLOT_TEAMS[a - 1] ?? '', sl: a },
+  }));
+  return {
+    ...base(actions, hostActor, {
+      ...b,
+      competition: {
+        ...b.competition!,
+        firstMatchAt: day(16, 9),
+        lastMatchAt: day(17, 18),
+        venues: [...b.competition!.venues, { ...b.competition!.venues[0]!, name: '第二球場', address: '示範路 2 號' }],
+      },
+      divisions: [{
+        ...adultDivision, maxTeams: 6, approvedCount: 6, entryCount: 6, slotMode: true, scheduledMatches: 15,
+        slotDrawn: true, drawSlots: slotEntries().map((row) => row.id), schedVersion: 3, matchMinutes: 40,
+        schedBreaks: [
+          { date: '2027-01-16', start: '12:00', end: '13:00', label: '午休' },
+          { date: '2027-01-16', start: '15:00', end: '15:30', label: '頒獎彩排' },
+          { date: '2027-01-17', start: '12:00', end: '13:00', label: '午休' },
+        ],
+      }, youthDivision],
+      entries: slotEntries(),
+    }),
+    repo: createFakeCpRepo({ entries: { cup: slotEntries() } }),
+    now: taipeiMs(2027, 1, 5, 10, 0),
+    schedule: { summary, standings: [] },
+  };
+}
+
 function hostEnv(
   matches: readonly MatchDoc[],
   actions: CpActions = idleActions(),
   schedule?: { summary: SummaryEntry[]; standings: StandingDoc[] },
 ): CpInjectedEnv {
+  // manageBundle 是俱樂部賽事（club_host）：主辦賽程頁用目前代表的身分，結束賽事等只限主辦的入口才會出現
   return {
-    ...base(actions, hostActor, manageBundle(HOST_STAFF)),
+    ...base(actions, clubRepActor, manageBundle(HOST_STAFF)),
     now: LIVE_NOW,
     matches,
     schedule,
@@ -1524,7 +1641,7 @@ export function screenEnv(screen: string, actions: CpActions = idleActions()): C
       }, { summary: [], standings: [] });
     case 'real-notices-host':
       // 主辦視角的詳情頁（公告輸入框在最上方）。比照 real-notices 的公告，換成主辦身分。
-      return detailEnv(hostActor, NOW, {
+      return detailEnv(clubRepActor, NOW, {
         hostType: 'personal',
         hostTeamId: null,
         hostDisplay: '王示範',
@@ -1554,6 +1671,10 @@ export function screenEnv(screen: string, actions: CpActions = idleActions()): C
         feeNote: null,
         contactNote: null,
       }, { summary: [], standings: [] });
+    case 'real-host-slots-pre':
+      return slotEnv(actions, false);
+    case 'real-host-slots-drawn':
+      return slotEnv(actions, true);
     case 'real-host-matches':
       return hostEnv(statusMatches(), actions);
     case 'real-host-matches-many':
@@ -1561,6 +1682,8 @@ export function screenEnv(screen: string, actions: CpActions = idleActions()): C
       return hostEnv([...statusMatches(), ...manyMatches()], actions);
     case 'real-host-schedule':
       return { ...base(actions, hostActor, manageBundle(HOST_STAFF)), now: NOW };
+    case 'real-host-schedule-full':
+      return scheduleFullEnv(actions);
     case 'real-score-sheet':
       return hostEnv([matchDoc({ id: 'mt_1', status: 'scheduled', home: { teamId: 'en_h', name: '海風隊' }, away: { teamId: 'en_a', name: '山貓隊' } })], actions);
     case 'real-reschedule-clash':
@@ -1739,7 +1862,12 @@ export function screenEnv(screen: string, actions: CpActions = idleActions()): C
         ],
       }, { summary: [], standings: [] });
     case 'real-draft-host':
-      return detailEnv(hostActor, NOW, { status: 'draft' }, { summary: [], standings: [] }, HOST_STAFF);
+      return detailEnv(clubRepActor, NOW, { status: 'draft' }, { summary: [], standings: [] }, HOST_STAFF);
+    case 'real-host-prog-draft':
+    case 'real-host-prog-full':
+    case 'real-host-prog-draw':
+    case 'real-host-prog-empty':
+      return hostProgEnv(screen.replace('real-host-prog-', '') as 'draft' | 'full' | 'draw' | 'empty');
     case 'real-scorer':
       return repoDetailEnv(scorerActor, LIVE_NOW, scorerRepo(), actions);
     case 'real-admin-menu':

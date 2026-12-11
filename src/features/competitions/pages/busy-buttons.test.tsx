@@ -102,7 +102,7 @@ describe('主辦管理頁：核准、已繳費、全部鎖定', () => {
   it('已繳費：送出中該開關 aria-busy 並停用，其他開關也停用；再按不會再送', async () => {
     const { actions, spy, release } = deferredAction('setPaymentStatus');
     mount(CompetitionManagePage, screenEnv('host-approved', actions));
-    const switches = screen.getAllByRole('switch', { name: '標示已繳費' }) as HTMLButtonElement[];
+    const switches = screen.getAllByRole('switch', { name: '已繳費' }) as HTMLButtonElement[];
     expect(switches.length).toBeGreaterThan(1);
     fireEvent.click(switches[1]!);
     fireEvent.click(switches[1]!);

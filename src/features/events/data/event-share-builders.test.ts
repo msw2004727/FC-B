@@ -14,6 +14,7 @@ import {
   getEventSportShareImageUrl,
   sanitizeEventShareImageUrl,
 } from './event-share-builders';
+import { LINE_SHARE_ORIGIN } from '@/ui/mini-app-share-url';
 
 beforeEach(() => {
 });
@@ -25,10 +26,10 @@ afterEach(() => {
 describe('M-091：照 A 分享 builder', () => {
   it('Mini App 與 OG 網址的字串、編碼、版本完全固定', () => {
     expect(buildEventLiffUrl(' a/b ')).toBe(
-      'https://miniapp.line.me/2009525300-AuPGQ0sh?event=a%2Fb',
+      `${LINE_SHARE_ORIGIN}/2009525300-AuPGQ0sh?event=a%2Fb`,
     );
     expect(buildShareUrl('team', ' a b ')).toBe(
-      'https://miniapp.line.me/2009525300-AuPGQ0sh?team=a%20b',
+      `${LINE_SHARE_ORIGIN}/2009525300-AuPGQ0sh?team=a%20b`,
     );
     expect(getEventShareVersion()).toBe('20260707');
     expect(buildEventShareOgUrl(' a/b ')).toBe(
@@ -174,7 +175,7 @@ describe('M-091：照 A 分享 builder', () => {
 
   it('外部活動保留 A 未編碼 ID 的既有語意與 URL 覆寫', () => {
     expect(buildExternalEventShareAltText({ id: 'a/b', title: '外部' }))
-      .toBe('＜外部＞\n日期：\n連結：https://miniapp.line.me/2009525300-AuPGQ0sh?event=a/b');
+      .toBe(`＜外部＞\n日期：\n連結：${LINE_SHARE_ORIGIN}/2009525300-AuPGQ0sh?event=a/b`);
     expect(buildExternalEventShareAltText({ location: '球場' }, 'OG'))
       .toBe('＜＞\n日期：\n地點：球場\n連結：OG');
     const bubble = buildExternalEventFlexMessage({

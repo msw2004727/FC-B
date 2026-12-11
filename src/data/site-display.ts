@@ -1,0 +1,147 @@
+/**
+ * 站台顯示設定（抽屜「站台顯示設定」，站長 12-09：畫面元素開關都放這裡，純手動，不做日期自動）。
+ * 文件 `siteThemes/siteDisplay`，欄位：
+ *   - `xmas`：聖誕上下橫幅（未設定＝關）
+ *   - `contactFab`：首頁右下聯絡站長光球（未設定＝開）
+ *   - `pwaFab`：首頁左下加到主畫面光球（未設定＝開）
+ *   - `updatedAt`、`updatedBy`
+ * Rules（FC firestore.rules `match /siteThemes/{themeId}`）：公開可讀；isAdmin() 或 admin.themes.entry 可建立／更新；不可刪除。
+ * 首頁只能延後 import 本檔（入口預算）；同一分頁只讀一次文件（sessionStorage），同時多處呼叫共用同一次讀取。
+ */
+import type { Firestore } from 'firebase/firestore';
+import { getFirebaseCore } from '@/data/firebase';
+import { loadFirestoreSdk, type FirestoreSdk } from '@/data/firestore-sdk';
+
+export const SITE_DISPLAY_COLLECTION = 'siteThemes';
+export const SITE_DISPLAY_DOC_ID = 'siteDisplay';
+export const SITE_DISPLAY_FIELDS = ['xmas', 'contactFab', 'pwaFab'] as const;
+export type SiteDisplayField = (typeof SITE_DISPLAY_FIELDS)[number];
+export type SiteDisplay = Record<SiteDisplayField, boolean>;
+
+/** 文件不存在或欄位不是 boolean 時的值：聖誕預設關，兩顆光球維持原本的「有」。 */
+export const SITE_DISPLAY_DEFAULTS: Readonly<SiteDisplay> = Object.freeze({ xmas: false, contactFab: true, pwaFab: true });
+export const SITE_DISPLAY_CACHE_KEY = 'toosterx_site_display_v1';
+/** 跨分頁記住上次讀到的值（localStorage）：首頁光球開頁先照它顯示，背景讀到最新值再更正（站長 12-09 選「記住上次設定先顯示」）。 */
+export const SITE_DISPLAY_LAST_KEY = 'toosterx_site_display_last_v1';
+
+export function parseSiteDisplay(data: unknown): SiteDisplay {
+  const raw = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>;
+  const out = { ...SITE_DISPLAY_DEFAULTS };
+  for (const f of SITE_DISPLAY_FIELDS) {
+    if (typeof raw[f] === 'boolean') out[f] = raw[f] as boolean;
+  }
+  return out;
+}
+
+function readStored(storage: Storage, key: string): SiteDisplay | null {
+  try {
+    const v = storage.getItem(key);
+    if (!v) return null;
+    const obj = JSON.parse(v) as unknown;
+    if (!obj || typeof obj !== 'object') return null;
+    // 本機存的值一律是三個欄位都寫齊（writeSiteDisplayCache）；缺欄位或型別不對視為壞掉，重讀（Flash 初審 P2）。
+    if (!SITE_DISPLAY_FIELDS.every((f) => typeof (obj as Record<string, unknown>)[f] === 'boolean')) return null;
+    return parseSiteDisplay(obj);
+  } catch {
+    return null;
+  }
+}
+
+function readCache(): SiteDisplay | null {
+  return typeof sessionStorage === 'undefined' ? null : readStored(sessionStorage, SITE_DISPLAY_CACHE_KEY);
+}
+
+function readLast(): SiteDisplay | null {
+  return typeof localStorage === 'undefined' ? null : readStored(localStorage, SITE_DISPLAY_LAST_KEY);
+}
+
+/** 每次寫快取遞增：讀取途中後台已寫過新值，舊讀取結果就不寫回（避免蓋掉後台剛切的值）。 */
+let cacheGen = 0;
+
+export function writeSiteDisplayCache(value: SiteDisplay): void {
+  cacheGen += 1;
+  const json = JSON.stringify(parseSiteDisplay(value));
+  try {
+    sessionStorage.setItem(SITE_DISPLAY_CACHE_KEY, json);
+  } catch {
+    // 無痕或停用 storage：下次重讀即可。
+  }
+  try {
+    localStorage.setItem(SITE_DISPLAY_LAST_KEY, json);
+  } catch {
+    // 同上：沒有上次的值就等讀到再顯示。
+  }
+}
+
+export interface SiteDisplayReadDeps {
+  getFirebase?: () => Promise<{ db: Firestore }>;
+  loadSdk?: () => Promise<FirestoreSdk>;
+}
+
+let inflight: Promise<SiteDisplay> | null = null;
+
+/** 先看本分頁快取，沒有才讀一次文件；同時多處呼叫共用同一次讀取。讀取失敗丟錯、不寫快取（呼叫端自己決定失敗時的顯示）。 */
+export function readSiteDisplay(deps: SiteDisplayReadDeps = {}): Promise<SiteDisplay> {
+  const cached = readCache();
+  if (cached) return Promise.resolve(cached);
+  if (inflight) return inflight;
+  const genAtRead = cacheGen;
+  const p = (async () => {
+    const [{ db }, sdk] = await Promise.all([
+      (deps.getFirebase ?? getFirebaseCore)(),
+      (deps.loadSdk ?? loadFirestoreSdk)(),
+    ]);
+    const snap = await sdk.getDoc(sdk.doc(db, SITE_DISPLAY_COLLECTION, SITE_DISPLAY_DOC_ID));
+    const value = parseSiteDisplay(snap.exists() ? snap.data() : null);
+    if (cacheGen !== genAtRead) return readCache() ?? value;
+    writeSiteDisplayCache(value);
+    return value;
+  })();
+  inflight = p;
+  p.then(
+    () => {
+      if (inflight === p) inflight = null;
+    },
+    () => {
+      if (inflight === p) inflight = null;
+    },
+  );
+  return p;
+}
+
+/**
+ * 首頁光球用：有上次的值就先同步回呼一次（不用等讀取，已登入者首次讀取要排在 Auth 還原後 2～8 秒），
+ * 背景讀到最新值與目前不同時再回呼一次。沒有上次的值就等讀到才回呼（不閃）。
+ * 讀取失敗：有上次的值就維持，沒有就回預設值（光球照原本顯示）。回傳取消函式（卸載時呼叫，之後不再回呼）。
+ */
+export function watchSiteDisplayFlag(
+  field: SiteDisplayField,
+  onChange: (on: boolean) => void,
+  deps: SiteDisplayReadDeps = {},
+): () => void {
+  let alive = true;
+  const last = readLast();
+  let current: boolean | undefined = last ? last[field] : undefined;
+  if (current !== undefined) onChange(current);
+  void (async () => {
+    let next: boolean;
+    try {
+      next = (await readSiteDisplay(deps))[field];
+    } catch {
+      next = current ?? SITE_DISPLAY_DEFAULTS[field];
+    }
+    if (alive && next !== current) {
+      current = next;
+      onChange(next);
+    }
+  })();
+  return () => {
+    alive = false;
+  };
+}
+
+/** 測試用：清掉進行中的讀取與世代計數。 */
+export function _resetSiteDisplayForTest(): void {
+  inflight = null;
+  cacheGen = 0;
+}

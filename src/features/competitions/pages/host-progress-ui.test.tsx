@@ -111,12 +111,16 @@ describe('主辦卡進度列', () => {
     await screen.findByText('主辦專用');
     expect(document.querySelector('ol.d2-prog')).toBeNull();
     expect([...document.querySelectorAll('nav.d2-manage .cph-no')].map((n) => n.textContent)).toEqual(['1', '2', '3', '4']);
-    expect(hint('編輯賽事')).toBe('名稱・日期・場地・組別');
-    expect(hint('排賽程')).toBe('還差：鎖定名單・產生賽程');
+    expect(hint('編輯賽事')).toBe('名稱・日期・場地・組別・封面');
+    // 站長 12-09 三題：鎖定歸 ② 報隊管理，③ 只看產生賽程
+    expect(hint('報隊管理')).toBe('還差：鎖定名單');
+    expect(hint('排賽程')).toBe('還差：產生賽程');
     expect(hint('指派工作人員')).toBe('還差：每場都排記分員');
+    // 站長 12-09 選 A：只有「還差：…」的說明帶 .cph-need（淡琥珀色膠囊），已完成的維持一般小字
+    expect([...document.querySelectorAll('nav.d2-manage .cph-need')].map((n) => n.textContent)).toEqual(['還差：鎖定名單', '還差：產生賽程', '還差：每場都排記分員']);
     expect(rows()).toEqual([
       '編輯賽事：已完成',
-      '報隊管理：已完成',
+      '報隊管理：尚未完成',
       '排賽程：尚未完成',
       '指派工作人員：尚未完成',
     ]);
@@ -254,13 +258,14 @@ describe('主辦卡進度列', () => {
     expect(rows()[3]).toBe('指派工作人員：尚未完成');
   });
 
-  it('記分員排滿但仍是草稿：④ 未填滿，說明寫「還差：發布（上方賽事卡）」；其他未完成項各寫自己的缺項', async () => {
+  it('記分員排滿但仍是草稿：發布是 ② 的缺項「還差：發布（上方賽事卡）」，④ 只看記分員所以完成（站長 12-09 第 2 題）', async () => {
     const { env } = setup({ scheduled: true, scorerIds: MATCH_IDS, comp: { ...LOCKED, status: 'draft', venues: [], cover: null } });
     draw(env);
-    await waitFor(() => expect(hint('指派工作人員')).toBe('還差：發布（上方賽事卡）'));
-    expect(rows()).toEqual(['編輯賽事：尚未完成', '報隊管理：已完成', '排賽程：已完成', '指派工作人員：尚未完成']);
+    await waitFor(() => expect(rows()[3]).toBe('指派工作人員：已完成'));
+    expect(rows()).toEqual(['編輯賽事：尚未完成', '報隊管理：尚未完成', '排賽程：已完成', '指派工作人員：已完成']);
+    expect(hint('報隊管理')).toBe('還差：發布（上方賽事卡）');
     expect(hint('編輯賽事')).toBe('還差：場地・封面');
-    expect(hint('報隊管理')).toBe('審核報隊・抽籤・鎖定名單'); // 完成的列換回原本的關鍵字（個人主辦）
+    expect(hint('排賽程')).toBe('產生賽程・比賽日時段・休息時段'); // 完成的列換回原本的關鍵字
   });
 
   it('草稿的「發布」在頂部賽事卡數字列最右邊，主辦卡標題列不再有；已發布、下架或非主辦不畫', async () => {

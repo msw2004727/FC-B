@@ -97,6 +97,7 @@ import { LazyUidQrModal } from './LazyUidQrModal';
 import { LazySideDrawer } from './LazySideDrawer';
 import { SyncStatusBar } from './SyncStatusBar';
 import { LazyDiagLoadsBadge } from './LazyDiagLoadsBadge';
+import { LazySeasonalDeco } from './LazySeasonalDeco';
 import { MobileLineLoginHintModal } from './MobileLineLoginHintModal';
 
 // M-139：全站私訊即時泡泡與浮層外框一律 lazy 載入，避免首屏帶入 firestore。
@@ -106,6 +107,8 @@ const LazyPmBubbleHost = lazyComponent(() =>
 const LazyPmDialogHost = lazyComponent(() =>
   import('@/features/inbox/components/PmDialogHost').then((m) => ({ default: m.PmDialogHost })),
 );
+// 右側私訊書籤（好友／關注抽屜）：lazy，書籤本身不讀資料，名單在抽屜打開時才載入。
+const LazyDmDock = lazyComponent(() => import('@/features/inbox/dock/DmDock'));
 // 收件匣共用訂閱（鈴鐺紅點與收件匣頁共用）：同樣 lazy，避免首屏帶入資料層。
 const LazyInboxStoreHost = lazyComponent(() =>
   import('@/features/inbox/components/InboxStoreHost').then((m) => ({ default: m.InboxStoreHost })),
@@ -567,6 +570,7 @@ export function App({
           </div>
         )}
         <LazyDiagLoadsBadge />
+        <LazySeasonalDeco />
       </div>
       <LazySideDrawer
         open={drawerOpen}
@@ -589,6 +593,9 @@ export function App({
       <IdentitySettingsBridge uid={chromeUid} />
       <Suspense fallback={null}>
         {chromeUid !== null && <LazyPmBubbleHost uid={chromeUid} />}
+      </Suspense>
+      <Suspense fallback={null}>
+        {chromeUid !== null && <LazyDmDock uid={chromeUid} />}
       </Suspense>
       <Suspense fallback={null}>
         {/* 照 A 登入後常駐收件匣監聽；登出時卸載即退訂、紅點歸零。 */}

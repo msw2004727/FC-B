@@ -103,7 +103,8 @@ function button(name: string, root: ParentNode = document): HTMLButtonElement {
 }
 
 async function openEditor(dvId: string): Promise<Element> {
-  fireEvent.click(document.querySelectorAll('.cps-actions button')[0] as HTMLButtonElement);
+  // 補充規則卡在組別卡之前，只點組別卡裡的修改鈕。
+  fireEvent.click(document.querySelectorAll('.d2-div .cps-actions button')[0] as HTMLButtonElement);
   return waitFor(() => {
     const el = document.querySelector(`[data-cp-rules-editor="${dvId}"]`);
     if (!el) throw new Error('沒開');

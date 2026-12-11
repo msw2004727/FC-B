@@ -143,10 +143,13 @@ describe('狀態變更入口顯示', () => {
     ['未登入', { actor: guestActor }],
   ];
 
-  it.each(shown)('%s 看得到入口', async (_label, opts) => {
+  it.each(shown)('%s 看得到入口', async (label, opts) => {
     draw(env(opts));
     await screen.findByText('示範盃');
-    expect(findButton('延期或取消賽事')).toBeTruthy();
+    // 取消只限主辦或管理員（站長 12-10）：共同主辦與前代表的入口是「延期賽事」
+    const coLike = label.startsWith('共同主辦') || label.startsWith('前代表');
+    expect(findButton(coLike ? '延期賽事' : '延期或取消賽事')).toBeTruthy();
+    expect(findButton(coLike ? '延期或取消賽事' : '延期賽事')).toBeUndefined();
   });
 
   it.each(hidden)('%s 看不到入口', async (_label, opts) => {
@@ -204,8 +207,8 @@ describe('狀態顯示規則', () => {
     // 報隊管理有待審時標題後面接「待審 n」（cp-host 第 2 批），用開頭比對
     // 開賽前四步的列 aria-describedby 是「完成狀態 說明小字」兩個 id（站長 12-09），說明小字取最後一個
     const hint = (name: string) => document.getElementById((document.querySelector(`nav.d2-manage [aria-label^="${name}"]`)?.getAttribute('aria-describedby') ?? '').split(' ').at(-1) ?? '')?.textContent;
-    expect(hint('編輯賽事')).toBe('名稱・日期・場地・組別');
-    expect(hint('報隊管理')).toBe('審核報隊・抽籤・鎖定名單');
+    expect(hint('編輯賽事')).toBe('名稱・日期・場地・組別・封面');
+    expect(hint('報隊管理')).toBe('審核報隊・指定籤位・鎖定抽籤');
   });
 
   it('入口說明小字：俱樂部主辦寫報名費與繳費', async () => {
@@ -214,8 +217,8 @@ describe('狀態顯示規則', () => {
     // 報隊管理有待審時標題後面接「待審 n」（cp-host 第 2 批），用開頭比對
     // 開賽前四步的列 aria-describedby 是「完成狀態 說明小字」兩個 id（站長 12-09），說明小字取最後一個
     const hint = (name: string) => document.getElementById((document.querySelector(`nav.d2-manage [aria-label^="${name}"]`)?.getAttribute('aria-describedby') ?? '').split(' ').at(-1) ?? '')?.textContent;
-    expect(hint('編輯賽事')).toBe('名稱・日期・場地・組別・報名費');
-    expect(hint('報隊管理')).toBe('審核報隊・繳費・抽籤・鎖定名單');
+    expect(hint('編輯賽事')).toBe('名稱・日期・場地・組別・封面・報名費');
+    expect(hint('報隊管理')).toBe('審核報隊・繳費・指定籤位・鎖定抽籤');
   });
 
   it('下架時主辦看不到、管理員看得到', async () => {

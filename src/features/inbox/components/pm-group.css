@@ -1,0 +1,191 @@
+/* 群組聊天室（2026-12-11 站長第二版）：外觀沿用 pm-dialog.css，這裡只補群組特有的部分。 */
+
+.pmg-icon {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.pmg-head-av {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, rgba(37, 99, 235, .14), rgba(20, 184, 166, .18));
+  color: var(--color-info);
+}
+.pmg-head-av .pmg-icon { width: 19px; height: 19px; }
+.pm-dialog-search-toggle .pmg-icon { width: 21px; height: 21px; }
+.pmg-hello { color: var(--color-info); background: linear-gradient(135deg, rgba(37, 99, 235, .14), rgba(20, 184, 166, .18)); }
+.pmg-hello .pmg-icon { width: 30px; height: 30px; }
+
+/* 發言者：名字在一串的第一則上方、頭像在第一則左邊；同一串後面的訊息對齊同一欄。 */
+.pm-message.is-group.is-peer { align-items: stretch; }
+.pmg-sender {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin: 0 0 3px 42px;
+}
+.pmg-sender-name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.pmg-sender .pm-role-tag { padding: 0 6px; font-size: 10.5px; line-height: 16px; }
+.pmg-line { display: flex; align-items: flex-start; gap: 8px; width: 100%; }
+.pm-message.is-own .pmg-line { justify-content: flex-end; }
+.pmg-av-slot { flex: none; width: 34px; }
+.pmg-av-slot .ui-avatar { width: 34px; height: 34px; }
+.pmg-col { display: flex; flex-direction: column; min-width: 0; max-width: 82%; }
+.pm-message.is-own .pmg-col { align-items: flex-end; }
+.pm-message.is-peer .pmg-col { align-items: flex-start; max-width: 74%; }
+
+/* 第三版：群組裡每位其他成員一種漸層（色號由伺服器發，見 pm-group-colors.ts），白字對比 ≥ 4.5。
+   淺色用 --pmg-a/-b、深色用 --pmg-a-dk/-b-dk（略壓暗，夜間不刺眼）。撤回的訊息維持外框樣式。 */
+.pm-message.is-group.is-peer:not(.is-recalled) .pm-message-bubble {
+  background: linear-gradient(135deg, var(--pmg-a, #475569), var(--pmg-b, #334155));
+  box-shadow: none;
+  color: #fff;
+}
+[data-theme="dark"] .pm-message.is-group.is-peer:not(.is-recalled) .pm-message-bubble {
+  background: linear-gradient(135deg, var(--pmg-a-dk, #3d4859), var(--pmg-b-dk, #2c3647));
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .pm-message.is-group.is-peer:not(.is-recalled) .pm-message-bubble {
+    background: linear-gradient(135deg, var(--pmg-a-dk, #3d4859), var(--pmg-b-dk, #2c3647));
+  }
+}
+.pm-message.is-group.is-peer .pm-message-link { color: inherit; text-decoration-color: rgba(255, 255, 255, .7); }
+
+.pmg-system {
+  display: flex;
+  justify-content: center;
+  margin: 12px 0 4px;
+}
+.pmg-system span {
+  max-width: 86%;
+  padding: 3px 12px;
+  border-radius: 999px;
+  background: var(--pmx-soft);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+  line-height: 18px;
+  text-align: center;
+}
+
+/* 成員面板：蓋在聊天室上（同一張卡片內）。 */
+.pm-dialog { position: relative; }
+.pmg-sheet {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  background: var(--color-bg-surface);
+  animation: pmg-in .2s cubic-bezier(.4, 0, .2, 1);
+}
+.pmg-sheet-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-height: 56px;
+  padding: 0 14px 0 6px;
+  border-bottom: 1px solid var(--pmx-hair);
+}
+.pmg-sheet-head .pm-dialog-close { order: 0; }
+.pmg-sheet-head .pm-dialog-close svg { display: block; }
+.pmg-sheet-head strong { flex: 1 1 auto; font-size: 16px; font-weight: 600; white-space: nowrap; }
+.pmg-sheet-count { color: var(--color-text-muted); font-size: var(--font-size-body-sm); white-space: nowrap; }
+.pmg-sheet-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  padding: 12px 14px max(14px, env(safe-area-inset-bottom));
+  overflow-y: auto;
+}
+.pmg-actions { display: flex; gap: 8px; margin-bottom: 10px; }
+.pmg-action {
+  display: inline-flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 40px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+  font-size: var(--font-size-body-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.pmg-action:disabled { opacity: .45; cursor: default; }
+.pmg-action svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.pmg-members { margin: 0; padding: 0; list-style: none; }
+.pmg-member {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  border-bottom: 1px solid var(--pmx-hair);
+}
+.pmg-badge {
+  flex: none;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--color-brand-soft-bg);
+  color: var(--color-brand);
+  font-size: var(--font-size-caption);
+  line-height: 18px;
+  white-space: nowrap;
+}
+.pmg-badge.is-me { background: var(--pmx-soft); color: var(--color-text-secondary); }
+.pmg-leave {
+  margin-top: 18px;
+  height: 42px;
+  border: 0;
+  border-radius: 12px;
+  background: rgba(239, 68, 68, .08);
+  color: var(--color-danger);
+  font-size: var(--font-size-body);
+  font-weight: 600;
+  cursor: pointer;
+}
+.pmg-form { gap: 14px; }
+.pmg-input { height: 42px; font-size: 16px; }
+.pmg-add { padding-left: 0; padding-right: 0; }
+.pmg-add .pmg-scroll { flex: 1 1 auto; min-height: 0; padding: 0 14px; overflow-y: auto; }
+.pmg-add .pmg-primary { margin: 10px 14px 0; }
+.pmg-primary {
+  height: 44px;
+  border: 0;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #2563eb, #14b8a6);
+  color: #fff;
+  font-size: var(--font-size-body);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.pmg-primary:disabled { background: var(--color-bg-active); color: var(--color-text-muted); cursor: default; }
+
+@keyframes pmg-in { from { transform: translateX(18px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .pmg-sheet { animation: none; } }
+
+/* 欄寬由 .pmg-col（82%，相對整列寬）決定；內層不再用百分比上限，避免縮到內容最小寬而提早換行。 */
+.pmg-col .pm-message-wrap,
+.pmg-col .pm-message-wrap > .pm-message-bubble { max-width: none; }

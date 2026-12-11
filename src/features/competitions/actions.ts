@@ -19,6 +19,7 @@ import {
   cpEntrySyncRosterName,
   cpHostClearSchedule,
   cpHostSwapSlots,
+  cpHostShuffleSlots,
   cpHostResizeDivision,
   cpHostConfirmMatchResult,
   cpHostCreate,
@@ -31,6 +32,7 @@ import {
   cpHostPublish,
   cpHostRecordResult,
   cpHostRescheduleMatch,
+  cpHostSetMatchLive,
   cpHostShiftMatchDay,
   cpHostSwapMatches,
   cpHostCancelMatch,
@@ -53,12 +55,14 @@ import {
   cpHostLeaveCoHost,
   cpHostSwitchHostToClub,
   cpParticipantAcceptInvite,
+  cpParticipantRecordView,
   cpParticipantRequestMyDataRemoval,
   cpHostModerate,
   cpHostReviewReport,
   type CpAcceptInviteResult,
   type CpAddCoHostsResult,
   type CpAssignSlotResult,
+  type CpShuffleSlotsResult,
   type CpLeaveCoHostResult,
   type CpSwitchHostResult,
   type CpCreateInviteResult,
@@ -95,12 +99,16 @@ import {
   cpHostContinueWithdrawJob,
   cpHostRemoveDivision,
   cpHostUnpublish,
+  cpHostSetRulesText,
+  cpHostAddRulesFile,
+  cpHostRemoveRulesFile,
   type CpContinueWithdrawJobResult,
   type CpRecheckRosterAgeResult,
   type CpRemoveDivisionResult,
   type CpUnpublishResult,
   type CpUpdateResult,
 } from './data/cp-callables';
+import type { RichDoc } from '@/ui/rich-text';
 
 export interface CpActions {
   create(input: CpHostCreateInput): Promise<CpHostCreateResult>;
@@ -140,6 +148,7 @@ export interface CpActions {
   generateSchedule(input: CpGenerateScheduleInput): Promise<CpGenerateScheduleResult>;
   clearSchedule(input: { cid: string; dvId: string }): Promise<unknown>;
   swapSlots(input: { cid: string; dvId: string; slotA: number; slotB: number; version: number }): Promise<{ dvId: string; version: number }>;
+  shuffleSlots(input: { cid: string; dvId: string; phase: 'pre' | 'drawn'; ver: number }): Promise<CpShuffleSlotsResult>;
   resizeDivision(input: { cid: string; dvId: string; maxTeams: number; clearSchedule?: boolean }): Promise<{ dvId: string; maxTeams: number; cleared: number }>;
   rescheduleMatch(input: {
     cid: string;
@@ -149,6 +158,7 @@ export interface CpActions {
     venueIdx: number | null;
     force?: boolean;
   }): Promise<unknown>;
+  setMatchLive(input: { cid: string; mtId: string; links: string[] }): Promise<unknown>;
   shiftMatchDay(input: {
     cid: string;
     fromDate: string;
@@ -196,6 +206,9 @@ export interface CpActions {
     expectedVersion: number;
   }): Promise<unknown>;
   setDivisionRules(input: { cid: string; dvId: string; rules: Record<string, unknown>; reason?: string; allowDupJersey?: boolean }): Promise<unknown>;
+  setRulesText(input: { cid: string; doc: RichDoc | null; expectedRev: number }): Promise<{ rev: number }>;
+  addRulesFile(input: { cid: string; bucket: string; tmpPath: string; name: string; expectedRev: number }): Promise<{ rev: number; file: { id: string; name: string; size: number; at: number } }>;
+  removeRulesFile(input: { cid: string; fileId: string; expectedRev: number }): Promise<{ rev: number }>;
   clearTieDecision(input: {
     cid: string;
     dvId: string;
@@ -229,6 +242,7 @@ export interface CpActions {
   /** 個人主辦改成俱樂部主辦（單向）。 */
   switchHostToClub(input: { cid: string; hostTeamId: string }): Promise<CpSwitchHostResult>;
   acceptInvite(input: { cid: string; ivId: string; code: string }): Promise<CpAcceptInviteResult>;
+  recordView(input: { cid: string }): Promise<{ cid: string; counted: boolean }>;
   moderate(input: CpModerateInput): Promise<unknown>;
   reviewReport(input: { cid: string; reportId: string; status: CpReviewStatus }): Promise<unknown>;
   /** 刪除整場賽事（cpHost delete）。刪到一半失敗時再呼叫一次即續刪。 */
@@ -265,8 +279,10 @@ export const liveCpActions: CpActions = {
   generateSchedule: cpHostGenerateSchedule,
   clearSchedule: cpHostClearSchedule,
   swapSlots: cpHostSwapSlots,
+  shuffleSlots: cpHostShuffleSlots,
   resizeDivision: cpHostResizeDivision,
   rescheduleMatch: cpHostRescheduleMatch,
+  setMatchLive: cpHostSetMatchLive,
   shiftMatchDay: cpHostShiftMatchDay,
   swapMatches: cpHostSwapMatches,
   postNotice: cpHostPostNotice,
@@ -280,6 +296,9 @@ export const liveCpActions: CpActions = {
   restoreCompetition: cpHostRestoreCompetition,
   resolveTie: cpHostResolveTie,
   setDivisionRules: cpHostSetDivisionRules,
+  setRulesText: cpHostSetRulesText,
+  addRulesFile: cpHostAddRulesFile,
+  removeRulesFile: cpHostRemoveRulesFile,
   clearTieDecision: cpHostClearTieDecision,
   explainTie: cpHostExplainTie,
   assignStaff: cpHostAssignStaff,
@@ -295,6 +314,7 @@ export const liveCpActions: CpActions = {
   unpublish: cpHostUnpublish,
   recheckRosterAge: cpEntryRecheckRosterAge,
   acceptInvite: cpParticipantAcceptInvite,
+  recordView: cpParticipantRecordView,
   moderate: cpHostModerate,
   reviewReport: cpHostReviewReport,
   deleteCompetition: cpHostDelete,
