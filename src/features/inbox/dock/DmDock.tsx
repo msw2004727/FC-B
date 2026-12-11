@@ -3,9 +3,9 @@
 // 第一次使用亮紅點（點過一次記在 localStorage，不寫 Firestore），之後只有未讀私訊才亮。
 // 取代第一版：右緣、部分頁面隱藏、捲動時收起。第三版（站長 12-11）：位置凍結，拿掉所有自動收起（含輸入時），
 // 只在 1:1／群組聊天室開著時不顯示。抽屜打開時書籤黏在抽屜右緣一起滑出（像抽屜把手），再點一次＝收合。
-import type { JSX } from 'preact';
+import type { ComponentType, JSX } from 'preact';
 import { Suspense, lazy } from 'preact/compat';
-import { useEffect, useState } from 'preact/hooks';
+import { useCallback, useEffect, useState } from 'preact/hooks';
 import { useLocation } from 'preact-iso';
 
 import { FRIENDS_ENABLED, PM_CHAT_ENABLED } from '@/core/hidden-features';
@@ -17,7 +17,37 @@ import { usePmDialogTarget } from '../components/pm-dialog-store';
 import { usePmGroupTarget } from '../components/pm-group-store';
 import './dm-dock.css';
 
-const DmDrawer = lazy(() => import('./DmDrawer'));
+// 抽屜模組在書籤顯示「之前」就先載好（閒置時預載），書籤等它到了才出現，並把抽屜先以收合狀態掛著：
+// 站長 12-11 測試站回報「剛刷新後書籤會比抽屜還快，之後才會好」——原本抽屜 chunk 第一次點才下載、到了才以「已打開」狀態掛上，
+// 沒有滑入動畫；書籤卻一點就開始 .3s 平移，於是書籤先跑、抽屜晚一拍才跳出來（chunk 進快取後第二次就正常）。
+// 預載只下載程式，不讀 Firestore（抽屜的讀取都綁在 open）。
+type DrawerComponent = ComponentType<{ uid: string; open: boolean; onClose: () => void }>;
+let drawerComponent: DrawerComponent | null = null;
+let drawerPromise: Promise<DrawerComponent> | null = null;
+function loadDrawer(): Promise<DrawerComponent> {
+  if (!drawerPromise) {
+    drawerPromise = import('./DmDrawer').then((m) => {
+      drawerComponent = m.default as DrawerComponent;
+      return drawerComponent;
+    });
+    drawerPromise.catch(() => {
+      drawerPromise = null; // 失敗（離線等）允許下次重試。
+    });
+  }
+  return drawerPromise;
+}
+function whenIdle(fn: () => void): () => void {
+  const w = window as Window & {
+    requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+    cancelIdleCallback?: (id: number) => void;
+  };
+  if (w.requestIdleCallback) {
+    const id = w.requestIdleCallback(fn, { timeout: 2000 });
+    return () => w.cancelIdleCallback?.(id);
+  }
+  const id = window.setTimeout(fn, 300);
+  return () => window.clearTimeout(id);
+}
 const PmGroupDialog = lazy(() => import('../components/PmGroupDialog'));
 export const DM_DOCK_SEEN_KEY = 'tx_dm_dock_seen';
 
@@ -44,8 +74,9 @@ export function DmDock({ uid }: { uid: string | null }): JSX.Element | null {
   const groupTarget = usePmGroupTarget();
   const { pmUnread } = useInboxBadgeCounts();
   const [open, setOpen] = useState(false);
-  const [everOpened, setEverOpened] = useState(false);
+  const [Drawer, setDrawer] = useState<DrawerComponent | null>(() => drawerComponent);
   const [seen, setSeen] = useState(readSeen);
+  const closeDrawer = useCallback(() => setOpen(false), []);
 
   // 依 uid 掛載 Firestore 版 pm chat api（僅在書籤 lazy chunk 內）；uid 變更重建、登出清掉。
   useEffect(() => {
@@ -66,6 +97,26 @@ export function DmDock({ uid }: { uid: string | null }): JSX.Element | null {
     };
   }, [uid]);
 
+  // 閒置時預載抽屜模組；失敗就在恢復連線時再試。書籤在模組到之前不顯示。
+  useEffect(() => {
+    if (Drawer || !FRIENDS_ENABLED || !uid) return undefined;
+    let alive = true;
+    const attempt = (): void => {
+      loadDrawer()
+        .then((C) => {
+          if (alive) setDrawer(() => C);
+        })
+        .catch((err) => console.warn('[dm-dock] drawer preload failed', err));
+    };
+    const cancelIdle = whenIdle(attempt);
+    window.addEventListener('online', attempt);
+    return () => {
+      alive = false;
+      cancelIdle();
+      window.removeEventListener('online', attempt);
+    };
+  }, [Drawer, uid]);
+
   // 換頁或打開聊天室時收起抽屜。
   useEffect(() => {
     setOpen(false);
@@ -80,7 +131,7 @@ export function DmDock({ uid }: { uid: string | null }): JSX.Element | null {
 
   return (
     <>
-      {!chatOpen && (
+      {!chatOpen && Drawer && (
         <button
           type="button"
           class={`dm-dock-tab${open ? ' is-open' : ''}`}
@@ -96,7 +147,6 @@ export function DmDock({ uid }: { uid: string | null }): JSX.Element | null {
               markSeen();
               setSeen(true);
             }
-            setEverOpened(true);
             setOpen(true);
           }}
         >
@@ -120,11 +170,7 @@ export function DmDock({ uid }: { uid: string | null }): JSX.Element | null {
           {dot && <span class="dm-dock-dot" aria-hidden="true" />}
         </button>
       )}
-      {everOpened && !chatOpen && (
-        <Suspense fallback={null}>
-          <DmDrawer uid={uid} open={open} onClose={() => setOpen(false)} />
-        </Suspense>
-      )}
+      {Drawer && !chatOpen && <Drawer uid={uid} open={open} onClose={closeDrawer} />}
       {groupTarget && (
         <Suspense fallback={null}>
           <PmGroupDialog />
