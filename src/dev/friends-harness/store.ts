@@ -28,7 +28,7 @@ const NAMES: Record<string, { n: string; role?: string }> = {
   [P.mei]: { n: '小美' },
   [P.coach]: { n: '陳教練', role: 'coach' },
   [P.out]: { n: '王大同' },
-  [P.rain]: { n: '林小雨' },
+  [P.rain]: { n: '林小雨', role: 'coach' }, // 12-11：「其他」頁籤的層級底色截圖用
   [P.stranger]: { n: '路人甲' },
   [P.hank]: { n: '黃志豪', role: 'captain' },
   [P.yuki]: { n: 'Yuki' },
