@@ -921,6 +921,11 @@ export interface CpAcceptInviteResult {
   matchCount: number;
 }
 
+/** 瀏覽次數（站長 12-11）：伺服器每人每賽事台北同一天只算一次；counted＝這次有加 1。 */
+export function cpParticipantRecordView(input: { cid: string }): Promise<{ cid: string; counted: boolean }> {
+  return callAction('cpParticipant', payload('recordView', { cid: input.cid }));
+}
+
 /** 接受邀請。code 只放在 Callable 本文，不放網址查詢字串。 */
 export function cpParticipantAcceptInvite(input: { cid: string; ivId: string; code: string }): Promise<CpAcceptInviteResult> {
   return callAction('cpParticipant', payload('acceptInvite', { cid: input.cid, ivId: input.ivId, code: input.code }));

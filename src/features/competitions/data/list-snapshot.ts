@@ -66,6 +66,8 @@ interface SnapRow {
   venue: string;
   cover: CompetitionCover | null;
   mine: boolean;
+  /** 瀏覽次數（站長 12-11）。舊快照沒有這鍵，讀回當 0。 */
+  views?: number;
 }
 
 /** 只有名稱的「我的賽事」。 */
@@ -146,6 +148,7 @@ function projectRow(raw: unknown): SnapRow | null {
     lastMatchAt,
     endedAt,
     venue: str(o.venue, MAX_NAME_CHARS) ?? '',
+    views: typeof o.views === 'number' && Number.isSafeInteger(o.views) && o.views > 0 ? o.views : 0,
     cover: coverOf(o.cover),
     mine: o.mine,
   };
@@ -243,6 +246,7 @@ export function readCpListSnapshot(
       endedAt: row.endedAt,
       hidden: false,
       cover: row.cover,
+      viewCount: row.views ?? 0,
       venues: row.venue ? [{ name: row.venue }] : [],
     };
     // 我的（cpMine 或代表俱樂部主辦）放進 hosted，組卡時一樣標成我的。
@@ -285,6 +289,7 @@ export function writeCpListSnapshot(
       venue: firstVenueName(doc),
       cover: doc.cover ?? null,
       mine,
+      views: doc.viewCount ?? 0,
     };
     if (listable(row, guest)) rows.push(row);
   }

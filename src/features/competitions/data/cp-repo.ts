@@ -310,6 +310,7 @@ export function competitionFromDoc(id: string, raw: Record<string, unknown>): Co
     statusReason: str(raw.statusReason),
     hidden: bool(raw.hidden) ?? false,
     cover: coverOf(raw.cover),
+    viewCount: typeof raw.viewCount === 'number' && Number.isSafeInteger(raw.viewCount) && raw.viewCount > 0 ? raw.viewCount : 0,
     hiddenReason: str(raw.hiddenReason),
     hiddenAt: optNum(raw.hiddenAt),
     deletingAt: optNum(raw.deletingAt),

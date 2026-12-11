@@ -3,6 +3,7 @@
 // .d2-hero／.d2-hero--bare／.d2-foot 寫成不綁詳情頁的 class，別頁的玻璃頂部直接套。
 
 import type { ComponentChildren, JSX } from 'preact';
+import { ViewCount } from './view-count';
 import { useState } from 'preact/hooks';
 import type { CompetitionsT } from '../i18n';
 import { formatTaipeiShort } from '../format';
@@ -89,6 +90,7 @@ export function DetailHero({
   foot,
   cover,
   action,
+  views,
 }: {
   ct: CompetitionsT;
   hero: HeroModel;
@@ -108,6 +110,8 @@ export function DetailHero({
   cover?: string;
   /** 卡片右下角的動作（草稿的「發布」，站長 12-01）：記分板時放在數字格那一列最右邊；沒有記分板就自成一列靠右。 */
   action?: ComponentChildren;
+  /** 瀏覽次數（站長 12-11）：有數字才畫，放賽制左邊。 */
+  views?: number;
 }): JSX.Element {
   const notes = !hero.board && (hero.reason || hero.champions.length > 0);
   // 封面載不到（被刪、網路斷、token 失效）：整塊收起，版面回到沒封面的樣子，不留空白框。記網址，換新網址再試。
@@ -120,7 +124,7 @@ export function DetailHero({
       <div class={hero.board ? `d2-sb d2-board${hero.lit ? ' d2-sb--lit' : ''}` : 'd2-plain'}>
         <div class="d2-board__top">
           <span class={`d2-sb__st${danger ? ' d2-sb__st--danger' : ''}`}><i aria-hidden="true" />{status}</span>
-          <span class="d2-board__cat">{category}</span>
+          {views != null ? <span class="cp-vcw"><ViewCount n={views} label={ct('viewCountLabel')} /><span class="d2-board__cat">{category}</span></span> : <span class="d2-board__cat">{category}</span>}
         </div>
         <h1 class="d2-board__name">{name}</h1>
         {date || venue ? (

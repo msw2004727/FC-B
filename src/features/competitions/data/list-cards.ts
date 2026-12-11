@@ -58,6 +58,8 @@ export interface InAppListCard {
    * 每張記分板卡都用這一張。沒有封面或下架是空字串，卡片版面照舊（純深色板）。
    */
   cover: string;
+  /** 瀏覽次數（站長 12-11）。只有名稱的舊「我的賽事」沒有根文件，是 null、不顯示。 */
+  views?: number | null;
 }
 
 /**
@@ -66,7 +68,7 @@ export interface InAppListCard {
  */
 export type InAppListDoc = Pick<
   CompetitionDoc,
-  'id' | 'name' | 'category' | 'status' | 'regOpenAt' | 'regCloseAt' | 'firstMatchAt' | 'lastMatchAt' | 'endedAt' | 'hidden' | 'cover' | 'publishedAt'
+  'id' | 'name' | 'category' | 'status' | 'regOpenAt' | 'regCloseAt' | 'firstMatchAt' | 'lastMatchAt' | 'endedAt' | 'hidden' | 'cover' | 'publishedAt' | 'viewCount'
 > & { venues: readonly { name: string }[] };
 
 export interface MineListRow {
@@ -186,6 +188,7 @@ function cardFromDoc(
     ...(doc.status === 'draft' && doc.publishedAt != null ? { paused: true as const } : {}),
     soon: phase === 'recruit' && now < doc.regOpenAt,
     cover: listImage(shownCover(doc, false)),
+    views: doc.viewCount ?? 0,
   };
 }
 
@@ -280,6 +283,7 @@ export function assembleInAppCards(input: InAppListInput & {
       ended: false,
       statusMark: null,
       cover: '',
+      views: null,
     });
   }
 

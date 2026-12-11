@@ -244,6 +244,11 @@ function applyDetail(
   setLoadState(next.bundle.competition ? 'ready' : 'missing');
 }
 
+/** 畫面上的瀏覽次數：本頁剛加 1 而且文件還是加之前的數字，就顯示 +1。 */
+export function viewsShown(doc: number, bump: { cid: string; base: number } | null, cid: string): number {
+  return bump && bump.cid === cid && bump.base === doc ? doc + 1 : doc;
+}
+
 function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Element {
   const cpDict = useCompetitionsT();
   const ct = ctOrKey(cpDict);
@@ -627,6 +632,23 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
     fullCache.current = rows;
     return rows;
   }
+  // 瀏覽次數（站長 12-11）：登入、賽事已載入且不是草稿時記一次；同一頁同一人只送一次，失敗安靜略過（伺服器自己按台北日期去重）。
+  // 有加 1 時記下當時的數字，畫面顯示 +1；之後重讀到的文件已含這次，就不再加。
+  const [viewBump, setViewBump] = useState<{ cid: string; base: number } | null>(null);
+  const viewSent = useRef('');
+  const viewComp = bundle?.competition;
+  const viewReady = viewComp && viewComp.id === cid && viewComp.status !== 'draft' ? cid : '';
+  useEffect(() => {
+    const uid = env.actor.uid;
+    if (!viewReady || !uid || viewSent.current === `${viewReady}:${uid}`) return;
+    viewSent.current = `${viewReady}:${uid}`;
+    const base = viewComp?.viewCount ?? 0;
+    let alive = true;
+    env.actions.recordView({ cid: viewReady }).then((res) => {
+      if (alive && res?.counted) setViewBump({ cid: viewReady, base });
+    }).catch(() => {});
+    return () => { alive = false; };
+  }, [viewReady, env.actor.uid]);
   if (!cpDict.ct) return <CpI18nPending failed={cpDict.failed} retry={cpDict.retry} />;
   const competition = bundle?.competition ?? null;
   // 登入還在確認時先轉圈：主辦從深連結進來，uid 到之前會被拒，不先閃「不公開」。
@@ -1243,6 +1265,7 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
         venue={firstVenueName(competition)}
         now={now}
         cover={shownCover(competition, isAdmin)?.url}
+        views={viewsShown(competition.viewCount ?? 0, viewBump, cid)}
         action={!frozen && manage && competition.status === 'draft' && !competition.hidden && competition.withdrawJob == null ? (
           <Button variant="primary" size="sm" loading={busy} onClick={() => { void publish(); }}>
             {ct('publish')}
@@ -1603,9 +1626,12 @@ function TeamsBlock({ divisions, entries, cid, initialOpen, uid, cheer }: {
       </button>
       {open ? (
         <div class="d2-div cp-teams" data-teams>
-          {groups.map((group) => (
+          {groups.map((group, gi) => (
             <div key={group.key}>
-              {titled && group.name ? <h3 class="cp3-day">{group.name}</h3> : null}
+              {/* 「人氣熱度」跟第一個組別名稱同一行（站長 12-11：不要多空白）；只有一組不顯示組名時才自成一小列 */}
+              {titled && group.name ? (
+                <h3 class="cp3-day cpc-hrow">{group.name}{gi === 0 && cheers.ready ? <span class="cpc-hd" aria-hidden="true">{ct('cheerHeat')}</span> : null}</h3>
+              ) : gi === 0 && cheers.ready ? <div class="cpc-hd cpc-solo" aria-hidden="true">{ct('cheerHeat')}</div> : null}
               <ul class="cps-list">
                 {group.rows.map((entry) => (
                   <li class={cheers.ready ? 'cps-li cpc-li' : 'cps-li'} key={entry.id}>

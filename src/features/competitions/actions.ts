@@ -55,6 +55,7 @@ import {
   cpHostLeaveCoHost,
   cpHostSwitchHostToClub,
   cpParticipantAcceptInvite,
+  cpParticipantRecordView,
   cpParticipantRequestMyDataRemoval,
   cpHostModerate,
   cpHostReviewReport,
@@ -241,6 +242,7 @@ export interface CpActions {
   /** 個人主辦改成俱樂部主辦（單向）。 */
   switchHostToClub(input: { cid: string; hostTeamId: string }): Promise<CpSwitchHostResult>;
   acceptInvite(input: { cid: string; ivId: string; code: string }): Promise<CpAcceptInviteResult>;
+  recordView(input: { cid: string }): Promise<{ cid: string; counted: boolean }>;
   moderate(input: CpModerateInput): Promise<unknown>;
   reviewReport(input: { cid: string; reportId: string; status: CpReviewStatus }): Promise<unknown>;
   /** 刪除整場賽事（cpHost delete）。刪到一半失敗時再呼叫一次即續刪。 */
@@ -312,6 +314,7 @@ export const liveCpActions: CpActions = {
   unpublish: cpHostUnpublish,
   recheckRosterAge: cpEntryRecheckRosterAge,
   acceptInvite: cpParticipantAcceptInvite,
+  recordView: cpParticipantRecordView,
   moderate: cpHostModerate,
   reviewReport: cpHostReviewReport,
   deleteCompetition: cpHostDelete,

@@ -1730,3 +1730,4 @@ span.cp3-cw { position: relative; display: inline-flex; flex: none; overflow: vi
 .cph-ml>.cp3-m:not(:first-child){padding-top:8px}.cph-ml>.cp3-m:not(:last-child){padding-bottom:8px}
 /* 支持鈕處理中變淡：深色底對比較低，改 .45（顧問 §3.1604 e，12-10）。 */
 [data-theme="dark"]{--cpc-busy-op:.45}
+.cp-vc{display:inline-flex;align-items:center;gap:3px;font-size:12px;font-variant-numeric:tabular-nums;opacity:.85}.cp-vcw{display:inline-flex;align-items:center;gap:10px;line-height:1}.cpc-hrow{display:flex;justify-content:space-between;align-items:baseline}.cpc-hd{font-size:12px;font-weight:600;opacity:.75}.cpc-solo{text-align:right;padding:8px 6px 0}

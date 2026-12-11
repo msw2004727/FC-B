@@ -69,7 +69,7 @@ describe('條件 1：只存清單卡要用的欄位', () => {
     expect(rows).toHaveLength(1);
     expect(Object.keys(rows[0]!).sort()).toEqual([
       'category', 'cover', 'deleting', 'endedAt', 'firstMatchAt', 'hidden', 'id', 'lastMatchAt',
-      'mine', 'name', 'pub', 'regCloseAt', 'regOpenAt', 'status', 'venue',
+      'mine', 'name', 'pub', 'regCloseAt', 'regOpenAt', 'status', 'venue', 'views',
     ]);
     const text = localStorage.getItem(CP_LIST_SNAPSHOT_KEY) ?? '';
     for (const secret of ['0912-000-000', '公告內容', 'example.com/live', '示範俱樂部', '示範路', 'place_demo', '報名費']) {

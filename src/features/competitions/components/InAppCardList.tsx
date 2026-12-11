@@ -7,6 +7,7 @@
 // 保留 cpl-card、cpl-card--board、ended、data-cid、data-phase（測試在用）；不再輸出 tc-card 一族與 tc-chip。
 
 import type { JSX } from 'preact';
+import { ViewCount } from '../ui/view-count';
 import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import { createPortal } from 'preact/compat';
 import { Button } from '@/ui/Button';
@@ -157,7 +158,7 @@ function InCard({ card, ct, imgRank, lean, onOpen, onDelete }: {
           {img}
           <div class="cpl-sb__top">
             {draft ? null : <span class="d2-sb__st"><i />{label}</span>}
-            <span class="cpl-sb__cat">{cat}</span>
+            {card.views != null ? <span class="cp-vcw"><ViewCount n={card.views} label={ct('viewCountLabel')} /><span class="cpl-sb__cat">{cat}</span></span> : <span class="cpl-sb__cat">{cat}</span>}
           </div>
           <div class="cpl-card__name">{card.name}</div>
           {card.date || card.venue ? <div class="cpl-meta"><Meta card={card} /></div> : null}

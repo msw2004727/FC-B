@@ -138,6 +138,7 @@ function spyActions() {
     leaveCoHost: vi.fn(actions.leaveCoHost),
     switchHostToClub: vi.fn(actions.switchHostToClub),
     acceptInvite: vi.fn(actions.acceptInvite),
+    recordView: vi.fn(actions.recordView),
     moderate: vi.fn(actions.moderate),
     reviewReport: vi.fn(actions.reviewReport),
     deleteCompetition: vi.fn(actions.deleteCompetition),

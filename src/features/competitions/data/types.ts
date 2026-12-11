@@ -98,6 +98,8 @@ export interface CompetitionCover {
 /** 根文件。沒有 hostUid（主辦身分在 staff/{uid}.roles）。 */
 export interface CompetitionDoc {
   id: string;
+  /** 瀏覽次數（cpParticipant recordView 計：每人每天一次，站長 12-11）。缺欄或格式不對是 0。 */
+  viewCount?: number;
   name: string;
   sport: CompetitionSport;
   hostType: HostType;
