@@ -75,6 +75,11 @@ export function usePmViewportGuard(
 ): void {
   const pageScrollYRef = useRef(0);
   const viewportFrameRef = useRef(0);
+  const fitFrameRef = useRef(0);
+  // 非 iOS 鍵盤打開時，實測對話框底緣超出可見區的量（px），下次計算高度時扣掉（站長 12-11 安卓 Chrome 回報輸入框被候選字列蓋到）。
+  const bottomFixRef = useRef(0);
+  // 上次排版用的可見區（原始值）；量測時可見區已變（鍵盤動畫中）就不修，避免量到過渡狀態而過度縮短。
+  const appliedViewportRef = useRef<{ height: number; top: number } | null>(null);
   const keyboardRestoreTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -95,18 +100,41 @@ export function usePmViewportGuard(
       });
     };
 
+    // 量對話框底緣是否超出可見區（visualViewport 底）；超出就加大修正量再排一次。只用在非 iOS：
+    // iOS 刻意讓對話框多佔輸入配件列的高度（getPmDialogUsableViewportHeight 的 reclaimed），不能被這裡扣回去。
+    const fitBottom = (): void => {
+      fitFrameRef.current = 0;
+      if (disposed || !vv || isIOSPmViewport()) return;
+      if (!overlay.classList.contains('is-keyboard-open')) return;
+      const dialog = overlay.querySelector('.pm-dialog');
+      if (!(dialog instanceof HTMLElement)) return;
+      const applied = appliedViewportRef.current;
+      if (!applied || applied.height !== vv.height || applied.top !== vv.offsetTop) return;
+      const visibleBottom = (vv.offsetTop || 0) + (vv.height || 0);
+      const overflow = dialog.getBoundingClientRect().bottom - visibleBottom;
+      // 超出就加、留白就減（不低於 0）；只在差距超過 1px 時重排，收斂後不再觸發。
+      if (Math.abs(overflow) <= 1) return;
+      const nextFix = Math.max(0, Math.min(160, bottomFixRef.current + Math.ceil(overflow)));
+      if (nextFix === bottomFixRef.current) return;
+      bottomFixRef.current = nextFix;
+      schedule();
+    };
+
     const update = (): void => {
       if (disposed || overlay.style.display === 'none') return;
       const layoutHeight = window.innerHeight || root.clientHeight || 0;
-      const viewportHeight = Math.max(
-        minHeight,
-        Math.floor(vv?.height || layoutHeight || minHeight),
-      );
-      const viewportTop = Math.max(0, Math.floor(vv?.offsetTop || 0));
       const focused = isPmDialogTextControl(document.activeElement);
+      const rawViewportHeight = Math.floor(vv?.height || layoutHeight || minHeight);
+      const viewportTop = Math.max(0, Math.floor(vv?.offsetTop || 0));
       const resizedForKeyboard =
-        !!vv && layoutHeight > 0 && layoutHeight - viewportHeight > 80;
+        !!vv && layoutHeight > 0 && layoutHeight - rawViewportHeight > 80;
       const keyboardOpen = !!focused && (resizedForKeyboard || window.innerWidth <= 560);
+      // 鍵盤打開時不套 320 下限：可見區比 320 矮（小螢幕、橫向、注音鍵盤＋候選字列）時，下限會把輸入框推到鍵盤後面。
+      const viewportHeight = keyboardOpen
+        ? Math.max(120, rawViewportHeight)
+        : Math.max(minHeight, rawViewportHeight);
+      if (!keyboardOpen) bottomFixRef.current = 0;
+      appliedViewportRef.current = vv ? { height: vv.height, top: vv.offsetTop } : null;
       const usable = getPmDialogUsableViewportHeight({
         layoutHeight,
         viewportHeight,
@@ -114,12 +142,17 @@ export function usePmViewportGuard(
         keyboardOpen,
       });
 
-      overlay.style.setProperty('--pm-vv-height', `${Math.floor(usable.height)}px`);
+      const fittedHeight = Math.max(120, Math.floor(usable.height) - (keyboardOpen ? bottomFixRef.current : 0));
+      overlay.style.setProperty('--pm-vv-height', `${fittedHeight}px`);
       overlay.style.setProperty('--pm-vv-raw-height', `${viewportHeight}px`);
       overlay.style.setProperty('--pm-keyboard-reclaim', `${Math.floor(usable.reclaimed || 0)}px`);
       overlay.style.setProperty('--pm-vv-top', `${viewportTop}px`);
       overlay.classList.toggle('is-keyboard-open', keyboardOpen);
-      if (keyboardOpen) scrollToBottomSoon();
+      if (keyboardOpen) {
+        scrollToBottomSoon();
+        if (fitFrameRef.current) cancelAnimationFrame(fitFrameRef.current);
+        fitFrameRef.current = requestAnimationFrame(fitBottom);
+      }
     };
 
     const schedule = (): void => {
@@ -168,6 +201,10 @@ export function usePmViewportGuard(
       disposed = true;
       if (viewportFrameRef.current) cancelAnimationFrame(viewportFrameRef.current);
       viewportFrameRef.current = 0;
+      if (fitFrameRef.current) cancelAnimationFrame(fitFrameRef.current);
+      fitFrameRef.current = 0;
+      bottomFixRef.current = 0;
+      appliedViewportRef.current = null;
       if (keyboardRestoreTimerRef.current) clearTimeout(keyboardRestoreTimerRef.current);
       keyboardRestoreTimerRef.current = null;
       overlay.removeEventListener('focusin', onFocusIn);

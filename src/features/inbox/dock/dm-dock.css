@@ -9,7 +9,8 @@
   --dm-tab-b: rgba(238, 242, 248, .97);
   --dm-tab-edge: rgba(176, 188, 204, .95);
   position: fixed;
-  top: 56%;
+  /* 垂直置中（站長 12-11 測試站：「書籤按鈕的位置要在中間高度」，取代 56%）：扣半個書籤高（88px），不用 translateY 以免和 .is-open 的 translateX 互相覆蓋。 */
+  top: calc(50% - 44px);
   left: calc(env(safe-area-inset-left, 0px) - 1px);
   z-index: 70;
   width: 27px;
