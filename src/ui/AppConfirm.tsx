@@ -102,9 +102,12 @@ export function _resetAppConfirmForTest(): void {
   for (const request of pending) request.resolve(false);
 }
 
-/** M-040：若有開啟中的 `<dialog open>`，把確認框掛進最上層 dialog 以免被 native `showModal()` 蓋住 */
+/** M-040：若有開啟中的 `<dialog open>`，把確認框掛進最上層 dialog 以免被 native `showModal()` 蓋住。
+ *  2026-12-11 站長（測試站）：聊天室裡「取消好友／關注」的確認框被聊天室（z-index 1600）蓋住——確認框 1300 掛在 body。
+ *  比照 M-040，自己有疊層的全螢幕彈窗標 `data-confirm-host`，確認框改掛進最後一個（DOM 順序＝最上層），
+ *  在它的疊層內一定在內容之上；不另外拉高全站確認框的層級、不新增層級數字。 */
 function getConfirmPortalTarget(): HTMLElement {
-  const dialogs = document.querySelectorAll<HTMLDialogElement>('dialog[open]');
+  const dialogs = document.querySelectorAll<HTMLElement>('dialog[open], [data-confirm-host]');
   return (dialogs.length > 0 ? dialogs[dialogs.length - 1] : null) ?? document.body;
 }
 

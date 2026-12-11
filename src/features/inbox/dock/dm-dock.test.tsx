@@ -57,10 +57,22 @@ describe('DmDock 書籤', () => {
     window.localStorage.removeItem(DM_DOCK_SEEN_KEY);
     badge.pmUnread = 0;
   });
-  it('第一次亮紅點，點過一次就記住不再亮；之後只有未讀私訊才亮', () => {
+  // 必須是本 describe 第一個案例：抽屜模組還沒載入過（模組層快取）。
+  it('抽屜模組載好之前不顯示書籤；出現時抽屜已以收合狀態掛著（站長 12-11：刷新後書籤比抽屜快）', async () => {
+    window.localStorage.setItem(DM_DOCK_SEEN_KEY, '1');
+    const { container } = render(<DmDock uid={ME} />);
+    expect(screen.queryByRole('button', { name: '好友與私訊' })).toBeNull();
+    const tab = await screen.findByRole('button', { name: '好友與私訊' });
+    const drawer = container.querySelector('.dm-drawer');
+    expect(drawer).not.toBeNull();
+    expect(drawer?.className).not.toContain('is-open');
+    fireEvent.click(tab);
+    expect(container.querySelector('.dm-drawer')?.className).toContain('is-open');
+  });
+  it('第一次亮紅點，點過一次就記住不再亮；之後只有未讀私訊才亮', async () => {
     window.localStorage.removeItem(DM_DOCK_SEEN_KEY);
     const view = render(<DmDock uid={ME} />);
-    const tab = screen.getByRole('button', { name: '好友與私訊' });
+    const tab = await screen.findByRole('button', { name: '好友與私訊' });
     expect(tab.querySelector('.dm-dock-dot')).not.toBeNull();
     fireEvent.click(tab);
     expect(window.localStorage.getItem(DM_DOCK_SEEN_KEY)).toBe('1');
@@ -73,19 +85,19 @@ describe('DmDock 書籤', () => {
     render(<DmDock uid={ME} />);
     expect(screen.getByRole('button', { name: '好友與私訊' }).querySelector('.dm-dock-dot')).not.toBeNull();
   });
-  it('位置凍結：頁面欄位輸入時也不收起（第三版拿掉所有自動收起）', () => {
+  it('位置凍結：頁面欄位輸入時也不收起（第三版拿掉所有自動收起）', async () => {
     const input = document.createElement('input');
     document.body.appendChild(input);
     render(<DmDock uid={ME} />);
     act(() => input.focus());
-    const tab = screen.getByRole('button', { name: '好友與私訊' });
+    const tab = await screen.findByRole('button', { name: '好友與私訊' });
     expect(tab.className).toBe('dm-dock-tab');
     input.remove();
   });
-  it('打開時書籤跟著抽屜滑到右緣（is-open）；再點書籤＝收合', () => {
+  it('打開時書籤跟著抽屜滑到右緣（is-open）；再點書籤＝收合', async () => {
     window.localStorage.setItem(DM_DOCK_SEEN_KEY, '1');
     render(<DmDock uid={ME} />);
-    const tab = screen.getByRole('button', { name: '好友與私訊' });
+    const tab = await screen.findByRole('button', { name: '好友與私訊' });
     expect(tab.className).toBe('dm-dock-tab');
     fireEvent.click(tab);
     expect(tab.getAttribute('aria-expanded')).toBe('true');

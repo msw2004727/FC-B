@@ -758,6 +758,7 @@ export function PmDialogOverlay(): JSX.Element | null {
     <div
       id="pm-dialog-overlay"
       class="pm-dialog-overlay"
+      data-confirm-host=""
       ref={overlayRef}
       onClick={(event) => {
         if (event.target === event.currentTarget) closePmDialog();
