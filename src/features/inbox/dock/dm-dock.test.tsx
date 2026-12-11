@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PmThread } from '../data/pm-repo';
 import { setPmChatApi } from '../data/pm-chat-api';
 import { createMemoryPmChatApi } from '../data/pm-chat-memory';
-import { buildDmRows, buildGroupRows, indexThreads } from './dm-dock-model';
+import { buildDmRows, buildGroupRows, buildOtherRows, indexThreads } from './dm-dock-model';
 
 const ME = `U${'0'.repeat(32)}`;
 const A = `U${'1'.repeat(32)}`;
@@ -139,6 +139,21 @@ describe('buildDmRows', () => {
   });
   it('關注頁籤：我關注、還不是好友', () => {
     expect(buildDmRows(ENTRIES, 'following', byPeer, {}, '?').map((r) => r.uid)).toEqual([C]);
+  });
+  it('其他頁籤：有對話、但不是好友也沒關注（含只有對方關注我、已解除好友）；名字用對話副本，依時間新→舊', () => {
+    const X = 'U' + 'x'.repeat(32);
+    const Y = 'U' + 'y'.repeat(32);
+    const entries = { ...ENTRIES, [Y]: { f: false, fr: false, n: '只關注我' } };
+    const threads: PmThread[] = [
+      ...THREADS,
+      { id: 't3', peerUid: X, peerName: '路人', lastMessageBody: '你好', lastMessageAt: NOW - 2000, unreadCount: 1 },
+      { id: 't4', peerUid: Y, lastMessageBody: '嗨', lastMessageAt: NOW - 100 },
+      { id: 't5', peerUid: C, lastMessageBody: '我關注的人', lastMessageAt: NOW },
+    ];
+    const rows = buildOtherRows(entries, indexThreads(threads, ME), '未知用戶');
+    expect(rows.map((r) => r.uid)).toEqual([Y, X]);
+    expect(rows[0]).toEqual(expect.objectContaining({ name: '只關注我', unread: 0 }));
+    expect(rows[1]).toEqual(expect.objectContaining({ name: '路人', lastBody: '你好', unread: 1 }));
   });
 });
 
