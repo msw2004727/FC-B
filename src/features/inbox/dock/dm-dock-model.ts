@@ -4,7 +4,7 @@ import type { PmGroupThread } from '../data/pm-chat-api';
 import { resolvePeerUid } from '../components/pm-bubble-model';
 import { pmMillis } from '../components/pm-time';
 
-export type DmTab = 'friends' | 'following' | 'groups';
+export type DmTab = 'friends' | 'following' | 'groups' | 'other';
 
 /** 社群名單一列的最小形狀（friends-cache 的 SocialEntry 子集）。 */
 export interface DmEntryLike {
@@ -39,7 +39,7 @@ export function indexThreads(threads: PmThread[], myUid: string): Map<string, Pm
  */
 export function buildDmRows(
   entries: Record<string, DmEntryLike>,
-  tab: Exclude<DmTab, 'groups'>,
+  tab: 'friends' | 'following',
   threadsByPeer: Map<string, PmThread>,
   avatars: Record<string, string>,
   fallbackName: string,
@@ -73,6 +73,36 @@ export function buildDmRows(
     }
     return collator.compare(a.name, b.name);
   });
+  return rows;
+}
+
+/**
+ * 「其他」頁籤（站長 12-11 選乙：第四個頁籤）：已訂閱的 1:1 對話裡，對方不是好友、我也沒關注的人
+ * （陌生人先私訊、已解除好友、只有對方關注我）。只用收件匣已訂閱的 pmThreads，不另讀。
+ * 名字與頭像取對話副本上的 peerName／peerAvatar；排序依最後訊息時間新→舊。
+ */
+export function buildOtherRows(
+  entries: Record<string, DmEntryLike>,
+  threadsByPeer: Map<string, PmThread>,
+  fallbackName: string,
+): DmRow[] {
+  const rows: DmRow[] = [];
+  threadsByPeer.forEach((thread, uid) => {
+    const entry = entries[uid];
+    if (entry && (entry.fr || entry.f)) return;
+    const body = typeof thread.lastMessageBody === 'string' ? thread.lastMessageBody : '';
+    const recalled = thread.lastMessageStatus === 'recalled';
+    rows.push({
+      uid,
+      name: (typeof thread.peerName === 'string' && thread.peerName) || entry?.n || fallbackName,
+      avatar: typeof thread.peerAvatar === 'string' ? thread.peerAvatar : '',
+      lastBody: body || recalled ? body : null,
+      recalled,
+      lastAt: pmMillis(thread.lastMessageAt),
+      unread: Math.max(0, Number(thread.unreadCount ?? 0) || 0),
+    });
+  });
+  rows.sort((a, b) => (b.lastAt ?? 0) - (a.lastAt ?? 0));
   return rows;
 }
 

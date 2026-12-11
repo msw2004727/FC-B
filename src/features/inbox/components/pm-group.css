@@ -182,6 +182,9 @@
   cursor: pointer;
 }
 .pmg-primary:disabled { background: var(--color-bg-active); color: var(--color-text-muted); cursor: default; }
+/* 等後端時（站長 12-11）：維持原本底色、按鈕內轉圈＋短文字，不變成灰色不能按的樣子。 */
+.pmg-primary.is-busy { display: flex; align-items: center; justify-content: center; gap: 8px; background: linear-gradient(135deg, #2563eb, #14b8a6); color: #fff; }
+.pmg-leave.is-busy { display: flex; align-items: center; justify-content: center; gap: 8px; opacity: 1; }
 
 @keyframes pmg-in { from { transform: translateX(18px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .pmg-sheet { animation: none; } }

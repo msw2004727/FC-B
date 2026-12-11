@@ -17,6 +17,7 @@ const SWAPS: readonly [RegExp, string][] = [
   [/\/src\/features\/events\/data\/events-repo\.ts$/, fh('events-repo-fake.ts')],
   [/\/src\/features\/inbox\/data\/inbox-store\.ts$/, dm('inbox-store-fake.ts')],
   [/\/src\/features\/inbox\/data\/pm-repo\.ts$/, dm('pm-repo-fake.ts')],
+  [/\/src\/features\/inbox\/data\/pm-chat-firestore\.ts$/, dm('pm-chat-firestore-fake.ts')],
 ];
 const FIRESTORE_FAKE = fh('firestore-fake.ts');
 

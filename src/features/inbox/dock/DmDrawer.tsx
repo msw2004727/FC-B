@@ -9,6 +9,7 @@ import { pushOverlay } from '@/core/overlay-back';
 import { useUserRoles } from '@/data/user-roles';
 import { useLegacyT } from '@/i18n/i18n';
 import { Avatar } from '@/ui/Avatar';
+import { BusySpinner } from '@/ui/BusySpinner';
 import { toast } from '@/ui/Toast';
 import { loadFriendsModule } from '@/features/profile/friends/use-friends';
 
@@ -26,7 +27,7 @@ import { GroupIcon } from '../components/pm-group-icon';
 import { PmFriendPicker, usePickerFriends } from '../components/PmFriendPicker';
 import { PmRoleTag, pmRoleCardClass, pmSpecialRole } from '../components/pm-role';
 import { pmShortStamp } from '../components/pm-time';
-import { buildDmRows, buildGroupRows, indexThreads, type DmEntryLike, type DmTab } from './dm-dock-model';
+import { buildDmRows, buildGroupRows, buildOtherRows, indexThreads, type DmEntryLike, type DmTab } from './dm-dock-model';
 import './dm-drawer.css';
 
 type FriendsModule = Awaited<ReturnType<typeof loadFriendsModule>>;
@@ -104,8 +105,20 @@ function CreateGroup({ uid, onBack, onDone }: { uid: string; onBack: () => void;
         </div>
       </div>
       <div class="dm-create-foot">
-        <button type="button" class="dm-create-go" disabled={!ready} onClick={() => void submit()}>
-          {picked.length > 0 ? lt('建立群組（{n} 人）', '建立群組（{n} 人）', { n: picked.length + 1 }) : lt('建立群組', '建立群組')}
+        {/* 建群要等後端（站長 12-11：轉圈同報名鈕＋「群組正在努力建立中...」）。 */}
+        <button
+          type="button"
+          class={`dm-create-go${busy ? ' is-busy' : ''}`}
+          disabled={!ready}
+          aria-busy={busy}
+          onClick={() => void submit()}
+        >
+          {busy ? (
+            <>
+              <BusySpinner />
+              <span>{lt('群組正在努力建立中...', '群組正在努力建立中...')}</span>
+            </>
+          ) : picked.length > 0 ? lt('建立群組（{n} 人）', '建立群組（{n} 人）', { n: picked.length + 1 }) : lt('建立群組', '建立群組')}
         </button>
       </div>
     </div>
@@ -209,6 +222,11 @@ export function DmDrawer({ uid, open, onClose }: DmDrawerProps): JSX.Element {
     () => buildDmRows(entries, 'following', threadsByPeer, avatars, unknown),
     [entries, threadsByPeer, avatars, unknown],
   );
+  const others = useMemo(
+    () => buildOtherRows(entries, threadsByPeer, unknown),
+    [entries, threadsByPeer, unknown],
+  );
+  const otherUnread = useMemo(() => others.reduce((sum, r) => sum + r.unread, 0), [others]);
   const groupRows = useMemo(() => (groups ? buildGroupRows(groups, recalledText) : []), [groups, recalledText]);
   // 身分：users 文件依 uid 分批讀（30 個一批、每人 1 讀），與好友頁共用 5 分鐘快取；只在抽屜開著時掛載。
   const roleUids = useMemo(
@@ -296,15 +314,19 @@ export function DmDrawer({ uid, open, onClose }: DmDrawerProps): JSX.Element {
       </div>
     );
   } else {
-    const rows = tab === 'friends' ? friends : following;
+    const isOther = tab === 'other';
+    const rows = tab === 'friends' ? friends : tab === 'following' ? following : others;
     body = rows.length === 0
       ? tab === 'friends'
         ? empty(lt('還沒有好友', '還沒有好友'), lt('到活動名單點對方頭像，進個人頁加好友保持聯繫', '到活動名單點對方頭像，進個人頁加好友保持聯繫'))
-        : empty(lt('還沒有關注的人', '還沒有關注的人'), lt('關注後，對方開的活動會出現在上方鈴鐺', '關注後，對方開的活動會出現在上方鈴鐺'))
+        : isOther
+          ? empty(lt('沒有其他對話', '沒有其他對話'), lt('不是好友、也沒有關注的人傳來的私訊會在這裡', '不是好友、也沒有關注的人傳來的私訊會在這裡'))
+          : empty(lt('還沒有關注的人', '還沒有關注的人'), lt('關注後，對方開的活動會出現在上方鈴鐺', '關注後，對方開的活動會出現在上方鈴鐺'))
       : (
         <ul class="dm-list">
           {rows.map((row) => {
-            const role = pmSpecialRole(roles[row.uid]);
+            // 「其他」不查身分（不多讀 users），只標「非好友」。
+            const role = isOther ? null : pmSpecialRole(roles[row.uid]);
             return (
             <li key={row.uid}>
               <button
@@ -318,6 +340,7 @@ export function DmDrawer({ uid, open, onClose }: DmDrawerProps): JSX.Element {
                   <span class="dm-row-top">
                     <span class="dm-row-name" data-no-translate>{row.name}</span>
                     <PmRoleTag role={role} />
+                    {isOther && <span class="dm-row-tag">{lt('非好友', '非好友')}</span>}
                     {row.lastAt != null && <span class="dm-row-time">{pmShortStamp(row.lastAt, now)}</span>}
                   </span>
                   {row.lastBody != null && (
@@ -339,15 +362,18 @@ export function DmDrawer({ uid, open, onClose }: DmDrawerProps): JSX.Element {
       );
   }
 
-  const tabs: DmTab[] = groupsOn ? ['friends', 'following', 'groups'] : ['friends', 'following'];
+  const tabs: DmTab[] = groupsOn ? ['friends', 'following', 'groups', 'other'] : ['friends', 'following', 'other'];
   const tabLabel = (key: DmTab): string => {
     if (key === 'friends') return lt('好友', '好友');
     if (key === 'following') return lt('關注', '關注');
-    return lt('群組', '群組');
+    if (key === 'other') return lt('其他', '其他');
+    // 頁籤專用短字：「群組」在別處英文是 Group chat，四個頁籤放不下（12-11 量 en 360 擠出關閉鈕）。
+    return lt('群組（頁籤）', '群組');
   };
   const tabCount = (key: DmTab): number | null => {
     if (key === 'groups') return groups ? groups.length : null;
     if (!graph) return null;
+    if (key === 'other') return others.length;
     return key === 'friends' ? friends.length : following.length;
   };
 
@@ -378,8 +404,8 @@ export function DmDrawer({ uid, open, onClose }: DmDrawerProps): JSX.Element {
           />
         ) : (
           <>
-            <header class="dm-head">
-              <div class="dm-tabs" role="tablist">
+            <header class={`dm-head${tabs.length > 3 ? ' is-four' : ''}`}>
+              <div class={`dm-tabs${tabs.length > 3 ? ' is-four' : ''}`} role="tablist">
                 {tabs.map((key) => {
                   const count = tabCount(key);
                   return (
@@ -393,7 +419,12 @@ export function DmDrawer({ uid, open, onClose }: DmDrawerProps): JSX.Element {
                       onClick={() => setTab(key)}
                     >
                       {tabLabel(key)}
-                      {count != null && <span class="dm-tab-n">{count}</span>}
+                      {/* 「其他」有未讀時改顯示紅色未讀數（乙的缺點：未讀藏在別的頁籤，用這個補）。 */}
+                      {key === 'other' && otherUnread > 0 ? (
+                        <span class="dm-tab-unread" aria-label={lt('{n} 則未讀', '{n} 則未讀', { n: otherUnread })}>
+                          {otherUnread > 99 ? '99+' : otherUnread}
+                        </span>
+                      ) : count != null && <span class="dm-tab-n">{count}</span>}
                     </button>
                   );
                 })}

@@ -124,6 +124,39 @@
 .dm-drawer .dm-close { color: var(--color-text-secondary); }
 .dm-close:hover { background: var(--color-bg-hover); }
 .dm-close svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* 四個頁籤（好友／關注／群組／其他，12-11）：字小一號、間距收窄，依內容分寬；六語系 360 起不斷行、不擠掉關閉鈕。 */
+.dm-tabs.is-four { gap: 1px; padding: 3px 1px; }
+.dm-tabs.is-four .dm-tab-unread { min-width: 16px; padding: 0 4px; }
+.dm-tabs.is-four .dm-tab { flex: 1 1 auto; gap: 3px; padding: 0 4px; font-size: 13px; }
+.dm-head.is-four { gap: 2px; padding-left: 8px; } /* 不用 :has()（舊 Safari／LINE WebView 不支援） */
+.dm-tabs.is-four .dm-tab-n { font-size: 11px; }
+/* 四個頁籤時只有選中的頁籤顯示總數（三位數時英／日／越文 390 也會擠掉關閉鈕）；「其他」的紅色未讀數一律顯示。 */
+.dm-tabs.is-four .dm-tab:not(.is-active) .dm-tab-n { display: none; }
+/* 「其他」頁籤有未讀：紅底白字數字（取代灰色總數），未讀不會藏在頁籤後面（站長 12-11 選乙＋補未讀提示）。 */
+.dm-tab-unread {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--color-danger, #ef4444);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+/* 「其他」列：對方不是好友也沒關注，名字旁灰色小標。 */
+.dm-row-tag {
+  flex: none;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, .2);
+  color: var(--color-text-secondary);
+  font-size: 11px;
+  line-height: 16px;
+  white-space: nowrap;
+}
 .dm-tab:focus-visible,
 .dm-close:focus-visible,
 .dm-card:focus-visible,
@@ -285,6 +318,8 @@
 }
 .dm-drawer .dm-create-go { color: #fff; }
 .dm-drawer .dm-create-go:disabled { background: var(--dm-seg); color: var(--color-text-muted); cursor: default; }
+/* 建群等後端時（站長 12-11）：維持漸層底、轉圈＋「群組正在努力建立中...」。 */
+.dm-drawer .dm-create-go.is-busy { display: inline-flex; align-items: center; justify-content: center; gap: 8px; background: linear-gradient(135deg, #2563eb, #14b8a6); color: #fff; }
 .dm-state-btn {
   min-height: 34px;
   padding: 0 18px;

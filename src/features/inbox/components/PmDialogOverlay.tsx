@@ -7,6 +7,7 @@ import { FRIENDS_ENABLED } from '@/core/hidden-features';
 import { pushOverlay } from '@/core/overlay-back';
 import { useLegacyT } from '@/i18n/i18n';
 import { useViewer } from '@/features/profile/data/viewer';
+import { BusySpinner } from '@/ui/BusySpinner';
 import { toast } from '@/ui/Toast';
 import { FriendFollowButtons } from '@/features/profile/friends/FriendFollowButtons';
 import { loadFriendsModule } from '@/features/profile/friends/use-friends';
@@ -417,11 +418,13 @@ export function PmDialogOverlay(): JSX.Element | null {
           if (!active) return;
           console.warn('[pm-dialog] conversation load failed', err);
           if (!hasReceivedSnapshot) showToast(lt('私訊載入失敗', '私訊載入失敗'));
+          setLoaded(true); // 收掉「訊息載入中...」轉圈，不要失敗後一直轉。
         },
       );
     } catch (err) {
       console.warn('[pm-dialog] conversation subscribe failed', err);
       showToast(lt('私訊載入失敗', '私訊載入失敗'));
+      setLoaded(true);
     }
 
     return () => {
@@ -726,7 +729,10 @@ export function PmDialogOverlay(): JSX.Element | null {
                 </button>
               </>
             ) : (
-              <span>{metaParts.join(' · ')}</span>
+              <span>
+                {(sending || isBusy) && <BusySpinner tone="current" class="busy-spinner--gap pm-meta-spin" />}
+                {metaParts.join(' · ')}
+              </span>
             )}
           </div>
         )}
@@ -855,7 +861,12 @@ export function PmDialogOverlay(): JSX.Element | null {
               <span class="pm-dialog-hello-avatar">{avatar(true)}</span>
               <strong data-no-translate>{peerName}</strong>
             </div>
-          ) : null}
+          ) : (
+            <div class="pm-dialog-loading" role="status">
+              <BusySpinner tone="current" />
+              <span>{lt('訊息載入中...', '訊息載入中...')}</span>
+            </div>
+          )}
         </div>
 
         <form

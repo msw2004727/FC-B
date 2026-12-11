@@ -76,6 +76,8 @@ export const THREADS: Msg[] = [
   { id: 'pm_t_coach', conversationId: 'pm_t_coach', peerUid: P.coach, peerName: '陳教練', lastMessageBody: '週三的課改到晚上八點', lastMessageStatus: 'active', lastMessageAt: at(20, 30, -6), unreadCount: 0 },
   // 對方沒有名字（舊資料）：改前列表會退回顯示 UID。
   { id: 'pm_t_noname', conversationId: 'pm_t_noname', peerUid: P.stranger, lastMessageBody: '你好，請問活動還能報名嗎', lastMessageStatus: 'active', lastMessageAt: at(7, 48), unreadCount: 1 },
+  // 12-11「其他」頁籤：不是好友也沒關注的人先私訊（截圖台好友圖裡沒有 P.rain）。
+  { id: 'pm_t_rain', conversationId: 'pm_t_rain', peerUid: P.rain, peerName: '林小雨', lastMessageBody: '你好，請問週六晚上的場還有位子嗎？我和朋友兩個人', lastMessageStatus: 'active', lastMessageAt: at(10, 12), unreadCount: 1 },
 ];
 
 // 第二版：群組（記憶體假實作的種子）。時間用毫秒數字。

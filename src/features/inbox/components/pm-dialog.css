@@ -524,6 +524,20 @@
   padding: 24px 12px 40px;
   color: var(--color-text-secondary);
 }
+/* 進聊天室、訊息還沒回來（站長 12-11：轉圈同報名鈕＋短文字）。 */
+.pm-dialog-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: auto 0;
+  padding: 24px 12px 40px;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-small, 13px);
+}
+/* 泡泡下狀態列（傳送中／編輯中／撤回中）前的小轉圈：縮到 10px 配合 12px 字。 */
+.pm-message-meta .pm-meta-spin { width: 10px; height: 10px; border-width: 1.5px; }
+.pm-message-meta .pm-meta-spin::before { inset: -1.5px; border-width: 1.5px; }
 .pm-dialog-hello-avatar {
   display: grid;
   place-items: center;

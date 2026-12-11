@@ -10,6 +10,7 @@ import { useLegacyT } from '@/i18n/i18n';
 import { useViewer } from '@/features/profile/data/viewer';
 import { appConfirm } from '@/ui/AppConfirm';
 import { Avatar } from '@/ui/Avatar';
+import { BusySpinner } from '@/ui/BusySpinner';
 import { toast } from '@/ui/Toast';
 
 import {
@@ -115,14 +116,16 @@ function MembersSheet(props: {
   const [mode, setMode] = useState<SheetMode>('list');
   const [name, setName] = useState(info.name);
   const [picked, setPicked] = useState<string[]>([]);
-  const [busy, setBusy] = useState(false);
+  // 哪個動作在等後端（站長 12-11：按鈕內轉圈＋短文字）；null＝沒有。
+  const [busyKind, setBusyKind] = useState<'rename' | 'add' | 'leave' | null>(null);
+  const busy = busyKind !== null;
   const friends = usePickerFriends(myUid);
   const memberSet = useMemo(() => new Set(info.members.map((m) => m.uid)), [info.members]);
   const room = Math.max(0, PM_GROUP_MAX_MEMBERS - info.members.length);
   const unknown = lt('未知用戶', '未知用戶');
 
-  const run = async (task: () => Promise<void>, failText: string): Promise<boolean> => {
-    setBusy(true);
+  const run = async (kind: 'rename' | 'add' | 'leave', task: () => Promise<void>, failText: string): Promise<boolean> => {
+    setBusyKind(kind);
     try {
       await task();
       return true;
@@ -131,9 +134,15 @@ function MembersSheet(props: {
       toast.show({ message: failText, tone: 'error' });
       return false;
     } finally {
-      setBusy(false);
+      setBusyKind(null);
     }
   };
+  const busyLabel = (text: string, light = true): JSX.Element => (
+    <>
+      <BusySpinner tone={light ? 'light' : 'current'} />
+      <span>{text}</span>
+    </>
+  );
 
   const saveName = async (): Promise<void> => {
     const safe = normalizePmGroupName(name);
@@ -142,12 +151,13 @@ function MembersSheet(props: {
       setMode('list');
       return;
     }
-    const ok = await run(() => api.renamePmGroup({ groupId: info.groupId, name: safe }), lt('改名失敗，請稍後再試', '改名失敗，請稍後再試'));
+    const ok = await run('rename', () => api.renamePmGroup({ groupId: info.groupId, name: safe }), lt('改名失敗，請稍後再試', '改名失敗，請稍後再試'));
     if (ok) setMode('list');
   };
   const addMembers = async (): Promise<void> => {
     if (picked.length === 0 || busy) return;
     const ok = await run(
+      'add',
       () => api.addPmGroupMembers({ groupId: info.groupId, memberUids: picked }),
       lt('邀請失敗，請稍後再試', '邀請失敗，請稍後再試'),
     );
@@ -163,7 +173,7 @@ function MembersSheet(props: {
       danger: true,
     });
     if (!yes) return;
-    const ok = await run(() => api.leavePmGroup({ groupId: info.groupId }), lt('退出失敗，請稍後再試', '退出失敗，請稍後再試'));
+    const ok = await run('leave', () => api.leavePmGroup({ groupId: info.groupId }), lt('退出失敗，請稍後再試', '退出失敗，請稍後再試'));
     if (ok) closePmGroupDialog();
   };
 
@@ -211,8 +221,8 @@ function MembersSheet(props: {
               </li>
             ))}
           </ul>
-          <button type="button" class="pmg-leave" disabled={busy} onClick={() => void leave()}>
-            {lt('退出群組', '退出群組')}
+          <button type="button" class={`pmg-leave${busyKind === 'leave' ? ' is-busy' : ''}`} disabled={busy} aria-busy={busyKind === 'leave'} onClick={() => void leave()}>
+            {busyKind === 'leave' ? busyLabel(lt('正在退出群組...', '正在退出群組...'), false) : lt('退出群組', '退出群組')}
           </button>
         </div>
       )}
@@ -232,8 +242,8 @@ function MembersSheet(props: {
             aria-label={lt('群組名稱', '群組名稱')}
             onInput={(event) => setName(event.currentTarget.value)}
           />
-          <button type="submit" class="pmg-primary" disabled={busy || !normalizePmGroupName(name)}>
-            {lt('儲存', '儲存')}
+          <button type="submit" class={`pmg-primary${busyKind === 'rename' ? ' is-busy' : ''}`} disabled={busy || !normalizePmGroupName(name)} aria-busy={busyKind === 'rename'}>
+            {busyKind === 'rename' ? busyLabel(lt('儲存中...', '儲存中...')) : lt('儲存', '儲存')}
           </button>
         </form>
       )}
@@ -243,8 +253,10 @@ function MembersSheet(props: {
           <div class="pmg-scroll">
             <PmFriendPicker friends={friends} exclude={memberSet} max={room} selected={picked} onChange={setPicked} />
           </div>
-          <button type="button" class="pmg-primary" disabled={busy || picked.length === 0} onClick={() => void addMembers()}>
-            {picked.length > 0 ? lt('邀請 {n} 人', '邀請 {n} 人', { n: picked.length }) : lt('邀請', '邀請')}
+          <button type="button" class={`pmg-primary${busyKind === 'add' ? ' is-busy' : ''}`} disabled={busy || picked.length === 0} aria-busy={busyKind === 'add'} onClick={() => void addMembers()}>
+            {busyKind === 'add'
+              ? busyLabel(lt('正在加入成員...', '正在加入成員...'))
+              : picked.length > 0 ? lt('邀請 {n} 人', '邀請 {n} 人', { n: picked.length }) : lt('邀請', '邀請')}
           </button>
         </div>
       )}
@@ -273,6 +285,7 @@ export function PmGroupDialog(): JSX.Element | null {
   const [reactKey, setReactKey] = useState<string | null>(null);
   useDismissReactTray(reactKey, () => setReactKey(null));
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [busyRecall, setBusyRecall] = useState(false);
   const [sheet, setSheet] = useState(false);
   usePmReactionVersion();
 
@@ -406,6 +419,7 @@ export function PmGroupDialog(): JSX.Element | null {
     if (next == null) return;
     const body = next.trim();
     if (!body || body.length > PM_MAX_BODY_LENGTH) return;
+    setBusyRecall(false);
     setBusyId(message.id);
     try {
       await api.editGroupMessage({ groupId, messageId: message.id, body });
@@ -419,6 +433,7 @@ export function PmGroupDialog(): JSX.Element | null {
   const handleRecall = useCallback(async (message: PmGroupMessage): Promise<void> => {
     if (busyId) return;
     if (!window.confirm(lt('確定要撤回這則訊息嗎？', '確定要撤回這則訊息嗎？'))) return;
+    setBusyRecall(true);
     setBusyId(message.id);
     try {
       await api.recallGroupMessage({ groupId, messageId: message.id });
@@ -514,7 +529,8 @@ export function PmGroupDialog(): JSX.Element | null {
     if (sending) meta.push(lt('傳送中', '傳送中'));
     else if (!failed) {
       if (at != null && (isLast || edited || isBusy)) meta.push(pmClock(at));
-      if (isBusy) meta.push(lt('處理中', '處理中'));
+      // 和 1:1 同一組字（取代「處理中」）。
+      if (isBusy) meta.push(busyRecall ? lt('撤回中', '撤回中') : lt('編輯中', '編輯中'));
       if (edited) meta.push(lt('已編輯', '已編輯'));
       if (own && isLast && readCount > 0) meta.push(lt('已讀 {n}', '已讀 {n}', { n: readCount }));
     }
@@ -575,7 +591,10 @@ export function PmGroupDialog(): JSX.Element | null {
                     <button type="button" class="pm-message-discard" onClick={() => discardGroupMessage(item.localId)}>{lt('刪除', '刪除')}</button>
                   </>
                 ) : (
-                  <span>{meta.join(' · ')}</span>
+                  <span>
+                    {(sending || isBusy) && <BusySpinner tone="current" class="busy-spinner--gap pm-meta-spin" />}
+                    {meta.join(' · ')}
+                  </span>
                 )}
               </div>
             )}
@@ -647,7 +666,12 @@ export function PmGroupDialog(): JSX.Element | null {
               <span class="pm-dialog-hello-avatar pmg-hello"><GroupIcon /></span>
               <strong data-no-translate>{title}</strong>
             </div>
-          ) : null}
+          ) : (
+            <div class="pm-dialog-loading" role="status">
+              <BusySpinner tone="current" />
+              <span>{lt('訊息載入中...', '訊息載入中...')}</span>
+            </div>
+          )}
         </div>
 
         <form
