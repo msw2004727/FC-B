@@ -229,9 +229,15 @@ export function DmDrawer({ uid, open, onClose }: DmDrawerProps): JSX.Element {
   const otherUnread = useMemo(() => others.reduce((sum, r) => sum + r.unread, 0), [others]);
   const groupRows = useMemo(() => (groups ? buildGroupRows(groups, recalledText) : []), [groups, recalledText]);
   // 身分：users 文件依 uid 分批讀（30 個一批、每人 1 讀），與好友頁共用 5 分鐘快取；只在抽屜開著時掛載。
+  // 「其他」的人（站長 12-11：也要層級底色與標籤，PM 同意甲）只在切到「其他」頁籤之後才加進來查，
+  // 快取裡已有的不重讀；上限是 pmThreads 的 50 個對話。
+  const [otherViewed, setOtherViewed] = useState(false);
+  useEffect(() => {
+    if (tab === 'other') setOtherViewed(true);
+  }, [tab]);
   const roleUids = useMemo(
-    () => Array.from(new Set([...friends, ...following].map((r) => r.uid))),
-    [friends, following],
+    () => Array.from(new Set([...friends, ...following, ...(otherViewed ? others : [])].map((r) => r.uid))),
+    [friends, following, others, otherViewed],
   );
   const roles = useUserRoles(roleUids);
   const now = Date.now();
@@ -325,8 +331,7 @@ export function DmDrawer({ uid, open, onClose }: DmDrawerProps): JSX.Element {
       : (
         <ul class="dm-list">
           {rows.map((row) => {
-            // 「其他」不查身分（不多讀 users），只標「非好友」。
-            const role = isOther ? null : pmSpecialRole(roles[row.uid]);
+            const role = pmSpecialRole(roles[row.uid]);
             return (
             <li key={row.uid}>
               <button
@@ -340,7 +345,8 @@ export function DmDrawer({ uid, open, onClose }: DmDrawerProps): JSX.Element {
                   <span class="dm-row-top">
                     <span class="dm-row-name" data-no-translate>{row.name}</span>
                     <PmRoleTag role={role} />
-                    {isOther && <span class="dm-row-tag">{lt('非好友', '非好友')}</span>}
+                    {/* 有身分時只顯示身分標籤（和好友頁籤一致，避免兩個標籤擠掉名字）；一般會員才標「非好友」。 */}
+                    {isOther && !role && <span class="dm-row-tag">{lt('非好友', '非好友')}</span>}
                     {row.lastAt != null && <span class="dm-row-time">{pmShortStamp(row.lastAt, now)}</span>}
                   </span>
                   {row.lastBody != null && (
