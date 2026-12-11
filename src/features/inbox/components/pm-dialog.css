@@ -1,0 +1,672 @@
+/* 私訊對話框（2026-12-11 改版）：隨對話框延後分塊載入。
+   取代 legacy/message.css 的 .pm-dialog*／.pm-message* 段：對話框不再包 .legacy-ui，舊規則（限定在 .legacy-ui 內）碰不到這裡。
+   只用 tokens.css 既有變數；自己送的氣泡色是唯一的區域變數（--pmx-own）。手機全螢幕、寬螢幕置中卡片。
+   第二版（站長 12-11）：自己的氣泡改回原本的藍綠漸層（取代第一版單色綠）；傳送中／失敗用淡化表現。 */
+
+.pm-dialog-overlay {
+  --pmx-own: linear-gradient(135deg, #2563eb, #14b8a6);
+  --pmx-own-ring: rgba(37, 99, 235, .4);
+  --pmx-own-fg: #fff;
+  --pmx-peer: var(--color-bg-surface);
+  --pmx-canvas: var(--color-bg-root);
+  --pmx-hair: var(--color-border-subtle);
+  /* 淡色底（取代 color-mix，相容舊 Safari／LINE WebView）。 */
+  --pmx-soft: rgba(15, 23, 42, .055);
+  --pmx-soft-edge: rgba(15, 23, 42, .07);
+  position: fixed;
+  inset: 0;
+  z-index: 1600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: rgba(15, 23, 42, .42);
+  color: var(--color-text-primary);
+  font-family: var(--font-sans);
+  font-size: var(--font-size-body);
+  line-height: 1.45;
+  -webkit-text-size-adjust: 100%;
+  animation: pmx-fade .16s ease-out;
+}
+[data-theme="dark"] .pm-dialog-overlay {
+  --pmx-own: linear-gradient(135deg, #1d4ed8, #0d9488);
+  --pmx-peer: var(--color-bg-elevated);
+  --pmx-soft: rgba(255, 255, 255, .07);
+  --pmx-soft-edge: rgba(255, 255, 255, .08);
+  background: rgba(0, 0, 0, .6);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .pm-dialog-overlay {
+    --pmx-own: linear-gradient(135deg, #1d4ed8, #0d9488);
+    --pmx-peer: var(--color-bg-elevated);
+    --pmx-soft: rgba(255, 255, 255, .07);
+    --pmx-soft-edge: rgba(255, 255, 255, .08);
+  }
+}
+
+.pm-dialog-overlay button { font: inherit; -webkit-tap-highlight-color: transparent; }
+
+.pm-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 440px);
+  height: min(calc(var(--pm-vv-height, 100vh) - 48px), 720px);
+  min-height: 0;
+  overflow: hidden;
+  background: var(--color-bg-surface);
+  border-radius: 20px;
+  box-shadow: 0 24px 64px rgba(15, 23, 42, .26), 0 0 0 1px rgba(15, 23, 42, .05);
+  animation: pmx-rise .2s cubic-bezier(.2, .8, .2, 1);
+}
+[data-theme="dark"] .pm-dialog { box-shadow: 0 24px 64px rgba(0, 0, 0, .5), 0 0 0 1px rgba(255, 255, 255, .06); }
+
+/* ── 頂部 ── */
+.pm-dialog-header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-height: 56px;
+  padding: 0 8px 0 6px;
+  border-bottom: 1px solid var(--pmx-hair);
+}
+.pm-dialog-close,
+.pm-dialog-search-toggle {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+.pm-dialog-close:hover,
+.pm-dialog-search-toggle:hover { background: var(--color-bg-hover); }
+.pm-dialog-search-toggle.is-active { color: var(--color-brand); background: var(--color-brand-soft-bg); }
+.pm-dialog-close svg,
+.pm-dialog-search-toggle svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.pm-dialog-search-toggle svg { width: 20px; height: 20px; }
+.pm-dialog-close .pm-dialog-close-back { display: none; }
+.pm-dialog-close .pm-dialog-close-x { width: 20px; height: 20px; }
+/* 寬螢幕：× 放右邊，頭像與名字靠左。 */
+.pm-dialog-close { order: 9; }
+.pm-dialog-header { padding-left: 14px; }
+.pm-dialog-avatar {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  overflow: hidden;
+  background: var(--color-role-user-bg);
+  cursor: pointer;
+}
+.pm-dialog-avatar img,
+.pm-dialog-hello-avatar img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.pm-dialog-initial {
+  color: var(--color-role-user);
+  font-size: var(--font-size-body-sm);
+  font-weight: 600;
+}
+.pm-dialog-initial.is-big { font-size: 26px; }
+.pm-dialog-title {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.pm-dialog-tag {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--pmx-soft);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+  font-weight: 500;
+  line-height: 18px;
+  white-space: nowrap;
+}
+.pm-dialog-sub {
+  flex: none;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-body-sm);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.pm-dialog-peer-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 16px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.pm-dialog-close:focus-visible,
+.pm-dialog-avatar:focus-visible,
+.pm-dialog-search-toggle:focus-visible,
+.pm-dialog-send:focus-visible,
+.pm-message-bubble:focus-visible,
+.pm-message-meta button:focus-visible,
+.pm-message-actions button:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+.pm-dialog-searchbar {
+  flex: none;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--pmx-hair);
+}
+.pm-dialog-search {
+  box-sizing: border-box;
+  width: 100%;
+  height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  outline: none;
+  background: var(--color-bg-input);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: 14px;
+}
+.pm-dialog-search:focus { box-shadow: inset 0 0 0 1.5px var(--color-brand); }
+
+/* 暱稱卡（第三版）：名字裝進淡色圓角卡，太長省略；非好友標籤在卡內。 */
+.pm-dialog-namecard {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  height: 32px;
+  box-sizing: border-box;
+  padding: 0 10px 0 12px;
+  border-radius: 10px;
+  background: var(--pmx-soft);
+  box-shadow: inset 0 0 0 1px var(--pmx-soft-edge);
+}
+.pm-dialog-namecard .pm-dialog-peer-name { font-size: 15px; }
+.pm-dialog-namecard .pm-dialog-tag { padding: 0 6px; font-size: 11px; line-height: 17px; }
+/* 非好友：加好友、關注兩顆圓鈕（只有圖示，文字在 aria-label），和暱稱同一排。 */
+.pm-dialog-soc { display: inline-flex; flex: none; gap: 2px; }
+.pm-soc {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+.pm-soc:hover { background: var(--color-bg-hover); }
+.pm-soc .pp-ic {
+  width: 21px;
+  height: 21px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.pm-soc.ff-on { color: var(--color-brand); }
+.pm-soc.ff-star { color: #d97706; }
+.pm-soc.ff-star .pp-ic { fill: currentColor; }
+[data-theme="dark"] .pm-soc.ff-star { color: #fbbf24; }
+.pm-soc.ff-dot { position: relative; }
+.pm-soc.ff-dot::after { content: ''; position: absolute; top: 6px; right: 6px; width: 7px; height: 7px; border-radius: 50%; background: #ef4444; }
+.pm-soc.ff-muted { color: var(--color-text-muted); }
+.pm-soc.ff-wait { opacity: .45; pointer-events: none; }
+.pm-soc.ff-busy { opacity: .7; }
+.pm-soc:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
+
+/* ── 訊息區 ── */
+.pm-dialog-messages {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  padding: 6px 14px 14px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+  background: var(--pmx-canvas);
+}
+.pm-day {
+  display: flex;
+  justify-content: center;
+  margin: 14px 0 6px;
+}
+.pm-day span {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--pmx-soft);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.pm-message {
+  display: flex;
+  flex-direction: column;
+  margin-top: 10px;
+}
+.pm-message.is-joined { margin-top: 3px; }
+.pm-message.is-own { align-items: flex-end; }
+.pm-message.is-peer { align-items: flex-start; }
+.pm-message-wrap {
+  position: relative;
+  display: flex;
+  max-width: 78%;
+}
+.pm-message.is-own .pm-message-wrap { justify-content: flex-end; }
+.pm-message.has-reacts .pm-message-wrap { margin-bottom: 12px; }
+.pm-message-wrap > .pm-message-bubble { max-width: 100%; }
+/* 剛按下送出的那則淡入；被伺服器訊息接手時沿用同一個節點，不會重播。 */
+.pm-message.is-local { animation: pmx-in .18s ease-out; }
+
+.pm-message-bubble {
+  max-width: 78%;
+  padding: 8px 12px;
+  border-radius: 18px;
+  font-size: var(--font-size-body);
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.pm-message.is-peer .pm-message-bubble {
+  background: var(--pmx-peer);
+  color: var(--color-text-primary);
+  box-shadow: 0 1px 1px rgba(15, 23, 42, .05);
+}
+.pm-message.is-own .pm-message-bubble {
+  background: var(--pmx-own);
+  color: var(--pmx-own-fg);
+}
+/* 同組連續訊息：靠自己那一側的角收小，讀起來是一串。 */
+.pm-message.is-own:not(.is-last) .pm-message-bubble { border-bottom-right-radius: 6px; }
+.pm-message.is-own.is-joined .pm-message-bubble { border-top-right-radius: 6px; }
+.pm-message.is-peer:not(.is-last) .pm-message-bubble { border-bottom-left-radius: 6px; }
+.pm-message.is-peer.is-joined .pm-message-bubble { border-top-left-radius: 6px; }
+
+.pm-message-bubble[role="button"] { cursor: pointer; }
+.pm-message.is-selected .pm-message-bubble { box-shadow: 0 0 0 2px var(--color-bg-surface), 0 0 0 4px var(--pmx-own-ring); }
+.pm-message.is-sending .pm-message-bubble { opacity: .62; }
+.pm-message.is-failed .pm-message-bubble { opacity: .45; }
+.pm-message.is-pending .pm-message-bubble { opacity: .7; }
+.pm-message.is-recalled .pm-message-bubble,
+.pm-message.is-own.is-recalled .pm-message-bubble {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--color-border);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-body-sm);
+}
+
+.pm-message-link { color: var(--color-info); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; }
+.pm-message.is-own .pm-message-link { color: inherit; text-decoration-color: rgba(255, 255, 255, .7); }
+.pm-message-link-safety {
+  max-width: 78%;
+  margin-top: 4px;
+  padding: 0 4px;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.pm-message-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 16px;
+  margin-top: 3px;
+  padding: 0 4px;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+  line-height: 16px;
+  white-space: nowrap;
+}
+.pm-message-fail {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--color-danger);
+}
+.pm-message-fail svg {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+.pm-message-meta button {
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--color-brand);
+  font-size: var(--font-size-caption);
+  font-weight: 600;
+  cursor: pointer;
+}
+.pm-message-meta .pm-message-discard { color: var(--color-text-muted); }
+
+/* 表情角標：貼在氣泡下緣靠內側的角。 */
+.pm-reacts {
+  position: absolute;
+  bottom: -13px;
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--color-bg-surface);
+  box-shadow: 0 0 0 2px var(--pmx-canvas), 0 1px 3px rgba(15, 23, 42, .18);
+  font-size: 13px;
+  line-height: 1;
+  white-space: nowrap;
+}
+.pm-message.is-own .pm-reacts { left: 8px; }
+.pm-message.is-peer .pm-reacts { right: 8px; }
+.pm-reacts.is-mine { box-shadow: 0 0 0 2px var(--pmx-canvas), inset 0 0 0 1px var(--pmx-own-ring); }
+.pm-reacts-n {
+  margin-left: 3px;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+  font-weight: 600;
+}
+
+/* 氣泡選單（第三版只剩編輯撤回）。 */
+.pm-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+  animation: pmx-pop .14s ease-out;
+}
+.pm-message.is-own .pm-menu { align-items: flex-end; }
+.pm-message.is-peer .pm-menu { align-items: flex-start; }
+.pm-message.has-reacts .pm-menu { margin-top: 2px; }
+
+/* 笑臉表情鈕（第三版）：自己的在氣泡左側、對方的在右側，貼齊氣泡底部；視覺 18px、點擊範圍 32px。 */
+.pm-react-face {
+  position: absolute;
+  bottom: -7px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--color-text-muted);
+  opacity: .55;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: opacity .12s ease, color .12s ease;
+}
+.pm-message.is-own .pm-react-face { right: calc(100% + 1px); }
+.pm-message.is-peer .pm-react-face { left: calc(100% + 1px); }
+.pm-react-face svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.pm-react-face:hover,
+.pm-react-face.is-open { opacity: 1; color: var(--color-text-secondary); }
+.pm-react-face.is-reacted { opacity: .9; color: var(--color-brand); }
+.pm-react-face:focus-visible { opacity: 1; outline: 2px solid var(--color-focus-ring); outline-offset: -2px; }
+/* 展開列：在氣泡上方、靠外側對齊（自己的靠右、對方的靠左，不會超出畫面），從笑臉那側長出來；第一則改往下。 */
+.pm-react-tray {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  z-index: 3;
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--color-bg-surface);
+  box-shadow: 0 0 0 1px var(--color-border-subtle), 0 8px 20px -8px rgba(15, 23, 42, .35);
+  animation: pmx-tray .14s cubic-bezier(.2, .9, .3, 1.2);
+}
+.pm-message.is-own .pm-react-tray { right: 0; transform-origin: 0 100%; }
+.pm-message.is-peer .pm-react-tray { left: 0; transform-origin: 100% 100%; }
+.pm-react-tray.is-below { top: calc(100% + 6px); bottom: auto; }
+.pm-message.is-own .pm-react-tray.is-below { transform-origin: 0 0; }
+.pm-message.is-peer .pm-react-tray.is-below { transform-origin: 100% 0; }
+.pm-message.is-reacting { position: relative; z-index: 3; }
+[data-theme="dark"] .pm-react-tray { box-shadow: 0 0 0 1px rgba(255, 255, 255, .08), 0 10px 24px -8px rgba(0, 0, 0, .7); }
+.pm-menu-react {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  font-size: 21px;
+  line-height: 1;
+  cursor: pointer;
+  transition: transform .12s ease, background-color .12s ease;
+}
+.pm-menu-react:hover { background: var(--color-bg-hover); }
+.pm-menu-react:active { transform: scale(1.18); }
+.pm-menu-react.is-on { background: var(--color-brand-soft-bg); }
+.pm-menu-react:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 1px; }
+
+.pm-message-actions {
+  display: flex;
+  gap: 6px;
+}
+.pm-message-actions:first-child { margin-top: 0; }
+.pm-message-actions button {
+  min-height: 30px;
+  padding: 0 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+  font-size: var(--font-size-body-sm);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.pm-message-actions button[data-pm-action="recall"] { color: var(--color-danger); }
+
+.pm-empty-dialog {
+  margin: auto 0;
+  padding: 24px 12px;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-body-sm);
+  text-align: center;
+}
+.pm-dialog-hello {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  margin: auto 0;
+  padding: 24px 12px 40px;
+  color: var(--color-text-secondary);
+}
+.pm-dialog-hello-avatar {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: var(--color-role-user-bg);
+}
+.pm-dialog-hello strong {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 16px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* ── 輸入列 ── */
+.pm-dialog-compose {
+  display: flex;
+  flex: none;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 8px 10px 10px 12px;
+  border-top: 1px solid var(--pmx-hair);
+  background: var(--color-bg-surface);
+}
+.pm-dialog-field {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  border-radius: 20px;
+  background: var(--color-bg-input);
+}
+.pm-dialog-field:focus-within { box-shadow: inset 0 0 0 1.5px var(--color-brand); }
+.pm-dialog-input {
+  box-sizing: border-box;
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 40px;
+  height: 40px;
+  max-height: 7rem;
+  padding: 9px 14px;
+  border: 0;
+  outline: none;
+  resize: none;
+  overflow-y: hidden;
+  background: none;
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--font-size-body);
+  line-height: 22px;
+  touch-action: auto;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.pm-dialog-input::placeholder { color: var(--color-text-muted); }
+.pm-dialog-count {
+  position: absolute;
+  right: 12px;
+  bottom: -1px;
+  color: var(--color-text-muted);
+  font-size: 10px;
+  line-height: 14px;
+  pointer-events: none;
+}
+.pm-dialog-send {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--pmx-own);
+  color: var(--pmx-own-fg);
+  cursor: pointer;
+  transition: background-color .15s ease, transform .1s ease;
+}
+.pm-dialog-send:active:not(:disabled) { transform: scale(.94); }
+.pm-dialog-send:disabled { background: var(--color-bg-active); color: var(--color-text-muted); cursor: default; }
+.pm-dialog-send svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* 寬螢幕鍵盤（平板外接）：沿用原本「貼頂、扣掉可視區」的保護。 */
+.pm-dialog-overlay.is-keyboard-open {
+  align-items: flex-start;
+  padding: calc(var(--pm-vv-top, 0px) + 8px) 12px max(8px, env(safe-area-inset-bottom));
+}
+.pm-dialog-overlay.is-keyboard-open .pm-dialog {
+  height: calc(var(--pm-vv-height, 100vh) - 16px);
+  max-height: calc(var(--pm-vv-height, 100vh) - 16px);
+}
+
+/* ── 手機：全螢幕 ── */
+@media (max-width: 560px) {
+  .pm-dialog-overlay { padding: 0; align-items: stretch; animation: none; }
+  .pm-dialog {
+    width: 100%;
+    height: 100vh;
+    height: var(--pm-vv-height, 100vh);
+    max-height: none;
+    border-radius: 0;
+    box-shadow: none;
+    animation: pmx-slide .22s cubic-bezier(.2, .8, .2, 1);
+  }
+  .pm-dialog-header { min-height: calc(54px + env(safe-area-inset-top)); padding-top: env(safe-area-inset-top); padding-left: 6px; }
+  .pm-dialog-close { order: 0; }
+  .pm-dialog-close .pm-dialog-close-back { display: block; }
+  .pm-dialog-close .pm-dialog-close-x { display: none; }
+  .pm-dialog-compose { padding-bottom: max(10px, env(safe-area-inset-bottom)); }
+  .pm-dialog-input,
+  .pm-dialog-search { font-size: 16px; }
+  .pm-dialog-overlay.is-keyboard-open { padding: var(--pm-vv-top, 0px) 0 0; }
+  .pm-dialog-overlay.is-keyboard-open .pm-dialog {
+    height: var(--pm-vv-height, 100vh);
+    max-height: var(--pm-vv-height, 100vh);
+  }
+  .pm-dialog-overlay.is-keyboard-open .pm-dialog-header { min-height: 54px; padding-top: 0; }
+  .pm-dialog-overlay.is-keyboard-open .pm-dialog-compose { padding-bottom: 8px; }
+}
+
+@keyframes pmx-fade { from { opacity: 0; } }
+@keyframes pmx-rise { from { opacity: 0; transform: translateY(10px) scale(.985); } }
+@keyframes pmx-slide { from { transform: translateX(24px); opacity: 0; } }
+@keyframes pmx-pop { from { opacity: 0; transform: translateY(-4px) scale(.96); } }
+@keyframes pmx-tray { from { opacity: 0; transform: scale(.4); } }
+@keyframes pmx-in { from { opacity: 0; transform: translateY(6px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .pm-dialog-overlay,
+  .pm-dialog,
+  .pm-menu,
+  .pm-react-tray,
+  .pm-message.is-local { animation: none; }
+}

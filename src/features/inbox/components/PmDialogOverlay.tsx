@@ -1,12 +1,16 @@
-import type { JSX } from 'preact';
+import type { ComponentChildren, JSX } from 'preact';
 import { createPortal } from 'preact/compat';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { useLocation } from 'preact-iso';
 
+import { FRIENDS_ENABLED } from '@/core/hidden-features';
 import { pushOverlay } from '@/core/overlay-back';
-import { ActionRingButton, useActionRingControl } from '@/ui/action-ring';
 import { useLegacyT } from '@/i18n/i18n';
 import { useViewer } from '@/features/profile/data/viewer';
+import { toast } from '@/ui/Toast';
+import { FriendFollowButtons } from '@/features/profile/friends/FriendFollowButtons';
+import { loadFriendsModule } from '@/features/profile/friends/use-friends';
+import type { Relation } from '@/features/profile/friends/friends-cache';
 import {
   editPrivateMessage,
   markConversationRead,
@@ -16,15 +20,43 @@ import {
   subscribeConversation,
   type PmMessage,
 } from '../data/pm-repo';
-import { beginOptimisticPmRead } from '../data/inbox-store';
+import { beginOptimisticPmRead, getInboxStoreState } from '../data/inbox-store';
+import {
+  discardPm,
+  enqueuePm,
+  mergeOutbox,
+  pruneDelivered,
+  pruneSentFor,
+  retryPm,
+  usePmOutbox,
+  type PmOutboxItem,
+  type PmRow,
+} from '../data/pm-outbox';
+import { getPmChatApi, type PmReaction } from '../data/pm-chat-api';
+import {
+  effectiveReactions,
+  settleReactions,
+  summarizeReactions,
+  toggleMyReaction,
+  usePmReactionVersion,
+} from '../data/pm-reactions';
+import {
+  PmBubbleMenu,
+  PmReactButton,
+  PmReactionChips,
+  useDismissReactTray,
+  layoutPmRows,
+  useLongPress,
+  usePmViewportGuard,
+} from './pm-chat-parts';
 import { closePmDialog, usePmDialogTarget } from './pm-dialog-store';
-import { formatPmTime, renderPmMessageBody } from './pm-message-format';
+import { renderPmMessageBody } from './pm-message-format';
+import { pmClock, pmDayKey, pmDayLabel, pmMillis } from './pm-time';
+import './pm-dialog.css';
 
 const PM_MARK_READ_DEBOUNCE_MS = 500;
-const PM_KEYBOARD_MIN_VIEWPORT_HEIGHT = 320;
-const PM_KEYBOARD_RESTORE_DELAY_MS = 320;
-const PM_KEYBOARD_ACCESSORY_GAP_PX = 0;
-const PM_KEYBOARD_MIN_KEYBOARD_RESERVE_PX = 260;
+/** 字數剩這麼多時才顯示計數。 */
+const PM_COUNT_SHOW_FROM = 250;
 
 const SAFETY_NOTICE =
   '安全提醒：此連結由用戶提供，開啟前請確認網址與對方身份。ToosterX 不會透過私訊要求你提供密碼、驗證碼或付款資訊。';
@@ -69,53 +101,70 @@ function getMessageId(message: PmMessage): string {
   return String(message.messageId || message.id || message._docId || '');
 }
 
-function isPmDialogTextControl(el: Element | null): boolean {
-  if (!el || !(el instanceof HTMLElement) || !el.closest('#pm-dialog-overlay')) return false;
-  if (el.matches('.pm-dialog-input, .pm-dialog-search')) return true;
-  return ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName.toUpperCase());
+/** 對方和我的好友關係（只為了「非好友」標籤與加好友／關注列）；讀不到就當不知道，不顯示。 */
+function usePeerRelation(myUid: string, peerUid: string): Relation | null {
+  const [rel, setRel] = useState<Relation | null>(null);
+  useEffect(() => {
+    setRel(null);
+    if (!FRIENDS_ENABLED || !myUid || !peerUid) return undefined;
+    let alive = true;
+    let off: (() => void) | null = null;
+    const run = async (): Promise<void> => {
+      const m = await loadFriendsModule();
+      if (!alive) return;
+      const sync = (): void => {
+        const view = m.peekGraph(myUid);
+        if (alive) setRel(view ? m.relationOf(view, peerUid) : null);
+      };
+      off = m.subscribeFriends(sync);
+      await m.loadGraph(myUid);
+      sync();
+    };
+    run().catch(() => undefined);
+    return () => {
+      alive = false;
+      off?.();
+    };
+  }, [myUid, peerUid]);
+  return rel;
 }
 
-function isIOSPmViewport(): boolean {
-  const nav = window.navigator;
-  const platform = String(nav.platform || '');
-  const ua = String(nav.userAgent || '');
-  if (/iP(ad|hone|od)/i.test(platform) || /iP(ad|hone|od)/i.test(ua)) return true;
-  return platform === 'MacIntel' && Number(nav.maxTouchPoints || 0) > 1;
-}
-
-interface UsableViewportParams {
-  layoutHeight: number;
-  viewportHeight: number;
-  viewportTop: number;
-  keyboardOpen: boolean;
-}
-
-/** 照 A `_getPmDialogUsableViewportHeight`。 */
-function getPmDialogUsableViewportHeight(params: UsableViewportParams): {
-  height: number;
-  reclaimed: number;
-} {
-  const minHeight = PM_KEYBOARD_MIN_VIEWPORT_HEIGHT;
-  const safeLayoutHeight = Math.max(0, Number(params.layoutHeight || 0));
-  const safeViewportHeight = Math.max(minHeight, Number(params.viewportHeight || minHeight));
-  const safeViewportTop = Math.max(0, Number(params.viewportTop || 0));
-  const maxUsableHeight = safeLayoutHeight
-    ? Math.max(minHeight, safeLayoutHeight - safeViewportTop)
-    : safeViewportHeight;
-
-  if (!params.keyboardOpen || !isIOSPmViewport()) {
-    return { height: Math.min(safeViewportHeight, maxUsableHeight), reclaimed: 0 };
-  }
-
-  const accessoryMax = Math.max(0, PM_KEYBOARD_ACCESSORY_GAP_PX);
-  const keyboardReserve = Math.max(0, PM_KEYBOARD_MIN_KEYBOARD_RESERVE_PX);
-  const keyboardDelta = Math.max(0, safeLayoutHeight - safeViewportHeight - safeViewportTop);
-  const reclaimed = Math.min(accessoryMax, Math.max(0, keyboardDelta - keyboardReserve));
-  const height = Math.min(safeViewportHeight + reclaimed, maxUsableHeight);
-  return {
-    height,
-    reclaimed: Math.max(0, height - safeViewportHeight),
-  };
+/** 一則訊息的氣泡：點一下（觸控長按也可）開選單。 */
+function PmBubble(props: {
+  interactive: boolean;
+  open: boolean;
+  onToggle: () => void;
+  children: ComponentChildren;
+}): JSX.Element {
+  const press = useLongPress(() => {
+    if (props.interactive && !props.open) props.onToggle();
+  });
+  if (!props.interactive) return <div class="pm-message-bubble">{props.children}</div>;
+  return (
+    <div
+      class="pm-message-bubble"
+      role="button"
+      tabIndex={0}
+      aria-expanded={props.open}
+      aria-haspopup="menu"
+      onPointerDown={press.onPointerDown}
+      onPointerUp={press.onPointerUp}
+      onPointerLeave={press.onPointerLeave}
+      onPointerCancel={press.onPointerCancel}
+      onClick={(event) => {
+        if (press.consumeClick()) return;
+        if ((event.target as Element | null)?.closest('a')) return;
+        props.onToggle();
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        event.preventDefault();
+        props.onToggle();
+      }}
+    >
+      {props.children}
+    </div>
+  );
 }
 
 export function PmDialogOverlay(): JSX.Element | null {
@@ -131,41 +180,85 @@ export function PmDialogOverlay(): JSX.Element | null {
   const mountedRef = useRef(true);
   const readTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const readRunningRef = useRef(false);
-  const pageScrollYRef = useRef(0);
-  const viewportFrameRef = useRef(0);
-  const keyboardRestoreTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [messages, setMessages] = useState<PmMessage[]>([]);
   const [composeBody, setComposeBody] = useState('');
   const [searchKeyword, setSearchKeyword] = useState('');
   const [searchExpanded, setSearchExpanded] = useState(false);
   const [avatarError, setAvatarError] = useState(false);
-  const [sending, setSending] = useState(false);
-  // 私訊「送出」進度環：本地檢查通過才轉，送達才打勾。
-  const sendRing = useActionRingControl();
-  const { start: startSendRing, succeed: succeedSendRing, fail: failSendRing } = sendRing;
+  const [loaded, setLoaded] = useState(false);
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [reactKey, setReactKey] = useState<string | null>(null);
+  useDismissReactTray(reactKey, () => setReactKey(null));
   const [busyAction, setBusyAction] = useState<{
     messageId: string;
     type: 'editing' | 'recalling';
   } | null>(null);
 
   const myUid = String(uid ?? '');
-  const peerName = target?.name || target?.uid || '';
+  const peerUid = target?.uid ?? '';
+  // 名字／頭像缺值時，先用收件匣已訂閱的對話列表補（不另讀）；仍沒有就顯示「未知用戶」，不再露出 UID。
+  const peerThread = useMemo(
+    () => (peerUid ? getInboxStoreState().threads.find((t) => t.peerUid === peerUid) : undefined),
+    [peerUid],
+  );
+  const peerName = target?.name
+    || (typeof peerThread?.peerName === 'string' ? peerThread.peerName : '')
+    || lt('未知用戶', '未知用戶');
+  const peerPicture = target?.pictureUrl
+    || (typeof peerThread?.peerAvatar === 'string' ? peerThread.peerAvatar : '');
   const peerInitial = String(peerName || '?').slice(0, 1);
   const conversationId = useMemo(
-    () => buildConversationId(myUid, target?.uid ?? ''),
-    [myUid, target?.uid],
+    () => buildConversationId(myUid, peerUid),
+    [myUid, peerUid],
   );
+  const outbox = usePmOutbox(myUid, peerUid);
+  // 表情回應要等後端開放（pm-chat-api 預設「尚未開放」時，點氣泡只有自己的編輯／撤回，和第一版相同）。
+  const chatApi = getPmChatApi();
+  const reactionsOn = chatApi.available;
+  usePmReactionVersion();
+  const relation = usePeerRelation(myUid, peerUid);
+  const notFriend = !!relation && !relation.fr;
 
-  const filteredMessages = useMemo(() => {
-    const keyword = searchKeyword.trim().toLowerCase();
-    if (!keyword) return messages;
-    return messages.filter(
-      (message) =>
-        String(message.body || '').toLowerCase().includes(keyword) ||
-        String(message.senderName || '').toLowerCase().includes(keyword),
+  const isOwnMessage = useCallback(
+    (message: PmMessage): boolean => message.fromUid === myUid || message.direction === 'out',
+    [myUid],
+  );
+  const merged = useMemo(
+    () => mergeOutbox(messages, outbox, isOwnMessage),
+    [messages, outbox, isOwnMessage],
+  );
+  const keyword = searchKeyword.trim().toLowerCase();
+  const rows = useMemo(() => {
+    if (!keyword) return merged.rows;
+    return merged.rows.filter((row) => {
+      const body = row.item ? row.item.body : String(row.message?.body || '');
+      const sender = row.message ? String(row.message.senderName || '') : '';
+      return body.toLowerCase().includes(keyword) || sender.toLowerCase().includes(keyword);
+    });
+  }, [merged, keyword]);
+  const lastRowKey = rows.length > 0 ? rows[rows.length - 1]!.key : '';
+
+  // 伺服器的表情資料追上我的樂觀覆寫後，改回以伺服器為準。
+  useEffect(() => {
+    if (!reactionsOn || !conversationId) return;
+    settleReactions(
+      conversationId,
+      messages.map((m) => ({ id: getMessageId(m), reactions: m.reactions })),
+      myUid,
     );
-  }, [messages, searchKeyword]);
+  }, [messages, reactionsOn, conversationId, myUid]);
+
+  // 伺服器訊息已出現的樂觀氣泡移出送件匣（key 由 aliases 保留，畫面不重建）。
+  useEffect(() => {
+    if (merged.delivered.length > 0) pruneDelivered(merged.delivered);
+  }, [merged]);
+
+  // 關閉或換人：已送達的清掉；傳送中的照樣送完（不顯示），失敗的留到下次打開。
+  useEffect(() => {
+    if (!myUid || !peerUid) return undefined;
+    return () => pruneSentFor(myUid, peerUid);
+  }, [myUid, peerUid]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -181,7 +274,8 @@ export function PmDialogOverlay(): JSX.Element | null {
     setSearchKeyword('');
     setSearchExpanded(false);
     setAvatarError(false);
-    setSending(false);
+    setLoaded(false);
+    setSelectedKey(null);
     setBusyAction(null);
   }, [target?.uid]);
 
@@ -222,115 +316,10 @@ export function PmDialogOverlay(): JSX.Element | null {
     const list = listRef.current;
     if (!list) return;
     list.scrollTop = list.scrollHeight;
-  }, [filteredMessages]);
+  }, [rows.length, lastRowKey]);
 
-  // 照 A `_installPmDialogViewportGuard`：iOS 鍵盤／visualViewport 保護。
-  useEffect(() => {
-    const overlay = overlayRef.current;
-    if (!overlay || !target) return undefined;
-
-    let disposed = false;
-    const vv = window.visualViewport || null;
-    const root = document.documentElement;
-    const minHeight = PM_KEYBOARD_MIN_VIEWPORT_HEIGHT;
-    const restoreDelay = PM_KEYBOARD_RESTORE_DELAY_MS;
-    pageScrollYRef.current = window.scrollY || root.scrollTop || 0;
-
-    const scrollToBottomSoon = (): void => {
-      requestAnimationFrame(() => {
-        const list = listRef.current;
-        if (list) list.scrollTop = list.scrollHeight;
-      });
-    };
-
-    const update = (): void => {
-      if (disposed || overlay.style.display === 'none') return;
-      const layoutHeight = window.innerHeight || root.clientHeight || 0;
-      const viewportHeight = Math.max(
-        minHeight,
-        Math.floor(vv?.height || layoutHeight || minHeight),
-      );
-      const viewportTop = Math.max(0, Math.floor(vv?.offsetTop || 0));
-      const focused = isPmDialogTextControl(document.activeElement);
-      const resizedForKeyboard =
-        !!vv && layoutHeight > 0 && layoutHeight - viewportHeight > 80;
-      const keyboardOpen = !!focused && (resizedForKeyboard || window.innerWidth <= 560);
-      const usable = getPmDialogUsableViewportHeight({
-        layoutHeight,
-        viewportHeight,
-        viewportTop,
-        keyboardOpen,
-      });
-
-      overlay.style.setProperty('--pm-vv-height', `${Math.floor(usable.height)}px`);
-      overlay.style.setProperty('--pm-vv-raw-height', `${viewportHeight}px`);
-      overlay.style.setProperty('--pm-keyboard-reclaim', `${Math.floor(usable.reclaimed || 0)}px`);
-      overlay.style.setProperty('--pm-vv-top', `${viewportTop}px`);
-      overlay.classList.toggle('is-keyboard-open', keyboardOpen);
-      if (keyboardOpen) scrollToBottomSoon();
-    };
-
-    const schedule = (): void => {
-      if (disposed) return;
-      if (viewportFrameRef.current) cancelAnimationFrame(viewportFrameRef.current);
-      viewportFrameRef.current = requestAnimationFrame(update);
-    };
-
-    const restore = (): void => {
-      if (disposed) return;
-      if (keyboardRestoreTimerRef.current) clearTimeout(keyboardRestoreTimerRef.current);
-      keyboardRestoreTimerRef.current = setTimeout(() => {
-        schedule();
-        if (!isPmDialogTextControl(document.activeElement)) {
-          overlay.classList.remove('is-keyboard-open');
-          try {
-            window.scrollTo(0, pageScrollYRef.current || 0);
-          } catch {
-            // 忽略瀏覽器限制。
-          }
-        }
-      }, restoreDelay);
-    };
-
-    const onFocusIn = (event: FocusEvent): void => {
-      const el = event.target instanceof Element ? event.target : null;
-      if (isPmDialogTextControl(el)) {
-        overlay.classList.add('is-keyboard-open');
-        schedule();
-      }
-    };
-    const onFocusOut = (event: FocusEvent): void => {
-      const el = event.target instanceof Element ? event.target : null;
-      if (isPmDialogTextControl(el)) restore();
-    };
-
-    overlay.addEventListener('focusin', onFocusIn);
-    overlay.addEventListener('focusout', onFocusOut);
-    window.addEventListener('resize', schedule);
-    window.addEventListener('orientationchange', restore);
-    vv?.addEventListener('resize', schedule);
-    vv?.addEventListener('scroll', schedule);
-    schedule();
-
-    return () => {
-      disposed = true;
-      if (viewportFrameRef.current) cancelAnimationFrame(viewportFrameRef.current);
-      viewportFrameRef.current = 0;
-      if (keyboardRestoreTimerRef.current) clearTimeout(keyboardRestoreTimerRef.current);
-      keyboardRestoreTimerRef.current = null;
-      overlay.removeEventListener('focusin', onFocusIn);
-      overlay.removeEventListener('focusout', onFocusOut);
-      window.removeEventListener('resize', schedule);
-      window.removeEventListener('orientationchange', restore);
-      vv?.removeEventListener('resize', schedule);
-      vv?.removeEventListener('scroll', schedule);
-      overlay.classList.remove('is-keyboard-open');
-      overlay.style.removeProperty('--pm-vv-height');
-      overlay.style.removeProperty('--pm-vv-raw-height');
-      overlay.style.removeProperty('--pm-keyboard-reclaim');
-      overlay.style.removeProperty('--pm-vv-top');
-    };
-  }, [target?.uid]);
+  // 照 A `_installPmDialogViewportGuard`：iOS 鍵盤／visualViewport 保護（共用零件，邏輯原樣）。
+  usePmViewportGuard(overlayRef, listRef, target?.uid ?? null);
 
   // 照 A `_closePmDialog`：返回鍵、Esc、遮罩與 × 都關閉浮層。
   useEffect(() => {
@@ -417,6 +406,7 @@ export function PmDialogOverlay(): JSX.Element | null {
           if (!active) return;
           hasReceivedSnapshot = true;
           setMessages(nextMessages);
+          setLoaded(true);
           const shouldMarkRead = nextMessages.some(
             (message) => message.direction === 'in' && message.read === false,
           );
@@ -461,45 +451,32 @@ export function PmDialogOverlay(): JSX.Element | null {
     [target, route],
   );
 
-  const handleSend = useCallback(async (): Promise<void> => {
-    if (!target || sending) return;
+  const sendFailText = useCallback(
+    (item: PmOutboxItem): string => {
+      if (item.error === 'rate') return lt('私訊太頻繁，請稍後再試', '私訊太頻繁，請稍後再試');
+      if (item.error === 'denied') return lt('目前無法私訊此用戶', '目前無法私訊此用戶');
+      return lt('私訊送出失敗', '私訊送出失敗');
+    },
+    [lt],
+  );
+
+  // 樂觀送出：按下就排入送件匣、清空輸入框，氣泡立刻出現（傳送中）；可連續送，依序送出。
+  const handleSend = useCallback((): void => {
+    if (!target || !myUid || !conversationId) return;
     const body = composeBody.trim();
-    if (!body) {
-      showToast(lt('請輸入訊息', '請輸入訊息'));
-      return;
-    }
+    if (!body) return;
     if (body.length > PM_MAX_BODY_LENGTH) {
       showToast(
         lt('訊息最多 {max} 字', '訊息最多 {max} 字', { max: PM_MAX_BODY_LENGTH }),
       );
       return;
     }
-
+    const baseline = messages.map(getMessageId).filter(Boolean);
+    enqueuePm(myUid, target.uid, body, baseline);
     setComposeBody('');
-    setSending(true);
-    startSendRing();
-    try {
-      await sendPrivateMessage(target.uid, body);
-      // 留在對話框：✓ 停留與展開自己跑完，不擋後續流程。
-      succeedSendRing().catch(() => {});
-    } catch (err) {
-      failSendRing();
-      console.warn('[pm-dialog] send failed', err);
-      if (!mountedRef.current) return;
-      setComposeBody((previous) => previous || body);
-      const code = errorCode(err);
-      if (code.includes('resource-exhausted')) {
-        showToast(lt('私訊太頻繁，請稍後再試', '私訊太頻繁，請稍後再試'));
-      } else if (code.includes('permission-denied')) {
-        showToast(lt('目前無法私訊此用戶', '目前無法私訊此用戶'));
-      } else {
-        showToast(lt('私訊送出失敗', '私訊送出失敗'));
-      }
-    } finally {
-      failSendRing();
-      if (mountedRef.current) setSending(false);
-    }
-  }, [target, sending, composeBody, lt, startSendRing, succeedSendRing, failSendRing]);
+    setSelectedKey(null);
+    if (searchKeyword) setSearchKeyword('');
+  }, [target, myUid, conversationId, composeBody, messages, searchKeyword, lt]);
 
   const handleEdit = useCallback(
     async (message: PmMessage): Promise<void> => {
@@ -575,6 +552,26 @@ export function PmDialogOverlay(): JSX.Element | null {
     [target, conversationId, busyAction, lt],
   );
 
+  const handleReact = useCallback(
+    async (message: PmMessage, picked: PmReaction): Promise<void> => {
+      const messageId = getMessageId(message);
+      if (!conversationId || !messageId || !myUid) return;
+      setReactKey(null);
+      const ok = await toggleMyReaction({
+        scope: conversationId,
+        messageId,
+        myUid,
+        server: message.reactions,
+        picked,
+        send: (reaction) => chatApi.reactPrivateMessage({ conversationId, messageId, reaction }),
+      });
+      if (!ok && mountedRef.current) {
+        toast.show({ message: lt('表情回應失敗，請稍後再試', '表情回應失敗，請稍後再試'), tone: 'error' });
+      }
+    },
+    [conversationId, myUid, chatApi, lt],
+  );
+
   const toggleSearch = useCallback((): void => {
     const next = !searchExpanded;
     setSearchExpanded(next);
@@ -587,204 +584,320 @@ export function PmDialogOverlay(): JSX.Element | null {
 
   if (!target) return null;
 
+  const avatar = (big: boolean): JSX.Element => (
+    peerPicture && !avatarError ? (
+      <img
+        src={peerPicture}
+        alt=""
+        loading="lazy"
+        decoding="async"
+        referrerPolicy="no-referrer"
+        onError={() => setAvatarError(true)}
+      />
+    ) : (
+      <span class={big ? 'pm-dialog-initial is-big' : 'pm-dialog-initial'}>{peerInitial}</span>
+    )
+  );
+
+  const nowMs = Date.now();
+  const cells = layoutPmRows(rows.map((row) => {
+    const own = row.item ? true : isOwnMessage(row.message!);
+    const ms = row.item ? row.item.createdAt : pmMillis(row.message?.createdAt);
+    return { sender: own ? 'own' : 'peer', at: ms };
+  }));
+
+  const messageNodes: JSX.Element[] = [];
+  rows.forEach((row: PmRow, i) => {
+    const { at, newDay, joinsPrev, isLast } = cells[i]!;
+    const own = row.item ? true : isOwnMessage(row.message!);
+    if (newDay && at != null) {
+      messageNodes.push(
+        <div key={`day-${pmDayKey(at)}`} class="pm-day" role="separator">
+          <span>{pmDayLabel(at, nowMs)}</span>
+        </div>,
+      );
+    }
+
+    const item = row.item;
+    const message = row.message;
+    const messageId = message ? getMessageId(message) : '';
+    const status = message ? String(message.status || 'active') : 'active';
+    const recalled = status === 'recalled';
+    const edited = status === 'edited';
+    const peerRead = own && message?.peerRead === true;
+    const isBusy = !!message && busyAction?.messageId === messageId;
+    const canEdit = own && !!message && !!messageId && !recalled && !peerRead && !isBusy;
+    const canReact = reactionsOn && !!message && !!messageId && !recalled && !isBusy;
+    const interactive = canEdit;
+    const selected = interactive && selectedKey === row.key;
+    const reactOpen = canReact && reactKey === row.key;
+    const reactionMap = message && reactionsOn && !recalled
+      ? effectiveReactions(conversationId, messageId, message.reactions, myUid)
+      : {};
+    const summary = summarizeReactions(reactionMap, myUid);
+    const bodyText = item
+      ? item.body
+      : recalled
+        ? lt('訊息已撤回', '訊息已撤回')
+        : String(message?.body ?? '');
+    const rendered = renderPmMessageBody(bodyText);
+    const sending = item?.state === 'sending';
+    const failed = item?.state === 'failed';
+
+    const metaParts: string[] = [];
+    if (sending) {
+      metaParts.push(lt('傳送中', '傳送中'));
+    } else if (!failed) {
+      if (at != null && (isLast || edited || isBusy)) metaParts.push(pmClock(at));
+      if (isBusy) {
+        metaParts.push(
+          busyAction?.type === 'recalling' ? lt('撤回中', '撤回中') : lt('編輯中', '編輯中'),
+        );
+      }
+      if (edited) metaParts.push(lt('已編輯', '已編輯'));
+      if (peerRead && isLast) metaParts.push(lt('已讀', '已讀'));
+    }
+    const showMeta = metaParts.length > 0 || failed;
+
+    const cls = [
+      'pm-message',
+      own ? 'is-own' : 'is-peer',
+      joinsPrev ? 'is-joined' : '',
+      isLast ? 'is-last' : '',
+      recalled ? 'is-recalled' : '',
+      sending ? 'is-sending' : '',
+      failed ? 'is-failed' : '',
+      item ? 'is-local' : '',
+      isBusy ? 'is-pending' : '',
+      selected ? 'is-selected' : '',
+      reactOpen ? 'is-reacting' : '',
+      summary.length > 0 ? 'has-reacts' : '',
+    ].filter(Boolean).join(' ');
+
+    messageNodes.push(
+      <article key={row.key} class={cls} data-message-id={messageId || undefined}>
+        <div class="pm-message-wrap">
+          <PmBubble
+            interactive={interactive}
+            open={selected}
+            onToggle={() => setSelectedKey(selected ? null : row.key)}
+          >
+            {rendered.nodes}
+          </PmBubble>
+          <PmReactionChips summary={summary} />
+          {canReact && message && (
+            <PmReactButton
+              open={reactOpen}
+              mine={reactionMap[myUid] ?? null}
+              below={i === 0}
+              onToggle={() => {
+                setSelectedKey(null);
+                setReactKey(reactOpen ? null : row.key);
+              }}
+              onPick={(picked) => {
+                handleReact(message, picked).catch((err) => {
+                  console.error('[pm-dialog] react task failed', err);
+                });
+              }}
+            />
+          )}
+        </div>
+        {!recalled && rendered.hasExternalLink && (
+          <div class="pm-message-link-safety" role="note">
+            {lt(SAFETY_NOTICE, SAFETY_NOTICE)}
+          </div>
+        )}
+        {showMeta && (
+          <div class="pm-message-meta">
+            {failed && item ? (
+              <>
+                <span class="pm-message-fail">
+                  <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+                    <circle cx="8" cy="8" r="7" />
+                    <path d="M8 4.6v4.1M8 11.2v.2" />
+                  </svg>
+                  {sendFailText(item)}
+                </span>
+                <button type="button" class="pm-message-retry" onClick={() => retryPm(item.localId)}>
+                  {lt('重試', '重試')}
+                </button>
+                <button type="button" class="pm-message-discard" onClick={() => discardPm(item.localId)}>
+                  {lt('刪除', '刪除')}
+                </button>
+              </>
+            ) : (
+              <span>{metaParts.join(' · ')}</span>
+            )}
+          </div>
+        )}
+        {selected && message && (
+          <PmBubbleMenu
+            messageId={messageId}
+            onEdit={() => {
+              setSelectedKey(null);
+              handleEdit(message).catch((err) => {
+                console.error('[pm-dialog] edit task failed', err);
+              });
+            }}
+            onRecall={() => {
+              setSelectedKey(null);
+              handleRecall(message).catch((err) => {
+                console.error('[pm-dialog] recall task failed', err);
+              });
+            }}
+          />
+        )}
+      </article>,
+    );
+  });
+
+  const bodyLength = composeBody.length;
+  const canSend = composeBody.trim().length > 0;
+
   return createPortal(
-    <div class="legacy-ui">
-      <div
-        id="pm-dialog-overlay"
-        class="pm-dialog-overlay"
-        style={{ display: 'flex' }}
-        ref={overlayRef}
-        onClick={(event) => {
-          if (event.target === event.currentTarget) closePmDialog();
-        }}
+    <div
+      id="pm-dialog-overlay"
+      class="pm-dialog-overlay"
+      ref={overlayRef}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) closePmDialog();
+      }}
+    >
+      <section
+        class="pm-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-label={lt('私訊對話', '私訊對話')}
       >
-        <section
-          class="pm-dialog"
-          role="dialog"
-          aria-modal="true"
-          aria-label={lt('私訊對話', '私訊對話')}
-        >
-          <header class="pm-dialog-header">
-            <button
-              type="button"
-              class="pm-dialog-avatar"
-              aria-label={lt('Open user profile', 'Open user profile')}
-              data-peer-uid={target.uid}
-              data-peer-name={peerName}
-              onClick={handlePeerProfile}
-            >
-              {target.pictureUrl && !avatarError ? (
-                <img
-                  src={target.pictureUrl}
-                  alt=""
-                  loading="lazy"
-                  decoding="async"
-                  referrerPolicy="no-referrer"
-                  onError={() => setAvatarError(true)}
-                />
-              ) : (
-                <span>{peerInitial}</span>
-              )}
-            </button>
-            <div
-              class={`pm-dialog-title${searchExpanded ? ' is-search-open' : ''}`}
-            >
+        <header class="pm-dialog-header">
+          <button
+            type="button"
+            class="pm-dialog-close"
+            aria-label={lt('關閉', '關閉')}
+            onClick={() => closePmDialog()}
+          >
+            {/* 手機全螢幕用返回箭頭、寬螢幕卡片用 ×（CSS 切換）。 */}
+            <svg class="pm-dialog-close-back" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M14.5 5.5 8 12l6.5 6.5" />
+            </svg>
+            <svg class="pm-dialog-close-x" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M6.5 6.5l11 11M17.5 6.5l-11 11" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            class="pm-dialog-avatar"
+            aria-label={lt('Open user profile', 'Open user profile')}
+            data-peer-uid={target.uid}
+            data-peer-name={peerName}
+            onClick={handlePeerProfile}
+          >
+            {avatar(false)}
+          </button>
+          {/* 第三版：暱稱放進卡片（太長省略），非好友時加好友／關注兩顆圓鈕與暱稱同一排，取代第二版標題下的細列。 */}
+          <span class="pm-dialog-title">
+            <span class="pm-dialog-namecard">
               <strong class="pm-dialog-peer-name" data-no-translate>
                 {peerName}
               </strong>
-              <div class="pm-dialog-peer-line">
-                <span class="pm-dialog-peer-sub" data-no-translate>
-                  {target.uid}
-                </span>
-                <button
-                  type="button"
-                  class={`pm-dialog-search-toggle${searchExpanded ? ' is-active' : ''}`}
-                  aria-label={lt('搜尋對話', '搜尋對話')}
-                  aria-expanded={searchExpanded}
-                  onClick={toggleSearch}
-                >
-                  <svg
-                    class="pm-dialog-search-icon"
-                    viewBox="0 0 24 24"
-                    aria-hidden="true"
-                    focusable="false"
-                  >
-                    <path d="M10.75 5.25a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11Z" />
-                    <path d="m15 15 4 4" />
-                  </svg>
-                </button>
-                <input
-                  ref={searchInputRef}
-                  class="pm-dialog-search"
-                  type="search"
-                  placeholder={lt('搜尋', '搜尋')}
-                  value={searchKeyword}
-                  onInput={(event) => setSearchKeyword(event.currentTarget.value)}
-                />
-              </div>
-            </div>
-            <button
-              type="button"
-              class="pm-dialog-close"
-              aria-label={lt('關閉', '關閉')}
-              onClick={() => closePmDialog()}
-            >
-              ×
-            </button>
-          </header>
-
-          <div class="pm-dialog-messages" ref={listRef}>
-            {filteredMessages.length > 0 ? (
-              filteredMessages.map((message, index) => {
-                const messageId = getMessageId(message) || `message-${index}`;
-                const own = message.fromUid === myUid || message.direction === 'out';
-                const status = String(message.status || 'active');
-                const recalled = status === 'recalled';
-                const peerRead = own && message.peerRead === true;
-                const isBusy = busyAction?.messageId === getMessageId(message);
-                const canEditOrRecall = own && !recalled && !peerRead && !isBusy;
-                const bodyText = recalled
-                  ? lt('訊息已撤回', '訊息已撤回')
-                  : String(message.body ?? '');
-                const rendered = renderPmMessageBody(bodyText);
-
-                const metaParts: string[] = [];
-                const time = formatPmTime(message.createdAt);
-                if (time) metaParts.push(time);
-                if (isBusy) {
-                  metaParts.push(
-                    busyAction?.type === 'recalling'
-                      ? lt('撤回中', '撤回中')
-                      : lt('編輯中', '編輯中'),
-                  );
-                }
-                if (status === 'edited') metaParts.push(lt('已編輯', '已編輯'));
-                if (peerRead) metaParts.push(lt('已讀', '已讀'));
-
-                return (
-                  <article
-                    key={messageId}
-                    class={`pm-message${own ? ' is-own' : ' is-peer'}${
-                      recalled ? ' is-recalled' : ''
-                    }${isBusy ? ' is-pending' : ''}`}
-                  >
-                    <div class="pm-message-bubble">{rendered.nodes}</div>
-                    {!recalled && rendered.hasExternalLink && (
-                      <div class="pm-message-link-safety" role="note">
-                        {lt(SAFETY_NOTICE, SAFETY_NOTICE)}
-                      </div>
-                    )}
-                    <div class="pm-message-meta">
-                      {metaParts.length > 0 && <span>{metaParts.join(' · ')}</span>}
-                      {canEditOrRecall && (
-                        <span class="pm-message-actions">
-                          <button
-                            type="button"
-                            data-pm-action="edit"
-                            data-message-id={getMessageId(message)}
-                            onClick={() => {
-                              handleEdit(message).catch((err) => {
-                                console.error('[pm-dialog] edit task failed', err);
-                              });
-                            }}
-                          >
-                            {lt('編輯', '編輯')}
-                          </button>
-                          <button
-                            type="button"
-                            data-pm-action="recall"
-                            data-message-id={getMessageId(message)}
-                            onClick={() => {
-                              handleRecall(message).catch((err) => {
-                                console.error('[pm-dialog] recall task failed', err);
-                              });
-                            }}
-                          >
-                            {lt('撤回', '撤回')}
-                          </button>
-                        </span>
-                      )}
-                    </div>
-                  </article>
-                );
-              })
-            ) : (
-              <div class="pm-empty pm-empty-dialog">
-                {lt('沒有符合條件的訊息', '沒有符合條件的訊息')}
-              </div>
-            )}
-          </div>
-
-          <form
-            class="pm-dialog-compose"
-            onSubmit={(event) => {
-              event.preventDefault();
-              handleSend().catch((err) => {
-                console.error('[pm-dialog] send task failed', err);
-              });
-            }}
+              {notFriend && <span class="pm-dialog-tag">{lt('非好友', '非好友')}</span>}
+            </span>
+          </span>
+          {notFriend && (
+            <span class="pm-dialog-soc">
+              <FriendFollowButtons viewerUid={myUid} peerUid={target.uid} peerName={peerName} variant="chat" />
+            </span>
+          )}
+          <button
+            type="button"
+            class={`pm-dialog-search-toggle${searchExpanded ? ' is-active' : ''}`}
+            aria-label={lt('搜尋對話', '搜尋對話')}
+            aria-expanded={searchExpanded}
+            onClick={toggleSearch}
           >
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <circle cx="10.75" cy="10.75" r="5.75" />
+              <path d="m15.2 15.2 4.3 4.3" />
+            </svg>
+          </button>
+        </header>
+        {searchExpanded && (
+          <div class="pm-dialog-searchbar">
+            <input
+              ref={searchInputRef}
+              class="pm-dialog-search"
+              type="search"
+              placeholder={lt('搜尋', '搜尋')}
+              value={searchKeyword}
+              onInput={(event) => setSearchKeyword(event.currentTarget.value)}
+            />
+          </div>
+        )}
+
+        <div
+          class="pm-dialog-messages"
+          ref={listRef}
+          onClick={(event) => {
+            if (selectedKey && !(event.target as Element | null)?.closest('.pm-message.is-selected')) {
+              setSelectedKey(null);
+            }
+          }}
+        >
+          {messageNodes.length > 0 ? (
+            messageNodes
+          ) : keyword ? (
+            <div class="pm-empty-dialog">
+              {lt('沒有符合條件的訊息', '沒有符合條件的訊息')}
+            </div>
+          ) : loaded ? (
+            <div class="pm-dialog-hello" aria-hidden="true">
+              <span class="pm-dialog-hello-avatar">{avatar(true)}</span>
+              <strong data-no-translate>{peerName}</strong>
+            </div>
+          ) : null}
+        </div>
+
+        <form
+          class="pm-dialog-compose"
+          onSubmit={(event) => {
+            event.preventDefault();
+            handleSend();
+          }}
+        >
+          <div class="pm-dialog-field">
             <textarea
               ref={inputRef}
               class="pm-dialog-input"
               maxLength={PM_MAX_BODY_LENGTH}
               rows={1}
-              placeholder={lt('輸入訊息，最多 {max} 字', '輸入訊息，最多 {max} 字', {
-                max: PM_MAX_BODY_LENGTH,
-              })}
+              placeholder={lt('輸入訊息', '輸入訊息')}
+              aria-label={lt('輸入訊息', '輸入訊息')}
               value={composeBody}
               onInput={(event) => {
                 setComposeBody(event.currentTarget.value);
                 resizeInput();
               }}
             />
-            <ActionRingButton control={sendRing} busyLabel={lt('送出中', '送出中')} type="submit"
-              class="pm-dialog-send" disabled={sending}>
-              {sending ? lt('送出中', '送出中') : lt('送出', '送出')}
-            </ActionRingButton>
-          </form>
-        </section>
-      </div>
+            {bodyLength >= PM_COUNT_SHOW_FROM && (
+              <span class="pm-dialog-count" aria-live="polite">
+                {bodyLength}/{PM_MAX_BODY_LENGTH}
+              </span>
+            )}
+          </div>
+          <button
+            type="submit"
+            class="pm-dialog-send"
+            aria-label={lt('送出', '送出')}
+            disabled={!canSend}
+            // 送出時不讓輸入框失焦：手機鍵盤不收起，可連續輸入。
+            onPointerDown={(event) => event.preventDefault()}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M12 19V5.5M6.2 11.2 12 5.4l5.8 5.8" />
+            </svg>
+          </button>
+        </form>
+      </section>
     </div>,
     document.body,
   );

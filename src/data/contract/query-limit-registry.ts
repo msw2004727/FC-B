@@ -512,6 +512,23 @@ export const QUERY_LIMIT_REGISTRY: Readonly<Record<string, QueryLimitFile>> = {
       },
     ],
   },
+  'src/features/inbox/data/pm-chat-firestore.ts': {
+    calls: 2,
+    entries: [
+      {
+        purpose: '私訊群組清單監聽（PM_THREAD_LIMIT 50，pmGroups memberUids array-contains）',
+        orderBy: 'lastMessageAt desc',
+        overflow: '有排序，截掉最久沒動的群組（每人群組上限遠低於 50）',
+        status: 'ok',
+      },
+      {
+        purpose: '單一群組訊息監聽（PM_MESSAGE_LIMIT 50，seq > joinedSeq）',
+        orderBy: 'seq desc',
+        overflow: '有排序，截掉最舊的訊息',
+        status: 'ok',
+      },
+    ],
+  },
   'src/features/inbox/data/pm-repo.ts': {
     calls: 2,
     entries: [

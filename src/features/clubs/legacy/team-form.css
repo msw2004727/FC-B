@@ -51,8 +51,7 @@
 }
 
 #create-team-modal .team-tag,
-#create-team-modal .tus-name,
-#create-team-modal .tus-uid {
+#create-team-modal .tus-name {
   max-width: 100%;
   overflow-wrap: anywhere;
 }

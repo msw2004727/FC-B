@@ -1,0 +1,92 @@
+/* 左緣私訊書籤（站長 12-11 第三版手繪：弧形梯形分頁）：貼齊螢幕左緣，上下肩部用內凹弧線從邊緣長出，
+   外側是垂直直邊、上下圓角，像轉了 90 度的瀏覽器分頁；圖示與首次紅點在外側直邊區。
+   取代第二版離邊 3px 的膠囊；位置凍結、不自動收起。只接受點擊（不做拖拉，避開 iOS／LINE 左緣返回手勢）。
+   z-index 70：高於首頁兩顆浮球（60），低於頂部列／底部導覽（900）、主選單（#side-drawer 960）與所有彈窗——主選單打開時會蓋過書籤。
+   抽屜打開時（.is-open）：用抽屜同一套動畫（.3s cubic-bezier(.4,0,.2,1)）平移到抽屜右緣，像把手；
+   圖層升到 945（私訊抽屜與遮罩 940 之上、主選單遮罩 950 之下）。收合時等滑回來才降回 70。 */
+.dm-dock-tab {
+  --dm-tab-a: rgba(255, 255, 255, .99);
+  --dm-tab-b: rgba(238, 242, 248, .97);
+  --dm-tab-edge: rgba(176, 188, 204, .95);
+  position: fixed;
+  top: 56%;
+  left: calc(env(safe-area-inset-left, 0px) - 1px);
+  z-index: 70;
+  width: 27px;
+  height: 88px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #0f8f86;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  filter: drop-shadow(1px 4px 7px rgba(15, 23, 42, .2));
+  transition: transform .3s cubic-bezier(.4, 0, .2, 1), z-index 0s linear .3s;
+}
+/* 平移量＝抽屜寬（.dm-panel 的 min(340px, 88vw)）扣掉左側安全區（書籤本來就從安全區起算）。 */
+.dm-dock-tab.is-open {
+  z-index: 945;
+  transform: translateX(calc(min(340px, 88vw) - env(safe-area-inset-left, 0px)));
+  transition: transform .3s cubic-bezier(.4, 0, .2, 1), z-index 0s;
+}
+/* 點擊範圍：整個外形 88px 高，再往右多 10px；不往左延伸（左緣留給返回手勢）。 */
+.dm-dock-tab::before { content: ''; position: absolute; inset: 0 -10px 0 0; }
+.dm-dock-tab:focus-visible { outline: none; }
+.dm-dock-tab:focus-visible .dm-dock-shape path { stroke: var(--color-focus-ring); stroke-width: 2; }
+.dm-dock-shape {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.dm-dock-shape path {
+  fill: url(#dm-dock-glass);
+  stroke: var(--dm-tab-edge);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.dm-dock-stop-a { stop-color: var(--dm-tab-a); }
+.dm-dock-stop-b { stop-color: var(--dm-tab-b); }
+.dm-dock-icon {
+  position: absolute;
+  top: 35px;
+  left: 5px;
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.dm-dock-dot {
+  position: absolute;
+  top: 30px;
+  left: 16px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ef4444;
+}
+[data-theme="dark"] .dm-dock-tab {
+  --dm-tab-a: rgba(52, 62, 84, .99);
+  --dm-tab-b: rgba(32, 40, 56, .98);
+  --dm-tab-edge: rgba(255, 255, 255, .14);
+  color: #34d3c4;
+  filter: drop-shadow(1px 4px 8px rgba(0, 0, 0, .6));
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .dm-dock-tab {
+    --dm-tab-a: rgba(52, 62, 84, .99);
+  --dm-tab-b: rgba(32, 40, 56, .98);
+    --dm-tab-edge: rgba(255, 255, 255, .14);
+    color: #34d3c4;
+    filter: drop-shadow(1px 4px 8px rgba(0, 0, 0, .6));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dm-dock-tab,
+  .dm-dock-tab.is-open { transition: none; }
+}

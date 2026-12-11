@@ -191,7 +191,8 @@ export function PmBubbleHost({ uid }: { uid: string | null }): JSX.Element | nul
   if (!bubble) return null;
 
   const isReminder = bubble.mode === 'reminder';
-  const titleText = bubble.peerName || bubble.peerUid;
+  // 名字缺值顯示「未知用戶」，不露出 UID（2026-12-11 站長）。
+  const titleText = bubble.peerName || lt('未知用戶', '未知用戶');
 
   let statusText: string;
   if (isReminder) {

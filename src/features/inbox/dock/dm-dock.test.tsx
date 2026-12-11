@@ -1,0 +1,245 @@
+// 左緣私訊書籤與抽屜：名單組成、首次紅點、打開才讀、點列開對話框、群組頁籤（後端未開放時不出現）。
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { PmThread } from '../data/pm-repo';
+import { setPmChatApi } from '../data/pm-chat-api';
+import { createMemoryPmChatApi } from '../data/pm-chat-memory';
+import { buildDmRows, buildGroupRows, indexThreads } from './dm-dock-model';
+
+const ME = `U${'0'.repeat(32)}`;
+const A = `U${'1'.repeat(32)}`;
+const B = `U${'2'.repeat(32)}`;
+const C = `U${'3'.repeat(32)}`;
+const D = `U${'4'.repeat(32)}`;
+
+const friendsMod = vi.hoisted(() => ({
+  graph: null as null | { entries: Record<string, unknown>; loadedAt: number },
+  loadGraph: vi.fn(),
+  loadAvatars: vi.fn(),
+  peekGraph: vi.fn(),
+  subscribeFriends: vi.fn(() => () => undefined),
+}));
+vi.mock('@/features/profile/friends/use-friends', () => ({
+  loadFriendsModule: async () => friendsMod,
+}));
+const inbox = vi.hoisted(() => ({ threads: [] as PmThread[], ensure: vi.fn() }));
+vi.mock('../data/inbox-store', () => ({
+  useInboxStore: () => ({ uid: 'x', threads: inbox.threads, threadsStatus: 'ready', messages: [], messagesStatus: 'ready' }),
+  ensureInboxStore: inbox.ensure,
+}));
+const dialog = vi.hoisted(() => ({ open: vi.fn(), openGroup: vi.fn() }));
+vi.mock('../components/pm-dialog-store', () => ({ openPmDialog: dialog.open, usePmDialogTarget: () => null }));
+vi.mock('../components/pm-group-store', () => ({ openPmGroupDialog: dialog.openGroup, usePmGroupTarget: () => null }));
+const badge = vi.hoisted(() => ({ pmUnread: 0 }));
+vi.mock('../data/inbox-badge', () => ({ useInboxBadgeCounts: () => ({ inboxUnread: 0, pmUnread: badge.pmUnread }) }));
+vi.mock('preact-iso', () => ({ useLocation: () => ({ path: '/', url: '/', route: () => undefined }) }));
+vi.mock('@/core/overlay-back', () => ({ pushOverlay: () => () => undefined }));
+
+import { DmDrawer } from './DmDrawer';
+import { DM_DOCK_SEEN_KEY, DmDock } from './DmDock';
+
+const NOW = Date.now();
+const ENTRIES = {
+  [A]: { f: true, fr: true, n: '阿明' },
+  [B]: { f: false, fr: true, n: 'Betty' },
+  [C]: { f: true, fr: false, n: '小美' },
+  [D]: { f: true, fr: true },
+};
+const THREADS: PmThread[] = [
+  { id: 't1', peerUid: B, lastMessageBody: '明天見', lastMessageAt: NOW - 1000, unreadCount: 2 },
+  { id: 't2', peerUid: D, lastMessageBody: '', lastMessageStatus: 'recalled', lastMessageAt: NOW - 5000, peerName: '舊名' },
+];
+
+describe('DmDock 書籤', () => {
+  afterEach(() => {
+    cleanup();
+    window.localStorage.removeItem(DM_DOCK_SEEN_KEY);
+    badge.pmUnread = 0;
+  });
+  it('第一次亮紅點，點過一次就記住不再亮；之後只有未讀私訊才亮', () => {
+    window.localStorage.removeItem(DM_DOCK_SEEN_KEY);
+    const view = render(<DmDock uid={ME} />);
+    const tab = screen.getByRole('button', { name: '好友與私訊' });
+    expect(tab.querySelector('.dm-dock-dot')).not.toBeNull();
+    fireEvent.click(tab);
+    expect(window.localStorage.getItem(DM_DOCK_SEEN_KEY)).toBe('1');
+    expect(tab.querySelector('.dm-dock-dot')).toBeNull();
+    view.unmount();
+    render(<DmDock uid={ME} />);
+    expect(screen.getByRole('button', { name: '好友與私訊' }).querySelector('.dm-dock-dot')).toBeNull();
+    cleanup();
+    badge.pmUnread = 3;
+    render(<DmDock uid={ME} />);
+    expect(screen.getByRole('button', { name: '好友與私訊' }).querySelector('.dm-dock-dot')).not.toBeNull();
+  });
+  it('位置凍結：頁面欄位輸入時也不收起（第三版拿掉所有自動收起）', () => {
+    const input = document.createElement('input');
+    document.body.appendChild(input);
+    render(<DmDock uid={ME} />);
+    act(() => input.focus());
+    const tab = screen.getByRole('button', { name: '好友與私訊' });
+    expect(tab.className).toBe('dm-dock-tab');
+    input.remove();
+  });
+  it('打開時書籤跟著抽屜滑到右緣（is-open）；再點書籤＝收合', () => {
+    window.localStorage.setItem(DM_DOCK_SEEN_KEY, '1');
+    render(<DmDock uid={ME} />);
+    const tab = screen.getByRole('button', { name: '好友與私訊' });
+    expect(tab.className).toBe('dm-dock-tab');
+    fireEvent.click(tab);
+    expect(tab.getAttribute('aria-expanded')).toBe('true');
+    expect(tab.className).toContain('is-open');
+    fireEvent.click(tab);
+    expect(tab.getAttribute('aria-expanded')).toBe('false');
+    expect(tab.className).toBe('dm-dock-tab');
+  });
+  it('未登入不顯示', () => {
+    render(<DmDock uid={null} />);
+    expect(screen.queryByRole('button', { name: '好友與私訊' })).toBeNull();
+  });
+});
+
+describe('buildGroupRows', () => {
+  it('最後一句帶發言者、撤回換字、依時間新→舊', () => {
+    const rows = buildGroupRows([
+      { groupId: 'g1', name: '舊群', memberCount: 3, lastMessageBody: 'hi', lastMessageAt: 10 },
+      { groupId: 'g2', name: '新群', memberCount: 5, lastMessageBody: '明天見', lastSenderName: '阿明', lastMessageAt: 20, unreadCount: 2 },
+      { groupId: 'g3', name: '撤回', memberCount: 2, lastMessageBody: '', lastMessageStatus: 'recalled', lastSenderName: '小美', lastMessageAt: 5 },
+      { groupId: 'g4', name: '空群', memberCount: 2 },
+    ], '訊息已撤回');
+    expect(rows.map((r) => r.groupId)).toEqual(['g2', 'g1', 'g3', 'g4']);
+    expect(rows[0]).toMatchObject({ lastLine: '阿明：明天見', unread: 2 });
+    expect(rows[1]!.lastLine).toBe('hi');
+    expect(rows[2]).toMatchObject({ lastLine: '小美：訊息已撤回', recalled: true });
+    expect(rows[3]!.lastLine).toBeNull();
+  });
+});
+
+describe('buildDmRows', () => {
+  const byPeer = indexThreads(THREADS, ME);
+  it('好友頁籤：互為好友；有對話的依時間在前，沒對話的依名字；缺名字用對話名，再缺用代稱', () => {
+    const rows = buildDmRows(ENTRIES, 'friends', byPeer, {}, '未知用戶');
+    expect(rows.map((r) => r.uid)).toEqual([B, D, A]);
+    expect(rows[0]).toEqual(expect.objectContaining({ lastBody: '明天見', unread: 2 }));
+    expect(rows[1]).toEqual(expect.objectContaining({ name: '舊名', recalled: true, lastBody: '' }));
+    expect(rows[2]).toEqual(expect.objectContaining({ name: '阿明', lastBody: null, lastAt: null }));
+  });
+  it('關注頁籤：我關注、還不是好友', () => {
+    expect(buildDmRows(ENTRIES, 'following', byPeer, {}, '?').map((r) => r.uid)).toEqual([C]);
+  });
+});
+
+describe('DmDrawer', () => {
+  beforeEach(() => {
+    friendsMod.graph = null;
+    friendsMod.loadGraph.mockReset();
+    friendsMod.loadAvatars.mockReset();
+    friendsMod.peekGraph.mockReset();
+    friendsMod.peekGraph.mockImplementation(() => friendsMod.graph);
+    friendsMod.loadAvatars.mockResolvedValue({});
+    inbox.threads = THREADS;
+    inbox.ensure.mockReset();
+    dialog.open.mockReset();
+    dialog.openGroup.mockReset();
+    setPmChatApi(null);
+  });
+  afterEach(() => {
+    cleanup();
+    setPmChatApi(null);
+  });
+
+  it('關著時不讀；打開才讀名單，列出最後一句與未讀，點列開 1:1 對話框', async () => {
+    friendsMod.loadGraph.mockImplementation(async () => {
+      friendsMod.graph = { entries: ENTRIES, loadedAt: Date.now() };
+      return friendsMod.graph;
+    });
+    const onClose = vi.fn();
+    const view = render(<DmDrawer uid={ME} open={false} onClose={onClose} />);
+    await act(async () => { await Promise.resolve(); });
+    expect(friendsMod.loadGraph).not.toHaveBeenCalled();
+
+    view.rerender(<DmDrawer uid={ME} open onClose={onClose} />);
+    await waitFor(() => expect(screen.getByText('明天見')).toBeTruthy());
+    expect(friendsMod.loadGraph).toHaveBeenCalledWith(ME, { force: true });
+    expect(inbox.ensure).toHaveBeenCalledWith(ME);
+    expect(screen.getByText('2')).toBeTruthy();
+    expect(document.body.textContent).not.toContain(B);
+
+    fireEvent.click(screen.getByText('Betty'));
+    expect(onClose).toHaveBeenCalled();
+    expect(dialog.open).toHaveBeenCalledWith({ uid: B, name: 'Betty' });
+
+    fireEvent.click(screen.getByRole('tab', { name: /關注/ }));
+    expect(screen.getByText('小美')).toBeTruthy();
+    // 後端未開放：沒有群組頁籤
+    expect(screen.queryByRole('tab', { name: /群組/ })).toBeNull();
+  });
+
+  it('抽屜關閉：右上角「<」（關閉）、點遮罩空白處、Esc 都會收合', async () => {
+    friendsMod.loadGraph.mockImplementation(async () => {
+      friendsMod.graph = { entries: ENTRIES, loadedAt: Date.now() };
+      return friendsMod.graph;
+    });
+    const onClose = vi.fn();
+    const { container } = render(<DmDrawer uid={ME} open onClose={onClose} />);
+    await waitFor(() => expect(screen.getByText('明天見')).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: '關閉' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    fireEvent.click(container.querySelector('.dm-drawer')!);
+    expect(onClose).toHaveBeenCalledTimes(2);
+    fireEvent.click(container.querySelector('.dm-panel')!);
+    expect(onClose).toHaveBeenCalledTimes(2);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(3);
+  });
+
+  it('群組頁籤：列出群組與最後一句、點列開群組聊天室；可建立群組', async () => {
+    friendsMod.loadGraph.mockImplementation(async () => {
+      friendsMod.graph = { entries: ENTRIES, loadedAt: Date.now() };
+      return friendsMod.graph;
+    });
+    const api = createMemoryPmChatApi({
+      me: ME,
+      directory: { [ME]: { name: '我' }, [A]: { name: '阿明' }, [B]: { name: 'Betty' } },
+      groups: [{
+        info: { groupId: 'g1', name: '週六羽球', ownerUid: ME, members: [{ uid: ME, name: '我' }, { uid: A, name: '阿明' }] },
+        messages: [{ id: 'm1', fromUid: A, senderName: '阿明', body: '幾點集合', createdAt: NOW - 100 }],
+        unread: 1,
+      }],
+    });
+    setPmChatApi(api);
+    const onClose = vi.fn();
+    render(<DmDrawer uid={ME} open onClose={onClose} />);
+    fireEvent.click(await screen.findByRole('tab', { name: /群組/ }));
+    await waitFor(() => expect(screen.getByText('阿明：幾點集合')).toBeTruthy());
+    fireEvent.click(screen.getByText('週六羽球'));
+    expect(dialog.openGroup).toHaveBeenCalledWith({ groupId: 'g1', name: '週六羽球' });
+
+    fireEvent.click(screen.getByRole('button', { name: '建立群組' }));
+    fireEvent.input(screen.getByLabelText('群組名稱'), { target: { value: '跑步團' } });
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: /Betty/ })).toBeTruthy());
+    // 只列好友（小美只是關注，不在名單）
+    expect(screen.queryByRole('checkbox', { name: /小美/ })).toBeNull();
+    fireEvent.click(screen.getByRole('checkbox', { name: /Betty/ }));
+    fireEvent.click(screen.getByRole('button', { name: /建立群組（2 人）/ }));
+    await waitFor(() => expect(dialog.openGroup).toHaveBeenLastCalledWith(expect.objectContaining({ name: '跑步團' })));
+  });
+
+  it('讀取失敗：顯示失敗與重試；名單空：顯示空狀態', async () => {
+    friendsMod.loadGraph.mockRejectedValueOnce(new Error('x'));
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    render(<DmDrawer uid={ME} open onClose={() => undefined} />);
+    await waitFor(() => expect(screen.getByText('名單讀取失敗')).toBeTruthy());
+
+    friendsMod.loadGraph.mockImplementationOnce(async () => {
+      friendsMod.graph = { entries: {}, loadedAt: Date.now() };
+      return friendsMod.graph;
+    });
+    fireEvent.click(screen.getByRole('button', { name: '重試' }));
+    await waitFor(() => expect(screen.getByText('還沒有好友')).toBeTruthy());
+    expect(screen.getByText('到活動名單點對方頭像，進個人頁加好友保持聯繫')).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: /關注/ }));
+    expect(screen.getByText('關注後，對方開的活動會出現在上方鈴鐺')).toBeTruthy();
+  });
+});

@@ -131,6 +131,10 @@ import type {
   SearchPmAuditUsersRequest,
   SearchPmAuditUsersResponse,
   SendPrivateMessageRequest,
+  PmGroupActionRequest,
+  PmGroupActionResponse,
+  ReactPrivateMessageRequest,
+  ReactPrivateMessageResponse,
   SendPrivateMessageResponse,
   SaveSportPrefsRequest,
   SaveSportPrefsResponse,
@@ -255,6 +259,8 @@ export interface CallableMap {
     res: MigrateEduCourseAutoEnrollmentsResponse;
   };
   migrateUidFields: { req: MigrateUidFieldsRequest; res: MigrateUidFieldsResponse };
+  pmGroupAction: { req: PmGroupActionRequest; res: PmGroupActionResponse };
+  reactPrivateMessage: { req: ReactPrivateMessageRequest; res: ReactPrivateMessageResponse };
   recallPrivateMessage: { req: RecallPrivateMessageRequest; res: RecallPrivateMessageResponse };
   recountTeamMembers: { req: RecountTeamMembersRequest; res: RecountTeamMembersResponse };
   recordProfileView: { req: RecordProfileViewRequest; res: RecordProfileViewResponse };

@@ -83,8 +83,8 @@ function UserSuggest(props: {
             props.onPick(user.uid);
           }}
         >
+          {/* 2026-12-11 站長：一般用戶不顯示 UID（原本名字下方印出 UID）。 */}
           <span class="tus-name">{FRIENDS_ENABLED && <FriendMark uid={user.uid} />}{user.name}</span>
-          <span class="tus-uid">{user.uid}</span>
         </button>
       ))}
     </div>

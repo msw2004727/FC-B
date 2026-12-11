@@ -47,6 +47,11 @@ const ROLE_LABELS: Record<UserRole, string> = {
   super_admin: '總管',
 };
 
+/** 身分名稱（同 title 用的 A label）；私訊名單的身分小標籤共用。 */
+export function userRoleLabel(role: UserRole): string {
+  return ROLE_LABELS[role] ?? ROLE_LABELS.user;
+}
+
 /** 身分底色 class（R-UI-020／021 同一份對照）；賽事名單沒有 uid、不能用 UserTag 時共用。 */
 export function userCapsuleRoleClass(role: UserRole): string {
   return roleClass(role);

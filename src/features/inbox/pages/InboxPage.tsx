@@ -918,7 +918,9 @@ export default function InboxPage(): JSX.Element {
                 );
                 const peerUid = String(thread.peerUid ?? '');
                 const unreadCount = Math.max(0, Number(thread.unreadCount ?? 0));
-                const peerName = String(thread.peerName || thread.peerUid || '');
+                // 名字缺值顯示「未知用戶」，不露出 UID（2026-12-11 站長）；開對話框時也不帶這個代稱當名字。
+                const realName = String(thread.peerName || '');
+                const peerName = realName || lt('未知用戶', '未知用戶');
                 const statusText =
                   thread.lastMessageStatus === 'recalled'
                     ? lt('訊息已撤回', '訊息已撤回')
@@ -937,7 +939,7 @@ export default function InboxPage(): JSX.Element {
                       if (!peerUid) return;
                       openPmDialog({
                         uid: peerUid,
-                        ...(peerName ? { name: peerName } : {}),
+                        ...(realName ? { name: realName } : {}),
                         ...(thread.peerAvatar
                           ? { pictureUrl: String(thread.peerAvatar) }
                           : {}),
