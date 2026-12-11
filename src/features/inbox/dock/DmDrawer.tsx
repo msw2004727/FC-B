@@ -9,6 +9,7 @@ import { pushOverlay } from '@/core/overlay-back';
 import { useUserRoles } from '@/data/user-roles';
 import { useLegacyT } from '@/i18n/i18n';
 import { Avatar } from '@/ui/Avatar';
+import { BusySpinner } from '@/ui/BusySpinner';
 import { toast } from '@/ui/Toast';
 import { loadFriendsModule } from '@/features/profile/friends/use-friends';
 
@@ -104,8 +105,20 @@ function CreateGroup({ uid, onBack, onDone }: { uid: string; onBack: () => void;
         </div>
       </div>
       <div class="dm-create-foot">
-        <button type="button" class="dm-create-go" disabled={!ready} onClick={() => void submit()}>
-          {picked.length > 0 ? lt('建立群組（{n} 人）', '建立群組（{n} 人）', { n: picked.length + 1 }) : lt('建立群組', '建立群組')}
+        {/* 建群要等後端（站長 12-11：轉圈同報名鈕＋「群組正在努力建立中...」）。 */}
+        <button
+          type="button"
+          class={`dm-create-go${busy ? ' is-busy' : ''}`}
+          disabled={!ready}
+          aria-busy={busy}
+          onClick={() => void submit()}
+        >
+          {busy ? (
+            <>
+              <BusySpinner />
+              <span>{lt('群組正在努力建立中...', '群組正在努力建立中...')}</span>
+            </>
+          ) : picked.length > 0 ? lt('建立群組（{n} 人）', '建立群組（{n} 人）', { n: picked.length + 1 }) : lt('建立群組', '建立群組')}
         </button>
       </div>
     </div>

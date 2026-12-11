@@ -10,7 +10,9 @@ export function subscribeConversation(
   onChange: (messages: PmMessage[]) => void,
 ): () => void {
   const list = cid === MEI_CONVERSATION_ID ? MEI_MESSAGES : MESSAGES;
-  const timer = setTimeout(() => onChange(list as PmMessage[]), 30);
+  // ?slow=1：模擬後端慢，截「訊息載入中...」。
+  const slow = new URLSearchParams(window.location.search).get('slow') === '1';
+  const timer = setTimeout(() => onChange(list as PmMessage[]), slow ? 60000 : 30);
   return () => clearTimeout(timer);
 }
 

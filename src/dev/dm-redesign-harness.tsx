@@ -79,7 +79,18 @@ async function start(): Promise<void> {
       const memMod = await memLoader();
       const create = memMod.createMemoryPmChatApi as (o: unknown) => unknown;
       const groups = (fakeData as unknown as { GROUP_SEEDS?: unknown[] }).GROUP_SEEDS ?? [];
-      (apiMod.setPmChatApi as (a: unknown) => void)(create({ me: ME, directory: DIRECTORY, groups, latencyMs: 300 }));
+      // ?slow=1：模擬後端慢（建群／加人／退出等 60 秒、群組訊息延後），截轉圈畫面用。
+      const slow = params.get('slow') === '1';
+      const api = create({ me: ME, directory: DIRECTORY, groups, latencyMs: slow ? 60000 : 300 }) as Record<string, unknown>;
+      if (slow) {
+        const sub = api.subscribeGroupMessages as (...a: unknown[]) => () => void;
+        api.subscribeGroupMessages = (...a: unknown[]) => {
+          let off: (() => void) | null = null;
+          const t = setTimeout(() => { off = sub(...a); }, 60000);
+          return () => { clearTimeout(t); off?.(); };
+        };
+      }
+      (apiMod.setPmChatApi as (a: unknown) => void)(api);
     }
     setInboxBadgeCounts({ inboxUnread: 0, pmUnread: 0 });
     const withChrome = scene !== 'dialog' && scene !== 'inbox';
@@ -107,7 +118,8 @@ async function start(): Promise<void> {
 
     if (scene === 'dialog' || scene === 'chat') {
       const peer = scene === 'chat' ? P.mei : P.ming;
-      if (outboxLoader) {
+      // ?slow=1 截「訊息載入中...」：不預置傳送中訊息（有本機待送訊息時清單不是空的，本來就不顯示載入中）。
+      if (outboxLoader && params.get('slow') !== '1') {
         const outbox = await outboxLoader();
         const enqueue = outbox.enqueuePm as (o: string, p: string, b: string, base: string[]) => void;
         win.__DM_PLAN = ['fail-rate', 'hang'];

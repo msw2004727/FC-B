@@ -285,6 +285,8 @@
 }
 .dm-drawer .dm-create-go { color: #fff; }
 .dm-drawer .dm-create-go:disabled { background: var(--dm-seg); color: var(--color-text-muted); cursor: default; }
+/* 建群等後端時（站長 12-11）：維持漸層底、轉圈＋「群組正在努力建立中...」。 */
+.dm-drawer .dm-create-go.is-busy { display: inline-flex; align-items: center; justify-content: center; gap: 8px; background: linear-gradient(135deg, #2563eb, #14b8a6); color: #fff; }
 .dm-state-btn {
   min-height: 34px;
   padding: 0 18px;
