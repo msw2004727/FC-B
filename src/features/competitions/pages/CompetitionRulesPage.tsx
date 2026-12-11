@@ -95,15 +95,17 @@ function RulesEditor({
     setBusy(true);
     setError(null);
     try {
-      await env.actions.setDivisionRules({
+      const res = (await env.actions.setDivisionRules({
         cid,
         dvId: division.dvId,
         rules: rulesInputOf(resolved, edit),
         reason: needReason ? reason.trim() : undefined,
         // 只在有變時帶；沒帶伺服器就不動這個欄位。
         allowDupJersey: dup !== division.allowDupJersey ? dup : undefined,
-      });
-      toast.show({ message: ct('rulesSaved') });
+      })) as { warnings?: unknown } | undefined;
+      // 後端只警告不擋（POINTS_ORDER：勝分低於和分、或負分高於和分），存好後提醒主辦再看一次（規則頁 P3④）。
+      const warned = Array.isArray(res?.warnings) && res.warnings.includes('POINTS_ORDER');
+      toast.show(warned ? { message: ct('rulesPointsOrder'), tone: 'warning' } : { message: ct('rulesSaved') });
       onSaved();
     } catch (err) {
       const info = errorOf(err);

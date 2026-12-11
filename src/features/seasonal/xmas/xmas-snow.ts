@@ -259,7 +259,8 @@ export function startSnow(canvas: HTMLCanvasElement, hosts: () => HTMLElement[])
     if (now - last < FRAME_MS) return;
     const dt = Math.min(now - last, 100);
     last = now;
-    if (!canvas.clientWidth) { needMeasure = true; return; }
+    // 畫布被藏起來（記分全螢幕把 .xd display:none）：停掉迴圈，等 ResizeObserver 看到畫布有寬度再接回。沒有 ResizeObserver 的瀏覽器照舊每格醒來檢查。
+    if (!canvas.clientWidth) { needMeasure = true; if (ro) stop(); return; }
     if (needMeasure) remeasure();
     elapsed += dt * snowClock.k + snowClock.jump;
     snowClock.jump = 0;
@@ -297,6 +298,10 @@ export function startSnow(canvas: HTMLCanvasElement, hosts: () => HTMLElement[])
     paint(0);
   };
 
+  const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => {
+    if (canvas.clientWidth && !raf && !still && document.visibilityState !== 'hidden') run();
+  });
+
   const onVis = (): void => {
     if (document.visibilityState === 'hidden') {
       hiddenAt = Date.now();
@@ -320,6 +325,7 @@ export function startSnow(canvas: HTMLCanvasElement, hosts: () => HTMLElement[])
     if (still) drawStill();
   });
   mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  ro?.observe(canvas);
   document.addEventListener('visibilitychange', onVis);
   window.addEventListener('pagehide', onHide);
   window.addEventListener('pageshow', onShow);
@@ -332,6 +338,7 @@ export function startSnow(canvas: HTMLCanvasElement, hosts: () => HTMLElement[])
   }
   return () => {
     stop();
+    ro?.disconnect();
     mo.disconnect();
     document.removeEventListener('visibilitychange', onVis);
     window.removeEventListener('pagehide', onHide);

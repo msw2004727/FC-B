@@ -372,7 +372,9 @@ describe('未使用的邀請：複製連結／換新連結（站長 12-08）', (
       matches: { cup: [match('mt_9', 9)] },
     });
     const view = draw(env(idleActions(), ended), <StaffPage />);
-    await waitFor(() => expect(view.container.querySelector('[data-invite-link="copy"]')).toBeTruthy());
+    // staff-invite P3-2：結束後接受邀請會被拒（participant acceptInvite COMPETITION_ENDED），本機有存也不出「複製連結」
+    await screen.findByText('尚未使用的邀請');
+    expect(view.container.querySelector('[data-invite-link="copy"]')).toBeNull();
     expect(view.container.querySelector('[data-invite-link="rotate"]')).toBeNull();
   });
 });

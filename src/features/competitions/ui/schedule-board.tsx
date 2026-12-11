@@ -18,6 +18,7 @@ import {
   type ScheduleGroup,
 } from '../data/schedule-present';
 import { rankingRuleKeys } from '../data/tie-present';
+import { rulesOf, tieSteps } from './division-rules';
 import { isEntryPending, sideLabel } from '../data/side-label';
 import { scorerDivisions, type ScorerTables } from '../data/audience';
 import type { CompetitionCategory, DivisionDoc, EntryDoc, StandingDoc, StandingRanking, SummaryEntry } from '../data/types';
@@ -202,6 +203,14 @@ export function MatchSchedule({
   );
 }
 
+/** 公開積分榜「排序規則」：主辦在規則頁改過同分排序（rules.tieBreak）就照組別規則，跟實際排序同一份；沒改過才用舊 ranking（規則頁 P2）。 */
+function standingRuleLines(ct: CompetitionsT, doc: StandingDoc, divisions: readonly DivisionDoc[]): string[] {
+  const division = divisions.find((item) => item.dvId === doc.divisionId);
+  const raw = division?.rulesRaw;
+  if (division && raw && typeof raw === 'object' && raw.tieBreak && typeof raw.tieBreak === 'object') return tieSteps(ct, rulesOf(division));
+  return rankingRuleKeys(rankingFor(doc, divisions)).map((key) => ct(key));
+}
+
 function rankingFor(doc: StandingDoc, divisions: readonly DivisionDoc[]): StandingRanking | null {
   if (doc.ranking) return doc.ranking;
   return divisions.find((division) => division.dvId === doc.divisionId)?.ranking ?? null;
@@ -301,7 +310,7 @@ export function StandingsTable({
               </button>
               {open ? (
                 <ol id={rulesId} class="cpm-rules">
-                  {rankingRuleKeys(rankingFor(doc, divisions)).map((key) => <li key={key}>{ct(key)}</li>)}
+                  {standingRuleLines(ct, doc, divisions).map((line, i) => <li key={i}>{line}</li>)}
                 </ol>
               ) : null}
             </CpCard>
@@ -310,6 +319,12 @@ export function StandingsTable({
       })}
     </div>
   );
+}
+
+/** 舊午休只在當天有場次早於午休開始、也有場次在午休結束後（含）時才插列（顧問 §3.1427 ②）。待定日一律不插。 */
+export function legacyLunchFits(matches: readonly { time?: string | null }[], lunch: { start: string; end: string }): boolean {
+  const times = matches.map((m) => m.time).filter((t): t is string => typeof t === 'string' && t !== '');
+  return times.some((t) => t < lunch.start) && times.some((t) => t >= lunch.end);
 }
 
 export function scheduleGroups(
@@ -338,7 +353,7 @@ export function scheduleGroups(
         ...day,
         breaks: saved.length > 0
           ? saved.filter((b) => b.date === day.key)
-          : day.key === 'tbd' ? [] : [{ date: day.key, start: legacy!.start, end: legacy!.end, label: ct('schedSegLunch') }],
+          : legacyLunchFits(day.matches, legacy!) ? [{ date: day.key, start: legacy!.start, end: legacy!.end, label: ct('schedSegLunch') }] : [],
       })),
     };
   });
