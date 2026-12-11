@@ -74,4 +74,20 @@ describe('AppConfirm（A appConfirm／appAlert）', () => {
     fireEvent.click(screen.getByRole('button', { name: '知道了' }));
     await expect(pending).resolves.toBeUndefined();
   });
+
+  it('有自帶疊層的全螢幕彈窗（data-confirm-host，例如私訊聊天室）開著時，確認框掛進最上面那個，不被它蓋住', async () => {
+    const lower = document.createElement('div');
+    lower.setAttribute('data-confirm-host', '');
+    const upper = document.createElement('div');
+    upper.setAttribute('data-confirm-host', '');
+    document.body.append(lower, upper);
+    const pending = appConfirm('取消關注 小明？');
+    const msg = await screen.findByText('取消關注 小明？');
+    expect(upper.contains(msg)).toBe(true);
+    expect(lower.contains(msg)).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: '取消' }));
+    await expect(pending).resolves.toBe(false);
+    lower.remove();
+    upper.remove();
+  });
 });

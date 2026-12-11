@@ -604,6 +604,7 @@ export function PmGroupDialog(): JSX.Element | null {
   return createPortal(
     <div
       class="pm-dialog-overlay pmg-overlay"
+      data-confirm-host=""
       ref={overlayRef}
       onClick={(event) => {
         if (event.target === event.currentTarget) closePmGroupDialog();
