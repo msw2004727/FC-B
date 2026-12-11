@@ -322,7 +322,8 @@ export function StandingsTable({
 }
 
 /** 舊午休只在當天有場次早於午休開始、也有場次在午休結束後（含）時才插列（顧問 §3.1427 ②）。待定日一律不插。 */
-export function legacyLunchFits(matches: readonly { time?: string | null }[], lunch: { start: string; end: string }): boolean {
+export function legacyLunchFits(dayKey: string, matches: readonly { time?: string | null }[], lunch: { start: string; end: string }): boolean {
+  if (dayKey === 'tbd') return false;
   const times = matches.map((m) => m.time).filter((t): t is string => typeof t === 'string' && t !== '');
   return times.some((t) => t < lunch.start) && times.some((t) => t >= lunch.end);
 }
@@ -353,7 +354,7 @@ export function scheduleGroups(
         ...day,
         breaks: saved.length > 0
           ? saved.filter((b) => b.date === day.key)
-          : legacyLunchFits(day.matches, legacy!) ? [{ date: day.key, start: legacy!.start, end: legacy!.end, label: ct('schedSegLunch') }] : [],
+          : legacyLunchFits(day.key, day.matches, legacy!) ? [{ date: day.key, start: legacy!.start, end: legacy!.end, label: ct('schedSegLunch') }] : [],
       })),
     };
   });

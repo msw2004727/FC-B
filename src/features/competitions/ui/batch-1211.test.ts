@@ -16,7 +16,11 @@ describe('legacyLunchFits', () => {
     ['沒有時間（待定）', at(null, null), false],
     ['沒有場次', [], false],
   ] as const)('%s', (_name, matches, want) => {
-    expect(legacyLunchFits(matches, LUNCH)).toBe(want);
+    expect(legacyLunchFits('2026-12-13', matches, LUNCH)).toBe(want);
+  });
+
+  it('待定日即使場次帶時間也不插', () => {
+    expect(legacyLunchFits('tbd', at('09:00', '14:00'), LUNCH)).toBe(false);
   });
 });
 
