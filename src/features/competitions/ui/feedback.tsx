@@ -29,9 +29,11 @@ export function reasonText(
   const emptyLocked = reason === 'SLOTS_UNFILLED' && p.at === 'schedule' && p.approved === 0;
   // 俱樂部小組第二段：小組名含禁用詞時後端回 BANNED_WORD、field subgroupName；原句「名稱包含不允許的字詞」看不出是小組名、也改不了，另給一句。
   const sgBanned = reason === 'BANNED_WORD' && p.field === 'subgroupName';
+  // 組別規則的補充說明（field 是 'time.note' 這種）含禁用詞：原句「名稱包含…」不貼切，改說補充說明。
+  const noteBanned = reason === 'BANNED_WORD' && typeof p.field === 'string' && p.field.endsWith('.note');
   // 刪組情境（編輯頁帶 at: 'division'）：通用「只有主要主辦可以做這個操作」換成明說刪除組別的句子
   const divDenied = reason === 'NOT_PRIMARY_HOST' && p.at === 'division';
-  const key = divDenied ? 'competitions.divNotPrimary' : ranged ? 'competitions.ageNotEligibleRange' : emptyLocked ? 'competitions.schedEmptyLocked' : sgBanned ? 'competitions.subgroupNameBanned' : cpReasonKey(reason);
+  const key = divDenied ? 'competitions.divNotPrimary' : ranged ? 'competitions.ageNotEligibleRange' : emptyLocked ? 'competitions.schedEmptyLocked' : sgBanned ? 'competitions.subgroupNameBanned' : noteBanned ? 'competitions.noteBanned' : cpReasonKey(reason);
   const text = t(key, p);
   // 翻譯缺漏時 useT 會回鍵名。未知 reason 一定是通用失敗文案，不露出代碼。
   if (!text || text === key || (reason !== '' && text === reason)) {

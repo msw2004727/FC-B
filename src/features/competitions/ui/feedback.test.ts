@@ -31,3 +31,20 @@ describe('BANNED_WORD 在小組名（俱樂部小組第二段 field subgroupName
     expect(reasonText(t, 'BANNED_WORD')).toBe('名稱包含不允許的字詞');
   });
 });
+
+describe('組別規則補充說明的 BANNED_WORD 與 FIELD_LENGTH', () => {
+  const dict: Record<string, string> = {
+    'competitions.reason.BANNED_WORD': '名稱包含不允許的字詞',
+    'competitions.noteBanned': '補充說明包含不允許的字詞',
+    'competitions.reason.FIELD_LENGTH': '字數須介於 {min} 與 {max} 之間',
+  };
+  const t = (key: string, params?: Record<string, string | number>) =>
+    (dict[key] ?? key).replace(/\{(\w+)\}/g, (m, k: string) => (params && k in params ? String(params[k]) : m));
+  it('field 是 xxx.note 用補充說明句；名稱欄照原句', () => {
+    expect(reasonText(t, 'BANNED_WORD', { field: 'late.note' })).toBe('補充說明包含不允許的字詞');
+    expect(reasonText(t, 'BANNED_WORD', { field: 'name' })).toBe('名稱包含不允許的字詞');
+  });
+  it('後端帶 min／max 時字數句寫出上下限', () => {
+    expect(reasonText(t, 'FIELD_LENGTH', { field: 'squad.note', min: 0, max: 200 })).toBe('字數須介於 0 與 200 之間');
+  });
+});
