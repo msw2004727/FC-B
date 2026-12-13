@@ -1,5 +1,5 @@
 // 場次直播連結預覽（站長 12-09）。只畫真元件與假資料，不連 Firestore。
-// ?screen=board|yt|yt-video|dc|host|host-two|page|page-yt|menu  ?theme=light|dark  ?yt=<影片 ID>
+// ?screen=board|yt|yt-video|dc|xb|host|host-two|host-three|page|page-yt|menu  ?theme=light|dark  ?yt=<影片 ID>  ?xb=<XbotGo 代碼>
 import { render } from 'preact';
 import { useState } from 'preact/hooks';
 import { LocationProvider } from 'preact-iso';
@@ -38,7 +38,7 @@ const ENTRIES: SummaryEntry[] = [
 ];
 const LINKS: Record<string, LiveLink[]> = {
   m1: [{ p: 'youtube', id: 'aqz-KE-bpKQ' }],
-  m2: [{ p: 'youtube', id: YT_LIVE }, { p: 'discord', id: 'demo-cup' }],
+  m2: [{ p: 'youtube', id: YT_LIVE }, { p: 'discord', id: 'demo-cup' }, { p: 'xbotgo', id: params.get('xb') || 't16k6j' }],
   m3: [{ p: 'discord', id: 'demo-cup' }],
 };
 
@@ -54,6 +54,7 @@ function Board() {
 const INIT: Record<string, LiveLink[]> = {
   host: [{ p: 'youtube', id: '4t4AQ15yj1M' }],
   'host-two': [{ p: 'youtube', id: '4t4AQ15yj1M' }, { p: 'discord', id: 'demo-cup' }],
+  'host-three': [{ p: 'youtube', id: '4t4AQ15yj1M' }, { p: 'discord', id: 'demo-cup' }, { p: 'xbotgo', id: 't16k6j' }],
 };
 function Host() {
   const ct = ctOrKey(useCompetitionsT());
@@ -111,6 +112,7 @@ async function start(): Promise<void> {
     if (screenName === 'yt') clickChip('YouTube', 1);
     if (screenName === 'yt-video') clickChip('YouTube', 0);
     if (screenName === 'dc') clickChip('Discord', 1);
+    if (screenName === 'xb') clickChip('XbotGo', 0);
     if (screenName === 'page-yt') { await new Promise((r) => setTimeout(r, 300)); clickChip('YouTube', 0); }
     win.__CPS_READY = true;
   } catch (err) {

@@ -543,7 +543,7 @@
   "reschedTime": "時間",
   "liveTitle": "直播連結",
   "liveUrl": "直播網址",
-  "livePh": "貼上 YouTube 或 Discord 網址",
+  "livePh": "貼上 YouTube、Discord、XbotGo 網址",
   "liveAdd": "＋ 新增連結",
   "liveBad": "認不出這個網址，目前支援 {list}",
   "liveDup": "{name} 已經有一個連結",

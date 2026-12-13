@@ -16,6 +16,14 @@ export function PlatformLogo({ p, size = 22 }: { p: LivePlatformKey; size?: numb
       </svg>
     );
   }
+  if (p === 'xbotgo') {
+    return (
+      <svg class="lvl-logo" width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="12" cy="12" r="10.5" fill="#F05A22" />
+        <path d="M10 8v8l6.2-4z" fill="#fff" />
+      </svg>
+    );
+  }
   return (
     <svg class="lvl-logo" width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
       <rect x="1.5" y="1.5" width="21" height="21" rx="6" fill="#5865F2" />
@@ -49,7 +57,7 @@ export function LiveLinkChips({ ct, links, onPick }: { ct: CompetitionsT; links:
 }
 
 /**
- * 播放彈窗。YouTube 站內靜音自動播放；Discord 不允許嵌入（X-Frame-Options: DENY），給說明與開啟按鈕。
+ * 播放彈窗。YouTube 站內靜音自動播放、XbotGo 站內播放；Discord 不允許嵌入（X-Frame-Options: DENY），給說明與開啟按鈕。
  * src 一律由登記表樣板組成，不用資料庫字串。關閉＝卸載 iframe，播放隨之停止。
  */
 export function LiveLinkDialog({ ct, link, title, onClose }: { ct: CompetitionsT; link: LiveLink | null; title: string; onClose: () => void }): JSX.Element | null {
@@ -78,7 +86,7 @@ export function LiveLinkDialog({ ct, link, title, onClose }: { ct: CompetitionsT
         </div>
       )}
       <div class="lvl-foot">
-        {embed ? <span class="lvl-foot__hint">{ct('liveMuted')}</span> : <span />}
+        {embed && plat.muted ? <span class="lvl-foot__hint">{ct('liveMuted')}</span> : <span />}
         <Button variant={embed ? 'secondary' : 'primary'} size="sm" onClick={() => openExternal(plat.openUrl(link.id))}>
           {embed ? ct('liveOpenIn', { name }) : ct('liveOpen', { name })}
         </Button>
