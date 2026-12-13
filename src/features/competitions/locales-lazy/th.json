@@ -1048,6 +1048,8 @@
   "cpRulesTitle": "賽事規則",
   "regSoon": "尚未開放報名",
   "regClosed": "報名已結束",
+  "regPaused": "暫停報名",
+  "rulesNoDivisions": "尚未設定組別",
   "rulesTeams": "{n} 隊",
   "rulesRoster": "名單人數",
   "rulesRosterRange": "{min}–{max} 人",

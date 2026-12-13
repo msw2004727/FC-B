@@ -13,7 +13,7 @@ import type { DivisionDoc } from '../data/types';
 import { loadCompetitionsDict } from '../i18n';
 import { CpEnvProvider, type CpInjectedEnv } from '../env';
 import { createFakeCpRepo } from '../testing/fake-cp-repo';
-import { competition, hostActor, idleActions, memberActor, NOW, REG_CLOSE, screenEnv } from '../testing/screen-fixtures';
+import { competition, hostActor, idleActions, memberActor, NOW, REG_CLOSE, REG_OPEN, screenEnv } from '../testing/screen-fixtures';
 import CompetitionDetailPage from './CompetitionDetailPage';
 import CompetitionRulesPage from './CompetitionRulesPage';
 
@@ -164,6 +164,37 @@ describe('賽事規則頁（唯讀）', () => {
     await screen.findByText('公開組');
     const card = view.container.querySelector('.cps-card') as Element;
     expect(card.querySelector('.d2-tag--closed')?.textContent).toBe('報名已結束');
+  });
+
+  it('延期（不能報名）：報名期間內與尚未開放都標「暫停報名」；已截止仍標「報名已結束」（規則頁 P3⑤）', async () => {
+    const postponed = (now: number) => {
+      cleanup();
+      const r = repo({ competitions: [competition({ id: 'cup', status: 'postponed' })] });
+      const view = draw({ actor: memberActor, repo: r, actions: idleActions(), route: { cid: 'cup' }, now }, <CompetitionRulesPage />);
+      return view;
+    };
+    for (const now of [NOW, REG_OPEN - 60_000]) {
+      const view = postponed(now);
+      await screen.findByText('公開組');
+      const card = view.container.querySelector('.cps-card') as Element;
+      expect(card.querySelector('.d2-tag')?.textContent).toBe('暫停報名');
+      expect(card.querySelector('.d2-tag--next, .d2-tag--closed')).toBeNull();
+    }
+    const view = postponed(REG_CLOSE + 60_000);
+    await screen.findByText('公開組');
+    expect((view.container.querySelector('.cps-card') as Element).querySelector('.d2-tag')?.textContent).toBe('報名已結束');
+  });
+
+  it('0 個組別：組別規則那段寫空狀態（規則頁 P3⑥）', async () => {
+    const view = draw({ actor: memberActor, repo: repo({ divisions: { cup: [] } }), actions: idleActions(), route: { cid: 'cup' }, now: NOW }, <CompetitionRulesPage />);
+    expect(await screen.findByText('尚未設定組別')).toBeTruthy();
+    expect(view.container.querySelectorAll('[data-cp-rules-empty]')).toHaveLength(1);
+  });
+
+  it('有組別時不畫空狀態', async () => {
+    const view = draw({ actor: memberActor, repo: repo(), actions: idleActions(), route: { cid: 'cup' }, now: NOW }, <CompetitionRulesPage />);
+    await screen.findByText('公開組');
+    expect(view.container.querySelector('[data-cp-rules-empty]')).toBeNull();
   });
 });
 

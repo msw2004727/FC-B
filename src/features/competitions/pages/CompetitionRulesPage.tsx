@@ -268,6 +268,8 @@ function RulesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Eleme
         <InfoList ct={ct} competition={competition} now={now} />
       </CpCard>
       <RulesTextCard ct={ct} env={env} cid={cid} competition={competition} canEdit={canEdit} />
+      {/* 0 個組別（規則頁 P3⑥）：組別規則那一段寫空狀態，不留白 */}
+      {data.divisions.length === 0 ? <CpCard><p class="cps-note" data-cp-rules-empty="">{ct('rulesNoDivisions')}</p></CpCard> : null}
       {/* 主辦改規則：就地換成編輯卡（不用底部面板，面板在頁面根節點外，加減器樣式吃不到） */}
       {data.divisions.map((division) => (canEdit && editingDivision?.dvId === division.dvId ? (
         <RulesEditor
