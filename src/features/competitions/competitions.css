@@ -688,7 +688,7 @@ html.cp-score-full .cps-root { padding-top: var(--qa-topbar-safe, env(safe-area-
 .cpn-seg{margin-left:.45rem;padding-left:.45rem;border-left:1px solid currentColor;opacity:.72;font-size:.72rem;font-weight:500}
 .cpn-preview{display:flex;align-items:center;gap:6px;min-width:0;white-space:nowrap;margin-top:6px}
 /* 名單職員身份（站長 12-09 方案 B）：整列左色條＋由左淡出的底色，名字後實心職稱（不縮；窄於 480px 時最寬 6em、超過省略：外語長職稱才不會把名字擠光，中文職稱一律完整）。色相同身分標籤；--crs 淡色、--crsd 深色（白字對比 ≥5:1）。 */
-.crs-coach{--crs:245 158 11;--crsd:180 83 9}.crs-captain{--crs:139 92 246;--crsd:109 40 217}.crs-team_leader,.crs-admin{--crs:59 130 246;--crsd:29 78 216}.crs-venue_owner{--crs:234 88 12;--crsd:194 65 12}.crs-super_admin{--crs:239 68 68;--crsd:185 28 28}
+.crs-coach{--crs:245 158 11;--crsd:180 83 9}.crs-captain{--crs:139 92 246;--crsd:109 40 217}.crs-team_leader{--crs:79 70 229;--crsd:55 48 163}.crs-admin{--crs:59 130 246;--crsd:29 78 216}.crs-venue_owner{--crs:234 88 12;--crsd:194 65 12}.crs-super_admin{--crs:239 68 68;--crsd:185 28 28}
 .crs-host{--crs:16 185 129;--crsd:4 120 87}.crs-coHost{--crs:20 184 166;--crsd:15 118 110}.crs-referee{--crs:100 116 139;--crsd:51 65 85}.crs-scorer{--crs:14 165 233;--crsd:3 105 161}
 .cps-player.crs{margin-inline:-8px;padding-inline:11px 8px;background:linear-gradient(90deg,rgb(var(--crs)/.2),rgb(var(--crs)/.03) 80%);box-shadow:inset 3px 0 rgb(var(--crsd))}
 [data-theme="dark"] .cps-player.crs{background:linear-gradient(90deg,rgb(var(--crs)/.22),rgb(var(--crs)/.04) 80%);box-shadow:inset 3px 0 rgb(var(--crs))}

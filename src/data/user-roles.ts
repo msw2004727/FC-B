@@ -17,6 +17,9 @@ import {
 
 import { getFirebase } from './firebase';
 import type { UserRole } from '@/ui/Avatar';
+import { highestDisplayRole } from './display-role';
+
+export { highestDisplayRole };
 
 const CACHE_TTL_MS = 5 * 60 * 1000;
 const MAX_UIDS_PER_QUERY = 30;
@@ -105,9 +108,10 @@ function chunk<T>(items: readonly T[], size: number): T[][] {
  * （2026-10-19 補上：B 原本沒有，會讓隱身管理員的身分外露。）
  */
 function readRole(data: Record<string, unknown> | undefined): UserRole {
-  const role = isUserRole(data?.role) ? data.role : DEFAULT_ROLE;
-  if ((role === 'admin' || role === 'super_admin') && data?.stealth === true) return DEFAULT_ROLE;
-  return role;
+  let role = isUserRole(data?.role) ? data.role : DEFAULT_ROLE;
+  if ((role === 'admin' || role === 'super_admin') && data?.stealth === true) role = DEFAULT_ROLE;
+  // 隱身管理員先當一般用戶，再比俱樂部職位（兼主席就顯示主席，不洩漏管理員身分）。
+  return highestDisplayRole(role, data?.clubRoleTop);
 }
 
 function readExp(data: Record<string, unknown> | undefined): number {

@@ -366,13 +366,13 @@ describe('LegacyUserCard（11-06 名片型）', () => {
 
   it.each([
     ['user', '一般用戶', '#6b7280'],
-    ['coach', '教練', '#0d9488'],
+    ['coach', '教練', '#d97706'],
     ['captain', '主席', '#7c3aed'],
-    ['team_leader', '一般用戶', '#6b7280'],
-    ['venue_owner', '場主', '#d97706'],
+    ['team_leader', '經理', '#4f46e5'],
+    ['venue_owner', '場主', '#ea580c'],
     ['admin', '管理員', '#2563eb'],
     ['super_admin', '總管', '#dc2626'],
-  ])('身分標籤照 A ROLES：%s → %s', async (role, label, color) => {
+  ])('身分標籤與全站 UserTag 統一（12-13 站長選乙）：%s → %s', async (role, label, color) => {
     vi.mocked(loadUserProfile).mockResolvedValue(makeProfile({ role }));
     const { container } = await renderCard();
     const tag = container.querySelector('.pp-role') as HTMLElement;
@@ -391,6 +391,19 @@ describe('LegacyUserCard（11-06 名片型）', () => {
     vi.mocked(loadUserProfile).mockResolvedValue(makeProfile({ role: 'admin', stealth: true }));
     const r2 = await renderCard();
     expect(r2.container.querySelector('.pp-role')?.textContent).toBe('一般用戶');
+  });
+
+  it.each([
+    [{ role: 'user', clubRoleTop: 'leader' }, '經理'],
+    [{ role: 'user', clubRoleTop: 'captain' }, '主席'],
+    [{ role: 'coach', clubRoleTop: 'leader' }, '經理'],
+    [{ role: 'admin', clubRoleTop: 'captain' }, '管理員'],
+    [{ role: 'admin', stealth: true, clubRoleTop: 'captain' }, '主席'],
+    [{ role: 'admin', stealth: true }, '一般用戶'],
+  ])('以最高身分顯示（含俱樂部職位 clubRoleTop）：%o → %s', async (p, label) => {
+    vi.mocked(loadUserProfile).mockResolvedValue(makeProfile(p));
+    const { container } = await renderCard();
+    expect(container.querySelector('.pp-role')?.textContent).toBe(label);
   });
 
   it('自訂角色：照 A 顯示自訂名稱與顏色（讀 customRoles 一次）；查不到退回一般用戶', async () => {
