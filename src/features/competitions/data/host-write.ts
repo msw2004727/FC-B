@@ -67,7 +67,8 @@ function pad(value: number): string {
   return String(value).padStart(2, '0');
 }
 
-function dayKey(ms: number): string {
+/** 台北日期 YYYY-MM-DD。 */
+export function dayKey(ms: number): string {
   const part = taipeiParts(ms);
   return `${part.year}-${pad(part.month)}-${pad(part.day)}`;
 }

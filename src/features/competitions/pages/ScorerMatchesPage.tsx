@@ -97,8 +97,8 @@ function ScorerView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
   const [phase, setPhase] = useState<'loading' | 'ready' | 'error'>('loading');
   const [matches, setMatches] = useState<MatchDoc[]>([]);
   const [venues, setVenues] = useState<CompetitionDoc['venues']>([]);
-  // 賽事已結束：不給進入記分（記分盤點 S1；記完主辦也確認不了）。
-  const [ended, setEnded] = useState(false);
+  // 賽事已結束或還沒發布：不給進入記分（記分盤點 S1；記完主辦也確認不了；Rules compScorableData 只收已發布，草稿進去也存不了，用戶回饋 12-13）。
+  const [closed, setClosed] = useState(false);
   const [reloadTick, setReloadTick] = useState(0);
 
   useEffect(() => {
@@ -130,7 +130,7 @@ function ScorerView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
       const found = rows.filter((match): match is MatchDoc => match != null);
       if (!alive) return;
       setVenues(competition?.venues ?? []);
-      setEnded(competition?.endedAt != null);
+      setClosed(competition != null && (competition.endedAt != null || competition.status !== 'published'));
       setMatches(found);
       setPhase('ready');
     })().catch(() => {
@@ -154,7 +154,7 @@ function ScorerView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
     );
   }
   const now = env.now ?? Date.now();
-  const days = toDays(ct, matches, venues, now).map((day) => (ended
+  const days = toDays(ct, matches, venues, now).map((day) => (closed
     ? { ...day, matches: day.matches.map((row) => ({ ...row, showEnter: false })) }
     : day));
   return (

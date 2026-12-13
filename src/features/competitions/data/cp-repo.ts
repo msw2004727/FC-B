@@ -466,6 +466,9 @@ export function divisionFromDoc(id: string, raw: Record<string, unknown>): Divis
     slotMode: isRecord(raw.schedule) && raw.schedule.mode === 'slot',
     slotDrawn: isRecord(raw.schedule) && isRecord(raw.schedule.draw),
     schedVersion: isRecord(raw.schedule) ? (num(raw.schedule.version) ?? 0) : 0,
+    schedLegs: isRecord(raw.schedule) && (raw.schedule.legs === 1 || raw.schedule.legs === 2) ? raw.schedule.legs : null,
+    schedSlots: isRecord(raw.schedule) ? num(raw.schedule.slotCount) : null,
+    schedSeed: isRecord(raw.schedule) && Number.isSafeInteger(raw.schedule.seed) && (raw.schedule.seed as number) >= 0 && (raw.schedule.seed as number) <= 2_147_483_647 ? raw.schedule.seed as number : null,
     schedBreak: isRecord(raw.schedule) && typeof raw.schedule.breakStart === 'string' && typeof raw.schedule.breakEnd === 'string'
       && /^\d{2}:\d{2}$/.test(raw.schedule.breakStart) && /^\d{2}:\d{2}$/.test(raw.schedule.breakEnd)
       ? { start: raw.schedule.breakStart, end: raw.schedule.breakEnd }

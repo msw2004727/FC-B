@@ -385,6 +385,13 @@ describe('S1 我的場次：賽事已結束不給進入記分', () => {
     draw({ actor: memberActor, repo: scorerRepo({}), actions: idleActions(), now: LIVE_NOW, route: { cid: 'cup' } }, ScorerMatchesPage);
     expect(await screen.findByRole('button', { name: '進入記分' })).toBeTruthy();
   });
+
+  // 用戶回饋 12-13：Rules compScorableData 只收已發布，草稿時進去也存不了
+  it('草稿沒有「進入記分」', async () => {
+    draw({ actor: memberActor, repo: scorerRepo({ status: 'draft' }), actions: idleActions(), now: LIVE_NOW, route: { cid: 'cup' } }, ScorerMatchesPage);
+    expect(await screen.findByText('海風隊')).toBeTruthy();
+    expect(hasButton('進入記分')).toBe(false);
+  });
 });
 
 describe('#21 代填頁等代表清單讀完', () => {
