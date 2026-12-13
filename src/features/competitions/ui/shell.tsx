@@ -1,6 +1,7 @@
 import type { ComponentChildren, JSX } from 'preact';
 import { useLocation } from 'preact-iso';
-import { useGoBack } from '@/core/back-guard';
+import { useCallback } from 'preact/hooks';
+import { isHistoryRoot, markHistoryRoot, stepsBackTo, useGoBack } from '@/core/back-guard';
 import { useT } from '@/i18n/i18n';
 import { Button } from '@/ui/Button';
 import { PageSpinner } from '@/ui/PageSpinner';
@@ -45,6 +46,32 @@ function HomeIcon(): JSX.Element {
 /** 某一場賽事底下的子頁（/competitions/:cid/…）回傳 cid；賽事首頁本身與賽事清單回 null。 */
 export function subPageCid(path: string | undefined): string | null {
   return /^\/competitions\/([^/]+)\/./.exec(path ?? '')?.[1] ?? null;
+}
+
+/**
+ * 回到這場賽事裡的某一頁（預設賽事首頁）：走過的紀錄裡有、且中間都是這場賽事的子頁，就 history.go(-n) 退回去，
+ * 不再多推一筆（原本 route() 推一筆，之後按返回又回到子頁）。找不到時：在起點取代成該頁並仍標起點，否則往前導頁。
+ */
+export function goCpPath(route: (url: string, replace?: boolean) => void, cid: string, target = `/competitions/${cid}`): void {
+  const steps = stepsBackTo(target, `/competitions/${cid}/`);
+  if (steps > 0) {
+    history.go(-steps);
+    return;
+  }
+  if (isHistoryRoot()) {
+    route(target, true);
+    markHistoryRoot();
+    return;
+  }
+  route(target);
+}
+
+/** 房子鈕（CpFrame、S4bFrame）共用。 */
+export function useGoCpHome(cid: string | null): () => void {
+  const { route } = useLocation();
+  return useCallback(() => {
+    if (cid) goCpPath(route, cid);
+  }, [route, cid]);
 }
 
 export function MoreIcon(): JSX.Element {
@@ -185,8 +212,9 @@ export function CpFrame({
   const cpDict = useCompetitionsT();
   const ct = ctOrKey(cpDict);
   const goBack = useGoBack('/tournaments');
-  const { path, route } = useLocation();
+  const { path } = useLocation();
   const homeCid = homeCidProp ?? subPageCid(path);
+  const goHome = useGoCpHome(homeCid);
   if (!cpDict.ct) return <CpI18nPending failed={cpDict.failed} retry={cpDict.retry} />;
   return (
     <div class={flat ? 'cps-root cph-flat' : 'cps-root'}>
@@ -196,7 +224,7 @@ export function CpFrame({
         </button>
         {/* 回賽事首頁（站長 12-03）：子頁返回鍵旁多一顆，直接到這場賽事的詳情首頁 */}
         {homeCid ? (
-          <button type="button" class="cps-iconbtn cps-home" aria-label={ct('cpHome')} disabled={backDisabled} style={backDisabled ? 'opacity:.5' : undefined} onClick={backDisabled ? undefined : onHome ?? (() => route(`/competitions/${homeCid}`))}>
+          <button type="button" class="cps-iconbtn cps-home" aria-label={ct('cpHome')} disabled={backDisabled} style={backDisabled ? 'opacity:.5' : undefined} onClick={backDisabled ? undefined : onHome ?? goHome}>
             <HomeIcon />
           </button>
         ) : null}

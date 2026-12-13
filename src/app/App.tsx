@@ -28,7 +28,7 @@ import { useT } from '@/i18n/i18n';
 import { getActiveRoutes, useRegistryVersion } from '@/core/feature-registry';
 import { on } from '@/core/events';
 import { initFontSize } from '@/core/font-size';
-import { initBackGuard, markHistoryRoot, normalizeRoutePath } from '@/core/back-guard';
+import { initBackGuard, markHistoryRoot, normalizeRoutePath, trackHistoryEntry } from '@/core/back-guard';
 import {
   isScrollRestoreListPath,
   markListScrollForRestore,
@@ -682,6 +682,9 @@ function RouteArea({
 
   // M-045、M-046：標記返回起點；LINE／PWA 裝首頁返回保護哨兵（只在開站時一次）。
   useEffect(() => initBackGuard(), []);
+
+  // 賽事子頁房子鈕要知道離詳情頁幾筆：每次換頁替紀錄編位置（放在哨兵之後，開站雙寫完才編）。
+  useEffect(() => trackHistoryEntry(location.path || '/'), [location.url]);
 
   // M-038：帳號受限時若不在首頁，提示「帳號限制中」並導回首頁（照 A `_handleRestrictedStateChange`）
   useEffect(() => {

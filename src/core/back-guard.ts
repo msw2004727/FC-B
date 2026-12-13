@@ -46,9 +46,58 @@ export function markHistoryRoot(): void {
   }
 }
 
-function isHistoryRoot(): boolean {
+export function isHistoryRoot(): boolean {
   const state = currentState();
   return state[ROOT_KEY] === true || state['sentinel'] === true || history.length <= 1;
+}
+
+const IDX_KEY = '__fcbIdx';
+/** 本次開站走過的紀錄：分頁歷史位置 → 路徑。沒換網址的彈窗紀錄是空格。 */
+let visited: (string | undefined)[] = [];
+let lastIdx = -1;
+let lastLen = 0;
+
+/**
+ * 每次換頁（含返回）呼叫：替還沒編號的紀錄編上它在分頁歷史裡的位置（合併進 state，不動起點、哨兵、彈窗鍵）。
+ * 推入的新紀錄一定是最後一筆。取代不會改變 history.length，所以長度變了（含中途彈窗推的同網址紀錄）就是最後一筆；
+ * 長度沒變時，上一筆離最後一筆兩格以上才可能是取代（沿用上一筆位置），其餘當最後一筆。
+ */
+export function trackHistoryEntry(path: string): void {
+  const state = currentState();
+  const len = history.length;
+  let idx = state[IDX_KEY];
+  if (typeof idx !== 'number') {
+    const last = len - 1;
+    idx = lastIdx < 0 || len !== lastLen || lastIdx >= last - 1 ? last : lastIdx;
+    if (idx === last) visited.length = Math.min(visited.length, idx);
+    try {
+      history.replaceState({ ...state, [IDX_KEY]: idx }, '', location.href);
+    } catch {
+      // 歷史紀錄受限時不編號，需要時改走往前導頁。
+    }
+  }
+  visited[idx as number] = path;
+  lastIdx = idx as number;
+  lastLen = len;
+}
+
+/** 往回到最近一筆路徑＝target 的紀錄要退幾步；中間只能是 prefix 底下的頁（或彈窗空格），找不到回 0。 */
+export function stepsBackTo(target: string, prefix: string): number {
+  const cur = currentState()[IDX_KEY];
+  if (typeof cur !== 'number' || visited[cur] === undefined) return 0;
+  for (let i = cur - 1; i >= 0; i -= 1) {
+    const path = visited[i];
+    if (path === target) return cur - i;
+    if (path !== undefined && !path.startsWith(prefix)) return 0;
+  }
+  return 0;
+}
+
+/** 測試用：清掉歷史位置紀錄。 */
+export function _resetHistoryTrackForTest(): void {
+  visited = [];
+  lastIdx = -1;
+  lastLen = 0;
 }
 
 /**
