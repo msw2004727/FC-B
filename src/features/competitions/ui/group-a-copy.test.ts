@@ -23,9 +23,11 @@ describe('A 組文案', () => {
     expect(reasonText(ct, 'SLOTS_UNFILLED', { dvId: 'dv_y', name: '少年組', approved: 0, slots: 4 })).toBe('少年組 0／4，報滿 4 隊才能鎖定');
     expect(reasonText(ct, 'SLOTS_UNFILLED', { dvId: 'dv_a', name: '成人組', approved: 6, slots: 8, at: 'schedule' })).toBe('成人組 6／8，報滿 8 隊才能鎖定');
     expect(reasonText(ct, 'COHOST_LIMIT', { max: 3 })).toBe('協辦人已達 3 位上限');
-    for (const code of ['ENTRY_NOT_APPROVED', 'NOT_DRAFT', 'ENTRY_NOT_FOUND', 'ENTRY_STATE', 'MATCH_STATE', 'STATUS_NOT_EDITABLE', 'COMPETITION_NOT_OPEN']) {
+    for (const code of ['ENTRY_NOT_APPROVED', 'NOT_DRAFT', 'ENTRY_NOT_FOUND', 'ENTRY_STATE', 'MATCH_STATE', 'COMPETITION_NOT_OPEN']) {
       expect(reasonText(ct, code), code).toContain('請重新整理');
     }
+    // 用戶回饋 12-13（顧問 §3.1656）：草稿按單場動作被擋時，「請重新整理」沒有幫助，改講要先發布
+    expect(reasonText(ct, 'STATUS_NOT_EDITABLE')).toBe('賽事要先發布才能做這個動作；已取消或已結束的賽事不能再修改');
     for (const code of ['DIVISION_REQUIRED', 'PENALTY_MISMATCH', 'COMPETITION_NOT_FOUND', 'ALREADY_HOST', 'ALREADY_COHOST', 'INVITE_ISSUER_GONE', 'REASON_REQUIRED']) {
       expect(reasonText(ct, code), code).not.toBe('操作失敗，請稍後再試');
     }
