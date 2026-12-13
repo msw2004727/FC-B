@@ -59,14 +59,18 @@ export function calcLevelFromExp(totalExp: unknown): {
  * 個人頁身分標籤 `.uc-role-tag` 的 label／color。
  * 12-13 起與全站 UserTag 統一（站長選乙）：名稱同 userRoleLabel、色相同膠囊（教練琥珀、經理靛、場主橘）；
  * 取代原本照 A `_BASE_ROLES` 的另一套（教練青綠、team_leader 退回「一般用戶」灰）。
+ * darkColor：深色模式文字色（12-13 站長「深色一併調亮」，WCAG AA ≥4.5:1）；淺色不變。沒有就沿用 color。
  */
-export const ROLE_DISPLAY_MAP: Record<UserRole, { label: string; color: string }> = {
+export function roleTagColorVars(info: { color: string; darkColor?: string }): string {
+  return `--rt-c:${info.color};--rt-cd:${info.darkColor ?? info.color}`;
+}
+export const ROLE_DISPLAY_MAP: Record<UserRole, { label: string; color: string; darkColor?: string }> = {
   user: { label: '一般用戶', color: '#6b7280' },
   coach: { label: '教練', color: '#d97706' },
-  captain: { label: '主席', color: '#7c3aed' },
-  team_leader: { label: '經理', color: '#4f46e5' },
+  captain: { label: '主席', color: '#7c3aed', darkColor: '#c4b5fd' },
+  team_leader: { label: '經理', color: '#4f46e5', darkColor: '#a5b4fc' },
   venue_owner: { label: '場主', color: '#ea580c' },
-  admin: { label: '管理員', color: '#2563eb' },
+  admin: { label: '管理員', color: '#2563eb', darkColor: '#93c5fd' },
   super_admin: { label: '總管', color: '#dc2626' },
 };
 

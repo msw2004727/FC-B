@@ -40,6 +40,7 @@ import {
   formatCreatedAt,
   getUserTeamEntries,
   resolveDisplayRole,
+  roleTagColorVars,
   sanitizeHttpAvatarUrl,
 } from './profile-legacy-helpers';
 import { DeactivatedPeer, FriendFollowButtons } from '../../friends/FriendFollowButtons';
@@ -467,7 +468,7 @@ export function LegacyUserCard({ uid }: LegacyUserCardProps): JSX.Element {
       </div>
       <div class="profile-title" data-no-translate="">{displayName}</div>
       {!isSecondaryIdentity ? (
-        <span class="uc-role-tag pp-role" style={`color:${roleInfo.color}`}>
+        <span class="uc-role-tag pp-role rt-dual" style={roleTagColorVars(roleInfo)}>
           {lt(roleInfo.label, roleInfo.label)}
         </span>
       ) : null}

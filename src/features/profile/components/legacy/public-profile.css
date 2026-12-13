@@ -272,3 +272,7 @@
 .ff-gone { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin-top: .5rem; padding: .6rem .75rem; border-radius: 10px; background: var(--bg-elevated); font-size: .82rem; color: var(--text-muted); white-space: nowrap; }
 .ff-gone-rm, .legacy-ui .ff-gone-rm { flex: none; padding: .3rem .8rem; border: 1px solid var(--danger); border-radius: 999px; background: transparent; color: var(--danger); font-size: .8rem; cursor: pointer; }
 .ff-gone-rm[aria-busy='true'] { opacity: .6; }
+
+/* 身分標籤文字色：淺色用 --rt-c、深色用 --rt-cd（經理／管理員／主席調亮到 AA 4.5:1，12-13 站長） */
+.rt-dual { color: var(--rt-c); }
+[data-theme="dark"] .rt-dual { color: var(--rt-cd); }

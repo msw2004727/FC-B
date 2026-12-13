@@ -22,6 +22,7 @@ import {
   getAvatarInitial,
   isAdminPlusRole,
   resolveDisplayRole,
+  roleTagColorVars,
   resolveEffectiveRole,
   sanitizeHttpAvatarUrl,
 } from './profile-legacy-helpers';
@@ -184,8 +185,8 @@ export function LegacyProfileTopSection({
         topBar={(
           <div id="profile-role-tag-wrap">
             <span
-              class="uc-role-tag"
-              style={`background:${roleInfo.color}22;color:${roleInfo.color}`}
+              class="uc-role-tag rt-dual"
+              style={`background:${roleInfo.color}22;${roleTagColorVars(roleInfo)}`}
             >
               {roleInfo.label}
             </span>

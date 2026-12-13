@@ -1303,3 +1303,7 @@ a.social-btn { text-decoration: none; }
   .profile-quick-spin { animation: none; border-top-color: var(--text-muted); }
   .qr-box .line-avatar-spinner { animation: none; }
 }
+
+/* 身分標籤文字色：淺色用 --rt-c、深色用 --rt-cd（經理／管理員／主席調亮到 AA 4.5:1，12-13 站長） */
+.rt-dual { color: var(--rt-c); }
+[data-theme="dark"] .rt-dual { color: var(--rt-cd); }

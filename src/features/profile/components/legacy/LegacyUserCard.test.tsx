@@ -123,12 +123,6 @@ function summaryOf(uid: string, overrides: Record<string, unknown> = {}) {
   };
 }
 
-function cssColor(hex: string): string {
-  const probe = document.createElement('span');
-  probe.style.color = hex;
-  return probe.style.color;
-}
-
 const toggleOf = (c: Element): HTMLButtonElement =>
   c.querySelector('#uc-records-toggle') as HTMLButtonElement;
 
@@ -377,7 +371,7 @@ describe('LegacyUserCard（11-06 名片型）', () => {
     const { container } = await renderCard();
     const tag = container.querySelector('.pp-role') as HTMLElement;
     expect(tag.textContent).toBe(label);
-    expect(tag.style.color).toBe(cssColor(color));
+    expect(tag.style.getPropertyValue('--rt-c')).toBe(color);
   });
 
   it('身分標籤直接看讀到的文件：網址 uid 與 _docId 不同時仍顯示 profile 的實際角色；隱身管理員顯示一般用戶', async () => {
@@ -391,6 +385,19 @@ describe('LegacyUserCard（11-06 名片型）', () => {
     vi.mocked(loadUserProfile).mockResolvedValue(makeProfile({ role: 'admin', stealth: true }));
     const r2 = await renderCard();
     expect(r2.container.querySelector('.pp-role')?.textContent).toBe('一般用戶');
+  });
+
+  it.each([
+    ['admin', '#2563eb', '#93c5fd'],
+    ['captain', '#7c3aed', '#c4b5fd'],
+    ['team_leader', '#4f46e5', '#a5b4fc'],
+    ['coach', '#d97706', '#d97706'],
+  ])('深色模式文字色（12-13 站長「深色一併調亮」）：%s 淺 %s／深 %s', async (role, light, dark) => {
+    vi.mocked(loadUserProfile).mockResolvedValue(makeProfile({ role }));
+    const { container } = await renderCard();
+    const tag = container.querySelector('.pp-role.rt-dual') as HTMLElement;
+    expect(tag.style.getPropertyValue('--rt-c')).toBe(light);
+    expect(tag.style.getPropertyValue('--rt-cd')).toBe(dark);
   });
 
   it.each([
@@ -413,7 +420,7 @@ describe('LegacyUserCard（11-06 名片型）', () => {
     vi.mocked(loadUserProfile).mockResolvedValue(makeProfile({ role: 'vip' }));
     const r1 = await renderCard();
     await waitFor(() => expect(r1.container.querySelector('.pp-role')?.textContent).toBe('貴賓'));
-    expect((r1.container.querySelector('.pp-role') as HTMLElement).style.color).toBe(cssColor('#123456'));
+    expect((r1.container.querySelector('.pp-role') as HTMLElement).style.getPropertyValue('--rt-c')).toBe('#123456');
     r1.unmount();
 
     vi.mocked(loadUserProfile).mockResolvedValue(makeProfile({ role: 'ghost' }));
@@ -430,7 +437,7 @@ describe('LegacyUserCard（11-06 名片型）', () => {
     const { container } = await renderCard();
     await waitFor(() => expect(container.querySelector('.pp-role')?.textContent).toBe('貴賓'));
     const tag = container.querySelector('.pp-role') as HTMLElement;
-    expect(tag.style.color).toBe(cssColor('#6366f1'));
+    expect(tag.style.getPropertyValue('--rt-c')).toBe('#6366f1');
     expect(tag.getAttribute('style')).not.toContain('url');
   });
 
