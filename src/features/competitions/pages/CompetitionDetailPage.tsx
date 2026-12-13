@@ -1131,7 +1131,7 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
       ? ct('hostNeed', { items: step.needs.map((need) => ct(need.key, need.params)).join('・') })
       : navHints[key];
     return (
-      <HintRow key={key} label={label} hint={hint} need={step != null && !step.done} icon={icon} onClick={go} style={sub ? SUB : undefined}
+      <HintRow key={key} id={sub ? `cph-setup-${key}` : undefined} label={label} hint={hint} need={step != null && !step.done} icon={icon} onClick={go} style={sub ? SUB : undefined}
         state={step ? ct(step.done ? 'progDone' : 'progTodo') : undefined} />
     );
   };
@@ -1149,7 +1149,13 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
       {navRow('matches', false)}
       {navRow('staff', false)}
       {hasSetup ? (
-        <Action class="ui-button ui-button--ghost ui-button--md" aria-expanded={setupOpen} onClick={() => setSetupOpen(!setupOpen)}>
+        // aria-controls 指向展開後的子項（主辦卡 P3 §3.1122；子項是同層兄弟、不另包容器，分線樣式不變）
+        <Action
+          class="ui-button ui-button--ghost ui-button--md"
+          aria-expanded={setupOpen}
+          aria-controls={setupKeys.filter((key) => navItems.some((row) => row.key === key)).map((key) => `cph-setup-${key}`).join(' ')}
+          onClick={() => setSetupOpen(!setupOpen)}
+        >
           <span class="ui-button__label">{ct('hostSetupFold')}</span>
           <span class="ui-button__icon" aria-hidden="true" style={setupOpen ? 'transform:rotate(180deg)' : undefined}><DownIcon /></span>
         </Action>
