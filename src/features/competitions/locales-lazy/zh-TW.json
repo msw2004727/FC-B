@@ -373,6 +373,7 @@
   "subgroupGoneSwitch": "這個小組已不存在，請改選報名方式",
   "subgroupNameBanned": "小組名稱含不當用字，請洽主席或經理改名",
   "noteBanned": "補充說明包含不允許的字詞",
+  "reasonBanned": "原因包含不允許的字詞",
   "entryNameLabel": "隊名：",
   "registerDone": "已送出報隊，等主辦審核",
   "reportTitle": "檢舉賽事",
