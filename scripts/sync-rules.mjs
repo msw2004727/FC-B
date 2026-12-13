@@ -7,7 +7,7 @@
 //
 // 只用 Node 內建模組。
 
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -80,7 +80,24 @@ const meta = {
   fcRef: ref,
   fcHead,
 };
-writeFileSync(resolve(destDir, 'RULES_SOURCE.json'), `${JSON.stringify(meta, null, 2)}\n`, 'utf8');
+// 本腳本只管上面五個鍵；其餘人工維護的區塊（asiaMainRules、storageRules 等）原樣保留，不再被整份覆寫。
+// （取代原本整份重寫：每次同步後都要人工補回 asiaMainRules。）
+const metaPath = resolve(destDir, 'RULES_SOURCE.json');
+let previous = {};
+if (existsSync(metaPath)) {
+  try {
+    const parsed = JSON.parse(readFileSync(metaPath, 'utf8'));
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) previous = parsed;
+  } catch (err) {
+    console.error(`[sync-rules] 既有 RULES_SOURCE.json 解析失敗，停止（避免蓋掉人工區塊）：${err}`);
+    process.exit(1);
+  }
+}
+writeFileSync(metaPath, `${JSON.stringify({ ...previous, ...meta }, null, 2)}\n`, 'utf8');
+const storageNote = previous.storageRules;
+if (storageNote && typeof storageNote === 'object' && typeof storageNote.sha256 === 'string' && storageNote.sha256 !== storageSha256) {
+  console.warn('[sync-rules] 提醒：storage.rules 雜湊變了，RULES_SOURCE.json 的 storageRules 區塊（sha256／fcCommit／source）要人工更新');
+}
 
 console.log(`[sync-rules] ${ref}:firestore.rules`);
 console.log(`[sync-rules]   -> ${destFirestore}`);
