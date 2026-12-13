@@ -1070,6 +1070,8 @@
   "rulesTieGd": "得失球差優先",
   "rulesTieKeep": "維持目前順序",
   "rulesWalkover": "棄權",
+  "rulesWoJudge": "判",
+  "rulesWoScoreAria": "棄權判定比分：勝方 {for} 比棄權方 {against}",
   "rulesWoPoints": "勝方 {award} 分　棄權方 {penalty} 分",
   "rulesWoPointsNeg": "勝方 {award} 分　棄權方扣 {penalty} 分",
   "rulesWoGoalsIn": "計入進失球",
