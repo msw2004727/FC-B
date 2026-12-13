@@ -434,8 +434,9 @@ export function preSlotsOf(raw: unknown): Record<string, string> {
 
 export function divisionFromDoc(id: string, raw: Record<string, unknown>): DivisionDoc | null {
   const name = str(raw.name);
-  const playersOnField = oneOf<`${PlayersOnField}`>(String(raw.playersOnField), PLAYERS.map(String) as `${PlayersOnField}`[]);
-  const onField = playersOnField == null ? null : Number(playersOnField) as PlayersOnField;
+  // 只收數字（與 maxTeams 等欄位、後端 engine/rules.ts 同口徑）：字串 "7" 視為不完整組別
+  const pof = num(raw.playersOnField);
+  const onField = pof != null && (PLAYERS as readonly number[]).includes(pof) ? pof as PlayersOnField : null;
   const maxTeams = num(raw.maxTeams);
   const rosterMin = num(raw.rosterMin);
   const rosterMax = num(raw.rosterMax);
