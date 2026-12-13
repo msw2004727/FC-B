@@ -42,7 +42,7 @@
  *   大於上限才失敗，等於上限通過。
  *
  * 兩條都印。任一條超限即失敗，報告指出是哪一條。示警不改判定，只看這兩個上限。
- * 與基準 BASELINE（每次上線後由 PM 更新成上線版實測值）相比，報告印
+ * 與基準 BASELINE（scripts/bundle-baseline.json；每次上線後由 PM 用 CI 口徑重量上線版並更新）相比，報告印
  *   「與基準相比：入口 ±N B、合計 ±N B」。
  * 入口比基準變小、但合計比基準變大時，另印警告：可能只是把入口的程式搬進預載檔，不算瘦身。
  *
@@ -53,13 +53,14 @@
  *
  * 用法：
  *   node scripts/check-bundle-budget.mjs [dist 目錄] [入口上限] [合計上限]
- *   上限例：60.7KB（入口預設）、122.1KB（合計預設）、1KB。純數字也當 KB。
+ *   上限例：62KB（入口預設）、130KB（合計預設）、1KB。純數字也當 KB。
  */
 import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
 import { inspectPreloadDeps, renderPreloadDepsReport } from './check-preload-deps.mjs';
+import baselineJson from './bundle-baseline.json' with { type: 'json' };
 
 export const KB = 1000;
 // 2026-11-19：60,000 → 60,500（§3.293 補）→ 61,000（首頁「先畫上次內容」批，站長本人同意）。
@@ -80,11 +81,12 @@ export const DEFAULT_LIMIT_BYTES = 62_000;
 export const DEFAULT_PRELOAD_SUM_LIMIT_BYTES = 130_000;
 /** 變胖警報門檻（不擋）：合計比 BASELINE 多超過這個值就印 ⚠，送審說明原因（顧問 §3.973）。 */
 export const GROWTH_WARN_BYTES = 1_024;
-// 每次上線後由 PM 更新成上線版實測值。
-// 2026-11-20 起入口改記「檔名雜湊正規化後」的 gzip（站長 11-20 於顧問對話親答（§3.362））；
-// 之前紀錄的入口數字（例如 8be2b2e0 實際 gzip 60,878）是實際值，不回頭改寫。合計仍是實際 gzip。
-// 94fe9ef0（0.20261130）實建：入口正規化 59,935（實際 62,150）、合計 123,901；取代 6c31586a（59,586／122,880）。
-export const BASELINE = { ref: '911d2b97', entryBytes: 61256, sumBytes: 115357 };
+// 基準放在 scripts/bundle-baseline.json（取代原本寫死在這裡的常數：每次更新都要同時改本檔與測試，12-04 後就沒再更新）。
+// 每次上線後由 PM 用 CI 口徑重量上線版並更新該檔：`npx vite build` 不帶任何 VITE_* 變數（同 .github/workflows/ci.yml
+// bundle-budget job；顧問 §3.1285 條件 3），不用送審時帶 VITE_LIFF_ID 等正式變數的量法。
+// 入口記「檔名雜湊正規化後」的 gzip（站長 11-20 於顧問對話親答（§3.362））；合計是實際 gzip。
+// 只影響「與基準相比」與變胖警報，不影響兩條硬上限的判定。
+export const BASELINE = baselineJson;
 
 function attr(tagAttrs, name) {
   const re = new RegExp(`(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, 'i');
@@ -323,7 +325,7 @@ export function normalizeBuildHashes(text, hashedNames) {
  * ok 只表示輔助指標（入口單檔）通過；合計在 result.preload。
  * 兩者都要看：任一條超限，CLI 結束碼即失敗。缺檔不改寫 ok（入口該過就過）。
  * 不丟例外：任何讀不到入口的情況都是 ok: false。
- * preloadLimitBytes 省略時用合計上限 123,904。
+ * preloadLimitBytes 省略時用合計上限 130,000（DEFAULT_PRELOAD_SUM_LIMIT_BYTES）。
  */
 export function inspectHomeBundle(distDir, limitBytes, preloadLimitBytes = DEFAULT_PRELOAD_SUM_LIMIT_BYTES) {
   const indexPath = path.join(distDir, 'index.html');
