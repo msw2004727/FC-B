@@ -3,6 +3,7 @@
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { useLocation, useRoute } from 'preact-iso';
+import { useGoBack } from '@/core/back-guard';
 import { PageSpinner } from '@/ui/PageSpinner';
 import { liveCpActions } from '../actions';
 import {
@@ -91,6 +92,8 @@ function ScorerView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
   const cpDict = useCompetitionsT();
   const ct = ctOrKey(cpDict);
   const { route } = useLocation();
+  // 返回：前面有頁就退回上一頁，直開（起點）才取代成賽事頁（取代 route(賽事頁) 多推一筆）。
+  const back = useGoBack(`/competitions/${cid}`);
   const [phase, setPhase] = useState<'loading' | 'ready' | 'error'>('loading');
   const [matches, setMatches] = useState<MatchDoc[]>([]);
   const [venues, setVenues] = useState<CompetitionDoc['venues']>([]);
@@ -139,7 +142,6 @@ function ScorerView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
   }, [cid, env.actor.authPending, env.actor.uid, env.repo, reloadTick]);
 
   if (!cpDict.ct) return <CpI18nPending failed={cpDict.failed} retry={cpDict.retry} />;
-  const back = () => route(`/competitions/${cid}`);
   if (env.actor.authPending || phase === 'loading') return <div class="cps-root"><PageSpinner /></div>;
   if (phase === 'error') {
     return (

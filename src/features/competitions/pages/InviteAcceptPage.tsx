@@ -9,6 +9,7 @@ const FINAL_INVITE_REASONS = new Set(['INVITE_INVALID', 'INVITE_USED', 'INVITE_R
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { useLocation, useRoute } from 'preact-iso';
+import { isHistoryRoot, markHistoryRoot, useGoBack } from '@/core/back-guard';
 import { Button } from '@/ui/Button';
 import { PageSpinner } from '@/ui/PageSpinner';
 import { toast } from '@/ui/Toast';
@@ -55,6 +56,8 @@ function InviteAcceptView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
   const cpDict = useCompetitionsT();
   const ct = ctOrKey(cpDict);
   const { route } = useLocation();
+  // 返回：前面有頁就退回上一頁，直開邀請連結（起點）才取代成賽事頁（取代 route(賽事頁) 多推一筆）。
+  const back = useGoBack(`/competitions/${cid}`);
   // useState 的初始函式只跑一次：同一次掛載不會重讀 #。
   const [initial] = useState(() => takeTicket(cid));
   const [ticket, setTicket] = useState<InviteTicket | null>(initial.ticket);
@@ -114,7 +117,10 @@ function InviteAcceptView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
       clearInviteTicket();
       setTicket(null);
       toast.show({ message: ct('acceptDone'), tone: 'success' });
-      route(`/competitions/${cid}/my-matches`);
+      // 取代掉已用過的邀請頁：我的場次按返回不會退回失效的邀請頁；原本是起點就仍標起點（取代會清掉 state）。
+      const wasRoot = isHistoryRoot();
+      route(`/competitions/${cid}/my-matches`, true);
+      if (wasRoot) markHistoryRoot();
     } catch (err) {
       // 錯誤句子只來自 reason 代碼，不帶 err.message、不帶代碼。
       const info = errorOf(err);
@@ -140,7 +146,6 @@ function InviteAcceptView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
   }
 
   if (!cpDict.ct) return <CpI18nPending failed={cpDict.failed} retry={cpDict.retry} />;
-  const back = () => route(`/competitions/${cid}`);
   if (env.actor.authPending) return <div class="cps-root"><PageSpinner /></div>;
   if (!ticket) {
     return (

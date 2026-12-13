@@ -11,7 +11,7 @@ import { getCurrentLocale } from '@/i18n/i18n';
 import { _resetHistoryTrackForTest, markHistoryRoot, trackHistoryEntry } from '@/core/back-guard';
 import { loadCompetitionsDict } from '../i18n';
 import { S4bFrame } from '../step4b/ui';
-import { CpFrame } from './shell';
+import { CpFrame, goCpPath } from './shell';
 
 const LIST = '/tournaments';
 const DETAIL = '/competitions/cup';
@@ -32,7 +32,14 @@ function Go({ to, label }: { to: string; label: string }): JSX.Element {
 const ListStub = () => <div><h1>賽事列表</h1><Go to={DETAIL} label="進賽事" /></div>;
 const DetailStub = () => <div><h1>賽事詳情</h1><Go to={STAFF} label="人員" /></div>;
 const StaffStub = () => <CpFrame title="人員"><Go to={ASSIGN} label="指派" /></CpFrame>;
-const AssignStub = () => <S4bFrame title="指派" screen="staff-assign"><p>表單</p></S4bFrame>;
+function AssignStub(): JSX.Element {
+  const { route } = useLocation();
+  return (
+    <S4bFrame title="指派" screen="staff-assign">
+      <button type="button" onClick={() => goCpPath(route, 'cup', STAFF)}>回人員</button>
+    </S4bFrame>
+  );
+}
 
 function mount() {
   return render(
@@ -88,6 +95,22 @@ describe('房子鈕退回賽事首頁', () => {
     history.back();
     await heading('賽事列表');
     expect(location.pathname).toBe(LIST);
+  });
+
+  it('goCpPath 指定去處（記分頁「回我的場次」同一支）：退到最近那筆，不多推', async () => {
+    history.replaceState(null, '', DETAIL);
+    markHistoryRoot();
+    mount();
+    await heading('賽事詳情');
+    fireEvent.click(screen.getByRole('button', { name: '人員' }));
+    await heading('人員');
+    fireEvent.click(screen.getByRole('button', { name: '指派' }));
+    await heading('指派');
+    const before = history.length;
+    fireEvent.click(screen.getByRole('button', { name: '回人員' }));
+    await heading('人員');
+    expect(location.pathname).toBe(STAFF);
+    expect(history.length).toBe(before);
   });
 
   it('CpFrame 房子：人員頁退一筆回詳情', async () => {
