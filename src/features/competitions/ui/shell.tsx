@@ -1,7 +1,7 @@
 import type { ComponentChildren, JSX } from 'preact';
 import { useLocation } from 'preact-iso';
 import { useCallback } from 'preact/hooks';
-import { isHistoryRoot, markHistoryRoot, stepsBackTo, useGoBack } from '@/core/back-guard';
+import { HISTORY_IDX_KEY, isHistoryRoot, markHistoryRoot, useGoBack, visitedPaths } from '@/core/back-guard';
 import { useT } from '@/i18n/i18n';
 import { Button } from '@/ui/Button';
 import { PageSpinner } from '@/ui/PageSpinner';
@@ -48,13 +48,45 @@ export function subPageCid(path: string | undefined): string | null {
   return /^\/competitions\/([^/]+)\/./.exec(path ?? '')?.[1] ?? null;
 }
 
+/** 往回到最近一筆路徑＝target 的紀錄要退幾步；中間只能是 prefix 底下的頁（或彈窗空格），找不到回 0。 */
+export function stepsBackTo(target: string, prefix: string): number {
+  const state: unknown = history.state;
+  const cur = state && typeof state === 'object' ? (state as Record<string, unknown>)[HISTORY_IDX_KEY] : undefined;
+  if (typeof cur !== 'number' || visitedPaths[cur] === undefined) return 0;
+  for (let i = cur - 1; i >= 0; i -= 1) {
+    const path = visitedPaths[i];
+    if (path === target) return cur - i;
+    if (path !== undefined && !path.startsWith(prefix)) return 0;
+  }
+  return 0;
+}
+
+/** history.go 之後等 popstate 的上限；go 沒生效時不會有 popstate（顧問 §3.1655）。 */
+export const GO_SETTLE_MS = 400;
+
 /**
  * 回到這場賽事裡的某一頁（預設賽事首頁）：走過的紀錄裡有、且中間都是這場賽事的子頁，就 history.go(-n) 退回去，
  * 不再多推一筆（原本 route() 推一筆，之後按返回又回到子頁）。找不到時：在起點取代成該頁並仍標起點，否則往前導頁。
+ * 保險：go 之後等一次 popstate（最多 GO_SETTLE_MS），落點不是 target（步數算錯或 go 沒生效）就把落點那筆取代成 target，
+ * 保留那筆原本的 state（位置編號、起點標記）。監聽用一次就拆。
  */
 export function goCpPath(route: (url: string, replace?: boolean) => void, cid: string, target = `/competitions/${cid}`): void {
   const steps = stepsBackTo(target, `/competitions/${cid}/`);
   if (steps > 0) {
+    const settle = (): void => {
+      clearTimeout(timer);
+      removeEventListener('popstate', settle);
+      if (location.pathname === target) return;
+      const kept: unknown = history.state;
+      route(target, true);
+      try {
+        history.replaceState(kept, '', location.href);
+      } catch {
+        // 保不住 state 時只是少了編號，房子鈕改走往前導頁。
+      }
+    };
+    const timer = setTimeout(settle, GO_SETTLE_MS);
+    addEventListener('popstate', settle);
     history.go(-steps);
     return;
   }

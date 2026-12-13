@@ -51,9 +51,11 @@ export function isHistoryRoot(): boolean {
   return state[ROOT_KEY] === true || state['sentinel'] === true || history.length <= 1;
 }
 
-const IDX_KEY = '__fcbIdx';
-/** 本次開站走過的紀錄：分頁歷史位置 → 路徑。沒換網址的彈窗紀錄是空格。 */
-let visited: (string | undefined)[] = [];
+export const HISTORY_IDX_KEY = '__fcbIdx';
+const IDX_KEY = HISTORY_IDX_KEY;
+/** 本次開站走過的紀錄：分頁歷史位置 → 路徑。沒換網址的彈窗紀錄是空格。往回找的邏輯在賽事分包（ui/shell.tsx stepsBackTo），入口只留編號。 */
+export const visitedPaths: (string | undefined)[] = [];
+const visited = visitedPaths;
 let lastIdx = -1;
 let lastLen = 0;
 
@@ -81,21 +83,9 @@ export function trackHistoryEntry(path: string): void {
   lastLen = len;
 }
 
-/** 往回到最近一筆路徑＝target 的紀錄要退幾步；中間只能是 prefix 底下的頁（或彈窗空格），找不到回 0。 */
-export function stepsBackTo(target: string, prefix: string): number {
-  const cur = currentState()[IDX_KEY];
-  if (typeof cur !== 'number' || visited[cur] === undefined) return 0;
-  for (let i = cur - 1; i >= 0; i -= 1) {
-    const path = visited[i];
-    if (path === target) return cur - i;
-    if (path !== undefined && !path.startsWith(prefix)) return 0;
-  }
-  return 0;
-}
-
 /** 測試用：清掉歷史位置紀錄。 */
 export function _resetHistoryTrackForTest(): void {
-  visited = [];
+  visited.length = 0;
   lastIdx = -1;
   lastLen = 0;
 }
