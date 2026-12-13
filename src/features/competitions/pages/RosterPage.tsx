@@ -162,6 +162,12 @@ function PlayerRow({
           </span>
           {noteText !== null ? <span class="cps-player__note" data-roster-attn>{noteText}</span> : null}
         </span>
+      ) : labs.length > 1 ? (
+        // 多職稱（B6 預覽）：名字一行、職稱完整排第二行，位置欄不再被擠掉。
+        <span class="cps-player__main crs-two">
+          <span class="cps-player__name cps-player__name--fit"><RosterNameTags row={player} /></span>
+          <span class="crs-labs">{labs.map((l) => <span key={l.key} class={`crs-lab crs-${l.key}`} data-staff-label>{l.text}</span>)}</span>
+        </span>
       ) : (
         <>
           <span class="cps-player__name cps-player__name--fit"><RosterNameTags row={player} /></span>
