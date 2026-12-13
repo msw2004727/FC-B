@@ -7,4 +7,8 @@
 #page-admin-announcements .ann-row .toggle-switch { flex-shrink: 0; margin: 0; }
 #page-admin-announcements .ann-row .toggle-switch input:disabled + .toggle-slider { cursor: default; opacity: .6; }
 #page-admin-announcements .page-header h2 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+/* 子開關（聖誕風格之下的下雪效果）：與上一列不畫分隔線、標籤縮排；聖誕關閉時標籤轉淡、開關停用 */
+#page-admin-announcements .ann-row + .ann-sub { border-top: 0; padding-top: 0; }
+#page-admin-announcements .ann-sub .ann-label { padding-left: 1rem; color: var(--text-secondary); }
+#page-admin-announcements .ann-sub.is-off .ann-label { color: var(--text-muted); }
 #page-admin-announcements .ann-state { text-align: center; padding: 2rem; color: var(--text-muted); white-space: nowrap; }

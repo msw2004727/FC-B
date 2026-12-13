@@ -18,8 +18,8 @@ import { canEditSiteDisplay, canEnterSiteDisplay, loadSiteDisplay, saveSiteDispl
 type LoadState = { status: 'loading' } | { status: 'error' } | { status: 'ready'; value: SiteDisplay };
 
 /** 開關名稱字典 key 與 checkbox id（截圖台與測試用 id 找開關）。 */
-const FIELD_KEY: Record<SiteDisplayField, string> = { xmas: 'xmas', contactFab: 'contactFab', pwaFab: 'pwaFab' };
-const FIELD_ID: Record<SiteDisplayField, string> = { xmas: 'ann-xmas-toggle', contactFab: 'ann-contactfab-toggle', pwaFab: 'ann-pwafab-toggle' };
+const FIELD_KEY: Record<SiteDisplayField, string> = { xmas: 'xmas', xmasSnow: 'xmasSnow', contactFab: 'contactFab', pwaFab: 'pwaFab' };
+const FIELD_ID: Record<SiteDisplayField, string> = { xmas: 'ann-xmas-toggle', xmasSnow: 'ann-xmassnow-toggle', contactFab: 'ann-contactfab-toggle', pwaFab: 'ann-pwafab-toggle' };
 
 /** 載入完成前不顯示開關；讀取失敗只給「重新載入」，避免把未知狀態當成預設值。切換即儲存，失敗只退回那一個開關。 */
 function SiteDisplayPanel({ viewer }: { viewer: ViewerView }): JSX.Element {
@@ -48,7 +48,7 @@ function SiteDisplayPanel({ viewer }: { viewer: ViewerView }): JSX.Element {
         setLoad({ status: 'ready', value });
         // 本分頁快取可能是舊值（其他管理員改過）：以剛讀到的為準，畫面跟著變（Opus 交叉審 12-09 P3-3）
         writeSiteDisplayCache(value);
-        applyXmas(value.xmas).catch(() => {});
+        applyXmas(value.xmas, value.xmasSnow).catch(() => {});
       } catch (err) {
         // eslint-disable-next-line no-console
         console.error('[SiteDisplay] load failed:', err);
@@ -88,7 +88,7 @@ function SiteDisplayPanel({ viewer }: { viewer: ViewerView }): JSX.Element {
         toast.show({ message: t(next ? 'admin-announcements.turnedOn' : 'admin-announcements.turnedOff', { name }), tone: 'success' });
       }
       // 聖誕：站長自己的畫面立刻跟著換；裝飾下載失敗不影響已儲存的設定。光球在首頁，回首頁時讀本分頁快取。
-      if (field === 'xmas') await applyXmas(next).catch(() => {});
+      if (field === 'xmas' || field === 'xmasSnow') await applyXmas(updated.xmas, updated.xmasSnow).catch(() => {});
     } catch (err) {
       // eslint-disable-next-line no-console
       console.error('[SiteDisplay] save failed:', err);
@@ -107,8 +107,11 @@ function SiteDisplayPanel({ viewer }: { viewer: ViewerView }): JSX.Element {
       {SITE_DISPLAY_FIELDS.map((field) => {
         const label = t(`admin-announcements.${FIELD_KEY[field]}`);
         const checked = value[field];
+        // 下雪是聖誕風格的子開關：聖誕關閉時停用（保留原值，重開聖誕時照舊）
+        const sub = field === 'xmasSnow';
+        const parentOff = sub && !value.xmas;
         return (
-          <div class="ann-row" key={field}>
+          <div class={`ann-row${sub ? ' ann-sub' : ''}${parentOff ? ' is-off' : ''}`} key={field}>
             <span class="ann-label">{label}</span>
             <label class="toggle-switch">
               <input
@@ -116,11 +119,11 @@ function SiteDisplayPanel({ viewer }: { viewer: ViewerView }): JSX.Element {
                 id={FIELD_ID[field]}
                 aria-label={label}
                 checked={checked}
-                disabled={!canEdit || saving}
+                disabled={!canEdit || saving || parentOff}
                 onChange={(e) => {
                   const input = e.currentTarget;
                   // 受控 checkbox 被擋下時 Preact 不會把 DOM 勾選改回來，要手動設回（T-013）。
-                  if (!canEdit || savingRef.current) {
+                  if (!canEdit || savingRef.current || parentOff) {
                     input.checked = checked;
                     return;
                   }

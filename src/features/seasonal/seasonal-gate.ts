@@ -11,7 +11,7 @@ let setter: DecoSetter | null = null;
 let applySeq = 0;
 
 /** 顯示或收起裝飾；打開時才動態載入裝飾 chunk。後台切換開關後也呼叫這支，讓畫面立刻跟著變。 */
-export async function applyXmas(on: boolean): Promise<void> {
+export async function applyXmas(on: boolean, snow = true): Promise<void> {
   const seq = ++applySeq;
   if (!on) {
     setter?.(null);
@@ -19,7 +19,7 @@ export async function applyXmas(on: boolean): Promise<void> {
   }
   const mod = await import('./xmas/XmasDeco');
   if (seq !== applySeq) return;
-  setter?.(mod.XmasDeco);
+  setter?.(snow ? mod.XmasDeco : mod.XmasDecoNoSnow);
 }
 
 function whenIdle(): Promise<void> {
@@ -39,9 +39,9 @@ export async function startSeasonal(set: DecoSetter, deps: SiteDisplayReadDeps =
   // 讀取期間後台若切換過（applyXmas 已被呼叫），以那次為準，舊讀取結果整個丟掉（Opus 交叉審 12-09 P3-2）
   const seqAtRead = applySeq;
   try {
-    const { xmas } = await readSiteDisplay(deps);
+    const { xmas, xmasSnow } = await readSiteDisplay(deps);
     if (applySeq !== seqAtRead) return;
-    await applyXmas(xmas);
+    await applyXmas(xmas, xmasSnow);
   } catch {
     // 季節裝飾是附加效果，失敗就算了。
   }
