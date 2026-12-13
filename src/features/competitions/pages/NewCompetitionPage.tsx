@@ -5,7 +5,7 @@ import type { ComponentChildren, JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { CoHostPickField } from '../ui/cohost-pick-field';
 import type { PickedUser } from '../ui/use-cohost-picker';
-import { EditCoHosts } from './edit-cohosts';
+import { EditCoHosts, type StaffCacheEntry } from './edit-cohosts';
 import type { CoHostItem } from '../data/cohost';
 import { useLocation } from 'preact-iso';
 import { useGoBack } from '@/core/back-guard';
@@ -478,6 +478,11 @@ function WizardView({ env, edit, onSwitched }: { env: CpInjectedEnv; edit?: Edit
   const [pendingCoHosts, setPendingCoHosts] = useState<readonly PickedUser[]>([]);
   const [coHostFail, setCoHostFail] = useState<{ picked: readonly PickedUser[]; reason: string; params: Record<string, unknown> } | null>(null);
   const [coHostRetrying, setCoHostRetrying] = useState(false);
+  const coHostRetryLock = useRef(false);
+  // 協辦人欄正在確認選的人（驗證中）：這時換步驟會卸載欄位、丟掉這次的選擇，下一步先等它（協辦人 1.5 批延後項）
+  const [coHostBusy, setCoHostBusy] = useState(false);
+  // 編輯頁協辦人名單：換分頁回來沿用上次讀到的，不重讀 listStaff（委託／移除後才重讀）
+  const coHostStaff = useRef<StaffCacheEntry | null>(null);
   const [form, setForm] = useState<FormState>(() => (edit ? editDraftOf(edit) : formFromEnv(env)));
   // 進頁時的表單：取消與第 1 步返回拿來比對「有沒有填過」（站長 11-21）；編輯時也是送出比對「改了哪些」的基準。
   const startForm = useRef(form);
@@ -644,6 +649,7 @@ function WizardView({ env, edit, onSwitched }: { env: CpInjectedEnv; edit?: Edit
   }
 
   function goNext(): void {
+    if (step === 1 && coHostBusy) return;
     if (step === 1 && coverBusy) {
       showProblem({ field: 'cover', reason: 'COVER_BUSY' });
       return;
@@ -716,11 +722,14 @@ function WizardView({ env, edit, onSwitched }: { env: CpInjectedEnv; edit?: Edit
   }
 
   async function retryCoHosts(): Promise<void> {
-    if (!coHostFail || !cid || coHostRetrying) return;
+    // 同步鎖（協辦人 1.5 批延後項）：state 要等下一次畫面才生效，同一刻連點兩下會送兩次
+    if (!coHostFail || !cid || coHostRetrying || coHostRetryLock.current) return;
+    coHostRetryLock.current = true;
     setCoHostRetrying(true);
     try {
       await addPendingCoHosts(cid, coHostFail.picked);
     } finally {
+      coHostRetryLock.current = false;
       setCoHostRetrying(false);
     }
   }
@@ -984,7 +993,9 @@ function WizardView({ env, edit, onSwitched }: { env: CpInjectedEnv; edit?: Edit
           {coHostFail ? (
             <div class="cps-actions cps-actions--col" data-cohost-fail="">
               <p class="cps-warn" role="alert">
+                {/* 兩句各自一行（協辦人 1.5 批延後項：接在一起 390 寬會斷在句中） */}
                 {ct('cohostCreateFailed', { names: coHostFail.picked.map((p) => p.name).join('、') })}
+                <br />
                 {reasonText(ct, coHostFail.reason, coHostFail.params)}
               </p>
               {coHostRetryable(coHostFail.reason) ? (
@@ -1225,12 +1236,12 @@ function WizardView({ env, edit, onSwitched }: { env: CpInjectedEnv; edit?: Edit
           </Fold>
           {/* 編輯賽事也能管理協辦人（站長 12-03 下午第 3 項）：委託／移除是立即生效，不跟「儲存」一起送。
               這張自帶卡片、標題與人數（1/5），進頁就讀名單，所以不收進收合列（收進去會變成卡中卡） */}
-          {edit ? <EditCoHosts env={env} ct={ct} cid={edit.cid} competition={edit.competition} staffRoles={edit.staffRoles ?? []} /> : null}
+          {edit ? <EditCoHosts env={env} ct={ct} cid={edit.cid} competition={edit.competition} staffRoles={edit.staffRoles ?? []} cache={coHostStaff} /> : null}
           {/* 建立表單的協辦人欄（站長 12-03 下午第 1 項，第 2 輪站長定案放第 1 步）：選填的最後一列；
               換步驟時名單由本頁保存，建立成功後立刻委託 */}
           {edit || !env.actor.uid ? null : (
             <Fold id="cpf-fold-cohost" label={ct('cohostTitle')} open={folds.has('cohost')} onToggle={() => toggleFold('cohost')}>
-              <CoHostPickField ct={ct} value={pendingCoHosts} onChange={setPendingCoHosts} excludeUids={[env.actor.uid]} />
+              <CoHostPickField ct={ct} value={pendingCoHosts} onChange={setPendingCoHosts} excludeUids={[env.actor.uid]} onBusyChange={setCoHostBusy} />
             </Fold>
           )}
         </>
@@ -1600,7 +1611,7 @@ function WizardView({ env, edit, onSwitched }: { env: CpInjectedEnv; edit?: Edit
               ? <Button variant="secondary" class="cph-narrow" onClick={() => { void leave(); }}>{ct('cancel')}</Button>
               : <Button variant="secondary" class="cph-narrow" disabled={busy} onClick={goPrev}>{ct('prev')}</Button>}
             {step < 3
-              ? <Button variant="primary" onClick={goNext}>{ct('next')}</Button>
+              ? <Button variant="primary" loading={step === 1 && coHostBusy} onClick={goNext}>{ct('next')}</Button>
               : <Button variant="primary" loading={busy} onClick={() => { void create(); }}>{ct('createAction')}</Button>}
           </div>
           {waitHint}

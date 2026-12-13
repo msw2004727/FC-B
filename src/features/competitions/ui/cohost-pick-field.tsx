@@ -2,6 +2,7 @@
 // 建立成功拿到 cid 後由 NewCompetitionPage 立刻呼叫 addCoHosts。選人 UI 與人員頁面板同一套（use-cohost-picker、.cpco-*），不加 CSS。
 
 import type { JSX } from 'preact';
+import { useEffect } from 'preact/hooks';
 import { Chip } from '@/ui/Chip';
 import { Input } from '@/ui/Input';
 import type { CompetitionsT } from '../i18n';
@@ -17,16 +18,21 @@ export interface CoHostPickFieldProps {
   onChange(next: readonly PickedUser[]): void;
   /** 排除：建立者本人。 */
   excludeUids: readonly string[];
+  /** 正在確認選的人（驗證中）時回報 true；父層據此先不換步驟，免得卸載後丟掉這次的選擇。卸載時回報 false。 */
+  onBusyChange?(busy: boolean): void;
 }
 
-export function CoHostPickField({ ct, value, onChange, excludeUids }: CoHostPickFieldProps): JSX.Element {
+export function CoHostPickField({ ct, value, onChange, excludeUids, onBusyChange }: CoHostPickFieldProps): JSX.Element {
   const picker = useCoHostPicker({
     enabled: true,
     excludeUids,
     existingCount: 0,
     initialPicked: value,
     onPickedChange: onChange,
+    onVerifyingChange: onBusyChange,
   });
+  // 卸載（例如收合）時驗證結果已作廢，不再算忙碌
+  useEffect(() => () => onBusyChange?.(false), []);
   const hasQuery = picker.query.trim().length > 0;
   return (
     <section class="cpco" aria-label={ct('cohostTitle')}>

@@ -12,6 +12,7 @@ import { CpEnvProvider, type CpInjectedEnv } from '../env';
 import { loadCompetitionsDict } from '../i18n';
 import { createFakeCpRepo } from '../testing/fake-cp-repo';
 import { NOW, clubRepActor, coHostActor, editBundle, hostActor, idleActions, screenEnv } from '../testing/screen-fixtures';
+import { verifyUserDirectorySelection } from '@/features/events/data/user-directory';
 import NewCompetitionPage from './NewCompetitionPage';
 
 vi.mock('@/features/events/data/user-directory', () => ({
@@ -331,5 +332,76 @@ describe('建立頁不顯示回賽事首頁', () => {
     draw(screenEnv('wizard-1'));
     await screen.findAllByRole('button', { name: '下一步' });
     expect(screen.queryByRole('button', { name: '回賽事首頁' })).toBeNull();
+  });
+});
+
+describe('協辦人 1.5 批延後項（甲批⑲）', () => {
+  beforeEach(() => {
+    history.replaceState(null, '', '/competitions/new');
+  });
+
+  it('選人還在確認時按下一步：先不換步驟（下一步轉圈），確認完選擇還在，再按才前進', async () => {
+    let release: () => void = () => undefined;
+    vi.mocked(verifyUserDirectorySelection).mockImplementationOnce((uids: string[]) => new Promise((resolve) => {
+      release = () => resolve({ ok: true, users: [{ uid: uids[0]!, name: '新朋友', displayName: '新朋友', pictureUrl: '', role: 'user' }], missingUids: [], reason: '' } as never);
+    }));
+    const view = draw(screenEnv('wizard-3'));
+    await screen.findByRole('button', { name: '建立賽事' });
+    const field = await fieldOnStep1(view);
+    fireEvent.input(field.querySelector('input') as HTMLInputElement, { target: { value: '新' } });
+    await waitFor(() => expect(within(field as HTMLElement).getByRole('option')).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: '新朋友' }));
+    await flush();
+    fireEvent.click(screen.getByRole('button', { name: '下一步' }));
+    await flush();
+    // 還在第 1 步，協辦人欄沒被卸載
+    expect(view.container.querySelector('section.cpco')).not.toBeNull();
+    await act(async () => { release(); });
+    await waitFor(() => expect(view.container.querySelector('section.cpco .ui-chip')?.textContent ?? '').toContain('新朋友'));
+    fireEvent.click(screen.getByRole('button', { name: '下一步' }));
+    await flush();
+    expect(view.container.querySelector('section.cpco')).toBeNull();
+  });
+
+  it('重試委託同一刻連點兩下只送一次；失敗紅字兩句各一行', async () => {
+    let finish: () => void = () => undefined;
+    const addCoHosts = vi.fn<CpActions['addCoHosts']>()
+      .mockRejectedValueOnce(Object.assign(new Error('network'), { code: 'functions/unavailable' }))
+      .mockImplementationOnce(() => new Promise((resolve) => { finish = () => resolve({ cid: 'cup', added: 1, already: 0, coHostCount: 1 }); }));
+    const view = draw(screenEnv('wizard-3', { ...idleActions(), addCoHosts }));
+    await screen.findByRole('button', { name: '建立賽事' });
+    const field = await fieldOnStep1(view);
+    await pickNewFriend(field);
+    await createFromStep1();
+    const fail = await waitFor(() => {
+      const node = view.container.querySelector('[data-cohost-fail] .cps-warn');
+      expect(node).not.toBeNull();
+      return node as Element;
+    });
+    expect(fail.querySelectorAll('br')).toHaveLength(1);
+    const retry = screen.getByRole('button', { name: '重試委託' });
+    fireEvent.click(retry);
+    fireEvent.click(retry);
+    await flush();
+    expect(addCoHosts).toHaveBeenCalledTimes(2);
+    await act(async () => { finish(); });
+    await waitFor(() => expect(view.container.querySelector('[data-cohost-fail]')).toBeNull());
+  });
+
+  it('編輯頁換分頁再回來：協辦人名單沿用，不重讀 listStaff；委託／移除後才重讀', async () => {
+    history.replaceState(null, '', EDIT_URL);
+    markHistoryRoot();
+    const env = editEnv();
+    const view = draw(env);
+    await waitFor(() => expect(view.container.querySelector('section.cpco')).not.toBeNull());
+    const tabs = screen.getAllByRole('tab');
+    fireEvent.click(tabs[1]!);
+    await flush();
+    await waitFor(() => expect(view.container.querySelector('section.cpco')).toBeNull());
+    fireEvent.click(tabs[0]!);
+    await flush();
+    await waitFor(() => expect(view.container.querySelector('section.cpco button[aria-label^="移除協辦人"]')).not.toBeNull());
+    const calls = (env.repo as ReturnType<typeof createFakeCpRepo>).calls();
+    expect(calls.filter((name) => name === 'listStaff')).toHaveLength(1);
   });
 });
