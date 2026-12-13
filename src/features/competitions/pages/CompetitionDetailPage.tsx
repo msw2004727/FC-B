@@ -1400,10 +1400,13 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
       ) : (
         <>
           {/* 參賽隊伍（站長賽事回饋第 6 項）：報名截止後也看得到已核准隊伍。還沒排賽程或名單已鎖定預設展開，其餘預設收合（站長 12-10 改），
-              已結束不畫。隊伍用頁面已有的隊徽查詢結果（已核准、上限 CP_READ_LIMIT.crest），不另讀。排好賽程的判斷也只看手上的資料。 */}
+              已結束也畫、一律預設收合，點隊伍可進名單頁（站長 12-13，取代原本「已結束不畫」）；已結束不帶支持（Rules 拒寫），展開也不多讀。
+              隊伍用頁面已有的隊徽查詢結果（已核准、上限 CP_READ_LIMIT.crest），不另讀。排好賽程的判斷也只看手上的資料。 */}
           {phase !== 'done' ? (
             <TeamsBlock key={teamsOpen ? 'open' : 'folded'} divisions={divisions} entries={entries} cid={cid} initialOpen={teamsOpen} uid={env.actor.uid} cheer={env.cheer !== undefined ? env.cheer : env.bundle ? null : createCheerPorts()} />
-          ) : null}
+          ) : (
+            <TeamsBlock divisions={divisions} entries={entries} cid={cid} initialOpen={false} uid={env.actor.uid} cheer={null} />
+          )}
           <DetailPhaseBody
             ct={ct}
             phase={phase}
@@ -1592,8 +1595,8 @@ function DivisionBlock({
 }
 
 /**
- * 預熱中／進行中的參賽隊伍收合卡（站長賽事回饋第 6 項）。沿用共用收合列（.d2-foldcard＋.cp3-fold）與組別卡的隊伍列。
- * 進行中首屏不讀組別（divisions 是空的）：不分組、整串列出。手上有組別且不只一組時用組名小標分段。
+ * 預熱中／進行中／已結束的參賽隊伍收合卡（站長賽事回饋第 6 項；已結束 12-13 加入）。沿用共用收合列（.d2-foldcard＋.cp3-fold）與組別卡的隊伍列。
+ * 進行中首屏不讀組別（divisions 是空的）：不分組、整串列出。已結束只有在補讀排序說明時才有組別。手上有組別且不只一組時用組名小標分段。
  */
 function TeamsBlock({ divisions, entries, cid, initialOpen, uid, cheer }: {
   divisions: DivisionDoc[];
