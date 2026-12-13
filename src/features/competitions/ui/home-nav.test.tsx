@@ -158,9 +158,9 @@ describe('房子鈕退回賽事首頁', () => {
 
 describe('房子鈕 go 之後的保險（顧問 §3.1655）', () => {
   /** 列表 → 詳情 → 人員 → 指派，回傳指派頁的位置編號。 */
-  async function walkToAssign(): Promise<number> {
-    history.replaceState(null, '', LIST);
-    markHistoryRoot();
+  async function walkToAssign(startState?: Record<string, unknown>): Promise<number> {
+    history.replaceState(startState ?? null, '', LIST);
+    if (!startState) markHistoryRoot();
     mount();
     await heading('賽事列表');
     fireEvent.click(screen.getByRole('button', { name: '進賽事' }));
@@ -215,5 +215,31 @@ describe('房子鈕 go 之後的保險（顧問 §3.1655）', () => {
     await heading('賽事詳情');
     await waitFor(() => expect(location.pathname).toBe(DETAIL), { timeout: 2000 });
     expect(history.length).toBe(before);
+  });
+
+  it('連點房子鈕：退回中再按略過，只送出一次 history.go（顧問 §3.1658）', async () => {
+    await walkToAssign();
+    const go = vi.spyOn(history, 'go');
+    const before = history.length;
+    fireEvent.click(homeButton());
+    fireEvent.click(homeButton());
+    expect(go).toHaveBeenCalledTimes(1);
+    expect(go).toHaveBeenCalledWith(-2);
+    await heading('賽事詳情');
+    await waitFor(() => expect(location.pathname).toBe(DETAIL));
+    expect(history.length).toBe(before);
+  });
+
+  it('落點是 LINE 首頁哨兵：取代成詳情後拿掉 sentinel，保留位置編號與起點標記（顧問 §3.1658）', async () => {
+    const at = await walkToAssign({ source: 'sportshub', sentinel: true, __fcbRoot: true });
+    visitedPaths[at - 3] = DETAIL; // 假裝詳情在哨兵那格，go 會退到哨兵
+    visitedPaths[at - 2] = STAFF;
+    fireEvent.click(homeButton());
+    await heading('賽事詳情');
+    await waitFor(() => expect(location.pathname).toBe(DETAIL));
+    const state = history.state as Record<string, unknown>;
+    expect(state['sentinel']).toBeUndefined();
+    expect(state[HISTORY_IDX_KEY]).toBe(at - 3);
+    expect(state['__fcbRoot']).toBe(true);
   });
 });

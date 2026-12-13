@@ -68,16 +68,26 @@ export const GO_SETTLE_MS = 400;
  * 回到這場賽事裡的某一頁（預設賽事首頁）：走過的紀錄裡有、且中間都是這場賽事的子頁，就 history.go(-n) 退回去，
  * 不再多推一筆（原本 route() 推一筆，之後按返回又回到子頁）。找不到時：在起點取代成該頁並仍標起點，否則往前導頁。
  * 保險：go 之後等一次 popstate（最多 GO_SETTLE_MS），落點不是 target（步數算錯或 go 沒生效）就把落點那筆取代成 target，
- * 保留那筆原本的 state（位置編號、起點標記）。監聽用一次就拆。
+ * 保留那筆原本的 state（位置編號、起點標記），但拿掉 sentinel：落點若是 LINE 首頁哨兵，取代後那筆已不是哨兵。監聽用一次就拆。
+ * 退回中（等 popstate 的期間）再按一次直接略過，連點不會退兩倍（顧問 §3.1658）。
  */
+let goingBack = false;
+
 export function goCpPath(route: (url: string, replace?: boolean) => void, cid: string, target = `/competitions/${cid}`): void {
+  if (goingBack) return;
   const steps = stepsBackTo(target, `/competitions/${cid}/`);
   if (steps > 0) {
     const settle = (): void => {
       clearTimeout(timer);
       removeEventListener('popstate', settle);
+      goingBack = false;
       if (location.pathname === target) return;
-      const kept: unknown = history.state;
+      const state: unknown = history.state;
+      let kept: Record<string, unknown> | null = null;
+      if (state && typeof state === 'object') {
+        const { sentinel: _sentinel, ...rest } = state as Record<string, unknown>;
+        kept = rest;
+      }
       route(target, true);
       try {
         history.replaceState(kept, '', location.href);
@@ -87,6 +97,7 @@ export function goCpPath(route: (url: string, replace?: boolean) => void, cid: s
     };
     const timer = setTimeout(settle, GO_SETTLE_MS);
     addEventListener('popstate', settle);
+    goingBack = true;
     history.go(-steps);
     return;
   }
