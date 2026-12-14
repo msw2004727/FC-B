@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
+import { carryLoginRedirectParams, hasLoginRedirectParams } from '../data/login-redirect';
+import { resolveShareLink } from './share-link';
 
 // T-093：把 index.html 的 #fcb-liff-state 放進 node:vm 執行（假的 location／history／sessionStorage）。
 // 不連網、不碰真的 DOM。做法照 early-banners.test.ts 取出 script 再 runInNewContext。
@@ -33,6 +35,8 @@ interface RunOptions {
   locationThrows?: boolean;
   /** navigator.userAgent；省略時視為一般瀏覽器。 */
   userAgent?: string;
+  /** 改用這段 script 執行（測開關常數）。 */
+  source?: string;
 }
 
 interface RunResult {
@@ -85,7 +89,7 @@ function run(options: RunOptions = {}): RunResult {
         removeItem: (key: string): void => { storage.delete(key); },
       };
   const win: Record<string, unknown> = {};
-  runInNewContext(script, {
+  runInNewContext(options.source ?? script, {
     location,
     history,
     sessionStorage,
@@ -632,5 +636,151 @@ describe('fcb-liff-state R2 丁案：Mini App 讀 hash client_id', () => {
         }
       }
     }
+  });
+});
+
+describe('fcb-liff-state 登入回跳還原（外部瀏覽器 OAuth 回跳）', () => {
+  const AUTH = 'code=C%2Fx&state=S&liffClientId=1&liffRedirectUri=https%3A%2F%2Ftoosterx.com%2F';
+  const oauth = (value: string, extra = ''): string => `?liff.state=${encodeURIComponent(value)}&${AUTH}${extra}`;
+  const CID = 'cp_' + 'A'.repeat(20);
+  const EN = 'en_' + 'b'.repeat(20);
+  const sentinel = { marker: 'keep' };
+
+  it.each([
+    ['正1 首頁帶 lineAppVersion', oauth('?lineAppVersion=1'), '', `/?lineAppVersion=1&${AUTH}`],
+    ['正2 外層重複 lineAppVersion 略過', oauth('?lineAppVersion=26.19.2', '&lineAppVersion=26.19.2'), '', `/?lineAppVersion=26.19.2&${AUTH}`],
+    ['正3 活動頁', oauth('/events/abc'), '', `/events/abc?${AUTH}`],
+    ['正4 俱樂部頁帶 query', oauth('/teams/t1?tab=2'), '', `/teams/t1?tab=2&${AUTH}`],
+    ['正5 賽事登錄頁', oauth(`/competitions/${CID}/entries/${EN}/join`), '', `/competitions/${CID}/entries/${EN}/join?${AUTH}`],
+    ['正6 外來追蹤參數', oauth('?fbclid=x&utm_source=a'), '', `/?fbclid=x&utm_source=a&${AUTH}`],
+    ['正7 hash 保留', oauth('/profile'), '#x=1', `/profile?${AUTH}#x=1`],
+    ['外層 liff.state 不在第一個，順序照舊', `?${AUTH}&liff.state=${encodeURIComponent('/events/abc')}`, '', `/events/abc?${AUTH}`],
+  ])('%s', (_label, search, hash, url) => {
+    const result = run({ search, hash, state: sentinel });
+    expect(result.replaceCalls).toEqual([{ state: sentinel, title: '', url }]);
+    expect(result.current).toBe(url);
+    // code 與 liffRedirectUri 逐字原樣保留
+    expect(result.current).toContain('code=C%2Fx&state=S&liffClientId=1&liffRedirectUri=https%3A%2F%2Ftoosterx.com%2F');
+    expect(result.current).not.toContain('liff.state');
+    expect(hasLoginRedirectParams(`https://toosterx.com${url}`)).toBe(true);
+    expect(result.win.__fcbLiffStateConsumed).toBeUndefined();
+    expect(result.consoleCalls).toEqual([]);
+    const again = run({ ...splitUrl(url), state: sentinel });
+    expect(again.replaceCalls).toEqual([]);
+  });
+
+  it('內層第二個以後的 event／team／competition／profile 鍵照還原，交給 SPA 路由（顧問 §3.1685 定案）', () => {
+    const search = `?liff.state=%2F%3Ffoo%3D1%26event%3Dabc&${AUTH}`;
+    const result = run({ search });
+    const url = `/?foo=1&event=abc&${AUTH}`;
+    expect(result.replaceCalls.map((call) => call.url)).toEqual([url]);
+    // SPA 照分享連結導向，並帶著授權參數給 liff.init
+    expect(resolveShareLink(url)).toBe('/events/abc');
+    expect(hasLoginRedirectParams(`https://toosterx.com${carryLoginRedirectParams(url, '/events/abc')}`)).toBe(true);
+    for (const [value, expected] of [
+      ['?utm_source=a&team=t1', `/?utm_source=a&team=t1&${AUTH}`],
+      [`?x=1&competition=${CID}`, `/?x=1&competition=${CID}&${AUTH}`],
+      ['/events/abc?ref=1&profile=u1', `/events/abc?ref=1&profile=u1&${AUTH}`],
+    ] as const) {
+      expect(run({ search: oauth(value) }).current).toBe(expected);
+    }
+  });
+
+  it('現有分支已產生目的地時新分支不介入（結果同現狀）', () => {
+    const result = run({ search: `?liff.state=%3Fevent%3Dabc&${AUTH}` });
+    expect(result.replaceCalls.map((call) => call.url)).toEqual([`/events/abc?${AUTH}`]);
+  });
+
+  it.each([
+    ['反1 //evil.com/x', oauth('//evil.com/x')],
+    ['反2 /\\evil', oauth('/\\evil')],
+    ['反2 含反斜線', oauth('/a\\b')],
+    ['反3 完整網址', oauth('https://evil.com/')],
+    ['反4 路徑含 @', oauth('/a@b')],
+    ['反4 query 含 @', oauth('?x=a@b')],
+    ['反5 路徑含冒號', oauth('/x:y')],
+    ['反5 query 含 ://', oauth('?u=https://e')],
+    ['反6 含換行', oauth('/a' + String.fromCharCode(10) + 'b')],
+    ['反6 含 NUL', oauth('/a' + String.fromCharCode(0))],
+    ['反7 長度 513', oauth('/' + 'a'.repeat(512))],
+    ['反8 ..', oauth('/a/../admin')],
+    ['反8 .', oauth('/./a')],
+    ['反8 //', oauth('/a//b')],
+    ['路徑 %2e%2e', oauth('/%2e%2e/admin')],
+    ['路徑 %2E 大寫', oauth('/%2E%2E/admin')],
+    ['路徑 %2F', oauth('/a%2Fb')],
+    ['路徑 %5C', oauth('/%5Cevil')],
+    ['路徑 %5c 小寫', oauth('/%5cevil')],
+    ['反9 內層 fcbHandoff', oauth('?fcbHandoff=h1')],
+    ['反9 路徑＋內層 fcbHandoff', oauth('/events/7?tab=2&fcbHandoff=h1')],
+    ['反10 內層 code', oauth('?code=X')],
+    ['反10 內層 liff.state', oauth('?liff.state=x')],
+    ['反10 內層 liff.hback', oauth('?liff.hback=2')],
+    ['反10 內層 liffRedirectUri', oauth('/events/a?liffRedirectUri=x')],
+    ['反11 現有分支拒絕的 ID', oauth('?event=a.b')],
+    ['反11 內層第一個鍵是 profile=qr', oauth('?profile=qr')],
+    ['反12 沒有 code（liff.line.me 永久連結）', `?liff.state=${encodeURIComponent('/events/abc')}`],
+    ['反13 只有 code、沒有 liffClientId', `?liff.state=${encodeURIComponent('/events/abc')}&code=C`],
+    ['反14 兩個 liff.state', oauth('/events/abc', `&liff.state=${encodeURIComponent('/events/x')}`)],
+    ['反14 兩個 code', oauth('/events/abc', '&code=D')],
+    ['反15 外層已有 event', oauth('/events/abc', '&event=abc')],
+    ['反15 外層已有 team', oauth('/events/abc', '&team=')],
+    ['反17 外層 error', oauth('/events/abc', '&error=access_denied')],
+    ['外層 fcbHandoff', oauth('/events/abc', '&fcbHandoff=h1')],
+    ['反19 空字串', oauth('')],
+    ['開頭不是 / 或 ?', oauth('events/abc')],
+    ['雙重編碼', `?liff.state=%252Fevents%252Fabc&${AUTH}`],
+    ['query 含空白', oauth('?a=b c')],
+  ])('不動：%s', (_label, search) => {
+    const result = run({ search, hash: '' });
+    expect(result.replaceCalls).toEqual([]);
+    expect(result.current).toBe(`/${search}`);
+    expect(result.consoleCalls).toEqual([]);
+  });
+
+  it('反16 Mini App UA 不動，也不設自動登入旗標', () => {
+    const result = run({ search: oauth('/events/abc'), userAgent: 'Mozilla/5.0 (iPhone) Line/26.16.1 LIFF' });
+    expect(result.replaceCalls).toEqual([]);
+    expect(result.win.__fcbLiffStateConsumed).toBeUndefined();
+  });
+
+  it('反18 路徑不是 / 不動', () => {
+    const search = oauth('/events/abc');
+    const result = run({ pathname: '/x', search });
+    expect(result.replaceCalls).toEqual([]);
+    expect(result.current).toBe(`/x${search}`);
+  });
+
+  it('replaceState 丟錯時網址不變、不往外拋', () => {
+    const search = oauth('/events/abc');
+    let result: RunResult | undefined;
+    expect(() => { result = run({ search, replaceThrows: true }); }).not.toThrow();
+    expect(result?.current).toBe(`/${search}`);
+    expect(result?.consoleCalls).toEqual([]);
+  });
+
+  it('RESTORE_OAUTH_STATE=false（現狀）時一律不動，現有分支照舊', () => {
+    expect(script.split('var RESTORE_OAUTH_STATE = true;').length - 1).toBe(1);
+    const off = script.replace('var RESTORE_OAUTH_STATE = true;', 'var RESTORE_OAUTH_STATE = false;');
+    for (const search of [oauth('?lineAppVersion=1'), oauth('/events/abc'), oauth('?foo=1&event=abc')]) {
+      expect(run({ search, source: off }).replaceCalls).toEqual([]);
+    }
+    expect(run({ search: '?liff.state=%3Fevent%3DX', source: off }).current).toBe('/events/X');
+  });
+
+  it('註解寫明依賴 LIFF endpoint 是根目錄', () => {
+    expect(script).toContain('依賴 LIFF endpoint 是根目錄 https://toosterx.com/（2026-12-14 站長讀 LINE Console 確認）');
+  });
+
+  it('next.toosterx.com 診斷多記 oauth: true，值不進 sessionStorage；其他網域不寫', () => {
+    const search = `?liff.state=${encodeURIComponent('/events/SECRET_X')}&code=SECRET_Y&liffClientId=1&liffRedirectUri=SECRET_R`;
+    const result = run({ hostname: 'next.toosterx.com', search });
+    expect(result.current).toBe('/events/SECRET_X?code=SECRET_Y&liffClientId=1&liffRedirectUri=SECRET_R');
+    const raw = result.storage.get('fcb:diag-loads') ?? '';
+    for (const secret of ['SECRET_X', 'SECRET_Y', 'SECRET_R']) expect(raw).not.toContain(secret);
+    expect(stored(result)).toEqual([
+      { n: 1, path: '/', q: ['liff.state', 'code', 'liffClientId', 'liffRedirectUri'], h: [], rewrote: true, auto: false, oauth: true },
+    ]);
+    expect(run({ search }).storage.size).toBe(0);
   });
 });
