@@ -450,9 +450,9 @@ function CommentsSession(props: EventCommentsSectionProps): JSX.Element {
       replyId ? '回覆已刪除' : '留言已刪除', '刪除失敗，請稍後再試');
   }
 
-  async function removeOwn(commentId: string): Promise<void> {
+  async function removeOwn(commentId: string, replyId = ''): Promise<void> {
     if (!requireUser()) return;
-    if (!(await confirmDeleteOwnComment()) || !alive.current) return;
+    if (!(await confirmDeleteOwnComment(!!replyId)) || !alive.current) return;
     if (isReviewerMode()) { await showReviewerDemo('deleteComment'); return; }
     if (writeBusy.current) {
       message('系統已在處理中');
@@ -460,12 +460,12 @@ function CommentsSession(props: EventCommentsSectionProps): JSX.Element {
     }
     writeBusy.current = true;
     try {
-      await deleteOwnEventComment(current.current, commentId);
+      await deleteOwnEventComment(current.current, commentId, replyId);
       if (!alive.current) return;
-      void toastCommentDeleted(true);
+      void toastCommentDeleted(true, !!replyId);
       load(0, Date.now(), true);
     } catch {
-      if (alive.current) void toastCommentDeleted(false);
+      if (alive.current) void toastCommentDeleted(false, !!replyId);
     } finally {
       writeBusy.current = false;
     }
@@ -687,6 +687,18 @@ function CommentsSession(props: EventCommentsSectionProps): JSX.Element {
                           </div>
                         )}
                           </div>
+                          {!reply.deleted && props.viewer.uid && (
+                            <CommentMoreMenu
+                              eventId={props.eventDocId}
+                              commentId={comment.id}
+                              replyId={reply.id}
+                              authorUid={reply.authorUid || ''}
+                              authorName={reply.authorName}
+                              authorPhoto={reply.authorPhoto || null}
+                              own={!!reply.authorUid && reply.authorUid === props.viewer.uid}
+                              onDeleteOwn={() => { removeOwn(comment.id, reply.id).catch(() => undefined); }}
+                            />
+                          )}
                         </div>
                       </Fragment>
                     );

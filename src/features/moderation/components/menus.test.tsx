@@ -25,8 +25,8 @@ vi.mock('../actions', () => ({
   confirmUnblock: vi.fn(),
 }));
 
-import { PersonMoreMenu, CommentMoreMenu, ReportOnlyMenu } from './menus';
-import { openReportSheet } from '../actions';
+import { PersonMoreMenu, CommentMoreMenu, ReportOnlyMenu, PeerMessageActions } from './menus';
+import { openReportSheet, confirmBlock, confirmUnblock } from '../actions';
 
 const openReportSheetMock = openReportSheet as unknown as ReturnType<typeof vi.fn>;
 
@@ -185,3 +185,75 @@ describe('MoreMenu Escape 關閉', () => {
 
 // 避免未使用匯入警告（placeholder）
 void _unused;
+
+describe('CommentMoreMenu（回覆列，站長 12-15）', () => {
+  beforeEach(() => {
+    isBlockedMock.mockReturnValue(false);
+    vi.clearAllMocks();
+  });
+  afterEach(() => cleanup());
+
+  it('自己的回覆只有 deleteReply，點了呼叫 onDeleteOwn', () => {
+    const onDeleteOwn = vi.fn();
+    const { getByLabelText, getAllByRole } = render(
+      <CommentMoreMenu eventId="E1" commentId="C1" replyId="R1" authorUid="U123" authorName="Alice" own onDeleteOwn={onDeleteOwn} />,
+    );
+    fireEvent.click(getByLabelText('more'));
+    const items = getAllByRole('menuitem');
+    expect(items).toHaveLength(1);
+    expect(items[0]!.textContent).toContain('deleteReply');
+    fireEvent.click(items[0]!);
+    expect(onDeleteOwn).toHaveBeenCalled();
+  });
+
+  it('別人的回覆：reportReply 送 reply 類型（含 commentId、replyId），另有封鎖', () => {
+    const { getByLabelText, getAllByRole } = render(
+      <CommentMoreMenu eventId="E1" commentId="C1" replyId="R1" authorUid="U123" authorName="Alice" own={false} onDeleteOwn={() => undefined} />,
+    );
+    fireEvent.click(getByLabelText('more'));
+    const items = getAllByRole('menuitem');
+    expect(items[0]!.textContent).toContain('reportReply');
+    expect(items[1]!.textContent).toContain('blockName:Alice');
+    fireEvent.click(items[0]!);
+    expect(openReportSheetMock).toHaveBeenCalledWith(
+      { targetType: 'reply', eventId: 'E1', commentId: 'C1', replyId: 'R1' },
+      expect.any(AbortSignal),
+    );
+  });
+});
+
+describe('PeerMessageActions（群組別人的氣泡，站長 12-15）', () => {
+  beforeEach(() => {
+    isBlockedMock.mockReturnValue(false);
+    vi.clearAllMocks();
+  });
+  afterEach(() => cleanup());
+
+  it('檢舉送 pmPeer（只帶發訊者 uid，不附訊息內容），並收合選單', () => {
+    const onDone = vi.fn();
+    const { getAllByRole } = render(<PeerMessageActions peer={makePeer()} onDone={onDone} />);
+    const items = getAllByRole('menuitem');
+    expect(items[0]!.textContent).toBe('report');
+    fireEvent.click(items[0]!);
+    expect(onDone).toHaveBeenCalled();
+    expect(openReportSheetMock).toHaveBeenCalledWith({ targetType: 'pmPeer', uid: 'U123' });
+  });
+
+  it('未封鎖顯示 blockName:名字，點了走 confirmBlock', () => {
+    const { getAllByRole } = render(<PeerMessageActions peer={makePeer()} onDone={() => undefined} />);
+    const items = getAllByRole('menuitem');
+    expect(items[1]!.textContent).toBe('blockName:Alice');
+    expect(items[1]!.getAttribute('data-pm-action')).toBe('block');
+    fireEvent.click(items[1]!);
+    expect(confirmBlock).toHaveBeenCalledWith(makePeer());
+  });
+
+  it('已封鎖顯示 unblock，點了走 confirmUnblock', () => {
+    isBlockedMock.mockReturnValue(true);
+    const { getAllByRole } = render(<PeerMessageActions peer={makePeer()} onDone={() => undefined} />);
+    const items = getAllByRole('menuitem');
+    expect(items[1]!.textContent).toBe('unblock');
+    fireEvent.click(items[1]!);
+    expect(confirmUnblock).toHaveBeenCalledWith(makePeer());
+  });
+});

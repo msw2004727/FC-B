@@ -59,6 +59,10 @@
 }
 
 /* 私訊頁首：⋯ 放左側，緊貼返回鈕 */
+/* 回覆列（站長 12-15：跟留言同一套「⋯」）：靠右、點擊範圍往外延，不撐高回覆列 */
+.event-comment-reply > .mod-anchor { margin: -8px -10px -8px auto; }
+/* 群組：別人氣泡的選單沿用 .pm-message-actions，封鎖用紅字（同撤回） */
+.pm-message-actions button[data-pm-action="block"] { color: var(--color-danger); }
 .pm-dialog-header .mod-anchor { margin-left: -4px; }
 
 /* 俱樂部頁首：沿用既有 .td-v2-icon-btn 外觀，只取消左右外距 */

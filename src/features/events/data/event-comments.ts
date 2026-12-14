@@ -586,10 +586,16 @@ export async function deleteEventComment(
 }
 
 /** 作者自刪留言（3c 設計 6.1／6.2）：軟刪除並清空內文與作者顯示資料；不經 requireManager，活動結束後仍可刪。 */
-export async function deleteOwnEventComment(context: CommentContext, commentId: string): Promise<void> {
+export async function deleteOwnEventComment(
+  context: CommentContext, commentId: string, replyId = '',
+): Promise<void> {
   const author = requireAuthor(context.viewer);
   const { fs, comments } = await connection(context);
-  await withSubmitting('event-save', () => fs.updateDoc(fs.doc(comments, commentId), {
+  // 回覆同一套（站長 12-15）；Rules replyAuthorSoftDeleteIsSafe 允許的欄位與留言相同。
+  const target = replyId
+    ? fs.doc(comments, commentId, 'replies', replyId)
+    : fs.doc(comments, commentId);
+  await withSubmitting('event-save', () => fs.updateDoc(target, {
     deleted: true,
     deletedAt: fs.serverTimestamp(),
     deletedByUid: author.uid,

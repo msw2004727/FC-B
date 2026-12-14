@@ -75,3 +75,21 @@ describe('deleteOwnEventComment', () => {
     expect(updateDocMock).not.toHaveBeenCalled();
   });
 });
+
+describe('deleteOwnEventComment（回覆，站長 12-15）', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    updateDocMock.mockResolvedValue(undefined);
+  });
+
+  it('帶 replyId 時寫到 replies 子文件，欄位與留言相同的 8 個鍵', async () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    await deleteOwnEventComment(makeContext(UID) as any, 'C1', 'R1');
+    expect(docMock).toHaveBeenCalledWith({ _kind: 'comments' }, 'C1', 'replies', 'R1');
+    const payload = updateDocMock.mock.calls[0]![1] as Record<string, unknown>;
+    expect(Object.keys(payload).sort()).toEqual([
+      'authorName', 'authorPhoto', 'body', 'deleted', 'deletedAt', 'deletedByUid', 'identitySnapshot', 'updatedAt',
+    ]);
+    expect(payload.deletedByUid).toBe(UID);
+  });
+});

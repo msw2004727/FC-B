@@ -62,6 +62,7 @@ import './pm-group.css';
 // 封鎖與檢舉（3c）：moderation 一律 lazy 載入，不讓入口的動態依賴表多出新檔（入口 +0）。
 const ModBlockedSetProbe = lazy(() => import('@/features/moderation/components/menus').then((m) => ({ default: m.BlockedSetProbe })));
 const ModCollapsedRow = lazy(() => import('@/features/moderation/components/menus').then((m) => ({ default: m.CollapsedRow })));
+const ModPeerMessageActions = lazy(() => import('@/features/moderation/components/menus').then((m) => ({ default: m.PeerMessageActions })));
 
 const MARK_READ_DEBOUNCE_MS = 500;
 const COUNT_SHOW_FROM = 250;
@@ -552,8 +553,10 @@ export function PmGroupDialog(): JSX.Element | null {
     const canEdit = own && !!message && !recalled && readCount === 0 && !isBusy;
     const canRecall = own && !!message && !recalled && within24h && !isBusy;
     const menuable = canEdit || canRecall;
+    // 站長 12-15：點別人的氣泡可檢舉發訊者（pmPeer，不附訊息內容）或封鎖。
+    const peerMenuable = !own && !!message && !recalled && !!message.fromUid;
     const canReact = !!message && !recalled && !isBusy;
-    const selected = menuable && selectedKey === row.key;
+    const selected = (menuable || peerMenuable) && selectedKey === row.key;
     const reactOpen = canReact && reactKey === row.key;
     const reactionMap = message && !recalled ? effectiveReactions(scope, message.id, message.reactions, myUid) : {};
     const summary = summarizeReactions(reactionMap, myUid);
@@ -602,7 +605,7 @@ export function PmGroupDialog(): JSX.Element | null {
           )}
           <div class="pmg-col">
             <div class="pm-message-wrap">
-              <Bubble interactive={menuable} open={selected} onToggle={() => setSelectedKey(selected ? null : row.key)}>
+              <Bubble interactive={menuable || peerMenuable} open={selected} onToggle={() => setSelectedKey(selected ? null : row.key)}>
                 {rendered.nodes}
               </Bubble>
               <PmReactionChips summary={summary} />
@@ -641,7 +644,15 @@ export function PmGroupDialog(): JSX.Element | null {
                 )}
               </div>
             )}
-            {selected && message && (
+            {selected && message && !own && (
+              <Suspense fallback={null}>
+                <ModPeerMessageActions
+                  peer={{ uid: message.fromUid, name: senderName, photo: senderAvatar || null }}
+                  onDone={() => setSelectedKey(null)}
+                />
+              </Suspense>
+            )}
+            {selected && message && own && (
               <PmBubbleMenu
                 messageId={message.id}
                 onEdit={() => {

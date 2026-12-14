@@ -78,8 +78,11 @@ export function CommentMoreMenu(props: {
   authorPhoto?: string | null;
   own: boolean;
   onDeleteOwn: () => void;
+  /** 有值＝回覆列的選單（站長 12-15：跟留言同一套，檢舉類型 reply）。 */
+  replyId?: string;
+  triggerClass?: string;
 }): JSX.Element | null {
-  const { eventId, commentId, authorUid, authorName, authorPhoto, own, onDeleteOwn } = props;
+  const { eventId, commentId, authorUid, authorName, authorPhoto, own, onDeleteOwn, replyId, triggerClass } = props;
   const t = useModerationT(true);
   const { isBlocked } = useBlocks(!own && !!authorUid);
   if (!t) return null;
@@ -87,7 +90,7 @@ export function CommentMoreMenu(props: {
   if (own) {
     items.push({
       key: 'delete',
-      label: t('deleteComment'),
+      label: replyId ? t('deleteReply') : t('deleteComment'),
       icon: 'trash',
       danger: true,
       onSelect: () => onDeleteOwn(),
@@ -95,9 +98,11 @@ export function CommentMoreMenu(props: {
   } else {
     items.push({
       key: 'report',
-      label: t('reportComment'),
+      label: replyId ? t('reportReply') : t('reportComment'),
       icon: 'flag',
-      onSelect: (signal) => openReportSheet({ targetType: 'comment', eventId, commentId }, signal),
+      onSelect: (signal) => openReportSheet(replyId
+        ? { targetType: 'reply', eventId, commentId, replyId }
+        : { targetType: 'comment', eventId, commentId }, signal),
     });
     if (authorUid) {
       const peer: PeerRef = { uid: authorUid, name: authorName, photo: authorPhoto ?? null };
@@ -125,7 +130,40 @@ export function CommentMoreMenu(props: {
       }
     }
   }
-  return <MoreMenu items={items} label={t('more')} />;
+  return <MoreMenu items={items} label={t('more')} triggerClass={triggerClass} />;
+}
+
+/**
+ * 群組訊息：點別人的氣泡展開的選單（站長 12-15：檢舉發訊者，類型 pmPeer、不附訊息內容）。
+ * 外觀沿用自己訊息的「編輯／撤回」列（.pm-menu .pm-message-actions）；選了就收合。
+ */
+export function PeerMessageActions(props: { peer: PeerRef; onDone: () => void }): JSX.Element | null {
+  const { peer, onDone } = props;
+  const t = useModerationT(true);
+  const { isBlocked } = useBlocks(!!peer.uid);
+  if (!t) return null;
+  const blocked = isBlocked(peer.uid);
+  return (
+    <div class="pm-menu" role="menu">
+      <div class="pm-message-actions">
+        <button type="button" role="menuitem" data-pm-action="report"
+          onClick={() => { onDone(); openReportSheet({ targetType: 'pmPeer', uid: peer.uid }); }}>
+          {t('report')}
+        </button>
+        {blocked ? (
+          <button type="button" role="menuitem" data-pm-action="unblock"
+            onClick={() => { onDone(); void confirmUnblock(peer); }}>
+            {t('unblock')}
+          </button>
+        ) : (
+          <button type="button" role="menuitem" data-pm-action="block"
+            onClick={() => { onDone(); void confirmBlock(peer); }}>
+            {t('blockName', { name: peer.name.trim() || '—' })}
+          </button>
+        )}
+      </div>
+    </div>
+  );
 }
 
 export function BlockedTag(props: { uid: string; class?: string }): JSX.Element | null {
@@ -171,15 +209,17 @@ export function useIsBlocked(uid: string): boolean {
   return useBlocks(!!uid).isBlocked(uid);
 }
 
-export async function confirmDeleteOwnComment(): Promise<boolean> {
+export async function confirmDeleteOwnComment(reply = false): Promise<boolean> {
   const t = await getModerationT();
-  return appConfirm(t('deleteConfirm'), { okText: t('deleteComment'), danger: true });
+  return reply
+    ? appConfirm(t('deleteReplyConfirm'), { okText: t('deleteReply'), danger: true })
+    : appConfirm(t('deleteConfirm'), { okText: t('deleteComment'), danger: true });
 }
 
-export async function toastCommentDeleted(ok: boolean): Promise<void> {
+export async function toastCommentDeleted(ok: boolean, reply = false): Promise<void> {
   const t = await getModerationT();
   if (ok) {
-    toast.show({ message: t('deletedToast'), tone: 'success' });
+    toast.show({ message: t(reply ? 'deletedReplyToast' : 'deletedToast'), tone: 'success' });
   } else {
     toast.show({ message: t('err.delete'), tone: 'error' });
   }
