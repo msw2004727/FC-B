@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { noteReviewerAuthUid, rememberReviewerUid } from '@/data/reviewer-mode';
+import { noteReviewerAuthUid, rememberReviewerUid, REVIEWER_DEMO_EVENT_PATH } from '@/data/reviewer-mode';
 import {
+  isReviewerDemoEvent,
   isReviewerDemoSignup,
   REVIEWER_DEMO_EVENT_ID,
   type ReviewerSignupAction,
@@ -54,5 +55,27 @@ describe('審查帳號報名切換點（3b，顧問 §3.1742）', () => {
     expect(src).toContain("isReviewerDemoSignup(publicId, 'companion')");
     expect(src).toContain('isReviewerDemoSignup(publicId, state.action');
     expect(src).not.toContain('isReviewerDemoSignup()');
+    // 3b 乙 D3 預覽：示範活動頁隱藏幫夥伴報名；其他活動改跳「只能報名示範活動」＋前往。
+    expect(src).toContain('{!isReviewerDemoEvent(publicId) && <div');
+    expect(src).toContain('route(REVIEWER_DEMO_EVENT_PATH)');
+    expect(src.match(/openReviewerDemoEventOnly\(url => location\.route\(url\)\)/g)).toHaveLength(2);
+  });
+
+  it('isReviewerDemoEvent：只有審查模式且嚴格等於示範 id 才為真', () => {
+    for (const authUid of ['U-user', null]) {
+      noteReviewerAuthUid(authUid);
+      expect(isReviewerDemoEvent(REVIEWER_DEMO_EVENT_ID)).toBe(false);
+    }
+    rememberReviewerUid('U-r');
+    noteReviewerAuthUid('U-r');
+    expect(isReviewerDemoEvent(REVIEWER_DEMO_EVENT_ID)).toBe(true);
+    for (const id of ['ev-other-0001', ' rv-demo-event-0001', 'RV-DEMO-EVENT-0001', '', null, undefined]) {
+      expect(isReviewerDemoEvent(id)).toBe(false);
+    }
+  });
+
+  it('示範活動路徑與 events 路由一致', () => {
+    expect(REVIEWER_DEMO_EVENT_PATH).toBe('/events/rv-demo-event-0001');
+    expect(read('../index.ts')).toContain("path: '/events/:id'");
   });
 });

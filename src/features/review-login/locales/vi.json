@@ -19,5 +19,10 @@
   "demo.signup": "Tài khoản demo không gửi thật\nKhông tạo đăng ký và không báo cho người tổ chức",
   "demo.report": "Tài khoản demo không gửi thật\nKhông tạo báo cáo",
   "demo.delete": "Tài khoản demo không gửi thật\nKhông tạo yêu cầu xóa tài khoản",
+  "demo.eventOnly": "Tài khoản demo: chỉ hoạt động demo\nHãy thử đăng ký ở đó",
+  "openDemoEvent": "Mở",
+  "demoCard.tag": "Hoạt động demo",
+  "demoCard.text": "Thử toàn bộ quy trình đăng ký",
+  "demoCard.open": "Mở",
   "ok": "OK"
 }

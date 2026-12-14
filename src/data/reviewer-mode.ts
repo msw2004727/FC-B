@@ -76,6 +76,11 @@ export function isReviewerExpectedDenial(err: unknown): boolean {
   return typeof code === 'string' && code.endsWith('permission-denied');
 }
 
+/** 示範活動 id（與後端 functions/reviewer-demo-event.js 的 REVIEWER_DEMO_EVENT_ID 相同；3b 乙，設計書 Q7 前後端常數）。 */
+export const REVIEWER_DEMO_EVENT_ID = 'rv-demo-event-0001';
+/** 示範活動頁路徑（events 功能的 /events/:id）。 */
+export const REVIEWER_DEMO_EVENT_PATH = `/events/${REVIEWER_DEMO_EVENT_ID}`;
+
 export type ReviewerDemoKind = 'signup' | 'report' | 'delete';
 
 /** 示範回應對話框（兩行文字＋知道了）。文字與對話框在 review-login 功能裡，用到時才載入。 */
@@ -84,4 +89,11 @@ export async function showReviewerDemo(kind: ReviewerDemoKind): Promise<void> {
   // 載入守門已排重整時動態 import 回 undefined（core/chunk-reload.ts）：不顯示，交給重整。
   if (!mod) return;
   await mod.openReviewerDemo(kind);
+}
+
+/** 其他活動按報名時的說明（3b 乙 D3，設計書 4.3）：「只能報名示範活動」＋前往。按前往回 true。 */
+export async function showReviewerDemoEventOnly(): Promise<boolean> {
+  const mod = await import('@/features/review-login/demo');
+  if (!mod) return false;
+  return mod.openReviewerDemoEventOnly();
 }

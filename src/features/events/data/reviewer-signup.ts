@@ -1,7 +1,7 @@
-import { isReviewerMode } from '@/data/reviewer-mode';
+import { isReviewerMode, REVIEWER_DEMO_EVENT_ID } from '@/data/reviewer-mode';
 
-/** 示範活動 id（與後端 functions/reviewer-demo-event.js 的 REVIEWER_DEMO_EVENT_ID 相同；3b 乙，設計書 Q7 前後端常數）。 */
-export const REVIEWER_DEMO_EVENT_ID = 'rv-demo-event-0001';
+// 常數搬到 data/reviewer-mode.ts（審查橫幅的示範活動卡片也要用，避免 review-login 引用 events 功能）。
+export { REVIEWER_DEMO_EVENT_ID };
 
 /** 呼叫點的動作：主按鈕的 signup／earlyBird／completeProfile，或「幫夥伴報名」companion。 */
 export type ReviewerSignupAction = 'signup' | 'earlyBird' | 'completeProfile' | 'companion';
@@ -22,4 +22,9 @@ export function isReviewerDemoSignup(
   if (!isReviewerMode()) return false;
   if (action === 'signup' && eventId === REVIEWER_DEMO_EVENT_ID) return false;
   return true;
+}
+
+/** 審查模式且正在看示範活動（嚴格比對）：示範活動頁隱藏「幫夥伴報名」（設計書 4.3；伺服器也只收本人）。 */
+export function isReviewerDemoEvent(eventId?: string | null): boolean {
+  return isReviewerMode() && eventId === REVIEWER_DEMO_EVENT_ID;
 }

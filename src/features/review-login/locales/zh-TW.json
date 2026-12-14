@@ -19,5 +19,10 @@
   "demo.signup": "示範帳號不會真的送出\n不會建立報名，也不會通知主辦人",
   "demo.report": "示範帳號不會真的送出\n不會建立檢舉",
   "demo.delete": "示範帳號不會真的送出\n不會建立刪除帳號申請",
+  "demo.eventOnly": "示範帳號只能報名示範活動\n可以到示範活動試試報名",
+  "openDemoEvent": "前往示範活動",
+  "demoCard.tag": "示範活動",
+  "demoCard.text": "可試完整報名流程",
+  "demoCard.open": "前往",
   "ok": "知道了"
 }

@@ -19,5 +19,10 @@
   "demo.signup": "示范账号不会真的提交\n不会建立报名，也不会通知主办人",
   "demo.report": "示范账号不会真的提交\n不会建立举报",
   "demo.delete": "示范账号不会真的提交\n不会建立删除账号申请",
+  "demo.eventOnly": "示范账号只能报名示范活动\n可以到示范活动试试报名",
+  "openDemoEvent": "前往示范活动",
+  "demoCard.tag": "示范活动",
+  "demoCard.text": "可试完整报名流程",
+  "demoCard.open": "前往",
   "ok": "知道了"
 }

@@ -3,10 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { _setDictLoaderForTest, setLocale } from '@/i18n/i18n';
 import { readReviewerUid, rememberReviewerUid } from '@/data/reviewer-mode';
 
-const { inspectMock, signOutMock, routeMock } = vi.hoisted(() => ({
+const { inspectMock, signOutMock, routeMock, loc } = vi.hoisted(() => ({
   inspectMock: vi.fn(),
   signOutMock: vi.fn(),
   routeMock: vi.fn(),
+  loc: { path: '/' },
 }));
 
 vi.mock('@/data/auth', () => ({
@@ -15,7 +16,7 @@ vi.mock('@/data/auth', () => ({
 }));
 vi.mock('preact-iso', async () => {
   const actual = await vi.importActual<typeof import('preact-iso')>('preact-iso');
-  return { ...actual, useLocation: () => ({ url: '/', path: '/', query: {}, route: routeMock }) };
+  return { ...actual, useLocation: () => ({ url: loc.path, path: loc.path, query: {}, route: routeMock }) };
 });
 
 import { ReviewerBanner } from './components/ReviewerBanner';
@@ -24,6 +25,7 @@ beforeEach(async () => {
   inspectMock.mockReset();
   signOutMock.mockReset();
   routeMock.mockReset();
+  loc.path = '/';
   localStorage.clear();
   _setDictLoaderForTest(null);
   await setLocale('zh-TW');
@@ -73,5 +75,19 @@ describe('ReviewerBanner', () => {
     });
     expect(signOutMock).toHaveBeenCalledWith('U-r');
     expect(routeMock).toHaveBeenCalledWith('/review-login');
+  });
+
+  it('橫幅下方的示範活動列：點了開示範活動；已在示範活動頁時不顯示', async () => {
+    inspectMock.mockResolvedValue({ kind: 'reviewer', expiresAt: null });
+    const { unmount } = render(<ReviewerBanner uid="U-r" />);
+    const card = screen.getByText('可試完整報名流程').closest('a');
+    expect(card?.getAttribute('href')).toBe('/events/rv-demo-event-0001');
+    fireEvent.click(card as HTMLAnchorElement);
+    expect(routeMock).toHaveBeenCalledWith('/events/rv-demo-event-0001');
+    unmount();
+    loc.path = '/events/rv-demo-event-0001';
+    render(<ReviewerBanner uid="U-r" />);
+    expect(screen.getByText('示範帳號：Demo Reviewer')).toBeTruthy();
+    expect(screen.queryByText('可試完整報名流程')).toBeNull();
   });
 });

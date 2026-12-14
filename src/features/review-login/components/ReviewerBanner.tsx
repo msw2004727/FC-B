@@ -4,7 +4,7 @@ import type { JSX } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { useLocation } from 'preact-iso';
 import { inspectReviewerAccount, signOutReviewer } from '@/data/auth';
-import { rememberReviewerUid } from '@/data/reviewer-mode';
+import { rememberReviewerUid, REVIEWER_DEMO_EVENT_PATH } from '@/data/reviewer-mode';
 import { getCurrentLocale, useT } from '@/i18n/i18n';
 import { Text } from '@/ui/Text';
 import { toast } from '@/ui/Toast';
@@ -19,7 +19,7 @@ const MAX_TIMER_MS = 2_000_000_000;
 export function ReviewerBanner({ uid }: { uid: string }): JSX.Element | null {
   const t = useT();
   const locale = getCurrentLocale();
-  const { route } = useLocation();
+  const { route, path } = useLocation();
   const bannerRef = useRef<HTMLDivElement>(null);
   const pendingRef = useRef(false);
   const [pending, setPending] = useState(false);
@@ -92,22 +92,48 @@ export function ReviewerBanner({ uid }: { uid: string }): JSX.Element | null {
 
   if (hidden) return null;
 
+  // 示範活動卡片（3b 乙 D3，設計書 4.3）：橫幅下方一列，點了開示範活動；已在示範活動頁時不顯示。
+  // 不讀活動資料（標題固定文案），不多花讀取。
+  const showDemoCard = path !== REVIEWER_DEMO_EVENT_PATH;
+
   return (
-    <div ref={bannerRef} class="qa-banner rv-banner" role="status" aria-live="polite">
-      <p class="qa-banner__label">
-        <Text>{t('review-login.banner')}</Text>
-      </p>
-      <button
-        type="button"
-        class="qa-banner__logout"
-        disabled={pending}
-        aria-disabled={pending ? 'true' : undefined}
-        onClick={() => {
-          signOut().catch(() => undefined);
-        }}
-      >
-        <Text>{t('review-login.signOut')}</Text>
-      </button>
+    <div ref={bannerRef} class="rv-banner-stack">
+      <div class="qa-banner rv-banner" role="status" aria-live="polite">
+        <p class="qa-banner__label">
+          <Text>{t('review-login.banner')}</Text>
+        </p>
+        <button
+          type="button"
+          class="qa-banner__logout"
+          disabled={pending}
+          aria-disabled={pending ? 'true' : undefined}
+          onClick={() => {
+            signOut().catch(() => undefined);
+          }}
+        >
+          <Text>{t('review-login.signOut')}</Text>
+        </button>
+      </div>
+      {showDemoCard && (
+        <a
+          class="rv-demo-card"
+          href={REVIEWER_DEMO_EVENT_PATH}
+          onClick={(e) => {
+            e.preventDefault();
+            route(REVIEWER_DEMO_EVENT_PATH);
+          }}
+        >
+          <span class="rv-demo-card__tag">
+            <Text>{t('review-login.demoCard.tag')}</Text>
+          </span>
+          <span class="rv-demo-card__text">
+            <Text>{t('review-login.demoCard.text')}</Text>
+          </span>
+          <span class="rv-demo-card__go">
+            <Text>{t('review-login.demoCard.open')}</Text>
+          </span>
+        </a>
+      )}
     </div>
   );
 }

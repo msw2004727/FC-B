@@ -19,5 +19,10 @@
   "demo.signup": "Demo account: not submitted\nThe host is not notified",
   "demo.report": "Demo account: not submitted\nNo report is created",
   "demo.delete": "Demo account: not submitted\nNo request is created",
+  "demo.eventOnly": "Demo account: demo event only\nTry signing up there",
+  "openDemoEvent": "Open",
+  "demoCard.tag": "Demo event",
+  "demoCard.text": "Try the full sign-up flow",
+  "demoCard.open": "Open",
   "ok": "OK"
 }
