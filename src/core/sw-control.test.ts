@@ -1,14 +1,25 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { reportClientError } from './error-report';
 import {
+  SW_ACTIVATE_WAIT_MS,
+  SW_PROMPT_SEEN_KEY,
+  SW_RELOAD_STALL_MS,
   _resetRuntimeConfigReportForTest,
+  _resetSwPromptForTest,
+  activateWaitingAndReload,
   bootSwAndForceUpdate,
+  fetchOnlineBuild,
   fetchRuntimeConfig,
+  handleSwWaiting,
   parseRuntimeConfig,
+  parseVersionBuild,
   runSwControl,
+  swReloadGate,
   type SwControlDeps,
+  type SwWaitingDeps,
 } from './sw-control';
 import { ASSET_CACHE_NAME } from '../../scripts/sw-shell.ts';
+import { toast } from '@/ui/Toast';
 
 vi.mock('./error-report', () => ({
   reportClientError: vi.fn(),
@@ -300,5 +311,452 @@ describe('bootSwAndForceUpdate', () => {
     });
     expect(d.register).toHaveBeenCalledTimes(1);
     expect(startForce).toHaveBeenCalledWith(null);
+  });
+});
+
+describe('parseVersionBuild／fetchOnlineBuild', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('只接受 12 位數字（字串或整數）', () => {
+    expect(parseVersionBuild({ build: '202612141200' })).toBe(202612141200);
+    expect(parseVersionBuild({ build: 202612141200 })).toBe(202612141200);
+    for (const build of ['20261214120', '2026121412000', '', 'abc', null, undefined, 202612141200.5, -1, true]) {
+      expect(parseVersionBuild({ build })).toBeNull();
+    }
+    expect(parseVersionBuild(null)).toBeNull();
+    expect(parseVersionBuild('202612141200')).toBeNull();
+  });
+
+  it('用 no-store 讀 /version.json；非 200、JSON 壞、網路錯都回 null', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      expect(url).toBe('/version.json');
+      expect(init?.cache).toBe('no-store');
+      return { ok: true, json: async () => ({ version: 'x', build: '202612141200', sha: 'abc' }) };
+    }));
+    await expect(fetchOnlineBuild()).resolves.toBe(202612141200);
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, json: async () => ({ build: '202612141200' }) })));
+    await expect(fetchOnlineBuild()).resolves.toBeNull();
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => { throw new SyntaxError('bad'); } })));
+    await expect(fetchOnlineBuild()).resolves.toBeNull();
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('offline'); }));
+    await expect(fetchOnlineBuild()).resolves.toBeNull();
+  });
+});
+
+describe('handleSwWaiting', () => {
+  const OWN = 202612141200;
+  const OLD_SW = { id: 'old' };
+  const NEW_SW = { id: 'new' };
+
+  function memorySession(): Pick<Storage, 'getItem' | 'setItem'> & { data: Map<string, string> } {
+    const data = new Map<string, string>();
+    return {
+      data,
+      getItem: (k) => data.get(k) ?? null,
+      setItem: (k, v) => { data.set(k, v); },
+    };
+  }
+
+  function waitingDeps(overrides: Partial<SwWaitingDeps> = {}) {
+    let prompt: { onReload: () => void; onLater: () => void } | null = null;
+    let current: unknown = OLD_SW;
+    const base = {
+      controller: () => current,
+      ownBuild: () => OWN,
+      fetchOnlineBuild: vi.fn(async () => OWN + 1),
+      session: memorySession(),
+      showPrompt: vi.fn((onReload: () => void, onLater: () => void) => { prompt = { onReload, onLater }; }),
+      skipWaiting: vi.fn(),
+      onControllerChange: vi.fn((_cb: () => void) => () => {}),
+      isBusy: () => false,
+      onIdle: (_cb: () => void) => () => {},
+      canReload: () => true,
+      onBlocked: vi.fn(),
+      reload: vi.fn(),
+      ...overrides,
+    };
+    return { d: base, prompt: () => prompt, switchController: (sw: unknown) => { current = sw; } };
+  }
+
+  afterEach(() => {
+    _resetSwPromptForTest();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('線上 build 較大：提示', async () => {
+    const { d } = waitingDeps();
+    await expect(handleSwWaiting(d)).resolves.toBe('prompted');
+    expect(d.showPrompt).toHaveBeenCalledTimes(1);
+  });
+
+  it('線上 build 相等或較小：不提示', async () => {
+    for (const online of [OWN, OWN - 1]) {
+      const { d } = waitingDeps({ fetchOnlineBuild: vi.fn(async () => online) });
+      await expect(handleSwWaiting(d)).resolves.toBe('not-newer');
+      expect(d.showPrompt).not.toHaveBeenCalled();
+    }
+  });
+
+  it('讀取失敗：不提示並 console.warn；自己的 build 讀不到（0）：不提示', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const failed = waitingDeps({ fetchOnlineBuild: vi.fn(async () => null) });
+    await expect(handleSwWaiting(failed.d)).resolves.toBe('not-newer');
+    expect(failed.d.showPrompt).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledTimes(1);
+    const noMeta = waitingDeps({ ownBuild: () => 0 });
+    await expect(handleSwWaiting(noMeta.d)).resolves.toBe('not-newer');
+    expect(noMeta.d.showPrompt).not.toHaveBeenCalled();
+  });
+
+  it('沒有舊 controller：不讀 version.json、不提示', async () => {
+    const { d } = waitingDeps({ controller: () => null });
+    await expect(handleSwWaiting(d)).resolves.toBe('no-controller');
+    expect(d.fetchOnlineBuild).not.toHaveBeenCalled();
+    expect(d.showPrompt).not.toHaveBeenCalled();
+  });
+
+  it('按「稍後」後同一 build 與較舊 build 同一分頁不再提示；更新的 build 仍提示', async () => {
+    const session = memorySession();
+    const first = waitingDeps({ session });
+    await handleSwWaiting(first.d);
+    first.prompt()!.onLater();
+    expect(session.data.get(SW_PROMPT_SEEN_KEY)).toBe(String(OWN + 1));
+
+    const again = waitingDeps({ session });
+    await expect(handleSwWaiting(again.d)).resolves.toBe('seen');
+    expect(again.d.showPrompt).not.toHaveBeenCalled();
+
+    session.data.set(SW_PROMPT_SEEN_KEY, String(OWN + 5));
+    const older = waitingDeps({ session, fetchOnlineBuild: vi.fn(async () => OWN + 3) });
+    await expect(handleSwWaiting(older.d)).resolves.toBe('seen');
+
+    const newer = waitingDeps({ session, fetchOnlineBuild: vi.fn(async () => OWN + 6) });
+    await expect(handleSwWaiting(newer.d)).resolves.toBe('prompted');
+  });
+
+  it('記錄值壞掉（非數字）時照常提示', async () => {
+    const session = memorySession();
+    session.data.set(SW_PROMPT_SEEN_KEY, 'garbage');
+    const { d } = waitingDeps({ session });
+    await expect(handleSwWaiting(d)).resolves.toBe('prompted');
+  });
+
+  it('按「現在更新」也記下該 build；只顯示不按則不記', async () => {
+    const session = memorySession();
+    const shown = waitingDeps({ session });
+    await handleSwWaiting(shown.d);
+    expect(session.data.has(SW_PROMPT_SEEN_KEY)).toBe(false);
+    vi.useFakeTimers();
+    shown.prompt()!.onReload();
+    expect(session.data.get(SW_PROMPT_SEEN_KEY)).toBe(String(OWN + 1));
+    const again = waitingDeps({ session });
+    await expect(handleSwWaiting(again.d)).resolves.toBe('seen');
+  });
+
+  it('新 SW 在按下前已接管：按「現在更新」立刻 reload，不等 3 秒', async () => {
+    const w = waitingDeps();
+    await handleSwWaiting(w.d);
+    w.switchController(NEW_SW);
+    vi.useFakeTimers();
+    w.prompt()!.onReload();
+    expect(w.d.reload).toHaveBeenCalledTimes(1);
+    expect(w.d.onControllerChange).not.toHaveBeenCalled();
+  });
+
+  it('reload 後頁面還在（beforeunload 被取消）：10 秒後重新顯示提示，再按可再 reload', async () => {
+    const w = waitingDeps();
+    await handleSwWaiting(w.d);
+    vi.useFakeTimers();
+    w.prompt()!.onReload();
+    await vi.advanceTimersByTimeAsync(SW_ACTIVATE_WAIT_MS);
+    expect(w.d.reload).toHaveBeenCalledTimes(1);
+    expect(w.d.showPrompt).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(SW_RELOAD_STALL_MS);
+    expect(w.d.showPrompt).toHaveBeenCalledTimes(2);
+    w.prompt()!.onReload();
+    await vi.advanceTimersByTimeAsync(SW_ACTIVATE_WAIT_MS);
+    expect(w.d.reload).toHaveBeenCalledTimes(2);
+  });
+
+  it('按「現在更新」先收掉輸入框焦點：正式閘門因此放行並 reload', async () => {
+    const input = document.createElement('input');
+    document.body.appendChild(input);
+    input.focus();
+    expect(swReloadGate.canReload()).toBe(false);
+    try {
+      const w = waitingDeps({ ...swReloadGate });
+      await handleSwWaiting(w.d);
+      w.switchController(NEW_SW);
+      vi.useFakeTimers();
+      w.prompt()!.onReload();
+      expect(document.activeElement).not.toBe(input);
+      expect(w.d.reload).toHaveBeenCalledTimes(1);
+    } finally {
+      input.remove();
+    }
+  });
+
+  it('sessionStorage 讀寫丟錯：照樣提示、按鈕不丟錯', async () => {
+    const broken = {
+      getItem: () => { throw new Error('denied'); },
+      setItem: () => { throw new Error('denied'); },
+    };
+    const { d, prompt } = waitingDeps({ session: broken });
+    await expect(handleSwWaiting(d)).resolves.toBe('prompted');
+    expect(() => prompt()!.onLater()).not.toThrow();
+  });
+});
+
+describe('swReloadGate（正式環境閘門）', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+    vi.restoreAllMocks();
+  });
+
+  it('沒有彈窗與表單編輯時放行；提示框本身（role=status）不擋', () => {
+    expect(swReloadGate.canReload()).toBe(true);
+    const prompt = document.createElement('div');
+    prompt.id = 'sw-reload-deferred-prompt';
+    prompt.setAttribute('role', 'status');
+    prompt.className = 'sw-reload-fx';
+    document.body.appendChild(prompt);
+    expect(swReloadGate.canReload()).toBe(true);
+  });
+
+  it('表單 sheet 開著時擋', () => {
+    for (const html of [
+      '<div class="edu-session-form-overlay"></div>',
+      '<div class="edu-cp-form-v2"></div>',
+      '<div id="create-event-type-sheet"></div>',
+      '<div role="dialog" aria-modal="true"></div>',
+    ]) {
+      document.body.innerHTML = html;
+      expect(swReloadGate.canReload()).toBe(false);
+    }
+  });
+
+  it('data-form-dirty 時擋；輸入框聚焦時擋、blur 後放行', () => {
+    document.body.innerHTML = '<form data-form-dirty="true"></form>';
+    expect(swReloadGate.canReload()).toBe(false);
+    document.body.innerHTML = '<input id="x" />';
+    const input = document.getElementById('x') as HTMLInputElement;
+    input.focus();
+    expect(swReloadGate.canReload()).toBe(false);
+    input.blur();
+    expect(swReloadGate.canReload()).toBe(true);
+  });
+
+  it('被擋時出既有的忙碌吐司', () => {
+    const show = vi.spyOn(toast, 'show');
+    swReloadGate.onBlocked();
+    expect(show).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('activateWaitingAndReload', () => {
+  afterEach(() => {
+    _resetSwPromptForTest();
+    vi.useRealTimers();
+  });
+
+  /** listener 在取消訂閱後仍留著，才測得到 finish 的防重入。 */
+  function activateDeps(opts: { busy?: boolean; dirty?: boolean } = {}) {
+    const listeners: Array<() => void> = [];
+    const idle: Array<() => void> = [];
+    const unsubscribe = vi.fn();
+    const order: string[] = [];
+    const state = { busy: opts.busy ?? false, dirty: opts.dirty ?? false };
+    return {
+      order,
+      unsubscribe,
+      state,
+      fire: () => { listeners.forEach((cb) => cb()); },
+      fireIdle: () => { idle.forEach((cb) => cb()); },
+      d: {
+        skipWaiting: vi.fn(() => { order.push('skip'); }),
+        onControllerChange: vi.fn((cb: () => void) => { order.push('subscribe'); listeners.push(cb); return unsubscribe; }),
+        isBusy: () => state.busy,
+        onIdle: vi.fn((cb: () => void) => { idle.push(cb); return () => {}; }),
+        canReload: () => !state.dirty,
+        onBlocked: vi.fn(),
+        reload: vi.fn(() => { order.push('reload'); }),
+      },
+    };
+  }
+
+  it('先訂閱再送 skipWaiting；controllerchange 先到就 reload 一次，重複事件與逾時都不再 reload', async () => {
+    vi.useFakeTimers();
+    const a = activateDeps();
+    activateWaitingAndReload(a.d);
+    expect(a.order).toEqual(['subscribe', 'skip']);
+    expect(a.d.reload).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(500);
+    a.fire();
+    expect(a.d.reload).toHaveBeenCalledTimes(1);
+    expect(a.unsubscribe).toHaveBeenCalledTimes(1);
+    a.fire();
+    a.fire();
+    await vi.advanceTimersByTimeAsync(SW_ACTIVATE_WAIT_MS * 2);
+    expect(a.d.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('沒有 controllerchange：3 秒逾時才 reload 一次，之後的 controllerchange 不再 reload', async () => {
+    vi.useFakeTimers();
+    const a = activateDeps();
+    activateWaitingAndReload(a.d);
+    await vi.advanceTimersByTimeAsync(SW_ACTIVATE_WAIT_MS - 1);
+    expect(a.d.reload).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(a.d.reload).toHaveBeenCalledTimes(1);
+    expect(a.unsubscribe).toHaveBeenCalledTimes(1);
+    a.fire();
+    await vi.advanceTimersByTimeAsync(SW_ACTIVATE_WAIT_MS);
+    expect(a.d.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('同一分頁重複呼叫（連按、第二次 waiting）只 reload 一次', async () => {
+    vi.useFakeTimers();
+    const a = activateDeps();
+    const b = activateDeps();
+    activateWaitingAndReload(a.d);
+    activateWaitingAndReload(b.d);
+    expect(b.d.skipWaiting).not.toHaveBeenCalled();
+    expect(b.d.onControllerChange).not.toHaveBeenCalled();
+    a.fire();
+    await vi.advanceTimersByTimeAsync(SW_ACTIVATE_WAIT_MS * 2);
+    expect(a.d.reload).toHaveBeenCalledTimes(1);
+    expect(b.d.reload).not.toHaveBeenCalled();
+  });
+
+  it('skipWaiting 丟錯：仍在逾時後 reload', async () => {
+    vi.useFakeTimers();
+    const a = activateDeps();
+    a.d.skipWaiting.mockImplementation(() => { throw new Error('no waiting'); });
+    expect(() => activateWaitingAndReload(a.d)).not.toThrow();
+    await vi.advanceTimersByTimeAsync(SW_ACTIVATE_WAIT_MS);
+    expect(a.d.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('接管時正在送出：不 reload，送出結束（onIdle）才 reload 一次', async () => {
+    vi.useFakeTimers();
+    const a = activateDeps({ busy: true });
+    activateWaitingAndReload(a.d);
+    a.fire();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(a.d.reload).not.toHaveBeenCalled();
+    expect(a.d.onIdle).toHaveBeenCalledTimes(1);
+    a.state.busy = false;
+    a.fireIdle();
+    expect(a.d.reload).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(5_000);
+    a.fireIdle();
+    expect(a.d.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('只有 DOM 標記送出中（不經計數器）：每秒重查，解除後 reload', async () => {
+    vi.useFakeTimers();
+    const a = activateDeps({ busy: true });
+    activateWaitingAndReload(a.d);
+    await vi.advanceTimersByTimeAsync(SW_ACTIVATE_WAIT_MS + 2_000);
+    expect(a.d.reload).not.toHaveBeenCalled();
+    a.state.busy = false;
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(a.d.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('reload 後頁面還在：SW_RELOAD_STALL_MS 後呼叫 reshow 並重新開放', async () => {
+    vi.useFakeTimers();
+    const reshow = vi.fn();
+    const a = activateDeps();
+    activateWaitingAndReload({ ...a.d, reshow });
+    a.fire();
+    expect(a.d.reload).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(SW_RELOAD_STALL_MS - 1);
+    expect(reshow).not.toHaveBeenCalled();
+    const blocked = activateDeps();
+    activateWaitingAndReload(blocked.d);
+    expect(blocked.d.skipWaiting).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(reshow).toHaveBeenCalledTimes(1);
+    const again = activateDeps();
+    activateWaitingAndReload(again.d);
+    expect(again.d.skipWaiting).toHaveBeenCalledTimes(1);
+  });
+
+  it('reload 後頁面已卸載（pagehide）：取消停滯計時，不再 reshow', async () => {
+    vi.useFakeTimers();
+    const reshow = vi.fn();
+    const a = activateDeps();
+    activateWaitingAndReload({ ...a.d, reshow });
+    a.fire();
+    expect(a.d.reload).toHaveBeenCalledTimes(1);
+    window.dispatchEvent(new Event('pagehide'));
+    await vi.advanceTimersByTimeAsync(SW_RELOAD_STALL_MS * 2);
+    expect(reshow).not.toHaveBeenCalled();
+  });
+
+  it('進 bfcache（pagehide persisted）：不取消停滯計時，還原後照樣 reshow 並重新開放', async () => {
+    vi.useFakeTimers();
+    const reshow = vi.fn();
+    const a = activateDeps();
+    activateWaitingAndReload({ ...a.d, reshow });
+    a.fire();
+    window.dispatchEvent(Object.assign(new Event('pagehide'), { persisted: true }));
+    await vi.advanceTimersByTimeAsync(SW_RELOAD_STALL_MS);
+    expect(reshow).toHaveBeenCalledTimes(1);
+    const again = activateDeps();
+    activateWaitingAndReload(again.d);
+    expect(again.d.skipWaiting).toHaveBeenCalledTimes(1);
+  });
+
+  it('表單編輯中（canReload 為假）：不 reload，出吐司、reshow 並重新開放，之後可再按', async () => {
+    vi.useFakeTimers();
+    const reshow = vi.fn();
+    const a = activateDeps({ dirty: true });
+    activateWaitingAndReload({ ...a.d, reshow });
+    a.fire();
+    expect(a.d.reload).not.toHaveBeenCalled();
+    expect(a.d.onBlocked).toHaveBeenCalledTimes(1);
+    expect(reshow).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(SW_RELOAD_STALL_MS * 2);
+    expect(a.d.reload).not.toHaveBeenCalled();
+    expect(reshow).toHaveBeenCalledTimes(1);
+    a.state.dirty = false;
+    activateWaitingAndReload({ ...a.d, reshow });
+    expect(a.d.skipWaiting).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(SW_ACTIVATE_WAIT_MS);
+    expect(a.d.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('送出結束後才發現表單編輯中：同樣不 reload、出吐司', async () => {
+    vi.useFakeTimers();
+    const a = activateDeps({ busy: true, dirty: true });
+    activateWaitingAndReload(a.d);
+    a.fire();
+    a.state.busy = false;
+    a.fireIdle();
+    expect(a.d.reload).not.toHaveBeenCalled();
+    expect(a.d.onBlocked).toHaveBeenCalledTimes(1);
+  });
+
+  it('訂閱 controllerchange 丟錯：不往外拋，3 秒逾時照樣 reload', async () => {
+    vi.useFakeTimers();
+    const a = activateDeps();
+    a.d.onControllerChange.mockImplementation(() => { throw new Error('no sw'); });
+    expect(() => activateWaitingAndReload(a.d)).not.toThrow();
+    expect(a.d.skipWaiting).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(SW_ACTIVATE_WAIT_MS);
+    expect(a.d.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('alreadySwitched 為真：不訂閱、不送 skipWaiting，立刻 reload', () => {
+    const a = activateDeps();
+    activateWaitingAndReload({ ...a.d, alreadySwitched: () => true });
+    expect(a.d.reload).toHaveBeenCalledTimes(1);
+    expect(a.d.onControllerChange).not.toHaveBeenCalled();
+    expect(a.d.skipWaiting).not.toHaveBeenCalled();
   });
 });

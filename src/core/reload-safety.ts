@@ -116,12 +116,18 @@ let pendingReloadFn: (() => void) | null = null;
 // 強制提示框顯示期間收到的「SW 有新版等待中」重載函式；強制提示收掉時用它還原一般提示。
 let deferredSwReloadFn: (() => void) | null = null;
 let promptCleanup: (() => void) | undefined;
+let pendingLaterFn: (() => void) | null = null;
+// 與 deferredSwReloadFn 成對：還原一般提示時一併帶回「稍後」回呼與 reason。
+let deferredSwLaterFn: (() => void) | null = null;
+let deferredSwReason: string | undefined;
 
 export interface SwReloadPromptOptions {
   /** 強制更新：不提供「稍後」。已顯示的一般提示框會被升級，已是強制則維持強制。 */
   forced?: boolean;
   /** chunk 載入失敗：中性文案「載入失敗｜重新載入」，不說有新版本（顧問 §3.255 C′）。已有提示框時不換掉它。 */
   chunk?: boolean;
+  /** 一般「有新版本」提示按「稍後」時呼叫（記在分頁，R-UPD-043）。強制與載入失敗提示不用。 */
+  onLater?: () => void;
 }
 
 /** 提示框顯示期間掛在 body 上；app-shell.css 依此加大主內容底部空白、toast-host.css 把吐司往上移。 */
@@ -195,7 +201,10 @@ function detachPrompt(): void {
   }
   promptShown = false;
   pendingReloadFn = null;
+  pendingLaterFn = null;
   deferredSwReloadFn = null;
+  deferredSwLaterFn = null;
+  deferredSwReason = undefined;
 }
 
 /** 收掉強制更新提示框。一般「有新版本」提示（沒有 data-mode=forced）留著。 */
@@ -205,9 +214,11 @@ export function dismissForcedUpdatePrompt(): void {
   // 沒有提示框但留有 SW 函式：強制框按「現在更新」後沒進入重載而改延後（見點擊處理），照樣還原。
   if (prompt ? prompt.dataset.mode !== 'forced' : !deferredSwReloadFn) return;
   const swFn = deferredSwReloadFn;
+  const laterFn = deferredSwLaterFn;
+  const reason = deferredSwReason;
   detachPrompt();
   // 強制期間若有 SW 新版等待中，收掉強制框後還原成一般提示（含「稍後」）。
-  if (swFn) showSwReloadPrompt(swFn);
+  if (swFn) showSwReloadPrompt(swFn, reason, laterFn ? { onLater: laterFn } : undefined);
 }
 
 function upgradeToForced(prompt: HTMLElement): void {
@@ -247,18 +258,28 @@ export function showSwReloadPrompt(
     if (existing.dataset.mode === 'forced' && !wantForced) {
       // 強制提示框已顯示：一般（SW 等待中）呼叫不得換掉強制路徑的重載函式，記下待還原。
       deferredSwReloadFn = onReload;
+      deferredSwLaterFn = opts?.onLater ?? null;
+      deferredSwReason = reason;
       return;
     }
     // 一般提示升級成強制：舊的重載函式留著，強制提示收掉時還原。
     // 載入失敗提示的函式只是單純重載，不必留著還原。
-    if (wantForced && existing.dataset.mode !== 'forced' && existing.dataset.mode !== 'chunk' && pendingReloadFn) deferredSwReloadFn = pendingReloadFn;
+    if (wantForced && existing.dataset.mode !== 'forced' && existing.dataset.mode !== 'chunk' && pendingReloadFn) {
+      deferredSwReloadFn = pendingReloadFn;
+      deferredSwLaterFn = pendingLaterFn;
+      deferredSwReason = existing.dataset.reason;
+    }
     pendingReloadFn = onReload;
     // 強制優先：後來的一般呼叫不得把「稍後」加回去。
     if (wantForced || existing.dataset.mode === 'forced') upgradeToForced(existing);
-    else if (existing.dataset.mode === 'chunk') chunkToUpdate(existing);
+    else if (existing.dataset.mode === 'chunk') {
+      chunkToUpdate(existing);
+      pendingLaterFn = opts?.onLater ?? null;
+    }
     return;
   }
   pendingReloadFn = onReload;
+  pendingLaterFn = !wantForced && !wantChunk ? opts?.onLater ?? null : null;
   promptShown = true;
 
   const prompt = doc.createElement('div');
@@ -291,14 +312,20 @@ export function showSwReloadPrompt(
     }
     const fn = pendingReloadFn ?? (() => location.reload());
     const swFn = deferredSwReloadFn;
+    const swLaterFn = deferredSwLaterFn;
+    const swReason = deferredSwReason;
     detachPrompt();
     // 強制框按下不一定真的重載（寫分頁紀錄失敗會重顯強制框或改延後），SW 一般提示的函式先留著。
     deferredSwReloadFn = swFn;
+    deferredSwLaterFn = swLaterFn;
+    deferredSwReason = swReason;
     fn();
   });
 
   prompt.querySelector('[data-sw-reload-later]')?.addEventListener('click', () => {
+    const later = pendingLaterFn;
     detachPrompt();
+    later?.();
   });
 
   doc.body.appendChild(prompt);
