@@ -2,6 +2,7 @@ import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { lt } from '@/i18n/i18n';
 import { toast } from '@/ui/Toast';
+import { ReportOnlyMenu } from '@/features/moderation/components/menus';
 import {
   canEditOwnActivityBasic,
   canManageTeamOnlyVisibility,
@@ -60,6 +61,7 @@ export function EventDetailHeaderActions(props: EventDetailHeaderActionsProps): 
 
   const canToggle = !!context.uid && canManageTeamOnlyVisibility(context, event, staffTeamIds);
   const canLog = !!context.uid && canViewEventOperationLog(context, event);
+  const canReport = !!context.uid && !!eventDocId && (event.creatorUid ?? '').trim() !== context.uid;
 
   async function togglePublic(next: boolean): Promise<void> {
     const current = latest.current;
@@ -177,6 +179,7 @@ export function EventDetailHeaderActions(props: EventDetailHeaderActionsProps): 
       <div id="detail-log-btn-wrap" style={canLog ? 'flex-shrink:0' : 'display:none;flex-shrink:0'}>
         {canLog && <button type="button" class="event-reg-log-btn" onClick={openLog}>Log</button>}
       </div>
+      {canReport && <ReportOnlyMenu target={{ targetType: 'event', eventId: eventDocId }} />}
     </>
   );
 }

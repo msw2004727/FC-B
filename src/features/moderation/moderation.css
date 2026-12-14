@@ -1,0 +1,90 @@
+/* 封鎖與檢舉（3c）正式樣式：沿用預覽原型定案版面，class 前綴改為 mod-。只用全站 tokens。 */
+
+/* 「⋯」圖示鈕：點擊區 44×44，透明底 */
+.mod-more {
+  position: relative; flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center;
+  width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: none;
+  color: var(--color-text-secondary); cursor: pointer;
+}
+.mod-more:hover, .mod-more[aria-expanded='true'] { background: var(--color-bg-hover); }
+.mod-more:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: -2px; }
+.mod-more svg { width: 20px; height: 20px; fill: currentColor; }
+.mod-anchor { position: relative; display: inline-flex; flex: 0 0 auto; }
+
+/* 選單：貼在觸發鈕下緣、右對齊 */
+.mod-menu {
+  position: absolute; top: calc(100% + 4px); right: 0; z-index: 30; min-width: 168px; padding: 6px;
+  border-radius: var(--radius-panel, 14px); background: var(--color-bg-surface);
+  box-shadow: var(--shadow-lg), 0 0 0 1px var(--color-border-subtle);
+}
+.mod-menu button {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 0 12px; border: 0;
+  border-radius: 10px; background: none; color: var(--color-text-primary); font: inherit;
+  font-size: var(--font-size-body); line-height: var(--line-height-body); text-align: left; white-space: nowrap; cursor: pointer;
+}
+.mod-menu button:hover { background: var(--color-bg-hover); }
+.mod-menu button svg { flex: 0 0 auto; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.mod-menu .mod-danger { color: var(--color-danger); }
+.mod-menu .mod-sep { height: 1px; margin: 4px 6px; background: var(--color-border-subtle); }
+
+/* 私訊：封鎖後取代輸入框的底部列 */
+.pm-dialog-header { position: relative; }
+.mod-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex: 0 0 auto;
+  padding: 10px 14px calc(10px + var(--safe-bottom, 0px)); border-top: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-surface);
+}
+.mod-bar-text { min-width: 0; color: var(--color-text-secondary); font-size: var(--font-size-body-sm); line-height: var(--line-height-body-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mod-tag-blocked { color: var(--color-danger) !important; }
+
+/* 檢舉表單 */
+.mod-sheet-body { display: flex; flex-direction: column; gap: var(--space-4); }
+.mod-sheet-body .mod-detail textarea { font-size: 16px; }
+.mod-sheet-foot { display: flex; justify-content: flex-end; gap: var(--space-2); width: 100%; }
+.mod-sheet-foot .ui-button { flex: 1 1 0; }
+
+/* 頁首右上「⋯」：沿用 .page-header，靠右 */
+.page-header .mod-anchor { margin-left: auto; margin-right: 0; }
+
+/* 留言：右上「⋯」不撐高留言標頭 */
+.event-comment-head .mod-anchor { margin: -10px -12px -10px auto; }
+.event-comment-manage + .mod-anchor { margin-left: 0; }
+
+/* 私訊頁首：⋯ 放左側，緊貼返回鈕 */
+.pm-dialog-header .mod-anchor { margin-left: -4px; }
+
+/* 俱樂部頁首：沿用既有 .td-v2-icon-btn 外觀，只取消左右外距 */
+.td-v2-topbar .mod-anchor { margin-left: 0; }
+
+/* 已封鎖者內容的摺疊列（留言、回覆、群組訊息共用一種樣式） */
+.mod-folded {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; padding: 0 4px 0 12px;
+  border-radius: var(--radius-md, 10px); background: var(--color-bg-elevated);
+  color: var(--color-text-muted); font-size: var(--font-size-body-sm); white-space: nowrap;
+}
+.mod-folded button {
+  min-height: 44px; padding: 0 12px; border: 0; background: none; color: var(--color-brand); font: inherit; font-weight: 600; cursor: pointer;
+}
+.mod-folded span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.mod-folded button { flex: 0 0 auto; }
+.mod-unfolded .mod-folded.is-open { margin: -2px -2px 10px; }
+.mod-folded--reply { min-height: 44px; border-radius: 10px; }
+.mod-pm-fold-host { display: flex; justify-content: center; padding: 6px 12px; }
+.mod-folded--pm { width: 100%; max-width: 360px; border-radius: 999px; padding-left: 16px; }
+
+/* 收起的留言：整張卡就是一列（不再套內框），展開後頂端那列改成透明、下緣一條分隔線 */
+.event-comment-card.mod-fold-card { padding: 2px 4px; }
+.mod-fold-card .mod-folded { background: none; }
+.mod-unfolded .mod-folded.is-open { background: none; border-radius: 0; margin: -6px -4px 10px; padding-left: 4px; border-bottom: 1px solid var(--color-border-subtle); }
+
+/* 封鎖名單（好友頁籤的第四段） */
+.mod-bl { display: flex; flex-direction: column; }
+.mod-bl-row { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px 2px; border-bottom: 1px solid var(--color-border-subtle); }
+.mod-bl-row:last-child { border-bottom: 0; }
+.mod-bl-av {
+  flex: 0 0 auto; display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 50%;
+  background: var(--color-bg-elevated); color: var(--color-text-secondary); font-weight: 600; overflow: hidden;
+}
+.mod-bl-av img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.mod-bl-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-text-primary); font-weight: 600; }
+.mod-bl-row .ui-button { flex: 0 0 auto; }

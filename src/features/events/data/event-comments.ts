@@ -584,3 +584,20 @@ export async function deleteEventComment(
   }));
   invalidateEventCommentCaches(context.event.id!);
 }
+
+/** 作者自刪留言（3c 設計 6.1／6.2）：軟刪除並清空內文與作者顯示資料；不經 requireManager，活動結束後仍可刪。 */
+export async function deleteOwnEventComment(context: CommentContext, commentId: string): Promise<void> {
+  const author = requireAuthor(context.viewer);
+  const { fs, comments } = await connection(context);
+  await withSubmitting('event-save', () => fs.updateDoc(fs.doc(comments, commentId), {
+    deleted: true,
+    deletedAt: fs.serverTimestamp(),
+    deletedByUid: author.uid,
+    body: '',
+    authorName: '',
+    authorPhoto: '',
+    identitySnapshot: fs.deleteField(),
+    updatedAt: fs.serverTimestamp(),
+  }));
+  invalidateEventCommentCaches(context.event.id!);
+}

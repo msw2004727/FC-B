@@ -53,6 +53,8 @@ import {
 import { closePmDialog, usePmDialogTarget } from './pm-dialog-store';
 import { renderPmMessageBody } from './pm-message-format';
 import { pmClock, pmDayKey, pmDayLabel, pmMillis } from './pm-time';
+import { BlockedBar } from '@/features/moderation/components/BlockedBar';
+import { BlockedTag, PersonMoreMenu, useIsBlocked } from '@/features/moderation/components/menus';
 import './pm-dialog.css';
 
 const PM_MARK_READ_DEBOUNCE_MS = 500;
@@ -206,6 +208,11 @@ export function PmDialogOverlay(): JSX.Element | null {
   const peerName = target?.name
     || (typeof peerThread?.peerName === 'string' ? peerThread.peerName : '')
     || lt('未知用戶', '未知用戶');
+  const blocked = useIsBlocked(peerUid);
+  const peerRef = useMemo(
+    () => ({ uid: peerUid, name: peerName, photo: target?.pictureUrl ?? null }),
+    [peerUid, peerName, target?.pictureUrl],
+  );
   const peerPicture = target?.pictureUrl
     || (typeof peerThread?.peerAvatar === 'string' ? peerThread.peerAvatar : '');
   const peerInitial = String(peerName || '?').slice(0, 1);
@@ -808,9 +815,10 @@ export function PmDialogOverlay(): JSX.Element | null {
                 {peerName}
               </strong>
               {notFriend && <span class="pm-dialog-tag">{lt('非好友', '非好友')}</span>}
+              <BlockedTag uid={peerUid} />
             </span>
           </span>
-          {notFriend && (
+          {notFriend && !blocked && (
             <span class="pm-dialog-soc">
               <FriendFollowButtons viewerUid={myUid} peerUid={target.uid} peerName={peerName} variant="chat" />
             </span>
@@ -827,6 +835,7 @@ export function PmDialogOverlay(): JSX.Element | null {
               <path d="m15.2 15.2 4.3 4.3" />
             </svg>
           </button>
+          {peerUid && <PersonMoreMenu peer={peerRef} targetType="pmPeer" />}
         </header>
         {searchExpanded && (
           <div class="pm-dialog-searchbar">
@@ -869,6 +878,7 @@ export function PmDialogOverlay(): JSX.Element | null {
           )}
         </div>
 
+        {blocked ? <BlockedBar peer={peerRef} /> : (
         <form
           class="pm-dialog-compose"
           onSubmit={(event) => {
@@ -909,6 +919,7 @@ export function PmDialogOverlay(): JSX.Element | null {
             </svg>
           </button>
         </form>
+        )}
       </section>
     </div>,
     document.body,

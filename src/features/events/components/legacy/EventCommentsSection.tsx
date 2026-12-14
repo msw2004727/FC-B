@@ -4,12 +4,15 @@ import { useLocation } from 'preact-iso';
 import { toast } from '@/ui/Toast';
 import { appConfirm } from '@/ui/AppConfirm';
 import { ActionRingButton, useActionRingControl, type ActionRingControl } from '@/ui/action-ring';
+import { CommentMoreMenu, confirmDeleteOwnComment, toastCommentDeleted } from '@/features/moderation/components/menus';
+import { isReviewerMode, showReviewerDemo } from '@/data/reviewer-mode';
 import {
   buildLikerSummary,
   canManageComments,
   canReplyToComment,
   CommentActionError,
   deleteEventComment,
+  deleteOwnEventComment,
   eventCommentTimeLabel,
   isEventCommentsClosed,
   loadEventComments,
@@ -439,6 +442,27 @@ function CommentsSession(props: EventCommentsSectionProps): JSX.Element {
       replyId ? '回覆已刪除' : '留言已刪除', '刪除失敗，請稍後再試');
   }
 
+  async function removeOwn(commentId: string): Promise<void> {
+    if (!requireUser()) return;
+    if (!(await confirmDeleteOwnComment()) || !alive.current) return;
+    if (isReviewerMode()) { await showReviewerDemo('deleteComment'); return; }
+    if (writeBusy.current) {
+      message('系統已在處理中');
+      return;
+    }
+    writeBusy.current = true;
+    try {
+      await deleteOwnEventComment(current.current, commentId);
+      if (!alive.current) return;
+      void toastCommentDeleted(true);
+      load(0, Date.now(), true);
+    } catch {
+      if (alive.current) void toastCommentDeleted(false);
+    } finally {
+      writeBusy.current = false;
+    }
+  }
+
   function likeButton(commentId: string, item: CommentItem, reply = false): JSX.Element {
     return (
       <button
@@ -521,6 +545,7 @@ function CommentsSession(props: EventCommentsSectionProps): JSX.Element {
         <div class="event-comments-list">
           {!comments.length ? <div class="event-comments-empty">尚無留言</div> : comments.map((comment) => (
             <article class="event-comment-card" data-comment-id={comment.id} key={comment.id}>
+              {!comment.deleted && (
               <div class="event-comment-head">
                 <Avatar name={comment.authorName} photo={comment.authorPhoto} snapshot={comment.identitySnapshot} />
                 {comment.identitySnapshot?.identityId === 'secondary' ? (
@@ -554,7 +579,19 @@ function CommentsSession(props: EventCommentsSectionProps): JSX.Element {
                     </>
                   )}
                 </span>
+                {!comment.deleted && props.viewer.uid && (
+                  <CommentMoreMenu
+                    eventId={props.eventDocId}
+                    commentId={comment.id}
+                    authorUid={comment.authorUid || ''}
+                    authorName={comment.authorName}
+                    authorPhoto={comment.authorPhoto || null}
+                    own={!!comment.authorUid && comment.authorUid === props.viewer.uid}
+                    onDeleteOwn={() => { removeOwn(comment.id).catch(() => undefined); }}
+                  />
+                )}
               </div>
+              )}
               {comment.deleted
                 ? <div class="event-comment-deleted">留言已刪除</div>
                 : <div class="event-comment-body">{comment.body}</div>}
