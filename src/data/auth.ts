@@ -21,20 +21,13 @@ import { toast } from '@/ui/Toast';
 import { writeAuthHint } from './auth-hint';
 import { callFn } from './callables';
 import { getFirebase, shouldUseEmulator } from './firebase';
-import {
-  _resetLiffInitForTest,
-  ensureLiffInit,
-  isLiffSdkLoadError,
-  readLoginCodeVerifierState,
-  resolveLiffId,
-} from './liff-init';
+import { _resetLiffInitForTest, ensureLiffInit, isLiffSdkLoadError } from './liff-init';
 import {
   buildCleanLoginRedirectUri,
   cleanLoginParamsFromUrl,
   hasHandoffParam,
   hasLoginRedirectParams,
   isIosStandaloneNow,
-  isLikelyMiniAppUserAgent,
   LOGIN_HANDOFF_ENABLED,
   LOGIN_HANDOFF_STORAGE_KEY,
   markAutoLoginSuppressed,
@@ -269,9 +262,6 @@ async function runSignIn(interactive: boolean): Promise<AuthUser> {
     throw new Error('[auth] 缺少 VITE_LIFF_ID 設定（請見 .env.example）');
   }
 
-  // liff.init 之前記下：換 token 成功後 SDK 會刪掉 codeVerifier，之後就分不出本來有沒有。
-  const orphanReturn = !interactive && isOrphanLineAppReturn(resolveLiffId(liffId));
-
   // 與 Mini App 預先初始化共用 ensureLiffInit：進行中與成功後都是同一支 Promise，不重複 init。
   // 成功／失敗之後的登入判斷與 redirectUri 維持原樣。
   let liff: Awaited<ReturnType<typeof ensureLiffInit>>;
@@ -293,11 +283,6 @@ async function runSignIn(interactive: boolean): Promise<AuthUser> {
 
   if (!liff.isLoggedIn()) {
     if (!interactive) {
-      // 「用 LINE App 登入」授權後回跳開在 LINE 內建瀏覽器，讀不到發起端的 codeVerifier、換不到 token：
-      // 在這個環境自動重登一次（LINE 內建瀏覽器會自動登入）。次數在導向前寫入，每個分頁最多一次。
-      if (orphanReturn && isLineInAppBrowser(liff) && claimLineLoginRetry()) {
-        return redirectToLineLogin(liff);
-      }
       throw new LoginRedirectingError('[auth] LINE 授權回跳後未取得登入');
     }
     return redirectToLineLogin(liff);
@@ -349,38 +334,6 @@ async function runSignIn(interactive: boolean): Promise<AuthUser> {
 }
 
 type LiffClient = Awaited<ReturnType<typeof ensureLiffInit>>;
-
-/**
- * 開頁網址是不是「本站 LIFF 的授權回跳、但這個環境沒有發起登入時存的 codeVerifier」。
- * code、state、liffClientId 各恰好一個且非空、沒有 error（取消授權不重試），且 liffClientId 等於本站 LIFF ID 橫線前的頻道 ID：
- * 擋掉誤觸與他站網址。頻道 ID 是公開的，刻意造的網址擋不住，已接受（只會導去 LINE 登入自己的帳號一次）。codeVerifier 狀態讀不到（unknown）一律不算。
- * 必須在 liff.init 與清網址參數之前呼叫。
- */
-function isOrphanLineAppReturn(liffId: string): boolean {
-  try {
-    const params = new URL(location.href).searchParams;
-    if (params.has('error')) return false;
-    if (params.getAll('code').length !== 1 || params.getAll('state').length !== 1) return false;
-    if (params.getAll('liffClientId').length !== 1) return false;
-    if (!params.get('code') || !params.get('state')) return false;
-    const channel = /^(\d+)-/.exec(liffId)?.[1];
-    if (!channel || params.get('liffClientId') !== channel) return false;
-    return readLoginCodeVerifierState(liffId) === 'absent';
-  } catch {
-    return false;
-  }
-}
-
-/** LINE 內建瀏覽器（UA 含 Line/），不是 Mini App（UA 沒有 LIFF 字樣，SDK 也不認為在 LINE App 內）。 */
-function isLineInAppBrowser(liff: LiffClient): boolean {
-  const ua = typeof navigator === 'undefined' ? '' : navigator.userAgent || '';
-  if (!/\bLine\//i.test(ua) || isLikelyMiniAppUserAgent(ua)) return false;
-  try {
-    return liff.isInClient() === false;
-  } catch {
-    return false;
-  }
-}
 
 /**
  * LIFF 未登入且是互動式登入：導向 LINE 登入（原 runSignIn 內的同一段，B1-02 自動重新登入共用）。
