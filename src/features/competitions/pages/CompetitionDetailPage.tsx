@@ -76,6 +76,7 @@ import { TeamCrest } from '../ui/TeamCrest';
 import { hostProgressNeedsStaff, hostProgressOf, hostProgressShown, type HostProgressKey } from '../ui/host-progress';
 import { ContinueDraw } from '../ui/continue-draw';
 import { pendingDrawCount, withDivisionName } from '../data/slot-lock';
+import { isReviewerMode, showReviewerDemo } from '@/data/reviewer-mode';
 
 const REPORTS: ReportReason[] = ['impersonation', 'fake', 'inappropriate', 'privacy', 'other'];
 
@@ -882,6 +883,13 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
   async function sendReport(): Promise<void> {
     if (reportReason === 'other' && reportDetail.trim().length < 1) {
       setReportError({ reason: 'FIELD_REQUIRED' });
+      return;
+    }
+    // 審查帳號（3b）：檢舉不送出，只跳示範回應。
+    if (isReviewerMode()) {
+      setReportOpen(false);
+      setReportError(null);
+      showReviewerDemo('report').catch(() => undefined);
       return;
     }
     setBusy(true);

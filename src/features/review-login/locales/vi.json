@@ -1,0 +1,23 @@
+{
+  "title": "Đăng nhập cho người duyệt",
+  "lede": "Chỉ dùng cho việc duyệt trên cửa hàng ứng dụng",
+  "agent.label": "Tài khoản",
+  "agent.placeholder": "Nhập tài khoản",
+  "password.label": "Mật khẩu",
+  "password.placeholder": "Nhập mật khẩu",
+  "password.show": "Hiện",
+  "password.hide": "Ẩn",
+  "password.showLabel": "Hiện mật khẩu",
+  "password.hideLabel": "Ẩn mật khẩu",
+  "submit": "Đăng nhập",
+  "submitting": "Đang đăng nhập…",
+  "error": "Không thể đăng nhập",
+  "banner": "Tài khoản demo: Demo Reviewer",
+  "signOut": "Đăng xuất",
+  "signOutFailed": "Đăng xuất thất bại, vui lòng thử lại",
+  "welcome": "Đã đăng nhập bằng tài khoản demo\nCó thể xem hoạt động, câu lạc bộ và giải đấu\nĐăng ký, báo cáo, xóa tài khoản sẽ không được gửi",
+  "demo.signup": "Tài khoản demo không gửi thật\nKhông tạo đăng ký và không báo cho người tổ chức",
+  "demo.report": "Tài khoản demo không gửi thật\nKhông tạo báo cáo",
+  "demo.delete": "Tài khoản demo không gửi thật\nKhông tạo yêu cầu xóa tài khoản",
+  "ok": "OK"
+}

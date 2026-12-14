@@ -66,6 +66,8 @@ import { loadViewerRegistrations } from '../data/viewer-registrations';
 import { isEventVisibleToUser } from '../data/visibility';
 import { precheckSignup, registerForEvent, cancelRegistration, SignupError } from '../data/signup';
 import { registerSelection } from '../data/signup-selection';
+import { isReviewerDemoSignup } from '../data/reviewer-signup';
+import { showReviewerDemo } from '@/data/reviewer-mode';
 import { loadSignupCompanions, type SignupCompanion } from '../data/companions';
 import { getSignupButtonState, syncIssueButtonState } from '../data/signup-state';
 import {
@@ -2656,6 +2658,10 @@ function EventDetailSession({
                     aria-busy={companionBusy ? 'true' : undefined}
                     aria-disabled={companionBusy ? 'true' : undefined}
                     onClick={() => {
+                      if (isReviewerDemoSignup()) {
+                        showReviewerDemo('signup').catch(() => undefined);
+                        return;
+                      }
                       // 伺服器同樣會以 PROFILE_INCOMPLETE 擋夥伴報名：先開完善資料。
                       if (viewer.uid && signupProfile?.incomplete === true) void openProfileEditor();
                       else startCompanion(openCompanionSelect);
@@ -2713,6 +2719,13 @@ function EventDetailSession({
                 onClick={() => {
                   // 列表快取先畫期間一律不動作（顧問 §3.231 P3；平常已由 disabled 擋，這裡多一層保險）。
                   if (provisional) return;
+                  if (
+                    (state.action === 'signup' || state.action === 'earlyBird' || state.action === 'completeProfile')
+                    && isReviewerDemoSignup()
+                  ) {
+                    showReviewerDemo('signup').catch(() => undefined);
+                    return;
+                  }
                   if (state.action === 'cancel') {
                     const current = snapshot;
                     if (current) {

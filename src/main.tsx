@@ -19,6 +19,7 @@ import { installChunkReloadGuard } from './core/chunk-reload';
 import { installFailedPreloadRecorder } from './core/failed-preloads';
 import { installErrorReporter, reportClientError } from './core/error-report';
 import { runLegacyMigrationOnce } from './core/legacy-migration';
+import { detectAndroidApp } from './core/android-app';
 import { initServiceWorker } from './core/sw-control';
 import { preloadEventDetailChunks } from './app/event-detail-preload';
 
@@ -40,6 +41,8 @@ addEventListener('beforeinstallprompt', (e) => {
 // 越早越好：首屏的路由 chunk 載入失敗也要能接住。
 installChunkReloadGuard();
 installErrorReporter();
+// Android App（TWA）只在第一頁帶 referrer：開機就記下（審查登入入口用，3b）。
+detectAndroidApp();
 runLegacyMigrationOnce();
 
 /** index.html 的開頁骨架只負責首屏外觀；第一次 render 前同步清掉（同一個 task 內，不會閃白）。 */

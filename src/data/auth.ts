@@ -14,12 +14,16 @@
 // QA 測試模式（T-024）是經站長核准的第二條簽發路徑，走 issueQaTestToken：
 // 伺服器驗證臨時密碼後簽發帶 qa claim 的 token，不是繞過 createCustomToken-guard，
 // 也不可沿用 devSignIn。密碼僅供當次 request 使用，不得記錄、快取或附於錯誤。
+//
+// 審查專用登入（3b）是第三條簽發路徑，走 issueReviewerToken：帳號名＋密碼，伺服器簽發帶 reviewer 標記的 token。
+// 密碼規則同 QA；只在 Android App 內有入口（core/android-app.ts）。
 
 import { emit } from '@/core/events';
 import { toast } from '@/ui/Toast';
 
 import { writeAuthHint } from './auth-hint';
 import { callFn } from './callables';
+import { isReviewerMode, noteReviewerAuthUid, rememberReviewerUid } from './reviewer-mode';
 import { getFirebase, shouldUseEmulator } from './firebase';
 import { _resetLiffInitForTest, ensureLiffInit, isLiffSdkLoadError } from './liff-init';
 import {
@@ -179,6 +183,7 @@ function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise
 
 function emitAuth(uid: string | null): void {
   lastKnownAuthUid = uid;
+  noteReviewerAuthUid(uid);
   writeAuthHint(uid !== null);
   // 登入狀態變成無人（主動登出、帳號被動失效）：首頁「我的下一場活動」快照（含 owner 與活動）一起清，
   // 不留到下一位在同裝置登入的人（顧問 §3.342，2026-11-19）。主動登出另由 clearAccountLocalState 清。
@@ -567,6 +572,17 @@ export async function signOutAndReload(
         return false;
       }
     }
+    // 審查帳號（3b）：同 QA，走 signOutReviewer（不碰 LINE、不重整）。
+    if (status.kind === 'regular' && isReviewerMode()) {
+      try {
+        const current = await getCurrentUser();
+        return current !== null && await signOutReviewer(current.uid);
+      } catch (err) {
+        console.error('[auth] 審查帳號登出失敗', err);
+        toast.show({ message: '登出失敗，請再試一次' });
+        return false;
+      }
+    }
     try {
       await signOut();
     } catch (err) {
@@ -817,6 +833,117 @@ export async function readQaClaims(expectedUid?: string): Promise<QaClaims | nul
  * 執行期間與 signOutAndReload 同一道閘（這一頁擋自動登入、signIn 暫停），QA 橫幅登出也一樣（Grok 第三輪 P3）。
  */
 export async function signOutQa(expectedUid: string): Promise<boolean> {
+  const ctx = await getFirebase();
+  const currentUser = ctx.auth.currentUser;
+  if (currentUser == null || currentUser.uid !== expectedUid) return false;
+
+  const endGate = beginSignOutGate();
+  try {
+    await signOut();
+    clearAccountLocalState(undefined, { keepLiff: true });
+  } finally {
+    endGate(true);
+  }
+
+  return true;
+}
+
+/** custom token（JWT）payload 的 uid；解析不了回 null。只用來提早標記審查模式，不做任何授權判斷。 */
+function customTokenUid(token: string): string | null {
+  try {
+    const part = token.split('.')[1];
+    if (!part) return null;
+    const json = atob(part.replace(/-/g, '+').replace(/_/g, '/'));
+    const uid = (JSON.parse(json) as { uid?: unknown }).uid;
+    return typeof uid === 'string' && uid.length > 0 ? uid : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 審查專用登入（3b）：呼叫 issueReviewerToken → signInWithCustomToken。密碼不落地（見檔頭規則）。
+ * 換人前的本機資料處理同 signInWithQa：確認原帳號是一般帳號才在成功後清它的帳號資料。
+ * signInWithCustomToken 之前先記下審查 uid，讓登入當下的自動寫入就能跳過（reviewer-mode.ts）。
+ * 任何失敗一律丟同一個錯誤（畫面只顯示「無法登入」）；失敗時把提早記下的 uid 撤回。
+ */
+export async function signInWithReviewer(agentId: string, password: string): Promise<AuthUser> {
+  let marked = false;
+  try {
+    const agent = agentId.trim().toLowerCase();
+    if (agent === '' || password === '') throw new Error('[auth] reviewer login failed');
+
+    const { customToken } = await callFn('issueReviewerToken', { agentId: agent, password });
+    if (typeof customToken !== 'string' || customToken.length === 0) {
+      throw new Error('[auth] reviewer login failed');
+    }
+
+    const [authMod, ctx] = await Promise.all([import('firebase/auth'), getFirebase()]);
+    const previous = ctx.auth.currentUser;
+    const previousStatus = previous != null ? await inspectQaAccount(previous.uid) : null;
+    const leftover = previousStatus?.kind === 'regular' ? snapshotAccountLocalState() : null;
+    const earlyUid = customTokenUid(customToken);
+    if (earlyUid !== null) {
+      rememberReviewerUid(earlyUid);
+      marked = true;
+    }
+    const credential = await authMod.signInWithCustomToken(ctx.auth, customToken);
+    const user = credential.user;
+    if (leftover !== null) clearAccountLocalState(leftover);
+    rememberReviewerUid(user.uid);
+    marked = true;
+    emitAuth(user.uid);
+    return {
+      uid: user.uid,
+      displayName: user.displayName,
+      pictureUrl: user.photoURL,
+    };
+  } catch {
+    if (marked) rememberReviewerUid(null);
+    throw new Error('[auth] reviewer login failed');
+  }
+}
+
+/**
+ * 目前登入者是不是審查帳號（讀 token claims 的 reviewer === true，附到期時間）。
+ * none：沒有登入者；regular：確認不是；unknown：讀不到或途中換人。
+ */
+export type ReviewerAccountStatus =
+  | { kind: 'none' }
+  | { kind: 'reviewer'; expiresAt: number | null }
+  | { kind: 'regular' }
+  | { kind: 'unknown' };
+
+export async function inspectReviewerAccount(expectedUid?: string): Promise<ReviewerAccountStatus> {
+  try {
+    const ctx = await getFirebase();
+    const currentUser = ctx.auth.currentUser;
+    if (!currentUser) return { kind: 'none' };
+    if (expectedUid !== undefined && currentUser.uid !== expectedUid) return { kind: 'unknown' };
+
+    const { claims } = await currentUser.getIdTokenResult();
+    if (
+      ctx.auth.currentUser !== currentUser ||
+      (expectedUid !== undefined && currentUser.uid !== expectedUid)
+    ) {
+      return { kind: 'unknown' };
+    }
+    if (claims.reviewer !== true) return { kind: 'regular' };
+    const exp = claims.reviewerExpiresAt;
+    return {
+      kind: 'reviewer',
+      expiresAt: typeof exp === 'number' && Number.isFinite(exp) ? exp : null,
+    };
+  } catch {
+    return { kind: 'unknown' };
+  }
+}
+
+/**
+ * 登出審查帳號：規則同 signOutQa（uid 不符不動作回 false；LIFF* 保留；與 signOutAndReload 同一道閘）。
+ * 清本機帳號資料時審查標記（toosterx:auth:reviewer）一併清掉。
+ */
+export async function signOutReviewer(expectedUid: string): Promise<boolean> {
   const ctx = await getFirebase();
   const currentUser = ctx.auth.currentUser;
   if (currentUser == null || currentUser.uid !== expectedUid) return false;

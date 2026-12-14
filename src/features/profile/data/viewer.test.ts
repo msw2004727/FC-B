@@ -477,6 +477,25 @@ describe('loadViewer', () => {
     expect(v.permissionSources?.disabledCodes).toEqual(expected);
     expect(v.permissionSources ? 'disabledCodes' in v.permissionSources : false).toBe(expected !== undefined);
   });
+
+  // 3b T2（顧問 §3.1740）：非內建角色且角色文件讀成功但不存在 → null（關）；內建角色文件不存在仍不設（開）。
+  it.each([
+    ['未知角色＋無文件 → null（關）', 'reviewer', null, null],
+    ['自訂角色＋有文件 → 照開關', 'custom_x', { disabledCodes: [] }, []],
+    ['自訂角色＋有文件但無欄位 → 不設（開）', 'custom_x', { permissions: [] }, undefined],
+    ['未知角色讀取失敗 → null', 'reviewer', 'throw', null],
+    ['內建角色無文件 → 不設（開）', 'captain', null, undefined],
+  ] as const)('disabledCodes（非內建角色）：%s', async (_name, role, roleDoc, expected) => {
+    mockFirestore({
+      users: { role },
+      rolePermissions: roleDoc as DocVal,
+      userPermissionGrants: null,
+      roleActivityCapabilities: null,
+    });
+    const v = await loadViewer('uid-x');
+    expect(v.permissionSources?.disabledCodes).toEqual(expected);
+    expect(v.permissionSources ? 'disabledCodes' in v.permissionSources : false).toBe(expected !== undefined);
+  });
 });
 
 describe('T-074 viewer 職員清單（重用既有查詢）', () => {

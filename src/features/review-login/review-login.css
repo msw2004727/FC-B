@@ -1,0 +1,7 @@
+/* 審查專用登入（3b）。登入頁沿用 qa-login.css 的版型，橫幅沿用 .qa-banner；這裡只放差異（同 B4a 預覽）。 */
+
+.rv-banner .qa-banner__label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

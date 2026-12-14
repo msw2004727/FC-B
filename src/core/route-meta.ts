@@ -50,6 +50,8 @@ export const NOINDEX_HEADER_PATHS: readonly string[] = [
   '/team-manage/',
   '/qa-login',
   '/qa-login/',
+  '/review-login',
+  '/review-login/',
 ];
 
 /** 去掉查詢字串、hash 與尾斜線。空路徑與根路徑都是 `/`。 */

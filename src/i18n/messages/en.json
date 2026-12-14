@@ -32,7 +32,8 @@
     "openInLineNote": "Stay in LINE from now on",
     "browserLogin": "Sign in with this browser",
     "browserLoginNote": "Back here after LINE confirms",
-    "browserLoginNoteApp": "Confirm in the browser, then come back to the app"
+    "browserLoginNoteApp": "Confirm in the browser, then come back to the app",
+    "reviewerSignIn": "Reviewer sign-in"
   },
   "ui": {
     "shell": {
