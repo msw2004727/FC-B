@@ -233,7 +233,7 @@ describe('T-073c：照 A 球衣徽章與名單排序', () => {
       .toBe('放鴿子 2，計入 3');
   });
 
-  it('反覆切換不觸發額外 Firestore 讀寫、持久化或父層事件；點球衣沿用 UID 名片', () => {
+  it('反覆切換不觸發額外 Firestore 讀寫、持久化或父層事件；無分隊權限時點球衣沿用 UID 名片', () => {
     const storageWrite = vi.spyOn(Storage.prototype, 'setItem');
     const onOpenProfile = vi.fn();
     const parentClick = vi.fn();
@@ -247,6 +247,86 @@ describe('T-073c：照 A 球衣徽章與名單排序', () => {
     for (const operation of Object.values(firestore)) expect(operation).not.toHaveBeenCalled();
     fireEvent.click(jerseyFor(container, 'alice'));
     expect(onOpenProfile).toHaveBeenCalledExactlyOnceWith('alice');
+  });
+
+  describe('名單球衣手動分隊選單（照 A _tsToggleJerseyPicker）', () => {
+    const picker = () => document.body.querySelector('[data-testid="roster-jersey-picker"]');
+    const pickItems = () => [...document.body.querySelectorAll<HTMLElement>('.jersey-pick-item')];
+    const tapFor = (container: Element, uid: string) =>
+      container.querySelector<HTMLElement>('[data-uid="' + uid + '"] .uc-jersey-tap');
+
+    it('有分隊權限：點虛線空衣滑出各隊＋取消，不開名片；選隊回傳報名文件 ID 並收起', () => {
+      const onPickTeam = vi.fn();
+      const onOpenProfile = vi.fn();
+      const { container } = renderTable({
+        canManage: true, canPickTeam: true, onPickTeam, onOpenProfile,
+        registrations: [self('alice', 'A'), self('unassigned')],
+      });
+      const tap = tapFor(container, 'unassigned')!;
+      expect(tap.querySelector('.uc-team-jersey path')?.getAttribute('stroke-dasharray')).toBe('2 1.5');
+      fireEvent.click(tap);
+      expect(onOpenProfile).not.toHaveBeenCalled();
+      expect(picker()).not.toBeNull();
+      // 掛在 body 且外框有 .legacy-ui，activity.css 的選單樣式才套得到。
+      expect(picker()?.closest('.legacy-ui')?.parentElement).toBe(document.body);
+      expect(pickItems().map(item => item.getAttribute('title'))).toEqual(['藍', '白', '取消分配']);
+      fireEvent.click(pickItems()[0]!);
+      expect(onPickTeam).toHaveBeenCalledExactlyOnceWith('reg-unassigned', 'B');
+      expect(onOpenProfile).not.toHaveBeenCalled();
+      expect(picker()).toBeNull();
+    });
+
+    it('取消分配回傳 null；再點球衣或點外面都會收起', () => {
+      const onPickTeam = vi.fn();
+      const { container } = renderTable({ canManage: true, canPickTeam: true, onPickTeam });
+      const tap = tapFor(container, 'alice')!;
+      fireEvent.click(tap);
+      fireEvent.click(pickItems().at(-1)!);
+      expect(onPickTeam).toHaveBeenCalledExactlyOnceWith('reg-alice', null);
+
+      fireEvent.click(tap);
+      expect(picker()).not.toBeNull();
+      fireEvent.click(tap);
+      expect(picker()).toBeNull();
+    });
+
+    it('點外面收起且不分隊', async () => {
+      const onPickTeam = vi.fn();
+      const { container } = renderTable({ canManage: true, canPickTeam: true, onPickTeam });
+      fireEvent.click(tapFor(container, 'alice')!);
+      await new Promise(resolve => setTimeout(resolve, 0));
+      fireEvent.click(document.body);
+      expect(picker()).toBeNull();
+      expect(onPickTeam).not.toHaveBeenCalled();
+    });
+
+    it('同時只開一個選單；Esc 收起；選單內橫向捲動不收起、頁面捲動收起', () => {
+      const { container } = renderTable({ canManage: true, canPickTeam: true, onPickTeam: vi.fn() });
+      fireEvent.click(tapFor(container, 'alice')!);
+      fireEvent.click(tapFor(container, 'bob')!);
+      expect(document.body.querySelectorAll('[data-testid="roster-jersey-picker"]')).toHaveLength(1);
+      expect(tapFor(container, 'bob')!.getAttribute('aria-expanded')).toBe('true');
+      expect(tapFor(container, 'alice')!.getAttribute('aria-expanded')).toBe('false');
+
+      fireEvent.scroll(picker()!);
+      expect(picker()).not.toBeNull();
+      fireEvent.scroll(window);
+      expect(picker()).toBeNull();
+
+      fireEvent.click(tapFor(container, 'alice')!);
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(picker()).toBeNull();
+    });
+
+    it.each([
+      { name: '無分隊權限', props: { canPickTeam: false } },
+      { name: '管理名單編輯中', props: { canPickTeam: true, canManage: true, editing: true } },
+      { name: '尚無隊伍', props: { canPickTeam: true, event: { ...event, teamSplit: { enabled: true } } } },
+    ])('$name 不可點選', ({ props }) => {
+      const { container } = renderTable({ onPickTeam: vi.fn(), ...props });
+      expect(container.querySelector('.uc-jersey-tap')).toBeNull();
+      expect(container.querySelector('.uc-team-jersey')).not.toBeNull();
+    });
   });
 
   it('共用 Jersey 匯出後，原分隊資訊卡仍使用行內定位', () => {

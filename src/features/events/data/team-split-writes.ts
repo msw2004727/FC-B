@@ -58,6 +58,75 @@ export async function commitTeamAssignments(
   return valid.length;
 }
 
+export interface TeamPickDependencies {
+  eventDocId: string;
+  regDocId: string;
+  /** null＝取消分配。 */
+  teamKey: string | null;
+  teams: readonly SplitTeam[];
+  canManage: () => boolean;
+  isCurrent: () => boolean;
+  loadRegistrations: () => Promise<readonly TeamRegistration[]>;
+  notify: (message: string) => void;
+  publish: (registrations: TeamRegistration[]) => void;
+}
+
+// 照 A _tsPickTeam：名單球衣選單單筆分隊；與批次共用同一把鎖與錯誤訊息。
+export async function runTeamPick(deps: TeamPickDependencies): Promise<void> {
+  const current = (): boolean => deps.isCurrent();
+  const notify = (message: string): void => {
+    if (current()) deps.notify(message);
+  };
+  if (!current()) return;
+  if (!deps.canManage()) {
+    notify('權限不足');
+    return;
+  }
+  const newKey = deps.teamKey || null;
+  if (newKey && !deps.teams.some(team => team.key === newKey)) {
+    notify('無效的分隊');
+    return;
+  }
+  if (pending.has(deps.eventDocId)) {
+    notify('分隊更新中，請稍候');
+    return;
+  }
+
+  pending.add(deps.eventDocId);
+  let previous: readonly TeamRegistration[] | null = null;
+  let optimistic = false;
+  try {
+    const rows = await deps.loadRegistrations();
+    if (!current()) return;
+    if (!deps.canManage()) {
+      notify('權限不足');
+      return;
+    }
+    const regDocId = deps.regDocId.trim();
+    const target = regDocId
+      ? rows.find(reg => String(reg._docId || '').trim() === regDocId)
+      : undefined;
+    if (!target) {
+      notify('分隊資料尚未載入，請重新開啟活動後再試');
+      return;
+    }
+    // 已在該隊就不寫，省一次寫入。
+    if ((target.teamKey || null) === newKey) return;
+    const assignments = [{ reg: target, teamKey: newKey }];
+
+    previous = rows;
+    optimistic = true;
+    deps.publish(applyTeamAssignments(rows, assignments));
+    const written = await commitTeamAssignments(deps.eventDocId, assignments);
+    if (!written) throw new Error('registration write skipped');
+  } catch (error) {
+    if (current() && optimistic && previous) deps.publish([...previous]);
+    notify(writeErrorMessage(error));
+  } finally {
+    pending.delete(deps.eventDocId);
+  }
+}
+
 // 照 A _tsBatchRandom／Fill／Reset；鎖以文件 ID 跨元件共用。
 export async function runTeamSplitBatch(deps: TeamBatchDependencies): Promise<void> {
   const current = (): boolean => deps.isCurrent();
