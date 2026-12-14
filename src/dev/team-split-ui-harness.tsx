@@ -34,6 +34,8 @@ const altPalette = params.get('pal') === 'alt';
 // ?busy=random|fill|reset：寫入中；?guest=1：未登入訪客（不顯示人數）。
 const busyParam = params.get('busy') as TeamBatchAction | null;
 const guest = params.get('guest') === '1';
+// ?mates=1：思慈代報兩位同行夥伴（站長 12-14：夥伴也能分隊）。
+const mates = params.get('mates') === '1';
 const noop = (): void => undefined;
 
 const PALETTE = altPalette
@@ -49,17 +51,25 @@ const EVENT = {
 
 const NAMES = ['思慈', 'Kai', '阿華教練', '小安', 'Selene', 'Ting', '阿哲', '志明', 'Ray', '小雨', '佳穎'];
 function makeRegs(): TeamRegistration[] {
-  return NAMES.map((name, i) => ({
+  const regs = NAMES.map((name, i) => ({
     _docId: `r${i}`, id: `r${i}`, userId: `u${i}`, userName: name, status: 'confirmed', participantType: 'self',
     registeredAt: `2026-12-10T10:${String(i).padStart(2, '0')}:00Z`, teamKey: null,
   }) as unknown as TeamRegistration);
+  if (!mates) return regs;
+  return [...regs, ...['小米', '阿豪'].map((name, i) => ({
+    _docId: `m${i}`, id: `m${i}`, userId: 'u0', userName: '思慈', status: 'confirmed', participantType: 'companion',
+    companionId: `c${i}`, companionName: name, registeredAt: '2026-12-10T10:00:30Z', teamKey: null,
+  }) as unknown as TeamRegistration)];
 }
 function afterRegs(): TeamRegistration[] {
   const teams = getSplitTeams(EVENT);
   const regs = makeRegs();
   // 固定結果：留最後兩位未分隊，示範「未分隊」狀態。
-  return regs.map((reg, i) => (i < regs.length - 2
-    ? { ...reg, teamKey: teams[i % teams.length]!.key } : reg));
+  return regs.map((reg, i) => {
+    if (reg._docId === 'm0') return { ...reg, teamKey: teams[1]!.key };
+    if (reg._docId === 'm1') return reg;
+    return i < NAMES.length - 2 ? { ...reg, teamKey: teams[i % teams.length]!.key } : reg;
+  });
 }
 
 function Page(): JSX.Element {

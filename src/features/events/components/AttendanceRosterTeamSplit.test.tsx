@@ -190,7 +190,7 @@ describe('T-073c：照 A 球衣徽章與名單排序', () => {
     expect(container.querySelector('.uc-team-jersey')).toBeNull();
   });
 
-  it('同行者有 teamKey 仍維持純文字並參與排序；僅代報與保留席位不畫球衣', () => {
+  it('同行者有自己的球衣（站長 12-14）並參與排序；仍不是名片膠囊，僅代報與保留席位不畫球衣', () => {
     const { container } = renderTable({
       event: { ...event, teamReservationSummaries: [
         { teamId: 'club', teamName: '測試俱樂部', reservedSlots: 1, usedSlots: 0, remainingSlots: 1 },
@@ -201,7 +201,10 @@ describe('T-073c：照 A 球衣徽章與名單排序', () => {
         status: 'confirmed', teamKey: 'B',
       }],
     });
-    expect(container.querySelectorAll('.uc-team-jersey')).toHaveLength(1);
+    // 測試同步更新（站長 12-14）：同行者也畫球衣，依它自己的 teamKey（B）。
+    expect(container.querySelectorAll('.uc-team-jersey')).toHaveLength(2);
+    expect(screen.getByText('同行者').closest('.cr-pair')?.querySelector('.uc-team-jersey')?.getAttribute('aria-label'))
+      .toContain('B 隊');
     // 測試同步更新：同行者改 B2 呈現
     // 測試同步更新（站長 11-06 選「座位點」）：保留席位列名稱改在膠囊 title。
     for (const name of ['同行者', '僅代報者', '測試俱樂部 保留席位']) {
@@ -277,6 +280,29 @@ describe('T-073c：照 A 球衣徽章與名單排序', () => {
       expect(onPickTeam).toHaveBeenCalledExactlyOnceWith('reg-unassigned', 'B');
       expect(onOpenProfile).not.toHaveBeenCalled();
       expect(picker()).toBeNull();
+    });
+
+    it('代報夥伴也能點球衣選隊，回傳夥伴自己的報名文件 ID；無分隊權限時只顯示不能點（站長 12-14）', () => {
+      const onPickTeam = vi.fn();
+      const companion: RosterRegistrationInput = {
+        _docId: 'reg-alice-mate', userId: 'alice', userName: 'alice',
+        participantType: 'companion', companionId: 'mate', companionName: '小夥伴',
+        status: 'confirmed', teamKey: null,
+      };
+      const view = renderTable({
+        canManage: true, canPickTeam: true, onPickTeam,
+        registrations: [self('alice', 'A'), companion],
+      });
+      const mateTap = () => screen.getByText('小夥伴').closest('.cr-pair')?.querySelector<HTMLElement>('.uc-jersey-tap');
+      fireEvent.click(mateTap()!);
+      expect(pickItems().map(item => item.getAttribute('title'))).toEqual(['藍隊', '白隊', '取消分配']);
+      fireEvent.click(pickItems()[1]!);
+      expect(onPickTeam).toHaveBeenCalledExactlyOnceWith('reg-alice-mate', 'A');
+      expect(picker()).toBeNull();
+
+      view.rerender(<AttendanceRosterTable {...baseProps} registrations={[self('alice', 'A'), companion]} />);
+      expect(mateTap()).toBeNull();
+      expect(screen.getByText('小夥伴').closest('.cr-pair')?.querySelector('.uc-team-jersey')).not.toBeNull();
     });
 
     it('取消分配回傳 null；再點球衣或點外面都會收起', () => {

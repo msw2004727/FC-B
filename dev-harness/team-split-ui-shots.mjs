@@ -14,7 +14,7 @@ const report = {};
 
 const LOCALE_TAG = { 'zh-TW': 'zh-TW', en: 'en-US', ja: 'ja-JP', ko: 'ko-KR', th: 'th-TH', vi: 'vi-VN' };
 
-async function shot({ v, theme, state, width, lang = 'zh-TW', teams = 2, pal = '', extra = '', name }) {
+async function shot({ v, theme, state, width, lang = 'zh-TW', teams = 2, pal = '', extra = '', pickSel = '.uc-jersey-tap', pickIndex = 1, name }) {
   if (ONLY && !name.includes(ONLY)) return;
   const height = width >= 1000 ? 900 : 844;
   const ctx = await browser.newContext({
@@ -39,8 +39,8 @@ async function shot({ v, theme, state, width, lang = 'zh-TW', teams = 2, pal = '
   });
   await page.waitForTimeout(300); // 先讓捲動事件跑完，否則選單一開就被捲動收起
   if (state === 'picker') {
-    const taps = await page.$$('.uc-jersey-tap');
-    const box = taps[1] && await taps[1].boundingBox();
+    const taps = await page.$$(pickSel);
+    const box = taps[pickIndex] && await taps[pickIndex].boundingBox();
     if (box) await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
     await page.waitForTimeout(450);
   }
@@ -70,6 +70,15 @@ async function shot({ v, theme, state, width, lang = 'zh-TW', teams = 2, pal = '
   await ctx.close();
 }
 
+// SHOTS=mates：只拍代報夥伴分隊（站長 12-14）。
+if (process.env.SHOTS === 'mates') {
+  await shot({ v: 'mates', theme: 'light', state: 'after', width: 390, extra: '&mates=1', name: 'mates-390-light-after' });
+  await shot({ v: 'mates', theme: 'light', state: 'picker', width: 390, extra: '&mates=1', pickSel: '.cr-pair .uc-jersey-tap', pickIndex: 1, name: 'mates-390-light-picker' });
+  await shot({ v: 'mates', theme: 'dark', state: 'after', width: 390, extra: '&mates=1', name: 'mates-390-dark-after' });
+  await writeFile(join(OUT, 'report.json'), JSON.stringify({ errors, report }, null, 1));
+  console.log('errors', errors.length, JSON.stringify(errors.slice(0, 10)));
+  process.exit(0);
+}
 const VARIANTS = ['final'];
 for (const v of VARIANTS) {
   for (const state of ['before', 'after', 'picker']) {

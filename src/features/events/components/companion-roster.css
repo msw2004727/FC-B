@@ -59,6 +59,17 @@ td.cr-name-cell {
   gap: 0;
 }
 
+/* 代報夥伴的分隊球衣：掛在膠囊右上角，與本人膠囊的球衣同位置（膠囊本身 overflow:hidden，所以掛在 .cr-pair）。
+   名單列高 44px，上下已夠接住 8px 突出，與本人列一樣不另墊 margin（見下方「列高 44px」段）。 */
+.cr-pair > .uc-team-jersey,
+.cr-pair > .uc-jersey-tap {
+  position: absolute;
+  top: -8px;
+  right: -3px;
+}
+.cr-pair > .uc-team-jersey { z-index: 2; }
+.cr-pair > .uc-jersey-tap { z-index: 3; }
+
 .cr-owner {
   box-sizing: border-box;
   width: 18px;

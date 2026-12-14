@@ -54,6 +54,16 @@ describe('M-092 legacy 分隊 UI', () => {
     expect(container.querySelector('.uc-team-jersey')?.getAttribute('aria-label')).toBe('紅隊');
   });
 
+  it('代報夥伴是自己的報名文件，照樣算進各隊人數與未分隊（站長 12-14）', () => {
+    const { container } = render(<TeamSplitPanel event={event} context={context} onAction={() => {}} registrations={[
+      { status: 'confirmed', teamKey: 'A', participantType: 'self' },
+      { status: 'confirmed', teamKey: 'A', participantType: 'companion' },
+      { status: 'confirmed', teamKey: null, participantType: 'companion' },
+    ] as never} />);
+    expect(container.querySelector('.team-stat-text')?.textContent?.startsWith('2')).toBe(true);
+    expect(container.querySelector('.tsp-pending')?.textContent).toContain('1');
+  });
+
   it('訪客（showCounts=false）只顯示球衣與隊名，不顯示人數、未分隊與比例條', () => {
     const { container } = render(<TeamSplitPanel event={event} context={{ ...context, uid: 'other' }} onAction={() => {}}
       showCounts={false} registrations={[{ status: 'confirmed', teamKey: null }]} />);

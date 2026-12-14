@@ -342,6 +342,26 @@ describe('名單球衣手動分隊接線（照 A _tsPickTeam）', () => {
     expect(mocks.toast).toHaveBeenCalledTimes(1);
   });
 
+  it('代報夥伴的球衣選隊寫入夥伴自己的報名文件，本人那筆不動（站長 12-14）', async () => {
+    mocks.loadRegistrations.mockResolvedValue([
+      { _docId: 'reg', userId: 'player', status: 'confirmed', participantType: 'self', teamKey: 'A' },
+      { _docId: 'mate', userId: 'player', status: 'confirmed', participantType: 'companion',
+        companionId: 'c1', companionName: '夥伴', teamKey: null },
+    ]);
+    render(<EventDetailPage id="public-event" />);
+    fireEvent.click(await screen.findByText('展開名單'));
+    await waitFor(() => expect(mocks.rosterProps?.canPickTeam).toBe(true));
+
+    await act(async () => { mocks.rosterProps!.onPickTeam!('mate', 'B'); });
+    await waitFor(() => expect(mocks.commit).toHaveBeenCalledTimes(1));
+    expect(mocks.update).toHaveBeenCalledTimes(1);
+    expect(mocks.doc).toHaveBeenCalledWith('database', 'events', 'document-event', 'registrations', 'mate');
+    expect(mocks.update.mock.calls[0]?.[1]).toEqual({ teamKey: 'B', updatedAt: 'server-time' });
+    const rows = mocks.shareRows as TeamRegistration[];
+    expect(rows.find(row => row._docId === 'mate')?.teamKey).toBe('B');
+    expect(rows.find(row => row._docId === 'reg')?.teamKey).toBe('A');
+  });
+
   it('整批分隊在名單已展開時寫入被拒，也會還原並提示', async () => {
     mocks.loadRegistrations.mockResolvedValue([
       { _docId: 'reg', userId: 'player', status: 'confirmed', teamKey: null },
