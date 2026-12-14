@@ -126,12 +126,6 @@ textarea {
   align-items: center;
 }
 
-/* 多分頁提示的灰字（原 multi-tab-guard.ts inline style 照搬）。 */
-.multi-tab-note {
-  font-size: .78rem;
-  color: var(--text-muted);
-}
-
 /* ── 減少動態 ── */
 @media (prefers-reduced-motion: reduce) {
   .ui-icon-button {

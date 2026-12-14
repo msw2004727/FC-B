@@ -1587,37 +1587,6 @@ body.modal-open { overflow: hidden; }
   100% { transform: translateX(370%); }
 }
 
-/* ─── Multi-Tab Guard Overlay（偵測多分頁時顯示警告） ─── */
-.multi-tab-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.35);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  z-index: 9999;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 1rem;
-}
-.multi-tab-modal {
-  background: var(--bg-card);
-  color: var(--text-primary);
-  padding: 1.4rem 1.2rem;
-  border-radius: 16px;
-  max-width: 340px;
-  width: 100%;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.15);
-}
-.multi-tab-title { font-weight: 700; font-size: 1rem; margin-bottom: .7rem; text-align: center; }
-.multi-tab-body { font-size: .85rem; line-height: 1.65; color: var(--text-secondary); margin-bottom: 1rem; text-align: center; }
-.multi-tab-divider { height: 1px; background: var(--border); margin: .6rem 0; }
-.multi-tab-actions { display: flex; gap: .5rem; justify-content: center; }
-/* 降級：舊 Android WebView 不支援 backdrop-filter */
-@supports not ((backdrop-filter: blur(10px)) or (-webkit-backdrop-filter: blur(10px))) {
-  .multi-tab-overlay { background: rgba(0, 0, 0, 0.72); }
-}
-
 /* ─── 第二身份金色反光皇冠徽章（共用：留言 / 頭像 / 右上角 / 第二身份欄位）─── */
 .has-identity-crown { position: relative; overflow: visible; }
 .identity-crown {

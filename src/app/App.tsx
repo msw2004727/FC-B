@@ -45,7 +45,6 @@ import {
 } from '@/core/route-loading';
 import { beginRouteLoad } from '@/core/route-load-pending';
 import { applyRouteMeta } from '@/core/route-meta';
-import { initMultiTabGuard } from '@/core/multi-tab-guard';
 import {
   markContentReady,
   setContentStallRetryHandler,
@@ -253,7 +252,6 @@ export function App({
     // 在 LINE 授權頁取消（error＋liffClientId）：不載 LIFF，直接清參數（審查 P3-1）。
     else if (typeof location !== 'undefined' && hasLoginCancelParams(location.href)) cleanLoginParamsFromUrl();
     initFontSize();
-    const stopMultiTab = initMultiTabGuard();
     const stopOfflineGuard = installOfflineWriteGuard();
     const stopIdlePrefetch = scheduleIdleRoutePrefetch();
     // 只在 Mini App 閒置時預先 liff.init。一般瀏覽器這個函式立刻返回，不載入 LIFF（T-041）。
@@ -358,7 +356,6 @@ export function App({
       stopMobileHint();
       stopLineExpired();
       stopAuth?.();
-      stopMultiTab();
       stopOfflineGuard();
       stopIdlePrefetch();
       stopLiffPreinit();

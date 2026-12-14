@@ -1,6 +1,6 @@
 // 招募中卡的「光軌＋右上角星芒」（站長 11-22，顧問 §3.565 後續：招募中要有多分頁提示那套光軌與星芒）。
 // 由 InAppCardList 在清單有招募中卡時動態載入，不進首頁入口。幾何、keyframes、星芒 SVG 全部重用
-// core/update-prompt-fx 已匯出的 bindOrbitLayout／buildFlareSvg（多分頁提示 multi-tab-fx 也是用這兩支），不另寫。
+// core/update-prompt-fx 已匯出的 bindOrbitLayout／buildFlareSvg，不另寫。
 // 效能：只對畫面內的卡啟動（IntersectionObserver），同時最多 MAX_ACTIVE 張；分頁在背景就全部停；
 // prefers-reduced-motion 只留一顆靜態星芒（邊框色在 competitions.css，不靠這支）。卡片尺寸變動由 bindOrbitLayout 的 ResizeObserver 重算。
 // 掛點是 InAppCardList 只在招募中卡畫的空 <i class="cpl-fx-slot">（裁在卡片圓角內：星芒露出卡外會撐出整頁橫向捲動）；清理時把 slot 裡的光軌、星芒、各實例 <style> 與監聽全部拿掉。
