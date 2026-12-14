@@ -136,9 +136,9 @@ describe('update-prompt-fx 軌道幾何與時序', () => {
     expect(slow.p4).toBeCloseTo(slow.pTail + (0.7 / 4.2) * 100, 8);
     expect(slow.p4).toBeLessThan(base.p4);
 
-    const css = buildKeyframes('mt', orbit, 4.2, '.fx-host[data-fx-id="mt"]');
+    const css = buildKeyframes('mt', orbit, 4.2, '.multi-tab-modal[data-fx-id="mt"]');
     expect(css).toContain('4.2s linear infinite');
-    expect(css).toContain('.fx-host[data-fx-id="mt"] .burst');
+    expect(css).toContain('.multi-tab-modal[data-fx-id="mt"] .burst');
     expect(css).not.toContain('#sw-reload-deferred-prompt');
     expect(css).not.toContain('3.6s');
     for (const name of ['tail', 'mid', 'head'] as const) {
