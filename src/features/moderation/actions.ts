@@ -14,7 +14,12 @@ export interface PeerRef {
 
 let openReportHost: HTMLDivElement | null = null;
 
-export function openReportSheet(target: ReportTarget): void {
+/**
+ * 表單掛在 body、不在頁面元件樹裡；比照分享選單（ShareActionSheet 的 AbortSignal），
+ * 開啟它的「⋯」選單卸載（換頁）時 signal 中止，表單跟著關。返回鍵由 BottomSheet 的 pushOverlay 處理。
+ */
+export function openReportSheet(target: ReportTarget, signal?: AbortSignal): void {
+  if (signal?.aborted) return;
   if (openReportHost) {
     render(null, openReportHost);
     openReportHost.remove();
@@ -24,12 +29,14 @@ export function openReportSheet(target: ReportTarget): void {
   document.body.appendChild(host);
   openReportHost = host;
   const close = (): void => {
+    signal?.removeEventListener('abort', close);
     if (openReportHost === host) {
       render(null, host);
       host.remove();
       openReportHost = null;
     }
   };
+  signal?.addEventListener('abort', close, { once: true });
   render(h(ReportSheet, { target, onClose: close }), host);
 }
 

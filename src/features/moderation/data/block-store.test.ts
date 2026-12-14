@@ -236,4 +236,71 @@ describe('block-store', () => {
     expect(fn.mock.calls.length).toBe(before);
     unsub();
   });
+
+  describe('名單讀回之前完成的寫入以最新為準', () => {
+    function deferredSnap() {
+      let resolve!: (v: unknown) => void;
+      const p = new Promise((r) => {
+        resolve = r;
+      });
+      mocks.getDoc.mockReturnValue(p);
+      return resolve;
+    }
+
+    it('讀取中封鎖完成，舊讀取結果不會蓋掉新封鎖', async () => {
+      const resolveRead = deferredSnap();
+      const loading = ensureBlockList();
+      await flush();
+      mocks.callFn.mockResolvedValue(socialOk({ blockCount: 1 }));
+      await blockUser({ uid: PEER, name: 'Alice' });
+      resolveRead(snap(null));
+      await loading;
+      expect(isBlocked(PEER)).toBe(true);
+      expect(getBlockCount()).toBe(1);
+      expect(getBlockedList().map((p) => p.uid)).toEqual([PEER]);
+    });
+
+    it('讀取中解除封鎖完成，舊讀取結果不會把人加回來', async () => {
+      const resolveRead = deferredSnap();
+      const loading = ensureBlockList();
+      await flush();
+      mocks.callFn.mockResolvedValue(socialOk({ blockCount: 1 }));
+      await unblockUser(PEER);
+      resolveRead(snap({ list: { [PEER]: { n: 'Alice', at: 100 }, [OTHER]: { n: 'Bob', at: 50 } }, count: 2 }));
+      await loading;
+      expect(isBlocked(PEER)).toBe(false);
+      expect(isBlocked(OTHER)).toBe(true);
+      expect(getBlockCount()).toBe(1);
+    });
+
+    it('讀取失敗時仍保留讀取期間完成的封鎖', async () => {
+      let rejectRead!: (e: unknown) => void;
+      mocks.getDoc.mockReturnValue(
+        new Promise((_, r) => {
+          rejectRead = r;
+        }),
+      );
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const loading = ensureBlockList();
+      await flush();
+      mocks.callFn.mockResolvedValue(socialOk({ blockCount: 3 }));
+      await blockUser({ uid: PEER, name: 'Alice' });
+      rejectRead(new Error('offline'));
+      await loading;
+      expect(isBlocked(PEER)).toBe(true);
+      expect(getBlockCount()).toBe(3);
+      warn.mockRestore();
+    });
+
+    it('讀回之後的寫入不再暫存，下次換帳號也不帶過去', async () => {
+      await ensureBlockList();
+      mocks.callFn.mockResolvedValue(socialOk({ blockCount: 1 }));
+      await blockUser({ uid: PEER, name: 'Alice' });
+      mocks.uid = 'U' + 'd'.repeat(32);
+      mocks.getDoc.mockResolvedValue(snap(null));
+      await ensureBlockList();
+      expect(isBlocked(PEER)).toBe(false);
+      expect(getBlockCount()).toBe(0);
+    });
+  });
 });

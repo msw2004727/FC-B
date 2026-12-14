@@ -70,6 +70,29 @@ let inflight: Promise<void> | null = null;
 let generation = 0;
 const listeners = new Set<() => void>();
 const busy = new Set<string>();
+/**
+ * 名單第一次讀回之前完成的封鎖／解除：讀回時蓋回去，以最新寫入為準（讀取可能早於寫入送出）。
+ * 值為 null 代表已解除；count 為最後一次寫入時伺服器回的 blockCount。
+ */
+let pending = new Map<string, BlockedPerson | null>();
+let pendingCount: number | null = null;
+
+function recordWrite(uid: string, value: BlockedPerson | null, serverCount: number | null): void {
+  if (loaded) return;
+  pending.set(uid, value);
+  pendingCount = serverCount;
+}
+
+function applyPending(): void {
+  if (pending.size === 0) return;
+  for (const [uid, value] of pending) {
+    if (value) map.set(uid, value);
+    else map.delete(uid);
+  }
+  count = pendingCount ?? map.size;
+  pending = new Map();
+  pendingCount = null;
+}
 
 function emit(): void {
   listeners.forEach((fn) => {
@@ -90,6 +113,8 @@ function currentOwner(): string | null {
     count = 0;
     inflight = null;
     busy.clear();
+    pending = new Map();
+    pendingCount = null;
     owner = next;
     emit();
   }
@@ -126,6 +151,7 @@ export function ensureBlockList(): Promise<void> {
         const d = data && typeof data === 'object' ? (data as Record<string, unknown>) : null;
         map = parseList(d?.list);
         count = d && typeof d.count === 'number' ? d.count : map.size;
+        applyPending();
         loaded = true;
         emit();
       }
@@ -135,6 +161,7 @@ export function ensureBlockList(): Promise<void> {
         console.warn('[block-store] 封鎖名單讀取失敗');
         map = new Map();
         count = 0;
+        applyPending();
         loaded = true;
         emit();
       }
@@ -191,8 +218,10 @@ export async function blockUser(peer: { uid: string; name: string; photo?: strin
   try {
     const blockCount = await callBlockAction('block', peer.uid);
     if (gen === generation) {
-      map.set(peer.uid, { uid: peer.uid, name: peer.name, photo: peer.photo ?? null, at: Date.now() });
+      const person = { uid: peer.uid, name: peer.name, photo: peer.photo ?? null, at: Date.now() };
+      map.set(peer.uid, person);
       count = blockCount ?? map.size;
+      recordWrite(peer.uid, person, blockCount);
       emit();
     }
     void import('@/features/profile/friends/friends-cache')
@@ -224,6 +253,7 @@ export async function unblockUser(uid: string): Promise<'ok' | 'demo'> {
     if (gen === generation) {
       map.delete(uid);
       count = blockCount ?? map.size;
+      recordWrite(uid, null, blockCount);
       emit();
     }
   } finally {
@@ -241,4 +271,6 @@ export function _resetBlockStoreForTest(): void {
   inflight = null;
   generation += 1;
   busy.clear();
+  pending = new Map();
+  pendingCount = null;
 }

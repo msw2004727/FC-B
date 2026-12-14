@@ -68,7 +68,19 @@ describe('PersonMoreMenu', () => {
     fireEvent.click(getByLabelText('more'));
     const items = getAllByRole('menuitem');
     fireEvent.click(items[0]!);
-    expect(openReportSheetMock).toHaveBeenCalledWith({ targetType: 'pmPeer', uid: 'U123' });
+    expect(openReportSheetMock).toHaveBeenCalledWith({ targetType: 'pmPeer', uid: 'U123' }, expect.any(AbortSignal));
+  });
+
+  it('選單卸載（換頁）時，傳給檢舉表單的 signal 會中止', () => {
+    const { getByLabelText, getAllByRole, unmount } = render(
+      <PersonMoreMenu peer={makePeer()} targetType="user" />,
+    );
+    fireEvent.click(getByLabelText('more'));
+    fireEvent.click(getAllByRole('menuitem')[0]!);
+    const signal = openReportSheetMock.mock.calls[0]![1] as AbortSignal;
+    expect(signal.aborted).toBe(false);
+    unmount();
+    expect(signal.aborted).toBe(true);
   });
 });
 

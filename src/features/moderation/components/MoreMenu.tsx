@@ -10,7 +10,8 @@ export interface MoreMenuItem {
   danger?: boolean;
   sep?: boolean;
   disabled?: boolean;
-  onSelect: () => void;
+  /** signal：本選單卸載（換頁）時中止，讓它開出的表單跟著關。 */
+  onSelect: (signal: AbortSignal) => void;
 }
 
 const ICON_PATH: Record<NonNullable<MoreMenuItem['icon']>, JSX.Element> = {
@@ -38,6 +39,15 @@ export function MoreMenu(props: {
   const { items, label } = props;
   const [open, setOpen] = useState(false);
   const anchorRef = useRef<HTMLSpanElement | null>(null);
+  const lifeRef = useRef<AbortController | null>(null);
+
+  useEffect(
+    () => () => {
+      lifeRef.current?.abort();
+      lifeRef.current = null;
+    },
+    [],
+  );
 
   useEffect(() => {
     if (!open) return undefined;
@@ -83,7 +93,8 @@ export function MoreMenu(props: {
                 disabled={item.disabled}
                 onClick={() => {
                   setOpen(false);
-                  item.onSelect();
+                  lifeRef.current ??= new AbortController();
+                  item.onSelect(lifeRef.current.signal);
                 }}
               >
                 {item.icon ? (

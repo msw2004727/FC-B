@@ -26,7 +26,7 @@ export function PersonMoreMenu(props: {
       key: 'report',
       label: t('report'),
       icon: 'flag',
-      onSelect: () => openReportSheet({ targetType, uid: peer.uid }),
+      onSelect: (signal) => openReportSheet({ targetType, uid: peer.uid }, signal),
     },
     blocked
       ? {
@@ -64,7 +64,7 @@ export function ReportOnlyMenu(props: {
       key: 'report',
       label: target.targetType === 'event' ? t('reportEvent') : t('reportClub'),
       icon: 'flag',
-      onSelect: () => openReportSheet(target),
+      onSelect: (signal) => openReportSheet(target, signal),
     },
   ];
   return <MoreMenu items={items} label={t('more')} triggerClass={triggerClass} />;
@@ -97,7 +97,7 @@ export function CommentMoreMenu(props: {
       key: 'report',
       label: t('reportComment'),
       icon: 'flag',
-      onSelect: () => openReportSheet({ targetType: 'comment', eventId, commentId }),
+      onSelect: (signal) => openReportSheet({ targetType: 'comment', eventId, commentId }, signal),
     });
     if (authorUid) {
       const peer: PeerRef = { uid: authorUid, name: authorName, photo: authorPhoto ?? null };

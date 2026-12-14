@@ -34,7 +34,12 @@ vi.mock('./data/block-store', () => {
   };
 });
 
-import { confirmBlock, confirmUnblock } from './actions';
+vi.mock('./components/ReportSheet', async () => {
+  const { h } = await import('preact');
+  return { ReportSheet: () => h('div', { 'data-testid': 'report-sheet' }) };
+});
+
+import { confirmBlock, confirmUnblock, openReportSheet } from './actions';
 import { BlockCallError } from './data/block-store';
 
 describe('confirmBlock', () => {
@@ -80,5 +85,33 @@ describe('confirmUnblock', () => {
       'unblockConfirm:Alice',
       expect.objectContaining({ danger: false }),
     );
+  });
+});
+
+describe('openReportSheet 換頁自動關閉', () => {
+  const count = (): number => document.querySelectorAll('[data-testid="report-sheet"]').length;
+
+  it('signal 中止（開啟它的選單卸載）時表單移除', () => {
+    const ctrl = new AbortController();
+    openReportSheet({ targetType: 'user', uid: 'U1' }, ctrl.signal);
+    expect(count()).toBe(1);
+    ctrl.abort();
+    expect(count()).toBe(0);
+  });
+
+  it('已中止的 signal 不開表單；新表單不被舊 signal 關掉', () => {
+    const dead = new AbortController();
+    dead.abort();
+    openReportSheet({ targetType: 'user', uid: 'U1' }, dead.signal);
+    expect(count()).toBe(0);
+    const first = new AbortController();
+    const second = new AbortController();
+    openReportSheet({ targetType: 'user', uid: 'U1' }, first.signal);
+    openReportSheet({ targetType: 'user', uid: 'U2' }, second.signal);
+    expect(count()).toBe(1);
+    first.abort();
+    expect(count()).toBe(1);
+    second.abort();
+    expect(count()).toBe(0);
   });
 });

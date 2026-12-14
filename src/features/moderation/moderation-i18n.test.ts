@@ -61,6 +61,13 @@ describe('moderation locales-lazy', () => {
     );
   });
 
+  it('「⋯」按鈕的 more 是「更多操作」的意思，不用只表示「其他」或「新增」的單字', () => {
+    expect(dicts.ja.more).toBe('その他の操作');
+    expect(dicts.en.more).toBe('More options');
+    expect(dicts.vi.more).toBe('Tùy chọn khác');
+    expect(dicts.th.more).toBe('ตัวเลือกเพิ่มเติม');
+  });
+
   it('makeModerationT 代入參數', () => {
     const t = makeModerationT(dicts['zh-TW']);
     expect(t('blockName', { name: '小明' })).toBe('封鎖小明');
