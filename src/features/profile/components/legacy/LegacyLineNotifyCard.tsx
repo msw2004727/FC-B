@@ -217,7 +217,8 @@ export function LegacyLineNotifyCard({
   async function handleToggle(key: LineNotifyKey, input?: HTMLInputElement): Promise<void> {
     // 受控 checkbox 被擋下或寫入失敗時，Preact 不會把 DOM 勾選狀態改回來，要手動設回（review-lessons／T-013）。
     const restoreInput = (): void => {
-      if (input) input.checked = !!readLineNotify(profile).settings[key];
+      // 讀最新的 profile：確認框（await）期間資料可能已在別處改成關或解除綁定，用閉包裡的舊值會把開關設回「開」。
+      if (input) input.checked = !!readLineNotify(profileRef.current).settings[key];
     };
     if (pendingKey !== null) { restoreInput(); return; }
     // 照 A `toggleLineNotify`：未綁定直接 return；以最新 profile 為基準。

@@ -528,6 +528,33 @@ describe('LegacyLineNotifyCard — 11-09 文案與「收不到通知？」提示
     expect((payload['settings'] as Record<string, unknown>)['activity']).toBe(false);
   });
 
+  it('確認框開著期間已在別處解除綁定：按確定不寫入，開關的 DOM 勾選跟最新資料（關）一致', async () => {
+    let resolveConfirm: (v: boolean) => void = () => {};
+    vi.mocked(appConfirm).mockImplementation(() => new Promise<boolean>((r) => { resolveConfirm = r; }));
+    const { container, rerender } = render(
+      <LegacyLineNotifyCard uid="u1" profile={BOUND_PROFILE} onSaved={() => {}} />,
+    );
+    const cb = container.querySelector('#line-toggle-activity') as HTMLInputElement;
+    fireEvent.click(cb);
+    expect(appConfirm).toHaveBeenCalledTimes(1);
+    rerender(
+      <LegacyLineNotifyCard uid="u1" profile={makeProfile({ lineNotify: { bound: false, settings: {} } })} onSaved={() => {}} />,
+    );
+    // 記下確認後寫進 DOM 的勾選值（Preact 之後重繪會再校正，最終值看不出元件自己寫了什麼）。
+    const desc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'checked')!;
+    const writes: boolean[] = [];
+    Object.defineProperty(cb, 'checked', {
+      configurable: true,
+      get() { return desc.get!.call(this); },
+      set(v: boolean) { writes.push(v); desc.set!.call(this, v); },
+    });
+    resolveConfirm(true);
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+    expect(saveLineNotify).not.toHaveBeenCalled();
+    expect(writes).not.toContain(true);
+    expect(cb.checked).toBe(false);
+  });
+
   it('確認框開著期間 profile 變了：以最新的重算後寫回；已經是關的就不寫', async () => {
     let resolveConfirm: (v: boolean) => void = () => {};
     vi.mocked(appConfirm).mockImplementation(() => new Promise<boolean>((r) => { resolveConfirm = r; }));
