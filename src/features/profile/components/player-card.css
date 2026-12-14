@@ -280,7 +280,8 @@
 
 .legacy-ui .player-card .profile-stats.player-card-stats {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  /* minmax(0, 1fr)：標籤不斷行後，太長的字不會把欄撐寬、讓三格不等寬（12-14 審查 P2-1）。 */
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0;
   margin: calc(5 * var(--pcu)) calc(16.09 * var(--pcu)) 0;
   padding: 0;
@@ -291,7 +292,8 @@
   flex-direction: column;
   align-items: center;
   gap: 0;
-  padding: 0 calc(1.82 * var(--pcu));
+  /* 左右內距 1.82 → 0（12-14 縮 80% 後欄寬只剩約 76px，英文 Attendance 約 78px；分隔線是 border，不需內距隔開）。 */
+  padding: 0;
   background: none;
   border: none;
   border-radius: 0;
@@ -308,7 +310,7 @@
 }
 [data-theme="dark"] .legacy-ui .player-card .profile-stats .stat-num { color: #FAEEDA; }
 [data-theme="dark"] .legacy-ui .player-card .profile-stats .stat-item:last-child .stat-num { color: #FAC775; }
-.legacy-ui .player-card .profile-stats .stat-label { font-size: calc(11 * var(--pcu)); font-weight: 400; line-height: calc(16 * var(--pcu)); color: #854F0B; white-space: nowrap; }
+.legacy-ui .player-card .profile-stats .stat-label { font-size: calc(11 * var(--pcu)); font-weight: 400; line-height: calc(16 * var(--pcu)); color: #854F0B; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 [data-theme="dark"] .legacy-ui .player-card .profile-stats .stat-label { color: #B4B2A9; }
 
 .player-card-logo {
