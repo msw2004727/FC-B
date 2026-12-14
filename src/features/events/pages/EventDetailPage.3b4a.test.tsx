@@ -337,6 +337,23 @@ describe('名單球衣手動分隊接線（照 A _tsPickTeam）', () => {
     expect(mocks.toast).toHaveBeenCalledTimes(1);
   });
 
+  it('整批分隊在名單已展開時寫入被拒，也會還原並提示', async () => {
+    mocks.loadRegistrations.mockResolvedValue([
+      { _docId: 'reg', userId: 'player', status: 'confirmed', teamKey: null },
+    ]);
+    render(<EventDetailPage id="public-event" />);
+    fireEvent.click(await screen.findByText('展開名單'));
+    await waitFor(() => expect(mocks.rosterProps?.canPickTeam).toBe(true));
+
+    mocks.commit.mockRejectedValueOnce({ code: 'permission-denied' });
+    fireEvent.click(screen.getByText('補齊'));
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith({
+      message: '分隊權限被拒絕，請確認你是活動主辦或有操作權限',
+    }));
+    expect(mocks.update).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(teamOf()).toBeNull());
+  });
+
   it('非主辦看名單不開放點選', async () => {
     mocks.viewer.uid = 'someone-else';
     mocks.loadRegistrations.mockResolvedValue([

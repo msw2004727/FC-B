@@ -1361,10 +1361,13 @@ function EventDetailSession({
     }
     teamBatchPending.current = true;
     const uid = currentViewer.current.uid;
+    const session = sequence.current;
+    // 樂觀更新會換新快照物件，比快照本身會讓失敗時不還原、不提示；改比 eventDocId＋session。
     const isCurrent = (): boolean => alive.current
+      && session === sequence.current
       && currentViewer.current.uid === uid
       && headerState.current.visible
-      && headerState.current.snapshot === target;
+      && headerState.current.snapshot?.eventDocId === target.eventDocId;
     try {
       const { runTeamSplitBatch } = await import('../data/team-split-writes');
       if (!isCurrent()) return;
