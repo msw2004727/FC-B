@@ -135,11 +135,10 @@ export function RosterJerseyPicker({ teams, children, onPick }: {
         aria-expanded={anchor ? 'true' : 'false'}
         onClick={toggle}
         onKeyDown={event => {
+          // 其他鍵（含 Esc）照常冒泡；外層名片只認 Enter／Space。
           if (event.key === 'Enter' || event.key === ' ') {
             event.preventDefault();
             toggle(event);
-          } else {
-            event.stopPropagation();
           }
         }}
       >

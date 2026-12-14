@@ -316,6 +316,17 @@ describe('T-073c：照 A 球衣徽章與名單排序', () => {
       fireEvent.click(tapFor(container, 'alice')!);
       fireEvent.keyDown(document, { key: 'Escape' });
       expect(picker()).toBeNull();
+
+      // 焦點留在球衣上按 Esc 也要收起（外部初審 P2）。
+      const onOpenProfile = vi.fn();
+      cleanup();
+      const next = renderTable({ canManage: true, canPickTeam: true, onPickTeam: vi.fn(), onOpenProfile });
+      const tap = tapFor(next.container, 'alice')!;
+      fireEvent.keyDown(tap, { key: 'Enter' });
+      expect(picker()).not.toBeNull();
+      fireEvent.keyDown(tap, { key: 'Escape' });
+      expect(picker()).toBeNull();
+      expect(onOpenProfile).not.toHaveBeenCalled();
     });
 
     it.each([
