@@ -503,12 +503,16 @@ describe('LegacyLineNotifyCard — 11-09 文案與「收不到通知？」提示
       const cb = container.querySelector(`#line-toggle-${key}`) as HTMLInputElement;
       expect(cb.getAttribute('aria-label')).toBe(text);
       const row = cb.closest('.pn-row') as HTMLElement;
-      expect(row.firstElementChild?.textContent).toBe(text);
-      expect(row.closest('.pn-sec')?.querySelector('.pn-head')?.textContent).toBe(tier);
+      // 12-14 版面微調：分級改成列左側的小標籤，接著才是列名。
+      expect(row.querySelector('.pn-tag')?.textContent).toBe(tier);
+      expect(row.querySelector('.pn-t')?.textContent).toBe(text);
     }
     // 重要級另有「報名結果・候補遞補」固定列（走這台裝置；照站長同意的預覽，裝置沒開時也不變灰）。
     const fixed = container.querySelector('.pn-fixed')!.closest('.pn-row')!;
-    expect(fixed.firstElementChild?.textContent).toBe('報名結果・候補遞補');
+    expect(fixed.querySelector('.pn-tag')?.textContent).toBe('重要');
+    expect(fixed.querySelector('.pn-t')?.textContent).toBe('報名結果・候補遞補');
+    // 三級併成同一張卡，不再有分組標題列。
+    expect(container.querySelectorAll('.pn-head')).toHaveLength(1);
     expect(fixed.classList.contains('is-off')).toBe(false);
   });
 

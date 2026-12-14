@@ -54,6 +54,9 @@ const IMPORTANT_KEY: LineNotifyKey = 'activity';
 const GENERAL_KEY: LineNotifyKey = 'system';
 
 /** toast 與開關名稱一致（列文字走按需字典 pushTab）。tournament 不畫，沒有列名。 */
+type Tier = 'imp' | 'gen' | 'opt';
+const TIER_TEXT_KEYS: Record<Tier, string> = { imp: 'tierImportant', gen: 'tierGeneral', opt: 'tierOptional' };
+
 const TOGGLE_TEXT_KEYS: Partial<Record<LineNotifyKey, string>> = {
   activity: 'pushTab.rowActivity',
   system: 'pushTab.rowSystem',
@@ -316,10 +319,16 @@ export function LegacyLineNotifyCard({
   const lineOff = !bound;
   const friendWarn = bound && friend === false;
 
-  function toggleRow(key: LineNotifyKey, textKey: string): JSX.Element {
+  // 2026-12-14 版面微調（站長）：重要／一般／可選不再用分組標題列，改成每列左側的小標籤，三級併成一張卡。
+  function tierTag(tier: Tier): JSX.Element {
+    return <span class={`pn-tag is-${tier}`}>{pt(TIER_TEXT_KEYS[tier])}</span>;
+  }
+
+  function toggleRow(key: LineNotifyKey, textKey: string, tier: Tier): JSX.Element {
     const label = wt ? wt(textKey) : '';
     return (
       <div class={`pn-row${lineOff ? ' is-off' : ''}`}>
+        {tierTag(tier)}
         <span class="pn-t">{label}</span>
         <span class="pn-ch" aria-hidden="true"><span class="is-line"><LineMark size={15} /></span></span>
         <label class="toggle-switch">
@@ -372,7 +381,7 @@ export function LegacyLineNotifyCard({
                 </button>
               </div>
               {devMore && (
-                <div class="pn-detail">
+                <div class="pn-detail is-center">
                   <button
                     type="button"
                     class="outline-btn small profile-action-btn is-danger"
@@ -476,27 +485,18 @@ export function LegacyLineNotifyCard({
       </div>
 
       <div class="pn-sec">
-        <div class="pn-head"><span class="pn-dot is-imp" aria-hidden="true"></span>{pt('tierImportant')}</div>
         <div class="pn-card">
           <div class="pn-row">
+            {tierTag('imp')}
             <span class="pn-t">{pt('rowSignup')}</span>
             <span class="pn-ch" aria-hidden="true"><Bell size={15} /></span>
             <span class="pn-fixed">{pt('fixed')}</span>
           </div>
-          {toggleRow(IMPORTANT_KEY, 'pushTab.rowActivity')}
-        </div>
-      </div>
-
-      <div class="pn-sec">
-        <div class="pn-head"><span class="pn-dot is-gen" aria-hidden="true"></span>{pt('tierGeneral')}</div>
-        <div class="pn-card">{toggleRow(GENERAL_KEY, 'pushTab.rowSystem')}</div>
-      </div>
-
-      {favOn && (
-        <div class="pn-sec">
-          <div class="pn-head"><span class="pn-dot" aria-hidden="true"></span>{pt('tierOptional')}</div>
-          <div class="pn-card">
+          {toggleRow(IMPORTANT_KEY, 'pushTab.rowActivity', 'imp')}
+          {toggleRow(GENERAL_KEY, 'pushTab.rowSystem', 'gen')}
+          {favOn && (
             <div class={`pn-row${devOn ? '' : ' is-off'}`}>
+              {tierTag('opt')}
               <span class="pn-t">{st('toggle')}</span>
               <span class="pn-ch" aria-hidden="true"><Bell size={15} /></span>
               <label class="toggle-switch">
@@ -511,9 +511,9 @@ export function LegacyLineNotifyCard({
                 <span class="toggle-slider"></span>
               </label>
             </div>
-          </div>
+          )}
         </div>
-      )}
+      </div>
     </div>
   );
 }

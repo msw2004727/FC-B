@@ -3,9 +3,11 @@
 .pn-sec { margin: 0 0 14px; }
 .wp-sep + .pn-sec, .profile-quick-help + .pn-sec { margin-top: var(--space-2); }
 .pn-head { display: flex; align-items: center; gap: 6px; margin: 0 2px 6px; font-size: .74rem; font-weight: 700; color: var(--text-muted); white-space: nowrap; }
-.pn-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--text-muted); }
-.pn-dot.is-imp { background: var(--danger); }
-.pn-dot.is-gen { background: var(--accent); }
+/* 2026-12-14 版面微調（站長）：重要／一般／可選改成每列左側小標籤（取代分組標題列）；固定寬度讓列名對齊。 */
+.pn-tag { flex: 0 0 auto; min-width: 2.9em; padding: .14rem .4rem; border-radius: 6px; background: var(--bg-elevated); color: var(--text-muted); font-size: .68rem; font-weight: 700; line-height: 1.4; text-align: center; white-space: nowrap; }
+.pn-tag.is-imp { background: rgba(220, 38, 38, .12); background: color-mix(in srgb, var(--danger) 14%, transparent); color: var(--danger); }
+.pn-tag.is-gen { background: var(--accent-bg); color: var(--accent); }
+.pn-row.is-off .pn-tag { opacity: .55; }
 .pn-card { overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-card); }
 .pn-row { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 8px 12px; }
 .pn-card > * + * { border-top: 1px solid var(--border); }
@@ -30,5 +32,7 @@
 .pn-btn.is-line { color: #06C755; }
 .pn-btn:disabled { opacity: .6; cursor: progress; }
 .pn-detail { padding: 6px 12px 10px; }
+/* 2026-12-14 版面微調（站長）：「這台裝置」⋯ 裡的關閉按鈕置中。 */
+.pn-detail.is-center { display: flex; justify-content: center; }
 .pn-detail .line-notify-row > span:last-child { color: var(--text-muted); }
 .pn-unbind { margin-top: .5rem; text-align: center; }
