@@ -2658,7 +2658,7 @@ function EventDetailSession({
                     aria-busy={companionBusy ? 'true' : undefined}
                     aria-disabled={companionBusy ? 'true' : undefined}
                     onClick={() => {
-                      if (isReviewerDemoSignup()) {
+                      if (isReviewerDemoSignup(publicId, 'companion')) {
                         showReviewerDemo('signup').catch(() => undefined);
                         return;
                       }
@@ -2721,7 +2721,7 @@ function EventDetailSession({
                   if (provisional) return;
                   if (
                     (state.action === 'signup' || state.action === 'earlyBird' || state.action === 'completeProfile')
-                    && isReviewerDemoSignup()
+                    && isReviewerDemoSignup(publicId, state.action)
                   ) {
                     showReviewerDemo('signup').catch(() => undefined);
                     return;
