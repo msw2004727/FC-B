@@ -1,3 +1,4 @@
+// 【已過時 2026-12-14】「其他」的紅色數字 .dm-tab-unread 已改紅點 .dm-tab-dot，STRESS 壓力段不再適用；新截圖用 dm-unread-sort-shots.mjs。
 // 「其他」頁籤（站長 12-11 選乙）：六語系 × 360／390 量四個頁籤有沒有斷行或被截，並截 zh-TW 360／390 淺深色。
 // node dev-harness/dm-other-tab-shots.mjs <輸出夾> <http://127.0.0.1:5793>；無頭 chromium（--noerrdialogs），只連本機。
 import { chromium } from '@playwright/test';

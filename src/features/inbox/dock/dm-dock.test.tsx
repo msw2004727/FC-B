@@ -442,6 +442,69 @@ describe('DmDrawer', () => {
     expect(btn.getAttribute('aria-expanded')).toBe('false');
   });
 
+  it('排序下拉：Home／End 移到第一／最後一項；Tab 移出就收合', async () => {
+    friendsMod.loadGraph.mockImplementation(async () => {
+      friendsMod.graph = { entries: ENTRIES, loadedAt: Date.now() };
+      return friendsMod.graph;
+    });
+    render(<DmDrawer uid={ME} open onClose={() => undefined} />);
+    await waitFor(() => expect(screen.getByText('明天見')).toBeTruthy());
+    const btn = screen.getByRole('button', { name: '排序 最後收到時間' });
+    fireEvent.click(btn);
+    const first = screen.getByRole('option', { name: '最後收到時間' });
+    const last = screen.getByRole('option', { name: '未讀訊息' });
+    await waitFor(() => expect(document.activeElement).toBe(first));
+    fireEvent.keyDown(first, { key: 'End' });
+    expect(document.activeElement).toBe(last);
+    fireEvent.keyDown(last, { key: 'Home' });
+    expect(document.activeElement).toBe(first);
+    // 選單內移動不收合；焦點移到選單外（Tab）才收。fireEvent.focusOut 不會送出 focusout（同 menu-select.test），直接派發原生事件。
+    const focusOut = (from: Element, relatedTarget: Element): void => {
+      act(() => { from.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget })); });
+    };
+    focusOut(first, last);
+    expect(btn.getAttribute('aria-expanded')).toBe('true');
+    focusOut(first, screen.getByRole('button', { name: '關閉' }));
+    expect(btn.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('抽屜收合時下拉一起收，window 的 Esc 監聽也移除（之後的 Esc 不被吃掉）', async () => {
+    friendsMod.loadGraph.mockImplementation(async () => {
+      friendsMod.graph = { entries: ENTRIES, loadedAt: Date.now() };
+      return friendsMod.graph;
+    });
+    const onClose = vi.fn();
+    const view = render(<DmDrawer uid={ME} open onClose={onClose} />);
+    await waitFor(() => expect(screen.getByText('明天見')).toBeTruthy());
+    const btn = view.container.querySelector<HTMLButtonElement>('.dm-sort-btn')!;
+    fireEvent.click(btn);
+    expect(btn.getAttribute('aria-expanded')).toBe('true');
+
+    view.rerender(<DmDrawer uid={ME} open={false} onClose={onClose} />);
+    await waitFor(() => expect(btn.getAttribute('aria-expanded')).toBe('false'));
+
+    const seen = vi.fn();
+    document.addEventListener('keydown', seen);
+    const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    document.body.dispatchEvent(event);
+    document.removeEventListener('keydown', seen);
+    expect(seen).toHaveBeenCalledTimes(1);
+    expect(event.defaultPrevented).toBe(false);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('有未讀但最後一句是空字串：卡片紅點照樣畫', async () => {
+    friendsMod.loadGraph.mockImplementation(async () => {
+      friendsMod.graph = { entries: ENTRIES, loadedAt: Date.now() };
+      return friendsMod.graph;
+    });
+    inbox.threads = [...THREADS, { id: 't9', peerUid: A, lastMessageBody: '', lastMessageAt: NOW - 3000, unreadCount: 3 }];
+    render(<DmDrawer uid={ME} open onClose={() => undefined} />);
+    await waitFor(() => expect(screen.getByText('明天見')).toBeTruthy());
+    const row = document.querySelector(`[data-peer-uid="${A}"]`)!;
+    expect(row.querySelector('.dm-row-dot')?.getAttribute('aria-label')).toBe('3 則未讀');
+  });
+
   it('讀取失敗：顯示失敗與重試；名單空：顯示空狀態', async () => {
     friendsMod.loadGraph.mockRejectedValueOnce(new Error('x'));
     vi.spyOn(console, 'warn').mockImplementation(() => {});

@@ -142,7 +142,7 @@ function CreateGroup({ uid, onBack, onDone }: { uid: string; onBack: () => void;
  * 鍵盤與收合照 competitions/ui/menu-select：↑↓ 打開／移動、Home／End、Enter／空白選、點外面或 Tab 移出就收。
  * Esc 只收下拉不關抽屜：抽屜的 Esc 掛在 document 捕獲階段，這裡改掛 window 捕獲階段先攔下。
  */
-function SortMenu({ value, onChange }: { value: DmSort; onChange: (v: DmSort) => void }): JSX.Element {
+function SortMenu({ value, onChange, drawerOpen }: { value: DmSort; onChange: (v: DmSort) => void; drawerOpen: boolean }): JSX.Element {
   const lt = useLegacyT();
   const [open, setOpen] = useState(false);
   const listId = useId();
@@ -181,6 +181,11 @@ function SortMenu({ value, onChange }: { value: DmSort; onChange: (v: DmSort) =>
       window.removeEventListener('keydown', onEsc, true);
     };
   }, [open]);
+
+  // 抽屜收合時下拉一起收（抽屜是收合狀態常駐掛著，不收的話 window 的 Esc 監聽會留著）。
+  useEffect(() => {
+    if (!drawerOpen) setOpen(false);
+  }, [drawerOpen]);
 
   // 打開時焦點移到目前選中的項目。
   useEffect(() => {
@@ -441,9 +446,10 @@ export function DmDrawer({ uid, open, onClose }: DmDrawerProps): JSX.Element {
                       <span class="dm-row-count">({row.memberCount})</span>
                       {row.lastAt != null && <span class="dm-row-time">{pmShortStamp(row.lastAt, now)}</span>}
                     </span>
-                    {row.lastLine != null && (
+                    {/* 有未讀時紅點一律畫出來，就算最後一句是空字串（審查 P3-1）。 */}
+                    {(row.lastLine != null || row.unread > 0) && (
                       <span class="dm-row-sub">
-                        <span class="dm-row-last" data-no-translate={!row.recalled || undefined}>{row.lastLine}</span>
+                        <span class="dm-row-last" data-no-translate={!row.recalled || undefined}>{row.lastLine ?? ''}</span>
                         {row.unread > 0 && <span class="dm-row-dot" role="img" aria-label={unreadLabel(row.unread)} />}
                       </span>
                     )}
@@ -496,10 +502,11 @@ export function DmDrawer({ uid, open, onClose }: DmDrawerProps): JSX.Element {
                     {isOther && !role && <span class="dm-row-tag">{lt('非好友', '非好友')}</span>}
                     {row.lastAt != null && <span class="dm-row-time">{pmShortStamp(row.lastAt, now)}</span>}
                   </span>
-                  {row.lastBody != null && (
+                  {/* 有未讀時紅點一律畫出來，就算最後一句是空字串（審查 P3-1）。 */}
+                  {(row.lastBody != null || row.unread > 0) && (
                     <span class="dm-row-sub">
                       <span class="dm-row-last" data-no-translate={!row.recalled || undefined}>
-                        {row.recalled ? recalledText : row.lastBody}
+                        {row.recalled ? recalledText : row.lastBody ?? ''}
                       </span>
                       {row.unread > 0 && <span class="dm-row-dot" role="img" aria-label={unreadLabel(row.unread)} />}
                     </span>
@@ -588,7 +595,7 @@ export function DmDrawer({ uid, open, onClose }: DmDrawerProps): JSX.Element {
                 </svg>
               </button>
             </header>
-            <div class="dm-tools"><SortMenu value={sort} onChange={changeSort} /></div>
+            <div class="dm-tools"><SortMenu value={sort} onChange={changeSort} drawerOpen={open} /></div>
             <div class="dm-body" role="tabpanel">{body}</div>
           </>
         )}
