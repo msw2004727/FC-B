@@ -14,10 +14,12 @@ import {
   parseRuntimeConfig,
   parseVersionBuild,
   runSwControl,
+  swReloadGate,
   type SwControlDeps,
   type SwWaitingDeps,
 } from './sw-control';
 import { ASSET_CACHE_NAME } from '../../scripts/sw-shell.ts';
+import { toast } from '@/ui/Toast';
 
 vi.mock('./error-report', () => ({
   reportClientError: vi.fn(),
@@ -479,6 +481,24 @@ describe('handleSwWaiting', () => {
     expect(w.d.reload).toHaveBeenCalledTimes(2);
   });
 
+  it('按「現在更新」先收掉輸入框焦點：正式閘門因此放行並 reload', async () => {
+    const input = document.createElement('input');
+    document.body.appendChild(input);
+    input.focus();
+    expect(swReloadGate.canReload()).toBe(false);
+    try {
+      const w = waitingDeps({ ...swReloadGate });
+      await handleSwWaiting(w.d);
+      w.switchController(NEW_SW);
+      vi.useFakeTimers();
+      w.prompt()!.onReload();
+      expect(document.activeElement).not.toBe(input);
+      expect(w.d.reload).toHaveBeenCalledTimes(1);
+    } finally {
+      input.remove();
+    }
+  });
+
   it('sessionStorage 讀寫丟錯：照樣提示、按鈕不丟錯', async () => {
     const broken = {
       getItem: () => { throw new Error('denied'); },
@@ -487,6 +507,52 @@ describe('handleSwWaiting', () => {
     const { d, prompt } = waitingDeps({ session: broken });
     await expect(handleSwWaiting(d)).resolves.toBe('prompted');
     expect(() => prompt()!.onLater()).not.toThrow();
+  });
+});
+
+describe('swReloadGate（正式環境閘門）', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+    vi.restoreAllMocks();
+  });
+
+  it('沒有彈窗與表單編輯時放行；提示框本身（role=status）不擋', () => {
+    expect(swReloadGate.canReload()).toBe(true);
+    const prompt = document.createElement('div');
+    prompt.id = 'sw-reload-deferred-prompt';
+    prompt.setAttribute('role', 'status');
+    prompt.className = 'sw-reload-fx';
+    document.body.appendChild(prompt);
+    expect(swReloadGate.canReload()).toBe(true);
+  });
+
+  it('表單 sheet 開著時擋', () => {
+    for (const html of [
+      '<div class="edu-session-form-overlay"></div>',
+      '<div class="edu-cp-form-v2"></div>',
+      '<div id="create-event-type-sheet"></div>',
+      '<div role="dialog" aria-modal="true"></div>',
+    ]) {
+      document.body.innerHTML = html;
+      expect(swReloadGate.canReload()).toBe(false);
+    }
+  });
+
+  it('data-form-dirty 時擋；輸入框聚焦時擋、blur 後放行', () => {
+    document.body.innerHTML = '<form data-form-dirty="true"></form>';
+    expect(swReloadGate.canReload()).toBe(false);
+    document.body.innerHTML = '<input id="x" />';
+    const input = document.getElementById('x') as HTMLInputElement;
+    input.focus();
+    expect(swReloadGate.canReload()).toBe(false);
+    input.blur();
+    expect(swReloadGate.canReload()).toBe(true);
+  });
+
+  it('被擋時出既有的忙碌吐司', () => {
+    const show = vi.spyOn(toast, 'show');
+    swReloadGate.onBlocked();
+    expect(show).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -630,6 +696,20 @@ describe('activateWaitingAndReload', () => {
     window.dispatchEvent(new Event('pagehide'));
     await vi.advanceTimersByTimeAsync(SW_RELOAD_STALL_MS * 2);
     expect(reshow).not.toHaveBeenCalled();
+  });
+
+  it('進 bfcache（pagehide persisted）：不取消停滯計時，還原後照樣 reshow 並重新開放', async () => {
+    vi.useFakeTimers();
+    const reshow = vi.fn();
+    const a = activateDeps();
+    activateWaitingAndReload({ ...a.d, reshow });
+    a.fire();
+    window.dispatchEvent(Object.assign(new Event('pagehide'), { persisted: true }));
+    await vi.advanceTimersByTimeAsync(SW_RELOAD_STALL_MS);
+    expect(reshow).toHaveBeenCalledTimes(1);
+    const again = activateDeps();
+    activateWaitingAndReload(again.d);
+    expect(again.d.skipWaiting).toHaveBeenCalledTimes(1);
   });
 
   it('表單編輯中（canReload 為假）：不 reload，出吐司、reshow 並重新開放，之後可再按', async () => {

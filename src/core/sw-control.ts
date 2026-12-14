@@ -223,6 +223,16 @@ export type SwActivateDeps = Pick<SwWaitingDeps, 'skipWaiting' | 'onControllerCh
   reshow?: () => void;
 };
 
+/**
+ * 正式環境「現在更新」的重載閘門。彈窗與表單 sheet、表單編輯（data-form-dirty、聚焦輸入框等）照
+ * evaluateReloadSafety 擋（提示框本身是 role=status，不算彈窗）；不看所在頁：離線時導覽走 NetworkFirst
+ * 退回快取，不會掉到離線頁。
+ */
+export const swReloadGate: Pick<SwWaitingDeps, 'canReload' | 'onBlocked'> = {
+  canReload: () => evaluateReloadSafety({ ignorePageSafety: true }).safe,
+  onBlocked: showReloadBusyToast,
+};
+
 export type SwWaitingResult = 'no-controller' | 'not-newer' | 'seen' | 'prompted';
 
 let swReloadStarted = false;
@@ -277,15 +287,15 @@ function reloadWhenIdle(deps: SwActivateDeps): void {
     }
     deps.reload();
     // reload 被呼叫不代表頁面已換掉（beforeunload 被取消）；過一段時間還在就重新開放（同 chunk-reload 的停滯計時）。
-    // 頁面已在卸載（pagehide）就取消，慢網路導覽途中不再跳提示。
+    // 頁面已在卸載（pagehide）就取消，慢網路導覽途中不再跳提示；進 bfcache（persisted）則保留，還原後照樣重新開放。
     const stall = setTimeout(() => {
       removeEventListener('pagehide', cancel);
       reopen();
     }, SW_RELOAD_STALL_MS);
-    const cancel = (): void => {
-      clearTimeout(stall);
+    const cancel = (e: PageTransitionEvent): void => {
+      if (!e.persisted) clearTimeout(stall);
     };
-    addEventListener('pagehide', cancel, { once: true });
+    addEventListener('pagehide', cancel);
   };
   if (deps.isBusy()) unsubscribeIdle = deps.onIdle(attempt);
   attempt();
@@ -349,6 +359,8 @@ export async function handleSwWaiting(deps: SwWaitingDeps): Promise<SwWaitingRes
     // 「現在更新」也記下：重新載入若仍拿到舊 HTML（慢網路 3 秒退回快取），同一版不再於本分頁反覆提示；
     // 下一個更新的 build 照樣會提示，重新開啟時也會是新版。
     markSeen(deps.session, online);
+    // iOS 點按鈕不會移走輸入框焦點；先收掉，免得「聚焦中」一直擋住。表單編輯中、送出中等照擋。
+    (document.activeElement as HTMLElement | null)?.blur?.();
     activateWaitingAndReload({
       ...deps,
       alreadySwitched: () => deps.controller() !== waitingFor,
@@ -395,9 +407,7 @@ export function initServiceWorker(): void {
               },
               isBusy: () => isSubmitting() || !!document.querySelector('[data-submitting="true"]'),
               onIdle: (cb) => onSubmittingIdle(cb),
-              // 使用者剛按下，彈窗與所在頁不擋；表單編輯（含 data-form-dirty）照 evaluateReloadSafety 判斷。
-              canReload: () => evaluateReloadSafety({ ignoreModalSafety: true, ignorePageSafety: true }).safe,
-              onBlocked: showReloadBusyToast,
+              ...swReloadGate,
               reload: () => {
                 location.reload();
               },
