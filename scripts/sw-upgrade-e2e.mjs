@@ -10,6 +10,12 @@
  *    平台把 .js 回成 HTML 200 也不存。
  * 3. 離線（伺服器斷線）：全新資料只開過首頁一次，列出哪些頁面的程式都拿得到（沒有 /assets/ 請求失敗）、哪些拿不到。
  * 4. 首次安裝量：全新瀏覽器資料各開一次舊版與新版，記 SW 裝好前伺服器送出的請求數與位元組、第一筆 SW 預存請求的時間。
+ * 5. 更新提示（兩份 dist 的 build 不同、新版較大）：另一個分頁用一支卡住的請求讓舊 SW 忙著，新 SW 因此停在 waiting。
+ *    a. 頁面已是新版 HTML：會讀 /version.json，但不跳「有新版本」。
+ *    b. 舊版頁面跳提示，按「現在更新」後舊 SW 放行：等新 SW 接管才重新載入，只載入一次。
+ *    c. 同 b 但新 SW 一直沒接管：3 秒後仍重新載入一次；載入後已是新版，不再跳提示。
+ *    d. 按下前新 SW 已接管：不等 3 秒，立刻重新載入一次。
+ *   加 --prompt-only 只跑第 5 項。
  *
  * 不打正式環境：本機以外的請求一律中止（Firestore、LIFF、圖片 CDN 都拿不到，頁面資料會是空的，只看程式與快取）。
  * 本機伺服器照 Cloudflare Pages 的行為：/assets/* 不存在回 assets/404.html 的 404；其他不存在的路徑回 index.html（SPA）。
@@ -22,6 +28,7 @@ import { chromium } from '@playwright/test';
 const args = Object.fromEntries(
   process.argv.slice(2).reduce((acc, cur, i, all) => (cur.startsWith('--') ? [...acc, [cur.slice(2), all[i + 1]]] : acc), []),
 );
+const promptOnly = process.argv.includes('--prompt-only');
 if (!args.before || !args.after) {
   console.error('用法：node scripts/sw-upgrade-e2e.mjs --before <dist> --after <dist> [--out report.json]');
   process.exit(2);
@@ -41,6 +48,10 @@ const TYPES = {
   '.xml': 'application/xml',
 };
 const FAKE_HTML_ASSET = '/assets/fakehtml-AAAAAAAA.js';
+// 第 5 項：舊 SW 經手的這支請求一直不回，直到 releaseSlow()；舊 SW 有未完成的事件時新 SW 不能接管。
+const SLOW_ASSET = '/assets/slowhold-SSSSSSSS.js';
+let slowWaiters = [];
+const releaseSlow = () => slowWaiters.splice(0).forEach((resolve) => resolve());
 
 let rootDir = path.resolve(args.before);
 // 離線檢查時 /assets/ 改回 no-store：排除瀏覽器 HTTP 快取，只量 SW（預存＋fcb-assets）保證得到的範圍。
@@ -73,6 +84,10 @@ const server = createServer(async (req, res) => {
     res.end(body);
     log.push({ t: Date.now() - t0, path: pathname, status, bytes: body.length, dest: req.headers['sec-fetch-dest'] || '', sw: req.headers['service-worker'] || '' });
   };
+  if (pathname === SLOW_ASSET) {
+    await new Promise((resolve) => slowWaiters.push(resolve));
+    return send(404, Buffer.from('Not Found\n'), 'text/plain; charset=utf-8', 'no-store');
+  }
   if (pathname === FAKE_HTML_ASSET) return send(200, Buffer.from('<!doctype html><p>fallback</p>'), 'text/html; charset=utf-8', 'no-store');
   const rel = pathname.endsWith('/') ? `${pathname}index.html` : pathname;
   const body = await fileAt(rel.slice(1));
@@ -135,9 +150,109 @@ function summarize(entries) {
   return { requests: entries.length, bytes: entries.reduce((s, e) => s + e.bytes, 0), assetRequests: assets.length };
 }
 
-const browser = await chromium.launch();
+const buildOf = async (dir) => /<meta name="app-build" content="(\d+)"/.exec(await readFile(path.join(dir, 'index.html'), 'utf8'))?.[1] ?? null;
+const promptState = (page) =>
+  page.evaluate(() => {
+    const el = document.getElementById('sw-reload-deferred-prompt');
+    return el ? { reason: el.dataset.reason ?? '', mode: el.dataset.mode ?? '' } : null;
+  });
+const versionJsonHits = () => log.filter((e) => e.path === '/version.json').length;
+
+/** 舊版裝好、另一分頁卡住舊 SW，再換成新版。回傳主頁與輔助頁。 */
+async function setupHeldUpgrade(browser) {
+  rootDir = path.resolve(args.before);
+  const context = await newContext(browser);
+  const page = await context.newPage();
+  await page.goto(`${origin}/`);
+  await waitControlled(page);
+  const helper = await context.newPage();
+  await helper.goto(`${origin}/`);
+  await waitControlled(helper);
+  rootDir = path.resolve(args.after);
+  log = [];
+  t0 = Date.now();
+  await helper.evaluate((url) => { window.__hold = fetch(url).catch(() => null); }, SLOW_ASSET);
+  await helper.waitForTimeout(300);
+  return { context, page, helper };
+}
+
+const waitWaiting = (page) =>
+  page.waitForFunction(async () => !!(await navigator.serviceWorker.getRegistration())?.waiting, null, { timeout: 30_000, polling: 200 });
+
+async function runPromptChecks(browser) {
+  const beforeBuild = await buildOf(args.before);
+  const afterBuild = await buildOf(args.after);
+  check(beforeBuild && afterBuild && Number(afterBuild) > Number(beforeBuild), `第 5 項需要新版 build 較大：舊 ${beforeBuild}、新 ${afterBuild}`);
+  const out = {};
+
+  // 5a. 頁面已是新版 HTML（舊 SW 仍控制、新 SW 等待中）
+  {
+    const { context, page } = await setupHeldUpgrade(browser);
+    await page.goto(`${origin}/`);
+    await waitWaiting(page);
+    // 頁面的 workbox 註冊在 load＋讀 runtime-config 之後，可能晚於新 SW 進入 waiting；等到提示處理真的讀過 version.json。
+    for (let i = 0; i < 75 && versionJsonHits() === 0; i += 1) await page.waitForTimeout(200);
+    await page.waitForTimeout(1_500);
+    const own = await page.evaluate(() => document.querySelector('meta[name="app-build"]')?.getAttribute('content'));
+    const state = await promptState(page);
+    out.a = { own, versionJsonHits: versionJsonHits(), prompt: state };
+    check(own === afterBuild, `5a 頁面已是新版 HTML（${own}）`);
+    check(versionJsonHits() >= 1, `5a 新 SW 等待中時有讀 /version.json（${versionJsonHits()} 次）`);
+    check(state === null, `5a 已是最新：不跳提示（實際 ${JSON.stringify(state)}）`);
+    releaseSlow();
+    await context.close();
+  }
+
+  // 5b／5c／5d. 舊版頁面：跳提示 → 按「現在更新」
+  // release：after＝按下 1 秒後放行舊 SW；never＝一直不放行；before＝按下前就放行並等新 SW 接管。
+  // never（5c）載入後是新版的前提：導覽走 NetworkFirst（vite.config.ts runtimeCaching），舊 SW 仍向網路拿新版 HTML。
+  for (const [label, release] of [['b', 'after'], ['c', 'never'], ['d', 'before']]) {
+    const { context, page } = await setupHeldUpgrade(browser);
+    await page.evaluate(async () => { await (await navigator.serviceWorker.getRegistration())?.update(); });
+    await page.waitForSelector('#sw-reload-deferred-prompt[data-reason="sw-waiting"]', { timeout: 30_000 });
+    if (release === 'before') {
+      await page.evaluate(() => {
+        window.__switched = new Promise((resolve) => navigator.serviceWorker.addEventListener('controllerchange', resolve, { once: true }));
+      });
+      releaseSlow();
+      await page.evaluate(() => window.__switched);
+      await page.waitForTimeout(500);
+    }
+    // 只數整頁載入（load）；framenavigated 也會算到路由的 history 更新。
+    const navs = [];
+    page.on('load', () => { navs.push(Date.now()); });
+    const clickedAt = Date.now();
+    await page.click('[data-sw-reload-now]');
+    if (release === 'after') {
+      await page.waitForTimeout(1_000);
+      releaseSlow();
+    }
+    await page.waitForTimeout(7_000);
+    // 重新載入的起點：按下後伺服器第一次收到「/」的時間（經 SW 轉送的導覽請求沒有 dest=document，改看路徑）。
+    const docs = log.filter((e) => e.path === '/' && t0 + e.t >= clickedAt);
+    const delay = docs.length ? t0 + docs[0].t - clickedAt : null;
+    const own = await page.evaluate(() => document.querySelector('meta[name="app-build"]')?.getAttribute('content')).catch(() => null);
+    const seen = await page.evaluate(() => sessionStorage.getItem('fcb:sw-prompt-seen')).catch(() => null);
+    const state = await promptState(page).catch(() => 'eval-failed');
+    out[label] = { loads: navs.length, documentRequests: docs.length, reloadDelayMs: delay, own, seen, prompt: state, versionJsonHits: versionJsonHits() };
+    check(navs.length === 1 && docs.length === 1, `5${label} 按「現在更新」只重新載入一次（整頁載入 ${navs.length} 次、整頁請求 ${docs.length} 次）`);
+    if (release === 'after') check(delay !== null && delay >= 800 && delay < 2_900, `5${label} 等新 SW 接管才重新載入（按下後 ${delay}ms）`);
+    else if (release === 'before') check(delay !== null && delay < 800, `5${label} 新 SW 已先接管：立刻重新載入（按下後 ${delay}ms）`);
+    else check(delay !== null && delay >= 2_900 && delay < 4_500, `5${label} 新 SW 沒接管：約 3 秒後重新載入（按下後 ${delay}ms）`);
+    check(own === afterBuild, `5${label} 載入後是新版（${own}）`);
+    check(seen === afterBuild, `5${label} 分頁記下已提示的 build（${seen}）`);
+    check(state === null, `5${label} 載入後不再跳提示（實際 ${JSON.stringify(state)}）`);
+    releaseSlow();
+    await context.close();
+  }
+  return out;
+}
+
+const browser = await chromium.launch({ args: ['--noerrdialogs'] });
 const report = {};
 try {
+  // 第 1～4 項（--prompt-only 時略過；內層縮排維持原樣）
+  if (!promptOnly) {
   // ---- 4. 首次安裝量（全新資料） ----
   for (const [label, dir] of [['before', args.before], ['after', args.after]]) {
     rootDir = path.resolve(dir);
@@ -283,7 +398,13 @@ try {
     report.offline[`visit${visits}`] = result;
     await offContext.close();
   }
+  }
+
+  // ---- 5. 更新提示 ----
+  noStoreAssets = false;
+  report.prompt = await runPromptChecks(browser);
 } finally {
+  releaseSlow();
   await browser.close();
   server.close();
 }

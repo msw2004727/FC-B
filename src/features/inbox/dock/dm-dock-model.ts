@@ -1,4 +1,4 @@
-// 私訊抽屜：名單組成與排序（純函式）。第二版起書籤每一頁都在，不再有隱藏頁面規則。
+// 私訊抽屜：名單組成與排序（純函式，另有排序選擇的本機記憶）。第二版起書籤每一頁都在，不再有隱藏頁面規則。
 import type { PmThread } from '../data/pm-repo';
 import type { PmGroupThread } from '../data/pm-chat-api';
 import { resolvePeerUid } from '../components/pm-bubble-model';
@@ -115,6 +115,39 @@ export interface DmGroupRow {
   recalled: boolean;
   lastAt: number | null;
   unread: number;
+}
+
+/** 抽屜排序（站長 12-14）：recent＝最後收到時間（各頁籤原本的排序）；unread＝有未讀的在前、同組依原本順序。 */
+export type DmSort = 'recent' | 'unread';
+
+/** 排序選擇記在本機，所有頁籤共用；讀不到或值不合法回到預設 recent。 */
+export const DM_SORT_KEY = 'fcb:dm-sort';
+
+export function readDmSort(): DmSort {
+  try {
+    return window.localStorage.getItem(DM_SORT_KEY) === 'unread' ? 'unread' : 'recent';
+  } catch {
+    return 'recent';
+  }
+}
+
+export function writeDmSort(sort: DmSort): void {
+  try {
+    window.localStorage.setItem(DM_SORT_KEY, sort);
+  } catch {
+    // 無痕或停用儲存：只在這次有效。
+  }
+}
+
+/** recent 原樣回傳（build* 已排好）；unread 用穩定排序把有未讀的提到前面，同組維持最後收到時間的順序。 */
+export function sortDmRows<T extends { unread: number }>(rows: readonly T[], mode: DmSort): readonly T[] {
+  if (mode === 'recent') return rows;
+  return [...rows].sort((a, b) => Number(b.unread > 0) - Number(a.unread > 0));
+}
+
+/** 頁籤未讀總數（> 0 時頁籤亮紅點；數字只給讀屏）。 */
+export function sumUnread(rows: readonly { unread: number }[]): number {
+  return rows.reduce((sum, r) => sum + (r.unread > 0 ? r.unread : 0), 0);
 }
 
 /** 群組列表：最後訊息新→舊。 */

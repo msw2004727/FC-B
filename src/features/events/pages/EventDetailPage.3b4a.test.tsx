@@ -5,12 +5,21 @@ import EventDetailPage from './EventDetailPage';
 import type { DetailEvent } from '../data/detail-model';
 import type { TeamRegistration, TeamSplitConfig } from '../data/team-split';
 
+interface RosterProps {
+  canPickTeam?: boolean;
+  onPickTeam?: (regDocId: string, teamKey: string | null) => void;
+}
+
 const mocks = vi.hoisted(() => ({
   loadDetail: vi.fn(),
   loadRegistrations: vi.fn(),
   loadHistory: vi.fn(),
   register: vi.fn(),
   toast: vi.fn(),
+  doc: vi.fn((...parts: unknown[]) => parts),
+  update: vi.fn(),
+  commit: vi.fn(),
+  rosterProps: null as RosterProps | null,
   shareRows: [] as unknown[],
   event: {} as DetailEvent & { teamSplit?: TeamSplitConfig },
   viewer: {
@@ -139,7 +148,20 @@ vi.mock('../components/useAttendanceInstantSave', () => ({
     onChangeNote: vi.fn(),
   }),
 }));
-vi.mock('../components/AttendanceRosterTable', () => ({ AttendanceRosterTable: () => null }));
+vi.mock('../components/AttendanceRosterTable', () => ({
+  AttendanceRosterTable: (props: RosterProps) => {
+    mocks.rosterProps = props;
+    return null;
+  },
+}));
+// 名單球衣分隊走真實 runTeamPick，只攔 Firestore 寫入。
+vi.mock('@/data/firebase', () => ({ getFirebase: async () => ({ db: 'database' }) }));
+vi.mock('firebase/firestore', async o => ({
+  ...(await o<typeof import('firebase/firestore')>()),
+  doc: mocks.doc,
+  writeBatch: () => ({ update: mocks.update, commit: mocks.commit }),
+  serverTimestamp: () => 'server-time',
+}));
 vi.mock('../components/UnregRosterTable', () => ({
   UnregRosterTable: () => null,
   buildUnregPeopleList: () => [],
@@ -166,6 +188,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.viewer.uid = 'owner';
   mocks.shareRows = [];
+  mocks.rosterProps = null;
+  mocks.commit.mockResolvedValue(undefined);
   mocks.event = {
     id: 'public-event',
     creatorUid: 'owner',
@@ -284,5 +308,60 @@ describe('M-092 詳情整合', () => {
       await oldRows.promise;
     });
     expect(mocks.shareRows).toEqual([]);
+  });
+});
+
+describe('名單球衣手動分隊接線（照 A _tsPickTeam）', () => {
+  const teamOf = () => (mocks.shareRows[0] as TeamRegistration | undefined)?.teamKey ?? null;
+
+  it('主辦展開名單後可點選；寫入該筆報名，被拒時還原並提示，之後可再成功', async () => {
+    mocks.loadRegistrations.mockResolvedValue([
+      { _docId: 'reg', userId: 'player', status: 'confirmed', teamKey: null },
+    ]);
+    render(<EventDetailPage id="public-event" />);
+    fireEvent.click(await screen.findByText('展開名單'));
+    await waitFor(() => expect(mocks.rosterProps?.canPickTeam).toBe(true));
+
+    mocks.commit.mockRejectedValueOnce({ code: 'permission-denied' });
+    await act(async () => { mocks.rosterProps!.onPickTeam!('reg', 'B'); });
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith({
+      message: '分隊權限被拒絕，請確認你是活動主辦或有操作權限',
+    }));
+    expect(mocks.doc).toHaveBeenCalledWith('database', 'events', 'document-event', 'registrations', 'reg');
+    expect(mocks.update.mock.calls[0]?.[1]).toEqual({ teamKey: 'B', updatedAt: 'server-time' });
+    await waitFor(() => expect(teamOf()).toBeNull());
+
+    await act(async () => { mocks.rosterProps!.onPickTeam!('reg', 'A'); });
+    await waitFor(() => expect(mocks.commit).toHaveBeenCalledTimes(2));
+    expect(teamOf()).toBe('A');
+    expect(mocks.toast).toHaveBeenCalledTimes(1);
+  });
+
+  it('整批分隊在名單已展開時寫入被拒，也會還原並提示', async () => {
+    mocks.loadRegistrations.mockResolvedValue([
+      { _docId: 'reg', userId: 'player', status: 'confirmed', teamKey: null },
+    ]);
+    render(<EventDetailPage id="public-event" />);
+    fireEvent.click(await screen.findByText('展開名單'));
+    await waitFor(() => expect(mocks.rosterProps?.canPickTeam).toBe(true));
+
+    mocks.commit.mockRejectedValueOnce({ code: 'permission-denied' });
+    fireEvent.click(screen.getByText('補齊'));
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith({
+      message: '分隊權限被拒絕，請確認你是活動主辦或有操作權限',
+    }));
+    expect(mocks.update).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(teamOf()).toBeNull());
+  });
+
+  it('非主辦看名單不開放點選', async () => {
+    mocks.viewer.uid = 'someone-else';
+    mocks.loadRegistrations.mockResolvedValue([
+      { _docId: 'reg', userId: 'player', status: 'confirmed', teamKey: null },
+    ]);
+    render(<EventDetailPage id="public-event" />);
+    fireEvent.click(await screen.findByText('展開名單'));
+    await waitFor(() => expect(mocks.rosterProps).not.toBeNull());
+    expect(mocks.rosterProps?.canPickTeam).toBe(false);
   });
 });

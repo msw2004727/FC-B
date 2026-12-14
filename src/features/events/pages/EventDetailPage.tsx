@@ -1361,10 +1361,13 @@ function EventDetailSession({
     }
     teamBatchPending.current = true;
     const uid = currentViewer.current.uid;
+    const session = sequence.current;
+    // 樂觀更新會換新快照物件，比快照本身會讓失敗時不還原、不提示；改比 eventDocId＋session。
     const isCurrent = (): boolean => alive.current
+      && session === sequence.current
       && currentViewer.current.uid === uid
       && headerState.current.visible
-      && headerState.current.snapshot === target;
+      && headerState.current.snapshot?.eventDocId === target.eventDocId;
     try {
       const { runTeamSplitBatch } = await import('../data/team-split-writes');
       if (!isCurrent()) return;
@@ -1376,6 +1379,57 @@ function EventDetailSession({
         isCurrent,
         loadRegistrations: () => loadTeamRows(target.eventDocId),
         confirm: message => appConfirm(message),
+        notify: message => {
+          if (isCurrent()) toast.show({ message });
+        },
+        publish: rows => {
+          if (isCurrent()) publishTeamRows(rows);
+        },
+      });
+    } catch {
+      if (isCurrent()) toast.show({ message: '分隊更新失敗，請稍後再試' });
+    } finally {
+      teamBatchPending.current = false;
+    }
+  }
+
+  // 照 A _tsPickTeam：名單球衣選單單筆分隊；與批次共用同一個進行中旗標。
+  async function runTeamPickAction(regDocId: string, teamKey: string | null): Promise<void> {
+    const current = headerState.current;
+    const target = current.snapshot;
+    if (!target || !current.visible || !getTeamSplit(target.event)?.enabled) return;
+    const permitted = (): boolean => canManageTeamSplit(
+      operateContextFromViewer(currentViewer.current),
+      headerState.current.snapshot?.event,
+    );
+    if (!permitted()) {
+      toast.show({ message: '權限不足' });
+      return;
+    }
+    if (teamBatchPending.current) {
+      toast.show({ message: '分隊更新中，請稍候' });
+      return;
+    }
+    teamBatchPending.current = true;
+    const uid = currentViewer.current.uid;
+    const session = sequence.current;
+    // 樂觀更新會換新快照物件，所以比 eventDocId＋session，不比快照本身。
+    const isCurrent = (): boolean => alive.current
+      && session === sequence.current
+      && currentViewer.current.uid === uid
+      && headerState.current.visible
+      && headerState.current.snapshot?.eventDocId === target.eventDocId;
+    try {
+      const { runTeamPick } = await import('../data/team-split-writes');
+      if (!isCurrent()) return;
+      await runTeamPick({
+        eventDocId: target.eventDocId,
+        regDocId,
+        teamKey,
+        teams: getSplitTeams(target.event),
+        canManage: permitted,
+        isCurrent,
+        loadRegistrations: () => loadTeamRows(target.eventDocId),
         notify: message => {
           if (isCurrent()) toast.show({ message });
         },
@@ -2800,6 +2854,8 @@ function EventDetailSession({
                       failedFlashKeys={instantSave.failedFlashKeys}
                       onToggleCheckbox={instantSave.onToggleCheckbox}
                       onChangeNote={instantSave.onChangeNote}
+                      canPickTeam={!provisional && canManageTeamSplit(operateCtx, event)}
+                      onPickTeam={(regDocId, teamKey) => { runTeamPickAction(regDocId, teamKey).catch(() => {}); }}
                     />
                   ) : null}
                 </div>

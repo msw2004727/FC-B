@@ -5,7 +5,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PmThread } from '../data/pm-repo';
 import { setPmChatApi } from '../data/pm-chat-api';
 import { createMemoryPmChatApi } from '../data/pm-chat-memory';
-import { buildDmRows, buildGroupRows, buildOtherRows, indexThreads } from './dm-dock-model';
+import {
+  DM_SORT_KEY,
+  buildDmRows,
+  buildGroupRows,
+  buildOtherRows,
+  indexThreads,
+  readDmSort,
+  sortDmRows,
+  sumUnread,
+  writeDmSort,
+} from './dm-dock-model';
 
 const ME = `U${'0'.repeat(32)}`;
 const A = `U${'1'.repeat(32)}`;
@@ -157,8 +167,80 @@ describe('buildDmRows', () => {
   });
 });
 
+describe('sortDmRows／sumUnread（站長 12-14：未讀紅點＋排序）', () => {
+  const P1 = 'U' + 'a'.repeat(32);
+  const P2 = 'U' + 'b'.repeat(32);
+  const P3 = 'U' + 'c'.repeat(32);
+  const P4 = 'U' + 'd'.repeat(32);
+  const P5 = 'U' + 'e'.repeat(32);
+  const entries = {
+    [P1]: { f: true, fr: true, n: 'P1' },
+    [P2]: { f: true, fr: true, n: 'P2' },
+    [P3]: { f: true, fr: true, n: 'Bob' },
+    [P4]: { f: true, fr: true, n: 'Amy' },
+    [P5]: { f: true, fr: true, n: 'P5' },
+  };
+  const threads: PmThread[] = [
+    { id: 'x1', peerUid: P1, lastMessageBody: 'a', lastMessageAt: NOW - 100 },
+    { id: 'x2', peerUid: P2, lastMessageBody: 'b', lastMessageAt: NOW - 200, unreadCount: 3 },
+    { id: 'x5', peerUid: P5, lastMessageBody: 'e', lastMessageAt: NOW - 300, unreadCount: 1 },
+  ];
+  const rows = buildDmRows(entries, 'friends', indexThreads(threads, ME), {}, '?');
+
+  it('最後收到時間：維持各頁籤原排序（有對話依時間、沒對話依名字）', () => {
+    expect(sortDmRows(rows, 'recent').map((r) => r.name)).toEqual(['P1', 'P2', 'P5', 'Amy', 'Bob']);
+  });
+  it('未讀訊息：有未讀的在前、同組依最後收到時間；沒對話的仍依名字排在最後；不改動原陣列', () => {
+    expect(sortDmRows(rows, 'unread').map((r) => r.name)).toEqual(['P2', 'P5', 'P1', 'Amy', 'Bob']);
+    expect(rows.map((r) => r.name)).toEqual(['P1', 'P2', 'P5', 'Amy', 'Bob']);
+  });
+  it('群組列也適用：未讀在前、組內依時間', () => {
+    const groups = buildGroupRows([
+      { groupId: 'g1', name: '新', memberCount: 2, lastMessageBody: 'x', lastMessageAt: 30 },
+      { groupId: 'g2', name: '中', memberCount: 2, lastMessageBody: 'x', lastMessageAt: 20, unreadCount: 1 },
+      { groupId: 'g3', name: '舊', memberCount: 2, lastMessageBody: 'x', lastMessageAt: 10, unreadCount: 4 },
+    ], '訊息已撤回');
+    expect(sortDmRows(groups, 'unread').map((g) => g.groupId)).toEqual(['g2', 'g3', 'g1']);
+    expect(sortDmRows(groups, 'recent').map((g) => g.groupId)).toEqual(['g1', 'g2', 'g3']);
+  });
+  it('頁籤未讀判斷：加總未讀、全 0 或空名單為 0', () => {
+    expect(sumUnread(rows)).toBe(4);
+    expect(sumUnread([{ unread: 0 }, { unread: 0 }])).toBe(0);
+    expect(sumUnread([])).toBe(0);
+  });
+});
+
+describe('排序選擇記在本機', () => {
+  afterEach(() => {
+    window.localStorage.removeItem(DM_SORT_KEY);
+    vi.restoreAllMocks();
+  });
+  it('沒存過、值不合法都回到預設「最後收到時間」', () => {
+    window.localStorage.removeItem(DM_SORT_KEY);
+    expect(readDmSort()).toBe('recent');
+    for (const bad of ['', 'UNREAD', 'name', '1', 'null']) {
+      window.localStorage.setItem(DM_SORT_KEY, bad);
+      expect(readDmSort()).toBe('recent');
+    }
+  });
+  it('寫入後讀回；切回 recent 也記住', () => {
+    writeDmSort('unread');
+    expect(window.localStorage.getItem(DM_SORT_KEY)).toBe('unread');
+    expect(readDmSort()).toBe('unread');
+    writeDmSort('recent');
+    expect(readDmSort()).toBe('recent');
+  });
+  it('儲存不能用（無痕／停用）：讀回預設、寫入不丟錯', () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('denied'); });
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('denied'); });
+    expect(readDmSort()).toBe('recent');
+    expect(() => writeDmSort('unread')).not.toThrow();
+  });
+});
+
 describe('DmDrawer', () => {
   beforeEach(() => {
+    window.localStorage.removeItem(DM_SORT_KEY);
     friendsMod.graph = null;
     friendsMod.loadGraph.mockReset();
     friendsMod.loadAvatars.mockReset();
@@ -190,7 +272,10 @@ describe('DmDrawer', () => {
     await waitFor(() => expect(screen.getByText('明天見')).toBeTruthy());
     expect(friendsMod.loadGraph).toHaveBeenCalledWith(ME, { force: true });
     expect(inbox.ensure).toHaveBeenCalledWith(ME);
-    expect(screen.getByText('2')).toBeTruthy();
+    // 未讀只亮紅點、不顯示數字（站長 12-14）；則數只給讀屏。
+    const bettyRow = document.querySelector(`[data-peer-uid="${B}"]`)!;
+    expect(bettyRow.querySelector('.dm-row-dot')?.getAttribute('aria-label')).toBe('2 則未讀');
+    expect(document.querySelector('.dm-row-badge')).toBeNull();
     expect(document.body.textContent).not.toContain(B);
 
     fireEvent.click(screen.getByText('Betty'));
@@ -251,6 +336,173 @@ describe('DmDrawer', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: /Betty/ }));
     fireEvent.click(screen.getByRole('button', { name: /建立群組（2 人）/ }));
     await waitFor(() => expect(dialog.openGroup).toHaveBeenLastCalledWith(expect.objectContaining({ name: '跑步團' })));
+  });
+
+  it('四個頁籤規則一致：有未讀就亮紅點、不顯示數字；沒未讀不亮', async () => {
+    friendsMod.loadGraph.mockImplementation(async () => {
+      friendsMod.graph = { entries: ENTRIES, loadedAt: Date.now() };
+      return friendsMod.graph;
+    });
+    const X = 'U' + 'x'.repeat(32);
+    inbox.threads = [...THREADS, { id: 't3', peerUid: X, peerName: '路人', lastMessageBody: '你好', lastMessageAt: NOW - 2000, unreadCount: 7 }];
+    setPmChatApi(createMemoryPmChatApi({
+      me: ME,
+      directory: { [ME]: { name: '我' }, [A]: { name: '阿明' } },
+      groups: [{
+        info: { groupId: 'g1', name: '週六羽球', ownerUid: ME, members: [{ uid: ME, name: '我' }, { uid: A, name: '阿明' }] },
+        messages: [{ id: 'm1', fromUid: A, senderName: '阿明', body: '幾點集合', createdAt: NOW - 100 }],
+        unread: 1,
+      }],
+    }));
+    const { container } = render(<DmDrawer uid={ME} open onClose={() => undefined} />);
+    await waitFor(() => expect(screen.getByText('明天見')).toBeTruthy());
+    await waitFor(() => expect(container.querySelector('.dm-tab[data-tab="groups"] .dm-tab-dot')).not.toBeNull());
+    const dot = (key: string) => container.querySelector(`.dm-tab[data-tab="${key}"] .dm-tab-dot`);
+    expect(dot('friends')?.getAttribute('aria-label')).toBe('2 則未讀');
+    expect(dot('following')).toBeNull();
+    expect(dot('groups')?.getAttribute('aria-label')).toBe('1 則未讀');
+    expect(dot('other')?.getAttribute('aria-label')).toBe('7 則未讀');
+    // 「其他」原本的紅色數字改成紅點。
+    expect(container.querySelector('.dm-tab-unread')).toBeNull();
+    expect(container.querySelector('.dm-tab[data-tab="other"]')?.textContent).not.toContain('7');
+  });
+
+  it('排序下拉：預設最後收到時間；選未讀訊息後未讀在前、記在本機、所有頁籤共用', async () => {
+    friendsMod.loadGraph.mockImplementation(async () => {
+      friendsMod.graph = { entries: ENTRIES, loadedAt: Date.now() };
+      return friendsMod.graph;
+    });
+    // D 最近但已讀、B 較舊但有未讀。
+    inbox.threads = [
+      { id: 't2', peerUid: D, lastMessageBody: '收到', lastMessageAt: NOW - 500, peerName: '阿德' },
+      { id: 't1', peerUid: B, lastMessageBody: '明天見', lastMessageAt: NOW - 1000, unreadCount: 2 },
+    ];
+    const order = (): string[] => Array.from(document.querySelectorAll('[data-peer-uid]')).map((el) => el.getAttribute('data-peer-uid')!);
+    const view = render(<DmDrawer uid={ME} open onClose={() => undefined} />);
+    await waitFor(() => expect(screen.getByText('明天見')).toBeTruthy());
+    const btn = screen.getByRole('button', { name: '排序 最後收到時間' });
+    expect(btn.getAttribute('aria-expanded')).toBe('false');
+    expect(order()).toEqual([D, B, A]);
+
+    fireEvent.click(btn);
+    expect(btn.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByRole('listbox', { name: '排序' })).toBeTruthy();
+    expect(screen.getByRole('option', { name: '最後收到時間' }).getAttribute('aria-selected')).toBe('true');
+    fireEvent.click(screen.getByRole('option', { name: '未讀訊息' }));
+    expect(btn.getAttribute('aria-expanded')).toBe('false');
+    expect(btn.getAttribute('aria-label')).toBe('排序 未讀訊息');
+    expect(order()).toEqual([B, D, A]);
+    expect(window.localStorage.getItem(DM_SORT_KEY)).toBe('unread');
+
+    // 換頁籤仍是同一個排序選擇。
+    fireEvent.click(screen.getByRole('tab', { name: /關注/ }));
+    expect(screen.getByRole('button', { name: '排序 未讀訊息' })).toBeTruthy();
+
+    // 重新打開抽屜：讀回本機記憶。
+    view.unmount();
+    render(<DmDrawer uid={ME} open onClose={() => undefined} />);
+    await waitFor(() => expect(screen.getByText('明天見')).toBeTruthy());
+    expect(screen.getByRole('button', { name: '排序 未讀訊息' })).toBeTruthy();
+    expect(order()).toEqual([B, D, A]);
+  });
+
+  it('排序下拉鍵盤與收合：↓ 打開並聚焦選中項、↓／Enter 選取；Esc 只收下拉不關抽屜；點外面收合', async () => {
+    friendsMod.loadGraph.mockImplementation(async () => {
+      friendsMod.graph = { entries: ENTRIES, loadedAt: Date.now() };
+      return friendsMod.graph;
+    });
+    const onClose = vi.fn();
+    render(<DmDrawer uid={ME} open onClose={onClose} />);
+    await waitFor(() => expect(screen.getByText('明天見')).toBeTruthy());
+    const btn = screen.getByRole('button', { name: '排序 最後收到時間' });
+
+    btn.focus();
+    fireEvent.keyDown(btn, { key: 'ArrowDown' });
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('option', { name: '最後收到時間' })));
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(screen.getByRole('option', { name: '未讀訊息' }));
+    fireEvent.keyDown(document.activeElement!, { key: 'Enter' });
+    expect(btn.getAttribute('aria-expanded')).toBe('false');
+    expect(btn.getAttribute('aria-label')).toBe('排序 未讀訊息');
+    expect(document.activeElement).toBe(btn);
+
+    fireEvent.click(btn);
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('option', { name: '未讀訊息' })));
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(btn.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(btn);
+    expect(onClose).not.toHaveBeenCalled();
+    // 下拉收著時 Esc 照舊關抽屜。
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(btn);
+    expect(btn.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.pointerDown(screen.getByText('明天見'));
+    expect(btn.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('排序下拉：Home／End 移到第一／最後一項；Tab 移出就收合', async () => {
+    friendsMod.loadGraph.mockImplementation(async () => {
+      friendsMod.graph = { entries: ENTRIES, loadedAt: Date.now() };
+      return friendsMod.graph;
+    });
+    render(<DmDrawer uid={ME} open onClose={() => undefined} />);
+    await waitFor(() => expect(screen.getByText('明天見')).toBeTruthy());
+    const btn = screen.getByRole('button', { name: '排序 最後收到時間' });
+    fireEvent.click(btn);
+    const first = screen.getByRole('option', { name: '最後收到時間' });
+    const last = screen.getByRole('option', { name: '未讀訊息' });
+    await waitFor(() => expect(document.activeElement).toBe(first));
+    fireEvent.keyDown(first, { key: 'End' });
+    expect(document.activeElement).toBe(last);
+    fireEvent.keyDown(last, { key: 'Home' });
+    expect(document.activeElement).toBe(first);
+    // 選單內移動不收合；焦點移到選單外（Tab）才收。fireEvent.focusOut 不會送出 focusout（同 menu-select.test），直接派發原生事件。
+    const focusOut = (from: Element, relatedTarget: Element): void => {
+      act(() => { from.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget })); });
+    };
+    focusOut(first, last);
+    expect(btn.getAttribute('aria-expanded')).toBe('true');
+    focusOut(first, screen.getByRole('button', { name: '關閉' }));
+    expect(btn.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('抽屜收合時下拉一起收，window 的 Esc 監聽也移除（之後的 Esc 不被吃掉）', async () => {
+    friendsMod.loadGraph.mockImplementation(async () => {
+      friendsMod.graph = { entries: ENTRIES, loadedAt: Date.now() };
+      return friendsMod.graph;
+    });
+    const onClose = vi.fn();
+    const view = render(<DmDrawer uid={ME} open onClose={onClose} />);
+    await waitFor(() => expect(screen.getByText('明天見')).toBeTruthy());
+    const btn = view.container.querySelector<HTMLButtonElement>('.dm-sort-btn')!;
+    fireEvent.click(btn);
+    expect(btn.getAttribute('aria-expanded')).toBe('true');
+
+    view.rerender(<DmDrawer uid={ME} open={false} onClose={onClose} />);
+    await waitFor(() => expect(btn.getAttribute('aria-expanded')).toBe('false'));
+
+    const seen = vi.fn();
+    document.addEventListener('keydown', seen);
+    const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    document.body.dispatchEvent(event);
+    document.removeEventListener('keydown', seen);
+    expect(seen).toHaveBeenCalledTimes(1);
+    expect(event.defaultPrevented).toBe(false);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('有未讀但最後一句是空字串：卡片紅點照樣畫', async () => {
+    friendsMod.loadGraph.mockImplementation(async () => {
+      friendsMod.graph = { entries: ENTRIES, loadedAt: Date.now() };
+      return friendsMod.graph;
+    });
+    inbox.threads = [...THREADS, { id: 't9', peerUid: A, lastMessageBody: '', lastMessageAt: NOW - 3000, unreadCount: 3 }];
+    render(<DmDrawer uid={ME} open onClose={() => undefined} />);
+    await waitFor(() => expect(screen.getByText('明天見')).toBeTruthy());
+    const row = document.querySelector(`[data-peer-uid="${A}"]`)!;
+    expect(row.querySelector('.dm-row-dot')?.getAttribute('aria-label')).toBe('3 則未讀');
   });
 
   it('讀取失敗：顯示失敗與重試；名單空：顯示空狀態', async () => {

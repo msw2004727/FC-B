@@ -3,7 +3,7 @@
  *
  * 對照舊版 A `event-manage-attendance.js#_doRenderAttendanceTable`。
  *
- * 分隊徽章與排序照 A；不提供名單內球衣挑選器。
+ * 分隊徽章與排序照 A；有分隊權限且不在編輯模式時，點球衣滑出選單手動分隊（A `_tsToggleJerseyPicker`）。
  * 已接線：`CALLABLES_DEPLOYED === true` 顯示「完成」，由父層執行伺服器結算；false 回退「關閉編輯」（站長 12-07 舊站下線：拿掉原本的「請在舊版按完成」提示與連結）。
  * - 任何以名字比對身分的分支（R-ID-002 刻意不移植）
  */
@@ -13,6 +13,7 @@ import { useState } from 'preact/hooks';
 import './companion-roster.css';
 import { getSplitTeams, getTeamSplit, type TeamSplitConfig } from '../data/team-split';
 import { Jersey } from './legacy/TeamSplitSection';
+import { RosterJerseyPicker } from './RosterJerseyPicker';
 import { NO_SHOW_FEATURE_ENABLED, participantNoShowCount } from '../data/noshow-roster';
 import type { RosterNoShowData } from './useRosterNoShow';
 import { useT } from '@/i18n/i18n';
@@ -83,6 +84,10 @@ export interface AttendanceRosterTableProps {
     checked: boolean,
   ) => void;
   onChangeNote?: (person: ConfirmedRosterPerson, noteValue: string) => void;
+  /** 目前使用者是否具備分隊權限 `canManageTeamSplit === true`（與批次分隊按鈕同一判斷）。 */
+  canPickTeam?: boolean;
+  /** 名單球衣選單選隊；teamKey 為 null 代表取消分配。 */
+  onPickTeam?: (regDocId: string, teamKey: string | null) => void;
 }
 
 const NAME_CELL_STYLE = 'padding:.35rem .3rem;text-align:left';
@@ -236,6 +241,8 @@ export function AttendanceRosterTable({
   failedFlashKeys,
   onToggleCheckbox,
   onChangeNote,
+  canPickTeam,
+  onPickTeam,
 }: AttendanceRosterTableProps): JSX.Element {
   const [, redrawSort] = useState(0);
   const idleFinishRing = useActionRingControl();
@@ -388,6 +395,19 @@ export function AttendanceRosterTable({
       );
     } else if (p.hasSelfReg) {
       const team = p.teamKey ? teams.find(candidate => candidate.key === p.teamKey) : undefined;
+      const jersey = showJersey ? (
+        <Jersey
+          color={team?.color || ''}
+          letter={team?.key || '?'}
+          width={20}
+          inline={false}
+          ariaLabel={team ? `${team.key} 隊 - ${team.name || ''}` : undefined}
+        />
+      ) : undefined;
+      // 照 A canPickTeam：有分隊權限、不在編輯模式、有報名文件 ID 才可點選。
+      const pickRegDocId = p.regDocId;
+      const pickable = Boolean(jersey && canPickTeam && onPickTeam && !tableEditing
+        && pickRegDocId && teams.length > 0);
       const tag = (
         <UserTag
           uid={p.uid}
@@ -396,15 +416,11 @@ export function AttendanceRosterTable({
           lateCancel={lateCancelTags?.[p.uid]}
           disabled={!p.uid}
           nameClass="reg-name-ellipsis"
-          jersey={showJersey ? (
-            <Jersey
-              color={team?.color || ''}
-              letter={team?.key || '?'}
-              width={20}
-              inline={false}
-              ariaLabel={team ? `${team.key} 隊 - ${team.name || ''}` : undefined}
-            />
-          ) : undefined}
+          jersey={pickable && jersey && pickRegDocId && onPickTeam ? (
+            <RosterJerseyPicker teams={teams} onPick={teamKey => onPickTeam(pickRegDocId, teamKey)}>
+              {jersey}
+            </RosterJerseyPicker>
+          ) : jersey}
           onOpenProfile={onOpenProfile}
         />
       );

@@ -1,3 +1,4 @@
+// 【已過時 2026-12-14】未讀改紅點後 .dm-row-badge 已移除，這支注入的數字徽章不再有樣式；新截圖用 dm-unread-sort-shots.mjs。
 // 「其他對話」擺放位置預覽（只給站長選位置，不是正式實作）：在截圖台抽屜裡用既有列的 DOM 注入陌生人對話，
 // 三種擺法 × 淺／深色，390×844，模擬資料，只連本機。node dev-harness/dm-other-chats-preview.mjs <輸出夾> <base>
 import { chromium } from '@playwright/test';

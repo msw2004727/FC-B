@@ -93,6 +93,26 @@ export function ensureLiffInit(): Promise<LiffSdk> {
   return run;
 }
 
+/**
+ * 讀 LIFF SDK 在 liff.login 時存下的 PKCE codeVerifier（外部瀏覽器與 LINE 內建瀏覽器存在 localStorage，
+ * key＝`LIFF_STORE:<liffId>:loginTmp`，見 @liff/store 的 setLoginTmp）。不載入 SDK。
+ * 'present'＝有非空字串 codeVerifier；'absent'＝沒有這個 key；其餘（liffId 空、讀取例外、格式不符）'unknown'。
+ * 依賴 SDK 內部格式，契約測試 liff-init.login-tmp.test.ts 用真的 @liff/store 寫入再讀回。
+ * 升級 @line/liff 時這支測試紅了要先修這裡。
+ */
+export function readLoginCodeVerifierState(liffId: string): 'present' | 'absent' | 'unknown' {
+  if (!liffId) return 'unknown';
+  try {
+    const raw = localStorage.getItem(`LIFF_STORE:${liffId}:loginTmp`);
+    if (raw === null) return 'absent';
+    const value: unknown = JSON.parse(raw);
+    const verifier = value && typeof value === 'object' ? (value as { codeVerifier?: unknown }).codeVerifier : undefined;
+    return typeof verifier === 'string' && verifier.length > 0 ? 'present' : 'unknown';
+  } catch {
+    return 'unknown';
+  }
+}
+
 /** 已初始化完成的 LIFF；尚未 init 或 init 失敗回 null。不觸發 init，也不下載 SDK（個人頁查好友狀態用）。 */
 export function getReadyLiff(): LiffSdk | null {
   return ready;
