@@ -14,6 +14,7 @@
  *    a. 頁面已是新版 HTML：會讀 /version.json，但不跳「有新版本」。
  *    b. 舊版頁面跳提示，按「現在更新」後舊 SW 放行：等新 SW 接管才重新載入，只載入一次。
  *    c. 同 b 但新 SW 一直沒接管：3 秒後仍重新載入一次；載入後已是新版，不再跳提示。
+ *    d. 按下前新 SW 已接管：不等 3 秒，立刻重新載入一次。
  *   加 --prompt-only 只跑第 5 項。
  *
  * 不打正式環境：本機以外的請求一律中止（Firestore、LIFF、圖片 CDN 都拿不到，頁面資料會是空的，只看程式與快取）。
@@ -189,7 +190,9 @@ async function runPromptChecks(browser) {
     const { context, page } = await setupHeldUpgrade(browser);
     await page.goto(`${origin}/`);
     await waitWaiting(page);
-    await page.waitForTimeout(2_000);
+    // 頁面的 workbox 註冊在 load＋讀 runtime-config 之後，可能晚於新 SW 進入 waiting；等到提示處理真的讀過 version.json。
+    for (let i = 0; i < 75 && versionJsonHits() === 0; i += 1) await page.waitForTimeout(200);
+    await page.waitForTimeout(1_500);
     const own = await page.evaluate(() => document.querySelector('meta[name="app-build"]')?.getAttribute('content'));
     const state = await promptState(page);
     out.a = { own, versionJsonHits: versionJsonHits(), prompt: state };
@@ -200,17 +203,26 @@ async function runPromptChecks(browser) {
     await context.close();
   }
 
-  // 5b／5c. 舊版頁面：跳提示 → 按「現在更新」
-  for (const [label, release] of [['b', true], ['c', false]]) {
+  // 5b／5c／5d. 舊版頁面：跳提示 → 按「現在更新」
+  // release：after＝按下 1 秒後放行舊 SW；never＝一直不放行；before＝按下前就放行並等新 SW 接管。
+  for (const [label, release] of [['b', 'after'], ['c', 'never'], ['d', 'before']]) {
     const { context, page } = await setupHeldUpgrade(browser);
     await page.evaluate(async () => { await (await navigator.serviceWorker.getRegistration())?.update(); });
     await page.waitForSelector('#sw-reload-deferred-prompt[data-reason="sw-waiting"]', { timeout: 30_000 });
+    if (release === 'before') {
+      await page.evaluate(() => {
+        window.__switched = new Promise((resolve) => navigator.serviceWorker.addEventListener('controllerchange', resolve, { once: true }));
+      });
+      releaseSlow();
+      await page.evaluate(() => window.__switched);
+      await page.waitForTimeout(500);
+    }
     // 只數整頁載入（load）；framenavigated 也會算到路由的 history 更新。
     const navs = [];
     page.on('load', () => { navs.push(Date.now()); });
     const clickedAt = Date.now();
     await page.click('[data-sw-reload-now]');
-    if (release) {
+    if (release === 'after') {
       await page.waitForTimeout(1_000);
       releaseSlow();
     }
@@ -223,7 +235,8 @@ async function runPromptChecks(browser) {
     const state = await promptState(page).catch(() => 'eval-failed');
     out[label] = { loads: navs.length, documentRequests: docs.length, reloadDelayMs: delay, own, seen, prompt: state, versionJsonHits: versionJsonHits() };
     check(navs.length === 1 && docs.length === 1, `5${label} 按「現在更新」只重新載入一次（整頁載入 ${navs.length} 次、整頁請求 ${docs.length} 次）`);
-    if (release) check(delay !== null && delay >= 800 && delay < 2_900, `5${label} 等新 SW 接管才重新載入（按下後 ${delay}ms）`);
+    if (release === 'after') check(delay !== null && delay >= 800 && delay < 2_900, `5${label} 等新 SW 接管才重新載入（按下後 ${delay}ms）`);
+    else if (release === 'before') check(delay !== null && delay < 800, `5${label} 新 SW 已先接管：立刻重新載入（按下後 ${delay}ms）`);
     else check(delay !== null && delay >= 2_900 && delay < 4_500, `5${label} 新 SW 沒接管：約 3 秒後重新載入（按下後 ${delay}ms）`);
     check(own === afterBuild, `5${label} 載入後是新版（${own}）`);
     check(seen === afterBuild, `5${label} 分頁記下已提示的 build（${seen}）`);

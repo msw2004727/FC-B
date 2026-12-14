@@ -189,9 +189,14 @@ export async function fetchOnlineBuild(timeoutMs = FETCH_TIMEOUT_MS): Promise<nu
   }
 }
 
+/** reload 之後頁面還在（beforeunload 被使用者取消等）就重新開放「現在更新」並再顯示提示。 */
+export const SW_RELOAD_STALL_MS = 10_000;
+/** 送出中延後 reload 時，除了 onSubmittingIdle 之外每隔這麼久再查一次（DOM 上的 data-submitting 不經計數器）。 */
+const SW_BUSY_RECHECK_MS = 1_000;
+
 export interface SwWaitingDeps {
-  /** 已有舊 SW 控制本頁（navigator.serviceWorker.controller）。 */
-  hasController: () => boolean;
+  /** 目前控制本頁的 SW（navigator.serviceWorker.controller），沒有回 null。 */
+  controller: () => unknown;
   /** 本頁自己的 build，只讀 index.html 的 meta（R-UPD-033）。 */
   ownBuild: () => number;
   fetchOnlineBuild: () => Promise<number | null>;
@@ -200,8 +205,19 @@ export interface SwWaitingDeps {
   skipWaiting: () => void;
   /** 訂閱 controllerchange，回傳取消訂閱。 */
   onControllerChange: (cb: () => void) => () => void;
+  /** 送出中（isSubmitting 或 [data-submitting="true"]）：不得 reload（R-UPD-032／048）。 */
+  isBusy: () => boolean;
+  /** 送出計數回到 0 時呼叫，回傳取消函式（submit-guard 的 onSubmittingIdle）。 */
+  onIdle: (cb: () => void) => () => void;
   reload: () => void;
 }
+
+export type SwActivateDeps = Pick<SwWaitingDeps, 'skipWaiting' | 'onControllerChange' | 'isBusy' | 'onIdle' | 'reload'> & {
+  /** 新 SW 已經接管（控制本頁的 SW 已不是提示當時那支）：不必再等 controllerchange。 */
+  alreadySwitched?: () => boolean;
+  /** reload 後 SW_RELOAD_STALL_MS 頁面還在時呼叫（重新顯示提示）。 */
+  onStall?: () => void;
+};
 
 export type SwWaitingResult = 'no-controller' | 'not-newer' | 'seen' | 'prompted';
 
@@ -228,8 +244,38 @@ function markSeen(session: SwWaitingDeps['session'], build: number): void {
   }
 }
 
-/** 送出 skipWaiting，等 controllerchange（最多 SW_ACTIVATE_WAIT_MS）後 reload；本分頁只 reload 一次。 */
-export function activateWaitingAndReload(deps: Pick<SwWaitingDeps, 'skipWaiting' | 'onControllerChange' | 'reload'>): void {
+/** 送出中就延後到閒置（onIdle 或每秒重查），不忙才 reload；reload 後頁面還在就重新開放。 */
+function reloadWhenIdle(deps: SwActivateDeps): void {
+  let unsubscribeIdle: () => void = () => {};
+  let recheck: ReturnType<typeof setTimeout> | undefined;
+  let reloaded = false;
+  const attempt = (): void => {
+    if (reloaded) return;
+    if (deps.isBusy()) {
+      clearTimeout(recheck);
+      recheck = setTimeout(attempt, SW_BUSY_RECHECK_MS);
+      return;
+    }
+    reloaded = true;
+    unsubscribeIdle();
+    clearTimeout(recheck);
+    deps.reload();
+    // reload 被呼叫不代表頁面已換掉（beforeunload 被取消）；過一段時間還在就重新開放（同 chunk-reload 的停滯計時）。
+    setTimeout(() => {
+      swReloadStarted = false;
+      deps.onStall?.();
+    }, SW_RELOAD_STALL_MS);
+  };
+  if (deps.isBusy()) unsubscribeIdle = deps.onIdle(attempt);
+  attempt();
+}
+
+/**
+ * 「現在更新」：等新 SW 接管（controllerchange，最多 SW_ACTIVATE_WAIT_MS）後 reload；新 SW 已接管就不等。
+ * 新 SW 真正生效靠 sw.js 頂層的 self.skipWaiting()（vite.config skipWaiting: true）；正式 sw.js 沒有
+ * SKIP_WAITING 訊息監聽，messageSkipWaiting 只是保險。本分頁同時只會有一輪 reload。
+ */
+export function activateWaitingAndReload(deps: SwActivateDeps): void {
   if (swReloadStarted) return;
   swReloadStarted = true;
   let done = false;
@@ -240,8 +286,12 @@ export function activateWaitingAndReload(deps: Pick<SwWaitingDeps, 'skipWaiting'
     done = true;
     unsubscribe();
     clearTimeout(timer);
-    deps.reload();
+    reloadWhenIdle(deps);
   };
+  if (deps.alreadySwitched?.()) {
+    finish();
+    return;
+  }
   unsubscribe = deps.onControllerChange(finish);
   if (done) return;
   timer = setTimeout(finish, SW_ACTIVATE_WAIT_MS);
@@ -254,20 +304,34 @@ export function activateWaitingAndReload(deps: Pick<SwWaitingDeps, 'skipWaiting'
 
 /** SW waiting 事件：只有舊 SW 控制中、線上 build 大於自己、本分頁沒按過這一版時才提示。其餘一律不打擾。 */
 export async function handleSwWaiting(deps: SwWaitingDeps): Promise<SwWaitingResult> {
-  if (!deps.hasController()) return 'no-controller';
+  const waitingFor = deps.controller();
+  if (!waitingFor) return 'no-controller';
   const own = deps.ownBuild();
   const online = await deps.fetchOnlineBuild();
-  if (online === null || !(own >= MIN_BUILD_FLOOR) || !(online > own)) return 'not-newer';
-  if (readSeen(deps.session) === String(online)) return 'seen';
-  deps.showPrompt(
-    () => {
-      markSeen(deps.session, online);
-      activateWaitingAndReload(deps);
-    },
-    () => {
-      markSeen(deps.session, online);
-    },
-  );
+  if (online === null) {
+    console.warn('[sw] 讀不到 /version.json，這次不提示新版');
+    return 'not-newer';
+  }
+  if (!(own >= MIN_BUILD_FLOOR) || !(online > own)) return 'not-newer';
+  const seen = readSeen(deps.session);
+  if (seen !== null && online <= Number(seen)) return 'seen';
+  const onLater = (): void => {
+    markSeen(deps.session, online);
+  };
+  const onReload = (): void => {
+    // 「現在更新」也記下：重新載入若仍拿到舊 HTML（慢網路 3 秒退回快取），同一版不再於本分頁反覆提示；
+    // 下一個更新的 build 照樣會提示，重新開啟時也會是新版。
+    markSeen(deps.session, online);
+    activateWaitingAndReload({
+      ...deps,
+      alreadySwitched: () => deps.controller() !== waitingFor,
+      onStall: show,
+    });
+  };
+  const show = (): void => {
+    deps.showPrompt(onReload, onLater);
+  };
+  show();
   return 'prompted';
 }
 
@@ -286,7 +350,7 @@ export function initServiceWorker(): void {
           const wb = new Workbox(SW_URL, { scope: '/' });
           wb.addEventListener('waiting', () => {
             void handleSwWaiting({
-              hasController: () => Boolean(navigator.serviceWorker.controller),
+              controller: () => navigator.serviceWorker.controller,
               ownBuild: () => readAppBuildId(),
               fetchOnlineBuild: () => fetchOnlineBuild(),
               session: (() => {
@@ -302,6 +366,8 @@ export function initServiceWorker(): void {
                 navigator.serviceWorker.addEventListener('controllerchange', cb);
                 return () => navigator.serviceWorker.removeEventListener('controllerchange', cb);
               },
+              isBusy: () => isSubmitting() || !!document.querySelector('[data-submitting="true"]'),
+              onIdle: (cb) => onSubmittingIdle(cb),
               reload: () => {
                 location.reload();
               },

@@ -117,6 +117,8 @@ let pendingReloadFn: (() => void) | null = null;
 let deferredSwReloadFn: (() => void) | null = null;
 let promptCleanup: (() => void) | undefined;
 let pendingLaterFn: (() => void) | null = null;
+// 與 deferredSwReloadFn 成對：還原一般提示時一併帶回「稍後」回呼。
+let deferredSwLaterFn: (() => void) | null = null;
 
 export interface SwReloadPromptOptions {
   /** 強制更新：不提供「稍後」。已顯示的一般提示框會被升級，已是強制則維持強制。 */
@@ -200,6 +202,7 @@ function detachPrompt(): void {
   pendingReloadFn = null;
   pendingLaterFn = null;
   deferredSwReloadFn = null;
+  deferredSwLaterFn = null;
 }
 
 /** 收掉強制更新提示框。一般「有新版本」提示（沒有 data-mode=forced）留著。 */
@@ -209,9 +212,10 @@ export function dismissForcedUpdatePrompt(): void {
   // 沒有提示框但留有 SW 函式：強制框按「現在更新」後沒進入重載而改延後（見點擊處理），照樣還原。
   if (prompt ? prompt.dataset.mode !== 'forced' : !deferredSwReloadFn) return;
   const swFn = deferredSwReloadFn;
+  const laterFn = deferredSwLaterFn;
   detachPrompt();
   // 強制期間若有 SW 新版等待中，收掉強制框後還原成一般提示（含「稍後」）。
-  if (swFn) showSwReloadPrompt(swFn);
+  if (swFn) showSwReloadPrompt(swFn, undefined, laterFn ? { onLater: laterFn } : undefined);
 }
 
 function upgradeToForced(prompt: HTMLElement): void {
@@ -251,11 +255,15 @@ export function showSwReloadPrompt(
     if (existing.dataset.mode === 'forced' && !wantForced) {
       // 強制提示框已顯示：一般（SW 等待中）呼叫不得換掉強制路徑的重載函式，記下待還原。
       deferredSwReloadFn = onReload;
+      deferredSwLaterFn = opts?.onLater ?? null;
       return;
     }
     // 一般提示升級成強制：舊的重載函式留著，強制提示收掉時還原。
     // 載入失敗提示的函式只是單純重載，不必留著還原。
-    if (wantForced && existing.dataset.mode !== 'forced' && existing.dataset.mode !== 'chunk' && pendingReloadFn) deferredSwReloadFn = pendingReloadFn;
+    if (wantForced && existing.dataset.mode !== 'forced' && existing.dataset.mode !== 'chunk' && pendingReloadFn) {
+      deferredSwReloadFn = pendingReloadFn;
+      deferredSwLaterFn = pendingLaterFn;
+    }
     pendingReloadFn = onReload;
     // 強制優先：後來的一般呼叫不得把「稍後」加回去。
     if (wantForced || existing.dataset.mode === 'forced') upgradeToForced(existing);
@@ -299,9 +307,11 @@ export function showSwReloadPrompt(
     }
     const fn = pendingReloadFn ?? (() => location.reload());
     const swFn = deferredSwReloadFn;
+    const swLaterFn = deferredSwLaterFn;
     detachPrompt();
     // 強制框按下不一定真的重載（寫分頁紀錄失敗會重顯強制框或改延後），SW 一般提示的函式先留著。
     deferredSwReloadFn = swFn;
+    deferredSwLaterFn = swLaterFn;
     fn();
   });
 

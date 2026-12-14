@@ -634,6 +634,25 @@ describe('「稍後」回呼（R-UPD-043）', () => {
     expect(later2).not.toHaveBeenCalled();
   });
 
+  it('強制框顯示期間來的一般提示：強制框收掉還原後，按「稍後」仍呼叫它的 onLater', () => {
+    showSwReloadPrompt(vi.fn(), 'min-build', { forced: true });
+    const onLater = vi.fn();
+    showSwReloadPrompt(vi.fn(), 'sw-waiting', { onLater });
+    dismissForcedUpdatePrompt();
+    (prompt().querySelector('[data-sw-reload-later]') as HTMLButtonElement).click();
+    expect(onLater).toHaveBeenCalledTimes(1);
+  });
+
+  it('一般提示被升級成強制再收掉：還原後按「稍後」仍呼叫原 onLater', () => {
+    const onLater = vi.fn();
+    showSwReloadPrompt(vi.fn(), 'sw-waiting', { onLater });
+    showSwReloadPrompt(vi.fn(), 'min-build', { forced: true });
+    expect(prompt().querySelector('[data-sw-reload-later]')).toBeNull();
+    dismissForcedUpdatePrompt();
+    (prompt().querySelector('[data-sw-reload-later]') as HTMLButtonElement).click();
+    expect(onLater).toHaveBeenCalledTimes(1);
+  });
+
   it('載入失敗提示被一般提示接手後，按「稍後」呼叫接手者的 onLater', () => {
     showChunkFailurePrompt(vi.fn(), 'chunk');
     const onLater = vi.fn();
