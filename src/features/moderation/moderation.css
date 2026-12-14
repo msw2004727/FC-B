@@ -51,6 +51,12 @@
 /* 留言：右上「⋯」不撐高留言標頭 */
 .event-comment-head .mod-anchor { margin: -10px -12px -10px auto; }
 .event-comment-manage + .mod-anchor { margin-left: 0; }
+/* 手機（≤520px）留言標頭會換行、.event-comment-manage 佔滿一整行：空的不佔行、有管理鈕就排到下一行，「⋯」留在第一行右側 */
+@media (max-width: 520px) {
+  .event-comment-manage:empty { display: none; }
+  .event-comment-manage:not(:empty) { order: 1; }
+  .event-comment-head .mod-anchor { margin-left: auto; }
+}
 
 /* 私訊頁首：⋯ 放左側，緊貼返回鈕 */
 .pm-dialog-header .mod-anchor { margin-left: -4px; }
