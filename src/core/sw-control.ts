@@ -9,7 +9,7 @@
 
 import { readAppBuildId } from './app-meta';
 import { reportClientError } from './error-report';
-import { dismissForcedUpdatePrompt, evaluateReloadSafety, showSwReloadPrompt } from './reload-safety';
+import { dismissForcedUpdatePrompt, evaluateReloadSafety, showReloadBusyToast, showSwReloadPrompt } from './reload-safety';
 import { isSubmitting, onSubmittingIdle } from './submit-guard';
 
 const RUNTIME_CONFIG_URL = '/runtime-config.json';
@@ -209,14 +209,18 @@ export interface SwWaitingDeps {
   isBusy: () => boolean;
   /** 送出計數回到 0 時呼叫，回傳取消函式（submit-guard 的 onSubmittingIdle）。 */
   onIdle: (cb: () => void) => () => void;
+  /** 不忙之後還能不能 reload（表單編輯中等，同 evaluateReloadSafety）。 */
+  canReload: () => boolean;
+  /** 表單編輯中不 reload 時的提示（showReloadBusyToast）。 */
+  onBlocked: () => void;
   reload: () => void;
 }
 
-export type SwActivateDeps = Pick<SwWaitingDeps, 'skipWaiting' | 'onControllerChange' | 'isBusy' | 'onIdle' | 'reload'> & {
+export type SwActivateDeps = Pick<SwWaitingDeps, 'skipWaiting' | 'onControllerChange' | 'isBusy' | 'onIdle' | 'canReload' | 'onBlocked' | 'reload'> & {
   /** 新 SW 已經接管（控制本頁的 SW 已不是提示當時那支）：不必再等 controllerchange。 */
   alreadySwitched?: () => boolean;
-  /** reload 後 SW_RELOAD_STALL_MS 頁面還在時呼叫（重新顯示提示）。 */
-  onStall?: () => void;
+  /** 這一輪沒換成頁面（表單編輯中被擋、或 reload 後頁面還在）時重新顯示提示，讓使用者能再按。 */
+  reshow?: () => void;
 };
 
 export type SwWaitingResult = 'no-controller' | 'not-newer' | 'seen' | 'prompted';
@@ -244,27 +248,44 @@ function markSeen(session: SwWaitingDeps['session'], build: number): void {
   }
 }
 
-/** 送出中就延後到閒置（onIdle 或每秒重查），不忙才 reload；reload 後頁面還在就重新開放。 */
+/**
+ * 送出中就延後到閒置（onIdle 或每秒重查）；表單編輯中不 reload，出吐司並重新開放；
+ * 其餘 reload，之後頁面還在就重新開放。
+ */
 function reloadWhenIdle(deps: SwActivateDeps): void {
   let unsubscribeIdle: () => void = () => {};
   let recheck: ReturnType<typeof setTimeout> | undefined;
-  let reloaded = false;
+  let settled = false;
+  const reopen = (): void => {
+    swReloadStarted = false;
+    deps.reshow?.();
+  };
   const attempt = (): void => {
-    if (reloaded) return;
+    if (settled) return;
     if (deps.isBusy()) {
       clearTimeout(recheck);
       recheck = setTimeout(attempt, SW_BUSY_RECHECK_MS);
       return;
     }
-    reloaded = true;
+    settled = true;
     unsubscribeIdle();
     clearTimeout(recheck);
+    if (!deps.canReload()) {
+      deps.onBlocked();
+      reopen();
+      return;
+    }
     deps.reload();
     // reload 被呼叫不代表頁面已換掉（beforeunload 被取消）；過一段時間還在就重新開放（同 chunk-reload 的停滯計時）。
-    setTimeout(() => {
-      swReloadStarted = false;
-      deps.onStall?.();
+    // 頁面已在卸載（pagehide）就取消，慢網路導覽途中不再跳提示。
+    const stall = setTimeout(() => {
+      removeEventListener('pagehide', cancel);
+      reopen();
     }, SW_RELOAD_STALL_MS);
+    const cancel = (): void => {
+      clearTimeout(stall);
+    };
+    addEventListener('pagehide', cancel, { once: true });
   };
   if (deps.isBusy()) unsubscribeIdle = deps.onIdle(attempt);
   attempt();
@@ -274,6 +295,8 @@ function reloadWhenIdle(deps: SwActivateDeps): void {
  * 「現在更新」：等新 SW 接管（controllerchange，最多 SW_ACTIVATE_WAIT_MS）後 reload；新 SW 已接管就不等。
  * 新 SW 真正生效靠 sw.js 頂層的 self.skipWaiting()（vite.config skipWaiting: true）；正式 sw.js 沒有
  * SKIP_WAITING 訊息監聽，messageSkipWaiting 只是保險。本分頁同時只會有一輪 reload。
+ * 逾時 reload 有效的前提是導覽走 NetworkFirst（vite.config.ts runtimeCaching）：新 SW 還沒接管時，
+ * 舊 SW 仍會向網路拿新版 HTML。
  */
 export function activateWaitingAndReload(deps: SwActivateDeps): void {
   if (swReloadStarted) return;
@@ -292,7 +315,11 @@ export function activateWaitingAndReload(deps: SwActivateDeps): void {
     finish();
     return;
   }
-  unsubscribe = deps.onControllerChange(finish);
+  try {
+    unsubscribe = deps.onControllerChange(finish);
+  } catch {
+    // 訂閱失敗就只靠逾時
+  }
   if (done) return;
   timer = setTimeout(finish, SW_ACTIVATE_WAIT_MS);
   try {
@@ -325,7 +352,7 @@ export async function handleSwWaiting(deps: SwWaitingDeps): Promise<SwWaitingRes
     activateWaitingAndReload({
       ...deps,
       alreadySwitched: () => deps.controller() !== waitingFor,
-      onStall: show,
+      reshow: show,
     });
   };
   const show = (): void => {
@@ -368,9 +395,14 @@ export function initServiceWorker(): void {
               },
               isBusy: () => isSubmitting() || !!document.querySelector('[data-submitting="true"]'),
               onIdle: (cb) => onSubmittingIdle(cb),
+              // 使用者剛按下，彈窗與所在頁不擋；表單編輯（含 data-form-dirty）照 evaluateReloadSafety 判斷。
+              canReload: () => evaluateReloadSafety({ ignoreModalSafety: true, ignorePageSafety: true }).safe,
+              onBlocked: showReloadBusyToast,
               reload: () => {
                 location.reload();
               },
+            }).catch((err: unknown) => {
+              console.warn('[sw] 更新提示處理失敗', err);
             });
           });
           await wb.register();

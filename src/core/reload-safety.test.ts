@@ -639,6 +639,7 @@ describe('「稍後」回呼（R-UPD-043）', () => {
     const onLater = vi.fn();
     showSwReloadPrompt(vi.fn(), 'sw-waiting', { onLater });
     dismissForcedUpdatePrompt();
+    expect(prompt().dataset.reason).toBe('sw-waiting');
     (prompt().querySelector('[data-sw-reload-later]') as HTMLButtonElement).click();
     expect(onLater).toHaveBeenCalledTimes(1);
   });
@@ -649,6 +650,7 @@ describe('「稍後」回呼（R-UPD-043）', () => {
     showSwReloadPrompt(vi.fn(), 'min-build', { forced: true });
     expect(prompt().querySelector('[data-sw-reload-later]')).toBeNull();
     dismissForcedUpdatePrompt();
+    expect(prompt().dataset.reason).toBe('sw-waiting');
     (prompt().querySelector('[data-sw-reload-later]') as HTMLButtonElement).click();
     expect(onLater).toHaveBeenCalledTimes(1);
   });

@@ -370,6 +370,8 @@ describe('handleSwWaiting', () => {
       onControllerChange: vi.fn((_cb: () => void) => () => {}),
       isBusy: () => false,
       onIdle: (_cb: () => void) => () => {},
+      canReload: () => true,
+      onBlocked: vi.fn(),
       reload: vi.fn(),
       ...overrides,
     };
@@ -495,12 +497,12 @@ describe('activateWaitingAndReload', () => {
   });
 
   /** listener 在取消訂閱後仍留著，才測得到 finish 的防重入。 */
-  function activateDeps(opts: { busy?: boolean } = {}) {
+  function activateDeps(opts: { busy?: boolean; dirty?: boolean } = {}) {
     const listeners: Array<() => void> = [];
     const idle: Array<() => void> = [];
     const unsubscribe = vi.fn();
     const order: string[] = [];
-    const state = { busy: opts.busy ?? false };
+    const state = { busy: opts.busy ?? false, dirty: opts.dirty ?? false };
     return {
       order,
       unsubscribe,
@@ -512,6 +514,8 @@ describe('activateWaitingAndReload', () => {
         onControllerChange: vi.fn((cb: () => void) => { order.push('subscribe'); listeners.push(cb); return unsubscribe; }),
         isBusy: () => state.busy,
         onIdle: vi.fn((cb: () => void) => { idle.push(cb); return () => {}; }),
+        canReload: () => !state.dirty,
+        onBlocked: vi.fn(),
         reload: vi.fn(() => { order.push('reload'); }),
       },
     };
@@ -597,23 +601,75 @@ describe('activateWaitingAndReload', () => {
     expect(a.d.reload).toHaveBeenCalledTimes(1);
   });
 
-  it('reload 後頁面還在：SW_RELOAD_STALL_MS 後呼叫 onStall 並重新開放', async () => {
+  it('reload 後頁面還在：SW_RELOAD_STALL_MS 後呼叫 reshow 並重新開放', async () => {
     vi.useFakeTimers();
-    const onStall = vi.fn();
+    const reshow = vi.fn();
     const a = activateDeps();
-    activateWaitingAndReload({ ...a.d, onStall });
+    activateWaitingAndReload({ ...a.d, reshow });
     a.fire();
     expect(a.d.reload).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(SW_RELOAD_STALL_MS - 1);
-    expect(onStall).not.toHaveBeenCalled();
+    expect(reshow).not.toHaveBeenCalled();
     const blocked = activateDeps();
     activateWaitingAndReload(blocked.d);
     expect(blocked.d.skipWaiting).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
-    expect(onStall).toHaveBeenCalledTimes(1);
+    expect(reshow).toHaveBeenCalledTimes(1);
     const again = activateDeps();
     activateWaitingAndReload(again.d);
     expect(again.d.skipWaiting).toHaveBeenCalledTimes(1);
+  });
+
+  it('reload 後頁面已卸載（pagehide）：取消停滯計時，不再 reshow', async () => {
+    vi.useFakeTimers();
+    const reshow = vi.fn();
+    const a = activateDeps();
+    activateWaitingAndReload({ ...a.d, reshow });
+    a.fire();
+    expect(a.d.reload).toHaveBeenCalledTimes(1);
+    window.dispatchEvent(new Event('pagehide'));
+    await vi.advanceTimersByTimeAsync(SW_RELOAD_STALL_MS * 2);
+    expect(reshow).not.toHaveBeenCalled();
+  });
+
+  it('表單編輯中（canReload 為假）：不 reload，出吐司、reshow 並重新開放，之後可再按', async () => {
+    vi.useFakeTimers();
+    const reshow = vi.fn();
+    const a = activateDeps({ dirty: true });
+    activateWaitingAndReload({ ...a.d, reshow });
+    a.fire();
+    expect(a.d.reload).not.toHaveBeenCalled();
+    expect(a.d.onBlocked).toHaveBeenCalledTimes(1);
+    expect(reshow).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(SW_RELOAD_STALL_MS * 2);
+    expect(a.d.reload).not.toHaveBeenCalled();
+    expect(reshow).toHaveBeenCalledTimes(1);
+    a.state.dirty = false;
+    activateWaitingAndReload({ ...a.d, reshow });
+    expect(a.d.skipWaiting).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(SW_ACTIVATE_WAIT_MS);
+    expect(a.d.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('送出結束後才發現表單編輯中：同樣不 reload、出吐司', async () => {
+    vi.useFakeTimers();
+    const a = activateDeps({ busy: true, dirty: true });
+    activateWaitingAndReload(a.d);
+    a.fire();
+    a.state.busy = false;
+    a.fireIdle();
+    expect(a.d.reload).not.toHaveBeenCalled();
+    expect(a.d.onBlocked).toHaveBeenCalledTimes(1);
+  });
+
+  it('訂閱 controllerchange 丟錯：不往外拋，3 秒逾時照樣 reload', async () => {
+    vi.useFakeTimers();
+    const a = activateDeps();
+    a.d.onControllerChange.mockImplementation(() => { throw new Error('no sw'); });
+    expect(() => activateWaitingAndReload(a.d)).not.toThrow();
+    expect(a.d.skipWaiting).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(SW_ACTIVATE_WAIT_MS);
+    expect(a.d.reload).toHaveBeenCalledTimes(1);
   });
 
   it('alreadySwitched 為真：不訂閱、不送 skipWaiting，立刻 reload', () => {

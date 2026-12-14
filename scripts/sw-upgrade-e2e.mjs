@@ -205,6 +205,7 @@ async function runPromptChecks(browser) {
 
   // 5b／5c／5d. 舊版頁面：跳提示 → 按「現在更新」
   // release：after＝按下 1 秒後放行舊 SW；never＝一直不放行；before＝按下前就放行並等新 SW 接管。
+  // never（5c）載入後是新版的前提：導覽走 NetworkFirst（vite.config.ts runtimeCaching），舊 SW 仍向網路拿新版 HTML。
   for (const [label, release] of [['b', 'after'], ['c', 'never'], ['d', 'before']]) {
     const { context, page } = await setupHeldUpgrade(browser);
     await page.evaluate(async () => { await (await navigator.serviceWorker.getRegistration())?.update(); });
