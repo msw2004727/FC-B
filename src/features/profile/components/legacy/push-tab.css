@@ -7,7 +7,19 @@
 .pn-tag { flex: 0 0 auto; min-width: 2.9em; padding: .14rem .4rem; border-radius: 6px; background: var(--bg-elevated); color: var(--text-muted); font-size: .68rem; font-weight: 700; line-height: 1.4; text-align: center; white-space: nowrap; }
 .pn-tag.is-imp { background: rgba(220, 38, 38, .12); background: color-mix(in srgb, var(--danger) 14%, transparent); color: var(--danger); }
 .pn-tag.is-gen { background: var(--accent-bg); color: var(--accent); }
-.pn-row.is-off .pn-tag { opacity: .55; }
+.pn-row.is-off .pn-tag { opacity: .7; }
+/* 審查 P3-8：長語系（en／vi／th）標籤寬度不一，用 subgrid 讓整張卡的標籤欄同寬、列名起點對齊；不支援 subgrid 的舊瀏覽器維持各列自己排（只是不對齊）。 */
+@supports (grid-template-columns: subgrid) {
+  .pn-card.is-tiers { display: grid; grid-template-columns: max-content minmax(0, 1fr) auto auto; }
+  .pn-card.is-tiers > .pn-row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; column-gap: 10px; }
+  .pn-card.is-tiers .pn-tag { justify-self: start; }
+  .pn-card.is-tiers .pn-fixed, .pn-card.is-tiers .toggle-switch { justify-self: end; }
+}
+/* 審查 P2-1：窄螢幕縮小標籤與間距，讓長語系列名不被截成「…」（不改兩行）。 */
+@media (max-width: 380px) {
+  .pn-card.is-tiers > .pn-row { gap: 6px; column-gap: 6px; padding-right: 10px; padding-left: 10px; }
+  .pn-card.is-tiers .pn-tag { min-width: 0; padding: .14rem .3rem; }
+}
 .pn-card { overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-card); }
 .pn-row { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 8px 12px; }
 .pn-card > * + * { border-top: 1px solid var(--border); }

@@ -259,14 +259,25 @@ describe('ProfileQuickBar', () => {
     expect((document.getElementById('profile-quick-panel') as HTMLElement).hidden).toBe(true);
   });
 
-  it('onOpenKey：展開項目時回報 key（含預設展開）；收合不回報', () => {
+  it('onOpenKey：只在使用者點開時回報；預設展開、網址指定與收合都不回報（審查 P3-3／P3-4）', () => {
     const onOpenKey = vi.fn();
-    render(<ProfileQuickBar items={items()} groupLabel="個人設定" defaultOpenKey="b" onOpenKey={onOpenKey} />);
+    const { rerender } = render(<ProfileQuickBar items={items()} groupLabel="個人設定" defaultOpenKey="b" onOpenKey={onOpenKey} />);
+    expect(btn('b').getAttribute('aria-expanded')).toBe('true');
+    expect(onOpenKey).not.toHaveBeenCalled();
+    rerender(<ProfileQuickBar items={items()} groupLabel="個人設定" defaultOpenKey="b" initialOpenKey="a" onOpenKey={onOpenKey} />);
+    expect(btn('a').getAttribute('aria-expanded')).toBe('true');
+    expect(onOpenKey).not.toHaveBeenCalled();
+    fireEvent.click(btn('b'));
+    expect(onOpenKey).toHaveBeenCalledTimes(1);
     expect(onOpenKey).toHaveBeenLastCalledWith('b');
+    fireEvent.click(btn('b'));
+    expect(onOpenKey).toHaveBeenCalledTimes(1);
+  });
+
+  it('onOpenKey：還在等資料的項目被點了也算使用者的選擇', () => {
+    const onOpenKey = vi.fn();
+    render(<ProfileQuickBar items={items({ deferred: true })} groupLabel="個人設定" onOpenKey={onOpenKey} />);
     fireEvent.click(btn('a'));
     expect(onOpenKey).toHaveBeenLastCalledWith('a');
-    const calls = onOpenKey.mock.calls.length;
-    fireEvent.click(btn('a'));
-    expect(onOpenKey).toHaveBeenCalledTimes(calls);
   });
 });

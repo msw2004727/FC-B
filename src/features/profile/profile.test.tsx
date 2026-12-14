@@ -1035,6 +1035,24 @@ describe('我的個人頁（A 版結構）', () => {
         await waitFor(() => expect(quickBtn('line').getAttribute('aria-expanded')).toBe('true'));
       });
 
+      it('記憶是「報名」、網址帶 ?open=mate：打開夥伴，而且不改寫記憶（審查 P3-4）', async () => {
+        localStorage.setItem(LAST_QUICK_TAB_STORAGE_KEY, 'reg');
+        history.replaceState(null, '', '/profile?open=mate');
+        render(<ProfilePage />);
+        expect(await screen.findByText('王小明')).toBeTruthy();
+        await waitFor(() => expect(quickBtn('mate').getAttribute('aria-expanded')).toBe('true'));
+        expect(quickBtn('reg').getAttribute('aria-expanded')).toBe('false');
+        expect(localStorage.getItem(LAST_QUICK_TAB_STORAGE_KEY)).toBe('reg');
+      });
+
+      it('記的頁籤還沒出現時先開預設推播，但不把記憶改成推播（審查 P3-3）', async () => {
+        localStorage.setItem(LAST_QUICK_TAB_STORAGE_KEY, 'apply');
+        render(<ProfilePage />);
+        expect(await screen.findByText('王小明')).toBeTruthy();
+        await waitFor(() => expect(quickBtn('line').getAttribute('aria-expanded')).toBe('true'));
+        expect(localStorage.getItem(LAST_QUICK_TAB_STORAGE_KEY)).toBe('apply');
+      });
+
       it('網址 ?open=mate 照舊打開指定頁籤，不打開推播', async () => {
         history.replaceState(null, '', '/profile?open=mate');
         render(<ProfilePage />);

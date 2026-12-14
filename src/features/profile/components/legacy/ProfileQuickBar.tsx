@@ -125,7 +125,10 @@ export function ProfileQuickBar({
    * 項目還是 deferred（伺服器資料沒到）就先等，資料到了才展開；等的期間使用者按了任何項目、或網址指定了項目，就不再自動展開。
    */
   defaultOpenKey?: string | null;
-  /** 展開某個項目時回報（「我的」頁籤記憶，站長 2026-12-14）；收合不回報，下次仍打開最後打開的那一個。 */
+  /**
+   * 使用者自己點開某個項目時回報（「我的」頁籤記憶，站長 2026-12-14）。預設展開、網址 ?open= 與收合都不回報（審查 P3-3／P3-4）：
+   * 例如「申請」要等資料到才出現，進頁先開了預設「推播」也不會蓋掉記憶。
+   */
   onOpenKey?: (key: string) => void;
 }): JSX.Element {
   const openable = (key: string | null | undefined): key is string =>
@@ -155,11 +158,6 @@ export function ProfileQuickBar({
     setOpenKey(initialOpenKey);
     setMountedKeys((prev) => (prev.includes(initialOpenKey) ? prev : [...prev, initialOpenKey]));
   }, [initialOpenKey]);
-
-  useEffect(() => {
-    if (openKey !== null) onOpenKey?.(openKey);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [openKey]);
 
   // 項目消失（例如權限被收回）時收合並卸載它；之後再出現也不自動展開（審查 P3-2）。
   useEffect(() => {
@@ -200,9 +198,11 @@ export function ProfileQuickBar({
     defaultWaitRef.current = null;
     const item = items.find((it) => it.key === key);
     if (item?.deferred) {
+      if (openKey !== key) onOpenKey?.(key);
       setPendingKey(key);
       return;
     }
+    if (openKey !== key) onOpenKey?.(key);
     // PROFILE-SPEED：改按其他項目就取消先前記住的那一個，fresh 後不再跳過去。
     setPendingKey(null);
     setOpenKey((prev) => (prev === key ? null : key));

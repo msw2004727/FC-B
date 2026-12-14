@@ -72,6 +72,8 @@ const CLEARED_KEYS = [
   'fcb:cpShowDraft:U1',
   // 2026-12-08：賽事邀請代碼（key 不含 uid）登出時一起清（Opus 審 P2）。
   'fcb:cpInvite:cp_x:iv_x',
+  // 2026-12-14：「我的」上次打開的頁籤，換人不沿用（審查 P3-2）。
+  'fcb:profile-quick-tab',
 ] as const;
 
 const consoleMethods = ['log', 'info', 'warn', 'error', 'debug'] as const;

@@ -628,12 +628,14 @@ export interface QaClaims {
 // 'fcb:home-next:'：首頁「我的下一場活動」快照（含 owner uid 與報名活動），登出與清除快取一起清（2026-11-19）。
 // 'fcb:cp-list:'：站內賽事清單快照（含 owner uid 與本人主辦／草稿賽事名稱），登出與清除快取一起清（2026-11-21，顧問 §3.553）。
 // 'fcb:cpShowDraft:'：賽事清單「顯示籌備中」的本機記憶（key 含 uid），登出與清除快取一起清（2026-12-07）。
+// 'fcb:profile-quick-tab'：「我的」上次打開的頁籤（= profile/quick-tab-memory.ts，測試鎖住同值；不 import，避免把個人頁模組拉進入口），換人不沿用（2026-12-14）。
 const ACCOUNT_STORAGE_PREFIXES = ['shub_c_', 'shub_ts_', 'shub_cache_', 'shub_qr_', 'LIFF', 'toosterx:auth', 'fcb:events-snapshot:', 'fcb:home-next:', 'fcb:cp-list:', 'fcb:cpManage:', 'fcb:cpShowDraft:', 'fcb:cpInvite:'];
 const ACCOUNT_STORAGE_EXACT_KEYS = [
   'sporthub_auto_exp_rules',
   'sporthub_auto_exp_logs',
   'admin_stealth',
   LOGIN_HANDOFF_STORAGE_KEY,
+  'fcb:profile-quick-tab',
 ];
 
 /** 換帳號前拍下的帳號相關 localStorage（key → 當時的值）。 */

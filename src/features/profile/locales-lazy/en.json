@@ -42,7 +42,7 @@
     "tierOptional": "Optional",
     "rowSignup": "Signup & waitlist",
     "fixed": "Always",
-    "rowActivity": "Changes, cancels, comments",
+    "rowActivity": "Edits, cancels, comments",
     "rowSystem": "Clubs & inbox",
     "confirmActivityOff": "If you turn this off, LINE won’t tell you about event changes or cancellations. Turn off?",
     "confirmDeviceOff": "If you turn this off, this device won’t get sign-up results or waitlist updates. Turn off?"

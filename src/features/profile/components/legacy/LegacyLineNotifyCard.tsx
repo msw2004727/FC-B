@@ -53,10 +53,11 @@ import './push-tab.css';
 const IMPORTANT_KEY: LineNotifyKey = 'activity';
 const GENERAL_KEY: LineNotifyKey = 'system';
 
-/** toast 與開關名稱一致（列文字走按需字典 pushTab）。tournament 不畫，沒有列名。 */
+/** 分級小標籤（2026-12-14 版面微調）：重要／一般／可選，列在每列左側。 */
 type Tier = 'imp' | 'gen' | 'opt';
 const TIER_TEXT_KEYS: Record<Tier, string> = { imp: 'tierImportant', gen: 'tierGeneral', opt: 'tierOptional' };
 
+/** toast 與開關名稱一致（列文字走按需字典 pushTab）。tournament 不畫，沒有列名。 */
 const TOGGLE_TEXT_KEYS: Partial<Record<LineNotifyKey, string>> = {
   activity: 'pushTab.rowActivity',
   system: 'pushTab.rowSystem',
@@ -485,7 +486,7 @@ export function LegacyLineNotifyCard({
       </div>
 
       <div class="pn-sec">
-        <div class="pn-card">
+        <div class="pn-card is-tiers">
           <div class="pn-row">
             {tierTag('imp')}
             <span class="pn-t">{pt('rowSignup')}</span>
