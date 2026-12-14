@@ -2,7 +2,58 @@ import { doc, getDoc } from 'firebase/firestore';
 import { getLastKnownAuthUid } from '@/data/auth';
 import { getFirebase } from '@/data/firebase';
 import { isReviewerMode, showReviewerDemo } from '@/data/reviewer-mode';
-import { callSocialAction, SocialCallError } from '@/features/profile/friends/social-callable';
+import { callFn } from '@/data/callables';
+
+/**
+ * 封鎖／解除封鎖的呼叫錯誤；code 取伺服器 details.code（BLOCK_LIST_FULL…），逾時為 TIMEOUT，其餘 INTERNAL。
+ * 不引用好友功能的 social-callable：避免它被拆成共用 chunk、讓入口的動態依賴表多一個檔（入口 +0）。
+ */
+export class BlockCallError extends Error {
+  readonly code: string;
+
+  constructor(code: string) {
+    super(code);
+    this.name = 'BlockCallError';
+    this.code = code;
+  }
+}
+
+const BLOCK_CALL_TIMEOUT_MS = 10_000;
+
+function toBlockCallError(err: unknown): BlockCallError {
+  if (err instanceof BlockCallError) return err;
+  if (err && typeof err === 'object') {
+    const e = err as { code?: unknown; details?: unknown };
+    const detail = e.details && typeof e.details === 'object' ? (e.details as { code?: unknown }).code : undefined;
+    if (typeof detail === 'string' && /^[A-Z_]{3,40}$/.test(detail)) return new BlockCallError(detail);
+    const raw = typeof e.code === 'string' ? e.code.replace(/^functions\//, '') : '';
+    if (raw === 'unauthenticated') return new BlockCallError('UNAUTHENTICATED');
+    if (raw === 'deadline-exceeded') return new BlockCallError('TIMEOUT');
+  }
+  return new BlockCallError('INTERNAL');
+}
+
+/** 呼叫 socialAction 的 block／unblock，回傳伺服器的 blockCount（沒有就 null）。 */
+async function callBlockAction(action: 'block' | 'unblock', peerUid: string): Promise<number | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new BlockCallError('TIMEOUT')), BLOCK_CALL_TIMEOUT_MS);
+  });
+  try {
+    const opId = `op_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+    const raw = await Promise.race([
+      callFn('socialAction', { action, peerUid, opId }, { timeout: BLOCK_CALL_TIMEOUT_MS }),
+      timeout,
+    ]);
+    if (!raw || typeof raw !== 'object' || (raw as { ok?: unknown }).ok !== true) throw new BlockCallError('INTERNAL');
+    const count = (raw as { blockCount?: unknown }).blockCount;
+    return typeof count === 'number' ? count : null;
+  } catch (err) {
+    throw toBlockCallError(err);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 export interface BlockedPerson {
   uid: string;
@@ -132,16 +183,16 @@ export async function blockUser(peer: { uid: string; name: string; photo?: strin
     return 'demo';
   }
   const me = currentOwner();
-  if (!me) throw new SocialCallError('UNAUTHENTICATED');
+  if (!me) throw new BlockCallError('UNAUTHENTICATED');
   if (busy.has(peer.uid)) return 'ok';
   busy.add(peer.uid);
   emit();
   const gen = generation;
   try {
-    const res = await callSocialAction({ action: 'block', peerUid: peer.uid });
+    const blockCount = await callBlockAction('block', peer.uid);
     if (gen === generation) {
       map.set(peer.uid, { uid: peer.uid, name: peer.name, photo: peer.photo ?? null, at: Date.now() });
-      count = typeof res.blockCount === 'number' ? res.blockCount : map.size;
+      count = blockCount ?? map.size;
       emit();
     }
     void import('@/features/profile/friends/friends-cache')
@@ -163,16 +214,16 @@ export async function unblockUser(uid: string): Promise<'ok' | 'demo'> {
     return 'demo';
   }
   const me = currentOwner();
-  if (!me) throw new SocialCallError('UNAUTHENTICATED');
+  if (!me) throw new BlockCallError('UNAUTHENTICATED');
   if (busy.has(uid)) return 'ok';
   busy.add(uid);
   emit();
   const gen = generation;
   try {
-    const res = await callSocialAction({ action: 'unblock', peerUid: uid });
+    const blockCount = await callBlockAction('unblock', uid);
     if (gen === generation) {
       map.delete(uid);
-      count = typeof res.blockCount === 'number' ? res.blockCount : map.size;
+      count = blockCount ?? map.size;
       emit();
     }
   } finally {

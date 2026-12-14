@@ -1,5 +1,5 @@
 import type { ComponentChildren, JSX } from 'preact';
-import { createPortal } from 'preact/compat';
+import { createPortal, lazy, Suspense } from 'preact/compat';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { useLocation } from 'preact-iso';
 
@@ -53,9 +53,12 @@ import {
 import { closePmDialog, usePmDialogTarget } from './pm-dialog-store';
 import { renderPmMessageBody } from './pm-message-format';
 import { pmClock, pmDayKey, pmDayLabel, pmMillis } from './pm-time';
-import { BlockedBar } from '@/features/moderation/components/BlockedBar';
-import { BlockedTag, PersonMoreMenu, useIsBlocked } from '@/features/moderation/components/menus';
 import './pm-dialog.css';
+
+// 封鎖與檢舉（3c）：moderation 一律 lazy 載入，不讓入口的動態依賴表多出新檔（入口 +0）。
+const ModPersonMoreMenu = lazy(() => import('@/features/moderation/components/menus').then((m) => ({ default: m.PersonMoreMenu })));
+const ModBlockedTag = lazy(() => import('@/features/moderation/components/menus').then((m) => ({ default: m.BlockedTag })));
+const ModBlockGate = lazy(() => import('@/features/moderation/components/menus').then((m) => ({ default: m.BlockGate })));
 
 const PM_MARK_READ_DEBOUNCE_MS = 500;
 /** 字數剩這麼多時才顯示計數。 */
@@ -208,7 +211,6 @@ export function PmDialogOverlay(): JSX.Element | null {
   const peerName = target?.name
     || (typeof peerThread?.peerName === 'string' ? peerThread.peerName : '')
     || lt('未知用戶', '未知用戶');
-  const blocked = useIsBlocked(peerUid);
   const peerRef = useMemo(
     () => ({ uid: peerUid, name: peerName, photo: target?.pictureUrl ?? null }),
     [peerUid, peerName, target?.pictureUrl],
@@ -815,14 +817,17 @@ export function PmDialogOverlay(): JSX.Element | null {
                 {peerName}
               </strong>
               {notFriend && <span class="pm-dialog-tag">{lt('非好友', '非好友')}</span>}
-              <BlockedTag uid={peerUid} />
+              <Suspense fallback={null}><ModBlockedTag uid={peerUid} /></Suspense>
             </span>
           </span>
-          {notFriend && !blocked && (
-            <span class="pm-dialog-soc">
-              <FriendFollowButtons viewerUid={myUid} peerUid={target.uid} peerName={peerName} variant="chat" />
-            </span>
-          )}
+          {notFriend && (() => {
+            const soc = (): JSX.Element => (
+              <span class="pm-dialog-soc">
+                <FriendFollowButtons viewerUid={myUid} peerUid={target.uid} peerName={peerName} variant="chat" />
+              </span>
+            );
+            return <Suspense fallback={soc()}><ModBlockGate peer={peerRef}>{soc()}</ModBlockGate></Suspense>;
+          })()}
           <button
             type="button"
             class={`pm-dialog-search-toggle${searchExpanded ? ' is-active' : ''}`}
@@ -835,7 +840,7 @@ export function PmDialogOverlay(): JSX.Element | null {
               <path d="m15.2 15.2 4.3 4.3" />
             </svg>
           </button>
-          {peerUid && <PersonMoreMenu peer={peerRef} targetType="pmPeer" />}
+          {peerUid && <Suspense fallback={null}><ModPersonMoreMenu peer={peerRef} targetType="pmPeer" /></Suspense>}
         </header>
         {searchExpanded && (
           <div class="pm-dialog-searchbar">
@@ -878,7 +883,8 @@ export function PmDialogOverlay(): JSX.Element | null {
           )}
         </div>
 
-        {blocked ? <BlockedBar peer={peerRef} /> : (
+        {(() => {
+        const compose = (): JSX.Element => (
         <form
           class="pm-dialog-compose"
           onSubmit={(event) => {
@@ -919,7 +925,9 @@ export function PmDialogOverlay(): JSX.Element | null {
             </svg>
           </button>
         </form>
-        )}
+        );
+        return <Suspense fallback={compose()}><ModBlockGate peer={peerRef} showBar>{compose()}</ModBlockGate></Suspense>;
+        })()}
       </section>
     </div>,
     document.body,

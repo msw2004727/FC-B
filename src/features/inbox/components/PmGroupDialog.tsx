@@ -2,7 +2,7 @@
 // 另外顯示發言者頭像與名字（連續發言只顯示一次）、標題顯示群組名＋人數，成員面板可看成員、改名與加人（建立者）、退出群組。
 // 資料一律走 pm-chat-api（後端未開放時這個元件不會被打開：入口只在 available=true 時出現）。
 import type { ComponentChildren, JSX } from 'preact';
-import { createPortal } from 'preact/compat';
+import { createPortal, lazy, Suspense } from 'preact/compat';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 
 import { pushOverlay } from '@/core/overlay-back';
@@ -12,8 +12,6 @@ import { appConfirm } from '@/ui/AppConfirm';
 import { Avatar } from '@/ui/Avatar';
 import { BusySpinner } from '@/ui/BusySpinner';
 import { toast } from '@/ui/Toast';
-import { CollapsedRow } from '@/features/moderation/components/CollapsedRow';
-import { useBlocks } from '@/features/moderation/data/use-blocks';
 
 import {
   PM_GROUP_MAX_MEMBERS,
@@ -60,6 +58,10 @@ import { PmRoleTag, pmRoleCardClass, pmSpecialRole } from './pm-role';
 import { pmClock, pmDayKey, pmDayLabel, pmMillis } from './pm-time';
 import './pm-dialog.css';
 import './pm-group.css';
+
+// 封鎖與檢舉（3c）：moderation 一律 lazy 載入，不讓入口的動態依賴表多出新檔（入口 +0）。
+const ModBlockedSetProbe = lazy(() => import('@/features/moderation/components/menus').then((m) => ({ default: m.BlockedSetProbe })));
+const ModCollapsedRow = lazy(() => import('@/features/moderation/components/menus').then((m) => ({ default: m.CollapsedRow })));
 
 const MARK_READ_DEBOUNCE_MS = 500;
 const COUNT_SHOW_FROM = 250;
@@ -290,7 +292,7 @@ export function PmGroupDialog(): JSX.Element | null {
   const [busyRecall, setBusyRecall] = useState(false);
   const [sheet, setSheet] = useState(false);
   usePmReactionVersion();
-  const blocks = useBlocks(true);
+  const [blockedSet, setBlockedSet] = useState<ReadonlySet<string>>(() => new Set());
   const [unfoldedRuns, setUnfoldedRuns] = useState<ReadonlySet<string>>(() => new Set());
 
   const outbox = useGroupOutbox(myUid, groupId);
@@ -493,7 +495,7 @@ export function PmGroupDialog(): JSX.Element | null {
     while (i < rows.length) {
       const m = rows[i]!.message;
       const uid = m && m.kind !== 'system' && m.fromUid !== myUid ? m.fromUid : '';
-      if (uid && blocks.isBlocked(uid)) {
+      if (uid && blockedSet.has(uid)) {
         let j = i;
         while (j < rows.length) {
           const mj = rows[j]!.message;
@@ -507,7 +509,9 @@ export function PmGroupDialog(): JSX.Element | null {
     }
   }
 
-  const nodes: JSX.Element[] = [];
+  const nodes: JSX.Element[] = [
+    <Suspense key="mod-blocked-probe" fallback={null}><ModBlockedSetProbe onChange={setBlockedSet} /></Suspense>,
+  ];
   rows.forEach((row, i) => {
     const { at, newDay, joinsPrev, isLast } = cells[i]!;
     if (newDay && at != null) {
@@ -519,7 +523,9 @@ export function PmGroupDialog(): JSX.Element | null {
       if (fold.first) {
         nodes.push(
           <div key={`fold-${fold.runKey}`} class="mod-pm-fold-host">
-            <CollapsedRow kind="pm" n={fold.n} expanded={open} onToggle={() => setUnfoldedRuns((prev) => { const next = new Set(prev); if (next.has(fold.runKey)) next.delete(fold.runKey); else next.add(fold.runKey); return next; })} />
+            <Suspense fallback={null}>
+              <ModCollapsedRow kind="pm" n={fold.n} expanded={open} onToggle={() => setUnfoldedRuns((prev) => { const next = new Set(prev); if (next.has(fold.runKey)) next.delete(fold.runKey); else next.add(fold.runKey); return next; })} />
+            </Suspense>
           </div>,
         );
       }

@@ -1,7 +1,7 @@
 import type { JSX } from 'preact';
 import { SHOW_EXP } from '@/core/exp-display';
 import { useT } from '@/i18n/i18n';
-import { ReportOnlyMenu } from '@/features/moderation/components/menus';
+import { lazy, Suspense } from 'preact/compat';
 import { SPORTS } from '@/features/events/data/sports';
 import { ActionRingButton, useActionRingControl, type ActionRingControl } from '@/ui/action-ring';
 import { BusySpinner } from '@/ui/BusySpinner';
@@ -16,6 +16,9 @@ import {
 import type { TeamCategoryKey } from '../../data/types';
 import { formatReviewBadge } from './join-review-model';
 import './team-join-review.css';
+
+// 封鎖與檢舉（3c）：moderation 一律 lazy 載入，不讓入口的動態依賴表多出新檔（入口 +0）。
+const ModReportOnlyMenu = lazy(() => import('@/features/moderation/components/menus').then((m) => ({ default: m.ReportOnlyMenu })));
 
 export type V2TabKey = 'overview' | 'courses' | 'events' | 'members' | 'comp' | 'feed';
 
@@ -326,7 +329,9 @@ export function TeamDetailV2Header({
             <SvgIcon name="more" />
           </button>
         ) : canReport ? (
-          <ReportOnlyMenu target={{ targetType: 'team', teamId: teamId! }} triggerClass="td-v2-icon-btn" />
+          <Suspense fallback={<span class="td-v2-icon-spacer" aria-hidden="true" />}>
+            <ModReportOnlyMenu target={{ targetType: 'team', teamId: teamId! }} triggerClass="td-v2-icon-btn" />
+          </Suspense>
         ) : (
           <span class="td-v2-icon-spacer" aria-hidden="true" />
         )}

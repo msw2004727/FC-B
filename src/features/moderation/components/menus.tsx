@@ -1,11 +1,15 @@
-import type { JSX } from 'preact';
+import type { ComponentChildren, JSX } from 'preact';
+import { useEffect } from 'preact/hooks';
 import { appConfirm } from '@/ui/AppConfirm';
 import { toast } from '@/ui/Toast';
 import { getModerationT, useModerationT } from '../moderation-i18n';
 import { useBlocks } from '../data/use-blocks';
 import { useBlockedCount } from './BlockList';
 import { openReportSheet, confirmBlock, confirmUnblock, type PeerRef } from '../actions';
+import { BlockedBar } from './BlockedBar';
 import { MoreMenu, type MoreMenuItem } from './MoreMenu';
+
+export { CollapsedRow } from './CollapsedRow';
 
 export function PersonMoreMenu(props: {
   peer: PeerRef;
@@ -139,6 +143,28 @@ export function useBlockedTab(enabled: boolean): { label: string; count: number 
   const count = useBlockedCount(enabled);
   if (!t) return null;
   return { label: t('seg.blocked'), count };
+}
+
+/**
+ * 入口用的封鎖閘：對方在我的封鎖名單時，showBar 就換成封鎖列、否則不畫；沒封鎖照畫 children。
+ * 入口以 lazy() 載入本元件、Suspense 的 fallback 給 children，所以載入前畫面與現在相同（入口 +0）。
+ */
+export function BlockGate(props: { peer: PeerRef; showBar?: boolean; children: ComponentChildren }): JSX.Element | null {
+  const blocked = useIsBlocked(props.peer.uid);
+  if (!blocked) return <>{props.children}</>;
+  return props.showBar ? <BlockedBar peer={props.peer} /> : null;
+}
+
+/** 入口用：封鎖名單 uid 集合（群組摺疊）；以 lazy() 載入的元件回呼給入口，入口不靜態引入 block-store。 */
+export function BlockedSetProbe(props: { onChange: (blocked: ReadonlySet<string>) => void }): null {
+  const { list } = useBlocks(true);
+  const key = list.map((p) => p.uid).join(',');
+  useEffect(() => {
+    props.onChange(new Set(key ? key.split(',') : []));
+    // onChange 由入口用 useState 的 setter 傳入，穩定；只在名單變動時回報。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  return null;
 }
 
 export function useIsBlocked(uid: string): boolean {

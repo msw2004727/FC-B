@@ -19,13 +19,23 @@ vi.mock('./moderation-i18n', () => ({
 
 const blockUserMock = vi.fn();
 const unblockUserMock = vi.fn();
-vi.mock('./data/block-store', () => ({
-  blockUser: (...args: unknown[]) => blockUserMock(...args),
-  unblockUser: (...args: unknown[]) => unblockUserMock(...args),
-}));
+vi.mock('./data/block-store', () => {
+  class BlockCallError extends Error {
+    readonly code: string;
+    constructor(code: string) {
+      super(code);
+      this.code = code;
+    }
+  }
+  return {
+    BlockCallError,
+    blockUser: (...args: unknown[]) => blockUserMock(...args),
+    unblockUser: (...args: unknown[]) => unblockUserMock(...args),
+  };
+});
 
 import { confirmBlock, confirmUnblock } from './actions';
-import { SocialCallError } from '@/features/profile/friends/social-callable';
+import { BlockCallError } from './data/block-store';
 
 describe('confirmBlock', () => {
   beforeEach(() => vi.clearAllMocks());
@@ -46,7 +56,7 @@ describe('confirmBlock', () => {
 
   it('BLOCK_LIST_FULL → err.blockFull', async () => {
     appConfirmMock.mockResolvedValue(true);
-    blockUserMock.mockRejectedValue(new SocialCallError('BLOCK_LIST_FULL'));
+    blockUserMock.mockRejectedValue(new BlockCallError('BLOCK_LIST_FULL'));
     await confirmBlock({ uid: 'U1', name: 'Alice' });
     expect(toastShowMock).toHaveBeenCalledWith({ message: 'err.blockFull', tone: 'error' });
   });

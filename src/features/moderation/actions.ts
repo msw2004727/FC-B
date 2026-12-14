@@ -1,9 +1,8 @@
 import { h, render } from 'preact';
 import { appConfirm } from '@/ui/AppConfirm';
 import { toast } from '@/ui/Toast';
-import { SocialCallError } from '@/features/profile/friends/social-callable';
 import { getModerationT } from './moderation-i18n';
-import { blockUser, unblockUser } from './data/block-store';
+import { BlockCallError, blockUser, unblockUser } from './data/block-store';
 import type { ReportTarget } from './data/report-api';
 import { ReportSheet } from './components/ReportSheet';
 
@@ -50,7 +49,7 @@ export async function confirmBlock(peer: PeerRef): Promise<void> {
     }
     // 'demo' → 不另提示
   } catch (err) {
-    const code = err instanceof SocialCallError ? err.code : '';
+    const code = err instanceof BlockCallError ? err.code : '';
     const key = code === 'BLOCK_LIST_FULL' ? 'err.blockFull' : 'err.block';
     toast.show({ message: t(key), tone: 'error' });
   }

@@ -1,15 +1,18 @@
 import type { JSX } from 'preact';
 import { useCallback, useState } from 'preact/hooks';
+import { lazy, Suspense } from 'preact/compat';
 
 import { useGoBack } from '@/core/back-guard';
 import { lt } from '@/i18n/i18n';
 import { LegacyUserCard } from '../components/legacy/LegacyUserCard';
-import { PersonMoreMenu } from '@/features/moderation/components/menus';
 import QrPage from './QrPage';
 // 活動明細清單（.mini-activity-*）樣式在 activity.css，同我的個人頁；直接開名片網址時才不會沒樣式。
 import '@/features/events/legacy/activity.css';
 // A 的 .uc-* 與 .user-card-full 樣式在 profile.css。
 import '../legacy/profile.css';
+
+// 封鎖與檢舉（3c）：moderation 一律 lazy 載入，不讓入口的動態依賴表多出新檔（入口 +0）。
+const ModPersonMoreMenu = lazy(() => import('@/features/moderation/components/menus').then((m) => ({ default: m.PersonMoreMenu })));
 
 /**
  * 照 A `pages/profile.html#page-user-card`／`profile-core.js#showUserProfile`（M-133）：
@@ -49,7 +52,7 @@ export default function PublicProfilePage({ uid = '' }: { uid?: string }): JSX.E
             </svg>
           </button>
           <h2 data-i18n="用戶資料卡片">{lt('用戶資料卡片', '用戶資料卡片')}</h2>
-          {peer && peer.forUid === uid && peer.uid ? <PersonMoreMenu peer={peer} targetType="user" /> : null}
+          {peer && peer.forUid === uid && peer.uid ? <Suspense fallback={null}><ModPersonMoreMenu peer={peer} targetType="user" /></Suspense> : null}
         </div>
         <LegacyUserCard key={uid} uid={uid} onPeer={onPeer} />
       </section>

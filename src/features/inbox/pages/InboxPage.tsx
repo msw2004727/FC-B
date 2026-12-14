@@ -41,7 +41,9 @@ import { getUserFacingMessage } from '@/features/clubs/data/user-team-errors';
 import { FRIENDS_ENABLED } from '@/core/hidden-features';
 import { FollowNoticeList, isFollowNotice } from '@/features/profile/friends/FollowNoticeList';
 import { useTeamJoinInboxT } from '../team-join-i18n';
-import { BlockedTag } from '@/features/moderation/components/menus';
+
+// 封鎖與檢舉（3c）：moderation 一律 lazy 載入，不讓入口的動態依賴表多出新檔（入口 +0）。
+const ModBlockedTag = lazy(() => import('@/features/moderation/components/menus').then((m) => ({ default: m.BlockedTag })));
 
 // 「關注的人開團」一區（2026-12-08 預覽 07）：延後載入（含 friends-cache），沒關注任何人時不畫。
 const FollowOpenSection = lazy(() => import('@/features/profile/friends/FollowOpenSection'));
@@ -963,7 +965,7 @@ export default function InboxPage(): JSX.Element {
                         <span class="pm-thread-name" data-no-translate>
                           {peerName || lt('未知用戶', '未知用戶')}
                         </span>
-                        {peerUid && <BlockedTag uid={peerUid} class="pm-thread-tag" />}
+                        {peerUid && <Suspense fallback={null}><ModBlockedTag uid={peerUid} class="pm-thread-tag" /></Suspense>}
                         <span class="pm-thread-time">
                           {formatPmTime(thread.lastMessageAt)}
                         </span>

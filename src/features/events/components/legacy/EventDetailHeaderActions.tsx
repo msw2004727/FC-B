@@ -2,7 +2,7 @@ import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { lt } from '@/i18n/i18n';
 import { toast } from '@/ui/Toast';
-import { ReportOnlyMenu } from '@/features/moderation/components/menus';
+import { lazy, Suspense } from 'preact/compat';
 import {
   canEditOwnActivityBasic,
   canManageTeamOnlyVisibility,
@@ -11,6 +11,9 @@ import {
 } from '../../data/operate-permissions';
 import { saveEventPublic } from '../../data/event-public-toggle';
 import type { LegacyDetailEvent } from './EventDetailMainView';
+
+// 封鎖與檢舉（3c）：moderation 一律 lazy 載入，不讓入口的動態依賴表多出新檔（入口 +0）。
+const ModReportOnlyMenu = lazy(() => import('@/features/moderation/components/menus').then((m) => ({ default: m.ReportOnlyMenu })));
 
 /** 照 A `_canEditExternalActivity`：既有活動直接使用基本編輯 helper。 */
 function canEditExternalActivity(context: OperateContext, event: LegacyDetailEvent): boolean {
@@ -179,7 +182,7 @@ export function EventDetailHeaderActions(props: EventDetailHeaderActionsProps): 
       <div id="detail-log-btn-wrap" style={canLog ? 'flex-shrink:0' : 'display:none;flex-shrink:0'}>
         {canLog && <button type="button" class="event-reg-log-btn" onClick={openLog}>Log</button>}
       </div>
-      {canReport && <ReportOnlyMenu target={{ targetType: 'event', eventId: eventDocId }} />}
+      {canReport && <Suspense fallback={null}><ModReportOnlyMenu target={{ targetType: 'event', eventId: eventDocId }} /></Suspense>}
     </>
   );
 }

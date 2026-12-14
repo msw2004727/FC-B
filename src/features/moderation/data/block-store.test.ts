@@ -23,9 +23,9 @@ vi.mock('@/features/profile/friends/friends-cache', () => ({
   loadGraph: mocks.loadGraph,
 }));
 
-import { SocialCallError } from '@/features/profile/friends/social-callable';
 import {
   _resetBlockStoreForTest,
+  BlockCallError,
   blockUser,
   ensureBlockList,
   getBlockCount,
@@ -169,7 +169,7 @@ describe('block-store', () => {
     expect(mocks.loadGraph).not.toHaveBeenCalled();
   });
 
-  it('blockUser 失敗時名單不變並丟 SocialCallError', async () => {
+  it('blockUser 失敗時名單不變並丟 BlockCallError', async () => {
     await ensureBlockList();
     mocks.callFn.mockRejectedValue({ details: { code: 'BLOCK_LIST_FULL' } });
     let caught: unknown;
@@ -178,8 +178,8 @@ describe('block-store', () => {
     } catch (e) {
       caught = e;
     }
-    expect(caught).toBeInstanceOf(SocialCallError);
-    expect((caught as SocialCallError).code).toBe('BLOCK_LIST_FULL');
+    expect(caught).toBeInstanceOf(BlockCallError);
+    expect((caught as BlockCallError).code).toBe('BLOCK_LIST_FULL');
     expect(isBlocked(PEER)).toBe(false);
     expect(isBlockBusy(PEER)).toBe(false);
   });
