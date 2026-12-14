@@ -731,6 +731,15 @@ describe('fcb-liff-state 登入回跳還原（外部瀏覽器 OAuth 回跳）', 
     ['開頭不是 / 或 ?', oauth('events/abc')],
     ['雙重編碼', `?liff.state=%252Fevents%252Fabc&${AUTH}`],
     ['query 含空白', oauth('?a=b c')],
+    ['路徑 %25 雙重編碼', oauth('/%252Fevil.com')],
+    ['query %25 雙重編碼', oauth('/?%252563ode=x')],
+    ['query 含 ;', oauth('/?a=1;code=evil')],
+    ['內層 liff. 開頭的任何鍵', oauth('?liff.anything=1')],
+    ['字面 tab', oauth('/a' + String.fromCharCode(9) + 'b')],
+    ['Unicode 斜線 ∕', oauth('/' + String.fromCharCode(0x2215) + 'evil.com')],
+    ['全形斜線 ／', oauth('/' + String.fromCharCode(0xff0f) + 'evil.com')],
+    ['沒有 liffRedirectUri', `?liff.state=${encodeURIComponent('/events/abc')}&code=C&state=S&liffClientId=1`],
+    ['兩個 liffRedirectUri', oauth('/events/abc', '&liffRedirectUri=R2')],
   ])('不動：%s', (_label, search) => {
     const result = run({ search, hash: '' });
     expect(result.replaceCalls).toEqual([]);
@@ -769,7 +778,64 @@ describe('fcb-liff-state 登入回跳還原（外部瀏覽器 OAuth 回跳）', 
   });
 
   it('註解寫明依賴 LIFF endpoint 是根目錄', () => {
-    expect(script).toContain('依賴 LIFF endpoint 是根目錄 https://toosterx.com/（2026-12-14 站長讀 LINE Console 確認）');
+    expect(script).toContain('relies on LIFF endpoint = site root (confirmed 2026-12-14)');
+  });
+
+  it('replaceState 丟錯時診斷記 rewrote: false、不記 oauth（成功後才寫）', () => {
+    const result = run({ hostname: 'next.toosterx.com', search: oauth('/events/abc'), replaceThrows: true });
+    expect(result.current).toBe(`/${oauth('/events/abc')}`);
+    expect(stored(result)).toEqual([
+      { n: 1, path: '/', q: ['liff.state', 'code', 'state', 'liffClientId', 'liffRedirectUri'], h: [], rewrote: false, auto: false },
+    ]);
+  });
+
+  it('性質：凡是被還原的網址都同源，四個 OAuth 參數原樣各一個', () => {
+    let seed = 20261214;
+    const rand = (n: number): number => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return seed % n;
+    };
+    const prefixes = ['/', '?', '/events/', '/?', '//', '/\\', ''];
+    const tokens = [
+      'a', 'b1', '/', '//', '?', '&', '=', '.', '..', '%', '%2e', '%2F', '%5c', '%25', '%09', '%0A', '%3A', ':', '@', '#',
+      ';', '\\', '\t', '∕', '／', ' ', '+', '~', 'code=x', 'state=y', 'liff.hback=2', 'liff.x=1', 'liffRedirectUri=z',
+      'event=e1', 'team=t', 'next=//evil.com', 'evil.com', 'http:', 'https://e', '?x=1', '&y=2', 'fcbHandoff=h',
+    ];
+    const ORIGIN = 'https://toosterx.com';
+    let restored = 0;
+    for (let i = 0; i < 4000; i++) {
+      let value = prefixes[rand(prefixes.length)] ?? '';
+      const count = 1 + rand(6);
+      for (let k = 0; k < count; k++) value += tokens[rand(tokens.length)] ?? '';
+      const result = run({ search: oauth(value) });
+      if (result.replaceCalls.length === 0) {
+        expect(result.current).toBe(`/${oauth(value)}`);
+        continue;
+      }
+      restored++;
+      expect(result.replaceCalls).toHaveLength(1);
+      const url = result.current;
+      expect(url.charAt(0)).toBe('/');
+      expect(url.charAt(1)).not.toBe('/');
+      expect(url.charAt(1)).not.toBe('\\');
+      const parsed = new URL(url, ORIGIN);
+      expect(parsed.origin).toBe(ORIGIN);
+      for (const [key, raw] of [['code', 'C%2Fx'], ['state', 'S'], ['liffClientId', '1'], ['liffRedirectUri', 'https%3A%2F%2Ftoosterx.com%2F']] as const) {
+        expect(parsed.searchParams.getAll(key)).toEqual([decodeURIComponent(raw)]);
+        expect(url.split(`${key}=${raw}`).length - 1).toBeGreaterThanOrEqual(1);
+      }
+      expect(parsed.searchParams.has('liff.state')).toBe(false);
+    }
+    expect(restored).toBeGreaterThan(100);
+  });
+
+  it.each([
+    ['/%09/evil.com', `/%09/evil.com?${AUTH}`],
+    ['?next=//evil.com', `/?next=//evil.com&${AUTH}`],
+  ])('同源還原：%s', (value, url) => {
+    const result = run({ search: oauth(value) });
+    expect(result.current).toBe(url);
+    expect(new URL(result.current, 'https://toosterx.com').origin).toBe('https://toosterx.com');
   });
 
   it('next.toosterx.com 診斷多記 oauth: true，值不進 sessionStorage；其他網域不寫', () => {

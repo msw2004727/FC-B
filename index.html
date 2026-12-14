@@ -103,12 +103,12 @@
             }
           }
           var ua = typeof navigator !== 'undefined' ? String(navigator.userAgent || '') : '';
-          // 登入回跳修正：外部瀏覽器 LINE 授權回跳（code＋liffClientId＋單一 liff.state）時把 liff.state 還原成同源路徑，省掉 SDK 第二段轉址。
-          // 依賴 LIFF endpoint 是根目錄 https://toosterx.com/（2026-12-14 站長讀 LINE Console 確認）；endpoint 改了要同步改。回退：常數改 false。
+          // OAuth return: restore liff.state; relies on LIFF endpoint = site root (confirmed 2026-12-14)
           var RESTORE_OAUTH_STATE = true;
           var oauth = false;
           if (RESTORE_OAUTH_STATE && target === '' && path === '/' && params.getAll('liff.state').length === 1 &&
               params.getAll('code').length === 1 && params.getAll('liffClientId').length === 1 &&
+              params.getAll('liffRedirectUri').length === 1 &&
               !params.has('fcbHandoff') && !params.has('error') && !params.has('event') && !params.has('team') &&
               !params.has('competition') && !params.has('profile') && !(/\bLine\//i.test(ua) && /\bLIFF\b/.test(ua))) {
             var s2 = params.get('liff.state') || '';
@@ -117,15 +117,14 @@
             var q2 = qi === -1 ? '' : s2.slice(qi + 1);
             var ok = s2.length >= 1 && s2.length <= 512 && (s2.charAt(0) === '/' || qi === 0) &&
               !/^\/[\/\\]/.test(s2) && s2.indexOf('\\') === -1 && !/[\u0000-\u001F\u007F]/.test(s2) &&
-              !/[@#]|:\/\//.test(s2) && p2.indexOf(':') === -1 && !/%(2e|2f|5c)/i.test(p2) &&
+              !/[@#]|:\/\//.test(s2) && s2.indexOf('%25') === -1 && p2.indexOf(':') === -1 && !/%(2e|2f|5c)/i.test(p2) &&
               /^\/(?:[A-Za-z0-9_~!$'()*+,;=-]|%[0-9A-Fa-f]{2}|\.(?!\.?(?:\/|$))|\/(?!\/))*$/.test(p2) &&
-              /^(?:[A-Za-z0-9_~!$'()*+,;=\/?&.-]|%[0-9A-Fa-f]{2})*$/.test(q2);
+              /^(?:[A-Za-z0-9_~!$'()*+,=\/?&.-]|%[0-9A-Fa-f]{2})*$/.test(q2);
             var innerKeys = [];
             if (ok && q2) new URLSearchParams(q2).forEach(function (_v, k) { innerKeys.push(k); });
-            // 內層第一個鍵是 event／team／competition／profile 歸上面的分支管；第二個以後照還原，交給 SPA 路由（顧問 §3.1685 定案）。
             if (innerKeys.length && /^(event|team|competition|profile)$/.test(innerKeys[0])) ok = false;
             for (var r = 0; r < innerKeys.length; r++) {
-              if (/^(code|state|liffClientId|liffRedirectUri|liff\.state|fcbHandoff|error|error_description|liff\.hback)$/.test(innerKeys[r])) ok = false;
+              if (/^(code|state|liffClientId|liffRedirectUri|liff\..*|fcbHandoff|error|error_description)$/.test(innerKeys[r])) ok = false;
             }
             if (ok) {
               var raw2 = search.charAt(0) === '?' ? search.slice(1) : search;
@@ -142,13 +141,14 @@
                 }
                 var dk = null;
                 new URLSearchParams(pt).forEach(function (_v, k) { if (dk === null) dk = k; });
-                // 外層與內層重複的外來鍵（例如 lineAppVersion）略過外層；授權參數一律原樣保留。
                 if (!/^(code|state|liffClientId|liffRedirectUri)$/.test(pk) && dk !== null && innerKeys.indexOf(dk) !== -1) continue;
                 kept2.push(pt);
               }
               if (dropped2) {
-                target = p2 + (kept2.length ? '?' + kept2.join('&') : '') + hash;
-                oauth = true;
+                try {
+                  history.replaceState(history.state, '', p2 + (kept2.length ? '?' + kept2.join('&') : '') + hash);
+                  oauth = true;
+                } catch (e4) {}
               }
             }
           }
@@ -178,7 +178,7 @@
               var last = prev.length ? prev[prev.length - 1] : null;
               var n = last && typeof last.n === 'number' && last.n === last.n ? last.n + 1 : prev.length + 1;
               var shownPath = path.replace(/^\/(events|teams|profile)\/[^/?#]+/, '/$1/:id');
-              var entry = { n: n, path: shownPath, q: q, h: h, rewrote: target !== '', auto: auto };
+              var entry = { n: n, path: shownPath, q: q, h: h, rewrote: target !== '' || oauth, auto: auto };
               if (oauth) entry.oauth = true;
               prev.push(entry);
               if (prev.length > 10) prev = prev.slice(prev.length - 10);
