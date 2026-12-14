@@ -1,6 +1,6 @@
 import type { JSX } from 'preact';
 import { lazy, Suspense } from 'preact/compat';
-import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 
 import { emit, on } from '@/core/events';
 import { useGoBack } from '@/core/back-guard';
@@ -49,6 +49,7 @@ import { LegacyCompanionsCard } from '../components/legacy/LegacyCompanionsCard'
 import { LegacyActivityRecordsCard } from '../components/legacy/LegacyActivityRecordsCard';
 import { ProfileQuickBar, type QuickItem } from '../components/legacy/ProfileQuickBar';
 import { focusPushRow, hasPushFocus } from '../components/legacy/push-focus';
+import { readLastQuickTab, writeLastQuickTab } from '../components/legacy/quick-tab-memory';
 import { readLineNotify } from '../data/line-notify-settings';
 import { canCreateShortcut, createHomeShortcut, knownCanCreateShortcut } from '@/features/pwa/shortcut';
 import { toast } from '@/ui/Toast';
@@ -65,7 +66,7 @@ const SportPrefsGate = lazy(() => import('@/features/sport-prefs/SportPrefsGate'
 
 // M-128：移除 eduChildren；M-127：companions 改成就地展開的 LegacyCompanionsCard，
 // 不再走 B 既有 PeopleEditor。
-/** 進「我的」預設展開的頁籤（站長 12-08：推播）。 */
+/** 進「我的」預設展開的頁籤（站長 12-08：推播）；12-14 起只在這台裝置沒記過上次的頁籤時才用。 */
 const DEFAULT_QUICK_KEY = 'line';
 
 type Editor =
@@ -439,6 +440,11 @@ function ProfileContent({
   // 網址 ?open=<key>（首頁浮球、九宮格「開啟通知」）照舊優先；沒帶或帶了不存在的 key 才用預設「推播」（站長 12-08）。
   const openParam = new URLSearchParams(location.search).get('open');
   const openParamValid = !!openParam && quickItems.some((item) => item.key === openParam && !item.action);
+  // 「我的」頁籤記憶（站長 2026-12-14）：上次打開的頁籤還在就打開它，否則回到預設「推播」。
+  const lastQuickKey = useMemo(() => readLastQuickTab(), []);
+  const rememberedQuickKey = lastQuickKey && quickItems.some((item) => item.key === lastQuickKey && !item.action)
+    ? lastQuickKey
+    : DEFAULT_QUICK_KEY;
 
   return (
     <div id="profile-content">
@@ -465,7 +471,8 @@ function ProfileContent({
         items={quickItems}
         groupLabel={t('profile.quick.group')}
         initialOpenKey={editable ? openParam : null}
-        defaultOpenKey={openParamValid ? null : DEFAULT_QUICK_KEY}
+        defaultOpenKey={openParamValid ? null : rememberedQuickKey}
+        onOpenKey={writeLastQuickTab}
       />
 
       {SHOW_FAVORITES && (

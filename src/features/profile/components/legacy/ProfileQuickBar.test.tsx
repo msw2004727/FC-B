@@ -258,4 +258,15 @@ describe('ProfileQuickBar', () => {
     expect(render2).not.toHaveBeenCalled();
     expect((document.getElementById('profile-quick-panel') as HTMLElement).hidden).toBe(true);
   });
+
+  it('onOpenKey：展開項目時回報 key（含預設展開）；收合不回報', () => {
+    const onOpenKey = vi.fn();
+    render(<ProfileQuickBar items={items()} groupLabel="個人設定" defaultOpenKey="b" onOpenKey={onOpenKey} />);
+    expect(onOpenKey).toHaveBeenLastCalledWith('b');
+    fireEvent.click(btn('a'));
+    expect(onOpenKey).toHaveBeenLastCalledWith('a');
+    const calls = onOpenKey.mock.calls.length;
+    fireEvent.click(btn('a'));
+    expect(onOpenKey).toHaveBeenCalledTimes(calls);
+  });
 });
