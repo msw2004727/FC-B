@@ -127,6 +127,8 @@ export interface WebPushRowProps {
   iosStandalone: boolean;
   /** env.ts 的 WEB_PUSH_UI_PUBLIC（由 WebPushSlot 傳入，同上理由）。false＝開通前只給 QA 帳號看。 */
   uiPublic: boolean;
+  /** 手機或平板（含觸控 Mac UA 的 iPad；env.ts 的 isMobileEnv，由 WebPushSlot 傳入，同上理由）：橫幅寫「手機通知」，否則「電腦通知」。 */
+  mobile?: boolean;
   /** 推播頁籤重設計（站長 2026-12-14 同意）：已開啟時橫幅收起，改由推播頁籤「通知方式」卡畫「這台裝置」列。 */
   onReport?: (report: WebPushReport | null) => void;
   /** LINE 內面板的「改收 LINE 通知」；未提供（已綁定）就不畫這個選項。點擊當下同步呼叫（綁定流程第一步是 window.open）。 */
@@ -142,16 +144,7 @@ export interface WebPushReport {
 
 type Sheet = 'none' | 'line' | 'ios' | 'install';
 
-/** 手機或平板（決定橫幅寫「手機通知」或「電腦通知」）。 */
-function isMobileUa(): boolean {
-  try {
-    return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
-  } catch {
-    return false;
-  }
-}
-
-export function WebPushRow({ uid, env, iosStandalone, uiPublic, onReport, onBindLine }: WebPushRowProps): JSX.Element | null {
+export function WebPushRow({ uid, env, iosStandalone, uiPublic, mobile, onReport, onBindLine }: WebPushRowProps): JSX.Element | null {
   const t = useT();
   const wt = useWebPushT();
   const qa = useQaSession(uiPublic ? null : uid);
@@ -277,11 +270,12 @@ export function WebPushRow({ uid, env, iosStandalone, uiPublic, onReport, onBind
 
   const on = env === 'capable' && (view.kind === 'on' || (view.kind === 'sending' && !view.target));
   const busy = view.kind === 'sending';
-  const handleToggleRef = useRef(handleToggle);
-  handleToggleRef.current = handleToggle;
+  // 「通知方式」卡的關閉：只有目前是開著才關（不直接呼叫 handleToggle，關著時它會變成開啟）。
+  const disableRef = useRef<() => void>(() => {});
+  disableRef.current = () => { if (view.kind === 'on') handleToggle(); };
   useEffect(() => {
     if (!onReport) return;
-    onReport({ on, busy, disable: () => handleToggleRef.current() });
+    onReport({ on, busy, disable: () => disableRef.current() });
   }, [on, busy, onReport]);
   useEffect(() => () => onReport?.(null), [onReport]);
 
@@ -340,7 +334,7 @@ export function WebPushRow({ uid, env, iosStandalone, uiPublic, onReport, onBind
             <span class="wp-c-icon" aria-hidden="true"><Bell size={24} /></span>
             <div class="line-notify-row wp-row">
               <span>
-                {wt(isMobileUa() || env !== 'capable' ? 'webPush.titleMobile' : 'webPush.titleDesktop')}
+                {wt(mobile || env !== 'capable' ? 'webPush.titleMobile' : 'webPush.titleDesktop')}
                 <span class="line-notify-sub">{wt(inLine ? 'webPush.inLine' : 'webPush.scope')}</span>
               </span>
               {right}
@@ -384,7 +378,7 @@ export function WebPushRow({ uid, env, iosStandalone, uiPublic, onReport, onBind
           <ol class="wp-steps">
             <li class="is-done">
               <span class="wp-step-n" aria-hidden="true">✓</span>
-              <span class="wp-step-t">{wt('webPush.stepAllow')}<span class="wp-step-s">{wt('webPush.stepDone')}</span></span>
+              <span class="wp-step-t">{wt('webPush.stepAllow')}</span>
             </li>
             <li class="is-now">
               <span class="wp-step-n">2</span>

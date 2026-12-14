@@ -791,10 +791,6 @@ a.social-btn { text-decoration: none; }
 /* 實心按鈕的底色與框線取 currentColor（＝上面共用選擇器的 LINE 綠），不另寫色碼；白字放在內層 span */
 .line-notify-friend-btn.solid { background:currentColor; }
 .line-notify-friend-btn.solid > span { color:#fff; }
-/* Bind/unbind state transition animation */
-/* Login button loading state */
-.line-login-btn.loading { opacity:.6; pointer-events:none; position:relative; }
-.line-login-btn.loading::after { content:''; width:14px; height:14px; border:2px solid #fff; border-top-color:transparent; border-radius:50%; animation:spin .6s linear infinite; display:inline-block; vertical-align:middle; margin-left:.4rem; }
 @keyframes spin { to { transform:rotate(360deg); } }
 
 /* Dark theme */

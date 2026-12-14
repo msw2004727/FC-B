@@ -22,8 +22,8 @@ describe('I 字典與入口靜態檢查', () => {
       const eager = readFileSync(join(PROFILE, 'locales', `${locale}.json`), 'utf8');
       expect(eager, locale).not.toContain('webPush');
       const lazy = JSON.parse(readFileSync(join(PROFILE, 'locales-lazy', `${locale}.json`), 'utf8')) as { webPush: Record<string, string> };
-      // 2026-12-14 推播頁籤重設計：開啟按鈕與三種面板的文字，13 → 29 個鍵。
-      expect(Object.keys(lazy.webPush).length, locale).toBe(29);
+      // 2026-12-14 推播頁籤重設計：開啟按鈕與三種面板的文字，13 → 29 個鍵；審查 P3-6 刪掉與打勾重複的 stepDone → 28。
+      expect(Object.keys(lazy.webPush).length, locale).toBe(28);
     }
   });
 

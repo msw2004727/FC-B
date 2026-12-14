@@ -71,6 +71,11 @@ export function readWebPushEnvInput(): WebPushEnvInput | null {
   }
 }
 
+/** 手機或平板（推播橫幅寫「手機通知」或「電腦通知」）：iOS 用 isIosUa（iPad 的觸控 Mac UA 也算），其餘看 Android／Mobile。 */
+export function isMobileEnv(input: WebPushEnvInput | null): boolean {
+  return !!input && (isIosUa(input.ua, input.maxTouchPoints) || /Android|Mobile/i.test(input.ua));
+}
+
 /** iPhone／iPad 主畫面 App：封鎖時顯示 iPhone 設定步驟。 */
 export function isIosStandaloneEnv(input: WebPushEnvInput | null): boolean {
   return !!input && input.standalone && isIosUa(input.ua, input.maxTouchPoints);

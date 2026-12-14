@@ -24,7 +24,6 @@
     "iosStep3": "再按一次「開啟」",
     "enableTitle": "開啟通知",
     "stepAllow": "允許通知",
-    "stepDone": "已完成",
     "stepInstall": "安裝 App",
     "stepInstallSub": "從桌面開，通知更穩",
     "install": "安裝",
@@ -45,6 +44,7 @@
     "fixed": "固定",
     "rowActivity": "活動異動・取消・留言",
     "rowSystem": "俱樂部・站內信",
-    "confirmActivityOff": "關掉後，活動異動與取消也不會用 LINE 通知你。確定要關閉嗎？"
+    "confirmActivityOff": "關掉後，活動異動與取消也不會用 LINE 通知你。確定要關閉嗎？",
+    "confirmDeviceOff": "關掉後，這台裝置就收不到報名結果與候補遞補通知。確定要關閉嗎？"
   }
 }

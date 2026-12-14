@@ -24,7 +24,6 @@
     "iosStep3": "もう一度「オン」",
     "enableTitle": "通知をオン",
     "stepAllow": "通知を許可",
-    "stepDone": "完了",
     "stepInstall": "アプリを追加",
     "stepInstallSub": "通知がより安定",
     "install": "追加",
@@ -45,6 +44,7 @@
     "fixed": "常時",
     "rowActivity": "変更・中止・コメント",
     "rowSystem": "クラブ・受信箱",
-    "confirmActivityOff": "オフにすると、イベントの変更や中止も LINE で通知されません。オフにしますか？"
+    "confirmActivityOff": "オフにすると、イベントの変更や中止も LINE で通知されません。オフにしますか？",
+    "confirmDeviceOff": "オフにすると、この端末に申込結果や繰り上げの通知が届かなくなります。オフにしますか？"
   }
 }

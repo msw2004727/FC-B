@@ -84,15 +84,18 @@ export function LegacyLineNotifyCard({
   const [devMore, setDevMore] = useState(false);
   const [dev, setDev] = useState<WebPushReport | null>(null);
   const devOn = !!dev?.on;
+  const devRef = useRef(dev);
+  devRef.current = dev;
   const [binding, setBinding] = useState(false);
   const [pendingKey, setPendingKey] = useState<LineNotifyKey | null>(null);
   const [unbinding, setUnbinding] = useState(false);
   const [optimistic, setOptimistic] = useState<LineNotifyState | null>(null);
-  const [fade, setFade] = useState<{ bound?: boolean; unbound?: boolean }>({});
 
   const mountedRef = useRef(true);
+  // 確認框是 await，期間 profile 可能被別處改動（另一分頁、回前景重讀）；確認後以最新的為準。
+  const profileRef = useRef(profile);
+  profileRef.current = profile;
   const abortRef = useRef<AbortController | null>(null);
-  const fadeTimerRef = useRef<number | null>(null);
   // O-1：true＝已加好友（不顯示提示列）、false＝未加（警示列）、null＝查不到（維持一般提示列）。
   const [friend, setFriend] = useState<boolean | null>(null);
   // gen：請求世代，只採用最新一次查詢的結果；forceNext：按過加好友按鈕，下一次回前景強制重查（不受 inFlight 與節流擋）。
@@ -124,25 +127,8 @@ export function LegacyLineNotifyCard({
     return () => {
       mountedRef.current = false;
       abortRef.current?.abort();
-      if (fadeTimerRef.current !== null) {
-        clearTimeout(fadeTimerRef.current);
-        fadeTimerRef.current = null;
-      }
     };
   }, []);
-
-  // A 綁定/解除後加 `fadeIn` class（.35s 動畫）；播完即移除，以便下次可再播。
-  function triggerFade(kind: 'bound' | 'unbound'): void {
-    if (fadeTimerRef.current !== null) {
-      clearTimeout(fadeTimerRef.current);
-      fadeTimerRef.current = null;
-    }
-    setFade({ [kind]: true });
-    fadeTimerRef.current = window.setTimeout(() => {
-      fadeTimerRef.current = null;
-      if (mountedRef.current) setFade({});
-    }, 500);
-  }
 
   const displayName = (() => {
     const v = profile['displayName'];
@@ -213,7 +199,6 @@ export function LegacyLineNotifyCard({
         if (!mountedRef.current) return;
         const payload = buildLineNotifyPayload().lineNotify;
         onSaved({ lineNotify: payload });
-        triggerFade('bound');
       })
       .catch(() => {
         if (!mountedRef.current) return;
@@ -239,8 +224,7 @@ export function LegacyLineNotifyCard({
     const current = readLineNotify(profile);
     if (!current.bound) { restoreInput(); return; }
 
-    const raw = profile['lineNotify'];
-    const nextRaw = buildToggledLineNotifyFromRaw(raw, key);
+    let nextRaw = buildToggledLineNotifyFromRaw(profile['lineNotify'], key);
     if (!nextRaw) { restoreInput(); return; }
 
     // 重要類關掉前先確認（伺服器先看個人設定，關掉後活動取消也不會送）。確認框開著時先把開關停在原位。
@@ -251,6 +235,12 @@ export function LegacyLineNotifyCard({
       if (!mountedRef.current) return;
       setPendingKey(null);
       if (!ok) return;
+      // 確認框開著期間 profile 可能變了：以最新的重算；已解除綁定或已經是關的就不再寫。
+      const latest = profileRef.current;
+      const latestState = readLineNotify(latest);
+      if (!latestState.bound || !latestState.settings[key]) { restoreInput(); return; }
+      nextRaw = buildToggledLineNotifyFromRaw(latest['lineNotify'], key);
+      if (!nextRaw) { restoreInput(); return; }
       if (input) input.checked = false;
     }
 
@@ -281,6 +271,14 @@ export function LegacyLineNotifyCard({
     }
   }
 
+  // 關掉這台裝置前先確認（比照 LINE 活動開關）；確認框開著時推播列狀態若已改變，由 disable 自己判斷。
+  async function handleDeviceOff(): Promise<void> {
+    setDevMore(false);
+    const ok = await appConfirm(pt('confirmDeviceOff'));
+    if (!ok || !mountedRef.current) return;
+    devRef.current?.disable();
+  }
+
   async function handleUnbind(): Promise<void> {
     if (unbinding) return;
     const ok = await appConfirm(
@@ -299,7 +297,6 @@ export function LegacyLineNotifyCard({
       await saveLineNotify(uid, payload);
       if (!mountedRef.current) return;
       onSaved({ lineNotify: payload });
-      triggerFade('unbound');
       toast.show({ message: lt('已解除 LINE 綁定', '已解除 LINE 綁定') });
     } catch {
       if (!mountedRef.current) return;
@@ -379,7 +376,7 @@ export function LegacyLineNotifyCard({
                     type="button"
                     class="outline-btn small profile-action-btn is-danger"
                     disabled={dev.busy}
-                    onClick={() => { setDevMore(false); dev.disable(); }}
+                    onClick={() => { void handleDeviceOff(); }}
                   >
                     {pt('deviceOff')}
                   </button>
@@ -388,7 +385,7 @@ export function LegacyLineNotifyCard({
             </>
           )}
 
-          <div class={`pn-row pn-way${fade.bound || fade.unbound ? ' fadeIn' : ''}`}>
+          <div class="pn-row pn-way">
             <span class="pn-ico is-line" aria-hidden="true"><LineMark size={18} /></span>
             <span class="pn-t">LINE</span>
             {bound ? (
@@ -480,7 +477,7 @@ export function LegacyLineNotifyCard({
       <div class="pn-sec">
         <div class="pn-head"><span class="pn-dot is-imp" aria-hidden="true"></span>{pt('tierImportant')}</div>
         <div class="pn-card">
-          <div class={`pn-row${devOn ? '' : ' is-off'}`}>
+          <div class="pn-row">
             <span class="pn-t">{pt('rowSignup')}</span>
             <span class="pn-ch" aria-hidden="true"><Bell size={15} /></span>
             <span class="pn-fixed">{pt('fixed')}</span>

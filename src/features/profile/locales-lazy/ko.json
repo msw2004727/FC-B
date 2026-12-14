@@ -24,7 +24,6 @@
     "iosStep3": "다시 ‘켜기’",
     "enableTitle": "알림 켜기",
     "stepAllow": "알림 허용",
-    "stepDone": "완료",
     "stepInstall": "앱 설치",
     "stepInstallSub": "알림이 더 안정적",
     "install": "설치",
@@ -45,6 +44,7 @@
     "fixed": "고정",
     "rowActivity": "변경・취소・댓글",
     "rowSystem": "클럽・받은편지함",
-    "confirmActivityOff": "끄면 이벤트 변경과 취소도 LINE으로 알려드리지 않아요. 끌까요?"
+    "confirmActivityOff": "끄면 이벤트 변경과 취소도 LINE으로 알려드리지 않아요. 끌까요?",
+    "confirmDeviceOff": "끄면 이 기기에서 신청 결과와 대기 승급 알림을 받을 수 없어요. 끌까요?"
   }
 }

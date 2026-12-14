@@ -84,12 +84,13 @@ describe('U 推播列', () => {
     expect(container.querySelector('.wp-block + .wp-sep')).not.toBeNull();
   });
 
-  it('手機 UA 寫「開啟手機通知」', async () => {
+  it('手機／平板（WebPushSlot 傳 mobile）寫「開啟手機通知」；電腦寫「開啟電腦通知」', async () => {
     use(fakeWorld());
-    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Linux; Android 14) Mobile Safari/537.36');
-    const { container } = render(<WebPushRow uid="u1" env="capable" iosStandalone={false} uiPublic={false} />);
+    const { container, rerender } = render(<WebPushRow uid="u1" env="capable" iosStandalone={false} uiPublic={false} mobile />);
     await waitFor(() => expect(stateOf(container)).toBe('off'));
     expect(container.querySelector('.wp-row')?.textContent).toContain('開啟手機通知');
+    rerender(<WebPushRow uid="u1" env="capable" iosStandalone={false} uiPublic={false} mobile={false} />);
+    expect(container.querySelector('.wp-row')?.textContent).toContain('開啟電腦通知');
   });
 
   it('按「開啟」：同步詢問權限 → S（轉圈）→ 橫幅收起、回報 on＋開啟提示；沒有安裝事件就不出面板', async () => {
@@ -130,6 +131,60 @@ describe('U 推播列', () => {
     const { getDeferredInstallPrompt } = await import('@/features/pwa/pwa-install');
     expect(getDeferredInstallPrompt()).toBeNull();
     await waitFor(() => expect(sheetOf()).toBeNull());
+  });
+
+  it('已經是主畫面 App：即使有安裝事件也不出面板，改跳開啟提示', async () => {
+    use(fakeWorld());
+    const prompt = vi.fn(() => Promise.resolve());
+    _setDeferredInstallPromptForTest({ prompt, userChoice: Promise.resolve({ outcome: 'accepted', platform: 'web' }) } as unknown as BeforeInstallPromptEvent);
+    const mm = vi.fn((q: string) => ({ matches: q.includes('standalone'), media: q, addEventListener() {}, removeEventListener() {} }));
+    const orig = window.matchMedia;
+    window.matchMedia = mm as unknown as typeof window.matchMedia;
+    try {
+      const { container } = render(<WebPushRow uid="u1" env="capable" iosStandalone={false} uiPublic={false} />);
+      await waitFor(() => expect(stateOf(container)).toBe('off'));
+      fireEvent.click(openOf(container));
+      await waitFor(() => expect(toast.show).toHaveBeenCalledWith({ message: '已開啟手機／電腦通知' }));
+      expect(sheetOf()).toBeNull();
+      expect(prompt).not.toHaveBeenCalled();
+    } finally {
+      window.matchMedia = orig;
+    }
+  });
+
+  it('面板開著時安裝事件被首頁浮球用掉：按安裝不呼叫 prompt()，只關面板', async () => {
+    use(fakeWorld());
+    const prompt = vi.fn(() => Promise.resolve());
+    _setDeferredInstallPromptForTest({ prompt, userChoice: Promise.resolve({ outcome: 'accepted', platform: 'web' }) } as unknown as BeforeInstallPromptEvent);
+    const { container } = render(<WebPushRow uid="u1" env="capable" iosStandalone={false} uiPublic={false} />);
+    await waitFor(() => expect(stateOf(container)).toBe('off'));
+    fireEvent.click(openOf(container));
+    await waitFor(() => expect(sheetOf()).not.toBeNull());
+    const { clearDeferredInstallPrompt } = await import('@/features/pwa/pwa-install');
+    clearDeferredInstallPrompt();
+    fireEvent.click(sheetOf()!.querySelector('.wp-step-b')!);
+    expect(prompt).not.toHaveBeenCalled();
+    await waitFor(() => expect(sheetOf()).toBeNull());
+  });
+
+  it('安裝面板第一步「允許通知」只有打勾，不再重複「已完成」', async () => {
+    use(fakeWorld());
+    _setDeferredInstallPromptForTest({ prompt: vi.fn(() => Promise.resolve()), userChoice: Promise.resolve({ outcome: 'accepted', platform: 'web' }) } as unknown as BeforeInstallPromptEvent);
+    const { container } = render(<WebPushRow uid="u1" env="capable" iosStandalone={false} uiPublic={false} />);
+    await waitFor(() => expect(stateOf(container)).toBe('off'));
+    fireEvent.click(openOf(container));
+    await waitFor(() => expect(sheetOf()).not.toBeNull());
+    expect(sheetOf()!.textContent).not.toContain('已完成');
+  });
+
+  it('回報的 disable 只在開著時關；關著時呼叫不會變成開啟', async () => {
+    const w = use(fakeWorld());
+    const rep = reporter();
+    render(<WebPushRow uid="u1" env="capable" iosStandalone={false} uiPublic={false} onReport={rep.fn} />);
+    await waitFor(() => expect(rep.last()).toMatchObject({ on: false, busy: false }));
+    act(() => { rep.last()!.disable(); });
+    expect(w.calls).not.toContain('requestPermission');
+    expect(rep.last()?.busy).toBe(false);
   });
 
   it('展開時不詢問權限', async () => {

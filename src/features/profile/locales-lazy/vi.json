@@ -24,7 +24,6 @@
     "iosStep3": "Nhấn “Bật” lần nữa",
     "enableTitle": "Bật thông báo",
     "stepAllow": "Cho phép thông báo",
-    "stepDone": "Xong",
     "stepInstall": "Cài app",
     "stepInstallSub": "Thông báo ổn định hơn",
     "install": "Cài",
@@ -45,6 +44,7 @@
     "fixed": "Luôn bật",
     "rowActivity": "Đổi・Hủy・Bình luận",
     "rowSystem": "CLB・Hộp thư",
-    "confirmActivityOff": "Nếu tắt, LINE sẽ không báo khi sự kiện thay đổi hoặc bị hủy. Tắt chứ?"
+    "confirmActivityOff": "Nếu tắt, LINE sẽ không báo khi sự kiện thay đổi hoặc bị hủy. Tắt chứ?",
+    "confirmDeviceOff": "Nếu tắt, thiết bị này sẽ không nhận thông báo kết quả đăng ký và lên từ danh sách chờ. Tắt chứ?"
   }
 }

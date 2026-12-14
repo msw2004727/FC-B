@@ -506,10 +506,10 @@ describe('LegacyLineNotifyCard — 11-09 文案與「收不到通知？」提示
       expect(row.firstElementChild?.textContent).toBe(text);
       expect(row.closest('.pn-sec')?.querySelector('.pn-head')?.textContent).toBe(tier);
     }
-    // 重要級另有「報名結果・候補遞補」固定列（走這台裝置；裝置沒開時變灰）。
+    // 重要級另有「報名結果・候補遞補」固定列（走這台裝置；照站長同意的預覽，裝置沒開時也不變灰）。
     const fixed = container.querySelector('.pn-fixed')!.closest('.pn-row')!;
     expect(fixed.firstElementChild?.textContent).toBe('報名結果・候補遞補');
-    expect(fixed.classList.contains('is-off')).toBe(true);
+    expect(fixed.classList.contains('is-off')).toBe(false);
   });
 
   it('關掉活動開關先確認；確定後寫入，toast 用列名', async () => {
@@ -526,6 +526,39 @@ describe('LegacyLineNotifyCard — 11-09 文案與「收不到通知？」提示
     });
     const [, payload] = vi.mocked(saveLineNotify).mock.calls[0]!;
     expect((payload['settings'] as Record<string, unknown>)['activity']).toBe(false);
+  });
+
+  it('確認框開著期間 profile 變了：以最新的重算後寫回；已經是關的就不寫', async () => {
+    let resolveConfirm: (v: boolean) => void = () => {};
+    vi.mocked(appConfirm).mockImplementation(() => new Promise<boolean>((r) => { resolveConfirm = r; }));
+    vi.mocked(saveLineNotify).mockResolvedValue(undefined as never);
+    const { container, rerender } = render(
+      <LegacyLineNotifyCard uid="u1" profile={BOUND_PROFILE} onSaved={() => {}} />,
+    );
+    fireEvent.click(container.querySelector('#line-toggle-activity') as HTMLInputElement);
+    expect(appConfirm).toHaveBeenCalledTimes(1);
+    // 期間別處把 system 打開（例如另一分頁）：確認後寫回要保留這個變動。
+    rerender(
+      <LegacyLineNotifyCard uid="u1" profile={makeProfile({ lineNotify: { bound: true, boundAt: '2025/01/02', settings: { activity: true, system: true, tournament: true } } })} onSaved={() => {}} />,
+    );
+    resolveConfirm(true);
+    await waitFor(() => expect(saveLineNotify).toHaveBeenCalledTimes(1));
+    const [, payload] = vi.mocked(saveLineNotify).mock.calls[0]!;
+    expect(payload['settings']).toMatchObject({ activity: false, system: true, tournament: true });
+
+    // 再一次：確認框開著期間 activity 已在別處關掉 → 確認後不再寫。
+    vi.mocked(saveLineNotify).mockClear();
+    const ON = makeProfile({ lineNotify: { bound: true, boundAt: '2025/01/02', settings: { activity: true, system: true, tournament: true } } });
+    rerender(<LegacyLineNotifyCard uid="u1" profile={ON} onSaved={() => {}} />);
+    fireEvent.click(container.querySelector('#line-toggle-activity') as HTMLInputElement);
+    rerender(
+      <LegacyLineNotifyCard uid="u1" profile={makeProfile({ lineNotify: { bound: true, boundAt: '2025/01/02', settings: { activity: false, system: true, tournament: true } } })} onSaved={() => {}} />,
+    );
+    resolveConfirm(true);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(saveLineNotify).not.toHaveBeenCalled();
+    expect((container.querySelector('#line-toggle-activity') as HTMLInputElement).checked).toBe(false);
   });
 
   it('關掉活動開關：確認框取消 → 不寫入，開關留在開', async () => {
@@ -835,7 +868,8 @@ describe('LegacyLineNotifyCard — O-1 自動確認有沒有加好友', () => {
 });
 
 describe('LegacyLineNotifyCard — 推播頁籤重設計：這台裝置', () => {
-  it('裝置通知已開：通知方式卡出現「這台裝置・已開啟」，⋯ 裡按關閉呼叫回報的 disable；固定列不再變灰', async () => {
+  it('裝置通知已開：通知方式卡出現「這台裝置・已開啟」，⋯ 裡按關閉先確認，確定才呼叫回報的 disable', async () => {
+    vi.mocked(appConfirm).mockResolvedValue(true);
     const disable = vi.fn();
     device.report = { on: true, busy: false, disable };
     const { container } = render(
@@ -851,8 +885,25 @@ describe('LegacyLineNotifyCard — 推播頁籤重設計：這台裝置', () => 
     fireEvent.click(row.querySelector('.pn-more') as HTMLElement);
     const off = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === '關閉這台裝置的通知')!;
     fireEvent.click(off);
-    expect(disable).toHaveBeenCalledTimes(1);
+    expect(appConfirm).toHaveBeenCalledWith('關掉後，這台裝置就收不到報名結果與候補遞補通知。確定要關閉嗎？');
+    await waitFor(() => expect(disable).toHaveBeenCalledTimes(1));
     expect(container.querySelector('.pn-fixed')!.closest('.pn-row')!.classList.contains('is-off')).toBe(false);
+  });
+
+  it('關閉這台裝置：確認框按取消就不關', async () => {
+    vi.mocked(appConfirm).mockResolvedValue(false);
+    const disable = vi.fn();
+    device.report = { on: true, busy: false, disable };
+    const { container } = render(
+      <LegacyLineNotifyCard uid="u1" profile={BOUND_PROFILE} onSaved={() => {}} embedded />,
+    );
+    const row = await waitFor(() => container.querySelector('.pn-row.wp-block') as HTMLElement);
+    fireEvent.click(row.querySelector('.pn-more') as HTMLElement);
+    fireEvent.click(Array.from(container.querySelectorAll('button')).find((b) => b.textContent === '關閉這台裝置的通知')!);
+    expect(appConfirm).toHaveBeenCalledTimes(1);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(disable).not.toHaveBeenCalled();
   });
 
   it('裝置通知沒開（或不支援）：通知方式卡只有 LINE', () => {

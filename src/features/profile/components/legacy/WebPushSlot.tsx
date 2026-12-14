@@ -7,7 +7,7 @@ import type { JSX } from 'preact';
 import { lazy, Suspense } from 'preact/compat';
 import { useMemo } from 'preact/hooks';
 import type { WebPushReport } from '../../web-push/WebPushRow';
-import { detectWebPushEnv, isIosStandaloneEnv, readWebPushEnvInput, WEB_PUSH_UI_PUBLIC } from '../../web-push/env';
+import { detectWebPushEnv, isIosStandaloneEnv, isMobileEnv, readWebPushEnvInput, WEB_PUSH_UI_PUBLIC } from '../../web-push/env';
 
 // 分塊載入失敗時只是不畫這一列，不讓個人頁進錯誤畫面（LINE 區照常）。
 const WebPushRow = lazy(() => import('../../web-push/WebPushRow').catch(() => ({ default: () => null })));
@@ -27,7 +27,7 @@ export function WebPushSlot({ uid, onReport, onBindLine }: {
   if (env === 'unsupported' || !uid) return null;
   return (
     <Suspense fallback={WEB_PUSH_UI_PUBLIC ? PLACEHOLDER : null}>
-      <WebPushRow uid={uid} env={env} iosStandalone={isIosStandaloneEnv(input)} uiPublic={WEB_PUSH_UI_PUBLIC} onReport={onReport} onBindLine={onBindLine} />
+      <WebPushRow uid={uid} env={env} iosStandalone={isIosStandaloneEnv(input)} uiPublic={WEB_PUSH_UI_PUBLIC} mobile={isMobileEnv(input)} onReport={onReport} onBindLine={onBindLine} />
     </Suspense>
   );
 }
