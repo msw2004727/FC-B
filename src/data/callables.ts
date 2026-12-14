@@ -146,6 +146,8 @@ import type {
   SubgroupInviteResponse,
   SubmitContactMessageRequest,
   SubmitContactMessageResponse,
+  SubmitReportRequest,
+  SubmitReportResponse,
   SyncGroupActionStatusRequest,
   SyncGroupActionStatusResponse,
   SyncUserRoleRequest,
@@ -305,6 +307,7 @@ export interface CallableMap {
   socialAction: { req: SocialActionRequest; res: SocialActionResponse };
   subgroupInvite: { req: SubgroupInviteRequest; res: SubgroupInviteResponse };
   submitContactMessage: { req: SubmitContactMessageRequest; res: SubmitContactMessageResponse };
+  submitReport: { req: SubmitReportRequest; res: SubmitReportResponse };
   syncGroupActionStatus: { req: SyncGroupActionStatusRequest; res: SyncGroupActionStatusResponse };
   syncUserRole: { req: SyncUserRoleRequest; res: SyncUserRoleResponse };
   translateTexts: { req: TranslateTextsRequest; res: TranslateTextsResponse };

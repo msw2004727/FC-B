@@ -81,7 +81,7 @@ export const REVIEWER_DEMO_EVENT_ID = 'rv-demo-event-0001';
 /** 示範活動頁路徑（events 功能的 /events/:id）。 */
 export const REVIEWER_DEMO_EVENT_PATH = `/events/${REVIEWER_DEMO_EVENT_ID}`;
 
-export type ReviewerDemoKind = 'signup' | 'report' | 'delete';
+export type ReviewerDemoKind = 'signup' | 'report' | 'delete' | 'block' | 'unblock' | 'deleteComment';
 
 /** 示範回應對話框（兩行文字＋知道了）。文字與對話框在 review-login 功能裡，用到時才載入。 */
 export async function showReviewerDemo(kind: ReviewerDemoKind): Promise<void> {

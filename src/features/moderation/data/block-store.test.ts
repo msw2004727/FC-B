@@ -1,0 +1,239 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({
+  callFn: vi.fn(),
+  getDoc: vi.fn(),
+  doc: vi.fn((_db: unknown, ...path: string[]) => ({ path: path.join('/') })),
+  uid: null as string | null,
+  reviewer: false,
+  demo: vi.fn(),
+  peekGraph: vi.fn(),
+  loadGraph: vi.fn(),
+}));
+vi.mock('@/data/callables', () => ({ callFn: mocks.callFn, registerMock: vi.fn() }));
+vi.mock('@/data/firebase', () => ({ getFirebase: async () => ({ db: {} }) }));
+vi.mock('firebase/firestore', () => ({ doc: mocks.doc, getDoc: mocks.getDoc }));
+vi.mock('@/data/auth', () => ({ getLastKnownAuthUid: () => mocks.uid }));
+vi.mock('@/data/reviewer-mode', () => ({
+  isReviewerMode: () => mocks.reviewer,
+  showReviewerDemo: mocks.demo,
+}));
+vi.mock('@/features/profile/friends/friends-cache', () => ({
+  peekGraph: mocks.peekGraph,
+  loadGraph: mocks.loadGraph,
+}));
+
+import { SocialCallError } from '@/features/profile/friends/social-callable';
+import {
+  _resetBlockStoreForTest,
+  blockUser,
+  ensureBlockList,
+  getBlockCount,
+  getBlockedList,
+  isBlockBusy,
+  isBlocked,
+  isBlockListLoaded,
+  subscribeBlocks,
+  unblockUser,
+} from './block-store';
+
+const ME = 'U' + 'a'.repeat(32);
+const PEER = 'U' + 'b'.repeat(32);
+const OTHER = 'U' + 'c'.repeat(32);
+
+function snap(data: unknown) {
+  return { exists: () => data !== null, data: () => data };
+}
+
+function socialOk(extra: Record<string, unknown> = {}) {
+  return {
+    ok: true,
+    entry: null,
+    pendingOut: false,
+    pendingIn: false,
+    counts: { following: 0, friends: 0 },
+    ...extra,
+  };
+}
+
+function flush(): Promise<void> {
+  return new Promise((r) => setTimeout(r, 0));
+}
+
+beforeEach(() => {
+  _resetBlockStoreForTest();
+  mocks.uid = ME;
+  mocks.reviewer = false;
+  mocks.callFn.mockReset();
+  mocks.getDoc.mockReset();
+  mocks.getDoc.mockResolvedValue(snap(null));
+  mocks.doc.mockClear();
+  mocks.demo.mockReset();
+  mocks.demo.mockResolvedValue(undefined);
+  mocks.peekGraph.mockReset();
+  mocks.peekGraph.mockReturnValue(undefined);
+  mocks.loadGraph.mockReset();
+  mocks.loadGraph.mockResolvedValue(undefined);
+});
+
+describe('block-store', () => {
+  it('同一 owner 連呼叫 ensureBlockList 三次只 getDoc 一次，路徑正確', async () => {
+    await Promise.all([ensureBlockList(), ensureBlockList(), ensureBlockList()]);
+    await ensureBlockList();
+    expect(mocks.getDoc).toHaveBeenCalledTimes(1);
+    expect(mocks.doc).toHaveBeenCalledWith({}, 'users', ME, 'pmMeta', 'blocks');
+  });
+
+  it('文件不存在＝空名單且 loaded', async () => {
+    await ensureBlockList();
+    expect(isBlockListLoaded()).toBe(true);
+    expect(getBlockedList()).toEqual([]);
+    expect(isBlocked(PEER)).toBe(false);
+  });
+
+  it('解析 n／p／at 並略過壞列、名稱為空白時用空字串', async () => {
+    mocks.getDoc.mockResolvedValue(
+      snap({
+        list: {
+          [PEER]: { n: 'Alice', p: 'https://a', at: 200 },
+          [OTHER]: { n: 'Bob', at: 100 },
+          Ublank: { n: '   ', p: 9, at: 50 },
+          Ubad1: { n: 'no at' },
+          Ubad2: { at: 60 },
+          Ubad3: { n: 5, at: 10 },
+        },
+        count: 2,
+      }),
+    );
+    await ensureBlockList();
+    expect(getBlockedList()).toEqual([
+      { uid: PEER, name: 'Alice', photo: 'https://a', at: 200 },
+      { uid: OTHER, name: 'Bob', photo: null, at: 100 },
+      { uid: 'Ublank', name: '', photo: null, at: 50 },
+    ]);
+  });
+
+  it('getDoc 失敗不 throw、loaded=true、不重讀', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      mocks.getDoc.mockRejectedValue(new Error('boom'));
+      await expect(ensureBlockList()).resolves.toBeUndefined();
+      expect(isBlockListLoaded()).toBe(true);
+      await ensureBlockList();
+      expect(mocks.getDoc).toHaveBeenCalledTimes(1);
+      expect(getBlockedList()).toEqual([]);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('換 owner 會清空並重讀', async () => {
+    mocks.getDoc.mockResolvedValueOnce(snap({ list: { [PEER]: { n: 'Alice', at: 1 } }, count: 1 }));
+    await ensureBlockList();
+    expect(isBlocked(PEER)).toBe(true);
+    mocks.uid = OTHER;
+    expect(isBlocked(PEER)).toBe(false);
+    mocks.getDoc.mockResolvedValueOnce(snap({ list: { [ME]: { n: 'Me', at: 2 } }, count: 1 }));
+    await ensureBlockList();
+    expect(mocks.getDoc).toHaveBeenCalledTimes(2);
+    expect(mocks.doc).toHaveBeenLastCalledWith({}, 'users', OTHER, 'pmMeta', 'blocks');
+    expect(isBlocked(ME)).toBe(true);
+  });
+
+  it('blockUser 送 block、更新名單與 count，並重讀已載入的好友快取', async () => {
+    await ensureBlockList();
+    mocks.callFn.mockResolvedValue(socialOk({ blocked: true, blockCount: 7 }));
+    mocks.peekGraph.mockReturnValue({ entries: [] });
+    const r = await blockUser({ uid: PEER, name: 'Alice', photo: 'https://a' });
+    expect(r).toBe('ok');
+    expect(mocks.callFn).toHaveBeenCalledWith(
+      'socialAction',
+      expect.objectContaining({ action: 'block', peerUid: PEER }),
+      expect.any(Object),
+    );
+    expect(isBlocked(PEER)).toBe(true);
+    expect(getBlockCount()).toBe(7);
+    expect(getBlockedList()[0]).toMatchObject({ uid: PEER, name: 'Alice', photo: 'https://a' });
+    await flush();
+    expect(mocks.peekGraph).toHaveBeenCalledWith(ME);
+    expect(mocks.loadGraph).toHaveBeenCalledWith(ME, { force: true });
+  });
+
+  it('好友快取未載入時 blockUser 不呼叫 loadGraph', async () => {
+    await ensureBlockList();
+    mocks.callFn.mockResolvedValue(socialOk({ blocked: true, blockCount: 1 }));
+    mocks.peekGraph.mockReturnValue(undefined);
+    await blockUser({ uid: PEER, name: 'Alice' });
+    await flush();
+    expect(mocks.peekGraph).toHaveBeenCalledWith(ME);
+    expect(mocks.loadGraph).not.toHaveBeenCalled();
+  });
+
+  it('blockUser 失敗時名單不變並丟 SocialCallError', async () => {
+    await ensureBlockList();
+    mocks.callFn.mockRejectedValue({ details: { code: 'BLOCK_LIST_FULL' } });
+    let caught: unknown;
+    try {
+      await blockUser({ uid: PEER, name: 'Alice' });
+    } catch (e) {
+      caught = e;
+    }
+    expect(caught).toBeInstanceOf(SocialCallError);
+    expect((caught as SocialCallError).code).toBe('BLOCK_LIST_FULL');
+    expect(isBlocked(PEER)).toBe(false);
+    expect(isBlockBusy(PEER)).toBe(false);
+  });
+
+  it('審查模式 blockUser／unblockUser 顯示示範、不呼叫伺服器', async () => {
+    mocks.reviewer = true;
+    await ensureBlockList();
+    expect(await blockUser({ uid: PEER, name: 'Alice' })).toBe('demo');
+    expect(await unblockUser(PEER)).toBe('demo');
+    expect(mocks.demo).toHaveBeenNthCalledWith(1, 'block');
+    expect(mocks.demo).toHaveBeenNthCalledWith(2, 'unblock');
+    expect(mocks.callFn).not.toHaveBeenCalled();
+    expect(isBlocked(PEER)).toBe(false);
+  });
+
+  it('unblockUser 成功後移除封鎖', async () => {
+    mocks.getDoc.mockResolvedValue(snap({ list: { [PEER]: { n: 'Alice', at: 1 } }, count: 1 }));
+    await ensureBlockList();
+    expect(isBlocked(PEER)).toBe(true);
+    mocks.callFn.mockResolvedValue(socialOk({ blocked: false, blockCount: 0 }));
+    expect(await unblockUser(PEER)).toBe('ok');
+    expect(mocks.callFn).toHaveBeenCalledWith(
+      'socialAction',
+      expect.objectContaining({ action: 'unblock', peerUid: PEER }),
+      expect.any(Object),
+    );
+    expect(isBlocked(PEER)).toBe(false);
+    expect(getBlockCount()).toBe(0);
+    expect(mocks.peekGraph).not.toHaveBeenCalled();
+  });
+
+  it('getBlockedList 由新到舊', async () => {
+    mocks.getDoc.mockResolvedValue(
+      snap({
+        list: {
+          [PEER]: { n: 'A', at: 100 },
+          [OTHER]: { n: 'B', at: 300 },
+          ['U' + 'd'.repeat(32)]: { n: 'C', at: 200 },
+        },
+        count: 3,
+      }),
+    );
+    await ensureBlockList();
+    expect(getBlockedList().map((p) => p.at)).toEqual([300, 200, 100]);
+  });
+
+  it('subscribe 會收到通知', async () => {
+    const fn = vi.fn();
+    const unsub = subscribeBlocks(fn);
+    await ensureBlockList();
+    expect(fn).toHaveBeenCalled();
+    const before = fn.mock.calls.length;
+    await ensureBlockList();
+    expect(fn.mock.calls.length).toBe(before);
+    unsub();
+  });
+});
