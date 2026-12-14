@@ -94,9 +94,8 @@ describe('名單列提醒：說明和黃色標籤同字時不寫第二行（顧�
     expect(rowOf('陳一').querySelector('[data-roster-attn]')).toBeNull();
     expect(rowOf('陳二').querySelector('[data-roster-attn]')?.textContent).toBe('年齡不符，請改組別');
     expect(rowOf('陳三').querySelector('[data-roster-attn]')?.textContent).toBe('年齡不符，請改組別；待補真名');
-    // 有提醒又有兩顆職稱的列：照樣全部顯示，但不套多標籤縮排（crs-m），名字那行自然換行
+    // 有提醒又有兩顆職稱的列：照樣全部顯示，名字那行自然換行
     expect(rowOf('陳三').querySelectorAll('[data-staff-label]')).toHaveLength(2);
     expect(rowOf('陳三').className).toContain('crs crs-coach');
-    expect(rowOf('陳三').className).not.toContain('crs-m');
   });
 });

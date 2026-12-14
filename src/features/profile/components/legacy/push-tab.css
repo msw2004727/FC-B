@@ -1,0 +1,34 @@
+/* 推播頁籤（2026-12-14 站長同意預覽 push-tab-redesign）：「通知方式」卡＋重要／一般／可選三級列表。
+   只用既有變數（legacy-vars.css）；開關沿用全站 .toggle-switch；LINE 綠沿用 profile.css 的 #06C755。 */
+.pn-sec { margin: 0 0 14px; }
+.wp-sep + .pn-sec, .profile-quick-help + .pn-sec { margin-top: var(--space-2); }
+.pn-head { display: flex; align-items: center; gap: 6px; margin: 0 2px 6px; font-size: .74rem; font-weight: 700; color: var(--text-muted); white-space: nowrap; }
+.pn-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--text-muted); }
+.pn-dot.is-imp { background: var(--danger); }
+.pn-dot.is-gen { background: var(--accent); }
+.pn-card { overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-card); }
+.pn-row { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 8px 12px; }
+.pn-card > * + * { border-top: 1px solid var(--border); }
+.pn-row.pn-way { min-height: 56px; }
+.pn-t { flex: 1 1 auto; min-width: 0; overflow: hidden; font-size: .86rem; font-weight: 600; color: var(--text-primary); white-space: nowrap; text-overflow: ellipsis; }
+.pn-row.is-off .pn-t { color: var(--text-muted); }
+.pn-row.is-off .pn-ch, .pn-row.is-off .toggle-switch { opacity: .45; }
+.pn-ch { display: inline-flex; flex: 0 0 auto; gap: 4px; color: var(--text-muted); }
+.pn-ch svg { display: block; }
+.pn-ch .is-line { color: #06C755; }
+.pn-fixed { flex: 0 0 auto; padding: .18rem .55rem; border-radius: var(--radius-full); background: var(--bg-elevated); color: var(--text-muted); font-size: .7rem; font-weight: 700; white-space: nowrap; }
+.pn-ico { display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 50%; background: var(--accent-bg); color: var(--accent); }
+.pn-ico.is-line { background: rgba(6, 199, 85, .15); color: #06C755; }
+.pn-st { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 5px; color: var(--accent); font-size: .74rem; font-weight: 700; white-space: nowrap; }
+.pn-st::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.pn-st.is-line { color: #06C755; }
+.pn-st.is-warn { color: var(--warning); }
+.pn-st.is-busy { color: var(--text-muted); }
+.pn-more { flex: 0 0 auto; min-width: 36px; min-height: 36px; padding: 0; border: 0; background: transparent; color: var(--text-muted); font: inherit; font-size: 1.1rem; line-height: 1; cursor: pointer; }
+.pn-more[aria-expanded="true"] { color: var(--accent); }
+.pn-btn { flex: 0 0 auto; min-height: 34px; padding: .38rem .9rem; border: 1px solid currentColor; border-radius: 10px; background: transparent; color: var(--accent); font: inherit; font-size: .8rem; font-weight: 700; white-space: nowrap; cursor: pointer; }
+.pn-btn.is-line { color: #06C755; }
+.pn-btn:disabled { opacity: .6; cursor: progress; }
+.pn-detail { padding: 6px 12px 10px; }
+.pn-detail .line-notify-row > span:last-child { color: var(--text-muted); }
+.pn-unbind { margin-top: .5rem; text-align: center; }

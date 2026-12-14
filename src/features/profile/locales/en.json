@@ -140,9 +140,6 @@
     "noClubs": "None"
   },
   "lineNotifyCard": {
-    "toggleActivity": "Event notifications (signup, waitlist, changes)",
-    "toggleSystem": "System notifications (inbox/announcements)",
-    "toggleTournament": "Tournament notifications (signup/schedule updates)",
     "friendHint": "No alerts? Add us first",
     "openOfficial": "Open official account",
     "notFriendHint": "Not friends yet: no LINE alerts",

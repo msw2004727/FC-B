@@ -18,6 +18,7 @@ import type { CpGenerateScheduleInput, CpPreviewRow } from '../data/cp-callables
 import {
   allVenueIdx,
   dayClock,
+  dayKey,
   initialDays,
   parseScheduleForm,
   previewFromResult,
@@ -26,7 +27,7 @@ import {
   type ParsedSchedule,
 } from '../data/host-write';
 import { CP_READ_LIMIT } from '../data/types';
-import type { CompetitionDoc, SchedBreak, StaffDoc, SummaryEntry } from '../data/types';
+import type { CompetitionDoc, DivisionDoc, SchedBreak, StaffDoc, SummaryEntry } from '../data/types';
 import { taipeiParts } from '../format';
 import { formatKickoffClock, withBreaks } from '../data/schedule-present';
 import { matchDayOf } from '../data/match-day';
@@ -153,16 +154,45 @@ function nextYmd(ymd: string): string {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
 }
 
-/** 新增比賽日的日期（顧問 §3.1455 代裁）：首末日之間第一個還沒有的日期；沒有缺口才用最後一天的隔天；都沒填日期就空白。 */
-function nextDayDate(days: readonly DayDraft[]): string {
-  const have = new Set(days.map((day) => day.date).filter(Boolean));
+function weekdayOf(ymd: string): number {
+  return new Date(`${ymd}T00:00:00Z`).getUTCDay();
+}
+
+/**
+ * 新增比賽日的日期（用戶回饋 12-13、顧問 §3.1656，取代 §3.1455「先補首末日之間每一個缺的日期」：每週六的聯賽會補出週日、平日）。
+ * 已填日期是連續幾天（或只有一天）：補最後一天的隔天。不連續：只挑已填日期用到的星期幾（每週六→週六；週六＋週日→週末），
+ * 從第一天往後找還沒有的。後端只收首場到末場之間的日期（SCHEDULE_OUT_OF_RANGE），超過末場日期 lastYmd 回 null（已排滿）。
+ * 都沒填日期回空字串。
+ */
+export function nextDayDate(days: readonly DayDraft[], lastYmd: string): string | null {
+  const have = new Set(days.map((day) => day.date).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)));
   const sorted = [...have].sort();
   if (sorted.length === 0) return '';
   const lastDate = sorted[sorted.length - 1]!;
-  for (let d = nextYmd(sorted[0]!); d && d <= lastDate; d = nextYmd(d)) {
-    if (!have.has(d)) return d;
+  let span = 0;
+  for (let d = sorted[0]!; d && d < lastDate; d = nextYmd(d)) span += 1;
+  if (span === sorted.length - 1) {
+    const next = nextYmd(lastDate);
+    return next && next <= lastYmd ? next : null;
   }
-  return nextYmd(lastDate);
+  const weekdays = new Set(sorted.map(weekdayOf));
+  for (let d = nextYmd(sorted[0]!); d && d <= lastYmd; d = nextYmd(d)) {
+    if (!have.has(d) && weekdays.has(weekdayOf(d))) return d;
+  }
+  return null;
+}
+
+/** 使用者要求減少動態效果。 */
+function calmMotion(): boolean {
+  return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+/** 「沿用目前對戰」不成立的原因：這組賽程的單／雙循環或隊數（籤位數）和現在不同。都相同（或舊賽程沒記）回 null。 */
+function pairChange(division: DivisionDoc | undefined, legs: 1 | 2): 'legs' | 'teams' | null {
+  if (!division) return null;
+  if (division.schedLegs != null && division.schedLegs !== legs) return 'legs';
+  if (division.schedSlots != null && division.schedSlots !== division.maxTeams) return 'teams';
+  return null;
 }
 
 function CloseIcon(): JSX.Element {
@@ -355,6 +385,12 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
   const competition = bundle?.competition ?? null;
   const divisions = bundle?.divisions ?? [];
   const [legs, setLegs] = useState<1 | 2>(1);
+  // 沿用目前對戰（用戶回饋 12-13）：這組已有賽程時預設勾選，預覽帶上次產生的 seed，對戰組合與輪次不變
+  const [keepPairs, setKeepPairs] = useState(true);
+  // 剛新增的比賽日：標示並捲到畫面內，幾秒後淡掉
+  const [freshDay, setFreshDay] = useState<string | null>(null);
+  // 按新增時首末日之間已沒有可補的日期：不加列，原位提示（顧問 §3.1656 甲案）；表單一改就收起
+  const [daysFull, setDaysFull] = useState(false);
   const [minutes, setMinutes] = useState('40');
   const [buffer, setBuffer] = useState('10');
   const daySerial = useRef(0);
@@ -441,6 +477,8 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
     // 每場分鐘數（顧問 §3.1455 代裁）：這組存過 schedule.matchMinutes 就帶入；沒存就保留目前欄位的值
     const savedMin = division?.matchMinutes;
     if (typeof savedMin === 'number' && savedMin > 0) setMinutes(String(savedMin));
+    // 單／雙循環：這組存過就帶入（「沿用目前對戰」才比得出賽制有沒有改）
+    if (division?.schedLegs) setLegs(division.schedLegs);
     const segId = () => { segSerial.current += 1; return `seg-${segSerial.current}`; };
     setDays((prev) => prev.map((day) => ({
       ...day,
@@ -512,7 +550,23 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
     setHeld(null);
   }
 
+  /** 「沿用目前對戰」勾選、而且這組有賽程與 seed 時，回 seed；否則 null（後端照舊重抽）。 */
+  function keepSeedOf(id: string, legsNow: 1 | 2): number | null {
+    const division = divisions.find((item) => item.dvId === id);
+    if (!keepPairs || !division || (division.scheduledMatches ?? 0) <= 0 || pairChange(division, legsNow)) return null;
+    return division.schedSeed ?? null;
+  }
+
+  useEffect(() => {
+    if (!freshDay) return undefined;
+    // jsdom 沒有 scrollIntoView，用可選呼叫
+    document.querySelector(`[data-day-id="${freshDay}"]`)?.scrollIntoView?.({ block: 'nearest', behavior: calmMotion() ? 'auto' : 'smooth' });
+    const timer = setTimeout(() => setFreshDay(null), 2000);
+    return () => clearTimeout(timer);
+  }, [freshDay]);
+
   function clearHeld(): void {
+    setDaysFull(false);
     previewSeq.current += 1;
     dropHeld();
     setPreview(null);
@@ -586,6 +640,7 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
       bufferMinutes: parsed.value.bufferMinutes,
       days: parsed.value.days,
       venueIdx: parsed.value.venueIdx,
+      ...(keepSeedOf(parsed.value.dvId, parsed.value.legs) != null ? { seed: keepSeedOf(parsed.value.dvId, parsed.value.legs)! } : {}),
       dryRun: true,
       ...(breaks.length > 0 ? { breaks } : {}),
     };
@@ -764,6 +819,7 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
   const current = divisions.find((division) => division.dvId === dvId);
   const dvName = current?.name ?? '';
   const dvCount = current?.scheduledMatches ?? 0;
+  const pairBlock = pairChange(current, legs);
   // 籤位數＝報隊上限，排賽程只支援 2～16（§3.1111 第 3 點）：超過就先說原因與處理，預覽與產生停用。
   const over = (current?.maxTeams ?? 0) > SLOT_MAX;
   // 籤位表：已鎖定、這組已抽籤；籤位照 draw.slots，隊名讀到才畫（顧問 §3.1159）
@@ -783,16 +839,27 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
     clearHeld();
   }
 
-  /** 新增比賽日：日期補首末日之間的缺口（沒有缺口才用隔天），依日期插入；時間一律 dayClock(首場)（整合稿 §2.6、§2.7）。 */
+  /**
+   * 新增比賽日：日期見 nextDayDate，依日期插入；已排滿時不加列，原位提示（顧問 §3.1656 甲案）。
+   * 時間與休息時段沿用日期在它前面的那天（沒有就用後面那天；都沒有才 dayClock(首場)），
+   * 主辦改過的結束時間不會被預設值（晚場 23:59）取代（用戶回饋 12-13，取代整合稿 §2.7「一律 dayClock」）。
+   * 新列標示並捲到畫面內，看得出哪一列是新加的。
+   */
   function addDay(): void {
+    const date = nextDayDate(days, dayKey(competition!.lastMatchAt));
+    if (date == null) {
+      setDaysFull(true);
+      return;
+    }
     daySerial.current += 1;
-    const date = nextDayDate(days);
-    const row: DayDraft = { id: `day-${daySerial.current}`, date, ...dayClock(competition!.firstMatchAt) };
-    setDays((prev) => {
-      const at = date ? prev.findIndex((day) => day.date && day.date > date) : -1;
-      return at < 0 ? [...prev, row] : [...prev.slice(0, at), row, ...prev.slice(at)];
-    });
+    const at = date ? days.findIndex((day) => day.date && day.date > date) : -1;
+    const near = at < 0 ? days[days.length - 1] : days[at - 1] ?? days[at];
+    const clock = near ? { start: near.start, end: near.end } : dayClock(competition!.firstMatchAt);
+    const segs = (near?.segs ?? []).map((seg) => { segSerial.current += 1; return { ...seg, id: `seg-${segSerial.current}` }; });
+    const row: DayDraft = { id: `day-${daySerial.current}`, date, ...clock, segs };
+    setDays(at < 0 ? [...days, row] : [...days.slice(0, at), row, ...days.slice(at)]);
     clearHeld();
+    setFreshDay(row.id ?? null);
   }
 
   function addSeg(index: number): void {
@@ -849,6 +916,19 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
             ) : <span style="color:var(--d2-text-2)">{ct('schedNone')}</span>}
           </span>
         </div>
+        {/* 沿用目前對戰：這組已有賽程、讀得到 seed 才出現。不掛 .cph-trow（會把勾選框的 label 藏成讀屏專用） */}
+        {/* 賽制或隊數改了：停用並在原位寫原因（顧問 §3.1656）；讀不到 seed（舊賽程）整列不出現 */}
+        {dvCount > 0 && current?.schedSeed != null ? (
+          <div style="display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;min-height:44px;padding:2px 0">
+            <Checkbox
+              label={ct('schedKeepPairs')}
+              checked={keepPairs && !pairBlock}
+              disabled={busy || pairBlock != null}
+              onCheckedChange={(checked) => { setKeepPairs(checked); clearHeld(); }}
+            />
+            {pairBlock ? <span style="margin-left:auto;color:var(--d2-text-2);white-space:nowrap">{ct(pairBlock === 'legs' ? 'schedKeepLegs' : 'schedKeepTeams')}</span> : null}
+          </div>
+        ) : null}
         {/* 每場＋緩衝同列：畫面用短標籤，讀屏仍念完整的「每場分鐘數」「場間緩衝（分鐘）」 */}
         <div class="cph-trow" style="flex-wrap:wrap;column-gap:16px">
           <span style="flex:1;display:flex;align-items:center;gap:6px;white-space:nowrap">
@@ -896,13 +976,22 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
           <h3 class="cp3-sec-h">{ct('schedMatchDay')}</h3>
           <Button variant="secondary" size="sm" leading={<PlusIcon />} disabled={busy} onClick={addDay}>{ct('schedAddDay')}</Button>
         </div>
+        {daysFull ? <p class="cps-note" role="status">{ct('schedDaysFull')}</p> : null}
         <div class="d2-lines">
           {days.map((day, index) => {
             const segs = day.segs ?? [];
             const dayName = ct('schedDayN', { n: index + 1 });
             const segOptions = segSteps(day.start, day.end);
             return (
-              <div key={day.id ?? `idx-${index}`} role="group" aria-label={dayName} style="padding:4px 0">
+              <div
+                key={day.id ?? `idx-${index}`}
+                role="group"
+                aria-label={dayName}
+                data-day-id={day.id}
+                style="padding:4px 0"
+              >
+                {/* 剛新增的那天：內層品牌綠細框＋淡綠底約 2 秒後淡出（顧問 §3.1657、§3.1660；灰底讀起來像停用；不支援 color-mix 的舊瀏覽器只剩細框）。減少動態效果時不做淡出。外層留給 .d2-lines 分隔線 */}
+                <div style={`margin:-4px -8px;padding:4px 8px;border-radius:12px;transition:${calmMotion() ? 'none' : 'box-shadow .6s,background-color .6s'}${day.id != null && day.id === freshDay ? ';box-shadow:inset 0 0 0 2px var(--d2-accent-line);background-color:color-mix(in srgb,var(--d2-accent) 12%,transparent)' : ''}`}>
                 <div class="cph-trow">
                   <span aria-hidden="true" style="flex:0 0 auto;min-width:52px;font-size:15px;font-weight:600;color:var(--d2-text);white-space:nowrap">{dayName}</span>
                   <DateField id={`cp-day-${day.id ?? index}`} label={`${dayName} ${ct('schedDate')}`} value={day.date} disabled={busy} onValueChange={(value) => patchDay(index, { date: value })} />
@@ -964,6 +1053,7 @@ function HostScheduleView({ env, cid }: { env: CpInjectedEnv; cid: string }): JS
                     );
                   })}
                 </div> : null}
+                </div>
               </div>
             );
           })}

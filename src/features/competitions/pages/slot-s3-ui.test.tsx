@@ -250,7 +250,9 @@ describe('排賽程：休息／活動時段（站長 12-08）', () => {
   });
 
   it('刪比賽日（顧問 §3.1460 B1-3）：有時段先確認，取消不刪、確認才刪；沒有時段直接刪', async () => {
-    draw(schedEnv({}), HostSchedulePage);
+    // 末場延到 1/30（週六），新增比賽日才有空日可補（顧問 §3.1656）
+    const env = schedEnv({});
+    draw({ ...env, bundle: { ...env.bundle!, competition: { ...env.bundle!.competition!, lastMatchAt: taipeiMs(2027, 1, 30, 18, 0) } } }, HostSchedulePage);
     const days = () => screen.getAllByRole('group', { name: /^第 \d+ 天$/ });
     await waitFor(() => expect(days().length).toBeGreaterThan(0));
     const base = days().length;
@@ -325,14 +327,23 @@ describe('排賽程：比賽日鐘點帶入', () => {
   // 每天：日期、比賽時間的開始與結束（同一個 group 裡後面還有休息時段的下拉，只取前兩個）
   const dayCells = () => dayGroups().map((g) => [dayDate(g), ...[...g.querySelectorAll('select')].slice(0, 2).map((x) => (x as HTMLSelectElement).value)]);
 
-  it('開始帶建立賽事的首場鐘點（08:00），新增比賽日也一樣；送出照表單值', async () => {
+  it('開始帶建立賽事的首場鐘點（08:00），新增比賽日沿用前一天；送出照表單值', async () => {
     const gen = vi.fn(async (input: CpGenerateScheduleInput) => genResult(input));
     draw(schedEnv({ actions: { generateSchedule: gen } }), HostSchedulePage);
     // 最後一場 1/10 18:00 不早於 18:00：最後一天結束 23:59（顧問 §3.1452 ①）
     expect(dayCells()).toEqual([['2027-01-09', '08:00', '18:00'], ['2027-01-10', '08:00', '23:59']]);
+    // 首末日 1/9～1/10 已排滿：不加列，原位提示（顧問 §3.1656 甲案）
     fireEvent.click(btn('新增比賽日'));
-    // 首末日之間沒有缺口：日期是最後一天的隔天（整合稿 §2.6）；時間用 dayClock
-    expect(dayCells()[2]).toEqual(['2027-01-11', '08:00', '18:00']);
+    expect(dayCells()).toHaveLength(2);
+    expect(screen.getByRole('status').textContent).toBe('比賽日已排滿，要再加請先延後末場日期');
+    cleanup();
+    const wide = schedEnv({ actions: { generateSchedule: gen } });
+    draw({ ...wide, bundle: { ...wide.bundle!, competition: { ...wide.bundle!.competition!, lastMatchAt: taipeiMs(2027, 1, 11, 18, 0) } } }, HostSchedulePage);
+    fireEvent.input(dayGroups()[1]!.querySelector('input[type="date"]') as HTMLInputElement, { target: { value: '2027-01-10' } });
+    await waitFor(() => expect(dayCells()[1]![0]).toBe('2027-01-10'));
+    fireEvent.click(btn('新增比賽日'));
+    // 已填日期連續：日期是最後一天的隔天；時間沿用最後一天（用戶回饋 12-13，取代 dayClock）
+    expect(dayCells()[2]).toEqual(['2027-01-11', '08:00', '23:59']);
     fireEvent.click(btn('移除 第 3 天'));
     fireEvent.click(btn('預覽'));
     await waitFor(() => expect(gen).toHaveBeenCalledTimes(1));
@@ -359,6 +370,7 @@ describe('排賽程：比賽日鐘點帶入', () => {
 
 describe('排賽程：新增比賽日補缺口、每場分鐘數帶入（整合稿 §2.6）', () => {
   const dates = () => dayGroups().map(dayDate);
+  const dayCells = () => dayGroups().map((g) => [dayDate(g), ...[...g.querySelectorAll('select')].slice(0, 2).map((x) => (x as HTMLSelectElement).value)]);
 
   it('組別存過不在刻度上的分鐘數（37）：下拉照樣顯示並保留，送出就是 37', async () => {
     const gen = vi.fn(async (input: CpGenerateScheduleInput) => genResult(input));
@@ -374,20 +386,102 @@ describe('排賽程：新增比賽日補缺口、每場分鐘數帶入（整合�
     expect(gen.mock.calls[0]![0].matchMinutes).toBe(37);
   });
 
-  it('新增比賽日先補首末日之間缺的日期、依日期插入；沒有缺口才用最後一天的隔天；時間一律 dayClock', async () => {
-    draw(schedEnv(), HostSchedulePage);
-    const second = dayGroups()[1]!.querySelector('input[type="date"]') as HTMLInputElement;
-    fireEvent.input(second, { target: { value: '2027-01-12' } });
-    await waitFor(() => expect(dates()).toEqual(['2027-01-09', '2027-01-12']));
+  // 用戶回饋 12-13：每次預覽都重抽對戰。已有賽程時預設沿用上次的 seed（後端同 seed、同隊數、同賽制，對戰組合與輪次相同；顧問 §3.1656）
+  it('沿用目前對戰：預設勾選、連按兩次預覽都帶同一個 schedule.seed，產生也帶它；取消勾選不帶；沒有賽程的組不出現', async () => {
+    const gen = vi.fn(async (input: CpGenerateScheduleInput) => ({ ...genResult(input), seed: input.seed ?? 777 }));
+    const env = schedEnv({ locked: true, actions: { generateSchedule: gen } });
+    const [adult, youth] = env.bundle!.divisions;
+    draw({ ...env, bundle: { ...env.bundle!, divisions: [{ ...adult!, schedSeed: 4242, schedLegs: 1, schedSlots: 4 }, youth!] } }, HostSchedulePage);
+    const keep = () => screen.queryByRole('checkbox', { name: '沿用目前對戰' }) as HTMLInputElement | null;
+    await waitFor(() => expect(keep()?.checked).toBe(true));
+    fireEvent.click(btn('預覽'));
+    await waitFor(() => expect(gen).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: '關閉' }));
+    // 改了表單（少一個場地）再預覽：重算，仍帶同一個 seed
+    fireEvent.click(screen.getByRole('checkbox', { name: '河濱 B 場' }));
+    fireEvent.click(btn('預覽'));
+    await waitFor(() => expect(gen).toHaveBeenCalledTimes(2));
+    expect(gen.mock.calls.map((c) => c[0].seed)).toEqual([4242, 4242]);
+    // 從預覽彈窗按產生：帶最後一次預覽的 seed
+    fireEvent.click(screen.getByRole('button', { name: '產生這份賽程' }));
+    const ask = await screen.findByRole('alertdialog');
+    expect(ask).toBeTruthy();
+    fireEvent.click(document.getElementById('app-confirm-ok')!);
+    await waitFor(() => expect(gen).toHaveBeenCalledTimes(3));
+    expect(gen.mock.calls[2]![0]).toMatchObject({ dryRun: false, seed: 4242 });
+    fireEvent.click(keep()!);
+    await waitFor(() => expect(keep()?.checked).toBe(false));
+    fireEvent.click(btn('預覽'));
+    await waitFor(() => expect(gen).toHaveBeenCalledTimes(4));
+    expect('seed' in gen.mock.calls[3]![0]).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: '關閉' }));
+    pickOption(screen.getByRole('combobox', { name: '組別' }) as HTMLSelectElement, 'dv_u12');
+    await waitFor(() => expect(keep()).toBeNull());
+  });
+
+  it('沿用目前對戰：賽制或隊數已和現有賽程不同時停用並寫原因、不帶 seed；讀不到 seed 整列不出現', async () => {
+    const gen = vi.fn(async (input: CpGenerateScheduleInput) => genResult(input));
+    const env = schedEnv({ locked: true, actions: { generateSchedule: gen } });
+    const [adult, youth] = env.bundle!.divisions;
+    const keep = () => screen.queryByRole('checkbox', { name: '沿用目前對戰' }) as HTMLInputElement | null;
+    // 現有賽程是雙循環：帶入雙循環、可勾；改成單循環就停用
+    draw({ ...env, bundle: { ...env.bundle!, divisions: [{ ...adult!, schedSeed: 4242, schedLegs: 2, schedSlots: 4 }, youth!] } }, HostSchedulePage);
+    await waitFor(() => expect(keep()?.checked).toBe(true));
+    expect((screen.getByRole('combobox', { name: '賽制' }) as HTMLSelectElement).value).toBe('2');
+    pickOption(screen.getByRole('combobox', { name: '賽制' }) as HTMLSelectElement, '1');
+    await waitFor(() => expect(keep()?.disabled).toBe(true));
+    expect(keep()?.checked).toBe(false);
+    expect(screen.getByText('賽制已變更，對戰會重新安排')).toBeTruthy();
+    fireEvent.click(btn('預覽'));
+    await waitFor(() => expect(gen).toHaveBeenCalledTimes(1));
+    expect('seed' in gen.mock.calls[0]![0]).toBe(false);
+    cleanup();
+    // 籤位數和現有賽程不同
+    draw({ ...env, bundle: { ...env.bundle!, divisions: [{ ...adult!, schedSeed: 4242, schedLegs: 1, schedSlots: 6 }, youth!] } }, HostSchedulePage);
+    await waitFor(() => expect(keep()?.disabled).toBe(true));
+    expect(screen.getByText('隊數已變更，對戰會重新安排')).toBeTruthy();
+    cleanup();
+    // 舊賽程沒有 seed
+    draw({ ...env, bundle: { ...env.bundle!, divisions: [{ ...adult!, schedSeed: null }, youth!] } }, HostSchedulePage);
+    await waitFor(() => expect(screen.getByRole('combobox', { name: '賽制' })).toBeTruthy());
+    expect(keep()).toBeNull();
+  });
+
+  // 用戶回饋 12-13：每週六的聯賽按「新增比賽日」補出週日、平日，結束又跳回預設值
+  // （顧問 §3.1656 取代 §3.1455 補每一個缺的日期、時間一律 dayClock）
+  const until = (env: CpInjectedEnv, y: number, m: number, d: number): CpInjectedEnv => (
+    { ...env, bundle: { ...env.bundle!, competition: { ...env.bundle!.competition!, lastMatchAt: taipeiMs(y, m, d, 18, 0) } } });
+
+  it('新增比賽日只補已填日期用到的星期幾（每週六→週六），依日期插入；時間與休息時段沿用前一天；排滿原位提示', async () => {
+    draw(until(schedEnv(), 2027, 1, 30), HostSchedulePage);
+    await waitFor(() => expect(dates()).toEqual(['2027-01-09', '2027-01-30']));
+    pickOption(dayGroups()[0]!.querySelectorAll('select')[1] as HTMLSelectElement, '21:30');
+    await waitFor(() => expect(dayCells()[0]).toEqual(['2027-01-09', '08:00', '21:30']));
+    fireEvent.click(within(dayGroups()[0]!).getByRole('button', { name: '新增時段' }));
+    await waitFor(() => expect(dayGroups()[0]!.querySelectorAll('[data-sched-seg]')).toHaveLength(1));
     fireEvent.click(btn('新增比賽日'));
-    expect(dates()).toEqual(['2027-01-09', '2027-01-10', '2027-01-12']);
+    expect(dates()).toEqual(['2027-01-09', '2027-01-16', '2027-01-30']);
+    // 插在中間：沿用日期在它前面的那天（主辦改過的 21:30 與休息時段）
+    expect(dayCells()[1]).toEqual(['2027-01-16', '08:00', '21:30']);
+    expect(dayGroups()[1]!.querySelectorAll('[data-sched-seg]')).toHaveLength(1);
     fireEvent.click(btn('新增比賽日'));
-    expect(dates()).toEqual(['2027-01-09', '2027-01-10', '2027-01-11', '2027-01-12']);
+    expect(dates()).toEqual(['2027-01-09', '2027-01-16', '2027-01-23', '2027-01-30']);
+    expect(screen.queryByRole('status')).toBeNull();
+    // 首末日之間的週六都有了：不加列、不改既有列，原位提示；表單一改就收起
     fireEvent.click(btn('新增比賽日'));
-    expect(dates()).toEqual(['2027-01-09', '2027-01-10', '2027-01-11', '2027-01-12', '2027-01-13']);
-    // 插進中間的那天用 dayClock（首場 08:00），不沿用最後一天的 23:59
-    const mid = [...dayGroups()[1]!.querySelectorAll('select')].slice(0, 2).map((x) => (x as HTMLSelectElement).value);
-    expect(mid).toEqual(['08:00', '18:00']);
+    expect(dates()).toEqual(['2027-01-09', '2027-01-16', '2027-01-23', '2027-01-30']);
+    expect(screen.getByRole('status').textContent).toBe('比賽日已排滿，要再加請先延後末場日期');
+    pickOption(dayGroups()[3]!.querySelectorAll('select')[1] as HTMLSelectElement, '21:30');
+    await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
+  });
+
+  it('週六＋週日：只補週末', async () => {
+    draw(until(schedEnv(), 2027, 1, 31), HostSchedulePage);
+    await waitFor(() => expect(dates()).toEqual(['2027-01-09', '2027-01-31']));
+    fireEvent.click(btn('新增比賽日'));
+    expect(dates()).toEqual(['2027-01-09', '2027-01-10', '2027-01-31']);
+    fireEvent.click(btn('新增比賽日'));
+    expect(dates()).toEqual(['2027-01-09', '2027-01-10', '2027-01-16', '2027-01-31']);
   });
 
   it('每場分鐘數：組別存過就帶組別的值，沒存就保留目前欄位的值', async () => {

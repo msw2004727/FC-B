@@ -2,6 +2,7 @@ import type { JSX } from 'preact';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { LocationProvider } from 'preact-iso';
+import { markHistoryRoot } from '@/core/back-guard';
 import type { CpActions } from '../actions';
 import { CpCallError } from '../data/cp-callables';
 import { forgetCompNames, rememberCompName } from '../data/comp-name-hint';
@@ -530,6 +531,8 @@ describe('指派頁與我的場次', () => {
     const repo = staffRepo();
     const assignStaff = vi.fn<CpActions['assignStaff']>(async () => ({}));
     const previous = `${window.location.pathname}${window.location.search}`;
+    // 直開指派頁（歷史起點）：儲存成功取代成人員頁；有上一頁時改退回上一頁（back-nav 卡）。
+    markHistoryRoot();
     draw({
       actor: hostActor,
       repo,
@@ -559,6 +562,8 @@ describe('指派頁與我的場次', () => {
     const repo = staffRepo();
     const assignStaff = vi.fn<CpActions['assignStaff']>(async () => ({}));
     const previous = `${window.location.pathname}${window.location.search}`;
+    // 直開指派頁（歷史起點）：儲存成功取代成人員頁；有上一頁時改退回上一頁（back-nav 卡）。
+    markHistoryRoot();
     draw({
       actor: hostActor,
       repo,

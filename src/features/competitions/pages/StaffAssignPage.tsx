@@ -2,7 +2,8 @@
 
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { useLocation, useRoute } from 'preact-iso';
+import { useRoute } from 'preact-iso';
+import { useGoBack } from '@/core/back-guard';
 import { PageSpinner } from '@/ui/PageSpinner';
 import { toast } from '@/ui/Toast';
 import { isCpAdmin } from '../access';
@@ -27,7 +28,7 @@ import { ctOrKey, useCompetitionsT, type CompetitionsT } from '../i18n';
 import { LiveBoundary } from '../live';
 import { StaffAssignScreen, StaffDeniedScreen, type AssignDayGroup } from '../step4b/staff';
 import { errorOf, reasonText } from '../ui/feedback';
-import { CpI18nPending } from '../ui/shell';
+import { CpI18nPending, useGoCpHome } from '../ui/shell';
 
 const WEEKDAYS = ['weekdaySun', 'weekdayMon', 'weekdayTue', 'weekdayWed', 'weekdayThu', 'weekdayFri', 'weekdaySat'] as const;
 
@@ -80,7 +81,9 @@ function initialRole(row: StaffAssignment | undefined): ScoreRole {
 function StaffAssignView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Element {
   const cpDict = useCompetitionsT();
   const ct = ctOrKey(cpDict);
-  const { route } = useLocation();
+  // 返回與儲存成功都退回人員頁（直開才取代成人員頁）：人員頁返回是退上一頁，這裡再 route(人員頁) 推一筆會來回循環。
+  const back = useGoBack(`/competitions/${cid}/staff`);
+  const goHome = useGoCpHome(cid);
   const [phase, setPhase] = useState<'loading' | 'denied' | 'ready' | 'error'>('loading');
   const [list, setList] = useState<StaffAssignment[]>([]);
   const [matches, setMatches] = useState<MatchDoc[]>([]);
@@ -175,7 +178,7 @@ function StaffAssignView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
         matchIds,
       }));
       toast.show({ message: ct('staffSaved'), tone: 'success' });
-      route(`/competitions/${cid}/staff`);
+      back();
     } catch (err) {
       const info = errorOf(err);
       setError(reasonText(ct, info.reason, info.params));
@@ -185,7 +188,6 @@ function StaffAssignView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
   }
 
   if (!cpDict.ct) return <CpI18nPending failed={cpDict.failed} retry={cpDict.retry} />;
-  const back = () => route(`/competitions/${cid}/staff`);
   if (env.actor.authPending || repPending || phase === 'loading') return <div class="cps-root"><PageSpinner /></div>;
   if (phase === 'denied' || !env.actor.uid) {
     return (
@@ -193,7 +195,7 @@ function StaffAssignView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
         title={ct('staffTitle')}
         message={ct('staffNoPermission')}
         backLabel={ct('backToCompetition')}
-        onBack={() => route(`/competitions/${cid}`)}
+        onBack={goHome}
       />
     );
   }
@@ -203,7 +205,7 @@ function StaffAssignView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
         title={ct('staffTitle')}
         message={ct('loadFailed')}
         backLabel={ct('backToCompetition')}
-        onBack={() => route(`/competitions/${cid}`)}
+        onBack={goHome}
         failed
       />
     );

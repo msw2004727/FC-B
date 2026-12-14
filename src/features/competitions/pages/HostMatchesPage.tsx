@@ -32,6 +32,7 @@ import {
   boundedReason,
   groupHostMatches,
   hostActions,
+  type HostAction,
   hostBadgeKey,
   scoreEntryOpen,
   hostShowsScore,
@@ -904,8 +905,15 @@ function HostMatchesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
     : null;
   // 場次按鈕（確認、登錄比分、改期、取消、重置、棄權）都先過後端 assertNotEnded；結束後照同一條收起（#4）。
   const rowsEditable = hostEditsOpen(comp, isAdmin, now) && !hiddenBlock;
+  // 單場動作後端只收已發布（assertResultEditable）；重置另收延期中。草稿時全部不給，改放下方提示卡（用戶回饋 12-13：草稿按改期被擋）。
+  const rowActionsOf = (status: MatchStatus): HostAction[] => {
+    if (!rowsEditable) return [];
+    if (comp.status === 'published') return hostActions(status);
+    return comp.status === 'postponed' ? hostActions(status).filter((action) => action === 'reset') : [];
+  };
   // 「記分」走 Rules compScorableData（已發布、未下架）；賽事結束後記完也確認不了，一律不給（記分盤點 S1）。
-  const liveScoring = comp.endedAt == null && !comp.hidden;
+  const liveScoring = comp.endedAt == null && !comp.hidden && comp.status === 'published';
+  const draftNote = comp.status === 'draft' && matches.length > 0;
 
   // 矮板（3.4）：只用這頁已讀到的場次與賽事文件。場次讀到上限（100）時數字都可能少算，整塊不放。
   // 第一格「進行中 N」或「下一場 HH:MM」；再加「今天 N 場」「待確認 N 場」；是 0 的格不放；一格都沒有不放板。
@@ -958,6 +966,16 @@ function HostMatchesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
           lead={topShuffle}
         />
       ) : board}
+      {draftNote ? (
+        <CpCard>
+          <p class="cps-note">{ct('hostDraftNote')}</p>
+          <p class="cps-note">{ct('hostDraftHow')}</p>
+          {/* 按鈕本身有 44px 點擊高度，上方只留 4px，跟兩句文字貼近（顧問 §3.1657） */}
+          <div class="cph-start" style="margin-top:4px">
+            <Button variant="secondary" size="sm" onClick={() => route(`/competitions/${cid}/schedule`)}>{ct('hostSchedTitle')}</Button>
+          </div>
+        </CpCard>
+      ) : null}
       {matches.length === 0 ? (
         competitionPhase(comp, now) === 'done' ? (
           <CpCard>
@@ -988,7 +1006,7 @@ function HostMatchesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
               <CpCard>
                 <ul class="cp3-ml cph-ml">
                   {day.matches.map((match) => {
-                    const actions = rowsEditable ? hostActions(match.status) : [];
+                    const actions = rowActionsOf(match.status);
                     const badge = hostBadgeKey(match.status);
                     const reset = actions.includes('reset');
                     const rowActions = actions.filter((action) => action !== 'reset');

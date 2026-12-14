@@ -2,6 +2,7 @@
  * 站台顯示設定（抽屜「站台顯示設定」，站長 12-09：畫面元素開關都放這裡，純手動，不做日期自動）。
  * 文件 `siteThemes/siteDisplay`，欄位：
  *   - `xmas`：聖誕上下橫幅（未設定＝關）
+ *   - `xmasSnow`：聖誕風格的子開關「下雪效果」（未設定＝開；站長 12-13）。關＝不下雪，積雪、結冰、雪人也不出現
  *   - `contactFab`：首頁右下聯絡站長光球（未設定＝開）
  *   - `pwaFab`：首頁左下加到主畫面光球（未設定＝開）
  *   - `updatedAt`、`updatedBy`
@@ -14,12 +15,12 @@ import { loadFirestoreSdk, type FirestoreSdk } from '@/data/firestore-sdk';
 
 export const SITE_DISPLAY_COLLECTION = 'siteThemes';
 export const SITE_DISPLAY_DOC_ID = 'siteDisplay';
-export const SITE_DISPLAY_FIELDS = ['xmas', 'contactFab', 'pwaFab'] as const;
+export const SITE_DISPLAY_FIELDS = ['xmas', 'xmasSnow', 'contactFab', 'pwaFab'] as const;
 export type SiteDisplayField = (typeof SITE_DISPLAY_FIELDS)[number];
 export type SiteDisplay = Record<SiteDisplayField, boolean>;
 
-/** 文件不存在或欄位不是 boolean 時的值：聖誕預設關，兩顆光球維持原本的「有」。 */
-export const SITE_DISPLAY_DEFAULTS: Readonly<SiteDisplay> = Object.freeze({ xmas: false, contactFab: true, pwaFab: true });
+/** 文件不存在或欄位不是 boolean 時的值：聖誕預設關、下雪預設開，兩顆光球維持原本的「有」。 */
+export const SITE_DISPLAY_DEFAULTS: Readonly<SiteDisplay> = Object.freeze({ xmas: false, xmasSnow: true, contactFab: true, pwaFab: true });
 export const SITE_DISPLAY_CACHE_KEY = 'toosterx_site_display_v1';
 /** 跨分頁記住上次讀到的值（localStorage）：首頁光球開頁先照它顯示，背景讀到最新值再更正（站長 12-09 選「記住上次設定先顯示」）。 */
 export const SITE_DISPLAY_LAST_KEY = 'toosterx_site_display_last_v1';
@@ -39,8 +40,10 @@ function readStored(storage: Storage, key: string): SiteDisplay | null {
     if (!v) return null;
     const obj = JSON.parse(v) as unknown;
     if (!obj || typeof obj !== 'object') return null;
-    // 本機存的值一律是三個欄位都寫齊（writeSiteDisplayCache）；缺欄位或型別不對視為壞掉，重讀（Flash 初審 P2）。
-    if (!SITE_DISPLAY_FIELDS.every((f) => typeof (obj as Record<string, unknown>)[f] === 'boolean')) return null;
+    // 本機存的值一律是所有欄位都寫齊（writeSiteDisplayCache）；缺欄位或型別不對視為壞掉，重讀（Flash 初審 P2）。
+    // 例外：xmasSnow（12-13 新增）上線前寫的快取沒有這欄，缺少時用預設值（開），不因此多讀一次。
+    const rec = obj as Record<string, unknown>;
+    if (!SITE_DISPLAY_FIELDS.every((f) => typeof rec[f] === 'boolean' || (f === 'xmasSnow' && !(f in rec)))) return null;
     return parseSiteDisplay(obj);
   } catch {
     return null;

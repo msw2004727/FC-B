@@ -14,7 +14,6 @@
   "removeConfirm": "確定移除『{name}』？\n之後可以按『喜好通知＋』加回。",
   "removeOk": "移除",
   "toggle": "每日新活動",
-  "toggleSub": "你選的運動，每天第一場新活動通知你",
   "saveFailed": "儲存失敗，請稍後再試",
   "limit": "今天的操作次數已達上限，請明天再試",
   "sport": {

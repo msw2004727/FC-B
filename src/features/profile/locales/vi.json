@@ -140,9 +140,6 @@
     "noClubs": "Không có"
   },
   "lineNotifyCard": {
-    "toggleActivity": "Thông báo hoạt động (đăng ký, danh sách chờ, thay đổi)",
-    "toggleSystem": "Thông báo hệ thống (hộp thư/thông báo chung)",
-    "toggleTournament": "Thông báo giải đấu (đăng ký/cập nhật lịch thi đấu)",
     "friendHint": "Không nhận? Hãy kết bạn",
     "openOfficial": "Mở tài khoản chính thức",
     "notFriendHint": "Chưa kết bạn, không nhận thông báo",

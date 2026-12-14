@@ -6,6 +6,7 @@
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { useLocation, useRoute } from 'preact-iso';
+import { useGoBack } from '@/core/back-guard';
 import { Button } from '@/ui/Button';
 import { PageSpinner } from '@/ui/PageSpinner';
 import { RadioGroup } from '@/ui/RadioGroup';
@@ -185,7 +186,9 @@ function RulesEditor({
 function RulesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Element {
   const cpDict = useCompetitionsT();
   const ct = ctOrKey(cpDict);
-  const { route } = useLocation();
+  // 返回（規則頁 B P3②）：原本 route(賽事頁) 會多推一筆紀錄，到詳情頁再按瀏覽器返回又回到規則頁。
+  // 改用共用返回：前面有本站的頁就退回上一頁；從分享連結直接進來（起點）才取代成賽事頁。
+  const back = useGoBack(`/competitions/${cid}`);
   const [data, setData] = useState<RulesData | null>(null);
   const [fail, setFail] = useState<CpLoadFail | null>(null);
   const [tick, setTick] = useState(0);
@@ -237,7 +240,6 @@ function RulesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Eleme
   }, [cid, uid, env.actor.authPending, env.repo, tick]);
 
   if (!cpDict.ct) return <CpI18nPending failed={cpDict.failed} retry={cpDict.retry} />;
-  const back = () => route(`/competitions/${cid}`);
   if (fail) {
     return <CpLoadFailed title={ct('cpRulesTitle')} fail={fail} onRetry={() => setTick((n) => n + 1)} />;
   }
@@ -268,6 +270,8 @@ function RulesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Eleme
         <InfoList ct={ct} competition={competition} now={now} />
       </CpCard>
       <RulesTextCard ct={ct} env={env} cid={cid} competition={competition} canEdit={canEdit} />
+      {/* 0 個組別（規則頁 P3⑥）：組別規則那一段寫空狀態，不留白 */}
+      {data.divisions.length === 0 ? <CpCard><p class="cps-note" data-cp-rules-empty="">{ct('rulesNoDivisions')}</p></CpCard> : null}
       {/* 主辦改規則：就地換成編輯卡（不用底部面板，面板在頁面根節點外，加減器樣式吃不到） */}
       {data.divisions.map((division) => (canEdit && editingDivision?.dvId === division.dvId ? (
         <RulesEditor

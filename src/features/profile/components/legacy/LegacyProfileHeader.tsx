@@ -21,6 +21,8 @@ import {
   calcLevelFromExp,
   getAvatarInitial,
   isAdminPlusRole,
+  resolveDisplayRole,
+  roleTagColorVars,
   resolveEffectiveRole,
   sanitizeHttpAvatarUrl,
 } from './profile-legacy-helpers';
@@ -90,7 +92,8 @@ export function LegacyProfileTopSection({
   summary: UserAttendanceSummary | null;
 }): JSX.Element {
   const effectiveRole = resolveEffectiveRole(profile);
-  const roleInfo = ROLE_DISPLAY_MAP[effectiveRole] ?? ROLE_DISPLAY_MAP.user;
+  // 身分標籤以最高身分顯示（含俱樂部職位，站長 12-11 選乙）；球員卡圖案仍用 effectiveRole。
+  const roleInfo = ROLE_DISPLAY_MAP[resolveDisplayRole(profile)] ?? ROLE_DISPLAY_MAP.user;
 
   // 照 A `renderProfileData`：用 `getCurrentIdentity('profile')` 解析有效身份。
   const identitySettings = useIdentitySettings();
@@ -182,8 +185,8 @@ export function LegacyProfileTopSection({
         topBar={(
           <div id="profile-role-tag-wrap">
             <span
-              class="uc-role-tag"
-              style={`background:${roleInfo.color}22;color:${roleInfo.color}`}
+              class="uc-role-tag rt-dual"
+              style={`background:${roleInfo.color}22;${roleTagColorVars(roleInfo)}`}
             >
               {roleInfo.label}
             </span>

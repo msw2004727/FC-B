@@ -47,13 +47,15 @@ describe('權限', () => {
 });
 
 describe('loadSiteDisplay', () => {
-  it('讀 siteThemes/siteDisplay；缺文件＝聖誕關、光球開；非 boolean 用預設', async () => {
-    expect(await loadSiteDisplay(deps)).toEqual({ xmas: false, contactFab: true, pwaFab: true });
+  it('讀 siteThemes/siteDisplay；缺文件＝聖誕關、下雪開、光球開；非 boolean 用預設', async () => {
+    expect(await loadSiteDisplay(deps)).toEqual({ xmas: false, xmasSnow: true, contactFab: true, pwaFab: true });
     expect(sdk.doc).toHaveBeenCalledWith({}, 'siteThemes', 'siteDisplay');
-    store.data = { xmas: 'yes', contactFab: 0 };
-    expect(await loadSiteDisplay(deps)).toEqual({ xmas: false, contactFab: true, pwaFab: true });
+    store.data = { xmas: 'yes', xmasSnow: 0, contactFab: 0 };
+    expect(await loadSiteDisplay(deps)).toEqual({ xmas: false, xmasSnow: true, contactFab: true, pwaFab: true });
     store.data = { xmas: true, contactFab: false, pwaFab: false };
-    expect(await loadSiteDisplay(deps)).toEqual({ xmas: true, contactFab: false, pwaFab: false });
+    expect(await loadSiteDisplay(deps)).toEqual({ xmas: true, xmasSnow: true, contactFab: false, pwaFab: false });
+    store.data = { xmas: true, xmasSnow: false };
+    expect((await loadSiteDisplay(deps)).xmasSnow).toBe(false);
   });
   it('讀取失敗丟錯（不可當成預設值）', async () => {
     store.readError = new Error('offline');
@@ -62,7 +64,7 @@ describe('loadSiteDisplay', () => {
 });
 
 describe('saveSiteDisplayField', () => {
-  it.each(['xmas', 'contactFab', 'pwaFab'] as const)('%s：只寫該欄位＋updatedAt／updatedBy，merge', async (field) => {
+  it.each(['xmas', 'xmasSnow', 'contactFab', 'pwaFab'] as const)('%s：只寫該欄位＋updatedAt／updatedBy，merge', async (field) => {
     await saveSiteDisplayField(field, false, actor('super_admin'), deps);
     expect(sdk.setDoc).toHaveBeenCalledWith(
       { path: 'siteThemes/siteDisplay' },

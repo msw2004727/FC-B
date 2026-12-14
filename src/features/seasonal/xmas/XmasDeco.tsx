@@ -232,7 +232,8 @@ function Snow(): JSX.Element {
   return <canvas ref={ref} class="xd xd-snow" aria-hidden="true" />;
 }
 
-export function XmasDeco(): JSX.Element {
+/** snow=false（後台「下雪效果」關）：不掛降雪畫布，積雪／結冰／雪人跟著不出現（--xd-ice 維持 0），回到 12-09 的邊條。 */
+function Deco({ snow }: { snow: boolean }): JSX.Element {
   useEffect(() => {
     const root = document.documentElement;
     root.classList.add('xd-on');
@@ -243,7 +244,15 @@ export function XmasDeco(): JSX.Element {
       <TopLights />
       <Corners />
       <Bow />
-      <Snow />
+      {snow ? <Snow /> : null}
     </>
   );
+}
+
+export function XmasDeco(): JSX.Element {
+  return <Deco snow />;
+}
+
+export function XmasDecoNoSnow(): JSX.Element {
+  return <Deco snow={false} />;
 }

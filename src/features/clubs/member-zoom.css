@@ -37,12 +37,12 @@
   color: var(--mz-ink);
 }
 .mz-card.tone-captain { --mz-bg: #f6f3ff; --mz-line: #e6defd; --mz-wm: #7c3aed; }
-.mz-card.tone-team_leader,
+.mz-card.tone-team_leader { --mz-bg: #eef0ff; --mz-line: #c7d2fe; --mz-wm: #4338ca; }
 .mz-card.tone-admin { --mz-bg: #f0f6ff; --mz-line: #d8e5fd; --mz-wm: #2563eb; }
 .mz-card.tone-coach { --mz-bg: #fffaec; --mz-line: #f7e2a6; --mz-wm: #d97706; }
 [data-theme="dark"] .mz-card { --mz-ink: #e7ebf1; --mz-ink-2: #9aa6b4; --mz-ink-3: #8a94a3; --mz-accent: #5fe0b0; --mz-bg: #171c25; --mz-line: #263041; --mz-wm: #94a3b8; }
 [data-theme="dark"] .mz-card.tone-captain { --mz-bg: #1d1934; --mz-line: rgba(139, 92, 246, .32); --mz-wm: #a78bfa; }
-[data-theme="dark"] .mz-card.tone-team_leader,
+[data-theme="dark"] .mz-card.tone-team_leader { --mz-bg: #1a1b3a; --mz-line: rgba(99, 102, 241, .38); --mz-wm: #818cf8; }
 [data-theme="dark"] .mz-card.tone-admin { --mz-bg: #142036; --mz-line: rgba(59, 130, 246, .32); --mz-wm: #60a5fa; }
 [data-theme="dark"] .mz-card.tone-coach { --mz-bg: #262013; --mz-line: rgba(245, 158, 11, .3); --mz-wm: #fbbf24; }
 

@@ -1,7 +1,6 @@
 {
   "webPush": {
-    "label": "Phone & computer alerts",
-    "scope": "Sign-up, cancellation, waitlist promotion",
+    "scope": "Signup & waitlist, instantly",
     "toastOn": "Phone & computer alerts on",
     "toastOff": "Phone & computer alerts off",
     "toastFailed": "Couldn't turn on. Try again later",
@@ -11,7 +10,41 @@
     "inLine": "No notifications in LINE",
     "openChrome": "Open in Chrome",
     "openSafari": "Open in Safari",
-    "iosHome": "Add to Home Screen to receive",
-    "howToAdd": "How to add"
+    "howToAdd": "Guide",
+    "titleMobile": "Phone alerts",
+    "titleDesktop": "Desktop alerts",
+    "open": "Turn on",
+    "lineTitle": "How to get alerts",
+    "browserSub": "Install the app for alerts",
+    "useLine": "Use LINE alerts",
+    "useLineSub": "Link and add our account",
+    "iosTitle": "Add to Home Screen first",
+    "iosStep1": "Share → Add to Home Screen",
+    "iosStep2": "Open ToosterX from Home",
+    "iosStep3": "Tap “Turn on” again",
+    "enableTitle": "Turn on alerts",
+    "stepAllow": "Allow alerts",
+    "stepInstall": "Install app",
+    "stepInstallSub": "More reliable alerts",
+    "install": "Install",
+    "skip": "Skip"
+  },
+  "pushTab": {
+    "way": "Notify via",
+    "device": "This device",
+    "deviceOn": "On",
+    "deviceOff": "Turn off on this device",
+    "more": "More",
+    "bind": "Link",
+    "notFriend": "Not friends",
+    "tierImportant": "Important",
+    "tierGeneral": "General",
+    "tierOptional": "Optional",
+    "rowSignup": "Signup & waitlist",
+    "fixed": "Always",
+    "rowActivity": "Changes, cancels, comments",
+    "rowSystem": "Clubs & inbox",
+    "confirmActivityOff": "If you turn this off, LINE won’t tell you about event changes or cancellations. Turn off?",
+    "confirmDeviceOff": "If you turn this off, this device won’t get sign-up results or waitlist updates. Turn off?"
   }
 }

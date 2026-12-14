@@ -209,6 +209,11 @@ export interface DivisionDoc {
   slotMode?: boolean;
   /** 籤位模型 S2：divisions.schedule.draw 存在＝這組已抽籤補位。slotMode 且沒有 draw＝待抽籤。 */
   slotDrawn?: boolean;
+  /** divisions.schedule.seed：上次產生用的 seed。排賽程「沿用目前對戰」帶回去，對戰組合與輪次不變。沒有賽程或格式不對是 null。 */
+  schedSeed?: number | null;
+  /** divisions.schedule.legs、schedule.slotCount：判斷「沿用目前對戰」是否還成立（賽制、隊數改了就不能沿用）。沒有是 null。 */
+  schedLegs?: 1 | 2 | null;
+  schedSlots?: number | null;
   /** 籤位模型 S3：divisions.schedule.version（對調籤位的樂觀鎖）。沒有賽程是 0。 */
   schedVersion?: number;
   /** 籤位模型 S3：schedule.draw.slots（index 0＝籤位 1，值是 enId）。沒抽籤或格式不對是空陣列。 */

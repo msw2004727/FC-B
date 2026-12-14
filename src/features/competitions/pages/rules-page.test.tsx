@@ -10,10 +10,11 @@ vi.mock('firebase/functions', () => ({
 import type { CpActions } from '../actions';
 import { CpCallError } from '../data/cp-callables';
 import type { DivisionDoc } from '../data/types';
-import { loadCompetitionsDict } from '../i18n';
+import { loadCompetitionsDict, makeCompetitionsT } from '../i18n';
+import { InfoList } from '../ui/info-list';
 import { CpEnvProvider, type CpInjectedEnv } from '../env';
 import { createFakeCpRepo } from '../testing/fake-cp-repo';
-import { competition, hostActor, idleActions, memberActor, NOW, REG_CLOSE, screenEnv } from '../testing/screen-fixtures';
+import { competition, hostActor, idleActions, memberActor, NOW, REG_CLOSE, REG_OPEN, screenEnv } from '../testing/screen-fixtures';
 import CompetitionDetailPage from './CompetitionDetailPage';
 import CompetitionRulesPage from './CompetitionRulesPage';
 
@@ -127,7 +128,7 @@ describe('賽事規則頁（唯讀）', () => {
       背號重複: '不允許',
       積分: '勝3和1負0',
       同分排序: '先比積分，高者在前積分相同，比直接對戰積分再比直接對戰淨勝再比全組淨勝再比進球同分且條件用盡時由主辦裁定',
-      棄權: '2:0',
+      棄權: '判2:0',
     });
     // 沒設定的是非項：淡字＋斜線圈；同分排序一步一個編號圓點
     const plain = cards[1] as Element;
@@ -146,7 +147,7 @@ describe('賽事規則頁（唯讀）', () => {
       球員真名: '必填',
       中午休息: '12:00–13:00',
       積分: '勝2和1負0',
-      棄權: '3:0',
+      棄權: '判3:0',
     });
     const custom = cards[2] as Element;
     expect(rulesIn(custom)['同分排序']).toContain('積分相同，比全組淨勝');
@@ -164,6 +165,51 @@ describe('賽事規則頁（唯讀）', () => {
     await screen.findByText('公開組');
     const card = view.container.querySelector('.cps-card') as Element;
     expect(card.querySelector('.d2-tag--closed')?.textContent).toBe('報名已結束');
+  });
+
+  it('延期（不能報名）：報名期間內與尚未開放都標「暫停報名」；已截止仍標「報名已結束」（規則頁 P3⑤）', async () => {
+    const postponed = (now: number) => {
+      cleanup();
+      const r = repo({ competitions: [competition({ id: 'cup', status: 'postponed' })] });
+      const view = draw({ actor: memberActor, repo: r, actions: idleActions(), route: { cid: 'cup' }, now }, <CompetitionRulesPage />);
+      return view;
+    };
+    for (const now of [NOW, REG_OPEN - 60_000]) {
+      const view = postponed(now);
+      await screen.findByText('公開組');
+      const card = view.container.querySelector('.cps-card') as Element;
+      expect(card.querySelector('.d2-tag')?.textContent).toBe('暫停報名');
+      expect(card.querySelector('.d2-tag--next, .d2-tag--closed')).toBeNull();
+    }
+    const view = postponed(REG_CLOSE + 60_000);
+    await screen.findByText('公開組');
+    expect((view.container.querySelector('.cps-card') as Element).querySelector('.d2-tag')?.textContent).toBe('報名已結束');
+  });
+
+  it('0 個組別：組別規則那段寫空狀態（規則頁 P3⑥）', async () => {
+    const view = draw({ actor: memberActor, repo: repo({ divisions: { cup: [] } }), actions: idleActions(), route: { cid: 'cup' }, now: NOW }, <CompetitionRulesPage />);
+    expect(await screen.findByText('尚未設定組別')).toBeTruthy();
+    expect(view.container.querySelectorAll('[data-cp-rules-empty]')).toHaveLength(1);
+  });
+
+  it('有組別時不畫空狀態；棄權記分板標「判」，讀屏念整句（規則頁 B P3①）', async () => {
+    const view = draw({ actor: memberActor, repo: repo(), actions: idleActions(), route: { cid: 'cup' }, now: NOW }, <CompetitionRulesPage />);
+    await screen.findByText('公開組');
+    expect(view.container.querySelector('[data-cp-rules-empty]')).toBeNull();
+    const board = view.container.querySelector('[data-cp-rule="walkover"] .d2-sb [role="img"]') as Element;
+    expect(board.querySelector('.d2-cell__k')?.textContent).toBe('判');
+    expect(board.getAttribute('aria-label')).toBe('棄權判定比分：勝方 2 比棄權方 0');
+  });
+
+  it('返回：前面有頁就退回上一頁，不再推一筆賽事頁（規則頁 B P3②）', async () => {
+    history.pushState({}, '', '/competitions/cup/rules');
+    const back = vi.spyOn(history, 'back').mockImplementation(() => undefined);
+    const push = vi.spyOn(history, 'pushState');
+    const view = draw({ actor: memberActor, repo: repo(), actions: idleActions(), route: { cid: 'cup' }, now: NOW }, <CompetitionRulesPage />);
+    await screen.findByText('公開組');
+    fireEvent.click(view.container.querySelector('.cps-top button[aria-label="返回"]') as HTMLButtonElement);
+    expect(back).toHaveBeenCalledTimes(1);
+    expect(push).not.toHaveBeenCalled();
   });
 });
 
@@ -290,5 +336,16 @@ describe('詳情頁資訊卡（站長 12-03）', () => {
     // 場地：整塊地圖卡連到 Google 地圖，有「開啟地圖」提示
     const map = card.querySelector('a[data-cp-venue][href^="https://www.google.com/maps/search/?api=1&query="]');
     expect(map?.textContent).toContain('開啟地圖');
+  });
+
+  it('場地名稱空白時地圖卡標題顯示地址；有名稱照舊顯示名稱（規則頁 B P3③）', async () => {
+    const ct = makeCompetitionsT(await loadCompetitionsDict('zh-TW'));
+    const venues = [
+      { name: '  ', address: '台北市中正區八德路一段 1 號' },
+      { name: '百齡球場', address: '台北市士林區' },
+    ];
+    const view = render(<InfoList ct={ct} competition={competition({ id: 'cup', venues })} now={NOW} venues />);
+    const titles = [...view.container.querySelectorAll('a[data-cp-venue]')].map((a) => a.querySelector('b')?.textContent);
+    expect(titles).toEqual(['台北市中正區八德路一段 1 號', '百齡球場']);
   });
 });

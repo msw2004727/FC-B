@@ -39,7 +39,8 @@ import {
   calcLevelFromExp,
   formatCreatedAt,
   getUserTeamEntries,
-  resolveEffectiveRole,
+  resolveDisplayRole,
+  roleTagColorVars,
   sanitizeHttpAvatarUrl,
 } from './profile-legacy-helpers';
 import { DeactivatedPeer, FriendFollowButtons } from '../../friends/FriendFollowButtons';
@@ -342,13 +343,13 @@ export function LegacyUserCard({ uid }: LegacyUserCardProps): JSX.Element {
     : (typeof profile['pictureUrl'] === 'string' ? profile['pictureUrl'] : null);
   const avatarUrl = sanitizeHttpAvatarUrl(rawAvatar);
 
-  // 身分標籤：直接用剛讀到的對方文件（resolveEffectiveRole 已處理隱身管理員）；不另用 useUserRoles，
+  // 身分標籤：直接用剛讀到的對方文件（resolveDisplayRole＝隱身處理後再與俱樂部職位取高者）；不另用 useUserRoles，
   // 省一次 users 讀取，也避免網址 uid 與文件 id 不同時查錯對象（審查 P2-1，取代原本同頁首的 useUserRoles 寫法）。
   // 自訂角色照 A ROLES Proxy 顯示自訂名稱與顏色。
   const customInfo = isCustomRole ? resolveDrawerRoleInfo(rawRoleKey, true, customRoles) : null;
   const roleInfo = customInfo
     ? { label: customInfo.label, color: HEX_COLOR_RE.test(customInfo.color) ? customInfo.color : CUSTOM_ROLE_FALLBACK_COLOR }
-    : (ROLE_DISPLAY_MAP[resolveEffectiveRole(profile)] ?? ROLE_DISPLAY_MAP.user);
+    : (ROLE_DISPLAY_MAP[resolveDisplayRole(profile)] ?? ROLE_DISPLAY_MAP.user);
 
   const gender = typeof profile['gender'] === 'string' ? profile['gender'] : '-';
   const birthday = typeof profile['birthday'] === 'string' ? profile['birthday'] : '-';
@@ -467,7 +468,7 @@ export function LegacyUserCard({ uid }: LegacyUserCardProps): JSX.Element {
       </div>
       <div class="profile-title" data-no-translate="">{displayName}</div>
       {!isSecondaryIdentity ? (
-        <span class="uc-role-tag pp-role" style={`color:${roleInfo.color}`}>
+        <span class="uc-role-tag pp-role rt-dual" style={roleTagColorVars(roleInfo)}>
           {lt(roleInfo.label, roleInfo.label)}
         </span>
       ) : null}

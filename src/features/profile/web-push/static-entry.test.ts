@@ -22,7 +22,8 @@ describe('I 字典與入口靜態檢查', () => {
       const eager = readFileSync(join(PROFILE, 'locales', `${locale}.json`), 'utf8');
       expect(eager, locale).not.toContain('webPush');
       const lazy = JSON.parse(readFileSync(join(PROFILE, 'locales-lazy', `${locale}.json`), 'utf8')) as { webPush: Record<string, string> };
-      expect(Object.keys(lazy.webPush).length, locale).toBe(13);
+      // 2026-12-14 推播頁籤重設計：開啟按鈕與三種面板的文字，13 → 29 個鍵；審查 P3-6 刪掉與打勾重複的 stepDone → 28。
+      expect(Object.keys(lazy.webPush).length, locale).toBe(28);
     }
   });
 
@@ -34,9 +35,12 @@ describe('I 字典與入口靜態檢查', () => {
       // src/dev 是本機截圖台，不進正式打包。
       if (rel.startsWith('dev/')) continue;
       const text = readFileSync(file, 'utf8');
-      const statics = [...text.matchAll(/^\s*import\s[^;]*?from\s+['"]([^'"]*web-push\/[^'"]*)['"]/gm)].map((m) => m[1]!);
+      // import type 編譯後消失，不算靜態 import（推播頁籤重設計：LegacyLineNotifyCard／WebPushSlot 只取 WebPushReport 型別）。
+      const statics = [...text.matchAll(/^\s*import\s(?!type\s)[^;]*?from\s+['"]([^'"]*web-push\/[^'"]*)['"]/gm)].map((m) => m[1]!);
       for (const spec of statics) {
         if (rel === 'features/profile/components/legacy/WebPushSlot.tsx' && spec === '../../web-push/env') continue;
+        // 推播頁籤卡片的文字放按需字典 pushTab（不進首頁預載 i18n）；卡片本身只在個人頁分塊，建置位元組另行核對。
+        if (rel === 'features/profile/components/legacy/LegacyLineNotifyCard.tsx' && spec === '../../web-push/i18n') continue;
         offenders.push(`${rel} → ${spec}`);
       }
     }

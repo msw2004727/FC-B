@@ -146,8 +146,14 @@ export function DivisionRulesBody({ ct, division }: { ct: CompetitionsT; divisio
       <div data-cp-rule="walkover">
         <Sec icon={<FlagIcon size={16} />} k={ct('rulesWalkover')} />
         <div class="cpr-wo cpr-f">
-          <div class="d2-sb cpr-sb" data-v>
-            <span class="d2-cell__v"><span class="d2-num">{r.walkover.scoreFor}:{r.walkover.scoreAgainst}</span></span>
+          {/* 規則頁 B P3①：比分上方標「判」（與積分板同一種小標，CSS 0 B）；讀屏念整句，不只念「2:0」 */}
+          <div class="d2-sb cpr-sb">
+            <div class="d2-cells" data-v role="img" aria-label={ct('rulesWoScoreAria', { for: r.walkover.scoreFor, against: r.walkover.scoreAgainst })}>
+              <div class="d2-cell">
+                <span class="d2-cell__k">{ct('rulesWoJudge')}</span>
+                <span class="d2-cell__v"><span class="d2-num">{r.walkover.scoreFor}:{r.walkover.scoreAgainst}</span></span>
+              </div>
+            </div>
           </div>
           <div>
             <p class="cps-note">{f.woPoints}</p>

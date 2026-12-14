@@ -1,4 +1,4 @@
-// 站長賽事回饋第 6、9 項：預熱中／進行中的「參賽隊伍」收合卡、賽事首頁主辦卡的「指派工作人員」入口。
+// 站長賽事回饋第 6、9 項：預熱中／進行中／已結束的「參賽隊伍」收合卡、賽事首頁主辦卡的「指派工作人員」入口。
 // 第 4 項（右上「⋮」）在 delete-ui、k1112-ui、status-ui 與 ui/more-menu.test.tsx；第 1 項欄寬在 competitions.css.test.ts。
 import { cleanup, fireEvent, render, screen } from '@testing-library/preact';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -166,11 +166,26 @@ describe('參賽隊伍收合卡（第 6 項）', () => {
     expect(document.querySelectorAll('[data-teams] h3')).toHaveLength(0);
   });
 
-  it('已結束、招募中都不畫這張卡；沒有已核准隊伍也不畫', async () => {
-    draw(screenEnv('real-done'));
+  it('已結束：有參賽隊伍卡、預設收合（名單已鎖定也一樣），點開列隊伍、點隊伍進名單；不另讀、不帶支持（站長 12-13）', async () => {
+    const base = screenEnv('real-done');
+    const bundle = base.bundle;
+    if (!bundle) throw new Error('fixture');
+    const { env, repo } = withRepo({ ...base, bundle: { ...bundle, competition: { ...(bundle.competition as CompetitionDoc), rostersLockedAt: 1 } } });
+    draw(env);
     await screen.findAllByText('示範盃');
-    expect(teamsToggle()).toBeNull();
-    cleanup();
+    const toggle = teamsToggle() as HTMLButtonElement;
+    expect(toggle.textContent).toBe('參賽隊伍　3 隊');
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(document.querySelector('[data-teams]')).toBeNull();
+    fireEvent.click(toggle);
+    expect(teamRows().map((row) => row.name)).toEqual(['示範隊A', '示範隊B', '示範隊C']);
+    expect(document.querySelector('[data-teams] .cpc-li')).toBeNull();
+    fireEvent.click(document.querySelector('[data-teams] a[href="/competitions/cup/entries/en_c"]') as HTMLElement);
+    expect(window.location.pathname).toBe('/competitions/cup/entries/en_c');
+    expect(repo.calls()).toEqual([]);
+  });
+
+  it('招募中不畫這張卡；沒有已核准隊伍也不畫', async () => {
     draw(screenEnv('real-recruit'));
     await screen.findAllByText('示範盃');
     expect(teamsToggle()).toBeNull();

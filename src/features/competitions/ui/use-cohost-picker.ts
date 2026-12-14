@@ -38,6 +38,8 @@ export function useCoHostPicker(opts: {
   /** 建立表單用（第 1.5 批）：換步驟時元件會卸載，已選的人由父層保存；掛載時用它當初值，之後每次變動回報。 */
   initialPicked?: readonly PickedUser[];
   onPickedChange?: (picked: readonly PickedUser[]) => void;
+  /** 驗證中開始／結束時同步回報（與 verifying 同一批更新；用 effect 會晚一拍，協辦人 1.5 批延後項）。 */
+  onVerifyingChange?: (verifying: boolean) => void;
 }): CoHostPickerApi {
   const max = opts.max ?? COHOST_MAX;
   const [query, setQueryState] = useState('');
@@ -55,6 +57,10 @@ export function useCoHostPicker(opts: {
   const inflightRef = useRef(false);
   const latestRef = useRef({ opts, max, picked });
   latestRef.current = { opts, max, picked };
+  const markVerifying = (value: boolean): void => {
+    setVerifying(value);
+    latestRef.current.opts.onVerifyingChange?.(value);
+  };
 
   useEffect(() => {
     mountedRef.current = true;
@@ -111,7 +117,7 @@ export function useCoHostPicker(opts: {
     const session = ++sessionRef.current;
     inflightRef.current = true;
     setVerifyFailed(false);
-    setVerifying(true);
+    markVerifying(true);
     try {
       const result = await verifyUserDirectorySelection([uid]);
       if (!mountedRef.current || session !== sessionRef.current) return false;
@@ -137,7 +143,7 @@ export function useCoHostPicker(opts: {
       return false;
     } finally {
       if (mountedRef.current && session === sessionRef.current) {
-        setVerifying(false);
+        markVerifying(false);
         inflightRef.current = false;
       }
     }
@@ -151,7 +157,7 @@ export function useCoHostPicker(opts: {
     setPicked(next);
     latestRef.current.opts.onPickedChange?.(next);
     setVerifyFailed(false);
-    setVerifying(false);
+    markVerifying(false);
   };
 
   const reset = (): void => {
@@ -162,7 +168,7 @@ export function useCoHostPicker(opts: {
     latestRef.current.opts.onPickedChange?.([]);
     setQueryState('');
     setVerifyFailed(false);
-    setVerifying(false);
+    markVerifying(false);
   };
 
   const suggestions = useMemo<readonly DirectoryUser[]>(() => {

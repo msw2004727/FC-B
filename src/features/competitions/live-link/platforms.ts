@@ -3,7 +3,7 @@
 // 存進資料庫的只有 { p: 平台鍵, id: 已驗證的 ID }；畫面一律用這裡的樣板重組網址，
 // 主辦貼的原始字串不會進 iframe 或連結（R-CODE-002）。
 
-export type LivePlatformKey = 'youtube' | 'discord';
+export type LivePlatformKey = 'youtube' | 'discord' | 'xbotgo';
 
 export interface LiveLink {
   p: LivePlatformKey;
@@ -19,11 +19,16 @@ export interface LivePlatform {
   parse: (u: URL) => string | null;
   idOk: (id: string) => boolean;
   embedUrl?: (id: string) => string;
+  /** 嵌入網址會靜音自動播放（彈窗顯示「已靜音」提示） */
+  muted?: boolean;
   openUrl: (id: string) => string;
 }
 
 const YT_ID = /^[A-Za-z0-9_-]{11}$/;
 const DISCORD_CODE = /^[A-Za-z0-9-]{2,32}$/;
+// XbotGo 短網址 s.xbotgo.com/j/<code>：範例 t16k6j 為 6 碼英數，代碼分大小寫（改大寫會轉到錯誤頁），
+// 未見 - 或 _；放寬到 4～16 碼留給日後加長。cloud.xbotgo.net 長網址帶 userId 等參數，不收。
+const XBOTGO_CODE = /^[A-Za-z0-9]{4,16}$/;
 
 function segs(u: URL): string[] {
   return u.pathname.split('/').filter(Boolean);
@@ -45,6 +50,7 @@ export const PLATFORMS: readonly LivePlatform[] = Object.freeze([
     idOk: (id) => YT_ID.test(id),
     // 隱私加強模式；靜音才能自動播放（Chrome、iOS 規定），playsinline 讓 iPhone 不強制全螢幕
     embedUrl: (id) => `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&mute=1&playsinline=1&rel=0`,
+    muted: true,
     openUrl: (id) => `https://www.youtube.com/watch?v=${id}`,
   },
   {
@@ -59,6 +65,20 @@ export const PLATFORMS: readonly LivePlatform[] = Object.freeze([
     },
     idOk: (id) => DISCORD_CODE.test(id),
     openUrl: (id) => `https://discord.gg/${id}`,
+  },
+  {
+    // 站長 12-13 選站內播放：短網址 302 到 cloud.xbotgo.net/live，兩層都沒有 X-Frame-Options／CSP，無頭 Chromium 實測可嵌入
+    key: 'xbotgo',
+    label: 'XbotGo',
+    mode: 'embed',
+    hosts: ['s.xbotgo.com'],
+    parse: (u) => {
+      const seg = segs(u);
+      return seg.length === 2 && seg[0] === 'j' ? seg[1]! : null;
+    },
+    idOk: (id) => XBOTGO_CODE.test(id),
+    embedUrl: (id) => `https://s.xbotgo.com/j/${id}`,
+    openUrl: (id) => `https://s.xbotgo.com/j/${id}`,
   },
 ]);
 

@@ -155,7 +155,6 @@ describe('名單頁：職員身份整列色系＋職稱標籤', () => {
     ]));
     const li = document.querySelector<HTMLElement>('[data-roster-row]')!;
     expect(li.classList.contains('crs')).toBe(true);
-    expect(li.classList.contains('crs-m')).toBe(true);
     expect(li.classList.contains('crs-coach')).toBe(true);
     expect(li.classList.contains('crs-host')).toBe(false);
     const labels = [...li.querySelectorAll<HTMLElement>('[data-staff-label]')];
@@ -183,7 +182,7 @@ describe('名單頁：職員身份整列色系＋職稱標籤', () => {
     ]);
   });
 
-  it('單一賽事職務列：列色系跟賽事職務，沒有 crs-m', () => {
+  it('單一賽事職務列：列色系跟賽事職務', () => {
     mount(RosterPage, envWithRows([
       makeRow({ id: 'pl_cp_scorer', number: 31, displayName: '計分', role: 'user', cpRoles: ['scorer'] }),
     ]));

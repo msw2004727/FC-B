@@ -1,11 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   _resetBackGuardForTest,
+  _resetHistoryTrackForTest,
   initBackGuard,
   isAuthRequiredRoute,
   markHistoryRoot,
   normalizeRoutePath,
   shouldInstallBootSentinel,
+  trackHistoryEntry,
 } from './back-guard';
 
 function setUserAgent(ua: string): void {
@@ -72,6 +74,45 @@ describe('back-guard（M-034、M-037、M-045、M-046）', () => {
 
     window.dispatchEvent(new PopStateEvent('popstate', { state: { other: true } }));
     expect(push).toHaveBeenCalledTimes(2);
+    stop();
+  });
+});
+
+describe('LINE 內建瀏覽器哨兵與歷史位置編號（顧問 §3.1655）', () => {
+  const originalUa = navigator.userAgent;
+  const state = () => (history.state ?? {}) as Record<string, unknown>;
+
+  afterEach(() => {
+    _resetBackGuardForTest();
+    _resetHistoryTrackForTest();
+    setUserAgent(originalUa);
+    history.replaceState(null, '', '/');
+  });
+
+  it('開站雙寫後第一筆（推回的目前頁）編在最後一格，哨兵與起點標記都留著；退到哨兵補推後沿用同一格', async () => {
+    setUserAgent('Mozilla/5.0 (iPhone) Line/14.0.0');
+    history.pushState(null, '', '/competitions/cup/staff');
+    const lenBefore = history.length;
+    const stop = initBackGuard();
+    trackHistoryEntry('/competitions/cup/staff');
+    // 雙寫：目前這筆改成首頁哨兵，再推回目前頁，所以多一筆
+    expect(history.length).toBe(lenBefore + 1);
+    expect(state()['__fcbIdx']).toBe(history.length - 1);
+    expect(state()['__fcbRoot']).toBe(true);
+    const pageIdx = state()['__fcbIdx'];
+
+    // 實體返回退到哨兵：哨兵監聽補推一筆哨兵（砍掉原本的頁），之後換頁追蹤照常
+    await new Promise<void>((resolve) => {
+      window.addEventListener('popstate', () => resolve(), { once: true });
+      history.back();
+    });
+    expect(location.pathname).toBe('/');
+    expect(state()['sentinel']).toBe(true);
+    trackHistoryEntry('/');
+    expect(history.length).toBe(lenBefore + 1);
+    expect(state()['__fcbIdx']).toBe(pageIdx);
+    expect(state()['sentinel']).toBe(true);
+    expect(state()['source']).toBe('sportshub');
     stop();
   });
 });

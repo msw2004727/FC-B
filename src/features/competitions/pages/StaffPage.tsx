@@ -5,6 +5,7 @@
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { useLocation, useRoute } from 'preact-iso';
+import { useGoBack } from '@/core/back-guard';
 import { PageSpinner } from '@/ui/PageSpinner';
 import { hostEditsOpen, isCpAdmin } from '../access';
 import { liveCpActions } from '../actions';
@@ -103,6 +104,8 @@ function StaffView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Eleme
   const cpDict = useCompetitionsT();
   const ct = ctOrKey(cpDict);
   const { route } = useLocation();
+  // 返回：前面有頁就退回上一頁，直開（起點）才取代成賽事頁（取代 route(賽事頁) 多推一筆）。
+  const back = useGoBack(`/competitions/${cid}`);
   const [phase, setPhase] = useState<'loading' | 'denied' | 'ready' | 'error'>('loading');
   const [list, setList] = useState<StaffAssignment[]>([]);
   const [viewer, setViewer] = useState<StaffViewerKind | null>(null);
@@ -240,7 +243,6 @@ function StaffView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Eleme
   }
 
   if (!cpDict.ct) return <CpI18nPending failed={cpDict.failed} retry={cpDict.retry} />;
-  const back = () => route(`/competitions/${cid}`);
   if (env.actor.authPending || repPending || phase === 'loading') return <div class="cps-root"><PageSpinner /></div>;
   if (phase === 'error') {
     return (

@@ -14,6 +14,9 @@ const ACCEPT: Array<[string, { p: string; id: string }]> = [
   ['https://discord.gg/demo-cup', { p: 'discord', id: 'demo-cup' }],
   ['https://discord.com/invite/AbC123', { p: 'discord', id: 'AbC123' }],
   ['https://www.discord.com/invite/AbC123', { p: 'discord', id: 'AbC123' }],
+  ['https://s.xbotgo.com/j/t16k6j', { p: 'xbotgo', id: 't16k6j' }],
+  ['https://s.xbotgo.com/j/t16k6j/', { p: 'xbotgo', id: 't16k6j' }],
+  ['https://S.XBOTGO.COM/j/AbC9?from=share#x', { p: 'xbotgo', id: 'AbC9' }],
 ];
 
 const REJECT: string[] = [
@@ -44,6 +47,18 @@ const REJECT: string[] = [
   'https://discord.gg/abc%20def',
   'https://example.com/live/abc',
   'https://www.twitch.tv/somechannel',
+  'https://cloud.xbotgo.net/live?userId=abc&matchName=x', // 長網址帶 userId，不收
+  'https://xbotgo.com/j/t16k6j',
+  'https://www.xbotgo.com/j/t16k6j',
+  'https://evil.s.xbotgo.com/j/t16k6j',
+  'http://s.xbotgo.com/j/t16k6j',
+  'https://s.xbotgo.com/t16k6j',
+  'https://s.xbotgo.com/j/t16k6j/extra',
+  'https://s.xbotgo.com/j/abc', // 太短
+  `https://s.xbotgo.com/j/${'a'.repeat(17)}`, // 太長
+  'https://s.xbotgo.com/j/t16-k6j',
+  'https://s.xbotgo.com/j/t16k6j%2F..',
+  'https://s.xbotgo.com/j/t16k6j"onload=x',
   'not a url',
   `https://www.youtube.com/watch?v=4t4AQ15yj1M&x=${'a'.repeat(300)}`,
 ];
@@ -61,19 +76,28 @@ describe('樣板組網址', () => {
   it('YouTube 嵌入用隱私加強網域、靜音自動播放；開啟網址可再解析回同一筆', () => {
     const yt = platformOf('youtube')!;
     expect(yt.embedUrl!('aqz-KE-bpKQ')).toBe('https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ?autoplay=1&mute=1&playsinline=1&rel=0');
-    for (const link of [{ p: 'youtube', id: 'aqz-KE-bpKQ' }, { p: 'discord', id: 'demo-cup' }] as const) {
+    for (const link of [{ p: 'youtube', id: 'aqz-KE-bpKQ' }, { p: 'discord', id: 'demo-cup' }, { p: 'xbotgo', id: 't16k6j' }] as const) {
       expect(parseLiveUrl(liveLinkUrl(link))).toEqual(link);
     }
+  });
+  it('XbotGo 站內嵌入：嵌入與開啟都由代碼重組成短網址，不靜音提示', () => {
+    const xb = platformOf('xbotgo')!;
+    expect(xb.mode).toBe('embed');
+    expect(xb.embedUrl!('t16k6j')).toBe('https://s.xbotgo.com/j/t16k6j');
+    expect(xb.openUrl('t16k6j')).toBe('https://s.xbotgo.com/j/t16k6j');
+    expect(xb.muted).toBeUndefined();
   });
   it('Discord 不嵌入（邀請頁 X-Frame-Options: DENY）', () => {
     expect(platformOf('discord')!.mode).toBe('external');
     expect(platformOf('discord')!.embedUrl).toBeUndefined();
   });
   it('每個平台都有樣板；嵌入網址只用 https 固定網域', () => {
+    const embedHost: Record<string, string> = { youtube: 'www.youtube-nocookie.com', xbotgo: 's.xbotgo.com' };
     for (const p of PLATFORMS) {
       expect(new URL(p.openUrl('abc-1234567')).protocol).toBe('https:');
-      if (p.embedUrl) expect(new URL(p.embedUrl('aqz-KE-bpKQ')).hostname).toBe('www.youtube-nocookie.com');
+      if (p.embedUrl) expect(new URL(p.embedUrl('aqz-KE-bpKQ')).hostname).toBe(embedHost[p.key]);
     }
+    expect(PLATFORMS.filter((p) => p.embedUrl).map((p) => p.key)).toEqual(['youtube', 'xbotgo']);
   });
 });
 
@@ -88,6 +112,12 @@ describe('讀取端 liveLinksOf', () => {
       { p: 'discord', id: 'javascript:alert(1)' },
       { p: 'discord', id: 'demo-cup' },
     ])).toEqual([{ p: 'youtube', id: 'aqz-KE-bpKQ' }]);
+    expect(liveLinksOf([
+      { p: 'xbotgo', id: 't16k6j' },
+      { p: 'youtube', id: 'aqz-KE-bpKQ' },
+      { p: 'discord', id: 'demo-cup' },
+    ])).toEqual([{ p: 'xbotgo', id: 't16k6j' }, { p: 'youtube', id: 'aqz-KE-bpKQ' }, { p: 'discord', id: 'demo-cup' }]);
+    expect(liveLinksOf([{ p: 'xbotgo', id: 'https://cloud.xbotgo.net/live' }])).toEqual([]);
   });
 });
 

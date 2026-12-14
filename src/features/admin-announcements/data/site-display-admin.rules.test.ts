@@ -1,7 +1,7 @@
 // @vitest-environment node
 /**
  * 站台顯示設定（siteThemes/siteDisplay）寫入 × 未修改的 Firestore Rules（emulator）。
- * 寫入形狀對應 `saveSiteDisplayField`：setDoc(siteThemes/siteDisplay, { <xmas|contactFab|pwaFab>, updatedAt, updatedBy }, { merge: true })。
+ * 寫入形狀對應 `saveSiteDisplayField`：setDoc(siteThemes/siteDisplay, { <xmas|xmasSnow|contactFab|pwaFab>, updatedAt, updatedBy }, { merge: true })。
  *
  * RUN_FIRESTORE_RULES_TESTS=1 FIRESTORE_EMULATOR_HOST=127.0.0.1:8080  *   node node_modules/vitest/vitest.mjs run src/features/admin-announcements/data/site-display-admin.rules.test.ts
  *
@@ -73,7 +73,7 @@ describe.skipIf(!enabled)('站台顯示設定 siteThemes/siteDisplay × 未修�
 
   const dbOf = (uid: string): Firestore => env.authenticatedContext(uid).firestore();
   // 對應 saveSiteDisplayField 的寫入形狀：一次一個開關，merge。
-  const save = (uid: string, value: boolean, field: 'xmas' | 'contactFab' | 'pwaFab' = 'xmas') => {
+  const save = (uid: string, value: boolean, field: 'xmas' | 'xmasSnow' | 'contactFab' | 'pwaFab' = 'xmas') => {
     const db = dbOf(uid);
     return sdk.setDoc(
       sdk.doc(db, 'siteThemes', 'siteDisplay'),
@@ -86,6 +86,7 @@ describe.skipIf(!enabled)('站台顯示設定 siteThemes/siteDisplay × 未修�
     await testing.assertSucceeds(save(SUPER, true));
     await testing.assertSucceeds(save(SUPER, false, 'contactFab'));
     await testing.assertSucceeds(save(SUPER, false, 'pwaFab'));
+    await testing.assertSucceeds(save(SUPER, false, 'xmasSnow'));
   });
 
   it('admin 寫入：允許（isAdmin 通道）', async () => {

@@ -143,7 +143,17 @@ describe('check-bundle-budget', () => {
     expect(parseLimit(undefined, DEFAULT_PRELOAD_SUM_LIMIT_BYTES)).toBe(130_000);
     expect(DEFAULT_LIMIT_BYTES).toBe(62_000);
     expect(DEFAULT_PRELOAD_SUM_LIMIT_BYTES).toBe(130_000);
-    expect(BASELINE).toEqual({ ref: '911d2b97', entryBytes: 61256, sumBytes: 115357 });
+  });
+
+  it('基準檔 bundle-baseline.json 只驗格式（數值每次上線由 PM 用 CI 口徑更新，測試不鎖）', () => {
+    expect(Object.keys(BASELINE).sort()).toEqual(['entryBytes', 'measure', 'ref', 'sumBytes', 'version']);
+    expect(BASELINE.ref).toMatch(/^[0-9a-f]{7,40}$/);
+    expect(BASELINE.version).toMatch(/^0\.\d{8}[a-z]?$/);
+    expect(BASELINE.measure).toBe('ci');
+    for (const n of [BASELINE.entryBytes, BASELINE.sumBytes]) {
+      expect(Number.isInteger(n) && n > 0).toBe(true);
+    }
+    expect(BASELINE.entryBytes).toBeLessThan(BASELINE.sumBytes);
   });
 
   it('不把 data-src 當成入口，也拒絕協定相對網址與跳出 dist 的路徑', () => {

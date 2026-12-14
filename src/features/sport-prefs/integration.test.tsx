@@ -29,7 +29,17 @@ vi.mock('@/features/sport-prefs/i18n', () => ({
 vi.mock('@/ui/AppConfirm', () => ({ appConfirm: confirmMock }));
 vi.mock('@/ui/Toast', () => ({ toast: { show: vi.fn() } }));
 vi.mock('preact-iso', () => ({ useLocation: () => ({ route: vi.fn() }) }));
-vi.mock('@/features/profile/components/legacy/WebPushSlot', () => ({ WebPushSlot: () => null }));
+// 推播頁籤重設計：每日新活動只走這台裝置，裝置通知沒開時變灰；這裡用 deviceOn 控制假推播列回報的狀態。
+const device = vi.hoisted(() => ({ on: true }));
+vi.mock('@/features/profile/components/legacy/WebPushSlot', async () => {
+  const { useEffect } = await import('preact/hooks');
+  return {
+    WebPushSlot: ({ onReport }: { onReport?: (r: unknown) => void }) => {
+      useEffect(() => { onReport?.({ on: device.on, busy: false, disable: () => undefined }); }, [onReport]);
+      return null;
+    },
+  };
+});
 vi.mock('@/features/sport-prefs/SportPrefsModal', () => ({
   default: () => createElement('div', { 'data-testid': 'spf-modal' }),
 }));
@@ -100,12 +110,30 @@ describe('運動喜好整合', () => {
     expect(container.querySelector('.fav-tags')).toBeNull();
   });
 
-  it('推播卡開關開時有每日新活動開關，切換呼叫 saveSportPrefs({ newEventNotify: false })', async () => {
+  it('推播卡開關開時有每日新活動開關（可選級），切換呼叫 saveSportPrefs({ newEventNotify: false })', async () => {
+    device.on = true;
     const { container } = render(<LegacyLineNotifyCard uid="u1" profile={makeProfile()} onSaved={vi.fn()} embedded />);
-    const cb = container.querySelector('.ne-block input[type="checkbox"]') as HTMLInputElement | null;
-    expect(cb).toBeTruthy();
-    expect(cb!.checked).toBe(true);
-    fireEvent.click(cb!);
+    await waitFor(() => expect((container.querySelector('#ne-toggle') as HTMLInputElement | null)?.disabled).toBe(false));
+    const cb = container.querySelector('#ne-toggle') as HTMLInputElement;
+    expect(cb.checked).toBe(true);
+    expect(cb.closest('.pn-row')?.textContent).toContain('每日新活動');
+    fireEvent.click(cb);
     await waitFor(() => expect(callables.saveSportPrefs).toHaveBeenCalledWith({ newEventNotify: false }));
+  });
+
+  it('這台裝置沒開通知：每日新活動變灰、不能按、顯示關', () => {
+    device.on = false;
+    const { container } = render(<LegacyLineNotifyCard uid="u1" profile={makeProfile()} onSaved={vi.fn()} embedded />);
+    const cb = container.querySelector('#ne-toggle') as HTMLInputElement;
+    expect(cb.disabled).toBe(true);
+    expect(cb.checked).toBe(false);
+    expect(cb.closest('.pn-row')?.classList.contains('is-off')).toBe(true);
+    device.on = true;
+  });
+
+  it('運動喜好開關關：不畫可選級', () => {
+    sportData.useSportPrefsEnabled.mockReturnValue(false);
+    const { container } = render(<LegacyLineNotifyCard uid="u1" profile={makeProfile()} onSaved={vi.fn()} embedded />);
+    expect(container.querySelector('#ne-toggle')).toBeNull();
   });
 });

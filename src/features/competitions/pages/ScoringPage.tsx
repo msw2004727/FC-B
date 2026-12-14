@@ -18,7 +18,7 @@ import { useScoring, type ScoringDeps } from '../live/useScoring';
 import { LiveBoundary } from '../live';
 import { loadRepClubs } from '../rep-clubs';
 import { useCompetitionsT } from '../i18n';
-import { CpCard, CpFrame, CpI18nPending, InfoIcon, LockIcon } from '../ui/shell';
+import { CpCard, CpFrame, CpI18nPending, goCpPath, InfoIcon, LockIcon } from '../ui/shell';
 import '../live/score-fullscreen.css';
 
 /** 記分頁全幅：掛載時 <html> 加 cp-score-full 隱藏 App 頂欄、底部導覽、角標（見 score-fullscreen.css），卸載時恢復。 */
@@ -166,7 +166,8 @@ export function ScoringScreen({
     roles: view.loadError ? null : view.staff.roles,
     clubRep,
   });
-  const back = () => route(exitPath);
+  // 回到這場賽事裡最近一筆去處頁（history.go），找不到才導頁；原本 route(去處) 多推一筆，去處頁返回又回到記分頁。
+  const back = () => goCpPath(route, cid, exitPath);
   const backLabel = scoringBackLabel(exitPath);
   // 進場丟錯是讀取失敗，不是沒有權限（G-06）。網路類會自動重試，兩種都可手動重試。
   if (view.loadError) {
@@ -263,7 +264,7 @@ export function SignedOut({ cid }: { cid: string }): JSX.Element {
   useScoreDocumentTitle(ct ? ct('scoreTitle') : null);
   if (!ct) return <CpI18nPending failed={cpDict.failed} retry={cpDict.retry} />;
   const exitPath = scoringExitPath(cid, { signedIn: false, isAdmin: false, roles: null, clubRep: false });
-  const back = () => route(exitPath);
+  const back = () => goCpPath(route, cid, exitPath);
   return (
     <CpFrame title={ct('scoreTitle')} onBack={back}>
       <CpCard class="cps-gate">

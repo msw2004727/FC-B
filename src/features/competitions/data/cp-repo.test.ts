@@ -228,7 +228,9 @@ describe('createCompetitionsRepo（查詢條件與上限）', () => {
     await expect(repo.getCompetition('missing')).resolves.toBeNull();
 
     cols.set('competitions/cid_1/divisions', [
-      { id: 'b', data: { dvId: 'b', name: '乙', playersOnField: '7', maxTeams: 4, rosterMin: 5, rosterMax: 11, order: 0 } },
+      { id: 'b', data: { dvId: 'b', name: '乙', playersOnField: 7, maxTeams: 4, rosterMin: 5, rosterMax: 11, order: 0 } },
+      // 人數存成字串：只收數字，整個組別略過（與後端同口徑）
+      { id: 'd', data: { dvId: 'd', name: '丁', playersOnField: '7', maxTeams: 4, rosterMin: 5, rosterMax: 11, order: 3 } },
       { id: 'a', data: { dvId: 'a', name: '甲', playersOnField: 11, maxTeams: 4, rosterMin: 5, rosterMax: 11, minAge: 8, order: 0 } },
       { id: 'c', data: { dvId: 'c', name: '丙', playersOnField: 5, maxTeams: 4, rosterMin: 5, rosterMax: 11, order: 2 } },
     ]);

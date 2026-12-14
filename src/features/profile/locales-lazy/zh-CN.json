@@ -1,7 +1,6 @@
 {
   "webPush": {
-    "label": "手机／电脑通知",
-    "scope": "报名、取消报名、候补递补",
+    "scope": "报名结果、候补递补即时弹出",
     "toastOn": "已开启手机／电脑通知",
     "toastOff": "已关闭手机／电脑通知",
     "toastFailed": "开启失败，请稍后再试",
@@ -11,7 +10,41 @@
     "inLine": "LINE 里收不到通知",
     "openChrome": "用 Chrome 打开",
     "openSafari": "用 Safari 打开",
-    "iosHome": "添加到主屏幕后才能收",
-    "howToAdd": "怎么添加"
+    "howToAdd": "图解",
+    "titleMobile": "开启手机通知",
+    "titleDesktop": "开启电脑通知",
+    "open": "开启",
+    "lineTitle": "选一种收通知的方式",
+    "browserSub": "安装 App，手机直接弹通知",
+    "useLine": "改收 LINE 通知",
+    "useLineSub": "绑定并加官方账号好友",
+    "iosTitle": "iPhone 要先加到主屏幕",
+    "iosStep1": "点分享 →「添加到主屏幕」",
+    "iosStep2": "从主屏幕打开 ToosterX",
+    "iosStep3": "再按一次「开启」",
+    "enableTitle": "开启通知",
+    "stepAllow": "允许通知",
+    "stepInstall": "安装 App",
+    "stepInstallSub": "从桌面打开，通知更稳",
+    "install": "安装",
+    "skip": "跳过"
+  },
+  "pushTab": {
+    "way": "通知方式",
+    "device": "这台设备",
+    "deviceOn": "已开启",
+    "deviceOff": "关闭这台设备的通知",
+    "more": "更多",
+    "bind": "绑定",
+    "notFriend": "未加好友",
+    "tierImportant": "重要",
+    "tierGeneral": "一般",
+    "tierOptional": "可选",
+    "rowSignup": "报名结果・候补递补",
+    "fixed": "固定",
+    "rowActivity": "活动变更・取消・留言",
+    "rowSystem": "俱乐部・站内信",
+    "confirmActivityOff": "关掉后，活动变更与取消也不会用 LINE 通知你。确定要关闭吗？",
+    "confirmDeviceOff": "关闭后，这台设备将收不到报名结果与候补递补通知。确定要关闭吗？"
   }
 }

@@ -73,13 +73,13 @@ describe('AdminAnnouncementsPage（站台顯示設定）', () => {
     store.data = { xmas: true };
     render(<AdminAnnouncementsPage />);
     await waitFor(() => expect(toggle('聖誕風格').checked).toBe(true));
-    expect(applyXmas).toHaveBeenNthCalledWith(1, true);
+    expect(applyXmas).toHaveBeenNthCalledWith(1, true, true);
     fireEvent.click(toggle('聖誕風格'));
     await waitFor(() => expect(sdk.setDoc).toHaveBeenCalledTimes(1));
     expect(sdk.setDoc.mock.calls[0]?.[0]).toEqual({ path: 'siteThemes/siteDisplay' });
     expect(sdk.setDoc.mock.calls[0]?.[1]).toEqual({ xmas: false, updatedAt: 'TS', updatedBy: 'U-super_admin' });
-    await waitFor(() => expect(applyXmas).toHaveBeenLastCalledWith(false));
-    expect(writeSiteDisplayCache).toHaveBeenLastCalledWith({ xmas: false, contactFab: true, pwaFab: true });
+    await waitFor(() => expect(applyXmas).toHaveBeenLastCalledWith(false, true));
+    expect(writeSiteDisplayCache).toHaveBeenLastCalledWith({ xmas: false, xmasSnow: true, contactFab: true, pwaFab: true });
     expect(toast.show).toHaveBeenCalledWith(expect.objectContaining({ message: '聖誕風格已關閉' }));
   });
 
@@ -92,7 +92,7 @@ describe('AdminAnnouncementsPage（站台顯示設定）', () => {
     await waitFor(() => expect(sdk.setDoc).toHaveBeenCalledTimes(1));
     expect(sdk.setDoc.mock.calls[0]?.[1]).toEqual({ contactFab: false, updatedAt: 'TS', updatedBy: 'U-super_admin' });
     await waitFor(() => expect(toast.show).toHaveBeenCalledWith(expect.objectContaining({ message: '首頁右下光球已關閉' })));
-    expect(writeSiteDisplayCache).toHaveBeenLastCalledWith({ xmas: false, contactFab: false, pwaFab: true });
+    expect(writeSiteDisplayCache).toHaveBeenLastCalledWith({ xmas: false, xmasSnow: true, contactFab: false, pwaFab: true });
     expect(applyXmas).not.toHaveBeenCalled();
   });
 
@@ -135,8 +135,8 @@ describe('AdminAnnouncementsPage（站台顯示設定）', () => {
     state.viewer = viewer('super_admin', ['admin.announcements.entry']);
     store.data = { xmas: true, pwaFab: false };
     render(<AdminAnnouncementsPage />);
-    await waitFor(() => expect(applyXmas).toHaveBeenCalledWith(true));
-    expect(writeSiteDisplayCache).toHaveBeenCalledWith({ xmas: true, contactFab: true, pwaFab: false });
+    await waitFor(() => expect(applyXmas).toHaveBeenCalledWith(true, true));
+    expect(writeSiteDisplayCache).toHaveBeenCalledWith({ xmas: true, xmasSnow: true, contactFab: true, pwaFab: false });
   });
 
   it('讀取失敗只給重新載入，按了再讀', async () => {
@@ -153,5 +153,34 @@ describe('AdminAnnouncementsPage（站台顯示設定）', () => {
     await waitFor(() => expect(toggle('聖誕風格').disabled).toBe(true));
     expect(toggle('首頁右下光球').disabled).toBe(true);
     expect(toggle('首頁左下光球').disabled).toBe(true);
+    expect(toggle('下雪效果').disabled).toBe(true);
+  });
+
+  it('下雪效果（聖誕子開關，站長 12-13）：缺欄位＝開；切成關只寫 xmasSnow、裝飾換成不下雪', async () => {
+    state.viewer = viewer('super_admin', ['admin.announcements.entry']);
+    store.data = { xmas: true };
+    render(<AdminAnnouncementsPage />);
+    await waitFor(() => expect(toggle('下雪效果').checked).toBe(true));
+    expect(toggle('下雪效果').disabled).toBe(false);
+    fireEvent.click(toggle('下雪效果'));
+    await waitFor(() => expect(sdk.setDoc).toHaveBeenCalledTimes(1));
+    expect(sdk.setDoc.mock.calls[0]?.[1]).toEqual({ xmasSnow: false, updatedAt: 'TS', updatedBy: 'U-super_admin' });
+    await waitFor(() => expect(applyXmas).toHaveBeenLastCalledWith(true, false));
+    expect(writeSiteDisplayCache).toHaveBeenLastCalledWith({ xmas: true, xmasSnow: false, contactFab: true, pwaFab: true });
+    expect(toast.show).toHaveBeenCalledWith(expect.objectContaining({ message: '下雪效果已關閉' }));
+  });
+
+  it('聖誕風格關閉時下雪效果停用、保留原值，點了不寫入', async () => {
+    state.viewer = viewer('super_admin', ['admin.announcements.entry']);
+    store.data = { xmas: false, xmasSnow: false };
+    render(<AdminAnnouncementsPage />);
+    await waitFor(() => expect(toggle('下雪效果').disabled).toBe(true));
+    expect(toggle('下雪效果').checked).toBe(false);
+    fireEvent.click(toggle('下雪效果'));
+    expect(sdk.setDoc).not.toHaveBeenCalled();
+    fireEvent.click(toggle('聖誕風格'));
+    await waitFor(() => expect(toggle('下雪效果').disabled).toBe(false));
+    expect(toggle('下雪效果').checked).toBe(false);
+    await waitFor(() => expect(applyXmas).toHaveBeenLastCalledWith(true, false));
   });
 });

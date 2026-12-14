@@ -9,7 +9,7 @@ import { resolve, join } from 'node:path';
 
 const OUT = resolve(process.argv[2] || 'live-link-shots');
 const PORT = 5311;
-const ALLOW = /(^|\.)(youtube-nocookie\.com|youtube\.com|ytimg\.com|googlevideo\.com|ggpht\.com|gstatic\.com|google\.com|doubleclick\.net|googleapis\.com)$/;
+const ALLOW = /(^|\.)(youtube-nocookie\.com|youtube\.com|ytimg\.com|googlevideo\.com|ggpht\.com|gstatic\.com|google\.com|doubleclick\.net|googleapis\.com|xbotgo\.com|xbotgo\.net|focos\.tech)$/;
 const BLOCK_ALWAYS = /firestore|firebase|identitytoolkit|securetoken/;
 
 const server = await createServer({ configFile: resolve('dev-harness/vite.harness.config.ts'), server: { port: PORT, strictPort: true }, logLevel: 'error' });
@@ -44,10 +44,10 @@ const browser = await chromium.launch({ args: ['--noerrdialogs', '--autoplay-pol
 
 // 1) 截圖矩陣
 const SCREENS = (process.env.ONLY || 'board,yt,dc,host,host-two,host-bad,host-dup,page,page-yt').split(',');
-const SIZES = [[360, 760, 'light'], [360, 760, 'dark'], [1280, 800, 'light']];
+const SIZES = process.env.W ? [[Number(process.env.W), 760, 'light']] : [[360, 760, 'light'], [360, 760, 'dark'], [1280, 800, 'light']];
 for (const s of SCREENS) {
   for (const [w, h, theme] of SIZES) {
-    const ctx = await newCtx(browser, w, h, theme, s.includes('yt'));
+    const ctx = await newCtx(browser, w, h, theme, s.includes('yt') || s === 'xb');
     const page = await open(ctx, s, theme);
     if (s === 'menu') {
       await page.waitForSelector('.cph-mg');
@@ -61,7 +61,7 @@ for (const s of SCREENS) {
       await page.getByRole('button', { name: '＋ 新增連結' }).click();
       await page.fill('#cp-live-1', 'https://www.youtube.com/watch?v=4t4AQ15yj1M');
     }
-    await page.waitForTimeout(s.includes('yt') ? 6000 : 900);
+    await page.waitForTimeout(s.includes('yt') || s === 'xb' ? 8000 : 900);
     const file = `${s}-${w}-${theme}.png`;
     await page.screenshot({ path: join(OUT, file) });
     report.shots.push(file);

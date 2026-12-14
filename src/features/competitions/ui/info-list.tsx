@@ -12,7 +12,7 @@ import { regPeriodOf } from './reg-period';
 import { HostIcon, MapPinIcon, OutIcon, RegIcon, WhistleIcon } from './rule-icons';
 
 function venueKey(venue: Venue): string {
-  return `${venue.name}-${venue.lat ?? ''}`;
+  return `${venue.name}-${venue.address ?? ''}-${venue.lat ?? ''}`;
 }
 
 function Item({ icon, k, tag, children }: { icon: JSX.Element; k: string; tag?: JSX.Element | null; children: ComponentChildren }): JSX.Element {
@@ -55,11 +55,13 @@ export function InfoList({
       </div>
       {venues ? competition.venues.map((venue) => {
         const mapUrl = venueMapUrl(venue);
+        // 規則頁 B P3③：場地名稱空白時標題改顯示地址（都空白才只剩「開啟地圖」）
+        const title = venue.name.trim() || (venue.address ?? '').trim();
         return (
           <a key={venueKey(venue)} class="cpr-it cpr-map" data-cp-venue href={mapUrl} rel="noopener" onClick={(event) => openHttpAnchor(event, mapUrl)}>
             <span class="cpr-dot"><MapPinIcon /></span>
             <div>
-              <b>{venue.name}</b>
+              {title ? <b>{title}</b> : null}
               <i>{ct('openMap')}</i>
             </div>
             <OutIcon size={20} />

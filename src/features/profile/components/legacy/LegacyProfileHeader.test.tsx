@@ -109,6 +109,9 @@ describe('LegacyProfileHeader 身分標籤與隱身（PROFILE-SPEED）', () => {
     [{ role: 'coach', stealth: true }, '教練', false],
     [{ role: 'admin', stealth: 'true' }, '管理員', true],
     [{}, '一般用戶', false],
+    [{ role: 'user', clubRoleTop: 'leader' }, '經理', false],
+    [{ role: 'user', clubRoleTop: 'captain' }, '主席', false],
+    [{ role: 'admin', stealth: true, clubRoleTop: 'coach' }, '教練', true],
   ])('profile %o → 標籤 %s、原始 UID 顯示 %s', (p, label, uidShown) => {
     const { container } = renderWith(p);
     expect(roleLabel(container)).toBe(label);

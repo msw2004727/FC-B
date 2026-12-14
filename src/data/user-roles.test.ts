@@ -22,6 +22,7 @@ import {
   getCachedUserLateCancel,
   getCachedUserLevel,
   getCachedUserNoShowStats,
+  highestDisplayRole,
   loadUserNoShowStats,
   loadUserRoles,
   useUserRoles,
@@ -226,6 +227,42 @@ describe('隱身與等級（照 A _stealthRole、_calcLevelFromExp）', () => {
     expect(getCachedUserLevel('u1')).toBeUndefined();
     await loadUserRoles(['u1']);
     expect(getCachedUserLevel('u1')).toBe(2);
+  });
+});
+
+describe('以最高身分顯示（站長 12-11 選乙：全站身分與俱樂部最高職位 clubRoleTop 取高者）', () => {
+  it('排序：總管 > 管理員 > 場主 > 主席 > 經理 > 教練 > 一般用戶', () => {
+    expect(highestDisplayRole('user', 'leader')).toBe('team_leader');
+    expect(highestDisplayRole('user', 'captain')).toBe('captain');
+    expect(highestDisplayRole('coach', 'leader')).toBe('team_leader');
+    expect(highestDisplayRole('team_leader', 'coach')).toBe('team_leader');
+    expect(highestDisplayRole('captain', 'leader')).toBe('captain');
+    expect(highestDisplayRole('venue_owner', 'captain')).toBe('venue_owner');
+    expect(highestDisplayRole('admin', 'captain')).toBe('admin');
+    expect(highestDisplayRole('super_admin', 'captain')).toBe('super_admin');
+  });
+
+  it('沒有或不認得的 clubRoleTop 維持原身分', () => {
+    expect(highestDisplayRole('user', undefined)).toBe('user');
+    expect(highestDisplayRole('coach', 'bogus')).toBe('coach');
+    expect(highestDisplayRole('user', 'team_leader')).toBe('user');
+    expect(highestDisplayRole('user', 3)).toBe('user');
+    expect(highestDisplayRole('user', 'constructor')).toBe('user');
+  });
+
+  it('同一次 users 讀取就帶回（不多讀）；隱身管理員兼主席顯示主席、不洩漏管理員', async () => {
+    getDocsMock.mockResolvedValue({
+      docs: [
+        { id: 'm1', data: () => ({ role: 'user', clubRoleTop: 'leader' }) },
+        { id: 'p1', data: () => ({ role: 'user', clubRoleTop: 'captain' }) },
+        { id: 'a1', data: () => ({ role: 'admin', stealth: true, clubRoleTop: 'captain' }) },
+        { id: 'a2', data: () => ({ role: 'admin', clubRoleTop: 'captain' }) },
+        { id: 'u1', data: () => ({ role: 'user' }) },
+      ],
+    } as never);
+    const roles = await loadUserRoles(['m1', 'p1', 'a1', 'a2', 'u1']);
+    expect(roles).toEqual({ m1: 'team_leader', p1: 'captain', a1: 'captain', a2: 'admin', u1: 'user' });
+    expect(getDocsMock).toHaveBeenCalledTimes(1);
   });
 });
 

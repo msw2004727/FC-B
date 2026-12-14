@@ -6,7 +6,7 @@ import { _resetSiteDisplayForTest, SITE_DISPLAY_CACHE_KEY, writeSiteDisplayCache
 const loads = vi.hoisted(() => ({ deco: 0 }));
 vi.mock('./xmas/XmasDeco', () => {
   loads.deco += 1;
-  return { XmasDeco: () => null };
+  return { XmasDeco: function XmasDeco() { return null; }, XmasDecoNoSnow: function XmasDecoNoSnow() { return null; } };
 });
 
 import { _resetSeasonalForTest, applyXmas, startSeasonal } from './seasonal-gate';
@@ -51,6 +51,28 @@ describe('startSeasonal／applyXmas', () => {
     await applyXmas(false);
     expect(set.mock.calls.at(-1)?.[0]).toBeNull();
   });
+  it('下雪子開關（站長 12-13）：文件沒有 xmasSnow＝開，掛含降雪的裝飾', async () => {
+    store.data = { xmas: true, contactFab: true, pwaFab: true };
+    const set = vi.fn();
+    await startSeasonal(set, deps);
+    expect(set.mock.calls.at(-1)?.[0]?.name).toBe('XmasDeco');
+  });
+  it('下雪子開關：xmasSnow 為 false 時掛不含降雪的裝飾', async () => {
+    store.data = { xmas: true, xmasSnow: false };
+    const set = vi.fn();
+    await startSeasonal(set, deps);
+    expect(set.mock.calls.at(-1)?.[0]?.name).toBe('XmasDecoNoSnow');
+    await applyXmas(true, true);
+    expect(set.mock.calls.at(-1)?.[0]?.name).toBe('XmasDeco');
+  });
+  it('下雪子開關：xmas 為 false 時不管 xmasSnow，整組不載入', async () => {
+    store.data = { xmas: false, xmasSnow: true };
+    const before = loads.deco;
+    const set = vi.fn();
+    await startSeasonal(set, deps);
+    expect(loads.deco).toBe(before);
+    expect(set.mock.calls).toEqual([[null]]);
+  });
   it('不設日期窗：七月開著也顯示（站長 12-09 純手動）', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2027-07-01T04:00:00Z'));
@@ -79,7 +101,7 @@ describe('startSeasonal／applyXmas', () => {
     const set = vi.fn();
     const starting = startSeasonal(set, deps);
     await vi.waitFor(() => expect(sdk.getDoc).toHaveBeenCalledTimes(1), { timeout: 4000 }); // jsdom 無 requestIdleCallback，閘門退回 setTimeout 1500
-    writeSiteDisplayCache({ xmas: false, contactFab: true, pwaFab: true }); // 後台頁存檔
+    writeSiteDisplayCache({ xmas: false, xmasSnow: true, contactFab: true, pwaFab: true }); // 後台頁存檔
     await applyXmas(false);
     release();
     await starting;

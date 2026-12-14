@@ -28,6 +28,7 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.mocked(openExternal).mockC
 
 const YT: LiveLink = { p: 'youtube', id: 'aqz-KE-bpKQ' };
 const DC: LiveLink = { p: 'discord', id: 'demo-cup' };
+const XB: LiveLink = { p: 'xbotgo', id: 't16k6j' };
 
 function groups(liveLinks: LiveLink[], mark: string | null = null): ScheduleGroup[] {
   return [{
@@ -84,6 +85,21 @@ describe('觀眾賽程：平台圖示與播放彈窗', () => {
     fireEvent.click(screen.getByRole('button', { name: '開啟 Discord' }));
     expect(openExternal).toHaveBeenCalledWith('https://discord.gg/demo-cup');
   });
+
+  it('點 XbotGo：站內 iframe 用短網址樣板、沒有靜音提示', async () => {
+    render(<Board links={[YT, DC, XB]} onOpen={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: '觀看 XbotGo 直播' }));
+    const frame = await waitFor(() => {
+      const f = document.querySelector('iframe');
+      if (!f) throw new Error('no iframe');
+      return f;
+    });
+    expect(frame.getAttribute('src')).toBe('https://s.xbotgo.com/j/t16k6j');
+    expect(frame.getAttribute('sandbox')).toBe('allow-scripts allow-same-origin allow-popups');
+    expect(screen.queryByText('已靜音播放，點畫面可開聲音')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '在 XbotGo 開啟' }));
+    expect(openExternal).toHaveBeenCalledWith('https://s.xbotgo.com/j/t16k6j');
+  });
 });
 
 function match(partial: Partial<MatchDoc> & Pick<MatchDoc, 'id' | 'status'>): MatchDoc {
@@ -136,10 +152,13 @@ describe('主辦：⋮ → 直播連結', () => {
     fireEvent.input(second, { target: { value: 'https://www.youtube.com/watch?v=4t4AQ15yj1M' } });
     expect(await screen.findByText('YouTube 已經有一個連結')).toBeTruthy();
     fireEvent.input(second, { target: { value: 'https://discord.gg/demo-cup' } });
-    expect(screen.queryByRole('button', { name: '＋ 新增連結' })).toBeNull(); // 兩個平台各一欄就滿了
+    fireEvent.click(screen.getByRole('button', { name: '＋ 新增連結' }));
+    const third = document.getElementById('cp-live-2') as HTMLInputElement;
+    fireEvent.input(third, { target: { value: 'https://s.xbotgo.com/j/t16k6j' } });
+    expect(screen.queryByRole('button', { name: '＋ 新增連結' })).toBeNull(); // 三個平台各一欄就滿了
     fireEvent.click(screen.getByRole('button', { name: '儲存' }));
     await waitFor(() => expect(setMatchLive).toHaveBeenCalledWith({
-      cid: 'cup', mtId: 'mt_1', links: ['https://youtu.be/aqz-KE-bpKQ', 'https://discord.gg/demo-cup'],
+      cid: 'cup', mtId: 'mt_1', links: ['https://youtu.be/aqz-KE-bpKQ', 'https://discord.gg/demo-cup', 'https://s.xbotgo.com/j/t16k6j'],
     }));
     await waitFor(() => expect(screen.queryByLabelText('直播網址')).toBeNull());
   });

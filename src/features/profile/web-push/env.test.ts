@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { isIosStandalone } from '@/data/login-redirect';
-import { detectWebPushEnv, isIosStandaloneEnv, isIosUa, type WebPushEnvInput } from './env';
+import { detectWebPushEnv, isIosStandaloneEnv, isIosUa, isMobileEnv, type WebPushEnvInput } from './env';
 
 const FULL = { hasNotification: true, hasPushManager: true, hasServiceWorker: true };
 const NONE = { hasNotification: false, hasPushManager: false, hasServiceWorker: true };
@@ -70,5 +70,14 @@ describe('E 環境判斷', () => {
     }
     expect(isIosStandaloneEnv(input(UA.iphone17, { standalone: true, maxTouchPoints: 5 }))).toBe(true);
     expect(isIosStandaloneEnv(input(UA.androidChrome, { standalone: true }))).toBe(false);
+  });
+
+  it('isMobileEnv：iPad 的觸控 Mac UA 算手機／平板，Mac 與 Windows 算電腦', () => {
+    expect(isMobileEnv(input(UA.ipadMac, { maxTouchPoints: 5 }))).toBe(true);
+    expect(isMobileEnv(input(UA.iphone17, { maxTouchPoints: 5 }))).toBe(true);
+    expect(isMobileEnv(input(UA.androidChrome))).toBe(true);
+    expect(isMobileEnv(input(UA.macSafari, { maxTouchPoints: 0 }))).toBe(false);
+    expect(isMobileEnv(input(UA.winChrome))).toBe(false);
+    expect(isMobileEnv(null)).toBe(false);
   });
 });

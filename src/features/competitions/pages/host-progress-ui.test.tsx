@@ -222,7 +222,11 @@ describe('主辦卡進度列', () => {
     const live = setup({ screen: 'real-live', comp: LOCKED });
     draw(live.env);
     const liveCard = await screen.findByRole('navigation', { name: '主辦專用' });
-    fireEvent.click(screen.getByRole('button', { name: '賽前設定' }));
+    const fold = screen.getByRole('button', { name: '賽前設定' });
+    fireEvent.click(fold);
+    // aria-controls 指向展開的三個子項（主辦卡 P3 §3.1122）
+    const controlled = (fold.getAttribute('aria-controls') ?? '').split(' ').map((id) => document.getElementById(id)?.getAttribute('aria-label'));
+    expect(controlled).toEqual(['編輯賽事', '報隊管理', '排賽程']);
     const labels = [...liveCard.querySelectorAll(':scope > button')].map((b) => b.getAttribute('aria-label') ?? b.textContent?.trim());
     expect(labels).toEqual(['賽程管理', '指派工作人員', '賽前設定', '編輯賽事', '報隊管理', '排賽程']);
     expect(liveCard.querySelector('.cph-no')).toBeNull(); // 開賽後沒有號碼圓圈

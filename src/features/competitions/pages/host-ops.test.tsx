@@ -531,13 +531,17 @@ describe('排賽程', () => {
 
   it('雙循環、場間緩衝、新增與移除比賽日都進預覽', async () => {
     const generate = vi.fn(async (input: CpGenerateScheduleInput) => previewResult(input.dryRun === true));
-    draw(scheduleEnv(hostActor, { uid: 'uid_host', roles: ['host'] }, { ...idleActions(), generateSchedule: generate }), HostSchedulePage);
+    const env = scheduleEnv(hostActor, { uid: 'uid_host', roles: ['host'] }, { ...idleActions(), generateSchedule: generate });
+    // 末場延到 1/11，新增比賽日才不會超出首末場範圍（顧問 §3.1656）；第 2 天改回 1/10，已填日期連續
+    draw({ ...env, bundle: { ...env.bundle!, competition: { ...env.bundle!.competition!, lastMatchAt: taipeiMs(2027, 1, 11, 18, 0) } } }, HostSchedulePage);
+    fireEvent.input(dateInputs()[1]!, { target: { value: '2027-01-10' } });
+    await waitFor(() => expect(dateInputs()[1]?.value).toBe('2027-01-10'));
     pick('賽制', '2');
     pick('場間緩衝（分鐘）', '15');
     fireEvent.click(buttonOf('新增比賽日'));
     const dates = dateInputs();
     expect(dates).toHaveLength(3);
-    // 首末日之間沒有缺口：新增的是最後一天的隔天（整合稿 §2.6）
+    // 已填日期連續：新增的是最後一天的隔天，時間沿用最後一天（用戶回饋 12-13）
     expect(dates[2]?.value).toBe('2027-01-11');
     fireEvent.click(buttonOf('預覽'));
     await waitFor(() => expect(generate).toHaveBeenCalledWith({
@@ -546,7 +550,7 @@ describe('排賽程', () => {
       legs: 2,
       matchMinutes: 40,
       bufferMinutes: 15,
-      days: [...PREVIEW_DAYS, { date: '2027-01-11', start: '08:00', end: '18:00' }],
+      days: [...PREVIEW_DAYS, { date: '2027-01-11', start: '08:00', end: '23:59' }],
       venueIdx: [0],
       dryRun: true,
     }));
@@ -816,6 +820,27 @@ describe('賽程管理按鈕', () => {
     expect(actionNames(rowOf('銀河隊'))).not.toContain('記分');
     // 新外觀卡 1b-4：主辦版比賽列改用 ui/match-row.tsx 共用兩小塊，比賽列隊徽 22→24
     expect(view.container.querySelector('.cp3-crest')?.getAttribute('style')?.replace(/\s/g, '')).toContain('width:24px');
+  });
+
+  // 用戶回饋 12-13：草稿時單場動作後端全擋（STATUS_NOT_EDITABLE），前端仍顯示「改期」。草稿不給單場動作，改放提示卡。
+  it('草稿：每場沒有主要鈕也沒有 ⋮，上方提示發布後才能單場調整，附排賽程入口', () => {
+    const view = draw(matchesEnv(hostActor, { uid: 'uid_host', roles: ['host'] }, list(), idleActions(), { competition: competition({ status: 'draft' }) }), HostMatchesPage);
+    for (const item of matchRows()) expect(actionsOf(item)).toEqual({ primary: [], menu: [] });
+    const text = view.container.textContent ?? '';
+    expect(text).toContain('發布後才能單場調整，未定場次可改時間待定');
+    expect(text).toContain('草稿要調整，請到排賽程重新產生');
+    expect(buttonOf('排賽程')).toBeTruthy();
+  });
+
+  it('延期中：單場只留重置（後端 resetMatch 收延期中，其餘要已發布）；已發布不出現草稿提示', () => {
+    const view = draw(matchesEnv(hostActor, { uid: 'uid_host', roles: ['host'] }, list(), idleActions(), { competition: competition({ status: 'postponed' }) }), HostMatchesPage);
+    for (const item of matchRows()) {
+      const { primary, menu } = actionsOf(item);
+      expect(primary).toEqual([]);
+      expect(menu.every((name) => name === '重置')).toBe(true);
+    }
+    expect(hasAction('重置')).toBe(true);
+    expect(view.container.textContent ?? '').not.toContain('發布後才能單場調整');
   });
 
   it('cp-host 第 3 批：每場主要動作最多一顆，取消這場與重置在 ⋮ 選單裡是紅字', () => {

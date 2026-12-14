@@ -4,7 +4,8 @@
 
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { useLocation, useRoute } from 'preact-iso';
+import { useRoute } from 'preact-iso';
+import { useGoBack } from '@/core/back-guard';
 import { openExternal } from '@/core/open-external';
 import { PageSpinner } from '@/ui/PageSpinner';
 import { toast } from '@/ui/Toast';
@@ -24,7 +25,7 @@ import { LiveBoundary } from '../live';
 import { InviteLinkCard, StaffAssignScreen, StaffDeniedScreen } from '../step4b/staff';
 import { S4bFrame } from '../step4b/ui';
 import { errorOf, reasonText } from '../ui/feedback';
-import { CpI18nPending } from '../ui/shell';
+import { CpI18nPending, useGoCpHome } from '../ui/shell';
 import { assignDays } from './StaffAssignPage';
 
 /** 剪貼簿 API 不能用時退回 textarea。 */
@@ -74,7 +75,9 @@ interface Created {
 function StaffInviteView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Element {
   const cpDict = useCompetitionsT();
   const ct = ctOrKey(cpDict);
-  const { route } = useLocation();
+  // 返回退回人員頁（直開才取代成人員頁）；權限不足畫面回賽事首頁。都不再 route() 多推一筆。
+  const back = useGoBack(`/competitions/${cid}/staff`);
+  const goHome = useGoCpHome(cid);
   const [phase, setPhase] = useState<'loading' | 'denied' | 'ready' | 'error'>('loading');
   const [matches, setMatches] = useState<MatchDoc[]>([]);
   const [venues, setVenues] = useState<CompetitionDoc['venues']>([]);
@@ -157,7 +160,6 @@ function StaffInviteView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
   }
 
   if (!cpDict.ct) return <CpI18nPending failed={cpDict.failed} retry={cpDict.retry} />;
-  const back = () => route(`/competitions/${cid}/staff`);
   if (env.actor.authPending || repPending || phase === 'loading') return <div class="cps-root"><PageSpinner /></div>;
   if (phase === 'denied' || phase === 'error' || !env.actor.uid) {
     return (
@@ -166,7 +168,7 @@ function StaffInviteView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
         message={phase === 'error' ? ct('loadFailed') : ct('staffNoPermission')}
         failed={phase === 'error'}
         backLabel={ct('backToCompetition')}
-        onBack={() => route(`/competitions/${cid}`)}
+        onBack={goHome}
       />
     );
   }

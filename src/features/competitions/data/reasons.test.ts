@@ -51,7 +51,7 @@ describe('cpReasonKey（契約 §5 全覆蓋）', () => {
     expect(parsed.reason.STAFF_NOT_FOUND).toBe('找不到這位成員');
     expect(parsed.reason.STAFF_PROTECTED).toBe('主辦不能被移除');
     expect(parsed.reason.FORBIDDEN).toBe('你沒有權限調整這位成員');
-    expect(parsed.reason.COMPETITION_CLOSED).toBe(parsed.reason.STATUS_NOT_EDITABLE);
+    expect(parsed.reason.COMPETITION_CLOSED).toBe('賽事目前的狀態不能修改，請重新整理');
     expect(parsed.reason.COMPETITION_ENDED).toBe('賽事已結束，不能再修改');
     expect(parsed.reason.COMPETITION_HIDDEN).toBe('這場賽事目前不公開');
     for (const code of ['STAFF_NOT_FOUND', 'STAFF_PROTECTED', 'FORBIDDEN', 'COMPETITION_CLOSED']) {
@@ -90,7 +90,7 @@ describe('cpReasonKey（契約 §5 全覆蓋）', () => {
       SCHEDULE_OUT_OF_RANGE: '時間要在賽事期間內',
       NOTHING_TO_RESET: '沒有可以重置的比分',
       SCHEDULE_REQUIRED: '請先排賽程',
-      STATUS_NOT_EDITABLE: '賽事目前的狀態不能修改，請重新整理',
+      STATUS_NOT_EDITABLE: '賽事要先發布才能做這個動作；已取消或已結束的賽事不能再修改',
       MATCH_NOT_FOUND: '找不到這場比賽',
       DIVISION_NOT_FOUND: '找不到這個組別',
       // 籤位模型 S1：主辦賽程管理頁「抽籤後才能記錄」同一句
