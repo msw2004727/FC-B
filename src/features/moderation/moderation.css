@@ -1,5 +1,7 @@
 /* 封鎖與檢舉（3c）正式樣式：沿用預覽原型定案版面，class 前綴改為 mod-。只用全站 tokens。 */
 
+.pm-thread-top .pm-thread-tag { flex: 0 0 auto; margin-left: 6px; font-size: var(--font-size-caption, 12px); font-weight: 600; white-space: nowrap; }
+
 /* 「⋯」圖示鈕：點擊區 44×44，透明底 */
 .mod-more {
   position: relative; flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center;

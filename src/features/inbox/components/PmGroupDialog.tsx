@@ -12,6 +12,8 @@ import { appConfirm } from '@/ui/AppConfirm';
 import { Avatar } from '@/ui/Avatar';
 import { BusySpinner } from '@/ui/BusySpinner';
 import { toast } from '@/ui/Toast';
+import { CollapsedRow } from '@/features/moderation/components/CollapsedRow';
+import { useBlocks } from '@/features/moderation/data/use-blocks';
 
 import {
   PM_GROUP_MAX_MEMBERS,
@@ -288,6 +290,8 @@ export function PmGroupDialog(): JSX.Element | null {
   const [busyRecall, setBusyRecall] = useState(false);
   const [sheet, setSheet] = useState(false);
   usePmReactionVersion();
+  const blocks = useBlocks(true);
+  const [unfoldedRuns, setUnfoldedRuns] = useState<ReadonlySet<string>>(() => new Set());
 
   const outbox = useGroupOutbox(myUid, groupId);
   const merged = useMemo(() => mergeGroupOutbox(messages, outbox), [messages, outbox]);
@@ -482,11 +486,44 @@ export function PmGroupDialog(): JSX.Element | null {
     return { sender: m.kind === 'system' ? 'system' : m.fromUid, at: pmMillis(m.createdAt) };
   }));
 
+  // 被我封鎖的成員連續幾則合成一列（站長 12-14 選定）；只影響我這邊的顯示。
+  const foldOf = new Map<string, { runKey: string; n: number; first: boolean }>();
+  {
+    let i = 0;
+    while (i < rows.length) {
+      const m = rows[i]!.message;
+      const uid = m && m.kind !== 'system' && m.fromUid !== myUid ? m.fromUid : '';
+      if (uid && blocks.isBlocked(uid)) {
+        let j = i;
+        while (j < rows.length) {
+          const mj = rows[j]!.message;
+          if (!mj || mj.kind === 'system' || mj.fromUid !== uid) break;
+          j += 1;
+        }
+        const runKey = rows[i]!.key;
+        for (let k = i; k < j; k += 1) foldOf.set(rows[k]!.key, { runKey, n: j - i, first: k === i });
+        i = j;
+      } else i += 1;
+    }
+  }
+
   const nodes: JSX.Element[] = [];
   rows.forEach((row, i) => {
     const { at, newDay, joinsPrev, isLast } = cells[i]!;
     if (newDay && at != null) {
       nodes.push(<div key={`day-${pmDayKey(at)}`} class="pm-day" role="separator"><span>{pmDayLabel(at, nowMs)}</span></div>);
+    }
+    const fold = foldOf.get(row.key);
+    if (fold) {
+      const open = unfoldedRuns.has(fold.runKey);
+      if (fold.first) {
+        nodes.push(
+          <div key={`fold-${fold.runKey}`} class="mod-pm-fold-host">
+            <CollapsedRow kind="pm" n={fold.n} expanded={open} onToggle={() => setUnfoldedRuns((prev) => { const next = new Set(prev); if (next.has(fold.runKey)) next.delete(fold.runKey); else next.add(fold.runKey); return next; })} />
+          </div>,
+        );
+      }
+      if (!open) return;
     }
     const message = row.message;
     if (message?.kind === 'system') {

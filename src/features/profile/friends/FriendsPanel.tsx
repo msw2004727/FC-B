@@ -16,6 +16,8 @@ import { peekPublicSummary, primePublicSummaries } from '../data/public-profile-
 import { FRIENDS_MAX_ENTRIES, loadAvatars, loadGraph, peekGraph, runSocialAction, SocialBusyError, subscribeFriends } from './friends-cache';
 import type { SocialEntry } from './social-callable';
 import { socialFailText } from './social-messages';
+import { BlockList } from '@/features/moderation/components/BlockList';
+import { useBlockedTab } from '@/features/moderation/components/menus';
 
 import './friends.css';
 
@@ -27,7 +29,7 @@ import './friends.css';
  * - 360 寬：左欄（圖示、頭像、名字）固定，右邊左右拖曳；1280 全部放得下。
  */
 
-type Filter = 'all' | 'friends' | 'following';
+type Filter = 'all' | 'friends' | 'following' | 'blocked';
 type SortKey = 'name' | 'co' | 'part' | 'done' | 'rate';
 interface SortState {
   key: SortKey;
@@ -85,6 +87,7 @@ function statValue(uid: string, key: Exclude<SortKey, 'co'>): number | null {
 export function FriendsPanel({ owner, active }: { owner: string; active: boolean }): JSX.Element {
   const { route } = useLocation();
   const [, setTick] = useState(0);
+  const blockedTab = useBlockedTab(active);
   const [loadFailed, setLoadFailed] = useState(false);
   const [avatars, setAvatars] = useState<Record<string, string>>({});
   const [filter, setFilter] = useState<Filter>('all');
@@ -134,6 +137,7 @@ export function FriendsPanel({ owner, active }: { owner: string; active: boolean
   const atCap = totalCount >= FRIENDS_MAX_ENTRIES;
 
   const rows = useMemo(() => {
+    if (filter === 'blocked') return [];
     const list = allRows.filter((r) =>
       filter === 'all' ? true : filter === 'friends' ? r.entry.fr : !r.entry.fr && r.entry.f,
     );
@@ -231,11 +235,12 @@ export function FriendsPanel({ owner, active }: { owner: string; active: boolean
     }
   };
 
-  const tabs: { key: Filter; label: string; count: number }[] = [
+  const tabs: { key: Filter; label: string; count: number | null }[] = [
     { key: 'all', label: lt('全部', '全部'), count: totalCount },
     { key: 'friends', label: lt('好友', '好友'), count: friendCount },
     { key: 'following', label: lt('關注', '關注'), count: followCount },
   ];
+  if (blockedTab) tabs.push({ key: 'blocked', label: blockedTab.label, count: blockedTab.count });
 
   const sortHead = (key: SortKey, label: string, cls: string): JSX.Element => {
     const on = sort.key === key;
@@ -270,7 +275,7 @@ export function FriendsPanel({ owner, active }: { owner: string; active: boolean
             onClick={() => changeFilter(tab.key)}
           >
             <span>{tab.label}</span>
-            {!loading && (
+            {!loading && tab.count !== null && (
               <span class="ff-seg-n">
                 {tab.key === 'all' && atCap ? `${tab.count}/${FRIENDS_MAX_ENTRIES}` : tab.count}
               </span>
@@ -279,7 +284,9 @@ export function FriendsPanel({ owner, active }: { owner: string; active: boolean
         ))}
       </div>
 
-      {loadFailed ? (
+      {filter === 'blocked' ? (
+        <BlockList />
+      ) : loadFailed ? (
         <div class="ff-empty">{lt('名單讀取失敗，請稍後再試', '名單讀取失敗，請稍後再試')}</div>
       ) : !loading && rows.length === 0 ? (
         <div class="ff-empty">

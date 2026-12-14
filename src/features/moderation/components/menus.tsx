@@ -3,6 +3,7 @@ import { appConfirm } from '@/ui/AppConfirm';
 import { toast } from '@/ui/Toast';
 import { getModerationT, useModerationT } from '../moderation-i18n';
 import { useBlocks } from '../data/use-blocks';
+import { useBlockedCount } from './BlockList';
 import { openReportSheet, confirmBlock, confirmUnblock, type PeerRef } from '../actions';
 import { MoreMenu, type MoreMenuItem } from './MoreMenu';
 
@@ -123,13 +124,21 @@ export function CommentMoreMenu(props: {
   return <MoreMenu items={items} label={t('more')} />;
 }
 
-export function BlockedTag(props: { uid: string }): JSX.Element | null {
-  const { uid } = props;
+export function BlockedTag(props: { uid: string; class?: string }): JSX.Element | null {
+  const { uid, class: extraClass } = props;
   const t = useModerationT(true);
   const { isBlocked } = useBlocks(!!uid);
   if (!t) return null;
   if (!isBlocked(uid)) return null;
-  return <span class="pm-dialog-tag mod-tag-blocked">{t('blockedTag')}</span>;
+  const cls = extraClass ? `${extraClass} mod-tag-blocked` : 'pm-dialog-tag mod-tag-blocked';
+  return <span class={cls}>{t('blockedTag')}</span>;
+}
+
+export function useBlockedTab(enabled: boolean): { label: string; count: number | null } | null {
+  const t = useModerationT(enabled);
+  const count = useBlockedCount(enabled);
+  if (!t) return null;
+  return { label: t('seg.blocked'), count };
 }
 
 export function useIsBlocked(uid: string): boolean {

@@ -1,3 +1,4 @@
+import { Fragment } from 'preact';
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { useLocation } from 'preact-iso';
@@ -5,6 +6,8 @@ import { toast } from '@/ui/Toast';
 import { appConfirm } from '@/ui/AppConfirm';
 import { ActionRingButton, useActionRingControl, type ActionRingControl } from '@/ui/action-ring';
 import { CommentMoreMenu, confirmDeleteOwnComment, toastCommentDeleted } from '@/features/moderation/components/menus';
+import { CollapsedRow } from '@/features/moderation/components/CollapsedRow';
+import { useBlocks } from '@/features/moderation/data/use-blocks';
 import { isReviewerMode, showReviewerDemo } from '@/data/reviewer-mode';
 import {
   buildLikerSummary,
@@ -189,6 +192,11 @@ function CommentsSession(props: EventCommentsSectionProps): JSX.Element {
   const [replyBodies, setReplyBodies] = useState<Record<string, string>>({});
   const [openReplies, setOpenReplies] = useState<ReadonlySet<string>>(new Set());
   const [busyKey, setBusyKey] = useState('');
+  const blocks = useBlocks(!!props.viewer.uid);
+  const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(() => new Set());
+  const toggleFold = (key: string): void => setUnfolded((prev) => { const next = new Set(prev); if (next.has(key)) next.delete(key); else next.add(key); return next; });
+  const foldedAuthor = (authorUid: string | undefined, deleted: boolean): boolean =>
+    !deleted && !!authorUid && authorUid !== props.viewer.uid && blocks.isBlocked(authorUid);
   // 「送出」進度環：留言一個、回覆共用一個（同時只會有一筆寫入），replyRingId 指向正在送出的回覆框。
   const commentRing = useActionRingControl();
   const replyRing = useActionRingControl();
@@ -543,8 +551,19 @@ function CommentsSession(props: EventCommentsSectionProps): JSX.Element {
           </form>
         )}
         <div class="event-comments-list">
-          {!comments.length ? <div class="event-comments-empty">尚無留言</div> : comments.map((comment) => (
-            <article class="event-comment-card" data-comment-id={comment.id} key={comment.id}>
+          {!comments.length ? <div class="event-comments-empty">尚無留言</div> : comments.map((comment) => {
+            const fold = foldedAuthor(comment.authorUid, comment.deleted);
+            const open = unfolded.has(`c:${comment.id}`);
+            if (fold && !open) {
+              return (
+                <article class="event-comment-card mod-fold-card" data-comment-id={comment.id} key={comment.id}>
+                  <CollapsedRow kind="comment" expanded={false} onToggle={() => toggleFold(`c:${comment.id}`)} />
+                </article>
+              );
+            }
+            return (
+            <article class={fold && open ? 'event-comment-card mod-unfolded' : 'event-comment-card'} data-comment-id={comment.id} key={comment.id}>
+              {fold && open && <CollapsedRow kind="comment" expanded onToggle={() => toggleFold(`c:${comment.id}`)} />}
               {!comment.deleted && (
               <div class="event-comment-head">
                 <Avatar name={comment.authorName} photo={comment.authorPhoto} snapshot={comment.identitySnapshot} />
@@ -630,10 +649,18 @@ function CommentsSession(props: EventCommentsSectionProps): JSX.Element {
               )}
               {!!comment.replies.length && (
                 <div class="event-comment-replies">
-                  {comment.replies.map((reply) => (
-                    <div class="event-comment-reply" data-comment-id={comment.id} data-reply-id={reply.id} key={reply.id}>
-                      <Avatar name={reply.authorName} photo={reply.authorPhoto} snapshot={reply.identitySnapshot} />
-                      <div class="event-comment-reply-main">
+                  {comment.replies.map((reply) => {
+                    const rFold = foldedAuthor(reply.authorUid, reply.deleted);
+                    const rOpen = unfolded.has(`r:${comment.id}:${reply.id}`);
+                    if (rFold && !rOpen) {
+                      return <CollapsedRow key={reply.id} kind="reply" expanded={false} onToggle={() => toggleFold(`r:${comment.id}:${reply.id}`)} />;
+                    }
+                    return (
+                      <Fragment key={reply.id}>
+                        {rFold && rOpen && <CollapsedRow kind="reply" expanded onToggle={() => toggleFold(`r:${comment.id}:${reply.id}`)} />}
+                        <div class="event-comment-reply" data-comment-id={comment.id} data-reply-id={reply.id}>
+                          <Avatar name={reply.authorName} photo={reply.authorPhoto} snapshot={reply.identitySnapshot} />
+                          <div class="event-comment-reply-main">
                         <div class="event-comment-reply-meta">
                           <span>{reply.authorName}</span>
                           <small>{eventCommentTimeLabel(reply.createdAt)}</small>
@@ -659,13 +686,16 @@ function CommentsSession(props: EventCommentsSectionProps): JSX.Element {
                             <LikeAvatars item={reply} />
                           </div>
                         )}
-                      </div>
-                    </div>
-                  ))}
+                          </div>
+                        </div>
+                      </Fragment>
+                    );
+                  })}
                 </div>
               )}
             </article>
-          ))}
+            );
+          })}
         </div>
       </>
     );

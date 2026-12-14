@@ -41,6 +41,7 @@ import { getUserFacingMessage } from '@/features/clubs/data/user-team-errors';
 import { FRIENDS_ENABLED } from '@/core/hidden-features';
 import { FollowNoticeList, isFollowNotice } from '@/features/profile/friends/FollowNoticeList';
 import { useTeamJoinInboxT } from '../team-join-i18n';
+import { BlockedTag } from '@/features/moderation/components/menus';
 
 // 「關注的人開團」一區（2026-12-08 預覽 07）：延後載入（含 friends-cache），沒關注任何人時不畫。
 const FollowOpenSection = lazy(() => import('@/features/profile/friends/FollowOpenSection'));
@@ -962,6 +963,7 @@ export default function InboxPage(): JSX.Element {
                         <span class="pm-thread-name" data-no-translate>
                           {peerName || lt('未知用戶', '未知用戶')}
                         </span>
+                        {peerUid && <BlockedTag uid={peerUid} class="pm-thread-tag" />}
                         <span class="pm-thread-time">
                           {formatPmTime(thread.lastMessageAt)}
                         </span>
