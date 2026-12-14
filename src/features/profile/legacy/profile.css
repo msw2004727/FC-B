@@ -777,10 +777,8 @@ a.social-btn { text-decoration: none; }
 /* ─── LINE Notify Card ─── */
 .line-notify-status { font-size:.68rem; padding:.15rem .5rem; border-radius:var(--radius-full); font-weight:600; }
 /* 11-09：「開啟官方帳號」按鈕沿用綁定徽章的 LINE 綠（沒有 token），color 拆成共用選擇器，不另寫一份色碼 */
-.line-notify-status.bound { background:rgba(6,199,85,.15); }
-.line-notify-status.bound, .line-notify-friend-btn { color:#06C755; }
+.line-notify-friend-btn { color:#06C755; }
 .line-notify-status.unbound { background:var(--bg-elevated); color:var(--text-muted); }
-.line-notify-empty { text-align:center; padding:1.2rem 0 .8rem; color:var(--text-muted); font-size:.82rem; line-height:1.7; }
 .line-notify-row { display:flex; justify-content:space-between; align-items:center; padding:.4rem 0; font-size:.82rem; }
 .line-notify-sub { font-size:.68rem; color:var(--text-muted); font-weight:400; display:block; }
 /* 11-09 站長預覽核可：已綁定區「收不到通知？」提示列（B 新增） */
@@ -794,14 +792,12 @@ a.social-btn { text-decoration: none; }
 .line-notify-friend-btn.solid { background:currentColor; }
 .line-notify-friend-btn.solid > span { color:#fff; }
 /* Bind/unbind state transition animation */
-#line-notify-bound.fadeIn, #line-notify-unbound.fadeIn { animation: fadeIn .35s ease; }
 /* Login button loading state */
 .line-login-btn.loading { opacity:.6; pointer-events:none; position:relative; }
 .line-login-btn.loading::after { content:''; width:14px; height:14px; border:2px solid #fff; border-top-color:transparent; border-radius:50%; animation:spin .6s linear infinite; display:inline-block; vertical-align:middle; margin-left:.4rem; }
 @keyframes spin { to { transform:rotate(360deg); } }
 
 /* Dark theme */
-[data-theme="dark"] .line-notify-status.bound { background:rgba(6,199,85,.2); color:#4ade80; }
 [data-theme="dark"] .line-notify-status.unbound { background:rgba(255,255,255,.08); color:var(--text-muted); }
 [data-theme="dark"] .ach-card-completed-date { color: #4ade80; }
 

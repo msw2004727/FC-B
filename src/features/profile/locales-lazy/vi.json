@@ -1,7 +1,6 @@
 {
   "webPush": {
-    "label": "Thông báo điện thoại/máy tính",
-    "scope": "Đăng ký, hủy đăng ký, được lên từ danh sách chờ",
+    "scope": "Đăng ký・chờ lên, tức thì",
     "toastOn": "Đã bật thông báo điện thoại/máy tính",
     "toastOff": "Đã tắt thông báo điện thoại/máy tính",
     "toastFailed": "Không bật được, vui lòng thử lại sau",
@@ -11,7 +10,41 @@
     "inLine": "Không nhận được trong LINE",
     "openChrome": "Mở bằng Chrome",
     "openSafari": "Mở bằng Safari",
-    "iosHome": "Thêm vào màn hình chính mới nhận được",
-    "howToAdd": "Cách thêm"
+    "howToAdd": "Hướng dẫn",
+    "titleMobile": "Thông báo điện thoại",
+    "titleDesktop": "Thông báo máy tính",
+    "open": "Bật",
+    "lineTitle": "Chọn cách nhận",
+    "browserSub": "Cài app để nhận báo",
+    "useLine": "Nhận qua LINE",
+    "useLineSub": "Liên kết và kết bạn",
+    "iosTitle": "Thêm vào màn hình chính",
+    "iosStep1": "Chia sẻ → Thêm vào MH chính",
+    "iosStep2": "Mở ToosterX từ MH chính",
+    "iosStep3": "Nhấn “Bật” lần nữa",
+    "enableTitle": "Bật thông báo",
+    "stepAllow": "Cho phép thông báo",
+    "stepDone": "Xong",
+    "stepInstall": "Cài app",
+    "stepInstallSub": "Thông báo ổn định hơn",
+    "install": "Cài",
+    "skip": "Bỏ qua"
+  },
+  "pushTab": {
+    "way": "Cách nhận",
+    "device": "Thiết bị này",
+    "deviceOn": "Đang bật",
+    "deviceOff": "Tắt trên thiết bị này",
+    "more": "Thêm",
+    "bind": "Liên kết",
+    "notFriend": "Chưa kết bạn",
+    "tierImportant": "Quan trọng",
+    "tierGeneral": "Chung",
+    "tierOptional": "Tùy chọn",
+    "rowSignup": "Đăng ký・Chờ lên",
+    "fixed": "Luôn bật",
+    "rowActivity": "Đổi・Hủy・Bình luận",
+    "rowSystem": "CLB・Hộp thư",
+    "confirmActivityOff": "Nếu tắt, LINE sẽ không báo khi sự kiện thay đổi hoặc bị hủy. Tắt chứ?"
   }
 }

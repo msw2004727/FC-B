@@ -14,7 +14,6 @@
   "removeConfirm": "Remove '{name}'?\nTap 'Notify +' to add it back.",
   "removeOk": "Remove",
   "toggle": "Daily new events",
-  "toggleSub": "First new event each day for your sports",
   "saveFailed": "Save failed. Please try again.",
   "limit": "Daily limit reached. Try again tomorrow.",
   "sport": {

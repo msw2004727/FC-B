@@ -44,31 +44,3 @@ export function FavSportTags({
     </span>
   );
 }
-
-export interface NewEventToggleRowProps {
-  checked: boolean;
-  disabled?: boolean;
-  onChange: (next: boolean) => void;
-}
-
-export function NewEventToggleRow({ checked, disabled = false, onChange }: NewEventToggleRowProps): JSX.Element {
-  const t = useSportPrefsT();
-  return (
-    <div class="ne-block">
-      <span>
-        <span class="ne-title">{t('toggle')}</span>
-        <span class="ne-sub">{t('toggleSub')}</span>
-      </span>
-      <label class="toggle-switch">
-        <input
-          type="checkbox"
-          aria-label={t('toggle')}
-          checked={checked}
-          disabled={disabled}
-          onChange={(e) => onChange((e.currentTarget as HTMLInputElement).checked)}
-        />
-        <span class="toggle-slider"></span>
-      </label>
-    </div>
-  );
-}

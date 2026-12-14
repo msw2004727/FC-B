@@ -1,7 +1,6 @@
 {
   "webPush": {
-    "label": "手機／電腦通知",
-    "scope": "報名、取消報名、候補遞補",
+    "scope": "報名結果、候補遞補即時跳出",
     "toastOn": "已開啟手機／電腦通知",
     "toastOff": "已關閉手機／電腦通知",
     "toastFailed": "開啟失敗，請稍後再試",
@@ -11,7 +10,41 @@
     "inLine": "LINE 裡收不到通知",
     "openChrome": "用 Chrome 開啟",
     "openSafari": "用 Safari 開啟",
-    "iosHome": "加入主畫面後才能收",
-    "howToAdd": "怎麼加入"
+    "howToAdd": "圖解",
+    "titleMobile": "開啟手機通知",
+    "titleDesktop": "開啟電腦通知",
+    "open": "開啟",
+    "lineTitle": "選一種收通知的方式",
+    "browserSub": "安裝 App，手機直接跳通知",
+    "useLine": "改收 LINE 通知",
+    "useLineSub": "綁定並加官方帳號好友",
+    "iosTitle": "iPhone 要先加到主畫面",
+    "iosStep1": "點分享 →「加入主畫面」",
+    "iosStep2": "從主畫面開 ToosterX",
+    "iosStep3": "再按一次「開啟」",
+    "enableTitle": "開啟通知",
+    "stepAllow": "允許通知",
+    "stepDone": "已完成",
+    "stepInstall": "安裝 App",
+    "stepInstallSub": "從桌面開，通知更穩",
+    "install": "安裝",
+    "skip": "略過"
+  },
+  "pushTab": {
+    "way": "通知方式",
+    "device": "這台裝置",
+    "deviceOn": "已開啟",
+    "deviceOff": "關閉這台裝置的通知",
+    "more": "更多",
+    "bind": "綁定",
+    "notFriend": "未加好友",
+    "tierImportant": "重要",
+    "tierGeneral": "一般",
+    "tierOptional": "可選",
+    "rowSignup": "報名結果・候補遞補",
+    "fixed": "固定",
+    "rowActivity": "活動異動・取消・留言",
+    "rowSystem": "俱樂部・站內信",
+    "confirmActivityOff": "關掉後，活動異動與取消也不會用 LINE 通知你。確定要關閉嗎？"
   }
 }

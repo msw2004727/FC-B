@@ -69,7 +69,7 @@ describe('U 推播列位置（LegacyLineNotifyCard）', () => {
     expect(container.querySelector('.wp-block, .wp-sep, .wp-placeholder')).toBeNull();
   });
 
-  it('支援時（正式常數，已公開）：embedded 才有，列到之前先放等高空白，位置在「？」與 LINE 區之間', async () => {
+  it('支援時（正式常數，已公開）：列到之前先放等高空白，位置在「？」與「通知方式」之間', async () => {
     const restore = stubCapable();
     try {
       const { container, findByText } = render(
@@ -83,15 +83,12 @@ describe('U 推播列位置（LegacyLineNotifyCard）', () => {
       expect(body.querySelector('.wp-block')?.getAttribute('data-public')).toBe('true');
       const kids = [...body.children];
       const help = kids.findIndex((el) => el.classList.contains('profile-quick-help'));
-      const line = kids.findIndex((el) => el.classList.contains('profile-collapse-content'));
+      // 推播頁籤重設計：LINE 區改成「通知方式」卡（第一個 .pn-sec），收折卡片外殼已拿掉。
+      const line = kids.findIndex((el) => el.classList.contains('pn-sec'));
       const slot = kids.findIndex((el) => el.matches('.wp-block'));
       expect(help).toBeLessThan(slot);
       expect(slot).toBeLessThan(line);
       await vi.waitFor(() => expect(body.querySelector('.wp-block')?.getAttribute('data-env')).toBe('capable'));
-
-      cleanup();
-      const card = render(<LegacyLineNotifyCard uid="u1" profile={PROFILE} onSaved={() => {}} />);
-      expect(card.container.querySelector('.wp-block, .wp-placeholder')).toBeNull();
     } finally {
       restore();
     }

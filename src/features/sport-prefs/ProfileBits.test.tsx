@@ -1,6 +1,6 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { cleanup, render, screen, fireEvent } from '@testing-library/preact';
-import { FavSportTags, NewEventToggleRow } from './ProfileBits';
+import { FavSportTags } from './ProfileBits';
 
 afterEach(() => cleanup());
 
@@ -41,36 +41,5 @@ describe('FavSportTags', () => {
     render(<FavSportTags tags={[]} onAdd={onAdd} />);
     fireEvent.click(screen.getByText('喜好通知＋'));
     expect(onAdd).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe('NewEventToggleRow', () => {
-  it('從 false 切到 true：onChange 收到相反值（true）', () => {
-    const onChange = vi.fn();
-    render(<NewEventToggleRow checked={false} onChange={onChange} />);
-    const input = screen.getByRole('checkbox') as HTMLInputElement;
-    fireEvent.change(input, { target: { checked: true } });
-    expect(onChange).toHaveBeenCalledWith(true);
-  });
-
-  it('從 true 切到 false：onChange 收到相反值（false）', () => {
-    const onChange = vi.fn();
-    render(<NewEventToggleRow checked={true} onChange={onChange} />);
-    const input = screen.getByRole('checkbox') as HTMLInputElement;
-    fireEvent.change(input, { target: { checked: false } });
-    expect(onChange).toHaveBeenCalledWith(false);
-  });
-
-  it('disabled 時套用於 input', () => {
-    const onChange = vi.fn();
-    render(<NewEventToggleRow checked={false} disabled onChange={onChange} />);
-    const input = screen.getByRole('checkbox') as HTMLInputElement;
-    expect(input.disabled).toBe(true);
-  });
-
-  it('名稱與說明走 i18n', () => {
-    render(<NewEventToggleRow checked={true} onChange={() => undefined} />);
-    expect(screen.getByText('每日新活動')).toBeTruthy();
-    expect(screen.getByText('你選的運動，每天第一場新活動通知你')).toBeTruthy();
   });
 });

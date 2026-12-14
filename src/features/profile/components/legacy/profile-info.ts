@@ -21,8 +21,9 @@ export const PROFILE_INFO: Readonly<Record<ProfileInfoKey, { title: string; body
     body: "第二身份是公開顯示用的暱稱與頭像，不會改變你的帳號、權限、報名資料或主身份紀錄。<p style=\"margin:.4rem 0 .15rem;font-weight:600\">目前可用於</p>• 右上角與我的資料頁顯示<br>• 活動留言與回覆<br>• 用戶資料卡片的公開顯示<p style=\"margin:.4rem 0 .15rem;font-weight:600\">注意</p>私訊、報名、主辦管理、權限判斷與後台稽核仍使用主身份。若要編輯第二身份暱稱或頭像，請先關閉第二身份。",
   },
   lineNotify: {
-    title: "LINE 推播通知",
-    body: "綁定 LINE 帳號並加入官方好友後，系統會透過 LINE 推送即時通知。<p style=\"margin:.4rem 0 .15rem;font-weight:600\">通知類型</p>• <b>活動通知</b> — 報名成功、候補遞補、活動異動或取消<br>• <b>系統通知</b> — 站內信、公告<br>• <b>賽事通知</b> — 賽程更新、對戰結果<p style=\"margin:.4rem 0 0;font-size:.78rem;color:var(--text-muted)\">綁定後可個別開關各類通知，隨時可解除綁定。</p><p style=\"margin:.4rem 0 .15rem;font-weight:600\">手機／電腦通知</p>不必綁定 LINE。在這台手機或電腦打開開關，報名成功、取消報名、候補遞補時會跳出系統通知。iPhone 要先把 ToosterX 加入主畫面，從主畫面開啟後才能打開。<p style=\"margin:.4rem 0 0;font-size:.78rem;color:var(--text-muted)\">共用裝置請先關閉通知再登出。</p>",
+    // 2026-12-14 推播頁籤重設計：說明改成與新版面一致（通知方式＋重要／一般／可選），取代原本照舊版「活動通知含報名成功」的寫法。
+    title: "推播通知",
+    body: "<p style=\"margin:0 0 .15rem;font-weight:600\">通知方式</p>• <b>這台裝置</b> — 按「開啟」後，手機或電腦會直接跳出通知。iPhone 要先把 ToosterX 加入主畫面，從主畫面開啟後才能打開；LINE 裡收不到，請改用 Chrome 或 Safari 開啟。<br>• <b>LINE</b> — 綁定並加入官方帳號好友後，透過 LINE 通知。<p style=\"margin:.4rem 0 .15rem;font-weight:600\">重要</p>• 報名結果、候補遞補 — 開啟這台裝置的通知就會收到<br>• 活動異動、取消、留言 — LINE<p style=\"margin:.4rem 0 .15rem;font-weight:600\">一般</p>• 俱樂部審核、站內信 — LINE<p style=\"margin:.4rem 0 .15rem;font-weight:600\">可選</p>• 每日新活動 — 這台裝置<p style=\"margin:.4rem 0 0;font-size:.78rem;color:var(--text-muted)\">共用裝置請先關閉通知再登出。</p>",
   },
   favorites: {
     title: "我的收藏",

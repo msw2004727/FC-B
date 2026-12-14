@@ -9,6 +9,13 @@
 //
 // fix-1：畫面狀態由最新 props.profile['lineNotify'] 推導；只有寫入進行中疊加樂觀值，
 //   寫入完成或失敗即清掉。切換時以原始 lineNotify 為基準，不覆寫其他欄位。
+//
+// 2026-12-14 推播頁籤重設計（站長同意預覽 push-tab-redesign，四題裁定：3 級、按「開啟」才引導、賽事先隱藏、留言之後拆）：
+//   取代原本「推播橫幅＋每日新活動＋LINE 帳號資料＋三個括號開關」與收折卡片外殼。
+//   上方「通知方式」（這台裝置、LINE），下方依重要／一般／可選列出內容，每列標出走哪個管道。
+//   資料欄位全部沿用：settings.activity／system（tournament 保留不畫）、users.newEventNotify。
+//   關掉 activity 先確認（伺服器先看個人設定，關掉連活動取消都收不到）；依賴這台裝置的列在裝置沒開時變灰。
+//   新文字放按需字典（locales-lazy 的 pushTab，與推播列同一份），不進首頁預載的 i18n 分塊（首頁 0 位元組）。
 
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -23,7 +30,6 @@ import { appConfirm } from '@/ui/AppConfirm';
 import { toast } from '@/ui/Toast';
 import { useSportPrefsEnabled } from '@/features/sport-prefs/data';
 import { saveSportPrefs } from '@/features/sport-prefs/callables';
-import { NewEventToggleRow } from '@/features/sport-prefs/ProfileBits';
 import { useSportPrefsT } from '@/features/sport-prefs/i18n';
 
 import type { UserProfile } from '../../data/profile-model';
@@ -38,19 +44,19 @@ import {
 import { checkLineFriendship } from '../../data/line-friendship';
 import { ProfileInfoButton } from './ProfileInfoButton';
 import { WebPushSlot } from './WebPushSlot';
+import type { WebPushReport } from '../../web-push/WebPushRow';
+import { useWebPushT } from '../../web-push/i18n';
+import './push-tab.css';
 
-// 11-09 站長預覽核可：activity 改「活動通知（報名、候補、異動）」（新站沒有開始前提醒）；三列改走 7 語系字典。
-const LINE_TOGGLE_ROWS: ReadonlyArray<{ key: LineNotifyKey; textKey: string }> = [
-  { key: 'activity', textKey: 'profile.lineNotifyCard.toggleActivity' },
-  { key: 'system', textKey: 'profile.lineNotifyCard.toggleSystem' },
-  { key: 'tournament', textKey: 'profile.lineNotifyCard.toggleTournament' },
-];
+// 11-09 站長預覽核可的三列開關，2026-12-14 重設計改成分級列：activity 歸「重要」、system 歸「一般」；
+// tournament 目前沒有送出端，先不畫（欄位保留，站長 12-14 裁定）。
+const IMPORTANT_KEY: LineNotifyKey = 'activity';
+const GENERAL_KEY: LineNotifyKey = 'system';
 
-/** 照 A `toggleLineNotify` 的 labels；activity 跟著開關列改名「活動通知」，toast 與開關名稱一致。 */
-const TOGGLE_LABELS: Record<LineNotifyKey, string> = {
-  activity: '活動通知',
-  system: '系統通知',
-  tournament: '賽事通知',
+/** toast 與開關名稱一致（列文字走按需字典 pushTab）。tournament 不畫，沒有列名。 */
+const TOGGLE_TEXT_KEYS: Partial<Record<LineNotifyKey, string>> = {
+  activity: 'pushTab.rowActivity',
+  system: 'pushTab.rowSystem',
 };
 
 /** O-1：回前景重查好友狀態的節流間隔。展開與按加好友按鈕後的第一次回前景不受限。 */
@@ -72,8 +78,12 @@ export function LegacyLineNotifyCard({
   embedded?: boolean;
 }): JSX.Element {
   const t = useT();
-  const [openState, setOpen] = useState(false);
-  const open = embedded || openState;
+  const wt = useWebPushT();
+  const pt = (key: string): string => (wt ? wt(`pushTab.${key}`) : '');
+  const [lineMore, setLineMore] = useState(false);
+  const [devMore, setDevMore] = useState(false);
+  const [dev, setDev] = useState<WebPushReport | null>(null);
+  const devOn = !!dev?.on;
   const [binding, setBinding] = useState(false);
   const [pendingKey, setPendingKey] = useState<LineNotifyKey | null>(null);
   const [unbinding, setUnbinding] = useState(false);
@@ -164,7 +174,7 @@ export function LegacyLineNotifyCard({
   }
 
   useEffect(() => {
-    if (!open || !bound) return undefined;
+    if (!bound) return undefined;
     runFriendCheck(true).catch(() => {});
     const onVisibility = (): void => {
       if (document.visibilityState !== 'visible') return;
@@ -177,18 +187,7 @@ export function LegacyLineNotifyCard({
     return () => {
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [open, bound]);
-
-  function handleToggleOpen(): void {
-    setOpen((prev) => !prev);
-  }
-
-  function handleHeaderKeyDown(e: KeyboardEvent): void {
-    if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') {
-      e.preventDefault();
-      setOpen((prev) => !prev);
-    }
-  }
+  }, [bound]);
 
   // 已綁定但沒加好友（或封鎖）時收不到推播：重開加好友頁，開法同 bindLineNotify；不寫任何資料。
   function handleOpenOfficialAccount(): void {
@@ -244,6 +243,17 @@ export function LegacyLineNotifyCard({
     const nextRaw = buildToggledLineNotifyFromRaw(raw, key);
     if (!nextRaw) { restoreInput(); return; }
 
+    // 重要類關掉前先確認（伺服器先看個人設定，關掉後活動取消也不會送）。確認框開著時先把開關停在原位。
+    if (key === IMPORTANT_KEY && current.settings[key]) {
+      restoreInput();
+      setPendingKey(key);
+      const ok = await appConfirm(pt('confirmActivityOff'));
+      if (!mountedRef.current) return;
+      setPendingKey(null);
+      if (!ok) return;
+      if (input) input.checked = false;
+    }
+
     const optimisticState = readLineNotify({ lineNotify: nextRaw });
     setOptimistic(optimisticState);
     setPendingKey(key);
@@ -252,7 +262,7 @@ export function LegacyLineNotifyCard({
       await saveLineNotify(uid, nextRaw);
       if (!mountedRef.current) return;
       onSaved({ lineNotify: nextRaw });
-      const label = TOGGLE_LABELS[key];
+      const label = pt((TOGGLE_TEXT_KEYS[key] ?? '').replace('pushTab.', ''));
       const message = optimisticState.settings[key]
         ? lt('已開啟{label}', '已開啟{label}', { label })
         : lt('已關閉{label}', '已關閉{label}', { label });
@@ -305,157 +315,224 @@ export function LegacyLineNotifyCard({
     }
   }
 
+  const lineOff = !bound;
+  const friendWarn = bound && friend === false;
+
+  function toggleRow(key: LineNotifyKey, textKey: string): JSX.Element {
+    const label = wt ? wt(textKey) : '';
+    return (
+      <div class={`pn-row${lineOff ? ' is-off' : ''}`}>
+        <span class="pn-t">{label}</span>
+        <span class="pn-ch" aria-hidden="true"><span class="is-line"><LineMark size={15} /></span></span>
+        <label class="toggle-switch">
+          <input
+            type="checkbox"
+            id={`line-toggle-${key}`}
+            aria-label={label}
+            checked={!!view.settings[key]}
+            disabled={lineOff || pendingKey === key}
+            onChange={(e) => {
+              handleToggle(key, e.currentTarget).catch(() => {});
+            }}
+          />
+          <span class="toggle-slider"></span>
+        </label>
+      </div>
+    );
+  }
+
+  // 外語按需字典第一次載入時（繁中同步可用）先放空白，到了再整塊畫出。
+  if (!wt) return <div class={embedded ? 'profile-quick-body' : 'info-card'} id="profile-line-notify" aria-busy="true" />;
+
   return (
     <div class={embedded ? 'profile-quick-body' : 'info-card'} id="profile-line-notify">
-      {embedded ? (
-        <div class="profile-quick-help"><ProfileInfoButton infoKey="lineNotify" /></div>
-      ) : (
-      <div
-        class={`info-title profile-collapse-toggle${open ? ' open' : ''}`}
-        role="button"
-        tabIndex={0}
-        aria-expanded={open ? 'true' : 'false'}
-        onClick={handleToggleOpen}
-        onKeyDown={handleHeaderKeyDown}
-      >
-        <span style="display:flex;align-items:center;gap:.35rem">
-          <ProfileInfoButton infoKey="lineNotify" />
-          <span data-i18n="profile.lineNotify">
-            {lt('profile.lineNotify', 'LINE 推播通知')}
-          </span>{' '}
-          <span
-            class={`line-notify-status ${view.bound ? 'bound' : 'unbound'}`}
-            id="line-notify-badge"
-          >
-            {view.bound ? lt('已綁定', '已綁定') : lt('未綁定', '未綁定')}
-          </span>
-        </span>
-        <span class="profile-collapse-arrow">▶</span>
-      </div>
-      )}
+      <div class="profile-quick-help"><ProfileInfoButton infoKey="lineNotify" /></div>
 
-      {embedded && <WebPushSlot uid={uid} />}
-      {embedded && favOn && <NewEventToggleRow checked={neChecked} disabled={neBusy} onChange={(v) => { toggleNewEvent(v).catch(() => {}); }} />}
+      <WebPushSlot uid={uid} onReport={setDev} onBindLine={bound ? undefined : handleBind} />
 
-      <div
-        class="profile-collapse-content"
-        style={open ? undefined : 'display:none'}
-      >
-        {/* 已綁定 */}
-        <div
-          id="line-notify-bound"
-          class={fade.bound ? 'fadeIn' : undefined}
-          style={view.bound ? undefined : 'display:none'}
-        >
-          <div class="line-notify-row">
-            <span data-i18n="LINE 帳號">{lt('LINE 帳號', 'LINE 帳號')}</span>
-            <span id="line-notify-name">{displayNameText}</span>
-          </div>
-          <div class="line-notify-row">
-            <span data-i18n="綁定時間">{lt('綁定時間', '綁定時間')}</span>
-            <span id="line-notify-time">{boundAtText}</span>
-          </div>
-          {friend !== true && (
-            <div
-              class={`line-notify-hint${friend === false ? ' warn' : ''}`}
-              id="line-notify-friend-hint"
-            >
-              <span>
-                {friend === false
-                  ? t('profile.lineNotifyCard.notFriendHint')
-                  : t('profile.lineNotifyCard.friendHint')}
-              </span>
+      <div class="pn-sec">
+        <div class="pn-head">{pt('way')}</div>
+        <div class="pn-card">
+          {dev?.on && (
+            <>
+              <div class="pn-row pn-way wp-block" data-wp-state="on">
+                <span class="pn-ico" aria-hidden="true"><Bell size={18} /></span>
+                <span class="pn-t">{pt('device')}</span>
+                {dev.busy ? (
+                  <span class="pn-st is-busy" role="status">{t('common.loading')}</span>
+                ) : (
+                  <span class="pn-st">{pt('deviceOn')}</span>
+                )}
+                <button
+                  type="button"
+                  class="pn-more"
+                  aria-expanded={devMore ? 'true' : 'false'}
+                  aria-label={pt('more')}
+                  onClick={() => setDevMore((v) => !v)}
+                >
+                  ⋯
+                </button>
+              </div>
+              {devMore && (
+                <div class="pn-detail">
+                  <button
+                    type="button"
+                    class="outline-btn small profile-action-btn is-danger"
+                    disabled={dev.busy}
+                    onClick={() => { setDevMore(false); dev.disable(); }}
+                  >
+                    {pt('deviceOff')}
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+
+          <div class={`pn-row pn-way${fade.bound || fade.unbound ? ' fadeIn' : ''}`}>
+            <span class="pn-ico is-line" aria-hidden="true"><LineMark size={18} /></span>
+            <span class="pn-t">LINE</span>
+            {bound ? (
+              <>
+                <span
+                  class={`pn-st ${friendWarn ? 'is-warn' : 'is-line'}`}
+                  id="line-notify-badge"
+                >
+                  {friendWarn ? pt('notFriend') : lt('已綁定', '已綁定')}
+                </span>
+                <button
+                  type="button"
+                  id="line-notify-more"
+                  class="pn-more"
+                  aria-expanded={lineMore ? 'true' : 'false'}
+                  aria-label={pt('more')}
+                  onClick={() => setLineMore((v) => !v)}
+                >
+                  ⋯
+                </button>
+              </>
+            ) : (
               <button
                 type="button"
-                class={`line-notify-friend-btn${friend === false ? ' solid' : ''}`}
-                onClick={handleOpenOfficialAccount}
+                id="line-notify-bind"
+                class="pn-btn is-line"
+                disabled={binding}
+                onClick={handleBind}
               >
-                {friend === false
-                  ? <span>{t('profile.lineNotifyCard.addFriend')}</span>
-                  : t('profile.lineNotifyCard.openOfficial')}
+                {pt('bind')}
               </button>
+            )}
+          </div>
+
+          {bound && (friend === false || lineMore) && (
+            <div class="pn-detail" id="line-notify-bound">
+              {lineMore && (
+                <>
+                  <div class="line-notify-row">
+                    <span>{lt('LINE 帳號', 'LINE 帳號')}</span>
+                    <span id="line-notify-name">{displayNameText}</span>
+                  </div>
+                  <div class="line-notify-row">
+                    <span>{lt('綁定時間', '綁定時間')}</span>
+                    <span id="line-notify-time">{boundAtText}</span>
+                  </div>
+                </>
+              )}
+              {friend !== true && (
+                <div
+                  class={`line-notify-hint${friend === false ? ' warn' : ''}`}
+                  id="line-notify-friend-hint"
+                >
+                  <span>
+                    {friend === false
+                      ? t('profile.lineNotifyCard.notFriendHint')
+                      : t('profile.lineNotifyCard.friendHint')}
+                  </span>
+                  <button
+                    type="button"
+                    class={`line-notify-friend-btn${friend === false ? ' solid' : ''}`}
+                    onClick={handleOpenOfficialAccount}
+                  >
+                    {friend === false
+                      ? <span>{t('profile.lineNotifyCard.addFriend')}</span>
+                      : t('profile.lineNotifyCard.openOfficial')}
+                  </button>
+                </div>
+              )}
+              {lineMore && (
+                <div class="pn-unbind">
+                  <button
+                    type="button"
+                    class="outline-btn small profile-action-btn is-danger"
+                    disabled={unbinding}
+                    onClick={() => {
+                      handleUnbind().catch(() => {});
+                    }}
+                  >
+                    {lt('解除綁定', '解除綁定')}
+                  </button>
+                </div>
+              )}
             </div>
           )}
-          <div style="border-top:1px solid var(--border);margin:.5rem 0"></div>
-          <div
-            style="font-size:.78rem;font-weight:600;margin-bottom:.35rem"
-            data-i18n="通知設定"
-          >
-            {lt('通知設定', '通知設定')}
+        </div>
+      </div>
+
+      <div class="pn-sec">
+        <div class="pn-head"><span class="pn-dot is-imp" aria-hidden="true"></span>{pt('tierImportant')}</div>
+        <div class="pn-card">
+          <div class={`pn-row${devOn ? '' : ' is-off'}`}>
+            <span class="pn-t">{pt('rowSignup')}</span>
+            <span class="pn-ch" aria-hidden="true"><Bell size={15} /></span>
+            <span class="pn-fixed">{pt('fixed')}</span>
           </div>
-          {LINE_TOGGLE_ROWS.map((row) => (
-            <div class="line-notify-row" key={row.key}>
-              <span>
-                {t(row.textKey)}
-                <span class="line-notify-sub"></span>
-              </span>
+          {toggleRow(IMPORTANT_KEY, 'pushTab.rowActivity')}
+        </div>
+      </div>
+
+      <div class="pn-sec">
+        <div class="pn-head"><span class="pn-dot is-gen" aria-hidden="true"></span>{pt('tierGeneral')}</div>
+        <div class="pn-card">{toggleRow(GENERAL_KEY, 'pushTab.rowSystem')}</div>
+      </div>
+
+      {favOn && (
+        <div class="pn-sec">
+          <div class="pn-head"><span class="pn-dot" aria-hidden="true"></span>{pt('tierOptional')}</div>
+          <div class="pn-card">
+            <div class={`pn-row${devOn ? '' : ' is-off'}`}>
+              <span class="pn-t">{st('toggle')}</span>
+              <span class="pn-ch" aria-hidden="true"><Bell size={15} /></span>
               <label class="toggle-switch">
                 <input
                   type="checkbox"
-                  id={`line-toggle-${row.key}`}
-                  aria-label={t(row.textKey)}
-                  checked={!!view.settings[row.key]}
-                  disabled={pendingKey === row.key}
-                  onChange={(e) => {
-                    handleToggle(row.key, e.currentTarget).catch(() => {});
-                  }}
+                  id="ne-toggle"
+                  aria-label={st('toggle')}
+                  checked={devOn && neChecked}
+                  disabled={!devOn || neBusy}
+                  onChange={(e) => { toggleNewEvent((e.currentTarget as HTMLInputElement).checked).catch(() => {}); }}
                 />
                 <span class="toggle-slider"></span>
               </label>
             </div>
-          ))}
-          <div style="text-align:center;margin-top:.7rem">
-            <button
-              type="button"
-              class="outline-btn small profile-action-btn is-danger"
-              disabled={unbinding}
-              data-i18n="解除綁定"
-              onClick={() => {
-                handleUnbind().catch(() => {});
-              }}
-            >
-              {lt('解除綁定', '解除綁定')}
-            </button>
           </div>
         </div>
-
-        {/* 未綁定 */}
-        <div
-          id="line-notify-unbound"
-          class={fade.unbound ? 'fadeIn' : undefined}
-          style={view.bound ? 'display:none' : undefined}
-        >
-          <div class="line-notify-empty">
-            <svg
-              width="40"
-              height="40"
-              viewBox="0 0 24 24"
-              fill="#06C755"
-              style="margin-bottom:.5rem"
-            >
-              <path d={LINE_SVG_PATH} />
-            </svg>
-            <div>
-              綁定 LINE 帳號並加入官方好友後
-              <br />
-              即可接收活動提醒與系統通知推播
-            </div>
-          </div>
-          <div style="display:flex;justify-content:center;padding-bottom:.3rem">
-            <button
-              type="button"
-              class={`line-login-btn${binding ? ' loading' : ''}`}
-              disabled={binding}
-              onClick={handleBind}
-            >
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="#fff">
-                <path d={LINE_SVG_PATH} />
-              </svg>
-              {lt('綁定 LINE 帳號', '綁定 LINE 帳號')}
-            </button>
-          </div>
-        </div>
-      </div>
+      )}
     </div>
+  );
+}
+
+function Bell({ size }: { size: number }): JSX.Element {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+      <path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15z" />
+      <path d="M10 20.5a2 2 0 004 0" />
+    </svg>
+  );
+}
+
+function LineMark({ size }: { size: number }): JSX.Element {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">
+      <path d={LINE_SVG_PATH} />
+    </svg>
   );
 }

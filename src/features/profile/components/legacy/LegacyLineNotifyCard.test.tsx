@@ -30,6 +30,18 @@ vi.mock('@/data/liff-init', () => ({
   getReadyLiff: vi.fn(() => null),
 }));
 
+// 推播頁籤重設計：假推播列，依 device.report 回報這台裝置狀態（null＝不回報，等同不支援推播）。
+const device = vi.hoisted(() => ({ report: null as null | { on: boolean; busy: boolean; disable: () => void } }));
+vi.mock('./WebPushSlot', async () => {
+  const { useEffect } = await import('preact/hooks');
+  return {
+    WebPushSlot: ({ onReport }: { onReport?: (r: unknown) => void }) => {
+      useEffect(() => { if (device.report) onReport?.(device.report); }, [onReport]);
+      return null;
+    },
+  };
+});
+
 vi.mock('./ProfileInfoButton', () => ({
   ProfileInfoButton: ({ infoKey }: { infoKey: string }) => (
     <button type="button" data-testid={`info-btn-${infoKey}`}>
@@ -78,10 +90,11 @@ const UNBOUND_PROFILE: UserProfile = makeProfile({
   lineNotify: { bound: false, settings: {} },
 });
 
+/** 推播頁籤重設計：LINE 帳號資料、加好友提示與解除綁定收在 LINE 列的「⋯」裡。 */
 function expand(container: Element): void {
-  const toggle = container.querySelector('.profile-collapse-toggle') as HTMLElement | null;
-  if (toggle && !toggle.classList.contains('open')) {
-    fireEvent.click(toggle);
+  const more = container.querySelector('#line-notify-more') as HTMLElement | null;
+  if (more && more.getAttribute('aria-expanded') !== 'true') {
+    fireEvent.click(more);
   }
 }
 
@@ -116,10 +129,11 @@ beforeEach(async () => {
 
 afterEach(() => {
   cleanup();
+  device.report = null;
 });
 
 describe('LegacyLineNotifyCard — 初始顯示', () => {
-  it('未綁定：徽章顯示「未綁定」且顯示綁定按鈕', () => {
+  it('未綁定：LINE 列只有「綁定」按鈕，沒有狀態、⋯ 與帳號資料；LINE 管道的開關變灰不能按', () => {
     const { container } = render(
       <LegacyLineNotifyCard
         uid="u1"
@@ -127,13 +141,15 @@ describe('LegacyLineNotifyCard — 初始顯示', () => {
         onSaved={() => {}}
       />,
     );
-    const badge = container.querySelector('#line-notify-badge');
-    expect(badge?.textContent).toBe('未綁定');
-    expect(badge?.className).toContain('unbound');
-    expand(container);
-    expect(container.querySelector('.line-login-btn')).toBeTruthy();
-    const boundDiv = container.querySelector('#line-notify-bound') as HTMLElement | null;
-    expect(boundDiv?.style.display).toBe('none');
+    expect(container.querySelector('#line-notify-badge')).toBeNull();
+    expect(container.querySelector('#line-notify-more')).toBeNull();
+    expect(container.querySelector('#line-notify-bind')?.textContent).toBe('綁定');
+    expect(container.querySelector('#line-notify-bound')).toBeNull();
+    for (const key of ['activity', 'system']) {
+      const cb = container.querySelector(`#line-toggle-${key}`) as HTMLInputElement;
+      expect(cb.disabled).toBe(true);
+      expect(cb.closest('.pn-row')?.classList.contains('is-off')).toBe(true);
+    }
   });
 
   it('已綁定：徽章、名稱、時間、三個開關狀態都照 lineNotify', () => {
@@ -146,16 +162,18 @@ describe('LegacyLineNotifyCard — 初始顯示', () => {
     );
     const badge = container.querySelector('#line-notify-badge');
     expect(badge?.textContent).toBe('已綁定');
-    expect(badge?.className).toContain('bound');
+    expect(badge?.className).toContain('is-line');
+    // 帳號資料收在「⋯」裡，按了才出現。
+    expect(container.querySelector('#line-notify-name')).toBeNull();
     expand(container);
     expect(container.querySelector('#line-notify-name')?.textContent).toBe('Alice');
     expect(container.querySelector('#line-notify-time')?.textContent).toBe('2025/01/02');
     const cbA = container.querySelector('#line-toggle-activity') as HTMLInputElement;
     const cbS = container.querySelector('#line-toggle-system') as HTMLInputElement;
-    const cbT = container.querySelector('#line-toggle-tournament') as HTMLInputElement;
     expect(cbA.checked).toBe(true);
     expect(cbS.checked).toBe(false);
-    expect(cbT.checked).toBe(true);
+    // 賽事目前沒有送出端，先不畫（欄位保留，站長 12-14 裁定）。
+    expect(container.querySelector('#line-toggle-tournament')).toBeNull();
   });
 
   it('displayName 空白 → LINE 帳號顯示 "-"', () => {
@@ -176,7 +194,7 @@ describe('LegacyLineNotifyCard — 初始顯示', () => {
 });
 
 describe('LegacyLineNotifyCard — 切換通知開關', () => {
-  it('呼叫 saveLineNotify 的 payload 正確、toast「已開啟系統通知」、onSaved 被呼叫', async () => {
+  it('呼叫 saveLineNotify 的 payload 正確、toast「已開啟俱樂部・站內信」、onSaved 被呼叫', async () => {
     const onSaved = vi.fn();
     const { container } = render(
       <LegacyLineNotifyCard uid="u1" profile={BOUND_PROFILE} onSaved={onSaved} />,
@@ -196,7 +214,7 @@ describe('LegacyLineNotifyCard — 切換通知開關', () => {
 
     await waitFor(() => {
       expect(toast.show).toHaveBeenCalledWith(
-        expect.objectContaining({ message: '已開啟系統通知' }),
+        expect.objectContaining({ message: '已開啟俱樂部・站內信' }),
       );
     });
     expect(onSaved).toHaveBeenCalledWith({
@@ -229,7 +247,8 @@ describe('LegacyLineNotifyCard — 切換通知開關', () => {
     warnSpy.mockRestore();
   });
 
-  it('重新收到新 profile 後，切換以最新 lineNotify 為基準（不覆寫 system）', () => {
+  it('重新收到新 profile 後，切換以最新 lineNotify 為基準（不覆寫 system）', async () => {
+    vi.mocked(appConfirm).mockResolvedValue(true);
     const first = makeProfile({
       lineNotify: {
         bound: true,
@@ -258,7 +277,7 @@ describe('LegacyLineNotifyCard — 切換通知開關', () => {
 
     fireEvent.click(cb);
 
-    expect(saveLineNotify).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(saveLineNotify).toHaveBeenCalledTimes(1));
     const [, payload] = vi.mocked(saveLineNotify).mock.calls[0]!;
     const settings = payload['settings'] as Record<string, unknown>;
     expect(settings['system']).toBe(false);
@@ -269,12 +288,10 @@ describe('LegacyLineNotifyCard — 切換通知開關', () => {
     const { container } = render(
       <LegacyLineNotifyCard uid="u1" profile={UNBOUND_PROFILE} onSaved={() => {}} />,
     );
-    expand(container);
-    // 照 A DOM：已綁定區仍在 DOM 但隱藏；未綁定時點開關不寫入（A toggleLineNotify 開頭 return）。
-    const boundDiv = container.querySelector('#line-notify-bound') as HTMLElement | null;
-    expect(boundDiv?.style.display).toBe('none');
+    // 未綁定時開關不能按；就算觸發 change 也不寫入（A toggleLineNotify 開頭 return）。
     const cb = container.querySelector('#line-toggle-activity') as HTMLInputElement | null;
-    if (cb) fireEvent.click(cb);
+    if (cb) fireEvent.change(cb);
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
     expect(saveLineNotify).not.toHaveBeenCalled();
   });
 });
@@ -357,7 +374,7 @@ describe('LegacyLineNotifyCard — 綁定 LINE', () => {
       <LegacyLineNotifyCard uid="u1" profile={UNBOUND_PROFILE} onSaved={onSaved} />,
     );
     expand(container);
-    const btn = container.querySelector('.line-login-btn') as HTMLButtonElement;
+    const btn = container.querySelector('#line-notify-bind') as HTMLButtonElement;
     expect(btn).toBeTruthy();
 
     fireEvent.click(btn);
@@ -379,7 +396,7 @@ describe('LegacyLineNotifyCard — 綁定 LINE', () => {
       <LegacyLineNotifyCard uid="u1" profile={UNBOUND_PROFILE} onSaved={onSaved} />,
     );
     expand(container);
-    const btn = container.querySelector('.line-login-btn') as HTMLButtonElement;
+    const btn = container.querySelector('#line-notify-bind') as HTMLButtonElement;
     fireEvent.click(btn);
 
     await waitFor(() => {
@@ -400,7 +417,7 @@ describe('LegacyLineNotifyCard — 綁定 LINE', () => {
       <LegacyLineNotifyCard uid="u1" profile={UNBOUND_PROFILE} onSaved={onSaved} />,
     );
     expand(container);
-    const btn = container.querySelector('.line-login-btn') as HTMLButtonElement;
+    const btn = container.querySelector('#line-notify-bind') as HTMLButtonElement;
     fireEvent.click(btn);
 
     await waitFor(() => {
@@ -417,7 +434,7 @@ describe('LegacyLineNotifyCard — 綁定 LINE', () => {
       <LegacyLineNotifyCard uid="u1" profile={profile} onSaved={() => {}} />,
     );
     expand(container);
-    const btn = container.querySelector('.line-login-btn') as HTMLButtonElement;
+    const btn = container.querySelector('#line-notify-bind') as HTMLButtonElement;
     fireEvent.click(btn);
     expect(bindLineNotify).toHaveBeenCalledWith(
       'u1',
@@ -430,7 +447,7 @@ describe('LegacyLineNotifyCard — 綁定 LINE', () => {
 });
 
 describe('LegacyLineNotifyCard — 11-09 文案與「收不到通知？」提示', () => {
-  it('已綁定：綁定時間下方、分隔線上方出現提示列與「開啟官方帳號」按鈕', () => {
+  it('已綁定（⋯ 展開）：綁定時間下方、解除綁定上方出現提示列與「開啟官方帳號」按鈕', () => {
     const { container } = render(
       <LegacyLineNotifyCard uid="u1" profile={BOUND_PROFILE} onSaved={() => {}} />,
     );
@@ -442,22 +459,19 @@ describe('LegacyLineNotifyCard — 11-09 文案與「收不到通知？」提示
     const btn = hint?.querySelector('button.line-notify-friend-btn') as HTMLButtonElement | null;
     expect(btn?.type).toBe('button');
     expect(btn?.textContent).toBe('開啟官方帳號');
-    // 位置：綁定時間那列之後、分隔線之前
+    // 位置：綁定時間那列之後、解除綁定之前
     const timeRow = container.querySelector('#line-notify-time')?.parentElement;
     expect(timeRow?.nextElementSibling).toBe(hint);
-    expect((hint?.nextElementSibling as HTMLElement | null)?.style.borderTop).toContain('1px solid');
+    expect(hint?.nextElementSibling?.classList.contains('pn-unbind')).toBe(true);
   });
 
   it('未綁定：不顯示提示列', () => {
     const { container } = render(
       <LegacyLineNotifyCard uid="u1" profile={UNBOUND_PROFILE} onSaved={() => {}} />,
     );
-    expand(container);
-    const hint = container.querySelector('#line-notify-friend-hint') as HTMLElement | null;
-    // 已綁定區整塊隱藏（照 A 用 display:none 切換），提示列在其中
-    expect(hint?.closest('#line-notify-bound')).toBeTruthy();
-    expect((container.querySelector('#line-notify-bound') as HTMLElement).style.display).toBe('none');
-    expect((container.querySelector('#line-notify-unbound') as HTMLElement).style.display).not.toBe('none');
+    expect(container.querySelector('#line-notify-friend-hint')).toBeNull();
+    expect(container.querySelector('#line-notify-bound')).toBeNull();
+    expect(container.querySelector('#line-notify-bind')).toBeTruthy();
   });
 
   it('按「開啟官方帳號」開啟加好友網址，不寫任何資料', () => {
@@ -476,35 +490,68 @@ describe('LegacyLineNotifyCard — 11-09 文案與「收不到通知？」提示
     openSpy.mockRestore();
   });
 
-  it('三個開關列文字照新文案，checkbox 的 aria-label 與列文字一致', () => {
+  it('兩個 LINE 開關列照新文案（重要：活動異動・取消・留言；一般：俱樂部・站內信），checkbox 的 aria-label 與列文字一致', () => {
     const { container } = render(
       <LegacyLineNotifyCard uid="u1" profile={BOUND_PROFILE} onSaved={() => {}} />,
     );
     expand(container);
-    const expected: Record<string, string> = {
-      activity: '活動通知（報名、候補、異動）',
-      system: '系統通知（站內信/公告）',
-      tournament: '賽事通知（報名/賽程更新）',
+    const expected: Record<string, [string, string]> = {
+      activity: ['活動異動・取消・留言', '重要'],
+      system: ['俱樂部・站內信', '一般'],
     };
-    for (const [key, text] of Object.entries(expected)) {
+    for (const [key, [text, tier]] of Object.entries(expected)) {
       const cb = container.querySelector(`#line-toggle-${key}`) as HTMLInputElement;
       expect(cb.getAttribute('aria-label')).toBe(text);
-      const row = cb.closest('.line-notify-row') as HTMLElement;
+      const row = cb.closest('.pn-row') as HTMLElement;
       expect(row.firstElementChild?.textContent).toBe(text);
+      expect(row.closest('.pn-sec')?.querySelector('.pn-head')?.textContent).toBe(tier);
     }
+    // 重要級另有「報名結果・候補遞補」固定列（走這台裝置；裝置沒開時變灰）。
+    const fixed = container.querySelector('.pn-fixed')!.closest('.pn-row')!;
+    expect(fixed.firstElementChild?.textContent).toBe('報名結果・候補遞補');
+    expect(fixed.classList.contains('is-off')).toBe(true);
   });
 
-  it('切換活動開關的 toast 用「活動通知」', async () => {
+  it('關掉活動開關先確認；確定後寫入，toast 用列名', async () => {
+    vi.mocked(appConfirm).mockResolvedValue(true);
     const { container } = render(
       <LegacyLineNotifyCard uid="u1" profile={BOUND_PROFILE} onSaved={() => {}} />,
     );
-    expand(container);
     fireEvent.click(container.querySelector('#line-toggle-activity') as HTMLInputElement);
+    expect(appConfirm).toHaveBeenCalledWith('關掉後，活動異動與取消也不會用 LINE 通知你。確定要關閉嗎？');
     await waitFor(() => {
       expect(toast.show).toHaveBeenCalledWith(
-        expect.objectContaining({ message: '已關閉活動通知' }),
+        expect.objectContaining({ message: '已關閉活動異動・取消・留言' }),
       );
     });
+    const [, payload] = vi.mocked(saveLineNotify).mock.calls[0]!;
+    expect((payload['settings'] as Record<string, unknown>)['activity']).toBe(false);
+  });
+
+  it('關掉活動開關：確認框取消 → 不寫入，開關留在開', async () => {
+    vi.mocked(appConfirm).mockResolvedValue(false);
+    const { container } = render(
+      <LegacyLineNotifyCard uid="u1" profile={BOUND_PROFILE} onSaved={() => {}} />,
+    );
+    const cb = container.querySelector('#line-toggle-activity') as HTMLInputElement;
+    fireEvent.click(cb);
+    await waitFor(() => expect(appConfirm).toHaveBeenCalledTimes(1));
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    expect(saveLineNotify).not.toHaveBeenCalled();
+    expect(cb.checked).toBe(true);
+    expect(cb.disabled).toBe(false);
+  });
+
+  it('打開活動開關不必確認；系統開關不必確認', async () => {
+    const profile = makeProfile({
+      lineNotify: { bound: true, boundAt: '2025/01/02', settings: { activity: false, system: true, tournament: false } },
+    });
+    const { container } = render(
+      <LegacyLineNotifyCard uid="u1" profile={profile} onSaved={() => {}} />,
+    );
+    fireEvent.click(container.querySelector('#line-toggle-activity') as HTMLInputElement);
+    await waitFor(() => expect(saveLineNotify).toHaveBeenCalledTimes(1));
+    expect(appConfirm).not.toHaveBeenCalled();
   });
 
   it('舊文案（開始前、開場前、成就徽章）不再出現在卡片與「？」說明', () => {
@@ -518,11 +565,13 @@ describe('LegacyLineNotifyCard — 11-09 文案與「收不到通知？」提示
       expect(text).not.toContain(old);
       expect(body).not.toContain(old);
     }
-    // 未綁定區說明「即可接收活動提醒與系統通知推播」不在本次預覽範圍，只檢查說明框
     expect(body).not.toContain('活動提醒');
-    expect(body).toContain('• <b>活動通知</b> — 報名成功、候補遞補、活動異動或取消<br>');
-    expect(body).toContain('• <b>系統通知</b> — 站內信、公告<br>');
-    expect(body).toContain('• <b>賽事通知</b> — 賽程更新、對戰結果');
+    // 推播頁籤重設計：說明照新版面（通知方式＋重要／一般／可選），不再寫 LINE 會送報名成功，也不列賽事。
+    expect(body).toContain('• 報名結果、候補遞補 — 開啟這台裝置的通知就會收到<br>');
+    expect(body).toContain('• 活動異動、取消、留言 — LINE');
+    expect(body).toContain('• 俱樂部審核、站內信 — LINE');
+    expect(body).toContain('• 每日新活動 — 這台裝置');
+    expect(body).not.toContain('賽事');
   });
 });
 
@@ -597,12 +646,9 @@ describe('LegacyLineNotifyCard — O-1 自動確認有沒有加好友', () => {
     expect(liff.getFriendship).toHaveBeenCalledTimes(1);
   });
 
-  it('收合時不查；未綁定時不查', () => {
+  it('未綁定時不查（已綁定時一進頁籤就查，用來決定 LINE 列狀態）', () => {
     const liff = fakeLiff(async () => ({ friendFlag: false }));
     useLiff(liff);
-    render(<LegacyLineNotifyCard uid="u1" profile={BOUND_PROFILE} onSaved={() => {}} />);
-    expect(liff.getFriendship).not.toHaveBeenCalled();
-    cleanup();
     const { container } = render(
       <LegacyLineNotifyCard uid="u1" profile={UNBOUND_PROFILE} onSaved={() => {}} />,
     );
@@ -785,5 +831,49 @@ describe('LegacyLineNotifyCard — O-1 自動確認有沒有加好友', () => {
     expect(errorSpy).not.toHaveBeenCalled();
     removeSpy.mockRestore();
     errorSpy.mockRestore();
+  });
+});
+
+describe('LegacyLineNotifyCard — 推播頁籤重設計：這台裝置', () => {
+  it('裝置通知已開：通知方式卡出現「這台裝置・已開啟」，⋯ 裡按關閉呼叫回報的 disable；固定列不再變灰', async () => {
+    const disable = vi.fn();
+    device.report = { on: true, busy: false, disable };
+    const { container } = render(
+      <LegacyLineNotifyCard uid="u1" profile={BOUND_PROFILE} onSaved={() => {}} embedded />,
+    );
+    const row = await waitFor(() => {
+      const r = container.querySelector('.pn-row.wp-block[data-wp-state="on"]');
+      expect(r).not.toBeNull();
+      return r as HTMLElement;
+    });
+    expect(row.textContent).toContain('這台裝置');
+    expect(row.querySelector('.pn-st')?.textContent).toBe('已開啟');
+    fireEvent.click(row.querySelector('.pn-more') as HTMLElement);
+    const off = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === '關閉這台裝置的通知')!;
+    fireEvent.click(off);
+    expect(disable).toHaveBeenCalledTimes(1);
+    expect(container.querySelector('.pn-fixed')!.closest('.pn-row')!.classList.contains('is-off')).toBe(false);
+  });
+
+  it('裝置通知沒開（或不支援）：通知方式卡只有 LINE', () => {
+    const { container } = render(
+      <LegacyLineNotifyCard uid="u1" profile={BOUND_PROFILE} onSaved={() => {}} embedded />,
+    );
+    expect(container.querySelector('.pn-row.wp-block')).toBeNull();
+    expect(container.querySelectorAll('.pn-row.pn-way')).toHaveLength(1);
+  });
+
+  it('未加好友：LINE 列狀態改「未加好友」，警示列不必展開就看得到', async () => {
+    vi.mocked(getReadyLiff).mockReturnValue({
+      isLoggedIn: () => true,
+      getFriendship: async () => ({ friendFlag: false }),
+    } as unknown as ReturnType<typeof getReadyLiff>);
+    const { container } = render(
+      <LegacyLineNotifyCard uid="u1" profile={BOUND_PROFILE} onSaved={() => {}} embedded />,
+    );
+    await waitFor(() => expect(container.querySelector('#line-notify-badge')?.textContent).toBe('未加好友'));
+    expect(container.querySelector('#line-notify-badge')?.className).toContain('is-warn');
+    expect(container.querySelector('#line-notify-friend-hint.warn')).not.toBeNull();
+    expect(container.querySelector('#line-notify-name')).toBeNull();
   });
 });

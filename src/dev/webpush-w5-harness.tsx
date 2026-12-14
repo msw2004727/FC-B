@@ -1,6 +1,7 @@
 // 網頁推播 W5 截圖台：正式元件（ProfileQuickBar ＋ LegacyLineNotifyCard embedded ＋ WebPushRow）＋假瀏覽器推播物件。
 // 不連 Firestore、不呼叫 Functions：推播 API 與 Callable 全部由 _setWebPushDepsForTest 注入，QA 判斷由
 // vite.webpush-w5.config.ts 換成假模組。?scene=、?theme=light|dark、?lang=。畫完設 window.__WP_READY。
+// 2026-12-14 推播頁籤重設計：運動喜好開關注入為開（畫出「可選」級）；scene=install 先放假安裝事件、權限回答允許（按「開啟」後出安裝面板）。
 import { render } from 'preact';
 import '../styles/legacy-vars.css';
 import '../styles/tokens.css';
@@ -24,6 +25,8 @@ import { WEB_PUSH_VAPID_KEY_ID } from '@/features/profile/web-push/config';
 import { hash32, writeWebPushRecord, clearWebPushRecord } from '@/features/profile/web-push/store';
 import { fakeWorld, trackedSub } from '@/features/profile/web-push/test-fakes';
 import { WebPushCallError } from '@/features/profile/web-push/wp-callables';
+import { _setSportPrefsDataForTest } from '@/features/sport-prefs/data';
+import { _setDeferredInstallPromptForTest, type BeforeInstallPromptEvent } from '@/features/pwa/pwa-install';
 
 const params = new URLSearchParams(location.search);
 const scene = params.get('scene') || 'off';
@@ -47,7 +50,14 @@ async function setup(): Promise<void> {
       writeWebPushRecord({ v: 1, uidHash: await hash32('harness-uid'), endpointHash: await hash32(EP), keyId: WEB_PUSH_VAPID_KEY_ID, reportedAt: s.now });
     }
   }
-  if (scene === 'toast-on') s.answer = 'granted';
+  if (scene === 'toast-on' || scene === 'install') s.answer = 'granted';
+  if (scene === 'install') {
+    _setDeferredInstallPromptForTest({
+      prompt: () => Promise.resolve(),
+      userChoice: Promise.resolve({ outcome: 'dismissed', platform: 'web' }),
+    } as unknown as BeforeInstallPromptEvent);
+  }
+  _setSportPrefsDataForTest([], true);
   if (scene === 'sending') w.deps.register = never;
   if (scene === 'toast-failed') s.registerError = new WebPushCallError('internal');
   w.deps.now = () => s.now;
@@ -57,17 +67,18 @@ async function setup(): Promise<void> {
 const PROFILE_BOUND: UserProfile = {
   uid: 'harness-uid', name: '小明', _docId: 'harness-uid', lastActive: null, displayName: '小明',
   lineNotify: { bound: true, boundAt: '2026/11/02 21:14', settings: { activity: true, system: true, tournament: false } },
+  newEventNotify: true,
 };
 const PROFILE_UNBOUND: UserProfile = { ...PROFILE_BOUND, lineNotify: { bound: false, settings: {} } };
 
 function App(): preact.JSX.Element {
-  const profile = scene === 'off-unbound' ? PROFILE_UNBOUND : PROFILE_BOUND;
+  const profile = scene === 'off-unbound' || scene === 'install' ? PROFILE_UNBOUND : PROFILE_BOUND;
   const filler = (): preact.JSX.Element => <div />;
   const items: QuickItem[] = [
     { key: 'reg', icon: 'reg', label: '報名', ariaLabel: '我的報名', badge: 2, render: filler },
     { key: 'info', icon: 'info', label: '資料', ariaLabel: '我的資料', render: filler },
     {
-      key: 'line', icon: 'bell', label: '推播', ariaLabel: 'LINE 推播', dot: scene !== 'off-unbound',
+      key: 'line', icon: 'bell', label: '推播', ariaLabel: 'LINE 推播', dot: profile === PROFILE_BOUND,
       render: () => <LegacyLineNotifyCard embedded uid="harness-uid" profile={profile} onSaved={() => undefined} />,
     },
     { key: 'host', icon: 'host', label: '開團', ariaLabel: '開團', render: filler },

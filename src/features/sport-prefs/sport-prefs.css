@@ -94,19 +94,10 @@
 #profile-info-card #profile-info-edit .info-row.fav-row > span:first-child { padding-top: .2rem; }
 #profile-info-card #profile-info-edit .fav-row .fav-tags { justify-content: flex-start; }
 
-/* 推播頁籤「每日新活動」開關列（C 案推播卡下方） */
-.legacy-ui .ne-block {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: .6rem;
-  margin-top: var(--space-2); padding: .65rem .8rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-card);
-}
-.ne-title { font-size: .88rem; font-weight: 700; color: var(--text-primary); white-space: nowrap; }
-.ne-sub { display: block; margin-top: .15rem; font-size: .72rem; font-weight: 400; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-
 @media (min-width: 800px) {
   #sport-prefs-modal.modal { max-width: 480px; bottom: 24px; border-radius: 20px; }
 }
 #profile-info-card #profile-info-edit .fav-row .fav-tags { padding-right: 2px; row-gap: .4rem; }
-.legacy-ui .ne-block { margin-bottom: 16px; }
 
 #sport-prefs-modal .spf-ok:disabled { cursor: not-allowed; }
 /* 存檔中：轉圈疊在字上置中、字只變透明（保留寬度與讀屏名稱）；轉圈與時長沿用 ui/button.css 的 ui-button__spinner（ui-spin），半透明照 A 的 _withButtonLoading（.6） */

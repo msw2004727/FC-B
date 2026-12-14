@@ -1,7 +1,6 @@
 {
   "webPush": {
-    "label": "スマホ・PC通知",
-    "scope": "申込・申込取消・繰り上げ",
+    "scope": "申込結果・繰り上げをすぐ通知",
     "toastOn": "スマホ・PC通知をオンにしました",
     "toastOff": "スマホ・PC通知をオフにしました",
     "toastFailed": "オンにできませんでした。後でお試しください",
@@ -11,7 +10,41 @@
     "inLine": "LINE内では受け取れません",
     "openChrome": "Chromeで開く",
     "openSafari": "Safariで開く",
-    "iosHome": "ホーム画面に追加後に受け取れます",
-    "howToAdd": "追加方法"
+    "howToAdd": "図解",
+    "titleMobile": "スマホ通知",
+    "titleDesktop": "PC 通知",
+    "open": "オン",
+    "lineTitle": "通知の受け取り方",
+    "browserSub": "アプリで直接通知",
+    "useLine": "LINE で受け取る",
+    "useLineSub": "連携して友だち追加",
+    "iosTitle": "先にホーム画面に追加",
+    "iosStep1": "共有 →「ホーム画面に追加」",
+    "iosStep2": "ホームから ToosterX を開く",
+    "iosStep3": "もう一度「オン」",
+    "enableTitle": "通知をオン",
+    "stepAllow": "通知を許可",
+    "stepDone": "完了",
+    "stepInstall": "アプリを追加",
+    "stepInstallSub": "通知がより安定",
+    "install": "追加",
+    "skip": "スキップ"
+  },
+  "pushTab": {
+    "way": "通知方法",
+    "device": "この端末",
+    "deviceOn": "オン",
+    "deviceOff": "この端末の通知をオフ",
+    "more": "その他",
+    "bind": "連携",
+    "notFriend": "未追加",
+    "tierImportant": "重要",
+    "tierGeneral": "一般",
+    "tierOptional": "任意",
+    "rowSignup": "申込結果・繰り上げ",
+    "fixed": "常時",
+    "rowActivity": "変更・中止・コメント",
+    "rowSystem": "クラブ・受信箱",
+    "confirmActivityOff": "オフにすると、イベントの変更や中止も LINE で通知されません。オフにしますか？"
   }
 }
