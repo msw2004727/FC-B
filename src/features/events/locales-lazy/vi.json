@@ -57,5 +57,116 @@
       "nextMonth": "Tháng sau",
       "count": "Đã chọn {N} ngày"
     }
+  },
+  "detail": {
+    "ribbon": {
+      "friendly": "Hữu nghị",
+      "camp": "Hướng dẫn",
+      "play": "PLAY",
+      "watch": "Xem",
+      "course": "Khóa học"
+    },
+    "heat": {
+      "hot": "Rất hot, sắp đầy",
+      "warm": "Đăng ký tăng nhanh",
+      "normal": "Đang mở ổn định",
+      "cold": "Đang chiêu mộ"
+    },
+    "gender": {
+      "male": "Chỉ nam",
+      "female": "Chỉ nữ"
+    },
+    "countdown": {
+      "dh": "Bắt đầu sau {d}ngày {h}giờ",
+      "hm": "Bắt đầu sau {h}giờ {m}phút",
+      "m": "Bắt đầu sau {m}phút",
+      "ended": "Đã kết thúc",
+      "cancelled": "Đã hủy",
+      "soon": "Sắp mở"
+    },
+    "regOpen": {
+      "dh": "Mở sau {d}ngày {h}giờ",
+      "hm": "Mở sau {h}giờ {m}phút",
+      "m": "Mở sau {m}phút",
+      "wrap": " ({text})",
+      "opened": " (đang mở)"
+    },
+    "ticket": {
+      "month": "{m}",
+      "weekday": "{d}",
+      "weekdayNames": "CN,T2,T3,T4,T5,T6,T7"
+    },
+    "duration": {
+      "hm": "{h} giờ {m} phút",
+      "h": "{h} giờ",
+      "m": "{m} phút"
+    },
+    "card": {
+      "signups": "Đăng ký",
+      "joined": "Đã đăng ký ",
+      "free": "Miễn phí",
+      "earlyBird": "Sớm {n} điểm",
+      "conditions": "Điều kiện",
+      "minAge": "Từ {n} tuổi",
+      "teamSuffix": " hoạt động riêng",
+      "teamOnly": "Hoạt động riêng {name}",
+      "privateLink": "Riêng tư, chỉ qua liên kết",
+      "hostTeam": "Đội tổ chức",
+      "unnamedUser": "Người dùng ẩn danh",
+      "host": "Người tổ chức",
+      "contactHost": "Liên hệ người tổ chức",
+      "delegate": "Ủy thác",
+      "notes": "Lưu ý",
+      "imagePlaceholder": "Ảnh hoạt động 800 × 300",
+      "defaultClub": "CLB",
+      "teamHoldReleased": "Đã nhả giữ chỗ",
+      "teamHoldCountdown": "Giữ đội {n} · ",
+      "teamHold": "Giữ đội {n}",
+      "remaining": "Còn {n}",
+      "waitlist": "Chờ {n}"
+    },
+    "icon": {
+      "location": "Địa điểm",
+      "heat": "Độ hot",
+      "regOpen": "Mở đăng ký",
+      "age": "Độ tuổi",
+      "gender": "Giới tính",
+      "teamOnly": "Chỉ CLB",
+      "visibility": "Phạm vi hiển thị",
+      "contact": "Liên hệ",
+      "nav": "Chỉ đường"
+    },
+    "shell": {
+      "title": "Chi tiết hoạt động",
+      "cover": "Ảnh bìa",
+      "location": "Địa điểm",
+      "time": "Thời gian",
+      "loadingInfo": "Đang tải thông tin hoạt động...",
+      "notFound": "Không tìm thấy hoạt động",
+      "shareFailed": "Chia sẻ thất bại, thử lại sau",
+      "share": "Chia sẻ",
+      "addCalendar": "Thêm vào lịch",
+      "checkin": "Check-in"
+    },
+    "button": {
+      "cancelWaitlistBusy": "Đang hủy chờ...",
+      "cancelBusy": "Đang hủy đăng ký...",
+      "waitlistBusy": "Đang vào danh sách chờ...",
+      "signupBusy": "Đang đăng ký...",
+      "updating": "Đang cập nhật",
+      "processing": "Đang xử lý"
+    },
+    "page": {
+      "addCompanions": "Thêm bạn đồng hành",
+      "processingParens": " (đang xử lý)",
+      "writing": "Đang lưu",
+      "favorite": "Lưu",
+      "hostNotFound": "Không tìm thấy thông tin người tổ chức.",
+      "comments": "Bình luận",
+      "commentsLoading": "Bình luận sẽ tải sau khi danh sách xong...",
+      "maleOnly": "Chỉ nam",
+      "femaleOnly": "Chỉ nữ",
+      "loading": "Đang tải…"
+    }
   }
 }

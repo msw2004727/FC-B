@@ -57,5 +57,116 @@
       "nextMonth": "Next month",
       "count": "{N} selected"
     }
+  },
+  "detail": {
+    "ribbon": {
+      "friendly": "Friendship",
+      "camp": "Coaching",
+      "play": "PLAY",
+      "watch": "Watch",
+      "course": "Course"
+    },
+    "heat": {
+      "hot": "Hot, almost full",
+      "warm": "Sign-ups rising",
+      "normal": "Open and steady",
+      "cold": "Needs players"
+    },
+    "gender": {
+      "male": "Male only",
+      "female": "Female only"
+    },
+    "countdown": {
+      "dh": "Starts in {d}d {h}h",
+      "hm": "Starts in {h}h {m}m",
+      "m": "Starts in {m}m",
+      "ended": "Ended",
+      "cancelled": "Cancelled",
+      "soon": "Opening soon"
+    },
+    "regOpen": {
+      "dh": "Opens in {d}d {h}h",
+      "hm": "Opens in {h}h {m}m",
+      "m": "Opens in {m}m",
+      "wrap": " ({text})",
+      "opened": " (open)"
+    },
+    "ticket": {
+      "month": "{m}",
+      "weekday": "{d}",
+      "weekdayNames": "Sun,Mon,Tue,Wed,Thu,Fri,Sat"
+    },
+    "duration": {
+      "hm": "{h}h {m}m",
+      "h": "{h}h",
+      "m": "{m} min"
+    },
+    "card": {
+      "signups": "Sign-ups",
+      "joined": "Joined ",
+      "free": "Free",
+      "earlyBird": "Early bird {n} pts",
+      "conditions": "Requirements",
+      "minAge": "{n}+ years",
+      "teamSuffix": " only",
+      "teamOnly": "{name} only",
+      "privateLink": "Private, link only",
+      "hostTeam": "Hosts",
+      "unnamedUser": "Unnamed user",
+      "host": "Host",
+      "contactHost": "Contact host",
+      "delegate": "Co-host",
+      "notes": "Notes",
+      "imagePlaceholder": "Event image 800 × 300",
+      "defaultClub": "Club",
+      "teamHoldReleased": "Team hold released",
+      "teamHoldCountdown": "Team hold {n} · ",
+      "teamHold": "Team hold {n}",
+      "remaining": "{n} left",
+      "waitlist": "{n} waitlisted"
+    },
+    "icon": {
+      "location": "Location",
+      "heat": "Popularity",
+      "regOpen": "Sign-ups open",
+      "age": "Age",
+      "gender": "Gender",
+      "teamOnly": "Club only",
+      "visibility": "Visibility",
+      "contact": "Contact",
+      "nav": "Navigate"
+    },
+    "shell": {
+      "title": "Event details",
+      "cover": "Event cover",
+      "location": "Location",
+      "time": "Time",
+      "loadingInfo": "Loading event info...",
+      "notFound": "Event not found",
+      "shareFailed": "Share failed, try again later",
+      "share": "Share",
+      "addCalendar": "Add to calendar",
+      "checkin": "Check-in"
+    },
+    "button": {
+      "cancelWaitlistBusy": "Cancelling waitlist...",
+      "cancelBusy": "Cancelling...",
+      "waitlistBusy": "Joining waitlist...",
+      "signupBusy": "Signing up...",
+      "updating": "Updating",
+      "processing": "Processing"
+    },
+    "page": {
+      "addCompanions": "Add partners",
+      "processingParens": " (processing)",
+      "writing": "Saving",
+      "favorite": "Save",
+      "hostNotFound": "Can't find host info right now.",
+      "comments": "Comments",
+      "commentsLoading": "Comments load after the roster is ready...",
+      "maleOnly": "Male only",
+      "femaleOnly": "Female only",
+      "loading": "Loading…"
+    }
   }
 }

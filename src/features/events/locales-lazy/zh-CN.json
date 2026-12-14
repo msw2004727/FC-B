@@ -57,5 +57,116 @@
       "nextMonth": "下个月",
       "count": "已选 {N} 天"
     }
+  },
+  "detail": {
+    "ribbon": {
+      "friendly": "友谊",
+      "camp": "教学",
+      "play": "PLAY",
+      "watch": "观赛",
+      "course": "课程"
+    },
+    "heat": {
+      "hot": "高人气即将满额",
+      "warm": "报名热烈增加中",
+      "normal": "稳定开放报名中",
+      "cold": "潜力场次招募中"
+    },
+    "gender": {
+      "male": "限男生",
+      "female": "限女生"
+    },
+    "countdown": {
+      "dh": "距开始 {d}日{h}时",
+      "hm": "距开始 {h}时{m}分",
+      "m": "距开始 {m}分",
+      "ended": "已结束",
+      "cancelled": "已取消",
+      "soon": "即将开放"
+    },
+    "regOpen": {
+      "dh": "{d}日{h}时后开放",
+      "hm": "{h}时{m}分后开放",
+      "m": "{m}分后开放",
+      "wrap": "（{text}）",
+      "opened": "（已开放）"
+    },
+    "ticket": {
+      "month": "{m} 月",
+      "weekday": "周{d}",
+      "weekdayNames": "日,一,二,三,四,五,六"
+    },
+    "duration": {
+      "hm": "{h} 小时 {m} 分",
+      "h": "{h} 小时",
+      "m": "{m} 分钟"
+    },
+    "card": {
+      "signups": "报名",
+      "joined": "已报 ",
+      "free": "免费",
+      "earlyBird": "早鸟 {n} 积分",
+      "conditions": "参加条件",
+      "minAge": "{n} 岁以上",
+      "teamSuffix": " 专属活动",
+      "teamOnly": "{name} 专属活动",
+      "privateLink": "私密活动，仅限链接",
+      "hostTeam": "主办团队",
+      "unnamedUser": "未命名使用者",
+      "host": "主办",
+      "contactHost": "联系主办",
+      "delegate": "委托人",
+      "notes": "注意事项",
+      "imagePlaceholder": "活动图片 800 × 300",
+      "defaultClub": "俱乐部",
+      "teamHoldReleased": "团队保留已释出",
+      "teamHoldCountdown": "团队保留 {n} · ",
+      "teamHold": "团队保留 {n}",
+      "remaining": "剩 {n}",
+      "waitlist": "候补 {n}"
+    },
+    "icon": {
+      "location": "地点",
+      "heat": "热度",
+      "regOpen": "开放报名",
+      "age": "年龄",
+      "gender": "性别",
+      "teamOnly": "限定俱乐部",
+      "visibility": "可见范围",
+      "contact": "联系方式",
+      "nav": "导航"
+    },
+    "shell": {
+      "title": "活动详情",
+      "cover": "活动封面",
+      "location": "地点",
+      "time": "时间",
+      "loadingInfo": "活动资讯载入中...",
+      "notFound": "找不到此活动",
+      "shareFailed": "分享失败，请稍后再试",
+      "share": "分享活动",
+      "addCalendar": "加入日历",
+      "checkin": "现场签到"
+    },
+    "button": {
+      "cancelWaitlistBusy": "取消候补中...",
+      "cancelBusy": "取消报名中...",
+      "waitlistBusy": "候补中...",
+      "signupBusy": "报名中...",
+      "updating": "资料更新中",
+      "processing": "处理中"
+    },
+    "page": {
+      "addCompanions": "帮伙伴报名",
+      "processingParens": "（处理中）",
+      "writing": "写入中",
+      "favorite": "加入收藏",
+      "hostNotFound": "暂时找不到主办人资料。",
+      "comments": "留言",
+      "commentsLoading": "留言将在报名名单完成后载入...",
+      "maleOnly": "限男性报名",
+      "femaleOnly": "限女性报名",
+      "loading": "载入中…"
+    }
   }
 }

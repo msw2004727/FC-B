@@ -39,6 +39,7 @@ import { readEventsSnapshot } from '../data/events-snapshot-cache';
 import { useGoBack } from '@/core/back-guard';
 import { SHOW_FAVORITES } from '@/core/hidden-features';
 import { lt, useT } from '@/i18n/i18n';
+import { useEventFormT } from '../components/event-form/form-i18n';
 import { Toast, toast } from '@/ui/Toast';
 import { appConfirm } from '@/ui/AppConfirm';
 import { useActionRingControl } from '@/ui/action-ring';
@@ -420,6 +421,7 @@ function EventDetailSession({
   detailCache: Map<string, SessionDetailCacheEntry<LoadedEventDetail>>;
 }): JSX.Element {
   const t = useT();
+  const ft = useEventFormT();
   const location = useLocation();
   // M-045：共用返回（前面有本站頁就退回，否則回活動列表）。
   const goBack = useGoBack('/activities');
@@ -2589,8 +2591,8 @@ function EventDetailSession({
                     class="fav-heart"
                     data-fav-type="Event"
                     data-fav-id={eventId}
-                    title="加入收藏"
-                    aria-label="加入收藏"
+                    title={ft('detail.page.favorite')}
+                    aria-label={ft('detail.page.favorite')}
                     onClick={handleUnavailable}
                   >
                     <svg
@@ -2644,7 +2646,7 @@ function EventDetailSession({
               // 照 A contactEventOrganizer；身分只認 UID。
               const uid = (event.creatorUid || '').trim();
               if (uid) profile(uid);
-              else toast.show({ message: '暫時找不到主辦人資料。' });
+              else toast.show({ message: ft('detail.page.hostNotFound') });
             }}
             onOpenTeam={(teamId) => {
               location.route(`/teams/${encodeURIComponent(teamId)}`);
@@ -2677,13 +2679,13 @@ function EventDetailSession({
                       else startCompanion(openCompanionSelect);
                     }}
                   >
-                    幫夥伴報名
-                    {companionBusy && <span class="fcb-sr-only">（處理中）</span>}
+                    {ft('detail.page.addCompanions')}
+                    {companionBusy && <span class="fcb-sr-only">{ft('detail.page.processingParens')}</span>}
                   </button>
                 </div>
                 <div class="signup-loading-hint">
                   <div class="mini-spinner" />
-                  <span class="mini-text">寫入中</span>
+                  <span class="mini-text">{ft('detail.page.writing')}</span>
                 </div>
               </div>}
               <EventDetailToolbarActions
@@ -2942,8 +2944,8 @@ function EventDetailSession({
           <div id="detail-comments-container">
             <Suspense fallback={
               <div class="detail-section event-comments-section">
-                <div class="detail-section-title">留言</div>
-                <div class="reg-loading">留言將在報名名單完成後載入...</div>
+                <div class="detail-section-title">{ft('detail.page.comments')}</div>
+                <div class="reg-loading">{ft('detail.page.commentsLoading')}</div>
               </div>
             }>
               <EventCommentsSection
@@ -2967,7 +2969,7 @@ function EventDetailSession({
               remaining={companionStats.remainingCount}
               max={companionStats.maxCount}
               genderDetailText={allowedGender
-                ? (allowedGender === '男' ? '限男性報名' : '限女性報名') : ''}
+                ? (allowedGender === '男' ? ft('detail.page.maleOnly') : ft('detail.page.femaleOnly')) : ''}
               items={companionItems}
               busy={busy}
               ring={companionRing}
@@ -3004,7 +3006,7 @@ function EventDetailSession({
           </Suspense>
         )}
         {detailLogOpen && canShowDetailLog && (
-          <Suspense fallback={<div role="status">載入中…</div>}>
+          <Suspense fallback={<div role="status">{ft('detail.page.loading')}</div>}>
             <DetailEventRegLogModal
               eventId={eventId}
               eventDocId={snapshot.eventDocId}
@@ -3024,7 +3026,7 @@ function EventDetailSession({
           />
         )}
         {editingDetail && canEditCover && (
-          <Suspense fallback={<div role="status">載入中…</div>}>
+          <Suspense fallback={<div role="status">{ft('detail.page.loading')}</div>}>
             <EventFormPostSaveBoundary
               viewer={viewer}
               close={() => {

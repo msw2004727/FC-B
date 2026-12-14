@@ -1,6 +1,7 @@
 import type { ComponentChildren, JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { lt } from '@/i18n/i18n';
+import { useEventFormT } from '../event-form/form-i18n';
 import { getLastKnownAuthUid } from '@/data/auth';
 import { readAuthHint } from '@/data/auth-hint';
 import { toast } from '@/ui/Toast';
@@ -71,6 +72,7 @@ export function EventDetailLoadingShell({
   loading = true,
   children,
 }: ShellProps): JSX.Element {
+  const ft = useEventFormT();
   const early = useEarlyEventShell(publicId, viewer);
   const uid = viewer.uid || null;
   const candidate = getLastKnownAuthUid() === uid
@@ -111,7 +113,7 @@ export function EventDetailLoadingShell({
               />
             </svg>
           </button>
-          <h2 id="detail-title">{title || '活動詳情'}</h2>
+          <h2 id="detail-title">{title || ft('detail.shell.title')}</h2>
         </div>
         <div
           class="td-img-placeholder"
@@ -123,21 +125,21 @@ export function EventDetailLoadingShell({
           {image ? (
             <img
               src={image}
-              alt={title || '活動封面'}
+              alt={title || ft('detail.shell.cover')}
               style="width:100%;height:100%;object-fit:cover;display:block;border-radius:var(--radius)"
             />
-          ) : (title || '活動封面')}
+          ) : (title || ft('detail.shell.cover'))}
         </div>
         <div class="detail-body" id="detail-body">
           {location && (
             <div class="detail-row detail-row-wide">
-              <span class="detail-label">地點</span>
+              <span class="detail-label">{ft('detail.shell.location')}</span>
               {location}
             </div>
           )}
           {date && (
             <div class="detail-row detail-row-wide">
-              <span class="detail-label">時間</span>
+              <span class="detail-label">{ft('detail.shell.time')}</span>
               {date}
             </div>
           )}
@@ -149,7 +151,7 @@ export function EventDetailLoadingShell({
               aria-busy="true"
             >
               <div class="activity-list-loading-bar"><span /></div>
-              <div class="reg-loading">活動資訊載入中...</div>
+              <div class="reg-loading">{ft('detail.shell.loadingInfo')}</div>
               <div class="reg-loading-skeleton" aria-hidden="true">
                 <div class="reg-loading-skeleton-row" />
                 <div class="reg-loading-skeleton-row" />
@@ -166,11 +168,12 @@ export function EventDetailLoadingShell({
 
 // 照 A 找不到活動提示；依本單改用 B 共用返回。
 export function EventDetailMissing({ goBack }: { goBack: () => void }): null {
+  const ft = useEventFormT();
   const handled = useRef(false);
   useEffect(() => {
     if (handled.current) return;
     handled.current = true;
-    toast.show({ message: '找不到此活動' });
+    toast.show({ message: ft('detail.shell.notFound') });
     goBack();
   }, [goBack]);
   return null;
@@ -191,6 +194,7 @@ export function EventDetailToolbarActions({
   canScan,
   onScan,
 }: ToolbarProps): JSX.Element {
+  const ft = useEventFormT();
   const alive = useRef(true);
   const controller = useRef(new AbortController());
   const sharing = useRef(false);
@@ -217,7 +221,7 @@ export function EventDetailToolbarActions({
         },
       });
     } catch {
-      if (alive.current) toast.show({ message: '分享失敗，請稍後再試' });
+      if (alive.current) toast.show({ message: ft('detail.shell.shareFailed') });
     } finally {
       sharing.current = false;
     }
@@ -250,14 +254,14 @@ export function EventDetailToolbarActions({
         class="detail-toolbar-btn"
         onClick={() => { share().catch(() => {}); }}
       >
-        分享活動
+        {ft('detail.shell.share')}
       </button>
       <button
         type="button"
         class="detail-toolbar-btn"
         onClick={() => { addCalendar().catch(() => {}); }}
       >
-        加入行事曆
+        {ft('detail.shell.addCalendar')}
       </button>
       {canScan() && (
         <button
@@ -267,7 +271,7 @@ export function EventDetailToolbarActions({
             if (alive.current && canScan()) onScan();
           }}
         >
-          現場簽到
+          {ft('detail.shell.checkin')}
         </button>
       )}
     </>

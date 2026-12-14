@@ -57,5 +57,116 @@
       "nextMonth": "เดือนถัดไป",
       "count": "เลือก {N} วัน"
     }
+  },
+  "detail": {
+    "ribbon": {
+      "friendly": "มิตรภาพ",
+      "camp": "การสอน",
+      "play": "PLAY",
+      "watch": "ดูเกม",
+      "course": "หลักสูตร"
+    },
+    "heat": {
+      "hot": "ยอดนิยมใกล้เต็ม",
+      "warm": "สมัครเพิ่มขึ้นเร็ว",
+      "normal": "เปิดรับสมัครปกติ",
+      "cold": "กำลังรับสมัคร"
+    },
+    "gender": {
+      "male": "เฉพาะชาย",
+      "female": "เฉพาะหญิง"
+    },
+    "countdown": {
+      "dh": "เริ่มใน {d}วัน {h}ชม.",
+      "hm": "เริ่มใน {h}ชม. {m}นาที",
+      "m": "เริ่มใน {m}นาที",
+      "ended": "จบแล้ว",
+      "cancelled": "ยกเลิกแล้ว",
+      "soon": "เปิดเร็ว ๆ นี้"
+    },
+    "regOpen": {
+      "dh": "เปิดใน {d}วัน {h}ชม.",
+      "hm": "เปิดใน {h}ชม. {m}นาที",
+      "m": "เปิดใน {m}นาที",
+      "wrap": " ({text})",
+      "opened": " (เปิดแล้ว)"
+    },
+    "ticket": {
+      "month": "{m}",
+      "weekday": "{d}",
+      "weekdayNames": "อา,จ,อ,พ,พฤ,ศ,ส"
+    },
+    "duration": {
+      "hm": "{h} ชม. {m} นาที",
+      "h": "{h} ชม.",
+      "m": "{m} นาที"
+    },
+    "card": {
+      "signups": "รับสมัคร",
+      "joined": "สมัคร ",
+      "free": "ฟรี",
+      "earlyBird": "จองก่อน {n} แต้ม",
+      "conditions": "เงื่อนไข",
+      "minAge": "อายุ {n} ปีขึ้นไป",
+      "teamSuffix": " กิจกรรมเฉพาะ",
+      "teamOnly": "กิจกรรมเฉพาะ {name}",
+      "privateLink": "ส่วนตัว ลิงก์เท่านั้น",
+      "hostTeam": "ทีมผู้จัด",
+      "unnamedUser": "ไม่มีชื่อ",
+      "host": "ผู้จัด",
+      "contactHost": "ติดต่อผู้จัด",
+      "delegate": "ผู้รับมอบ",
+      "notes": "ข้อควรทราบ",
+      "imagePlaceholder": "รูปกิจกรรม 800 × 300",
+      "defaultClub": "ชมรม",
+      "teamHoldReleased": "คืนที่กันไว้แล้ว",
+      "teamHoldCountdown": "กันทีม {n} · ",
+      "teamHold": "กันทีม {n}",
+      "remaining": "เหลือ {n}",
+      "waitlist": "รอคิว {n}"
+    },
+    "icon": {
+      "location": "สถานที่",
+      "heat": "ความนิยม",
+      "regOpen": "เปิดรับสมัคร",
+      "age": "อายุ",
+      "gender": "เพศ",
+      "teamOnly": "เฉพาะชมรม",
+      "visibility": "การมองเห็น",
+      "contact": "ช่องทางติดต่อ",
+      "nav": "นำทาง"
+    },
+    "shell": {
+      "title": "รายละเอียดกิจกรรม",
+      "cover": "ปกกิจกรรม",
+      "location": "สถานที่",
+      "time": "เวลา",
+      "loadingInfo": "กำลังโหลดข้อมูลกิจกรรม...",
+      "notFound": "ไม่พบกิจกรรมนี้",
+      "shareFailed": "แชร์ไม่สำเร็จ โปรดลองใหม่ภายหลัง",
+      "share": "แชร์กิจกรรม",
+      "addCalendar": "เพิ่มในปฏิทิน",
+      "checkin": "เช็คอินหน้างาน"
+    },
+    "button": {
+      "cancelWaitlistBusy": "กำลังยกเลิกรอคิว...",
+      "cancelBusy": "กำลังยกเลิกสมัคร...",
+      "waitlistBusy": "กำลังรอคิว...",
+      "signupBusy": "กำลังสมัคร...",
+      "updating": "กำลังอัปเดต",
+      "processing": "กำลังดำเนินการ"
+    },
+    "page": {
+      "addCompanions": "เพิ่มผู้ร่วมทีม",
+      "processingParens": " (กำลังดำเนินการ)",
+      "writing": "กำลังบันทึก",
+      "favorite": "บันทึก",
+      "hostNotFound": "ไม่พบข้อมูลผู้จัดในขณะนี้",
+      "comments": "ความคิดเห็น",
+      "commentsLoading": "ความคิดเห็นจะโหลดหลังรายชื่อเสร็จ...",
+      "maleOnly": "เฉพาะชาย",
+      "femaleOnly": "เฉพาะหญิง",
+      "loading": "กำลังโหลด…"
+    }
   }
 }

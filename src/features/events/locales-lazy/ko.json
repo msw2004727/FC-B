@@ -57,5 +57,116 @@
       "nextMonth": "다음 달",
       "count": "{N}일 선택됨"
     }
+  },
+  "detail": {
+    "ribbon": {
+      "friendly": "친목",
+      "camp": "지도",
+      "play": "PLAY",
+      "watch": "관전",
+      "course": "강좌"
+    },
+    "heat": {
+      "hot": "인기 많아 마감 임박",
+      "warm": "신청 활발히 증가",
+      "normal": "안정적으로 접수 중",
+      "cold": "참가자 모집 중"
+    },
+    "gender": {
+      "male": "남성 한정",
+      "female": "여성 한정"
+    },
+    "countdown": {
+      "dh": "시작까지 {d}일 {h}시간",
+      "hm": "시작까지 {h}시간 {m}분",
+      "m": "시작까지 {m}분",
+      "ended": "종료",
+      "cancelled": "취소됨",
+      "soon": "곧 오픈"
+    },
+    "regOpen": {
+      "dh": "{d}일 {h}시간 후 오픈",
+      "hm": "{h}시간 {m}분 후 오픈",
+      "m": "{m}분 후 오픈",
+      "wrap": "({text})",
+      "opened": "(오픈됨)"
+    },
+    "ticket": {
+      "month": "{m}월",
+      "weekday": "{d}",
+      "weekdayNames": "일,월,화,수,목,금,토"
+    },
+    "duration": {
+      "hm": "{h}시간 {m}분",
+      "h": "{h}시간",
+      "m": "{m}분"
+    },
+    "card": {
+      "signups": "신청",
+      "joined": "신청 ",
+      "free": "무료",
+      "earlyBird": "얼리버드 {n}점",
+      "conditions": "참가 조건",
+      "minAge": "{n}세 이상",
+      "teamSuffix": " 전용 활동",
+      "teamOnly": "{name} 전용 활동",
+      "privateLink": "비공개, 링크 전용",
+      "hostTeam": "주최팀",
+      "unnamedUser": "이름 없음",
+      "host": "주최",
+      "contactHost": "주최자 문의",
+      "delegate": "위탁자",
+      "notes": "주의사항",
+      "imagePlaceholder": "활동 이미지 800 × 300",
+      "defaultClub": "클럽",
+      "teamHoldReleased": "팀 예약 해제됨",
+      "teamHoldCountdown": "팀 예약 {n} · ",
+      "teamHold": "팀 예약 {n}",
+      "remaining": "{n} 남음",
+      "waitlist": "대기 {n}"
+    },
+    "icon": {
+      "location": "장소",
+      "heat": "인기도",
+      "regOpen": "접수 오픈",
+      "age": "나이",
+      "gender": "성별",
+      "teamOnly": "클럽 한정",
+      "visibility": "공개 범위",
+      "contact": "연락처",
+      "nav": "길찾기"
+    },
+    "shell": {
+      "title": "활동 상세",
+      "cover": "활동 표지",
+      "location": "장소",
+      "time": "시간",
+      "loadingInfo": "활동 정보 불러오는 중...",
+      "notFound": "활동을 찾을 수 없어요",
+      "shareFailed": "공유 실패, 잠시 후 다시 시도",
+      "share": "활동 공유",
+      "addCalendar": "캘린더에 추가",
+      "checkin": "현장 체크인"
+    },
+    "button": {
+      "cancelWaitlistBusy": "대기 취소 중...",
+      "cancelBusy": "신청 취소 중...",
+      "waitlistBusy": "대기 중...",
+      "signupBusy": "신청 중...",
+      "updating": "업데이트 중",
+      "processing": "처리 중"
+    },
+    "page": {
+      "addCompanions": "동반자 추가",
+      "processingParens": "(처리 중)",
+      "writing": "저장 중",
+      "favorite": "즐겨찾기",
+      "hostNotFound": "주최자 정보를 찾을 수 없어요.",
+      "comments": "댓글",
+      "commentsLoading": "댓글은 신청 명단 완료 후 불러옵니다...",
+      "maleOnly": "남성 한정",
+      "femaleOnly": "여성 한정",
+      "loading": "불러오는 중…"
+    }
   }
 }

@@ -7,6 +7,7 @@ import {
   useDeferredStart,
 } from '@/ui/action-ring';
 import type { SignupButtonState } from '../../data/signup-state';
+import { useEventFormT, type EventFormT } from '../event-form/form-i18n';
 import './signup-a11y.css';
 
 /**
@@ -42,11 +43,11 @@ export interface EventDetailPrimaryButtonProps {
 }
 
 // 照 A `event-detail-signup.js#handleSignup` 第 1950～1965 行的文字替換。
-function getBusyLabel(state: SignupButtonState): string {
-  if (state.kind === 'cancelWaitlist') return '取消候補中...';
-  if (state.kind === 'cancel') return '取消報名中...';
-  if (state.label.includes('候補')) return '候補中...';
-  return '報名中...';
+function getBusyLabel(state: SignupButtonState, ft: EventFormT): string {
+  if (state.kind === 'cancelWaitlist') return ft('detail.button.cancelWaitlistBusy');
+  if (state.kind === 'cancel') return ft('detail.button.cancelBusy');
+  if (state.label.includes('候補')) return ft('detail.button.waitlistBusy');
+  return ft('detail.button.signupBusy');
 }
 
 // 照 A showEventDetail 的 `_glowWrap` helper。
@@ -54,6 +55,7 @@ function renderGlowWrap(
   button: JSX.Element,
   state: SignupButtonState,
   loading: boolean,
+  ft: EventFormT,
   extraClass = '',
 ): JSX.Element {
   const wrapClass = `signup-glow-wrap${extraClass ? ` ${extraClass}` : ''}`
@@ -70,7 +72,7 @@ function renderGlowWrap(
       </div>
       <div class="signup-loading-hint">
         <div class="mini-spinner" />
-        <span class="mini-text">{state.hint || '資料更新中'}</span>
+        <span class="mini-text">{state.hint || ft('detail.button.updating')}</span>
       </div>
     </div>
   );
@@ -127,6 +129,7 @@ function PersonalSignupButton({
   settle,
   onClick,
 }: EventDetailPrimaryButtonProps): JSX.Element {
+  const ft = useEventFormT();
   const settling = settle?.pending === true;
   const ring = useActionRing(running || settling, settle?.serial ?? 0, settling);
   const ringActive = ring.phase !== 'idle';
@@ -139,9 +142,9 @@ function PersonalSignupButton({
   // 減少動態或其他動作造成的頁面忙碌：沿用原本的靜態忙碌文字＋光跡。
   const staticBusy = !ringing && (busy || ringActive);
   const isDisabled = disabled || busy || state.disabled || ringActive;
-  const content = ringing ? renderRingContent(ring) : staticBusy ? getBusyLabel(state) : state.label;
+  const content = ringing ? renderRingContent(ring) : staticBusy ? getBusyLabel(state, ft) : state.label;
   const handleClick = isDisabled ? undefined : onClick;
-  const srOnly = staticBusy ? <span class="fcb-sr-only">處理中</span> : null;
+  const srOnly = staticBusy ? <span class="fcb-sr-only">{ft('detail.button.processing')}</span> : null;
   const ringClass = ringButtonClass(ring);
   const ringStyle = ringing && ring.style ? ring.style : undefined;
 
@@ -168,7 +171,7 @@ function PersonalSignupButton({
   const ariaBusy = staticBusy || ringing ? 'true' : undefined;
   const ariaDisabled = staticBusy || ringing ? 'true' : undefined;
   // 環期間文字被拿掉，改用 aria-label 告知「報名中／取消中」。
-  const ariaLabel = ringing ? getBusyLabel(state) : undefined;
+  const ariaLabel = ringing ? getBusyLabel(state, ft) : undefined;
 
   // 照 A `_buildEventEarlyBirdSignupHtml`。
   if (state.variant === 'earlyBird') {
@@ -192,7 +195,7 @@ function PersonalSignupButton({
       </button>
     );
     if (state.glowWrap) {
-      return renderGlowWrap(button, state, staticBusy, 'event-early-bird-cta');
+      return renderGlowWrap(button, state, staticBusy, ft, 'event-early-bird-cta');
     }
     return (
       <div class="event-early-bird-cta">
@@ -220,7 +223,7 @@ function PersonalSignupButton({
         {srOnly}
       </button>
     );
-    return state.glowWrap ? renderGlowWrap(button, state, staticBusy) : button;
+    return state.glowWrap ? renderGlowWrap(button, state, staticBusy, ft) : button;
   }
 
   // 照 A 各 styled 按鈕 inline style。
@@ -253,5 +256,5 @@ function PersonalSignupButton({
       {srOnly}
     </button>
   );
-  return state.glowWrap ? renderGlowWrap(button, state, staticBusy) : button;
+  return state.glowWrap ? renderGlowWrap(button, state, staticBusy, ft) : button;
 }

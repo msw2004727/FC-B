@@ -57,5 +57,116 @@
       "nextMonth": "次の月",
       "count": "{N} 日選択中"
     }
+  },
+  "detail": {
+    "ribbon": {
+      "friendly": "友好",
+      "camp": "指導",
+      "play": "PLAY",
+      "watch": "観戦",
+      "course": "講座"
+    },
+    "heat": {
+      "hot": "人気で残りわずか",
+      "warm": "申込が増加中",
+      "normal": "順調に受付中",
+      "cold": "参加者募集中"
+    },
+    "gender": {
+      "male": "男性限定",
+      "female": "女性限定"
+    },
+    "countdown": {
+      "dh": "開始まで {d}日{h}時間",
+      "hm": "開始まで {h}時間{m}分",
+      "m": "開始まで {m}分",
+      "ended": "終了",
+      "cancelled": "キャンセル",
+      "soon": "まもなく受付開始"
+    },
+    "regOpen": {
+      "dh": "{d}日{h}時間後に受付",
+      "hm": "{h}時間{m}分後に受付",
+      "m": "{m}分後に受付",
+      "wrap": "（{text}）",
+      "opened": "（受付中）"
+    },
+    "ticket": {
+      "month": "{m}月",
+      "weekday": "{d}",
+      "weekdayNames": "日,月,火,水,木,金,土"
+    },
+    "duration": {
+      "hm": "{h}時間{m}分",
+      "h": "{h}時間",
+      "m": "{m}分"
+    },
+    "card": {
+      "signups": "申込",
+      "joined": "参加 ",
+      "free": "無料",
+      "earlyBird": "早割 {n} pt",
+      "conditions": "参加条件",
+      "minAge": "{n}歳以上",
+      "teamSuffix": " 専用活動",
+      "teamOnly": "{name} 専用活動",
+      "privateLink": "非公開・リンク限定",
+      "hostTeam": "主催チーム",
+      "unnamedUser": "名前なし",
+      "host": "主催",
+      "contactHost": "主催者に連絡",
+      "delegate": "委託者",
+      "notes": "注意事項",
+      "imagePlaceholder": "活動画像 800 × 300",
+      "defaultClub": "クラブ",
+      "teamHoldReleased": "チーム確保を解放済み",
+      "teamHoldCountdown": "チーム確保 {n} · ",
+      "teamHold": "チーム確保 {n}",
+      "remaining": "残り {n}",
+      "waitlist": "キャンセル待ち {n}"
+    },
+    "icon": {
+      "location": "場所",
+      "heat": "人気度",
+      "regOpen": "受付開始",
+      "age": "年齢",
+      "gender": "性別",
+      "teamOnly": "クラブ限定",
+      "visibility": "公開範囲",
+      "contact": "連絡先",
+      "nav": "ナビ"
+    },
+    "shell": {
+      "title": "活動詳細",
+      "cover": "活動カバー",
+      "location": "場所",
+      "time": "日時",
+      "loadingInfo": "活動情報を読み込み中...",
+      "notFound": "活動が見つかりません",
+      "shareFailed": "共有に失敗しました。後で再試行してください",
+      "share": "活動を共有",
+      "addCalendar": "カレンダーに追加",
+      "checkin": "現地チェックイン"
+    },
+    "button": {
+      "cancelWaitlistBusy": "キャンセル待ち取消中...",
+      "cancelBusy": "申込取消中...",
+      "waitlistBusy": "キャンセル待ち中...",
+      "signupBusy": "申込中...",
+      "updating": "更新中",
+      "processing": "処理中"
+    },
+    "page": {
+      "addCompanions": "仲間を追加",
+      "processingParens": "（処理中）",
+      "writing": "書き込み中",
+      "favorite": "お気に入り",
+      "hostNotFound": "主催者情報が見つかりません。",
+      "comments": "コメント",
+      "commentsLoading": "コメントは名簿完成後に読み込みます...",
+      "maleOnly": "男性限定",
+      "femaleOnly": "女性限定",
+      "loading": "読み込み中…"
+    }
   }
 }

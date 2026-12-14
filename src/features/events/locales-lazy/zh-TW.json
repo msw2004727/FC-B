@@ -57,5 +57,116 @@
       "nextMonth": "下個月",
       "count": "已選 {N} 天"
     }
+  },
+  "detail": {
+    "ribbon": {
+      "friendly": "友誼",
+      "camp": "教學",
+      "play": "PLAY",
+      "watch": "觀賽",
+      "course": "課程"
+    },
+    "heat": {
+      "hot": "高人氣即將額滿",
+      "warm": "報名熱烈增加中",
+      "normal": "穩定開放報名中",
+      "cold": "潛力場次招募中"
+    },
+    "gender": {
+      "male": "限男生",
+      "female": "限女生"
+    },
+    "countdown": {
+      "dh": "距開始 {d}日{h}時",
+      "hm": "距開始 {h}時{m}分",
+      "m": "距開始 {m}分",
+      "ended": "已結束",
+      "cancelled": "已取消",
+      "soon": "即將開放"
+    },
+    "regOpen": {
+      "dh": "{d}日{h}時後開放",
+      "hm": "{h}時{m}分後開放",
+      "m": "{m}分後開放",
+      "wrap": "（{text}）",
+      "opened": "（已開放）"
+    },
+    "ticket": {
+      "month": "{m} 月",
+      "weekday": "週{d}",
+      "weekdayNames": "日,一,二,三,四,五,六"
+    },
+    "duration": {
+      "hm": "{h} 小時 {m} 分",
+      "h": "{h} 小時",
+      "m": "{m} 分鐘"
+    },
+    "card": {
+      "signups": "報名",
+      "joined": "已報 ",
+      "free": "免費",
+      "earlyBird": "早鳥 {n} 積分",
+      "conditions": "參加條件",
+      "minAge": "{n} 歲以上",
+      "teamSuffix": " 專屬活動",
+      "teamOnly": "{name} 專屬活動",
+      "privateLink": "私密活動，僅限連結",
+      "hostTeam": "主辦團隊",
+      "unnamedUser": "未命名使用者",
+      "host": "主辦",
+      "contactHost": "聯繫主辦",
+      "delegate": "委託人",
+      "notes": "注意事項",
+      "imagePlaceholder": "活動圖片 800 × 300",
+      "defaultClub": "俱樂部",
+      "teamHoldReleased": "團隊保留已釋出",
+      "teamHoldCountdown": "團隊保留 {n} · ",
+      "teamHold": "團隊保留 {n}",
+      "remaining": "剩 {n}",
+      "waitlist": "候補 {n}"
+    },
+    "icon": {
+      "location": "地點",
+      "heat": "熱度",
+      "regOpen": "開放報名",
+      "age": "年齡",
+      "gender": "性別",
+      "teamOnly": "限定俱樂部",
+      "visibility": "可見範圍",
+      "contact": "聯繫方式",
+      "nav": "導航"
+    },
+    "shell": {
+      "title": "活動詳情",
+      "cover": "活動封面",
+      "location": "地點",
+      "time": "時間",
+      "loadingInfo": "活動資訊載入中...",
+      "notFound": "找不到此活動",
+      "shareFailed": "分享失敗，請稍後再試",
+      "share": "分享活動",
+      "addCalendar": "加入行事曆",
+      "checkin": "現場簽到"
+    },
+    "button": {
+      "cancelWaitlistBusy": "取消候補中...",
+      "cancelBusy": "取消報名中...",
+      "waitlistBusy": "候補中...",
+      "signupBusy": "報名中...",
+      "updating": "資料更新中",
+      "processing": "處理中"
+    },
+    "page": {
+      "addCompanions": "幫夥伴報名",
+      "processingParens": "（處理中）",
+      "writing": "寫入中",
+      "favorite": "加入收藏",
+      "hostNotFound": "暫時找不到主辦人資料。",
+      "comments": "留言",
+      "commentsLoading": "留言將在報名名單完成後載入...",
+      "maleOnly": "限男性報名",
+      "femaleOnly": "限女性報名",
+      "loading": "載入中…"
+    }
   }
 }
