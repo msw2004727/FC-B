@@ -14,7 +14,7 @@ const report = {};
 
 const LOCALE_TAG = { 'zh-TW': 'zh-TW', en: 'en-US', ja: 'ja-JP', ko: 'ko-KR', th: 'th-TH', vi: 'vi-VN' };
 
-async function shot({ v, theme, state, width, lang = 'zh-TW', teams = 2, pal = '', name }) {
+async function shot({ v, theme, state, width, lang = 'zh-TW', teams = 2, pal = '', extra = '', name }) {
   if (ONLY && !name.includes(ONLY)) return;
   const height = width >= 1000 ? 900 : 844;
   const ctx = await browser.newContext({
@@ -29,12 +29,12 @@ async function shot({ v, theme, state, width, lang = 'zh-TW', teams = 2, pal = '
   const page = await ctx.newPage();
   page.on('console', (m) => { if (m.type() === 'error') errors.push(`${name}: ${m.text()}`); });
   page.on('pageerror', (e) => errors.push(`${name}: pageerror ${e.message}`));
-  await page.goto(`${BASE}/dev-harness/team-split-ui.html?v=${v}&theme=${theme}&state=${state === 'picker' ? 'after' : state}&teams=${teams}&pal=${pal}`);
+  await page.goto(`${BASE}/dev-harness/team-split-ui.html?v=${v}&theme=${theme}&state=${state === 'picker' ? 'after' : state}&teams=${teams}&pal=${pal}${extra}`);
   await page.waitForFunction(() => window.__CPS_READY === true, null, { timeout: 30000 });
   await page.evaluate(() => document.fonts.ready);
   // 讓分隊區在畫面上方 1/4 處，名單也入鏡。
   await page.evaluate(() => {
-    const el = document.querySelector('.tsa, .tsb, .team-stat-card');
+    const el = document.querySelector('.tsp');
     if (el) window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 150);
   });
   await page.waitForTimeout(300); // 先讓捲動事件跑完，否則選單一開就被捲動收起
@@ -47,7 +47,7 @@ async function shot({ v, theme, state, width, lang = 'zh-TW', teams = 2, pal = '
   await page.waitForTimeout(250);
   report[name] = await page.evaluate(() => {
     const de = document.documentElement;
-    const btns = [...document.querySelectorAll('.batch-btn, .tsa-btn, .tsb-btn')].map((b) => {
+    const btns = [...document.querySelectorAll('.tsp-btn')].map((b) => {
       const r = b.getBoundingClientRect();
       const label = b.querySelector('span') || b;
       return { t: b.textContent.trim(), w: Math.round(r.width), h: Math.round(r.height), cut: label.scrollWidth > label.clientWidth + 1 };
@@ -70,7 +70,7 @@ async function shot({ v, theme, state, width, lang = 'zh-TW', teams = 2, pal = '
   await ctx.close();
 }
 
-const VARIANTS = ['base', 'a', 'b'];
+const VARIANTS = ['final'];
 for (const v of VARIANTS) {
   for (const state of ['before', 'after', 'picker']) {
     await shot({ v, theme: 'light', state, width: 390, name: `${v}-390-light-${state}` });
@@ -79,7 +79,7 @@ for (const v of VARIANTS) {
   }
 }
 // 六語＋360 窄螢幕＋4 隊（新方向才拍）
-for (const v of ['a', 'b']) {
+for (const v of ['final']) {
   for (const lang of Object.keys(LOCALE_TAG)) {
     await shot({ v, theme: 'light', state: 'after', width: 360, lang, name: `${v}-360-${lang}` });
   }
@@ -89,6 +89,12 @@ for (const v of ['a', 'b']) {
     await shot({ v, theme: 'light', state: 'picker', width: 360, teams: 4, pal: 'alt', lang, name: `${v}-360-altcolors-${lang}` });
   }
   await shot({ v, theme: 'dark', state: 'after', width: 390, teams: 4, pal: 'alt', name: `${v}-390-dark-altcolors` });
+  // 站長 12-14 追加：寫入中、訪客、3 隊
+  await shot({ v, theme: 'light', state: 'after', width: 390, extra: '&busy=random', name: `${v}-390-light-busy` });
+  await shot({ v, theme: 'dark', state: 'after', width: 390, extra: '&busy=random', name: `${v}-390-dark-busy` });
+  await shot({ v, theme: 'light', state: 'after', width: 390, extra: '&guest=1', name: `${v}-390-light-guest` });
+  await shot({ v, theme: 'dark', state: 'after', width: 390, extra: '&guest=1', name: `${v}-390-dark-guest` });
+  await shot({ v, theme: 'light', state: 'after', width: 390, teams: 3, name: `${v}-390-light-3teams` });
 }
 await writeFile(join(OUT, 'report.json'), JSON.stringify({ errors, report }, null, 1));
 console.log('errors', errors.length, JSON.stringify(errors.slice(0, 10)));

@@ -239,12 +239,17 @@ describe('M-092 詳情整合', () => {
       .contains('detail-action-primary')).toBe(true);
   });
 
-  it('訪客不預載 registrations，分隊人數為零', async () => {
+  it('訪客不預載 registrations，分隊卡只顯示球衣與隊名、不顯示人數（站長 12-14）', async () => {
     mocks.viewer.uid = null;
     const { container } = render(<EventDetailPage id="public-event" />);
-    await screen.findByText('紅隊');
+    // 分隊卡球衣也帶隊名（站長 12-14），這裡指自選隊伍卡。
+    await screen.findByText('紅隊', { selector: '.team-select-name' });
     expect(mocks.loadRegistrations).not.toHaveBeenCalled();
-    expect(container.querySelector('.team-stat-text')?.textContent).toBe('0/5 人');
+    expect(container.querySelectorAll('.team-stat-card')).toHaveLength(2);
+    expect(container.querySelector('.team-stat-text')).toBeNull();
+    expect(container.querySelector('.tsp-pending')).toBeNull();
+    expect(container.querySelector('.tsp-bar')).toBeNull();
+    expect(container.querySelector('.tsp-actions')).toBeNull();
   });
 
   it('未選隊阻擋本人報名；選隊後帶 public eventId 與 teamKey', async () => {
@@ -257,7 +262,7 @@ describe('M-092 詳情整合', () => {
     }));
     expect(mocks.register).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByText('藍隊'));
+    fireEvent.click(screen.getByText('藍隊', { selector: '.team-select-name' }));
     fireEvent.click(signup);
     await waitFor(() => expect(mocks.register).toHaveBeenCalledWith(expect.objectContaining({
       eventId: 'public-event',
@@ -352,6 +357,24 @@ describe('名單球衣手動分隊接線（照 A _tsPickTeam）', () => {
     }));
     expect(mocks.update).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(teamOf()).toBeNull());
+  });
+
+  it('整批寫入進行中：三顆批次鈕停用、按下的那顆顯示處理中，完成後恢復（站長 12-14）', async () => {
+    mocks.loadRegistrations.mockResolvedValue([
+      { _docId: 'reg', userId: 'player', status: 'confirmed', teamKey: null },
+    ]);
+    let finish: () => void = () => {};
+    mocks.commit.mockImplementationOnce(() => new Promise<void>(resolve => { finish = resolve; }));
+    const { container } = render(<EventDetailPage id="public-event" />);
+    fireEvent.click(await screen.findByRole('button', { name: '補齊' }));
+    await waitFor(() => expect(mocks.commit).toHaveBeenCalledTimes(1));
+    const buttons = () => [...container.querySelectorAll<HTMLButtonElement>('.tsp-btn')];
+    expect(buttons().map(button => button.disabled)).toEqual([true, true, true]);
+    expect(buttons().map(button => button.textContent)).toEqual(['隨機', '處理中', '重置']);
+    expect(buttons()[1]?.getAttribute('aria-busy')).toBe('true');
+    await act(async () => { finish(); });
+    await waitFor(() => expect(buttons().map(button => button.disabled)).toEqual([false, false, false]));
+    expect(buttons()[1]?.textContent).toBe('補齊');
   });
 
   it('非主辦看名單不開放點選', async () => {

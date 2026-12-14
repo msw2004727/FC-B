@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/preact';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as firestore from 'firebase/firestore';
 import { AttendanceRosterTable, type AttendanceRosterTableProps } from './AttendanceRosterTable';
-import { TeamInfoCards } from './legacy/TeamSplitSection';
+import { TeamSplitPanel } from './legacy/TeamSplitSection';
 import type { RosterRegistrationInput } from '../data/attendance-roster-model';
 
 vi.mock('@/data/user-roles', () => ({ getCachedUserLevel: () => 0 }));
@@ -269,7 +269,10 @@ describe('T-073c：照 A 球衣徽章與名單排序', () => {
       expect(picker()).not.toBeNull();
       // 掛在 body 且外框有 .legacy-ui，activity.css 的選單樣式才套得到。
       expect(picker()?.closest('.legacy-ui')?.parentElement).toBe(document.body);
-      expect(pickItems().map(item => item.getAttribute('title'))).toEqual(['藍', '白', '取消分配']);
+      // 隊名依色票查表（站長 12-14：八色六語），不用文件裡的 name。
+      expect(pickItems().map(item => item.getAttribute('title'))).toEqual(['藍隊', '白隊', '取消分配']);
+      expect(pickItems().map(item => item.querySelector('.jersey-pick-label')?.textContent))
+        .toEqual(['藍隊', '白隊', '取消分配']);
       fireEvent.click(pickItems()[0]!);
       expect(onPickTeam).toHaveBeenCalledExactlyOnceWith('reg-unassigned', 'B');
       expect(onOpenProfile).not.toHaveBeenCalled();
@@ -340,8 +343,8 @@ describe('T-073c：照 A 球衣徽章與名單排序', () => {
     });
   });
 
-  it('共用 Jersey 匯出後，原分隊資訊卡仍使用行內定位', () => {
-    const { container } = render(<TeamInfoCards event={event} registrations={[]} />);
+  it('共用 Jersey 匯出後，分隊卡仍使用行內定位', () => {
+    const { container } = render(<TeamSplitPanel event={event} registrations={[]} context={{ uid: '', role: 'user' } as never} onAction={() => {}} />);
     const jerseys = container.querySelectorAll<SVGSVGElement>('.uc-team-jersey');
     expect(jerseys).toHaveLength(2);
     for (const jersey of jerseys) {
