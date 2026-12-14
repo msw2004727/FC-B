@@ -23,6 +23,7 @@ import {
   lateCancelHint,
   type LateCancelUserInfo,
 } from '@/features/events/data/late-cancel';
+import { makeEventFormT } from '@/features/events/components/event-form/form-i18n';
 import { LateCancelConfirm } from '@/features/events/components/LateCancelConfirm';
 import { AttendanceRosterTable } from '@/features/events/components/AttendanceRosterTable';
 import { CompanionCancelModal } from '@/features/events/components/legacy/CompanionCancelModal';
@@ -33,6 +34,7 @@ const params = new URLSearchParams(location.search);
 document.documentElement.setAttribute('data-theme', params.get('theme') === 'dark' ? 'dark' : 'light');
 const part = params.get('part') ?? '0';
 const noop = (): void => undefined;
+const zh = makeEventFormT({});
 const HOUR = 3_600_000;
 // 活動 2026/12/01 20:00 開始；「時限內」用 19:00，「時限外」用前一天。
 const EVENT = { id: 'e1', title: '週三羽球', status: 'open', date: '2026/12/01 20:00~22:00', max: 12 };
@@ -49,7 +51,7 @@ function Sec({ title, children }: { title: string; children: ComponentChildren }
 }
 
 function hint(event: Record<string, unknown>, label: string, btn: string): JSX.Element {
-  const text = lateCancelHint(event, START - 24 * HOUR);
+  const text = lateCancelHint(event, START - 24 * HOUR, zh);
   return (
     <div style="margin-bottom:12px">
       <div style="font-size:11px;color:var(--text-muted)">{label}</div>
@@ -60,7 +62,7 @@ function hint(event: Record<string, unknown>, label: string, btn: string): JSX.E
 }
 
 function confirmOf(nowMs: number, waitlistCount: number, user: LateCancelUserInfo | null | undefined): JSX.Element | null {
-  const content = buildLateCancelConfirm({ event: EVENT, nowMs, eligibleCount: 1, confirmedCount: 1, waitlistCount, user });
+  const content = buildLateCancelConfirm({ event: EVENT, nowMs, eligibleCount: 1, confirmedCount: 1, waitlistCount, user }, zh);
   return content ? <LateCancelConfirm content={content} onSettle={noop} /> : null;
 }
 
@@ -105,7 +107,7 @@ const sections: Record<string, () => JSX.Element | null> = {
   '7': () => {
     const note = buildCompanionLateCancelNote({
       event: EVENT, nowMs: NOW_IN, eligibleCount: 2, confirmedCount: 2, waitlistCount: 1, user: null, selfChecked: false,
-    });
+    }, zh);
     return note ? <LateCancelConfirm content={{ ...note, cancelText: '保留名額', okText: '仍要取消' }} onSettle={noop} /> : null;
   },
   '8': () => confirmOf(NOW_IN, 2, undefined),

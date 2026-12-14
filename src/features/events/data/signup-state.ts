@@ -1,4 +1,5 @@
 import type { ViewerContext } from './types';
+import type { EventFormT } from '../components/event-form/form-i18n';
 import { eventStartMs } from './terminal';
 import { canDetailTeamSignup } from './signup-context';
 import { getEventParticipantStats } from './participant-stats';
@@ -116,8 +117,8 @@ function buttonState(
 }
 
 /** 「報名狀態同步中」（不可按）。詳情頁以列表快取先畫、伺服器資料未到齊時，訪客與登入者都用這一顆。 */
-export function syncIssueButtonState(): SignupButtonState {
-  return buttonState('syncIssue', '報名狀態同步中', {
+export function syncIssueButtonState(ft: EventFormT): SignupButtonState {
+  return buttonState('syncIssue', ft('detail.signupBtn.syncIssue'), {
     disabled: true,
     bg: '#64748b',
     color: '#fff',
@@ -131,19 +132,19 @@ export function syncIssueButtonState(): SignupButtonState {
  *   可報名的狀態改成「請先完善資料」，按下開完善資料彈窗；取消、已結束、尚未開放等不受影響。
  * 其餘照 baseSignupButtonState（A 原分支）。
  */
-export function getSignupButtonState(input: SignupButtonInput): SignupButtonState {
+export function getSignupButtonState(input: SignupButtonInput, ft: EventFormT): SignupButtonState {
   if (!input.viewer.uid && input.authPending) {
-    return buttonState('authPending', 'LINE 登入中…', {
+    return buttonState('authPending', ft('detail.signupBtn.authPending'), {
       disabled: true,
       variant: 'syncing',
     });
   }
-  const base = baseSignupButtonState(input);
+  const base = baseSignupButtonState(input, ft);
   if (!input.viewer.uid || input.profile?.incomplete !== true) return base;
   const canBlockForProfile = base.action === 'signup' || base.action === 'earlyBird'
     || base.kind === 'genderRestricted' || base.kind === 'ageRestricted';
   if (!canBlockForProfile) return base;
-  return buttonState('profileIncomplete', '請先完善資料', {
+  return buttonState('profileIncomplete', ft('detail.signupBtn.profileIncomplete'), {
     action: 'completeProfile',
     tone: 'primary',
     variant: 'primary',
@@ -154,7 +155,7 @@ export function getSignupButtonState(input: SignupButtonInput): SignupButtonStat
  * 照 A `showEventDetail` 第 1324～1386 行分支順序，逐字回傳按鈕狀態。
  * 訪客分支照 A `_buildGuestEventSignupButton`；早鳥照 A `_buildEventEarlyBirdSignupHtml`。
  */
-function baseSignupButtonState(input: SignupButtonInput): SignupButtonState {
+function baseSignupButtonState(input: SignupButtonInput, ft: EventFormT): SignupButtonState {
   const {
     event,
     viewer,
@@ -176,7 +177,7 @@ function baseSignupButtonState(input: SignupButtonInput): SignupButtonState {
   const currentUid = viewer.uid;
   if (!currentUid) {
     if (event.teamOnly) {
-      return buttonState('guestTeamOnly', '球隊限定', {
+      return buttonState('guestTeamOnly', ft('detail.signupBtn.guestTeamOnly'), {
         disabled: true,
         bg: '#64748b',
         color: '#fff',
@@ -187,28 +188,28 @@ function baseSignupButtonState(input: SignupButtonInput): SignupButtonState {
       if (isEventEarlyBirdWindow(signupEvent, now)) {
         const cost = getEventEarlyBirdCost(signupEvent);
         if (isMainFull) {
-          return buttonState('guestEarlyBird', '早鳥名額已滿', {
+          return buttonState('guestEarlyBird', ft('detail.signupBtn.earlyBirdFull'), {
             disabled: true,
             variant: 'earlyBird',
-            subtext: '正式開放後可依活動狀態候補報名',
+            subtext: ft('detail.signupSub.earlyBirdFull'),
           });
         }
-        return buttonState('guestEarlyBird', `早鳥報名 · ${cost} 積分`, {
+        return buttonState('guestEarlyBird', ft('detail.signupBtn.earlyBird', { cost }), {
           action: 'login',
           tone: 'warning',
           variant: 'earlyBird',
-          subtext: '登入後確認積分並完成報名',
+          subtext: ft('detail.signupSub.earlyBirdGuest'),
           earlyBirdCost: cost,
         });
       }
-      return buttonState('guestNotOpen', '報名尚未開放', {
+      return buttonState('guestNotOpen', ft('detail.signupBtn.guestNotOpen'), {
         disabled: true,
         bg: '#64748b',
         color: '#fff',
       });
     }
     if (isEnded) {
-      return buttonState('guestEnded', '報名已結束', {
+      return buttonState('guestEnded', ft('detail.signupBtn.guestEnded'), {
         disabled: true,
         bg: '#333',
         color: '#999',
@@ -216,7 +217,7 @@ function baseSignupButtonState(input: SignupButtonInput): SignupButtonState {
     }
     if (isMainFull) {
       // 站長 11-19：額滿時訪客鈕寫「登入後候補」（原「報名候補」），一眼看出是候補；按了照舊走登入。
-      return buttonState('guestWaitlist', '登入後候補', {
+      return buttonState('guestWaitlist', ft('detail.signupBtn.guestWaitlist'), {
         action: 'login',
         tone: 'waitlist',
         bg: '#7c3aed',
@@ -224,7 +225,7 @@ function baseSignupButtonState(input: SignupButtonInput): SignupButtonState {
       });
     }
     // 站長 11-18：原「立即報名」。
-    return buttonState('guestSignup', '請先登入', {
+    return buttonState('guestSignup', ft('detail.signupBtn.guestSignup'), {
       action: 'login',
       tone: 'primary',
       variant: 'primary',
@@ -234,18 +235,18 @@ function baseSignupButtonState(input: SignupButtonInput): SignupButtonState {
   // 2. 用戶資料同步中：照 A `_buildEventSignupLoadingButton`。
   if (profileLoading) {
     // 站長 11-18：原「用戶資料同步中」。頁面逾時後改傳 profileLoading=false 放行（顧問 §3.268 條件 2）。
-    return buttonState('syncing', '資料載入中…', {
+    return buttonState('syncing', ft('detail.signupBtn.syncing'), {
       disabled: true,
       variant: 'syncing',
     });
   }
 
   // 3. 報名狀態同步中：照派工單 M-084／A `_buildEventSignupSyncIssueButton` 的 disabled 版。
-  if (historyFailed) return syncIssueButtonState();
+  if (historyFailed) return syncIssueButtonState(ft);
 
   // 4. 已結束／已取消／開始時間已過。
   if (isEnded) {
-    return buttonState('ended', '已結束', {
+    return buttonState('ended', ft('detail.signupBtn.ended'), {
       disabled: true,
       bg: '#333',
       color: '#999',
@@ -257,26 +258,26 @@ function baseSignupButtonState(input: SignupButtonInput): SignupButtonState {
     isActiveRegistration(reg) && registrationOwner(reg) === currentUid);
   const self = owned.find((reg) => !isCompanion(reg));
   if (self?.status === 'waitlisted') {
-    return buttonState('cancelWaitlist', '取消候補', {
+    return buttonState('cancelWaitlist', ft('detail.signupBtn.cancelWaitlist'), {
       action: 'cancel',
       tone: 'warning',
       bg: '#7c3aed',
       color: '#fff',
       glow: '#7c3aed',
       glowLight: '#a78bfa',
-      hint: '正在取消候補',
+      hint: ft('detail.signupHint.cancelWaitlist'),
       glowWrap: true,
     });
   }
   if (self?.status === 'confirmed') {
-    return buttonState('cancel', '取消報名', {
+    return buttonState('cancel', ft('detail.signupBtn.cancel'), {
       action: 'cancel',
       tone: 'danger',
       bg: '#dc2626',
       color: '#fff',
       glow: '#dc2626',
       glowLight: '#f87171',
-      hint: '正在取消報名',
+      hint: ft('detail.signupHint.cancel'),
       glowWrap: true,
     });
   }
@@ -287,33 +288,33 @@ function baseSignupButtonState(input: SignupButtonInput): SignupButtonState {
     if (isEventEarlyBirdWindow(signupEvent, now)) {
       const cost = getEventEarlyBirdCost(signupEvent);
       if (isMainFull) {
-        return buttonState('earlyBirdFull', '早鳥名額已滿', {
+        return buttonState('earlyBirdFull', ft('detail.signupBtn.earlyBirdFull'), {
           disabled: true,
           variant: 'earlyBird',
-          subtext: '正式開放後可依活動狀態候補報名',
+          subtext: ft('detail.signupSub.earlyBirdFull'),
         });
       }
       // 個人資料讀不到（null）時不當成 0 分，放行交給伺服器裁定積分（顧問 §3.268 條件 2；Grok 初審 P1）。
       if (profile !== null && profile.exp < cost) {
-        return buttonState('earlyBirdNoPoints', `積分不足 · 需 ${cost} 分`, {
+        return buttonState('earlyBirdNoPoints', ft('detail.signupBtn.earlyBirdNoPoints', { cost }), {
           disabled: true,
           variant: 'earlyBird',
-          subtext: '目前積分不足，可等正式開放後報名',
+          subtext: ft('detail.signupSub.earlyBirdNoPoints'),
           earlyBirdCost: cost,
         });
       }
-      return buttonState('earlyBird', `早鳥報名 · ${cost} 積分`, {
+      return buttonState('earlyBird', ft('detail.signupBtn.earlyBird', { cost }), {
         action: 'earlyBird',
         tone: 'warning',
         variant: 'earlyBird',
         glow: '#d97706',
         glowLight: '#fbbf24',
-        hint: '早鳥報名中',
+        hint: ft('detail.signupHint.earlyBird'),
         glowWrap: true,
         earlyBirdCost: cost,
       });
     }
-    return buttonState('notOpen', '報名尚未開放', {
+    return buttonState('notOpen', ft('detail.signupBtn.notOpen'), {
       disabled: true,
       bg: '#64748b',
       color: '#fff',
@@ -322,7 +323,7 @@ function baseSignupButtonState(input: SignupButtonInput): SignupButtonState {
 
   // 照 A _canSignupTeamOnlyEvent；顯示與寫入使用同一 helper。
   if (!canDetailTeamSignup(event, viewerTeamIds)) {
-    return buttonState('teamOnly', '球隊限定', {
+    return buttonState('teamOnly', ft('detail.signupBtn.teamOnly'), {
       disabled: true,
       bg: '#64748b',
       color: '#fff',
@@ -333,7 +334,7 @@ function baseSignupButtonState(input: SignupButtonInput): SignupButtonState {
   // 9. 性別限制。
   const genderState = getEventGenderSignupState(signupEvent, profile);
   if (genderState.restricted && !genderState.requiresLogin && !genderState.canSignup) {
-    return buttonState('genderRestricted', getEventGenderRibbonText(signupEvent) || '性別限定', {
+    return buttonState('genderRestricted', getEventGenderRibbonText(signupEvent) || ft('detail.signupBtn.genderRestricted'), {
       action: 'explain',
       tone: 'danger',
       bg: '#dc2626',
@@ -346,7 +347,7 @@ function baseSignupButtonState(input: SignupButtonInput): SignupButtonState {
   // 10. 年齡限制。
   const ageState = getEventAgeSignupState(signupEvent, profile, now);
   if (ageState.restricted && !ageState.requiresLogin && !ageState.canSignup) {
-    return buttonState('ageRestricted', getEventAgeRestrictionButtonText(signupEvent, ageState) || '年齡限制', {
+    return buttonState('ageRestricted', getEventAgeRestrictionButtonText(signupEvent, ageState) || ft('detail.signupBtn.ageRestricted'), {
       action: 'explain',
       tone: 'danger',
       bg: '#dc2626',
@@ -358,37 +359,37 @@ function baseSignupButtonState(input: SignupButtonInput): SignupButtonState {
 
   // 11. 主名額滿但檢視者有可用俱樂部預留名額。
   if (isMainFull && hasAvailableTeamReservationSignup(signupEvent, viewerTeamIds)) {
-    return buttonState('teamReservedSignup', '立即報名', {
+    return buttonState('teamReservedSignup', ft('detail.signupBtn.teamReservedSignup'), {
       action: 'signup',
       tone: 'primary',
       variant: 'primary',
       glow: 'var(--accent)',
       glowLight: 'var(--accent-hover)',
-      hint: '報名中',
+      hint: ft('detail.signupHint.signup'),
       glowWrap: true,
     });
   }
 
   // 12. 主名額滿／一般報名。
   if (isMainFull) {
-    return buttonState('waitlist', '報名候補', {
+    return buttonState('waitlist', ft('detail.signupBtn.waitlist'), {
       action: 'signup',
       tone: 'waitlist',
       bg: '#7c3aed',
       color: '#fff',
       glow: '#7c3aed',
       glowLight: '#a78bfa',
-      hint: '報名候補中',
+      hint: ft('detail.signupHint.waitlist'),
       glowWrap: true,
     });
   }
-  return buttonState('signup', '立即報名', {
+  return buttonState('signup', ft('detail.signupBtn.signup'), {
     action: 'signup',
     tone: 'primary',
     variant: 'primary',
     glow: 'var(--accent)',
     glowLight: 'var(--accent-hover)',
-    hint: '報名中',
+    hint: ft('detail.signupHint.signup'),
     glowWrap: true,
   });
 }

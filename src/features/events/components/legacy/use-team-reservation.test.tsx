@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useState } from 'preact/hooks';
 import { useTeamReservation } from './use-team-reservation';
 import { EventDetailPrimaryButton } from './EventDetailPrimaryButton';
+import { makeEventFormT } from '../event-form/form-i18n';
 import { getSignupButtonState } from '../../data/signup-state';
 import { getTeamReservationStaffTeams, type TeamReservationEvent, type TeamReservationViewer } from '../../data/team-reservation';
 import { applyReservationPromotions } from './team-reservation-sync';
@@ -42,7 +43,7 @@ function Harness({ activity = event, who = viewer, loading = false }: {
     onSuccess: result => { setCurrent(prev => ({ ...prev, ...result.eventPatch })); return mock.applied(result); } });
   const state = getSignupButtonState({ event: { id: current.id, status: current.status },
     viewer: { ...who, roleLevel: 0, hasPermission: () => false }, registrations: [], now: new Date(),
-    profile: null, profileLoading: false, historyFailed: false, viewerTeamIds: who.teamIds });
+    profile: null, profileLoading: false, historyFailed: false, viewerTeamIds: who.teamIds }, makeEventFormT({}));
   // 測試同步更新：11-09 翻牌改進度環，元件已無 flip 屬性，拿掉原本的 flip={null}。
   return <>
     <EventDetailPrimaryButton state={state} disabled={false} busy={false} onClick={() => {}}

@@ -46,7 +46,8 @@ export interface EventDetailPrimaryButtonProps {
 function getBusyLabel(state: SignupButtonState, ft: EventFormT): string {
   if (state.kind === 'cancelWaitlist') return ft('detail.button.cancelWaitlistBusy');
   if (state.kind === 'cancel') return ft('detail.button.cancelBusy');
-  if (state.label.includes('候補')) return ft('detail.button.waitlistBusy');
+  // 原本用 label 含「候補」判斷；label 含「候補」的 kind 只有 cancelWaitlist（前一行已處理）、guestWaitlist、waitlist，由 signup-state.test 釘住。
+  if (state.kind === 'waitlist' || state.kind === 'guestWaitlist') return ft('detail.button.waitlistBusy');
   return ft('detail.button.signupBusy');
 }
 

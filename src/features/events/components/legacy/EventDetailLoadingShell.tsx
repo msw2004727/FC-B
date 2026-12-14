@@ -219,6 +219,7 @@ export function EventDetailToolbarActions({
         showToast: (message) => {
           if (alive.current) toast.show({ message });
         },
+        ft,
       });
     } catch {
       if (alive.current) toast.show({ message: ft('detail.shell.shareFailed') });
