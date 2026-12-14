@@ -116,12 +116,15 @@ let pendingReloadFn: (() => void) | null = null;
 // 強制提示框顯示期間收到的「SW 有新版等待中」重載函式；強制提示收掉時用它還原一般提示。
 let deferredSwReloadFn: (() => void) | null = null;
 let promptCleanup: (() => void) | undefined;
+let pendingLaterFn: (() => void) | null = null;
 
 export interface SwReloadPromptOptions {
   /** 強制更新：不提供「稍後」。已顯示的一般提示框會被升級，已是強制則維持強制。 */
   forced?: boolean;
   /** chunk 載入失敗：中性文案「載入失敗｜重新載入」，不說有新版本（顧問 §3.255 C′）。已有提示框時不換掉它。 */
   chunk?: boolean;
+  /** 一般「有新版本」提示按「稍後」時呼叫（記在分頁，R-UPD-043）。強制與載入失敗提示不用。 */
+  onLater?: () => void;
 }
 
 /** 提示框顯示期間掛在 body 上；app-shell.css 依此加大主內容底部空白、toast-host.css 把吐司往上移。 */
@@ -195,6 +198,7 @@ function detachPrompt(): void {
   }
   promptShown = false;
   pendingReloadFn = null;
+  pendingLaterFn = null;
   deferredSwReloadFn = null;
 }
 
@@ -255,10 +259,14 @@ export function showSwReloadPrompt(
     pendingReloadFn = onReload;
     // 強制優先：後來的一般呼叫不得把「稍後」加回去。
     if (wantForced || existing.dataset.mode === 'forced') upgradeToForced(existing);
-    else if (existing.dataset.mode === 'chunk') chunkToUpdate(existing);
+    else if (existing.dataset.mode === 'chunk') {
+      chunkToUpdate(existing);
+      pendingLaterFn = opts?.onLater ?? null;
+    }
     return;
   }
   pendingReloadFn = onReload;
+  pendingLaterFn = !wantForced && !wantChunk ? opts?.onLater ?? null : null;
   promptShown = true;
 
   const prompt = doc.createElement('div');
@@ -298,7 +306,9 @@ export function showSwReloadPrompt(
   });
 
   prompt.querySelector('[data-sw-reload-later]')?.addEventListener('click', () => {
+    const later = pendingLaterFn;
     detachPrompt();
+    later?.();
   });
 
   doc.body.appendChild(prompt);
