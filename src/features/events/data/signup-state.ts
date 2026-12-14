@@ -334,26 +334,26 @@ function baseSignupButtonState(input: SignupButtonInput, ft: EventFormT): Signup
   // 9. 性別限制。
   const genderState = getEventGenderSignupState(signupEvent, profile);
   if (genderState.restricted && !genderState.requiresLogin && !genderState.canSignup) {
-    return buttonState('genderRestricted', getEventGenderRibbonText(signupEvent) || ft('detail.signupBtn.genderRestricted'), {
+    return buttonState('genderRestricted', getEventGenderRibbonText(signupEvent, ft) || ft('detail.signupBtn.genderRestricted'), {
       action: 'explain',
       tone: 'danger',
       bg: '#dc2626',
       color: '#fff',
       opacity: 0.95,
-      messageText: getEventGenderRestrictionMessage(signupEvent, genderState.reason),
+      messageText: getEventGenderRestrictionMessage(signupEvent, genderState.reason, ft),
     });
   }
 
   // 10. 年齡限制。
   const ageState = getEventAgeSignupState(signupEvent, profile, now);
   if (ageState.restricted && !ageState.requiresLogin && !ageState.canSignup) {
-    return buttonState('ageRestricted', getEventAgeRestrictionButtonText(signupEvent, ageState) || ft('detail.signupBtn.ageRestricted'), {
+    return buttonState('ageRestricted', getEventAgeRestrictionButtonText(signupEvent, ageState, ft) || ft('detail.signupBtn.ageRestricted'), {
       action: 'explain',
       tone: 'danger',
       bg: '#dc2626',
       color: '#fff',
       opacity: 0.95,
-      messageText: getEventAgeRestrictionMessage(signupEvent, ageState),
+      messageText: getEventAgeRestrictionMessage(signupEvent, ageState, ft),
     });
   }
 

@@ -15,6 +15,7 @@ import { eventStartMs } from '../../data/terminal';
 import { effectiveEventStatus } from '../../data/my-activities-model';
 import { loadEventDetail } from '../../data/event-detail';
 import { cancelRegistration, SignupError } from '../../data/signup';
+import { localizeSignupMessage } from '../../data/signup-message-i18n';
 import type { CancelOperationContext } from '../../data/signup';
 import type { CompanionCancelTarget, CompanionCancelLateInfo } from './CompanionCancelModal';
 import {
@@ -243,7 +244,7 @@ export function useCancelRegistration(
       // T-086a：逾時＝結果未知，顯示既有逾時訊息後重讀名單回到伺服器真相；不自動重送。
       if (error instanceof SignupError && error.originalCode === 'CALLABLE_TIMEOUT') {
         if (!isAlive()) return;
-        toast.show({ message: ft('detail.cancel.failedWithReason', { reason: error.message }) });
+        toast.show({ message: ft('detail.cancel.failedWithReason', { reason: localizeSignupMessage(error.message, ft) }) });
         await onSelfCancelled({ deduplicated: true, updatedEvent: null });
         return;
       }

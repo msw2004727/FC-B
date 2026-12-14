@@ -88,6 +88,7 @@ import {
   detailCompanionGenderMessage,
 } from '../data/signup-context';
 import { getEventEarlyBirdCost } from '../data/signup-restrictions';
+import { localizeSignupMessage } from '../data/signup-message-i18n';
 import { effectiveEventStatus, filterManageableEvents } from '../data/my-activities-model';
 import { drawerOwnActivityManage } from '@/core/drawer-access';
 import { getEventParticipantStats } from '../data/participant-stats';
@@ -166,6 +167,7 @@ const EventCommentsSection = lazy(() =>
 );
 
 function EventCommentsChunkRetry(props: EventCommentsSectionProps): JSX.Element {
+  const ft = useEventFormT();
   const [Loaded, setLoaded] = useState<
     typeof import('../components/legacy/EventCommentsSection').default | null
   >(null);
@@ -179,13 +181,13 @@ function EventCommentsChunkRetry(props: EventCommentsSectionProps): JSX.Element 
   if (Loaded) return <Loaded {...props} />;
   return (
     <div class="detail-section event-comments-section">
-      <div class="detail-section-title">留言</div>
+      <div class="detail-section-title">{ft('detail.comments.title')}</div>
       <div class="event-comments-empty event-comments-load-state">
         <div class="event-comments-load-title">
-          {loading ? '留言重新載入中...' : '留言暫時無法載入'}
+          {loading ? ft('detail.comments.reloading') : ft('detail.comments.failedTitle')}
         </div>
         <div class="event-comments-load-note">
-          可以先瀏覽活動資訊，稍後再重新載入留言。
+          {ft('detail.comments.failedNote')}
         </div>
         <div class="event-comments-load-actions">
           <button
@@ -208,7 +210,7 @@ function EventCommentsChunkRetry(props: EventCommentsSectionProps): JSX.Element 
               }).finally(() => { pending.current = false; });
             }}
           >
-            重新載入留言
+            {ft('detail.comments.retry')}
           </button>
         </div>
       </div>
@@ -971,7 +973,7 @@ function EventDetailSession({
           'event_team_only_restricted', 'already_registered',
           'EVENT_ENDED', 'EVENT_STARTED',
         ].includes(error.originalCode)) {
-          toast.show({ message: error.message });
+          toast.show({ message: localizeSignupMessage(error.message, ft) });
         } else if (error instanceof SignupError
           // 大寫＝伺服器拒絕；小寫＝signup.ts 送出前預檢（profileComplete 不再寫死 true 後會觸發）（Opus 終審 P3）。
           && (error.originalCode === 'PROFILE_INCOMPLETE' || error.originalCode === 'profile_incomplete')) {
@@ -2051,7 +2053,7 @@ function EventDetailSession({
         return;
       }
       if (result.message || messages[result.reason]) {
-        toast.show({ message: result.message || messages[result.reason] || '' });
+        toast.show({ message: (result.message ? localizeSignupMessage(result.message, ft) : '') || messages[result.reason] || '' });
       } else {
         show(result.messageKey.replace(/^event\./, 'events.'));
       }
@@ -2106,7 +2108,7 @@ function EventDetailSession({
       // T-086a：逾時＝結果未知，顯示既有錯誤訊息後重讀名單；不自動重送。
       if (error instanceof SignupError && error.originalCode === 'CALLABLE_TIMEOUT'
         && alive.current && currentViewer.current.uid === uid) {
-        toast.show({ message: error.message });
+        toast.show({ message: localizeSignupMessage(error.message, ft) });
         await refresh(current, true);
         return;
       }
@@ -2327,7 +2329,7 @@ function EventDetailSession({
       !canDetailCompanionSignup(latest.event as LegacyDetailEvent, item.gender));
     if (invalid) {
       toast.show({
-        message: detailCompanionGenderMessage(latest.event, invalid.name),
+        message: localizeSignupMessage(detailCompanionGenderMessage(latest.event, invalid.name), ft),
       });
       return;
     }

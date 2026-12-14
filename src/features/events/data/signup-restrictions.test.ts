@@ -12,6 +12,7 @@ import {
   hasAvailableTeamReservationSignup,
 } from './signup-restrictions';
 import type { SignupProfile } from './signup-profile';
+import { makeEventFormT, type EventFormT } from '../components/event-form/form-i18n';
 
 const now = new Date('2026-01-01T00:00:00Z');
 const male: SignupProfile = { gender: '男', birthday: '1990/01/01', exp: 100, lineNotifyBound: false };
@@ -286,4 +287,74 @@ it('G3 消費端不擴大 ISO 起點，年齡仍採 now 後備', () => {
     { ...male, birthday: '2008/10/19' },
     new Date('2026-10-18T12:00:00+08:00'),
   )).toEqual({ restricted: true, canSignup: false, requiresLogin: false, reason: 'underage', minAge: 18, age: 17 });
+});
+
+describe('signup-restrictions with ft', () => {
+  const zh = makeEventFormT({});
+  const spy: EventFormT = (key, params) => (params ? `${key}${JSON.stringify(params)}` : key);
+  const keyForm = /^detail\./;
+  const noCjk = /[\u4e00-\u9fff]/;
+
+  it('gender restriction message：傳 zh 等於不傳 ft；傳 spy 為 key 形式', () => {
+    for (const allowedGender of ['男', '女'] as const) {
+      const ev = { genderRestrictionEnabled: true, allowedGender };
+      for (const reason of ['missing_gender', 'gender_mismatch']) {
+        expect(getEventGenderRestrictionMessage(ev, reason, zh))
+          .toBe(getEventGenderRestrictionMessage(ev, reason));
+        const out = getEventGenderRestrictionMessage(ev, reason, spy);
+        expect(out).toMatch(keyForm);
+        expect(out).not.toMatch(noCjk);
+      }
+    }
+  });
+
+  it('gender ribbon text：傳 zh 等於不傳 ft；傳 spy 為 key 形式', () => {
+    for (const ev of [
+      { genderRestrictionEnabled: true, allowedGender: '男' },
+      { genderRestrictionEnabled: true, allowedGender: '女' },
+      {},
+    ]) {
+      expect(getEventGenderRibbonText(ev, zh)).toBe(getEventGenderRibbonText(ev));
+    }
+    expect(getEventGenderRibbonText({}, zh)).toBe('');
+    expect(getEventGenderRibbonText({ genderRestrictionEnabled: true, allowedGender: '女' }, spy))
+      .toBe('detail.restrict.femaleRibbon');
+    expect(getEventGenderRibbonText({ genderRestrictionEnabled: true, allowedGender: '男' }, spy))
+      .toBe('detail.restrict.maleRibbon');
+    expect(getEventGenderRibbonText({}, spy)).toBe('');
+  });
+
+  it('age button text：傳 zh 等於不傳 ft；傳 spy 為 key 形式', () => {
+    const states = [
+      { restricted: true, canSignup: false, requiresLogin: false, reason: 'profile-syncing' as const, minAge: 18, age: null as number | null },
+      { restricted: true, canSignup: false, requiresLogin: false, reason: 'birthday-missing' as const, minAge: 18, age: null as number | null },
+      { restricted: true, canSignup: false, requiresLogin: false, reason: 'underage' as const, minAge: 18, age: 10 },
+      { restricted: true, canSignup: false, requiresLogin: false, reason: 'underage' as const, minAge: 0, age: 10 },
+    ];
+    for (const state of states) {
+      const ev = { minAge: state.minAge };
+      expect(getEventAgeRestrictionButtonText(ev, state, zh))
+        .toBe(getEventAgeRestrictionButtonText(ev, state));
+      const out = getEventAgeRestrictionButtonText(ev, state, spy);
+      expect(out).toMatch(keyForm);
+      expect(out).not.toMatch(noCjk);
+    }
+  });
+
+  it('age message：傳 zh 等於不傳 ft；傳 spy 為 key 形式', () => {
+    const states = [
+      { restricted: true, canSignup: false, requiresLogin: false, reason: 'profile-syncing' as const, minAge: 18, age: null as number | null },
+      { restricted: true, canSignup: false, requiresLogin: false, reason: 'birthday-missing' as const, minAge: 18, age: null as number | null },
+      { restricted: true, canSignup: false, requiresLogin: false, reason: 'underage' as const, minAge: 18, age: 10 },
+      { restricted: true, canSignup: false, requiresLogin: false, reason: 'underage' as const, minAge: 0, age: 10 },
+    ];
+    for (const state of states) {
+      const ev = { minAge: state.minAge };
+      expect(getEventAgeRestrictionMessage(ev, state, zh))
+        .toBe(getEventAgeRestrictionMessage(ev, state));
+      const out = getEventAgeRestrictionMessage(ev, state, spy);
+      expect(out).toMatch(keyForm);
+      expect(out).not.toMatch(noCjk);
+    }
+  });
 });
