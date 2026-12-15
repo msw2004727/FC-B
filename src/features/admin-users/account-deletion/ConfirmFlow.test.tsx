@@ -166,7 +166,7 @@ describe('試算與確認刪除', () => {
     expect(text).toContain('刪除4 筆');
     expect(text).toContain('改成匿名3 筆');
     expect(text).toContain('主辦活動（移交或取消）2 筆');
-    expect(text).toContain('取消1 筆');
+    expect(text).toContain('取消報名1 筆');
     expect(text).toContain('產生於 01/01 12:00');
     expect(text).toContain('有效至 01/04 12:00');
     expect(text).toContain('賽事資料稍後清除');
@@ -291,8 +291,21 @@ describe('試算與確認刪除', () => {
     await waitFor(() => expect(btn('do-confirm').disabled).toBe(true));
   });
 
-  it('確認成功：帶 caseId 與 summaryHash，卡片變執行中', async () => {
-    const api = makeApi();
+  function listSeq(...results: (AccountDeletionListRow | Error)[]): () => Promise<AccountDeletionListResponse> {
+    let i = 0;
+    return async () => {
+      const r = results[Math.min(i, results.length - 1)];
+      i += 1;
+      if (r === undefined) throw new Error('LIST_NOT_STUBBED');
+      if (r instanceof Error) throw r;
+      return { action: 'list', enabled: true, truncated: false, limit: 200, items: [r] };
+    };
+  }
+
+  it('確認成功：帶 caseId 與 summaryHash，重新讀清單，卡片依伺服器變執行中', async () => {
+    const api = makeApi({
+      list: listSeq(row(), row({ state: 'executing', execCursor: 'step2_wait', hasValidSnapshot: true })),
+    });
     draw(api);
     await openDialog();
     ack();
@@ -301,8 +314,28 @@ describe('試算與確認刪除', () => {
     await waitFor(() => expect(q('#account-deletion-confirm-modal')).toBeNull());
     expect(api.confirm).toHaveBeenCalledWith(CASE, HASH);
     expect(getToasts().some((item) => item.message === '已確認，開始刪除')).toBe(true);
+    await waitFor(() => expect(api.list).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(q(`[data-case="${CASE}"]`)?.textContent).toContain('還原快照：有'));
+    expect(q(`[data-case="${CASE}"]`)?.textContent).toContain('步驟 ②');
     expect(q(`[data-case="${CASE}"]`)?.textContent).toContain('執行中');
     expect(q('[data-act="confirm-delete"]')).toBeNull();
+    expect(q('.reg-loading')).toBeNull();
+  });
+
+  it('確認成功但重讀清單失敗：保留本機執行中，顯示不阻擋的提示', async () => {
+    const api = makeApi({ list: listSeq(row(), new Error('unavailable')) });
+    draw(api);
+    await openDialog();
+    ack();
+    await waitFor(() => expect(btn('do-confirm').disabled).toBe(false));
+    fireEvent.click(btn('do-confirm'));
+    await waitFor(() => expect(api.list).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect(getToasts().some((item) => item.message === '清單暫時無法更新，請稍後重新整理' && item.tone === 'warning')).toBe(true),
+    );
+    expect(q(`[data-case="${CASE}"]`)?.textContent).toContain('執行中');
+    expect(q('[data-act="confirm-delete"]')).toBeNull();
+    expect(q('[role="alert"]')).toBeNull();
   });
 
   it('確認防連點：送出中只呼叫一次、兩顆鈕都停用、不自動重送', async () => {

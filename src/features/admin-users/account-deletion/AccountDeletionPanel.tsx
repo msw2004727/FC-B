@@ -719,32 +719,49 @@ export function AccountDeletionPanel({
   const seq = useRef(0);
   const stale = useRef(false);
 
+  const applyList = useCallback((res: AccountDeletionListResponse): void => {
+    setItems(res.items);
+    setEnabled(res.enabled);
+    setTruncated(res.truncated);
+    setLimit(res.limit);
+    setQueued((prev) => {
+      const next: Record<string, boolean> = {};
+      for (const row of res.items) {
+        const cid = row.caseId;
+        if (cid === null || prev[cid] !== true) continue;
+        if (row.state === 'manual_review') continue;
+        next[cid] = true;
+      }
+      return next;
+    });
+  }, []);
+
   const load = useCallback(async (): Promise<void> => {
     const mySeq = ++seq.current;
     setStatus('loading');
     try {
       const res = await api.list();
       if (mySeq !== seq.current) return;
-      setItems(res.items);
-      setEnabled(res.enabled);
-      setTruncated(res.truncated);
-      setLimit(res.limit);
-      setQueued((prev) => {
-        const next: Record<string, boolean> = {};
-        for (const row of res.items) {
-          const cid = row.caseId;
-          if (cid === null || prev[cid] !== true) continue;
-          if (row.state === 'manual_review') continue;
-          next[cid] = true;
-        }
-        return next;
-      });
+      applyList(res);
       setStatus('ready');
     } catch {
       if (mySeq !== seq.current) return;
       setStatus('error');
     }
-  }, [api]);
+  }, [api, applyList]);
+
+  // 確認刪除成功後重讀清單；不切到載入中，失敗時保留本機「執行中」並給不阻擋的提示
+  const refreshAfterConfirm = async (): Promise<void> => {
+    const mySeq = ++seq.current;
+    try {
+      const res = await api.list();
+      if (mySeq !== seq.current) return;
+      applyList(res);
+    } catch {
+      if (mySeq !== seq.current) return;
+      toast.show({ message: t('admin-users.deletion.confirm.toast.reloadFailed'), tone: 'warning' });
+    }
+  };
 
   useEffect(() => {
     void load();
@@ -962,6 +979,7 @@ export function AccountDeletionPanel({
                 row.caseId === cid ? { ...row, state: 'executing', execCursor: 'step1_lockout' } : row,
               ),
             );
+            void refreshAfterConfirm();
           }}
           onVoided={(kind) => {
             const cid = confirmFor;

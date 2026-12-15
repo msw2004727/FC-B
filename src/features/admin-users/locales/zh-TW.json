@@ -208,7 +208,7 @@
         "delete": "刪除",
         "anonymize": "改成匿名",
         "hostEvents": "主辦活動（移交或取消）",
-        "cancel": "取消"
+        "cancel": "取消報名"
       },
       "rows": "{n} 筆",
       "cpDeferred": "賽事資料稍後清除",
@@ -274,7 +274,8 @@
         }
       },
       "toast": {
-        "confirmed": "已確認，開始刪除"
+        "confirmed": "已確認，開始刪除",
+        "reloadFailed": "清單暫時無法更新，請稍後重新整理"
       }
     }
   }
