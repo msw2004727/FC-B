@@ -306,7 +306,10 @@ async function runSignIn(interactive: boolean): Promise<AuthUser> {
     // 不能一收到就登出 LINE；先向 LINE 確認這顆權杖本身：有效＝暫時失敗，同一顆重試一次；
     // LINE 明確回 401＝權杖已失效，才登出 LINE（必要時自動重新登入一次）；確認不了照原錯誤拋出。
     if (isAccountDeletionBlockedError(err)) {
-      emit('auth:account-deletion-blocked', {});
+      // 3a：整頁說明由這裡動態載入掛上，不經 App（入口不帶這段，顧問 §3.1881 F2）。載入失敗就只剩一般登入失敗處理。
+      void import('@/features/account-deletion/blocked-mount')
+        .then((m) => m?.mountDeletionBlocked())
+        .catch(() => undefined);
       throw err;
     }
     if (!isUnauthenticatedError(err)) throw err;

@@ -26,8 +26,6 @@ export interface AppEvents {
   'auth:mobile-login-hint': Record<string, never>;
   /** B1-02：LINE 權杖已失效且這次不自動重新登入，App 顯示「LINE 登入已過期」文案。 */
   'auth:line-session-expired': Record<string, never>;
-  /** 3a：刪除帳號執行中，登入被伺服器擋下（ACCOUNT_DELETION_IN_PROGRESS），App 顯示整頁說明。 */
-  'auth:account-deletion-blocked': Record<string, never>;
   /** M-049：更新頂部同步／離線狀態條。 */
   'sync:state': {
     state: 'idle' | 'syncing' | 'done' | 'error' | 'offline';

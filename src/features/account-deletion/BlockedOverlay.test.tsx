@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setLocale } from '@/i18n/i18n';
 import { isAccountDeletionBlockedError } from '@/data/auth';
 import DeletionBlockedOverlay from './components/BlockedOverlay';
+import { mountDeletionBlocked } from './blocked-mount';
 
 afterEach(() => {
   cleanup();
@@ -28,5 +29,29 @@ describe('登入被擋（ACCOUNT_DELETION_IN_PROGRESS）', () => {
       fireEvent.click(home as HTMLButtonElement);
     });
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('auth.ts 動態載入的掛載函式：只掛一個，回首頁後卸載（顧問 §3.1881 F2）', async () => {
+    await setLocale('zh-TW');
+    mountDeletionBlocked();
+    mountDeletionBlocked();
+    expect(document.querySelectorAll('#account-deletion-blocked')).toHaveLength(1);
+    await waitFor(() => {
+      expect(document.body.textContent).toContain('帳號刪除處理中');
+    });
+    const home = [...document.body.querySelectorAll('#account-deletion-blocked button')].find((b) => b.textContent?.includes('回首頁'));
+    await act(async () => {
+      fireEvent.click(home as HTMLButtonElement);
+    });
+    expect(document.querySelector('#account-deletion-blocked')).toBeNull();
+    mountDeletionBlocked();
+    expect(document.querySelectorAll('#account-deletion-blocked')).toHaveLength(1);
+    await waitFor(() => {
+      expect(document.querySelector('#account-deletion-blocked button')).not.toBeNull();
+    });
+    await act(async () => {
+      fireEvent.click(document.querySelector('#account-deletion-blocked button') as HTMLButtonElement);
+    });
+    expect(document.querySelector('#account-deletion-blocked')).toBeNull();
   });
 });
