@@ -240,9 +240,28 @@ describe('試算與確認刪除', () => {
     draw(api);
     await waitFor(() => expect(btn('dry-run')).not.toBeNull());
     expect(btn('dry-run').disabled).toBe(true);
-    expect(reason()).toContain('總開關關閉中，不能試算');
+    expect(reason()).toBe('刪除功能目前關閉');
     fireEvent.click(btn('dry-run'));
     expect(api.dryRun).not.toHaveBeenCalled();
+  });
+
+  it('已有試算後總開關關閉：兩顆鈕都停用，原因同一句', async () => {
+    const api = makeApi({
+      confirm: async () => {
+        throw new Error('ACCOUNT_DELETION_DISABLED');
+      },
+    });
+    draw(api);
+    await openDialog();
+    ack();
+    await waitFor(() => expect(btn('do-confirm').disabled).toBe(false));
+    fireEvent.click(btn('do-confirm'));
+    await waitFor(() => expect(q('[data-alert]')).not.toBeNull());
+    fireEvent.click(q('#account-deletion-confirm-modal .modal-actions .outline-btn') as HTMLButtonElement);
+    await waitFor(() => expect(q('#account-deletion-confirm-modal')).toBeNull());
+    expect(btn('dry-run').disabled).toBe(true);
+    expect(btn('confirm-delete').disabled).toBe(true);
+    expect(reason()).toBe('刪除功能目前關閉');
   });
 
   it('試算回 ACCOUNT_DELETION_DISABLED：改成停用並提示', async () => {
@@ -255,8 +274,8 @@ describe('試算與確認刪除', () => {
     await waitFor(() => expect(btn('dry-run')).not.toBeNull());
     fireEvent.click(btn('dry-run'));
     await waitFor(() => expect(btn('dry-run').disabled).toBe(true));
-    expect(reason()).toContain('總開關關閉中，不能試算');
-    expect(getToasts().some((item) => item.message === '總開關關閉中，不能試算')).toBe(true);
+    expect(reason()).toBe('刪除功能目前關閉');
+    expect(getToasts().some((item) => item.message === '刪除功能目前關閉')).toBe(true);
   });
 
   it('「產生試算」防連點：送出中只呼叫一次', async () => {

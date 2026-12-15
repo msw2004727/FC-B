@@ -232,7 +232,7 @@
       "people": "{n} 人",
       "cases": "{n} 件",
       "disabled": {
-        "switchOff": "總開關關閉中，不能試算",
+        "switchOff": "刪除功能目前關閉",
         "changed": "申請內容已變動，請重新試算",
         "expired": "試算已過期，請重新試算",
         "expiredHours": "試算已過期（超過 {hours} 小時），請重新試算",
@@ -267,7 +267,7 @@
         "hashInvalid": "確認碼不符，試算作廢，請重新試算",
         "confirmFailed": "確認失敗，請稍後再試",
         "dryRun": {
-          "switchOff": "總開關關閉中，不能試算",
+          "switchOff": "刪除功能目前關閉",
           "ownerOnly": "你的帳號沒有試算權限",
           "privileged": "對方是管理員帳號，不能刪除",
           "changed": "資料已變更，請重新整理",
