@@ -172,7 +172,12 @@ import type {
 import { CALLABLES, type CallableName } from './contract/callables';
 import { getFirebase, shouldUseEmulator } from './firebase';
 import { moduleLoadFailedError } from '@/core/module-load-error';
-import { isReviewerMode, REVIEWER_AUTH_INDEPENDENT_CALLABLES, REVIEWER_DENIED } from './reviewer-mode';
+import {
+  isReviewerMode,
+  REVIEWER_AUTH_INDEPENDENT_CALLABLES,
+  REVIEWER_DENIED,
+  REVIEWER_SERVER_DECIDED_CALLABLES,
+} from './reviewer-mode';
 
 // ── 名稱 → request/response 型別映射 ─────────────────
 
@@ -468,7 +473,12 @@ export async function callFn<N extends CallableName>(
   }
 
   // 審查模式（3b）：伺服器對審查帳號一律回 REVIEWER_DENIED，這裡先在本機給同一個錯誤，不打出去（省呼叫、不留伺服器 log）。
-  if (isReviewerMode() && !REVIEWER_AUTH_INDEPENDENT_CALLABLES.includes(name)) {
+  // 報名、取消兩支例外：照常送出，示範活動與否交給伺服器判斷（前端不另判活動 id）。
+  if (
+    isReviewerMode()
+    && !REVIEWER_AUTH_INDEPENDENT_CALLABLES.includes(name)
+    && !REVIEWER_SERVER_DECIDED_CALLABLES.includes(name)
+  ) {
     throw new CallableError('permission-denied', REVIEWER_DENIED);
   }
 

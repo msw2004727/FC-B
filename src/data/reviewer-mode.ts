@@ -19,6 +19,16 @@ export const REVIEWER_AUTH_INDEPENDENT_CALLABLES: readonly string[] = Object.fre
   'issueReviewerToken',
 ]);
 
+/**
+ * 審查帳號也照常送出、由伺服器決定放不放行的 Callable（與 FC functions/reviewer-guard.js 白名單裡條件為
+ * demo_target 的兩支相同）。是不是示範活動只由伺服器守門的 targetOf 判斷，這裡不比對活動 id；
+ * 不是示範活動時伺服器回 REVIEWER_DENIED，由 isReviewerExpectedDenial 當成預期中的拒絕。
+ */
+export const REVIEWER_SERVER_DECIDED_CALLABLES: readonly string[] = Object.freeze([
+  'registerForEvent',
+  'cancelRegistration',
+]);
+
 let authUid: string | null = null;
 
 /** auth.ts 每次登入狀態變更時呼叫。 */
