@@ -53,13 +53,36 @@ for(var i=0;i<n.length;i++){var b=String(n[i]).split('-')[0].toLowerCase();if(b=
 d.lang=L;
 if(d.getAttribute('data-theme')==='dark')document.getElementById('logo').src='/assets/logo-white.webp';
 var btn=document.getElementById('retry'),t=M[L];btn.textContent=t.retry;
-function paint(){var srv=navigator.onLine!==false;
+function paint(srv){
 document.getElementById('msg').textContent=srv?t.server:t.offline;var ic=document.getElementById('icon');
 ic.innerHTML=srv?I.srv:I.off;ic.setAttribute('data-k',srv?'server':'offline')}
-paint();
-btn.onclick=function(){btn.disabled=true;location.reload()};
-addEventListener('online',function(){location.reload()});
-addEventListener('offline',paint);
+/* 恢復判斷（§3.1877）：online 事件比網路真正可用早到，不直接 reload；先抓同源小檔探測，2xx 才 reload，
+   丟錯／逾時＝沒有網路，5xx（及其他非 2xx）＝伺服器忙碌。探測間隔 1、2、4、8 秒後固定 8 秒，背景分頁暫停。
+   取代：原本 online 事件與重試鈕都直接 reload，網路未通時又退回本頁且 onLine 已是 true，卡在「伺服器忙碌」。 */
+var D=[1000,2000,4000,8000],step=0,timer=0,busy=0,wait=0,K='toosterx:offline-reload',last=0,ss=0;
+try{last=+sessionStorage.getItem(K)||0;sessionStorage.setItem(K+'-t','1');sessionStorage.removeItem(K+'-t');ss=1}catch(e){}
+/* 剛自動 reload 又回到本頁（例如探測檔通、頁面仍 5xx），或無法記錄：從 8 秒間隔起算，不連續快速 reload */
+if(!ss||new Date().getTime()-last<15000)step=3;
+function probe(done){var fin=0,c=null,to;
+function end(k){if(fin)return;fin=1;clearTimeout(to);done(k)}
+/* 沒有 fetch 的舊環境：照原本做法直接 reload（仍受上面的間隔限制） */
+if(typeof fetch!=='function'){end('ok');return}
+try{c=typeof AbortController==='function'?new AbortController():null}catch(e){c=null}
+to=setTimeout(function(){if(c)try{c.abort()}catch(e){}end('off')},4000);
+try{fetch('/version.json?probe='+new Date().getTime(),{cache:'no-store',signal:c?c.signal:undefined}).then(function(r){
+end(r.status>=200&&r.status<300?'ok':'srv')},function(){end('off')})}catch(e){end('off')}}
+function stop(){clearTimeout(timer);timer=0}
+function next(){stop();if(navigator.onLine===false)return;if(document.hidden){wait=1;return}
+timer=setTimeout(run,D[Math.min(step++,3)])}
+function run(manual){stop();if(!manual&&document.hidden){wait=1;return}wait=0;if(busy)return;busy=1;
+probe(function(k){busy=0;if(k==='ok'){try{sessionStorage.setItem(K,String(new Date().getTime()))}catch(e){}location.reload();return}
+btn.disabled=false;paint(k==='srv');next()})}
+paint(navigator.onLine!==false);
+if(navigator.onLine!==false){if(step)next();else run()}
+btn.onclick=function(){btn.disabled=true;step=0;run(1)};
+addEventListener('online',function(){step=0;run()});
+addEventListener('offline',function(){stop();wait=0;paint(false)});
+document.addEventListener('visibilitychange',function(){if(document.hidden)stop();else if(wait||navigator.onLine!==false)run()});
 })();
 </script>
 </body>
