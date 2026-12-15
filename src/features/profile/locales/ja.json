@@ -137,7 +137,8 @@
     "clubCount": "{n}件",
     "showAll": "すべて表示（{n}件）",
     "collapse": "閉じる",
-    "noClubs": "なし"
+    "noClubs": "なし",
+    "deleteAccount": "アカウント削除"
   },
   "lineNotifyCard": {
     "friendHint": "通知が来ない？友だち追加を",

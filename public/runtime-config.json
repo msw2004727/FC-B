@@ -2,6 +2,7 @@
   "swEnabled": true,
   "minBuild": 202612071902,
   "sportPrefs": true,
+  "accountDeletion": false,
   "googleMapsBrowserApiKey": "AIzaSyC8WM_kVkxKe3lwhg0rGF7LHfHrRrPU-uo",
   "googleMapsVersion": "quarterly"
 }

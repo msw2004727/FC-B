@@ -2,7 +2,7 @@
 // ?theme=light|dark；?screen=<見 SCREENS>。畫完設 window.__CPS_READY。只供 dev-harness，不進正式 build。
 import { render } from 'preact';
 import { useState } from 'preact/hooks';
-import { initLocale } from '@/i18n/i18n';
+import { ensureFeatureLocale, initLocale } from '@/i18n/i18n';
 import '../styles/legacy-vars.css';
 import '../styles/tokens.css';
 import '../styles/base.css';
@@ -14,12 +14,12 @@ import { ProfileQuickBar, type QuickItem } from '@/features/profile/components/l
 import {
   DeletionApplyView,
   DeletionBlockedView,
-  DeletionEntryCard,
   DeletionLoadingView,
+  DeletionLoginView,
   DeletionStatusView,
-  DemoDialog,
   ReauthDialog,
 } from '@/features/account-deletion/components/DeletionScreens';
+import { DeletionEntry } from '@/features/account-deletion/entry';
 import type { DeletionCaseView } from '@/features/account-deletion/model';
 
 const params = new URLSearchParams(location.search);
@@ -59,7 +59,8 @@ function InfoTab(): preact.JSX.Element {
           <div class="pfi-hd"><span class="pfi-title">所屬俱樂部</span></div>
           <div class="pfi-clubs"><div class="pfi-club"><span class="pfi-logo" data-tone="0" aria-hidden="true">飛</span><span class="pfi-club-name">台北飛鷹</span></div></div>
         </section>
-        <DeletionEntryCard onOpen={noop} />
+        {/* pending=true：harness 不讀 runtime-config 也照樣顯示（已申請的人一律看得到入口）。 */}
+        <DeletionEntry pending onOpen={noop} />
       </div>
     </div>
   );
@@ -84,7 +85,7 @@ function EntryScreen(): preact.JSX.Element {
   );
 }
 
-function Apply(props: { checked?: boolean; errorKey?: string; paused?: boolean; chairClub?: string; dialog?: 'reauth' | 'demo'; submitting?: boolean }): preact.JSX.Element {
+function Apply(props: { checked?: boolean; errorKey?: string; paused?: boolean; chairClub?: string; dialog?: 'reauth'; submitting?: boolean }): preact.JSX.Element {
   const [agreed, setAgreed] = useState(props.checked ?? false);
   return (
     <>
@@ -100,7 +101,6 @@ function Apply(props: { checked?: boolean; errorKey?: string; paused?: boolean; 
         submitting={props.submitting}
       />
       <ReauthDialog open={props.dialog === 'reauth'} onGo={noop} onClose={noop} />
-      <DemoDialog open={props.dialog === 'demo'} onClose={noop} />
     </>
   );
 }
@@ -116,7 +116,7 @@ function Page(): preact.JSX.Element {
     case 'apply-paused': return <Apply checked paused errorKey="err.disabled" />;
     case 'apply-ratelimit': return <Apply checked errorKey="err.rateLimited" />;
     case 'reauth': return <Apply checked dialog="reauth" />;
-    case 'demo': return <Apply checked dialog="demo" />;
+    case 'login': return <DeletionLoginView onLogin={noop} onBack={noop} />;
     case 'submitted': return <Status view={caseOf('submitted')} />;
     case 'reviewing': return <Status view={caseOf('reviewing')} />;
     case 'duties': return <Status view={caseOf('on_hold', { holdReason: 'duties_outstanding' })} />;
@@ -136,6 +136,7 @@ function Page(): preact.JSX.Element {
 async function boot(): Promise<void> {
   try {
     await initLocale();
+    await ensureFeatureLocale('account-deletion');
     render(<Page />, document.getElementById('app')!);
     await new Promise((r) => setTimeout(r, 500));
     (window as unknown as { __CPS_READY: boolean }).__CPS_READY = true;

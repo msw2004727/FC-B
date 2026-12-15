@@ -1,6 +1,5 @@
 {
   "title": "Delete Account",
-  "entry": "Delete Account",
   "lead": "This can't be undone. If you log in again, you'll get a brand-new account.",
   "delTitle": "Will be deleted",
   "del": {
@@ -45,11 +44,6 @@
     "body": "Log in, then come back here to submit.",
     "go": "Log in with LINE",
     "cancel": "Cancel"
-  },
-  "demo": {
-    "title": "Demo account",
-    "body": "Demo accounts don't actually submit a request.",
-    "ok": "Got it"
   },
   "status": {
     "submitted": "Deletion request submitted",
@@ -97,6 +91,8 @@
   },
   "loadFailed": "Couldn't load request status",
   "retry": "Retry",
+  "loginRequired": "Please log in first",
+  "login": "Log in",
   "err": {
     "disabled": "New requests are currently paused",
     "rateLimited": "Too many submissions. Try again later.",

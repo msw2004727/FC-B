@@ -1,4 +1,4 @@
-// 刪除帳號申請頁的畫面模型（純函式，不呼叫 Callable）。預覽階段：只給 dev-harness 用，尚未接線。
+// 刪除帳號申請頁的畫面模型（純函式，不呼叫 Callable）。
 // 欄位對 FC functions/account-deletion-self.js 的 caseView()：status、canWithdraw、submittedAt、withdrawableUntil、dueAt、holdReason、caseId。
 
 export type DeletionPublicStatus = 'none' | 'submitted' | 'on_hold' | 'reviewing' | 'processing' | 'withdrawn';

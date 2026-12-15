@@ -1,0 +1,2 @@
+/* 個人頁「資料」最下方的刪除帳號入口（置中矮按鈕）。 */
+.ad-entry { display: flex; justify-content: center; padding-block: var(--space-1); }

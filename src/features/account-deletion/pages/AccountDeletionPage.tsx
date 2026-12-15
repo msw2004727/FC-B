@@ -1,0 +1,196 @@
+// 刪除帳號申請頁（/account/delete，需登入）。顧問 §3.1857 接線：status／submit／withdraw 三個動作、
+// 重新登入（REAUTH_REQUIRED）、錯誤碼對應文字、審查模式示範（伺服器呼叫 0 次）。
+import type { JSX } from 'preact';
+import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
+import { useT } from '@/i18n/i18n';
+import { useViewer } from '@/features/profile/data/viewer';
+import { isLoginRedirectingError, signIn } from '@/data/auth';
+import { isReviewerExpectedDenial, isReviewerMode, showReviewerDemo } from '@/data/reviewer-mode';
+import { appConfirm } from '@/ui/AppConfirm';
+import { toast } from '@/ui/Toast';
+import {
+  DeletionApplyView,
+  DeletionLoadingView,
+  DeletionLoginView,
+  DeletionStatusView,
+  ReauthDialog,
+} from '../components/DeletionScreens';
+import { errorActionOf, statusKindOf, type DeletionCaseView } from '../model';
+import { DeletionCallError, fetchDeletionStatus, isRecentLogin, submitDeletion, withdrawDeletion } from '../data';
+
+type Phase =
+  | { kind: 'loading' }
+  | { kind: 'failed' }
+  | { kind: 'apply' }
+  | { kind: 'status'; view: DeletionCaseView };
+
+function goBack(): void {
+  if (typeof history !== 'undefined') history.back();
+}
+
+export default function AccountDeletionPage(): JSX.Element {
+  const t = useT();
+  const at = (key: string): string => t(`account-deletion.${key}`);
+  const viewer = useViewer();
+  const uid = viewer.uid;
+  const [phase, setPhase] = useState<Phase>({ kind: 'loading' });
+  const [agreed, setAgreed] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [withdrawing, setWithdrawing] = useState(false);
+  const [errorKey, setErrorKey] = useState<string | null>(null);
+  const [paused, setPaused] = useState(false);
+  const [reauthOpen, setReauthOpen] = useState(false);
+  const busyRef = useRef(false);
+  const aliveRef = useRef(true);
+  useEffect(() => () => { aliveRef.current = false; }, []);
+
+  const load = useCallback(async (): Promise<void> => {
+    // 審查帳號：不查狀態，直接顯示申請頁；送出時給示範回應（顧問 §3.1857 第 5 點）。
+    if (isReviewerMode()) {
+      setPhase({ kind: 'apply' });
+      return;
+    }
+    setPhase({ kind: 'loading' });
+    try {
+      const view = await fetchDeletionStatus();
+      if (!aliveRef.current) return;
+      setPhase(statusKindOf(view) === null ? { kind: 'apply' } : { kind: 'status', view });
+    } catch (err) {
+      if (!aliveRef.current) return;
+      if (err instanceof DeletionCallError && (err.code === 'ACCOUNT_NOT_ELIGIBLE' || isReviewerExpectedDenial(err.cause))) {
+        // 保留帳號（QA 等）：當成沒有申請，送出時給示範回應。
+        setPhase({ kind: 'apply' });
+        return;
+      }
+      setPhase({ kind: 'failed' });
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!uid) return;
+    void load();
+  }, [uid, load]);
+
+  async function handleError(err: unknown): Promise<void> {
+    const code = err instanceof DeletionCallError ? err.code : null;
+    if (err instanceof DeletionCallError && isReviewerExpectedDenial(err.cause)) {
+      await showReviewerDemo('delete');
+      return;
+    }
+    const action = errorActionOf(code);
+    switch (action.kind) {
+      case 'reauth':
+        setReauthOpen(true);
+        return;
+      case 'demo':
+        await showReviewerDemo('delete');
+        return;
+      case 'refresh':
+        await load();
+        if (aliveRef.current) setErrorKey(action.key);
+        return;
+      default:
+        setErrorKey(action.key);
+        if (code === 'DISABLED') setPaused(true);
+    }
+  }
+
+  async function onSubmit(): Promise<void> {
+    if (busyRef.current || !agreed) return;
+    setErrorKey(null);
+    if (isReviewerMode()) {
+      await showReviewerDemo('delete');
+      return;
+    }
+    busyRef.current = true;
+    setSubmitting(true);
+    try {
+      // 伺服器要求 5 分鐘內登入；先在本機判斷，少一次被拒（伺服器仍會再擋）。
+      if (!(await isRecentLogin())) {
+        if (aliveRef.current) setReauthOpen(true);
+        return;
+      }
+      const { created, view } = await submitDeletion();
+      if (!aliveRef.current) return;
+      setPhase({ kind: 'status', view });
+      if (!created) toast.show({ message: at('err.existing') });
+    } catch (err) {
+      if (aliveRef.current) await handleError(err);
+    } finally {
+      busyRef.current = false;
+      if (aliveRef.current) setSubmitting(false);
+    }
+  }
+
+  async function onReauth(): Promise<void> {
+    setReauthOpen(false);
+    try {
+      await signIn();
+    } catch (err) {
+      if (!isLoginRedirectingError(err) && aliveRef.current) setErrorKey('err.reauth');
+    }
+  }
+
+  async function onWithdraw(): Promise<void> {
+    if (busyRef.current) return;
+    const ok = await appConfirm(at('withdrawConfirm'), { okText: at('withdrawOk'), danger: true });
+    if (!ok || !aliveRef.current) return;
+    busyRef.current = true;
+    setErrorKey(null);
+    setWithdrawing(true);
+    try {
+      const view = await withdrawDeletion();
+      if (!aliveRef.current) return;
+      setPhase({ kind: 'status', view });
+      toast.show({ message: at('withdrawDone'), tone: 'success' });
+    } catch (err) {
+      if (aliveRef.current) await handleError(err);
+    } finally {
+      busyRef.current = false;
+      if (aliveRef.current) setWithdrawing(false);
+    }
+  }
+
+  function onReapply(): void {
+    setErrorKey(null);
+    setPaused(false);
+    setAgreed(false);
+    setPhase({ kind: 'apply' });
+  }
+
+  if (!uid) {
+    return viewer.authPending
+      ? <DeletionLoadingView onRetry={() => undefined} onBack={goBack} />
+      : <DeletionLoginView onLogin={() => { void signIn().catch(() => undefined); }} onBack={goBack} />;
+  }
+  if (phase.kind === 'loading' || phase.kind === 'failed') {
+    return <DeletionLoadingView failed={phase.kind === 'failed'} onRetry={() => { void load(); }} onBack={goBack} />;
+  }
+  if (phase.kind === 'status') {
+    return (
+      <DeletionStatusView
+        view={phase.view}
+        nowMs={Date.now()}
+        onWithdraw={() => { void onWithdraw(); }}
+        onReapply={onReapply}
+        onBack={goBack}
+        withdrawing={withdrawing}
+        errorKey={errorKey}
+      />
+    );
+  }
+  return (
+    <>
+      <DeletionApplyView
+        agreed={agreed}
+        onAgree={setAgreed}
+        onSubmit={() => { void onSubmit(); }}
+        onBack={goBack}
+        submitting={submitting}
+        errorKey={errorKey}
+        paused={paused}
+      />
+      <ReauthDialog open={reauthOpen} onGo={() => { void onReauth(); }} onClose={() => setReauthOpen(false)} />
+    </>
+  );
+}

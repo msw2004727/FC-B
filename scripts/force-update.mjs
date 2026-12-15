@@ -81,6 +81,7 @@ export const RUNTIME_CONFIG_KEYS = [
   'googleMapsBrowserApiKey',
   'googleMapsVersion',
   'sportPrefs',
+  'accountDeletion',
 ];
 
 const CONFIG_FILE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public', 'runtime-config.json');
@@ -108,6 +109,10 @@ export function assertRuntimeConfigShape(data) {
   // 運動喜好九宮格開關（選填）。
   if ('sportPrefs' in data && typeof data.sportPrefs !== 'boolean') {
     throw new Error(`runtime-config.json 的 sportPrefs 必須是布林（實際 ${typeof data.sportPrefs}）`);
+  }
+  // 刪除帳號入口開關（選填，3a）。
+  if ('accountDeletion' in data && typeof data.accountDeletion !== 'boolean') {
+    throw new Error(`runtime-config.json 的 accountDeletion 必須是布林（實際 ${typeof data.accountDeletion}）`);
   }
 }
 

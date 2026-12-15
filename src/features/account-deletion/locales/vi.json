@@ -1,6 +1,5 @@
 {
   "title": "Xóa tài khoản",
-  "entry": "Xóa tài khoản",
   "lead": "Sau khi xóa sẽ không thể khôi phục. Đăng nhập lại sẽ là tài khoản hoàn toàn mới.",
   "delTitle": "Sẽ xóa",
   "del": {
@@ -45,11 +44,6 @@
     "body": "Đăng nhập xong quay lại đây để gửi.",
     "go": "Đăng nhập lại bằng LINE",
     "cancel": "Hủy"
-  },
-  "demo": {
-    "title": "Tài khoản demo",
-    "body": "Tài khoản demo sẽ không thực sự gửi yêu cầu.",
-    "ok": "Đã hiểu"
   },
   "status": {
     "submitted": "Đã gửi yêu cầu xóa",
@@ -97,6 +91,8 @@
   },
   "loadFailed": "Không tải được trạng thái yêu cầu",
   "retry": "Thử lại",
+  "loginRequired": "Vui lòng đăng nhập trước",
+  "login": "Đăng nhập",
   "err": {
     "disabled": "Tạm dừng nhận yêu cầu mới",
     "rateLimited": "Gửi quá nhiều lần, vui lòng thử lại sau",

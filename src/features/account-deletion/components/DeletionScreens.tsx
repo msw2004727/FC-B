@@ -1,4 +1,4 @@
-// 刪除帳號申請頁畫面（純顯示元件，狀態由呼叫端給）。預覽階段：只給 dev-harness，尚未接路由與 Callable。
+// 刪除帳號申請頁畫面（純顯示元件，狀態由 pages/AccountDeletionPage 給）。
 import type { JSX } from 'preact';
 import { useT } from '@/i18n/i18n';
 import { Button } from '@/ui/Button';
@@ -26,18 +26,6 @@ function BackHeader({ title, onBack }: { title: string; onBack: () => void }): J
         </svg>
       </button>
       <h2 class="page-header-title">{title}</h2>
-    </div>
-  );
-}
-
-/** 「我的」→「資料」最下方的入口卡（第 1 點）。 */
-export function DeletionEntryCard({ onOpen }: { onOpen: () => void }): JSX.Element {
-  const t = useAdT();
-  return (
-    // 站長 12-15：「刪除帳號」取代原本「帳號」卡的位置，按鈕矮、置中。
-    // 用共用 Button sm：視覺 32px、觸控盒 44px（button.css .ui-button--sm::before inset-block 6px）。
-    <div class="ad-entry">
-      <Button variant="danger" size="sm" onClick={onOpen}>{t('entry')}</Button>
     </div>
   );
 }
@@ -229,22 +217,6 @@ export function ReauthDialog({ open, onGo, onClose }: { open: boolean; onGo: () 
   );
 }
 
-/** 審查／保留帳號按送出（第 8 點）：示範回應，不呼叫 submit。 */
-export function DemoDialog({ open, onClose }: { open: boolean; onClose: () => void }): JSX.Element {
-  const t = useAdT();
-  return (
-    <Modal
-      open={open}
-      size="sm"
-      title={t('demo.title')}
-      onClose={onClose}
-      footer={<Button variant="primary" class="ad-full" onClick={onClose}>{t('demo.ok')}</Button>}
-    >
-      <p class="ad-dialog-body">{t('demo.body')}</p>
-    </Modal>
-  );
-}
-
 /** 讀狀態中／讀取失敗。 */
 export function DeletionLoadingView({ failed, onRetry, onBack }: { failed?: boolean; onRetry: () => void; onBack: () => void }): JSX.Element {
   const t = useAdT();
@@ -265,6 +237,24 @@ export function DeletionLoadingView({ failed, onRetry, onBack }: { failed?: bool
               <Skeleton shape="rect" height={44} />
             </div>
           )}
+        </div>
+      </section>
+    </div>
+  );
+}
+
+/** 未登入：請他先登入（申請、查狀態、撤回都要本人登入）。 */
+export function DeletionLoginView({ onLogin, onBack }: { onLogin: () => void; onBack: () => void }): JSX.Element {
+  const t = useAdT();
+  return (
+    <div class="legacy-ui">
+      <section class="page active ad-page">
+        <BackHeader title={t('title')} onBack={onBack} />
+        <div class="ad-body">
+          <div class="ad-empty">
+            <p class="ad-empty-title">{t('loginRequired')}</p>
+            <Button variant="primary" onClick={onLogin}>{t('login')}</Button>
+          </div>
         </div>
       </section>
     </div>

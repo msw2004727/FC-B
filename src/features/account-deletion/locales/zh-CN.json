@@ -1,6 +1,5 @@
 {
   "title": "删除账号",
-  "entry": "删除账号",
   "lead": "删除后无法恢复，再登录将是全新的账号。",
   "delTitle": "会删除",
   "del": {
@@ -45,11 +44,6 @@
     "body": "登录后回到这里完成提交。",
     "go": "用 LINE 重新登录",
     "cancel": "取消"
-  },
-  "demo": {
-    "title": "演示账号",
-    "body": "演示账号不会真的提交申请。",
-    "ok": "知道了"
   },
   "status": {
     "submitted": "已提交删除申请",
@@ -97,6 +91,8 @@
   },
   "loadFailed": "无法加载申请状态",
   "retry": "重试",
+  "loginRequired": "请先登录",
+  "login": "登录",
   "err": {
     "disabled": "目前暂停受理新的申请",
     "rateLimited": "提交次数太多，请稍后再试",

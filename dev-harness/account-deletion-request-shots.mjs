@@ -11,9 +11,9 @@ const OUT = resolve(process.argv[2] || 'account-deletion-shots');
 const BASE = process.argv[3] || 'http://localhost:5287';
 const DPR = Number(process.argv[4] || 2);
 const MAIN = new Set(['entry', 'apply', 'submitted', 'processing', 'public']);
-const SCREENS = ['entry', 'apply', 'apply-duty', 'apply-paused', 'apply-ratelimit', 'reauth', 'demo', 'submitted', 'reviewing',
+const SCREENS = ['entry', 'apply', 'apply-duty', 'apply-paused', 'apply-ratelimit', 'reauth', 'login', 'submitted', 'reviewing',
   'duties', 'manual', 'manual-exec', 'processing', 'withdrawn', 'loading', 'loadfail', 'blocked', 'public'];
-const VIEWPORT_ONLY = new Set(['reauth', 'demo', 'loading', 'loadfail', 'blocked']);
+const VIEWPORT_ONLY = new Set(['reauth', 'login', 'loading', 'loadfail', 'blocked']);
 
 const browser = await chromium.launch({ args: ['--noerrdialogs'] });
 await mkdir(OUT, { recursive: true });
@@ -34,7 +34,7 @@ async function toWebp(page, png) {
 for (const name of SCREENS) {
   const widths = MAIN.has(name) ? [360, 1280] : [360];
   for (const w of widths) {
-    for (const theme of w === 360 ? ['light', 'dark'] : ['light']) {
+    for (const theme of ['light', 'dark']) {
       const ctx = await browser.newContext({
         viewport: { width: w, height: w === 360 ? 760 : 860 }, deviceScaleFactor: w === 360 && name !== 'public' ? DPR : 1,
         colorScheme: theme, timezoneId: 'Asia/Taipei', locale: 'zh-TW',
@@ -52,7 +52,7 @@ for (const name of SCREENS) {
       page.on('console', (m) => { if (m.type() === 'error') report.consoleErrors.push(`${tag}: ${m.text()}`); });
       page.on('pageerror', (e) => report.consoleErrors.push(`${tag}: pageerror ${e.message}`));
       const url = name === 'public'
-        ? `${BASE}/dev-harness/account-deletion-public.html`
+        ? `${BASE}/account-deletion.html`
         : `${BASE}/dev-harness/account-deletion-request.html?screen=${name}&theme=${theme}`;
       await page.goto(url);
       if (name !== 'public') {

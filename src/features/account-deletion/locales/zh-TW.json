@@ -1,6 +1,5 @@
 {
   "title": "刪除帳號",
-  "entry": "刪除帳號",
   "lead": "刪除後無法復原，再登入會是全新的帳號。",
   "delTitle": "會刪除",
   "del": {
@@ -45,11 +44,6 @@
     "body": "登入後回到這裡完成送出。",
     "go": "用 LINE 重新登入",
     "cancel": "取消"
-  },
-  "demo": {
-    "title": "示範帳號",
-    "body": "示範帳號不會真的送出申請。",
-    "ok": "知道了"
   },
   "status": {
     "submitted": "已送出刪除申請",
@@ -97,6 +91,8 @@
   },
   "loadFailed": "無法載入申請狀態",
   "retry": "重試",
+  "loginRequired": "請先登入",
+  "login": "登入",
   "err": {
     "disabled": "目前暫停受理新的申請",
     "rateLimited": "送出次數太多，請稍後再試",

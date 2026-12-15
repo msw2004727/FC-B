@@ -137,7 +137,8 @@
     "clubCount": "{n} 個",
     "showAll": "顯示全部 {n} 個",
     "collapse": "收合",
-    "noClubs": "無"
+    "noClubs": "無",
+    "deleteAccount": "刪除帳號"
   },
   "lineNotifyCard": {
     "friendHint": "收不到通知？請先加好友",
