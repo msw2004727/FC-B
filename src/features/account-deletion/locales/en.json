@@ -16,9 +16,9 @@
     "comments": "Comments and replies; author becomes “Deleted user”",
     "pm": "Private messages the other person received; sender as above",
     "cp": "Ongoing competitions; handled automatically when they end",
-    "pmAudit": "DM audit copies deleted after about 180 days",
+    "pmAudit": "DM audit copies: deleted ~180 days after the last message",
     "receipt": "Processing records with only case ID and time",
-    "withdrawn": "Withdrawn application records kept for 30 days",
+    "withdrawn": "Withdrawn request records are kept",
     "backup": "Copies in backups expire after up to about 98 days"
   },
   "stepsTitle": "Timeline",

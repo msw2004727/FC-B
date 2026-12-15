@@ -143,14 +143,11 @@ function fmtDate(ms: number): string {
   return `${d.getMonth() + 1}/${d.getDate()}`;
 }
 
-const BADGE: Record<StatusKind, { key: string; tone: BadgeTone }> = {
-  submitted: { key: 'badge.withdrawable', tone: 'info' },
-  reviewing: { key: 'badge.withdrawable', tone: 'info' },
-  dutiesHold: { key: 'badge.withdrawable', tone: 'info' },
-  manualHold: { key: 'badge.withdrawable', tone: 'info' },
-  processing: { key: 'badge.locked', tone: 'warning' },
-  withdrawn: { key: 'badge.withdrawn', tone: 'neutral' },
-};
+// 標籤與撤回鈕同一個依據：只看後端 canWithdraw（A13）；不用狀態名稱推斷。
+function badgeOf(kind: StatusKind, view: DeletionCaseView): { key: string; tone: BadgeTone } {
+  if (kind === 'withdrawn') return { key: 'badge.withdrawn', tone: 'neutral' };
+  return showWithdraw(view) ? { key: 'badge.withdrawable', tone: 'info' } : { key: 'badge.locked', tone: 'warning' };
+}
 
 export interface StatusViewProps {
   view: DeletionCaseView;
@@ -166,7 +163,7 @@ export interface StatusViewProps {
 export function DeletionStatusView({ view, nowMs, onWithdraw, onReapply, onBack, withdrawing, errorKey }: StatusViewProps): JSX.Element {
   const t = useAdT();
   const kind = statusKindOf(view) ?? 'submitted';
-  const badge = BADGE[kind];
+  const badge = badgeOf(kind, view);
   return (
     <div class="legacy-ui">
       <section class="page active ad-page">

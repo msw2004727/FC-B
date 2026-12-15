@@ -35,6 +35,8 @@ function caseOf(status: DeletionCaseView['status'], extra: Partial<DeletionCaseV
   return {
     caseId: 'DR-1215-7KQ3',
     status,
+    // 對照後端 account-deletion-self.js canWithdraw（90–98 行）：cooling_off／pending_duties／awaiting_confirmation
+    // 與「從 pending_duties 轉來的 manual_review」為 true；executing 與「從 executing 轉來的 manual_review」為 false。
     canWithdraw: status !== 'processing' && status !== 'withdrawn',
     submittedAt: SUBMITTED,
     withdrawableUntil: SUBMITTED + 7 * DAY,
@@ -118,7 +120,10 @@ function Page(): preact.JSX.Element {
     case 'submitted': return <Status view={caseOf('submitted')} />;
     case 'reviewing': return <Status view={caseOf('reviewing')} />;
     case 'duties': return <Status view={caseOf('on_hold', { holdReason: 'duties_outstanding' })} />;
-    case 'manual': return <Status view={caseOf('on_hold', { holdReason: 'manual_review' })} />;
+    // 人工確認，從 pending_duties 轉來：後端 status on_hold＋manual_review、canWithdraw true（71–76、97、151 行）。
+    case 'manual': return <Status view={caseOf('on_hold', { holdReason: 'manual_review', canWithdraw: true })} />;
+    // 人工確認，從 executing 轉來：後端 status processing、holdReason null、canWithdraw false（77、97 行）。
+    case 'manual-exec': return <Status view={caseOf('processing', { canWithdraw: false })} />;
     case 'processing': return <Status view={caseOf('processing')} />;
     case 'withdrawn': return <Status view={caseOf('withdrawn', { submittedAt: null, withdrawableUntil: null, dueAt: null })} />;
     case 'loading': return <DeletionLoadingView onRetry={noop} onBack={noop} />;
