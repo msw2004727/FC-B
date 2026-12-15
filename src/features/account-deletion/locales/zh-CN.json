@@ -18,7 +18,6 @@
     "pmAudit": "私信审计副本，最后一条后约 180 天删除",
     "permAudit": "权限变更的审计记录",
     "receipt": "处理记录，仅有案号与时间",
-    "withdrawn": "已撤回的申请记录（案号与时间）会保留",
     "backup": "备份中的副本，最长约 98 天后过期"
   },
   "stepsTitle": "时间表",
@@ -80,7 +79,8 @@
     "dutiesHold": "处理完才会开始删除。",
     "manualHold": "官方会再通知你。",
     "processing": "完成后以 LINE 官方账号通知你。",
-    "withdrawn": "账号照常使用，网页推送需重新开启。"
+    "withdrawn": "账号照常使用，网页推送需重新开启。",
+    "withdrawnRecord": "撤回记录会留在账号里，删除账号时一并删除。"
   },
   "withdraw": "撤回申请",
   "withdrawConfirm": "撤回删除申请？",

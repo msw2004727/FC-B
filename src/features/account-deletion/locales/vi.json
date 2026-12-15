@@ -18,7 +18,6 @@
     "pmAudit": "Bản sao kiểm tra tin nhắn: xóa sau khoảng 180 ngày kể từ tin cuối",
     "permAudit": "Nhật ký kiểm tra thay đổi quyền",
     "receipt": "Hồ sơ xử lý, chỉ có mã vụ việc và thời gian",
-    "withdrawn": "Hồ sơ yêu cầu đã rút lại (mã hồ sơ và thời gian) vẫn được lưu",
     "backup": "Bản sao trong bản sao lưu hết hạn sau tối đa khoảng 98 ngày"
   },
   "stepsTitle": "Lịch trình",
@@ -80,7 +79,8 @@
     "dutiesHold": "Xử lý xong nhiệm vụ mới bắt đầu xóa.",
     "manualHold": "Chúng tôi sẽ thông báo lại cho bạn.",
     "processing": "Hoàn tất sẽ thông báo qua LINE Official Account.",
-    "withdrawn": "Tài khoản dùng bình thường, cần bật lại thông báo web."
+    "withdrawn": "Tài khoản dùng bình thường, cần bật lại thông báo web.",
+    "withdrawnRecord": "Hồ sơ rút lại được lưu trong tài khoản và sẽ bị xóa khi bạn xóa tài khoản."
   },
   "withdraw": "Rút yêu cầu",
   "withdrawConfirm": "Rút yêu cầu xóa?",

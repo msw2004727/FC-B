@@ -18,7 +18,6 @@
     "pmAudit": "私訊稽核副本，最後一則後約 180 天刪除",
     "permAudit": "權限變更的稽核紀錄",
     "receipt": "處理紀錄，只有案號與時間",
-    "withdrawn": "已撤回的申請紀錄（案號與時間）會保留",
     "backup": "備份中的副本，最長約 98 天後過期"
   },
   "stepsTitle": "時程",
@@ -80,7 +79,8 @@
     "dutiesHold": "處理完才會開始刪除。",
     "manualHold": "站方會再通知你。",
     "processing": "完成後以 LINE 官方帳號通知你。",
-    "withdrawn": "帳號照常使用，網頁推播要重新開啟。"
+    "withdrawn": "帳號照常使用，網頁推播要重新開啟。",
+    "withdrawnRecord": "撤回紀錄會留在帳號裡，刪除帳號時一併刪除。"
   },
   "withdraw": "撤回申請",
   "withdrawConfirm": "撤回刪除申請？",

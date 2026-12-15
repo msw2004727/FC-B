@@ -18,7 +18,6 @@
     "pmAudit": "DM audit copies: deleted ~180 days after the last message",
     "permAudit": "Audit records of permission changes",
     "receipt": "Processing records with only case ID and time",
-    "withdrawn": "Withdrawn request records (case ID and time) are kept",
     "backup": "Copies in backups expire after up to about 98 days"
   },
   "stepsTitle": "Timeline",
@@ -80,7 +79,8 @@
     "dutiesHold": "Deletion starts after duties are handled.",
     "manualHold": "We'll notify you again.",
     "processing": "We'll notify you via LINE Official Account when it's done.",
-    "withdrawn": "Your account works as usual. Re-enable web push notifications."
+    "withdrawn": "Your account works as usual. Re-enable web push notifications.",
+    "withdrawnRecord": "This withdrawal record stays with your account and is deleted when you delete your account."
   },
   "withdraw": "Withdraw request",
   "withdrawConfirm": "Withdraw deletion request?",

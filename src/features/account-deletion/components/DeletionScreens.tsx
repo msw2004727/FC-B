@@ -53,7 +53,7 @@ function ListBlock({ title, keys, tone }: { title: string; keys: string[]; tone:
 }
 
 const DEL_KEYS = ['del.profile', 'del.regs', 'del.social', 'del.records'];
-const KEEP_KEYS = ['keep.attend', 'keep.comments', 'keep.pm', 'keep.cp', 'keep.pmAudit', 'keep.permAudit', 'keep.receipt', 'keep.withdrawn', 'keep.backup'];
+const KEEP_KEYS = ['keep.attend', 'keep.comments', 'keep.pm', 'keep.cp', 'keep.pmAudit', 'keep.permAudit', 'keep.receipt', 'keep.backup'];
 const STEPS: Array<[string, string]> = [
   ['steps.coolK', 'steps.coolV'],
   ['steps.withdrawK', 'steps.withdrawV'],
@@ -186,6 +186,8 @@ export function DeletionStatusView({ view, nowMs, onWithdraw, onReapply, onBack,
             ) : null}
           </section>
           <p class="ad-note">{t(`note.${kind}`)}</p>
+          {/* 顧問 §3.1868：撤回紀錄留在 accountDeletionRequests/{uid}，再申請時覆寫、刪除完成時整份刪除，所以不列在「刪除後會保留」。 */}
+          {kind === 'withdrawn' ? <p class="ad-note">{t('note.withdrawnRecord')}</p> : null}
           {errorKey ? <Alert tone="danger" text={t(errorKey)} /> : null}
           {showWithdraw(view) ? (
             <div class="ad-actions">
