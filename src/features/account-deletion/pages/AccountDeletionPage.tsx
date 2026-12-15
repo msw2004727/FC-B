@@ -118,6 +118,13 @@ export default function AccountDeletionPage(): JSX.Element {
     })();
   }, [uid, reauthChecking]);
 
+  // 回來後確定沒有登入者：旗標沒用了，刪掉並結束確認（不卡在載入畫面，顧問 §3.1889 第 1 點）。
+  useEffect(() => {
+    if (uid || viewer.authPending || !reauthChecking) return;
+    readReauthFlag(true);
+    setReauthChecking(false);
+  }, [uid, viewer.authPending, reauthChecking]);
+
   async function handleError(err: unknown): Promise<void> {
     const code = err instanceof DeletionCallError ? err.code : null;
     if (err instanceof DeletionCallError && isReviewerExpectedDenial(err.cause)) {

@@ -261,6 +261,33 @@ describe('重新登入 (ii)：從 LINE 回來（design §23、顧問 §3.1886 �
     expect(sessionStorage.getItem(REAUTH_FLAG_KEY)).toBeNull();
   });
 
+  it('回來後沒有登入者（uid 為 null）：旗標刪掉、不卡在載入畫面、不換發（顧問 §3.1889）', async () => {
+    sessionStorage.setItem(REAUTH_FLAG_KEY, String(Date.now()));
+    h.viewer = { uid: null, authPending: false };
+    const view = render(<AccountDeletionPage />);
+    await waitFor(() => byText('請先登入'));
+    await waitFor(() => expect(sessionStorage.getItem(REAUTH_FLAG_KEY)).toBeNull());
+    expect(h.signIn).not.toHaveBeenCalled();
+    expect(h.callFn).not.toHaveBeenCalled();
+    // 之後登入：直接進申請頁，不停在載入畫面、不再換發。
+    h.viewer = { uid: 'U-test', authPending: false };
+    h.callFn.mockResolvedValueOnce(NONE);
+    view.rerender(<AccountDeletionPage />);
+    await waitFor(() => button('送出刪除申請'));
+    expect(h.signIn).not.toHaveBeenCalled();
+  });
+
+  it('Auth 還原中（authPending）：先不刪旗標', async () => {
+    sessionStorage.setItem(REAUTH_FLAG_KEY, String(Date.now()));
+    h.viewer = { uid: null, authPending: true };
+    render(<AccountDeletionPage />);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+    expect(sessionStorage.getItem(REAUTH_FLAG_KEY)).not.toBeNull();
+    expect(h.signIn).not.toHaveBeenCalled();
+  });
+
   it('旗標超過 10 分鐘：視為無效並刪除，不換發', async () => {
     sessionStorage.setItem(REAUTH_FLAG_KEY, String(Date.now() - 11 * 60 * 1000));
     h.callFn.mockResolvedValueOnce(NONE);
