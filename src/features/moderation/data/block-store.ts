@@ -77,6 +77,29 @@ const busy = new Set<string>();
 let pending = new Map<string, BlockedPerson | null>();
 let pendingCount: number | null = null;
 
+/**
+ * 讀取失敗時的自動重試間隔（毫秒）。失敗不當成「沒有封鎖」：loaded 維持 false（名單頁維持載入中、
+ * 不顯示「沒有封鎖任何人」），依序自動重讀；用完後下一次 ensureBlockList（重新進頁面）照樣會再讀。
+ */
+const RETRY_DELAYS_MS = [2_000, 8_000, 30_000];
+let failures = 0;
+let retryTimer: ReturnType<typeof setTimeout> | null = null;
+
+function clearRetry(): void {
+  if (retryTimer !== null) clearTimeout(retryTimer);
+  retryTimer = null;
+}
+
+function scheduleRetry(gen: number): void {
+  clearRetry();
+  const delay = RETRY_DELAYS_MS[failures - 1];
+  if (delay === undefined) return;
+  retryTimer = setTimeout(() => {
+    retryTimer = null;
+    if (gen === generation && !loaded) ensureBlockList().catch(() => undefined);
+  }, delay);
+}
+
 function recordWrite(uid: string, value: BlockedPerson | null, serverCount: number | null): void {
   if (loaded) return;
   pending.set(uid, value);
@@ -115,6 +138,8 @@ function currentOwner(): string | null {
     busy.clear();
     pending = new Map();
     pendingCount = null;
+    failures = 0;
+    clearRetry();
     owner = next;
     emit();
   }
@@ -153,17 +178,17 @@ export function ensureBlockList(): Promise<void> {
         count = d && typeof d.count === 'number' ? d.count : map.size;
         applyPending();
         loaded = true;
+        failures = 0;
+        clearRetry();
         emit();
       }
     } catch {
       if (gen === generation) {
+        // 失敗不當成空名單：維持未載入（pending 留著，讀成功時再蓋回），排下一次重讀。
         // eslint-disable-next-line no-console
         console.warn('[block-store] 封鎖名單讀取失敗');
-        map = new Map();
-        count = 0;
-        applyPending();
-        loaded = true;
-        emit();
+        failures += 1;
+        scheduleRetry(gen);
       }
     } finally {
       if (gen === generation) inflight = null;
@@ -273,4 +298,6 @@ export function _resetBlockStoreForTest(): void {
   busy.clear();
   pending = new Map();
   pendingCount = null;
+  failures = 0;
+  clearRetry();
 }

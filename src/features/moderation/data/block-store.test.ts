@@ -113,16 +113,99 @@ describe('block-store', () => {
     ]);
   });
 
-  it('getDoc 失敗不 throw、loaded=true、不重讀', async () => {
+  it('getDoc 失敗不 throw、不當成已載入的空名單，下一次呼叫會重讀', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     try {
-      mocks.getDoc.mockRejectedValue(new Error('boom'));
+      mocks.getDoc.mockRejectedValueOnce(new Error('boom'));
       await expect(ensureBlockList()).resolves.toBeUndefined();
+      expect(isBlockListLoaded()).toBe(false);
+      mocks.getDoc.mockResolvedValueOnce(snap({ list: { [PEER]: { n: 'Alice', at: 1 } }, count: 1 }));
+      await ensureBlockList();
+      expect(mocks.getDoc).toHaveBeenCalledTimes(2);
       expect(isBlockListLoaded()).toBe(true);
+      expect(isBlocked(PEER)).toBe(true);
+      expect(getBlockCount()).toBe(1);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('getDoc 失敗後依 2s／8s／30s 自動重讀，成功即停；用完不再自動讀', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    vi.useFakeTimers();
+    try {
+      mocks.getDoc.mockRejectedValue(new Error('boom'));
       await ensureBlockList();
       expect(mocks.getDoc).toHaveBeenCalledTimes(1);
-      expect(getBlockedList()).toEqual([]);
+      await vi.advanceTimersByTimeAsync(1_999);
+      expect(mocks.getDoc).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(mocks.getDoc).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(8_000);
+      expect(mocks.getDoc).toHaveBeenCalledTimes(3);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(mocks.getDoc).toHaveBeenCalledTimes(4);
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(mocks.getDoc).toHaveBeenCalledTimes(4);
+      expect(isBlockListLoaded()).toBe(false);
+      // 自動重試用完後，下一次 ensureBlockList（例如重新進頁面）照樣重讀
+      mocks.getDoc.mockResolvedValue(snap(null));
+      await ensureBlockList();
+      expect(mocks.getDoc).toHaveBeenCalledTimes(5);
+      expect(isBlockListLoaded()).toBe(true);
     } finally {
+      vi.useRealTimers();
+      warn.mockRestore();
+    }
+  });
+
+  it('第一次失敗、自動重讀成功後不再排程', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    vi.useFakeTimers();
+    try {
+      mocks.getDoc.mockRejectedValueOnce(new Error('boom'));
+      await ensureBlockList();
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(mocks.getDoc).toHaveBeenCalledTimes(2);
+      expect(isBlockListLoaded()).toBe(true);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(mocks.getDoc).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+      warn.mockRestore();
+    }
+  });
+
+  it('讀取失敗期間完成的封鎖仍算數，之後讀回時以最新寫入為準', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      mocks.getDoc.mockRejectedValueOnce(new Error('boom'));
+      await ensureBlockList();
+      mocks.callFn.mockResolvedValueOnce(socialOk({ blockCount: 1 }));
+      await blockUser({ uid: PEER, name: 'Alice' });
+      expect(isBlocked(PEER)).toBe(true);
+      mocks.getDoc.mockResolvedValueOnce(snap(null));
+      await ensureBlockList();
+      expect(isBlockListLoaded()).toBe(true);
+      expect(isBlocked(PEER)).toBe(true);
+      expect(getBlockCount()).toBe(1);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('失敗後換帳號：舊帳號的自動重讀取消，不讀舊路徑', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    vi.useFakeTimers();
+    try {
+      mocks.getDoc.mockRejectedValueOnce(new Error('boom'));
+      await ensureBlockList();
+      mocks.uid = OTHER;
+      expect(isBlockListLoaded()).toBe(false);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(mocks.getDoc).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
       warn.mockRestore();
     }
   });
