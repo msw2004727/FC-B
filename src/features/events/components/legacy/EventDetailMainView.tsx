@@ -497,7 +497,7 @@ export function EventDetailInfoSection({
         )}
       </section>
 
-      {teamSplitSlot && <div class="detail-grid">{teamSplitSlot}</div>}
+      {teamSplitSlot}
 
       {hasConditions && (
         <section class="evd-card" data-evd-card="conditions">

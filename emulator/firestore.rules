@@ -61,6 +61,13 @@ service cloud.firestore {
         && authRole() == 'super_admin';
     }
 
+    // 好友申請 frq_、關注通知 flw_ 只由 socialAction（Admin SDK）寫；客戶端（含管理員）只能改已讀與刪除。
+    // 不分大小寫，與 DELIVER_INBOX_RESERVED_ID_RE 的 /i 一致（Opus 審 P3-2）。
+    // 前綴清單須與 functions/index.js DELIVER_INBOX_RESERVED_ID_RE 的 frq_／flw_ 分支一致（tests/unit/social-inbox-reserved-id.test.js 鎖住）。
+    function isServerOnlyInboxId(msgId) {
+      return msgId.matches('(?i)^(frq|flw)_.*');
+    }
+
 
     function hasUserPermissionGrantForUid(uid, perm) {
       let grantPath = /databases/$(database)/documents/userPermissionGrants/$(uid);
@@ -1402,7 +1409,10 @@ service cloud.firestore {
           'isSuperAdmin',
           'admin',
           'super_admin',
-          'customClaims'
+          'customClaims',
+          // 俱樂部最高職位鏡像只由 Functions onTeamStaffMirror 寫（站長 12-11 選乙）。
+          'clubRoleTop',
+          'clubRoleTopAt'
         ];
       }
 
@@ -1715,6 +1725,8 @@ service cloud.firestore {
         // 臨時取消標記五欄只由 Functions 寫（手動解除走 clearLateCancelRed Callable 並寫 auditLog），super_admin 也不得直寫。
         return !changed.hasAny([
           'uid', 'lineUserId', 'createdAt', 'phone', 'email', 'companions', 'eduChildren',
+          // 俱樂部最高職位鏡像只由 Functions onTeamStaffMirror 寫，super_admin 也不得直寫（站長 12-11 選乙）。
+          'clubRoleTop', 'clubRoleTopAt',
           'lateCancelLevel', 'lateCancelUntil', 'lateCancelReleaseAt', 'lateCancelRecent', 'lateCancelTotal',
           // lineDisplayName：登入函式用 Admin SDK 寫的 LINE 暱稱（賽事名單原始暱稱），super_admin 也不得直寫（顧問 §3.900）。
           'lineDisplayName'
@@ -2030,9 +2042,11 @@ service cloud.firestore {
       match /inbox/{msgId} {
         allow create: if false;  // 所有寫入透過 Cloud Function (Admin SDK)
         allow read: if isOwner(userId);
-        allow update: if (isOwner(userId)
+        // 2026-12-08 好友／關注：管理員改任意欄位限縮為非 frq_／flw_；frq_／flw_ 管理員也只能改已讀與刪除
+        // （取代 build-spec A.2 字面版「|| (isAdmin() && !isServerOnlyInboxId)」，因字面版連管理員改已讀也擋，與 A.4 測試表、顧問 §3.1429 第 1 點不符）。
+        allow update: if ((isOwner(userId) || isAdmin())
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read', 'readAt']))
-          || isAdmin();
+          || (isAdmin() && !isServerOnlyInboxId(msgId));
         allow delete: if isOwner(userId) || isAdmin();
       }
 
@@ -2052,6 +2066,39 @@ service cloud.firestore {
         allow read: if isOwner(userId);
         allow create, update, delete: if false;
       }
+
+      // ── 群組私訊（2026-12 草稿）── 本人可讀自己的群組 thread，寫入只走 Cloud Functions
+      match /pmGroupThreads/{groupId} {
+        allow read: if isOwner(userId);
+        allow create, update, delete: if false;
+      }
+    }
+
+    // ── 群組私訊（2026-12 草稿）── 所有寫入只走 pmGroupAction／reactPrivateMessage
+    match /pmGroups/{groupId} {
+      function pmgMemberPath() {
+        return /databases/$(database)/documents/pmGroups/$(groupId)/members/$(request.auth.uid);
+      }
+      allow get, list: if request.auth != null
+        && request.auth.uid in resource.data.memberUids;
+      allow write: if false;
+
+      match /members/{memberUid} {
+        allow read: if request.auth != null && exists(pmgMemberPath());
+        allow write: if false;
+      }
+      match /messages/{messageId} {
+        // 只看得到加入之後的訊息；查詢端須帶 where('seq', '>', joinedSeq)
+        allow read: if request.auth != null
+          && exists(pmgMemberPath())
+          && resource.data.seq > get(pmgMemberPath()).data.joinedSeq;
+        allow write: if false;
+      }
+    }
+
+    match /pmGroupAudit/{groupId} {
+      allow read, write: if false;
+      match /messages/{messageId} { allow read, write: if false; }
     }
 
     // ═══════════════════════════════════════════
@@ -2253,7 +2300,7 @@ service cloud.firestore {
       function isScopedTeamUpdateSafe() {
         let changed = request.resource.data.diff(resource.data).affectedKeys();
         return !changed.hasAny([
-            'id', 'creatorUid', 'ownerUid', 'createdVia',
+            'id', 'creatorUid', 'ownerUid', 'createdVia', 'joinGate', // 12-08 俱樂部加入開關 G2：joinGate 只經 Callable clubJoinGate 寫
             'captainUid', 'active', 'pinned', 'pinOrder', 'attentionEffectEnabled', 'attentionEffectColor',
             'teamExp', 'viewCount', 'views', 'wins', 'draws', 'losses', 'gf', 'ga', 'history',
             // T-090i：教學旗標與 createUserTeam 一致（建立時就拒絕 eduSettings），A 也會把 isTeaching／educationTag 當教學。
@@ -2375,6 +2422,15 @@ service cloud.firestore {
           && isSubgroupMemberAddSafe();
         allow delete: if isAuth()
           && (canManageAnyTeam() || isCurrentUserTeamCaptainOrLeader(teamId));
+      }
+
+      // ── 入隊申請集中文件（12-08 俱樂部統一 §10.8 一）──
+      // {teamId} 一律是俱樂部文件代號（舊俱樂部的公開代號由伺服器先解成文件代號）；一位申請人一份，只由 Functions（Admin SDK）寫。
+      // 讀：本隊幹部（主席／經理／教練）、全站管理；申請人只能讀自己那一份（一般成員 list 會被拒）。
+      match /joinRequests/{applicantUid} {
+        allow read: if isCurrentUserTeamStaff(teamId) || canManageAnyTeam() || isAdmin()
+          || (isAuth() && request.auth.uid == applicantUid);
+        allow write: if false;
       }
 
       // ── Education: Course Plans（課程方案）──
@@ -2946,6 +3002,25 @@ service cloud.firestore {
         || canManageAutoExpSiteConfig(docId)
         || canUpdateNotificationFeatureFlags(docId));
       allow delete: if false;
+    }
+
+    // ═══════════════════════════════════════════
+    //  Social Graph（好友／關注，2026-12-08）
+    //  只有本人可讀自己的名單（管理員也不行）；所有寫入只走 socialAction（Admin SDK）。
+    //  friendRequests/{fromUid}__{toUid} 伺服器專用，客戶端一律拒絕。
+    // ═══════════════════════════════════════════
+    match /socialGraph/{uid} {
+      allow get: if isOwner(uid);
+      allow list: if false;
+      allow write: if false;
+      match /meta/{docId} {
+        allow get: if isOwner(uid);
+        allow list, write: if false;
+      }
+    }
+
+    match /friendRequests/{reqId} {
+      allow read, write: if false;
     }
 
     // ═══════════════════════════════════════════
@@ -4065,6 +4140,13 @@ service cloud.firestore {
     match /clubCompMembers/{teamId} {
       allow get: if isAuth();
       allow list, create, update, delete: if false;
+    }
+
+    // 首頁站內搜尋索引（home-search 計畫 §2.2）：只含公開欄位（不含 UID、名單、聯絡方式），所有人可讀；
+    // 只有 Functions（Admin SDK）寫。獨立頂層路徑，不吃 events／teams 請求的運算式預算。
+    match /searchIndex/{docId} {
+      allow read: if true;
+      allow write: if false;
     }
 
     // ═══════════════════════════════════════════

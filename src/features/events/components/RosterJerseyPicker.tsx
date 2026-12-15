@@ -1,12 +1,14 @@
 /**
  * 名單球衣手動分隊選單：照 A `event-team-split.js#_tsToggleJerseyPicker`。
  * 點球衣不開名片，改在球衣右側滑出各隊球衣＋「✕ 取消分配」；右側放不下時往左翻。
+ * 站長 12-14：改直式選單（球衣＋隊名，每列 44px），隊名依色票八色六語；上下超出畫面時往內推。
  * 選單掛在 body（A 2026-04-30：避免被名單表格裁切），外框加 .legacy-ui 讓 activity.css 的 .jersey-picker 樣式套得到。
  */
 import type { JSX } from 'preact';
 import { createPortal } from 'preact/compat';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { SplitTeam } from '../data/team-split';
+import { teamLabel, teamSplitText } from '../data/team-split-labels';
 import { Jersey } from './legacy/TeamSplitSection';
 
 // 照 A：全站同時只開一個選單；開新的先收起舊的。
@@ -27,6 +29,7 @@ export function RosterJerseyPicker({ teams, children, onPick }: {
 }): JSX.Element {
   const [anchor, setAnchor] = useState<PickerAnchor | null>(null);
   const [flip, setFlip] = useState(false);
+  const [top, setTop] = useState(0);
   const [shown, setShown] = useState(false);
   const tapRef = useRef<HTMLSpanElement>(null);
   const layerRef = useRef<HTMLDivElement>(null);
@@ -36,6 +39,7 @@ export function RosterJerseyPicker({ teams, children, onPick }: {
     setAnchor(null);
     setShown(false);
     setFlip(false);
+    setTop(0);
   }
 
   function toggle(event: Event): void {
@@ -55,6 +59,10 @@ export function RosterJerseyPicker({ teams, children, onPick }: {
     const width = pickerRef.current?.scrollWidth || 0;
     const spaceRight = window.innerWidth - anchor.right - 8;
     setFlip(width > spaceRight && anchor.left > width + 8);
+    // 選單以球衣為中心；碰到畫面上下緣時往內推，不讓選項被切掉。
+    const height = pickerRef.current?.offsetHeight || 0;
+    const centered = anchor.mid - height / 2;
+    setTop(Math.max(8, Math.min(centered, window.innerHeight - height - 8)));
     // 鍵盤開啟時焦點移進選單（選單掛在 body 最後，否則 Tab 很難到）。
     pickerRef.current?.querySelector<HTMLElement>('.jersey-pick-item')?.focus({ preventScroll: true });
     const frame = requestAnimationFrame(() => setShown(true));
@@ -105,7 +113,7 @@ export function RosterJerseyPicker({ teams, children, onPick }: {
     return (
       <div
         key={key}
-        class="jersey-pick-item"
+        class={`jersey-pick-item${teamKey === null ? ' jersey-pick-item--cancel' : ''}`}
         role="button"
         tabIndex={0}
         title={title}
@@ -119,6 +127,7 @@ export function RosterJerseyPicker({ teams, children, onPick }: {
         }}
       >
         {jersey}
+        <span class="jersey-pick-label" aria-hidden="true">{title}</span>
       </div>
     );
   }
@@ -148,7 +157,7 @@ export function RosterJerseyPicker({ teams, children, onPick }: {
         <div ref={layerRef} class="legacy-ui legacy-chrome">
           <div
             class="jersey-picker-anchor"
-            style={`left:${Math.round(flip ? anchor.left : anchor.right)}px;top:${Math.round(anchor.mid)}px`}
+            style={`left:${Math.round(flip ? anchor.left : anchor.right)}px;top:${Math.round(top || anchor.mid)}px`}
           >
             <div
               ref={pickerRef}
@@ -157,11 +166,12 @@ export function RosterJerseyPicker({ teams, children, onPick }: {
             >
               {teams.map(team => item(
                 team.key,
-                team.name || team.key,
+                teamLabel(team),
                 team.key,
-                <Jersey color={team.color} letter={team.key} width={20} />,
+                <Jersey color={team.color} letter={team.key} width={26} ariaLabel={teamLabel(team)} />,
               ))}
-              {item('__cancel', '取消分配', null, <Jersey color="" letter="✕" width={20} ariaLabel="取消分配" />)}
+              {item('__cancel', teamSplitText('unassign'), null,
+                <Jersey color="" letter="✕" width={26} ariaLabel={teamSplitText('unassign')} />)}
             </div>
           </div>
         </div>,

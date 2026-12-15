@@ -1,0 +1,5 @@
+/* 分隊區 UI 預覽（只給 dev harness，不進正式 build）。 */
+body { margin: 0; background: var(--bg-root, var(--bg-primary)); }
+.tsu-root { max-width: 640px; margin: 0 auto; padding: 4px 12px 40px; }
+.tsu-roster { margin-top: 14px; }
+

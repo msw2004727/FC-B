@@ -131,6 +131,10 @@ describe('T-092 球員卡 CSS 不被舊個人頁樣式蓋掉', () => {
     expect(cardOverride('stat-num').body).toMatch(px(24));
     expect(cardOverride('stat-label').body).toMatch(px(11));
     expect(cardOverride('stat-label').body).toMatch(/font-weight:\s*400/);
+    // 站長 12-14：三格標籤不被動斷行，太長以省略號收尾；欄寬固定三等分不被字撐開
+    expect(cardOverride('stat-label').body).toMatch(/white-space:\s*nowrap/);
+    expect(cardOverride('stat-label').body).toMatch(/text-overflow:\s*ellipsis/);
+    expect(cardOverride('profile-stats').body).toMatch(/grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\)/);
     expect(body('.player-card-abbr')).toMatch(px(11));
     expect(body('.player-card-abbr')).toMatch(ls(1.5));
   });
@@ -149,14 +153,14 @@ describe('T-092 球員卡 CSS 不被舊個人頁樣式蓋掉', () => {
     const stageBox = card.find((r) => r.selector === '.player-card-stage')!;
     expect(stageBox.body).toMatch(sizeRe('width', PLAYER_CARD_SIZE.width));
     expect(stageBox.body).toMatch(sizeRe('height', PLAYER_CARD_SIZE.height));
-    // --pcu：退路＝固定倍率（不支援 cqw 的瀏覽器 242px 寬）；支援時＝卡寬／220、撐滿容器、桌機上限 360px
+    // --pcu：退路＝固定倍率（不支援 cqw 的瀏覽器 242px 寬）；支援時＝卡寬／220、撐滿容器、上限 288px（站長 12-14 縮 80%）
     const spin = card.filter((r) => r.selector === '.player-card-spin').map((r) => r.body);
     expect(spin[0]).toMatch(new RegExp(`--pcu:\\s*${PLAYER_CARD_DOM_SCALE}px`));
     expect(spin[0]).toMatch(new RegExp(`width:\\s*${Math.round(PLAYER_CARD_SIZE.width * PLAYER_CARD_DOM_SCALE)}px`));
     expect(spin[1]).toMatch(new RegExp(`--pcu:\\s*calc\\(100cqw / ${PLAYER_CARD_SIZE.width}\\)`));
     expect(spin[1]).toMatch(/container-type:\s*inline-size/);
     expect(spin[1]).toMatch(/width:\s*100%/);
-    expect(spin[1]).toMatch(/max-width:\s*360px/);
+    expect(spin[1]).toMatch(/max-width:\s*288px/);
     expect(raw).toMatch(/@supports \(width: 1cqw\)/);
     // 站長 12-09：網頁卡面拿掉斜光（改閃卡彩色反光，src/ui/holo-foil.css），不留斜光樣式
     expect(card.some((r) => r.selector.includes('player-card-shine'))).toBe(false);

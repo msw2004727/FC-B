@@ -17,8 +17,11 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { Plugin } from 'vite';
 
-/** 不在 index.html 標籤裡、但每頁都用到的固定殼檔（相對 dist）。TopBar.tsx 的 LIGHT_WEBP／DARK_WEBP。 */
-export const SHELL_FIXED_URLS = ['index.html', 'assets/logo-black.webp', 'assets/logo-white.webp'] as const;
+/**
+ * 不在 index.html 標籤裡、但每頁都用到的固定殼檔（相對 dist）。TopBar.tsx 的 LIGHT_WEBP／DARK_WEBP。
+ * offline.html：導覽斷網或伺服器 5xx 時的退回頁（scripts/offline-page.ts，§3.1810），也用這兩張 logo。
+ */
+export const SHELL_FIXED_URLS = ['index.html', 'offline.html', 'assets/logo-black.webp', 'assets/logo-white.webp'] as const;
 
 export const ASSET_CACHE_NAME = 'fcb-assets';
 export const ASSET_CACHE_MAX_ENTRIES = 300;
@@ -109,6 +112,29 @@ export const isHashedAsset = ({ url, sameOrigin }: { url: URL; sameOrigin: boole
  * 不存進快取（CacheFirst 存錯會一直壞）。狀態碼由 cacheableResponse 的 statuses: [200] 把關。
  * 同上，函式會原樣搬進 sw.js，不得引用外部變數。
  */
+/**
+ * 導覽請求的斷網規則（Android 上架斷網畫面 Q1 選①，§3.1810）：
+ * - fetch 丟錯（斷網）或伺服器回 5xx：不用 fcb-pages 的舊頁，讓 NetworkFirst 拿不到回應，交給 precacheFallback 回 offline.html。
+ * - 只是慢（3 秒逾時）：逾時那次 cacheMatch 發生時 fetch 還沒失敗，照舊用 fcb-pages 上次的頁面。
+ * state 是 workbox 每個請求各自一份的外掛狀態。同上，函式會原樣搬進 sw.js，不得引用外部變數。
+ */
+export const navOfflineGuard = {
+  fetchDidSucceed: async ({ response }: { response: Response }): Promise<Response> => {
+    if (response.status >= 500) throw new Error(`navigate ${response.status}`);
+    return response;
+  },
+  fetchDidFail: async ({ state }: { state?: Record<string, unknown> }): Promise<void> => {
+    if (state) state.failed = true;
+  },
+  cachedResponseWillBeUsed: async ({
+    cachedResponse,
+    state,
+  }: {
+    cachedResponse?: Response;
+    state?: Record<string, unknown>;
+  }): Promise<Response | null> => (state && state.failed ? null : cachedResponse || null),
+};
+
 export const assetTypeGuard = {
   cacheWillUpdate: async ({ request, response }: { request: Request; response: Response }): Promise<Response | null> => {
     const type = (response.headers.get('content-type') || '').toLowerCase();

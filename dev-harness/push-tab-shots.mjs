@@ -2,7 +2,8 @@
 // 推播頁籤重設計（2026-12-14，站長同意預覽 push-tab-redesign）真元件截圖：沿用 webpush-w5 截圖台，
 // 腳本內自己起 vite（webpush-w5 設定）再關掉；推播 API 與 Callable 全是假的，非本機請求一律擋下。
 // 360／390／1280 × 淺深；每張自動量：介面文字截斷或折行、橫向捲動、console 錯誤。
-// 用法：node dev-harness/push-tab-shots.mjs <輸出資料夾>
+// 用法：node dev-harness/push-tab-shots.mjs <輸出資料夾> [只拍的輸出名，逗號分隔，例 main-on-more,main-off] [語系，逗號分隔，例 en,th；預設 zh-TW]
+// 只拍指定寬度：環境變數 SHOT_WIDTHS=360,390
 import { chromium } from '@playwright/test';
 import { createServer } from 'vite';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -21,11 +22,16 @@ const UA = {
 const SCENES = [
   ['main-off', 'off-unbound', 'capable', 'off'],
   ['main-on', 'on', 'capable', 'on'],
+  // 2026-12-14 版面微調：「這台裝置」的 ⋯ 展開（關閉按鈕置中）。
+  ['main-on-more', 'on', 'capable', 'on-more'],
   ['android', 'install', 'android', 'click-install'],
   ['ios', 'off-unbound', 'iphone', 'click-sheet'],
   ['line', 'off-unbound', 'lineAndroid', 'click-sheet'],
 ];
-const WIDTHS = { 'main-off': [360, 390, 1280], 'main-on': [360, 390, 1280], android: [360, 390, 1280], ios: [360, 390], line: [360, 390] };
+const ONLY = process.argv[3] ? new Set(process.argv[3].split(',')) : null;
+const LANGS = process.argv[4] ? process.argv[4].split(',') : ['zh-TW'];
+const ONLY_WIDTHS = process.env.SHOT_WIDTHS ? new Set(process.env.SHOT_WIDTHS.split(',').map(Number)) : null;
+const WIDTHS = { 'main-off': [360, 390, 1280], 'main-on': [360, 390, 1280], 'main-on-more': [360, 390, 1280], android: [360, 390, 1280], ios: [360, 390], line: [360, 390] };
 
 await mkdir(OUT, { recursive: true });
 const server = await createServer({ root: ROOT, configFile: join(ROOT, 'dev-harness/vite.webpush-w5.config.ts'), server: { port: 5493, strictPort: false }, logLevel: 'error' });
@@ -34,7 +40,7 @@ const BASE = server.resolvedUrls.local[0].replace(/\/$/, '');
 const browser = await chromium.launch({ args: ['--noerrdialogs'] });
 const report = { shots: [], problems: [], consoleErrors: [], blocked: [] };
 
-async function shoot(name, scene, kind, action, width, theme) {
+async function shoot(name, scene, kind, action, width, theme, lang) {
   const ua = kind === 'capable' ? (width >= 1000 ? UA.desktop : UA.android) : UA[kind];
   const ctx = await browser.newContext({ viewport: { width, height: width >= 1000 ? 800 : 760 }, deviceScaleFactor: width >= 1000 ? 1 : 2, colorScheme: theme, userAgent: ua, hasTouch: width < 1000 });
   await ctx.route('**/*', (r) => {
@@ -44,16 +50,19 @@ async function shoot(name, scene, kind, action, width, theme) {
     return r.abort();
   });
   const page = await ctx.newPage();
-  const tag = `${name}-${theme}-${width}`;
+  const tag = `${name}-${theme}-${width}${lang === 'zh-TW' ? '' : `-${lang}`}`;
   page.on('console', (m) => { if (m.type() === 'error') report.consoleErrors.push(`${tag}: ${m.text()}`); });
   page.on('pageerror', (e) => report.consoleErrors.push(`${tag}: ${e.message}`));
-  await page.goto(`${BASE}/dev-harness/webpush-w5.html?scene=${scene}&theme=${theme}`);
+  await page.goto(`${BASE}/dev-harness/webpush-w5.html?scene=${scene}&theme=${theme}&lang=${lang}`);
   await page.waitForFunction(() => window.__WP_READY === true, null, { timeout: 30000 });
   await page.click('#profile-quick-btn-line');
-  if (action === 'on') await page.waitForSelector('.pn-row.wp-block[data-wp-state="on"]', { timeout: 15000 });
+  if (action.startsWith('on')) await page.waitForSelector('.pn-row.wp-block[data-wp-state="on"]', { timeout: 15000 });
   else await page.waitForSelector('.wp-block .wp-open', { timeout: 15000 });
   await page.waitForSelector('#ne-toggle', { state: 'attached', timeout: 15000 });
-  if (action === 'click-install') {
+  if (action === 'on-more') {
+    await page.click('.pn-row.wp-block .pn-more');
+    await page.waitForSelector('.pn-detail .is-danger', { timeout: 15000 });
+  } else if (action === 'click-install') {
     await page.click('.wp-block .wp-open');
     await page.waitForSelector('.wp-sheet .wp-step-b', { timeout: 15000 });
   } else if (action === 'click-sheet') {
@@ -63,7 +72,7 @@ async function shoot(name, scene, kind, action, width, theme) {
   await page.waitForTimeout(700);
   const check = await page.evaluate(() => {
     const out = [];
-    const sel = '.pn-t, .pn-head, .pn-st, .pn-btn, .pn-fixed, .wp-row > span, .wp-row .line-notify-sub, .wp-open, .wp-opt-t, .wp-opt-s, .wp-step-t, .wp-step-s, .wp-step-b, .wp-skip, .wp-sheet .ui-modal__title, .ui-toast__message';
+    const sel = '.pn-t, .pn-head, .pn-tag, .pn-detail button, .pn-st, .pn-btn, .pn-fixed, .wp-row > span, .wp-row .line-notify-sub, .wp-open, .wp-opt-t, .wp-opt-s, .wp-step-t, .wp-step-s, .wp-step-b, .wp-skip, .wp-sheet .ui-modal__title, .ui-toast__message';
     for (const el of document.querySelectorAll(sel)) {
       const r = el.getBoundingClientRect();
       if (r.width === 0) continue;
@@ -89,7 +98,11 @@ async function shoot(name, scene, kind, action, width, theme) {
 
 try {
   for (const [name, scene, kind, action] of SCENES) {
-    for (const theme of ['light', 'dark']) for (const width of WIDTHS[name]) await shoot(name, scene, kind, action, width, theme);
+    if (ONLY && !ONLY.has(name)) continue;
+    for (const lang of LANGS) for (const theme of ['light', 'dark']) for (const width of WIDTHS[name]) {
+      if (ONLY_WIDTHS && !ONLY_WIDTHS.has(width)) continue;
+      await shoot(name, scene, kind, action, width, theme, lang);
+    }
   }
 } finally {
   await browser.close();

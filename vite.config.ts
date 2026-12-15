@@ -17,8 +17,10 @@ import {
   ASSET_CACHE_NAME,
   assetTypeGuard,
   isHashedAsset,
+  navOfflineGuard,
   swShellPrecache,
 } from './scripts/sw-shell.ts';
+import { offlinePage } from './scripts/offline-page.ts';
 // @ts-expect-error 純 JS 建置工具，無型別宣告
 import { appBuildMeta } from './scripts/build-meta.mjs';
 import { FIREBASE_CONFIG } from './src/data/firebase-config.ts';
@@ -147,7 +149,8 @@ function internalTestNoIndex(): Plugin {
  *   清單與理由見 scripts/sw-shell.ts。取代：原本 globPatterns 全部打包產物都預存（顧問 §3.567 選 (b)）。
  * - 其他分塊（/assets/ 帶雜湊的 .js／.css）第一次用到才存進執行期快取 fcb-assets（cache-first，只收 200 且型別對）。
  *   /assets/* 不存在時 Pages 回真 404（assets/404.html），404 不存、照原樣交給頁面，由 chunk-reload.ts 重載一次。
- * - 導覽請求 network-first：線上一律拿伺服器的 index.html（與現行 chunk 對應），3 秒逾時或離線才退回快取。
+ * - 導覽請求 network-first：線上一律拿伺服器的 index.html（與現行 chunk 對應），3 秒逾時才退回快取；
+ *   斷網或伺服器 5xx 回預存的 offline.html（scripts/offline-page.ts，§3.1810）。
  *   不用 stale-while-revalidate／cache-first：舊 shell 引用的舊 chunk 在新部署後已不存在會白屏（R-REL-013 同理）。
  * - Firestore、Functions、Storage 等其他請求一律不攔（沒有對應路由就不經 SW）。
  * - 註冊由 src/core/sw-control.ts 先讀 /runtime-config.json（遠端開關）再決定，所以 injectRegister 關閉。
@@ -205,8 +208,9 @@ const pwa = VitePWA({
     cleanupOutdatedCaches: true,
     runtimeCaching: [
       {
-        // 線上永遠用伺服器回應；3 秒沒回應或離線時，先用該網址上次的 HTML（最多保留 1 天），
-        // 再沒有就用預存的 index.html。舊 HTML 若引用已刪除的 chunk，由 chunk-reload.ts 重載一次接手。
+        // 線上永遠用伺服器回應；3 秒沒回應時先用該網址上次的 HTML（最多保留 1 天），舊 HTML 若引用已刪除的 chunk，
+        // 由 chunk-reload.ts 重載一次接手。斷網或伺服器 5xx 一律回預存的 offline.html（navOfflineGuard，§3.1810 Q1 選①）。
+        // 取代：原本斷網也先用上次的 HTML，再沒有才退回預存的 index.html；5xx 原樣顯示平台錯誤頁。
         urlPattern: ({ request }) => request.mode === 'navigate',
         handler: 'NetworkFirst',
         options: {
@@ -214,7 +218,8 @@ const pwa = VitePWA({
           networkTimeoutSeconds: 3,
           expiration: { maxEntries: 30, maxAgeSeconds: 24 * 60 * 60 },
           cacheableResponse: { statuses: [200] },
-          precacheFallback: { fallbackURL: 'index.html' },
+          plugins: [navOfflineGuard],
+          precacheFallback: { fallbackURL: 'offline.html' },
         },
       },
       {
@@ -235,7 +240,7 @@ const pwa = VitePWA({
 
 export default defineConfig({
   // T-042d／T-093：index.html 冷啟動提早 REST。橫幅與活動文件各一段 script、各自外掛；emulator 建置整段移除。
-  plugins: [preact(), earlyBannersHtml({ projectId: FIREBASE_CONFIG.projectId }), earlyEventHtml({ projectId: FIREBASE_CONFIG.projectId }), appBuildMeta(), internalTestNoIndex(), bootPreloadHtml(), entryPreload.plugin, swShell.plugin, pwa],
+  plugins: [preact(), earlyBannersHtml({ projectId: FIREBASE_CONFIG.projectId }), earlyEventHtml({ projectId: FIREBASE_CONFIG.projectId }), appBuildMeta(), internalTestNoIndex(), bootPreloadHtml(), entryPreload.plugin, offlinePage(), swShell.plugin, pwa],
   css: {
     // 舊版 A 的 CSS 原檔照搬，打包時限定到 .legacy-ui（見 scripts/legacy-css-scope.mjs）
     postcss: { plugins: [legacyCssScope()] },

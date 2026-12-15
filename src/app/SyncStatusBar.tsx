@@ -3,11 +3,13 @@
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { on } from '@/core/events';
-import { lt } from '@/i18n/i18n';
+import { useLegacyT } from '@/i18n/i18n';
 import { OFFLINE_SYNC_MSG } from '@/core/unavailable';
 import type { SyncBarState } from '@/core/sync-status';
 
 export function SyncStatusBar(): JSX.Element {
+  // 語系切換時重新 render；離線文字走舊版翻譯包（§3.1810 提示條新樣式，原本各語系都顯示中文）。
+  const lt = useLegacyT();
   const [state, setState] = useState<SyncBarState>(() => {
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
       return 'offline';
@@ -107,7 +109,7 @@ export function SyncStatusBar(): JSX.Element {
       <div id="sync-bar" class={`sync-bar${modifierClass}`} aria-live="polite">
         <div class="sync-bar__track" />
         <div class="sync-bar__msg">
-          <span class="sync-bar__text">{text}</span>
+          <span class="sync-bar__text">{text === OFFLINE_SYNC_MSG ? lt(OFFLINE_SYNC_MSG) : text}</span>
           <button
             class="sync-bar__retry"
             type="button"

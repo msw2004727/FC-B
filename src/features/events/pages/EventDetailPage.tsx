@@ -27,8 +27,7 @@ import {
   type TeamRegistration,
 } from '../data/team-split';
 import {
-  TeamInfoCards,
-  TeamBatchButtons,
+  TeamSplitPanel,
   TeamSelectUI,
 } from '../components/legacy/TeamSplitSection';
 import { getEventLimitedTeamIds, loadEventStaffTeamIds } from '../data/team-staff';
@@ -462,6 +461,8 @@ function EventDetailSession({
   const teamLoadRef = useRef<Promise<TeamRegistration[]> | null>(null);
   const teamLoadSequence = useRef(0);
   const teamBatchPending = useRef(false);
+  // 站長 12-14：分隊寫入中批次鈕停用（整批顯示「處理中」）；鎖仍以 teamBatchPending 為準，這個 state 只管畫面。
+  const [teamBusyAction, setTeamBusyAction] = useState<TeamBatchAction | 'pick' | null>(null);
   const alive = useRef(true);
   const sequence = useRef(0);
   const rosterSequence = useRef(0);
@@ -1360,6 +1361,7 @@ function EventDetailSession({
       return;
     }
     teamBatchPending.current = true;
+    setTeamBusyAction(action);
     const uid = currentViewer.current.uid;
     const session = sequence.current;
     // 樂觀更新會換新快照物件，比快照本身會讓失敗時不還原、不提示；改比 eventDocId＋session。
@@ -1390,6 +1392,7 @@ function EventDetailSession({
       if (isCurrent()) toast.show({ message: '分隊更新失敗，請稍後再試' });
     } finally {
       teamBatchPending.current = false;
+      if (alive.current) setTeamBusyAction(null);
     }
   }
 
@@ -1411,6 +1414,7 @@ function EventDetailSession({
       return;
     }
     teamBatchPending.current = true;
+    setTeamBusyAction('pick');
     const uid = currentViewer.current.uid;
     const session = sequence.current;
     // 樂觀更新會換新快照物件，所以比 eventDocId＋session，不比快照本身。
@@ -1441,6 +1445,7 @@ function EventDetailSession({
       if (isCurrent()) toast.show({ message: '分隊更新失敗，請稍後再試' });
     } finally {
       teamBatchPending.current = false;
+      if (alive.current) setTeamBusyAction(null);
     }
   }
 
@@ -2611,14 +2616,16 @@ function EventDetailSession({
             waitlistCount={waitlistCount}
             nowMs={now}
             roles={roles}
-            teamSplitSlot={provisional ? null : <>
-              <TeamInfoCards event={event} registrations={teamDisplayRegistrations} />
-              <TeamBatchButtons
+            teamSplitSlot={provisional ? null : (
+              <TeamSplitPanel
                 event={event}
+                registrations={teamDisplayRegistrations}
+                showCounts={Boolean(viewer.uid)}
+                busyAction={teamBusyAction}
                 context={operateCtx}
                 onAction={action => { runTeamBatch(action).catch(() => {}); }}
               />
-            </>}
+            )}
             teamReservationReleaseSlot={provisional ? null : <HostTeamReservationList teams={reservation.releasable} disabled={busy || reservation.busy || refreshFailed} onRelease={reservation.openRelease} />}
             onOpenProfile={profile}
             onContactHost={() => {

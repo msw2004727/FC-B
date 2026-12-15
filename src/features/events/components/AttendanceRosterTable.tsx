@@ -363,6 +363,29 @@ export function AttendanceRosterTable({
     );
   }
 
+  /** 名單球衣；有分隊權限、不在編輯模式、有報名文件 ID 時包球衣選單（本人與代報夥伴共用）。 */
+  function renderRosterJersey(p: ConfirmedRosterPerson): JSX.Element | undefined {
+    if (!showJersey) return undefined;
+    const team = p.teamKey ? teams.find(candidate => candidate.key === p.teamKey) : undefined;
+    const jersey = (
+      <Jersey
+        color={team?.color || ''}
+        letter={team?.key || '?'}
+        width={20}
+        inline={false}
+        ariaLabel={team ? `${team.key} 隊 - ${team.name || ''}` : undefined}
+      />
+    );
+    // 照 A canPickTeam：有分隊權限、不在編輯模式、有報名文件 ID 才可點選。
+    const pickRegDocId = p.regDocId;
+    if (!(canPickTeam && onPickTeam && !tableEditing && pickRegDocId && teams.length > 0)) return jersey;
+    return (
+      <RosterJerseyPicker teams={teams} onPick={teamKey => onPickTeam(pickRegDocId, teamKey)}>
+        {jersey}
+      </RosterJerseyPicker>
+    );
+  }
+
   function renderNameCell(p: ConfirmedRosterPerson, meta: CompanionRowMeta): JSX.Element {
     let nameInner: JSX.Element;
     const groupStyle = `--cr-g:${companionGroupColorVar(meta.slot)}`;
@@ -384,6 +407,8 @@ export function AttendanceRosterTable({
           <span class="cr-pair" style={groupStyle}>
             <span class="cr-owner att-skew">{initial}</span>
             <span class="cr-cap att-skew"><span class="att-straight">{p.displayName}</span></span>
+            {/* 站長 12-14：代報夥伴也能分隊；teamKey 在夥伴自己的報名文件上。 */}
+            {renderRosterJersey(p)}
           </span>
         </span>
       );
@@ -394,20 +419,6 @@ export function AttendanceRosterTable({
         </span>
       );
     } else if (p.hasSelfReg) {
-      const team = p.teamKey ? teams.find(candidate => candidate.key === p.teamKey) : undefined;
-      const jersey = showJersey ? (
-        <Jersey
-          color={team?.color || ''}
-          letter={team?.key || '?'}
-          width={20}
-          inline={false}
-          ariaLabel={team ? `${team.key} 隊 - ${team.name || ''}` : undefined}
-        />
-      ) : undefined;
-      // 照 A canPickTeam：有分隊權限、不在編輯模式、有報名文件 ID 才可點選。
-      const pickRegDocId = p.regDocId;
-      const pickable = Boolean(jersey && canPickTeam && onPickTeam && !tableEditing
-        && pickRegDocId && teams.length > 0);
       const tag = (
         <UserTag
           uid={p.uid}
@@ -416,11 +427,7 @@ export function AttendanceRosterTable({
           lateCancel={lateCancelTags?.[p.uid]}
           disabled={!p.uid}
           nameClass="reg-name-ellipsis"
-          jersey={pickable && jersey && pickRegDocId && onPickTeam ? (
-            <RosterJerseyPicker teams={teams} onPick={teamKey => onPickTeam(pickRegDocId, teamKey)}>
-              {jersey}
-            </RosterJerseyPicker>
-          ) : jersey}
+          jersey={renderRosterJersey(p)}
           onOpenProfile={onOpenProfile}
         />
       );

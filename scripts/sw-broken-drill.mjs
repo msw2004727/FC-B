@@ -188,14 +188,17 @@ const state = async (page, tag) => {
   return out;
 };
 
-/** 伺服器斷線後開新分頁：能開＝SW 從預存拿到 index.html 與殼。 */
+/**
+ * 伺服器斷線後開新分頁：能開＝SW 接手導覽，回預存的頁面。
+ * 斷網畫面（§3.1810）起新版 SW 斷網回預存的 offline.html（有 #retry、沒有 module script）；舊版回 index.html 與殼。兩種都算。
+ */
 async function offlineOpens(context) {
   const page = await context.newPage();
   serverDown = true;
   let ok = false;
   try {
     await page.goto(`${origin}/`, { timeout: 8_000 });
-    ok = await page.evaluate(() => document.querySelectorAll('script[type="module"]').length > 0);
+    ok = await page.evaluate(() => document.querySelectorAll('script[type="module"]').length > 0 || !!document.querySelector('h1#msg + button#retry'));
   } catch {
     ok = false;
   }

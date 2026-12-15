@@ -1,11 +1,12 @@
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { lt } from '@/i18n/i18n';
+import { lt, useT } from '@/i18n/i18n';
 import {
   countTeamRegistrations,
   getSplitTeams,
   getTeamCap,
   getTeamSplit,
+  type SplitTeam,
   type TeamBatchAction,
   type TeamRegistration,
 } from '../../data/team-split';
@@ -14,6 +15,7 @@ import {
   type OperateContext,
   type OperateEvent,
 } from '../../data/operate-permissions';
+import { teamLabel, teamLineColor, teamSplitText } from '../../data/team-split-labels';
 
 const JERSEY_PATH = 'M10 1L1 6.5L4.5 9L5 25C5 26.1 5.9 27 7 27H25C26.1 27 27 26.1 27 25V9L30.5 6.5L22 1C22 1 20 5 16 5C12 5 10 1 10 1Z';
 
@@ -91,53 +93,109 @@ interface TeamDisplayProps {
   registrations: readonly TeamRegistration[];
 }
 
-// 照 A _tsRenderTeamInfoCards。
-export function TeamInfoCards({ event, registrations }: TeamDisplayProps): JSX.Element | null {
+const BATCH_ICONS: Record<TeamBatchAction, JSX.Element> = {
+  random: (
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M16 3h5v5" /><path d="M4 20 21 3" /><path d="M21 16v5h-5" /><path d="M15 15l6 6" /><path d="M4 4l5 5" />
+    </svg>
+  ),
+  fill: (
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5" /><path d="M19 8v6" /><path d="M16 11h6" />
+    </svg>
+  ),
+  reset: (
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5" />
+    </svg>
+  ),
+};
+
+function safeColor(color: string): string {
+  return (color || '').replace(/[^#0-9a-fA-F]/g, '');
+}
+
+/**
+ * 分隊卡（站長 12-14 選方向 A「計分板」）：取代 A 的 _tsRenderTeamInfoCards＋_tsRenderBatchButtons 兩塊。
+ * 人數、上限與超額警告照舊；另顯示未分隊人數與比例條。批次鈕只在 canManageTeamSplit 時出現，handler 不變。
+ * 站長 12-14：未登入訪客讀不到名單，只顯示球衣與隊名、不顯示人數；寫入中批次鈕停用，整批那顆顯示「處理中」。
+ */
+export function TeamSplitPanel({
+  event, registrations, context, onAction, showCounts = true, busyAction = null,
+}: TeamDisplayProps & {
+  event: OperateEvent;
+  context: OperateContext;
+  onAction: (action: TeamBatchAction) => void;
+  /** false＝訪客：不顯示人數、未分隊與比例條。 */
+  showCounts?: boolean;
+  /** 分隊寫入進行中：整批動作或 'pick'（名單單筆選隊）。 */
+  busyAction?: TeamBatchAction | 'pick' | null;
+}): JSX.Element | null {
+  useT();
   if (!getTeamSplit(event)?.enabled) return null;
   const teams = getSplitTeams(event);
   const counts = countTeamRegistrations(teams, registrations);
   const cap = getTeamCap(event);
+  const total = registrations.filter(reg => reg.status === 'confirmed').length;
+  const assigned = teams.reduce((sum, team) => sum + (counts[team.key] || 0), 0);
+  const unassigned = Math.max(0, total - assigned);
+  const canManage = canManageTeamSplit(context, event);
+  const vars = (team: SplitTeam): string =>
+    `--tc:${safeColor(team.color)};--tc-line:${safeColor(teamLineColor(team))}`;
+  const button = (action: TeamBatchAction, label: string, tone: string): JSX.Element => {
+    const running = busyAction === action;
+    return (
+      <button
+        type="button"
+        class={`tsp-btn${tone}${running ? ' is-busy' : ''}`}
+        disabled={busyAction !== null}
+        aria-busy={running ? 'true' : undefined}
+        onClick={() => onAction(action)}
+      >
+        {running ? <span class="tsp-spinner" aria-hidden="true" /> : BATCH_ICONS[action]}
+        <span>{running ? teamSplitText('busy') : label}</span>
+      </button>
+    );
+  };
   return (
-    <>
-      {teams.map(team => {
-        const count = counts[team.key] || 0;
-        return (
-          <div class="team-stat-card" key={team.key}>
-            <Jersey color={team.color} letter={team.key} width={20} />
-            {' '}
-            <span
-              class="team-stat-text"
-              style={cap && count > cap ? 'color:var(--warning);font-weight:700' : undefined}
-            >
-              {count}{cap ? `/${cap}` : ''}{' '}
-              <span>{lt('common.person', '人')}</span>
-            </span>
-          </div>
-        );
-      })}
-    </>
-  );
-}
-
-// 照 A _tsRenderBatchButtons；顯示與 handler 共用同一 helper。
-export function TeamBatchButtons({ event, context, onAction }: {
-  event: OperateEvent;
-  context: OperateContext;
-  onAction: (action: TeamBatchAction) => void;
-}): JSX.Element | null {
-  if (!getTeamSplit(event)?.enabled || !canManageTeamSplit(context, event)) return null;
-  return (
-    <div class="team-batch-actions">
-      <button type="button" class="batch-btn" onClick={() => onAction('random')}>
-        {lt('teamSplit.batch.random', '隨機')}
-      </button>
-      <button type="button" class="batch-btn" onClick={() => onAction('fill')}>
-        {lt('teamSplit.batch.fill', '補齊')}
-      </button>
-      <button type="button" class="batch-btn" onClick={() => onAction('reset')}>
-        {lt('teamSplit.batch.reset', '重置')}
-      </button>
-    </div>
+    <section class="evd-card tsp" data-evd-card="team-split">
+      <div class="tsp-head">
+        <h3 class="evd-card-title">{teamSplitText('title')}</h3>
+        {showCounts && unassigned > 0 && (
+          <span class="tsp-pending">{teamSplitText('unassigned')} <b>{unassigned}</b></span>
+        )}
+      </div>
+      <div class={`tsp-teams${showCounts ? '' : ' tsp-teams--plain'}`}>
+        {teams.map(team => {
+          const count = counts[team.key] || 0;
+          return (
+            <div class="team-stat-card tsp-team" key={team.key} style={vars(team)}>
+              <Jersey color={team.color} letter={team.key} width={30} ariaLabel={teamLabel(team)} />
+              {showCounts ? (
+                <span class={`team-stat-text tsp-num${cap && count > cap ? ' over' : ''}`}>
+                  <b>{count}</b>{cap ? <i>/{cap}</i> : null}<small> {lt('common.person', '人')}</small>
+                </span>
+              ) : <span class="tsp-name">{teamLabel(team)}</span>}
+            </div>
+          );
+        })}
+      </div>
+      {showCounts && total > 0 && (
+        <div class="tsp-bar" aria-hidden="true">
+          {teams.filter(team => counts[team.key]).map(team => (
+            <span key={team.key} style={`flex:${counts[team.key]};background:${safeColor(team.color)};${vars(team)}`} />
+          ))}
+          {unassigned > 0 && <span class="tsp-bar-rest" style={`flex:${unassigned}`} />}
+        </div>
+      )}
+      {canManage && (
+        <div class="tsp-actions">
+          {button('random', lt('teamSplit.batch.random', '隨機'), ' tsp-btn--primary')}
+          {button('fill', lt('teamSplit.batch.fill', '補齊'), '')}
+          {button('reset', lt('teamSplit.batch.reset', '重置'), ' tsp-btn--danger')}
+        </div>
+      )}
+    </section>
   );
 }
 

@@ -83,8 +83,8 @@
   "playerCard": {
     "title": "Thẻ cầu thủ",
     "scheduled": "Tham gia",
-    "completed": "Hoàn thành",
-    "attendRate": "Tỷ lệ tham dự",
+    "completed": "Hoàn tất",
+    "attendRate": "Tỷ lệ dự",
     "countedGames": "Tính {n} buổi",
     "clubs": "Câu lạc bộ",
     "share": "Chia sẻ thẻ cầu thủ",

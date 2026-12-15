@@ -28,6 +28,7 @@ import {
 } from './data/profile-writes';
 import { useViewer, type ViewerView } from './data/viewer';
 import { useUserRoles } from '@/data/user-roles';
+import { LAST_QUICK_TAB_STORAGE_KEY } from './components/legacy/quick-tab-memory';
 
 // 「我的」頁記憶體快取是模組層狀態：每個測試從空的開始。
 beforeEach(() => clearOwnProfileMemory());
@@ -360,6 +361,8 @@ beforeEach(async () => {
 afterEach(() => {
   cleanup();
   toast.clear();
+  // 「我的」頁籤記憶存在 localStorage，不讓上一個測試打開的頁籤影響下一個。
+  localStorage.removeItem(LAST_QUICK_TAB_STORAGE_KEY);
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   _setDictLoaderForTest(null);
@@ -1011,6 +1014,43 @@ describe('我的個人頁（A 版結構）', () => {
         fireEvent.click(quickBtn('friends'));
         expect(document.getElementById('profile-quick-panel')!.hidden).toBe(true);
         expect(isHiddenPane('stub-activity-records')).toBe(true);
+      });
+
+      it('頁籤記憶（站長 12-14）：上次打開「夥伴」，下次進頁就打開夥伴、不打開推播；記的頁籤不存在就回到推播', async () => {
+        const first = render(<ProfilePage />);
+        expect(await screen.findByText('王小明')).toBeTruthy();
+        fireEvent.click(quickBtn('mate'));
+        expect(localStorage.getItem(LAST_QUICK_TAB_STORAGE_KEY)).toBe('mate');
+        first.unmount();
+
+        const second = render(<ProfilePage />);
+        expect(await screen.findByText('王小明')).toBeTruthy();
+        await waitFor(() => expect(quickBtn('mate').getAttribute('aria-expanded')).toBe('true'));
+        expect(quickBtn('line').getAttribute('aria-expanded')).toBe('false');
+        second.unmount();
+
+        localStorage.setItem(LAST_QUICK_TAB_STORAGE_KEY, 'gone');
+        render(<ProfilePage />);
+        expect(await screen.findByText('王小明')).toBeTruthy();
+        await waitFor(() => expect(quickBtn('line').getAttribute('aria-expanded')).toBe('true'));
+      });
+
+      it('記憶是「報名」、網址帶 ?open=mate：打開夥伴，而且不改寫記憶（審查 P3-4）', async () => {
+        localStorage.setItem(LAST_QUICK_TAB_STORAGE_KEY, 'reg');
+        history.replaceState(null, '', '/profile?open=mate');
+        render(<ProfilePage />);
+        expect(await screen.findByText('王小明')).toBeTruthy();
+        await waitFor(() => expect(quickBtn('mate').getAttribute('aria-expanded')).toBe('true'));
+        expect(quickBtn('reg').getAttribute('aria-expanded')).toBe('false');
+        expect(localStorage.getItem(LAST_QUICK_TAB_STORAGE_KEY)).toBe('reg');
+      });
+
+      it('記的頁籤還沒出現時先開預設推播，但不把記憶改成推播（審查 P3-3）', async () => {
+        localStorage.setItem(LAST_QUICK_TAB_STORAGE_KEY, 'apply');
+        render(<ProfilePage />);
+        expect(await screen.findByText('王小明')).toBeTruthy();
+        await waitFor(() => expect(quickBtn('line').getAttribute('aria-expanded')).toBe('true'));
+        expect(localStorage.getItem(LAST_QUICK_TAB_STORAGE_KEY)).toBe('apply');
       });
 
       it('網址 ?open=mate 照舊打開指定頁籤，不打開推播', async () => {
