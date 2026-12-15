@@ -1,0 +1,110 @@
+{
+  "title": "Xóa tài khoản",
+  "entry": "Xóa tài khoản",
+  "entryCard": "Tài khoản",
+  "lead": "Sau khi xóa sẽ không thể khôi phục. Đăng nhập lại sẽ là tài khoản hoàn toàn mới.",
+  "delTitle": "Sẽ xóa",
+  "del": {
+    "profile": "Hồ sơ, danh thiếp, ảnh đại diện và thông tin liên hệ",
+    "regs": "Các đăng ký chưa bắt đầu sẽ tự động hủy",
+    "social": "Bạn bè, theo dõi, danh sách chặn và cài đặt thông báo",
+    "records": "Danh sách đen, vắng mặt và hủy muộn"
+  },
+  "keepTitle": "Sẽ giữ lại nhưng không còn liên kết với bạn",
+  "keep": {
+    "attend": "Số người tham gia sự kiện đã kết thúc, không hiển thị bạn",
+    "comments": "Bình luận và trả lời, tác giả đổi thành “Người dùng đã xóa”",
+    "pm": "Tin nhắn người kia đã nhận, người gửi như trên",
+    "cp": "Các giải đấu đang diễn ra, tự động xử lý khi kết thúc",
+    "pmAudit": "Bản sao kiểm toán tin nhắn xóa sau khoảng 180 ngày",
+    "receipt": "Hồ sơ xử lý, chỉ có mã vụ việc và thời gian",
+    "withdrawn": "Hồ sơ yêu cầu đã rút giữ 30 ngày",
+    "backup": "Bản sao trong bản sao lưu hết hạn sau tối đa khoảng 98 ngày"
+  },
+  "stepsTitle": "Lịch trình",
+  "steps": {
+    "coolK": "7 ngày",
+    "coolV": "Trong thời gian này sẽ không bắt đầu xử lý",
+    "withdrawK": "Rút",
+    "withdrawV": "Có thể rút trước khi bắt đầu xử lý",
+    "dutyK": "Xử lý trước",
+    "dutyV": "Chuyển chủ tịch CLB, kết thúc giao hữu",
+    "doneK": "30 ngày",
+    "doneV": "Hoàn tất và thông báo qua LINE Official Account"
+  },
+  "commentsNote": "Nếu bình luận có số điện thoại hoặc tên của bạn, hãy tự xóa trước.",
+  "dutyCallout": "Bạn là chủ tịch “{club}”",
+  "dutyCalloutHint": "Chuyển giao rồi mới bắt đầu xử lý",
+  "dutyGo": "Đến câu lạc bộ",
+  "agree": "Tôi hiểu không thể khôi phục sau khi xóa",
+  "submit": "Gửi yêu cầu xóa",
+  "submitting": "Đang gửi…",
+  "reauth": {
+    "title": "Đăng nhập lại để xác nhận",
+    "body": "Đăng nhập xong quay lại đây để gửi.",
+    "go": "Đăng nhập lại bằng LINE",
+    "cancel": "Hủy"
+  },
+  "demo": {
+    "title": "Tài khoản demo",
+    "body": "Tài khoản demo sẽ không thực sự gửi yêu cầu.",
+    "ok": "Đã hiểu"
+  },
+  "status": {
+    "submitted": "Đã gửi yêu cầu xóa",
+    "reviewing": "Đang chờ xác nhận",
+    "dutiesHold": "Cần xử lý nhiệm vụ trước",
+    "manualHold": "Đang được xử lý",
+    "processing": "Đang xử lý xóa",
+    "withdrawn": "Đã rút yêu cầu xóa"
+  },
+  "badge": {
+    "withdrawable": "Có thể rút",
+    "locked": "Không thể rút",
+    "withdrawn": "Đã rút"
+  },
+  "kv": {
+    "caseId": "Mã vụ việc",
+    "submittedAt": "Đã gửi",
+    "earliestStart": "Bắt đầu sớm nhất",
+    "dueAt": "Hạn hoàn tất",
+    "dueValue": "Trước {date}"
+  },
+  "dutyList": {
+    "chair": "Chuyển chủ tịch CLB",
+    "cpHost": "Kết thúc hoặc hủy giao hữu đang tổ chức"
+  },
+  "note": {
+    "submitted": "Hãy tự xóa bình luận muốn xóa trước khi bắt đầu xử lý.",
+    "reviewing": "Sẽ bắt đầu xử lý sau khi được xác nhận.",
+    "dutiesHold": "Xử lý xong nhiệm vụ mới bắt đầu xóa.",
+    "manualHold": "Chúng tôi sẽ thông báo lại cho bạn.",
+    "processing": "Hoàn tất sẽ thông báo qua LINE Official Account.",
+    "withdrawn": "Tài khoản dùng bình thường, cần bật lại thông báo web."
+  },
+  "withdraw": "Rút yêu cầu",
+  "withdrawConfirm": "Rút yêu cầu xóa?",
+  "withdrawOk": "Rút",
+  "withdrawDone": "Đã rút, tài khoản dùng bình thường",
+  "reapply": "Gửi lại yêu cầu",
+  "blocked": {
+    "title": "Đang xử lý xóa tài khoản",
+    "body": "Hoàn tất sẽ thông báo qua LINE Official Account.",
+    "help": "Có thắc mắc, nhắn tin @toosterx",
+    "home": "Về trang chủ"
+  },
+  "loadFailed": "Không tải được trạng thái yêu cầu",
+  "retry": "Thử lại",
+  "err": {
+    "disabled": "Tạm dừng nhận yêu cầu mới",
+    "rateLimited": "Gửi quá nhiều lần, vui lòng thử lại sau",
+    "dailyCap": "Hôm nay đã đủ yêu cầu, vui lòng thử lại ngày mai",
+    "reauth": "Vui lòng đăng nhập lại trước khi gửi",
+    "alreadyProcessing": "Đã bắt đầu xử lý, không thể rút",
+    "stale": "Trạng thái đã cập nhật, vui lòng xem lại",
+    "recordInvalid": "Dữ liệu yêu cầu bất thường, nhắn tin @toosterx",
+    "sessionExpired": "Phiên đăng nhập hết hạn, vui lòng đăng nhập lại",
+    "network": "Tạm thời không kết nối được, vui lòng thử lại",
+    "existing": "Bạn đã có một yêu cầu"
+  }
+}

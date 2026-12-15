@@ -1,0 +1,110 @@
+{
+  "title": "계정 삭제",
+  "entry": "계정 삭제",
+  "entryCard": "계정",
+  "lead": "삭제하면 되돌릴 수 없어요. 다시 로그인하면 완전히 새로운 계정이 돼요.",
+  "delTitle": "삭제되는 항목",
+  "del": {
+    "profile": "프로필, 명함, 프로필 사진, 연락처",
+    "regs": "아직 시작하지 않은 신청은 자동으로 취소돼요",
+    "social": "친구, 팔로우, 차단 목록, 알림 설정",
+    "records": "블랙리스트, 불참, 당일 취소 기록"
+  },
+  "keepTitle": "남지만 더 이상 나와 연결되지 않아요",
+  "keep": {
+    "attend": "종료된 이벤트의 참석 인원, 나는 표시되지 않아요",
+    "comments": "댓글과 답글, 작성자는 “삭제된 사용자”로 변경돼요",
+    "pm": "상대가 받은 메시지, 발신자는 위와 같아요",
+    "cp": "진행 중인 대회는 종료 후 자동 처리돼요",
+    "pmAudit": "메시지 감사 사본은 약 180일 후 삭제돼요",
+    "receipt": "처리 기록, 사건 번호와 시간만 남아요",
+    "withdrawn": "철회한 신청 기록은 30일간 보관돼요",
+    "backup": "백업 내 사본은 최대 약 98일 후 만료돼요"
+  },
+  "stepsTitle": "일정",
+  "steps": {
+    "coolK": "7일",
+    "coolV": "이 기간에는 처리를 시작하지 않아요",
+    "withdrawK": "철회",
+    "withdrawV": "처리 시작 전까지 철회할 수 있어요",
+    "dutyK": "먼저 처리",
+    "dutyV": "클럽 회장 이전, 친선 경기 종료",
+    "doneK": "30일",
+    "doneV": "이내에 완료되고 LINE 공식 계정으로 알려드려요"
+  },
+  "commentsNote": "댓글에 본인 전화번호나 이름이 있으면 먼저 직접 삭제해 주세요.",
+  "dutyCallout": "“{club}”의 회장이에요",
+  "dutyCalloutHint": "넘겨야 처리가 시작돼요",
+  "dutyGo": "클럽으로 이동",
+  "agree": "삭제 후 되돌릴 수 없음을 이해해요",
+  "submit": "삭제 신청 보내기",
+  "submitting": "보내는 중…",
+  "reauth": {
+    "title": "다시 로그인하여 본인 확인",
+    "body": "로그인 후 여기로 돌아와 전송을 완료해 주세요.",
+    "go": "LINE으로 다시 로그인",
+    "cancel": "취소"
+  },
+  "demo": {
+    "title": "데모 계정",
+    "body": "데모 계정은 실제로 신청되지 않아요.",
+    "ok": "확인"
+  },
+  "status": {
+    "submitted": "삭제 신청을 보냈어요",
+    "reviewing": "운영진 확인 대기 중",
+    "dutiesHold": "먼저 역할을 처리해야 해요",
+    "manualHold": "운영진이 처리 중",
+    "processing": "삭제 처리 중",
+    "withdrawn": "삭제 신청을 철회했어요"
+  },
+  "badge": {
+    "withdrawable": "철회 가능",
+    "locked": "철회 불가",
+    "withdrawn": "철회됨"
+  },
+  "kv": {
+    "caseId": "사건 번호",
+    "submittedAt": "제출",
+    "earliestStart": "처리 시작 가능",
+    "dueAt": "완료 기한",
+    "dueValue": "{date} 전까지"
+  },
+  "dutyList": {
+    "chair": "클럽 회장 이전",
+    "cpHost": "주최 중인 친선 경기 종료 또는 취소"
+  },
+  "note": {
+    "submitted": "삭제하고 싶은 댓글은 처리 시작 전에 직접 삭제해 주세요.",
+    "reviewing": "운영진이 확인하면 바로 처리를 시작해요.",
+    "dutiesHold": "역할을 처리한 후 삭제를 시작해요.",
+    "manualHold": "운영진이 다시 알려드릴게요.",
+    "processing": "완료되면 LINE 공식 계정으로 알려드려요.",
+    "withdrawn": "계정은 평소처럼 사용할 수 있어요. 웹 푸시는 다시 켜 주세요."
+  },
+  "withdraw": "신청 철회",
+  "withdrawConfirm": "삭제 신청을 철회할까요?",
+  "withdrawOk": "철회",
+  "withdrawDone": "철회했어요. 계정은 평소처럼 사용할 수 있어요.",
+  "reapply": "다시 신청",
+  "blocked": {
+    "title": "계정 삭제 처리 중",
+    "body": "완료되면 LINE 공식 계정으로 알려드려요.",
+    "help": "문의는 @toosterx로 DM해 주세요",
+    "home": "홈으로"
+  },
+  "loadFailed": "신청 상태를 불러올 수 없어요",
+  "retry": "다시 시도",
+  "err": {
+    "disabled": "현재 새 신청이 중지됐어요",
+    "rateLimited": "전송이 너무 많아요. 잠시 후 다시 시도해 주세요.",
+    "dailyCap": "오늘 신청이 끝났어요. 내일 다시 시도해 주세요.",
+    "reauth": "전송 전에 다시 로그인해 주세요",
+    "alreadyProcessing": "처리가 시작되어 철회할 수 없어요",
+    "stale": "상태가 업데이트됐어요. 다시 확인해 주세요.",
+    "recordInvalid": "신청 데이터에 문제가 있어요. @toosterx로 DM해 주세요.",
+    "sessionExpired": "로그인이 만료됐어요. 다시 로그인해 주세요.",
+    "network": "지금은 연결할 수 없어요. 다시 시도해 주세요.",
+    "existing": "이미 신청이 있어요"
+  }
+}
