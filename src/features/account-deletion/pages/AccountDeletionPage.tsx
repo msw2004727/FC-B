@@ -24,6 +24,28 @@ type Phase =
   | { kind: 'apply' }
   | { kind: 'status'; view: DeletionCaseView };
 
+/** 重新登入可能整頁導去 LINE 再回來：勾選先存這裡，回到本頁時還原並清掉（只存勾選，不存其他資料）。 */
+export const AGREED_KEY = 'fcb:accountDeletion:agreed';
+
+function takeSavedAgreed(): boolean {
+  try {
+    const saved = sessionStorage.getItem(AGREED_KEY) === '1';
+    sessionStorage.removeItem(AGREED_KEY);
+    return saved;
+  } catch {
+    return false;
+  }
+}
+
+function saveAgreed(on: boolean): void {
+  try {
+    if (on) sessionStorage.setItem(AGREED_KEY, '1');
+    else sessionStorage.removeItem(AGREED_KEY);
+  } catch {
+    /* 儲存空間不可用就略過：回來後重勾一次 */
+  }
+}
+
 function goBack(): void {
   if (typeof history !== 'undefined') history.back();
 }
@@ -34,7 +56,7 @@ export default function AccountDeletionPage(): JSX.Element {
   const viewer = useViewer();
   const uid = viewer.uid;
   const [phase, setPhase] = useState<Phase>({ kind: 'loading' });
-  const [agreed, setAgreed] = useState(false);
+  const [agreed, setAgreed] = useState(takeSavedAgreed);
   const [submitting, setSubmitting] = useState(false);
   const [withdrawing, setWithdrawing] = useState(false);
   const [errorKey, setErrorKey] = useState<string | null>(null);
@@ -124,9 +146,13 @@ export default function AccountDeletionPage(): JSX.Element {
 
   async function onReauth(): Promise<void> {
     setReauthOpen(false);
+    saveAgreed(agreed);
     try {
       await signIn();
+      // 沒有離開本頁（LIFF 內直接換發）：勾選還在畫面上，暫存清掉。
+      saveAgreed(false);
     } catch (err) {
+      if (!isLoginRedirectingError(err)) saveAgreed(false);
       if (!isLoginRedirectingError(err) && aliveRef.current) setErrorKey('err.reauth');
     }
   }

@@ -10,7 +10,11 @@ import { resolve, join } from 'node:path';
 const OUT = resolve(process.argv[2] || 'account-deletion-shots');
 const BASE = process.argv[3] || 'http://localhost:5287';
 const DPR = Number(process.argv[4] || 2);
-const MAIN = new Set(['entry', 'apply', 'submitted', 'processing', 'public']);
+// 第 5 個參數 line：用 LINE 內建瀏覽器（Android）的 UA，只截主要畫面。
+const LINE_UA = process.argv[5] === 'line'
+  ? 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36 Line/14.21.1/IAB'
+  : null;
+const MAIN = new Set(['entry', 'apply', 'submitted', 'processing', 'blocked', 'public']);
 const SCREENS = ['entry', 'apply', 'apply-duty', 'apply-paused', 'apply-ratelimit', 'reauth', 'login', 'submitted', 'reviewing',
   'duties', 'manual', 'manual-exec', 'processing', 'withdrawn', 'loading', 'loadfail', 'blocked', 'public'];
 const VIEWPORT_ONLY = new Set(['reauth', 'login', 'loading', 'loadfail', 'blocked']);
@@ -31,13 +35,14 @@ async function toWebp(page, png) {
   }, png.toString('base64'));
 }
 
-for (const name of SCREENS) {
-  const widths = MAIN.has(name) ? [360, 1280] : [360];
+for (const name of LINE_UA ? SCREENS.filter((n) => MAIN.has(n)) : SCREENS) {
+  const widths = MAIN.has(name) && !LINE_UA ? [360, 1280] : [360];
   for (const w of widths) {
     for (const theme of ['light', 'dark']) {
       const ctx = await browser.newContext({
         viewport: { width: w, height: w === 360 ? 760 : 860 }, deviceScaleFactor: w === 360 && name !== 'public' ? DPR : 1,
         colorScheme: theme, timezoneId: 'Asia/Taipei', locale: 'zh-TW',
+        ...(LINE_UA ? { userAgent: LINE_UA } : {}),
       });
       await ctx.route('**/*', (r) => {
         const url = r.request().url();

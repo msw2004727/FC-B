@@ -305,6 +305,10 @@ async function runSignIn(interactive: boolean): Promise<AuthUser> {
     // B1-02：Functions 對任何 LINE 驗證例外都回 unauthenticated（含 LINE API 暫時失敗），
     // 不能一收到就登出 LINE；先向 LINE 確認這顆權杖本身：有效＝暫時失敗，同一顆重試一次；
     // LINE 明確回 401＝權杖已失效，才登出 LINE（必要時自動重新登入一次）；確認不了照原錯誤拋出。
+    if (isAccountDeletionBlockedError(err)) {
+      emit('auth:account-deletion-blocked', {});
+      throw err;
+    }
     if (!isUnauthenticatedError(err)) throw err;
     const verdict = await probeLineAccessToken(liff);
     if (verdict === 'valid') {
@@ -384,6 +388,11 @@ async function redirectToLineLogin(
     liff.login({ redirectUri });
   }
   throw new LoginRedirectingError();
+}
+
+/** createCustomToken 對停用中（刪除執行中）的帳號回 permission-denied＋ACCOUNT_DELETION_IN_PROGRESS（FC functions/index.js）。 */
+export function isAccountDeletionBlockedError(err: unknown): boolean {
+  return Boolean(err && typeof err === 'object' && (err as { message?: unknown }).message === 'ACCOUNT_DELETION_IN_PROGRESS');
 }
 
 function isUnauthenticatedError(err: unknown): boolean {

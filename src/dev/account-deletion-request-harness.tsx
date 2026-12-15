@@ -13,13 +13,13 @@ import '@/features/profile/legacy/profile-glass.css';
 import { ProfileQuickBar, type QuickItem } from '@/features/profile/components/legacy/ProfileQuickBar';
 import {
   DeletionApplyView,
-  DeletionBlockedView,
   DeletionLoadingView,
   DeletionLoginView,
   DeletionStatusView,
   ReauthDialog,
 } from '@/features/account-deletion/components/DeletionScreens';
 import { DeletionEntry } from '@/features/account-deletion/entry';
+import DeletionBlockedOverlay from '@/features/account-deletion/components/BlockedOverlay';
 import type { DeletionCaseView } from '@/features/account-deletion/model';
 
 const params = new URLSearchParams(location.search);
@@ -128,7 +128,8 @@ function Page(): preact.JSX.Element {
     case 'withdrawn': return <Status view={caseOf('withdrawn', { submittedAt: null, withdrawableUntil: null, dueAt: null })} />;
     case 'loading': return <DeletionLoadingView onRetry={noop} onBack={noop} />;
     case 'loadfail': return <DeletionLoadingView failed onRetry={noop} onBack={noop} />;
-    case 'blocked': return <DeletionBlockedView onHome={noop} />;
+    // 登入被擋：正式是 App 收到 auth:account-deletion-blocked 後蓋在全站上的 BlockedOverlay。
+    case 'blocked': return <><EntryScreen /><DeletionBlockedOverlay onClose={noop} /></>;
     default: return <EntryScreen />;
   }
 }

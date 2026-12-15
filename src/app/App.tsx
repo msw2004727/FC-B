@@ -109,6 +109,8 @@ const LazyPmDialogHost = lazyComponent(() =>
 );
 // 右側私訊書籤（好友／關注抽屜）：lazy，書籤本身不讀資料，名單在抽屜打開時才載入。
 const LazyDmDock = lazyComponent(() => import('@/features/inbox/dock/DmDock'));
+// 3a：刪除帳號執行中、登入被擋時的整頁說明；收到 auth:account-deletion-blocked 才載入。
+const LazyDeletionBlocked = lazyComponent(() => import('@/features/account-deletion/components/BlockedOverlay'));
 // 收件匣共用訂閱（鈴鐺紅點與收件匣頁共用）：同樣 lazy，避免首屏帶入資料層。
 const LazyInboxStoreHost = lazyComponent(() =>
   import('@/features/inbox/components/InboxStoreHost').then((m) => ({ default: m.InboxStoreHost })),
@@ -230,6 +232,7 @@ export function App({
   // 'expired'＝LINE 權杖已失效（B1-02），顯示專屬文案；true＝一般登入失敗。
   const [loginError, setLoginError] = useState<boolean | 'expired'>(false);
   const [mobileHintOpen, setMobileHintOpen] = useState(false);
+  const [deletionBlocked, setDeletionBlocked] = useState(false);
   const menuRef = useRef<HTMLButtonElement>(null);
   const shellRef = useRef<HTMLDivElement>(null);
   const mounted = useRef(false);
@@ -348,6 +351,9 @@ export function App({
     const stopLineExpired = on('auth:line-session-expired', () => {
       if (!cancelled && currentUid.current === null) setLoginError('expired');
     });
+    const stopDeletionBlocked = on('auth:account-deletion-blocked', () => {
+      if (!cancelled) setDeletionBlocked(true);
+    });
 
     // 開在首頁且沒有登入旗標（真訪客）時，等首頁的公開讀取（events／banners／announcements）處理完才還原登入狀態：
     // Auth 一註冊進 Firestore，Firestore 的非同步佇列就會停到 Auth 初始化完成（T-041，見 data/firebase.ts）。
@@ -373,6 +379,7 @@ export function App({
       stopEvents();
       stopMobileHint();
       stopLineExpired();
+      stopDeletionBlocked();
       stopAuth?.();
       stopOfflineGuard();
       stopIdlePrefetch();
@@ -427,7 +434,10 @@ export function App({
           // 不從 @/data/auth 靜態匯入判斷函式：既有測試的 auth mock 沒有這個匯出（同 isLineSessionExpiredError 的判斷）。
           const expired = Boolean(err && typeof err === 'object' &&
             (err as { isLineSessionExpired?: unknown }).isLineSessionExpired === true);
-          setLoginError(expired ? 'expired' : true);
+          // 3a：刪除執行中被擋已有整頁說明（auth:account-deletion-blocked），不再疊一般登入失敗文案。
+          const deletionBlocked = Boolean(err && typeof err === 'object' &&
+            (err as { message?: unknown }).message === 'ACCOUNT_DELETION_IN_PROGRESS');
+          if (!deletionBlocked) setLoginError(expired ? 'expired' : true);
         }
       } finally {
         if (sequence === loginSequence.current) {
@@ -628,6 +638,9 @@ export function App({
         onCancel={closeMobileHint}
         onConfirm={confirmMobileHint}
       />
+      <Suspense fallback={null}>
+        {deletionBlocked && <LazyDeletionBlocked onClose={() => setDeletionBlocked(false)} />}
+      </Suspense>
       <ToastHost />
       <AppConfirmHost />
     </LocationProvider>

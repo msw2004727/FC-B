@@ -53,6 +53,12 @@ describe('請求形狀（對 FC functions/account-deletion-self.js）', () => {
     expect(NOTICE_VERSION).toMatch(/^v[0-9]{1,3}-[0-9]{8}$/);
   });
 
+  // 固定值釘住（照示範活動 id 的先例）：申請頁告知文字（會刪除、會保留、會留在別人那邊、時程）或公開說明頁
+  // 只要改動就要換版號，這裡與 FC 端的固定值測試要一起改。伺服器只檢查格式（account-deletion-self.js 35、273 行）。
+  it('目前告知版本固定為 v1-20261215', () => {
+    expect(NOTICE_VERSION).toBe('v1-20261215');
+  });
+
   it('submit 回 created:false 時照樣給現況', async () => {
     h.callFn.mockResolvedValueOnce({ created: false, case: CASE });
     await expect(submitDeletion()).resolves.toEqual({ created: false, view: CASE });

@@ -11,6 +11,7 @@ const h = vi.hoisted(() => ({
   toast: vi.fn(),
   viewer: { uid: 'U-test' as string | null, authPending: false },
   authTimeAgoMs: 0,
+  redirectErr: new Error('redirect'),
 }));
 
 vi.mock('@/data/callables', () => ({ callFn: h.callFn }));
@@ -21,7 +22,7 @@ vi.mock('@/data/reviewer-mode', () => ({
 }));
 vi.mock('@/data/auth', () => ({
   signIn: () => h.signIn(),
-  isLoginRedirectingError: () => false,
+  isLoginRedirectingError: (e: unknown) => e === h.redirectErr,
 }));
 vi.mock('@/data/firebase', () => ({
   getFirebase: async () => ({
@@ -34,7 +35,7 @@ vi.mock('@/features/profile/data/viewer', () => ({ useViewer: () => h.viewer }))
 vi.mock('@/ui/AppConfirm', () => ({ appConfirm: (...args: unknown[]) => h.confirm(...args) }));
 vi.mock('@/ui/Toast', () => ({ toast: { show: (...args: unknown[]) => h.toast(...args) } }));
 
-import AccountDeletionPage from './pages/AccountDeletionPage';
+import AccountDeletionPage, { AGREED_KEY } from './pages/AccountDeletionPage';
 
 const NONE = { caseId: null, status: 'none', canWithdraw: false, submittedAt: null, withdrawableUntil: null, dueAt: null, holdReason: null };
 const SUBMITTED = {
@@ -81,6 +82,7 @@ beforeEach(async () => {
   h.reviewer = false;
   h.viewer = { uid: 'U-test', authPending: false };
   h.authTimeAgoMs = 0;
+  sessionStorage.clear();
   await setLocale('zh-TW');
   await ensureFeatureLocale('account-deletion');
 });
@@ -156,6 +158,46 @@ describe('一般帳號', () => {
     });
     await waitFor(() => byText('刪除申請已撤回'));
     expect(h.callFn.mock.calls.map((c) => (c[1] as { action: string }).action)).toEqual(['status', 'withdraw']);
+  });
+
+  it('重新登入要整頁導去 LINE：勾選先存 sessionStorage', async () => {
+    h.authTimeAgoMs = 10 * 60 * 1000;
+    h.signIn.mockRejectedValueOnce(h.redirectErr);
+    h.callFn.mockResolvedValueOnce(NONE);
+    render(<AccountDeletionPage />);
+    await waitFor(() => button('送出刪除申請'));
+    await agreeAndSubmit();
+    await waitFor(() => byText('重新登入確認本人'));
+    await act(async () => {
+      fireEvent.click(button('用 LINE 重新登入'));
+    });
+    expect(h.signIn).toHaveBeenCalledTimes(1);
+    expect(sessionStorage.getItem(AGREED_KEY)).toBe('1');
+  });
+
+  it('LIFF 內直接換發成功（沒離開本頁）：暫存清掉', async () => {
+    h.authTimeAgoMs = 10 * 60 * 1000;
+    h.signIn.mockResolvedValueOnce({ uid: 'U-test' });
+    h.callFn.mockResolvedValueOnce(NONE);
+    render(<AccountDeletionPage />);
+    await waitFor(() => button('送出刪除申請'));
+    await agreeAndSubmit();
+    await waitFor(() => byText('重新登入確認本人'));
+    await act(async () => {
+      fireEvent.click(button('用 LINE 重新登入'));
+    });
+    expect(sessionStorage.getItem(AGREED_KEY)).toBeNull();
+    expect((document.body.querySelector('input[type="checkbox"]') as HTMLInputElement).checked).toBe(true);
+  });
+
+  it('從 LINE 回來：還原勾選並清掉暫存', async () => {
+    sessionStorage.setItem(AGREED_KEY, '1');
+    h.callFn.mockResolvedValueOnce(NONE);
+    render(<AccountDeletionPage />);
+    await waitFor(() => button('送出刪除申請'));
+    expect((document.body.querySelector('input[type="checkbox"]') as HTMLInputElement).checked).toBe(true);
+    expect(sessionStorage.getItem(AGREED_KEY)).toBeNull();
+    expect(button('送出刪除申請').disabled).toBe(false);
   });
 
   it('未登入 → 請先登入，不呼叫伺服器', async () => {

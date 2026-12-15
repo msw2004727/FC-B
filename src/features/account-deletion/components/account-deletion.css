@@ -140,6 +140,15 @@
 .ad-empty-title { margin: 0; font-size: var(--font-size-body); color: var(--color-text-secondary); }
 
 /* 執行中被登出 */
+/* 登入被擋時蓋在全站上（BlockedOverlay）。 */
+.ad-blocked-layer {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  overflow-y: auto;
+  background: var(--color-bg-root);
+}
+
 .ad-blocked {
   display: flex;
   flex-direction: column;
