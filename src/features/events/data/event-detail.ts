@@ -11,6 +11,7 @@
 
 import { getFirebase } from '@/data/firebase';
 import { registrations, resolveEventDocSnapshot } from '@/data/paths';
+import { isReviewerMode, readReviewerUid } from '@/data/reviewer-mode';
 
 import type { EventDoc, RegistrationDoc } from './types';
 
@@ -47,14 +48,18 @@ export async function loadEventDetail(publicId: string): Promise<LoadedEventDeta
  * Rules 是 `allow read: if isAuth()`（子集合與根集合同條件）。
  * 要等完整 Firebase context（auth 已註冊）再查；只拿 app＋firestore 會在憑證還沒附上時變成權限錯誤。
  * 因此維持 `getFirebase()`。
+ * 審查帳號（3b D6，顧問 §3.1786）：Rules 只放行 userId 等於自己的報名，整場查詢會被拒，
+ * 所以只查本人那幾筆（名單只會有自己）；一般使用者的查詢不變。
  */
 export async function loadEventRegistrations(eventDocId: string): Promise<RegistrationDoc[]> {
-  const [{ collection, getDocs, query }, ctx] = await Promise.all([
+  const [{ collection, getDocs, query, where }, ctx] = await Promise.all([
     import('firebase/firestore'),
     getFirebase(),
   ]);
 
-  const snap = await getDocs(query(collection(ctx.db, registrations(eventDocId))));
+  const ref = collection(ctx.db, registrations(eventDocId));
+  const reviewerUid = isReviewerMode() ? readReviewerUid() : null;
+  const snap = await getDocs(reviewerUid === null ? query(ref) : query(ref, where('userId', '==', reviewerUid)));
   const out: RegistrationDoc[] = [];
   snap.forEach((child) => {
     const data = child.data() as RegistrationDoc;
