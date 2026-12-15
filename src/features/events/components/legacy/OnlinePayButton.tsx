@@ -1,9 +1,10 @@
 import type { JSX } from 'preact';
-import { ONLINE_PAY_SOON } from '../../data/online-pay';
+import { useEventFormT } from '../event-form/form-i18n';
 import './online-pay-entry.css';
 
 /** 活動頁「線上支付」入口鈕（站長 12-02）：放在「取消報名」上方，按下開預留彈窗。 */
 export function OnlinePayButton({ onClick }: { onClick: () => void }): JSX.Element {
+  const ft = useEventFormT();
   return (
     <button type="button" class="opay-entry" id="detail-online-pay" onClick={onClick}>
       {/* 同表單 pay-teaser-icons 的 PAY_ICON_MAIN；不 import 那支，免得活動頁多載一個圖示 chunk（實測 +573 B gzip）。 */}
@@ -14,8 +15,8 @@ export function OnlinePayButton({ onClick }: { onClick: () => void }): JSX.Eleme
           <path d="M6.5 15h4" />
         </svg>
       </span>
-      線上支付
-      <span class="opay-pill">{ONLINE_PAY_SOON}</span>
+      {ft('detail.pay.title')}
+      <span class="opay-pill">{ft('detail.pay.soon')}</span>
     </button>
   );
 }

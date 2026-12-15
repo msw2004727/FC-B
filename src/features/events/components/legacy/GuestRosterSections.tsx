@@ -1,4 +1,5 @@
 import type { JSX } from 'preact';
+import { useEventFormT } from '../event-form/form-i18n';
 import { DetailAttendanceSummary } from './DetailAttendanceSummary';
 import {
   guestEventPeople,
@@ -56,6 +57,7 @@ export function GuestRosterSections({
   confirmedCount,
   waitlistCount,
 }: GuestRosterSectionsProps): JSX.Element {
+  const ft = useEventFormT();
   const confirmedPeople = guestEventPeople(event, 'participants');
   const waitlistPeople = guestEventPeople(event, 'waitlistNames');
 
@@ -79,7 +81,7 @@ export function GuestRosterSections({
             />
           ) : confirmedPeople.length === 0 ? (
             <div style="font-size:.8rem;color:var(--text-muted);padding:.3rem 0">
-              尚無報名
+              {ft('detail.attendance.guestEmpty')}
             </div>
           ) : (
             <GuestCapsuleList people={confirmedPeople} onOpenProfile={onOpenProfile} />
@@ -94,7 +96,7 @@ export function GuestRosterSections({
         {waitlistPeople.length > 0 && (
           <div class="detail-section">
             <div class="detail-section-title">
-              {`候補名單 (${waitlistPeople.length})`}
+              {ft('detail.attendance.guestWaitlistTitle', { n: waitlistPeople.length })}
             </div>
             <GuestCapsuleList people={waitlistPeople} onOpenProfile={onOpenProfile} />
           </div>

@@ -7,7 +7,8 @@ import {
   type ShareBuilderContext,
   type ShareEvent,
 } from './event-share-builders';
-import type { ShareChoice } from '../components/legacy/ShareActionSheet';
+import type { ShareChoice, ShareSheetLabels } from '../components/legacy/ShareActionSheet';
+import type { EventFormT } from '../components/event-form/form-i18n';
 
 type Liff = typeof import('@line/liff').default;
 export type ShareLiff = Pick<Liff, 'isLoggedIn' | 'isApiAvailable' | 'shareTargetPicker'>;
@@ -16,11 +17,12 @@ interface ShareOptions extends ShareBuilderContext {
   loggedIn: boolean;
   signal: AbortSignal;
   showToast: (message: string) => void;
+  ft?: EventFormT;
 }
 
 interface ShareDependencies {
   loadLiff: () => Promise<ShareLiff | null>;
-  showSheet: (canPicker: boolean, signal: AbortSignal) => Promise<ShareChoice>;
+  showSheet: (canPicker: boolean, signal: AbortSignal, title?: string, labels?: ShareSheetLabels) => Promise<ShareChoice>;
   copy: (text: string) => Promise<boolean>;
   nativeShare: ((data: ShareData) => Promise<void>) | undefined;
   openLine: (text: string) => void;
@@ -53,10 +55,10 @@ export function canUseShareTargetPicker(liff: ShareLiff | null): boolean {
 function dependencies(): ShareDependencies {
   return {
     loadLiff: loadShareLiff,
-    showSheet: async (canPicker, signal) => {
+    showSheet: async (canPicker, signal, title, labels) => {
       const module = await import('../components/legacy/ShareActionSheet');
       if (signal.aborted) return 'cancel';
-      return module.showShareActionSheet(canPicker, signal);
+      return module.showShareActionSheet(canPicker, signal, title, labels);
     },
     copy: copyToClipboard,
     nativeShare: typeof navigator !== 'undefined' && typeof navigator.share === 'function'
@@ -81,6 +83,7 @@ export async function shareEvent(
   const notify = (message: string): void => {
     if (current()) options.showToast(message);
   };
+  const say = (key: string, zh: string): string => (options.ft ? options.ft(key) : zh);
 
   try {
     const url = buildEventLiffUrl(event.id || '');
@@ -96,12 +99,23 @@ export async function shareEvent(
     const canPicker = canUseShareTargetPicker(liff);
 
     if (canPicker || options.loggedIn) {
-      const choice = await deps.showSheet(canPicker, options.signal);
+      const sheetLabels: ShareSheetLabels | undefined = options.ft ? {
+        friends: options.ft('detail.share.friends'),
+        friendsSub: options.ft('detail.share.friendsSub'),
+        community: options.ft('detail.share.community'),
+        communitySub: options.ft('detail.share.communitySub'),
+        toLine: options.ft('detail.share.toLine'),
+        copy: options.ft('detail.share.copy'),
+        copySub: options.ft('detail.share.copySub'),
+        cancel: options.ft('detail.share.cancel'),
+      } : undefined;
+      const sheetTitle = options.ft ? options.ft('detail.share.sheetTitle') : undefined;
+      const choice = await deps.showSheet(canPicker, options.signal, sheetTitle, sheetLabels);
       if (!current()) return;
 
       if (choice === 'line') {
         if (!canPicker || !liff || !canUseShareTargetPicker(liff)) {
-          notify('請在 LINE 中開啟以使用此功能');
+          notify(say('detail.share.lineOnly', '請在 LINE 中開啟以使用此功能'));
           return;
         }
         try {
@@ -110,9 +124,11 @@ export async function shareEvent(
             altText,
             contents: buildEventFlexMessage(event, url, { ...options, sharedAt }),
           }]);
-          notify(result ? '活動已分享到 LINE' : '分享已完成');
+          notify(result
+            ? say('detail.share.sharedToLine', '活動已分享到 LINE')
+            : say('detail.share.shared', '分享已完成'));
         } catch {
-          notify('分享失敗，請稍後再試');
+          notify(say('detail.share.failed', '分享失敗，請稍後再試'));
         }
         return;
       }
@@ -127,7 +143,9 @@ export async function shareEvent(
           sharedAt,
         );
         const ok = await deps.copy(text);
-        notify(ok ? '連結已複製' : '複製失敗');
+        notify(ok
+          ? say('detail.share.copied', '連結已複製')
+          : say('detail.share.copyFailed', '複製失敗'));
       }
       return;
     }
@@ -145,9 +163,11 @@ export async function shareEvent(
     }
     if (!current()) return;
     const ok = await deps.copy(altText);
-    notify(ok ? '分享內容已複製到剪貼簿' : '複製失敗，請手動複製');
+    notify(ok
+      ? say('detail.share.contentCopied', '分享內容已複製到剪貼簿')
+      : say('detail.share.manualCopyFailed', '複製失敗，請手動複製'));
   } catch {
-    notify('分享失敗，請稍後再試');
+    notify(say('detail.share.failed', '分享失敗，請稍後再試'));
   } finally {
     shareInProgress = false;
   }

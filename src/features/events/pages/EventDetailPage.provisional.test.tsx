@@ -39,7 +39,10 @@ vi.mock('../data/signup-state', async (original) => {
   const actual = await original<typeof import('../data/signup-state')>();
   return {
     ...actual,
-    syncIssueButtonState: () => ({ ...actual.syncIssueButtonState(), ...(mock.syncOverride ?? {}) }),
+    syncIssueButtonState: (...args: Parameters<typeof actual.syncIssueButtonState>) => ({
+      ...actual.syncIssueButtonState(...args),
+      ...(mock.syncOverride ?? {}),
+    }),
   };
 });
 vi.mock('@/data/user-roles', () => ({

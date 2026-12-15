@@ -41,7 +41,7 @@ describe('buildRegCapacityBar', () => {
     ]);
     expect(m.mainBasis).toBe(100);
     expect(m.waitBasis).toBe(0);
-    expect(m.legend.map(i => `${i.label} ${i.count}`)).toEqual(['一般 10', '團隊 4', '保留 4']);
+    expect(m.legend.map(i => `${i.labelKey} ${i.count}`)).toEqual(['general 10', 'team 4', 'teamOpen 4']);
   });
 
   it('情境甲：額滿 24、候補 3，候補膠囊按比例（上限＋候補）', () => {
@@ -56,7 +56,7 @@ describe('buildRegCapacityBar', () => {
     const m = bar({ confirmedCount: 24, waitlistCount: 40 })!;
     expect(m.waitBasis).toBe(REG_BAR_MAX_WAIT_SHARE * 100);
     expect(m.mainBasis).toBe(70);
-    expect(m.legend.map(i => `${i.label} ${i.count}`)).toEqual(['已報 24', '候補 40']);
+    expect(m.legend.map(i => `${i.labelKey} ${i.count}`)).toEqual(['joined 24', 'wait 40']);
   });
 
   it('usedSlots > reservedSlots：團隊已報只算保留額內，其餘算一般', () => {
@@ -85,7 +85,7 @@ describe('buildRegCapacityBar', () => {
 
   it('沒有團隊已報時一般段標「已報」，圖例只列數量 > 0 的項目', () => {
     const m = bar({ confirmedCount: 12, reservedRemainingCount: 4 })!;
-    expect(m.legend.map(i => `${i.label} ${i.count}`)).toEqual(['已報 12', '保留 4']);
+    expect(m.legend.map(i => `${i.labelKey} ${i.count}`)).toEqual(['joined 12', 'teamOpen 4']);
   });
 });
 

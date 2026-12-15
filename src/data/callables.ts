@@ -76,6 +76,8 @@ import type {
   IncrementEventViewCountResponse,
   IssueQaTestTokenRequest,
   IssueQaTestTokenResponse,
+  IssueReviewerTokenRequest,
+  IssueReviewerTokenResponse,
   ListEduCourseEnrollmentSummariesRequest,
   ListEduCourseEnrollmentSummariesResponse,
   ListEduCourseEnrollmentsRequest,
@@ -168,6 +170,7 @@ import type {
 import { CALLABLES, type CallableName } from './contract/callables';
 import { getFirebase, shouldUseEmulator } from './firebase';
 import { moduleLoadFailedError } from '@/core/module-load-error';
+import { isReviewerMode, REVIEWER_AUTH_INDEPENDENT_CALLABLES, REVIEWER_DENIED } from './reviewer-mode';
 
 // ── 名稱 → request/response 型別映射 ─────────────────
 
@@ -231,6 +234,7 @@ export interface CallableMap {
     res: IncrementEventViewCountResponse;
   };
   issueQaTestToken: { req: IssueQaTestTokenRequest; res: IssueQaTestTokenResponse };
+  issueReviewerToken: { req: IssueReviewerTokenRequest; res: IssueReviewerTokenResponse };
   lineLoginHandoff: { req: LineLoginHandoffRequest; res: LineLoginHandoffResponse };
   listEduCourseEnrollmentSummaries: {
     req: ListEduCourseEnrollmentSummariesRequest;
@@ -436,11 +440,13 @@ export async function callFn<N extends CallableName>(
 ): Promise<ResponseOf<N>> {
   // ASSUMPTION: 為滿足密碼不落地與 emulator 同路徑，須補此分支，超出原列兩處型別登錄。
   // QA request 不得進 recorder，原始錯誤也不得進 CallableError.details。
-  if (name === 'issueQaTestToken') {
+  // 審查登入（issueReviewerToken，3b）同樣帶密碼，走同一條（錯誤一律收成同一句，與伺服器「不透露原因」一致）。
+  if (name === 'issueQaTestToken' || name === 'issueReviewerToken') {
+    const failure = name === 'issueQaTestToken' ? '[auth] QA login failed' : '[auth] reviewer login failed';
     try {
       if (isMockMode()) {
         const handler = mocks.get(name);
-        if (!handler) throw new Error('[auth] QA login failed');
+        if (!handler) throw new Error(failure);
         const response = await handler(request);
         return response as ResponseOf<N>;
       }
@@ -454,8 +460,13 @@ export async function callFn<N extends CallableName>(
       const result = await callable(request);
       return result.data;
     } catch {
-      throw new Error('[auth] QA login failed');
+      throw new Error(failure);
     }
+  }
+
+  // 審查模式（3b）：伺服器對審查帳號一律回 REVIEWER_DENIED，這裡先在本機給同一個錯誤，不打出去（省呼叫、不留伺服器 log）。
+  if (isReviewerMode() && !REVIEWER_AUTH_INDEPENDENT_CALLABLES.includes(name)) {
+    throw new CallableError('permission-denied', REVIEWER_DENIED);
   }
 
   recordCall(name, request);

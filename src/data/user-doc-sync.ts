@@ -37,6 +37,7 @@ import {
   type LineLoginProfile,
 } from './user-doc-payload';
 import { assertAllowedFields } from './write-guard';
+import { isReviewerMode } from './reviewer-mode';
 
 type Data = Record<string, unknown>;
 
@@ -364,6 +365,8 @@ export function syncUserDoc(uid: string): Promise<UserDocSyncResult> {
 
 /** 宿主用：不阻斷登入，失敗只留結構化警告（不含 uid）；暫時性錯誤下次進站重試，確定會失敗的 24 小時內不重試。 */
 export function startUserDocSync(uid: string): Promise<UserDocSyncResult | null> {
+  // 審查帳號（3b 設計書 2.3）：登入後的自動寫入一律跳過，否則每次登入都撞 Rules 拒絕。
+  if (isReviewerMode()) return Promise.resolve(null);
   return syncUserDoc(uid).catch((err: unknown) => {
     const cause = err instanceof UserDocSyncError ? err.cause : err;
     console.warn('[user-doc-sync] 會員文件同步失敗', {

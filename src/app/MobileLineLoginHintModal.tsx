@@ -7,6 +7,8 @@ import { lt, useT } from '@/i18n/i18n';
 import { getMiniAppShareUrl } from '@/ui/mini-app-share-url';
 import { isIosStandalone, LOGIN_HANDOFF_ENABLED } from '@/data/login-redirect';
 import { isStandalonePwa } from '@/features/pwa/pwa-install';
+import { useLocation } from 'preact-iso';
+import { isAndroidApp } from '@/core/android-app';
 import './MobileLineLoginHintModal.css';
 
 export interface MobileLineLoginHintModalProps {
@@ -22,6 +24,28 @@ function hintLabel(
 ): string {
   const value = translate(key);
   return value === key ? fallback : value;
+}
+
+/**
+ * 審查專用登入入口（3b，站長 12-14 定案）：提示框最下方灰色小字，與「取消」隔一條細線。
+ * 只在 Android App 內出現（core/android-app.ts）；拆成子元件，一般瀏覽器不會用到路由。
+ */
+function ReviewerSignInLink({ label, onBeforeRoute }: { label: string; onBeforeRoute: () => void }): JSX.Element {
+  const { route } = useLocation();
+  return (
+    <div class="rv-hint-foot">
+      <button
+        type="button"
+        class="rv-hint-link"
+        onClick={() => {
+          onBeforeRoute();
+          route('/review-login');
+        }}
+      >
+        {label}
+      </button>
+    </div>
+  );
 }
 
 export function MobileLineLoginHintModal({
@@ -145,6 +169,12 @@ export function MobileLineLoginHintModal({
           >
             {lt('common.cancel', '取消')}
           </button>
+          {isAndroidApp() && (
+            <ReviewerSignInLink
+              label={hintLabel(translate, 'lineLoginHint.reviewerSignIn', 'Reviewer sign-in')}
+              onBeforeRoute={onCancel}
+            />
+          )}
         </div>
       </div>
     </div>

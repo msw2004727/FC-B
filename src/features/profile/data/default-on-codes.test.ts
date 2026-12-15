@@ -52,6 +52,9 @@ describe('canHostCompetition 真值表', () => {
     ['admin 讀取失敗', { uid: 'u1', role: 'admin', permissionSources: { disabledCodes: null } }, false],
     ['自訂角色含碼', { uid: 'u1', role: 'custom_role', permissionSources: { disabledCodes: [COMPETITION_HOST_CODE] } }, false],
     ['自訂角色缺欄位', { uid: 'u1', role: 'custom_role', permissionSources: {} }, true],
+    // 3b T2（顧問 §3.1740）：viewer.ts 對「非內建角色且角色文件不存在」給 null；與 functions-cp host-permission 同語意。
+    ['未知角色＋無文件→關', { uid: 'u1', role: 'reviewer', permissionSources: { disabledCodes: null } }, false],
+    ['自訂角色＋有文件→照開關', { uid: 'u1', role: 'custom_role', permissionSources: { disabledCodes: [] } }, true],
     ['permissionSources 缺省（測試替身）', { uid: 'u1', role: 'coach' }, true],
   ] as const)('%s', (_name, viewer, expected) => {
     expect(canHostCompetition(viewer)).toBe(expected);

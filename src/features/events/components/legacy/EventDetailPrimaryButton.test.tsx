@@ -119,6 +119,30 @@ describe('EventDetailPrimaryButton', () => {
     expect(container.querySelector('.signup-glow-wrap')?.classList.contains('loading')).toBe(true);
   });
 
+  it('busy 時 kind: waitlist 顯示候補中...（不看 label）', () => {
+    const { container } = renderButton({
+      state: makeState({ kind: 'waitlist', label: 'Join waitlist' }),
+      busy: true,
+    });
+    expect(container.querySelector('button')?.textContent).toContain('候補中...');
+  });
+
+  it('busy 時 kind: guestWaitlist 顯示候補中...（不看 label）', () => {
+    const { container } = renderButton({
+      state: makeState({ kind: 'guestWaitlist', label: 'Join waitlist' }),
+      busy: true,
+    });
+    expect(container.querySelector('button')?.textContent).toContain('候補中...');
+  });
+
+  it('busy 時 kind: signup 顯示報名中...', () => {
+    const { container } = renderButton({
+      state: makeState({ kind: 'signup', label: 'Sign up' }),
+      busy: true,
+    });
+    expect(container.querySelector('button')?.textContent).toContain('報名中...');
+  });
+
   it('取消候補 busy 文字照 U-028', () => {
     const { container } = renderButton({
       state: makeState({

@@ -1,6 +1,7 @@
 import { parseEventStartMs } from '@/core/event-time';
 import { parseTaipei, taipeiParts } from '@/core/taipei-time';
 import type { SignupProfile } from './signup-profile';
+import type { EventFormT } from '../components/event-form/form-i18n';
 
 /**
  * 活動報名限制的純函式。
@@ -53,9 +54,13 @@ export function getEventGenderSignupState(
 }
 
 // A `event-list-helpers.js#_getEventGenderDetailText`（第 178～182 行）
-function getEventGenderDetailText(event: { genderRestrictionEnabled?: unknown; allowedGender?: unknown }): string {
+function getEventGenderDetailText(
+  event: { genderRestrictionEnabled?: unknown; allowedGender?: unknown },
+  ft?: EventFormT,
+): string {
   const allowedGender = getEventAllowedGender(event);
   if (!allowedGender) return '';
+  if (ft) return allowedGender === '男' ? ft('detail.restrict.maleOnly') : ft('detail.restrict.femaleOnly');
   return allowedGender === '男' ? '限男性報名' : '限女性報名';
 }
 
@@ -63,9 +68,14 @@ function getEventGenderDetailText(event: { genderRestrictionEnabled?: unknown; a
 export function getEventGenderRestrictionMessage(
   event: { genderRestrictionEnabled?: unknown; allowedGender?: unknown },
   reason: string,
+  ft?: EventFormT,
 ): string {
-  const detailText = getEventGenderDetailText(event);
+  const detailText = getEventGenderDetailText(event, ft);
   if (!detailText) return '';
+  if (ft) {
+    if (reason === 'missing_gender') return ft('detail.restrict.genderMissing', { detail: detailText });
+    return ft('detail.restrict.genderMismatch', { detail: detailText });
+  }
   if (reason === 'missing_gender') return `${detailText}，請先到個人資料填寫性別`;
   return `${detailText}，目前無法報名`;
 }
@@ -73,9 +83,11 @@ export function getEventGenderRestrictionMessage(
 // A `event-list-helpers.js#_getEventGenderRibbonText`（第 166～170 行）
 export function getEventGenderRibbonText(
   event: { genderRestrictionEnabled?: unknown; allowedGender?: unknown },
+  ft?: EventFormT,
 ): string {
   const allowedGender = getEventAllowedGender(event);
   if (!allowedGender) return '';
+  if (ft) return allowedGender === '男' ? ft('detail.restrict.maleRibbon') : ft('detail.restrict.femaleRibbon');
   return allowedGender === '男' ? '男生限定' : '女生限定';
 }
 
@@ -164,10 +176,12 @@ export function getEventAgeSignupState(
 export function getEventAgeRestrictionButtonText(
   event: { minAge?: unknown },
   state: AgeSignupState,
+  ft?: EventFormT,
 ): string {
-  if (state.reason === 'profile-syncing') return '用戶資料同步中';
-  if (state.reason === 'birthday-missing') return '補齊生日';
+  if (state.reason === 'profile-syncing') return ft ? ft('detail.restrict.syncingBtn') : '用戶資料同步中';
+  if (state.reason === 'birthday-missing') return ft ? ft('detail.restrict.birthdayBtn') : '補齊生日';
   const minAge = Math.floor(Number(event?.minAge || 0));
+  if (ft) return minAge > 0 ? ft('detail.restrict.minAgeBtn', { n: minAge }) : ft('detail.restrict.ageBtn');
   return minAge > 0 ? `${minAge}歲以上` : '年齡限制';
 }
 
@@ -175,10 +189,12 @@ export function getEventAgeRestrictionButtonText(
 export function getEventAgeRestrictionMessage(
   event: { minAge?: unknown },
   state: AgeSignupState,
+  ft?: EventFormT,
 ): string {
   const minAge = Math.floor(Number(state.minAge || event?.minAge || 0));
-  if (state.reason === 'profile-syncing') return '用戶資料同步中，請稍後再試';
-  if (state.reason === 'birthday-missing') return '請先補齊生日資料後再報名';
+  if (state.reason === 'profile-syncing') return ft ? ft('detail.restrict.syncingMsg') : '用戶資料同步中，請稍後再試';
+  if (state.reason === 'birthday-missing') return ft ? ft('detail.restrict.birthdayMsg') : '請先補齊生日資料後再報名';
+  if (ft) return minAge > 0 ? ft('detail.restrict.minAgeMsg', { n: minAge }) : ft('detail.restrict.ageMsg');
   if (minAge > 0) return `此活動限 ${minAge} 歲以上報名`;
   return '此活動有年齡限制';
 }
