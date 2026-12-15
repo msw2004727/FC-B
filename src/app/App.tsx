@@ -75,6 +75,7 @@ import {
   LOGIN_HANDOFF_STORAGE_KEY,
   markAutoLoginSuppressed,
   hasLoginRedirectParams,
+  readReauthFlag,
   suppressAutoLoginThisPage,
 } from '@/data/login-redirect';
 import { resolveShareLink } from './share-link';
@@ -389,7 +390,8 @@ export function App({
     // 登入進行中不能清回跳參數——進行中的 signIn 可能還沒跑到 liff.init，code 被清掉會讀不到
     // 而再導向 LINE；交給它在 init 之後自己清（Grok 交叉審查 P1、第二輪 P2）。
     if (pendingRef.current || externalPending) return;
-    if (currentUid.current !== null) {
+    // 刪除帳號申請頁的重新登入（design §23）：已登入也要接手回跳 code、或照提示框繼續導向 LINE，不能只清參數就返回。
+    if (currentUid.current !== null && !readReauthFlag()) {
       // 開頁接手但已登入、也沒有進行中的登入：清掉回跳參數（審查 P3-4）。
       if (resume) cleanLoginParamsFromUrl();
       return;

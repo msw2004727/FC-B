@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { useT } from '@/i18n/i18n';
 import { useViewer } from '@/features/profile/data/viewer';
 import { isLoginRedirectingError, signIn } from '@/data/auth';
+import { readReauthFlag, REAUTH_FLAG_KEY } from '@/data/login-redirect';
 import { isReviewerExpectedDenial, isReviewerMode, showReviewerDemo } from '@/data/reviewer-mode';
 import { appConfirm } from '@/ui/AppConfirm';
 import { toast } from '@/ui/Toast';
@@ -62,6 +63,9 @@ export default function AccountDeletionPage(): JSX.Element {
   const [errorKey, setErrorKey] = useState<string | null>(null);
   const [paused, setPaused] = useState(false);
   const [reauthOpen, setReauthOpen] = useState(false);
+  // 從 LINE 重新登入回來（開頁時旗標還有效，design §23）：確認完登入時間前停在載入畫面，送出鈕不能按。
+  const [reauthChecking, setReauthChecking] = useState(() => readReauthFlag());
+  const reauthRanRef = useRef(false);
   const busyRef = useRef(false);
   const aliveRef = useRef(true);
   useEffect(() => () => { aliveRef.current = false; }, []);
@@ -92,6 +96,27 @@ export default function AccountDeletionPage(): JSX.Element {
     if (!uid) return;
     void load();
   }, [uid, load]);
+
+  // 重新登入回來：已有登入者時開機流程不一定會換發，這裡明確換發一次（顧問 §3.1886 第 1 點），
+  // 再用換發後的 authTime 判斷；旗標不論成敗都刪。失敗不登出、原登入保留，只顯示 err.reauth。
+  useEffect(() => {
+    if (!uid || !reauthChecking || reauthRanRef.current) return;
+    reauthRanRef.current = true;
+    void (async () => {
+      let recent: boolean | null = null;
+      try {
+        await signIn({ interactive: false });
+        recent = await isRecentLogin();
+      } catch {
+        recent = null;
+      }
+      readReauthFlag(true);
+      if (!aliveRef.current) return;
+      setReauthChecking(false);
+      if (recent === null) setErrorKey('err.reauth');
+      else if (!recent) setReauthOpen(true);
+    })();
+  }, [uid, reauthChecking]);
 
   async function handleError(err: unknown): Promise<void> {
     const code = err instanceof DeletionCallError ? err.code : null;
@@ -147,13 +172,24 @@ export default function AccountDeletionPage(): JSX.Element {
   async function onReauth(): Promise<void> {
     setReauthOpen(false);
     saveAgreed(agreed);
+    // 重新登入意圖旗標只在這裡設（使用者按下對話框按鈕，顧問 §3.1886 第 3 點）；寫不進就維持原本不導頁的行為。
+    try {
+      sessionStorage.setItem(REAUTH_FLAG_KEY, String(Date.now()));
+    } catch {
+      /* 儲存空間不可用 */
+    }
     try {
       await signIn();
-      // 沒有離開本頁（LIFF 內直接換發）：勾選還在畫面上，暫存清掉。
+      // 沒有離開本頁（LIFF 內直接換發）：勾選還在畫面上，暫存與旗標清掉。
       saveAgreed(false);
+      readReauthFlag(true);
     } catch (err) {
-      if (!isLoginRedirectingError(err)) saveAgreed(false);
-      if (!isLoginRedirectingError(err) && aliveRef.current) setErrorKey('err.reauth');
+      if (!isLoginRedirectingError(err)) {
+        // 導頁失敗（liff.login 丟錯等）：不登出，原登入保留；旗標用過即刪。
+        saveAgreed(false);
+        readReauthFlag(true);
+        if (aliveRef.current) setErrorKey('err.reauth');
+      }
     }
   }
 
@@ -189,7 +225,7 @@ export default function AccountDeletionPage(): JSX.Element {
       ? <DeletionLoadingView onRetry={() => undefined} onBack={goBack} />
       : <DeletionLoginView onLogin={() => { void signIn().catch(() => undefined); }} onBack={goBack} />;
   }
-  if (phase.kind === 'loading' || phase.kind === 'failed') {
+  if (reauthChecking || phase.kind === 'loading' || phase.kind === 'failed') {
     return <DeletionLoadingView failed={phase.kind === 'failed'} onRetry={() => { void load(); }} onBack={goBack} />;
   }
   if (phase.kind === 'status') {

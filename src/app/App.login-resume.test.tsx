@@ -146,6 +146,23 @@ describe('LINE 授權回跳：開頁自動接手登入', () => {
     expect(auth.signIn).not.toHaveBeenCalled();
   });
 
+  it('已登入但有刪除帳號重新登入旗標（design §23）：不只清參數，改以非互動模式接手回跳 code', async () => {
+    history.replaceState(null, '', '/events/e1?code=c&state=s&liffClientId=x');
+    sessionStorage.setItem('fcb:accountDeletion:reauth', String(Date.now()));
+    authRestoresAs('existing-user');
+    auth.signIn.mockImplementation(async () => {
+      // 真的 signIn 換發成功後會刪旗標（auth.ts runSignIn）。
+      sessionStorage.removeItem('fcb:accountDeletion:reauth');
+      return { ...LOGIN_USER, uid: 'existing-user' };
+    });
+    render(<App />);
+    await pause(300);
+    await waitFor(() => expect(auth.signIn).toHaveBeenCalled());
+    expect(auth.signIn.mock.calls[0]).toEqual([{ interactive: false }]);
+    await pause(40);
+    expect(auth.signIn).toHaveBeenCalledOnce();
+  });
+
   it('回跳後 LIFF 仍未登入（重導向例外）：不顯示登入錯誤', async () => {
     history.replaceState(null, '', '/?code=c&state=s&liffClientId=x');
     authRestoresAs(null);

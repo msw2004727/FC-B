@@ -329,6 +329,101 @@ describe('LINE 授權回跳接手登入', () => {
   });
 });
 
+describe('刪除帳號申請頁的重新登入 (ii)（design §23、顧問 §3.1886）', () => {
+  const FLAG = 'fcb:accountDeletion:reauth';
+  const signedIn = { uid: 'U-existing', getIdTokenResult: async () => ({ claims: {} }) };
+
+  it('有旗標、Firebase 仍登入、LIFF 已失效：照樣導向 LINE，redirectUri 固定 <origin>/account/delete（不取網址 query）', async () => {
+    history.replaceState(null, '', '/account/delete?next=https://evil.example/x&tab=2');
+    sessionStorage.setItem(FLAG, String(Date.now()));
+    h.currentUser = signedIn;
+    const err = await auth.signIn().catch((e: unknown) => e);
+    expect(auth.isLoginRedirectingError(err)).toBe(true);
+    expect(h.liff.login).toHaveBeenCalledOnce();
+    expect(h.liff.login).toHaveBeenCalledWith({ redirectUri: `${location.origin}/account/delete` });
+    expect(h.fbSignOut).not.toHaveBeenCalled();
+  });
+
+  it('在其他頁也一樣固定回申請頁', async () => {
+    history.replaceState(null, '', '/events/e1?x=1');
+    sessionStorage.setItem(FLAG, String(Date.now()));
+    h.currentUser = signedIn;
+    await auth.signIn().catch(() => undefined);
+    expect(h.liff.login).toHaveBeenCalledWith({ redirectUri: `${location.origin}/account/delete` });
+  });
+
+  it('沒有旗標：已有登入者照舊擋下、不導頁', async () => {
+    history.replaceState(null, '', '/account/delete');
+    h.currentUser = signedIn;
+    const err = await auth.signIn().catch((e: unknown) => e);
+    expect(auth.isLoginRedirectingError(err)).toBe(true);
+    expect(h.liff.login).not.toHaveBeenCalled();
+  });
+
+  it('旗標超過 10 分鐘：視為無效並刪除，不導頁', async () => {
+    history.replaceState(null, '', '/account/delete');
+    sessionStorage.setItem(FLAG, String(Date.now() - 10 * 60 * 1000 - 1));
+    h.currentUser = signedIn;
+    await auth.signIn().catch(() => undefined);
+    expect(h.liff.login).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem(FLAG)).toBeNull();
+  });
+
+  it('旗標內容讀不懂（非數字）：視為無效並刪除，不導頁', async () => {
+    sessionStorage.setItem(FLAG, '{"at":"x"}');
+    h.currentUser = signedIn;
+    await auth.signIn().catch(() => undefined);
+    expect(h.liff.login).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem(FLAG)).toBeNull();
+  });
+
+  it('登出進行中：有旗標也不導頁', async () => {
+    sessionStorage.setItem(FLAG, String(Date.now()));
+    let releaseInit: () => void = () => undefined;
+    h.liff.init.mockImplementationOnce(() => new Promise<void>((resolve) => { releaseInit = resolve; }));
+    const done = auth.signOutAndReload(vi.fn());
+    await vi.waitFor(() => expect(h.liff.init).toHaveBeenCalledOnce());
+    const err = await auth.signIn().catch((e: unknown) => e);
+    expect(auth.isLoginRedirectingError(err)).toBe(true);
+    expect(h.liff.login).not.toHaveBeenCalled();
+    releaseInit();
+    await done;
+  });
+
+  it('liff.login 丟錯：錯誤照拋（不是導頁中），不呼叫 Firebase signOut、登入者不變', async () => {
+    sessionStorage.setItem(FLAG, String(Date.now()));
+    h.currentUser = signedIn;
+    h.liff.login.mockImplementationOnce(() => { throw new Error('liff.login failed'); });
+    const err = await auth.signIn().catch((e: unknown) => e);
+    expect(auth.isLoginRedirectingError(err)).toBe(false);
+    expect(h.fbSignOut).not.toHaveBeenCalled();
+    expect(h.currentUser).toBe(signedIn);
+  });
+
+  it('回跳後換發成功：旗標刪除（一次性）', async () => {
+    history.replaceState(null, '', '/account/delete?code=c&state=s&liffClientId=x');
+    sessionStorage.setItem(FLAG, String(Date.now()));
+    h.currentUser = signedIn;
+    h.liff.isLoggedIn.mockReturnValue(true);
+    const user = await auth.signIn({ interactive: false });
+    expect(user.uid).toBe('U-login');
+    expect(h.callFn).toHaveBeenCalledTimes(1);
+    expect(h.signInWithCustomToken).toHaveBeenCalledOnce();
+    expect(sessionStorage.getItem(FLAG)).toBeNull();
+    expect(location.pathname + location.search).toBe('/account/delete');
+  });
+
+  it('回跳後 LIFF 仍未登入（code 失效／取消）：不再導頁、不登出', async () => {
+    history.replaceState(null, '', '/account/delete?code=bad&state=s&liffClientId=x');
+    sessionStorage.setItem(FLAG, String(Date.now()));
+    h.currentUser = signedIn;
+    const err = await auth.signIn({ interactive: false }).catch((e: unknown) => e);
+    expect(auth.isLoginRedirectingError(err)).toBe(true);
+    expect(h.liff.login).not.toHaveBeenCalled();
+    expect(h.fbSignOut).not.toHaveBeenCalled();
+  });
+});
+
 describe('signOutAndReload（照 A LineAuth.logout）', () => {
   it('登出清掉上次頭像紀錄（fcb:avatar）', async () => {
     localStorage.setItem('fcb:avatar', 'https://x/a.png');
