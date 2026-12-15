@@ -47,13 +47,14 @@ function ListBlock({ title, keys, tone }: { title: string; keys: string[]; tone:
   return (
     <section class={`ad-block ad-block--${tone}`}>
       <h3 class="ad-block-title">{title}</h3>
-      <ul class="ad-list">{keys.map((k) => <li key={k}>{t(k)}</li>)}</ul>
+      {/* 字典裡的 \n 是刻意斷行（中文長句在 360 寬照語意斷，不被動斷字）。 */}
+      <ul class="ad-list">{keys.map((k) => <li key={k} class="ad-pre">{t(k)}</li>)}</ul>
     </section>
   );
 }
 
 const DEL_KEYS = ['del.profile', 'del.regs', 'del.social', 'del.records'];
-const KEEP_KEYS = ['keep.attend', 'keep.comments', 'keep.pm', 'keep.cp', 'keep.pmAudit', 'keep.receipt', 'keep.backup'];
+const KEEP_KEYS = ['keep.attend', 'keep.comments', 'keep.cp', 'keep.pmAudit', 'keep.receipt', 'keep.backup'];
 const STEPS: Array<[string, string]> = [
   ['steps.coolK', 'steps.coolV'],
   ['steps.withdrawK', 'steps.withdrawV'],
@@ -102,6 +103,8 @@ export function DeletionApplyView(p: ApplyViewProps): JSX.Element {
           <p class="ad-lead">{t('lead')}</p>
           <ListBlock title={t('delTitle')} keys={DEL_KEYS} tone="del" />
           <ListBlock title={t('keepTitle')} keys={KEEP_KEYS} tone="keep" />
+          {/* 顧問 §3.1870：對方的私訊副本仍保留對話編號與連結（位置表 main.pm-threads.conversation-id），不能放在「不再連到你」。 */}
+          <ListBlock title={t('othersTitle')} keys={['others.pm']} tone="keep" />
           <section class="ad-block">
             <h3 class="ad-block-title">{t('stepsTitle')}</h3>
             <dl class="ad-steps">

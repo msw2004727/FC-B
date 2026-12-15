@@ -1,6 +1,7 @@
 /* 刪除帳號申請頁（預覽階段）。只用 tokens.css 既有變數；字級只用 body-sm／body／title 三級，粗細 400／600。 */
 
 /* 入口：「資料」頁籤最下方，取代原本的「帳號」卡（站長 12-15）；按鈕用共用 Button sm（視覺 32px、觸控 44px）。 */
+.ad-pre { white-space: pre-line; }
 .ad-entry { display: flex; justify-content: center; padding-block: var(--space-1); }
 
 /* 頁面骨架 */

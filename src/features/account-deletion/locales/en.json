@@ -13,11 +13,14 @@
   "keep": {
     "attend": "Attendance counts for ended events, without showing you",
     "comments": "Comments and replies; author becomes “Deleted user”",
-    "pm": "Private messages the other person received; sender as above",
     "cp": "Ongoing competitions; handled automatically when they end",
     "pmAudit": "DM audit copies: deleted ~180 days after the last message",
     "receipt": "Processing records with only case ID and time",
     "backup": "Copies in backups expire after up to about 98 days"
+  },
+  "othersTitle": "Stays with others",
+  "others": {
+    "pm": "Messages you sent stay in the other person’s chat, shown as “Deleted user”"
   },
   "stepsTitle": "Timeline",
   "steps": {
