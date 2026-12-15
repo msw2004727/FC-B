@@ -101,6 +101,15 @@ describe('審查模式（顧問 §3.1857 第 5 點）', () => {
     expect(h.demo).toHaveBeenCalledWith('delete');
     expect(h.callFn).toHaveBeenCalledTimes(0);
   });
+
+  // 顧問 §3.1881 F3：審查帳號帶著 accountDeletionPending 旗標時，入口照樣顯示（entry.test.tsx），
+  // 但進頁仍不查狀態——頁面只看 isReviewerMode()，不看旗標。
+  it('已有 pending 旗標的審查帳號：仍不查狀態，顯示申請頁', async () => {
+    h.reviewer = true;
+    render(<AccountDeletionPage />);
+    await waitFor(() => button('送出刪除申請'));
+    expect(h.callFn).toHaveBeenCalledTimes(0);
+  });
 });
 
 describe('一般帳號', () => {
