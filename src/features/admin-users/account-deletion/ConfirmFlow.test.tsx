@@ -419,6 +419,49 @@ describe('試算與確認刪除', () => {
     expect(api.confirm).toHaveBeenCalledTimes(1);
   });
 
+  it('SUMMARY_HASH_INVALID：鎖住並作廢試算，關掉後要重新試算', async () => {
+    const api = makeApi({
+      confirm: async () => {
+        throw new Error('SUMMARY_HASH_INVALID');
+      },
+    });
+    draw(api);
+    await openDialog();
+    ack();
+    await waitFor(() => expect(btn('do-confirm').disabled).toBe(false));
+    fireEvent.click(btn('do-confirm'));
+    await waitFor(() => expect(q('[data-alert]')?.textContent).toBe('確認碼不符，試算作廢，請重新試算'));
+    expect(btn('do-confirm').disabled).toBe(true);
+    fireEvent.click(q('#account-deletion-confirm-modal .modal-actions .outline-btn') as HTMLButtonElement);
+    await waitFor(() => expect(q('#account-deletion-confirm-modal')).toBeNull());
+    expect(btn('confirm-delete').disabled).toBe(true);
+    expect(reason()).toContain('申請內容已變動，請重新試算');
+    expect(api.confirm).toHaveBeenCalledTimes(1);
+  });
+
+  it('未列舉的 confirmed:false：作廢試算，重讀後不能拿同一顆確認碼再送', async () => {
+    const api = makeApi({
+      confirm: async (caseId) => ({
+        caseId,
+        action: 'confirm',
+        confirmed: false,
+        reason: 'request_changed',
+        state: 'awaiting_confirmation',
+      }),
+    });
+    draw(api);
+    await openDialog();
+    ack();
+    await waitFor(() => expect(btn('do-confirm').disabled).toBe(false));
+    fireEvent.click(btn('do-confirm'));
+    await waitFor(() => expect(q('[data-alert]')?.textContent).toBe('資料已變更，請重新整理'));
+    fireEvent.click(q('#account-deletion-confirm-modal .modal-actions .outline-btn') as HTMLButtonElement);
+    await waitFor(() => expect(api.list).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(btn('confirm-delete')).not.toBeNull());
+    expect(btn('confirm-delete').disabled).toBe(true);
+    expect(reason()).toContain('申請內容已變動，請重新試算');
+  });
+
   it('對話框開著時試算過期：確認鈕跟著停用', async () => {
     draw(makeApi());
     await openDialog();

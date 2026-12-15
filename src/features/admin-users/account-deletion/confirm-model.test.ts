@@ -117,6 +117,7 @@ describe('伺服器時間', () => {
     ['到期時間是字串', { summaryExpiresAtMs: '2027-01-04' as unknown as number }],
     ['到期早於產生', { summaryExpiresAtMs: ISSUED - 1 }],
     ['小數', { summaryIssuedAtMs: ISSUED + 0.5 }],
+    ['到期超過日期可表示範圍', { summaryIssuedAtMs: 9e15 - HOUR, summaryExpiresAtMs: 9e15 }],
   ])('%s → null', (_label, patch) => {
     expect(serverTimes(dry(patch as Partial<AccountDeletionDryRunResponse>))).toBeNull();
   });
@@ -148,6 +149,10 @@ describe('confirmBlock：確認刪除可按條件', () => {
 
   it('沒簽發摘要', () => {
     expect(confirmBlock(trial(dry({ issued: false, summaryHash: null })), true, 1_000)).toBe('notIssued');
+  });
+
+  it('伺服器標示不可執行時，即使有確認碼也停用', () => {
+    expect(confirmBlock(trial(dry({ executable: false })), true, 1_000)).toBe('notIssued');
   });
 
   it('缺伺服器時間欄位一律停用，不退回本機時間', () => {
@@ -188,6 +193,7 @@ describe('confirm 回應與錯誤碼', () => {
     expect(confirmErrorKind('ADMIN_ONLY')).toBe('ownerOnly');
     expect(confirmErrorKind('ACCOUNT_DELETION_DISABLED')).toBe('switchOff');
     expect(confirmErrorKind('CONFIRM_FAILED')).toBe('confirmFailed');
+    expect(confirmErrorKind('SUMMARY_HASH_INVALID')).toBe('hashInvalid');
     expect(dryRunErrorKind('ACCOUNT_DELETION_DISABLED')).toBe('switchOff');
     expect(dryRunErrorKind('SNAPSHOT_FAILED')).toBe('dryRunFailed');
   });

@@ -289,7 +289,9 @@ export function ConfirmDialog({
         setAlert(t(`${P}error.${outcome.text}`));
         onVoided(outcome.stale);
       } else {
+        // 其他 confirmed:false 一律作廢這次試算，關掉後不能拿同一顆確認碼再送
         setAlert(t(`${P}error.changed`));
+        onVoided('changed');
         onStale();
       }
       setLocked(true);
@@ -299,6 +301,7 @@ export function ConfirmDialog({
       setAlert(t(`${P}error.${kind}`));
       if (kind === 'switchOff') onSwitchOff();
       if (kind === 'changed') onStale();
+      if (kind === 'hashInvalid') onVoided('changed');
       if (kind !== 'confirmFailed') setLocked(true);
     } finally {
       setBusy(false);

@@ -264,6 +264,7 @@
         "ownerOnly": "你的帳號不在站長白名單，不能確認刪除",
         "switchOff": "總開關關閉中，不能確認刪除",
         "privileged": "對方是管理員帳號，不能刪除",
+        "hashInvalid": "確認碼不符，試算作廢，請重新試算",
         "confirmFailed": "確認失敗，請稍後再試",
         "dryRun": {
           "switchOff": "總開關關閉中，不能試算",

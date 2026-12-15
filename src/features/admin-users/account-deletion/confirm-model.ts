@@ -65,13 +65,16 @@ export interface ServerTimes {
   expiresAtMs: number;
 }
 
+// Date 可表示的上限再扣台北時差，超過的值換不成日期（外審意見：極大值會顯示 NaN）
+const MAX_MS = 8.64e15 - 8 * 3_600_000;
+
 /** 伺服器時間兩欄都要是合理的 epoch 毫秒且到期晚於產生；否則回 null（不得退回本機時間）。 */
 export function serverTimes(res: AccountDeletionDryRunResponse): ServerTimes | null {
   const issued = res.summaryIssuedAtMs;
   const expires = res.summaryExpiresAtMs;
   if (typeof issued !== 'number' || typeof expires !== 'number') return null;
   if (!Number.isSafeInteger(issued) || !Number.isSafeInteger(expires)) return null;
-  if (issued <= 0 || expires <= issued) return null;
+  if (issued <= 0 || expires <= issued || expires > MAX_MS) return null;
   return { issuedAtMs: issued, expiresAtMs: expires };
 }
 
@@ -97,7 +100,7 @@ export function confirmBlock(trial: Trial, enabled: boolean, nowMs: number): Con
   if (!enabled) return 'switchOff';
   if (trial.stale !== null) return trial.stale;
   if (blockers(trial.res).length > 0) return 'blocked';
-  if (!trial.res.issued || trial.res.summaryHash === null) return 'notIssued';
+  if (!trial.res.issued || trial.res.summaryHash === null || trial.res.executable !== true) return 'notIssued';
   const times = serverTimes(trial.res);
   if (times === null) return 'incomplete';
   if (trialExpired(trial, times, nowMs)) return 'expired';
@@ -135,10 +138,13 @@ export function confirmOutcome(res: { confirmed: boolean; reason: string | null 
   }
 }
 
-export type ConfirmErrorKind = 'ownerOnly' | 'switchOff' | 'privileged' | 'changed' | 'confirmFailed';
+export type ConfirmErrorKind = 'ownerOnly' | 'switchOff' | 'privileged' | 'changed' | 'hashInvalid' | 'confirmFailed';
 
 export function confirmErrorKind(code: string): ConfirmErrorKind {
   switch (code) {
+    // 確認碼格式不符：同一顆重送必然再失敗，要重新試算
+    case 'SUMMARY_HASH_INVALID':
+      return 'hashInvalid';
     case 'OWNER_ONLY':
     case 'ADMIN_ONLY':
       return 'ownerOnly';
