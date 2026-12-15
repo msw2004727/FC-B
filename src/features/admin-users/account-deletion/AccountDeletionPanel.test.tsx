@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type {
   AccountDeletionCancelResponse,
+  AccountDeletionConfirmResponse,
+  AccountDeletionDryRunResponse,
   AccountDeletionListResponse,
   AccountDeletionListRow,
   AccountDeletionReasonCode,
@@ -76,6 +78,12 @@ function makeApi(h: ApiHandlers = {}) {
     list: vi.fn(listImpl),
     cancel: vi.fn(cancelImpl),
     resume: vi.fn(resumeImpl),
+    dryRun: vi.fn(async (): Promise<AccountDeletionDryRunResponse> => {
+      throw new Error('DRY_RUN_NOT_STUBBED');
+    }),
+    confirm: vi.fn(async (): Promise<AccountDeletionConfirmResponse> => {
+      throw new Error('CONFIRM_NOT_STUBBED');
+    }),
   };
 }
 
