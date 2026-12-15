@@ -18,10 +18,14 @@
 .sync-bar--error .sync-bar__track { opacity:0; }
 .sync-bar--error .sync-bar__msg { opacity:1; }
 .sync-bar--error .sync-bar__text { color:var(--danger); }
-.sync-bar--offline { height:28px; pointer-events:none; background:var(--bg-card); border-bottom:1px solid var(--warning,#f59e0b); }
+/* 離線提示條新樣式（Android 上架斷網畫面 Q3 選①，§3.1810）：36px、13px、淡橘底、斷網圖示。取代：28px、.72rem、卡片底＋橘色底線。 */
+.sync-bar--offline { height:36px; pointer-events:none; background:var(--color-warning-bg); }
 .sync-bar--offline .sync-bar__track { opacity:0; }
-.sync-bar--offline .sync-bar__msg { opacity:1; }
-.sync-bar--offline .sync-bar__text { color:var(--warning,#f59e0b); }
+.sync-bar--offline .sync-bar__msg { opacity:1; height:36px; gap:8px; padding:0 12px; font-size:13px; color:var(--color-warning-fg); }
+.sync-bar--offline .sync-bar__msg::before { content:''; flex:none; width:16px; height:16px; background:currentColor;
+  --sync-offline-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 2l20 20M8.5 16.5a5 5 0 0 1 7 0M5 12.9a10 10 0 0 1 5.2-2.8M19 12.9a10 10 0 0 0-2-1.5M2 8.8a15 15 0 0 1 4.2-2.7M10.7 5.1A15 15 0 0 1 22 8.8M12 20h.01'/%3E%3C/svg%3E");
+  -webkit-mask:var(--sync-offline-icon) center/contain no-repeat; mask:var(--sync-offline-icon) center/contain no-repeat; }
+.sync-bar--offline .sync-bar__text { color:inherit; white-space:nowrap; }
 @keyframes sync-bar-slide { 0%{background-position:200% 0} 100%{background-position:-200% 0} }
 
 /* ─── Role Switcher ─── */
