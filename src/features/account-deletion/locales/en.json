@@ -16,7 +16,6 @@
     "pm": "Private messages the other person received; sender as above",
     "cp": "Ongoing competitions; handled automatically when they end",
     "pmAudit": "DM audit copies: deleted ~180 days after the last message",
-    "permAudit": "Audit records of permission changes",
     "receipt": "Processing records with only case ID and time",
     "backup": "Copies in backups expire after up to about 98 days"
   },

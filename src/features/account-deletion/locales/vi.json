@@ -16,7 +16,6 @@
     "pm": "Tin nhắn người kia đã nhận, người gửi như trên",
     "cp": "Các giải đấu đang diễn ra, tự động xử lý khi kết thúc",
     "pmAudit": "Bản sao kiểm tra tin nhắn: xóa sau khoảng 180 ngày kể từ tin cuối",
-    "permAudit": "Nhật ký kiểm tra thay đổi quyền",
     "receipt": "Hồ sơ xử lý, chỉ có mã vụ việc và thời gian",
     "backup": "Bản sao trong bản sao lưu hết hạn sau tối đa khoảng 98 ngày"
   },

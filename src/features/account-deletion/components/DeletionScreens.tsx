@@ -53,7 +53,7 @@ function ListBlock({ title, keys, tone }: { title: string; keys: string[]; tone:
 }
 
 const DEL_KEYS = ['del.profile', 'del.regs', 'del.social', 'del.records'];
-const KEEP_KEYS = ['keep.attend', 'keep.comments', 'keep.pm', 'keep.cp', 'keep.pmAudit', 'keep.permAudit', 'keep.receipt', 'keep.backup'];
+const KEEP_KEYS = ['keep.attend', 'keep.comments', 'keep.pm', 'keep.cp', 'keep.pmAudit', 'keep.receipt', 'keep.backup'];
 const STEPS: Array<[string, string]> = [
   ['steps.coolK', 'steps.coolV'],
   ['steps.withdrawK', 'steps.withdrawV'],
