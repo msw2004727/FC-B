@@ -2,6 +2,7 @@
 import type { JSX } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { useLocation, useRoute } from 'preact-iso';
+import { lazy, Suspense } from 'preact/compat';
 import { useGoBack } from '@/core/back-guard';
 import { useT } from '@/i18n/i18n';
 import type { TeamDoc } from '@/features/clubs/data/types';
@@ -37,6 +38,9 @@ import { CoursePageShell, CourseStatus } from '../components/CoursePageShell';
 import { WhoSheet } from '../components/WhoSheet';
 import { cancelPendingFlow } from '../components/course-actions';
 import { IconDown } from '../components/icons';
+
+// 檢舉入口 lazy 載入（入口 +0），與俱樂部頁 TeamDetailV2Header 同一個元件。
+const ModReportOnlyMenu = lazy(() => import('@/features/moderation/components/menus').then((m) => ({ default: m.ReportOnlyMenu })));
 
 /** 固定週期的總堂數：起訖日之間符合上課日的天數（同 A generateWeeklyDates；缺起訖回 0）。 */
 export function countWeeklyDates(plan: CoursePlan): number {
@@ -130,6 +134,8 @@ export function CourseDetailBody({
   const team = useMemo(() => (load.status === 'ready' ? toCourseTeam(load.data.team) : null), [load]);
   const back = onBack ?? goBack;
   const reload = (): void => setAttempt((n) => n + 1);
+  // 跟俱樂部頁同一條件：登入且不是隊長才給「檢舉俱樂部」。
+  const canReportClub = !!team && !!viewer.uid && viewer.uid !== String(team.doc.captainUid ?? '').trim();
 
   if (load.status !== 'ready' || !team) {
     return (
@@ -224,7 +230,16 @@ export function CourseDetailBody({
   }
 
   return (
-    <CoursePageShell title={team.name} backLabel={ct('btn.back')} onBack={back}>
+    <CoursePageShell
+      title={team.name}
+      backLabel={ct('btn.back')}
+      onBack={back}
+      action={canReportClub ? (
+        <Suspense fallback={null}>
+          <ModReportOnlyMenu target={{ targetType: 'team', teamId: team.apiId }} triggerClass="ck-round" />
+        </Suspense>
+      ) : null}
+    >
       <div class="ck-card" data-plan-id={plan.id}>
         <h1 class="ck-title">{plan.name}</h1>
         {rows

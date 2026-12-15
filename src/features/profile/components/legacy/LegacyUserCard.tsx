@@ -56,6 +56,19 @@ const CUSTOM_ROLE_FALLBACK_COLOR = '#6366f1';
 
 export interface LegacyUserCardProps {
   uid: string;
+  onPeer?: (peer: { uid: string; name: string; photo: string | null }) => void;
+}
+
+function PeerNotifier({ onPeer, uid, name, photo }: {
+  onPeer: (peer: { uid: string; name: string; photo: string | null }) => void;
+  uid: string;
+  name: string;
+  photo: string | null;
+}): JSX.Element | null {
+  useEffect(() => {
+    onPeer({ uid, name, photo });
+  }, [onPeer, uid, name, photo]);
+  return null;
 }
 
 /** 24×24 細線圖示（設計預覽 public-profile-redesign-2026-11-06 的 symbol）。 */
@@ -80,7 +93,7 @@ function LineIcon({ children }: { children: ComponentChildren }): JSX.Element {
  *   讀取失敗不加元素、不加 class。看自己、看別人都顯示星星。
  * - 看別人且已登入：閒置時呼叫 recordProfileView。看自己、未登入不呼叫。
  */
-export function LegacyUserCard({ uid }: LegacyUserCardProps): JSX.Element {
+export function LegacyUserCard({ uid, onPeer }: LegacyUserCardProps): JSX.Element {
   const t = useT();
   const viewer = useViewer();
   const location = useLocation();
@@ -726,6 +739,9 @@ export function LegacyUserCard({ uid }: LegacyUserCardProps): JSX.Element {
   return (
     <div class="user-card-full pp-card" id="user-card-full">
       {header}
+      {onPeer && !viewingSelf && LINE_UID_RE.test(pmUid) && (
+        <PeerNotifier onPeer={onPeer} uid={pmUid} name={displayName === '-' ? '' : displayName} photo={avatarUrl || null} />
+      )}
       {statsBlock}
       <div class="pp-right">{details}</div>
     </div>

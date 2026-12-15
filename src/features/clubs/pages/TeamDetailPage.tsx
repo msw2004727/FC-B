@@ -918,6 +918,7 @@ function TeamDetailContent({
               busy={busy || provisional}
               locked={provisional}
               memberCount={memberCount}
+              teamId={teamId}
               eventCount={eventCount}
               compWin={compWin}
               tabs={tabs}
