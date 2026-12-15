@@ -10,21 +10,31 @@ export const ACCOUNT_DELETION_PATH = '/account/delete';
 
 let enabledPromise: Promise<boolean> | null = null;
 
-/** 前端總開關（public/runtime-config.json 的 accountDeletion）；讀不到當關閉。 */
+/**
+ * 前端總開關（public/runtime-config.json 的 accountDeletion）；讀不到當關閉。
+ * 只快取讀成功的結果：暫時斷網或伺服器錯誤不快取，下次進個人頁再讀（顧問 §3.1881 F1）。
+ */
 export function isAccountDeletionEnabled(): Promise<boolean> {
   if (!enabledPromise) {
-    enabledPromise = (async () => {
-      try {
-        const res = await fetch('/runtime-config.json', { cache: 'no-store', credentials: 'same-origin' });
-        if (!res.ok) return false;
-        const json = (await res.json()) as { accountDeletion?: unknown };
-        return json?.accountDeletion === true;
-      } catch {
-        return false;
-      }
-    })();
+    const run = readFlag();
+    enabledPromise = run.then((r) => r.value);
+    const cached = enabledPromise;
+    void run.then((r) => {
+      if (!r.ok && enabledPromise === cached) enabledPromise = null;
+    });
   }
   return enabledPromise;
+}
+
+async function readFlag(): Promise<{ ok: boolean; value: boolean }> {
+  try {
+    const res = await fetch('/runtime-config.json', { cache: 'no-store', credentials: 'same-origin' });
+    if (!res.ok) return { ok: false, value: false };
+    const json = (await res.json()) as { accountDeletion?: unknown };
+    return { ok: true, value: json?.accountDeletion === true };
+  } catch {
+    return { ok: false, value: false };
+  }
 }
 
 export function _resetAccountDeletionEnabledForTest(): void {

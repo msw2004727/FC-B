@@ -123,4 +123,25 @@ describe('入口開關', () => {
       _resetAccountDeletionEnabledForTest();
     }
   });
+
+  it('讀取失敗不快取（暫時斷網後恢復要讀得到）；讀成功才快取（顧問 §3.1881 F1）', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      _resetAccountDeletionEnabledForTest();
+      fetchMock.mockRejectedValueOnce(new Error('offline'));
+      await expect(isAccountDeletionEnabled()).resolves.toBe(false);
+      await Promise.resolve();
+      fetchMock.mockResolvedValueOnce({ ok: false, json: async () => ({}) });
+      await expect(isAccountDeletionEnabled()).resolves.toBe(false);
+      await Promise.resolve();
+      fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ accountDeletion: true }) });
+      await expect(isAccountDeletionEnabled()).resolves.toBe(true);
+      await expect(isAccountDeletionEnabled()).resolves.toBe(true);
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.unstubAllGlobals();
+      _resetAccountDeletionEnabledForTest();
+    }
+  });
 });
