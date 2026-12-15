@@ -2,10 +2,10 @@
 /**
  * SW 預存只放殼、其他分塊走執行期快取（顧問 §3.567 (b)）。
  * 真的 vite build 到暫存目錄，用替身 workbox 執行產出的 sw.js，檢查：
- * - precache 清單＝index.html＋它靜態引用的入口／modulepreload／樣式表＋頂欄 logo＋manifest.json，沒有別的；
+ * - precache 清單＝index.html＋offline.html＋它靜態引用的入口／modulepreload／樣式表＋頂欄 logo＋manifest.json，沒有別的；
  * - 舊預存清理（cleanupOutdatedCaches）、skipWaiting、clientsClaim、sw-legacy-compat、sw-push 仍在；
  * - 被匯入的 public/sw-*.js 原樣複製、真的匯入後 workbox 後段照常執行、_headers 每支都 no-cache（網頁推播 W4）；
- * - 導覽規則不變、排在第一；第二條只認同源 /assets/ 第一層帶雜湊的 .js／.css，只收 200、型別要對、有上限；
+ * - 導覽規則排在第一，斷網／5xx 回預存的 offline.html（§3.1810）；第二條只認同源 /assets/ 第一層帶雜湊的 .js／.css，只收 200、型別要對、有上限；
  * - runtime-config.json、version.json、sw.js 不預存也不進執行期快取（R-UPD-031）。
  */
 import { execFile } from 'node:child_process';
@@ -170,7 +170,7 @@ describe('建置產出的 sw.js', () => {
       ...html.matchAll(/<link rel="(?:modulepreload|stylesheet)"[^>]*\shref="\/(assets\/[^"]+)"/g),
     ].map((m) => m[1]);
     expect(fromHtml.length).toBeGreaterThan(5);
-    const expected = [...fromHtml, 'index.html', 'assets/logo-black.webp', 'assets/logo-white.webp', 'manifest.json'].sort();
+    const expected = [...fromHtml, 'index.html', 'offline.html', 'assets/logo-black.webp', 'assets/logo-white.webp', 'manifest.json'].sort();
     const urls = sw.precache.map((e) => e.url).sort();
     expect(urls).toEqual(expected);
     console.log(`precache ${urls.length} 筆；assets/ 下 js+css ${assets.length} 支`);
@@ -196,7 +196,7 @@ describe('建置產出的 sw.js', () => {
     expect(sw.precacheOpts).toEqual({ directoryIndex: '' });
   });
 
-  it('導覽規則排第一而且不變：NetworkFirst、3 秒、fcb-pages、只收 200、退回預存 index.html', () => {
+  it('導覽規則排第一：NetworkFirst、3 秒、fcb-pages、只收 200、斷網／5xx 把關、退回預存 offline.html（§3.1810）', () => {
     expect(sw.routes).toHaveLength(2);
     const nav = sw.routes[0];
     expect(nav.method).toBe('GET');
@@ -207,7 +207,44 @@ describe('建置產出的 sw.js', () => {
     expect(nav.handler.opts.networkTimeoutSeconds).toBe(3);
     expect(pluginOf(nav.handler, 'ExpirationPlugin')[0].opts).toEqual({ maxEntries: 30, maxAgeSeconds: 86400 });
     expect(pluginOf(nav.handler, 'CacheableResponsePlugin')[0].opts).toEqual({ statuses: [200] });
-    expect(pluginOf(nav.handler, 'PrecacheFallbackPlugin')[0].opts).toEqual({ fallbackURL: 'index.html' });
+    expect(pluginOf(nav.handler, 'PrecacheFallbackPlugin')[0].opts).toEqual({ fallbackURL: 'offline.html' });
+    const guards = nav.handler.opts.plugins.filter((p) => typeof p.fetchDidFail === 'function');
+    expect(guards).toHaveLength(1);
+    // 把關要排在退回頁外掛之前（退回頁只在 handlerDidError 用到，順序只是保險）。
+    expect(nav.handler.opts.plugins.indexOf(guards[0])).toBeLessThan(nav.handler.opts.plugins.indexOf(pluginOf(nav.handler, 'PrecacheFallbackPlugin')[0]));
+  });
+
+  it('導覽把關（建置產出的函式）：5xx 當成失敗；fetch 失敗後不用快取舊頁；逾時（還沒失敗）照用快取', async () => {
+    const [guard] = sw.routes[0].handler.opts.plugins.filter((p) => typeof p.fetchDidFail === 'function');
+    const ok = new Response('ok', { status: 200 });
+    expect(await guard.fetchDidSucceed({ response: ok })).toBe(ok);
+    const notFound = new Response('nf', { status: 404 });
+    expect(await guard.fetchDidSucceed({ response: notFound })).toBe(notFound);
+    for (const status of [500, 502, 503, 504]) {
+      await expect(guard.fetchDidSucceed({ response: new Response('x', { status }) })).rejects.toThrow(String(status));
+    }
+    const cached = new Response('cached', { status: 200 });
+    // 慢網：3 秒逾時那次 cacheMatch 時 fetch 還沒失敗 → 用快取的頁面。
+    const slow = {};
+    expect(await guard.cachedResponseWillBeUsed({ cachedResponse: cached, state: slow })).toBe(cached);
+    // 斷網或 5xx：fetchDidFail 先標記，之後的 cacheMatch 一律不給 → NetworkFirst 沒有回應 → offline.html。
+    const down = {};
+    await guard.fetchDidFail({ state: down });
+    expect(await guard.cachedResponseWillBeUsed({ cachedResponse: cached, state: down })).toBe(null);
+    expect(await guard.cachedResponseWillBeUsed({ cachedResponse: undefined, state: {} })).toBe(null);
+  });
+
+  it('offline.html：不被 index.html 引用、自帶六語系文字、不引用打包檔', async () => {
+    const page = await readFile(path.join(outDir, 'offline.html'), 'utf8');
+    expect(html).not.toContain('offline.html');
+    expect(page).not.toContain('__OFFLINE_I18N__');
+    expect(page).not.toMatch(/\/assets\/[^"']+-[A-Za-z0-9_-]{8}\.(?:js|css)/);
+    const dict = JSON.parse(/var M=(\{.*?\});/.exec(page)[1]);
+    expect(Object.keys(dict)).toEqual(['zh-TW', 'en', 'ja', 'ko', 'th', 'vi']);
+    for (const [locale, d] of Object.entries(dict)) {
+      const src = JSON.parse(readFileSync(path.join(root, 'src/features/offline/locales-lazy', `${locale}.json`), 'utf8'));
+      expect(d, locale).toEqual(src);
+    }
   });
 
   it('執行期快取：fcb-assets、CacheFirst、只收 200、上限 300 筆 30 天', () => {
