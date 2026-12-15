@@ -20,14 +20,25 @@ export const REVIEWER_AUTH_INDEPENDENT_CALLABLES: readonly string[] = Object.fre
 ]);
 
 /**
- * 審查帳號也照常送出、由伺服器決定放不放行的 Callable（與 FC functions/reviewer-guard.js 白名單裡條件為
- * demo_target 的兩支相同）。是不是示範活動只由伺服器守門的 targetOf 判斷，這裡不比對活動 id；
- * 不是示範活動時伺服器回 REVIEWER_DENIED，由 isReviewerExpectedDenial 當成預期中的拒絕。
+ * 審查帳號只對示範活動放行的 Callable（與 FC functions/reviewer-guard.js 白名單裡條件為 demo_target 的兩支相同）。
+ * 是否為示範活動的判斷與 FC functions/reviewer-demo-event.js 的 targetOfRegistration 相同：
+ * request 是一般物件、自有 eventId 欄位、型別為字串，且嚴格等於 REVIEWER_DEMO_EVENT_ID（不 trim、不改大小寫）。
+ * 示範活動 id 在本 repo 只有 REVIEWER_DEMO_EVENT_ID 一個來源；與後端相同由兩邊的固定值測試釘住
+ * （FC-B src/features/events/data/reviewer-signup.test.ts、FC tests/unit/reviewer-demo-event.test.js）。
  */
-export const REVIEWER_SERVER_DECIDED_CALLABLES: readonly string[] = Object.freeze([
+export const REVIEWER_DEMO_TARGET_CALLABLES: readonly string[] = Object.freeze([
   'registerForEvent',
   'cancelRegistration',
 ]);
+
+/** callFn 用：審查帳號這次呼叫是不是「示範活動的報名或取消」（其他一律在本機擋下）。 */
+export function isReviewerDemoTargetCall(name: string, request: unknown): boolean {
+  if (!REVIEWER_DEMO_TARGET_CALLABLES.includes(name)) return false;
+  if (request === null || typeof request !== 'object' || Array.isArray(request)) return false;
+  if (!Object.prototype.hasOwnProperty.call(request, 'eventId')) return false;
+  const eventId = (request as { eventId?: unknown }).eventId;
+  return typeof eventId === 'string' && eventId === REVIEWER_DEMO_EVENT_ID;
+}
 
 let authUid: string | null = null;
 
