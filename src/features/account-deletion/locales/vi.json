@@ -1,7 +1,6 @@
 {
   "title": "Xóa tài khoản",
   "entry": "Xóa tài khoản",
-  "entryCard": "Tài khoản",
   "lead": "Sau khi xóa sẽ không thể khôi phục. Đăng nhập lại sẽ là tài khoản hoàn toàn mới.",
   "delTitle": "Sẽ xóa",
   "del": {
@@ -17,8 +16,9 @@
     "pm": "Tin nhắn người kia đã nhận, người gửi như trên",
     "cp": "Các giải đấu đang diễn ra, tự động xử lý khi kết thúc",
     "pmAudit": "Bản sao kiểm tra tin nhắn: xóa sau khoảng 180 ngày kể từ tin cuối",
+    "permAudit": "Nhật ký kiểm tra thay đổi quyền",
     "receipt": "Hồ sơ xử lý, chỉ có mã vụ việc và thời gian",
-    "withdrawn": "Hồ sơ yêu cầu đã rút lại vẫn được lưu",
+    "withdrawn": "Hồ sơ yêu cầu đã rút lại (mã hồ sơ và thời gian) vẫn được lưu",
     "backup": "Bản sao trong bản sao lưu hết hạn sau tối đa khoảng 98 ngày"
   },
   "stepsTitle": "Lịch trình",

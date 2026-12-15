@@ -10,7 +10,7 @@ import { resolve, join } from 'node:path';
 const OUT = resolve(process.argv[2] || 'account-deletion-shots');
 const BASE = process.argv[3] || 'http://localhost:5287';
 const DPR = Number(process.argv[4] || 2);
-const MAIN = new Set(['apply', 'submitted', 'processing', 'public']);
+const MAIN = new Set(['entry', 'apply', 'submitted', 'processing', 'public']);
 const SCREENS = ['entry', 'apply', 'apply-duty', 'apply-paused', 'apply-ratelimit', 'reauth', 'demo', 'submitted', 'reviewing',
   'duties', 'manual', 'manual-exec', 'processing', 'withdrawn', 'loading', 'loadfail', 'blocked', 'public'];
 const VIEWPORT_ONLY = new Set(['reauth', 'demo', 'loading', 'loadfail', 'blocked']);

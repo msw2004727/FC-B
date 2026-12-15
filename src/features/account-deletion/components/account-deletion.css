@@ -1,23 +1,7 @@
 /* 刪除帳號申請頁（預覽階段）。只用 tokens.css 既有變數；字級只用 body-sm／body／title 三級，粗細 400／600。 */
 
-/* 入口：「資料」頁籤最下方的「帳號」卡 */
-.ad-entry-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 44px;
-  margin: 0 calc(var(--space-2) * -1);
-  padding: 0 var(--space-2);
-  border-radius: var(--radius-sm);
-  color: var(--color-danger);
-  font-size: var(--font-size-body);
-  font-weight: var(--font-weight-semibold);
-  text-decoration: none;
-  white-space: nowrap;
-}
-.ad-entry-row:hover { background: var(--color-bg-hover); }
-.ad-entry-row:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
-.ad-chevron { width: 18px; height: 18px; color: var(--color-text-muted); flex: none; }
+/* 入口：「資料」頁籤最下方，取代原本的「帳號」卡（站長 12-15）；按鈕用共用 Button sm（視覺 32px、觸控 44px）。 */
+.ad-entry { display: flex; justify-content: center; padding-block: var(--space-1); }
 
 /* 頁面骨架 */
 .ad-body {

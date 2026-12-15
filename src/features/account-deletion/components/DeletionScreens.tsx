@@ -34,15 +34,11 @@ function BackHeader({ title, onBack }: { title: string; onBack: () => void }): J
 export function DeletionEntryCard({ onOpen }: { onOpen: () => void }): JSX.Element {
   const t = useAdT();
   return (
-    <section class="pfi-card ad-entry-card" aria-labelledby="ad-entry-title">
-      <div class="pfi-hd"><span class="pfi-title" id="ad-entry-title">{t('entryCard')}</span></div>
-      <a class="ad-entry-row" href="/account/delete" onClick={(e) => { e.preventDefault(); onOpen(); }}>
-        <span>{t('entry')}</span>
-        <svg class="ad-chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-          <path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
-        </svg>
-      </a>
-    </section>
+    // 站長 12-15：「刪除帳號」取代原本「帳號」卡的位置，按鈕矮、置中。
+    // 用共用 Button sm：視覺 32px、觸控盒 44px（button.css .ui-button--sm::before inset-block 6px）。
+    <div class="ad-entry">
+      <Button variant="danger" size="sm" onClick={onOpen}>{t('entry')}</Button>
+    </div>
   );
 }
 
@@ -57,7 +53,7 @@ function ListBlock({ title, keys, tone }: { title: string; keys: string[]; tone:
 }
 
 const DEL_KEYS = ['del.profile', 'del.regs', 'del.social', 'del.records'];
-const KEEP_KEYS = ['keep.attend', 'keep.comments', 'keep.pm', 'keep.cp', 'keep.pmAudit', 'keep.receipt', 'keep.withdrawn', 'keep.backup'];
+const KEEP_KEYS = ['keep.attend', 'keep.comments', 'keep.pm', 'keep.cp', 'keep.pmAudit', 'keep.permAudit', 'keep.receipt', 'keep.withdrawn', 'keep.backup'];
 const STEPS: Array<[string, string]> = [
   ['steps.coolK', 'steps.coolV'],
   ['steps.withdrawK', 'steps.withdrawV'],
