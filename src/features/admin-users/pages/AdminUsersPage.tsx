@@ -10,6 +10,7 @@ import type { ProfilePrivateData } from '@/data/profile-private';
 import { useViewer } from '@/features/profile/data/viewer';
 import { isAdminPlusRole } from '@/features/profile/components/legacy/profile-legacy-helpers';
 import { useT } from '@/i18n/i18n';
+import { pushOverlay } from '@/core/overlay-back';
 import { appConfirm } from '@/ui/AppConfirm';
 import { EmptyState } from '@/ui/EmptyState';
 import { PageSpinner } from '@/ui/PageSpinner';
@@ -18,6 +19,7 @@ import { toast } from '@/ui/Toast';
 
 import { UserCard } from '../components/UserCard';
 import type { CpRemovalModal as CpRemovalModalType } from '../cp-removal/CpRemovalModal';
+import type { AccountDeletionPanel as AccountDeletionPanelType } from '../account-deletion/AccountDeletionPanel';
 import { UserEditModal } from '../components/UserEditModal';
 import { UserFilterPanel, type RoleFilterOption } from '../components/UserFilterPanel';
 import {
@@ -122,6 +124,8 @@ export default function AdminUsersPage({
   const [editTarget, setEditTarget] = useState<AdminUser | null>(null);
   // 賽事個資移除面板：按了才延遲載入（不進用戶管理頁本身的分塊）。
   const [cpRemoval, setCpRemoval] = useState<{ user: AdminUser; Modal: typeof CpRemovalModalType } | null>(null);
+  // 刪除帳號申請面板（卡 F／G／H 前端，顧問 §3.1773、§3.1784）：只有 super_admin 看得到入口，按了才延遲載入。
+  const [deletionPanel, setDeletionPanel] = useState<{ Panel: typeof AccountDeletionPanelType } | null>(null);
   const [busy, setBusy] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -228,6 +232,18 @@ export default function AdminUsersPage({
       .then((mod) => setCpRemoval({ user, Modal: mod.CpRemovalModal }))
       .catch(() => toast.show({ message: t('admin-users.list.loadFailed'), tone: 'error' }));
   }, [t]);
+
+  const openDeletionPanel = useCallback((): void => {
+    void import('../account-deletion/AccountDeletionPanel')
+      .then((mod) => setDeletionPanel({ Panel: mod.AccountDeletionPanel }))
+      .catch(() => toast.show({ message: t('admin-users.list.loadFailed'), tone: 'error' }));
+  }, [t]);
+
+  // 面板開著時手機返回鍵先關面板，回到用戶清單。
+  useEffect(() => {
+    if (!deletionPanel) return undefined;
+    return pushOverlay(() => { setDeletionPanel(null); return true; });
+  }, [deletionPanel]);
 
   const openProfile = useCallback((uid: string): void => {
     if (uid) location.route(`/profile/${encodeURIComponent(uid)}`);
@@ -521,6 +537,10 @@ export default function AdminUsersPage({
     return shell(<EmptyState title={t('admin-users.access.deniedTitle')} body={t('admin-users.access.deniedBody')} />);
   }
 
+  if (deletionPanel && viewer.role === 'super_admin') {
+    return <deletionPanel.Panel onBack={() => setDeletionPanel(null)} />;
+  }
+
   const filterActive = filterOpen || hasActiveFilters(filters);
 
   return (
@@ -562,6 +582,22 @@ export default function AdminUsersPage({
                   <path d="M23 4v6h-6" />
                   <path d="M1 20v-6h6" />
                   <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
+                </svg>
+              </button>
+            )}
+            {viewer.role === 'super_admin' && (
+              <button
+                type="button"
+                class="page-search-toggle-btn"
+                id="admin-user-deletion-requests"
+                aria-label={t('admin-users.deletion.entry')}
+                title={t('admin-users.deletion.entry')}
+                onClick={openDeletionPanel}
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="9" cy="8" r="4" />
+                  <path d="M2 21v-1a6 6 0 0 1 11-3.3" />
+                  <path d="M16 15l5 5M21 15l-5 5" />
                 </svg>
               </button>
             )}

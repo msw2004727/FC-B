@@ -12,6 +12,8 @@
 import type { Functions } from 'firebase/functions';
 
 import type {
+  AccountDeletionAdminRequest,
+  AccountDeletionAdminResponse,
   AdjustEventCapacityRequest,
   AdjustEventCapacityResponse,
   AdjustExpRequest,
@@ -172,6 +174,7 @@ import { moduleLoadFailedError } from '@/core/module-load-error';
 // ── 名稱 → request/response 型別映射 ─────────────────
 
 export interface CallableMap {
+  accountDeletionAdmin: { req: AccountDeletionAdminRequest; res: AccountDeletionAdminResponse };
   adjustEventCapacity: { req: AdjustEventCapacityRequest; res: AdjustEventCapacityResponse };
   adjustExp: { req: AdjustExpRequest; res: AdjustExpResponse };
   adjustTeamReservation: { req: AdjustTeamReservationRequest; res: AdjustTeamReservationResponse };

@@ -99,5 +99,102 @@
     "confirm": "確定要解除 {name} 的臨取狀態？",
     "cleared": "已解除臨取狀態",
     "failed": "解除臨取狀態失敗，請稍後再試"
+  },
+  "deletion": {
+    "entry": "刪除帳號申請",
+    "title": "刪除帳號申請",
+    "back": "返回",
+    "switchOff": "總開關關閉中",
+    "truncated": "僅列出前 {limit} 筆",
+    "loading": "載入中…",
+    "loadFailed": "載入失敗",
+    "retry": "重試",
+    "empty": "目前沒有刪除申請",
+    "noName": "（未命名）",
+    "state": {
+      "cooling_off": "冷靜期",
+      "pending_duties": "待處理職務",
+      "awaiting_confirmation": "待確認",
+      "executing": "執行中",
+      "manual_review": "需人工",
+      "unknown": "狀態不明"
+    },
+    "stepNo": {
+      "step1_lockout": "①",
+      "step2_wait": "②",
+      "step3_ready": "③"
+    },
+    "stepText": {
+      "step1_lockout": "鎖定帳號",
+      "step2_wait": "等待舊登入失效",
+      "step3_ready": "取消未來報名"
+    },
+    "step": "步驟 {no} {text}",
+    "stepUnknown": "步驟不明，請找工程",
+    "deadline": "期限 {date}（剩 {days} 天）",
+    "deadlineOverdue": "期限 {date}（已逾期）",
+    "deadlineUnknown": "期限不明",
+    "snapshotYes": "還原快照：有",
+    "snapshotNo": "還原快照：沒有",
+    "lateNote": "已進入不可回復的步驟，只能續跑",
+    "offException": "總開關關閉時仍可續跑：只做步驟 ①",
+    "queued": "已排入，約 15 分鐘內開始",
+    "cancelBtn": "取消申請",
+    "resumeBtn": "續跑",
+    "queuedBtn": "已排入",
+    "disabled": {
+      "noSnapshot": "沒有還原快照，請先續跑再取消",
+      "snapshotInvalid": "還原快照不合法，請找工程",
+      "recordInvalid": "申請資料不完整，請找工程",
+      "switchOff": "總開關關閉中，不能續跑"
+    },
+    "dialog": {
+      "cancelTitle": "取消刪除申請",
+      "resumeTitle": "續跑刪除流程",
+      "close": "關閉",
+      "cancelNoteExec": "帳號會照快照恢復，本人可重新申請",
+      "cancelNotePre": "本人會收到站內信，可重新申請",
+      "resumeFrom": "將從第 {no} 步接續：{text}",
+      "resumeDeadline": "期限不會重算：{date} 前完成（剩 {days} 天）",
+      "resumeDeadlinePlain": "期限不會重算",
+      "resumeOff": "總開關關閉中：只做步驟 ①，不會往下",
+      "resumeLate": "接下來的步驟不可回復",
+      "reason": "原因",
+      "reasonPlaceholder": "請選擇",
+      "reasonMissing": "請選擇原因",
+      "back": "返回",
+      "confirmCancel": "確認取消",
+      "confirmResume": "確認續跑",
+      "sending": "送出中…",
+      "toResume": "改為續跑"
+    },
+    "reason": {
+      "user_request_via_support": "本人透過客服要求撤回",
+      "duplicate_case": "重複申請",
+      "identity_unverified": "無法確認本人",
+      "legal_obligation": "依法須保留",
+      "system_error": "系統異常",
+      "other": "其他"
+    },
+    "error": {
+      "leased": "處理中，請稍後再試",
+      "noSnapshot": "沒有還原快照，請先續跑再取消",
+      "tooLate": "已進入不可回復的步驟，只能續跑",
+      "cancelNotAllowed": "目前狀態不能取消，請重新整理",
+      "cancelFailed": "取消失敗，請稍後再試",
+      "resumeNotAllowed": "目前狀態不能續跑，請重新整理",
+      "resumeDisabled": "總開關關閉中，不能續跑",
+      "resumeFailed": "續跑失敗，請稍後再試",
+      "ownerOnly": "需由站長本人操作",
+      "changed": "資料已變更，請重新整理",
+      "snapshotInvalid": "還原快照不合法，請找工程",
+      "restoreFailed": "取消未完成，帳號維持鎖定，10 分鐘後再試"
+    },
+    "toast": {
+      "cancelled": "已取消申請",
+      "step1Done": "步驟 ① 已完成",
+      "step1Failed": "步驟 ① 未完成，已轉需人工",
+      "queued": "已排入，約 15 分鐘內開始"
+    }
   }
 }
