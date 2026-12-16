@@ -75,6 +75,8 @@ export function MobileLineLoginHintModal({
     typeof navigator === 'undefined' ? 0 : (navigator.maxTouchPoints ?? 0),
   );
   const hideBrowserLogin = !LOGIN_HANDOFF_ENABLED && iosApp;
+  // Android App（TWA）內只留瀏覽器登入（顧問 §3.1975）；只在明確判定是 App 時才藏，且至少留一顆登入按鈕。
+  const hideOpenInLine = isAndroidApp() && !hideBrowserLogin;
   // 主畫面 App 的瀏覽器登入會轉交回 App，小字不能寫「回到這個瀏覽器」（顧問 §3.339，文案待站長定）。
   const browserLoginNote = iosApp
     ? hintLabel(translate, 'lineLoginHint.browserLoginNoteApp', '在瀏覽器確認後回到 App')
@@ -106,31 +108,37 @@ export function MobileLineLoginHintModal({
           </button>
         </div>
         <div class="modal-body line-login-hint-body">
-          {/* 不設 target：同分頁開 Mini App，交給系統喚起 LINE App。 */}
-          <a
-            class="line-login-hint-action line-login-hint-open"
-            href={miniAppUrl}
-            data-i18n="lineLoginHint.openInLine"
-          >
-            <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
-              <path
-                fill="#fff"
-                d="M12 3C6.48 3 2 6.58 2 11c0 3.96 3.6 7.27 8.46 7.9.33.07.78.22.89.5.1.26.07.66.03.92l-.14.86c-.04.26-.2 1 .88.55 1.08-.46 5.83-3.43 7.95-5.88C21.53 14.24 22 12.67 22 11c0-4.42-4.48-8-10-8z"
-              />
-            </svg>
-            {openInLine}
-          </a>
-          <p
-            class="line-login-hint-note line-login-hint-open-note"
-            data-i18n="lineLoginHint.openInLineNote"
-          >
-            {openInLineNote}
-          </p>
+          {!hideOpenInLine && (
+            <>
+              {/* 不設 target：同分頁開 Mini App，交給系統喚起 LINE App。 */}
+              <a
+                class="line-login-hint-action line-login-hint-open"
+                href={miniAppUrl}
+                data-i18n="lineLoginHint.openInLine"
+              >
+                <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    fill="#fff"
+                    d="M12 3C6.48 3 2 6.58 2 11c0 3.96 3.6 7.27 8.46 7.9.33.07.78.22.89.5.1.26.07.66.03.92l-.14.86c-.04.26-.2 1 .88.55 1.08-.46 5.83-3.43 7.95-5.88C21.53 14.24 22 12.67 22 11c0-4.42-4.48-8-10-8z"
+                  />
+                </svg>
+                {openInLine}
+              </a>
+              <p
+                class="line-login-hint-note line-login-hint-open-note"
+                data-i18n="lineLoginHint.openInLineNote"
+              >
+                {openInLineNote}
+              </p>
+            </>
+          )}
           {!hideBrowserLogin && (
             <>
-              <div class="line-login-hint-or" data-i18n="lineLoginHint.or">
-                {lt('lineLoginHint.or', '或')}
-              </div>
+              {!hideOpenInLine && (
+                <div class="line-login-hint-or" data-i18n="lineLoginHint.or">
+                  {lt('lineLoginHint.or', '或')}
+                </div>
+              )}
               <button
                 class="line-login-hint-action line-login-hint-login"
                 type="button"
