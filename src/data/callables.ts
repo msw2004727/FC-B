@@ -12,6 +12,8 @@
 import type { Functions } from 'firebase/functions';
 
 import type {
+  AccountDeletionAdminRequest,
+  AccountDeletionAdminResponse,
   AccountDeletionSelfRequest,
   AccountDeletionSelfResponse,
   AdjustEventCapacityRequest,
@@ -184,6 +186,7 @@ import {
 // ── 名稱 → request/response 型別映射 ─────────────────
 
 export interface CallableMap {
+  accountDeletionAdmin: { req: AccountDeletionAdminRequest; res: AccountDeletionAdminResponse };
   accountDeletionSelf: { req: AccountDeletionSelfRequest; res: AccountDeletionSelfResponse };
   adjustEventCapacity: { req: AdjustEventCapacityRequest; res: AdjustEventCapacityResponse };
   adjustExp: { req: AdjustExpRequest; res: AdjustExpResponse };
