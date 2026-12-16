@@ -153,7 +153,7 @@ describe('AccountDeletionPanel 列表', () => {
     const btnA = a.querySelector('[data-act="cancel"]') as HTMLButtonElement;
     expect(btnA).not.toBeNull();
     expect(btnA.disabled).toBe(true);
-    expect(a.textContent).toContain('沒有還原快照，請先續跑再取消');
+    expect(a.textContent).toContain('沒有還原快照，請先續跑再撤銷');
 
     const b = card('DR-B')!;
     const btnB = b.querySelector('[data-act="cancel"]') as HTMLButtonElement;
@@ -184,7 +184,7 @@ describe('AccountDeletionPanel 列表', () => {
     expect(c.querySelector('[data-act="resume"]')).not.toBeNull();
   });
 
-  it('需人工原因：lockUncertain 紅字、restoreStuck 紅字且無「先續跑再取消」', async () => {
+  it('需人工原因：lockUncertain 紅字、restoreStuck 紅字且無「先續跑再撤銷」', async () => {
     const api = makeApi({
       list: async () =>
         res([
@@ -207,17 +207,17 @@ describe('AccountDeletionPanel 列表', () => {
     const l = card('DR-L')!.querySelector('[data-manual-note]') as HTMLElement;
     expect(l.getAttribute('data-manual-note')).toBe('danger');
     expect(l.style.color).toBe('var(--danger)');
-    expect(l.textContent).toBe('帳號可能沒鎖住，先別按取消或續跑，請找工程');
+    expect(l.textContent).toBe('帳號可能沒鎖住，先別按撤銷或續跑，請找工程');
 
     const s = card('DR-S')!;
     const sNote = s.querySelector('[data-manual-note]') as HTMLElement;
     expect(sNote.getAttribute('data-manual-note')).toBe('danger');
     expect(sNote.textContent).toBe('還原卡住，帳號可能還鎖著，請找工程');
-    expect(s.textContent).not.toContain('先續跑再取消');
+    expect(s.textContent).not.toContain('先續跑再撤銷');
     expect(s.querySelector('[data-act="resume"]')).toBeNull();
   });
 
-  it('需人工原因：取消中斷提示再按一次取消；未知代碼 fallback；步驟 ③ 後顯示實際卡住的步驟', async () => {
+  it('需人工原因：撤銷中斷提示再按一次撤銷；未知代碼 fallback；步驟 ③ 後顯示實際卡住的步驟', async () => {
     const api = makeApi({
       list: async () =>
         res([
@@ -254,7 +254,7 @@ describe('AccountDeletionPanel 列表', () => {
     draw(api);
     await waitFor(() => expect(card('DR-I')).not.toBeNull());
 
-    expect(card('DR-I')!.querySelector('[data-manual-note]')?.textContent).toBe('取消中斷，請再按一次取消');
+    expect(card('DR-I')!.querySelector('[data-manual-note]')?.textContent).toBe('撤銷中斷，請再按一次撤銷');
     expect(card('DR-U')!.querySelector('[data-manual-note]')?.textContent).toBe(
       '原因代碼 brand_new_reason，請找工程',
     );
@@ -332,7 +332,37 @@ describe('AccountDeletionPanel 對話框', () => {
     expect(api.cancel).not.toHaveBeenCalled();
   });
 
-  it('取消成功：帶 caseId 與原因呼叫、移除該列、toast 已取消申請', async () => {
+  it('撤銷用字（§3.1988）：卡片按鈕、確認框標題、不會刪除帳號說明與確認鈕', async () => {
+    const api = makeApi({
+      list: async () =>
+        res([
+          row({ caseId: 'DR-P' }),
+          row({
+            caseId: 'DR-E',
+            state: 'manual_review',
+            manualFrom: 'executing',
+            execCursor: 'step1_lockout',
+            hasValidSnapshot: true,
+            cancellable: true,
+          }),
+        ]),
+    });
+    draw(api);
+    await waitFor(() => expect(card('DR-P')).not.toBeNull());
+
+    for (const id of ['DR-P', 'DR-E']) {
+      const btn = card(id)!.querySelector('[data-act="cancel"]') as HTMLButtonElement;
+      expect(btn.textContent?.trim()).toBe('撤銷刪除申請');
+      fireEvent.click(btn);
+      expect(document.getElementById('ada-title')?.textContent).toBe('撤銷這位使用者的刪除申請？');
+      expect(dialogEl().textContent).toContain('撤銷後不會刪除帳號');
+      expect(document.querySelector('[data-act="confirm"]')?.textContent?.trim()).toBe('確認撤銷');
+      fireEvent.click(within(dialogEl()).getByRole('button', { name: '返回' }));
+      await waitFor(() => expect(document.getElementById('ada-title')).toBeNull());
+    }
+  });
+
+  it('取消成功：帶 caseId 與原因呼叫、移除該列、toast 已撤銷申請', async () => {
     const api = makeApi({ list: async () => res([row({ caseId: 'DR-K' })]) });
     draw(api);
     await waitFor(() => expect(card('DR-K')).not.toBeNull());
@@ -343,7 +373,7 @@ describe('AccountDeletionPanel 對話框', () => {
 
     await waitFor(() => expect(api.cancel).toHaveBeenCalledWith('DR-K', 'other'));
     await waitFor(() => expect(card('DR-K')).toBeNull());
-    expect(getToasts().some((item) => item.message === '已取消申請')).toBe(true);
+    expect(getToasts().some((item) => item.message === '已撤銷申請')).toBe(true);
   });
 
   it('取消回 CANCEL_NO_SNAPSHOT：顯示錯誤與改為續跑，切到續跑對話框', async () => {
@@ -370,7 +400,7 @@ describe('AccountDeletionPanel 對話框', () => {
     pick('system_error');
     fireEvent.click(document.querySelector('[data-act="confirm"]')!);
 
-    await waitFor(() => expect(document.querySelector('[data-alert]')?.textContent).toContain('沒有還原快照，請先續跑再取消'));
+    await waitFor(() => expect(document.querySelector('[data-alert]')?.textContent).toContain('沒有還原快照，請先續跑再撤銷'));
     const toResume = document.querySelector('[data-act="to-resume"]') as HTMLButtonElement;
     expect(toResume).not.toBeNull();
     fireEvent.click(toResume);

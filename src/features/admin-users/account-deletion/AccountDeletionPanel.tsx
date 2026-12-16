@@ -617,11 +617,14 @@ function Dialog({
             <span style={`${MUTED};font-family:ui-monospace,Consolas,monospace`}>{caseId ?? '—'}</span>
           </p>
           {isCancel ? (
-            <p style="margin:.35rem 0 0;white-space:nowrap">
-              {execStarted(row)
-                ? t('admin-users.deletion.dialog.cancelNoteExec')
-                : t('admin-users.deletion.dialog.cancelNotePre')}
-            </p>
+            <>
+              <p style="margin:.35rem 0 0;white-space:nowrap">
+                {execStarted(row)
+                  ? t('admin-users.deletion.dialog.cancelNoteExec')
+                  : t('admin-users.deletion.dialog.cancelNotePre')}
+              </p>
+              <p style="margin:.35rem 0 0;white-space:nowrap">{t('admin-users.deletion.dialog.cancelKeep')}</p>
+            </>
           ) : (
             <>
               <p

@@ -175,7 +175,7 @@ describe('試算與確認刪除', () => {
     expect(reason()).toBe('');
   });
 
-  it('「取消申請」是中性外框，紅色只留給確認刪除', async () => {
+  it('「撤銷刪除申請」是中性外框，紅色只留給確認刪除', async () => {
     draw(makeApi());
     await runDry();
     expect(btn('cancel').getAttribute('style') ?? '').not.toContain('--danger');
