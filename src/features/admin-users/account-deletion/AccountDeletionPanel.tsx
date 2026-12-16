@@ -514,9 +514,11 @@ function Dialog({
         } else if (k === 'noSnapshot') {
           setAlert({ tone: 'danger', text: t('admin-users.deletion.error.noSnapshot'), toResume: true });
           setLocked(true);
+          onStale();
         } else if (k === 'tooLate') {
           setAlert({ tone: 'danger', text: t('admin-users.deletion.error.tooLate'), toResume: true });
           setLocked(true);
+          onStale();
         } else if (k === 'cancelNotAllowed') {
           setAlert({ tone: 'danger', text: t('admin-users.deletion.error.cancelNotAllowed') });
           setLocked(true);
@@ -784,6 +786,8 @@ export function AccountDeletionPanel({
       const kind = dryRunErrorKind(callErrorCode(err));
       if (kind === 'switchOff') setEnabled(false);
       toast.show({ message: t(`admin-users.deletion.confirm.error.dryRun.${kind}`), tone: 'error' });
+      // 申請已變動（撤回、已開始執行、不存在）：重讀清單，不讓卡片停在舊狀態
+      if (kind === 'changed') void load();
     } finally {
       dryLock.current.delete(caseId);
       setDryBusy((m) => ({ ...m, [caseId]: false }));

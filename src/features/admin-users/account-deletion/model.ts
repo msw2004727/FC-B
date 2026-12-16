@@ -59,7 +59,7 @@ export function deadlineParts(
   deadlineAt: number | null,
   nowMs: number,
 ): { date: string; days: number; overdue: boolean } | null {
-  if (deadlineAt === null) return null;
+  if (deadlineAt == null || !Number.isFinite(deadlineAt)) return null;
   const taipei = new Date(deadlineAt + 8 * 3600 * 1000);
   const month = String(taipei.getUTCMonth() + 1).padStart(2, '0');
   const day = String(taipei.getUTCDate()).padStart(2, '0');
