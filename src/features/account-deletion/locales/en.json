@@ -30,7 +30,7 @@
     "dutyK": "Before",
     "dutyV": "Hand over club chair duties, end friendly matches",
     "doneK": "30 days",
-    "doneV": "Completed and notified via LINE Official Account"
+    "doneV": "Deletion is completed"
   },
   "commentsNote": "If your comments contain your phone number or name, delete them yourself first.",
   "dutyCallout": "You chair “{club}”",
@@ -68,7 +68,7 @@
     "reviewing": "Processing will start once we confirm.",
     "dutiesHold": "Deletion starts after duties are handled.",
     "manualHold": "We'll notify you again.",
-    "processing": "We'll notify you via LINE Official Account when it's done.",
+    "processing": "Deletion will be finished by the due date.",
     "withdrawn": "Your account works as usual. Re-enable web push notifications.",
     "withdrawnRecord": "This withdrawal record stays with your account; a new request replaces it, and it's deleted when you delete your account.",
     "lineNotice": "LINE Official Account will notify you too (if you've added it as a friend)."
@@ -80,11 +80,11 @@
   "reapply": "Apply again",
   "reviewerDemo": {
     "title": "This is a demo account",
-    "body": "Demo accounts don't actually submit a deletion request.\nFor regular accounts, nothing starts for 7 days after submitting, and the request can be withdrawn any time before processing starts. Deletion is completed within 30 days, and you'll be notified via LINE Official Account (if you've added it as a friend)."
+    "body": "Demo accounts don't actually submit a deletion request.\nFor regular accounts, nothing starts for 7 days after submitting, and the request can be withdrawn any time before processing starts. Deletion is completed within 30 days."
   },
   "blocked": {
     "title": "Account deletion in progress",
-    "body": "We'll notify you via LINE Official Account when it's done (if you've added it as a friend).",
+    "body": "Deletion is completed within 30 days of the request.",
     "help": "Questions? DM @toosterx",
     "home": "Go home"
   },

@@ -30,7 +30,7 @@
     "dutyK": "Xử lý trước",
     "dutyV": "Chuyển chủ tịch CLB, kết thúc giao hữu",
     "doneK": "30 ngày",
-    "doneV": "Hoàn tất và thông báo qua LINE Official Account"
+    "doneV": "Hoàn tất việc xóa"
   },
   "commentsNote": "Nếu bình luận có số điện thoại hoặc tên của bạn, hãy tự xóa trước.",
   "dutyCallout": "Bạn là chủ tịch “{club}”",
@@ -68,7 +68,7 @@
     "reviewing": "Sẽ bắt đầu xử lý sau khi được xác nhận.",
     "dutiesHold": "Xử lý xong nhiệm vụ mới bắt đầu xóa.",
     "manualHold": "Chúng tôi sẽ thông báo lại cho bạn.",
-    "processing": "Hoàn tất sẽ thông báo qua LINE Official Account.",
+    "processing": "Việc xóa sẽ hoàn tất trước hạn.",
     "withdrawn": "Tài khoản dùng bình thường, cần bật lại thông báo web.",
     "withdrawnRecord": "Hồ sơ rút lại được lưu trong tài khoản, sẽ bị thay thế khi bạn gửi lại yêu cầu và bị xóa khi bạn xóa tài khoản.",
     "lineNotice": "LINE Official Account cũng sẽ báo cho bạn (cần kết bạn)."
@@ -80,11 +80,11 @@
   "reapply": "Gửi lại yêu cầu",
   "reviewerDemo": {
     "title": "Đây là tài khoản demo",
-    "body": "Tài khoản demo sẽ không thực sự gửi yêu cầu xóa.\nVới tài khoản thông thường, yêu cầu sẽ chưa được xử lý trong 7 ngày sau khi gửi và có thể rút lại bất cứ lúc nào trước khi bắt đầu xử lý; việc xóa sẽ hoàn tất trong 30 ngày và bạn sẽ nhận được thông báo qua LINE Official Account (cần kết bạn)."
+    "body": "Tài khoản demo sẽ không thực sự gửi yêu cầu xóa.\nVới tài khoản thông thường, yêu cầu sẽ chưa được xử lý trong 7 ngày sau khi gửi và có thể rút lại bất cứ lúc nào trước khi bắt đầu xử lý; việc xóa sẽ hoàn tất trong 30 ngày."
   },
   "blocked": {
     "title": "Đang xử lý xóa tài khoản",
-    "body": "Hoàn tất sẽ thông báo qua LINE Official Account (cần kết bạn).",
+    "body": "Việc xóa sẽ hoàn tất trong 30 ngày kể từ khi gửi yêu cầu.",
     "help": "Có thắc mắc, nhắn tin @toosterx",
     "home": "Về trang chủ"
   },
