@@ -76,7 +76,8 @@
     "manualHold": "We'll notify you again.",
     "processing": "We'll notify you via LINE Official Account when it's done.",
     "withdrawn": "Your account works as usual. Re-enable web push notifications.",
-    "withdrawnRecord": "This withdrawal record stays with your account and is deleted when you delete your account."
+    "withdrawnRecord": "This withdrawal record stays with your account; a new request replaces it, and it's deleted when you delete your account.",
+    "lineNotice": "LINE Official Account will notify you too (if you've added it as a friend)."
   },
   "withdraw": "Withdraw request",
   "withdrawConfirm": "Withdraw deletion request?",
@@ -85,7 +86,7 @@
   "reapply": "Apply again",
   "blocked": {
     "title": "Account deletion in progress",
-    "body": "We'll notify you via LINE Official Account when it's done.",
+    "body": "We'll notify you via LINE Official Account when it's done (if you've added it as a friend).",
     "help": "Questions? DM @toosterx",
     "home": "Go home"
   },

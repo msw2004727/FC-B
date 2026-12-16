@@ -177,6 +177,8 @@ export function DeletionStatusView({ view, nowMs, onWithdraw, onReapply, onBack,
             ) : null}
           </section>
           <p class="ad-note">{t(`note.${kind}`)}</p>
+          {/* 站長 12-16 第 2 題：只在送出後畫面加 LINE 通知預告。 */}
+          {kind === 'submitted' ? <p class="ad-note">{t('note.lineNotice')}</p> : null}
           {/* 顧問 §3.1868：撤回紀錄留在 accountDeletionRequests/{uid}，再申請時覆寫、刪除完成時整份刪除，所以不列在「刪除後會保留」。 */}
           {kind === 'withdrawn' ? <p class="ad-note">{t('note.withdrawnRecord')}</p> : null}
           {errorKey ? <Alert tone="danger" text={t(errorKey)} /> : null}

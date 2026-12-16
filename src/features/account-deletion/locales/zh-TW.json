@@ -76,7 +76,8 @@
     "manualHold": "站方會再通知你。",
     "processing": "完成後以 LINE 官方帳號通知你。",
     "withdrawn": "帳號照常使用，網頁推播要重新開啟。",
-    "withdrawnRecord": "撤回紀錄會留在帳號裡，刪除帳號時一併刪除。"
+    "withdrawnRecord": "撤回紀錄留在帳號，重新申請會蓋掉、刪帳號時一起刪。",
+    "lineNotice": "LINE 官方帳號也會通知你（需已加入好友）。"
   },
   "withdraw": "撤回申請",
   "withdrawConfirm": "撤回刪除申請？",
@@ -85,7 +86,7 @@
   "reapply": "重新申請",
   "blocked": {
     "title": "帳號刪除處理中",
-    "body": "完成後以 LINE 官方帳號通知你。",
+    "body": "完成後以 LINE 官方帳號通知你（需已加入好友）。",
     "help": "有問題請私訊 @toosterx",
     "home": "回首頁"
   },

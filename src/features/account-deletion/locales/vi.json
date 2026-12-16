@@ -76,7 +76,8 @@
     "manualHold": "Chúng tôi sẽ thông báo lại cho bạn.",
     "processing": "Hoàn tất sẽ thông báo qua LINE Official Account.",
     "withdrawn": "Tài khoản dùng bình thường, cần bật lại thông báo web.",
-    "withdrawnRecord": "Hồ sơ rút lại được lưu trong tài khoản và sẽ bị xóa khi bạn xóa tài khoản."
+    "withdrawnRecord": "Hồ sơ rút lại được lưu trong tài khoản, sẽ bị thay thế khi bạn gửi lại yêu cầu và bị xóa khi bạn xóa tài khoản.",
+    "lineNotice": "LINE Official Account cũng sẽ báo cho bạn (cần kết bạn)."
   },
   "withdraw": "Rút yêu cầu",
   "withdrawConfirm": "Rút yêu cầu xóa?",
@@ -85,7 +86,7 @@
   "reapply": "Gửi lại yêu cầu",
   "blocked": {
     "title": "Đang xử lý xóa tài khoản",
-    "body": "Hoàn tất sẽ thông báo qua LINE Official Account.",
+    "body": "Hoàn tất sẽ thông báo qua LINE Official Account (cần kết bạn).",
     "help": "Có thắc mắc, nhắn tin @toosterx",
     "home": "Về trang chủ"
   },

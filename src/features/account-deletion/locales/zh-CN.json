@@ -76,7 +76,8 @@
     "manualHold": "官方会再通知你。",
     "processing": "完成后以 LINE 官方账号通知你。",
     "withdrawn": "账号照常使用，网页推送需重新开启。",
-    "withdrawnRecord": "撤回记录会留在账号里，删除账号时一并删除。"
+    "withdrawnRecord": "撤回记录留在账号，重新申请会覆盖、删除账号时一起删。",
+    "lineNotice": "LINE 官方账号也会通知你（需已加好友）。"
   },
   "withdraw": "撤回申请",
   "withdrawConfirm": "撤回删除申请？",
@@ -85,7 +86,7 @@
   "reapply": "重新申请",
   "blocked": {
     "title": "账号删除处理中",
-    "body": "完成后以 LINE 官方账号通知你。",
+    "body": "完成后以 LINE 官方账号通知你（需已加好友）。",
     "help": "有问题请私信 @toosterx",
     "home": "回首页"
   },
