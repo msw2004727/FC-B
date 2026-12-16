@@ -6,6 +6,8 @@ import { pushOverlay } from '@/core/overlay-back';
 import { callFn } from '@/data/callables';
 import type {
   AccountDeletionCancelResponse,
+  AccountDeletionConfirmResponse,
+  AccountDeletionDryRunResponse,
   AccountDeletionListResponse,
   AccountDeletionListRow,
   AccountDeletionReasonCode,
@@ -31,14 +33,26 @@ import {
   type CancelDisabledReason,
   type Cursor,
 } from './model';
+import { ConfirmDialog, TrialSection, blockLabel } from './ConfirmParts';
+import { confirmBlock, dryRunErrorKind, type Trial } from './confirm-model';
 
 export interface AccountDeletionApi {
+  dryRun(caseId: string): Promise<AccountDeletionDryRunResponse>;
+  confirm(caseId: string, summaryHash: string): Promise<AccountDeletionConfirmResponse>;
   list(): Promise<AccountDeletionListResponse>;
   cancel(caseId: string, reasonCode: AccountDeletionReasonCode): Promise<AccountDeletionCancelResponse>;
   resume(caseId: string, reasonCode: AccountDeletionReasonCode): Promise<AccountDeletionResumeResponse>;
 }
 
 export const liveAccountDeletionApi: AccountDeletionApi = {
+  async dryRun(caseId: string): Promise<AccountDeletionDryRunResponse> {
+    const res = await callFn('accountDeletionAdmin', { action: 'dryRun', caseId });
+    return res as AccountDeletionDryRunResponse;
+  },
+  async confirm(caseId: string, summaryHash: string): Promise<AccountDeletionConfirmResponse> {
+    const res = await callFn('accountDeletionAdmin', { action: 'confirm', caseId, summaryHash });
+    return res as AccountDeletionConfirmResponse;
+  },
   async list(): Promise<AccountDeletionListResponse> {
     const res = await callFn('accountDeletionAdmin', { action: 'list' });
     return res as AccountDeletionListResponse;
@@ -57,6 +71,8 @@ export interface AccountDeletionPanelProps {
   onBack: () => void;
   api?: AccountDeletionApi;
   now?: () => number;
+  /** 試算過期要自動停用「確認刪除」：定時重畫的間隔（測試可調短） */
+  tickMs?: number;
 }
 
 type TFunc = ReturnType<typeof useT>;
@@ -153,10 +169,29 @@ interface CaseCardProps {
   queued: boolean;
   onCancel: () => void;
   onResume: () => void;
+  trial: Trial | undefined;
+  dryBusy: boolean;
+  onDryRun: () => void;
+  onConfirm: () => void;
 }
 
-function CaseCard({ cardKey, row, enabled, nowMs, queued, onCancel, onResume }: CaseCardProps): JSX.Element {
+function CaseCard({
+  cardKey,
+  row,
+  enabled,
+  nowMs,
+  queued,
+  onCancel,
+  onResume,
+  trial,
+  dryBusy,
+  onDryRun,
+  onConfirm,
+}: CaseCardProps): JSX.Element {
   const t = useT();
+  const awaiting = row.state === 'awaiting_confirmation' && row.caseId !== null;
+  const block = trial ? confirmBlock(trial, enabled, nowMs) : null;
+  const dryDisabled = dryBusy || !enabled;
   const started = execStarted(row);
   const late = lateStep(row);
   const showCancel = !late;
@@ -172,6 +207,11 @@ function CaseCard({ cardKey, row, enabled, nowMs, queued, onCancel, onResume }: 
   if (showCancel && cancelReason !== null) reasons.push(cancelDisabledLabel(t, cancelReason));
   if (showResume && !resumeOk && !queued && canResume(row) && !enabled) {
     reasons.push(t('admin-users.deletion.disabled.switchOff'));
+  }
+  if (awaiting && !trial && !enabled) reasons.push(t('admin-users.deletion.confirm.disabled.switchOff'));
+  if (awaiting && trial) {
+    const label = blockLabel(t, block, trial);
+    if (label) reasons.push(label);
   }
 
   return (
@@ -224,12 +264,13 @@ function CaseCard({ cardKey, row, enabled, nowMs, queued, onCancel, onResume }: 
           {t('admin-users.deletion.queued')}
         </p>
       ) : null}
+      {awaiting && trial ? <TrialSection trial={trial} block={block} /> : null}
       <div style="display:flex;gap:.5rem;flex-wrap:wrap;justify-content:center;width:100%">
         {showCancel ? (
           <button
             type="button"
             class="outline-btn"
-            style={`${BTN};color:var(--danger);border-color:var(--danger)${cancelDisabled ? ';opacity:.4;cursor:not-allowed' : ''}`}
+            style={`${BTN}${cancelDisabled ? ';opacity:.4;cursor:not-allowed' : ''}`}
             disabled={cancelDisabled}
             data-act="cancel"
             onClick={() => {
@@ -252,6 +293,39 @@ function CaseCard({ cardKey, row, enabled, nowMs, queued, onCancel, onResume }: 
             }}
           >
             {queued ? t('admin-users.deletion.queuedBtn') : t('admin-users.deletion.resumeBtn')}
+          </button>
+        ) : null}
+        {awaiting ? (
+          <button
+            type="button"
+            class={trial ? 'outline-btn' : 'primary-btn'}
+            style={`${BTN}${dryDisabled && !dryBusy ? ';opacity:.4;cursor:not-allowed' : ''}`}
+            disabled={dryDisabled}
+            aria-busy={dryBusy || undefined}
+            data-act="dry-run"
+            onClick={() => {
+              if (!dryDisabled) onDryRun();
+            }}
+          >
+            {dryBusy
+              ? t('admin-users.deletion.confirm.dryRunning')
+              : trial
+                ? t('admin-users.deletion.confirm.rerunBtn')
+                : t('admin-users.deletion.confirm.dryRunBtn')}
+          </button>
+        ) : null}
+        {awaiting && trial ? (
+          <button
+            type="button"
+            class="danger-btn"
+            style={`${BTN}${block !== null ? ';opacity:.4;cursor:not-allowed' : ''}`}
+            disabled={block !== null || dryBusy}
+            data-act="confirm-delete"
+            onClick={() => {
+              if (block === null && !dryBusy) onConfirm();
+            }}
+          >
+            {t('admin-users.deletion.confirm.confirmBtn')}
           </button>
         ) : null}
       </div>
@@ -622,9 +696,19 @@ function Dialog({
   );
 }
 
-export function AccountDeletionPanel({ onBack, api = liveAccountDeletionApi, now }: AccountDeletionPanelProps): JSX.Element {
+export function AccountDeletionPanel({
+  onBack,
+  api = liveAccountDeletionApi,
+  now,
+  tickMs = 60_000,
+}: AccountDeletionPanelProps): JSX.Element {
   const t = useT();
   const nowFn = now ?? Date.now;
+  const [trials, setTrials] = useState<Record<string, Trial>>({});
+  const [dryBusy, setDryBusy] = useState<Record<string, boolean>>({});
+  const dryLock = useRef<Set<string>>(new Set());
+  const [confirmFor, setConfirmFor] = useState<string | null>(null);
+  const [, setTick] = useState(0);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [items, setItems] = useState<AccountDeletionListRow[]>([]);
   const [enabled, setEnabled] = useState(true);
@@ -635,36 +719,76 @@ export function AccountDeletionPanel({ onBack, api = liveAccountDeletionApi, now
   const seq = useRef(0);
   const stale = useRef(false);
 
+  const applyList = useCallback((res: AccountDeletionListResponse): void => {
+    setItems(res.items);
+    setEnabled(res.enabled);
+    setTruncated(res.truncated);
+    setLimit(res.limit);
+    setQueued((prev) => {
+      const next: Record<string, boolean> = {};
+      for (const row of res.items) {
+        const cid = row.caseId;
+        if (cid === null || prev[cid] !== true) continue;
+        if (row.state === 'manual_review') continue;
+        next[cid] = true;
+      }
+      return next;
+    });
+  }, []);
+
   const load = useCallback(async (): Promise<void> => {
     const mySeq = ++seq.current;
     setStatus('loading');
     try {
       const res = await api.list();
       if (mySeq !== seq.current) return;
-      setItems(res.items);
-      setEnabled(res.enabled);
-      setTruncated(res.truncated);
-      setLimit(res.limit);
-      setQueued((prev) => {
-        const next: Record<string, boolean> = {};
-        for (const row of res.items) {
-          const cid = row.caseId;
-          if (cid === null || prev[cid] !== true) continue;
-          if (row.state === 'manual_review') continue;
-          next[cid] = true;
-        }
-        return next;
-      });
+      applyList(res);
       setStatus('ready');
     } catch {
       if (mySeq !== seq.current) return;
       setStatus('error');
     }
-  }, [api]);
+  }, [api, applyList]);
+
+  // 確認刪除成功後重讀清單；不切到載入中，失敗時保留本機「執行中」並給不阻擋的提示
+  const refreshAfterConfirm = async (): Promise<void> => {
+    const mySeq = ++seq.current;
+    try {
+      const res = await api.list();
+      if (mySeq !== seq.current) return;
+      applyList(res);
+    } catch {
+      if (mySeq !== seq.current) return;
+      toast.show({ message: t('admin-users.deletion.confirm.toast.reloadFailed'), tone: 'warning' });
+    }
+  };
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  // 試算有效期限到了要自動停用「確認刪除」：定時重畫
+  useEffect(() => {
+    const id = setInterval(() => setTick((n) => n + 1), tickMs);
+    return () => clearInterval(id);
+  }, [tickMs]);
+
+  const runDry = async (caseId: string): Promise<void> => {
+    if (dryLock.current.has(caseId)) return;
+    dryLock.current.add(caseId);
+    setDryBusy((m) => ({ ...m, [caseId]: true }));
+    try {
+      const res = await api.dryRun(caseId);
+      setTrials((m) => ({ ...m, [caseId]: { res, receivedAt: nowFn(), stale: null } }));
+    } catch (err) {
+      const kind = dryRunErrorKind(callErrorCode(err));
+      if (kind === 'switchOff') setEnabled(false);
+      toast.show({ message: t(`admin-users.deletion.confirm.error.dryRun.${kind}`), tone: 'error' });
+    } finally {
+      dryLock.current.delete(caseId);
+      setDryBusy((m) => ({ ...m, [caseId]: false }));
+    }
+  };
 
   const handleClose = (): void => {
     setOpen(null);
@@ -693,6 +817,8 @@ export function AccountDeletionPanel({ onBack, api = liveAccountDeletionApi, now
 
   const nowMs = nowFn();
   const target = open ? items.find((row) => row.caseId === open.caseId) : undefined;
+  const confirmTrial = confirmFor === null ? undefined : trials[confirmFor];
+  const confirmRow = confirmFor === null ? undefined : items.find((row) => row.caseId === confirmFor);
 
   return (
     <div class="legacy-ui">
@@ -787,6 +913,16 @@ export function AccountDeletionPanel({ onBack, api = liveAccountDeletionApi, now
                         stale.current = false;
                         setOpen({ kind: 'resume', caseId: row.caseId });
                       }}
+                      trial={row.caseId === null ? undefined : trials[row.caseId]}
+                      dryBusy={row.caseId !== null && dryBusy[row.caseId] === true}
+                      onDryRun={() => {
+                        if (row.caseId !== null) void runDry(row.caseId);
+                      }}
+                      onConfirm={() => {
+                        if (row.caseId === null) return;
+                        stale.current = false;
+                        setConfirmFor(row.caseId);
+                      }}
                     />
                   );
                 })}
@@ -812,6 +948,47 @@ export function AccountDeletionPanel({ onBack, api = liveAccountDeletionApi, now
           onStale={() => {
             stale.current = true;
           }}
+        />
+      ) : null}
+      {confirmTrial && confirmFor !== null ? (
+        <ConfirmDialog
+          key={`confirm-${confirmFor}`}
+          name={confirmRow?.displayName || t('admin-users.deletion.noName')}
+          caseId={confirmFor}
+          trial={confirmTrial}
+          block={confirmBlock(confirmTrial, enabled, nowMs)}
+          confirm={(caseId, hash) => api.confirm(caseId, hash)}
+          onClose={() => {
+            setConfirmFor(null);
+            if (stale.current) {
+              stale.current = false;
+              void load();
+            }
+          }}
+          onConfirmed={() => {
+            const cid = confirmFor;
+            stale.current = false;
+            setConfirmFor(null);
+            setTrials((m) => {
+              const next = { ...m };
+              delete next[cid];
+              return next;
+            });
+            setItems((list) =>
+              list.map((row) =>
+                row.caseId === cid ? { ...row, state: 'executing', execCursor: 'step1_lockout' } : row,
+              ),
+            );
+            void refreshAfterConfirm();
+          }}
+          onVoided={(kind) => {
+            const cid = confirmFor;
+            setTrials((m) => (m[cid] ? { ...m, [cid]: { ...m[cid], stale: kind } } : m));
+          }}
+          onStale={() => {
+            stale.current = true;
+          }}
+          onSwitchOff={() => setEnabled(false)}
         />
       ) : null}
     </div>
