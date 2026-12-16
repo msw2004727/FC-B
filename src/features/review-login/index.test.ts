@@ -51,7 +51,7 @@ describe('review-login manifest', () => {
     expect(zhTW.title).toBe('審查人員登入');
     expect(zhTW.lede).toBe('供應用程式商店審查使用');
     expect(zhTW.error).toBe('無法登入');
-    expect(zhTW.banner).toBe('示範帳號：Demo Reviewer');
+    expect(zhTW.banner).toBe('審查帳號：Demo Reviewer');
     expect(zhTW.signOut).toBe('登出');
     expect(zhTW['demo.report']?.split('\n')[0]).toBe('示範帳號不會真的送出');
     expect(zhTW['demo.delete']?.split('\n')[0]).toBe('示範帳號不會真的送出');

@@ -38,11 +38,11 @@ afterEach(() => {
 });
 
 describe('ReviewerBanner', () => {
-  it('顯示「示範帳號：Demo Reviewer」與登出；按登出回首頁', async () => {
+  it('顯示「審查帳號：Demo Reviewer」與登出；按登出回首頁', async () => {
     inspectMock.mockResolvedValue({ kind: 'reviewer', expiresAt: null });
     signOutMock.mockResolvedValue(true);
     render(<ReviewerBanner uid="U-r" />);
-    expect(screen.getByText('示範帳號：Demo Reviewer')).toBeTruthy();
+    expect(screen.getByText('審查帳號：Demo Reviewer')).toBeTruthy();
     expect(document.documentElement.style.getPropertyValue('--qa-banner-h')).not.toBe('');
     fireEvent.click(screen.getByRole('button', { name: '登出' }));
     await waitFor(() => expect(routeMock).toHaveBeenCalledWith('/'));
@@ -53,7 +53,7 @@ describe('ReviewerBanner', () => {
     rememberReviewerUid('U-r');
     inspectMock.mockResolvedValue({ kind: 'regular' });
     render(<ReviewerBanner uid="U-r" />);
-    await waitFor(() => expect(screen.queryByText('示範帳號：Demo Reviewer')).toBeNull());
+    await waitFor(() => expect(screen.queryByText('審查帳號：Demo Reviewer')).toBeNull());
     expect(readReviewerUid()).toBeNull();
   });
 
@@ -87,7 +87,7 @@ describe('ReviewerBanner', () => {
     unmount();
     loc.path = '/events/rv-demo-event-0001';
     render(<ReviewerBanner uid="U-r" />);
-    expect(screen.getByText('示範帳號：Demo Reviewer')).toBeTruthy();
+    expect(screen.getByText('審查帳號：Demo Reviewer')).toBeTruthy();
     expect(screen.queryByText('可試完整報名流程')).toBeNull();
   });
 });
