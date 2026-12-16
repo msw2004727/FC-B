@@ -90,6 +90,8 @@ import type {
   ListEduCoursePublicRosterResponse,
   ListPmAuditThreadsRequest,
   ListPmAuditThreadsResponse,
+  ListReportsRequest,
+  ListReportsResponse,
   ListUserDirectoryRequest,
   ListUserDirectoryResponse,
   LineLoginHandoffRequest,
@@ -122,6 +124,8 @@ import type {
   RepairActivityRecordsManualResponse,
   RepairCompanionAttendanceRecordsRequest,
   RepairCompanionAttendanceRecordsResponse,
+  ResolveReportRequest,
+  ResolveReportResponse,
   ReviewTeamJoinRequest,
   ReviewTeamJoinResponse,
   RunUidHealthCheckRequest,
@@ -262,6 +266,7 @@ export interface CallableMap {
     res: ListEduCoursePublicRosterResponse;
   };
   listPmAuditThreads: { req: ListPmAuditThreadsRequest; res: ListPmAuditThreadsResponse };
+  listReports: { req: ListReportsRequest; res: ListReportsResponse };
   listUserDirectory: { req: ListUserDirectoryRequest; res: ListUserDirectoryResponse };
   manageCourseLinkedRegistrationStatus: {
     req: ManageCourseLinkedRegistrationStatusRequest;
@@ -300,6 +305,7 @@ export interface CallableMap {
     req: RepairCompanionAttendanceRecordsRequest;
     res: RepairCompanionAttendanceRecordsResponse;
   };
+  resolveReport: { req: ResolveReportRequest; res: ResolveReportResponse };
   reviewTeamJoin: { req: ReviewTeamJoinRequest; res: ReviewTeamJoinResponse };
   runUidHealthCheck: { req: RunUidHealthCheckRequest; res: RunUidHealthCheckResponse };
   saveEduCourseSelfAttendance: {

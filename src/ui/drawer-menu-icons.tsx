@@ -92,6 +92,10 @@ const ICONS: Readonly<Record<string, readonly IconSeg[]>> = {
     rect('3', '5', '18', '14', '2'),
     path('M3.5 6.5L12 13l8.5-6.5'),
   ],
+  'page-admin-reports': [
+    path('M5 21V4'),
+    path('M5 4h12l-2.5 4.5L17 13H5'),
+  ],
   'page-admin-repair': [
     circle('12', '12', '8.5'),
     path('M6 6l12 12'),

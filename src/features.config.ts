@@ -30,6 +30,7 @@ import { manifest as adminInactive } from './features/admin-inactive/index';
 import { manifest as adminNotif } from './features/admin-notif/index';
 import { manifest as adminAnnouncements } from './features/admin-announcements/index';
 import { manifest as accountDeletion } from './features/account-deletion/index';
+import { manifest as adminReports } from './features/admin-reports/index';
 
 export { FEATURE_OVERRIDES } from './feature-overrides';
 
@@ -61,4 +62,5 @@ export const ALL_FEATURES: FeatureManifest[] = [
   adminNotif,
   adminAnnouncements,
   accountDeletion,
+  adminReports,
 ];
