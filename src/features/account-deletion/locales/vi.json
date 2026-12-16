@@ -86,7 +86,7 @@
   "reapply": "Gửi lại yêu cầu",
   "reviewerDemo": {
     "title": "Đây là tài khoản demo",
-    "body": "Tài khoản demo sẽ không thực sự gửi yêu cầu xóa.\nVới tài khoản thông thường, có thể rút yêu cầu trong 7 ngày sau khi gửi; việc xóa sẽ hoàn tất trong 30 ngày và bạn sẽ nhận được thông báo qua LINE Official Account."
+    "body": "Tài khoản demo sẽ không thực sự gửi yêu cầu xóa.\nVới tài khoản thông thường, yêu cầu sẽ chưa được xử lý trong 7 ngày sau khi gửi và có thể rút lại bất cứ lúc nào trước khi bắt đầu xử lý; việc xóa sẽ hoàn tất trong 30 ngày và bạn sẽ nhận được thông báo qua LINE Official Account (cần kết bạn)."
   },
   "blocked": {
     "title": "Đang xử lý xóa tài khoản",
