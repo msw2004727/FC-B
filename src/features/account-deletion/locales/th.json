@@ -77,7 +77,7 @@
     "processing": "เมื่อเสร็จจะแจ้งผ่าน LINE Official Account",
     "withdrawn": "บัญชีใช้งานได้ตามปกติ ต้องเปิดการแจ้งเตือนเว็บใหม่",
     "withdrawnRecord": "บันทึกการถอนจะอยู่ในบัญชี ถูกแทนที่เมื่อยื่นคำขอใหม่ และถูกลบพร้อมกันเมื่อคุณลบบัญชี",
-    "lineNotice": "LINE Official Account จะแจ้งด้วย (ต้องเป็นเพื่อนแล้ว)"
+    "lineNotice": "LINE Official Account จะแจ้งด้วย (ต้องเพิ่มเพื่อนก่อน)"
   },
   "withdraw": "ถอนคำขอ",
   "withdrawConfirm": "ถอนคำขอลบหรือไม่?",
@@ -86,7 +86,7 @@
   "reapply": "ส่งคำขอใหม่",
   "blocked": {
     "title": "กำลังลบบัญชี",
-    "body": "เมื่อเสร็จจะแจ้งผ่าน LINE Official Account (ต้องเป็นเพื่อนแล้ว)",
+    "body": "เมื่อเสร็จจะแจ้งผ่าน LINE Official Account (ต้องเพิ่มเพื่อนก่อน)",
     "help": "มีปัญหา ทัก DM @toosterx",
     "home": "กลับหน้าแรก"
   },
