@@ -2288,7 +2288,7 @@ export type LineLoginHandoffResponse = LineLoginHandoffRelayResponse | LineLogin
 /**
  * 本人刪除帳號申請（3a）。FC `functions/account-deletion-self.js#createAccountDeletionSelfHandler`（人工補登）。
  * 錯誤一律 HttpsError(kind, CODE, { code: CODE })：details.code 為 UNAUTHENTICATED、UNKNOWN_ACTION、ACCOUNT_NOT_ELIGIBLE、
- * DISABLED（只擋 submit）、INVALID_ARGUMENT、REAUTH_REQUIRED（auth_time 超過 5 分鐘）、RATE_LIMITED、DAILY_CAP、
+ * DISABLED（只擋 submit）、INVALID_ARGUMENT、REAUTH_REQUIRED（已停用：2026-12 起伺服器不再回，前端過渡期仍認得）、RATE_LIMITED、DAILY_CAP、
  * SUBMIT_REJECTED、RECORD_INVALID、ALREADY_PROCESSING、WITHDRAW_REJECTED、INTERNAL_ERROR。
  */
 export type AccountDeletionSelfRequest =

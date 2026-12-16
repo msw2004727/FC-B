@@ -39,12 +39,6 @@
   "agree": "Tôi hiểu không thể khôi phục sau khi xóa",
   "submit": "Gửi yêu cầu xóa",
   "submitting": "Đang gửi…",
-  "reauth": {
-    "title": "Đăng nhập lại để xác nhận",
-    "body": "Đăng nhập xong quay lại đây để gửi.",
-    "go": "Đăng nhập lại bằng LINE",
-    "cancel": "Hủy"
-  },
   "status": {
     "submitted": "Đã gửi yêu cầu xóa",
     "reviewing": "Đang chờ xác nhận",
@@ -102,7 +96,7 @@
     "disabled": "Tạm dừng nhận yêu cầu mới",
     "rateLimited": "Gửi quá nhiều lần, vui lòng thử lại sau",
     "dailyCap": "Hôm nay đã đủ yêu cầu, vui lòng thử lại ngày mai",
-    "reauth": "Vui lòng đăng nhập lại trước khi gửi",
+    "reauth": "Vui lòng tải lại trang rồi thử lại",
     "alreadyProcessing": "Đã bắt đầu xử lý, không thể rút",
     "stale": "Trạng thái đã cập nhật, vui lòng xem lại",
     "recordInvalid": "Dữ liệu yêu cầu bất thường, nhắn tin @toosterx",

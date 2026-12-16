@@ -2,18 +2,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
   callFn: vi.fn(),
-  currentUser: null as null | { getIdTokenResult: () => Promise<{ authTime: string }> },
 }));
 vi.mock('@/data/callables', () => ({ callFn: h.callFn }));
-vi.mock('@/data/firebase', () => ({ getFirebase: async () => ({ auth: { currentUser: h.currentUser } }) }));
 
 import {
   DeletionCallError,
   NOTICE_VERSION,
-  REAUTH_PRECHECK_MS,
   REVIEWER_DEMO_CODE,
   fetchDeletionStatus,
-  isRecentLogin,
   submitDeletion,
   toCaseView,
   withdrawDeletion,
@@ -32,7 +28,6 @@ const CASE = {
 
 beforeEach(() => {
   h.callFn.mockReset();
-  h.currentUser = null;
 });
 
 describe('請求形狀（對 FC functions/account-deletion-self.js）', () => {
@@ -92,18 +87,6 @@ describe('回傳與錯誤', () => {
     await expect(withdrawDeletion()).rejects.toMatchObject({ code: REVIEWER_DEMO_CODE });
     h.callFn.mockResolvedValueOnce({ reviewerDemo: 'true' });
     await expect(fetchDeletionStatus()).rejects.toMatchObject({ code: 'RECORD_INVALID' });
-  });
-});
-
-describe('isRecentLogin（送出前預先判斷）', () => {
-  it('4 分鐘內為 true，超過或讀不到為 false', async () => {
-    const now = Date.parse('2026-12-15T13:00:00Z');
-    h.currentUser = { getIdTokenResult: async () => ({ authTime: new Date(now - REAUTH_PRECHECK_MS + 1000).toUTCString() }) };
-    await expect(isRecentLogin(now)).resolves.toBe(true);
-    h.currentUser = { getIdTokenResult: async () => ({ authTime: new Date(now - REAUTH_PRECHECK_MS - 1000).toUTCString() }) };
-    await expect(isRecentLogin(now)).resolves.toBe(false);
-    h.currentUser = null;
-    await expect(isRecentLogin(now)).resolves.toBe(false);
   });
 });
 

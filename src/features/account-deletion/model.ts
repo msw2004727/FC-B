@@ -40,10 +40,9 @@ export function showEarliestStart(view: DeletionCaseView, nowMs: number): boolea
   return view.status === 'submitted' && typeof view.withdrawableUntil === 'number' && nowMs < view.withdrawableUntil;
 }
 
-/** 伺服器 details.code → 畫面處理。'demo'＝審查／保留帳號（第 8 點），'reauth'＝走重新登入，'refresh'＝重讀狀態後提示。 */
+/** 伺服器 details.code → 畫面處理。'demo'＝審查／保留帳號（第 8 點），'refresh'＝重讀狀態後提示。 */
 export type ErrorAction =
   | { kind: 'message'; key: string }
-  | { kind: 'reauth' }
   | { kind: 'demo' }
   | { kind: 'refresh'; key: string }
   | { kind: 'login'; key: string };
@@ -53,7 +52,8 @@ export function errorActionOf(code: string | null | undefined): ErrorAction {
     case 'DISABLED': return { kind: 'message', key: 'err.disabled' };
     case 'RATE_LIMITED': return { kind: 'message', key: 'err.rateLimited' };
     case 'DAILY_CAP': return { kind: 'message', key: 'err.dailyCap' };
-    case 'REAUTH_REQUIRED': return { kind: 'reauth' };
+    // 過渡期：舊後端仍可能回 REAUTH_REQUIRED，只顯示一行錯誤（不開對話框、不導頁）。
+    case 'REAUTH_REQUIRED': return { kind: 'message', key: 'err.reauth' };
     case 'ACCOUNT_NOT_ELIGIBLE': return { kind: 'demo' };
     case 'ALREADY_PROCESSING': return { kind: 'refresh', key: 'err.alreadyProcessing' };
     case 'SUBMIT_REJECTED':

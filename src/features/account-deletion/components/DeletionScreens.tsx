@@ -6,7 +6,6 @@ import { Button } from '@/ui/Button';
 import { Checkbox } from '@/ui/Checkbox';
 import { Badge, type BadgeTone } from '@/ui/Badge';
 import { Skeleton } from '@/ui/Skeleton';
-import { Modal } from '@/ui/Modal';
 import type { DeletionCaseView, StatusKind } from '../model';
 import { showEarliestStart, showWithdraw, statusKindOf } from '../model';
 import './account-deletion.css';
@@ -213,27 +212,6 @@ export function DeletionStatusView({ view, nowMs, onWithdraw, onReapply, onBack,
         </div>
       </section>
     </div>
-  );
-}
-
-/** 送出前重新登入（伺服器要求 5 分鐘內登入，REAUTH_REQUIRED）。 */
-export function ReauthDialog({ open, onGo, onClose }: { open: boolean; onGo: () => void; onClose: () => void }): JSX.Element {
-  const t = useAdT();
-  return (
-    <Modal
-      open={open}
-      size="sm"
-      title={t('reauth.title')}
-      onClose={onClose}
-      footer={(
-        <div class="ad-dialog-actions">
-          <Button variant="primary" class="ad-full" onClick={onGo}>{t('reauth.go')}</Button>
-          <Button variant="ghost" class="ad-full" onClick={onClose}>{t('reauth.cancel')}</Button>
-        </div>
-      )}
-    >
-      <p class="ad-dialog-body">{t('reauth.body')}</p>
-    </Modal>
   );
 }
 

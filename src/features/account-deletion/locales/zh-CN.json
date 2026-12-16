@@ -39,12 +39,6 @@
   "agree": "我了解删除后无法恢复",
   "submit": "提交删除申请",
   "submitting": "提交中…",
-  "reauth": {
-    "title": "重新登录确认本人",
-    "body": "登录后回到这里完成提交。",
-    "go": "用 LINE 重新登录",
-    "cancel": "取消"
-  },
   "status": {
     "submitted": "已提交删除申请",
     "reviewing": "等待官方确认",
@@ -102,7 +96,7 @@
     "disabled": "目前暂停受理新的申请",
     "rateLimited": "提交次数太多，请稍后再试",
     "dailyCap": "今天的申请已满，请明天再试",
-    "reauth": "请重新登录一次再提交",
+    "reauth": "请刷新页面后再试",
     "alreadyProcessing": "已开始处理，不能撤回",
     "stale": "状态已更新，请再看一次",
     "recordInvalid": "申请资料异常，请私信 @toosterx",

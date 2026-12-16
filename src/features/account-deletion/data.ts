@@ -2,18 +2,14 @@
 // 審查模式不在這裡判斷：頁面先看 isReviewerMode()，審查帳號一律不呼叫（伺服器呼叫 0 次）。
 import { callFn } from '@/data/callables';
 import type { AccountDeletionCaseView, AccountDeletionSelfRequest } from '@/data/contract/callables';
-import { getFirebase } from '@/data/firebase';
 import type { DeletionCaseView } from './model';
 
 /** 送出時附上的說明版本（伺服器存進申請文件，舉證本人看過哪一版）。畫面文字改版時一起改日期。 */
 export const NOTICE_VERSION = 'v1-20261215';
 
-/** 送出前的預先判斷：登入超過 4 分鐘就先請他重新登入（伺服器上限 5 分鐘，留 1 分鐘餘裕）。 */
-export const REAUTH_PRECHECK_MS = 4 * 60 * 1000;
-
 const STATUSES: ReadonlyArray<DeletionCaseView['status']> = ['none', 'submitted', 'on_hold', 'reviewing', 'processing', 'withdrawn'];
 
-/** 伺服器錯誤：code 是 details.code（例 REAUTH_REQUIRED），讀不到時為 null。 */
+/** 伺服器錯誤：code 是 details.code（例 RATE_LIMITED），讀不到時為 null。 */
 export class DeletionCallError extends Error {
   readonly code: string | null;
   readonly cause: unknown;
@@ -88,18 +84,4 @@ export async function submitDeletion(): Promise<{ created: boolean; view: Deleti
 export async function withdrawDeletion(): Promise<DeletionCaseView> {
   const res = (await call({ action: 'withdraw' })) as { case?: unknown } | null;
   return toCaseView(res?.case);
-}
-
-/** 登入時間是否夠新（讀不到一律當不夠新，交給對話框重新登入）。 */
-export async function isRecentLogin(nowMs: number = Date.now()): Promise<boolean> {
-  try {
-    const { auth } = await getFirebase();
-    const user = auth.currentUser;
-    if (!user) return false;
-    const { authTime } = await user.getIdTokenResult();
-    const at = Date.parse(authTime);
-    return Number.isFinite(at) && nowMs - at < REAUTH_PRECHECK_MS;
-  } catch {
-    return false;
-  }
 }

@@ -39,12 +39,6 @@
   "agree": "I understand this can't be undone",
   "submit": "Submit deletion request",
   "submitting": "Submitting…",
-  "reauth": {
-    "title": "Log in again to verify it's you",
-    "body": "Log in, then come back here to submit.",
-    "go": "Log in with LINE",
-    "cancel": "Cancel"
-  },
   "status": {
     "submitted": "Deletion request submitted",
     "reviewing": "Waiting for confirmation",
@@ -102,7 +96,7 @@
     "disabled": "New requests are currently paused",
     "rateLimited": "Too many submissions. Try again later.",
     "dailyCap": "Today's limit is reached. Try again tomorrow.",
-    "reauth": "Please log in again before submitting",
+    "reauth": "Please refresh the page and try again",
     "alreadyProcessing": "Processing has started; you can't withdraw",
     "stale": "Status was updated. Please check again.",
     "recordInvalid": "Request data looks wrong. DM @toosterx.",

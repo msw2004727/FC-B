@@ -39,12 +39,6 @@
   "agree": "我了解刪除後無法復原",
   "submit": "送出刪除申請",
   "submitting": "送出中…",
-  "reauth": {
-    "title": "重新登入確認本人",
-    "body": "登入後回到這裡完成送出。",
-    "go": "用 LINE 重新登入",
-    "cancel": "取消"
-  },
   "status": {
     "submitted": "已送出刪除申請",
     "reviewing": "等待站方確認",
@@ -102,7 +96,7 @@
     "disabled": "目前暫停受理新的申請",
     "rateLimited": "送出次數太多，請稍後再試",
     "dailyCap": "今天的申請已滿，請明天再試",
-    "reauth": "請重新登入一次再送出",
+    "reauth": "請重新整理頁面後再試",
     "alreadyProcessing": "已開始處理，不能撤回",
     "stale": "狀態已更新，請再看一次",
     "recordInvalid": "申請資料異常，請私訊 @toosterx",

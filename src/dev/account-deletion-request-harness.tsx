@@ -16,7 +16,6 @@ import {
   DeletionLoadingView,
   DeletionLoginView,
   DeletionStatusView,
-  ReauthDialog,
 } from '@/features/account-deletion/components/DeletionScreens';
 import { DeletionEntry } from '@/features/account-deletion/entry';
 import DeletionBlockedOverlay from '@/features/account-deletion/components/BlockedOverlay';
@@ -85,23 +84,20 @@ function EntryScreen(): preact.JSX.Element {
   );
 }
 
-function Apply(props: { checked?: boolean; errorKey?: string; paused?: boolean; chairClub?: string; dialog?: 'reauth'; submitting?: boolean }): preact.JSX.Element {
+function Apply(props: { checked?: boolean; errorKey?: string; paused?: boolean; chairClub?: string; submitting?: boolean }): preact.JSX.Element {
   const [agreed, setAgreed] = useState(props.checked ?? false);
   return (
-    <>
-      <DeletionApplyView
-        agreed={agreed}
-        onAgree={setAgreed}
-        onSubmit={noop}
-        onBack={noop}
-        errorKey={props.errorKey ?? null}
-        paused={props.paused}
-        chairClub={props.chairClub ?? null}
-        onGoClub={noop}
-        submitting={props.submitting}
-      />
-      <ReauthDialog open={props.dialog === 'reauth'} onGo={noop} onClose={noop} />
-    </>
+    <DeletionApplyView
+      agreed={agreed}
+      onAgree={setAgreed}
+      onSubmit={noop}
+      onBack={noop}
+      errorKey={props.errorKey ?? null}
+      paused={props.paused}
+      chairClub={props.chairClub ?? null}
+      onGoClub={noop}
+      submitting={props.submitting}
+    />
   );
 }
 
@@ -115,7 +111,7 @@ function Page(): preact.JSX.Element {
     case 'apply-duty': return <Apply chairClub="台北飛鷹" checked />;
     case 'apply-paused': return <Apply checked paused errorKey="err.disabled" />;
     case 'apply-ratelimit': return <Apply checked errorKey="err.rateLimited" />;
-    case 'reauth': return <Apply checked dialog="reauth" />;
+    case 'apply-reauth': return <Apply checked errorKey="err.reauth" />;
     case 'login': return <DeletionLoginView onLogin={noop} onBack={noop} />;
     case 'submitted': return <Status view={caseOf('submitted')} />;
     case 'reviewing': return <Status view={caseOf('reviewing')} />;

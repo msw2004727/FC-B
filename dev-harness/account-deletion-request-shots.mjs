@@ -15,9 +15,9 @@ const LINE_UA = process.argv[5] === 'line'
   ? 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36 Line/14.21.1/IAB'
   : null;
 const MAIN = new Set(['entry', 'apply', 'submitted', 'processing', 'blocked', 'public']);
-const SCREENS = ['entry', 'apply', 'apply-duty', 'apply-paused', 'apply-ratelimit', 'reauth', 'login', 'submitted', 'reviewing',
+const SCREENS = ['entry', 'apply', 'apply-duty', 'apply-paused', 'apply-ratelimit', 'apply-reauth', 'login', 'submitted', 'reviewing',
   'duties', 'manual', 'manual-exec', 'processing', 'withdrawn', 'loading', 'loadfail', 'blocked', 'public'];
-const VIEWPORT_ONLY = new Set(['reauth', 'login', 'loading', 'loadfail', 'blocked']);
+const VIEWPORT_ONLY = new Set(['login', 'loading', 'loadfail', 'blocked']);
 
 const browser = await chromium.launch({ args: ['--noerrdialogs'] });
 await mkdir(OUT, { recursive: true });
@@ -108,7 +108,7 @@ for (const name of LINE_UA ? SCREENS.filter((n) => MAIN.has(n)) : SCREENS) {
       const H = w === 360 ? 760 : 860;
       let clip = { x: 0, y: 0, width: w, height: bottom };
       if (name === 'apply-duty' || (name === 'public' && w === 1280)) clip = { x: 0, y: 0, width: w, height: Math.min(H, bottom) };
-      if (name === 'apply-paused' || name === 'apply-ratelimit') clip = { x: 0, y: Math.max(0, bottom - H), width: w, height: Math.min(H, bottom) };
+      if (name === 'apply-paused' || name === 'apply-ratelimit' || name === 'apply-reauth') clip = { x: 0, y: Math.max(0, bottom - H), width: w, height: Math.min(H, bottom) };
       const png = VIEWPORT_ONLY.has(name) && name !== 'blocked'
         ? await page.screenshot({ type: 'png' })
         : await page.screenshot({ type: 'png', fullPage: true, clip });
