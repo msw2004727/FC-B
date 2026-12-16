@@ -213,24 +213,29 @@ describe('詳情', () => {
     expect(screen.getByText('檢舉 3 筆')).toBeTruthy();
     fireEvent.click(screen.getByText('查看名片'));
     expect(state.route).toHaveBeenCalledWith('/profile/u-target');
-    fireEvent.click(screen.getByText('停權'));
+    fireEvent.click(screen.getByText('前往停權'));
     expect(state.route).toHaveBeenCalledWith('/admin/users');
+    fireEvent.click(screen.getByText('前往站內信'));
+    expect(state.route).toHaveBeenCalledWith('/admin/messages');
+    // 都只是跳頁：一般樣式，沒有紅色按鈕。
+    expect([...document.querySelectorAll('.ar-tools button')].every((b) => b.className === 'outline-btn ar-btn')).toBe(true);
     expect(state.callFn).toHaveBeenCalledWith('listReports', { mode: 'reports', reportTargetId: ID_USER, limit: 50 });
   });
 
-  it('留言：摘錄、前往與刪除都到活動頁；沒有來源統計', async () => {
+  it('留言：摘錄、前往留言到活動頁（沒有刪除按鈕）；沒有來源統計', async () => {
     await openAs(viewer('super_admin'), ID_COMMENT);
     await screen.findByText('說明一');
     expect(screen.getByText('「留言內容」')).toBeTruthy();
     expect(screen.queryByText('私訊 1・名片 1')).toBeNull();
-    fireEvent.click(screen.getByText('刪除留言'));
+    expect(screen.queryByText(/刪除/)).toBeNull();
+    fireEvent.click(screen.getByText('前往留言'));
     expect(state.route).toHaveBeenCalledWith('/events/ev-1');
   });
 
   it('活動：前往活動，沒有停權；已刪除的對象不出前往', async () => {
     await openAs(viewer('super_admin'), ID_EVENT);
     await screen.findByText('前往活動');
-    expect(screen.queryByText('停權')).toBeNull();
+    expect(screen.queryByText('前往停權')).toBeNull();
     cleanup();
     serve((name, data) => (data['mode'] === 'targets'
       ? { items: [row(ID_EVENT, { targetType: 'event', ids: { eventId: 'ev-2' }, targetGone: true })], nextCursor: null }
@@ -243,8 +248,8 @@ describe('詳情', () => {
   it('沒有停權、發信權限的 admin 只看到前往', async () => {
     await openAs(viewer('admin', ['admin.reports.entry', 'admin.reports.resolve']), ID_USER);
     await screen.findByText('查看名片');
-    expect(screen.queryByText('停權')).toBeNull();
-    expect(screen.queryByText('發站內信')).toBeNull();
+    expect(screen.queryByText('前往停權')).toBeNull();
+    expect(screen.queryByText('前往站內信')).toBeNull();
   });
 
   it('已處理：唯讀結果卡（結果、備註），沒有標記結果', async () => {

@@ -135,7 +135,7 @@ export function ResolveDialog({ row, onClose, onDone, submit = resolveReport }: 
             }}
             options={options}
             disabled={busy || alreadyResolved}
-            hint="移除內容、停權要先用「處理」裡的按鈕做"
+            hint="移除內容、停權要先到對應頁面做"
           />
           {error ? <div class="ar-alert" role="alert">{error.text}</div> : null}
           <Textarea

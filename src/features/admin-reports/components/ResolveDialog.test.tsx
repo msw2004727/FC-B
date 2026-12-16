@@ -33,6 +33,7 @@ describe('ResolveDialog', () => {
     expect(radio('已移除內容').disabled).toBe(true);
     expect(radio('已停權').disabled).toBe(false);
     expect(confirmBtn().disabled).toBe(true);
+    expect(screen.getByText('移除內容、停權要先到對應頁面做')).toBeTruthy();
     cleanup();
     render(<ResolveDialog row={row('comment')} onClose={vi.fn()} onDone={vi.fn()} submit={vi.fn()} />);
     expect(radio('已移除內容').disabled).toBe(false);

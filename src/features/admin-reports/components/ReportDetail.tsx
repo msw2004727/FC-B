@@ -117,7 +117,7 @@ export function ReportDetail({ row, entries, tools, onRetry, onMore, onTool, onM
                   <button
                     key={t.label}
                     type="button"
-                    class={`outline-btn ar-btn${t.danger ? ' ar-btn--danger' : ''}`}
+                    class="outline-btn ar-btn"
                     onClick={() => onTool(t.path)}
                   >
                     {t.label}

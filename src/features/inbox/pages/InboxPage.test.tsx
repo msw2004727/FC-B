@@ -306,9 +306,14 @@ describe('InboxPage', () => {
     fireEvent.click(first!);
     await waitFor(() => expect(mockMarkRead).toHaveBeenCalled());
     expect(mockRoute).toHaveBeenCalledWith(`/admin/reports/${target}`);
+    // 跳頁路徑照樣走一般開信的已讀：同一則、同一個 uid，且在跳頁之前就送出。
+    expect(mockMarkRead).toHaveBeenCalledWith('u1', expect.objectContaining({ _docId: `rpt_${target.slice(0, 16)}_1` }));
+    expect(mockMarkRead.mock.invocationCallOrder[0]!).toBeLessThan(mockRoute.mock.invocationCallOrder[0]!);
     expect(document.getElementById('msg-inbox-detail-modal')).toBeNull();
     fireEvent.click(second!);
     expect(mockRoute).toHaveBeenLastCalledWith('/admin/reports');
+    await waitFor(() => expect(mockMarkRead).toHaveBeenCalledTimes(2));
+    expect(mockMarkRead).toHaveBeenLastCalledWith('u1', expect.objectContaining({ _docId: 'rpt_cap_20261216' }));
   });
 
   it('reportNoticePath：只認系統寄的 rpt_*，對象 id 格式不對、非系統寄件都不轉', () => {

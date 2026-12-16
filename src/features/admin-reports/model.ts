@@ -97,13 +97,12 @@ export function contentLine(row: ReportTargetRow): string | null {
 export interface ToolLink {
   readonly label: string;
   readonly path: string;
-  readonly danger?: boolean;
 }
 
 export interface ToolAccess {
   /** 停權在用戶管理（admin.users.restrict）。 */
   readonly restrict: boolean;
-  /** 發站內信在站內信管理（admin.messages.compose）。 */
+  /** 站內信管理（admin.messages.compose）。 */
   readonly message: boolean;
 }
 
@@ -136,8 +135,8 @@ export function targetPath(row: ReportTargetRow): string | null {
 }
 
 /**
- * 「處理」卡的按鈕：都是連到既有功能，本頁不另做處分（設計說明第二節第 4 點）。
- * 刪除留言／回覆在活動頁的留言區操作，所以連到活動頁。
+ * 「處理」卡的按鈕：都只是跳到既有頁面，本頁不另做處分（設計說明第二節第 4 點），所以名稱一律「前往…」、一般樣式。
+ * 刪除留言／回覆在活動頁的留言區操作，用「前往留言／回覆」即可。
  */
 export function toolLinks(row: ReportTargetRow, access: ToolAccess): ToolLink[] {
   const type = row.targetType;
@@ -145,12 +144,9 @@ export function toolLinks(row: ReportTargetRow, access: ToolAccess): ToolLink[] 
   const out: ToolLink[] = [];
   const goto = targetPath(row);
   if (goto) out.push({ label: GOTO_LABEL[type], path: goto });
-  if ((type === 'comment' || type === 'reply') && goto && !row.display.contentDeleted) {
-    out.push({ label: type === 'comment' ? '刪除留言' : '刪除回覆', path: goto, danger: true });
-  }
-  if (access.message) out.push({ label: '發站內信', path: '/admin/messages' });
+  if (access.message) out.push({ label: '前往站內信', path: '/admin/messages' });
   if (access.restrict && row.reportedUid && (type === 'user' || type === 'comment' || type === 'reply')) {
-    out.push({ label: '停權', path: '/admin/users', danger: true });
+    out.push({ label: '前往停權', path: '/admin/users' });
   }
   return out;
 }
