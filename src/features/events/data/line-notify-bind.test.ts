@@ -14,6 +14,7 @@ const h = vi.hoisted(() => ({
 }));
 
 const expGrant = vi.hoisted(() => ({ enabled: true }));
+const reviewer = vi.hoisted(() => ({ flag: false }));
 vi.mock('@/core/exp-display', () => ({
   SHOW_EXP: false,
   get EXP_GRANT_ENABLED() {
@@ -32,6 +33,7 @@ vi.mock('@/data/callables', () => ({ callFn: h.callFn }));
 vi.mock('@/data/op-log', () => ({ writeOpLog: h.writeOpLog }));
 vi.mock('@/ui/Toast', () => ({ toast: { show: h.toastShow } }));
 vi.mock('./signup-profile', () => ({ loadSignupProfile: h.loadSignupProfile }));
+vi.mock('@/data/reviewer-mode', () => ({ isReviewerMode: () => reviewer.flag }));
 
 import {
   bindLineNotify,
@@ -43,6 +45,7 @@ import {
 
 beforeEach(() => {
   expGrant.enabled = true;
+  reviewer.flag = false;
   h.updateDoc.mockReset().mockResolvedValue(undefined);
   h.getDoc
     .mockReset()
@@ -319,6 +322,12 @@ describe('shouldShowLineNotifyPrompt（照 A `_maybeShowLineNotifyPrompt`）', (
   it('loadSignupProfile 失敗 → false（照 A 若取不到不顯示的保守行為）', async () => {
     h.loadSignupProfile.mockRejectedValue(new Error('boom'));
     expect(await shouldShowLineNotifyPrompt('U1')).toBe(false);
+  });
+
+  it('審查模式 → false，且不呼叫 loadSignupProfile', async () => {
+    reviewer.flag = true;
+    expect(await shouldShowLineNotifyPrompt('U1')).toBe(false);
+    expect(h.loadSignupProfile).not.toHaveBeenCalled();
   });
 });
 

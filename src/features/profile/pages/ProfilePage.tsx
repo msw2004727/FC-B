@@ -51,6 +51,7 @@ import { ProfileQuickBar, type QuickItem } from '../components/legacy/ProfileQui
 import { focusPushRow, hasPushFocus } from '../components/legacy/push-focus';
 import { readLastQuickTab, writeLastQuickTab } from '../components/legacy/quick-tab-memory';
 import { readLineNotify } from '../data/line-notify-settings';
+import { isReviewerMode } from '@/data/reviewer-mode';
 import { canCreateShortcut, createHomeShortcut, knownCanCreateShortcut } from '@/features/pwa/shortcut';
 import { toast } from '@/ui/Toast';
 // A 的個人頁活動卡沿用活動列表的 tl-event-* 樣式（A 全站載入 activity.css）。
@@ -353,7 +354,8 @@ function ProfileContent({
           render: () => <LegacyIdentityCard embedded uid={uid} profile={profile} viewer={viewer} />,
         } satisfies QuickItem]
       : []),
-    {
+    // 審查帳號不顯示 LINE 推播綁定（Rules 不給寫 users.lineNotify，§3.2003）。
+    ...(!isReviewerMode() ? [{
       key: 'line',
       icon: 'bell',
       label: t('profile.quick.line'),
@@ -370,7 +372,7 @@ function ProfileContent({
           onSaved={(patch) => setProfile((p) => ({ ...p, ...patch }))}
         />
       ),
-    },
+    } satisfies QuickItem] : []),
     {
       key: 'host',
       icon: 'host',
