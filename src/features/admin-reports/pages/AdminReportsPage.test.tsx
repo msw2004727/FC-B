@@ -268,6 +268,18 @@ describe('詳情', () => {
     expect(state.callFn).not.toHaveBeenCalled();
   });
 
+  it('標記結果：送 resolveReport，成功後改顯示唯讀結果卡', async () => {
+    serve((name, data) => (name === 'resolveReport' ? { ok: true } : defaultHandler(name, data)));
+    await openAs(viewer('admin', ['admin.reports.entry', 'admin.reports.resolve']), ID_USER);
+    fireEvent.click(await screen.findByText('標記結果'));
+    fireEvent.click(screen.getByLabelText('不成立'));
+    fireEvent.click(document.querySelector('[data-act="confirm"]')!);
+    await screen.findByText('處理結果');
+    expect(state.callFn).toHaveBeenCalledWith('resolveReport', { reportTargetId: ID_USER, outcome: 'dismissed' });
+    expect(screen.getByText('不成立')).toBeTruthy();
+    expect(screen.queryByText('標記結果')).toBeNull();
+  });
+
   it('各筆讀取失敗可重試', async () => {
     let fail = true;
     serve((name, data) => {

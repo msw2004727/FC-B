@@ -15,6 +15,7 @@ import { PageSpinner } from '@/ui/PageSpinner';
 import { toast } from '@/ui/Toast';
 
 import { ReportDetail, type EntriesState } from '../components/ReportDetail';
+import { ResolveDialog } from '../components/ResolveDialog';
 import { EMPTY_LIST, ReportList, type ListState } from '../components/ReportList';
 import {
   REPORT_TARGET_ID_RE,
@@ -52,6 +53,7 @@ function ReportsBody({ id, canResolve, toolAccess }: { id: string | null; canRes
   const [locateNonce, setLocateNonce] = useState(0);
   const [entries, setEntries] = useState<EntriesState & { id: string; cycle: number | null } | null>(null);
   const [entriesNonce, setEntriesNonce] = useState(0);
+  const [marking, setMarking] = useState(false);
 
   const loadFirst = useCallback(async (status: ReportStatus): Promise<void> => {
     const my = ++seq.current[status];
@@ -218,17 +220,40 @@ function ReportsBody({ id, canResolve, toolAccess }: { id: string | null; canRes
     : { status: 'loading', items: [], cursor: null, loadingMore: false };
 
   return (
-    <ReportDetail
-      row={known}
-      entries={entriesView}
-      tools={canResolve ? toolLinks(known, toolAccess) : null}
-      onRetry={() => setEntriesNonce((n) => n + 1)}
-      onMore={() => {
-        moreEntries().catch(() => undefined);
-      }}
-      onTool={(path) => route(path)}
-      onMark={() => undefined}
-    />
+    <>
+      <ReportDetail
+        row={known}
+        entries={entriesView}
+        tools={canResolve ? toolLinks(known, toolAccess) : null}
+        onRetry={() => setEntriesNonce((n) => n + 1)}
+        onMore={() => {
+          moreEntries().catch(() => undefined);
+        }}
+        onTool={(path) => route(path)}
+        onMark={() => setMarking(true)}
+      />
+      {marking && canResolve && known.status === 'open' ? (
+        <ResolveDialog
+          row={known}
+          onClose={() => setMarking(false)}
+          onDone={(outcome, note) => {
+            setMarking(false);
+            // 兩個列表都過期了：回列表時重讀。這一筆先用本機結果顯示（已處理列表依最近被檢舉排序，不一定在第一頁）。
+            seq.current.open += 1;
+            seq.current.resolved += 1;
+            setLists({ open: EMPTY_LIST, resolved: EMPTY_LIST });
+            setExtra({
+              ...known,
+              status: 'resolved',
+              outcome,
+              resolvedAtMs: outcome ? Date.now() : null,
+              note: outcome ? note.trim() || null : null,
+            });
+            if (outcome) toast.show({ message: '已標記', tone: 'success' });
+          }}
+        />
+      ) : null}
+    </>
   );
 }
 

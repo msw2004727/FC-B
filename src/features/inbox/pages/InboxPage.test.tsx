@@ -103,7 +103,7 @@ vi.mock('@/core/overlay-back', async (importOriginal) => {
   };
 });
 
-import InboxPage from './InboxPage';
+import InboxPage, { reportNoticePath } from './InboxPage';
 import { getInboxStoreState, startInboxStore, stopInboxStore } from '../data/inbox-store';
 import { getInboxBadgeCounts } from '../data/inbox-badge';
 
@@ -288,6 +288,36 @@ describe('InboxPage', () => {
       expect(mockMarkRead).toHaveBeenCalled();
     });
     expect(document.getElementById('msg-inbox-detail-modal')).toBeNull();
+  });
+
+  it('檢舉通知 rpt_*：標已讀後直接開後台檢舉處理該對象，不開詳情彈窗；每日上限通知開列表', async () => {
+    const target = 'ab'.repeat(20);
+    const notice = (id: string, meta: Record<string, unknown>, extra: Partial<InboxMessage> = {}): InboxMessage => ({
+      id, _docId: id, type: 'system', title: '檢舉通知', body: '有新的檢舉待處理', time: '2026/12/16 10:00',
+      read: false, fromUid: 'system', meta, ...extra,
+    });
+    renderPage({
+      messages: [
+        notice(`rpt_${target.slice(0, 16)}_1`, { reportTargetId: target }),
+        notice('rpt_cap_20261216', {}, { title: '上限' }),
+      ],
+    });
+    const [first, second] = Array.from(document.querySelectorAll<HTMLElement>('.msg-card'));
+    fireEvent.click(first!);
+    await waitFor(() => expect(mockMarkRead).toHaveBeenCalled());
+    expect(mockRoute).toHaveBeenCalledWith(`/admin/reports/${target}`);
+    expect(document.getElementById('msg-inbox-detail-modal')).toBeNull();
+    fireEvent.click(second!);
+    expect(mockRoute).toHaveBeenLastCalledWith('/admin/reports');
+  });
+
+  it('reportNoticePath：只認系統寄的 rpt_*，對象 id 格式不對、非系統寄件都不轉', () => {
+    const target = 'cd'.repeat(20);
+    expect(reportNoticePath({ id: 'rpt_x_1', fromUid: 'system', meta: { reportTargetId: target } })).toBe(`/admin/reports/${target}`);
+    expect(reportNoticePath({ id: 'rpt_x_1', fromUid: 'system', meta: { reportTargetId: '../x' } })).toBeNull();
+    expect(reportNoticePath({ id: 'rpt_x_1', fromUid: 'u-other', meta: { reportTargetId: target } })).toBeNull();
+    expect(reportNoticePath({ id: 'rpt_cap_20261216', fromUid: 'system', meta: {} })).toBe('/admin/reports');
+    expect(reportNoticePath({ id: 'm1', fromUid: 'system', meta: { reportTargetId: target } })).toBeNull();
   });
 
   describe('鈴鐺樂觀已讀（照 A readMessage 先改快取再 updateNotifBadge）', () => {

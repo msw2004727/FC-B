@@ -99,7 +99,9 @@ export function ReportDetail({ row, entries, tools, onRetry, onMore, onTool, onM
           <div class="ar-h"><span>處理結果</span></div>
           <div class="ar-card" data-result-card="">
             <div class="ar-entry-top">
-              {row.outcome ? <span class={`ar-outcome ar-outcome--${row.outcome}`}>{OUTCOME_LABEL[row.outcome]}</span> : null}
+              {row.outcome
+                ? <span class={`ar-outcome ar-outcome--${row.outcome}`}>{OUTCOME_LABEL[row.outcome]}</span>
+                : <span class="ar-reason">其他管理員已處理</span>}
               <span class="ar-time">{shortTime(row.resolvedAtMs)}</span>
             </div>
             {row.note ? <div class="ar-detail" data-no-translate>{row.note}</div> : null}

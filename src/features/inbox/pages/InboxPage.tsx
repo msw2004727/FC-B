@@ -144,6 +144,18 @@ function pmTimeMs(value: unknown): number {
   return 0;
 }
 
+/**
+ * 檢舉通知（FC functions/moderation.js：系統寄、id `rpt_<對象前 16 碼>_<輪>`、meta.reportTargetId）→ 後台檢舉處理該對象；
+ * 每日上限通知 `rpt_cap_<日期>` 沒有對象 → 列表。其他訊息回 null。
+ */
+export function reportNoticePath(msg: InboxMessage): string | null {
+  const docId = String(msg._docId ?? msg.id ?? '');
+  if (!docId.startsWith('rpt_') || msg['fromUid'] !== 'system') return null;
+  if (docId.startsWith('rpt_cap_')) return '/admin/reports';
+  const targetId = msg.meta?.['reportTargetId'];
+  return typeof targetId === 'string' && /^[a-f0-9]{40}$/.test(targetId) ? `/admin/reports/${targetId}` : null;
+}
+
 export default function InboxPage(): JSX.Element {
   const lt = useLegacyT();
   const teamJoinT = useTeamJoinInboxT();
@@ -388,6 +400,12 @@ export default function InboxPage(): JSX.Element {
           prev.map((m) => (m.id === msg.id ? { ...m, read: true, unread: false } : m)),
         );
       }
+    }
+    // 檢舉通知（系統寄的 rpt_*）：直接開後台檢舉處理該對象；權限由該頁與 Functions 判斷。
+    const reportPath = reportNoticePath(msg);
+    if (reportPath) {
+      route(reportPath);
+      return;
     }
     // 照 A readMessage：無 body 不開詳情彈窗
     if (msg.body) {
