@@ -74,17 +74,6 @@ describe('ReportSheet', () => {
     expect(toastShowMock).toHaveBeenCalledWith({ message: 'received', tone: 'success' });
   });
 
-  it('demo → 不呼叫 onClose', async () => {
-    sendReportMock.mockResolvedValue('demo');
-    const onClose = vi.fn();
-    const { getByRole } = render(
-      <ReportSheet target={{ targetType: 'comment', eventId: 'E1', commentId: 'C1' }} onClose={onClose} />,
-    );
-    fireEvent.click(getByRole('button', { name: 'submit' }));
-    await new Promise((r) => setTimeout(r, 0));
-    expect(onClose).not.toHaveBeenCalled();
-  });
-
   it('ReportError(REPORT_RATE_LIMITED) → toast err.rate 不關', async () => {
     sendReportMock.mockRejectedValue(new ReportError('REPORT_RATE_LIMITED'));
     const onClose = vi.fn();

@@ -8,7 +8,6 @@ import { ActionRingButton, useActionRingControl, type ActionRingControl } from '
 import { CommentMoreMenu, confirmDeleteOwnComment, toastCommentDeleted } from '@/features/moderation/components/menus';
 import { CollapsedRow } from '@/features/moderation/components/CollapsedRow';
 import { useBlocks } from '@/features/moderation/data/use-blocks';
-import { isReviewerMode, showReviewerDemo } from '@/data/reviewer-mode';
 import {
   buildLikerSummary,
   canManageComments,
@@ -475,7 +474,6 @@ function CommentsSession(props: EventCommentsSectionProps): JSX.Element {
   async function removeOwn(commentId: string, replyId = ''): Promise<void> {
     if (!requireUser()) return;
     if (!(await confirmDeleteOwnComment(!!replyId)) || !alive.current) return;
-    if (isReviewerMode()) { await showReviewerDemo('deleteComment'); return; }
     if (writeBusy.current) {
       message(ft('detail.comments.busy'));
       return;

@@ -5,7 +5,8 @@ import {
   noteReviewerAuthUid,
   readReviewerUid,
   rememberReviewerUid,
-  REVIEWER_AUTH_INDEPENDENT_CALLABLES,
+  REVIEWER_DEMO_EVENT_ID,
+  REVIEWER_DEMO_EVENT_PATH,
 } from './reviewer-mode';
 
 afterEach(() => {
@@ -38,10 +39,9 @@ describe('審查模式判斷', () => {
     expect(Object.keys(localStorage).some((key) => key.startsWith('toosterx:auth') && localStorage.getItem(key) === 'U-r')).toBe(true);
   });
 
-  it('免守門清單恰好四支（與 FC reviewer-call-guard 相同）', () => {
-    expect([...REVIEWER_AUTH_INDEPENDENT_CALLABLES].sort()).toEqual(
-      ['createCustomToken', 'issueQaTestToken', 'issueReviewerToken', 'lineLoginHandoff'],
-    );
+  it('示範活動 id 與路徑固定（與 FC functions/reviewer-demo-event.js 相同）', () => {
+    expect(REVIEWER_DEMO_EVENT_ID).toBe('rv-demo-event-0001');
+    expect(REVIEWER_DEMO_EVENT_PATH).toBe('/events/rv-demo-event-0001');
   });
 });
 

@@ -10,6 +10,7 @@
   "loadError": "目前无法加载资料，请重试。",
   "retry": "重试",
   "unavailable": "找不到资料，或此资料未公开。",
+  "userNotFound": "找不到用户资料",
   "clubs": "所属俱乐部",
   "notProvided": "尚未提供",
   "identity": "第二身份设置",

@@ -60,13 +60,10 @@ export function ReportSheet(props: { target: ReportTarget; onClose: () => void }
     if (busy) return;
     setBusy(true);
     try {
-      const result = await sendReport(target, reason as ReportReason, detail);
+      await sendReport(target, reason as ReportReason, detail);
       if (!alive.current) return;
-      if (result === 'ok') {
-        onClose();
-        toast.show({ message: t('received'), tone: 'success' });
-      }
-      // 'demo' → 不關表單
+      onClose();
+      toast.show({ message: t('received'), tone: 'success' });
     } catch (err) {
       if (!alive.current) return;
       const code = err instanceof ReportError ? err.code : 'INTERNAL';

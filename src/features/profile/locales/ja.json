@@ -10,6 +10,7 @@
   "loadError": "情報を読み込めませんでした。もう一度お試しください。",
   "retry": "再試行",
   "unavailable": "プロフィールが見つからないか、非公開です。",
+  "userNotFound": "ユーザー情報が見つかりません",
   "clubs": "所属クラブ",
   "notProvided": "未登録",
   "identity": "セカンドプロフィール設定",

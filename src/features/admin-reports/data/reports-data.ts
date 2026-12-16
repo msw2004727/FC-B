@@ -1,6 +1,6 @@
 // 後台檢舉處理的資料呼叫：listReports（列表、各筆）、resolveReport（標記結果）。FC functions/moderation-admin.js。
 // 個資（被檢舉者名稱、檢舉說明、留言摘錄、備註）不寫 console、不進錯誤回報：失敗只丟出錯誤碼，原錯誤不往外帶。
-// 審查帳號：callFn 在本機就回 REVIEWER_DENIED（伺服器呼叫 0 次），這裡收成 REPORT_FORBIDDEN。
+// 審查帳號：伺服器回 REVIEWER_DENIED（審查帳號沒有後台權限），這裡收成 REPORT_FORBIDDEN。
 import { callFn } from '@/data/callables';
 import type {
   ListReportsEntriesResponse,

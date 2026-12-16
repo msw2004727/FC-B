@@ -141,12 +141,12 @@ describe('sendReport', () => {
     }
   });
 
-  it('審查模式顯示示範、不呼叫伺服器', async () => {
+  it('審查模式比照一般會員送出檢舉、不跳示範（§3.2002）', async () => {
     mocks.reviewer = true;
     mocks.callFn.mockResolvedValue({ ok: true });
-    await expect(sendReport(target, 'spam', '')).resolves.toBe('demo');
-    expect(mocks.demo).toHaveBeenCalledWith('report');
-    expect(mocks.callFn).not.toHaveBeenCalled();
+    await expect(sendReport(target, 'spam', '')).resolves.toBe('ok');
+    expect(mocks.callFn).toHaveBeenCalledTimes(1);
+    expect(mocks.demo).not.toHaveBeenCalled();
   });
 });
 

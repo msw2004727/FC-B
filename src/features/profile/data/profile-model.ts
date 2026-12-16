@@ -71,13 +71,19 @@ interface QuerySnapLike {
  *  1. 直接以 doc id = uid 讀取。
  *  2. 若無，再以 `uid` / `lineUserId` 欄位精確比對（仍為 UID 查詢，符合 R-ID-002）。
  *  3. 皆失敗回 null（不 fallback 到名稱查詢）。
+ *
+ * `strict`（他人名片用）：都沒找到、但其中有讀取丟錯時，丟出最後一個錯誤，
+ * 讓畫面顯示「載入失敗」而不是「找不到用戶資料」；三種讀取都成功卻沒找到才回 null。
+ * 不傳時行為不變（讀取錯誤一律吞掉回 null）。
  */
-export async function loadUserProfile(uid: string): Promise<UserProfile | null> {
+export async function loadUserProfile(uid: string, options?: { strict?: boolean }): Promise<UserProfile | null> {
   const safeUid = String(uid || '').trim();
   if (!safeUid) return null;
 
   const firebase = await getFirebase();
   const db = firebase.db as unknown as Firestore;
+  let readError: unknown = null;
+  let readFailed = false;
 
   try {
     const snap = (await getDoc(doc(db, users, safeUid))) as unknown as DirectSnapLike;
@@ -87,6 +93,8 @@ export async function loadUserProfile(uid: string): Promise<UserProfile | null> 
   } catch (err) {
     // eslint-disable-next-line no-console
     console.warn('[profile-model] direct fetch failed', err);
+    readError = err;
+    readFailed = true;
   }
 
   for (const field of ['uid', 'lineUserId'] as const) {
@@ -103,9 +111,12 @@ export async function loadUserProfile(uid: string): Promise<UserProfile | null> 
     } catch (err) {
       // eslint-disable-next-line no-console
       console.warn(`[profile-model] query by ${field} failed`, err);
+      readError = err;
+      readFailed = true;
     }
   }
 
+  if (options?.strict && readFailed) throw readError;
   return null;
 }
 

@@ -10,6 +10,7 @@
   "loadError": "Unable to load this information. Please try again.",
   "retry": "Try again",
   "unavailable": "This profile is unavailable or private.",
+  "userNotFound": "User not found",
   "clubs": "Clubs",
   "notProvided": "Not provided",
   "identity": "Secondary identity settings",

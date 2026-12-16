@@ -50,11 +50,8 @@ export async function confirmBlock(peer: PeerRef): Promise<void> {
   const ok = await appConfirm(t('blockConfirm', { name }), { okText: t('block'), danger: true });
   if (!ok) return;
   try {
-    const result = await blockUser({ uid: peer.uid, name: peer.name, photo: peer.photo });
-    if (result === 'ok') {
-      toast.show({ message: t('blockedToast'), tone: 'success' });
-    }
-    // 'demo' → 不另提示
+    await blockUser({ uid: peer.uid, name: peer.name, photo: peer.photo });
+    toast.show({ message: t('blockedToast'), tone: 'success' });
   } catch (err) {
     const code = err instanceof BlockCallError ? err.code : '';
     const key = code === 'BLOCK_LIST_FULL' ? 'err.blockFull' : 'err.block';
@@ -68,10 +65,8 @@ export async function confirmUnblock(peer: PeerRef): Promise<void> {
   const ok = await appConfirm(t('unblockConfirm', { name }), { okText: t('unblock'), danger: false });
   if (!ok) return;
   try {
-    const result = await unblockUser(peer.uid);
-    if (result === 'ok') {
-      toast.show({ message: t('unblockedToast'), tone: 'success' });
-    }
+    await unblockUser(peer.uid);
+    toast.show({ message: t('unblockedToast'), tone: 'success' });
   } catch {
     toast.show({ message: t('err.unblock'), tone: 'error' });
   }

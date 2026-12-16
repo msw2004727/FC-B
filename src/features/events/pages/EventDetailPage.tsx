@@ -67,13 +67,6 @@ import { loadViewerRegistrations } from '../data/viewer-registrations';
 import { isEventVisibleToUser } from '../data/visibility';
 import { precheckSignup, registerForEvent, cancelRegistration, SignupError } from '../data/signup';
 import { registerSelection } from '../data/signup-selection';
-import { isReviewerDemoEvent, isReviewerDemoSignup } from '../data/reviewer-signup';
-import {
-  REVIEWER_DEMO_EVENT_ID,
-  REVIEWER_DEMO_EVENT_PATH,
-  showReviewerDemo,
-  showReviewerDemoEventOnly,
-} from '@/data/reviewer-mode';
 import { loadSignupCompanions, type SignupCompanion } from '../data/companions';
 import { getSignupButtonState, syncIssueButtonState } from '../data/signup-state';
 import {
@@ -154,11 +147,6 @@ import { applyReservationPromotions } from '../components/legacy/team-reservatio
 import '../legacy/activity.css';
 import '../legacy/tournament-td-img-placeholder.css';
 import { EventFormPostSaveBoundary } from '../components/event-form/use-event-form-post-save';
-
-/** 審查帳號在其他活動按報名：說明「只能報名示範活動」，按前往就開示範活動頁（3b 乙 D3，設計書 4.3）。 */
-async function openReviewerDemoEventOnly(route: (url: string) => void): Promise<void> {
-  if (await showReviewerDemoEventOnly()) route(REVIEWER_DEMO_EVENT_PATH);
-}
 
 // 照 A _renderDetailCommentsLoadFailure，chunk 失敗只影響留言區。
 const EventCommentsSection = lazy(() =>
@@ -2675,7 +2663,7 @@ function EventDetailSession({
           <div class="detail-action-zone">
             {/* 列表快取先畫時只留主按鈕（同步中）與重試；夥伴、分享、掃碼、選隊、名單、管理等伺服器資料到齊才出現。 */}
             {!provisional && <div class="detail-action-toolbar">
-              {!isReviewerDemoEvent(publicId) && <div
+              <div
                 class={`signup-glow-wrap${companionBusy ? ' loading' : ''}`}
                 style="--glow-c:#2563eb;--glow-c-light:#60a5fa"
               >
@@ -2689,10 +2677,6 @@ function EventDetailSession({
                     aria-busy={companionBusy ? 'true' : undefined}
                     aria-disabled={companionBusy ? 'true' : undefined}
                     onClick={() => {
-                      if (isReviewerDemoSignup(publicId, 'companion')) {
-                        openReviewerDemoEventOnly(url => location.route(url)).catch(() => undefined);
-                        return;
-                      }
                       // 伺服器同樣會以 PROFILE_INCOMPLETE 擋夥伴報名：先開完善資料。
                       if (viewer.uid && signupProfile?.incomplete === true) void openProfileEditor();
                       else startCompanion(openCompanionSelect);
@@ -2706,7 +2690,7 @@ function EventDetailSession({
                   <div class="mini-spinner" />
                   <span class="mini-text">{ft('detail.page.writing')}</span>
                 </div>
-              </div>}
+              </div>
               <EventDetailToolbarActions
                 event={event}
                 loggedIn={Boolean(viewer.uid)}
@@ -2750,15 +2734,6 @@ function EventDetailSession({
                 onClick={() => {
                   // 列表快取先畫期間一律不動作（顧問 §3.231 P3；平常已由 disabled 擋，這裡多一層保險）。
                   if (provisional) return;
-                  if (
-                    (state.action === 'signup' || state.action === 'earlyBird' || state.action === 'completeProfile')
-                    && isReviewerDemoSignup(publicId, state.action)
-                  ) {
-                    // 示範活動的早鳥／完善資料照舊只跳示範回應；其他活動改說明「只能報名示範活動」＋前往。
-                    if (publicId === REVIEWER_DEMO_EVENT_ID) showReviewerDemo('signup').catch(() => undefined);
-                    else openReviewerDemoEventOnly(url => location.route(url)).catch(() => undefined);
-                    return;
-                  }
                   if (state.action === 'cancel') {
                     const current = snapshot;
                     if (current) {

@@ -10,6 +10,7 @@
   "loadError": "目前無法載入資料，請再試一次。",
   "retry": "重新嘗試",
   "unavailable": "找不到資料，或此資料未公開。",
+  "userNotFound": "找不到用戶資料",
   "clubs": "所屬俱樂部",
   "notProvided": "尚未提供",
   "identity": "第二身分設定",

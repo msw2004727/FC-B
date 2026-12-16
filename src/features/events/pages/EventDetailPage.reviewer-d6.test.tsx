@@ -329,7 +329,8 @@ afterEach(() => {
   stopCallableRecording();
 });
 
-describe('審查帳號示範活動：報名名單只讀本人、不讀整場出席（3b D6）', () => {
+// §3.2002 起名單查整場（資料層見 event-detail.reviewer.test.ts）；這裡的名單 mock 只回本人。
+describe('審查帳號示範活動：報名名單正常顯示、不讀整場出席（3b D6）', () => {
   beforeEach(() => {
     rememberReviewerUid(RV);
     noteReviewerAuthUid(RV);

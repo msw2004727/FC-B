@@ -127,7 +127,7 @@ export function LegacyUserCard({ uid, onPeer }: LegacyUserCardProps): JSX.Elemen
     setStatus('loading');
     setProfile(null);
     setLoadedFor(null);
-    loadUserProfile(targetUid)
+    loadUserProfile(targetUid, { strict: true })
       .then((p) => {
         if (cancelled || !mountedRef.current) return;
         setLoadedFor(targetUid);
@@ -303,7 +303,7 @@ export function LegacyUserCard({ uid, onPeer }: LegacyUserCardProps): JSX.Elemen
       <div class="user-card-full" id="user-card-full">
         <div class="info-card">
           <div style="font-size:.82rem;color:var(--text-muted);padding:.5rem 0">
-            {lt('找不到用戶資料', '找不到用戶資料')}
+            {t('profile.userNotFound')}
           </div>
           {FRIENDS_ENABLED && !isSelf && <DeactivatedPeer viewerUid={viewer.uid || null} peerUid={targetUid} />}
         </div>

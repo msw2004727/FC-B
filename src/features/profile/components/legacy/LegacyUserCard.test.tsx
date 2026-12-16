@@ -155,6 +155,24 @@ describe('LegacyUserCard（11-06 名片型）', () => {
     return r;
   }
 
+  it('讀取失敗（例如權限不足）顯示載入失敗，不顯示找不到用戶資料', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    vi.mocked(loadUserProfile).mockRejectedValue(Object.assign(new Error('denied'), { code: 'permission-denied' }));
+    const { container } = render(<LegacyUserCard uid={TARGET} />);
+    await waitFor(() => expect(container.textContent).toContain('載入失敗，請稍後再試'));
+    expect(container.textContent).not.toContain('找不到用戶資料');
+    expect(container.textContent).not.toContain('profile.userNotFound');
+    expect(loadUserProfile).toHaveBeenCalledWith(TARGET, { strict: true });
+  });
+
+  it('真的不存在（回 null）走找不到用戶資料那一格，不顯示載入失敗', async () => {
+    vi.mocked(loadUserProfile).mockResolvedValue(null);
+    const { container } = render(<LegacyUserCard uid={TARGET} />);
+    await waitFor(() => expect(container.querySelector('.info-card')).toBeTruthy());
+    await waitFor(() => expect(container.textContent).not.toContain('載入中'));
+    expect(container.textContent).not.toContain('載入失敗，請稍後再試');
+  });
+
   it('版面順序：頭部 → 動作鈕 → 分隔線 → 三格統計 → 資料 → 活動明細 → 分享名片；徽章格已移除', async () => {
     vi.mocked(useViewer).mockReturnValue(makeViewer({ role: 'admin' }));
     vi.mocked(loadUserProfile).mockResolvedValue(
@@ -574,7 +592,7 @@ describe('LegacyUserCard（11-06 名片型）', () => {
       expect(loading?.getAttribute('role')).toBe('status');
       expect(loading?.textContent).toContain('載入中...');
 
-      await waitFor(() => expect(loadUserProfile).toHaveBeenCalledWith('uid-b'));
+      await waitFor(() => expect(loadUserProfile).toHaveBeenCalledWith('uid-b', { strict: true }));
       resolveB(makeProfile({ uid: 'uid-b', _docId: 'uid-b', name: 'Bob2', displayName: 'Bob2' }));
       await waitFor(() => expect(container.textContent).toContain('Bob2'));
       expect(container.querySelector('.info-card .reg-loading')).toBeNull();

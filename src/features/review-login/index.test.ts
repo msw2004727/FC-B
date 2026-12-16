@@ -46,14 +46,13 @@ describe('review-login manifest', () => {
       expect(Object.keys(dict).sort()).toEqual(reference);
       for (const key of reference) expect(dict[key]).toBeTruthy();
       // 示範回應都是兩行。
-      for (const key of ['demo.signup', 'demo.report', 'demo.delete']) expect(dict[key]?.split('\n')).toHaveLength(2);
+      for (const key of ['demo.report', 'demo.delete']) expect(dict[key]?.split('\n')).toHaveLength(2);
     }
     expect(zhTW.title).toBe('審查人員登入');
     expect(zhTW.lede).toBe('供應用程式商店審查使用');
     expect(zhTW.error).toBe('無法登入');
     expect(zhTW.banner).toBe('示範帳號：Demo Reviewer');
     expect(zhTW.signOut).toBe('登出');
-    expect(zhTW['demo.signup']?.split('\n')[0]).toBe('示範帳號不會真的送出');
     expect(zhTW['demo.report']?.split('\n')[0]).toBe('示範帳號不會真的送出');
     expect(zhTW['demo.delete']?.split('\n')[0]).toBe('示範帳號不會真的送出');
   });

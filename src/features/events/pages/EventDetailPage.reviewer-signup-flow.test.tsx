@@ -195,4 +195,40 @@ describe('審查帳號示範活動：報名鈕走到 Callable 送出（不 mock 
     expect(cancelled[0].eventId).toBe(REVIEWER_DEMO_EVENT_ID);
     expect(cancelled[0].reason).toBe('user_cancel');
   });
+
+  it('示範活動也顯示「幫夥伴報名」（比照一般會員，§3.2002）', async () => {
+    render(<LocationProvider><EventDetailPage id={REVIEWER_DEMO_EVENT_ID} /></LocationProvider>);
+    await screen.findByRole('button', { name: '立即報名' });
+    expect(document.querySelector('.companion-signup-toolbar-action')).not.toBeNull();
+  });
+});
+
+describe('審查帳號真實活動：比照一般會員報名（§3.2002）', () => {
+  it('非示範活動按立即報名 → registerForEvent 送到傳輸層，不跳「只能報名示範活動」', async () => {
+    const REAL = 'ce_real_0001';
+    mocks.detail.mockResolvedValue({
+      eventDocId: REAL,
+      event: { ...demoDetail.event, id: REAL, title: '真實活動', privateEvent: false },
+    });
+    history.replaceState(null, '', `/events/${REAL}`);
+    const register = vi.fn((req: { eventId: string }) => ({
+      deduplicated: false, confirmed: 1, waitlisted: 0,
+      registrations: [{ ...reviewerSelf, eventId: REAL }],
+      event: {
+        current: 1, realCurrent: 1, waitlist: 0, status: 'open',
+        participants: [reviewerSelf.userName],
+        participantsWithUid: [{ uid: RV, name: reviewerSelf.userName }],
+        waitlistNames: [], waitlistWithUid: [], teamReservationSummaries: [],
+      },
+      _eventId: req.eventId,
+    }));
+    registerMock('registerForEvent', register as never);
+
+    render(<LocationProvider><EventDetailPage id={REAL} /></LocationProvider>);
+    fireEvent.click(await screen.findByRole('button', { name: '立即報名' }));
+    await waitFor(() => expect(register).toHaveBeenCalledTimes(1));
+    const sent = register.mock.calls[0]?.[0] as unknown as { eventId: string };
+    expect(sent.eventId).toBe(REAL);
+    expect(mocks.confirm).not.toHaveBeenCalledWith(expect.stringContaining('示範活動'), expect.anything());
+  });
 });

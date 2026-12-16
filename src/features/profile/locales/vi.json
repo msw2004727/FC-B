@@ -10,6 +10,7 @@
   "loadError": "Không thể tải thông tin. Vui lòng thử lại.",
   "retry": "Thử lại",
   "unavailable": "Không tìm thấy hồ sơ hoặc hồ sơ không công khai.",
+  "userNotFound": "Không tìm thấy thông tin người dùng",
   "clubs": "Câu lạc bộ",
   "notProvided": "Chưa cung cấp",
   "identity": "Cài đặt hồ sơ phụ",

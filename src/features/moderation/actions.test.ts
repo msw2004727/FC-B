@@ -66,12 +66,6 @@ describe('confirmBlock', () => {
     expect(toastShowMock).toHaveBeenCalledWith({ message: 'err.blockFull', tone: 'error' });
   });
 
-  it("'demo' 不 toast", async () => {
-    appConfirmMock.mockResolvedValue(true);
-    blockUserMock.mockResolvedValue('demo');
-    await confirmBlock({ uid: 'U1', name: 'Alice' });
-    expect(toastShowMock).not.toHaveBeenCalled();
-  });
 });
 
 describe('confirmUnblock', () => {

@@ -1,7 +1,7 @@
 /**
- * 3b D6：審查帳號（3b 審查專用登入）的報名名單讀取只查本人。
+ * 審查帳號（3b 審查專用登入）的報名名單讀取比照一般會員（§3.2002，取代 3b D6「只查本人」）。
  *
- * 一般使用者維持原查詢（不帶條件）；審查模式加上 where('userId', '==', 審查 uid)。
+ * 一般使用者與審查模式都是不帶條件的整場查詢。
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -67,7 +67,7 @@ afterEach(() => {
   noteReviewerAuthUid(null);
 });
 
-describe('loadEventRegistrations：審查帳號只查本人（3b D6）', () => {
+describe('loadEventRegistrations：審查帳號比照一般會員查整場（§3.2002）', () => {
   it('一般使用者（沒有記審查 uid）不帶條件', async () => {
     noteReviewerAuthUid('u1');
     getDocsMock.mockResolvedValue(snapFrom([
@@ -84,22 +84,25 @@ describe('loadEventRegistrations：審查帳號只查本人（3b D6）', () => {
     expect(result).toEqual([{ userId: 'u1', status: 'confirmed', _docId: 'r-1' }]);
   });
 
-  it('審查模式只查本人', async () => {
+  it('審查模式同樣查整場（不帶 userId 條件）', async () => {
     rememberReviewerUid('U-rv');
     noteReviewerAuthUid('U-rv');
     getDocsMock.mockResolvedValue(snapFrom([
       { id: 'r-rv', data: () => ({ userId: 'U-rv', status: 'confirmed' }) },
+      { id: 'r-2', data: () => ({ userId: 'u2', status: 'confirmed' }) },
     ]));
 
     const result = await loadEventRegistrations('docId123');
 
     expect(getDocsMock).toHaveBeenCalledWith({
       ref: { db: signedDb, path: 'events/docId123/registrations' },
-      constraints: [{ field: 'userId', op: '==', value: 'U-rv' }],
+      constraints: [],
     });
-    expect(whereMock).toHaveBeenCalledTimes(1);
-    expect(whereMock).toHaveBeenCalledWith('userId', '==', 'U-rv');
-    expect(result).toEqual([{ userId: 'U-rv', status: 'confirmed', _docId: 'r-rv' }]);
+    expect(whereMock).not.toHaveBeenCalled();
+    expect(result).toEqual([
+      { userId: 'U-rv', status: 'confirmed', _docId: 'r-rv' },
+      { userId: 'u2', status: 'confirmed', _docId: 'r-2' },
+    ]);
   });
 
   it('記過審查 uid 但目前登入的是別人時不帶條件', async () => {

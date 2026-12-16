@@ -6,7 +6,6 @@ import {
   type ReportTargetType,
   type SubmitReportRequest,
 } from '@/data/contract/callables';
-import { isReviewerMode, showReviewerDemo } from '@/data/reviewer-mode';
 
 export type ReportTarget =
   | { targetType: 'user'; uid: string }
@@ -125,11 +124,7 @@ export function reportErrorKey(code: ReportErrorCode): string {
 
 export const REPORT_CALL_TIMEOUT_MS = 10_000;
 
-export async function sendReport(target: ReportTarget, reason: ReportReason, detail: string): Promise<'ok' | 'demo'> {
-  if (isReviewerMode()) {
-    await showReviewerDemo('report');
-    return 'demo';
-  }
+export async function sendReport(target: ReportTarget, reason: ReportReason, detail: string): Promise<'ok'> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new ReportError('TIMEOUT')), REPORT_CALL_TIMEOUT_MS);

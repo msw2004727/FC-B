@@ -187,4 +187,38 @@ describe('loadUserProfile', () => {
       expect(s).not.toContain('"field":"name"');
     }
   });
+
+  describe('strict（他人名片：區分不存在與讀取失敗）', () => {
+    const denied = Object.assign(new Error('Missing or insufficient permissions.'), { code: 'permission-denied' });
+
+    it('三種讀取都丟錯 → 丟出錯誤（不回 null）；非 strict 仍回 null', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      vi.mocked(getDoc).mockRejectedValue(denied);
+      vi.mocked(getDocs).mockRejectedValue(denied);
+      await expect(loadUserProfile('u1', { strict: true })).rejects.toMatchObject({ code: 'permission-denied' });
+      expect(await loadUserProfile('u1')).toBeNull();
+    });
+
+    it('三種讀取都成功但沒有資料 → null', async () => {
+      vi.mocked(getDoc).mockResolvedValue({ exists: () => false } as never);
+      vi.mocked(getDocs).mockResolvedValue({ docs: [] } as never);
+      expect(await loadUserProfile('u1', { strict: true })).toBeNull();
+    });
+
+    it('getDoc 成功但不存在、查詢丟錯 → 丟出錯誤', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      vi.mocked(getDoc).mockResolvedValue({ exists: () => false } as never);
+      vi.mocked(getDocs).mockRejectedValue(denied);
+      await expect(loadUserProfile('u1', { strict: true })).rejects.toBe(denied);
+    });
+
+    it('getDoc 丟錯但查詢找到 → 照常回資料', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      vi.mocked(getDoc).mockRejectedValue(denied);
+      vi.mocked(getDocs).mockResolvedValue({
+        docs: [{ exists: () => true, id: 'legacy', data: () => ({ displayName: 'Bob', uid: 'u1' }) }],
+      } as never);
+      expect((await loadUserProfile('u1', { strict: true }))?.name).toBe('Bob');
+    });
+  });
 });

@@ -267,15 +267,17 @@ describe('block-store', () => {
     expect(isBlockBusy(PEER)).toBe(false);
   });
 
-  it('審查模式 blockUser／unblockUser 顯示示範、不呼叫伺服器', async () => {
+  it('審查模式 blockUser／unblockUser 比照一般會員呼叫伺服器、不跳示範（§3.2002）', async () => {
     mocks.reviewer = true;
     await ensureBlockList();
-    expect(await blockUser({ uid: PEER, name: 'Alice' })).toBe('demo');
-    expect(await unblockUser(PEER)).toBe('demo');
-    expect(mocks.demo).toHaveBeenNthCalledWith(1, 'block');
-    expect(mocks.demo).toHaveBeenNthCalledWith(2, 'unblock');
-    expect(mocks.callFn).not.toHaveBeenCalled();
+    mocks.callFn.mockResolvedValueOnce(socialOk({ blocked: true, blockCount: 1 }));
+    expect(await blockUser({ uid: PEER, name: 'Alice' })).toBe('ok');
+    expect(isBlocked(PEER)).toBe(true);
+    mocks.callFn.mockResolvedValueOnce(socialOk({ blocked: false, blockCount: 0 }));
+    expect(await unblockUser(PEER)).toBe('ok');
     expect(isBlocked(PEER)).toBe(false);
+    expect(mocks.callFn).toHaveBeenCalledTimes(2);
+    expect(mocks.demo).not.toHaveBeenCalled();
   });
 
   it('unblockUser 成功後移除封鎖', async () => {

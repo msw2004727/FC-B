@@ -1,7 +1,6 @@
 import { doc, getDoc } from 'firebase/firestore';
 import { getLastKnownAuthUid } from '@/data/auth';
 import { getFirebase } from '@/data/firebase';
-import { isReviewerMode, showReviewerDemo } from '@/data/reviewer-mode';
 import { callFn } from '@/data/callables';
 
 /**
@@ -229,11 +228,7 @@ export function subscribeBlocks(fn: () => void): () => void {
   };
 }
 
-export async function blockUser(peer: { uid: string; name: string; photo?: string | null }): Promise<'ok' | 'demo'> {
-  if (isReviewerMode()) {
-    await showReviewerDemo('block');
-    return 'demo';
-  }
+export async function blockUser(peer: { uid: string; name: string; photo?: string | null }): Promise<'ok'> {
   const me = currentOwner();
   if (!me) throw new BlockCallError('UNAUTHENTICATED');
   if (busy.has(peer.uid)) return 'ok';
@@ -262,11 +257,7 @@ export async function blockUser(peer: { uid: string; name: string; photo?: strin
   return 'ok';
 }
 
-export async function unblockUser(uid: string): Promise<'ok' | 'demo'> {
-  if (isReviewerMode()) {
-    await showReviewerDemo('unblock');
-    return 'demo';
-  }
+export async function unblockUser(uid: string): Promise<'ok'> {
   const me = currentOwner();
   if (!me) throw new BlockCallError('UNAUTHENTICATED');
   if (busy.has(uid)) return 'ok';
