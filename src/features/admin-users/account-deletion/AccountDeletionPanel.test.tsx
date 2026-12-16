@@ -184,6 +184,86 @@ describe('AccountDeletionPanel 列表', () => {
     expect(c.querySelector('[data-act="resume"]')).not.toBeNull();
   });
 
+  it('需人工原因：lockUncertain 紅字、restoreStuck 紅字且無「先續跑再取消」', async () => {
+    const api = makeApi({
+      list: async () =>
+        res([
+          row({
+            caseId: 'DR-L',
+            state: 'manual_review',
+            manualFrom: 'executing',
+            execCursor: 'step2_wait',
+            hasValidSnapshot: true,
+            cancellable: true,
+            cancelBlockedReason: 'restore_failed',
+            lockUncertain: true,
+          }),
+          row({ caseId: 'DR-S', state: 'withdrawn', cancellable: false, hasValidSnapshot: false, restoreStuck: true }),
+        ]),
+    });
+    draw(api);
+    await waitFor(() => expect(card('DR-L')).not.toBeNull());
+
+    const l = card('DR-L')!.querySelector('[data-manual-note]') as HTMLElement;
+    expect(l.getAttribute('data-manual-note')).toBe('danger');
+    expect(l.style.color).toBe('var(--danger)');
+    expect(l.textContent).toBe('帳號可能沒鎖住，先別動它，請找工程');
+
+    const s = card('DR-S')!;
+    const sNote = s.querySelector('[data-manual-note]') as HTMLElement;
+    expect(sNote.getAttribute('data-manual-note')).toBe('danger');
+    expect(sNote.textContent).toBe('還原卡住，帳號可能還鎖著，請找工程');
+    expect(s.textContent).not.toContain('先續跑再取消');
+    expect(s.querySelector('[data-act="resume"]')).toBeNull();
+  });
+
+  it('需人工原因：取消中斷提示再按一次取消；未知代碼 fallback；步驟 ③ 後顯示實際卡住的步驟', async () => {
+    const api = makeApi({
+      list: async () =>
+        res([
+          row({
+            caseId: 'DR-I',
+            state: 'manual_review',
+            manualFrom: 'executing',
+            execCursor: 'step2_wait',
+            hasValidSnapshot: true,
+            cancellable: true,
+            cancelBlockedReason: 'cancel_interrupted',
+            manualStep: 'step2_wait',
+          }),
+          row({
+            caseId: 'DR-U',
+            state: 'manual_review',
+            manualFrom: 'executing',
+            execCursor: 'step2_wait',
+            hasValidSnapshot: true,
+            cancellable: true,
+            cancelBlockedReason: 'brand_new_reason',
+          }),
+          row({
+            caseId: 'DR-R',
+            state: 'manual_review',
+            manualFrom: 'executing',
+            execCursor: 'step3_ready',
+            hasValidSnapshot: true,
+            cancellable: false,
+            manualStep: 'residual_scan',
+          }),
+        ]),
+    });
+    draw(api);
+    await waitFor(() => expect(card('DR-I')).not.toBeNull());
+
+    expect(card('DR-I')!.querySelector('[data-manual-note]')?.textContent).toBe('取消中斷，請再按一次取消');
+    expect(card('DR-U')!.querySelector('[data-manual-note]')?.textContent).toBe(
+      '原因代碼 brand_new_reason，請找工程',
+    );
+    const r = card('DR-R')!;
+    expect(r.querySelector('[data-stuck-step]')?.textContent).toBe('卡在：殘留檢查');
+    expect(r.textContent).not.toContain('取消未來報名');
+    expect(r.querySelector('[data-manual-note]')?.textContent).toBe('請按續跑重試，再失敗找工程');
+  });
+
   it('list 失敗顯示載入失敗與重試，按重試再呼叫 list', async () => {
     let calls = 0;
     const api = makeApi({

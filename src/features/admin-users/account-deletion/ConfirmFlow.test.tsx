@@ -310,6 +310,17 @@ describe('試算與確認刪除', () => {
     await waitFor(() => expect(btn('do-confirm').disabled).toBe(true));
   });
 
+  it('保護句：緊接在不可復原下一行，紅色粗體', async () => {
+    draw(makeApi());
+    await openDialog();
+    const guard = q('#account-deletion-confirm-modal [data-prod-guard]') as HTMLElement;
+    expect(guard).not.toBeNull();
+    expect(guard.textContent).toBe('正式實測通過前，不要對真實使用者的申請按確認。');
+    expect(guard.previousElementSibling?.hasAttribute('data-irreversible')).toBe(true);
+    expect(guard.style.color).toBe('var(--danger)');
+    expect(guard.style.fontWeight).toBe('700');
+  });
+
   function listSeq(...results: (AccountDeletionListRow | Error)[]): () => Promise<AccountDeletionListResponse> {
     let i = 0;
     return async () => {

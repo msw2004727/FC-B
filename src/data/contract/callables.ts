@@ -99,27 +99,42 @@ export type AccountDeletionAdminRequest =
   /** summaryHash：64 位小寫十六進位（HASH_RE），格式不符回 SUMMARY_HASH_INVALID */
   | { action: 'confirm'; caseId: string; summaryHash: string };
 
-/** handleList 每列（`LIST_ROW_KEYS` 13 個 key；不含 uid、seed、快照原文）。 */
+/**
+ * handleList 每列（`LIST_ROW_KEYS` 15 個 key；不含 uid、seed、快照原文）。
+ * 出處：FC `functions/account-deletion-admin.js` LIST_ROW_KEYS :92-96、組列 :1002-1022（work/android-total cb5ef3616；3a-integ d7ea11766 同行號）。
+ * 欄位清單由 `account-deletion-list-row.contract.test.ts` 釘住，後端增減欄位要同步改兩邊。
+ */
 export interface AccountDeletionListRow {
+  /** :1003 */
   caseId: string | null;
+  /** :1004 */
   state: string | null;
+  /** :1005（executing／pending_duties） */
   manualFrom: string | null;
-  /** 原值不套預設；null 時伺服器視為 step1_lockout */
+  /** :1006 原值不套預設；null 時伺服器視為 step1_lockout */
   execCursor: string | null;
-  /** epoch 毫秒 */
+  /** :990、:1007 epoch 毫秒 */
   requestedAt: number | null;
+  /** :1008 寫入點 :298、:309、:533；execute.js :576（cancel_interrupted） */
   cancelBlockedReason: string | null;
+  /** :991 */
   hasValidSnapshot: boolean;
+  /** :992 */
   cancellable: boolean;
-  /** requestedAt＋30 天（epoch 毫秒）；紀錄不合法為 null */
+  /** :993 requestedAt＋30 天（epoch 毫秒）；紀錄不合法為 null */
   deadlineAt: number | null;
-  /** 送出當天為 1 */
+  /** :994-996 送出當天為 1 */
   dayN: number | null;
+  /** :997-1000 */
   confirmationExpired: boolean;
-  /** 目前固定 null（W7 補） */
+  /** :1015-1016 只在 manual_review 回傳，且必須在 execute.js MANUAL_STEP_CODES（:31-40）內；其他為 null */
   manualStep: string | null;
-  /** 可能為空字串 */
+  /** :1017 可能為空字串 */
   displayName: string;
+  /** :1019 帳號鎖定狀態不確定（取消失敗後重新鎖定也失敗）；後端一律回 boolean，舊版後端可能缺欄 */
+  lockUncertain?: boolean;
+  /** :1021 撤回後補還原連續失敗（state 為 withdrawn，帳號可能仍被鎖）；後端一律回 boolean，舊版後端可能缺欄 */
+  restoreStuck?: boolean;
 }
 
 export interface AccountDeletionListResponse {
@@ -172,7 +187,7 @@ export interface AccountDeletionLocationCount {
 
 /**
  * dryRun（handle 結尾的 return）：只有 state 為 awaiting_confirmation、計畫可執行、未超過寫入上限、沒有位置達查詢上限時才簽發摘要（issued true、summaryHash 非 null）。
- * summaryIssuedAtMs／summaryExpiresAtMs 由後端另卡補上（伺服器時間，epoch 毫秒）；缺任一欄前端一律不准確認（fail-closed）。
+ * summaryIssuedAtMs／summaryExpiresAtMs：後端已回傳（FC `functions/account-deletion-admin.js` :1393-1394，未簽發時為 null；伺服器時間，epoch 毫秒）；缺任一欄前端一律不准確認（fail-closed）。
  */
 export interface AccountDeletionDryRunResponse {
   caseId: string;
@@ -198,9 +213,9 @@ export interface AccountDeletionDryRunResponse {
   uncountedLocationIds?: string[];
   delegatedLocationIds: string[];
   cappedLocationIds: string[];
-  /** 摘要產生時間（伺服器時間，epoch 毫秒；後端另卡補） */
+  /** 摘要產生時間（伺服器時間，epoch 毫秒；admin.js :1393） */
   summaryIssuedAtMs?: number | null;
-  /** 摘要到期時間（伺服器時間，epoch 毫秒；後端另卡補） */
+  /** 摘要到期時間（伺服器時間，epoch 毫秒；admin.js :1394） */
   summaryExpiresAtMs?: number | null;
 }
 

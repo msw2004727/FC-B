@@ -342,6 +342,10 @@ export function ConfirmDialog({
           <p style={`margin:0;color:var(--danger);font-weight:700;${NOWRAP}`} data-irreversible="">
             {t(`${P}dialog.irreversible`)}
           </p>
+          {/* 保護句（顧問 §3.1914、§3.1918；站長 12-16 選放這裡）：正式實測通過後移除這一行與字典 key */}
+          <p style={`margin:0;color:var(--danger);font-weight:700;${NOWRAP}`} data-prod-guard="">
+            {t(`${P}dialog.prodGuard`)}
+          </p>
           <p style="margin:0;display:flex;column-gap:.8rem;flex-wrap:wrap;font-size:.82rem;color:var(--text-secondary)">
             <span style={NOWRAP}>{t(`${P}dialog.cooling`)}</span>
             {times ? (

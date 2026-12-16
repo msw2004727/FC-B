@@ -24,12 +24,15 @@ import {
   canResume,
   cancelDisabledReason,
   cancelErrorKind,
+  cancelHint,
   cursorOf,
   deadlineParts,
   execStarted,
   lateStep,
+  manualNote,
   resumeEnabled,
   resumeErrorKind,
+  stuckStep,
   type CancelDisabledReason,
   type Cursor,
 } from './model';
@@ -197,14 +200,17 @@ function CaseCard({
   const showCancel = !late;
   const cancelReason = cancelDisabledReason(row);
   const cancelDisabled = cancelReason !== null || row.caseId === null;
+  const hint = cancelHint(row);
   const showResume = canResume(row) || queued;
   const resumeOk = !queued && resumeEnabled(row, enabled) && row.caseId !== null;
   const cursor = cursorOf(row);
+  const stuck = queued ? null : stuckStep(row);
+  const note = queued ? null : manualNote(row);
   const dl = deadlineParts(row.deadlineAt, nowMs);
   const name = row.displayName || t('admin-users.deletion.noName');
 
   const reasons: string[] = [];
-  if (showCancel && cancelReason !== null) reasons.push(cancelDisabledLabel(t, cancelReason));
+  if (showCancel && hint !== null) reasons.push(cancelDisabledLabel(t, hint));
   if (showResume && !resumeOk && !queued && canResume(row) && !enabled) {
     reasons.push(t('admin-users.deletion.disabled.switchOff'));
   }
@@ -225,7 +231,13 @@ function CaseCard({
       </div>
       <p style="display:flex;flex-wrap:wrap;column-gap:.9rem;row-gap:.1rem;margin:0;font-size:.82rem;color:var(--text-secondary)">
         {started ? (
-          cursor ? (
+          stuck ? (
+            <span style={NOWRAP} data-stuck-step="">
+              {stuck.kind === 'stuck'
+                ? t('admin-users.deletion.stuckAt', { text: t(stuck.textKey) })
+                : t('admin-users.deletion.stepUnknown')}
+            </span>
+          ) : cursor ? (
             <span style={NOWRAP}>
               {t('admin-users.deletion.step', { no: stepNoLabel(t, cursor), text: stepTextLabel(t, cursor) })}
             </span>
@@ -246,6 +258,14 @@ function CaseCard({
           </span>
         ) : null}
       </p>
+      {note ? (
+        <p
+          style={`margin:0;font-size:.8rem;font-weight:${note.tone === 'danger' ? 700 : 600};color:var(--${note.tone});white-space:nowrap`}
+          data-manual-note={note.tone}
+        >
+          {t(note.key, note.params)}
+        </p>
+      ) : null}
       {late && canResume(row) && !queued ? (
         <p style="margin:0;font-size:.8rem;color:var(--danger);white-space:nowrap" data-late-note="">
           {t('admin-users.deletion.lateNote')}

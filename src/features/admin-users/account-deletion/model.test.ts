@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import type { AccountDeletionListRow } from '@/data/contract/callables';
 
+import zhTW from '../locales/zh-TW.json';
+
 import {
   CANCEL_REASONS,
   CURSORS,
@@ -11,13 +13,16 @@ import {
   canResume,
   cancelDisabledReason,
   cancelErrorKind,
+  cancelHint,
   cursorOf,
   deadlineParts,
   execStarted,
   lateStep,
+  manualNote,
   resumeAllowedWhenOff,
   resumeEnabled,
   resumeErrorKind,
+  stuckStep,
 } from './model';
 
 function row(patch: Partial<AccountDeletionListRow> = {}): AccountDeletionListRow {
@@ -238,5 +243,118 @@ describe('callErrorCode', () => {
     expect(callErrorCode(null)).toBe('');
     expect(callErrorCode(undefined)).toBe('');
     expect(callErrorCode('text')).toBe('');
+  });
+});
+
+// 後端出處：FC functions/account-deletion-execute.js MANUAL_STEP_CODES :31-40（EXEC_STEPS :16-29）
+const BACKEND_MANUAL_STEP_CODES = [
+  'step1_lockout',
+  'step2_wait',
+  'cursor',
+  'auth_recheck',
+  'cancel_future',
+  'transfer_ownership',
+  'cp_removal',
+  'deidentify',
+  'delete_in_shared',
+  'delete_uid_keyed',
+  'delete_user_subcollections',
+  'delete_user_doc',
+  'storage',
+  'recompute',
+  'residual_scan',
+  'auth',
+  'finalize',
+  'unknown',
+];
+// 後端出處：admin.js RELOCK_REWAIT_REASONS :80、:533；execute.js CANCEL_INTERRUPTED_CODE :54
+const BACKEND_BLOCKED_CODES = ['cancel_interrupted', 'restore_failed', 'cancel_commit_failed', 'restore_snapshot_invalid'];
+
+function zhTwHas(key: string): boolean {
+  // 字典檔最上層就是 admin-users 命名空間
+  const parts = key.replace(/^admin-users\./, '').split('.');
+  let node: unknown = zhTW;
+  for (const p of parts) {
+    if (!node || typeof node !== 'object') return false;
+    node = (node as Record<string, unknown>)[p];
+  }
+  return typeof node === 'string' && node.length > 0;
+}
+
+const manualExec = (patch: Partial<AccountDeletionListRow> = {}): AccountDeletionListRow =>
+  row({ state: 'manual_review', manualFrom: 'executing', cancellable: false, ...patch });
+
+describe('manualNote', () => {
+  it('lockUncertain 最優先、紅字；restoreStuck 次之、紅字', () => {
+    expect(manualNote(manualExec({ lockUncertain: true, restoreStuck: true, cancelBlockedReason: 'restore_failed' })))
+      .toEqual({ key: 'admin-users.deletion.manualNote.lockUncertain', tone: 'danger' });
+    expect(manualNote(row({ state: 'withdrawn', restoreStuck: true })))
+      .toEqual({ key: 'admin-users.deletion.manualNote.restoreStuck', tone: 'danger' });
+  });
+
+  it('cancelBlockedReason 每個後端碼都有白話，優先於 manualStep', () => {
+    for (const code of BACKEND_BLOCKED_CODES) {
+      const note = manualNote(manualExec({ cancelBlockedReason: code, manualStep: 'step2_wait' }));
+      expect(note).toEqual({ key: `admin-users.deletion.manualNote.${code}`, tone: 'warning' });
+      expect(zhTwHas(note!.key)).toBe(true);
+    }
+  });
+
+  it('manualStep 每個後端碼都有白話（前四碼專句，其餘續跑重試）', () => {
+    for (const code of BACKEND_MANUAL_STEP_CODES) {
+      const note = manualNote(manualExec({ manualStep: code }));
+      const special = ['step1_lockout', 'step2_wait', 'auth_recheck', 'cursor'].includes(code);
+      expect(note?.key).toBe(`admin-users.deletion.manualNote.${special ? code : 'retry'}`);
+      expect(note?.tone).toBe('warning');
+      expect(zhTwHas(note!.key)).toBe(true);
+    }
+  });
+
+  it('沒有對照的代碼顯示原因代碼', () => {
+    expect(manualNote(manualExec({ cancelBlockedReason: 'brand_new' }))).toEqual({
+      key: 'admin-users.deletion.manualNote.unknownCode',
+      params: { code: 'brand_new' },
+      tone: 'warning',
+    });
+    expect(manualNote(manualExec({ manualStep: 'brand_new_step' }))?.params).toEqual({ code: 'brand_new_step' });
+  });
+
+  it('職務逾期轉人工有白話；一般狀態與沒帶原因的需人工回 null', () => {
+    expect(manualNote(row({ state: 'manual_review', manualFrom: 'pending_duties' }))?.key).toBe(
+      'admin-users.deletion.manualNote.pending_duties',
+    );
+    expect(manualNote(row())).toBeNull();
+    expect(manualNote(row({ state: 'executing', manualStep: 'storage' }))).toBeNull();
+    expect(manualNote(manualExec())).toBeNull();
+  });
+});
+
+describe('stuckStep', () => {
+  it('需人工且過步驟 ③：依 manualStep 顯示卡在哪一步', () => {
+    for (const code of BACKEND_MANUAL_STEP_CODES) {
+      const s = stuckStep(manualExec({ execCursor: 'step3_ready', manualStep: code }));
+      expect(s).toEqual({ kind: 'stuck', textKey: `admin-users.deletion.stuckStep.${code}` });
+      expect(zhTwHas((s as { textKey: string }).textKey)).toBe(true);
+    }
+  });
+
+  it('沒有 manualStep 或代碼不明：步驟不明；步驟 ①② 與非需人工回 null', () => {
+    expect(stuckStep(manualExec({ execCursor: 'step3_ready' }))).toEqual({ kind: 'unknown' });
+    expect(stuckStep(manualExec({ execCursor: 'step3_ready', manualStep: 'zzz' }))).toEqual({ kind: 'unknown' });
+    expect(stuckStep(manualExec({ execCursor: 'step2_wait', manualStep: 'step2_wait' }))).toBeNull();
+    expect(stuckStep(row({ state: 'executing', execCursor: 'step3_ready', manualStep: 'storage' }))).toBeNull();
+  });
+});
+
+describe('cancelHint', () => {
+  it('restoreStuck 不出現「先續跑再取消」', () => {
+    expect(cancelHint(row({ state: 'withdrawn', cancellable: false, restoreStuck: true }))).toBeNull();
+    expect(cancelHint(row({ state: 'withdrawn', cancellable: false }))).toBe('noSnapshot');
+  });
+
+  it('快照不合法由原因行顯示；lockUncertain 佔了原因行時留在停用說明', () => {
+    const base = { cancellable: false, hasValidSnapshot: false, cancelBlockedReason: 'restore_snapshot_invalid' };
+    expect(cancelHint(manualExec(base))).toBeNull();
+    expect(cancelHint(manualExec({ ...base, lockUncertain: true }))).toBe('snapshotInvalid');
   });
 });
