@@ -300,10 +300,10 @@ describe('manualNote', () => {
     }
   });
 
-  it('manualStep 每個後端碼都有白話（前四碼專句，其餘續跑重試）', () => {
+  it('manualStep 每個後端碼都有白話（前四碼與 unknown 專句，其餘續跑重試）', () => {
     for (const code of BACKEND_MANUAL_STEP_CODES) {
       const note = manualNote(manualExec({ manualStep: code }));
-      const special = ['step1_lockout', 'step2_wait', 'auth_recheck', 'cursor'].includes(code);
+      const special = ['step1_lockout', 'step2_wait', 'auth_recheck', 'cursor', 'unknown'].includes(code);
       expect(note?.key).toBe(`admin-users.deletion.manualNote.${special ? code : 'retry'}`);
       expect(note?.tone).toBe('warning');
       expect(zhTwHas(note!.key)).toBe(true);

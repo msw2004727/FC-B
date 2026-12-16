@@ -84,7 +84,8 @@ const STUCK_STEP_CODES: readonly string[] = [
 ];
 
 /** 有專屬原因句的 manualStep（步驟 ③ 以前或游標異常）；其餘已知代碼用「續跑重試」通句 */
-const STEP_NOTE_CODES: readonly string[] = ['step1_lockout', 'step2_wait', 'auth_recheck', 'cursor'];
+// unknown：不知道卡在哪，不叫站長續跑（顧問 §3.1923）
+const STEP_NOTE_CODES: readonly string[] = ['step1_lockout', 'step2_wait', 'auth_recheck', 'cursor', 'unknown'];
 
 const BLOCKED_NOTE_CODES: readonly string[] = [
   'cancel_interrupted',

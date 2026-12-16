@@ -207,7 +207,7 @@ describe('AccountDeletionPanel 列表', () => {
     const l = card('DR-L')!.querySelector('[data-manual-note]') as HTMLElement;
     expect(l.getAttribute('data-manual-note')).toBe('danger');
     expect(l.style.color).toBe('var(--danger)');
-    expect(l.textContent).toBe('帳號可能沒鎖住，先別動它，請找工程');
+    expect(l.textContent).toBe('帳號可能沒鎖住，先別按取消或續跑，請找工程');
 
     const s = card('DR-S')!;
     const sNote = s.querySelector('[data-manual-note]') as HTMLElement;

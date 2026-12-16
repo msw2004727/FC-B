@@ -138,7 +138,7 @@
     "snapshotNo": "還原快照：沒有",
     "lateNote": "已進入不可回復的步驟，只能續跑",
     "manualNote": {
-      "lockUncertain": "帳號可能沒鎖住，先別動它，請找工程",
+      "lockUncertain": "帳號可能沒鎖住，先別按取消或續跑，請找工程",
       "restoreStuck": "還原卡住，帳號可能還鎖著，請找工程",
       "cancel_interrupted": "取消中斷，請再按一次取消",
       "restore_failed": "取消時恢復帳號失敗，請稍後再按取消",
@@ -149,6 +149,7 @@
       "step2_wait": "等待登入失效時出錯，請按續跑，再失敗找工程",
       "auth_recheck": "重查帳號鎖定失敗，請按續跑，再失敗找工程",
       "cursor": "進度紀錄異常，先別續跑，請找工程",
+      "unknown": "步驟不明，先別續跑，請找工程",
       "retry": "請按續跑重試，再失敗找工程",
       "unknownCode": "原因代碼 {code}，請找工程"
     },
