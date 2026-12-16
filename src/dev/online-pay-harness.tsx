@@ -22,6 +22,7 @@ import { EventDetailInfoSection, type LegacyDetailEvent } from '@/features/event
 import { EventDetailPrimaryButton } from '@/features/events/components/legacy/EventDetailPrimaryButton';
 import { EventDetailToolbarActions } from '@/features/events/components/legacy/EventDetailLoadingShell';
 import { lateCancelHint } from '@/features/events/data/late-cancel';
+import { makeEventFormT } from '@/features/events/components/event-form/form-i18n';
 import type { SignupButtonState } from '@/features/events/data/signup-state';
 import type { DetailRegistration } from '@/features/events/data/detail-model';
 import { getOnlinePaySummary } from '@/features/events/data/online-pay';
@@ -32,6 +33,7 @@ const params = new URLSearchParams(location.search);
 document.documentElement.setAttribute('data-theme', params.get('theme') === 'dark' ? 'dark' : 'light');
 const screen = params.get('screen') ?? 'detail';
 const noop = (): void => undefined;
+const zh = makeEventFormT({});
 const NOW = Date.parse('2026-12-08T10:00:00+08:00');
 const UID = 'u-me';
 
@@ -85,7 +87,7 @@ function Detail(): JSX.Element {
         <div class="detail-action-primary" id="detail-action-primary">
           <EventDetailPrimaryButton state={STATE} disabled={false} busy={false} onClick={noop} />
         </div>
-        <div class="detail-late-cancel-hint">{lateCancelHint(EVENT as never, NOW)}</div>
+        <div class="detail-late-cancel-hint">{lateCancelHint(EVENT as never, NOW, zh)}</div>
       </div>
     </div>
   );

@@ -151,6 +151,7 @@ describe('indexable 白名單（I-01 S3）', () => {
       '/checkin',
       '/team-manage',
       '/qa-login',
+      '/review-login',
       '/games',
       '/leaderboard',
       '/education',
@@ -185,6 +186,8 @@ describe('indexable 白名單（I-01 S3）', () => {
       '/team-manage/',
       '/qa-login',
       '/qa-login/',
+      '/review-login',
+      '/review-login/',
     ]);
   });
 });

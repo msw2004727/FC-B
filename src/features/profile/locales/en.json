@@ -137,7 +137,8 @@
     "clubCount": "{n}",
     "showAll": "Show all {n}",
     "collapse": "Show less",
-    "noClubs": "None"
+    "noClubs": "None",
+    "deleteAccount": "Delete Account"
   },
   "lineNotifyCard": {
     "friendHint": "No alerts? Add us first",

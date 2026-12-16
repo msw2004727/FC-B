@@ -11,6 +11,7 @@ import { useSportPrefsEnabled } from '@/features/sport-prefs/data';
 import { saveSportPrefs, SportPrefsCallError } from '@/features/sport-prefs/callables';
 import { FavSportTags } from '@/features/sport-prefs/ProfileBits';
 import { useSportPrefsT, sportName } from '@/features/sport-prefs/i18n';
+import { ACCOUNT_DELETION_PATH, DeletionEntry } from '@/features/account-deletion/entry';
 import type { UserProfile } from '../../data/profile-model';
 import { updateProfileFields } from '../../data/profile-writes';
 import { stringValue } from '../../ui/shared';
@@ -298,6 +299,7 @@ export function LegacyProfileInfoCard({
               </button>
             ) : null}
           </section>
+          <DeletionEntry pending={profile['accountDeletionPending']} onOpen={() => location.route(ACCOUNT_DELETION_PATH)} />
         </div>
 
         <div id="profile-info-edit" style={editing ? undefined : 'display:none'}>

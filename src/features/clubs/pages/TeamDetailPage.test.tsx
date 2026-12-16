@@ -1422,7 +1422,8 @@ describe('TeamDetailPage (Legacy V2)', () => {
       await screen.findByText('測試俱樂部');
 
       expect(screen.queryByRole('button', { name: '更多操作' })).toBeNull();
-      expect(document.querySelector('.td-v2-topbar .td-v2-icon-spacer')).toBeTruthy();
+      // 3c：非主席的一般成員改放「檢舉俱樂部」選單（字典延遲載入，載入前不佔位），不再固定放空白佔位。
+      expect(document.querySelector('.td-v2-topbar [data-td-v2-action="more"]')).toBeNull();
 
       expect(screen.queryByRole('dialog', { name: '俱樂部設定' })).toBeNull();
       expect(settingsModalMock.latestProps).toBeNull();

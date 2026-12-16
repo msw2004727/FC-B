@@ -193,6 +193,8 @@ const pwa = VitePWA({
     globIgnores: ['**/runtime-config.json', '**/version.json', 'sw.js', 'sw-legacy-compat.js', 'sw-push.js', 'workbox-*.js', 'manual.html', '_worker.js', 'assets/404.html',
       // 換站搬入的舊站公開頁與資產（換站計畫書 B-01／B-02）：不屬 app shell，不進預存。
       'blog/**', 'seo/**', 'roles/**', 'inventory/**', 'privacy.html', 'terms.html', 'LOGO/**', 'img/seo/**',
+      // 刪除帳號公開說明頁（3a，靜態、零 JS）：不屬 app shell。
+      'account-deletion.html',
       // 課程旗標關閉時沒有任何 JS／HTML 引用的孤兒 chunk（N3）。K3 打開且建置確認已被動態 import 引用後要拿掉，否則 SW 不會預存。
       '**/CourseTab-*.js', '**/course-pages-*.js', '**/course-actions-*.js', '**/course-actions-*.css'],
     navigateFallback: null,

@@ -1,6 +1,7 @@
 import type { JSX } from 'preact';
 import { SHOW_EXP } from '@/core/exp-display';
 import { useT } from '@/i18n/i18n';
+import { lazy, Suspense } from 'preact/compat';
 import { SPORTS } from '@/features/events/data/sports';
 import { ActionRingButton, useActionRingControl, type ActionRingControl } from '@/ui/action-ring';
 import { BusySpinner } from '@/ui/BusySpinner';
@@ -15,6 +16,9 @@ import {
 import type { TeamCategoryKey } from '../../data/types';
 import { formatReviewBadge } from './join-review-model';
 import './team-join-review.css';
+
+// 封鎖與檢舉（3c）：moderation 一律 lazy 載入，不讓入口的動態依賴表多出新檔（入口 +0）。
+const ModReportOnlyMenu = lazy(() => import('@/features/moderation/components/menus').then((m) => ({ default: m.ReportOnlyMenu })));
 
 export type V2TabKey = 'overview' | 'courses' | 'events' | 'members' | 'comp' | 'feed';
 
@@ -236,6 +240,7 @@ export interface TeamDetailV2HeaderProps {
   leaving?: boolean;
   onLeave: () => void;
   onSelectTab: (tab: V2TabKey) => void;
+  teamId?: string;
 }
 
 export function TeamDetailV2Header({
@@ -265,6 +270,7 @@ export function TeamDetailV2Header({
   leaving = false,
   onLeave,
   onSelectTab,
+  teamId,
 }: TeamDetailV2HeaderProps): JSX.Element {
   const t = useT();
   const idleJoinRing = useActionRingControl();
@@ -285,6 +291,8 @@ export function TeamDetailV2Header({
 
   const isMember = primaryAction === 'leave';
   const canInvite = !locked && canInviteToTeam(team, viewer);
+  const viewerUid = viewer.uid ?? '';
+  const canReport = !onMore && !!teamId && !!viewerUid && viewerUid !== String(team.captainUid ?? '').trim();
 
   // C1：數字列只留成員、活動、勝率，點了切到對應頁籤（頁籤沒開就不能點）。
   // 勝率改用站內賽事、只在競技類且有完賽場次時顯示，不分誰建的（第二期；取代舊 teams 戰績欄位與 T-090 自建俱樂部不顯示，顧問 §3.1365 N3）。
@@ -320,6 +328,10 @@ export function TeamDetailV2Header({
           >
             <SvgIcon name="more" />
           </button>
+        ) : canReport ? (
+          <Suspense fallback={<span class="td-v2-icon-spacer" aria-hidden="true" />}>
+            <ModReportOnlyMenu target={{ targetType: 'team', teamId: teamId! }} triggerClass="td-v2-icon-btn" />
+          </Suspense>
         ) : (
           <span class="td-v2-icon-spacer" aria-hidden="true" />
         )}

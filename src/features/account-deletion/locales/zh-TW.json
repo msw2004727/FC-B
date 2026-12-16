@@ -1,0 +1,108 @@
+{
+  "title": "刪除帳號",
+  "lead": "刪除後無法復原，再登入會是全新的帳號。",
+  "delTitle": "會刪除",
+  "del": {
+    "profile": "個人資料、名片、大頭貼與聯繫方式",
+    "regs": "還沒開始的報名，會自動取消",
+    "social": "好友、追蹤、封鎖名單與通知設定",
+    "records": "黑名單、未出席與臨時取消紀錄"
+  },
+  "keepTitle": "會保留，但不再連到你",
+  "keep": {
+    "attend": "已結束活動的出席人數，不顯示你",
+    "comments": "留言與回覆，作者改為「已刪除的使用者」",
+    "cp": "進行中的賽事，結束後自動處理",
+    "pmAudit": "私訊稽核副本，最後一則後約 180 天刪除",
+    "receipt": "處理紀錄，只有案號與時間",
+    "backup": "備份中的副本，最長約 98 天後過期"
+  },
+  "othersTitle": "會留在別人那邊",
+  "others": {
+    "pm": "你傳給別人的私訊會留在對方的對話裡，\n名字顯示為「已刪除的使用者」"
+  },
+  "stepsTitle": "時程",
+  "steps": {
+    "coolK": "7 天",
+    "coolV": "這段期間不會開始處理",
+    "withdrawK": "撤回",
+    "withdrawV": "開始處理前都可以撤回",
+    "dutyK": "先處理",
+    "dutyV": "移交俱樂部主席、結束友誼賽",
+    "doneK": "30 天",
+    "doneV": "內完成，以 LINE 官方帳號通知"
+  },
+  "commentsNote": "留言裡有自己的電話或姓名，請先自己刪除。",
+  "dutyCallout": "你是「{club}」的主席",
+  "dutyCalloutHint": "移交後才會開始處理",
+  "dutyGo": "前往俱樂部",
+  "agree": "我了解刪除後無法復原",
+  "submit": "送出刪除申請",
+  "submitting": "送出中…",
+  "reauth": {
+    "title": "重新登入確認本人",
+    "body": "登入後回到這裡完成送出。",
+    "go": "用 LINE 重新登入",
+    "cancel": "取消"
+  },
+  "status": {
+    "submitted": "已送出刪除申請",
+    "reviewing": "等待站方確認",
+    "dutiesHold": "要先處理職務",
+    "manualHold": "站方確認中",
+    "processing": "刪除處理中",
+    "withdrawn": "刪除申請已撤回"
+  },
+  "badge": {
+    "withdrawable": "可撤回",
+    "locked": "不能撤回",
+    "withdrawn": "已撤回"
+  },
+  "kv": {
+    "caseId": "案號",
+    "submittedAt": "送出",
+    "earliestStart": "最早開始處理",
+    "dueAt": "完成期限",
+    "dueValue": "{date} 前"
+  },
+  "dutyList": {
+    "chair": "移交俱樂部主席",
+    "cpHost": "結束或取消主辦中的友誼賽"
+  },
+  "note": {
+    "submitted": "想刪的留言，請在開始處理前自己刪除。",
+    "reviewing": "站方確認後就會開始處理。",
+    "dutiesHold": "處理完才會開始刪除。",
+    "manualHold": "站方會再通知你。",
+    "processing": "完成後以 LINE 官方帳號通知你。",
+    "withdrawn": "帳號照常使用，網頁推播要重新開啟。",
+    "withdrawnRecord": "撤回紀錄會留在帳號裡，刪除帳號時一併刪除。"
+  },
+  "withdraw": "撤回申請",
+  "withdrawConfirm": "撤回刪除申請？",
+  "withdrawOk": "撤回",
+  "withdrawDone": "已撤回，帳號照常使用",
+  "reapply": "重新申請",
+  "blocked": {
+    "title": "帳號刪除處理中",
+    "body": "完成後以 LINE 官方帳號通知你。",
+    "help": "有問題請私訊 @toosterx",
+    "home": "回首頁"
+  },
+  "loadFailed": "無法載入申請狀態",
+  "retry": "重試",
+  "loginRequired": "請先登入",
+  "login": "登入",
+  "err": {
+    "disabled": "目前暫停受理新的申請",
+    "rateLimited": "送出次數太多，請稍後再試",
+    "dailyCap": "今天的申請已滿，請明天再試",
+    "reauth": "請重新登入一次再送出",
+    "alreadyProcessing": "已開始處理，不能撤回",
+    "stale": "狀態已更新，請再看一次",
+    "recordInvalid": "申請資料異常，請私訊 @toosterx",
+    "sessionExpired": "登入已過期，請重新登入",
+    "network": "暫時無法連線，請再試一次",
+    "existing": "你已經有一筆申請"
+  }
+}

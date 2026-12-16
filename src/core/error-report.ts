@@ -14,6 +14,7 @@ import { RELOAD_AT_KEY } from './chunk-reload';
 import { formatTaipei } from './taipei-time';
 import { readAppVersion } from './app-meta';
 import { MODULE_LOAD_FAILED_CODE, MODULE_LOAD_FAILURE_RE } from './module-load-error';
+import { isReviewerExpectedDenial } from '@/data/reviewer-mode';
 
 const ERROR_LOGS = 'errorLogs';
 const BUDGET_KEY = 'fcb:errlog-budget';
@@ -366,6 +367,8 @@ async function persist(context: string, parsed: ParsedError, key: string, diag: 
 }
 
 function enqueue(context: string, err: unknown): void {
+  // 審查帳號（3b）被伺服器或 Rules 拒絕是預期中的示範行為，不是錯誤，不寫 errorLogs。
+  if (isReviewerExpectedDenial(err)) return;
   const parsed = parseError(err);
   if (isNoise(parsed.errorMessage)) return;
   const key = `${context}|${parsed.errorCode}|${parsed.errorMessage}`;

@@ -25,9 +25,11 @@ import { manifest as miniGames } from './features/mini-games/index';
 import { manifest as tournaments } from './features/tournaments/index';
 import { manifest as competitions } from './features/competitions/index';
 import { manifest as qaLogin } from './features/qa-login/index';
+import { manifest as reviewLogin } from './features/review-login/index';
 import { manifest as adminInactive } from './features/admin-inactive/index';
 import { manifest as adminNotif } from './features/admin-notif/index';
 import { manifest as adminAnnouncements } from './features/admin-announcements/index';
+import { manifest as accountDeletion } from './features/account-deletion/index';
 
 export { FEATURE_OVERRIDES } from './feature-overrides';
 
@@ -54,7 +56,9 @@ export const ALL_FEATURES: FeatureManifest[] = [
   tournaments,
   competitions,
   qaLogin,
+  reviewLogin,
   adminInactive,
   adminNotif,
   adminAnnouncements,
+  accountDeletion,
 ];

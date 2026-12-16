@@ -1,15 +1,21 @@
+import { Fragment } from 'preact';
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { useLocation } from 'preact-iso';
 import { toast } from '@/ui/Toast';
 import { appConfirm } from '@/ui/AppConfirm';
 import { ActionRingButton, useActionRingControl, type ActionRingControl } from '@/ui/action-ring';
+import { CommentMoreMenu, confirmDeleteOwnComment, toastCommentDeleted } from '@/features/moderation/components/menus';
+import { CollapsedRow } from '@/features/moderation/components/CollapsedRow';
+import { useBlocks } from '@/features/moderation/data/use-blocks';
+import { isReviewerMode, showReviewerDemo } from '@/data/reviewer-mode';
 import {
   buildLikerSummary,
   canManageComments,
   canReplyToComment,
   CommentActionError,
   deleteEventComment,
+  deleteOwnEventComment,
   eventCommentTimeLabel,
   isEventCommentsClosed,
   loadEventComments,
@@ -26,6 +32,18 @@ import {
   getEventCommentAuthor,
   type PublicIdentitySnapshot,
 } from '../../data/identity-snapshot';
+import { useEventFormT, type EventFormT } from '../event-form/form-i18n';
+
+const COMMENT_ACTION_ERROR_KEYS: Record<string, string> = {
+  '請先登入': 'detail.comments.loginFirst',
+  '權限不足': 'detail.comments.noPermission',
+  '活動已結束，無法新增留言': 'detail.comments.commentClosed',
+  '請輸入留言': 'detail.comments.enterComment',
+  '留言最多 300 字': 'detail.comments.commentTooLong',
+  '活動已結束，無法新增回覆': 'detail.comments.replyClosed',
+  '請輸入回覆': 'detail.comments.enterReply',
+  '回覆最多 100 字': 'detail.comments.replyTooLong',
+};
 
 export interface EventCommentsSectionProps extends CommentContext {
   canLoad: boolean;
@@ -61,27 +79,33 @@ function Crown(): JSX.Element {
   );
 }
 
-function OfficialBadge({ snapshot }: { snapshot: PublicIdentitySnapshot | null }): JSX.Element | null {
+function OfficialBadge({
+  snapshot, ft,
+}: {
+  snapshot: PublicIdentitySnapshot | null;
+  ft: EventFormT;
+}): JSX.Element | null {
   if (snapshot?.identityId !== 'secondary') return null;
   return (
-    <span class="event-comment-audit-trace event-comment-official-badge" title="ToosterX 官方認證帳號">
+    <span class="event-comment-audit-trace event-comment-official-badge" title={ft('detail.comments.officialAccountTitle')}>
       <svg class="event-comment-official-check" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
         <circle cx="12" cy="12" r="10" />
         <path d="M10.4 15.3 6.9 11.8 8 10.7l2.4 2.4 5.6-5.6 1.1 1.1z" fill="#fff" />
       </svg>
-      <span>ToosterX官方認證</span>
+      <span>{ft('detail.comments.officialBadge')}</span>
     </span>
   );
 }
 
 function Avatar({
-  name, photo, snapshot = null, liker, index = 0,
+  name, photo, snapshot = null, liker, index = 0, ft,
 }: {
   name: string;
   photo: string;
   snapshot?: PublicIdentitySnapshot | null;
   liker?: Liker;
   index?: number;
+  ft: EventFormT;
 }): JSX.Element {
   const [failedPhoto, setFailedPhoto] = useState<string | null>(null);
   const base = liker ? 'event-comment-like-avatar' : 'event-comment-avatar';
@@ -91,7 +115,7 @@ function Avatar({
     <img
       class={base}
       src={photo}
-      alt={name || '用戶'}
+      alt={name || ft('detail.comments.userFallback')}
       title={liker ? name : undefined}
       data-uid={liker?.uid}
       data-author-photo={liker ? photo : undefined}
@@ -110,7 +134,7 @@ function Avatar({
     >{initial}</span>
   );
   return snapshot?.identityId === 'secondary' ? (
-    <span class="event-comment-avatar-wrap is-official-identity" title="官方人員（第二身份）">
+    <span class="event-comment-avatar-wrap is-official-identity" title={ft('detail.comments.officialStaffTitle')}>
       <Crown />{avatar}
     </span>
   ) : avatar;
@@ -124,7 +148,7 @@ function LikeIcon(): JSX.Element {
   );
 }
 
-function LikeAvatars({ item }: { item: CommentItem }): JSX.Element | null {
+function LikeAvatars({ item, ft }: { item: CommentItem; ft: EventFormT }): JSX.Element | null {
   const likers = item.likers.slice(0, 32);
   if (!likers.length) return null;
   const step = likers.length > 6 ? 8 : 26;
@@ -142,6 +166,7 @@ function LikeAvatars({ item }: { item: CommentItem }): JSX.Element | null {
           photo={liker.authorPhoto}
           liker={liker}
           index={index}
+          ft={ft}
         />
       ))}
     </div>
@@ -168,6 +193,7 @@ export default function EventCommentsSection(props: EventCommentsSectionProps): 
 }
 
 function CommentsSession(props: EventCommentsSectionProps): JSX.Element {
+  const ft = useEventFormT();
   const location = useLocation();
   const current = useRef(props);
   current.current = props;
@@ -186,6 +212,11 @@ function CommentsSession(props: EventCommentsSectionProps): JSX.Element {
   const [replyBodies, setReplyBodies] = useState<Record<string, string>>({});
   const [openReplies, setOpenReplies] = useState<ReadonlySet<string>>(new Set());
   const [busyKey, setBusyKey] = useState('');
+  const blocks = useBlocks(!!props.viewer.uid);
+  const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(() => new Set());
+  const toggleFold = (key: string): void => setUnfolded((prev) => { const next = new Set(prev); if (next.has(key)) next.delete(key); else next.add(key); return next; });
+  const foldedAuthor = (authorUid: string | undefined, deleted: boolean): boolean =>
+    !deleted && !!authorUid && authorUid !== props.viewer.uid && blocks.isBlocked(authorUid);
   // 「送出」進度環：留言一個、回覆共用一個（同時只會有一筆寫入），replyRingId 指向正在送出的回覆框。
   const commentRing = useActionRingControl();
   const replyRing = useActionRingControl();
@@ -287,7 +318,7 @@ function CommentsSession(props: EventCommentsSectionProps): JSX.Element {
 
   function requireUser(): boolean {
     if (current.current.viewer.uid?.trim()) return true;
-    message('請先登入');
+    message(ft('detail.comments.loginFirst'));
     return false;
   }
 
@@ -298,7 +329,7 @@ function CommentsSession(props: EventCommentsSectionProps): JSX.Element {
   ): Promise<void> {
     if (!requireUser()) return;
     if (writeBusy.current) {
-      message('系統已在處理中');
+      message(ft('detail.comments.busy'));
       return;
     }
     writeBusy.current = true;
@@ -315,7 +346,9 @@ function CommentsSession(props: EventCommentsSectionProps): JSX.Element {
       load(0, Date.now(), true);
     } catch (error) {
       ring?.fail();
-      message(error instanceof CommentActionError ? error.message : failure);
+      const raw = error instanceof CommentActionError ? error.message : failure;
+      const key = COMMENT_ACTION_ERROR_KEYS[raw];
+      message(key ? ft(key) : raw);
     } finally {
       ring?.fail();
       writeBusy.current = false;
@@ -325,34 +358,34 @@ function CommentsSession(props: EventCommentsSectionProps): JSX.Element {
 
   function submit(): void {
     write('comment', () => submitEventComment(current.current, body, privateComment),
-      '留言已送出', '留言送出失敗，請稍後再試', () => {
+      ft('detail.comments.commentSent'), ft('detail.comments.commentFailed'), () => {
         setBody('');
         setPrivateComment(false);
-      }, commentRing).catch(() => message('留言送出失敗，請稍後再試'));
+      }, commentRing).catch(() => message(ft('detail.comments.commentFailed')));
   }
 
   function submitReply(commentId: string): void {
     const comment = commentsRef.current.find((entry) => entry.id === commentId);
     if (!comment || !requireUser()) return;
     if (isEventCommentsClosed(current.current.event)) {
-      message('活動已結束，無法新增回覆');
+      message(ft('detail.comments.replyClosed'));
       return;
     }
     if (!canReplyToComment(current.current.event, comment)) {
-      message('權限不足');
+      message(ft('detail.comments.noPermission'));
       return;
     }
     setReplyRingId(commentId);
     write(`reply:${commentId}`,
       () => submitEventCommentReply(current.current, comment, replyBodies[commentId] || ''),
-      '回覆已送出', '回覆送出失敗，請稍後再試', () => {
+      ft('detail.comments.replySent'), ft('detail.comments.replyFailed'), () => {
         setReplyBodies((previous) => ({ ...previous, [commentId]: '' }));
         setOpenReplies((previous) => {
           const next = new Set(previous);
           next.delete(commentId);
           return next;
         });
-      }, replyRing, true).catch(() => message('回覆送出失敗，請稍後再試'));
+      }, replyRing, true).catch(() => message(ft('detail.comments.replyFailed')));
   }
 
   function toggleReply(commentId: string): void {
@@ -404,7 +437,7 @@ function CommentsSession(props: EventCommentsSectionProps): JSX.Element {
       });
     } catch {
       if (alive.current) patchLike(commentId, replyId, old);
-      message('按讚更新失敗，請稍後再試');
+      message(ft('detail.comments.likeFailed'));
     } finally {
       likeBusy.current.delete(key);
     }
@@ -413,30 +446,51 @@ function CommentsSession(props: EventCommentsSectionProps): JSX.Element {
   function lock(commentId: string, locked: boolean): void {
     if (!requireUser()) return;
     if (!canManageComments(current.current)) {
-      message('權限不足');
+      message(ft('detail.comments.noPermission'));
       return;
     }
     write(`lock:${commentId}`,
       () => setEventCommentReplyLocked(current.current, commentId, locked),
-      locked ? '已鎖定回覆' : '已解除鎖定', '更新失敗，請稍後再試',
-    ).catch(() => message('更新失敗，請稍後再試'));
+      locked ? ft('detail.comments.locked') : ft('detail.comments.unlocked'), ft('detail.comments.updateFailed'),
+    ).catch(() => message(ft('detail.comments.updateFailed')));
   }
 
   async function remove(commentId: string, replyId = ''): Promise<void> {
     if (!requireUser()) return;
     if (!canManageComments(current.current)) {
-      message('權限不足');
+      message(ft('detail.comments.noPermission'));
       return;
     }
-    const confirmed = await appConfirm(replyId ? '確定刪除此回覆？' : '確定刪除此留言？');
+    const confirmed = await appConfirm(replyId ? ft('detail.comments.confirmDeleteReply') : ft('detail.comments.confirmDeleteComment'));
     if (!alive.current || !confirmed) return;
     if (!canManageComments(current.current)) {
-      message('權限不足');
+      message(ft('detail.comments.noPermission'));
       return;
     }
     await write(`delete:${commentId}:${replyId}`,
       () => deleteEventComment(current.current, commentId, replyId),
-      replyId ? '回覆已刪除' : '留言已刪除', '刪除失敗，請稍後再試');
+      replyId ? ft('detail.comments.replyDeleted') : ft('detail.comments.commentDeleted'), ft('detail.comments.deleteFailed'));
+  }
+
+  async function removeOwn(commentId: string, replyId = ''): Promise<void> {
+    if (!requireUser()) return;
+    if (!(await confirmDeleteOwnComment(!!replyId)) || !alive.current) return;
+    if (isReviewerMode()) { await showReviewerDemo('deleteComment'); return; }
+    if (writeBusy.current) {
+      message(ft('detail.comments.busy'));
+      return;
+    }
+    writeBusy.current = true;
+    try {
+      await deleteOwnEventComment(current.current, commentId, replyId);
+      if (!alive.current) return;
+      void toastCommentDeleted(true, !!replyId);
+      load(0, Date.now(), true);
+    } catch {
+      if (alive.current) void toastCommentDeleted(false, !!replyId);
+    } finally {
+      writeBusy.current = false;
+    }
   }
 
   function likeButton(commentId: string, item: CommentItem, reply = false): JSX.Element {
@@ -446,7 +500,7 @@ function CommentsSession(props: EventCommentsSectionProps): JSX.Element {
         class={`event-comment-action event-comment-like${reply ? ' event-comment-reply-like' : ''}${item.likedByMe ? ' active' : ''}`}
         aria-pressed={item.likedByMe}
         onClick={() => {
-          like(commentId, reply ? item.id : '').catch(() => message('按讚更新失敗，請稍後再試'));
+          like(commentId, reply ? item.id : '').catch(() => message(ft('detail.comments.likeFailed')));
         }}
       >
         <LikeIcon /><span>+{item.likeCount || 0}</span>
@@ -459,26 +513,26 @@ function CommentsSession(props: EventCommentsSectionProps): JSX.Element {
 
   let content: JSX.Element;
   if (!props.canLoad) {
-    content = <div class="reg-loading">留言將在報名名單完成後載入...</div>;
+    content = <div class="reg-loading">{ft('detail.comments.waitRoster')}</div>;
   } else if (!props.viewer.uid && props.viewer.authPending) {
     // L-43：登入狀態還沒判定時顯示載入中，不先閃「登入後可查看與留言」。
-    content = <div class="reg-loading">留言載入中...</div>;
+    content = <div class="reg-loading">{ft('detail.comments.loading')}</div>;
   } else if (!props.viewer.uid) {
-    content = <div class="event-comments-empty">登入後可查看與留言</div>;
+    content = <div class="event-comments-empty">{ft('detail.comments.loginToView')}</div>;
   } else if (status === 'loading' || status === 'reloading') {
-    content = <div class="reg-loading">{status === 'loading' ? '留言載入中...' : '留言重新載入中...'}</div>;
+    content = <div class="reg-loading">{status === 'loading' ? ft('detail.comments.loading') : ft('detail.comments.reloading')}</div>;
   } else if (status === 'slow' || status === 'failed') {
     content = (
       <div class="event-comments-empty event-comments-load-state">
-        <div class="event-comments-load-title">{status === 'failed' ? '留言暫時無法載入' : '留言載入較久'}</div>
+        <div class="event-comments-load-title">{status === 'failed' ? ft('detail.comments.failedTitle') : ft('detail.comments.slowTitle')}</div>
         <div class="event-comments-load-note">
           {status === 'failed'
-            ? '可以先瀏覽活動資訊，稍後再重新載入留言。'
-            : '網路可能較慢，系統會在背景再試一次。'}
+            ? ft('detail.comments.failedNote')
+            : ft('detail.comments.slowNote')}
         </div>
         <div class="event-comments-load-actions">
           <button type="button" class="event-comment-retry-btn" onClick={() => load(0, Date.now(), true)}>
-            重新載入留言
+            {ft('detail.comments.retry')}
           </button>
         </div>
       </div>
@@ -487,7 +541,7 @@ function CommentsSession(props: EventCommentsSectionProps): JSX.Element {
     content = (
       <>
         {closed ? (
-          <div class="event-comments-closed">活動已結束，留言輸入已關閉</div>
+          <div class="event-comments-closed">{ft('detail.comments.closed')}</div>
         ) : (
           <form class="event-comment-form" onSubmit={(e) => { e.preventDefault(); submit(); }}>
             <textarea
@@ -495,7 +549,7 @@ function CommentsSession(props: EventCommentsSectionProps): JSX.Element {
               id="event-comment-input"
               maxLength={300}
               rows={1}
-              placeholder="輸入留言，最多 300 字"
+              placeholder={ft('detail.comments.placeholder')}
               value={body}
               onInput={(e) => {
                 setBody(e.currentTarget.value);
@@ -509,20 +563,32 @@ function CommentsSession(props: EventCommentsSectionProps): JSX.Element {
                   id="event-comment-private"
                   checked={privateComment}
                   onChange={(e) => setPrivateComment(e.currentTarget.checked)}
-                /> 私密留言（僅主辦與委託能見）
+                />{' ' + ft('detail.comments.privateToggle')}
               </label>
-              <ActionRingButton control={commentRing} busyLabel="送出中" type="submit"
+              <ActionRingButton control={commentRing} busyLabel={ft('detail.comments.sending')} type="submit"
                 class="event-comment-submit" disabled={busyKey === 'comment'}>
-                {busyKey === 'comment' ? '送出中' : '送出'}
+                {busyKey === 'comment' ? ft('detail.comments.sending') : ft('detail.comments.send')}
               </ActionRingButton>
             </div>
           </form>
         )}
         <div class="event-comments-list">
-          {!comments.length ? <div class="event-comments-empty">尚無留言</div> : comments.map((comment) => (
-            <article class="event-comment-card" data-comment-id={comment.id} key={comment.id}>
+          {!comments.length ? <div class="event-comments-empty">{ft('detail.comments.empty')}</div> : comments.map((comment) => {
+            const fold = foldedAuthor(comment.authorUid, comment.deleted);
+            const open = unfolded.has(`c:${comment.id}`);
+            if (fold && !open) {
+              return (
+                <article class="event-comment-card mod-fold-card" data-comment-id={comment.id} key={comment.id}>
+                  <CollapsedRow kind="comment" expanded={false} onToggle={() => toggleFold(`c:${comment.id}`)} />
+                </article>
+              );
+            }
+            return (
+            <article class={fold && open ? 'event-comment-card mod-unfolded' : 'event-comment-card'} data-comment-id={comment.id} key={comment.id}>
+              {fold && open && <CollapsedRow kind="comment" expanded onToggle={() => toggleFold(`c:${comment.id}`)} />}
+              {!comment.deleted && (
               <div class="event-comment-head">
-                <Avatar name={comment.authorName} photo={comment.authorPhoto} snapshot={comment.identitySnapshot} />
+                <Avatar name={comment.authorName} photo={comment.authorPhoto} snapshot={comment.identitySnapshot} ft={ft} />
                 {comment.identitySnapshot?.identityId === 'secondary' ? (
                   <span class="event-comment-author event-comment-author-static">{comment.authorName}</span>
                 ) : (
@@ -535,9 +601,9 @@ function CommentsSession(props: EventCommentsSectionProps): JSX.Element {
                   >{comment.authorName}</button>
                 )}
                 <span class="event-comment-time">{eventCommentTimeLabel(comment.createdAt)}</span>
-                {comment.visibility === 'private' && <span class="event-comment-badge private">私密</span>}
-                {comment.replyLocked && <span class="event-comment-badge locked">已鎖回覆</span>}
-                <OfficialBadge snapshot={comment.identitySnapshot} />
+                {comment.visibility === 'private' && <span class="event-comment-badge private">{ft('detail.comments.private')}</span>}
+                {comment.replyLocked && <span class="event-comment-badge locked">{ft('detail.comments.replyLockedBadge')}</span>}
+                <OfficialBadge snapshot={comment.identitySnapshot} ft={ft} />
                 <span class="event-comment-manage">
                   {manage && (
                     <>
@@ -545,24 +611,36 @@ function CommentsSession(props: EventCommentsSectionProps): JSX.Element {
                         type="button"
                         class="event-comment-mini-btn"
                         onClick={() => lock(comment.id, !comment.replyLocked)}
-                      >{comment.replyLocked ? '解鎖' : '鎖回覆'}</button>
+                      >{comment.replyLocked ? ft('detail.comments.unlock') : ft('detail.comments.lockReply')}</button>
                       <button
                         type="button"
                         class="event-comment-mini-btn danger"
-                        onClick={() => { remove(comment.id).catch(() => message('刪除失敗，請稍後再試')); }}
-                      >刪除</button>
+                        onClick={() => { remove(comment.id).catch(() => message(ft('detail.comments.deleteFailed'))); }}
+                      >{ft('detail.comments.delete')}</button>
                     </>
                   )}
                 </span>
+                {!comment.deleted && props.viewer.uid && (
+                  <CommentMoreMenu
+                    eventId={props.eventDocId}
+                    commentId={comment.id}
+                    authorUid={comment.authorUid || ''}
+                    authorName={comment.authorName}
+                    authorPhoto={comment.authorPhoto || null}
+                    own={!!comment.authorUid && comment.authorUid === props.viewer.uid}
+                    onDeleteOwn={() => { removeOwn(comment.id).catch(() => undefined); }}
+                  />
+                )}
               </div>
+              )}
               {comment.deleted
-                ? <div class="event-comment-deleted">留言已刪除</div>
+                ? <div class="event-comment-deleted">{ft('detail.comments.commentDeleted')}</div>
                 : <div class="event-comment-body">{comment.body}</div>}
               <div class="event-comment-actions">
                 {likeButton(comment.id, comment)}
-                <LikeAvatars item={comment} />
+                <LikeAvatars item={comment} ft={ft} />
                 {canReplyToComment(props.event, comment) && (
-                  <button type="button" class="event-comment-action" onClick={() => toggleReply(comment.id)}>回覆</button>
+                  <button type="button" class="event-comment-action" onClick={() => toggleReply(comment.id)}>{ft('detail.comments.reply')}</button>
                 )}
               </div>
               {canReplyToComment(props.event, comment) && (
@@ -578,7 +656,7 @@ function CommentsSession(props: EventCommentsSectionProps): JSX.Element {
                       else replyInputs.current.delete(comment.id);
                     }}
                     maxLength={100}
-                    placeholder="回覆留言，最多 100 字"
+                    placeholder={ft('detail.comments.replyPlaceholder')}
                     value={replyBodies[comment.id] || ''}
                     onInput={(e) => {
                       const value = e.currentTarget.value;
@@ -586,17 +664,25 @@ function CommentsSession(props: EventCommentsSectionProps): JSX.Element {
                     }}
                   />
                   <ActionRingButton control={replyRingId === comment.id ? replyRing : idleRing}
-                    busyLabel="送出中" type="submit" disabled={busyKey === `reply:${comment.id}`}>
-                    {busyKey === `reply:${comment.id}` ? '送出中' : '送出'}
+                    busyLabel={ft('detail.comments.sending')} type="submit" disabled={busyKey === `reply:${comment.id}`}>
+                    {busyKey === `reply:${comment.id}` ? ft('detail.comments.sending') : ft('detail.comments.send')}
                   </ActionRingButton>
                 </form>
               )}
               {!!comment.replies.length && (
                 <div class="event-comment-replies">
-                  {comment.replies.map((reply) => (
-                    <div class="event-comment-reply" data-comment-id={comment.id} data-reply-id={reply.id} key={reply.id}>
-                      <Avatar name={reply.authorName} photo={reply.authorPhoto} snapshot={reply.identitySnapshot} />
-                      <div class="event-comment-reply-main">
+                  {comment.replies.map((reply) => {
+                    const rFold = foldedAuthor(reply.authorUid, reply.deleted);
+                    const rOpen = unfolded.has(`r:${comment.id}:${reply.id}`);
+                    if (rFold && !rOpen) {
+                      return <CollapsedRow key={reply.id} kind="reply" expanded={false} onToggle={() => toggleFold(`r:${comment.id}:${reply.id}`)} />;
+                    }
+                    return (
+                      <Fragment key={reply.id}>
+                        {rFold && rOpen && <CollapsedRow kind="reply" expanded onToggle={() => toggleFold(`r:${comment.id}:${reply.id}`)} />}
+                        <div class="event-comment-reply" data-comment-id={comment.id} data-reply-id={reply.id}>
+                          <Avatar name={reply.authorName} photo={reply.authorPhoto} snapshot={reply.identitySnapshot} ft={ft} />
+                          <div class="event-comment-reply-main">
                         <div class="event-comment-reply-meta">
                           <span>{reply.authorName}</span>
                           <small>{eventCommentTimeLabel(reply.createdAt)}</small>
@@ -605,37 +691,52 @@ function CommentsSession(props: EventCommentsSectionProps): JSX.Element {
                               type="button"
                               class="event-comment-mini-btn danger"
                               onClick={() => {
-                                remove(comment.id, reply.id).catch(() => message('刪除失敗，請稍後再試'));
+                                remove(comment.id, reply.id).catch(() => message(ft('detail.comments.deleteFailed')));
                               }}
-                            >刪除</button>
+                            >{ft('detail.comments.delete')}</button>
                           )}
                         </div>
                         {reply.identitySnapshot?.identityId === 'secondary' && (
-                          <div class="event-comment-reply-badge-line"><OfficialBadge snapshot={reply.identitySnapshot} /></div>
+                          <div class="event-comment-reply-badge-line"><OfficialBadge snapshot={reply.identitySnapshot} ft={ft} /></div>
                         )}
                         <div class="event-comment-reply-body">
-                          {reply.deleted ? <span class="event-comment-deleted">回覆已刪除</span> : reply.body}
+                          {reply.deleted ? <span class="event-comment-deleted">{ft('detail.comments.replyDeleted')}</span> : reply.body}
                         </div>
                         {!reply.deleted && (
                           <div class="event-comment-reply-actions">
                             {likeButton(comment.id, reply, true)}
-                            <LikeAvatars item={reply} />
+                            <LikeAvatars item={reply} ft={ft} />
                           </div>
                         )}
-                      </div>
-                    </div>
-                  ))}
+                          </div>
+                          {!reply.deleted && props.viewer.uid && (
+                            <CommentMoreMenu
+                              eventId={props.eventDocId}
+                              commentId={comment.id}
+                              replyId={reply.id}
+                              authorUid={reply.authorUid || ''}
+                              authorName={reply.authorName}
+                              authorPhoto={reply.authorPhoto || null}
+                              own={!!reply.authorUid && reply.authorUid === props.viewer.uid}
+                              onDeleteOwn={() => { removeOwn(comment.id, reply.id).catch(() => undefined); }}
+                            />
+                          )}
+                        </div>
+                      </Fragment>
+                    );
+                  })}
                 </div>
               )}
             </article>
-          ))}
+            );
+          })}
         </div>
       </>
     );
   }
   return (
     <div class="detail-section event-comments-section">
-      <div class="detail-section-title">留言</div>
+      <div class="detail-section-title">{ft('detail.comments.title')}</div>
       {content}
     </div>
   );

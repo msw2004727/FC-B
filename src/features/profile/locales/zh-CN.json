@@ -137,7 +137,8 @@
     "clubCount": "{n} 个",
     "showAll": "显示全部 {n} 个",
     "collapse": "收起",
-    "noClubs": "无"
+    "noClubs": "无",
+    "deleteAccount": "删除账号"
   },
   "lineNotifyCard": {
     "friendHint": "收不到通知？请先加好友",

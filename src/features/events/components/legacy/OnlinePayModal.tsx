@@ -6,7 +6,8 @@ import type { JSX } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import { pushOverlay } from '@/core/overlay-back';
 import { PAY_ICON_MAIN, PAY_METHODS } from '../event-form/pay-teaser-icons';
-import { ONLINE_PAY_METHODS, ONLINE_PAY_SOON, onlinePaySummaryWho, type OnlinePaySummary } from '../../data/online-pay';
+import { useEventFormT } from '../event-form/form-i18n';
+import { ONLINE_PAY_METHODS, onlinePaySummaryWho, type OnlinePaySummary } from '../../data/online-pay';
 import './online-pay.css';
 
 function Svg({ children }: { children: JSX.Element | JSX.Element[] }): JSX.Element {
@@ -36,6 +37,7 @@ export interface OnlinePayModalProps {
 }
 
 export function OnlinePayModal({ summary, onClose }: OnlinePayModalProps): JSX.Element {
+  const ft = useEventFormT();
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   // 實體返回鍵先關彈窗（同其他活動頁彈窗）。
@@ -61,26 +63,29 @@ export function OnlinePayModal({ summary, onClose }: OnlinePayModalProps): JSX.E
         <div class="modal-header">
           <h3 id="opay-title" class="opay-title">
             <span class="opay-title-icon" aria-hidden="true">{PAY_ICON_MAIN}</span>
-            線上支付
-            <span class="opay-pill">{ONLINE_PAY_SOON}</span>
+            {ft('detail.pay.title')}
+            <span class="opay-pill">{ft('detail.pay.soon')}</span>
           </h3>
-          <button type="button" class="modal-close" aria-label="關閉" onClick={onClose}>✕</button>
+          <button type="button" class="modal-close" aria-label={ft('detail.pay.close')} onClick={onClose}>✕</button>
         </div>
         <div class="modal-body">
           <div class="opay-sum">
-            <span class="opay-sum-who">{onlinePaySummaryWho(summary)}</span>
+            <span class="opay-sum-who">{onlinePaySummaryWho(summary, ft)}</span>
             <span class="opay-sum-amt">{`NT$${summary.total}`}</span>
           </div>
           <ul class="opay-list">
-            {ONLINE_PAY_METHODS.map((m) => (
-              <li key={m.key} class="opay-item" aria-disabled="true" aria-label={`${m.name}（${ONLINE_PAY_SOON}）`}>
-                <span class="opay-item-icon" aria-hidden="true">{ICON[m.key]}</span>
-                <span class="opay-item-name" aria-hidden="true">{m.name}</span>
-              </li>
-            ))}
+            {ONLINE_PAY_METHODS.map((m) => {
+              const name = ft(`detail.pay.method.${m.key}`);
+              return (
+                <li key={m.key} class="opay-item" aria-disabled="true" aria-label={ft('detail.pay.methodSoon', { name, soon: ft('detail.pay.soon') })}>
+                  <span class="opay-item-icon" aria-hidden="true">{ICON[m.key]}</span>
+                  <span class="opay-item-name" aria-hidden="true">{name}</span>
+                </li>
+              );
+            })}
           </ul>
-          <div class="opay-note">{`線上支付${ONLINE_PAY_SOON}，目前請依主辦方式付款。`}</div>
-          <button type="button" class="outline-btn full-width opay-ok" onClick={onClose}>知道了</button>
+          <div class="opay-note">{ft('detail.pay.note')}</div>
+          <button type="button" class="outline-btn full-width opay-ok" onClick={onClose}>{ft('detail.pay.ok')}</button>
         </div>
       </div>
     </div>

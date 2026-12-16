@@ -10,6 +10,8 @@
 
 export type RegBarSegmentKey = 'general' | 'team' | 'team-open';
 
+export type RegBarLegendLabelKey = 'general' | 'joined' | 'team' | 'teamOpen' | 'wait';
+
 export interface RegBarSegment {
   key: RegBarSegmentKey;
   count: number;
@@ -19,7 +21,7 @@ export interface RegBarSegment {
 
 export interface RegBarLegendItem {
   key: RegBarSegmentKey | 'wait';
-  label: string;
+  labelKey: RegBarLegendLabelKey;
   count: number;
 }
 
@@ -86,10 +88,10 @@ export function buildRegCapacityBar(input: {
   const legend: RegBarLegendItem[] = hasExtra
     ? ([
       // 有團隊已報時一般段改稱「一般」，避免和上方「N/M」的已報總數混淆。
-      { key: 'general', label: team > 0 ? '一般' : '已報', count: general },
-      { key: 'team', label: '團隊', count: team },
-      { key: 'team-open', label: '保留', count: teamOpen },
-      { key: 'wait', label: '候補', count: waitlist },
+      { key: 'general', labelKey: team > 0 ? 'general' : 'joined', count: general },
+      { key: 'team', labelKey: 'team', count: team },
+      { key: 'team-open', labelKey: 'teamOpen', count: teamOpen },
+      { key: 'wait', labelKey: 'wait', count: waitlist },
     ] as RegBarLegendItem[]).filter(item => item.count > 0)
     : [];
 

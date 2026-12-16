@@ -1,4 +1,6 @@
 import type { JSX } from 'preact';
+import { useCallback, useState } from 'preact/hooks';
+import { lazy, Suspense } from 'preact/compat';
 
 import { useGoBack } from '@/core/back-guard';
 import { lt } from '@/i18n/i18n';
@@ -9,6 +11,9 @@ import '@/features/events/legacy/activity.css';
 // A 的 .uc-* 與 .user-card-full 樣式在 profile.css。
 import '../legacy/profile.css';
 
+// 封鎖與檢舉（3c）：moderation 一律 lazy 載入，不讓入口的動態依賴表多出新檔（入口 +0）。
+const ModPersonMoreMenu = lazy(() => import('@/features/moderation/components/menus').then((m) => ({ default: m.PersonMoreMenu })));
+
 /**
  * 照 A `pages/profile.html#page-user-card`／`profile-core.js#showUserProfile`（M-133）：
  * 頁首照 A（返回鈕＋「用戶資料卡片」），內容由 `LegacyUserCard` 輸出 A 的 DOM。
@@ -16,6 +21,12 @@ import '../legacy/profile.css';
  */
 export default function PublicProfilePage({ uid = '' }: { uid?: string }): JSX.Element {
   const goBack = useGoBack('/');
+  // 記下是哪個網址 uid 的名片回報的：換看另一人時，新名片回報前不顯示選單（不會沿用上一人）。
+  const [peer, setPeer] = useState<{ forUid: string; uid: string; name: string; photo: string | null } | null>(null);
+  const onPeer = useCallback(
+    (p: { uid: string; name: string; photo: string | null }) => setPeer({ ...p, forUid: uid }),
+    [uid],
+  );
   // preact-iso 的參數直接傳入頁面；保留既有 `qr` 導向防護，避免保留字進入使用者資料查詢。
   if (uid === 'qr') return <QrPage />;
   return (
@@ -41,8 +52,9 @@ export default function PublicProfilePage({ uid = '' }: { uid?: string }): JSX.E
             </svg>
           </button>
           <h2 data-i18n="用戶資料卡片">{lt('用戶資料卡片', '用戶資料卡片')}</h2>
+          {peer && peer.forUid === uid && peer.uid ? <Suspense fallback={null}><ModPersonMoreMenu peer={peer} targetType="user" /></Suspense> : null}
         </div>
-        <LegacyUserCard key={uid} uid={uid} />
+        <LegacyUserCard key={uid} uid={uid} onPeer={onPeer} />
       </section>
     </div>
   );

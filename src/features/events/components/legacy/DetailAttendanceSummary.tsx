@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import * as userRoles from '@/data/user-roles';
 import type { UserRole } from '@/ui/Avatar';
 import { ownerInitial } from '../../data/companion-groups';
+import { useEventFormT } from '../event-form/form-i18n';
 import './detail-attendance-summary.css';
 
 /**
@@ -202,13 +203,16 @@ function LegacyAttendanceSummary({
   onOpen,
   onPrefetch,
 }: DetailAttendanceSummaryProps): JSX.Element {
+  const ft = useEventFormT();
   const safeId = String(eventId || '').trim();
-  const title = canManage || canViewRecords ? '出席管理' : '出席名單';
+  const title = canManage || canViewRecords
+    ? ft('detail.attendance.manageTitle')
+    : ft('detail.attendance.rosterTitle');
   const actionLabel = canManage
-    ? '管理名單 / 出席紀錄'
+    ? ft('detail.attendance.manageAction')
     : canViewRecords
-      ? '查看出席紀錄'
-      : '查看出席名單';
+      ? ft('detail.attendance.viewRecords')
+      : ft('detail.attendance.viewRoster');
 
   return (
     <div
@@ -228,7 +232,7 @@ function LegacyAttendanceSummary({
         </span>
         {waitlistCount > 0 && (
           <span style="font-size:.78rem;color:var(--text-secondary);background:var(--bg-elevated, var(--bg-card));border-radius:999px;padding:.1rem .45rem;white-space:nowrap;">
-            {`候補 ${waitlistCount}`}
+            {ft('detail.attendance.waitlistCount', { n: waitlistCount })}
           </span>
         )}
       </div>
@@ -292,13 +296,14 @@ function RosterSlab({
   roles = {},
   genderOf = rosterGenderOf,
 }: DetailAttendanceSummaryProps): JSX.Element {
+  const ft = useEventFormT();
   const safeId = String(eventId || '').trim();
   const confirmed = Math.max(0, confirmedCount);
   const capacity = Math.max(0, max);
   const waiting = Math.max(0, waitlistCount);
   const drawableConfirmed = confirmed > 0 ? confirmedPeople.length : 0;
   const drawableWaitlist = waiting > 0 ? waitlistPeople.length : 0;
-  const described = `出席名單，正取 ${confirmed} 人，候補 ${waiting} 人，點擊展開`;
+  const described = ft('detail.attendance.slabDescribed', { confirmed, waiting });
   const domId = safeId.replace(/[^A-Za-z0-9_-]/g, '') || 'event';
   const nameId = `roster-slab-name-${domId}`;
   const descId = `roster-slab-desc-${domId}`;
@@ -389,7 +394,7 @@ function RosterSlab({
   };
 
   const children: JSX.Element[] = [
-    <span key="name" id={nameId} class="detail-attendance-slab__sr">查看出席名單</span>,
+    <span key="name" id={nameId} class="detail-attendance-slab__sr">{ft('detail.attendance.viewRoster')}</span>,
     <span key="desc" id={descId} class="detail-attendance-slab__sr">{described}</span>,
     <span key="count-text" class="detail-attendance-slab__sr">{`${confirmed}/${capacity}`}</span>,
     <span
@@ -397,13 +402,13 @@ function RosterSlab({
       ref={titleRef}
       class="detail-attendance-slab__title"
       style={plan.hideTitle ? 'display:none' : undefined}
-    >出席名單</span>,
+    >{ft('detail.attendance.rosterTitle')}</span>,
     <span key="confirmed" ref={confirmedStackRef} class="detail-attendance-slab__stack">{avatarNodes(confirmedPeople, plan.confirmed, plan.step, roles, genderOf)}</span>,
     <span key="confirmed-count" class="detail-attendance-slab__count">{confirmed}<small>/{capacity}</small></span>,
   ];
   if (waiting > 0) {
     children.push(
-      <span key="wait-text" class="detail-attendance-slab__sr">{`候補 ${waiting}`}</span>,
+      <span key="wait-text" class="detail-attendance-slab__sr">{ft('detail.attendance.waitlistCount', { n: waiting })}</span>,
       <span key="sep" class="detail-attendance-slab__sep" />,
       <span key="waitlist" ref={waitlistStackRef} class="detail-attendance-slab__stack">{avatarNodes(waitlistPeople, plan.waitlist, plan.step, roles, genderOf)}</span>,
       <span key="wait-count" class="detail-attendance-slab__count detail-attendance-slab__count--waitlist">{waiting}</span>,
@@ -443,6 +448,7 @@ export function DetailAttendanceSummary(props: DetailAttendanceSummaryProps): JS
 
 /** 照舊版 A `event-detail.js#_renderDetailAttendanceLoadingHtml`（第 165～172 行，結構與文字原樣）。 */
 export function DetailAttendanceLoading(_props: { canManage: boolean; canViewRecords: boolean }): JSX.Element {
+  const ft = useEventFormT();
   return (
     <div
       class="detail-attendance-summary"
@@ -452,8 +458,8 @@ export function DetailAttendanceLoading(_props: { canManage: boolean; canViewRec
       style="display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex-wrap:wrap;padding:.75rem;border:1px solid var(--border);border-radius:var(--radius-md);background:var(--surface);"
     >
       <div style="min-width:0">
-        <div class="detail-section-title" style="margin:0 0 .25rem">出席名單</div>
-        <div class="reg-loading" style="padding:0;text-align:left">名單載入中...</div>
+        <div class="detail-section-title" style="margin:0 0 .25rem">{ft('detail.attendance.rosterTitle')}</div>
+        <div class="reg-loading" style="padding:0;text-align:left">{ft('detail.attendance.loading')}</div>
       </div>
     </div>
   );

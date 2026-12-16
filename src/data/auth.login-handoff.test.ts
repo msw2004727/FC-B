@@ -203,4 +203,16 @@ describe('主畫面登入轉交', () => {
       redirectUri: new URL('/events/e1?tab=2', location.origin).toString(),
     });
   });
+
+  it('刪除帳號重新登入旗標（design §23）：主畫面轉交也傳固定 <origin>/account/delete，已有登入者照樣轉交', async () => {
+    setPlatform(IPHONE, 5, true);
+    auth.acknowledgeMobileLoginHint();
+    h.currentUser = { uid: 'U-existing' };
+    sessionStorage.setItem('fcb:accountDeletion:reauth', String(Date.now()));
+    history.replaceState(null, '', '/account/delete?next=https://evil.example/');
+    const err = await auth.signIn().catch((e: unknown) => e);
+    expect(auth.isLoginRedirectingError(err)).toBe(true);
+    expect(h.begin).toHaveBeenCalledWith(`${location.origin}/account/delete`);
+    expect(h.liff.login).toHaveBeenCalledOnce();
+  });
 });

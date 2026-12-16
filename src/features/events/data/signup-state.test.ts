@@ -1,5 +1,7 @@
 // 測試同步更新：照 A（M-084）按鈕分支順序。
 import { describe, expect, it } from 'vitest';
+import zhTW from '../locales-lazy/zh-TW.json';
+import { makeEventFormT } from '../components/event-form/form-i18n';
 import { getSignupButtonState, type SignupButtonInput } from './signup-state';
 import type { DetailEvent } from './detail-model';
 import type { ViewerContext } from './types';
@@ -35,8 +37,10 @@ const base: SignupButtonInput = {
   viewerTeamIds: new Set(),
 };
 
+const ft = makeEventFormT({});
+
 function run(overrides: Partial<SignupButtonInput> = {}) {
-  return getSignupButtonState({ ...base, ...overrides });
+  return getSignupButtonState({ ...base, ...overrides }, ft);
 }
 
 const guestViewer: ViewerContext = { ...baseViewer, uid: null };
@@ -475,6 +479,18 @@ describe('報名／候補／取消三類按鈕在新狀態下顯示正確（站�
   it('訪客：未滿顯示「請先登入」、額滿顯示「登入後候補」，都走登入', () => {
     expect(run({ viewer: guestViewer })).toMatchObject({ label: '請先登入', action: 'login' });
     expect(run({ viewer: guestViewer, event: full })).toMatchObject({ label: '登入後候補', action: 'login', bg: '#7c3aed' });
+  });
+});
+
+describe('detail.signupBtn 候補 key 集合（EventDetailPrimaryButton busy 判斷依據）', () => {
+  it('繁中值含「候補」的 key 恰好是 cancelWaitlist、guestWaitlist、waitlist', () => {
+    const zh = zhTW as Record<string, any>;
+    const detail = (zh.detail ?? {}) as Record<string, any>;
+    const signupBtn = (detail.signupBtn ?? {}) as Record<string, string>;
+    const waitlistKeys = Object.keys(signupBtn)
+      .filter(key => String(signupBtn[key]).includes('候補'))
+      .sort();
+    expect(waitlistKeys).toEqual(['cancelWaitlist', 'guestWaitlist', 'waitlist']);
   });
 });
 

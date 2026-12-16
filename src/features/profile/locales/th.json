@@ -137,7 +137,8 @@
     "clubCount": "{n} แห่ง",
     "showAll": "แสดงทั้งหมด {n} แห่ง",
     "collapse": "ย่อ",
-    "noClubs": "ไม่มี"
+    "noClubs": "ไม่มี",
+    "deleteAccount": "ลบบัญชี"
   },
   "lineNotifyCard": {
     "friendHint": "ไม่ได้รับแจ้งเตือน? เพิ่มเพื่อนก่อน",

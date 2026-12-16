@@ -5,6 +5,7 @@
  * 不得被入口檔引用（只給建立表單、詳情頁、取消流程、名單、用戶管理這些延後載入的畫面）。
  */
 import { eventStartMs } from './terminal';
+import type { EventFormT } from '../components/event-form/form-i18n';
 
 /** 允許值；0＝不設定（站長 11-23 定）。 */
 export const LATE_CANCEL_HOURS = [0, 2, 3, 6, 12, 24, 48] as const;
@@ -53,19 +54,19 @@ export function isLateCancelEnabled(event: LateCancelEvent | null | undefined): 
 }
 
 /** 表單下拉選項文字（與活動頁小字同一句）。 */
-export function lateCancelOptionLabel(hours: number): string {
-  return hours > 0 ? `開始前 ${hours} 小時內取消算臨時取消` : '不設定';
+export function lateCancelOptionLabel(hours: number, ft: EventFormT): string {
+  return hours > 0 ? ft('detail.lateCancel.optionHours', { hours }) : ft('detail.lateCancel.optionOff');
 }
 
 /**
  * 活動頁報名按鈕下方小字（§3 文案甲）：活動層條件成立且活動尚未開始才回字串。
  * 非 provisional（只用伺服器讀回的活動文件）由呼叫端擋。
  */
-export function lateCancelHint(event: LateCancelEvent | null | undefined, nowMs: number): string | null {
+export function lateCancelHint(event: LateCancelEvent | null | undefined, nowMs: number, ft: EventFormT): string | null {
   if (!event || !isLateCancelEnabled(event)) return null;
   const start = eventStartMs(event);
   if (!(start > nowMs)) return null;
-  return lateCancelOptionLabel(normalizeLateCancelHours(event));
+  return lateCancelOptionLabel(normalizeLateCancelHours(event), ft);
 }
 
 /** 現在取消是否落在時限內（§4 第 2、3 條）：活動開始時間 ≥ 起算點且 0 < 開始 − 現在 ≤ 時限。 */
@@ -159,15 +160,16 @@ export function lateCancelWouldTurnRed(info: LateCancelUserInfo | null | undefin
 }
 
 /** 取消彈窗的候補資訊（候補順位用頁面已有名單，零額外讀）。 */
-export function lateCancelWaitlistLine(waitlistCount: number, cancelledConfirmed: number, verb = '會讓給'): string {
+export function lateCancelWaitlistLine(waitlistCount: number, cancelledConfirmed: number, ft: EventFormT, short = false): string {
   const n = Math.min(Math.max(0, Math.floor(waitlistCount)), Math.max(0, Math.floor(cancelledConfirmed)));
-  if (n <= 0) return '目前無人候補，名額將空出';
-  return `名額${verb}候補第 ${Array.from({ length: n }, (_, i) => i + 1).join('、')} 位`;
+  if (n <= 0) return ft('detail.lateCancel.noWaitlist');
+  const list = Array.from({ length: n }, (_, i) => i + 1).join(ft('detail.lateCancel.listSep'));
+  return ft(short ? 'detail.lateCancel.waitlistShort' : 'detail.lateCancel.waitlist', { list });
 }
 
 /** 取消成功且伺服器回 `lateCancelMarked` 時接在原本成功提示後面（toast 一次）。 */
-export function withLateCancelMarked(message: string, marked: unknown): string {
-  return marked === true ? `${message}，已記一次臨時取消` : message;
+export function withLateCancelMarked(message: string, marked: unknown, ft: EventFormT): string {
+  return marked === true ? ft('detail.lateCancel.markedSuffix', { message }) : message;
 }
 
 export interface LateCancelConfirmContent {
@@ -196,38 +198,46 @@ export interface LateCancelConfirmInput {
  * 本人取消報名的確認框內容（預覽 ②③④）；活動層條件不成立回 null（呼叫端沿用原本確認框）。
  * 起算點前的活動、只取消候補或不可能記點的報名：只多一句候補資訊（②），不寫標記後果。
  */
-export function buildLateCancelConfirm(input: LateCancelConfirmInput): LateCancelConfirmContent | null {
+export function buildLateCancelConfirm(input: LateCancelConfirmInput, ft: EventFormT): LateCancelConfirmContent | null {
   const { event, nowMs, user } = input;
   if (!isLateCancelEnabled(event)) return null;
-  const waitLine = lateCancelWaitlistLine(input.waitlistCount, input.confirmedCount);
+  const waitLine = lateCancelWaitlistLine(input.waitlistCount, input.confirmedCount, ft);
   if (input.eligibleCount <= 0 || !isWithinLateCancelWindow(event, nowMs)) {
-    return { message: '確定要取消報名？', sub: waitLine, cancelText: '返回', okText: '確定取消' };
+    return {
+      message: ft('detail.lateCancel.confirmTitle'),
+      sub: waitLine,
+      cancelText: ft('detail.lateCancel.back'),
+      okText: ft('detail.lateCancel.confirmOk'),
+    };
   }
   if (user === undefined) {
     return {
-      warn: `距開始不到 ${normalizeLateCancelHours(event)} 小時`,
-      message: '現在取消會記一次臨時取消',
-      sub: `同一場只記一次\n${waitLine}`,
-      cancelText: '保留名額',
-      okText: '仍要取消',
+      warn: ft('detail.lateCancel.warnHours', { hours: normalizeLateCancelHours(event) }),
+      message: ft('detail.lateCancel.msgCancel'),
+      sub: ft('detail.lateCancel.subOnceWrap', { waitLine }),
+      cancelText: ft('detail.lateCancel.keepSlot'),
+      okText: ft('detail.lateCancel.stillCancel'),
     };
   }
   const count = lateCancelCountIfMarked(user, nowMs);
   if (count !== null && count >= RED_THRESHOLD) {
     return {
-      warn: `這是你 90 天內第 ${count} 次臨時取消`,
-      message: '取消後標籤會變紅',
-      sub: '紅標要管理員解除',
-      cancelText: '保留名額',
-      okText: '仍要取消',
+      warn: ft('detail.lateCancel.warnCount', { count }),
+      message: ft('detail.lateCancel.msgRed'),
+      sub: ft('detail.lateCancel.subRed'),
+      cancelText: ft('detail.lateCancel.keepSlot'),
+      okText: ft('detail.lateCancel.stillCancel'),
     };
   }
   return {
-    warn: `距開始不到 ${normalizeLateCancelHours(event)} 小時`,
-    message: '現在取消會記一次臨時取消',
-    sub: `${user?.level === 'red' ? '紅標要管理員解除' : '名字標籤 7 天或出席 3 場後恢復'}\n同一場只記一次\n${waitLine}`,
-    cancelText: '保留名額',
-    okText: '仍要取消',
+    warn: ft('detail.lateCancel.warnHours', { hours: normalizeLateCancelHours(event) }),
+    message: ft('detail.lateCancel.msgCancel'),
+    sub: ft('detail.lateCancel.subFull', {
+      recover: user?.level === 'red' ? ft('detail.lateCancel.subRed') : ft('detail.lateCancel.subRecover'),
+      waitLine,
+    }),
+    cancelText: ft('detail.lateCancel.keepSlot'),
+    okText: ft('detail.lateCancel.stillCancel'),
   };
 }
 
@@ -237,17 +247,22 @@ export function buildLateCancelConfirm(input: LateCancelConfirmInput): LateCance
  */
 export function buildCompanionLateCancelNote(
   input: LateCancelConfirmInput & { selfChecked: boolean },
+  ft: EventFormT,
 ): { warn: string; message: string; sub: string } | null {
   const { event, nowMs, user } = input;
   if (input.eligibleCount <= 0 || !isWithinLateCancelWindow(event, nowMs)) return null;
   const count = user === undefined ? null : lateCancelCountIfMarked(user, nowMs);
   const turnsRed = count !== null && count >= RED_THRESHOLD;
   return {
-    warn: turnsRed ? `這是你 90 天內第 ${count} 次臨時取消` : `距開始不到 ${normalizeLateCancelHours(event)} 小時`,
+    warn: turnsRed
+      ? ft('detail.lateCancel.warnCount', { count })
+      : ft('detail.lateCancel.warnHours', { hours: normalizeLateCancelHours(event) }),
     message: !input.selfChecked
-      ? '同行者取消也會記你一次臨時取消'
-      : turnsRed ? '取消後標籤會變紅' : '現在取消會記一次臨時取消',
+      ? ft('detail.lateCancel.companionMsg')
+      : turnsRed ? ft('detail.lateCancel.msgRed') : ft('detail.lateCancel.msgCancel'),
     // 預覽 ⑤-3 用「名額讓給」（一行放得下），本人確認框用「名額會讓給」。
-    sub: `同一場只記一次・${lateCancelWaitlistLine(input.waitlistCount, input.confirmedCount, '讓給')}`,
+    sub: ft('detail.lateCancel.companionSub', {
+      waitLine: lateCancelWaitlistLine(input.waitlistCount, input.confirmedCount, ft, true),
+    }),
   };
 }

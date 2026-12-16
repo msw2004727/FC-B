@@ -139,6 +139,23 @@ export function cleanLoginParamsFromUrl(): void {
   }
 }
 
+/**
+ * 刪除帳號申請頁「用 LINE 重新登入」的一次性意圖旗標（design §23，顧問 §3.1886）。
+ * 只有申請頁重新登入對話框的按鈕會寫入（值＝寫入時的毫秒數）；10 分鐘內有效，過期或讀不懂就刪。take：讀完即刪。
+ */
+export const REAUTH_FLAG_KEY = 'fcb:accountDeletion:reauth';
+
+export function readReauthFlag(take?: boolean): boolean {
+  try {
+    const age = Date.now() - Number(sessionStorage.getItem(REAUTH_FLAG_KEY));
+    const ok = age >= 0 && age < 600_000;
+    if (take || !ok) sessionStorage.removeItem(REAUTH_FLAG_KEY);
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
 // 「下一次開頁不要自動登入」旗標（sessionStorage，只活在這個分頁）。
 // 公開個人頁掛載就自動要求登入（照 A `_requireProtectedActionLogin`）；剛在 LINE 授權頁取消、或剛登出重整時，
 // 若照常自動登入，桌面外部瀏覽器會被反覆送去 LINE、登出等於無效（Grok 第二輪 P1）。

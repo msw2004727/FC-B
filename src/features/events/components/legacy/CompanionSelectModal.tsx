@@ -2,6 +2,7 @@ import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { pushOverlay } from '@/core/overlay-back';
 import { ActionRingButton, useActionRingControl, type ActionRingControl } from '@/ui/action-ring';
+import { useEventFormT } from '../event-form/form-i18n';
 
 export interface CompanionSelectItem {
   id: string;
@@ -96,6 +97,7 @@ export function CompanionSelectModal({
   onClose,
   onConfirm,
 }: CompanionSelectModalProps): JSX.Element | null {
+  const ft = useEventFormT();
   const idleRing = useActionRingControl();
   const confirmRing = ring ?? idleRing;
   const [checked, setChecked] = useState<Set<string>>(() => initialChecked(open ? items : []));
@@ -127,8 +129,8 @@ export function CompanionSelectModal({
 
   const summary = computeCompanionSelection(items, checked);
   const totalChanges = summary.toRegister + summary.toCancel;
-  const feeText = feeEnabled ? (fee > 0 ? `費用：NT$${fee}/人` : '費用：免費') : '';
-  const remainingDisplay = max <= 0 ? '不限' : `${remaining}/${max}`;
+  const feeText = feeEnabled ? (fee > 0 ? ft('detail.companion.feeWithAmount', { fee }) : ft('detail.companion.feeFree')) : '';
+  const remainingDisplay = max <= 0 ? ft('detail.companion.unlimited') : `${remaining}/${max}`;
   const waitlistWarningCount = max > 0 && summary.toRegister > remaining
     ? summary.toRegister - remaining
     : 0;
@@ -147,7 +149,7 @@ export function CompanionSelectModal({
         style="position:static;border-radius:var(--radius);transform:none"
       >
         <div class="modal-header">
-          <h3>幫夥伴報名</h3>
+          <h3>{ft('detail.companion.title')}</h3>
           <button
             type="button"
             class="modal-close"
@@ -165,11 +167,11 @@ export function CompanionSelectModal({
           >
             <b>{eventTitle}</b>
             <br />
-            {feeText ? `${feeText}　` : ''}剩餘名額：{remainingDisplay}
+            {feeText ? `${feeText}　` : ''}{ft('detail.companion.remainingLabel', { remaining: remainingDisplay })}
             {genderDetailText ? (
               <>
                 <br />
-                <span style="color:#dc2626;font-weight:700">性別限制：{genderDetailText}</span>
+                <span style="color:#dc2626;font-weight:700">{ft('detail.companion.genderLimit', { gender: genderDetailText })}</span>
               </>
             ) : null}
           </div>
@@ -182,8 +184,8 @@ export function CompanionSelectModal({
                 ? (item.status === 'waitlisted' ? ' is-waitlisted' : ' is-active')
                 : '';
               const statusLabel = isRegistered
-                ? (item.status === 'waitlisted' ? '候補中' : '已報名')
-                : (disabled ? '不符限制' : '未報名');
+                ? (item.status === 'waitlisted' ? ft('detail.companion.statusWaitlisted') : ft('detail.companion.statusConfirmed'))
+                : (disabled ? ft('detail.companion.statusGenderBlocked') : ft('detail.companion.statusNotRegistered'));
               const rowClass = [
                 'companion-toggle-row',
                 isChecked ? 'is-selected' : '',
@@ -217,9 +219,12 @@ export function CompanionSelectModal({
                   />
                   <span class="companion-toggle-main">
                     <span class="companion-toggle-name">
-                      {item.name || '夥伴'}
+                      {item.name || ft('detail.companion.partnerFallback')}
                       {item.gender ? (
-                        <span class="companion-toggle-gender">{item.gender}</span>
+                        <span class="companion-toggle-gender">
+                          {item.gender === '男' ? ft('detail.companion.genderMale')
+                            : item.gender === '女' ? ft('detail.companion.genderFemale') : item.gender}
+                        </span>
                       ) : null}
                     </span>
                     {item.notes ? (
@@ -235,16 +240,16 @@ export function CompanionSelectModal({
             id="companion-select-summary"
             style="margin-top:.6rem;padding:.4rem .6rem;border:1px solid var(--border);border-radius:var(--radius-sm);font-size:.78rem;background:var(--bg-elevated);display:flex;gap:.8rem;flex-wrap:wrap"
           >
-            <span>已勾選 <b>{summary.selected}</b></span>
-            <span>新增 <b>{summary.toRegister}</b></span>
-            <span>取消 <b>{summary.toCancel}</b></span>
-            <span>剩餘 <b>{max <= 0 ? '不限' : remaining}</b></span>
+            <span>{ft('detail.companion.selected') + ' '}<b>{summary.selected}</b></span>
+            <span>{ft('detail.companion.add') + ' '}<b>{summary.toRegister}</b></span>
+            <span>{ft('detail.companion.cancel') + ' '}<b>{summary.toCancel}</b></span>
+            <span>{ft('detail.companion.remaining') + ' '}<b>{max <= 0 ? ft('detail.companion.unlimited') : remaining}</b></span>
             {feeEnabled && fee > 0 && summary.toRegister > 0 ? (
-              <span>新增費用 <b>NT${fee * summary.toRegister}</b></span>
+              <span>{ft('detail.companion.addFee') + ' '}<b>NT${fee * summary.toRegister}</b></span>
             ) : null}
             {waitlistWarningCount > 0 ? (
               <span style="color:var(--warning);font-weight:700">
-                可能有 {waitlistWarningCount} 人進候補
+                {ft('detail.companion.waitlistWarning', { n: waitlistWarningCount })}
               </span>
             ) : null}
           </div>
@@ -257,11 +262,11 @@ export function CompanionSelectModal({
               if (!busy) onClose();
             }}
           >
-            取消
+            {ft('detail.companion.close')}
           </button>
           <ActionRingButton
             control={confirmRing}
-            busyLabel="寫入中..."
+            busyLabel={ft('detail.companion.writing')}
             type="button"
             class="primary-btn"
             id="companion-select-confirm-btn"
@@ -275,7 +280,7 @@ export function CompanionSelectModal({
               });
             }}
           >
-            確認
+            {ft('detail.companion.confirm')}
           </ActionRingButton>
         </div>
       </div>

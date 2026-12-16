@@ -137,7 +137,8 @@
     "clubCount": "{n}",
     "showAll": "Xem tất cả {n}",
     "collapse": "Thu gọn",
-    "noClubs": "Không có"
+    "noClubs": "Không có",
+    "deleteAccount": "Xóa tài khoản"
   },
   "lineNotifyCard": {
     "friendHint": "Không nhận? Hãy kết bạn",

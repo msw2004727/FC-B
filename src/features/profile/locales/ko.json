@@ -137,7 +137,8 @@
     "clubCount": "{n}개",
     "showAll": "전체 {n}개 보기",
     "collapse": "접기",
-    "noClubs": "없음"
+    "noClubs": "없음",
+    "deleteAccount": "계정 삭제"
   },
   "lineNotifyCard": {
     "friendHint": "알림이 안 오나요? 친구 추가",

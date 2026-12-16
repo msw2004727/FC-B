@@ -1,6 +1,6 @@
 import { lt } from '@/i18n/i18n';
 
-import type { SocialErrorCode } from './social-callable';
+import type { SocialAction, SocialErrorCode } from './social-callable';
 
 /**
  * 錯誤碼 → 使用者文案（build-spec C.3；文案在延後區塊內用 lt，不新增 profile 字典 key）。
@@ -29,6 +29,10 @@ export function socialErrorText(code: SocialErrorCode): string {
       return lt('這筆好友申請已過期', '這筆好友申請已過期');
     case 'NOT_PENDING':
       return lt('這筆好友申請已處理', '這筆好友申請已處理');
+    case 'BLOCK_LIST_FULL':
+      return lt('封鎖名單已達 500 人上限', '封鎖名單已達 500 人上限');
+    case 'BLOCKED_BY_YOU':
+      return lt('你已封鎖這位會員，解除封鎖後才能操作', '你已封鎖這位會員，解除封鎖後才能操作');
     default:
       return '';
   }
@@ -37,7 +41,7 @@ export function socialErrorText(code: SocialErrorCode): string {
 /** 樂觀改動失敗時的提示：有專屬文案用專屬，否則依動作給「沒有成功」。 */
 export function socialFailText(
   code: SocialErrorCode,
-  action: 'follow' | 'unfollow' | 'request' | 'cancel' | 'accept' | 'reject' | 'unfriend' | 'setPrefs',
+  action: SocialAction,
   name: string,
 ): string {
   const special = socialErrorText(code);

@@ -7,11 +7,14 @@ export function CoursePageShell({
   title,
   backLabel,
   onBack,
+  action,
   children,
 }: {
   title: string;
   backLabel: string;
   onBack: () => void;
+  /** 右上動作（站長 12-15：課程頁「⋯」→ 檢舉俱樂部）；沒有就留同寬空位讓標題置中。 */
+  action?: ComponentChildren;
   children: ComponentChildren;
 }): JSX.Element {
   return (
@@ -21,7 +24,7 @@ export function CoursePageShell({
           <IconBack />
         </button>
         <div class="ck-top-title">{title}</div>
-        <span class="ck-top-pad" />
+        <span class="ck-top-pad">{action}</span>
       </div>
       {children}
     </section>

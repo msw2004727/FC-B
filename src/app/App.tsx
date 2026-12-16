@@ -75,6 +75,7 @@ import {
   LOGIN_HANDOFF_STORAGE_KEY,
   markAutoLoginSuppressed,
   hasLoginRedirectParams,
+  readReauthFlag,
   suppressAutoLoginThisPage,
 } from '@/data/login-redirect';
 import { resolveShareLink } from './share-link';
@@ -85,6 +86,7 @@ import {
   whenFirebaseAuthAllowed,
 } from '@/data/firebase';
 import { isInternalTestMode } from '@/data/internal-test';
+import { readReviewerUid } from '@/data/reviewer-mode';
 import { useViewer, type ViewerView } from '@/features/profile/data/viewer';
 import { getEffectiveIdentity } from '@/data/identity-resolver';
 import {
@@ -127,6 +129,23 @@ function QaBannerGate({ uid }: { uid: string | null }): preact.JSX.Element | nul
   return (
     <Suspense fallback={null}>
       <LazyQaBanner uid={uid} />
+    </Suspense>
+  );
+}
+
+// 審查帳號橫幅（3b）：只在本機記下的審查 uid 等於目前登入者時才載入，一般使用者不下載。
+const LazyReviewerBanner = lazyComponent(() =>
+  import('@/features/review-login/components/ReviewerBanner').then(
+    (m) => ({ default: m.ReviewerBanner }),
+    () => ({ default: () => null }),
+  ),
+);
+
+function ReviewerBannerGate({ uid }: { uid: string | null }): preact.JSX.Element | null {
+  if (uid === null || readReviewerUid() !== uid) return null;
+  return (
+    <Suspense fallback={null}>
+      <LazyReviewerBanner uid={uid} />
     </Suspense>
   );
 }
@@ -371,7 +390,8 @@ export function App({
     // 登入進行中不能清回跳參數——進行中的 signIn 可能還沒跑到 liff.init，code 被清掉會讀不到
     // 而再導向 LINE；交給它在 init 之後自己清（Grok 交叉審查 P1、第二輪 P2）。
     if (pendingRef.current || externalPending) return;
-    if (currentUid.current !== null) {
+    // 刪除帳號申請頁的重新登入（design §23）：已登入也要接手回跳 code、或照提示框繼續導向 LINE，不能只清參數就返回。
+    if (currentUid.current !== null && !readReauthFlag()) {
       // 開頁接手但已登入、也沒有進行中的登入：清掉回跳參數（審查 P3-4）。
       if (resume) cleanLoginParamsFromUrl();
       return;
@@ -409,7 +429,10 @@ export function App({
           // 不從 @/data/auth 靜態匯入判斷函式：既有測試的 auth mock 沒有這個匯出（同 isLineSessionExpiredError 的判斷）。
           const expired = Boolean(err && typeof err === 'object' &&
             (err as { isLineSessionExpired?: unknown }).isLineSessionExpired === true);
-          setLoginError(expired ? 'expired' : true);
+          // 3a：刪除執行中被擋已由 auth.ts 掛上整頁說明（account-deletion/blocked-mount），不再疊一般登入失敗文案。
+          const deletionBlocked = Boolean(err && typeof err === 'object' &&
+            (err as { message?: unknown }).message === 'ACCOUNT_DELETION_IN_PROGRESS');
+          if (!deletionBlocked) setLoginError(expired ? 'expired' : true);
         }
       } finally {
         if (sequence === loginSequence.current) {
@@ -532,6 +555,7 @@ export function App({
     <LocationProvider>
       <div ref={shellRef} class="app-shell ui-app-shell">
         <QaBannerGate uid={routeAccess?.uid ?? null} />
+        <ReviewerBannerGate uid={routeAccess?.uid ?? null} />
         <TopBar
           menuRef={menuRef}
           drawerOpen={drawerOpen}

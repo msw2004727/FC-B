@@ -1,0 +1,108 @@
+{
+  "title": "Delete Account",
+  "lead": "This can't be undone. If you log in again, you'll get a brand-new account.",
+  "delTitle": "Will be deleted",
+  "del": {
+    "profile": "Profile, business card, profile photo, and contact info",
+    "regs": "Registrations that haven't started will be canceled automatically",
+    "social": "Friends, follows, block list, and notification settings",
+    "records": "Blacklist, no-show, and late-cancel records"
+  },
+  "keepTitle": "Kept, but no longer linked to you",
+  "keep": {
+    "attend": "Attendance counts for ended events, without showing you",
+    "comments": "Comments and replies; author becomes “Deleted user”",
+    "cp": "Ongoing competitions; handled automatically when they end",
+    "pmAudit": "DM audit copies: deleted ~180 days after the last message",
+    "receipt": "Processing records with only case ID and time",
+    "backup": "Copies in backups expire after up to about 98 days"
+  },
+  "othersTitle": "Stays with others",
+  "others": {
+    "pm": "Messages you sent stay in the other person’s chat, shown as “Deleted user”"
+  },
+  "stepsTitle": "Timeline",
+  "steps": {
+    "coolK": "7 days",
+    "coolV": "No processing starts during this period",
+    "withdrawK": "Withdraw",
+    "withdrawV": "You can withdraw before processing starts",
+    "dutyK": "Before",
+    "dutyV": "Hand over club chair duties, end friendly matches",
+    "doneK": "30 days",
+    "doneV": "Completed and notified via LINE Official Account"
+  },
+  "commentsNote": "If your comments contain your phone number or name, delete them yourself first.",
+  "dutyCallout": "You chair “{club}”",
+  "dutyCalloutHint": "Hand it over before processing starts",
+  "dutyGo": "Go to Club",
+  "agree": "I understand this can't be undone",
+  "submit": "Submit deletion request",
+  "submitting": "Submitting…",
+  "reauth": {
+    "title": "Log in again to verify it's you",
+    "body": "Log in, then come back here to submit.",
+    "go": "Log in with LINE",
+    "cancel": "Cancel"
+  },
+  "status": {
+    "submitted": "Deletion request submitted",
+    "reviewing": "Waiting for confirmation",
+    "dutiesHold": "Hand over duties first",
+    "manualHold": "Under review",
+    "processing": "Deletion in progress",
+    "withdrawn": "Deletion request withdrawn"
+  },
+  "badge": {
+    "withdrawable": "Withdrawable",
+    "locked": "Can't withdraw",
+    "withdrawn": "Withdrawn"
+  },
+  "kv": {
+    "caseId": "Case ID",
+    "submittedAt": "Submitted",
+    "earliestStart": "Earliest start",
+    "dueAt": "Due by",
+    "dueValue": "Before {date}"
+  },
+  "dutyList": {
+    "chair": "Hand over club chair duties",
+    "cpHost": "End or cancel friendly matches you're hosting"
+  },
+  "note": {
+    "submitted": "Delete any comments you want removed before processing starts.",
+    "reviewing": "Processing will start once we confirm.",
+    "dutiesHold": "Deletion starts after duties are handled.",
+    "manualHold": "We'll notify you again.",
+    "processing": "We'll notify you via LINE Official Account when it's done.",
+    "withdrawn": "Your account works as usual. Re-enable web push notifications.",
+    "withdrawnRecord": "This withdrawal record stays with your account and is deleted when you delete your account."
+  },
+  "withdraw": "Withdraw request",
+  "withdrawConfirm": "Withdraw deletion request?",
+  "withdrawOk": "Withdraw",
+  "withdrawDone": "Withdrawn. Your account works as usual.",
+  "reapply": "Apply again",
+  "blocked": {
+    "title": "Account deletion in progress",
+    "body": "We'll notify you via LINE Official Account when it's done.",
+    "help": "Questions? DM @toosterx",
+    "home": "Go home"
+  },
+  "loadFailed": "Couldn't load request status",
+  "retry": "Retry",
+  "loginRequired": "Please log in first",
+  "login": "Log in",
+  "err": {
+    "disabled": "New requests are currently paused",
+    "rateLimited": "Too many submissions. Try again later.",
+    "dailyCap": "Today's limit is reached. Try again tomorrow.",
+    "reauth": "Please log in again before submitting",
+    "alreadyProcessing": "Processing has started; you can't withdraw",
+    "stale": "Status was updated. Please check again.",
+    "recordInvalid": "Request data looks wrong. DM @toosterx.",
+    "sessionExpired": "Your session expired. Please log in again.",
+    "network": "Can't connect right now. Please try again.",
+    "existing": "You already have a request"
+  }
+}
