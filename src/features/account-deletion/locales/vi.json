@@ -84,6 +84,10 @@
   "withdrawOk": "Rút",
   "withdrawDone": "Đã rút, tài khoản dùng bình thường",
   "reapply": "Gửi lại yêu cầu",
+  "reviewerDemo": {
+    "title": "Đây là tài khoản demo",
+    "body": "Tài khoản demo sẽ không thực sự gửi yêu cầu xóa.\nVới tài khoản thông thường, có thể rút yêu cầu trong 7 ngày sau khi gửi; việc xóa hoàn tất trong 30 ngày và được thông báo qua LINE Official Account."
+  },
   "blocked": {
     "title": "Đang xử lý xóa tài khoản",
     "body": "Hoàn tất sẽ thông báo qua LINE Official Account (cần kết bạn).",

@@ -92,15 +92,61 @@ afterEach(() => {
   cleanup();
 });
 
-describe('審查模式（顧問 §3.1857 第 5 點）', () => {
-  it('進頁與送出都不呼叫伺服器（0 次），送出給示範回應', async () => {
+const DEMO_TITLE = '這是示範帳號';
+
+/** 示範說明在、沒有錯誤、沒有進已送出畫面。 */
+function expectDemoNoteOnly(): void {
+  expect(byText(DEMO_TITLE)).toBeTruthy();
+  expect(document.body.querySelector('[role="alert"]')).toBeNull();
+  expect(document.body.textContent).not.toContain('已送出刪除申請');
+  expect(document.body.textContent).not.toContain('無法載入申請狀態');
+  expect(button('送出刪除申請')).toBeTruthy();
+}
+
+describe('審查模式（顧問 §3.1857 第 5 點、FC §3.1924）', () => {
+  it('進頁與送出都不呼叫伺服器（0 次）；進頁就有示範說明，送出後仍是說明、不開對話框', async () => {
     h.reviewer = true;
     render(<AccountDeletionPage />);
-    await waitFor(() => button('送出刪除申請'));
+    await waitFor(() => byText(DEMO_TITLE));
     await agreeAndSubmit();
-    expect(h.demo).toHaveBeenCalledTimes(1);
-    expect(h.demo).toHaveBeenCalledWith('delete');
+    expectDemoNoteOnly();
+    expect(h.demo).not.toHaveBeenCalled();
     expect(h.callFn).toHaveBeenCalledTimes(0);
+  });
+
+  it('讀狀態回 { reviewerDemo: true }：顯示示範說明，不顯示載入失敗；送出不再呼叫', async () => {
+    h.callFn.mockResolvedValueOnce({ reviewerDemo: true });
+    render(<AccountDeletionPage />);
+    await waitFor(() => byText(DEMO_TITLE));
+    expectDemoNoteOnly();
+    await agreeAndSubmit();
+    expectDemoNoteOnly();
+    expect(h.callFn).toHaveBeenCalledTimes(1);
+    expect(h.demo).not.toHaveBeenCalled();
+  });
+
+  it('送出回 { reviewerDemo: true }：顯示示範說明，不顯示錯誤、不進已送出畫面', async () => {
+    h.callFn.mockResolvedValueOnce(NONE).mockResolvedValueOnce({ reviewerDemo: true });
+    render(<AccountDeletionPage />);
+    await waitFor(() => button('送出刪除申請'));
+    expect(document.body.textContent).not.toContain(DEMO_TITLE);
+    await agreeAndSubmit();
+    await waitFor(() => byText(DEMO_TITLE));
+    expectDemoNoteOnly();
+    expect(h.toast).not.toHaveBeenCalled();
+  });
+
+  it('撤回回 { reviewerDemo: true }：回申請頁顯示示範說明', async () => {
+    h.confirm.mockResolvedValue(true);
+    h.callFn.mockResolvedValueOnce(SUBMITTED).mockResolvedValueOnce({ reviewerDemo: true });
+    render(<AccountDeletionPage />);
+    await waitFor(() => button('撤回申請'));
+    await act(async () => {
+      fireEvent.click(button('撤回申請'));
+    });
+    await waitFor(() => byText(DEMO_TITLE));
+    expectDemoNoteOnly();
+    expect(h.toast).not.toHaveBeenCalled();
   });
 
   // 顧問 §3.1881 F3：審查帳號帶著 accountDeletionPending 旗標時，入口照樣顯示（entry.test.tsx），
@@ -121,6 +167,7 @@ describe('一般帳號', () => {
     await agreeAndSubmit();
     await waitFor(() => byText('ABCD2345'));
     expect(h.callFn.mock.calls.map((c) => (c[1] as { action: string }).action)).toEqual(['status', 'submit']);
+    expect(document.body.textContent).not.toContain(DEMO_TITLE);
   });
 
   it('登入超過 4 分鐘：不送出，先開重新登入對話框', async () => {

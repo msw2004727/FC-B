@@ -84,6 +84,10 @@
   "withdrawOk": "Withdraw",
   "withdrawDone": "Withdrawn. Your account works as usual.",
   "reapply": "Apply again",
+  "reviewerDemo": {
+    "title": "This is a demo account",
+    "body": "Demo accounts don't actually submit a deletion request.\nFor regular accounts, a request can be withdrawn within 7 days of submitting. Deletion is completed within 30 days, with a notice via LINE Official Account."
+  },
   "blocked": {
     "title": "Account deletion in progress",
     "body": "We'll notify you via LINE Official Account when it's done (if you've added it as a friend).",

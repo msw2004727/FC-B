@@ -84,6 +84,10 @@
   "withdrawOk": "撤回",
   "withdrawDone": "已撤回，帳號照常使用",
   "reapply": "重新申請",
+  "reviewerDemo": {
+    "title": "這是示範帳號",
+    "body": "示範帳號不會真的送出刪除申請。\n一般帳號送出後，7 天內可以撤回，\n30 天內完成刪除，並以 LINE 官方帳號通知。"
+  },
   "blocked": {
     "title": "帳號刪除處理中",
     "body": "完成後以 LINE 官方帳號通知你（需已加入好友）。",

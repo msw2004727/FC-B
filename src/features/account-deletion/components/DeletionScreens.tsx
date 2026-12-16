@@ -1,5 +1,6 @@
 // 刪除帳號申請頁畫面（純顯示元件，狀態由 pages/AccountDeletionPage 給）。
 import type { JSX } from 'preact';
+import { useEffect, useRef } from 'preact/hooks';
 import { useT } from '@/i18n/i18n';
 import { Button } from '@/ui/Button';
 import { Checkbox } from '@/ui/Checkbox';
@@ -69,16 +70,33 @@ export interface ApplyViewProps {
   onGoClub?: () => void;
   /** 撤回後再申請：頂端顯示上一案 */
   withdrawnCaseId?: string | null;
+  /** 審查帳號（伺服器回 reviewerDemo，FC §3.1924）：頂端顯示示範說明 */
+  reviewerDemo?: boolean;
+  /** 每次按送出時加 1：捲回示範說明 */
+  demoSeq?: number;
 }
 
 /** 申請頁（第 2 點）：會刪除／會保留／時程／勾選／送出。 */
 export function DeletionApplyView(p: ApplyViewProps): JSX.Element {
   const t = useAdT();
+  const demoRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!p.demoSeq) return;
+    const el = demoRef.current;
+    el?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+    el?.focus({ preventScroll: true });
+  }, [p.demoSeq]);
   return (
     <div class="legacy-ui">
       <section class="page active ad-page">
         <BackHeader title={t('title')} onBack={p.onBack} />
         <div class="ad-body">
+          {p.reviewerDemo ? (
+            <div ref={demoRef} class="ad-alert ad-alert--info ad-demo" role="status" tabIndex={-1}>
+              <strong class="ad-demo-title">{t('reviewerDemo.title')}</strong>
+              <span class="ad-pre">{t('reviewerDemo.body')}</span>
+            </div>
+          ) : null}
           {p.chairClub ? (
             <div class="ad-callout">
               <div class="ad-callout-text">

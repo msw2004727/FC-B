@@ -17,7 +17,14 @@ import {
   ReauthDialog,
 } from '../components/DeletionScreens';
 import { errorActionOf, statusKindOf, type DeletionCaseView } from '../model';
-import { DeletionCallError, fetchDeletionStatus, isRecentLogin, submitDeletion, withdrawDeletion } from '../data';
+import {
+  DeletionCallError,
+  fetchDeletionStatus,
+  isRecentLogin,
+  REVIEWER_DEMO_CODE,
+  submitDeletion,
+  withdrawDeletion,
+} from '../data';
 
 type Phase =
   | { kind: 'loading' }
@@ -47,6 +54,11 @@ function saveAgreed(on: boolean): void {
   }
 }
 
+/** 伺服器回 reviewerDemo，或審查帳號被拒（REVIEWER_DENIED）。 */
+function isReviewerDemoError(err: unknown): boolean {
+  return err instanceof DeletionCallError && (err.code === REVIEWER_DEMO_CODE || isReviewerExpectedDenial(err.cause));
+}
+
 function goBack(): void {
   if (typeof history !== 'undefined') history.back();
 }
@@ -63,6 +75,9 @@ export default function AccountDeletionPage(): JSX.Element {
   const [errorKey, setErrorKey] = useState<string | null>(null);
   const [paused, setPaused] = useState(false);
   const [reauthOpen, setReauthOpen] = useState(false);
+  // 審查帳號（FC §3.1924）：申請頁頂端顯示示範說明；demoSeq 每次按送出加 1，讓畫面捲回說明。
+  const [reviewerDemo, setReviewerDemo] = useState(false);
+  const [demoSeq, setDemoSeq] = useState(0);
   // 從 LINE 重新登入回來（開頁時旗標還有效，design §23）：確認完登入時間前停在載入畫面，送出鈕不能按。
   const [reauthChecking, setReauthChecking] = useState(() => readReauthFlag());
   const reauthRanRef = useRef(false);
@@ -71,8 +86,9 @@ export default function AccountDeletionPage(): JSX.Element {
   useEffect(() => () => { aliveRef.current = false; }, []);
 
   const load = useCallback(async (): Promise<void> => {
-    // 審查帳號：不查狀態，直接顯示申請頁；送出時給示範回應（顧問 §3.1857 第 5 點）。
+    // 審查帳號：不查狀態（伺服器呼叫 0 次，顧問 §3.1857 第 5 點），直接顯示申請頁與示範說明（FC §3.1924）。
     if (isReviewerMode()) {
+      setReviewerDemo(true);
       setPhase({ kind: 'apply' });
       return;
     }
@@ -83,7 +99,12 @@ export default function AccountDeletionPage(): JSX.Element {
       setPhase(statusKindOf(view) === null ? { kind: 'apply' } : { kind: 'status', view });
     } catch (err) {
       if (!aliveRef.current) return;
-      if (err instanceof DeletionCallError && (err.code === 'ACCOUNT_NOT_ELIGIBLE' || isReviewerExpectedDenial(err.cause))) {
+      if (isReviewerDemoError(err)) {
+        setReviewerDemo(true);
+        setPhase({ kind: 'apply' });
+        return;
+      }
+      if (err instanceof DeletionCallError && err.code === 'ACCOUNT_NOT_ELIGIBLE') {
         // 保留帳號（QA 等）：當成沒有申請，送出時給示範回應。
         setPhase({ kind: 'apply' });
         return;
@@ -125,10 +146,18 @@ export default function AccountDeletionPage(): JSX.Element {
     setReauthChecking(false);
   }, [uid, viewer.authPending, reauthChecking]);
 
+  // 審查帳號：回申請頁並捲到示範說明，不顯示錯誤、不進已送出畫面（FC §3.1924）。
+  function showDemoNote(): void {
+    setErrorKey(null);
+    setReviewerDemo(true);
+    setPhase({ kind: 'apply' });
+    setDemoSeq((n) => n + 1);
+  }
+
   async function handleError(err: unknown): Promise<void> {
     const code = err instanceof DeletionCallError ? err.code : null;
-    if (err instanceof DeletionCallError && isReviewerExpectedDenial(err.cause)) {
-      await showReviewerDemo('delete');
+    if (isReviewerDemoError(err)) {
+      showDemoNote();
       return;
     }
     const action = errorActionOf(code);
@@ -152,8 +181,8 @@ export default function AccountDeletionPage(): JSX.Element {
   async function onSubmit(): Promise<void> {
     if (busyRef.current || !agreed) return;
     setErrorKey(null);
-    if (isReviewerMode()) {
-      await showReviewerDemo('delete');
+    if (isReviewerMode() || reviewerDemo) {
+      showDemoNote();
       return;
     }
     busyRef.current = true;
@@ -258,6 +287,8 @@ export default function AccountDeletionPage(): JSX.Element {
         submitting={submitting}
         errorKey={errorKey}
         paused={paused}
+        reviewerDemo={reviewerDemo}
+        demoSeq={demoSeq}
       />
       <ReauthDialog open={reauthOpen} onGo={() => { void onReauth(); }} onClose={() => setReauthOpen(false)} />
     </>

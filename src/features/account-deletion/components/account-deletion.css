@@ -98,6 +98,9 @@
 .ad-alert--danger { background: var(--color-danger-bg); color: var(--color-danger-fg); }
 .ad-alert--warning { background: var(--color-warning-bg); color: var(--color-warning-fg); }
 .ad-alert--info { background: var(--color-info-bg); color: var(--color-info-fg); }
+/* 審查帳號示範說明（FC §3.1924）：標題一行＋內文。 */
+.ad-demo { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-3) var(--space-4); outline: none; }
+.ad-demo-title { font-weight: var(--font-weight-semibold); }
 
 /* 狀態卡 */
 .ad-status {

@@ -2222,11 +2222,15 @@ export interface AccountDeletionCaseView {
   dueAt: number | null;
   holdReason: 'duties_outstanding' | 'manual_review' | null;
 }
-/** status 回 caseView；submit 回 { created, case }（已有進行中的案件時 created:false）；withdraw 回 { withdrawn, case }。 */
+/**
+ * status 回 caseView；submit 回 { created, case }（已有進行中的案件時 created:false）；withdraw 回 { withdrawn, case }。
+ * 審查帳號任何 action 一律回 { reviewerDemo: true }，不執行、不寫資料（FC §3.1924，後端同批改）。
+ */
 export type AccountDeletionSelfResponse =
   | AccountDeletionCaseView
   | { created: boolean; case: AccountDeletionCaseView }
-  | { withdrawn: boolean; case: AccountDeletionCaseView };
+  | { withdrawn: boolean; case: AccountDeletionCaseView }
+  | { reviewerDemo: true };
 
 export const CALLABLES = {
   accountDeletionAdmin: { region: 'asia-east1', auth: 'required', idempotency: '依狀態判斷，重送回 *_NOT_ALLOWED' },

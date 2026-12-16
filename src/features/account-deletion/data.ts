@@ -59,12 +59,20 @@ export function toCaseView(raw: unknown): DeletionCaseView {
   };
 }
 
+/** 審查帳號的示範回應（伺服器回 { reviewerDemo: true }，FC §3.1924）：頁面顯示示範說明，不當錯誤、不當已送出。 */
+export const REVIEWER_DEMO_CODE = 'REVIEWER_DEMO';
+
 async function call(req: AccountDeletionSelfRequest): Promise<unknown> {
+  let res: unknown;
   try {
-    return await callFn('accountDeletionSelf', req);
+    res = await callFn('accountDeletionSelf', req);
   } catch (err) {
     throw new DeletionCallError(detailCode(err), err);
   }
+  if (res && typeof res === 'object' && (res as { reviewerDemo?: unknown }).reviewerDemo === true) {
+    throw new DeletionCallError(REVIEWER_DEMO_CODE);
+  }
+  return res;
 }
 
 export async function fetchDeletionStatus(): Promise<DeletionCaseView> {

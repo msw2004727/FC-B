@@ -11,6 +11,7 @@ import {
   DeletionCallError,
   NOTICE_VERSION,
   REAUTH_PRECHECK_MS,
+  REVIEWER_DEMO_CODE,
   fetchDeletionStatus,
   isRecentLogin,
   submitDeletion,
@@ -82,6 +83,15 @@ describe('回傳與錯誤', () => {
     await expect(fetchDeletionStatus()).rejects.toMatchObject({ code: 'UNAUTHENTICATED' });
     h.callFn.mockRejectedValueOnce(new Error('network'));
     await expect(withdrawDeletion()).rejects.toMatchObject({ code: null });
+  });
+
+  it('審查帳號回 { reviewerDemo: true }（FC §3.1924）：三個動作都給 REVIEWER_DEMO，不當 RECORD_INVALID', async () => {
+    h.callFn.mockResolvedValue({ reviewerDemo: true });
+    await expect(fetchDeletionStatus()).rejects.toMatchObject({ code: REVIEWER_DEMO_CODE });
+    await expect(submitDeletion()).rejects.toMatchObject({ code: REVIEWER_DEMO_CODE });
+    await expect(withdrawDeletion()).rejects.toMatchObject({ code: REVIEWER_DEMO_CODE });
+    h.callFn.mockResolvedValueOnce({ reviewerDemo: 'true' });
+    await expect(fetchDeletionStatus()).rejects.toMatchObject({ code: 'RECORD_INVALID' });
   });
 });
 
