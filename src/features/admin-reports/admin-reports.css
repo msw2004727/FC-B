@@ -71,11 +71,12 @@
 .ar .ar-submit { width: 100%; min-height: 44px; font-size: var(--font-size-body-sm); white-space: nowrap; }
 
 /* 標記結果對話框（掛在 body，不在 .ar 底下） */
-.ar-dialog .modal { max-width: 460px; }
+/* 只用本功能自己的 class（不在非 legacy 檔寫 .modal、.modal-body 規則，見 src/styles/portal-legacy-css.test.ts）。 */
+.ar-dialog .ar-dlg.ar-dlg { max-width: 460px; }
 .ar-dialog .ar-close { width: 44px; height: 44px; }
-.ar-dialog .modal-body { display: flex; flex-direction: column; gap: 1rem; }
+.ar-dialog .ar-dlg-body { display: flex; flex-direction: column; gap: 1rem; }
 .ar-dialog .ar-dlg-actions { justify-content: flex-end; }
-.ar-dialog .primary-btn:disabled { opacity: .45; cursor: not-allowed; transform: none; }
+.ar-dialog .ar-btn:disabled { opacity: .45; cursor: not-allowed; transform: none; }
 .ar-dialog .ar-alert {
   padding: .5rem .75rem; border: 1px solid var(--danger); border-left-width: 4px; border-radius: var(--radius-sm);
   color: var(--danger); font-weight: 700; font-size: var(--font-size-body-sm); white-space: nowrap;

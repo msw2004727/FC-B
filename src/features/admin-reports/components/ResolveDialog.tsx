@@ -113,14 +113,14 @@ export function ResolveDialog({ row, onClose, onDone, submit = resolveReport }: 
   return createPortal(
     <div class="legacy-ui ar-dialog">
       <div class="modal-overlay open" aria-hidden="true" onClick={requestClose} />
-      <div class="modal open" role="dialog" aria-modal="true" aria-labelledby="ar-dlg-title">
+      <div class="modal open ar-dlg" role="dialog" aria-modal="true" aria-labelledby="ar-dlg-title">
         <div class="modal-header">
           <h3 id="ar-dlg-title">標記結果</h3>
           <button ref={closeButton} type="button" class="modal-close ar-close" aria-label="關閉" onClick={requestClose}>
             ✕
           </button>
         </div>
-        <div class="modal-body">
+        <div class="modal-body ar-dlg-body">
           <div class="ar-dlg-target">
             <span class="ar-chip">{typeLabel(row)}</span>
             <span class="ar-name" data-no-translate>{row.display.reportedName || NO_NAME}</span>
