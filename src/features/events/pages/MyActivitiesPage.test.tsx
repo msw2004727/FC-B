@@ -260,17 +260,23 @@ describe('MyActivitiesPage', () => {
     cleanup();
   });
 
-  it('「＋ 新增」按下後讀個人資料中：「＋」換成轉圈、帶 aria-busy（站長 12-01，與首頁同做法）', async () => {
+  // 12-19 站長：開團不再要求先完成個人資料。取代原本「按下後讀個人資料中轉圈」：現在不讀個人資料，按下直接開類型選擇，不留轉圈。
+  it('「＋ 新增」按下直接開類型選擇：不讀個人資料、不留 aria-busy（個人資料讀不到也照開）', async () => {
     mockViewer = coachViewer();
-    profileLoad.impl = () => new Promise<null>(() => undefined);
+    let profileReads = 0;
+    profileLoad.impl = () => {
+      profileReads += 1;
+      return new Promise<null>(() => undefined);
+    };
     const { container } = render(<MyActivitiesPage />);
     const button = container.querySelector('#my-activity-create-btn') as HTMLButtonElement;
     expect(button.getAttribute('aria-busy')).toBeNull();
     expect(button.textContent).toBe('＋ 新增');
     fireEvent.click(button);
-    await waitFor(() => expect(button.getAttribute('aria-busy')).toBe('true'));
-    expect(button.querySelector('.busy-spinner')?.getAttribute('aria-hidden')).toBe('true');
-    expect(button.textContent).toBe('新增');
+    await screen.findByText('選擇活動類型');
+    expect(button.getAttribute('aria-busy')).toBeNull();
+    expect(button.textContent).toBe('＋ 新增');
+    expect(profileReads).toBe(0);
   });
 
   it('shows permission denied EmptyState when viewer has no manage entry permission', () => {

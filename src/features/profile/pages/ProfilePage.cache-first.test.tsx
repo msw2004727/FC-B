@@ -85,6 +85,7 @@ vi.mock('../components/legacy/LegacyActivityRecordsCard', () => ({
 import { _setDictLoaderForTest, setLocale } from '@/i18n/i18n';
 import ProfilePage from './ProfilePage';
 import { clearOwnProfileMemory } from '../data/own-profile-memory';
+import { emit } from '@/core/events';
 
 // 「我的」頁記憶體快取是模組層狀態：每個測試從空的開始。
 beforeEach(() => clearOwnProfileMemory());
@@ -404,5 +405,87 @@ describe('ProfilePage 快取先畫、伺服器後到換新（PROFILE-SPEED F2）
       await Promise.resolve();
     });
     await waitFor(() => expect(nameNode()).toBe('新名'));
+  });
+
+  it('12-19：伺服器讀取卡住超過 8 秒再發一次，先回來的算數（舊的晚到不蓋）', async () => {
+    const timers: Array<{ fn: () => void; ms: number }> = [];
+    const realSetTimeout = window.setTimeout.bind(window);
+    const spy = vi.spyOn(window, 'setTimeout').mockImplementation(((fn: () => void, ms?: number, ...rest: unknown[]) => {
+      if (ms === 8000) {
+        timers.push({ fn, ms });
+        return 0 as unknown as number;
+      }
+      return realSetTimeout(fn, ms, ...rest);
+    }) as typeof window.setTimeout);
+    try {
+      const cache = deferred<FakeProfile | null>();
+      const hung = deferred<FakeProfile | null>();
+      const second = deferred<FakeProfile | null>();
+      profileModel.loadOwnUserProfileFromCache.mockReturnValue(cache.promise as never);
+      profileModel.loadOwnUserProfile.mockReturnValueOnce(hung.promise as never).mockReturnValueOnce(second.promise as never);
+
+      render(<ProfilePage />);
+      await act(async () => {
+        cache.resolve(profileOf('舊名'));
+        await Promise.resolve();
+      });
+      await waitFor(() => expect(nameNode()).toBe('舊名'));
+      expect(profileModel.loadOwnUserProfile).toHaveBeenCalledTimes(1);
+
+      expect(timers).toHaveLength(1);
+      await act(async () => {
+        timers[0]!.fn();
+        await Promise.resolve();
+      });
+      await waitFor(() => expect(profileModel.loadOwnUserProfile).toHaveBeenCalledTimes(2));
+
+      await act(async () => {
+        second.resolve(profileOf('新名'));
+        await Promise.resolve();
+      });
+      await waitFor(() => expect(nameNode()).toBe('新名'));
+
+      await act(async () => {
+        hung.resolve(profileOf('更舊'));
+        await Promise.resolve();
+      });
+      expect(nameNode()).toBe('新名');
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('12-19：伺服器失敗保留快取後，收到 viewer:refresh（登入狀態更新）自動重讀換新', async () => {
+    const cache = deferred<FakeProfile | null>();
+    const serverFail = deferred<FakeProfile | null>();
+    profileModel.loadOwnUserProfileFromCache.mockReturnValue(cache.promise as never);
+    profileModel.loadOwnUserProfile.mockReturnValue(serverFail.promise as never);
+
+    render(<ProfilePage />);
+    await act(async () => {
+      cache.resolve(profileOf('舊名'));
+      await Promise.resolve();
+    });
+    await act(async () => {
+      serverFail.reject(new Error('offline'));
+      await serverFail.promise.catch(() => undefined);
+    });
+    await waitFor(() => expect(screen.getByRole('alert')).toBeTruthy());
+
+    const serverOk = deferred<FakeProfile | null>();
+    profileModel.loadOwnUserProfile.mockReturnValue(serverOk.promise as never);
+    // preact 的 useEffect 在下一幀才執行：先等訂閱掛上，再發事件。
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 150));
+    });
+    await act(async () => {
+      emit('viewer:refresh', {});
+    });
+    await act(async () => {
+      serverOk.resolve(profileOf('新名'));
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(nameNode()).toBe('新名'));
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });

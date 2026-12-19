@@ -226,6 +226,9 @@ export function ProfileQuickBar({
           {items.map((item) => {
             const expanded = active?.key === item.key;
             const badge = typeof item.badge === 'number' && item.badge > 0 ? item.badge : 0;
+            // 12-19 站長回報「點了沒反應」：deferred 項目按下（或預設項目在等資料）時徽章位置轉圈，讓人知道在載入。
+            const waiting = !!item.deferred && (pendingKey === item.key || defaultWaitRef.current === item.key);
+            const loading = !!item.loading || waiting;
             return (
               <button
                 key={item.key}
@@ -239,14 +242,14 @@ export function ProfileQuickBar({
                 aria-expanded={item.action ? undefined : expanded ? 'true' : 'false'}
                 aria-controls={item.action ? undefined : QUICK_PANEL_ID}
                 aria-label={item.ariaLabel}
-                aria-busy={item.loading ? 'true' : undefined}
+                aria-busy={loading ? 'true' : undefined}
                 onClick={() => (item.action ? item.action() : toggle(item.key))}
               >
                 <span class="profile-quick-ic">
                   <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                     {ICONS[item.icon]}
                   </svg>
-                  {item.loading ? (
+                  {loading ? (
                     <span class="profile-quick-badge profile-quick-badge--loading" aria-hidden="true">
                       <span class="profile-quick-spin" />
                     </span>

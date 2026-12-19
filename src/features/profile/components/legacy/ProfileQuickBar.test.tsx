@@ -280,4 +280,25 @@ describe('ProfileQuickBar', () => {
     fireEvent.click(btn('a'));
     expect(onOpenKey).toHaveBeenLastCalledWith('a');
   });
+
+  it('12-19：還在等資料的項目按下後轉圈（aria-busy），資料到了展開並停止轉圈', () => {
+    const { rerender } = render(<ProfileQuickBar items={items({ deferred: true })} groupLabel="個人設定" />);
+    expect(btn('a').getAttribute('aria-busy')).toBeNull();
+    fireEvent.click(btn('a'));
+    expect(btn('a').getAttribute('aria-busy')).toBe('true');
+    expect(btn('a').querySelector('.profile-quick-spin')).toBeTruthy();
+    expect(btn('a').getAttribute('aria-expanded')).toBe('false');
+    rerender(<ProfileQuickBar items={items()} groupLabel="個人設定" />);
+    expect(btn('a').getAttribute('aria-busy')).toBeNull();
+    expect(btn('a').getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('12-19：預設項目在等資料時也轉圈；改按別的就不再轉', () => {
+    const both = items({ deferred: true }).map((it) => (it.key === 'b' ? { ...it, deferred: true } : it));
+    render(<ProfileQuickBar items={both} groupLabel="個人設定" defaultOpenKey="b" />);
+    expect(btn('b').getAttribute('aria-busy')).toBe('true');
+    fireEvent.click(btn('a'));
+    expect(btn('b').getAttribute('aria-busy')).toBeNull();
+    expect(btn('a').getAttribute('aria-busy')).toBe('true');
+  });
 });
