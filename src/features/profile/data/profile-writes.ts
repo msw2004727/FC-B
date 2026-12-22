@@ -7,6 +7,7 @@
 import type { Firestore } from 'firebase/firestore';
 import { doc, getDoc, serverTimestamp, updateDoc, writeBatch } from 'firebase/firestore';
 
+import { tallyWrite } from '@/core/tally';
 import { callFn } from '@/data/callables';
 import type { CommitIdentitySettingsRequest } from '@/data/contract/callables';
 import { getFirebase } from '@/data/firebase';
@@ -209,7 +210,7 @@ export async function saveFirstLoginProfile(
     updatedAt: ts,
   });
   addPrivateWrite(batch, db, safeUid, pickPrivatePatch(patch));
-  await batch.commit();
+  await tallyWrite('profile_first', () => batch.commit());
 }
 
 export async function saveCompanions(

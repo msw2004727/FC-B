@@ -1,4 +1,5 @@
 import { collection, doc, getDocFromServer, serverTimestamp, writeBatch } from 'firebase/firestore';
+import { tallyWrite } from '@/core/tally';
 import { getFirebase } from '@/data/firebase';
 import { requestViewerRefresh } from '@/features/profile/data/viewer';
 import { requireRoleAdmin, requireSameRoleActor } from './role-auth';
@@ -63,7 +64,7 @@ async function commitUserGrant(
   const batch = writeBatch(db);
   batch.set(ref, payload);
   batch.set(doc(collection(db, 'userPermissionGrantAudit', initial.uid, 'entries')), audit);
-  await batch.commit();
+  await tallyWrite('admin_user_grant', () => batch.commit());
   try {
     // 提交後才換帳號／重讀失敗不能假報主寫入失敗，也不能回復已提交的舊值。
     requireSameRoleActor(actorUid);

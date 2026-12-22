@@ -81,6 +81,18 @@ export async function tallyCall<T>(name: string, req: unknown, run: () => Promis
   return res;
 }
 
+/** 直接寫入資料庫的使用者動作：run 剛好執行一次，結果與錯誤原樣；只包真正寫入的那一段。 */
+export async function tallyWrite<T>(name: string, run: () => Promise<T>): Promise<T> {
+  try {
+    const res = await run();
+    tally(`wr_${name}_ok`);
+    return res;
+  } catch (err) {
+    tally(`wr_${name}_err`);
+    throw err;
+  }
+}
+
 let hurry = (): void => undefined;
 
 /** 可能馬上離站（登入會跳去 LINE）：提早下載延後檔，不等待、不延後登入。 */

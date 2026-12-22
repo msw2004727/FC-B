@@ -12,6 +12,7 @@ import type { Firestore } from 'firebase/firestore';
 import { formatTaipei } from '@/core/taipei-time';
 import { getFirebase } from '@/data/firebase';
 import { beginSubmitting } from '@/core/submit-guard';
+import { tallyWrite } from '@/core/tally';
 import { attendanceRecords as attendanceRecordsPath } from '@/data/paths';
 import { assertAllowedFields } from '@/data/write-guard';
 
@@ -463,7 +464,7 @@ export async function commitAttendanceBatch(
     ids.push(docRef.id);
     batch.set(docRef, payload);
   }
-  await batch.commit();
+  await tallyWrite('attendance_save', () => batch.commit());
   return ids;
   } finally {
     release();
@@ -499,7 +500,7 @@ export async function removeAttendance(
   assertAttendancePayload('removeAttendance', updates);
 
   const docRef = fsDoc(db, attendanceRecordsPath(eventDocId), recordDocId);
-  await updateDoc(docRef, updates);
+  await tallyWrite('attendance_remove', () => updateDoc(docRef, updates));
   } finally {
     release();
   }

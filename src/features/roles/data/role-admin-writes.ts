@@ -1,4 +1,5 @@
 import { doc, getDocFromServer, runTransaction, serverTimestamp } from 'firebase/firestore';
+import { tallyWrite } from '@/core/tally';
 import { getFirebase } from '@/data/firebase';
 import { writeOpLog } from '@/data/op-log';
 import { requestViewerRefresh } from '@/features/profile/data/viewer';
@@ -68,7 +69,7 @@ async function commitRoleChange(
   const { db } = await getFirebase();
   requireSameRoleActor(actor.uid);
   const ref = doc(db, initial.collection, initial.role);
-  await runTransaction(db, async tx => {
+  await tallyWrite('admin_role', () => runTransaction(db, async tx => {
     const snap = await tx.get(ref);
     requireSameRoleActor(actor.uid);
     const before = snap.exists() ? snap.data() : null;
@@ -95,7 +96,7 @@ async function commitRoleChange(
     if ('updatedAt' in payload) payload.updatedAt = serverTimestamp();
     // Q1：不帶 catalogVersion；同文件的 defaultPermissions／其他 meta 必須保留。
     tx.set(ref, payload, { merge: true });
-  });
+  }));
 
   if (options.opLogEnabled ?? ENABLE_ROLES_OPLOG) {
     try {
