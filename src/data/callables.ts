@@ -360,13 +360,21 @@ export class CallableError extends Error {
   }
 }
 
+/**
+ * firebase/functions（0.14.0）的 HTTP 錯誤，message 結尾會多「 [HTTP 狀態碼]」（例如 `PROFILE_INCOMPLETE [400]`），
+ * 各功能拿 message 整串比對伺服器代碼就會認不得。只去掉結尾這一段；去掉後是空字串就保留原訊息。
+ */
+function stripHttpStatusSuffix(message: string): string {
+  return message.replace(/ \[\d{3}\]$/, '') || message;
+}
+
 function toCallableError(err: unknown): CallableError {
   if (err instanceof CallableError) return err;
   if (err && typeof err === 'object') {
     const e = err as { code?: unknown; message?: unknown; details?: unknown };
     const code = typeof e.code === 'string' ? e.code : 'unknown';
     const message =
-      typeof e.message === 'string' && e.message.length > 0 ? e.message : String(err);
+      typeof e.message === 'string' && e.message.length > 0 ? stripHttpStatusSuffix(e.message) : String(err);
     return new CallableError(code, message, e.details);
   }
   return new CallableError('unknown', String(err));
