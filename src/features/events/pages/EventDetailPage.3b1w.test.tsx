@@ -455,7 +455,10 @@ describe('3b-1w 報名流程', () => {
     expect(tallied).toEqual(['fl_signup_2']); // 自己按取消不算被擋
   });
 
-  it('早鳥按下後重讀發現額滿：不確認、不送出，記一次被擋', async () => {
+  it.each([
+    ['額滿', { current: 1, realCurrent: 1 }],
+    ['所需積分調高、積分不足', { earlyBirdCost: 500 }],
+  ])('早鳥按下後重讀發現%s：不確認、不送出，記一次被擋', async (_name, latest) => {
     const event = {
       ...detail.event, status: 'upcoming',
       regOpenTime: '2099-10-18T12:00:00+08:00',
@@ -464,7 +467,7 @@ describe('3b-1w 報名流程', () => {
     mocks.detail.mockResolvedValue({ ...detail, event });
     mount();
     const button = await screen.findByRole('button', { name: '早鳥報名 · 20 積分' });
-    mocks.detail.mockResolvedValue({ ...detail, event: { ...event, current: 1, realCurrent: 1 } });
+    mocks.detail.mockResolvedValue({ ...detail, event: { ...event, ...latest } });
     fireEvent.click(button);
     await waitFor(() => expect(mocks.toast).toHaveBeenCalled());
     expect(mocks.confirm).not.toHaveBeenCalled();

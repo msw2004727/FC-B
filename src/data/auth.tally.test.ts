@@ -113,6 +113,16 @@ describe('離站前', () => {
     expect(h.tallied).toEqual([key]);
   });
 
+  it('手機提示框的接續只算一次：之後同一頁再按登入，是新的一次手動登入', async () => {
+    setPlatform(IPHONE);
+    await fail({ auto: true });
+    auth.acknowledgeMobileLoginHint();
+    await fail();
+    await fail();
+    expect(h.liff.login).toHaveBeenCalledTimes(2);
+    expect(h.tallied).toEqual(['fl_autologin_1', 'fl_login_1']);
+  });
+
   it('iPhone 主畫面版轉交（去程）：網址帶 fcbHandoff，只記一次第 1 步', async () => {
     setPlatform(IPHONE, true);
     await fail();
@@ -186,6 +196,22 @@ describe('回站', () => {
     h.liff.isLoggedIn.mockReturnValue(true);
     expect((await auth.signIn({ interactive: false })).uid).toBe('U-login');
     expect(h.tallied).toEqual(['fl_autologin_1', 'fl_login_2']);
+  });
+
+  it('從分享連結打開（只有 liff.state）但沒登入 LINE：沒有帶去登入，什麼都不記', async () => {
+    at('/events/e1?liff.state=%2Fevents%2Fe1');
+    expect(auth.isLoginRedirectingError(await fail({ interactive: false }))).toBe(true);
+    expect(h.liff.login).not.toHaveBeenCalled();
+    expect(h.tallied).toEqual([]);
+  });
+
+  it('從分享連結打開、換發登入失敗：同一個錯誤，記自動第 1 步與登入失敗', async () => {
+    at('/events/e1?liff.state=%2Fevents%2Fe1');
+    h.liff.isLoggedIn.mockReturnValue(true);
+    const boom = new Error('boom');
+    h.signInWithCustomToken.mockRejectedValue(boom);
+    expect(await fail({ interactive: false })).toBe(boom);
+    expect(h.tallied).toEqual(['fl_autologin_1', 'fx_login_failed']);
   });
 
   it('刪除帳號頁重新登入回來：旗標清掉，記第 2 步', async () => {

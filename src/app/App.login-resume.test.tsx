@@ -319,6 +319,20 @@ describe('LINE 授權回跳：開頁自動接手登入', () => {
     expect(auth.signIn).toHaveBeenCalledWith({ auto: true });
   });
 
+  it('頁面先要求自動登入、登入狀態晚一步才確認：還是以自動登入處理', async () => {
+    history.replaceState(null, '', '/events/e1');
+    auth.onAuthChanged.mockImplementation(() => () => undefined);
+    auth.signIn.mockResolvedValue(LOGIN_USER);
+    render(<App />);
+    await waitFor(() => expect(auth.onAuthChanged).toHaveBeenCalledOnce());
+    await act(async () => { emit('auth:login-request', { auto: true }); });
+    await pause(40);
+    expect(auth.signIn).not.toHaveBeenCalled();
+    await act(async () => { emit('auth:changed', { uid: null }); });
+    await waitFor(() => expect(auth.signIn).toHaveBeenCalledOnce());
+    expect(auth.signIn).toHaveBeenCalledWith({ auto: true });
+  });
+
   it('本次接手失敗過：之後的自動要求登入略過（Grok 第二輪 P1）', async () => {
     history.replaceState(null, '', '/?code=c&state=s&liffClientId=x');
     authRestoresAs(null);

@@ -553,6 +553,18 @@ describe('被拒原因', () => {
     expect(started.sent[0]!.body.n).toHaveProperty('rs_signup_other', 1);
   });
 
+  it('原因檔第一次讀不到：不記、不丟錯，下次被拒再讀', async () => {
+    const started = await start({ uid: null });
+    const reject = ['e', Date.now(), 'registerForEvent', [], [['failed-precondition', undefined, undefined, 'PROFILE_INCOMPLETE'], [undefined, undefined]]] as never;
+    vi.mocked(fetch).mockRejectedValueOnce(new Error('offline'));
+    started.sink!.push(reject);
+    await vi.advanceTimersByTimeAsync(0);
+    started.sink!.push(reject);
+    await vi.advanceTimersByTimeAsync(0);
+    started.hide();
+    expect(started.sent[0]!.body.n).toMatchObject({ ac_register_for_event_rej: 2, rs_signup_profile: 1 });
+  });
+
   it('err 不記原因', async () => {
     const started = await start({ uid: null });
     started.sink!.push([

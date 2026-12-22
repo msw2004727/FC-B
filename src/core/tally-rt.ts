@@ -286,7 +286,7 @@ function progress(at: number): Flow {
 
 function save(): void {
   try {
-    if (flow && !stopped) sessionStorage.setItem(FLOW_KEY, JSON.stringify(flow));
+    if (flow && !stopped && readReviewerUid() === null) sessionStorage.setItem(FLOW_KEY, JSON.stringify(flow));
   } catch {
     /* 同上 */
   }
@@ -411,6 +411,7 @@ function leave(): void {
   if (stopped) return;
   const now = Date.now();
   if (page) rememberActive(now);
+  progress(now);
   settle(now);
   save();
   flush();
@@ -419,6 +420,7 @@ function leave(): void {
 function show(): void {
   if (stopped) return;
   const now = Date.now();
+  progress(now);
   touch(now);
   if (page && !shownAt) shownAt = now;
 }

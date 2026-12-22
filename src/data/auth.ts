@@ -116,6 +116,8 @@ function clearLineLoginRetry(): void {
 /** 最後一次確認的登入帳號；undefined＝登入狀態尚未確定。 */
 let lastKnownAuthUid: string | null | undefined;
 let mobileHintAcknowledged = false;
+/** 使用次數統計：剛在手機提示框按了確認，下一次 signIn 是同一次登入的接續（用一次就清掉）。 */
+let hintContinues = false;
 
 /** 同步取得最後確認的登入帳號（undefined＝尚未確定）。給「只用同帳號快照」等判斷用。 */
 export function getLastKnownAuthUid(): string | null | undefined {
@@ -134,6 +136,7 @@ export function isMobileExternalBrowser(inClient: boolean, userAgent: string): b
 
 export function acknowledgeMobileLoginHint(): void {
   mobileHintAcknowledged = true;
+  hintContinues = true;
 }
 
 // 回跳網址清理搬到 login-redirect.ts（App 首屏要用、不必載入本檔的 Firebase 相依），這裡沿用並保留原匯出。
@@ -226,20 +229,26 @@ export async function signIn(options: { interactive?: boolean; auto?: boolean } 
   if (inflightSignIn) return inflightSignIn;
   // 網址還帶授權回跳參數時一律非互動：各頁按鈕直接呼叫 signIn() 也不會在 code 被處理前 liff.login()
   // （Grok 第二輪 P3）。
-  // 只有 LINE 授權回跳才帶 code；只帶 liff.state 是從 LINE 分享打開，算自動登入開始。
+  // 只有 LINE 授權回跳才帶 code；只帶 liff.state 是從分享連結打開，在站內就有結果。
   const returning = /[?&]code=/.test(location.search);
   const interactive = options.interactive !== false && !hasLoginRedirectParams(location.href);
+  // 分享連結打開：沒登入 LINE 就不會帶去登入，等有結果才記開始。
+  const late = !returning && !interactive;
   // 手機提示框按確認是同一次登入的接續，不再記一次開始（自動的也不會變成手動）。
-  if (!returning && !mobileHintAcknowledged) tally(options.auto || !interactive ? 'fl_autologin_1' : 'fl_login_1');
+  if (!returning && !late && !hintContinues) tally(options.auto ? 'fl_autologin_1' : 'fl_login_1');
+  hintContinues = false;
   hurryTally();
   const run = runSignIn(interactive);
   inflightSignIn = run;
   try {
     const user = await run;
+    if (late) tally('fl_autologin_1');
     tally('fl_login_2');
     return user;
   } catch (err) {
-    if (!isLoginRedirectingError(err) || (returning && !interactive)) tally('fx_login_failed');
+    const failed = !isLoginRedirectingError(err);
+    if (failed && late) tally('fl_autologin_1');
+    if (failed || (returning && !interactive)) tally('fx_login_failed');
     throw err;
   } finally {
     if (inflightSignIn === run) inflightSignIn = null;

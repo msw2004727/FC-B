@@ -146,6 +146,20 @@ describe('managerRemoveRegistration', () => {
     expect(tallied).toEqual(['fx_cancel_by_manager']);
   });
 
+  it('重複送出的回應：結果相同，但不計一次', async () => {
+    mockCallFn.mockResolvedValue({ deduplicated: true });
+    const res = await managerRemoveRegistration({
+      eventId: 'ce_100',
+      event: sampleEvent,
+      registration: { uid: 'u_player', name: '王大明', isCompanion: false },
+      registrations: sampleRegistrations,
+      operatorUid: 'u_admin',
+      context: adminContext,
+    });
+    expect(res.ok).toBe(true);
+    expect(tallied).toEqual([]);
+  });
+
   it('日誌失敗仍回成功結果', async () => {
     // 測試同步更新：按鈕加速①
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});

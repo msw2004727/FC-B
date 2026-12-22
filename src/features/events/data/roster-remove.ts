@@ -290,7 +290,7 @@ export async function managerRemoveRegistration(
     invalidateViewerRegistrations();
   }
 
-  tally('fx_cancel_by_manager');
+  if (response.deduplicated !== true) tally('fx_cancel_by_manager');
   const eventTitle = str(event.title);
   const targetName = str(registration.name);
   // 按鈕加速①：日誌不擋住成功結果。失敗只留下警告。

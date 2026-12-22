@@ -180,10 +180,26 @@ describe('時限', () => {
   it('中間的動作在重新整理後也記得', async () => {
     let sink = await open();
     sink.push(['p', T0, '/teams/:id']);
+    vi.setSystemTime(T0 + 1_200_000);
     sink.push(['k', T0 + 1_200_000, 'pv_teams']);
     out();
     sink = await open();
     sink.push(['k', T0 + 2_400_000, 'fl_join_club_2']);
+    expect(flows()).toEqual({ fl_join_club_1: 1, fl_join_club_2: 1 });
+  });
+  it('停在同一頁很久才切出去再回來：離開與回來都算動作', async () => {
+    const hide = (hidden: boolean): void => {
+      Object.defineProperty(document, 'hidden', { value: hidden, configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+    const sink = await open();
+    sink.push(['p', T0, '/teams/:id']);
+    vi.setSystemTime(T0 + 1_500_000);
+    hide(true);
+    vi.setSystemTime(T0 + 2_100_000);
+    hide(false);
+    vi.setSystemTime(T0 + 3_600_000);
+    sink.push(['k', T0 + 3_600_000, 'fl_join_club_2']);
     expect(flows()).toEqual({ fl_join_club_1: 1, fl_join_club_2: 1 });
   });
   it('跨過台北午夜重新開始', async () => {
@@ -215,6 +231,13 @@ describe('本機紀錄', () => {
     expect(sessionStorage.getItem(FLOW)).not.toBeNull();
     reviewer = 'reviewer';
     sink.push(['k', T0, 'fl_signup_2']);
+    out();
+    expect(sessionStorage.getItem(FLOW)).toBeNull();
+  });
+  it('審查帳號只是離開畫面、沒有新的次數：也不寫', async () => {
+    const sink = await open();
+    reviewer = 'reviewer';
+    sink.push(['p', T0, '/review-login']);
     out();
     expect(sessionStorage.getItem(FLOW)).toBeNull();
   });

@@ -1799,6 +1799,7 @@ describe('退修 1／2：套用範本不能把早鳥打開（新增與編輯都�
     await applyTemplate();
     // 範本其他欄位照常帶入（確認真的套用了）。
     expect(fields().state.title).toBe('範本週六團');
+    expect(tallied).toEqual(['fl_create_event_3']); // 還沒動任何欄位，套用範本就算
     expect(fields().state.max).toBe('18');
     // 早鳥：關，積分維持表單原本的預設 10（不是範本的 50）。
     expect(fields().state.earlyBirdEnabled).toBe(false);
