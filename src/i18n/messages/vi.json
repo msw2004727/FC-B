@@ -36,6 +36,7 @@
     "reviewerSignIn": "Reviewer sign-in"
   },
   "ui": {
+    "sportReminder": { "only": "Chỉ hiện {sport}", "showAll": "Xem tất cả", "close": "Đóng" },
     "homeFooter": {
       "privacy": "Bảo mật",
       "terms": "Điều khoản"

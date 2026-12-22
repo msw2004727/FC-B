@@ -36,6 +36,7 @@
     "reviewerSignIn": "Reviewer sign-in"
   },
   "ui": {
+    "sportReminder": { "only": "{sport}만 표시 중", "showAll": "전체 보기", "close": "닫기" },
     "homeFooter": {
       "privacy": "개인정보",
       "terms": "약관"

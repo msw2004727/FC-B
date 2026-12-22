@@ -36,6 +36,7 @@
     "reviewerSignIn": "Reviewer sign-in"
   },
   "ui": {
+    "sportReminder": { "only": "目前只顯示{sport}", "showAll": "切回全部運動", "close": "關閉" },
     "homeFooter": {
       "privacy": "隱私權",
       "terms": "條款"

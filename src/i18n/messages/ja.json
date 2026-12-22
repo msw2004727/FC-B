@@ -36,6 +36,7 @@
     "reviewerSignIn": "Reviewer sign-in"
   },
   "ui": {
+    "sportReminder": { "only": "{sport}のみ表示中", "showAll": "すべて表示", "close": "閉じる" },
     "homeFooter": {
       "privacy": "プライバシー",
       "terms": "利用規約"

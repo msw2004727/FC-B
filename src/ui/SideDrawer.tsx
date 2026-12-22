@@ -64,6 +64,7 @@ import { GuestAvatarIcon } from './GuestAvatarIcon';
 import { IdentityCrownSvg } from './IdentityCrown';
 import { CaretIcon, GlobeIcon, MoreIcon, ResetIcon, ThemeIcon } from './drawer-foot-icons';
 import { DrawerMenuIcon } from './drawer-menu-icons';
+import { SportReminder } from './SportReminder';
 
 export interface SideDrawerIdentity {
   readonly identityId?: 'primary' | 'secondary' | string;
@@ -757,7 +758,7 @@ export function SideDrawer({
     ? { transform: `translateX(${dragOffsetX}px)`, transition: 'none' }
     : undefined;
 
-  return createPortal(
+  const drawer = createPortal(
     <div class="legacy-ui legacy-chrome">
       <div
         id="drawer-overlay"
@@ -1126,5 +1127,13 @@ export function SideDrawer({
       <PwaModals step={pwaStep} onChangeStep={setPwaStep} />
     </div>,
     document.body,
+  );
+
+  // 運動提醒泡泡搭這個延後檔一起下載，與選單開關無關（見 SportReminder.tsx）。
+  return (
+    <>
+      {drawer}
+      <SportReminder />
+    </>
   );
 }

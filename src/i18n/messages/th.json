@@ -36,6 +36,7 @@
     "reviewerSignIn": "Reviewer sign-in"
   },
   "ui": {
+    "sportReminder": { "only": "แสดงเฉพาะ{sport}", "showAll": "ดูทั้งหมด", "close": "ปิด" },
     "homeFooter": {
       "privacy": "ความเป็นส่วนตัว",
       "terms": "ข้อกำหนด"

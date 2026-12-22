@@ -115,6 +115,12 @@ export function setActiveSport(sportKey: string, options: SetActiveSportOptions 
   return safeKey;
 }
 
+/**
+ * 提醒泡泡（ui/SportReminder，延後載入）掛上後填入 pick：右上角選了運動時由 TopBar 呼叫，
+ * targetPath 是切換後會停在的頁。回傳 true 表示由泡泡提醒，不必再出吐司。
+ */
+export const sportReminder: { pick?: ((sport: string, targetPath: string) => boolean) | undefined } = {};
+
 /** 訂閱全站運動篩選變更；回傳取消訂閱函式。 */
 export function subscribeActiveSport(listener: (sport: string) => void): () => void {
   sportListeners.add(listener);

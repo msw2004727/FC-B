@@ -36,6 +36,7 @@
     "reviewerSignIn": "Reviewer sign-in"
   },
   "ui": {
+    "sportReminder": { "only": "Showing {sport} only", "showAll": "Show all", "close": "Close" },
     "homeFooter": {
       "privacy": "Privacy",
       "terms": "Terms"
