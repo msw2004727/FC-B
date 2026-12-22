@@ -35,6 +35,16 @@ describe('俱樂部列表', () => {
     expect(watermark(root)).toBe('');
     expect(root.querySelector('.tc-row-initial')?.textContent).toBe('示');
   });
+
+  it('同一張卡換成另一個俱樂部時，重新從新俱樂部的隊徽開始', () => {
+    const view = render(<LegacyTeamCard team={team} onSelect={vi.fn()} />);
+    fireEvent.error(thumb(view.container)!);
+    fireEvent.load(thumb(view.container)!);
+    const other = 'https://example.test/other.webp';
+    view.rerender(<LegacyTeamCard team={{ id: 't2', name: '另一隊', avatarUrl: other, image: COVER }} onSelect={vi.fn()} />);
+    expect(thumb(view.container)?.src).toBe(other);
+    expect(watermark(view.container)).toBe('');
+  });
 });
 
 describe('俱樂部頁上方', () => {

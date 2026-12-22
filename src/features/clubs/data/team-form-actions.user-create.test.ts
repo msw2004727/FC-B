@@ -250,6 +250,18 @@ describe('T-090 一般用戶建立俱樂部（createUserTeam）', () => {
     expect(teamWrites()[0]![1]).not.toHaveProperty('image');
   });
 
+  it('一張成功一張失敗：成功的寫回，並標 imagePending', async () => {
+    mocks.uploadImageDataUrl.mockImplementation(async (_d: string, path: string) =>
+      path.endsWith('_cover') ? null : `https://example.test/${path}`);
+    const result = await submitCreateTeam({
+      viewer: userViewer(), values: values(), requestId: REQUEST_ID,
+      images: { coverDataUrl: 'data:image/webp;base64,AA', crestDataUrl: 'data:image/webp;base64,BB' },
+    });
+    expect(result).toMatchObject({ ok: true, imagePending: true });
+    expect(teamWrites()).toHaveLength(1);
+    expect(teamWrites()[0]![1]).toMatchObject({ avatarUrl: `https://example.test/teams/${SERVER_TEAM_ID}_avatar` });
+  });
+
   it('圖片寫回失敗：仍回成功並標 imagePending', async () => {
     mocks.updateDoc.mockRejectedValue(new Error('permission-denied'));
     const result = await submitCreateTeam({

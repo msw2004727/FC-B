@@ -569,6 +569,8 @@ describe('useTeamForm', () => {
       { key: expect.stringMatching(/^legacy:\d+$/), uid: null, name: '舊教練' },
     ]);
     expect(api.image.coverUrl).toBe('cover.jpg');
+    // 相對路徑不是有效網址，不當隊徽預覽。
+    expect(api.image.crestUrl).toBeNull();
     expect(api.captain.displayText).toBe('目前俱樂部主席：原主席');
     expect(api.captain.lockedText).toBe('（轉移主席請到俱樂部設定）');
   });
@@ -873,11 +875,11 @@ describe('useTeamForm', () => {
     });
     render(<Harness {...props({
       mode: 'edit',
-      team: { id: 'old-team', captainUid: 'me', image: 'https://example.test/old.jpg' },
+      team: { id: 'old-team', captainUid: 'me', avatarUrl: 'http://example.test/legacy.jpg', image: 'https://example.test/old.jpg' },
     })} />);
     await flush();
     const file = new File(['image'], 'cover.png', { type: 'image/png' });
-    // 沒設隊徽時，隊徽欄顯示列表實際會用的那張（舊封面）。
+    // 隊徽是 http 舊值時，隊徽欄顯示列表實際會用的那張（舊封面）。
     expect(api.image.crestUrl).toBe('https://example.test/old.jpg');
     await act(async () => { await api.image.pickFile('avatar', file); });
     expect(cropper.props?.options.aspectRatio).toBe(1);

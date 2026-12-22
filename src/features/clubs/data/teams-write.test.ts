@@ -285,6 +285,29 @@ describe('換封面 writeTeamCover', () => {
     expect(await writtenFor({ image: OLD }, extra)).toEqual({ ...extra, ...cover });
   });
 
+  it.each([
+    ['優先 _docId', { _docId: 'legacy-document', id: 'tm_test_1' }, 'legacy-document'],
+    ['_docId 空白時用 id', { _docId: ' ', id: 'tm_test_1' }, 'tm_test_1'],
+  ])('舊俱樂部文件定位：%s', async (_name, target, docId) => {
+    const get = vi.fn(async () => ({ exists: () => true, data: () => ({}) }));
+    vi.mocked(fsRunTransaction).mockImplementationOnce(async (_db, run) => run({ get, update: vi.fn() } as never));
+    await writeTeamCover(target, NEW);
+    expect(fsDoc).toHaveBeenCalledExactlyOnceWith(db, 'teams', docId);
+    expect(get).toHaveBeenCalledExactlyOnceWith(ref);
+  });
+
+  it('沒有文件定位時拒絕；寫入完成前不清快取', async () => {
+    await expectInvalid(() => writeTeamCover({}, NEW));
+    let finish!: () => void;
+    vi.mocked(fsRunTransaction).mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; }) as never);
+    const pending = writeTeamCover(team, NEW);
+    await vi.waitFor(() => expect(fsRunTransaction).toHaveBeenCalledTimes(1));
+    expect(invalidateTeams).not.toHaveBeenCalled();
+    finish();
+    await pending;
+    expect(invalidateTeams).toHaveBeenCalledTimes(1);
+  });
+
   it('文件不存在或交易失敗：拋錯且不清快取', async () => {
     await expect(writtenFor(null)).rejects.toThrow('team not found');
     vi.mocked(fsRunTransaction).mockRejectedValueOnce(new Error('offline'));

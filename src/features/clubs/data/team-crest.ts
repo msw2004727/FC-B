@@ -30,10 +30,6 @@ export function getTeamCrestCandidates(team: TeamDoc | null | undefined): string
   return [...new Set([...avatarValues(source), variantOf(source, 'card'), ...coverValues(source)].map(httpImage).filter(Boolean))];
 }
 
-export function getTeamCrestUrl(team: TeamDoc | null | undefined): string {
-  return getTeamCrestCandidates(team)[0] ?? '';
-}
-
 const https = (value: unknown): string => {
   const url = httpImage(value);
   return url.startsWith('https://') ? url : '';

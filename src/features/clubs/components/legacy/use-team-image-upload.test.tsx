@@ -2,7 +2,7 @@
  * 對應 A team-detail.js:347-618、image-upload.js:84-100／155-220，
  * 以及 firebase-crud.js:2131-2160 的頭像／封面流程契約測試。
  * Storage 沿用 images/teams/{teamId}_avatar_{ms}、
- * images/teams/{teamId}_cover_{ms}、images/teams/{teamId}_card_{ms}；
+ * images/teams/{teamId}_cover_{ms}；
  * 與 A 相同，沒有新增 Storage 路徑。
  * 隊徽寫 avatarUrl；封面只裁一次，寫入規則在 teams-write.test.ts；
  * updatedAt 由 teams-write 加入。

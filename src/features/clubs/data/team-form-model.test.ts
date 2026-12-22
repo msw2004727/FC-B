@@ -312,42 +312,15 @@ describe('buildUpdateTeamPatch', () => {
     });
   });
 
-  it('教學編輯逐欄保留設定與新圖片', () => {
+  it('教學編輯逐欄保留設定', () => {
     expect(buildUpdateTeamPatch({
       values: values({ type: 'education', eduAccepting: true }),
       contactLinks: contacts(),
-      image: 'original',
-      imageVariants: { cover: 'cover-url', card: 'card-url' },
     })).toEqual({
       ...expectedCommon(),
       type: 'education',
       teachingEnabled: true,
       eduSettings: { acceptingStudents: true, teachingEnabled: true },
-      image: 'cover-url',
-      imageVariants: { cover: 'cover-url', card: 'card-url' },
-    });
-  });
-
-  it('傳入 image 才包含；空 variants 不造成圖片欄位寫入', () => {
-    const args = { values: values(), contactLinks: contacts() };
-    expect(buildUpdateTeamPatch({ ...args, image: 'new-image' })).toEqual({
-      ...expectedCommon(), eduSettings: null, image: 'new-image',
-    });
-    expect(buildUpdateTeamPatch({ ...args, image: null })).toEqual({
-      ...expectedCommon(), eduSettings: null, image: null,
-    });
-    for (const imageVariants of [null, {}, { cover: '', card: '' }]) {
-      expect(buildUpdateTeamPatch({ ...args, imageVariants })).toEqual({
-        ...expectedCommon(), eduSettings: null,
-      });
-    }
-    expect(buildUpdateTeamPatch({
-      ...args, imageVariants: { card: 'card-only' },
-    })).toEqual({
-      ...expectedCommon(),
-      eduSettings: null,
-      image: 'card-only',
-      imageVariants: { card: 'card-only' },
     });
   });
 
@@ -400,7 +373,7 @@ describe('buildUpdateTeamPatch', () => {
       image: null, imageVariants: variants,
     });
     const patch = buildUpdateTeamPatch({
-      values: form, contactLinks: links, imageVariants: variants,
+      values: form, contactLinks: links,
     });
     expect(create.nationality).toBe(' 台灣 ');
     expect(create.founded).toBe('');
@@ -409,7 +382,7 @@ describe('buildUpdateTeamPatch', () => {
     create.leaders.push('新增');
     patch.coachNames.push('新增');
     create.contactLinks.splice(0);
-    if (patch.imageVariants) patch.imageVariants.cover = 'changed';
+    if (create.imageVariants) create.imageVariants.cover = 'changed';
     expect(JSON.stringify({ form, links, variants })).toBe(before);
     expect(patch.leaderNames).toEqual(['Alice', '舊經理']);
   });

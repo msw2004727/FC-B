@@ -32,7 +32,7 @@ import type {
   TeamFormStaffMember,
   TeamFormValues,
 } from '../../data/team-form-model';
-import { getTeamCrestUrl } from '../../data/team-crest';
+import { getTeamCrestCandidates } from '../../data/team-crest';
 import { teamImageCropOptions, type TeamImageKind } from '../../data/team-image-crop';
 import { getTeamCoverImageUrl } from '../../data/team-list-model';
 import { normalizeTeamContactLinks } from '../../data/team-contact-links';
@@ -327,8 +327,6 @@ function tags(members: TeamFormStaffMember[], unresolved: LegacyStaffName[]): St
   ];
 }
 
-// 與 use-team-image-upload 的 cover cropOptions 逐欄一致。
-// 不修改既有 hook，也不引入它的上傳／隱藏 input DOM。
 let cropperModule:
   Promise<typeof import('@/features/events/components/event-form/ImageCropper')> | null = null;
 
@@ -825,6 +823,8 @@ export function useTeamForm(props: TeamFormProps): TeamFormApi {
     );
   }
 
+  // 預覽只顯示 https；http 舊值跳過，換下一張候選。
+  const crestPreview = getTeamCrestCandidates(props.team).find(url => url.startsWith('https://'));
   const category = TEAM_CATEGORY_OPTIONS.find(option => option.key === values.type);
   // T-090：一般用戶建立與自建俱樂部編輯不開放「教學」分類（同 TeamSettingsModal）；12-07 俱樂部統一：管理員不受限（F3）。
   const categoryOptions = userCapabilityCreate
@@ -950,7 +950,7 @@ export function useTeamForm(props: TeamFormProps): TeamFormApi {
       remove: key => removeStaff('coaches', key),
     },
     image: {
-      crestUrl: images.crestDataUrl || (props.mode === 'edit' && getTeamCrestUrl(props.team)) || null,
+      crestUrl: images.crestDataUrl || (props.mode === 'edit' && crestPreview) || null,
       coverUrl: images.coverDataUrl || (props.mode === 'edit' && getTeamCoverImageUrl(props.team)) || null,
       pickFile,
       cropper,

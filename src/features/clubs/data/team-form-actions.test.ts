@@ -1133,6 +1133,8 @@ describe('submitEditTeam', () => {
     expect(await submitEditTeam(editInput({ images: { coverDataUrl: 'data:new-cover' } })))
       .toEqual({ ok: true, teamId, roleSyncOk: true });
     expect(mocks.updateDoc).toHaveBeenCalledTimes(1);
+    // 文件代號與公開 id 不同的舊俱樂部：寫到 _docId 那份。
+    expect(mocks.updateDoc.mock.calls[0]?.[0]).toEqual({ collection: 'teams', id: 'legacy-document' });
     const url = `https://example.test/teams/${teamId}_cover`;
     expect(editedFields()).toMatchObject({ name: '測試俱樂部', image: url, 'imageVariants.cover': url });
     expect(editedFields()).not.toHaveProperty('imageVariants');
