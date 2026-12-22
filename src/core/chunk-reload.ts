@@ -7,6 +7,8 @@
 // 取代：原本不能重載時顯示「有新版本可用」並 preventDefault，文案誤導且呼叫端拿到 undefined。
 
 import { REFRESH_TIMEOUT_MS, refreshThenReload } from './refresh-reload';
+import { isRouteLoadPending } from './route-load-pending';
+import { isTallyLoading } from './tally';
 import { canReloadAfterChunkFailure, evaluateReloadSafety, showChunkFailurePrompt, showReloadBusyToast } from './reload-safety';
 
 export const RELOAD_AT_KEY = 'fcb:chunk-reload-at';
@@ -119,6 +121,16 @@ function armReloadStallTimer(now: number, manualReload: () => void): void {
   }, REFRESH_TIMEOUT_MS + RELOAD_STALL_MS);
 }
 
+/**
+ * 使用次數統計的延後檔載入失敗：不重整、不提示，讓錯誤回到統計自己吞掉（顧問 §3.2069）。
+ * 三個條件都要成立：統計檔正在下載、沒有路由在載入、錯誤訊息有檔名時必須是統計檔（Safari 沒有檔名）。
+ */
+function isTallyFailure(event: Event): boolean {
+  if (!isTallyLoading() || isRouteLoadPending()) return false;
+  const message = String((event as Event & { payload?: unknown }).payload);
+  return !/\.(js|css)\b/.test(message) || message.includes('/tally-rt-');
+}
+
 export function installChunkReloadGuard(): void {
   if (typeof window === 'undefined') return;
   window.addEventListener('vite:preloadError', (event) => {
@@ -133,6 +145,7 @@ export function installChunkReloadGuard(): void {
       event.preventDefault();
       return;
     }
+    if (isTallyFailure(event)) return;
     const path = location.pathname;
     // 提示框一律手動重整：預設 canReload 只擋送出中。被擋時出吐司，並把剛才按掉的提示框放回。
     const manualReload = (): void => {

@@ -84,6 +84,13 @@ function purgeLegacyCaches(): void {
   }
 }
 
+let firstRun = false;
+
+/** 這次開頁是不是第一次寫入遷移旗標（＝這台裝置第一次用本站）。給使用次數統計分新舊裝置。 */
+export function wasFirstRun(): boolean {
+  return firstRun;
+}
+
 /** 換站一次性遷移：同步做完就寫旗標；Cache Storage 清理不等待。絕不拋錯、不阻擋啟動。 */
 export function runLegacyMigrationOnce(): void {
   let purge = false;
@@ -92,5 +99,6 @@ export function runLegacyMigrationOnce(): void {
   } catch {
     return;
   }
+  firstRun = purge;
   if (purge) purgeLegacyCaches();
 }

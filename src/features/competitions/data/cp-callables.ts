@@ -10,6 +10,7 @@
 import type { CompetitionCategory, CompetitionCover, CompetitionOrgs, DivisionInput, PaymentStatusWrite, ReportReason, Venue } from './types';
 import type { RichDoc } from '@/ui/rich-text';
 import { getCpFirebase } from './cp-firebase';
+import { tallyCall } from '@/core/tally';
 
 export type CpCallableName = 'cpHost' | 'cpEntry' | 'cpParticipant';
 
@@ -98,13 +99,17 @@ async function liveTransport(name: CpCallableName, data: Record<string, unknown>
 }
 
 async function callAction<T>(name: CpCallableName, data: Record<string, unknown>): Promise<T> {
-  const transport = isMockMode() ? mockTransport : liveTransport;
-  try {
-    return await transport(name, data) as T;
-  } catch (err) {
-    if (err instanceof Error && err.message.startsWith('[cp] 未註冊的 mock')) throw err;
-    throw toCpCallError(err);
-  }
+  const mock = isMockMode();
+  const transport = mock ? mockTransport : liveTransport;
+  const run = async (): Promise<T> => {
+    try {
+      return await transport(name, data) as T;
+    } catch (err) {
+      if (err instanceof Error && err.message.startsWith('[cp] 未註冊的 mock')) throw err;
+      throw toCpCallError(err);
+    }
+  };
+  return mock ? run() : tallyCall(name, data, run);
 }
 
 export interface CpScheduleInput {

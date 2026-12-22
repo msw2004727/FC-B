@@ -11,6 +11,8 @@ import { Component, Fragment } from 'preact';
 import type { ComponentChildren, ComponentType } from 'preact';
 import { Suspense, lazy as lazyComponent } from 'preact/compat';
 import { LocationProvider, Router, Route, lazy, useLocation } from 'preact-iso';
+// 型別宣告說主檔有 exec，實際沒有匯出；要從子路徑引用。
+import { exec } from 'preact-iso/router';
 import { TopBar } from '@/ui/TopBar';
 import { useQaSession } from '@/features/qa-login/data/qa-session';
 import { BottomNav } from '@/ui/BottomNav';
@@ -45,6 +47,7 @@ import {
 } from '@/core/route-loading';
 import { beginRouteLoad } from '@/core/route-load-pending';
 import { applyRouteMeta } from '@/core/route-meta';
+import { tallyPage } from '@/core/tally';
 import {
   markContentReady,
   setContentStallRetryHandler,
@@ -700,6 +703,15 @@ function RouteArea({
   useEffect(() => {
     applyRouteMeta(location.path || '/');
   }, [location.path]);
+
+  // 使用次數統計：路徑變動算一次瀏覽；分享連結等轉址完成再計。
+  const redirecting = redirect !== null;
+  useEffect(() => {
+    if (redirecting) return;
+    const path = location.path || '/';
+    tallyPage(() => routes.find((r) => exec(path, r.path, { path, query: {}, params: {} }))?.path ?? 'other');
+    // 只看路徑：功能開關變動時 routes 會換，不能因此多計一次。
+  }, [location.path, redirecting]);
 
   // M-045、M-046：標記返回起點；LINE／PWA 裝首頁返回保護哨兵（只在開站時一次）。
   useEffect(() => initBackGuard(), []);

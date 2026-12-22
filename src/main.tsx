@@ -18,7 +18,9 @@ import { initLocale } from './i18n/i18n';
 import { installChunkReloadGuard } from './core/chunk-reload';
 import { installFailedPreloadRecorder } from './core/failed-preloads';
 import { installErrorReporter, reportClientError } from './core/error-report';
-import { runLegacyMigrationOnce } from './core/legacy-migration';
+import { runLegacyMigrationOnce, wasFirstRun } from './core/legacy-migration';
+import { startTally } from './core/tally';
+import { getSettledViewerRole } from './features/profile/data/viewer';
 import { detectAndroidApp } from './core/android-app';
 import { initServiceWorker } from './core/sw-control';
 import { preloadEventDetailChunks } from './app/event-detail-preload';
@@ -44,6 +46,8 @@ installErrorReporter();
 // Android App（TWA）只在第一頁帶 referrer：開機就記下（審查登入入口用，3b）。
 detectAndroidApp();
 runLegacyMigrationOnce();
+// 使用次數統計（開關在 runtime-config.json 的 usage）：要在遷移之後，才分得出新舊裝置。
+startTally({ roleOf: getSettledViewerRole, firstRun: wasFirstRun });
 
 /** index.html 的開頁骨架只負責首屏外觀；第一次 render 前同步清掉（同一個 task 內，不會閃白）。 */
 function clearBootShell(root: HTMLElement): void {

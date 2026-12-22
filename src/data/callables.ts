@@ -11,6 +11,8 @@
 
 import type { Functions } from 'firebase/functions';
 
+import { tallyCall } from '@/core/tally';
+
 import type {
   AccountDeletionAdminRequest,
   AccountDeletionAdminResponse,
@@ -507,29 +509,32 @@ export async function callFn<N extends CallableName>(
     throw new Error(`[callFn] emulator 模式下禁止呼叫正式環境的 Functions：${name}（請改用 VITE_CALLABLE_MODE=mock）`);
   }
 
-  const [functionsMod, ctx] = await Promise.all([
-    import('firebase/functions'),
-    getFirebase(),
-  ]);
-  // 守門吞掉原錯誤時 Vite 回 undefined：在載入點標成載入失敗，免得解構變成看不出原因的 TypeError（顧問 §3.260）。
-  const { httpsCallable } = requireLoadedModule(functionsMod, 'firebase/functions');
+  // 使用次數統計：只記成功／被拒／系統錯誤，不改變結果與錯誤（core/tally.ts）。
+  return tallyCall(name, request, async () => {
+    const [functionsMod, ctx] = await Promise.all([
+      import('firebase/functions'),
+      getFirebase(),
+    ]);
+    // 守門吞掉原錯誤時 Vite 回 undefined：在載入點標成載入失敗，免得解構變成看不出原因的 TypeError（顧問 §3.260）。
+    const { httpsCallable } = requireLoadedModule(functionsMod, 'firebase/functions');
 
-  const region = CALLABLES[name].region;
-  const functions =
-    region === DEFAULT_FUNCTIONS_REGION
-      ? ctx.functions
-      : await getFunctionsForRegion(region);
+    const region = CALLABLES[name].region;
+    const functions =
+      region === DEFAULT_FUNCTIONS_REGION
+        ? ctx.functions
+        : await getFunctionsForRegion(region);
 
-  const callable = httpsCallable<RequestOf<N>, ResponseOf<N>>(
-    functions,
-    name,
-    options?.timeout ? { timeout: options.timeout } : undefined,
-  );
+    const callable = httpsCallable<RequestOf<N>, ResponseOf<N>>(
+      functions,
+      name,
+      options?.timeout ? { timeout: options.timeout } : undefined,
+    );
 
-  try {
-    const result = await callable(request);
-    return result.data;
-  } catch (err) {
-    throw toCallableError(err);
-  }
+    try {
+      const result = await callable(request);
+      return result.data;
+    } catch (err) {
+      throw toCallableError(err);
+    }
+  });
 }
