@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { _resetLeavingForTest, holdForSignIn, markLeaving } from './leaving';
 import { reportClientError } from './error-report';
 import {
   SW_ACTIVATE_WAIT_MS,
@@ -637,6 +638,22 @@ describe('activateWaitingAndReload', () => {
     a.d.skipWaiting.mockImplementation(() => { throw new Error('no waiting'); });
     expect(() => activateWaitingAndReload(a.d)).not.toThrow();
     await vi.advanceTimersByTimeAsync(SW_ACTIVATE_WAIT_MS);
+    expect(a.d.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['離站', markLeaving],
+    ['登入', () => { holdForSignIn(); }],
+  ])('等接管期間開始%s：先不 reload，結束後 1 秒內 reload 一次', async (_name, begin) => {
+    vi.useFakeTimers();
+    const a = activateDeps();
+    activateWaitingAndReload(a.d);
+    begin();
+    a.fire();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(a.d.reload).not.toHaveBeenCalled();
+    _resetLeavingForTest();
+    await vi.advanceTimersByTimeAsync(1_000);
     expect(a.d.reload).toHaveBeenCalledTimes(1);
   });
 

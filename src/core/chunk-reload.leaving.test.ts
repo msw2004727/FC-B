@@ -9,7 +9,7 @@ import {
   waitForChunkReloadCancelled,
 } from './chunk-reload';
 import { _resetFailedPreloadsForTest } from './failed-preloads';
-import { LEAVING_MS, _resetLeavingForTest, isLeaving, leavingEnded, markLeaving } from './leaving';
+import { LEAVING_MS, SIGN_IN_HOLD_MS, _resetLeavingForTest, holdForSignIn, isLeaving, leavingEnded, markLeaving, mustDeferReload } from './leaving';
 import { REFRESH_TIMEOUT_MS, _resetRefreshReloadForTest, _setRefreshReloadForTest, refreshThenReload } from './refresh-reload';
 import { _resetReloadSafetyForTest } from './reload-safety';
 import { _resetRouteLoadingForTest } from './route-loading';
@@ -206,6 +206,24 @@ describe('離站中的程式檔載入失敗', () => {
     void refreshThenReload();
     await vi.advanceTimersByTimeAsync(REFRESH_TIMEOUT_MS);
     expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('登入進行中但還沒離站：程式檔失敗照常自動重整（登入途中換版仍要能恢復）', async () => {
+    const release = holdForSignIn();
+    expect(fail()).toBe(true);
+    await vi.advanceTimersByTimeAsync(REFRESH_TIMEOUT_MS);
+    expect(reload).toHaveBeenCalledTimes(1);
+    release();
+    expect(mustDeferReload()).toBe(false);
+  });
+
+  it('舊的登入結束不會放掉新的；沒放開也會到期', async () => {
+    const first = holdForSignIn();
+    holdForSignIn();
+    first();
+    expect(mustDeferReload()).toBe(true);
+    await vi.advanceTimersByTimeAsync(SIGN_IN_HOLD_MS);
+    expect(mustDeferReload()).toBe(false);
   });
 
   it('沒有離站（正常換版）：第一次失敗自動重整、寫時間戳、錯誤攔下', async () => {

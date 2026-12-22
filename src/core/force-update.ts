@@ -5,6 +5,7 @@
 // 跨分頁煞車（顧問 §3.99）：同一個 minBuild 累計自動重整 6 次後只顯示按鈕，
 // 不再自動重整，也不會過一段時間自己恢復；換成別的 minBuild 才重算。
 
+import { mustDeferReload } from './leaving';
 import type { ReloadSafetyDecision } from './reload-safety';
 import type { RuntimeConfig } from './sw-control';
 
@@ -15,6 +16,8 @@ const PROBE_KEY = 'fcb:min-build-probe';
 
 const COOLDOWN_MS = 60_000;
 const PURGE_WAIT_MS = 5_000;
+/** 登入中或離站中，每隔這麼久再看一次。 */
+const DEFER_RECHECK_MS = 1_000;
 const DEFAULT_INTERVAL_MS = 3_000;
 const DEFAULT_FOREGROUND_MS = 600_000;
 /** 顧問 §3.99：同一個 minBuild 的自動重整次數，不含 10 分鐘滑動窗。 */
@@ -263,7 +266,8 @@ export function startForceUpdate(deps: ForceUpdateDeps): () => void {
   }
 
   function safety(): ReloadSafetyDecision {
-    if (deps.isSubmitting()) return { safe: false, reason: 'write-pending' };
+    // 登入中或離站中也延後：重整會蓋掉要去的 LINE 登入頁（顧問 §3.2080 第七點）。
+    if (deps.isSubmitting() || mustDeferReload()) return { safe: false, reason: 'write-pending' };
     return deps.evaluateSafety();
   }
 
@@ -340,13 +344,17 @@ export function startForceUpdate(deps: ForceUpdateDeps): () => void {
         sleep(PURGE_WAIT_MS),
       ]);
       if (stopped) return;
-      if (deps.isSubmitting()) {
-        // 清快取期間使用者開始送出：等送出結束再重載（次數已記，不能改回延後再評）
-        let off: () => void = () => {};
-        await new Promise<void>((resolve) => {
-          off = deps.onSubmittingIdle(() => resolve());
-        });
-        off();
+      // 清快取期間使用者開始送出、登入或離站：等結束再重載（次數已記，不能改回延後再評）
+      while (deps.isSubmitting() || mustDeferReload()) {
+        if (deps.isSubmitting()) {
+          let off: () => void = () => {};
+          await new Promise<void>((resolve) => {
+            off = deps.onSubmittingIdle(() => resolve());
+          });
+          off();
+        } else {
+          await sleep(DEFER_RECHECK_MS);
+        }
         if (stopped) return;
       }
     }

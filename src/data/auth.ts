@@ -26,7 +26,7 @@ import { callFn } from './callables';
 import { isReviewerMode, noteReviewerAuthUid, rememberReviewerUid } from './reviewer-mode';
 import { getFirebase, shouldUseEmulator } from './firebase';
 import { _resetLiffInitForTest, ensureLiffInit, isLiffSdkLoadError } from './liff-init';
-import { markLeaving } from '@/core/leaving';
+import { holdForSignIn, markLeaving } from '@/core/leaving';
 import { hurryTally, tally } from '@/core/tally';
 import {
   buildCleanLoginRedirectUri,
@@ -239,6 +239,7 @@ export async function signIn(options: { interactive?: boolean; auto?: boolean } 
   if (!returning && !late && !hintContinues) tally(options.auto ? 'fl_autologin_1' : 'fl_login_1');
   hintContinues = false;
   hurryTally();
+  const release = holdForSignIn();
   const run = runSignIn(interactive);
   inflightSignIn = run;
   try {
@@ -252,6 +253,7 @@ export async function signIn(options: { interactive?: boolean; auto?: boolean } 
     if (failed || (returning && !interactive)) tally('fx_login_failed');
     throw err;
   } finally {
+    release();
     if (inflightSignIn === run) inflightSignIn = null;
   }
 }

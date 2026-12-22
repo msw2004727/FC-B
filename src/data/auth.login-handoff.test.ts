@@ -115,6 +115,19 @@ describe('導向 LINE 前先標記離站（顧問 §3.2078）', () => {
     }
   });
 
+  it('登入一開始就擋住自動更新的重整；失敗後放開，載入守門用的離站標記不受影響', async () => {
+    const leaving = await import('@/core/leaving');
+    let failInit: (err: Error) => void = () => {};
+    h.liff.init.mockImplementation(() => new Promise((_resolve, reject) => { failInit = reject; }));
+    const pending = auth.signIn().catch(() => undefined);
+    expect(leaving.mustDeferReload()).toBe(true);
+    expect(leaving.isLeaving()).toBe(false);
+    await vi.waitFor(() => expect(h.liff.init).toHaveBeenCalled());
+    failInit(new Error('init'));
+    await pending;
+    expect(leaving.mustDeferReload()).toBe(false);
+  });
+
   it('沒有真的導向（轉交等待中）就不標記', async () => {
     setPlatform(IPHONE, 5, true);
     auth.acknowledgeMobileLoginHint();
