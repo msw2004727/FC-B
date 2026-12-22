@@ -1,9 +1,9 @@
 {
-  "sha256": "b1c4aacc1e1e387c332540c38371c812b9062f01069576315bc9a1cb909a3e82",
-  "storageSha256": "4562fa9949957122b288deb31642a87ea21f2f72dc5dcb1ea1389a108df8169d",
-  "copiedAt": "2026-12-15T12:17:49.636Z",
-  "fcRef": "4f8439f827cf8a1d633bdb6a0edecc551f451fca",
-  "fcHead": "4f8439f827cf8a1d633bdb6a0edecc551f451fca",
+  "sha256": "9ac400e1a49495ac51bfbb80bfa9f46475a2e6a647328ed1ed64978dafa6ece7",
+  "storageSha256": "9e81dac3bc031582be08afb3144265c8554c791b353a34ca7d1751c85c2ff854",
+  "copiedAt": "2026-12-22T16:52:46.913Z",
+  "fcRef": "4694ce2b9db402d659318ade4e3132940870f83b",
+  "fcHead": "4694ce2b9db402d659318ade4e3132940870f83b",
   "asiaMainRules": {
     "file": "asia-main.rules",
     "sha256": "b5dc28a6e9d889005f7b07cdbcdbfd4834324d70f5a761f6ac6f8bda13c50c16",
