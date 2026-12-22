@@ -17,15 +17,21 @@ function parseGrantCodes(source: string): string[] {
   return strings.map(match => match[1] ?? match[2]!);
 }
 
+/**
+ * Rules 先加、前端頁面還沒做的碼，只准列在這裡。後台使用統計頁上線時移除：
+ * 前端補上這個碼後，下面的比對會紅，提醒把例外刪掉。
+ */
+const RULES_ONLY_PENDING = ['admin.usage.entry'];
+
 describe('M20 B 與同步 Rules 個別授權集合 parity', () => {
   const rulesPath = resolve(__dirname, '../../../../emulator/firestore.rules');
-  it('兩方向差集必須皆空，兩邊都不含 admin.roles.entry', () => {
+  it('兩方向差集必須皆空（只准 RULES_ONLY_PENDING 暫時例外），兩邊都不含 admin.roles.entry', () => {
     const rules = new Set(parseGrantCodes(readFileSync(rulesPath, 'utf8')));
     const client = new Set(getUserPermissionGrantAllowedCodes());
     const onlyB = [...client].filter(code => !rules.has(code)).sort();
     const onlyRules = [...rules].filter(code => !client.has(code)).sort();
     const message = '僅 B：' + JSON.stringify(onlyB) + '；僅 Rules：' + JSON.stringify(onlyRules);
-    expect({ onlyB, onlyRules }, message).toEqual({ onlyB: [], onlyRules: [] });
+    expect({ onlyB, onlyRules }, message).toEqual({ onlyB: [], onlyRules: RULES_ONLY_PENDING });
     expect(client.has('admin.roles.entry'), 'B 不得提供權限管理入口碼').toBe(false);
     expect(rules.has('admin.roles.entry'), 'Rules 不得提供權限管理入口碼').toBe(false);
   });

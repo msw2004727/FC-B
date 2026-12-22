@@ -76,8 +76,13 @@ describe('會員文件欄位白名單 × Rules users 區塊', () => {
 
   it('登入更新欄位與 Rules isSafeLoginUpdate() 的 hasOnly 完全相同，且 Rules 有 owner＋isSafeLoginUpdate 的 update 路徑', () => {
     expect([...USER_DOC_LOGIN_UPDATE_FIELDS].sort()).toEqual(hasOnlyListIn('isSafeLoginUpdate').sort());
-    expect(usersBlock()).toMatch(/\(isOwner\(userId\) && isSafeLoginUpdate\(\)\)/);
-    expect(usersBlock()).toMatch(/allow create: if isSafeUserRootCreate\(\);/);
+    // 建立與登入更新外面都要有 reviewOk()（審查帳號未過期、總開關開著才放行；一般使用者恆為真），少了就要紅。
+    // 先去掉註解，並確認各只有一條路徑，避免另外多一條沒包的。
+    const code = usersBlock().replace(/\/\/[^\n\r]*/g, '');
+    expect(code).toMatch(/\(isOwner\(userId\) && reviewOk\(\) && isSafeLoginUpdate\(\)\)/);
+    expect(code.match(/isSafeLoginUpdate\(\)/g)).toHaveLength(2); // 函式定義＋一次呼叫
+    expect(code).toMatch(/allow create: if reviewOk\(\) && \(isSafeUserRootCreate\(\)\);/);
+    expect(code.match(/allow [\w, ]*\b(?:create|write)\b/g)).toHaveLength(1);
   });
 
   it('登入更新不碰自填資料更新禁止的欄位（uid、lineUserId、role、exp、level、createdAt…）', () => {
