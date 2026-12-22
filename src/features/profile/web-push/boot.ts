@@ -6,6 +6,7 @@
 // 流程模組（flows）按需載入：右上角登出也會 import 本檔，本檔的靜態相依越少，首頁主程式裡的相依清單越短。
 
 import { on } from '@/core/events';
+import { markLeaving } from '@/core/leaving';
 import { evaluateReloadSafety } from '@/core/reload-safety';
 import { getLastKnownAuthUid } from '@/data/auth';
 
@@ -88,8 +89,10 @@ export function handleWebPushOpenMessage(event: MessageEvent, env: OpenMessageEn
     if (!data || data.type !== WEB_PUSH_OPEN_MESSAGE || data.v !== 1 || !port) return;
     const path = sanitizeOpenPath(data.path, env.origin);
     if (env.isSafe()) {
-      if (isStaticSitePath(path)) (env.assign ?? ((p: string) => location.assign(p)))(path);
-      else env.route(path);
+      if (isStaticSitePath(path)) {
+        markLeaving();
+        (env.assign ?? ((p: string) => location.assign(p)))(path);
+      } else env.route(path);
       port.postMessage({ v: 1, result: 'routed' });
     } else {
       port.postMessage({ v: 1, result: 'kept' });

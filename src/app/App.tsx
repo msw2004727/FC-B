@@ -22,6 +22,7 @@ import { AppConfirmHost } from '@/ui/AppConfirm';
 import { ToastHost } from '@/ui/ToastHost';
 import { toast } from '@/ui/Toast';
 import { isChunkReloadScheduled, waitForChunkReloadCancelled } from '@/core/chunk-reload';
+import { leavingEnded } from '@/core/leaving';
 import { isModuleLoadFailure, moduleLoadFailedError } from '@/core/module-load-error';
 import { isSubmitting } from '@/core/submit-guard';
 import { showReloadBusyToast } from '@/core/reload-safety';
@@ -195,6 +196,8 @@ function getRouteComponent(load: FeatureRoute['load'], routePath = ''): Componen
         const error = moduleLoadFailedError(routePath || 'route');
         return { default: () => { throw error; } } as Awaited<ReturnType<FeatureRoute['load']>>;
       } catch (error: unknown) {
+        // 離站中被取消的下載：停在載入中，離站沒成才顯示可重試的錯誤畫面（顧問 §3.2078）。
+        await leavingEnded();
         return { default: () => { throw error; } } as Awaited<ReturnType<FeatureRoute['load']>>;
       }
     };

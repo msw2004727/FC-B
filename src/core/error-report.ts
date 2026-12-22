@@ -11,6 +11,7 @@
 import type { Firestore } from 'firebase/firestore';
 
 import { RELOAD_AT_KEY } from './chunk-reload';
+import { isLeaving } from './leaving';
 import { formatTaipei } from './taipei-time';
 import { readAppVersion } from './app-meta';
 import { MODULE_LOAD_FAILED_CODE, MODULE_LOAD_FAILURE_RE } from './module-load-error';
@@ -371,13 +372,15 @@ function enqueue(context: string, err: unknown): void {
   if (isReviewerExpectedDenial(err)) return;
   const parsed = parseError(err);
   if (isNoise(parsed.errorMessage)) return;
+  const moduleLoad = MODULE_LOAD_FAILURE_RE.test(parsed.errorMessage) || parsed.errorCode === MODULE_LOAD_FAILED_CODE;
+  // 正在離站：瀏覽器取消下載不是真的失敗，不上報（顧問 §3.2078）。樣式檔的訊息由 Vite 組成，不在上面那組裡。
+  if (isLeaving() && (moduleLoad || parsed.errorMessage.startsWith('Unable to preload CSS'))) return;
   const key = `${context}|${parsed.errorCode}|${parsed.errorMessage}`;
   if (seen.has(key)) return;
   if (isBudgetClosed(Date.now())) return;
   seen.add(key);
   reserved += 1;
   // 出錯當下就讀：persist 前要等登入還原（最多 8 秒），那時頁面狀態已經變了。
-  const moduleLoad = MODULE_LOAD_FAILURE_RE.test(parsed.errorMessage) || parsed.errorCode === MODULE_LOAD_FAILED_CODE;
   const diag = moduleLoad ? readModuleLoadDiag() : '';
   const run = chain.then(() => persist(context, parsed, key, diag, moduleLoad));
   chain = run.then(() => undefined, () => undefined);

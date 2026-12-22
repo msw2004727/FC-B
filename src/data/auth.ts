@@ -26,6 +26,7 @@ import { callFn } from './callables';
 import { isReviewerMode, noteReviewerAuthUid, rememberReviewerUid } from './reviewer-mode';
 import { getFirebase, shouldUseEmulator } from './firebase';
 import { _resetLiffInitForTest, ensureLiffInit, isLiffSdkLoadError } from './liff-init';
+import { markLeaving } from '@/core/leaving';
 import { hurryTally, tally } from '@/core/tally';
 import {
   buildCleanLoginRedirectUri,
@@ -409,9 +410,11 @@ async function redirectToLineLogin(
     const handoff = await import('@/features/login-handoff/start');
     const uri = await handoff.beginLoginHandoff(redirectUri);
     if (uri === null) throw new LoginRedirectingError();
+    markLeaving();
     liff.login({ redirectUri: uri });
     throw new LoginRedirectingError();
   }
+  markLeaving();
   if (redirectUri === new URL('/', location.origin).toString()) {
     liff.login();
   } else {

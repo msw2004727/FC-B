@@ -6,6 +6,7 @@
 // 而且不 preventDefault：讓原錯誤照常丟給呼叫端，避免 Vite 回 undefined 讓呼叫端解構再出另一種錯。
 // 取代：原本不能重載時顯示「有新版本可用」並 preventDefault，文案誤導且呼叫端拿到 undefined。
 
+import { isLeaving, leavingEnded, watchLeaving } from './leaving';
 import { REFRESH_TIMEOUT_MS, refreshThenReload } from './refresh-reload';
 import { isRouteLoadPending } from './route-load-pending';
 import { isTallyLoading } from './tally';
@@ -131,8 +132,14 @@ function isTallyFailure(event: Event): boolean {
   return !/\.(js|css)\b/.test(message) || message.includes('/tally-rt-');
 }
 
+async function afterLeaving(run: () => void): Promise<void> {
+  await leavingEnded();
+  run();
+}
+
 export function installChunkReloadGuard(): void {
   if (typeof window === 'undefined') return;
+  watchLeaving();
   window.addEventListener('vite:preloadError', (event) => {
     const storage = (() => {
       try { return sessionStorage; } catch { return null; }
@@ -157,6 +164,16 @@ export function installChunkReloadGuard(): void {
         },
       });
     };
+    const promptManual = (): void => {
+      prompted = true;
+      showChunkFailurePrompt(manualReload, 'chunk-load');
+    };
+    // 正在離站（顧問 §3.2078）：多半是瀏覽器取消下載，不重整、不寫時間戳；離站沒成才出手動提示。
+    // 不 preventDefault：呼叫端拿到原錯誤（攔下會變成 undefined）；路由在 App 等離站結束才顯示錯誤畫面。
+    if (isLeaving()) {
+      void afterLeaving(promptManual);
+      return;
+    }
     const handled = handleChunkLoadFailure({
       storage,
       now: () => now,
@@ -175,10 +192,7 @@ export function installChunkReloadGuard(): void {
         });
       },
       canReload: () => canReloadAfterChunkFailure().safe,
-      onBlocked: () => {
-        prompted = true;
-        showChunkFailurePrompt(manualReload, 'chunk-load');
-      },
+      onBlocked: promptManual,
     });
     if (handled) {
       scheduledAt = now;

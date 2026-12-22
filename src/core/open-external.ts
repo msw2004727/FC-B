@@ -2,6 +2,7 @@
 // 必須在點擊事件裡同步呼叫，不能先 await，否則瀏覽器會擋彈窗。
 
 import { isLikelyMiniAppUserAgent } from '@/data/login-redirect';
+import { markLeaving } from './leaving';
 
 export const EXTERNAL_WINDOW_NAME = 'toosterx_external';
 
@@ -33,6 +34,12 @@ export function _setLocationAssignForTest(fn: ((url: string) => void) | null): v
 export function _resetOpenExternalForTest(): void {
   getLiff = () => null;
   assignImpl = assignLocation;
+}
+
+/** 同分頁整頁換頁：先標記離站，載入守門才不會把被取消的下載當成失敗。 */
+function leaveTo(url: string): void {
+  markLeaving();
+  assignImpl(url);
 }
 
 function httpUrl(value: string): URL | null {
@@ -128,7 +135,7 @@ export function openExternal(url: string): void {
 
   // LINE 自家網址只在 LINE 裡（內建瀏覽器／Mini App）留在原層；一般瀏覽器照外連開共用分頁，不把本站換掉（Opus 複審 P2-1）。
   if ((isLineOwnedHost(parsed.hostname) && lineUserAgent()) || parsed.origin === location.origin) {
-    assignImpl(raw);
+    leaveTo(raw);
     return;
   }
 
@@ -205,5 +212,5 @@ export function openStaticPage(path: string): void {
     window.open(path, '_blank', 'noopener,noreferrer');
     return;
   }
-  assignImpl(path);
+  leaveTo(path);
 }

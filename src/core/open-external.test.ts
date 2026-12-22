@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { _resetLeavingForTest, isLeaving } from './leaving';
 import {
   EXTERNAL_WINDOW_NAME,
   _resetOpenExternalForTest,
@@ -18,6 +19,7 @@ function stubUa(ua: string): void {
 }
 
 afterEach(() => {
+  _resetLeavingForTest();
   _resetOpenExternalForTest();
   vi.restoreAllMocks();
   try {
@@ -373,5 +375,21 @@ describe('openStaticPage', () => {
     openStaticPage('/terms');
     expect(open).toHaveBeenCalledWith('/terms', '_blank', 'noopener,noreferrer');
     expect(assign).not.toHaveBeenCalled();
+  });
+});
+
+describe('離站標記（顧問 §3.2078）', () => {
+  it('同分頁整頁換頁前就標記；另開視窗不標記', () => {
+    stubUa(CHROME);
+    vi.spyOn(window, 'open').mockReturnValue(null);
+    openExternal('https://example.com/');
+    expect(isLeaving()).toBe(false);
+
+    const seen: Array<[string, boolean]> = [];
+    _setLocationAssignForTest((url) => { seen.push([url, isLeaving()]); });
+    openExternal(`${location.origin}/a`);
+    _resetLeavingForTest();
+    openStaticPage('/terms');
+    expect(seen).toEqual([[`${location.origin}/a`, true], ['/terms', true]]);
   });
 });

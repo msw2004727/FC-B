@@ -7,6 +7,7 @@ import { RELOAD_AT_KEY, RELOAD_STALL_MS, _resetChunkReloadGuardForTest, installC
 import { _resetContentStallForTest } from '@/core/content-stall';
 import { reportClientError } from '@/core/error-report';
 import { _resetFailedPreloadsForTest, installFailedPreloadRecorder } from '@/core/failed-preloads';
+import { LEAVING_MS, _resetLeavingForTest, markLeaving } from '@/core/leaving';
 import { isModuleLoadFailure } from '@/core/module-load-error';
 import { _resetForTest, registerFeatures } from '@/core/feature-registry';
 import type { FeatureManifest } from '@/core/feature-types';
@@ -132,6 +133,44 @@ describe('App：活動詳情 chunk 載入失敗（自動重載被擋或已用過
     await waitFor(() => expect(container.querySelector('.error-fallback, [role="alert"]')).not.toBeNull());
     expect(prompt()).toBeNull();
     expect(container.querySelector('header')).not.toBeNull();
+  });
+});
+
+describe('離站中路由程式檔被取消（顧問 §3.2078）', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    _resetForTest();
+    registerFeatures(manifests);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    reported.mockClear();
+    sessionStorage.clear();
+    window.history.replaceState({}, '', '/events/e1');
+  });
+
+  afterEach(() => {
+    cleanup();
+    _resetLeavingForTest();
+    _resetReloadSafetyForTest();
+    _resetRouteLoadPendingForTest();
+    _resetChunkReloadGuardForTest();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    sessionStorage.clear();
+    window.history.replaceState({}, '', '/');
+  });
+
+  it('離站期間不出錯誤畫面；頁面還在、標記過期後出錯誤畫面與提示，可重試', async () => {
+    markLeaving();
+    const { container } = render(<App />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(LEAVING_MS - 100); });
+    expect(container.querySelector('.error-fallback')).toBeNull();
+    expect(prompt()).toBeNull();
+    expect(reported.mock.calls.filter(([, err]) => isModuleLoadFailure(err))).toHaveLength(0);
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
+    expect(container.querySelector('.error-fallback button')).not.toBeNull();
+    expect(prompt()?.dataset.mode).toBe('chunk');
+    expect(sessionStorage.getItem(RELOAD_AT_KEY)).toBeNull();
+    expect(reported.mock.calls.filter(([, err]) => isModuleLoadFailure(err))).toHaveLength(1);
   });
 });
 

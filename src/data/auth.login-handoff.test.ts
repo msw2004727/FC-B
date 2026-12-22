@@ -88,6 +88,42 @@ afterEach(() => {
   history.replaceState(null, '', '/');
 });
 
+describe('導向 LINE 前先標記離站（顧問 §3.2078）', () => {
+  async function leavingAtLogin(): Promise<{ at: boolean[]; reset: () => void }> {
+    const leaving = await import('@/core/leaving');
+    const at: boolean[] = [];
+    h.liff.login.mockImplementation(() => { at.push(leaving.isLeaving()); });
+    return { at, reset: () => { leaving._resetLeavingForTest(); h.liff.login.mockReset(); } };
+  }
+
+  it.each([
+    ['首頁', '/', false],
+    ['其他頁', '/activities', false],
+    ['主畫面轉交', '/', true],
+  ])('%s', async (_name, path, standalone) => {
+    if (standalone) {
+      setPlatform(IPHONE, 5, true);
+      auth.acknowledgeMobileLoginHint();
+    }
+    history.replaceState(null, '', path);
+    const { at, reset } = await leavingAtLogin();
+    try {
+      await auth.signIn().catch(() => undefined);
+      expect(at).toEqual([true]);
+    } finally {
+      reset();
+    }
+  });
+
+  it('沒有真的導向（轉交等待中）就不標記', async () => {
+    setPlatform(IPHONE, 5, true);
+    auth.acknowledgeMobileLoginHint();
+    h.begin.mockResolvedValue(null);
+    await auth.signIn().catch(() => undefined);
+    expect((await import('@/core/leaving')).isLeaving()).toBe(false);
+  });
+});
+
 describe('主畫面登入轉交', () => {
   it('主畫面模式帶 fcbHandoff 呼叫 liff.login，首頁也帶乾淨 redirectUri', async () => {
     setPlatform(IPHONE, 5, true);
