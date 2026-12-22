@@ -1,7 +1,8 @@
 // 站長 11-21 指示「我要預設是站內賽事」（點底部「賽事」頁籤進來就看到站內）：沒有 ?src 的人一律先畫站內
 // （切換列＋站內骨架），不先閃外部清單。取代顧問 11-20 方案 2「這台裝置上次閘門有過（fcb:cp-inapp-seen:v1）、
 // 上次是登入狀態（fcb:signed-in）才先畫站內」；賽事頁不再讀寫那個本機線索。檔名沿用，內容改成預設站內的五種情況：
-// 1. 閘門判定沒過 → 外部，切換列照原本條件；2. 閘門逾時／讀取不回 → 12 秒上限退回外部，不卡骨架；
+// 1. 閘門判定 denied → 外部，不畫切換列；2. 讀取失敗／逾時／12 秒上限 → 留在站內顯示失敗畫面與重試
+// （不再退回外部、不再關閘；自動重試與 chunk 重試見 TournamentsPage.inapp-retry.test.tsx）；
 // 3. 點過切換（?src=in／?src=ext）以網址為準；4. 返回或從外部連結回來不搶回站內；5. 不先閃外部清單。
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/preact';
 import { LocationProvider, Route, Router } from 'preact-iso';
@@ -30,10 +31,11 @@ vi.mock('@/feature-overrides', () => ({
   FEATURE_OVERRIDES: { competitions: true },
 }));
 
-type Report = (open: boolean, reason?: 'denied') => void;
+type Report = (open: boolean, reason?: 'denied' | 'error' | 'chunk') => void;
 const gateCtl = vi.hoisted(() => ({
   mounts: 0,
-  report: null as null | ((open: boolean, reason?: 'denied') => void),
+  fresh: [] as boolean[],
+  report: null as null | ((open: boolean, reason?: 'denied' | 'error' | 'chunk') => void),
   ready: null as null | (() => void),
 }));
 
@@ -41,13 +43,14 @@ vi.mock('@/features/competitions/components/InAppSection', async () => {
   const { useEffect, useRef } = await import('preact/hooks');
   const { h } = await import('preact');
   return {
-    InAppSection: (props: { active: boolean; onGate?: Report; onReady?: () => void }) => {
+    InAppSection: (props: { active: boolean; fresh?: boolean; onGate?: Report; onReady?: () => void }) => {
       const onGate = useRef(props.onGate);
       onGate.current = props.onGate;
       const onReady = useRef(props.onReady);
       onReady.current = props.onReady;
       useEffect(() => {
         gateCtl.mounts += 1;
+        gateCtl.fresh.push(Boolean(props.fresh));
         gateCtl.report = (open, reason) => onGate.current?.(open, reason);
         gateCtl.ready = () => onReady.current?.();
       }, []);
@@ -131,7 +134,7 @@ async function tick(ms = 0): Promise<void> {
   }
 }
 
-async function report(open: boolean, reason?: 'denied'): Promise<void> {
+async function report(open: boolean, reason?: 'denied' | 'error' | 'chunk'): Promise<void> {
   await act(async () => {
     gateCtl.report?.(open, reason);
     // 正式元件通過後還要讀清單才 onReady；這裡預設一起送，需要分開的案例用 reportOpenOnly。
@@ -156,6 +159,7 @@ function srcTab(name: '站內賽事' | '外部賽事'): HTMLElement | null {
 const pendingSkeleton = (): Element | null => document.querySelector('[data-cp-pending-in]');
 const inApp = (): Element | null => document.querySelector('[data-inapp]');
 const extCard = (): HTMLElement | null => screen.queryByText('2027 春季聯賽');
+const gateAttr = (): string | null => document.querySelector('.tournaments-root')?.getAttribute('data-cp-gate') ?? null;
 
 /** 舊版留下的本機線索（站長 11-21 起賽事頁不再讀寫，只用來確認有沒有都一樣）。 */
 function seedOldHint(): void {
@@ -176,6 +180,7 @@ beforeEach(async () => {
   _resetForTest();
   localStorage.clear();
   gateCtl.mounts = 0;
+  gateCtl.fresh = [];
   gateCtl.report = null;
   gateCtl.ready = null;
   history.replaceState(null, '', '/tournaments');
@@ -295,15 +300,32 @@ describe('情況 1：閘門判定沒過 → 外部，切換列照原本的條件
     expect(pendingSkeleton()).toBeNull();
     expect(srcTab('站內賽事')).toBeNull();
     expect(srcTab('外部賽事')).toBeNull();
+    expect(gateAttr()).toBe('closed');
+    expect(gateCtl.mounts).toBe(1);
   });
 
-  it('讀取失敗（沒有 denied）：退回外部、沒有切換列', async () => {
+  it('讀取失敗（沒有 denied）：gate 留 pending、切換列與骨架留著；1 秒後自動重掛一次，再失敗顯示失敗畫面', async () => {
     draw();
     await tick();
-    await report(false);
-    expect(extCard()).toBeTruthy();
+    expect(gateCtl.mounts).toBe(1);
+    await report(false, 'error');
+    expect(gateAttr()).toBe('pending');
+    expect(srcTab('站內賽事')?.getAttribute('aria-selected')).toBe('true');
+    expect(pendingSkeleton()).toBeTruthy();
+    expect(inApp()).toBeNull();
+    expect(extCard()).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+
+    await tick(1_000);
+    expect(gateCtl.mounts).toBe(2);
+    expect(gateCtl.fresh).toEqual([false, true]);
+    expect(pendingSkeleton()).toBeTruthy();
+
+    await report(false, 'error');
+    expect(screen.getByRole('alert')).toBeTruthy();
     expect(pendingSkeleton()).toBeNull();
-    expect(srcTab('站內賽事')).toBeNull();
+    expect(extCard()).toBeNull();
+    expect(gateCtl.mounts).toBe(2);
   });
 
   it('在站內時閘門重判 denied（例如登出）：退回外部；晚到的通過不搶回站內', async () => {
@@ -460,8 +482,9 @@ describe('情況 4：從外部連結或返回鍵回來，不把使用者搶回�
   });
 });
 
-// 單一上限（顧問 11-20 退修）：從進頁起算，涵蓋「閘門定案＋站內清單讀好」；取代閘門 2 秒逾時與通過後另計 8 秒（Opus 審 P2-2）。
-describe('情況 2：閘門逾時或讀取不回 → 12 秒上限退回外部，不卡骨架', () => {
+// 單一上限（顧問 11-20 退修）：從進頁起算，涵蓋「閘門定案＋站內清單讀好」；
+// 新行為（站長 12-22）：到上限顯示站內失敗畫面，不退回外部、不關閘；晚到的通過或讀好直接顯示站內。
+describe('情況 2：閘門逾時或讀取不回 → 12 秒上限顯示站內失敗畫面（不退回外部、不關閘）', () => {
   // 顧問 11-20 上限裁定：12 秒，不與外部清單的 8 秒共用。
   it('上限是 12 秒，與外部清單的 8 秒是不同常數', () => {
     expect(COMPETITIONS_PREFER_IN_CAP_MS).toBe(12_000);
@@ -478,36 +501,44 @@ describe('情況 2：閘門逾時或讀取不回 → 12 秒上限退回外部，
     expect(sdk.getDocs).toHaveBeenCalledTimes(1);
   });
 
-  it('閘門到上限都沒定案：這一次改看外部、切換列留著；晚到的通過不搶回站內', async () => {
+  it('閘門到上限都沒定案：顯示站內失敗畫面、不退回外部、不關閘；晚到的通過直接顯示站內', async () => {
     draw();
     await tick(COMPETITIONS_PREFER_IN_CAP_MS - 100);
     expectFirstFrameInApp();
+    expect(gateCtl.mounts).toBe(1);
     await tick(200);
     expect(pendingSkeleton()).toBeNull();
-    expect(extCard()).toBeTruthy();
-    expect(srcTab('外部賽事')?.getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('alert')).toBeTruthy();
+    expect(extCard()).toBeNull();
+    expect(gateAttr()).toBe('pending');
+    expect(srcTab('站內賽事')?.getAttribute('aria-selected')).toBe('true');
     await report(true);
-    expect(srcTab('外部賽事')?.getAttribute('aria-selected')).toBe('true');
-    expect(inApp()).toBeNull();
+    expect(gateAttr()).toBe('open');
+    expect(inApp()).toBeTruthy();
+    expect(extCard()).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(gateCtl.mounts).toBe(1);
   });
 
-  it('閘門通過但站內清單一直沒好：上限從進頁算（不是從通過算），之後讀好也不搶回站內', async () => {
+  it('閘門通過但站內清單一直沒好：上限從進頁算（不是從通過算），上限顯示失敗畫面，之後讀好直接顯示站內', async () => {
     draw();
     await tick(5_000);
     await reportOpenOnly();
     expect(pendingSkeleton()).toBeTruthy();
     await tick(COMPETITIONS_PREFER_IN_CAP_MS - 5_000 + 100);
     expect(pendingSkeleton()).toBeNull();
-    expect(extCard()).toBeTruthy();
-    expect(srcTab('外部賽事')?.getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('alert')).toBeTruthy();
+    expect(extCard()).toBeNull();
     await act(async () => {
       gateCtl.ready?.();
     });
     await tick();
-    expect(srcTab('外部賽事')?.getAttribute('aria-selected')).toBe('true');
+    expect(inApp()).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(gateCtl.mounts).toBe(1);
   });
 
-  it('網址明確 ?src=in、閘門已通過但清單還在讀：到上限仍以網址為準（不改成外部）', async () => {
+  it('網址明確 ?src=in、閘門已通過但清單還在讀：到上限顯示站內失敗畫面（不改成外部）', async () => {
     history.replaceState(null, '', '/tournaments?src=in');
     draw();
     await tick();
@@ -515,20 +546,25 @@ describe('情況 2：閘門逾時或讀取不回 → 12 秒上限退回外部，
     await tick(COMPETITIONS_PREFER_IN_CAP_MS + 100);
     expect(srcTab('站內賽事')?.getAttribute('aria-selected')).toBe('true');
     expect(extCard()).toBeNull();
+    expect(screen.getByRole('alert')).toBeTruthy();
+    expect(gateCtl.mounts).toBe(1);
   });
 
-  it('網址 ?src=in、閘門到上限都沒定案：當作沒過退回外部（不畫切換、不卡骨架）；晚到的通過照網址回站內', async () => {
+  it('網址 ?src=in、閘門到上限都沒定案：顯示站內失敗畫面（不關閘、不退回外部）；晚到的通過直接站內', async () => {
     history.replaceState(null, '', '/tournaments?src=in');
     draw();
     await tick(COMPETITIONS_PREFER_IN_CAP_MS - 100);
     expectFirstFrameInApp();
     await tick(200);
     expect(pendingSkeleton()).toBeNull();
-    expect(extCard()).toBeTruthy();
-    expect(srcTab('站內賽事')).toBeNull();
-    expect(document.querySelector('.tournaments-root')?.getAttribute('data-cp-gate')).toBe('closed');
+    expect(screen.getByRole('alert')).toBeTruthy();
+    expect(extCard()).toBeNull();
+    expect(gateAttr()).toBe('pending');
+    expect(srcTab('站內賽事')).toBeTruthy();
     await report(true);
     expect(srcTab('站內賽事')?.getAttribute('aria-selected')).toBe('true');
     expect(inApp()).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(gateCtl.mounts).toBe(1);
   });
 });

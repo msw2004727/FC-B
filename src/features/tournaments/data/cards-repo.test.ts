@@ -308,3 +308,18 @@ describe('newTournamentCardId', () => {
     expect(newTournamentCardId()).toMatch(/^tc_\d{13}_[a-z0-9]+$/);
   });
 });
+
+// 顧問 §3.2062：連不上伺服器、本機也沒有資料時，不得當成「目前沒有賽事」。
+describe('loadTournamentCards：離線', () => {
+  const load = (docs: Array<{ id: string; data: Record<string, unknown> }>, fromCache: boolean) => {
+    const env = makeEnv(docs);
+    env.getDocs.mockResolvedValue({ docs: docs.map((d) => ({ id: d.id, data: () => d.data })), metadata: { fromCache } } as never);
+    return loadTournamentCards(env.deps);
+  };
+  const CARD = { id: 'tc_a', data: { name: '聯賽', type: 'league', startDate: '2027-03-06', endDate: '2027-05-29', url: 'https://league.example.com/' } };
+  it('0 筆且來自本機快取：丟錯；伺服器回 0 筆：空清單；本機有資料：照舊顯示', async () => {
+    await expect(load([], true)).rejects.toThrow();
+    await expect(load([], false)).resolves.toEqual([]);
+    await expect(load([CARD], true)).resolves.toHaveLength(1);
+  });
+});

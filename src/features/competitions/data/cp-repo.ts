@@ -74,8 +74,9 @@ import {
 } from './types';
 
 export interface CompetitionsRepo {
-  getLaunch(): Promise<LaunchDoc | null>;
-  getLaunchTester(uid: string): Promise<boolean>;
+  /** fresh：使用者重試時不看記憶體快取，先讓 asia-main 重新連線再讀（顧問 §3.2063）。 */
+  getLaunch(fresh?: boolean): Promise<LaunchDoc | null>;
+  getLaunchTester(uid: string, fresh?: boolean): Promise<boolean>;
   listMine(uid: string): Promise<CpMineItem[]>;
   /** 單筆 cpMine/{uid}/items/{cid}（Rules 允許本人 get）。沒有文件回 null。 */
   getMine(uid: string, cid: string): Promise<CpMineItem | null>;
@@ -160,6 +161,8 @@ interface DocSnap {
 
 interface QuerySnap {
   docs: ReadonlyArray<{ id: string; data(): Record<string, unknown> }>;
+  /** 測試替身可省略；省略視為伺服器結果。 */
+  metadata?: { fromCache?: boolean };
 }
 
 export interface CpFirestoreSdk {
@@ -172,6 +175,9 @@ export interface CpFirestoreSdk {
   orderBy?(field: string, direction?: 'asc' | 'desc'): unknown;
   getDoc(ref: unknown): Promise<DocSnap>;
   getDocs(query: unknown): Promise<QuerySnap>;
+  /** 重試時重新連線用。測試替身可省略，省略時直接讀。 */
+  disableNetwork?(db: unknown): Promise<void>;
+  enableNetwork?(db: unknown): Promise<void>;
 }
 
 export interface CpRepoDeps {
@@ -982,6 +988,18 @@ export function createCompetitionsRepo(deps: CpRepoDeps): CompetitionsRepo {
     return { db, sdk };
   }
 
+  /**
+   * SDK 判定離線之後，讀取不等連線就立刻失敗，網路剛恢復時按重試也一樣。
+   * 關再開一次網路讓狀態回到「未知」，下一次讀取才會真的等連線。只動 asia-main，主庫不受影響。
+   */
+  async function reconnect(): Promise<void> {
+    const { db, sdk } = await ready();
+    if (!sdk.disableNetwork || !sdk.enableNetwork) return;
+    // 重新連線本身出錯不擋讀取，由接下來的讀取決定成敗。
+    await sdk.disableNetwork(db).catch(() => undefined);
+    await sdk.enableNetwork(db).catch(() => undefined);
+  }
+
   // listSummary 與 listSummaryShards 共用同一份讀取（同一個查詢、只讀一次）：一個回條目、一個多回片數。
   // 不用 this：repo 物件可能被解構使用（審查 P3 R2-1）。
   async function readSummary(cid: string): Promise<{ rows: SummaryEntry[]; shards: number }> {
@@ -1007,10 +1025,11 @@ export function createCompetitionsRepo(deps: CpRepoDeps): CompetitionsRepo {
   const testerCache = new Map<string, { at: number; pending: Promise<boolean> }>();
 
   return {
-    getLaunch() {
+    getLaunch(fresh = false) {
       const now = Date.now();
-      if (launchCache && now - launchCache.at < LAUNCH_CACHE_MS) return launchCache.pending;
+      if (!fresh && launchCache && now - launchCache.at < LAUNCH_CACHE_MS) return launchCache.pending;
       const pending = (async () => {
+        if (fresh) await reconnect();
         const { db, sdk } = await ready();
         const snap = await sdk.getDoc(sdk.doc(db, 'cpConfig/launch'));
         if (!snap.exists()) return null;
@@ -1025,11 +1044,11 @@ export function createCompetitionsRepo(deps: CpRepoDeps): CompetitionsRepo {
       return pending;
     },
 
-    getLaunchTester(uid) {
+    getLaunchTester(uid, fresh = false) {
       if (!isSafeId(uid)) return Promise.resolve(false);
       const now = Date.now();
       const hit = testerCache.get(uid);
-      if (hit && now - hit.at < LAUNCH_CACHE_MS) return hit.pending;
+      if (!fresh && hit && now - hit.at < LAUNCH_CACHE_MS) return hit.pending;
       const pending = (async () => {
         const { db, sdk } = await ready();
         const snap = await sdk.getDoc(sdk.doc(db, `cpConfig/launch/testers/${uid}`));
@@ -1074,6 +1093,8 @@ export function createCompetitionsRepo(deps: CpRepoDeps): CompetitionsRepo {
         sdk.limit(CP_READ_LIMIT.publicList),
       );
       const snap = await sdk.getDocs(sdk.query(sdk.collection(db, 'competitions'), ...clauses));
+      // 連不上伺服器、本機也沒有資料：不是真的 0 場，當讀取失敗（顧問 §3.2062）。
+      if (snap.docs.length === 0 && snap.metadata?.fromCache === true) throw new Error('competitions unavailable offline');
       return snap.docs
         .map((doc) => competitionFromDoc(doc.id, doc.data() ?? {}))
         .filter((doc): doc is CompetitionDoc => doc != null);

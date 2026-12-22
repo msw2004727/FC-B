@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LAUNCH_CACHE_MS, createCompetitionsRepo, type CpFirestoreSdk } from './cp-repo';
 
-function harness() {
+function harness(extra: Partial<CpFirestoreSdk> = {}) {
   const docs = new Map<string, Record<string, unknown>>();
   const gets: string[] = [];
   let failNext = 0;
@@ -26,6 +26,7 @@ function harness() {
     async getDocs() {
       return { docs: [] } as never;
     },
+    ...extra,
   };
   const repo = createCompetitionsRepo({ getDb: async () => ({}), loadSdk: async () => sdk });
   return {
@@ -88,5 +89,84 @@ describe('getLaunch 記憶體快取', () => {
     await expect(box.repo.getLaunchTester('uid_no')).resolves.toBe(false);
     await expect(box.repo.getLaunchTester('a/b')).resolves.toBe(false);
     expect(box.gets).toEqual(['cpConfig/launch/testers/uid_me', 'cpConfig/launch/testers/uid_no']);
+  });
+});
+
+// 顧問 §3.2062／§3.2063：重試要真的重讀；SDK 判定離線後讀取會立刻失敗，重讀前先讓 asia-main 重新連線。
+describe('重試重讀（fresh）', () => {
+  function reconnectable() {
+    const order: string[] = [];
+    let offline = true;
+    let hang = false;
+    const db = { name: 'asia-main' };
+    const sdk = {
+      doc: (_db: unknown, path: string) => ({ path }),
+      collection: (_db: unknown, path: string) => ({ path }),
+      query: (col: unknown) => col,
+      where: () => ({}),
+      limit: () => ({}),
+      getDoc: async (ref: { path: string }) => {
+        order.push(ref.path);
+        if (hang) return new Promise(() => undefined);
+        if (offline) throw new Error('client is offline');
+        return { id: 'x', exists: () => true, data: () => ({ isPublic: true, bannedWords: [] }) };
+      },
+      getDocs: async () => ({ docs: [] }),
+      disableNetwork: async (target: unknown) => { expect(target).toBe(db); order.push('disable'); },
+      enableNetwork: async (target: unknown) => { expect(target).toBe(db); order.push('enable'); offline = false; },
+    } as unknown as CpFirestoreSdk;
+    return { order, setHang: (value: boolean) => { hang = value; }, repo: createCompetitionsRepo({ getDb: async () => db, loadSdk: async () => sdk }) };
+  }
+
+  it('離線狀態下一般讀取立刻失敗；fresh 先重新連線，一次就讀到；一般讀取不重新連線', async () => {
+    const box = reconnectable();
+    await expect(box.repo.getLaunch()).rejects.toThrow();
+    expect(box.order).toEqual(['cpConfig/launch']);
+    await expect(box.repo.getLaunch(true)).resolves.toMatchObject({ isPublic: true });
+    expect(box.order).toEqual(['cpConfig/launch', 'disable', 'enable', 'cpConfig/launch']);
+    await box.repo.getLaunch();
+    expect(box.order).toHaveLength(4);
+  });
+
+  it('上一次讀取卡住不回：一般讀取共用同一個，fresh 重新發出', async () => {
+    const box = reconnectable();
+    box.setHang(true);
+    void box.repo.getLaunch();
+    void box.repo.getLaunch();
+    await vi.waitFor(() => expect(box.order).toEqual(['cpConfig/launch']));
+    box.setHang(false);
+    await expect(box.repo.getLaunch(true)).resolves.toMatchObject({ isPublic: true });
+  });
+
+  it('重新連線本身出錯：照樣讀取', async () => {
+    const box = harness({
+      disableNetwork: async () => { throw new Error('disable'); },
+      enableNetwork: async () => { throw new Error('enable'); },
+    });
+    box.docs.set('cpConfig/launch', { isPublic: true, bannedWords: [] });
+    await expect(box.repo.getLaunch(true)).resolves.toMatchObject({ isPublic: true });
+  });
+
+  it('getLaunchTester 的 fresh 也不看快取', async () => {
+    const box = harness();
+    await box.repo.getLaunchTester('u1');
+    await box.repo.getLaunchTester('u1');
+    expect(box.gets).toHaveLength(1);
+    await box.repo.getLaunchTester('u1', true);
+    expect(box.gets).toHaveLength(2);
+  });
+});
+
+describe('listPublic：連不上伺服器時不當成 0 場', () => {
+  const repoWith = (snap: unknown) => createCompetitionsRepo({
+    getDb: async () => ({}),
+    loadSdk: async () => ({
+      doc: () => ({}), collection: () => ({}), query: (col: unknown) => col, where: () => ({}), limit: () => ({}),
+      getDoc: async () => { throw new Error('unused'); }, getDocs: async () => snap,
+    }) as unknown as CpFirestoreSdk,
+  });
+  it('0 筆且來自本機快取：丟錯；伺服器回 0 筆：空清單', async () => {
+    await expect(repoWith({ docs: [], metadata: { fromCache: true } }).listPublic()).rejects.toThrow();
+    await expect(repoWith({ docs: [], metadata: { fromCache: false } }).listPublic()).resolves.toEqual([]);
   });
 });

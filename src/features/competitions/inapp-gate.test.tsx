@@ -159,14 +159,14 @@ describe('閘門結果帶原因、清單讀好才 onReady', () => {
     await waitFor(() => expect(onReady).toHaveBeenCalledTimes(1));
   });
 
-  it('讀 launch 失敗：onGate(false) 不帶 denied', async () => {
+  it('讀 launch 失敗：回報 error，不是 denied（顧問 §3.2062）', async () => {
     repoBox.getLaunch.mockImplementationOnce(async () => {
       throw new Error('offline');
     });
     const onGate = vi.fn();
     drawWith(onGate, vi.fn());
     await waitFor(() => expect(onGate).toHaveBeenCalled());
-    expect(onGate).toHaveBeenCalledWith(false, undefined);
+    expect(onGate).toHaveBeenCalledWith(false, 'error');
     expect(onGate).not.toHaveBeenCalledWith(false, 'denied');
   });
 });
@@ -242,7 +242,7 @@ describe('角色一確定就判定，不等完整 viewer', () => {
         </LocationProvider>,
       );
       await waitFor(() => expect(onGate).toHaveBeenCalledWith(false, 'denied'));
-      expect(repoBox.getLaunchTester).toHaveBeenCalledWith('uid_user');
+      expect(repoBox.getLaunchTester).toHaveBeenCalledWith('uid_user', false);
     } finally {
       viewerBox.current = saved;
     }

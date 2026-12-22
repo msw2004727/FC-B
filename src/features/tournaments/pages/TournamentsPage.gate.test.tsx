@@ -31,13 +31,18 @@ vi.mock('@/features/competitions/components/InAppSection', async () => {
   const { useEffect } = await import('preact/hooks');
   const { h } = await import('preact');
   return {
-    InAppSection: (props: { tab: string; active: boolean; onGate?: (open: boolean) => void; onReady?: () => void; statusSlot?: HTMLElement | null }) => {
+    InAppSection: (props: { tab: string; active: boolean; onGate?: (open: boolean, reason?: 'denied' | 'error' | 'chunk') => void; onReady?: () => void; statusSlot?: HTMLElement | null }) => {
       useEffect(() => {
         slot.mounts += 1;
         if (slot.holdGate) return;
-        props.onGate?.(slot.open);
-        // 正式元件通過後讀好清單才 onReady；站長 11-21 預設站內後，沒有 ?src 也走「骨架留到站內讀好」的路徑。
-        if (slot.open) props.onReady?.();
+        if (slot.open) {
+          props.onGate?.(true);
+          // 正式元件通過後讀好清單才 onReady；站長 11-21 預設站內後，沒有 ?src 也走「骨架留到站內讀好」的路徑。
+          props.onReady?.();
+        } else {
+          // 新行為：slot.open=false 代表伺服器明確判定看不到，回報 denied（只有 denied 才關閘、不畫切換列）。
+          props.onGate?.(false, 'denied');
+        }
       }, [props.onGate]);
       if (!slot.open) return null;
       return h('div', {

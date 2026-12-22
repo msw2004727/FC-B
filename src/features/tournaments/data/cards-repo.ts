@@ -146,6 +146,10 @@ export async function loadTournamentCards(deps: CardsRepoDeps = {}): Promise<Tou
     const card = toTournamentCard(docSnap.id, (docSnap.data() ?? {}) as Record<string, unknown>);
     if (card) cards.push(card);
   }
+  // 連不上伺服器、本機也沒有資料：不是真的 0 場，當讀取失敗（顧問 §3.2062）。
+  if (snap.docs.length === 0 && snap.metadata?.fromCache === true) {
+    throw new Error('tournament cards unavailable offline');
+  }
   return sortTournamentCards(cards);
 }
 

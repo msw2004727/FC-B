@@ -117,16 +117,18 @@ export interface InAppSectionProps {
   active?: boolean;
   /**
    * 閘門結果。正式頁用來決定要不要畫來源切換，也用來決定要不要查代表俱樂部。
-   * reason='denied'：伺服器明確判定看不到（不含讀取失敗）。賽事頁只在這時清「上次有過」的本機線索。
+   * reason='denied'：伺服器明確判定看不到，賽事頁只在這時退回外部；'error'：讀取失敗，留在站內可重試。
    */
   onGate?: (open: boolean, reason?: CpGateReason) => void;
   /** 閘門通過後清單也讀好、即將畫卡時通知一次。賽事頁用來把站內骨架留到卡片出現，中間不空白。 */
   onReady?: () => void;
   /** 賽事頁分類分段右邊放狀態選單的那一格（站長 11-24）；沒給就畫在篩選列。 */
   statusSlot?: HTMLElement | null;
+  /** 重試掛載時 true：這次掛載第一次讀 launch／tester 不看快取。 */
+  fresh?: boolean;
 }
 
-export type CpGateReason = 'denied';
+export type CpGateReason = 'denied' | 'error';
 
 /** 正式頁的快照守門：登入模組確認的帳號。 */
 const LIVE_SNAPSHOT: CpListSnapshotPorts = { confirmedUid: () => getLastKnownAuthUid() };
@@ -143,6 +145,7 @@ function SectionBody({
   onReady,
   snapshot,
   statusSlot,
+  fresh: freshMount,
 }: {
   actor: CpActor;
   repo: CompetitionsRepo;
@@ -155,6 +158,7 @@ function SectionBody({
   /** null：不讀不寫本機清單快照（注入環境沒開）。 */
   snapshot: CpListSnapshotPorts | null;
   statusSlot?: HTMLElement | null;
+  fresh?: boolean;
 }): JSX.Element | null {
   const cpDict = useCompetitionsT();
   const ct = ctOrKey(cpDict);
@@ -193,6 +197,8 @@ function SectionBody({
   const onReadyRef = useRef(onReady);
   onReadyRef.current = onReady;
   const repKey = representativeClubs(actor).map((club) => club.id).join('\n');
+  // fresh 只用在這次掛載的第一次讀取；reloadTick 重跑沿用一般讀取。
+  const freshOnce = useRef(!!freshMount);
 
   useEffect(() => {
     let alive = true;
@@ -214,7 +220,9 @@ function SectionBody({
       fresh.current = null;
     }
     void (async () => {
-      const launch = await repo.getLaunch();
+      const readFresh = freshOnce.current;
+      freshOnce.current = false;
+      const launch = await repo.getLaunch(readFresh);
       const isPublic = launch ? launch.isPublic : null;
       const isAdmin = isCpAdmin(actor.role);
       // 登入者尚未定案、或已登入但角色還沒讀到（暫用最小 viewer 的 'user'），又不是已公開：
@@ -223,7 +231,7 @@ function SectionBody({
       if ((actor.authPending || actor.rolePending) && !isAdmin && isPublic !== true) return;
       let isTester = false;
       if (isPublic === false && actor.uid && !isAdmin) {
-        isTester = await repo.getLaunchTester(actor.uid);
+        isTester = await repo.getLaunchTester(actor.uid, readFresh);
       }
       if (!canSeeInAppSection({ isPublic, isTester, isAdmin })) {
         if (!alive) return;
@@ -291,7 +299,8 @@ function SectionBody({
       onReadyRef.current?.();
     })().catch(() => {
       if (!alive) return;
-      onGateRef.current?.(false);
+      // 整段讀取失敗：回報 error，不刪本機快照、不顯示站內內容（畫面由賽事頁負責；取代原本無 reason 的 false）。
+      onGateRef.current?.(false, 'error');
       setHostQuery(null);
       setSnap(null);
       snapShown.current = false;
@@ -530,6 +539,7 @@ function LiveInApp(props: InAppSectionProps): JSX.Element {
           onReady={props.onReady}
           snapshot={LIVE_SNAPSHOT}
           statusSlot={props.statusSlot}
+          fresh={props.fresh}
         />
       )}
     </LiveBoundary>
@@ -552,6 +562,7 @@ export function InAppSection(props: InAppSectionProps): JSX.Element | null {
         onReady={props.onReady}
         snapshot={injected.listSnapshot ?? null}
         statusSlot={props.statusSlot}
+        fresh={props.fresh}
       />
     );
   }

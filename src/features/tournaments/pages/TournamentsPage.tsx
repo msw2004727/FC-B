@@ -12,6 +12,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { COMPETITIONS_ENABLED } from '@/feature-overrides';
 import { useLocation } from 'preact-iso';
 import { shouldLeaveAnchorClick } from '@/core/open-external';
+import { isSubmitting } from '@/core/submit-guard';
+import { showReloadBusyToast } from '@/core/reload-safety';
+import { refreshThenReload } from '@/core/refresh-reload';
 import { lt, useT } from '@/i18n/i18n';
 import { getLastKnownAuthUid } from '@/data/auth';
 import { useViewer } from '@/features/profile/data/viewer';
@@ -51,15 +54,15 @@ import { dangerConfirm } from '../danger-confirm';
 export const TOURNAMENTS_LOAD_TIMEOUT_MS = 8_000;
 
 /**
- * 站內賽事閘門（載入站內區塊程式檔＋讀 cpConfig/launch）多久沒回就先當作沒過（顧問 §3.368 P2-1）。
- * 外部清單從頭到尾不等閘門；逾時只是先定案「不顯示切換」，晚到的通過仍會補上切換。
+ * 網址 ?src=ext 進頁時，站內賽事閘門（載入站內區塊程式檔＋讀 cpConfig/launch）多久沒回就先補上切換列
+ * （顧問 §3.2063，取代 §3.368 P2-1「先當作沒過、不顯示切換」）。外部清單從頭到尾不等閘門；晚到的通過仍停在外部。
  */
 export const COMPETITIONS_GATE_TIMEOUT_MS = 2_000;
 
 /**
- * 先畫站內（沒有 ?src=ext）時，從進頁到站內清單畫出的上限；到了還沒好就這一次改看外部。
+ * 先畫站內（沒有 ?src=ext）時，從進頁到站內清單畫出的上限；到了還沒好就顯示站內失敗畫面。
  * 12 秒（顧問 11-20 上限裁定：staging 冷開閘門約進頁 7 秒才通過，8 秒餘裕不足；刻意不與外部清單的 8 秒共用，
- * 取代前一版「與 TOURNAMENTS_LOAD_TIMEOUT_MS 同值」）。
+ * 取代前一版「與 TOURNAMENTS_LOAD_TIMEOUT_MS 同值」與「到上限退回外部」）。
  */
 export const COMPETITIONS_PREFER_IN_CAP_MS = 12_000;
 
@@ -82,7 +85,9 @@ interface InAppSlotProps {
   tab: TournamentCardTab;
   /** 閘門開著且目前選站內時才畫卡。外部來源時元件留著，避免重讀。 */
   active: boolean;
-  onGate: (open: boolean, reason?: 'denied') => void;
+  /** 重試掛載時 true：站內第一次讀 launch／tester 不看快取。 */
+  fresh?: boolean;
+  onGate: (open: boolean, reason?: 'denied' | 'error' | 'chunk') => void;
   onReady?: () => void;
   statusSlot?: HTMLElement | null;
 }
@@ -98,12 +103,18 @@ function InAppCompetitionsLoader(props: InAppSlotProps): JSX.Element | null {
   useEffect(() => {
     let alive = true;
     void import('@/features/competitions/components/InAppSection').then((mod) => {
-      if (alive) setSlot(() => mod.InAppSection);
+      if (!alive) return;
+      if (!mod.InAppSection) {
+        setSlot(null);
+        props.onGate?.(false, 'chunk');
+        return;
+      }
+      setSlot(() => mod.InAppSection);
     }).catch(() => {
-      // 這個 chunk 載入失敗時整區不顯示，賽事頁其餘卡片照常。閘門視為沒過，避免一直空白。
+      // import 失敗或回空值：回報 chunk 失敗，由賽事頁顯示重試；同頁再 import 會沿用失敗結果，不自動重試（取代原本無 reason 的 false）。
       if (!alive) return;
       setSlot(null);
-      props.onGate?.(false);
+      props.onGate?.(false, 'chunk');
     });
     return () => {
       alive = false;
@@ -141,27 +152,66 @@ export default function TournamentsPage(): JSX.Element {
   const canManage = state === 'ready' && canManageTournamentCards(viewer);
   const [tab, setTab] = useState<TournamentCardTab>('all');
   const [showEnded, setShowEnded] = useState(true);
-  // 開關打開時閘門在背景判定；判定中、逾時、沒過都照開關關閉時的樣子畫外部清單（含本機快取）。
-  // 通過才補上「站內／外部」切換與站內區塊（顧問 §3.368 P2-1，取代「判定中先顯示骨架、不畫外部清單」）。
+  // 開關打開時閘門在背景判定。closed 只代表伺服器明確判定看不到（denied）：不畫切換、只看外部。
+  // 讀取失敗、程式檔載入失敗、逾時都留在 pending 並記 inFailed：切換列保留，站內顯示失敗與重試
+  // （顧問 §3.2062／§3.2063，站長 12-22 同意；取代 §3.368 P2-1「失敗或逾時當作沒過」）。
   const [gate, setGate] = useState<'pending' | 'open' | 'closed'>(COMPETITIONS_ENABLED ? 'pending' : 'closed');
   const gateRef = useRef(gate);
   gateRef.current = gate;
+  // attempt 加一就重掛站內區塊重讀；capTick 加一就重新起算 12 秒上限。讀取失敗自動重試只一次。
+  const [inFailed, setInFailed] = useState<'read' | 'chunk' | null>(null);
+  const inFailedRef = useRef(inFailed);
+  inFailedRef.current = inFailed;
+  const [attempt, setAttempt] = useState(0);
+  const [capTick, setCapTick] = useState(0);
+  const autoRetried = useRef(false);
+  const autoRetryTimer = useRef<number | null>(null);
   // 非法 ?src 只影響畫面預設，這裡不改網址。
   const rawSrc = location.query?.src;
   // 網址沒有指定外部：一進來就先畫站內（切換列＋站內骨架），不先閃外部清單。只在進頁當下判斷一次。
   // 站長 11-21 指示「預設是站內賽事」：取代顧問 11-20 方案 2「這台裝置上次閘門有過、上次是登入狀態才先畫站內」，
   // 訪客、第一次來、清過快取的人也一樣（站內賽事 11-21 已對外開放，閘門對訪客也會通過）。
   const [preferIn] = useState(() => COMPETITIONS_ENABLED && rawSrc !== 'ext');
-  const rawSrcRef = useRef(rawSrc);
-  rawSrcRef.current = rawSrc;
-  // 沒有 ?src 時的來源。閘門先定案沒過（讀取失敗、伺服器判定看不到）之後才通過，使用者已經在看外部清單，
-  // 這時留在外部、只補切換，不把畫面整個換成站內。使用者點選後改回點選的那一側。
+  // 沒有 ?src 時的來源。閘門先判定看不到（denied）之後才通過（例如換帳號）時留在外部、只補切換，
+  // 不把畫面整個換成站內。使用者點選後改回點選的那一側。
   const [fallbackSource, setFallbackSource] = useState<CompetitionSource>(COMPETITIONS_DEFAULT_SOURCE);
   const inAppOpen = gate === 'open';
-  const onGate = useCallback((open: boolean) => {
-    if (open && gateRef.current === 'closed') setFallbackSource('ext');
-    gateRef.current = open ? 'open' : 'closed';
-    setGate(open ? 'open' : 'closed');
+  const onGate = useCallback((open: boolean, reason?: 'denied' | 'error' | 'chunk') => {
+    if (open) {
+      if (gateRef.current === 'closed') setFallbackSource('ext');
+      gateRef.current = 'open';
+      setGate('open');
+      setInFailed(null);
+      return;
+    }
+    if (reason === 'denied') {
+      gateRef.current = 'closed';
+      setGate('closed');
+      setInFailed(null);
+      return;
+    }
+    gateRef.current = 'pending';
+    setGate('pending');
+    setInAppReady(false);
+    // 程式檔載入失敗時同一頁再 import 會沿用失敗結果（顧問 §3.268），不自動重試，由使用者按重試整頁重新整理。
+    if (reason === 'chunk') {
+      setInFailed('chunk');
+      return;
+    }
+    // 讀取失敗：1 秒後自動重試一次，再失敗才顯示失敗畫面。網址指定外部時不自動重試，點「站內」才重讀。
+    if (preferIn && !autoRetried.current) {
+      autoRetried.current = true;
+      if (autoRetryTimer.current != null) clearTimeout(autoRetryTimer.current);
+      autoRetryTimer.current = window.setTimeout(() => {
+        autoRetryTimer.current = null;
+        setAttempt((n) => n + 1);
+      }, 1000);
+    } else {
+      setInFailed('read');
+    }
+  }, [preferIn]);
+  useEffect(() => () => {
+    if (autoRetryTimer.current != null) clearTimeout(autoRetryTimer.current);
   }, []);
   // 閘門延後開始（顧問 §3.377）：外部清單讀取結束（成功、失敗、8 秒逾時都算，即 state 離開 loading）之後，
   // 才掛站內區塊、才 import 它的程式檔、才讀 cpConfig/launch；2 秒逾時從那時起算。網址帶 ?src=in 也一樣先等。
@@ -175,14 +225,14 @@ export default function TournamentsPage(): JSX.Element {
     if (!COMPETITIONS_ENABLED || gateArmed) return;
     if (state !== 'loading') setGateArmed(true);
   }, [gateArmed, state]);
-  // 2 秒逾時只給 ?src=ext 的路徑。先畫站內時改用下面從進頁起算的單一上限（顧問 11-20 staging 冷開實測：
+  // 2 秒逾時只給 ?src=ext 的路徑：仍停在外部，但補上切換列，點「站內」就重讀（顧問 §3.2063）。
+  // 先畫站內時改用下面從進頁起算的單一上限（顧問 11-20 staging 冷開實測：
   // 內部期閘門要等登入還原＋角色讀到，冷開約 7～8 秒，2 秒必定逾時，變成骨架→外部→切換列晚到三段跳動）。
   useEffect(() => {
     if (!COMPETITIONS_ENABLED || !gateArmed || preferIn) return undefined;
     const timer = setTimeout(() => {
-      if (gateRef.current !== 'pending') return;
-      gateRef.current = 'closed';
-      setGate('closed');
+      if (gateRef.current !== 'pending' || inFailedRef.current) return;
+      setInFailed('read');
     }, COMPETITIONS_GATE_TIMEOUT_MS);
     return () => clearTimeout(timer);
   }, [gateArmed]);
@@ -191,36 +241,35 @@ export default function TournamentsPage(): JSX.Element {
   // 先畫站內、停在站內、閘門判定中或已通過但站內清單還沒讀好：先畫切換列與站內的載入骨架，不畫外部清單，
   // 避免先閃外部再切站內；骨架留到站內卡出現，中間不空白（11-20 實測骨架消失到卡片出現之間有一段空白）。
   const [inAppReady, setInAppReady] = useState(false);
-  const onInAppReady = useCallback(() => setInAppReady(true), []);
-  const pendingIn = preferIn && source === 'in' && (gate === 'pending' || (gate === 'open' && !inAppReady));
-  // 先畫站內時的單一上限：從進頁起算，涵蓋「閘門定案＋站內清單讀好」。到上限還沒好，這一次改看外部；
-  // 閘門還在判定時切換列留著，晚到的通過不會把人搶回站內。網址有 ?src=in（自己選過）時以網址為準。
-  // 例外：網址 ?src=in 而閘門到上限都還沒定案，照 ?src=ext 路徑的 2 秒逾時一樣當作沒過（不畫切換、看外部），
-  // 不讓整頁卡在骨架；晚到的通過照網址回到站內（站長 11-21 預設站內後 ?src=in 也走這條路徑，原本是 2 秒逾時）。
-  // （顧問 11-20 退修：取代「閘門 2 秒逾時＋通過後另計 8 秒」兩段計時；Opus 審 P2-2 的骨架上限併在這裡。）
+  const onInAppReady = useCallback(() => {
+    setInFailed(null);
+    setInAppReady(true);
+  }, []);
+  const showInFailure = source === 'in' && inFailed !== null && !inAppReady;
+  const pendingIn = COMPETITIONS_ENABLED && !showInFailure && source === 'in' && (gate === 'pending' || (gate === 'open' && !inAppReady));
+  // 先畫站內時的單一上限：從進頁或手動重試起算（capTick），自動重試不重新起算；涵蓋「閘門定案＋站內清單讀好」。
+  // 到上限還沒好就顯示站內失敗畫面，不再退回外部或關掉 ?src=in 的閘門（取代顧問 11-20 上限裁定）。
   const inAppReadyRef = useRef(false);
   inAppReadyRef.current = inAppReady;
   useEffect(() => {
-    if (!preferIn) return undefined;
+    // ?src=ext 進頁時，點「站內」（capTick）才開始算。
+    if (!preferIn && capTick === 0) return undefined;
     const timer = setTimeout(() => {
-      if (inAppReadyRef.current) return;
-      setFallbackSource('ext');
-      if (rawSrcRef.current === 'in' && gateRef.current === 'pending') {
-        gateRef.current = 'closed';
-        setGate('closed');
-      }
+      if (inAppReadyRef.current || inFailedRef.current) return;
+      setInFailed('read');
     }, COMPETITIONS_PREFER_IN_CAP_MS);
     return () => clearTimeout(timer);
-  }, [preferIn]);
+  }, [preferIn, capTick]);
   // 先畫站內、閘門還在判定：不論選哪一側都留著切換列，點「外部」立刻看外部清單、再點「站內」回到骨架。
-  const showSourceTabs = inAppOpen || (preferIn && gate === 'pending');
+  // ?src=ext 進頁時，判定中不畫；讀取失敗、逾時或已改看站內才畫（顧問 §3.2063）。
+  const showSourceTabs = inAppOpen || (gate === 'pending' && (preferIn || inFailed !== null || capTick > 0 || source === 'in'));
   const [editing, setEditing] = useState<EditingState | null>(null);
   const [busy, setBusy] = useState(false);
   const [busyAction, setBusyAction] = useState<'save' | 'delete' | null>(null);
   // 站內的狀態下拉選單放在分類分段同一列右邊（站長 11-24，取代狀態頁籤獨立一列）；站內區塊用 portal 畫進這一格。
   // 骨架期間就留好這一格的寬度，站內清單出現時分類分段不再縮。看外部時沒有這一格，分類分段照舊整列。
   const [statusSlot, setStatusSlot] = useState<HTMLDivElement | null>(null);
-  const showStatusSlot = source === 'in' && (showInApp || pendingIn);
+  const showStatusSlot = source === 'in' && !showInFailure && (showInApp || pendingIn);
 
   const viewerRef = useRef(viewer);
   viewerRef.current = viewer;
@@ -271,6 +320,16 @@ export default function TournamentsPage(): JSX.Element {
     if (uid === mountedUid.current) return;
     mountedUid.current = uid;
     setCards([]);
+    // 換帳號不沿用上一個人的讀取失敗；站內區塊自己會為新帳號重讀。登入還原時沒有失敗就不動 12 秒上限。
+    autoRetried.current = false;
+    if (autoRetryTimer.current != null) {
+      clearTimeout(autoRetryTimer.current);
+      autoRetryTimer.current = null;
+    }
+    if (inFailedRef.current === 'read') {
+      setInFailed(null);
+      setCapTick((n) => n + 1);
+    }
     void load();
   }, [viewer.uid, load]);
 
@@ -375,10 +434,37 @@ export default function TournamentsPage(): JSX.Element {
     openCardLink(url);
   };
 
+  const retryInApp = (): void => {
+    if (inFailed === 'chunk') {
+      if (isSubmitting()) {
+        showReloadBusyToast();
+        return;
+      }
+      // 與 App.tsx 路由錯誤畫面的重試同一套。
+      void refreshThenReload({ onBlocked: () => showReloadBusyToast() });
+      return;
+    }
+    // 讀取失敗：重掛站內區塊並以 fresh 重讀，12 秒上限重新起算。
+    if (autoRetryTimer.current != null) {
+      clearTimeout(autoRetryTimer.current);
+      autoRetryTimer.current = null;
+    }
+    setInFailed(null);
+    setInAppReady(false);
+    gateRef.current = 'pending';
+    setGate('pending');
+    setAttempt((n) => n + 1);
+    setCapTick((n) => n + 1);
+  };
+
   const chooseSource = (next: CompetitionSource): void => {
     const path = tournamentsSourcePath(window.location.pathname, window.location.search, next);
     const go = location.route as undefined | ((url: string, replace?: boolean) => void);
     setFallbackSource(next);
+    if (next === 'in' && source !== 'in') {
+      if (inFailed === 'read') retryInApp();
+      else if (!preferIn && !inAppReady) setCapTick((n) => n + 1);
+    }
     if (typeof go === 'function') go(path, true);
   };
 
@@ -472,7 +558,15 @@ export default function TournamentsPage(): JSX.Element {
         {showStatusSlot ? <div class="cpl-segdd" ref={setStatusSlot} /> : null}
         </div>
         <div class="cpl-panel" role="tabpanel" id={showSourceTabs ? 'tournaments-source-panel' : undefined}>
-          {gateArmed ? <InAppCompetitionsSlot tab={tab} active={showInApp} onGate={onGate} onReady={onInAppReady} statusSlot={showStatusSlot ? statusSlot : null} /> : null}
+          {gateArmed ? <InAppCompetitionsSlot key={attempt} tab={tab} active={showInApp} fresh={attempt > 0} onGate={onGate} onReady={onInAppReady} statusSlot={showStatusSlot ? statusSlot : null} /> : null}
+          {showInFailure ? (
+            <div class="cpl-xstatus" role="alert">
+              <p>{t('tournaments.loadError')}</p>
+              <button type="button" class="outline-btn" onClick={retryInApp}>
+                {t('tournaments.retry')}
+              </button>
+            </div>
+          ) : null}
           {pendingIn ? (
             <div class="cpl-skel" aria-busy="true" data-cp-pending-in="1">
               <div class="reg-loading" role="status" style="white-space:nowrap">{t('tournaments.loading')}</div>
@@ -483,7 +577,7 @@ export default function TournamentsPage(): JSX.Element {
               </div>
             </div>
           ) : null}
-          {showInApp || pendingIn ? null : (
+          {showInApp || pendingIn || showInFailure ? null : (
           <div class="cpl-xpanel">
             {/* 外部清單的外觀照 0.20261121a（8bbf5cea，11-21 01:00 正式站）：玻璃面板、「＋ 新增賽事」一列靠右、
                 「顯示已結束」一列靠右、大卡片（站長 11-22，取代 cpl-xlist 淡底框＋cpl-xrow 橫列小縮圖）。
