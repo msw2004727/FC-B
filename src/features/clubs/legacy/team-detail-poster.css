@@ -194,3 +194,17 @@
 [data-theme="dark"] .td-v2-shell[data-cat] .td-mc-card.is-self {
   background: linear-gradient(180deg, rgba(255,255,255,.09) 0, rgba(255,255,255,0) 36px) padding-box, linear-gradient(var(--td-mc-bg), var(--td-mc-bg)) padding-box, linear-gradient(135deg, var(--tp-c2), rgb(var(--tp-cxx))) border-box; }
 .td-v2-shell[data-cat] .td-mc-h { font-size: 13px; color: var(--tp-ink); }
+
+/* 活動頁籤的類別角標（專屬／團報／賽事），貼在縮圖左上角 */
+.td-v2-shell[data-cat] .td-v2-event-cover .td-v2-kind { position: absolute; top: 5px; left: 5px; padding: 3px 7px; border-radius: 8px; font-size: 11px; line-height: 1.2; font-weight: 800; white-space: nowrap; color: #fff; background: #0f766e; }
+.td-v2-shell[data-cat] .td-v2-event-cover .td-v2-kind.is-group { background: #6d28d9; }
+.td-v2-shell[data-cat] .td-v2-event-cover .td-v2-kind.is-comp { background: #b45309; }
+.td-v2-shell[data-cat] .td-v2-event-cover.empty.has-kind { padding-top: 22px; }
+/* 手機版有封面時原本看不到日期（.td-v2-event-date 在 520px 以下隱藏），改壓在縮圖左下角 */
+.td-v2-shell[data-cat] .td-v2-event-cover .td-v2-cover-date { position: absolute; bottom: 5px; left: 5px; padding: 3px 7px; border-radius: 8px; font-size: 12px; line-height: 1.2; font-weight: 800; font-variant-numeric: tabular-nums; color: #fff; background: rgba(15,23,42,.78); }
+@media (min-width: 521px) { .td-v2-shell[data-cat] .td-v2-event-cover .td-v2-cover-date { display: none; } }
+/* 有副字的格沒有圖示，行高補到與圖示同高（20px），三格文字才在同一條線 */
+.td-v2-shell[data-cat] .td-v2-stat.has-sub .td-v2-stat-label,
+[data-theme="dark"] .td-v2-shell[data-cat] .td-v2-stat.is-link.has-sub .td-v2-stat-label { line-height: 20px; }
+.td-v2-shell[data-cat] .td-v2-comp-ph { width: 34px; height: 34px; margin: auto; fill: none; stroke: var(--tp-c2); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.td-v2-shell[data-cat] .td-v2-event-main .td-v2-comp-status i { margin-left: 0; }

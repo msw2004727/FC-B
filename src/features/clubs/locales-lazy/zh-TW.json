@@ -151,5 +151,16 @@
     "champion": "冠軍",
     "wdl": "{w}勝 {d}和 {l}負",
     "incomplete": "部分場次統計更新中"
+  },
+  "clubActivity": {
+    "own": "專屬",
+    "group": "團報",
+    "comp": "賽事",
+    "upcoming": "即將開賽",
+    "live": "進行中",
+    "postponed": "已延期",
+    "done": "已結束",
+    "noResult": "尚未完賽",
+    "courses": "課程"
   }
 }

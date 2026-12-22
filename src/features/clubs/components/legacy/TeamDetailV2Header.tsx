@@ -14,6 +14,7 @@ import {
   isTeamTeachingTagged,
 } from '../../data/team-list-model';
 import type { TeamCategoryKey } from '../../data/types';
+import { useSubgroupT } from '../../subgroups-i18n';
 import { formatReviewBadge } from './join-review-model';
 import './team-join-review.css';
 
@@ -217,8 +218,13 @@ export interface TeamDetailV2HeaderProps {
   locked?: boolean;
   memberCount: number;
   eventCount: number;
-  /** 勝率格（俱樂部接賽事數據第二期）：站內賽事 clubCompStats.club 的 w÷mp；show 由頁面依「競技類且 mp>0」決定。 */
-  compWin: { show: boolean; rate: number; mp: number };
+  /**
+   * 勝率格：站內賽事 clubCompStats.club 的 w÷mp，競技類固定出（站長 12-22；取代「mp>0 才出」，沒有完賽時整格消失會被當成沒做）。
+   * rate null＝沒有可算的勝率，顯示「—」；ready＝確定讀完，才能說「尚未完賽」，讀取中或讀取失敗只出「—」。
+   */
+  compWin: { show: boolean; rate: number | null; mp: number; ready?: boolean };
+  /** 課程格（只有教學類）：undefined＝不出；null＝讀取中或讀不到，顯示「—」，不可顯示 0。 */
+  courseCount?: number | null;
   tabs: readonly V2TabDef[];
   activeTab: V2TabKey;
   onBack: () => void;
@@ -253,6 +259,7 @@ export function TeamDetailV2Header({
   memberCount,
   eventCount,
   compWin,
+  courseCount,
   tabs,
   activeTab,
   onBack,
@@ -273,6 +280,7 @@ export function TeamDetailV2Header({
   teamId,
 }: TeamDetailV2HeaderProps): JSX.Element {
   const t = useT();
+  const activityT = useSubgroupT(compWin.show || courseCount !== undefined);
   const idleJoinRing = useActionRingControl();
   const ring = joinRing ?? idleJoinRing;
   const sportLabel = getSportLabel(team);
@@ -294,16 +302,18 @@ export function TeamDetailV2Header({
   const viewerUid = viewer.uid ?? '';
   const canReport = !onMore && !!teamId && !!viewerUid && viewerUid !== String(team.captainUid ?? '').trim();
 
-  // C1：數字列只留成員、活動、勝率，點了切到對應頁籤（頁籤沒開就不能點）。
-  // 勝率改用站內賽事、只在競技類且有完賽場次時顯示，不分誰建的（第二期；取代舊 teams 戰績欄位與 T-090 自建俱樂部不顯示，顧問 §3.1365 N3）。
+  // C1：數字列點了切到對應頁籤（頁籤沒開就不能點）。勝率只在競技類、課程只在教學類，不分誰建的（顧問 §3.1365 N3、站長 12-22）。
   const tabKeys = new Set(tabs.map((item) => item.key));
-  // 主場海報（12-07）：每格加圖示。預覽的「課程」格不做：頁面拿不到課程數（課程頁籤內才載入），放了會誤顯示 0。
+  // 主場海報（12-07）：每格加圖示。
+  const compSub = compWin.rate !== null ? `${compWin.mp} 場` : compWin.ready ? activityT?.('clubActivity.noResult') ?? '尚未完賽' : '';
   const allStats: ReadonlyArray<[string, string | number, string, V2TabKey, IconName]> = [
     ['成員', memberCount, '', 'members', 'people'],
     ['活動', eventCount, '', 'events', 'calendar'],
-    ['勝率', `${compWin.rate}%`, `${compWin.mp} 場`, 'comp', 'trophy'],
+    ['勝率', compWin.rate === null ? '—' : `${compWin.rate}%`, compSub, 'comp', 'trophy'],
+    [activityT?.('clubActivity.courses') ?? '課程', courseCount ?? '—', '', 'courses', 'book'],
   ];
-  const stats = allStats.filter(([, , , tab]) => tab !== 'comp' || compWin.show);
+  const stats = allStats.filter(([, , , tab]) =>
+    (tab !== 'comp' || compWin.show) && (tab !== 'courses' || courseCount !== undefined));
 
   return (
     <>

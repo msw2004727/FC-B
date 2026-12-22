@@ -151,5 +151,16 @@
     "champion": "優勝",
     "wdl": "{w}勝 {d}分 {l}敗",
     "incomplete": "一部の試合データを更新中"
+  },
+  "clubActivity": {
+    "own": "専用",
+    "group": "団体",
+    "comp": "大会",
+    "upcoming": "開幕前",
+    "live": "開催中",
+    "postponed": "延期",
+    "done": "終了",
+    "noResult": "結果なし",
+    "courses": "講座"
   }
 }

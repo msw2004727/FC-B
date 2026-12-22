@@ -151,5 +151,16 @@
     "champion": "Vô địch",
     "wdl": "{w}T {d}H {l}B",
     "incomplete": "Một số thống kê đang cập nhật"
+  },
+  "clubActivity": {
+    "own": "CLB",
+    "group": "Nhóm",
+    "comp": "Giải đấu",
+    "upcoming": "Sắp diễn ra",
+    "live": "Đang diễn ra",
+    "postponed": "Hoãn",
+    "done": "Đã kết thúc",
+    "noResult": "Chưa có KQ",
+    "courses": "Khóa học"
   }
 }
