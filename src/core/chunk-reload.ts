@@ -113,13 +113,19 @@ function cancelScheduledReload(): void {
 function armReloadStallTimer(now: number, manualReload: () => void): void {
   prompted = false;
   if (stallTimer !== undefined) clearTimeout(stallTimer);
-  stallTimer = setTimeout(() => {
+  const onStall = (): void => {
     stallTimer = undefined;
     if (scheduledAt !== now) return;
+    // 還在離站（標記被重新計時）：等離站結束再判斷，不在離開途中出提示、也不漏報路由錯誤。
+    if (isLeaving()) {
+      void afterLeaving(onStall);
+      return;
+    }
     cancelScheduledReload();
     if (prompted) return;
     showChunkFailurePrompt(manualReload, 'chunk-load');
-  }, REFRESH_TIMEOUT_MS + RELOAD_STALL_MS);
+  };
+  stallTimer = setTimeout(onStall, REFRESH_TIMEOUT_MS + RELOAD_STALL_MS);
 }
 
 /**

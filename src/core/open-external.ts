@@ -175,7 +175,12 @@ export function openHttpAnchor(
   if (shouldLeaveAnchorClick(event)) return;
   const parsed = httpUrl(href);
   if (!parsed) return;
-  if ((isLineOwnedHost(parsed.hostname) && lineUserAgent()) || parsed.origin === location.origin) return;
+  if (parsed.origin === location.origin) return;
+  if (isLineOwnedHost(parsed.hostname) && lineUserAgent()) {
+    // 留給瀏覽器自己同分頁換頁，但要先標記離站。同源連結由路由接手，不標記。
+    markLeaving();
+    return;
+  }
   event.preventDefault();
   openExternal(href);
 }

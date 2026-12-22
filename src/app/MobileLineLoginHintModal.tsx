@@ -2,6 +2,7 @@
 
 import type { JSX } from 'preact';
 import { useEffect } from 'preact/hooks';
+import { markLeaving } from '@/core/leaving';
 import { pushOverlay } from '@/core/overlay-back';
 import { lt, useT } from '@/i18n/i18n';
 import { getMiniAppShareUrl } from '@/ui/mini-app-share-url';
@@ -114,6 +115,7 @@ export function MobileLineLoginHintModal({
               <a
                 class="line-login-hint-action line-login-hint-open"
                 href={miniAppUrl}
+                onClick={markLeaving}
                 data-i18n="lineLoginHint.openInLine"
               >
                 <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">

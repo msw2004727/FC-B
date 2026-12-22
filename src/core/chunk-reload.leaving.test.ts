@@ -156,6 +156,38 @@ describe('離站中的程式檔載入失敗', () => {
     expect(prompt()?.dataset.mode).toBe('chunk');
   });
 
+  it('離站標記延長到超過停滯時間：等離站結束才取消排程與提示，按「稍後」後不再出第二次', async () => {
+    const release = holdRefresh();
+    fail();
+    await vi.advanceTimersByTimeAsync(2_000);
+    markLeaving();
+    release();
+    await vi.advanceTimersByTimeAsync(5_000);
+    markLeaving();
+    await vi.advanceTimersByTimeAsync(LEAVING_MS - 1); // 已過 13 秒的停滯時間
+    expect(prompt()).toBeNull();
+    expect(isChunkReloadScheduled()).toBe(true);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(isChunkReloadScheduled()).toBe(false);
+    expect(prompt()?.dataset.mode).toBe('chunk');
+    expect(reload).not.toHaveBeenCalled();
+    _resetReloadSafetyForTest();
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(prompt()).toBeNull();
+  });
+
+  it('重整已呼叫但頁面沒換掉、之後才離站也沒成：離站結束後仍取消排程並出提示', async () => {
+    expect(fail()).toBe(true);
+    await vi.advanceTimersByTimeAsync(8_000);
+    expect(reload).toHaveBeenCalledTimes(1);
+    markLeaving();
+    await vi.advanceTimersByTimeAsync(LEAVING_MS - 1);
+    expect(prompt()).toBeNull();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(isChunkReloadScheduled()).toBe(false);
+    expect(prompt()?.dataset.mode).toBe('chunk');
+  });
+
   it('沒有候選檔、只等 100 毫秒那條路也要擋', async () => {
     const link = document.createElement('link');
     link.rel = 'modulepreload';

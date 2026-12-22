@@ -392,4 +392,16 @@ describe('離站標記（顧問 §3.2078）', () => {
     openStaticPage('/terms');
     expect(seen).toEqual([[`${location.origin}/a`, true], ['/terms', true]]);
   });
+
+  it('LINE 裡的 LINE 自家連結交給瀏覽器換頁，先標記；同源連結與另開分頁不標記', () => {
+    stubUa(LINE_IAB);
+    const event = (ctrlKey = false) => ({ preventDefault: vi.fn(), button: 0, ctrlKey });
+    openHttpAnchor(event(), `${location.origin}/teams`);
+    openHttpAnchor(event(true), 'https://line.me/ti/p/abc');
+    expect(isLeaving()).toBe(false);
+    const plain = event();
+    openHttpAnchor(plain, 'https://line.me/ti/p/abc');
+    expect(isLeaving()).toBe(true);
+    expect(plain.preventDefault).not.toHaveBeenCalled();
+  });
 });
