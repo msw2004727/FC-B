@@ -11,6 +11,7 @@ import {
   normalizeHttpsUrl,
   safeImageSrc,
   sortTournamentCards,
+  sportsOfCards,
   taipeiTodayKey,
   toTournamentCard,
   type TournamentCard,
@@ -282,5 +283,30 @@ describe('canManageTournamentCards：按鈕與寫入共用同一個判斷', () =
   it('只有 admin.tournaments.entry 的 coach 拒絕（.entry 不是動作授權，R-IAM-010）', () => {
     const entryOnly: TournamentCardActor = { uid: 'u_coach', role: 'coach', hasPermission: (code) => code === 'admin.tournaments.entry' };
     expect(canManageTournamentCards(entryOnly)).toBe(false);
+  });
+});
+
+describe('運動項目', () => {
+  const raw = { name: '甲', type: 'cup', startDate: '2027-01-01', endDate: '2027-01-02', url: 'https://a.example/' };
+  const make = (id: string, sport?: unknown) => toTournamentCard(id, sport === undefined ? raw : { ...raw, sport })!;
+
+  it('認得的留下；沒填、型別不對、不認得的都當沒填，卡片照常顯示', () => {
+    expect(make('a', 'table_tennis').sport).toBe('table_tennis');
+    for (const bad of [undefined, '', null, 3, ['football'], 'quidditch', 'all']) expect('sport' in make('b', bad)).toBe(false);
+  });
+
+  it('選項只列清單裡有的運動，照全站順序、不重複', () => {
+    expect(sportsOfCards([make('a', 'tennis'), make('b'), make('c', 'football'), make('d', 'tennis')])).toEqual(['football', 'tennis']);
+    expect(sportsOfCards([make('b')])).toEqual([]);
+  });
+
+  it('沒填運動的卡只在全部出現；和分類、已結束一起套用', () => {
+    const list = [make('a', 'tennis'), make('b'), make('c', 'football')];
+    const ids = (sport: string | undefined, tab: 'all' | 'league' = 'all', ended = true) =>
+      filterTournamentCards(list, tab, ended, '2028-01-01', sport).map((card) => card.id);
+    expect(ids(undefined)).toEqual(['a', 'b', 'c']);
+    expect(ids('tennis')).toEqual(['a']);
+    expect(ids('tennis', 'league')).toEqual([]);
+    expect(ids('tennis', 'all', false)).toEqual([]);
   });
 });

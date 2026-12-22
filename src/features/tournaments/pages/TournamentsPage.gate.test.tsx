@@ -421,3 +421,32 @@ describe('「＋ 新增賽事」只在外部分頁（站長 11-20：站內不要
     expect(document.querySelector('.cpl-src')).toBeNull();
   });
 });
+
+describe('運動選單：站內、外部兩側', () => {
+  it('站內只有足球；外部選了籃球再切站內就回到全部，切回來也不恢復', async () => {
+    sdk.getDocs.mockResolvedValue({ docs: DOCS.map((d, i) => ({ id: d.id, data: () => ({ ...d.data, sport: ['basketball', 'football', 'tennis'][i] }) })) });
+    history.replaceState(null, '', '/tournaments?src=ext');
+    render(<LocationProvider><TournamentsPage /></LocationProvider>);
+    const text = () => document.querySelector('.cpl-headdd .d2-dd__btn')!.textContent;
+    const options = () => Array.from(document.querySelectorAll('.cpl-headdd [role="option"]')).map((el) => el.textContent);
+    const choose = (label: string) => {
+      fireEvent.click(document.querySelector('.cpl-headdd .d2-dd__btn')!);
+      fireEvent.click(screen.getByRole('option', { name: label }));
+    };
+    await waitFor(() => expect(document.getElementById('tournaments-source-in')).toBeTruthy());
+    await waitFor(() => expect(options()).toEqual(['全部運動', '足球', '籃球', '網球']));
+    choose('籃球');
+    expect(document.querySelectorAll('.cpl-xcard')).toHaveLength(1);
+    fireEvent.click(document.getElementById('tournaments-source-in')!);
+    await waitFor(() => expect(options()).toEqual(['全部運動', '足球']));
+    expect(text()).toBe('運動');
+    fireEvent.click(document.getElementById('tournaments-source-ext')!);
+    await waitFor(() => expect(document.querySelectorAll('.cpl-xcard')).toHaveLength(3));
+    expect(text()).toBe('運動');
+    // 兩側都有的運動（足球）切換時留著
+    choose('足球');
+    fireEvent.click(document.getElementById('tournaments-source-in')!);
+    await waitFor(() => expect(options()).toEqual(['全部運動', '足球']));
+    expect(text()).toBe('足球');
+  });
+});

@@ -42,6 +42,7 @@ function makeEnv(docs: Array<{ id: string; data: Record<string, unknown> }> = []
   const updateDoc = vi.fn().mockResolvedValue(undefined);
   const deleteDoc = vi.fn().mockResolvedValue(undefined);
   const serverTimestamp = vi.fn(() => TS);
+  const deleteField = vi.fn(() => '__DELETE__');
   const sdk = {
     getDocs,
     getDoc,
@@ -55,6 +56,7 @@ function makeEnv(docs: Array<{ id: string; data: Record<string, unknown> }> = []
     updateDoc,
     deleteDoc,
     serverTimestamp,
+    deleteField,
   } as unknown as FirestoreSdk;
   const upload = vi.fn(async (_dataUrl: string, _path: string) => 'https://storage.example/new.webp' as string | null);
   const deps: CardsRepoDeps = {
@@ -140,7 +142,7 @@ describe('saveTournamentCard：新增', () => {
   it('setDoc 欄位剛好是白名單，createdBy 是操作者 uid', async () => {
     const env = makeEnv();
     const saved = await saveTournamentCard(
-      { existing: null, id: 'tc_1', write: WRITE, image: NEW_IMAGE('tc_1') },
+      { existing: null, id: 'tc_1', write: { ...WRITE, sport: 'football' }, image: NEW_IMAGE('tc_1') },
       MANAGER,
       env.deps,
     );
@@ -149,6 +151,7 @@ describe('saveTournamentCard：新增', () => {
     expect(Object.keys(payload).sort()).toEqual([...CREATE_FIELDS].sort());
     expect(payload).toEqual({
       ...WRITE,
+      sport: 'football',
       image: 'https://storage.example/new.webp',
       imagePath: 'images/tournamentCards/tc_1/cover_2.webp',
       createdBy: 'u_admin',
@@ -158,6 +161,7 @@ describe('saveTournamentCard：新增', () => {
     expect(saved).toEqual({
       id: 'tc_1',
       ...WRITE,
+      sport: 'football',
       image: 'https://storage.example/new.webp',
       imagePath: 'images/tournamentCards/tc_1/cover_2.webp',
     });
@@ -241,7 +245,7 @@ describe('saveTournamentCard：編輯', () => {
   it('換圖：updateDoc 帶新的 image／imagePath，欄位在白名單內', async () => {
     const env = makeEnv();
     const saved = await saveTournamentCard(
-      { existing: EXISTING, id: 'tc_old', write: WRITE, image: NEW_IMAGE('tc_old') },
+      { existing: EXISTING, id: 'tc_old', write: { ...WRITE, sport: 'tennis' }, image: NEW_IMAGE('tc_old') },
       MANAGER,
       env.deps,
     );
@@ -321,5 +325,38 @@ describe('loadTournamentCards：離線', () => {
     await expect(load([], true)).rejects.toThrow();
     await expect(load([], false)).resolves.toEqual([]);
     await expect(load([CARD], true)).resolves.toHaveLength(1);
+  });
+});
+
+describe('運動項目（選填）', () => {
+  const run = async (existing: TournamentCard | null, sport?: string) => {
+    const env = makeEnv();
+    const write = sport === undefined ? WRITE : { ...WRITE, sport };
+    const saved = await saveTournamentCard({ existing, id: 'tc_1', write, image: null }, MANAGER, env.deps);
+    const calls = existing ? env.updateDoc.mock.calls : env.setDoc.mock.calls;
+    return { payload: calls[0]?.[1] as Record<string, unknown>, saved };
+  };
+
+  it('沒選：新增、編輯都不送 sport（內容和加欄位前相同）', async () => {
+    for (const existing of [null, EXISTING]) {
+      const { payload, saved } = await run(existing);
+      expect('sport' in payload).toBe(false);
+      expect('sport' in saved).toBe(false);
+    }
+  });
+
+  it('舊卡補上、改成別的運動：送新值，回傳值也帶', async () => {
+    expect(await run(EXISTING, 'tennis')).toMatchObject({ payload: { sport: 'tennis' }, saved: { sport: 'tennis' } });
+    expect(await run({ ...EXISTING, sport: 'football' }, 'tennis')).toMatchObject({ payload: { sport: 'tennis' }, saved: { sport: 'tennis' } });
+  });
+
+  it('改回未指定：用 deleteField 拿掉，回傳值不帶舊運動', async () => {
+    const { payload, saved } = await run({ ...EXISTING, sport: 'football' });
+    expect(payload.sport).toBe('__DELETE__');
+    expect('sport' in saved).toBe(false);
+  });
+
+  it('不認得的運動不寫進資料庫', async () => {
+    expect('sport' in (await run(null, 'quidditch')).payload).toBe(false);
   });
 });

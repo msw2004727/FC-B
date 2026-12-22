@@ -124,6 +124,24 @@ function names(): string[] {
   return Array.from(document.querySelectorAll('.cpl-xcard__name')).map((el) => el.textContent ?? '');
 }
 
+// @testing-library/preact 在載入 preact/compat 後會把 fireEvent.change 改發 input 事件（表單用 createPortal 會載入 compat），
+// 下拉選單與檔案欄位的 onChange 聽的是原生 change，所以這兩種直接派送原生 change 事件（同 AdminBannersPage.test 的選檔寫法）。
+async function dispatchChange(el: Element): Promise<void> {
+  await act(async () => {
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+}
+
+async function fill(id: string, value: string): Promise<void> {
+  const el = document.getElementById(id) as HTMLInputElement | HTMLSelectElement;
+  if (el.tagName === 'SELECT') {
+    el.value = value;
+    await dispatchChange(el);
+  } else {
+    fireEvent.input(el, { target: { value } });
+  }
+}
+
 async function renderLoaded(): Promise<void> {
   render(<TournamentsPage />);
   await waitFor(() => expect(names().length).toBeGreaterThan(0));
@@ -321,24 +339,6 @@ describe('新增、編輯、刪除', () => {
   beforeEach(() => {
     mockUseViewer.mockReturnValue(MANAGER);
   });
-
-  // @testing-library/preact 在載入 preact/compat 後會把 fireEvent.change 改發 input 事件（表單用 createPortal 會載入 compat），
-  // 下拉選單與檔案欄位的 onChange 聽的是原生 change，所以這兩種直接派送原生 change 事件（同 AdminBannersPage.test 的選檔寫法）。
-  async function dispatchChange(el: Element): Promise<void> {
-    await act(async () => {
-      el.dispatchEvent(new Event('change', { bubbles: true }));
-    });
-  }
-
-  async function fill(id: string, value: string): Promise<void> {
-    const el = document.getElementById(id) as HTMLInputElement | HTMLSelectElement;
-    if (el.tagName === 'SELECT') {
-      el.value = value;
-      await dispatchChange(el);
-    } else {
-      fireEvent.input(el, { target: { value } });
-    }
-  }
 
   async function pickImage(file: File): Promise<void> {
     const input = document.getElementById('tc-image') as HTMLInputElement;
@@ -602,5 +602,84 @@ describe('回訪先顯示（記憶體快取，顧問 §3.233 ①）', () => {
     pendingDocs();
     render(<TournamentsPage />);
     expect(names()).toEqual([]);
+  });
+});
+
+describe('運動選單（站長 12-22）', () => {
+  const button = () => document.querySelector<HTMLButtonElement>('.cpl-headdd .d2-dd__btn')!;
+  const options = () => Array.from(document.querySelectorAll('.cpl-headdd [role="option"]')).map((el) => el.textContent);
+  const choose = (label: string) => {
+    fireEvent.click(button());
+    fireEvent.click(screen.getByRole('option', { name: label }));
+  };
+  const withSports = () => sdk.getDocs.mockResolvedValue({
+    docs: DOCS.map((d) => ({ id: d.id, data: () => ({ ...d.data, ...(d.id === 'tc_feda' ? { sport: 'football' } : d.id === 'tc_league' ? { sport: 'basketball' } : {}) }) })),
+  });
+
+  it('列出清單裡有的運動；篩選不重讀；選回全部恢復', async () => {
+    withSports();
+    await renderLoaded();
+    expect(options()).toEqual(['全部運動', '足球', '籃球']);
+    expect(button().textContent).toBe('運動');
+    expect(button().hasAttribute('data-on')).toBe(false);
+    choose('籃球');
+    expect(names()).toEqual(['2027 春季聯賽']);
+    expect(button().textContent).toBe('籃球');
+    expect(button().hasAttribute('data-on')).toBe(true);
+    fireEvent.click(screen.getByRole('tab', { name: '盃賽' }));
+    expect(screen.getByText('目前沒有賽事')).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: '全部' }));
+    choose('全部運動');
+    expect(names()).toHaveLength(3);
+    expect(sdk.getDocs).toHaveBeenCalledTimes(1);
+  });
+
+  it('不看也不改右上角的全站運動', async () => {
+    withSports();
+    localStorage.setItem('sporthub_active_sport', 'tennis');
+    await renderLoaded();
+    expect(names()).toHaveLength(3);
+    choose('籃球');
+    expect(localStorage.getItem('sporthub_active_sport')).toBe('tennis');
+    localStorage.removeItem('sporthub_active_sport');
+  });
+
+  it('舊卡都沒填運動：只有全部運動', async () => {
+    await renderLoaded();
+    expect(options()).toEqual(['全部運動']);
+  });
+
+  it('選中的運動最後一張卡被改掉：回到全部，不留空清單', async () => {
+    withSports();
+    mockUseViewer.mockReturnValue(MANAGER);
+    await renderLoaded();
+    choose('籃球');
+    fireEvent.click(screen.getByRole('button', { name: '編輯' }));
+    const select = document.getElementById('tc-sport') as HTMLSelectElement;
+    expect(select.value).toBe('basketball');
+    await fill('tc-sport', '');
+    fireEvent.click(document.getElementById('tc-save')!);
+    await waitFor(() => expect(names()).toHaveLength(3));
+    expect('sport' in mockSave.mock.calls[0]![0].write).toBe(false);
+    expect(button().textContent).toBe('運動');
+  });
+
+  it('新增表單：運動預設未指定，不自動帶足球；選了就送出', async () => {
+    mockUseViewer.mockReturnValue(MANAGER);
+    await renderLoaded();
+    fireEvent.click(document.getElementById('tc-add-btn')!);
+    const select = document.getElementById('tc-sport') as HTMLSelectElement;
+    expect(select.value).toBe('');
+    expect(select.options[0]!.textContent).toBe('未指定');
+    expect(select.options).toHaveLength(22);
+    await fill('tc-name', '新賽事');
+    await fill('tc-type', 'cup');
+    await fill('tc-start', '2027-01-01');
+    await fill('tc-end', '2027-01-02');
+    await fill('tc-url', 'https://a.example/');
+    await fill('tc-sport', 'badminton');
+    fireEvent.click(document.getElementById('tc-save')!);
+    await waitFor(() => expect(mockSave).toHaveBeenCalledTimes(1));
+    expect(mockSave.mock.calls[0]![0].write.sport).toBe('badminton');
   });
 });

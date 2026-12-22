@@ -39,6 +39,7 @@ export const CREATE_FIELDS = [
   'url',
   'image',
   'imagePath',
+  'sport',
   'createdBy',
   'createdAt',
   'updatedAt',
@@ -52,6 +53,7 @@ export const UPDATE_FIELDS = [
   'url',
   'image',
   'imagePath',
+  'sport',
   'updatedAt',
 ] as const;
 
@@ -233,6 +235,8 @@ export async function saveTournamentCard(
   if (input.existing) {
     const fields: Record<string, unknown> = {
       ...write,
+      // 改回「未指定」：把欄位拿掉（Rules 不收空字串）。原本就沒有運動時不送，內容和加欄位前相同。
+      ...(!write.sport && input.existing.sport ? { sport: sdk.deleteField() } : {}),
       ...imageFields,
       updatedAt: sdk.serverTimestamp(),
     };

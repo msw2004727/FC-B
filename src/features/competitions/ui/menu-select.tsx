@@ -3,7 +3,7 @@
 // 展開是 role="listbox" 的浮層，每列 <button role="option">。鍵盤與讀屏照 src/ui/TopBar.tsx 運動下拉與
 // ActivityRegionPicker：↑↓ 繞回、Home／End、Enter／空白鍵選取、Esc 收起且焦點回按鈕、點外面收起不搶焦點；
 // 另加一條：Tab 把焦點移出元件就收起。關著時清單用 hidden 屬性，樣式不對清單本身設 display。
-// 通用元件：收 label、value、options、onChange；這一批只被 InAppCardList 匯入（跟著站內區塊的延遲載入檔）。
+// 通用元件：收 label、value、options、onChange；站內清單的狀態（InAppCardList）與賽事頁標題列的運動（TournamentsPage）共用，樣式在 tournaments/list-v2.css。
 
 import type { JSX } from 'preact';
 import { useEffect, useId, useRef, useState } from 'preact/hooks';

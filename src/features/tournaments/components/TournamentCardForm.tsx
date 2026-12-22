@@ -6,6 +6,7 @@ import { useT } from '@/i18n/i18n';
 import { lockBody } from '@/ui/Modal';
 import { BusySpinner } from '@/ui/BusySpinner';
 import { toast } from '@/ui/Toast';
+import { SPORTS } from '@/features/events/data/sports';
 import type {
   ImageCropperOptions,
   ImageCropperProps,
@@ -93,6 +94,7 @@ export function TournamentCardForm({
   const deleting = busy && busyAction === 'delete';
   const [name, setName] = useState(card?.name ?? '');
   const [type, setType] = useState<string>(card?.type ?? '');
+  const [sport, setSport] = useState(card?.sport ?? '');
   const [startDate, setStartDate] = useState(card?.startDate ?? '');
   const [endDate, setEndDate] = useState(card?.endDate ?? '');
   const [url, setUrl] = useState(card?.url ?? '');
@@ -180,7 +182,7 @@ export function TournamentCardForm({
 
   const handleSubmit = (): void => {
     if (busy) return;
-    const result = buildTournamentCardWrite({ name, type, startDate, endDate, url });
+    const result = buildTournamentCardWrite({ name, type, startDate, endDate, url, sport });
     if (!result.ok) {
       toast.show({ message: t(`tournaments.error.${result.error}`), tone: 'error' });
       return;
@@ -264,22 +266,38 @@ export function TournamentCardForm({
                 onInput={(event) => setName(event.currentTarget.value)}
               />
             </div>
-            <div class="ce-row">
-              <label for="tc-type">{t('tournaments.form.type')}</label>
-              <select
-                id="tc-type"
-                value={type}
-                onChange={(event) => setType(event.currentTarget.value)}
-              >
-                <option value="" disabled>
-                  {t('tournaments.form.type')}
-                </option>
-                {TOURNAMENT_CARD_TYPES.map((value) => (
-                  <option key={value} value={value}>
-                    {t(`tournaments.tab.${value}`)}
+            {/* 兩欄並排，和下面的日期同一組樣式 */}
+            <div class="tc-form-dates">
+              <div class="ce-row">
+                <label for="tc-type">{t('tournaments.form.type')}</label>
+                <select
+                  id="tc-type"
+                  value={type}
+                  onChange={(event) => setType(event.currentTarget.value)}
+                >
+                  <option value="" disabled>
+                    {t('tournaments.form.type')}
                   </option>
-                ))}
-              </select>
+                  {TOURNAMENT_CARD_TYPES.map((value) => (
+                    <option key={value} value={value}>
+                      {t(`tournaments.tab.${value}`)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div class="ce-row">
+                <label for="tc-sport">{t('tournaments.form.sport')}</label>
+                <select
+                  id="tc-sport"
+                  value={sport}
+                  onChange={(event) => setSport(event.currentTarget.value)}
+                >
+                  <option value="">{t('tournaments.form.sportNone')}</option>
+                  {SPORTS.map((item) => (
+                    <option key={item.key} value={item.key}>{item.label}</option>
+                  ))}
+                </select>
+              </div>
             </div>
             <div class="tc-form-dates">
               <div class="ce-row">

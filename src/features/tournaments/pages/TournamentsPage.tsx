@@ -19,6 +19,9 @@ import { lt, useT } from '@/i18n/i18n';
 import { getLastKnownAuthUid } from '@/data/auth';
 import { useViewer } from '@/features/profile/data/viewer';
 import { toast } from '@/ui/Toast';
+import { SPORTS } from '@/features/events/data/sports';
+import { MenuSelect } from '@/features/competitions/ui/menu-select';
+import type { CompetitionSport } from '@/features/competitions/data/types';
 import { TournamentCardForm } from '../components/TournamentCardForm';
 import {
   TOURNAMENT_CARD_TABS,
@@ -27,6 +30,7 @@ import {
   formatCardDates,
   isTournamentCardEnded,
   sortTournamentCards,
+  sportsOfCards,
   taipeiTodayKey,
   type TournamentCard,
   type TournamentCardTab,
@@ -80,6 +84,12 @@ export function externalChipClass(type: unknown, themed: boolean): string {
 function externalCoverClass(type: unknown): string {
   return type === 'league' || type === 'cup' || type === 'friendly' ? `cpl-xcard__img cpl-xcard__img--${EXTERNAL_CHIP[type]}` : 'cpl-xcard__img';
 }
+
+/**
+ * 站內賽事有的運動。目前型別只有足球（讀到別的值整筆不收），選了足球等於不篩，所以沒有傳給站內區塊。
+ * CompetitionSport 多一種時這裡會編譯不過：那時要連站內清單的篩選一起做。
+ */
+const IN_APP_SPORTS = Object.keys({ football: true } satisfies Record<CompetitionSport, true>);
 
 interface InAppSlotProps {
   tab: TournamentCardTab;
@@ -152,6 +162,8 @@ export default function TournamentsPage(): JSX.Element {
   const canManage = state === 'ready' && canManageTournamentCards(viewer);
   const [tab, setTab] = useState<TournamentCardTab>('all');
   const [showEnded, setShowEnded] = useState(true);
+  // 賽事頁自己的運動篩選（站長 12-22）：和右上角全站運動各自獨立、不記住，每次進頁都是全部。
+  const [pickedSport, setSport] = useState('all');
   // 開關打開時閘門在背景判定。closed 只代表伺服器明確判定看不到（denied）：不畫切換、只看外部。
   // 讀取失敗、程式檔載入失敗、逾時都留在 pending 並記 inFailed：切換列保留，站內顯示失敗與重試
   // （顧問 §3.2062／§3.2063，站長 12-22 同意；取代 §3.368 P2-1「失敗或逾時當作沒過」）。
@@ -334,9 +346,15 @@ export default function TournamentsPage(): JSX.Element {
   }, [viewer.uid, load]);
 
   const todayKey = taipeiTodayKey(Date.now());
+  const extSports = useMemo(() => sportsOfCards(cards), [cards]);
+  // 看畫面實際畫的是哪一側：閘門沒過時 source 仍是 'in'，畫的卻是外部清單。
+  const showExt = !(showInApp || pendingIn || showInFailure);
+  const sportKeys = showExt ? extSports : IN_APP_SPORTS;
+  // 選的運動在這份清單裡已經沒有（刪卡、改卡、換帳號）就當全部。
+  const sport = sportKeys.includes(pickedSport) ? pickedSport : 'all';
   const visible = useMemo(
-    () => filterTournamentCards(cards, tab, showEnded, todayKey),
-    [cards, tab, showEnded, todayKey],
+    () => filterTournamentCards(cards, tab, showEnded, todayKey, sport),
+    [cards, tab, showEnded, todayKey, sport],
   );
 
   const openEditor = (card: TournamentCard | null): void => {
@@ -461,6 +479,8 @@ export default function TournamentsPage(): JSX.Element {
     const path = tournamentsSourcePath(window.location.pathname, window.location.search, next);
     const go = location.route as undefined | ((url: string, replace?: boolean) => void);
     setFallbackSource(next);
+    // 另一側沒有這個運動就回到全部，切回來也不恢復。
+    if (!(next === 'in' ? IN_APP_SPORTS : extSports).includes(sport)) setSport('all');
     if (next === 'in' && source !== 'in') {
       if (inFailed === 'read') retryInApp();
       else if (!preferIn && !inAppReady) setCapTick((n) => n + 1);
@@ -538,6 +558,19 @@ export default function TournamentsPage(): JSX.Element {
               </button>
             </div>
           ) : null}
+          <div class="cpl-headdd">
+            <MenuSelect
+              label={t('tournaments.sport')}
+              value={sport}
+              options={[
+                { value: 'all', label: t('tournaments.sportAll') },
+                ...SPORTS.filter((item) => sportKeys.includes(item.key)).map((item) => ({ value: item.key, label: item.label })),
+              ]}
+              onChange={setSport}
+              buttonText={sport === 'all' ? t('tournaments.sport') : undefined}
+              active={sport !== 'all'}
+            />
+          </div>
         </div>
 
         <div class="cpl-segrow">
@@ -577,7 +610,7 @@ export default function TournamentsPage(): JSX.Element {
               </div>
             </div>
           ) : null}
-          {showInApp || pendingIn || showInFailure ? null : (
+          {!showExt ? null : (
           <div class="cpl-xpanel">
             {/* 外部清單的外觀照 0.20261121a（8bbf5cea，11-21 01:00 正式站）：玻璃面板、「＋ 新增賽事」一列靠右、
                 「顯示已結束」一列靠右、大卡片（站長 11-22，取代 cpl-xlist 淡底框＋cpl-xrow 橫列小縮圖）。
