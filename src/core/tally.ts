@@ -91,6 +91,8 @@ export interface TallyDeps {
 export function startTally(deps: TallyDeps): void {
   const hand = (next: TallySink | null): void => {
     sink = next;
+    // boot 已取走排隊的部分；這裡補交「boot 結束到換手之間」進來的。
+    if (next) queue.forEach((item) => next.push(item));
     queue.length = 0;
   };
   const load = (): void => {

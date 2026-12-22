@@ -53,8 +53,13 @@ function checkQa(uid: string): void {
     if (checking !== uid) return;
     checking = null;
     if (getLastKnownAuthUid() !== uid) return;
-    if (kind === 'regular') cleared = uid;
-    else stop(kind === 'qa');
+    if (kind !== 'regular') {
+      stop(kind === 'qa');
+      return;
+    }
+    cleared = uid;
+    // 等判定期間累積的次數立刻記到這個身分，免得馬上登出時被算成訪客。
+    if (owner === 'unknown') owner = identity();
   });
 }
 
@@ -240,7 +245,8 @@ function countError(fn: string, sub: readonly unknown[], info: readonly unknown[
   const reasons = REASONS[full];
   if (!rejected || !reasons) return;
   const hit = [reason, details, detailsCode, detailsReason, message].find(isCode);
-  count(`rs_${reasons._}_${(hit !== undefined && Object.hasOwn(reasons, hit) && reasons[hit]) || 'other'}`);
+  // 代碼一定是全大寫，不會撞到物件內建的名稱。
+  count(`rs_${reasons._}_${(hit && reasons[hit]) || 'other'}`);
 }
 
 // ── 停留、裝置與造訪 ──────────────────────────────────
@@ -356,7 +362,7 @@ function isAutomated(): boolean {
  */
 export async function boot(
   given: TallyDeps,
-  queued: readonly TallyItem[],
+  queued: TallyItem[],
 ): Promise<TallySink> {
   deps = given;
   const res = await fetch('/runtime-config.json', { cache: 'no-store' });
@@ -368,7 +374,7 @@ export async function boot(
     throw new Error('off');
   }
   const take = guard(handle);
-  queued.forEach((item) => take(item));
+  queued.splice(0).forEach((item) => take(item));
   document.addEventListener('visibilitychange', guard(() => (document.hidden ? leave() : show())));
   addEventListener('pagehide', guard(leave));
   if (document.hidden) guard(leave)();
