@@ -19,6 +19,7 @@ import { setLocale } from '@/i18n/i18n';
 import { addTaipeiDays, formatTaipei, taipeiStartOfDay } from '@/core/taipei-time';
 import { TeamDetailV2Header, type V2TabDef, type V2TabKey } from '@/features/clubs/components/legacy/TeamDetailV2Header';
 import { TeamDetailV2Panels } from '@/features/clubs/components/legacy/TeamDetailV2Panels';
+import { useClubCompRows } from '@/features/clubs/components/legacy/use-club-comp-rows';
 import type { ClubCompStats } from '@/features/clubs/comp-stats/club-comp-view';
 import { getCompetitionsRepo } from '@/features/competitions/data/cp-repo';
 import type { CompetitionDoc } from '@/features/competitions/data/types';
@@ -74,6 +75,7 @@ const STATS = loading ? null : {
 } as unknown as ClubCompStats;
 
 function App(): JSX.Element {
+  const { rows, loadDocs } = useClubCompRows(STATS);
   return (
     <div class="legacy-ui">
       <section class="page active td-v2-active" id="page-team-detail">
@@ -81,7 +83,7 @@ function App(): JSX.Element {
           <div class="td-v2-shell" data-team-id="demo-club" data-cat={cat}>
             <TeamDetailV2Header
               team={TEAM} viewer={VIEWER} canEdit={false} primaryAction="leave" busy={false} memberCount={24}
-              eventCount={OWN.length + GROUP.length + (STATS?.active.length ?? 0)}
+              eventCount={OWN.length + GROUP.length + rows.length}
               compWin={{ show: cat === 'competitive', rate: mp > 0 && !loading ? 58 : null, mp, ready: !loading }}
               courseCount={cat === 'education' ? (loading ? null : 3) : undefined}
               tabs={TABS} activeTab={activeTab}
@@ -90,7 +92,7 @@ function App(): JSX.Element {
             />
             <TeamDetailV2Panels
               team={TEAM} activeTab={activeTab} tabKeys={new Set<V2TabKey>(['overview', 'events'])} roster={[]} membersStatus="guest"
-              events={OWN} groupEvents={GROUP} eventsStatus="ready" compStats={STATS} competitive={cat === 'competitive'}
+              events={OWN} groupEvents={GROUP} compRows={rows} onNeedCompDocs={loadDocs} eventsStatus={(q.get('es') ?? 'ready') as 'ready' | 'error'} compStats={STATS} competitive={cat === 'competitive'}
               onOpenComp={noop} viewer={VIEWER} onTeamChanged={noop} canCreateEvent onCreateEvent={noop} busy={false}
               onSelectTab={noop} onSelectEvent={noop} onOpenProfile={noop} onRetryMembers={noop} onRetryEvents={noop} onLogin={noop}
             />

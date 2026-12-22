@@ -8,10 +8,10 @@ import { isTeamEventForTeam, isTeamEventInFuture } from './team-detail-model';
 import type { TeamDoc } from './types';
 
 export type ClubActivityKind = 'own' | 'group' | 'comp';
-export type ClubCompStatus = 'upcoming' | 'live' | 'postponed' | 'done';
+export type ClubCompStatus = 'upcoming' | 'live' | 'postponed';
 
-/** 一次最多讀幾場賽事文件；超過的只列名稱（投影 active 本身上限 10 場）。 */
-export const CLUB_COMP_DOC_READS = 8;
+/** 一次最多讀幾場賽事文件，與投影 active 的上限（functions-cp ACTIVE_LIST_MAX）相同；投影由遠到近排，少讀會漏掉最近的。 */
+export const CLUB_COMP_DOC_READS = 10;
 
 export interface ClubCompRow {
   cid: string;
@@ -48,11 +48,16 @@ export function getTeamGroupEvents(
     && normalizeTeamReservationSummaries(e).some((s) => ids.has(s.teamId) && (s.reservedSlots > 0 || s.usedSlots > 0)));
 }
 
-export type ClubCompDocs = ReadonlyMap<string, CompetitionDoc>;
+/** null＝不存在或沒有權限看（下架、改內部、刪除，投影還沒跟上），不列；沒有鍵＝還沒讀或暫時讀不到，只列名稱。 */
+export type ClubCompDocs = ReadonlyMap<string, CompetitionDoc | null>;
 
-/** 讀清單前幾場賽事的文件；單場讀不到就略過（畫面退回只列名稱），不會往外拋。 */
+function isDenied(err: unknown): boolean {
+  return !!err && typeof err === 'object' && String((err as { code?: unknown }).code ?? '').endsWith('permission-denied');
+}
+
+/** 讀清單裡各場賽事的文件；單場失敗不影響其他場，也不會往外拋。 */
 export async function loadClubCompDocs(cids: readonly string[]): Promise<ClubCompDocs> {
-  const out = new Map<string, CompetitionDoc>();
+  const out = new Map<string, CompetitionDoc | null>();
   const targets = [...new Set(cids)].slice(0, CLUB_COMP_DOC_READS);
   if (!targets.length) return out;
   try {
@@ -60,10 +65,10 @@ export async function loadClubCompDocs(cids: readonly string[]): Promise<ClubCom
     const repo = getCompetitionsRepo();
     await Promise.all(targets.map(async (cid) => {
       try {
-        const doc = await repo.getCompetition(cid);
-        if (doc) out.set(cid, doc);
-      } catch {
-        // 讀不到這一場：只列名稱
+        out.set(cid, await repo.getCompetition(cid));
+      } catch (err) {
+        if (isDenied(err)) out.set(cid, null);
+        // 其他（例如斷網）：不記，畫面只列名稱
       }
     }));
   } catch {
@@ -81,9 +86,10 @@ function isListable(doc: CompetitionDoc): boolean {
 const TAIPEI_OFFSET = 8 * 3_600_000;
 const DAY = 86_400_000;
 
-function compStatus(doc: CompetitionDoc, now: number): ClubCompStatus {
+/** null＝已結束：末場那天的台北午夜過後就算，不等主辦按結束（投影的 active 只看有沒有按結束）。 */
+function compStatus(doc: CompetitionDoc, now: number): ClubCompStatus | null {
   const lastDayEnd = doc.lastMatchAt - ((doc.lastMatchAt + TAIPEI_OFFSET) % DAY) + DAY;
-  if (doc.endedAt != null || now >= lastDayEnd) return 'done';
+  if (doc.endedAt != null || now >= lastDayEnd) return null;
   if (doc.status === 'postponed') return 'postponed';
   return now < doc.firstMatchAt ? 'upcoming' : 'live';
 }
@@ -96,17 +102,20 @@ export function buildClubCompRows(
   const rows: ClubCompRow[] = [];
   for (const { cid, name } of active) {
     const doc = docs.get(cid);
-    if (!doc) {
+    if (doc === undefined) {
       rows.push({ cid, name, startMs: null, cover: '', status: null, place: '' });
       continue;
     }
-    if (!isListable(doc)) continue;
+    if (!doc || !isListable(doc)) continue;
+    // 已結束的在「賽事」頁籤看
+    const status = compStatus(doc, now);
+    if (!status) continue;
     rows.push({
       cid,
       name: doc.name || name,
       startMs: doc.firstMatchAt > 0 ? doc.firstMatchAt : null,
       cover: doc.cover?.card ?? doc.cover?.url ?? '',
-      status: compStatus(doc, now),
+      status,
       place: doc.venues.find((v) => v.name.trim())?.name.trim() ?? '',
     });
   }

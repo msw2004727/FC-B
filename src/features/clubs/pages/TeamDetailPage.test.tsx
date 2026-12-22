@@ -2697,6 +2697,23 @@ describe('回訪先顯示（記憶體快取，顧問 §3.233 ④）', () => {
     expect(loadTeam).toHaveBeenCalledTimes(1);
   });
 
+  it('先顯示快取期間不讀課程數，伺服器資料到了才讀一次', async () => {
+    const edu = { ...team, type: 'education', teachingEnabled: true } as TeamDoc;
+    vi.mocked(loadTeam).mockResolvedValue(edu);
+    await visitOnce(viewer('u1'));
+    vi.mocked(loadPublicCourseCount).mockClear();
+    const pending = deferred<TeamDoc | null>();
+    vi.mocked(loadTeam).mockReturnValueOnce(pending.promise);
+    const { container } = render(<TeamDetailPage />);
+    const num = (): string | null | undefined => container.querySelector('.td-v2-stat[data-tab="courses"] .td-v2-stat-num')?.textContent;
+    await act(async () => { await Promise.resolve(); });
+    expect(num()).toBe('—');
+    expect(loadPublicCourseCount).not.toHaveBeenCalled();
+    await act(async () => { pending.resolve(edu); });
+    await waitFor(() => expect(num()).toBe('3'));
+    expect(loadPublicCourseCount).toHaveBeenCalledTimes(1);
+  });
+
   it('伺服器說查無此俱樂部（已刪除）：立刻撤掉快取內容，顯示找不到', async () => {
     await visitOnce(viewer('u1'));
     const pending = deferred<TeamDoc | null>();

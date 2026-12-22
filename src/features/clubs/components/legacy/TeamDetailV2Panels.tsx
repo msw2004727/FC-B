@@ -2,7 +2,7 @@ import type { JSX } from 'preact';
 import { parseEventStartMs } from '@/core/event-time';
 import { formatTaipei, taipeiParts } from '@/core/taipei-time';
 import { Fragment } from 'preact';
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import { TeamDetailWeekStrip } from './TeamDetailWeekStrip';
 import { BusySpinner } from '@/ui/BusySpinner';
 import { openHttpAnchor } from '@/core/open-external';
@@ -25,12 +25,9 @@ import { TeamCompTab } from './TeamCompTab';
 import { buildLeaders, type ClubCompStats } from '../../comp-stats/club-comp-view';
 import { memberStatsKey, type ClubCompMembers } from '../../data/club-comp-members';
 import {
-  buildClubCompRows,
-  loadClubCompDocs,
   mergeClubActivities,
   type ClubActivityKind,
   type ClubActivityRow,
-  type ClubCompDocs,
   type ClubCompRow,
   type ClubCompStatus,
 } from '../../data/club-activities';
@@ -59,7 +56,7 @@ function getEventCoverImage(event: EventDoc): string {
 
 const KIND_FALLBACK: Record<ClubActivityKind, string> = { own: '專屬', group: '團報', comp: '賽事' };
 const COMP_STATUS_FALLBACK: Record<ClubCompStatus, string> = {
-  upcoming: '即將開賽', live: '進行中', postponed: '已延期', done: '已結束',
+  upcoming: '即將開賽', live: '進行中', postponed: '已延期',
 };
 
 function KindTag({ kind, t }: { kind: ClubActivityKind; t: SubgroupT | null }): JSX.Element {
@@ -211,8 +208,7 @@ function resolvePersonName(
 }
 
 const NO_EVENTS: readonly EventDoc[] = [];
-const NO_COMPS: ClubCompStats['active'] = [];
-const NO_DOCS: ClubCompDocs = new Map();
+const NO_COMP_ROWS: readonly ClubCompRow[] = [];
 
 export interface TeamDetailV2PanelsProps {
   team: TeamDoc;
@@ -227,6 +223,10 @@ export interface TeamDetailV2PanelsProps {
   events: readonly EventDoc[];
   /** 本俱樂部團報的未來活動（已過可見性檢查），只在活動頁籤列。 */
   groupEvents?: readonly EventDoc[];
+  /** 參加的賽事（use-club-comp-rows），頁首活動數用同一份。 */
+  compRows?: readonly ClubCompRow[];
+  /** 打開活動頁籤時呼叫，頁面才去讀賽事文件。 */
+  onNeedCompDocs?: () => void;
   eventsStatus: 'loading' | 'error' | 'ready';
   /** 俱樂部層級賽事數據（頁面讀一次 clubCompStats，頁首共用）；null＝沒有紀錄或讀不到。 */
   compStats: ClubCompStats | null;
@@ -264,6 +264,8 @@ export function TeamDetailV2Panels({
   membersStatus,
   events,
   groupEvents = NO_EVENTS,
+  compRows = NO_COMP_ROWS,
+  onNeedCompDocs,
   eventsStatus,
   compStats,
   competitive,
@@ -286,26 +288,12 @@ export function TeamDetailV2Panels({
   onLogin,
 }: TeamDetailV2PanelsProps): JSX.Element {
   const t = useT();
-  // 參加的賽事：名稱來自頁面已讀的投影；日期、封面要讀賽事文件，第一次打開活動頁籤才讀，同一份投影只讀一次。
-  const activeComps = compStats?.active ?? NO_COMPS;
-  const [compDocs, setCompDocs] = useState<{ source: ClubCompStats['active']; docs: ClubCompDocs } | null>(null);
-  const requestedComps = useRef<ClubCompStats['active'] | null>(null);
-  const currentComps = useRef(activeComps);
-  currentComps.current = activeComps;
   useEffect(() => {
-    if (activeTab !== 'events' || !activeComps.length || requestedComps.current === activeComps) return;
-    requestedComps.current = activeComps;
-    void loadClubCompDocs(activeComps.map((c) => c.cid)).then((docs) => {
-      if (currentComps.current === activeComps) setCompDocs({ source: activeComps, docs });
-    });
-  }, [activeTab, activeComps]);
+    if (activeTab === 'events') onNeedCompDocs?.();
+  }, [activeTab, onNeedCompDocs]);
   const activityRows = useMemo(
-    () => mergeClubActivities(
-      events,
-      groupEvents,
-      buildClubCompRows(activeComps, compDocs?.source === activeComps ? compDocs.docs : NO_DOCS, Date.now()),
-    ),
-    [events, groupEvents, activeComps, compDocs],
+    () => mergeClubActivities(events, groupEvents, compRows),
+    [events, groupEvents, compRows],
   );
   const activityT = useSubgroupT(activeTab === 'events');
   const eventDaySet = useMemo(() => {
@@ -504,15 +492,20 @@ export function TeamDetailV2Panels({
           <div class="td-v2-card">
             <div class="td-v2-section-head">
               <h3>本週行事曆</h3>
-              <span>{`${activityRows.length} 場活動`}</span>
+              {/* 活動讀完才出筆數 */}
+              {eventsStatus === 'ready' ? <span>{`${activityRows.length} 場活動`}</span> : null}
             </div>
             <TeamDetailWeekStrip eventDays={eventDaySet} />
           </div>
           <div class="td-v2-card">
             <div class="td-v2-section-head">
               <h3>即將舉辦</h3>
-              <span>{`${activityRows.length} 場`}</span>
+              {eventsStatus === 'ready' ? <span>{`${activityRows.length} 場`}</span> : null}
             </div>
+            {/* 活動讀取失敗時，已有的賽事照列，重試放在下面 */}
+            {eventsStatus === 'error' && activityRows.length ? (
+              <ActivityRows rows={activityRows} t={activityT} onSelectEvent={onSelectEvent} onOpenComp={onOpenComp} />
+            ) : null}
             {eventsStatus === 'loading' ? (
               <div class="td-v2-empty">
                 <div class="reg-loading" role="status" style="white-space:nowrap;justify-content:center">載入中…</div>

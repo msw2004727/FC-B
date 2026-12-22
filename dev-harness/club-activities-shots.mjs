@@ -6,7 +6,7 @@ const OUT = resolve(process.argv[2]); const BASE = process.argv[3] || 'http://12
 await mkdir(OUT, { recursive: true });
 const S = {
   'comp-none': 'mp=0', 'comp-12': 'mp=12', 'comp-load': 'mp=12&load=1', edu: 'cat=education', 'edu-load': 'cat=education&load=1',
-  'names-only': 'few=1', empty: 'empty=1', overview: 'tab=overview', en: 'lang=en', vi: 'lang=vi', th: 'cat=education&lang=th',
+  'names-only': 'few=1', empty: 'empty=1', 'ev-error': 'es=error&empty=0', overview: 'tab=overview', en: 'lang=en', vi: 'lang=vi', th: 'cat=education&lang=th',
 };
 const browser = await chromium.launch({ args: ['--noerrdialogs'] });
 const report = {}; const errors = []; const blocked = [];

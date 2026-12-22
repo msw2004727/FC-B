@@ -77,13 +77,18 @@ describe('buildClubCompRows', () => {
     ['2026-12-26T01:59:59Z', 'upcoming'],
     ['2026-12-26T02:00:00Z', 'live'],
     ['2026-12-27T15:59:59Z', 'live'],
-    ['2026-12-27T16:00:00Z', 'done'],
   ])('%s 的狀態是 %s（末場日台北午夜結束）', (at, status) => {
     expect(rowsOf(comp(), Date.parse(at))[0]!.status).toBe(status);
   });
-  it('延期顯示延期；已寫結束時間優先', () => {
+  it('延期顯示延期', () => {
     expect(rowsOf(comp({ status: 'postponed' }))[0]!.status).toBe('postponed');
-    expect(rowsOf(comp({ status: 'postponed', endedAt: 1 }))[0]!.status).toBe('done');
+  });
+  it('已結束的不列：末場日台北午夜過後，或已寫結束時間', () => {
+    expect(rowsOf(comp(), Date.parse('2026-12-27T16:00:00Z'))).toEqual([]);
+    expect(rowsOf(comp({ status: 'postponed', endedAt: 1 }))).toEqual([]);
+  });
+  it('確定不能看（null）的不列，連名稱也不出', () => {
+    expect(buildClubCompRows([{ cid: 'c1', name: '投影名稱' }], new Map([['c1', null]]), NOW.getTime())).toEqual([]);
   });
 });
 
@@ -100,12 +105,15 @@ describe('mergeClubActivities', () => {
 
 describe('loadClubCompDocs', () => {
   beforeEach(() => repo.getCompetition.mockReset());
-  it('一場失敗或不存在不影響其他場，也不往外拋', async () => {
+  it('被拒或不存在記成 null；斷網不記；都不影響其他場，也不往外拋', async () => {
     repo.getCompetition.mockImplementation(async (cid: string) => {
-      if (cid === 'bad') throw new Error('permission-denied');
+      if (cid === 'offline') throw Object.assign(new Error('x'), { code: 'unavailable' });
+      if (cid === 'denied') throw Object.assign(new Error('x'), { code: 'permission-denied' });
       return cid === 'gone' ? null : comp({ id: cid });
     });
-    expect([...(await loadClubCompDocs(['ok', 'bad', 'gone'])).keys()]).toEqual(['ok']);
+    const docs = await loadClubCompDocs(['ok', 'offline', 'denied', 'gone']);
+    expect(docs.get('ok')?.id).toBe('ok');
+    expect([docs.has('offline'), docs.get('denied'), docs.get('gone')]).toEqual([false, null, null]);
   });
   it('去重並限制讀取數；空清單不讀', async () => {
     repo.getCompetition.mockResolvedValue(null);

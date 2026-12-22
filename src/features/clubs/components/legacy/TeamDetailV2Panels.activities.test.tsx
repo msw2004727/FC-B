@@ -2,10 +2,12 @@
 // 活動頁籤一張清單（站長 12-22）：讀取時機、筆數、角標、點擊去向、讀不到時的退回。
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { formatTaipei, taipeiStartOfDay } from '@/core/taipei-time';
 import type { EventDoc } from '@/features/events/data/types';
 import { loadClubCompDocs } from '../../data/club-activities';
 import { TeamDetailV2Header, type TeamDetailV2HeaderProps, type V2TabKey } from './TeamDetailV2Header';
 import { TeamDetailV2Panels, type TeamDetailV2PanelsProps } from './TeamDetailV2Panels';
+import { useClubCompRows } from './use-club-comp-rows';
 
 vi.mock('./LegacyTeamMembersCard', () => ({ LegacyTeamMembersCard: () => null }));
 vi.mock('../../data/club-activities', async (orig) => ({
@@ -27,7 +29,12 @@ const base = {
   canCreateEvent: false, busy: false, onOpenComp: vi.fn(), onSelectEvent: vi.fn(), onTeamChanged: vi.fn(), onCreateEvent: vi.fn(),
   onSelectTab: vi.fn(), onOpenProfile: vi.fn(), onRetryMembers: vi.fn(), onRetryEvents: vi.fn(), onLogin: vi.fn(),
 } as unknown as TeamDetailV2PanelsProps;
-const view = (activeTab: V2TabKey, over: Partial<TeamDetailV2PanelsProps> = {}) => <TeamDetailV2Panels {...base} {...over} activeTab={activeTab} />;
+/** 照頁面的接法：賽事列由 useClubCompRows 提供。 */
+function Host(props: TeamDetailV2PanelsProps) {
+  const { rows, loadDocs } = useClubCompRows(props.compStats);
+  return <><output>{rows.length}</output><TeamDetailV2Panels {...props} compRows={rows} onNeedCompDocs={loadDocs} /></>;
+}
+const view = (activeTab: V2TabKey, over: Partial<TeamDetailV2PanelsProps> = {}) => <Host {...base} {...over} activeTab={activeTab} />;
 const cards = (c: Element) => [...c.querySelectorAll('.td-v2-panel-events .td-v2-event-card')];
 const titles = (c: Element) => cards(c).map((e) => e.querySelector('.td-v2-event-main strong')?.firstChild?.textContent);
 
@@ -80,6 +87,36 @@ describe('活動頁籤', () => {
     const r = render(view('events', { events: many, groupEvents: [], compStats: null }));
     expect(cards(r.container)).toHaveLength(11);
     expect(r.container.querySelector('.td-v2-panel-events')?.textContent).toContain('11 場');
+  });
+});
+
+describe('活動頁籤的邊界狀態', () => {
+  const panel = (c: Element) => c.querySelector('.td-v2-panel-events') as HTMLElement;
+  it('賽事不能看時整列拿掉，頁首用的筆數一起變', async () => {
+    vi.mocked(loadClubCompDocs).mockResolvedValue(new Map([['c1', null]]));
+    const r = render(view('overview'));
+    expect(r.container.querySelector('output')?.textContent).toBe('1');
+    r.rerender(view('events'));
+    await waitFor(() => expect(titles(r.container)).toEqual(['grp1', 'own1']));
+    expect(r.container.querySelector('output')?.textContent).toBe('0');
+    expect(panel(r.container).textContent).toContain('2 場');
+  });
+  it('活動讀取中：不出筆數；讀取失敗：賽事照列，並有重試', async () => {
+    const none = { events: [], groupEvents: [] };
+    const r = render(view('events', { ...none, eventsStatus: 'loading' }));
+    expect(panel(r.container).textContent).toContain('載入中');
+    expect(panel(r.container).textContent).not.toMatch(/\d 場/);
+    r.rerender(view('events', { ...none, eventsStatus: 'error' }));
+    await waitFor(() => expect(titles(r.container)).toEqual(['盃賽']));
+    expect(panel(r.container).textContent).not.toMatch(/\d 場/);
+    expect(panel(r.container).querySelector('[role="alert"] button')).toBeTruthy();
+  });
+  it('週曆標點包含專屬、團報與賽事', async () => {
+    const day = (n: number) => taipeiStartOfDay(Date.now())! + n * 86_400_000 + 10 * 3_600_000;
+    const at = (n: number) => `${formatTaipei(day(n), 'YYYY/MM/DD')} 10:00~12:00`;
+    vi.mocked(loadClubCompDocs).mockResolvedValue(new Map([['c1', { ...doc, firstMatchAt: day(3), lastMatchAt: day(3) } as never]]));
+    const r = render(view('events', { events: [ev('o', at(1))], groupEvents: [ev('g', at(2))] }));
+    await waitFor(() => expect(r.container.querySelectorAll('.td-v2-week .td-v2-day i')).toHaveLength(3));
   });
 });
 

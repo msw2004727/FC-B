@@ -28,6 +28,7 @@ import { loadTeam, loadTeamMembers, peekCachedTeam } from '../data/teams-repo';
 import { loadClubCompStats } from '../data/club-comp-stats';
 import { clubCompTeamDocId } from '../data/club-comp-members';
 import { getTeamGroupEvents } from '../data/club-activities';
+import { useClubCompRows } from '../components/legacy/use-club-comp-rows';
 import { loadPublicCourseCount } from '../data/club-course-count';
 import { clubWinRate, type ClubCompStats } from '../comp-stats/club-comp-view';
 import { readTeamDetailCache, writeTeamDetailCache } from '../data/team-detail-cache';
@@ -117,7 +118,7 @@ function fetchTeamEvents(uid: string | null, reuseActiveIfFresh: boolean): Promi
  * C1 頁籤：頁籤不帶數字徽章。「賽事」頁籤所有俱樂部一律出現（含自建），放在成員之後，取代舊「戰績」
  * （第二期，站長 12-07；舊戰績看 teams.wins 且只在有資料、非自建時出，T-090 這條隨俱樂部統一案作廢）。「動態」頁籤站長 12-03 定案新站不出。
  * 課程（K1）：教學標籤＋課程區塊可見就出頁籤，不分誰建的。課程開關 COURSES_ENABLED 關著時頁籤照樣出，
- * 內容換成「課程重新設計中」占位（不載入課程程式、不讀資料）；取代原本「開關關著就不出頁籤」（站長 12-07，舊站下線）。
+ * 內容換成「課程重新設計中」占位（不載入課程頁面）；頁首課程數仍會讀公開課程（站長 12-22，只載入資料模組）；取代原本「開關關著就不出頁籤」（站長 12-07，舊站下線）。
  */
 function getTabsForTeam(team: TeamDoc): V2TabDef[] {
   const tabs: V2TabDef[] = [{ key: 'overview', label: '總覽' }];
@@ -466,6 +467,7 @@ function TeamDetailContent({
   const [compState, setCompState] = useState<{ key: string; stats: ClubCompStats | null; ok: boolean } | null>(null);
   const currentComp = compState && compState.key === compTeamDocId ? compState : null;
   const compStats = currentComp?.stats ?? null;
+  const { rows: compRows, loadDocs: loadCompDocs } = useClubCompRows(compStats);
   useEffect(() => {
     if (!compTeamDocId) return undefined;
     let cancelled = false;
@@ -753,8 +755,9 @@ function TeamDetailContent({
 
   const memberCount = getTeamMemberCount(team);
   // 頁首「活動」＝未來俱樂部專屬活動＋俱樂部團報的活動＋進行中站內賽事（含已核准未開賽，N4），與活動頁籤的清單同一組資料。
+  // 賽事文件打開活動頁籤才讀，讀到後剔除已結束或不能看的，數字跟著變。
   // 課程另有自己的格子，不算進來（站長 12-22；取代原註解「＋開課中課程」）。賽事資料沒到或讀不到時賽事部分當 0。
-  const eventCount = visibleEvents.length + groupEvents.length + (compStats ? compStats.active.length : 0);
+  const eventCount = visibleEvents.length + groupEvents.length + compRows.length;
   const competitive = getTeamDetailCategory(team) === 'competitive';
   const compWin = {
     show: competitive,
@@ -1000,6 +1003,8 @@ function TeamDetailContent({
               membersStatus={membersStatus}
               events={visibleEvents}
               groupEvents={groupEvents}
+              compRows={compRows}
+              onNeedCompDocs={loadCompDocs}
               eventsStatus={eventsState.status}
               compStats={compStats}
               competitive={competitive}
