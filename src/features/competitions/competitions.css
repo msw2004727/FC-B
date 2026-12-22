@@ -204,10 +204,8 @@
 .d2-panel .ui-button.ui-button--danger::before { border-color: transparent; background: var(--d2-glass-gloss), var(--d2-glass-base); box-shadow: inset 0 0 0 1.5px var(--d2-danger), var(--d2-glass-sh); }
 .cps-root .ui-button.ui-button--danger.ui-button--sm { --comp-button-background-hover: transparent; --comp-button-background-active: transparent; }
 .cps-root .ui-button.ui-button--danger.ui-button--sm::before { background: none; box-shadow: none; }
-.cps-root .ui-button.ui-button--secondary[aria-expanded="true"],
-.tournaments-root[data-d2] .ui-button.ui-button--secondary[aria-expanded="true"] { color: var(--d2-seg-fg); }
-.cps-root .ui-button.ui-button--secondary[aria-expanded="true"]::before,
-.tournaments-root[data-d2] .ui-button.ui-button--secondary[aria-expanded="true"]::before { background: var(--d2-seg-on); box-shadow: inset 0 0 0 1px var(--d2-accent-line); }
+.cps-root .ui-button.ui-button--secondary[aria-expanded="true"] { color: var(--d2-seg-fg); }
+.cps-root .ui-button.ui-button--secondary[aria-expanded="true"]::before { background: var(--d2-seg-on); box-shadow: inset 0 0 0 1px var(--d2-accent-line); }
 .cps-root .ui-button[aria-disabled="true"],
 .s4-root .ui-button[aria-disabled="true"],
 .d2-panel .ui-button[aria-disabled="true"] { opacity: 1; color: var(--d2-text-3); }
@@ -1178,7 +1176,6 @@ span.cp3-cw { position: relative; display: inline-flex; flex: none; overflow: vi
   .cp3-m__act .ui-button { padding-inline: 8px; }
 }
 /* 排賽程（卡 4-C）：比賽日不加框、細線分段（第一天沒有上線）；標題列 24 高，垃圾桶 44×44 往上偏（下緣只伸出標題列下距 6px，不蓋到欄位標題；3.15），圖示右緣對齊卡片內容 */
-.cp3-checks { display: flex; flex-wrap: wrap; gap: 0 20px; }
 .cp3-result--bad { margin: 0; font-size: 15px; line-height: 24px; font-weight: 700; color: var(--d2-text); white-space: nowrap; }
 .cp3-sec-h { margin: 0 0 10px; font-size: 15px; line-height: 24px; font-weight: 700; color: var(--d2-text); white-space: nowrap; }
 /* 主辦面板內容（新外觀卡 2-5）：登錄比分是兩隊各一組「− 數字 ＋」，加減鈕靠樣式搬到數字兩側（標記不動：隊名 → 數字 → 兩顆鈕的容器）。 */
@@ -1402,9 +1399,6 @@ span.cp3-cw { position: relative; display: inline-flex; flex: none; overflow: vi
 /* 賽事清單站內卡（清-4，第 1a 批 3.9）。站長 11-22（顧問 §3.565）起每一張都是記分板卡：一圈玻璃框（只有底、不疊光澤）
  * 包一塊記分板（.d2-sb 共用元件）；取代原本的淺色一般卡（第一行「狀態｜重點句」、56×42 縮圖那一套規則已刪）。
  * class 是清單才有的新名字，不帶根節點前綴。 */
-/* 清單頁吃到舊站 .page 的 overflow：卡片少時展開的狀態選單會被裁，站內清單容器留最小高度
- * （選單從分類列下緣起 6＋選單 228，扣掉分類列下方 10，再留 16 底）。 */
-[data-inapp="competitions"] { min-height: 240px; }
 .cpl-card { position: relative; margin-bottom: 10px; }
 /* 管理員刪除鈕（站長 11-22）：右下角圓鈕，外觀 32、點擊區 44 */
 .cpl-card > .cpl-del { position: absolute; z-index: 3; right: 12px; bottom: 12px; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; background: none; color: #fca5a5; cursor: pointer; }
@@ -1691,7 +1685,7 @@ span.cp3-cw { position: relative; display: inline-flex; flex: none; overflow: vi
 .cph-flat .cps-stack{gap:8px}
 /* 排賽程緊湊列：一列 44；時刻欄 58 寬不帶箭頭 */
 .cph-trow{display:flex;align-items:center;gap:4px;min-height:44px;padding:2px 0}
-.cph-trow>.ui-input,.cph-trow>.cph-grow{flex:1;min-width:0;max-width:200px}
+.cph-trow>.ui-input{flex:1;min-width:0;max-width:200px}
 .cps-root .cph-tm select{width:58px;padding:0;text-align-last:center;appearance:none}
 .cph-trow>.cps-iconbtn{width:44px;height:44px;margin-left:auto}
 /* cp-host 第 2 批：主辦卡入口列的順序號碼；放在圖示格裡跟有圖示的列對齊 */

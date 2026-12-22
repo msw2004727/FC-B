@@ -87,7 +87,8 @@ function externalCoverClass(type: unknown): string {
 
 /**
  * 站內賽事有的運動。目前型別只有足球（讀到別的值整筆不收），選了足球等於不篩，所以沒有傳給站內區塊。
- * CompetitionSport 多一種時這裡會編譯不過：那時要連站內清單的篩選一起做。
+ * CompetitionSport 多一種時這裡會編譯不過：那時要連站內清單的篩選一起做，
+ * 還要讓只有名稱的「我的賽事」列（CpMineItem）和本機快照帶上運動，目前這兩處沒有。
  */
 const IN_APP_SPORTS = Object.keys({ football: true } satisfies Record<CompetitionSport, true>);
 
@@ -350,8 +351,11 @@ export default function TournamentsPage(): JSX.Element {
   // 看畫面實際畫的是哪一側：閘門沒過時 source 仍是 'in'，畫的卻是外部清單。
   const showExt = !(showInApp || pendingIn || showInFailure);
   const sportKeys = showExt ? extSports : IN_APP_SPORTS;
-  // 選的運動在這份清單裡已經沒有（刪卡、改卡、換帳號）就當全部。
+  // 選的運動在這份清單裡沒有（刪卡、改卡、重讀中）就當全部；讀完確定沒有時真的改回全部，之後補上那種運動也不會突然又篩起來。
   const sport = sportKeys.includes(pickedSport) ? pickedSport : 'all';
+  useEffect(() => {
+    if (showExt && state === 'ready' && sport !== pickedSport) setSport('all');
+  }, [showExt, state, sport, pickedSport]);
   const visible = useMemo(
     () => filterTournamentCards(cards, tab, showEnded, todayKey, sport),
     [cards, tab, showEnded, todayKey, sport],

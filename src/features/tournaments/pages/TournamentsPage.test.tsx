@@ -664,6 +664,22 @@ describe('運動選單（站長 12-22）', () => {
     expect(button().textContent).toBe('運動');
   });
 
+  it('選中的運動沒了就真的回到全部：之後補上那種運動，清單不會突然又篩起來', async () => {
+    withSports();
+    mockUseViewer.mockReturnValue(MANAGER);
+    await renderLoaded();
+    choose('籃球');
+    for (const value of ['', 'basketball']) {
+      fireEvent.click(document.querySelector('[data-card-id="tc_league"] .cpl-xcard__edit')!);
+      await fill('tc-sport', value);
+      fireEvent.click(document.getElementById('tc-save')!);
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(names()).toHaveLength(3);
+      expect(button().textContent).toBe('運動');
+    }
+    expect(options()).toEqual(['全部運動', '足球', '籃球']);
+  });
+
   it('新增表單：運動預設未指定，不自動帶足球；選了就送出', async () => {
     mockUseViewer.mockReturnValue(MANAGER);
     await renderLoaded();

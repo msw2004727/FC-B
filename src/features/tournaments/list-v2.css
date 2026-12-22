@@ -99,8 +99,8 @@
 #page-tournaments .cpl-src button.on { background: var(--d2-accent-ink); color: var(--d2-accent-on); font-weight: 700; }
 #page-tournaments .cpl-src button.on:last-child, #page-tournaments.d2-ext .cpl-sw input:checked + .toggle-slider { background: var(--d2-ext); }
 #page-tournaments .cpl-src button:focus-visible { outline: 2px solid var(--d2-accent); outline-offset: -2px; }
-/* 玻璃面三處共用一條（切換軌道、分類分段、站內骨架卡；11-22 併範圍騰樣式預算） */
-#page-tournaments .cpl-src, #page-tournaments .cpl-seg, #page-tournaments .cpl-skel__card {
+/* 玻璃面四處共用一條（切換軌道、分類分段、站內骨架卡、下拉選單鈕；11-22 併範圍騰樣式預算） */
+#page-tournaments .cpl-src, #page-tournaments .cpl-seg, #page-tournaments .cpl-skel__card, #page-tournaments .d2-dd__btn::before {
   background: var(--d2-glass-gloss), var(--d2-glass-base); box-shadow: var(--d2-glass-sh);
 }
 /* 分類分段：與第 0 批分段切換同一組數字（清單頁手寫分頁鈕、要先畫，所以在這裡再寫一次） */
@@ -111,7 +111,7 @@
  * 看外部時沒有那一格，分類分段照舊整列。寬 112 和上一列的運動選單左右對齊。 */
 #page-tournaments .cpl-segrow { display: flex; gap: 8px; margin: 0 0 10px; }
 #page-tournaments .cpl-segrow > .cpl-seg { flex: 1 1 auto; min-width: 0; margin: 0; }
-#page-tournaments .cpl-segdd { position: relative; z-index: 4; flex: 0 0 112px; height: 40px; }
+#page-tournaments .cpl-segdd { z-index: 4; flex: 0 0 112px; height: 40px; }
 #page-tournaments .cpl-seg__tab {
   position: relative; z-index: 0; flex: 1 1 0; min-width: 0; height: 44px; margin: -2px 0; padding: 0; border: 0; background: none;
   font: inherit; font-size: 13px; line-height: 20px; font-weight: 600; color: var(--d2-text-2); white-space: nowrap; cursor: pointer;
@@ -130,13 +130,16 @@
 
 /* 下拉選單（competitions/ui/menu-select.tsx；站內狀態、兩側共用的運動）。12-22 從 competitions.css 搬來：直接開外部那側時站內樣式可能還沒載到。
  * 收合是借來的玻璃次要鈕加向下箭頭，跟分段一樣外觀 40px 高、12px 圓角、撐滿那一格；已在篩選時用分段選中格同一組選中色
- * （帶頁面 id 才蓋得過玻璃次要鈕那條）。關著時用 hidden 屬性，所以 .d2-menu 本身不設 display。
+ * （帶頁面 id 才蓋得過玻璃次要鈕那條）。站內樣式還沒載到時共用次要鈕是藍框／琥珀框，所以玻璃外觀在這裡也要有。關著時用 hidden 屬性，所以 .d2-menu 本身不設 display。
  * 父層前綴（0,2,0 以上）：正式打包舊站 .legacy-ui button（0,1,1）會把字色、底色蓋成繼承（顧問 11-22 staging 實量）。 */
 .d2-dd { position: relative; display: flex; height: 100%; }
-.d2-dd > .d2-dd__btn { flex: 1 1 auto; min-inline-size: 0; height: 44px; margin: -2px 0; padding: 0 32px 0 12px; border-radius: 12px; }
-.d2-dd > .d2-dd__btn::before { top: 2px; bottom: 2px; border-radius: 12px; }
-#page-tournaments .d2-dd__btn[data-on] { color: var(--d2-seg-fg); font-weight: 700; }
-#page-tournaments .d2-dd__btn[data-on]::before { background: var(--d2-seg-on), var(--d2-glass-base); box-shadow: inset 0 0 0 1px var(--d2-accent-line); }
+.d2-dd > .d2-dd__btn { flex: 1 1 auto; min-inline-size: 0; height: 44px; margin: -2px 0; padding: 0 32px 0 12px; border-radius: 12px; font-size: 13px; line-height: 20px; font-weight: 600; color: var(--d2-text); }
+.d2-dd__btn > .ui-button__label { white-space: nowrap; }
+.d2-dd > .d2-dd__btn::before { top: 2px; bottom: 2px; border-radius: 12px; border-color: transparent; }
+#page-tournaments .d2-dd__btn[aria-expanded="true"], #page-tournaments .d2-dd__btn[data-on] { color: var(--d2-seg-fg); }
+#page-tournaments .d2-dd__btn[data-on] { font-weight: 700; }
+/* --d2-seg-on 自己含一層純色，只能單獨當 background，後面不能再疊別層（整條會失效變透明） */
+#page-tournaments .d2-dd__btn[aria-expanded="true"]::before, #page-tournaments .d2-dd__btn[data-on]::before { background: var(--d2-seg-on); box-shadow: inset 0 0 0 1px var(--d2-accent-line); }
 .d2-dd__caret { position: absolute; top: 50%; right: 10px; width: 16px; height: 16px; margin-top: -8px; color: var(--d2-text-2); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .d2-menu { position: absolute; z-index: 6; top: calc(100% + 6px); right: 0; width: max-content; padding: 4px; border-radius: 14px; background: var(--d2-menu-bg); box-shadow: var(--d2-menu-sh); }
 .d2-menu > .d2-menu__opt {
@@ -148,11 +151,15 @@
 .d2-menu__chk { width: 16px; height: 16px; visibility: hidden; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .d2-menu__opt[aria-selected="true"] .d2-menu__chk { visibility: visible; }
 /* 標題列右邊的運動選單（站長 12-22）：和站內／外部切換同高同圓角；外部那側換外部主題色。項目多時清單自己捲 */
-#page-tournaments .cpl-headdd { position: relative; z-index: 5; flex: 0 0 112px; height: 44px; margin-left: auto; }
+#page-tournaments .cpl-headdd { z-index: 5; flex: 0 0 112px; height: 44px; margin-left: auto; }
 #page-tournaments .cpl-headdd .d2-dd__btn { margin: 0; }
 #page-tournaments .cpl-headdd .d2-dd__btn::before { top: 0; bottom: 0; border-radius: 14px; }
 #page-tournaments .cpl-headdd .d2-menu { max-height: 320px; overflow-y: auto; }
 #page-tournaments.d2-ext .cpl-headdd { --d2-accent: var(--d2-ext); --d2-accent-line: var(--d2-ext-line); --d2-seg-on: linear-gradient(var(--d2-ext-soft), var(--d2-ext-soft)); --d2-seg-fg: var(--d2-ext-ink); }
+
+/* 吃到舊站 .page 的 overflow：清單短時展開的選單會被裁，兩側共用的面板留最小高度
+ * （運動選單從切換列下緣起 6＋上限 320，扣掉到面板頂的 58，再留 8 底；站內狀態選單只要 240）。 */
+#page-tournaments .cpl-panel { min-height: 276px; }
 
 /* 篩選列（站內、外部共用）：最後一個子項靠最右（建立賽事／＋ 新增賽事；沒有時是開關） */
 #page-tournaments .cpl-bar { display: flex; align-items: center; gap: 12px; min-height: 36px; margin: 0 0 10px; font-size: 13px; line-height: 20px; color: var(--d2-text-2); }
