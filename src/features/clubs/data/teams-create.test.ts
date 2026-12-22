@@ -200,7 +200,7 @@ describe('updateTeamBasicDoc', () => {
   });
 
   it.each([
-    'unknown', 'members', 'id', 'creatorUid', 'ownerUid', 'avatarUrl',
+    'unknown', 'members', 'id', 'creatorUid', 'ownerUid', 'avatarUrl', 'image', 'imageVariants',
     'wins', 'draws', 'losses', 'gf', 'ga', 'history', 'createdAt',
     'updatedAt', 'active', 'pinned', 'pinOrder',
   ])('拒絕 %s', async (key) => {

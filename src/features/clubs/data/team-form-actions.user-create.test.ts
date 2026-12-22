@@ -29,10 +29,16 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('@/data/firebase', () => ({ getFirebase: mocks.getFirebase }));
+const transactionWrites = vi.hoisted((): unknown[] => []);
 vi.mock('firebase/firestore', () => ({
   doc: mocks.doc,
   setDoc: mocks.setDoc,
   updateDoc: mocks.updateDoc,
+  // 換封面走交易：寫入轉給 updateDoc，讓 editedFields 等工具共用。
+  runTransaction: vi.fn(async (_db: unknown, run: (tx: unknown) => Promise<unknown>) => run({
+    get: async () => ({ exists: () => true, data: () => ({}) }),
+    update: (...args: unknown[]) => { transactionWrites.push(mocks.updateDoc(...args)); },
+  }).then(() => Promise.all(transactionWrites.splice(0)))),
   serverTimestamp: vi.fn(() => ({ __serverTimestamp: true })),
   deleteField: vi.fn(() => ({ __deleteField: true })),
 }));
@@ -193,7 +199,7 @@ describe('T-090 一般用戶建立俱樂部（createUserTeam）', () => {
     expect(mocks.callFn).not.toHaveBeenCalled();
   });
 
-  it('先建立再上傳圖片，圖片用伺服器 teamId，並以 updateDoc 寫回 image／imageVariants', async () => {
+  it('先建立再上傳圖片，圖片用伺服器 teamId，隊徽與封面一次寫回', async () => {
     const order: string[] = [];
     mocks.callFn.mockImplementation(async (name: string) => {
       order.push(`call:${name}`);
@@ -206,21 +212,19 @@ describe('T-090 一般用戶建立俱樂部（createUserTeam）', () => {
     const result = await submitCreateTeam({
       viewer: userViewer(),
       values: values(),
-      images: { coverDataUrl: 'data:image/webp;base64,AA', cardDataUrl: 'data:image/webp;base64,BB' },
+      images: { coverDataUrl: 'data:image/webp;base64,AA', crestDataUrl: 'data:image/webp;base64,BB' },
       requestId: REQUEST_ID,
     });
     expect(result).toEqual({ ok: true, teamId: SERVER_TEAM_ID, roleSyncOk: true });
     expect(order[0]).toBe('call:createUserTeam');
     expect(order).toContain(`upload:teams/${SERVER_TEAM_ID}_cover`);
-    expect(order).toContain(`upload:teams/${SERVER_TEAM_ID}_card`);
+    expect(order).toContain(`upload:teams/${SERVER_TEAM_ID}_avatar`);
     const writesToTeams = teamWrites();
     expect(writesToTeams).toHaveLength(1);
     const [ref, fields] = writesToTeams[0]! as [Ref, Record<string, unknown>];
     expect(ref.id).toBe(SERVER_TEAM_ID);
-    expect(fields.imageVariants).toEqual({
-      cover: `https://example.test/teams/${SERVER_TEAM_ID}_cover`,
-      card: `https://example.test/teams/${SERVER_TEAM_ID}_card`,
-    });
+    expect(fields['imageVariants.cover']).toBe(`https://example.test/teams/${SERVER_TEAM_ID}_cover`);
+    expect(fields.avatarUrl).toBe(`https://example.test/teams/${SERVER_TEAM_ID}_avatar`);
     expect(fields.image).toBe(`https://example.test/teams/${SERVER_TEAM_ID}_cover`);
   });
 
@@ -229,7 +233,7 @@ describe('T-090 一般用戶建立俱樂部（createUserTeam）', () => {
     const result = await submitCreateTeam({
       viewer: userViewer(),
       values: values(),
-      images: { coverDataUrl: 'data:image/webp;base64,AA', cardDataUrl: 'data:image/webp;base64,BB' },
+      images: { coverDataUrl: 'data:image/webp;base64,AA', crestDataUrl: 'data:image/webp;base64,BB' },
       requestId: REQUEST_ID,
     });
     expect(result).toEqual({ ok: true, teamId: SERVER_TEAM_ID, roleSyncOk: true, imagePending: true });
@@ -237,12 +241,21 @@ describe('T-090 一般用戶建立俱樂部（createUserTeam）', () => {
     expect(teamWrites()).toHaveLength(0);
   });
 
+  it('只選隊徽也會補寫', async () => {
+    await submitCreateTeam({
+      viewer: userViewer(), values: values(), images: { crestDataUrl: 'data:image/webp;base64,BB' }, requestId: REQUEST_ID,
+    });
+    expect(teamWrites()).toHaveLength(1);
+    expect(teamWrites()[0]![1]).toMatchObject({ avatarUrl: `https://example.test/teams/${SERVER_TEAM_ID}_avatar` });
+    expect(teamWrites()[0]![1]).not.toHaveProperty('image');
+  });
+
   it('圖片寫回失敗：仍回成功並標 imagePending', async () => {
     mocks.updateDoc.mockRejectedValue(new Error('permission-denied'));
     const result = await submitCreateTeam({
       viewer: userViewer(),
       values: values(),
-      images: { coverDataUrl: 'data:image/webp;base64,AA', cardDataUrl: 'data:image/webp;base64,BB' },
+      images: { coverDataUrl: 'data:image/webp;base64,AA', crestDataUrl: 'data:image/webp;base64,BB' },
       requestId: REQUEST_ID,
     });
     expect(result).toMatchObject({ ok: true, teamId: SERVER_TEAM_ID, imagePending: true });

@@ -3,10 +3,8 @@
  *
  * 欄位對照（A → B，集合均為 teams）：
  * - 頭像：avatarUrl → avatarUrl。
- * - 封面：image → image。
- * - 封面尺寸：imageVariants.cover → imageVariants.cover；
- *   imageVariants.card → imageVariants.card；
- *   imageVariants.square → imageVariants.square。
+ * - 封面：image → image；imageVariants.cover → 同名子欄位；
+ *   imageVariants.card 只在隊徽原本借用舊封面時補寫（team-crest.ts），其餘子欄位不動。
  * - 設定：type → type；teachingEnabled → teachingEnabled；
  *   eduSettings → eduSettings（null 轉 deleteField）；
  *   allowMemberInvite → allowMemberInvite；
@@ -33,6 +31,7 @@ import { getFirebase } from '@/data/firebase';
 import { teams as teamsCollection } from '@/data/paths';
 import { buildMemberRoleUpdates } from '../club-policy';
 import type { MemberRoleKey, MemberRoleUpdates } from '../club-policy';
+import { buildCoverFields } from './team-crest';
 import { invalidateTeams, patchCachedTeamWith } from './teams-repo';
 import type { TeamDoc } from './types';
 
@@ -55,13 +54,6 @@ function patchCachedMemberRecord(
 
 /** 對應 A updateTeam 的文件定位；優先使用 _docId，缺少時使用 id。 */
 export type TeamWriteTarget = Pick<TeamDoc, 'id' | '_docId'>;
-
-/** 對應 A updateTeam 的 imageVariants，僅開放 cover、card、square。 */
-export type TeamImageVariantsWrite = {
-  cover?: string;
-  card?: string;
-  square?: string;
-};
 
 /**
  * 對應 A 設定控制項、setTeamCategoryTag 與 clearTeamThemeColor。
@@ -185,38 +177,27 @@ export async function saveTeamAvatar(
 }
 
 /**
- * 對應 A updateTeam 的 image／imageVariants／updatedAt。
- * 提供尺寸圖時驗證所有鍵與值；只接受 cover、card、square 的 HTTPS 網址。
- * 空物件視為未提供，不寫 coverUrl。
+ * 換封面（俱樂部頁與編輯表單共用）：交易內讀最新文件，只動封面欄位，不整包覆寫 imageVariants；
+ * 隊徽原本借用舊封面的俱樂部，一併把舊封面留成隊徽（見 team-crest.ts#buildCoverFields）。
+ * `extra` 與封面同一次寫入（編輯表單的基本資料、隊徽）。
  */
-export async function saveTeamCover(
+export async function writeTeamCover(
   team: TeamWriteTarget,
-  payload: { image: string; imageVariants?: TeamImageVariantsWrite },
+  coverUrl: string,
+  extra: Record<string, unknown> = {},
 ): Promise<void> {
   const docId = resolveDocId(team);
-  if (!isRecord(payload)) fail('cover payload must be an object');
-  const image = httpsUrl(payload.image, 'image');
-  const variants: TeamImageVariantsWrite = {};
-  const source: unknown = payload.imageVariants;
-
-  if (source !== undefined) {
-    if (!isRecord(source)) fail('imageVariants must be an object');
-    assertKeys(source, new Set(['cover', 'card', 'square']));
-    for (const key of ['cover', 'card', 'square'] as const) {
-      if (!Object.prototype.hasOwnProperty.call(source, key)) continue;
-      const value = source[key];
-      if (typeof value !== 'string' || !value.startsWith('https://')) {
-        fail(`imageVariants.${key} must start with https://`);
-      }
-      variants[key] = value.trim();
-    }
-  }
-
+  const url = httpsUrl(coverUrl, 'cover');
   const { firestore, ref } = await writeContext(docId);
-  await firestore.updateDoc(ref, {
-    image,
-    ...(Object.keys(variants).length > 0 ? { imageVariants: variants } : {}),
-    updatedAt: firestore.serverTimestamp(),
+  await firestore.runTransaction(ref.firestore, async (transaction) => {
+    const snapshot = await transaction.get(ref);
+    if (!snapshot.exists()) fail('team not found');
+    // 同一次有換隊徽時，以新隊徽判斷，不必再保留舊封面。
+    transaction.update(ref, {
+      ...extra,
+      ...buildCoverFields({ ...snapshot.data(), ...extra }, url),
+      updatedAt: firestore.serverTimestamp(),
+    });
   });
   invalidateTeams();
 }

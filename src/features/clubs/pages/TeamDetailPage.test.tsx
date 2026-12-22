@@ -1438,7 +1438,7 @@ describe('TeamDetailPage (Legacy V2)', () => {
       false,
     );
     fireEvent.click(screen.getByRole('button', { name: '更換俱樂部封面' }));
-    fireEvent.click(screen.getByRole('button', { name: '更換俱樂部頭像' }));
+    fireEvent.click(screen.getByRole('button', { name: '更換俱樂部隊徽' }));
     // 測試同步更新：封面／頭像已接上傳 hook，只有分享仍顯示未開放提示。
     expect(pickMock).toHaveBeenNthCalledWith(1, 'cover');
     expect(pickMock).toHaveBeenNthCalledWith(2, 'avatar');
@@ -1598,7 +1598,7 @@ describe('TeamDetailPage (Legacy V2)', () => {
     await screen.findByText('測試俱樂部');
 
     expect(screen.queryByRole('button', { name: '更換俱樂部封面' })).toBeNull();
-    expect(screen.queryByRole('button', { name: '更換俱樂部頭像' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '更換俱樂部隊徽' })).toBeNull();
     expect(pickMock).not.toHaveBeenCalled();
   });
 
@@ -1616,7 +1616,7 @@ describe('TeamDetailPage (Legacy V2)', () => {
       await screen.findByText('測試俱樂部');
 
       expect(screen.queryByRole('button', { name: '更換俱樂部封面' })).toBeNull();
-      expect(screen.queryByRole('button', { name: '更換俱樂部頭像' })).toBeNull();
+      expect(screen.queryByRole('button', { name: '更換俱樂部隊徽' })).toBeNull();
       expect(pickMock).not.toHaveBeenCalled();
     },
   );
@@ -1630,7 +1630,7 @@ describe('TeamDetailPage (Legacy V2)', () => {
     await screen.findByText('測試俱樂部');
 
     expect(screen.getByRole('button', { name: '更換俱樂部封面' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: '更換俱樂部頭像' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '更換俱樂部隊徽' })).toBeTruthy();
   });
 
   it('silently reloads the team after saving an image and updates its name', async () => {
@@ -1720,7 +1720,7 @@ describe('TeamDetailPage (Legacy V2)', () => {
       name: '更換俱樂部封面',
     }) as HTMLButtonElement;
     const avatar = screen.getByRole('button', {
-      name: '更換俱樂部頭像',
+      name: '更換俱樂部隊徽',
     }) as HTMLButtonElement;
     expect(cover.disabled).toBe(true);
     expect(avatar.disabled).toBe(true);

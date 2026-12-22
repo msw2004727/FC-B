@@ -568,7 +568,7 @@ describe('useTeamForm', () => {
     expect(api.coaches.tags).toEqual([
       { key: expect.stringMatching(/^legacy:\d+$/), uid: null, name: '舊教練' },
     ]);
-    expect(api.image.previewUrl).toBe('cover.jpg');
+    expect(api.image.coverUrl).toBe('cover.jpg');
     expect(api.captain.displayText).toBe('目前俱樂部主席：原主席');
     expect(api.captain.lockedText).toBe('（轉移主席請到俱樂部設定）');
   });
@@ -862,7 +862,7 @@ describe('useTeamForm', () => {
     expect(submitCreateTeam).not.toHaveBeenCalled();
   });
 
-  it('裁切兩步完成才提交新圖；取消第二步保留既有預覽', async () => {
+  it('隊徽與封面各裁一次；取消其中一張不影響另一張，只送有選的圖', async () => {
     vi.spyOn(FileReader.prototype, 'readAsDataURL').mockImplementation(function (
       this: FileReader,
     ) {
@@ -873,29 +873,35 @@ describe('useTeamForm', () => {
     });
     render(<Harness {...props({
       mode: 'edit',
-      team: { id: 'old-team', captainUid: 'me', image: 'old.jpg' },
+      team: { id: 'old-team', captainUid: 'me', image: 'https://example.test/old.jpg' },
     })} />);
     await flush();
     const file = new File(['image'], 'cover.png', { type: 'image/png' });
-    await act(async () => { await api.image.pickFile(file); });
-    expect(cropper.props?.options.aspectRatio).toBe(8 / 3);
-    act(() => cropper.props?.onConfirm('data:image/webp;base64,COVER'));
+    // 沒設隊徽時，隊徽欄顯示列表實際會用的那張（舊封面）。
+    expect(api.image.crestUrl).toBe('https://example.test/old.jpg');
+    await act(async () => { await api.image.pickFile('avatar', file); });
     expect(cropper.props?.options.aspectRatio).toBe(1);
-    expect(api.image.hasNew).toBe(false);
-    act(() => cropper.props?.onCancel());
-    expect(api.image.previewUrl).toBe('old.jpg');
+    act(() => cropper.props?.onConfirm('data:image/webp;base64,CREST'));
+    expect(api.image.cropper).toBeNull();
+    expect(api.image.crestUrl).toBe('data:image/webp;base64,CREST');
+    expect(api.image.coverUrl).toBe('https://example.test/old.jpg');
 
-    await act(async () => { await api.image.pickFile(file); });
-    act(() => cropper.props?.onConfirm('data:image/webp;base64,COVER'));
-    act(() => cropper.props?.onConfirm('data:image/webp;base64,CARD'));
-    expect(api.image.hasNew).toBe(true);
-    expect(api.image.previewUrl).toBe('data:image/webp;base64,COVER');
+    await act(async () => { await api.image.pickFile('cover', file); });
+    expect(cropper.props?.options.aspectRatio).toBe(8 / 3);
+    act(() => cropper.props?.onCancel());
     await act(async () => { await api.submit(); });
     expect(submitEditTeam).toHaveBeenCalledWith(expect.objectContaining({
-      images: {
-        coverDataUrl: 'data:image/webp;base64,COVER',
-        cardDataUrl: 'data:image/webp;base64,CARD',
-      },
+      images: { crestDataUrl: 'data:image/webp;base64,CREST' },
+    }));
+  });
+
+  it('編輯時圖片沒傳成功：提示資料已更新但圖片要再試', async () => {
+    vi.mocked(submitEditTeam).mockResolvedValueOnce({ ok: true, teamId: 'old-team', roleSyncOk: true, imagePending: true });
+    render(<Harness {...props({ mode: 'edit', team: { id: 'old-team', captainUid: 'me' } })} />);
+    await flush();
+    await act(async () => { await api.submit(); });
+    await vi.waitFor(() => expect(toast.show).toHaveBeenLastCalledWith({
+      message: '俱樂部資料已更新，但圖片沒有上傳成功，請再試一次', tone: 'error',
     }));
   });
 
@@ -903,14 +909,14 @@ describe('useTeamForm', () => {
     render(<Harness {...props()} />);
     await flush();
     await act(async () => {
-      await api.image.pickFile(new File(['text'], 'file.txt', { type: 'text/plain' }));
+      await api.image.pickFile('cover', new File(['text'], 'file.txt', { type: 'text/plain' }));
     });
     expect(toast.show).toHaveBeenLastCalledWith({
       message: '請上傳 JPG / PNG / WebP 圖片', tone: 'error',
     });
     const large = new File(['image'], 'cover.png', { type: 'image/png' });
     Object.defineProperty(large, 'size', { value: 5 * 1024 * 1024 + 1 });
-    await act(async () => { await api.image.pickFile(large); });
+    await act(async () => { await api.image.pickFile('avatar', large); });
     expect(toast.show).toHaveBeenLastCalledWith({
       message: '圖片太大，不能超過 5MB', tone: 'error',
     });

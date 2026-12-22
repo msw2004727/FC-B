@@ -31,10 +31,16 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('@/data/firebase', () => ({ getFirebase: mocks.getFirebase }));
+const transactionWrites = vi.hoisted((): unknown[] => []);
 vi.mock('firebase/firestore', () => ({
   doc: mocks.doc,
   setDoc: mocks.setDoc,
   updateDoc: mocks.updateDoc,
+  // 換封面走交易：寫入轉給 updateDoc，讓 editedFields 等工具共用。
+  runTransaction: vi.fn(async (_db: unknown, run: (tx: unknown) => Promise<unknown>) => run({
+    get: async () => ({ exists: () => true, data: () => ({}) }),
+    update: (...args: unknown[]) => { transactionWrites.push(mocks.updateDoc(...args)); },
+  }).then(() => Promise.all(transactionWrites.splice(0)))),
   serverTimestamp: vi.fn(() => ({ __serverTimestamp: true })),
   deleteField: vi.fn(() => ({ __deleteField: true })),
 }));
@@ -58,7 +64,8 @@ vi.mock('./teams-repo', () => ({
   loadTeamMembers: mocks.loadTeamMembers,
 }));
 // 成員管理模組的其他寫入能力不屬本卡；若意外呼叫，測試直接失敗。
-vi.mock('./teams-write', () => ({
+vi.mock('./teams-write', async (importOriginal) => ({
+  writeTeamCover: (await importOriginal<typeof import('./teams-write')>()).writeTeamCover,
   saveTeamRoleChange: () => { throw new Error('unexpected member role write'); },
   saveTeamMemberNote: () => { throw new Error('unexpected member note write'); },
 }));
@@ -385,7 +392,7 @@ describe('卡 1b 退修：送出快照', () => {
     '%s 等待目錄時修改原表單及圖片，不改變寫入、差異及通知',
     async (mode) => {
       const input = editInput({
-        images: { coverDataUrl: 'data:original-cover', cardDataUrl: 'data:original-card' },
+        images: { coverDataUrl: 'data:original-cover', crestDataUrl: 'data:original-crest' },
         ...(mode === 'create' ? { viewer: viewer('cap', DIRECT_CREATE) } : {}),
       });
       input.values.unresolvedLeaderNames = ['未連結經理'];
@@ -425,7 +432,7 @@ describe('卡 1b 退修：送出快照', () => {
       input.values.name = '等待期間改名';
       input.values.eduAccepting = true;
       input.images.coverDataUrl = 'data:changed-cover';
-      input.images.cardDataUrl = 'data:changed-card';
+      input.images.crestDataUrl = 'data:changed-crest';
 
       // 編輯差異與名稱快取也必須保留送出時的基準。
       input.team.coachUids = ['mutatedCoach'];
@@ -462,10 +469,10 @@ describe('卡 1b 退修：送出快照', () => {
         }
       }
       expect(mocks.uploadImageDataUrl).toHaveBeenNthCalledWith(
-        1, 'data:original-cover', `teams/${teamId}_cover`,
+        2, 'data:original-cover', `teams/${teamId}_cover`,
       );
       expect(mocks.uploadImageDataUrl).toHaveBeenNthCalledWith(
-        2, 'data:original-card', `teams/${teamId}_card`,
+        1, 'data:original-crest', `teams/${teamId}_avatar`,
       );
       expect(recalcUids()).toEqual(mode === 'create'
         ? ['cap', 'lead', 'coach']
@@ -760,7 +767,7 @@ describe('submitCreateTeam', () => {
   it('完整流程、每一欄 payload、通知與操作日誌', async () => {
     const now = () => 1792700000000;
     const result = await submitCreateTeam(createInput({
-      images: { coverDataUrl: 'data:image/png;base64,cover', cardDataUrl: 'data:image/png;base64,card' },
+      images: { coverDataUrl: 'data:image/png;base64,cover', crestDataUrl: 'data:image/png;base64,crest' },
       now,
     }));
 
@@ -769,10 +776,10 @@ describe('submitCreateTeam', () => {
       .toHaveBeenCalledExactlyOnceWith(['cap', 'lead', 'coach']);
     expect(mocks.generateId).toHaveBeenCalledExactlyOnceWith('tm_');
     expect(mocks.uploadImageDataUrl).toHaveBeenNthCalledWith(
-      1, 'data:image/png;base64,cover', `teams/${teamId}_cover`, now,
+      2, 'data:image/png;base64,cover', `teams/${teamId}_cover`, now,
     );
     expect(mocks.uploadImageDataUrl).toHaveBeenNthCalledWith(
-      2, 'data:image/png;base64,card', `teams/${teamId}_card`, now,
+      1, 'data:image/png;base64,crest', `teams/${teamId}_avatar`, now,
     );
     expect(createdFields()).toEqual({
       id: teamId,
@@ -804,7 +811,6 @@ describe('submitCreateTeam', () => {
       image: `https://example.test/teams/${teamId}_cover`,
       imageVariants: {
         cover: `https://example.test/teams/${teamId}_cover`,
-        card: `https://example.test/teams/${teamId}_card`,
       },
       active: true,
       pinned: false,
@@ -819,11 +825,13 @@ describe('submitCreateTeam', () => {
       updatedAt: timestamp,
     });
     expect(writes('teams')[0]).toHaveLength(2);
-    expect(mocks.updateDoc).not.toHaveBeenCalled();
+    // 隊徽不進建立資料，建立後補寫一次。
+    expect(mocks.updateDoc).toHaveBeenCalledTimes(1);
+    expect(editedFields()).toEqual({ avatarUrl: `https://example.test/teams/${teamId}_avatar`, updatedAt: timestamp });
     expect(mocks.trace.slice(0, 6)).toEqual([
       'verify', 'id',
+      `upload:teams/${teamId}_avatar`,
       `upload:teams/${teamId}_cover`,
-      `upload:teams/${teamId}_card`,
       'set:teams', 'invalidate',
     ]);
     for (const entry of ['call:autoPromoteTeamRole', 'inbox', 'set:operationLogs']) {
@@ -954,20 +962,21 @@ describe('submitCreateTeam', () => {
 
     expect(await submitCreateTeam(createInput({
       images: { coverDataUrl: 'data:image/png;base64,cover' },
-    }))).toEqual({ ok: true, teamId, roleSyncOk: true });
+    }))).toEqual({ ok: true, teamId, roleSyncOk: true, imagePending: true });
     expect(createdFields()['image']).toBe(DEFAULT_TEAM_COVER_URL);
     expect(createdFields()).not.toHaveProperty('imageVariants');
   });
 
-  it('cover 失敗、card 成功：只寫 card 並作為主圖', async () => {
-    mocks.uploadImageDataUrl.mockResolvedValueOnce(null);
-    await submitCreateTeam(createInput({
-      images: { coverDataUrl: 'data:cover', cardDataUrl: 'data:card' },
-    }));
-    expect(createdFields()['image']).toBe(`https://example.test/teams/${teamId}_card`);
-    expect(createdFields()['imageVariants']).toEqual({
-      card: `https://example.test/teams/${teamId}_card`,
-    });
+  it('只選隊徽：封面用預設圖，隊徽建立後補寫；補寫失敗只標未完成', async () => {
+    const images = { crestDataUrl: 'data:crest' };
+    expect(await submitCreateTeam(createInput({ images }))).toEqual({ ok: true, teamId, roleSyncOk: true });
+    expect(createdFields()['image']).toBe(DEFAULT_TEAM_COVER_URL);
+    expect(createdFields()).not.toHaveProperty('avatarUrl');
+    expect(editedFields()['avatarUrl']).toBe(`https://example.test/teams/${teamId}_avatar`);
+
+    mocks.updateDoc.mockRejectedValueOnce(new Error('offline'));
+    expect(await submitCreateTeam(createInput({ images })))
+      .toEqual({ ok: true, teamId, roleSyncOk: true, imagePending: true });
   });
 
   it('同 UID 多職務：驗證及重算去重，通知仍依職務送出', async () => {
@@ -1113,24 +1122,31 @@ describe('submitEditTeam', () => {
     ]);
   });
 
-  it('只上傳本次 card，以 public id 作 Storage 路徑', async () => {
-    await submitEditTeam(editInput({ images: { cardDataUrl: 'data:new-card' } }));
-    expect(mocks.uploadImageDataUrl).toHaveBeenCalledExactlyOnceWith(
-      'data:new-card', `teams/${teamId}_card`,
-    );
-    expect(editedFields()['image']).toBe(`https://example.test/teams/${teamId}_card`);
-    expect(editedFields()['imageVariants']).toEqual({
-      card: `https://example.test/teams/${teamId}_card`,
-    });
+  it('只換隊徽：只寫 avatarUrl，封面欄位不動', async () => {
+    await submitEditTeam(editInput({ images: { crestDataUrl: 'data:new-crest' } }));
+    expect(mocks.uploadImageDataUrl).toHaveBeenCalledExactlyOnceWith('data:new-crest', `teams/${teamId}_avatar`);
+    expect(editedFields()['avatarUrl']).toBe(`https://example.test/teams/${teamId}_avatar`);
+    expect(Object.keys(editedFields()).filter(key => key.startsWith('image'))).toEqual([]);
   });
 
-  it('編輯新圖全部失敗時省略圖片欄位，保留既有圖', async () => {
-    mocks.uploadImageDataUrl.mockResolvedValue(null);
-    expect(await submitEditTeam(editInput({
-      images: { coverDataUrl: 'data:new-cover' },
-    }))).toEqual({ ok: true, teamId, roleSyncOk: true });
-    expect(editedFields()).not.toHaveProperty('image');
+  it('只換封面：基本資料與封面同一次寫入，不碰隊徽、不整包覆寫 imageVariants', async () => {
+    expect(await submitEditTeam(editInput({ images: { coverDataUrl: 'data:new-cover' } })))
+      .toEqual({ ok: true, teamId, roleSyncOk: true });
+    expect(mocks.updateDoc).toHaveBeenCalledTimes(1);
+    const url = `https://example.test/teams/${teamId}_cover`;
+    expect(editedFields()).toMatchObject({ name: '測試俱樂部', image: url, 'imageVariants.cover': url });
     expect(editedFields()).not.toHaveProperty('imageVariants');
+    expect(editedFields()).not.toHaveProperty('avatarUrl');
+  });
+
+  it('一張成功一張失敗：成功的照寫，失敗的欄位不動並標未完成', async () => {
+    mocks.uploadImageDataUrl.mockImplementation(async (_data: string, path: string) =>
+      path.endsWith('_cover') ? null : `https://example.test/${path}`);
+    expect(await submitEditTeam(editInput({
+      images: { crestDataUrl: 'data:new-crest', coverDataUrl: 'data:new-cover' },
+    }))).toEqual({ ok: true, teamId, roleSyncOk: true, imagePending: true });
+    expect(editedFields()['avatarUrl']).toBe(`https://example.test/teams/${teamId}_avatar`);
+    expect(Object.keys(editedFields()).filter(key => key.startsWith('image'))).toEqual([]);
   });
 
   it('teamId 只有空白時不把空字串放進通知請求', async () => {

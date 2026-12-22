@@ -1,9 +1,6 @@
 import type { ComponentType, JSX } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
-import type {
-  ImageCropperOptions,
-  ImageCropperProps,
-} from '@/features/events/components/event-form/ImageCropper';
+import type { ImageCropperProps } from '@/features/events/components/event-form/ImageCropper';
 import type { DirectoryUser } from '@/features/events/data/user-directory';
 import { SPORTS } from '@/features/events/data/sports';
 import { toast } from '@/ui/Toast';
@@ -35,6 +32,9 @@ import type {
   TeamFormStaffMember,
   TeamFormValues,
 } from '../../data/team-form-model';
+import { getTeamCrestUrl } from '../../data/team-crest';
+import { teamImageCropOptions, type TeamImageKind } from '../../data/team-image-crop';
+import { getTeamCoverImageUrl } from '../../data/team-list-model';
 import { normalizeTeamContactLinks } from '../../data/team-contact-links';
 import { filterTwRegions } from '../../data/taiwan-regions';
 import type { TeamDoc } from '../../data/types';
@@ -129,9 +129,10 @@ export interface TeamFormApi {
     remove(tagKey: string): void;
   };
   image: {
-    previewUrl: string | null;
-    hasNew: boolean;
-    pickFile(file: File): Promise<void>;
+    /** 隊徽、封面目前會看到的圖：剛選的新圖優先，編輯時沒選就是現有的圖。 */
+    crestUrl: string | null;
+    coverUrl: string | null;
+    pickFile(kind: TeamImageKind, file: File): Promise<void>;
     cropper: JSX.Element | null;
   };
   busy: boolean;
@@ -328,40 +329,6 @@ function tags(members: TeamFormStaffMember[], unresolved: LegacyStaffName[]): St
 
 // 與 use-team-image-upload 的 cover cropOptions 逐欄一致。
 // 不修改既有 hook，也不引入它的上傳／隱藏 input DOM。
-function coverCropOptions(index: 0 | 1): ImageCropperOptions {
-  const common: ImageCropperOptions = {
-    outputType: 'image/webp',
-    quality: 0.9,
-    maxZoom: 5,
-    cancelText: '取消',
-  };
-  return index === 0 ? {
-    ...common,
-    aspectRatio: 8 / 3,
-    outputWidth: 1200,
-    outputHeight: 450,
-    title: '俱樂部內頁封面 1/2',
-    subtitle: '會用在俱樂部詳情頁上方的寬版封面。',
-    targetLabel: '內頁封面',
-    recommendedSize: '800 x 300',
-    aspectLabel: '8:3',
-    confirmText: '下一步',
-    previews: [{ label: '俱樂部頁頂部', layout: 'full', aspect: 1.1, overlay: 'bottom' }],
-  } : {
-    ...common,
-    aspectRatio: 1,
-    outputWidth: 1000,
-    outputHeight: 1000,
-    title: '俱樂部卡片 2/2',
-    subtitle: '會用在俱樂部列表與卡片型縮圖。',
-    targetLabel: '俱樂部卡片',
-    recommendedSize: '800 x 800',
-    aspectLabel: '1:1',
-    confirmText: '完成',
-    previews: [{ label: '俱樂部列表', layout: 'thumb', aspect: 1, size: 52, radius: 12 }],
-  };
-}
-
 let cropperModule:
   Promise<typeof import('@/features/events/components/event-form/ImageCropper')> | null = null;
 
@@ -379,8 +346,7 @@ function loadCropper(): Promise<
 interface CropSequence {
   request: number;
   source: string;
-  index: 0 | 1;
-  cover?: string;
+  kind: TeamImageKind;
   Component: ComponentType<ImageCropperProps>;
 }
 
@@ -424,7 +390,6 @@ export function useTeamForm(props: TeamFormProps): TeamFormApi {
   const imagesRef = useRef<TeamFormImages>({});
   const [sequence, setSequence] = useState<CropSequence | null>(null);
   const imageRequest = useRef(0);
-  const cropStep = useRef(0);
   const readerRef = useRef<FileReader | null>(null);
   // T-090：createUserTeam 去重鍵；每次開表單（下方 layout effect）產生一次，失敗重送沿用同一個。
   const userCreateRequestId = useRef('');
@@ -480,7 +445,6 @@ export function useTeamForm(props: TeamFormProps): TeamFormApi {
     setImages({});
     setSequence(null);
     imageRequest.current += 1;
-    cropStep.current = 0;
     userCreateRequestId.current = createUserTeamRequestId();
 
     return () => {
@@ -669,7 +633,7 @@ export function useTeamForm(props: TeamFormProps): TeamFormApi {
     }
   };
 
-  const pickFile = async (file: File): Promise<void> => {
+  const pickFile = async (kind: TeamImageKind, file: File): Promise<void> => {
     if (!editable() || !permission()) return;
     const types = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'];
     const extensions = ['jpg', 'jpeg', 'png', 'webp', 'heic', 'heif'];
@@ -684,7 +648,6 @@ export function useTeamForm(props: TeamFormProps): TeamFormApi {
     }
     const request = ++imageRequest.current;
     abortReader();
-    cropStep.current = 0;
     setSequence(null);
 
     try {
@@ -720,7 +683,7 @@ export function useTeamForm(props: TeamFormProps): TeamFormApi {
       });
       const [source, module] = await Promise.all([read, loadCropper()]);
       if (!editable() || request !== imageRequest.current || !permission()) return;
-      setSequence({ request, source, index: 0, Component: module.ImageCropper });
+      setSequence({ request, source, kind, Component: module.ImageCropper });
     } catch {
       if (!current() || request !== imageRequest.current) return;
       abortReader();
@@ -790,7 +753,9 @@ export function useTeamForm(props: TeamFormProps): TeamFormApi {
       if (!(await submitRing.succeed())) return;
       toast.show({
         message: result.imagePending
-          ? t('clubs.userCreate.imagePending')
+          ? submittedProps.mode === 'create'
+            ? t('clubs.userCreate.imagePending')
+            : '俱樂部資料已更新，但圖片沒有上傳成功，請再試一次'
           : !result.roleSyncOk
             ? '俱樂部已儲存，但角色同步尚未完成，請稍後再儲存一次'
             : submittedProps.mode === 'create'
@@ -831,30 +796,25 @@ export function useTeamForm(props: TeamFormProps): TeamFormApi {
     const activeCrop = (): boolean =>
       editable()
       && permission()
-      && crop.request === imageRequest.current
-      && crop.index === cropStep.current;
+      && crop.request === imageRequest.current;
     // ASSUMPTION: 附件既有 use-team-image-upload 直接渲染 ImageCropper，
     // 返回鍵／pushOverlay 由既有 ImageCropper 管理；此處沿用同一慣例，
     // 不猜測未附的 pushOverlay 模組路徑，也不重複註冊 overlay。
     cropper = (
       <Component
-        key={`${identity}:${crop.request}:${crop.index}`}
+        key={`${identity}:${crop.request}`}
         src={crop.source}
-        options={coverCropOptions(crop.index)}
+        options={teamImageCropOptions(crop.kind)}
         onConfirm={dataUrl => {
           if (!activeCrop()) return;
-          cropStep.current += 1;
-          if (crop.index === 0) {
-            setSequence({ ...crop, index: 1, cover: dataUrl });
-          } else {
-            const next: TeamFormImages = {
-              coverDataUrl: crop.cover,
-              cardDataUrl: dataUrl,
-            };
-            imagesRef.current = next;
-            setImages(next);
-            setSequence(null);
-          }
+          imageRequest.current += 1;
+          const next: TeamFormImages = {
+            ...imagesRef.current,
+            [crop.kind === 'avatar' ? 'crestDataUrl' : 'coverDataUrl']: dataUrl,
+          };
+          imagesRef.current = next;
+          setImages(next);
+          setSequence(null);
         }}
         onCancel={() => {
           if (!current() || crop.request !== imageRequest.current) return;
@@ -990,11 +950,8 @@ export function useTeamForm(props: TeamFormProps): TeamFormApi {
       remove: key => removeStaff('coaches', key),
     },
     image: {
-      previewUrl: images.coverDataUrl
-        || (props.mode === 'edit'
-          ? props.team?.imageVariants?.cover || props.team?.image || null
-          : null),
-      hasNew: !!images.coverDataUrl && !!images.cardDataUrl,
+      crestUrl: images.crestDataUrl || (props.mode === 'edit' && getTeamCrestUrl(props.team)) || null,
+      coverUrl: images.coverDataUrl || (props.mode === 'edit' && getTeamCoverImageUrl(props.team)) || null,
       pickFile,
       cropper,
     },

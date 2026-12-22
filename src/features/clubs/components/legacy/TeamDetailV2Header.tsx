@@ -2,11 +2,13 @@ import type { JSX } from 'preact';
 import { SHOW_EXP } from '@/core/exp-display';
 import { useT } from '@/i18n/i18n';
 import { lazy, Suspense } from 'preact/compat';
+import { useListThumb } from '@/features/events/components/legacy/use-list-thumb';
 import { SPORTS } from '@/features/events/data/sports';
 import { ActionRingButton, useActionRingControl, type ActionRingControl } from '@/ui/action-ring';
 import { BusySpinner } from '@/ui/BusySpinner';
 import type { ClubViewer, TeamDoc, TeamPrimaryAction } from '../../data/types';
 import { canShowInviteQr } from '../../club-policy';
+import { getTeamCrestCandidates } from '../../data/team-crest';
 import {
   getTeamCategoryMeta,
   getTeamCoverImageUrl,
@@ -49,21 +51,6 @@ export function getSportLabel(team: TeamDoc | null | undefined): string {
   const key = String(team?.sportTag ?? '').trim();
   if (!key) return '';
   return SPORTS.find((s) => s.sportTag === key)?.label ?? key;
-}
-
-/**
- * A `_getTeamDetailAvatarUrl`：先讀 avatarUrl／logoUrl／logo／avatar，
- * 沒有就退回封面圖（`_getTeamCoverImageUrl(t,'cover')`，B 的 `getTeamCoverImageUrl` 已含 image 退回）。
- */
-export function getTeamDetailAvatarUrl(team: TeamDoc | null | undefined): string {
-  if (!team) return '';
-  const record = team as Record<string, unknown>;
-  for (const key of ['avatarUrl', 'logoUrl', 'logo', 'avatar']) {
-    const value = record[key];
-    const text = typeof value === 'string' ? value.trim() : '';
-    if (text) return sanitizeHttpImageUrl(text);
-  }
-  return sanitizeHttpImageUrl(getTeamCoverImageUrl(team, 'cover'));
 }
 
 export function canInviteToTeam(
@@ -282,7 +269,7 @@ export function TeamDetailV2Header({
   const idleJoinRing = useActionRingControl();
   const ring = joinRing ?? idleJoinRing;
   const sportLabel = getSportLabel(team);
-  const logoUrl = getTeamDetailAvatarUrl(team);
+  const { src: logoUrl, onError: onLogoError } = useListThumb(getTeamCrestCandidates(team));
   const coverUrl = sanitizeHttpImageUrl(getTeamCoverImageUrl(team, 'cover'));
   const detailRank = getTeamRank(Number(team.teamExp || 0));
   const exp = Number(team.teamExp || 0);
@@ -377,7 +364,7 @@ export function TeamDetailV2Header({
           <div class="td-v2-hero-logo-wrap">
             {logoUrl ? (
               <div class="td-v2-hero-logo has-img">
-                <img src={logoUrl} alt={team.name || ''} />
+                <img src={logoUrl} alt={team.name || ''} onError={onLogoError} />
               </div>
             ) : (
               <div class="td-v2-hero-logo">
@@ -389,8 +376,8 @@ export function TeamDetailV2Header({
                 class="td-v2-avatar-edit"
                 type="button"
                 data-td-v2-action="edit-avatar"
-                aria-label="更換俱樂部頭像"
-                title="更換俱樂部頭像"
+                aria-label="更換俱樂部隊徽"
+                title="更換俱樂部隊徽"
                 onClick={onEditAvatar}
                 disabled={imageBusyKind !== null}
                 aria-busy={imageBusyKind === 'avatar' ? 'true' : undefined}
