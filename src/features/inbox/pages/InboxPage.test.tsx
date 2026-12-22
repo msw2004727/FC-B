@@ -671,6 +671,24 @@ describe('InboxPage', () => {
     expect(document.activeElement).toBe(card);
   });
 
+  // 修正前應失敗的理由：修正前詳情內文整段是純文字，沒有任何 <a>。
+  it('詳情內文的 toosterx.com 網址是連結，其他網址維持文字', async () => {
+    const body = '全文：https://toosterx.com/terms 、https://toosterx.com/privacy 。外部 https://example.com/x';
+    renderPage({
+      messages: [
+        { id: 'm1', _docId: 'm1', type: 'system', typeName: '系統', title: '條款更新', body, time: '2025/01/01 10:00', read: true },
+      ],
+    });
+    fireEvent.click(document.querySelector<HTMLElement>('.msg-card')!);
+    await waitFor(() => expect(document.getElementById('msg-inbox-detail-modal')).toBeTruthy());
+    const detail = document.getElementById('msg-inbox-detail-content')!;
+    expect([...detail.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual([
+      'https://toosterx.com/terms',
+      'https://toosterx.com/privacy',
+    ]);
+    expect(detail.textContent).toContain(body);
+  });
+
   it('只有 createdAt 的系統通知排最前、顯示台北時間，日期篩選也保留它（伺服器 writeInboxNotification）', async () => {
     // 台北 2026/11/08 00:30（UTC 前一天 16:30），用來確認是台北日期不是 UTC 日期
     const createdMs = Date.UTC(2026, 10, 7, 16, 30);

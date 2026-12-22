@@ -34,6 +34,7 @@ import {
 } from '../data/inbox-store';
 import { openPmDialog } from '../components/pm-dialog-store';
 import { formatPmTime } from '../components/pm-message-format';
+import { renderSiteLinks } from '../components/site-links';
 import { appConfirm } from '@/ui/AppConfirm';
 import { pushOverlay } from '@/core/overlay-back';
 import { toast } from '@/ui/Toast';
@@ -1189,7 +1190,7 @@ export default function InboxPage(): JSX.Element {
                       whiteSpace: 'pre-wrap',
                     }}
                   >
-                    {String(selectedMessage.body ?? '')}
+                    {renderSiteLinks(String(selectedMessage.body ?? ''))}
                   </div>
                 )}
                 {renderActionSection(selectedMessage)}
