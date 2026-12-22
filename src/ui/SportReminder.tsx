@@ -40,7 +40,8 @@ function isBlocked(): boolean {
   const rect = document.getElementById('sport-picker-btn')?.getBoundingClientRect();
   if (!rect?.width) return false;
   const top = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
-  return !top?.closest('#top-bar');
+  // 私訊來訊卡會停到使用者關掉，不等它；泡泡層級比它高。
+  return !top?.closest('#top-bar, .pm-incoming-bubble');
 }
 
 export function SportReminder(): JSX.Element {

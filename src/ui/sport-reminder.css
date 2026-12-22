@@ -1,6 +1,7 @@
-/* 右上角切換運動後的提醒泡泡（SportReminder.tsx）。位置由程式依運動鈕計算。 */
+/* 右上角切換運動後的提醒泡泡（SportReminder.tsx）。位置由程式依運動鈕計算。
+   z-index 1501：蓋過私訊來訊卡（1500，會一直停著），低於私訊對話框（1600）；有彈窗時由程式收起。 */
 .sport-reminder {
-  position: fixed; z-index: 1001; display: flex; align-items: center; gap: 4px; box-sizing: border-box;
+  position: fixed; z-index: 1501; display: flex; align-items: center; gap: 4px; box-sizing: border-box;
   max-width: calc(100vw - 16px); padding: 4px 2px 4px 14px; border-radius: 14px;
   background: linear-gradient(180deg, rgba(255,255,255,.95) 0%, rgba(255,255,255,.3) 46%, rgba(255,255,255,0) 54%), linear-gradient(180deg, #fdfefe 0%, #edf1f6 100%);
   box-shadow: inset 0 0 0 1px rgba(13,148,136,.45), 0 12px 28px -8px rgba(15,23,42,.38);

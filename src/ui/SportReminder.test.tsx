@@ -45,6 +45,7 @@ beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => {
   cleanup();
   document.body.innerHTML = '';
+  delete (document as { elementFromPoint?: unknown }).elementFromPoint;
   vi.useRealTimers();
   vi.restoreAllMocks();
   localStorage.clear();
@@ -193,7 +194,16 @@ describe('SportReminder 不和彈窗疊在一起', () => {
     top = button;
     tick(300);
     expect(bubble()).not.toBeNull();
-    delete (document as { elementFromPoint?: unknown }).elementFromPoint;
+  });
+
+  it('私訊來訊卡蓋到運動鈕也照出（卡片會停到使用者關掉）', () => {
+    mount('/');
+    const button = document.getElementById('sport-picker-btn')!;
+    button.getBoundingClientRect = () => ({ left: 200, top: 60, right: 236, bottom: 96, width: 36, height: 36 }) as DOMRect;
+    const card = addModal('<div class="pm-incoming-bubble is-visible is-reminder"><span></span></div>');
+    document.elementFromPoint = () => card.querySelector('.pm-incoming-bubble span') ?? card;
+    pick('football', '/');
+    expect(bubble()).not.toBeNull();
   });
 
   it('剛出現就被彈窗蓋住：先收起，彈窗關掉再出現；已看過一陣子就不再出現', () => {
