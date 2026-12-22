@@ -9,6 +9,7 @@
 
 import { formatTaipei, parseTaipei } from '@/core/taipei-time';
 import { getFirebase } from '@/data/firebase';
+import { tallyWrite } from '@/core/tally';
 import { userInbox } from '@/data/paths';
 
 export interface InboxMessage {
@@ -257,10 +258,10 @@ export async function markRead(uid: string, msg: InboxMessage): Promise<void> {
     getFirebase(),
   ]);
   const ref = fs.doc(ctx.db, userInbox(safeUid), docId);
-  await fs.updateDoc(ref, {
+  await tallyWrite('inbox_read', () => fs.updateDoc(ref, {
     read: true,
     readAt: fs.serverTimestamp(),
-  });
+  }));
 }
 
 /**
@@ -283,6 +284,7 @@ export async function markAllRead(uid: string, msgs: InboxMessage[]): Promise<vo
     getFirebase(),
   ]);
 
+  await tallyWrite('inbox_read_all', async () => {
   for (let i = 0; i < targets.length; i += BATCH_LIMIT) {
     const chunk = targets.slice(i, i + BATCH_LIMIT);
     const batch = fs.writeBatch(ctx.db);
@@ -295,6 +297,7 @@ export async function markAllRead(uid: string, msgs: InboxMessage[]): Promise<vo
     }
     await batch.commit();
   }
+  });
 }
 
 /** 照 A `removeInboxMessage`：刪除本人 inbox 文件。 */
@@ -308,7 +311,7 @@ export async function deleteMessage(uid: string, msg: InboxMessage): Promise<voi
     import('firebase/firestore'),
     getFirebase(),
   ]);
-  await fs.deleteDoc(fs.doc(ctx.db, userInbox(safeUid), docId));
+  await tallyWrite('inbox_delete', () => fs.deleteDoc(fs.doc(ctx.db, userInbox(safeUid), docId)));
 }
 
 /**
@@ -334,6 +337,7 @@ export async function clearAll(uid: string, msgs: InboxMessage[]): Promise<numbe
   ]);
 
   let deleted = 0;
+  await tallyWrite('inbox_clear', async () => {
   for (let i = 0; i < targets.length; i += CLEAR_CHUNK) {
     const chunk = targets.slice(i, i + CLEAR_CHUNK);
     const batch = fs.writeBatch(ctx.db);
@@ -344,5 +348,6 @@ export async function clearAll(uid: string, msgs: InboxMessage[]): Promise<numbe
     }
     await batch.commit();
   }
+  });
   return deleted;
 }

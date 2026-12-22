@@ -10,6 +10,7 @@
  * - 讀取失敗一律丟錯（不可像 `data/notify.ts#loadNotificationToggles` 回 `{}`：那會把全部顯示成開啟，儲存就覆寫掉真實設定）。
  */
 import type { Firestore } from 'firebase/firestore';
+import { tallyWrite } from '@/core/tally';
 import { getFirebase as defaultGetFirebase } from '@/data/firebase';
 import { loadFirestoreSdk, type FirestoreSdk } from '@/data/firestore-sdk';
 import { assertAllowedFields } from '@/data/write-guard';
@@ -127,5 +128,5 @@ export async function saveNotifToggles(
   const payload: Record<string, unknown> = { [NOTIF_FIELD]: map };
   assertAllowedFields('notif.save', payload, [NOTIF_FIELD]);
   const { db, sdk } = await getContext(deps);
-  await sdk.setDoc(sdk.doc(db, NOTIF_DOC_COLLECTION, NOTIF_DOC_ID), payload, { merge: true });
+  await tallyWrite('admin_notif', () => sdk.setDoc(sdk.doc(db, NOTIF_DOC_COLLECTION, NOTIF_DOC_ID), payload, { merge: true }));
 }

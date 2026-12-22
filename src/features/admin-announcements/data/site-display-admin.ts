@@ -4,6 +4,7 @@
  * Rules 寫入條件是 isAdmin() 或 admin.themes.entry；畫面能否切換與寫入函式放行用同一判斷（R-IAM-011）。
  */
 import type { Firestore } from 'firebase/firestore';
+import { tallyWrite } from '@/core/tally';
 import { getFirebase as defaultGetFirebase } from '@/data/firebase';
 import { loadFirestoreSdk, type FirestoreSdk } from '@/data/firestore-sdk';
 import {
@@ -94,5 +95,5 @@ export async function saveSiteDisplayField(
     updatedBy: actor!.uid,
   };
   assertAllowedFields('siteDisplay.save', payload, [...SITE_DISPLAY_FIELDS, 'updatedAt', 'updatedBy']);
-  await sdk.setDoc(sdk.doc(db, SITE_DISPLAY_COLLECTION, SITE_DISPLAY_DOC_ID), payload, { merge: true });
+  await tallyWrite('admin_site_display', () => sdk.setDoc(sdk.doc(db, SITE_DISPLAY_COLLECTION, SITE_DISPLAY_DOC_ID), payload, { merge: true }));
 }

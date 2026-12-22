@@ -16,6 +16,7 @@
 import type { QueryDocumentSnapshot } from 'firebase/firestore';
 
 import { reportLimitOncePerDay } from '@/core/limit-report';
+import { tallyWrite } from '@/core/tally';
 import { getFirebase } from '@/data/firebase';
 import { loadFirestoreSdk } from '@/data/firestore-sdk';
 
@@ -82,14 +83,14 @@ export async function countAdminMessages(): Promise<MsgCounts> {
  */
 export async function createAdminMessage(record: Omit<AdminMessage, '_docId'>): Promise<AdminMessage> {
   const [fs, { db }] = await Promise.all([loadFirestoreSdk(), getFirebase()]);
-  await fs.setDoc(fs.doc(db, COLLECTION, record.id), { ...record, createdAt: fs.serverTimestamp() });
+  await tallyWrite('admin_message', () => fs.setDoc(fs.doc(db, COLLECTION, record.id), { ...record, createdAt: fs.serverTimestamp() }));
   return { ...record, _docId: record.id } as AdminMessage;
 }
 
 /** A `updateAdminMessage(id, { status })`：0 讀 1 寫。 */
 export async function updateAdminMessageStatus(docId: string, status: string): Promise<void> {
   const [fs, { db }] = await Promise.all([loadFirestoreSdk(), getFirebase()]);
-  await fs.updateDoc(fs.doc(db, COLLECTION, docId), { status });
+  await tallyWrite('admin_message', () => fs.updateDoc(fs.doc(db, COLLECTION, docId), { status }));
 }
 
 /** 排程檢查：只讀 status == 'scheduled'（單欄位索引），到期與否由呼叫端判斷。 */

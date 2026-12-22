@@ -98,7 +98,7 @@ export async function updateProfileFields(
     });
   }
   addPrivateWrite(batch, db, safeUid, pickPrivatePatch(patch));
-  await batch.commit();
+  await tallyWrite('profile_save', () => batch.commit());
 }
 
 /** A 生日格式：`YYYY/MM/DD`（補零）。驗證通過後才呼叫。 */
@@ -226,7 +226,7 @@ export async function saveCompanions(
   const batch = writeBatch(db);
   // 會員資料讀取強化：companions 只寫私密子文件，不再 update 根文件。
   addPrivateWrite(batch, db, safeUid, pickPrivatePatch(payload));
-  await batch.commit();
+  await tallyWrite('companions_save', () => batch.commit());
 }
 
 export async function saveEduChildren(
@@ -280,10 +280,10 @@ export async function saveSocialLink(
   assertAllowedFields('saveSocialLink', payload, PROFILE_FIELD_ALLOWLIST);
   assertNoDerivedFields(payload);
 
-  await updateDoc(doc(db, users, safeUid), {
+  await tallyWrite('social_link_save', () => updateDoc(doc(db, users, safeUid), {
     socialLinks: next,
     updatedAt: serverTimestamp(),
-  });
+  }));
 }
 
 export async function clearSocialLink(uid: string, platform: string): Promise<void> {

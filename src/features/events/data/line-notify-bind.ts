@@ -8,6 +8,7 @@
 // 積分或 opLog 失敗只 console.warn；綁定本身視為成功（A 同）。
 
 import { formatTaipei } from '@/core/taipei-time';
+import { tallyWrite } from '@/core/tally';
 import { EXP_GRANT_ENABLED } from '@/core/exp-display';
 import { callFn } from '@/data/callables';
 import { getFirebase } from '@/data/firebase';
@@ -70,10 +71,10 @@ export async function bindLineNotify(
     import('firebase/firestore'),
     getFirebase(),
   ]);
-  await updateDoc(doc(db, 'users', cleanUid), {
+  await tallyWrite('line_notify_bind', () => updateDoc(doc(db, 'users', cleanUid), {
     ...buildLineNotifyPayload(),
     updatedAt: serverTimestamp(),
-  });
+  }));
 
   // 3. 積分 + opLog（失敗只 warn）
   try {

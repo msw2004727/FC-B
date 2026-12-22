@@ -8,6 +8,7 @@
 //   照 A `toggleLineNotify`，切換時要以 users 文件上「原始 lineNotify」為基準展開，
 //   保留所有未知 settings key 與其他根欄位。
 
+import { tallyWrite } from '@/core/tally';
 import { getFirebase } from '@/data/firebase';
 
 export type LineNotifyKey = 'activity' | 'system' | 'tournament';
@@ -115,8 +116,8 @@ export async function saveLineNotify(
     import('firebase/firestore'),
     getFirebase(),
   ]);
-  await updateDoc(doc(db, 'users', cleanUid), {
+  await tallyWrite('line_notify_save', () => updateDoc(doc(db, 'users', cleanUid), {
     lineNotify,
     updatedAt: serverTimestamp(),
-  });
+  }));
 }

@@ -5,6 +5,7 @@
  * B 的使用者文件 ID 就是 uid（見 `src/data/stealth.ts` 同樣從 `users/{uid}` 讀寫）。
  */
 import { getFirebase as defaultGetFirebase } from '@/data/firebase';
+import { tallyWrite } from '@/core/tally';
 
 export interface FavoritesDoc { events: string[]; tournaments: string[]; }
 
@@ -59,8 +60,8 @@ export async function saveFavorites(uid: string, next: FavoritesDoc): Promise<vo
   const cleanUid = String(uid || '').trim();
   if (!cleanUid) throw new Error('saveFavorites: uid is required');
   const [firebase, fs] = await Promise.all([defaultGetFirebase(), import('firebase/firestore')]);
-  await fs.updateDoc(fs.doc(firebase.db, 'users', cleanUid), {
+  await tallyWrite('event_favorite', () => fs.updateDoc(fs.doc(firebase.db, 'users', cleanUid), {
     favorites: { events: [...next.events], tournaments: [...next.tournaments] },
     updatedAt: fs.serverTimestamp(),
-  });
+  }));
 }

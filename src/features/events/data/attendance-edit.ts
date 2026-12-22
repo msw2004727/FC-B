@@ -20,6 +20,7 @@
 import type { Firestore } from 'firebase/firestore';
 
 import { formatTaipei } from '@/core/taipei-time';
+import { tallyWrite } from '@/core/tally';
 import { getFirebase } from '@/data/firebase';
 import { attendanceRecords as attendanceRecordsPath } from '@/data/paths';
 import { assertAllowedFields } from '@/data/write-guard';
@@ -498,7 +499,7 @@ export async function writeAttendanceOps(
     batch.update(docRef, removeUpdates);
   }
 
-  await batch.commit();
+  await tallyWrite('attendance_edit', () => batch.commit());
 
   return {
     addedDocIds,

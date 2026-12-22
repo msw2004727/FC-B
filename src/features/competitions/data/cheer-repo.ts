@@ -3,6 +3,7 @@
 // competitions/{cid}/cheerers/{uid}：{ u: uid, ids: string[], t: 這次加入或收回的 enId, at: serverTimestamp }
 // 新增或收回＝writeBatch 兩筆（count.increment／increment(-1)＋cheerers.set／update(arrayUnion/arrayRemove)）。
 
+import { tallyWrite } from '@/core/tally';
 import { getCpFirebase } from './cp-firebase';
 
 export interface MyCheers { exists: boolean; ids: string[] }
@@ -84,7 +85,7 @@ export function createCheerPorts(): CheerPorts {
         batch.update(cheerersRef, { ids: sdk.arrayRemove(enId), t: enId, at: sdk.serverTimestamp() });
       }
       batch.set(countRef, { n: { [enId]: sdk.increment(op === 'add' ? 1 : -1) } }, { merge: true });
-      await batch.commit();
+      await tallyWrite('cp_cheer', () => batch.commit());
     },
   };
 }

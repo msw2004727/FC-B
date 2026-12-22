@@ -2,6 +2,7 @@ import { getFirebase } from '@/data/firebase';
 import { reportLimitOncePerDay } from '@/core/limit-report';
 import { parseTaipei } from '@/core/taipei-time';
 import { withSubmitting } from '@/core/submit-guard';
+import { tallyWrite } from '@/core/tally';
 import {
   canManageEventComments,
   clearCommentBadgeCacheForEvent,
@@ -447,6 +448,7 @@ export async function submitEventComment(
   );
   // 首送與權限拒絕重送包在同一段送出中，兩次之間計數不歸零。
   await withSubmitting('event-save', async () => {
+    await tallyWrite('comment_add', async () => {
     try {
       await fs.addDoc(comments, payload);
     } catch (error) {
@@ -454,6 +456,7 @@ export async function submitEventComment(
       const { replyCount: _replyCount, likeCount: _likeCount, recentLikers: _recentLikers, ...legacy } = payload;
       await fs.addDoc(comments, legacy);
     }
+    });
   });
   invalidateEventCommentCaches(context.event.id!);
 }
@@ -474,6 +477,7 @@ export async function submitEventCommentReply(
   );
   const replies = fs.collection(fs.doc(comments, comment.id), 'replies');
   await withSubmitting('event-save', async () => {
+    await tallyWrite('comment_reply', async () => {
     try {
       await fs.addDoc(replies, payload);
     } catch (error) {
@@ -481,6 +485,7 @@ export async function submitEventCommentReply(
       const { likeCount: _likeCount, recentLikers: _recentLikers, ...legacy } = payload;
       await fs.addDoc(replies, legacy);
     }
+    });
   });
   invalidateEventCommentCaches(context.event.id!);
 }
@@ -498,6 +503,7 @@ export async function writeEventCommentLike(
   const eventId = context.event.id!;
   const timestamp = fs.serverTimestamp();
   const summary = buildLikerSummary(author);
+  await tallyWrite('comment_like', async () => {
   try {
     try {
       await fs.runTransaction(db, async (tx) => {
@@ -550,6 +556,7 @@ export async function writeEventCommentLike(
     const existing = await fs.getDoc(likeRef).catch(() => null);
     if (!existing?.exists()) throw error;
   }
+  });
   invalidateEventCommentCaches(eventId);
 }
 
@@ -560,9 +567,9 @@ export async function setEventCommentReplyLocked(
   requireManager(context);
   const { fs, comments } = await connection(context);
   requireManager(context);
-  await fs.updateDoc(fs.doc(comments, commentId), {
+  await tallyWrite('comment_lock', () => fs.updateDoc(fs.doc(comments, commentId), {
     replyLocked: !!locked, updatedAt: fs.serverTimestamp(),
-  });
+  }));
   invalidateEventCommentCaches(context.event.id!);
 }
 
@@ -576,12 +583,12 @@ export async function deleteEventComment(
   const target = replyId
     ? fs.doc(comments, commentId, 'replies', replyId)
     : fs.doc(comments, commentId);
-  await withSubmitting('event-save', () => fs.updateDoc(target, {
+  await withSubmitting('event-save', () => tallyWrite('comment_delete', () => fs.updateDoc(target, {
     deleted: true,
     deletedByUid: author.uid,
     deletedAt: fs.serverTimestamp(),
     updatedAt: fs.serverTimestamp(),
-  }));
+  })));
   invalidateEventCommentCaches(context.event.id!);
 }
 
@@ -595,7 +602,7 @@ export async function deleteOwnEventComment(
   const target = replyId
     ? fs.doc(comments, commentId, 'replies', replyId)
     : fs.doc(comments, commentId);
-  await withSubmitting('event-save', () => fs.updateDoc(target, {
+  await withSubmitting('event-save', () => tallyWrite('comment_delete', () => fs.updateDoc(target, {
     deleted: true,
     deletedAt: fs.serverTimestamp(),
     deletedByUid: author.uid,
@@ -604,6 +611,6 @@ export async function deleteOwnEventComment(
     authorPhoto: '',
     identitySnapshot: fs.deleteField(),
     updatedAt: fs.serverTimestamp(),
-  }));
+  })));
   invalidateEventCommentCaches(context.event.id!);
 }

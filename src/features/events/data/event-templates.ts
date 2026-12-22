@@ -1,4 +1,5 @@
 import { getFirebase } from '@/data/firebase';
+import { tallyWrite } from '@/core/tally';
 import type { EventType } from './event-create';
 import type { EventFormState } from './event-form-model';
 import type { EventLocationValue } from '../components/event-form/use-event-location';
@@ -211,11 +212,11 @@ export async function saveEventTemplate(input: {
   const createdAt = serverTimestamp();
   const updatedAt = serverTimestamp();
 
-  const reference = await addDoc(collection(db, 'eventTemplates'), {
+  const reference = await tallyWrite('event_template_save', () => addDoc(collection(db, 'eventTemplates'), {
     ...writeData,
     createdAt,
     updatedAt,
-  });
+  }));
 
   return {
     ...writeData,
@@ -234,7 +235,7 @@ export async function deleteEventTemplate(template: EventTemplateDoc): Promise<v
     import('firebase/firestore'),
     getFirebase(),
   ]);
-  await deleteDoc(doc(db, 'eventTemplates', template._docId));
+  await tallyWrite('event_template_delete', () => deleteDoc(doc(db, 'eventTemplates', template._docId)));
 }
 
 /** 照 A _buildCurrentTemplate。 */
