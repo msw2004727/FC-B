@@ -51,7 +51,7 @@ function onPageShow(event: PageTransitionEvent): void {
   if (event.persisted) endLeaving();
 }
 
-/** 登入流程最多擋這麼久：各步驟自己有逾時，這只是保險。 */
+/** 登入流程最多擋這麼久。登入有幾步沒有逾時（下載 LIFF、讀個人資料），到期就讓更新繼續，不能永久擋住。 */
 export const SIGN_IN_HOLD_MS = 30_000;
 let signIn: ReturnType<typeof setTimeout> | undefined;
 

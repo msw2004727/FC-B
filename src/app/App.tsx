@@ -22,7 +22,7 @@ import { AppConfirmHost } from '@/ui/AppConfirm';
 import { ToastHost } from '@/ui/ToastHost';
 import { toast } from '@/ui/Toast';
 import { isChunkReloadScheduled, waitForChunkReloadCancelled } from '@/core/chunk-reload';
-import { leavingEnded } from '@/core/leaving';
+import { holdForSignIn, leavingEnded } from '@/core/leaving';
 import { isModuleLoadFailure, moduleLoadFailedError } from '@/core/module-load-error';
 import { isSubmitting } from '@/core/submit-guard';
 import { showReloadBusyToast } from '@/core/reload-safety';
@@ -404,6 +404,8 @@ export function App({
       return;
     }
     pendingRef.current = true;
+    // 下載登入程式那段也擋住自動更新的重整；signIn 開始後由它自己接手。
+    const release = holdForSignIn();
     const sequence = ++loginSequence.current;
     const revision = authRevision.current;
     setLoginPending(true);
@@ -442,6 +444,7 @@ export function App({
           if (!deletionBlocked) setLoginError(expired ? 'expired' : true);
         }
       } finally {
+        release();
         if (sequence === loginSequence.current) {
           pendingRef.current = false;
           if (mounted.current) setLoginPending(false);
@@ -466,6 +469,8 @@ export function App({
   // M-036：手機外部瀏覽器登入提示框（回呼要穩定，彈窗的返回鍵登記才不會每次重繪重來）。
   const closeMobileHint = useCallback(() => setMobileHintOpen(false), []);
   const confirmMobileHint = useCallback(() => {
+    // 關框後到真正開始登入最多等 400ms，這段也不能被自動更新重整（關框前先擋）。
+    const release = holdForSignIn();
     setMobileHintOpen(false);
     acknowledgeMobileLoginHint();
     // 關彈窗會在 setTimeout(0) 用 history.back() 退掉彈窗那筆紀錄；ensureLiffInit 快取後 liff.login 可能比它先開始導向，
@@ -476,6 +481,8 @@ export function App({
       started = true;
       window.removeEventListener('popstate', go);
       handleLogin();
+      // 登入有開始就已由它接手，這裡是空操作；沒開始才真的放開。
+      release();
     };
     window.addEventListener('popstate', go);
     setTimeout(go, 400);

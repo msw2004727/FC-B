@@ -307,6 +307,7 @@ export function startForceUpdate(deps: ForceUpdateDeps): () => void {
     }, delay);
   }
 
+  /** 使用者自己按強制提示的「現在更新」，第 1 次不看登入狀態：那是他明確的操作。 */
   function showPrompt(onReload: () => void): void {
     deps.showForcedPrompt(onReload);
   }
