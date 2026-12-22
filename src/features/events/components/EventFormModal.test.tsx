@@ -1,5 +1,12 @@
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const tallied = vi.hoisted(() => [] as string[]);
+vi.mock('@/core/tally', async (original) => ({
+  ...(await original<typeof import('@/core/tally')>()),
+  tally: (key: string) => { tallied.push(key); },
+}));
+beforeEach(() => { tallied.length = 0; });
 import { _setDictLoaderForTest, initLocale, setLocale, t } from '@/i18n/i18n';
 import type { ViewerView } from '@/features/profile/data/viewer';
 import type { EventDoc } from '../data/types';
@@ -763,6 +770,7 @@ describe('EventFormModal（1D）', () => {
       title: '既有活動名稱',
       count: 1,
     }));
+    expect(tallied).toEqual([]);
   });
 
   it('只在重新開啟時 reset，普通重繪不覆蓋使用者輸入', async () => {
@@ -1536,6 +1544,24 @@ describe('站長 11-30 表單重排：送出資料不變、編輯不清資料', 
     `);
   });
 
+  it.each([['建立', 1], ['編輯', 0]] as const)('使用次數統計：%s時資料層開始寫入 → 記 %i 次「送出」，寫入失敗照樣提示', async (kind, times) => {
+    const start = async (...args: unknown[]): Promise<never> => {
+      (args.at(-1) as { onWriteStart?: () => void }).onWriteStart?.();
+      throw new Error('offline');
+    };
+    vi.mocked(eventCreateMod.createEvent).mockImplementation(start as never);
+    vi.mocked(eventCreateMod.updateEventBasics).mockImplementation(start as never);
+    if (kind === '建立') {
+      renderForm();
+      await fillCreate();
+    } else {
+      renderForm({ mode: 'edit', existing: EXISTING });
+    }
+    await submit();
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({ tone: 'error' })));
+    expect(tallied.filter(key => key === 'fl_create_event_4')).toHaveLength(times);
+  });
+
   it('建立：同樣輸入下送出的資料與改版前相同', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(NOW);
@@ -1601,6 +1627,7 @@ describe('站長 11-30 表單重排：送出資料不變、編輯不清資料', 
         "type": "play",
       }
     `);
+    expect(tallied).toEqual(['fl_create_event_3']); // 多次改動只記一次；資料層被 mock，沒有寫入前的回呼
   });
 });
 
@@ -1796,6 +1823,7 @@ describe('退修 1／2：套用範本不能把早鳥打開（新增與編輯都�
       earlyBirdPolicyVersion: null,
     });
     expect(template).toEqual(EARLY_BIRD_TEMPLATE);
+    expect(tallied).toEqual(['fl_create_event_3']);
   });
 
   // 借用本 describe 的 EARLY_BIRD_TEMPLATE（沒有 intensityLevel）與 applyTemplate；只驗分類，早鳥行為由上面幾案負責。
@@ -1851,6 +1879,7 @@ describe('退修 1／2：套用範本不能把早鳥打開（新增與編輯都�
       earlyBirdCost: 0,
       earlyBirdPolicyVersion: null,
     });
+    expect(tallied).toEqual([]);
   });
 
   it('編輯②：原本開＋套用早鳥關的範本 → 維持開、積分不動、仍可手動關（顧問 §3.1018：範本不動早鳥）', async () => {
@@ -1968,6 +1997,7 @@ describe('活動日期面板（站長 12-01 複選）', () => {
     expect(eventCreateMod.createEvent).not.toHaveBeenCalled();
     const forms = vi.mocked(eventCreateMod.createEventsBatch).mock.calls[0]?.[0] as unknown as { dateVal: string }[];
     expect(forms.map(form => form.dateVal)).toEqual(['2099-12-05', '2099-12-12', '2099-12-19']);
+    expect(tallied).toEqual(['fl_create_event_3']);
   });
 
   it('取消不套用：面板內點了日子，按取消、點遮罩、返回鍵都不改表單', async () => {

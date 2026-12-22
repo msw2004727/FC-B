@@ -1,5 +1,12 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const tallied = vi.hoisted(() => [] as string[]);
+vi.mock('@/core/tally', async (original) => ({
+  ...(await original<typeof import('@/core/tally')>()),
+  tally: (key: string) => { tallied.push(key); },
+}));
+beforeEach(() => { tallied.length = 0; });
 import type { ComponentChildren } from 'preact';
 import EventDetailPage from './EventDetailPage';
 import type { DetailEvent } from '../data/detail-model';
@@ -261,6 +268,7 @@ describe('M-092 詳情整合', () => {
       message: '請先選擇隊伍',
     }));
     expect(mocks.register).not.toHaveBeenCalled();
+    expect(tallied).toEqual(['fl_signup_2', 'fx_signup_blocked']);
 
     fireEvent.click(screen.getByText('藍隊', { selector: '.team-select-name' }));
     fireEvent.click(signup);

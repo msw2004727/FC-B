@@ -3,7 +3,14 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import type { ComponentChildren } from 'preact';
 import { LocationProvider } from 'preact-iso';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { beforeEach, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+
+const tallied = vi.hoisted(() => [] as string[]);
+vi.mock('@/core/tally', async (original) => ({
+  ...(await original<typeof import('@/core/tally')>()),
+  tally: (key: string) => { tallied.push(key); },
+}));
+beforeEach(() => { tallied.length = 0; });
 import type { CompetitionsRepo } from '../data/cp-repo';
 import type { LaunchDoc } from '../data/types';
 import { CpEnvProvider, type CpActor, type CpInjectedEnv } from '../env';
@@ -124,6 +131,7 @@ describe('建賽頁照開賽閘門', () => {
     render(wizardNode(admin, repo));
     expect(screen.getByText('步驟 1／3')).toBeTruthy();
     expect(repo.calls()).toEqual([]);
+    expect(tallied).toEqual(['fl_cp_create_2']);
   });
 
   it('內部期測試者：顯示表單', async () => {
@@ -305,5 +313,6 @@ describe('建賽頁的主辦賽事開關（顧問 §3.612）', () => {
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('編輯賽事');
     expect((document.getElementById('cpf-name') as HTMLInputElement | null)?.value).toBe('示範盃');
     expect(screen.queryByText(HOST_DISABLED)).toBeNull();
+    expect(tallied).toEqual([]);
   });
 });

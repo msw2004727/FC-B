@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 
 import { pushOverlay } from '@/core/overlay-back';
+import { tally } from '@/core/tally';
 import { toast } from '@/ui/Toast';
 import {
   canOperateEventSite,
@@ -606,8 +607,10 @@ export function ScanSession({ entry, context, mode }: SessionProps) {
     setCamera('starting');
     setCameraError(null);
 
+    let playing = false;
     const fail = (code: ScannerFailure): void => {
       if (!valid() || request !== cameraSequence.current) return;
+      if (!playing) tally('fx_checkin_no_camera');
       const key: CheckinTextKey = !window.isSecureContext
         ? 'cameraHttps'
         : code === 'denied'
@@ -635,7 +638,9 @@ export function ScanSession({ entry, context, mode }: SessionProps) {
         video: video.current,
         onScan: (value) => {
           if (!valid() || request !== cameraSequence.current) return;
-          return processRef.current(value.trim());
+          const code = value.trim();
+          if (code && !code.includes('/')) tally('fl_checkin_3');
+          return processRef.current(code);
         },
         onError: fail,
       });
@@ -646,6 +651,8 @@ export function ScanSession({ entry, context, mode }: SessionProps) {
           instance.stop();
           return;
         }
+        playing = true;
+        tally('fl_checkin_2');
         setCamera('on');
       } catch (error: unknown) {
         if (!valid() || request !== cameraSequence.current) return;

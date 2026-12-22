@@ -1,4 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const tallied = vi.hoisted(() => [] as string[]);
+vi.mock('@/core/tally', async (original) => ({
+  ...(await original<typeof import('@/core/tally')>()),
+  tally: (key: string) => { tallied.push(key); },
+}));
+beforeEach(() => { tallied.length = 0; });
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { LocationProvider } from 'preact-iso';
 import {
@@ -869,6 +876,7 @@ describe('EventDetailPage', () => {
     await waitFor(() => expect(mocks.signIn).toHaveBeenCalledTimes(1));
     expect(mocks.register).not.toHaveBeenCalled();
     expect(mocks.registrations).not.toHaveBeenCalled();
+    expect(tallied).toEqual(['fl_signup_2']);
   });
 
   // 測試同步更新：照 A（M-084），本人直接報名，不查詢或開啟同行者選擇。

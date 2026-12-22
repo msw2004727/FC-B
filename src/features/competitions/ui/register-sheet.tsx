@@ -12,6 +12,7 @@
 
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { tally } from '@/core/tally';
 import { useLocation } from 'preact-iso';
 import { BottomSheet } from '@/ui/BottomSheet';
 import { Button } from '@/ui/Button';
@@ -178,6 +179,10 @@ export function RegisterSheet(props: RegisterSheetProps): JSX.Element {
     ? (options.some((group) => group.id === sgPick) ? sgPick : soleId(options))
     : '';
   const subgroup = options.find((group) => group.id === sgId) ?? null;
+  const unitChosen = groupMode ? !!subgroup : !!teamId;
+  useEffect(() => {
+    if (unitChosen) tally('fl_cp_entry_3');
+  }, [unitChosen]);
   const coachBlocked = coachOnly && (load?.state !== 'ready' || options.length === 0);
   const coachFailed = coachOnly && load?.state === 'failed';
   // 只是教練、讀完了但自己不在任何小組：整塊換成空狀態（不畫空下拉、組別與隊名）。
@@ -315,6 +320,7 @@ export function RegisterSheet(props: RegisterSheetProps): JSX.Element {
     let localEnId = enId;
     try {
       if (!localEnId) {
+        tally('fl_cp_entry_4');
         const res = await props.register(buildRegisterInput({
           cid: props.cid,
           dvId,

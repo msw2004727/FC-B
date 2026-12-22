@@ -26,6 +26,13 @@ vi.mock('@/data/auth', () => ({
     Boolean(err && typeof err === 'object' && (err as { isRedirecting?: unknown }).isRedirecting === true),
 }));
 
+const usage = vi.hoisted(() => ({ keys: [] as string[], hurried: 0 }));
+vi.mock('@/core/tally', async (original) => ({
+  ...(await original<typeof import('@/core/tally')>()),
+  tally: (key: string) => { usage.keys.push(key); },
+  hurryTally: () => { usage.hurried += 1; },
+}));
+
 const LOGIN_USER: AuthUser = { uid: 'login-user', displayName: null, pictureUrl: null };
 
 /** 模擬 Auth 還原結果：onAuthChanged 註冊後發出 auth:changed。 */
@@ -44,6 +51,8 @@ async function pause(ms: number): Promise<void> {
 
 beforeEach(async () => {
   vi.resetAllMocks();
+  usage.keys.length = 0;
+  usage.hurried = 0;
   sessionStorage.clear();
   _resetAutoLoginSuppressForTest();
   localStorage.clear();
@@ -180,6 +189,7 @@ describe('LINE 授權回跳：開頁自動接手登入', () => {
     await waitFor(() => expect(location.search).toBe('?tab=2'));
     await pause(40);
     expect(auth.signIn).not.toHaveBeenCalled();
+    expect(usage.keys).toEqual(['fx_login_failed']);
   });
 
   // 測試同步更新：ddc5ad9（審查 P3-4）原本在「進行中」也清參數；Grok 交叉審查 P1 指出進行中的 signIn
@@ -268,6 +278,21 @@ describe('LINE 授權回跳：開頁自動接手登入', () => {
     await waitFor(() => expect(auth.signIn).toHaveBeenCalledOnce());
   });
 
+  it('使用次數統計：一般開頁不記登入失敗；要求登入時先提早下載統計檔，手動登入的參數不變', async () => {
+    history.replaceState(null, '', '/events/e1');
+    authRestoresAs(null);
+    auth.signIn.mockResolvedValue(LOGIN_USER);
+    render(<App />);
+    await waitFor(() => expect(auth.onAuthChanged).toHaveBeenCalledOnce());
+    expect(usage).toEqual({ keys: [], hurried: 0 });
+    await act(async () => {
+      emit('auth:login-request', {});
+    });
+    await waitFor(() => expect(auth.signIn).toHaveBeenCalledOnce());
+    expect(auth.signIn).toHaveBeenCalledWith();
+    expect(usage).toEqual({ keys: [], hurried: 1 });
+  });
+
   it('剛登出重整（旗標 logout）：這次開頁的自動要求登入略過', async () => {
     sessionStorage.setItem('fcb:suppress-auto-login', 'logout');
     history.replaceState(null, '', '/events/e1');
@@ -291,7 +316,7 @@ describe('LINE 授權回跳：開頁自動接手登入', () => {
       emit('auth:login-request', { auto: true });
     });
     await waitFor(() => expect(auth.signIn).toHaveBeenCalledOnce());
-    expect(auth.signIn).toHaveBeenCalledWith();
+    expect(auth.signIn).toHaveBeenCalledWith({ auto: true });
   });
 
   it('本次接手失敗過：之後的自動要求登入略過（Grok 第二輪 P1）', async () => {

@@ -5,6 +5,13 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+const tallied = vi.hoisted(() => [] as string[]);
+vi.mock('@/core/tally', async (original) => ({
+  ...(await original<typeof import('@/core/tally')>()),
+  tally: (key: string) => { tallied.push(key); },
+}));
+beforeEach(() => { tallied.length = 0; });
+
 vi.mock('firebase/firestore', () => ({
   doc: vi.fn(),
   setDoc: vi.fn(),
@@ -575,6 +582,7 @@ describe('registerForEvent：正式入口守衛', () => {
     } finally {
       off();
     }
+    expect(tallied).toEqual(['fl_signup_3']);
   });
 
   it('本人已報名後只加同行者，實際 payload 仍只有同行者', async () => {
@@ -604,6 +612,7 @@ describe('registerForEvent：正式入口守衛', () => {
       message: '此活動目前無法報名',
     });
     expect(recorded('registerForEvent')).toHaveLength(0);
+    expect(tallied).toEqual(['fx_signup_blocked']);
   });
 
   it('同行者流程只對 operator 呼叫可見性守衛', async () => {
@@ -693,6 +702,7 @@ describe('registerForEvent：正式入口守衛', () => {
     snapshot.resolve(makeSnapshot('evt1'));
     await assertion;
     expect(recorded('registerForEvent')).toHaveLength(0);
+    expect(tallied).toEqual([]);
   });
 
   it('Callable 錯誤轉成 SignupError', async () => {
@@ -1208,6 +1218,7 @@ describe('T-086a：快照重用、逾時與 requestId', () => {
     await flushMicrotasks();
     expect(calls).toBe(1);
     expect(recorded('registerForEvent')).toHaveLength(1);
+    expect(tallied).toEqual(['fl_signup_3']);
   });
 
   it('取消 Callable 超過 15000ms：拒絕 CALLABLE_TIMEOUT、不重送、計時器清掉', async () => {

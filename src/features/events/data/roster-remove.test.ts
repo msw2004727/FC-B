@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+const tallied = vi.hoisted(() => [] as string[]);
+vi.mock('@/core/tally', async (original) => ({
+  ...(await original<typeof import('@/core/tally')>()),
+  tally: (key: string) => { tallied.push(key); },
+}));
+beforeEach(() => { tallied.length = 0; });
+
 const { mockCallFn, mockWriteOpLog } = vi.hoisted(() => ({
   mockCallFn: vi.fn(),
   mockWriteOpLog: vi.fn(),
@@ -136,6 +143,7 @@ describe('managerRemoveRegistration', () => {
       actorUid: 'u_admin',
       operator: '總管A',
     });
+    expect(tallied).toEqual(['fx_cancel_by_manager']);
   });
 
   it('日誌失敗仍回成功結果', async () => {
@@ -299,6 +307,7 @@ describe('managerRemoveRegistration', () => {
       expect(res.toastMessage).toBe(expectedMsg);
     }
     expect(mockWriteOpLog).not.toHaveBeenCalled();
+    expect(tallied).toEqual([]);
   });
 
   it('times out after 15 seconds with 移除操作逾時，請重新整理後再試', async () => {
@@ -324,6 +333,7 @@ describe('managerRemoveRegistration', () => {
     expect(res.ok).toBe(false);
     expect(res.toastMessage).toContain(REMOVE_PARTICIPANT_TIMEOUT_MESSAGE);
     expect(mockWriteOpLog).not.toHaveBeenCalled();
+    expect(tallied).toEqual([]);
   });
 });
 

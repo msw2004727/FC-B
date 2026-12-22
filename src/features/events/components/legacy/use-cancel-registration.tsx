@@ -1,6 +1,7 @@
 import type { JSX } from 'preact';
 import { lazy, Suspense } from 'preact/compat';
 import { useRef, useState } from 'preact/hooks';
+import { tally } from '@/core/tally';
 import { toast } from '@/ui/Toast';
 import { appConfirm } from '@/ui/AppConfirm';
 import { useActionRingControl } from '@/ui/action-ring';
@@ -133,6 +134,7 @@ export function useCancelRegistration(
       return;
     }
     if (!canRun()) return;
+    tally('fl_cancel_1');
     const owned = snapshot.owned;
     const selfRegs = owned.filter(reg => !isCompanion(reg));
     if (selfRegs.length === 0) {
@@ -225,6 +227,7 @@ export function useCancelRegistration(
       ? await askLateConfirm(lateContent)
       : await appConfirm(waitlisted ? ft('detail.cancel.confirmWaitlist') : ft('detail.cancel.confirmCancel'));
     if (!confirmed) return;
+    tally('fl_cancel_2');
     if (!isAlive() || getViewerUid() !== uid) return;
     const ids = selfRegs.map(registrationId);
     if (ids.some(id => !id)) {
@@ -244,6 +247,7 @@ export function useCancelRegistration(
       // T-086a：逾時＝結果未知，顯示既有逾時訊息後重讀名單回到伺服器真相；不自動重送。
       if (error instanceof SignupError && error.originalCode === 'CALLABLE_TIMEOUT') {
         if (!isAlive()) return;
+        tally('fx_cancel_timeout');
         toast.show({ message: ft('detail.cancel.failedWithReason', { reason: localizeSignupMessage(error.message, ft) }) });
         await onSelfCancelled({ deduplicated: true, updatedEvent: null });
         return;
@@ -291,6 +295,7 @@ export function useCancelRegistration(
       return;
     }
     const eventId = snapshot.event.id ?? snapshot.publicId;
+    tally('fl_cancel_2');
     ring.start();
     try {
       const response = await cancelRegistration({
@@ -333,7 +338,10 @@ export function useCancelRegistration(
       ring.fail();
       toast.show({ message: ft('detail.cancel.failedWithReason', { reason: messages[code] || ft('detail.cancel.timeout') }) });
       // T-086a：逾時＝結果未知，訊息後重讀名單；不自動重送。
-      if (code === 'CALLABLE_TIMEOUT') await onBatchCancelled({ deduplicated: true });
+      if (code === 'CALLABLE_TIMEOUT') {
+        tally('fx_cancel_timeout');
+        await onBatchCancelled({ deduplicated: true });
+      }
     } finally {
       ring.fail();
     }

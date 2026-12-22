@@ -7,6 +7,13 @@ import {
   waitFor,
 } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const tallied = vi.hoisted(() => [] as string[]);
+vi.mock('@/core/tally', async (original) => ({
+  ...(await original<typeof import('@/core/tally')>()),
+  tally: (key: string) => { tallied.push(key); },
+}));
+beforeEach(() => { tallied.length = 0; });
 import type { ViewerView } from '@/features/profile/data/viewer';
 import { useCreateEventEntry } from './use-create-event-entry';
 import type { EventFormPreset } from '../EventFormModal';
@@ -104,6 +111,7 @@ describe('useCreateEventEntry（不再要求先完成個人資料）', () => {
     expect(mocks.load).not.toHaveBeenCalled();
     expect(mocks.editors).not.toHaveBeenCalled();
     expect(mocks.show).not.toHaveBeenCalled();
+    expect(tallied).toEqual(['fl_create_event_1', 'fl_create_event_2']);
   });
 
   it('俱樂部入口直接開表單並保存 preset，不開類型選擇', async () => {
@@ -115,6 +123,7 @@ describe('useCreateEventEntry（不再要求先完成個人資料）', () => {
     expect(screen.getByTestId('entry-preset').textContent).toBe(JSON.stringify(customPreset));
     expect(screen.queryByText('選擇活動類型')).toBeNull();
     expect(mocks.load).not.toHaveBeenCalled();
+    expect(tallied).toEqual(['fl_create_event_1', 'fl_create_event_2']);
   });
 
   it('權限不足：一般與俱樂部入口都提示、不開任何下一步', () => {
@@ -127,6 +136,7 @@ describe('useCreateEventEntry（不再要求先完成個人資料）', () => {
     expect(screen.getByTestId('form-open').textContent).toBe('false');
     expect(screen.getByTestId('entry-preset').textContent).toBe('null');
     expect(screen.queryByText('選擇活動類型')).toBeNull();
+    expect(tallied).toEqual(['fl_create_event_1', 'fl_create_event_1']);
   });
 
   it('關閉後清除 preset', async () => {

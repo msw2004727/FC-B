@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
+import why from './tally-why.json';
 
 const DEFAULT_NOW = Date.parse('2027-02-10T04:00:00Z');
 const STAGING_HOST = 'next.toosterx.com';
@@ -121,6 +122,7 @@ function installStubs(opts: StartOpts): void {
         },
       };
     }
+    if (typeof url === 'string' && url.includes('tally-why')) return { ok: true, json: async () => why };
     fetchFallbacks.push({ url, init: init as FetchFallbackCall['init'] });
     return { ok: true, status: 200 };
   });
@@ -457,6 +459,7 @@ describe('錯誤分類（cpEntry.registerEntry）', () => {
       ['registerEntry'],
       [[undefined, 'REG_CLOSED', undefined, undefined], [undefined, undefined]],
     ]);
+    await vi.advanceTimersByTimeAsync(0); // 原因檔讀完
     started.hide();
     expect(started.sent).toHaveLength(1);
     expect(started.sent[0]!.body.n).toHaveProperty('ac_cp_register_entry_rej', 1);
@@ -514,6 +517,7 @@ describe('被拒原因', () => {
       [],
       [['failed-precondition', undefined, undefined, 'PROFILE_INCOMPLETE'], [undefined, undefined]],
     ]);
+    await vi.advanceTimersByTimeAsync(0); // 原因檔讀完
     started.hide();
     expect(started.sent).toHaveLength(1);
     expect(started.sent[0]!.body.n).toHaveProperty('rs_signup_profile', 1);
@@ -528,6 +532,7 @@ describe('被拒原因', () => {
       [],
       [['failed-precondition', undefined, undefined, 'SOMETHING_ELSE'], [undefined, undefined]],
     ]);
+    await vi.advanceTimersByTimeAsync(0); // 原因檔讀完
     started.hide();
     expect(started.sent).toHaveLength(1);
     expect(started.sent[0]!.body.n).toHaveProperty('rs_signup_other', 1);
@@ -542,6 +547,7 @@ describe('被拒原因', () => {
       [],
       [['failed-precondition', undefined, undefined, 'CONSTRUCTOR'], [undefined, undefined]],
     ]);
+    await vi.advanceTimersByTimeAsync(0); // 原因檔讀完
     started.hide();
     expect(started.sent).toHaveLength(1);
     expect(started.sent[0]!.body.n).toHaveProperty('rs_signup_other', 1);
@@ -556,6 +562,7 @@ describe('被拒原因', () => {
       [],
       [['internal', undefined, undefined, 'PROFILE_INCOMPLETE'], [undefined, undefined]],
     ]);
+    await vi.advanceTimersByTimeAsync(0); // 原因檔讀完
     started.hide();
     expect(started.sent).toHaveLength(1);
     expect(started.sent[0]!.body.n).toHaveProperty('ac_register_for_event_err', 1);
@@ -569,7 +576,7 @@ describe('被拒原因', () => {
 describe('身分', () => {
   it('uid=undefined → unknown', async () => {
     const started = await start({ uid: undefined });
-    started.sink!.push(['k', Date.now(), 'fl_a']);
+    started.sink!.push(['k', Date.now(), 'zz_a']);
     started.hide();
     expect(started.sent).toHaveLength(1);
     expect(started.sent[0]!.body.w).toBe('unknown');
@@ -577,7 +584,7 @@ describe('身分', () => {
 
   it('uid=null → guest', async () => {
     const started = await start({ uid: null });
-    started.sink!.push(['k', Date.now(), 'fl_a']);
+    started.sink!.push(['k', Date.now(), 'zz_a']);
     started.hide();
     expect(started.sent).toHaveLength(1);
     expect(started.sent[0]!.body.w).toBe('guest');
@@ -585,7 +592,7 @@ describe('身分', () => {
 
   it('登入但 QA 未確認：hide 不送，確認 regular 後 60 秒內送出且身分正確', async () => {
     const started = await start({ uid: 'u1', role: 'user', qaPending: true });
-    started.sink!.push(['k', Date.now(), 'fl_a']);
+    started.sink!.push(['k', Date.now(), 'zz_a']);
     started.hide();
     expect(started.sent).toHaveLength(0);
 
@@ -605,7 +612,7 @@ describe('身分', () => {
         localStorage.setItem(DEVICE_KEY, JSON.stringify({ d: '2027-02-09', t: 1 }));
       },
     });
-    started.sink!.push(['k', Date.now(), 'fl_a']);
+    started.sink!.push(['k', Date.now(), 'zz_a']);
     started.qaResolve('qa');
     await Promise.resolve();
     await vi.advanceTimersByTimeAsync(60_000);
@@ -622,11 +629,11 @@ describe('身分', () => {
         localStorage.setItem(DEVICE_KEY, JSON.stringify({ d: '2027-02-09', t: 1 }));
       },
     });
-    started.sink!.push(['k', Date.now(), 'fl_a']);
+    started.sink!.push(['k', Date.now(), 'zz_a']);
     started.hide();
     started.qaResolve('unknown');
     await vi.advanceTimersByTimeAsync(60_000);
-    started.sink!.push(['k', Date.now(), 'fl_b']);
+    started.sink!.push(['k', Date.now(), 'zz_b']);
     await vi.advanceTimersByTimeAsync(60_000);
     expect(started.sent).toHaveLength(0);
     expect(localStorage.getItem(DEVICE_KEY)).not.toBeNull();
@@ -634,7 +641,7 @@ describe('身分', () => {
 
   it('角色 null → unknown', async () => {
     const started = await start({ uid: 'u1', role: null });
-    started.sink!.push(['k', Date.now(), 'fl_a']);
+    started.sink!.push(['k', Date.now(), 'zz_a']);
     await vi.advanceTimersByTimeAsync(0);
     started.hide();
     expect(started.sent).toHaveLength(1);
@@ -643,7 +650,7 @@ describe('身分', () => {
 
   it.each(['admin', 'super_admin'])('角色 %s → staff', async (role) => {
     const started = await start({ uid: 'u1', role });
-    started.sink!.push(['k', Date.now(), 'fl_a']);
+    started.sink!.push(['k', Date.now(), 'zz_a']);
     await vi.advanceTimersByTimeAsync(0);
     started.hide();
     expect(started.sent).toHaveLength(1);
@@ -652,7 +659,7 @@ describe('身分', () => {
 
   it.each(['user', 'coach', 'custom_role'])('角色 %s → member', async (role) => {
     const started = await start({ uid: 'u1', role });
-    started.sink!.push(['k', Date.now(), 'fl_a']);
+    started.sink!.push(['k', Date.now(), 'zz_a']);
     await vi.advanceTimersByTimeAsync(0);
     started.hide();
     expect(started.sent).toHaveLength(1);
@@ -661,21 +668,21 @@ describe('身分', () => {
 
   it('guest 變 member 時先送出 guest 那包', async () => {
     const started = await start({ uid: null, role: 'user' });
-    started.sink!.push(['k', Date.now(), 'fl_a']);
+    started.sink!.push(['k', Date.now(), 'zz_a']);
     await vi.advanceTimersByTimeAsync(0);
     S.uid = 'u1';
-    started.sink!.push(['k', Date.now(), 'fl_b']);
+    started.sink!.push(['k', Date.now(), 'zz_b']);
     await vi.advanceTimersByTimeAsync(0);
     started.hide();
     expect(started.sent.map(({ body }) => [body.w, body.n])).toEqual([
-      ['guest', { fl_a: 1 }],
-      ['member', { fl_b: 1 }],
+      ['guest', { zz_a: 1 }],
+      ['member', { zz_b: 1 }],
     ]);
   });
 
   it('登出後（uid 變 null）先前操作仍以 member 送出', async () => {
     const started = await start({ uid: 'u1', role: 'user' });
-    started.sink!.push(['k', Date.now(), 'fl_a']);
+    started.sink!.push(['k', Date.now(), 'zz_a']);
     await vi.advanceTimersByTimeAsync(0);
     S.uid = null;
     started.hide();
@@ -685,14 +692,14 @@ describe('身分', () => {
 
   it('unknown 期間的事件在身分確定後併入同一包', async () => {
     const started = await start({ uid: 'u1', role: 'user', qaPending: true });
-    started.sink!.push(['k', Date.now(), 'fl_a']);
-    started.sink!.push(['k', Date.now(), 'fl_b']);
+    started.sink!.push(['k', Date.now(), 'zz_a']);
+    started.sink!.push(['k', Date.now(), 'zz_b']);
     started.qaResolve('regular');
     await Promise.resolve();
     await vi.advanceTimersByTimeAsync(60_000);
     expect(started.sent).toHaveLength(1);
     expect(started.sent[0]!.body.w).toBe('member');
-    expect(started.sent[0]!.body.n).toMatchObject({ fl_a: 1, fl_b: 1 });
+    expect(started.sent[0]!.body.n).toMatchObject({ zz_a: 1, zz_b: 1 });
   });
 });
 
@@ -701,14 +708,14 @@ describe('身分', () => {
 describe('送出', () => {
   it('40 種鍵立即送', async () => {
     const started = await start({ uid: null });
-    for (let i = 0; i < 40; i++) started.sink!.push(['k', Date.now(), `fl_k${i}`]);
+    for (let i = 0; i < 40; i++) started.sink!.push(['k', Date.now(), `zz_k${i}`]);
     expect(started.sent).toHaveLength(1);
     expect(Object.keys(started.sent[0]!.body.n)).toHaveLength(40);
   });
 
   it('60 秒送', async () => {
     const started = await start({ uid: null });
-    started.sink!.push(['k', Date.now(), 'fl_a']);
+    started.sink!.push(['k', Date.now(), 'zz_a']);
     expect(started.sent).toHaveLength(0);
     await vi.advanceTimersByTimeAsync(60_000);
     expect(started.sent).toHaveLength(1);
@@ -716,7 +723,7 @@ describe('送出', () => {
 
   it('hide 後緊接 pagehide 只送一次', async () => {
     const started = await start({ uid: null });
-    started.sink!.push(['k', Date.now(), 'fl_a']);
+    started.sink!.push(['k', Date.now(), 'zz_a']);
     started.hide();
     started.pagehide();
     expect(started.sent).toHaveLength(1);
@@ -726,7 +733,7 @@ describe('送出', () => {
     'sendBeacon %s → fetch keepalive no-cors',
     async (mode) => {
       const started = await start({ uid: null, sendBeaconMode: mode });
-      started.sink!.push(['k', Date.now(), 'fl_a']);
+      started.sink!.push(['k', Date.now(), 'zz_a']);
       started.hide();
       expect(started.sent).toHaveLength(0);
       expect(started.fetchFallbacks).toHaveLength(1);
@@ -739,17 +746,17 @@ describe('送出', () => {
 
   it('同鍵超過 500 次封頂 500', async () => {
     const started = await start({ uid: null });
-    for (let i = 0; i < 600; i++) started.sink!.push(['k', Date.now(), 'fl_a']);
+    for (let i = 0; i < 600; i++) started.sink!.push(['k', Date.now(), 'zz_a']);
     started.hide();
     expect(started.sent).toHaveLength(1);
-    expect(started.sent[0]!.body.n['fl_a']).toBe(500);
+    expect(started.sent[0]!.body.n['zz_a']).toBe(500);
   });
 
   it('包內只有 v、p、w、n', async () => {
     const started = await start({ uid: null });
-    started.sink!.push(['k', Date.now(), 'fl_a']);
+    started.sink!.push(['k', Date.now(), 'zz_a']);
     started.hide();
-    expect(started.sent[0]!.body).toEqual({ v: 1, p: 'web', w: 'guest', n: { fl_a: 1 } });
+    expect(started.sent[0]!.body).toEqual({ v: 1, p: 'web', w: 'guest', n: { zz_a: 1 } });
   });
 });
 

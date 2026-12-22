@@ -47,7 +47,7 @@ import {
 } from '@/core/route-loading';
 import { beginRouteLoad } from '@/core/route-load-pending';
 import { applyRouteMeta } from '@/core/route-meta';
-import { tallyPage } from '@/core/tally';
+import { hurryTally, tally, tallyPage } from '@/core/tally';
 import {
   markContentReady,
   setContentStallRetryHandler,
@@ -257,6 +257,7 @@ export function App({
   if (skipAutoLoginRef.current === null) {
     if (typeof location !== 'undefined' && hasLoginCancelParams(location.href)) {
       markAutoLoginSuppressed('cancel'); // 清取消參數之前寫
+      tally('fx_login_failed'); // 回站仍未登入
     }
     skipAutoLoginRef.current = consumeAutoLoginSuppressed();
   }
@@ -386,7 +387,7 @@ export function App({
   }, []);
 
   // resume=true：開頁接手 LINE 授權回跳，不走外部 onLogin、LIFF 未登入時不再導向 LINE。
-  const runLogin = useCallback((resume: boolean): void => {
+  const runLogin = useCallback((resume: boolean, auto = false): void => {
     // 首頁訪客路徑會暫緩 Auth 註冊（T-041）；按下登入代表使用者現在就要 Auth，
     // 登入流程的 callable 要等 getFirebase()，不立刻放行會多等 3～10 秒（冪等：沒有暫緩或已放行時是空操作）。
     releaseFirebaseAuthHold();
@@ -412,7 +413,7 @@ export function App({
         } else {
           const auth = await import('@/data/auth');
           if (!mounted.current || sequence !== loginSequence.current) return;
-          const next = resume ? await auth.signIn({ interactive: false }) : await auth.signIn();
+          const next = resume ? await auth.signIn({ interactive: false }) : await (auto ? auth.signIn({ auto }) : auth.signIn());
           if (!mounted.current || sequence !== loginSequence.current) return;
 
           if (authRevision.current === revision || currentUid.current === next.uid) {
@@ -479,17 +480,18 @@ export function App({
 
   // 網址還帶 LINE 授權回跳參數時（例如公開個人頁掛載就要求登入），一律走接手模式：
   // 這次開頁不可能呼叫 liff.login()，避免與接手互搶後無限重導（Grok 交叉審查 P1）。
-  const startRequestedLogin = useCallback((): void => {
+  const startRequestedLogin = useCallback((auto = false): void => {
     if (typeof location !== 'undefined' && hasLoginRedirectParams(location.href)) {
       runLogin(true);
       return;
     }
-    handleLogin();
-  }, [handleLogin, runLogin]);
+    runLogin(false, auto);
+  }, [runLogin]);
 
   // M-034、M-035：監聽全域登入請求事件（如個人頁未登入 LINE 登入按鈕、底部分頁未登入守門）
   useEffect(() => {
     return on('auth:login-request', (payload) => {
+      hurryTally();
       if (payload?.auto === true) {
         // 頁面自動要求（auto）：剛取消授權／剛登出／本次接手失敗過／這一頁正在或已經登出就略過，
         // 避免反覆送去 LINE（Grok 第二輪 P1、第三輪 P2）。
@@ -500,7 +502,7 @@ export function App({
           return;
         }
       }
-      startRequestedLogin();
+      startRequestedLogin(payload?.auto === true);
     });
   }, [startRequestedLogin]);
 
@@ -510,7 +512,7 @@ export function App({
     pendingAutoLoginRef.current = false;
     if (currentUid.current !== null) return;
     if (skipAutoLoginRef.current === true || isAutoLoginSuppressedThisPage()) return;
-    startRequestedLogin();
+    startRequestedLogin(true);
   }, [authKnown, startRequestedLogin]);
 
   const [routeAccess, setRouteAccess] = useState<(RouteAccessContext & Partial<ViewerView>) | null>(null);

@@ -4,6 +4,7 @@
 import { getLastKnownAuthUid, inspectQaAccount } from '@/data/auth';
 import { readReviewerUid } from '@/data/reviewer-mode';
 import { isAndroidApp } from './android-app';
+import whyUrl from './tally-why.json?url&no-inline';
 import type { TallyDeps, TallyItem, TallySink } from './tally';
 
 /** 本機只存 { f: 首次日（新裝置才有）, d: 最近使用日, t: 最近活動時間 }，日期為台北日。不送出。 */
@@ -32,7 +33,10 @@ function stop(forget: boolean): void {
   table = {};
   clearTimeout(timer);
   try {
-    if (forget) localStorage.removeItem(DEVICE_KEY);
+    if (forget) {
+      localStorage.removeItem(DEVICE_KEY);
+      sessionStorage.removeItem(FLOW_KEY);
+    }
   } catch {
     /* 沒有儲存空間 */
   }
@@ -159,29 +163,9 @@ const ALIAS: Record<string, string> = {
   unregisterWebPushSubscription: 'web_push_off',
   'cpParticipant.requestMyDataRemoval': 'cp_remove_my_data',
 };
-/** 關鍵動作的被拒原因：伺服器代碼 → 鍵名結尾；_ 是鍵名中段。不在表內記 other。 */
-const REASONS: Record<string, Record<string, string>> = {
-  registerForEvent: { _: 'signup', ALREADY_REGISTERED: 'dup', REG_NOT_OPEN: 'not_open', EVENT_ENDED: 'ended', EVENT_CANCELLED: 'ended', GENDER_RESTRICTED: 'limit', AGE_RESTRICTED: 'limit', TEAM_RESTRICTED: 'limit', PROFILE_INCOMPLETE: 'profile', BIRTHDAY_REQUIRED: 'profile' },
-  cancelRegistration: { _: 'cancel', EVENT_STARTED: 'started', EVENT_ENDED: 'started', ALREADY_CANCELLED: 'dup', REG_NOT_FOUND: 'missing' },
-  'cpEntry.registerEntry': { _: 'cp_entry', REG_NOT_OPEN: 'not_open', REG_CLOSED: 'not_open', ENTRY_EXISTS: 'dup', DIVISION_FULL: 'full', DIVISION_APPROVED_FULL: 'full', NOT_CLUB_REP: 'no_right', NOT_CLUB_STAFF: 'no_right' },
-  'cpEntry.joinRoster': { _: 'cp_join', ROSTER_FULL: 'full', ROSTERS_LOCKED: 'locked', AGE_NOT_ELIGIBLE: 'age', BIRTHDAY_REQUIRED: 'age', ALREADY_IN_ROSTER: 'dup' },
-  'cpEntry.confirmRoster': { _: 'cp_confirm', ROSTER_SIZE: 'size', ROSTER_NEEDS_FIX: 'fix', ROSTERS_LOCKED: 'locked' },
-  'cpEntry.lockRosters': { _: 'cp_lock', ENTRIES_PENDING: 'pending', ROSTERS_SHORT: 'short', ROSTERS_NEED_FIX: 'fix', SLOTS_UNFILLED: 'slots' },
-  'cpHost.create': { _: 'cp_create', HOST_QUOTA_ACTIVE: 'quota', HOST_QUOTA_30D: 'quota', CLUB_QUOTA_ACTIVE: 'quota', HOST_DISABLED: 'off', BANNED_WORD: 'word', SCHEDULE_ORDER: 'schedule', SCHEDULE_PAST: 'schedule' },
-  'cpHost.publish': { _: 'cp_publish', FIELD_REQUIRED: 'field', DIVISION_REQUIRED: 'field', SCHEDULE_PAST: 'schedule' },
-  'cpHost.generateSchedule': { _: 'cp_sched', SCHEDULE_UNPLACED: 'unplaced', SCHEDULE_EXISTS: 'exists', TOO_MANY_MATCHES: 'many', ROSTERS_NOT_LOCKED: 'unlocked' },
-  'cpHost.recordResult': { _: 'cp_result', REV_CONFLICT: 'conflict', SCORE_MISMATCH: 'score', MATCH_STATE: 'state', TEAMS_PENDING: 'pending' },
-  'cpParticipant.acceptInvite': { _: 'cp_invite', INVITE_EXPIRED: 'expired', INVITE_USED: 'used', INVITE_REVOKED: 'revoked', INVITE_INVALID: 'invalid' },
-  createUserTeam: { _: 'club_create', USER_TEAM_OWNER_LIMIT: 'owner', TEAM_MEMBERSHIP_LIMIT: 'member', TEAM_CREATE_CAPABILITY_DISABLED: 'off', CREATE_USER_TEAM_INVALID_FIELD: 'field' },
-  reviewTeamJoin: { _: 'club_review', TEAM_JOIN_REQUEST_NOT_PENDING: 'done', TEAM_JOIN_REVIEW_CONFLICT: 'done', TEAM_JOIN_REVIEW_DENIED: 'no_right' },
-  deliverToInbox: { _: 'deliver', JOIN_REQUEST_PENDING: 'join_pending', JOIN_REQUEST_COOLDOWN: 'join_cooldown' },
-  'subgroupInvite.accept': { _: 'subinvite', INVITE_EXPIRED: 'expired', INVITE_REVOKED: 'revoked', SUBGROUP_FULL: 'full', NOT_MEMBER: 'not_member' },
-  'socialAction.request': { _: 'friend', REQ_TODAY: 'today', RATE_DAY: 'rate', RATE_MINUTE: 'rate', PEER_UNAVAILABLE: 'peer', GRAPH_FULL: 'full' },
-  'pmGroupAction.create': { _: 'group', GROUP_LIMIT: 'limit', RATE_CREATE: 'rate', INVALID_MEMBERS: 'members', CANNOT_JOIN: 'members' },
-  forcePromoteWaitlist: { _: 'promote', CAPACITY_EXCEEDED: 'full', REGISTRATION_NOT_WAITLISTED: 'state' },
-  'accountDeletionSelf.submit': { _: 'delself', ACCOUNT_NOT_ELIGIBLE: 'not_ok', DAILY_CAP: 'rate', RATE_LIMITED: 'rate', ALREADY_PROCESSING: 'dup' },
-  submitReport: { _: 'report', REPORTS_PAUSED: 'off', REPORT_RATE_LIMITED: 'rate', REPORT_SELF: 'self' },
-};
+/** 關鍵動作的被拒原因（伺服器代碼 → 鍵名結尾；_ 是鍵名中段）放在 tally-why.json，第一次被拒才下載。用 fetch 讀：失敗不會觸發載入守門的重整。 */
+type Reasons = Record<string, Record<string, string>>;
+let why: Promise<Reasons> | undefined;
 
 const snake = (s: string): string => s.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase();
 
@@ -225,14 +209,21 @@ const CP_SYSTEM = new Set([
 ]);
 const isCode = (v: unknown): v is string => typeof v === 'string' && /^[A-Z][A-Z0-9_]{2,63}$/.test(v);
 
-function countResult(fn: string, sub: readonly unknown[], info: readonly unknown[]): void {
-  const [demo, dedupA, dedupB, ok, success, cancelled, resumed, status] = info;
-  if (demo === true || dedupA === true || dedupB === true) return;
+function countResult(fn: string, sub: readonly unknown[], info: readonly unknown[], at: number): void {
+  const [demo, dedupA, dedupB, ok, success, cancelled, resumed, status, waitlisted] = info;
+  if (demo === true) return;
   const full = actionName(fn, sub);
+  if (dedupA === true || dedupB === true) {
+    // 重複送出不計動作，但報名與取消算到達。
+    step(STEPS[`ac_${actionKey(full)}_ok`] ?? '', at);
+    return;
+  }
   const rejected =
     [ok, success, cancelled, resumed].includes(false) ||
     (full === 'subgroupInvite.peek' && status !== 'OK' && status !== 'ALREADY_MEMBER');
-  count(`ac_${actionKey(full)}_${rejected ? 'rej' : 'ok'}`);
+  const reached = emit(`ac_${actionKey(full)}_${rejected ? 'rej' : 'ok'}`, at);
+  // 只在活動報名走到第 4 步時記，才能和第 4 步相減得到正取。
+  if (reached && waitlisted && fn === 'registerForEvent') count('fx_signup_waitlist');
 }
 
 function countError(fn: string, sub: readonly unknown[], info: readonly unknown[]): void {
@@ -242,11 +233,88 @@ function countError(fn: string, sub: readonly unknown[], info: readonly unknown[
     ? isCode(reason) && !CP_SYSTEM.has(reason)
     : typeof code === 'string' && REJECTED.has(code.replace(/^functions\//, ''));
   count(`ac_${actionKey(full)}_${rejected ? 'rej' : 'err'}`);
-  const reasons = REASONS[full];
-  if (!rejected || !reasons) return;
+  if (!rejected) return;
   const hit = [reason, details, detailsCode, detailsReason, message].find(isCode);
-  // 代碼一定是全大寫，不會撞到物件內建的名稱。
-  count(`rs_${reasons._}_${(hit && reasons[hit]) || 'other'}`);
+  why ??= fetch(whyUrl).then((res) => res.json() as Promise<Reasons>);
+  void why
+    .then((all) => {
+      const reasons = all[full];
+      if (reasons) count(`rs_${reasons._}_${(hit && reasons[hit]) || 'other'}`);
+    })
+    // 這次讀不到就不記原因，下次被拒再試。
+    .catch(() => (why = undefined));
+}
+
+// ── 流程 ──────────────────────────────────────────────
+
+/** 這個分頁的流程進度：t＝最近活動，l＝最近一次登入是手動或自動，其他是「流程名 → 走到第幾步」。只在開關開著時寫。 */
+const FLOW_KEY = 'fcb:flow';
+type Flow = { t: number; l?: string } & Record<string, number | string | undefined>;
+let flow: Flow | undefined;
+
+/** 其他事件 → 流程步驟；鍵名是「事件」，值是「流程_步驟」。 */
+const STEPS: Record<string, string> = {
+  pv_events_id: 'signup_1',
+  pv_teams_id: 'join_club_1',
+  pv_competitions_cid: 'cp_entry_1',
+  pv_competitions_manage: 'cp_create_1',
+  pv_checkin: 'checkin_1',
+  ac_register_for_event_ok: 'signup_4',
+  ac_cancel_registration_ok: 'cancel_3',
+  ac_cp_register_entry_ok: 'cp_entry_5',
+  ac_cp_create_ok: 'cp_create_3',
+  ac_cp_publish_ok: 'cp_create_4',
+  wr_event_create_ok: 'create_event_5',
+  wr_event_create_batch_ok: 'create_event_5',
+  wr_attendance_save_ok: 'checkin_4',
+  wr_profile_first_ok: 'login_4',
+};
+
+/** 取得目前進度並更新活動時間；超過 30 分鐘沒動作或跨台北日就重新開始。任何事件都算動作。 */
+function progress(at: number): Flow {
+  if (!flow) {
+    try {
+      flow = JSON.parse(sessionStorage.getItem(FLOW_KEY)!) as Flow;
+    } catch {
+      /* 沒有儲存空間或內容壞掉：只記在記憶體 */
+    }
+  }
+  if (!flow || !(at - flow.t < VISIT_GAP_MS) || taipeiDay(at) !== taipeiDay(flow.t)) flow = { t: at };
+  flow.t = at;
+  return flow;
+}
+
+function save(): void {
+  try {
+    if (flow && !stopped) sessionStorage.setItem(FLOW_KEY, JSON.stringify(flow));
+  } catch {
+    /* 同上 */
+  }
+}
+
+/** 按順序到達的步驟各計一次。 */
+function step(name: string, at: number): boolean {
+  const flow = progress(at);
+  let [, id = '', no = ''] = /^(.+)_(.)$/.exec(name) ?? [];
+  if (id.endsWith('login')) {
+    if (no === '1') flow.l = id;
+    else if (no === '2') id = flow.l ?? id;
+  }
+  const hit = +no === ((flow[id] as number) || 0) + 1;
+  if (hit) {
+    flow[id] = +no;
+    count(`fl_${id}_${no}`);
+    // 接著就會跳去 LINE：馬上送，不賭離站事件來得及。
+    if (no === '1' && id.endsWith('login')) flush();
+  }
+  save();
+  return hit;
+}
+
+function emit(key: string, at: number): boolean {
+  count(key);
+  const next = STEPS[key];
+  return !!next && step(next, at);
 }
 
 // ── 停留、裝置與造訪 ──────────────────────────────────
@@ -324,17 +392,19 @@ function openPage(pattern: string, at: number): void {
   const key = pageKey(pattern);
   if (SKIP_PAGES.has(key)) return;
   touch(at);
-  count(`pv_${key}`);
+  emit(`pv_${key}`, at);
   page = key;
   shownAt = document.hidden ? 0 : at;
 }
 
 function handle([kind, at, name, sub = [], info = []]: TallyItem): void {
   if (stopped) return;
+  progress(at);
   if (kind === 'p') openPage(name, at);
-  else if (kind === 'r') countResult(name, sub, info);
+  else if (kind === 'r') countResult(name, sub, info, at);
   else if (kind === 'e') countError(name, sub, info);
-  else count(name);
+  else if (name.startsWith('fl_')) step(name.slice(3), at);
+  else emit(name, at);
 }
 
 function leave(): void {
@@ -342,6 +412,7 @@ function leave(): void {
   const now = Date.now();
   if (page) rememberActive(now);
   settle(now);
+  save();
   flush();
 }
 

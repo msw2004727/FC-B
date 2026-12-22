@@ -2,6 +2,7 @@ import type { JSX } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { useLegacyT } from '@/i18n/i18n';
 import { toast } from '@/ui/Toast';
+import { tally } from '@/core/tally';
 import type { ViewerView } from '@/features/profile/data/viewer';
 import { canCreateEvent } from '../../data/event-create-guard';
 import { createEventContextFromViewer } from '../../data/event-create-context';
@@ -98,6 +99,7 @@ export function useCreateEventEntry(viewer: ViewerView): CreateEventEntry {
   /** 回傳是否開出了下一步（類型選擇或表單）。 */
   async function start(next: EventFormPreset | null): Promise<boolean> {
     if (!mounted.current || clickBusy.current) return false;
+    tally('fl_create_event_1');
     if (!allowed()) {
       deny();
       return false;
@@ -125,6 +127,7 @@ export function useCreateEventEntry(viewer: ViewerView): CreateEventEntry {
         // 社團詳情直接開表單，沒有分類彈窗；值留 ''，表單裡仍可選。
         setIntensity('');
         setFormOpen(true);
+        tally('fl_create_event_2');
       }
       return true;
     } finally {
@@ -167,6 +170,7 @@ export function useCreateEventEntry(viewer: ViewerView): CreateEventEntry {
             deny();
             return;
           }
+          tally('fl_create_event_2');
           setIntensity(level);
           setFormOpen(true);
         }}

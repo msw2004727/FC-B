@@ -26,6 +26,7 @@ import { callFn } from './callables';
 import { isReviewerMode, noteReviewerAuthUid, rememberReviewerUid } from './reviewer-mode';
 import { getFirebase, shouldUseEmulator } from './firebase';
 import { _resetLiffInitForTest, ensureLiffInit, isLiffSdkLoadError } from './liff-init';
+import { hurryTally, tally } from '@/core/tally';
 import {
   buildCleanLoginRedirectUri,
   cleanLoginParamsFromUrl,
@@ -213,7 +214,7 @@ function emitAuth(uid: string | null): void {
  * interactive=false：開頁接手 LINE 授權回跳用；LIFF 沒有登入時不再導向 LINE（避免回跳失敗時無限重導），
  * 改拋 LoginRedirectingError（呼叫端不顯示錯誤）。
  */
-export async function signIn(options: { interactive?: boolean } = {}): Promise<AuthUser> {
+export async function signIn(options: { interactive?: boolean; auto?: boolean } = {}): Promise<AuthUser> {
   // 瀏覽器轉交頁不能消耗 code（fcbHandoff 在最外層或 liff.state 內都算）。
   if (typeof location !== 'undefined' && hasHandoffParam(location.href)) {
     throw new LoginRedirectingError();
@@ -225,11 +226,21 @@ export async function signIn(options: { interactive?: boolean } = {}): Promise<A
   if (inflightSignIn) return inflightSignIn;
   // 網址還帶授權回跳參數時一律非互動：各頁按鈕直接呼叫 signIn() 也不會在 code 被處理前 liff.login()
   // （Grok 第二輪 P3）。
+  // 只有 LINE 授權回跳才帶 code；只帶 liff.state 是從 LINE 分享打開，算自動登入開始。
+  const returning = /[?&]code=/.test(location.search);
   const interactive = options.interactive !== false && !hasLoginRedirectParams(location.href);
+  // 手機提示框按確認是同一次登入的接續，不再記一次開始（自動的也不會變成手動）。
+  if (!returning && !mobileHintAcknowledged) tally(options.auto || !interactive ? 'fl_autologin_1' : 'fl_login_1');
+  hurryTally();
   const run = runSignIn(interactive);
   inflightSignIn = run;
   try {
-    return await run;
+    const user = await run;
+    tally('fl_login_2');
+    return user;
+  } catch (err) {
+    if (!isLoginRedirectingError(err) || (returning && !interactive)) tally('fx_login_failed');
+    throw err;
   } finally {
     if (inflightSignIn === run) inflightSignIn = null;
   }

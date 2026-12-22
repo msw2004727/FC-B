@@ -1,6 +1,7 @@
 import type { JSX } from 'preact';
 import { lazy, Suspense } from 'preact/compat';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { tally } from '@/core/tally';
 import { useLocation } from 'preact-iso';
 import type { EventCommentsSectionProps } from '../components/legacy/EventCommentsSection';
 import {
@@ -2012,6 +2013,7 @@ function EventDetailSession({
       && signupTeamSplit.mode === 'self-select';
     const signupTeamKey = requiresTeamSelection ? selectedTeamKey : null;
     if (requiresTeamSelection && !signupTeamKey) {
+      tally('fx_signup_blocked');
       toast.show({ message: lt('teamSplit.select.required', '請先選擇隊伍') });
       return;
     }
@@ -2027,6 +2029,7 @@ function EventDetailSession({
       },
     );
     if (!result.ok) {
+      tally('fx_signup_blocked');
       const messages: Record<string, string> = {
         event_unavailable: ft('detail.signupMsg.unavailable'),
         event_ended: ft('detail.signupMsg.ended'),
@@ -2055,11 +2058,13 @@ function EventDetailSession({
     const cost = getEventEarlyBirdCost(signupEvent);
     if (earlyBird) {
       if (getEventParticipantStats(latest.event, []).isCapacityFull) {
+        tally('fx_signup_blocked');
         toast.show({ message: ft('detail.signupMsg.earlyBirdFull') });
         return;
       }
       // 讀不到個人資料時略過本地積分檢查，由伺服器裁定（EARLY_BIRD_INSUFFICIENT_EXP）（Grok 初審 P1）。
       if (profileRef.current !== null && profileRef.current.exp < cost) {
+        tally('fx_signup_blocked');
         toast.show({ message: ft('detail.signupMsg.earlyBirdNoPoints') });
         return;
       }
@@ -2096,6 +2101,7 @@ function EventDetailSession({
       // T-086a：逾時＝結果未知，顯示既有錯誤訊息後重讀名單；不自動重送。
       if (error instanceof SignupError && error.originalCode === 'CALLABLE_TIMEOUT'
         && alive.current && currentViewer.current.uid === uid) {
+        tally('fx_signup_timeout');
         toast.show({ message: localizeSignupMessage(error.message, ft) });
         await refresh(current, true);
         return;
@@ -2734,6 +2740,7 @@ function EventDetailSession({
                 onClick={() => {
                   // 列表快取先畫期間一律不動作（顧問 §3.231 P3；平常已由 disabled 擋，這裡多一層保險）。
                   if (provisional) return;
+                  if (state.action === 'signup' || state.action === 'earlyBird' || state.action === 'login') tally('fl_signup_2');
                   if (state.action === 'cancel') {
                     const current = snapshot;
                     if (current) {

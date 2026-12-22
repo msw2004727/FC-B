@@ -1,6 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const tallied = vi.hoisted(() => [] as string[]);
+vi.mock('@/core/tally', async (original) => ({
+  ...(await original<typeof import('@/core/tally')>()),
+  tally: (key: string) => { tallied.push(key); },
+}));
+beforeEach(() => { tallied.length = 0; });
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/preact';
 
 import { LegacyFirstLoginModal } from './LegacyFirstLoginModal';
@@ -125,6 +132,7 @@ describe('LegacyFirstLoginModal（M-130 照 A index.html#first-login-modal）', 
       | undefined;
     expect(patch).toEqual({ gender: '男', birthday: '1990/01/15', region: '台北市' });
     expect(patch).not.toHaveProperty('legalConsent');
+    expect(tallied).toEqual(['fl_login_3']);
   });
 
   it('「稍後填寫」關閉且不寫入（照 A dismissFirstLoginModal）', () => {

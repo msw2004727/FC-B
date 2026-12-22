@@ -410,6 +410,50 @@ describe('core/tally', () => {
     });
   });
 
+  describe('hurryTally', () => {
+    it('不等 load 與 1.5 秒就下載，之後 load 不再重複', async () => {
+      const boot = vi.fn(() => ({ push: () => undefined }));
+      vi.doMock('./tally-rt', () => ({ boot }));
+      const mod = await import('./tally');
+      mod.startTally({ roleOf: () => null, firstRun: () => false });
+      mod.hurryTally();
+      mod.hurryTally();
+      await advance(0);
+      expect(boot).toHaveBeenCalledTimes(1);
+      fireLoad();
+      await advance(3_000);
+      expect(boot).toHaveBeenCalledTimes(1);
+    });
+
+    it('有路由在載入時先不下載', async () => {
+      const boot = vi.fn(() => ({ push: () => undefined }));
+      vi.doMock('./tally-rt', () => ({ boot }));
+      const { beginRouteLoad } = await import('./route-load-pending');
+      const done = beginRouteLoad();
+      const mod = await import('./tally');
+      mod.startTally({ roleOf: () => null, firstRun: () => false });
+      mod.hurryTally();
+      await advance(0);
+      expect(boot).not.toHaveBeenCalled();
+      done();
+      await advance(500);
+      expect(boot).toHaveBeenCalledTimes(1);
+    });
+
+    it('排程丟錯時不丟出；開機前、非正式網域呼叫沒有作用', async () => {
+      vi.doMock('./route-load-pending', () => ({
+        isRouteLoadPending: () => {
+          throw new Error('boom');
+        },
+      }));
+      const mod = await import('./tally');
+      expect(() => mod.hurryTally()).not.toThrow();
+      mod.startTally({ roleOf: () => null, firstRun: () => false });
+      expect(() => mod.hurryTally()).not.toThrow();
+      vi.doUnmock('./route-load-pending');
+    });
+  });
+
   describe('tallyPage', () => {
     it('find 丟錯時不丟出也不計', async () => {
       const events: TallyItem[] = [];

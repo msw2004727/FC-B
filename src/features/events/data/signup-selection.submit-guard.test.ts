@@ -3,6 +3,13 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+const tallied = vi.hoisted(() => [] as string[]);
+vi.mock('@/core/tally', async (original) => ({
+  ...(await original<typeof import('@/core/tally')>()),
+  tally: (key: string) => { tallied.push(key); },
+}));
+beforeEach(() => { tallied.length = 0; });
+
 const { mockCallFn } = vi.hoisted(() => ({ mockCallFn: vi.fn() }));
 
 vi.mock('@/data/callables', async () => {
@@ -56,11 +63,13 @@ describe('registerSelection（不含本人）送出中', () => {
     mockCallFn.mockRejectedValueOnce(new Error('boom'));
     await expect(registerSelection(input('ev_sel_2'), false)).rejects.toBeTruthy();
     expect(isSubmitting()).toBe(false);
+    expect(tallied).toEqual(['fl_signup_3', 'fl_signup_3']);
   });
 
   it('沒選到同行者而丟錯時也釋放', async () => {
     const bad = { ...input('ev_sel_3'), participants: [{ type: 'self' }] } as unknown as RegisterForEventInput;
     await expect(registerSelection(bad, false)).rejects.toBeTruthy();
     expect(isSubmitting()).toBe(false);
+    expect(tallied).toEqual([]);
   });
 });

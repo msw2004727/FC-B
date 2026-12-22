@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { globSync, readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import catalog from './usage-catalog.json';
+import why from './tally-why.json';
 
 vi.mock('@/data/auth', () => ({ getLastKnownAuthUid: () => null, inspectQaAccount: vi.fn() }));
 
@@ -45,11 +46,12 @@ describe('頁面', () => {
   });
 });
 
+const sources = globSync('src/**/*.{ts,tsx}')
+  .map((p) => p.replaceAll('\\', '/'))
+  .filter((p) => !/\.test\.|src\/dev\/|harness|fixture|\.oracle\.|features\/education\//.test(p))
+  .map((path) => ({ path, code: read(path).replace(/^\s*(?:\/\/|\*|\/\*).*$/gm, '') }));
+
 describe('伺服器動作', () => {
-  const sources = globSync('src/**/*.{ts,tsx}')
-    .map((p) => p.replaceAll('\\', '/'))
-    .filter((p) => !/\.test\.|src\/dev\/|harness|fixture|\.oracle\.|features\/education\//.test(p))
-    .map((path) => ({ path, code: read(path).replace(/^\s*(?:\/\/|\*|\/\*).*$/gm, '') }));
   const cpPath = 'src/features/competitions/data/cp-callables.ts';
   const outlets = ['src/data/callables.ts', cpPath, 'src/features/profile/web-push/wp-callables.ts'];
 
@@ -95,6 +97,20 @@ describe('伺服器動作', () => {
   });
 });
 
+describe('流程', () => {
+  it('程式裡的流程鍵與旁支標記和目錄完全一致', () => {
+    const literal = sources.flatMap(({ code }) => [...code.matchAll(/'(f[lx]_\w+)'/g)].map((m) => m[1]!));
+    const table = /const STEPS[^{]*\{([\s\S]*?)\n\};/.exec(read('src/core/tally-rt.ts').replace(/\r\n/g, '\n'))![1]!;
+    const steps = [...table.matchAll(/^ {2}(\w+): '(\w+)',$/gm)];
+    // 自動登入第 2 步由延後檔依進度從登入第 2 步改記。
+    expect(sorted([...literal, ...steps.map((m) => `fl_${m[2]}`), 'fl_autologin_2'])).toEqual(
+      sorted(Object.keys(events).filter((k) => /^f[lx]_/.test(k))),
+    );
+    // 帶動流程的事件本身也要在目錄內。
+    expect(steps.map((m) => m[1]!).filter((k) => !events[k])).toEqual([]);
+  });
+});
+
 describe('鍵名推導', () => {
   const sent: Record<string, number>[] = [];
   beforeEach(() => {
@@ -111,7 +127,7 @@ describe('鍵名推導', () => {
       userAgent: 'test',
       sendBeacon: (_url: string, body: string) => sent.push((JSON.parse(body) as { n: Record<string, number> }).n) > 0,
     });
-    vi.stubGlobal('fetch', async () => new Response('{"usage":"on"}'));
+    vi.stubGlobal('fetch', async (url: string) => new Response(url.includes('tally-why') ? JSON.stringify(why) : '{"usage":"on"}'));
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -145,7 +161,7 @@ describe('鍵名推導', () => {
       }
       sink.push(['e', now, fn, args, [['failed-precondition', 'SOMETHING_ELSE'], []]]);
     }
-    vi.advanceTimersByTime(60_000);
+    await vi.advanceTimersByTimeAsync(60_000);
     const got = sorted(sent.flatMap((n) => Object.keys(n)));
     expect(got.filter((k) => !events[k])).toEqual([]);
     expect(sorted(expected).filter((k) => !got.includes(k))).toEqual([]);

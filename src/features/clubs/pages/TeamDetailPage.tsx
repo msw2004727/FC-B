@@ -1,5 +1,6 @@
 import type { JSX } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { tally } from '@/core/tally';
 import { useLocation, useRoute } from 'preact-iso';
 import { useGoBack } from '@/core/back-guard';
 import { COURSES_ENABLED } from '@/features/education/flags';
@@ -762,6 +763,7 @@ function TeamDetailContent({
 
   async function handleJoin(): Promise<void> {
     if (actionLock.current || !team || provisional) return;
+    tally('fl_join_club_2');
     if (!viewer.uid) {
       await login();
       return;
@@ -789,6 +791,7 @@ function TeamDetailContent({
       const self: TeamMember = { uid, displayName: viewer.displayName ?? '' };
       joinRing.start();
       await requestTeamJoin({ team, applicant: self });
+      tally('fl_join_club_3');
       // 等 ✓ 期間卸載（succeed 回 false）就不再跑後續的關窗、回填、提示。
       if (!(await joinRing.succeed())) return;
       rememberPendingJoin(teamId, uid);

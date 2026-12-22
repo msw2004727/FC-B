@@ -1,6 +1,13 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { _setDictLoaderForTest, setLocale } from '@/i18n/i18n';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const tallied = vi.hoisted(() => [] as string[]);
+vi.mock('@/core/tally', async (original) => ({
+  ...(await original<typeof import('@/core/tally')>()),
+  tally: (key: string) => { tallied.push(key); },
+}));
+beforeEach(() => { tallied.length = 0; });
 import TeamDetailPage, { TEAM_DETAIL_PROVISIONAL_TIMEOUT_MS } from './TeamDetailPage';
 import { readTeamDetailCache, resetTeamDetailCacheForTest } from '../data/team-detail-cache';
 import { useCreateEventEntry } from '@/features/events/components/event-form/use-create-event-entry';
@@ -2038,6 +2045,7 @@ describe('join pending persistence (M-117)', () => {
     expect(JSON.parse(localStorage.getItem(key) ?? '{}')).toEqual({
       sentAt: expect.any(Number),
     });
+    expect(tallied).toEqual(['fl_join_club_2', 'fl_join_club_3']);
   });
 
   it('setItem 丟例外時加入仍成功並以記憶體顯示審核中', async () => {
@@ -2715,6 +2723,7 @@ describe('回訪先顯示（記憶體快取，顧問 §3.233 ④）', () => {
     await act(async () => { await Promise.resolve(); });
     expect(appConfirm).not.toHaveBeenCalled();
     expect(requestTeamJoin).not.toHaveBeenCalled();
+    expect(tallied).toEqual([]);
   });
 });
 

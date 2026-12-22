@@ -77,8 +77,19 @@ export async function tallyCall<T>(name: string, req: unknown, run: () => Promis
     ]);
     throw err;
   }
-  push('r', Date.now(), name, sub, pick(() => res, 'reviewerDemo deduplicated deduped ok success cancelled resumed status'));
+  push('r', Date.now(), name, sub, pick(() => res, 'reviewerDemo deduplicated deduped ok success cancelled resumed status waitlisted'));
   return res;
+}
+
+let hurry = (): void => undefined;
+
+/** 可能馬上離站（登入會跳去 LINE）：提早下載延後檔，不等待、不延後登入。 */
+export function hurryTally(): void {
+  try {
+    hurry();
+  } catch {
+    /* 統計失敗不影響登入 */
+  }
 }
 
 /** 延後檔要用、但放在首頁主程式裡的東西由 main.tsx 傳入；直接引用會把主程式的樣式依賴表也寫進首頁。 */
@@ -95,13 +106,15 @@ export function startTally(deps: TallyDeps): void {
     if (next) queue.forEach((item) => next.push(item));
     queue.length = 0;
   };
+  let started = false;
   const load = (): void => {
+    if (started) return;
     // 等路由載完才下載：縮短和換頁載入重疊的時間（chunk-reload 的例外只在沒有路由載入時成立）。
     if (isRouteLoadPending()) {
       setTimeout(load, 500);
       return;
     }
-    loading = true;
+    started = loading = true;
     import('./tally-rt')
       .finally(() => {
         loading = false;
@@ -112,5 +125,8 @@ export function startTally(deps: TallyDeps): void {
   };
   if (!import.meta.env.PROD || !/^(next\.)?toosterx\.com$/.test(location.hostname)) hand(null);
   // load 之後再等一下，不和首屏搶網路（Safari 沒有 requestIdleCallback，統一用固定時間）。
-  else addEventListener('load', () => setTimeout(load, 1_500));
+  else {
+    hurry = load;
+    addEventListener('load', () => setTimeout(load, 1_500));
+  }
 }

@@ -2,6 +2,7 @@
 
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { tally } from '@/core/tally';
 import { useLocation, useRoute } from 'preact-iso';
 import { ctOrKey, useCompetitionsT, type CompetitionsT } from '../i18n';
 import { dangerConfirm } from '../ui/danger-confirm';
@@ -1047,6 +1048,7 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
 
   function openRegister(): void {
     // 每次打開都是新的彈窗，不沿用上次的選擇。
+    tally('fl_cp_entry_2');
     setRegisterOpen(true);
   }
 

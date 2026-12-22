@@ -35,6 +35,7 @@ import { isModuleLoadFailure } from '@/core/module-load-error';
 import { emit } from '@/core/events';
 import { parseEventStartMs } from '@/core/event-time';
 import { beginSubmitting } from '@/core/submit-guard';
+import { tally } from '@/core/tally';
 
 import type { EventDoc, RegistrationDoc, ViewerContext } from './types';
 import { isEventVisibleToUser } from './visibility';
@@ -584,6 +585,7 @@ function toSignupError(
 
 function assertPrecheck(result: SignupPrecheckResult): void {
   if (result.ok) return;
+  tally('fx_signup_blocked');
   throw new SignupError({
     code: 'failed-precondition',
     originalCode: result.reason,
@@ -806,6 +808,7 @@ export function registerForEvent(input: RegisterForEventInput): Promise<Register
         ...frozenInput,
         now: requestTimestamp(operationNow(frozenInput.now)),
       });
+      tally('fl_signup_3');
       let response: RegisterForEventResponse;
       try {
         response = await withCallableTimeout(callFn('registerForEvent', payload), 'signup');

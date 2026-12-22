@@ -1,4 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const tallied = vi.hoisted(() => [] as string[]);
+vi.mock('@/core/tally', async (original) => ({
+  ...(await original<typeof import('@/core/tally')>()),
+  tally: (key: string) => { tallied.push(key); },
+}));
+beforeEach(() => { tallied.length = 0; });
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { LocationProvider } from 'preact-iso';
 import type { ViewerView } from '@/features/profile/data/viewer';
@@ -210,6 +217,7 @@ describe('3b-1w 報名流程', () => {
       context: expect.objectContaining({ getAuth: expect.any(Function), load: expect.any(Function) }),
     })));
     await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith({ message: '已取消報名' }));
+    expect(tallied).toEqual(['fl_cancel_1', 'fl_cancel_2']);
   });
 
   it('有同行者開取消彈窗，預設全選且確認後分派 companion', async () => {
@@ -444,6 +452,34 @@ describe('3b-1w 報名流程', () => {
     fireEvent.click(await screen.findByRole('button', { name: '早鳥報名 · 20 積分' }));
     await waitFor(() => expect(mocks.confirm).toHaveBeenCalledTimes(1));
     expect(mocks.register).not.toHaveBeenCalled();
+    expect(tallied).toEqual(['fl_signup_2']); // 自己按取消不算被擋
+  });
+
+  it('早鳥按下後重讀發現額滿：不確認、不送出，記一次被擋', async () => {
+    const event = {
+      ...detail.event, status: 'upcoming',
+      regOpenTime: '2099-10-18T12:00:00+08:00',
+      earlyBirdEnabled: true, earlyBirdCost: 20, max: 1,
+    };
+    mocks.detail.mockResolvedValue({ ...detail, event });
+    mount();
+    const button = await screen.findByRole('button', { name: '早鳥報名 · 20 積分' });
+    mocks.detail.mockResolvedValue({ ...detail, event: { ...event, current: 1, realCurrent: 1 } });
+    fireEvent.click(button);
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalled());
+    expect(mocks.confirm).not.toHaveBeenCalled();
+    expect(mocks.register).not.toHaveBeenCalled();
+    expect(tallied).toEqual(['fl_signup_2', 'fx_signup_blocked']);
+  });
+
+  it('按下後重讀發現活動已結束：前端擋下，記一次被擋', async () => {
+    mount();
+    const button = await screen.findByRole('button', { name: '立即報名' });
+    mocks.detail.mockResolvedValue({ ...detail, event: { ...detail.event, status: 'ended' } });
+    fireEvent.click(button);
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalled());
+    expect(mocks.register).not.toHaveBeenCalled();
+    expect(tallied).toEqual(['fl_signup_2', 'fx_signup_blocked']);
   });
 
   // 測試同步更新：翻牌改進度環；改驗重讀後展開成紫色的取消候補。
@@ -771,6 +807,7 @@ describe('T-086a 本人報名／取消縮短往返', () => {
     await waitFor(() => expect(mocks.registrations).toHaveBeenCalledTimes(1));
     expect(mocks.register).toHaveBeenCalledTimes(1);
     expect(mocks.toast).not.toHaveBeenCalledWith({ message: '報名成功！' });
+    expect(tallied).toEqual(['fl_signup_2', 'fx_signup_timeout']);
   });
 
   it('單人取消：確認視窗前不讀活動，確認後才送出（頁面 0 次）', async () => {

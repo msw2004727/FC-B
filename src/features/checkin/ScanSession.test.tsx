@@ -1,6 +1,13 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+const tallied = vi.hoisted(() => [] as string[]);
+vi.mock('@/core/tally', async (original) => ({
+  ...(await original<typeof import('@/core/tally')>()),
+  tally: (key: string) => { tallied.push(key); },
+}));
+beforeEach(() => { tallied.length = 0; });
+
 import type { OperateContext } from '@/features/events/data/operate-permissions';
 import type { EventDoc } from '@/features/events/data/types';
 import type {
@@ -287,6 +294,7 @@ describe('ScanSession', () => {
     expect(mocks.batch).toHaveBeenCalledTimes(2);
     expect(mocks.stop).toHaveBeenCalledTimes(stops);
     expect(mocks.pushOverlay).toHaveBeenCalledOnce();
+    expect(tallied).toEqual(['fl_checkin_2', 'fl_checkin_3', 'fl_checkin_3']);
   });
 
   it('ignores camera scans while a family menu is open', async () => {
@@ -386,6 +394,19 @@ describe('ScanSession', () => {
 
     await startCamera();
     expect(document.querySelector('#scan-manual-section')).not.toBeNull();
+    await waitFor(() => expect(tallied).toEqual(['fx_checkin_no_camera', 'fl_checkin_2']));
+  });
+
+  it('使用次數統計：空白與含斜線的內容不算掃到有效 QR，處理方式不變', async () => {
+    renderSession();
+    await ready();
+    await startCamera();
+    await scan('   ');
+    await scan('https://example.com/a');
+    expect(tallied).toEqual(['fl_checkin_2']);
+    await scan(' member ');
+    expect(tallied).toEqual(['fl_checkin_2', 'fl_checkin_3']);
+    expect(element('#scan-result-title').textContent).toBe('Member 簽到成功');
   });
 
   it('shows HTTPS preflight failure without starting a scanner', async () => {
@@ -398,6 +419,7 @@ describe('ScanSession', () => {
     expect(element('#scan-qr-reader').textContent).toBe('相機需在 HTTPS 安全連線下使用');
     expect(mocks.toast).toHaveBeenCalledWith('相機需在 HTTPS 安全連線下使用');
     expect(mocks.start).not.toHaveBeenCalled();
+    expect(tallied).toEqual(['fx_checkin_no_camera']);
   });
 
   it('classifies runtime failures in LINE on Android', async () => {
@@ -412,6 +434,7 @@ describe('ScanSession', () => {
       'LINE 內建瀏覽器相機受限，請改用手機 Chrome 開啟',
     );
     expect(document.querySelector('#scan-manual-section')).not.toBeNull();
+    expect(tallied).toEqual(['fl_checkin_2']); // 已經在掃描才出錯，不算拿不到鏡頭
   });
 
   // 測試同步更新：照 A（M-106）。
@@ -439,6 +462,7 @@ describe('ScanSession', () => {
     await waitFor(() => expect(element('#scan-result-title').textContent)
       .toBe('Member 已完成簽到'));
     expect(mocks.user).toHaveBeenCalledTimes(2);
+    expect(tallied).not.toContain('fl_checkin_3'); // 手動輸入不算掃到
   });
 
   // 測試同步更新：照 A（M-108）。
