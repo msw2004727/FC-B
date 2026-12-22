@@ -131,10 +131,16 @@ describe('資料層寫入計次', () => {
   it.each([
     ['inbox_read_all', () => markAllRead('u1', many)],
     ['inbox_clear', () => clearAll('u1', many)],
-  ])('%s：分兩批寫入只記一次', async (key, call) => {
+  ])('%s：分兩批寫入只記一次，第二批失敗算失敗', async (key, call) => {
     await call();
     expect(state.writes).toHaveLength(2);
+    expect(state.bad).toEqual([]);
     expect(state.tallies).toEqual([`${key} ok`]);
+
+    Object.assign(state, { tallies: [], writes: [], fail: new Error('write-failed'), failFrom: 2 });
+    await expect(call()).rejects.toBe(state.fail);
+    expect(state.writes).toHaveLength(2);
+    expect(state.tallies).toEqual([`${key} err`]);
   });
 
   it('全部已讀與清空：清單是空的就不寫也不記', async () => {

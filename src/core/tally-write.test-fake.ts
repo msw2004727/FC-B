@@ -14,6 +14,8 @@ export const state = {
   fail: null as unknown,
   /** 只讓前幾次寫入失敗（測備援重送）；預設每次都失敗。 */
   failTimes: Infinity,
+  /** 從第幾次寫入開始失敗（測分批寫到一半失敗）。 */
+  failFrom: 1,
   active: 0,
   inTx: false,
 };
@@ -21,7 +23,7 @@ export const state = {
 function write(kind: string): Promise<void> {
   state.writes.push(kind);
   if (state.active !== 1) state.bad.push(`${kind} 不在計次裡`);
-  return state.fail && state.writes.length <= state.failTimes ? Promise.reject(state.fail as Error) : Promise.resolve();
+  return state.fail && state.writes.length >= state.failFrom && state.writes.length <= state.failTimes ? Promise.reject(state.fail as Error) : Promise.resolve();
 }
 
 const snap = (path: string) => ({
@@ -118,7 +120,7 @@ export interface WriteCase {
 /** 每個案例跑兩次：寫入成功、寫入失敗。 */
 export function runWriteCases(cases: WriteCase[]): void {
   beforeEach(() => {
-    Object.assign(state, { tallies: [], writes: [], bad: [], fail: null, failTimes: Infinity, active: 0, inTx: false });
+    Object.assign(state, { tallies: [], writes: [], bad: [], fail: null, failTimes: Infinity, failFrom: 1, active: 0, inTx: false });
     state.docs.clear();
   });
   for (const { key, label, docs, rewraps, call } of cases) {
@@ -127,7 +129,7 @@ export function runWriteCases(cases: WriteCase[]): void {
     it(`${title}：成功記一次`, async () => {
       seed();
       await call();
-      expect(state.writes.length).toBeGreaterThan(0);
+      expect(state.writes).toHaveLength(1);
       expect(state.bad).toEqual([]);
       expect(state.tallies).toEqual([`${key} ok`]);
     });
