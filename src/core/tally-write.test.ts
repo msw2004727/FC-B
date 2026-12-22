@@ -69,7 +69,7 @@ describe('掛點鍵名', () => {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
       const path = join(dir, entry.name);
       if (entry.isDirectory()) yield* sources(path);
-      else if (/\.tsx?$/.test(entry.name) && !entry.name.includes('.test.')) yield path;
+      else if (/\.tsx?$/.test(entry.name) && !/\.test[.-]/.test(entry.name)) yield path;
     }
   }
 
@@ -83,7 +83,10 @@ describe('掛點鍵名', () => {
       expect(names.length, path).toBe(calls);
       used.push(...names);
     }
-    expect(used.length).toBeGreaterThan(30);
+    // 每個鍵都要有真的觸發的案例（tally-write.*.test.ts）。
+    const cases = readdirSync('src/core').filter((name) => /^tally-write\..+\.test\.ts$/.test(name))
+      .map((name) => readFileSync(join('src/core', name), 'utf8')).join('\n');
+    expect(used.filter((name) => !cases.includes(`key: '${name}'`))).toEqual([]);
     expect(used.filter((name) => !known.has(`wr_${name}_ok`) || !known.has(`wr_${name}_err`))).toEqual([]);
   });
 });
