@@ -27,6 +27,8 @@ import { buildShareUrl } from '@/features/events/data/event-share-builders';
 import { loadTeam, loadTeamMembers, peekCachedTeam } from '../data/teams-repo';
 import { loadClubCompStats } from '../data/club-comp-stats';
 import { clubCompTeamDocId } from '../data/club-comp-members';
+import { getTeamGroupEvents } from '../data/club-activities';
+import { loadPublicCourseCount } from '../data/club-course-count';
 import { clubWinRate, type ClubCompStats } from '../comp-stats/club-comp-view';
 import { readTeamDetailCache, writeTeamDetailCache } from '../data/team-detail-cache';
 import { clearJoinGroupId, JoinRequestBlockedError, leaveTeam, requestTeamJoin } from '../data/membership';
@@ -386,15 +388,15 @@ function TeamDetailContent({
   }, [teamOverlay, TeamForm, t]);
   const canCreateEvent = canCreateClubEvent(viewer, team);
   // 同一批資料切換頁籤或開啟 overlay 時保留 events 與日期 Set 的參照。
-  const visibleEvents = useMemo(
+  // 先過可見性檢查，再分成俱樂部專屬與俱樂部團報兩份（站長 12-22）。
+  const viewableEvents = useMemo(
     () => eventsState.status === 'ready'
-      ? getTeamFutureEvents(
-          teamId,
-          getVisibleEvents(eventsState.value.events, viewer, eventsState.value.registrations),
-        )
+      ? getVisibleEvents(eventsState.value.events, viewer, eventsState.value.registrations)
       : [],
-    [eventsState, teamId, viewer],
+    [eventsState, viewer],
   );
+  const visibleEvents = useMemo(() => getTeamFutureEvents(teamId, viewableEvents), [teamId, viewableEvents]);
+  const groupEvents = useMemo(() => getTeamGroupEvents(team, teamId, viewableEvents), [team, teamId, viewableEvents]);
   const showMembers = !!team && isTeamDetailSectionVisible(team, 'members');
   const showEvents = !!team && isTeamDetailSectionVisible(team, 'events');
   const showInfo = !!team && isTeamDetailSectionVisible(team, 'info');
@@ -458,19 +460,21 @@ function TeamDetailContent({
   }, [teamId, showEvents, viewer.uid, eventAttempt]);
 
   // 俱樂部層級賽事數據（第二期）：一頁讀一次 clubCompStats，頁首與賽事頁籤共用；所有人可讀、不含任何帳號。
-  // 連同俱樂部文件 id 一起存，切換俱樂部後第一幀不會用上一隊的數字。讀不到就當沒有紀錄。
+  // 連同俱樂部文件 id 一起存，切換俱樂部後第一幀不會用上一隊的數字。
+  // 讀不到時數字當沒有紀錄，但 ok=false，頁首不可說「尚未完賽」。
   const compTeamDocId = team ? clubCompTeamDocId(team) : '';
-  const [compState, setCompState] = useState<{ key: string; stats: ClubCompStats | null } | null>(null);
-  const compStats = compState && compState.key === compTeamDocId ? compState.stats : null;
+  const [compState, setCompState] = useState<{ key: string; stats: ClubCompStats | null; ok: boolean } | null>(null);
+  const currentComp = compState && compState.key === compTeamDocId ? compState : null;
+  const compStats = currentComp?.stats ?? null;
   useEffect(() => {
     if (!compTeamDocId) return undefined;
     let cancelled = false;
     loadClubCompStats(compTeamDocId).then(
       (stats) => {
-        if (!cancelled) setCompState({ key: compTeamDocId, stats });
+        if (!cancelled) setCompState({ key: compTeamDocId, stats, ok: true });
       },
       () => {
-        if (!cancelled) setCompState({ key: compTeamDocId, stats: null });
+        if (!cancelled) setCompState({ key: compTeamDocId, stats: null, ok: false });
         // eslint-disable-next-line no-console
         console.warn('[TeamDetailPage] club comp stats load failed');
       },
@@ -479,6 +483,27 @@ function TeamDetailContent({
       cancelled = true;
     };
   }, [compTeamDocId]);
+
+  // 課程數（站長 12-22）：只有教學類且課程區塊有開才讀，等伺服器的俱樂部資料到了再讀；讀不到顯示「—」。
+  const showCourseCount = !!team && getTeamDetailCategory(team) === 'education' && isTeamDetailSectionVisible(team, 'courses');
+  const [courseState, setCourseState] = useState<{ key: string; count: number } | null>(null);
+  const courseCount = courseState && courseState.key === compTeamDocId ? courseState.count : null;
+  useEffect(() => {
+    if (!showCourseCount || provisional || access !== 'allowed' || !teamRef.current) return undefined;
+    let cancelled = false;
+    loadPublicCourseCount(teamRef.current).then(
+      (count) => {
+        if (!cancelled) setCourseState({ key: compTeamDocId, count });
+      },
+      () => {
+        // eslint-disable-next-line no-console
+        if (!cancelled) console.warn('[TeamDetailPage] course count load failed');
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [showCourseCount, provisional, access, compTeamDocId]);
 
   useEffect(() => {
     if (!team?.id || !viewer.uid || !viewer.teamIds.has(team.id)) return;
@@ -727,12 +752,16 @@ function TeamDetailContent({
     : getTransferCandidates(roster, viewer.uid, resolveTransferTeamId(team), team.captainUid);
 
   const memberCount = getTeamMemberCount(team);
-  // 頁首「活動」＝未來俱樂部活動＋進行中站內賽事（含已核准未開賽，N4）＋開課中課程；
-  // 課程開關關著所以課程一律 0，打開後的來源另案（N6）。賽事資料沒到或讀不到時賽事部分當 0。
-  const eventCount = visibleEvents.length + (compStats ? compStats.active.length : 0);
+  // 頁首「活動」＝未來俱樂部專屬活動＋俱樂部團報的活動＋進行中站內賽事（含已核准未開賽，N4），與活動頁籤的清單同一組資料。
+  // 課程另有自己的格子，不算進來（站長 12-22；取代原註解「＋開課中課程」）。賽事資料沒到或讀不到時賽事部分當 0。
+  const eventCount = visibleEvents.length + groupEvents.length + (compStats ? compStats.active.length : 0);
   const competitive = getTeamDetailCategory(team) === 'competitive';
-  const compRate = clubWinRate(compStats);
-  const compWin = { show: competitive && compRate !== null, rate: compRate ?? 0, mp: compStats?.club.mp ?? 0 };
+  const compWin = {
+    show: competitive,
+    rate: clubWinRate(compStats),
+    mp: compStats?.club.mp ?? 0,
+    ready: currentComp?.ok === true,
+  };
 
   const tabs = getTabsForTeam(team).map((item) =>
     item.key === 'members' && joinReview.count > 0 && reviewT
@@ -924,6 +953,7 @@ function TeamDetailContent({
               teamId={teamId}
               eventCount={eventCount}
               compWin={compWin}
+              courseCount={showCourseCount ? courseCount : undefined}
               tabs={tabs}
               activeTab={activeTab}
               onBack={handleBack}
@@ -969,6 +999,7 @@ function TeamDetailContent({
               roster={roster}
               membersStatus={membersStatus}
               events={visibleEvents}
+              groupEvents={groupEvents}
               eventsStatus={eventsState.status}
               compStats={compStats}
               competitive={competitive}

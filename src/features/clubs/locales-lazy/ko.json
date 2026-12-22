@@ -159,8 +159,6 @@
     "upcoming": "개막 예정",
     "live": "진행 중",
     "postponed": "연기됨",
-    "done": "종료",
-    "noResult": "결과 없음",
-    "courses": "강좌"
+    "done": "종료"
   }
 }

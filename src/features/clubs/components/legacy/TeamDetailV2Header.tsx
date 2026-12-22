@@ -14,7 +14,6 @@ import {
   isTeamTeachingTagged,
 } from '../../data/team-list-model';
 import type { TeamCategoryKey } from '../../data/types';
-import { useSubgroupT } from '../../subgroups-i18n';
 import { formatReviewBadge } from './join-review-model';
 import './team-join-review.css';
 
@@ -280,7 +279,6 @@ export function TeamDetailV2Header({
   teamId,
 }: TeamDetailV2HeaderProps): JSX.Element {
   const t = useT();
-  const activityT = useSubgroupT(compWin.show || courseCount !== undefined);
   const idleJoinRing = useActionRingControl();
   const ring = joinRing ?? idleJoinRing;
   const sportLabel = getSportLabel(team);
@@ -305,12 +303,12 @@ export function TeamDetailV2Header({
   // C1：數字列點了切到對應頁籤（頁籤沒開就不能點）。勝率只在競技類、課程只在教學類，不分誰建的（顧問 §3.1365 N3、站長 12-22）。
   const tabKeys = new Set(tabs.map((item) => item.key));
   // 主場海報（12-07）：每格加圖示。
-  const compSub = compWin.rate !== null ? `${compWin.mp} 場` : compWin.ready ? activityT?.('clubActivity.noResult') ?? '尚未完賽' : '';
+  const compSub = compWin.rate !== null ? `${compWin.mp} 場` : compWin.ready ? '尚未完賽' : '';
   const allStats: ReadonlyArray<[string, string | number, string, V2TabKey, IconName]> = [
     ['成員', memberCount, '', 'members', 'people'],
     ['活動', eventCount, '', 'events', 'calendar'],
     ['勝率', compWin.rate === null ? '—' : `${compWin.rate}%`, compSub, 'comp', 'trophy'],
-    [activityT?.('clubActivity.courses') ?? '課程', courseCount ?? '—', '', 'courses', 'book'],
+    ['課程', courseCount ?? '—', '', 'courses', 'book'],
   ];
   const stats = allStats.filter(([, , , tab]) =>
     (tab !== 'comp' || compWin.show) && (tab !== 'courses' || courseCount !== undefined));

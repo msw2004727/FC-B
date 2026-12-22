@@ -159,8 +159,6 @@
     "upcoming": "即將開賽",
     "live": "進行中",
     "postponed": "已延期",
-    "done": "已結束",
-    "noResult": "尚未完賽",
-    "courses": "課程"
+    "done": "已結束"
   }
 }

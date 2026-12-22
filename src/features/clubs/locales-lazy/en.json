@@ -159,8 +159,6 @@
     "upcoming": "Upcoming",
     "live": "Live",
     "postponed": "Postponed",
-    "done": "Ended",
-    "noResult": "No results",
-    "courses": "Courses"
+    "done": "Ended"
   }
 }
