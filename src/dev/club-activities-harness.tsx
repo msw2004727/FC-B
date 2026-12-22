@@ -35,6 +35,8 @@ const noop = (): void => undefined;
 const PHOTO = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 300"><rect width="800" height="300" fill="#2f7d4f"/><circle cx="400" cy="150" r="60" fill="none" stroke="#fff" stroke-width="6"/><path d="M400 0v300" stroke="#fff" stroke-width="6"/></svg>')}`;
 const cat = q.get('cat') ?? 'competitive';
 const loading = q.get('load') === '1';
+// 活動讀取失敗時頁面沒有專屬與團報資料，只剩賽事列。
+const failed = q.get('es') === 'error';
 const empty = q.get('empty') === '1';
 const mp = Number(q.get('mp') ?? 0);
 const activeTab = (q.get('tab') ?? 'events') as V2TabKey;
@@ -53,8 +55,8 @@ const ev = (id: string, title: string, d: number, time: string, loc: string, cur
 } as unknown as EventDoc);
 // 活動圖只收 http(s) 網址，用本機示範圖檔。
 const LOCAL = `${location.origin}/dev-harness/club-activities-photo.svg`;
-const OWN = empty ? [] : [ev('e1', '週三隊內練習', 1, '19:30~21:30', '示範運動公園', 14, 20, LOCAL), ev('e2', '月底友誼練習賽', 6, '18:00~20:00', '示範河濱球場', 9, 22)];
-const GROUP = empty ? [] : [ev('g1', '週末七人制臨打', 3, '15:00~17:00', '示範國中操場', 18, 21, LOCAL)];
+const OWN = empty || failed ? [] : [ev('e1', '週三隊內練習', 1, '19:30~21:30', '示範運動公園', 14, 20, LOCAL), ev('e2', '月底友誼練習賽', 6, '18:00~20:00', '示範河濱球場', 9, 22)];
+const GROUP = empty || failed ? [] : [ev('g1', '週末七人制臨打', 3, '15:00~17:00', '示範國中操場', 18, 21, LOCAL)];
 const HOUR = 3_600_000;
 const comp = (name: string, over: Partial<CompetitionDoc>): CompetitionDoc => ({
   name, status: 'published', visibility: 'public', hidden: false, endedAt: null, venues: [{ name: '示範足球場' }], cover: { url: PHOTO, thumb: PHOTO },

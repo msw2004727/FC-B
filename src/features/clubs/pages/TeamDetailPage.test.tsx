@@ -22,6 +22,7 @@ import { renderEventRows, TeamDetailV2Panels, type TeamDetailV2PanelsProps } fro
 import type { TeamDetailWeekStripProps } from '../components/legacy/TeamDetailWeekStrip';
 import { loadTeam, loadTeamMembers, peekCachedTeam } from '../data/teams-repo';
 import { loadClubCompStats } from '../data/club-comp-stats';
+import { loadClubCompDocs } from '../data/club-activities';
 import { loadPublicCourseCount } from '../data/club-course-count';
 import type { ClubCompStats } from '../comp-stats/club-comp-view';
 import { clearJoinGroupId, JoinRequestBlockedError, leaveTeam, requestTeamJoin } from '../data/membership';
@@ -1114,6 +1115,21 @@ describe('TeamDetailPage (Legacy V2)', () => {
     expect(panel.textContent).not.toContain('grp-private');
     expect(panel.querySelectorAll('.td-v2-event-card')).toHaveLength(2);
     await waitFor(() => expect(container.querySelector('.td-v2-stat[data-tab="events"] .td-v2-stat-num')?.textContent).toBe('2'));
+  });
+
+  it('opening the activity tab reads the competition docs; one that cannot be viewed leaves both the list and the header count', async () => {
+    const cid = COMP_STATS.active[0]!.cid;
+    vi.mocked(loadClubCompDocs).mockClear();
+    vi.mocked(loadClubCompDocs).mockResolvedValueOnce(new Map([[cid, null]]));
+    const { container } = render(<TeamDetailPage />);
+    await screen.findByText('測試俱樂部');
+    const count = (): string | null | undefined => container.querySelector('.td-v2-stat[data-tab="events"] .td-v2-stat-num')?.textContent;
+    await waitFor(() => expect(count()).toBe('1'));
+    expect(loadClubCompDocs).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('tab', { name: '活動' }));
+    await waitFor(() => expect(count()).toBe('0'));
+    expect(loadClubCompDocs).toHaveBeenCalledWith([cid]);
+    expect(container.querySelector('.td-v2-panel-events .td-v2-event-card')).toBeNull();
   });
 
   it('comp stats load failure keeps the page usable (勝率 「—」 without 「尚未完賽」, empty comp tab)', async () => {
