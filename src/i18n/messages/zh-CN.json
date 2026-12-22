@@ -36,6 +36,10 @@
     "reviewerSignIn": "Reviewer sign-in"
   },
   "ui": {
+    "homeFooter": {
+      "privacy": "隐私权",
+      "terms": "条款"
+    },
     "shell": {
       "sportAll": "All",
       "qrCheckin": "打开二维码签到",

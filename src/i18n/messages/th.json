@@ -36,6 +36,10 @@
     "reviewerSignIn": "Reviewer sign-in"
   },
   "ui": {
+    "homeFooter": {
+      "privacy": "ความเป็นส่วนตัว",
+      "terms": "ข้อกำหนด"
+    },
     "shell": {
       "sportAll": "All",
       "qrCheckin": "เปิดการเช็คอินด้วยคิวอาร์โค้ด",

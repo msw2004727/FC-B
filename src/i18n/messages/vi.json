@@ -36,6 +36,10 @@
     "reviewerSignIn": "Reviewer sign-in"
   },
   "ui": {
+    "homeFooter": {
+      "privacy": "Bảo mật",
+      "terms": "Điều khoản"
+    },
     "shell": {
       "sportAll": "All",
       "qrCheckin": "Mở điểm danh bằng mã QR",

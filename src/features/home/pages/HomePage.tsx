@@ -17,6 +17,7 @@ import { useViewer } from '@/features/profile/data/viewer';
 import { SportIcon } from '@/ui/SportIcon';
 import { toast } from '@/ui/Toast';
 import { ContactOwnerGate } from '../components/ContactOwnerGate';
+import { HomeCompanyFooter } from '../components/HomeCompanyFooter';
 import { PwaInstallFabLoader } from '../components/PwaInstallFabLoader';
 import { ShortcutHomeCardLoader } from '../components/ShortcutHomeCardLoader';
 import { SportPrefsLoader } from '../components/SportPrefsLoader';
@@ -662,6 +663,8 @@ export default function HomePage(): JSX.Element {
         <div class="news-tabs" id="news-tabs" style="display:none" />
         {/* A news.js#renderNews：新聞未開放時整個列表隱藏（B 新聞功能下一批補） */}
         <div class="news-card-list" id="news-card-list" style="display:none" />
+
+        <HomeCompanyFooter />
 
         {/* Floating Ads */}
         <div class="floating-ads" id="floating-ads" />

@@ -36,6 +36,10 @@
     "reviewerSignIn": "Reviewer sign-in"
   },
   "ui": {
+    "homeFooter": {
+      "privacy": "プライバシー",
+      "terms": "利用規約"
+    },
     "shell": {
       "sportAll": "All",
       "qrCheckin": "QRチェックインを開く",

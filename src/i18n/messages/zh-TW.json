@@ -36,6 +36,10 @@
     "reviewerSignIn": "Reviewer sign-in"
   },
   "ui": {
+    "homeFooter": {
+      "privacy": "隱私權",
+      "terms": "條款"
+    },
     "shell": {
       "sportAll": "All",
       "qrCheckin": "開啟 QR Code 簽到",
