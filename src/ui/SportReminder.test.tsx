@@ -56,7 +56,7 @@ describe('SportReminder 切換後提醒', () => {
   it.each(['/', '/activities', '/activities/', '/teams', '/team-manage'])('%s 切換到單一運動：接手提醒並出現泡泡', (path) => {
     mount(path);
     expect(pick('football', path)).toBe(true);
-    expect(bubble()?.getAttribute('role')).toBe('status');
+    expect(bubble()?.closest('[aria-live="polite"]')).not.toBeNull();
     expect(bubble()?.textContent).toContain('目前只顯示足球');
   });
 
@@ -160,7 +160,7 @@ describe('SportReminder 不和彈窗疊在一起', () => {
     '<div class="modal open"></div>',
     '<div class="app-confirm-overlay"></div>',
     '<div id="first-login-modal"></div>',
-    '<div class="ui-modal-backdrop"></div>',
+    '<div class="ext-transit-overlay"></div>',
     '<div id="sport-picker-dropdown" class="open"></div>',
   ])('%s 開著時等它關掉再出現', (html) => {
     mount('/');
@@ -171,6 +171,29 @@ describe('SportReminder 不和彈窗疊在一起', () => {
     modal.remove();
     tick(300);
     expect(bubble()).not.toBeNull();
+  });
+
+  it('收合的常駐面板（外層 aria-hidden）不算', () => {
+    mount('/');
+    addModal('<div aria-hidden="true"><aside role="dialog" aria-modal="true"></aside></div>');
+    pick('football', '/');
+    expect(bubble()).not.toBeNull();
+  });
+
+  it('沒有標記的面板：以運動鈕是否被蓋住判斷', () => {
+    mount('/');
+    const button = document.getElementById('sport-picker-btn')!;
+    button.getBoundingClientRect = () => ({ left: 200, top: 10, right: 236, bottom: 46, width: 36, height: 36 }) as DOMRect;
+    const sheet = addModal('<div class="share-action-sheet active"></div>');
+    let top: Element = sheet;
+    document.elementFromPoint = () => top;
+    pick('football', '/');
+    tick(3_000);
+    expect(bubble()).toBeNull();
+    top = button;
+    tick(300);
+    expect(bubble()).not.toBeNull();
+    delete (document as { elementFromPoint?: unknown }).elementFromPoint;
   });
 
   it('剛出現就被彈窗蓋住：先收起，彈窗關掉再出現；已看過一陣子就不再出現', () => {

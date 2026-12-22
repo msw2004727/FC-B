@@ -503,6 +503,12 @@ describe('ActivitiesPage (Legacy A DOM & CSS)', () => {
       expect(container.querySelector('[data-event-id="public-football"]')).toBeNull();
     });
     expect(container.querySelector('[data-event-id="public-pickleball"]')).toBeTruthy();
+    // 右上角選「全部運動」或提醒泡泡的「切回全部運動」：網址的 sport 一起拿掉。
+    await act(() => { setActiveSport('all'); });
+    await waitFor(() => {
+      expect(new URLSearchParams(window.location.search).has('sport')).toBe(false);
+      expect(container.querySelector('[data-event-id="public-football"]')).toBeTruthy();
+    });
   });
 
   it('shows legacy loading skeleton while pending, then retries a rejected request', async () => {

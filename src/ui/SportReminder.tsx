@@ -5,7 +5,6 @@ import './sport-reminder.css';
 import type { JSX } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { useLocation } from 'preact-iso';
-import { evaluateReloadSafety } from '@/core/reload-safety';
 import { getActiveSport, getPickerSportLabel, sportReminder, useActiveSport } from '@/core/sport-filter';
 import { useT } from '@/i18n/i18n';
 import { toast } from '@/ui/Toast';
@@ -24,6 +23,7 @@ const BLOCKERS = [
   'dialog[open]',
   '.modal.open',
   '.app-confirm-overlay',
+  '.ext-transit-overlay',
   '#first-login-modal',
   '#sport-picker-dropdown.open',
   '#line-avatar-topbar[aria-expanded="true"]',
@@ -33,14 +33,17 @@ function isFiltered(path: string): boolean {
   return FILTERED_PATHS.has(path.replace(/\/+$/, '') || '/');
 }
 
+/** 有彈窗或面板開著，或運動鈕正被東西蓋住（沒有標記的全螢幕面板也算）。 */
 function isBlocked(): boolean {
-  if (document.querySelector(BLOCKERS)) return true;
-  // 重整判斷已有一份彈窗清單，只借用它的彈窗結果。
-  const { reason } = evaluateReloadSafety({ ignorePageSafety: true });
-  return reason === 'modal-open' || reason === 'image-cropper-open';
+  // 收合的面板可能常駐在畫面外（私訊抽屜），外層標 aria-hidden，不算開著。
+  if ([...document.querySelectorAll(BLOCKERS)].some((el) => !el.closest('[aria-hidden="true"]'))) return true;
+  const rect = document.getElementById('sport-picker-btn')?.getBoundingClientRect();
+  if (!rect?.width) return false;
+  const top = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+  return !top?.closest('#top-bar');
 }
 
-export function SportReminder(): JSX.Element | null {
+export function SportReminder(): JSX.Element {
   const path = useLocation().path || '/';
   const [sport, setSport] = useActiveSport();
   const [phase, setPhase] = useState<'idle' | 'waiting' | 'open'>(() => (getActiveSport() === 'all' ? 'idle' : 'waiting'));
@@ -90,16 +93,20 @@ export function SportReminder(): JSX.Element | null {
     return () => clearInterval(timer);
   }, [phase, filtered]);
 
-  if (phase !== 'open' || !filtered || sport === 'all') return null;
+  // aria-live 的外框常駐、只換內容，螢幕閱讀器才會唸。
   return (
-    <Bubble
-      label={getPickerSportLabel(sport)}
-      onClose={() => setPhase('idle')}
-      onShowAll={() => {
-        setPhase('idle');
-        toast.show({ message: `已切換為 ${getPickerSportLabel(setSport('all'))}` });
-      }}
-    />
+    <div aria-live="polite">
+      {phase === 'open' && filtered && sport !== 'all' && (
+        <Bubble
+          label={getPickerSportLabel(sport)}
+          onClose={() => setPhase('idle')}
+          onShowAll={() => {
+            setPhase('idle');
+            toast.show({ message: `已切換為 ${getPickerSportLabel(setSport('all'))}` });
+          }}
+        />
+      )}
+    </div>
   );
 }
 
@@ -167,7 +174,6 @@ function Bubble({ label, onClose, onShowAll }: { label: string; onClose: () => v
   return (
     <div
       class="sport-reminder"
-      role="status"
       ref={ref}
       style={pos ? { top: `${pos.top}px`, right: `${pos.right}px` } : { visibility: 'hidden' }}
     >
