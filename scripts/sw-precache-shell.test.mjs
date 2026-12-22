@@ -181,7 +181,7 @@ describe('建置產出的 sw.js', () => {
     const boot = JSON.parse(/<script type="application\/json" id="fcb-boot-preload">([^<]*)<\/script>/.exec(html)[1]);
     expect(boot.detail.js.length).toBeGreaterThan(0);
     for (const u of [...boot.detail.js, ...boot.firestore.js]) expect(urls.has(u.slice(1))).toBe(false);
-    for (const u of ['assets/icons/icon-192x192.png', 'assets/icons/icon-512x512.png', 'runtime-config.json', 'version.json', 'sw.js', 'sw-legacy-compat.js', 'sw-push.js', 'assets/404.html', 'manual.html']) {
+    for (const u of ['assets/icons/icon-192x192.png', 'assets/icons/icon-512x512.png', 'runtime-config.json', 'version.json', 'sw.js', 'sw-legacy-compat.js', 'sw-push.js', 'assets/404.html', 'manual.html', 'terms.html', 'privacy.html', 'terms-next.html', 'privacy-next.html']) {
       expect(urls.has(u)).toBe(false);
     }
     // 至少一半以上的分塊不在預存（確認真的縮小，而不是條件寫反）。
