@@ -17,6 +17,7 @@ import { loadFirestoreSdk, type FirestoreSdk } from '@/data/firestore-sdk';
 import { generateId } from '@/data/ids';
 import { getStorageUploadTargets } from '@/data/storage';
 import { assertAllowedFields } from '@/data/write-guard';
+import { tallyWrite } from '@/core/tally';
 import {
   TOURNAMENT_CARDS_COLLECTION,
   TOURNAMENT_CARDS_LIMIT,
@@ -241,7 +242,7 @@ export async function saveTournamentCard(
       updatedAt: sdk.serverTimestamp(),
     };
     assertAllowedFields('tournamentCard.update', fields, UPDATE_FIELDS);
-    await sdk.updateDoc(ref, fields);
+    await tallyWrite('card_save', () => sdk.updateDoc(ref, fields));
   } else {
     const fields: Record<string, unknown> = {
       ...write,
@@ -251,7 +252,7 @@ export async function saveTournamentCard(
       updatedAt: sdk.serverTimestamp(),
     };
     assertAllowedFields('tournamentCard.create', fields, CREATE_FIELDS);
-    await sdk.setDoc(ref, fields);
+    await tallyWrite('card_save', () => sdk.setDoc(ref, fields));
   }
 
   const image = input.image ?? (input.existing
@@ -269,5 +270,5 @@ export async function deleteTournamentCard(
   assertCanManage(actor);
   assertCardId(card.id);
   const { db, sdk } = await getContext(deps);
-  await sdk.deleteDoc(sdk.doc(db, TOURNAMENT_CARDS_COLLECTION, card.id));
+  await tallyWrite('card_delete', () => sdk.deleteDoc(sdk.doc(db, TOURNAMENT_CARDS_COLLECTION, card.id)));
 }
