@@ -35,7 +35,7 @@
 .td-v2-shell[data-cat] .td-v2-hero-media { position: absolute; top: 0; right: 0; left: 0; z-index: -1; height: calc(100% + 82px); overflow: hidden; background: linear-gradient(150deg, #475569 0%, #1e293b 70%); }
 .td-v2-shell[data-cat] .td-v2-hero-cover { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; transform: none; }
 .td-v2-shell[data-cat] .td-v2-hero-shade { position: absolute; top: 0; right: 0; bottom: 0; left: 0; pointer-events: none;
-  background: linear-gradient(180deg, rgba(0,0,0,.26) 0%, rgba(0,0,0,0) 26%), linear-gradient(0deg, rgba(10,14,22,.86) 8%, rgba(10,14,22,.52) 50%, rgba(10,14,22,0) 86%); }
+  background: linear-gradient(180deg, rgba(0,0,0,.26) 0%, rgba(0,0,0,0) 26%), linear-gradient(0deg, rgba(10,14,22,.86) 8%, rgba(10,14,22,.62) 50%, rgba(10,14,22,0) 92%); }
 .td-v2-shell[data-cat] .td-v2-hero-motif { position: absolute; top: 0; right: 0; bottom: 0; left: 0; pointer-events: none; }
 
 /* 封面不染分類色（站長 12-23）：只壓中性黑漸層讓白字看得清；分類只留下緣形狀與白色紋理。 */

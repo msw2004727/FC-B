@@ -12,10 +12,11 @@ import '@/styles/category-tokens.css';
 import '@/ui/app-shell.css';
 import '@/features/clubs/legacy/team.css';
 import '@/features/clubs/legacy/team-form.css';
+// 正式打包的順序：team-theme 是共用檔，排在 teams-glass 之前
+import '@/features/clubs/legacy/team-theme.css';
 import '@/features/clubs/legacy/teams-glass.css';
 import '@/features/clubs/legacy/team-detail-v2.css';
 import '@/features/clubs/legacy/team-detail-poster.css';
-import '@/features/clubs/legacy/team-theme.css';
 import { buildTeamThemeVars } from '@/features/clubs/data/team-theme-palette';
 import { LegacyTeamCard } from '@/features/clubs/components/legacy/LegacyTeamCard';
 import { setLocale } from '@/i18n/i18n';

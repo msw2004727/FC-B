@@ -13,12 +13,17 @@ import '@/styles/category-tokens.css';
 import '@/ui/app-shell.css';
 import '@/features/clubs/legacy/team.css';
 import '@/features/clubs/legacy/team-detail-v2.css';
+import '../features/clubs/legacy/team-detail-poster.css';
+import '../features/clubs/legacy/team-theme.css';
+import { buildTeamThemeVars } from '../features/clubs/data/team-theme-palette';
 import { setLocale } from '@/i18n/i18n';
 import { ToastHost } from '@/ui/ToastHost';
 import { LegacyTeamMembersCard } from '@/features/clubs/components/legacy/LegacyTeamMembersCard';
 import type { ClubViewer, TeamDoc, TeamRosterRow } from '@/features/clubs/data/types';
 
 const params = new URLSearchParams(location.search);
+// ?color=RRGGBB：看俱樂部主題色（站長 12-23）
+const vars = buildTeamThemeVars(`#${params.get('color') ?? ''}`);
 document.documentElement.setAttribute('data-theme', params.get('theme') === 'dark' ? 'dark' : 'light');
 const noop = (): void => undefined;
 
@@ -66,7 +71,7 @@ function Legacy({ children }: { children: ComponentChildren }): JSX.Element {
     <div class="legacy-ui">
       <section class="page active td-v2-active" id="page-team-detail">
         <div class="detail-body" id="team-detail-body">
-          <div class="td-v2-shell" data-team-id="club">{children}</div>
+          <div class={`td-v2-shell${vars ? ' has-theme' : ''}`} data-cat={vars ? 'education' : undefined} style={vars ?? undefined}>{children}</div>
         </div>
       </section>
     </div>

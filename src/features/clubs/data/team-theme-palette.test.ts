@@ -16,6 +16,12 @@ function contrast(a: string, b: string): number {
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 }
 
+/** 卡片淡色＋標籤底疊了約三成主題色後的實際底色。 */
+function tinted(card: string, hex: string): string {
+  const [a, b] = [parse(card), parse(hex)];
+  return `rgb(${a.map((v, i) => Math.round(v + (b[i]! - v) * 0.3)).join(',')})`;
+}
+
 describe('buildTeamThemeVars（站長 12-23 主題色）', () => {
   it.each([undefined, null, '', 'red', '#12345', '#12345g', 'red;}body{display:none'])('沒設或格式不對（%s）回 null，維持原本配色', (value) => {
     expect(buildTeamThemeVars(value)).toBeNull();
@@ -32,6 +38,8 @@ describe('buildTeamThemeVars（站長 12-23 主題色）', () => {
       const v = buildTeamThemeVars(hex)!;
       expect(contrast(v['--tt-ink']!, '#edf1f6'), `${hex} 淺色文字`).toBeGreaterThanOrEqual(4.5);
       expect(contrast(v['--tt-ink-dark']!, '#262e40'), `${hex} 深色文字`).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(v['--tt-ink']!, tinted('#edf1f6', hex)), `${hex} 淺色標籤`).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(v['--tt-ink-dark']!, tinted('#262e40', hex)), `${hex} 深色標籤`).toBeGreaterThanOrEqual(4.5);
       expect(contrast(v['--tt-on']!, v['--tt-fill']!), `${hex} 按鈕字`).toBeGreaterThanOrEqual(4.5);
       expect(contrast(v['--tt-on']!, v['--tt-fill-end']!), `${hex} 按鈕字（漸層尾）`).toBeGreaterThanOrEqual(4.5);
     }

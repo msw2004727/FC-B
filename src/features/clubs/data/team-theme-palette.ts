@@ -14,6 +14,8 @@ const TEXT_CONTRAST = 4.8;
 /** 淺色卡片最暗的底、深色卡片最亮的底（team-detail-poster.css 的 #edf1f6、#262e40）。 */
 const LIGHT_CARD: Rgb = [237, 241, 246];
 const DARK_CARD: Rgb = [38, 46, 64];
+/** 卡片淡色加標籤底色，最多約疊這麼多主題色（team-theme.css）。 */
+const TINT = 0.3;
 /** 超過這個亮度的主題色（黃、淺綠…）按鈕改用深色字，不把顏色壓暗。 */
 const BRIGHT_LUMINANCE = 0.4;
 
@@ -38,10 +40,10 @@ function contrast(a: Rgb, b: Rgb): number {
 }
 
 /** 往黑或白調，直到與底色的對比足夠；本來就夠就維持原色。 */
-function readableOn(color: Rgb, background: Rgb, toward: Rgb): Rgb {
+function readableOn(color: Rgb, backgrounds: readonly Rgb[], toward: Rgb): Rgb {
   for (let amount = 0; amount < 1; amount += 0.04) {
     const next = mix(color, toward, amount);
-    if (contrast(next, background) >= TEXT_CONTRAST) return next;
+    if (backgrounds.every((bg) => contrast(next, bg) >= TEXT_CONTRAST)) return next;
   }
   return toward;
 }
@@ -53,11 +55,12 @@ export function buildTeamThemeVars(value: unknown): Record<string, string> | nul
   const n = parseInt(hex.slice(1), 16);
   const raw: Rgb = [n >> 16, (n >> 8) & 255, n & 255];
   const bright = luminance(raw) > BRIGHT_LUMINANCE;
-  const fill = bright ? raw : readableOn(raw, WHITE, BLACK);
-  const inkDark = readableOn(raw, DARK_CARD, WHITE);
+  const fill = bright ? raw : readableOn(raw, [WHITE], BLACK);
+  // 標籤與圖示底疊了一層主題色，有疊色與沒疊色的底都要夠清楚。
+  const inkDark = readableOn(raw, [DARK_CARD, mix(DARK_CARD, raw, TINT)], WHITE);
   return {
     '--tt-rgb': raw.join(','),
-    '--tt-ink': `rgb(${readableOn(raw, LIGHT_CARD, BLACK).join(',')})`,
+    '--tt-ink': `rgb(${readableOn(raw, [LIGHT_CARD, mix(LIGHT_CARD, raw, TINT)], BLACK).join(',')})`,
     '--tt-ink-dark': `rgb(${inkDark.join(',')})`,
     '--tt-ink-dark-rgb': inkDark.join(','),
     '--tt-fill': `rgb(${fill.join(',')})`,

@@ -108,8 +108,7 @@ describe('teams-glass.css：俱樂部列表液態光澤', () => {
 
   it('TeamsPage 引入本檔、外層帶 teams-root', () => {
     const src = readFileSync(resolve(process.cwd(), 'src/features/clubs/pages/TeamsPage.tsx'), 'utf8');
-    // 主題色要在玻璃底之後載入才蓋得過同權重的規則
-    expect(src).toContain("import '../legacy/teams-glass.css';\nimport '../legacy/team-theme.css';");
+    expect(src).toContain("import '../legacy/teams-glass.css';");
     expect(src).toContain('<div class="legacy-ui teams-root">');
   });
 });
