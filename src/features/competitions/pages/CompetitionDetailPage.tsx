@@ -1438,6 +1438,7 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
             onOpenStandings={needRanking}
             venues={competition.venues}
             onOpenMatch={(mtId) => route(`/competitions/${cid}/matches/${mtId}/live`)}
+            readMatch={(mtId) => env.repo.getMatch(cid, mtId)}
             scorerState={scorerState}
             onOpenScorers={openScorers}
             renderStandings={(docs) => (

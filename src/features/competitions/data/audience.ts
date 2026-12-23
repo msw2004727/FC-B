@@ -6,7 +6,7 @@ import type { ServerEvent } from '../live/data/types';
 import type { VoidMark } from '../live/types';
 import type { EntryDoc, MatchClock, MatchStatus, SummaryEntry } from './types';
 import { matchDayOf } from './match-day';
-import { liveLinksOf, type LiveLink } from '../live-link/platforms';
+import { highlightsOf, liveLinksOf, type HighlightItem, type LiveLink } from '../live-link/platforms';
 
 export const LOG_PAGE = 100;
 export const LOG_MAX = 200;
@@ -46,6 +46,8 @@ export interface AudienceMatch {
   cancelReason: string | null;
   /** 直播連結（站長 12-09）。沒有就沒有這個鍵。 */
   live?: LiveLink[];
+  /** 精華。沒有就沒有這個鍵。 */
+  hl?: HighlightItem[];
 }
 
 export type AudienceMatchResult =
@@ -407,12 +409,18 @@ export function audienceMatchFromDoc(id: string, raw: unknown): AudienceMatch | 
     scoreCorrectedAt: timeMillis(raw.scoreCorrectedAt),
     cancelReason: text(raw.cancelReason),
     ...liveOf(raw.live),
+    ...highlightOf(raw.hl),
   };
 }
 
 function liveOf(raw: unknown): { live?: LiveLink[] } {
   const live = liveLinksOf(raw);
   return live.length ? { live } : {};
+}
+
+function highlightOf(raw: unknown): { hl?: HighlightItem[] } {
+  const hl = highlightsOf(raw);
+  return hl.length ? { hl } : {};
 }
 
 function eventSide(value: unknown): 'home' | 'away' | null {

@@ -33,6 +33,7 @@ import {
   cpHostRecordResult,
   cpHostRescheduleMatch,
   cpHostSetMatchLive,
+  cpHostSetMatchHighlights,
   cpHostShiftMatchDay,
   cpHostSwapMatches,
   cpHostCancelMatch,
@@ -92,6 +93,8 @@ import {
   type CpRevertReviewResult,
   type TieMethod,
 } from './data/cp-callables';
+import type { CpLinkInput } from './data/cp-callables';
+import type { HighlightItem, LiveLink } from './live-link/platforms';
 import { CpCallError } from './data/cp-callables';
 import type { PaymentStatusWrite } from './data/types';
 import {
@@ -158,7 +161,8 @@ export interface CpActions {
     venueIdx: number | null;
     force?: boolean;
   }): Promise<unknown>;
-  setMatchLive(input: { cid: string; mtId: string; links: string[] }): Promise<unknown>;
+  setMatchLive(input: { cid: string; mtId: string; links: CpLinkInput[]; expected: LiveLink[] }): Promise<unknown>;
+  setMatchHighlights(input: { cid: string; mtId: string; items: CpLinkInput[]; expected: HighlightItem[] }): Promise<unknown>;
   shiftMatchDay(input: {
     cid: string;
     fromDate: string;
@@ -283,6 +287,7 @@ export const liveCpActions: CpActions = {
   resizeDivision: cpHostResizeDivision,
   rescheduleMatch: cpHostRescheduleMatch,
   setMatchLive: cpHostSetMatchLive,
+  setMatchHighlights: cpHostSetMatchHighlights,
   shiftMatchDay: cpHostShiftMatchDay,
   swapMatches: cpHostSwapMatches,
   postNotice: cpHostPostNotice,

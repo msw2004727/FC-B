@@ -11,6 +11,7 @@ import type { CompetitionCategory, CompetitionCover, CompetitionOrgs, DivisionIn
 import type { RichDoc } from '@/ui/rich-text';
 import { getCpFirebase } from './cp-firebase';
 import { tallyCall } from '@/core/tally';
+import type { HighlightItem, LiveLink } from '../live-link/platforms';
 
 export type CpCallableName = 'cpHost' | 'cpEntry' | 'cpParticipant';
 
@@ -605,9 +606,20 @@ export function cpHostRescheduleMatch(input: {
   }));
 }
 
-/** 場次直播連結（站長 12-09）：links 是主辦貼的網址，空陣列＝清除。後端只存 { p, id }，不動 rev。 */
-export function cpHostSetMatchLive(input: { cid: string; mtId: string; links: string[] }): Promise<unknown> {
-  return callAction('cpHost', payload('setMatchLive', { cid: input.cid, mtId: input.mtId, links: input.links }));
+/** 主辦送出的一筆連結：網址＋選填名稱。 */
+export interface CpLinkInput {
+  url: string;
+  name?: string;
+}
+
+/** 場次直播連結（站長 12-09）：空陣列＝清除，不動 rev。expected＝打開面板時讀到的清單，和現值不同回 LIVE_CHANGED。 */
+export function cpHostSetMatchLive(input: { cid: string; mtId: string; links: CpLinkInput[]; expected: LiveLink[] }): Promise<unknown> {
+  return callAction('cpHost', payload('setMatchLive', { cid: input.cid, mtId: input.mtId, links: input.links, expected: input.expected }));
+}
+
+/** 場次精華（只收 YouTube）。整個賽事結束後仍可改；expected 必填。 */
+export function cpHostSetMatchHighlights(input: { cid: string; mtId: string; items: CpLinkInput[]; expected: HighlightItem[] }): Promise<unknown> {
+  return callAction('cpHost', payload('setMatchHighlights', { cid: input.cid, mtId: input.mtId, items: input.items, expected: input.expected }));
 }
 
 /** 整天順延。fromDate／toDate 是台北 YYYY-MM-DD。原因只進稽核。 */

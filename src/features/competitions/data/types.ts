@@ -1,6 +1,6 @@
 // 賽事第 2 步讀取模型。欄位照後端契約 §3；根文件沒有 hostUid。
 // 文件 id 是 Firestore 文件名稱，不是儲存欄位。
-import type { LiveLink } from '../live-link/platforms';
+import type { HighlightItem, LiveLink, SummaryLiveLink } from '../live-link/platforms';
 
 export type HostType = 'personal' | 'club';
 export type CompetitionSport = 'football';
@@ -472,6 +472,8 @@ export interface MatchDoc {
   cancelledAt: number | null;
   /** 直播連結（站長 12-09）。沒有就沒有這個鍵。 */
   live?: LiveLink[];
+  /** 精華（場次文件 hl）。沒有就沒有這個鍵。 */
+  hl?: HighlightItem[];
 }
 
 /** 契約 §1.4／§7 的摘要條目。id 是摘要 map 的鍵。 */
@@ -500,7 +502,9 @@ export interface SummaryEntry {
    */
   cr?: string;
   /** 直播連結（摘要片欄位 lv）。沒有就不寫。 */
-  lv?: LiveLink[];
+  lv?: SummaryLiveLink[];
+  /** 精華數量（摘要片欄位 hn）。0 不寫。 */
+  hn?: number;
 }
 
 /**

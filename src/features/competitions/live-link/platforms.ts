@@ -8,6 +8,21 @@ export type LivePlatformKey = 'youtube' | 'discord' | 'xbotgo';
 export interface LiveLink {
   p: LivePlatformKey;
   id: string;
+  /** 主辦填的名稱（選填，最多 LINK_NAME_MAX 字）。 */
+  n?: string;
+}
+
+/** 摘要 lv：每個平台只放第一個連結；c＝該平台的數量（2 個以上才有）。 */
+export interface SummaryLiveLink {
+  p: LivePlatformKey;
+  id: string;
+  c?: number;
+}
+
+/** 精華（場次文件 hl）：只收 YouTube。 */
+export interface HighlightItem {
+  id: string;
+  n?: string;
 }
 
 export interface LivePlatform {
@@ -82,7 +97,10 @@ export const PLATFORMS: readonly LivePlatform[] = Object.freeze([
   },
 ]);
 
-export const LIVE_LINKS_MAX = PLATFORMS.length;
+// 上限與後端 functions-cp live-platforms.ts 相同。
+export const LIVE_LINKS_MAX = 10;
+export const HIGHLIGHTS_MAX = 12;
+export const LINK_NAME_MAX = 20;
 /** 與後端 functions-cp live-platforms.ts 的 LIVE_URL_MAX 相同。 */
 export const LIVE_URL_MAX = 300;
 
@@ -105,17 +123,76 @@ export function parseLiveUrl(raw: string): LiveLink | null {
   return id && plat.idOk(id) ? { p: plat.key, id } : null;
 }
 
-/** 讀取端：資料庫來的值再驗一次，不合格、重複平台的丟掉。 */
+/** 主辦貼的精華網址：同一套解析，只收 YouTube。 */
+export function parseHighlightUrl(raw: string): LiveLink | null {
+  const link = parseLiveUrl(raw);
+  return link?.p === 'youtube' ? link : null;
+}
+
+/** 精華的嵌入網址：使用者點了才載，所以自動播放、不靜音。 */
+export function highlightEmbedUrl(id: string): string {
+  return `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&playsinline=1&rel=0`;
+}
+
+/** YouTube 封面固定樣板（只用驗過的 ID 組）。 */
+export function ytCover(id: string): string {
+  return `https://i.ytimg.com/vi/${id}/mqdefault.jpg`;
+}
+
+function storedName(raw: unknown): { n?: string } {
+  return typeof raw === 'string' && raw !== '' && [...raw].length <= LINK_NAME_MAX ? { n: raw } : {};
+}
+
+function validLink(x: unknown): LiveLink | null {
+  if (!x || typeof x !== 'object') return null;
+  const { p, id } = x as { p?: unknown; id?: unknown };
+  const plat = platformOf(p);
+  return plat && typeof id === 'string' && plat.idOk(id) ? { p: plat.key, id } : null;
+}
+
+/**
+ * 讀取端（場次文件 live）：資料庫來的值再驗一次，不合格、同平台同 ID 重複的丟掉。
+ * 同平台可多筆。結果要和後端 storedLiveLinks 一致，它是主辦儲存時 expected 的比對對象。
+ */
 export function liveLinksOf(raw: unknown): LiveLink[] {
   if (!Array.isArray(raw)) return [];
   const out: LiveLink[] = [];
   for (const x of raw.slice(0, LIVE_LINKS_MAX)) {
-    if (!x || typeof x !== 'object') continue;
-    const { p, id } = x as { p?: unknown; id?: unknown };
-    const plat = platformOf(p);
-    if (plat && typeof id === 'string' && plat.idOk(id) && !out.some((o) => o.p === plat.key)) out.push({ p: plat.key, id });
+    const link = validLink(x);
+    if (link && !out.some((o) => o.p === link.p && o.id === link.id)) out.push({ ...link, ...storedName((x as { n?: unknown }).n) });
   }
   return out;
+}
+
+/** 讀取端（摘要 lv）：每平台一筆；c 只在 2～10 的整數時帶。舊前端只挑 p、id，多一個 c 不影響。 */
+export function summaryLiveOf(raw: unknown): SummaryLiveLink[] {
+  if (!Array.isArray(raw)) return [];
+  const out: SummaryLiveLink[] = [];
+  for (const x of raw.slice(0, LIVE_LINKS_MAX)) {
+    const link = validLink(x);
+    if (!link || out.some((o) => o.p === link.p)) continue;
+    const c = (x as { c?: unknown }).c;
+    out.push(typeof c === 'number' && Number.isInteger(c) && c >= 2 ? { ...link, c: Math.min(c, LIVE_LINKS_MAX) } : link);
+  }
+  return out;
+}
+
+/** 讀取端（場次文件 hl）。 */
+export function highlightsOf(raw: unknown): HighlightItem[] {
+  if (!Array.isArray(raw)) return [];
+  const out: HighlightItem[] = [];
+  const ok = platformOf('youtube')!.idOk;
+  for (const x of raw.slice(0, HIGHLIGHTS_MAX)) {
+    if (!x || typeof x !== 'object') continue;
+    const { id, n } = x as { id?: unknown; n?: unknown };
+    if (typeof id === 'string' && ok(id) && !out.some((o) => o.id === id)) out.push({ id, ...storedName(n) });
+  }
+  return out;
+}
+
+/** 摘要 hn：沒有精華就是 0。 */
+export function highlightCountOf(raw: unknown): number {
+  return typeof raw === 'number' && Number.isInteger(raw) && raw > 0 ? Math.min(raw, HIGHLIGHTS_MAX) : 0;
 }
 
 /** 回填主辦面板：把存的 { p, id } 轉回可讀網址。 */

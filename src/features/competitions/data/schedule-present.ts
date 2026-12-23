@@ -1,4 +1,4 @@
-import type { LiveLink } from '../live-link/platforms';
+import type { SummaryLiveLink } from '../live-link/platforms';
 // 賽程、積分榜、預熱倒數、進行中條的純函式。不讀時鐘、不讀網路。
 // 分組用台北日曆（format.taipeiParts）。文案裡的「今天」「時間待定」由呼叫端傳入。
 
@@ -34,7 +34,11 @@ export interface ScheduleMatch {
   homeLogo: string | null;
   awayLogo: string | null;
   /** 直播連結（原型）。沒有是空陣列或缺。 */
-  liveLinks?: LiveLink[];
+  liveLinks?: SummaryLiveLink[];
+  /** 精華數量。 */
+  highlights?: number;
+  /** 這一場打完了（終場、已確認、棄權）：直播圖示的朗讀改「回放」。 */
+  ended?: boolean;
 }
 
 export interface ScheduleDay {
@@ -310,6 +314,8 @@ function matchOf(
     homeLogo: entry.h.l ?? null,
     awayLogo: entry.a.l ?? null,
     ...(entry.lv ? { liveLinks: entry.lv } : {}),
+    ...(entry.hn ? { highlights: entry.hn } : {}),
+    ...(entry.st === 'finished' || entry.st === 'confirmed' || entry.st === 'walkover' ? { ended: true } : {}),
   };
 }
 

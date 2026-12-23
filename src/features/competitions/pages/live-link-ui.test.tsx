@@ -115,16 +115,23 @@ function match(partial: Partial<MatchDoc> & Pick<MatchDoc, 'id' | 'status'>): Ma
   };
 }
 
-function hostEnv(rows: MatchDoc[], setMatchLive: CpInjectedEnv['actions']['setMatchLive']): CpInjectedEnv {
+function hostEnv(rows: MatchDoc[], setMatchLive: CpInjectedEnv['actions']['setMatchLive'], actions: Partial<CpInjectedEnv['actions']> = {}): CpInjectedEnv {
   return {
     actor: hostActor,
     repo: createFakeCpRepo(),
-    actions: { ...idleActions(), setMatchLive },
+    actions: { ...idleActions(), setMatchLive, ...actions },
     now: taipeiMs(2027, 1, 9, 12, 0),
     route: { cid: 'cup' },
     bundle: { competition: competition(), divisions: [adultDivision], entries: [], roster: [], privates: [], staff: { uid: 'uid_host', roles: ['host'] } },
     matches: rows,
   };
+}
+
+function openMenu(): HTMLElement {
+  const row = document.querySelector('.cph-mg') as HTMLElement;
+  const more = within(row).queryByRole('button', { name: /^更多 / });
+  if (more) fireEvent.click(more);
+  return row;
 }
 
 function openLiveSheet(): void {
@@ -137,52 +144,167 @@ function drawHost(env: CpInjectedEnv) {
   return render(<LocationProvider><CpEnvProvider value={env}><HostMatchesPage /></CpEnvProvider></LocationProvider>);
 }
 
+const addInput = (label = '新增直播網址') => screen.getByLabelText(label) as HTMLInputElement;
+const paste = (value: string, label?: string) => fireEvent.input(addInput(label), { target: { value } });
+const saveButton = () => screen.getByRole('button', { name: '儲存' }) as HTMLButtonElement;
+const rowsInSheet = () => document.querySelectorAll('.lvl-ed li');
+
 describe('主辦：⋮ → 直播連結', () => {
-  it('貼網址自動認平台；送出原始網址給後端；成功後關閉', async () => {
+  it('貼網址就加入清單；同平台可多筆、重複就地提示；送出帶名稱與 expected', async () => {
     const setMatchLive = vi.fn(async () => ({}));
     drawHost(hostEnv([match({ id: 'mt_1', status: 'scheduled' })], setMatchLive));
     openLiveSheet();
-    const input = await screen.findByLabelText('直播網址') as HTMLInputElement;
-    fireEvent.input(input, { target: { value: 'https://example.com/x' } });
+    await screen.findByLabelText('新增直播網址');
+    paste('https://example.com/x');
     expect(await screen.findByText(/認不出這個網址/)).toBeTruthy();
-    expect((screen.getByRole('button', { name: '儲存' }) as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.input(input, { target: { value: 'https://youtu.be/aqz-KE-bpKQ' } });
-    fireEvent.click(screen.getByRole('button', { name: '＋ 新增連結' }));
-    const second = document.getElementById('cp-live-1') as HTMLInputElement;
-    fireEvent.input(second, { target: { value: 'https://www.youtube.com/watch?v=4t4AQ15yj1M' } });
-    expect(await screen.findByText('YouTube 已經有一個連結')).toBeTruthy();
-    fireEvent.input(second, { target: { value: 'https://discord.gg/demo-cup' } });
-    fireEvent.click(screen.getByRole('button', { name: '＋ 新增連結' }));
-    const third = document.getElementById('cp-live-2') as HTMLInputElement;
-    fireEvent.input(third, { target: { value: 'https://s.xbotgo.com/j/t16k6j' } });
-    expect(screen.queryByRole('button', { name: '＋ 新增連結' })).toBeNull(); // 三個平台各一欄就滿了
-    fireEvent.click(screen.getByRole('button', { name: '儲存' }));
+    expect(saveButton().disabled).toBe(true);
+    paste('https://youtu.be/aqz-KE-bpKQ');
+    await waitFor(() => expect(rowsInSheet()).toHaveLength(1));
+    expect(addInput().value).toBe('');
+    paste('https://www.youtube.com/watch?v=aqz-KE-bpKQ');
+    expect(await screen.findByText('這個連結已經加過了')).toBeTruthy();
+    expect(saveButton().disabled).toBe(true);
+    paste('https://www.youtube.com/watch?v=4t4AQ15yj1M');
+    await waitFor(() => expect(rowsInSheet()).toHaveLength(2));
+    expect(screen.getByText('2／10')).toBeTruthy();
+    fireEvent.input(screen.getByLabelText('名稱 1'), { target: { value: '  主鏡頭  ' } });
+    fireEvent.click(saveButton());
     await waitFor(() => expect(setMatchLive).toHaveBeenCalledWith({
-      cid: 'cup', mtId: 'mt_1', links: ['https://youtu.be/aqz-KE-bpKQ', 'https://discord.gg/demo-cup', 'https://s.xbotgo.com/j/t16k6j'],
+      cid: 'cup', mtId: 'mt_1', expected: [],
+      links: [{ url: 'https://www.youtube.com/watch?v=aqz-KE-bpKQ', name: '主鏡頭' }, { url: 'https://www.youtube.com/watch?v=4t4AQ15yj1M' }],
     }));
-    await waitFor(() => expect(screen.queryByLabelText('直播網址')).toBeNull());
+    await waitFor(() => expect(screen.queryByLabelText('新增直播網址')).toBeNull());
   });
 
-  it('已有連結時回填；清空儲存＝送空陣列；後端拒絕顯示原因、面板留著', async () => {
-    const setMatchLive = vi.fn(async () => { throw new CpCallError('LIVE_LINK_NOT_ALLOWED', { field: 'links.0' }); });
-    drawHost(hostEnv([match({ id: 'mt_1', status: 'live', live: [YT] })], setMatchLive));
+  it('手打不自動加入；按 Enter 加入，沒按直接儲存也會帶上', async () => {
+    const setMatchLive = vi.fn(async () => ({}));
+    drawHost(hostEnv([match({ id: 'mt_1', status: 'scheduled' })], setMatchLive));
     openLiveSheet();
-    const input = await screen.findByLabelText('直播網址') as HTMLInputElement;
-    expect(input.value).toBe('https://www.youtube.com/watch?v=aqz-KE-bpKQ');
-    fireEvent.input(input, { target: { value: '' } });
-    fireEvent.click(screen.getByRole('button', { name: '儲存' }));
-    await waitFor(() => expect(setMatchLive).toHaveBeenCalledWith({ cid: 'cup', mtId: 'mt_1', links: [] }));
-    expect(await screen.findByText('直播連結不合規定')).toBeTruthy();
-    expect(screen.getByLabelText('直播網址')).toBeTruthy();
+    await screen.findByLabelText('新增直播網址');
+    const typeIn = async (text: string) => {
+      for (let i = 1; i <= text.length; i += 1) {
+        paste(text.slice(0, i));
+        await waitFor(() => expect(addInput().value).toBe(text.slice(0, i)));
+      }
+    };
+    await typeIn('https://discord.gg/abc');
+    expect(rowsInSheet()).toHaveLength(0);
+    fireEvent.keyDown(addInput(), { key: 'Enter' });
+    await waitFor(() => expect(rowsInSheet()).toHaveLength(1));
+    await typeIn('https://discord.gg/xyz');
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(setMatchLive).toHaveBeenCalledWith(expect.objectContaining({
+      links: [{ url: 'https://discord.gg/abc' }, { url: 'https://discord.gg/xyz' }],
+    })));
   });
 
-  it('已取消的場次沒有「直播連結」', () => {
+  it('回填現有清單當 expected（含名稱）；✕ 移除；後端拒絕顯示原因、面板與輸入留著', async () => {
+    const setMatchLive = vi.fn(async () => { throw new CpCallError('BANNED_WORD', { field: 'links.0.name' }); });
+    const live: LiveLink[] = [{ ...YT, n: '主鏡頭' }, DC];
+    drawHost(hostEnv([match({ id: 'mt_1', status: 'live', live })], setMatchLive));
+    openLiveSheet();
+    await screen.findByLabelText('新增直播網址');
+    expect((screen.getByLabelText('名稱 1') as HTMLInputElement).value).toBe('主鏡頭');
+    expect(screen.getByText('youtube.com/watch?v=aqz-KE-bpKQ')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '移除 discord.gg/demo-cup' }));
+    await waitFor(() => expect(rowsInSheet()).toHaveLength(1));
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(setMatchLive).toHaveBeenCalledWith({
+      cid: 'cup', mtId: 'mt_1', expected: live, links: [{ url: 'https://www.youtube.com/watch?v=aqz-KE-bpKQ', name: '主鏡頭' }],
+    }));
+    expect(await screen.findByText('名稱包含不允許的字詞')).toBeTruthy();
+    expect(rowsInSheet()).toHaveLength(1);
+    expect((screen.getByLabelText('名稱 1') as HTMLInputElement).value).toBe('主鏡頭');
+  });
+
+  it('存成功後再打開，expected 用伺服器回傳的清單', async () => {
+    const setMatchLive = vi.fn(async () => ({ mtId: 'mt_1', live: [{ ...YT, n: '清理過' }] }));
+    drawHost(hostEnv([match({ id: 'mt_1', status: 'live' })], setMatchLive));
+    openLiveSheet();
+    await screen.findByLabelText('新增直播網址');
+    paste('https://youtu.be/aqz-KE-bpKQ');
+    await waitFor(() => expect(rowsInSheet()).toHaveLength(1));
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(screen.queryByLabelText('新增直播網址')).toBeNull());
+    openLiveSheet();
+    await screen.findByLabelText('新增直播網址');
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(setMatchLive).toHaveBeenLastCalledWith(expect.objectContaining({ expected: [{ ...YT, n: '清理過' }] })));
+  });
+
+  it('LIVE_CHANGED：顯示訊息、不能再存；關閉後重讀該場，再打開是新的清單', async () => {
+    const setMatchLive = vi.fn(async () => { throw new CpCallError('LIVE_CHANGED', {}); });
+    const env = hostEnv([match({ id: 'mt_1', status: 'live', live: [YT] })], setMatchLive);
+    const getMatch = vi.fn(async () => match({ id: 'mt_1', status: 'live', live: [DC] }));
+    env.repo.getMatch = getMatch;
+    drawHost(env);
+    openLiveSheet();
+    await screen.findByLabelText('新增直播網址');
+    fireEvent.click(saveButton());
+    expect(await screen.findByText('連結剛被更新，請關閉後重新打開')).toBeTruthy();
+    expect(saveButton().disabled).toBe(true);
+    expect(getMatch).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: '取消' }));
+    await waitFor(() => expect(getMatch).toHaveBeenCalledWith('cup', 'mt_1'));
+    openLiveSheet();
+    expect(await screen.findByText('discord.gg/demo-cup')).toBeTruthy();
+    expect(screen.queryByText('youtube.com/watch?v=aqz-KE-bpKQ')).toBeNull();
+  });
+
+  it('滿 10 個：輸入欄停用並提示', async () => {
+    const live = Array.from({ length: 10 }, (_, i): LiveLink => ({ p: 'youtube', id: `video_0000${i}` }));
+    drawHost(hostEnv([match({ id: 'mt_1', status: 'live', live })], vi.fn()));
+    openLiveSheet();
+    await screen.findByLabelText('新增直播網址');
+    expect(addInput().disabled).toBe(true);
+    expect(screen.getByText('最多 10 個，移除一個才能再加')).toBeTruthy();
+    expect(screen.getByText('10／10')).toBeTruthy();
+  });
+
+  it('已取消的場次沒有「直播連結」「精華連結」', () => {
     drawHost(hostEnv([match({ id: 'mt_1', status: 'cancelled', cancelReason: '雨天', cancelledAt: 1 })], vi.fn()));
-    const row = document.querySelector('.cph-mg') as HTMLElement;
-    const more = within(row).queryByRole('button', { name: /^更多 / });
-    if (more) {
-      fireEvent.click(more);
-      expect(within(row).queryByRole('menuitem', { name: '直播連結' })).toBeNull();
-    }
+    const row = openMenu();
+    expect(within(row).queryByRole('menuitem', { name: '直播連結' })).toBeNull();
+    expect(within(row).queryByRole('menuitem', { name: '精華連結' })).toBeNull();
+  });
+});
+
+describe('主辦：⋮ → 精華連結', () => {
+  const openHl = () => fireEvent.click(within(openMenu()).getByRole('menuitem', { name: '精華連結' }));
+
+  it('整個賽事結束後，非管理員仍有「精華連結」、沒有「直播連結」', async () => {
+    const env = hostEnv([match({ id: 'mt_1', status: 'confirmed' })], vi.fn());
+    env.bundle = { ...env.bundle!, competition: competition({ endedAt: taipeiMs(2027, 1, 9, 11, 0), endedBy: 'host' }) };
+    drawHost(env);
+    const row = openMenu();
+    expect(within(row).getByRole('menuitem', { name: '精華連結' })).toBeTruthy();
+    expect(within(row).queryByRole('menuitem', { name: '直播連結' })).toBeNull();
+  });
+
+  it('草稿沒有「精華連結」', () => {
+    const env = hostEnv([match({ id: 'mt_1', status: 'scheduled' })], vi.fn());
+    env.bundle = { ...env.bundle!, competition: competition({ status: 'draft' }) };
+    drawHost(env);
+    expect(within(openMenu()).queryByRole('menuitem', { name: '精華連結' })).toBeNull();
+  });
+
+  it('只收 YouTube；預設名稱提示；送出帶 expected', async () => {
+    const setMatchHighlights = vi.fn(async () => ({}));
+    const hl = [{ id: 'aqz-KE-bpKQ', n: '進球' }];
+    drawHost(hostEnv([match({ id: 'mt_1', status: 'confirmed', hl })], vi.fn(), { setMatchHighlights }));
+    openHl();
+    await screen.findByLabelText('新增精華網址');
+    paste('https://discord.gg/demo-cup', '新增精華網址');
+    expect(await screen.findByText('請貼 YouTube 影片網址')).toBeTruthy();
+    expect(saveButton().disabled).toBe(true);
+    paste('https://youtu.be/4t4AQ15yj1M', '新增精華網址');
+    await waitFor(() => expect(rowsInSheet()).toHaveLength(2));
+    expect((screen.getByLabelText('名稱 2') as HTMLInputElement).placeholder).toBe('精華 2（名稱可不填）');
+    expect(screen.getByText('2／12')).toBeTruthy();
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(setMatchHighlights).toHaveBeenCalledWith({
+      cid: 'cup', mtId: 'mt_1', expected: hl,
+      items: [{ url: 'https://www.youtube.com/watch?v=aqz-KE-bpKQ', name: '進球' }, { url: 'https://www.youtube.com/watch?v=4t4AQ15yj1M' }],
+    }));
   });
 });
