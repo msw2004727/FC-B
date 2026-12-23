@@ -16,7 +16,7 @@
   box-sizing: border-box;
 }
 .ck-nowrap,
-.ck-btn,
+.ck .ck-btn,
 .ck-chip,
 .ck-row-label {
   white-space: nowrap;
@@ -40,7 +40,7 @@
   padding: 6px 8px;
   margin-bottom: 10px;
 }
-.ck-round {
+.ck .ck-round {
   width: 40px;
   height: 40px;
   border-radius: 50%;
@@ -122,8 +122,9 @@
   margin-left: 4px;
 }
 
-/* 按鈕 */
-.ck-btn {
+/* 按鈕：課程分頁畫在俱樂部頁（.legacy-ui）內，全站的 .legacy-ui button 會清掉底色、框線與字色，
+ * 所以按鈕類一律帶 .ck 前綴把權重拉高（站長 12-23）。 */
+.ck .ck-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -133,40 +134,40 @@
   padding: 0 16px;
   font-size: 13px;
   font-weight: 700;
-  background: var(--accent);
+  background: var(--primary-btn-bg, var(--accent));
   color: #fff;
-  border: 1px solid var(--accent);
+  border: 1px solid var(--primary-btn-bg, var(--accent));
   cursor: pointer;
   flex: 0 0 auto;
   max-width: 60%;
   font-family: inherit;
 }
-.ck-btn:disabled {
+.ck .ck-btn:disabled {
   cursor: default;
 }
-.ck-btn-o {
+.ck .ck-btn-o {
   background: var(--bg-card);
   color: var(--text-primary);
   border-color: var(--border);
 }
-.ck-btn-dis,
-.ck-btn-dis:disabled {
+.ck .ck-btn-dis,
+.ck .ck-btn-dis:disabled {
   background: var(--bg-elevated);
   color: var(--text-muted);
   border-color: var(--bg-elevated);
 }
-.ck-btn-red {
+.ck .ck-btn-red {
   background: var(--bg-card);
   color: var(--danger);
   border-color: var(--border);
 }
-.ck-btn-sm {
+.ck .ck-btn-sm {
   min-height: 36px;
   min-width: 56px;
   padding: 0 12px;
   font-size: 12px;
 }
-.ck-btn-blk {
+.ck .ck-btn-blk {
   display: flex;
   width: 100%;
   max-width: none;
@@ -290,7 +291,7 @@
 .ck-empty .ck-btn {
   margin-top: 12px;
 }
-.ck-ghost {
+.ck .ck-ghost {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -350,7 +351,7 @@
   text-overflow: ellipsis;
   font-variant-numeric: tabular-nums;
 }
-.ck-more {
+.ck .ck-more {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -458,7 +459,7 @@
 }
 
 /* 幫誰報名 */
-.ck-opt {
+.ck .ck-opt {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -489,18 +490,18 @@
   border: 2px solid var(--border);
   flex: 0 0 auto;
 }
-.ck-opt[aria-checked='true'] {
+.ck .ck-opt[aria-checked='true'] {
   border-color: var(--accent);
   background: var(--accent-bg);
 }
-.ck-opt[aria-checked='true'] .ck-opt-rd {
+.ck .ck-opt[aria-checked='true'] .ck-opt-rd {
   border: 5px solid var(--accent);
 }
-.ck-opt:disabled {
+.ck .ck-opt:disabled {
   opacity: 0.55;
   cursor: default;
 }
-.ck-opt-add {
+.ck .ck-opt-add {
   border-style: dashed;
   color: var(--accent);
   font-weight: 700;
@@ -558,3 +559,8 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* 報名彈窗畫在俱樂部頁外層，吃不到 team-theme.css，由 WhoSheet 帶 --tt-* 進來（站長 12-23 主題色） */
+.ck.has-theme { --accent: var(--tt-ink); --accent-bg: rgba(var(--tt-rgb), .12); }
+[data-theme="dark"] .ck.has-theme { --accent: var(--tt-ink-dark); --accent-bg: rgba(var(--tt-rgb), .26); }
+.ck.has-theme .ck-btn:not(.ck-btn-o):not(.ck-btn-dis):not(.ck-btn-red) { color: var(--tt-on); background: var(--tt-fill); border-color: var(--tt-fill); }

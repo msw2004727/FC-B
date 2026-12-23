@@ -989,6 +989,7 @@ function TeamDetailContent({
                 COURSES_ENABLED ? (
                   <LazyCourseTab
                     team={team}
+                    themeVars={themeVars}
                     viewer={viewer}
                     onLogin={() => {
                       void login();

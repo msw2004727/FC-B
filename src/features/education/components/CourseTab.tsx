@@ -28,6 +28,8 @@ import { IconPlus } from './icons';
 
 export interface CourseTabProps {
   team: TeamDoc;
+  /** 俱樂部主題色變數，交給報名彈窗。 */
+  themeVars?: Record<string, string> | null;
   viewer: ViewerView;
   repo?: CourseRepo;
   now?: () => number;
@@ -60,6 +62,7 @@ export function CourseTabBody({
   now = Date.now,
   onLogin,
   navigate,
+  themeVars = null,
 }: CourseTabProps & { ct: CourseT }): JSX.Element {
   const t = useT();
   const location = useLocation();
@@ -188,6 +191,7 @@ export function CourseTabBody({
           state={stateFor(data, sheetPlan.id)}
           onClose={() => setSheetPlanId(null)}
           onChanged={reload}
+          themeVars={themeVars}
         />
       ) : null}
     </div>
