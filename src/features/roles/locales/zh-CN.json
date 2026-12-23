@@ -127,7 +127,7 @@
     "admin.games.entry": {"title":"小遊戲管理","body":"允許進入小遊戲管理功能區，可管理射門遊戲、踢球遊戲等小遊戲的設定與排行榜。"},
     "admin.shop.entry": {"title":"二手商品管理","body":"允許進入二手商品管理功能區，可檢視與管理用戶刊登的二手運動用品。"},
     "admin.banners.entry": {"title":"首頁管理","body":"允許進入首頁管理功能區，可管理首頁輪播、排版順序、浮動廣告、贊助廣告與品牌開機畫面。"},
-    "admin.usage.entry": {"title":"使用分析","body":"允许进入使用分析，可查看各页面与功能的使用次数、流程完成率与失败原因。只有汇总数字，看不到个别用户。"},
+    "admin.usage.entry": {"title":"使用分析","body":"允許進入使用分析，可查看各頁面與功能的使用次數、流程完成率與失敗原因。只有加總數字，看不到個別用戶。"},
     "admin.dashboard.entry": {"title":"數據儀表板","body":"允許進入數據儀表板，可查看活動統計、用戶數據、報名趨勢等分析報表。"},
     "admin.seo.entry": {"title":"SEO 儀表板","body":"允許進入 SEO 儀表板，可查看 Google Search Console 同步的搜尋流量、關鍵字表現、頁面索引狀態、Rich Results 驗證等資料。資料為商業敏感資訊（競品會關注），請勿對外截圖分享。super_admin 已 INHERENT 鎖定此權限。"},
     "admin.themes.entry": {"title":"佈景主題","body":"允許進入佈景主題管理，可切換或自訂系統的視覺主題配色。"},
