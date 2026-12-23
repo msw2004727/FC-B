@@ -69,6 +69,12 @@ describe('抽屜加到桌面（3B）', () => {
     expect(document.querySelector('.pwa-modal-overlay.visible')).not.toBeNull();
   });
 
+  it('iOS App 內：不顯示下載按鈕，版本號仍在', async () => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (iPhone; CPU iPhone OS 27_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 ToosterXiOS/1.0');
+    expect(await openDrawer()).toBeNull();
+    expect(document.getElementById('home-version-tag')).not.toBeNull();
+  });
+
   it('可加入：字改「加到桌面」，點了呼叫加到桌面、不開教學', async () => {
     api.canCreateShortcut.mockResolvedValue(true);
     const btn = await openDrawer();
