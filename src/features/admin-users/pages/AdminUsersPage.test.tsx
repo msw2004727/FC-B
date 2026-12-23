@@ -809,6 +809,30 @@ describe('編輯用戶彈窗', () => {
     await waitFor(() => expect(mockCallFn).toHaveBeenCalledTimes(2));
   });
 
+  it('儲存失敗：進度環收回、從頭到尾不打勾，可再按一次並成功', async () => {
+    let reject: (err: Error) => void = () => undefined;
+    mockCallFn
+      .mockImplementationOnce(() => new Promise((_, fail) => { reject = fail; }))
+      .mockImplementationOnce(() => new Promise((resolve) => { setTimeout(() => resolve({ success: true, targetUid: 'a' }), 30); }));
+    await renderReady([makeUser('a', { name: 'Ann' })]);
+    fireEvent.click(within(cardOf('Ann')).getByText('編輯'));
+    typeInto('ue-phone', '0911');
+    const modal = document.getElementById('user-edit-modal') as HTMLElement;
+    let checked = false;
+    const watcher = new MutationObserver(() => { checked ||= modal.querySelector('.signup-ring-check') !== null; });
+    watcher.observe(modal, { childList: true, subtree: true });
+    fireEvent.click(screen.getByText('儲存'));
+    await waitFor(() => expect(modal.querySelector('.signup-ring-svg')).not.toBeNull());
+    await act(async () => { reject(new Error('boom')); });
+    await waitFor(() => expect((screen.getByText('儲存') as HTMLButtonElement).disabled).toBe(false));
+    expect(checked).toBe(false);
+    fireEvent.click(screen.getByText('儲存'));
+    await waitFor(() => expect(checked).toBe(true));
+    watcher.disconnect();
+    expect(mockCallFn).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(document.getElementById('user-edit-modal')).toBeNull());
+  });
+
   it('送出中不重複送出，也不能關閉彈窗', async () => {
     let release: (value: unknown) => void = () => undefined;
     mockCallFn.mockReturnValue(new Promise((resolve) => { release = resolve; }));

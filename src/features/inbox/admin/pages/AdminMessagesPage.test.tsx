@@ -496,6 +496,33 @@ describe('撰寫與發送（Callable 用 mock，不送真推播）', () => {
     expect(container.querySelectorAll('[data-msg-id]').length).toBe(2);
   });
 
+  it('發送失敗：進度環收回、從頭到尾不打勾，可再按一次並成功', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    let reject: (err: Error) => void = () => undefined;
+    state.callFn.mockImplementationOnce(() => new Promise((_, fail) => { reject = fail; }))
+      .mockImplementationOnce(() => new Promise((resolve) => { setTimeout(() => resolve({ success: true, delivered: 1 }), 30); }));
+    await renderPage();
+    fireEvent.click(screen.getByRole('button', { name: '＋ 發送' }));
+    const dialog = await screen.findByRole('dialog');
+    let checked = false;
+    const watcher = new MutationObserver(() => { checked ||= dialog.querySelector('.signup-ring-check') !== null; });
+    watcher.observe(dialog, { childList: true, subtree: true });
+    await typeInto('msg-title', '公告');
+    await typeInto('msg-body', '內容');
+    fireEvent.click(screen.getByRole('button', { name: '發送' }));
+    await waitFor(() => expect(dialog.querySelector('.signup-ring-svg')).not.toBeNull());
+    await waitFor(() => expect(state.callFn).toHaveBeenCalledTimes(1));
+    await act(async () => { reject(new Error('internal')); });
+    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: '發送' }).disabled).toBe(false));
+    expect(screen.getByRole('button', { name: '發送' }).textContent).toBe('發送');
+    expect(checked).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: '發送' }));
+    await waitFor(() => expect(checked).toBe(true));
+    watcher.disconnect();
+    expect(state.callFn).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
   it('非 admin 角色（有 admin.messages.entry）：對象只有俱樂部與指定用戶；不顯示原始 UID', async () => {
     await renderPage(ADMIN, 'coach');
     fireEvent.click(screen.getByRole('button', { name: '＋ 發送' }));
