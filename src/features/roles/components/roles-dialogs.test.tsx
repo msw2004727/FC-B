@@ -45,6 +45,15 @@ describe('T-079a 說明／確認框文字節點', () => {
     expect(screen.getByText('roles.ui.before：roles.ui.missing').tagName).toBe('P');
     expect(screen.getByRole('dialog').textContent).toContain('合成用戶');
   });
+  it.each([true, false])('確認鈕送出中 %s：轉圈與 aria-busy 同步', busy => {
+    const preview = prepareUserGrantChange({ uid: 'test-target', targetName: '合成用戶', document: null },
+      { kind: 'update_enabled' }, 'test-actor');
+    render(<RoleDiffConfirm preview={preview} catalog={[]} expanded busy={busy} onCancel={vi.fn()} onConfirm={vi.fn()} />);
+    const button = screen.getByText('roles.ui.confirm') as HTMLButtonElement;
+    expect(button.disabled).toBe(busy);
+    expect(button.getAttribute('aria-busy')).toBe(busy ? 'true' : null);
+    expect(button.querySelector('.busy-spinner') !== null).toBe(busy);
+  });
   it('C16 變更前的更新時間以可讀時間顯示，不外露原始時間戳結構', () => {
     const document = { uid: 'test-target', permissions: ['event.create'], enabled: true, updatedAt: { seconds: 1761800000, nanoseconds: 123000000 } };
     const preview = prepareUserGrantChange({ uid: 'test-target', targetName: '合成用戶', document },

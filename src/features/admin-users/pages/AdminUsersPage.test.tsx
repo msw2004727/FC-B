@@ -815,9 +815,12 @@ describe('編輯用戶彈窗', () => {
     await renderReady([makeUser('a', { name: 'Ann' })]);
     fireEvent.click(within(cardOf('Ann')).getByText('編輯'));
     typeInto('ue-phone', '0911');
+    expect(document.querySelector('#user-edit-modal .busy-spinner')).toBeNull();
     fireEvent.click(screen.getByText('儲存'));
     fireEvent.click(screen.getByText('儲存'));
     expect(mockCallFn).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('儲存').getAttribute('aria-busy')).toBe('true');
+    expect(screen.getByText('儲存').querySelector('.busy-spinner')).not.toBeNull();
     fireEvent.click(screen.getByText('取消'));
     expect(document.getElementById('user-edit-modal')).not.toBeNull();
     expect(toastMessages()).toContain('資料儲存中，請稍候');

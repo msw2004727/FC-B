@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { pushOverlay } from '@/core/overlay-back';
 import { useT } from '@/i18n/i18n';
 import type { CustomRoleInput } from '@/ui/drawer-menu';
+import { BusySpinner } from '@/ui/BusySpinner';
 import { lockBody } from '@/ui/Modal';
 import { toast } from '@/ui/Toast';
 
@@ -214,7 +215,8 @@ export function UserEditModal({
           <button type="button" class="outline-btn" onClick={requestClose}>
             {t('admin-users.modal.cancel')}
           </button>
-          <button type="button" class="primary-btn" disabled={busy} onClick={() => onSubmit(form)}>
+          <button type="button" class="primary-btn" disabled={busy} aria-busy={busy ? 'true' : undefined} onClick={() => onSubmit(form)}>
+            {busy ? <BusySpinner class="busy-spinner--gap" /> : null}
             {t('admin-users.modal.save')}
           </button>
         </div>

@@ -15,6 +15,7 @@ import { sortByFriendRank } from '@/core/friend-rank';
 import { useEffect, useRef, useState } from 'preact/hooks';
 
 import { useT } from '@/i18n/i18n';
+import { BusySpinner } from '@/ui/BusySpinner';
 import { toast } from '@/ui/Toast';
 import { loadTeams } from '@/features/clubs/data/teams-repo';
 import type { TeamDoc } from '@/features/clubs/data/types';
@@ -498,7 +499,8 @@ export function MessageComposeModal(props: MessageComposeModalProps): JSX.Elemen
         <label for="msg-schedule">{t('inbox.admin.compose.scheduleLabel')}</label>
         <input type="datetime-local" id="msg-schedule" value={schedule} onInput={(e) => setSchedule(e.currentTarget.value)} />
       </div>
-      <button type="button" class="primary-btn full-width" disabled={busy} onClick={() => void send()}>
+      <button type="button" class="primary-btn full-width" disabled={busy} aria-busy={busy ? 'true' : undefined} onClick={() => void send()}>
+        {busy ? <BusySpinner class="busy-spinner--gap" /> : null}
         {t('inbox.admin.compose.submit')}
       </button>
     </AdminOverlay>

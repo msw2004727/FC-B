@@ -1,4 +1,5 @@
 import { useT } from '@/i18n/i18n';
+import { BusySpinner } from '@/ui/BusySpinner';
 import { permissionName, type CatalogCategory } from '../data/permission-catalog';
 import { canonical, type RolePreview } from '../data/role-model';
 import { RolesDialog } from './RolesDialog';
@@ -35,7 +36,10 @@ export function RoleDiffConfirm({ preview, catalog, expanded, busy, onCancel, on
   };
   return <RolesDialog title={t('roles.ui.confirmTitle')} onClose={onCancel} busy={busy} footer={<>
     <button type="button" class="outline-btn" disabled={busy} onClick={onCancel}>{t('roles.ui.cancel')}</button>
-    <button type="button" class="primary-btn" disabled={busy} onClick={onConfirm}>{t('roles.ui.confirm')}</button>
+    <button type="button" class="primary-btn" disabled={busy} aria-busy={busy ? 'true' : undefined} onClick={onConfirm}>
+      {busy ? <BusySpinner class="busy-spinner--gap" /> : null}
+      {t('roles.ui.confirm')}
+    </button>
   </>}>
     {'targetName' in preview && <p>{preview.targetName}</p>}
     <p>{t(disabled ? 'roles.ui.turnedOff' : 'roles.ui.added')}：{list(preview.added)}</p>
