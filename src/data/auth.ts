@@ -534,6 +534,69 @@ async function exchangeLineAccessToken(accessToken: string, generation: number) 
   });
 }
 
+// ── iOS App 登入（App 用 LINE SDK 登入後把憑證交給網站；入口在 features/ios-login/bridge.ts）──
+
+export type AppSignInStart =
+  | { ok: true; generation: number }
+  | { ok: false; reason: 'busy' | 'signed_in' | 'unavailable' };
+
+/** App 登入開始前：沒有人登入、也沒有登入或登出在進行才放行。還原狀態讀不到不當成沒登入。 */
+export async function prepareAppSignIn(): Promise<AppSignInStart> {
+  const busy = (): boolean => signingOut || inflightSignIn !== null;
+  if (busy()) return { ok: false, reason: 'busy' };
+  try {
+    const { auth } = await withTimeout(getFirebase(), LIFF_STEP_TIMEOUT_MS, '讀取 Firebase');
+    await withTimeout(auth.authStateReady(), LIFF_STEP_TIMEOUT_MS, '等待 Auth 還原');
+    if (auth.currentUser) return { ok: false, reason: 'signed_in' };
+  } catch {
+    return { ok: false, reason: 'unavailable' };
+  }
+  if (busy()) return { ok: false, reason: 'busy' };
+  return { ok: true, generation: ++signInGeneration };
+}
+
+/**
+ * 用 App 交來的憑證登入。不記入登入次數統計（避免和網頁登入的數字混在一起）。
+ * 和網頁登入不同：開始之後若已有別人登入，這次作廢，而且不能動到別人的登入——
+ * - 送出前：currentUser 不是空的就不送。
+ * - 送出期間：Firebase 換上這次的登入者之前會先問 beforeAuthStateChanged，這時已有登入者就中止，不覆蓋。
+ * - 回來之後才發現作廢：currentUser 還是這次的登入者才登出。
+ */
+export async function signInWithAppToken(customToken: string, generation: number): Promise<void> {
+  let expired = false;
+  const stale = (): boolean => expired || signingOut || generation !== signInGeneration;
+  const release = holdForSignIn();
+  try {
+    const uid = await withTimeout((async () => {
+      const tokenUid = customTokenUid(customToken);
+      if (tokenUid === null) throw new Error('[auth] App 登入憑證格式不符');
+      const [authMod, { auth }] = await Promise.all([import('firebase/auth'), getFirebase()]);
+      const signedIn = () => auth.currentUser;
+      if (stale() || signedIn()) throw new Error('[auth] App 登入已作廢');
+      const stopGuard = authMod.beforeAuthStateChanged(auth, (next) => {
+        if (next?.uid === tokenUid && signedIn()) throw new Error('[auth] 已有登入者');
+      });
+      let user: Awaited<ReturnType<typeof authMod.signInWithCustomToken>>['user'];
+      try {
+        ({ user } = await authMod.signInWithCustomToken(auth, customToken));
+      } finally {
+        stopGuard();
+      }
+      if (stale() || signedIn() !== user) {
+        if (signedIn() === user) await authMod.signOut(auth);
+        throw new Error('[auth] App 登入已作廢');
+      }
+      return user.uid;
+    })(), LOGIN_TOKEN_TIMEOUT_MS, 'App 登入');
+    emitAuth(uid);
+  } catch (err) {
+    expired = true;
+    throw err;
+  } finally {
+    release();
+  }
+}
+
 /**
  * 僅 emulator 模式可用：以無簽章 custom token 直接登入。
  * 正式建置呼叫會拋錯。

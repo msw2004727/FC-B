@@ -21,6 +21,7 @@ import { ErrorFallback } from '@/ui/ErrorFallback';
 import { AppConfirmHost } from '@/ui/AppConfirm';
 import { ToastHost } from '@/ui/ToastHost';
 import { toast } from '@/ui/Toast';
+import { isIosApp } from '@/core/android-app';
 import { isChunkReloadScheduled, waitForChunkReloadCancelled } from '@/core/chunk-reload';
 import { holdForSignIn, leavingEnded } from '@/core/leaving';
 import { isModuleLoadFailure, moduleLoadFailedError } from '@/core/module-load-error';
@@ -284,6 +285,7 @@ export function App({
     const stopLiffPreinit = startMiniAppLiffPreinit();
     // 側邊選單改成延遲載入後，Android 的安裝提示事件仍要在開站時就接住（原本由選單掛載時綁定）。
     initPwaInstallListener();
+    if (isIosApp()) void import('@/features/ios-login/bridge').then((m) => m.installIosLogin(), () => undefined);
     let retryHandoff: (() => void) | undefined;
     if (LOGIN_HANDOFF_ENABLED) {
       let pending = false;
