@@ -1091,7 +1091,7 @@ describe('submitCreateTeam', () => {
 });
 
 describe('submitEditTeam', () => {
-  it('使用次數：編輯連同換隊徽與封面只算一次修改；建立後自動補隊徽不算', async () => {
+  it('使用次數：編輯連同換隊徽與封面只算一次修改；建立只算一次建立，自動補隊徽不另計', async () => {
     tallied.length = 0;
     await submitEditTeam(editInput({ images: { crestDataUrl: 'data:crest', coverDataUrl: 'data:cover' } }));
     expect(mocks.updateDoc).toHaveBeenCalledTimes(1);
@@ -1101,7 +1101,7 @@ describe('submitEditTeam', () => {
     mocks.updateDoc.mockClear();
     await submitCreateTeam(createInput({ images: { crestDataUrl: 'data:crest' } }));
     expect(mocks.updateDoc).toHaveBeenCalledTimes(1);
-    expect(tallied).toEqual([]);
+    expect(tallied).toEqual(['club_create']);
   });
 
   it('無新圖不碰圖片欄位；_docId 優先，未改職務不通知', async () => {
