@@ -386,7 +386,7 @@ describe('撰寫與發送（Callable 用 mock，不送真推播）', () => {
     expect(container.querySelector(`[data-msg-id="${docId}"]`)).not.toBeNull();
   });
 
-  it('發送中：按鈕轉圈、停用、不重複送出；完成後關閉彈窗', async () => {
+  it('發送中：按鈕跑進度環、停用、不重複送出；完成打勾後關閉彈窗', async () => {
     let release: (value: unknown) => void = () => undefined;
     state.callFn.mockReturnValue(new Promise((resolve) => { release = resolve; }));
     await renderPage();
@@ -394,15 +394,16 @@ describe('撰寫與發送（Callable 用 mock，不送真推播）', () => {
     await typeInto('msg-title', '公告');
     await typeInto('msg-body', '內容');
     const button = screen.getByRole('button', { name: '發送' }) as HTMLButtonElement;
-    expect(button.querySelector('.busy-spinner')).toBeNull();
+    expect(button.querySelector('.signup-ring-svg')).toBeNull();
     fireEvent.click(button);
     await waitFor(() => expect(state.callFn).toHaveBeenCalledTimes(1));
     expect(button.disabled).toBe(true);
     expect(button.getAttribute('aria-busy')).toBe('true');
-    expect(button.querySelector('.busy-spinner')).not.toBeNull();
+    expect(button.querySelector('.signup-ring-svg')).not.toBeNull();
     fireEvent.click(button);
     expect(state.callFn).toHaveBeenCalledTimes(1);
     await act(async () => { release({ success: true }); });
+    await waitFor(() => expect(button.querySelector('.signup-ring-check')).not.toBeNull());
     await waitFor(() => expect(document.getElementById('msg-title')).toBeNull());
   });
 

@@ -7,6 +7,7 @@ import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 
 import { useT } from '@/i18n/i18n';
+import { ActionRingButton, useActionRingControl } from '@/ui/action-ring';
 import { toast } from '@/ui/Toast';
 
 import { MSG_BODY_MAX, MSG_TITLE_MAX } from '../data/admin-message-model';
@@ -25,6 +26,7 @@ export function TemplateEditorModal({ onClose }: { onClose: () => void }): JSX.E
   const [state, setState] = useState<LoadState>({ status: 'loading' });
   const [drafts, setDrafts] = useState<EditableTemplate[]>([]);
   const [busy, setBusy] = useState(false);
+  const saveRing = useActionRingControl();
   const [attempt, setAttempt] = useState(0);
   const alive = useRef(true);
 
@@ -62,8 +64,10 @@ export function TemplateEditorModal({ onClose }: { onClose: () => void }): JSX.E
   async function saveAll(): Promise<void> {
     if (busy || state.status !== 'ready') return;
     setBusy(true);
+    saveRing.start();
     try {
       await saveTemplates(state.original, drafts);
+      await saveRing.succeed();
       toast.show({ message: t('inbox.admin.templates.saved'), tone: 'success' });
       onClose();
     } catch (err) {
@@ -71,6 +75,7 @@ export function TemplateEditorModal({ onClose }: { onClose: () => void }): JSX.E
       console.error('[updateNotifTemplate]', err);
       toast.show({ message: t('inbox.admin.templates.saveFailed'), tone: 'error' });
     } finally {
+      saveRing.fail();
       if (alive.current) setBusy(false);
     }
   }
@@ -147,14 +152,16 @@ export function TemplateEditorModal({ onClose }: { onClose: () => void }): JSX.E
           ))
           : null}
       </div>
-      <button
+      <ActionRingButton
         type="button"
         class="primary-btn full-width"
+        control={saveRing}
+        busyLabel={t('inbox.admin.templates.save')}
         disabled={busy || state.status !== 'ready'}
         onClick={() => void saveAll()}
       >
         {t('inbox.admin.templates.save')}
-      </button>
+      </ActionRingButton>
     </AdminOverlay>
   );
 }

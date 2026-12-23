@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { pushOverlay } from '@/core/overlay-back';
 import { useT } from '@/i18n/i18n';
 import type { CustomRoleInput } from '@/ui/drawer-menu';
-import { BusySpinner } from '@/ui/BusySpinner';
+import { ActionRingButton, type ActionRingControl } from '@/ui/action-ring';
 import { lockBody } from '@/ui/Modal';
 import { toast } from '@/ui/Toast';
 
@@ -28,6 +28,8 @@ export interface UserEditModalProps {
   customRoles: readonly CustomRoleInput[];
   /** 儲存中：鎖住按鈕並擋關閉（照 A 建立流程「資料儲存中，請稍候」）。 */
   busy: boolean;
+  /** 儲存鈕的進度環，由頁面依伺服器結果控制。 */
+  ring: ActionRingControl;
   onClose: () => void;
   onSubmit: (form: EditFormValues) => void;
 }
@@ -45,6 +47,7 @@ export function UserEditModal({
   actor,
   customRoles,
   busy,
+  ring,
   onClose,
   onSubmit,
 }: UserEditModalProps): JSX.Element {
@@ -215,10 +218,16 @@ export function UserEditModal({
           <button type="button" class="outline-btn" onClick={requestClose}>
             {t('admin-users.modal.cancel')}
           </button>
-          <button type="button" class="primary-btn" disabled={busy} aria-busy={busy ? 'true' : undefined} onClick={() => onSubmit(form)}>
-            {busy ? <BusySpinner class="busy-spinner--gap" /> : null}
+          <ActionRingButton
+            type="button"
+            class="primary-btn"
+            control={ring}
+            busyLabel={t('admin-users.modal.save')}
+            disabled={busy}
+            onClick={() => onSubmit(form)}
+          >
             {t('admin-users.modal.save')}
-          </button>
+          </ActionRingButton>
         </div>
       </div>
     </div>,

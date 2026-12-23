@@ -12,6 +12,7 @@ import { isAdminPlusRole } from '@/features/profile/components/legacy/profile-le
 import { useT } from '@/i18n/i18n';
 import { pushOverlay } from '@/core/overlay-back';
 import { appConfirm } from '@/ui/AppConfirm';
+import { useActionRingControl } from '@/ui/action-ring';
 import { EmptyState } from '@/ui/EmptyState';
 import { PageSpinner } from '@/ui/PageSpinner';
 import { getRuntimeRoleSequence, type CustomRoleInput } from '@/ui/drawer-menu';
@@ -127,6 +128,7 @@ export default function AdminUsersPage({
   // 刪除帳號申請面板（卡 F／G／H 前端，顧問 §3.1773、§3.1784）：只有 super_admin 看得到入口，按了才延遲載入。
   const [deletionPanel, setDeletionPanel] = useState<{ Panel: typeof AccountDeletionPanelType } | null>(null);
   const [busy, setBusy] = useState(false);
+  const saveRing = useActionRingControl();
   const [refreshing, setRefreshing] = useState(false);
 
   const loadSeqRef = useRef(0);
@@ -304,6 +306,7 @@ export default function AdminUsersPage({
 
     busyRef.current = true;
     setBusy(true);
+    saveRing.start();
     let response: AdminManageUserResponse;
     try {
       response = await manageAdminUser({
@@ -316,6 +319,7 @@ export default function AdminUsersPage({
     } catch (err: unknown) {
       // eslint-disable-next-line no-console
       console.error('[admin-users] saveUserEdit', err);
+      saveRing.fail();
       toast.show({ message: errorMessage(err, 'admin-users.toast.saveFailed'), tone: 'error' });
       busyRef.current = false;
       setBusy(false);
@@ -327,10 +331,15 @@ export default function AdminUsersPage({
     }
     setUsers((prev) => prev.map((user) =>
       user._docId === target._docId ? applyEditToUser(user, built.profileUpdates, built.role) : user));
-    setEditTarget(null);
-    toast.show({ message: t('admin-users.toast.updated', { name: target.name }), tone: 'success' });
-    busyRef.current = false;
-    setBusy(false);
+    // 打勾後才關窗；不 await，下面的稽核與日誌照舊立刻寫入，不被動畫延後。
+    const closeAfterCheck = async (): Promise<void> => {
+      await saveRing.succeed();
+      setEditTarget(null);
+      toast.show({ message: t('admin-users.toast.updated', { name: target.name }), tone: 'success' });
+      busyRef.current = false;
+      setBusy(false);
+    };
+    void closeAfterCheck();
     reloadIfDocMismatch(response, target);
 
     // 主操作已成功；以下皆 best-effort（失敗只 warn，不影響結果）。
@@ -693,6 +702,7 @@ export default function AdminUsersPage({
           actor={actor}
           customRoles={customRoles}
           busy={busy}
+          ring={saveRing}
           onClose={() => setEditTarget(null)}
           onSubmit={(form) => { handleSave(form).catch(() => undefined); }}
         />
