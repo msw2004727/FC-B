@@ -27,7 +27,7 @@ async function createTeam(): Promise<void> {
   const result = await submitCreateTeam({
     viewer: { uid: 'u1', displayName: '甲', hasPermission: () => true },
     values: {
-      type: 'general', sportTag: 'football', name: '測試俱樂部', nameEn: '', nationality: '台灣',
+      type: 'education', sportTag: 'football', name: '測試俱樂部', nameEn: '', nationality: '台灣',
       region: TW_REGIONS_WITH_OTHER[0]!, founded: '2026', contact: '', bio: '', eduAccepting: false,
       contactLinksEnabled: false, contactLinkDrafts: [],
       captain: { uid: 'u1', name: '甲' }, leaders: [{ uid: 'u1', name: '甲' }], coaches: [],
