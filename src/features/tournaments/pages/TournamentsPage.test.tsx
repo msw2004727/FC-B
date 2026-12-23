@@ -478,6 +478,25 @@ describe('回訪先顯示（記憶體快取，顧問 §3.233 ①）', () => {
     expect(sdk.getDocs).toHaveBeenCalledTimes(2);
   });
 
+  it('上次的卡片沒有選的運動：讀完前是載入中，不留空白也不先說沒有；伺服器剛補上就直接出現', async () => {
+    await renderLoaded();
+    cleanup();
+    setActiveSport('tennis');
+    try {
+      const release = pendingDocs();
+      render(<TournamentsPage />);
+      expect(names()).toEqual([]);
+      expect(document.querySelector('.reg-loading')).not.toBeNull();
+      expect(document.querySelector('[data-sport-all]')).toBeNull();
+      await act(async () => { release({ docs: [{ id: 'tc_new', data: () => ({ ...DOCS[0]!.data, sport: 'tennis' }) }] }); });
+      await waitFor(() => expect(names()).toEqual(['2027 春季聯賽']));
+      expect(document.querySelector('.reg-loading')).toBeNull();
+    } finally {
+      localStorage.removeItem('sporthub_active_sport');
+      _resetSportFilterForTest();
+    }
+  });
+
   it('先顯示期間不出現管理入口，伺服器回來且有權限才出現', async () => {
     mockUseViewer.mockReturnValue(MANAGER);
     await renderLoaded();
@@ -665,6 +684,7 @@ describe('運動選單（站長 12-22；12-23 改成和右上角同步）', () =
     const all = screen.getByRole('button', { name: '看全部運動' });
     expect(all.hasAttribute('data-sport-all')).toBe(true);
     fireEvent.click(all);
+    expect(document.activeElement).toBe(button());
     expect(getActiveSport()).toBe('all');
     expect(names()).toHaveLength(3);
     choose('籃球');

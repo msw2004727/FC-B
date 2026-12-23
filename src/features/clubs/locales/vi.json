@@ -10,6 +10,8 @@
     "leisure": "Giải trí"
   },
   "emptySport": "Chưa có câu lạc bộ {sport}",
+  "sport": "Môn",
+  "showAllSports": "Xem tất cả môn",
   "loadError": "Không thể tải thông tin câu lạc bộ. Vui lòng thử lại.",
   "retry": "Thử lại",
   "role": {

@@ -445,13 +445,13 @@ export default function TeamsPage(): JSX.Element {
             </button>
             {/* 看得到的是文字與箭頭，原生選單透明疊在上面（手機用系統選單，21 項好捲） */}
             <label class={`team-sport-pill${sportTag ? ' active' : ''}`}>
-              <span aria-hidden="true">{sportTag ? getPickerSportLabel(sportTag) : t('tournaments.sport')}</span>
+              <span aria-hidden="true">{sportTag ? getPickerSportLabel(sportTag) : t('clubs.sport')}</span>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="m6 9 6 6 6-6" />
               </svg>
               <select
                 id="team-sport-filter"
-                aria-label={t('tournaments.sport')}
+                aria-label={t('clubs.sport')}
                 value={sportTag}
                 onChange={(e) => setGlobalSport(e.currentTarget.value || 'all')}
               >
@@ -673,8 +673,12 @@ export default function TeamsPage(): JSX.Element {
                 {noSport ? (
                   <>
                     <p style="margin:0 0 .6rem">{t('clubs.emptySport', { sport: getPickerSportLabel(applied.sportTag) })}</p>
-                    <button type="button" class="team-sport-pill" data-sport-all="" onClick={() => setGlobalSport('all')}>
-                      {t('tournaments.showAllSports')}
+                    <button type="button" class="team-sport-pill" data-sport-all="" onClick={() => {
+                      // 這顆按鈕按下就消失，焦點先交給運動選單。
+                      document.getElementById('team-sport-filter')?.focus({ preventScroll: true });
+                      setGlobalSport('all');
+                    }}>
+                      {t('clubs.showAllSports')}
                     </button>
                   </>
                 ) : emptyMessage}

@@ -50,15 +50,22 @@ function isBlocked(): boolean {
 }
 
 export function SportReminder(): JSX.Element {
+  const t = useT();
   const path = useLocation().path || '/';
   const [sport, setSport] = useActiveSport();
   const [phase, setPhase] = useState<'idle' | 'waiting' | 'open'>(() => (getActiveSport() === 'all' ? 'idle' : 'waiting'));
   const notBefore = useRef(Date.now() + BOOT_DELAY_MS);
   const openedAt = useRef(0);
+  // 這次提醒說的是哪一項：開站時的，或右上角剛選的。頁內選單改了就不是它的事。
+  const reminding = useRef(getActiveSport());
+  // 泡泡讓給空白畫面時，仍讓螢幕閱讀器聽到一句。
+  const [quiet, setQuiet] = useState(false);
   const filtered = isFiltered(path);
 
   useLayoutEffect(() => {
     const pick = (next: string, targetPath: string): boolean => {
+      reminding.current = next as typeof reminding.current;
+      setQuiet(false);
       if (next === 'all') {
         setPhase('idle');
         return false;
@@ -73,9 +80,11 @@ export function SportReminder(): JSX.Element {
     };
   }, []);
 
-  // 從別處（首頁入口、活動頁的篩選、網址）改回全部運動也收掉。
+  // 從別處（首頁入口、頁內選單、網址）改了運動就收掉：使用者自己在頁面上選的，不必提醒。
   useEffect(() => {
-    if (sport === 'all') setPhase('idle');
+    if (sport !== 'all' && sport === reminding.current) return;
+    setPhase('idle');
+    setQuiet(false);
   }, [sport]);
 
   useEffect(() => {
@@ -87,6 +96,7 @@ export function SportReminder(): JSX.Element {
     const check = (): void => {
       // 空白畫面已經有同樣作用的按鈕（站長 12-23 看過的預覽），不重複提醒。
       if (Date.now() >= notBefore.current && document.querySelector('[data-sport-all]')) {
+        setQuiet(true);
         setPhase('idle');
         return;
       }
@@ -107,6 +117,9 @@ export function SportReminder(): JSX.Element {
   // aria-live 的外框常駐、只換內容，螢幕閱讀器才會唸。
   return (
     <div aria-live="polite">
+      {quiet && filtered && sport !== 'all' && (
+        <span class="sport-reminder-sr">{t('ui.sportReminder.only', { sport: getPickerSportLabel(sport) })}</span>
+      )}
       {phase === 'open' && filtered && sport !== 'all' && (
         <Bubble
           label={getPickerSportLabel(sport)}

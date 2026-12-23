@@ -10,6 +10,8 @@
     "leisure": "休閒"
   },
   "emptySport": "目前沒有{sport}俱樂部",
+  "sport": "運動",
+  "showAllSports": "看全部運動",
   "loadError": "無法載入俱樂部資料，請重試。",
   "retry": "重試",
   "role": {

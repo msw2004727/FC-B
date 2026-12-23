@@ -525,9 +525,10 @@ describe('TeamsPage M-114 filters', () => {
     setActiveSport('tennis');
     const { container } = render(<TeamsPage />);
     expect(await screen.findByText('clubs.emptySport 網球')).toBeTruthy();
-    const all = screen.getByRole('button', { name: 'tournaments.showAllSports' });
+    const all = screen.getByRole('button', { name: 'clubs.showAllSports' });
     expect(all.hasAttribute('data-sport-all')).toBe(true);
     fireEvent.click(all);
+    expect(document.activeElement?.id).toBe('team-sport-filter');
     expect(getActiveSport()).toBe('all');
     await screen.findByRole('link', { name: 'Alpha' });
     act(() => { setActiveSport('football'); });

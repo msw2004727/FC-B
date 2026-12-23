@@ -133,6 +133,32 @@ describe('SportReminder 切換後提醒', () => {
     expect(bubble()).toBeNull();
   });
 
+  it('頁內選單改運動：開站提醒取消、已出現的泡泡收掉，都不為新的運動再跳', () => {
+    mount('/teams', 'football');
+    act(() => { setActiveSport('basketball'); });
+    tick(BOOT_DELAY_MS + 5_000);
+    expect(bubble()).toBeNull();
+    pick('football', '/teams');
+    tick(900);
+    expect(bubble()).not.toBeNull();
+    act(() => { setActiveSport('tennis'); });
+    tick(0);
+    expect(bubble()).toBeNull();
+    tick(10_000);
+    expect(bubble()).toBeNull();
+  });
+
+  it('不跳泡泡的空白畫面仍讓螢幕閱讀器聽到一句；改了運動就清掉', () => {
+    mount('/teams');
+    addModal('<button data-sport-all></button>');
+    pick('tennis', '/teams');
+    tick(900);
+    expect(document.querySelector('[aria-live="polite"] .sport-reminder-sr')?.textContent).toContain('網球');
+    act(() => { setActiveSport('all'); });
+    tick(0);
+    expect(document.querySelector('.sport-reminder-sr')).toBeNull();
+  });
+
   it('清單晚讀完才知道是空的：已出現的泡泡收掉', () => {
     mount('/tournaments');
     pick('tennis', '/tournaments');

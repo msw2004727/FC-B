@@ -166,7 +166,6 @@ export default function TournamentsPage(): JSX.Element {
   const canManage = state === 'ready' && canManageTournamentCards(viewer);
   const [tab, setTab] = useState<TournamentCardTab>('all');
   const [showEnded, setShowEnded] = useState(true);
-  // 賽事頁自己的運動篩選（站長 12-22）：和右上角全站運動各自獨立、不記住，每次進頁都是全部。
   const [sport, setSport] = useActiveSport();
   // 開關打開時閘門在背景判定。closed 只代表伺服器明確判定看不到（denied）：不畫切換、只看外部。
   // 讀取失敗、程式檔載入失敗、逾時都留在 pending 並記 inFailed：切換列保留，站內顯示失敗與重試
@@ -355,10 +354,15 @@ export default function TournamentsPage(): JSX.Element {
   const showExt = !(showInApp || pendingIn || showInFailure);
   // 運動和右上角是同一個值（站長 12-23，取代原本這頁自己選、清單沒有就退回全部）：清單沒有這項運動時不改選擇，改給一顆「看全部運動」。
   const noSport = sport !== 'all' && !(showExt ? extSports : IN_APP_SPORTS).includes(sport);
+  const showAllSports = (): void => {
+    // 這顆按鈕按下就消失，焦點先交給運動選單。
+    document.querySelector<HTMLElement>('.cpl-headdd button')?.focus({ preventScroll: true });
+    setSport('all');
+  };
   const sportEmpty = noSport ? (
     <>
       <p>{t('tournaments.emptySport', { sport: getPickerSportLabel(sport) })}</p>
-      <Button variant="secondary" size="sm" data-sport-all="" onClick={() => setSport('all')}>{t('tournaments.showAllSports')}</Button>
+      <Button variant="secondary" size="sm" data-sport-all="" onClick={showAllSports}>{t('tournaments.showAllSports')}</Button>
     </>
   ) : null;
   const visible = useMemo(
@@ -641,7 +645,8 @@ export default function TournamentsPage(): JSX.Element {
               ) : null}
             </div>
 
-            {state === 'loading' && cards.length === 0 ? (
+            {/* 舊快取裡沒有這項運動，不代表伺服器也沒有：讀完前照樣畫載入中 */}
+            {state === 'loading' && (cards.length === 0 || noSport) ? (
               <div aria-busy="true">
                 <div class="reg-loading" role="status" style="white-space:nowrap">{t('tournaments.loading')}</div>
                 <div class="reg-loading-skeleton" aria-hidden="true">
