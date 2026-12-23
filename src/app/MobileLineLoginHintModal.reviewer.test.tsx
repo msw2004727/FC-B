@@ -109,3 +109,14 @@ describe('MobileLineLoginHintModal Android App 內的登入按鈕', () => {
     }
   });
 });
+
+describe('MobileLineLoginHintModal iOS App 內', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('有審查登入入口，點了進 /review-login', () => {
+    Object.defineProperty(window.navigator, 'userAgent', { value: 'Mozilla/5.0 (iPhone; CPU iPhone OS 27_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 ToosterXiOS/1.0', configurable: true });
+    render(<MobileLineLoginHintModal open onConfirm={vi.fn()} onCancel={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Reviewer sign-in' }));
+    expect(routeMock).toHaveBeenCalledWith('/review-login');
+  });
+});

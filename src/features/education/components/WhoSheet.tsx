@@ -26,6 +26,8 @@ export interface WhoSheetProps {
   onClose: () => void;
   /** 報名送出或名下學員有變（新增孩子）後重讀。 */
   onChanged: () => void;
+  /** 俱樂部主題色變數（--tt-*）：彈窗畫在俱樂部頁外層，要自己帶（站長 12-23）。 */
+  themeVars?: Record<string, string> | null;
 }
 
 interface Option {
@@ -81,6 +83,7 @@ export function WhoSheet({
   state,
   onClose,
   onChanged,
+  themeVars = null,
 }: WhoSheetProps): JSX.Element {
   const [students, setStudents] = useState<CourseStudent[]>(() => [...myStudents]);
   const options = useMemo(
@@ -176,7 +179,7 @@ export function WhoSheet({
 
   return (
     <BottomSheet open title={ct('sheet.who')} onClose={onClose} busy={busy} size="sm">
-      <div class="ck" role="radiogroup" aria-label={ct('sheet.who')}>
+      <div class={`ck${themeVars ? ' has-theme' : ''}`} style={themeVars ?? undefined} role="radiogroup" aria-label={ct('sheet.who')}>
         {options.map((o) => (
           <button
             key={o.key}

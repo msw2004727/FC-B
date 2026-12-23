@@ -33,6 +33,12 @@ describe('E 環境判斷', () => {
     }
   });
 
+  it('iOS App 內 → unsupported（不出現加到主畫面教學）', () => {
+    const shell = 'Mozilla/5.0 (iPhone; CPU iPhone OS 27_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 ToosterXiOS/1.0';
+    expect(detectWebPushEnv(input(shell, { maxTouchPoints: 5, ...NONE }))).toBe('unsupported');
+    expect(detectWebPushEnv(input(shell, { maxTouchPoints: 5 }))).toBe('unsupported');
+  });
+
   it('iPhone 非主畫面 → ios-home；主畫面 → capable；iOS 16.3 → unsupported；16.4 → ios-home', () => {
     expect(detectWebPushEnv(input(UA.iphone17, { maxTouchPoints: 5, ...NONE }))).toBe('ios-home');
     expect(detectWebPushEnv(input(UA.iphone17, { maxTouchPoints: 5, standalone: true }))).toBe('capable');

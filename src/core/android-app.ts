@@ -23,3 +23,8 @@ export function isAndroidApp(): boolean {
     return false;
   }
 }
+
+/** iOS App 外殼會在 UA 尾端加「ToosterXiOS/版本」。同樣只決定畫面顯示，不是安全邊界。 */
+export function isIosApp(): boolean {
+  return / ToosterXiOS\/\d/.test(navigator.userAgent);
+}

@@ -28,6 +28,8 @@ import { IconPlus } from './icons';
 
 export interface CourseTabProps {
   team: TeamDoc;
+  /** 俱樂部主題色變數，交給報名彈窗。 */
+  themeVars?: Record<string, string> | null;
   viewer: ViewerView;
   repo?: CourseRepo;
   now?: () => number;
@@ -60,6 +62,7 @@ export function CourseTabBody({
   now = Date.now,
   onLogin,
   navigate,
+  themeVars = null,
 }: CourseTabProps & { ct: CourseT }): JSX.Element {
   const t = useT();
   const location = useLocation();
@@ -92,9 +95,11 @@ export function CourseTabBody({
   if (load.status === 'loading') return <CourseListLoading text={t('common.loading')} />;
   if (load.status === 'error') {
     return (
-      <div class="ck-empty" role="alert">
-        <div>{t('common.error')}</div>
-        <button type="button" class="ck-btn ck-btn-o" onClick={reload}>{t('common.retry')}</button>
+      <div class="ck">
+        <div class="ck-empty" role="alert">
+          <div>{t('common.error')}</div>
+          <button type="button" class="ck-btn ck-btn-o" onClick={reload}>{t('common.retry')}</button>
+        </div>
       </div>
     );
   }
@@ -188,6 +193,7 @@ export function CourseTabBody({
           state={stateFor(data, sheetPlan.id)}
           onClose={() => setSheetPlanId(null)}
           onChanged={reload}
+          themeVars={themeVars}
         />
       ) : null}
     </div>
@@ -199,9 +205,11 @@ export function CourseTab(props: CourseTabProps): JSX.Element {
   const { ct, failed, retry } = useCourseT();
   if (!ct) {
     return failed ? (
-      <div class="ck ck-empty" role="alert">
-        <div>{t('common.error')}</div>
-        <button type="button" class="ck-btn ck-btn-o" onClick={retry}>{t('common.retry')}</button>
+      <div class="ck">
+        <div class="ck-empty" role="alert">
+          <div>{t('common.error')}</div>
+          <button type="button" class="ck-btn ck-btn-o" onClick={retry}>{t('common.retry')}</button>
+        </div>
       </div>
     ) : (
       <CourseListLoading text={t('common.loading')} />

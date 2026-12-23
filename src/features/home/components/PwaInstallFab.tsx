@@ -15,6 +15,7 @@ import {
 import type { PwaModalStep, PwaModalsProps } from '@/features/pwa/PwaModals';
 import { isLikelyMiniAppUserAgent } from '@/data/login-redirect';
 import { canCreateShortcut } from '@/features/pwa/shortcut';
+import { isIosApp } from '@/core/android-app';
 
 /** 與 profile/web-push/store.ts 的 WEB_PUSH_STORE_KEY 相同（測試釘住）；不 import，避免把推播模組拉進首頁分塊。 */
 export const WEB_PUSH_RECORD_KEY = 'fcb:webpush:v1';
@@ -72,6 +73,8 @@ export function readPwaFabEnv(): PwaFabEnv {
  * 所以 MINI App 內先等判斷（LIFF 初始化）再決定；一般瀏覽器、LINE 聊天室內建瀏覽器、PWA 照舊立即顯示。
  */
 export function whenPwaFabShouldShow(onShow: () => void): () => void {
+  // iOS App 內已經是 App，不叫人加到主畫面。
+  if (isIosApp()) return () => undefined;
   const decision = decidePwaFab(readPwaFabEnv());
   if (decision === 'show') {
     if (!isLikelyMiniAppUserAgent(navigator.userAgent || '')) {

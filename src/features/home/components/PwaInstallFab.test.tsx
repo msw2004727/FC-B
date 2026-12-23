@@ -138,6 +138,16 @@ describe('whenPwaFabShouldShow', () => {
     expect(onShow).toHaveBeenCalledTimes(1);
   });
 
+  it('iOS App 內不顯示；同一支手機的 Safari 照舊顯示', () => {
+    const onShow = vi.fn();
+    stubUa('Mozilla/5.0 (iPhone; CPU iPhone OS 27_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 ToosterXiOS/1.0');
+    whenPwaFabShouldShow(onShow);
+    expect(onShow).not.toHaveBeenCalled();
+    stubUa(IPHONE);
+    whenPwaFabShouldShow(onShow);
+    expect(onShow).toHaveBeenCalledTimes(1);
+  });
+
   it('已開推播不顯示，之後來安裝事件也不顯示', () => {
     stubUa(DESKTOP);
     localStorage.setItem(WEB_PUSH_STORE_KEY, '{}');

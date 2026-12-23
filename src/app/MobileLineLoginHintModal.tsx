@@ -9,7 +9,7 @@ import { getMiniAppShareUrl } from '@/ui/mini-app-share-url';
 import { isIosStandalone, LOGIN_HANDOFF_ENABLED } from '@/data/login-redirect';
 import { isStandalonePwa } from '@/features/pwa/pwa-install';
 import { useLocation } from 'preact-iso';
-import { isAndroidApp } from '@/core/android-app';
+import { isAndroidApp, isIosApp } from '@/core/android-app';
 import './MobileLineLoginHintModal.css';
 
 export interface MobileLineLoginHintModalProps {
@@ -179,7 +179,7 @@ export function MobileLineLoginHintModal({
           >
             {lt('common.cancel', '取消')}
           </button>
-          {isAndroidApp() && (
+          {(isAndroidApp() || isIosApp()) && (
             <ReviewerSignInLink
               label={hintLabel(translate, 'lineLoginHint.reviewerSignIn', 'Reviewer sign-in')}
               onBeforeRoute={onCancel}

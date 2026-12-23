@@ -65,7 +65,7 @@ function ClubFrame() {
             </div>
             <main class="td-v2-content">
               <section class="td-v2-panel td-v2-panel-courses active" data-panel="courses">
-                <CourseTab team={data.team} viewer={viewer} repo={repo} now={now} navigate={noop} />
+                <CourseTab themeVars={vars} team={data.team} viewer={viewer} repo={repo} now={now} navigate={noop} />
               </section>
             </main>
           </div>

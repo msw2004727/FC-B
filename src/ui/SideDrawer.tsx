@@ -57,6 +57,7 @@ import {
   isStandalonePwa,
 } from '@/features/pwa/pwa-install';
 import { PwaModals, type PwaModalStep } from '@/features/pwa/PwaModals';
+import { isIosApp } from '@/core/android-app';
 import { canCreateShortcut, createHomeShortcut, knownCanCreateShortcut } from '@/features/pwa/shortcut';
 // 推播列（W5）的「怎麼加入」借用同一份 iPhone 安裝教學彈窗：從這個分塊取，避免 PwaModals 被拆成新的共用分塊、改到首頁主程式。
 export { PwaModals };
@@ -848,20 +849,22 @@ export function SideDrawer({
                 </svg>
               </button>
               <div class="drawer-action-stack">
-                <button
-                  type="button"
-                  class="drawer-pwa-btn"
-                  id="pwa-install-btn"
-                  title={shortcutOk ? t('ui.shortcut.name') : lt('下載APP', '下載APP')}
-                  data-i18n-title={shortcutOk ? undefined : '下載APP'}
-                  onClick={handlePwaClick}
-                >
-                  {shortcutOk ? (
-                    <span>{t('ui.shortcut.drawer')}</span>
-                  ) : (
-                    <span data-i18n="下載APP">{lt('下載APP', '下載APP')}</span>
-                  )}
-                </button>
+                {!isIosApp() && (
+                  <button
+                    type="button"
+                    class="drawer-pwa-btn"
+                    id="pwa-install-btn"
+                    title={shortcutOk ? t('ui.shortcut.name') : lt('下載APP', '下載APP')}
+                    data-i18n-title={shortcutOk ? undefined : '下載APP'}
+                    onClick={handlePwaClick}
+                  >
+                    {shortcutOk ? (
+                      <span>{t('ui.shortcut.drawer')}</span>
+                    ) : (
+                      <span data-i18n="下載APP">{lt('下載APP', '下載APP')}</span>
+                    )}
+                  </button>
+                )}
                 <div class="home-version-tag" id="home-version-tag">{`v${readAppVersion()}`}</div>
               </div>
             </div>
