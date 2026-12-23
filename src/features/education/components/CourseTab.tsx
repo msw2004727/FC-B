@@ -95,9 +95,11 @@ export function CourseTabBody({
   if (load.status === 'loading') return <CourseListLoading text={t('common.loading')} />;
   if (load.status === 'error') {
     return (
-      <div class="ck-empty" role="alert">
-        <div>{t('common.error')}</div>
-        <button type="button" class="ck-btn ck-btn-o" onClick={reload}>{t('common.retry')}</button>
+      <div class="ck">
+        <div class="ck-empty" role="alert">
+          <div>{t('common.error')}</div>
+          <button type="button" class="ck-btn ck-btn-o" onClick={reload}>{t('common.retry')}</button>
+        </div>
       </div>
     );
   }
@@ -203,9 +205,11 @@ export function CourseTab(props: CourseTabProps): JSX.Element {
   const { ct, failed, retry } = useCourseT();
   if (!ct) {
     return failed ? (
-      <div class="ck ck-empty" role="alert">
-        <div>{t('common.error')}</div>
-        <button type="button" class="ck-btn ck-btn-o" onClick={retry}>{t('common.retry')}</button>
+      <div class="ck">
+        <div class="ck-empty" role="alert">
+          <div>{t('common.error')}</div>
+          <button type="button" class="ck-btn ck-btn-o" onClick={retry}>{t('common.retry')}</button>
+        </div>
       </div>
     ) : (
       <CourseListLoading text={t('common.loading')} />
