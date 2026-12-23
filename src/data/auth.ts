@@ -496,6 +496,25 @@ function lineSessionExpired(): never {
   throw new LineSessionExpiredError();
 }
 
+/** 用 custom token 登入 Firebase；stale() 為真時這次作廢（送出前不送，送出後才回來就登出）。 */
+async function applyCustomToken(customToken: string, stale: () => boolean) {
+  const [authMod, ctx] = await Promise.all([import('firebase/auth'), getFirebase()]);
+  if (stale()) {
+    throw new Error('[auth] 登入換發已過期，略過晚到的結果');
+  }
+  const credential = await authMod.signInWithCustomToken(ctx.auth, customToken);
+  // 已送出的 signInWithCustomToken 在逾時或登出開始後才回來：立刻登出丟掉這次登入（Grok 第三輪 P3）。
+  if (stale()) {
+    try {
+      await authMod.signOut(ctx.auth);
+    } catch (err) {
+      console.error('[auth] 丟棄過期登入時登出失敗', err);
+    }
+    throw new Error('[auth] 登入換發已過期，已登出晚到的登入');
+  }
+  return credential.user;
+}
+
 /**
  * createCustomToken＋signInWithCustomToken（每次各自 15 秒上限）。
  * 換發 Firebase 登入：Callable 預設約 70 秒才放棄，登入鈕會一直停著；設 15 秒上限（Grok 交叉審查 P3）。
@@ -508,22 +527,7 @@ async function exchangeLineAccessToken(accessToken: string, generation: number) 
     if (typeof rawCustomToken !== 'string' || !rawCustomToken) {
       throw new Error('[auth] createCustomToken 未回傳 customToken');
     }
-    const [authMod, ctx] = await Promise.all([import('firebase/auth'), getFirebase()]);
-    const stale = (): boolean => expired || signingOut || generation !== signInGeneration;
-    if (stale()) {
-      throw new Error('[auth] 登入換發已過期，略過晚到的結果');
-    }
-    const credential = await authMod.signInWithCustomToken(ctx.auth, rawCustomToken);
-    // 已送出的 signInWithCustomToken 在逾時或登出開始後才回來：立刻登出丟掉這次登入（Grok 第三輪 P3）。
-    if (stale()) {
-      try {
-        await authMod.signOut(ctx.auth);
-      } catch (err) {
-        console.error('[auth] 丟棄過期登入時登出失敗', err);
-      }
-      throw new Error('[auth] 登入換發已過期，已登出晚到的登入');
-    }
-    return credential.user;
+    return applyCustomToken(rawCustomToken, () => expired || signingOut || generation !== signInGeneration);
   })(), LOGIN_TOKEN_TIMEOUT_MS, '登入換發').catch((err: unknown) => {
     expired = true;
     throw err;
