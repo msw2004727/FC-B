@@ -6,26 +6,23 @@
  * 檔檢對應 image-upload.js:84-100；裁切順序對應 :155-220。
  * 封面上傳對應 firebase-crud.js:2131-2160 的 _uploadTeamImageVariants，
  * 並共用與 A _uploadImage 相同的上傳路徑：
- * images/teams/{teamId}_avatar_{ms}、
- * images/teams/{teamId}_cover_{ms}、images/teams/{teamId}_card_{ms}。
+ * images/teams/{teamId}_avatar_{ms}、images/teams/{teamId}_cover_{ms}。
  * 與 A 相同，沒有新增 Storage 路徑。
- * 頭像寫 avatarUrl；封面寫 image＋imageVariants{cover,card}；
+ * 隊徽寫 avatarUrl；封面只裁一次並經 saveTeamCover 寫入（取代 A 的封面＋卡片兩次裁切，站長 12-22：列表改用隊徽）；
  * 皆含 updatedAt，由 teams-write 加入。
  * 舊圖不刪除（Storage Rules `allow delete: if false`）。
  */
 import type { ComponentType, JSX } from 'preact';
 import { useCallback, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { uploadImageDataUrl } from '@/features/events/data/event-cover-upload';
-import type {
-  ImageCropperOptions,
-  ImageCropperProps,
-} from '@/features/events/components/event-form/ImageCropper';
+import type { ImageCropperProps } from '@/features/events/components/event-form/ImageCropper';
 import { toast } from '@/ui/Toast';
 import { canEditTeamSettings } from '../../club-policy';
+import { teamImageCropOptions, type TeamImageKind } from '../../data/team-image-crop';
 import { saveTeamAvatar, saveTeamCover } from '../../data/teams-write';
 import type { ClubViewer, TeamDoc } from '../../data/types';
 
-export type TeamImageKind = 'avatar' | 'cover';
+export type { TeamImageKind };
 
 export interface UseTeamImageUploadOptions {
   team: TeamDoc | null;
@@ -54,8 +51,6 @@ interface CropSequence {
   request: number;
   selection: Selection;
   source: string;
-  index: 0 | 1;
-  cover?: string;
   Component: ComponentType<ImageCropperProps>;
 }
 
@@ -76,65 +71,12 @@ function loadImageCropper(): Promise<
   return imageCropperModule;
 }
 
-function cropOptions(kind: TeamImageKind, index: 0 | 1): ImageCropperOptions {
-  const common: ImageCropperOptions = {
-    outputType: 'image/webp',
-    quality: 0.9,
-    maxZoom: 5,
-    cancelText: '取消',
-  };
-
-  if (kind === 'avatar') {
-    return {
-      ...common,
-      aspectRatio: 1,
-      outputWidth: 900,
-      outputHeight: 900,
-      title: '俱樂部頭像',
-      subtitle: '請將圖片放在方形範圍內，完成後會直接作為俱樂部頭像。',
-      targetLabel: '俱樂部頭像',
-      recommendedSize: '900 x 900',
-      aspectLabel: '1:1',
-      previews: [{ label: '俱樂部頁頭像', layout: 'avatar', aspect: 1, size: 66, radius: 20 }],
-    };
-  }
-
-  return index === 0
-    ? {
-        ...common,
-        aspectRatio: 8 / 3,
-        outputWidth: 1200,
-        outputHeight: 450,
-        title: '俱樂部內頁封面 1/2',
-        subtitle: '會用在俱樂部詳情頁上方的寬版封面。',
-        targetLabel: '內頁封面',
-        recommendedSize: '800 x 300',
-        aspectLabel: '8:3',
-        confirmText: '下一步',
-        previews: [{ label: '俱樂部頁頂部', layout: 'full', aspect: 1.1, overlay: 'bottom' }],
-      }
-    : {
-        ...common,
-        aspectRatio: 1,
-        outputWidth: 1000,
-        outputHeight: 1000,
-        title: '俱樂部卡片 2/2',
-        subtitle: '會用在俱樂部列表與卡片型縮圖。',
-        targetLabel: '俱樂部卡片',
-        recommendedSize: '800 x 800',
-        aspectLabel: '1:1',
-        confirmText: '完成',
-        previews: [{ label: '俱樂部列表', layout: 'thumb', aspect: 1, size: 52, radius: 12 }],
-      };
-}
-
 export function useTeamImageUpload(
   options: UseTeamImageUploadOptions,
 ): TeamImageUploadApi {
   const { team, viewer, onSaved } = options;
   const mounted = useRef(true);
   const requestId = useRef(0);
-  const step = useRef(0);
   const locked = useRef(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const readerRef = useRef<FileReader | null>(null);
@@ -172,7 +114,6 @@ export function useTeamImageUpload(
     // 已送出的 Storage／Firestore 請求無法取消，只使尚未提交的步驟失效。
     requestId.current += 1;
     selectionRef.current = null;
-    step.current = 0;
     abortReader();
     setSequence(null);
     locked.current = false;
@@ -191,7 +132,6 @@ export function useTeamImageUpload(
     if (!input) return;
 
     requestId.current += 1;
-    step.current = 0;
     abortReader();
     setSequence(null);
     const selectionUid = viewer.uid;
@@ -219,7 +159,6 @@ export function useTeamImageUpload(
     if (!selection || !matchesSelection(selection)) return;
 
     const request = ++requestId.current;
-    step.current = 0;
     abortReader();
     setSequence(null);
 
@@ -282,7 +221,6 @@ export function useTeamImageUpload(
           request,
           selection,
           source,
-          index: 0,
           Component: module.ImageCropper,
         });
       })
@@ -322,24 +260,15 @@ export function useTeamImageUpload(
         if (!canSubmit()) return;
         await saveTeamAvatar(target, url);
       } else {
-        if (!current.cover) throw new Error('TEAM_COVER_DATA_REQUIRED');
-        const coverUrl = await uploadImageDataUrl(current.cover, `teams/${teamId}_cover`);
+        const coverUrl = await uploadImageDataUrl(dataUrl, `teams/${teamId}_cover`);
         if (!coverUrl) throw new Error('TEAM_COVER_UPLOAD_FAILED');
         if (!canSubmit()) return;
-
-        const cardUrl = await uploadImageDataUrl(dataUrl, `teams/${teamId}_card`);
-        if (!cardUrl) throw new Error('TEAM_CARD_UPLOAD_FAILED');
-        if (!canSubmit()) return;
-
-        await saveTeamCover(target, {
-          image: coverUrl,
-          imageVariants: { cover: coverUrl, card: cardUrl },
-        });
+        await saveTeamCover(target, coverUrl);
       }
 
       if (!active()) return;
       toast.show({
-        message: kind === 'avatar' ? '俱樂部頭像已更新' : '俱樂部封面已更新',
+        message: kind === 'avatar' ? '俱樂部隊徽已更新' : '俱樂部封面已更新',
         tone: 'success',
       });
       try {
@@ -353,7 +282,7 @@ export function useTeamImageUpload(
       if (active()) {
         toast.show({
           message: kind === 'avatar'
-            ? '頭像上傳失敗，請稍後再試'
+            ? '隊徽上傳失敗，請稍後再試'
             : '封面上傳失敗，請稍後再試',
           tone: 'error',
         });
@@ -369,31 +298,24 @@ export function useTeamImageUpload(
 
   let cropper: JSX.Element | null = null;
   if (sequence && busyKind === null) {
-    const { Component, request, index, selection } = sequence;
+    const { Component, request, selection } = sequence;
     const isCurrent = () =>
       mounted.current &&
       request === requestId.current &&
       matchesSelection(selection) &&
-      step.current === index &&
       !locked.current;
 
     cropper = (
       <Component
-        key={`${request}:${index}`}
+        key={request}
         src={sequence.source}
-        options={cropOptions(selection.kind, index)}
+        options={teamImageCropOptions(selection.kind)}
         onConfirm={(dataUrl) => {
           if (!isCurrent()) return;
           if (!team || !canEditTeamSettings(viewer, team)) {
             requestId.current += 1;
             setSequence(null);
             toast.show({ message: '您沒有編輯此俱樂部的權限', tone: 'error' });
-            return;
-          }
-
-          step.current += 1;
-          if (selection.kind === 'cover' && index === 0) {
-            setSequence({ ...sequence, index: 1, cover: dataUrl });
             return;
           }
 

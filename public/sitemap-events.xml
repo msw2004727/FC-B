@@ -1,30 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
-    <loc>https://toosterx.com/events/ce_1784526222363_o8epwk</loc>
-    <lastmod>2026-12-14</lastmod>
-    <changefreq>daily</changefreq>
-    <priority>0.7</priority>
-  </url>
-  <url>
-    <loc>https://toosterx.com/events/ce_1795803890121_odlc4n</loc>
-    <lastmod>2026-11-27</lastmod>
-    <changefreq>daily</changefreq>
-    <priority>0.7</priority>
-  </url>
-  <url>
-    <loc>https://toosterx.com/events/ce_1796005317201_hmjkas</loc>
-    <lastmod>2026-11-30</lastmod>
-    <changefreq>daily</changefreq>
-    <priority>0.7</priority>
-  </url>
-  <url>
-    <loc>https://toosterx.com/events/ce_1796005385092_rlfiu1</loc>
-    <lastmod>2026-11-30</lastmod>
-    <changefreq>daily</changefreq>
-    <priority>0.7</priority>
-  </url>
-  <url>
     <loc>https://toosterx.com/events/ce_1796005424556_ntg92y</loc>
     <lastmod>2026-11-30</lastmod>
     <changefreq>daily</changefreq>
@@ -37,20 +13,8 @@
     <priority>0.7</priority>
   </url>
   <url>
-    <loc>https://toosterx.com/events/ce_1796108882081_9p60pv</loc>
-    <lastmod>2026-12-01</lastmod>
-    <changefreq>daily</changefreq>
-    <priority>0.7</priority>
-  </url>
-  <url>
     <loc>https://toosterx.com/events/ce_1796108882081_fm0o68</loc>
     <lastmod>2026-12-01</lastmod>
-    <changefreq>daily</changefreq>
-    <priority>0.7</priority>
-  </url>
-  <url>
-    <loc>https://toosterx.com/events/ce_1796209485322_o848vv</loc>
-    <lastmod>2026-12-02</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.7</priority>
   </url>
@@ -67,20 +31,8 @@
     <priority>0.7</priority>
   </url>
   <url>
-    <loc>https://toosterx.com/events/ce_1796209757232_bpn5wt</loc>
-    <lastmod>2026-12-02</lastmod>
-    <changefreq>daily</changefreq>
-    <priority>0.7</priority>
-  </url>
-  <url>
     <loc>https://toosterx.com/events/ce_1796209757232_w4smpr</loc>
     <lastmod>2026-12-02</lastmod>
-    <changefreq>daily</changefreq>
-    <priority>0.7</priority>
-  </url>
-  <url>
-    <loc>https://toosterx.com/events/ce_1796209874245_6fqvjc</loc>
-    <lastmod>2026-12-12</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.7</priority>
   </url>
@@ -97,26 +49,56 @@
     <priority>0.7</priority>
   </url>
   <url>
-    <loc>https://toosterx.com/events/ce_1796209959192_pyffi2</loc>
-    <lastmod>2026-12-03</lastmod>
+    <loc>https://toosterx.com/events/ce_1797752186872_ccgu7f</loc>
+    <lastmod>2026-12-20</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.7</priority>
   </url>
   <url>
-    <loc>https://toosterx.com/events/ce_1797178028956_h2vbp0</loc>
-    <lastmod>2026-12-13</lastmod>
+    <loc>https://toosterx.com/events/ce_1797758186543_lhzw2g</loc>
+    <lastmod>2026-12-21</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.7</priority>
   </url>
   <url>
-    <loc>https://toosterx.com/events/ce_1797317373729_1h0wds</loc>
-    <lastmod>2026-12-15</lastmod>
+    <loc>https://toosterx.com/events/ce_1797827201369_v0ugpy</loc>
+    <lastmod>2026-12-21</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.7</priority>
   </url>
   <url>
-    <loc>https://toosterx.com/events/ce_1797346205311_oroe9r</loc>
-    <lastmod>2026-12-15</lastmod>
+    <loc>https://toosterx.com/events/ce_1797857753650_sqh6tk</loc>
+    <lastmod>2026-12-21</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://toosterx.com/events/ce_1797992372481_8c4oi2</loc>
+    <lastmod>2026-12-23</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://toosterx.com/events/ce_1797992546464_mvf9bp</loc>
+    <lastmod>2026-12-23</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://toosterx.com/events/ce_1797992593148_wipvwo</loc>
+    <lastmod>2026-12-23</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://toosterx.com/events/ce_1797992647451_gpw7xf</loc>
+    <lastmod>2026-12-23</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://toosterx.com/events/ce_1797992697320_0wj21p</loc>
+    <lastmod>2026-12-23</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.7</priority>
   </url>

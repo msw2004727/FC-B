@@ -115,6 +115,12 @@ export function setActiveSport(sportKey: string, options: SetActiveSportOptions 
   return safeKey;
 }
 
+/**
+ * 提醒泡泡（ui/SportReminder，延後載入）掛上後填入 pick：右上角選了運動時由 TopBar 呼叫，
+ * targetPath 是切換後會停在的頁。回傳 true 表示由泡泡提醒，不必再出吐司。
+ */
+export const sportReminder: { pick?: ((sport: string, targetPath: string) => boolean) | undefined } = {};
+
 /** 訂閱全站運動篩選變更；回傳取消訂閱函式。 */
 export function subscribeActiveSport(listener: (sport: string) => void): () => void {
   sportListeners.add(listener);
@@ -145,35 +151,6 @@ export function useActiveSport(): [string, (next: string) => string] {
   }, []);
 
   return [sport, setActiveSport];
-}
-
-/**
- * 照 A `team-list.js#_resolveTeamSportFilterSync`：
- * 計算俱樂部頁運動下拉與全站運動篩選的同步結果。
- */
-export function resolveTeamSportFilterSync(
-  currentValue: string,
-  syncedGlobalSport: string | undefined,
-  globalSport: string,
-  force = false,
-): {
-  value: string;
-  syncedGlobalSport: string;
-  effectiveSport: string;
-} {
-  const normalizedGlobal = globalSport && globalSport !== 'all' ? globalSport : '';
-  if (force || syncedGlobalSport === undefined || currentValue === syncedGlobalSport) {
-    return {
-      value: normalizedGlobal,
-      syncedGlobalSport: normalizedGlobal,
-      effectiveSport: normalizedGlobal,
-    };
-  }
-  return {
-    value: currentValue,
-    syncedGlobalSport: normalizedGlobal,
-    effectiveSport: currentValue || normalizedGlobal,
-  };
 }
 
 /** 測試用：重設狀態並由目前環境（URL／localStorage）重新初始化。 */

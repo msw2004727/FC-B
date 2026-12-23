@@ -1,0 +1,170 @@
+/* 刪除帳號申請頁。只用 tokens.css 既有變數；字級只用 body-sm／body／title 三級，粗細 400／600。入口樣式在 entry.css。 */
+
+.ad-pre { white-space: pre-line; }
+
+/* 頁面骨架 */
+.ad-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-width: 560px;
+  margin: 0 auto;
+  padding: var(--space-2) var(--space-4) calc(var(--space-8) + env(safe-area-inset-bottom, 0px));
+  color: var(--color-text-primary);
+}
+.ad-lead {
+  margin: 0;
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  font-weight: var(--font-weight-semibold);
+}
+.ad-block {
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--color-bg-surface);
+}
+.ad-block--del { border-left: 3px solid var(--color-danger); }
+.ad-block--keep { border-left: 3px solid var(--color-border-strong); }
+.ad-block-title {
+  margin: 0 0 var(--space-2);
+  font-size: var(--font-size-body-sm);
+  line-height: var(--line-height-body-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-secondary);
+}
+.ad-list { margin: 0; padding-left: 1.1em; }
+.ad-list li,
+.ad-duty-list li {
+  padding: 2px 0;
+  font-size: var(--font-size-body-sm);
+  line-height: var(--line-height-body-sm);
+}
+.ad-steps { margin: 0; display: grid; gap: var(--space-1); }
+.ad-steps > div {
+  display: grid;
+  grid-template-columns: minmax(3.4em, max-content) 1fr;
+  column-gap: var(--space-3);
+  align-items: baseline;
+  font-size: var(--font-size-body-sm);
+  line-height: var(--line-height-body-sm);
+}
+.ad-steps dt { font-weight: var(--font-weight-semibold); white-space: nowrap; }
+.ad-steps dd { margin: 0; color: var(--color-text-secondary); }
+.ad-note {
+  margin: 0;
+  font-size: var(--font-size-body-sm);
+  line-height: var(--line-height-body-sm);
+  color: var(--color-text-secondary);
+}
+.ad-muted { color: var(--color-text-muted); }
+.ad-actions { display: flex; flex-direction: column; gap: var(--space-3); padding-top: var(--space-1); }
+.ad-full { width: 100%; }
+
+.ad-callout {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-warning-bg);
+  color: var(--color-warning-fg);
+  font-size: var(--font-size-body-sm);
+  line-height: var(--line-height-body-sm);
+}
+.ad-callout-text { display: flex; flex-direction: column; min-width: 0; }
+.ad-callout-text strong { font-weight: var(--font-weight-semibold); overflow-wrap: anywhere; }
+.ad-actions .ui-button--danger[aria-disabled="true"]::before { background: var(--color-bg-active); }
+.ad-link {
+  flex: none;
+  min-height: 44px;
+  padding: 0 var(--space-1);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: var(--font-weight-semibold);
+  text-decoration: underline;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.ad-alert {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-body-sm);
+  line-height: var(--line-height-body-sm);
+}
+.ad-alert--danger { background: var(--color-danger-bg); color: var(--color-danger-fg); }
+.ad-alert--warning { background: var(--color-warning-bg); color: var(--color-warning-fg); }
+.ad-alert--info { background: var(--color-info-bg); color: var(--color-info-fg); }
+/* 審查帳號示範說明（FC §3.1924）：標題一行＋內文。 */
+.ad-demo { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-3) var(--space-4); outline: none; }
+.ad-demo-title { font-weight: var(--font-weight-semibold); }
+
+/* 狀態卡 */
+.ad-status {
+  padding: var(--space-4);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--color-bg-surface);
+}
+.ad-status--processing { border-color: var(--color-warning); }
+.ad-status-hd { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-3); }
+.ad-status-title {
+  font-size: var(--font-size-title);
+  line-height: var(--line-height-title);
+  font-weight: var(--font-weight-semibold);
+  white-space: nowrap;
+}
+.ad-kv { margin: 0; display: grid; gap: var(--space-2); }
+.ad-kv > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  font-size: var(--font-size-body-sm);
+  line-height: var(--line-height-body-sm);
+  white-space: nowrap;
+}
+.ad-kv dt { color: var(--color-text-muted); }
+.ad-kv dd { margin: 0; font-weight: var(--font-weight-semibold); }
+.ad-mono { font-family: var(--font-mono, ui-monospace, monospace); font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+.ad-duty-list {
+  margin: var(--space-3) 0 0;
+  padding: var(--space-3) var(--space-3) var(--space-3) calc(var(--space-3) + 1.1em);
+  border-radius: var(--radius-sm);
+  background: var(--color-warning-bg);
+  color: var(--color-warning-fg);
+}
+
+/* 讀取中／失敗 */
+.ad-skel { display: grid; gap: var(--space-3); }
+.ad-empty { display: flex; flex-direction: column; align-items: center; gap: var(--space-3); padding: var(--space-8) 0; }
+.ad-empty-title { margin: 0; font-size: var(--font-size-body); color: var(--color-text-secondary); }
+
+/* 執行中被登出 */
+/* 登入被擋時蓋在全站上（BlockedOverlay）。 */
+.ad-blocked-layer {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  overflow-y: auto;
+  background: var(--color-bg-root);
+}
+
+.ad-blocked {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: 420px;
+  margin: 0 auto;
+  padding: 18vh var(--space-4) var(--space-8);
+  padding: 18dvh var(--space-4) var(--space-8);
+  text-align: center;
+  color: var(--color-text-primary);
+}
+.ad-blocked-icon { width: 48px; height: 48px; color: var(--color-warning); margin-bottom: var(--space-2); }
+.ad-blocked-title { margin: 0; font-size: var(--font-size-title); line-height: var(--line-height-title); font-weight: var(--font-weight-semibold); white-space: nowrap; }
+.ad-blocked-line { margin: 0; font-size: var(--font-size-body-sm); line-height: var(--line-height-body-sm); }
+.ad-blocked .ui-button { margin-top: var(--space-4); min-width: 160px; }

@@ -1,5 +1,6 @@
 import type { JSX } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { tally } from '@/core/tally';
 import { useLocation, useRoute } from 'preact-iso';
 import { useGoBack } from '@/core/back-guard';
 import { COURSES_ENABLED } from '@/features/education/flags';
@@ -26,6 +27,9 @@ import { buildShareUrl } from '@/features/events/data/event-share-builders';
 import { loadTeam, loadTeamMembers, peekCachedTeam } from '../data/teams-repo';
 import { loadClubCompStats } from '../data/club-comp-stats';
 import { clubCompTeamDocId } from '../data/club-comp-members';
+import { getTeamGroupEvents } from '../data/club-activities';
+import { useClubCompRows } from '../components/legacy/use-club-comp-rows';
+import { loadPublicCourseCount } from '../data/club-course-count';
 import { clubWinRate, type ClubCompStats } from '../comp-stats/club-comp-view';
 import { readTeamDetailCache, writeTeamDetailCache } from '../data/team-detail-cache';
 import { clearJoinGroupId, JoinRequestBlockedError, leaveTeam, requestTeamJoin } from '../data/membership';
@@ -48,7 +52,7 @@ import {
   canTransferCaptain,
   resolveClubDetailAccess,
 } from '../club-policy';
-import { getTeamThemeColor } from '../data/team-list-model';
+import { buildTeamThemeVars } from '../data/team-theme-palette';
 import type { TeamDoc, TeamMember } from '../data/types';
 import {
   clearPendingJoin,
@@ -84,6 +88,7 @@ import { readJoinReviewDeepLink, useJoinReview } from './use-join-review';
 import '../legacy/team.css';
 import '../legacy/team-detail-v2.css';
 import '../legacy/team-detail-poster.css';
+import '../legacy/team-theme.css';
 
 type Resource<T> =
   | { status: 'loading' }
@@ -114,7 +119,7 @@ function fetchTeamEvents(uid: string | null, reuseActiveIfFresh: boolean): Promi
  * C1 頁籤：頁籤不帶數字徽章。「賽事」頁籤所有俱樂部一律出現（含自建），放在成員之後，取代舊「戰績」
  * （第二期，站長 12-07；舊戰績看 teams.wins 且只在有資料、非自建時出，T-090 這條隨俱樂部統一案作廢）。「動態」頁籤站長 12-03 定案新站不出。
  * 課程（K1）：教學標籤＋課程區塊可見就出頁籤，不分誰建的。課程開關 COURSES_ENABLED 關著時頁籤照樣出，
- * 內容換成「課程重新設計中」占位（不載入課程程式、不讀資料）；取代原本「開關關著就不出頁籤」（站長 12-07，舊站下線）。
+ * 內容換成「課程重新設計中」占位（不載入課程頁面）；頁首課程數仍會讀公開課程（站長 12-22，只載入資料模組）；取代原本「開關關著就不出頁籤」（站長 12-07，舊站下線）。
  */
 function getTabsForTeam(team: TeamDoc): V2TabDef[] {
   const tabs: V2TabDef[] = [{ key: 'overview', label: '總覽' }];
@@ -385,15 +390,15 @@ function TeamDetailContent({
   }, [teamOverlay, TeamForm, t]);
   const canCreateEvent = canCreateClubEvent(viewer, team);
   // 同一批資料切換頁籤或開啟 overlay 時保留 events 與日期 Set 的參照。
-  const visibleEvents = useMemo(
+  // 先過可見性檢查，再分成俱樂部專屬與俱樂部團報兩份（站長 12-22）。
+  const viewableEvents = useMemo(
     () => eventsState.status === 'ready'
-      ? getTeamFutureEvents(
-          teamId,
-          getVisibleEvents(eventsState.value.events, viewer, eventsState.value.registrations),
-        )
+      ? getVisibleEvents(eventsState.value.events, viewer, eventsState.value.registrations)
       : [],
-    [eventsState, teamId, viewer],
+    [eventsState, viewer],
   );
+  const visibleEvents = useMemo(() => getTeamFutureEvents(teamId, viewableEvents), [teamId, viewableEvents]);
+  const groupEvents = useMemo(() => getTeamGroupEvents(team, teamId, viewableEvents), [team, teamId, viewableEvents]);
   const showMembers = !!team && isTeamDetailSectionVisible(team, 'members');
   const showEvents = !!team && isTeamDetailSectionVisible(team, 'events');
   const showInfo = !!team && isTeamDetailSectionVisible(team, 'info');
@@ -457,19 +462,22 @@ function TeamDetailContent({
   }, [teamId, showEvents, viewer.uid, eventAttempt]);
 
   // 俱樂部層級賽事數據（第二期）：一頁讀一次 clubCompStats，頁首與賽事頁籤共用；所有人可讀、不含任何帳號。
-  // 連同俱樂部文件 id 一起存，切換俱樂部後第一幀不會用上一隊的數字。讀不到就當沒有紀錄。
+  // 連同俱樂部文件 id 一起存，切換俱樂部後第一幀不會用上一隊的數字。
+  // 讀不到時數字當沒有紀錄，但 ok=false，頁首不可說「尚未完賽」。
   const compTeamDocId = team ? clubCompTeamDocId(team) : '';
-  const [compState, setCompState] = useState<{ key: string; stats: ClubCompStats | null } | null>(null);
-  const compStats = compState && compState.key === compTeamDocId ? compState.stats : null;
+  const [compState, setCompState] = useState<{ key: string; stats: ClubCompStats | null; ok: boolean } | null>(null);
+  const currentComp = compState && compState.key === compTeamDocId ? compState : null;
+  const compStats = currentComp?.stats ?? null;
+  const { rows: compRows, loadDocs: loadCompDocs } = useClubCompRows(compStats);
   useEffect(() => {
     if (!compTeamDocId) return undefined;
     let cancelled = false;
     loadClubCompStats(compTeamDocId).then(
       (stats) => {
-        if (!cancelled) setCompState({ key: compTeamDocId, stats });
+        if (!cancelled) setCompState({ key: compTeamDocId, stats, ok: true });
       },
       () => {
-        if (!cancelled) setCompState({ key: compTeamDocId, stats: null });
+        if (!cancelled) setCompState({ key: compTeamDocId, stats: null, ok: false });
         // eslint-disable-next-line no-console
         console.warn('[TeamDetailPage] club comp stats load failed');
       },
@@ -478,6 +486,27 @@ function TeamDetailContent({
       cancelled = true;
     };
   }, [compTeamDocId]);
+
+  // 課程數（站長 12-22）：只有教學類且課程區塊有開才讀，等伺服器的俱樂部資料到了再讀；讀不到顯示「—」。
+  const showCourseCount = !!team && getTeamDetailCategory(team) === 'education' && isTeamDetailSectionVisible(team, 'courses');
+  const [courseState, setCourseState] = useState<{ key: string; count: number } | null>(null);
+  const courseCount = courseState && courseState.key === compTeamDocId ? courseState.count : null;
+  useEffect(() => {
+    if (!showCourseCount || provisional || access !== 'allowed' || !teamRef.current) return undefined;
+    let cancelled = false;
+    loadPublicCourseCount(teamRef.current).then(
+      (count) => {
+        if (!cancelled) setCourseState({ key: compTeamDocId, count });
+      },
+      () => {
+        // eslint-disable-next-line no-console
+        if (!cancelled) console.warn('[TeamDetailPage] course count load failed');
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [showCourseCount, provisional, access, compTeamDocId]);
 
   useEffect(() => {
     if (!team?.id || !viewer.uid || !viewer.teamIds.has(team.id)) return;
@@ -699,7 +728,7 @@ function TeamDetailContent({
   }
 
   const teamName = team.name || '未命名俱樂部';
-  const themeColor = getTeamThemeColor(team);
+  const themeVars = buildTeamThemeVars(team.themeColor);
   // 先顯示快取期間：編輯、設定、換圖、開團、加入、退出、邀請一律鎖住，等伺服器資料與權限到齊。
   const canEdit = !provisional && canEditTeamSettings(viewer, team);
   const joinState = getSessionJoinState(teamId, viewer.uid);
@@ -726,12 +755,17 @@ function TeamDetailContent({
     : getTransferCandidates(roster, viewer.uid, resolveTransferTeamId(team), team.captainUid);
 
   const memberCount = getTeamMemberCount(team);
-  // 頁首「活動」＝未來俱樂部活動＋進行中站內賽事（含已核准未開賽，N4）＋開課中課程；
-  // 課程開關關著所以課程一律 0，打開後的來源另案（N6）。賽事資料沒到或讀不到時賽事部分當 0。
-  const eventCount = visibleEvents.length + (compStats ? compStats.active.length : 0);
+  // 頁首「活動」＝未來俱樂部專屬活動＋俱樂部團報的活動＋進行中站內賽事（含已核准未開賽，N4），與活動頁籤的清單同一組資料。
+  // 賽事文件打開活動頁籤才讀，讀到後剔除已結束或不能看的，數字跟著變。
+  // 課程另有自己的格子，不算進來（站長 12-22；取代原註解「＋開課中課程」）。賽事資料沒到或讀不到時賽事部分當 0。
+  const eventCount = visibleEvents.length + groupEvents.length + compRows.length;
   const competitive = getTeamDetailCategory(team) === 'competitive';
-  const compRate = clubWinRate(compStats);
-  const compWin = { show: competitive && compRate !== null, rate: compRate ?? 0, mp: compStats?.club.mp ?? 0 };
+  const compWin = {
+    show: competitive,
+    rate: clubWinRate(compStats),
+    mp: compStats?.club.mp ?? 0,
+    ready: currentComp?.ok === true,
+  };
 
   const tabs = getTabsForTeam(team).map((item) =>
     item.key === 'members' && joinReview.count > 0 && reviewT
@@ -762,6 +796,7 @@ function TeamDetailContent({
 
   async function handleJoin(): Promise<void> {
     if (actionLock.current || !team || provisional) return;
+    tally('fl_join_club_2');
     if (!viewer.uid) {
       await login();
       return;
@@ -789,6 +824,7 @@ function TeamDetailContent({
       const self: TeamMember = { uid, displayName: viewer.displayName ?? '' };
       joinRing.start();
       await requestTeamJoin({ team, applicant: self });
+      tally('fl_join_club_3');
       // 等 ✓ 期間卸載（succeed 回 false）就不再跑後續的關窗、回填、提示。
       if (!(await joinRing.succeed())) return;
       rememberPendingJoin(teamId, uid);
@@ -904,11 +940,11 @@ function TeamDetailContent({
       <section class="page active td-v2-active" id="page-team-detail">
         <div class="detail-body" id="team-detail-body">
           <div
-            class="td-v2-shell"
+            class={`td-v2-shell${themeVars ? ' has-theme' : ''}`}
             ref={shellRef}
             data-team-id={teamId}
             data-cat={getTeamDetailCategory(team)}
-            style={themeColor ? { '--td-v2-theme': themeColor } : undefined}
+            style={themeVars ?? undefined}
           >
             <TeamDetailV2Header
               team={team}
@@ -918,8 +954,10 @@ function TeamDetailContent({
               busy={busy || provisional}
               locked={provisional}
               memberCount={memberCount}
+              teamId={teamId}
               eventCount={eventCount}
               compWin={compWin}
+              courseCount={showCourseCount ? courseCount : undefined}
               tabs={tabs}
               activeTab={activeTab}
               onBack={handleBack}
@@ -951,6 +989,7 @@ function TeamDetailContent({
                 COURSES_ENABLED ? (
                   <LazyCourseTab
                     team={team}
+                    themeVars={themeVars}
                     viewer={viewer}
                     onLogin={() => {
                       void login();
@@ -965,6 +1004,9 @@ function TeamDetailContent({
               roster={roster}
               membersStatus={membersStatus}
               events={visibleEvents}
+              groupEvents={groupEvents}
+              compRows={compRows}
+              onNeedCompDocs={loadCompDocs}
               eventsStatus={eventsState.status}
               compStats={compStats}
               competitive={competitive}

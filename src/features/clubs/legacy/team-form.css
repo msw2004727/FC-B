@@ -56,6 +56,9 @@
   overflow-wrap: anywhere;
 }
 
+#create-team-modal .ct-crest { width: 112px; aspect-ratio: 1 / 1; }
+#create-team-modal .ct-cover { aspect-ratio: 8 / 3; }
+
 #create-team-modal .ce-upload-placeholder.has-image,
 #create-team-modal .ce-upload-placeholder.has-image:hover {
   background-size: cover;

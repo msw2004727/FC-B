@@ -1,0 +1,78 @@
+/* 俱樂部主題色（站長 12-23）：俱樂部內頁（.td-v2-shell.has-theme）與大廳卡片（.tc-themed）。
+ * --tt-* 由 data/team-theme-palette.ts 依俱樂部設定的主題色算好寫在行內；沒設主題色的俱樂部不套本檔，維持原本配色。
+ * 狀態色（已加入、審核中、退出、勝和負、活動類別角標、身分底色）有語意，不跟主題色。 */
+
+/* ── 內頁：把主場海報的分類色變數換成主題色，按鈕、頁籤、圖示、日期、賽事數據一起跟著變 ── */
+.td-v2-shell.has-theme[data-cat] { --tp-c1: var(--tt-fill-end); --tp-c2: var(--tt-ink); --tp-cx: var(--tt-rgb); --tp-cxx: var(--tt-rgb); }
+[data-theme="dark"] .td-v2-shell.has-theme[data-cat] { --tp-c2: var(--tt-ink-dark); --tp-cx: var(--tt-rgb); --tp-cxx: var(--tt-ink-dark-rgb); }
+.td-v2-shell.has-theme[data-cat] .td-v2-hero-media { background: linear-gradient(150deg, var(--tt-fill) 0%, var(--tt-fill-end) 70%); }
+.td-v2-shell.has-theme[data-cat] .td-v2-hero::before { background: linear-gradient(90deg, rgba(var(--tt-rgb),.25), rgb(var(--tt-rgb)) 55%); }
+[data-theme="dark"] .td-v2-shell.has-theme[data-cat] .td-v2-hero::before { background: linear-gradient(90deg, rgba(var(--tt-ink-dark-rgb),.25), rgb(var(--tt-ink-dark-rgb)) 55%); }
+.td-v2-shell.has-theme[data-cat] .td-v2-kicker { color: var(--tt-on);
+  background: linear-gradient(180deg, rgba(255,255,255,.3) 0%, rgba(255,255,255,0) 56%), var(--tt-fill); }
+.td-v2-shell.has-theme[data-cat] .td-v2-hero-logo { color: var(--tt-ink); }
+.td-v2-shell.has-theme[data-cat] .td-v2-hero-logo span { background: linear-gradient(160deg, var(--tt-fill), var(--tt-fill-end)); -webkit-background-clip: text; background-clip: text; }
+.td-v2-shell.has-theme[data-cat] .td-v2-cta-primary:not(.joined):not(.pending),
+.td-v2-shell.has-theme[data-cat] .td-v2-tab-list button.active:not(.td-course-tab-live) { color: var(--tt-on);
+  background: linear-gradient(180deg, rgba(255,255,255,.3) 0%, rgba(255,255,255,.06) 46%, rgba(255,255,255,0) 54%), linear-gradient(135deg, var(--tt-fill), var(--tt-fill-end)); }
+[data-theme="dark"] .td-v2-shell.has-theme[data-cat] .td-v2-stat .td-v2-stat-label span { color: var(--tt-ink-dark); }
+.td-v2-shell.has-theme[data-cat] .td-v2-day i { background: var(--tp-c2); }
+.td-v2-shell.has-theme[data-cat] .td-v2-post-head span { color: var(--tt-on); background: var(--tt-fill); }
+/* 課程分頁（education/components/course.css）只認站方主色變數，換掉變數就整頁跟著變 */
+.td-v2-shell.has-theme[data-cat] .td-v2-panel-courses { --accent: var(--tt-ink); --accent-bg: rgba(var(--tt-rgb),.12); }
+[data-theme="dark"] .td-v2-shell.has-theme[data-cat] .td-v2-panel-courses { --accent: var(--tt-ink-dark); --accent-bg: rgba(var(--tt-rgb),.26); }
+.td-v2-shell.has-theme[data-cat] .td-v2-panel-courses .ck-btn:not(.ck-btn-o):not(.ck-btn-dis):not(.ck-btn-red) { color: var(--tt-on); background: var(--tt-fill); border-color: var(--tt-fill); }
+.td-v2-shell.has-theme[data-cat] .td-member-management-panel { --td-mm-accent-ink: var(--tt-ink); --td-mm-accent-bg: rgba(var(--tt-rgb),.12); }
+[data-theme="dark"] .td-v2-shell.has-theme[data-cat] .td-member-management-panel { --td-mm-accent-ink: var(--tt-ink-dark); --td-mm-accent-bg: rgba(var(--tt-rgb),.22); }
+
+/* ── 大廳卡片：外框、左側淡色、底光、浮水印字、縮圖首字與身分標籤（取代原本很淡的 ::before／::after 兩層）。
+ *    正式打包會把本檔拆成共用檔、排在 teams-glass.css 之前，所以靠 [data-team-id] 把權重拉高，不能靠順序。 ── */
+#page-teams .tc-card.tc-row.tc-themed[data-team-id]:not(.tc-attention-effect) {
+  border-color: rgba(var(--tt-rgb),.55);
+  border-top-color: #fff;
+  background:
+    linear-gradient(180deg, rgba(255,255,255,.85) 0%, rgba(255,255,255,.2) 46%, rgba(255,255,255,0) 54%),
+    linear-gradient(90deg, rgba(var(--tt-rgb),.2), rgba(var(--tt-rgb),.05) 65%),
+    linear-gradient(180deg, #fdfefe 0%, #edf1f6 100%);
+  box-shadow: inset 0 1px 0 #fff, inset 0 -8px 14px -7px rgba(var(--tt-rgb),.5), 0 8px 18px -10px rgba(var(--tt-rgb),.5);
+}
+[data-theme="dark"] #page-teams .tc-card.tc-row.tc-themed[data-team-id]:not(.tc-attention-effect) {
+  border-color: rgba(var(--tt-ink-dark-rgb),.45);
+  border-top-color: rgba(255,255,255,.18);
+  background:
+    linear-gradient(180deg, rgba(255,255,255,.11) 0%, rgba(255,255,255,.03) 46%, rgba(255,255,255,0) 54%),
+    linear-gradient(90deg, rgba(var(--tt-rgb),.36), rgba(var(--tt-rgb),.08) 65%),
+    linear-gradient(180deg, #262e40 0%, #171c27 100%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.12), inset 0 -8px 14px -7px rgba(var(--tt-ink-dark-rgb),.5), 0 8px 18px -10px rgba(0,0,0,.75);
+}
+/* 滑鼠移過：原本會變主色綠框，改成主題色加深 */
+@media (hover: hover) {
+  #page-teams .tc-card.tc-row.tc-themed[data-team-id]:not(.tc-attention-effect):hover { border-color: rgb(var(--tt-rgb)); border-top-color: #fff; }
+  [data-theme="dark"] #page-teams .tc-card.tc-row.tc-themed[data-team-id]:not(.tc-attention-effect):hover { border-color: var(--tt-ink-dark); border-top-color: rgba(255,255,255,.18); }
+}
+/* 我的俱樂部：多一圈主題色淡光，跟其他俱樂部分得出來 */
+#page-teams .tc-card.tc-row.tc-themed[data-team-id].tc-mine:not(.tc-attention-effect) {
+  box-shadow: inset 0 1px 0 #fff, inset 0 -8px 14px -7px rgba(var(--tt-rgb),.5), 0 0 0 2px rgba(var(--tt-rgb),.18), 0 8px 18px -10px rgba(15,23,42,.35);
+}
+[data-theme="dark"] #page-teams .tc-card.tc-row.tc-themed[data-team-id].tc-mine:not(.tc-attention-effect) {
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.12), inset 0 -8px 14px -7px rgba(var(--tt-ink-dark-rgb),.5), 0 0 0 2px rgba(var(--tt-ink-dark-rgb),.2), 0 8px 18px -10px rgba(0,0,0,.75);
+}
+/* 光跡卡：轉動外框維持光跡色，只有內層底色跟主題色 */
+#page-teams .tc-card.tc-row.tc-themed[data-team-id].tc-attention-effect::after {
+  background:
+    linear-gradient(180deg, rgba(255,255,255,.85) 0%, rgba(255,255,255,.2) 46%, rgba(255,255,255,0) 54%),
+    linear-gradient(90deg, rgba(var(--tt-rgb),.2), rgba(var(--tt-rgb),.05) 65%),
+    linear-gradient(180deg, #fdfefe 0%, #edf1f6 100%);
+}
+[data-theme="dark"] #page-teams .tc-card.tc-row.tc-themed[data-team-id].tc-attention-effect::after {
+  background:
+    linear-gradient(180deg, rgba(255,255,255,.11) 0%, rgba(255,255,255,.03) 46%, rgba(255,255,255,0) 54%),
+    linear-gradient(90deg, rgba(var(--tt-rgb),.36), rgba(var(--tt-rgb),.08) 65%),
+    linear-gradient(180deg, #262e40 0%, #171c27 100%);
+}
+#page-teams .tc-card.tc-row.tc-themed[data-team-id] > .tc-wm { color: var(--tt-ink); }
+[data-theme="dark"] #page-teams .tc-card.tc-row.tc-themed[data-team-id] > .tc-wm { color: var(--tt-ink-dark); }
+#page-teams .tc-card.tc-row.tc-themed[data-team-id] .tc-img-placeholder { background: linear-gradient(135deg, var(--tt-fill), var(--tt-fill-end)); }
+#page-teams .tc-card.tc-row.tc-themed[data-team-id] .tc-row-initial { color: var(--tt-on); }
+#page-teams .tc-card.tc-row.tc-themed[data-team-id] .tc-mine-chip { color: var(--tt-ink); background: rgba(var(--tt-rgb),.14); }
+[data-theme="dark"] #page-teams .tc-card.tc-row.tc-themed[data-team-id] .tc-mine-chip { color: var(--tt-ink-dark); background: rgba(var(--tt-rgb),.26); }

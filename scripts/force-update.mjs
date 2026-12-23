@@ -81,6 +81,8 @@ export const RUNTIME_CONFIG_KEYS = [
   'googleMapsBrowserApiKey',
   'googleMapsVersion',
   'sportPrefs',
+  'accountDeletion',
+  'usage',
 ];
 
 const CONFIG_FILE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public', 'runtime-config.json');
@@ -108,6 +110,14 @@ export function assertRuntimeConfigShape(data) {
   // 運動喜好九宮格開關（選填）。
   if ('sportPrefs' in data && typeof data.sportPrefs !== 'boolean') {
     throw new Error(`runtime-config.json 的 sportPrefs 必須是布林（實際 ${typeof data.sportPrefs}）`);
+  }
+  // 刪除帳號入口開關（選填，3a）。
+  if ('accountDeletion' in data && typeof data.accountDeletion !== 'boolean') {
+    throw new Error(`runtime-config.json 的 accountDeletion 必須是布林（實際 ${typeof data.accountDeletion}）`);
+  }
+  // 使用次數統計開關（選填；staging 只在 next.toosterx.com 送到測試端點）。
+  if ('usage' in data && !['off', 'staging', 'on'].includes(data.usage)) {
+    throw new Error(`runtime-config.json 的 usage 必須是 off、staging 或 on（實際 ${String(data.usage)}）`);
   }
 }
 

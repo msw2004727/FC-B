@@ -1,5 +1,12 @@
 import type { JSX } from 'preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const tallied = vi.hoisted(() => [] as string[]);
+vi.mock('@/core/tally', async (original) => ({
+  ...(await original<typeof import('@/core/tally')>()),
+  tally: (key: string) => { tallied.push(key); },
+}));
+beforeEach(() => { tallied.length = 0; });
 import { act, cleanup, render } from '@testing-library/preact';
 import type { DetailEvent, DetailRegistration } from '../../data/detail-model';
 import type { CancelOperationContext } from '../../data/signup';
@@ -209,6 +216,7 @@ describe('useCancelRegistration', () => {
 
     expect(toastShow).toHaveBeenCalledWith({ message: '請選擇要取消的報名' });
     expect(cancelRegistrationMock).not.toHaveBeenCalled();
+    expect(tallied).toEqual([]);
   });
 
   it('(4) ALREADY_CANCELLED → toast「已取消 N 筆報名」並呼叫 onBatchCancelled', async () => {
@@ -264,6 +272,7 @@ describe('useCancelRegistration', () => {
     expect(load).not.toHaveBeenCalled();
     expect(loadEventDetailMock).not.toHaveBeenCalled();
     expect(cancelRegistrationMock).toHaveBeenCalledTimes(1);
+    expect(tallied).toEqual(['fl_cancel_1', 'fl_cancel_2']);
   });
 
   it.each([
@@ -288,6 +297,7 @@ describe('useCancelRegistration', () => {
     expect(appConfirmMock).not.toHaveBeenCalled();
     expect(cancelRegistrationMock).not.toHaveBeenCalled();
     expect(load).toHaveBeenCalledTimes(1);
+    expect(tallied).toEqual(['fl_cancel_1']);
   });
 
   it('(T-086a) 快照顯示不可取消但最新活動可取消 → 重讀後照常開確認，不誤擋', async () => {
@@ -308,6 +318,7 @@ describe('useCancelRegistration', () => {
     expect(load).toHaveBeenCalledTimes(1);
     expect(appConfirmMock).toHaveBeenCalledTimes(1);
     expect(toastShow).not.toHaveBeenCalledWith({ message: '活動已開始，無法再取消報名' });
+    expect(tallied).toEqual(['fl_cancel_1']); // 確認視窗按了返回
   });
 
   it('(T-086a) deduplicated：不顯示成功、以結果未知通知呼叫端', async () => {
@@ -348,6 +359,7 @@ describe('useCancelRegistration', () => {
     expect(onSelfCancelled).toHaveBeenCalledWith({ deduplicated: true, updatedEvent: null });
     expect(order).toEqual(['toast', 'refresh']);
     expect(cancelRegistrationMock).toHaveBeenCalledTimes(1);
+    expect(tallied).toEqual(['fl_cancel_1', 'fl_cancel_2', 'fx_cancel_timeout']);
   });
 
   it('(T-086a) 批次取消：成功與 deduplicated 分別告知呼叫端；逾時以結果未知重讀', async () => {
@@ -380,6 +392,7 @@ describe('useCancelRegistration', () => {
     expect(onBatchCancelled).toHaveBeenLastCalledWith({ deduplicated: true });
     expect(onBatchCancelled).toHaveBeenCalledTimes(3);
     expect(cancelRegistrationMock).toHaveBeenCalledTimes(3);
+    expect(tallied).toEqual(['fl_cancel_2', 'fl_cancel_2', 'fl_cancel_2', 'fx_cancel_timeout']);
   });
 
   function serverError(originalCode: string, message: string): SignupError {
@@ -413,6 +426,7 @@ describe('useCancelRegistration', () => {
     expect(cancelRegistrationMock).toHaveBeenCalledWith(expect.objectContaining({ kind: 'companion' }));
     expect(toastShow).toHaveBeenCalledWith({ message: `取消失敗：${text}` });
     expect(onBatchCancelled).not.toHaveBeenCalled();
+    expect(tallied).toEqual(['fl_cancel_2']);
   });
 
   it('(T-087c) 本人取消被伺服器以 EVENT_STARTED 拒絕 → 原錯誤（含伺服器文案）交給呼叫端顯示', async () => {

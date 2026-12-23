@@ -396,7 +396,12 @@ export async function loadViewer(
   const capabilities = parseCapabilities(role, capRes);
   // 主辦賽事開關：user 看 roleActivityCapabilities/user，其他角色看 rolePermissions/{role}（真值表見 default-on-codes.ts）。
   const disabledRes = role === 'user' ? capRes : roleRes;
-  const disabledRaw = disabledRes.ok ? disabledRes.data?.['disabledCodes'] : null;
+  // 3b（顧問 §3.1740 T2）：非內建角色、且角色文件讀成功但不存在（例如審查帳號、已刪的自訂角色）→ null＝關，
+  // 與後端 functions-cp host-permission.ts 一致。讀取失敗本來就是 null；內建角色文件不存在仍預設開。
+  const unknownRoleWithoutDoc = !isBuiltinRole(role) && roleRes.ok && roleRes.data === null;
+  const disabledRaw = unknownRoleWithoutDoc
+    ? null
+    : disabledRes.ok ? disabledRes.data?.['disabledCodes'] : null;
 
   const checkerInput = buildPermissionCheckerInput({
     role,

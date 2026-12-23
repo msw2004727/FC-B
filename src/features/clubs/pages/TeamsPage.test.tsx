@@ -5,6 +5,7 @@ import { resetClubListFilters } from './clubs-list-session';
 import { loginForClubs } from './clubs-session';
 import { loadTeams } from '../data/teams-repo';
 import type { TeamDoc } from '../data/types';
+import { _resetSportFilterForTest, getActiveSport, setActiveSport } from '@/core/sport-filter';
 import { SPORTS } from '@/features/events/data/sports';
 import { useViewer } from '@/features/profile/data/viewer';
 import { toast } from '@/ui/Toast';
@@ -119,6 +120,8 @@ function listViewer(uid: string | null): ReturnType<typeof useViewer> {
 beforeEach(() => {
   vi.resetAllMocks();
   resetClubListFilters();
+  localStorage.removeItem('sporthub_active_sport');
+  _resetSportFilterForTest();
   canCreatePermission = false;
   authUid.value = undefined;
   vi.mocked(useViewer).mockReturnValue(listViewer('u1'));
@@ -432,7 +435,6 @@ describe('TeamsPage M-114 filters', () => {
 
     first.unmount();
     render(<TeamsPage />);
-    await screen.findByRole('link', { name: 'Alpha' });
 
     const restoredInput = document.querySelector('#team-search') as HTMLInputElement;
     const restoredRegion = document.querySelector('#team-region-filter') as HTMLSelectElement;
@@ -445,8 +447,11 @@ describe('TeamsPage M-114 filters', () => {
     expect(restoredRegion.value).toBe('台北市');
     expect(restoredPanel.hidden).toBe(false);
     expect(restoredTab.classList.contains('active')).toBe(true);
-    // 運動不進 session，重新掛載回到全站值（測試環境為全部）。
+    // 運動和右上角是同一個值，重新掛載仍保留；切回全部。
+    expect(restoredSport.value).toBe(sport.sportTag);
+    act(() => { setActiveSport('all'); });
     expect(restoredSport.value).toBe('');
+    await screen.findByRole('link', { name: 'Alpha' });
     expect(document.querySelectorAll('#team-list .tc-card')).toHaveLength(1);
 
     cleanup();
@@ -487,6 +492,49 @@ describe('TeamsPage M-114 filters', () => {
     fireEvent.input(input, { target: { value: 'no-such-club' } });
     await advance(300);
     expect(screen.getByText('找不到符合的俱樂部')).toBeTruthy();
+  });
+
+  it('運動選單和右上角雙向同步，不必打開搜尋面板', async () => {
+    vi.mocked(loadTeams).mockResolvedValue([
+      { id: 'a', name: 'Alpha', active: true, sportTag: 'football' },
+      { id: 'b', name: 'Beta', active: true, sportTag: 'basketball' },
+      { id: 'c', name: 'Gamma', active: true },
+    ]);
+    const { container } = render(<TeamsPage />);
+    await screen.findByRole('link', { name: 'Alpha' });
+    const select = container.querySelector('#team-sport-filter') as HTMLSelectElement;
+    expect(select.closest('#team-filter-panel')).toBeNull();
+    expect(select.options).toHaveLength(SPORTS.length + 1);
+    act(() => {
+      select.value = 'basketball';
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(getActiveSport()).toBe('basketball');
+    await waitFor(() => expect(screen.queryByRole('link', { name: 'Alpha' })).toBeNull());
+    act(() => { setActiveSport('football'); });
+    expect(select.value).toBe('football');
+    expect(container.querySelector('.team-sport-pill span')?.textContent).toBe('足球');
+    // 沒填運動的俱樂部不當足球（站長 12-23）
+    await waitFor(() => expect(screen.getByRole('link', { name: 'Alpha' })).toBeTruthy());
+    expect(screen.queryByRole('link', { name: 'Gamma' })).toBeNull();
+    expect(container.querySelector('#team-filter-toggle-btn')?.classList.contains('active')).toBe(false);
+  });
+
+  it('沒有這項運動的俱樂部：給「看全部運動」；搜尋沒中則是原本的文字', async () => {
+    vi.mocked(loadTeams).mockResolvedValue([{ id: 'a', name: 'Alpha', active: true, sportTag: 'football' }]);
+    setActiveSport('tennis');
+    const { container } = render(<TeamsPage />);
+    expect(await screen.findByText('clubs.emptySport 網球')).toBeTruthy();
+    const all = screen.getByRole('button', { name: 'clubs.showAllSports' });
+    expect(all.hasAttribute('data-sport-all')).toBe(true);
+    fireEvent.click(all);
+    expect(document.activeElement?.id).toBe('team-filter-toggle-btn');
+    expect(getActiveSport()).toBe('all');
+    await screen.findByRole('link', { name: 'Alpha' });
+    act(() => { setActiveSport('football'); });
+    fireEvent.input(container.querySelector('#team-search') as HTMLInputElement, { target: { value: 'zzz' } });
+    await screen.findByText('找不到符合的俱樂部');
+    expect(container.querySelector('[data-sport-all]')).toBeNull();
   });
 
   it('keeps the unfiltered empty copy when the club list itself is empty', async () => {

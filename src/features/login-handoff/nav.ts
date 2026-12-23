@@ -1,8 +1,11 @@
+import { markLeaving } from '@/core/leaving';
+
 let replaceImpl = (url: string): void => {
   location.replace(url);
 };
 
 export function replacePage(url: string): void {
+  markLeaving();
   replaceImpl(url);
 }
 

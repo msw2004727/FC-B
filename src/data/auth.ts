@@ -14,14 +14,20 @@
 // QA 測試模式（T-024）是經站長核准的第二條簽發路徑，走 issueQaTestToken：
 // 伺服器驗證臨時密碼後簽發帶 qa claim 的 token，不是繞過 createCustomToken-guard，
 // 也不可沿用 devSignIn。密碼僅供當次 request 使用，不得記錄、快取或附於錯誤。
+//
+// 審查專用登入（3b）是第三條簽發路徑，走 issueReviewerToken：帳號名＋密碼，伺服器簽發帶 reviewer 標記的 token。
+// 密碼規則同 QA；只在 Android App 內有入口（core/android-app.ts）。
 
 import { emit } from '@/core/events';
 import { toast } from '@/ui/Toast';
 
 import { writeAuthHint } from './auth-hint';
 import { callFn } from './callables';
+import { isReviewerMode, noteReviewerAuthUid, rememberReviewerUid } from './reviewer-mode';
 import { getFirebase, shouldUseEmulator } from './firebase';
 import { _resetLiffInitForTest, ensureLiffInit, isLiffSdkLoadError } from './liff-init';
+import { holdForSignIn, markLeaving } from '@/core/leaving';
+import { hurryTally, tally } from '@/core/tally';
 import {
   buildCleanLoginRedirectUri,
   cleanLoginParamsFromUrl,
@@ -31,6 +37,7 @@ import {
   LOGIN_HANDOFF_ENABLED,
   LOGIN_HANDOFF_STORAGE_KEY,
   markAutoLoginSuppressed,
+  readReauthFlag,
   suppressAutoLoginThisPage,
 } from './login-redirect';
 
@@ -110,6 +117,8 @@ function clearLineLoginRetry(): void {
 /** 最後一次確認的登入帳號；undefined＝登入狀態尚未確定。 */
 let lastKnownAuthUid: string | null | undefined;
 let mobileHintAcknowledged = false;
+/** 使用次數統計：剛在手機提示框按了確認，下一次 signIn 是同一次登入的接續（用一次就清掉）。 */
+let hintContinues = false;
 
 /** 同步取得最後確認的登入帳號（undefined＝尚未確定）。給「只用同帳號快照」等判斷用。 */
 export function getLastKnownAuthUid(): string | null | undefined {
@@ -128,6 +137,7 @@ export function isMobileExternalBrowser(inClient: boolean, userAgent: string): b
 
 export function acknowledgeMobileLoginHint(): void {
   mobileHintAcknowledged = true;
+  hintContinues = true;
 }
 
 // 回跳網址清理搬到 login-redirect.ts（App 首屏要用、不必載入本檔的 Firebase 相依），這裡沿用並保留原匯出。
@@ -179,6 +189,7 @@ function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise
 
 function emitAuth(uid: string | null): void {
   lastKnownAuthUid = uid;
+  noteReviewerAuthUid(uid);
   writeAuthHint(uid !== null);
   // 登入狀態變成無人（主動登出、帳號被動失效）：首頁「我的下一場活動」快照（含 owner 與活動）一起清，
   // 不留到下一位在同裝置登入的人（顧問 §3.342，2026-11-19）。主動登出另由 clearAccountLocalState 清。
@@ -207,7 +218,7 @@ function emitAuth(uid: string | null): void {
  * interactive=false：開頁接手 LINE 授權回跳用；LIFF 沒有登入時不再導向 LINE（避免回跳失敗時無限重導），
  * 改拋 LoginRedirectingError（呼叫端不顯示錯誤）。
  */
-export async function signIn(options: { interactive?: boolean } = {}): Promise<AuthUser> {
+export async function signIn(options: { interactive?: boolean; auto?: boolean } = {}): Promise<AuthUser> {
   // 瀏覽器轉交頁不能消耗 code（fcbHandoff 在最外層或 liff.state 內都算）。
   if (typeof location !== 'undefined' && hasHandoffParam(location.href)) {
     throw new LoginRedirectingError();
@@ -219,12 +230,30 @@ export async function signIn(options: { interactive?: boolean } = {}): Promise<A
   if (inflightSignIn) return inflightSignIn;
   // 網址還帶授權回跳參數時一律非互動：各頁按鈕直接呼叫 signIn() 也不會在 code 被處理前 liff.login()
   // （Grok 第二輪 P3）。
+  // 只有 LINE 授權回跳才帶 code；只帶 liff.state 是從分享連結打開，在站內就有結果。
+  const returning = /[?&]code=/.test(location.search);
   const interactive = options.interactive !== false && !hasLoginRedirectParams(location.href);
+  // 分享連結打開：沒登入 LINE 就不會帶去登入，等有結果才記開始。
+  const late = !returning && !interactive;
+  // 手機提示框按確認是同一次登入的接續，不再記一次開始（自動的也不會變成手動）。
+  if (!returning && !late && !hintContinues) tally(options.auto ? 'fl_autologin_1' : 'fl_login_1');
+  hintContinues = false;
+  hurryTally();
+  const release = holdForSignIn();
   const run = runSignIn(interactive);
   inflightSignIn = run;
   try {
-    return await run;
+    const user = await run;
+    if (late) tally('fl_autologin_1');
+    tally('fl_login_2');
+    return user;
+  } catch (err) {
+    const failed = !isLoginRedirectingError(err);
+    if (failed && late) tally('fl_autologin_1');
+    if (failed || (returning && !interactive)) tally('fx_login_failed');
+    throw err;
   } finally {
+    release();
     if (inflightSignIn === run) inflightSignIn = null;
   }
 }
@@ -300,6 +329,13 @@ async function runSignIn(interactive: boolean): Promise<AuthUser> {
     // B1-02：Functions 對任何 LINE 驗證例外都回 unauthenticated（含 LINE API 暫時失敗），
     // 不能一收到就登出 LINE；先向 LINE 確認這顆權杖本身：有效＝暫時失敗，同一顆重試一次；
     // LINE 明確回 401＝權杖已失效，才登出 LINE（必要時自動重新登入一次）；確認不了照原錯誤拋出。
+    if (isAccountDeletionBlockedError(err)) {
+      // 3a：整頁說明由這裡動態載入掛上，不經 App（入口不帶這段，顧問 §3.1881 F2）。載入失敗就只剩一般登入失敗處理。
+      void import('@/features/account-deletion/blocked-mount')
+        .then((m) => m?.mountDeletionBlocked())
+        .catch(() => undefined);
+      throw err;
+    }
     if (!isUnauthenticatedError(err)) throw err;
     const verdict = await probeLineAccessToken(liff);
     if (verdict === 'valid') {
@@ -329,6 +365,7 @@ async function runSignIn(interactive: boolean): Promise<AuthUser> {
     pictureUrl: pictureUrl ?? user.photoURL ?? null,
   };
   clearLineLoginRetry();
+  readReauthFlag(true);
   emitAuth(authUser.uid);
   return authUser;
 }
@@ -357,28 +394,40 @@ async function redirectToLineLogin(
   }
   // 導向 LINE 前再確認一次：Firebase 已有登入者（整頁打開時 Auth 晚一步還原）就不導向（Grok 第三輪 P1）。
   // 登出在這段期間開始也不導向。
-  if (await currentSignedInUid() !== null || signingOut) {
+  // 例外（design §23）：刪除帳號申請頁的重新登入旗標還有效時，已有登入者也照樣導向（不先登出），回跳固定回申請頁。
+  const reauth = readReauthFlag();
+  if ((!reauth && await currentSignedInUid() !== null) || signingOut) {
     throw new LoginRedirectingError('[auth] 已有登入者，不導向 LINE');
   }
   if (!claimRetry()) return lineSessionExpired();
   // liff.login() 會觸發 OAuth 重導向；呼叫後通常不會返回。
   // M-036：照 A 帶 redirectUri＝目前網址（清理 OAuth 參數後），登入完回到原本那頁；在首頁時不帶。不顯示失敗錯誤。
-  const redirectUri = buildCleanLoginRedirectUri(location.href);
+  // 重新登入旗標：固定 <origin>/account/delete，不取目前網址的路徑或 query（主畫面轉交也用這個）。
+  const redirectUri = reauth
+    ? new URL('/account/delete', location.origin).toString()
+    : buildCleanLoginRedirectUri(location.href);
   if (LOGIN_HANDOFF_ENABLED && isIosStandaloneNow()) {
     // 這次之後要再經過提示框；B1-02 不會自己發起轉交。載入失敗不退回一般 liff.login。
     mobileHintAcknowledged = false;
     const handoff = await import('@/features/login-handoff/start');
     const uri = await handoff.beginLoginHandoff(redirectUri);
     if (uri === null) throw new LoginRedirectingError();
+    markLeaving();
     liff.login({ redirectUri: uri });
     throw new LoginRedirectingError();
   }
+  markLeaving();
   if (redirectUri === new URL('/', location.origin).toString()) {
     liff.login();
   } else {
     liff.login({ redirectUri });
   }
   throw new LoginRedirectingError();
+}
+
+/** createCustomToken 對停用中（刪除執行中）的帳號回 permission-denied＋ACCOUNT_DELETION_IN_PROGRESS（FC functions/index.js）。 */
+export function isAccountDeletionBlockedError(err: unknown): boolean {
+  return Boolean(err && typeof err === 'object' && (err as { message?: unknown }).message === 'ACCOUNT_DELETION_IN_PROGRESS');
 }
 
 function isUnauthenticatedError(err: unknown): boolean {
@@ -447,6 +496,25 @@ function lineSessionExpired(): never {
   throw new LineSessionExpiredError();
 }
 
+/** 用 custom token 登入 Firebase；stale() 為真時這次作廢（送出前不送，送出後才回來就登出）。 */
+async function applyCustomToken(customToken: string, stale: () => boolean) {
+  const [authMod, ctx] = await Promise.all([import('firebase/auth'), getFirebase()]);
+  if (stale()) {
+    throw new Error('[auth] 登入換發已過期，略過晚到的結果');
+  }
+  const credential = await authMod.signInWithCustomToken(ctx.auth, customToken);
+  // 已送出的 signInWithCustomToken 在逾時或登出開始後才回來：立刻登出丟掉這次登入（Grok 第三輪 P3）。
+  if (stale()) {
+    try {
+      await authMod.signOut(ctx.auth);
+    } catch (err) {
+      console.error('[auth] 丟棄過期登入時登出失敗', err);
+    }
+    throw new Error('[auth] 登入換發已過期，已登出晚到的登入');
+  }
+  return credential.user;
+}
+
 /**
  * createCustomToken＋signInWithCustomToken（每次各自 15 秒上限）。
  * 換發 Firebase 登入：Callable 預設約 70 秒才放棄，登入鈕會一直停著；設 15 秒上限（Grok 交叉審查 P3）。
@@ -459,26 +527,74 @@ async function exchangeLineAccessToken(accessToken: string, generation: number) 
     if (typeof rawCustomToken !== 'string' || !rawCustomToken) {
       throw new Error('[auth] createCustomToken 未回傳 customToken');
     }
-    const [authMod, ctx] = await Promise.all([import('firebase/auth'), getFirebase()]);
-    const stale = (): boolean => expired || signingOut || generation !== signInGeneration;
-    if (stale()) {
-      throw new Error('[auth] 登入換發已過期，略過晚到的結果');
-    }
-    const credential = await authMod.signInWithCustomToken(ctx.auth, rawCustomToken);
-    // 已送出的 signInWithCustomToken 在逾時或登出開始後才回來：立刻登出丟掉這次登入（Grok 第三輪 P3）。
-    if (stale()) {
-      try {
-        await authMod.signOut(ctx.auth);
-      } catch (err) {
-        console.error('[auth] 丟棄過期登入時登出失敗', err);
-      }
-      throw new Error('[auth] 登入換發已過期，已登出晚到的登入');
-    }
-    return credential.user;
+    return applyCustomToken(rawCustomToken, () => expired || signingOut || generation !== signInGeneration);
   })(), LOGIN_TOKEN_TIMEOUT_MS, '登入換發').catch((err: unknown) => {
     expired = true;
     throw err;
   });
+}
+
+// ── iOS App 登入（App 用 LINE SDK 登入後把憑證交給網站；入口在 features/ios-login/bridge.ts）──
+
+export type AppSignInStart =
+  | { ok: true; generation: number }
+  | { ok: false; reason: 'busy' | 'signed_in' | 'unavailable' };
+
+/** App 登入開始前：沒有人登入、也沒有登入或登出在進行才放行。還原狀態讀不到不當成沒登入。 */
+export async function prepareAppSignIn(): Promise<AppSignInStart> {
+  const busy = (): boolean => signingOut || inflightSignIn !== null;
+  if (busy()) return { ok: false, reason: 'busy' };
+  try {
+    const { auth } = await withTimeout(getFirebase(), LIFF_STEP_TIMEOUT_MS, '讀取 Firebase');
+    await withTimeout(auth.authStateReady(), LIFF_STEP_TIMEOUT_MS, '等待 Auth 還原');
+    if (auth.currentUser) return { ok: false, reason: 'signed_in' };
+  } catch {
+    return { ok: false, reason: 'unavailable' };
+  }
+  if (busy()) return { ok: false, reason: 'busy' };
+  return { ok: true, generation: ++signInGeneration };
+}
+
+/**
+ * 用 App 交來的憑證登入。不記入登入次數統計（避免和網頁登入的數字混在一起）。
+ * 和網頁登入不同：開始之後若已有別人登入，這次作廢，而且不能動到別人的登入——
+ * - 送出前：currentUser 不是空的就不送。
+ * - 送出期間：Firebase 換上這次的登入者之前會先問 beforeAuthStateChanged，這時已有登入者就中止，不覆蓋。
+ * - 回來之後才發現作廢：currentUser 還是這次的登入者才登出。
+ */
+export async function signInWithAppToken(customToken: string, generation: number): Promise<void> {
+  let expired = false;
+  const stale = (): boolean => expired || signingOut || generation !== signInGeneration;
+  const release = holdForSignIn();
+  try {
+    const uid = await withTimeout((async () => {
+      const tokenUid = customTokenUid(customToken);
+      if (tokenUid === null) throw new Error('[auth] App 登入憑證格式不符');
+      const [authMod, { auth }] = await Promise.all([import('firebase/auth'), getFirebase()]);
+      const signedIn = () => auth.currentUser;
+      if (stale() || signedIn()) throw new Error('[auth] App 登入已作廢');
+      const stopGuard = authMod.beforeAuthStateChanged(auth, (next) => {
+        if (next?.uid === tokenUid && signedIn()) throw new Error('[auth] 已有登入者');
+      });
+      let user: Awaited<ReturnType<typeof authMod.signInWithCustomToken>>['user'];
+      try {
+        ({ user } = await authMod.signInWithCustomToken(auth, customToken));
+      } finally {
+        stopGuard();
+      }
+      if (stale() || signedIn() !== user) {
+        if (signedIn() === user) await authMod.signOut(auth);
+        throw new Error('[auth] App 登入已作廢');
+      }
+      return user.uid;
+    })(), LOGIN_TOKEN_TIMEOUT_MS, 'App 登入');
+    emitAuth(uid);
+  } catch (err) {
+    expired = true;
+    throw err;
+  } finally {
+    release();
+  }
 }
 
 /**
@@ -563,6 +679,17 @@ export async function signOutAndReload(
         return current !== null && await signOutQa(current.uid);
       } catch (err) {
         console.error('[auth] QA 登出失敗', err);
+        toast.show({ message: '登出失敗，請再試一次' });
+        return false;
+      }
+    }
+    // 審查帳號（3b）：同 QA，走 signOutReviewer（不碰 LINE、不重整）。
+    if (status.kind === 'regular' && isReviewerMode()) {
+      try {
+        const current = await getCurrentUser();
+        return current !== null && await signOutReviewer(current.uid);
+      } catch (err) {
+        console.error('[auth] 審查帳號登出失敗', err);
         toast.show({ message: '登出失敗，請再試一次' });
         return false;
       }
@@ -817,6 +944,117 @@ export async function readQaClaims(expectedUid?: string): Promise<QaClaims | nul
  * 執行期間與 signOutAndReload 同一道閘（這一頁擋自動登入、signIn 暫停），QA 橫幅登出也一樣（Grok 第三輪 P3）。
  */
 export async function signOutQa(expectedUid: string): Promise<boolean> {
+  const ctx = await getFirebase();
+  const currentUser = ctx.auth.currentUser;
+  if (currentUser == null || currentUser.uid !== expectedUid) return false;
+
+  const endGate = beginSignOutGate();
+  try {
+    await signOut();
+    clearAccountLocalState(undefined, { keepLiff: true });
+  } finally {
+    endGate(true);
+  }
+
+  return true;
+}
+
+/** custom token（JWT）payload 的 uid；解析不了回 null。只用來提早標記審查模式，不做任何授權判斷。 */
+function customTokenUid(token: string): string | null {
+  try {
+    const part = token.split('.')[1];
+    if (!part) return null;
+    const json = atob(part.replace(/-/g, '+').replace(/_/g, '/'));
+    const uid = (JSON.parse(json) as { uid?: unknown }).uid;
+    return typeof uid === 'string' && uid.length > 0 ? uid : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 審查專用登入（3b）：呼叫 issueReviewerToken → signInWithCustomToken。密碼不落地（見檔頭規則）。
+ * 換人前的本機資料處理同 signInWithQa：確認原帳號是一般帳號才在成功後清它的帳號資料。
+ * signInWithCustomToken 之前先記下審查 uid，讓登入當下的自動寫入就能跳過（reviewer-mode.ts）。
+ * 任何失敗一律丟同一個錯誤（畫面只顯示「無法登入」）；失敗時把提早記下的 uid 撤回。
+ */
+export async function signInWithReviewer(agentId: string, password: string): Promise<AuthUser> {
+  let marked = false;
+  try {
+    const agent = agentId.trim().toLowerCase();
+    if (agent === '' || password === '') throw new Error('[auth] reviewer login failed');
+
+    const { customToken } = await callFn('issueReviewerToken', { agentId: agent, password });
+    if (typeof customToken !== 'string' || customToken.length === 0) {
+      throw new Error('[auth] reviewer login failed');
+    }
+
+    const [authMod, ctx] = await Promise.all([import('firebase/auth'), getFirebase()]);
+    const previous = ctx.auth.currentUser;
+    const previousStatus = previous != null ? await inspectQaAccount(previous.uid) : null;
+    const leftover = previousStatus?.kind === 'regular' ? snapshotAccountLocalState() : null;
+    const earlyUid = customTokenUid(customToken);
+    if (earlyUid !== null) {
+      rememberReviewerUid(earlyUid);
+      marked = true;
+    }
+    const credential = await authMod.signInWithCustomToken(ctx.auth, customToken);
+    const user = credential.user;
+    if (leftover !== null) clearAccountLocalState(leftover);
+    rememberReviewerUid(user.uid);
+    marked = true;
+    emitAuth(user.uid);
+    return {
+      uid: user.uid,
+      displayName: user.displayName,
+      pictureUrl: user.photoURL,
+    };
+  } catch {
+    if (marked) rememberReviewerUid(null);
+    throw new Error('[auth] reviewer login failed');
+  }
+}
+
+/**
+ * 目前登入者是不是審查帳號（讀 token claims 的 reviewer === true，附到期時間）。
+ * none：沒有登入者；regular：確認不是；unknown：讀不到或途中換人。
+ */
+export type ReviewerAccountStatus =
+  | { kind: 'none' }
+  | { kind: 'reviewer'; expiresAt: number | null }
+  | { kind: 'regular' }
+  | { kind: 'unknown' };
+
+export async function inspectReviewerAccount(expectedUid?: string): Promise<ReviewerAccountStatus> {
+  try {
+    const ctx = await getFirebase();
+    const currentUser = ctx.auth.currentUser;
+    if (!currentUser) return { kind: 'none' };
+    if (expectedUid !== undefined && currentUser.uid !== expectedUid) return { kind: 'unknown' };
+
+    const { claims } = await currentUser.getIdTokenResult();
+    if (
+      ctx.auth.currentUser !== currentUser ||
+      (expectedUid !== undefined && currentUser.uid !== expectedUid)
+    ) {
+      return { kind: 'unknown' };
+    }
+    if (claims.reviewer !== true) return { kind: 'regular' };
+    const exp = claims.reviewerExpiresAt;
+    return {
+      kind: 'reviewer',
+      expiresAt: typeof exp === 'number' && Number.isFinite(exp) ? exp : null,
+    };
+  } catch {
+    return { kind: 'unknown' };
+  }
+}
+
+/**
+ * 登出審查帳號：規則同 signOutQa（uid 不符不動作回 false；LIFF* 保留；與 signOutAndReload 同一道閘）。
+ * 清本機帳號資料時審查標記（toosterx:auth:reviewer）一併清掉。
+ */
+export async function signOutReviewer(expectedUid: string): Promise<boolean> {
   const ctx = await getFirebase();
   const currentUser = ctx.auth.currentUser;
   if (currentUser == null || currentUser.uid !== expectedUid) return false;

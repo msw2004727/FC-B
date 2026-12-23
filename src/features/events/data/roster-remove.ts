@@ -11,6 +11,7 @@
 
 import { callFn, CallableError } from '@/data/callables';
 import { beginSubmitting } from '@/core/submit-guard';
+import { tally } from '@/core/tally';
 import type { CancelRegistrationResponse } from '@/data/contract/callables';
 import { writeOpLog } from '@/data/op-log';
 import { runInBackground } from './background-work';
@@ -289,6 +290,7 @@ export async function managerRemoveRegistration(
     invalidateViewerRegistrations();
   }
 
+  if (response?.deduplicated !== true) tally('fx_cancel_by_manager');
   const eventTitle = str(event.title);
   const targetName = str(registration.name);
   // 按鈕加速①：日誌不擋住成功結果。失敗只留下警告。

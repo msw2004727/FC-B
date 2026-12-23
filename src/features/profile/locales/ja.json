@@ -10,6 +10,7 @@
   "loadError": "情報を読み込めませんでした。もう一度お試しください。",
   "retry": "再試行",
   "unavailable": "プロフィールが見つからないか、非公開です。",
+  "userNotFound": "ユーザー情報が見つかりません",
   "clubs": "所属クラブ",
   "notProvided": "未登録",
   "identity": "セカンドプロフィール設定",
@@ -137,7 +138,8 @@
     "clubCount": "{n}件",
     "showAll": "すべて表示（{n}件）",
     "collapse": "閉じる",
-    "noClubs": "なし"
+    "noClubs": "なし",
+    "deleteAccount": "アカウント削除"
   },
   "lineNotifyCard": {
     "friendHint": "通知が来ない？友だち追加を",

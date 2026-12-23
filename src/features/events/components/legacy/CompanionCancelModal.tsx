@@ -7,6 +7,7 @@ import {
   type LateCancelEvent,
   type LateCancelUserInfo,
 } from '../../data/late-cancel';
+import { useEventFormT, type EventFormT } from '../event-form/form-i18n';
 
 export interface CompanionCancelTarget {
   registrationId: string;
@@ -43,39 +44,42 @@ export interface CompanionCancelModalProps {
 }
 
 /** 照 A `_getCompanionCancelTargetLabel`。 */
-export function getCompanionCancelTargetLabel(target: CompanionCancelTarget): string {
+export function getCompanionCancelTargetLabel(target: CompanionCancelTarget, ft: EventFormT): string {
   if (!target.isSelf) {
     const name = target.name.trim();
-    return name ? `夥伴${name}` : '夥伴';
+    return name ? ft('detail.companionCancel.targetPartnerName', { name }) : ft('detail.companionCancel.targetPartner');
   }
   // ASSUMPTION: B 的 target 沒有 courseLinkSource/source；以 courseStudentId/courseLinkId 判斷課程學員。
   const isCourseStudent = !!target.courseStudentId || !!target.courseLinkId;
   if (isCourseStudent) {
-    return `課程學員${target.name ? `「${target.name}」` : ''}`;
+    return target.name
+      ? ft('detail.companionCancel.targetCourseStudentNamed', { name: target.name })
+      : ft('detail.companionCancel.targetCourseStudent');
   }
-  return '本人';
+  return ft('detail.companionCancel.targetSelf');
 }
 
 /** 照 A `_formatCompanionCancelTargetList`。 */
-export function formatCompanionCancelTargetList(labels: readonly string[]): string {
+export function formatCompanionCancelTargetList(labels: readonly string[], ft: EventFormT): string {
   const items = labels.filter(Boolean);
   if (items.length <= 1) return items[0] ?? '';
-  if (items.length === 2) return items.join('與');
+  if (items.length === 2) return items.join(ft('detail.companionCancel.listJoin'));
   const last = items[items.length - 1] ?? '';
-  return items.slice(0, -1).join('、') + '與' + last;
+  return items.slice(0, -1).join(ft('detail.companionCancel.listSep')) + ft('detail.companionCancel.listJoin') + last;
 }
 
 /** 照 A `_updateCompanionCancelWarn`。 */
 export function buildCompanionCancelWarn(
   targets: readonly CompanionCancelTarget[],
   checkedIds: ReadonlySet<string>,
+  ft: EventFormT,
 ): string {
   const labels = targets
     .filter((target) => target.registrationId && checkedIds.has(target.registrationId))
-    .map((target) => getCompanionCancelTargetLabel(target));
+    .map((target) => getCompanionCancelTargetLabel(target, ft));
   return labels.length
-    ? `注意：確認取消後將會取消${formatCompanionCancelTargetList(labels)}`
-    : '注意：請至少勾選一位要取消的對象';
+    ? ft('detail.companionCancel.warnWithItems', { items: formatCompanionCancelTargetList(labels, ft) })
+    : ft('detail.companionCancel.warnEmpty');
 }
 
 function initialChecked(
@@ -99,6 +103,7 @@ export function CompanionCancelModal({
   onConfirm,
   lateCancel = null,
 }: CompanionCancelModalProps): JSX.Element | null {
+  const ft = useEventFormT();
   const idleRing = useActionRingControl();
   const [checked, setChecked] = useState<Set<string>>(
     () => initialChecked(open, selectAll, targets),
@@ -133,7 +138,7 @@ export function CompanionCancelModal({
   for (const id of checked) {
     if (id) selectedIds.add(id);
   }
-  const warnText = buildCompanionCancelWarn(targets, selectedIds);
+  const warnText = buildCompanionCancelWarn(targets, selectedIds, ft);
   const confirmDisabled = busy || selectedIds.size === 0;
   const checkedTargets = targets.filter((target) => selectedIds.has(target.registrationId));
   const lateNote = lateCancel ? buildCompanionLateCancelNote({
@@ -144,7 +149,7 @@ export function CompanionCancelModal({
     waitlistCount: lateCancel.waitlistCount,
     user: lateCancel.user,
     selfChecked: checkedTargets.some((target) => target.isSelf),
-  }) : null;
+  }, ft) : null;
 
   return (
     <div
@@ -160,7 +165,7 @@ export function CompanionCancelModal({
         style="max-width:360px;position:static;border-radius:var(--radius);transform:none"
       >
         <div class="modal-header">
-          <h3 id="companion-cancel-title">{eventTitle ? `取消報名 — ${eventTitle}` : '取消報名'}</h3>
+          <h3 id="companion-cancel-title">{eventTitle ? ft('detail.companionCancel.titleWithEvent', { title: eventTitle }) : ft('detail.companionCancel.title')}</h3>
           <button
             type="button"
             class="modal-close"
@@ -183,7 +188,7 @@ export function CompanionCancelModal({
           <div
             style="font-size:.8rem;color:var(--text-muted);margin-bottom:.5rem"
           >
-            請選擇要取消的報名：
+            {ft('detail.companionCancel.prompt')}
           </div>
           <div
             id="companion-cancel-warn"
@@ -200,16 +205,16 @@ export function CompanionCancelModal({
                 setChecked(new Set(targets.map((target) => target.registrationId)));
               }}
             >
-              全選
+              {ft('detail.companionCancel.selectAll')}
             </button>
           </div>
           <div id="companion-cancel-list">
             {targets.map((target, index) => {
               const isChecked = checked.has(target.registrationId);
-              const tag = target.status === 'confirmed' ? '正取' : '候補';
+              const tag = target.status === 'confirmed' ? ft('detail.companionCancel.statusConfirmed') : ft('detail.companionCancel.statusWaitlisted');
               const tagColor = target.status === 'confirmed' ? 'var(--success)' : 'var(--warning)';
               const identityLabel = target.isSelf
-                ? ((target.courseStudentId || target.courseLinkId) ? '（課程學員）' : '（本人）')
+                ? ((target.courseStudentId || target.courseLinkId) ? ft('detail.companionCancel.identityCourse') : ft('detail.companionCancel.identitySelf'))
                 : '';
 
               return (
@@ -267,11 +272,11 @@ export function CompanionCancelModal({
               if (!busy) onClose();
             }}
           >
-            {lateNote ? '保留名額' : '返回'}
+            {lateNote ? ft('detail.lateCancel.keepSlot') : ft('detail.lateCancel.back')}
           </button>
           <ActionRingButton
             control={ring ?? idleRing}
-            busyLabel="取消報名中..."
+            busyLabel={ft('detail.companionCancel.cancelBusy')}
             type="button"
             class="primary-btn"
             style="background:var(--danger)"
@@ -284,7 +289,7 @@ export function CompanionCancelModal({
               onConfirm(ids);
             }}
           >
-            {lateNote ? '仍要取消' : '確認取消'}
+            {lateNote ? ft('detail.lateCancel.stillCancel') : ft('detail.companionCancel.confirm')}
           </ActionRingButton>
         </div>
       </div>

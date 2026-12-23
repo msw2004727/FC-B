@@ -10,6 +10,7 @@
  * - `firebase/firestore` 以動態 import 載入（同 teams-repo）。
  */
 
+import { tallyWrite } from '@/core/tally';
 import { getFirebase } from '@/data/firebase';
 import { teams as teamsCollection } from '@/data/paths';
 import type { TeamDoc } from './types';
@@ -133,14 +134,14 @@ export async function createTeamSubgroup(
   if (!sgId) throw new SubgroupWriteError('full');
   const { firestore, ref } = await context(teamDocId);
   const now = firestore.serverTimestamp();
-  await firestore.setDoc(ref(sgId), {
+  await tallyWrite('club_subgroup_save', () => firestore.setDoc(ref(sgId), {
     name,
     memberUids: [],
     gen: now,
     createdByUid: creatorUid,
     createdAt: now,
     updatedAt: now,
-  });
+  }));
   const snap = await firestore.getDoc(ref(sgId));
   return parseSubgroup(sgId, snap.data() as Record<string, unknown> | undefined)
     ?? { id: sgId, gen: 0, name, memberUids: [] };
@@ -152,14 +153,14 @@ export async function renameTeamSubgroup(teamDocId: string, sgId: string, rawNam
   const name = normalizeSubgroupName(rawName);
   if (!name) throw new SubgroupWriteError('invalid-name');
   const { firestore, ref } = await context(teamDocId);
-  await firestore.updateDoc(ref(sgId), { name, updatedAt: firestore.serverTimestamp() });
+  await tallyWrite('club_subgroup_save', () => firestore.updateDoc(ref(sgId), { name, updatedAt: firestore.serverTimestamp() }));
   return name;
 }
 
 export async function deleteTeamSubgroup(teamDocId: string, sgId: string): Promise<void> {
   if (!isSubgroupId(sgId)) throw new Error('[subgroups] invalid id');
   const { firestore, ref } = await context(teamDocId);
-  await firestore.deleteDoc(ref(sgId));
+  await tallyWrite('club_subgroup_delete', () => firestore.deleteDoc(ref(sgId)));
 }
 
 /**
@@ -187,7 +188,7 @@ export async function saveMemberSubgroups(
       updatedAt: firestore.serverTimestamp(),
     });
   }
-  await batch.commit();
+  await tallyWrite('club_subgroup_members', () => batch.commit());
   return groups.map((g) => {
     if (!changes.includes(g)) return g;
     return {

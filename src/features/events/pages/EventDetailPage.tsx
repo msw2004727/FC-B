@@ -1,6 +1,7 @@
 import type { JSX } from 'preact';
 import { lazy, Suspense } from 'preact/compat';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { tally } from '@/core/tally';
 import { useLocation } from 'preact-iso';
 import type { EventCommentsSectionProps } from '../components/legacy/EventCommentsSection';
 import {
@@ -39,6 +40,7 @@ import { readEventsSnapshot } from '../data/events-snapshot-cache';
 import { useGoBack } from '@/core/back-guard';
 import { SHOW_FAVORITES } from '@/core/hidden-features';
 import { lt, useT } from '@/i18n/i18n';
+import { useEventFormT } from '../components/event-form/form-i18n';
 import { Toast, toast } from '@/ui/Toast';
 import { appConfirm } from '@/ui/AppConfirm';
 import { useActionRingControl } from '@/ui/action-ring';
@@ -80,6 +82,7 @@ import {
   detailCompanionGenderMessage,
 } from '../data/signup-context';
 import { getEventEarlyBirdCost } from '../data/signup-restrictions';
+import { localizeSignupMessage } from '../data/signup-message-i18n';
 import { effectiveEventStatus, filterManageableEvents } from '../data/my-activities-model';
 import { drawerOwnActivityManage } from '@/core/drawer-access';
 import { getEventParticipantStats } from '../data/participant-stats';
@@ -153,6 +156,7 @@ const EventCommentsSection = lazy(() =>
 );
 
 function EventCommentsChunkRetry(props: EventCommentsSectionProps): JSX.Element {
+  const ft = useEventFormT();
   const [Loaded, setLoaded] = useState<
     typeof import('../components/legacy/EventCommentsSection').default | null
   >(null);
@@ -166,13 +170,13 @@ function EventCommentsChunkRetry(props: EventCommentsSectionProps): JSX.Element 
   if (Loaded) return <Loaded {...props} />;
   return (
     <div class="detail-section event-comments-section">
-      <div class="detail-section-title">留言</div>
+      <div class="detail-section-title">{ft('detail.comments.title')}</div>
       <div class="event-comments-empty event-comments-load-state">
         <div class="event-comments-load-title">
-          {loading ? '留言重新載入中...' : '留言暫時無法載入'}
+          {loading ? ft('detail.comments.reloading') : ft('detail.comments.failedTitle')}
         </div>
         <div class="event-comments-load-note">
-          可以先瀏覽活動資訊，稍後再重新載入留言。
+          {ft('detail.comments.failedNote')}
         </div>
         <div class="event-comments-load-actions">
           <button
@@ -195,7 +199,7 @@ function EventCommentsChunkRetry(props: EventCommentsSectionProps): JSX.Element 
               }).finally(() => { pending.current = false; });
             }}
           >
-            重新載入留言
+            {ft('detail.comments.retry')}
           </button>
         </div>
       </div>
@@ -408,6 +412,7 @@ function EventDetailSession({
   detailCache: Map<string, SessionDetailCacheEntry<LoadedEventDetail>>;
 }): JSX.Element {
   const t = useT();
+  const ft = useEventFormT();
   const location = useLocation();
   // M-045：共用返回（前面有本站頁就退回，否則回活動列表）。
   const goBack = useGoBack('/activities');
@@ -957,7 +962,7 @@ function EventDetailSession({
           'event_team_only_restricted', 'already_registered',
           'EVENT_ENDED', 'EVENT_STARTED',
         ].includes(error.originalCode)) {
-          toast.show({ message: error.message });
+          toast.show({ message: localizeSignupMessage(error.message, ft) });
         } else if (error instanceof SignupError
           // 大寫＝伺服器拒絕；小寫＝signup.ts 送出前預檢（profileComplete 不再寫死 true 後會觸發）（Opus 終審 P3）。
           && (error.originalCode === 'PROFILE_INCOMPLETE' || error.originalCode === 'profile_incomplete')) {
@@ -2008,6 +2013,7 @@ function EventDetailSession({
       && signupTeamSplit.mode === 'self-select';
     const signupTeamKey = requiresTeamSelection ? selectedTeamKey : null;
     if (requiresTeamSelection && !signupTeamKey) {
+      tally('fx_signup_blocked');
       toast.show({ message: lt('teamSplit.select.required', '請先選擇隊伍') });
       return;
     }
@@ -2023,13 +2029,14 @@ function EventDetailSession({
       },
     );
     if (!result.ok) {
+      tally('fx_signup_blocked');
       const messages: Record<string, string> = {
-        event_unavailable: '此活動目前無法報名',
-        event_ended: '活動已開始，報名已結束',
-        event_started: '活動已於開始時間結束，無法報名',
-        event_not_open: '報名尚未開放，請稍後再試',
-        event_team_only_restricted: '俱樂部限定活動，僅限該隊成員報名',
-        already_registered: '你已經報名這場活動',
+        event_unavailable: ft('detail.signupMsg.unavailable'),
+        event_ended: ft('detail.signupMsg.ended'),
+        event_started: ft('detail.signupMsg.started'),
+        event_not_open: ft('detail.signupMsg.notOpen'),
+        event_team_only_restricted: ft('detail.signupMsg.teamOnly'),
+        already_registered: ft('detail.signupMsg.alreadyRegistered'),
       };
       if (result.reason === 'profile_incomplete') {
         show('events.signup.error.profileIncomplete');
@@ -2037,7 +2044,7 @@ function EventDetailSession({
         return;
       }
       if (result.message || messages[result.reason]) {
-        toast.show({ message: result.message || messages[result.reason] || '' });
+        toast.show({ message: (result.message ? localizeSignupMessage(result.message, ft) : '') || messages[result.reason] || '' });
       } else {
         show(result.messageKey.replace(/^event\./, 'events.'));
       }
@@ -2051,17 +2058,22 @@ function EventDetailSession({
     const cost = getEventEarlyBirdCost(signupEvent);
     if (earlyBird) {
       if (getEventParticipantStats(latest.event, []).isCapacityFull) {
-        toast.show({ message: '早鳥名額已滿，正式開放後可依活動狀態候補報名' });
+        tally('fx_signup_blocked');
+        toast.show({ message: ft('detail.signupMsg.earlyBirdFull') });
         return;
       }
       // 讀不到個人資料時略過本地積分檢查，由伺服器裁定（EARLY_BIRD_INSUFFICIENT_EXP）（Grok 初審 P1）。
       if (profileRef.current !== null && profileRef.current.exp < cost) {
-        toast.show({ message: '目前積分不足，可等正式開放後報名' });
+        tally('fx_signup_blocked');
+        toast.show({ message: ft('detail.signupMsg.earlyBirdNoPoints') });
         return;
       }
       const accepted = await appConfirm(
-        `早鳥報名確認\n你將使用 ${cost} 積分提前報名「${latest.event.title || '此活動'}」。\n若活動取消，系統會退回積分；若你自行取消報名，已扣除的早鳥積分不會退回。`,
-        { okText: '確認扣除並報名' },
+        ft('detail.signupMsg.earlyBirdConfirmBody', {
+          cost,
+          title: latest.event.title || ft('detail.signupMsg.thisEvent'),
+        }),
+        { okText: ft('detail.signupMsg.confirmEarlyBird') },
       );
       if (!accepted || !alive.current || currentViewer.current.uid !== uid) return;
     }
@@ -2089,7 +2101,8 @@ function EventDetailSession({
       // T-086a：逾時＝結果未知，顯示既有錯誤訊息後重讀名單；不自動重送。
       if (error instanceof SignupError && error.originalCode === 'CALLABLE_TIMEOUT'
         && alive.current && currentViewer.current.uid === uid) {
-        toast.show({ message: error.message });
+        tally('fx_signup_timeout');
+        toast.show({ message: localizeSignupMessage(error.message, ft) });
         await refresh(current, true);
         return;
       }
@@ -2097,7 +2110,7 @@ function EventDetailSession({
     }
     if (!alive.current || currentViewer.current.uid !== uid) return;
     if (response.deduplicated) {
-      toast.show({ message: '報名處理中，請稍候' });
+      toast.show({ message: ft('detail.signupMsg.processing') });
       await refresh(current, true);
       return;
     }
@@ -2121,9 +2134,9 @@ function EventDetailSession({
       profileRef.current = next;
       setSignupProfile(next);
     }
-    let signupMessage = waitlisted ? '已加入候補名單'
+    let signupMessage = waitlisted ? ft('detail.signupMsg.waitlisted')
       : response.earlyBirdCharged
-        ? `早鳥報名成功，已扣除 ${charged} 積分` : '報名成功！';
+        ? ft('detail.signupMsg.earlyBirdSuccess', { charged }) : ft('detail.signupMsg.success');
     // ASSUMPTION: B 批次 Callable 將 A registration 放在 registrations 的本人項目；
     // 同時接受 A 單筆 registration 回傳，兩者都只讀取 teamKey。
     const singleRegistration: unknown = (
@@ -2139,7 +2152,9 @@ function EventDetailSession({
       && signupTeamSplit.mode === 'random' && assignedKey) {
       const assignedTeam = getSplitTeams(latest.event).find(team => team.key === assignedKey);
       if (assignedTeam) {
-        signupMessage += ` 你被分配到 ${assignedTeam.name || `${assignedTeam.key} 隊`}`;
+        signupMessage += ` ${ft('detail.signupMsg.assignedTo', {
+          team: assignedTeam.name || ft('detail.signupMsg.teamSuffix', { key: assignedTeam.key }),
+        })}`;
       }
     }
     toast.show({ message: signupMessage });
@@ -2212,17 +2227,20 @@ function EventDetailSession({
     if (!current || !visible || refreshFailed || !alive.current) return;
     const status = effectiveEventStatus(current.event);
     if (status === 'ended' || status === 'cancelled') {
-      toast.show({ message: '活動已開始，無法再調整夥伴報名' });
+      toast.show({ message: ft('detail.companionMsg.endedAdjust') });
       return;
     }
     if (status === 'upcoming') {
-      toast.show({ message: '報名尚未開放，請稍後再試' });
+      toast.show({ message: ft('detail.signupMsg.notOpen') });
       return;
     }
     const available = await loadSignupCompanions(uid);
     if (!alive.current || currentViewer.current.uid !== uid) return;
     if (!available.length) {
-      toast.show({ message: '請先到個人資訊頁新增運動夥伴', highlight: '新增運動夥伴' });
+      toast.show({
+        message: ft('detail.companionMsg.noPartner'),
+        highlight: ft('detail.companionMsg.addPartnerHighlight'),
+      });
       return;
     }
     companionsRef.current = available;
@@ -2239,7 +2257,7 @@ function EventDetailSession({
     if (!current || !uid || !visible || refreshFailed || !alive.current) return;
     const { addCompanionIds, cancelRegistrationIds } = selection;
     if (!addCompanionIds.length && !cancelRegistrationIds.length) {
-      toast.show({ message: '沒有需要調整的夥伴' });
+      toast.show({ message: ft('detail.companionMsg.nothingChanged') });
       return;
     }
     const chosen = companionsRef.current.filter(item => addCompanionIds.includes(item.id));
@@ -2266,8 +2284,12 @@ function EventDetailSession({
         waitlistCount: getEventParticipantStats(current.event, current.registrations).waitlistCount,
         user: lateUser,
         selfChecked: false,
-      });
-      if (note && !await cancelFlow.askLateConfirm({ ...note, cancelText: '保留名額', okText: '仍要取消' })) return;
+      }, ft);
+      if (note && !await cancelFlow.askLateConfirm({
+        ...note,
+        cancelText: ft('detail.companionMsg.keepSpot'),
+        okText: ft('detail.companionMsg.cancelAnyway'),
+      })) return;
       if (!alive.current || currentViewer.current.uid !== uid) return;
     }
 
@@ -2280,28 +2302,28 @@ function EventDetailSession({
     const latest = await contexts.signup.load(current.event.id ?? publicId, participants);
     if (!alive.current || currentViewer.current.uid !== uid) return;
     if (!isEventVisibleToUser(latest.event, latest.viewer, latest.registrations)) {
-      toast.show({ message: '此活動目前無法報名' });
+      toast.show({ message: ft('detail.signupMsg.unavailable') });
       setCompanionOpen(false);
       return;
     }
     if (latest.event.status === 'ended' || latest.event.status === 'cancelled') {
-      toast.show({ message: '活動已開始，報名已結束' });
+      toast.show({ message: ft('detail.signupMsg.ended') });
       setCompanionOpen(false);
       return;
     }
     if (latest.event.status === 'upcoming') {
-      toast.show({ message: '報名尚未開放，請稍後再試' });
+      toast.show({ message: ft('detail.signupMsg.notOpen') });
       return;
     }
     if (!latest.teamSignupAllowed) {
-      toast.show({ message: '俱樂部限定活動，僅限該隊成員報名' });
+      toast.show({ message: ft('detail.signupMsg.teamOnly') });
       return;
     }
     const invalid = chosen.find(item =>
       !canDetailCompanionSignup(latest.event as LegacyDetailEvent, item.gender));
     if (invalid) {
       toast.show({
-        message: detailCompanionGenderMessage(latest.event, invalid.name),
+        message: localizeSignupMessage(detailCompanionGenderMessage(latest.event, invalid.name), ft),
       });
       return;
     }
@@ -2331,7 +2353,7 @@ function EventDetailSession({
         });
         if (!alive.current) return;
         if (response.deduplicated) {
-          toast.show({ message: '取消處理中，請稍候' });
+          toast.show({ message: ft('detail.companionMsg.cancelProcessing') });
           setCompanionOpen(false);
           await refresh(current, true);
           return;
@@ -2352,7 +2374,7 @@ function EventDetailSession({
         }, false);
         if (!alive.current) return;
         if (response.deduplicated) {
-          toast.show({ message: '報名處理中，請稍候' });
+          toast.show({ message: ft('detail.signupMsg.processing') });
           setCompanionOpen(false);
           await refresh(adoptEventProjection(current, projection), true);
           return;
@@ -2364,13 +2386,16 @@ function EventDetailSession({
       // 等 ✓ 期間卸載（succeed 回 false）就不再跑後續的關窗、回填、提示。
       if (!(await companionRing.succeed())) return;
       const parts: string[] = [];
-      if (confirmed + waitlisted > 0) parts.push(`新增 ${confirmed + waitlisted} 人`);
-      if (waitlisted > 0) parts.push(`候補 ${waitlisted} 人`);
-      if (cancelled > 0) parts.push(`取消 ${cancelled} 人`);
+      if (confirmed + waitlisted > 0) parts.push(ft('detail.companionMsg.addedCount', { n: confirmed + waitlisted }));
+      if (waitlisted > 0) parts.push(ft('detail.companionMsg.waitlistedCount', { n: waitlisted }));
+      if (cancelled > 0) parts.push(ft('detail.companionMsg.cancelledCount', { n: cancelled }));
       toast.show({
         message: withLateCancelMarked(
-          parts.length ? `夥伴報名已更新：${parts.join('、')}` : '夥伴報名已更新',
+          parts.length
+            ? ft('detail.companionMsg.updatedWithParts', { parts: parts.join(ft('detail.companionMsg.partsSeparator')) })
+            : ft('detail.companionMsg.updated'),
           lateCancelMarked,
+          ft,
         ),
       });
       setCompanionOpen(false);
@@ -2380,20 +2405,20 @@ function EventDetailSession({
       if (!alive.current) return;
       const code = error instanceof SignupError ? error.originalCode : '';
       const messages: Record<string, string> = {
-        ALREADY_REGISTERED: '已有相同報名，請重新整理後再試',
-        EVENT_NOT_FOUND: '找不到活動',
-        EVENT_ENDED: '活動已開始，無法調整',
-        EVENT_CANCELLED: '活動已取消',
-        REG_NOT_OPEN: '報名尚未開放',
-        GENDER_RESTRICTED: '夥伴不符合性別限制',
-        TEAM_RESTRICTED: '不符合球隊限定',
-        PROFILE_INCOMPLETE: '請先完善個人資料（性別、生日、地區），再報名',
-        ALREADY_CANCELLED: '報名狀態已更新',
+        ALREADY_REGISTERED: ft('detail.companionMsg.alreadyRegistered'),
+        EVENT_NOT_FOUND: ft('detail.companionMsg.eventNotFound'),
+        EVENT_ENDED: ft('detail.companionMsg.eventEnded'),
+        EVENT_CANCELLED: ft('detail.companionMsg.eventCancelled'),
+        REG_NOT_OPEN: ft('detail.companionMsg.regNotOpen'),
+        GENDER_RESTRICTED: ft('detail.companionMsg.genderRestricted'),
+        TEAM_RESTRICTED: ft('detail.companionMsg.teamRestricted'),
+        PROFILE_INCOMPLETE: ft('detail.companionMsg.profileIncomplete'),
+        ALREADY_CANCELLED: ft('detail.companionMsg.alreadyCancelled'),
         // T-087a 伺服器檢查；文案同伺服器 message（A 原文）
-        EVENT_STARTED: '活動已於開始時間結束，無法取消報名',
-        EVENT_UNAVAILABLE: '此活動目前無法報名',
-        REQUEST_ID_CONFLICT: '請重新整理後再試',
-        PARTICIPANT_NOT_ALLOWED: '無權限執行此操作',
+        EVENT_STARTED: ft('detail.companionMsg.eventStarted'),
+        EVENT_UNAVAILABLE: ft('detail.signupMsg.unavailable'),
+        REQUEST_ID_CONFLICT: ft('detail.companionMsg.requestIdConflict'),
+        PARTICIPANT_NOT_ALLOWED: ft('detail.companionMsg.participantNotAllowed'),
         // T-074 同行者加報選隊被伺服器拒絕；沿用本人報名的 locale key。
         TEAM_RESERVATION_TEAM_DENIED: t('events.signup.error.teamReservationDenied'),
         TEAM_RESERVATION_TEAM_NOT_AVAILABLE: t('events.signup.error.teamReservationUnavailable'),
@@ -2402,10 +2427,12 @@ function EventDetailSession({
       const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
       // 站長 11-18：通用失敗改成講清楚原因；原「夥伴報名調整失敗，請稍後再試」。
       const fallback = errorCode === 'unavailable' || errorCode === 'deadline-exceeded' || offline
-        ? '網路連線不穩，請確認網路後重新整理，確認夥伴報名狀態'
+        ? ft('detail.companionMsg.networkError')
         : errorCode === 'unauthenticated'
-          ? '登入已過期，請重新登入後再試'
-          : `夥伴報名沒有成功，請稍後再試（代碼：${error instanceof SignupError ? displayErrorCode(error) : 'unknown'}）`;
+          ? ft('detail.companionMsg.authExpired')
+          : ft('detail.companionMsg.genericFailureWithCode', {
+            code: error instanceof SignupError ? displayErrorCode(error) : 'unknown',
+          });
       const profileIncomplete = code === 'PROFILE_INCOMPLETE' || code === 'profile_incomplete';
       // 資料不完整是舊帳號的事：送出途中已換人就不提示、不開彈窗（Grok 初審 P3）。其他錯誤照舊提示。
       if (!profileIncomplete || currentViewer.current.uid === uid) {
@@ -2494,7 +2521,7 @@ function EventDetailSession({
     : confirmedCount;
   const summaryWaitlistCount = Math.max(0, count(event.waitlist));
 
-  const state = provisional ? syncIssueButtonState() : getSignupButtonState({
+  const state = provisional ? syncIssueButtonState(ft) : getSignupButtonState({
     event: viewer.uid ? event : { ...event, current: confirmedCount },
     viewer,
     registrations: actionRegistrations,
@@ -2504,9 +2531,9 @@ function EventDetailSession({
     historyFailed: historyFailed || regsPending,
     viewerTeamIds: viewer.teamIds,
     authPending: viewer.authPending === true && !authWaitExpired,
-  });
+  }, ft);
   const maximum = count(event.max);
-  const lateHint = provisional ? null : lateCancelHint(event, Date.now());
+  const lateHint = provisional ? null : lateCancelHint(event, Date.now(), ft);
   const companionStats = getEventParticipantStats(
     event, rosterPhase === 'ready' ? snapshot.registrations : [],
   );
@@ -2577,8 +2604,8 @@ function EventDetailSession({
                     class="fav-heart"
                     data-fav-type="Event"
                     data-fav-id={eventId}
-                    title="加入收藏"
-                    aria-label="加入收藏"
+                    title={ft('detail.page.favorite')}
+                    aria-label={ft('detail.page.favorite')}
                     onClick={handleUnavailable}
                   >
                     <svg
@@ -2632,7 +2659,7 @@ function EventDetailSession({
               // 照 A contactEventOrganizer；身分只認 UID。
               const uid = (event.creatorUid || '').trim();
               if (uid) profile(uid);
-              else toast.show({ message: '暫時找不到主辦人資料。' });
+              else toast.show({ message: ft('detail.page.hostNotFound') });
             }}
             onOpenTeam={(teamId) => {
               location.route(`/teams/${encodeURIComponent(teamId)}`);
@@ -2661,13 +2688,13 @@ function EventDetailSession({
                       else startCompanion(openCompanionSelect);
                     }}
                   >
-                    幫夥伴報名
-                    {companionBusy && <span class="fcb-sr-only">（處理中）</span>}
+                    {ft('detail.page.addCompanions')}
+                    {companionBusy && <span class="fcb-sr-only">{ft('detail.page.processingParens')}</span>}
                   </button>
                 </div>
                 <div class="signup-loading-hint">
                   <div class="mini-spinner" />
-                  <span class="mini-text">寫入中</span>
+                  <span class="mini-text">{ft('detail.page.writing')}</span>
                 </div>
               </div>
               <EventDetailToolbarActions
@@ -2713,6 +2740,7 @@ function EventDetailSession({
                 onClick={() => {
                   // 列表快取先畫期間一律不動作（顧問 §3.231 P3；平常已由 disabled 擋，這裡多一層保險）。
                   if (provisional) return;
+                  if (state.action === 'signup' || state.action === 'earlyBird' || state.action === 'login') tally('fl_signup_2');
                   if (state.action === 'cancel') {
                     const current = snapshot;
                     if (current) {
@@ -2917,8 +2945,8 @@ function EventDetailSession({
           <div id="detail-comments-container">
             <Suspense fallback={
               <div class="detail-section event-comments-section">
-                <div class="detail-section-title">留言</div>
-                <div class="reg-loading">留言將在報名名單完成後載入...</div>
+                <div class="detail-section-title">{ft('detail.page.comments')}</div>
+                <div class="reg-loading">{ft('detail.page.commentsLoading')}</div>
               </div>
             }>
               <EventCommentsSection
@@ -2942,7 +2970,7 @@ function EventDetailSession({
               remaining={companionStats.remainingCount}
               max={companionStats.maxCount}
               genderDetailText={allowedGender
-                ? (allowedGender === '男' ? '限男性報名' : '限女性報名') : ''}
+                ? (allowedGender === '男' ? ft('detail.page.maleOnly') : ft('detail.page.femaleOnly')) : ''}
               items={companionItems}
               busy={busy}
               ring={companionRing}
@@ -2979,7 +3007,7 @@ function EventDetailSession({
           </Suspense>
         )}
         {detailLogOpen && canShowDetailLog && (
-          <Suspense fallback={<div role="status">載入中…</div>}>
+          <Suspense fallback={<div role="status">{ft('detail.page.loading')}</div>}>
             <DetailEventRegLogModal
               eventId={eventId}
               eventDocId={snapshot.eventDocId}
@@ -2999,7 +3027,7 @@ function EventDetailSession({
           />
         )}
         {editingDetail && canEditCover && (
-          <Suspense fallback={<div role="status">載入中…</div>}>
+          <Suspense fallback={<div role="status">{ft('detail.page.loading')}</div>}>
             <EventFormPostSaveBoundary
               viewer={viewer}
               close={() => {

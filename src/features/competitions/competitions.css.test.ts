@@ -150,7 +150,10 @@ describe('清單狀態選單與刪除鈕壓過舊站 .legacy-ui button（顧問 
     const css = readFileSync(resolve(__dirname, 'competitions.css'), 'utf8');
     expect(css).not.toMatch(/(^|\n)\.(d2-menu__opt|cpl-del)(\[[^\]]*\])? \{/);
     expect(css).not.toContain('.cpl-tab');
-    expect(css).toMatch(/\.d2-menu > \.d2-menu__opt \{[^}]*color: var\(--d2-text\);/);
+    // 下拉選單的規則 12-22 搬到賽事頁共用的 list-v2.css（直接開外部那側也要有樣式）。
+    const list = readFileSync(resolve(__dirname, '../tournaments/list-v2.css'), 'utf8');
+    expect(list).not.toMatch(/(^|\n)\.d2-menu__opt(\[[^\]]*\])? \{/);
+    expect(list).toMatch(/\.d2-menu > \.d2-menu__opt \{[^}]*color: var\(--d2-text\);/);
     expect(css).toMatch(/\.cpl-card > \.cpl-del \{[^}]*color: #fca5a5;/);
   });
 });

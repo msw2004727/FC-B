@@ -2,7 +2,7 @@
 // 另外顯示發言者頭像與名字（連續發言只顯示一次）、標題顯示群組名＋人數，成員面板可看成員、改名與加人（建立者）、退出群組。
 // 資料一律走 pm-chat-api（後端未開放時這個元件不會被打開：入口只在 available=true 時出現）。
 import type { ComponentChildren, JSX } from 'preact';
-import { createPortal } from 'preact/compat';
+import { createPortal, lazy, Suspense } from 'preact/compat';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 
 import { pushOverlay } from '@/core/overlay-back';
@@ -58,6 +58,11 @@ import { PmRoleTag, pmRoleCardClass, pmSpecialRole } from './pm-role';
 import { pmClock, pmDayKey, pmDayLabel, pmMillis } from './pm-time';
 import './pm-dialog.css';
 import './pm-group.css';
+
+// 封鎖與檢舉（3c）：moderation 一律 lazy 載入，不讓入口的動態依賴表多出新檔（入口 +0）。
+const ModBlockedSetProbe = lazy(() => import('@/features/moderation/components/menus').then((m) => ({ default: m.BlockedSetProbe })));
+const ModCollapsedRow = lazy(() => import('@/features/moderation/components/menus').then((m) => ({ default: m.CollapsedRow })));
+const ModPeerMessageActions = lazy(() => import('@/features/moderation/components/menus').then((m) => ({ default: m.PeerMessageActions })));
 
 const MARK_READ_DEBOUNCE_MS = 500;
 const COUNT_SHOW_FROM = 250;
@@ -288,6 +293,8 @@ export function PmGroupDialog(): JSX.Element | null {
   const [busyRecall, setBusyRecall] = useState(false);
   const [sheet, setSheet] = useState(false);
   usePmReactionVersion();
+  const [blockedSet, setBlockedSet] = useState<ReadonlySet<string>>(() => new Set());
+  const [unfoldedRuns, setUnfoldedRuns] = useState<ReadonlySet<string>>(() => new Set());
 
   const outbox = useGroupOutbox(myUid, groupId);
   const merged = useMemo(() => mergeGroupOutbox(messages, outbox), [messages, outbox]);
@@ -482,11 +489,48 @@ export function PmGroupDialog(): JSX.Element | null {
     return { sender: m.kind === 'system' ? 'system' : m.fromUid, at: pmMillis(m.createdAt) };
   }));
 
-  const nodes: JSX.Element[] = [];
+  // 被我封鎖的成員連續幾則合成一列（站長 12-14 選定）；只影響我這邊的顯示。
+  const foldOf = new Map<string, { runKey: string; n: number; first: boolean }>();
+  {
+    let i = 0;
+    while (i < rows.length) {
+      const m = rows[i]!.message;
+      const uid = m && m.kind !== 'system' && m.fromUid !== myUid ? m.fromUid : '';
+      if (uid && blockedSet.has(uid)) {
+        let j = i;
+        while (j < rows.length) {
+          const mj = rows[j]!.message;
+          if (!mj || mj.kind === 'system' || mj.fromUid !== uid) break;
+          j += 1;
+        }
+        const runKey = rows[i]!.key;
+        for (let k = i; k < j; k += 1) foldOf.set(rows[k]!.key, { runKey, n: j - i, first: k === i });
+        i = j;
+      } else i += 1;
+    }
+  }
+
+  const nodes: JSX.Element[] = [
+    <Suspense key="mod-blocked-probe" fallback={null}><ModBlockedSetProbe onChange={setBlockedSet} /></Suspense>,
+  ];
   rows.forEach((row, i) => {
     const { at, newDay, joinsPrev, isLast } = cells[i]!;
     if (newDay && at != null) {
       nodes.push(<div key={`day-${pmDayKey(at)}`} class="pm-day" role="separator"><span>{pmDayLabel(at, nowMs)}</span></div>);
+    }
+    const fold = foldOf.get(row.key);
+    if (fold) {
+      const open = unfoldedRuns.has(fold.runKey);
+      if (fold.first) {
+        nodes.push(
+          <div key={`fold-${fold.runKey}`} class="mod-pm-fold-host">
+            <Suspense fallback={null}>
+              <ModCollapsedRow kind="pm" n={fold.n} expanded={open} onToggle={() => setUnfoldedRuns((prev) => { const next = new Set(prev); if (next.has(fold.runKey)) next.delete(fold.runKey); else next.add(fold.runKey); return next; })} />
+            </Suspense>
+          </div>,
+        );
+      }
+      if (!open) return;
     }
     const message = row.message;
     if (message?.kind === 'system') {
@@ -509,8 +553,10 @@ export function PmGroupDialog(): JSX.Element | null {
     const canEdit = own && !!message && !recalled && readCount === 0 && !isBusy;
     const canRecall = own && !!message && !recalled && within24h && !isBusy;
     const menuable = canEdit || canRecall;
+    // 站長 12-15：點別人的氣泡可檢舉發訊者（pmPeer，不附訊息內容）或封鎖。
+    const peerMenuable = !own && !!message && !recalled && !!message.fromUid;
     const canReact = !!message && !recalled && !isBusy;
-    const selected = menuable && selectedKey === row.key;
+    const selected = (menuable || peerMenuable) && selectedKey === row.key;
     const reactOpen = canReact && reactKey === row.key;
     const reactionMap = message && !recalled ? effectiveReactions(scope, message.id, message.reactions, myUid) : {};
     const summary = summarizeReactions(reactionMap, myUid);
@@ -559,7 +605,7 @@ export function PmGroupDialog(): JSX.Element | null {
           )}
           <div class="pmg-col">
             <div class="pm-message-wrap">
-              <Bubble interactive={menuable} open={selected} onToggle={() => setSelectedKey(selected ? null : row.key)}>
+              <Bubble interactive={menuable || peerMenuable} open={selected} onToggle={() => setSelectedKey(selected ? null : row.key)}>
                 {rendered.nodes}
               </Bubble>
               <PmReactionChips summary={summary} />
@@ -598,7 +644,15 @@ export function PmGroupDialog(): JSX.Element | null {
                 )}
               </div>
             )}
-            {selected && message && (
+            {selected && message && !own && (
+              <Suspense fallback={null}>
+                <ModPeerMessageActions
+                  peer={{ uid: message.fromUid, name: senderName, photo: senderAvatar || null }}
+                  onDone={() => setSelectedKey(null)}
+                />
+              </Suspense>
+            )}
+            {selected && message && own && (
               <PmBubbleMenu
                 messageId={message.id}
                 onEdit={() => {

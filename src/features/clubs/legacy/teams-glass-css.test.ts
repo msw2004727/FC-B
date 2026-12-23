@@ -31,7 +31,6 @@ const get = (rules: Flat[], selector: string): Flat => {
 };
 
 const GLASS = 'src/features/clubs/legacy/teams-glass.css';
-const THEMED = '.tc-card.tc-row.tc-themed:not(.tc-attention-effect):not(.tc-pinned)';
 
 describe('teams-glass.css：俱樂部列表液態光澤', () => {
   const rules = scoped(GLASS);
@@ -42,12 +41,12 @@ describe('teams-glass.css：俱樂部列表液態光澤', () => {
     for (const r of rules) expect(r.selector, r.selector).toMatch(/#page-teams|\.legacy-ui\.teams-root/);
   });
 
-  it('不自創 CSS 變數、不用 color-mix、不用 backdrop-filter（只讀既有的 --accent、--team-theme-color、--tc-attention-color）', () => {
+  it('不自創 CSS 變數、不用 color-mix、不用 backdrop-filter（只讀既有的 --accent、--tc-attention-color、--text-secondary）', () => {
     expect(raw).not.toMatch(/(^|[;{\s])--[\w-]+\s*:/m);
     expect(raw).not.toMatch(/color-mix/);
     expect(raw).not.toMatch(/backdrop-filter/);
     const vars = new Set(raw.match(/var\(--[\w-]+/g) ?? []);
-    expect([...vars].sort()).toEqual(['var(--accent', 'var(--tc-attention-color', 'var(--team-theme-color'].sort());
+    expect([...vars].sort()).toEqual(['var(--accent', 'var(--tc-attention-color', 'var(--text-secondary'].sort());
   });
 
   it('卡片間距與活動卡同一天的間距相同（activity.css .tl-events-col gap）', () => {
@@ -68,21 +67,8 @@ describe('teams-glass.css：俱樂部列表液態光澤', () => {
     expect(get(rules, '[data-theme="dark"] .legacy-ui #page-teams .tc-card.tc-row.tc-pinned').decls['box-shadow']).toMatch(/rgba\(251,191,36,/);
   });
 
-  it('有主題色的卡（B 案）：左側淡色與底部內光用 --team-theme-color，排除置頂與光跡卡；底色不再帶主色綠', () => {
-    const base = get(rules, `.legacy-ui #page-teams ${THEMED}`);
-    expect(base.decls.isolation).toBe('isolate');
-    expect(base.decls.background).not.toMatch(/13,148,136/);
-    expect(base.decls['box-shadow']).not.toMatch(/13,148,136/);
-    const before = get(rules, `.legacy-ui #page-teams ${THEMED}::before`);
-    const after = get(rules, `.legacy-ui #page-teams ${THEMED}::after`);
-    expect(before.decls.background).toContain('var(--team-theme-color)');
-    expect(after.decls['box-shadow']).toContain('var(--team-theme-color)');
-    // 兩層都畫在卡片底色之上、內容之下，且不擋點擊
-    for (const r of rules.filter((x) => x.selector.endsWith(`${THEMED}::before`) || x.selector.endsWith(`${THEMED}::after`))) {
-      if ('z-index' in r.decls) expect(r.decls['z-index']).toBe('-1');
-      if ('content' in r.decls) expect(r.decls['pointer-events']).toBe('none');
-    }
-    expect(Number(get(rules, `[data-theme="dark"] .legacy-ui #page-teams ${THEMED}::after`).decls.opacity)).toBeGreaterThan(0);
+  it('主題色規則已移到 team-theme.css（站長 12-23），本檔不再處理 .tc-themed', () => {
+    expect(rules.some((r) => r.selector.includes('.tc-themed'))).toBe(false);
   });
 
   it('光跡（吸睛效果）卡：外框與外光暈維持光跡色、淺深色都蓋過玻璃框色與置頂；內層不另畫亮線、滑過不改框色（看圖審查 P2-3）', () => {

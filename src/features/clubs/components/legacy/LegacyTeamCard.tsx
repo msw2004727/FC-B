@@ -1,10 +1,12 @@
 import type { JSX } from 'preact';
 import { useState } from 'preact/hooks';
 import { lt, useT } from '@/i18n/i18n';
+import { useListThumb } from '@/features/events/components/legacy/use-list-thumb';
 import { SPORTS } from '@/features/events/data/sports';
+import { getTeamCrestCandidates } from '../../data/team-crest';
+import { buildTeamThemeVars } from '../../data/team-theme-palette';
 import {
   getTeamCategoryMeta,
-  getTeamCoverImageUrl,
   getTeamThemeColor,
 } from '../../data/team-list-model';
 import type { MyClubRole } from '../../data/team-list-model';
@@ -49,20 +51,6 @@ function normalizeAttentionColor(value: unknown): string {
   return /^#[0-9a-f]{6}$/i.test(raw) ? raw : '#fbbf24';
 }
 
-function sanitizeHttpImageUrl(rawUrl: string): string {
-  const trimmed = rawUrl.trim();
-  if (!trimmed) return '';
-  try {
-    const parsed = new URL(trimmed);
-    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
-      return parsed.toString();
-    }
-    return '';
-  } catch {
-    return '';
-  }
-}
-
 function getSportLabel(sportTag: string | undefined): string {
   const key = String(sportTag ?? '').trim();
   if (!key) return '';
@@ -91,20 +79,18 @@ export function LegacyTeamCard({
   const attentionEnabled = team.attentionEffectEnabled === true;
   const attentionClass = attentionEnabled ? ' tc-attention-effect' : '';
   const attentionColor = normalizeAttentionColor(team.attentionEffectColor);
-  const themeColor = getTeamThemeColor(team).toLowerCase();
-  const themeClass = themeColor ? ' tc-themed' : '';
+  const themeVars = buildTeamThemeVars(team.themeColor);
+  const themeClass = themeVars ? ' tc-themed' : '';
 
   const styleVars: Record<string, string> = {};
   if (attentionEnabled) {
     styleVars['--tc-attention-color'] = attentionColor;
   }
-  if (themeColor) {
-    styleVars['--team-theme-color'] = themeColor;
-  }
+  if (themeVars) Object.assign(styleVars, themeVars, { '--team-theme-color': getTeamThemeColor(team).toLowerCase() });
 
-  const rawCardImage = getTeamCoverImageUrl(team, 'card');
-  const cardImage = sanitizeHttpImageUrl(rawCardImage);
-  // 站長 12-07：右側破框浮水印。有封面就鋪封面（跟縮圖同一張，不多下載），沒有就用名稱巨字。
+  // 站長 12-22：縮圖與浮水印都用隊徽（頭像優先）；載入失敗換下一張，全部失敗才顯示首字。
+  const { src: cardImage, onError: onCrestError } = useListThumb(getTeamCrestCandidates(team));
+  // 站長 12-07：右側破框浮水印。有隊徽就鋪隊徽（跟縮圖同一張，不多下載），沒有就用名稱巨字。
   // 封面要等縮圖 <img loading="lazy"> 載好才開：CSS 背景圖沒有 lazy，不支援 content-visibility 的
   // 舊 iOS 會在進頁時把所有封面一次抓完（獨立 Opus 審 P2）。等縮圖載好再用同一張，抓圖節奏跟著縮圖走。
   const [loadedCover, setLoadedCover] = useState<string | null>(null);
@@ -174,6 +160,7 @@ export function LegacyTeamCard({
             loading="lazy"
             decoding="async"
             onLoad={() => setLoadedCover(cardImage)}
+            onError={onCrestError}
           />
         ) : (
           <span class="tc-row-initial" aria-hidden="true">{initial}</span>

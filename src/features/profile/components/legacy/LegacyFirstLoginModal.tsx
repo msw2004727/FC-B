@@ -7,6 +7,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { useLegacyT } from '@/i18n/i18n';
 import { lockBody } from '@/ui/Modal';
 import { toast } from '@/ui/Toast';
+import { tally } from '@/core/tally';
 import { ActionRingButton, useActionRingControl } from '@/ui/action-ring';
 
 import { saveFirstLoginProfile, type FirstLoginInput } from '../../data/profile-writes';
@@ -221,6 +222,7 @@ export function LegacyFirstLoginModal(props: LegacyFirstLoginModalProps): JSX.El
 
   useEffect(() => {
     aliveRef.current = true;
+    tally('fl_login_3');
     const unlock = lockBody(document.body);
     // 照 A `data-no-backdrop-close="1"`：不關遮罩、不關 Esc、不關返回鍵。
     return () => {

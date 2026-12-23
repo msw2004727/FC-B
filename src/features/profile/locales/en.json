@@ -10,6 +10,7 @@
   "loadError": "Unable to load this information. Please try again.",
   "retry": "Try again",
   "unavailable": "This profile is unavailable or private.",
+  "userNotFound": "User not found",
   "clubs": "Clubs",
   "notProvided": "Not provided",
   "identity": "Secondary identity settings",
@@ -137,7 +138,8 @@
     "clubCount": "{n}",
     "showAll": "Show all {n}",
     "collapse": "Show less",
-    "noClubs": "None"
+    "noClubs": "None",
+    "deleteAccount": "Delete Account"
   },
   "lineNotifyCard": {
     "friendHint": "No alerts? Add us first",

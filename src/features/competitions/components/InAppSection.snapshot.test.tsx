@@ -293,3 +293,19 @@ describe('讀回失敗', () => {
     expect(localStorage.getItem(CP_LIST_SNAPSHOT_KEY)).toBe(before);
   });
 });
+
+// 顧問 §3.2062：只有伺服器明確判定看不到才是 denied；讀取失敗回報 error，不顯示站內內容，也不刪本機快照。
+describe('讀取失敗', () => {
+  it('讀 launch 失敗：回報 error、畫面沒有卡、本機快照還在；第一次掛載不帶 fresh', async () => {
+    const { repo } = slowRepo([]);
+    const getLaunch = vi.fn(async (_fresh?: boolean) => { throw new Error('offline'); });
+    repo.getLaunch = getLaunch as never;
+    localStorage.setItem(G, '{"keep":1}');
+    const { onGate, onReady } = show({ repo, listSnapshot: guestPorts(null) });
+    await waitFor(() => expect(onGate).toHaveBeenCalledWith(false, 'error'));
+    expect(onReady).not.toHaveBeenCalled();
+    expect(shownCids()).toEqual([]);
+    expect(localStorage.getItem(G)).toBe('{"keep":1}');
+    expect(getLaunch).toHaveBeenCalledWith(false);
+  });
+});

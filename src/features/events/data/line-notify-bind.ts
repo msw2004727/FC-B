@@ -8,10 +8,12 @@
 // 積分或 opLog 失敗只 console.warn；綁定本身視為成功（A 同）。
 
 import { formatTaipei } from '@/core/taipei-time';
+import { tallyWrite } from '@/core/tally';
 import { EXP_GRANT_ENABLED } from '@/core/exp-display';
 import { callFn } from '@/data/callables';
 import { getFirebase } from '@/data/firebase';
 import { writeOpLog } from '@/data/op-log';
+import { isReviewerMode } from '@/data/reviewer-mode';
 import { toast } from '@/ui/Toast';
 import { loadSignupProfile } from './signup-profile';
 
@@ -69,10 +71,10 @@ export async function bindLineNotify(
     import('firebase/firestore'),
     getFirebase(),
   ]);
-  await updateDoc(doc(db, 'users', cleanUid), {
+  await tallyWrite('line_notify_bind', () => updateDoc(doc(db, 'users', cleanUid), {
     ...buildLineNotifyPayload(),
     updatedAt: serverTimestamp(),
-  });
+  }));
 
   // 3. 積分 + opLog（失敗只 warn）
   try {
@@ -139,6 +141,8 @@ async function grantLineBindingExp(uid: string, displayName?: string): Promise<v
  * 綁定狀態由 3b-1a `loadSignupProfile(uid).lineNotifyBound` 提供。
  */
 export async function shouldShowLineNotifyPrompt(uid: string): Promise<boolean> {
+  // 審查帳號不能寫 users.lineNotify（Rules 拒絕），不顯示綁定引導（§3.2003）。
+  if (isReviewerMode()) return false;
   if (typeof localStorage === 'undefined') return false;
   try {
     if (localStorage.getItem(DISMISS_KEY) === '1') return false;

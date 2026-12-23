@@ -32,9 +32,15 @@
     "openInLineNote": "今後は LINE 内で利用します",
     "browserLogin": "このブラウザでログイン",
     "browserLoginNote": "LINE 確認後、このブラウザに戻ります",
-    "browserLoginNoteApp": "ブラウザで確認したらアプリに戻ってください"
+    "browserLoginNoteApp": "ブラウザで確認したらアプリに戻ってください",
+    "reviewerSignIn": "Reviewer sign-in"
   },
   "ui": {
+    "sportReminder": { "only": "{sport}のみ表示中", "showAll": "すべて表示", "close": "閉じる" },
+    "homeFooter": {
+      "privacy": "プライバシー",
+      "terms": "利用規約"
+    },
     "shell": {
       "sportAll": "All",
       "qrCheckin": "QRチェックインを開く",

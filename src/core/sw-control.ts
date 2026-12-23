@@ -7,6 +7,7 @@
 // - 讀不到設定：不改變現狀，有 SW 就照常註冊；強制更新這次不做。
 // 只在正式打包執行；開發與測試環境不註冊。
 
+import { mustDeferReload } from './leaving';
 import { readAppBuildId } from './app-meta';
 import { reportClientError } from './error-report';
 import { dismissForcedUpdatePrompt, evaluateReloadSafety, showReloadBusyToast, showSwReloadPrompt } from './reload-safety';
@@ -272,7 +273,8 @@ function reloadWhenIdle(deps: SwActivateDeps): void {
   };
   const attempt = (): void => {
     if (settled) return;
-    if (deps.isBusy()) {
+    // 登入中或離站中也先等：重整會蓋掉要去的 LINE 登入頁（顧問 §3.2080 第七點）。
+    if (deps.isBusy() || mustDeferReload()) {
       clearTimeout(recheck);
       recheck = setTimeout(attempt, SW_BUSY_RECHECK_MS);
       return;

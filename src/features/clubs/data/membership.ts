@@ -21,6 +21,7 @@
  * 上不影響（`isTeamFieldShrinkOrClear` 只檢查字串型別與 teamName == teamNames[0]）。
  */
 
+import { tallyWrite } from '@/core/tally';
 import type { Firestore } from 'firebase/firestore';
 
 import { callFn } from '@/data/callables';
@@ -579,10 +580,10 @@ export async function leaveTeam({
   const update = buildLeaveMembershipUpdate(liveData, teamId);
 
   // 主要寫入：users/{uid}
-  await updateDoc(doc(db, users, uid), {
+  await tallyWrite('club_leave', () => updateDoc(doc(db, users, uid), {
     ...update,
     updatedAt: serverTimestamp(),
-  });
+  }));
 
   // stillStaff：僅由 team 端 staff 陣列判定（B 不寫 teams.coachUids）
   const stillStaff = isStillTeamStaff(team, uid);

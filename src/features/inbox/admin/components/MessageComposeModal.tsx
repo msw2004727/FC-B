@@ -15,6 +15,7 @@ import { sortByFriendRank } from '@/core/friend-rank';
 import { useEffect, useRef, useState } from 'preact/hooks';
 
 import { useT } from '@/i18n/i18n';
+import { ActionRingButton, useActionRingControl } from '@/ui/action-ring';
 import { toast } from '@/ui/Toast';
 import { loadTeams } from '@/features/clubs/data/teams-repo';
 import type { TeamDoc } from '@/features/clubs/data/types';
@@ -99,6 +100,7 @@ export function MessageComposeModal(props: MessageComposeModalProps): JSX.Elemen
   const [matchedUser, setMatchedUser] = useState<DirectoryUser | null>(null);
   const [matchedTeam, setMatchedTeam] = useState<{ id: string; name: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const sendRing = useActionRingControl();
 
   const userSeq = useRef(0);
   const teamSeq = useRef(0);
@@ -279,6 +281,7 @@ export function MessageComposeModal(props: MessageComposeModalProps): JSX.Elemen
       return;
     }
     setBusy(true);
+    sendRing.start();
     try {
       if (targetType === 'individual' && matchedUser) {
         const selectedUid = matchedUser.uid;
@@ -321,9 +324,11 @@ export function MessageComposeModal(props: MessageComposeModalProps): JSX.Elemen
         void pushLineInBackground(saved);
       }
 
+      await sendRing.succeed();
       props.onSaved(saved);
       toast.show({ message: t(saved.status === 'sent' ? 'inbox.admin.toast.sent' : 'inbox.admin.toast.scheduled'), tone: 'success' });
     } finally {
+      sendRing.fail();
       if (alive.current) setBusy(false);
     }
   }
@@ -498,9 +503,16 @@ export function MessageComposeModal(props: MessageComposeModalProps): JSX.Elemen
         <label for="msg-schedule">{t('inbox.admin.compose.scheduleLabel')}</label>
         <input type="datetime-local" id="msg-schedule" value={schedule} onInput={(e) => setSchedule(e.currentTarget.value)} />
       </div>
-      <button type="button" class="primary-btn full-width" disabled={busy} onClick={() => void send()}>
+      <ActionRingButton
+        type="button"
+        class="primary-btn full-width"
+        control={sendRing}
+        busyLabel={t('inbox.admin.compose.submit')}
+        disabled={busy}
+        onClick={() => void send()}
+      >
         {t('inbox.admin.compose.submit')}
-      </button>
+      </ActionRingButton>
     </AdminOverlay>
   );
 }

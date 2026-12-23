@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { isLeaving } from '@/core/leaving';
 import { emit } from '@/core/events';
 import { evaluateReloadSafety } from '@/core/reload-safety';
 import { beginSubmitting } from '@/core/submit-guard';
@@ -140,7 +141,7 @@ describe('P 頁面端訊息（D1 (B)，W4.1 SW 協定）', () => {
     for (const path of ['/privacy', '/privacy.html', '/terms', '/blog/', '/blog/football-rules.html', '/seo/football.html', '/manual?x=1', '/event-share/abc']) {
       const order: string[] = [];
       const port = { postMessage: vi.fn((_m: unknown) => { order.push('reply'); }) };
-      const assign = vi.fn((_p: string) => { order.push('assign'); });
+      const assign = vi.fn((_p: string) => { order.push('assign'); expect(isLeaving()).toBe(true); });
       const e = env({ assign });
       handleWebPushOpenMessage(msg({ type: WEB_PUSH_OPEN_MESSAGE, v: 1, path }, CONTROLLER, port), e);
       expect(e.route, path).not.toHaveBeenCalled();

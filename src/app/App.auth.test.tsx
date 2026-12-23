@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import type { AuthUser } from '@/data/auth';
 import { emit } from '@/core/events';
+import { _resetLeavingForTest, isLeaving, mustDeferReload } from '@/core/leaving';
 import { _resetForTest, registerFeatures } from '@/core/feature-registry';
 import { _setDictLoaderForTest, setLocale, t } from '@/i18n/i18n';
 import { App } from './App';
@@ -19,6 +20,7 @@ vi.mock('@/data/auth', () => ({
   onAuthChanged: auth.onAuthChanged,
   // 測試同步更新（B1-02）：補上 App 實際會用到的判斷，失敗才會走到文案分流（缺匯出時會被外層 catch 吞成一般錯誤）。
   isLoginRedirectingError: () => false,
+  acknowledgeMobileLoginHint: () => {},
 }));
 
 beforeEach(async () => {
@@ -124,5 +126,52 @@ describe('App authentication', () => {
     await waitFor(() => expect(auth.onAuthChanged).toHaveBeenCalledOnce());
     await act(() => emit('auth:line-session-expired', {}));
     expect(screen.getByRole('alert').textContent).toBe(t('ui.shell.loginExpired'));
+  });
+});
+
+describe('登入期間擋住自動更新的重整（顧問 §3.2080 第七點）', () => {
+  afterEach(() => {
+    _resetLeavingForTest();
+  });
+
+  it('手機提示框按下登入的當下就擋住，到登入結束才放開；不影響載入守門', async () => {
+    let rejectLogin: (err: Error) => void = () => {};
+    auth.signIn.mockImplementation(() => new Promise((_resolve, reject) => { rejectLogin = reject; }));
+    render(<App />);
+    await waitFor(() => expect(auth.onAuthChanged).toHaveBeenCalledOnce());
+    await act(() => emit('auth:mobile-login-hint', {}));
+    const confirm = await screen.findByRole('button', { name: '用目前瀏覽器登入' });
+    expect(mustDeferReload()).toBe(false);
+
+    fireEvent.click(confirm);
+    expect(auth.signIn).not.toHaveBeenCalled();
+    expect(mustDeferReload()).toBe(true);
+    expect(isLeaving()).toBe(false);
+
+    await waitFor(() => expect(auth.signIn).toHaveBeenCalledOnce());
+    expect(mustDeferReload()).toBe(true);
+    await act(async () => { rejectLogin(new Error('x')); });
+    await waitFor(() => expect(mustDeferReload()).toBe(false));
+  });
+
+  it('按確認後發現已經登入：沒有開始登入也會放開', async () => {
+    render(<App />);
+    await waitFor(() => expect(auth.onAuthChanged).toHaveBeenCalledOnce());
+    await act(() => emit('auth:mobile-login-hint', {}));
+    fireEvent.click(await screen.findByRole('button', { name: '用目前瀏覽器登入' }));
+    expect(mustDeferReload()).toBe(true);
+    auth.getCurrentUser.mockResolvedValue({ uid: 'u1', displayName: 'A', pictureUrl: null });
+    await act(() => emit('auth:changed', { uid: 'u1' }));
+    await waitFor(() => expect(mustDeferReload()).toBe(false));
+    expect(auth.signIn).not.toHaveBeenCalled();
+  });
+
+  it('直接按登入：下載登入程式那段就擋住', async () => {
+    auth.signIn.mockImplementation(() => new Promise(() => {}));
+    render(<App />);
+    await waitFor(() => expect(auth.onAuthChanged).toHaveBeenCalledOnce());
+    fireEvent.click(screen.getByRole('button', { name: t('ui.topBar.login') }));
+    expect(auth.signIn).not.toHaveBeenCalled();
+    expect(mustDeferReload()).toBe(true);
   });
 });

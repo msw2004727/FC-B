@@ -1,0 +1,40 @@
+/* 右上角切換運動後的提醒泡泡（SportReminder.tsx）。位置由程式依運動鈕計算。
+   z-index 1501：蓋過私訊來訊卡（1500，會一直停著），低於私訊對話框（1600）；有彈窗時由程式收起。 */
+.sport-reminder {
+  position: fixed; z-index: 1501; display: flex; align-items: center; gap: 4px; box-sizing: border-box;
+  max-width: calc(100vw - 16px); padding: 4px 2px 4px 14px; border-radius: 14px;
+  background: linear-gradient(180deg, rgba(255,255,255,.95) 0%, rgba(255,255,255,.3) 46%, rgba(255,255,255,0) 54%), linear-gradient(180deg, #fdfefe 0%, #edf1f6 100%);
+  box-shadow: inset 0 0 0 1px rgba(13,148,136,.45), 0 12px 28px -8px rgba(15,23,42,.38);
+  color: #1a1d24; font-size: 14px; line-height: 20px; white-space: nowrap; animation: sport-reminder-in .18s ease both;
+}
+@keyframes sport-reminder-in { from { opacity: 0; } }
+.sport-reminder__arrow {
+  position: absolute; top: -6px; width: 13px; height: 13px; transform: rotate(45deg); border-radius: 3px 0 0 0;
+  background: #fdfefe; box-shadow: inset 1px 1px 0 0 rgba(13,148,136,.45);
+}
+.sport-reminder strong { font-weight: 700; }
+.sport-reminder button { position: relative; z-index: 0; height: 44px; margin: 0; border: 0; background: none; font: inherit; cursor: pointer; }
+.sport-reminder .sport-reminder__all { margin-left: 8px; padding: 0 12px; font-weight: 700; color: #fff; }
+.sport-reminder__all::before { content: ''; position: absolute; z-index: -1; top: 6px; right: 0; bottom: 6px; left: 0; border-radius: 10px; background: #0f766e; }
+.sport-reminder .sport-reminder__close { display: flex; align-items: center; justify-content: center; flex: 0 0 44px; width: 44px; padding: 0; color: #5a6478; }
+.sport-reminder__close svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+.sport-reminder button:focus-visible { outline: 2px solid #0d9488; outline-offset: -2px; border-radius: 10px; }
+[data-theme="dark"] .sport-reminder {
+  background: linear-gradient(180deg, rgba(255,255,255,.11) 0%, rgba(255,255,255,.03) 46%, rgba(255,255,255,0) 54%), linear-gradient(180deg, #2b3448 0%, #1b2130 100%);
+  box-shadow: inset 0 0 0 1px rgba(52,211,153,.5), 0 14px 30px -8px rgba(0,0,0,.85); color: #f5f7fa;
+}
+[data-theme="dark"] .sport-reminder__arrow { background: #39425a; box-shadow: inset 1px 1px 0 0 rgba(52,211,153,.5); }
+[data-theme="dark"] .sport-reminder .sport-reminder__close { color: #cdd3de; }
+[data-theme="dark"] .sport-reminder .sport-reminder__all { color: #06231c; }
+[data-theme="dark"] .sport-reminder__all::before { background: #34d399; }
+@media (prefers-reduced-motion: reduce) { .sport-reminder { animation: none; } }
+
+/* 只給螢幕閱讀器 */
+.sport-reminder-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

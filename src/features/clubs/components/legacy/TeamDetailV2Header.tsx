@@ -1,11 +1,14 @@
 import type { JSX } from 'preact';
 import { SHOW_EXP } from '@/core/exp-display';
 import { useT } from '@/i18n/i18n';
+import { lazy, Suspense } from 'preact/compat';
+import { useListThumb } from '@/features/events/components/legacy/use-list-thumb';
 import { SPORTS } from '@/features/events/data/sports';
 import { ActionRingButton, useActionRingControl, type ActionRingControl } from '@/ui/action-ring';
 import { BusySpinner } from '@/ui/BusySpinner';
 import type { ClubViewer, TeamDoc, TeamPrimaryAction } from '../../data/types';
 import { canShowInviteQr } from '../../club-policy';
+import { getTeamCrestCandidates } from '../../data/team-crest';
 import {
   getTeamCategoryMeta,
   getTeamCoverImageUrl,
@@ -15,6 +18,9 @@ import {
 import type { TeamCategoryKey } from '../../data/types';
 import { formatReviewBadge } from './join-review-model';
 import './team-join-review.css';
+
+// 封鎖與檢舉（3c）：moderation 一律 lazy 載入，不讓入口的動態依賴表多出新檔（入口 +0）。
+const ModReportOnlyMenu = lazy(() => import('@/features/moderation/components/menus').then((m) => ({ default: m.ReportOnlyMenu })));
 
 export type V2TabKey = 'overview' | 'courses' | 'events' | 'members' | 'comp' | 'feed';
 
@@ -45,21 +51,6 @@ export function getSportLabel(team: TeamDoc | null | undefined): string {
   const key = String(team?.sportTag ?? '').trim();
   if (!key) return '';
   return SPORTS.find((s) => s.sportTag === key)?.label ?? key;
-}
-
-/**
- * A `_getTeamDetailAvatarUrl`：先讀 avatarUrl／logoUrl／logo／avatar，
- * 沒有就退回封面圖（`_getTeamCoverImageUrl(t,'cover')`，B 的 `getTeamCoverImageUrl` 已含 image 退回）。
- */
-export function getTeamDetailAvatarUrl(team: TeamDoc | null | undefined): string {
-  if (!team) return '';
-  const record = team as Record<string, unknown>;
-  for (const key of ['avatarUrl', 'logoUrl', 'logo', 'avatar']) {
-    const value = record[key];
-    const text = typeof value === 'string' ? value.trim() : '';
-    if (text) return sanitizeHttpImageUrl(text);
-  }
-  return sanitizeHttpImageUrl(getTeamCoverImageUrl(team, 'cover'));
 }
 
 export function canInviteToTeam(
@@ -213,8 +204,13 @@ export interface TeamDetailV2HeaderProps {
   locked?: boolean;
   memberCount: number;
   eventCount: number;
-  /** 勝率格（俱樂部接賽事數據第二期）：站內賽事 clubCompStats.club 的 w÷mp；show 由頁面依「競技類且 mp>0」決定。 */
-  compWin: { show: boolean; rate: number; mp: number };
+  /**
+   * 勝率格：站內賽事 clubCompStats.club 的 w÷mp，競技類固定出（站長 12-22；取代「mp>0 才出」，沒有完賽時整格消失會被當成沒做）。
+   * rate null＝沒有可算的勝率，顯示「—」；ready＝確定讀完，才能說「尚未完賽」，讀取中或讀取失敗只出「—」。
+   */
+  compWin: { show: boolean; rate: number | null; mp: number; ready?: boolean };
+  /** 課程格（只有教學類）：undefined＝不出；null＝讀取中或讀不到，顯示「—」，不可顯示 0。 */
+  courseCount?: number | null;
   tabs: readonly V2TabDef[];
   activeTab: V2TabKey;
   onBack: () => void;
@@ -236,6 +232,7 @@ export interface TeamDetailV2HeaderProps {
   leaving?: boolean;
   onLeave: () => void;
   onSelectTab: (tab: V2TabKey) => void;
+  teamId?: string;
 }
 
 export function TeamDetailV2Header({
@@ -248,6 +245,7 @@ export function TeamDetailV2Header({
   memberCount,
   eventCount,
   compWin,
+  courseCount,
   tabs,
   activeTab,
   onBack,
@@ -265,12 +263,13 @@ export function TeamDetailV2Header({
   leaving = false,
   onLeave,
   onSelectTab,
+  teamId,
 }: TeamDetailV2HeaderProps): JSX.Element {
   const t = useT();
   const idleJoinRing = useActionRingControl();
   const ring = joinRing ?? idleJoinRing;
   const sportLabel = getSportLabel(team);
-  const logoUrl = getTeamDetailAvatarUrl(team);
+  const { src: logoUrl, onError: onLogoError } = useListThumb(getTeamCrestCandidates(team));
   const coverUrl = sanitizeHttpImageUrl(getTeamCoverImageUrl(team, 'cover'));
   const detailRank = getTeamRank(Number(team.teamExp || 0));
   const exp = Number(team.teamExp || 0);
@@ -285,17 +284,21 @@ export function TeamDetailV2Header({
 
   const isMember = primaryAction === 'leave';
   const canInvite = !locked && canInviteToTeam(team, viewer);
+  const viewerUid = viewer.uid ?? '';
+  const canReport = !onMore && !!teamId && !!viewerUid && viewerUid !== String(team.captainUid ?? '').trim();
 
-  // C1：數字列只留成員、活動、勝率，點了切到對應頁籤（頁籤沒開就不能點）。
-  // 勝率改用站內賽事、只在競技類且有完賽場次時顯示，不分誰建的（第二期；取代舊 teams 戰績欄位與 T-090 自建俱樂部不顯示，顧問 §3.1365 N3）。
+  // C1：數字列點了切到對應頁籤（頁籤沒開就不能點）。勝率只在競技類、課程只在教學類，不分誰建的（顧問 §3.1365 N3、站長 12-22）。
   const tabKeys = new Set(tabs.map((item) => item.key));
-  // 主場海報（12-07）：每格加圖示。預覽的「課程」格不做：頁面拿不到課程數（課程頁籤內才載入），放了會誤顯示 0。
+  // 主場海報（12-07）：每格加圖示。
+  const compSub = compWin.rate !== null ? `${compWin.mp} 場` : compWin.ready ? '尚未完賽' : '';
   const allStats: ReadonlyArray<[string, string | number, string, V2TabKey, IconName]> = [
     ['成員', memberCount, '', 'members', 'people'],
     ['活動', eventCount, '', 'events', 'calendar'],
-    ['勝率', `${compWin.rate}%`, `${compWin.mp} 場`, 'comp', 'trophy'],
+    ['勝率', compWin.rate === null ? '—' : `${compWin.rate}%`, compSub, 'comp', 'trophy'],
+    ['課程', courseCount ?? '—', '', 'courses', 'book'],
   ];
-  const stats = allStats.filter(([, , , tab]) => tab !== 'comp' || compWin.show);
+  const stats = allStats.filter(([, , , tab]) =>
+    (tab !== 'comp' || compWin.show) && (tab !== 'courses' || courseCount !== undefined));
 
   return (
     <>
@@ -320,6 +323,10 @@ export function TeamDetailV2Header({
           >
             <SvgIcon name="more" />
           </button>
+        ) : canReport ? (
+          <Suspense fallback={<span class="td-v2-icon-spacer" aria-hidden="true" />}>
+            <ModReportOnlyMenu target={{ targetType: 'team', teamId: teamId! }} triggerClass="td-v2-icon-btn" />
+          </Suspense>
         ) : (
           <span class="td-v2-icon-spacer" aria-hidden="true" />
         )}
@@ -357,7 +364,7 @@ export function TeamDetailV2Header({
           <div class="td-v2-hero-logo-wrap">
             {logoUrl ? (
               <div class="td-v2-hero-logo has-img">
-                <img src={logoUrl} alt={team.name || ''} />
+                <img src={logoUrl} alt={team.name || ''} onError={onLogoError} />
               </div>
             ) : (
               <div class="td-v2-hero-logo">
@@ -369,8 +376,8 @@ export function TeamDetailV2Header({
                 class="td-v2-avatar-edit"
                 type="button"
                 data-td-v2-action="edit-avatar"
-                aria-label="更換俱樂部頭像"
-                title="更換俱樂部頭像"
+                aria-label="更換俱樂部隊徽"
+                title="更換俱樂部隊徽"
                 onClick={onEditAvatar}
                 disabled={imageBusyKind !== null}
                 aria-busy={imageBusyKind === 'avatar' ? 'true' : undefined}

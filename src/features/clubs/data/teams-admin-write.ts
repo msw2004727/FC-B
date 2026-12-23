@@ -11,6 +11,7 @@
  * - 權限判斷不在本檔做；呼叫端以 club-policy 同一判斷決定按鈕顯示與 handler（R-IAM-011）。
  */
 
+import { tallyWrite } from '@/core/tally';
 import { getFirebase } from '@/data/firebase';
 import { teams as teamsCollection } from '@/data/paths';
 import type { DeleteTeamResponse } from '@/data/contract/callables';
@@ -50,10 +51,10 @@ function resolveDocId(team: TeamAdminTarget): string {
 async function updateTeamFields(team: TeamAdminTarget, fields: Partial<TeamDoc>): Promise<void> {
   const docId = resolveDocId(team);
   const [firestore, { db }] = await Promise.all([import('firebase/firestore'), getFirebase()]);
-  await firestore.updateDoc(firestore.doc(db, teamsCollection, docId), {
+  await tallyWrite('club_settings', () => firestore.updateDoc(firestore.doc(db, teamsCollection, docId), {
     ...fields,
     updatedAt: firestore.serverTimestamp(),
-  });
+  }));
   patchCachedTeam(docId, fields);
   const publicId = String(team.id ?? '').trim();
   if (publicId && publicId !== docId) patchCachedTeam(publicId, fields);

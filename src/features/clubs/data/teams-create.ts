@@ -3,7 +3,7 @@ import { getFirebase } from '@/data/firebase';
 import { teams as teamsCollection } from '@/data/paths';
 import type { CreateTeamPayload, UpdateTeamPatch } from './team-form-model';
 import { invalidateTeams } from './teams-repo';
-import type { TeamWriteTarget } from './teams-write';
+import { writeTeamCover, type TeamWriteTarget } from './teams-write';
 
 export type TeamCreatePayload = CreateTeamPayload;
 export type TeamBasicPatch = UpdateTeamPatch;
@@ -17,6 +17,9 @@ const basicKeys = new Set<string>([
   'type', 'sportTag', 'teachingEnabled', 'eduSettings',
   'image', 'imageVariants',
 ]);
+
+/** 編輯：圖片不收整包欄位，改由 images 參數寫入，免得覆寫 imageVariants 其他尺寸。 */
+const editKeys = new Set<string>([...basicKeys].filter((key) => key !== 'image' && key !== 'imageVariants'));
 
 const createKeys = new Set<string>([
   ...basicKeys,
@@ -97,22 +100,31 @@ export async function createTeamDoc(
 /** 編輯只寫 CONTRACT.md 第二節欄位；eduSettings:null 表示刪除。 */
 export async function updateTeamBasicDoc(
   target: TeamWriteTarget,
-  // T-090：一般用戶建立後只補寫 image／imageVariants，故接受部分欄位；鍵仍由 basicKeys 白名單把關。
+  // T-090：建立後只補寫圖片時 patch 可為空物件；鍵由 editKeys 白名單把關。
   patch: Partial<TeamBasicPatch>,
+  // 站長 12-22：已上傳成功的隊徽／封面，與基本資料同一次寫入；沒成功的不傳、該欄位不動。
+  images: { crestUrl?: string; coverUrl?: string } = {},
 ): Promise<void> {
   const docId = resolveDocId(target);
-  assertKeys(patch, basicKeys);
-  if (Reflect.ownKeys(patch).length === 0) fail('patch is empty');
+  assertKeys(patch, editKeys);
+  const { crestUrl, coverUrl } = images;
+  if (Reflect.ownKeys(patch).length === 0 && !crestUrl && !coverUrl) fail('patch is empty');
+  if (crestUrl && !crestUrl.startsWith('https://')) fail('crestUrl must start with https://');
 
   const { firestore, ref } = await writeContext(docId);
   const { eduSettings, ...fields } = patch;
-  await firestore.updateDoc(ref, {
+  const write = {
     ...fields,
     ...(eduSettings !== undefined
       ? { eduSettings: eduSettings === null ? firestore.deleteField() : eduSettings }
       : {}),
-    updatedAt: firestore.serverTimestamp(),
-  });
+    ...(crestUrl ? { avatarUrl: crestUrl } : {}),
+  };
+  if (coverUrl) {
+    await writeTeamCover(target, coverUrl, write);
+    return;
+  }
+  await firestore.updateDoc(ref, { ...write, updatedAt: firestore.serverTimestamp() });
   invalidateTeams();
 }
 

@@ -14,6 +14,7 @@ export const BUILTIN_CATALOG: readonly CatalogCategory[] = [
   {"cat":"二手商品管理","minRole":"admin","items":[{"code":"admin.shop.entry","name":"顯示入口"}]},
   {"cat":"站內信管理","minRole":"admin","items":[{"code":"admin.messages.entry","name":"顯示入口"},{"code":"admin.messages.compose","name":"撰寫廣播"},{"code":"admin.messages.delete","name":"刪除站內信"}]},
   {"cat":"數據儀表板","minRole":"super_admin","items":[{"code":"admin.dashboard.entry","name":"顯示入口"}]},
+  {"cat":"使用分析","minRole":"super_admin","items":[{"code":"admin.usage.entry","name":"顯示入口"}]},
   {"cat":"SEO 儀表板","minRole":"admin","items":[{"code":"admin.seo.entry","name":"顯示入口"}]},
   {"cat":"佈景主題","minRole":"super_admin","items":[{"code":"admin.themes.entry","name":"顯示入口"}]},
   {"cat":"手動 EXP 管理","minRole":"super_admin","items":[{"code":"admin.exp.entry","name":"顯示入口"}]},

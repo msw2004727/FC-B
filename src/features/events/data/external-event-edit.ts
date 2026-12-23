@@ -1,5 +1,6 @@
 import { getFirebase } from '@/data/firebase';
 import { beginSubmitting } from '@/core/submit-guard';
+import { tallyWrite } from '@/core/tally';
 import {
   buildEventLocationValue, resetLocationDraft, type EventLocationValue,
 } from '../components/event-form/use-event-location';
@@ -154,9 +155,9 @@ export async function saveExternalEventEdit(
     else delete updates.image; // A：上傳失敗保留既有封面，其餘修改照存。
   }
   const actor = allowed(latest); // 等讀取／上傳期間若 viewer 改變，不沿用過期權限。
-  await sdk.updateDoc(sdk.doc(db, 'events', snapshot.id), {
+  await tallyWrite('event_external_edit', () => sdk.updateDoc(sdk.doc(db, 'events', snapshot.id), {
     ...updates, updatedAt: sdk.serverTimestamp(),
-  });
+  }));
   const title = form.title.trim();
   // A 的 event_update；日誌失敗不影響已成功的活動更新，也不輸出原始錯誤。
   void import('@/data/op-log').then(({ writeOpLog }) => writeOpLog({

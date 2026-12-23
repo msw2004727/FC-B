@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { _resetLeavingForTest, isLeaving } from './leaving';
 import {
   EXTERNAL_WINDOW_NAME,
   _resetOpenExternalForTest,
@@ -18,6 +19,7 @@ function stubUa(ua: string): void {
 }
 
 afterEach(() => {
+  _resetLeavingForTest();
   _resetOpenExternalForTest();
   vi.restoreAllMocks();
   try {
@@ -373,5 +375,33 @@ describe('openStaticPage', () => {
     openStaticPage('/terms');
     expect(open).toHaveBeenCalledWith('/terms', '_blank', 'noopener,noreferrer');
     expect(assign).not.toHaveBeenCalled();
+  });
+});
+
+describe('離站標記（顧問 §3.2078）', () => {
+  it('同分頁整頁換頁前就標記；另開視窗不標記', () => {
+    stubUa(CHROME);
+    vi.spyOn(window, 'open').mockReturnValue(null);
+    openExternal('https://example.com/');
+    expect(isLeaving()).toBe(false);
+
+    const seen: Array<[string, boolean]> = [];
+    _setLocationAssignForTest((url) => { seen.push([url, isLeaving()]); });
+    openExternal(`${location.origin}/a`);
+    _resetLeavingForTest();
+    openStaticPage('/terms');
+    expect(seen).toEqual([[`${location.origin}/a`, true], ['/terms', true]]);
+  });
+
+  it('LINE 裡的 LINE 自家連結交給瀏覽器換頁，先標記；同源連結與另開分頁不標記', () => {
+    stubUa(LINE_IAB);
+    const event = (ctrlKey = false) => ({ preventDefault: vi.fn(), button: 0, ctrlKey });
+    openHttpAnchor(event(), `${location.origin}/teams`);
+    openHttpAnchor(event(true), 'https://line.me/ti/p/abc');
+    expect(isLeaving()).toBe(false);
+    const plain = event();
+    openHttpAnchor(plain, 'https://line.me/ti/p/abc');
+    expect(isLeaving()).toBe(true);
+    expect(plain.preventDefault).not.toHaveBeenCalled();
   });
 });

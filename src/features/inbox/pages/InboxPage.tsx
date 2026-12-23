@@ -34,6 +34,7 @@ import {
 } from '../data/inbox-store';
 import { openPmDialog } from '../components/pm-dialog-store';
 import { formatPmTime } from '../components/pm-message-format';
+import { renderSiteLinks } from '../components/site-links';
 import { appConfirm } from '@/ui/AppConfirm';
 import { pushOverlay } from '@/core/overlay-back';
 import { toast } from '@/ui/Toast';
@@ -41,6 +42,9 @@ import { getUserFacingMessage } from '@/features/clubs/data/user-team-errors';
 import { FRIENDS_ENABLED } from '@/core/hidden-features';
 import { FollowNoticeList, isFollowNotice } from '@/features/profile/friends/FollowNoticeList';
 import { useTeamJoinInboxT } from '../team-join-i18n';
+
+// 封鎖與檢舉（3c）：moderation 一律 lazy 載入，不讓入口的動態依賴表多出新檔（入口 +0）。
+const ModBlockedTag = lazy(() => import('@/features/moderation/components/menus').then((m) => ({ default: m.BlockedTag })));
 
 // 「關注的人開團」一區（2026-12-08 預覽 07）：延後載入（含 friends-cache），沒關注任何人時不畫。
 const FollowOpenSection = lazy(() => import('@/features/profile/friends/FollowOpenSection'));
@@ -139,6 +143,18 @@ function pmTimeMs(value: unknown): number {
   }
   if (typeof value === 'number') return value;
   return 0;
+}
+
+/**
+ * 檢舉通知（FC functions/moderation.js：系統寄、id `rpt_<對象前 16 碼>_<輪>`、meta.reportTargetId）→ 後台檢舉處理該對象；
+ * 每日上限通知 `rpt_cap_<日期>` 沒有對象 → 列表。其他訊息回 null。
+ */
+export function reportNoticePath(msg: InboxMessage): string | null {
+  const docId = String(msg._docId ?? msg.id ?? '');
+  if (!docId.startsWith('rpt_') || msg['fromUid'] !== 'system') return null;
+  if (docId.startsWith('rpt_cap_')) return '/admin/reports';
+  const targetId = msg.meta?.['reportTargetId'];
+  return typeof targetId === 'string' && /^[a-f0-9]{40}$/.test(targetId) ? `/admin/reports/${targetId}` : null;
 }
 
 export default function InboxPage(): JSX.Element {
@@ -385,6 +401,12 @@ export default function InboxPage(): JSX.Element {
           prev.map((m) => (m.id === msg.id ? { ...m, read: true, unread: false } : m)),
         );
       }
+    }
+    // 檢舉通知（系統寄的 rpt_*）：直接開後台檢舉處理該對象；權限由該頁與 Functions 判斷。
+    const reportPath = reportNoticePath(msg);
+    if (reportPath) {
+      route(reportPath);
+      return;
     }
     // 照 A readMessage：無 body 不開詳情彈窗
     if (msg.body) {
@@ -962,6 +984,7 @@ export default function InboxPage(): JSX.Element {
                         <span class="pm-thread-name" data-no-translate>
                           {peerName || lt('未知用戶', '未知用戶')}
                         </span>
+                        {peerUid && <Suspense fallback={null}><ModBlockedTag uid={peerUid} class="pm-thread-tag" /></Suspense>}
                         <span class="pm-thread-time">
                           {formatPmTime(thread.lastMessageAt)}
                         </span>
@@ -1167,7 +1190,7 @@ export default function InboxPage(): JSX.Element {
                       whiteSpace: 'pre-wrap',
                     }}
                   >
-                    {String(selectedMessage.body ?? '')}
+                    {renderSiteLinks(String(selectedMessage.body ?? ''))}
                   </div>
                 )}
                 {renderActionSection(selectedMessage)}

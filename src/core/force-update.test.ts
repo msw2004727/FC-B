@@ -1,5 +1,6 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Mock } from 'vitest';
+import { SIGN_IN_HOLD_MS, _resetLeavingForTest, holdForSignIn, markLeaving } from './leaving';
 import { evaluateReloadSafety } from './reload-safety';
 import { dismissForcedUpdatePrompt, showSwReloadPrompt, _resetReloadSafetyForTest } from './reload-safety';
 import {
@@ -872,5 +873,66 @@ describe('回前景停用 SW，以及設定稍後才讀到', () => {
     fireVisible();
     await advance(0);
     expect(fetchConfig).not.toHaveBeenCalled();
+  });
+});
+
+describe('登入中或離站中：只延後，不取消（顧問 §3.2080 第七點）', () => {
+  afterEach(() => {
+    _resetLeavingForTest();
+  });
+
+  it.each([
+    ['正在離站', markLeaving],
+    ['登入進行中', () => { holdForSignIn(); }],
+  ])('%s：不重載、不出提示、不記次數；結束後 3 秒內照常重載', async (_name, begin) => {
+    begin();
+    const h = startAt({ path: '/' });
+    await advance(9_000);
+    expect(h.reload).not.toHaveBeenCalled();
+    expect(promptEl()).toBeNull();
+    expect(h.session?.getItem(RELOAD_KEY)).toBeNull();
+    _resetLeavingForTest();
+    await advance(3_000);
+    expect(h.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('標記到期就重載，不會永久擋住', async () => {
+    markLeaving();
+    holdForSignIn();
+    const h = startAt({ path: '/' });
+    await advance(SIGN_IN_HOLD_MS - 1);
+    expect(h.reload).not.toHaveBeenCalled();
+    await advance(3_001);
+    expect(h.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('第二次嘗試清快取期間開始登入、接著離站：等離站結束才重載一次', async () => {
+    const session = memory();
+    session.setItem(RELOAD_KEY, JSON.stringify({ m: MIN, n: 1, t: Date.now() - 60_000 }));
+    let end: () => void = () => {};
+    const h = startAt({ session, path: '/', disableSw: async () => { end = holdForSignIn(); } });
+    await advance(2_000);
+    expect(h.reload).not.toHaveBeenCalled();
+    markLeaving();
+    end();
+    await advance(9_000);
+    expect(h.reload).not.toHaveBeenCalled();
+    await advance(2_000);
+    expect(h.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('等登入結束時又開始送出：兩個都結束才重載', async () => {
+    const session = memory();
+    session.setItem(RELOAD_KEY, JSON.stringify({ m: MIN, n: 1, t: Date.now() - 60_000 }));
+    let end: () => void = () => {};
+    const h = startAt({ session, path: '/', disableSw: async () => { end = holdForSignIn(); } });
+    await advance(500);
+    const release = beginSubmitting('signup');
+    end();
+    await advance(3_000);
+    expect(h.reload).not.toHaveBeenCalled();
+    release();
+    await advance(10);
+    expect(h.reload).toHaveBeenCalledTimes(1);
   });
 });

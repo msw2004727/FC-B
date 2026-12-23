@@ -6,6 +6,7 @@
 // 流程模組（flows）按需載入：右上角登出也會 import 本檔，本檔的靜態相依越少，首頁主程式裡的相依清單越短。
 
 import { on } from '@/core/events';
+import { markLeaving } from '@/core/leaving';
 import { evaluateReloadSafety } from '@/core/reload-safety';
 import { getLastKnownAuthUid } from '@/data/auth';
 
@@ -34,9 +35,9 @@ export function sanitizeOpenPath(value: unknown, origin: string): string {
  * 伺服器目前只送 /inbox（FC functions/web-push-config.js 的 WEB_PUSH_CLICK_URL），這張表是日後送其他路徑時的防線。
  */
 export const STATIC_SITE_SEGMENTS: readonly string[] = [
-  '.well-known', 'LOGO', 'PWA', '_routes.json', '_worker.js', 'appicon.png', 'assets', 'blog', 'event-share', 'fonts', 'img', 'inventory',
-  'llms.txt', 'manual', 'og.png', 'privacy', 'roles', 'runtime-config.json', 'seo', 'sitemap-events.xml', 'sitemap-static.xml',
-  'sitemap.xml', 'sw-legacy-compat.js', 'sw-push.js', 'team-share', 'terms',
+  '.well-known', 'LOGO', 'PWA', '_routes.json', '_worker.js', 'account-deletion', 'appicon.png', 'assets', 'blog', 'event-share', 'fonts', 'img', 'inventory',
+  'llms.txt', 'manual', 'og.png', 'page-tally.js', 'privacy', 'privacy-next', 'roles', 'runtime-config.json', 'seo', 'sitemap-events.xml', 'sitemap-static.xml',
+  'sitemap.xml', 'sw-legacy-compat.js', 'sw-push.js', 'team-share', 'terms', 'terms-next',
 ];
 
 /** 已清洗的同源路徑（sanitizeOpenPath 的結果）第一段是否屬於靜態檔；`/` 不算。 */
@@ -88,8 +89,10 @@ export function handleWebPushOpenMessage(event: MessageEvent, env: OpenMessageEn
     if (!data || data.type !== WEB_PUSH_OPEN_MESSAGE || data.v !== 1 || !port) return;
     const path = sanitizeOpenPath(data.path, env.origin);
     if (env.isSafe()) {
-      if (isStaticSitePath(path)) (env.assign ?? ((p: string) => location.assign(p)))(path);
-      else env.route(path);
+      if (isStaticSitePath(path)) {
+        markLeaving();
+        (env.assign ?? ((p: string) => location.assign(p)))(path);
+      } else env.route(path);
       port.postMessage({ v: 1, result: 'routed' });
     } else {
       port.postMessage({ v: 1, result: 'kept' });

@@ -3,6 +3,7 @@
 // §3.295(a)：等待後重整前再查一次。離線或沒有網址而直接重整的路徑不查（呼叫端剛同步查過）。
 
 import { allPreloadAssetUrls, getFailedPreloads } from './failed-preloads';
+import { leavingEnded, leavingMarks } from './leaving';
 // reload-safety 不 import 本檔，這裡引 showReloadBusyToast 不會循環。
 import { showReloadBusyToast } from './reload-safety';
 import { beginRouteLoading, endRouteLoading } from './route-loading';
@@ -86,6 +87,9 @@ async function run(
   retry: () => void,
 ): Promise<void> {
   let loadingSeq = 0;
+  const marks = leavingMarks();
+  /** 沒有網址可刷新、或刷新流程丟錯：照舊直接重整，不查 canReload。 */
+  let direct = false;
   try {
     try {
       const fetchImpl = deps?.fetchImpl ?? (typeof fetch === 'function' ? (input: RequestInfo | URL, init?: RequestInit) => fetch(input, init) : undefined);
@@ -110,20 +114,23 @@ async function run(
       if (!urls.length) urls = allPreloadAssetUrls();
       if (!urls.length) {
         endRouteLoading(loadingSeq);
-        callReload();
-        return;
+        direct = true;
+      } else {
+        await refreshUrls(fetchImpl, urls, Math.max(0, deadline - Date.now()));
       }
-      await refreshUrls(fetchImpl, urls, Math.max(0, deadline - Date.now()));
     } catch {
-      callReload();
-      return;
+      direct = true;
     }
 
+    // 等待期間開始離站（顧問 §3.2078）：不重整，否則會蓋掉使用者要去的頁面；離站沒成才通知呼叫端。
+    // 只看「這輪開始之後」的標記：離站卡住時使用者自己按重新載入，仍要能重整。
+    const left = leavingMarks() !== marks;
     // §3.295(a)：等待後重整前再查一次
-    if (!canReloadNow(deps)) {
+    if (left || (!direct && !canReloadNow(deps))) {
       // 不重整時收掉載入提示，不讓它一直掛著。
       endRouteLoading(loadingSeq);
       releaseForRetry();
+      if (left) await leavingEnded();
       try {
         const notify = deps?.onBlocked ?? defaultOnBlocked;
         notify(retry);

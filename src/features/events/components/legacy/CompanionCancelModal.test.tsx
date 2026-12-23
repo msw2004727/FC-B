@@ -8,6 +8,7 @@ import {
   type CompanionCancelModalProps,
   type CompanionCancelTarget,
 } from './CompanionCancelModal';
+import { makeEventFormT } from '../event-form/form-i18n';
 
 const { pushOverlayMock, releaseMock } = vi.hoisted(() => {
   const releaseMock = vi.fn();
@@ -17,6 +18,7 @@ const { pushOverlayMock, releaseMock } = vi.hoisted(() => {
 
 vi.mock('@/core/overlay-back', () => ({ pushOverlay: pushOverlayMock }));
 
+const zh = makeEventFormT({});
 const targets: CompanionCancelTarget[] = [
   { registrationId: 'r1', isSelf: true, name: '我', status: 'confirmed' },
   { registrationId: 'r2', isSelf: false, name: '小明', status: 'waitlisted' },
@@ -164,23 +166,23 @@ describe('CompanionCancelModal', () => {
   });
 
   it('標籤、清單格式化與警告純函式照 A', () => {
-    expect(getCompanionCancelTargetLabel(targets[0] as CompanionCancelTarget)).toBe('本人');
-    expect(getCompanionCancelTargetLabel(targets[1] as CompanionCancelTarget)).toBe('夥伴小明');
-    expect(getCompanionCancelTargetLabel(targets[2] as CompanionCancelTarget)).toBe('課程學員「學生」');
+    expect(getCompanionCancelTargetLabel(targets[0] as CompanionCancelTarget, zh)).toBe('本人');
+    expect(getCompanionCancelTargetLabel(targets[1] as CompanionCancelTarget, zh)).toBe('夥伴小明');
+    expect(getCompanionCancelTargetLabel(targets[2] as CompanionCancelTarget, zh)).toBe('課程學員「學生」');
     expect(getCompanionCancelTargetLabel({
       registrationId: 'r4',
       isSelf: true,
       name: '',
       status: 'confirmed',
-    })).toBe('本人');
+    }, zh)).toBe('本人');
 
-    expect(formatCompanionCancelTargetList(['A'])).toBe('A');
-    expect(formatCompanionCancelTargetList(['A', 'B'])).toBe('A與B');
-    expect(formatCompanionCancelTargetList(['A', 'B', 'C'])).toBe('A、B與C');
+    expect(formatCompanionCancelTargetList(['A'], zh)).toBe('A');
+    expect(formatCompanionCancelTargetList(['A', 'B'], zh)).toBe('A與B');
+    expect(formatCompanionCancelTargetList(['A', 'B', 'C'], zh)).toBe('A、B與C');
 
-    expect(buildCompanionCancelWarn(targets, new Set(['r1', 'r3'])))
+    expect(buildCompanionCancelWarn(targets, new Set(['r1', 'r3']), zh))
       .toBe('注意：確認取消後將會取消本人與課程學員「學生」');
-    expect(buildCompanionCancelWarn(targets, new Set()))
+    expect(buildCompanionCancelWarn(targets, new Set(), zh))
       .toBe('注意：請至少勾選一位要取消的對象');
   });
 });

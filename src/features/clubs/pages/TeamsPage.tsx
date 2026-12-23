@@ -2,11 +2,7 @@
 import { Fragment, type JSX } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { useLocation } from 'preact-iso';
-import {
-  getActiveSport,
-  resolveTeamSportFilterSync,
-  useActiveSport,
-} from '@/core/sport-filter';
+import { getActiveSport, getPickerSportLabel, useActiveSport } from '@/core/sport-filter';
 import { getLastKnownAuthUid } from '@/data/auth';
 import { lt, useT } from '@/i18n/i18n';
 import { toast } from '@/ui/Toast';
@@ -30,6 +26,7 @@ import { loginForClubs } from './clubs-session';
 import '../legacy/team.css';
 // 液態光澤（2026-11-13，與活動頁同一風格；只套 #page-teams）
 import '../legacy/teams-glass.css';
+import '../legacy/team-theme.css';
 
 /** M-114：照 A `filterTeams`，最後一次變動起算 300ms 才套到列表。 */
 const FILTER_APPLY_MS = 300;
@@ -143,7 +140,9 @@ export default function TeamsPage(): JSX.Element {
   const t = useT();
   const viewer = useViewer();
   const location = useLocation();
-  const [globalSport] = useActiveSport();
+  // 大廳的運動選單和右上角是同一個值（站長 12-23，取代原本只單向跟著右上角）。
+  const [globalSport, setGlobalSport] = useActiveSport();
+  const sportTag = toTeamSportValue(globalSport);
 
   const [state, setState] = useState<ListState>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
@@ -176,7 +175,6 @@ export default function TeamsPage(): JSX.Element {
   const [restoredFilters] = useState(() => getClubListFilters());
   const [filtersOpen, setFiltersOpen] = useState(restoredFilters.filtersOpen);
   const [query, setQuery] = useState(restoredFilters.query);
-  const [sportTag, setSportTag] = useState<string>(() => toTeamSportValue(getActiveSport()));
   const [region, setRegion] = useState(restoredFilters.region);
   const [typeTab, setTypeTab] = useState(restoredFilters.typeTab);
   // ASSUMPTION: 重新掛載時 applied 直接採用 session 的即時篩選，不再等 300ms，返回後列表與輸入框一致。
@@ -189,7 +187,6 @@ export default function TeamsPage(): JSX.Element {
   const [pendingTeamId, setPendingTeamId] = useState<string | null>(null);
   const { visibleTeamId, progress } = useClubCardPendingVisual(pendingTeamId);
   const sequence = useRef(0);
-  const syncedGlobalSportRef = useRef<string>(toTeamSportValue(getActiveSport()));
   const appliedRef = useRef(applied);
   appliedRef.current = applied;
   const filterTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -198,20 +195,6 @@ export default function TeamsPage(): JSX.Element {
   const pendingTeamIdRef = useRef<string | null>(null);
   // M-119：訪客登入進行中不再 toast／route／signIn。結束（含失敗）後解鎖。
   const loginLockRef = useRef(false);
-
-  // M-020：照 A `team-list.js#_syncTeamSportFilterWithGlobal` 與頂部全站運動篩選同步（force: true）
-  useEffect(() => {
-    const resolved = resolveTeamSportFilterSync(
-      sportTag,
-      syncedGlobalSportRef.current,
-      globalSport,
-      true,
-    );
-    syncedGlobalSportRef.current = resolved.syncedGlobalSport;
-    if (sportTag !== resolved.value) {
-      setSportTag(resolved.value);
-    }
-  }, [globalSport]);
 
   // R-IAM-011：顯示與 handler 都使用同一個政策函式。
   const showCreateTeam = canCreateTeam(viewer);
@@ -274,7 +257,7 @@ export default function TeamsPage(): JSX.Element {
     };
   }, []);
 
-  const hasActiveFilters = Boolean(query.trim() || sportTag || region);
+  const hasActiveFilters = Boolean(query.trim() || region);
   const filterBtnActive = filtersOpen || hasActiveFilters;
   // 照 A team-list.js `_doFilterTeams`：只選類型頁籤也算篩過，無結果用 team.noMatch。
   const appliedHasActiveFilters = Boolean(
@@ -402,6 +385,9 @@ export default function TeamsPage(): JSX.Element {
   const emptyMessage = appliedHasActiveFilters
     ? lt('team.noMatch', '找不到符合的俱樂部')
     : '此類型尚無俱樂部';
+  // 這項運動一個俱樂部都沒有（不是搜尋、地區或類型沒中）：給一顆「看全部運動」。
+  const noSport = applied.sportTag !== '' && state.status === 'ready' && state.teams.length > 0
+    && !filterTeams(state.teams, { query: '', region: '', typeTab: '', sportTag: applied.sportTag }).length;
 
   return (
     <div class="legacy-ui teams-root">
@@ -457,6 +443,22 @@ export default function TeamsPage(): JSX.Element {
                 <path d="m16.2 16.2 4 4" />
               </svg>
             </button>
+            {/* 看得到的是文字與箭頭，原生選單透明疊在上面（手機用系統選單，21 項好捲） */}
+            <label class={`team-sport-pill${sportTag ? ' active' : ''}`}>
+              <span aria-hidden="true">{sportTag ? getPickerSportLabel(sportTag) : t('clubs.sport')}</span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+              <select
+                id="team-sport-filter"
+                aria-label={t('clubs.sport')}
+                value={sportTag}
+                onChange={(e) => setGlobalSport(e.currentTarget.value || 'all')}
+              >
+                <option value="">{lt('全部運動', '全部運動')}</option>
+                {SPORTS.map((item) => <option key={item.key} value={item.sportTag}>{item.label}</option>)}
+              </select>
+            </label>
           </div>
           <button
             type="button"
@@ -484,22 +486,6 @@ export default function TeamsPage(): JSX.Element {
             data-i18n-placeholder="搜尋俱樂部名稱..."
             onInput={(e) => setQuery(e.currentTarget.value)}
           />
-          <select
-            id="team-sport-filter"
-            value={sportTag}
-            data-synced-global-sport={syncedGlobalSportRef.current}
-            onChange={(e) => setSportTag(e.currentTarget.value)}
-          >
-            <option value="" data-i18n="全部運動">
-              {lt('全部運動', '全部運動')}
-            </option>
-            {SPORTS.map((item) => (
-              <option key={item.key} value={item.sportTag}>
-                {/* A _initTeamListSportFilter：emoji＋空格＋名稱 */}
-                {`${item.symbol} ${item.label}`}
-              </option>
-            ))}
-          </select>
           <select
             id="team-region-filter"
             value={region}
@@ -684,7 +670,18 @@ export default function TeamsPage(): JSX.Element {
               })
             ) : (
               <div style="grid-column:1/-1;text-align:center;padding:2rem;color:var(--text-muted);font-size:.85rem">
-                {emptyMessage}
+                {noSport ? (
+                  <>
+                    <p style="margin:0 0 .6rem">{t('clubs.emptySport', { sport: getPickerSportLabel(applied.sportTag) })}</p>
+                    <button type="button" class="team-sport-pill" data-sport-all="" onClick={() => {
+                      // 這顆按鈕按下就消失，焦點先交給旁邊的搜尋鈕（不給原生選單：iPhone 可能因此自動展開）。
+                      document.getElementById('team-filter-toggle-btn')?.focus({ preventScroll: true });
+                      setGlobalSport('all');
+                    }}>
+                      {t('clubs.showAllSports')}
+                    </button>
+                  </>
+                ) : emptyMessage}
               </div>
             ))}
         </div>

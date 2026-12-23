@@ -453,7 +453,8 @@
   position: fixed; top: 0; left: 0; bottom: 0; z-index: 960;
   width: 280px; max-width: 85vw;
   background: var(--bg-card);
-  transform: translateX(-100%);
+  /* 收合時多移 40px，讓朝右的外陰影（--color-drawer-shell-shadow 最遠約 34px）一起移出畫面，左緣不再露出細線與淡影（12-17 站長） */
+  transform: translateX(calc(-100% - 40px));
   transition: transform .3s cubic-bezier(.4,0,.2,1);
   display: flex; flex-direction: column;
   border-right: 1px solid var(--border);

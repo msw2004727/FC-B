@@ -9,6 +9,7 @@
  * 與 A 差異：只寫有改動的範本與缺漏的基本範本（A 每次全部覆寫，且不等寫入結果）；寫入失敗會提示。
  */
 
+import { tallyWrite } from '@/core/tally';
 import { getFirebase } from '@/data/firebase';
 import { loadFirestoreSdk } from '@/data/firestore-sdk';
 import { DEFAULT_NOTIF_TEMPLATES } from '@/data/notify';
@@ -114,6 +115,6 @@ export async function saveTemplates(
     if (!prev || prev.missing) payload['createdAt'] = fs.serverTimestamp();
     batch.set(fs.doc(db, 'notifTemplates', t.key), payload, { merge: true });
   }
-  await batch.commit();
+  await tallyWrite('admin_templates', () => batch.commit());
   return changed.length;
 }

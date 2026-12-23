@@ -33,6 +33,7 @@ import {
   redactUrl,
   reportClientError,
 } from './error-report';
+import { _resetLeavingForTest, markLeaving } from './leaving';
 import { isModuleLoadFailure, moduleLoadFailedError } from './module-load-error';
 
 const mockAddDoc = vi.mocked(addDoc);
@@ -324,6 +325,21 @@ describe('error-report', () => {
     const payload = mockAddDoc.mock.calls[0]?.[1] as Record<string, unknown>;
     expect(payload.errorCategory).toBe('network-load');
     expect(payload.noise).toBe(false);
+  });
+
+  it('正在離站時的載入失敗不上報，也不記成已報過；其他錯誤照報（顧問 §3.2078）', async () => {
+    currentUser = { uid: 'u1', displayName: '甲' };
+    markLeaving();
+    reportClientError('route', new TypeError('Importing a module script failed.'));
+    reportClientError('route', new Error('Unable to preload CSS for /assets/a.css'));
+    reportClientError('route', moduleLoadFailedError('route'));
+    await drain();
+    expect(mockAddDoc).not.toHaveBeenCalled();
+    reportClientError('route', new Error('boom'));
+    await waitForWrites(1);
+    _resetLeavingForTest();
+    reportClientError('route', new TypeError('Importing a module script failed.'));
+    await waitForWrites(2);
   });
 
   it('載入點回空值的 MODULE_LOAD_FAILED 標記錯誤：一樣歸 network-load 並附 diag（§3.260）', async () => {

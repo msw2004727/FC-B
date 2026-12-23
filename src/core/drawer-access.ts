@@ -8,6 +8,11 @@ export function drawerByPermission(code: string): (access: RouteAccessContext) =
   return (access) => access.hasPermission(code);
 }
 
+/** 照 Functions `getCallerAccessContext().hasPermission`：super_admin 一律通過，其他角色看權限碼（檢舉處理用，該碼不在預設與個別授權清單）。 */
+export function drawerSuperOrPermission(code: string): (access: RouteAccessContext) => boolean {
+  return (access) => access.role === 'super_admin' || access.hasPermission(code);
+}
+
 /** 入口條件照寫入條件：super_admin，或非一般用戶且角色層級持有該權限碼（個別授權不算）。 */
 export function drawerByRolePermission(code: string): (access: RouteAccessContext) => boolean {
   return (access) => {

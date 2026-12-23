@@ -1,0 +1,147 @@
+{
+ "registerForEvent": {
+  "_": "signup",
+  "ALREADY_REGISTERED": "dup",
+  "REG_NOT_OPEN": "not_open",
+  "EVENT_ENDED": "ended",
+  "EVENT_CANCELLED": "ended",
+  "GENDER_RESTRICTED": "limit",
+  "AGE_RESTRICTED": "limit",
+  "TEAM_RESTRICTED": "limit",
+  "PROFILE_INCOMPLETE": "profile",
+  "BIRTHDAY_REQUIRED": "profile"
+ },
+ "cancelRegistration": {
+  "_": "cancel",
+  "EVENT_STARTED": "started",
+  "EVENT_ENDED": "started",
+  "ALREADY_CANCELLED": "dup",
+  "REG_NOT_FOUND": "missing"
+ },
+ "cpEntry.registerEntry": {
+  "_": "cp_entry",
+  "REG_NOT_OPEN": "not_open",
+  "REG_CLOSED": "not_open",
+  "ENTRY_EXISTS": "dup",
+  "DIVISION_FULL": "full",
+  "DIVISION_APPROVED_FULL": "full",
+  "NOT_CLUB_REP": "no_right",
+  "NOT_CLUB_STAFF": "no_right"
+ },
+ "cpEntry.joinRoster": {
+  "_": "cp_join",
+  "ROSTER_FULL": "full",
+  "ROSTERS_LOCKED": "locked",
+  "AGE_NOT_ELIGIBLE": "age",
+  "BIRTHDAY_REQUIRED": "age",
+  "ALREADY_IN_ROSTER": "dup"
+ },
+ "cpEntry.confirmRoster": {
+  "_": "cp_confirm",
+  "ROSTER_SIZE": "size",
+  "ROSTER_NEEDS_FIX": "fix",
+  "ROSTERS_LOCKED": "locked"
+ },
+ "cpEntry.lockRosters": {
+  "_": "cp_lock",
+  "ENTRIES_PENDING": "pending",
+  "ROSTERS_SHORT": "short",
+  "ROSTERS_NEED_FIX": "fix",
+  "SLOTS_UNFILLED": "slots"
+ },
+ "cpHost.create": {
+  "_": "cp_create",
+  "HOST_QUOTA_ACTIVE": "quota",
+  "HOST_QUOTA_30D": "quota",
+  "CLUB_QUOTA_ACTIVE": "quota",
+  "HOST_DISABLED": "off",
+  "BANNED_WORD": "word",
+  "SCHEDULE_ORDER": "schedule",
+  "SCHEDULE_PAST": "schedule"
+ },
+ "cpHost.publish": {
+  "_": "cp_publish",
+  "FIELD_REQUIRED": "field",
+  "DIVISION_REQUIRED": "field",
+  "SCHEDULE_PAST": "schedule"
+ },
+ "cpHost.generateSchedule": {
+  "_": "cp_sched",
+  "SCHEDULE_UNPLACED": "unplaced",
+  "SCHEDULE_EXISTS": "exists",
+  "TOO_MANY_MATCHES": "many",
+  "ROSTERS_NOT_LOCKED": "unlocked"
+ },
+ "cpHost.recordResult": {
+  "_": "cp_result",
+  "REV_CONFLICT": "conflict",
+  "SCORE_MISMATCH": "score",
+  "MATCH_STATE": "state",
+  "TEAMS_PENDING": "pending"
+ },
+ "cpParticipant.acceptInvite": {
+  "_": "cp_invite",
+  "INVITE_EXPIRED": "expired",
+  "INVITE_USED": "used",
+  "INVITE_REVOKED": "revoked",
+  "INVITE_INVALID": "invalid"
+ },
+ "createUserTeam": {
+  "_": "club_create",
+  "USER_TEAM_OWNER_LIMIT": "owner",
+  "TEAM_MEMBERSHIP_LIMIT": "member",
+  "TEAM_CREATE_CAPABILITY_DISABLED": "off",
+  "CREATE_USER_TEAM_INVALID_FIELD": "field"
+ },
+ "reviewTeamJoin": {
+  "_": "club_review",
+  "TEAM_JOIN_REQUEST_NOT_PENDING": "done",
+  "TEAM_JOIN_REVIEW_CONFLICT": "done",
+  "TEAM_JOIN_REVIEW_DENIED": "no_right"
+ },
+ "deliverToInbox": {
+  "_": "deliver",
+  "JOIN_REQUEST_PENDING": "join_pending",
+  "JOIN_REQUEST_COOLDOWN": "join_cooldown"
+ },
+ "subgroupInvite.accept": {
+  "_": "subinvite",
+  "INVITE_EXPIRED": "expired",
+  "INVITE_REVOKED": "revoked",
+  "SUBGROUP_FULL": "full",
+  "NOT_MEMBER": "not_member"
+ },
+ "socialAction.request": {
+  "_": "friend",
+  "REQ_TODAY": "today",
+  "RATE_DAY": "rate",
+  "RATE_MINUTE": "rate",
+  "PEER_UNAVAILABLE": "peer",
+  "GRAPH_FULL": "full"
+ },
+ "pmGroupAction.create": {
+  "_": "group",
+  "GROUP_LIMIT": "limit",
+  "RATE_CREATE": "rate",
+  "INVALID_MEMBERS": "members",
+  "CANNOT_JOIN": "members"
+ },
+ "forcePromoteWaitlist": {
+  "_": "promote",
+  "CAPACITY_EXCEEDED": "full",
+  "REGISTRATION_NOT_WAITLISTED": "state"
+ },
+ "accountDeletionSelf.submit": {
+  "_": "delself",
+  "ACCOUNT_NOT_ELIGIBLE": "not_ok",
+  "DAILY_CAP": "rate",
+  "RATE_LIMITED": "rate",
+  "ALREADY_PROCESSING": "dup"
+ },
+ "submitReport": {
+  "_": "report",
+  "REPORTS_PAUSED": "off",
+  "REPORT_RATE_LIMITED": "rate",
+  "REPORT_SELF": "self"
+ }
+}

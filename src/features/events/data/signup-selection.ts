@@ -1,6 +1,7 @@
 import { CallableError, callFn } from '@/data/callables';
 import { emit } from '@/core/events';
 import { beginSubmitting } from '@/core/submit-guard';
+import { tally } from '@/core/tally';
 import {
   buildRegisterPayload,
   registerForEvent,
@@ -41,6 +42,7 @@ export function registerSelection(
       });
     }
 
+    tally('fl_signup_3');
     try {
       const result = await callFn('registerForEvent', payload);
       if (!result.deduplicated) {

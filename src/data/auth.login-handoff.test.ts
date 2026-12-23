@@ -88,6 +88,55 @@ afterEach(() => {
   history.replaceState(null, '', '/');
 });
 
+describe('導向 LINE 前先標記離站（顧問 §3.2078）', () => {
+  async function leavingAtLogin(): Promise<{ at: boolean[]; reset: () => void }> {
+    const leaving = await import('@/core/leaving');
+    const at: boolean[] = [];
+    h.liff.login.mockImplementation(() => { at.push(leaving.isLeaving()); });
+    return { at, reset: () => { leaving._resetLeavingForTest(); h.liff.login.mockReset(); } };
+  }
+
+  it.each([
+    ['首頁', '/', false],
+    ['其他頁', '/activities', false],
+    ['主畫面轉交', '/', true],
+  ])('%s', async (_name, path, standalone) => {
+    if (standalone) {
+      setPlatform(IPHONE, 5, true);
+      auth.acknowledgeMobileLoginHint();
+    }
+    history.replaceState(null, '', path);
+    const { at, reset } = await leavingAtLogin();
+    try {
+      await auth.signIn().catch(() => undefined);
+      expect(at).toEqual([true]);
+    } finally {
+      reset();
+    }
+  });
+
+  it('登入一開始就擋住自動更新的重整；失敗後放開，載入守門用的離站標記不受影響', async () => {
+    const leaving = await import('@/core/leaving');
+    let failInit: (err: Error) => void = () => {};
+    h.liff.init.mockImplementation(() => new Promise((_resolve, reject) => { failInit = reject; }));
+    const pending = auth.signIn().catch(() => undefined);
+    expect(leaving.mustDeferReload()).toBe(true);
+    expect(leaving.isLeaving()).toBe(false);
+    await vi.waitFor(() => expect(h.liff.init).toHaveBeenCalled());
+    failInit(new Error('init'));
+    await pending;
+    expect(leaving.mustDeferReload()).toBe(false);
+  });
+
+  it('沒有真的導向（轉交等待中）就不標記', async () => {
+    setPlatform(IPHONE, 5, true);
+    auth.acknowledgeMobileLoginHint();
+    h.begin.mockResolvedValue(null);
+    await auth.signIn().catch(() => undefined);
+    expect((await import('@/core/leaving')).isLeaving()).toBe(false);
+  });
+});
+
 describe('主畫面登入轉交', () => {
   it('主畫面模式帶 fcbHandoff 呼叫 liff.login，首頁也帶乾淨 redirectUri', async () => {
     setPlatform(IPHONE, 5, true);
@@ -202,5 +251,17 @@ describe('主畫面登入轉交', () => {
     expect(h.liff.login).toHaveBeenCalledWith({
       redirectUri: new URL('/events/e1?tab=2', location.origin).toString(),
     });
+  });
+
+  it('刪除帳號重新登入旗標（design §23）：主畫面轉交也傳固定 <origin>/account/delete，已有登入者照樣轉交', async () => {
+    setPlatform(IPHONE, 5, true);
+    auth.acknowledgeMobileLoginHint();
+    h.currentUser = { uid: 'U-existing' };
+    sessionStorage.setItem('fcb:accountDeletion:reauth', String(Date.now()));
+    history.replaceState(null, '', '/account/delete?next=https://evil.example/');
+    const err = await auth.signIn().catch((e: unknown) => e);
+    expect(auth.isLoginRedirectingError(err)).toBe(true);
+    expect(h.begin).toHaveBeenCalledWith(`${location.origin}/account/delete`);
+    expect(h.liff.login).toHaveBeenCalledOnce();
   });
 });

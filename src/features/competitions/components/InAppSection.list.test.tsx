@@ -1,3 +1,4 @@
+import type { JSX } from 'preact';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { LocationProvider } from 'preact-iso';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -879,6 +880,42 @@ describe('站內 0 場的空狀態', () => {
     expect(document.querySelectorAll('.cpl-xmsg')).toHaveLength(1);
     expect(document.querySelector('[data-inapp="competitions"] .cpl-toolbar')).toBeTruthy();
     expect(document.querySelector('[data-cid]')).toBeNull();
+  });
+
+  it('站內沒有選的運動（站長 12-23）：不畫卡、改畫賽事頁給的內容；改回來不重讀；讀取失敗仍優先說失敗', async () => {
+    const repo = createFakeCpRepo({
+      launch: { isPublic: true, bannedWords: [] },
+      competitions: [competition({ id: 'pub', name: '公開招募', category: 'league', hostType: 'personal', hostTeamId: null })],
+    });
+    const env = { actor: memberActor, repo, actions: idleActions(), now: NOW };
+    const page = (sportEmpty: JSX.Element | null) => (
+      <LocationProvider>
+        <CpEnvProvider value={env}>
+          <InAppSection sportEmpty={sportEmpty} />
+        </CpEnvProvider>
+      </LocationProvider>
+    );
+    const view = render(page(null));
+    expect(await screen.findByText('公開招募')).toBeTruthy();
+    const calls = repo.calls().length;
+    view.rerender(page(<p>目前沒有網球賽事</p>));
+    expect(screen.getByText('目前沒有網球賽事').closest('.cpl-xmsg')).toBeTruthy();
+    expect(document.querySelectorAll('.cpl-xmsg')).toHaveLength(1);
+    expect(document.querySelector('[data-cid]')).toBeNull();
+    expect(screen.getByRole('button', { name: '建立賽事' })).toBeTruthy();
+    view.rerender(page(null));
+    expect(screen.getByText('公開招募')).toBeTruthy();
+    expect(repo.calls().length).toBe(calls);
+
+    view.rerender(
+      <InAppCardList
+        cards={[]} ct={(key: string) => key} status="all" onlyMine={false} showCreate={false}
+        onStatus={() => {}} onOnlyMine={() => {}} onCreate={() => {}} onOpen={() => {}}
+        sportEmpty={<p>目前沒有網球賽事</p>} onRetry={() => {}}
+      />,
+    );
+    expect(screen.getByRole('alert').textContent).toContain('loadFailed');
+    expect(screen.queryByText('目前沒有網球賽事')).toBeNull();
   });
 
   it('CP-PO-10：有賽事但只看我的後 0 筆時顯示沒有符合條件的賽事', async () => {

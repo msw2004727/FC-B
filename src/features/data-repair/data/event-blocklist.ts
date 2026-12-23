@@ -2,6 +2,7 @@ import { arrayRemove, arrayUnion, doc, runTransaction } from 'firebase/firestore
 import { getFirebase } from '@/data/firebase';
 import { eventDoc, resolveEventDocId } from '@/data/paths';
 import { assertAllowedFields } from '@/data/write-guard';
+import { tallyWrite } from '@/core/tally';
 import {
   blockedUsers, canWriteEventBlocklist, isValidBlocklistUid,
   type BlocklistEvent, type BlocklistLog, type BlocklistUser, type BlocklistViewer,
@@ -33,7 +34,7 @@ export async function changeEventBlocklist(input: ChangeBlocklistInput): Promise
   if (!auth.currentUser || auth.currentUser.uid !== viewer.uid) throw new EventBlocklistGuardError('permission-denied');
   const actorUid = auth.currentUser.uid;
   const ref = doc(db, eventDoc(docId));
-  const result = await runTransaction(db, async tx => {
+  const result = await tallyWrite('event_blocklist', () => runTransaction(db, async tx => {
     if (auth.currentUser?.uid !== actorUid) throw new EventBlocklistGuardError('permission-denied');
     const snap = await tx.get(ref);
     if (!snap.exists()) throw new EventBlocklistGuardError('EVENT_MISSING');
@@ -57,7 +58,7 @@ export async function changeEventBlocklist(input: ChangeBlocklistInput): Promise
       blockedUids: action === 'add' ? [...original, uid] : original.filter(value => value !== uid),
       blockedUidsLog: [...(Array.isArray(current.blockedUidsLog) ? current.blockedUidsLog : []), entry],
     } };
-  });
+  }));
   if (result.changed) void recordBlocklistOpLog(viewer, result.event, action, target?.name || '未命名');
   return result;
 }

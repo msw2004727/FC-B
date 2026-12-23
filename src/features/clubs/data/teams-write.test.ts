@@ -1,7 +1,7 @@
 /**
  * 欄位對照驗收（A → B）：
  * - 頭像：avatarUrl → avatarUrl。
- * - 封面：image → image；imageVariants.cover/card/square → 同名欄位。
+ * - 封面：image、imageVariants.cover；必要時補 imageVariants.card。
  * - 設定：type → type；teachingEnabled → teachingEnabled；
  *   eduSettings → eduSettings；allowMemberInvite → allowMemberInvite；
  *   themeColor → themeColor；themeOverlayEnabled → themeOverlayEnabled；
@@ -52,7 +52,7 @@ import { getFirebase } from '@/data/firebase';
 import { invalidateTeams, patchCachedTeamWith } from './teams-repo';
 import {
   saveTeamAvatar,
-  saveTeamCover,
+  writeTeamCover,
   saveTeamMemberNote,
   saveTeamRoleChange, // 測試同步更新
   saveTeamRoleUpdates,
@@ -129,10 +129,6 @@ const actions: Array<{
   {
     name: '頭像',
     run: (target) => saveTeamAvatar(target, 'https://example.test/avatar'),
-  },
-  {
-    name: '封面',
-    run: (target) => saveTeamCover(target, { image: 'https://example.test/cover' }),
   },
   {
     name: '設定',
@@ -241,88 +237,87 @@ describe('儲存頭像', () => {
   );
 });
 
-describe('儲存封面', () => {
-  it('逐欄寫入 image 與三個合法尺寸圖', async () => {
-    await saveTeamCover(team, {
-      image: ' https://example.test/image ',
-      imageVariants: {
-        cover: 'https://example.test/cover',
-        card: 'https://example.test/card',
-        square: 'https://example.test/square',
-      },
-    });
-    expectSuccess([ref, {
-      image: 'https://example.test/image',
-      imageVariants: {
-        cover: 'https://example.test/cover',
-        card: 'https://example.test/card',
-        square: 'https://example.test/square',
-      },
-      updatedAt: timestamp,
-    }]);
-  });
+describe('換封面 writeTeamCover', () => {
+  const NEW = 'https://example.test/new-cover';
+  const OLD = 'https://example.test/old';
+  const DEFAULT = 'https://toosterx.com/LOGO/Nocoverimage%20set.png';
 
-  // 測試同步更新：提供尺寸圖後，任何非法值都拒絕整筆寫入。
+  /** 交易讀到的「最新文件」；回傳交易寫入的欄位。 */
+  async function writtenFor(fresh: Record<string, unknown> | null, extra?: Record<string, unknown>) {
+    const update = vi.fn();
+    vi.mocked(fsRunTransaction).mockImplementationOnce(async (_db, run) => run({
+      get: async () => ({ exists: () => fresh !== null, data: () => fresh }), update,
+    } as never));
+    await writeTeamCover(team, NEW, extra);
+    expect(fsUpdateDoc).not.toHaveBeenCalled();
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(update.mock.calls[0]?.[0]).toBe(ref);
+    expect(invalidateTeams).toHaveBeenCalledTimes(1);
+    return update.mock.calls[0]?.[1] as Record<string, unknown>;
+  }
+  const cover = { image: NEW, 'imageVariants.cover': NEW, updatedAt: timestamp };
+
   it.each([
-    { name: 'null', value: null },
-    { name: '字串', value: 'https://example.test/cover' },
-    { name: '數字', value: 123 },
-    { name: '布林', value: false },
-    { name: '陣列', value: [] },
-    { name: '未知 key', value: { homeNext: 'https://example.test/next' } },
-    { name: '非 HTTPS', value: { card: 'http://example.test/card' } },
-    { name: '非字串值', value: { square: 123 } },
-    { name: 'undefined 值', value: { cover: undefined } },
-    { name: '前導空白', value: { cover: ' https://example.test/cover' } },
-    {
-      name: '合法與非法混合',
-      value: {
-        cover: 'https://example.test/cover',
-        card: 'http://example.test/card',
-      },
-    },
-  ])('含非法尺寸圖時拋錯：$name', async ({ value }) => {
-    const payload = {
-      image: 'https://example.test/image',
-      imageVariants: value,
-    } as unknown as Parameters<typeof saveTeamCover>[1];
-    await expectInvalid(() => saveTeamCover(team, payload));
+    ['有方形裁切', { image: OLD, imageVariants: { cover: OLD, card: `${OLD}-card`, square: OLD } }],
+    ['有隊徽、沒有方形裁切', { avatarUrl: `${OLD}-crest`, image: OLD }],
+    ['只有舊欄位 logo', { logo: `${OLD}-logo`, image: OLD }],
+    ['只有系統預設封面', { image: DEFAULT }],
+    ['沒有任何圖', {}],
+    ['舊封面是 http 或壞網址', { image: 'http://example.test/old', coverImage: '不是網址' }],
+  ])('%s：只動封面欄位', async (_name, fresh) => {
+    expect(await writtenFor(fresh)).toEqual(cover);
   });
 
-  it('頂層額外欄位仍不寫入', async () => {
-    const payload = {
-      image: 'https://example.test/image',
-      coverUrl: 'https://example.test/legacy',
-      members: 5,
-      imageVariants: { cover: 'https://example.test/cover' },
-    };
-    await saveTeamCover(team, payload);
-    expectSuccess([ref, {
-      image: 'https://example.test/image',
-      imageVariants: { cover: 'https://example.test/cover' },
-      updatedAt: timestamp,
-    }]);
-  });
-
-  // 測試同步更新：只有未提供或空物件才省略尺寸圖。
   it.each([
-    {},
-    { imageVariants: undefined },
-    { imageVariants: {} },
-  ])('未提供或空尺寸圖時省略 imageVariants：%j', async (extra) => {
-    await saveTeamCover(team, { image: 'https://example.test/image', ...extra });
-    expectSuccess([ref, {
-      image: 'https://example.test/image',
-      updatedAt: timestamp,
-    }]);
+    ['只有 image', { image: OLD }],
+    ['只有 coverImage', { coverImage: OLD }],
+    ['只有 imageVariants.cover', { imageVariants: { cover: OLD }, image: `${OLD}-2` }],
+    ['image 是預設圖、coverImage 有圖', { image: DEFAULT, coverImage: OLD }],
+    ['方形裁切是空字串', { image: OLD, imageVariants: { card: '' } }],
+    ['imageVariants 是 null', { image: OLD, imageVariants: null }],
+    ['隊徽是壞網址', { image: OLD, avatarUrl: 'x' }],
+  ])('隊徽原本借用舊封面（%s）：把舊封面留成隊徽', async (_name, fresh) => {
+    expect(await writtenFor(fresh)).toEqual({ ...cover, 'imageVariants.card': OLD });
   });
 
-  it.each(['http://example.test/image', '', 'data:image/png;base64,test'])(
-    '拒絕非 HTTPS 封面：%s',
-    async (image) => {
-      await expectInvalid(() => saveTeamCover(team, { image }));
-    },
-  );
+  it('同一次換隊徽與封面：其他欄位一起寫，不必保留舊封面', async () => {
+    const extra = { name: '新名稱', avatarUrl: 'https://example.test/crest' };
+    expect(await writtenFor({ image: OLD }, extra)).toEqual({ ...extra, ...cover });
+  });
+
+  it.each([
+    ['優先 _docId', { _docId: 'legacy-document', id: 'tm_test_1' }, 'legacy-document'],
+    ['_docId 空白時用 id', { _docId: ' ', id: 'tm_test_1' }, 'tm_test_1'],
+  ])('舊俱樂部文件定位：%s', async (_name, target, docId) => {
+    const get = vi.fn(async () => ({ exists: () => true, data: () => ({}) }));
+    vi.mocked(fsRunTransaction).mockImplementationOnce(async (_db, run) => run({ get, update: vi.fn() } as never));
+    await writeTeamCover(target, NEW);
+    expect(fsDoc).toHaveBeenCalledExactlyOnceWith(db, 'teams', docId);
+    expect(get).toHaveBeenCalledExactlyOnceWith(ref);
+  });
+
+  it('沒有文件定位時拒絕；寫入完成前不清快取', async () => {
+    await expectInvalid(() => writeTeamCover({}, NEW));
+    let finish!: () => void;
+    vi.mocked(fsRunTransaction).mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; }) as never);
+    const pending = writeTeamCover(team, NEW);
+    await vi.waitFor(() => expect(fsRunTransaction).toHaveBeenCalledTimes(1));
+    expect(invalidateTeams).not.toHaveBeenCalled();
+    finish();
+    await pending;
+    expect(invalidateTeams).toHaveBeenCalledTimes(1);
+  });
+
+  it('文件不存在或交易失敗：拋錯且不清快取', async () => {
+    await expect(writtenFor(null)).rejects.toThrow('team not found');
+    vi.mocked(fsRunTransaction).mockRejectedValueOnce(new Error('offline'));
+    await expect(writeTeamCover(team, NEW)).rejects.toThrow('offline');
+    expect(invalidateTeams).not.toHaveBeenCalled();
+  });
+
+  it.each(['http://example.test/image', '', 'data:image/png;base64,test'])('拒絕非 HTTPS 封面：%s', async (url) => {
+    await expectInvalid(() => writeTeamCover(team, url));
+  });
 });
 
 describe('儲存設定', () => {

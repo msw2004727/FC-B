@@ -12,6 +12,9 @@ import { getEventEarlyBirdCost, isEventEarlyBirdWindow } from '../../data/signup
 import { getTeamReservationReleaseMeta } from '../../data/team-reservation-release';
 import { buildRegCapacityBar } from '../../data/reg-capacity-bar';
 import { RegCapacityBar } from './RegCapacityBar';
+import { getCurrentLocale } from '@/i18n/i18n';
+import { useEventFormT, type EventFormT } from '../event-form/form-i18n';
+import { durationText, ticketMonthText, ticketWeekdayText } from './detail-date-format';
 import './event-detail-c2.css';
 import './signup-a11y.css'; // 報名卡「已報」讀屏文字用 .fcb-sr-only
 
@@ -34,13 +37,7 @@ interface DelegateEntry {
   name: string;
 }
 
-const RIBBON_CONFIG: Record<string, string> = {
-  friendly: '友誼',
-  camp: '教學',
-  play: 'PLAY',
-  watch: '觀賽',
-  course: '課程',
-};
+const RIBBON_TYPES = new Set(['friendly', 'camp', 'play', 'watch', 'course']);
 
 type HeatPredictionKey = 'hot' | 'warm' | 'normal' | 'cold';
 
@@ -51,11 +48,11 @@ const HEAT_COLORS: Record<HeatPredictionKey, string> = {
   cold: '#059669',
 };
 
-const HEAT_LABELS: Record<HeatPredictionKey, string> = {
-  hot: '高人氣即將額滿',
-  warm: '報名熱烈增加中',
-  normal: '穩定開放報名中',
-  cold: '潛力場次招募中',
+const HEAT_LABEL_KEYS: Record<HeatPredictionKey, string> = {
+  hot: 'detail.heat.hot',
+  warm: 'detail.heat.warm',
+  normal: 'detail.heat.normal',
+  cold: 'detail.heat.cold',
 };
 
 /**
@@ -82,10 +79,10 @@ export function calcHeatPrediction(
   return 'normal';
 }
 
-function getCoverRibbonMeta(event: LegacyDetailEvent): { typeKey: string; label: string } {
+function getCoverRibbonMeta(event: LegacyDetailEvent, ft: EventFormT): { typeKey: string; label: string } {
   const raw = event.type || 'friendly';
-  const typeKey = RIBBON_CONFIG[raw] ? raw : 'friendly';
-  return { typeKey, label: RIBBON_CONFIG[typeKey] ?? '友誼' };
+  const typeKey = RIBBON_TYPES.has(raw) ? raw : 'friendly';
+  return { typeKey, label: ft(`detail.ribbon.${typeKey}`) };
 }
 
 function getAllowedGender(event: LegacyDetailEvent): string {
@@ -95,8 +92,8 @@ function getAllowedGender(event: LegacyDetailEvent): string {
     : '';
 }
 
-function getGenderDetailText(allowedGender: string): string {
-  return allowedGender === '男' ? '限男生' : '限女生';
+function getGenderDetailText(allowedGender: string, ft: EventFormT): string {
+  return allowedGender === '男' ? ft('detail.gender.male') : ft('detail.gender.female');
 }
 
 function extractDelegates(raw: unknown): DelegateEntry[] {
@@ -113,30 +110,31 @@ function extractDelegates(raw: unknown): DelegateEntry[] {
   return list;
 }
 
-function calcCountdown(event: LegacyDetailEvent, nowMs: number): string {
+function calcCountdown(event: LegacyDetailEvent, nowMs: number, ft: EventFormT): string {
   // 照 A _calcCountdown。
-  if (event.status === 'ended') return '已結束';
-  if (event.status === 'cancelled') return '已取消';
-  if (event.status === 'upcoming' && event.regOpenTime) return '即將開放';
+  if (event.status === 'ended') return ft('detail.countdown.ended');
+  if (event.status === 'cancelled') return ft('detail.countdown.cancelled');
+  if (event.status === 'upcoming' && event.regOpenTime) return ft('detail.countdown.soon');
   // 沿用斜線日期限制；小時不補零（9:52）仍可解析。
   if (typeof event.date !== 'string' || (event.date.split(' ')[0] ?? '').split('/').length < 3) return '';
   const start = parseEventStartMs(event.date);
   if (start === null) return '';
   const diff = start - nowMs;
-  if (diff <= 0) return '已結束';
+  if (diff <= 0) return ft('detail.countdown.ended');
   const totalMin = Math.floor(diff / 60000);
   const days = Math.floor(totalMin / 1440);
   const hours = Math.floor((totalMin % 1440) / 60);
   const mins = totalMin % 60;
   // C2 票根：倒數是距離活動開始（不是報名截止），前綴由「剩餘」改為「距開始」，數字算法不變。
-  if (days > 0) return `距開始 ${days}日${hours}時`;
-  if (hours > 0) return `距開始 ${hours}時${mins}分`;
-  return `距開始 ${mins}分`;
+  if (days > 0) return ft('detail.countdown.dh', { d: days, h: hours });
+  if (hours > 0) return ft('detail.countdown.hm', { h: hours, m: mins });
+  return ft('detail.countdown.m', { m: mins });
 }
 
 function formatRegOpenInfo(
   event: LegacyDetailEvent,
   nowMs: number,
+  ft: EventFormT,
 ): { regStr: string; suffix: string; isUpcoming: boolean } | null {
   if (!event.regOpenTime) return null;
   // 解析與讀回必須同一套台北牆鐘。取代 new Date ＋ getFullYear／getHours，避免非 UTC+8 把開放報名顯示成另一天。
@@ -150,21 +148,19 @@ function formatRegOpenInfo(
     const days = Math.floor(totalMin / 1440);
     const hours = Math.floor((totalMin % 1440) / 60);
     const countdownTxt = days > 0
-      ? `${days}日${hours}時後開放`
+      ? ft('detail.regOpen.dh', { d: days, h: hours })
       : hours > 0
-        ? `${hours}時${totalMin % 60}分後開放`
-        : `${totalMin}分後開放`;
-    return { regStr, suffix: `（${countdownTxt}）`, isUpcoming: true };
+        ? ft('detail.regOpen.hm', { h: hours, m: totalMin % 60 })
+        : ft('detail.regOpen.m', { m: totalMin });
+    return { regStr, suffix: ft('detail.regOpen.wrap', { text: countdownTxt }), isUpcoming: true };
   }
-  return { regStr, suffix: '（已開放）', isUpcoming: false };
+  return { regStr, suffix: ft('detail.regOpen.opened'), isUpcoming: false };
 }
 
 
 
-const WEEKDAY_NAMES = ['日', '一', '二', '三', '四', '五', '六'] as const;
-
 interface TicketDate {
-  month: number;
+  month: string;
   day: string;
   weekday: string;
   time: string;
@@ -172,7 +168,7 @@ interface TicketDate {
 }
 
 /** C2 票根：月／日／星期與時間一律用台北牆鐘；結束時間早於開始（跨日）時不推算時長。 */
-function getTicketDate(value: unknown): TicketDate | null {
+function getTicketDate(value: unknown, ft: EventFormT, locale: string): TicketDate | null {
   const parsed = parseEventDate(value);
   if (!parsed) return null;
   const start = taipeiParts(parsed.startMs);
@@ -186,12 +182,12 @@ function getTicketDate(value: unknown): TicketDate | null {
     const totalMin = Math.round((end - parsed.startMs) / 60000);
     const h = Math.floor(totalMin / 60);
     const m = totalMin % 60;
-    duration = h > 0 ? `${h} 小時${m > 0 ? ` ${m} 分` : ''}` : `${m} 分鐘`;
+    duration = durationText(h, m, ft);
   }
   return {
-    month: start.month,
+    month: ticketMonthText(start.month, ft, locale),
     day: String(start.day).padStart(2, '0'),
-    weekday: WEEKDAY_NAMES[start.weekday] ?? '',
+    weekday: ticketWeekdayText(start.weekday, ft, locale),
     time,
     duration,
   };
@@ -250,8 +246,9 @@ export function EventDetailCover({
   quickAction = null,
   onQuickAction,
 }: EventDetailCoverProps): JSX.Element {
+  const ft = useEventFormT();
   const coverImage = safeImageUrl(event.imageVariants?.cover || event.image);
-  const ribbonMeta = getCoverRibbonMeta(event);
+  const ribbonMeta = getCoverRibbonMeta(event, ft);
   // 照 A `_renderEventDetailEditButton`。
   const editButton = canEdit ? (
     <button
@@ -320,7 +317,7 @@ export function EventDetailCover({
         </div>
       ) : (
         <div class="detail-cover-media detail-cover-media-empty">
-          <span class="detail-cover-placeholder-text">活動圖片 800 × 300</span>
+          <span class="detail-cover-placeholder-text">{ft('detail.card.imagePlaceholder')}</span>
           <span class={`detail-cover-ribbon detail-cover-ribbon-${ribbonMeta.typeKey}`}>
             {ribbonMeta.label}
           </span>
@@ -357,19 +354,21 @@ export function EventDetailInfoSection({
   teamSplitSlot,
   teamReservationReleaseSlot,
 }: EventDetailInfoSectionProps): JSX.Element {
+  const ft = useEventFormT();
+  const locale = getCurrentLocale();
   const mapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(event.location ?? '')}`;
   const openMap = (click: JSX.TargetedMouseEvent<HTMLAnchorElement>): void => {
     openHttpAnchor(click, mapUrl);
   };
-  const ticket = getTicketDate(event.date);
-  const regOpen = formatRegOpenInfo(event, nowMs);
+  const ticket = getTicketDate(event.date, ft, locale);
+  const regOpen = formatRegOpenInfo(event, nowMs, ft);
   const feeEnabled = event.feeEnabled ?? count(event.fee) > 0;
   const fee = feeEnabled ? count(event.fee) : 0;
   const maxCount = count(event.max);
   const stats = getEventParticipantStats(event, []);
   const reservedCount = stats.reservedRemainingCount;
   const isEnded = event.status === 'ended' || event.status === 'cancelled';
-  const countdown = calcCountdown(event, nowMs);
+  const countdown = calcCountdown(event, nowMs, ft);
   const minAge = count(event.minAge);
   const allowedGender = getAllowedGender(event);
   const heatPrediction = isEnded ? null : calcHeatPrediction(event, nowMs);
@@ -380,19 +379,19 @@ export function EventDetailInfoSection({
   // 團隊預留自動釋出：倒數用頁面既有的 nowMs（每 30 秒 tick），純顯示、不讀 Firestore。
   const releaseMeta = getTeamReservationReleaseMeta(event, reservedCount, nowMs);
   const reservedSegment: JSX.Element | string = releaseMeta.kind === 'released'
-    ? '團隊保留已釋出'
+    ? ft('detail.card.teamHoldReleased')
     : releaseMeta.kind === 'countdown'
       ? (
         <>
-          {`團隊保留 ${reservedCount} · `}
+          {ft('detail.card.teamHoldCountdown', { n: reservedCount })}
           <span class={`evd-reg-release${releaseMeta.soon ? ' is-soon' : ''}`}>{releaseMeta.text}</span>
         </>
       )
-      : reservedCount > 0 ? `團隊保留 ${reservedCount}` : '';
+      : reservedCount > 0 ? ft('detail.card.teamHold', { n: reservedCount }) : '';
   const capacityMetaParts = [
-    maxCount > 0 ? `剩 ${remainingCount}` : '',
+    maxCount > 0 ? ft('detail.card.remaining', { n: remainingCount }) : '',
     reservedSegment,
-    waitlistCount > 0 ? `候補 ${waitlistCount}` : '',
+    waitlistCount > 0 ? ft('detail.card.waitlist', { n: waitlistCount }) : '',
   ].filter(part => part !== '');
   const capacityMeta = capacityMetaParts.length > 0
     ? capacityMetaParts.map((part, index) => (
@@ -411,7 +410,7 @@ export function EventDetailInfoSection({
   const hostUid = (event.creatorUid ?? '').trim();
   const hostName = (event.creator || event.creatorName || hostUid).trim();
   const delegates = extractDelegates(event.delegates);
-  const teamDisplayName = event.creatorTeamName || '俱樂部';
+  const teamDisplayName = event.creatorTeamName || ft('detail.card.defaultClub');
   const hasConditions = minAge > 0 || !!allowedGender || !!event.teamOnly || !!event.privateEvent;
 
   return (
@@ -419,9 +418,9 @@ export function EventDetailInfoSection({
       <div class="evd-ticket">
         {ticket && (
           <div class="evd-ticket-stub">
-            <span class="evd-ticket-mo">{`${ticket.month} 月`}</span>
+            <span class="evd-ticket-mo">{ticket.month}</span>
             <span class="evd-ticket-day">{ticket.day}</span>
-            <span class="evd-ticket-wd">{`週${ticket.weekday}`}</span>
+            <span class="evd-ticket-wd">{ticket.weekday}</span>
           </div>
         )}
         <div class="evd-ticket-main">
@@ -439,11 +438,11 @@ export function EventDetailInfoSection({
             </span>
           </div>
           <div class="evd-ticket-loc" data-detail-field="location">
-            <EvdIcon name="pin" label="地點" />
+            <EvdIcon name="pin" label={ft('detail.icon.location')} />
             <a class="evd-ticket-loc-link" href={mapUrl} rel="noopener" onClick={openMap}>
               {event.location ?? ''}
             </a>
-            <a class="evd-icon-btn evd-icon-btn-sm" href={mapUrl} rel="noopener" aria-label="導航" title="導航" onClick={openMap}>
+            <a class="evd-icon-btn evd-icon-btn-sm" href={mapUrl} rel="noopener" aria-label={ft('detail.icon.nav')} title={ft('detail.icon.nav')} onClick={openMap}>
               <EvdIcon name="nav" />
             </a>
           </div>
@@ -451,10 +450,10 @@ export function EventDetailInfoSection({
       </div>
 
       <section class="evd-card">
-        <h3 class="evd-card-title">報名</h3>
+        <h3 class="evd-card-title">{ft('detail.card.signups')}</h3>
         <div class="evd-reg-head" data-detail-field="capacity-count">
           <span class="evd-reg-count">
-            <span class="fcb-sr-only">已報 </span>
+            <span class="fcb-sr-only">{ft('detail.card.joined')}</span>
             {`${confirmedCount}/${maxCount}`}
           </span>
           {capacityMeta && <span class="evd-reg-meta">{capacityMeta}</span>}
@@ -465,25 +464,25 @@ export function EventDetailInfoSection({
           <div class="evd-chips">
             {feeEnabled && (
               <span class="evd-chip evd-chip-fee" data-detail-field="fee">
-                {fee > 0 ? `NT$${fee}` : '免費'}
+                {fee > 0 ? `NT$${fee}` : ft('detail.card.free')}
               </span>
             )}
             {heatPrediction && (
               <span class="evd-chip evd-chip-tint" data-detail-field="heat" style={`color:${HEAT_COLORS[heatPrediction]}`}>
-                <EvdIcon name="flame" label="熱度" size={14} />
+                <EvdIcon name="flame" label={ft('detail.icon.heat')} size={14} />
                 <span style={`color:${HEAT_COLORS[heatPrediction]};font-weight:600;white-space:nowrap`}>
-                  {HEAT_LABELS[heatPrediction]}
+                  {ft(HEAT_LABEL_KEYS[heatPrediction])}
                 </span>
               </span>
             )}
             {earlyBirdCost > 0 && (
               <span class="evd-chip evd-chip-tint evd-chip-early" data-detail-field="early-bird">
-                {`早鳥 ${earlyBirdCost} 積分`}
+                {ft('detail.card.earlyBird', { n: earlyBirdCost })}
               </span>
             )}
             {regOpen && (
               <span class="evd-chip" data-detail-field="registration-open">
-                <EvdIcon name="door" label="開放報名" size={14} />
+                <EvdIcon name="door" label={ft('detail.icon.regOpen')} size={14} />
                 {regOpen.isUpcoming ? (
                   <span style="color:var(--info);font-weight:600">
                     {`${regOpen.regStr}${regOpen.suffix}`}
@@ -501,22 +500,22 @@ export function EventDetailInfoSection({
 
       {hasConditions && (
         <section class="evd-card" data-evd-card="conditions">
-          <h3 class="evd-card-title">參加條件</h3>
+          <h3 class="evd-card-title">{ft('detail.card.conditions')}</h3>
           {minAge > 0 && (
             <div class="evd-line" data-detail-field="age-limit">
-              <EvdIcon name="cake" label="年齡" />
-              <span>{`${minAge} 歲以上`}</span>
+              <EvdIcon name="cake" label={ft('detail.icon.age')} />
+              <span>{ft('detail.card.minAge', { n: minAge })}</span>
             </div>
           )}
           {allowedGender && (
             <div class="evd-line" data-detail-field="gender-limit">
-              <EvdIcon name="gender" label="性別" />
-              <span>{getGenderDetailText(allowedGender)}</span>
+              <EvdIcon name="gender" label={ft('detail.icon.gender')} />
+              <span>{getGenderDetailText(allowedGender, ft)}</span>
             </div>
           )}
           {event.teamOnly && (
             <div class="evd-line" data-detail-field="team-limit">
-              <EvdIcon name="shield" label="限定俱樂部" />
+              <EvdIcon name="shield" label={ft('detail.icon.teamOnly')} />
               <span>
                 {event.creatorTeamId ? (
                   <>
@@ -531,42 +530,42 @@ export function EventDetailInfoSection({
                     >
                       {teamDisplayName}
                     </a>
-                    {' 專屬活動'}
+                    {ft('detail.card.teamSuffix')}
                   </>
                 ) : (
-                  `${teamDisplayName} 專屬活動`
+                  ft('detail.card.teamOnly', { name: teamDisplayName })
                 )}
               </span>
             </div>
           )}
           {event.privateEvent && (
             <div class="evd-line" data-detail-field="private-visibility">
-              <EvdIcon name="lock" label="可見範圍" />
-              <span>私密活動，僅限連結</span>
+              <EvdIcon name="lock" label={ft('detail.icon.visibility')} />
+              <span>{ft('detail.card.privateLink')}</span>
             </div>
           )}
         </section>
       )}
 
       <section class="evd-card">
-        <h3 class="evd-card-title">主辦團隊</h3>
+        <h3 class="evd-card-title">{ft('detail.card.hostTeam')}</h3>
         <div class="evd-host-row" data-detail-field="host">
           <span class="participant-list evd-tag-list">
             <UserTag
               uid={hostUid}
-              name={hostName || '未命名使用者'}
+              name={hostName || ft('detail.card.unnamedUser')}
               role={roles[hostUid]}
               disabled={!hostUid}
               onOpenProfile={onOpenProfile}
             />
           </span>
-          <span class="evd-muted">主辦</span>
+          <span class="evd-muted">{ft('detail.card.host')}</span>
           {/* 照 A contactEventOrganizer */}
           <button
             type="button"
             class="evd-icon-btn evd-host-contact"
-            aria-label="聯繫主辦"
-            title="聯繫主辦"
+            aria-label={ft('detail.card.contactHost')}
+            title={ft('detail.card.contactHost')}
             onClick={onContactHost}
           >
             <EvdIcon name="msg" />
@@ -587,13 +586,13 @@ export function EventDetailInfoSection({
                 />
               ))}
             </span>
-            <span class="evd-muted">委託人</span>
+            <span class="evd-muted">{ft('detail.card.delegate')}</span>
           </div>
         )}
 
         {event.contact && (
           <div class="evd-line" data-detail-field="contact">
-            <EvdIcon name="phone" label="聯繫方式" />
+            <EvdIcon name="phone" label={ft('detail.icon.contact')} />
             <span class="evd-line-text">{event.contact}</span>
           </div>
         )}
@@ -618,7 +617,7 @@ export function EventDetailInfoSection({
       {/* A showEventDetail：有注意事項才顯示整個區塊 */}
       {event.notes && (
         <div class="detail-section" data-detail-field="notes">
-          <div class="detail-section-title">注意事項</div>
+          <div class="detail-section-title">{ft('detail.card.notes')}</div>
           <p style="font-size:.85rem;color:var(--text-secondary);line-height:1.7;white-space:pre-wrap">
             {event.notes}
           </p>

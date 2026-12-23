@@ -51,6 +51,7 @@ import { ProfileQuickBar, type QuickItem } from '../components/legacy/ProfileQui
 import { focusPushRow, hasPushFocus } from '../components/legacy/push-focus';
 import { readLastQuickTab, writeLastQuickTab } from '../components/legacy/quick-tab-memory';
 import { readLineNotify } from '../data/line-notify-settings';
+import { isReviewerMode } from '@/data/reviewer-mode';
 import { canCreateShortcut, createHomeShortcut, knownCanCreateShortcut } from '@/features/pwa/shortcut';
 import { toast } from '@/ui/Toast';
 // A 的個人頁活動卡沿用活動列表的 tl-event-* 樣式（A 全站載入 activity.css）。
@@ -119,6 +120,9 @@ type OwnProfileState =
   | { status: 'ready'; data: UserProfile | null }
   | { status: 'error' };
 
+/** 伺服器讀取超過這個時間還沒結果就再發一次（12-19）。 */
+const OWN_PROFILE_SLOW_MS = 8000;
+
 /**
  * PROFILE-SPEED F2：「我的」頁的個人資料快取先畫、伺服器後到換新。
  * - 掛載（及每次 retry）都會發伺服器；只有 attempt 0 同時讀快取。
@@ -138,28 +142,38 @@ function useOwnProfileCacheFirst(uid: string): { state: OwnProfileState; retry: 
     let active = true;
     // 伺服器是否已有結果（成功或失敗）：晚到的快取一律丟棄。
     let serverDone = false;
-
-    Promise.resolve()
-      .then(() => loadOwnUserProfile(uid))
-      .then((data) => {
-        if (!active) return;
-        serverDone = true;
-        if (data) rememberOwn(uid, 'profile', data);
-        setState({ status: 'ready', data });
-      })
-      .catch(() => {
-        if (!active) return;
-        serverDone = true;
-        setState((current) => {
-          if (current.status === 'cached' || current.status === 'cached-error') {
-            return { status: 'cached-error', data: current.data };
-          }
-          if (current.status === 'ready' && current.data) {
-            return { status: 'cached-error', data: current.data };
-          }
-          return { status: 'error' };
+    // 12-19 站長回報「頁籤點了沒反應、要重新整理幾次」：伺服器讀取卡住時頁籤一直是 deferred。
+    // 取代：原本只發一次、卡住就一直等。現在超過 OWN_PROFILE_SLOW_MS 還沒結果就再發一次，先回來的算數；全部失敗才算失敗。
+    let outstanding = 0;
+    const fire = (): void => {
+      outstanding += 1;
+      Promise.resolve()
+        .then(() => loadOwnUserProfile(uid))
+        .then((data) => {
+          if (!active || serverDone) return;
+          serverDone = true;
+          if (data) rememberOwn(uid, 'profile', data);
+          setState({ status: 'ready', data });
+        })
+        .catch(() => {
+          outstanding -= 1;
+          if (!active || serverDone || outstanding > 0) return;
+          serverDone = true;
+          setState((current) => {
+            if (current.status === 'cached' || current.status === 'cached-error') {
+              return { status: 'cached-error', data: current.data };
+            }
+            if (current.status === 'ready' && current.data) {
+              return { status: 'cached-error', data: current.data };
+            }
+            return { status: 'error' };
+          });
         });
-      });
+    };
+    fire();
+    const slowTimer = window.setTimeout(() => {
+      if (active && !serverDone) fire();
+    }, OWN_PROFILE_SLOW_MS);
 
     // 記憶體有值就不讀本機持久化快取（記憶體較新）。
     if (attempt === 0 && !peekOwn(uid, 'profile')) {
@@ -175,6 +189,7 @@ function useOwnProfileCacheFirst(uid: string): { state: OwnProfileState; retry: 
 
     return () => {
       active = false;
+      window.clearTimeout(slowTimer);
     };
   }, [uid, attempt]);
 
@@ -353,7 +368,8 @@ function ProfileContent({
           render: () => <LegacyIdentityCard embedded uid={uid} profile={profile} viewer={viewer} />,
         } satisfies QuickItem]
       : []),
-    {
+    // 審查帳號不顯示 LINE 推播綁定（Rules 不給寫 users.lineNotify，§3.2003）。
+    ...(!isReviewerMode() ? [{
       key: 'line',
       icon: 'bell',
       label: t('profile.quick.line'),
@@ -370,7 +386,7 @@ function ProfileContent({
           onSaved={(patch) => setProfile((p) => ({ ...p, ...patch }))}
         />
       ),
-    },
+    } satisfies QuickItem] : []),
     {
       key: 'host',
       icon: 'host',
@@ -547,8 +563,12 @@ function AuthenticatedProfile({
       .catch(() => null);
   });
   // 剛登入時會員文件可能還在建立（data/user-doc-sync.ts 完成後發 viewer:refresh）：查無資料時收到就重讀一次。
-  const missing = state.status === 'ready' && !state.data;
-  useEffect(() => (missing ? on('viewer:refresh', () => retry()) : undefined), [missing]);
+  // 12-19：讀取失敗（cached-error／error）時收到也重讀（登入狀態剛更新常是失敗原因）；取代原本只有查無資料才重讀。
+  // 還在等第一次結果（loading／cached）不重讀：登入時 viewer:refresh 是常態，重發會白多一次讀取。
+  const stale = (state.status === 'ready' && !state.data)
+    || state.status === 'cached-error'
+    || state.status === 'error';
+  useEffect(() => (stale ? on('viewer:refresh', () => retry()) : undefined), [stale]);
 
   if (state.status === 'loading') return <Loading />;
   if (state.status === 'error') return <Failure retry={retry} />;

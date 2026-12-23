@@ -197,7 +197,7 @@ describe('TopBar (legacy A DOM & CSS)', () => {
     expect(spy).toHaveBeenCalledWith({ message: '此功能尚未開放，請先使用舊版' });
   });
 
-  it('opens the drawer and toggles #sport-picker-dropdown when clicking sport button', () => {
+  it('opens the drawer and toggles #sport-picker-dropdown when clicking sport button', async () => {
     const menu = vi.fn();
     const { container } = render(<TopBar drawerOpen onMenuClick={menu} />);
     fireEvent.click(screen.getByRole('button', { name: '選單' }));
@@ -209,7 +209,7 @@ describe('TopBar (legacy A DOM & CSS)', () => {
     expect(sportBtn.getAttribute('aria-expanded')).toBe('false');
 
     fireEvent.click(sportBtn);
-    expect(dropdown?.classList.contains('open')).toBe(true);
+    await waitFor(() => expect(dropdown?.classList.contains('open')).toBe(true));
     expect(sportBtn.getAttribute('aria-expanded')).toBe('true');
 
     // 點擊外部關閉下拉
@@ -267,14 +267,17 @@ describe('TopBar (legacy A DOM & CSS)', () => {
     expect(badmintonItem?.classList.contains('has-events')).toBe(false);
   });
 
-  it('supports keyboard navigation (ArrowDown, ArrowUp, Enter, Escape) in sport picker dropdown (U-004)', () => {
+  it('supports keyboard navigation (ArrowDown, ArrowUp, Enter, Escape) in sport picker dropdown (U-004)', async () => {
     const { container } = render(<TopBar drawerOpen={false} onMenuClick={() => undefined} />);
     const wrapper = container.querySelector<HTMLElement>('#sport-picker-wrapper')!;
     const sportBtn = container.querySelector<HTMLButtonElement>('#sport-picker-btn')!;
 
+    const opened = (): Promise<void> => waitFor(() =>
+      expect(container.querySelector('#sport-picker-dropdown')?.classList.contains('open')).toBe(true));
     fireEvent.click(sportBtn);
+    await opened();
     const items = container.querySelectorAll<HTMLButtonElement>('.sport-picker-item[data-sport]');
-    expect(document.activeElement).toBe(items[0]); // 預設焦點在目前選項（all）
+    await waitFor(() => expect(document.activeElement).toBe(items[0])); // 預設焦點在目前選項（all）
 
     fireEvent.keyDown(wrapper, { key: 'ArrowDown' });
     expect(document.activeElement).toBe(items[1]); // football
@@ -291,7 +294,7 @@ describe('TopBar (legacy A DOM & CSS)', () => {
 
     // 重新打開並測試 Escape 關閉
     fireEvent.click(sportBtn);
-    expect(container.querySelector('#sport-picker-dropdown')?.classList.contains('open')).toBe(true);
+    await opened();
     fireEvent.keyDown(wrapper, { key: 'Escape' });
     expect(container.querySelector('#sport-picker-dropdown')?.classList.contains('open')).toBe(false);
   });

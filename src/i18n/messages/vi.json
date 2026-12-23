@@ -32,9 +32,15 @@
     "openInLineNote": "Từ giờ dùng trong LINE",
     "browserLogin": "Đăng nhập bằng trình duyệt này",
     "browserLoginNote": "LINE xác nhận rồi quay lại đây",
-    "browserLoginNoteApp": "Xác nhận trong trình duyệt rồi quay lại ứng dụng"
+    "browserLoginNoteApp": "Xác nhận trong trình duyệt rồi quay lại ứng dụng",
+    "reviewerSignIn": "Reviewer sign-in"
   },
   "ui": {
+    "sportReminder": { "only": "Chỉ hiện {sport}", "showAll": "Xem tất cả", "close": "Đóng" },
+    "homeFooter": {
+      "privacy": "Bảo mật",
+      "terms": "Điều khoản"
+    },
     "shell": {
       "sportAll": "All",
       "qrCheckin": "Mở điểm danh bằng mã QR",

@@ -6,6 +6,7 @@
 // - mock：VITE_CALLABLE_MODE=mock 時走 registerWebPushMock，不連 Functions。
 // - 模擬器模式：沿用 getFirebase() 的 functions 實例（firebase.ts 已接上本機 Functions emulator）。
 
+import { tallyCall } from '@/core/tally';
 import { getFirebase } from '@/data/firebase';
 import { WEB_PUSH_CALL_TIMEOUT_MS } from './config';
 
@@ -91,8 +92,15 @@ async function mockTransport(name: WebPushCallableName, data: Record<string, unk
   return handler(data);
 }
 
-async function call(name: WebPushCallableName, data: Record<string, unknown>): Promise<void> {
-  const transport = isMockMode() ? mockTransport : liveTransport;
+function call(name: WebPushCallableName, data: Record<string, unknown>): Promise<void> {
+  return isMockMode() ? send(name, data, mockTransport) : tallyCall(name, data, () => send(name, data, liveTransport));
+}
+
+async function send(
+  name: WebPushCallableName,
+  data: Record<string, unknown>,
+  transport: typeof liveTransport,
+): Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new WebPushCallError('timeout')), WEB_PUSH_CALL_TIMEOUT_MS);

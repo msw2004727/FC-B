@@ -3,10 +3,12 @@
 // 顧問 §3.373：不論 2 秒內或逾時後通過，都停在外部、只補切換，點「站內」才換（網址寫 ?src=in）；
 // 網址帶 ?src=in 才直接進站內（取代原「2 秒內通過照預設停在站內」）。
 // 站內區塊用假元件代替：照正式 InAppSection 的順序呼叫 getLaunch，再用正式的 canSeeInAppSection 判定，
-// 讀取失敗走 onGate(false)（與正式元件的 catch 相同）。
+// 讀取失敗走 onGate(false, 'error')（與正式元件的 catch 相同）。
 // 站長 11-21 指示「預設是站內賽事」：沒有 ?src 改走先畫站內的路徑（見 TournamentsPage.inapp-hint.test.tsx），
 // 本檔的「外部先畫、閘門延後開始、2 秒逾時」只剩網址明確 ?src=ext 時才走，所以每案預設從 ?src=ext 進頁；
 // ?src=in 進頁改成一進頁就開始閘門、先畫骨架（取代 §3.377 對 ?src=in 的「先等外部清單」）。
+// 新行為：?src=ext 讀取失敗或 2 秒逾時仍停在外部、gate 留 pending、補上切換列、不自動重試；
+// 只有伺服器明確 denied（文件不存在、未公開）才 gate closed、不畫切換列。
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/preact';
 import { LocationProvider } from 'preact-iso';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -44,7 +46,7 @@ vi.mock('@/features/competitions/components/InAppSection', async () => {
   const { h } = await import('preact');
   const { canSeeInAppSection } = await import('@/features/competitions/access');
   return {
-    InAppSection: (props: { active: boolean; onGate?: (open: boolean) => void; onReady?: () => void }) => {
+    InAppSection: (props: { active: boolean; onGate?: (open: boolean, reason?: 'denied' | 'error' | 'chunk') => void; onReady?: () => void }) => {
       const onGate = useRef(props.onGate);
       onGate.current = props.onGate;
       const onReady = useRef(props.onReady);
@@ -57,11 +59,17 @@ vi.mock('@/features/competitions/components/InAppSection', async () => {
           const isPublic = launch ? (launch as { isPublic: boolean | null }).isPublic : null;
           if (!alive) return;
           const open = canSeeInAppSection({ isPublic, isTester: false, isAdmin: false });
-          onGate.current?.(open);
-          // 正式元件通過後讀好清單才 onReady；這裡通過就一起送。
-          if (open) onReady.current?.();
+          if (open) {
+            onGate.current?.(true);
+            // 正式元件通過後讀好清單才 onReady；這裡通過就一起送。
+            onReady.current?.();
+          } else {
+            // 文件不存在（null）與未公開（false）都是伺服器明確判定看不到，回報 denied。
+            onGate.current?.(false, 'denied');
+          }
         }).catch(() => {
-          if (alive) onGate.current?.(false);
+          // 讀取失敗（網路、權限等）回報 error：gate 留 pending、補上切換列，不當作 denied。
+          if (alive) onGate.current?.(false, 'error');
         });
         return () => {
           alive = false;
@@ -204,7 +212,7 @@ describe.each([
   ['已登入', 'u_user'],
   ['訪客', null],
 ] as const)('閘門不回應（%s）', (_label, uid) => {
-  it('?src=ext：本機快取第一個畫面就出現；伺服器清單到了照畫；2 秒後仍無切換', async () => {
+  it('?src=ext：本機快取第一個畫面就出現；伺服器清單到了照畫；2 秒逾時後補上切換列、gate 留在 pending', async () => {
     mockUseViewer.mockReturnValue(viewer(uid));
     writeCardsCache(uid, CACHED);
     draw();
@@ -220,12 +228,14 @@ describe.each([
 
     await tick(COMPETITIONS_GATE_TIMEOUT_MS - 1);
     expect(gateAttr()).toBe('pending');
-    await tick(1);
-    expect(gateAttr()).toBe('closed');
     expect(document.querySelector('.cpl-src')).toBeNull();
+    await tick(1);
+    expect(gateAttr()).toBe('pending');
+    expect(document.querySelector('.cpl-src')).toBeTruthy();
     expect(document.querySelector('[data-inapp]')).toBeNull();
     expect(screen.getByText('週末友誼賽')).toBeTruthy();
     expect(gateCtl.calls).toBe(1);
+    expect(gateCtl.mounts).toBe(1);
     expect(sdk.getDocs).toHaveBeenCalledTimes(1);
   });
 });
@@ -260,18 +270,19 @@ describe('閘門結果', () => {
     expect(document.querySelector('[data-inapp]')).toBeTruthy();
     expect(screen.queryByText('2027 春季聯賽')).toBeNull();
     expect(gateCtl.calls).toBe(1);
+    expect(gateCtl.mounts).toBe(1);
     expect(sdk.getDocs).toHaveBeenCalledTimes(1);
   });
 
-  it('?src=ext：逾時後晚到的通過仍補上切換；同樣停在外部，點站內才換', async () => {
+  it('?src=ext：逾時後仍是 pending 且補上切換列；晚到的通過仍停在外部，點站內才換', async () => {
     const launch = deferred<Launch>();
     gateCtl.getLaunch = () => launch.promise;
     draw();
     // 閘門等外部清單有結果才開始（11-20 冷開修正），先讓清單讀完，2 秒逾時從閘門開始時起算。
     await tick();
     await tick(COMPETITIONS_GATE_TIMEOUT_MS);
-    expect(gateAttr()).toBe('closed');
-    expect(document.querySelector('.cpl-src')).toBeNull();
+    expect(gateAttr()).toBe('pending');
+    expect(document.querySelector('.cpl-src')).toBeTruthy();
 
     await tick(3_000);
     launch.resolve({ isPublic: true, bannedWords: [] });
@@ -291,14 +302,27 @@ describe('閘門結果', () => {
     expect(document.querySelector('[data-inapp]')).toBeTruthy();
     expect(screen.queryByText('2027 春季聯賽')).toBeNull();
     expect(gateCtl.calls).toBe(1);
+    expect(gateCtl.mounts).toBe(1);
   });
 
-  it.each([
-    ['讀取失敗', () => Promise.reject(new Error('offline'))],
-    ['文件不存在', () => Promise.resolve(null)],
-    ['未公開（非測試者）', () => Promise.resolve({ isPublic: false, bannedWords: [] })],
-  ] as const)('?src=ext、%s：不顯示切換，外部清單照常', async (_label, impl) => {
-    gateCtl.getLaunch = impl;
+  it('?src=ext、讀取失敗（error）：gate 留 pending、補上切換列、看外部、不自動重試', async () => {
+    gateCtl.getLaunch = () => Promise.reject(new Error('offline'));
+    draw();
+    await tick();
+    await tick();
+    expect(gateAttr()).toBe('pending');
+    expect(document.querySelector('.cpl-src')).toBeTruthy();
+    expect(document.querySelector('[data-inapp]')).toBeNull();
+    expect(screen.getByText('2027 春季聯賽')).toBeTruthy();
+    await tick(COMPETITIONS_GATE_TIMEOUT_MS * 2);
+    expect(gateAttr()).toBe('pending');
+    expect(document.querySelector('.cpl-src')).toBeTruthy();
+    expect(gateCtl.calls).toBe(1);
+    expect(gateCtl.mounts).toBe(1);
+  });
+
+  it('?src=ext、文件不存在：回報 denied → gate closed、不畫切換列、看外部', async () => {
+    gateCtl.getLaunch = () => Promise.resolve(null);
     draw();
     await tick();
     await tick();
@@ -309,6 +333,22 @@ describe('閘門結果', () => {
     await tick(COMPETITIONS_GATE_TIMEOUT_MS * 2);
     expect(document.querySelector('.cpl-src')).toBeNull();
     expect(gateCtl.calls).toBe(1);
+    expect(gateCtl.mounts).toBe(1);
+  });
+
+  it('?src=ext、未公開（非測試者）：回報 denied → gate closed、不畫切換列、看外部', async () => {
+    gateCtl.getLaunch = () => Promise.resolve({ isPublic: false, bannedWords: [] });
+    draw();
+    await tick();
+    await tick();
+    expect(gateAttr()).toBe('closed');
+    expect(document.querySelector('.cpl-src')).toBeNull();
+    expect(document.querySelector('[data-inapp]')).toBeNull();
+    expect(screen.getByText('2027 春季聯賽')).toBeTruthy();
+    await tick(COMPETITIONS_GATE_TIMEOUT_MS * 2);
+    expect(document.querySelector('.cpl-src')).toBeNull();
+    expect(gateCtl.calls).toBe(1);
+    expect(gateCtl.mounts).toBe(1);
   });
 
   // 站長 11-21：?src=in 進頁走先畫站內的路徑（取代「判定中照常先畫外部清單」），不先閃外部。

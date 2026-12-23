@@ -1,7 +1,14 @@
 // 俱樂部小組第三段：詳情頁「報隊」彈窗的以小組報名（有小組／沒有小組、教練只看自己的小組、錯誤碼、隊名預覽）。
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { LocationProvider } from 'preact-iso';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { beforeEach, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+
+const tallied = vi.hoisted(() => [] as string[]);
+vi.mock('@/core/tally', async (original) => ({
+  ...(await original<typeof import('@/core/tally')>()),
+  tally: (key: string) => { tallied.push(key); },
+}));
+beforeEach(() => { tallied.length = 0; });
 import coreZh from '@/i18n/messages/zh-TW.json';
 import { CpCallError } from '../data/cp-callables';
 import { CpEnvProvider, type CpInjectedEnv } from '../env';
@@ -98,6 +105,7 @@ describe('報隊彈窗：以小組報名', () => {
     expect(screen.queryByRole('radio', { name: '以小組報名' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '送出報名' }));
     await waitFor(() => expect(register).toHaveBeenCalledWith({ cid: 'cup', dvId: 'dv_adult', teamId: 'club_a' }));
+    expect(tallied).toEqual(['fl_cp_entry_2', 'fl_cp_entry_3', 'fl_cp_entry_4']);
   });
 
   it('代表、小組讀取失敗：不擋俱樂部報名，畫面維持原樣', async () => {
@@ -181,6 +189,7 @@ describe('報隊彈窗：以小組報名', () => {
     expect(submit.disabled).toBe(true);
     fireEvent.click(submit);
     expect(register).not.toHaveBeenCalled();
+    expect(tallied).toEqual(['fl_cp_entry_2']);
   });
 
   it('不是代表也不是教練：沒有報隊鈕；沒有注入 entryUnits 時不查教練俱樂部', async () => {

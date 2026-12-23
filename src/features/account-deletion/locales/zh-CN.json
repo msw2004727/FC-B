@@ -1,0 +1,107 @@
+{
+  "title": "删除账号",
+  "lead": "删除后无法恢复，再登录将是全新的账号。",
+  "delTitle": "会删除",
+  "del": {
+    "profile": "个人资料、名片、头像与联系方式",
+    "regs": "尚未开始的报名，将自动取消",
+    "social": "好友、关注、屏蔽名单与通知设置",
+    "records": "黑名单、未出席与临时取消记录"
+  },
+  "keepTitle": "会保留，但不再关联到你",
+  "keep": {
+    "attend": "已结束活动的出席人数，不显示你",
+    "comments": "留言与回复，作者改为「已删除的用户」",
+    "cp": "进行中的赛事，结束后自动处理",
+    "pmAudit": "私信审计副本，最后一条后约 180 天删除",
+    "receipt": "处理记录，仅有案号与时间",
+    "backup": "备份中的副本，最长约 98 天后过期"
+  },
+  "othersTitle": "会留在别人那边",
+  "others": {
+    "pm": "你发给别人的私信会留在对方的对话里，\n名字显示为「已删除的用户」"
+  },
+  "stepsTitle": "时间表",
+  "steps": {
+    "coolK": "7 天",
+    "coolV": "此期间不会开始处理",
+    "withdrawK": "撤回",
+    "withdrawV": "开始处理前均可撤回",
+    "dutyK": "先处理",
+    "dutyV": "移交俱乐部主席、结束友谊赛",
+    "doneK": "30 天",
+    "doneV": "内完成"
+  },
+  "commentsNote": "留言中有自己的电话或姓名，请先自行删除。",
+  "dutyCallout": "你是「{club}」的主席",
+  "dutyCalloutHint": "移交后才会开始处理",
+  "dutyGo": "前往俱乐部",
+  "agree": "我了解删除后无法恢复",
+  "submit": "提交删除申请",
+  "submitting": "提交中…",
+  "status": {
+    "submitted": "已提交删除申请",
+    "reviewing": "等待官方确认",
+    "dutiesHold": "需先处理职务",
+    "manualHold": "站方确认中",
+    "processing": "删除处理中",
+    "withdrawn": "删除申请已撤回"
+  },
+  "badge": {
+    "withdrawable": "可撤回",
+    "locked": "不可撤回",
+    "withdrawn": "已撤回"
+  },
+  "kv": {
+    "caseId": "案号",
+    "submittedAt": "提交",
+    "earliestStart": "最早开始处理",
+    "dueAt": "完成期限",
+    "dueValue": "{date} 前"
+  },
+  "dutyList": {
+    "chair": "移交俱乐部主席",
+    "cpHost": "结束或取消主办中的友谊赛"
+  },
+  "note": {
+    "submitted": "想删的留言，请在开始处理前自行删除。",
+    "reviewing": "官方确认后就会开始处理。",
+    "dutiesHold": "处理完才会开始删除。",
+    "manualHold": "官方会再通知你。",
+    "processing": "完成期限前会删除完毕。",
+    "withdrawn": "账号照常使用，网页推送需重新开启。",
+    "withdrawnRecord": "撤回记录留在账号，重新申请会覆盖、删除账号时一起删。",
+    "lineNotice": "LINE 官方账号也会通知你（需已加好友）。"
+  },
+  "withdraw": "撤回申请",
+  "withdrawConfirm": "撤回删除申请？",
+  "withdrawOk": "撤回",
+  "withdrawDone": "已撤回，账号照常使用",
+  "reapply": "重新申请",
+  "reviewerDemo": {
+    "title": "这是示范账号",
+    "body": "示范账号不会真的提交删除申请。\n一般账号提交后 7 天内不会开始处理，\n开始处理前都可以撤回；\n30 天内完成删除。"
+  },
+  "blocked": {
+    "title": "账号删除处理中",
+    "body": "提交后 30 天内完成删除。",
+    "help": "有问题请私信 @toosterx",
+    "home": "回首页"
+  },
+  "loadFailed": "无法加载申请状态",
+  "retry": "重试",
+  "loginRequired": "请先登录",
+  "login": "登录",
+  "err": {
+    "disabled": "目前暂停受理新的申请",
+    "rateLimited": "提交次数太多，请稍后再试",
+    "dailyCap": "今天的申请已满，请明天再试",
+    "reauth": "请刷新页面后再试",
+    "alreadyProcessing": "已开始处理，不能撤回",
+    "stale": "状态已更新，请再看一次",
+    "recordInvalid": "申请资料异常，请私信 @toosterx",
+    "sessionExpired": "登录已过期，请重新登录",
+    "network": "暂时无法连接，请再试一次",
+    "existing": "你已经有一笔申请"
+  }
+}

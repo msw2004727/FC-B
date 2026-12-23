@@ -60,31 +60,32 @@ const ALLOWED_LINES: readonly AllowedLine[] = [
   },
   {
     file: 'src/features/events/data/signup-restrictions.ts',
-    line: 101,
+    // 測試同步更新（2026-12-15）：3b i18n 第 3 批 signup-restrictions 性別／年齡文字多收選填 ft，以下五行各下移 12 行。
+    line: 113,
     source: "const date = new Date(year, month - 1, day);",
     reason: '生日日曆 Q-11：只以生日年月日建構日曆值，保留既有日期合法性驗證。',
   },
   {
     file: 'src/features/events/data/signup-restrictions.ts',
-    line: 102,
+    line: 114,
     source: "if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) return null;",
     reason: '生日日曆 Q-11：生日欄位往返驗證，拒絕不存在的日期。',
   },
   {
     file: 'src/features/events/data/signup-restrictions.ts',
-    line: 111,
+    line: 123,
     source: "let age = ref.year - birthday.getFullYear();",
     reason: '生日日曆 Q-11：讀取生日年份與台北基準年份比較；生日不是瞬間。',
   },
   {
     file: 'src/features/events/data/signup-restrictions.ts',
-    line: 112,
+    line: 124,
     source: "if (ref.month < birthday.getMonth() + 1",
     reason: '生日日曆 Q-11：讀取生日月份；基準月份已由 taipeiParts 取得。',
   },
   {
     file: 'src/features/events/data/signup-restrictions.ts',
-    line: 113,
+    line: 125,
     source: "|| (ref.month === birthday.getMonth() + 1 && ref.day < birthday.getDate())) {",
     reason: '生日日曆 Q-11：比較生日月日是否已到；基準月日已由 taipeiParts 取得。',
   },
@@ -120,7 +121,7 @@ const ALLOWED_LINES: readonly AllowedLine[] = [
   },
   {
     file: 'src/features/events/data/event-comments.ts',
-    line: 93,
+    line: 94,
     source: "return `${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;",
     reason: 'D 類格式化：留言的絕對時間沿用裝置時區顯示，不參與活動結束判斷。',
   },

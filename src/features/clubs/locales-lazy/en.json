@@ -151,5 +151,13 @@
     "champion": "Champion",
     "wdl": "{w}W {d}D {l}L",
     "incomplete": "Some match stats are updating"
+  },
+  "clubActivity": {
+    "own": "Club",
+    "group": "Group",
+    "comp": "Cup",
+    "upcoming": "Upcoming",
+    "live": "Live",
+    "postponed": "Postponed"
   }
 }

@@ -6,7 +6,10 @@
 // 而且不 preventDefault：讓原錯誤照常丟給呼叫端，避免 Vite 回 undefined 讓呼叫端解構再出另一種錯。
 // 取代：原本不能重載時顯示「有新版本可用」並 preventDefault，文案誤導且呼叫端拿到 undefined。
 
+import { isLeaving, leavingEnded, watchLeaving } from './leaving';
 import { REFRESH_TIMEOUT_MS, refreshThenReload } from './refresh-reload';
+import { isRouteLoadPending } from './route-load-pending';
+import { isTallyLoading } from './tally';
 import { canReloadAfterChunkFailure, evaluateReloadSafety, showChunkFailurePrompt, showReloadBusyToast } from './reload-safety';
 
 export const RELOAD_AT_KEY = 'fcb:chunk-reload-at';
@@ -110,17 +113,39 @@ function cancelScheduledReload(): void {
 function armReloadStallTimer(now: number, manualReload: () => void): void {
   prompted = false;
   if (stallTimer !== undefined) clearTimeout(stallTimer);
-  stallTimer = setTimeout(() => {
+  const onStall = (): void => {
     stallTimer = undefined;
     if (scheduledAt !== now) return;
+    // 還在離站（標記被重新計時）：等離站結束再判斷，不在離開途中出提示、也不漏報路由錯誤。
+    if (isLeaving()) {
+      void afterLeaving(onStall);
+      return;
+    }
     cancelScheduledReload();
     if (prompted) return;
     showChunkFailurePrompt(manualReload, 'chunk-load');
-  }, REFRESH_TIMEOUT_MS + RELOAD_STALL_MS);
+  };
+  stallTimer = setTimeout(onStall, REFRESH_TIMEOUT_MS + RELOAD_STALL_MS);
+}
+
+/**
+ * 使用次數統計的延後檔載入失敗：不重整、不提示，讓錯誤回到統計自己吞掉（顧問 §3.2069）。
+ * 三個條件都要成立：統計檔正在下載、沒有路由在載入、錯誤訊息有檔名時必須是統計檔（Safari 沒有檔名）。
+ */
+function isTallyFailure(event: Event): boolean {
+  if (!isTallyLoading() || isRouteLoadPending()) return false;
+  const message = String((event as Event & { payload?: unknown }).payload);
+  return !/\.(js|css)\b/.test(message) || message.includes('/tally-rt-');
+}
+
+async function afterLeaving(run: () => void): Promise<void> {
+  await leavingEnded();
+  run();
 }
 
 export function installChunkReloadGuard(): void {
   if (typeof window === 'undefined') return;
+  watchLeaving();
   window.addEventListener('vite:preloadError', (event) => {
     const storage = (() => {
       try { return sessionStorage; } catch { return null; }
@@ -133,6 +158,7 @@ export function installChunkReloadGuard(): void {
       event.preventDefault();
       return;
     }
+    if (isTallyFailure(event)) return;
     const path = location.pathname;
     // 提示框一律手動重整：預設 canReload 只擋送出中。被擋時出吐司，並把剛才按掉的提示框放回。
     const manualReload = (): void => {
@@ -144,6 +170,16 @@ export function installChunkReloadGuard(): void {
         },
       });
     };
+    const promptManual = (): void => {
+      prompted = true;
+      showChunkFailurePrompt(manualReload, 'chunk-load');
+    };
+    // 正在離站（顧問 §3.2078）：多半是瀏覽器取消下載，不重整、不寫時間戳；離站沒成才出手動提示。
+    // 不 preventDefault：呼叫端拿到原錯誤（攔下會變成 undefined）；路由在 App 等離站結束才顯示錯誤畫面。
+    if (isLeaving()) {
+      void afterLeaving(promptManual);
+      return;
+    }
     const handled = handleChunkLoadFailure({
       storage,
       now: () => now,
@@ -162,10 +198,7 @@ export function installChunkReloadGuard(): void {
         });
       },
       canReload: () => canReloadAfterChunkFailure().safe,
-      onBlocked: () => {
-        prompted = true;
-        showChunkFailurePrompt(manualReload, 'chunk-load');
-      },
+      onBlocked: promptManual,
     });
     if (handled) {
       scheduledAt = now;

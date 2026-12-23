@@ -151,5 +151,13 @@
     "champion": "우승",
     "wdl": "{w}승 {d}무 {l}패",
     "incomplete": "일부 경기 통계 업데이트 중"
+  },
+  "clubActivity": {
+    "own": "전용",
+    "group": "단체",
+    "comp": "대회",
+    "upcoming": "개막 예정",
+    "live": "진행 중",
+    "postponed": "연기됨"
   }
 }

@@ -18,6 +18,7 @@
 
 import { doc, serverTimestamp, updateDoc } from 'firebase/firestore';
 import { withSubmitting } from '@/core/submit-guard';
+import { tallyWrite } from '@/core/tally';
 
 import { parseEventStartMs } from '@/core/event-time';
 import { getFirebase } from '@/data/firebase';
@@ -164,10 +165,10 @@ async function writeEventStatus(
   status: 'cancelled' | 'open' | 'full',
 ): Promise<void> {
   const { db } = await getFirebase();
-  await withSubmitting('event-save', () => updateDoc(doc(db, 'events', eventDocId), {
+  await withSubmitting('event-save', () => tallyWrite('event_status', () => updateDoc(doc(db, 'events', eventDocId), {
     status,
     updatedAt: serverTimestamp(),
-  }));
+  })));
 }
 
 // ── 取消活動（A `cancelMyActivity`） ──────────────────

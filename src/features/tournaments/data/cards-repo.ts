@@ -17,6 +17,7 @@ import { loadFirestoreSdk, type FirestoreSdk } from '@/data/firestore-sdk';
 import { generateId } from '@/data/ids';
 import { getStorageUploadTargets } from '@/data/storage';
 import { assertAllowedFields } from '@/data/write-guard';
+import { tallyWrite } from '@/core/tally';
 import {
   TOURNAMENT_CARDS_COLLECTION,
   TOURNAMENT_CARDS_LIMIT,
@@ -39,6 +40,7 @@ export const CREATE_FIELDS = [
   'url',
   'image',
   'imagePath',
+  'sport',
   'createdBy',
   'createdAt',
   'updatedAt',
@@ -52,6 +54,7 @@ export const UPDATE_FIELDS = [
   'url',
   'image',
   'imagePath',
+  'sport',
   'updatedAt',
 ] as const;
 
@@ -146,6 +149,10 @@ export async function loadTournamentCards(deps: CardsRepoDeps = {}): Promise<Tou
     const card = toTournamentCard(docSnap.id, (docSnap.data() ?? {}) as Record<string, unknown>);
     if (card) cards.push(card);
   }
+  // 連不上伺服器、本機也沒有資料：不是真的 0 場，當讀取失敗（顧問 §3.2062）。
+  if (snap.docs.length === 0 && snap.metadata?.fromCache === true) {
+    throw new Error('tournament cards unavailable offline');
+  }
   return sortTournamentCards(cards);
 }
 
@@ -229,11 +236,13 @@ export async function saveTournamentCard(
   if (input.existing) {
     const fields: Record<string, unknown> = {
       ...write,
+      // 改回「未指定」：把欄位拿掉（Rules 不收空字串）。原本就沒有運動時不送，內容和加欄位前相同。
+      ...(!write.sport && input.existing.sport ? { sport: sdk.deleteField() } : {}),
       ...imageFields,
       updatedAt: sdk.serverTimestamp(),
     };
     assertAllowedFields('tournamentCard.update', fields, UPDATE_FIELDS);
-    await sdk.updateDoc(ref, fields);
+    await tallyWrite('card_save', () => sdk.updateDoc(ref, fields));
   } else {
     const fields: Record<string, unknown> = {
       ...write,
@@ -243,7 +252,7 @@ export async function saveTournamentCard(
       updatedAt: sdk.serverTimestamp(),
     };
     assertAllowedFields('tournamentCard.create', fields, CREATE_FIELDS);
-    await sdk.setDoc(ref, fields);
+    await tallyWrite('card_save', () => sdk.setDoc(ref, fields));
   }
 
   const image = input.image ?? (input.existing
@@ -261,5 +270,5 @@ export async function deleteTournamentCard(
   assertCanManage(actor);
   assertCardId(card.id);
   const { db, sdk } = await getContext(deps);
-  await sdk.deleteDoc(sdk.doc(db, TOURNAMENT_CARDS_COLLECTION, card.id));
+  await tallyWrite('card_delete', () => sdk.deleteDoc(sdk.doc(db, TOURNAMENT_CARDS_COLLECTION, card.id)));
 }

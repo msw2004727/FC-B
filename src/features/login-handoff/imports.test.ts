@@ -23,6 +23,8 @@ function allowed(spec: string, dynamic: boolean, file = ''): boolean {
   if (VIEW_FILES.has(file) && VIEW_ALLOWED.has(spec)) return true;
   if (spec.startsWith('./')) return true;
   if (spec === '@/data/callables') return true;
+  // 離站標記：沒有任何相依、本來就在首頁主程式，只給換頁的 nav.ts 用（顧問 §3.2078）。
+  if (file === 'nav.ts' && spec === '@/core/leaving') return true;
   return dynamic && spec === '@/data/auth';
 }
 

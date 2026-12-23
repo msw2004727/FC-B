@@ -27,6 +27,7 @@ const OLD_PAGE_LABELS: Record<string, string> = {
   'page-admin-users': '用戶管理',
   'page-admin-logs': '日誌中心',
   'page-admin-dashboard': '數據儀表板',
+  'page-admin-usage': '使用分析',
   'page-admin-roles': '角色權限',
   'page-admin-repair': '用戶補正',
   activity: '活動',

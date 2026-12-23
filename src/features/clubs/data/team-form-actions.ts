@@ -1,3 +1,4 @@
+import { tallyWrite } from '@/core/tally';
 import { callFn, type RequestOf } from '@/data/callables';
 import { generateId, ID_PREFIX } from '@/data/ids';
 import { deliverInboxMessage } from '@/data/inbox-delivery';
@@ -32,7 +33,6 @@ import {
 } from './team-form-model';
 import type {
   TeamFormCommonFields,
-  TeamFormImageVariants,
   TeamFormStaffMember,
   TeamFormValues,
   TeamStaffSnapshot,
@@ -48,9 +48,10 @@ import { loadTeamMembers } from './teams-repo';
 import { userTeamCreateErrorMessage } from './user-team-errors';
 import type { TeamDoc } from './types';
 
+/** 本次新選的圖（裁切後的 data URL）；沒選的不帶，原圖不動。 */
 export type TeamFormImages = {
+  crestDataUrl?: string;
   coverDataUrl?: string;
-  cardDataUrl?: string;
 };
 
 export interface TeamFormViewer {
@@ -286,26 +287,32 @@ async function verifyStaff(values: TeamFormValues): Promise<TeamFormValues | nul
   }
 }
 
-/** 僅接受本次新圖；失敗不回滾、不把 null 或 data URL 寫進文件。 */
+/** 本次選的隊徽、封面各自上傳；失敗的不回傳網址（該欄位不動），pending 表示有圖沒傳成功。 */
 async function uploadImages(
   teamId: string,
   images: TeamFormImages,
   now?: () => number,
-): Promise<TeamFormImageVariants | undefined> {
-  const variants: TeamFormImageVariants = {};
-  for (const key of ['cover', 'card'] as const) {
-    const dataUrl = key === 'cover' ? images.coverDataUrl : images.cardDataUrl;
-    if (!dataUrl) continue;
-
-    await bestEffort(`uploadTeamImage:${key}`, async () => {
-      const path = `teams/${teamId}_${key}`;
+): Promise<{ urls: { crestUrl?: string; coverUrl?: string }; pending: boolean }> {
+  const upload = async (kind: 'avatar' | 'cover', dataUrl?: string): Promise<string | undefined> => {
+    if (!dataUrl) return undefined;
+    let result: string | undefined;
+    await bestEffort(`uploadTeamImage:${kind}`, async () => {
+      const path = `teams/${teamId}_${kind}`;
       const url = now
         ? await uploadImageDataUrl(dataUrl, path, now)
         : await uploadImageDataUrl(dataUrl, path);
-      if (url) variants[key] = url;
+      if (url) result = url;
     });
-  }
-  return variants.cover || variants.card ? variants : undefined;
+    return result;
+  };
+  const [crestUrl, coverUrl] = await Promise.all([
+    upload('avatar', images.crestDataUrl),
+    upload('cover', images.coverDataUrl),
+  ]);
+  return {
+    urls: { ...(crestUrl ? { crestUrl } : {}), ...(coverUrl ? { coverUrl } : {}) },
+    pending: (!!images.crestDataUrl && !crestUrl) || (!!images.coverDataUrl && !coverUrl),
+  };
 }
 
 type Operation = {
@@ -513,21 +520,13 @@ async function submitCreateUserTeam(
   }
 
   let imagePending = false;
-  const wantsImage = !!images.coverDataUrl || !!images.cardDataUrl;
-  if (wantsImage) {
+  if (images.crestDataUrl || images.coverDataUrl) {
     try {
-      const variants = await uploadImages(teamId, images, now);
-      const complete = !!variants
-        && (!images.coverDataUrl || !!variants.cover)
-        && (!images.cardDataUrl || !!variants.card);
-      if (variants) {
-        // 與 buildCreateTeamPayload 相同：封面優先、沒有封面才用卡片圖。
-        await updateTeamBasicDoc({ id: teamId, _docId: teamId }, {
-          image: variants.cover || variants.card || null,
-          imageVariants: variants,
-        });
+      const { urls, pending } = await uploadImages(teamId, images, now);
+      if (urls.crestUrl || urls.coverUrl) {
+        await updateTeamBasicDoc({ id: teamId, _docId: teamId }, {}, urls);
       }
-      imagePending = !complete;
+      imagePending = pending;
     } catch {
       imagePending = true;
     }
@@ -584,21 +583,30 @@ export async function submitCreateTeam(
     }
 
     const teamId = generateId(ID_PREFIX.team);
-    const variants = await uploadImages(teamId, images, now);
+    const { urls, pending } = await uploadImages(teamId, images, now);
+    let imagePending = pending;
     const payload = buildCreateTeamPayload({
       teamId,
       values: verifiedValues,
       contactLinks: validation.contactLinks,
       image: resolveDefaultTeamCoverImage(),
-      imageVariants: variants ?? null,
+      imageVariants: urls.coverUrl ? { cover: urls.coverUrl } : null,
     });
-    await createTeamDoc(teamId, payload);
+    await tallyWrite('club_create', () => createTeamDoc(teamId, payload));
+    // 隊徽不進建立資料，建立後補寫；補寫失敗只標未完成，不回報建立失敗。
+    if (urls.crestUrl) {
+      try {
+        await updateTeamBasicDoc({ id: teamId, _docId: teamId }, {}, { crestUrl: urls.crestUrl });
+      } catch {
+        imagePending = true;
+      }
+    }
 
     let roleSyncOk = false;
     await bestEffort('afterCreateTeam', async () => {
       roleSyncOk = await afterSave(viewer, teamId, payload, verifiedValues, null);
     });
-    return { ok: true, teamId, roleSyncOk };
+    return { ok: true, teamId, roleSyncOk, ...(imagePending ? { imagePending: true } : {}) };
   } catch (error: unknown) {
     return createFailure(error);
   }
@@ -713,14 +721,16 @@ export async function submitEditTeam(
 
     const teamId = team.id ?? team._docId ?? '';
     if (!teamId) throw new Error('team id missing');
-    const variants = await uploadImages(teamId, images);
+    const { urls, pending } = await uploadImages(teamId, images);
     const patch = buildUpdateTeamPatch({
       values: verifiedValues,
       contactLinks: validation.contactLinks,
-      ...(variants ? { imageVariants: variants } : {}),
     });
     // 表單初值同 use-team-form initialValues（normalizeTeamCategory(team.type)）。
-    await updateTeamBasicDoc(team, buildEditWritePatch(patch, manageAny, normalizeTeamCategory(team.type)));
+    // 計次只包這裡：建立俱樂部後自動補圖片也會呼叫 updateTeamBasicDoc，那次不算修改設定。
+    await tallyWrite('club_settings', () => (
+      updateTeamBasicDoc(team, buildEditWritePatch(patch, manageAny, normalizeTeamCategory(team.type)), urls)
+    ));
 
     let roleSyncOk = false;
     await bestEffort('afterEditTeam', async () => {
@@ -728,7 +738,7 @@ export async function submitEditTeam(
         viewer, teamId, patch, verifiedValues, prev, previousNames, userCapabilityTeam,
       );
     });
-    return { ok: true, teamId, roleSyncOk };
+    return { ok: true, teamId, roleSyncOk, ...(pending ? { imagePending: true } : {}) };
   } catch {
     return {
       ok: false,

@@ -60,6 +60,7 @@ registerMock('socialAction', async (req) => {
   if (req.action === 'accept') Object.assign(next, { f: true, fr: true, inn: false });
   if (req.action === 'reject') next.inn = false;
   if (req.action === 'unfriend') Object.assign(next, { f: false, fr: false });
+  if (req.action === 'block') Object.assign(next, { f: false, fr: false, out: false, inn: false });
   socialMockState.set(peer, next);
   let following = 0;
   let friends = 0;
@@ -74,8 +75,11 @@ registerMock('socialAction', async (req) => {
     pendingOut: next.out,
     pendingIn: next.inn,
     counts: { following, friends },
+    ...(req.action === 'block' || req.action === 'unblock' ? { blocked: req.action === 'block', blockCount: req.action === 'block' ? 1 : 0 } : {}),
   };
 });
+
+registerMock('submitReport', async () => ({ ok: true as const }));
 
 registerMock('incrementEventViewCount', async (req) => {
   const [{ getFirebase }, fs] = await Promise.all([

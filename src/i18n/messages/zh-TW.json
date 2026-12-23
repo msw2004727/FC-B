@@ -32,9 +32,15 @@
     "openInLineNote": "之後都在 LINE 裡使用",
     "browserLogin": "用目前瀏覽器登入",
     "browserLoginNote": "LINE 確認後回到這個瀏覽器",
-    "browserLoginNoteApp": "在瀏覽器確認後回到 App"
+    "browserLoginNoteApp": "在瀏覽器確認後回到 App",
+    "reviewerSignIn": "Reviewer sign-in"
   },
   "ui": {
+    "sportReminder": { "only": "目前只顯示{sport}", "showAll": "切回全部運動", "close": "關閉" },
+    "homeFooter": {
+      "privacy": "隱私權",
+      "terms": "條款"
+    },
     "shell": {
       "sportAll": "All",
       "qrCheckin": "開啟 QR Code 簽到",

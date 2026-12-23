@@ -1,15 +1,15 @@
 {
-  "sha256": "b1c4aacc1e1e387c332540c38371c812b9062f01069576315bc9a1cb909a3e82",
-  "storageSha256": "4562fa9949957122b288deb31642a87ea21f2f72dc5dcb1ea1389a108df8169d",
-  "copiedAt": "2026-12-15T12:17:49.636Z",
-  "fcRef": "4f8439f827cf8a1d633bdb6a0edecc551f451fca",
-  "fcHead": "4f8439f827cf8a1d633bdb6a0edecc551f451fca",
+  "sha256": "9ac400e1a49495ac51bfbb80bfa9f46475a2e6a647328ed1ed64978dafa6ece7",
+  "storageSha256": "9e81dac3bc031582be08afb3144265c8554c791b353a34ca7d1751c85c2ff854",
+  "copiedAt": "2026-12-22T16:52:46.913Z",
+  "fcRef": "4694ce2b9db402d659318ade4e3132940870f83b",
+  "fcHead": "4694ce2b9db402d659318ade4e3132940870f83b",
   "asiaMainRules": {
     "file": "asia-main.rules",
-    "sha256": "5b7c96a12b87ba0a19685cd638eb43c831b8cb7ec7530473cce942c290fbfc3f",
-    "fcCommit": "2b7283b93",
-    "source": "FC main 2b7283b93:firestore.asia-main.rules（支持鈕再點一次收回＋過渡期新舊格式並存，含 Opus 逐行審 F1 修正；含補充規則 ① 的 texts 讀取規則；正式 asia-main 已部署，讀回 5b7c96a12b87ba0a，顧問 §3.1609）",
-    "copiedAt": "2026-12-10T11:21:47.909Z",
+    "sha256": "b5dc28a6e9d889005f7b07cdbcdbfd4834324d70f5a761f6ac6f8bda13c50c16",
+    "fcCommit": "db880cca8",
+    "source": "FC work/reviewer-k1 db880cca8:firestore.asia-main.rules（審查帳號權限比照一般會員：加立即開關與到期判斷；尚未部署正式 asia-main，前一版 2b7283b93 讀回 5b7c96a12b87ba0a，顧問 §3.2003）",
+    "copiedAt": "2026-12-16T17:40:23.000Z",
     "note": "規則本文與 source 所記 FC commit 的檔案逐位元組相同。來源記在這裡；寫進規則檔頭會改變 sha256。"
   },
   "storageRules": {

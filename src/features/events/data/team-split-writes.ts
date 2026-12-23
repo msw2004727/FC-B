@@ -1,4 +1,5 @@
 import { getFirebase } from '@/data/firebase';
+import { tallyWrite } from '@/core/tally';
 import { lt } from '@/i18n/i18n';
 import {
   applyTeamAssignments,
@@ -54,7 +55,7 @@ export async function commitTeamAssignments(
       { ...teamKeyUpdatePayload(item.teamKey, serverTimestamp()) },
     );
   }
-  await batch.commit();
+  await tallyWrite('event_teamsplit', () => batch.commit());
   return valid.length;
 }
 

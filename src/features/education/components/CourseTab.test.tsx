@@ -171,6 +171,8 @@ describe('CourseTab：課程卡 6 種狀態', () => {
     const retry = await screen.findByRole('button', { name: '重新嘗試' });
     expect(document.querySelector('.reg-loading')).toBeNull();
     expect(retry.closest('[role="alert"]')).toBeTruthy();
+    // 按鈕樣式都掛在 .ck 底下，失敗畫面也要有這層外框
+    expect(retry.matches('.ck .ck-empty .ck-btn')).toBe(true);
     fireEvent.click(retry);
     expect(await screen.findByText('週六兒童足球班')).toBeTruthy();
   });

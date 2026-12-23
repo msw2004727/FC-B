@@ -10,6 +10,9 @@ import '../styles/legacy/base.css';
 import '../styles/legacy/layout.css';
 import '../features/clubs/legacy/team.css';
 import '../features/clubs/legacy/team-detail-v2.css';
+import '../features/clubs/legacy/team-detail-poster.css';
+import '../features/clubs/legacy/team-theme.css';
+import { buildTeamThemeVars } from '../features/clubs/data/team-theme-palette';
 import { setLocale } from '@/i18n/i18n';
 import type { Locale } from '@/i18n/locales';
 import { AppConfirmHost } from '@/ui/AppConfirm';
@@ -22,6 +25,8 @@ import { createFakeCourseRepo } from '@/features/education/testing/fake-course-r
 import { COACH_UID, courseFixture, emptyCourseFixture, FIXTURE_NOW, PARENT_UID } from '@/features/education/testing/course-fixtures';
 
 const params = new URLSearchParams(location.search);
+// ?color=RRGGBB：看俱樂部主題色（站長 12-23）
+const vars = buildTeamThemeVars(`#${params.get('color') ?? ''}`);
 const screenName = params.get('screen') || 'tab';
 const theme = params.get('theme') === 'dark' ? 'dark' : 'light';
 const locale = (params.get('lang') || 'zh-TW') as Locale;
@@ -48,7 +53,7 @@ function ClubFrame() {
     <div class="legacy-ui">
       <section class="page active td-v2-active" id="page-team-detail">
         <div class="detail-body">
-          <div class="td-v2-shell">
+          <div class={`td-v2-shell${vars ? ' has-theme' : ''}`} data-cat={vars ? 'education' : undefined} style={vars ?? undefined}>
             <div class="td-v2-tab-rail">
               <div class="td-v2-tab-list" role="tablist">
                 {tabs.map((label) => (
@@ -60,7 +65,7 @@ function ClubFrame() {
             </div>
             <main class="td-v2-content">
               <section class="td-v2-panel td-v2-panel-courses active" data-panel="courses">
-                <CourseTab team={data.team} viewer={viewer} repo={repo} now={now} navigate={noop} />
+                <CourseTab themeVars={vars} team={data.team} viewer={viewer} repo={repo} now={now} navigate={noop} />
               </section>
             </main>
           </div>

@@ -41,6 +41,7 @@ const onClose = vi.fn();
 const onSaved = vi.fn();
 
 const FIELD_LABELS = [
+  '俱樂部隊徽',
   '俱樂部封面',
   '俱樂部標籤',
   '學員招募狀態',
@@ -132,8 +133,8 @@ function makeApi(overrides: Partial<TeamFormApi> = {}): TeamFormApi {
     remove: vi.fn(),
   };
   const image: TeamFormApi['image'] = {
-    previewUrl: null,
-    hasNew: false,
+    crestUrl: null,
+    coverUrl: null,
     pickFile: vi.fn(async () => undefined),
     cropper: null,
   };
@@ -251,7 +252,7 @@ afterEach(() => {
 });
 
 describe('TeamFormModal', () => {
-  it('教學模式依序顯示 15 個欄位標籤，label 的 for 都對得到控制項', () => {
+  it('教學模式依序顯示 16 個欄位標籤，label 的 for 都對得到控制項', () => {
     renderModal({
       showEduSettings: true,
       values: makeValues({ type: 'education' }),
@@ -706,25 +707,25 @@ describe('TeamFormModal', () => {
 
   it('無封面顯示上傳文案；有封面加 has-image 與背景圖', () => {
     renderModal();
-    const empty = document.getElementById('ct-team-preview');
+    const empty = document.getElementById('ct-team-image-preview');
     expect(empty?.classList.contains('has-image')).toBe(false);
     expect(empty?.textContent).toContain('+');
-    expect(empty?.textContent).toContain('上傳俱樂部圖片');
-    expect(empty?.textContent).toContain('一張原圖裁切封面 800 x 300 與卡片 800 x 800');
+    expect(empty?.textContent).toContain('上傳封面');
+    expect(document.getElementById('ct-team-crest-preview')?.textContent).toBe('+上傳隊徽');
     cleanup();
 
     renderModal({
       image: {
-        previewUrl: 'https://example.test/cover.jpg',
-        hasNew: true,
+        crestUrl: null,
+        coverUrl: 'https://example.test/cover.jpg',
         pickFile: vi.fn(async () => undefined),
         cropper: null,
       },
     });
-    const preview = document.getElementById('ct-team-preview') as HTMLElement;
+    const preview = document.getElementById('ct-team-image-preview') as HTMLElement;
     expect(preview.classList.contains('has-image')).toBe(true);
     expect(preview.style.backgroundImage).toContain('https://example.test/cover.jpg');
-    expect(preview.textContent).not.toContain('上傳俱樂部圖片');
+    expect(preview.textContent).not.toContain('上傳封面');
   });
 
   it('點封面觸發隱藏檔案輸入，選檔呼叫 image.pickFile', () => {
@@ -734,7 +735,7 @@ describe('TeamFormModal', () => {
     expect(input.accept).toBe('.jpg,.jpeg,.png,.webp');
     expect(input.hidden).toBe(true);
     const click = vi.spyOn(input, 'click').mockImplementation(() => undefined);
-    fireEvent.click(document.getElementById('ct-team-preview') as HTMLElement);
+    fireEvent.click(document.getElementById('ct-team-image-preview') as HTMLElement);
     expect(click).toHaveBeenCalledTimes(1);
 
     const file = new File(['img'], 'cover.png', { type: 'image/png' });
@@ -742,7 +743,14 @@ describe('TeamFormModal', () => {
     act(() => {
       input.dispatchEvent(new Event('change', { bubbles: true }));
     });
-    expect(api.image.pickFile).toHaveBeenCalledWith(file);
+    expect(api.image.pickFile).toHaveBeenLastCalledWith('cover', file);
+
+    const crest = document.getElementById('ct-team-crest') as HTMLInputElement;
+    Object.defineProperty(crest, 'files', { configurable: true, value: [file] });
+    act(() => {
+      crest.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(api.image.pickFile).toHaveBeenLastCalledWith('avatar', file);
   });
 
   it('open=false 不渲染且不呼叫 hook', () => {
@@ -798,8 +806,8 @@ describe('TeamFormModal', () => {
     const cropper: JSX.Element = <div id="team-cropper-probe">裁切</div>;
     renderModal({
       image: {
-        previewUrl: null,
-        hasNew: false,
+        crestUrl: null,
+        coverUrl: null,
         pickFile: vi.fn(async () => undefined),
         cropper,
       },
@@ -863,8 +871,8 @@ describe('TeamFormModal', () => {
   it('裁切器開啟時 Esc 不呼叫 onClose，關閉後才呼叫', () => {
     const cropper: JSX.Element = <div id="team-cropper-guard">裁切</div>;
     const image = {
-      previewUrl: null,
-      hasNew: false,
+      crestUrl: null,
+      coverUrl: null,
       pickFile: vi.fn(async () => undefined),
       cropper,
     };
@@ -954,13 +962,13 @@ describe('TeamFormModal', () => {
     for (const url of ['http://x', 'javascript:alert(1)', '//x']) {
       renderModal({
         image: {
-          previewUrl: url,
-          hasNew: true,
+          crestUrl: null,
+          coverUrl: url,
           pickFile: vi.fn(async () => undefined),
           cropper: null,
         },
       });
-      const preview = document.getElementById('ct-team-preview');
+      const preview = document.getElementById('ct-team-image-preview');
       if (!(preview instanceof HTMLElement)) throw new Error('找不到封面');
       expect(preview.style.backgroundImage).toBe('');
       expect(preview.classList.contains('has-image')).toBe(false);
@@ -975,13 +983,13 @@ describe('TeamFormModal', () => {
     ]) {
       renderModal({
         image: {
-          previewUrl: url,
-          hasNew: true,
+          crestUrl: null,
+          coverUrl: url,
           pickFile: vi.fn(async () => undefined),
           cropper: null,
         },
       });
-      const preview = document.getElementById('ct-team-preview');
+      const preview = document.getElementById('ct-team-image-preview');
       if (!(preview instanceof HTMLElement)) throw new Error('找不到封面');
       expect(preview.style.backgroundImage).toContain(url);
       expect(preview.classList.contains('has-image')).toBe(true);

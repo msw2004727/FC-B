@@ -21,6 +21,7 @@ import {
   swShellPrecache,
 } from './scripts/sw-shell.ts';
 import { offlinePage } from './scripts/offline-page.ts';
+import { pageTally } from './scripts/page-tally-html.ts';
 // @ts-expect-error 純 JS 建置工具，無型別宣告
 import { appBuildMeta } from './scripts/build-meta.mjs';
 import { FIREBASE_CONFIG } from './src/data/firebase-config.ts';
@@ -193,6 +194,8 @@ const pwa = VitePWA({
     globIgnores: ['**/runtime-config.json', '**/version.json', 'sw.js', 'sw-legacy-compat.js', 'sw-push.js', 'workbox-*.js', 'manual.html', '_worker.js', 'assets/404.html',
       // 換站搬入的舊站公開頁與資產（換站計畫書 B-01／B-02）：不屬 app shell，不進預存。
       'blog/**', 'seo/**', 'roles/**', 'inventory/**', 'privacy.html', 'terms.html', 'LOGO/**', 'img/seo/**',
+      // 刪除帳號公開說明頁（3a，靜態、零 JS）：不屬 app shell。
+      'account-deletion.html',
       // 課程旗標關閉時沒有任何 JS／HTML 引用的孤兒 chunk（N3）。K3 打開且建置確認已被動態 import 引用後要拿掉，否則 SW 不會預存。
       '**/CourseTab-*.js', '**/course-pages-*.js', '**/course-actions-*.js', '**/course-actions-*.css'],
     navigateFallback: null,
@@ -240,7 +243,7 @@ const pwa = VitePWA({
 
 export default defineConfig({
   // T-042d／T-093：index.html 冷啟動提早 REST。橫幅與活動文件各一段 script、各自外掛；emulator 建置整段移除。
-  plugins: [preact(), earlyBannersHtml({ projectId: FIREBASE_CONFIG.projectId }), earlyEventHtml({ projectId: FIREBASE_CONFIG.projectId }), appBuildMeta(), internalTestNoIndex(), bootPreloadHtml(), entryPreload.plugin, offlinePage(), swShell.plugin, pwa],
+  plugins: [preact(), earlyBannersHtml({ projectId: FIREBASE_CONFIG.projectId }), earlyEventHtml({ projectId: FIREBASE_CONFIG.projectId }), appBuildMeta(), internalTestNoIndex(), bootPreloadHtml(), entryPreload.plugin, offlinePage(), pageTally(), swShell.plugin, pwa],
   css: {
     // 舊版 A 的 CSS 原檔照搬，打包時限定到 .legacy-ui（見 scripts/legacy-css-scope.mjs）
     postcss: { plugins: [legacyCssScope()] },

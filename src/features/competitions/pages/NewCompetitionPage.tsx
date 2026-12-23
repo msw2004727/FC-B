@@ -3,6 +3,7 @@
 
 import type { ComponentChildren, JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { tally } from '@/core/tally';
 import { CoHostPickField } from '../ui/cohost-pick-field';
 import type { PickedUser } from '../ui/use-cohost-picker';
 import { EditCoHosts, type StaffCacheEntry } from './edit-cohosts';
@@ -1861,6 +1862,9 @@ export default function NewCompetitionPage(): JSX.Element {
   const injected = useInjectedEnv();
   // 編輯賽事走同一頁：/competitions/new?edit=<cid>（不另加路由，首頁入口的路由表不變大）。
   const editCid = useLocation().query.edit ?? '';
+  useEffect(() => {
+    if (!editCid) tally('fl_cp_create_2');
+  }, [editCid]);
   if (editCid) {
     if (!isCompetitionId(editCid)) return <EditDenied />;
     if (injected) return <EditGate env={injected} cid={editCid} />;

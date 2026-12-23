@@ -1,6 +1,9 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
+import type { JSX } from 'preact';
 import { LocationProvider } from 'preact-iso';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { _resetSportFilterForTest } from '@/core/sport-filter';
+import { SPORTS } from '@/features/events/data/sports';
 import type { ViewerView } from '@/features/profile/data/viewer';
 import zhTw from '../locales/zh-TW.json';
 import TournamentsPage from './TournamentsPage';
@@ -31,13 +34,18 @@ vi.mock('@/features/competitions/components/InAppSection', async () => {
   const { useEffect } = await import('preact/hooks');
   const { h } = await import('preact');
   return {
-    InAppSection: (props: { tab: string; active: boolean; onGate?: (open: boolean) => void; onReady?: () => void; statusSlot?: HTMLElement | null }) => {
+    InAppSection: (props: { tab: string; active: boolean; onGate?: (open: boolean, reason?: 'denied' | 'error' | 'chunk') => void; onReady?: () => void; statusSlot?: HTMLElement | null; sportEmpty?: JSX.Element | null }) => {
       useEffect(() => {
         slot.mounts += 1;
         if (slot.holdGate) return;
-        props.onGate?.(slot.open);
-        // 正式元件通過後讀好清單才 onReady；站長 11-21 預設站內後，沒有 ?src 也走「骨架留到站內讀好」的路徑。
-        if (slot.open) props.onReady?.();
+        if (slot.open) {
+          props.onGate?.(true);
+          // 正式元件通過後讀好清單才 onReady；站長 11-21 預設站內後，沒有 ?src 也走「骨架留到站內讀好」的路徑。
+          props.onReady?.();
+        } else {
+          // 新行為：slot.open=false 代表伺服器明確判定看不到，回報 denied（只有 denied 才關閘、不畫切換列）。
+          props.onGate?.(false, 'denied');
+        }
       }, [props.onGate]);
       if (!slot.open) return null;
       return h('div', {
@@ -45,7 +53,7 @@ vi.mock('@/features/competitions/components/InAppSection', async () => {
         'data-tab': props.tab,
         'data-active': props.active ? '1' : '0',
         'data-slot': props.statusSlot ? props.statusSlot.className : '',
-      });
+      }, props.active ? props.sportEmpty : null);
     },
   };
 });
@@ -414,5 +422,38 @@ describe('「＋ 新增賽事」只在外部分頁（站長 11-20：站內不要
     draw();
     await waitFor(() => expect(screen.getByText('＋ 新增賽事')).toBeTruthy());
     expect(document.querySelector('.cpl-src')).toBeNull();
+  });
+});
+
+describe('運動選單：站內、外部兩側', () => {
+  afterEach(() => { cleanup(); localStorage.removeItem('sporthub_active_sport'); _resetSportFilterForTest(); });
+
+  it('兩側同一個值；站內沒有籃球時不畫卡、給「看全部運動」，切回外部仍是籃球', async () => {
+    sdk.getDocs.mockResolvedValue({ docs: DOCS.map((d, i) => ({ id: d.id, data: () => ({ ...d.data, sport: ['basketball', 'football', 'tennis'][i] }) })) });
+    history.replaceState(null, '', '/tournaments?src=ext');
+    render(<LocationProvider><TournamentsPage /></LocationProvider>);
+    const text = () => document.querySelector('.cpl-headdd .d2-dd__btn')!.textContent;
+    const options = () => Array.from(document.querySelectorAll('.cpl-headdd [role="option"]')).map((el) => el.textContent);
+    const choose = (label: string) => {
+      fireEvent.click(document.querySelector('.cpl-headdd .d2-dd__btn')!);
+      fireEvent.click(screen.getByRole('option', { name: label }));
+    };
+    await waitFor(() => expect(document.getElementById('tournaments-source-in')).toBeTruthy());
+    await waitFor(() => expect(document.querySelectorAll('.cpl-xcard')).toHaveLength(3));
+    expect(options()).toEqual(['全部運動', ...SPORTS.map((item) => item.label)]);
+    choose('籃球');
+    expect(document.querySelectorAll('.cpl-xcard')).toHaveLength(1);
+    fireEvent.click(document.getElementById('tournaments-source-in')!);
+    await waitFor(() => expect(screen.getByText('目前沒有籃球賽事')).toBeTruthy());
+    expect(text()).toBe('籃球');
+    fireEvent.click(document.getElementById('tournaments-source-ext')!);
+    await waitFor(() => expect(document.querySelectorAll('.cpl-xcard')).toHaveLength(1));
+    expect(text()).toBe('籃球');
+    // 兩側都有的運動（足球）切換時留著
+    choose('足球');
+    fireEvent.click(document.getElementById('tournaments-source-in')!);
+    await waitFor(() => expect(document.querySelector('[data-active="1"]')).toBeTruthy());
+    expect(document.querySelector('[data-sport-all]')).toBeNull();
+    expect(text()).toBe('足球');
   });
 });

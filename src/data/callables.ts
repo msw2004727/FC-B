@@ -11,7 +11,13 @@
 
 import type { Functions } from 'firebase/functions';
 
+import { tallyCall } from '@/core/tally';
+
 import type {
+  AccountDeletionAdminRequest,
+  AccountDeletionAdminResponse,
+  AccountDeletionSelfRequest,
+  AccountDeletionSelfResponse,
   AdjustEventCapacityRequest,
   AdjustEventCapacityResponse,
   AdjustExpRequest,
@@ -76,6 +82,8 @@ import type {
   IncrementEventViewCountResponse,
   IssueQaTestTokenRequest,
   IssueQaTestTokenResponse,
+  IssueReviewerTokenRequest,
+  IssueReviewerTokenResponse,
   ListEduCourseEnrollmentSummariesRequest,
   ListEduCourseEnrollmentSummariesResponse,
   ListEduCourseEnrollmentsRequest,
@@ -84,6 +92,8 @@ import type {
   ListEduCoursePublicRosterResponse,
   ListPmAuditThreadsRequest,
   ListPmAuditThreadsResponse,
+  ListReportsRequest,
+  ListReportsResponse,
   ListUserDirectoryRequest,
   ListUserDirectoryResponse,
   LineLoginHandoffRequest,
@@ -116,6 +126,8 @@ import type {
   RepairActivityRecordsManualResponse,
   RepairCompanionAttendanceRecordsRequest,
   RepairCompanionAttendanceRecordsResponse,
+  ResolveReportRequest,
+  ResolveReportResponse,
   ReviewTeamJoinRequest,
   ReviewTeamJoinResponse,
   RunUidHealthCheckRequest,
@@ -144,6 +156,8 @@ import type {
   SubgroupInviteResponse,
   SubmitContactMessageRequest,
   SubmitContactMessageResponse,
+  SubmitReportRequest,
+  SubmitReportResponse,
   SyncGroupActionStatusRequest,
   SyncGroupActionStatusResponse,
   SyncUserRoleRequest,
@@ -172,6 +186,8 @@ import { moduleLoadFailedError } from '@/core/module-load-error';
 // ── 名稱 → request/response 型別映射 ─────────────────
 
 export interface CallableMap {
+  accountDeletionAdmin: { req: AccountDeletionAdminRequest; res: AccountDeletionAdminResponse };
+  accountDeletionSelf: { req: AccountDeletionSelfRequest; res: AccountDeletionSelfResponse };
   adjustEventCapacity: { req: AdjustEventCapacityRequest; res: AdjustEventCapacityResponse };
   adjustExp: { req: AdjustExpRequest; res: AdjustExpResponse };
   adjustTeamReservation: { req: AdjustTeamReservationRequest; res: AdjustTeamReservationResponse };
@@ -231,6 +247,7 @@ export interface CallableMap {
     res: IncrementEventViewCountResponse;
   };
   issueQaTestToken: { req: IssueQaTestTokenRequest; res: IssueQaTestTokenResponse };
+  issueReviewerToken: { req: IssueReviewerTokenRequest; res: IssueReviewerTokenResponse };
   lineLoginHandoff: { req: LineLoginHandoffRequest; res: LineLoginHandoffResponse };
   listEduCourseEnrollmentSummaries: {
     req: ListEduCourseEnrollmentSummariesRequest;
@@ -245,6 +262,7 @@ export interface CallableMap {
     res: ListEduCoursePublicRosterResponse;
   };
   listPmAuditThreads: { req: ListPmAuditThreadsRequest; res: ListPmAuditThreadsResponse };
+  listReports: { req: ListReportsRequest; res: ListReportsResponse };
   listUserDirectory: { req: ListUserDirectoryRequest; res: ListUserDirectoryResponse };
   manageCourseLinkedRegistrationStatus: {
     req: ManageCourseLinkedRegistrationStatusRequest;
@@ -283,6 +301,7 @@ export interface CallableMap {
     req: RepairCompanionAttendanceRecordsRequest;
     res: RepairCompanionAttendanceRecordsResponse;
   };
+  resolveReport: { req: ResolveReportRequest; res: ResolveReportResponse };
   reviewTeamJoin: { req: ReviewTeamJoinRequest; res: ReviewTeamJoinResponse };
   runUidHealthCheck: { req: RunUidHealthCheckRequest; res: RunUidHealthCheckResponse };
   saveEduCourseSelfAttendance: {
@@ -301,6 +320,7 @@ export interface CallableMap {
   socialAction: { req: SocialActionRequest; res: SocialActionResponse };
   subgroupInvite: { req: SubgroupInviteRequest; res: SubgroupInviteResponse };
   submitContactMessage: { req: SubmitContactMessageRequest; res: SubmitContactMessageResponse };
+  submitReport: { req: SubmitReportRequest; res: SubmitReportResponse };
   syncGroupActionStatus: { req: SyncGroupActionStatusRequest; res: SyncGroupActionStatusResponse };
   syncUserRole: { req: SyncUserRoleRequest; res: SyncUserRoleResponse };
   translateTexts: { req: TranslateTextsRequest; res: TranslateTextsResponse };
@@ -342,13 +362,21 @@ export class CallableError extends Error {
   }
 }
 
+/**
+ * firebase/functions（0.14.0）的 HTTP 錯誤，message 結尾會多「 [HTTP 狀態碼]」（例如 `PROFILE_INCOMPLETE [400]`），
+ * 各功能拿 message 整串比對伺服器代碼就會認不得。只去掉結尾這一段；去掉後是空字串就保留原訊息。
+ */
+function stripHttpStatusSuffix(message: string): string {
+  return message.replace(/ \[\d{3}\]$/, '') || message;
+}
+
 function toCallableError(err: unknown): CallableError {
   if (err instanceof CallableError) return err;
   if (err && typeof err === 'object') {
     const e = err as { code?: unknown; message?: unknown; details?: unknown };
     const code = typeof e.code === 'string' ? e.code : 'unknown';
     const message =
-      typeof e.message === 'string' && e.message.length > 0 ? e.message : String(err);
+      typeof e.message === 'string' && e.message.length > 0 ? stripHttpStatusSuffix(e.message) : String(err);
     return new CallableError(code, message, e.details);
   }
   return new CallableError('unknown', String(err));
@@ -436,11 +464,13 @@ export async function callFn<N extends CallableName>(
 ): Promise<ResponseOf<N>> {
   // ASSUMPTION: 為滿足密碼不落地與 emulator 同路徑，須補此分支，超出原列兩處型別登錄。
   // QA request 不得進 recorder，原始錯誤也不得進 CallableError.details。
-  if (name === 'issueQaTestToken') {
+  // 審查登入（issueReviewerToken，3b）同樣帶密碼，走同一條（錯誤一律收成同一句，與伺服器「不透露原因」一致）。
+  if (name === 'issueQaTestToken' || name === 'issueReviewerToken') {
+    const failure = name === 'issueQaTestToken' ? '[auth] QA login failed' : '[auth] reviewer login failed';
     try {
       if (isMockMode()) {
         const handler = mocks.get(name);
-        if (!handler) throw new Error('[auth] QA login failed');
+        if (!handler) throw new Error(failure);
         const response = await handler(request);
         return response as ResponseOf<N>;
       }
@@ -454,7 +484,7 @@ export async function callFn<N extends CallableName>(
       const result = await callable(request);
       return result.data;
     } catch {
-      throw new Error('[auth] QA login failed');
+      throw new Error(failure);
     }
   }
 
@@ -479,29 +509,32 @@ export async function callFn<N extends CallableName>(
     throw new Error(`[callFn] emulator 模式下禁止呼叫正式環境的 Functions：${name}（請改用 VITE_CALLABLE_MODE=mock）`);
   }
 
-  const [functionsMod, ctx] = await Promise.all([
-    import('firebase/functions'),
-    getFirebase(),
-  ]);
-  // 守門吞掉原錯誤時 Vite 回 undefined：在載入點標成載入失敗，免得解構變成看不出原因的 TypeError（顧問 §3.260）。
-  const { httpsCallable } = requireLoadedModule(functionsMod, 'firebase/functions');
+  // 使用次數統計：只記成功／被拒／系統錯誤，不改變結果與錯誤（core/tally.ts）。
+  return tallyCall(name, request, async () => {
+    const [functionsMod, ctx] = await Promise.all([
+      import('firebase/functions'),
+      getFirebase(),
+    ]);
+    // 守門吞掉原錯誤時 Vite 回 undefined：在載入點標成載入失敗，免得解構變成看不出原因的 TypeError（顧問 §3.260）。
+    const { httpsCallable } = requireLoadedModule(functionsMod, 'firebase/functions');
 
-  const region = CALLABLES[name].region;
-  const functions =
-    region === DEFAULT_FUNCTIONS_REGION
-      ? ctx.functions
-      : await getFunctionsForRegion(region);
+    const region = CALLABLES[name].region;
+    const functions =
+      region === DEFAULT_FUNCTIONS_REGION
+        ? ctx.functions
+        : await getFunctionsForRegion(region);
 
-  const callable = httpsCallable<RequestOf<N>, ResponseOf<N>>(
-    functions,
-    name,
-    options?.timeout ? { timeout: options.timeout } : undefined,
-  );
+    const callable = httpsCallable<RequestOf<N>, ResponseOf<N>>(
+      functions,
+      name,
+      options?.timeout ? { timeout: options.timeout } : undefined,
+    );
 
-  try {
-    const result = await callable(request);
-    return result.data;
-  } catch (err) {
-    throw toCallableError(err);
-  }
+    try {
+      const result = await callable(request);
+      return result.data;
+    } catch (err) {
+      throw toCallableError(err);
+    }
+  });
 }

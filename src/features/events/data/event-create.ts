@@ -14,6 +14,7 @@
 import { getFirebase } from '@/data/firebase';
 import { callFn } from '@/data/callables';
 import { beginSubmitting } from '@/core/submit-guard';
+import { tallyWrite } from '@/core/tally';
 import { parseTaipei } from '@/core/taipei-time';
 import type {
   AdjustEventCapacityRequest,
@@ -822,7 +823,7 @@ export async function createEvent(
   ]);
   const ref = doc(db, 'events', eventId);
   hooks.onWriteStart?.();
-  const alreadyExisted = await runTransaction(db, async (tx) => {
+  const alreadyExisted = await tallyWrite('event_create', () => runTransaction(db, async (tx) => {
     const snap = await tx.get(ref);
     if (snap.exists()) {
       const existing = snap.data() as Record<string, unknown>;
@@ -837,7 +838,7 @@ export async function createEvent(
     }
     tx.set(ref, { ...payload, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
     return false;
-  });
+  }));
   return {
     eventId,
     payload,
@@ -913,7 +914,7 @@ export async function createEventsBatch(
   }));
 
   hooks.onWriteStart?.();
-  const alreadyExisted = await runTransaction(db, async tx => {
+  const alreadyExisted = await tallyWrite('event_create_batch', () => runTransaction(db, async tx => {
     // 照 A addEventsAtomic：同一個 transaction 先讀全部，再判斷冪等或衝突，最後全部寫入。
     const snapshots: Array<Awaited<ReturnType<typeof tx.get>>> = [];
     for (const entry of entries) snapshots.push(await tx.get(entry.ref));
@@ -949,7 +950,7 @@ export async function createEventsBatch(
       });
     }
     return false;
-  });
+  }));
 
   return { eventIds: ids, alreadyExisted, addonsStripped };
   } finally {
@@ -997,7 +998,7 @@ export async function updateEventBasics(
     const data: Record<string, unknown> = { ...updates, updatedAt: serverTimestamp() };
     // 選回一般：刪除欄位（與建立時「一般不寫鍵」一致）；只在需要時才取 deleteField。
     if (updates.intensityLevel === null) data.intensityLevel = firestore.deleteField();
-    await updateDoc(doc(db, 'events', existing.docId ?? existing.id), data);
+    await tallyWrite('event_edit', () => updateDoc(doc(db, 'events', existing.docId ?? existing.id), data));
   }
 
   if (capacityChange !== null) {

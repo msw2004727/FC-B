@@ -11,6 +11,8 @@ import { Component, Fragment } from 'preact';
 import type { ComponentChildren, ComponentType } from 'preact';
 import { Suspense, lazy as lazyComponent } from 'preact/compat';
 import { LocationProvider, Router, Route, lazy, useLocation } from 'preact-iso';
+// 型別宣告說主檔有 exec，實際沒有匯出；要從子路徑引用。
+import { exec } from 'preact-iso/router';
 import { TopBar } from '@/ui/TopBar';
 import { useQaSession } from '@/features/qa-login/data/qa-session';
 import { BottomNav } from '@/ui/BottomNav';
@@ -19,7 +21,9 @@ import { ErrorFallback } from '@/ui/ErrorFallback';
 import { AppConfirmHost } from '@/ui/AppConfirm';
 import { ToastHost } from '@/ui/ToastHost';
 import { toast } from '@/ui/Toast';
+import { isIosApp } from '@/core/android-app';
 import { isChunkReloadScheduled, waitForChunkReloadCancelled } from '@/core/chunk-reload';
+import { holdForSignIn, leavingEnded } from '@/core/leaving';
 import { isModuleLoadFailure, moduleLoadFailedError } from '@/core/module-load-error';
 import { isSubmitting } from '@/core/submit-guard';
 import { showReloadBusyToast } from '@/core/reload-safety';
@@ -45,6 +49,7 @@ import {
 } from '@/core/route-loading';
 import { beginRouteLoad } from '@/core/route-load-pending';
 import { applyRouteMeta } from '@/core/route-meta';
+import { hurryTally, tally, tallyPage } from '@/core/tally';
 import {
   markContentReady,
   setContentStallRetryHandler,
@@ -75,6 +80,7 @@ import {
   LOGIN_HANDOFF_STORAGE_KEY,
   markAutoLoginSuppressed,
   hasLoginRedirectParams,
+  readReauthFlag,
   suppressAutoLoginThisPage,
 } from '@/data/login-redirect';
 import { resolveShareLink } from './share-link';
@@ -85,6 +91,7 @@ import {
   whenFirebaseAuthAllowed,
 } from '@/data/firebase';
 import { isInternalTestMode } from '@/data/internal-test';
+import { readReviewerUid } from '@/data/reviewer-mode';
 import { useViewer, type ViewerView } from '@/features/profile/data/viewer';
 import { getEffectiveIdentity } from '@/data/identity-resolver';
 import {
@@ -131,6 +138,23 @@ function QaBannerGate({ uid }: { uid: string | null }): preact.JSX.Element | nul
   );
 }
 
+// 審查帳號橫幅（3b）：只在本機記下的審查 uid 等於目前登入者時才載入，一般使用者不下載。
+const LazyReviewerBanner = lazyComponent(() =>
+  import('@/features/review-login/components/ReviewerBanner').then(
+    (m) => ({ default: m.ReviewerBanner }),
+    () => ({ default: () => null }),
+  ),
+);
+
+function ReviewerBannerGate({ uid }: { uid: string | null }): preact.JSX.Element | null {
+  if (uid === null || readReviewerUid() !== uid) return null;
+  return (
+    <Suspense fallback={null}>
+      <LazyReviewerBanner uid={uid} />
+    </Suspense>
+  );
+}
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const lazyCache = new Map<FeatureRoute['load'], ComponentType<any>>();
 
@@ -173,6 +197,8 @@ function getRouteComponent(load: FeatureRoute['load'], routePath = ''): Componen
         const error = moduleLoadFailedError(routePath || 'route');
         return { default: () => { throw error; } } as Awaited<ReturnType<FeatureRoute['load']>>;
       } catch (error: unknown) {
+        // 離站中被取消的下載：停在載入中，離站沒成才顯示可重試的錯誤畫面（顧問 §3.2078）。
+        await leavingEnded();
         return { default: () => { throw error; } } as Awaited<ReturnType<FeatureRoute['load']>>;
       }
     };
@@ -235,6 +261,7 @@ export function App({
   if (skipAutoLoginRef.current === null) {
     if (typeof location !== 'undefined' && hasLoginCancelParams(location.href)) {
       markAutoLoginSuppressed('cancel'); // 清取消參數之前寫
+      tally('fx_login_failed'); // 回站仍未登入
     }
     skipAutoLoginRef.current = consumeAutoLoginSuppressed();
   }
@@ -258,6 +285,7 @@ export function App({
     const stopLiffPreinit = startMiniAppLiffPreinit();
     // 側邊選單改成延遲載入後，Android 的安裝提示事件仍要在開站時就接住（原本由選單掛載時綁定）。
     initPwaInstallListener();
+    if (isIosApp()) void import('@/features/ios-login/bridge').then((m) => m.installIosLogin(), () => undefined);
     let retryHandoff: (() => void) | undefined;
     if (LOGIN_HANDOFF_ENABLED) {
       let pending = false;
@@ -364,19 +392,22 @@ export function App({
   }, []);
 
   // resume=true：開頁接手 LINE 授權回跳，不走外部 onLogin、LIFF 未登入時不再導向 LINE。
-  const runLogin = useCallback((resume: boolean): void => {
+  const runLogin = useCallback((resume: boolean, auto = false): void => {
     // 首頁訪客路徑會暫緩 Auth 註冊（T-041）；按下登入代表使用者現在就要 Auth，
     // 登入流程的 callable 要等 getFirebase()，不立刻放行會多等 3～10 秒（冪等：沒有暫緩或已放行時是空操作）。
     releaseFirebaseAuthHold();
     // 登入進行中不能清回跳參數——進行中的 signIn 可能還沒跑到 liff.init，code 被清掉會讀不到
     // 而再導向 LINE；交給它在 init 之後自己清（Grok 交叉審查 P1、第二輪 P2）。
     if (pendingRef.current || externalPending) return;
-    if (currentUid.current !== null) {
+    // 刪除帳號申請頁的重新登入（design §23）：已登入也要接手回跳 code、或照提示框繼續導向 LINE，不能只清參數就返回。
+    if (currentUid.current !== null && !readReauthFlag()) {
       // 開頁接手但已登入、也沒有進行中的登入：清掉回跳參數（審查 P3-4）。
       if (resume) cleanLoginParamsFromUrl();
       return;
     }
     pendingRef.current = true;
+    // 下載登入程式那段也擋住自動更新的重整；signIn 開始後由它自己接手。
+    const release = holdForSignIn();
     const sequence = ++loginSequence.current;
     const revision = authRevision.current;
     setLoginPending(true);
@@ -389,7 +420,7 @@ export function App({
         } else {
           const auth = await import('@/data/auth');
           if (!mounted.current || sequence !== loginSequence.current) return;
-          const next = resume ? await auth.signIn({ interactive: false }) : await auth.signIn();
+          const next = resume ? await auth.signIn({ interactive: false }) : await (auto ? auth.signIn({ auto }) : auth.signIn());
           if (!mounted.current || sequence !== loginSequence.current) return;
 
           if (authRevision.current === revision || currentUid.current === next.uid) {
@@ -409,9 +440,13 @@ export function App({
           // 不從 @/data/auth 靜態匯入判斷函式：既有測試的 auth mock 沒有這個匯出（同 isLineSessionExpiredError 的判斷）。
           const expired = Boolean(err && typeof err === 'object' &&
             (err as { isLineSessionExpired?: unknown }).isLineSessionExpired === true);
-          setLoginError(expired ? 'expired' : true);
+          // 3a：刪除執行中被擋已由 auth.ts 掛上整頁說明（account-deletion/blocked-mount），不再疊一般登入失敗文案。
+          const deletionBlocked = Boolean(err && typeof err === 'object' &&
+            (err as { message?: unknown }).message === 'ACCOUNT_DELETION_IN_PROGRESS');
+          if (!deletionBlocked) setLoginError(expired ? 'expired' : true);
         }
       } finally {
+        release();
         if (sequence === loginSequence.current) {
           pendingRef.current = false;
           if (mounted.current) setLoginPending(false);
@@ -436,6 +471,8 @@ export function App({
   // M-036：手機外部瀏覽器登入提示框（回呼要穩定，彈窗的返回鍵登記才不會每次重繪重來）。
   const closeMobileHint = useCallback(() => setMobileHintOpen(false), []);
   const confirmMobileHint = useCallback(() => {
+    // 關框後到真正開始登入最多等 400ms，這段也不能被自動更新重整（關框前先擋）。
+    const release = holdForSignIn();
     setMobileHintOpen(false);
     acknowledgeMobileLoginHint();
     // 關彈窗會在 setTimeout(0) 用 history.back() 退掉彈窗那筆紀錄；ensureLiffInit 快取後 liff.login 可能比它先開始導向，
@@ -446,6 +483,8 @@ export function App({
       started = true;
       window.removeEventListener('popstate', go);
       handleLogin();
+      // 登入有開始就已由它接手，這裡是空操作；沒開始才真的放開。
+      release();
     };
     window.addEventListener('popstate', go);
     setTimeout(go, 400);
@@ -453,17 +492,18 @@ export function App({
 
   // 網址還帶 LINE 授權回跳參數時（例如公開個人頁掛載就要求登入），一律走接手模式：
   // 這次開頁不可能呼叫 liff.login()，避免與接手互搶後無限重導（Grok 交叉審查 P1）。
-  const startRequestedLogin = useCallback((): void => {
+  const startRequestedLogin = useCallback((auto = false): void => {
     if (typeof location !== 'undefined' && hasLoginRedirectParams(location.href)) {
       runLogin(true);
       return;
     }
-    handleLogin();
-  }, [handleLogin, runLogin]);
+    runLogin(false, auto);
+  }, [runLogin]);
 
   // M-034、M-035：監聽全域登入請求事件（如個人頁未登入 LINE 登入按鈕、底部分頁未登入守門）
   useEffect(() => {
     return on('auth:login-request', (payload) => {
+      hurryTally();
       if (payload?.auto === true) {
         // 頁面自動要求（auto）：剛取消授權／剛登出／本次接手失敗過／這一頁正在或已經登出就略過，
         // 避免反覆送去 LINE（Grok 第二輪 P1、第三輪 P2）。
@@ -474,7 +514,7 @@ export function App({
           return;
         }
       }
-      startRequestedLogin();
+      startRequestedLogin(payload?.auto === true);
     });
   }, [startRequestedLogin]);
 
@@ -484,7 +524,7 @@ export function App({
     pendingAutoLoginRef.current = false;
     if (currentUid.current !== null) return;
     if (skipAutoLoginRef.current === true || isAutoLoginSuppressedThisPage()) return;
-    startRequestedLogin();
+    startRequestedLogin(true);
   }, [authKnown, startRequestedLogin]);
 
   const [routeAccess, setRouteAccess] = useState<(RouteAccessContext & Partial<ViewerView>) | null>(null);
@@ -532,6 +572,7 @@ export function App({
     <LocationProvider>
       <div ref={shellRef} class="app-shell ui-app-shell">
         <QaBannerGate uid={routeAccess?.uid ?? null} />
+        <ReviewerBannerGate uid={routeAccess?.uid ?? null} />
         <TopBar
           menuRef={menuRef}
           drawerOpen={drawerOpen}
@@ -676,6 +717,15 @@ function RouteArea({
   useEffect(() => {
     applyRouteMeta(location.path || '/');
   }, [location.path]);
+
+  // 使用次數統計：路徑變動算一次瀏覽；分享連結等轉址完成再計。
+  const redirecting = redirect !== null;
+  useEffect(() => {
+    if (redirecting) return;
+    const path = location.path || '/';
+    tallyPage(() => routes.find((r) => exec(path, r.path, { path, query: {}, params: {} }))?.path ?? 'other');
+    // 只看路徑：功能開關變動時 routes 會換，不能因此多計一次。
+  }, [location.path, redirecting]);
 
   // M-045、M-046：標記返回起點；LINE／PWA 裝首頁返回保護哨兵（只在開站時一次）。
   useEffect(() => initBackGuard(), []);

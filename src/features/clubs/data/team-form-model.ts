@@ -177,8 +177,6 @@ export interface CreateTeamPayload extends TeamFormCommonFields {
 
 export interface UpdateTeamPatch extends TeamFormCommonFields {
   eduSettings: TeamFormEduSettings | null;
-  image?: string | null;
-  imageVariants?: TeamFormImageVariants;
 }
 
 export interface BuildCreateTeamPayloadArgs {
@@ -192,8 +190,6 @@ export interface BuildCreateTeamPayloadArgs {
 export interface BuildUpdateTeamPatchArgs {
   values: TeamFormValues;
   contactLinks: TeamFormContactLinks;
-  image?: string | null;
-  imageVariants?: TeamFormImageVariants | null;
 }
 
 // 對應 A js/modules/team/team-form-validate.js:_extractTeamFormValues/mergeUniqueNames
@@ -316,19 +312,12 @@ export function buildCreateTeamPayload(args: BuildCreateTeamPayloadArgs): Create
 // 對應 A js/modules/team/team-form.js:handleSaveTeam（編輯分支）
 export function buildUpdateTeamPatch(args: BuildUpdateTeamPatchArgs): UpdateTeamPatch {
   const common = buildCommonFields(args.values, args.contactLinks);
-  const variants = usableImageVariants(args.imageVariants);
-  // ASSUMPTION: 未傳入／undefined／null variants 或無有效 cover/card 均代表無新 variants。
-  // image 明確傳入 null 時保留 null；未傳入則省略，以本卡「只在傳入時出現」為準。
-  // 上傳及 null eduSettings → deleteField 均由後續寫入層處理。
+  // 圖片不進 patch，由 updateTeamBasicDoc 的 images 參數寫入；null eduSettings → deleteField 由寫入層處理。
   return {
     ...common,
     eduSettings: common.type === 'education'
       ? { acceptingStudents: args.values.eduAccepting, teachingEnabled: true }
       : null,
-    ...(variants ? { imageVariants: variants } : {}),
-    ...(variants
-      ? { image: variants.cover || variants.card || null }
-      : args.image !== undefined ? { image: args.image } : {}),
   };
 }
 

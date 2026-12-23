@@ -11,6 +11,7 @@
  * - 成功寫入後寫操作日誌（`recordBannerOpLog`，旗標預設開、best-effort，見 banner-audit.ts）；寫入失敗、權限被拒都不寫。
  */
 import type { Firestore } from 'firebase/firestore';
+import { tallyWrite } from '@/core/tally';
 import { getFirebase as defaultGetFirebase } from '@/data/firebase';
 import { loadFirestoreSdk, type FirestoreSdk } from '@/data/firestore-sdk';
 import { assertAllowedFields } from '@/data/write-guard';
@@ -197,10 +198,10 @@ async function updateBannerFields(
   assertBannerDocId(docId);
   assertAllowedFields(action, fields, allowed);
   const { db, sdk } = await getContext(deps);
-  await sdk.updateDoc(sdk.doc(db, BANNERS_COLLECTION, docId), {
+  await tallyWrite('admin_banner', () => sdk.updateDoc(sdk.doc(db, BANNERS_COLLECTION, docId), {
     ...fields,
     updatedAt: sdk.serverTimestamp(),
-  });
+  }));
   invalidateBannersSnapshot();
 }
 

@@ -26,6 +26,8 @@ export const SOCIAL_ERROR_CODES = [
   'EXPIRED',
   'NOT_PENDING',
   'NO_ENTRY',
+  'BLOCK_LIST_FULL',
+  'BLOCKED_BY_YOU',
   'UNAUTHENTICATED',
   'TIMEOUT',
   'INTERNAL',
@@ -102,6 +104,8 @@ export function validateSocialResult(data: unknown): SocialResult {
     pendingOut: d.pendingOut,
     pendingIn: d.pendingIn,
     counts: { following: counts.following, friends: counts.friends },
+    ...(typeof d.blocked === 'boolean' ? { blocked: d.blocked } : {}),
+    ...(typeof d.blockCount === 'number' ? { blockCount: d.blockCount } : {}),
   };
 }
 

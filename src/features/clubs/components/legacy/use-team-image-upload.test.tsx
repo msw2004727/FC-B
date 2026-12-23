@@ -2,9 +2,9 @@
  * 對應 A team-detail.js:347-618、image-upload.js:84-100／155-220，
  * 以及 firebase-crud.js:2131-2160 的頭像／封面流程契約測試。
  * Storage 沿用 images/teams/{teamId}_avatar_{ms}、
- * images/teams/{teamId}_cover_{ms}、images/teams/{teamId}_card_{ms}；
+ * images/teams/{teamId}_cover_{ms}；
  * 與 A 相同，沒有新增 Storage 路徑。
- * 頭像寫 avatarUrl；封面寫 image＋imageVariants{cover,card}；
+ * 隊徽寫 avatarUrl；封面只裁一次，寫入規則在 teams-write.test.ts；
  * updatedAt 由 teams-write 加入。
  * 舊圖不刪除（Storage Rules `allow delete: if false`）。
  * 本檔依附件產出，尚未在專案環境執行。
@@ -64,7 +64,6 @@ vi.mock('@/features/events/components/event-form/ImageCropper', () => ({
 const DATA_URL = 'data:image/webp;base64,AAAA';
 const AVATAR_URL = 'https://example.test/avatar.webp';
 const COVER_URL = 'https://example.test/cover.webp';
-const CARD_URL = 'https://example.test/card.webp';
 const team: TeamDoc = { id: 'tm_test_1', _docId: 'tm_test_1' };
 const viewer: ClubViewer = {
   uid: 'U-test-1',
@@ -112,12 +111,8 @@ async function openCropper(fixture: Fixture, kind: TeamImageKind) {
   await screen.findByTestId('cropper');
 }
 
-async function confirmAll(kind: TeamImageKind) {
+async function confirmAll(_kind: TeamImageKind) {
   fireEvent.click(screen.getByText('確認'));
-  if (kind === 'cover') {
-    await screen.findByText('俱樂部卡片 2/2');
-    fireEvent.click(screen.getByText('確認'));
-  }
 }
 
 async function expectIdle() {
@@ -249,14 +244,15 @@ describe('俱樂部圖片上傳', () => {
       outputHeight: 900,
       outputType: 'image/webp',
       quality: 0.9,
-      title: '俱樂部頭像',
-      subtitle: '請將圖片放在方形範圍內，完成後會直接作為俱樂部頭像。',
-      targetLabel: '俱樂部頭像',
+      title: '俱樂部隊徽',
+      subtitle: '會用在俱樂部頁與俱樂部列表。',
+      targetLabel: '俱樂部隊徽',
       recommendedSize: '900 x 900',
       aspectLabel: '1:1',
       maxZoom: 5,
       cancelText: '取消',
-      previews: [{ label: '俱樂部頁頭像', layout: 'avatar', aspect: 1, size: 66, radius: 20 }],
+      confirmText: '完成',
+      previews: [{ label: '俱樂部頁隊徽', layout: 'avatar', aspect: 1, size: 66, radius: 20 }],
     });
 
     await confirmAll('avatar');
@@ -270,96 +266,34 @@ describe('俱樂部圖片上傳', () => {
     expect(saveTeamCover).not.toHaveBeenCalled();
     expect(order).toEqual(['上傳', '寫入', '重讀']);
     expect(toast.show).toHaveBeenCalledWith({
-      message: '俱樂部頭像已更新',
+      message: '俱樂部隊徽已更新',
       tone: 'success',
     });
   });
 
-  it('封面依序裁切與上傳兩張圖片並寫入正確欄位', async () => {
+  it('封面只裁一次 8:3、只上傳一張，經 saveTeamCover 寫入', async () => {
     const fixture = setup();
-    const firstUpload = deferred<string | null>();
-    vi.mocked(uploadImageDataUrl)
-      .mockReturnValueOnce(firstUpload.promise)
-      .mockResolvedValueOnce(CARD_URL);
-
+    vi.mocked(uploadImageDataUrl).mockResolvedValueOnce(COVER_URL);
     await openCropper(fixture, 'cover');
-    const common = {
-      outputType: 'image/webp',
-      quality: 0.9,
-      maxZoom: 5,
-      cancelText: '取消',
-    };
-    expect(cropperLog.options.at(-1)).toEqual({
-      ...common,
-      aspectRatio: 8 / 3,
-      outputWidth: 1200,
-      outputHeight: 450,
-      title: '俱樂部內頁封面 1/2',
-      subtitle: '會用在俱樂部詳情頁上方的寬版封面。',
-      targetLabel: '內頁封面',
-      recommendedSize: '800 x 300',
-      aspectLabel: '8:3',
-      confirmText: '下一步',
-      previews: [{ label: '俱樂部頁頂部', layout: 'full', aspect: 1.1, overlay: 'bottom' }],
+    expect(cropperLog.options.at(-1)).toMatchObject({
+      aspectRatio: 8 / 3, outputWidth: 1200, outputHeight: 450, title: '俱樂部封面', confirmText: '完成',
     });
-
-    fireEvent.click(screen.getByText('確認'));
-    await screen.findByText('俱樂部卡片 2/2');
-    expect(cropperLog.options.at(-1)).toEqual({
-      ...common,
-      aspectRatio: 1,
-      outputWidth: 1000,
-      outputHeight: 1000,
-      title: '俱樂部卡片 2/2',
-      subtitle: '會用在俱樂部列表與卡片型縮圖。',
-      targetLabel: '俱樂部卡片',
-      recommendedSize: '800 x 800',
-      aspectLabel: '1:1',
-      confirmText: '完成',
-      previews: [{ label: '俱樂部列表', layout: 'thumb', aspect: 1, size: 52, radius: 12 }],
-    });
-    expect(uploadImageDataUrl).not.toHaveBeenCalled();
-
-    fireEvent.click(screen.getByText('確認'));
-    expect(uploadImageDataUrl).toHaveBeenCalledTimes(1);
-    expect(saveTeamCover).not.toHaveBeenCalled();
-
-    await act(async () => {
-      firstUpload.resolve(COVER_URL);
-      await firstUpload.promise;
-    });
+    await confirmAll('cover');
     await waitFor(() => expect(fixture.onSaved).toHaveBeenCalledWith('cover'));
     await expectIdle();
 
-    expect(uploadImageDataUrl).toHaveBeenNthCalledWith(
-      1, DATA_URL, 'teams/tm_test_1_cover',
-    );
-    expect(uploadImageDataUrl).toHaveBeenNthCalledWith(
-      2, DATA_URL, 'teams/tm_test_1_card',
-    );
-    expect(uploadImageDataUrl).toHaveBeenCalledTimes(2);
-    expect(saveTeamCover).toHaveBeenCalledExactlyOnceWith(team, {
-      image: COVER_URL,
-      imageVariants: { cover: COVER_URL, card: CARD_URL },
-    });
+    expect(uploadImageDataUrl).toHaveBeenCalledExactlyOnceWith(DATA_URL, 'teams/tm_test_1_cover');
+    expect(saveTeamCover).toHaveBeenCalledExactlyOnceWith(team, COVER_URL);
     expect(saveTeamAvatar).not.toHaveBeenCalled();
-    expect(toast.show).toHaveBeenCalledWith({
-      message: '俱樂部封面已更新',
-      tone: 'success',
-    });
+    expect(toast.show).toHaveBeenCalledWith({ message: '俱樂部封面已更新', tone: 'success' });
   });
 
   it.each([
-    ['頭像', 'avatar', false],
-    ['封面第一張', 'cover', false],
-    ['封面第二張', 'cover', true],
-  ] as const)('%s 取消時結束整個流程且沒有副作用', async (_label, kind, second) => {
+    ['隊徽', 'avatar'],
+    ['封面', 'cover'],
+  ] as const)('%s 取消時結束整個流程且沒有副作用', async (_label, kind) => {
     const fixture = setup();
     await openCropper(fixture, kind);
-    if (second) {
-      fireEvent.click(screen.getByText('確認'));
-      await screen.findByText('俱樂部卡片 2/2');
-    }
 
     fireEvent.click(screen.getByText('取消'));
 
@@ -373,7 +307,7 @@ describe('俱樂部圖片上傳', () => {
   });
 
   it.each([
-    ['頭像', 'avatar', '頭像上傳失敗，請稍後再試'],
+    ['頭像', 'avatar', '隊徽上傳失敗，請稍後再試'],
     ['封面', 'cover', '封面上傳失敗，請稍後再試'],
   ] as const)('%s 上傳回傳 null 時提示失敗並可重新選檔', async (_label, kind, message) => {
     const fixture = setup();
@@ -394,25 +328,8 @@ describe('俱樂部圖片上傳', () => {
     expect(fixture.click).toHaveBeenCalledTimes(2);
   });
 
-  it('第二張封面上傳失敗時不寫入不完整的 variants', async () => {
-    const fixture = setup();
-    vi.mocked(uploadImageDataUrl)
-      .mockResolvedValueOnce(COVER_URL)
-      .mockResolvedValueOnce(null);
-
-    await openCropper(fixture, 'cover');
-    await confirmAll('cover');
-    await waitFor(() => expect(toast.show).toHaveBeenCalledWith({
-      message: '封面上傳失敗，請稍後再試',
-      tone: 'error',
-    }));
-    await expectIdle();
-    expect(saveTeamCover).not.toHaveBeenCalled();
-    expect(fixture.onSaved).not.toHaveBeenCalled();
-  });
-
   it.each([
-    ['頭像', 'avatar', '頭像上傳失敗，請稍後再試'],
+    ['頭像', 'avatar', '隊徽上傳失敗，請稍後再試'],
     ['封面', 'cover', '封面上傳失敗，請稍後再試'],
   ] as const)('%s 寫入拒絕時不呼叫重讀並清除忙碌狀態', async (_label, kind, message) => {
     const fixture = setup();
@@ -446,7 +363,7 @@ describe('俱樂部圖片上傳', () => {
 
     expect(toast.show).toHaveBeenCalledTimes(1);
     expect(toast.show).toHaveBeenCalledWith({
-      message: '俱樂部頭像已更新',
+      message: '俱樂部隊徽已更新',
       tone: 'success',
     });
   });
@@ -523,7 +440,7 @@ describe('俱樂部圖片上傳', () => {
       oldProps.onCancel();
     });
 
-    expect(screen.getByText('俱樂部頭像')).toBeTruthy();
+    expect(screen.getByText('俱樂部隊徽')).toBeTruthy();
     expect(uploadImageDataUrl).not.toHaveBeenCalled();
     await confirmAll('avatar');
     await waitFor(() => expect(fixture.onSaved).toHaveBeenCalledWith('avatar'));
@@ -541,10 +458,6 @@ describe('俱樂部圖片上傳', () => {
   ] as const)('%s 裁切中換 %s，舊確認與取消均無效', async (kind, changed) => {
     const fixture = setup();
     await openCropper(fixture, kind);
-    if (kind === 'cover') {
-      fireEvent.click(screen.getByText('確認'));
-      await screen.findByText('俱樂部卡片 2/2');
-    }
     const oldProps = cropperLog.props.at(-1);
     if (!oldProps) throw new Error('缺少舊裁切回呼');
 
@@ -573,28 +486,20 @@ describe('俱樂部圖片上傳', () => {
   });
 
   it.each([
-    ['avatar', 'team', 1],
-    ['avatar', 'uid', 1],
-    ['cover', 'team', 1],
-    ['cover', 'uid', 1],
-    ['cover', 'team', 2],
-    ['cover', 'uid', 2],
+    ['avatar', 'team'],
+    ['avatar', 'uid'],
+    ['cover', 'team'],
+    ['cover', 'uid'],
   ] as const)(
-    '%s 第 %s 身分切換情境，第 %i 次上傳等待中切換後不寫入',
-    async (kind, changed, uploadNumber) => {
+    '%s 上傳等待中切換 %s 後不寫入',
+    async (kind, changed) => {
       const fixture = setup();
       const pending = deferred<string | null>();
-      if (uploadNumber === 2) {
-        vi.mocked(uploadImageDataUrl)
-          .mockResolvedValueOnce(COVER_URL)
-          .mockReturnValueOnce(pending.promise);
-      } else {
-        vi.mocked(uploadImageDataUrl).mockReturnValueOnce(pending.promise);
-      }
+      vi.mocked(uploadImageDataUrl).mockReturnValueOnce(pending.promise);
       await openCropper(fixture, kind);
       await confirmAll(kind);
       await waitFor(() => {
-        expect(uploadImageDataUrl).toHaveBeenCalledTimes(uploadNumber);
+        expect(uploadImageDataUrl).toHaveBeenCalledTimes(1);
       });
 
       fixture.rerender(
@@ -611,7 +516,7 @@ describe('俱樂部圖片上傳', () => {
         await pending.promise;
       });
 
-      expect(uploadImageDataUrl).toHaveBeenCalledTimes(uploadNumber);
+      expect(uploadImageDataUrl).toHaveBeenCalledTimes(1);
       expect(saveTeamAvatar).not.toHaveBeenCalled();
       expect(saveTeamCover).not.toHaveBeenCalled();
       expect(fixture.onSaved).not.toHaveBeenCalled();
@@ -721,7 +626,7 @@ describe('俱樂部圖片上傳', () => {
     await confirmAll('avatar');
 
     await waitFor(() => expect(toast.show).toHaveBeenCalledWith({
-      message: '頭像上傳失敗，請稍後再試',
+      message: '隊徽上傳失敗，請稍後再試',
       tone: 'error',
     }));
     await expectIdle();

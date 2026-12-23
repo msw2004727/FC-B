@@ -42,6 +42,8 @@ function iosAtLeast164(ua: string): boolean {
 }
 
 export function detectWebPushEnv(input: WebPushEnvInput): WebPushEnv {
+  // iOS App 外殼沒有網頁推播，也不該叫人加到主畫面（與 core/android-app.ts 的 isIosApp 同一規則；不 import，理由同 isIosUa）。
+  if (/ ToosterXiOS\/\d/.test(input.ua)) return 'unsupported';
   const ios = isIosUa(input.ua, input.maxTouchPoints);
   // 設計書 §4.1 由上往下：iOS < 16.4 屬 H（含 LINE 內），先判斷。
   if (ios && !iosAtLeast164(input.ua)) return 'unsupported';

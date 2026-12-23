@@ -1376,7 +1376,7 @@ describe('公開名片', () => {
     }));
     render(<PublicProfilePage uid="U-public" />);
     expect(await screen.findByText('公開名稱')).toBeTruthy();
-    expect(loadUserProfile).toHaveBeenCalledWith('U-public');
+    expect(loadUserProfile).toHaveBeenCalledWith('U-public', { strict: true });
     expect(screen.queryByText('0912345678')).toBeNull();
     expect(screen.queryByText('private@example.com')).toBeNull();
     expect(screen.queryByText('1990-02-03')).toBeNull();

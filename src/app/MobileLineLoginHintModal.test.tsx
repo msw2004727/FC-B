@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { _resetLeavingForTest, isLeaving } from '@/core/leaving';
 import { _resetOverlayBackForTest } from '@/core/overlay-back';
 import { _setDictLoaderForTest, setLocale } from '@/i18n/i18n';
 import { getMiniAppShareUrl } from '@/ui/mini-app-share-url';
@@ -52,6 +53,15 @@ describe('MobileLineLoginHintModal', () => {
     expect(link.getAttribute('target')).toBeNull();
     expect(link.querySelector('path')?.getAttribute('d')).toContain('M12 3C6.48 3');
     expect(screen.getByText('之後都在 LINE 裡使用')).toBeTruthy();
+  });
+
+  it('按「在 LINE App 中登入」先標記離站（顧問 §3.2078）', () => {
+    renderOpen();
+    const link = screen.getByRole('link', { name: '在 LINE App 中登入' });
+    link.addEventListener('click', (event) => event.preventDefault());
+    fireEvent.click(link);
+    expect(isLeaving()).toBe(true);
+    _resetLeavingForTest();
   });
 
   it('次要按鈕呼叫 onConfirm，沒有複製連結，有瀏覽器登入說明', () => {

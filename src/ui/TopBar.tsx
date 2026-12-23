@@ -7,6 +7,7 @@ import { SHOW_EXP } from '@/core/exp-display';
 import {
   PICKER_SPORT_OPTIONS,
   getPickerSportLabel,
+  sportReminder,
   useActiveSport,
 } from '@/core/sport-filter';
 import { useTheme, type ThemeMode } from '@/core/theme';
@@ -75,6 +76,15 @@ function isEffectiveDark(mode: ThemeMode): boolean {
   }
 }
 
+/** 打開運動選單前，最多等活動數量這麼久；等不到就照原順序打開。 */
+const PICKER_WAIT_MS = 150;
+
+/** 全部運動固定第一，其餘依進行中活動數由多到少；數量相同照原順序（sort 是穩定排序）。 */
+function sortPickerOptions(counts: ReadonlyMap<string, number>): typeof PICKER_SPORT_OPTIONS {
+  const rank = (key: string): number => (key === 'all' ? Infinity : counts.get(key) ?? 0);
+  return [...PICKER_SPORT_OPTIONS].sort((a, b) => (a.key === b.key ? 0 : rank(b.key) - rank(a.key)));
+}
+
 /**
  * 判斷目前路徑是否為詳情頁，若是則回傳切換運動時應退回的列表頁路由（照 A `DETAIL_TO_LIST_MAP`）。
  */
@@ -126,24 +136,47 @@ export function TopBar({
   const userMenuRef = useRef<HTMLDivElement>(null);
   const avatarTriggerRef = useRef<HTMLElement | null>(null);
 
-  // M-022：打開下拉時才用「已載入」的活動快照計算亮綠點（不觸發讀取、不把活動資料模組放進首屏必經路徑）。
-  const [activeSportsSet, setActiveSportsSet] = useState<ReadonlySet<string>>(() => new Set());
-  useEffect(() => {
-    if (!pickerOpen) return undefined;
-    let alive = true;
-    void import('@/features/events/data/events-repo').then(({ getEventsRepo }) => {
-      if (!alive) return;
-      const set = new Set<string>();
+  // M-022：打開下拉時才用「已載入」的活動快照計算各運動活動數（不觸發讀取、不把活動資料模組放進首屏必經路徑）。
+  // 數量決定亮綠點與排序。順序在打開前定案，打開後不再移動；較晚到的數量只補亮綠點。
+  const [sportCounts, setSportCounts] = useState<ReadonlyMap<string, number>>(() => new Map());
+  const [pickerOptions, setPickerOptions] = useState(PICKER_SPORT_OPTIONS);
+  /** 每次要求打開或關閉都加一，讓還在等數量的前一次作廢。 */
+  const pickerSeqRef = useRef(0);
+  const pickerBusyRef = useRef(false);
+
+  const closePicker = useCallback((): void => {
+    pickerSeqRef.current += 1;
+    pickerBusyRef.current = false;
+    setPickerOpen(false);
+  }, []);
+  useEffect(() => () => { pickerSeqRef.current += 1; }, []);
+
+  const openPicker = (): void => {
+    const seq = ++pickerSeqRef.current;
+    pickerBusyRef.current = true;
+    let shown = false;
+    const show = (counts: ReadonlyMap<string, number>): void => {
+      if (shown || seq !== pickerSeqRef.current) return;
+      shown = true;
+      clearTimeout(timer);
+      setPickerOptions(sortPickerOptions(counts));
+      setPickerOpen(true);
+    };
+    const timer = setTimeout(show, PICKER_WAIT_MS, new Map());
+    import('@/features/events/data/events-repo').then(({ getEventsRepo }) => {
+      if (seq !== pickerSeqRef.current) return;
+      const counts = new Map<string, number>();
       for (const e of getEventsRepo().getSnapshot().active) {
         const status = String(e.status ?? '').toLowerCase();
         if (status === 'ended' || status === 'cancelled') continue;
         if (e.privateEvent) continue;
-        set.add(eventSportTag(e) || 'football');
+        const key = eventSportTag(e) || 'football';
+        counts.set(key, (counts.get(key) ?? 0) + 1);
       }
-      setActiveSportsSet(set);
-    }).catch(() => {});
-    return () => { alive = false; };
-  }, [pickerOpen]);
+      setSportCounts(counts);
+      show(counts);
+    }).catch(() => show(new Map()));
+  };
 
   useEffect(() => {
     setLogoSrc(isDark ? DARK_WEBP : LIGHT_WEBP);
@@ -219,7 +252,7 @@ export function TopBar({
       const target = e.target as Node | null;
       if (!target) return;
       if (pickerWrapperRef.current && !pickerWrapperRef.current.contains(target)) {
-        setPickerOpen(false);
+        closePicker();
       }
       if (
         userMenuRef.current
@@ -233,12 +266,8 @@ export function TopBar({
 
     const handleDocKeyDown = (e: KeyboardEvent): void => {
       if (e.key === 'Escape') {
-        setPickerOpen((wasOpen) => {
-          if (wasOpen) {
-            pickerBtnRef.current?.focus();
-          }
-          return false;
-        });
+        if (pickerBusyRef.current) pickerBtnRef.current?.focus();
+        closePicker();
         setUserMenuOpen(false);
       }
     };
@@ -286,7 +315,8 @@ export function TopBar({
     e.preventDefault();
     e.stopPropagation();
     setUserMenuOpen(false);
-    setPickerOpen((prev) => !prev);
+    if (pickerBusyRef.current) closePicker();
+    else openPicker();
   };
 
   const handleSelectSport = useCallback(
@@ -297,9 +327,11 @@ export function TopBar({
       const currentPath = location?.path || (typeof window !== 'undefined' ? window.location.pathname : '/');
       const backTo = getDetailBackRoute(currentPath);
       const nextSport = setActiveSport(sportKey);
-      setPickerOpen(false);
-      const label = getPickerSportLabel(nextSport);
-      toast.show({ message: `已切換為 ${label}` });
+      closePicker();
+      // 只在內容受影響的頁出提醒泡泡；其他頁或泡泡還沒載到時出吐司。
+      if (!sportReminder.pick?.(nextSport, backTo ?? currentPath)) {
+        toast.show({ message: `已切換為 ${getPickerSportLabel(nextSport)}` });
+      }
 
       if (backTo && typeof location?.route === 'function') {
         try {
@@ -344,7 +376,7 @@ export function TopBar({
       }
     } else if (e.key === 'Escape') {
       e.preventDefault();
-      setPickerOpen(false);
+      closePicker();
       pickerBtnRef.current?.focus();
     }
   };
@@ -353,7 +385,7 @@ export function TopBar({
     if (e) {
       e.stopPropagation();
     }
-    setPickerOpen(false);
+    closePicker();
     setUserMenuOpen((prev) => !prev);
   };
 
@@ -390,7 +422,6 @@ export function TopBar({
   const displayName = user?.displayName?.trim() || '?';
   const initial = (displayName[0] ?? '?').toUpperCase();
   const syncingFallback = Boolean((authPending && !user) || (isSyncing && !user?.pictureUrl));
-  const hasAnyActiveEvents = activeSportsSet.size > 0;
 
   return (
     <div class="legacy-ui legacy-chrome">
@@ -489,10 +520,9 @@ export function TopBar({
                 {lt('切換運動項目', '切換運動項目')}
               </div>
               <div id="sport-picker-list" ref={pickerListRef}>
-                {PICKER_SPORT_OPTIONS.map((item) => {
+                {pickerOptions.map((item) => {
                   const isActive = item.key === activeSport;
-                  const hasGlow =
-                    item.key === 'all' ? hasAnyActiveEvents : activeSportsSet.has(item.key);
+                  const hasGlow = item.key === 'all' ? sportCounts.size > 0 : sportCounts.has(item.key);
                   return (
                     <button
                       key={item.key}

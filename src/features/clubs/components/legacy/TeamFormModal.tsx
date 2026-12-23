@@ -52,6 +52,57 @@ function coverStyle(url: string | null): string | undefined {
   return `background-image:url(${JSON.stringify(safe)})`;
 }
 
+function ImageField({ id, label, uploadText, url, square = false, onPick }: {
+  id: string;
+  label: string;
+  uploadText: string;
+  url: string | null;
+  square?: boolean;
+  onPick(file: File): void;
+}): JSX.Element {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const style = coverStyle(url);
+  const open = (): void => inputRef.current?.click();
+  return (
+    <div class="ce-row">
+      <label for={id}>{label}</label>
+      <div
+        id={`${id}-preview`}
+        class={`ce-upload-placeholder ${square ? 'ct-crest' : 'ct-cover'}${style ? ' has-image' : ''}`}
+        role="button"
+        tabIndex={0}
+        style={style}
+        aria-label={uploadText}
+        onClick={open}
+        onKeyDown={(event) => {
+          if (event.key !== 'Enter' && event.key !== ' ') return;
+          event.preventDefault();
+          open();
+        }}
+      >
+        {style ? null : (
+          <>
+            <span class="ce-upload-icon">+</span>
+            <span class="ce-upload-text">{uploadText}</span>
+          </>
+        )}
+      </div>
+      <input
+        ref={inputRef}
+        type="file"
+        id={id}
+        accept=".jpg,.jpeg,.png,.webp"
+        hidden
+        onChange={(event) => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = '';
+          if (file) onPick(file);
+        }}
+      />
+    </div>
+  );
+}
+
 function CaptainLine({ text }: { text: string }): JSX.Element {
   const splitAt = text.indexOf('：');
   if (splitAt < 0) return <>{text}</>;
@@ -134,9 +185,6 @@ function TeamFormModalBody(props: TeamFormProps & { open: boolean }): JSX.Elemen
   const latest = useRef(props);
   latest.current = props;
   const closeButton = useRef<HTMLButtonElement>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
-  const pickFileRef = useRef(api.image.pickFile);
-  pickFileRef.current = api.image.pickFile;
   const busyRef = useRef(api.busy);
   busyRef.current = api.busy;
   const cropperOpenRef = useRef(api.image.cropper != null);
@@ -179,22 +227,6 @@ function TeamFormModalBody(props: TeamFormProps & { open: boolean }): JSX.Elemen
     };
   }, []);
 
-  useEffect(() => {
-    const input = fileRef.current;
-    if (!input) return;
-    const handler = (): void => {
-      const file = input.files?.[0];
-      input.value = '';
-      if (!file) return;
-      settle(pickFileRef.current(file));
-    };
-    input.addEventListener('change', handler);
-    return () => {
-      input.removeEventListener('change', handler);
-    };
-  }, []);
-
-  const previewUrl = acceptedPreviewUrl(api.image.previewUrl);
   const requiredMark = (): JSX.Element => (
     <span class="required">{lt('*必填', '*必填')}</span>
   );
@@ -240,43 +272,22 @@ function TeamFormModalBody(props: TeamFormProps & { open: boolean }): JSX.Elemen
         </div>
         <div class="modal-body">
           <div class="ce-form">
-            <div class="ce-row">
-              <label for="ct-team-image">{lt('俱樂部封面', '俱樂部封面')}</label>
-              <div
-                class={`ce-upload-placeholder${previewUrl ? ' has-image' : ''}`}
-                id="ct-team-preview"
-                role="button"
-                tabIndex={0}
-                style={coverStyle(previewUrl)}
-                aria-label={previewUrl ? lt('上傳俱樂部圖片', '上傳俱樂部圖片') : undefined}
-                onClick={() => fileRef.current?.click()}
-                onKeyDown={(event) => {
-                  if (event.key !== 'Enter' && event.key !== ' ') return;
-                  event.preventDefault();
-                  fileRef.current?.click();
-                }}
-              >
-                {previewUrl ? null : (
-                  <>
-                    <span class="ce-upload-icon">+</span>
-                    <span class="ce-upload-text">{lt('上傳俱樂部圖片', '上傳俱樂部圖片')}</span>
-                    <span class="ce-upload-hint">
-                      {lt(
-                        '一張原圖裁切封面 800 x 300 與卡片 800 x 800',
-                        '一張原圖裁切封面 800 x 300 與卡片 800 x 800',
-                      )}
-                    </span>
-                  </>
-                )}
-              </div>
-              <input
-                ref={fileRef}
-                type="file"
-                id="ct-team-image"
-                accept=".jpg,.jpeg,.png,.webp"
-                hidden
-              />
-            </div>
+            {/* 站長 12-22：隊徽（方形）與封面（橫幅）分開上傳；取代一張原圖裁兩次。 */}
+            <ImageField
+              id="ct-team-crest"
+              label={lt('俱樂部隊徽', '俱樂部隊徽')}
+              uploadText={lt('上傳隊徽', '上傳隊徽')}
+              url={api.image.crestUrl}
+              square
+              onPick={(file) => settle(api.image.pickFile('avatar', file))}
+            />
+            <ImageField
+              id="ct-team-image"
+              label={lt('俱樂部封面', '俱樂部封面')}
+              uploadText={lt('上傳封面', '上傳封面')}
+              url={api.image.coverUrl}
+              onPick={(file) => settle(api.image.pickFile('cover', file))}
+            />
 
             <div class="ce-row" id="ct-team-type-settings">
               <label>{lt('俱樂部標籤', '俱樂部標籤')}</label>

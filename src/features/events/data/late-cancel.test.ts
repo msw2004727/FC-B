@@ -19,7 +19,9 @@ import {
   type LateCancelUserInfo,
 } from './late-cancel';
 import { normalizeReleaseHours } from './team-reservation-release';
+import { makeEventFormT } from '../components/event-form/form-i18n';
 
+const zh = makeEventFormT({});
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 // 2026/12/01 20:00 台北＝起算點之後。
@@ -78,20 +80,20 @@ describe('活動層條件與小字（契約 §3）', () => {
   });
 
   it('小字：未開始才顯示，文案照甲', () => {
-    expect(lateCancelHint({ date: DATE }, START - DAY)).toBe('開始前 2 小時內取消算臨時取消');
-    expect(lateCancelHint({ date: DATE, lateCancelHours: 48 }, START - DAY)).toBe('開始前 48 小時內取消算臨時取消');
-    expect(lateCancelHint({ date: DATE }, START)).toBeNull();
-    expect(lateCancelHint({ date: DATE, lateCancelHours: 0 }, START - DAY)).toBeNull();
-    expect(lateCancelHint({ date: DATE, courseLinkId: 'c1' }, START - DAY)).toBeNull();
-    expect(lateCancelHint({ date: DATE, status: 'cancelled' }, START - DAY)).toBeNull();
+    expect(lateCancelHint({ date: DATE }, START - DAY, zh)).toBe('開始前 2 小時內取消算臨時取消');
+    expect(lateCancelHint({ date: DATE, lateCancelHours: 48 }, START - DAY, zh)).toBe('開始前 48 小時內取消算臨時取消');
+    expect(lateCancelHint({ date: DATE }, START, zh)).toBeNull();
+    expect(lateCancelHint({ date: DATE, lateCancelHours: 0 }, START - DAY, zh)).toBeNull();
+    expect(lateCancelHint({ date: DATE, courseLinkId: 'c1' }, START - DAY, zh)).toBeNull();
+    expect(lateCancelHint({ date: DATE, status: 'cancelled' }, START - DAY, zh)).toBeNull();
     // 起算點前的活動小字照常顯示（§2）。
-    expect(lateCancelHint({ date: '2026/11/26 20:00~22:00' }, Date.parse('2026-11-25T00:00:00+08:00')))
+    expect(lateCancelHint({ date: '2026/11/26 20:00~22:00' }, Date.parse('2026-11-25T00:00:00+08:00'), zh))
       .toBe('開始前 2 小時內取消算臨時取消');
   });
 
   it('下拉選項文字', () => {
-    expect(lateCancelOptionLabel(0)).toBe('不設定');
-    expect(lateCancelOptionLabel(6)).toBe('開始前 6 小時內取消算臨時取消');
+    expect(lateCancelOptionLabel(0, zh)).toBe('不設定');
+    expect(lateCancelOptionLabel(6, zh)).toBe('開始前 6 小時內取消算臨時取消');
   });
 
   it('時限內：0 < 開始 − 現在 ≤ 時限，且開始時間 ≥ 起算點', () => {
@@ -152,20 +154,20 @@ describe('標籤狀態（契約 §8）', () => {
 describe('取消彈窗內容（預覽 ②③④⑤-3）', () => {
   const base = { event: { date: DATE }, eligibleCount: 1, confirmedCount: 1, waitlistCount: 0, user: info() };
   it('候補資訊', () => {
-    expect(lateCancelWaitlistLine(0, 1)).toBe('目前無人候補，名額將空出');
-    expect(lateCancelWaitlistLine(3, 1)).toBe('名額會讓給候補第 1 位');
-    expect(lateCancelWaitlistLine(3, 2)).toBe('名額會讓給候補第 1、2 位');
-    expect(lateCancelWaitlistLine(1, 2)).toBe('名額會讓給候補第 1 位');
+    expect(lateCancelWaitlistLine(0, 1, zh)).toBe('目前無人候補，名額將空出');
+    expect(lateCancelWaitlistLine(3, 1, zh)).toBe('名額會讓給候補第 1 位');
+    expect(lateCancelWaitlistLine(3, 2, zh)).toBe('名額會讓給候補第 1、2 位');
+    expect(lateCancelWaitlistLine(1, 2, zh)).toBe('名額會讓給候補第 1 位');
   });
   it('未啟用回 null；時限外只多候補資訊', () => {
-    expect(buildLateCancelConfirm({ ...base, event: { date: DATE, lateCancelHours: 0 }, nowMs: START - HOUR })).toBeNull();
-    expect(buildLateCancelConfirm({ ...base, waitlistCount: 2, nowMs: START - DAY })).toEqual({
+    expect(buildLateCancelConfirm({ ...base, event: { date: DATE, lateCancelHours: 0 }, nowMs: START - HOUR }, zh)).toBeNull();
+    expect(buildLateCancelConfirm({ ...base, waitlistCount: 2, nowMs: START - DAY }, zh)).toEqual({
       message: '確定要取消報名？', sub: '名額會讓給候補第 1 位', cancelText: '返回', okText: '確定取消',
     });
-    expect(buildLateCancelConfirm({ ...base, eligibleCount: 0, nowMs: START - HOUR })?.warn).toBeUndefined();
+    expect(buildLateCancelConfirm({ ...base, eligibleCount: 0, nowMs: START - HOUR }, zh)?.warn).toBeUndefined();
   });
   it('讀不到操作者資料（undefined）：中性後果，不寫恢復條件', () => {
-    expect(buildLateCancelConfirm({ ...base, user: undefined, nowMs: START - HOUR })).toEqual({
+    expect(buildLateCancelConfirm({ ...base, user: undefined, nowMs: START - HOUR }, zh)).toEqual({
       warn: '距開始不到 2 小時',
       message: '現在取消會記一次臨時取消',
       sub: '同一場只記一次\n目前無人候補，名額將空出',
@@ -175,7 +177,7 @@ describe('取消彈窗內容（預覽 ②③④⑤-3）', () => {
   });
 
   it('時限內寫後果；第 3 次寫會變紅', () => {
-    expect(buildLateCancelConfirm({ ...base, nowMs: START - HOUR })).toEqual({
+    expect(buildLateCancelConfirm({ ...base, nowMs: START - HOUR }, zh)).toEqual({
       warn: '距開始不到 2 小時',
       message: '現在取消會記一次臨時取消',
       sub: '名字標籤 7 天或出席 3 場後恢復\n同一場只記一次\n目前無人候補，名額將空出',
@@ -183,7 +185,7 @@ describe('取消彈窗內容（預覽 ②③④⑤-3）', () => {
       okText: '仍要取消',
     });
     const user = info({ level: 'black', untilMs: START + DAY, recentMs: [START - DAY, START - 2 * DAY] });
-    expect(buildLateCancelConfirm({ ...base, user, nowMs: START - HOUR })).toEqual({
+    expect(buildLateCancelConfirm({ ...base, user, nowMs: START - HOUR }, zh)).toEqual({
       warn: '這是你 90 天內第 3 次臨時取消',
       message: '取消後標籤會變紅',
       sub: '紅標要管理員解除',
@@ -194,18 +196,18 @@ describe('取消彈窗內容（預覽 ②③④⑤-3）', () => {
   it('同行者彈窗：只取消同行者也提示', () => {
     expect(buildCompanionLateCancelNote({
       ...base, eligibleCount: 2, confirmedCount: 2, waitlistCount: 5, selfChecked: false, nowMs: START - HOUR,
-    })).toEqual({
+    }, zh)).toEqual({
       warn: '距開始不到 2 小時',
       message: '同行者取消也會記你一次臨時取消',
       sub: '同一場只記一次・名額讓給候補第 1、2 位',
     });
-    expect(buildCompanionLateCancelNote({ ...base, selfChecked: true, nowMs: START - DAY })).toBeNull();
+    expect(buildCompanionLateCancelNote({ ...base, selfChecked: true, nowMs: START - DAY }, zh)).toBeNull();
     // 讀不到操作者資料：不判斷會不會變紅，照一般警示。
-    expect(buildCompanionLateCancelNote({ ...base, user: undefined, selfChecked: false, nowMs: START - HOUR })?.warn)
+    expect(buildCompanionLateCancelNote({ ...base, user: undefined, selfChecked: false, nowMs: START - HOUR }, zh)?.warn)
       .toBe('距開始不到 2 小時');
   });
   it('成功提示只在 lateCancelMarked === true 時追加', () => {
-    expect(withLateCancelMarked('已取消報名', true)).toBe('已取消報名，已記一次臨時取消');
-    expect(withLateCancelMarked('已取消報名', undefined)).toBe('已取消報名');
+    expect(withLateCancelMarked('已取消報名', true, zh)).toBe('已取消報名，已記一次臨時取消');
+    expect(withLateCancelMarked('已取消報名', undefined, zh)).toBe('已取消報名');
   });
 });

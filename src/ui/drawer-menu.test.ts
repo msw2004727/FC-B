@@ -43,6 +43,28 @@ describe('黑名單管理入口', () => {
   });
 });
 
+describe('檢舉處理入口（對齊 Functions listReports 的 hasPermission）', () => {
+  const entry = DRAWER_MENUS.find((item) => item.page === 'page-admin-reports');
+  it('在黑名單管理上面、路由 /admin/reports、minRole admin', () => {
+    const pages = DRAWER_MENUS.map((item) => item.page);
+    expect(pages.indexOf('page-admin-reports')).toBe(pages.indexOf('page-admin-repair') - 1);
+    expect(entry?.routePath).toBe('/admin/reports');
+    expect(entry?.minRole).toBe('admin');
+    expect(entry?.permissionCode).toBe('admin.reports.entry');
+  });
+  it('super_admin 一律顯示（前端全碼清單沒有這個碼也一樣）', () => {
+    expect(canAccessDrawerItem(entry, makeAccess({ role: 'super_admin', roleLevel: 5, hasPermission: () => false }))).toBe(true);
+  });
+  it('其他角色只看 admin.reports.entry；只有 resolve、或角色層級夠但沒碼都不顯示', () => {
+    const admin = (codes: string[]) => makeAccess({ role: 'admin', roleLevel: 4, hasPermission: (c) => codes.includes(c) });
+    expect(canAccessDrawerItem(entry, admin(['admin.reports.entry']))).toBe(true);
+    expect(canAccessDrawerItem(entry, admin(['admin.reports.resolve']))).toBe(false);
+    expect(canAccessDrawerItem(entry, admin([]))).toBe(false);
+    expect(canAccessDrawerItem(entry, makeAccess({ role: 'reviewer', roleLevel: 0 }))).toBe(false);
+    expect(canAccessDrawerItem(entry, null)).toBe(false);
+  });
+});
+
 describe('drawer-menu (M-002 ~ M-008, M-014 ~ M-015)', () => {
   it('訪客與一般用戶只看到一張一般卡（5 個基本入口，含 2 個上鎖入口與 3 個動作入口；二手商品區已移除），不畫後台標題', () => {
     const guestNodes = buildDrawerRenderNodes(null);
@@ -126,8 +148,8 @@ describe('drawer-menu (M-002 ~ M-008, M-014 ~ M-015)', () => {
     };
     expect(labelsOf('user')).toEqual(['個人數據', '排行榜', '使用手冊', '分享網頁', '申請（俱樂部/場主/教練）']);
     expect(labelsOf('staff')).toEqual(['活動管理', '賽事管理', '俱樂部管理']);
-    expect(labelsOf('admin')).toEqual(['用戶管理', '首頁管理', '站內信管理', '黑名單管理']);
-    expect(labelsOf('super')).toEqual(['數據儀表板', '推播通知設定', '站台顯示設定', '權限管理', '日誌中心', '無效資料查詢']);
+    expect(labelsOf('admin')).toEqual(['用戶管理', '首頁管理', '站內信管理', '檢舉處理', '黑名單管理']);
+    expect(labelsOf('super')).toEqual(['數據儀表板', '使用分析', '推播通知設定', '站台顯示設定', '權限管理', '日誌中心', '無效資料查詢']);
 
     const byLabel = new Map(
       nodes.flatMap((n) => (n.kind === 'group' ? n.items.map((item) => [item.label, item] as const) : [])),

@@ -4,6 +4,7 @@ import '@/styles/legacy/edu-info-btn.css';
 import type { JSX } from 'preact';
 import { createPortal } from 'preact/compat';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { tally } from '@/core/tally';
 import { useLegacyT, useT } from '@/i18n/i18n';
 import { pushOverlay } from '@/core/overlay-back';
 import { lockBody } from '@/ui/Modal';
@@ -164,6 +165,13 @@ export function EventFormModal({
     : null;
   const canUseAddons = canUseActivityAddons(operateContextFromViewer(viewer), existingForPicker);
   const cover = useCoverUpload();
+  /** 使用次數統計：每次開建立表單，第一次改動欄位或套用範本記一次。 */
+  const filledSession = useRef(-1);
+  const markFilled = (): void => {
+    if (latestRef.current.mode !== 'create' || filledSession.current === sessionRef.current) return;
+    filledSession.current = sessionRef.current;
+    tally('fl_create_event_3');
+  };
   const delegates = useDelegatePicker({ viewer, existing: existingForPicker });
 
   function patch(value: Partial<EventFormState>): void {
@@ -191,6 +199,7 @@ export function EventFormModal({
     // 表單元件常駐在活動頁；照 A 只在開表單時載入範本，避免沒開表單也每次查 Firestore。
     loadOnMount: false,
     onApply: (result) => {
+      markFilled();
       // 照 A _loadEventTemplate：無加值權限且範本含加值時先提示。
       if (result.upsell) toast.show({ message: ADDON_UPSELL_MESSAGE, tone: 'info' });
       // 站長 11-30 早鳥鎖定：範本完全不動早鳥，開關與積分都用目前值（見 template-early-bird.ts）。
@@ -522,7 +531,9 @@ export function EventFormModal({
       // 權限、圖片上傳等寫入前的失敗不標記，也不清掉先前真正未確認的標記。
       const writeHooks = {
         onWriteStart: () => {
-          if (createRequest) unconfirmedCreateRef.current = createRequest;
+          if (!createRequest) return;
+          tally('fl_create_event_4');
+          unconfirmedCreateRef.current = createRequest;
         },
       };
       const creatorName = resolveCreatorName(
@@ -693,7 +704,7 @@ export function EventFormModal({
       : lt('建立活動', '建立活動');
 
   return createPortal(
-    <div class="legacy-ui create-event-modal-open" ref={rootRef}>
+    <div class="legacy-ui create-event-modal-open" ref={rootRef} onInput={markFilled} onChange={markFilled}>
       <div id="modal-overlay" class="modal-overlay open" />
       <div
         class="modal create-event-modal-v2-shell ce-v2-enabled open"

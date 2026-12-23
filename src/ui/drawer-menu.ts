@@ -4,7 +4,7 @@
 // 權限由低到高，管理員與總管各自一張卡，不再照 A 的分隔線穿插。
 
 import type { RouteAccessContext } from '@/core/feature-types';
-import { drawerByRolePermission, drawerCpManage, drawerOwnActivityManage, drawerTeamManage } from '@/core/drawer-access';
+import { drawerByRolePermission, drawerCpManage, drawerOwnActivityManage, drawerSuperOrPermission, drawerTeamManage } from '@/core/drawer-access';
 
 export interface RoleInfo {
   readonly level: number;
@@ -191,6 +191,7 @@ export interface DrawerMenuEntry {
  * routePath 對照 `b_routes-summary.txt`（B 已註冊的後台／管理路由）：
  * - page-my-activities → /my-activities
  * - page-admin-dashboard → /admin/ops
+ * - page-admin-usage → /admin/usage
  * - page-admin-roles → /admin/roles
  * - page-admin-logs → /admin/logs
  * - page-admin-repair → /admin/repair
@@ -213,8 +214,10 @@ export const DRAWER_MENUS: readonly DrawerMenuEntry[] = [
   { icon: '', label: '用戶管理', i18nKey: 'admin.userManage', page: 'page-admin-users', routePath: '/admin/users', minRole: 'admin', permissionCode: 'admin.users.entry' },
   { icon: '', label: '首頁管理', i18nKey: 'admin.adManage', page: 'page-admin-banners', routePath: '/admin/banners', minRole: 'admin', permissionCode: 'admin.banners.entry' },
   { icon: '', label: '站內信管理', i18nKey: 'admin.messageManage', page: 'page-admin-messages', routePath: '/admin/messages', minRole: 'admin', permissionCode: 'admin.messages.entry' },
+  { icon: '', label: '檢舉處理', page: 'page-admin-reports', routePath: '/admin/reports', minRole: 'admin', permissionCode: 'admin.reports.entry' },
   { icon: '', label: '黑名單管理', i18nKey: 'admin.repair', page: 'page-admin-repair', routePath: '/admin/repair', minRole: 'admin', permissionCode: 'admin.repair.entry', highlight: 'red' },
   { icon: '', label: '數據儀表板', i18nKey: 'admin.dashboard', page: 'page-admin-dashboard', routePath: '/admin/ops', minRole: 'super_admin', permissionCode: 'admin.dashboard.entry' },
+  { icon: '', label: '使用分析', i18nKey: 'admin.usage', page: 'page-admin-usage', routePath: '/admin/usage', minRole: 'super_admin', permissionCode: 'admin.usage.entry' },
   { icon: '', label: '推播通知設定', i18nKey: 'admin.notifSettings', page: 'page-admin-notif', routePath: '/admin/notif', minRole: 'super_admin', permissionCode: 'admin.notif.entry' },
   { icon: '', label: '站台顯示設定', i18nKey: 'admin.announcements', page: 'page-admin-announcements', routePath: '/admin/announcements', minRole: 'super_admin', permissionCode: 'admin.announcements.entry' },
   { icon: '', label: '權限管理', i18nKey: 'admin.roles', page: 'page-admin-roles', routePath: '/admin/roles', minRole: 'super_admin' },
@@ -286,6 +289,11 @@ export function canAccessDrawerItem(
   if (item.page === 'page-admin-repair') {
     // 入口條件與頁面門檻一致（角色層級持碼＋入口碼）；permissionCode 欄位不決定此項是否顯示。
     return drawerByRolePermission('admin.repair.event_blocklist')(ctx) && ctx.hasPermission('admin.repair.entry');
+  }
+
+  if (item.page === 'page-admin-reports') {
+    // 檢舉處理：與 Functions listReports 同一判斷（super_admin 一律可進；該碼不在前端 super_admin 的全碼清單）。
+    return drawerSuperOrPermission('admin.reports.entry')(ctx);
   }
 
   if (item.permissionCode) {

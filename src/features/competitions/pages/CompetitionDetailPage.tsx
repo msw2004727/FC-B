@@ -2,6 +2,7 @@
 
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { tally } from '@/core/tally';
 import { useLocation, useRoute } from 'preact-iso';
 import { ctOrKey, useCompetitionsT, type CompetitionsT } from '../i18n';
 import { dangerConfirm } from '../ui/danger-confirm';
@@ -76,6 +77,7 @@ import { TeamCrest } from '../ui/TeamCrest';
 import { hostProgressNeedsStaff, hostProgressOf, hostProgressShown, type HostProgressKey } from '../ui/host-progress';
 import { ContinueDraw } from '../ui/continue-draw';
 import { pendingDrawCount, withDivisionName } from '../data/slot-lock';
+import { isReviewerMode, showReviewerDemo } from '@/data/reviewer-mode';
 
 const REPORTS: ReportReason[] = ['impersonation', 'fake', 'inappropriate', 'privacy', 'other'];
 
@@ -884,6 +886,13 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
       setReportError({ reason: 'FIELD_REQUIRED' });
       return;
     }
+    // 審查帳號（3b）：檢舉不送出，只跳示範回應。
+    if (isReviewerMode()) {
+      setReportOpen(false);
+      setReportError(null);
+      showReviewerDemo('report').catch(() => undefined);
+      return;
+    }
     setBusy(true);
     setReportError(null);
     try {
@@ -1039,6 +1048,7 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
 
   function openRegister(): void {
     // 每次打開都是新的彈窗，不沿用上次的選擇。
+    tally('fl_cp_entry_2');
     setRegisterOpen(true);
   }
 

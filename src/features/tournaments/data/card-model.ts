@@ -2,10 +2,11 @@
  * 新站「賽事」卡片清單的純函式（T-089，新站專屬功能，舊站不改）。
  *
  * 資料：`tournamentCards/{id}`，與舊站 `tournaments` 集合完全分開。
- * 欄位：name, type, startDate, endDate, url, image（下載網址）, imagePath（Storage 路徑）,
+ * 欄位：name, type, startDate, endDate, url, sport（選填，運動項目 key）, image（下載網址）, imagePath（Storage 路徑）,
  * createdBy, createdAt, updatedAt。日期一律 `YYYY-MM-DD`（台北日期）。
  */
 import { formatTaipei } from '@/core/taipei-time';
+import { SPORTS, getSportKeySafe } from '@/features/events/data/sports';
 
 export const TOURNAMENT_CARDS_COLLECTION = 'tournamentCards';
 /** 進頁只發這一個查詢的筆數上限（顧問讀取預算硬規則：1 個查詢、limit 100）。 */
@@ -34,6 +35,8 @@ export interface TournamentCard {
   url: string;
   image: string;
   imagePath: string;
+  /** 運動項目 key；沒填（舊卡）或不認得的值時沒有這個欄位。 */
+  sport?: string;
 }
 
 /** 表單送出、寫入 Firestore 的業務欄位（createdBy／createdAt／updatedAt 由寫入層加）。 */
@@ -43,6 +46,8 @@ export interface TournamentCardWrite {
   startDate: string;
   endDate: string;
   url: string;
+  /** 沒選運動時不帶。 */
+  sport?: string;
 }
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -98,6 +103,7 @@ export function toTournamentCard(id: string, raw: Record<string, unknown>): Tour
   if (!isTournamentCardType(type) || !isValidDateKey(startDate) || !isValidDateKey(endDate) || !url) {
     return null;
   }
+  const sport = getSportKeySafe(text(raw.sport));
   return {
     id,
     name: text(raw.name).trim(),
@@ -107,6 +113,7 @@ export function toTournamentCard(id: string, raw: Record<string, unknown>): Tour
     url,
     image: safeImageSrc(raw.image),
     imagePath: text(raw.imagePath),
+    ...(sport ? { sport } : {}),
   };
 }
 
@@ -132,16 +139,24 @@ export function isTournamentCardEnded(card: Pick<TournamentCard, 'endDate'>, tod
   return card.endDate < todayKey;
 }
 
-/** 頁籤與「顯示已結束」都在前端篩，不重讀。 */
+/** 清單裡實際有的運動，照全站運動順序；沒填運動的卡不算。 */
+export function sportsOfCards(cards: readonly TournamentCard[]): string[] {
+  const has = new Set(cards.map((card) => card.sport));
+  return SPORTS.filter((item) => has.has(item.key)).map((item) => item.key);
+}
+
+/** 頁籤、運動與「顯示已結束」都在前端篩，不重讀。沒填運動的卡只在「全部運動」出現。 */
 export function filterTournamentCards(
   cards: readonly TournamentCard[],
   tab: TournamentCardTab,
   showEnded: boolean,
   todayKey: string,
+  sport = 'all',
 ): TournamentCard[] {
   return cards.filter(
     (card) =>
       (tab === 'all' || card.type === tab) &&
+      (sport === 'all' || card.sport === sport) &&
       (showEnded || !isTournamentCardEnded(card, todayKey)),
   );
 }
@@ -165,6 +180,7 @@ export interface TournamentCardFormInput {
   startDate: string;
   endDate: string;
   url: string;
+  sport?: string;
 }
 
 export type TournamentCardFormError = 'name' | 'type' | 'date' | 'dateOrder' | 'url';
@@ -184,9 +200,10 @@ export function buildTournamentCardWrite(input: TournamentCardFormInput): BuildT
   if (input.startDate > input.endDate) return { ok: false, error: 'dateOrder' };
   const url = normalizeHttpsUrl(input.url);
   if (!url) return { ok: false, error: 'url' };
+  const sport = getSportKeySafe(input.sport);
   return {
     ok: true,
-    write: { name, type: input.type, startDate: input.startDate, endDate: input.endDate, url },
+    write: { name, type: input.type, startDate: input.startDate, endDate: input.endDate, url, ...(sport ? { sport } : {}) },
   };
 }
 
