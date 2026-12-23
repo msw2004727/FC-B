@@ -16,7 +16,7 @@
   box-sizing: border-box;
 }
 .ck-nowrap,
-.ck .ck-btn,
+.ck.ck .ck-btn,
 .ck-chip,
 .ck-row-label {
   white-space: nowrap;
@@ -40,7 +40,7 @@
   padding: 6px 8px;
   margin-bottom: 10px;
 }
-.ck .ck-round {
+.ck.ck .ck-round {
   width: 40px;
   height: 40px;
   border-radius: 50%;
@@ -124,8 +124,8 @@
 }
 
 /* 按鈕：課程分頁畫在俱樂部頁（.legacy-ui）內，全站的 .legacy-ui button 會清掉底色、框線與字色，
- * 所以按鈕類一律帶 .ck 前綴把權重拉高（站長 12-23）。 */
-.ck .ck-btn {
+ * 另外 .td-v2-shell button { font: inherit } 會清掉字級與粗細；所以按鈕類一律用 .ck.ck 前綴把權重拉到三個 class（站長 12-23）。 */
+.ck.ck .ck-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -143,32 +143,32 @@
   max-width: 60%;
   font-family: inherit;
 }
-.ck .ck-btn:disabled {
+.ck.ck .ck-btn:disabled {
   cursor: default;
 }
-.ck .ck-btn-o {
+.ck.ck .ck-btn-o {
   background: var(--bg-card);
   color: var(--text-primary);
   border-color: var(--border);
 }
-.ck .ck-btn-dis,
-.ck .ck-btn-dis:disabled {
+.ck.ck .ck-btn-dis,
+.ck.ck .ck-btn-dis:disabled {
   background: var(--bg-elevated);
   color: var(--text-muted);
   border-color: var(--bg-elevated);
 }
-.ck .ck-btn-red {
+.ck.ck .ck-btn-red {
   background: var(--bg-card);
   color: var(--danger);
   border-color: var(--border);
 }
-.ck .ck-btn-sm {
+.ck.ck .ck-btn-sm {
   min-height: 36px;
   min-width: 56px;
   padding: 0 12px;
   font-size: 12px;
 }
-.ck .ck-btn-blk {
+.ck.ck .ck-btn-blk {
   display: flex;
   width: 100%;
   max-width: none;
@@ -292,7 +292,7 @@
 .ck-empty .ck-btn {
   margin-top: 12px;
 }
-.ck .ck-ghost {
+.ck.ck .ck-ghost {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -352,7 +352,7 @@
   text-overflow: ellipsis;
   font-variant-numeric: tabular-nums;
 }
-.ck .ck-more {
+.ck.ck .ck-more {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -460,7 +460,7 @@
 }
 
 /* 幫誰報名 */
-.ck .ck-opt {
+.ck.ck .ck-opt {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -491,18 +491,18 @@
   border: 2px solid var(--border);
   flex: 0 0 auto;
 }
-.ck .ck-opt[aria-checked='true'] {
+.ck.ck .ck-opt[aria-checked='true'] {
   border-color: var(--accent);
   background: var(--accent-bg);
 }
-.ck .ck-opt[aria-checked='true'] .ck-opt-rd {
+.ck.ck .ck-opt[aria-checked='true'] .ck-opt-rd {
   border: 5px solid var(--accent);
 }
-.ck .ck-opt:disabled {
+.ck.ck .ck-opt:disabled {
   opacity: 0.55;
   cursor: default;
 }
-.ck .ck-opt-add {
+.ck.ck .ck-opt-add {
   border-style: dashed;
   color: var(--accent);
   font-weight: 700;
