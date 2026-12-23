@@ -79,3 +79,7 @@
 .ops-dash .ua-empty span { font-size: .82rem; color: var(--text-secondary); white-space: nowrap; }
 .ops-dash .ua-notes li { padding: .3rem 0 .3rem .9rem; line-height: 1.55; position: relative; }
 .ops-dash .ua-notes li::before { content: "・"; position: absolute; left: 0; }
+.ops-dash .ua-sofar { text-align: center; font-size: .8rem; font-weight: 700; color: var(--text-secondary); }
+.ops-dash .ua-extras { list-style: none; margin: 0; padding: .5rem 0 .7rem; border-top: 1px solid var(--border); }
+.ops-dash .ua-extras li { display: flex; justify-content: space-between; gap: .5rem; padding: .2rem 0; font-size: .8rem; color: var(--text-secondary); }
+.ops-dash .ua-extras b { color: var(--text-primary); font-variant-numeric: tabular-nums; }

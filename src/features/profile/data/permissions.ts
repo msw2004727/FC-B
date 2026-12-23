@@ -211,6 +211,7 @@ const DRAWER_PERMISSION_DEFINITIONS: readonly {
     items: ['admin.messages.compose', 'admin.messages.delete'],
   },
   { entryCode: 'admin.dashboard.entry', minRole: 'super_admin', items: [] },
+  { entryCode: 'admin.usage.entry', minRole: 'super_admin', items: [] },
   { entryCode: 'admin.seo.entry', minRole: 'admin', items: [] },
   { entryCode: 'admin.themes.entry', minRole: 'super_admin', items: [] },
   { entryCode: 'admin.exp.entry', minRole: 'super_admin', items: [] },

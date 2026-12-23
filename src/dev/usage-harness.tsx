@@ -1,6 +1,7 @@
 // 使用分析截圖台：正式畫面元件＋由目錄產生的示意資料。不登入、不連 Firestore。
 // ?tab=home|pages|flows|features|fails、?period=7|28|90、?theme=light|dark
 import { render } from 'preact';
+import { useState } from 'preact/hooks';
 import '../styles/legacy-vars.css';
 import '../styles/tokens.css';
 import '../styles/base.css';
@@ -9,6 +10,9 @@ import '../styles/legacy/layout.css';
 import '../styles/legacy-body-state.css';
 import '../styles/legacy-line-height.css';
 import '@/ui/app-shell.css';
+import { setLocale } from '@/i18n/i18n';
+import type { Locale } from '@/i18n/locales';
+import { usageT } from '@/features/usage-dashboard/usage-strings';
 import catalog from '@/core/usage-catalog.json';
 import { UsageDashboardView, type Period, type UsageTab } from '@/features/usage-dashboard/UsageDashboardView';
 import type { CatalogEvents, Counts, UsageTotals, UsageWindow } from '@/features/usage-dashboard/usage-view';
@@ -84,6 +88,13 @@ const q = new URLSearchParams(location.search);
 document.documentElement.setAttribute('data-theme', q.get('theme') === 'dark' ? 'dark' : 'light');
 const windows = { 7: build(7), 28: build(28), 90: build(90) };
 
+function Demo(): preact.JSX.Element {
+  const [period, setPeriod] = useState<Period>((Number(q.get('period')) || 28) as Period);
+  const scene = q.get('scene');
+  return <UsageDashboardView window={scene === 'empty' ? null : windows[period]} failed={scene === 'failed'} onRetry={() => undefined} events={events} health={{ when: usageT('today', { time: '03:20' }), batches: 1284, stale: false }} period={period} onPeriod={setPeriod} initialTab={(q.get('tab') ?? 'home') as UsageTab} />;
+}
+
+await setLocale((q.get('lang') ?? 'zh-TW') as Locale);
 render(
   <div class="ui-app-shell">
     <main class="app-main" style="padding-top:12px;padding-bottom:24px">
@@ -96,7 +107,7 @@ render(
             <h2>使用分析</h2>
             <span style="margin-left:auto;padding:.2rem .55rem;border-radius:6px;background:var(--warning);color:#111;font-size:.74rem;font-weight:800">示意資料</span>
           </div>
-          <UsageDashboardView windows={q.get('scene') === 'empty' ? null : windows} events={events} health={{ updated: '今天 03:20', batches: 1284, stale: false }} initialTab={(q.get('tab') ?? 'home') as UsageTab} initialPeriod={(Number(q.get('period')) || 28) as Period} />
+          <Demo />
         </section>
       </div>
     </main>

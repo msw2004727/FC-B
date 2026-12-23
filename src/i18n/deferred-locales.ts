@@ -14,6 +14,7 @@ export const DEFERRED_LOCALE_FEATURES = [
   'admin-announcements',
   // 刪除帳號申請頁（3a）：入口文字放 profile 字典（profile.dataTab.deleteAccount），本包只有路由內讀。
   'account-deletion',
+  'usage-dashboard',
 ] as const;
 
 export type DeferredLocaleFeature = (typeof DEFERRED_LOCALE_FEATURES)[number];

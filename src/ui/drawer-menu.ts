@@ -191,6 +191,7 @@ export interface DrawerMenuEntry {
  * routePath 對照 `b_routes-summary.txt`（B 已註冊的後台／管理路由）：
  * - page-my-activities → /my-activities
  * - page-admin-dashboard → /admin/ops
+ * - page-admin-usage → /admin/usage
  * - page-admin-roles → /admin/roles
  * - page-admin-logs → /admin/logs
  * - page-admin-repair → /admin/repair
@@ -216,6 +217,7 @@ export const DRAWER_MENUS: readonly DrawerMenuEntry[] = [
   { icon: '', label: '檢舉處理', page: 'page-admin-reports', routePath: '/admin/reports', minRole: 'admin', permissionCode: 'admin.reports.entry' },
   { icon: '', label: '黑名單管理', i18nKey: 'admin.repair', page: 'page-admin-repair', routePath: '/admin/repair', minRole: 'admin', permissionCode: 'admin.repair.entry', highlight: 'red' },
   { icon: '', label: '數據儀表板', i18nKey: 'admin.dashboard', page: 'page-admin-dashboard', routePath: '/admin/ops', minRole: 'super_admin', permissionCode: 'admin.dashboard.entry' },
+  { icon: '', label: '使用分析', i18nKey: 'admin.usage', page: 'page-admin-usage', routePath: '/admin/usage', minRole: 'super_admin', permissionCode: 'admin.usage.entry' },
   { icon: '', label: '推播通知設定', i18nKey: 'admin.notifSettings', page: 'page-admin-notif', routePath: '/admin/notif', minRole: 'super_admin', permissionCode: 'admin.notif.entry' },
   { icon: '', label: '站台顯示設定', i18nKey: 'admin.announcements', page: 'page-admin-announcements', routePath: '/admin/announcements', minRole: 'super_admin', permissionCode: 'admin.announcements.entry' },
   { icon: '', label: '權限管理', i18nKey: 'admin.roles', page: 'page-admin-roles', routePath: '/admin/roles', minRole: 'super_admin' },

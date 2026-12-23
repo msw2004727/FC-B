@@ -1,5 +1,7 @@
 // 使用分析頁的計算（純函式）：吃 usageWindows/{7d,28d,90d} 一份，算出五個頁籤要畫的列。
 // 遮罩在後端做好：-1 代表「少於 5」。分母小於 20 不給百分比。
+import { usageT } from './usage-strings';
+
 export type Counts = Record<string, number>;
 export interface UsageTotals { p: Record<string, Counts>; all: Counts; t: Counts }
 export interface UsageWindow {
@@ -19,14 +21,11 @@ export const MIN_BASE = 20;
 export const PLATFORMS = ['line', 'web', 'web_ios', 'pwa', 'android', 'ios'] as const;
 export type Platform = 'all' | (typeof PLATFORMS)[number];
 
-export const PLATFORM_NAME: Record<Platform, string> = {
-  all: '全部平台', line: 'LINE', web: '其他瀏覽器', web_ios: 'iPhone 瀏覽器', pwa: '主畫面', android: 'Android App', ios: 'iPhone App',
-};
 
 export const get = (c: Counts | undefined, k: string): number => c?.[k] ?? 0;
 /** 加總用：遮罩過的值不知道實際數字，當 0。 */
 const known = (v: number): number => Math.max(0, v);
-export const show = (v: number): string => (v < 0 ? '少於 5' : v.toLocaleString('en-US'));
+export const show = (v: number): string => (v < 0 ? usageT('few') : v.toLocaleString('en-US'));
 export const pct = (part: number, base: number): number | null => (part < 0 || base < MIN_BASE ? null : Math.round((part / base) * 100));
 
 /** 和前一個同長區間比；前期天數不足或太少就不比。 */
@@ -54,8 +53,15 @@ export function pageRows(w: UsageWindow, ev: CatalogEvents, platform: Platform):
   }).sort((a, b) => b.value - a.value);
 }
 
+/** 部落格、條款等靜態頁：只有總量。 */
+export function staticRows(w: UsageWindow, ev: CatalogEvents): Row[] {
+  return Object.keys(ev).filter((k) => k.startsWith('sp_') && get(w.cur.t, k) > 0)
+    .map((key) => ({ key, name: headOf(ev[key]!.n), value: get(w.cur.t, key), delta: delta(w, get(w.cur.t, key), get(w.prev.t, key)) }))
+    .sort((a, b) => b.value - a.value);
+}
+
 export interface Step { key: string; name: string; value: number; ofFirst: number | null; drop: number | null; worst: boolean }
-export interface Flow { id: string; name: string; steps: Step[]; rate: number | null }
+export interface Flow { id: string; name: string; steps: Step[]; rate: number | null; extras: { key: string; name: string; value: number }[] }
 export const FLOWS = ['signup', 'cancel', 'login', 'autologin', 'create_event', 'join_club', 'cp_entry', 'cp_create', 'checkin'] as const;
 
 export function flows(w: UsageWindow, ev: CatalogEvents, platform: Platform): Flow[] {
@@ -72,8 +78,9 @@ export function flows(w: UsageWindow, ev: CatalogEvents, platform: Platform): Fl
     });
     const top = steps.reduce<Step | null>((m, s) => (s.drop !== null && s.drop > (m?.drop ?? 9) ? s : m), null);
     if (top) top.worst = true;
+    const extras = Object.keys(ev).filter((k) => k.startsWith(`fx_${id}_`) && get(cur, k) !== 0).map((key) => ({ key, name: tailOf(ev[key]!.n), value: get(cur, key) }));
     const last = id === 'login' ? vals[1]! : vals[vals.length - 1]!;
-    return { id, name: headOf(ev[keys[0]!]!.n).replace(/流程 \d$/, '').replace('與首次資料', ''), steps, rate: pct(last, first) };
+    return { id, name: headOf(ev[keys[0]!]!.n).replace(/流程 \d$/, '').replace('與首次資料', ''), steps, rate: pct(last, first), extras };
   });
 }
 
@@ -106,14 +113,17 @@ export function reasonRows(w: UsageWindow, ev: CatalogEvents): Row[] {
     .sort((a, b) => b.value - a.value);
 }
 
-export function platformRows(w: UsageWindow): { key: string; name: string; value: number; share: number | null }[] {
+export function platformRows(w: UsageWindow): { key: (typeof PLATFORMS)[number]; value: number; share: number | null }[] {
   const total = get(w.cur.all, 'visit');
-  return PLATFORMS.map((p) => ({ key: p, name: PLATFORM_NAME[p], value: get(w.cur.p[p], 'visit'), share: pct(get(w.cur.p[p], 'visit'), total) }))
+  return PLATFORMS.map((p) => ({ key: p, value: get(w.cur.p[p], 'visit'), share: pct(get(w.cur.p[p], 'visit'), total) }))
     .filter((r) => r.value !== 0).sort((a, b) => b.value - a.value);
 }
 
+/** 開始統計未滿 30 天的回訪率不可信；7 天那份看不出總共累積幾天，也不顯示。 */
+const RETURN_MIN_DAYS = 30;
 /** 回訪率不含 iPhone 瀏覽器：Safari 7 天沒互動會清掉紀錄，算出來不準。 */
 export function returnRate(w: UsageWindow, key: 'ret_1' | 'ret_7'): number | null {
+  if (w.curDays + w.prevDays < RETURN_MIN_DAYS) return null;
   let back = 0;
   let base = 0;
   for (const p of PLATFORMS) {

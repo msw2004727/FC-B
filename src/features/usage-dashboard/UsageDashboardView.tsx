@@ -2,30 +2,35 @@
 import '../ops-dashboard/ops-dashboard.css';
 import './usage-dashboard.css';
 import type { ComponentChildren, JSX } from 'preact';
-import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { PageSpinner } from '@/ui/PageSpinner';
 import {
-  delta, failRows, featureRows, flows, get, pageRows, platformRows, PLATFORM_NAME, PLATFORMS, reasonRows, returnRate, scoped, show,
+  delta, failRows, featureRows, flows, get, pageRows, platformRows, PLATFORMS, reasonRows, returnRate, scoped, show, staticRows,
   type CatalogEvents, type Flow, type Platform, type Row, type UsageWindow,
 } from './usage-view';
+import { usageT as t, useUsageT, type UsageStringKey } from './usage-strings';
 
 export type UsageTab = 'home' | 'pages' | 'flows' | 'features' | 'fails';
-const TABS: [UsageTab, string][] = [['home', '總覽'], ['pages', '頁面'], ['flows', '流程'], ['features', '功能'], ['fails', '失敗']];
+const TABS: UsageTab[] = ['home', 'pages', 'flows', 'features', 'fails'];
 export const PERIODS = [7, 28, 90] as const;
 export type Period = (typeof PERIODS)[number];
 
-export interface UsageHealth { updated: string; batches: number; stale: boolean }
-interface ViewProps {
-  /** null＝還沒有任何一份彙總（剛打開開關）。 */
-  windows: Record<Period, UsageWindow> | null;
+export interface UsageHealth { when: string; batches: number; stale: boolean }
+export interface UsageViewProps {
+  /** undefined＝讀取中；null＝還沒有任何一份彙總（剛開始統計）。 */
+  window: UsageWindow | null | undefined;
+  failed: boolean;
+  onRetry: () => void;
   events: CatalogEvents;
-  health: UsageHealth;
+  health: UsageHealth | null;
+  period: Period;
+  onPeriod: (period: Period) => void;
   initialTab?: UsageTab;
-  initialPeriod?: Period;
 }
 
 function Delta({ value, goodUp = true }: { value: number | null; goodUp?: boolean }): JSX.Element {
   if (value === null) return <span class="od-delta na">—</span>;
-  if (value === 0) return <span class="od-delta flat">持平</span>;
+  if (value === 0) return <span class="od-delta flat">{t('flat')}</span>;
   return <span class={value > 0 === goodUp ? 'od-delta good' : 'od-delta bad'}>{value > 0 ? '▲' : '▼'}{Math.abs(value)}%</span>;
 }
 
@@ -59,26 +64,26 @@ function Rows({ rows, empty, showDelta = true, goodUp }: { rows: Row[]; empty: s
           </li>
         ))}
       </ul>
-      {rows.length > 10 && <button type="button" class="ua-more" onClick={() => setAll(!all)}>{all ? '收合' : `顯示全部 ${rows.length} 項`}</button>}
+      {rows.length > 10 && <button type="button" class="ua-more" onClick={() => setAll(!all)}>{all ? t('collapse') : t('showAll', { count: rows.length })}</button>}
     </>
   );
 }
 
 function Names({ names }: { names: string[] }): JSX.Element {
   const [all, setAll] = useState(false);
-  if (!names.length) return <div class="od-note">每個功能都有人用</div>;
+  if (!names.length) return <div class="od-note">{t('allUsed')}</div>;
   return (
     <>
       <ul class="ua-none">{(all ? names : names.slice(0, 10)).map((n) => <li key={n}>{n}</li>)}</ul>
-      {names.length > 10 && <button type="button" class="ua-more" onClick={() => setAll(!all)}>{all ? '收合' : `顯示全部 ${names.length} 項`}</button>}
+      {names.length > 10 && <button type="button" class="ua-more" onClick={() => setAll(!all)}>{all ? t('collapse') : t('showAll', { count: names.length })}</button>}
     </>
   );
 }
 
 function Stay({ parts, width }: { parts: [number, number, number]; width: number }): JSX.Element {
-  const names = ['未滿 10 秒', '10～60 秒', '60 秒以上'];
+  const names = [t('stay.a'), t('stay.b'), t('stay.c')];
   const sum = parts[0] + parts[1] + parts[2];
-  const text = parts.map((v, i) => `${names[i]} ${Math.round((v / sum) * 100)}%`).join('、');
+  const text = parts.map((v, i) => `${names[i]} ${Math.round((v / sum) * 100)}%`).join(', ');
   return (
     <span class="ua-bar" role="img" aria-label={text} title={text}>
       <span class="ua-stay" style={{ width: `${Math.max(1.5, width * 100)}%` }}>
@@ -88,11 +93,11 @@ function Stay({ parts, width }: { parts: [number, number, number]; width: number
   );
 }
 
-const METRICS = [['visit', '造訪'], ['dev_day', '裝置'], ['signup_ok', '報名成功']] as const;
+const METRICS = ['visit', 'dev_day', 'signup_ok'] as const;
 const H = 132;
 
 function Trend({ series }: { series: UsageWindow['series'] }): JSX.Element {
-  const [metric, setMetric] = useState<(typeof METRICS)[number][0]>('visit');
+  const [metric, setMetric] = useState<(typeof METRICS)[number]>('visit');
   const [at, setAt] = useState<number | null>(null);
   // 依實際寬度畫，寬螢幕時字才不會跟著放大。
   const box = useRef<SVGSVGElement>(null);
@@ -132,12 +137,12 @@ function Trend({ series }: { series: UsageWindow['series'] }): JSX.Element {
   return (
     <section class="od-card ua-card">
       <div class="ua-head">
-        <div class="ua-chips" role="group" aria-label="指標">
-          {METRICS.map(([k, n]) => <button key={k} type="button" aria-pressed={metric === k} onClick={() => setMetric(k)}>{n}</button>)}
+        <div class="ua-chips" role="group" aria-label={t('metric')}>
+          {METRICS.map((k) => <button key={k} type="button" aria-pressed={metric === k} onClick={() => setMetric(k)}>{t(`metric.${k}`)}</button>)}
         </div>
         <span class="ua-read" aria-live="polite">{day(pos)}<b>{vals[pos] === null ? '—' : show(vals[pos] ?? 0)}</b></span>
       </div>
-      <svg ref={box} class="ua-trend" style={{ height: `${H}px` }} viewBox={`0 0 ${W} ${H}`} role="img" aria-label="每日趨勢" onPointerMove={move} onPointerDown={move} onPointerLeave={() => setAt(null)}>
+      <svg ref={box} class="ua-trend" style={{ height: `${H}px` }} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={t('trend')} onPointerMove={move} onPointerDown={move} onPointerLeave={() => setAt(null)}>
         {[0, max / 2, max].map((v) => (
           <g key={v}>
             <line x1="34" x2={W - 8} y1={y(v)} y2={y(v)} stroke="var(--border)" />
@@ -160,10 +165,10 @@ function Home({ w, platform }: { w: UsageWindow; platform: Platform }): JSX.Elem
   const prev = scoped(w.prev, platform);
   const views = (c: typeof cur): number => Object.keys(c).reduce((n, k) => (k.startsWith('pv_') ? n + Math.max(0, c[k] ?? 0) : n), 0);
   const kpis: [string, string, number | null][] = [
-    ['造訪', show(get(cur, 'visit')), delta(w, get(cur, 'visit'), get(prev, 'visit'))],
-    ['平均每天裝置', show(get(cur, 'dev_day') < 0 ? -1 : Math.round(get(cur, 'dev_day') / Math.max(1, w.curDays))), delta(w, get(cur, 'dev_day'), get(prev, 'dev_day'))],
-    ['頁面瀏覽', show(views(cur)), delta(w, views(cur), views(prev))],
-    ['新裝置', show(get(cur, 'dev_new')), delta(w, get(cur, 'dev_new'), get(prev, 'dev_new'))],
+    [t('kpi.visit'), show(get(cur, 'visit')), delta(w, get(cur, 'visit'), get(prev, 'visit'))],
+    [t('kpi.dev'), show(get(cur, 'dev_day') < 0 ? -1 : Math.round(get(cur, 'dev_day') / Math.max(1, w.curDays))), delta(w, get(cur, 'dev_day'), get(prev, 'dev_day'))],
+    [t('kpi.views'), show(views(cur)), delta(w, views(cur), views(prev))],
+    [t('kpi.new'), show(get(cur, 'dev_new')), delta(w, get(cur, 'dev_new'), get(prev, 'dev_new'))],
   ];
   const plats = platformRows(w);
   const total = Math.max(1, get(w.cur.all, 'visit'));
@@ -182,11 +187,11 @@ function Home({ w, platform }: { w: UsageWindow; platform: Platform }): JSX.Elem
       {platform === 'all' && (
         <>
           <Trend series={w.series} />
-          <Card title="從哪裡打開">
+          <Card title={t('whereFrom')}>
             <ul class="ua-rows">
               {plats.map((p) => (
                 <li key={p.key}>
-                  <span class="ua-name">{p.name}</span>
+                  <span class="ua-name">{t(`platform.${p.key}`)}</span>
                   <span class="ua-val">{show(p.value)}</span>
                   <span class="ua-pct">{p.share === null ? '—' : `${p.share}%`}</span>
                   <Bar ratio={Math.max(0, p.value) / total} />
@@ -194,12 +199,14 @@ function Home({ w, platform }: { w: UsageWindow; platform: Platform }): JSX.Elem
               ))}
             </ul>
           </Card>
-          <Card title="新裝置回來的比例">
-            <div class="ua-pair">
-              <div><span>隔天</span><b>{r1 === null ? '—' : `${r1}%`}</b></div>
-              <div><span>第 7 天</span><b>{r7 === null ? '—' : `${r7}%`}</b></div>
-            </div>
-          </Card>
+          {(r1 !== null || r7 !== null) && (
+            <Card title={t('back')}>
+              <div class="ua-pair">
+                <div><span>{t('back.1')}</span><b>{r1 === null ? '—' : `${r1}%`}</b></div>
+                <div><span>{t('back.7')}</span><b>{r7 === null ? '—' : `${r7}%`}</b></div>
+              </div>
+            </Card>
+          )}
         </>
       )}
     </>
@@ -211,7 +218,7 @@ function FlowCard({ flow, open, onToggle }: { flow: Flow; open: boolean; onToggl
     <section class="od-card ua-flow" data-open={open ? '1' : '0'}>
       <button type="button" class="ua-flow-head" aria-expanded={open} onClick={onToggle}>
         <span class="ua-name">{flow.name}</span>
-        <span class="ua-rate"><small>完成</small>{flow.rate === null ? '—' : `${flow.rate}%`}</span>
+        <span class="ua-rate"><small>{t('done')}</small>{flow.rate === null ? '—' : `${flow.rate}%`}</span>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></svg>
       </button>
       {open && (
@@ -220,11 +227,14 @@ function FlowCard({ flow, open, onToggle }: { flow: Flow; open: boolean; onToggl
             <li key={s.key}>
               <span class="ua-name">{s.name}</span>
               <span class="ua-val">{show(s.value)}</span>
-              <span class={s.worst ? 'ua-drop worst' : 'ua-drop'}>{s.drop === null ? '' : `流失 ${s.drop}%`}</span>
+              <span class={s.worst ? 'ua-drop worst' : 'ua-drop'}>{s.drop === null ? '' : t('lost', { pct: s.drop })}</span>
               <Bar ratio={s.ofFirst ?? 0} />
             </li>
           ))}
         </ol>
+      )}
+      {open && flow.extras.length > 0 && (
+        <ul class="ua-extras">{flow.extras.map((x) => <li key={x.key}><span>{x.name}</span><b>{show(x.value)}</b></li>)}</ul>
       )}
     </section>
   );
@@ -234,105 +244,127 @@ function Fails({ w, events }: { w: UsageWindow; events: CatalogEvents }): JSX.El
   const rows = failRows(w, events);
   return (
     <>
-      <Card title="系統錯誤">
-        {rows.length === 0 ? <div class="od-note">這段期間沒有系統錯誤</div> : (
+      <Card title={t('errors')}>
+        {rows.length === 0 ? <div class="od-note">{t('noErrors')}</div> : (
           <ul class="ua-rows ua-fails">
             {rows.slice(0, 12).map((r) => (
               <li key={r.key}>
                 <span class="ua-name">{r.name}</span>
-                <span class="ua-val">{r.errors}<small>／{show(r.total)} 次</small></span>
+                <span class="ua-val">{r.errors}<small>{t('times', { count: show(r.total) })}</small></span>
                 <span class={r.high ? 'ua-pct high' : 'ua-pct'}>{r.rate >= 10 ? Math.round(r.rate) : r.rate.toFixed(1)}%</span>
               </li>
             ))}
           </ul>
         )}
       </Card>
-      <Card title="被規則擋下的原因"><Rows rows={reasonRows(w, events)} empty="這段期間沒有人被擋下" goodUp={false} /></Card>
+      <Card title={t('blocked')}><Rows rows={reasonRows(w, events)} empty={t('noBlocked')} goodUp={false} /></Card>
     </>
   );
 }
 
-const NOTES: Record<UsageTab, string[]> = {
-  home: ['一台裝置每天只算一次；同一個人用兩支手機會算兩台。', '離開超過 30 分鐘再回來，算新的一次造訪。', '頁面還沒載入完就離開的不計。', '回來的比例只供參考，不含 iPhone 瀏覽器：Safari 會清掉太久沒用的紀錄。'],
-  pages: ['停留只算畫面看得見的時間，切到背景就停止。', '後台頁面不在這裡，管理員的操作另外放在「功能」。'],
-  flows: ['流失是和上一步相比，紅字是流失最多的一步。', '次數不是人數，也不是報名筆數。', '30 分鐘沒動作就重新開始，填表太久再送出不會接上。', '登入會跳去 LINE，換到另一個 App 就接不上，數字偏低。', '只有新會員會看到資料視窗，不和上一步相比。', '從分享連結自動登入時，看不出中途離開。'],
-  features: ['只計成功的次數。', '移除簽到依紀錄筆數計，可能比按下的次數多。', '管理員的操作只統計 28 天。'],
-  fails: ['系統錯誤包含逾時與斷線。', '次數少於 20 的不列，避免一兩次就變成很高的比例。', '失敗不到 3 次的排在後面，不標紅。'],
+const NOTES: Record<UsageTab, UsageStringKey[]> = {
+  home: ['note.home.1', 'note.home.2', 'note.home.3', 'note.home.4'],
+  pages: ['note.pages.1', 'note.pages.2'],
+  flows: ['note.flows.1', 'note.flows.2', 'note.flows.3', 'note.flows.4', 'note.flows.5', 'note.flows.6', 'note.flows.7'],
+  features: ['note.features.1', 'note.features.2', 'note.features.3'],
+  fails: ['note.fails.1', 'note.fails.2', 'note.fails.3'],
 };
 
-export function UsageDashboardView({ windows, ...rest }: ViewProps): JSX.Element {
-  if (!windows) {
-    return (
-      <div class="od-card ua-empty">
-        <b>還沒有數字</b>
-        <span>每天凌晨 03:20 整理前一天的使用情形</span>
-      </div>
-    );
-  }
-  return <Loaded windows={windows} {...rest} />;
+interface TabProps {
+  w: UsageWindow;
+  events: CatalogEvents;
+  tab: UsageTab;
+  platform: Platform;
+  mode: 'top' | 'none' | 'staff';
+  setMode: (mode: 'top' | 'none' | 'staff') => void;
+  open: string;
+  setOpen: (id: string) => void;
 }
 
-function Loaded({ windows, events, health, initialTab = 'home', initialPeriod = 28 }: ViewProps & { windows: Record<Period, UsageWindow> }): JSX.Element {
+function Tab({ w, events, tab, platform, mode, setMode, open, setOpen }: TabProps): JSX.Element {
+  const statics = tab === 'pages' ? staticRows(w, events) : [];
+  return (
+    <div class="od-grid">
+      {tab === 'home' && <Home w={w} platform={platform} />}
+      {tab === 'pages' && (
+        <Card
+          title={t('views')}
+          right={platform === 'all' ? (
+            <span class="ua-legend">{t('stay')}{[t('stay.a'), t('stay.b'), t('stay.c')].map((n, i) => <span key={n}><i data-stay={i} />{n}</span>)}</span>
+          ) : undefined}
+        >
+          <Rows rows={pageRows(w, events, platform)} empty={t('noViews')} />
+        </Card>
+      )}
+      {tab === 'pages' && platform === 'all' && statics.length > 0 && <Card title={t('statics')}><Rows rows={statics} empty="" /></Card>}
+      {tab === 'flows' && flows(w, events, platform).map((f) => <FlowCard key={f.id} flow={f} open={open === f.id} onToggle={() => setOpen(open === f.id ? '' : f.id)} />)}
+      {tab === 'features' && (
+        <section class="od-card ua-card">
+          <div class="ua-chips" role="group" aria-label={t('list')}>
+            {(['top', 'none', 'staff'] as const).map((id) => (
+              <button key={id} type="button" aria-pressed={mode === id} onClick={() => setMode(id)}>{t(`mode.${id}`)}</button>
+            ))}
+          </div>
+          {mode === 'none' ? (
+            <Names names={featureRows(w, events, 'none').map((r) => r.name)} />
+          ) : mode === 'staff' && !w.staff ? (
+            <div class="od-note">{t('staff28')}</div>
+          ) : (
+            <Rows key={mode} rows={featureRows(w, events, mode)} empty={t('noUse')} showDelta={mode === 'top'} />
+          )}
+        </section>
+      )}
+      {tab === 'fails' && <Fails w={w} events={events} />}
+    </div>
+  );
+}
+
+export function UsageDashboardView({ window: w, failed, onRetry, events, health, period, onPeriod, initialTab = 'home' }: UsageViewProps): JSX.Element {
+  useUsageT();
   const [tab, setTab] = useState<UsageTab>(initialTab);
-  const [period, setPeriod] = useState<Period>(initialPeriod);
   const [platform, setPlatform] = useState<Platform>('all');
   const [mode, setMode] = useState<'top' | 'none' | 'staff'>('top');
   const [open, setOpen] = useState<string>('signup');
-  const w = windows[period];
+  if (w === null && !failed) {
+    return (
+      <div class="od-card ua-empty">
+        <b>{t('empty')}</b>
+        <span>{t('emptyNote')}</span>
+      </div>
+    );
+  }
   // 功能與失敗只有總量，不分平台。
   const byPlatform = tab === 'home' || tab === 'pages' || tab === 'flows';
-  const list = useMemo(() => (tab === 'flows' ? flows(w, events, platform) : []), [tab, w, events, platform]);
-  const none = tab === 'features' && mode === 'none' ? featureRows(w, events, 'none') : [];
   return (
     <>
       <div class="ua-top">
-        <span class={health.stale ? 'od-updated stale' : 'od-updated'}>更新於 {health.updated}・昨天 {health.batches.toLocaleString('en-US')} 筆回報</span>
+        <span class={health?.stale ? 'od-updated stale' : 'od-updated'}>{health && t('updated', { when: health.when, count: health.batches.toLocaleString('en-US') })}</span>
         {byPlatform && (
-          <select class="ua-select" aria-label="平台" value={platform} onChange={(e) => setPlatform(e.currentTarget.value as Platform)}>
-            {(['all', ...PLATFORMS] as Platform[]).map((p) => <option key={p} value={p}>{PLATFORM_NAME[p]}</option>)}
+          <select class="ua-select" aria-label={t('platform')} value={platform} onChange={(e) => setPlatform(e.currentTarget.value as Platform)}>
+            {(['all', ...PLATFORMS] as Platform[]).map((p) => <option key={p} value={p}>{t(`platform.${p}`)}</option>)}
           </select>
         )}
       </div>
-      <div class="od-seg ua-seg" role="group" aria-label="期間">
-        {PERIODS.map((p) => <button key={p} type="button" aria-pressed={period === p} onClick={() => setPeriod(p)}>{p} 天</button>)}
+      <div class="od-seg ua-seg" role="group" aria-label={t('period')}>
+        {PERIODS.map((p) => <button key={p} type="button" aria-pressed={period === p} onClick={() => onPeriod(p)}>{t('days', { count: p })}</button>)}
       </div>
       <div class="ua-tabs" role="tablist">
-        {TABS.map(([id, name]) => <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{name}</button>)}
+        {TABS.map((id) => <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{t(`tab.${id}`)}</button>)}
       </div>
-      <div class="od-grid" key={`${tab}-${period}-${platform}`}>
-        {tab === 'home' && <Home w={w} platform={platform} />}
-        {tab === 'pages' && (
-          <Card
-            title="瀏覽次數"
-            right={platform === 'all' ? (
-              <span class="ua-legend">停留{['＜10 秒', '～60 秒', '60 秒＋'].map((n, i) => <span key={n}><i data-stay={i} />{n}</span>)}</span>
-            ) : undefined}
-          >
-            <Rows rows={pageRows(w, events, platform)} empty="這段期間沒有瀏覽" />
-          </Card>
-        )}
-        {tab === 'flows' && list.map((f) => <FlowCard key={f.id} flow={f} open={open === f.id} onToggle={() => setOpen(open === f.id ? '' : f.id)} />)}
-        {tab === 'features' && (
-          <section class="od-card ua-card">
-            <div class="ua-chips" role="group" aria-label="列出">
-              {([['top', '最常用'], ['none', '沒人用'], ['staff', '管理員']] as const).map(([id, n]) => (
-                <button key={id} type="button" aria-pressed={mode === id} onClick={() => setMode(id)}>{n}</button>
-              ))}
-            </div>
-            {mode === 'none' ? (
-              <Names names={none.map((r) => r.name)} />
-            ) : mode === 'staff' && !w.staff ? (
-              <div class="od-note">管理員的操作只有 28 天的統計，請把上方改成 28 天</div>
-            ) : (
-              <Rows key={mode} rows={featureRows(w, events, mode)} empty="這段期間沒有使用" showDelta={mode === 'top'} />
-            )}
-          </section>
-        )}
-        {tab === 'fails' && <Fails w={w} events={events} />}
-      </div>
+      {failed ? (
+        <div class="od-card od-failed" role="alert">
+          <span>{t('readFailed')}</span>
+          <button type="button" class="od-btn" onClick={onRetry}>{t('retry')}</button>
+        </div>
+      ) : !w ? <PageSpinner /> : (
+        <>
+          {w.curDays < period && <div class="ua-sofar">{t('soFar', { count: w.curDays })}</div>}
+          <Tab w={w} events={events} tab={tab} platform={platform} mode={mode} setMode={setMode} open={open} setOpen={setOpen} key={`${tab}-${period}-${platform}`} />
+        </>
+      )}
       <details class="ua-notes">
-        <summary>數字怎麼算<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></svg></summary>
-        <ul>{NOTES[tab].map((n) => <li key={n}>{n}</li>)}</ul>
+        <summary>{t('how')}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></svg></summary>
+        <ul>{NOTES[tab].map((n) => <li key={n}>{t(n)}</li>)}</ul>
       </details>
     </>
   );

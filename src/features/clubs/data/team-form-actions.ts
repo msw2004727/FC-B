@@ -592,7 +592,7 @@ export async function submitCreateTeam(
       image: resolveDefaultTeamCoverImage(),
       imageVariants: urls.coverUrl ? { cover: urls.coverUrl } : null,
     });
-    await createTeamDoc(teamId, payload);
+    await tallyWrite('club_create', () => createTeamDoc(teamId, payload));
     // 隊徽不進建立資料，建立後補寫；補寫失敗只標未完成，不回報建立失敗。
     if (urls.crestUrl) {
       try {
