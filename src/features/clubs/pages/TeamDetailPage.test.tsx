@@ -740,7 +740,7 @@ describe('TeamDetailPage (Legacy V2)', () => {
     expect(pageEl).toBeTruthy();
     const shell = container.querySelector('#team-detail-body .td-v2-shell[data-team-id="club"]');
     expect(shell).toBeTruthy();
-    expect(shell?.getAttribute('style')).toContain('--td-v2-theme: #123456');
+    expect(shell?.getAttribute('style')).toContain('--tt-rgb: 18,52,86');
 
     expect(screen.getByText('Test FC')).toBeTruthy();
     expect(screen.getByText('足球')).toBeTruthy();

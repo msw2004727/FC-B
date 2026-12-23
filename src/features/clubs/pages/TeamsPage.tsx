@@ -30,6 +30,7 @@ import { loginForClubs } from './clubs-session';
 import '../legacy/team.css';
 // 液態光澤（2026-11-13，與活動頁同一風格；只套 #page-teams）
 import '../legacy/teams-glass.css';
+import '../legacy/team-theme.css';
 
 /** M-114：照 A `filterTeams`，最後一次變動起算 300ms 才套到列表。 */
 const FILTER_APPLY_MS = 300;

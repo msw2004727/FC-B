@@ -52,7 +52,7 @@ import {
   canTransferCaptain,
   resolveClubDetailAccess,
 } from '../club-policy';
-import { getTeamThemeColor } from '../data/team-list-model';
+import { buildTeamThemeVars } from '../data/team-theme-palette';
 import type { TeamDoc, TeamMember } from '../data/types';
 import {
   clearPendingJoin,
@@ -88,6 +88,7 @@ import { readJoinReviewDeepLink, useJoinReview } from './use-join-review';
 import '../legacy/team.css';
 import '../legacy/team-detail-v2.css';
 import '../legacy/team-detail-poster.css';
+import '../legacy/team-theme.css';
 
 type Resource<T> =
   | { status: 'loading' }
@@ -727,7 +728,7 @@ function TeamDetailContent({
   }
 
   const teamName = team.name || '未命名俱樂部';
-  const themeColor = getTeamThemeColor(team);
+  const themeVars = buildTeamThemeVars(team.themeColor);
   // 先顯示快取期間：編輯、設定、換圖、開團、加入、退出、邀請一律鎖住，等伺服器資料與權限到齊。
   const canEdit = !provisional && canEditTeamSettings(viewer, team);
   const joinState = getSessionJoinState(teamId, viewer.uid);
@@ -939,11 +940,11 @@ function TeamDetailContent({
       <section class="page active td-v2-active" id="page-team-detail">
         <div class="detail-body" id="team-detail-body">
           <div
-            class="td-v2-shell"
+            class={`td-v2-shell${themeVars ? ' has-theme' : ''}`}
             ref={shellRef}
             data-team-id={teamId}
             data-cat={getTeamDetailCategory(team)}
-            style={themeColor ? { '--td-v2-theme': themeColor } : undefined}
+            style={themeVars ?? undefined}
           >
             <TeamDetailV2Header
               team={team}

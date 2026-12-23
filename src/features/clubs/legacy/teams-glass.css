@@ -258,49 +258,7 @@
   box-shadow: inset 0 0 0 1px rgba(52,211,153,.36);
 }
 
-/* ── 有設主題色的俱樂部卡（B 案）：左側淡色與底部內光改用該俱樂部主題色。
- *    主題色是 LegacyTeamCard 寫在行內的 #RRGGBB（--team-theme-color，既有變數），不能用 color-mix 調透明度，
- *    改由 ::before（左側淡色）、::after（底部內光）畫色，再用 opacity 調淡；卡片自身 isolation 讓兩層畫在底色之上、內容之下。
- *    置頂卡（琥珀）與光跡卡（::before／::after 已用於轉動光框）不套用。 ── */
-#page-teams .tc-card.tc-row.tc-themed:not(.tc-attention-effect):not(.tc-pinned) {
-  isolation: isolate;
-  background:
-    linear-gradient(180deg, rgba(255,255,255,.95) 0%, rgba(255,255,255,.3) 46%, rgba(255,255,255,0) 54%),
-    linear-gradient(180deg, #fdfefe 0%, #edf1f6 100%);
-  box-shadow: inset 0 1px 0 #fff, 0 8px 18px -10px rgba(15,23,42,.35);
-}
-#page-teams .tc-card.tc-row.tc-themed:not(.tc-attention-effect):not(.tc-pinned)::before,
-#page-teams .tc-card.tc-row.tc-themed:not(.tc-attention-effect):not(.tc-pinned)::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  z-index: -1;
-  border-radius: inherit;
-  pointer-events: none;
-}
-#page-teams .tc-card.tc-row.tc-themed:not(.tc-attention-effect):not(.tc-pinned)::before {
-  background: linear-gradient(90deg, var(--team-theme-color), transparent 65%);
-  opacity: .08;
-}
-#page-teams .tc-card.tc-row.tc-themed:not(.tc-attention-effect):not(.tc-pinned)::after {
-  box-shadow: inset 0 -6px 12px -6px var(--team-theme-color);
-  opacity: .3;
-}
-[data-theme="dark"] #page-teams .tc-card.tc-row.tc-themed:not(.tc-attention-effect):not(.tc-pinned) {
-  background:
-    linear-gradient(180deg, rgba(255,255,255,.11) 0%, rgba(255,255,255,.03) 46%, rgba(255,255,255,0) 54%),
-    linear-gradient(180deg, #262e40 0%, #171c27 100%);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.12), 0 8px 18px -10px rgba(0,0,0,.75);
-}
-[data-theme="dark"] #page-teams .tc-card.tc-row.tc-themed:not(.tc-attention-effect):not(.tc-pinned)::before {
-  opacity: .14;
-}
-[data-theme="dark"] #page-teams .tc-card.tc-row.tc-themed:not(.tc-attention-effect):not(.tc-pinned)::after {
-  opacity: .5;
-}
+/* 有設主題色的俱樂部卡見 team-theme.css（站長 12-23 取代 11-13 B 案的淡色內光）。 */
 
 /* ── 光跡（吸睛效果，既有功能）卡：外框維持光跡色與外光暈（同 team.css .tc-card.tc-attention-effect），
  *    不被上面的玻璃框色、投影（含置頂、深色）蓋掉；看圖審查 P2-3：玻璃框色＋轉動光框＋內層亮線看起來像兩層框。放在檔尾讓淺深色都勝出。 ── */

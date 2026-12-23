@@ -15,6 +15,9 @@ import '@/features/clubs/legacy/team-form.css';
 import '@/features/clubs/legacy/teams-glass.css';
 import '@/features/clubs/legacy/team-detail-v2.css';
 import '@/features/clubs/legacy/team-detail-poster.css';
+import '@/features/clubs/legacy/team-theme.css';
+import { buildTeamThemeVars } from '@/features/clubs/data/team-theme-palette';
+import { LegacyTeamCard } from '@/features/clubs/components/legacy/LegacyTeamCard';
 import { setLocale } from '@/i18n/i18n';
 import { addTaipeiDays, formatTaipei, taipeiStartOfDay } from '@/core/taipei-time';
 import { TeamDetailV2Header, type V2TabDef, type V2TabKey } from '@/features/clubs/components/legacy/TeamDetailV2Header';
@@ -41,7 +44,11 @@ const empty = q.get('empty') === '1';
 const mp = Number(q.get('mp') ?? 0);
 const activeTab = (q.get('tab') ?? 'events') as V2TabKey;
 
-const TEAM = { id: 'demo-club', _docId: 'demo-club', name: cat === 'education' ? '示範足球學院' : '示範足球俱樂部', type: cat, sportTag: 'football', region: '臺北市', captainUid: 'demo-c', members: 24, active: true } as TeamDoc;
+// ?color=RRGGBB 主題色；?photo=1 有隊徽與封面；?scene=lobby 大廳卡片
+const color = q.get('color') ? `#${q.get('color')}` : null;
+const vars = buildTeamThemeVars(color);
+const TEAM = { id: 'demo-club', _docId: 'demo-club', name: cat === 'education' ? '示範足球學院' : '示範足球俱樂部', type: cat, sportTag: 'football', region: '臺北市', captainUid: 'demo-c', members: 24, active: true, themeColor: color,
+  ...(q.get('photo') === '1' ? { avatarUrl: `${location.origin}/dev-harness/club-crest-crest.svg`, image: `${location.origin}/dev-harness/club-activities-photo.svg` } : {}) } as unknown as TeamDoc;
 const VIEWER: ClubViewer = { uid: 'demo-me', teamIds: new Set(['demo-club']), hasPermission: () => false };
 const TABS: V2TabDef[] = [
   { key: 'overview', label: '總覽' },
@@ -82,7 +89,7 @@ function App(): JSX.Element {
     <div class="legacy-ui">
       <section class="page active td-v2-active" id="page-team-detail">
         <div class="detail-body" id="team-detail-body">
-          <div class="td-v2-shell" data-team-id="demo-club" data-cat={cat}>
+          <div class={`td-v2-shell${vars ? ' has-theme' : ''}`} data-team-id="demo-club" data-cat={cat} style={vars ?? undefined}>
             <TeamDetailV2Header
               team={TEAM} viewer={VIEWER} canEdit={false} primaryAction="leave" busy={false} memberCount={24}
               eventCount={OWN.length + GROUP.length + rows.length}
@@ -93,7 +100,7 @@ function App(): JSX.Element {
               imageBusyKind={null} onJoin={noop} onJoined={noop} onJoinPending={noop} onLeave={noop} onSelectTab={noop}
             />
             <TeamDetailV2Panels
-              team={TEAM} activeTab={activeTab} tabKeys={new Set<V2TabKey>(['overview', 'events'])} roster={[]} membersStatus="guest"
+              team={TEAM} activeTab={activeTab} tabKeys={new Set<V2TabKey>(['overview', 'events', 'comp'])} roster={[]} membersStatus="guest"
               events={OWN} groupEvents={GROUP} compRows={rows} onNeedCompDocs={loadDocs} eventsStatus={(q.get('es') ?? 'ready') as 'ready' | 'error'} compStats={STATS} competitive={cat === 'competitive'}
               onOpenComp={noop} viewer={VIEWER} onTeamChanged={noop} canCreateEvent onCreateEvent={noop} busy={false}
               onSelectTab={noop} onSelectEvent={noop} onOpenProfile={noop} onRetryMembers={noop} onRetryEvents={noop} onLogin={noop}
@@ -105,7 +112,25 @@ function App(): JSX.Element {
   );
 }
 
+const card = (id: string, name: string, type: string, themeColor: string | null, over: Record<string, unknown> = {}): TeamDoc => ({
+  id, _docId: id, name, type, themeColor, sportTag: 'football', region: '臺北市', members: 24, active: true, ...over } as unknown as TeamDoc);
+const CREST = { avatarUrl: `${location.origin}/dev-harness/club-crest-crest.svg` };
+function Lobby(): JSX.Element {
+  return (
+    <div class="legacy-ui teams-root"><section class="page active" id="page-teams"><div class="team-grid" id="team-list">
+      <LegacyTeamCard team={card('a', '示範紅隊（我的）', 'competitive', '#dc2626', CREST)} onSelect={noop} myRole="captain" />
+      <LegacyTeamCard team={card('b', '示範藍隊', 'competitive', '#2563eb', CREST)} onSelect={noop} />
+      <LegacyTeamCard team={card('c', '紫色學院', 'education', '#7c3aed')} onSelect={noop} />
+      <LegacyTeamCard team={card('d', '黃色俱樂部', 'leisure', '#facc15')} onSelect={noop} />
+      <LegacyTeamCard team={card('e', '置頂俱樂部', 'competitive', '#ea580c', { ...CREST, pinned: true })} onSelect={noop} />
+      <LegacyTeamCard team={card('f', '光跡俱樂部', 'leisure', '#db2777', { ...CREST, attentionEffectEnabled: true, attentionEffectColor: '#f59e0b' })} onSelect={noop} />
+      <LegacyTeamCard team={card('g', '黑色俱樂部', 'none', '#111111', CREST)} onSelect={noop} />
+      <LegacyTeamCard team={card('h', '沒設主題色', 'competitive', null, CREST)} onSelect={noop} />
+    </div></section></div>
+  );
+}
+
 void setLocale((q.get('lang') ?? 'zh-TW') as Locale).then(() => {
-  render(<App />, document.getElementById('app')!);
+  render(q.get('scene') === 'lobby' ? <Lobby /> : <App />, document.getElementById('app')!);
   setTimeout(() => { (window as unknown as { __CPS_READY: boolean }).__CPS_READY = true; }, 600);
 });

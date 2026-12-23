@@ -4,6 +4,7 @@ import { lt, useT } from '@/i18n/i18n';
 import { useListThumb } from '@/features/events/components/legacy/use-list-thumb';
 import { SPORTS } from '@/features/events/data/sports';
 import { getTeamCrestCandidates } from '../../data/team-crest';
+import { buildTeamThemeVars } from '../../data/team-theme-palette';
 import {
   getTeamCategoryMeta,
   getTeamThemeColor,
@@ -78,16 +79,14 @@ export function LegacyTeamCard({
   const attentionEnabled = team.attentionEffectEnabled === true;
   const attentionClass = attentionEnabled ? ' tc-attention-effect' : '';
   const attentionColor = normalizeAttentionColor(team.attentionEffectColor);
-  const themeColor = getTeamThemeColor(team).toLowerCase();
-  const themeClass = themeColor ? ' tc-themed' : '';
+  const themeVars = buildTeamThemeVars(team.themeColor);
+  const themeClass = themeVars ? ' tc-themed' : '';
 
   const styleVars: Record<string, string> = {};
   if (attentionEnabled) {
     styleVars['--tc-attention-color'] = attentionColor;
   }
-  if (themeColor) {
-    styleVars['--team-theme-color'] = themeColor;
-  }
+  if (themeVars) Object.assign(styleVars, themeVars, { '--team-theme-color': getTeamThemeColor(team).toLowerCase() });
 
   // 站長 12-22：縮圖與浮水印都用隊徽（頭像優先）；載入失敗換下一張，全部失敗才顯示首字。
   const { src: cardImage, onError: onCrestError } = useListThumb(getTeamCrestCandidates(team));

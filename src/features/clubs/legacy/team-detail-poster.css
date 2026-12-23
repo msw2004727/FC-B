@@ -32,25 +32,23 @@
 
 /* ── 英雄區：封面在底層（往下多伸 82px 墊在數字磚下），內容由下往上排 ── */
 .td-v2-shell[data-cat] .td-v2-hero { position: relative; z-index: 1; display: flex; flex-direction: column; justify-content: flex-end; min-height: 266px; padding: 64px 16px 0; overflow: visible; color: #fff; background: none; }
-.td-v2-shell[data-cat] .td-v2-hero-media { position: absolute; top: 0; right: 0; left: 0; z-index: -1; height: calc(100% + 82px); overflow: hidden; background: linear-gradient(150deg, var(--tp-c2) 0%, var(--tp-c1) 70%); }
+.td-v2-shell[data-cat] .td-v2-hero-media { position: absolute; top: 0; right: 0; left: 0; z-index: -1; height: calc(100% + 82px); overflow: hidden; background: linear-gradient(150deg, #475569 0%, #1e293b 70%); }
 .td-v2-shell[data-cat] .td-v2-hero-cover { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; transform: none; }
 .td-v2-shell[data-cat] .td-v2-hero-shade { position: absolute; top: 0; right: 0; bottom: 0; left: 0; pointer-events: none;
-  background: linear-gradient(180deg, rgba(0,0,0,.26) 0%, rgba(0,0,0,0) 26%), linear-gradient(0deg, #111827 8%, rgba(17,24,39,.55) 50%, rgba(17,24,39,0) 82%); }
+  background: linear-gradient(180deg, rgba(0,0,0,.26) 0%, rgba(0,0,0,0) 26%), linear-gradient(0deg, rgba(10,14,22,.86) 8%, rgba(10,14,22,.52) 50%, rgba(10,14,22,0) 86%); }
 .td-v2-shell[data-cat] .td-v2-hero-motif { position: absolute; top: 0; right: 0; bottom: 0; left: 0; pointer-events: none; }
 
-/* 競技：右側斜紋＋斜切下緣＋紅藍速度線（::before 與封面同框、多 6px，沿斜邊畫一條帶） */
+/* 封面不染分類色（站長 12-23）：只壓中性黑漸層讓白字看得清；分類只留下緣形狀與白色紋理。 */
+/* 競技：右側斜紋＋斜切下緣＋速度線（::before 與封面同框、多 6px，沿斜邊畫一條帶） */
 .td-v2-shell[data-cat="competitive"] .td-v2-hero-media { clip-path: polygon(0 0, 100% 0, 100% calc(100% - 38px), 0 100%); }
-.td-v2-shell[data-cat="competitive"] .td-v2-hero-shade { background: linear-gradient(180deg, rgba(0,0,0,.3) 0%, rgba(0,0,0,0) 26%), linear-gradient(0deg, #0b1a3a 8%, rgba(11,26,58,.6) 50%, rgba(11,26,58,0) 80%), linear-gradient(110deg, rgba(37,99,235,.62) 0%, rgba(37,99,235,0) 58%); }
 .td-v2-shell[data-cat="competitive"] .td-v2-hero-motif { background: repeating-linear-gradient(-62deg, rgba(255,255,255,.08) 0 2px, transparent 2px 14px); -webkit-mask-image: linear-gradient(90deg, transparent 45%, #000 100%); mask-image: linear-gradient(90deg, transparent 45%, #000 100%); }
 .td-v2-shell[data-cat="competitive"] .td-v2-hero::before { content: ''; position: absolute; top: 0; right: 0; left: 0; z-index: -1; height: calc(100% + 88px); pointer-events: none;
-  background: linear-gradient(90deg, rgba(244,63,94,.15), #f43f5e 45%, #3b82f6);
+  background: linear-gradient(90deg, rgba(148,163,184,.25), #94a3b8 55%);
   clip-path: polygon(0 calc(100% - 6px), 100% calc(100% - 44px), 100% calc(100% - 38px), 0 100%); }
-/* 教學：暖金光＋方格紋＋圓弧下緣 */
+/* 教學：方格紋＋圓弧下緣 */
 .td-v2-shell[data-cat="education"] .td-v2-hero-media { border-radius: 0 0 50% 50% / 0 0 34px 34px; }
-.td-v2-shell[data-cat="education"] .td-v2-hero-shade { background: linear-gradient(180deg, rgba(0,0,0,.26) 0%, rgba(0,0,0,0) 26%), radial-gradient(120% 70% at 100% 0%, rgba(224,177,90,.45), rgba(224,177,90,0) 55%), linear-gradient(0deg, #073b36 8%, rgba(7,59,54,.6) 50%, rgba(7,59,54,0) 82%); }
 .td-v2-shell[data-cat="education"] .td-v2-hero-motif { background-image: linear-gradient(rgba(255,255,255,.08) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.08) 1px, transparent 1px); background-size: 18px 18px; -webkit-mask-image: linear-gradient(180deg, transparent 20%, #000 70%); mask-image: linear-gradient(180deg, transparent 20%, #000 70%); }
-/* 休閒：暖陽橘＋圓點＋波浪下緣（波浪用頁面底色的圓蓋住封面下緣） */
-.td-v2-shell[data-cat="leisure"] .td-v2-hero-shade { background: linear-gradient(180deg, rgba(0,0,0,.22) 0%, rgba(0,0,0,0) 26%), radial-gradient(90% 60% at 0% 0%, rgba(250,204,21,.38), rgba(250,204,21,0) 60%), linear-gradient(0deg, #9a3412 8%, rgba(194,65,12,.55) 50%, rgba(249,115,22,0) 82%); }
+/* 休閒：圓點＋波浪下緣（波浪用頁面底色的圓蓋住封面下緣） */
 .td-v2-shell[data-cat="leisure"] .td-v2-hero-motif { background-image: radial-gradient(rgba(255,255,255,.18) 1.6px, transparent 2px); background-size: 16px 16px; -webkit-mask-image: linear-gradient(200deg, #000 0%, transparent 55%); mask-image: linear-gradient(200deg, #000 0%, transparent 55%); }
 .td-v2-shell[data-cat="leisure"] .td-v2-hero-media::after { content: ''; position: absolute; right: 0; bottom: -1px; left: 0; height: 16px; background: radial-gradient(circle at 24px 34px, #e8ecf3 25px, transparent 26px) 0 0 / 48px 16px repeat-x; }
 [data-theme="dark"] .td-v2-shell[data-cat="leisure"] .td-v2-hero-media::after { background-image: radial-gradient(circle at 24px 34px, #0e131c 25px, transparent 26px); }
@@ -71,9 +69,7 @@
   background: linear-gradient(180deg, rgba(255,255,255,.3) 0%, rgba(255,255,255,.08) 50%, rgba(255,255,255,0) 56%), rgba(15,23,42,.4); box-shadow: inset 0 1px 0 rgba(255,255,255,.45), inset 0 0 0 1px rgba(255,255,255,.18); }
 .td-v2-shell[data-cat] .td-v2-kicker svg { width: 14px; height: 14px; stroke-width: 2.2; }
 .td-v2-shell[data-cat] .td-v2-kicker i { font-style: normal; }
-.td-v2-shell[data-cat="competitive"] .td-v2-kicker { border-radius: 6px; transform: skewX(-12deg); background: linear-gradient(180deg, rgba(255,255,255,.3) 0%, rgba(255,255,255,0) 56%), #e11d48; }
-.td-v2-shell[data-cat="education"] .td-v2-kicker { color: #3b2506; background: linear-gradient(180deg, rgba(255,255,255,.6) 0%, rgba(255,255,255,.1) 50%, rgba(255,255,255,0) 56%), #e0b15a; }
-.td-v2-shell[data-cat="leisure"] .td-v2-kicker { color: #7c2d12; background: linear-gradient(180deg, rgba(255,255,255,.7) 0%, rgba(255,255,255,.2) 50%, rgba(255,255,255,0) 56%), #fde68a; }
+.td-v2-shell[data-cat="competitive"] .td-v2-kicker { border-radius: 6px; transform: skewX(-12deg); }
 .td-v2-shell[data-cat] .td-v2-title { max-width: 100%; margin: 0; font-size: 29px; line-height: 1.12; font-weight: 900; letter-spacing: -.01em; white-space: normal; text-shadow: 0 2px 16px rgba(0,0,0,.35); overflow: hidden; text-overflow: clip; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-word; }
 .td-v2-shell[data-cat] .td-v2-subtitle { max-width: 100%; font-size: 12.5px; font-weight: 700; letter-spacing: .02em; color: rgba(255,255,255,.82); }
 .td-v2-shell[data-cat] .td-v2-hero-meta { margin-top: 12px; gap: 6px; }
