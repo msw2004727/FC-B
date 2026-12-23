@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import catalog from '@/core/usage-catalog.json';
 
-import { delta, flows, pageRows, pct, returnRate, show, staticRows, type CatalogEvents, type Counts, type UsageWindow } from './usage-view';
+import { delta, failRows, flows, pageRows, pct, returnRate, show, staticRows, type CatalogEvents, type Counts, type UsageWindow } from './usage-view';
 
 const ev = catalog.events as CatalogEvents;
 
@@ -32,6 +32,17 @@ describe('使用分析計算', () => {
     expect(pageRows(w, ev, 'line')).toMatchObject([{ key: 'pv_activities', value: 40, stay: null }]);
   });
 
+  it('停留有一級被遮罩就不畫比例', () => {
+    const w = win({}, { pv_activities: 90 }, { st_activities_a: 100, st_activities_b: 100, st_activities_c: -1 });
+    expect(pageRows(w, ev, 'all')[0]!.stay).toBeNull();
+  });
+
+  it('成功次數被遮罩時失敗率不超過 100%，也不會漏列', () => {
+    const key = Object.keys(ev).find((k) => k.startsWith('wr_') && k.endsWith('_err'))!;
+    const base = key.slice(0, -4);
+    expect(failRows(win({}, {}, { [key]: 20, [`${base}_ok`]: -1 }), ev)).toMatchObject([{ key, total: 20, rate: 100, high: true }]);
+  });
+
   it('靜態頁讀總量、不列 0', () => {
     expect(staticRows(win({}, {}, { sp_blog: 12, sp_seo: 0 }), ev).map((r) => [r.key, r.value])).toEqual([['sp_blog', 12]]);
   });
@@ -45,5 +56,8 @@ describe('使用分析計算', () => {
     const p = { line: { dev_new: 40, ret_1: 10 }, web_ios: { dev_new: 100, ret_1: 0 } };
     expect(returnRate(win({ curDays: 28, prevDays: 1 }, {}, {}, p), 'ret_1')).toBeNull();
     expect(returnRate(win({ curDays: 28, prevDays: 2 }, {}, {}, p), 'ret_1')).toBe(25);
+    // 遮罩值不能當成 0%；占比很小時才照算。
+    expect(returnRate(win({}, {}, {}, { line: { dev_new: 40, ret_1: -1 } }), 'ret_1')).toBeNull();
+    expect(returnRate(win({}, {}, {}, { line: { dev_new: 1000, ret_1: 200 }, web: { dev_new: 10, ret_1: -1 } }), 'ret_1')).toBe(20);
   });
 });

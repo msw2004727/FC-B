@@ -49,7 +49,7 @@ export function pageRows(w: UsageWindow, ev: CatalogEvents, platform: Platform):
   return Object.keys(ev).filter((k) => k.startsWith('pv_') && get(cur, k) !== 0).map((key) => {
     // 停留只有總量、不分平台，所以只在「全部平台」顯示。
     const s = platform === 'all' ? (['a', 'b', 'c'].map((x) => get(w.cur.t, `st_${key.slice(3)}_${x}`)) as [number, number, number]) : null;
-    return { key, name: headOf(ev[key]!.n), value: get(cur, key), delta: delta(w, get(cur, key), get(prev, key)), stay: s && s[0] + s[1] + s[2] >= MIN_BASE ? s : null };
+    return { key, name: headOf(ev[key]!.n), value: get(cur, key), delta: delta(w, get(cur, key), get(prev, key)), stay: s && Math.min(...s) >= 0 && s[0] + s[1] + s[2] >= MIN_BASE ? s : null };
   }).sort((a, b) => b.value - a.value);
 }
 
@@ -102,7 +102,8 @@ export function failRows(w: UsageWindow, ev: CatalogEvents): FailRow[] {
   return Object.keys(ev).filter((k) => /^(ac|wr)_.*_err$/.test(k)).map((key) => {
     const base = key.slice(0, -4);
     const errors = get(w.cur.t, key);
-    const total = errors + get(w.cur.t, `${base}_ok`) + get(w.cur.t, `${base}_rej`);
+    // 分母有遮罩（少於 5）時當 0：寧可略高，也不能把幾乎全失敗的功能藏起來。
+    const total = errors + known(get(w.cur.t, `${base}_ok`)) + known(get(w.cur.t, `${base}_rej`));
     return { key, name: headOf(ev[key]!.n), errors, total, rate: total >= MIN_BASE ? (errors / total) * 100 : -1, high: errors >= FEW && errors / total >= 0.05 };
   }).filter((r) => r.errors > 0 && r.rate >= 0).sort((a, b) => Number(b.errors >= FEW) - Number(a.errors >= FEW) || b.rate - a.rate);
 }
@@ -126,10 +127,14 @@ export function returnRate(w: UsageWindow, key: 'ret_1' | 'ret_7'): number | nul
   if (w.curDays + w.prevDays < RETURN_MIN_DAYS) return null;
   let back = 0;
   let base = 0;
+  let hidden = 0;
   for (const p of PLATFORMS) {
     if (p === 'web_ios') continue;
-    back += known(get(w.cur.p[p], key));
+    const v = get(w.cur.p[p], key);
+    back += known(v);
+    if (v < 0) hidden += 4;
     base += known(get(w.cur.p[p], 'dev_new'));
   }
-  return pct(back, base);
+  // 被遮罩的平台最多各少算 4；可能差超過 2 個百分點就不給數字。
+  return hidden > base * 0.02 ? null : pct(back, base);
 }

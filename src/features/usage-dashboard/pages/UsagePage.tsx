@@ -1,4 +1,4 @@
-// 使用分析（/admin/usage）：每次只讀選定區間一份＋健康狀態一份；切回看過的期間不重讀。
+// 使用分析（/admin/usage）：進頁讀健康狀態一份、選定區間一份；換期間只多讀那一份，切回看過的不重讀。
 import type { JSX } from 'preact';
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 
@@ -48,10 +48,9 @@ export default function UsagePage(): JSX.Element {
     const at = ++seq.current;
     setFailed(null);
     try {
-      const [win, info] = await Promise.all([loadUsageWindow(days), loadUsageHealth()]);
+      const win = await loadUsageWindow(days);
       if (at !== seq.current) return;
       setWindows((prev) => ({ ...prev, [days]: win }));
-      setHealth(info);
     } catch {
       if (at === seq.current) setFailed(days);
     }
@@ -63,6 +62,23 @@ export default function UsagePage(): JSX.Element {
       seq.current += 1;
     };
   }, [allowed, period, load]);
+
+  // 健康狀態只讀一次；讀不到就不顯示更新時間，不影響數字。
+  useEffect(() => {
+    if (!allowed) return undefined;
+    let alive = true;
+    void (async () => {
+      try {
+        const info = await loadUsageHealth();
+        if (alive) setHealth(info);
+      } catch {
+        // 讀不到就維持 null。
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [allowed]);
 
   let body: JSX.Element;
   if (waiting) body = <PageSpinner />;

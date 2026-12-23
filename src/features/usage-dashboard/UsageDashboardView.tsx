@@ -117,7 +117,7 @@ function Trend({ series }: { series: UsageWindow['series'] }): JSX.Element {
   const step = 10 ** Math.floor(Math.log10(top));
   const max = [1, 2, 4, 6, 8, 10].map((m) => m * step).find((m) => m >= top) ?? top;
   const x = (i: number): number => 34 + (i / Math.max(1, vals.length - 1)) * (W - 42);
-  const y = (v: number): number => 10 + (1 - v / max) * (H - 32);
+  const y = (v: number): number => 10 + (1 - Math.max(0, v) / max) * (H - 32);
   // 缺一天就斷開，不連過去。
   let pen = false;
   const line = vals.map((v, i) => {
@@ -186,7 +186,7 @@ function Home({ w, platform }: { w: UsageWindow; platform: Platform }): JSX.Elem
       </div>
       {platform === 'all' && (
         <>
-          <Trend series={w.series} />
+          {w.series.length > 0 && <Trend series={w.series} />}
           <Card title={t('whereFrom')}>
             <ul class="ua-rows">
               {plats.map((p) => (

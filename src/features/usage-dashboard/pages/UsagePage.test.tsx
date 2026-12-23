@@ -54,11 +54,26 @@ describe('UsagePage', () => {
     expect([...s.reads].sort()).toEqual(['usageHealth/latest', 'usageWindows/28d']);
     fireEvent.click(screen.getByRole('button', { name: '7 天' }));
     await screen.findByText('987');
-    expect(s.reads.filter((r) => r.startsWith('usageWindows'))).toEqual(['usageWindows/28d', 'usageWindows/7d']);
+    expect([...s.reads].sort()).toEqual(['usageHealth/latest', 'usageWindows/28d', 'usageWindows/7d']);
     const n = s.reads.length;
     fireEvent.click(screen.getByRole('button', { name: '28 天' }));
     await screen.findByText('4,321');
     expect(s.reads).toHaveLength(n);
+  });
+
+  it('健康狀態讀不到：數字照常顯示，只少了更新時間', async () => {
+    s.fail.add('usageHealth/latest');
+    render(<UsagePage />);
+    await screen.findByText('4,321');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByText(/更新於/)).toBeNull();
+  });
+
+  it('某天少於 5 次：趨勢圖不畫到圖外', async () => {
+    s.docs['usageWindows/28d'] = { ...(windowDoc(28, 4321) as object), series: [{ d: '2026-12-21', m: { visit: 10 } }, { d: '2026-12-22', m: { visit: -1 } }] };
+    const { container } = render(<UsagePage />);
+    await screen.findByText('少於 5');
+    expect(Number(container.querySelector('.ua-trend circle')!.getAttribute('cy'))).toBeLessThanOrEqual(110);
   });
 
   it('還沒有彙總：顯示「還沒有數字」', async () => {
