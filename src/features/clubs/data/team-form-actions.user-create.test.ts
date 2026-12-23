@@ -42,6 +42,11 @@ vi.mock('firebase/firestore', () => ({
   serverTimestamp: vi.fn(() => ({ __serverTimestamp: true })),
   deleteField: vi.fn(() => ({ __deleteField: true })),
 }));
+const tallied = vi.hoisted((): string[] => []);
+vi.mock('@/core/tally', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/core/tally')>()),
+  tallyWrite: (name: string, run: () => Promise<unknown>) => { tallied.push(name); return run(); },
+}));
 vi.mock('@/data/callables', () => ({ callFn: mocks.callFn }));
 vi.mock('@/i18n/i18n', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/i18n/i18n')>()),
@@ -226,6 +231,16 @@ describe('T-090 一般用戶建立俱樂部（createUserTeam）', () => {
     expect(fields['imageVariants.cover']).toBe(`https://example.test/teams/${SERVER_TEAM_ID}_cover`);
     expect(fields.avatarUrl).toBe(`https://example.test/teams/${SERVER_TEAM_ID}_avatar`);
     expect(fields.image).toBe(`https://example.test/teams/${SERVER_TEAM_ID}_cover`);
+  });
+
+  it('使用次數：建立後自動補圖片不算修改俱樂部', async () => {
+    tallied.length = 0;
+    await submitCreateTeam({
+      viewer: userViewer(), values: values(), requestId: REQUEST_ID,
+      images: { crestDataUrl: 'data:crest', coverDataUrl: 'data:cover' },
+    });
+    expect(teamWrites()).toHaveLength(1);
+    expect(tallied).toEqual([]);
   });
 
   it('圖片上傳失敗：仍回成功並標 imagePending，不再呼叫 createUserTeam（不重複建立）', async () => {

@@ -1,3 +1,4 @@
+import { tallyWrite } from '@/core/tally';
 import { callFn, type RequestOf } from '@/data/callables';
 import { generateId, ID_PREFIX } from '@/data/ids';
 import { deliverInboxMessage } from '@/data/inbox-delivery';
@@ -726,7 +727,10 @@ export async function submitEditTeam(
       contactLinks: validation.contactLinks,
     });
     // 表單初值同 use-team-form initialValues（normalizeTeamCategory(team.type)）。
-    await updateTeamBasicDoc(team, buildEditWritePatch(patch, manageAny, normalizeTeamCategory(team.type)), urls);
+    // 計次只包這裡：建立俱樂部後自動補圖片也會呼叫 updateTeamBasicDoc，那次不算修改設定。
+    await tallyWrite('club_settings', () => (
+      updateTeamBasicDoc(team, buildEditWritePatch(patch, manageAny, normalizeTeamCategory(team.type)), urls)
+    ));
 
     let roleSyncOk = false;
     await bestEffort('afterEditTeam', async () => {

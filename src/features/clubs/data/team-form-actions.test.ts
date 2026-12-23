@@ -44,6 +44,11 @@ vi.mock('firebase/firestore', () => ({
   serverTimestamp: vi.fn(() => ({ __serverTimestamp: true })),
   deleteField: vi.fn(() => ({ __deleteField: true })),
 }));
+const tallied = vi.hoisted((): string[] => []);
+vi.mock('@/core/tally', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/core/tally')>()),
+  tallyWrite: (name: string, run: () => Promise<unknown>) => { tallied.push(name); return run(); },
+}));
 vi.mock('@/data/callables', () => ({ callFn: mocks.callFn }));
 vi.mock('@/data/inbox-delivery', () => ({
   deliverInboxMessage: mocks.deliverInboxMessage,
@@ -1086,6 +1091,19 @@ describe('submitCreateTeam', () => {
 });
 
 describe('submitEditTeam', () => {
+  it('使用次數：編輯連同換隊徽與封面只算一次修改；建立後自動補隊徽不算', async () => {
+    tallied.length = 0;
+    await submitEditTeam(editInput({ images: { crestDataUrl: 'data:crest', coverDataUrl: 'data:cover' } }));
+    expect(mocks.updateDoc).toHaveBeenCalledTimes(1);
+    expect(tallied).toEqual(['club_settings']);
+
+    tallied.length = 0;
+    mocks.updateDoc.mockClear();
+    await submitCreateTeam(createInput({ images: { crestDataUrl: 'data:crest' } }));
+    expect(mocks.updateDoc).toHaveBeenCalledTimes(1);
+    expect(tallied).toEqual([]);
+  });
+
   it('無新圖不碰圖片欄位；_docId 優先，未改職務不通知', async () => {
     expect(await submitEditTeam(editInput()))
       .toEqual({ ok: true, teamId, roleSyncOk: true });

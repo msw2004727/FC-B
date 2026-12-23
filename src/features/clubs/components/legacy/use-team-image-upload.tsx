@@ -8,7 +8,7 @@
  * 並共用與 A _uploadImage 相同的上傳路徑：
  * images/teams/{teamId}_avatar_{ms}、images/teams/{teamId}_cover_{ms}。
  * 與 A 相同，沒有新增 Storage 路徑。
- * 隊徽寫 avatarUrl；封面只裁一次並經 writeTeamCover 寫入（取代 A 的封面＋卡片兩次裁切，站長 12-22：列表改用隊徽）；
+ * 隊徽寫 avatarUrl；封面只裁一次並經 saveTeamCover 寫入（取代 A 的封面＋卡片兩次裁切，站長 12-22：列表改用隊徽）；
  * 皆含 updatedAt，由 teams-write 加入。
  * 舊圖不刪除（Storage Rules `allow delete: if false`）。
  */
@@ -19,7 +19,7 @@ import type { ImageCropperProps } from '@/features/events/components/event-form/
 import { toast } from '@/ui/Toast';
 import { canEditTeamSettings } from '../../club-policy';
 import { teamImageCropOptions, type TeamImageKind } from '../../data/team-image-crop';
-import { saveTeamAvatar, writeTeamCover } from '../../data/teams-write';
+import { saveTeamAvatar, saveTeamCover } from '../../data/teams-write';
 import type { ClubViewer, TeamDoc } from '../../data/types';
 
 export type { TeamImageKind };
@@ -263,7 +263,7 @@ export function useTeamImageUpload(
         const coverUrl = await uploadImageDataUrl(dataUrl, `teams/${teamId}_cover`);
         if (!coverUrl) throw new Error('TEAM_COVER_UPLOAD_FAILED');
         if (!canSubmit()) return;
-        await writeTeamCover(target, coverUrl);
+        await saveTeamCover(target, coverUrl);
       }
 
       if (!active()) return;

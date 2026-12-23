@@ -27,6 +27,7 @@
  */
 
 import type { FieldValue } from 'firebase/firestore';
+import { tallyWrite } from '@/core/tally';
 import { getFirebase } from '@/data/firebase';
 import { teams as teamsCollection } from '@/data/paths';
 import { buildMemberRoleUpdates } from '../club-policy';
@@ -169,10 +170,10 @@ export async function saveTeamAvatar(
   const docId = resolveDocId(team);
   const normalizedUrl = httpsUrl(avatarUrl, 'avatarUrl');
   const { firestore, ref } = await writeContext(docId);
-  await firestore.updateDoc(ref, {
+  await tallyWrite('club_avatar', () => firestore.updateDoc(ref, {
     avatarUrl: normalizedUrl,
     updatedAt: firestore.serverTimestamp(),
-  });
+  }));
   invalidateTeams();
 }
 
@@ -200,6 +201,11 @@ export async function writeTeamCover(
     });
   });
   invalidateTeams();
+}
+
+/** 俱樂部頁單獨換封面。編輯表單換封面不走這裡，整次算 club_settings，不重複計。 */
+export async function saveTeamCover(team: TeamWriteTarget, coverUrl: string): Promise<void> {
+  await tallyWrite('club_cover', () => writeTeamCover(team, coverUrl));
 }
 
 /**
@@ -282,10 +288,10 @@ export async function saveTeamSettingsPatch(
   if (eduSettings !== undefined) {
     fields.eduSettings = eduSettings === null ? firestore.deleteField() : eduSettings;
   }
-  await firestore.updateDoc(ref, {
+  await tallyWrite('club_settings', () => firestore.updateDoc(ref, {
     ...fields,
     updatedAt: firestore.serverTimestamp(),
-  });
+  }));
   invalidateTeams();
 }
 
@@ -321,10 +327,10 @@ export async function saveTeamRoleUpdates(
     coachNames: stringArray(updates.coachNames, 'coachNames'),
   };
   const { firestore, ref } = await writeContext(docId);
-  await firestore.updateDoc(ref, {
+  await tallyWrite('club_roles', () => firestore.updateDoc(ref, {
     ...fields,
     updatedAt: firestore.serverTimestamp(),
-  });
+  }));
   invalidateTeams();
 }
 
@@ -345,7 +351,7 @@ export async function saveTeamRoleChange(
     getFirebase(),
   ]);
   const ref = firestore.doc(db, teamsCollection, docId);
-  const result = await firestore.runTransaction(db, async (tx) => {
+  const result = await tallyWrite('club_roles', () => firestore.runTransaction(db, async (tx) => {
     const snap = await tx.get(ref);
     if (!snap.exists()) fail('team document not found');
 
@@ -365,7 +371,7 @@ export async function saveTeamRoleChange(
       updatedAt: firestore.serverTimestamp(),
     });
     return updates;
-  });
+  }));
   if (result !== null) invalidateTeams();
   return result;
 }
@@ -401,7 +407,7 @@ export async function saveTeamMemberMatchData(
     fail('record updatedAt must be an ISO string');
   }
   const { firestore, ref } = await writeContext(docId);
-  await firestore.updateDoc(
+  await tallyWrite('club_match_data', () => firestore.updateDoc(
     ref,
     new firestore.FieldPath('memberMatchData', key, 'jerseyNumber'),
     record.jerseyNumber,
@@ -413,7 +419,7 @@ export async function saveTeamMemberMatchData(
     record.updatedAt,
     'updatedAt',
     firestore.serverTimestamp(),
-  );
+  ));
   patchCachedMemberRecord(docId, 'memberMatchData', key, {
     jerseyNumber: record.jerseyNumber,
     position: record.position,
@@ -455,7 +461,7 @@ export async function saveTeamMemberNote(
   }
   const fieldName = kind === 'activity' ? 'memberActivityData' : 'memberCourseData';
   const { firestore, ref } = await writeContext(docId);
-  await firestore.updateDoc(
+  await tallyWrite('club_member_note', () => firestore.updateDoc(
     ref,
     new firestore.FieldPath(fieldName, key, 'notes'),
     record.notes,
@@ -463,6 +469,6 @@ export async function saveTeamMemberNote(
     record.updatedAt,
     'updatedAt',
     firestore.serverTimestamp(),
-  );
+  ));
   patchCachedMemberRecord(docId, fieldName, key, { notes: record.notes, updatedAt: record.updatedAt });
 }

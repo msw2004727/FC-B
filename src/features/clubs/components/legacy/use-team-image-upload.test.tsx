@@ -19,7 +19,7 @@ import type {
 import { uploadImageDataUrl } from '@/features/events/data/event-cover-upload';
 import { toast } from '@/ui/Toast';
 import { canEditTeamSettings } from '../../club-policy';
-import { saveTeamAvatar, writeTeamCover } from '../../data/teams-write';
+import { saveTeamAvatar, saveTeamCover } from '../../data/teams-write';
 import type { ClubViewer, TeamDoc } from '../../data/types';
 import {
   useTeamImageUpload,
@@ -37,7 +37,7 @@ vi.mock('@/features/events/data/event-cover-upload', () => ({
 }));
 vi.mock('../../data/teams-write', () => ({
   saveTeamAvatar: vi.fn(),
-  writeTeamCover: vi.fn(),
+  saveTeamCover: vi.fn(),
 }));
 vi.mock('../../club-policy', () => ({
   canEditTeamSettings: vi.fn(),
@@ -137,7 +137,7 @@ beforeEach(() => {
   vi.mocked(canEditTeamSettings).mockReset().mockReturnValue(true);
   vi.mocked(uploadImageDataUrl).mockReset().mockResolvedValue(AVATAR_URL);
   vi.mocked(saveTeamAvatar).mockReset().mockResolvedValue(undefined);
-  vi.mocked(writeTeamCover).mockReset().mockResolvedValue(undefined);
+  vi.mocked(saveTeamCover).mockReset().mockResolvedValue(undefined);
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
 });
 
@@ -263,7 +263,7 @@ describe('俱樂部圖片上傳', () => {
       DATA_URL, 'teams/tm_test_1_avatar',
     );
     expect(saveTeamAvatar).toHaveBeenCalledExactlyOnceWith(team, AVATAR_URL);
-    expect(writeTeamCover).not.toHaveBeenCalled();
+    expect(saveTeamCover).not.toHaveBeenCalled();
     expect(order).toEqual(['上傳', '寫入', '重讀']);
     expect(toast.show).toHaveBeenCalledWith({
       message: '俱樂部隊徽已更新',
@@ -271,7 +271,7 @@ describe('俱樂部圖片上傳', () => {
     });
   });
 
-  it('封面只裁一次 8:3、只上傳一張，經 writeTeamCover 寫入', async () => {
+  it('封面只裁一次 8:3、只上傳一張，經 saveTeamCover 寫入', async () => {
     const fixture = setup();
     vi.mocked(uploadImageDataUrl).mockResolvedValueOnce(COVER_URL);
     await openCropper(fixture, 'cover');
@@ -283,7 +283,7 @@ describe('俱樂部圖片上傳', () => {
     await expectIdle();
 
     expect(uploadImageDataUrl).toHaveBeenCalledExactlyOnceWith(DATA_URL, 'teams/tm_test_1_cover');
-    expect(writeTeamCover).toHaveBeenCalledExactlyOnceWith(team, COVER_URL);
+    expect(saveTeamCover).toHaveBeenCalledExactlyOnceWith(team, COVER_URL);
     expect(saveTeamAvatar).not.toHaveBeenCalled();
     expect(toast.show).toHaveBeenCalledWith({ message: '俱樂部封面已更新', tone: 'success' });
   });
@@ -300,7 +300,7 @@ describe('俱樂部圖片上傳', () => {
     expect(screen.queryByTestId('cropper')).toBeNull();
     expect(uploadImageDataUrl).not.toHaveBeenCalled();
     expect(saveTeamAvatar).not.toHaveBeenCalled();
-    expect(writeTeamCover).not.toHaveBeenCalled();
+    expect(saveTeamCover).not.toHaveBeenCalled();
     expect(toast.show).not.toHaveBeenCalled();
     expect(fixture.onSaved).not.toHaveBeenCalled();
     await expectIdle();
@@ -321,7 +321,7 @@ describe('俱樂部圖片上傳', () => {
     }));
     await expectIdle();
     expect(saveTeamAvatar).not.toHaveBeenCalled();
-    expect(writeTeamCover).not.toHaveBeenCalled();
+    expect(saveTeamCover).not.toHaveBeenCalled();
     expect(fixture.onSaved).not.toHaveBeenCalled();
 
     await openCropper(fixture, kind);
@@ -335,7 +335,7 @@ describe('俱樂部圖片上傳', () => {
     const fixture = setup();
     const error = new Error('寫入失敗');
     if (kind === 'avatar') vi.mocked(saveTeamAvatar).mockRejectedValue(error);
-    else vi.mocked(writeTeamCover).mockRejectedValue(error);
+    else vi.mocked(saveTeamCover).mockRejectedValue(error);
 
     await openCropper(fixture, kind);
     await confirmAll(kind);
@@ -477,7 +477,7 @@ describe('俱樂部圖片上傳', () => {
     await expectIdle();
     expect(uploadImageDataUrl).not.toHaveBeenCalled();
     expect(saveTeamAvatar).not.toHaveBeenCalled();
-    expect(writeTeamCover).not.toHaveBeenCalled();
+    expect(saveTeamCover).not.toHaveBeenCalled();
     expect(fixture.onSaved).not.toHaveBeenCalled();
     expect(toast.show).not.toHaveBeenCalled();
 
@@ -518,7 +518,7 @@ describe('俱樂部圖片上傳', () => {
 
       expect(uploadImageDataUrl).toHaveBeenCalledTimes(1);
       expect(saveTeamAvatar).not.toHaveBeenCalled();
-      expect(writeTeamCover).not.toHaveBeenCalled();
+      expect(saveTeamCover).not.toHaveBeenCalled();
       expect(fixture.onSaved).not.toHaveBeenCalled();
       expect(toast.show).not.toHaveBeenCalled();
     },
