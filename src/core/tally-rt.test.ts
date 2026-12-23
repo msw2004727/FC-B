@@ -177,6 +177,7 @@ async function start(opts: StartOpts = {}): Promise<Started> {
   }));
   vi.doMock('./android-app', () => ({
     isAndroidApp: () => sessionStorage.getItem('fcb:android-app') === '1',
+    isIosApp: () => / ToosterXiOS\/\d/.test(navigator.userAgent),
   }));
 
   const mod = (await import('./tally-rt')) as typeof import('./tally-rt');
@@ -781,6 +782,8 @@ describe('平台', () => {
   it.each<[string, StartOpts, string]>([
     ['LINE', { ua: `${IPHONE} Line/15.0`, standalone: true }, 'line'],
     ['Android App（顯示模式也是 standalone）', { androidApp: true, standalone: true }, 'android'],
+    ['iPhone App', { ua: `${IPHONE} ToosterXiOS/1.0` }, 'ios'],
+    ['iPad App', { ua: `${MAC} ToosterXiOS/1.0`, maxTouchPoints: 5 }, 'ios'],
     ['桌面捷徑', { ua: IPHONE, standalone: true }, 'pwa'],
     ['iPhone', { ua: IPHONE }, 'web_ios'],
     ['iPad', { ua: MAC, maxTouchPoints: 5 }, 'web_ios'],

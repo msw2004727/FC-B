@@ -3,7 +3,7 @@
 
 import { getLastKnownAuthUid, inspectQaAccount } from '@/data/auth';
 import { readReviewerUid } from '@/data/reviewer-mode';
-import { isAndroidApp } from './android-app';
+import { isAndroidApp, isIosApp } from './android-app';
 import whyUrl from './tally-why.json?url&no-inline';
 import type { TallyDeps, TallyItem, TallySink } from './tally';
 
@@ -85,6 +85,7 @@ export function platform(): string {
   const ua = navigator.userAgent;
   if (/ Line\//i.test(ua)) return 'line';
   if (isAndroidApp()) return 'android';
+  if (isIosApp()) return 'ios';
   if (matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone) return 'pwa';
   return /iP(hone|ad|od)/.test(ua) || (/Mac/.test(ua) && navigator.maxTouchPoints > 1) ? 'web_ios' : 'web';
 }
