@@ -95,9 +95,10 @@
   flex: 0 0 auto;
   max-width: 45%;
 }
+/* 「已報名」是狀態，固定用成功色，不跟俱樂部主題色（紅色主題會跟「未繳費」混淆） */
 .ck-chip-acc {
-  background: var(--accent-bg);
-  color: var(--accent);
+  background: rgba(16, 185, 129, .14);
+  color: var(--success);
 }
 .ck-chip-warn {
   color: var(--warning);
