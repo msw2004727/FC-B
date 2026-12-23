@@ -20,7 +20,7 @@ export const PLATFORMS = ['line', 'web', 'web_ios', 'pwa', 'android', 'ios'] as 
 export type Platform = 'all' | (typeof PLATFORMS)[number];
 
 export const PLATFORM_NAME: Record<Platform, string> = {
-  all: '全部平台', line: 'LINE', web: '瀏覽器', web_ios: 'iPhone 瀏覽器', pwa: '主畫面', android: 'Android App', ios: 'iPhone App',
+  all: '全部平台', line: 'LINE', web: '其他瀏覽器', web_ios: 'iPhone 瀏覽器', pwa: '主畫面', android: 'Android App', ios: 'iPhone App',
 };
 
 export const get = (c: Counts | undefined, k: string): number => c?.[k] ?? 0;
@@ -88,14 +88,16 @@ export function featureRows(w: UsageWindow, ev: CatalogEvents, mode: 'top' | 'no
   return rows.filter((r) => r.value !== 0).sort((a, b) => b.value - a.value);
 }
 
-export interface FailRow { key: string; name: string; errors: number; total: number; rate: number }
+/** 失敗不到 3 次的比例不可靠：不標紅，排在後面。 */
+const FEW = 3;
+export interface FailRow { key: string; name: string; errors: number; total: number; rate: number; high: boolean }
 export function failRows(w: UsageWindow, ev: CatalogEvents): FailRow[] {
   return Object.keys(ev).filter((k) => /^(ac|wr)_.*_err$/.test(k)).map((key) => {
     const base = key.slice(0, -4);
     const errors = get(w.cur.t, key);
     const total = errors + get(w.cur.t, `${base}_ok`) + get(w.cur.t, `${base}_rej`);
-    return { key, name: headOf(ev[key]!.n), errors, total, rate: total >= MIN_BASE ? (errors / total) * 100 : -1 };
-  }).filter((r) => r.errors > 0 && r.rate >= 0).sort((a, b) => b.rate - a.rate);
+    return { key, name: headOf(ev[key]!.n), errors, total, rate: total >= MIN_BASE ? (errors / total) * 100 : -1, high: errors >= FEW && errors / total >= 0.05 };
+  }).filter((r) => r.errors > 0 && r.rate >= 0).sort((a, b) => Number(b.errors >= FEW) - Number(a.errors >= FEW) || b.rate - a.rate);
 }
 
 export function reasonRows(w: UsageWindow, ev: CatalogEvents): Row[] {

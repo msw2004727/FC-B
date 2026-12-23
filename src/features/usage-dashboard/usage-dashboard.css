@@ -1,6 +1,7 @@
 /* 使用分析頁：卡片、期間切換、數字卡沿用 ops-dashboard.css；這裡只有這頁自己的列、頁籤與圖。
    長條只用一個主色；停留三級是同一主色由淺到深。 */
 .ops-dash .ua-top { display: flex; align-items: center; justify-content: space-between; gap: .5rem; min-height: 2rem; }
+.ops-dash .ua-top .od-updated:not(.stale) { color: var(--text-secondary); }
 .ops-dash .ua-top .od-updated { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .legacy-ui .ops-dash select.ua-select { flex: 0 0 auto; width: auto; margin: 0; min-height: 2rem; padding: 0 .5rem; appearance: auto; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-card); color: var(--text-primary); font-size: .8rem; font-weight: 700; }
 .ops-dash .ua-seg { grid-template-columns: repeat(3, minmax(0, 1fr)); width: auto; }
@@ -24,6 +25,7 @@
 .ops-dash .ua-rows, .ops-dash .ua-steps, .ops-dash .ua-none, .ops-dash .ua-notes ul { list-style: none; margin: 0; padding: 0; }
 .ops-dash .ua-chips + .ua-rows, .ops-dash .ua-chips + .ua-none { margin-top: .5rem; }
 .ops-dash .ua-rows li, .ops-dash .ua-steps li { display: grid; grid-template-columns: minmax(0, 1fr) auto 3.4rem; align-items: baseline; column-gap: .4rem; row-gap: .3rem; padding: .45rem 0; }
+.ops-dash .ua-plain li { grid-template-columns: minmax(0, 1fr) auto; }
 .ops-dash .ua-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .86rem; font-weight: 700; color: var(--text-primary); }
 .ops-dash .ua-val { font-size: .88rem; font-weight: 800; color: var(--text-primary); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .ops-dash .ua-val small { font-size: .74rem; font-weight: 700; color: var(--text-muted); }
@@ -70,5 +72,10 @@
 .ops-dash .ua-notes { font-size: .8rem; color: var(--text-secondary); }
 .ops-dash .ua-notes summary { min-height: 2.4rem; display: flex; align-items: center; justify-content: center; font-weight: 700; cursor: pointer; list-style: none; }
 .ops-dash .ua-notes summary::-webkit-details-marker { display: none; }
+.ops-dash .ua-notes summary svg { width: .95rem; height: .95rem; margin-left: .25rem; transition: transform var(--transition); }
+.ops-dash .ua-notes[open] summary svg { transform: rotate(180deg); }
+.ops-dash .ua-empty { display: grid; gap: .4rem; justify-items: center; padding: 2.6rem 1rem; text-align: center; }
+.ops-dash .ua-empty b { font-size: 1rem; color: var(--text-primary); }
+.ops-dash .ua-empty span { font-size: .82rem; color: var(--text-secondary); white-space: nowrap; }
 .ops-dash .ua-notes li { padding: .3rem 0 .3rem .9rem; line-height: 1.55; position: relative; }
 .ops-dash .ua-notes li::before { content: "・"; position: absolute; left: 0; }

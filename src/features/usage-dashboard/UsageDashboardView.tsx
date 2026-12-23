@@ -15,7 +15,8 @@ export type Period = (typeof PERIODS)[number];
 
 export interface UsageHealth { updated: string; batches: number; stale: boolean }
 interface ViewProps {
-  windows: Record<Period, UsageWindow>;
+  /** null＝還沒有任何一份彙總（剛打開開關）。 */
+  windows: Record<Period, UsageWindow> | null;
   events: CatalogEvents;
   health: UsageHealth;
   initialTab?: UsageTab;
@@ -48,7 +49,7 @@ function Rows({ rows, empty, showDelta = true, goodUp }: { rows: Row[]; empty: s
   const max = Math.max(1, ...rows.map((r) => r.value));
   return (
     <>
-      <ul class="ua-rows">
+      <ul class={showDelta ? 'ua-rows' : 'ua-rows ua-plain'}>
         {(all ? rows : rows.slice(0, 10)).map((r) => (
           <li key={r.key}>
             <span class="ua-name">{r.name}</span>
@@ -59,6 +60,17 @@ function Rows({ rows, empty, showDelta = true, goodUp }: { rows: Row[]; empty: s
         ))}
       </ul>
       {rows.length > 10 && <button type="button" class="ua-more" onClick={() => setAll(!all)}>{all ? '收合' : `顯示全部 ${rows.length} 項`}</button>}
+    </>
+  );
+}
+
+function Names({ names }: { names: string[] }): JSX.Element {
+  const [all, setAll] = useState(false);
+  if (!names.length) return <div class="od-note">每個功能都有人用</div>;
+  return (
+    <>
+      <ul class="ua-none">{(all ? names : names.slice(0, 10)).map((n) => <li key={n}>{n}</li>)}</ul>
+      {names.length > 10 && <button type="button" class="ua-more" onClick={() => setAll(!all)}>{all ? '收合' : `顯示全部 ${names.length} 項`}</button>}
     </>
   );
 }
@@ -149,12 +161,12 @@ function Home({ w, platform }: { w: UsageWindow; platform: Platform }): JSX.Elem
   const views = (c: typeof cur): number => Object.keys(c).reduce((n, k) => (k.startsWith('pv_') ? n + Math.max(0, c[k] ?? 0) : n), 0);
   const kpis: [string, string, number | null][] = [
     ['造訪', show(get(cur, 'visit')), delta(w, get(cur, 'visit'), get(prev, 'visit'))],
-    ['每天使用裝置', show(get(cur, 'dev_day') < 0 ? -1 : Math.round(get(cur, 'dev_day') / Math.max(1, w.curDays))), delta(w, get(cur, 'dev_day'), get(prev, 'dev_day'))],
+    ['平均每天裝置', show(get(cur, 'dev_day') < 0 ? -1 : Math.round(get(cur, 'dev_day') / Math.max(1, w.curDays))), delta(w, get(cur, 'dev_day'), get(prev, 'dev_day'))],
     ['頁面瀏覽', show(views(cur)), delta(w, views(cur), views(prev))],
     ['新裝置', show(get(cur, 'dev_new')), delta(w, get(cur, 'dev_new'), get(prev, 'dev_new'))],
   ];
   const plats = platformRows(w);
-  const max = Math.max(1, ...plats.map((p) => p.value));
+  const total = Math.max(1, get(w.cur.all, 'visit'));
   const r1 = returnRate(w, 'ret_1');
   const r7 = returnRate(w, 'ret_7');
   return (
@@ -177,7 +189,7 @@ function Home({ w, platform }: { w: UsageWindow; platform: Platform }): JSX.Elem
                   <span class="ua-name">{p.name}</span>
                   <span class="ua-val">{show(p.value)}</span>
                   <span class="ua-pct">{p.share === null ? '—' : `${p.share}%`}</span>
-                  <Bar ratio={Math.max(0, p.value) / max} />
+                  <Bar ratio={Math.max(0, p.value) / total} />
                 </li>
               ))}
             </ul>
@@ -208,7 +220,7 @@ function FlowCard({ flow, open, onToggle }: { flow: Flow; open: boolean; onToggl
             <li key={s.key}>
               <span class="ua-name">{s.name}</span>
               <span class="ua-val">{show(s.value)}</span>
-              <span class={s.worst ? 'ua-drop worst' : 'ua-drop'}>{s.drop === null ? '' : `−${s.drop}%`}</span>
+              <span class={s.worst ? 'ua-drop worst' : 'ua-drop'}>{s.drop === null ? '' : `流失 ${s.drop}%`}</span>
               <Bar ratio={s.ofFirst ?? 0} />
             </li>
           ))}
@@ -229,7 +241,7 @@ function Fails({ w, events }: { w: UsageWindow; events: CatalogEvents }): JSX.El
               <li key={r.key}>
                 <span class="ua-name">{r.name}</span>
                 <span class="ua-val">{r.errors}<small>／{show(r.total)} 次</small></span>
-                <span class={r.rate >= 5 ? 'ua-pct high' : 'ua-pct'}>{r.rate >= 10 ? Math.round(r.rate) : r.rate.toFixed(1)}%</span>
+                <span class={r.high ? 'ua-pct high' : 'ua-pct'}>{r.rate >= 10 ? Math.round(r.rate) : r.rate.toFixed(1)}%</span>
               </li>
             ))}
           </ul>
@@ -243,12 +255,24 @@ function Fails({ w, events }: { w: UsageWindow; events: CatalogEvents }): JSX.El
 const NOTES: Record<UsageTab, string[]> = {
   home: ['一台裝置每天只算一次；同一個人用兩支手機會算兩台。', '離開超過 30 分鐘再回來，算新的一次造訪。', '頁面還沒載入完就離開的不計。', '回來的比例只供參考，不含 iPhone 瀏覽器：Safari 會清掉太久沒用的紀錄。'],
   pages: ['停留只算畫面看得見的時間，切到背景就停止。', '後台頁面不在這裡，管理員的操作另外放在「功能」。'],
-  flows: ['每一步右邊是比上一步少了多少，紅字是流失最多的一步。', '次數不是人數，也不是報名筆數。', '30 分鐘沒動作就重新開始，填表太久再送出不會接上。', '登入會跳去 LINE，換到另一個 App 就接不上，數字偏低。', '只有新會員會看到資料視窗，不和上一步相比。', '從分享連結自動登入時，看不出中途離開。'],
+  flows: ['流失是和上一步相比，紅字是流失最多的一步。', '次數不是人數，也不是報名筆數。', '30 分鐘沒動作就重新開始，填表太久再送出不會接上。', '登入會跳去 LINE，換到另一個 App 就接不上，數字偏低。', '只有新會員會看到資料視窗，不和上一步相比。', '從分享連結自動登入時，看不出中途離開。'],
   features: ['只計成功的次數。', '移除簽到依紀錄筆數計，可能比按下的次數多。', '管理員的操作只統計 28 天。'],
-  fails: ['系統錯誤包含逾時與斷線。', '次數少於 20 的不列，避免一兩次就變成很高的比例。'],
+  fails: ['系統錯誤包含逾時與斷線。', '次數少於 20 的不列，避免一兩次就變成很高的比例。', '失敗不到 3 次的排在後面，不標紅。'],
 };
 
-export function UsageDashboardView({ windows, events, health, initialTab = 'home', initialPeriod = 28 }: ViewProps): JSX.Element {
+export function UsageDashboardView({ windows, ...rest }: ViewProps): JSX.Element {
+  if (!windows) {
+    return (
+      <div class="od-card ua-empty">
+        <b>還沒有數字</b>
+        <span>每天凌晨 03:20 整理前一天的使用情形</span>
+      </div>
+    );
+  }
+  return <Loaded windows={windows} {...rest} />;
+}
+
+function Loaded({ windows, events, health, initialTab = 'home', initialPeriod = 28 }: ViewProps & { windows: Record<Period, UsageWindow> }): JSX.Element {
   const [tab, setTab] = useState<UsageTab>(initialTab);
   const [period, setPeriod] = useState<Period>(initialPeriod);
   const [platform, setPlatform] = useState<Platform>('all');
@@ -296,9 +320,9 @@ export function UsageDashboardView({ windows, events, health, initialTab = 'home
               ))}
             </div>
             {mode === 'none' ? (
-              <ul class="ua-none">{none.map((r) => <li key={r.key}>{r.name}</li>)}</ul>
+              <Names names={none.map((r) => r.name)} />
             ) : mode === 'staff' && !w.staff ? (
-              <div class="od-note">管理員的操作請切到 28 天</div>
+              <div class="od-note">管理員的操作只有 28 天的統計，請把上方改成 28 天</div>
             ) : (
               <Rows key={mode} rows={featureRows(w, events, mode)} empty="這段期間沒有使用" showDelta={mode === 'top'} />
             )}
@@ -307,7 +331,7 @@ export function UsageDashboardView({ windows, events, health, initialTab = 'home
         {tab === 'fails' && <Fails w={w} events={events} />}
       </div>
       <details class="ua-notes">
-        <summary>數字怎麼算</summary>
+        <summary>數字怎麼算<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></svg></summary>
         <ul>{NOTES[tab].map((n) => <li key={n}>{n}</li>)}</ul>
       </details>
     </>

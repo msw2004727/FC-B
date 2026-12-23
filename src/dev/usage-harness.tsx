@@ -96,7 +96,7 @@ render(
             <h2>使用分析</h2>
             <span style="margin-left:auto;padding:.2rem .55rem;border-radius:6px;background:var(--warning);color:#111;font-size:.74rem;font-weight:800">示意資料</span>
           </div>
-          <UsageDashboardView windows={windows} events={events} health={{ updated: '今天 03:20', batches: 1284, stale: false }} initialTab={(q.get('tab') ?? 'home') as UsageTab} initialPeriod={(Number(q.get('period')) || 28) as Period} />
+          <UsageDashboardView windows={q.get('scene') === 'empty' ? null : windows} events={events} health={{ updated: '今天 03:20', batches: 1284, stale: false }} initialTab={(q.get('tab') ?? 'home') as UsageTab} initialPeriod={(Number(q.get('period')) || 28) as Period} />
         </section>
       </div>
     </main>
