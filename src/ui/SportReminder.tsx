@@ -64,7 +64,7 @@ export function SportReminder(): JSX.Element {
 
   useLayoutEffect(() => {
     const pick = (next: string, targetPath: string): boolean => {
-      reminding.current = next as typeof reminding.current;
+      reminding.current = next;
       setQuiet(false);
       if (next === 'all') {
         setPhase('idle');
@@ -86,6 +86,11 @@ export function SportReminder(): JSX.Element {
     setPhase('idle');
     setQuiet(false);
   }, [sport]);
+
+  // 換到不受影響的頁就當作唸過，回來不重複。
+  useEffect(() => {
+    if (!filtered) setQuiet(false);
+  }, [filtered]);
 
   useEffect(() => {
     if (phase === 'idle') return undefined;

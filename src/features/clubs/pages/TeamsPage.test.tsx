@@ -528,7 +528,7 @@ describe('TeamsPage M-114 filters', () => {
     const all = screen.getByRole('button', { name: 'clubs.showAllSports' });
     expect(all.hasAttribute('data-sport-all')).toBe(true);
     fireEvent.click(all);
-    expect(document.activeElement?.id).toBe('team-sport-filter');
+    expect(document.activeElement?.id).toBe('team-filter-toggle-btn');
     expect(getActiveSport()).toBe('all');
     await screen.findByRole('link', { name: 'Alpha' });
     act(() => { setActiveSport('football'); });

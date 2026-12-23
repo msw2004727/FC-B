@@ -674,8 +674,8 @@ export default function TeamsPage(): JSX.Element {
                   <>
                     <p style="margin:0 0 .6rem">{t('clubs.emptySport', { sport: getPickerSportLabel(applied.sportTag) })}</p>
                     <button type="button" class="team-sport-pill" data-sport-all="" onClick={() => {
-                      // 這顆按鈕按下就消失，焦點先交給運動選單。
-                      document.getElementById('team-sport-filter')?.focus({ preventScroll: true });
+                      // 這顆按鈕按下就消失，焦點先交給旁邊的搜尋鈕（不給原生選單：iPhone 可能因此自動展開）。
+                      document.getElementById('team-filter-toggle-btn')?.focus({ preventScroll: true });
                       setGlobalSport('all');
                     }}>
                       {t('clubs.showAllSports')}

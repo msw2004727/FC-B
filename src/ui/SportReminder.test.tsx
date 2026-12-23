@@ -154,6 +154,15 @@ describe('SportReminder 切換後提醒', () => {
     pick('tennis', '/teams');
     tick(900);
     expect(document.querySelector('[aria-live="polite"] .sport-reminder-sr')?.textContent).toContain('網球');
+    act(() => { go('/profile'); });
+    tick(0);
+    act(() => { go('/activities'); });
+    tick(600);
+    expect(document.querySelector('.sport-reminder-sr')).toBeNull();
+    act(() => { go('/teams'); });
+    pick('basketball', '/teams');
+    tick(900);
+    expect(document.querySelector('.sport-reminder-sr')?.textContent).toContain('籃球');
     act(() => { setActiveSport('all'); });
     tick(0);
     expect(document.querySelector('.sport-reminder-sr')).toBeNull();
