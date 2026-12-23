@@ -16,7 +16,7 @@ async function shoot({ tag, qs, theme }) {
   await page.waitForSelector('.ck button', { timeout: 30000 }); await page.waitForTimeout(500);
   if (tag.startsWith('sheet')) { await page.locator('[data-action="signup"]').first().click(); await page.waitForSelector('dialog .ck'); await page.waitForTimeout(500); }
   if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) bad.push(name);
-  btn[name] = await page.evaluate(() => [...new Set([...document.querySelectorAll('.ck-btn')].map((e) => { const s = getComputedStyle(e); return `${e.className} ${s.backgroundColor} ${s.color} ${s.fontSize}/${s.fontWeight}`; }))]);
+  btn[name] = await page.evaluate(() => [...new Set([...document.querySelectorAll('.ck-btn')].map((e) => { const s = getComputedStyle(e); return `${e.className} ${s.backgroundColor} ${s.color} ${s.fontSize}/${s.fontWeight} 寬${Math.round(e.getBoundingClientRect().width)}${e.scrollWidth > e.clientWidth ? ' 截字' : ''}`; }))]);
   await page.screenshot({ path: join(OUT, `${name}.png`) }); await ctx.close();
 }
 await Promise.all(Array.from({ length: 5 }, async () => { for (let j = jobs.shift(); j; j = jobs.shift()) await shoot(j); }));

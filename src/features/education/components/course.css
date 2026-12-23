@@ -179,7 +179,7 @@
   display: flex;
   gap: 10px;
 }
-.ck-btn-row > .ck-btn {
+.ck.ck .ck-btn-row > .ck-btn {
   flex: 1;
   max-width: none;
 }
@@ -237,7 +237,7 @@
   border-top: 1px solid var(--border);
   min-width: 0;
 }
-.ck-card-f .ck-btn {
+.ck.ck .ck-card-f .ck-btn {
   margin-left: auto;
 }
 .ck-cnt {
@@ -289,7 +289,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.ck-empty .ck-btn {
+.ck.ck .ck-empty .ck-btn {
   margin-top: 12px;
 }
 .ck.ck .ck-ghost {
@@ -422,7 +422,7 @@
   flex: 0 0 auto;
 }
 .ck-line-act .ck-chip,
-.ck-line-act .ck-btn {
+.ck.ck .ck-line-act .ck-btn {
   max-width: none;
 }
 .ck-seg {

@@ -21,4 +21,17 @@ describe('course.css：俱樂部頁內的課程按鈕（站長 12-23）', () => 
     });
     for (const name of ['btn', 'btn-o', 'btn-dis', 'btn-red', 'ghost', 'round', 'more', 'opt-add']) expect([...seen]).toContain(name);
   });
+
+  it('排版情境規則（底部按鈕列、課堂列、卡片、空狀態）的 class 數都比按鈕基底多，不會被反蓋', () => {
+    const contexts: string[] = [];
+    postcss.parse(css).walkRules((rule) => {
+      for (const sel of rule.selectors) {
+        const hit = /\.ck-(btn-row|line-act|card-f|empty)\s*>?\s*\.ck-btn$/.exec(sel);
+        if (!hit) continue;
+        contexts.push(hit[1]!);
+        expect(sel.match(/\.[\w-]+/g)!.length, sel).toBeGreaterThan(3);
+      }
+    });
+    expect(contexts.sort()).toEqual(['btn-row', 'card-f', 'empty', 'line-act']);
+  });
 });

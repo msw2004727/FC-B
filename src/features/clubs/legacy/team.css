@@ -276,9 +276,6 @@
   overflow: hidden;
   border-radius: var(--radius) var(--radius) 0 0;
 }
-.tc-card.tc-pinned .tc-card-media {
-  border-radius: var(--radius) var(--radius) 0 0;
-}
 .tc-card-media img {
   width: 100%;
   height: 100%;
