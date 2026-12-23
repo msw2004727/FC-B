@@ -9,6 +9,7 @@
     "education": "教学",
     "leisure": "休闲"
   },
+  "emptySport": "目前没有{sport}俱乐部",
   "loadError": "无法加载俱乐部资料，请重试。",
   "retry": "重试",
   "role": {

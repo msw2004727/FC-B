@@ -19,6 +19,7 @@ import { lt, useT } from '@/i18n/i18n';
 import { getLastKnownAuthUid } from '@/data/auth';
 import { useViewer } from '@/features/profile/data/viewer';
 import { toast } from '@/ui/Toast';
+import { getPickerSportLabel, useActiveSport } from '@/core/sport-filter';
 import { SPORTS } from '@/features/events/data/sports';
 import { MenuSelect } from '@/features/competitions/ui/menu-select';
 import type { CompetitionSport } from '@/features/competitions/data/types';
@@ -101,6 +102,8 @@ interface InAppSlotProps {
   onGate: (open: boolean, reason?: 'denied' | 'error' | 'chunk') => void;
   onReady?: () => void;
   statusSlot?: HTMLElement | null;
+  /** 選的運動站內沒有賽事時的內容；有值就不畫卡。 */
+  sportEmpty?: JSX.Element | null;
 }
 
 /** 站內賽事整區。字面常數關閉時，打包器連 InAppSection 的 chunk 一起刪。 */
@@ -164,7 +167,7 @@ export default function TournamentsPage(): JSX.Element {
   const [tab, setTab] = useState<TournamentCardTab>('all');
   const [showEnded, setShowEnded] = useState(true);
   // 賽事頁自己的運動篩選（站長 12-22）：和右上角全站運動各自獨立、不記住，每次進頁都是全部。
-  const [pickedSport, setSport] = useState('all');
+  const [sport, setSport] = useActiveSport();
   // 開關打開時閘門在背景判定。closed 只代表伺服器明確判定看不到（denied）：不畫切換、只看外部。
   // 讀取失敗、程式檔載入失敗、逾時都留在 pending 並記 inFailed：切換列保留，站內顯示失敗與重試
   // （顧問 §3.2062／§3.2063，站長 12-22 同意；取代 §3.368 P2-1「失敗或逾時當作沒過」）。
@@ -350,12 +353,14 @@ export default function TournamentsPage(): JSX.Element {
   const extSports = useMemo(() => sportsOfCards(cards), [cards]);
   // 看畫面實際畫的是哪一側：閘門沒過時 source 仍是 'in'，畫的卻是外部清單。
   const showExt = !(showInApp || pendingIn || showInFailure);
-  const sportKeys = showExt ? extSports : IN_APP_SPORTS;
-  // 選的運動在這份清單裡沒有（刪卡、改卡、重讀中）就當全部；讀完確定沒有時真的改回全部，之後補上那種運動也不會突然又篩起來。
-  const sport = sportKeys.includes(pickedSport) ? pickedSport : 'all';
-  useEffect(() => {
-    if (showExt && state === 'ready' && sport !== pickedSport) setSport('all');
-  }, [showExt, state, sport, pickedSport]);
+  // 運動和右上角是同一個值（站長 12-23，取代原本這頁自己選、清單沒有就退回全部）：清單沒有這項運動時不改選擇，改給一顆「看全部運動」。
+  const noSport = sport !== 'all' && !(showExt ? extSports : IN_APP_SPORTS).includes(sport);
+  const sportEmpty = noSport ? (
+    <>
+      <p>{t('tournaments.emptySport', { sport: getPickerSportLabel(sport) })}</p>
+      <Button variant="secondary" size="sm" data-sport-all="" onClick={() => setSport('all')}>{t('tournaments.showAllSports')}</Button>
+    </>
+  ) : null;
   const visible = useMemo(
     () => filterTournamentCards(cards, tab, showEnded, todayKey, sport),
     [cards, tab, showEnded, todayKey, sport],
@@ -483,8 +488,6 @@ export default function TournamentsPage(): JSX.Element {
     const path = tournamentsSourcePath(window.location.pathname, window.location.search, next);
     const go = location.route as undefined | ((url: string, replace?: boolean) => void);
     setFallbackSource(next);
-    // 另一側沒有這個運動就回到全部，切回來也不恢復。
-    if (!(next === 'in' ? IN_APP_SPORTS : extSports).includes(sport)) setSport('all');
     if (next === 'in' && source !== 'in') {
       if (inFailed === 'read') retryInApp();
       else if (!preferIn && !inAppReady) setCapTick((n) => n + 1);
@@ -568,7 +571,7 @@ export default function TournamentsPage(): JSX.Element {
               value={sport}
               options={[
                 { value: 'all', label: t('tournaments.sportAll') },
-                ...SPORTS.filter((item) => sportKeys.includes(item.key)).map((item) => ({ value: item.key, label: item.label })),
+                ...SPORTS.map((item) => ({ value: item.key, label: item.label })),
               ]}
               onChange={setSport}
               buttonText={sport === 'all' ? t('tournaments.sport') : undefined}
@@ -595,7 +598,7 @@ export default function TournamentsPage(): JSX.Element {
         {showStatusSlot ? <div class="cpl-segdd" ref={setStatusSlot} /> : null}
         </div>
         <div class="cpl-panel" role="tabpanel" id={showSourceTabs ? 'tournaments-source-panel' : undefined}>
-          {gateArmed ? <InAppCompetitionsSlot key={attempt} tab={tab} active={showInApp} fresh={attempt > 0} onGate={onGate} onReady={onInAppReady} statusSlot={showStatusSlot ? statusSlot : null} /> : null}
+          {gateArmed ? <InAppCompetitionsSlot key={attempt} sportEmpty={sportEmpty} tab={tab} active={showInApp} fresh={attempt > 0} onGate={onGate} onReady={onInAppReady} statusSlot={showStatusSlot ? statusSlot : null} /> : null}
           {showInFailure ? (
             <div class="cpl-xstatus" role="alert">
               <p>{t('tournaments.loadError')}</p>
@@ -657,7 +660,7 @@ export default function TournamentsPage(): JSX.Element {
               </div>
             ) : null}
             {state === 'ready' && visible.length === 0 ? (
-              <p class="cpl-xstatus">{t('tournaments.empty')}</p>
+              sportEmpty ? <div class="cpl-xstatus">{sportEmpty}</div> : <p class="cpl-xstatus">{t('tournaments.empty')}</p>
             ) : null}
 
             {visible.map((card) => {

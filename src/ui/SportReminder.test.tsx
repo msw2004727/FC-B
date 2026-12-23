@@ -54,9 +54,10 @@ afterEach(() => {
 });
 
 describe('SportReminder 切換後提醒', () => {
-  it.each(['/', '/activities', '/activities/', '/teams', '/team-manage'])('%s 切換到單一運動：接手提醒並出現泡泡', (path) => {
+  it.each(['/', '/activities', '/activities/', '/teams', '/team-manage', '/tournaments', '/tournaments/'])('%s 切換到單一運動：接手提醒並出現泡泡', (path) => {
     mount(path);
     expect(pick('football', path)).toBe(true);
+    tick(600);
     expect(bubble()?.closest('[aria-live="polite"]')).not.toBeNull();
     expect(bubble()?.textContent).toContain('目前只顯示足球');
   });
@@ -79,8 +80,8 @@ describe('SportReminder 切換後提醒', () => {
   });
 
   it('其他頁不接手；進到受影響的頁才出現，而且只出現一次', () => {
-    mount('/tournaments');
-    expect(pick('football', '/tournaments')).toBe(false);
+    mount('/messages');
+    expect(pick('football', '/messages')).toBe(false);
     tick(10_000);
     expect(bubble()).toBeNull();
     act(() => go('/activities'));
@@ -109,8 +110,37 @@ describe('SportReminder 切換後提醒', () => {
     act(() => go('/activities'));
     tick(300);
     expect(bubble()).not.toBeNull();
-    // 賽事詳情退回賽事清單，不受影響
-    expect(pick('football', '/tournaments')).toBe(false);
+    // 賽事詳情退回賽事清單，同樣由泡泡提醒
+    expect(pick('football', '/tournaments')).toBe(true);
+  });
+
+  it.each(['/teams', '/tournaments'])('%s 整頁沒有這項運動：畫面自己有按鈕，切換後與開站都不跳泡泡', (path) => {
+    mount(path);
+    // 俱樂部清單 300ms 後才套用篩選，按鈕晚一點才出現
+    expect(pick('tennis', path)).toBe(true);
+    tick(300);
+    expect(bubble()).toBeNull();
+    const empty = addModal('<button data-sport-all></button>');
+    tick(10_000);
+    expect(bubble()).toBeNull();
+    empty.remove();
+    tick(10_000);
+    expect(bubble()).toBeNull();
+    cleanup();
+    mount(path, 'tennis');
+    addModal('<button data-sport-all></button>');
+    tick(BOOT_DELAY_MS + 5_000);
+    expect(bubble()).toBeNull();
+  });
+
+  it('清單晚讀完才知道是空的：已出現的泡泡收掉', () => {
+    mount('/tournaments');
+    pick('tennis', '/tournaments');
+    tick(900);
+    expect(bubble()).not.toBeNull();
+    addModal('<button data-sport-all></button>');
+    tick(300);
+    expect(bubble()).toBeNull();
   });
 
   it('顯示中離開到不受影響的頁就收掉', () => {
@@ -146,7 +176,7 @@ describe('SportReminder 開站提醒', () => {
   });
 
   it('從不受影響的頁開站：進到受影響的頁才出現', () => {
-    mount('/tournaments', 'football');
+    mount('/profile', 'football');
     tick(10_000);
     expect(bubble()).toBeNull();
     act(() => go('/teams'));

@@ -7,7 +7,6 @@ import {
   getActiveSport,
   getPickerSportLabel,
   normalizeActiveSport,
-  resolveTeamSportFilterSync,
   setActiveSport,
   subscribeActiveSport,
   useActiveSport,
@@ -89,21 +88,5 @@ describe('sport-filter', () => {
       setActiveSport('volleyball');
     });
     expect(result.current[0]).toBe('volleyball');
-  });
-
-  it('resolves team sport filter sync matching legacy A _resolveTeamSportFilterSync', () => {
-    const forced = resolveTeamSportFilterSync('basketball', 'basketball', 'tennis', true);
-    expect(forced).toEqual({
-      value: 'tennis',
-      syncedGlobalSport: 'tennis',
-      effectiveSport: 'tennis',
-    });
-
-    const cleared = resolveTeamSportFilterSync('tennis', 'tennis', 'all', true);
-    expect(cleared).toEqual({
-      value: '',
-      syncedGlobalSport: '',
-      effectiveSport: '',
-    });
   });
 });

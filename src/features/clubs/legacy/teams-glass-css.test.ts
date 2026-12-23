@@ -41,12 +41,12 @@ describe('teams-glass.css：俱樂部列表液態光澤', () => {
     for (const r of rules) expect(r.selector, r.selector).toMatch(/#page-teams|\.legacy-ui\.teams-root/);
   });
 
-  it('不自創 CSS 變數、不用 color-mix、不用 backdrop-filter（只讀既有的 --accent、--tc-attention-color）', () => {
+  it('不自創 CSS 變數、不用 color-mix、不用 backdrop-filter（只讀既有的 --accent、--tc-attention-color、--text-secondary）', () => {
     expect(raw).not.toMatch(/(^|[;{\s])--[\w-]+\s*:/m);
     expect(raw).not.toMatch(/color-mix/);
     expect(raw).not.toMatch(/backdrop-filter/);
     const vars = new Set(raw.match(/var\(--[\w-]+/g) ?? []);
-    expect([...vars].sort()).toEqual(['var(--accent', 'var(--tc-attention-color'].sort());
+    expect([...vars].sort()).toEqual(['var(--accent', 'var(--tc-attention-color', 'var(--text-secondary'].sort());
   });
 
   it('卡片間距與活動卡同一天的間距相同（activity.css .tl-events-col gap）', () => {

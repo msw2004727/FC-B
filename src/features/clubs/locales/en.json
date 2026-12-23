@@ -9,6 +9,7 @@
     "education": "Training",
     "leisure": "Recreational"
   },
+  "emptySport": "No {sport} clubs yet",
   "loadError": "Could not load club information. Please retry.",
   "retry": "Retry",
   "role": {

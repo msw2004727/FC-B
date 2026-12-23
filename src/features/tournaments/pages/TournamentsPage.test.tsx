@@ -1,5 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { _resetSportFilterForTest, getActiveSport, setActiveSport } from '@/core/sport-filter';
+import { SPORTS } from '@/features/events/data/sports';
 import type { ViewerView } from '@/features/profile/data/viewer';
 import zhTw from '../locales/zh-TW.json';
 import type { TournamentCard } from '../data/card-model';
@@ -605,7 +607,9 @@ describe('回訪先顯示（記憶體快取，顧問 §3.233 ①）', () => {
   });
 });
 
-describe('運動選單（站長 12-22）', () => {
+describe('運動選單（站長 12-22；12-23 改成和右上角同步）', () => {
+  beforeEach(() => { localStorage.removeItem('sporthub_active_sport'); _resetSportFilterForTest(); });
+  afterEach(() => { cleanup(); localStorage.removeItem('sporthub_active_sport'); _resetSportFilterForTest(); });
   const button = () => document.querySelector<HTMLButtonElement>('.cpl-headdd .d2-dd__btn')!;
   const options = () => Array.from(document.querySelectorAll('.cpl-headdd [role="option"]')).map((el) => el.textContent);
   const choose = (label: string) => {
@@ -616,10 +620,10 @@ describe('運動選單（站長 12-22）', () => {
     docs: DOCS.map((d) => ({ id: d.id, data: () => ({ ...d.data, ...(d.id === 'tc_feda' ? { sport: 'football' } : d.id === 'tc_league' ? { sport: 'basketball' } : {}) }) })),
   });
 
-  it('列出清單裡有的運動；篩選不重讀；選回全部恢復', async () => {
+  it('列出全部運動；篩選不重讀；選回全部恢復', async () => {
     withSports();
     await renderLoaded();
-    expect(options()).toEqual(['全部運動', '足球', '籃球']);
+    expect(options()).toEqual(['全部運動', ...SPORTS.map((item) => item.label)]);
     expect(button().textContent).toBe('運動');
     expect(button().hasAttribute('data-on')).toBe(false);
     choose('籃球');
@@ -634,50 +638,60 @@ describe('運動選單（站長 12-22）', () => {
     expect(sdk.getDocs).toHaveBeenCalledTimes(1);
   });
 
-  it('不看也不改右上角的全站運動', async () => {
+  it('和右上角雙向同步；重新掛載後保留', async () => {
     withSports();
-    localStorage.setItem('sporthub_active_sport', 'tennis');
+    setActiveSport('basketball');
     await renderLoaded();
+    expect(button().textContent).toBe('籃球');
+    expect(names()).toEqual(['2027 春季聯賽']);
+    choose('足球');
+    expect(getActiveSport()).toBe('football');
+    expect(localStorage.getItem('sporthub_active_sport')).toBe('football');
+    act(() => { setActiveSport('all'); });
+    expect(names()).toHaveLength(3);
+    act(() => { setActiveSport('basketball'); });
+    cleanup();
+    await renderLoaded();
+    expect(names()).toEqual(['2027 春季聯賽']);
+  });
+
+  it('清單沒有這項運動：不改使用者的選擇，給「看全部運動」；分類沒中則是原本的文字', async () => {
+    withSports();
+    setActiveSport('tennis');
+    render(<TournamentsPage />);
+    await screen.findByText('目前沒有網球賽事');
+    expect(getActiveSport()).toBe('tennis');
+    expect(screen.queryByText('目前沒有賽事')).toBeNull();
+    const all = screen.getByRole('button', { name: '看全部運動' });
+    expect(all.hasAttribute('data-sport-all')).toBe(true);
+    fireEvent.click(all);
+    expect(getActiveSport()).toBe('all');
     expect(names()).toHaveLength(3);
     choose('籃球');
-    expect(localStorage.getItem('sporthub_active_sport')).toBe('tennis');
-    localStorage.removeItem('sporthub_active_sport');
+    fireEvent.click(screen.getByRole('tab', { name: '盃賽' }));
+    expect(screen.getByText('目前沒有賽事')).toBeTruthy();
+    expect(document.querySelector('[data-sport-all]')).toBeNull();
   });
 
-  it('舊卡都沒填運動：只有全部運動', async () => {
-    await renderLoaded();
-    expect(options()).toEqual(['全部運動']);
-  });
-
-  it('選中的運動最後一張卡被改掉：回到全部，不留空清單', async () => {
+  it('選中的運動最後一張卡被改掉：顯示空白畫面、不改選擇；補回後又看得到', async () => {
     withSports();
     mockUseViewer.mockReturnValue(MANAGER);
     await renderLoaded();
     choose('籃球');
-    fireEvent.click(screen.getByRole('button', { name: '編輯' }));
-    const select = document.getElementById('tc-sport') as HTMLSelectElement;
-    expect(select.value).toBe('basketball');
-    await fill('tc-sport', '');
-    fireEvent.click(document.getElementById('tc-save')!);
-    await waitFor(() => expect(names()).toHaveLength(3));
-    expect('sport' in mockSave.mock.calls[0]![0].write).toBe(false);
-    expect(button().textContent).toBe('運動');
-  });
-
-  it('選中的運動沒了就真的回到全部：之後補上那種運動，清單不會突然又篩起來', async () => {
-    withSports();
-    mockUseViewer.mockReturnValue(MANAGER);
-    await renderLoaded();
-    choose('籃球');
-    for (const value of ['', 'basketball']) {
+    const save = async (value: string) => {
       fireEvent.click(document.querySelector('[data-card-id="tc_league"] .cpl-xcard__edit')!);
       await fill('tc-sport', value);
       fireEvent.click(document.getElementById('tc-save')!);
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-      expect(names()).toHaveLength(3);
-      expect(button().textContent).toBe('運動');
-    }
-    expect(options()).toEqual(['全部運動', '足球', '籃球']);
+    };
+    await save('');
+    expect('sport' in mockSave.mock.calls[0]![0].write).toBe(false);
+    expect(screen.getByText('目前沒有籃球賽事')).toBeTruthy();
+    expect(getActiveSport()).toBe('basketball');
+    fireEvent.click(screen.getByRole('button', { name: '看全部運動' }));
+    await save('basketball');
+    choose('籃球');
+    expect(names()).toEqual(['2027 春季聯賽']);
   });
 
   it('新增表單：運動預設未指定，不自動帶足球；選了就送出', async () => {

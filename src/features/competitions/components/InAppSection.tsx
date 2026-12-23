@@ -124,6 +124,8 @@ export interface InAppSectionProps {
   onReady?: () => void;
   /** 賽事頁分類分段右邊放狀態選單的那一格（站長 11-24）；沒給就畫在篩選列。 */
   statusSlot?: HTMLElement | null;
+  /** 選的運動站內沒有賽事時的內容（賽事頁給）；有值就不畫卡。 */
+  sportEmpty?: JSX.Element | null;
   /** 重試掛載時 true：這次掛載第一次讀 launch／tester 不看快取。 */
   fresh?: boolean;
 }
@@ -145,6 +147,7 @@ function SectionBody({
   onReady,
   snapshot,
   statusSlot,
+  sportEmpty,
   fresh: freshMount,
 }: {
   actor: CpActor;
@@ -158,6 +161,7 @@ function SectionBody({
   /** null：不讀不寫本機清單快照（注入環境沒開）。 */
   snapshot: CpListSnapshotPorts | null;
   statusSlot?: HTMLElement | null;
+  sportEmpty?: JSX.Element | null;
   fresh?: boolean;
 }): JSX.Element | null {
   const cpDict = useCompetitionsT();
@@ -363,9 +367,10 @@ function SectionBody({
   const hasDraft = useMemo(() => cards.some((card) => card.statusMark === 'draft'), [cards]);
   // 籌備中的卡都不見了（開關跟著消失）時不套用這個篩選，但不改記住的選擇（取代先前「回預設開」的重設，DeepSeek 審 P3 的顧慮改這樣處理）：
   // 之後再出現籌備中的卡，就依記住的選擇藏起來，同時開關一定畫出來（顯示為關），使用者看得到、可以打開。
+  const noSport = !!sportEmpty;
   const visible = useMemo(
-    () => filterInAppCards(cards, tab, status, onlyMine, showDraft || !hasDraft),
-    [cards, tab, status, onlyMine, showDraft, hasDraft],
+    () => (noSport ? [] : filterInAppCards(cards, tab, status, onlyMine, showDraft || !hasDraft)),
+    [noSport, cards, tab, status, onlyMine, showDraft, hasDraft],
   );
   const onShowDraft = (value: boolean) => {
     setShowDraft(value);
@@ -475,6 +480,7 @@ function SectionBody({
       onDelete={canDelete ? (cid, name) => void onDelete(cid, name) : undefined}
       filtered={tab !== 'all' || status !== 'all' || onlyMine || (hasDraft && !showDraft)}
       statusSlot={statusSlot}
+      sportEmpty={sportEmpty}
       onRetry={publicFailed && phase === 'ready' ? () => setReloadTick((n) => n + 1) : undefined}
     />
     {showRemoval ? <MyDataRemoval ct={ct} actions={actions} onRemoved={() => void reloadMine()} /> : null}
@@ -539,6 +545,7 @@ function LiveInApp(props: InAppSectionProps): JSX.Element {
           onReady={props.onReady}
           snapshot={LIVE_SNAPSHOT}
           statusSlot={props.statusSlot}
+          sportEmpty={props.sportEmpty}
           fresh={props.fresh}
         />
       )}
@@ -562,6 +569,7 @@ export function InAppSection(props: InAppSectionProps): JSX.Element | null {
         onReady={props.onReady}
         snapshot={injected.listSnapshot ?? null}
         statusSlot={props.statusSlot}
+        sportEmpty={props.sportEmpty}
         fresh={props.fresh}
       />
     );

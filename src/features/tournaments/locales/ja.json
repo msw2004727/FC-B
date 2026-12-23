@@ -19,6 +19,8 @@
   "loadError": "載入失敗，請稍後重試",
   "retry": "重試",
   "empty": "目前沒有賽事",
+  "emptySport": "目前沒有{sport}賽事",
+  "showAllSports": "看全部運動",
   "edit": "編輯",
   "form": {
     "createTitle": "新增賽事",

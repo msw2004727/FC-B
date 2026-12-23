@@ -10,7 +10,10 @@ import { useT } from '@/i18n/i18n';
 import { toast } from '@/ui/Toast';
 
 /** 內容會跟著右上角運動篩選變動的頁面。 */
-const FILTERED_PATHS = new Set(['/', '/activities', '/teams', '/team-manage']);
+const FILTERED_PATHS = new Set(['/', '/activities', '/teams', '/team-manage', '/tournaments']);
+/** 可能整頁沒有這項運動的清單：畫面自己有「看全部運動」（[data-sport-all]），泡泡先等清單套用篩選再決定。 */
+const EMPTY_AWARE_PATHS = new Set(['/teams', '/tournaments']);
+const EMPTY_WAIT_MS = 500;
 /** 開站提醒晚一點出現：首頁的興趣九宮格約 1.2 秒後才跳，先讓它。 */
 export const BOOT_DELAY_MS = 2_500;
 export const VISIBLE_MS = 6_000;
@@ -29,8 +32,10 @@ const BLOCKERS = [
   '#line-avatar-topbar[aria-expanded="true"]',
 ].join(',');
 
+const trimPath = (path: string): string => path.replace(/\/+$/, '') || '/';
+
 function isFiltered(path: string): boolean {
-  return FILTERED_PATHS.has(path.replace(/\/+$/, '') || '/');
+  return FILTERED_PATHS.has(trimPath(path));
 }
 
 /** 有彈窗或面板開著，或運動鈕正被東西蓋住（沒有標記的全螢幕面板也算）。 */
@@ -58,7 +63,7 @@ export function SportReminder(): JSX.Element {
         setPhase('idle');
         return false;
       }
-      notBefore.current = 0;
+      notBefore.current = EMPTY_AWARE_PATHS.has(trimPath(targetPath)) ? Date.now() + EMPTY_WAIT_MS : 0;
       setPhase('waiting');
       return isFiltered(targetPath);
     };
@@ -80,6 +85,11 @@ export function SportReminder(): JSX.Element {
       return undefined;
     }
     const check = (): void => {
+      // 空白畫面已經有同樣作用的按鈕（站長 12-23 看過的預覽），不重複提醒。
+      if (Date.now() >= notBefore.current && document.querySelector('[data-sport-all]')) {
+        setPhase('idle');
+        return;
+      }
       const blocked = isBlocked();
       if (phase === 'waiting') {
         if (blocked || document.hidden || Date.now() < notBefore.current) return;

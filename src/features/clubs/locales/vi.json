@@ -9,6 +9,7 @@
     "education": "Đào tạo",
     "leisure": "Giải trí"
   },
+  "emptySport": "Chưa có câu lạc bộ {sport}",
   "loadError": "Không thể tải thông tin câu lạc bộ. Vui lòng thử lại.",
   "retry": "Thử lại",
   "role": {

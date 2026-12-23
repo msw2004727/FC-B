@@ -153,35 +153,6 @@ export function useActiveSport(): [string, (next: string) => string] {
   return [sport, setActiveSport];
 }
 
-/**
- * 照 A `team-list.js#_resolveTeamSportFilterSync`：
- * 計算俱樂部頁運動下拉與全站運動篩選的同步結果。
- */
-export function resolveTeamSportFilterSync(
-  currentValue: string,
-  syncedGlobalSport: string | undefined,
-  globalSport: string,
-  force = false,
-): {
-  value: string;
-  syncedGlobalSport: string;
-  effectiveSport: string;
-} {
-  const normalizedGlobal = globalSport && globalSport !== 'all' ? globalSport : '';
-  if (force || syncedGlobalSport === undefined || currentValue === syncedGlobalSport) {
-    return {
-      value: normalizedGlobal,
-      syncedGlobalSport: normalizedGlobal,
-      effectiveSport: normalizedGlobal,
-    };
-  }
-  return {
-    value: currentValue,
-    syncedGlobalSport: normalizedGlobal,
-    effectiveSport: currentValue || normalizedGlobal,
-  };
-}
-
 /** 測試用：重設狀態並由目前環境（URL／localStorage）重新初始化。 */
 export function _resetSportFilterForTest(): void {
   sportListeners.clear();

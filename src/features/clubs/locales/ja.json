@@ -9,6 +9,7 @@
     "education": "指導",
     "leisure": "レクリエーション"
   },
+  "emptySport": "{sport}のクラブはまだありません",
   "loadError": "クラブ情報を読み込めませんでした。再試行してください。",
   "retry": "再試行",
   "role": {
