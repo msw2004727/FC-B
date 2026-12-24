@@ -34,8 +34,8 @@ describe('runtime-config 的 usage 欄位', () => {
     expect(out).toEqual({ ...base, usage: 'staging', minBuild: 202612221200 });
   });
 
-  it('public/runtime-config.json 的 usage 為 off', () => {
+  it('public/runtime-config.json 的 usage 為 on（12-24 正式打開）', () => {
     const runtime = JSON.parse(readFileSync(RUNTIME_CONFIG_PATH, 'utf8'));
-    expect(runtime.usage).toBe('off');
+    expect(runtime.usage).toBe('on');
   });
 });

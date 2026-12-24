@@ -98,6 +98,8 @@ interface InAppSlotProps {
   sport: string;
   /** 選的運動站內沒有賽事時的內容；有沒有由站內區塊判斷。 */
   sportEmpty?: JSX.Element | null;
+  /** 站內先畫本機快照、還沒讀回時，篩選後沒有卡就畫這個。 */
+  listLoading?: JSX.Element | null;
 }
 
 /** 站內賽事整區。字面常數關閉時，打包器連 InAppSection 的 chunk 一起刪。 */
@@ -360,6 +362,17 @@ export default function TournamentsPage(): JSX.Element {
       <Button variant="secondary" size="sm" data-sport-all="" onClick={showAllSports}>{t('tournaments.showAllSports')}</Button>
     </>
   ) : null;
+  // 站內載入骨架：閘門與清單讀好前由這頁畫；先畫快照但篩選後沒有卡時由站內區塊畫。
+  const listLoading = (
+    <div class="cpl-skel" aria-busy="true" data-cp-pending-in="1">
+      <div class="reg-loading" role="status" style="white-space:nowrap">{t('tournaments.loading')}</div>
+      <div aria-hidden="true">
+        <div class="cpl-skel__card" />
+        <div class="cpl-skel__card" />
+        <div class="cpl-skel__card" />
+      </div>
+    </div>
+  );
   const visible = useMemo(
     () => filterTournamentCards(cards, tab, showEnded, todayKey, sport),
     [cards, tab, showEnded, todayKey, sport],
@@ -597,7 +610,7 @@ export default function TournamentsPage(): JSX.Element {
         {showStatusSlot ? <div class="cpl-segdd" ref={setStatusSlot} /> : null}
         </div>
         <div class="cpl-panel" role="tabpanel" id={showSourceTabs ? 'tournaments-source-panel' : undefined}>
-          {gateArmed ? <InAppCompetitionsSlot key={attempt} sport={sport} sportEmpty={sportEmpty} tab={tab} active={showInApp} fresh={attempt > 0} onGate={onGate} onReady={onInAppReady} statusSlot={showStatusSlot ? statusSlot : null} /> : null}
+          {gateArmed ? <InAppCompetitionsSlot key={attempt} sport={sport} sportEmpty={sportEmpty} listLoading={listLoading} tab={tab} active={showInApp} fresh={attempt > 0} onGate={onGate} onReady={onInAppReady} statusSlot={showStatusSlot ? statusSlot : null} /> : null}
           {showInFailure ? (
             <div class="cpl-xstatus" role="alert">
               <p>{t('tournaments.loadError')}</p>
@@ -606,16 +619,7 @@ export default function TournamentsPage(): JSX.Element {
               </button>
             </div>
           ) : null}
-          {pendingIn ? (
-            <div class="cpl-skel" aria-busy="true" data-cp-pending-in="1">
-              <div class="reg-loading" role="status" style="white-space:nowrap">{t('tournaments.loading')}</div>
-              <div aria-hidden="true">
-                <div class="cpl-skel__card" />
-                <div class="cpl-skel__card" />
-                <div class="cpl-skel__card" />
-              </div>
-            </div>
-          ) : null}
+          {pendingIn ? listLoading : null}
           {!showExt ? null : (
           <div class="cpl-xpanel">
             {/* 外部清單的外觀照 0.20261121a（8bbf5cea，11-21 01:00 正式站）：玻璃面板、「＋ 新增賽事」一列靠右、

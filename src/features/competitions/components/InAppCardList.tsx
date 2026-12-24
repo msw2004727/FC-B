@@ -196,6 +196,7 @@ export function InAppCardList({
   filtered,
   statusSlot,
   sportEmpty,
+  listLoading,
   onRetry,
 }: {
   cards: readonly InAppListCard[];
@@ -215,9 +216,11 @@ export function InAppCardList({
   filtered?: boolean;
   /** 賽事頁分類分段右邊那一格；有就把狀態選單畫進去。 */
   statusSlot?: HTMLElement | null;
-  /** 選的運動站內沒有賽事時的內容；讀取失敗優先。 */
+  /** 選的運動站內沒有賽事時的內容；讀取失敗、讀取中優先。 */
   sportEmpty?: JSX.Element | null;
-  /** 公開清單讀取失敗：清單是空的時不說「目前沒有賽事」，改顯示讀取失敗與重試（文案盤點 B10）。 */
+  /** 伺服器清單還沒讀回：清單是空的時畫這個。 */
+  listLoading?: JSX.Element | null;
+  /** 清單讀取失敗：清單是空的時不說「目前沒有賽事」，改顯示讀取失敗與重試（文案盤點 B10）。 */
   onRetry?: () => void;
 }): JSX.Element {
   const onlyMineId = useId();
@@ -321,7 +324,7 @@ export function InAppCardList({
           <p>{ct('loadFailed')}</p>
           <Button variant="secondary" size="sm" onClick={onRetry}>{ct('retry')}</Button>
         </div>
-      ) : sportEmpty ? <div class="cpl-xmsg">{sportEmpty}</div> : cards.length === 0 ? <p class="cpl-xmsg">{filtered ? ct('listEmptyFiltered') : ct('listEmpty')}</p> : null}
+      ) : cards.length === 0 && listLoading ? listLoading : sportEmpty ? <div class="cpl-xmsg">{sportEmpty}</div> : cards.length === 0 ? <p class="cpl-xmsg">{filtered ? ct('listEmptyFiltered') : ct('listEmpty')}</p> : null}
     </div>
   );
 }
