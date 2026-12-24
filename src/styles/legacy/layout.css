@@ -350,6 +350,7 @@
 }
 .sport-picker-item {
   width: 100%;
+  white-space: nowrap;
   display: flex; align-items: center; gap: .55rem;
   padding: .6rem .8rem;
   font-size: .82rem;

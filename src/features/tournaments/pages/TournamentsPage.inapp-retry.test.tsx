@@ -75,6 +75,7 @@ vi.mock('@/core/submit-guard', () => ({ isSubmitting: () => refreshCtl.isSubmitt
 vi.mock('@/i18n/i18n', () => ({
   // 「＋ 新增賽事」改用站內 Button（內含 Text，會讀目前語系）。
   getCurrentLocale: () => 'zh-TW',
+  t: (key: string) => key,
   useT: () => (key: string, params?: Record<string, unknown>) => {
     let text = dict[key] ?? key;
     for (const [name, value] of Object.entries(params ?? {})) text = text.replace(`{${name}}`, String(value));

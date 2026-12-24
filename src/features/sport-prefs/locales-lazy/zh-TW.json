@@ -15,27 +15,5 @@
   "removeOk": "移除",
   "toggle": "每日新活動",
   "saveFailed": "儲存失敗，請稍後再試",
-  "limit": "今天的操作次數已達上限，請明天再試",
-  "sport": {
-    "football": "足球",
-    "basketball": "籃球",
-    "pickleball": "匹克球",
-    "dodgeball": "美式躲避球",
-    "restaurant": "餐廳(觀賽)",
-    "escape_room": "密室逃脫",
-    "esports": "電玩電競",
-    "baseball_softball": "棒壘球",
-    "volleyball": "排球",
-    "table_tennis": "桌球",
-    "tennis": "網球",
-    "badminton": "羽球",
-    "hiking": "登山",
-    "running": "慢跑",
-    "cycling": "單車",
-    "motorcycle": "重機",
-    "skateboard": "滑板",
-    "dance": "舞蹈",
-    "yoga": "瑜伽",
-    "martial_arts": "武術"
-  }
+  "limit": "今天的操作次數已達上限，請明天再試"
 }

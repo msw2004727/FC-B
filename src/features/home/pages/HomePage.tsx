@@ -9,6 +9,7 @@ import { useEventFormPostSave } from '@/features/events/components/event-form/us
 import { useLegacyT } from '@/i18n/i18n';
 import { publicEventHref } from '@/features/events/data/presentation';
 import { SPORTS } from '@/features/events/data/sports';
+import { sportText } from '@/features/events/data/sport-name';
 import type { EventDoc } from '@/features/events/data/types';
 import { useEvents } from '@/features/events/data/use-events';
 import { getVisibleEvents } from '@/features/events/data/visibility';
@@ -321,7 +322,7 @@ export default function HomePage(): JSX.Element {
     const safeKey = setActiveSport(sportKey || 'all');
     if (safeKey && safeKey !== 'all') {
       const found = SPORTS.find((s) => s.key === safeKey);
-      toast.show({ message: lt('已切換到{sport}', undefined, { sport: found?.label ?? lt('此運動') }) });
+      toast.show({ message: lt('已切換到{sport}', undefined, { sport: found ? sportText(found.key) : lt('此運動') }) });
       location.route(`/activities?sport=${encodeURIComponent(safeKey)}`);
     } else {
       location.route('/activities');
@@ -517,8 +518,8 @@ export default function HomePage(): JSX.Element {
                 class={`home-sport-chip${item.key === activeSport ? ' active' : ''}`}
                 type="button"
                 data-home-sport={item.key}
-                aria-label={`${item.label} ${lt('{n} 個活動', undefined, { n: numberText(item.count) })}`}
-                title={item.label}
+                aria-label={`${sportText(item.key)} ${lt('{n} 個活動', undefined, { n: numberText(item.count) })}`}
+                title={sportText(item.key)}
                 onClick={() => handleSelectHomeSport(item.key)}
               >
                 <span
@@ -528,7 +529,7 @@ export default function HomePage(): JSX.Element {
                   <SportIcon sportKey={item.key} />
                 </span>
                 <span class="home-sport-chip-text">
-                  <span class="home-sport-chip-label">{item.label}</span>
+                  <span class="home-sport-chip-label">{sportText(item.key)}</span>
                   <span class="home-sport-chip-count">{lt('{n} 活動', undefined, { n: numberText(item.count) })}</span>
                 </span>
               </button>
@@ -728,7 +729,7 @@ export default function HomePage(): JSX.Element {
                     <option value="all">{lt('全部運動')}</option>
                     {SPORTS.map((s) => (
                       <option key={s.key} value={s.key}>
-                        {s.label}
+                        {sportText(s.key)}
                       </option>
                     ))}
                   </select>

@@ -56,6 +56,7 @@ import { PmFriendPicker, usePickerFriends } from './PmFriendPicker';
 import { renderPmMessageBody } from './pm-message-format';
 import { PmRoleTag, pmRoleCardClass, pmSpecialRole } from './pm-role';
 import { pmClock, pmDayKey, pmDayLabel, pmMillis } from './pm-time';
+import { pmSystemText } from './pm-system-text';
 import './pm-dialog.css';
 import './pm-group.css';
 
@@ -534,7 +535,7 @@ export function PmGroupDialog(): JSX.Element | null {
     }
     const message = row.message;
     if (message?.kind === 'system') {
-      const text = message.body || message.preview || '';
+      const text = pmSystemText(message.body || message.preview || '');
       nodes.push(<div key={row.key} class="pmg-system" role="note"><span data-no-translate>{text}</span></div>);
       return;
     }

@@ -6,7 +6,6 @@ import { GuestAvatarIcon } from '@/ui/GuestAvatarIcon';
 import { SHOW_EXP } from '@/core/exp-display';
 import {
   PICKER_SPORT_OPTIONS,
-  getPickerSportLabel,
   sportReminder,
   useActiveSport,
 } from '@/core/sport-filter';
@@ -18,6 +17,7 @@ import {
 } from '@/core/unavailable';
 import type { AuthUser } from '@/data/auth';
 import { readAvatarHint, writeAvatarHint } from '@/data/auth-hint';
+import { sportText } from '@/features/events/data/sport-name';
 import { eventSportTag } from '@/features/events/data/sports';
 import { useInboxBadgeCounts } from '@/features/inbox/data/inbox-badge';
 import { lt } from '@/i18n/i18n';
@@ -330,7 +330,7 @@ export function TopBar({
       closePicker();
       // 只在內容受影響的頁出提醒泡泡；其他頁或泡泡還沒載到時出吐司。
       if (!sportReminder.pick?.(nextSport, backTo ?? currentPath)) {
-        toast.show({ message: lt('已切換為 {sport}', undefined, { sport: lt(getPickerSportLabel(nextSport)) }) });
+        toast.show({ message: lt('已切換為 {sport}', undefined, { sport: sportText(nextSport) }) });
       }
 
       if (backTo && typeof location?.route === 'function') {
@@ -541,7 +541,7 @@ export function TopBar({
                           <SportIcon sportKey={item.key} />
                         )}
                       </span>
-                      <span>{lt(item.label)}</span>
+                      <span>{sportText(item.key)}</span>
                       <span class="sp-pulse" />
                     </button>
                   );

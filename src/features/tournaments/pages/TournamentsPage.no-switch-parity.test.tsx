@@ -43,6 +43,7 @@ vi.mock('@/features/competitions/components/InAppSection', async () => {
 
 vi.mock('@/i18n/i18n', () => ({
   getCurrentLocale: () => 'zh-TW',
+  t: (key: string) => key,
   useT: () => (key: string, params?: Record<string, unknown>) => {
     let text = dict[key] ?? key;
     for (const [name, value] of Object.entries(params ?? {})) text = text.replace(`{${name}}`, String(value));

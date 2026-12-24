@@ -10,7 +10,8 @@ import { ActionRingButton, useActionRingControl } from '@/ui/action-ring';
 import { useSportPrefsEnabled } from '@/features/sport-prefs/data';
 import { saveSportPrefs, SportPrefsCallError } from '@/features/sport-prefs/callables';
 import { FavSportTags } from '@/features/sport-prefs/ProfileBits';
-import { useSportPrefsT, sportName } from '@/features/sport-prefs/i18n';
+import { sportText } from '@/features/events/data/sport-name';
+import { useSportPrefsT } from '@/features/sport-prefs/i18n';
 import { ACCOUNT_DELETION_PATH, DeletionEntry } from '@/features/account-deletion/entry';
 import type { UserProfile } from '../../data/profile-model';
 import { updateProfileFields } from '../../data/profile-writes';
@@ -83,7 +84,7 @@ export function LegacyProfileInfoCard({
   const favAliveRef = useRef(true);
   useEffect(() => () => { favAliveRef.current = false; }, []);
   async function removeFav(key: string): Promise<void> {
-    const ok = await appConfirm(st('removeConfirm', { name: sportName(st, key) }), { okText: st('removeOk'), danger: true });
+    const ok = await appConfirm(st('removeConfirm', { name: sportText(key) }), { okText: st('removeOk'), danger: true });
     if (!ok) return;
     try {
       const r = await saveSportPrefs({ removeSport: key });

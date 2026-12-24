@@ -19,8 +19,9 @@ import { lt, useT } from '@/i18n/i18n';
 import { getLastKnownAuthUid } from '@/data/auth';
 import { useViewer } from '@/features/profile/data/viewer';
 import { toast } from '@/ui/Toast';
-import { getPickerSportLabel, useActiveSport } from '@/core/sport-filter';
+import { useActiveSport } from '@/core/sport-filter';
 import { SPORTS } from '@/features/events/data/sports';
+import { sportText } from '@/features/events/data/sport-name';
 import { MenuSelect } from '@/features/competitions/ui/menu-select';
 import { TournamentCardForm } from '../components/TournamentCardForm';
 import {
@@ -358,7 +359,7 @@ export default function TournamentsPage(): JSX.Element {
   };
   const sportEmpty = sport !== 'all' ? (
     <>
-      <p>{t('tournaments.emptySport', { sport: getPickerSportLabel(sport) })}</p>
+      <p>{t('tournaments.emptySport', { sport: sportText(sport) })}</p>
       <Button variant="secondary" size="sm" data-sport-all="" onClick={showAllSports}>{t('tournaments.showAllSports')}</Button>
     </>
   ) : null;
@@ -583,7 +584,7 @@ export default function TournamentsPage(): JSX.Element {
               value={sport}
               options={[
                 { value: 'all', label: t('tournaments.sportAll') },
-                ...SPORTS.map((item) => ({ value: item.key, label: item.label })),
+                ...SPORTS.map((item) => ({ value: item.key, label: sportText(item.key) })),
               ]}
               onChange={setSport}
               buttonText={sport === 'all' ? t('tournaments.sport') : undefined}

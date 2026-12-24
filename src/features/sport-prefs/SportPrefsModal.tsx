@@ -11,7 +11,8 @@ import { pushOverlay } from '@/core/overlay-back';
 import { toast } from '@/ui/Toast';
 import { batchCells, batchCount, devicePushOn, favPool, loadSportRank, orderedSports } from './data';
 import { saveSportPrefs, SportPrefsCallError, type SaveSportPrefsResult } from './callables';
-import { sportName, useSportPrefsT } from './i18n';
+import { sportText } from '@/features/events/data/sport-name';
+import { useSportPrefsT } from './i18n';
 import { usePageSwipe } from './use-page-swipe';
 import './sport-prefs.css';
 
@@ -145,7 +146,7 @@ export function SportPrefsModal({ uid, owned, onClose, onSaved, onSeen }: SportP
             onClick={side ? undefined : () => toggle(s.key)}
           >
             <SportIcon sportKey={s.key} className="spf-icon" />
-            <span class={`spf-name${sportName(t, s.key).length > 6 ? ' is-long' : ''}`}>{sportName(t, s.key)}</span>
+            <span class={`spf-name${sportText(s.key).length > 6 ? ' is-long' : ''}`}>{sportText(s.key)}</span>
             {on ? <Check /> : null}
           </button>
         );
@@ -227,10 +228,10 @@ export function SportPrefsModal({ uid, owned, onClose, onSaved, onSeen }: SportP
                     key={k}
                     type="button"
                     class="spf-tag"
-                    aria-label={t('unpick', { name: sportName(t, k) })}
+                    aria-label={t('unpick', { name: sportText(k) })}
                     onClick={() => toggle(k)}
                   >
-                    {sportName(t, k)}<span class="spf-tag-x" aria-hidden="true">×</span>
+                    {sportText(k)}<span class="spf-tag-x" aria-hidden="true">×</span>
                   </button>
                 ))}
               </div>
@@ -259,7 +260,7 @@ export function SportPrefsModal({ uid, owned, onClose, onSaved, onSeen }: SportP
         ) : (
           <div class="modal-body spf-saved">
             <div class="spf-saved-tags">
-              {savedTags.map((k) => <span key={k} class="spf-tag is-owned">{sportName(t, k)}</span>)}
+              {savedTags.map((k) => <span key={k} class="spf-tag is-owned">{sportText(k)}</span>)}
             </div>
             {pushOn ? null : (
               <>

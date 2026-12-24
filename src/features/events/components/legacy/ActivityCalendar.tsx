@@ -5,7 +5,7 @@ import { useEffect, useMemo } from 'preact/hooks';
 import type { LegacyEventDoc } from './TimelineEventCard';
 import type { RegistrationDoc } from '../../data/types';
 import { getViewerEventRegState } from '../../data/viewer-reg-state';
-import { getSportLabelByKey } from '../../data/sports';
+import { sportText } from '../../data/sport-name';
 import {
   WEEK_DAY_NAMES,
   buildMonthCells,
@@ -161,7 +161,7 @@ export default function ActivityCalendar(props: ActivityCalendarProps): JSX.Elem
                             <span
                               key={sportKey} class="evt-cal-sport-count-item"
                               style={`--sport-color:var(${getSportDef(sportKey).var})`}
-                              title={`${getSportLabelByKey(sportKey)} x${count}`}
+                              title={`${sportText(sportKey)} x${count}`}
                             >
                               {/* ASSUMPTION: 未附 A getSportIconSvg，使用 A 的 emoji 備援。 */}
                               <span class="sport-emoji evt-cal-sport-icon" aria-hidden="true">
