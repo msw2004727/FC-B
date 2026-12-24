@@ -117,7 +117,7 @@ function Page(): JSX.Element {
             />
             <main class="td-v2-content">
               <section class="td-v2-panel td-v2-panel-comp active" data-panel="comp">
-                <TeamCompTab stats={STATS} competitive={competitive} leaders={LEADERS} onOpenComp={noop} />
+                <TeamCompTab stats={STATS} competitive={competitive} football={new URLSearchParams(location.search).get('sport') !== 'other'} leaders={LEADERS} onOpenComp={noop} />
               </section>
             </main>
           </div>

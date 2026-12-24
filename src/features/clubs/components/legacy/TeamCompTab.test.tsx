@@ -43,14 +43,14 @@ const text = (root: Element, sel: string): string[] => Array.from(root.querySele
 
 describe('TeamCompTab', () => {
   it('沒有紀錄只出一行空狀態、不加副標', () => {
-    const { container } = render(<TeamCompTab stats={null} competitive leaders={null} onOpenComp={vi.fn()} />);
+    const { container } = render(<TeamCompTab stats={null} competitive football leaders={null} onOpenComp={vi.fn()} />);
     expect(container.querySelectorAll('.td-v2-card')).toHaveLength(1);
     expect(container.querySelector('.tc-empty')?.textContent).toBe('尚無站內賽事紀錄');
   });
 
   it('競技類：六張卡（含個人榜）、勝率環 58%、數字正確', () => {
     const leaders = { g: [{ name: '甲', value: 6 }], reg: [{ name: '乙', value: 12 }] };
-    const { container } = render(<TeamCompTab stats={STATS} competitive leaders={leaders} onOpenComp={vi.fn()} />);
+    const { container } = render(<TeamCompTab stats={STATS} competitive football leaders={leaders} onOpenComp={vi.fn()} />);
     expect(text(container, '.td-v2-section-head h3')).toEqual(['戰績', '攻守', '榮譽', '紀律', '個人榜', '參賽賽事']);
     expect(container.querySelector('.td-v2-donut strong')?.textContent).toBe('58%');
     expect(text(container, '.tc-tile strong')).toEqual(['21', '9', '+12', '4', '1', '第 1', '3', '6', '1']);
@@ -64,7 +64,7 @@ describe('TeamCompTab', () => {
   });
 
   it('非競技類沒有勝率環；沒有成員數據時不出個人榜', () => {
-    const { container } = render(<TeamCompTab stats={STATS} competitive={false} leaders={null} onOpenComp={vi.fn()} />);
+    const { container } = render(<TeamCompTab stats={STATS} competitive={false} football leaders={null} onOpenComp={vi.fn()} />);
     expect(container.querySelector('.td-v2-donut')).toBeNull();
     expect(container.textContent).not.toContain('勝率');
     expect(text(container, '.td-v2-section-head h3')).toEqual(['戰績', '攻守', '榮譽', '紀律', '參賽賽事']);
@@ -72,7 +72,7 @@ describe('TeamCompTab', () => {
 
   it('按需字典還沒到時先不畫卡片（不閃 key），到了才畫', async () => {
     _resetSubgroupDictForTest();
-    const { container } = render(<TeamCompTab stats={STATS} competitive leaders={null} onOpenComp={vi.fn()} />);
+    const { container } = render(<TeamCompTab stats={STATS} competitive football leaders={null} onOpenComp={vi.fn()} />);
     expect(container.querySelector('.tc-wrap')?.getAttribute('aria-busy')).toBe('true');
     expect(container.textContent).not.toContain('compTab.');
     await waitFor(() => expect(container.querySelector('.td-v2-section-head h3')?.textContent).toBe('戰績'));
@@ -80,10 +80,42 @@ describe('TeamCompTab', () => {
 
   it('incomplete 時頂端一行小字；點賽事列帶 cid', () => {
     const onOpen = vi.fn();
-    const { container } = render(<TeamCompTab stats={{ ...STATS, incomplete: true }} competitive leaders={null} onOpenComp={onOpen} />);
+    const { container } = render(<TeamCompTab stats={{ ...STATS, incomplete: true }} competitive football leaders={null} onOpenComp={onOpen} />);
     expect(container.querySelector('.tc-note')?.textContent).toBe('部分場次統計更新中');
     fireEvent.click(container.querySelector('.tc-comp-row[data-cid="c2"]') as HTMLElement);
     expect(onOpen).toHaveBeenCalledWith('c2');
+  });
+});
+
+describe('運動不同（站長 12-23 選甲 精簡）', () => {
+  const MIXED = parseClubCompStats({
+    club: { comps: 2, mp: 3, w: 2, d: 1, l: 0, gf: 64, ga: 52, champ: 0, best: 2 },
+    comps: [
+      { cid: 'c1', name: '冬季籃球賽', st: 'active', rank: 2, champ: 0, mp: 3, w: 2, d: 1, l: 0, gf: 64, ga: 52, endedMs: null },
+      { cid: 'c2', name: '秋季足球聯賽', st: 'ended', rank: null, champ: 0, mp: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, endedMs: 1, sportTag: 'football' },
+      { cid: 'c3', name: '新運動賽', st: 'ended', rank: null, champ: 0, mp: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, endedMs: 1, sportTag: 'quidditch' },
+    ],
+    active: [],
+  }) as ClubCompStats;
+
+  it('籃球俱樂部：收起攻守、紀律、進球榜、比分；運動不同的賽事只寫運動名稱', () => {
+    const leaders = { g: [{ name: '甲', value: 6 }], reg: [{ name: '乙', value: 12 }] };
+    const { container } = render(<TeamCompTab stats={MIXED} competitive football={false} leaders={leaders} onOpenComp={vi.fn()} />);
+    expect(text(container, '.td-v2-section-head h3')).toEqual(['戰績', '榮譽', '個人榜', '參賽賽事']);
+    expect(text(container, '.tc-leader-col h4')).toEqual(['登錄']);
+    expect(container.querySelector('.tc-pair')).toBeNull();
+    expect(text(container, '.tc-comp-sub')).toEqual(['第 2 名2勝 1和 0負', '足球', '其他']);
+  });
+
+  it('只有進球沒有登錄：精簡版不出空的個人榜', () => {
+    const { container } = render(<TeamCompTab stats={MIXED} competitive football={false} leaders={{ g: [{ name: '甲', value: 6 }], reg: [] }} onOpenComp={vi.fn()} />);
+    expect(container.querySelector('.tc-leaders')).toBeNull();
+  });
+
+  it('足球俱樂部：六張卡照舊，運動不同的賽事不寫戰績與比分', () => {
+    const { container } = render(<TeamCompTab stats={MIXED} competitive football leaders={null} onOpenComp={vi.fn()} />);
+    expect(text(container, '.td-v2-section-head h3')).toEqual(['戰績', '攻守', '榮譽', '紀律', '參賽賽事']);
+    expect(text(container, '.tc-comp-sub')).toEqual(['第 2 名2勝 1和 0負64:52', '足球', '其他']);
   });
 });
 
@@ -94,10 +126,10 @@ describe('TeamDetailV2Panels 賽事頁籤接線', () => {
   }
   const roster = [row('u1', '林一', 'u1'), row('u2', '張二', 'doc-u2')];
 
-  function renderPanels(membersStatus: 'ready' | 'guest') {
+  function renderPanels(membersStatus: 'ready' | 'guest', sportTag: string | undefined = 'football') {
     return render(
       <TeamDetailV2Panels
-        team={{ id: 'club' }}
+        team={{ id: 'club', sportTag }}
         activeTab="comp"
         tabKeys={new Set(['overview', 'members', 'comp'])}
         roster={roster}
@@ -128,6 +160,14 @@ describe('TeamDetailV2Panels 賽事頁籤接線', () => {
     await findAllByText('張二');
     expect(container.querySelector('.td-v2-panel-comp.active')).toBeTruthy();
     expect(text(container, '.tc-leader-col li')).toEqual(['1張二4 球', '2林一1 球', '1林一3 場', '2張二2 場']);
+  });
+
+  it.each([['籃球', 'basketball'], ['沒填', ''], ['不認得', 'quidditch']])('俱樂部運動%s：用精簡版，個人榜只剩登錄', async (_label, sportTag) => {
+    memberCard.members = { u1: { g: 1, reg: 3 }, 'doc-u2': { g: 4, reg: 2 } };
+    const { container, findAllByText } = renderPanels('ready', sportTag);
+    await findAllByText('張二');
+    expect(text(container, '.tc-leader-col li')).toEqual(['1林一3 場', '2張二2 場']);
+    expect(text(container, '.td-v2-panel-comp .td-v2-section-head h3')).toEqual(['戰績', '榮譽', '個人榜', '參賽賽事']);
   });
 
   it('未登入（成員區 guest）不出個人榜', () => {

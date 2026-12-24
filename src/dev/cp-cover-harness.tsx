@@ -120,7 +120,7 @@ function ListIn(): ComponentChildren {
 // ── 卡板封面（站長 11-21）：直接畫正式 InAppCardList 兩段——有封面卡板＋沒封面卡、沒封面卡板＋有縮圖卡 ──
 function boardCard(cid: string, patch: Partial<InAppListCard>): InAppListCard {
   return {
-    cid, name: '同榮盃', category: 'cup', phase: 'recruit', date: '12/06–12/07', venue: '新莊運動公園',
+    cid, name: '同榮盃', sport: 'football', category: 'cup', phase: 'recruit', date: '12/06–12/07', venue: '新莊運動公園',
     firstMatchAt: 1, line: { kind: 'deadline', date: '11/21 23:59' }, mine: false, ended: false, statusMark: null,
     cover: '', ...patch,
   };

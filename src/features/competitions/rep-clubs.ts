@@ -9,6 +9,7 @@
 // 俱樂部 id 只用 Firestore 文件路徑 id。後端與 Rules 只信路徑 id，不讀欄位 id。
 
 import { on } from '@/core/events';
+import { getSportKeySafe } from '@/features/events/data/sports';
 import { peekViewerTeamScan } from '@/features/profile/data/viewer-team-scan';
 import type { CpClub } from './access';
 
@@ -48,7 +49,8 @@ export function collectRepClubs(
     const name = String(doc.data.name || doc.data.teamName || '').trim();
     if (!id || !name) continue;
     if (clubs.some((club) => club.id === id)) continue;
-    clubs.push({ id, name });
+    const sportTag = getSportKeySafe(doc.data.sportTag);
+    clubs.push(sportTag ? { id, name, sportTag } : { id, name });
   }
   return clubs;
 }

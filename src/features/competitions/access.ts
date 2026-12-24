@@ -6,6 +6,8 @@ import type { CompetitionStatus, EntryStatus, HostType, StaffRole } from './data
 export interface CpClub {
   id: string;
   name: string;
+  /** 俱樂部的運動；沒填就沒有這個鍵。建賽時帶入預設值。 */
+  sportTag?: string;
 }
 
 /** claims 的 role。ASSUMPTION: 與 useViewer().role 相同，admin／super_admin 算管理員。 */

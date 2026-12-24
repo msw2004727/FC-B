@@ -34,7 +34,7 @@ vi.mock('@/features/competitions/components/InAppSection', async () => {
   const { useEffect } = await import('preact/hooks');
   const { h } = await import('preact');
   return {
-    InAppSection: (props: { tab: string; active: boolean; onGate?: (open: boolean, reason?: 'denied' | 'error' | 'chunk') => void; onReady?: () => void; statusSlot?: HTMLElement | null; sportEmpty?: JSX.Element | null }) => {
+    InAppSection: (props: { tab: string; active: boolean; onGate?: (open: boolean, reason?: 'denied' | 'error' | 'chunk') => void; onReady?: () => void; statusSlot?: HTMLElement | null; sport?: string; sportEmpty?: JSX.Element | null; listLoading?: JSX.Element | null }) => {
       useEffect(() => {
         slot.mounts += 1;
         if (slot.holdGate) return;
@@ -53,7 +53,7 @@ vi.mock('@/features/competitions/components/InAppSection', async () => {
         'data-tab': props.tab,
         'data-active': props.active ? '1' : '0',
         'data-slot': props.statusSlot ? props.statusSlot.className : '',
-      }, props.active ? props.sportEmpty : null);
+      }, props.active && props.sport === 'yoga' ? props.listLoading : props.active && props.sport !== 'football' ? props.sportEmpty : null);
     },
   };
 });
@@ -428,7 +428,7 @@ describe('「＋ 新增賽事」只在外部分頁（站長 11-20：站內不要
 describe('運動選單：站內、外部兩側', () => {
   afterEach(() => { cleanup(); localStorage.removeItem('sporthub_active_sport'); _resetSportFilterForTest(); });
 
-  it('兩側同一個值；站內沒有籃球時不畫卡、給「看全部運動」，切回外部仍是籃球', async () => {
+  it('兩側同一個值；選的運動與「看全部運動」都交給站內區塊，切回外部仍是籃球', async () => {
     sdk.getDocs.mockResolvedValue({ docs: DOCS.map((d, i) => ({ id: d.id, data: () => ({ ...d.data, sport: ['basketball', 'football', 'tennis'][i] }) })) });
     history.replaceState(null, '', '/tournaments?src=ext');
     render(<LocationProvider><TournamentsPage /></LocationProvider>);
@@ -455,5 +455,9 @@ describe('運動選單：站內、外部兩側', () => {
     await waitFor(() => expect(document.querySelector('[data-active="1"]')).toBeTruthy());
     expect(document.querySelector('[data-sport-all]')).toBeNull();
     expect(text()).toBe('足球');
+    // 載入骨架也交給站內區塊（先畫快照、篩選後沒有卡時用）；假元件在選瑜伽時畫它
+    expect(document.querySelector('.cpl-skel')).toBeNull();
+    choose('瑜伽');
+    expect(document.querySelectorAll('.cpl-skel')).toHaveLength(1);
   });
 });

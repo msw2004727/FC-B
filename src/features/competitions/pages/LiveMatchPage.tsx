@@ -300,24 +300,24 @@ export function LiveMatchScreen({
           }
           void readLog(true);
         }}
-      />
-      {match.status !== 'cancelled' && (match.live?.length || match.hl?.length) ? (
-        <div class="lvl-bar">
-          <LiveLinkChips
-            ct={ct}
-            links={match.live ?? []}
-            ended={match.status === 'finished' || match.status === 'confirmed' || match.status === 'walkover'}
-            onPick={(pick) => setVideo(liveRequest(ct, pick, [sideLabel(match.home, ct), sideLabel(match.away, ct)], match.live ?? []))}
-          />
-          {match.hl?.length ? (
-            <HighlightButton
+        media={match.status !== 'cancelled' && (match.live?.length || match.hl?.length) ? (
+          <div class="lvl-bar">
+            <LiveLinkChips
               ct={ct}
-              count={match.hl.length}
-              onClick={() => setVideo(highlightRequest(ct, `${sideLabel(match.home, ct)}　${match.status === 'scheduled' || match.status === 'postponed' ? 'vs' : `${match.score.home} : ${match.score.away}`}　${sideLabel(match.away, ct)}`, match.hl ?? []))}
+              links={match.live ?? []}
+              ended={match.status === 'finished' || match.status === 'confirmed' || match.status === 'walkover'}
+              onPick={(pick) => setVideo(liveRequest(ct, pick, [sideLabel(match.home, ct), sideLabel(match.away, ct)], match.live ?? []))}
             />
-          ) : null}
-        </div>
-      ) : null}
+            {match.hl?.length ? (
+              <HighlightButton
+                ct={ct}
+                count={match.hl.length}
+                onClick={() => setVideo(highlightRequest(ct, `${sideLabel(match.home, ct)}　${match.status === 'scheduled' || match.status === 'postponed' ? 'vs' : `${match.score.home} : ${match.score.away}`}　${sideLabel(match.away, ct)}`, match.hl ?? []))}
+              />
+            ) : null}
+          </div>
+        ) : null}
+      />
       <VideoDialogHost ct={ct} request={video} onClose={() => setVideo(null)} />
     </CpFrame>
   );

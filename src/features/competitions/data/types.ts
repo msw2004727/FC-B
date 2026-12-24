@@ -101,7 +101,10 @@ export interface CompetitionDoc {
   /** 瀏覽次數（cpParticipant recordView 計：每人每天一次，站長 12-11）。缺欄或格式不對是 0。 */
   viewCount?: number;
   name: string;
+  /** 記分規則，只有足球。畫面上的運動看 sportTag。 */
   sport: CompetitionSport;
+  /** 運動標籤（站長 12-23）。舊賽事沒有；讀取用 present.ts#sportTagOf，缺值視為足球。 */
+  sportTag?: string;
   hostType: HostType;
   hostTeamId: string | null;
   hostDisplay: string | null;
@@ -331,6 +334,8 @@ export interface CpMineItem {
   hidden?: boolean;
   /** 缺值視為 league。讀取時已用 categoryOf 補上。 */
   category: CompetitionCategory;
+  /** 賽事的運動標籤。舊索引沒有這欄，當足球。 */
+  sportTag?: string;
   /** 我在這場賽事登錄的名單列 id（後端 prepareMine 的 plIds）。公開名單沒有 uid，靠這個認出自己那一列。只收非空字串；沒有就省略。 */
   plIds?: string[];
 }

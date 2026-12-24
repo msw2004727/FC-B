@@ -3,6 +3,7 @@
 // 送出只送有變的鍵在 payload.ts#buildUpdateInput；權限與入口在 access.ts#canEditCompetition。
 
 import { shownCover } from '../data/cover';
+import { sportTagOf } from '../data/present';
 import { NO_ORGS, type CompetitionDoc, type CompetitionOrgs, type DivisionDoc, type StaffRole } from '../data/types';
 import { isPrimaryHostView } from '../delete-access';
 import { toDatetimeLocalValue } from '../format';
@@ -57,6 +58,7 @@ export function editDraftOf(source: EditSource): EditDraft & { hostTeamId: strin
   return {
     name: c.name,
     category: c.category,
+    sportTag: sportTagOf(c),
     hostType: c.hostType === 'club' ? 'club' : 'personal',
     hostTeamId: c.hostTeamId ?? '',
     hostDisplay: c.hostDisplay ?? '',

@@ -576,6 +576,9 @@ function beginViewerLoad(uid: string | null, force: boolean): void {
     publishViewer(createMinimalViewer(uid));
   }
 
+  // 要求重讀代表俱樂部資料已變：舊的掃描結果立刻作廢，讀回前與讀失敗都不再給賽事頁沿用（那邊沒有結果會自己查）。
+  if (force) clearViewerTeamScan();
+
   // 同一 uid 已在讀：後到的掛載／補讀合併，不再開一輪。refresh 必須重讀，不合併。
   if (!force && viewerInflight && viewerInflightUid === uid) return;
 

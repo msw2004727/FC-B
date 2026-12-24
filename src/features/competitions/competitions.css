@@ -353,6 +353,7 @@
 .d2-panel .ui-textarea label,
 .d2-panel .ui-radio-group__label { font-size: 13px; line-height: 20px; font-weight: 600; color: var(--d2-text-2); }
 .cps-root .ui-input label > small,
+.cps-root .ui-select label > small,
 .cps-root .ui-textarea label > small,
 .cps-root .ui-input [data-field-hint],
 .cps-root .ui-textarea [data-field-hint],

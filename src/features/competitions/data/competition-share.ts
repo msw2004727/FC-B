@@ -11,7 +11,9 @@ import { buildFlexInfoRow, buildShareUrl, getEventSportShareImageUrl } from '@/f
 import type { ShareChoice, ShareSheetLabels } from '@/features/events/components/legacy/ShareActionSheet';
 import type { CompetitionsT } from '../i18n';
 import { formatTaipeiShort } from '../format';
+import { sportSymbol } from '@/features/events/data/sports';
 import { formatInAppDates } from './list-cards';
+import { sportTagOf } from './present';
 import type { CompetitionCategory, CompetitionDoc } from './types';
 
 type PickerMessages = Parameters<
@@ -35,7 +37,7 @@ export interface RosterInvite {
 
 export type ShareCompetition = Pick<
   CompetitionDoc,
-  | 'id' | 'name' | 'sport' | 'category' | 'status' | 'visibility' | 'hidden' | 'deletingAt'
+  | 'id' | 'name' | 'sportTag' | 'category' | 'status' | 'visibility' | 'hidden' | 'deletingAt'
   | 'regOpenAt' | 'regCloseAt' | 'firstMatchAt' | 'lastMatchAt' | 'endedAt' | 'venues' | 'cover'
 >;
 
@@ -82,6 +84,12 @@ const CATEGORY_COLORS: Readonly<Record<CompetitionCategory, string>> = {
   cup: '#b45309',
   friendly: '#7c3aed',
 };
+
+/** 分類前面的運動符號；「其他」沒有符號。 */
+function sportMark(doc: Pick<CompetitionDoc, 'sportTag'>): string {
+  const tag = sportTagOf(doc);
+  return tag === 'other' ? '' : sportSymbol(tag) + ' ';
+}
 
 function categoryLabel(ct: CompetitionsT, category: CompetitionCategory): string {
   if (category === 'cup') return ct('categoryCup');
@@ -151,7 +159,7 @@ export function buildCompetitionShareAltText(
 export function competitionShareImage(doc: ShareCompetition): { url: string; aspectRatio: string } | null {
   const cover = doc.hidden ? null : doc.cover;
   if (cover?.url && /^https:\/\//i.test(cover.url)) return { url: cover.url, aspectRatio: '8:3' };
-  const sport = getEventSportShareImageUrl(doc.sport);
+  const sport = getEventSportShareImageUrl(sportTagOf(doc));
   return sport ? { url: sport, aspectRatio: '20:13' } : null;
 }
 
@@ -180,7 +188,7 @@ export function buildCompetitionFlexMessage(
           layout: 'horizontal',
           contents: [{
             type: 'text',
-            text: '⚽ ' + categoryLabel(ct, doc.category),
+            text: sportMark(doc) + categoryLabel(ct, doc.category),
             size: 'xs',
             color: '#ffffff',
             weight: 'bold',

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // 依附件撰寫；未在專案環境執行，不代表 TS／Vitest／瀏覽器驗收已通過。
 // 主席降職預覽為本段範圍外；本檔不執行遠端寫入或部署。
+import { on } from '@/core/events';
 import { act, cleanup, render } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ImageCropperProps } from '@/features/events/components/event-form/ImageCropper';
@@ -321,6 +322,26 @@ describe('useTeamForm', () => {
       expect(mode === 'create' ? submitCreateTeam : submitEditTeam).toHaveBeenCalledTimes(1);
     },
   );
+
+  it('編輯存檔成功且運動有改才請全站重讀檢視者；沒改、失敗都不發', async () => {
+    const refresh = vi.fn();
+    const off = on('viewer:refresh', refresh);
+    try {
+      render(<Harness {...props({ mode: 'edit', team: { id: 'old-team', captainUid: 'me', sportTag: 'football' } })} />);
+      await flush();
+      await act(async () => { await api.submit(); });
+      expect(submitEditTeam).toHaveBeenCalledTimes(1);
+      expect(refresh).not.toHaveBeenCalled();
+      act(() => api.setValue('sportTag', 'basketball'));
+      vi.mocked(submitEditTeam).mockResolvedValueOnce({ ok: false, message: '失敗' } as never);
+      await act(async () => { await api.submit(); });
+      expect(refresh).not.toHaveBeenCalled();
+      await act(async () => { await api.submit(); });
+      expect(refresh).toHaveBeenCalledTimes(1);
+    } finally {
+      off();
+    }
+  });
 
   it('新增初始值、文案、運動 key 與單次目錄載入', async () => {
     render(<Harness {...props()} />);

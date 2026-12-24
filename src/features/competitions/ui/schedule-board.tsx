@@ -550,19 +550,37 @@ export function DetailPhaseBody({
     });
   }
 
+  // 已結束的賽程與射手榜進頁就展開（站長 12-24）：各自動讀一次，讀好才展開；之後收合聽使用者的。
+  const autoSchedule = useRef(false);
+  const autoScorers = useRef(false);
+  const firstScorers = scorerState?.dvId || divisionChoices[0]?.id || '';
+  useEffect(() => {
+    if (phase !== 'done' || autoSchedule.current) return;
+    autoSchedule.current = true;
+    openFold();
+  }, [phase]);
+  useEffect(() => {
+    if (phase !== 'done' || autoScorers.current || !firstScorers) return;
+    autoScorers.current = true;
+    setDoneScorers(true);
+    onOpenScorers?.(firstScorers);
+  }, [phase, firstScorers]);
+
   if (phase === 'done') {
     const loadedRows = fullSchedule;
     const foldGroups = scheduleGroups(ct, loadedRows ?? [], divisions, now, venues);
+    // 一場都沒有就不展開，免得多一塊空白
+    const foldOpen = open && !!loadedRows?.length;
     const foldLabel = loadedRows ? ct('foldSchedule', { n: loadedRows.length }) : ct('tabSchedule');
     return (
       <>
         {/* 沒有積分（已取消、沒有分組賽）時不放空容器，免得頂部卡下面多一段 12px 間距（設計總監 04:56） */}
         {standings.length > 0 ? standingsNode : null}
-        {/* 已結束的「射手榜」：入口列卡（一列、右邊箭頭），按了在卡內原地展開 */}
+        {/* 已結束的「射手榜」：入口列卡，在卡內原地展開，預設展開；箭頭和賽程那一列同方向 */}
         <CpCard class="d2-rows d2-lines d2-lines--48">
           <Button
             variant="ghost"
-            trailing={<NextIcon />}
+            trailing={<span style={`display:flex;transform:rotate(${doneScorers ? -90 : 90}deg)`}><NextIcon /></span>}
             aria-expanded={doneScorers}
             onClick={() => {
               // 站長 11-30 回報第 8 項：原本每次都 setDoneScorers(true)，展開後收不起來；已展開時再按就收起（顧問 §3.995）
@@ -570,10 +588,9 @@ export function DetailPhaseBody({
                 setDoneScorers(false);
                 return;
               }
-              const id = scorerState?.dvId || divisionChoices[0]?.id || '';
-              if (!id) return;
+              if (!firstScorers) return;
               setDoneScorers(true);
-              onOpenScorers?.(id);
+              onOpenScorers?.(firstScorers);
             }}
           >{ct('tabScorers')}</Button>
           {doneScorers ? (
@@ -583,8 +600,8 @@ export function DetailPhaseBody({
         <CpCard class="d2-foldcard">
           <button
             type="button"
-            class={`cp3-fold${open ? ' cp3-fold--open' : ''}`}
-            aria-expanded={open}
+            class={`cp3-fold${foldOpen ? ' cp3-fold--open' : ''}`}
+            aria-expanded={foldOpen}
             onClick={() => {
               if (open) {
                 setOpen(false);
@@ -596,7 +613,7 @@ export function DetailPhaseBody({
             <span>{foldLabel}</span>
             <ChevronIcon />
           </button>
-          {open && loadedRows ? (
+          {foldOpen ? (
             <div>
               <MatchSchedule ct={ct} groups={foldGroups} standings={standings} crests={crests} clock={clock} onOpenMatch={onOpenMatch} readMatch={readMatch} />
             </div>

@@ -1,5 +1,5 @@
 // 站內清單本機快照接上站內區塊（顧問 §3.553 條件 2、5、6、7）。快照寫入守門、讀回時機、下架移除、當日摘要、閘門。
-import { act, cleanup, render, waitFor } from '@testing-library/preact';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { LocationProvider } from 'preact-iso';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { emit } from '@/core/events';
@@ -267,6 +267,192 @@ describe('讀回失敗', () => {
     await act(async () => { await new Promise((done) => setTimeout(done, 20)); });
     expect(shownCids()).toEqual(['warmlg']);
     expect(savedAt()).toBe(at);
+  });
+
+  // 顧問 12-24（R-UI-035）：快照裡沒有這項運動，不代表伺服器也沒有。讀取結果確定前不說「目前沒有」。
+  describe('運動選單選了快照裡沒有的運動', () => {
+    const basket = competition({ id: C('basket'), name: '籃球盃', hostTeamId: null, sportTag: 'basketball' });
+    const view = (repo: FakeCpRepo, sport: string, actor = guestActor) => {
+      const value = { actor, actions: idleActions(), now: NOW, repo, listSnapshot: guestPorts(actor.uid) } as CpInjectedEnv;
+      return (
+        <LocationProvider>
+          <CpEnvProvider value={value}>
+            <InAppSection sport={sport} sportEmpty={<p>目前沒有籃球賽事</p>} listLoading={<p>賽事載入中</p>} />
+          </CpEnvProvider>
+        </LocationProvider>
+      );
+    };
+    const seed = () => writeCpListSnapshot(null, 'public', { publicDocs: [warm], hosted: [], mine: [] });
+    const none = () => screen.queryByText('目前沒有籃球賽事');
+
+    it('讀回前畫載入中；讀回有就出卡', async () => {
+      seed();
+      const { repo, release } = slowRepo([warm, basket]);
+      render(view(repo, 'basketball'));
+      expect(await screen.findByText('賽事載入中')).toBeTruthy();
+      expect(none()).toBeNull();
+      await release();
+      await waitFor(() => expect(shownCids()).toEqual(['basket']));
+      expect(screen.queryByText('賽事載入中')).toBeNull();
+    });
+
+    it('讀回真的沒有，才說目前沒有', async () => {
+      seed();
+      const { repo, release } = slowRepo([warm]);
+      render(view(repo, 'basketball'));
+      expect(await screen.findByText('賽事載入中')).toBeTruthy();
+      await release();
+      expect(await screen.findByText('目前沒有籃球賽事')).toBeTruthy();
+      expect(screen.queryByText('賽事載入中')).toBeNull();
+    });
+
+    it('讀取失敗停在快照：說讀取失敗並可重試，不說目前沒有；有卡的運動照舊看得到；重試成功就出卡', async () => {
+      seed();
+      const { repo, release } = slowRepo([warm, basket], { fail: true });
+      const page = render(view(repo, 'basketball'));
+      expect(await screen.findByText('賽事載入中')).toBeTruthy();
+      await release();
+      expect(await screen.findByText('讀取失敗')).toBeTruthy();
+      expect(none()).toBeNull();
+      expect(screen.queryByText('賽事載入中')).toBeNull();
+      page.rerender(view(repo, 'football'));
+      expect(shownCids()).toEqual(['warmlg']);
+      expect(screen.queryByText('讀取失敗')).toBeNull();
+      page.rerender(view(repo, 'basketball'));
+      repo.listPublic = async () => [warm, basket];
+      fireEvent.click(screen.getByRole('button', { name: '重試' }));
+      await waitFor(() => expect(shownCids()).toEqual(['basket']));
+      expect(screen.queryByText('讀取失敗')).toBeNull();
+    });
+
+    it('公開清單讀到、我的清單讀取失敗：也不能說目前沒有', async () => {
+      const { repo, release } = slowRepo([warm], { mineFail: true });
+      render(view(repo, 'basketball', memberActor as typeof guestActor));
+      await release();
+      expect(await screen.findByText('讀取失敗')).toBeTruthy();
+      expect(none()).toBeNull();
+    });
+
+    it('換帳號不沿用上一個人的讀取失敗：新帳號讀回前畫載入中', async () => {
+      seed();
+      const failed = slowRepo([warm], { fail: true });
+      const page = render(view(failed.repo, 'basketball'));
+      await failed.release();
+      expect(await screen.findByText('讀取失敗')).toBeTruthy();
+      writeCpListSnapshot('uid_member', 'public', { publicDocs: [warm], hosted: [], mine: [] });
+      const next = slowRepo([warm]);
+      page.rerender(view(next.repo, 'basketball', memberActor as typeof guestActor));
+      expect(await screen.findByText('賽事載入中')).toBeTruthy();
+      expect(screen.queryByText('讀取失敗')).toBeNull();
+    });
+  });
+
+  // 獨立審查 P2：同俱樂部別人建的籌備中賽事只會從俱樂部主辦清單來，那份還沒回或讀取失敗也不能下結論。
+  describe('俱樂部主辦清單', () => {
+    const draft = competition({ id: C('draft'), name: '籌備中的籃球賽', hostType: 'club', hostTeamId: 'team_a', sportTag: 'basketball', status: 'draft' });
+    const rep = { ...memberActor, repClubs: [{ id: 'team_a', name: '示範隊' }] };
+    const view = (repo: FakeCpRepo, sport: string, actor: Record<string, unknown> = rep) => {
+      const value = { actor, actions: idleActions(), now: NOW, repo, listSnapshot: guestPorts('uid_member') } as unknown as CpInjectedEnv;
+      return (
+        <LocationProvider>
+          <CpEnvProvider value={value}>
+            <InAppSection sport={sport} sportEmpty={<p>目前沒有籃球賽事</p>} listLoading={<p>賽事載入中</p>} />
+          </CpEnvProvider>
+        </LocationProvider>
+      );
+    };
+    const none = () => screen.queryByText('目前沒有籃球賽事');
+    const savedIds = () => (JSON.parse(localStorage.getItem(CP_LIST_SNAPSHOT_KEY) ?? '{}') as { rows?: { id: string }[] }).rows?.map((row) => short(row.id)).sort();
+
+    it('主辦清單還沒回：畫載入中，本機快照先不改寫；回來就出卡', async () => {
+      writeCpListSnapshot('uid_member', 'public', { publicDocs: [warm], hosted: [draft], mine: [] });
+      const { repo, release } = slowRepo([warm]);
+      const host = deferred();
+      repo.listByHostTeam = async () => { await host.promise; return [draft]; };
+      render(view(repo, 'basketball'));
+      await waitFor(() => expect(shownCids()).toEqual(['draft']));
+      await release();
+      expect(await screen.findByText('賽事載入中')).toBeTruthy();
+      expect(none()).toBeNull();
+      await flush();
+      expect(savedIds()).toEqual(['draft', 'warmlg']);
+      await act(async () => { host.resolve(); });
+      await waitFor(() => expect(shownCids()).toEqual(['draft']));
+    });
+
+    it('主辦清單讀取失敗：讀取失敗並可重試，不改寫快照；重試時畫載入中，成功就出卡', async () => {
+      writeCpListSnapshot('uid_member', 'public', { publicDocs: [warm], hosted: [draft], mine: [] });
+      const { repo, release } = slowRepo([warm]);
+      repo.listByHostTeam = async () => { throw new Error('offline'); };
+      render(view(repo, 'basketball'));
+      await release();
+      expect(await screen.findByText('讀取失敗')).toBeTruthy();
+      expect(none()).toBeNull();
+      await flush();
+      expect(savedIds()).toEqual(['draft', 'warmlg']);
+      const again = deferred();
+      repo.listPublic = async () => { await again.promise; return [warm]; };
+      repo.listByHostTeam = async () => [draft];
+      fireEvent.click(screen.getByRole('button', { name: '重試' }));
+      expect(await screen.findByText('賽事載入中')).toBeTruthy();
+      expect(screen.queryByText('讀取失敗')).toBeNull();
+      expect(none()).toBeNull();
+      await act(async () => { again.resolve(); });
+      await waitFor(() => expect(shownCids()).toEqual(['draft']));
+    });
+
+    it('還在查代表哪些俱樂部、或還在確認登入：也先畫載入中', async () => {
+      const { repo, release } = slowRepo([warm]);
+      const page = render(view(repo, 'basketball', { ...rep, repClubs: [], repClubsPending: true }));
+      await release();
+      expect(await screen.findByText('賽事載入中')).toBeTruthy();
+      // 其他清單都讀完了，仍停在載入中（不是換畫面的那一瞬間）
+      await flush();
+      await flush();
+      expect(screen.getByText('賽事載入中')).toBeTruthy();
+      expect(none()).toBeNull();
+      page.rerender(view(repo, 'basketball', { ...rep, repClubs: [] }));
+      expect(await screen.findByText('目前沒有籃球賽事')).toBeTruthy();
+      page.unmount();
+      render(view(repo, 'basketball', { ...memberActor, uid: null, authPending: true }));
+      expect(await screen.findByText('賽事載入中')).toBeTruthy();
+      // 其他清單都讀完了，仍停在載入中（不是換畫面的那一瞬間）
+      await flush();
+      await flush();
+      expect(screen.getByText('賽事載入中')).toBeTruthy();
+      expect(none()).toBeNull();
+    });
+
+    it('我的清單失敗後重試，換主辦清單失敗：已讀到的主辦賽事留著', async () => {
+      const { repo, release } = slowRepo([warm], { mineFail: true });
+      repo.listByHostTeam = async () => [draft];
+      const page = render(view(repo, 'tennis'));
+      await release();
+      expect(await screen.findByText('讀取失敗')).toBeTruthy();
+      await flush();
+      const host = vi.fn(async (): Promise<CompetitionDoc[]> => { throw new Error('offline'); });
+      repo.listByHostTeam = host;
+      repo.listMine = async () => [];
+      fireEvent.click(screen.getByRole('button', { name: '重試' }));
+      await waitFor(() => expect(host).toHaveBeenCalled());
+      expect(await screen.findByText('讀取失敗')).toBeTruthy();
+      page.rerender(view(repo, 'basketball'));
+      expect(shownCids()).toEqual(['draft']);
+    });
+
+    it('我的清單失敗後重試，換公開清單失敗：已讀到的公開賽事留著', async () => {
+      const { repo, release } = slowRepo([warm], { mineFail: true });
+      const page = render(view(repo, 'basketball', memberActor as unknown as Record<string, unknown>));
+      await release();
+      expect(await screen.findByText('讀取失敗')).toBeTruthy();
+      repo.listPublic = async () => { throw new Error('offline'); };
+      repo.listMine = async () => [];
+      fireEvent.click(screen.getByRole('button', { name: '重試' }));
+      await flush();
+      expect(await screen.findByText('讀取失敗')).toBeTruthy();
+      page.rerender(view(repo, 'football', memberActor as unknown as Record<string, unknown>));
+      expect(shownCids()).toEqual(['warmlg']);
+    });
   });
 
   it('公開清單讀取失敗而畫面上沒有快照：照舊畫讀到的我的賽事，但不拿這半份清單蓋掉本機快照', async () => {
