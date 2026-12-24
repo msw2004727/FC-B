@@ -59,7 +59,7 @@
     "failed": "Không lưu được. Vui lòng thử lại sau"
   },
   "firstLogin": {
-    "alert": "Một số hoạt động có thể đặt điều kiện theo giới tính hoặc tuổi. Vui lòng điền thông tin liên quan để hệ thống kiểm tra.",
+    "alert": "Một số hoạt động giới hạn giới tính hoặc độ tuổi. Bạn chỉ cần điền khi đăng ký hoạt động đó.",
     "eventNeeds": "Hoạt động này cần",
     "eventMissing": "Vui lòng điền thông tin hoạt động này cần",
     "birthdayPartial": "Chọn đủ ngày, tháng, năm sinh hoặc để trống hết",

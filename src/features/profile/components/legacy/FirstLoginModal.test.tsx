@@ -140,7 +140,7 @@ describe('LegacyFirstLoginModal（M-130 照 A index.html#first-login-modal）', 
 
   it('上方說明只提性別與年齡，不說地區是條件', () => {
     renderModal();
-    expect(document.querySelector('.fl-alert')?.textContent).toBe('部分活動可能會依性別或年齡設定參與條件，請協助填寫相關資料以利系統判定。');
+    expect(document.querySelector('.fl-alert')?.textContent).toBe('部分活動有性別或年齡限制，報名那場時才需要填。');
   });
 
   it.each([[true, '填了只通知你所在縣市的新活動'], [false, undefined]])('新活動通知開放＝%s：地區說明 %s', (on, hint) => {
