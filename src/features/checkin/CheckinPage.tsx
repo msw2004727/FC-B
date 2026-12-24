@@ -297,6 +297,7 @@ export default function CheckinPage() {
               entry={sessionEntry}
               context={context}
               mode={mode}
+              onMode={setMode}
             />
           ) : (
             <>

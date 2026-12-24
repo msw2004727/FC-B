@@ -2701,6 +2701,8 @@ function EventDetailSession({
                 event={event}
                 loggedIn={Boolean(viewer.uid)}
                 registrations={teamSplitEnabled ? teamDisplayRegistrations : snapshot.registrations}
+                viewerUid={viewer.uid}
+                viewerRegistrations={owned}
                 canScan={() => Boolean(
                   currentViewer.current.uid
                   && canManageDetailAttendanceRecords(currentViewer.current, snapshot.event)

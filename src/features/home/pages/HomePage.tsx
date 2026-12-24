@@ -288,7 +288,7 @@ export default function HomePage(): JSX.Element {
     toast.show({ message: UNAVAILABLE_FEATURE_MSG });
   }
 
-  async function handleAddToCalendar(event: EventDoc): Promise<void> {
+  async function handleAddToCalendar(event: EventDoc, waitlisted: boolean): Promise<void> {
     const controller = calendarAbort.current;
     if (!controller || controller.signal.aborted || calendarBusy.current) return;
     calendarBusy.current = true;
@@ -296,6 +296,7 @@ export default function HomePage(): JSX.Element {
       await addNextActivityToCalendar(event, {
         signal: controller.signal,
         showToast: (message) => toast.show({ message }),
+        waitlisted,
       });
     } catch {
       if (!controller.signal.aborted) {
@@ -489,7 +490,7 @@ export default function HomePage(): JSX.Element {
           onCreateEvent={handleOpenCreateEvent}
           createBusy={createEntry.busy}
           onOpenDetail={handleOpenEventDetail}
-          onAddToCalendar={(event) => void handleAddToCalendar(event)}
+          onAddToCalendar={(event, waitlisted) => void handleAddToCalendar(event, waitlisted)}
           activeEvents={nextActive ?? (eventsData.refreshing ? 'pending' : undefined)}
         />
 

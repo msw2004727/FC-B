@@ -380,6 +380,13 @@ async function loadWithScopedRegistrationQuery(
   };
 }
 
+/** 最近一次讀取是否每個查詢都從伺服器成功拿到。iPhone 小工具只在完整時才說「沒有下一場」。 */
+const completeReads = new Set<string>();
+
+export function nextActivityReadIncomplete(uid: string): boolean {
+  return !completeReads.has(uid);
+}
+
 export async function loadNextActivityInputs(
   deps: NextActivityDeps,
   uid: string,
@@ -389,17 +396,35 @@ export async function loadNextActivityInputs(
 
   const getFB = deps.getFirebase ?? defaultGetFirebase;
   const logger: NextActivityLogger = deps.logger ?? console;
-  const [{ db }, sdk] = await Promise.all([getFB(), loadFirestoreSdk()]);
+  completeReads.delete(safeUid);
+  const [{ db }, base] = await Promise.all([getFB(), loadFirestoreSdk()]);
+  // 各查詢失敗時照舊回空結果給畫面；另外記下這次不完整（含離線只拿到快取）
+  let incomplete = false;
+  const getDocs = async (target: Query<DocumentData>) => {
+    try {
+      const snap = await base.getDocs(target);
+      if (snap.metadata?.fromCache) incomplete = true;
+      return snap;
+    } catch (err) {
+      incomplete = true;
+      throw err;
+    }
+  };
+  const sdk = { ...base, getDocs: getDocs as FirestoreSdk['getDocs'] };
+  const done = (inputs: NextActivityInputs): NextActivityInputs => {
+    if (!incomplete) completeReads.add(safeUid);
+    return inputs;
+  };
 
   const activeEvents = deps.activeEvents;
   if (Array.isArray(activeEvents)) {
     if (activeEvents.length >= ACTIVE_EVENTS_LIST_CAP) {
       logger.warn('[NextActivity] active event list may be incomplete; using registration query fallback');
       reportLimitOncePerDay('next-activity-active-list-incomplete', 'active event list may be incomplete');
-      return loadWithRegistrationQuery(db, sdk, safeUid, logger);
+      return done(await loadWithRegistrationQuery(db, sdk, safeUid, logger));
     }
-    return loadWithScopedRegistrationQuery(db, sdk, safeUid, logger, activeEvents);
+    return done(await loadWithScopedRegistrationQuery(db, sdk, safeUid, logger, activeEvents));
   }
 
-  return loadWithRegistrationQuery(db, sdk, safeUid, logger);
+  return done(await loadWithRegistrationQuery(db, sdk, safeUid, logger));
 }

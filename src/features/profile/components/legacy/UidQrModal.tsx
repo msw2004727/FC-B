@@ -4,6 +4,7 @@ import { on } from '@/core/events';
 import type { AuthUser } from '@/data/auth';
 import { useUserRoles } from '@/data/user-roles';
 import { toast } from '@/ui/Toast';
+import type { AppWindow } from '@/features/ios-app/types';
 import { buildIdentityQrPayload, renderQrToCanvas } from '../../data/qr';
 import { useViewer } from '../../data/viewer';
 import './profile-modal-glass.css';
@@ -32,6 +33,10 @@ interface NavigatorWithWakeLock {
 const QR_SIZE_PX = 270;
 const CACHE_KEY_UID = 'shub_qr_uid';
 const CACHE_KEY_DATA = 'shub_qr_data';
+
+/** iPhone App 有功能通道（舊版 App、瀏覽器、LINE、Android 都沒有）。 */
+const hasAppChannel = (): boolean =>
+  Boolean((window as AppWindow).webkit?.messageHandlers?.toosterxApp);
 
 function canViewRawUidRole(role: string | undefined): boolean {
   return role === 'admin' || role === 'super_admin';
@@ -84,7 +89,7 @@ export function UidQrModal({
   loginPending = false,
   defaultOpen = false,
 }: UidQrModalProps = {}): JSX.Element {
-  const [open, setOpen] = useState(defaultOpen);
+  const [open, setOpen] = useState(() => defaultOpen && !hasAppChannel());
   const viewer = useViewer();
   // ASSUMPTION: 若 App 有傳 user，以 user.uid 為準（登出時立即為 null）；未傳時使用 viewer.uid。
   const effectiveUid = (user !== undefined ? user?.uid : viewer.uid) ?? null;
@@ -99,10 +104,31 @@ export function UidQrModal({
   const [qrStatus, setQrStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
   const [cachedDataUrl, setCachedDataUrl] = useState<string | null>(null);
 
-  useEffect(() => {
-    return on('qr:open', () => {
+  // App 會原生 QR 就交給它（離線也看得到）；開不了才開這個彈窗。
+  const uidRef = useRef(uid);
+  uidRef.current = uid;
+  const asking = useRef(false);
+  const requestOpen = useCallback((): void => {
+    const id = uidRef.current;
+    if (!id || !hasAppChannel()) {
       setOpen(true);
-    });
+      return;
+    }
+    if (asking.current) return;
+    asking.current = true;
+    void import('@/features/ios-app/bridge')
+      .then((bridge) => bridge.showNativeQr(id))
+      .catch(() => false)
+      .then((shown) => {
+        asking.current = false;
+        if (!shown) setOpen(true);
+      });
+  }, []);
+
+  useEffect(() => {
+    // 第一次由延遲外殼帶 defaultOpen 掛載：App 內也要先問原生
+    if (defaultOpen && hasAppChannel()) requestOpen();
+    return on('qr:open', requestOpen);
   }, []);
 
   // U-005：彈窗開啟時用 Screen Wake Lock 防止螢幕熄滅；不支援或失敗時靜默略過。

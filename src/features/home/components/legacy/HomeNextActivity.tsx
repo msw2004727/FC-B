@@ -53,7 +53,7 @@ export interface HomeNextActivityProps {
   onFindActivity: () => void;
   onCreateEvent: (e: MouseEvent) => void;
   onOpenDetail: (event: EventDoc) => void;
-  onAddToCalendar: (event: EventDoc) => void;
+  onAddToCalendar: (event: EventDoc, waitlisted: boolean) => void;
   /** 首頁 useEvents 確認向伺服器新取得的 active 清單；'pending' 等待中；undefined 走現行查法。 */
   activeEvents?: NextActivityActiveInput;
   /** 「我要開團」按下後讀個人資料中：加號換成轉圈、aria-busy（站長 12-01 方案甲）。 */
@@ -179,7 +179,7 @@ export function HomeNextActivity({
       .then((m) => {
         if (!live) return;
         if (save) m.writeNextActivitySnapshot(confirmedUid, save);
-        else m.removeNextActivitySnapshot();
+        else m.removeNextActivitySnapshot(confirmedUid);
       })
       .catch(() => undefined);
     return () => {
@@ -312,7 +312,7 @@ export function HomeNextActivity({
                 aria-disabled={stale ? 'true' : undefined}
                 onClick={() => {
                   // 上次內容的時間可能已改：讀到新資料前不寫行事曆。
-                  if (!stale) onAddToCalendar(visibleEvent);
+                  if (!stale) onAddToCalendar(visibleEvent, statusMeta.key === 'waitlisted');
                 }}
               >
                 <span>加入行事曆</span>

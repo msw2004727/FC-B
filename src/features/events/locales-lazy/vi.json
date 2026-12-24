@@ -482,5 +482,19 @@
       "maleLimit": "giới hạn nam",
       "femaleLimit": "giới hạn nữ"
     }
+  },
+  "calendar": {
+    "saved": "Đã thêm vào lịch",
+    "failed": "Không mở được lịch. Vui lòng thử lại sau",
+    "busy": "Đang có màn hình khác mở",
+    "notAllowed": "Hiện không thể thêm vào lịch",
+    "alreadyAdded": "Sự kiện này đã có trong lịch",
+    "addAgain": "Thêm lần nữa",
+    "timeChanged": "Giờ sự kiện đã đổi\nLịch cũ sẽ không tự cập nhật,\nvui lòng tự xóa",
+    "addNewTime": "Thêm giờ mới",
+    "waitlisted": "Đang trong danh sách chờ khi thêm",
+    "fee": "Phí: NT${fee}",
+    "disclaimer": "Giờ và địa điểm có thể thay đổi, xem trang sự kiện",
+    "untitled": "Sự kiện chưa đặt tên"
   }
 }
