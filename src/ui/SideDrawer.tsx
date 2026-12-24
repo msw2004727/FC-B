@@ -58,6 +58,7 @@ import {
 } from '@/features/pwa/pwa-install';
 import { PwaModals, type PwaModalStep } from '@/features/pwa/PwaModals';
 import { isIosApp } from '@/core/android-app';
+import { IOS_NOTICE_LABEL } from './ios-notice-label';
 import { canCreateShortcut, createHomeShortcut, knownCanCreateShortcut } from '@/features/pwa/shortcut';
 // 推播列（W5）的「怎麼加入」借用同一份 iPhone 安裝教學彈窗：從這個分塊取，避免 PwaModals 被拆成新的共用分塊、改到首頁主程式。
 export { PwaModals };
@@ -1006,6 +1007,15 @@ export function SideDrawer({
               >
                 <span class="dg-label">{t('ui.sideDrawer.privacyShort')}</span>
               </a>
+              {isIosApp() && (
+                <a
+                  href="/ios-app-notice"
+                  title={IOS_NOTICE_LABEL[getCurrentLocale()]}
+                  onClick={(event) => handleStaticLink(event, '/ios-app-notice')}
+                >
+                  <span class="dg-label">{IOS_NOTICE_LABEL[getCurrentLocale()]}</span>
+                </a>
+              )}
               <a
                 href="/terms"
                 title={lt('服務條款', '服務條款')}

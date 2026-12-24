@@ -63,6 +63,12 @@ const COMMON_HEADERS = [
     '  ! Cache-Control',
     '  Cache-Control: public, max-age=86400',
   ]),
+  // iPhone App 補充說明（現行版與第 1 版存檔）：內容更新要立即看得到，每次向伺服器確認，不照上面的政策頁快取一天。
+  ...['/ios-app-notice', '/ios-app-notice.html', '/ios-app-notice-1', '/ios-app-notice-1.html'].flatMap((path) => [
+    path,
+    '  ! Cache-Control',
+    '  Cache-Control: no-cache',
+  ]),
   // /img/*、/fonts/* 引用的是固定檔名（同名覆蓋即換圖），不設一年 immutable。
   // 短快取一天 + stale-while-revalidate；`! Cache-Control` 蓋過內測 /* 的 no-cache（SPEED-1-7）。
   ...['/img/*', '/fonts/*'].flatMap((path) => [

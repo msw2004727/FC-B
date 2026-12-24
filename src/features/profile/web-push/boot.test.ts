@@ -203,6 +203,12 @@ describe('P 頁面端訊息（D1 (B)，W4.1 SW 協定）', () => {
     expect([...STATIC_SITE_SEGMENTS].sort()).toEqual(expected);
   });
 
+  it('iPhone App 補充說明兩頁是靜態頁：點通知整頁換，不走站內路由', () => {
+    for (const path of ['/ios-app-notice', '/ios-app-notice-1', '/ios-app-notice.html']) {
+      expect(isStaticSitePath(path), path).toBe(true);
+    }
+  });
+
   it('靜態路徑清單不與站內路由第一段撞名（所有功能，不分是否啟用）', () => {
     const firsts = new Set<string>();
     for (const m of ALL_FEATURES) {
