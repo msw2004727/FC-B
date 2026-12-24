@@ -34,7 +34,7 @@
     "doneK": "30 days",
     "doneV": "Deletion is completed"
   },
-  "commentsNote": "For requests we start from Jan 15,\ncomment and reply text is cleared.",
+  "commentsNote": "For requests we start processing on or after January 15,\nthe text of comments and replies is cleared.",
   "dutyCallout": "You chair “{club}”",
   "dutyCalloutHint": "Hand it over before processing starts",
   "dutyGo": "Go to Club",
