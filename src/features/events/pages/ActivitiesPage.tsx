@@ -13,7 +13,8 @@ import {
   useActiveSport,
 } from '@/core/sport-filter';
 import { useSwipeTabs } from '@/core/use-swipe-tabs';
-import { lt, useT } from '@/i18n/i18n';
+import { lt, useT, getCurrentLocale } from '@/i18n/i18n';
+import { localizedMonth } from '../data/month-label';
 import { toast } from '@/ui/Toast';
 import { BusySpinner } from '@/ui/BusySpinner';
 import { useViewer } from '@/features/profile/data/viewer';
@@ -659,7 +660,7 @@ export default function ActivitiesPage(): JSX.Element {
         if (alive) setCalendarView(() => mod.default);
       })
       .catch(() => {
-        if (alive) toast.show({ message: '月曆載入失敗，請重試' });
+        if (alive) toast.show({ message: lt('月曆載入失敗，請重試') });
       });
     return () => {
       alive = false;
@@ -1099,21 +1100,23 @@ export default function ActivitiesPage(): JSX.Element {
             </div>
           ) : sortedMonthKeys.length === 0 ? (
             <div style="padding:1.5rem;font-size:.82rem;color:var(--text-muted);text-align:center">
-              <div>請確認「右上角」活動類別，當前沒有活動</div>
+              <div>{lt('請確認「右上角」活動類別，當前沒有活動')}</div>
               <button
                 type="button"
                 id="activity-clear-filters-btn"
                 style="margin-top:.5rem;background:none;border:none;color:var(--text-muted);font-size:.78rem;text-decoration:underline;cursor:pointer;padding:.25rem .5rem"
                 onClick={handleClearAllFilters}
               >
-                清除篩選
+                {lt('清除篩選')}
               </button>
             </div>
           ) : (
             sortedMonthKeys.map((monthKey) => {
               const [y, m] = monthKey.split('/');
               const monthInt = parseInt(m ?? '1', 10);
-              const monthLabel = `${y} 年 ${monthInt} 月`;
+              // 中文照原本格式；其他語系用該語系的年月寫法。
+              const monthLabel = getCurrentLocale() === 'zh-TW' ? `${y} 年 ${monthInt} 月`
+                : localizedMonth(Number(y), monthInt);
               const dayMap = monthGroups[monthKey] ?? {};
               const days = Object.values(dayMap).sort((a, b) => a.day - b.day);
 
@@ -1141,7 +1144,7 @@ export default function ActivitiesPage(): JSX.Element {
                       <div class="tl-day-group" data-date-anchor={anchorKey} key={anchorKey}>
                         <div class={`tl-date-col${isToday ? ' today' : ''}`}>
                           <div class="tl-day-num">{String(dayInfo.day)}</div>
-                          <div class="tl-day-name">{`週${dayInfo.dayName}`}</div>
+                          <div class="tl-day-name">{lt(`週${dayInfo.dayName}`)}</div>
                         </div>
                         <div class="tl-events-col">
                           {(() => {

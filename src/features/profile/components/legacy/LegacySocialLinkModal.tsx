@@ -205,7 +205,7 @@ export function LegacySocialLinkModal(props: LegacySocialLinkModalProps): JSX.El
         }}
       >
         <div class="modal-header">
-          <h3 id="social-modal-title">{`編輯 ${meta.name} 連結`}</h3>
+          <h3 id="social-modal-title">{lt('編輯 {name} 連結', undefined, { name: meta.name })}</h3>
           <button
             type="button"
             class="modal-close"
@@ -220,7 +220,7 @@ export function LegacySocialLinkModal(props: LegacySocialLinkModalProps): JSX.El
         <div class="modal-body">
           <div class="ce-form">
             <div class="ce-row">
-              <label id="social-modal-label">{`你的 ${meta.name} ID`}</label>
+              <label id="social-modal-label">{lt('你的 {name} ID', undefined, { name: meta.name })}</label>
               <div class="social-url-row">
                 <span class="social-url-prefix" id="social-url-prefix">{meta.prefix}</span>
                 <input

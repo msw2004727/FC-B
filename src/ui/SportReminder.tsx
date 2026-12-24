@@ -6,7 +6,7 @@ import type { JSX } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { useLocation } from 'preact-iso';
 import { getActiveSport, getPickerSportLabel, sportReminder, useActiveSport } from '@/core/sport-filter';
-import { useT } from '@/i18n/i18n';
+import { useT, lt } from '@/i18n/i18n';
 import { toast } from '@/ui/Toast';
 
 /** 內容會跟著右上角運動篩選變動的頁面。 */
@@ -131,7 +131,7 @@ export function SportReminder(): JSX.Element {
           onClose={() => setPhase('idle')}
           onShowAll={() => {
             setPhase('idle');
-            toast.show({ message: `已切換為 ${getPickerSportLabel(setSport('all'))}` });
+            toast.show({ message: lt('已切換為 {sport}', undefined, { sport: lt(getPickerSportLabel(setSport('all'))) }) });
           }}
         />
       )}

@@ -629,7 +629,7 @@ export default function MyActivitiesPage(): JSX.Element {
           ) : sortedFiltered.length === 0 ? (
             <>
               <div style="padding:1rem;font-size:.82rem;color:var(--text-muted);text-align:center">
-                此分類沒有活動
+                {lt('此分類沒有活動')}
               </div>
               {loadMoreRow}
             </>

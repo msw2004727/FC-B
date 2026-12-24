@@ -1,6 +1,7 @@
 // M-051、U-019：內容卡住提示與逾時重試（照 A `index.html:1732-1783`）
 // - 首頁 15 秒、其他頁 6 秒內若頁面內容未就緒，顯示「首頁載入尚未完成／連線暫時不穩定」＋「重試載入首頁／再試一次」
 // - U-019：點擊重試時優先只重試當前頁程式與資料，不強制整頁 reload（若無重試 handler 才退回 location.reload）
+import { lt } from '@/i18n/i18n';
 
 let stallTimer: ReturnType<typeof setTimeout> | null = null;
 let contentReady = false;
@@ -40,12 +41,12 @@ export function showContentStallHint(
   // 取代：原本整段 inline style 字串，搬到 CSS 以縮小首頁入口 JS（1b 入口預算，顧問 §3.276）。
   el.innerHTML =
     '<div class="stall-msg">' +
-    (homeRetry ? '首頁載入尚未完成' : '連線暫時不穩定') +
+    lt(homeRetry ? '首頁載入尚未完成' : '連線暫時不穩定') +
     '</div>' +
     '<button id="stall-reload-btn" type="button">' +
-    (homeRetry ? '重試載入首頁' : '再試一次') +
+    lt(homeRetry ? '重試載入首頁' : '再試一次') +
     '</button>' +
-    (homeRetry ? '' : '<div class="stall-note">或稍後再開啟 APP</div>');
+    (homeRetry ? '' : `<div class="stall-note">${lt('或稍後再開啟 APP')}</div>`);
 
   document.body.appendChild(el);
   const btn = document.getElementById('stall-reload-btn');

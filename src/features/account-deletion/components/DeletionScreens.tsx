@@ -1,7 +1,7 @@
 // 刪除帳號申請頁畫面（純顯示元件，狀態由 pages/AccountDeletionPage 給）。
 import type { ComponentChildren, JSX } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
-import { useT } from '@/i18n/i18n';
+import { lt, useT } from '@/i18n/i18n';
 import { Button } from '@/ui/Button';
 import { Checkbox } from '@/ui/Checkbox';
 import { Badge, type BadgeTone } from '@/ui/Badge';
@@ -21,7 +21,7 @@ function useAdT(): T {
 function BackHeader({ title, onBack }: { title: string; onBack: () => void }): JSX.Element {
   return (
     <div class="page-header">
-      <button class="back-btn" type="button" aria-label="返回" onClick={onBack}>
+      <button class="back-btn" type="button" aria-label={lt('返回')} onClick={onBack}>
         <svg class="back-btn-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
           <path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
         </svg>

@@ -14,6 +14,7 @@ import { openHttpAnchor } from '@/core/open-external';
 import { pushOverlay } from '@/core/overlay-back';
 import { UNAVAILABLE_FEATURE_MSG } from '@/core/unavailable';
 import { toast } from '@/ui/Toast';
+import { lt } from '@/i18n/i18n';
 import type { LegacyEventDoc } from './TimelineEventCard';
 
 interface ExternalEventLike {
@@ -94,7 +95,7 @@ export function ExternalTransitCard({ event, onClose }: ExternalTransitCardProps
   const dateStr = String(eventView.date || '');
   const locStr = String(eventView.location || '');
   // 照 A `<div class="ext-transit-title">' + sportEmoji + ' ' + title`：B 無 sportEmoji，保留 A 的前置空白
-  const title = ` ${String(eventView.title || '外部活動')}`;
+  const title = ` ${String(eventView.title || lt('外部活動'))}`;
 
   const requestCloseRef = useRef<() => void>(() => undefined);
 
@@ -206,11 +207,11 @@ export function ExternalTransitCard({ event, onClose }: ExternalTransitCardProps
                       openHttpAnchor(event, rawExternalUrl);
                     }}
                   >
-                    在 YouTube 開啟
+                    {lt('在 YouTube 開啟')}
                   </a>
                 ) : (
                   <span class="ext-transit-btn ext-transit-btn-secondary" aria-disabled="true">
-                    在 YouTube 開啟
+                    {lt('在 YouTube 開啟')}
                   </span>
                 )}
                 {!isIosApp() && (
@@ -218,7 +219,7 @@ export function ExternalTransitCard({ event, onClose }: ExternalTransitCardProps
                     class="ext-transit-btn ext-transit-btn-share"
                     id="ext-transit-share"
                     type="button"
-                    title="分享"
+                    title={lt('分享')}
                     onClick={handleShare}
                   >
                     {SHARE_SVG}
@@ -237,11 +238,11 @@ export function ExternalTransitCard({ event, onClose }: ExternalTransitCardProps
                     openHttpAnchor(event, rawExternalUrl);
                   }}
                 >
-                  前往活動頁面
+                  {lt('前往活動頁面')}
                 </a>
               ) : (
                 <span class="ext-transit-btn ext-transit-btn-primary" aria-disabled="true">
-                  前往活動頁面
+                  {lt('前往活動頁面')}
                 </span>
               )}
               {!isIosApp() && (
@@ -249,7 +250,7 @@ export function ExternalTransitCard({ event, onClose }: ExternalTransitCardProps
                   class="ext-transit-btn ext-transit-btn-share"
                   id="ext-transit-share"
                   type="button"
-                  title="分享"
+                  title={lt('分享')}
                   onClick={handleShare}
                 >
                   {SHARE_SVG}

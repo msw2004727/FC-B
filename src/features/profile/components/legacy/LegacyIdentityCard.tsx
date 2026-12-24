@@ -221,7 +221,7 @@ export function LegacyIdentityCard(props: {
 
   const summaryName = formEnabled
     ? ((formName || '').trim() || SECONDARY_DEFAULT_NAME)
-    : ((formName || '').trim() || '使用主身份');
+    : ((formName || '').trim() || lt('使用主身份'));
 
   const handlePermissionDenied = useCallback((): void => {
     toast.show({ message: lt('沒有第二身份權限', '沒有第二身份權限') });
@@ -451,9 +451,9 @@ export function LegacyIdentityCard(props: {
     confirmText: lt('使用此頭像', '使用此頭像'),
     cancelText: lt('取消', '取消'),
     previews: [
-      { label: '個人頁身份卡', layout: 'avatar', aspect: 1, size: 58, radius: 'round' },
-      { label: '頂欄', layout: 'avatar', aspect: 1, size: 32, radius: 'round' },
-      { label: '活動留言', layout: 'avatar', aspect: 1, size: 30, radius: 'round' },
+      { label: lt('個人頁身份卡'), layout: 'avatar', aspect: 1, size: 58, radius: 'round' },
+      { label: lt('頂欄'), layout: 'avatar', aspect: 1, size: 32, radius: 'round' },
+      { label: lt('活動留言'), layout: 'avatar', aspect: 1, size: 30, radius: 'round' },
     ],
   };
 

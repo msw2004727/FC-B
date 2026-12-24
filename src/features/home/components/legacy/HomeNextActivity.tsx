@@ -5,6 +5,7 @@ import { getVisibleEvents } from '@/features/events/data/visibility';
 import type { EventDoc } from '@/features/events/data/types';
 import type { ViewerView } from '@/features/profile/data/viewer';
 import { readAuthHint } from '@/data/auth-hint';
+import { lt } from '@/i18n/i18n';
 import {
   loadNextActivityLoad,
   parseEventDateRange,
@@ -41,7 +42,7 @@ export function formatNextActivityDateRange(event: EventDoc | null | undefined):
   const start = taipeiParts(range.startMs);
   const end = taipeiParts(range.endMs || range.startMs + 2 * 60 * 60 * 1000);
   const dayName = DAY_NAMES[start.weekday] ?? '日';
-  const datePart = `${pad2(start.month)}/${pad2(start.day)} (${dayName})`;
+  const datePart = `${pad2(start.month)}/${pad2(start.day)} (${lt(`週${dayName}`, dayName)})`;
   const startTime = `${pad2(start.hour)}:${pad2(start.minute)}`;
   const endTime = `${pad2(end.hour)}:${pad2(end.minute)}`;
   return `${datePart} ${startTime} - ${endTime}`;
@@ -203,15 +204,15 @@ export function HomeNextActivity({
     <section class="home-next-activity-section" id="home-next-activity" aria-live="polite">
       <div class={!loading && !visibleEvent ? 'home-next-card is-empty' : 'home-next-card'}>
         <div class="home-next-head">
-          <h3>我的下一場活動</h3>
-          {stale && loading ? <span class="home-refresh-pill" role="status">更新中</span> : null}
+          <h3>{lt('我的下一場活動')}</h3>
+          {stale && loading ? <span class="home-refresh-pill" role="status">{lt('更新中')}</span> : null}
           <button
             class="home-next-view-all"
             type="button"
             data-home-next-action="all"
             onClick={onViewAll}
           >
-            查看全部
+            {lt('查看全部')}
             <svg
               viewBox="0 0 24 24"
               fill="none"
@@ -227,7 +228,7 @@ export function HomeNextActivity({
         </div>
 
         {showLoading ? (
-          <div class="home-next-loading" role="status" aria-label="載入中">
+          <div class="home-next-loading" role="status" aria-label={lt('載入中')}>
             <div class="home-next-loading-img skeleton" />
             <div class="home-next-loading-lines">
               <span class="skeleton" />
@@ -241,12 +242,12 @@ export function HomeNextActivity({
               class="home-next-cover"
               type="button"
               data-home-next-action="detail"
-              aria-label="查看活動"
+              aria-label={lt('查看活動')}
               onClick={() => onOpenDetail(visibleEvent)}
             >
               <img
                 src={imgSrc}
-                alt={visibleEvent.title || '未命名活動'}
+                alt={visibleEvent.title || lt('未命名活動')}
                 width={1000}
                 height={750}
                 loading="lazy"
@@ -257,7 +258,7 @@ export function HomeNextActivity({
               />
             </button>
             <div class="home-next-event-main">
-              <h4>{visibleEvent.title || '未命名活動'}</h4>
+              <h4>{visibleEvent.title || lt('未命名活動')}</h4>
               <div class="home-next-meta-row">
                 <span class="home-next-meta">
                   <svg
@@ -289,10 +290,10 @@ export function HomeNextActivity({
                     <path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z" />
                     <circle cx="12" cy="10" r="3" />
                   </svg>
-                  <span>{visibleEvent.location || '地點待補'}</span>
+                  <span>{visibleEvent.location || lt('地點待補')}</span>
                 </span>
                 <span class={`home-next-status-pill home-next-status-${statusMeta.key}`}>
-                  {statusMeta.label}
+                  {lt(statusMeta.label)}
                 </span>
               </div>
             </div>
@@ -303,7 +304,7 @@ export function HomeNextActivity({
                 data-home-next-action="detail"
                 onClick={() => onOpenDetail(visibleEvent)}
               >
-                查看活動
+                {lt('查看活動')}
               </button>
               <button
                 class={stale ? 'home-next-outline is-pending' : 'home-next-outline'}
@@ -315,7 +316,7 @@ export function HomeNextActivity({
                   if (!stale) onAddToCalendar(visibleEvent, statusMeta.key === 'waitlisted');
                 }}
               >
-                <span>加入行事曆</span>
+                <span>{lt('加入行事曆')}</span>
               </button>
             </div>
           </div>
@@ -357,8 +358,8 @@ export function HomeNextActivity({
               </g>
             </svg>
             <div class="home-next-empty-copy">
-              <div class="home-next-empty-title">你目前還沒有報名活動</div>
-              <div class="home-next-empty-sub">找一場活動，或建立你的第一場活動</div>
+              <div class="home-next-empty-title">{lt('你目前還沒有報名活動')}</div>
+              <div class="home-next-empty-sub">{lt('找一場活動，或建立你的第一場活動')}</div>
             </div>
             <div class="home-next-empty-actions">
               <button
@@ -379,7 +380,7 @@ export function HomeNextActivity({
                   <circle cx="11" cy="11" r="7" />
                   <path d="m21 21-4.3-4.3" />
                 </svg>
-                <span>找活動</span>
+                <span>{lt('找活動')}</span>
               </button>
               <button
                 class="home-next-outline"
@@ -403,7 +404,7 @@ export function HomeNextActivity({
                     <path d="M5 12h14" />
                   </svg>
                 )}
-                <span>我要開團</span>
+                <span>{lt('我要開團')}</span>
               </button>
             </div>
           </div>

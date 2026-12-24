@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { formatTaipei } from '@/core/taipei-time';
 import { toast } from '@/ui/Toast';
+import { lt } from '@/i18n/i18n';
 import {
   DOM_RECYCLE_THRESHOLD,
   addMonthKey,
@@ -50,7 +51,7 @@ export function useCalendarNav() {
   function go(delta: number): void {
     const target = addMonthKey(currentRef.current, delta);
     if (target < minimumMonthKey(new Date())) {
-      toast.show({ message: '無更早資料' });
+      toast.show({ message: lt('無更早資料') });
       return;
     }
     guarded.current = true;

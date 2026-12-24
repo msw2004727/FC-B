@@ -202,7 +202,7 @@ export function RelatedActivityCardRow({
   // A `_getEventDisplayTypeKey`：type 在 TYPE_CONFIG 才採用，否則 friendly（課程連動活動 B 尚無欄位，下一批補）。
   const rawType = typeof event['type'] === 'string' ? event['type'].trim() : '';
   const typeKey = rawType && TYPE_CONFIG[rawType] ? rawType : 'friendly';
-  const typeLabel = (TYPE_CONFIG[typeKey] ?? TYPE_CONFIG.friendly)?.label ?? '活動';
+  const typeLabel = lt((TYPE_CONFIG[typeKey] ?? TYPE_CONFIG.friendly)?.label ?? '活動');
   const statusConf =
     STATUS_CONFIG[effectiveStatus]
     ?? STATUS_CONFIG[String(event.status || '')]
@@ -217,7 +217,7 @@ export function RelatedActivityCardRow({
     true,
   );
   const eventImage = thumb.src;
-  const title = String(event.title || '活動');
+  const title = String(event.title || lt('活動'));
   const dateStr = typeof event.date === 'string' ? event.date : '';
   const dateParts = dateStr.split(' ');
   const dateText = dateParts[0] || '';
@@ -287,7 +287,7 @@ export function RelatedActivityCardRow({
           <ActionRingButton
             key="cancel-event"
             control={cancelEventRing}
-            busyLabel="取消活動中..."
+            busyLabel={lt('取消活動中...')}
             type="button"
             class="profile-related-icon-btn danger"
             data-event-id={id}
@@ -325,7 +325,7 @@ export function RelatedActivityCardRow({
           <img src={eventImage} alt={title} width={42} height={42} loading="lazy" decoding="async" onError={thumb.onError} />
           {kind === 'registered' && registrationStatus && (
             <span class={`profile-related-registration-stamp ${isWaitlisted ? 'waitlisted' : 'confirmed'}`}>
-              {isWaitlisted ? '候補' : '正取'}
+              {isWaitlisted ? lt('候補') : lt('正取')}
             </span>
           )}
         </div>
@@ -334,7 +334,7 @@ export function RelatedActivityCardRow({
         <div class="tl-event-title-row">
           <div class="tl-event-title">
             {title}
-            {teamOnly && <span class="tl-teamonly-badge">限定</span>}
+            {teamOnly && <span class="tl-teamonly-badge">{lt('限定')}</span>}
           </div>
         </div>
         <div class="tl-event-meta">
@@ -344,7 +344,7 @@ export function RelatedActivityCardRow({
       <div class="profile-related-card-right">
         {capModel ? (
           <div class="profile-related-status-stack">
-            <span class={`tl-event-status ${statusConf.css}`}>{statusConf.label}</span>
+            <span class={`tl-event-status ${statusConf.css}`}>{lt(statusConf.label)}</span>
             <CapacityTag
               model={capModel}
               srText={capModel.max > 0
@@ -353,7 +353,7 @@ export function RelatedActivityCardRow({
             />
           </div>
         ) : (
-          <span class={`tl-event-status ${statusConf.css}`}>{statusConf.label}</span>
+          <span class={`tl-event-status ${statusConf.css}`}>{lt(statusConf.label)}</span>
         )}
         <div class="profile-related-event-actions">{actions}</div>
         <span class="tl-event-arrow">›</span>
@@ -506,7 +506,7 @@ export function LegacyRelatedActivities({
     // 臨時取消提示（審查 P1-2）：快照是 loadEventDetail 讀回的伺服器活動文件，與詳情頁同一套確認框。
     getLateCancelUser: loadLateCancelUser,
     onIntegrityError: () => {
-      toast.show({ message: '報名資料尚未同步完成，請重新整理後再試' });
+      toast.show({ message: lt('報名資料尚未同步完成，請重新整理後再試') });
     },
     onSelfCancelled: async () => {
       reload();
@@ -540,7 +540,7 @@ export function LegacyRelatedActivities({
   const handleEditHosted = (event: EventRecord): void => {
     // 顯示端與 handler 都走同一 helper 驗權（R-IAM-011）。
     if (!canEditOwnActivityBasic(operateCtx, event)) {
-      toast.show({ message: '您只能管理自己的活動', tone: 'error' });
+      toast.show({ message: lt('您只能管理自己的活動'), tone: 'error' });
       return;
     }
     // T-062 S2 Opus 終審 P2：比照取消流程先重讀活動，取得原始文件資料（不把文件 id 塞進 id、補 `_docId`），
@@ -552,7 +552,7 @@ export function LegacyRelatedActivities({
         const detail = await loadEventDetail(publicId);
         if (!mountedRef.current) return;
         if (!detail) {
-          toast.show({ message: '找不到此活動', tone: 'error' });
+          toast.show({ message: lt('找不到此活動'), tone: 'error' });
           return;
         }
         setEditing(detail.event as unknown as EventDoc);
@@ -573,7 +573,7 @@ export function LegacyRelatedActivities({
       const detail = await loadEventDetail(publicId);
       if (!mountedRef.current) return;
       if (!detail) {
-        toast.show({ message: '找不到此活動', tone: 'error' });
+        toast.show({ message: lt('找不到此活動'), tone: 'error' });
         return;
       }
       // 照 A `cancelMyActivity`／`runEventLifecycleAction`；以同一 helper 再檢查權限。
@@ -611,7 +611,7 @@ export function LegacyRelatedActivities({
       // 非同步期間登入者改變：丟棄結果、不呼叫 beginCancel。
       if (viewerRef.current.uid !== currentUid) return;
       if (!detail) {
-        toast.show({ message: '找不到此活動', tone: 'error' });
+        toast.show({ message: lt('找不到此活動'), tone: 'error' });
         return;
       }
       // 照詳情頁：先以 detail 頁的 sortRegistrations 過濾有效報名（去除已取消／已移除）
@@ -678,7 +678,7 @@ export function LegacyRelatedActivities({
           {state.status === 'error' && <Failure retry={retry} />}
           {state.status === 'ready' && (
             registered.length === 0 ? (
-              <div class="profile-related-empty">目前沒有正取或候補中的報名活動</div>
+              <div class="profile-related-empty">{lt('目前沒有正取或候補中的報名活動')}</div>
             ) : (
               registered.map((item, idx) => (
                 <RelatedActivityCardRow
@@ -711,7 +711,7 @@ export function LegacyRelatedActivities({
           {state.status === 'error' && <Failure retry={retry} />}
           {state.status === 'ready' && (
             hosted.length === 0 ? (
-              <div class="profile-related-empty">目前沒有報名中的主辦活動</div>
+              <div class="profile-related-empty">{lt('目前沒有報名中的主辦活動')}</div>
             ) : (
               <>
                 {hosted.slice(0, hostedLimit).map((item, idx) => (
@@ -731,14 +731,14 @@ export function LegacyRelatedActivities({
                 {hostedLimit < hosted.length && (
                   <div class="profile-related-load-more">
                     <div class="profile-related-load-more-note">
-                      {`已顯示 ${Math.min(hostedLimit, hosted.length)} / ${hosted.length}`}
+                      {lt('已顯示 {shown} / {total}', undefined, { shown: Math.min(hostedLimit, hosted.length), total: hosted.length })}
                     </div>
                     <button
                       type="button"
                       class="outline-btn profile-related-load-more-btn"
                       onClick={() => setHostedLimit((prev) => prev + HOSTED_PAGE_SIZE)}
                     >
-                      查看更多
+                      {lt('查看更多')}
                     </button>
                   </div>
                 )}

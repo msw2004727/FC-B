@@ -321,7 +321,7 @@ export default function HomePage(): JSX.Element {
     const safeKey = setActiveSport(sportKey || 'all');
     if (safeKey && safeKey !== 'all') {
       const found = SPORTS.find((s) => s.key === safeKey);
-      toast.show({ message: `已切換到${found?.label ?? '此運動'}` });
+      toast.show({ message: lt('已切換到{sport}', undefined, { sport: found?.label ?? lt('此運動') }) });
       location.route(`/activities?sport=${encodeURIComponent(safeKey)}`);
     } else {
       location.route('/activities');
@@ -384,7 +384,7 @@ export default function HomePage(): JSX.Element {
           createBusy={createEntry.busy}
         />
 
-        <div class="home-hero-actions is-empty" aria-label="首頁快速操作">
+        <div class="home-hero-actions is-empty" aria-label={lt('首頁快速操作')}>
           <button
             class="home-watch-party-card is-hidden"
             type="button"
@@ -497,19 +497,19 @@ export default function HomePage(): JSX.Element {
         {/* Sport Quick Entry */}
         <section class="home-dashboard-section" aria-labelledby="home-sport-entry-title">
           <div class="home-dashboard-title-row">
-            <h3 id="home-sport-entry-title">運動快速入口</h3>
-            {sportRefreshing ? <span class="home-refresh-pill" role="status">更新中</span> : null}
+            <h3 id="home-sport-entry-title">{lt('運動快速入口')}</h3>
+            {sportRefreshing ? <span class="home-refresh-pill" role="status">{lt('更新中')}</span> : null}
             {/* 瀏覽次數（views）B 沒有資料來源：照 A 位置顯示，無資料時不顯示數字（搭配 :empty 自動隱藏） */}
             <span
               class="home-stat-views home-sport-views"
               id="home-sport-views"
-              title="瀏覽統計"
+              title={lt('瀏覽統計')}
               aria-live="polite"
             />
           </div>
           <div class={sportStale ? 'home-sport-entry is-stale' : 'home-sport-entry'} id="home-sport-entry" aria-live="polite">
             {eventsData.loading && sportRows.length === 0 ? (
-              <div class="reg-loading" style="white-space:nowrap">載入中…</div>
+              <div class="reg-loading" style="white-space:nowrap">{lt('載入中…')}</div>
             ) : null}
             {sportRows.map((item) => (
               <button
@@ -517,7 +517,7 @@ export default function HomePage(): JSX.Element {
                 class={`home-sport-chip${item.key === activeSport ? ' active' : ''}`}
                 type="button"
                 data-home-sport={item.key}
-                aria-label={`${item.label} ${numberText(item.count)} 個活動`}
+                aria-label={`${item.label} ${lt('{n} 個活動', undefined, { n: numberText(item.count) })}`}
                 title={item.label}
                 onClick={() => handleSelectHomeSport(item.key)}
               >
@@ -529,17 +529,17 @@ export default function HomePage(): JSX.Element {
                 </span>
                 <span class="home-sport-chip-text">
                   <span class="home-sport-chip-label">{item.label}</span>
-                  <span class="home-sport-chip-count">{`${numberText(item.count)} 活動`}</span>
+                  <span class="home-sport-chip-count">{lt('{n} 活動', undefined, { n: numberText(item.count) })}</span>
                 </span>
               </button>
             ))}
             <button
               class="home-sport-chip home-sport-chip-more"
               type="button"
-              aria-label="查看更多活動分類"
+              aria-label={lt('查看更多活動分類')}
               onClick={() => handleSelectHomeSport('all')}
             >
-              <span class="home-sport-chip-more-text">查看更多</span>
+              <span class="home-sport-chip-more-text">{lt('查看更多')}</span>
             </button>
           </div>
         </section>
@@ -694,18 +694,18 @@ export default function HomePage(): JSX.Element {
               <button
                 class="home-activity-search-close"
                 type="button"
-                aria-label="關閉"
+                aria-label={lt('關閉')}
                 onClick={() => setSearchModalOpen(false)}
               >
                 &times;
               </button>
               <div class="home-activity-search-head">
-                <h3 id="home-activity-search-title">找活動</h3>
-                <p>選好條件後，我會直接帶你到活動頁並套用篩選。</p>
+                <h3 id="home-activity-search-title">{lt('找活動')}</h3>
+                <p>{lt('選好條件後，我會直接帶你到活動頁並套用篩選。')}</p>
               </div>
               <div class="home-activity-search-fields">
                 <label>
-                  <span>地區</span>
+                  <span>{lt('地區')}</span>
                   <select
                     id="home-search-region"
                     value={searchRegion}
@@ -713,19 +713,19 @@ export default function HomePage(): JSX.Element {
                   >
                     {HOME_ACTIVITY_REGIONS.map((r) => (
                       <option key={r} value={r}>
-                        {r}
+                        {lt(r)}
                       </option>
                     ))}
                   </select>
                 </label>
                 <label>
-                  <span>運動類別</span>
+                  <span>{lt('運動類別')}</span>
                   <select
                     id="home-search-sport"
                     value={searchSport}
                     onChange={(e) => setSearchSport(e.currentTarget.value)}
                   >
-                    <option value="all">全部運動</option>
+                    <option value="all">{lt('全部運動')}</option>
                     {SPORTS.map((s) => (
                       <option key={s.key} value={s.key}>
                         {s.label}
@@ -734,7 +734,7 @@ export default function HomePage(): JSX.Element {
                   </select>
                 </label>
                 <label>
-                  <span>活動類型</span>
+                  <span>{lt('活動類型')}</span>
                   <select
                     id="home-search-type"
                     value={searchType}
@@ -742,7 +742,7 @@ export default function HomePage(): JSX.Element {
                   >
                     {HOME_ACTIVITY_TYPES.map((tItem) => (
                       <option key={tItem.value} value={tItem.value}>
-                        {tItem.label}
+                        {lt(tItem.label)}
                       </option>
                     ))}
                   </select>
@@ -753,7 +753,7 @@ export default function HomePage(): JSX.Element {
                 type="button"
                 onClick={handleSubmitSearchModal}
               >
-                找活動
+                {lt('找活動')}
               </button>
             </div>
           </div>
