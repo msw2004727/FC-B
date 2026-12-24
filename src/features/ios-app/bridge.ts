@@ -118,7 +118,17 @@ export function installIosApp(accountState: AccountGate = accountGate): void {
   if (installed || !handler()) return;
   installed = true;
   gate = accountState;
-  Object.defineProperty(window, 'fcbIosApp', { value: Object.freeze({ open }), configurable: true });
+  // 掃碼的呼叫轉給延後檔；App 開過原生掃碼才會叫到。
+  Object.defineProperty(window, 'fcbIosApp', {
+    value: Object.freeze({
+      open,
+      scanCode: async (text: unknown, mode: unknown) => (await import('./scan')).scanCode(text, mode),
+      scanConfirm: async (ids: unknown, mode: unknown) => (await import('./scan')).scanConfirm(ids, mode),
+      scanMode: async (mode: unknown) => (await import('./scan')).scanMode(mode),
+      scanClosed: async () => (await import('./scan')).scanClosed(),
+    }),
+    configurable: true,
+  });
   void features().then((list) => {
     canAccount = list.has('account');
     sync();

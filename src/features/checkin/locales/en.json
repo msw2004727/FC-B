@@ -55,5 +55,9 @@
   "statCheckout": "Checked out:",
   "statUnregistered": "Not registered:",
   "statRate": "Attendance rate:",
-  "userFallback": "User"
+  "userFallback": "User",
+  "nativeClosed": "Scanning has ended. Please open it again.",
+  "nativeBusy": "Still processing the last one. Scan again shortly.",
+  "nativeFailed": "Couldn't open the scanner. Please try again.",
+  "nativeListExpired": "This list has expired. Please scan again."
 }

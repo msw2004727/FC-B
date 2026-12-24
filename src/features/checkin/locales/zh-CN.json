@@ -55,5 +55,9 @@
   "statCheckout": "已签退：",
   "statUnregistered": "未报名：",
   "statRate": "出席率：",
-  "userFallback": "用户"
+  "userFallback": "用户",
+  "nativeClosed": "扫码已结束，请重新打开",
+  "nativeBusy": "上一笔还在处理，请稍后再扫",
+  "nativeFailed": "无法打开扫码，请再试一次",
+  "nativeListExpired": "名单已失效，请重新扫描"
 }

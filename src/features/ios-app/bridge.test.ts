@@ -284,3 +284,25 @@ describe('open', () => {
     stop();
   });
 });
+
+describe('掃碼入口', () => {
+  it('轉給掃碼模組；沒開過掃碼也回得出 tone＋文字', async () => {
+    installChannel();
+    const env = await load();
+    env.install();
+    const app = (window as unknown as {
+      fcbIosApp: {
+        scanCode: (t: string, m: string) => Promise<{ tone: string; text: string }>;
+        scanConfirm: (i: string[], m: string) => Promise<{ tone: string; text: string }>;
+        scanMode: (m: string) => Promise<void>;
+        scanClosed: () => Promise<void>;
+      };
+    }).fcbIosApp;
+    for (const reply of [await app.scanCode('U1', 'checkin'), await app.scanConfirm(['null'], 'checkin')]) {
+      expect(reply.tone).toBe('error');
+      expect(reply.text.length).toBeGreaterThan(0);
+    }
+    await expect(app.scanMode('checkout')).resolves.toBeUndefined();
+    await expect(app.scanClosed()).resolves.toBeUndefined();
+  });
+});
