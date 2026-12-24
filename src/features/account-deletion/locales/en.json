@@ -6,7 +6,8 @@
     "profile": "Profile, business card, profile photo, and contact info",
     "regs": "Registrations that haven't started will be canceled automatically",
     "social": "Friends, follows, block list, and notification settings",
-    "records": "Blacklist, no-show, and late-cancel records"
+    "records": "Blacklist, no-show, and late-cancel records",
+    "comments": "The text of your comments and replies"
   },
   "keepTitle": "Kept, but no longer linked to you",
   "keep": {
@@ -19,7 +20,8 @@
   },
   "othersTitle": "Stays with others",
   "others": {
-    "pm": "Messages you sent stay in the other person’s chat, shown as “Deleted user”"
+    "pm": "Messages you sent stay in the other person’s chat, shown as “Deleted user”",
+    "replies": "Others’ replies to you stay visible"
   },
   "stepsTitle": "Timeline",
   "steps": {
@@ -32,7 +34,7 @@
     "doneK": "30 days",
     "doneV": "Deletion is completed"
   },
-  "commentsNote": "If your comments contain your phone number or name, delete them yourself first.",
+  "commentsNote": "For requests we start from Jan 15,\ncomment and reply text is cleared.",
   "dutyCallout": "You chair “{club}”",
   "dutyCalloutHint": "Hand it over before processing starts",
   "dutyGo": "Go to Club",
@@ -64,7 +66,7 @@
     "cpHost": "End or cancel friendly matches you're hosting"
   },
   "note": {
-    "submitted": "Delete any comments you want removed before processing starts.",
+    "submitted": "Comment and reply text is cleared\nonce processing starts.",
     "reviewing": "Processing will start once we confirm.",
     "dutiesHold": "Deletion starts after duties are handled.",
     "manualHold": "We'll notify you again.",

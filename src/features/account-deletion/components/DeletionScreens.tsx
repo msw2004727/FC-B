@@ -8,6 +8,7 @@ import { Badge, type BadgeTone } from '@/ui/Badge';
 import { Skeleton } from '@/ui/Skeleton';
 import type { DeletionCaseView, StatusKind } from '../model';
 import { showEarliestStart, showWithdraw, statusKindOf } from '../model';
+import { noticeSaysCleared, noticeVersionAt, type NoticeVersion } from '../notice';
 import { StatusCode } from './StatusCode';
 import './account-deletion.css';
 
@@ -42,8 +43,14 @@ function ListBlock({ title, keys, tone }: { title: string; keys: string[]; tone:
   );
 }
 
-const DEL_KEYS = ['del.profile', 'del.regs', 'del.social', 'del.records'];
-const KEEP_KEYS = ['keep.attend', 'keep.comments', 'keep.cp', 'keep.pmAudit', 'keep.receipt', 'keep.backup'];
+// 清空生效前後的清單差在留言與回覆（notice.ts）。
+function listKeys(cleared: boolean): { del: string[]; keep: string[]; others: string[] } {
+  return {
+    del: ['del.profile', 'del.regs', 'del.social', 'del.records', ...(cleared ? ['del.comments'] : [])],
+    keep: ['keep.attend', ...(cleared ? [] : ['keep.comments']), 'keep.cp', 'keep.pmAudit', 'keep.receipt', 'keep.backup'],
+    others: ['others.pm', ...(cleared ? ['others.replies'] : [])],
+  };
+}
 const STEPS: Array<[string, string]> = [
   ['steps.coolK', 'steps.coolV'],
   ['steps.withdrawK', 'steps.withdrawV'],
@@ -56,6 +63,8 @@ function Alert({ tone, text }: { tone: 'danger' | 'warning' | 'info'; text: stri
 }
 
 export interface ApplyViewProps {
+  /** 這次顯示哪一版說明；送出時要送同一版 */
+  noticeVersion: NoticeVersion;
   agreed: boolean;
   onAgree: (v: boolean) => void;
   onSubmit: () => void;
@@ -79,6 +88,8 @@ export interface ApplyViewProps {
 /** 申請頁（第 2 點）：會刪除／會保留／時程／勾選／送出。 */
 export function DeletionApplyView(p: ApplyViewProps): JSX.Element {
   const t = useAdT();
+  const cleared = noticeSaysCleared(p.noticeVersion);
+  const keys = listKeys(cleared);
   const demoRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!p.demoSeq) return;
@@ -107,17 +118,17 @@ export function DeletionApplyView(p: ApplyViewProps): JSX.Element {
             </div>
           ) : null}
           <p class="ad-lead">{t('lead')}</p>
-          <ListBlock title={t('delTitle')} keys={DEL_KEYS} tone="del" />
-          <ListBlock title={t('keepTitle')} keys={KEEP_KEYS} tone="keep" />
+          <ListBlock title={t('delTitle')} keys={keys.del} tone="del" />
+          <ListBlock title={t('keepTitle')} keys={keys.keep} tone="keep" />
           {/* 顧問 §3.1870：對方的私訊副本仍保留對話編號與連結（位置表 main.pm-threads.conversation-id），不能放在「不再連到你」。 */}
-          <ListBlock title={t('othersTitle')} keys={['others.pm']} tone="keep" />
+          <ListBlock title={t('othersTitle')} keys={keys.others} tone="keep" />
           <section class="ad-block">
             <h3 class="ad-block-title">{t('stepsTitle')}</h3>
             <dl class="ad-steps">
               {STEPS.map(([k, v]) => <div key={k}><dt>{t(k)}</dt><dd>{t(v)}</dd></div>)}
             </dl>
           </section>
-          <p class="ad-note">{t('commentsNote')}</p>
+          {cleared ? null : <p class="ad-note ad-pre">{t('commentsNote')}</p>}
           <div class="ad-actions">
             {p.errorKey ? <Alert tone={p.paused ? 'warning' : 'danger'} text={t(p.errorKey)} /> : null}
             <Checkbox label={t('agree')} checked={p.agreed} onCheckedChange={p.onAgree} disabled={p.paused || p.submitting} />
@@ -169,6 +180,8 @@ export function DeletionStatusView({ view, nowMs, onWithdraw, onReapply, onBack,
   const t = useAdT();
   const kind = statusKindOf(view) ?? 'submitted';
   const badge = badgeOf(kind, view);
+  // 已送出的說明：清空生效前沿用申請頁那句預告。
+  const noteKey = kind === 'submitted' && !noticeSaysCleared(noticeVersionAt(nowMs)) ? 'commentsNote' : `note.${kind}`;
   return (
     <div class="legacy-ui">
       <section class="page active ad-page">
@@ -195,7 +208,7 @@ export function DeletionStatusView({ view, nowMs, onWithdraw, onReapply, onBack,
               </ul>
             ) : null}
           </section>
-          <p class="ad-note">{t(`note.${kind}`)}</p>
+          <p class="ad-note ad-pre">{t(noteKey)}</p>
           {/* 站長 12-16 第 2 題：只在送出後畫面加 LINE 通知預告。 */}
           {kind === 'submitted' && view.lineNotice !== false ? <p class="ad-note">{t('note.lineNotice')}</p> : null}
           {/* 顧問 §3.1868：撤回紀錄留在 accountDeletionRequests/{uid}，再申請時覆寫、刪除完成時整份刪除，所以不列在「刪除後會保留」。 */}

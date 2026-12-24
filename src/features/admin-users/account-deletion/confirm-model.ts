@@ -45,7 +45,8 @@ export type Blocker =
   | { kind: 'pendingDecision'; n: number }
   | { kind: 'dutyUnresolved'; n: number }
   | { kind: 'writeLimit'; n: number }
-  | { kind: 'countCapped'; n: number };
+  | { kind: 'countCapped'; n: number }
+  | { kind: 'iosBeforeClear'; n: number };
 
 export function blockers(res: AccountDeletionDryRunResponse): Blocker[] {
   const out: Blocker[] = [];
@@ -57,7 +58,26 @@ export function blockers(res: AccountDeletionDryRunResponse): Blocker[] {
   }
   if (res.writeLimitExceeded) out.push({ kind: 'writeLimit', n: res.estimatedWrites });
   if (res.cappedLocationIds.length > 0) out.push({ kind: 'countCapped', n: res.cappedLocationIds.length });
+  if (res.iosBlocked === true) out.push({ kind: 'iosBeforeClear', n: 1 });
   return out;
+}
+
+export interface CommentInfo {
+  mode: 'clear' | 'keep';
+  count: number;
+  /** 後端還沒有清空生效日 */
+  unset: boolean;
+}
+
+/** 留言清空欄位：null＝舊後端沒有這欄（什麼都不顯示）；'invalid'＝有欄位但讀不懂（不准確認）。 */
+export function commentInfo(res: AccountDeletionDryRunResponse): CommentInfo | 'invalid' | null {
+  const raw: unknown = res.commentClear;
+  if (raw === undefined) return null;
+  if (!raw || typeof raw !== 'object') return 'invalid';
+  const { mode, count: n, clearFrom } = raw as Record<string, unknown>;
+  if (mode !== 'clear' && mode !== 'keep') return 'invalid';
+  if (typeof n !== 'number' || !Number.isSafeInteger(n) || n < 0) return 'invalid';
+  return { mode, count: n, unset: clearFrom === null };
 }
 
 export interface ServerTimes {
@@ -102,7 +122,7 @@ export function confirmBlock(trial: Trial, enabled: boolean, nowMs: number): Con
   if (blockers(trial.res).length > 0) return 'blocked';
   if (!trial.res.issued || trial.res.summaryHash === null || trial.res.executable !== true) return 'notIssued';
   const times = serverTimes(trial.res);
-  if (times === null) return 'incomplete';
+  if (times === null || commentInfo(trial.res) === 'invalid') return 'incomplete';
   if (trialExpired(trial, times, nowMs)) return 'expired';
   return null;
 }
@@ -138,10 +158,22 @@ export function confirmOutcome(res: { confirmed: boolean; reason: string | null 
   }
 }
 
-export type ConfirmErrorKind = 'ownerOnly' | 'switchOff' | 'privileged' | 'changed' | 'hashInvalid' | 'confirmFailed';
+export type ConfirmErrorKind =
+  | 'ownerOnly'
+  | 'switchOff'
+  | 'privileged'
+  | 'changed'
+  | 'hashInvalid'
+  | 'commentConfig'
+  | 'iosBeforeClear'
+  | 'confirmFailed';
 
 export function confirmErrorKind(code: string): ConfirmErrorKind {
   switch (code) {
+    case 'COMMENT_CLEAR_CONFIG_INVALID':
+      return 'commentConfig';
+    case 'IOS_CASE_BEFORE_CLEAR_DATE':
+      return 'iosBeforeClear';
     // 確認碼格式不符：同一顆重送必然再失敗，要重新試算
     case 'SUMMARY_HASH_INVALID':
       return 'hashInvalid';
@@ -161,10 +193,12 @@ export function confirmErrorKind(code: string): ConfirmErrorKind {
   }
 }
 
-export type DryRunErrorKind = 'switchOff' | 'ownerOnly' | 'privileged' | 'changed' | 'dryRunFailed';
+export type DryRunErrorKind = 'switchOff' | 'ownerOnly' | 'privileged' | 'changed' | 'commentConfig' | 'dryRunFailed';
 
 export function dryRunErrorKind(code: string): DryRunErrorKind {
   switch (code) {
+    case 'COMMENT_CLEAR_CONFIG_INVALID':
+      return 'commentConfig';
     case 'ACCOUNT_DELETION_DISABLED':
       return 'switchOff';
     case 'OWNER_ONLY':
