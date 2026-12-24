@@ -128,6 +128,8 @@ export interface InAppSectionProps {
   sport?: string;
   /** 選的運動站內沒有賽事時畫的內容（賽事頁給）；有沒有由這裡看清單判斷。 */
   sportEmpty?: JSX.Element | null;
+  /** 清單還沒全部讀回（含先畫本機快照、重試中）時，篩選後沒有卡就畫這個（賽事頁的載入骨架），不先說沒有。 */
+  listLoading?: JSX.Element | null;
   /** 重試掛載時 true：這次掛載第一次讀 launch／tester 不看快取。 */
   fresh?: boolean;
 }
@@ -151,6 +153,7 @@ function SectionBody({
   statusSlot,
   sport = 'all',
   sportEmpty,
+  listLoading,
   fresh: freshMount,
 }: {
   actor: CpActor;
@@ -166,14 +169,19 @@ function SectionBody({
   statusSlot?: HTMLElement | null;
   sport?: string;
   sportEmpty?: JSX.Element | null;
+  listLoading?: JSX.Element | null;
   fresh?: boolean;
 }): JSX.Element | null {
   const cpDict = useCompetitionsT();
   const ct = ctOrKey(cpDict);
   const { route } = useLocation();
   const [phase, setPhase] = useState<'loading' | 'hidden' | 'ready'>('loading');
-  // 公開清單讀取失敗（不是 0 場）。重試時把 reloadTick 加一，重跑同一個讀取 effect。
-  const [publicFailed, setPublicFailed] = useState(false);
+  // 公開或我的清單讀取失敗（不是 0 場），停在快照時也算。重試時把 reloadTick 加一，重跑同一個讀取 effect。
+  const [readFailed, setReadFailed] = useState(false);
+  // 按下重試到這次讀完：清單是空的就畫載入中。
+  const [retrying, setRetrying] = useState(false);
+  // 俱樂部主辦清單是替哪一次查詢、哪些俱樂部讀完的，有沒有全部讀成功。對不上目前的＝還沒讀回。
+  const [hostRead, setHostRead] = useState<{ query: { publicOnly: boolean }; repKey: string; ok: boolean } | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
   const [baseMine, setBaseMine] = useState<MineListRow[]>([]);
   const [hosted, setHosted] = useState<CompetitionDoc[]>([]);
@@ -216,6 +224,8 @@ function SectionBody({
       setBaseMine([]);
       setHosted([]);
       setPublicDocs([]);
+      setReadFailed(false);
+      setRetrying(false);
       setHostQuery(null);
       setStatus('all');
       setDel(null);
@@ -294,14 +304,17 @@ function SectionBody({
       }));
       if (!alive) return;
       if (mineOk && items.some((item) => item.roles.includes('host') || item.roles.includes('coHost'))) setCpManageHint(actor.uid, true);
+      setReadFailed(!publicOk || !mineOk);
+      setRetrying(false);
       // 公開清單讀取失敗而畫面上是快照：保留快照（不把清單換成空的），也不寫。
       if (!publicOk && snapShown.current) return;
+      const sameScope = fresh.current?.scope === scope;
       fresh.current = { uid: actor.uid, scope, publicOk, mineOk };
-      setPublicFailed(!publicOk);
       snapShown.current = false;
       setSnap(null);
-      setBaseMine(dedupeMine(namedMine));
-      setPublicDocs(listed.filter((doc) => doc.name));
+      // 重試時失敗的那一份留著上次讀到的（換帳號已清空；看得到的範圍變了就不留）。
+      if (mineOk || !sameScope) setBaseMine(dedupeMine(namedMine));
+      if (publicOk || !sameScope) setPublicDocs(listed.filter((doc) => doc.name));
       setHostQuery({ publicOnly: !isTester && !isAdmin });
       setPhase('ready');
       onReadyRef.current?.();
@@ -326,19 +339,23 @@ function SectionBody({
     const clubs = representativeClubs(actor);
     if (clubs.length === 0) {
       setHosted([]);
+      setHostRead({ query: hostQuery, repKey, ok: true });
       return;
     }
     let alive = true;
+    let ok = true;
     const publicOnly = hostQuery.publicOnly;
-    void Promise.all(clubs.map((club) => repo.listByHostTeam(club.id, publicOnly).catch(() => [] as CompetitionDoc[])))
+    void Promise.all(clubs.map((club) => repo.listByHostTeam(club.id, publicOnly).catch(() => {
+      ok = false;
+      return [] as CompetitionDoc[];
+    })))
       .then((lists) => {
         if (!alive) return;
         const docs = hostedDocs(lists);
         if (docs.length > 0) setCpManageHint(actor.uid, true);
-        setHosted(docs);
-      })
-      .catch(() => {
-        if (alive) setHosted([]);
+        // 重試時讀取失敗：俱樂部與範圍都沒變就留著上次讀到的。
+        if (ok || hostRead?.repKey !== repKey || hostRead.query.publicOnly !== publicOnly) setHosted(docs);
+        setHostRead({ query: hostQuery, repKey, ok });
       });
     return () => {
       alive = false;
@@ -347,16 +364,18 @@ function SectionBody({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hostQuery, repKey, repo]);
 
-  // 伺服器清單讀回後寫快照（之後主辦清單到了再寫一次）。只用伺服器結果，不拿快照回寫。
+  const hostDone = actor.repClubsPending !== true && hostRead !== null && hostRead.query === hostQuery && hostRead.repKey === repKey;
+  const hostOk = hostDone && hostRead.ok;
+  // 三份清單都讀回後寫快照（取代先寫公開與我的、主辦清單到了再寫一次）。只用伺服器結果，不拿快照回寫。
   useEffect(() => {
     if (!snapshot || phase !== 'ready') return;
     const meta = fresh.current;
-    // 公開清單或我的清單有一份讀取失敗：不拿這半份清單蓋掉快照。
-    if (!meta || !meta.publicOk || !meta.mineOk || meta.uid !== actor.uid) return;
+    // 有一份還沒讀回或讀取失敗：不拿這半份清單蓋掉快照。
+    if (!hostOk || !meta || !meta.publicOk || !meta.mineOk || meta.uid !== actor.uid) return;
     if (!canWriteCpListSnapshot(actor.uid, snapshot.confirmedUid())) return;
     writeCpListSnapshot(actor.uid, meta.scope, { publicDocs, hosted, mine: baseMine });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase, publicDocs, hosted, baseMine, authTick, snapshot]);
+  }, [phase, publicDocs, hosted, baseMine, hostOk, authTick, snapshot]);
   useEffect(() => (snapshot ? on('auth:changed', () => setAuthTick((value) => value + 1)) : undefined), [snapshot]);
 
   const showingSnap = phase === 'loading' && snap !== null;
@@ -371,7 +390,6 @@ function SectionBody({
   const hasDraft = useMemo(() => cards.some((card) => card.statusMark === 'draft'), [cards]);
   // 籌備中的卡都不見了（開關跟著消失）時不套用這個篩選，但不改記住的選擇（取代先前「回預設開」的重設，DeepSeek 審 P3 的顧慮改這樣處理）：
   // 之後再出現籌備中的卡，就依記住的選擇藏起來，同時開關一定畫出來（顯示為關），使用者看得到、可以打開。
-  // 快照畫面也照樣判斷：讀取失敗會一直留在快照，那時仍要有「看全部運動」可按。
   const noSport = sport !== 'all' && !cards.some((card) => card.sport === sport);
   const visible = useMemo(
     () => filterInAppCards(cards, tab, status, onlyMine, showDraft || !hasDraft, sport),
@@ -486,7 +504,11 @@ function SectionBody({
       filtered={tab !== 'all' || status !== 'all' || onlyMine || (hasDraft && !showDraft) || sport !== 'all'}
       statusSlot={statusSlot}
       sportEmpty={noSport ? sportEmpty : null}
-      onRetry={publicFailed && phase === 'ready' ? () => setReloadTick((n) => n + 1) : undefined}
+      listLoading={showingSnap || retrying || !hostDone || actor.authPending ? listLoading : null}
+      onRetry={!retrying && (readFailed || (hostDone && !hostOk)) ? () => {
+        setRetrying(true);
+        setReloadTick((n) => n + 1);
+      } : undefined}
     />
     {showRemoval ? <MyDataRemoval ct={ct} actions={actions} onRemoved={() => void reloadMine()} /> : null}
     {/* 換帳號或權限變了不再顯示（審查 P2-2） */}
@@ -552,6 +574,7 @@ function LiveInApp(props: InAppSectionProps): JSX.Element {
           statusSlot={props.statusSlot}
           sport={props.sport}
           sportEmpty={props.sportEmpty}
+          listLoading={props.listLoading}
           fresh={props.fresh}
         />
       )}
@@ -577,6 +600,7 @@ export function InAppSection(props: InAppSectionProps): JSX.Element | null {
         statusSlot={props.statusSlot}
         sport={props.sport}
         sportEmpty={props.sportEmpty}
+        listLoading={props.listLoading}
         fresh={props.fresh}
       />
     );
