@@ -32,7 +32,7 @@
     "doneK": "30 ngày",
     "doneV": "Hoàn tất việc xóa"
   },
-  "commentsNote": "Nếu bình luận có số điện thoại hoặc tên của bạn, hãy tự xóa trước.",
+  "commentsNote": "Với yêu cầu bắt đầu xử lý từ ngày 15/1,\nnội dung bình luận và trả lời sẽ bị xóa.",
   "dutyCallout": "Bạn là chủ tịch “{club}”",
   "dutyCalloutHint": "Chuyển giao rồi mới bắt đầu xử lý",
   "dutyGo": "Đến câu lạc bộ",
@@ -64,7 +64,7 @@
     "cpHost": "Kết thúc hoặc hủy giao hữu đang tổ chức"
   },
   "note": {
-    "submitted": "Hãy tự xóa bình luận muốn xóa trước khi bắt đầu xử lý.",
+    "submitted": "Với yêu cầu bắt đầu xử lý từ ngày 15/1,\nnội dung bình luận và trả lời sẽ bị xóa.",
     "reviewing": "Sẽ bắt đầu xử lý sau khi được xác nhận.",
     "dutiesHold": "Xử lý xong nhiệm vụ mới bắt đầu xóa.",
     "manualHold": "Chúng tôi sẽ thông báo lại cho bạn.",

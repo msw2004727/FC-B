@@ -63,6 +63,18 @@ const COMMON_HEADERS = [
     '  ! Cache-Control',
     '  Cache-Control: public, max-age=86400',
   ]),
+  // iPhone App 補充說明（現行版與第 1 版存檔）：內容更新要立即看得到，每次向伺服器確認，不照上面的政策頁快取一天。
+  ...['/ios-app-notice', '/ios-app-notice.html', '/ios-app-notice-1', '/ios-app-notice-1.html'].flatMap((path) => [
+    path,
+    '  ! Cache-Control',
+    '  Cache-Control: no-cache',
+  ]),
+  // App Store 支援網址（/support）：聯絡方式改了要立即看得到，每次向伺服器確認。
+  ...['/support', '/support.html'].flatMap((path) => [
+    path,
+    '  ! Cache-Control',
+    '  Cache-Control: no-cache',
+  ]),
   // /img/*、/fonts/* 引用的是固定檔名（同名覆蓋即換圖），不設一年 immutable。
   // 短快取一天 + stale-while-revalidate；`! Cache-Control` 蓋過內測 /* 的 no-cache（SPEED-1-7）。
   ...['/img/*', '/fonts/*'].flatMap((path) => [
@@ -196,6 +208,8 @@ const pwa = VitePWA({
       'blog/**', 'seo/**', 'roles/**', 'inventory/**', 'privacy.html', 'terms.html', 'LOGO/**', 'img/seo/**',
       // 刪除帳號公開說明頁（3a，靜態、零 JS）：不屬 app shell。
       'account-deletion.html',
+      // 支援與聯絡頁（App Store 支援網址，靜態）：不屬 app shell。
+      'support.html',
       // 課程旗標關閉時沒有任何 JS／HTML 引用的孤兒 chunk（N3）。K3 打開且建置確認已被動態 import 引用後要拿掉，否則 SW 不會預存。
       '**/CourseTab-*.js', '**/course-pages-*.js', '**/course-actions-*.js', '**/course-actions-*.css'],
     navigateFallback: null,

@@ -6,15 +6,16 @@ import { getCurrentLocale } from '@/i18n/i18n';
 import { toast } from '@/ui/Toast';
 import { CpCallError } from '../data/cp-callables';
 import type { AudiencePorts } from '../data/audience';
-import type { FanItem, FanPorts } from '../data/fan-live';
+import { rememberFanComp, type FanItem, type FanPorts } from '../data/fan-live';
 import { CP_REASON_CODES } from '../data/reasons';
 import type { ScheduleGroup } from '../data/schedule-present';
 import { CpEnvProvider, type CpInjectedEnv } from '../env';
 import { ctOrKey, loadCompetitionsDict, makeCompetitionsT, useCompetitionsT } from '../i18n';
 import { fanErrorText } from '../live-link/FanDialog';
 import { liveMatchEnv, P3_NOW } from '../testing/p3-public-fixtures';
-import { competition } from '../testing/screen-fixtures';
+import { adultDivision, competition, screenEnv } from '../testing/screen-fixtures';
 import { MatchSchedule } from '../ui/schedule-board';
+import CompetitionDetailPage from './CompetitionDetailPage';
 import LiveMatchPage from './LiveMatchPage';
 
 beforeAll(async () => {
@@ -76,12 +77,12 @@ function open(env: CpInjectedEnv) {
   return render(<LocationProvider><CpEnvProvider value={env}><LiveMatchPage /></CpEnvProvider></LocationProvider>);
 }
 
-const fanButton = () => screen.queryByRole('button', { name: /^觀眾直播/ });
+const fanButton = () => screen.queryByRole('button', { name: /^(觀眾直播|分享直播)/ });
 const dialog = () => screen.getByRole('dialog');
 
 async function openDialog(env: CpInjectedEnv) {
   open(env);
-  fireEvent.click(await screen.findByRole('button', { name: /^觀眾直播/ }));
+  fireEvent.click(await screen.findByRole('button', { name: /^(觀眾直播|分享直播)/ }));
   await waitFor(() => expect(within(dialog()).getByText('阿哲')).toBeTruthy());
 }
 
@@ -89,9 +90,9 @@ describe('單場頁按鈕', () => {
   it('沒打開不讀清單；打開讀一次', async () => {
     const ports = fakePorts();
     open(matchEnv(ports, { uid: null }));
-    await screen.findByRole('button', { name: '觀眾直播' });
+    await screen.findByRole('button', { name: '分享直播' });
     expect(ports.readList).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: '觀眾直播' }));
+    fireEvent.click(screen.getByRole('button', { name: '分享直播' }));
     await waitFor(() => expect(within(dialog()).getByText('阿哲')).toBeTruthy());
     expect(ports.readList).toHaveBeenCalledTimes(1);
     expect(ports.readMine).not.toHaveBeenCalled();
@@ -100,8 +101,6 @@ describe('單場頁按鈕', () => {
   it.each([
     ['主辦關閉', { fanLive: false as const, fan: 2 }],
     ['場次取消', { status: 'cancelled', fan: 2 }],
-    ['沒有開賽時間', { kickoffAt: null, fan: 2 }],
-    ['時段外沒有人分享', { kickoffAt: P3_NOW - 40 * HOUR }],
   ])('%s：不顯示', async (_label, opts) => {
     const env = matchEnv(fakePorts(), { uid: 'uid_member' }, opts);
     open(env);
@@ -110,10 +109,37 @@ describe('單場頁按鈕', () => {
     expect(fanButton()).toBeNull();
   });
 
-  it('時段外有人分享過：顯示數量，彈窗裡沒有分享鈕', async () => {
-    await openDialog(matchEnv(fakePorts(), { uid: 'uid_member' }, { kickoffAt: P3_NOW - 40 * HOUR, fan: 2 }));
-    expect(screen.getByRole('button', { name: '觀眾直播 2', hidden: true })).toBeTruthy();
-    expect(within(dialog()).queryByRole('button', { name: '分享我的直播' })).toBeNull();
+  it.each([
+    ['沒有開賽時間', null],
+    ['開賽前很久', P3_NOW + 60 * 24 * HOUR],
+    ['結束很久', P3_NOW - 400 * 24 * HOUR],
+  ])('%s：按鈕與分享鈕都在', async (_label, kickoffAt) => {
+    await openDialog(matchEnv(fakePorts(), { uid: 'uid_member' }, { kickoffAt }));
+    expect(within(dialog()).getByRole('button', { name: '分享我的直播' })).toBeTruthy();
+  });
+
+  it('直接開網址只讀一次賽事文件；詳情頁剛讀過就不再讀；主辦關閉照樣隱藏；場次取消不讀', async () => {
+    const direct = matchEnv(fakePorts(), { uid: null });
+    open(direct);
+    await screen.findByRole('button', { name: '分享直播' });
+    expect(direct.repo.getCompetition).toHaveBeenCalledTimes(1);
+    cleanup();
+
+    for (const closed of [false, true]) {
+      const env = matchEnv(fakePorts(), { uid: null });
+      rememberFanComp(env.repo, { ...competition(), ...(closed ? { fanLive: false as const } : {}) });
+      open(env);
+      await waitFor(() => expect(document.querySelector('.cps-vh')).toBeTruthy());
+      await new Promise((r) => setTimeout(r, 20));
+      expect(fanButton() != null).toBe(!closed);
+      expect(env.repo.getCompetition).not.toHaveBeenCalled();
+      cleanup();
+    }
+
+    const cancelled = matchEnv(fakePorts(), { uid: null }, { status: 'cancelled' });
+    open(cancelled);
+    await waitFor(() => expect(document.querySelector('.cps-vh')).toBeTruthy());
+    expect(cancelled.repo.getCompetition).not.toHaveBeenCalled();
   });
 });
 
@@ -173,7 +199,7 @@ describe('分享與檢舉', () => {
     expect(ports.report).toHaveBeenCalledWith({ cid: 'cup', mtId: 'mt1', f: F2, reason: 'inappropriate' });
     cleanup();
     open(env);
-    fireEvent.click(await screen.findByRole('button', { name: /^觀眾直播/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^(觀眾直播|分享直播)/ }));
     await waitFor(() => expect(within(dialog()).getAllByText('小豪爸爸').length).toBeGreaterThan(0));
     expect(within(dialog()).queryByText('阿哲')).toBeNull();
   });
@@ -181,7 +207,7 @@ describe('分享與檢舉', () => {
   it('沒有人分享：空狀態；讀取失敗可重試', async () => {
     const readList = vi.fn<FanPorts['readList']>().mockRejectedValueOnce(new Error('offline')).mockResolvedValue([]);
     open(matchEnv(fakePorts({ readList }), { uid: 'uid_member' }));
-    fireEvent.click(await screen.findByRole('button', { name: '觀眾直播' }));
+    fireEvent.click(await screen.findByRole('button', { name: '分享直播' }));
     fireEvent.click(await screen.findByRole('button', { name: '重試' }));
     expect(await screen.findByText('還沒有人分享直播')).toBeTruthy();
     expect(within(dialog()).getByRole('button', { name: '分享我的直播' })).toBeTruthy();
@@ -189,7 +215,7 @@ describe('分享與檢舉', () => {
 });
 
 describe('賽程列', () => {
-  function Board({ fans, mark = null, hl = 0, at = P3_NOW }: { fans?: number; mark?: string | null; hl?: number; at?: number | null }) {
+  function Board({ fans, mark = null, hl = 0 }: { fans?: number; mark?: string | null; hl?: number }) {
     const ct = ctOrKey(useCompetitionsT());
     const groups = [{
       divisionId: 'dv',
@@ -198,11 +224,11 @@ describe('賽程列', () => {
         matches: [{
           id: 'mt_1', time: '09:00', venue: 'A 場', homeId: 'h', homeName: '海風隊', awayId: 'a', awayName: '山貓隊',
           score: null, mark, reason: null, live: false, corrected: false, pk: null, homeLogo: null, awayLogo: null,
-          highlights: hl, ...(at != null ? { kickoffAt: at } : {}), ...(fans ? { fans } : {}),
+          highlights: hl, ...(fans ? { fans } : {}),
         }],
       }],
     }] as ScheduleGroup[];
-    return <MatchSchedule ct={ct} groups={groups} standings={[]} crests={[]} fan={{ counts: {}, now: P3_NOW, open: () => {} }} />;
+    return <MatchSchedule ct={ct} groups={groups} standings={[]} crests={[]} fan={{ counts: {}, open: () => {} }} />;
   }
   const labels = () => Array.from(document.querySelectorAll('.lvl-hl')).map((el) => el.textContent);
 
@@ -212,12 +238,38 @@ describe('賽程列', () => {
     expect(document.querySelector('.lvl-row')).toBeTruthy();
   });
 
-  it('取消或沒有開賽時間不顯示', () => {
+  it('取消的場次不顯示；沒有人分享、沒有開賽時間照樣顯示', () => {
     render(<Board fans={3} mark="cancelled" />);
     expect(labels()).toEqual([]);
     cleanup();
-    render(<Board fans={3} at={null} />);
-    expect(labels()).toEqual([]);
+    render(<Board />);
+    expect(labels()).toEqual(['分享直播']);
+  });
+});
+
+describe('詳情頁賽程列表', () => {
+  it('已結束的賽事照樣有按鈕；只靠摘要畫，不讀清單、歸屬、場次或賽事文件', async () => {
+    const base = screenEnv('real-host-matches');
+    const ports = fakePorts();
+    const spies = { getCompetition: vi.fn(async () => null), getMatch: vi.fn(async () => null) };
+    const row = (id: string, fn?: number) => ({
+      id, dv: adultDivision.dvId, r: 1, no: null, k: P3_NOW - 30 * 24 * HOUR, v: null,
+      h: { id: `${id}h`, n: '海風隊' }, a: { id: `${id}a`, n: '山貓隊' }, s: [1, 0] as [number, number], st: 'confirmed', wo: null, ...(fn ? { fn } : {}),
+    });
+    const env: CpInjectedEnv = {
+      ...base,
+      fan: ports,
+      repo: { ...base.repo, ...spies },
+      bundle: {
+        competition: competition({ endedAt: P3_NOW - 29 * 24 * HOUR, endedBy: 'host' }),
+        divisions: [adultDivision], entries: [], roster: [], privates: [], staff: null,
+      },
+      schedule: { summary: [row('mt_a'), row('mt_b', 2)], standings: [] },
+    };
+    render(<LocationProvider><CpEnvProvider value={env}><CompetitionDetailPage /></CpEnvProvider></LocationProvider>);
+    await waitFor(() => expect(screen.getAllByRole('button', { name: /^(觀眾直播|分享直播)/ }).map((el) => el.textContent)).toEqual(['分享直播', '觀眾直播 2']));
+    await new Promise((r) => setTimeout(r, 20));
+    for (const spy of [ports.readList, ports.readMine, ports.repClubIds, spies.getCompetition, spies.getMatch]) expect(spy).not.toHaveBeenCalled();
   });
 });
 
@@ -229,7 +281,7 @@ describe('錯誤碼文字', () => {
     const codes = [
       'LIVE_LINK_NOT_ALLOWED', 'FAN_LIVE_DISABLED', 'ACCOUNT_UNAVAILABLE', 'COMPETITION_CLOSED', 'FAN_LIVE_OFF', 'MATCH_STATE',
       'FAN_LIVE_NO_KICKOFF', 'FAN_LIVE_TOO_EARLY', 'FAN_LIVE_TOO_LATE', 'FAN_LIVE_BLOCKED', 'FAN_LIVE_SELF_REPORT', 'COMPETITION_DELETING',
-      'FAN_LIVE_EDIT_LIMIT', 'FAN_LIVE_TOO_FAST', 'FAN_LIVE_FULL', 'REPORT_RATE_LIMITED', 'FAN_LIVE_DUP', 'COMPETITION_NOT_FOUND',
+      'FAN_LIVE_EDIT_LIMIT', 'FAN_LIVE_DAILY_LIMIT', 'FAN_LIVE_TOO_FAST', 'FAN_LIVE_FULL', 'REPORT_RATE_LIMITED', 'FAN_LIVE_DUP', 'COMPETITION_NOT_FOUND',
       'MATCH_NOT_FOUND', 'FAN_LIVE_NOT_FOUND', 'NOT_HOST', 'MAIN_DB_UNAVAILABLE',
     ];
     for (const code of codes) {
@@ -239,6 +291,7 @@ describe('錯誤碼文字', () => {
       expect(shown, code).not.toMatch(/[{}]|FAN_LIVE/);
     }
     expect(text('FAN_LIVE_TOO_EARLY', { from: P3_NOW, to: P3_NOW + HOUR })).toContain('01/09 12:00～01/09 13:00');
+    expect(text('FAN_LIVE_DAILY_LIMIT', { max: 30 })).toBe('24 小時內最多分享 30 場，請晚點再試');
     expect(text('FAN_LIVE_BLOCKED', { scope: 'competition' })).toBe('你在這場賽事不能再分享直播');
     expect(text('INTERNAL')).toBe(generic);
   });

@@ -35,9 +35,9 @@ export function sanitizeOpenPath(value: unknown, origin: string): string {
  * 伺服器目前只送 /inbox（FC functions/web-push-config.js 的 WEB_PUSH_CLICK_URL），這張表是日後送其他路徑時的防線。
  */
 export const STATIC_SITE_SEGMENTS: readonly string[] = [
-  '.well-known', 'LOGO', 'PWA', '_routes.json', '_worker.js', 'account-deletion', 'appicon.png', 'assets', 'blog', 'event-share', 'fonts', 'img', 'inventory',
+  '.well-known', 'LOGO', 'PWA', '_routes.json', '_worker.js', 'account-deletion', 'appicon.png', 'assets', 'blog', 'event-share', 'fonts', 'img', 'inventory', 'ios-app-notice', 'ios-app-notice-1',
   'llms.txt', 'manual', 'og.png', 'page-tally.js', 'privacy', 'privacy-next', 'roles', 'runtime-config.json', 'seo', 'sitemap-events.xml', 'sitemap-static.xml',
-  'sitemap.xml', 'sw-legacy-compat.js', 'sw-push.js', 'team-share', 'terms', 'terms-next',
+  'sitemap.xml', 'support', 'sw-legacy-compat.js', 'sw-push.js', 'team-share', 'terms', 'terms-next',
 ];
 
 /** 已清洗的同源路徑（sanitizeOpenPath 的結果）第一段是否屬於靜態檔；`/` 不算。 */

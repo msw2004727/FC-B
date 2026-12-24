@@ -1,34 +1,16 @@
 // @vitest-environment jsdom
-// 觀眾直播：顯示條件、解析容錯、舊資料不壞、這台裝置的隱藏清單。
+// 觀眾直播：解析容錯、舊資料不壞、這台裝置的隱藏清單。
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FAN_LIVE_MAX, fanCountOf } from '../live-link/platforms';
 import { taipeiMs } from '../format';
 import { competitionFromDoc, reportFromDoc, summaryEntriesFromDoc } from './cp-repo';
-import { addFanHidden, fanHiddenId, fanInWindow, fanItemsOf, fanMineOf, fanShown, readFanHidden } from './fan-live';
+import { addFanHidden, fanHiddenId, fanItemsOf, fanMineOf, readFanHidden } from './fan-live';
 
 const KICK = taipeiMs(2027, 1, 9, 9, 0);
-const HOUR = 3_600_000;
 const f = (i: number): string => `fan_${String(i).padStart(12, '0')}`;
 const item = (i: number) => ({ f: f(i), id: `video_${String(i).padStart(5, '0')}`, n: `暱稱${i}`, at: KICK });
 
 beforeEach(() => window.localStorage.clear());
-
-describe('按鈕顯示條件', () => {
-  it('開賽前 1 小時到開賽後 3 小時（含頭尾）', () => {
-    expect(fanInWindow(KICK, KICK - HOUR - 1)).toBe(false);
-    expect(fanInWindow(KICK, KICK - HOUR)).toBe(true);
-    expect(fanInWindow(KICK, KICK + 3 * HOUR)).toBe(true);
-    expect(fanInWindow(KICK, KICK + 3 * HOUR + 1)).toBe(false);
-    expect(fanShown(KICK, 0, KICK)).toBe(true);
-    expect(fanShown(KICK, 0, KICK + 4 * HOUR)).toBe(false);
-  });
-
-  it('時段外有人分享過才顯示；沒有開賽時間一律不顯示', () => {
-    expect(fanShown(KICK, 2, KICK + 40 * HOUR)).toBe(true);
-    expect(fanShown(null, 2, KICK)).toBe(false);
-    expect(fanShown(undefined, 0, KICK)).toBe(false);
-  });
-});
 
 describe('解析容錯', () => {
   it('欄位缺少、型別不對、重複代號的整筆丟掉', () => {

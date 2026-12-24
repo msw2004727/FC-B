@@ -13,7 +13,7 @@ import { Modal } from '@/ui/Modal';
 import { RadioGroup } from '@/ui/RadioGroup';
 import { Textarea } from '@/ui/Textarea';
 import { toast } from '@/ui/Toast';
-import { addFanHidden, fanHiddenId, fanInWindow, readFanHidden, type FanItem } from '../data/fan-live';
+import { addFanHidden, fanHiddenId, readFanHidden, type FanItem } from '../data/fan-live';
 import type { ReportReason } from '../data/types';
 import { formatTaipeiShort } from '../format';
 import type { CompetitionsT } from '../i18n';
@@ -32,7 +32,7 @@ const REASONS: ReadonlyArray<readonly [ReportReason, string]> = [
   ['other', 'reportOther'],
 ];
 
-/** 後端錯誤 → 畫面文字。時段帶起訖時間；偶發的內部錯誤落到通用「請稍後再試」。 */
+/** 後端錯誤 → 畫面文字。時段帶起訖時間（舊版後端才會回）；偶發的內部錯誤落到通用「請稍後再試」。 */
 export function fanErrorText(ct: CompetitionsT, err: unknown): string {
   const { reason, params } = errorOf(err);
   if (reason === 'LIVE_LINK_NOT_ALLOWED') return ct('hlBad');
@@ -98,7 +98,6 @@ export function FanDialog({ ct, context, request, onCount, onClose }: {
   const visible = (items ?? []).filter((x) => x.f === mine || !hidden.includes(fanHiddenId(cid, mtId, x)));
   const current = visible.find((x) => x.f === selected) ?? visible[0];
   const own = !!mine && !!items?.some((x) => x.f === mine);
-  const canShare = fanInWindow(request.kickoffAt, context.now ?? Date.now());
   const link = parseHighlightUrl(url);
   const youtube = platformOf('youtube')!;
 
@@ -279,7 +278,7 @@ export function FanDialog({ ct, context, request, onCount, onClose }: {
     ? submit(ct(own ? 'fanChangeBtn' : 'fanShareBtn'), () => { void share(); }, !link)
     : screen.kind === 'report'
       ? submit(ct('reportSubmit'), () => { void report(screen.item); }, false)
-      : items && canShare
+      : items
         ? (
           <div class="cps-footer">
             <Button variant="primary" loading={signing} onClick={() => { void openShare(); }}>{ct(own ? 'fanChange' : 'fanShare')}</Button>
