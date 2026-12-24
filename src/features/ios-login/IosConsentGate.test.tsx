@@ -10,10 +10,11 @@ import { _resetIosConsentForTest, confirmedIosConsentUid } from './consent';
 import { IosConsentGate } from './IosConsentGate';
 
 // 同意框、不同意說明、全文層與撤回。
-const h = vi.hoisted(() => ({ call: vi.fn(), signOut: vi.fn(), current: null as { uid: string } | null }));
+const h = vi.hoisted(() => ({ call: vi.fn(), signOut: vi.fn(), current: null as { uid: string } | null, apple: false as boolean | null }));
 vi.mock('@/data/callables', () => ({ callFn: h.call }));
 vi.mock('@/data/firebase', () => ({ getFirebase: async () => ({ auth: { currentUser: h.current } }) }));
 vi.mock('@/data/auth', () => ({ signOutAndReload: h.signOut }));
+vi.mock('@/data/apple-member', () => ({ useAppleMember: () => h.apple }));
 
 const A = `U${'a'.repeat(32)}`;
 const yes = { accepted: true, currentVersion: 'ios-1' };
@@ -51,6 +52,7 @@ beforeEach(() => {
   _resetIosConsentForTest();
   localStorage.clear();
   history.replaceState(null, '', '/');
+  h.apple = false;
   h.call.mockReset().mockResolvedValue(no);
   h.signOut.mockReset().mockResolvedValue(true);
 });
@@ -225,9 +227,20 @@ describe('不同意', () => {
     click('回去看說明');
     expect(ask()).not.toBeNull();
   });
-  it('不是 LINE 會員：不提 LINE', async () => {
-    await decline('apl_example');
-    expect(screen.getByRole('dialog').textContent).not.toContain('LINE');
+  it('Apple 會員（代號格式和 LINE 會員一樣）：不提 LINE', async () => {
+    h.apple = true;
+    await decline();
+    const said = screen.getByRole('dialog').textContent;
+    expect(said).toContain('日後同意，就能再登入。');
+    expect(said).not.toContain('LINE');
+  });
+  it('還不知道是哪一種會員：兩句都不寫，按鈕照常', async () => {
+    h.apple = null;
+    await decline();
+    const said = screen.getByRole('dialog').textContent;
+    expect(said).not.toContain('LINE');
+    expect(said).not.toContain('日後同意');
+    expect(button('登出').disabled).toBe(false);
   });
   it('登出：不記撤回；進行中有轉圈且不能重按', async () => {
     await decline();

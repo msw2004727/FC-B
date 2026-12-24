@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { createPortal } from 'preact/compat';
 import { useLocation } from 'preact-iso';
 import { SportIcon } from '@/ui/SportIcon';
+import { isIosApp } from '@/core/android-app';
 import { lockBody } from '@/ui/Modal';
 import { pushOverlay } from '@/core/overlay-back';
 import { toast } from '@/ui/Toast';
@@ -192,7 +193,8 @@ export function SportPrefsModal({ owned, onClose, onSaved, onSeen }: SportPrefsM
     route('/profile?open=line&focus=push');
   };
 
-  const pushOn = step === 'saved' ? devicePushOn() : false;
+  // iPhone App 沒有網頁通知開關可開，不顯示這句與按鈕
+  const pushOn = step === 'saved' ? isIosApp() || devicePushOn() : false;
 
   return createPortal(
     <div class="legacy-ui">
