@@ -18,9 +18,11 @@
 // 審查專用登入（3b）是第三條簽發路徑，走 issueReviewerToken：帳號名＋密碼，伺服器簽發帶 reviewer 標記的 token。
 // 密碼規則同 QA；只在 Android App 內有入口（core/android-app.ts）。
 
+import { isIosApp } from '@/core/android-app';
 import { emit } from '@/core/events';
 import { toast } from '@/ui/Toast';
 
+import { dropAppProfile, saveAppProfile } from './app-profile';
 import { writeAuthHint } from './auth-hint';
 import { callFn } from './callables';
 import { isReviewerMode, noteReviewerAuthUid, rememberReviewerUid } from './reviewer-mode';
@@ -225,6 +227,12 @@ export async function signIn(options: { interactive?: boolean; auto?: boolean } 
   }
   // 登出進行中（等 LIFF 登出或重整前）：不登入，頁面自動要求登入會在這裡停住（Opus P3-4）。
   if (signingOut) throw new LoginRedirectingError('[auth] 登出中，略過登入');
+  // iOS App 內一律不載入 LIFF（會跳去 Safari 登入）：改開 App 的登入框，已有登入者就不開。不記網頁登入次數。
+  if (isIosApp()) {
+    cleanLoginParamsFromUrl();
+    if (options.interactive !== false && !lastKnownAuthUid) emit('auth:mobile-login-hint', {});
+    throw new LoginRedirectingError('[auth] 由 iOS App 登入');
+  }
   // 進行中的 signIn 共用同一支 Promise：各頁按鈕與 App 接手同時登入時只 liff.init 一次，
   // 不會先完成的那次清掉另一次還沒讀到的 code（Grok 第三輪 P3）。
   if (inflightSignIn) return inflightSignIn;
@@ -536,23 +544,31 @@ async function exchangeLineAccessToken(accessToken: string, generation: number) 
 
 // ── iOS App 登入（App 用 LINE SDK 登入後把憑證交給網站；入口在 features/ios-login/bridge.ts）──
 
+export type AppSignInBlock = 'busy' | 'signed_in' | 'unavailable';
+
 export type AppSignInStart =
   | { ok: true; generation: number }
-  | { ok: false; reason: 'busy' | 'signed_in' | 'unavailable' };
+  | { ok: false; reason: AppSignInBlock };
 
-/** App 登入開始前：沒有人登入、也沒有登入或登出在進行才放行。還原狀態讀不到不當成沒登入。 */
-export async function prepareAppSignIn(): Promise<AppSignInStart> {
+/** App 現在不能登入的原因；可以登入回 null。還原狀態讀不到不當成沒登入。只看狀態，不影響進行中的登入。 */
+export async function checkAppSignIn(): Promise<AppSignInBlock | null> {
   const busy = (): boolean => signingOut || inflightSignIn !== null;
-  if (busy()) return { ok: false, reason: 'busy' };
+  if (busy()) return 'busy';
   try {
     const { auth } = await withTimeout(getFirebase(), LIFF_STEP_TIMEOUT_MS, '讀取 Firebase');
     await withTimeout(auth.authStateReady(), LIFF_STEP_TIMEOUT_MS, '等待 Auth 還原');
-    if (auth.currentUser) return { ok: false, reason: 'signed_in' };
+    if (auth.currentUser) return 'signed_in';
   } catch {
-    return { ok: false, reason: 'unavailable' };
+    return 'unavailable';
   }
-  if (busy()) return { ok: false, reason: 'busy' };
-  return { ok: true, generation: ++signInGeneration };
+  return busy() ? 'busy' : null;
+}
+
+/** App 登入開始前：沒有人登入、也沒有登入或登出在進行才放行。 */
+export async function prepareAppSignIn(): Promise<AppSignInStart> {
+  // 檢查完到換世代之間不能有空檔，所以同步再看一次
+  const reason = await checkAppSignIn() ?? (signingOut || inflightSignIn !== null ? 'busy' : null);
+  return reason ? { ok: false, reason } : { ok: true, generation: ++signInGeneration };
 }
 
 /**
@@ -561,9 +577,11 @@ export async function prepareAppSignIn(): Promise<AppSignInStart> {
  * - 送出前：currentUser 不是空的就不送。
  * - 送出期間：Firebase 換上這次的登入者之前會先問 beforeAuthStateChanged，這時已有登入者就中止，不覆蓋。
  * - 回來之後才發現作廢：currentUser 還是這次的登入者才登出。
+ * profile（選填）是 App 交來的 LINE 暱稱與頭像；會員代號只取自憑證，不看 App 給的。
  */
-export async function signInWithAppToken(customToken: string, generation: number): Promise<void> {
+export async function signInWithAppToken(customToken: string, generation: number, profile?: unknown): Promise<void> {
   let expired = false;
+  let savedProfile: string | null = null;
   const stale = (): boolean => expired || signingOut || generation !== signInGeneration;
   const release = holdForSignIn();
   try {
@@ -573,6 +591,8 @@ export async function signInWithAppToken(customToken: string, generation: number
       const [authMod, { auth }] = await Promise.all([import('firebase/auth'), getFirebase()]);
       const signedIn = () => auth.currentUser;
       if (stale() || signedIn()) throw new Error('[auth] App 登入已作廢');
+      // 送出前就要存好：登入一成功監聽就會啟動建檔，可能比這裡先跑。
+      savedProfile = saveAppProfile(tokenUid, profile);
       const stopGuard = authMod.beforeAuthStateChanged(auth, (next) => {
         if (next?.uid === tokenUid && signedIn()) throw new Error('[auth] 已有登入者');
       });
@@ -591,6 +611,7 @@ export async function signInWithAppToken(customToken: string, generation: number
     emitAuth(uid);
   } catch (err) {
     expired = true;
+    if (savedProfile !== null) dropAppProfile(savedProfile);
     throw err;
   } finally {
     release();
@@ -630,10 +651,10 @@ export async function signOut(): Promise<void> {
   await authMod.signOut(ctx.auth);
 }
 
-/** LIFF 已登入就登出（本次還沒 init 過先 init）；沒有 LIFF 設定時略過。 */
+/** LIFF 已登入就登出（本次還沒 init 過先 init）；沒有 LIFF 設定、或在 iOS App 內（不會有 LIFF 登入）時略過。 */
 async function logoutLiff(): Promise<void> {
   const liffId = import.meta.env.VITE_LIFF_ID;
-  if (!liffId || shouldUseEmulator()) return;
+  if (!liffId || shouldUseEmulator() || isIosApp()) return;
   // 走同一支 ensureLiffInit：預先初始化或剛登入過就不會再 init。
   const liff = await ensureLiffInit();
   if (liff.isLoggedIn()) liff.logout();

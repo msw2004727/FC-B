@@ -32,7 +32,7 @@
     "doneK": "30 天",
     "doneV": "內完成"
   },
-  "commentsNote": "留言裡有自己的電話或姓名，請先自己刪除。",
+  "commentsNote": "1/15 起開始處理的申請，\n留言與回覆的內容會清空。",
   "dutyCallout": "你是「{club}」的主席",
   "dutyCalloutHint": "移交後才會開始處理",
   "dutyGo": "前往俱樂部",
@@ -64,7 +64,7 @@
     "cpHost": "結束或取消主辦中的友誼賽"
   },
   "note": {
-    "submitted": "想刪的留言，請在開始處理前自己刪除。",
+    "submitted": "1/15 起開始處理的申請，\n留言與回覆的內容會清空。",
     "reviewing": "站方確認後就會開始處理。",
     "dutiesHold": "處理完才會開始刪除。",
     "manualHold": "站方會再通知你。",

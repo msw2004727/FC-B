@@ -11,6 +11,7 @@ import TeamsPage from './TeamsPage';
 
 const authUid = vi.hoisted(() => ({ value: undefined as string | null | undefined }));
 const viewerUid = vi.hoisted(() => ({ value: 'u1' as string | null }));
+const viewerCan = vi.hoisted(() => ({ all: false }));
 const signIn = vi.hoisted(() => vi.fn());
 const isLoginRedirectingError = vi.hoisted(() => vi.fn());
 
@@ -29,7 +30,7 @@ vi.mock('@/features/profile/data/viewer', () => ({
     displayName: null,
     pictureUrl: null,
     capabilities: [] as string[],
-    hasPermission: () => false,
+    hasPermission: () => viewerCan.all,
   }),
   useSettledViewerRole: () => null,
 }));
@@ -328,4 +329,19 @@ describe('TeamsPage login return route', () => {
     fireEvent.click(screen.getByRole('button', { name: '登入' }));
     await waitFor(() => expect(signIn).toHaveBeenCalledTimes(2));
   });
+});
+
+it('登入後不重整就變會員：俱樂部列表出現會員才有的「新增俱樂部」', async () => {
+  vi.mocked(loadTeams).mockResolvedValue(teams);
+  window.history.replaceState(null, '', '/teams');
+  viewerUid.value = null;
+  const view = render(<LocationProvider><TeamsPage /></LocationProvider>);
+  await screen.findAllByText('Alpha');
+  const create = (): HTMLElement => view.container.querySelector('#team-page-create-btn') as HTMLElement;
+  expect(create().style.display).toBe('none');
+  viewerUid.value = 'u1';
+  viewerCan.all = true;
+  view.rerender(<LocationProvider><TeamsPage /></LocationProvider>);
+  await waitFor(() => expect(create().style.display).not.toBe('none'));
+  viewerCan.all = false;
 });

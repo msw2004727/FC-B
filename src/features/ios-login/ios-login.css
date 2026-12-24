@@ -1,0 +1,67 @@
+/* iOS App 登入框（跟著登入框分塊載入，不進入口）。
+   共用 Modal 只用它的行為（最上層、焦點、返回鍵、鎖捲動）；外框收掉，畫面沿用網站登入提示框。 */
+.ui-modal.ios-login {
+  background: transparent;
+}
+
+.ui-modal.ios-login > .ui-modal__panel,
+.ui-modal.ios-login > .ui-modal__panel > .ui-modal__body {
+  display: contents;
+}
+
+.ui-modal.ios-login > .ui-modal__panel > .ui-modal__header {
+  display: none;
+  /* 共用 Modal 找可聚焦元件時只看元件本身的樣式；visibility 會繼承，藏起來的 ✕ 才不會被算進焦點順序 */
+  visibility: hidden;
+}
+
+/* 全站行高會讓「取消」比同意稿高 5px，這裡回到同意稿的高度 */
+.ios-login #mobile-line-login-hint-modal .line-login-hint-cancel {
+  line-height: normal;
+}
+
+/* 點擊範圍至少 44px：只放大可按區域，版面不動 */
+.ios-login #mobile-line-login-hint-modal .modal-close,
+.ios-login #mobile-line-login-hint-modal .line-login-hint-cancel {
+  position: relative;
+}
+
+.ios-login #mobile-line-login-hint-modal .modal-close::after,
+.ios-login #mobile-line-login-hint-modal .line-login-hint-cancel::after {
+  content: '';
+  position: absolute;
+  inset: calc(var(--space-2) * -1);
+}
+
+/* 減少動態時沒有進度環，用半透明表示進行中 */
+.ios-login #mobile-line-login-hint-modal .line-login-hint-open[aria-busy='true']:not(.action-ring-btn) {
+  opacity: .6;
+}
+
+.ios-login .ios-login-error {
+  margin: var(--space-3) 0 0;
+  color: #b42318;
+  font-size: .85rem;
+  font-weight: 600;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.ios-login .ios-login-error span {
+  margin-left: var(--space-1);
+  font-size: .72rem;
+  font-weight: 500;
+  opacity: .75;
+}
+
+[data-theme='dark'] .ios-login .ios-login-error {
+  color: #fda29b;
+}
+
+.ios-login .ios-login-old {
+  margin: var(--space-2) 0 var(--space-1);
+  color: var(--text-primary);
+  font-size: .95rem;
+  line-height: 1.5;
+  text-align: center;
+}
