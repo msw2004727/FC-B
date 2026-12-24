@@ -38,5 +38,18 @@
   "reload": "重新载入",
   "noticeFailed": "读不到说明，请确认网络后再试",
   "retry": "再试一次",
-  "loading": "载入中"
+  "loading": "载入中",
+  "member": "已经是会员，请用这个",
+  "line": "用 LINE 登录",
+  "apple": "通过 Apple 登录",
+  "choiceTitle": "你加入过 ToosterX 吗？",
+  "choiceText": "用 Apple 建立的是新会员，\n不会有原本 LINE 会员的资料。",
+  "choiceLine": "我有 LINE 会员，用 LINE 登录",
+  "choiceNew": "我是新会员，建立账号",
+  "choiceNote": "Apple 账号目前只能在 iPhone App 使用",
+  "lineExpired": "时间太久了，\n请再按一次 LINE 登录",
+  "appleExpired": "时间太久了，\n请再按一次 Apple 登录",
+  "applePaused": "Apple 登录暂停使用，\n请稍后再试",
+  "later": "现在无法登录，请稍后再试",
+  "appleFailed": "Apple 登录没有完成。\n请确认这部 iPhone 已登录 Apple 账户"
 }

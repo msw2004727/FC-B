@@ -1,0 +1,33 @@
+/* 個人頁「暱稱」卡（只有 Apple 會員）。版面照站長同意的預覽；間距用 --space-*，點擊範圍 44px。 */
+.nickname-card { margin-top: var(--space-4); }
+.nickname-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-3);
+  align-items: center;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: rgba(148, 163, 184, .06);
+}
+.nickname-now {
+  color: var(--text-primary);
+  font-size: .9rem;
+  font-weight: 700;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.nickname-row .profile-action-btn { min-width: 68px; min-height: 44px; white-space: nowrap; }
+.nickname-input {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  margin-top: var(--space-3);
+  padding: 0 var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-card);
+  color: var(--text-primary);
+  font-size: 1rem;
+}

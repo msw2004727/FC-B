@@ -120,6 +120,11 @@ describe('force-update', () => {
     expect(() => assertRuntimeConfigShape({ swEnabled: true, minBuild: 0, sportPrefs: 1 })).toThrow(/sportPrefs 必須是布林/);
   });
 
+  it('iosAppleLogin 選填；有給就必須是布林', () => {
+    expect(() => assertRuntimeConfigShape({ swEnabled: true, minBuild: 0, iosAppleLogin: false })).not.toThrow();
+    expect(() => assertRuntimeConfigShape({ swEnabled: true, minBuild: 0, iosAppleLogin: 'true' })).toThrow(/iosAppleLogin 必須是布林/);
+  });
+
   it('accountDeletion 選填；有給就必須是布林', () => {
     expect(() => assertRuntimeConfigShape({ swEnabled: true, minBuild: 0, accountDeletion: false })).not.toThrow();
     expect(() => assertRuntimeConfigShape({ swEnabled: true, minBuild: 0, accountDeletion: 'true' })).toThrow(/accountDeletion 必須是布林/);

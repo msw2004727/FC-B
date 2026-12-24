@@ -7,7 +7,8 @@
 //   role、exp、level、lineNotify 等其他欄位一律不寫。
 // - auth uid 與 LINE userId 不一致：照 A 拒絕寫入。
 // - 只是 Auth 還原的進站（沒有 LINE profile）：文件存在只補 lastLogin（超過 10 分鐘，同 A）；文件不存在才初始化 LIFF 取 profile 建檔。
-// - iOS App 內沒有 LIFF：名稱頭像來自 App 登入時存的那份（app-profile.ts），同步成功後刪除；沒有那份就不建檔，也不載入 LIFF。
+// - iOS App 內沒有 LIFF：名稱頭像來自 App 登入時存的那份（app-profile.ts），同步成功後刪除；沒有那份也不載入 LIFF。
+//   這時只有登入憑證標記為 Apple 的會員會建檔（預設暱稱，沒有 LINE 欄位）；標記不是或讀不到就不建檔。
 // - 失敗不阻斷登入：宿主（InboxStoreHost，登入後才載入的延遲 chunk）只記錄結構化警告；成功才寫本機記號，
 //   沒寫記號的下次進站會再試一次（不做批次回填，受影響的人下次登入／進站自動建檔）；
 //   確定會失敗的（帳號不符、legacy 不可遷移）寫 uid 專屬失敗記號，24 小時內不自動重試；
@@ -19,6 +20,7 @@ import type { Firestore } from 'firebase/firestore';
 import { isIosApp } from '@/core/android-app';
 import { emit, on } from '@/core/events';
 
+import { isAppleUser } from './apple-member';
 import { dropAppProfile, readAppProfile, takeFreshAppProfile } from './app-profile';
 import { getFirebase } from './firebase';
 import { ensureLiffInit, getReadyLiff } from './liff-init';
@@ -26,6 +28,7 @@ import { users } from './paths';
 import { pickPrivatePatch, profilePrivateDocRef } from './profile-private';
 import {
   assertUserRootCreate,
+  buildAppleUserDoc,
   buildExistingLoginUpdate,
   buildLastLoginUpdate,
   buildLegacyMigration,
@@ -277,9 +280,16 @@ async function runSync(uid: string): Promise<UserDocSyncResult> {
       await fs.updateDoc(ref, updates);
       result = 'updated';
     }
+  } else if (!appProfile && isIosApp()) {
+    const user = ctx.auth.currentUser;
+    if (!user || !(await isAppleUser(user))) throw new UserDocSyncError('line-profile-unavailable');
+    assertAuthUid();
+    const payload = buildAppleUserDoc(uid, ts);
+    assertUserRootCreate(payload, uid, ts, USER_DOC_CREATE_FIELDS);
+    await fs.setDoc(ref, payload);
+    result = 'created';
   } else {
     let liff = readyLiff;
-    if (!appProfile && isIosApp()) throw new UserDocSyncError('line-profile-unavailable');
     if (!appProfile && !liff) {
       try {
         liff = loggedIn(await ensureLiffInit());

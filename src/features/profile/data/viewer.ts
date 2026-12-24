@@ -481,6 +481,12 @@ export function requestViewerRefresh(): void {
   emit('viewer:refresh', {});
 }
 
+/** 本人改暱稱存好後呼叫：先換掉手上的名字再重讀，接著送出的留言才會和會員文件一致。 */
+export function renameViewer(uid: string, displayName: string): void {
+  if (viewerUid === uid) publishViewer({ ...viewerSnapshot, displayName });
+  requestViewerRefresh();
+}
+
 /**
  * 全站一份 viewer。做法是模組層單例加 inflight，不是 React context：
  * 各頁與 ViewerAccessBridge 仍呼叫 useViewer，但不各開一輪 Firestore。

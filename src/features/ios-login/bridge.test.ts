@@ -61,8 +61,8 @@ describe('成功路徑', () => {
   });
 
   it('window.fcbIosLogin 只有 begin、finish、interrupted，且凍結', () => {
-    expect(Object.keys(bridge).sort()).toEqual(['begin', 'finish', 'interrupted']);
-    expect(Object.getOwnPropertyNames(bridge).sort()).toEqual(['begin', 'finish', 'interrupted']);
+    expect(Object.keys(bridge).sort()).toEqual(['appleRevoked', 'begin', 'choose', 'finish', 'interrupted']);
+    expect(Object.getOwnPropertyNames(bridge).sort()).toEqual(['appleRevoked', 'begin', 'choose', 'finish', 'interrupted']);
     expect(Object.isFrozen(bridge)).toBe(true);
   });
 });
