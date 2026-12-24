@@ -159,13 +159,22 @@ service cloud.firestore {
           || (snapshot.avatarUrl is string && snapshot.avatarUrl.size() <= 1200));
     }
 
+    // 與兩站前端一致：pictureUrl 有值就用它，否則 photoURL，再沒有是空字串。
+    function mainIdentityAvatarUrl(data) {
+      let picture = data.get('pictureUrl', '');
+      let photo = data.get('photoURL', '');
+      return picture is string && picture != ''
+        ? picture
+        : (photo is string ? photo : '');
+    }
+
     function publicIdentitySnapshotMatchesMain(uid, snapshot) {
       let path = userRootPath(uid);
       let data = get(path).data;
       return exists(path)
         && snapshot.identityId == 'main'
         && snapshot.displayName == data.get('displayName', data.get('name', uid))
-        && snapshot.get('avatarUrl', '') == data.get('pictureUrl', data.get('photoURL', ''));
+        && snapshot.get('avatarUrl', '') == mainIdentityAvatarUrl(data);
     }
 
     function publicIdentitySnapshotMatchesSecondary(uid, snapshot) {
@@ -2583,8 +2592,8 @@ service cloud.firestore {
       }
 
       // ── Education: Students（學員）──
-      // 該隊幹部、canManageAnyTeam、學員本人或家長可讀；一般用戶只能建 pending 學員；幹部（含教練）可建任意狀態+改刪
-      // 學員本人/代理人可退學（僅限 enrollStatus → inactive）
+      // 學員資料授權：該隊幹部（含教練）、canManageAnyTeam、學員本人或家長可讀
+      // 建立、修改、刪除只限該隊幹部與 canManageAnyTeam
       // 課程資料讀取權限收斂：取代原本「認證可讀」；非幹部的列表查詢要帶 where selfUid／parentUid == 自己
       match /students/{studentId} {
         function isEduStudentOwnedByAuth(data) {
@@ -2594,17 +2603,9 @@ service cloud.firestore {
         }
 
         allow read: if isCurrentUserTeamStaff(teamId) || canManageAnyTeam() || isEduStudentOwnedByAuth(resource.data);
-        allow create: if reviewOk() && (isAuth()
-          && hasString('name')
-          && (
-            request.resource.data.enrollStatus == 'pending'
-            || isCurrentUserTeamStaff(teamId)
-          ));
-        allow update: if reviewOk() && (isCurrentUserTeamStaff(teamId) || canManageAnyTeam()
-          || (isAuth()
-              && request.resource.data.enrollStatus == 'inactive'
-              && (resource.data.selfUid == request.auth.uid
-                  || resource.data.parentUid == request.auth.uid)));
+        allow create: if reviewOk() && (isCurrentUserTeamStaff(teamId) || canManageAnyTeam())
+          && hasString('name');
+        allow update: if reviewOk() && (isCurrentUserTeamStaff(teamId) || canManageAnyTeam());
         allow delete: if reviewOk() && (isCurrentUserTeamStaff(teamId) || canManageAnyTeam());
       }
     }
@@ -3884,13 +3885,14 @@ service cloud.firestore {
       }
       function commentManagerUpdateIsSafe() {
         let changed = request.resource.data.diff(resource.data).affectedKeys();
-        return changed.hasOnly(['replyLocked', 'deleted', 'deletedAt', 'deletedByUid', 'updatedAt'])
+        return changed.hasOnly(['replyLocked', 'deleted', 'deletedAt', 'deletedByUid', 'updatedAt', 'body'])
           && request.resource.data.eventId == resource.data.eventId
           && request.resource.data.authorUid == resource.data.authorUid
           && request.resource.data.authorName == resource.data.authorName
           && request.resource.data.authorPhoto == resource.data.authorPhoto
           && identitySnapshotImmutable()
-          && request.resource.data.body == resource.data.body
+          && (request.resource.data.body == resource.data.body
+            || (request.resource.data.body == '' && request.resource.data.deleted == true))
           && request.resource.data.visibility == resource.data.visibility
           && request.resource.data.createdAt == resource.data.createdAt
           && request.resource.data.updatedAt == request.time
@@ -4015,14 +4017,15 @@ service cloud.firestore {
         }
         function replyManagerUpdateIsSafe() {
           let changed = request.resource.data.diff(resource.data).affectedKeys();
-          return changed.hasOnly(['deleted', 'deletedAt', 'deletedByUid', 'updatedAt'])
+          return changed.hasOnly(['deleted', 'deletedAt', 'deletedByUid', 'updatedAt', 'body'])
             && request.resource.data.eventId == resource.data.eventId
             && request.resource.data.commentId == resource.data.commentId
             && request.resource.data.authorUid == resource.data.authorUid
             && request.resource.data.authorName == resource.data.authorName
             && request.resource.data.authorPhoto == resource.data.authorPhoto
             && identitySnapshotImmutable()
-            && request.resource.data.body == resource.data.body
+            && (request.resource.data.body == resource.data.body
+              || (request.resource.data.body == '' && request.resource.data.deleted == true))
             && request.resource.data.createdAt == resource.data.createdAt
             && request.resource.data.updatedAt == request.time
             && (!changed.hasAny(['deleted']) || request.resource.data.deleted == true)
