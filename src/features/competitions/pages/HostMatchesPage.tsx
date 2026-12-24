@@ -1036,8 +1036,8 @@ function HostMatchesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
         </CpCard>
       ) : null}
       {fanPorts && !hiddenBlock && matches.length > 0 ? (
-        <CpCard>
-          <Switch label={ct('fanSwitch')} checked={comp.fanLive !== false} loading={fanSaving} onCheckedChange={(open) => { void toggleFan(open); }} />
+        <CpCard class="cph-ctl">
+          <Switch class="cph-switch" label={ct('fanSwitch')} checked={comp.fanLive !== false} loading={fanSaving} onCheckedChange={(open) => { void toggleFan(open); }} />
         </CpCard>
       ) : null}
       {matches.length === 0 ? (

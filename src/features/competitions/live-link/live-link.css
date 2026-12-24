@@ -19,6 +19,8 @@
 .lvl-bar .lvl-chips { margin-left: 0; gap: 8px; }
 /* 精華按鈕、播放彈窗清單、主辦編輯列 */
 .lvl-hl { display: flex; align-items: center; gap: 6px; min-height: 32px; margin: 8px auto 0; padding: 0 14px 0 10px; border: 1px solid var(--d2-line); border-radius: 16px; background: var(--d2-field-bg); color: var(--d2-text); font: 600 13px/20px var(--font-family, inherit); white-space: nowrap; cursor: pointer; }
+.lvl-hl { position: relative; }
+.lvl-hl::after { content: ""; position: absolute; inset: -7px 0; }
 .lvl-hl svg { color: var(--d2-accent-ink); }
 .lvl-hl b { font-family: var(--d2-num); color: var(--d2-text-2); }
 .lvl-bar .lvl-hl { margin: 0; }
