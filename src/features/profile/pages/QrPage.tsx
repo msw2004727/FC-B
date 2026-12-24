@@ -144,7 +144,7 @@ export default function QrPage(): JSX.Element {
             {status === 'guest' && (
               <div style="margin-top:.8rem;text-align:center">
                 <p class="uid-text" id="page-qr-uid">
-                  登入後即可顯示簽到 QR Code
+                  {lt('登入後即可顯示簽到 QR Code')}
                 </p>
                 <button
                   type="button"
@@ -152,7 +152,7 @@ export default function QrPage(): JSX.Element {
                   onClick={handleGuestLogin}
                   style="margin-top:.6rem;padding:.55rem 1.2rem;border:none;border-radius:var(--radius);background:#06C755;color:#fff;font-size:.85rem;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:.4rem"
                 >
-                  LINE 登入
+                  {lt('LINE 登入')}
                 </button>
               </div>
             )}

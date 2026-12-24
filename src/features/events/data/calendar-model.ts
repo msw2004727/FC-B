@@ -1,5 +1,7 @@
 import { formatTaipei } from '@/core/taipei-time';
+import { getCurrentLocale, lt } from '@/i18n/i18n';
 import type { LegacyEventDoc } from '../components/legacy/TimelineEventCard';
+import { localizedMonth } from './month-label';
 import { effectiveEventStatus } from './my-activities-model';
 import { SPORTS, eventSportTag, getSportLabelByKey } from './sports';
 
@@ -86,6 +88,7 @@ export function addMonthKey(key: string, delta: number): string {
 /** 照 A _calMonthLabelText。 */
 export function monthLabel(key: string): string {
   const [year = 0, month = 1] = key.split('-').map(Number);
+  if (getCurrentLocale() !== 'zh-TW') return localizedMonth(year, month);
   return MONTH_FORMATTER.format(new Date(year, month - 1, 1));
 }
 
@@ -202,8 +205,8 @@ export function calendarEventPresentation(
   const sport = getSportDef(eventSportTag(event) || 'other');
   const status = effectiveEventStatus(event, nowMs);
   const time = event.date?.split(' ')[1]?.split('~')[0] ?? '';
-  const prefix = event.pinned ? '置頂活動：'
-    : status === 'cancelled' ? '已取消活動：' : status === 'ended' ? '已結束活動：' : '';
+  const prefix = event.pinned ? lt('置頂活動：')
+    : status === 'cancelled' ? lt('已取消活動：') : status === 'ended' ? lt('已結束活動：') : '';
   const stateClass = signupStateClass(state);
   return {
     sport, status, time,

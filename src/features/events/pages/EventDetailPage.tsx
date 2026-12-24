@@ -594,7 +594,7 @@ function EventDetailSession({
         editors,
       });
     } catch {
-      if (alive.current) toast.show({ message: '完善資料畫面載入失敗，請重新整理後再試' });
+      if (alive.current) toast.show({ message: lt('完善資料畫面載入失敗，請重新整理後再試') });
     } finally {
       profileEditorOpening.current = false;
     }
@@ -1361,11 +1361,11 @@ function EventDetailSession({
       headerState.current.snapshot?.event,
     );
     if (!permitted()) {
-      toast.show({ message: '權限不足' });
+      toast.show({ message: lt('權限不足') });
       return;
     }
     if (teamBatchPending.current) {
-      toast.show({ message: '分隊更新中，請稍候' });
+      toast.show({ message: lt('分隊更新中，請稍候') });
       return;
     }
     teamBatchPending.current = true;
@@ -1397,7 +1397,7 @@ function EventDetailSession({
         },
       });
     } catch {
-      if (isCurrent()) toast.show({ message: '分隊更新失敗，請稍後再試' });
+      if (isCurrent()) toast.show({ message: lt('分隊更新失敗，請稍後再試') });
     } finally {
       teamBatchPending.current = false;
       if (alive.current) setTeamBusyAction(null);
@@ -1414,11 +1414,11 @@ function EventDetailSession({
       headerState.current.snapshot?.event,
     );
     if (!permitted()) {
-      toast.show({ message: '權限不足' });
+      toast.show({ message: lt('權限不足') });
       return;
     }
     if (teamBatchPending.current) {
-      toast.show({ message: '分隊更新中，請稍候' });
+      toast.show({ message: lt('分隊更新中，請稍候') });
       return;
     }
     teamBatchPending.current = true;
@@ -1450,7 +1450,7 @@ function EventDetailSession({
         },
       });
     } catch {
-      if (isCurrent()) toast.show({ message: '分隊更新失敗，請稍後再試' });
+      if (isCurrent()) toast.show({ message: lt('分隊更新失敗，請稍後再試') });
     } finally {
       teamBatchPending.current = false;
       if (alive.current) setTeamBusyAction(null);
@@ -1494,7 +1494,7 @@ function EventDetailSession({
       operateContextFromViewer(currentViewer.current),
       current.snapshot?.event,
     )) {
-      toast.show({ message: '權限不足' });
+      toast.show({ message: lt('權限不足') });
       return;
     }
     setEditingDetail(true);
@@ -1565,7 +1565,7 @@ function EventDetailSession({
       operateContextFromViewer(currentViewer.current),
       current.snapshot?.event,
     )) {
-      toast.show({ message: '權限不足' });
+      toast.show({ message: lt('權限不足') });
       return;
     }
     setDetailLogOpen(true);
@@ -1602,7 +1602,7 @@ function EventDetailSession({
         || rosterRequest !== rosterSequence.current || currentViewer.current.uid !== uid) return;
       if (!fresh || fresh.eventDocId !== current.eventDocId) {
         // 照 A：找不到最新活動文件時的專用提示，不走一般失敗。
-        toast.show({ message: '刷新失敗，找不到最新活動資料' });
+        toast.show({ message: lt('刷新失敗，找不到最新活動資料') });
         setRosterPhase((phase) => (phase === 'loading' ? 'error' : phase));
         return;
       }
@@ -1875,7 +1875,7 @@ function EventDetailSession({
   async function handleKickParticipant(person: ConfirmedRosterPerson): Promise<void> {
     if (!snapshot || rosterSubmitting || rosterStatusActions.busy()) return;
     const targetName = person.name || person.displayName || '';
-    const confirmed = await appConfirm(`確定要將 ${targetName} 從報名名單中移除嗎？`);
+    const confirmed = await appConfirm(lt('確定要將 {name} 從報名名單中移除嗎？', undefined, { name: targetName }));
     if (!confirmed || !alive.current || rosterStatusActions.busy()) return;
 
     setRosterSubmitting(true);

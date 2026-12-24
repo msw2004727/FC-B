@@ -9,7 +9,7 @@
  */
 
 import type { JSX } from 'preact';
-import { useT } from '@/i18n/i18n';
+import { useT, lt } from '@/i18n/i18n';
 import type { OperateContext } from '../data/operate-permissions';
 import { canAdjustRosterStatus } from '../data/roster-status-policy';
 import { RosterStatusCell, RosterStatusCourseNote } from './RosterStatusControls';
@@ -194,7 +194,7 @@ export function WaitlistRosterTable({
         <span class="reg-name-text">
           <span class="cr-lead" style={groupStyle}>
             {tag}
-            {row.item.selfOrphanInfo && <span class="att-wl-confirmed" data-no-translate>已正取</span>}
+            {row.item.selfOrphanInfo && <span class="att-wl-confirmed" data-no-translate>{lt('已正取')}</span>}
             <span class="cr-plus">{`+${row.meta.mateCount}`}</span>
           </span>
         </span>
@@ -232,7 +232,7 @@ export function WaitlistRosterTable({
     <div class="detail-section att-wl-section">
       <div class="detail-section-title att-wl-title">
         <Hourglass />
-        <span>{`候補名單（${waitingCount}）`}</span>
+        <span>{lt('候補名單（{count}）', undefined, { count: waitingCount })}</span>
       </div>
       <RosterStatusCourseNote event={event} editing={editing} />
       <div class="att-wl-scroll">

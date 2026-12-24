@@ -27,7 +27,7 @@ vi.mock('@/data/user-roles', () => ({
 vi.mock('@/i18n/i18n', async (o) => ({
   ...(await o<typeof import('@/i18n/i18n')>()),
   useT: () => (key: string) => key,
-  lt: (_key: string, fallback: string) => fallback,
+  lt: (key: string, fallback?: string) => fallback ?? key,
 }));
 vi.mock('@/ui/Toast', () => ({ Toast: () => null, toast: { show: mocks.toast } }));
 vi.mock('@/ui/UserTag', () => ({ UserTag: () => null }));

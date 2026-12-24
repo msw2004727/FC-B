@@ -10,6 +10,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { SplitTeam } from '../data/team-split';
 import { teamLabel, teamSplitText } from '../data/team-split-labels';
 import { Jersey } from './legacy/TeamSplitSection';
+import { lt } from '@/i18n/i18n';
 
 // 照 A：全站同時只開一個選單；開新的先收起舊的。
 let closeOpenPicker: (() => void) | null = null;
@@ -139,7 +140,7 @@ export function RosterJerseyPicker({ teams, children, onPick }: {
         class="uc-jersey-tap"
         role="button"
         tabIndex={0}
-        aria-label="選擇隊伍"
+        aria-label={lt('選擇隊伍')}
         aria-haspopup="true"
         aria-expanded={anchor ? 'true' : 'false'}
         onClick={toggle}

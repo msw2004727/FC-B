@@ -22,6 +22,7 @@ import { writeOpLog } from '@/data/op-log';
 import { removeAttendance } from '@/features/checkin/data/attendance';
 import { appConfirm } from '@/ui/AppConfirm';
 import { ActionRingButton, useActionRingControl } from '@/ui/action-ring';
+import { lt } from '@/i18n/i18n';
 import {
   applyAttendanceWriteResult,
   collectAttendanceOps,
@@ -685,7 +686,7 @@ export function UnregRosterTable({
       return (
         <ActionRingButton
           control={finishRing}
-          busyLabel="儲存中..."
+          busyLabel={lt('儲存中...')}
           type="button"
           style={finishStyle}
           disabled={isSubmitting}
@@ -703,7 +704,7 @@ export function UnregRosterTable({
         style="font-size:.75rem;padding:.25rem .6rem;background:#1565c0;color:#fff;border:none;border-radius:var(--radius-sm);cursor:pointer"
         onClick={handleStartEdit}
       >
-        編輯
+        {lt('編輯')}
       </button>
     );
   }
@@ -717,7 +718,7 @@ export function UnregRosterTable({
         <thead>
           <tr style="border-bottom:2px solid var(--border)">
             {tableEditing && (
-              <th style="text-align:center;padding:.4rem .2rem;font-weight:600;width:2rem">踢</th>
+              <th style="text-align:center;padding:.4rem .2rem;font-weight:600;width:2rem">{lt('踢')}</th>
             )}
             <th style="text-align:left;padding:.4rem .3rem;font-weight:600">
               {topBtn ? (
@@ -729,9 +730,9 @@ export function UnregRosterTable({
                 headerTitle
               )}
             </th>
-            <th style="text-align:center;padding:.4rem .2rem;font-weight:600;width:2.5rem">簽到</th>
-            <th style="text-align:center;padding:.4rem .2rem;font-weight:600;width:2.5rem">簽退</th>
-            <th style="text-align:left;padding:.4rem .3rem;font-weight:600;width:4.5rem">備註</th>
+            <th style="text-align:center;padding:.4rem .2rem;font-weight:600;width:2.5rem">{lt('簽到')}</th>
+            <th style="text-align:center;padding:.4rem .2rem;font-weight:600;width:2.5rem">{lt('簽退')}</th>
+            <th style="text-align:left;padding:.4rem .3rem;font-weight:600;width:4.5rem">{lt('備註')}</th>
           </tr>
         </thead>
         <tbody>
@@ -775,7 +776,7 @@ export function UnregRosterTable({
                         handleRemoveUnregUser(p).catch(() => {});
                       }}
                     >
-                      踢掉
+                      {lt('踢掉')}
                     </button>
                   </td>
                   <td style="padding:.35rem .3rem;text-align:left" data-no-translate>
@@ -819,7 +820,7 @@ export function UnregRosterTable({
                       maxLength={20}
                       value={sel.note}
                       id={noteId}
-                      placeholder="備註"
+                      placeholder={lt('備註')}
                       disabled={isSubmitting}
                       style={noteInputStyle}
                       aria-label={`${p.name} 備註`}

@@ -127,61 +127,71 @@ const ALLOWED_LINES: readonly AllowedLine[] = [
   },
   {
     file: 'src/features/events/data/calendar-model.ts',
-    line: 72,
+    // 測試同步更新（2026-12-24 英文介面補翻譯）：新增 import，行號順移。
+    line: 74,
     source: "return `${String(date.getFullYear()).padStart(4, '0')}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;",
     reason: '純日曆算術：將月格或月份算術產生的日曆 Date 轉成日期鍵；瞬間另用 formatTaipei。',
   },
   {
     file: 'src/features/events/data/calendar-model.ts',
-    line: 83,
+    // 測試同步更新（2026-12-24 英文介面補翻譯）：新增 import，行號順移。
+    line: 85,
     source: "return monthKeyFromDate(new Date(year, month - 1 + delta, 1));",
     reason: '純日曆算術：月份鍵加減與跨年進位，不與現在瞬間比較。',
   },
   {
     file: 'src/features/events/data/calendar-model.ts',
-    line: 89,
+    // 測試同步更新（2026-12-24 英文介面補翻譯）：新增 import，行號順移。
+    line: 92,
     source: "return MONTH_FORMATTER.format(new Date(year, month - 1, 1));",
     reason: '純日曆算術／格式化：以月份鍵產生日曆值，交給 MONTH_FORMATTER 顯示月份。',
   },
   {
     file: 'src/features/events/data/calendar-model.ts',
-    line: 106,
+    // 測試同步更新（2026-12-24 英文介面補翻譯）：新增 import，行號順移。
+    line: 109,
     source: "const firstWeekday = (new Date(year, month, 1).getDay() + 6) % 7;",
     reason: '純日曆算術：取得月初星期以排列月曆格。',
   },
   {
     file: 'src/features/events/data/calendar-model.ts',
-    line: 107,
+    // 測試同步更新（2026-12-24 英文介面補翻譯）：新增 import，行號順移。
+    line: 110,
     source: "const daysInMonth = new Date(year, month + 1, 0).getDate();",
     reason: '純日曆算術：取得當月天數。',
   },
   {
     file: 'src/features/events/data/calendar-model.ts',
-    line: 119,
+    // 測試同步更新（2026-12-24 英文介面補翻譯）：新增 import，行號順移。
+    line: 122,
     source: "const date = new Date(year, month - 1, offset + 1);",
     reason: '純日曆算術：依月格偏移產生日曆日期，今天／過去旗標另用台北日期鍵。',
   },
   {
     file: 'src/features/events/data/calendar-model.ts',
-    line: 124,
+    // 測試同步更新（2026-12-24 英文介面補翻譯）：新增 import，行號順移。
+    line: 127,
     source: "day: date.getDate(),",
     reason: '純日曆算術：讀取月格日曆日期的日欄位。',
   },
   {
     file: 'src/features/events/data/calendar-model.ts',
-    line: 137,
+    // 測試同步更新（2026-12-24 英文介面補翻譯）：新增 import，行號順移。
+    line: 140,
     source: "const start = new Date(year, month - 1, 1).getTime();",
     reason: '純日曆算術：月份分組下界，僅與同樣從年月日建構的日曆值比較。',
   },
   {
     file: 'src/features/events/data/calendar-model.ts',
-    line: 138,
+    // 測試同步更新（2026-12-24 英文介面補翻譯）：新增 import，行號順移。
+    line: 141,
     source: "const end = new Date(year, month, 1).getTime();",
     reason: '純日曆算術：月份分組上界，僅與同樣從年月日建構的日曆值比較。',
   },
   {
     file: 'src/features/events/data/calendar-model.ts',
-    line: 144,
+    // 測試同步更新（2026-12-24 英文介面補翻譯）：新增 import，行號順移。
+    line: 147,
     source: "const time = new Date(y, m - 1, d).getTime();",
     reason: '純日曆算術：日期鍵轉日曆值以判斷所屬月份，不與活動瞬間或現在比較。',
   },
@@ -191,7 +201,8 @@ const ALLOWED_LINES: readonly AllowedLine[] = [
     // 測試同步更新（2026-11-13 頂部 C 方案）：新增兩行 import、刪一行常數、頁籤捲動 effect 14 行，658 移到 673。
     // 測試同步更新（2026-11-16 活動分類）：新增分類頁籤型別與篩選共 5 行，673 移到 678。
     // 測試同步更新（2026-12-01 開團轉圈）：ActivitiesPage 開團鈕 busy 狀態多 2 行，678 移到 680。
-    line: 680,
+    // 測試同步更新（2026-12-24 英文介面補翻譯）：新增 import，行號順移。
+    line: 681,
     source: "const dateObj = new Date(y, m - 1, day);",
     reason: '純日曆算術：由活動日期的年月日建構日曆值，只供星期標籤。',
   },
@@ -201,7 +212,8 @@ const ALLOWED_LINES: readonly AllowedLine[] = [
     // 測試同步更新（2026-11-13 頂部 C 方案）：659 移到 674。
     // 測試同步更新（2026-11-16 活動分類）：674 移到 679。
     // 測試同步更新（2026-12-01 開團轉圈）：679 移到 681。
-    line: 681,
+    // 測試同步更新（2026-12-24 英文介面補翻譯）：新增 import，行號順移。
+    line: 682,
     source: "const dayName = DAY_NAMES[dateObj.getDay()] ?? '日';",
     reason: '純日曆算術：讀取活動日期的星期；今天判斷另用台北欄位。',
   },

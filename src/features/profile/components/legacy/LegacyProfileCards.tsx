@@ -127,7 +127,7 @@ export function LegacyProfileInfoCard({
     const regionVal = region.trim();
     const normalizedRegionCheck = regionVal.replace(/臺/g, '台');
     if (regionVal && !TW_REGIONS.includes(normalizedRegionCheck)) {
-      toast.show({ message: '請從 22 縣市中選擇有效地區', tone: 'error' });
+      toast.show({ message: lt('請從 22 縣市中選擇有效地區'), tone: 'error' });
       return;
     }
 
@@ -150,10 +150,10 @@ export function LegacyProfileInfoCard({
       if (!(await saveRing.succeed())) return;
       onSaved(patch);
       setEditing(false);
-      toast.show({ message: '個人資料已更新', tone: 'success' });
+      toast.show({ message: lt('個人資料已更新'), tone: 'success' });
     } catch {
       saveRing.fail();
-      toast.show({ message: '個人資料更新失敗，請稍後再試', tone: 'error' });
+      toast.show({ message: lt('個人資料更新失敗，請稍後再試'), tone: 'error' });
     } finally {
       saveRing.fail();
       pendingRef.current = false;
@@ -249,7 +249,7 @@ export function LegacyProfileInfoCard({
             <div class="pfi-facts">
               <div class="pfi-fact">
                 <span class="pfi-fact-lb" data-i18n="profile.gender">{lt('profile.gender', '性別')}</span>
-                {renderValue('profile-gender', stringValue(profile['gender']), 'pfi-fact-v')}
+                {renderValue('profile-gender', lt(stringValue(profile['gender'])), 'pfi-fact-v')}
               </div>
               <div class="pfi-fact">
                 <span class="pfi-fact-lb">
@@ -260,7 +260,7 @@ export function LegacyProfileInfoCard({
               </div>
               <div class="pfi-fact">
                 <span class="pfi-fact-lb" data-i18n="profile.region">{lt('profile.region', '地區')}</span>
-                {renderValue('profile-region', stringValue(profile['region']), 'pfi-fact-v')}
+                {renderValue('profile-region', lt(stringValue(profile['region'])), 'pfi-fact-v')}
               </div>
             </div>
             <div class={favOn ? 'pfi-kv fav-kv' : 'pfi-kv'}>
@@ -308,7 +308,7 @@ export function LegacyProfileInfoCard({
             <select
               id="profile-edit-gender"
               class="profile-edit-input"
-              aria-label="性別"
+              aria-label={lt('性別')}
               value={gender}
               onChange={(e) => setGender(e.currentTarget.value)}
             >
@@ -325,7 +325,7 @@ export function LegacyProfileInfoCard({
                 id="profile-edit-birthday-y"
                 class="profile-edit-input"
                 style="flex:1.2"
-                aria-label="生日年"
+                aria-label={lt('生日年')}
                 value={bdY}
                 onChange={(e) => {
                   const nextY = e.currentTarget.value;
@@ -343,7 +343,7 @@ export function LegacyProfileInfoCard({
                 id="profile-edit-birthday-m"
                 class="profile-edit-input"
                 style="flex:1"
-                aria-label="生日月"
+                aria-label={lt('生日月')}
                 value={bdM}
                 onChange={(e) => {
                   const nextM = e.currentTarget.value;
@@ -361,7 +361,7 @@ export function LegacyProfileInfoCard({
                 id="profile-edit-birthday-d"
                 class="profile-edit-input"
                 style="flex:1"
-                aria-label="生日日"
+                aria-label={lt('生日日')}
                 value={bdD}
                 onChange={(e) => setBdD(e.currentTarget.value)}
               >
@@ -378,13 +378,13 @@ export function LegacyProfileInfoCard({
             <select
               id="profile-edit-region"
               class="profile-edit-input"
-              aria-label="地區"
+              aria-label={lt('地區')}
               value={region}
               onChange={(e) => setRegion(e.currentTarget.value)}
             >
               <option value="" data-i18n="請選擇">{lt('請選擇', '請選擇')}</option>
               {regionSelectOptions(region).map((name) => (
-                <option key={name} value={name}>{name}</option>
+                <option key={name} value={name}>{lt(name)}</option>
               ))}
             </select>
           </div>
@@ -404,7 +404,7 @@ export function LegacyProfileInfoCard({
               type="tel"
               id="profile-edit-phone"
               class="profile-edit-input"
-              aria-label="聯繫方式"
+              aria-label={lt('聯繫方式')}
               placeholder={lt('例：0912-345-678', '例：0912-345-678')}
               data-i18n-placeholder="例：0912-345-678"
               value={phone}
