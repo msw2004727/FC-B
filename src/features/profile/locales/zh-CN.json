@@ -5,7 +5,7 @@
   "publicTitle": "用户资料卡片",
   "back": "返回个人页",
   "guest": "尚未登录",
-  "loginGuide": "请使用页面顶部的 LINE 登录入口，登录后即可查看个人资料。",
+  "loginGuide": "请点击页面顶部的“登录”，登录后即可查看个人资料。",
   "loading": "加载中…",
   "loadError": "目前无法加载资料，请重试。",
   "retry": "重试",

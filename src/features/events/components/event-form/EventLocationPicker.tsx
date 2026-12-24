@@ -219,7 +219,7 @@ export function EventLocationPicker({
               {lt('設定地圖座標', '設定地圖座標')}
             </div>
             <div class="event-location-picker-subtitle">
-              {lt('確認後，此活動才會出現在附近活動地圖', '確認後，此活動才會出現在附近活動地圖')}
+              {lt('確認後，活動才會存下這個座標', '確認後，活動才會存下這個座標')}
             </div>
           </div>
           <button

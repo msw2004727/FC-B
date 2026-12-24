@@ -5,7 +5,7 @@
   "publicTitle": "Member card",
   "back": "Back to profile",
   "guest": "Not signed in",
-  "loginGuide": "Use the LINE sign-in control at the top of the page to view your profile.",
+  "loginGuide": "Tap sign in at the top of the page to view your profile.",
   "loading": "Loading…",
   "loadError": "Unable to load this information. Please try again.",
   "retry": "Try again",

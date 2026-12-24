@@ -20,7 +20,7 @@
       "private": "Hidden from lists; only people with the link can see it.",
       "teamSplit": "Split players into 2–4 color teams at sign-up.",
       "socialLinks": "Add group or page links to the event, up to 5.",
-      "gps": "Set map coordinates to appear on the nearby map."
+      "gps": "Turn on to set the venue's exact coordinates."
     },
     "pay": {
       "name": "Online payment",
