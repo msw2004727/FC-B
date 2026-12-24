@@ -14,8 +14,9 @@ import '@/styles/legacy/edu-info-btn.css';
  * DOM 照 A：`.edu-info-overlay > .edu-info-dialog > title + body + .primary-btn`。
  * 用 createPortal 掛到 body、外包 `.legacy-ui`，開啟時 pushOverlay 讓返回鍵先關說明框。
  */
-export function ProfileInfoButton(props: { infoKey: ProfileInfoKey }): JSX.Element {
-  const { infoKey } = props;
+/** body：有給就取代內建的說明內文（iPhone App 用）。 */
+export function ProfileInfoButton(props: { infoKey: ProfileInfoKey; body?: JSX.Element }): JSX.Element {
+  const { infoKey, body } = props;
   const lt = useLegacyT();
   const [open, setOpen] = useState(false);
 
@@ -75,11 +76,11 @@ export function ProfileInfoButton(props: { infoKey: ProfileInfoKey }): JSX.Eleme
           >
             <div class="edu-info-dialog">
               <div class="edu-info-dialog-title">{lt(info.title, info.title)}</div>
-              <div
+              {body ? <div class="edu-info-dialog-body">{body}</div> : <div
                 class="edu-info-dialog-body"
                 // 內容為程式碼常數（profile-info.ts::PROFILE_INFO）與本 repo 翻譯包的靜態字串，A 原本就是 HTML 字串。
                 dangerouslySetInnerHTML={{ __html: lt(`profileInfo.${infoKey}`, info.body) }}
-              />
+              />}
               <button
                 type="button"
                 class="primary-btn"

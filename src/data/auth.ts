@@ -167,6 +167,7 @@ function beginSignOutGate(): (release: boolean) => void {
   signingOut = true;
   signInGeneration += 1;
   suppressAutoLoginThisPage();
+  emit('auth:signing-out', {});
   return (release) => {
     if (release && !wasGated) signingOut = false;
   };

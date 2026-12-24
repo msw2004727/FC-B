@@ -25,6 +25,7 @@ import { deliverInboxMessage } from '@/data/inbox-delivery';
 
 import {
   getEventChangeNotificationDedupeKey,
+  getEventScheduleChanges,
   hasEventChangeNotificationDiff,
   hashEventChangeNotifyString,
   loadEventNotifyRecipientUids,
@@ -281,5 +282,57 @@ describe('notifyEventChanged', () => {
       (c) => c[0] === 'enqueuePrivilegedLineNotification',
     )![1] as Record<string, unknown>;
     expect(lineCall.eventId).toBe('e-1');
+  });
+});
+
+// ── 時間、地點改變 ───────────────────────────────
+
+describe('getEventScheduleChanges', () => {
+  const before = { title: 'T', date: '2030/01/02 19:00~21:00', location: '甲球場', fee: 100, notes: 'n' };
+
+  it.each([
+    ['只改時間', { date: '2030/01/02 20:00~22:00' }, ['time']],
+    ['只改地點', { location: '乙球場' }, ['location']],
+    ['兩個都改', { date: '2030/01/03 19:00~21:00', location: '乙球場' }, ['time', 'location']],
+    ['只改說明、費用、名額、標題', { notes: 'x', fee: 200, max: 30, title: 'U' }, []],
+    ['送出同樣的值', { date: '2030/01/02 19:00~21:00', location: ' 甲球場 ' }, []],
+  ])('%s', (_name, updates, expected) => {
+    expect(getEventScheduleChanges(before, updates)).toEqual(expected);
+  });
+
+  it('沒有舊資料時不宣稱有改', () => {
+    expect(getEventScheduleChanges(null, { date: 'x' })).toEqual([]);
+  });
+});
+
+describe('notifyEventChanged 的 App 推播欄位', () => {
+  const send = async (scheduleChanges?: ('time' | 'location')[]) => {
+    vi.mocked(getDoc).mockResolvedValue({ exists: () => false } as never);
+    vi.mocked(getDocs).mockResolvedValue({ docs: [] } as never);
+    vi.mocked(deliverInboxMessage).mockResolvedValue({ dedupeKey: 'k' } as never);
+    vi.mocked(callFn).mockResolvedValue({} as never);
+    await notifyEventChanged({
+      eventId: 'e-1',
+      relationEventId: 'e-1',
+      title: 'T',
+      date: 'D',
+      location: 'L',
+      recipientUids: ['U1'],
+      eventData: { title: 'T' },
+      senderUid: 'U-sender',
+      ...(scheduleChanges ? { scheduleChanges } : {}),
+    });
+    const call = vi.mocked(callFn).mock.calls.find((c) => c[0] === 'enqueuePrivilegedLineNotification')!;
+    return call[1] as unknown as Record<string, unknown>;
+  };
+
+  it('有改時間地點時帶 eventChanges', async () => {
+    expect((await send(['time', 'location'])).eventChanges).toEqual(['time', 'location']);
+  });
+
+  it('沒改或沒帶時不送這個欄位', async () => {
+    expect(await send([])).not.toHaveProperty('eventChanges');
+    vi.mocked(callFn).mockClear();
+    expect(await send()).not.toHaveProperty('eventChanges');
   });
 });

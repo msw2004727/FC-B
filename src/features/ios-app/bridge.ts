@@ -104,6 +104,13 @@ function setAccount(uid: string | null): void {
   notify();
 }
 
+/** 一開始登出就請 App 清掉，不等登出完成。登出失敗時不補送，下次開頁才再交帳號。 */
+function signingOut(): void {
+  current = undefined;
+  clear();
+  notify();
+}
+
 /** 開原生會員 QR；App 存的不是這個帳號就回 false（走網頁彈窗）。 */
 export async function showNativeQr(uid: string): Promise<boolean> {
   if (!(await appHas('qr')) || stored !== uid) return false;
@@ -137,10 +144,12 @@ export function installIosApp(accountState: AccountGate = accountGate): void {
   if (installed || !handler()) return;
   installed = true;
   gate = accountState;
-  // 掃碼的呼叫轉給延後檔；App 開過原生掃碼才會叫到。
+  // 掃碼與點通知的呼叫轉給延後檔；App 叫到才下載。
   Object.defineProperty(window, 'fcbIosApp', {
     value: Object.freeze({
       open,
+      openNotification: async (path: unknown, hold: unknown) =>
+        (await import('@/features/ios-push/open-notification')).openNotification(path, hold, open),
       scanCode: async (text: unknown, mode: unknown) => (await import('./scan')).scanCode(text, mode),
       scanConfirm: async (ids: unknown, mode: unknown) => (await import('./scan')).scanConfirm(ids, mode),
       scanMode: async (mode: unknown) => (await import('./scan')).scanMode(mode),
@@ -153,9 +162,11 @@ export function installIosApp(accountState: AccountGate = accountGate): void {
     sync();
     // 小工具：先開始聽報名／取消（首頁還沒交資料也要能清）
     if (list.has('widget')) void import('./widget').then((m) => m.startWidget(), () => undefined);
+    if (list.has('push')) void import('@/features/ios-push/state').then((m) => m.startIosPush(), () => undefined);
   });
   // 先訂閱再讀目前值：載入可能晚於登入狀態確定
   on('auth:changed', ({ uid }) => setAccount(uid));
+  on('auth:signing-out', signingOut);
   gate.watch(sync);
   const known = getLastKnownAuthUid();
   if (known !== undefined) setAccount(known);

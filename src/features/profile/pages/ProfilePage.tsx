@@ -50,6 +50,7 @@ import {
 import { LegacyCompanionsCard } from '../components/legacy/LegacyCompanionsCard';
 import { LegacyActivityRecordsCard } from '../components/legacy/LegacyActivityRecordsCard';
 import { ProfileQuickBar, type QuickItem } from '../components/legacy/ProfileQuickBar';
+import { useIosPushView } from '@/features/ios-push/IosPushSlot';
 import { focusPushRow, hasPushFocus } from '../components/legacy/push-focus';
 import { readLastQuickTab, writeLastQuickTab } from '../components/legacy/quick-tab-memory';
 import { readLineNotify } from '../data/line-notify-settings';
@@ -226,7 +227,7 @@ function ProfileContent({
   summaryTask: Promise<UserAttendanceSummary | null>;
   /** PROFILE-SPEED：伺服器值（ready 才有）；null＝畫面目前是本機快取。 */
   serverProfile: UserProfile | null;
-  /** Apple 會員：可改暱稱、沒有 LINE 綁定卡。 */
+  /** Apple 會員：可改暱稱、推播頁籤沒有 LINE 內容。 */
   apple: boolean;
 }): JSX.Element {
   const [profile, setProfile] = useState(initial);
@@ -295,6 +296,8 @@ function ProfileContent({
   const relatedLoading = related.state.status === 'loading';
   const relatedCounts = related.state.status === 'ready' ? related.state.data : null;
   const lineBound = readLineNotify(profile).bound;
+  // Apple 會員沒有 LINE：iPhone App 能開手機通知時才有推播頁籤。
+  const phonePush = useIosPushView(apple ? uid : null);
   // 九宮格「開啟通知」帶 focus=push：捲到「手機／電腦通知」列（2026-11-27）。
   const pushFocus = hasPushFocus(location.search);
   // PROFILE-SPEED：伺服器值到才捲動；快取階段先不動作。
@@ -384,19 +387,20 @@ function ProfileContent({
           render: () => <LegacyIdentityCard embedded uid={uid} profile={profile} viewer={viewer} />,
         } satisfies QuickItem]
       : []),
-    // 審查帳號不顯示 LINE 推播綁定（Rules 不給寫 users.lineNotify，§3.2003）；Apple 會員沒有 LINE，也不顯示。
-    ...(!isReviewerMode() && !apple ? [{
+    // 審查帳號不顯示 LINE 推播綁定（Rules 不給寫 users.lineNotify，§3.2003）；Apple 會員沒有 LINE，只在能開手機通知時顯示。
+    ...(!isReviewerMode() && (!apple || phonePush !== 'hidden') ? [{
       key: 'line',
       icon: 'bell',
       label: t('profile.quick.line'),
-      ariaLabel: t(lineBound ? 'profile.quick.bound' : 'profile.quick.unbound', {
+      ariaLabel: apple ? t('profile.quick.line') : t(lineBound ? 'profile.quick.bound' : 'profile.quick.unbound', {
         name: t('profile.quick.lineName'),
       }),
-      dot: lineBound,
+      dot: apple ? phonePush === 'on' : lineBound,
       deferred: !editable,
       render: () => (
         <LegacyLineNotifyCard
           embedded
+          appOnly={apple}
           uid={uid}
           profile={profile}
           onSaved={(patch) => setProfile((p) => ({ ...p, ...patch }))}
@@ -511,7 +515,7 @@ function ProfileContent({
       <ProfileQuickBar
         items={quickItems}
         groupLabel={t('profile.quick.group')}
-        initialOpenKey={editable ? openParam : null}
+        initialOpenKey={editable && openParamValid ? openParam : null}
         defaultOpenKey={openParamValid ? null : rememberedQuickKey}
         onOpenKey={writeLastQuickTab}
       />

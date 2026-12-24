@@ -84,6 +84,8 @@ import type {
   IncrementEventViewCountResponse,
   IosAppConsentRequest,
   IosAppConsentResponse,
+  IosPushDeviceRequest,
+  IosPushDeviceResponse,
   IssueQaTestTokenRequest,
   IssueQaTestTokenResponse,
   IssueReviewerTokenRequest,
@@ -252,6 +254,7 @@ export interface CallableMap {
     res: IncrementEventViewCountResponse;
   };
   iosAppConsent: { req: IosAppConsentRequest; res: IosAppConsentResponse };
+  iosPushDevice: { req: IosPushDeviceRequest; res: IosPushDeviceResponse };
   issueQaTestToken: { req: IssueQaTestTokenRequest; res: IssueQaTestTokenResponse };
   issueReviewerToken: { req: IssueReviewerTokenRequest; res: IssueReviewerTokenResponse };
   lineLoginHandoff: { req: LineLoginHandoffRequest; res: LineLoginHandoffResponse };

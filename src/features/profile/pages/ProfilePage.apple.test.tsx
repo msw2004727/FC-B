@@ -1,4 +1,4 @@
-// 個人頁：Apple 會員多一張暱稱卡、沒有 LINE 推播頁籤；LINE 會員與一般瀏覽器照舊。
+// 個人頁：Apple 會員多一張暱稱卡、能開手機通知時才有推播頁籤；LINE 會員與一般瀏覽器照舊。
 // mock 設定照 ProfilePage.parallel.test.tsx。
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -73,7 +73,20 @@ vi.mock('../components/legacy/LegacyProfileSocialAndRelated', () => ({
   },
 }));
 vi.mock('../components/legacy/LegacyIdentityCard', () => ({ LegacyIdentityCard: () => null }));
-vi.mock('../components/legacy/LegacyLineNotifyCard', () => ({ LegacyLineNotifyCard: () => null }));
+vi.mock('../components/legacy/LegacyLineNotifyCard', () => ({ LegacyLineNotifyCard: ({ appOnly }: { appOnly?: boolean }) => <div id="stub-push" data-app-only={String(appOnly)} /> }));
+// 手機通知能不能用；它自己的判斷在 features/ios-push/wiring.test.tsx 驗。
+const phone = vi.hoisted(() => ({ view: 'hidden', asked: [] as Array<string | null>, redraw: () => {} }));
+vi.mock('@/features/ios-push/IosPushSlot', async () => {
+  const { useState } = await import('preact/hooks');
+  return {
+    useIosPushView: (uid: string | null) => {
+      const [, set] = useState(0);
+      phone.redraw = () => set((n) => n + 1);
+      phone.asked.push(uid);
+      return uid ? phone.view : 'hidden';
+    },
+  };
+});
 vi.mock('../components/legacy/LegacyProfileCards', () => ({ LegacyProfileInfoCard: () => null }));
 vi.mock('../components/legacy/LegacyFavoritesCard', () => ({ LegacyFavoritesCard: () => null }));
 vi.mock('../components/legacy/LegacyApplicationsCard', () => ({
@@ -114,6 +127,8 @@ beforeEach(async () => {
   clearOwnProfileMemory();
   // 讀過的標記依會員代號記在模組內：每個案例用新的代號。
   serial += 1;
+  phone.view = 'hidden';
+  phone.asked = [];
   viewerState.uid = `U-${serial}`;
   viewerState.rename.mockReset();
   user = { ...FILLED, displayName: '小傑' };
@@ -130,12 +145,34 @@ afterEach(() => {
 });
 
 describe('哪些人看得到', () => {
-  it('Apple 會員：有暱稱卡、沒有 LINE 推播頁籤', async () => {
+  it('Apple 會員、不能開手機通知：有暱稱卡、沒有推播頁籤', async () => {
     render(<ProfilePage />);
     await ready();
     expect(card()!.textContent).toBe('暱稱小傑編輯');
     expect(lineTab()).toBeNull();
     expect(document.getElementById('first-login-modal')).toBeNull();
+  });
+
+  it.each([['off', false], ['blocked', false], ['on', true]] as const)('Apple 會員、手機通知 %s：有推播頁籤，名稱與內容都不提 LINE', async (view, dot) => {
+    phone.view = view;
+    render(<ProfilePage />);
+    await ready();
+    await waitFor(() => expect(document.getElementById('stub-push')).toBeTruthy());
+    expect(document.getElementById('stub-push')!.dataset['appOnly']).toBe('true');
+    expect(`${lineTab()!.getAttribute('aria-label')}${lineTab()!.textContent}`).not.toContain('LINE');
+    expect(lineTab()!.outerHTML.includes('dot')).toBe(dot);
+  });
+
+  it('從「開啟通知」進來、狀態晚一步才知道：頁籤出現後自動打開', async () => {
+    history.replaceState(null, '', '/profile?open=line&focus=push');
+    render(<ProfilePage />);
+    await ready();
+    await settle();
+    expect(lineTab()).toBeNull();
+    phone.view = 'off';
+    act(() => phone.redraw());
+    await waitFor(() => expect(lineTab()?.getAttribute('aria-expanded')).toBe('true'));
+    history.replaceState(null, '', '/profile');
   });
 
   it('App 內的 LINE 會員、標記讀不到：沒有暱稱卡，LINE 推播頁籤照舊', async () => {
@@ -146,6 +183,8 @@ describe('哪些人看得到', () => {
       await settle();
       expect(card()).toBeNull();
       expect(lineTab()).toBeTruthy();
+      expect(document.getElementById('stub-push')!.dataset['appOnly']).toBe('false');
+      expect(phone.asked.every((uid) => uid === null)).toBe(true);
       view.unmount();
       clearOwnProfileMemory();
       viewerState.uid += '-b';
