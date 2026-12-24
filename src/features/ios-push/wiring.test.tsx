@@ -9,6 +9,11 @@ vi.mock('@/data/callables', () => ({ callFn: h.call }));
 vi.mock('@/data/firebase', () => ({ getFirebase: async () => ({ auth: { currentUser: { uid: h.uid } }, db: {} }) }));
 vi.mock('@/data/auth', () => ({ getLastKnownAuthUid: () => h.uid }));
 vi.mock('@/data/liff-init', () => ({ getReadyLiff: () => null }));
+const ui = vi.hoisted(() => ({ confirm: vi.fn(), toast: vi.fn(), save: vi.fn() }));
+vi.mock('@/ui/AppConfirm', () => ({ appConfirm: ui.confirm }));
+vi.mock('@/ui/Toast', () => ({ toast: { show: ui.toast } }));
+vi.mock('@/features/profile/data/line-notify-settings', async (original) => ({
+  ...(await original<typeof import('@/features/profile/data/line-notify-settings')>()), saveLineNotify: ui.save }));
 vi.mock('@/features/sport-prefs/data', () => ({ useSportPrefsEnabled: () => true }));
 vi.mock('@/features/sport-prefs/callables', () => ({ saveSportPrefs: h.prefs }));
 
@@ -22,6 +27,9 @@ const calls = (): string[] => h.call.mock.calls.map(([name, req]) => `${String(n
 beforeEach(() => {
   vi.resetModules();
   h.open = true;
+  ui.confirm.mockReset().mockResolvedValue(true);
+  ui.toast.mockReset();
+  ui.save.mockReset().mockResolvedValue(undefined);
   h.prefs.mockReset().mockResolvedValue({ newEventNotify: false });
   h.call.mockReset().mockImplementation(async (_n, { action }: { action: string }) => (action === 'status' ? { open: h.open } : { ok: true }));
 });
@@ -93,6 +101,7 @@ describe('個人頁推播卡', () => {
     expect(container.querySelector('.edu-info-btn, .pn-way, .pn-head')).toBeNull();
     expect(rows(container)).toEqual(['重要報名結果・候補遞補固定', '重要活動取消・改時間地點固定', '可選每日新活動']);
     expect(container.querySelector<HTMLInputElement>('#ne-toggle')!.disabled).toBe(true);
+    expect(container.querySelector('.ios-push-note')).toBeNull();
   });
 
   it('Apple 會員、已開：有這台裝置，每日新活動可以關', async () => {
@@ -101,6 +110,7 @@ describe('個人頁推播卡', () => {
     const { container } = await card(true);
     await waitFor(() => expect(container.querySelector('.ios-push-device')).toBeTruthy());
     expect(container.innerHTML).not.toMatch(/LINE|綁定|is-line|line-toggle|line-notify-b/);
+    await waitFor(() => expect(container.querySelector('.ios-push-note')?.textContent).toBe('要停止就關閉這台裝置的通知'));
     const toggle = container.querySelector<HTMLInputElement>('#ne-toggle')!;
     expect([toggle.disabled, toggle.checked]).toEqual([false, true]);
     await act(async () => { toggle.click(); await settle(); });
@@ -114,5 +124,43 @@ describe('個人頁推播卡', () => {
     expect(container.querySelector<HTMLInputElement>('#line-toggle-activity')!.disabled).toBe(false);
     expect(rows(container)).toHaveLength(4);
     expect(container.textContent).not.toContain('改時間地點固定');
+  });
+
+  const line = (activity: boolean) => ({ bound: true, settings: { activity, system: true } });
+  const activityRow = (root: Element) => root.querySelector('#line-toggle-activity')!.closest('.pn-row')!;
+  const icons = (root: Element) => ({ bell: Boolean(activityRow(root).querySelector('.pn-ch > svg')), dim: Boolean(activityRow(root).querySelector('.is-line.is-dim')) });
+  const turnOff = async (root: Element) => {
+    await act(async () => { root.querySelector<HTMLInputElement>('#line-toggle-activity')!.click(); await new Promise((r) => setTimeout(r, 50)); });
+  };
+
+  it('LINE 會員、手機通知已開：關掉活動異動前後都講明手機仍會收到，只有 LINE 圖示變暗', async () => {
+    await boot();
+    app.status = { ok: true, permission: 'authorized', enabled: true, refresh: false };
+    const { container } = await card(false, line(true));
+    await waitFor(() => expect(container.querySelector('.is-phone')).toBeTruthy());
+    expect(icons(container)).toEqual({ bell: true, dim: false });
+    expect(container.querySelector('#line-toggle-activity')!.getAttribute('aria-label')).toBe('LINE 活動異動・取消・留言');
+    await turnOff(container);
+    expect(ui.confirm).toHaveBeenCalledWith('關掉後，活動異動與取消不會用 LINE 通知你；活動取消、改時間地點的手機通知仍會收到。確定要關閉嗎？');
+    expect(ui.save).toHaveBeenCalledWith('U-jia', line(false));
+    expect(ui.toast).toHaveBeenCalledWith({ message: '已關閉 LINE，手機通知仍會收到' });
+    expect(app.types()).not.toContain('push.disable');
+    cleanup();
+    const after = await card(false, line(false));
+    await waitFor(() => expect(icons(after.container)).toEqual({ bell: true, dim: true }));
+    await act(async () => { await new Promise((r) => setTimeout(r, 1500)); });
+    expect(after.container.querySelector('.ios-push-note')).toBeNull();
+  });
+
+  it('手機通知沒開：確認句、提示、圖示與名稱都照舊', async () => {
+    await boot();
+    const { container } = await card(false, line(true));
+    expect(container.querySelector('.is-phone, .is-dim, .is-mute')).toBeNull();
+    expect(container.querySelector('#line-toggle-activity')!.getAttribute('aria-label')).toBe('活動異動・取消・留言');
+    await turnOff(container);
+    expect(ui.confirm).toHaveBeenCalledWith('關掉後，活動異動與取消也不會用 LINE 通知你。確定要關閉嗎？');
+    expect(ui.toast).toHaveBeenCalledWith({ message: '已關閉活動異動・取消・留言' });
+    cleanup();
+    expect(icons((await card(false, line(false))).container)).toEqual({ bell: false, dim: false });
   });
 });

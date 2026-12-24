@@ -20,5 +20,8 @@
   "toastOffFailed": "關閉失敗，請稍後再試",
   "loading": "載入中",
   "later": "有新通知，可稍後到站內信查看",
-  "rowEvent": "活動取消・改時間地點"
+  "rowEvent": "活動取消・改時間地點",
+  "stopNote": "要停止就關閉這台裝置的通知",
+  "confirmLineOff": "關掉後，活動異動與取消不會用 LINE 通知你；活動取消、改時間地點的手機通知仍會收到。確定要關閉嗎？",
+  "toastLineOff": "已關閉 LINE，手機通知仍會收到"
 }

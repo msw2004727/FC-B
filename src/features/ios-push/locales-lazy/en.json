@@ -20,5 +20,8 @@
   "toastOffFailed": "Couldn’t turn off. Try again later",
   "loading": "Loading",
   "later": "New alert. See your inbox later",
-  "rowEvent": "Cancelled · time or place"
+  "rowEvent": "Cancelled · time or place",
+  "stopNote": "To stop, turn off this device’s alerts",
+  "confirmLineOff": "If you turn this off, LINE won’t tell you about event changes or cancellations. You’ll still get phone alerts for cancellations and time or place changes. Turn off?",
+  "toastLineOff": "LINE is off. Phone alerts stay on"
 }

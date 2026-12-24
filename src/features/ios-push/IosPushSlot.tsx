@@ -29,6 +29,7 @@ function slot<P extends { uid: string }>(load: () => Promise<{ default: Componen
 export const IosPushPromptSlot = slot<IosPushPromptProps>(() => import('./IosPushPrompt'));
 export const IosPushBannerSlot = slot<IosPushBannerProps>(() => import('./IosPushBanner'));
 export const IosPushEventRowSlot = slot<IosPushEventRowProps>(() => import('./IosPushEventRow'));
+export const IosPushStopNoteSlot = slot<{ uid: string }>(() => import('./IosPushStopNote'));
 export const IosPushDeviceSlot = slot<{ uid: string }>(() => import('./IosPushDevice'));
 
 /** 上次看到的狀態，只留在記憶體：再進頁面時頁籤直接在原位，不會晚一步才擠出來。 */
@@ -55,7 +56,7 @@ export function useIosPushView(uid: string | null): IosPushView {
         if (!alive) return;
         read();
         // 先備好頁籤內容，打開時不會一塊一塊出現
-        if (last?.view !== 'hidden') void Promise.all([import('./IosPushBanner'), import('./IosPushEventRow')]).catch(() => undefined);
+        if (last?.view !== 'hidden') void Promise.all([import('./IosPushBanner'), import('./IosPushEventRow'), import('./IosPushStopNote')]).catch(() => undefined);
       } catch {
         // 載入失敗：當成不能用
       }

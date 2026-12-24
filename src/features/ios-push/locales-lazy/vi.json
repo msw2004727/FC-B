@@ -20,5 +20,8 @@
   "toastOffFailed": "Không tắt được, vui lòng thử lại sau",
   "loading": "Đang tải",
   "later": "Có thông báo mới, xem sau trong hộp thư",
-  "rowEvent": "Hủy・đổi giờ, địa điểm"
+  "rowEvent": "Hủy・đổi giờ, địa điểm",
+  "stopNote": "Muốn dừng, hãy tắt trên thiết bị này",
+  "confirmLineOff": "Nếu tắt, LINE sẽ không báo khi sự kiện thay đổi hoặc bị hủy. Bạn vẫn nhận thông báo điện thoại khi hủy hoặc đổi giờ, địa điểm. Tắt chứ?",
+  "toastLineOff": "Đã tắt LINE. Vẫn có thông báo điện thoại"
 }

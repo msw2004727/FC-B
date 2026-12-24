@@ -132,3 +132,18 @@
 .ios-push-open:focus-visible,
 .ios-push-off:focus-visible,
 .ios-push-more:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+
+.ios-push-note { margin: var(--space-2) var(--space-1) 0; color: var(--text-secondary); font-size: var(--font-size-body-sm); white-space: nowrap; }
+
+/* 手機通知開著：會送到手機的列鈴鐺點亮；LINE 關掉時只有 LINE 圖示變暗。 */
+.is-phone .pn-ch > svg { color: var(--color-brand); }
+.is-phone .pn-ch.is-mute > svg { color: inherit; }
+.is-phone .pn-row.is-off .pn-ch { opacity: 1; }
+.is-phone .pn-row.is-off .is-line { opacity: .45; }
+.is-phone .pn-ch .is-line.is-dim { color: var(--text-muted); opacity: .4; }
+
+/* 越南文列名較長：窄螢幕上圖示靠右，列名可用左邊空出來的位置，不被截掉。 */
+@media (max-width: 380px) {
+  .is-phone .pn-row:lang(vi) .pn-ch { justify-self: end; }
+  .is-phone .pn-row:lang(vi) .pn-t { overflow: visible; }
+}

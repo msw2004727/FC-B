@@ -26,7 +26,7 @@ import {
   LINE_BOT_BASIC_ID,
 } from '@/features/events/data/line-notify-bind';
 import { lt, useT } from '@/i18n/i18n';
-import { IosPushBannerSlot, IosPushDeviceSlot, IosPushEventRowSlot } from '@/features/ios-push/IosPushSlot';
+import { IosPushBannerSlot, IosPushDeviceSlot, IosPushEventRowSlot, IosPushStopNoteSlot } from '@/features/ios-push/IosPushSlot';
 import { appConfirm } from '@/ui/AppConfirm';
 import { toast } from '@/ui/Toast';
 import { useSportPrefsEnabled } from '@/features/sport-prefs/data';
@@ -93,6 +93,16 @@ export function LegacyLineNotifyCard({
   const [dev, setDev] = useState<WebPushReport | null>(null);
   const [iosOn, setIosOn] = useState(false);
   const devOn = !!dev?.on || iosOn;
+  const iosOnRef = useRef(iosOn);
+  iosOnRef.current = iosOn;
+  // 手機通知開著時，這個開關只停 LINE，要講清楚手機仍會收到。字典跟著手機通知一起下載，其他平台不會載入。
+  async function phoneText(key: 'confirmLineOff' | 'toastLineOff', other: string): Promise<string> {
+    try {
+      return await (await import('@/features/ios-push/i18n')).iosPushText(key);
+    } catch {
+      return other;
+    }
+  }
   const devRef = useRef(dev);
   devRef.current = dev;
   const [binding, setBinding] = useState(false);
@@ -241,7 +251,8 @@ export function LegacyLineNotifyCard({
     if (key === IMPORTANT_KEY && current.settings[key]) {
       restoreInput();
       setPendingKey(key);
-      const ok = await appConfirm(pt('confirmActivityOff'));
+      const ask = pt('confirmActivityOff');
+      const ok = await appConfirm(iosOnRef.current ? await phoneText('confirmLineOff', ask) : ask);
       if (!mountedRef.current) return;
       setPendingKey(null);
       if (!ok) return;
@@ -266,7 +277,8 @@ export function LegacyLineNotifyCard({
       const message = optimisticState.settings[key]
         ? lt('已開啟{label}', '已開啟{label}', { label })
         : lt('已關閉{label}', '已關閉{label}', { label });
-      toast.show({ message });
+      const phoneStays = key === IMPORTANT_KEY && !optimisticState.settings[key] && iosOnRef.current;
+      toast.show({ message: phoneStays ? await phoneText('toastLineOff', message) : message });
     } catch (err) {
       if (!mountedRef.current) return;
       // 照 A：寫入失敗無提示；B 僅 console.warn 並由清掉樂觀值還原開關。
@@ -332,16 +344,17 @@ export function LegacyLineNotifyCard({
 
   function toggleRow(key: LineNotifyKey, textKey: string, tier: Tier): JSX.Element {
     const label = wt ? wt(textKey) : '';
+    const lineDim = iosOn && key === IMPORTANT_KEY && (lineOff || !view.settings[key]);
     return (
       <div class={`pn-row${lineOff ? ' is-off' : ''}`}>
         {tierTag(tier)}
         <span class="pn-t">{label}</span>
-        <span class="pn-ch" aria-hidden="true">{iosOn && key === IMPORTANT_KEY && <Bell size={15} />}<span class="is-line"><LineMark size={15} /></span></span>
+        <span class="pn-ch" aria-hidden="true">{iosOn && key === IMPORTANT_KEY && <Bell size={15} />}<span class={lineDim ? 'is-line is-dim' : 'is-line'}><LineMark size={15} /></span></span>
         <label class="toggle-switch">
           <input
             type="checkbox"
             id={`line-toggle-${key}`}
-            aria-label={label}
+            aria-label={iosOn ? `LINE ${label}` : label}
             checked={!!view.settings[key]}
             disabled={lineOff || pendingKey === key}
             onChange={(e) => {
@@ -493,7 +506,7 @@ export function LegacyLineNotifyCard({
         </div>
       </div>}
 
-      <div class="pn-sec">
+      <div class={iosOn ? 'pn-sec is-phone' : 'pn-sec'}>
         <div class="pn-card is-tiers">
           <div class="pn-row">
             {tierTag('imp')}
@@ -511,7 +524,7 @@ export function LegacyLineNotifyCard({
             <div class={`pn-row${devOn ? '' : ' is-off'}`}>
               {tierTag('opt')}
               <span class="pn-t">{st('toggle')}</span>
-              <span class="pn-ch" aria-hidden="true"><Bell size={15} /></span>
+              <span class={iosOn && !neChecked ? 'pn-ch is-mute' : 'pn-ch'} aria-hidden="true"><Bell size={15} /></span>
               <label class="toggle-switch">
                 <input
                   type="checkbox"
@@ -526,6 +539,7 @@ export function LegacyLineNotifyCard({
             </div>
           )}
         </div>
+        {appOnly && iosOn && <IosPushStopNoteSlot uid={uid} />}
       </div>
     </div>
   );
