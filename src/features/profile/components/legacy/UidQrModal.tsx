@@ -1,6 +1,7 @@
 import type { JSX } from 'preact';
-import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { on } from '@/core/events';
+import { pushOverlay } from '@/core/overlay-back';
 import type { AuthUser } from '@/data/auth';
 import { useUserRoles } from '@/data/user-roles';
 import { toast } from '@/ui/Toast';
@@ -104,6 +105,15 @@ export function UidQrModal({
       setOpen(true);
     });
   }, []);
+
+  // 返回鍵先關彈窗。
+  useLayoutEffect(() => {
+    if (!open) return undefined;
+    return pushOverlay(() => {
+      setOpen(false);
+      return true;
+    });
+  }, [open]);
 
   // U-005：彈窗開啟時用 Screen Wake Lock 防止螢幕熄滅；不支援或失敗時靜默略過。
   useEffect(() => {

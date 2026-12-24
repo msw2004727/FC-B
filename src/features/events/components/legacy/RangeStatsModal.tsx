@@ -7,7 +7,8 @@ import './range-stats.css';
 import '@/styles/legacy/edu-info-btn.css';
 import type { JSX } from 'preact';
 import { createPortal } from 'preact/compat';
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { pushOverlay } from '@/core/overlay-back';
 import { formatTaipei } from '@/core/taipei-time';
 import type { ViewerView } from '@/features/profile/data/viewer';
 import { loadRangeEvents, loadRangeRosters } from '../../data/range-stats';
@@ -189,6 +190,17 @@ export function RangeStatsModal({
     [period, offset, from, to],
   );
   const rangeKey = range ? `${range.startKey}-${range.endKey}` : '';
+
+  // 返回鍵先關彈窗（onClose 放 ref，避免父層重繪就重推歷史）。
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useLayoutEffect(() => {
+    if (!open) return undefined;
+    return pushOverlay(() => {
+      closeRef.current();
+      return true;
+    });
+  }, [open]);
 
   // 關閉後再開回到未讀取狀態（不沿用上次結果，避免看到過期數字）。
   useEffect(() => {
