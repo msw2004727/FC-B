@@ -35,7 +35,7 @@ function Box({ title, children }: { title: string; children: ComponentChildren }
   // 返回鍵關掉的是歷史紀錄那一格；重新掛載一次，框和返回鍵攔截都回來。
   const [round, setRound] = useState(0);
   const heading = useRef<HTMLHeadingElement>(null);
-  useQuietFocus(heading);
+  useQuietFocus(heading, undefined, round);
   return (
     <Modal key={round} open title={title} class="ios-login ios-consent-box" closeOnOverlay={false} closeOnEsc={false} onClose={() => setRound((n) => n + 1)}>
       <div class="legacy-ui">

@@ -114,6 +114,8 @@ describe('同意框', () => {
     fireEvent.keyDown(button('不同意'), { key: 'Escape' });
     await act(() => { window.dispatchEvent(new PopStateEvent('popstate')); });
     await settle();
+    expect(document.activeElement?.tagName, '返回鍵後焦點仍在標題').toBe('H3');
+    await settle();
     expect(ask()).not.toBeNull();
     await act(() => { window.dispatchEvent(new PopStateEvent('popstate')); });
     await settle();

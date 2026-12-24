@@ -5,10 +5,10 @@
 import type { JSX, RefObject } from 'preact';
 import { useEffect } from 'preact/hooks';
 
-export function useQuietFocus(ref: RefObject<HTMLElement>, select: (node: HTMLElement) => HTMLElement | null = (node) => node): void {
+export function useQuietFocus(ref: RefObject<HTMLElement>, select: (node: HTMLElement) => HTMLElement | null = (node) => node, again = 0): void {
   useEffect(() => {
     if (ref.current) select(ref.current)?.focus({ preventScroll: true });
-  }, []);
+  }, [again]);
 }
 
 /** 焦點在標題上按 Shift+Tab：標題前面沒有可聚焦的東西，接到框內最後一個，焦點才不會跑出去。 */
