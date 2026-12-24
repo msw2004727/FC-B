@@ -46,7 +46,7 @@ const origRemove = document.removeEventListener.bind(document);
 
 function card(cid: string, patch: Partial<InAppListCard> = {}): InAppListCard {
   return {
-    cid, name: cid, category: 'cup', phase: 'recruit', date: '', venue: '', firstMatchAt: 1,
+    cid, name: cid, sport: 'football', category: 'cup', phase: 'recruit', date: '', venue: '', firstMatchAt: 1,
     line: { kind: 'deadline', date: '12/01 23:59' }, mine: false, ended: false, statusMark: null, cover: '', ...patch,
   };
 }

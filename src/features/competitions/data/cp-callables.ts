@@ -133,6 +133,8 @@ interface CpHostCommon {
   divisions: DivisionInput[];
   /** 建賽精靈步驟 1 會送。不送時伺服器把缺值當 league。 */
   category?: CompetitionCategory;
+  /** 運動標籤（SPORTS 的 key）。不送時伺服器不寫，讀取當足球。 */
+  sportTag?: string;
   /** 公開聯絡文字。空白不送，伺服器寫 null。 */
   contactNote?: string;
   /**
@@ -168,6 +170,7 @@ export function cpHostCreate(input: CpHostCreateInput): Promise<CpHostCreateResu
     liveLinks: input.liveLinks,
     divisions: input.divisions,
     category: input.category,
+    sportTag: input.sportTag,
     contactNote: input.contactNote,
     cover: input.cover,
     orgs: input.orgs,
@@ -202,6 +205,8 @@ export interface CpHostUpdateInput {
   liveLinks?: string[];
   divisions?: DivisionInput[];
   category?: CompetitionCategory;
+  /** 運動標籤。只收清單內的值，不能送 null。 */
+  sportTag?: string;
   contactNote?: string | null;
   cover?: CompetitionCover | null;
   /** 協辦方／指導單位／贊助商：物件＝整份換新、null＝清空、不送＝不動。 */

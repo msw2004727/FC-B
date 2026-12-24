@@ -997,4 +997,51 @@ describe('TeamFormModal', () => {
       cleanup();
     }
   });
+
+  describe('改運動先確認（站長 12-24 看過圖）', () => {
+    const save = (): void => { fireEvent.click(document.getElementById('ct-team-save-btn')!); };
+    const ask = (): HTMLElement | null => document.getElementById('sport-change-confirm-modal');
+    const draw = (mode: 'create' | 'edit', oldTag: string | undefined, newTag: string): TeamFormApi => {
+      const api = makeApi({ mode, values: makeValues({ sportTag: newTag }), canSubmit: true, submit: vi.fn(async () => undefined) });
+      useTeamFormMock.mockReturnValue(api);
+      render(<TeamFormModal {...formProps(api)} team={mode === 'edit' ? { id: 't1', sportTag: oldTag } : null} />);
+      return api;
+    };
+
+    it('換了運動：先問、寫出前後運動；取消不存、確認才存一次', () => {
+      const api = draw('edit', 'football', 'basketball');
+      save();
+      expect(ask()?.textContent).toBe('更改運動類型足球→籃球戰績改為只計籃球賽事改回足球，原本的戰績會恢復取消確認更改');
+      expect(api.submit).not.toHaveBeenCalled();
+      fireEvent.click(ask()!.querySelector('.app-confirm-cancel')!);
+      expect(ask()).toBeNull();
+      expect(api.submit).not.toHaveBeenCalled();
+      save();
+      fireEvent.click(ask()!.querySelector('.app-confirm-ok')!);
+      expect(ask()).toBeNull();
+      expect(api.submit).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ['建立俱樂部', 'create', undefined, 'basketball'],
+      ['運動沒變', 'edit', 'football', 'football'],
+      ['原本沒填', 'edit', undefined, 'basketball'],
+      ['改成沒選（交給表單檢查）', 'edit', 'football', ''],
+    ] as const)('%s：直接送出、不問', (_label, mode, oldTag, newTag) => {
+      const api = draw(mode, oldTag, newTag);
+      save();
+      expect(ask()).toBeNull();
+      expect(api.submit).toHaveBeenCalledTimes(1);
+    });
+
+    it('Esc 只關確認框，不關整張表單', () => {
+      const api = draw('edit', 'football', 'basketball');
+      save();
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+      expect(ask()).toBeNull();
+      expect(document.getElementById('create-team-modal')).toBeTruthy();
+      expect(onClose).not.toHaveBeenCalled();
+      expect(api.submit).not.toHaveBeenCalled();
+    });
+  });
 });

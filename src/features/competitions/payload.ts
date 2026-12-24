@@ -50,6 +50,8 @@ export interface DivisionDraft {
 export interface WizardDraft {
   name: string;
   category: CompetitionCategory;
+  /** 運動標籤（SPORTS 的 key）；沒給不送。 */
+  sportTag?: string;
   hostType: 'personal' | 'club';
   hostTeamId: string;
   hostDisplay: string;
@@ -132,6 +134,7 @@ export function buildCreateInput(draft: WizardDraft): CpHostCreateInput {
     liveLinks: [] as string[],
     divisions: draft.divisions.map(divisionOf),
     category: draft.category,
+    ...(draft.sportTag ? { sportTag: draft.sportTag } : {}),
     ...(contactNote ? { contactNote } : {}),
     ...(draft.cover ? { cover: coverInput(draft.cover) } : {}),
     ...(orgs ? { orgs } : {}),
@@ -151,6 +154,7 @@ export function buildCreateInput(draft: WizardDraft): CpHostCreateInput {
 export interface EditDraft {
   name: string;
   category: CompetitionCategory;
+  sportTag?: string;
   hostType: 'personal' | 'club';
   /** 個人主辦的顯示名稱；俱樂部主辦不送。 */
   hostDisplay: string;
@@ -190,6 +194,7 @@ export function buildUpdateInput(
   const name = after.name.trim();
   if (name !== before.name.trim()) out.name = name;
   if (after.category !== before.category) out.category = after.category;
+  if (after.sportTag && after.sportTag !== before.sportTag) out.sportTag = after.sportTag;
   if (!club) {
     const hostDisplay = after.hostDisplay.trim();
     if (hostDisplay !== before.hostDisplay.trim()) out.hostDisplay = hostDisplay;

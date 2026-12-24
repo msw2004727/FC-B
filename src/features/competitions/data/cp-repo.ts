@@ -12,7 +12,7 @@
 
 import { clipCodePoints } from '../format';
 import { getCpFirebase } from './cp-firebase';
-import { categoryOf } from './present';
+import { categoryOf, sportTagOf } from './present';
 import { coverOf } from './cover';
 import { highlightCountOf, highlightsOf, liveLinksOf, summaryLiveOf, type HighlightItem, type LiveLink } from '../live-link/platforms';
 import { rosterNumberOf } from './jersey';
@@ -340,6 +340,7 @@ export function competitionFromDoc(id: string, raw: Record<string, unknown>): Co
     lastMatchOriginAt: optNum(raw.lastMatchOriginAt),
     stateVersion: num(raw.stateVersion) ?? 0,
     category: categoryOf(raw),
+    ...(raw.sportTag != null ? { sportTag: sportTagOf(raw) } : {}),
     ...removedDivisionsField(raw.removedDivisions),
     ...withdrawJobField(raw.withdrawJob),
     ...publishedAtField(raw.publishedAt),
@@ -604,6 +605,7 @@ export function mineFromDoc(id: string, raw: Record<string, unknown>): CpMineIte
     ...(name ? { name } : {}),
     ...(raw.hidden === true ? { hidden: true } : {}),
     category: categoryOf(raw),
+    ...(raw.sportTag != null ? { sportTag: sportTagOf(raw) } : {}),
     ...(plIds.length ? { plIds } : {}),
   };
 }

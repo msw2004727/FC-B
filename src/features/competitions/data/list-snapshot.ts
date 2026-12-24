@@ -20,7 +20,7 @@
  * - 讀出時逐欄重新投影（型別、長度、封面網址同 coverOf 白名單）；這是格式驗證，不是資料真實性驗證。
  */
 import { coverOf } from './cover';
-import { categoryOf } from './present';
+import { categoryOf, sportTagOf } from './present';
 import { firstVenueName, mergeInAppDocs, type InAppListDoc, type InAppListInput } from './list-cards';
 import type { CompetitionCover, CompetitionDoc, CompetitionStatus } from './types';
 
@@ -68,6 +68,8 @@ interface SnapRow {
   mine: boolean;
   /** 瀏覽次數（站長 12-11）。舊快照沒有這鍵，讀回當 0。 */
   views?: number;
+  /** 運動標籤。沒有＝足球（舊賽事與舊快照）。 */
+  sportTag?: string;
 }
 
 /** 只有名稱的「我的賽事」。 */
@@ -75,6 +77,7 @@ interface SnapName {
   cid: string;
   name: string;
   category: string;
+  sportTag?: string;
 }
 
 interface Envelope {
@@ -151,6 +154,7 @@ function projectRow(raw: unknown): SnapRow | null {
     views: typeof o.views === 'number' && Number.isSafeInteger(o.views) && o.views > 0 ? o.views : 0,
     cover: coverOf(o.cover),
     mine: o.mine,
+    ...sportField(o),
   };
 }
 
@@ -159,7 +163,12 @@ function projectName(raw: unknown): SnapName | null {
   const o = raw as Record<string, unknown>;
   const cid = typeof o.cid === 'string' && CID_RE.test(o.cid) ? o.cid : null;
   const name = str(o.name, MAX_NAME_CHARS);
-  return cid && name ? { cid, name, category: categoryOf({ category: o.category }) } : null;
+  return cid && name ? { cid, name, category: categoryOf({ category: o.category }), ...sportField(o) } : null;
+}
+
+/** 有標籤才放這個鍵。 */
+function sportField(source: { sportTag?: unknown }): { sportTag?: string } {
+  return source.sportTag ? { sportTag: sportTagOf(source) } : {};
 }
 
 function keyOf(uid: string | null): string {
@@ -247,6 +256,7 @@ export function readCpListSnapshot(
       hidden: false,
       cover: row.cover,
       viewCount: row.views ?? 0,
+      ...sportField(row),
       venues: row.venue ? [{ name: row.venue }] : [],
     };
     // 我的（cpMine 或代表俱樂部主辦）放進 hosted，組卡時一樣標成我的。
@@ -257,7 +267,7 @@ export function readCpListSnapshot(
     : parsed.names
       .map(projectName)
       .filter((row): row is SnapName => row != null)
-      .map((row) => ({ cid: row.cid, name: row.name, category: categoryOf(row), doc: null }));
+      .map((row) => ({ cid: row.cid, name: row.name, category: categoryOf(row), ...sportField(row), doc: null }));
   if (publicDocs.length === 0 && hosted.length === 0 && mine.length === 0) return null;
   return { publicDocs, hosted, mine };
 }
@@ -290,10 +300,11 @@ export function writeCpListSnapshot(
       cover: doc.cover ?? null,
       mine,
       views: doc.viewCount ?? 0,
+      ...sportField(doc),
     };
     if (listable(row, guest)) rows.push(row);
   }
-  const names: SnapName[] = guest ? [] : merged.names.map((row) => ({ cid: row.cid, name: row.name, category: row.category }));
+  const names: SnapName[] = guest ? [] : merged.names.map((row) => ({ cid: row.cid, name: row.name, category: row.category, ...sportField(row) }));
   if ((rows.length === 0 && names.length === 0) || rows.length > MAX_ROWS || names.length > MAX_ROWS) {
     removeSnapshot(keyOf(uid));
     return;

@@ -171,6 +171,7 @@ export function fieldSpot(field: string | undefined): { step: 1 | 2; field: stri
     // 封面四種 field（cover、cover.url、cover.thumb、cover.card）呼叫端先收成 cover；聚焦「上傳封面」框或「更換」。
     cover: 'cpf-cover',
     name: 'cpf-name',
+    sportTag: 'cpf-sport',
     hostTeamId: 'cpf-club',
     feeNote: 'cpf-fee-note',
     contactNote: 'cpf-contact',

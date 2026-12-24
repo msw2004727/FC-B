@@ -1,7 +1,9 @@
 // 俱樂部「賽事」頁籤（俱樂部接賽事數據第二期，計畫書 v2.1 §5.2、§5.4；站長 12-09 選甲版六張卡）。
 // 由上到下：戰績／攻守／榮譽／紀律／個人榜／參賽賽事。勝率環只在競技類出現；個人榜只給登入者（成員數據登入才可讀）。
+// 足球以外的俱樂部（含沒填運動）用精簡版（站長 12-23 選甲）：記分仍是足球規則，攻守、紀律、進球榜、比分字面不合，先不顯示。
 // 資料只用頁面已讀的 clubCompStats 與成員卡已讀的 clubCompMembers，本元件不讀任何資料。
 import type { JSX } from 'preact';
+import { getSportLabelByKey } from '@/features/events/data/sports';
 import { useT } from '@/i18n/i18n';
 import { useSubgroupT, type SubgroupT } from '../../subgroups-i18n';
 import { clubWinRate, hasCompRecord, type ClubCompCard, type ClubCompStats, type LeaderRow } from '../../comp-stats/club-comp-view';
@@ -13,6 +15,8 @@ type T = SubgroupT;
 export interface TeamCompTabProps {
   stats: ClubCompStats | null;
   competitive: boolean;
+  /** 俱樂部運動是足球。 */
+  football: boolean;
   /** 進球榜、登錄榜；未登入或讀不到成員數據時為 null（不出個人榜）。 */
   leaders: { g: LeaderRow[]; reg: LeaderRow[] } | null;
   onOpenComp: (cid: string) => void;
@@ -122,7 +126,7 @@ function LeaderCol({ title, rows, unitKey, t }: { title: string; rows: LeaderRow
   );
 }
 
-function CompRow({ c, onOpen, t }: { c: ClubCompCard; onOpen: (cid: string) => void; t: T }): JSX.Element {
+function CompRow({ c, football, onOpen, t }: { c: ClubCompCard; football: boolean; onOpen: (cid: string) => void; t: T }): JSX.Element {
   const place = c.champ ? t('compTab.champion') : c.rank ? t('compTab.place', { rank: c.rank }) : '';
   return (
     <button type="button" class="tc-comp-row" data-cid={c.cid} onClick={() => onOpen(c.cid)}>
@@ -133,8 +137,8 @@ function CompRow({ c, onOpen, t }: { c: ClubCompCard; onOpen: (cid: string) => v
         </span>
         <span class="tc-comp-sub">
           {place ? <b class={c.champ ? 'is-champ' : ''}>{c.champ ? <Ico name="crown" /> : null}{place}</b> : null}
-          <span>{t('compTab.wdl', { w: c.w, d: c.d, l: c.l })}</span>
-          <span>{`${c.gf}:${c.ga}`}</span>
+          {c.sportTag ? <span>{getSportLabelByKey(c.sportTag)}</span> : <span>{t('compTab.wdl', { w: c.w, d: c.d, l: c.l })}</span>}
+          {football && !c.sportTag ? <span>{`${c.gf}:${c.ga}`}</span> : null}
         </span>
       </span>
       <span class="tc-chev"><Ico name="chev" /></span>
@@ -142,7 +146,7 @@ function CompRow({ c, onOpen, t }: { c: ClubCompCard; onOpen: (cid: string) => v
   );
 }
 
-export function TeamCompTab({ stats, competitive, leaders, onOpenComp }: TeamCompTabProps): JSX.Element {
+export function TeamCompTab({ stats, competitive, football, leaders, onOpenComp }: TeamCompTabProps): JSX.Element {
   const mainT = useT();
   const record = hasCompRecord(stats);
   const lt = useSubgroupT(record);
@@ -158,8 +162,21 @@ export function TeamCompTab({ stats, competitive, leaders, onOpenComp }: TeamCom
   const t = lt;
   const s = stats;
   const games = (count: number): string => t('compTab.games', { count });
-  const showLeaders = !!leaders && (leaders.g.length > 0 || leaders.reg.length > 0);
+  const showLeaders = !!leaders && ((football && leaders.g.length > 0) || leaders.reg.length > 0);
   const best = s.club.best;
+  const honors = (
+    <div class="td-v2-card tc-card">
+      <Head title={t('compTab.honors')} />
+      <Tiles
+        cols={3}
+        items={[
+          { k: t('compTab.champ'), v: n(s, 'champ'), ico: 'crown', tone: 'gold' },
+          { k: t('compTab.best'), v: typeof best === 'number' && best >= 1 ? t('compTab.bestValue', { rank: best }) : '—', ico: 'medal' },
+          { k: t('compTab.compsCount'), v: n(s, 'comps'), ico: 'flag' },
+        ]}
+      />
+    </div>
+  );
   return (
     <div class="tc-wrap">
       {s.incomplete ? <p class="tc-note">{t('compTab.incomplete')}</p> : null}
@@ -167,46 +184,40 @@ export function TeamCompTab({ stats, competitive, leaders, onOpenComp }: TeamCom
         <Head title={t('compTab.record')} aside={games(n(s, 'mp'))} />
         <RecordBody s={s} competitive={competitive} t={t} />
       </div>
-      <div class="td-v2-card tc-card">
-        <Head title={t('compTab.attack')} />
-        <Tiles
-          cols={4}
-          items={[
-            { k: t('compTab.gf'), v: n(s, 'gf') },
-            { k: t('compTab.ga'), v: n(s, 'ga') },
-            { k: t('compTab.gd'), v: signed(n(s, 'gf') - n(s, 'ga')) },
-            { k: t('compTab.cs'), v: n(s, 'cs') },
-          ]}
-        />
-      </div>
-      <div class="tc-pair">
-        <div class="td-v2-card tc-card">
-          <Head title={t('compTab.honors')} />
-          <Tiles
-            cols={3}
-            items={[
-              { k: t('compTab.champ'), v: n(s, 'champ'), ico: 'crown', tone: 'gold' },
-              { k: t('compTab.best'), v: typeof best === 'number' && best >= 1 ? t('compTab.bestValue', { rank: best }) : '—', ico: 'medal' },
-              { k: t('compTab.compsCount'), v: n(s, 'comps'), ico: 'flag' },
-            ]}
-          />
-        </div>
-        <div class="td-v2-card tc-card">
-          <Head title={t('compTab.discipline')} />
-          <Tiles
-            cols={2}
-            items={[
-              { k: t('compTab.y'), v: n(s, 'y'), ico: 'card', tone: 'yellow' },
-              { k: t('compTab.r'), v: n(s, 'r'), ico: 'card', tone: 'red' },
-            ]}
-          />
-        </div>
-      </div>
+      {football ? (
+        <>
+          <div class="td-v2-card tc-card">
+            <Head title={t('compTab.attack')} />
+            <Tiles
+              cols={4}
+              items={[
+                { k: t('compTab.gf'), v: n(s, 'gf') },
+                { k: t('compTab.ga'), v: n(s, 'ga') },
+                { k: t('compTab.gd'), v: signed(n(s, 'gf') - n(s, 'ga')) },
+                { k: t('compTab.cs'), v: n(s, 'cs') },
+              ]}
+            />
+          </div>
+          <div class="tc-pair">
+            {honors}
+            <div class="td-v2-card tc-card">
+              <Head title={t('compTab.discipline')} />
+              <Tiles
+                cols={2}
+                items={[
+                  { k: t('compTab.y'), v: n(s, 'y'), ico: 'card', tone: 'yellow' },
+                  { k: t('compTab.r'), v: n(s, 'r'), ico: 'card', tone: 'red' },
+                ]}
+              />
+            </div>
+          </div>
+        </>
+      ) : honors}
       {showLeaders ? (
         <div class="td-v2-card tc-card">
           <Head title={t('compTab.leaders')} />
           <div class="tc-leaders">
-            <LeaderCol title={t('compTab.leaderGoals')} rows={leaders.g} unitKey="compTab.unitGoals" t={t} />
+            {football ? <LeaderCol title={t('compTab.leaderGoals')} rows={leaders.g} unitKey="compTab.unitGoals" t={t} /> : null}
             <LeaderCol title={t('compTab.leaderReg')} rows={leaders.reg} unitKey="compTab.unitReg" t={t} />
           </div>
         </div>
@@ -215,7 +226,7 @@ export function TeamCompTab({ stats, competitive, leaders, onOpenComp }: TeamCom
         <div class="td-v2-card tc-card">
           <Head title={t('compTab.comps')} aside={t('compTab.compsAside', { count: s.comps.length })} />
           <div class="tc-comp-list">
-            {s.comps.map((c) => <CompRow key={c.cid} c={c} onOpen={onOpenComp} t={t} />)}
+            {s.comps.map((c) => <CompRow key={c.cid} c={c} football={football} onOpen={onOpenComp} t={t} />)}
           </div>
         </div>
       ) : null}

@@ -82,7 +82,7 @@ async function resolveMine(repo: CompetitionsRepo, item: CpMineItem, readDoc = f
       // 讀不到就退回名稱卡（與原本相同）
     }
   }
-  if (named) return { cid: item.cid, name: named, category: categoryOf(item), doc: null };
+  if (named) return { cid: item.cid, name: named, category: categoryOf(item), sportTag: item.sportTag, doc: null };
   try {
     const doc = await repo.getCompetition(item.cid);
     return doc?.name ? { cid: item.cid, name: doc.name, category: categoryOf(doc), doc } : null;
@@ -125,6 +125,7 @@ export interface InAppSectionProps {
   /** 賽事頁分類分段右邊放狀態選單的那一格（站長 11-24）；沒給就畫在篩選列。 */
   statusSlot?: HTMLElement | null;
   /** 選的運動站內沒有賽事時的內容（賽事頁給）；有值就不畫卡。 */
+  sport?: string;
   sportEmpty?: JSX.Element | null;
   /** 重試掛載時 true：這次掛載第一次讀 launch／tester 不看快取。 */
   fresh?: boolean;
@@ -147,6 +148,7 @@ function SectionBody({
   onReady,
   snapshot,
   statusSlot,
+  sport = 'all',
   sportEmpty,
   fresh: freshMount,
 }: {
@@ -161,6 +163,7 @@ function SectionBody({
   /** null：不讀不寫本機清單快照（注入環境沒開）。 */
   snapshot: CpListSnapshotPorts | null;
   statusSlot?: HTMLElement | null;
+  sport?: string;
   sportEmpty?: JSX.Element | null;
   fresh?: boolean;
 }): JSX.Element | null {
@@ -367,10 +370,11 @@ function SectionBody({
   const hasDraft = useMemo(() => cards.some((card) => card.statusMark === 'draft'), [cards]);
   // 籌備中的卡都不見了（開關跟著消失）時不套用這個篩選，但不改記住的選擇（取代先前「回預設開」的重設，DeepSeek 審 P3 的顧慮改這樣處理）：
   // 之後再出現籌備中的卡，就依記住的選擇藏起來，同時開關一定畫出來（顯示為關），使用者看得到、可以打開。
-  const noSport = !!sportEmpty;
+  // 快照畫面也照樣判斷：讀取失敗會一直留在快照，那時仍要有「看全部運動」可按。
+  const noSport = sport !== 'all' && !cards.some((card) => card.sport === sport);
   const visible = useMemo(
-    () => (noSport ? [] : filterInAppCards(cards, tab, status, onlyMine, showDraft || !hasDraft)),
-    [noSport, cards, tab, status, onlyMine, showDraft, hasDraft],
+    () => filterInAppCards(cards, tab, status, onlyMine, showDraft || !hasDraft, sport),
+    [cards, tab, status, onlyMine, showDraft, hasDraft, sport],
   );
   const onShowDraft = (value: boolean) => {
     setShowDraft(value);
@@ -478,9 +482,9 @@ function SectionBody({
         route(`/competitions/${cid}`);
       }}
       onDelete={canDelete ? (cid, name) => void onDelete(cid, name) : undefined}
-      filtered={tab !== 'all' || status !== 'all' || onlyMine || (hasDraft && !showDraft)}
+      filtered={tab !== 'all' || status !== 'all' || onlyMine || (hasDraft && !showDraft) || sport !== 'all'}
       statusSlot={statusSlot}
-      sportEmpty={sportEmpty}
+      sportEmpty={noSport ? sportEmpty : null}
       onRetry={publicFailed && phase === 'ready' ? () => setReloadTick((n) => n + 1) : undefined}
     />
     {showRemoval ? <MyDataRemoval ct={ct} actions={actions} onRemoved={() => void reloadMine()} /> : null}
@@ -545,6 +549,7 @@ function LiveInApp(props: InAppSectionProps): JSX.Element {
           onReady={props.onReady}
           snapshot={LIVE_SNAPSHOT}
           statusSlot={props.statusSlot}
+          sport={props.sport}
           sportEmpty={props.sportEmpty}
           fresh={props.fresh}
         />
@@ -569,6 +574,7 @@ export function InAppSection(props: InAppSectionProps): JSX.Element | null {
         onReady={props.onReady}
         snapshot={injected.listSnapshot ?? null}
         statusSlot={props.statusSlot}
+        sport={props.sport}
         sportEmpty={props.sportEmpty}
         fresh={props.fresh}
       />

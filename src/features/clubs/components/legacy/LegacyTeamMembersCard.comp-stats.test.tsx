@@ -24,6 +24,7 @@ const baseTeam: TeamDoc = {
   id: 'team-1',
   _docId: 'team-doc-1',
   name: '測試 FC',
+  sportTag: 'football',
   captainUid: 'cap',
   leaderUids: [],
   coachUids: [],
@@ -169,6 +170,14 @@ describe('放大卡賽事數據', () => {
     await waitFor(() => expect(document.body.querySelector('.mz-help-layer')).toBeNull());
     expect(document.body.querySelector('.mz-card')).not.toBeNull();
     expect(document.activeElement).toBe(helpBtn);
+  });
+
+  it.each([['籃球', 'basketball'], ['沒填', undefined]])('俱樂部運動是%s：放大卡不出賽事數據（六邊形與進球是足球數據），登錄場次照舊', async (_label, sportTag) => {
+    const { container } = renderCard({ ...baseTeam, sportTag });
+    await waitFor(() => expect(card(container, 'u2').textContent).toContain('登錄 6 場'));
+    fireEvent.click(within(card(container, 'u2')).getByRole('button', { name: '查看 丙成員 的成員卡' }));
+    await waitFor(() => expect(document.body.querySelector('.ui-modal__panel')).toBeTruthy());
+    expect(document.body.querySelector('.mz-comp')).toBeNull();
   });
 
   it('管理模式同號提示與登錄場次並存', async () => {

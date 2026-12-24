@@ -58,7 +58,7 @@ function infoOf(cid: string): string {
 
 function card(partial: Partial<InAppListCard> & Pick<InAppListCard, 'cid' | 'name' | 'category' | 'phase'>): InAppListCard {
   return {
-    date: '',
+    sport: 'football', date: '',
     venue: '',
     firstMatchAt: null,
     line: null,
@@ -882,29 +882,37 @@ describe('站內 0 場的空狀態', () => {
     expect(document.querySelector('[data-cid]')).toBeNull();
   });
 
-  it('站內沒有選的運動（站長 12-23）：不畫卡、改畫賽事頁給的內容；改回來不重讀；讀取失敗仍優先說失敗', async () => {
+  it('運動選單（站長 12-23）：照賽事的運動標籤篩，沒標籤＝足球；沒有這項運動改畫賽事頁給的內容；切換不重讀；讀取失敗仍優先說失敗', async () => {
     const repo = createFakeCpRepo({
       launch: { isPublic: true, bannedWords: [] },
-      competitions: [competition({ id: 'pub', name: '公開招募', category: 'league', hostType: 'personal', hostTeamId: null })],
+      competitions: [
+        competition({ id: 'pub', name: '舊的足球賽', category: 'league', hostType: 'personal', hostTeamId: null }),
+        competition({ id: 'bb', name: '籃球盃', category: 'cup', sportTag: 'basketball', hostType: 'personal', hostTeamId: null }),
+      ],
+      mine: { [memberActor.uid!]: [{ id: 'm1', cid: 'm1', roles: ['player'], host: false, name: '只有名稱的籃球賽', category: 'league', sportTag: 'basketball' }] },
     });
     const env = { actor: memberActor, repo, actions: idleActions(), now: NOW };
-    const page = (sportEmpty: JSX.Element | null) => (
+    const page = (sport: string, tab: 'all' | 'league' = 'all') => (
       <LocationProvider>
         <CpEnvProvider value={env}>
-          <InAppSection sportEmpty={sportEmpty} />
+          <InAppSection tab={tab} sport={sport} sportEmpty={sport === 'all' ? null : <p>目前沒有這項賽事</p>} />
         </CpEnvProvider>
       </LocationProvider>
     );
-    const view = render(page(null));
-    expect(await screen.findByText('公開招募')).toBeTruthy();
+    const cids = () => Array.from(document.querySelectorAll('[data-cid]')).map((el) => el.getAttribute('data-cid')).sort();
+    const view = render(page('all'));
+    expect(await screen.findByText('舊的足球賽')).toBeTruthy();
+    expect(cids()).toEqual(['bb', 'm1', 'pub']);
     const calls = repo.calls().length;
-    view.rerender(page(<p>目前沒有網球賽事</p>));
-    expect(screen.getByText('目前沒有網球賽事').closest('.cpl-xmsg')).toBeTruthy();
+    view.rerender(page('basketball'));
+    expect(cids()).toEqual(['bb', 'm1']);
+    view.rerender(page('football'));
+    expect(cids()).toEqual(['pub']);
+    view.rerender(page('tennis'));
+    expect(screen.getByText('目前沒有這項賽事').closest('.cpl-xmsg')).toBeTruthy();
     expect(document.querySelectorAll('.cpl-xmsg')).toHaveLength(1);
-    expect(document.querySelector('[data-cid]')).toBeNull();
+    expect(cids()).toEqual([]);
     expect(screen.getByRole('button', { name: '建立賽事' })).toBeTruthy();
-    view.rerender(page(null));
-    expect(screen.getByText('公開招募')).toBeTruthy();
     expect(repo.calls().length).toBe(calls);
 
     view.rerender(
