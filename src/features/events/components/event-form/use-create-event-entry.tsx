@@ -1,13 +1,16 @@
 import type { JSX } from 'preact';
-import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { useLegacyT } from '@/i18n/i18n';
 import { toast } from '@/ui/Toast';
 import { tally } from '@/core/tally';
 import type { ViewerView } from '@/features/profile/data/viewer';
 import { canCreateEvent } from '../../data/event-create-guard';
 import { createEventContextFromViewer } from '../../data/event-create-context';
-import { CreateEventTypeSheet } from './CreateEventTypeSheet';
-import { IntensityPickSheet } from './IntensityPickSheet';
+import {
+  getCreateEventSheets,
+  loadCreateEventSheets,
+  scheduleCreateEventSheetsPrefetch,
+} from './create-event-sheets-loader';
 import type { IntensityChoice } from '../../data/activity-categories';
 import type { EventFormPreset } from '../EventFormModal';
 import {
@@ -63,6 +66,8 @@ export function useCreateEventEntry(viewer: ViewerView): CreateEventEntry {
   const canCreate = ctx !== null && canCreateEvent(ctx);
 
   useEventFormSession(formOpen);
+
+  useEffect(() => (canCreate ? scheduleCreateEventSheetsPrefetch() : undefined), [canCreate]);
 
   useLayoutEffect(() => {
     mounted.current = true;
@@ -120,6 +125,20 @@ export function useCreateEventEntry(viewer: ViewerView): CreateEventEntry {
 
     try {
       if (next === null) {
+        // 通常空閒時已載好，走同步路徑；還沒好才等下載（期間按鈕轉圈）。
+        if (!getCreateEventSheets()) {
+          try {
+            await loadCreateEventSheets();
+          } catch {
+            if (isCurrent()) {
+              toast.show({
+                message: lt('活動建立功能載入失敗，請稍後再試', '活動建立功能載入失敗，請稍後再試'),
+              });
+            }
+            return false;
+          }
+          if (!isCurrent()) return false;
+        }
         setPreset(null);
         setSheetOpen(true);
       } else {
@@ -142,9 +161,11 @@ export function useCreateEventEntry(viewer: ViewerView): CreateEventEntry {
   const onClickCustom = (p: EventFormPreset): void => void start(p);
 
   let overlays: JSX.Element | null = null;
-  if (sheetOpen) {
+  // 只有模組載好後才會把 sheetOpen／intensitySheetOpen 設成 true。
+  const sheets = getCreateEventSheets();
+  if (sheets && sheetOpen) {
     overlays = (
-      <CreateEventTypeSheet
+      <sheets.CreateEventTypeSheet
         open
         viewer={viewer}
         onClose={() => setSheetOpen(false)}
@@ -159,9 +180,9 @@ export function useCreateEventEntry(viewer: ViewerView): CreateEventEntry {
         }}
       />
     );
-  } else if (intensitySheetOpen) {
+  } else if (sheets && intensitySheetOpen) {
     overlays = (
-      <IntensityPickSheet
+      <sheets.IntensityPickSheet
         open
         onClose={() => setIntensitySheetOpen(false)}
         onPick={(level) => {
