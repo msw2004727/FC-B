@@ -1,9 +1,10 @@
 // 登入框與分流頁的登入鈕。每一顆各自有進度環，環只出現在被按的那一顆。
 
 import type { ComponentChildren, JSX } from 'preact';
-import { useLayoutEffect } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useState } from 'preact/hooks';
 
-import { useT } from '@/i18n/i18n';
+import { on } from '@/core/events';
+import { getCurrentLocale, useT } from '@/i18n/i18n';
 import { ActionRingButton, useActionRingControl } from '@/ui/action-ring';
 
 interface Props {
@@ -49,19 +50,36 @@ export function LineButton({ children, ...props }: Props): JSX.Element {
   );
 }
 
-// 標誌只能用 Apple Design Resources 下載的檔，不自己畫：black.svg（白底用）、white.svg（黑底用）放進 apple-logo/ 就會出現。
-// 開關打開前兩個檔必須都在（apple-flag.test.ts）。
-const logos = import.meta.glob<string>('./apple-logo/{black,white}.svg', { eager: true, query: '?url', import: 'default' });
+// Apple 登入鈕的標誌與字是 Apple 按鈕圖服務產生的圖，不重畫、不裁切、不改色；來源與雜湊見 apple-button/SOURCE.md。
+// 開關打開前 14 張必須都在（apple-flag.test.ts）。
+const images = import.meta.glob<string>('./apple-button/*.png', { eager: true, query: '?url', import: 'default' });
 
-/** logo=false：分流頁的「建立帳號」。同樣底色，但它不是 Apple 登入鈕，不放標誌。 */
-export function AppleButton({ children, logo = true, ...props }: Props & { logo?: boolean }): JSX.Element {
+const isDark = (): boolean => document.documentElement.getAttribute('data-theme') === 'dark';
+
+/** 黑鈕（深色畫面是白鈕）上的官方圖；圖還沒到或載不到就看得到原本的文字。文字一直留給報讀。 */
+function AppleFace({ children }: { children: ComponentChildren }): JSX.Element {
+  const [dark, setDark] = useState(isDark);
+  const [loaded, setLoaded] = useState('');
+  useEffect(() => {
+    // 跟隨系統時主題值不變，所以讀實際套用的那一個
+    const sync = (): void => setDark(isDark());
+    sync();
+    return on('theme:changed', sync);
+  }, []);
+  const src = images[`./apple-button/${getCurrentLocale()}-${dark ? 'white' : 'black'}.png`];
+  return (
+    <>
+      {src && <img class={`ios-apple-image${loaded === src ? '' : ' is-waiting'}`} src={src} width="280" height="44" alt="" onLoad={() => setLoaded(src)} />}
+      <span class={src && loaded === src ? 'ios-apple-text' : undefined}>{children}</span>
+    </>
+  );
+}
+
+/** official=false：分流頁的「建立帳號」。同樣底色，但它不是 Apple 登入鈕，不放官方圖。 */
+export function AppleButton({ children, official = true, ...props }: Props & { official?: boolean }): JSX.Element {
   return (
     <Base {...props} look=" ios-apple">
-      {logo && (['white', 'black'] as const).map((name) => {
-        const src = logos[`./apple-logo/${name}.svg`];
-        return src && <img key={name} class={`ios-apple-logo is-${name}`} src={src} alt="" />;
-      })}
-      {children}
+      {official ? <AppleFace>{children}</AppleFace> : children}
     </Base>
   );
 }

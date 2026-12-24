@@ -14,7 +14,7 @@ export function IosLoginChoice({ creating }: { creating: boolean }): JSX.Element
     <div class="ios-choice">
       <p class="ios-choice-text"><Phrases text={text('choiceText')} /></p>
       <LineButton busy={false} disabled={creating} onPress={chooseLineMember}>{text('choiceLine')}</LineButton>
-      <AppleButton logo={false} busy={creating} disabled={creating} onPress={chooseNewMember}>{text('choiceNew')}</AppleButton>
+      <AppleButton official={false} busy={creating} disabled={creating} onPress={chooseNewMember}>{text('choiceNew')}</AppleButton>
       <p class="line-login-hint-note"><Phrases text={text('choiceNote')} /></p>
     </div>
   );

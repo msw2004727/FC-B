@@ -1,7 +1,10 @@
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+
+import { LOCALES } from '@/i18n/locales';
 
 const w = window as unknown as { webkit?: unknown };
 const native = { messageHandlers: { toosterxLogin: { postMessage: vi.fn() }, toosterxAppleLogin: { postMessage: vi.fn() } } };
@@ -75,9 +78,17 @@ it('同時要兩次只讀一次；後端說沒開：這一頁都不顯示', asyn
   expect(flag.isAppleOffered()).toBe(false);
 });
 
-it('開關要開之前，兩個官方標誌檔必須都在', () => {
+it('開關要開之前，七語黑白 14 張官方按鈕圖必須都在，且和來源紀錄相同', () => {
   const { iosAppleLogin } = JSON.parse(readFileSync(resolve('public/runtime-config.json'), 'utf8')) as { iosAppleLogin: unknown };
   expect(typeof iosAppleLogin).toBe('boolean');
-  const logos = ['black', 'white'].map((name) => existsSync(resolve(`src/features/ios-login/apple-logo/${name}.svg`)));
-  expect(iosAppleLogin === false || logos.every(Boolean)).toBe(true);
+  const dir = 'src/features/ios-login/apple-button';
+  const source = readFileSync(resolve(dir, 'SOURCE.md'), 'utf8');
+  const recorded = LOCALES.flatMap((locale) => ['black', 'white'].map((color) => {
+    const file = resolve(dir, `${locale}-${color}.png`);
+    if (!existsSync(file)) return false;
+    return source.includes(`${locale}-${color}.png \`${createHash('sha256').update(readFileSync(file)).digest('hex')}\``);
+  }));
+  expect(recorded).toHaveLength(14);
+  expect(iosAppleLogin === false || recorded.every(Boolean)).toBe(true);
+  expect(recorded.every(Boolean)).toBe(true);
 });

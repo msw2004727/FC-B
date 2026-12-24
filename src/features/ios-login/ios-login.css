@@ -84,16 +84,22 @@
   font-size: 19px;
 }
 
-/* 官方標誌檔自帶留白：高度等於按鈕高度，不裁切 */
-.ios-login .ios-apple-logo {
+/* Apple 產生的按鈕圖：底色和按鈕相同，原尺寸置中，不縮放不裁切 */
+.ios-login .ios-apple-image {
   flex: none;
+  width: 280px;
   height: 44px;
   margin-block: -.55rem;
 }
 
-:root:not([data-theme='dark']) .ios-login .ios-apple-logo.is-black,
-[data-theme='dark'] .ios-login .ios-apple-logo.is-white {
-  display: none;
+.ios-login .ios-apple-image.is-waiting,
+.ios-login .ios-apple-text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .ios-login .ios-choice-text {
