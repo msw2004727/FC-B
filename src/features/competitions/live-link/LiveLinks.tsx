@@ -94,14 +94,14 @@ export function HighlightButton({ ct, count, onClick }: { ct: CompetitionsT; cou
   );
 }
 
-/** 「觀眾直播 N」，和精華回顧同一款膠囊；沒有人分享時不寫數字。 */
+/** 有人分享寫「觀眾直播 N」，還沒有人分享寫「分享直播」。和精華回顧同一款膠囊。 */
 export function FanButton({ ct, count, onClick }: { ct: CompetitionsT; count: number; onClick: () => void }): JSX.Element {
   return (
     <button type="button" class="lvl-hl" onClick={(e) => { e.stopPropagation(); onClick(); }}>
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
         <path d="M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.5 5.5a9.2 9.2 0 0 0 0 13M18.5 5.5a9.2 9.2 0 0 1 0 13M12 12h0" />
       </svg>
-      <span>{ct('fanTitle')}</span>
+      <span>{ct(count > 0 ? 'fanTitle' : 'fanInvite')}</span>
       {count > 0 ? <>{' '}<b>{count}</b></> : null}
     </button>
   );
@@ -111,7 +111,6 @@ export interface FanRequest {
   cid: string;
   mtId: string;
   vs: string;
-  kickoffAt: number;
 }
 
 export interface FanContext {

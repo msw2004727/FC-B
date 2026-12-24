@@ -27,7 +27,7 @@ import { clockFromBase, type LiveClock } from '../live/clock';
 import { pkScoreLabel } from '../live/copy';
 import { LiveMatchView, type LiveKickoff, type LiveOff } from '../live/LiveMatchView';
 import { FanButton, FanDialogHost, HighlightButton, highlightRequest, LiveLinkChips, liveRequest, VideoDialogHost, type FanContext, type FanRequest, type VideoRequest } from '../live-link/LiveLinks';
-import { createFanPorts, fanShown } from '../data/fan-live';
+import { createFanPorts, recallFanComp } from '../data/fan-live';
 import { canHostOrCo, isCpAdmin } from '../access';
 import { cpSignIn } from '../sign-in';
 import { timelineFrom } from '../live/scoring-adapter';
@@ -229,12 +229,14 @@ export function LiveMatchScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [result]);
 
-  // 觀眾直播：這一場可能要出按鈕時，才讀一次賽事文件（看主辦有沒有關）。
+  // 觀眾直播：場次沒取消時看主辦有沒有關。詳情頁剛讀過賽事文件就沿用，沒有才讀一次。
   const fanMatch = result?.kind === 'ok' && result.match.status !== 'cancelled' ? result.match : null;
   const fans = fanMatch?.fan ?? 0;
-  const fanCandidate = !!fanPorts && !!fanMatch && fanShown(fanMatch.kickoffAt, fans, env.now ?? tick);
+  const fanCandidate = !!fanPorts && !!fanMatch;
   useEffect(() => {
     if (!fanCandidate) return undefined;
+    const known = recallFanComp(env.repo, cid);
+    if (known) { setFanComp(known); return undefined; }
     let alive = true;
     env.repo.getCompetition(cid).then((doc) => { if (alive) setFanComp(doc); }, () => {});
     return () => { alive = false; };
@@ -352,7 +354,7 @@ export function LiveMatchScreen({
               <FanButton
                 ct={ct}
                 count={fans}
-                onClick={() => setFanOpen({ cid, mtId, kickoffAt: match.kickoffAt!, vs: `${sideLabel(match.home, ct)}　vs　${sideLabel(match.away, ct)}` })}
+                onClick={() => setFanOpen({ cid, mtId, vs: `${sideLabel(match.home, ct)}　vs　${sideLabel(match.away, ct)}` })}
               />
             ) : null}
           </div>
