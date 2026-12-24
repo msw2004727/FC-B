@@ -17,6 +17,7 @@ import {
   DeletionLoginView,
   DeletionStatusView,
 } from '@/features/account-deletion/components/DeletionScreens';
+import { noticeVersionAt } from '@/features/account-deletion/notice';
 import { DeletionEntry } from '@/features/account-deletion/entry';
 import DeletionBlockedOverlay from '@/features/account-deletion/components/BlockedOverlay';
 import type { DeletionCaseView } from '@/features/account-deletion/model';
@@ -88,6 +89,7 @@ function Apply(props: { checked?: boolean; errorKey?: string; paused?: boolean; 
   const [agreed, setAgreed] = useState(props.checked ?? false);
   return (
     <DeletionApplyView
+      noticeVersion={noticeVersionAt(NOW)}
       agreed={agreed}
       onAgree={setAgreed}
       onSubmit={noop}

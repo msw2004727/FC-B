@@ -4,9 +4,7 @@ import { callFn } from '@/data/callables';
 import type { AccountDeletionCaseView, AccountDeletionSelfRequest } from '@/data/contract/callables';
 import { normalizeCode } from './lookup';
 import type { DeletionCaseView } from './model';
-
-/** 送出時附上的說明版本（伺服器存進申請文件，舉證本人看過哪一版）。畫面文字改版時一起改日期。 */
-export const NOTICE_VERSION = 'v1-20261215';
+import type { NoticeVersion } from './notice';
 
 const STATUSES: ReadonlyArray<DeletionCaseView['status']> = ['none', 'submitted', 'on_hold', 'reviewing', 'processing', 'withdrawn'];
 
@@ -80,8 +78,9 @@ export async function fetchDeletionStatus(): Promise<DeletionCaseView> {
 }
 
 /** created:false＝已有進行中的案件（伺服器不重建），畫面直接顯示現況。 */
-export async function submitDeletion(): Promise<{ created: boolean; view: DeletionCaseView }> {
-  const res = (await call({ action: 'submit', confirm: true, noticeVersion: NOTICE_VERSION })) as { created?: unknown; case?: unknown } | null;
+/** noticeVersion：送出當下畫面顯示的那一版（伺服器存進申請文件，舉證本人看過哪一版），見 notice.ts。 */
+export async function submitDeletion(noticeVersion: NoticeVersion): Promise<{ created: boolean; view: DeletionCaseView }> {
+  const res = (await call({ action: 'submit', confirm: true, noticeVersion })) as { created?: unknown; case?: unknown } | null;
   return { created: res?.created === true, view: toCaseView(res?.case) };
 }
 

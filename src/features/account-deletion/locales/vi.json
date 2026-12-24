@@ -6,7 +6,8 @@
     "profile": "Hồ sơ, danh thiếp, ảnh đại diện và thông tin liên hệ",
     "regs": "Các đăng ký chưa bắt đầu sẽ tự động hủy",
     "social": "Bạn bè, theo dõi, danh sách chặn và cài đặt thông báo",
-    "records": "Danh sách đen, vắng mặt và hủy muộn"
+    "records": "Danh sách đen, vắng mặt và hủy muộn",
+    "comments": "Nội dung bình luận và trả lời của bạn"
   },
   "keepTitle": "Sẽ giữ lại nhưng không còn liên kết với bạn",
   "keep": {
@@ -19,7 +20,8 @@
   },
   "othersTitle": "Vẫn còn ở phía người khác",
   "others": {
-    "pm": "Tin nhắn bạn đã gửi vẫn còn trong cuộc trò chuyện của người nhận, tên hiển thị là “Người dùng đã xóa”"
+    "pm": "Tin nhắn bạn đã gửi vẫn còn trong cuộc trò chuyện của người nhận, tên hiển thị là “Người dùng đã xóa”",
+    "replies": "Trả lời của người khác vẫn hiển thị"
   },
   "stepsTitle": "Lịch trình",
   "steps": {
@@ -64,7 +66,7 @@
     "cpHost": "Kết thúc hoặc hủy giao hữu đang tổ chức"
   },
   "note": {
-    "submitted": "Với yêu cầu bắt đầu xử lý từ ngày 15/1,\nnội dung bình luận và trả lời sẽ bị xóa.",
+    "submitted": "Khi bắt đầu xử lý, nội dung\nbình luận và trả lời sẽ bị xóa.",
     "reviewing": "Sẽ bắt đầu xử lý sau khi được xác nhận.",
     "dutiesHold": "Xử lý xong nhiệm vụ mới bắt đầu xóa.",
     "manualHold": "Chúng tôi sẽ thông báo lại cho bạn.",

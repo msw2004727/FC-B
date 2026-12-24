@@ -217,6 +217,18 @@ export interface AccountDeletionDryRunResponse {
   summaryIssuedAtMs?: number | null;
   /** 摘要到期時間（伺服器時間，epoch 毫秒；admin.js :1394） */
   summaryExpiresAtMs?: number | null;
+  /** 留言與回覆：清空或保留。舊版後端沒有以下三欄。 */
+  commentClear?: {
+    mode: 'clear' | 'keep';
+    /** 清空生效時刻（epoch 毫秒）；null＝後端還沒設定 */
+    clearFrom: number | null;
+    count: number;
+    irreversible: boolean;
+    notice: string | null;
+  };
+  fromIosApp?: boolean;
+  /** iPhone App 送出的案件在清空生效日前不能確認 */
+  iosBlocked?: boolean;
 }
 
 /** confirm：過期與雜湊不符不是錯誤碼，是 confirmed:false＋reason（summary_voided_expired／summary_voided_hash_mismatch，伺服器同時作廢摘要）。 */

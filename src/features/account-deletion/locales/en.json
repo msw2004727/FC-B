@@ -6,7 +6,8 @@
     "profile": "Profile, business card, profile photo, and contact info",
     "regs": "Registrations that haven't started will be canceled automatically",
     "social": "Friends, follows, block list, and notification settings",
-    "records": "Blacklist, no-show, and late-cancel records"
+    "records": "Blacklist, no-show, and late-cancel records",
+    "comments": "The text of your comments and replies"
   },
   "keepTitle": "Kept, but no longer linked to you",
   "keep": {
@@ -19,7 +20,8 @@
   },
   "othersTitle": "Stays with others",
   "others": {
-    "pm": "Messages you sent stay in the other person’s chat, shown as “Deleted user”"
+    "pm": "Messages you sent stay in the other person’s chat, shown as “Deleted user”",
+    "replies": "Others’ replies to you stay visible"
   },
   "stepsTitle": "Timeline",
   "steps": {
@@ -64,7 +66,7 @@
     "cpHost": "End or cancel friendly matches you're hosting"
   },
   "note": {
-    "submitted": "For requests we start processing on or after January 15,\nthe text of comments and replies is cleared.",
+    "submitted": "Comment and reply text is cleared\nonce processing starts.",
     "reviewing": "Processing will start once we confirm.",
     "dutiesHold": "Deletion starts after duties are handled.",
     "manualHold": "We'll notify you again.",

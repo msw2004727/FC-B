@@ -18,6 +18,7 @@ import {
 import { DeletionLookup } from '../components/DeletionLookup';
 import { forgetWithdrawn, rememberCase } from '../lookup';
 import { errorActionOf, statusKindOf, type DeletionCaseView } from '../model';
+import { noticeVersionAt, type NoticeVersion } from '../notice';
 import {
   DeletionCallError,
   fetchDeletionStatus,
@@ -41,7 +42,7 @@ function goBack(): void {
   if (typeof history !== 'undefined') history.back();
 }
 
-export default function AccountDeletionPage(): JSX.Element {
+export default function AccountDeletionPage({ now = Date.now }: { now?: () => number }): JSX.Element {
   const t = useT();
   const at = (key: string): string => t(`account-deletion.${key}`);
   const viewer = useViewer();
@@ -123,7 +124,8 @@ export default function AccountDeletionPage(): JSX.Element {
     }
   }
 
-  async function onSubmit(): Promise<void> {
+  // noticeVersion 由呼叫端帶畫面上那一版：頁面開著跨過切換時刻，也不會顯示舊文字卻送新版。
+  async function onSubmit(noticeVersion: NoticeVersion): Promise<void> {
     if (busyRef.current || !agreed) return;
     setErrorKey(null);
     if (isReviewerMode() || reviewerDemo) {
@@ -133,7 +135,7 @@ export default function AccountDeletionPage(): JSX.Element {
     busyRef.current = true;
     setSubmitting(true);
     try {
-      const { created, view } = await submitDeletion();
+      const { created, view } = await submitDeletion(noticeVersion);
       rememberCase(view, Date.now());
       if (!aliveRef.current) return;
       setPhase({ kind: 'status', view });
@@ -190,7 +192,7 @@ export default function AccountDeletionPage(): JSX.Element {
     return (
       <DeletionStatusView
         view={phase.view}
-        nowMs={Date.now()}
+        nowMs={now()}
         onWithdraw={() => { void onWithdraw(); }}
         onReapply={onReapply}
         onBack={goBack}
@@ -199,11 +201,13 @@ export default function AccountDeletionPage(): JSX.Element {
       />
     );
   }
+  const noticeVersion = noticeVersionAt(now());
   return (
     <DeletionApplyView
+      noticeVersion={noticeVersion}
       agreed={agreed}
       onAgree={setAgreed}
-      onSubmit={() => { void onSubmit(); }}
+      onSubmit={() => { void onSubmit(noticeVersion); }}
       onBack={goBack}
       submitting={submitting}
       errorKey={errorKey}

@@ -13,6 +13,7 @@ import {
   CATEGORIES,
   blockers,
   categoryTotal,
+  commentInfo,
   confirmErrorKind,
   confirmOutcome,
   manualTotal,
@@ -101,9 +102,43 @@ function blockerText(t: TFunc, b: Blocker): string {
       return t(`${P}blocker.dutyUnresolved`, { n: b.n });
     case 'writeLimit':
       return t(`${P}blocker.writeLimit`, { n: b.n });
+    case 'iosBeforeClear':
+      return t(`${P}blocker.iosBeforeClear`);
     default:
       return t(`${P}blocker.countCapped`, { n: b.n });
   }
+}
+
+/** 留言清空或保留、申請來源。後端沒回的欄位就不顯示，不推測。 */
+function CommentFacts({ res }: { res: Trial['res'] }): JSX.Element | null {
+  const t = useT();
+  const info = commentInfo(res);
+  const comments = info === 'invalid' ? null : info;
+  const fromIos = typeof res.fromIosApp === 'boolean' ? res.fromIosApp : null;
+  if (comments === null && fromIos === null) return null;
+  const line = `margin:0;font-size:.82rem;${NOWRAP}`;
+  return (
+    <div style="display:flex;flex-direction:column;gap:.1rem">
+      {comments ? (
+        <p
+          style={`${line};color:${comments.mode === 'clear' ? 'var(--danger);font-weight:700' : 'var(--text-secondary)'}`}
+          data-comment-clear=""
+        >
+          {comments.mode === 'clear' ? t(`${P}commentClear.clear`, { n: comments.count }) : t(`${P}commentClear.keep`)}
+        </p>
+      ) : null}
+      {comments?.unset ? (
+        <p style={`${line};color:var(--warning);font-weight:700`} data-comment-unset="">
+          {t(`${P}commentClear.unset`)}
+        </p>
+      ) : null}
+      {fromIos !== null ? (
+        <p style={`${line};color:var(--text-secondary)`} data-source="">
+          {t(`${P}source.${fromIos ? 'ios' : 'web'}`)}
+        </p>
+      ) : null}
+    </div>
+  );
 }
 
 export function TrialSection({ trial, block }: { trial: Trial; block: ConfirmBlock }): JSX.Element {
@@ -161,6 +196,7 @@ export function TrialSection({ trial, block }: { trial: Trial; block: ConfirmBlo
           {t(`${P}noBlockers`)}
         </p>
       )}
+      <CommentFacts res={res} />
       {res.delegatedLocationIds.length > 0 ? (
         <p style={`margin:0;font-size:.82rem;color:var(--text-secondary);${NOWRAP}`} data-cp-deferred="">
           {t(`${P}cpDeferred`)}
@@ -301,8 +337,10 @@ export function ConfirmDialog({
       setAlert(t(`${P}error.${kind}`));
       if (kind === 'switchOff') onSwitchOff();
       if (kind === 'changed') onStale();
-      if (kind === 'hashInvalid') onVoided('changed');
-      if (kind !== 'confirmFailed') setLocked(true);
+      // iPhone App 申請被擋：清空生效日和試算時不同了，要重新試算才看得到現況
+      if (kind === 'hashInvalid' || kind === 'iosBeforeClear') onVoided('changed');
+      // 生效日讀取失敗可直接重試，同 confirmFailed
+      if (kind !== 'confirmFailed' && kind !== 'commentConfig') setLocked(true);
     } finally {
       setBusy(false);
       lock.current = false;
@@ -352,6 +390,7 @@ export function ConfirmDialog({
               <span style={NOWRAP}>{t(`${P}dialog.issued`, { time: taipeiTime(times.issuedAtMs) })}</span>
             ) : null}
           </p>
+          <CommentFacts res={trial.res} />
           <ReviewGrid counts={trial.res.reviewCounts} />
           <div
             data-what=""
@@ -377,17 +416,21 @@ export function ConfirmDialog({
             />
             {t(`${P}dialog.check`)}
           </label>
+        </div>
+        {/* 視窗最高 80vh、內容會捲動：按鈕與錯誤訊息固定在底部，矮螢幕也看得到 */}
+        <div
+          class="modal-actions"
+          style="justify-content:center;flex-wrap:wrap;position:sticky;bottom:-2px;background:var(--bg-card)"
+        >
           {alert ? (
             <div
               role="alert"
               data-alert="danger"
-              style="border:1px solid var(--danger);border-left-width:4px;border-radius:var(--radius-sm);padding:.5rem .7rem"
+              style="border:1px solid var(--danger);border-left-width:4px;border-radius:var(--radius-sm);padding:.5rem .7rem;flex:1 0 100%;font-size:.88rem"
             >
               <span style="color:var(--danger);font-weight:700;white-space:nowrap">{alert}</span>
             </div>
           ) : null}
-        </div>
-        <div class="modal-actions" style="justify-content:center">
           <button type="button" class="outline-btn" style={BTN} disabled={busy} onClick={requestClose}>
             {t(`${P}dialog.back`)}
           </button>
