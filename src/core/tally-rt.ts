@@ -159,6 +159,7 @@ const FN_PREFIX: Record<string, string> = {
 };
 /** 推導不出來的例外。 */
 const ALIAS: Record<string, string> = {
+  accountDeletionStatusLookup: 'delstatus_lookup',
   commitSecondaryIdentityAvatar: 'save_second_avatar',
   enqueuePrivilegedLineNotification: 'enqueue_line',
   registerWebPushSubscription: 'web_push_on',

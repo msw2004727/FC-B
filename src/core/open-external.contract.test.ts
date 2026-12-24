@@ -19,6 +19,8 @@ const BLANK_ALLOWLIST: Record<string, string> = {
     'line.me 分享網址維持原行為，不是一般外連。Mini App 的 Flex 分享走既有 shareTargetPicker，不另寫流程。',
   'src/ui/rich-text/RichTextView.tsx':
     '補充規則內主辦自填的外部連結（只收 https 公開網址）：比照站內信，另開分頁並帶 rel="noopener noreferrer nofollow ugc"，不換掉正在看的規則頁。',
+  'src/features/ios-login/IosNoticeReader.tsx':
+    '只在 iPhone App 內：補充說明全文放在內嵌框，連結若在框內打開會把全文換掉，所以一律另開，由 App 決定用哪裡開。全文是本站固定存檔頁，連結不是使用者自填。',
   'src/features/competitions/data/competition-share.ts':
     '賽事分享照 event-share：line.me 分享網址的退路與活動分享同一行為，不是一般外連（CP-SHARE）。',
 };
