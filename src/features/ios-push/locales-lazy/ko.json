@@ -23,5 +23,19 @@
   "rowEvent": "취소・일시와 장소 변경",
   "stopNote": "중지하려면 이 기기 알림을 끄세요",
   "confirmLineOff": "끄면 이벤트 변경과 취소를 LINE으로 알려드리지 않아요. 취소와 일시・장소 변경은 휴대폰 알림으로 계속 받아요. 끌까요?",
-  "toastLineOff": "LINE을 껐어요. 휴대폰 알림은 계속 와요"
+  "toastLineOff": "LINE을 껐어요. 휴대폰 알림은 계속 와요",
+  "infoWay": "알림 방식",
+  "infoDevice": "‘켜기’를 누르면 휴대폰에 바로 알림이 와요. 웹・PC 알림은 중지돼요. ‘차단됨’이 보이면 ‘설정 열기’에서 알림을 허용하세요.",
+  "infoLine": "연결하고 공식 계정을 친구로 추가하면 LINE으로 알려드려요.",
+  "infoImportant": "중요",
+  "infoSignup": "신청 결과, 대기 승격",
+  "infoChange": "취소, 일시・장소 변경",
+  "infoActivity": "이벤트 변경, 취소, 댓글",
+  "infoPhone": "휴대폰 알림",
+  "infoLineOnly": "LINE. 끌 수 있고, 끄면 LINE만 중지돼요",
+  "infoGeneral": "일반",
+  "infoClub": "클럽 심사, 받은편지함 메시지",
+  "infoOptional": "선택",
+  "infoDaily": "매일 새 이벤트",
+  "infoSignOut": "로그아웃하면 이 기기에는 더 이상 알림이 오지 않아요. 공용 기기는 사용 후 로그아웃하세요."
 }

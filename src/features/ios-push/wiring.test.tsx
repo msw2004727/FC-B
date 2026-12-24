@@ -152,6 +152,55 @@ describe('個人頁推播卡', () => {
     expect(after.container.querySelector('.ios-push-note')).toBeNull();
   });
 
+  const help = async (root: Element) => {
+    await act(async () => { root.querySelector<HTMLElement>('.edu-info-btn')!.click(); });
+    return document.querySelector('.edu-info-dialog-body')!;
+  };
+  const OLD = /加入主畫面|Chrome|Safari|電腦會直接跳出/;
+
+  it('「?」在 App 內：App 版說明，沒有瀏覽器的步驟', async () => {
+    await boot();
+    const { container } = await card(false, line(true));
+    const body = await help(container);
+    expect(body.textContent).not.toMatch(OLD);
+    await waitFor(() => expect(body.textContent).toContain('按「開啟」後，手機會直接跳出通知，網頁與電腦通知會停。'));
+    for (const text of ['報名結果、候補遞補 — 手機通知', '活動取消、改時間地點 — 手機通知', '活動異動、取消、留言 — LINE，可單獨關閉', '俱樂部審核、站內信 — LINE', '每日新活動 — 手機通知', '登出後這台裝置就不再收到通知']) expect(body.textContent).toContain(text);
+    expect(body.textContent).not.toMatch(OLD);
+  });
+
+  it('「?」在 App 內、手機通知沒開放：只寫 LINE，不提手機通知', async () => {
+    h.open = false;
+    await boot();
+    const { IosPushInfoSlot } = await import('./IosPushSlot');
+    const { container } = render(<IosPushInfoSlot uid="U-jia" />);
+    await waitFor(() => expect(container.textContent).toContain('活動異動、取消、留言 — LINE'));
+    await act(async () => { await new Promise((r) => setTimeout(r, 300)); });
+    expect(container.textContent).not.toMatch(/手機|這台裝置|加入主畫面/);
+  });
+
+  it('「?」說明載入失敗：說載入失敗，不出現瀏覽器用的說明', async () => {
+    vi.doMock('./IosPushInfo', () => { throw new Error('offline'); });
+    try {
+      await boot();
+      const { container } = await card(false, line(true));
+      const body = await help(container);
+      await waitFor(() => expect(body.textContent).toBe('載入失敗，請稍後再試'));
+    } finally { vi.doUnmock('./IosPushInfo'); }
+  });
+
+  it('「?」在瀏覽器：照舊的說明，一字不差', async () => {
+    const [{ LegacyLineNotifyCard }, { PROFILE_INFO }, i18n] = await Promise.all([
+      import('@/features/profile/components/legacy/LegacyLineNotifyCard'), import('@/features/profile/components/legacy/profile-info'), import('@/i18n/i18n')]);
+    await i18n.setLocale('zh-TW');
+    const { container } = render(<LegacyLineNotifyCard embedded uid="U-jia" profile={{ uid: 'U-jia', displayName: '小安', lineNotify: line(true) } as never} onSaved={() => undefined} />);
+    await waitFor(() => expect(container.querySelector('.edu-info-btn')).toBeTruthy(), { timeout: 8000 });
+    const body = await help(container);
+    await act(async () => { await new Promise((r) => setTimeout(r, 300)); });
+    const old = document.createElement('div');
+    old.innerHTML = PROFILE_INFO.lineNotify.body;
+    expect(body.innerHTML).toBe(old.innerHTML);
+  });
+
   it('手機通知沒開：確認句、提示、圖示與名稱都照舊', async () => {
     await boot();
     const { container } = await card(false, line(true));

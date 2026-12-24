@@ -4,6 +4,7 @@ import type { ComponentType, JSX } from 'preact';
 import { lazy, Suspense } from 'preact/compat';
 import { useEffect, useState } from 'preact/hooks';
 
+import { useLegacyT } from '@/i18n/i18n';
 import type { AppWindow } from '@/features/ios-app/types';
 
 import type { IosPushBannerProps } from './IosPushBanner';
@@ -11,7 +12,7 @@ import type { IosPushEventRowProps } from './IosPushEventRow';
 import type { IosPushPromptProps } from './IosPushPrompt';
 import type { IosPushView } from './state';
 
-const hasChannel = (): boolean => Boolean((window as AppWindow).webkit?.messageHandlers?.toosterxApp);
+export const hasAppChannel = (): boolean => Boolean((window as AppWindow).webkit?.messageHandlers?.toosterxApp);
 const hasPush = async (): Promise<boolean> => (await import('@/features/ios-app/bridge')).appHas('push');
 
 function slot<P extends { uid: string }>(load: () => Promise<{ default: ComponentType<P> }>): (props: P) => JSX.Element | null {
@@ -23,7 +24,7 @@ function slot<P extends { uid: string }>(load: () => Promise<{ default: Componen
       return none;
     }
   }) as unknown as ComponentType<P>;
-  return (props) => (hasChannel() && props.uid ? <Suspense fallback={null}><Part {...props} /></Suspense> : null);
+  return (props) => (hasAppChannel() && props.uid ? <Suspense fallback={null}><Part {...props} /></Suspense> : null);
 }
 
 export const IosPushPromptSlot = slot<IosPushPromptProps>(() => import('./IosPushPrompt'));
@@ -32,6 +33,27 @@ export const IosPushEventRowSlot = slot<IosPushEventRowProps>(() => import('./Io
 export const IosPushStopNoteSlot = slot<{ uid: string }>(() => import('./IosPushStopNote'));
 export const IosPushDeviceSlot = slot<{ uid: string }>(() => import('./IosPushDevice'));
 
+/** 「?」說明在 App 內的版本。字典還沒到先空著，載入失敗就說失敗，不退回瀏覽器用的說明。 */
+export function IosPushInfoSlot({ uid }: { uid: string }): JSX.Element {
+  const lt = useLegacyT();
+  const [Info, setInfo] = useState<ComponentType<{ uid: string }> | 'failed' | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      try {
+        const [part, text] = await Promise.all([import('./IosPushInfo'), import('./i18n')]);
+        await text.iosPushText('title');
+        if (alive) setInfo(() => part.default);
+      } catch {
+        if (alive) setInfo('failed');
+      }
+    })();
+    return () => { alive = false; };
+  }, []);
+  if (Info === 'failed') return <>{lt('載入失敗，請稍後再試', '載入失敗，請稍後再試')}</>;
+  return Info ? <Info uid={uid} /> : <span aria-busy="true" />;
+}
+
 /** 上次看到的狀態，只留在記憶體：再進頁面時頁籤直接在原位，不會晚一步才擠出來。 */
 let last: { uid: string; view: IosPushView } | null = null;
 
@@ -39,7 +61,7 @@ let last: { uid: string; view: IosPushView } | null = null;
 export function useIosPushView(uid: string | null): IosPushView {
   const [seen, setSeen] = useState(last);
   useEffect(() => {
-    if (!uid || !hasChannel()) return undefined;
+    if (!uid || !hasAppChannel()) return undefined;
     let alive = true;
     let stop: (() => void) | undefined;
     void (async () => {
@@ -56,7 +78,7 @@ export function useIosPushView(uid: string | null): IosPushView {
         if (!alive) return;
         read();
         // 先備好頁籤內容，打開時不會一塊一塊出現
-        if (last?.view !== 'hidden') void Promise.all([import('./IosPushBanner'), import('./IosPushEventRow'), import('./IosPushStopNote')]).catch(() => undefined);
+        if (last?.view !== 'hidden') void Promise.all([import('./IosPushBanner'), import('./IosPushEventRow'), import('./IosPushStopNote'), import('./IosPushInfo')]).catch(() => undefined);
       } catch {
         // 載入失敗：當成不能用
       }
@@ -69,7 +91,7 @@ export function useIosPushView(uid: string | null): IosPushView {
 /** 報名成功後會不會出現「開啟手機通知」；會的話就不再跳綁定 LINE 的視窗，避免同時兩個要求。 */
 export async function willAskIosPush(uid: string): Promise<boolean> {
   try {
-    if (!hasChannel() || !(await hasPush())) return false;
+    if (!hasAppChannel() || !(await hasPush())) return false;
     const state = await import('./state');
     await state.wantIosPush(uid);
     return state.iosPushAskable(uid);

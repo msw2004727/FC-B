@@ -26,7 +26,7 @@ import {
   LINE_BOT_BASIC_ID,
 } from '@/features/events/data/line-notify-bind';
 import { lt, useT } from '@/i18n/i18n';
-import { IosPushBannerSlot, IosPushDeviceSlot, IosPushEventRowSlot, IosPushStopNoteSlot } from '@/features/ios-push/IosPushSlot';
+import { hasAppChannel, IosPushBannerSlot, IosPushDeviceSlot, IosPushEventRowSlot, IosPushInfoSlot, IosPushStopNoteSlot } from '@/features/ios-push/IosPushSlot';
 import { appConfirm } from '@/ui/AppConfirm';
 import { toast } from '@/ui/Toast';
 import { useSportPrefsEnabled } from '@/features/sport-prefs/data';
@@ -373,7 +373,7 @@ export function LegacyLineNotifyCard({
   return (
     <div class={embedded ? 'profile-quick-body' : 'info-card'} id="profile-line-notify">
       {/* 說明視窗整篇在講 LINE 綁定，沒有 LINE 的會員不放 */}
-      {!appOnly && <div class="profile-quick-help"><ProfileInfoButton infoKey="lineNotify" /></div>}
+      {!appOnly && <div class="profile-quick-help"><ProfileInfoButton infoKey="lineNotify" body={hasAppChannel() ? <IosPushInfoSlot uid={uid} /> : undefined} /></div>}
 
       {!appOnly && <WebPushSlot uid={uid} onReport={setDev} onBindLine={bound ? undefined : handleBind} />}
       <IosPushBannerSlot uid={uid} onChange={setIosOn} />

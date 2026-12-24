@@ -23,5 +23,19 @@
   "rowEvent": "活動取消・改時間地點",
   "stopNote": "要停止就關閉這台裝置的通知",
   "confirmLineOff": "關掉後，活動異動與取消不會用 LINE 通知你；活動取消、改時間地點的手機通知仍會收到。確定要關閉嗎？",
-  "toastLineOff": "已關閉 LINE，手機通知仍會收到"
+  "toastLineOff": "已關閉 LINE，手機通知仍會收到",
+  "infoWay": "通知方式",
+  "infoDevice": "按「開啟」後，手機會直接跳出通知，網頁與電腦通知會停。顯示「已封鎖」時，按「前往設定」打開通知。",
+  "infoLine": "綁定並加入官方帳號好友後，透過 LINE 通知。",
+  "infoImportant": "重要",
+  "infoSignup": "報名結果、候補遞補",
+  "infoChange": "活動取消、改時間地點",
+  "infoActivity": "活動異動、取消、留言",
+  "infoPhone": "手機通知",
+  "infoLineOnly": "LINE，可單獨關閉",
+  "infoGeneral": "一般",
+  "infoClub": "俱樂部審核、站內信",
+  "infoOptional": "可選",
+  "infoDaily": "每日新活動",
+  "infoSignOut": "登出後這台裝置就不再收到通知，共用裝置請登出。"
 }

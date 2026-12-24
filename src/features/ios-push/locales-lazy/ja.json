@@ -23,5 +23,19 @@
   "rowEvent": "中止・日時や場所の変更",
   "stopNote": "停止するにはこの端末の通知をオフに",
   "confirmLineOff": "オフにすると、イベントの変更や中止は LINE で通知されません。中止と日時・場所の変更は、スマホ通知で引き続き届きます。オフにしますか？",
-  "toastLineOff": "LINE はオフ。スマホ通知は届きます"
+  "toastLineOff": "LINE はオフ。スマホ通知は届きます",
+  "infoWay": "通知方法",
+  "infoDevice": "「オン」を押すと、スマホに直接通知が届きます。Web・PC通知は停止します。「ブロック中」と出たら「設定へ」から通知を許可してください。",
+  "infoLine": "連携して公式アカウントを友だち追加すると、LINEで通知します。",
+  "infoImportant": "重要",
+  "infoSignup": "申込結果、キャンセル待ちの繰り上げ",
+  "infoChange": "中止、日時や場所の変更",
+  "infoActivity": "イベントの変更、中止、コメント",
+  "infoPhone": "スマホ通知",
+  "infoLineOnly": "LINE。オフにできます（止まるのは LINE だけ）",
+  "infoGeneral": "一般",
+  "infoClub": "クラブの審査、受信箱のメッセージ",
+  "infoOptional": "任意",
+  "infoDaily": "毎日の新着イベント",
+  "infoSignOut": "ログアウトすると、この端末には通知が届かなくなります。共用端末では使い終わったらログアウトしてください。"
 }

@@ -147,3 +147,8 @@
   .is-phone .pn-row:lang(vi) .pn-ch { justify-self: end; }
   .is-phone .pn-row:lang(vi) .pn-t { overflow: visible; }
 }
+
+/* 「?」說明：間距與字重同 profile-info.ts 的格式。 */
+.ios-push-info p { margin: .4rem 0 .15rem; font-weight: 600; }
+.ios-push-info p:first-child { margin-top: 0; }
+.ios-push-info .is-foot { margin-top: .4rem; color: var(--text-muted); font-size: .78rem; }

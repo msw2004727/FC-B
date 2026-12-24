@@ -23,5 +23,19 @@
   "rowEvent": "Hủy・đổi giờ, địa điểm",
   "stopNote": "Muốn dừng, hãy tắt trên thiết bị này",
   "confirmLineOff": "Nếu tắt, LINE sẽ không báo khi sự kiện thay đổi hoặc bị hủy. Bạn vẫn nhận thông báo điện thoại khi hủy hoặc đổi giờ, địa điểm. Tắt chứ?",
-  "toastLineOff": "Đã tắt LINE. Vẫn có thông báo điện thoại"
+  "toastLineOff": "Đã tắt LINE. Vẫn có thông báo điện thoại",
+  "infoWay": "Cách nhận thông báo",
+  "infoDevice": "Nhấn “Bật”, thông báo sẽ hiện ngay trên điện thoại; thông báo web/PC sẽ dừng. Nếu thấy “Đã chặn”, nhấn “Mở cài đặt” để cho phép.",
+  "infoLine": "Liên kết và kết bạn với tài khoản chính thức để nhận qua LINE.",
+  "infoImportant": "Quan trọng",
+  "infoSignup": "Kết quả đăng ký, lên từ danh sách chờ",
+  "infoChange": "Hủy, đổi giờ hoặc địa điểm",
+  "infoActivity": "Sự kiện thay đổi, bị hủy, bình luận",
+  "infoPhone": "Thông báo điện thoại",
+  "infoLineOnly": "LINE, có thể tắt; chỉ dừng LINE",
+  "infoGeneral": "Chung",
+  "infoClub": "Duyệt CLB, tin trong hộp thư",
+  "infoOptional": "Tùy chọn",
+  "infoDaily": "Sự kiện mới mỗi ngày",
+  "infoSignOut": "Sau khi đăng xuất, thiết bị này không nhận thông báo nữa. Dùng chung thiết bị thì hãy đăng xuất khi xong."
 }
