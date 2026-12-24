@@ -71,14 +71,39 @@ export function holdForSignIn(): () => void {
   };
 }
 
-/** 自動更新的重整要不要先等等：正在離站或登入進行中。只能延後，兩者都會自己到期。 */
+/** iOS App 登入最多擋這麼久，與登入票的效期相同。 */
+export const APP_SIGN_IN_HOLD_MS = 6 * 60 * 1000;
+let appSignIn: { startedAt: number } | undefined;
+
+/**
+ * iOS App 登入進行中（去 LINE 再回來）。和 signIn 分開記，任一方放開不影響另一方；回傳的函式只放開這一次。
+ * 只有這一項比時刻：去 LINE 時網頁會暫停，計時器不準。現在早於開始（時鐘被往回調）也算到期，不會永久擋住。
+ */
+export function holdForAppSignIn(): () => void {
+  const mine = { startedAt: Date.now() };
+  appSignIn = mine;
+  return () => {
+    if (appSignIn === mine) appSignIn = undefined;
+  };
+}
+
+function appSignInHeld(): boolean {
+  if (!appSignIn) return false;
+  const age = Date.now() - appSignIn.startedAt;
+  if (age >= 0 && age < APP_SIGN_IN_HOLD_MS) return true;
+  appSignIn = undefined;
+  return false;
+}
+
+/** 自動更新的重整要不要先等等：正在離站或登入進行中。只能延後，都會自己到期。 */
 export function mustDeferReload(): boolean {
-  return isLeaving() || signIn !== undefined;
+  return isLeaving() || signIn !== undefined || appSignInHeld();
 }
 
 export function _resetLeavingForTest(): void {
   clearTimeout(signIn);
   signIn = undefined;
+  appSignIn = undefined;
   waiters = [];
   endLeaving();
 }

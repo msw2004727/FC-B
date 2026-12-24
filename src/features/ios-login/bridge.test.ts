@@ -58,9 +58,9 @@ describe('成功路徑', () => {
     expect(second).not.toBe(first);
   });
 
-  it('window.fcbIosLogin 只有 begin、finish，且凍結', () => {
-    expect(Object.keys(bridge).sort()).toEqual(['begin', 'finish']);
-    expect(Object.getOwnPropertyNames(bridge).sort()).toEqual(['begin', 'finish']);
+  it('window.fcbIosLogin 只有 begin、finish、interrupted，且凍結', () => {
+    expect(Object.keys(bridge).sort()).toEqual(['begin', 'finish', 'interrupted']);
+    expect(Object.getOwnPropertyNames(bridge).sort()).toEqual(['begin', 'finish', 'interrupted']);
     expect(Object.isFrozen(bridge)).toBe(true);
   });
 });

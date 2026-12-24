@@ -2053,6 +2053,21 @@ describe('TeamDetailPage (Legacy V2)', () => {
     expect(loadTeam).toHaveBeenCalledWith('club');
     expect(screen.queryByText('請先登入 LINE 帳號')).toBeNull();
   });
+
+  it('登入後不重整就變會員：俱樂部詳情從「請先登入」換成內容，「加入俱樂部」直接送申請', async () => {
+    const member = viewer();
+    authUid.value = null;
+    vi.mocked(useViewer).mockReturnValue({ ...member, uid: null, role: 'guest' });
+    const view = render(<TeamDetailPage />);
+    expect(screen.queryByText('測試俱樂部')).toBeNull();
+    authUid.value = 'u1';
+    vi.mocked(useViewer).mockReturnValue(member);
+    view.rerender(<TeamDetailPage />);
+    await screen.findByText('測試俱樂部');
+    fireEvent.click(await screen.findByRole('button', { name: '加入俱樂部' }));
+    await waitFor(() => expect(requestTeamJoin).toHaveBeenCalledTimes(1));
+    expect(loginForClubs).not.toHaveBeenCalled();
+  });
 });
 
 describe('join pending persistence (M-117)', () => {

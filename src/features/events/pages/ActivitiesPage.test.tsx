@@ -1,3 +1,4 @@
+import { useIosAppSignIn } from '@/features/ios-login/ios-entry.testkit';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -1182,4 +1183,35 @@ describe('ActivitiesPage 頁籤分隔線：看不到字的頁籤不畫分隔線�
       rect.mockRestore();
     }
   });
+});
+
+it('iOS App：未登入按收藏愛心 → 開登入框、不走 LIFF', async () => {
+  const ios = await useIosAppSignIn();
+  // 這個檔沒有 auth 替身：愛心呼叫的就是真的 signIn
+  vi.mocked(useViewer).mockReturnValue({
+    uid: null, teamIds: new Set(), roleLevel: 0, role: 'user', displayName: null, pictureUrl: null,
+    capabilities: [], hasPermission: () => false,
+  });
+  const { container } = mount();
+  await waitFor(() => expect(container.querySelector('.fav-heart')).toBeTruthy());
+  fireEvent.click(container.querySelector('.fav-heart') as HTMLElement);
+  await ios.expectSheetRequested();
+  expect(favoritesMod.saveFavorites).not.toHaveBeenCalled();
+  ios.stop();
+});
+
+it('登入後不重整就變會員：讀自己的收藏，愛心可直接收藏', async () => {
+  const member = vi.mocked(useViewer)();
+  vi.mocked(useViewer).mockReturnValue({ ...member, uid: null, displayName: null });
+  const view = mount();
+  await waitFor(() => expect(view.container.querySelector('.tl-event-row')).toBeTruthy());
+  const row = view.container.querySelector('.tl-event-row');
+  expect(favoritesMod.loadFavorites).not.toHaveBeenCalled();
+
+  vi.mocked(useViewer).mockReturnValue(member);
+  view.rerender(<LocationProvider><ActivitiesPage /></LocationProvider>);
+  await waitFor(() => expect(favoritesMod.loadFavorites).toHaveBeenCalledWith('viewer'));
+  expect(view.container.querySelector('.tl-event-row')).toBe(row);
+  fireEvent.click(view.container.querySelector('.fav-heart') as HTMLElement);
+  await waitFor(() => expect(favoritesMod.saveFavorites).toHaveBeenCalledWith('viewer', expect.anything()));
 });

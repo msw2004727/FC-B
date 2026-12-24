@@ -529,6 +529,16 @@ describe('接受邀請（K11，代碼放 #）', () => {
     expect(sessionStorage.getItem(INVITE_STORE_KEY)).toBeNull();
   });
 
+  it('登入後不重整就變會員：邀請頁從「請登入」換成接受邀請', async () => {
+    openWithHash();
+    const env = acceptEnv();
+    const view = draw({ ...env, actor: { ...memberActor, uid: null } }, <InviteAcceptPage />);
+    expect(await screen.findByText('登入後才能接受邀請')).toBeTruthy();
+    view.rerender(<LocationProvider><CpEnvProvider value={env}><InviteAcceptPage /></CpEnvProvider></LocationProvider>);
+    expect(await screen.findByText('接受邀請', { selector: 'button *, button' })).toBeTruthy();
+    expect(screen.queryByText('登入後才能接受邀請')).toBeNull();
+  });
+
   it('登入回來（網址沒有 #）從 sessionStorage 接續', async () => {
     history.replaceState(null, '', '/competitions/cup/invite');
     sessionStorage.setItem(INVITE_STORE_KEY, JSON.stringify({ cid: 'cup', ivId: IV, code: CODE }));

@@ -32,7 +32,7 @@
     "doneK": "30 days",
     "doneV": "Deletion is completed"
   },
-  "commentsNote": "If your comments contain your phone number or name, delete them yourself first.",
+  "commentsNote": "For requests we start processing on or after January 15,\nthe text of comments and replies is cleared.",
   "dutyCallout": "You chair “{club}”",
   "dutyCalloutHint": "Hand it over before processing starts",
   "dutyGo": "Go to Club",
@@ -64,7 +64,7 @@
     "cpHost": "End or cancel friendly matches you're hosting"
   },
   "note": {
-    "submitted": "Delete any comments you want removed before processing starts.",
+    "submitted": "For requests we start processing on or after January 15,\nthe text of comments and replies is cleared.",
     "reviewing": "Processing will start once we confirm.",
     "dutiesHold": "Deletion starts after duties are handled.",
     "manualHold": "We'll notify you again.",
