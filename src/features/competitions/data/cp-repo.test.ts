@@ -164,6 +164,12 @@ describe('competitionFromDoc', () => {
     expect(competitionFromDoc('cid_1', rawComp({ contactNote: '   ' }))?.contactNote).toBeNull();
   });
 
+  it('運動標籤：讀根文件帶出，不認得＝其他，缺值不放這個鍵', () => {
+    expect(competitionFromDoc('cid_1', rawComp({ sportTag: 'basketball' }))?.sportTag).toBe('basketball');
+    expect(competitionFromDoc('cid_1', rawComp({ sportTag: 'quidditch' }))?.sportTag).toBe('other');
+    expect(competitionFromDoc('cid_1', rawComp())).not.toHaveProperty('sportTag');
+  });
+
   it('運動不是 football、或缺必填，整筆丟掉', () => {
     expect(competitionFromDoc('cid_1', rawComp({ sport: 'basketball' }))).toBeNull();
     expect(competitionFromDoc('cid_1', rawComp({ name: 1 }))).toBeNull();

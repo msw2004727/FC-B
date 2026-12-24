@@ -3,6 +3,7 @@ import { LocationProvider } from 'preact-iso';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CompetitionsRepo } from './data/cp-repo';
 import { InAppSection } from './components/InAppSection';
+import { competition } from './testing/screen-fixtures';
 
 const gateBox = vi.hoisted(() => ({
   isPublic: false as boolean | null,
@@ -135,6 +136,27 @@ describe('閘門結果帶原因、清單讀好才 onReady', () => {
       </LocationProvider>,
     );
   }
+
+  it('正式路徑（非注入環境）也照運動選單篩清單，沒有這項運動改畫賽事頁給的內容', async () => {
+    gateBox.isPublic = true;
+    repoBox.listPublic.mockResolvedValue([
+      competition({ id: 'foot', name: '舊的足球賽' }),
+      competition({ id: 'bask', name: '籃球盃', sportTag: 'basketball' }),
+    ] as never);
+    const page = (sport: string) => (
+      <LocationProvider><InAppSection sport={sport} sportEmpty={<p>沒有這項運動</p>} /></LocationProvider>
+    );
+    const cids = () => Array.from(document.querySelectorAll('[data-cid]')).map((el) => el.getAttribute('data-cid'));
+    try {
+      const view = render(page('basketball'));
+      await waitFor(() => expect(cids()).toEqual(['bask']));
+      view.rerender(page('tennis'));
+      expect(cids()).toEqual([]);
+      expect(screen.getByText('沒有這項運動')).toBeTruthy();
+    } finally {
+      repoBox.listPublic.mockResolvedValue([]);
+    }
+  });
 
   it('未公開又不是測試員：onGate(false, denied)，不 onReady', async () => {
     const onGate = vi.fn();

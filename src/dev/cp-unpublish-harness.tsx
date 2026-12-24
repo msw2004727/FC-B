@@ -91,7 +91,7 @@ function envOf(screen: string): CpInjectedEnv {
 
 function card(cid: string, patch: Partial<InAppListCard>): InAppListCard {
   return {
-    cid, name: '2027 春季社區足球聯賽', category: 'league', phase: 'recruit', date: '2027/01/09 – 01/10', venue: '新莊運動公園',
+    cid, name: '2027 春季社區足球聯賽', sport: 'football', category: 'league', phase: 'recruit', date: '2027/01/09 – 01/10', venue: '新莊運動公園',
     firstMatchAt: 1, line: { kind: 'deadline', date: '12/20 23:59' }, mine: true, ended: false, statusMark: null,
     cover: '', ...patch,
   };

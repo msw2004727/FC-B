@@ -572,6 +572,19 @@ describe('cp callables（欄位與錯誤轉換）', () => {
     expect(lastPayload()).not.toHaveProperty('contactNote');
   });
 
+  it('運動標籤：建立與更新有給才送，沒給不帶這個鍵', async () => {
+    await cpHostCreate({ ...base, hostType: 'personal', sportTag: 'basketball' });
+    expect(lastPayload()).toEqual({ action: 'create', ...base, hostType: 'personal', sportTag: 'basketball' });
+    await cpHostCreate({ ...base, hostType: 'club', hostTeamId: 'team_1', sportTag: 'tennis' });
+    expect(lastPayload().sportTag).toBe('tennis');
+    await cpHostCreate({ ...base, hostType: 'personal' });
+    expect(Object.keys(lastPayload())).not.toContain('sportTag');
+    await cpHostUpdate({ cid: 'cid_1', sportTag: 'basketball' });
+    expect(lastPayload()).toEqual({ action: 'update', cid: 'cid_1', sportTag: 'basketball' });
+    await cpHostUpdate({ cid: 'cid_1', name: '更名' });
+    expect(Object.keys(lastPayload())).not.toContain('sportTag');
+  });
+
   it('封面：沒選不送 cover 鍵（舊 cpHost 收到 cover 會回 UNKNOWN_FIELD）；換新送物件、移除送 null', async () => {
     const cover = {
       url: 'https://firebasestorage.googleapis.com/v0/b/b1/o/images%2Fcompetitions%2Fc_aaaaaaaaaaaaaaaa%2Fcover_1700000000000.webp?alt=media',

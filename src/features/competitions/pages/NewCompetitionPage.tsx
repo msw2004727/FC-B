@@ -17,6 +17,8 @@ import { Chip } from '@/ui/Chip';
 import { Input } from '@/ui/Input';
 import { RadioGroup } from '@/ui/RadioGroup';
 import { Select } from '@/ui/Select';
+import { getSportLabelByKey, SPORTS } from '@/features/events/data/sports';
+import { sportTagOf } from '../data/present';
 import { Stepper } from '@/ui/Stepper';
 import { Switch } from '@/ui/Switch';
 import { Tabs } from '@/ui/Tabs';
@@ -307,9 +309,13 @@ function initialFolds(form: FormState): ReadonlySet<string> {
   return open;
 }
 
+const SPORT_OPTIONS = SPORTS.map((item) => ({ value: item.key, label: item.label }));
+
 interface FormState {
   name: string;
   category: CompetitionCategory;
+  /** 選過的運動；沒選過就沒有值，畫面與送出改用 sportShown 的預設值。 */
+  sportTag?: string;
   hostType: 'personal' | 'club';
   hostTeamId: string;
   /** 編輯個人主辦時的主辦名稱；建立時不用（後端取主站顯示名）。 */
@@ -354,6 +360,7 @@ function formFromEnv(env: CpInjectedEnv): FormState {
   return {
     name: seed.name,
     category: seed.category ?? 'league',
+    sportTag: seed.sportTag,
     hostType: env.preview?.wizardClub ? 'club' : seed.hostType,
     hostTeamId: seed.hostTeamId,
     hostDisplay: '',
@@ -370,7 +377,7 @@ function formFromEnv(env: CpInjectedEnv): FormState {
   };
 }
 
-function toDraft(form: FormState, hostDisplay: string): WizardDraft | null {
+function toDraft(form: FormState, hostDisplay: string, sportTag?: string): WizardDraft | null {
   const regOpenAt = fromDatetimeLocalValue(form.regOpen);
   const regCloseAt = fromDatetimeLocalValue(form.regClose);
   const firstMatchAt = fromDatetimeLocalValue(form.firstMatch);
@@ -379,6 +386,7 @@ function toDraft(form: FormState, hostDisplay: string): WizardDraft | null {
   return {
     name: form.name,
     category: form.category,
+    sportTag,
     hostType: form.hostType,
     hostTeamId: form.hostTeamId,
     hostDisplay,
@@ -513,6 +521,9 @@ function WizardView({ env, edit, onSwitched }: { env: CpInjectedEnv; edit?: Edit
   const [ackError, setAckError] = useState<{ reason: string; params?: Record<string, unknown> } | null>(null);
   const [job, setJob] = useState<{ pending: boolean } | null>(null);
   const clubs = representativeClubs(env.actor);
+  // 運動預設：俱樂部主辦帶該俱樂部的運動（沒填＝足球），個人主辦＝足球；自己選過就不再跟著換。
+  const sportShown = form.sportTag
+    || sportTagOf(form.hostType === 'club' ? clubs.find((club) => club.id === form.hostTeamId) : null);
   // ASSUMPTION: repClubsPending 省略＝清單已定案。還在讀時空陣列不改回個人，晚到的俱樂部仍要補上。
   const clubsPending = env.actor.repClubsPending === true;
 
@@ -672,7 +683,7 @@ function WizardView({ env, edit, onSwitched }: { env: CpInjectedEnv; edit?: Edit
       showProblem(problem);
       return;
     }
-    const draft = toDraft(form, env.actor.displayName ?? '');
+    const draft = toDraft(form, env.actor.displayName ?? '', sportShown);
     if (!draft || busy) return;
     inFlight.current = true;
     setBusy(true);
@@ -1060,6 +1071,15 @@ function WizardView({ env, edit, onSwitched }: { env: CpInjectedEnv; edit?: Edit
                   { value: 'cup', label: ct('categoryCup') },
                   { value: 'friendly', label: ct('categoryFriendly') },
                 ]}
+              />
+              <Select
+                id="cpf-sport"
+                label={ct('sport')}
+                required
+                value={sportShown}
+                error={fieldError('sportTag')}
+                onValueChange={(sportTag) => { patch({ sportTag }); clearField('sportTag'); }}
+                options={SPORT_OPTIONS}
               />
               {/* 編輯時主辦身分顯示但停用（後端 UPDATE_KEYS 沒有 hostType／hostTeamId） */}
               <RadioGroup
@@ -1473,6 +1493,7 @@ function WizardView({ env, edit, onSwitched }: { env: CpInjectedEnv; edit?: Edit
             <h2 class="cps-title cps-title--user" style="margin-bottom:12px">{form.name.trim()}</h2>
             <dl class="cps-rows">
               <CpRow k={ct('category')}>{categoryText(ct, form.category)}</CpRow>
+              <CpRow k={ct('sport')}>{getSportLabelByKey(sportShown)}</CpRow>
               <CpRow k={ct('host')}>{hostName}</CpRow>
               {draftTimes ? (
                 <>
