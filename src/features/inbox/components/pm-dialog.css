@@ -208,6 +208,17 @@
 }
 .pm-dialog-namecard .pm-dialog-peer-name { font-size: 15px; }
 .pm-dialog-namecard .pm-dialog-tag { padding: 0 6px; font-size: 11px; line-height: 17px; }
+/* 外語的「非好友」字較長，窄螢幕會把對方名字擠到只剩一個字：視覺上收起（讀屏仍念），旁邊的加好友鈕已表達同一件事。中文不變。 */
+@media (max-width: 480px) {
+  :root:not(:lang(zh)) .pm-dialog-namecard .pm-dialog-tag:not(.mod-tag-blocked) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
 /* 非好友：加好友、關注兩顆圓鈕（只有圖示，文字在 aria-label），和暱稱同一排。 */
 .pm-dialog-soc { display: inline-flex; flex: none; gap: 2px; }
 .pm-soc {

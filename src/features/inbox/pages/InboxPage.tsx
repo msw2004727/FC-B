@@ -581,7 +581,7 @@ export default function InboxPage(): JSX.Element {
   };
 
   const resolveTypeLabel = (msg: InboxMessage): string => {
-    if (msg.typeName) return String(msg.typeName);
+    if (msg.typeName) return lt(String(msg.typeName));
     const rawType = String(msg.type ?? 'system').trim();
     const map: Record<string, string> = {
       system: lt('系統', '系統'),
@@ -1167,7 +1167,7 @@ export default function InboxPage(): JSX.Element {
                   </span>
                   {selectedMessage.senderName && (
                     <span style={{ marginLeft: '.4rem' }} data-no-translate>
-                      {`${lt('來自', '來自')} ${String(selectedMessage.senderName)}`}
+                      {`${lt('來自', '來自')} ${selectedMessage.senderName === '系統' ? lt('系統') : String(selectedMessage.senderName)}`}
                     </span>
                   )}
                 </div>

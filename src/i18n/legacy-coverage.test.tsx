@@ -29,9 +29,9 @@ const SOURCES = import.meta.glob<string>([
   '../features/events/components/{AttendanceRosterTable,WaitlistRosterTable,UnregRosterTable,RosterJerseyPicker}.tsx',
   '../features/events/components/legacy/{ActivityCalendar,EventDetailHeaderActions,EventDetailMainView,ExternalTransitCard,LineNotifyPrompt,TeamSplitSection,TimelineEventCard}.tsx',
   '../features/profile/{pages,components/legacy,friends}/*.tsx',
-  '../features/inbox/{pages,components,dock}/*.tsx',
+  '../features/inbox/{pages,components,dock}/*.{ts,tsx}',
   '../features/ios-login/*.tsx', '../features/account-deletion/components/*.tsx',
-  '!../**/*.test.tsx',
+  '!../**/*.test.{ts,tsx}',
 ], { eager: true, query: '?raw', import: 'default' });
 
 /** 程式裡直接寫在 lt('…') 的中文 key。 */
