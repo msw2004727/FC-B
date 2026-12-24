@@ -25,6 +25,7 @@ const SOURCES = import.meta.glob<string>([
   '../ui/{BottomNav,SideDrawer,TopBar,UserTag,ToastHost,SportReminder}.tsx',
   '../features/home/{pages,components/legacy}/*.tsx',
   '../features/events/data/calendar-model.ts',
+  '../features/events/components/event-form/{CreateEventTypeSheet,IntensityPickSheet,SportTagPicker}.tsx',
   '../features/events/pages/{ActivitiesPage,EventDetailPage}.tsx',
   '../features/events/components/{AttendanceRosterTable,WaitlistRosterTable,UnregRosterTable,RosterJerseyPicker}.tsx',
   '../features/events/components/legacy/{ActivityCalendar,EventDetailHeaderActions,EventDetailMainView,ExternalTransitCard,LineNotifyPrompt,TeamSplitSection,TimelineEventCard}.tsx',
@@ -127,5 +128,20 @@ describe('提示訊息與月份', () => {
     await setLocale('en');
     expect(localizedMonth(2027, 1)).toBe('January 2027');
     expect(localizedMonth(2026, 12)).toBe('December 2026');
+  });
+});
+
+describe('賽事頁清單', () => {
+  const tournaments = import.meta.glob<Record<string, unknown>>('../features/tournaments/locales/*.json', { eager: true, import: 'default' });
+  const competitions = import.meta.glob<Record<string, string>>('../features/competitions/locales-lazy/*.json', { eager: true, import: 'default' });
+  const PAGE = ['heading', 'tab', 'sport', 'sportAll', 'showEnded', 'loading', 'loadError', 'retry', 'empty', 'emptySport', 'showAllSports'];
+  const LIST = ['filterAll', 'statusLabel', 'statusLive', 'statusUpcoming', 'statusDone', 'cancelled', 'onlyMine', 'loadFailed', 'retry', 'listEmpty', 'listEmptyFiltered'];
+
+  it.each(['en', 'ko', 'vi', 'th'])('%s 的篩選、載入、失敗與空狀態沒有中文', (locale) => {
+    const page = tournaments[`../features/tournaments/locales/${locale}.json`]!;
+    const list = competitions[`../features/competitions/locales-lazy/${locale}.json`]!;
+    const han = [...PAGE.map((key) => [key, JSON.stringify(page[key])]), ...LIST.map((key) => [key, list[key]])]
+      .filter(([, text]) => !text || HAN.test(text));
+    expect(han).toEqual([]);
   });
 });

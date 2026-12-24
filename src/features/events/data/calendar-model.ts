@@ -3,7 +3,8 @@ import { getCurrentLocale, lt } from '@/i18n/i18n';
 import type { LegacyEventDoc } from '../components/legacy/TimelineEventCard';
 import { localizedMonth } from './month-label';
 import { effectiveEventStatus } from './my-activities-model';
-import { SPORTS, eventSportTag, getSportLabelByKey } from './sports';
+import { sportText } from './sport-name';
+import { SPORTS, eventSportTag, getSportKeySafe, getSportLabelByKey } from './sports';
 
 export const DOM_RECYCLE_THRESHOLD = 5;
 export const MAX_PAST_MONTHS = 3;
@@ -188,7 +189,7 @@ export function buildSportCounts(events: readonly LegacyEventDoc[]): SportCount[
 
 /** 照 A _formatCalendarSportCountSummary。 */
 export function formatSportCountSummary(counts: readonly SportCount[]): string {
-  return counts.map(({ sportKey, count }) => `${getSportLabelByKey(sportKey)} x${count}`).join('、');
+  return counts.map(({ sportKey, count }) => `${sportText(sportKey)} x${count}`).join('、');
 }
 
 /** 照 A _getEventSignupStateClassForCal。 */
@@ -202,7 +203,10 @@ export function calendarEventPresentation(
   state: { signedUp: boolean; onWaitlist: boolean },
   nowMs: number,
 ) {
-  const sport = getSportDef(eventSportTag(event) || 'other');
+  const sportKey = eventSportTag(event) || 'other';
+  const sport = getSportDef(sportKey);
+  // 月曆的中文用字和 SPORTS 不完全相同（跑步／慢跑），中文維持原字。
+  const sportLabel = getCurrentLocale() === 'zh-TW' || !getSportKeySafe(sportKey) ? sport.label : sportText(sportKey);
   const status = effectiveEventStatus(event, nowMs);
   const time = event.date?.split(' ')[1]?.split('~')[0] ?? '';
   const prefix = event.pinned ? lt('置頂活動：')
@@ -211,6 +215,6 @@ export function calendarEventPresentation(
   return {
     sport, status, time,
     className: `evt-cal-event${event.pinned ? ' evt-cal-is-pinned' : ''}${stateClass ? ` ${stateClass}` : ''}`,
-    label: `${prefix}${event.title ?? ''}，${sport.label}${time ? `，${time}` : ''}`,
+    label: `${prefix}${event.title ?? ''}，${sportLabel}${time ? `，${time}` : ''}`,
   };
 }

@@ -9,6 +9,7 @@ import { effectiveEventStatus } from '../../data/my-activities-model';
 import { listThumbCandidates } from '../../data/default-cover-thumb';
 import { getEventParticipantStats } from '../../data/participant-stats';
 import { buildRegCapacityBar } from '../../data/reg-capacity-bar';
+import { sportText } from '../../data/sport-name';
 import { SPORTS, eventSportTag, sportSymbol } from '../../data/sports';
 import { timelineBarStyle } from '../../data/timeline-capacity-bar';
 import type { EventDoc, RegistrationDoc } from '../../data/types';
@@ -283,7 +284,7 @@ export function TimelineEventCard({
 
   const sportTag = eventSportTag(event) || 'football';
   const sportObj = SPORTS.find((s) => s.sportTag === sportTag);
-  const sportLabel = sportObj?.label ?? '足球';
+  const sportLabel = sportText(sportObj?.key ?? 'football');
   const symbol = sportSymbol(sportTag);
 
   // 2026-11-13 站長選定風格 A：計量條每張卡同長、不寫人數（人數給讀屏）；口徑同詳情頁報名卡

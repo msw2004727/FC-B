@@ -5,7 +5,8 @@ import './sport-reminder.css';
 import type { JSX } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { useLocation } from 'preact-iso';
-import { getActiveSport, getPickerSportLabel, sportReminder, useActiveSport } from '@/core/sport-filter';
+import { getActiveSport, sportReminder, useActiveSport } from '@/core/sport-filter';
+import { sportText } from '@/features/events/data/sport-name';
 import { useT, lt } from '@/i18n/i18n';
 import { toast } from '@/ui/Toast';
 
@@ -123,15 +124,15 @@ export function SportReminder(): JSX.Element {
   return (
     <div aria-live="polite">
       {quiet && filtered && sport !== 'all' && (
-        <span class="sport-reminder-sr">{t('ui.sportReminder.only', { sport: getPickerSportLabel(sport) })}</span>
+        <span class="sport-reminder-sr">{t('ui.sportReminder.only', { sport: sportText(sport) })}</span>
       )}
       {phase === 'open' && filtered && sport !== 'all' && (
         <Bubble
-          label={getPickerSportLabel(sport)}
+          label={sportText(sport)}
           onClose={() => setPhase('idle')}
           onShowAll={() => {
             setPhase('idle');
-            toast.show({ message: lt('已切換為 {sport}', undefined, { sport: lt(getPickerSportLabel(setSport('all'))) }) });
+            toast.show({ message: lt('已切換為 {sport}', undefined, { sport: sportText(setSport('all')) }) });
           }}
         />
       )}
