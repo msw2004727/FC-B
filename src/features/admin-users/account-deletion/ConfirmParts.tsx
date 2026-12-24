@@ -416,17 +416,21 @@ export function ConfirmDialog({
             />
             {t(`${P}dialog.check`)}
           </label>
+        </div>
+        {/* 視窗最高 80vh、內容會捲動：按鈕與錯誤訊息固定在底部，矮螢幕也看得到 */}
+        <div
+          class="modal-actions"
+          style="justify-content:center;flex-wrap:wrap;position:sticky;bottom:-2px;background:var(--bg-card)"
+        >
           {alert ? (
             <div
               role="alert"
               data-alert="danger"
-              style="border:1px solid var(--danger);border-left-width:4px;border-radius:var(--radius-sm);padding:.5rem .7rem"
+              style="border:1px solid var(--danger);border-left-width:4px;border-radius:var(--radius-sm);padding:.5rem .7rem;flex:1 0 100%;font-size:.88rem"
             >
               <span style="color:var(--danger);font-weight:700;white-space:nowrap">{alert}</span>
             </div>
           ) : null}
-        </div>
-        <div class="modal-actions" style="justify-content:center">
           <button type="button" class="outline-btn" style={BTN} disabled={busy} onClick={requestClose}>
             {t(`${P}dialog.back`)}
           </button>
