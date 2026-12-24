@@ -124,8 +124,9 @@ export interface InAppSectionProps {
   onReady?: () => void;
   /** 賽事頁分類分段右邊放狀態選單的那一格（站長 11-24）；沒給就畫在篩選列。 */
   statusSlot?: HTMLElement | null;
-  /** 選的運動站內沒有賽事時的內容（賽事頁給）；有值就不畫卡。 */
+  /** 運動選單選的值；'all' 或沒給就不篩。 */
   sport?: string;
+  /** 選的運動站內沒有賽事時畫的內容（賽事頁給）；有沒有由這裡看清單判斷。 */
   sportEmpty?: JSX.Element | null;
   /** 重試掛載時 true：這次掛載第一次讀 launch／tester 不看快取。 */
   fresh?: boolean;

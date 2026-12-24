@@ -189,8 +189,8 @@ export function cpHostCreate(input: CpHostCreateInput): Promise<CpHostCreateResu
   }));
 }
 
-// 後端 update 只收 name／hostDisplay／四個時間／venues／feeNote／liveLinks／divisions／category／contactNote。
-// 主辦類型、俱樂部、運動、時區建立後不能改，多帶會被整筆拒絕（Flash 交叉審 P2）。
+// 後端 update 只收 name／hostDisplay／四個時間／venues／feeNote／liveLinks／divisions／category／contactNote／sportTag。
+// 主辦類型、俱樂部、記分規則（sport）、時區建立後不能改，多帶會被整筆拒絕（Flash 交叉審 P2）。
 // category 是卡 A 新增的欄位；不送時不帶這個鍵。
 // contactNote 送 null 或空字串，伺服器寫 null。不送這個鍵就不動原本的文字。
 // cover：物件＝換新、null＝移除、不送＝不動（已結束／已取消只能單獨送 { cid, cover: null }）。
