@@ -1,5 +1,7 @@
 // 「補充說明同意狀態已確定」的唯一判斷點：回 true 才把帳號交給 App（account.set）。
-// 同意功能合併前一律回 false（不送）；合併時只改這個檔。清除（account.clear）不看這裡。
+// 只有確定已同意目前版本才算；檢查中、讀不到、還沒同意都回 false。清除（account.clear）不看這裡。
+
+import { confirmedIosConsentUid, subscribeIosConsent } from '@/features/ios-login/consent';
 
 export interface AccountGate {
   settled(uid: string): boolean;
@@ -8,6 +10,6 @@ export interface AccountGate {
 }
 
 export const accountGate: AccountGate = {
-  settled: () => false,
-  watch: () => () => undefined,
+  settled: (uid) => confirmedIosConsentUid() === uid,
+  watch: subscribeIosConsent,
 };
