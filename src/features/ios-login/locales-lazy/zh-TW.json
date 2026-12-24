@@ -40,6 +40,7 @@
   "retry": "再試一次",
   "loading": "載入中",
   "member": "已經是會員，請用這個",
+  "line": "用 LINE 登入",
   "apple": "使用 Apple 登入",
   "choiceTitle": "你加入過 ToosterX 嗎？",
   "choiceText": "用 Apple 建立的是新會員，\n不會有原本 LINE 會員的資料。",

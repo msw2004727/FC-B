@@ -57,7 +57,7 @@ export function IosLoginSheet({ onClose }: { onClose: () => void }): JSX.Element
   }, []);
   // 正在用 Apple 登入時不收起那一顆
   const apple = offered || method === 'apple';
-  const login = lt('lineLoginHint.title', '用 LINE 登入');
+  const login = text('line');
   const [agreed, setAgreed] = useState(false);
   const [missed, setMissed] = useState(false);
   const [reading, setReading] = useState(false);

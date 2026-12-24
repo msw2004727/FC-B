@@ -40,6 +40,7 @@
   "retry": "Try again",
   "loading": "Loading",
   "member": "Already a member? Use this",
+  "line": "Log in with LINE",
   "apple": "Sign in with Apple",
   "choiceTitle": "Have you joined ToosterX before?",
   "choiceText": "Apple creates a new member account. \nIt won’t include your LINE member data.",

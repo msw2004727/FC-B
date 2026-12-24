@@ -53,10 +53,11 @@ export function LineButton({ children, ...props }: Props): JSX.Element {
 // 開關打開前兩個檔必須都在（apple-flag.test.ts）。
 const logos = import.meta.glob<string>('./apple-logo/{black,white}.svg', { eager: true, query: '?url', import: 'default' });
 
-export function AppleButton({ children, ...props }: Props): JSX.Element {
+/** logo=false：分流頁的「建立帳號」。同樣底色，但它不是 Apple 登入鈕，不放標誌。 */
+export function AppleButton({ children, logo = true, ...props }: Props & { logo?: boolean }): JSX.Element {
   return (
     <Base {...props} look=" ios-apple">
-      {(['white', 'black'] as const).map((name) => {
+      {logo && (['white', 'black'] as const).map((name) => {
         const src = logos[`./apple-logo/${name}.svg`];
         return src && <img key={name} class={`ios-apple-logo is-${name}`} src={src} alt="" />;
       })}

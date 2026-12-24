@@ -78,6 +78,12 @@
   color: #000;
 }
 
+/* Apple 規範：字級是按鈕高度的 43%（44px → 19px）。登入框的 LINE 跟著同大，兩顆才一致；只有 LINE 時不變。 */
+.ios-login #mobile-line-login-hint-modal :not(.ios-choice) > .line-login-hint-open.ios-apple,
+.ios-login #mobile-line-login-hint-modal .line-login-hint-open:has(~ .line-login-hint-or) {
+  font-size: 19px;
+}
+
 /* 官方標誌檔自帶留白：高度等於按鈕高度，不裁切 */
 .ios-login .ios-apple-logo {
   flex: none;
