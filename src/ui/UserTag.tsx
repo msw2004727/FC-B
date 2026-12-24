@@ -4,7 +4,7 @@ import type { JSX } from 'preact';
 import type { UserRole } from '@/ui/Avatar';
 import { getCachedUserLevel } from '@/data/user-roles';
 import { SHOW_EXP } from '@/core/exp-display';
-import { useT } from '@/i18n/i18n';
+import { useT, lt } from '@/i18n/i18n';
 
 /**
  * 使用者膠囊：照 A `profile-core.js#_userTag` 的外觀（R-UI-020～025）。
@@ -36,7 +36,7 @@ export interface UserTagProps {
   nameClass?: string;
 }
 
-/** A `config.js#_BASE_ROLES` 的 label（title 用，照 A 不翻譯）。 */
+/** A `config.js#_BASE_ROLES` 的 label（title 用，顯示時過 lt()）。 */
 const ROLE_LABELS: Record<UserRole, string> = {
   user: '一般用戶',
   coach: '教練',
@@ -81,8 +81,8 @@ export function UserTag({
   const resolvedLevel = level ?? getCachedUserLevel(uid) ?? 0;
   const blocked = disabled || loading || !uid.trim();
   const title = attendanceFill
-    ? `放鴿子 ${attendanceFill.noShow}/${attendanceFill.ended} 場 (${attendanceFill.pct}%)`
-    : ROLE_LABELS[role] ?? ROLE_LABELS.user;
+    ? lt('放鴿子 {noShow}/{ended} 場 ({pct}%)', undefined, { ...attendanceFill })
+    : lt(ROLE_LABELS[role] ?? ROLE_LABELS.user);
   const style = attendanceFill
     ? { '--att-fill-pct': `${attendanceFill.pct}%`, '--att-fill-color': attendanceFill.color }
     : undefined;
@@ -123,7 +123,7 @@ export function UserTag({
       {/* 新版關閉經驗值顯示時不畫 Lv（src/core/exp-display.ts） */}
       {SHOW_EXP && <span class="uc-lv">{`Lv${resolvedLevel}`}</span>}
       {recentNoShow && (
-        <span class="uc-recent-noshow" aria-label="最近一場活動未簽到" title="最近一場活動未簽到">🕊</span>
+        <span class="uc-recent-noshow" aria-label={lt('最近一場活動未簽到')} title={lt('最近一場活動未簽到')}>🕊</span>
       )}
       {jersey}
       {nameClass ? <span class={nameClass}>{displayName}</span> : displayName}

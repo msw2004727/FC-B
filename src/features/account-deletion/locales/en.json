@@ -42,7 +42,7 @@
   "submit": "Submit deletion request",
   "submitting": "Submitting…",
   "status": {
-    "submitted": "Deletion request submitted",
+    "submitted": "Request submitted",
     "reviewing": "Waiting for confirmation",
     "dutiesHold": "Hand over duties first",
     "manualHold": "Under review",

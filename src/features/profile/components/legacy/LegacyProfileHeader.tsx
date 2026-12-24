@@ -16,6 +16,7 @@ import { PlayerCardShareButton } from '../PlayerCardShareButton';
 import { IdentityCrownSvg } from '@/ui/IdentityCrown';
 import { useIdentitySettings } from '@/data/identity-settings';
 import { getEffectiveIdentity } from '@/data/identity-resolver';
+import { lt } from '@/i18n/i18n';
 import {
   ROLE_DISPLAY_MAP,
   calcLevelFromExp,
@@ -188,7 +189,7 @@ export function LegacyProfileTopSection({
               class="uc-role-tag rt-dual"
               style={`background:${roleInfo.color}22;${roleTagColorVars(roleInfo)}`}
             >
-              {roleInfo.label}
+              {lt(roleInfo.label)}
             </span>
           </div>
         )}
@@ -206,8 +207,8 @@ export function LegacyProfileTopSection({
           type="button"
           onClick={() => emit('qr:open', {})}
           style="background:none;border:none;cursor:pointer;padding:2px;display:flex;align-items:center"
-          title="顯示簽到 QR Code"
-          aria-label="顯示簽到 QR Code"
+          title={lt('顯示簽到 QR Code')}
+          aria-label={lt('顯示簽到 QR Code')}
         >
           <svg
             width="16"

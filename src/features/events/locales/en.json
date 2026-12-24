@@ -208,7 +208,7 @@
     "contentConflict": "The event may already have been created, but its details differ from what you submitted earlier. Check the event list before editing."
   },
   "lineNotifyPrompt": {
-    "title": "Turn on LINE notifications and never miss out!",
+    "title": "Turn on LINE alerts",
     "descLine1": "Signup confirmations, waitlist promotions,",
     "descLine2": "event changes or cancellations — we'll notify you right away."
   },

@@ -515,7 +515,7 @@ export function SideDrawer({
     if (!isAdminOrSuper) return;
     const next = toggleAdminStealth(signedInUid, stealth);
     setStealth(next);
-    toast.show({ message: next ? '已開啟隱身模式' : '已關閉隱身模式' });
+    toast.show({ message: next ? lt('已開啟隱身模式') : lt('已關閉隱身模式') });
   };
 
   useEffect(() => {
@@ -551,7 +551,7 @@ export function SideDrawer({
       return;
     }
     if (isStandalonePwa()) {
-      toast.show({ message: '你已在使用 APP 版' });
+      toast.show({ message: lt('你已在使用 APP 版') });
     }
     setPwaStep('picker');
   };
@@ -573,10 +573,10 @@ export function SideDrawer({
       const shareUrl = getMiniAppShareUrl();
       copyTextToClipboard(shareUrl)
         .then((ok) => {
-          toast.show({ message: ok ? '已複製分享連結！' : '複製失敗，請手動複製' });
+          toast.show({ message: ok ? lt('已複製分享連結！') : lt('複製失敗，請手動複製') });
         })
         .catch(() => {
-          toast.show({ message: '複製失敗，請手動複製' });
+          toast.show({ message: lt('複製失敗，請手動複製') });
         });
       onCloseRef.current();
       return;
@@ -830,7 +830,7 @@ export function SideDrawer({
                 class="drawer-role-tag"
                 id="drawer-role-tag"
                 style={roleTagStyle}
-                title={isAdminOrSuper && stealth ? '隱身模式（點擊恢復）' : undefined}
+                title={isAdminOrSuper && stealth ? lt('隱身模式（點擊恢復）') : undefined}
                 onClick={isAdminOrSuper ? handleRoleTagClick : undefined}
               >
                 {roleLabel}
@@ -1067,22 +1067,22 @@ export function SideDrawer({
             aria-modal="true"
             aria-labelledby="role-application-notice-title"
           >
-            <div class="role-application-notice-kicker">已全面開放</div>
+            <div class="role-application-notice-kicker">{lt('已全面開放')}</div>
             <div class="role-application-notice-title" id="role-application-notice-title">
-              一般用戶都可以自由開團
+              {lt('一般用戶都可以自由開團')}
             </div>
             <div class="role-application-notice-hero">
-              <strong>不用申請身分</strong>
-              <span>現在就能建立活動、自由開團、自由使用。</span>
+              <strong>{lt('不用申請身分')}</strong>
+              <span>{lt('現在就能建立活動、自由開團、自由使用。')}</span>
             </div>
             <div class="role-application-notice-body">
               <p>
-                <b>想開一般活動？</b>
-                直接使用即可，不需要先申請俱樂部、場主或教練身分。
+                <b>{lt('想開一般活動？')}</b>
+                {lt('直接使用即可，不需要先申請俱樂部、場主或教練身分。')}
               </p>
               <p>
-                <b>需要進階功能？</b>
-                如果還需要創立賽事或建立俱樂部，請再前往聯繫申請。
+                <b>{lt('需要進階功能？')}</b>
+                {lt('如果還需要創立賽事或建立俱樂部，請再前往聯繫申請。')}
               </p>
             </div>
             <button
@@ -1090,7 +1090,7 @@ export function SideDrawer({
               class="role-application-notice-confirm"
               onClick={handleConfirmApplyRole}
             >
-              了解，前往聯繫
+              {lt('了解，前往聯繫')}
             </button>
           </div>
         </div>

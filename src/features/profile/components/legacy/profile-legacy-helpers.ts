@@ -1,3 +1,4 @@
+import { lt } from '@/i18n/i18n';
 import type { UserRole } from '@/ui/Avatar';
 import { userLevelFromExp } from '@/data/user-roles';
 import { highestDisplayRole } from '@/data/display-role';
@@ -206,7 +207,7 @@ export function getUserTeamEntries(profile: UserProfile): UserTeamEntry[] {
   if (ids.length > 0) {
     return ids.map((tid, idx) => ({
       id: tid,
-      name: rawNames[idx] || singleName || '俱樂部',
+      name: rawNames[idx] || singleName || lt('俱樂部'),
     }));
   }
 

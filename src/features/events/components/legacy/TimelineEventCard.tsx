@@ -2,7 +2,7 @@ import { getEventIntensity } from '../../data/activity-categories';
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { SHOW_FAVORITES } from '@/core/hidden-features';
-import { useT } from '@/i18n/i18n';
+import { useT, lt } from '@/i18n/i18n';
 import { buildCapacityTagModel } from '../../data/capacity-tag';
 import { actualConfirmedCount, type DetailEvent } from '../../data/detail-model';
 import { effectiveEventStatus } from '../../data/my-activities-model';
@@ -222,7 +222,7 @@ export function TimelineEventCard({
   const allowedGender = !isExternal ? getEventAllowedGender(event) : '';
   const isFemaleOnly = allowedGender === '女';
   const hasGenderRestriction = Boolean(allowedGender);
-  const genderRibbonText = hasGenderRestriction ? getGenderRibbonText(allowedGender) : '';
+  const genderRibbonText = hasGenderRestriction ? lt(getGenderRibbonText(allowedGender)) : '';
 
   // M-080：照 A `_getCurrentUserEventRegistrationState`（排除同行者、只認 UID、含備援）。
   const { signedUp, onWaitlist } = !isExternal
@@ -246,27 +246,27 @@ export function TimelineEventCard({
 
   if (isExternal) {
     if (event.status === 'cancelled') {
-      statusLabel = '已取消';
+      statusLabel = lt('已取消');
       statusCss = 'cancelled';
     } else if (isEnded) {
-      statusLabel = '已結束';
+      statusLabel = lt('已結束');
       statusCss = 'ended';
     } else {
-      statusLabel = '外部活動';
+      statusLabel = lt('外部活動');
       statusCss = 'external';
     }
     const locPart = locShort ? ` · ${locShort}` : '';
-    metaText = `${typeConf.label} · ${time}${locPart}`;
+    metaText = `${lt(typeConf.label)} · ${time}${locPart}`;
   } else {
     const statusConf = STATUS_CONFIG[effStatus] ?? STATUS_CONFIG.open!;
-    statusLabel = statusConf.label;
+    statusLabel = lt(statusConf.label);
     statusCss = statusConf.css;
-    const waitlistTag = stats.waitlistCount > 0 ? ` · 候補(${stats.waitlistCount})` : '';
+    const waitlistTag = stats.waitlistCount > 0 ? ` · ${lt('候補')}(${stats.waitlistCount})` : '';
     const reservationTag = stats.reservedRemainingCount > 0
-      ? ` · 預留 ${stats.reservedRemainingCount}`
+      ? ` · ${lt('預留')} ${stats.reservedRemainingCount}`
       : '';
     // 2026-11-13 站長定案：「N/M人」改由狀態標籤下方的人數標籤顯示，這行不再重複（預留、候補照舊）。
-    metaText = `${typeConf.label} · ${time} · ${locShort}${reservationTag}${waitlistTag}`;
+    metaText = `${lt(typeConf.label)} · ${time} · ${locShort}${reservationTag}${waitlistTag}`;
   }
 
   const rowBaseClass = event.teamOnly ? 'tl-type-teamonly' : `tl-type-${typeKey}`;
@@ -321,7 +321,7 @@ export function TimelineEventCard({
 
   const hasComment = commentCount > 0;
   const commentLabel = hasComment
-    ? `${commentCount > 99 ? '99+' : commentCount} 則留言`
+    ? lt('{n} 則留言', undefined, { n: commentCount > 99 ? '99+' : commentCount })
     : '';
 
   function handleCardKeyDown(e: JSX.TargetedKeyboardEvent<HTMLDivElement>): void {
@@ -370,12 +370,12 @@ export function TimelineEventCard({
               <span
                 style="font-size:.62rem;padding:.08rem .35rem;border-radius:999px;border:1px solid var(--warning);color:var(--warning);font-weight:700;margin-right:.3rem"
               >
-                置頂
+                {lt('置頂')}
               </span>
             )}
             {event.title || ''}
             {event.teamOnly && (
-              <span class="tl-teamonly-badge">限定</span>
+              <span class="tl-teamonly-badge">{lt('限定')}</span>
             )}
           </div>
         </div>
@@ -404,7 +404,7 @@ export function TimelineEventCard({
             class={isFavorited ? 'fav-heart active' : 'fav-heart'}
             data-fav-type="Event"
             data-fav-id={event.id || ''}
-            title={isFavorited ? '取消收藏' : '加入收藏'}
+            title={isFavorited ? lt('取消收藏') : lt('加入收藏')}
             onClick={(e) => {
               e.stopPropagation();
               onToggleFavorite(event);
@@ -449,13 +449,13 @@ export function TimelineEventCard({
       </div>
       <span class="tl-event-arrow">›</span>
       {event.privateEvent && (
-        <span class="tl-stamp-private">不公開</span>
+        <span class="tl-stamp-private">{lt('不公開')}</span>
       )}
       {/* M-080：正取／候補章（只用本⼈報名判斷） */}
       {onWaitlist ? (
-        <span class="tl-stamp-waitlisted">候補</span>
+        <span class="tl-stamp-waitlisted">{lt('stamp.waitlisted', '候補')}</span>
       ) : signedUp ? (
-        <span class="tl-stamp-confirmed">正取</span>
+        <span class="tl-stamp-confirmed">{lt('stamp.confirmed', '正取')}</span>
       ) : null}
       {/* M-077：150ms 後才顯示載入條，進度條漸進 0→85% */}
       {showPending && (

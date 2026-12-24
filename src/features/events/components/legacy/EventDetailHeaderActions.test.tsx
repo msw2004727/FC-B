@@ -8,7 +8,7 @@ vi.mock('../../data/event-public-toggle', () => ({ saveEventPublic: mocks.save }
 vi.mock('@/ui/Toast', () => ({ toast: { show: mocks.toast } }));
 vi.mock('@/i18n/i18n', async (o) => ({
   ...(await o<typeof import('@/i18n/i18n')>()),
-  lt: (_key: string, fallback: string) => fallback,
+  lt: (key: string, fallback?: string) => fallback ?? key,
 }));
 
 const user: OperateContext = {

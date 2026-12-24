@@ -330,7 +330,7 @@ export function TopBar({
       closePicker();
       // 只在內容受影響的頁出提醒泡泡；其他頁或泡泡還沒載到時出吐司。
       if (!sportReminder.pick?.(nextSport, backTo ?? currentPath)) {
-        toast.show({ message: `已切換為 ${getPickerSportLabel(nextSport)}` });
+        toast.show({ message: lt('已切換為 {sport}', undefined, { sport: lt(getPickerSportLabel(nextSport)) }) });
       }
 
       if (backTo && typeof location?.route === 'function') {
@@ -442,7 +442,7 @@ export function TopBar({
         </button>
 
         <div class="logo">
-          <a href="/" aria-label="首頁" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <a href="/" aria-label={lt('首頁')} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <img
               id="top-logo-img"
               alt="ToosterX"
@@ -541,7 +541,7 @@ export function TopBar({
                           <SportIcon sportKey={item.key} />
                         )}
                       </span>
-                      <span>{item.label}</span>
+                      <span>{lt(item.label)}</span>
                       <span class="sp-pulse" />
                     </button>
                   );
@@ -598,8 +598,8 @@ export function TopBar({
                   class={loadedAvatarUrl
                     ? 'line-avatar-topbar line-avatar-photo'
                     : `line-avatar-topbar line-avatar-fallback${syncingFallback ? ' line-avatar-loading' : ''}`}
-                  aria-label={syncingFallback ? '同步中' : '使用者選單'}
-                  title={syncingFallback ? '同步中' : '使用者選單'}
+                  aria-label={syncingFallback ? lt('同步中') : lt('使用者選單')}
+                  title={syncingFallback ? lt('同步中') : lt('使用者選單')}
                   aria-haspopup="true"
                   aria-expanded={userMenuOpen ? 'true' : 'false'}
                   aria-controls="user-menu-dropdown"
@@ -655,8 +655,8 @@ export function TopBar({
                 <div
                   id="line-avatar-topbar"
                   class="line-avatar-topbar line-avatar-fallback line-avatar-loading"
-                  aria-label="同步中"
-                  title="同步中"
+                  aria-label={lt('同步中')}
+                  title={lt('同步中')}
                 >
                   {/* T-050：取代 M-168 的「人形＋轉圈圈」並排（32px 圓放不下 22＋14，圈圈溢出圓外）；照 A 只放轉圈圈，與 syncingFallback 外觀一致 */}
                   {/* LOGIN-SPEED ⑥（站長 11-26 選乙案）：有上次頭像紀錄時畫頭像＋外圈細轉動，確認完成前不能點 */}
@@ -676,7 +676,7 @@ export function TopBar({
                 type="button"
                 class="line-login-btn"
                 disabled={loginPending}
-                aria-label="LINE 登入"
+                aria-label={lt('LINE 登入')}
                 aria-busy={loginPending ? 'true' : undefined}
                 onClick={onLogin}
               >
@@ -687,7 +687,7 @@ export function TopBar({
                     <path d="M12 2C6.48 2 2 5.83 2 10.5c0 4.18 3.66 7.68 8.58 8.38.33.07.78.22.9.5.1.26.07.66.03.92l-.15.86c-.04.26-.2 1.01.88.55s5.88-3.47 8.03-5.93C22.08 13.79 22 12.18 22 10.5 22 5.83 17.52 2 12 2z" />
                   </svg>
                 )}
-                LINE 登入
+                {lt('LINE 登入')}
               </button>
             ) : null}
           </div>

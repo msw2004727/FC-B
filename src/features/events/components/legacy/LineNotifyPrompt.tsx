@@ -2,7 +2,7 @@ import type { JSX } from 'preact';
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 
 import { pushOverlay } from '@/core/overlay-back';
-import { useT } from '@/i18n/i18n';
+import { useT, lt } from '@/i18n/i18n';
 import { dismissLineNotifyPrompt } from '../../data/line-notify-bind';
 
 export interface LineNotifyPromptProps {
@@ -161,7 +161,7 @@ export function LineNotifyPrompt({
             id="ln-prompt-dismiss"
             onClick={handleDismiss}
           >
-            請別煩我
+            {lt('請別煩我')}
           </button>
           <button
             className="ln-prompt-btn ln-prompt-bind"
@@ -169,7 +169,7 @@ export function LineNotifyPrompt({
             onClick={handleBind}
           >
             <span className="ln-prompt-bind-glow"></span>
-            <span className="ln-prompt-bind-text">立即綁定</span>
+            <span className="ln-prompt-bind-text">{lt('立即綁定')}</span>
           </button>
         </div>
       </div>

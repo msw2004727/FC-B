@@ -55,7 +55,7 @@ export function Jersey({ color, letter, width, inline = true, ariaLabel }: {
   const rgb = parseHex(safeColor);
   const light = empty || Boolean(rgb
     && (0.299 * rgb.r + 0.587 * rgb.g + 0.114 * rgb.b) / 255 > 0.5);
-  const label = ariaLabel || (letter ? `${letter} 隊` : '未分配');
+  const label = ariaLabel || (letter ? lt('{letter} 隊', undefined, { letter }) : lt('未分配'));
   return (
     <svg
       class="uc-team-jersey"
@@ -261,7 +261,7 @@ export function TeamSelectUI({
               onClick={() => select(team.key, full)}
             >
               <Jersey color={team.color} letter={team.key} width={32} />
-              <div class="team-select-name">{team.name || `${team.key} 隊`}</div>
+              <div class="team-select-name">{team.name || lt('{letter} 隊', undefined, { letter: team.key })}</div>
               <div class="team-select-count">
                 {count}{cap ? `/${cap}` : ''}{lt('common.person', '人')}
               </div>
