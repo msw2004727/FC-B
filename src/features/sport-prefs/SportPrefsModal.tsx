@@ -4,6 +4,8 @@ import { createPortal } from 'preact/compat';
 import { useLocation } from 'preact-iso';
 import { SportIcon } from '@/ui/SportIcon';
 import { isIosApp } from '@/core/android-app';
+import { isReviewerMode } from '@/data/reviewer-mode';
+import { useIosPushView } from '@/features/ios-push/IosPushSlot';
 import { lockBody } from '@/ui/Modal';
 import { pushOverlay } from '@/core/overlay-back';
 import { toast } from '@/ui/Toast';
@@ -31,7 +33,7 @@ export interface SportPrefsModalProps {
   onSeen?: (saved: boolean) => void;
 }
 
-export function SportPrefsModal({ owned, onClose, onSaved, onSeen }: SportPrefsModalProps): JSX.Element {
+export function SportPrefsModal({ uid, owned, onClose, onSaved, onSeen }: SportPrefsModalProps): JSX.Element {
   const t = useSportPrefsT();
   const { route } = useLocation();
   const [rank, setRank] = useState<string[]>([]);
@@ -193,8 +195,10 @@ export function SportPrefsModal({ owned, onClose, onSaved, onSeen }: SportPrefsM
     route('/profile?open=line&focus=push');
   };
 
-  // iPhone App 沒有網頁通知開關可開，不顯示這句與按鈕
-  const pushOn = step === 'saved' ? isIosApp() || devicePushOn() : false;
+  // iPhone App 沒有網頁通知：能開手機通知（還沒開或被系統封鎖）才顯示這句與按鈕。審查帳號沒有推播頁籤。
+  const phonePush = useIosPushView(uid);
+  const phoneAsk = (phonePush === 'off' || phonePush === 'blocked') && !isReviewerMode();
+  const pushOn = step === 'saved' ? (isIosApp() ? !phoneAsk : devicePushOn()) : false;
 
   return createPortal(
     <div class="legacy-ui">

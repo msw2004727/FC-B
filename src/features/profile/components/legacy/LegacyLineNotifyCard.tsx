@@ -26,6 +26,7 @@ import {
   LINE_BOT_BASIC_ID,
 } from '@/features/events/data/line-notify-bind';
 import { lt, useT } from '@/i18n/i18n';
+import { IosPushBannerSlot, IosPushDeviceSlot, IosPushEventRowSlot } from '@/features/ios-push/IosPushSlot';
 import { appConfirm } from '@/ui/AppConfirm';
 import { toast } from '@/ui/Toast';
 import { useSportPrefsEnabled } from '@/features/sport-prefs/data';
@@ -74,12 +75,15 @@ export function LegacyLineNotifyCard({
   profile,
   onSaved,
   embedded = false,
+  appOnly = false,
 }: {
   uid: string;
   profile: UserProfile;
   onSaved: (patch: Record<string, unknown>) => void;
   /** 11-06 改版：放進個人頁圖示列的展開區時只渲染內容（外殼由 ProfileQuickBar 負責）。 */
   embedded?: boolean;
+  /** 沒有 LINE 的會員（Apple）：只畫手機通知、這台裝置與對他有作用的列，不出現任何 LINE 內容。 */
+  appOnly?: boolean;
 }): JSX.Element {
   const t = useT();
   const wt = useWebPushT();
@@ -87,7 +91,8 @@ export function LegacyLineNotifyCard({
   const [lineMore, setLineMore] = useState(false);
   const [devMore, setDevMore] = useState(false);
   const [dev, setDev] = useState<WebPushReport | null>(null);
-  const devOn = !!dev?.on;
+  const [iosOn, setIosOn] = useState(false);
+  const devOn = !!dev?.on || iosOn;
   const devRef = useRef(dev);
   devRef.current = dev;
   const [binding, setBinding] = useState(false);
@@ -331,7 +336,7 @@ export function LegacyLineNotifyCard({
       <div class={`pn-row${lineOff ? ' is-off' : ''}`}>
         {tierTag(tier)}
         <span class="pn-t">{label}</span>
-        <span class="pn-ch" aria-hidden="true"><span class="is-line"><LineMark size={15} /></span></span>
+        <span class="pn-ch" aria-hidden="true">{iosOn && key === IMPORTANT_KEY && <Bell size={15} />}<span class="is-line"><LineMark size={15} /></span></span>
         <label class="toggle-switch">
           <input
             type="checkbox"
@@ -354,13 +359,16 @@ export function LegacyLineNotifyCard({
 
   return (
     <div class={embedded ? 'profile-quick-body' : 'info-card'} id="profile-line-notify">
-      <div class="profile-quick-help"><ProfileInfoButton infoKey="lineNotify" /></div>
+      {/* 說明視窗整篇在講 LINE 綁定，沒有 LINE 的會員不放 */}
+      {!appOnly && <div class="profile-quick-help"><ProfileInfoButton infoKey="lineNotify" /></div>}
 
-      <WebPushSlot uid={uid} onReport={setDev} onBindLine={bound ? undefined : handleBind} />
+      {!appOnly && <WebPushSlot uid={uid} onReport={setDev} onBindLine={bound ? undefined : handleBind} />}
+      <IosPushBannerSlot uid={uid} onChange={setIosOn} />
 
-      <div class="pn-sec">
+      {(!appOnly || iosOn) && <div class="pn-sec">
         <div class="pn-head">{pt('way')}</div>
         <div class="pn-card">
+          <IosPushDeviceSlot uid={uid} />
           {dev?.on && (
             <>
               <div class="pn-row pn-way wp-block" data-wp-state="on">
@@ -396,7 +404,7 @@ export function LegacyLineNotifyCard({
             </>
           )}
 
-          <div class="pn-row pn-way">
+          {!appOnly && <div class="pn-row pn-way">
             <span class="pn-ico is-line" aria-hidden="true"><LineMark size={18} /></span>
             <span class="pn-t">LINE</span>
             {bound ? (
@@ -429,9 +437,9 @@ export function LegacyLineNotifyCard({
                 {pt('bind')}
               </button>
             )}
-          </div>
+          </div>}
 
-          {bound && (friend === false || lineMore) && (
+          {!appOnly && bound && (friend === false || lineMore) && (
             <div class="pn-detail" id="line-notify-bound">
               {lineMore && (
                 <>
@@ -483,7 +491,7 @@ export function LegacyLineNotifyCard({
             </div>
           )}
         </div>
-      </div>
+      </div>}
 
       <div class="pn-sec">
         <div class="pn-card is-tiers">
@@ -493,8 +501,12 @@ export function LegacyLineNotifyCard({
             <span class="pn-ch" aria-hidden="true"><Bell size={15} /></span>
             <span class="pn-fixed">{pt('fixed')}</span>
           </div>
-          {toggleRow(IMPORTANT_KEY, 'pushTab.rowActivity', 'imp')}
-          {toggleRow(GENERAL_KEY, 'pushTab.rowSystem', 'gen')}
+          {appOnly ? <IosPushEventRowSlot uid={uid} tag={tierTag('imp')} fixed={pt('fixed')} /> : (
+            <>
+              {toggleRow(IMPORTANT_KEY, 'pushTab.rowActivity', 'imp')}
+              {toggleRow(GENERAL_KEY, 'pushTab.rowSystem', 'gen')}
+            </>
+          )}
           {favOn && (
             <div class={`pn-row${devOn ? '' : ' is-off'}`}>
               {tierTag('opt')}

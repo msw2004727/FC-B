@@ -7,7 +7,11 @@ const mocks = vi.hoisted(() => ({
   toastShow: vi.fn(),
   loadSportRank: vi.fn(async () => [] as string[]),
   devicePushOn: vi.fn(() => false),
+  phone: 'hidden',
+  reviewer: false,
 }));
+vi.mock('@/features/ios-push/IosPushSlot', () => ({ useIosPushView: () => mocks.phone }));
+vi.mock('@/data/reviewer-mode', () => ({ isReviewerMode: () => mocks.reviewer }));
 
 vi.mock('./callables', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./callables')>();
@@ -209,15 +213,26 @@ describe('SportPrefsModal', () => {
     expect(screen.queryByRole('button', { name: '開啟通知' })).toBeNull();
   });
 
-  it('iPhone App：網頁通知沒開也沒有 pushBtn', async () => {
+  it.each([
+    ['hidden', false, false], ['on', false, false], ['off', false, true], ['blocked', false, true], ['off', true, false],
+  ])('iPhone App：手機通知 %s、審查帳號 %s → 有 pushBtn：%s', async (phone, reviewer, shown) => {
     const ua = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 ToosterXiOS/1.0');
+    mocks.phone = phone;
+    mocks.reviewer = reviewer;
     mocks.saveSportPrefs.mockResolvedValue({ favSports: ['football'], newEventNotify: true });
     renderModal();
     await screen.findAllByRole('checkbox');
     pickFirstTile();
     fireEvent.click(screen.getByRole('button', { name: '確認' }));
     await screen.findByText('已儲存');
-    expect(screen.queryByRole('button', { name: '開啟通知' })).toBeNull();
+    const button = screen.queryByRole('button', { name: '開啟通知' });
+    expect(Boolean(button)).toBe(shown);
+    if (button) {
+      fireEvent.click(button);
+      expect(mocks.routeSpy).toHaveBeenCalledWith('/profile?open=line&focus=push');
+    }
+    mocks.phone = 'hidden';
+    mocks.reviewer = false;
     ua.mockRestore();
   });
 

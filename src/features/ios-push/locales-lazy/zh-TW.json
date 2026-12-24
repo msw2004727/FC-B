@@ -19,5 +19,6 @@
   "toastFailed": "開啟失敗，請稍後再試",
   "toastOffFailed": "關閉失敗，請稍後再試",
   "loading": "載入中",
-  "later": "有新通知，可稍後到站內信查看"
+  "later": "有新通知，可稍後到站內信查看",
+  "rowEvent": "活動取消・改時間地點"
 }

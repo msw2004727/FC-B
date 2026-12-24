@@ -19,5 +19,6 @@
   "toastFailed": "Không bật được, vui lòng thử lại sau",
   "toastOffFailed": "Không tắt được, vui lòng thử lại sau",
   "loading": "Đang tải",
-  "later": "Có thông báo mới, xem sau trong hộp thư"
+  "later": "Có thông báo mới, xem sau trong hộp thư",
+  "rowEvent": "Hủy・đổi giờ, địa điểm"
 }

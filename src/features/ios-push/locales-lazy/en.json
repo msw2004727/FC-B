@@ -19,5 +19,6 @@
   "toastFailed": "Couldn’t turn on. Try again later",
   "toastOffFailed": "Couldn’t turn off. Try again later",
   "loading": "Loading",
-  "later": "New alert. See your inbox later"
+  "later": "New alert. See your inbox later",
+  "rowEvent": "Cancelled · time or place"
 }

@@ -38,6 +38,7 @@ import { readAuthHint } from '@/data/auth-hint';
 import { getLastKnownAuthUid } from '@/data/auth';
 import { readEventsSnapshot } from '../data/events-snapshot-cache';
 import { isIosApp } from '@/core/android-app';
+import { IosPushPromptSlot, willAskIosPush } from '@/features/ios-push/IosPushSlot';
 import { useGoBack } from '@/core/back-guard';
 import { SHOW_FAVORITES } from '@/core/hidden-features';
 import { lt, useT } from '@/i18n/i18n';
@@ -1958,6 +1959,9 @@ function EventDetailSession({
 
   async function maybeShowLinePrompt(uid: string): Promise<void> {
     if (!alive.current || profileRef.current?.lineNotifyBound === true) return;
+    // 主按鈕下方會出現「開啟手機通知」時不再跳這個，避免同時兩個要求。
+    if (await willAskIosPush(uid)) return;
+    if (!alive.current || currentViewer.current.uid !== uid) return;
     // Apple 會員沒有 LINE 可綁，不問。
     if (isIosApp() && await (await import('@/data/apple-member')).isAppleMember(uid)) return;
     const module = await import('../data/line-notify-bind');
@@ -2769,6 +2773,9 @@ function EventDetailSession({
                 }}
               />
             </div>
+            {!provisional && viewer.uid && (state.kind === 'cancel' || state.kind === 'cancelWaitlist') && (
+              <IosPushPromptSlot uid={viewer.uid} waitlisted={state.kind === 'cancelWaitlist'} />
+            )}
             {/* 臨時取消時限小字：只用伺服器讀回的活動文件（provisional 期間不畫，FC 計畫書 §3.2／§3.3 第 4 項）。 */}
             {lateHint && <div class="detail-late-cancel-hint" id="detail-late-cancel-hint">{lateHint}</div>}
 
