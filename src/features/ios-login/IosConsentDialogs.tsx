@@ -6,6 +6,7 @@ import { useRef, useState } from 'preact/hooks';
 
 import '@/app/MobileLineLoginHintModal.css';
 import { useT } from '@/i18n/i18n';
+import { useAppleMember } from '@/data/apple-member';
 import { signOutAndReload } from '@/data/auth';
 import { ActionRingButton, useActionRingControl } from '@/ui/action-ring';
 import { BusySpinner } from '@/ui/BusySpinner';
@@ -122,6 +123,7 @@ export function IosConsentDecline({ uid, withdraw, onBack, onDelete }: {
   onDelete: () => void;
 }): JSX.Element {
   const text = useIosLoginT();
+  const apple = useAppleMember(uid);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<IosConsentErrorKind | null>(null);
 
@@ -143,8 +145,8 @@ export function IosConsentDecline({ uid, withdraw, onBack, onDelete }: {
     <Box title={text('declineTitle')}>
       <p class="ios-consent-text">
         <span>{text('declineKeep')}</span>
-        {/* LINE 會員代號是 U 開頭 32 碼；其他登入方式在網站沒有入口 */}
-        <span>{text(/^U[0-9a-f]{32}$/.test(uid) ? 'declineLine' : 'declineLater')}</span>
+        {/* 兩種會員的代號格式一樣，要看登入憑證；Apple 會員在網站沒有登入入口。還不知道時先不寫這句 */}
+        {apple !== null && <span>{text(apple ? 'declineLater' : 'declineLine')}</span>}
       </p>
       <ErrorLine kind={error} />
       <button type="button" class="ios-consent-primary" disabled={busy} onClick={onBack}>{text('back')}</button>

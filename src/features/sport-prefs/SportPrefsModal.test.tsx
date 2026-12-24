@@ -209,6 +209,18 @@ describe('SportPrefsModal', () => {
     expect(screen.queryByRole('button', { name: '開啟通知' })).toBeNull();
   });
 
+  it('iPhone App：網頁通知沒開也沒有 pushBtn', async () => {
+    const ua = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 ToosterXiOS/1.0');
+    mocks.saveSportPrefs.mockResolvedValue({ favSports: ['football'], newEventNotify: true });
+    renderModal();
+    await screen.findAllByRole('checkbox');
+    pickFirstTile();
+    fireEvent.click(screen.getByRole('button', { name: '確認' }));
+    await screen.findByText('已儲存');
+    expect(screen.queryByRole('button', { name: '開啟通知' })).toBeNull();
+    ua.mockRestore();
+  });
+
   it('儲存失敗：toast 被呼叫且留在選擇畫面', async () => {
     mocks.saveSportPrefs.mockRejectedValue(new Error('boom'));
     renderModal();
