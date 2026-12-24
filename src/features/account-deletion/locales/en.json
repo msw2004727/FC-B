@@ -86,7 +86,8 @@
     "title": "Account deletion in progress",
     "body": "Deletion is completed within 30 days of the request.",
     "help": "Questions? DM @toosterx",
-    "home": "Go home"
+    "home": "Go home",
+    "lookup": "Check progress with your code"
   },
   "loadFailed": "Couldn't load request status",
   "retry": "Retry",
@@ -103,5 +104,30 @@
     "sessionExpired": "Your session expired. Please log in again.",
     "network": "Can't connect right now. Please try again.",
     "existing": "You already have a request"
+  },
+  "code": {
+    "label": "Lookup code",
+    "copy": "Copy",
+    "copied": "Copied",
+    "copyFailed": "Copy failed. Take a screenshot.",
+    "hint": "Save this code to check the result.\nScreenshot it or copy it."
+  },
+  "lookup": {
+    "title": "Already sent a request?",
+    "submit": "Check result"
+  },
+  "result": {
+    "completedTitle": "Account deleted",
+    "completedAt": "Completed on {date}",
+    "ongoing": "Data in ongoing tournaments is\nprocessed after they end",
+    "pendingTitle": "Still processing",
+    "dueBy": "Expected by {date}",
+    "overdue": "Past the expected date.\nPlease message @toosterx",
+    "notFoundTitle": "No result for this code",
+    "notFoundBody": "Check for typos.\nWithdrawn requests, or ones completed\nover 90 days ago, are not shown",
+    "rateLimited": "Please try again later"
+  },
+  "notice": {
+    "ok": "Got it"
   }
 }

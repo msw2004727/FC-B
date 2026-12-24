@@ -18,6 +18,8 @@ import type {
   AccountDeletionAdminResponse,
   AccountDeletionSelfRequest,
   AccountDeletionSelfResponse,
+  AccountDeletionStatusLookupRequest,
+  AccountDeletionStatusLookupResponse,
   AdjustEventCapacityRequest,
   AdjustEventCapacityResponse,
   AdjustExpRequest,
@@ -188,6 +190,7 @@ import { moduleLoadFailedError } from '@/core/module-load-error';
 export interface CallableMap {
   accountDeletionAdmin: { req: AccountDeletionAdminRequest; res: AccountDeletionAdminResponse };
   accountDeletionSelf: { req: AccountDeletionSelfRequest; res: AccountDeletionSelfResponse };
+  accountDeletionStatusLookup: { req: AccountDeletionStatusLookupRequest; res: AccountDeletionStatusLookupResponse };
   adjustEventCapacity: { req: AdjustEventCapacityRequest; res: AdjustEventCapacityResponse };
   adjustExp: { req: AdjustExpRequest; res: AdjustExpResponse };
   adjustTeamReservation: { req: AdjustTeamReservationRequest; res: AdjustTeamReservationResponse };

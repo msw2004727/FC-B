@@ -55,3 +55,17 @@ describe('登入被擋（ACCOUNT_DELETION_IN_PROGRESS）', () => {
     expect(document.querySelector('#account-deletion-blocked')).toBeNull();
   });
 });
+
+describe('被擋畫面的查進度入口', () => {
+  it('有連到刪除帳號頁的一行；按了關掉蓋版', async () => {
+    await setLocale('zh-TW');
+    const onClose = vi.fn();
+    render(<DeletionBlockedOverlay onClose={onClose} />);
+    await waitFor(() => expect(document.body.textContent).toContain('可以用查詢碼查進度'));
+    const link = document.querySelector('.ad-blocked a') as HTMLAnchorElement;
+    expect(link.getAttribute('href')).toBe('/account/delete');
+    link.addEventListener('click', (e) => e.preventDefault());
+    await act(async () => { fireEvent.click(link); });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});

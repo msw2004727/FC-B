@@ -2,6 +2,7 @@
 // 審查模式不在這裡判斷：頁面先看 isReviewerMode()，審查帳號一律不呼叫（伺服器呼叫 0 次）。
 import { callFn } from '@/data/callables';
 import type { AccountDeletionCaseView, AccountDeletionSelfRequest } from '@/data/contract/callables';
+import { normalizeCode } from './lookup';
 import type { DeletionCaseView } from './model';
 
 /** 送出時附上的說明版本（伺服器存進申請文件，舉證本人看過哪一版）。畫面文字改版時一起改日期。 */
@@ -44,7 +45,10 @@ export function toCaseView(raw: unknown): DeletionCaseView {
   const status = STATUSES.find((s) => s === r.status);
   if (!status) throw new DeletionCallError('RECORD_INVALID');
   const hold = r.holdReason === 'duties_outstanding' || r.holdReason === 'manual_review' ? r.holdReason : null;
+  const statusCode = normalizeCode(r.statusCode);
   return {
+    ...(statusCode ? { statusCode } : {}),
+    ...(r.lineNotice === false ? { lineNotice: false } : {}),
     caseId: typeof r.caseId === 'string' && r.caseId ? r.caseId : null,
     status,
     canWithdraw: r.canWithdraw === true,

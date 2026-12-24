@@ -1,5 +1,5 @@
 // 刪除帳號申請頁畫面（純顯示元件，狀態由 pages/AccountDeletionPage 給）。
-import type { JSX } from 'preact';
+import type { ComponentChildren, JSX } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import { useT } from '@/i18n/i18n';
 import { Button } from '@/ui/Button';
@@ -8,6 +8,7 @@ import { Badge, type BadgeTone } from '@/ui/Badge';
 import { Skeleton } from '@/ui/Skeleton';
 import type { DeletionCaseView, StatusKind } from '../model';
 import { showEarliestStart, showWithdraw, statusKindOf } from '../model';
+import { StatusCode } from './StatusCode';
 import './account-deletion.css';
 
 const K = 'account-deletion.';
@@ -186,6 +187,7 @@ export function DeletionStatusView({ view, nowMs, onWithdraw, onReapply, onBack,
               ) : null}
               {kind !== 'withdrawn' && view.dueAt ? <div><dt>{t('kv.dueAt')}</dt><dd>{t('kv.dueValue', { date: fmtDate(view.dueAt) })}</dd></div> : null}
             </dl>
+            {kind !== 'withdrawn' && view.statusCode ? <StatusCode code={view.statusCode} /> : null}
             {kind === 'dutiesHold' ? (
               <ul class="ad-duty-list">
                 <li>{t('dutyList.chair')}</li>
@@ -195,7 +197,7 @@ export function DeletionStatusView({ view, nowMs, onWithdraw, onReapply, onBack,
           </section>
           <p class="ad-note">{t(`note.${kind}`)}</p>
           {/* 站長 12-16 第 2 題：只在送出後畫面加 LINE 通知預告。 */}
-          {kind === 'submitted' ? <p class="ad-note">{t('note.lineNotice')}</p> : null}
+          {kind === 'submitted' && view.lineNotice !== false ? <p class="ad-note">{t('note.lineNotice')}</p> : null}
           {/* 顧問 §3.1868：撤回紀錄留在 accountDeletionRequests/{uid}，再申請時覆寫、刪除完成時整份刪除，所以不列在「刪除後會保留」。 */}
           {kind === 'withdrawn' ? <p class="ad-note">{t('note.withdrawnRecord')}</p> : null}
           {errorKey ? <Alert tone="danger" text={t(errorKey)} /> : null}
@@ -242,17 +244,18 @@ export function DeletionLoadingView({ failed, onRetry, onBack }: { failed?: bool
 }
 
 /** 未登入：請他先登入（申請、查狀態、撤回都要本人登入）。 */
-export function DeletionLoginView({ onLogin, onBack }: { onLogin: () => void; onBack: () => void }): JSX.Element {
+export function DeletionLoginView({ onLogin, onBack, children }: { onLogin: () => void; onBack: () => void; children?: ComponentChildren }): JSX.Element {
   const t = useAdT();
   return (
     <div class="legacy-ui">
       <section class="page active ad-page">
         <BackHeader title={t('title')} onBack={onBack} />
         <div class="ad-body">
-          <div class="ad-empty">
+          <div class="ad-empty ad-empty--login">
             <p class="ad-empty-title">{t('loginRequired')}</p>
             <Button variant="primary" onClick={onLogin}>{t('login')}</Button>
           </div>
+          {children}
         </div>
       </section>
     </div>
@@ -273,6 +276,8 @@ export function DeletionBlockedView({ onHome }: { onHome: () => void }): JSX.Ele
           <h2 class="ad-blocked-title">{t('blocked.title')}</h2>
           <p class="ad-blocked-line">{t('blocked.body')}</p>
           <p class="ad-blocked-line ad-muted">{t('blocked.help')}</p>
+          {/* 站內路由會接手這個連結；蓋版要同時收掉，才看得到查詢頁。 */}
+          <a class="ad-blocked-link" href="/account/delete" onClick={onHome}>{t('blocked.lookup')}</a>
           <Button variant="secondary" onClick={onHome}>{t('blocked.home')}</Button>
         </div>
       </section>

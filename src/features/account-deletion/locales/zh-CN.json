@@ -86,7 +86,8 @@
     "title": "账号删除处理中",
     "body": "提交后 30 天内完成删除。",
     "help": "有问题请私信 @toosterx",
-    "home": "回首页"
+    "home": "回首页",
+    "lookup": "可以用查询码查进度"
   },
   "loadFailed": "无法加载申请状态",
   "retry": "重试",
@@ -103,5 +104,30 @@
     "sessionExpired": "登录已过期，请重新登录",
     "network": "暂时无法连接，请再试一次",
     "existing": "你已经有一笔申请"
+  },
+  "code": {
+    "label": "查询码",
+    "copy": "复制",
+    "copied": "已复制",
+    "copyFailed": "复制失败，请截图",
+    "hint": "完成后用查询码看结果，请截图或复制"
+  },
+  "lookup": {
+    "title": "已经提交申请？",
+    "submit": "查询结果"
+  },
+  "result": {
+    "completedTitle": "账号已删除完成",
+    "completedAt": "完成日期 {date}",
+    "ongoing": "进行中赛事的资料，赛事结束后自动处理",
+    "pendingTitle": "还在处理",
+    "dueBy": "预计 {date} 前完成",
+    "overdue": "已超过预计日期，请私信 @toosterx",
+    "notFoundTitle": "查不到这组查询码",
+    "notFoundBody": "请检查有没有打错。\n撤回的申请，或完成超过 90 天，\n也会查不到",
+    "rateLimited": "请稍后再试"
+  },
+  "notice": {
+    "ok": "知道了"
   }
 }
