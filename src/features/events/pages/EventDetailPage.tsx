@@ -37,6 +37,7 @@ import type { RegLogRegistration } from '../data/event-reg-log';
 import { readAuthHint } from '@/data/auth-hint';
 import { getLastKnownAuthUid } from '@/data/auth';
 import { readEventsSnapshot } from '../data/events-snapshot-cache';
+import { isIosApp } from '@/core/android-app';
 import { useGoBack } from '@/core/back-guard';
 import { SHOW_FAVORITES } from '@/core/hidden-features';
 import { lt, useT } from '@/i18n/i18n';
@@ -583,6 +584,7 @@ function EventDetailSession({
         profile: loaded ?? {
           uid,
           name: '',
+          displayName: currentViewer.current.displayName ?? '',
           _docId: uid,
           lastActive: null,
           gender: known?.gender ?? '',
@@ -1956,6 +1958,8 @@ function EventDetailSession({
 
   async function maybeShowLinePrompt(uid: string): Promise<void> {
     if (!alive.current || profileRef.current?.lineNotifyBound === true) return;
+    // Apple 會員沒有 LINE 可綁，不問。
+    if (isIosApp() && await (await import('@/data/apple-member')).isAppleMember(uid)) return;
     const module = await import('../data/line-notify-bind');
     if (!alive.current || currentViewer.current.uid !== uid) return;
     const allowed = await module.shouldShowLineNotifyPrompt(uid);

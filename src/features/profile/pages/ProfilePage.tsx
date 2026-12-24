@@ -38,6 +38,7 @@ import {
   type RelatedActivitiesData,
 } from '../components/legacy/LegacyProfileSocialAndRelated';
 import { LegacyIdentityCard } from '../components/legacy/LegacyIdentityCard';
+import { NicknameCard } from '../components/legacy/NicknameCard';
 import { LegacyLineNotifyCard } from '../components/legacy/LegacyLineNotifyCard';
 import { LegacyProfileInfoCard } from '../components/legacy/LegacyProfileCards';
 import { LegacyFavoritesCard } from '../components/legacy/LegacyFavoritesCard';
@@ -51,6 +52,7 @@ import { ProfileQuickBar, type QuickItem } from '../components/legacy/ProfileQui
 import { focusPushRow, hasPushFocus } from '../components/legacy/push-focus';
 import { readLastQuickTab, writeLastQuickTab } from '../components/legacy/quick-tab-memory';
 import { readLineNotify } from '../data/line-notify-settings';
+import { useAppleMember } from '@/data/apple-member';
 import { isReviewerMode } from '@/data/reviewer-mode';
 import { canCreateShortcut, createHomeShortcut, knownCanCreateShortcut } from '@/features/pwa/shortcut';
 import { toast } from '@/ui/Toast';
@@ -214,6 +216,7 @@ function ProfileContent({
   related,
   summaryTask,
   serverProfile,
+  apple,
 }: {
   uid: string;
   initial: UserProfile;
@@ -222,6 +225,8 @@ function ProfileContent({
   summaryTask: Promise<UserAttendanceSummary | null>;
   /** PROFILE-SPEED：伺服器值（ready 才有）；null＝畫面目前是本機快取。 */
   serverProfile: UserProfile | null;
+  /** Apple 會員：可改暱稱、沒有 LINE 綁定卡。 */
+  apple: boolean;
 }): JSX.Element {
   const [profile, setProfile] = useState(initial);
   const [dismissed, setDismissed] = useState(false);
@@ -236,7 +241,7 @@ function ProfileContent({
 
   const t = useT();
   // PROFILE-SPEED：首次登入提示要用伺服器值決定，不得用快取資料決定要不要跳。
-  const firstOpen = editable && !dismissed && needsFirstLogin(profile);
+  const firstOpen = editable && !dismissed && needsFirstLogin(profile, apple);
   const canEditIdentity = viewer.hasPermission('profile.secondary_identity');
   // 站長 12-01 選 5A：LINE MINI App 內且可加到桌面時，快捷列最後多一格「桌面」。
   const [shortcutOk, setShortcutOk] = useState(knownCanCreateShortcut);
@@ -368,8 +373,8 @@ function ProfileContent({
           render: () => <LegacyIdentityCard embedded uid={uid} profile={profile} viewer={viewer} />,
         } satisfies QuickItem]
       : []),
-    // 審查帳號不顯示 LINE 推播綁定（Rules 不給寫 users.lineNotify，§3.2003）。
-    ...(!isReviewerMode() ? [{
+    // 審查帳號不顯示 LINE 推播綁定（Rules 不給寫 users.lineNotify，§3.2003）；Apple 會員沒有 LINE，也不顯示。
+    ...(!isReviewerMode() && !apple ? [{
       key: 'line',
       icon: 'bell',
       label: t('profile.quick.line'),
@@ -471,6 +476,15 @@ function ProfileContent({
         summary={summary}
       />
 
+      {apple && (
+        <NicknameCard
+          uid={uid}
+          current={profile.name}
+          disabled={!editable}
+          onSaved={(patch) => setProfile((previous) => ({ ...previous, ...patch }))}
+        />
+      )}
+
       <LegacySocialGrid
         profile={profile}
         onEdit={(platform) => {
@@ -544,6 +558,8 @@ function AuthenticatedProfile({
     mountedRef.current = false;
   }, []);
   const { state, retry } = useOwnProfileCacheFirst(uid);
+  // iOS App 內第一次進來要先讀一次登入憑證（不連網）；知道是哪一種會員才畫，免得卡片閃一下。其他環境一開始就是否。
+  const apple = useAppleMember(uid);
   // PROFILE-SPEED：個人資料曾進入 cached 才允許相關活動讀快取（私密文件開過本頁才會有快取，第一次開避免先顯示錯的 0）。
   const cacheHitRef = useRef(false);
   if (state.status === 'cached') cacheHitRef.current = true;
@@ -576,6 +592,8 @@ function AuthenticatedProfile({
   // null 也可能是網路暫時失敗，所以必須有重試；不同時顯示「目前無法載入」那塊（退修 1 #6、退修 2 P2-1）。
   if (state.status === 'ready' && !state.data) return <Missing retry={retry} />;
 
+  if (apple === null) return <Loading />;
+
   const fresh = state.status === 'ready';
   // PROFILE-SPEED：cached／cached-error／ready 共用同一棵樹（ProfileContent 固定在第二個位置），狀態切換時不重掛、不重讀。
   // cached-error 沿用既有 Failure 重試提示（不加新樣式／文字）。
@@ -589,6 +607,7 @@ function AuthenticatedProfile({
         related={related}
         summaryTask={summaryTask}
         serverProfile={fresh ? state.data : null}
+        apple={apple}
       />
     </>
   );

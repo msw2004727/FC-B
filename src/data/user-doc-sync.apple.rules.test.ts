@@ -13,6 +13,7 @@ import type { Firestore } from 'firebase/firestore';
 
 import { buildCommentPayload, buildReplyPayload } from '@/features/events/data/event-comments';
 import { getEventCommentAuthor } from '@/features/events/data/identity-snapshot';
+import { buildFirstLoginLegalUpdates, checkNickname } from '@/features/profile/data/profile-writes';
 
 import { APPLE_MEMBER_NAME, buildAppleUserDoc } from './user-doc-payload';
 
@@ -93,6 +94,35 @@ describe.skipIf(process.env.RUN_FIRESTORE_RULES_TESTS !== '1')('Apple 會員 × 
     const comment = sdk.doc(mine(), 'events', 'e1', 'comments', 'c1');
     await testing.assertSucceeds(sdk.setDoc(comment, buildCommentPayload('e1', me, '留言', secret, now(), now())));
     await testing.assertSucceeds(sdk.setDoc(sdk.doc(comment, 'replies', 'r1'), buildReplyPayload('e1', 'c1', me, '回覆', now(), now())));
+  });
+
+  it.each([
+    ['一般', '小傑'],
+    ['40 個字', '名'.repeat(40)],
+    ['表情符號', String.fromCodePoint(0x1f600).repeat(20)],
+  ])('改暱稱後立刻留言、回覆：允許；還拿著舊名字：拒絕（%s）', async (_label, raw) => {
+    await create();
+    const before = await author();
+    const checked = checkNickname(raw);
+    if ('problem' in checked) throw new Error('測試用的暱稱應該可以用');
+    await testing.assertSucceeds(sdk.updateDoc(sdk.doc(mine(), 'users', UID), { displayName: checked.name, updatedAt: now() }));
+    const comment = sdk.doc(mine(), 'events', 'e1', 'comments', 'c1');
+    await testing.assertFails(sdk.setDoc(comment, buildCommentPayload('e1', before, '留言', false, now(), now())));
+    // 畫面上的本人資料＝renameViewer 換上的新名字。
+    const me = getEventCommentAuthor({ uid: UID, displayName: checked.name, pictureUrl: null } as never);
+    await testing.assertSucceeds(sdk.setDoc(comment, buildCommentPayload('e1', me, '留言', false, now(), now())));
+    await testing.assertSucceeds(sdk.setDoc(sdk.doc(comment, 'replies', 'r1'), buildReplyPayload('e1', 'c1', me, '回覆', now(), now())));
+  });
+
+  it('首次登入：暱稱和其他欄位同一筆寫入，允許', async () => {
+    await create();
+    const db = mine();
+    const batch = sdk.writeBatch(db);
+    batch.update(sdk.doc(db, 'users', UID), {
+      ...buildFirstLoginLegalUpdates(null, 'profile_completion_submit', new Date().toISOString()),
+      gender: '男', birthday: '2000/01/02', region: '台北市', displayName: '小傑', updatedAt: now(),
+    });
+    await testing.assertSucceeds(batch.commit());
   });
 
   it('暱稱和會員文件不同：留言與回覆都拒絕', async () => {

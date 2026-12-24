@@ -22,7 +22,10 @@ const mocks = vi.hoisted(() => ({
   bind: vi.fn(),
   signIn: vi.fn(),
   loadUserProfile: vi.fn(),
+  apple: vi.fn(),
 }));
+
+vi.mock('@/data/apple-member', () => ({ isAppleMember: mocks.apple }));
 
 vi.mock('@/features/profile/data/viewer', () => ({ useViewer: mocks.viewer }));
 vi.mock('../data/event-detail', () => ({
@@ -95,7 +98,7 @@ vi.mock('@/features/profile/ui/editors', () => ({
     onClose: () => void;
     onSaved: (patch: Record<string, unknown>) => void;
   }) => (
-    <div role="dialog" aria-label="完善個人資料" data-uid={props.uid} data-region={String(props.profile.region ?? '')}>
+    <div role="dialog" aria-label="完善個人資料" data-uid={props.uid} data-region={String(props.profile.region ?? '')} data-name={String(props.profile.displayName ?? '')}>
       <button
         type="button"
         onClick={() => {
@@ -420,5 +423,41 @@ describe('夥伴報名送出途中換帳號（Grok 初審 P3）', () => {
     await submitCompanion();
     await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith({ message: MSG }));
     expect(await screen.findByRole('dialog', { name: '完善個人資料' })).toBeTruthy();
+  });
+});
+
+describe('iOS App 內的會員', () => {
+  const app = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 ToosterXiOS/1.0';
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  it('讀不到完整資料時，完善資料視窗仍帶著現在的暱稱', async () => {
+    mocks.profile.mockResolvedValue(incomplete);
+    mocks.loadUserProfile.mockRejectedValue(new Error('offline'));
+    mocks.register.mockRejectedValue(new SignupError({
+      code: 'failed-precondition', originalCode: 'PROFILE_INCOMPLETE',
+      messageKey: 'event.signup.error.profileIncomplete', message: 'PROFILE_INCOMPLETE',
+    }));
+    mount();
+    fireEvent.click(await screen.findByRole('button', { name: '請先完善資料' }));
+    expect((await screen.findByRole('dialog', { name: '完善個人資料' })).dataset.name).toBe('小明');
+  });
+
+  it.each([
+    ['Apple 會員：報名後不問綁定 LINE', app, true, 0],
+    ['App 內的 LINE 會員：照舊', app, false, 1],
+    ['一般瀏覽器：照舊，不查是哪一種會員', 'Mozilla/5.0 (Windows NT 10.0) Chrome/140', true, 1],
+  ])('%s', async (_label, ua, apple, asked) => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(ua);
+    mocks.apple.mockReset().mockResolvedValue(apple);
+    mocks.profile.mockResolvedValue({ ...complete, lineNotifyBound: false });
+    mocks.register.mockResolvedValue({ status: 'confirmed' });
+    mount();
+    fireEvent.click(await screen.findByRole('button', { name: '立即報名' }));
+    await waitFor(() => expect(mocks.register).toHaveBeenCalled());
+    if (asked) await waitFor(() => expect(mocks.prompt).toHaveBeenCalledTimes(1));
+    else await waitFor(() => expect(mocks.apple).toHaveBeenCalled());
+    await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+    expect(mocks.prompt).toHaveBeenCalledTimes(asked);
+    expect(mocks.apple).toHaveBeenCalledTimes(ua === app ? 1 : 0);
   });
 });

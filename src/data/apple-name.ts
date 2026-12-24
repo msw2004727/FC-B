@@ -6,9 +6,14 @@ export const APPLE_NAME_MAX = 40;
 
 let held: { uid: string; name: string } | null = null;
 
-/** 換行當空白、去頭尾空白；超過上限以完整字元截短。沒有內容回 null。 */
-function clean(value: unknown): string | null {
-  const name = typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '';
+/**
+ * 暱稱與姓名共用：換行當空白、去控制字元與頭尾空白；超過上限以完整字元截短。沒有內容回 null。
+ * 長度用 JS 的 length 算，和 Rules 的 size() 同一種算法（模擬器實測）；這裡最多 40，Rules 上限 80。
+ */
+export function cleanNickname(value: unknown): string | null {
+  const name = typeof value === 'string'
+    ? value.replace(/\s+/g, ' ').replace(/[\p{Cc}\p{Cs}]/gu, '').trim()
+    : '';
   const parts = typeof Intl.Segmenter === 'function'
     ? Array.from(new Intl.Segmenter().segment(name), (s) => s.segment)
     : Array.from(name);
@@ -21,7 +26,7 @@ function clean(value: unknown): string | null {
 }
 
 export function setAppleName(uid: string, value: unknown): void {
-  const name = clean(value);
+  const name = cleanNickname(value);
   held = name === null ? null : { uid, name };
 }
 

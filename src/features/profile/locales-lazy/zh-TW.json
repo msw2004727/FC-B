@@ -46,5 +46,16 @@
     "rowSystem": "俱樂部・站內信",
     "confirmActivityOff": "關掉後，活動異動與取消也不會用 LINE 通知你。確定要關閉嗎？",
     "confirmDeviceOff": "關掉後，這台裝置就收不到報名結果與候補遞補通知。確定要關閉嗎？"
+  },
+  "nickname": {
+    "label": "暱稱",
+    "hint": "會公開顯示，可以用綽號。",
+    "empty": "請填寫暱稱",
+    "reserved": "這個暱稱不能用，請換一個",
+    "edit": "編輯",
+    "save": "儲存",
+    "saving": "儲存中...",
+    "saved": "暱稱已儲存",
+    "failed": "儲存失敗，請稍後再試"
   }
 }

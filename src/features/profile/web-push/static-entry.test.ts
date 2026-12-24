@@ -41,6 +41,9 @@ describe('I 字典與入口靜態檢查', () => {
         if (rel === 'features/profile/components/legacy/WebPushSlot.tsx' && spec === '../../web-push/env') continue;
         // 推播頁籤卡片的文字放按需字典 pushTab（不進首頁預載 i18n）；卡片本身只在個人頁分塊，建置位元組另行核對。
         if (rel === 'features/profile/components/legacy/LegacyLineNotifyCard.tsx' && spec === '../../web-push/i18n') continue;
+        // Apple 會員的暱稱欄與暱稱卡用同一份按需字典；兩個檔都只在個人頁與首登視窗的分塊，建置位元組另行核對。
+        if (rel === 'features/profile/components/legacy/NicknameCard.tsx' && spec === '../../web-push/i18n') continue;
+        if (rel === 'features/profile/ui/editors.tsx' && spec === '../web-push/i18n') continue;
         offenders.push(`${rel} → ${spec}`);
       }
     }

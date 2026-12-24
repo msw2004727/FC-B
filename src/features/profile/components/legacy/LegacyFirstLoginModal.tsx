@@ -5,13 +5,14 @@ import { createPortal } from 'preact/compat';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 
 import { pushOverlay } from '@/core/overlay-back';
+import { APPLE_NAME_MAX } from '@/data/apple-name';
 import { useLegacyT } from '@/i18n/i18n';
 import { lockBody } from '@/ui/Modal';
 import { toast } from '@/ui/Toast';
 import { tally } from '@/core/tally';
 import { ActionRingButton, useActionRingControl } from '@/ui/action-ring';
 
-import { saveFirstLoginProfile, type FirstLoginInput } from '../../data/profile-writes';
+import { checkNickname, saveFirstLoginProfile, type FirstLoginInput } from '../../data/profile-writes';
 import { TW_REGIONS, regionSelectOptions } from './profile-legacy-helpers';
 import './profile-modal-glass.css';
 import './profile-complete-viewport.css';
@@ -26,6 +27,8 @@ export interface FirstLoginInitial {
 export interface LegacyFirstLoginModalProps {
   uid: string;
   initial: FirstLoginInitial;
+  /** 有給才多出第一欄暱稱，並收起電子郵件（只有 Apple 會員）。 */
+  nickname?: { initial: string; text: (key: string) => string };
   onClose: () => void;
   onSaved: (patch: Record<string, unknown>) => void;
 }
@@ -54,7 +57,7 @@ function daysInMonth(year: string, month: string): number {
   return new Date(y, m, 0).getDate();
 }
 
-type RequiredFieldKey = 'gender' | 'birthday' | 'region';
+type RequiredFieldKey = 'nickname' | 'gender' | 'birthday' | 'region';
 
 /** 捲動到底的誤差。jsdom 與實機的次像素不要讓提示閃一下。 */
 const SCROLL_EDGE_PX = 1;
@@ -80,10 +83,11 @@ function contentNeedsHint(el: HTMLElement): boolean {
 }
 
 export function LegacyFirstLoginModal(props: LegacyFirstLoginModalProps): JSX.Element {
-  const { uid, initial, onClose, onSaved } = props;
+  const { uid, initial, nickname, onClose, onSaved } = props;
   const lt = useLegacyT();
 
   const parsed = parseBirthday(initial.birthday);
+  const [name, setName] = useState(nickname?.initial ?? '');
   const [gender, setGender] = useState(initial.gender);
   const [year, setYear] = useState(parsed.year);
   const [month, setMonth] = useState(parsed.month);
@@ -103,6 +107,7 @@ export function LegacyFirstLoginModal(props: LegacyFirstLoginModalProps): JSX.El
   onCloseRef.current = onClose;
 
   const consentRef = useRef<HTMLInputElement>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
   const genderRef = useRef<HTMLSelectElement>(null);
   const yearRef = useRef<HTMLSelectElement>(null);
   const monthRef = useRef<HTMLSelectElement>(null);
@@ -111,6 +116,7 @@ export function LegacyFirstLoginModal(props: LegacyFirstLoginModalProps): JSX.El
   // 捲動容器是 #first-login-modal 本身（.modal 的 overflow-y:auto），不是 .modal-body。
   const scrollRef = useRef<HTMLDivElement>(null);
   const scrollRafRef = useRef<number | null>(null);
+  const nameFieldRef = useRef<HTMLDivElement>(null);
   const genderFieldRef = useRef<HTMLDivElement>(null);
   const birthdayFieldRef = useRef<HTMLDivElement>(null);
   const regionFieldRef = useRef<HTMLDivElement>(null);
@@ -216,10 +222,11 @@ export function LegacyFirstLoginModal(props: LegacyFirstLoginModalProps): JSX.El
   }, []);
 
   useEffect(() => {
-    if (invalidKey === 'gender' && gender) setInvalidKey(null);
+    if (invalidKey === 'nickname' && 'name' in checkNickname(name)) setInvalidKey(null);
+    else if (invalidKey === 'gender' && gender) setInvalidKey(null);
     else if (invalidKey === 'birthday' && year && month && day) setInvalidKey(null);
     else if (invalidKey === 'region' && region.trim()) setInvalidKey(null);
-  }, [invalidKey, gender, year, month, day, region]);
+  }, [invalidKey, name, gender, year, month, day, region]);
 
   // 返回鍵照既有關閉規則「不關」：攔下這一下（回傳 false），不讓它換頁而丟掉已填內容。
   useLayoutEffect(() => pushOverlay(() => false), []);
@@ -266,13 +273,16 @@ export function LegacyFirstLoginModal(props: LegacyFirstLoginModalProps): JSX.El
   }
 
   function fieldNode(key: RequiredFieldKey): HTMLDivElement | null {
+    if (key === 'nickname') return nameFieldRef.current;
     if (key === 'gender') return genderFieldRef.current;
     if (key === 'birthday') return birthdayFieldRef.current;
     return regionFieldRef.current;
   }
 
   function focusMissingControl(key: RequiredFieldKey): void {
-    const target = key === 'gender'
+    const target = key === 'nickname'
+      ? nameRef.current
+      : key === 'gender'
       ? genderRef.current
       : key === 'birthday'
         ? (!year ? yearRef.current : !month ? monthRef.current : dayRef.current)
@@ -295,7 +305,11 @@ export function LegacyFirstLoginModal(props: LegacyFirstLoginModalProps): JSX.El
     setErrorText('');
 
     const birthday = year && month && day ? `${year}/${month}/${day}` : '';
-    const missing: RequiredFieldKey | null = !gender
+    const checkedName = nickname ? checkNickname(name) : null;
+    const nameProblem = checkedName && 'problem' in checkedName ? checkedName.problem : null;
+    const missing: RequiredFieldKey | null = nameProblem
+      ? 'nickname'
+      : !gender
       ? 'gender'
       : !birthday
         ? 'birthday'
@@ -338,7 +352,7 @@ export function LegacyFirstLoginModal(props: LegacyFirstLoginModalProps): JSX.El
 
     if (missing) {
       toast.show({
-        message: lt(
+        message: nickname && nameProblem ? nickname.text(`nickname.${nameProblem}`) : lt(
           '請填寫所有必填欄位（性別、生日、地區）',
           '請填寫所有必填欄位（性別、生日、地區）',
         ),
@@ -354,7 +368,7 @@ export function LegacyFirstLoginModal(props: LegacyFirstLoginModalProps): JSX.El
       return;
     }
 
-    const emailTrimmed = email.trim();
+    const emailTrimmed = nickname ? '' : email.trim();
     if (emailTrimmed && !EMAIL_RE.test(emailTrimmed)) {
       setErrorText(
         lt('請輸入有效的電子郵件，或留空略過。', '請輸入有效的電子郵件，或留空略過。'),
@@ -363,6 +377,7 @@ export function LegacyFirstLoginModal(props: LegacyFirstLoginModalProps): JSX.El
     }
 
     const input: FirstLoginInput = {
+      ...(checkedName && 'name' in checkedName ? { displayName: checkedName.name } : {}),
       gender,
       birthday,
       region: region.trim(),
@@ -431,6 +446,29 @@ export function LegacyFirstLoginModal(props: LegacyFirstLoginModalProps): JSX.El
             )}
           </p>
           <div class="ce-form fl-form">
+            {nickname ? (
+              <div
+                class={invalidKey === 'nickname' ? 'ce-row fl-field fl-field--error' : 'ce-row fl-field'}
+                ref={nameFieldRef}
+              >
+                <label for="fl-nickname">
+                  {nickname.text('nickname.label')} <span class="required">{lt('*必填', '*必填')}</span>
+                </label>
+                <input
+                  type="text"
+                  id="fl-nickname"
+                  class={invalidKey === 'nickname' ? 'fl-field--error' : undefined}
+                  ref={nameRef}
+                  aria-describedby="fl-nickname-hint"
+                  autoComplete="off"
+                  maxLength={APPLE_NAME_MAX}
+                  value={name}
+                  disabled={pending}
+                  onInput={(event) => setName(event.currentTarget.value)}
+                />
+                <p class="fl-field-hint" id="fl-nickname-hint">{nickname.text('nickname.hint')}</p>
+              </div>
+            ) : null}
             <div
               class={invalidKey === 'gender' ? 'ce-row fl-field fl-field--error' : 'ce-row fl-field'}
               ref={genderFieldRef}
@@ -527,7 +565,7 @@ export function LegacyFirstLoginModal(props: LegacyFirstLoginModalProps): JSX.El
                 ))}
               </select>
             </div>
-            <div class="ce-row fl-field fl-email-field">
+            {nickname ? null : <div class="ce-row fl-field fl-email-field">
               <label for="fl-email">
                 {lt('電子郵件', '電子郵件')}{' '}
                 <span class="fl-optional">{lt('非必填', '非必填')}</span>
@@ -550,7 +588,7 @@ export function LegacyFirstLoginModal(props: LegacyFirstLoginModalProps): JSX.El
                   '填寫 Email 後，未來可收到第一手運動活動通知、早鳥名額提醒、候補釋出與平台重要訊息；不填也可以完成資料。',
                 )}
               </p>
-            </div>
+            </div>}
           </div>
         </div>
         <div id="fl-error-msg" style={{ display: errorText ? 'block' : 'none' }}>

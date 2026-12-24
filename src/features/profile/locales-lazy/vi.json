@@ -46,5 +46,16 @@
     "rowSystem": "CLB・Hộp thư",
     "confirmActivityOff": "Nếu tắt, LINE sẽ không báo khi sự kiện thay đổi hoặc bị hủy. Tắt chứ?",
     "confirmDeviceOff": "Nếu tắt, thiết bị này sẽ không nhận thông báo kết quả đăng ký và lên từ danh sách chờ. Tắt chứ?"
+  },
+  "nickname": {
+    "label": "Biệt danh",
+    "hint": "Hiển thị công khai, dùng tên nào cũng được.",
+    "empty": "Vui lòng nhập biệt danh",
+    "reserved": "Vui lòng chọn biệt danh khác",
+    "edit": "Chỉnh sửa",
+    "save": "Lưu",
+    "saving": "Đang lưu...",
+    "saved": "Đã lưu biệt danh",
+    "failed": "Không lưu được. Vui lòng thử lại sau"
   }
 }
