@@ -1,0 +1,23 @@
+{
+  "title": "Phone alerts",
+  "rowJoined": "Event changes, instantly",
+  "rowWaitlisted": "Waitlist & event changes",
+  "scope": "Signups, cancels, changes",
+  "webStops": "Stops web & PC alerts",
+  "open": "Turn on",
+  "blocked": "Blocked",
+  "blockedStep": "Settings → Notifications → ToosterX",
+  "settings": "Settings",
+  "device": "This device",
+  "on": "On",
+  "webStopped": "Web & PC alerts off",
+  "more": "More",
+  "off": "Turn off on this device",
+  "confirmOff": "If you turn this off, this device won’t get alerts about sign-ups, waitlist updates, cancelled events, or time and place changes. Turn off?",
+  "toastOn": "Phone alerts on",
+  "toastOff": "Phone alerts off",
+  "toastFailed": "Couldn’t turn on. Try again later",
+  "toastOffFailed": "Couldn’t turn off. Try again later",
+  "loading": "Loading",
+  "later": "New alert. See your inbox later"
+}

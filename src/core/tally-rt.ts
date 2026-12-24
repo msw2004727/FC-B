@@ -152,6 +152,7 @@ const FN_PREFIX: Record<string, string> = {
   cpHost: 'cp',
   cpParticipant: 'cp',
   iosAppConsent: 'ios_consent',
+  iosPushDevice: 'ios_push',
   lineLoginHandoff: 'handoff',
   pmGroupAction: 'group',
   socialAction: 'social',

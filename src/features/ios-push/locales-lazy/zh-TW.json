@@ -1,0 +1,23 @@
+{
+  "title": "開啟手機通知",
+  "rowJoined": "活動異動即時跳出",
+  "rowWaitlisted": "候補遞補、活動異動即時跳出",
+  "scope": "報名、遞補、取消、改時間地點",
+  "webStops": "開啟後，網頁與電腦通知會停",
+  "open": "開啟",
+  "blocked": "已封鎖",
+  "blockedStep": "設定 → 通知 → ToosterX → 允許",
+  "settings": "前往設定",
+  "device": "這台裝置",
+  "on": "已開啟",
+  "webStopped": "網頁與電腦通知已停",
+  "more": "更多",
+  "off": "關閉這台裝置的通知",
+  "confirmOff": "關掉後，這台裝置就收不到報名、遞補、活動取消與改時間地點的通知。確定要關閉嗎？",
+  "toastOn": "已開啟手機通知",
+  "toastOff": "已關閉手機通知",
+  "toastFailed": "開啟失敗，請稍後再試",
+  "toastOffFailed": "關閉失敗，請稍後再試",
+  "loading": "載入中",
+  "later": "有新通知，可稍後到站內信查看"
+}

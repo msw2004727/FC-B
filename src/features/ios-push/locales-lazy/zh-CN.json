@@ -1,0 +1,23 @@
+{
+  "title": "开启手机通知",
+  "rowJoined": "活动变动即时弹出",
+  "rowWaitlisted": "候补递补、活动变动即时弹出",
+  "scope": "报名、递补、取消、改时间地点",
+  "webStops": "开启后，网页与电脑通知会停",
+  "open": "开启",
+  "blocked": "已屏蔽",
+  "blockedStep": "设置 → 通知 → ToosterX → 允许",
+  "settings": "前往设置",
+  "device": "这台设备",
+  "on": "已开启",
+  "webStopped": "网页与电脑通知已停",
+  "more": "更多",
+  "off": "关闭这台设备的通知",
+  "confirmOff": "关闭后，这台设备将收不到报名、递补、活动取消与改时间地点的通知。确定要关闭吗？",
+  "toastOn": "已开启手机通知",
+  "toastOff": "已关闭手机通知",
+  "toastFailed": "开启失败，请稍后再试",
+  "toastOffFailed": "关闭失败，请稍后再试",
+  "loading": "加载中",
+  "later": "有新通知，可稍后到站内信查看"
+}

@@ -1146,6 +1146,36 @@
    "c": "action",
    "s": false
   },
+  "ac_ios_push_status_ok": {
+   "n": "［系統自動］查詢 App 推播是否開放：成功",
+   "c": "action",
+   "s": false
+  },
+  "ac_ios_push_status_rej": {
+   "n": "［系統自動］查詢 App 推播是否開放：被規則拒絕",
+   "c": "action",
+   "s": false
+  },
+  "ac_ios_push_status_err": {
+   "n": "［系統自動］查詢 App 推播是否開放：系統錯誤",
+   "c": "action",
+   "s": false
+  },
+  "ac_ios_push_register_ok": {
+   "n": "登記 App 推播裝置：成功",
+   "c": "action",
+   "s": false
+  },
+  "ac_ios_push_register_rej": {
+   "n": "登記 App 推播裝置：被規則拒絕",
+   "c": "action",
+   "s": false
+  },
+  "ac_ios_push_register_err": {
+   "n": "登記 App 推播裝置：系統錯誤",
+   "c": "action",
+   "s": false
+  },
   "ac_adjust_event_capacity_ok": {
    "n": "調整活動名額：成功",
    "c": "action",
@@ -4657,6 +4687,8 @@
   "iosAppConsent.accept": "ios_consent_accept",
   "iosAppConsent.status": "ios_consent_status",
   "iosAppConsent.withdraw": "ios_consent_withdraw",
+  "iosPushDevice.register": "ios_push_register",
+  "iosPushDevice.status": "ios_push_status",
   "lineLoginHandoff.claim": "handoff_claim",
   "lineLoginHandoff.relay": "handoff_relay",
   "listPmAuditThreads": "list_pm_audit_threads",

@@ -1,0 +1,23 @@
+{
+  "title": "Thông báo điện thoại",
+  "rowJoined": "Báo ngay khi có thay đổi",
+  "rowWaitlisted": "Lên chính thức・thay đổi",
+  "scope": "Đăng ký・chờ・hủy・đổi",
+  "webStops": "Thông báo web/PC sẽ dừng",
+  "open": "Bật",
+  "blocked": "Đã chặn",
+  "blockedStep": "Cài đặt → Thông báo → ToosterX",
+  "settings": "Mở cài đặt",
+  "device": "Thiết bị này",
+  "on": "Đang bật",
+  "webStopped": "Web/PC đã dừng",
+  "more": "Thêm",
+  "off": "Tắt trên thiết bị này",
+  "confirmOff": "Nếu tắt, thiết bị này sẽ không nhận thông báo về đăng ký, lên từ danh sách chờ, hủy hoạt động và đổi giờ hoặc địa điểm. Tắt chứ?",
+  "toastOn": "Đã bật thông báo điện thoại",
+  "toastOff": "Đã tắt thông báo điện thoại",
+  "toastFailed": "Không bật được, vui lòng thử lại sau",
+  "toastOffFailed": "Không tắt được, vui lòng thử lại sau",
+  "loading": "Đang tải",
+  "later": "Có thông báo mới, xem sau trong hộp thư"
+}

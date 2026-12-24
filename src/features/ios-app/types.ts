@@ -16,4 +16,12 @@ export interface AppReply {
   features?: unknown;
   result?: unknown;
   installed?: unknown;
+  // push.status
+  permission?: unknown;
+  enabled?: unknown;
+  refresh?: unknown;
+  // push.enable：只能轉交後端，不可記錄或存下
+  token?: unknown;
+  releaseHash?: unknown;
+  appVersion?: unknown;
 }
