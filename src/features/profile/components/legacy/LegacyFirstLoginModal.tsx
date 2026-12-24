@@ -4,6 +4,7 @@ import type { JSX } from 'preact';
 import { createPortal } from 'preact/compat';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 
+import { pushOverlay } from '@/core/overlay-back';
 import { useLegacyT } from '@/i18n/i18n';
 import { lockBody } from '@/ui/Modal';
 import { toast } from '@/ui/Toast';
@@ -219,6 +220,9 @@ export function LegacyFirstLoginModal(props: LegacyFirstLoginModalProps): JSX.El
     else if (invalidKey === 'birthday' && year && month && day) setInvalidKey(null);
     else if (invalidKey === 'region' && region.trim()) setInvalidKey(null);
   }, [invalidKey, gender, year, month, day, region]);
+
+  // 返回鍵照既有關閉規則「不關」：攔下這一下（回傳 false），不讓它換頁而丟掉已填內容。
+  useLayoutEffect(() => pushOverlay(() => false), []);
 
   useEffect(() => {
     aliveRef.current = true;
