@@ -63,6 +63,6 @@
     "eventNeeds": "这场活动需要",
     "eventMissing": "请先填写这场活动需要的资料",
     "birthdayPartial": "生日的年、月、日请选齐，或全部留空",
-    "regionHint": "填了地区，新活动只通知你所在县市的"
+    "regionHint": "填了只通知你所在县市的新活动"
   }
 }

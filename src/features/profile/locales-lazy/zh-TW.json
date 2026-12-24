@@ -63,6 +63,6 @@
     "eventNeeds": "這場活動需要",
     "eventMissing": "請先填寫這場活動需要的資料",
     "birthdayPartial": "生日的年、月、日請選齊，或全部留空",
-    "regionHint": "填了地區，新活動只通知你所在縣市的"
+    "regionHint": "填了只通知你所在縣市的新活動"
   }
 }

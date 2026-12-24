@@ -143,7 +143,7 @@ describe('LegacyFirstLoginModal（M-130 照 A index.html#first-login-modal）', 
     expect(document.querySelector('.fl-alert')?.textContent).toBe('部分活動可能會依性別或年齡設定參與條件，請協助填寫相關資料以利系統判定。');
   });
 
-  it.each([[true, '填了地區，新活動只通知你所在縣市的'], [false, undefined]])('新活動通知開放＝%s：地區說明 %s', (on, hint) => {
+  it.each([[true, '填了只通知你所在縣市的新活動'], [false, undefined]])('新活動通知開放＝%s：地區說明 %s', (on, hint) => {
     h.notify = on;
     renderModal();
     expect(document.getElementById('fl-region-hint')?.textContent).toBe(hint);
