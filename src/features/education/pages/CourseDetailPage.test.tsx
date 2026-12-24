@@ -122,3 +122,14 @@ describe('課程詳情', () => {
     expect(countWeeklyDates(normalizePlan('x', { planType: 'weekly', weekdays: [6], startDate: '', endDate: '2026-12-27' }))).toBe(0);
   });
 });
+
+it('登入後不重整就變會員：課程詳情的報名鈕改開「幫誰報名」', async () => {
+  const guest = renderDetail('p1', null);
+  await screen.findByText('週六兒童足球班');
+  guest.rerender(
+    <CourseDetail teamId="tm_demo" planId="p1" viewer={viewer(PARENT_UID)} repo={repo} now={() => FIXTURE_NOW} navigate={guest.navigate} onLogin={guest.onLogin} />,
+  );
+  fireEvent.click(await screen.findByRole('button', { name: '報名' }));
+  expect(await screen.findByRole('radiogroup', { name: '幫誰報名？' })).toBeTruthy();
+  expect(guest.onLogin).not.toHaveBeenCalled();
+});

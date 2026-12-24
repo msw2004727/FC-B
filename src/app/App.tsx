@@ -238,6 +238,7 @@ export function App({
   // 'expired'＝LINE 權杖已失效（B1-02），顯示專屬文案；true＝一般登入失敗。
   const [loginError, setLoginError] = useState<boolean | 'expired'>(false);
   const [mobileHintOpen, setMobileHintOpen] = useState(false);
+  const [IosLoginSheet, setIosLoginSheet] = useState<ComponentType<{ onClose: () => void }> | null>(null);
   const menuRef = useRef<HTMLButtonElement>(null);
   const shellRef = useRef<HTMLDivElement>(null);
   const mounted = useRef(false);
@@ -352,7 +353,20 @@ export function App({
     });
 
     const stopMobileHint = on('auth:mobile-login-hint', () => {
-      if (!cancelled) setMobileHintOpen(true);
+      if (cancelled) return;
+      if (!isIosApp()) {
+        setMobileHintOpen(true);
+        return;
+      }
+      // iOS App：改開 App 專用登入框（延後載入）；載入失敗要有提示，不能按了沒反應。
+      import('@/features/ios-login/IosLoginSheet').then((m) => {
+        if (cancelled || currentUid.current !== null) return;
+        setIosLoginSheet(() => m.IosLoginSheet);
+        setLoginError(false);
+        setMobileHintOpen(true);
+      }).catch(() => {
+        if (!cancelled) setLoginError(true);
+      });
     });
     // 各頁按鈕直接呼叫 signIn() 時也顯示專屬文案（B1-02）。
     const stopLineExpired = on('auth:line-session-expired', () => {
@@ -645,8 +659,9 @@ export function App({
         {chromeUid !== null && <LazyPmDialogHost viewer={routeAccess} />}
       </Suspense>
       <LazyUidQrModal user={user} onLogin={handleLogin} loginPending={pending} />
+      {IosLoginSheet && mobileHintOpen && <IosLoginSheet onClose={closeMobileHint} />}
       <MobileLineLoginHintModal
-        open={mobileHintOpen}
+        open={mobileHintOpen && !IosLoginSheet}
         onCancel={closeMobileHint}
         onConfirm={confirmMobileHint}
       />

@@ -520,3 +520,15 @@ describe('HomePage (legacy A DOM & CSS)', () => {
   });
 
 });
+
+it('登入後不重整就變會員：「下一場活動」改用會員身分查', async () => {
+  vi.mocked(useViewer).mockReturnValue(makeViewer(null));
+  const view = render(<HomePage />);
+  expect(screen.getByText('你目前還沒有報名活動')).toBeTruthy();
+  expect(resolveNextActivity).not.toHaveBeenCalled();
+  vi.mocked(resolveNextActivity).mockResolvedValue(null);
+  vi.mocked(useViewer).mockReturnValue(makeViewer('u1'));
+  view.rerender(<HomePage />);
+  await waitFor(() => expect(resolveNextActivity).toHaveBeenCalled());
+  expect(JSON.stringify(vi.mocked(resolveNextActivity).mock.calls[0])).toContain('u1');
+});

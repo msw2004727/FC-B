@@ -918,4 +918,17 @@ describe('LegacyUserCard（11-06 名片型）', () => {
       '.pp-card .pp-hd.pp-has-pop .pp-pop { position: absolute; left: 50%; top: calc(1rem + 88px - 9px); transform: translateX(-50%); z-index: 5; display: inline-flex; pointer-events: none; --pop-star-size: 17px; }',
     );
   });
+
+  it('登入後不重整就變會員：公開個人頁按私訊直接開，不再要求登入', async () => {
+    vi.mocked(useViewer).mockReturnValue(makeViewer({ uid: null as unknown as string }));
+    const view = render(<LegacyUserCard uid={TARGET} />);
+    await waitFor(() => expect(view.container.querySelector('.pp-hd')).toBeTruthy());
+    vi.mocked(useViewer).mockReturnValue(makeViewer());
+    view.rerender(<LegacyUserCard uid={TARGET} />);
+    vi.mocked(emit).mockClear();
+    await waitFor(() => expect(view.container.querySelector('[data-action="follow"]')?.className).not.toContain('ff-wait'));
+    fireEvent.click(view.container.querySelector('[data-action="friend"]') as Element);
+    await waitFor(() => expect(friendsMock.run).toHaveBeenCalled());
+    expect(emit).not.toHaveBeenCalledWith('auth:login-request', expect.anything());
+  });
 });

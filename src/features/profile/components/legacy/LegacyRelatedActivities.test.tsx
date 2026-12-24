@@ -1,3 +1,4 @@
+import { useIosAppSignIn } from '@/features/ios-login/ios-entry.testkit';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -554,4 +555,16 @@ describe('LegacyRelatedActivities 42px 縮圖（縮圖 B 案，同活動列表�
     const src = thumbImg({ image: 'https://toosterx.com/LOGO/Nocoverimage%20set.png' })?.getAttribute('src') ?? '';
     expect(src).toContain('default-cover-thumb');
   });
+});
+
+it('iOS App：個人頁取消報名途中要重新登入 → 開登入框、不走 LIFF', async () => {
+  const ios = await useIosAppSignIn();
+  const { useCancelRegistration } = await import('@/features/events/components/legacy/use-cancel-registration');
+  setReady({ registered: [] });
+  render(<Section section="registered" />);
+  const options = vi.mocked(useCancelRegistration).mock.calls.at(-1)?.[0];
+  // 這個檔沒有 auth 替身：login() 呼叫的就是真的 signIn
+  await expect(options!.login()).rejects.toThrow();
+  await ios.expectSheetRequested();
+  ios.stop();
 });

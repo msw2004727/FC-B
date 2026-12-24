@@ -7,6 +7,7 @@
 //   role、exp、level、lineNotify 等其他欄位一律不寫。
 // - auth uid 與 LINE userId 不一致：照 A 拒絕寫入。
 // - 只是 Auth 還原的進站（沒有 LINE profile）：文件存在只補 lastLogin（超過 10 分鐘，同 A）；文件不存在才初始化 LIFF 取 profile 建檔。
+// - iOS App 內沒有 LIFF：名稱頭像來自 App 登入時存的那份（app-profile.ts），同步成功後刪除；沒有那份就不建檔，也不載入 LIFF。
 // - 失敗不阻斷登入：宿主（InboxStoreHost，登入後才載入的延遲 chunk）只記錄結構化警告；成功才寫本機記號，
 //   沒寫記號的下次進站會再試一次（不做批次回填，受影響的人下次登入／進站自動建檔）；
 //   確定會失敗的（帳號不符、legacy 不可遷移）寫 uid 專屬失敗記號，24 小時內不自動重試；
@@ -15,8 +16,10 @@
 
 import type { Firestore } from 'firebase/firestore';
 
+import { isIosApp } from '@/core/android-app';
 import { emit, on } from '@/core/events';
 
+import { dropAppProfile, readAppProfile, takeFreshAppProfile } from './app-profile';
 import { getFirebase } from './firebase';
 import { ensureLiffInit, getReadyLiff } from './liff-init';
 import { users } from './paths';
@@ -227,19 +230,26 @@ async function runSync(uid: string): Promise<UserDocSyncResult> {
   // 剛用 LINE 登入（或 Mini App 已初始化 LIFF）時照 A 帶 LINE profile 同步；
   // 只是 Auth 還原的進站沒有 profile，只補 lastLogin（照 A 每次進站超過 10 分鐘更新）。
   const readyLiff = loggedIn(getReadyLiff());
+  // App 登入存的暱稱與頭像；代號不是這個帳號的一律不用。
+  const app = readAppProfile(uid);
+  const appProfile: LineLoginProfile | null = app && {
+    userId: uid, displayName: app.displayName, pictureUrl: app.pictureUrl, email: null, source: 'getProfile',
+  };
   // backoff 只擋沒有新 profile 的自動重試；剛重新 LINE 登入（有屬於這個 uid 的新鮮 profile）先清掉舊失敗記號再同步，
   // 這次若只遇到暫時性錯誤，下次進站照常重試，不會被舊記號擋 24 小時。
   if (recentlyFailed(uid, nowMs)) {
-    if (!(await hasFreshProfileFor(readyLiff, uid))) return 'backoff';
+    if (!takeFreshAppProfile(uid) && !(await hasFreshProfileFor(readyLiff, uid))) return 'backoff';
     clearFailed(uid);
   }
-  if (!readyLiff && recentlySynced(uid, nowMs)) return 'skipped';
+  if (!readyLiff && !app && recentlySynced(uid, nowMs)) return 'skipped';
 
   const [fs, ctx] = await Promise.all([import('firebase/firestore'), getFirebase()]);
   const assertAuthUid = (): void => {
     if (ctx.auth.currentUser?.uid !== uid) throw new UserDocSyncError('auth-uid-mismatch');
   };
   assertAuthUid();
+  // 已登入的人不是存檔那一位：是前一次沒做完留下的，刪掉。
+  if (!readAppProfile(uid)) dropAppProfile();
   sessionUid = uid;
   const db = ctx.db as unknown as Firestore;
   const ref = fs.doc(db, users, uid);
@@ -252,7 +262,8 @@ async function runSync(uid: string): Promise<UserDocSyncResult> {
   if (snap.exists()) {
     const existing = (snap.data() ?? {}) as Data;
     // 拿不到 profile 時只補 lastLogin；拿到但不是這個帳號照 A 拒寫。
-    const profile = readyLiff ? await readLineProfile(readyLiff, uid) : null;
+    // App 沒拿到 LINE 個人資料時會送空的：沒有暱稱就當成沒有，免得把會員原本的頭像清掉。
+    const profile = (appProfile?.displayName ? appProfile : null) ?? (readyLiff ? await readLineProfile(readyLiff, uid) : null);
     if (profile && profile.userId !== uid) throw new UserDocSyncError('line-uid-mismatch');
     const updates = profile
       ? buildExistingLoginUpdate(existing, profile, nowMs, ts)
@@ -268,14 +279,15 @@ async function runSync(uid: string): Promise<UserDocSyncResult> {
     }
   } else {
     let liff = readyLiff;
-    if (!liff) {
+    if (!appProfile && isIosApp()) throw new UserDocSyncError('line-profile-unavailable');
+    if (!appProfile && !liff) {
       try {
         liff = loggedIn(await ensureLiffInit());
       } catch (err) {
         throw new UserDocSyncError('liff-init-failed', err);
       }
     }
-    const profile = await requireProfile(liff, uid);
+    const profile = appProfile ?? await requireProfile(liff, uid);
     const legacy = await fs.getDocs(
       fs.query(fs.collection(db, users), fs.where('lineUserId', '==', uid), fs.limit(1)),
     );
@@ -341,6 +353,7 @@ async function runSync(uid: string): Promise<UserDocSyncResult> {
     }
   }
   markSynced(uid, nowMs);
+  if (app) dropAppProfile(app.raw);
   if (result !== 'unchanged' && visibleChange) emit('viewer:refresh', {});
   return result;
 }
