@@ -194,6 +194,14 @@ describe('同意列', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
+  it('打開時焦點在標題；Shift+Tab 接到框內最後一顆，不跑出去', async () => {
+    mount();
+    const heading = document.querySelector<HTMLElement>('#mobile-line-login-hint-modal h3')!;
+    await waitFor(() => expect(document.activeElement).toBe(heading));
+    fireEvent.keyDown(heading, { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(button('Reviewer sign-in'));
+  });
+
   it('舊版 App：沒有同意列', () => {
     delete w.webkit;
     mount();

@@ -171,6 +171,45 @@ describe('同意框', () => {
   });
 });
 
+describe('焦點', () => {
+  const heading = () => document.querySelector<HTMLElement>('#mobile-line-login-hint-modal h3')!;
+  const inBox = () => document.querySelector('dialog.ios-consent-box')!.contains(document.activeElement);
+
+  it('打開時在標題上，不落在任何控制項；對話框名稱仍在', async () => {
+    mount();
+    await waitFor(() => expect(ask()).not.toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(heading()));
+    expect(heading().tabIndex).toBe(-1);
+  });
+  it('換到不同意畫面也在標題上', async () => {
+    mount();
+    await waitFor(() => expect(ask()).not.toBeNull());
+    click('不同意');
+    await waitFor(() => expect(document.activeElement?.textContent).toBe('不同意就會登出'));
+    expect(inBox()).toBe(true);
+  });
+  it('焦點不跑出框：標題按 Shift+Tab 到最後一顆，再按 Tab 回第一顆', async () => {
+    mount();
+    await waitFor(() => expect(ask()).not.toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(heading()));
+    expect(fireEvent.keyDown(heading(), { key: 'Tab', shiftKey: true })).toBe(false);
+    expect(document.activeElement).toBe(button('不同意'));
+    expect(fireEvent.keyDown(button('不同意'), { key: 'Tab' })).toBe(false);
+    // jsdom 不套樣式，藏起來的 ✕ 也算得到；真正的順序在瀏覽器核
+    expect(inBox()).toBe(true);
+    expect(document.activeElement).not.toBe(button('不同意'));
+  });
+  it('全文層打開時焦點在框本身，Tab 到關閉鈕', async () => {
+    mount();
+    await waitFor(() => expect(ask()).not.toBeNull());
+    click('看完整說明');
+    const panel = document.querySelector<HTMLElement>('.ios-notice > .ui-modal__panel')!;
+    await waitFor(() => expect(document.activeElement).toBe(panel));
+    fireEvent.keyDown(panel, { key: 'Tab' });
+    expect(document.activeElement).toBe(panel.querySelector('.ui-modal__close'));
+  });
+});
+
 describe('不同意', () => {
   const decline = async (uid = A) => {
     mount(uid);

@@ -4,7 +4,7 @@
 // 同意列每次打開都是空的：沒勾按登入只顯示提示，不通知 App、不給票。審查登入不用勾（登入後走同意框）。
 
 import type { JSX } from 'preact';
-import { useLayoutEffect, useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { useLocation } from 'preact-iso';
 
 import '@/app/MobileLineLoginHintModal.css';
@@ -15,6 +15,7 @@ import { Modal } from '@/ui/Modal';
 import { cancelIosLogin, startIosLogin, type IosLoginErrorKind } from './controller';
 import { useIosLoginT, type IosLoginKey } from './ios-login-i18n';
 import { IosNoticeReader } from './IosNoticeReader';
+import { useQuietFocus, wrapBackward } from './quiet-focus';
 import { useIosLogin } from './useIosLogin';
 import './ios-login.css';
 import './ios-consent.css';
@@ -44,6 +45,8 @@ export function IosLoginSheet({ onClose }: { onClose: () => void }): JSX.Element
   const [agreed, setAgreed] = useState(false);
   const [missed, setMissed] = useState(false);
   const [reading, setReading] = useState(false);
+  const heading = useRef<HTMLHeadingElement>(null);
+  useQuietFocus(heading);
   const notice = text('notice');
   // 各語言詞序不同：用 {name} 標出連結的位置
   const [before = '', after = ''] = text('agree').split('{name}').map((part) => part.trim());
@@ -60,7 +63,7 @@ export function IosLoginSheet({ onClose }: { onClose: () => void }): JSX.Element
           <div class="modal-overlay open line-login-hint-overlay" id="modal-overlay" />
           <div class="modal open" id="mobile-line-login-hint-modal">
             <div class="modal-header">
-              <h3>{text('title')}</h3>
+              <h3 ref={heading} tabIndex={-1} onKeyDown={wrapBackward}>{text('title')}</h3>
               <button type="button" class="modal-close" aria-label={lt('common.close', '關閉')} disabled={finishing} onClick={cancelIosLogin}>
                 ✕
               </button>

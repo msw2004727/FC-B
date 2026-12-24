@@ -8,6 +8,7 @@ import { Modal } from '@/ui/Modal';
 
 import { IOS_CONSENT_VERSION, IOS_NOTICE_PATH } from './consent-version';
 import { useIosLoginT } from './ios-login-i18n';
+import { useQuietFocus } from './quiet-focus';
 import './ios-consent.css';
 
 export const NOTICE_LOAD_TIMEOUT_MS = 15_000;
@@ -34,6 +35,8 @@ export function IosNoticeReader({ onClose, onWithdraw }: { onClose: () => void; 
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [height, setHeight] = useState(0);
   const observer = useRef<ResizeObserver | null>(null);
+  const body = useRef<HTMLDivElement>(null);
+  useQuietFocus(body, (node) => node.closest<HTMLElement>('.ui-modal__panel'));
 
   useEffect(() => {
     if (state !== 'loading') return undefined;
@@ -63,33 +66,35 @@ export function IosNoticeReader({ onClose, onWithdraw }: { onClose: () => void; 
 
   return (
     <Modal open fullScreenOnMobile title={text('notice')} class="ios-notice" closeOnOverlay={false} onClose={onClose}>
-      {state === 'loading' && <p class="ios-notice-state" role="status">{text('loading')}</p>}
-      {state === 'failed' ? (
-        <div class="ios-notice-state">
-          <p role="alert">{text('noticeFailed')}</p>
-          <button type="button" class="ios-consent-link" onClick={() => { setState('loading'); setAttempt((n) => n + 1); }}>
-            {text('retry')}
-          </button>
-        </div>
-      ) : (
-        <iframe
-          key={attempt}
-          class="ios-notice-frame"
-          style={state === 'ready' && height > 0 ? { height: `${height}px` } : undefined}
-          data-state={state}
-          src={IOS_NOTICE_PATH}
-          title={text('notice')}
-          onLoad={loaded}
-        />
-      )}
-      {onWithdraw && (
-        <section class="ios-withdraw">
-          <h3>{text('withdrawTitle')}</h3>
-          <p>{text('withdrawText')}</p>
-          <p class="ios-withdraw-now">{text('agreedNow')}</p>
-          <button type="button" class="ios-consent-secondary" onClick={onWithdraw}>{text('withdraw')}</button>
-        </section>
-      )}
+      <div ref={body}>
+        {state === 'loading' && <p class="ios-notice-state" role="status">{text('loading')}</p>}
+        {state === 'failed' ? (
+          <div class="ios-notice-state">
+            <p role="alert">{text('noticeFailed')}</p>
+            <button type="button" class="ios-consent-link" onClick={() => { setState('loading'); setAttempt((n) => n + 1); }}>
+              {text('retry')}
+            </button>
+          </div>
+        ) : (
+          <iframe
+            key={attempt}
+            class="ios-notice-frame"
+            style={state === 'ready' && height > 0 ? { height: `${height}px` } : undefined}
+            data-state={state}
+            src={IOS_NOTICE_PATH}
+            title={text('notice')}
+            onLoad={loaded}
+          />
+        )}
+        {onWithdraw && (
+          <section class="ios-withdraw">
+            <h3>{text('withdrawTitle')}</h3>
+            <p>{text('withdrawText')}</p>
+            <p class="ios-withdraw-now">{text('agreedNow')}</p>
+            <button type="button" class="ios-consent-secondary" onClick={onWithdraw}>{text('withdraw')}</button>
+          </section>
+        )}
+      </div>
     </Modal>
   );
 }

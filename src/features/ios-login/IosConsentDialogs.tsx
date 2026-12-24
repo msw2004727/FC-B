@@ -2,7 +2,7 @@
 // 兩個框都沒有 ✕：Esc、返回鍵、點背景都關不掉，只能選一個按鈕。外觀沿用登入框。
 
 import type { ComponentChildren, JSX } from 'preact';
-import { useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 
 import '@/app/MobileLineLoginHintModal.css';
 import { useT } from '@/i18n/i18n';
@@ -15,6 +15,7 @@ import {
   acceptIosConsent, IosConsentError, withdrawIosConsent, type IosConsentErrorKind,
 } from './consent';
 import { useIosLoginT, type IosLoginKey } from './ios-login-i18n';
+import { useQuietFocus, wrapBackward } from './quiet-focus';
 import './ios-login.css';
 import './ios-consent.css';
 
@@ -33,13 +34,15 @@ const kindOf = (err: unknown): IosConsentErrorKind => (err instanceof IosConsent
 function Box({ title, children }: { title: string; children: ComponentChildren }): JSX.Element {
   // 返回鍵關掉的是歷史紀錄那一格；重新掛載一次，框和返回鍵攔截都回來。
   const [round, setRound] = useState(0);
+  const heading = useRef<HTMLHeadingElement>(null);
+  useQuietFocus(heading);
   return (
     <Modal key={round} open title={title} class="ios-login ios-consent-box" closeOnOverlay={false} closeOnEsc={false} onClose={() => setRound((n) => n + 1)}>
       <div class="legacy-ui">
         <div class="modal-overlay open line-login-hint-overlay" id="modal-overlay" />
         <div class="modal open" id="mobile-line-login-hint-modal">
           <div class="modal-header">
-            <h3>{title}</h3>
+            <h3 ref={heading} tabIndex={-1} onKeyDown={wrapBackward}>{title}</h3>
           </div>
           <div class="modal-body line-login-hint-body">{children}</div>
         </div>
