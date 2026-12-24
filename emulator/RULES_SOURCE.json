@@ -7,8 +7,8 @@
   "asiaMainRules": {
     "file": "asia-main.rules",
     "sha256": "cec9a8772f42ef2cd463108c5b52a738a87c3fb48cf2c090a5a039fe821d15e9",
-    "fcCommit": "9e94f20fa",
-    "source": "FC work（觀眾直播後端）9e94f20fa 之上尚未 commit 的 firestore.asia-main.rules：場次底下新增 media/fans 公開清單與 fanOwners 本人歸屬兩段讀取；尚未部署正式 asia-main。後端 commit 後把 fcCommit 改成那一筆",
+    "fcCommit": "613eea41e",
+    "source": "FC work（觀眾直播後端）613eea41e 的 firestore.asia-main.rules：場次底下新增 media/fans 公開清單與 fanOwners 本人歸屬兩段讀取；尚未部署正式 asia-main",
     "copiedAt": "2026-12-24T02:00:00.000Z",
     "note": "規則本文與 source 所記 FC commit 的檔案逐位元組相同。來源記在這裡；寫進規則檔頭會改變 sha256。"
   },
