@@ -8,6 +8,7 @@ import { SportTagPicker } from './SportTagPicker';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { isIosApp } from '@/core/android-app';
 import { useLegacyT } from '@/i18n/i18n';
+import { heldFieldAttrs, warmTextCheck, type HeldField } from '@/features/text-check/gate';
 import { UserTag } from '@/ui/UserTag';
 import type { UserRole } from '@/ui/Avatar';
 import type { EventType } from '../../data/event-create';
@@ -47,6 +48,8 @@ export interface EventFormFieldsProps {
   mode: 'create' | 'edit';
   state: EventFormState;
   onPatch(patch: Partial<EventFormState>): void;
+  /** 公開文字送出前檢查擋下的欄位。 */
+  heldText?: HeldField | null;
   titleLimit: number;
   canToggleRegion: boolean;
   cover: CoverUploadView;
@@ -406,7 +409,10 @@ export function EventFormFields(props: EventFormFieldsProps): JSX.Element {
           maxLength={titleLimit}
           value={state.title}
           onInput={(e) => onPatch({ title: e.currentTarget.value })}
+          onFocus={warmTextCheck}
+          {...heldFieldAttrs(props.heldText, 'title', 'ce-title')}
         />
+        {props.heldText?.field === 'title' && <props.heldText.hold.Note id="ce-title-held" code={props.heldText.hold.code} />}
       </div>
     </>
   );
@@ -602,7 +608,10 @@ export function EventFormFields(props: EventFormFieldsProps): JSX.Element {
           placeholder={lt('例：台北市大安運動中心')}
           value={state.location}
           onInput={(e) => onPatch({ location: e.currentTarget.value })}
+          onFocus={warmTextCheck}
+          {...heldFieldAttrs(props.heldText, 'location', 'ce-location')}
         />
+        {props.heldText?.field === 'location' && <props.heldText.hold.Note id="ce-location-held" code={props.heldText.hold.code} />}
         {/* 站長 11-30 案 B：GPS 未開時座標列整列不顯示（開關在進階功能；只影響畫面，送出照舊）。 */}
         {!(location.statusState === 'disabled' && !location.showClear) && <div class="event-location-control" data-prefix="ce">
           <div class="event-location-state-row">
@@ -1088,7 +1097,10 @@ export function EventFormFields(props: EventFormFieldsProps): JSX.Element {
           placeholder={lt('例如：請自備球鞋、飲用水，遲到15分鐘以上視為缺席...')}
           value={state.notes}
           onInput={(e) => onPatch({ notes: e.currentTarget.value })}
+          onFocus={warmTextCheck}
+          {...heldFieldAttrs(props.heldText, 'notes', 'ce-notes')}
         />
+        {props.heldText?.field === 'notes' && <props.heldText.hold.Note id="ce-notes-held" code={props.heldText.hold.code} />}
       </div>
     </>
   );

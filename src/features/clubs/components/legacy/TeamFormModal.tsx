@@ -19,6 +19,7 @@ import { ActionRingButton, useActionRingControl } from '@/ui/action-ring';
 
 import { SportChangeConfirmDialog } from './SportChangeConfirmDialog';
 import { PlatformGlyph } from './TeamContactGlyph';
+import { heldFieldAttrs, warmTextCheck } from '@/features/text-check/gate';
 import type { TeamFormApi, TeamFormProps } from './use-team-form';
 import { useTeamForm } from './use-team-form';
 import { FRIENDS_ENABLED } from '@/core/hidden-features';
@@ -391,7 +392,10 @@ function TeamFormModalBody(props: TeamFormProps & { open: boolean }): JSX.Elemen
                 placeholder={lt('例：雷霆隊', '例：雷霆隊')}
                 value={api.values.name}
                 onInput={(event) => api.setValue('name', event.currentTarget.value)}
+                onFocus={api.mode === 'edit' ? warmTextCheck : undefined}
+                {...heldFieldAttrs(api.heldText, 'name', 'ct-team-name')}
               />
+              {api.heldText?.field === 'name' && <api.heldText.hold.Note id="ct-team-name-held" code={api.heldText.hold.code} />}
             </div>
 
             <div class="ce-row">
@@ -659,7 +663,10 @@ function TeamFormModalBody(props: TeamFormProps & { open: boolean }): JSX.Elemen
                 placeholder={lt('簡短介紹俱樂部（最多 500 字）', '簡短介紹俱樂部（最多 500 字）')}
                 value={api.values.bio}
                 onInput={(event) => api.setValue('bio', event.currentTarget.value)}
+                onFocus={api.mode === 'edit' ? warmTextCheck : undefined}
+                {...heldFieldAttrs(api.heldText, 'bio', 'ct-team-bio')}
               />
+              {api.heldText?.field === 'bio' && <api.heldText.hold.Note id="ct-team-bio-held" code={api.heldText.hold.code} />}
             </div>
           </div>
         </div>

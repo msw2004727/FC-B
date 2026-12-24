@@ -13,13 +13,17 @@
   border-color: var(--danger);
   box-shadow: none;
 }
+#create-event-modal .ce-row :is(input, textarea)[aria-invalid='true'],
+#create-team-modal .ce-row :is(input, textarea)[aria-invalid='true'] { border-color: var(--danger); box-shadow: none; }
 /* 焦點外框也用紅色，不和紅框疊成兩種顏色；全站焦點外框的選擇器權重高，要用 !important。 */
 .event-comment-form textarea[aria-invalid='true'],
 .event-comment-reply-form input[aria-invalid='true'],
 .nickname-input[aria-invalid='true'],
+.ce-row :is(input, textarea)[aria-invalid='true'],
 #fl-nickname[aria-invalid='true'] { outline-color: var(--danger) !important; }
 /* 回覆列是橫排：錯誤文字換到下一行。 */
 .legacy-ui .event-comment-reply-form.is-held { flex-wrap: wrap; }
 .event-comment-reply-form .text-check-note { flex: 0 0 100%; order: 1; }
 .nickname-card .text-check-note,
+.ce-row > .text-check-note,
 #first-login-modal .text-check-note { margin-top: var(--space-2); }

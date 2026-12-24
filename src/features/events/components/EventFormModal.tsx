@@ -5,6 +5,7 @@ import type { JSX } from 'preact';
 import { createPortal } from 'preact/compat';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { tally } from '@/core/tally';
+import { findHeldField, isTextCheckActive, type HeldField } from '@/features/text-check/gate';
 import { useLegacyT, useT } from '@/i18n/i18n';
 import { pushOverlay } from '@/core/overlay-back';
 import { lockBody } from '@/ui/Modal';
@@ -133,6 +134,10 @@ function toEventForEdit(doc: EventDoc, fallbackId: string): EventForEdit {
   };
 }
 
+/** 送出前要檢查的公開文字；欄位 id 是 ce- 加欄位名。 */
+const HELD_TEXT_FIELDS = ['title', 'location', 'notes'] as const;
+type HeldTextField = (typeof HELD_TEXT_FIELDS)[number];
+
 export function EventFormModal({
   open,
   mode,
@@ -149,6 +154,8 @@ export function EventFormModal({
   const [formState, setFormState] = useState<EventFormState>(() => createDefaultFormState());
   const [generatedEventId, setGeneratedEventId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  /** 公開文字送出前檢查擋下的欄位；改字或換一張表單就不再顯示。 */
+  const [held, setHeld] = useState<(HeldField<HeldTextField> & { session: number }) | null>(null);
   // 建立／儲存鈕的進度環：所有本地檢查通過、真正寫入時才轉，成功打勾後才交給 onSaved 關窗。
   const submitRing = useActionRingControl();
   const [, setSubmitRevision] = useState(0);
@@ -561,6 +568,23 @@ export function EventFormModal({
         mapLocationUpdatedAt: toIsoOrNull(locationValue.mapLocationUpdatedAt),
       };
 
+      // 公開文字送出前檢查：編輯只問有改的欄位；開關關著時 checking 是 null，流程照舊。
+      const holdText = async (): Promise<boolean> => {
+        const before = current.mode === 'edit' ? current.existing as unknown as Record<string, unknown> | null : null;
+        const checking = findHeldField('event', HELD_TEXT_FIELDS
+          .map((field) => ({ field, text: payloadForm[field] }))
+          .filter(({ field, text }) => !before || text !== String(before[field] ?? '').trim()));
+        if (!checking) return false;
+        setHeld(null);
+        submitRing.start();
+        const result = await checking;
+        if (!isCurrent()) return true;
+        if (!result) return false;
+        setHeld({ ...result, text: current.formState[result.field], session: submitSession });
+        focusFormError(panelRef.current, { selector: `#ce-${result.field}`, inAddon: false });
+        return true;
+      };
+
       if (mode === 'edit' && existing) {
         const targetId = current.formState.eventId ?? existing.id ?? existing._docId ?? existing.docId ?? '';
         const existingForEdit = toEventForEdit(existing, targetId);
@@ -577,6 +601,7 @@ export function EventFormModal({
         }
 
         // 照 A handleCreateEvent：加值欄位由表單送出，資料層依權限移除 updates。
+        if (isTextCheckActive() && await holdText()) return;
         submitRing.start();
         const result = await updateEventBasics(existingForEdit, payloadForm, ctx);
         if (!isCurrent()) return;
@@ -618,6 +643,8 @@ export function EventFormModal({
           title: payloadForm.title,
           count: 1,
         });
+      } else if (isTextCheckActive() && await holdText()) {
+        return;
       } else if (submitDates) {
         // 照 A handleCreateEvent 多日期分支＋addEventsAtomic：一次 transaction 建立多場。
         const ids = submitDates.map((date) => {
@@ -774,6 +801,7 @@ export function EventFormModal({
             mode={mode}
             state={formState}
             onPatch={patch}
+            heldText={held && held.session === sessionRef.current && held.text === formState[held.field] ? held : null}
             titleLimit={EVENT_TITLE_LIMIT}
             canToggleRegion={canToggleRegion}
             cover={cover.view}

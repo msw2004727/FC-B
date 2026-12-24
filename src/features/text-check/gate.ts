@@ -77,6 +77,11 @@ export function isTextCheckOn(): boolean {
   return enabled;
 }
 
+/** 開著，或開關還在讀；false＝完全照原本流程，不必多等一輪。 */
+export function isTextCheckActive(): boolean {
+  return enabled || reading !== null;
+}
+
 /** 逾時、離線、其他錯誤一律放行（伺服器端還有後續處理），每台裝置每天最多回報一次，不帶內文。 */
 async function screen(kind: CheckPublicTextKind, texts: string[]): Promise<TextHold | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -107,13 +112,48 @@ export function writeWithTextCheck<T>(
   kind: CheckPublicTextKind, texts: readonly string[], write: () => Promise<T>,
 ): Promise<T> {
   const wanted = texts.filter((text) => text.trim());
-  if (!wanted.length || (!enabled && !reading)) return write();
+  if (!wanted.length || !isTextCheckActive()) return write();
   return withSubmitting('text-check', async () => {
     await reading;
     const hold = enabled ? await screen(kind, wanted) : null;
     if (hold) throw new TextHeldError(hold);
     return write();
   });
+}
+
+/** 表單裡被擋下的那一欄；text＝送出當時欄位裡的字，欄位值和它不同就不再顯示。 */
+export interface HeldField<F extends string = string> {
+  field: F;
+  text: string;
+  hold: TextHold;
+}
+
+/** 一次檢查多欄；伺服器不說是哪一欄，擋下而且不只一欄時再各問一次找出來。 */
+async function locate<F extends string>(kind: CheckPublicTextKind, fields: { field: F; text: string }[]): Promise<HeldField<F> | null> {
+  await reading;
+  if (!enabled) return null;
+  const hold = await screen(kind, fields.map((item) => item.text));
+  if (!hold) return null;
+  if (fields.length > 1 && hold.code !== 'rate') {
+    const each = await Promise.all(fields.map((item) => screen(kind, [item.text])));
+    const index = each.findIndex((item) => item !== null && item.code !== 'rate');
+    if (index >= 0) return { ...fields[index]!, hold: each[index]! };
+  }
+  return { ...fields[0]!, hold };
+}
+
+/** 給多欄表單：回 null＝不必等（關著或沒有要檢查的字），照原本流程寫入；結果 null＝放行。 */
+export function findHeldField<F extends string>(
+  kind: CheckPublicTextKind, fields: readonly { field: F; text: string }[],
+): Promise<HeldField<F> | null> | null {
+  const wanted = fields.filter((item) => item.text.trim());
+  if (!wanted.length || !isTextCheckActive()) return null;
+  return withSubmitting('text-check', () => locate(kind, wanted));
+}
+
+/** 被擋欄位的屬性；提示的 id 是欄位 id 加 -held。 */
+export function heldFieldAttrs(held: HeldField | null | undefined, field: string, id: string) {
+  return held?.field === field ? { 'aria-invalid': true, 'aria-describedby': `${id}-held` } as const : {};
 }
 
 /** 測試用。 */
