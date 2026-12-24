@@ -12,7 +12,7 @@ import { isSubmitting, _resetSubmitGuardForTest } from '@/core/submit-guard';
 import { setLocale } from '@/i18n/i18n';
 import { LOCALES } from '@/i18n/locales';
 import {
-  _resetTextCheckForTest, isTextCheckOn, TEXT_CHECK_FLAG_TIMEOUT_MS, TEXT_CHECK_TIMEOUT_MS, TextHeldError,
+  _resetTextCheckForTest, findHeldField, isTextCheckActive, TEXT_CHECK_FLAG_TIMEOUT_MS, TEXT_CHECK_TIMEOUT_MS, TextHeldError,
   warmTextCheck, writeWithTextCheck, type TextHold, type TextHoldCode,
 } from './gate';
 
@@ -62,34 +62,74 @@ describe('開關', () => {
     expect(write).toHaveBeenCalledTimes(1);
     expect(isSubmitting()).toBe(false);
     await expect(result).resolves.toBe('done');
-    expect(isTextCheckOn()).toBe(false);
+    expect(isTextCheckActive()).toBe(false);
     expect(mock.call).not.toHaveBeenCalled();
     expect(mock.report).not.toHaveBeenCalled();
     await focus();
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it('沒點過輸入框：不讀開關，同一輪就寫入', () => {
-    const write = vi.fn(async () => undefined);
+  it('沒點過輸入框就送出：先讀一次開關，關著照樣寫入；之後同一輪就寫入、不再讀', async () => {
+    flag({ textCheck: false });
+    const write = vi.fn(async () => 'done');
+    const result = writeWithTextCheck('comment', ['甲乙丙'], write);
+    expect(write).not.toHaveBeenCalled();
+    expect(isSubmitting()).toBe(true);
+    await expect(result).resolves.toBe('done');
     void writeWithTextCheck('comment', ['甲乙丙'], write);
+    expect(write).toHaveBeenCalledTimes(2);
+    expect(findHeldField('event', [{ field: 'title', text: '甲乙丙' }])).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(mock.call).not.toHaveBeenCalled();
+    expect(mock.report).not.toHaveBeenCalled();
+  });
+
+  it('沒點過輸入框就送出：開著就檢查', async () => {
+    flag({ textCheck: true });
+    mock.call.mockResolvedValue({ ok: false, code: 'CONTENT_REVISE' });
+    const write = vi.fn();
+    expect((await held(writeWithTextCheck('comment', ['戊己'], write))).code).toBe('revise');
+    expect(write).not.toHaveBeenCalled();
+    _resetTextCheckForTest();
+    expect((await findHeldField('event', [{ field: 'title', text: '戊己' }]))?.field).toBe('title');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('沒有要檢查的字：不讀開關，同一輪就寫入', () => {
+    const write = vi.fn(async () => undefined);
+    void writeWithTextCheck('nickname', [' '], write);
     expect(write).toHaveBeenCalledTimes(1);
+    expect(findHeldField('event', [{ field: 'title', text: '' }])).toBeNull();
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('上次讀失敗：送出時再讀，讀到開著就檢查', async () => {
+    fetchMock.mockRejectedValueOnce(new Error('offline'));
+    await focus();
+    flag({ textCheck: true });
+    mock.call.mockResolvedValue({ ok: false, code: 'CONTENT_BLOCKED' });
+    const write = vi.fn();
+    expect((await held(writeWithTextCheck('comment', ['甲乙丙'], write))).code).toBe('blocked');
+    expect(write).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it.each([
     ['連不上', () => fetchMock.mockRejectedValueOnce(new Error('offline'))],
     ['不是 200', () => fetchMock.mockResolvedValueOnce({ ok: false, json: async () => ({ textCheck: true }) })],
     ['內容壞掉', () => fetchMock.mockResolvedValueOnce({ ok: true, json: async () => { throw new Error('bad'); } })],
-  ])('讀開關%s＝關；下次點進輸入框再讀一次', async (_name, fail) => {
+  ])('讀開關%s：送出時再讀一次，仍失敗就照樣寫入；下次點進輸入框再讀', async (_name, fail) => {
+    fail();
     fail();
     await focus();
     const write = vi.fn(async () => undefined);
     await writeWithTextCheck('comment', ['甲乙丙'], write);
     expect(write).toHaveBeenCalledTimes(1);
     expect(mock.call).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
     flag({ textCheck: true });
     await focus();
-    expect(isTextCheckOn()).toBe(true);
+    expect(warms()).toHaveLength(1);
   });
 
   it('開關還在讀就按送出：等讀完，開著照樣檢查', async () => {
@@ -100,6 +140,7 @@ describe('開關', () => {
     const result = writeWithTextCheck('comment', ['戊己'], write);
     await tick();
     expect(write).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
     mock.call.mockResolvedValue({ ok: false, code: 'CONTENT_REVISE' });
     answer({ ok: true, json: async () => ({ textCheck: true }) });
     expect((await held(result)).code).toBe('revise');

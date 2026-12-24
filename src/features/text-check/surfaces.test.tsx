@@ -24,7 +24,6 @@ import { _resetTextCheckForTest } from './gate';
 
 const REVISE = '內容含有不適當的字詞，請修改後再送出。';
 const BLOCKED = '這則內容無法送出。';
-let on = true;
 /** 假伺服器：甲乙丙＝一級、戊己＝二級。 */
 const server = async (_name: string, req: { warm?: boolean; texts?: string[] }): Promise<unknown> => {
   if (req.warm) return { ok: true, warm: true };
@@ -36,6 +35,40 @@ const checks = () => mock.call.mock.calls.map(([, req]) => req as { warm?: boole
 const pause = () => new Promise<void>((done) => { setTimeout(done, 20); });
 /** 連延後載入的檢查模組一起等，機器忙時也不會太早斷言。 */
 const settle = () => act(async () => { await pause(); await vi.dynamicImportSettled(); await pause(); });
+type Flag = 'on' | 'off' | 'fail' | 'hang';
+let mode: Flag = 'on';
+/** hang：一直沒回應，直到 gate 的 3 秒上限中止。 */
+const readConfig = (_url: string, init: { signal: AbortSignal }): Promise<unknown> => {
+  if (mode === 'fail') return Promise.reject(new Error('offline'));
+  if (mode === 'hang') return new Promise((_done, fail) => { init.signal.addEventListener('abort', () => fail(new Error('aborted'))); });
+  return Promise.resolve({ ok: true, json: async () => ({ textCheck: mode === 'on' }) });
+};
+/** 沒點過輸入框就送出：按兩下，開關只讀一次；hang 時等滿 3 秒前不寫入。 */
+async function pressTwice(press: () => void, write: { mock: { calls: unknown[][] } }): Promise<void> {
+  expect(fetch).not.toHaveBeenCalled();
+  if (mode !== 'hang') {
+    press();
+    press();
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    await settle();
+  } else {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      press();
+      // 表單送出前會等重新繪製，act 結束才會畫，多跑幾輪到開始讀開關。
+      for (let i = 0; i < 5; i += 1) await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+      expect(fetch).toHaveBeenCalledTimes(1);
+      await act(async () => { await vi.advanceTimersByTimeAsync(2900); });
+      press();
+      expect(write.mock.calls).toHaveLength(0);
+      await act(async () => { await vi.advanceTimersByTimeAsync(200); });
+    } finally {
+      vi.useRealTimers();
+    }
+  }
+  expect(fetch).toHaveBeenCalledTimes(1);
+}
+const MODES: Flag[] = ['on', 'off', 'fail', 'hang'];
 function hold(): () => Promise<void> {
   let go!: () => void;
   const gate = new Promise<void>((done) => { go = done; });
@@ -67,14 +100,14 @@ beforeEach(async () => {
   await setLocale('zh-TW');
   _resetTextCheckForTest();
   toast.clear();
-  on = true;
+  mode = 'on';
   mock.call.mockReset().mockImplementation(server);
   mock.load.mockReset().mockResolvedValue([mapComment('c1', { body: '週六見' }, ''), mapComment('c2', { body: '收到' }, '')]);
   mock.submit.mockReset().mockResolvedValue(undefined);
   mock.reply.mockReset().mockResolvedValue(undefined);
   mock.saveNickname.mockReset().mockImplementation(async (_uid: string, name: string) => name);
   mock.saveFirst.mockReset().mockResolvedValue({});
-  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ textCheck: on }) })));
+  vi.stubGlobal('fetch', vi.fn(readConfig));
 });
 afterEach(() => {
   cleanup();
@@ -92,7 +125,7 @@ describe('留言', () => {
   const replyBox = (id: string) => document.querySelector<HTMLInputElement>(`#event-comment-reply-${id} input`)!;
 
   it('開關關著：同一輪就送出，沒有任何檢查呼叫，畫面屬性不變', async () => {
-    on = false;
+    mode = 'off';
     await open();
     const before = box().closest('form')!.outerHTML;
     await type(box(), '甲乙丙');
@@ -139,6 +172,29 @@ describe('留言', () => {
     await release();
     expect(mock.submit.mock.calls[0]![1]).toBe('第一則');
     await waitFor(() => expect(box().value).toBe('第一則還有'));
+  });
+
+  it.each(MODES)('沒點過輸入框就送出，開關 %s：連按只送一次', async (state) => {
+    mode = state;
+    await open();
+    fireEvent.input(box(), { target: { value: '甲乙丙' } });
+    await pressTwice(() => { fireEvent.submit(box().closest('form')!); }, mock.submit);
+    expect(checks()).toHaveLength(state === 'on' ? 1 : 0);
+    expect(mock.submit).toHaveBeenCalledTimes(state === 'on' ? 0 : 1);
+    if (state === 'on') await expectHeld(box(), '甲乙丙', BLOCKED);
+    else await waitFor(() => expect(box().value).toBe(''));
+  });
+
+  it('等開關時改字：讀到關著，寫入按下那份，新打的字留著', async () => {
+    mode = 'off';
+    await open();
+    fireEvent.input(box(), { target: { value: '第一則' } });
+    fireEvent.submit(box().closest('form')!);
+    fireEvent.input(box(), { target: { value: '第一則還有' } });
+    await settle();
+    expect(mock.submit.mock.calls[0]![1]).toBe('第一則');
+    await waitFor(() => expect(getToasts().length).toBeGreaterThan(0));
+    expect(box().value).toBe('第一則還有');
   });
 
   it('多次點進輸入框只暖機一次', async () => {
@@ -230,7 +286,7 @@ describe('個人頁暱稱', () => {
   });
 
   it('開關關著：不呼叫，照樣儲存', async () => {
-    on = false;
+    mode = 'off';
     await save('甲乙丙');
     expect(mock.call).not.toHaveBeenCalled();
     expect(mock.saveNickname).toHaveBeenCalledWith('U', '甲乙丙');
@@ -271,6 +327,23 @@ describe('首次登入暱稱', () => {
     expect(mock.saveFirst.mock.calls[0]![1]).toMatchObject({ displayName: '改過' });
   });
 
+  it.each(MODES)('沒點過輸入框就送出，開關 %s：連按只送一次', async (state) => {
+    mode = state;
+    render(
+      <LegacyFirstLoginModal
+        uid="U" initial={{ gender: '', birthday: '', region: '', email: '' }}
+        nickname={{ initial: '小傑', text: (key) => key }} onClose={onClose} onSaved={vi.fn()}
+      />,
+    );
+    fireEvent.input(box(), { target: { value: '甲乙丙' } });
+    fireEvent.click(document.getElementById('fl-legal-consent')!);
+    await settle();
+    await pressTwice(() => { fireEvent.click(document.querySelector('.fl-submit-btn')!); }, mock.saveFirst);
+    expect(checks()).toHaveLength(state === 'on' ? 1 : 0);
+    expect(mock.saveFirst).toHaveBeenCalledTimes(state === 'on' ? 0 : 1);
+    if (state === 'on') await expectHeld(box(), '甲乙丙', BLOCKED);
+  });
+
   it.each([['沒動過', null], ['點進去但整理後相同', ' 小傑 ']])('暱稱%s：不檢查，照樣儲存', async (_name, value) => {
     await submit(value);
     expect(checks()).toEqual([]);
@@ -278,7 +351,7 @@ describe('首次登入暱稱', () => {
   });
 
   it('開關關著：不呼叫，照樣儲存', async () => {
-    on = false;
+    mode = 'off';
     await submit('甲乙丙');
     expect(mock.call).not.toHaveBeenCalled();
     expect(mock.saveFirst).toHaveBeenCalledTimes(1);

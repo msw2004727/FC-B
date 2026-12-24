@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mock = vi.hoisted(() => ({ call: vi.fn(), update: vi.fn(), create: vi.fn(), team: vi.fn(), fields: null as null | { onPatch(patch: object): void } }));
+const mock = vi.hoisted(() => ({ call: vi.fn(), update: vi.fn(), create: vi.fn(), team: vi.fn(), fields: null as null | { onPatch(patch: object): void }, templates: [] as unknown[] }));
 vi.mock('@/features/events/components/event-form/EventFormFields', async (original) => {
   const actual = await original<typeof import('@/features/events/components/event-form/EventFormFields')>();
   return { ...actual, EventFormFields: (props: Parameters<typeof actual.EventFormFields>[0]) => { mock.fields = props; return actual.EventFormFields(props); } };
@@ -11,7 +11,7 @@ vi.mock('@/data/callables', async (original) => ({ ...(await original<object>())
 vi.mock('@/features/events/data/event-create', async (original) => ({
   ...(await original<object>()), newEventId: () => 'ce_test_1', updateEventBasics: mock.update, createEvent: mock.create,
 }));
-vi.mock('@/features/events/data/event-templates', async (original) => ({ ...(await original<object>()), loadEventTemplates: async () => [] }));
+vi.mock('@/features/events/data/event-templates', async (original) => ({ ...(await original<object>()), loadEventTemplates: async () => mock.templates }));
 vi.mock('@/features/events/data/user-directory', async (original) => ({
   ...(await original<object>()), getUserDirectory: () => [], loadUserDirectory: async () => true,
 }));
@@ -28,7 +28,6 @@ import { _resetTextCheckForTest } from './gate';
 
 const REVISE = '內容含有不適當的字詞，請修改後再送出。';
 const BLOCKED = '這則內容無法送出。';
-let on = true;
 const viewer = {
   uid: 'host', displayName: '團主', role: 'super_admin', roleLevel: 9, capabilities: [], teamIds: new Set<string>(),
   hasPermission: () => true, permissionSources: { rolePermissions: [], userGrants: [], customRoles: [] },
@@ -44,6 +43,40 @@ const checks = () => mock.call.mock.calls.filter(([name]) => name === 'checkPubl
   .map(([, req]) => req as { warm?: boolean; texts?: string[] }).filter((req) => !req.warm);
 const pause = () => new Promise<void>((done) => { setTimeout(done, 20); });
 const settle = () => act(async () => { await pause(); await vi.dynamicImportSettled(); await pause(); });
+type Flag = 'on' | 'off' | 'fail' | 'hang';
+let mode: Flag = 'on';
+/** hang：一直沒回應，直到 gate 的 3 秒上限中止。 */
+const readConfig = (_url: string, init: { signal: AbortSignal }): Promise<unknown> => {
+  if (mode === 'fail') return Promise.reject(new Error('offline'));
+  if (mode === 'hang') return new Promise((_done, fail) => { init.signal.addEventListener('abort', () => fail(new Error('aborted'))); });
+  return Promise.resolve({ ok: true, json: async () => ({ textCheck: mode === 'on' }) });
+};
+/** 沒點過輸入框就送出：按兩下，開關只讀一次；hang 時等滿 3 秒前不寫入。 */
+async function pressTwice(press: () => void, write: { mock: { calls: unknown[][] } }): Promise<void> {
+  expect(fetch).not.toHaveBeenCalled();
+  if (mode !== 'hang') {
+    press();
+    press();
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    await settle();
+  } else {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      press();
+      // 表單送出前會等重新繪製，act 結束才會畫，多跑幾輪到開始讀開關。
+      for (let i = 0; i < 5; i += 1) await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+      expect(fetch).toHaveBeenCalledTimes(1);
+      await act(async () => { await vi.advanceTimersByTimeAsync(2900); });
+      press();
+      expect(write.mock.calls).toHaveLength(0);
+      await act(async () => { await vi.advanceTimersByTimeAsync(200); });
+    } finally {
+      vi.useRealTimers();
+    }
+  }
+  expect(fetch).toHaveBeenCalledTimes(1);
+}
+const MODES: Flag[] = ['on', 'off', 'fail', 'hang'];
 async function type(id: string, value: string): Promise<void> {
   act(() => { field(id).focus(); });
   fireEvent.input(field(id), { target: { value } });
@@ -69,7 +102,8 @@ beforeEach(async () => {
   await setLocale('zh-TW');
   _resetTextCheckForTest();
   toast.clear();
-  on = true;
+  mode = 'on';
+  mock.templates = [];
   mock.call.mockReset().mockImplementation(async (_name: string, req: { warm?: boolean; texts?: string[] }) => {
     const all = (req.texts ?? []).join('\n');
     if (all.includes('甲乙丙')) return { ok: false, code: 'CONTENT_BLOCKED' };
@@ -78,7 +112,7 @@ beforeEach(async () => {
   mock.update.mockReset().mockResolvedValue({ updates: {}, addonsStripped: false, capacityChange: null });
   mock.create.mockReset().mockResolvedValue({ eventId: 'ce_test_1', addonsStripped: false });
   mock.team.mockReset().mockResolvedValue({ ok: true, teamId: 'tm_1', roleSyncOk: true });
-  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ textCheck: on }) })));
+  vi.stubGlobal('fetch', vi.fn(readConfig));
 });
 afterEach(() => {
   cleanup();
@@ -126,7 +160,7 @@ describe('活動編輯', () => {
   });
 
   it('開關關著：不呼叫，照樣儲存', async () => {
-    on = false;
+    mode = 'off';
     await open();
     await type('ce-title', '甲乙丙');
     await save();
@@ -155,6 +189,32 @@ describe('活動建立', () => {
     expect(mock.create).not.toHaveBeenCalled();
   });
 
+  it.each(MODES)('套範本後直接送出，開關 %s：連按只送一次', async (state) => {
+    mode = state;
+    mock.templates = [{
+      id: 'tp_1', _docId: 'tp_1', name: '週賽', title: '甲乙丙', type: 'play', location: '台中', fee: 0, max: 20, minAge: 0, notes: '帶水',
+      sportTag: 'football', genderRestrictionEnabled: false, allowedGender: '', privateEvent: false, socialLinksEnabled: false, socialLinks: {},
+      earlyBirdEnabled: false, earlyBirdCost: 0, regionEnabled: true, region: '中部', cities: ['台中市'], ownerUid: 'host', ownerName: '團主',
+    }];
+    render(<EventFormModal open mode="create" viewer={viewer} onClose={vi.fn()} onSaved={vi.fn()} />);
+    fireEvent.click(await screen.findByText('週賽'));
+    await settle();
+    act(() => mock.fields!.onPatch({ dateVal: '2099-12-31', startTime: '14:00', endTime: '16:00' }));
+    await settle();
+    toast.clear();
+    expect(field('ce-title').value).toBe('甲乙丙');
+    await pressTwice(() => { fireEvent.click(field('ce-submit-btn')); }, mock.create);
+    if (state !== 'on') await waitFor(() => expect(mock.create).toHaveBeenCalled());
+    await settle();
+    await settle();
+    expect(mock.create).toHaveBeenCalledTimes(state === 'on' ? 0 : 1);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    if (state === 'on') {
+      expect(checks()[0]).toEqual({ kind: 'event', texts: ['甲乙丙', '台中', '帶水'] });
+      await expectHeld('ce-title', '甲乙丙', BLOCKED);
+    } else expect(checks()).toEqual([]);
+  });
+
   it('放行：問一次、建立一次', async () => {
     await fill('週六足球');
     await waitFor(() => expect(mock.create).toHaveBeenCalledTimes(1));
@@ -163,7 +223,7 @@ describe('活動建立', () => {
 });
 
 describe('俱樂部編輯', () => {
-  const team = { id: 'tm_1', name: '雷霆隊', bio: '週末踢球', captainUid: 'host', type: 'leisure', region: '台中市', sportTag: 'football' };
+  const team = { id: 'tm_1', name: '雷霆隊', nameEn: 'Thunder', bio: '週末踢球', captainUid: 'host', type: 'leisure', region: '台中市', sportTag: 'football' };
   const onSaved = vi.fn();
   const open = async () => {
     onSaved.mockReset();
@@ -181,6 +241,38 @@ describe('俱樂部編輯', () => {
     expect(mock.team).not.toHaveBeenCalled();
   });
 
+  it.each(MODES)('沒點過輸入框就送出，開關 %s：連按只送一次', async (state) => {
+    mode = state;
+    await open();
+    fireEvent.input(field('ct-team-name'), { target: { value: '甲乙丙' } });
+    await settle();
+    await pressTwice(() => { fireEvent.click(field('ct-team-save-btn')); }, mock.team);
+    expect(checks()).toHaveLength(state === 'on' ? 1 : 0);
+    if (state !== 'on') await waitFor(() => expect(mock.team).toHaveBeenCalled());
+    await settle();
+    await settle();
+    expect(mock.team).toHaveBeenCalledTimes(state === 'on' ? 0 : 1);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    if (state === 'on') await expectHeld('ct-team-name', '甲乙丙', BLOCKED);
+  });
+
+  it('只改英文名稱：擋下時標在英文名稱', async () => {
+    await open();
+    await type('ct-team-name-en', '戊己 FC');
+    await save();
+    await expectHeld('ct-team-name-en', '戊己 FC', REVISE);
+    expect(checks()).toEqual([{ kind: 'team', texts: ['戊己 FC'] }]);
+    expect(mock.team).not.toHaveBeenCalled();
+  });
+
+  it('公開文字都沒改：不讀開關、不問，照樣儲存', async () => {
+    await open();
+    fireEvent.click(field('ct-team-save-btn'));
+    await waitFor(() => expect(mock.team).toHaveBeenCalledTimes(1));
+    expect(fetch).not.toHaveBeenCalled();
+    expect(checks()).toEqual([]);
+  });
+
   it('放行：儲存一次', async () => {
     await open();
     await type('ct-team-name', '閃電隊');
@@ -190,7 +282,7 @@ describe('俱樂部編輯', () => {
   });
 
   it('開關關著：不呼叫，照樣儲存', async () => {
-    on = false;
+    mode = 'off';
     await open();
     await type('ct-team-name', '甲乙丙');
     await save();

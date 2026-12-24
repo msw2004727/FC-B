@@ -406,7 +406,10 @@ function TeamFormModalBody(props: TeamFormProps & { open: boolean }): JSX.Elemen
                 placeholder={lt('例：Thunder FC', '例：Thunder FC')}
                 value={api.values.nameEn}
                 onInput={(event) => api.setValue('nameEn', event.currentTarget.value)}
+                onFocus={api.mode === 'edit' ? warmTextCheck : undefined}
+                {...heldFieldAttrs(api.heldText, 'nameEn', 'ct-team-name-en')}
               />
+              {api.heldText?.field === 'nameEn' && <api.heldText.hold.Note id="ct-team-name-en-held" code={api.heldText.hold.code} />}
             </div>
 
             <div class="ce-row" style="display:flex;gap:.5rem">

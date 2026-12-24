@@ -568,7 +568,7 @@ export function EventFormModal({
         mapLocationUpdatedAt: toIsoOrNull(locationValue.mapLocationUpdatedAt),
       };
 
-      // 公開文字送出前檢查：編輯只問有改的欄位；開關關著時 checking 是 null，流程照舊。
+      // 公開文字送出前檢查：編輯只問有改的欄位；確定關著時不進來，流程照舊。
       const holdText = async (): Promise<boolean> => {
         const before = current.mode === 'edit' ? current.existing as unknown as Record<string, unknown> | null : null;
         const checking = findHeldField('event', HELD_TEXT_FIELDS

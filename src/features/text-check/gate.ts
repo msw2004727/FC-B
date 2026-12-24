@@ -1,6 +1,6 @@
 // 公開文字送出前檢查：開關、暖機與「檢查過才寫入」。真正的檢查與字典在 check.tsx，開關開著才下載。
 // 開關是 public/runtime-config.json 的 textCheck：沒有、不是 true、讀不到都算關；關著時直接執行原本的寫入。
-// 開關在會員第一次點進輸入框時才讀，只看不寫的人不會多一次請求。
+// 開關在會員第一次點進輸入框時才讀，只看不寫的人不會多一次請求；沒讀成功就按送出（例如套範本），送出時先讀一次。
 import type { ComponentType } from 'preact';
 
 import { reportLimitOncePerDay } from '@/core/limit-report';
@@ -29,7 +29,7 @@ export class TextHeldError extends Error {
 }
 
 let enabled = false;
-/** 讀成功過，這一頁不再讀；讀失敗則下次點進輸入框再試。 */
+/** 讀成功過，這一頁不再讀；讀失敗則下次點進輸入框或送出時再試。 */
 let settled = false;
 let reading: Promise<void> | null = null;
 let warmed = false;
@@ -49,6 +49,11 @@ async function readFlag(): Promise<void> {
   }
 }
 
+/** 還沒讀成功就讀一次；正在讀就等同一個請求。 */
+async function ensureFlag(): Promise<void> {
+  if (!settled) await (reading ??= readFlag().finally(() => { reading = null; }));
+}
+
 async function loadCheck(): Promise<typeof import('./check')> {
   const mod = await import('./check');
   // 換版守門攔下載入失敗時會回空值。
@@ -57,7 +62,7 @@ async function loadCheck(): Promise<typeof import('./check')> {
 }
 
 async function warm(): Promise<void> {
-  if (!settled) await (reading ??= readFlag().finally(() => { reading = null; }));
+  await ensureFlag();
   if (!enabled || warmed) return;
   warmed = true;
   try {
@@ -73,13 +78,9 @@ export function warmTextCheck(): void {
   warm().catch(() => undefined);
 }
 
-export function isTextCheckOn(): boolean {
-  return enabled;
-}
-
-/** 開著，或開關還在讀；false＝完全照原本流程，不必多等一輪。 */
+/** 開著，或開關還沒讀成功；false＝確定關著，完全照原本流程，不必多等一輪。 */
 export function isTextCheckActive(): boolean {
-  return enabled || reading !== null;
+  return enabled || !settled;
 }
 
 /** 逾時、離線、其他錯誤一律放行（伺服器端還有後續處理），每台裝置每天最多回報一次，不帶內文。 */
@@ -106,7 +107,7 @@ async function screen(kind: CheckPublicTextKind, texts: string[]): Promise<TextH
 
 /**
  * 先檢查 texts，放行才執行 write；擋下丟 TextHeldError。texts 與 write 要用按下當時的同一份文字。
- * 關著或沒有要檢查的字：直接執行 write。檢查到寫完都算送出中，不會被強制更新打斷。
+ * 確定關著或沒有要檢查的字：直接執行 write。檢查到寫完都算送出中，不會被強制更新打斷。
  */
 export function writeWithTextCheck<T>(
   kind: CheckPublicTextKind, texts: readonly string[], write: () => Promise<T>,
@@ -114,7 +115,7 @@ export function writeWithTextCheck<T>(
   const wanted = texts.filter((text) => text.trim());
   if (!wanted.length || !isTextCheckActive()) return write();
   return withSubmitting('text-check', async () => {
-    await reading;
+    await ensureFlag();
     const hold = enabled ? await screen(kind, wanted) : null;
     if (hold) throw new TextHeldError(hold);
     return write();
@@ -130,7 +131,7 @@ export interface HeldField<F extends string = string> {
 
 /** 一次檢查多欄；伺服器不說是哪一欄，擋下而且不只一欄時再各問一次找出來。 */
 async function locate<F extends string>(kind: CheckPublicTextKind, fields: { field: F; text: string }[]): Promise<HeldField<F> | null> {
-  await reading;
+  await ensureFlag();
   if (!enabled) return null;
   const hold = await screen(kind, fields.map((item) => item.text));
   if (!hold) return null;
@@ -142,7 +143,7 @@ async function locate<F extends string>(kind: CheckPublicTextKind, fields: { fie
   return { ...fields[0]!, hold };
 }
 
-/** 給多欄表單：回 null＝不必等（關著或沒有要檢查的字），照原本流程寫入；結果 null＝放行。 */
+/** 給多欄表單：回 null＝不必等（確定關著或沒有要檢查的字），照原本流程寫入；結果 null＝放行。 */
 export function findHeldField<F extends string>(
   kind: CheckPublicTextKind, fields: readonly { field: F; text: string }[],
 ): Promise<HeldField<F> | null> | null {

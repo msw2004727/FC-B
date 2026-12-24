@@ -93,7 +93,8 @@ describe('M-093 留言區', () => {
     const form = input.closest('form')!;
     fireEvent.submit(form);
     fireEvent.submit(form);
-    expect(mock.submit).toHaveBeenCalledTimes(1);
+    // 第一次送出會先讀「公開文字送出前檢查」的開關，讀完才寫入。
+    await waitFor(() => expect(mock.submit).toHaveBeenCalledTimes(1));
     expect(mock.submit).toHaveBeenCalledWith(expect.objectContaining({
       eventDocId: 'document-event',
       event: expect.objectContaining({ id: 'public-event' }),

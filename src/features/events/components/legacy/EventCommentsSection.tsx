@@ -8,7 +8,7 @@ import { ActionRingButton, useActionRingControl, type ActionRingControl } from '
 import { CommentMoreMenu, confirmDeleteOwnComment, toastCommentDeleted } from '@/features/moderation/components/menus';
 import { CollapsedRow } from '@/features/moderation/components/CollapsedRow';
 import { useBlocks } from '@/features/moderation/data/use-blocks';
-import { isTextCheckOn, TextHeldError, warmTextCheck, writeWithTextCheck, type TextHold } from '@/features/text-check/gate';
+import { isTextCheckActive, TextHeldError, warmTextCheck, writeWithTextCheck, type TextHold } from '@/features/text-check/gate';
 import {
   buildLikerSummary,
   canManageComments,
@@ -341,9 +341,9 @@ function CommentsSession(props: EventCommentsSectionProps): JSX.Element {
     schedule(() => (replyTo ? replyInputs.current.get(replyTo) : input.current)?.focus(), 0);
   }
 
-  /** 檢查期間又改過字：框內已經不是送出去的那份，不清掉。關著時照舊一律清。 */
-  const editedSince = (field: { value: string } | null | undefined, sent: string): boolean =>
-    isTextCheckOn() && !!field && field.value !== sent;
+  /** 送出時要多等（checked）而且等的期間又改過字：框內已經不是送出去的那份，不清掉。確定關著時照舊一律清。 */
+  const editedSince = (checked: boolean, field: { value: string } | null | undefined, sent: string): boolean =>
+    checked && !!field && field.value !== sent;
 
   /** ring：送出鈕的進度環；holdCheck＝成功後會收起輸入框，先等 ✓ 停留完再收。 */
   async function write(
@@ -385,10 +385,11 @@ function CommentsSession(props: EventCommentsSectionProps): JSX.Element {
 
   function submit(): void {
     clearHeld('comment');
+    const checked = isTextCheckActive();
     write('comment', () => writeWithTextCheck('comment', [body.trim()],
       () => submitEventComment(current.current, body, privateComment)),
       ft('detail.comments.commentSent'), ft('detail.comments.commentFailed'), () => {
-        if (editedSince(input.current, body)) return;
+        if (editedSince(checked, input.current, body)) return;
         setBody('');
         setPrivateComment(false);
       }, commentRing).catch(() => message(ft('detail.comments.commentFailed')));
@@ -407,11 +408,12 @@ function CommentsSession(props: EventCommentsSectionProps): JSX.Element {
     }
     const text = replyBodies[commentId] || '';
     clearHeld(`reply:${commentId}`);
+    const checked = isTextCheckActive();
     setReplyRingId(commentId);
     write(`reply:${commentId}`,
       () => writeWithTextCheck('reply', [text.trim()], () => submitEventCommentReply(current.current, comment, text)),
       ft('detail.comments.replySent'), ft('detail.comments.replyFailed'), () => {
-        if (editedSince(replyInputs.current.get(commentId), text)) return;
+        if (editedSince(checked, replyInputs.current.get(commentId), text)) return;
         setReplyBodies((previous) => ({ ...previous, [commentId]: '' }));
         setOpenReplies((previous) => {
           const next = new Set(previous);
