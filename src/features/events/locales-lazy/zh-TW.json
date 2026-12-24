@@ -482,5 +482,19 @@
       "maleLimit": "男性限制",
       "femaleLimit": "女性限制"
     }
+  },
+  "calendar": {
+    "saved": "已加入行事曆",
+    "failed": "無法開啟行事曆，請稍後再試",
+    "busy": "目前有其他畫面開啟中",
+    "notAllowed": "目前無法加入行事曆",
+    "alreadyAdded": "這場已加入行事曆",
+    "addAgain": "再加一次",
+    "timeChanged": "活動時間已改\n行事曆裡的舊行程不會自動更新，\n請自行刪除",
+    "addNewTime": "加入新時間",
+    "waitlisted": "加入時為候補",
+    "fee": "費用：NT${fee}",
+    "disclaimer": "時間地點可能異動，以活動頁為準",
+    "untitled": "未命名活動"
   }
 }

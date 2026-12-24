@@ -7,6 +7,7 @@ import { getLastKnownAuthUid } from '@/data/auth';
 
 import { accountGate, type AccountGate } from './account-gate';
 import type { AppReply, AppWindow } from './types';
+import './hit-area.css';
 
 const REPLY_TIMEOUT_MS = 2000;
 

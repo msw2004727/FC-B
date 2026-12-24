@@ -14,4 +14,5 @@ export interface AppReply {
   ok?: boolean;
   reason?: string;
   features?: unknown;
+  result?: unknown;
 }

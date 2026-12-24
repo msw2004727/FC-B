@@ -1,6 +1,7 @@
 import { parseEventRangeMs } from '@/core/event-time';
 import { openExternal } from '@/core/open-external';
 import { taipeiParts } from '@/core/taipei-time';
+import type { AppWindow } from '@/features/ios-app/types';
 import type { ShareEvent } from './event-share-builders';
 
 interface CalendarEvent {
@@ -14,6 +15,8 @@ interface CalendarEvent {
 interface CalendarOptions {
   signal: AbortSignal;
   showToast: (message: string) => void;
+  /** 使用者本人是候補；只有 iPhone App 的行事曆備註用到。 */
+  waitlisted?: boolean;
 }
 
 let calendarInProgress = false;
@@ -95,6 +98,12 @@ export async function addEventToCalendar(
     if (!parsed) {
       notify('無法解析活動時間');
       return;
+    }
+    // iPhone App 內改開系統的新增行程畫面；App 沒這個功能時回 false。
+    // 其他環境不能在這裡 await：開窗要留在點擊的呼叫堆疊內。
+    if ((window as AppWindow).webkit?.messageHandlers?.toosterxApp) {
+      const app = await import('@/features/ios-app/calendar').catch(() => null);
+      if (await app?.addViaApp(event, parsed, options)) return;
     }
     const url = buildGoogleCalendarUrl({
       title: event.title || '',

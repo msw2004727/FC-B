@@ -482,5 +482,19 @@
       "maleLimit": "men-only rule",
       "femaleLimit": "women-only rule"
     }
+  },
+  "calendar": {
+    "saved": "Added to calendar",
+    "failed": "Could not open the calendar. Please try again later.",
+    "busy": "Another screen is open right now",
+    "notAllowed": "Cannot add to calendar right now",
+    "alreadyAdded": "This event is already in your calendar",
+    "addAgain": "Add again",
+    "timeChanged": "The event time has changed\nThe old calendar entry will not update,\nplease delete it yourself",
+    "addNewTime": "Add new time",
+    "waitlisted": "Waitlisted when added",
+    "fee": "Fee: NT${fee}",
+    "disclaimer": "Time and place may change. Check the event page.",
+    "untitled": "Untitled event"
   }
 }

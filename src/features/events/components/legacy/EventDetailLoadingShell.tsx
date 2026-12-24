@@ -19,6 +19,10 @@ import { safeImageUrl } from '../../data/detail-model';
 import type { ShareBuilderContext, ShareEvent } from '../../data/event-share-builders';
 import { shareEvent } from '../../data/event-share';
 import { addEventToCalendar } from '../../data/event-calendar';
+import { effectiveEventStatus } from '../../data/my-activities-model';
+import { getViewerEventRegState } from '../../data/viewer-reg-state';
+import type { EventDoc, RegistrationDoc } from '../../data/types';
+import { isIosApp } from '@/core/android-app';
 
 interface ShellProps {
   publicId: string;
@@ -184,6 +188,9 @@ interface ToolbarProps extends ShareBuilderContext {
   loggedIn: boolean;
   canScan: () => boolean;
   onScan: () => void;
+  viewerUid?: string | null;
+  /** 本人相關的報名（行事曆備註判斷候補用）。 */
+  viewerRegistrations?: readonly RegistrationDoc[];
 }
 
 // 本單三鈕的生命週期獨立管理，避免修改其他派工的頁面 hooks。
@@ -193,6 +200,8 @@ export function EventDetailToolbarActions({
   registrations,
   canScan,
   onScan,
+  viewerUid = null,
+  viewerRegistrations = [],
 }: ToolbarProps): JSX.Element {
   const ft = useEventFormT();
   const alive = useRef(true);
@@ -228,12 +237,17 @@ export function EventDetailToolbarActions({
     }
   }
 
+  // 只限 iPhone App：已取消、已結束（同報名鈕的判定）不顯示加入行事曆；網站維持原樣。
+  const status = isIosApp() ? effectiveEventStatus(event as EventDoc) : '';
+  const calendarClosed = status === 'ended' || status === 'cancelled';
+
   async function addCalendar(): Promise<void> {
     if (calendar.current || !alive.current) return;
     calendar.current = true;
     try {
       await addEventToCalendar(event, {
         signal: controller.current.signal,
+        waitlisted: getViewerEventRegState(event, viewerUid, viewerRegistrations).onWaitlist,
         showToast: (message) => {
           if (alive.current) toast.show({ message });
         },
@@ -257,13 +271,16 @@ export function EventDetailToolbarActions({
       >
         {ft('detail.shell.share')}
       </button>
-      <button
-        type="button"
-        class="detail-toolbar-btn"
-        onClick={() => { addCalendar().catch(() => {}); }}
-      >
-        {ft('detail.shell.addCalendar')}
-      </button>
+      {!calendarClosed && (
+        <button
+          type="button"
+          class="detail-toolbar-btn"
+          data-detail-action="calendar"
+          onClick={() => { addCalendar().catch(() => {}); }}
+        >
+          {ft('detail.shell.addCalendar')}
+        </button>
+      )}
       {canScan() && (
         <button
           type="button"
