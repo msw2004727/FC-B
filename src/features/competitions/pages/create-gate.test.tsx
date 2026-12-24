@@ -1,3 +1,4 @@
+import { useIosAppSignIn } from '@/features/ios-login/ios-entry.testkit';
 // 建賽頁照開賽閘門：內部期只給管理員與測試者，對外公開後給所有已登入會員；未登入改給登入鈕。
 // 站內清單的「建立賽事」鈕條件相同。登入、角色或閘門還沒定案時只轉圈，不先閃表單。
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
@@ -25,6 +26,7 @@ const box = vi.hoisted(() => ({
   repo: null as unknown,
   loadClubs: [] as boolean[],
   signIn: 0,
+  iosSignIn: null as null | (() => unknown),
 }));
 
 // 正式頁的 LiveBoundary 換成可控的角色與 repo，順便記下每一層要不要查代表俱樂部。
@@ -41,6 +43,7 @@ vi.mock('../live', () => ({
 vi.mock('@/data/auth', () => ({
   signIn: async () => {
     box.signIn += 1;
+    if (box.iosSignIn) return box.iosSignIn();
     return { uid: 'x' };
   },
 }));
@@ -55,6 +58,7 @@ afterEach(() => {
   box.repo = null;
   box.loadClubs = [];
   box.signIn = 0;
+  box.iosSignIn = null;
   window.history.replaceState(null, '', '/');
 });
 
@@ -315,4 +319,23 @@ describe('建賽頁的主辦賽事開關（顧問 §3.612）', () => {
     expect(screen.queryByText(HOST_DISABLED)).toBeNull();
     expect(tallied).toEqual([]);
   });
+});
+
+it('iOS App：建賽頁的登入鈕 → 開登入框、不走 LIFF', async () => {
+  const ios = await useIosAppSignIn();
+  box.iosSignIn = ios.signIn as () => unknown;
+  window.history.replaceState(null, '', '/competitions/new');
+  render(wizardNode(guest, repoWith(INTERNAL)));
+  fireEvent.click(screen.getByRole('button', { name: '登入' }));
+  await ios.expectSheetRequested();
+  ios.stop();
+});
+
+it('登入後不重整就變會員：建賽頁從「請登入」換成表單', async () => {
+  const repo = repoWith(PUBLIC);
+  const view = render(wizardNode(guest, repo));
+  expect(screen.getByText(NEED_LOGIN)).toBeTruthy();
+  view.rerender(wizardNode(member, repo));
+  expect(await screen.findByText('步驟 1／3')).toBeTruthy();
+  expect(screen.queryByText(NEED_LOGIN)).toBeNull();
 });

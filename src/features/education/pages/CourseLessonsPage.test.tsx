@@ -180,3 +180,13 @@ describe('課堂列表：登入狀態（L-43）', () => {
     expect(document.querySelector('.ui-page-spinner')).toBeNull();
   });
 });
+
+it('登入後不重整就變會員：課堂列表出現自己的堂次與按鈕', async () => {
+  const view = renderLessons('p5', null, null);
+  expect(await screen.findByRole('button', { name: '登入' })).toBeTruthy();
+  view.rerender(
+    <CourseLessons teamId="tm_demo" planId="p5" viewer={viewer(PARENT_UID)} repo={repo} now={() => FIXTURE_NOW} onLogin={login} />,
+  );
+  await waitFor(() => expect(view.container.querySelector('[data-session-id="p5s4"] button')).toBeTruthy());
+  expect(screen.queryByRole('button', { name: '登入' })).toBeNull();
+});

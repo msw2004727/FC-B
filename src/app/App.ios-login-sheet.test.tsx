@@ -74,7 +74,9 @@ describe('iOS App', () => {
     await openApp();
     fireEvent.click(screen.getByRole('button', { name: t('ui.topBar.login') }));
     await sheetTitle();
-    expect(document.getElementById('mobile-line-login-hint-modal')).toBeNull();
+    // 外觀沿用網站提示框的 id；確認開的是 App 版：只有一個框，沒有「在 LINE App 中登入」「用目前瀏覽器登入」
+    expect(document.querySelectorAll('#mobile-line-login-hint-modal')).toHaveLength(1);
+    expect(document.querySelector('a.line-login-hint-open, .line-login-hint-login')).toBeNull();
     const reviewer = () => screen.getByRole('button', { name: 'Reviewer sign-in' }) as HTMLButtonElement;
     expect(reviewer().disabled).toBe(false);
 

@@ -1,5 +1,6 @@
+import { useIosAppSignIn } from '@/features/ios-login/ios-entry.testkit';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, waitFor } from '@testing-library/preact';
+import { cleanup, fireEvent, render, waitFor } from '@testing-library/preact';
 import { LocationProvider } from 'preact-iso';
 import type { ViewerView } from '../data/viewer';
 import { createGuestViewer, createMinimalViewer } from '../data/viewer';
@@ -172,4 +173,24 @@ describe('QrPage (/profile/qr legacy #page-qrcode DOM, M-028)', () => {
     expect(container.querySelector('.line-avatar-spinner')).toBeNull();
     expect(container.querySelector('#page-qr-canvas')?.getAttribute('aria-busy')).toBe('false');
   });
+});
+
+it('iOS App：QR 簽到頁的「LINE 登入」→ 開登入框、不走 LIFF', async () => {
+  const ios = await useIosAppSignIn();
+  // 這個檔沒有 auth 替身：按鈕呼叫的就是真的 signIn
+  mockViewerState.current = createGuestViewer();
+  const { getByText } = render(<LocationProvider><QrPage /></LocationProvider>);
+  fireEvent.click(getByText('LINE 登入'));
+  await ios.expectSheetRequested();
+  ios.stop();
+});
+
+it('登入後不重整就變會員：QR 簽到頁畫出自己的 QR', async () => {
+  const view = render(<LocationProvider><QrPage /></LocationProvider>);
+  expect(view.getByText('LINE 登入')).not.toBeNull();
+  const uid = 'Uuser1234567890abcdef1234567890ab';
+  mockViewerState.current = createMinimalViewer(uid);
+  view.rerender(<LocationProvider><QrPage /></LocationProvider>);
+  await waitFor(() => expect(mockRenderQrToCanvas).toHaveBeenCalledWith(expect.anything(), uid));
+  expect(view.queryByText('LINE 登入')).toBeNull();
 });

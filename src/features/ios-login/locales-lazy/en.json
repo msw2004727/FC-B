@@ -1,0 +1,8 @@
+{
+  "title": "Sign in to ToosterX",
+  "oldApp": "This version can't sign in. Please update the app",
+  "failed": "Sign-in didn't finish. Please try again",
+  "network": "Can't reach the server. Check your connection and try again",
+  "busy": "The last sign-in is still finishing. Wait a few seconds",
+  "notReady": "Sign-in isn't ready yet. Close the app and open it again"
+}
