@@ -158,6 +158,15 @@ describe('列表', () => {
     expect(state.callFn).toHaveBeenCalledWith('listReports', { mode: 'targets', status: 'open', limit: 20 });
   });
 
+  it.each(['comment', 'reply'] as const)('%s 已刪除且摘錄是空字串：不顯示空引號，仍顯示「內容已移除」', async (targetType) => {
+    const removed = row(ID_COMMENT, { targetType, ids: { eventId: 'ev-1', commentId: 'c-1' } }, { excerpt: '', contentDeleted: true });
+    serve(() => ({ items: [removed], nextCursor: null }));
+    await openAs(viewer('super_admin'));
+    expect(screen.getByText('內容已移除')).toBeTruthy();
+    expect(document.querySelector('.ar-content')).toBeNull();
+    expect(document.body.textContent).not.toContain('「」');
+  });
+
   it('已處理頁籤：處理結果與處理時間', async () => {
     await openAs(viewer('super_admin'));
     fireEvent.click(screen.getByRole('tab', { name: '已處理' }));
