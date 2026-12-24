@@ -32,7 +32,16 @@ import { MatchVs, MatchWhen } from './match-row';
 import { CpCard, NextIcon } from './shell';
 import { CalendarIcon } from './host-icons';
 import { StatusTag, type StatusKind } from './status-tag';
-import { HighlightButton, highlightRequest, LiveLinkChips, liveRequest, VideoDialogHost, type MatchVideos, type VideoRequest } from '../live-link/LiveLinks';
+import { FanButton, HighlightButton, highlightRequest, LiveLinkChips, liveRequest, VideoDialogHost, type FanRequest, type MatchVideos, type VideoRequest } from '../live-link/LiveLinks';
+import { fanShown } from '../data/fan-live';
+
+/** 觀眾直播按鈕要的東西。省略＝整個不顯示（主辦關閉、或沒有連線接點）。 */
+export interface BoardFan {
+  /** 這一頁剛分享或移除後的數量，蓋過摘要（摘要由觸發器稍後才更新）。 */
+  counts: Readonly<Record<string, number>>;
+  now: number;
+  open: (request: Omit<FanRequest, 'cid'>) => void;
+}
 
 export function ChevronIcon(): JSX.Element {
   return (
@@ -111,6 +120,7 @@ export function MatchSchedule({
   nextIds,
   onOpenMatch,
   readMatch,
+  fan,
 }: {
   ct: CompetitionsT;
   groups: readonly ScheduleGroup[];
@@ -123,6 +133,7 @@ export function MatchSchedule({
   onOpenMatch?: (mtId: string) => void;
   /** 直播 2 個以上、精華：打開彈窗時讀一次場次文件。 */
   readMatch?: (mtId: string) => Promise<MatchVideos | null>;
+  fan?: BoardFan;
 }): JSX.Element {
   const multiple = groups.length > 1;
   const [video, setVideo] = useState<VideoRequest | null>(null);
@@ -190,13 +201,21 @@ export function MatchSchedule({
                             score={match.score}
                             pk={match.pk ? pkScoreLabel(match.pk[0], match.pk[1]) : null}
                           />
-                          {videos && match.highlights ? (
-                            <HighlightButton
-                              ct={ct}
-                              count={match.highlights}
-                              onClick={() => setVideo(highlightRequest(ct, `${names[0]}　${match.score ? `${match.score[0]} : ${match.score[1]}` : 'vs'}　${names[1]}`, null, read))}
-                            />
-                          ) : null}
+                          {(() => {
+                            const fans = fan?.counts[match.id] ?? match.fans ?? 0;
+                            const at = match.kickoffAt;
+                            const fanButton = fan && videos && at != null && fanShown(at, fans, fan.now) ? (
+                              <FanButton ct={ct} count={fans} onClick={() => fan.open({ mtId: match.id, vs: `${names[0]}　vs　${names[1]}`, kickoffAt: at })} />
+                            ) : null;
+                            const hlButton = videos && match.highlights ? (
+                              <HighlightButton
+                                ct={ct}
+                                count={match.highlights}
+                                onClick={() => setVideo(highlightRequest(ct, `${names[0]}　${match.score ? `${match.score[0]} : ${match.score[1]}` : 'vs'}　${names[1]}`, null, read))}
+                              />
+                            ) : null;
+                            return fanButton && hlButton ? <div class="lvl-row">{fanButton}{hlButton}</div> : fanButton ?? hlButton;
+                          })()}
                           {clock === 'keep' && match.reason ? (
                             <p class="cpm-reason"><b>{ct('reasonPrefix')}</b>　{match.reason}</p>
                           ) : null}
@@ -490,6 +509,7 @@ export function DetailPhaseBody({
   venues,
   onOpenMatch,
   readMatch,
+  fan,
   scorerState = null,
   onOpenScorers,
 }: {
@@ -515,6 +535,7 @@ export function DetailPhaseBody({
   venues?: readonly { name?: string | null }[];
   onOpenMatch?: (mtId: string) => void;
   readMatch?: (mtId: string) => Promise<MatchVideos | null>;
+  fan?: BoardFan;
   /** 打開射手榜或切換組別才讀。null 表示這次還沒回來。 */
   scorerState?: { dvId: string; tables: ScorerTables | null } | null;
   onOpenScorers?: (dvId: string) => void;
@@ -615,7 +636,7 @@ export function DetailPhaseBody({
           </button>
           {foldOpen ? (
             <div>
-              <MatchSchedule ct={ct} groups={foldGroups} standings={standings} crests={crests} clock={clock} onOpenMatch={onOpenMatch} readMatch={readMatch} />
+              <MatchSchedule ct={ct} groups={foldGroups} standings={standings} crests={crests} clock={clock} onOpenMatch={onOpenMatch} readMatch={readMatch} fan={fan} />
             </div>
           ) : null}
           {foldError && !open ? (
@@ -652,7 +673,7 @@ export function DetailPhaseBody({
             label: ct('tabSchedule'),
             panel: (
               <div class="cp3-panel">
-                <MatchSchedule ct={ct} groups={shown} standings={standings} crests={crests} clock={clock} nextIds={nextIds} onOpenMatch={onOpenMatch} readMatch={readMatch} />
+                <MatchSchedule ct={ct} groups={shown} standings={standings} crests={crests} clock={clock} nextIds={nextIds} onOpenMatch={onOpenMatch} readMatch={readMatch} fan={fan} />
                 <div class="cps-actions">
                   <Button variant="secondary" leading={<CalendarIcon />} trailing={<NextIcon />} onClick={onRequestFull}>{ct('fullSchedule')}</Button>
                 </div>

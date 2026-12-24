@@ -6,7 +6,7 @@ import type { ServerEvent } from '../live/data/types';
 import type { VoidMark } from '../live/types';
 import type { EntryDoc, MatchClock, MatchStatus, SummaryEntry } from './types';
 import { matchDayOf } from './match-day';
-import { highlightsOf, liveLinksOf, type HighlightItem, type LiveLink } from '../live-link/platforms';
+import { fanCountOf, highlightsOf, liveLinksOf, type HighlightItem, type LiveLink } from '../live-link/platforms';
 
 export const LOG_PAGE = 100;
 export const LOG_MAX = 200;
@@ -48,6 +48,8 @@ export interface AudienceMatch {
   live?: LiveLink[];
   /** 精華。沒有就沒有這個鍵。 */
   hl?: HighlightItem[];
+  /** 觀眾直播數量。0 就沒有這個鍵。 */
+  fan?: number;
 }
 
 export type AudienceMatchResult =
@@ -410,6 +412,7 @@ export function audienceMatchFromDoc(id: string, raw: unknown): AudienceMatch | 
     cancelReason: text(raw.cancelReason),
     ...liveOf(raw.live),
     ...highlightOf(raw.hl),
+    ...(fanCountOf(raw.fan) ? { fan: fanCountOf(raw.fan) } : {}),
   };
 }
 

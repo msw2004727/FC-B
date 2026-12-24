@@ -73,6 +73,8 @@ import { applySlotTeams, slotBoardOf, slotOfEntry, type SlotBoard } from '../dat
 import { AckSheet } from '../ui/ack-sheet';
 import { subgroupFirst } from '../ui/entry-name';
 import { LiveLinkSheet, type LinkKind } from '../live-link/LiveLinkSheet';
+import { createFanPorts } from '../data/fan-live';
+import { Switch } from '@/ui/Switch';
 import { highlightsOf, liveLinksOf, liveLinkUrl, type LiveLink } from '../live-link/platforms';
 import { dangerConfirm } from '../ui/danger-confirm';
 
@@ -181,6 +183,9 @@ function HostMatchesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
   const [linkErr, setLinkErr] = useState<string | null>(null);
   // 別人剛改過（LIVE_CHANGED）：關閉面板時重讀該場
   const [linkStale, setLinkStale] = useState(false);
+  // 觀眾分享直播開關（沒有接點就不畫）
+  const [fanPorts] = useState(() => (env.fan !== undefined ? env.fan : env.bundle ? null : createFanPorts()));
+  const [fanSaving, setFanSaving] = useState(false);
   const [endOpen, setEndOpen] = useState(false);
   const [endReason, setEndReason] = useState('');
   const [endMessage, setEndMessage] = useState<string | null>(null);
@@ -288,6 +293,26 @@ function HostMatchesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
 
   function replaceMatch(next: MatchDoc): void {
     setMatches((rows) => rows.map((row) => (row.id === next.id ? next : row)));
+  }
+
+  async function toggleFan(open: boolean): Promise<void> {
+    if (!fanPorts || fanSaving) return;
+    setFanSaving(true);
+    try {
+      await fanPorts.setOpen({ cid, open });
+      setBundle((current) => {
+        if (!current?.competition) return current;
+        const next: CompetitionDoc = { ...current.competition };
+        if (open) delete next.fanLive;
+        else next.fanLive = false;
+        return { ...current, competition: next };
+      });
+    } catch (err) {
+      const info = errorOf(err);
+      toast.show({ message: reasonText(ct, info.reason, info.params), tone: 'error' });
+    } finally {
+      setFanSaving(false);
+    }
   }
 
   function openLinks(match: MatchDoc, kind: LinkKind): void {
@@ -1008,6 +1033,11 @@ function HostMatchesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
           <div class="cph-start" style="margin-top:4px">
             <Button variant="secondary" size="sm" onClick={() => route(`/competitions/${cid}/schedule`)}>{ct('hostSchedTitle')}</Button>
           </div>
+        </CpCard>
+      ) : null}
+      {fanPorts && !hiddenBlock && matches.length > 0 ? (
+        <CpCard class="cph-ctl">
+          <Switch class="cph-switch" label={ct('fanSwitch')} checked={comp.fanLive !== false} loading={fanSaving} onCheckedChange={(open) => { void toggleFan(open); }} />
         </CpCard>
       ) : null}
       {matches.length === 0 ? (

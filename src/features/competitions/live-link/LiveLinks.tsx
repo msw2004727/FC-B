@@ -2,6 +2,7 @@
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { toast } from '@/ui/Toast';
+import type { FanPorts } from '../data/fan-live';
 import type { CompetitionsT } from '../i18n';
 import { platformOf, type HighlightItem, type LiveLink, type LivePlatformKey, type SummaryLiveLink } from './platforms';
 import './live-link.css';
@@ -91,6 +92,64 @@ export function HighlightButton({ ct, count, onClick }: { ct: CompetitionsT; cou
       <span>{ct('hlTitle')}</span>{' '}<b>{count}</b>
     </button>
   );
+}
+
+/** 「觀眾直播 N」，和精華回顧同一款膠囊；沒有人分享時不寫數字。 */
+export function FanButton({ ct, count, onClick }: { ct: CompetitionsT; count: number; onClick: () => void }): JSX.Element {
+  return (
+    <button type="button" class="lvl-hl" onClick={(e) => { e.stopPropagation(); onClick(); }}>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+        <path d="M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.5 5.5a9.2 9.2 0 0 0 0 13M18.5 5.5a9.2 9.2 0 0 1 0 13M12 12h0" />
+      </svg>
+      <span>{ct('fanTitle')}</span>
+      {count > 0 ? <>{' '}<b>{count}</b></> : null}
+    </button>
+  );
+}
+
+export interface FanRequest {
+  cid: string;
+  mtId: string;
+  vs: string;
+  kickoffAt: number;
+}
+
+export interface FanContext {
+  ports: FanPorts;
+  uid: string | null;
+  /** 主辦、協辦、管理員。彈窗打開時才問。 */
+  moderator: () => Promise<boolean>;
+  signIn: () => Promise<void>;
+  now?: number;
+}
+
+type FanView = typeof import('./FanDialog').FanDialog;
+
+/** 觀眾直播彈窗：第一次打開才載入程式。 */
+export function FanDialogHost({ ct, context, request, onCount, onClose }: {
+  ct: CompetitionsT;
+  context: FanContext | null;
+  request: FanRequest | null;
+  onCount?: (mtId: string, count: number) => void;
+  onClose: () => void;
+}): JSX.Element | null {
+  const [View, setView] = useState<FanView | null>(null);
+  useEffect(() => {
+    if (!request || View) return undefined;
+    let alive = true;
+    import('./FanDialog').then(
+      (mod) => { if (alive) setView(() => mod.FanDialog); },
+      () => {
+        if (!alive) return;
+        toast.show({ message: ct('loadFailed'), tone: 'error' });
+        onClose();
+      },
+    );
+    return () => { alive = false; };
+  }, [request, View]);
+  return request && context && View
+    ? <View key={request.mtId} ct={ct} context={context} request={request} onCount={onCount} onClose={onClose} />
+    : null;
 }
 
 export interface VideoRequest {

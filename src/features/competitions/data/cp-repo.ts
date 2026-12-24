@@ -14,7 +14,7 @@ import { clipCodePoints } from '../format';
 import { getCpFirebase } from './cp-firebase';
 import { categoryOf, sportTagOf } from './present';
 import { coverOf } from './cover';
-import { highlightCountOf, highlightsOf, liveLinksOf, summaryLiveOf, type HighlightItem, type LiveLink } from '../live-link/platforms';
+import { fanCountOf, highlightCountOf, highlightsOf, liveLinksOf, platformOf, summaryLiveOf, type HighlightItem, type LiveLink } from '../live-link/platforms';
 import { rosterNumberOf } from './jersey';
 import {
   CP_READ_LIMIT,
@@ -334,6 +334,7 @@ export function competitionFromDoc(id: string, raw: Record<string, unknown>): Co
     venues,
     feeNote: str(raw.feeNote),
     liveLinks,
+    ...(raw.fanLive === false ? { fanLive: false as const } : {}),
     contactNote: contactNoteOf(raw.contactNote),
     ...orgsField(raw.orgs),
     notices: noticesOf(raw.notices),
@@ -701,6 +702,20 @@ export function reportFromDoc(id: string, raw: Record<string, unknown>): ReportD
     lastAt: optNum(raw.lastAt),
     status: oneOf(raw.status, REPORT_STATUSES) ?? 'open',
     reopened: bool(raw.reopened) ?? false,
+    ...fanReportOf(raw),
+  };
+}
+
+/** 觀眾直播檢舉的額外欄位；舊檢舉沒有 kind。 */
+function fanReportOf(raw: Record<string, unknown>): Pick<ReportDoc, 'kind' | 'mtId' | 'vid' | 'nick'> {
+  if (raw.kind !== 'fanLive') return {};
+  const mtId = str(raw.mtId);
+  const vid = str(raw.vid);
+  return {
+    kind: 'fanLive',
+    ...(mtId ? { mtId } : {}),
+    ...(vid && platformOf('youtube')!.idOk(vid) ? { vid } : {}),
+    nick: str(raw.nick) ?? '',
   };
 }
 
@@ -855,6 +870,7 @@ function summaryEntryOf(id: string, raw: unknown): SummaryEntry | null {
   const pk = summaryPk(raw.p);
   const lv = summaryLiveOf(raw.lv);
   const hn = highlightCountOf(raw.hn);
+  const fn = fanCountOf(raw.fn);
   return {
     id,
     dv,
@@ -874,6 +890,7 @@ function summaryEntryOf(id: string, raw: unknown): SummaryEntry | null {
     ...(pk ? { p: pk } : {}),
     ...(lv.length ? { lv } : {}),
     ...(hn ? { hn } : {}),
+    ...(fn ? { fn } : {}),
   };
 }
 
