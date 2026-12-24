@@ -1,0 +1,244 @@
+/* iPhone App 補充說明：同意列、同意框、不同意說明、全文層。跟著 iOS 專用分塊載入，不進入口。 */
+.ios-login,
+.ios-notice {
+  --ios-ac: #0c8564;
+  --ios-on: #fff;
+  --ios-bad: #b42318;
+  --ios-sub: #5b6577;
+}
+
+[data-theme='dark'] .ios-login,
+[data-theme='dark'] .ios-notice {
+  --ios-ac: #34d399;
+  --ios-on: #04150f;
+  --ios-bad: #fda29b;
+  --ios-sub: #aab3c5;
+}
+
+/* 勾選框與全文連結各自至少 44px 高、左右排開不重疊；放不下時連結整個換到下一列 */
+.ios-login .ios-agree {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--space-1);
+  margin: calc(var(--space-2) * -1) 0 var(--space-2);
+  color: var(--text-primary);
+  font-size: .9rem;
+  line-height: 1.4;
+}
+
+.ios-login .ios-agree label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 44px;
+  min-height: 44px;
+  margin: 0;
+  color: inherit;
+  cursor: pointer;
+}
+
+.ios-login .ios-agree input {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 2px solid var(--ios-sub);
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.ios-login .ios-agree input:checked {
+  border-color: var(--ios-ac);
+  background: var(--ios-ac);
+  /* 勾：兩段漸層畫出來，顏色跟著主題 */
+  background-image:
+    linear-gradient(45deg, transparent 42%, var(--ios-on) 43% 57%, transparent 58%),
+    linear-gradient(-45deg, transparent 42%, var(--ios-on) 43% 57%, transparent 58%);
+  background-repeat: no-repeat;
+  background-position: 2px 9px, 6px 5px;
+  background-size: 7px 7px, 12px 12px;
+}
+
+.ios-login .ios-agree.is-missing input {
+  border-color: var(--ios-bad);
+}
+
+.ios-login .ios-agree-link {
+  min-width: 44px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ios-ac);
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.ios-login .ios-agree-error {
+  margin: calc(var(--space-2) * -1) 0 var(--space-3);
+  color: var(--ios-bad);
+  font-size: .85rem;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+/* 同意框 */
+.ios-consent-box .ios-consent-points {
+  margin: 0 0 var(--space-1);
+  padding: 0;
+  list-style: none;
+}
+
+.ios-consent-box .ios-consent-points li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  color: var(--text-primary);
+  font-size: .95rem;
+  line-height: 1.5;
+}
+
+.ios-consent-box .ios-consent-points svg {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  color: var(--ios-ac);
+}
+
+.ios-consent-box .ios-consent-points b,
+.ios-consent-box .ios-consent-points span,
+.ios-consent-box .ios-consent-text span {
+  display: block;
+}
+
+.ios-consent-box .ios-consent-points span {
+  color: var(--text-secondary);
+  font-size: .875rem;
+}
+
+.ios-consent-box .ios-consent-text {
+  margin: 0 0 var(--space-4);
+  color: var(--text-primary);
+  font-size: .95rem;
+  line-height: 1.6;
+}
+
+.ios-consent-box .ios-login-error {
+  margin: 0 0 var(--space-3);
+}
+
+.ios-login .ios-consent-link,
+.ios-notice .ios-consent-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  color: var(--ios-ac);
+  font-size: .9rem;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.ios-login .ios-consent-link.is-quiet {
+  margin-top: var(--space-1);
+  color: var(--ios-sub);
+  font-weight: 500;
+}
+
+.ios-login .ios-consent-primary,
+.ios-login .ios-consent-secondary,
+.ios-notice .ios-consent-secondary,
+.ios-login .ios-consent-quiet {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 48px;
+  margin-top: var(--space-1);
+  border: 0;
+  border-radius: 12px;
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ios-login .ios-consent-primary {
+  background: var(--ios-ac);
+  color: var(--ios-on);
+}
+
+.ios-login .ios-consent-secondary,
+.ios-notice .ios-consent-secondary {
+  margin-top: var(--space-3);
+  border: 1px solid var(--ios-sub);
+  background: transparent;
+  color: var(--text-primary);
+}
+
+.ios-login .ios-consent-quiet {
+  min-height: 44px;
+  background: transparent;
+  color: var(--ios-sub);
+  font-size: .9rem;
+}
+
+/* 全文層 */
+.ios-notice .ios-notice-frame {
+  display: block;
+  width: 100%;
+  height: 60vh;
+  border: 0;
+}
+
+.ios-notice .ios-notice-frame[data-state='loading'] {
+  visibility: hidden;
+}
+
+.ios-notice .ios-notice-state {
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+.ios-notice .ios-withdraw {
+  margin-top: var(--space-5);
+  padding-bottom: calc(var(--space-4) + env(safe-area-inset-bottom, 0px));
+  color: var(--text-primary);
+  font-size: .95rem;
+}
+
+.ios-notice .ios-withdraw h3 {
+  margin: 0 0 var(--space-1);
+  font-size: 1rem;
+}
+
+.ios-notice .ios-withdraw p {
+  margin: 0 0 var(--space-2);
+}
+
+.ios-notice .ios-withdraw-now {
+  color: var(--ios-sub);
+  font-size: .85rem;
+}
+
+.ios-notice .ui-modal__close {
+  min-width: 44px;
+  min-height: 44px;
+}

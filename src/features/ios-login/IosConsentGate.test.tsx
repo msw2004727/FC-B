@@ -1,0 +1,251 @@
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
+import { LocationProvider, useLocation } from 'preact-iso';
+
+import { _resetOverlayBackForTest } from '@/core/overlay-back';
+import { emit } from '@/core/events';
+import { setLocale } from '@/i18n/i18n';
+
+import { _resetIosConsentForTest, confirmedIosConsentUid } from './consent';
+import { IosConsentGate } from './IosConsentGate';
+
+// 同意框、不同意說明、全文層與撤回。
+const h = vi.hoisted(() => ({ call: vi.fn(), signOut: vi.fn(), current: null as { uid: string } | null }));
+vi.mock('@/data/callables', () => ({ callFn: h.call }));
+vi.mock('@/data/firebase', () => ({ getFirebase: async () => ({ auth: { currentUser: h.current } }) }));
+vi.mock('@/data/auth', () => ({ signOutAndReload: h.signOut }));
+
+const A = `U${'a'.repeat(32)}`;
+const yes = { accepted: true, currentVersion: 'ios-1' };
+const no = { accepted: false, currentVersion: 'ios-1' };
+let go: (path: string) => void;
+
+function Route(): null {
+  go = useLocation().route;
+  return null;
+}
+const view = (uid: string | null) => <LocationProvider><Route /><IosConsentGate uid={uid} /></LocationProvider>;
+function mount(uid: string | null = A) {
+  h.current = uid === null ? null : { uid };
+  return render(view(uid));
+}
+const ask = () => screen.queryByRole('dialog', { name: 'iPhone App 補充說明' });
+const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+const button = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement;
+const settle = () => act(() => new Promise<void>((resolve) => { setTimeout(resolve, 20); }));
+const accepts = () => h.call.mock.calls.filter(([, r]) => (r as { action: string }).action !== 'status');
+
+/** jsdom 不會載入子頁：假裝存檔頁載入完成。 */
+function loadFrame(title = 'iPhone App 補充說明（第 1 版） — ToosterX'): HTMLIFrameElement {
+  const frame = document.querySelector('iframe')!;
+  const doc = document.implementation.createHTMLDocument(title);
+  doc.body.innerHTML = '<p>全文</p><a href="https://example.com/">外部</a>';
+  Object.defineProperty(frame, 'contentDocument', { configurable: true, value: doc });
+  fireEvent.load(frame);
+  return frame;
+}
+
+beforeAll(async () => { await setLocale('zh-TW'); });
+beforeEach(() => {
+  _resetOverlayBackForTest();
+  _resetIosConsentForTest();
+  localStorage.clear();
+  history.replaceState(null, '', '/');
+  h.call.mockReset().mockResolvedValue(no);
+  h.signOut.mockReset().mockResolvedValue(true);
+});
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+describe('什麼時候跳', () => {
+  it('沒登入：不跳、不呼叫', async () => {
+    mount(null);
+    await settle();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(h.call).not.toHaveBeenCalled();
+  });
+  it('有紀錄：不跳；沒紀錄但後端說同意：不跳', async () => {
+    h.call.mockResolvedValue(yes);
+    mount();
+    await settle();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(confirmedIosConsentUid()).toBe(A);
+  });
+  it('斷網：不擋瀏覽，也不算已同意；恢復連線再問', async () => {
+    h.call.mockRejectedValueOnce(Object.assign(new Error('internal'), { code: 'functions/internal' }));
+    mount();
+    await settle();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(confirmedIosConsentUid()).toBeNull();
+    await act(() => { window.dispatchEvent(new Event('online')); });
+    await waitFor(() => expect(ask()).not.toBeNull());
+  });
+  it.each(['/account/delete', '/privacy', '/terms', '/ios-app-notice', '/ios-app-notice-1.html'])('%s：不蓋同意框；離開後才跳', async (path) => {
+    history.replaceState(null, '', path);
+    mount();
+    await settle();
+    expect(ask()).toBeNull();
+    await act(() => { go('/'); });
+    await waitFor(() => expect(ask()).not.toBeNull());
+  });
+  it('換帳號：甲的框不留給乙', async () => {
+    const ui = mount();
+    await waitFor(() => expect(ask()).not.toBeNull());
+    h.call.mockResolvedValue(yes);
+    h.current = { uid: 'U-other' };
+    await act(() => { emit('auth:changed', { uid: 'U-other' }); });
+    ui.rerender(view('U-other'));
+    await settle();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(confirmedIosConsentUid()).toBe('U-other');
+  });
+});
+
+describe('同意框', () => {
+  const open = async () => {
+    mount();
+    await waitFor(() => expect(ask()).not.toBeNull());
+  };
+  it('沒有 ✕；Esc、返回鍵都關不掉', async () => {
+    await open();
+    expect(document.querySelector('#mobile-line-login-hint-modal .modal-close')).toBeNull();
+    fireEvent.keyDown(button('不同意'), { key: 'Escape' });
+    await act(() => { window.dispatchEvent(new PopStateEvent('popstate')); });
+    await settle();
+    expect(ask()).not.toBeNull();
+    await act(() => { window.dispatchEvent(new PopStateEvent('popstate')); });
+    await settle();
+    expect(ask()).not.toBeNull();
+  });
+  it('同意成功才關框', async () => {
+    await open();
+    let done: (v: typeof yes) => void = () => undefined;
+    h.call.mockImplementation(() => new Promise((resolve) => { done = resolve; }));
+    click('同意並繼續');
+    await settle();
+    expect(ask()).not.toBeNull();
+    expect(button('不同意').disabled).toBe(true);
+    await act(async () => { done(yes); });
+    await waitFor(() => expect(ask()).toBeNull(), { timeout: 3000 });
+    expect(confirmedIosConsentUid()).toBe(A);
+  });
+  it.each([
+    ['internal', '連不上伺服器，請確認網路後再試'],
+    ['TRY_LATER', '目前無法儲存，請稍後再試'],
+    ['RATE_LIMITED', '今天操作太多次，請明天再試'],
+    ['ACCOUNT_NOT_ELIGIBLE', '帳號資料還沒準備好或正在刪除中，請稍後再試'],
+    ['UNAUTHENTICATED', '登入已失效，請登出後重新登入'],
+    ['weird', '沒有完成，請再試一次'],
+    ['APP_CONSENT_REQUIRED', '說明已更新，請重新載入'],
+  ])('%s：框留著，顯示看得懂的字', async (message, shown) => {
+    await open();
+    h.call.mockRejectedValue(Object.assign(new Error(message), { code: message === 'internal' ? 'functions/internal' : 'functions/x' }));
+    click('同意並繼續');
+    expect((await screen.findByRole('alert')).textContent).toBe(shown);
+    expect(ask()).not.toBeNull();
+    expect(confirmedIosConsentUid()).toBeNull();
+    if (message === 'APP_CONSENT_REQUIRED') expect(button('重新載入')).toBeTruthy();
+    else await waitFor(() => expect(button('同意並繼續').disabled).toBe(false));
+  });
+  it('看完整說明：開一層全文，沒有撤回；關掉回同意框', async () => {
+    await open();
+    click('看完整說明');
+    const frame = loadFrame();
+    expect(frame.getAttribute('src')).toBe('/ios-app-notice-1');
+    expect(screen.queryByRole('button', { name: '撤回同意' })).toBeNull();
+    expect(frame.contentDocument!.querySelector('a')!.getAttribute('target')).toBe('_blank');
+    fireEvent.click(document.querySelector('.ios-notice .ui-modal__close')!);
+    expect(document.querySelector('iframe')).toBeNull();
+    expect(ask()).not.toBeNull();
+  });
+  it('讀到別的頁面：顯示讀不到，可再試', async () => {
+    await open();
+    click('看完整說明');
+    loadFrame('ToosterX');
+    expect(screen.getByRole('alert').textContent).toBe('讀不到說明，請確認網路後再試');
+    click('再試一次');
+    loadFrame();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+});
+
+describe('不同意', () => {
+  const decline = async (uid = A) => {
+    mount(uid);
+    await waitFor(() => expect(ask()).not.toBeNull());
+    click('不同意');
+  };
+  it('說明畫面三個選擇；回去看說明', async () => {
+    await decline();
+    expect(screen.getByRole('dialog', { name: '不同意就會登出' }).textContent).toContain('網站和 LINE 照常可以登入。');
+    for (const name of ['回去看說明', '登出', '刪除帳號']) expect(button(name).disabled).toBe(false);
+    click('回去看說明');
+    expect(ask()).not.toBeNull();
+  });
+  it('不是 LINE 會員：不提 LINE', async () => {
+    await decline('apl_example');
+    expect(screen.getByRole('dialog').textContent).not.toContain('LINE');
+  });
+  it('登出：不記撤回；進行中有轉圈且不能重按', async () => {
+    await decline();
+    h.signOut.mockReturnValue(new Promise(() => undefined));
+    click('登出');
+    await waitFor(() => expect(h.signOut).toHaveBeenCalledTimes(1));
+    expect(button('登出').disabled).toBe(true);
+    expect(button('登出').querySelector('.busy-spinner')).not.toBeNull();
+    expect(accepts()).toEqual([]);
+  });
+  it('刪除帳號：去刪除頁、不蓋框；離開再跳', async () => {
+    await decline();
+    click('刪除帳號');
+    await waitFor(() => expect(location.pathname).toBe('/account/delete'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await act(() => { go('/'); });
+    await waitFor(() => expect(ask()).not.toBeNull());
+  });
+});
+
+describe('撤回', () => {
+  /** 側邊選單的連結（靜態頁那張卡加的）在 App 內改開這一層。 */
+  async function openFromLink() {
+    h.call.mockResolvedValue(yes);
+    mount();
+    await settle();
+    const link = document.body.appendChild(Object.assign(document.createElement('a'), { href: '/ios-app-notice', textContent: '補充說明' }));
+    const own = vi.fn();
+    link.addEventListener('click', own);
+    await act(() => { fireEvent.click(link); });
+    link.remove();
+    expect(own).not.toHaveBeenCalled();
+    loadFrame();
+    click('撤回同意');
+  }
+  it('先出現同一個說明畫面；按登出才記撤回，再登出', async () => {
+    await openFromLink();
+    expect(screen.getByRole('dialog', { name: '不同意就會登出' })).toBeTruthy();
+    expect(accepts()).toEqual([]);
+    const order: string[] = [];
+    h.call.mockImplementation(async () => { order.push('withdraw'); return no; });
+    h.signOut.mockImplementation(async () => { order.push('signOut'); return true; });
+    click('登出');
+    await waitFor(() => expect(order).toEqual(['withdraw', 'signOut']));
+    expect(confirmedIosConsentUid()).toBeNull();
+    expect(localStorage.getItem('toosterx:auth:ios-consent')).toBeNull();
+  });
+  it('撤回失敗：不登出，顯示原因', async () => {
+    await openFromLink();
+    h.call.mockRejectedValue(Object.assign(new Error('TRY_LATER'), { code: 'functions/unavailable' }));
+    click('登出');
+    expect((await screen.findByRole('alert')).textContent).toBe('目前無法儲存，請稍後再試');
+    expect(h.signOut).not.toHaveBeenCalled();
+    expect(confirmedIosConsentUid()).toBe(A);
+  });
+  it('回去看說明：回到全文，沒有撤回任何東西', async () => {
+    await openFromLink();
+    click('回去看說明');
+    expect(document.querySelector('iframe')).not.toBeNull();
+    expect(accepts()).toEqual([]);
+  });
+});

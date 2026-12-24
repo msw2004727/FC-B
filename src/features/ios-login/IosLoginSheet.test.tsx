@@ -44,7 +44,12 @@ const mount = () => render(<LocationProvider><IosLoginSheet onClose={onClose} />
 const button = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement;
 const lineButton = () => document.querySelector<HTMLButtonElement>('.line-login-hint-open');
 const close = () => document.querySelector<HTMLButtonElement>('#mobile-line-login-hint-modal .modal-close')!;
-const press = () => fireEvent.click(lineButton()!);
+const agree = () => fireEvent.click(screen.getByRole('checkbox'));
+/** 勾同意後按登入（同一個框只勾一次）。 */
+const press = () => {
+  if (!(screen.getByRole('checkbox') as HTMLInputElement).checked) agree();
+  fireEvent.click(lineButton()!);
+};
 
 describe('五種畫面狀態', () => {
   it('平常：標題、LINE 登入、取消、審查登入都可按，沒有錯誤列', () => {
@@ -131,5 +136,67 @@ describe('五種畫面狀態', () => {
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(screen.queryByRole('alert')).toBeNull();
     expect(h.blocked).toHaveBeenCalledTimes(code === 'L17' ? 1 : 0);
+  });
+});
+
+describe('同意列', () => {
+  const sent: string[] = [];
+  beforeEach(() => {
+    sent.length = 0;
+    w.webkit = { messageHandlers: { toosterxLogin: { postMessage: (m: { type: string }) => {
+      sent.push(m.type);
+      return new Promise((resolve) => { if (m.type === 'line') reply = resolve; });
+    } } } };
+  });
+  const box = () => screen.getByRole('checkbox', { name: '我已閱讀並同意 iPhone App 補充說明' }) as HTMLInputElement;
+
+  it('每次打開都是空的；沒勾按登入：提示、不通知 App、按鈕不變淡', async () => {
+    mount();
+    expect(box().checked).toBe(false);
+    fireEvent.click(lineButton()!);
+    expect((await screen.findByRole('alert')).textContent).toBe('請先勾選同意，再登入');
+    expect(box().getAttribute('aria-invalid')).toBe('true');
+    expect(lineButton()!.disabled).toBe(false);
+    await act(async () => { await new Promise((r) => { setTimeout(r, 20); }); });
+    expect(sent).toEqual([]);
+    agree();
+    expect(screen.queryByRole('alert')).toBeNull();
+    cleanup();
+    mount();
+    expect(box().checked).toBe(false);
+  });
+
+  it('勾了又取消：一樣不通知', async () => {
+    mount();
+    agree();
+    agree();
+    fireEvent.click(lineButton()!);
+    await screen.findByRole('alert');
+    expect(sent).toEqual([]);
+  });
+
+  it('失敗後勾選還在', async () => {
+    mount();
+    press();
+    await act(async () => { reply({ ok: false, code: 'L09' }); });
+    expect(box().checked).toBe(true);
+    expect(sent).toEqual(['line']);
+  });
+
+  it('點連結開全文、不改勾選；關掉回到登入框，沒有撤回', async () => {
+    mount();
+    fireEvent.click(button('iPhone App 補充說明'));
+    expect(document.querySelector('iframe')!.getAttribute('src')).toBe('/ios-app-notice-1');
+    expect(screen.queryByRole('button', { name: '撤回同意' })).toBeNull();
+    fireEvent.click(document.querySelector('.ios-notice .ui-modal__close')!);
+    expect(document.querySelector('iframe')).toBeNull();
+    expect(box().checked).toBe(false);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('舊版 App：沒有同意列', () => {
+    delete w.webkit;
+    mount();
+    expect(screen.queryByRole('checkbox')).toBeNull();
   });
 });

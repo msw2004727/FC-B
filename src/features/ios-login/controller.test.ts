@@ -25,7 +25,7 @@ let stop: () => void;
 
 const phase = (): string => c.getIosLoginView().phase;
 const flush = (): Promise<void> => vi.waitFor(() => undefined).then(() => new Promise((r) => { setImmediate(r); }));
-const press = async (): Promise<void> => { void c.startIosLogin(); await flush(); };
+const press = async (): Promise<void> => { void c.startIosLogin(true); await flush(); };
 const reply = async (n: number, value: unknown): Promise<void> => { replies[n]!(value); await flush(); };
 const lines = (): number => sent.filter((t) => t === 'line').length;
 function reopen(): void {
@@ -84,8 +84,8 @@ describe('打開', () => {
 
 describe('登入', () => {
   it('成功：連按兩次只送一次；登入網站時不能取消；完成自動關閉，之後的回覆不影響', { repeats: 9 }, async () => {
-    void c.startIosLogin();
-    void c.startIosLogin();
+    void c.startIosLogin(true);
+    void c.startIosLogin(true);
     await flush();
     expect(sent).toEqual(['line']);
     let go: () => void = () => undefined;
@@ -225,7 +225,7 @@ describe('取消與收尾', () => {
     c.cancelIosLogin();
     reopen();
     vi.useFakeTimers();
-    void c.startIosLogin();
+    void c.startIosLogin(true);
     await vi.advanceTimersByTimeAsync(c.CLEANUP_WAIT_MS - 1);
     expect(phase()).toBe('waiting');
     await vi.advanceTimersByTimeAsync(1);
@@ -256,5 +256,21 @@ describe('登入途中換了頁', () => {
     await press();
     expect(c.showInterrupted()).toBe(false);
     expect(phase()).toBe('waiting');
+  });
+});
+
+describe('同意', () => {
+  it('沒勾：不通知 App，begin 不給票', async () => {
+    void c.startIosLogin(false);
+    await flush();
+    expect(sent).toEqual([]);
+    expect(phase()).toBe('idle');
+    await expect(w.fcbIosLogin!.begin()).resolves.toMatchObject({ ok: false });
+  });
+  it('勾了：begin 帶版本；App 回覆後不再給票', async () => {
+    await press();
+    await expect(w.fcbIosLogin!.begin()).resolves.toMatchObject({ ok: true, consentVersion: 'ios-1' });
+    await reply(0, { ok: false, code: 'L09' });
+    await expect(w.fcbIosLogin!.begin()).resolves.toMatchObject({ ok: false });
   });
 });

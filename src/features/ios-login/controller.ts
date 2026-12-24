@@ -6,6 +6,7 @@ import { releaseFirebaseAuthHold } from '@/data/firebase';
 import { suppressAutoLoginThisPage } from '@/data/login-redirect';
 
 import { onAppLogin, resetAppLogin, stopAppLogin } from './bridge';
+import { IOS_CONSENT_VERSION } from './consent-version';
 
 /** busy＝上一次還在收尾；network＝連不上；not_ready＝網站接點沒準備好；failed＝其他。 */
 export type IosLoginErrorKind = 'busy' | 'network' | 'not_ready' | 'failed';
@@ -121,9 +122,9 @@ function settledWithin(work: Promise<void>, ms: number): Promise<boolean> {
   });
 }
 
-/** 按「用 LINE 登入」。進行中再按沒有作用；上一次還在收尾就等它做完自動開始。 */
-export async function startIosLogin(): Promise<void> {
-  if (!close || view.phase === 'waiting' || view.phase === 'finishing') return;
+/** 按「用 LINE 登入」。沒勾同意不做任何事；進行中再按沒有作用；上一次還在收尾就等它做完自動開始。 */
+export async function startIosLogin(agreed: boolean): Promise<void> {
+  if (!agreed || !close || view.phase === 'waiting' || view.phase === 'finishing') return;
   const app = appHandler();
   if (!app) {
     set({ phase: 'unsupported' });
@@ -141,7 +142,7 @@ export async function startIosLogin(): Promise<void> {
       return;
     }
   }
-  resetAppLogin();
+  resetAppLogin(IOS_CONSENT_VERSION);
   sentAttempt = mine;
   const reply = (async () => {
     try {

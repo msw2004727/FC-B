@@ -82,6 +82,8 @@ import type {
   GetPrivateMessageSettingsResponse,
   IncrementEventViewCountRequest,
   IncrementEventViewCountResponse,
+  IosAppConsentRequest,
+  IosAppConsentResponse,
   IssueQaTestTokenRequest,
   IssueQaTestTokenResponse,
   IssueReviewerTokenRequest,
@@ -249,6 +251,7 @@ export interface CallableMap {
     req: IncrementEventViewCountRequest;
     res: IncrementEventViewCountResponse;
   };
+  iosAppConsent: { req: IosAppConsentRequest; res: IosAppConsentResponse };
   issueQaTestToken: { req: IssueQaTestTokenRequest; res: IssueQaTestTokenResponse };
   issueReviewerToken: { req: IssueReviewerTokenRequest; res: IssueReviewerTokenResponse };
   lineLoginHandoff: { req: LineLoginHandoffRequest; res: LineLoginHandoffResponse };
