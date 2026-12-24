@@ -823,6 +823,23 @@ describe('EventFormModal（1D）', () => {
     expect(eventCreateMod.updateEventBasics).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['只改標題', { title: '新的活動名稱' }, []],
+    ['改了時間', { date: '2031/03/04 10:00~12:00' }, ['time']],
+    ['改了地點', { location: '另一個球場' }, ['location']],
+  ])('儲存後通知帶上時間地點有沒有改：%s', async (_name, updates, expected) => {
+    vi.mocked(eventCreateMod.updateEventBasics).mockResolvedValueOnce({
+      updates,
+      capacityChange: null,
+      addonsStripped: false,
+    });
+    const view = renderForm({ mode: 'edit', existing: EXISTING });
+    await submit();
+    await waitFor(() => expect(mocks.notify).toHaveBeenCalledTimes(1));
+    expect(mocks.notify).toHaveBeenCalledWith(expect.objectContaining({ scheduleChanges: expected }));
+    view.unmount();
+  });
+
   it('通知欄位改變才通知，查收件人用文件 id，通知用 public id', async () => {
     vi.mocked(eventCreateMod.updateEventBasics).mockResolvedValueOnce({
       updates: { title: '新的活動名稱' },

@@ -962,6 +962,11 @@ export interface EnqueuePrivilegedLineNotificationRequest {
    * @source notification-relation-log.js relationKeysFromData（Callable 請求頂層）
    */
   assignmentRole?: string;
+  /**
+   * @validation 可省略。只用於 template:event_changed：活動時間或地點有改時帶 "time"／"location"；沒帶就不發 App 推播（LINE 不受影響）
+   * @source ios-push-event-notice.js hasTimeOrPlaceChange
+   */
+  eventChanges?: ("time" | "location")[];
 }
 
 export interface EnqueuePrivilegedLineNotificationResponse {

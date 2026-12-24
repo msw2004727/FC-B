@@ -136,6 +136,22 @@ export function getEventChangeNotificationDedupeKey(
   return `event_changed:${String(eventId || '').trim()}:${String(uid || '').trim()}:${hash}`;
 }
 
+export type EventScheduleChange = 'time' | 'location';
+
+/** 這次儲存有沒有改到活動時間（`date`）或地點（`location`）。其他欄位的修改不算。 */
+export function getEventScheduleChanges(
+  existingEvent: Record<string, unknown> | null | undefined,
+  updates: Record<string, unknown> | null | undefined,
+): EventScheduleChange[] {
+  if (!existingEvent) return [];
+  const before = getEventChangeNotifySnapshot(existingEvent);
+  const after = getEventChangeNotifySnapshot({ ...existingEvent, ...(updates || {}) });
+  const result: EventScheduleChange[] = [];
+  if (before.date !== after.date) result.push('time');
+  if (before.location !== after.location) result.push('location');
+  return result;
+}
+
 // ── 讀取收件人 ────────────────────────────────────
 
 /**
@@ -172,6 +188,8 @@ export interface NotifyEventChangedInput {
   recipientUids: readonly string[];
   eventData: Record<string, unknown>;
   senderUid: string | null;
+  /** `getEventScheduleChanges` 的結果；空的就不帶。 */
+  scheduleChanges?: readonly EventScheduleChange[];
 }
 
 /**
@@ -181,7 +199,9 @@ export interface NotifyEventChangedInput {
 export async function notifyEventChanged(
   input: NotifyEventChangedInput,
 ): Promise<number> {
-  const { eventId, relationEventId, title, date, location, recipientUids, eventData, senderUid } = input;
+  const {
+    eventId, relationEventId, title, date, location, recipientUids, eventData, senderUid, scheduleChanges,
+  } = input;
   let successCount = 0;
 
   for (const uid of recipientUids) {
@@ -197,6 +217,7 @@ export async function notifyEventChanged(
         senderUid,
         extra: { dedupeKey },
         ...(Object.keys(relationKeys).length > 0 ? { relationKeys } : {}),
+        ...(scheduleChanges?.length ? { eventChanges: scheduleChanges } : {}),
       });
       if (result.delivered) successCount += 1;
     } catch (err) {
