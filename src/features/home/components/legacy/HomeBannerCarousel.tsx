@@ -1,5 +1,6 @@
 import type { JSX } from 'preact';
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
+import { isIosApp } from '@/core/android-app';
 import { openExternal } from '@/core/open-external';
 import {
   safeBannerColor,
@@ -423,32 +424,34 @@ export function HomeBannerCarousel({
           class="banner-content banner-fixed-content"
           style={`--banner-title-color:${fixedTitleColor};--banner-subtitle-color:${fixedSubtitleColor}`}
         >
-          <button
-            class="banner-nearby-activity-btn"
-            type="button"
-            aria-disabled="false"
-            title="尋找附近活動"
-            onClick={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              onOpenNearbyMap(e);
-            }}
-          >
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2.1"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
+          {!isIosApp() && (
+            <button
+              class="banner-nearby-activity-btn"
+              type="button"
+              aria-disabled="false"
+              title="尋找附近活動"
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                onOpenNearbyMap(e);
+              }}
             >
-              <path d="M9 18l-6 3V6l6-3 6 3 6-3v15l-6 3-6-3Z" />
-              <path d="M9 3v15" />
-              <path d="M15 6v15" />
-            </svg>
-            <span>尋找附近活動</span>
-          </button>
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.1"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M9 18l-6 3V6l6-3 6 3 6-3v15l-6 3-6-3Z" />
+                <path d="M9 3v15" />
+                <path d="M15 6v15" />
+              </svg>
+              <span>尋找附近活動</span>
+            </button>
+          )}
           <div class="banner-copy">
             <h2>{fixedTitle}</h2>
             <p>{fixedSubtitle}</p>

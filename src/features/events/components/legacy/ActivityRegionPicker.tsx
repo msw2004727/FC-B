@@ -1,5 +1,6 @@
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { isIosApp } from '@/core/android-app';
 import { lt, useT } from '@/i18n/i18n';
 
 /**
@@ -148,24 +149,26 @@ export function ActivityRegionPicker(props: Props): JSX.Element {
             );
           })}
         </div>
-        {/* M-073：附近活動地圖在 B 一律停用外觀，title/點擊照 A 停用分支 */}
-        <button
-          type="button"
-          class="activity-region-item activity-region-nearby"
-          id="region-tab-nearby-activity"
-          aria-disabled="true"
-          tabIndex={-1}
-          title={lt('附近活動地圖尚未開啟', '附近活動地圖尚未開啟')}
-          onClick={(e) => nearby(e)}
-        >
-          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M3 7l5-2 5 2 5-2v12l-5 2-5-2-5 2z" opacity="0.55" />
-            <line x1="8" y1="5" x2="8" y2="19" opacity="0.55" />
-            <line x1="13" y1="7" x2="13" y2="21" opacity="0.55" />
-            <path d="M12 8c-1.5 0-2.7 1.2-2.7 2.7 0 1.8 2.7 4 2.7 4s2.7-2.2 2.7-4c0-1.5-1.2-2.7-2.7-2.7z" fill="currentColor" stroke="none" />
-          </svg>
-          {t('events.regionPicker.nearby')}
-        </button>
+        {/* M-073：附近活動地圖在 B 一律停用外觀，title/點擊照 A 停用分支；iPhone App 內不顯示 */}
+        {!isIosApp() && (
+          <button
+            type="button"
+            class="activity-region-item activity-region-nearby"
+            id="region-tab-nearby-activity"
+            aria-disabled="true"
+            tabIndex={-1}
+            title={lt('附近活動地圖尚未開啟', '附近活動地圖尚未開啟')}
+            onClick={(e) => nearby(e)}
+          >
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 7l5-2 5 2 5-2v12l-5 2-5-2-5 2z" opacity="0.55" />
+              <line x1="8" y1="5" x2="8" y2="19" opacity="0.55" />
+              <line x1="13" y1="7" x2="13" y2="21" opacity="0.55" />
+              <path d="M12 8c-1.5 0-2.7 1.2-2.7 2.7 0 1.8 2.7 4 2.7 4s2.7-2.2 2.7-4c0-1.5-1.2-2.7-2.7-2.7z" fill="currentColor" stroke="none" />
+            </svg>
+            {t('events.regionPicker.nearby')}
+          </button>
+        )}
       </div>
     </div>
   );

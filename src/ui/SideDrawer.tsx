@@ -37,6 +37,7 @@ import {
   BASE_ROLES,
   BUILTIN_ROLE_KEYS,
   buildDrawerRenderNodes,
+  DRAWER_MENUS,
   drawerItemStatus,
   getMiniAppShareUrl,
   resolveDrawerRoleInfo,
@@ -495,7 +496,12 @@ export function SideDrawer({
 
   const customRoles = routeAccess?.permissionSources?.customRoles ?? null;
   const renderNodes = useMemo(
-    () => buildDrawerRenderNodes(routeAccess, undefined, customRoles),
+    // iPhone App 內不列鎖定項目（個人數據、排行榜）。
+    () => buildDrawerRenderNodes(
+      routeAccess,
+      isIosApp() ? DRAWER_MENUS.filter((entry) => drawerItemStatus(entry) !== 'closed') : undefined,
+      customRoles,
+    ),
     // open：每次打開重算，賽事管理入口的本機線索（cp-manage-hint）剛寫入也看得到（站長 11-30 第 6 項）。
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [routeAccess, customRoles, open],

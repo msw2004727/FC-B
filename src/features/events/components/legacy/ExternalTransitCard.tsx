@@ -9,6 +9,7 @@
 // ASSUMPTION：A 有 `SPORT_ICON_EMOJI` 全域表，B 尚未移植，標題前僅保留 A「sportEmoji + ' ' + title」的空白格式。
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { isIosApp } from '@/core/android-app';
 import { openHttpAnchor } from '@/core/open-external';
 import { pushOverlay } from '@/core/overlay-back';
 import { UNAVAILABLE_FEATURE_MSG } from '@/core/unavailable';
@@ -212,15 +213,17 @@ export function ExternalTransitCard({ event, onClose }: ExternalTransitCardProps
                     在 YouTube 開啟
                   </span>
                 )}
-                <button
-                  class="ext-transit-btn ext-transit-btn-share"
-                  id="ext-transit-share"
-                  type="button"
-                  title="分享"
-                  onClick={handleShare}
-                >
-                  {SHARE_SVG}
-                </button>
+                {!isIosApp() && (
+                  <button
+                    class="ext-transit-btn ext-transit-btn-share"
+                    id="ext-transit-share"
+                    type="button"
+                    title="分享"
+                    onClick={handleShare}
+                  >
+                    {SHARE_SVG}
+                  </button>
+                )}
               </div>
             </>
           ) : (
@@ -241,15 +244,17 @@ export function ExternalTransitCard({ event, onClose }: ExternalTransitCardProps
                   前往活動頁面
                 </span>
               )}
-              <button
-                class="ext-transit-btn ext-transit-btn-share"
-                id="ext-transit-share"
-                type="button"
-                title="分享"
-                onClick={handleShare}
-              >
-                {SHARE_SVG}
-              </button>
+              {!isIosApp() && (
+                <button
+                  class="ext-transit-btn ext-transit-btn-share"
+                  id="ext-transit-share"
+                  type="button"
+                  title="分享"
+                  onClick={handleShare}
+                >
+                  {SHARE_SVG}
+                </button>
+              )}
             </div>
           )}
         </div>

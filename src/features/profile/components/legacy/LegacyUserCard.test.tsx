@@ -316,6 +316,22 @@ describe('LegacyUserCard（11-06 名片型）', () => {
     expect(container.querySelector('[data-action="follow"]')).toBeTruthy();
   });
 
+  it('iPhone App 內：不顯示分享名片；非 LINE 帳號整排動作不顯示，LINE 帳號三顆都在', async () => {
+    const ua = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (iPhone; CPU iPhone OS 27_2 like Mac OS X) Mobile/15E148 ToosterXiOS/1.0');
+    try {
+      const line = await renderCard();
+      expect(line.container.querySelector('.pp-share')).toBeNull();
+      expect(Array.from(line.container.querySelectorAll('.pp-ab'))).toHaveLength(3);
+      line.unmount();
+      vi.mocked(loadUserProfile).mockResolvedValue(makeProfile({ uid: 'doc-uid', _docId: 'doc-uid' }));
+      const other = await renderCard('doc-uid');
+      expect(other.container.querySelector('.pp-acts')).toBeNull();
+      expect(other.container.querySelector('.pp-share')).toBeNull();
+    } finally {
+      ua.mockRestore();
+    }
+  });
+
   it('私訊：未登入時按私訊改導登入，不開私訊', async () => {
     vi.mocked(useViewer).mockReturnValue(makeViewer({ uid: null as unknown as string }));
     const { container } = await renderCard();

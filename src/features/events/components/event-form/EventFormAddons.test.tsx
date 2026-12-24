@@ -118,6 +118,21 @@ describe('EventFormAddons', () => {
     expect(fee.checked).toBe(false);
   });
 
+  it('iPhone App 內不顯示 5 個預留佔位，已開放的項目都在', () => {
+    const web = renderAddons(baseState());
+    const open = web.container.querySelectorAll('.ce-value-item:not(.ce-value-reserved)').length;
+    web.unmount();
+    const ua = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (iPhone; CPU iPhone OS 27_2 like Mac OS X) Mobile/15E148 ToosterXiOS/1.0');
+    try {
+      const { container } = renderAddons(baseState());
+      expect(container.querySelectorAll('.ce-value-reserved')).toHaveLength(0);
+      expect(open).toBeGreaterThan(5);
+      expect(container.querySelectorAll('.ce-value-item')).toHaveLength(open);
+    } finally {
+      ua.mockRestore();
+    }
+  });
+
   it('5 個預留佔位 click／Enter／Space 只呼叫 onReservedClick，checkbox 永遠未勾且零寫入', () => {
     const { container, onPatch, onReservedClick } = renderAddons(baseState());
     const rows = Array.from(container.querySelectorAll<HTMLDivElement>('.ce-value-reserved'));

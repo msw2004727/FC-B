@@ -989,6 +989,23 @@ describe('TeamDetailPage (Legacy V2)', () => {
       await waitFor(() => expect(container.querySelector('.td-v2-stat[data-tab="courses"] .td-v2-stat-num')?.textContent).toBe('3'));
     });
 
+    it('iPhone App: no placeholder tab and no course count, nothing read', async () => {
+      const ua = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (iPhone; CPU iPhone OS 27_2 like Mac OS X) Mobile/15E148 ToosterXiOS/1.0');
+      try {
+        vi.mocked(loadPublicCourseCount).mockClear();
+        vi.mocked(loadTeam).mockResolvedValue({ ...team, type: 'education', teachingEnabled: true });
+        const { container } = render(<TeamDetailPage />);
+        await screen.findByText('測試俱樂部');
+        await act(async () => {});
+        expect(tabLabels(container)).toEqual(['總覽', '活動', '成員', '賽事']);
+        expect(container.querySelector('.td-v2-panel-courses')).toBeNull();
+        expect(container.querySelector('.td-v2-stat[data-tab="courses"]')).toBeNull();
+        expect(loadPublicCourseCount).not.toHaveBeenCalled();
+      } finally {
+        ua.mockRestore();
+      }
+    });
+
     it('course count: waits as 「—」, stays 「—」 on failure (never 0), and is not read for other categories', async () => {
       const num = (root: Element): string | undefined =>
         root.querySelector('.td-v2-stat[data-tab="courses"] .td-v2-stat-num')?.textContent ?? undefined;

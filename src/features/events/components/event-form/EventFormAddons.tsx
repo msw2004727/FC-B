@@ -4,6 +4,7 @@
  * `event-create-options.js`、`event-team-split.js` 的對應函式。
  */
 import type { JSX } from 'preact';
+import { isIosApp } from '@/core/android-app';
 import { useLegacyT } from '@/i18n/i18n';
 import {
   normalizeEventSocialLinks,
@@ -769,7 +770,8 @@ export function EventFormAddons(props: EventFormAddonsProps): JSX.Element {
           {renderDesc('gps')}
         </div>
 
-        {RESERVED_ADDONS.map((item) => (
+        {/* 預留項目：iPhone App 內不顯示 */}
+        {!isIosApp() && RESERVED_ADDONS.map((item) => (
           <div
             class="ce-row ce-value-item ce-value-reserved"
             key={item.id}
