@@ -32,7 +32,7 @@
     "doneK": "30 天",
     "doneV": "内完成"
   },
-  "commentsNote": "留言中有自己的电话或姓名，请先自行删除。",
+  "commentsNote": "1/15 起开始处理的申请，\n留言与回复的内容会清空。",
   "dutyCallout": "你是「{club}」的主席",
   "dutyCalloutHint": "移交后才会开始处理",
   "dutyGo": "前往俱乐部",
@@ -64,7 +64,7 @@
     "cpHost": "结束或取消主办中的友谊赛"
   },
   "note": {
-    "submitted": "想删的留言，请在开始处理前自行删除。",
+    "submitted": "1/15 起开始处理的申请，\n留言与回复的内容会清空。",
     "reviewing": "官方确认后就会开始处理。",
     "dutiesHold": "处理完才会开始删除。",
     "manualHold": "官方会再通知你。",
