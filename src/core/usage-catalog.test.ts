@@ -70,7 +70,7 @@ describe('伺服器動作', () => {
       }
     }
     const known = new Set(Object.keys(actionKeys).map((a) => a.split('.')[0]));
-    expect(sorted(used).filter((n) => !known.has(n) && n !== 'issueQaTestToken' && n !== 'issueReviewerToken')).toEqual([]);
+    expect(sorted(used).filter((n) => !known.has(n) && n !== 'issueQaTestToken' && n !== 'issueReviewerToken' && n !== 'checkPublicText')).toEqual([]);
   });
 
   it('多種動作的函式：契約裡的每個 action 都在目錄內', () => {

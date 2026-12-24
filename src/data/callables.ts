@@ -40,6 +40,8 @@ import type {
   CancelCourseEnrollmentResponse,
   CancelRegistrationRequest,
   CancelRegistrationResponse,
+  CheckPublicTextRequest,
+  CheckPublicTextResponse,
   ClearLateCancelRedRequest,
   ClearLateCancelRedResponse,
   CommitIdentitySettingsRequest,
@@ -205,6 +207,7 @@ export interface CallableMap {
   calcNoShowCountsManual: { req: CalcNoShowCountsManualRequest; res: CalcNoShowCountsManualResponse };
   cancelCourseEnrollment: { req: CancelCourseEnrollmentRequest; res: CancelCourseEnrollmentResponse };
   cancelRegistration: { req: CancelRegistrationRequest; res: CancelRegistrationResponse };
+  checkPublicText: { req: CheckPublicTextRequest; res: CheckPublicTextResponse };
   clearLateCancelRed: { req: ClearLateCancelRedRequest; res: ClearLateCancelRedResponse };
   commitIdentitySettings: { req: CommitIdentitySettingsRequest; res: CommitIdentitySettingsResponse };
   confirmEventAttendance: {

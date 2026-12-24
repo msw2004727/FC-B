@@ -83,6 +83,7 @@ export const RUNTIME_CONFIG_KEYS = [
   'sportPrefs',
   'accountDeletion',
   'iosAppleLogin',
+  'textCheck',
   'usage',
 ];
 
@@ -119,6 +120,10 @@ export function assertRuntimeConfigShape(data) {
   // iPhone App 的 Apple 登入鈕（選填）。
   if ('iosAppleLogin' in data && typeof data.iosAppleLogin !== 'boolean') {
     throw new Error(`runtime-config.json 的 iosAppleLogin 必須是布林（實際 ${typeof data.iosAppleLogin}）`);
+  }
+  // 公開文字送出前檢查（選填）。
+  if ('textCheck' in data && typeof data.textCheck !== 'boolean') {
+    throw new Error(`runtime-config.json 的 textCheck 必須是布林（實際 ${typeof data.textCheck}）`);
   }
   // 使用次數統計開關（選填；staging 只在 next.toosterx.com 送到測試端點）。
   if ('usage' in data && !['off', 'staging', 'on'].includes(data.usage)) {

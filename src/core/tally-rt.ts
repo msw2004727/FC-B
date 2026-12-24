@@ -402,7 +402,8 @@ function openPage(pattern: string, at: number): void {
 }
 
 function handle([kind, at, name, sub = [], info = []]: TallyItem): void {
-  if (stopped) return;
+  // 送出前檢查與暖機是背景步驟，不是會員的動作；目錄也沒有它的鍵。
+  if (stopped || name === 'checkPublicText') return;
   progress(at);
   if (kind === 'p') openPage(name, at);
   else if (kind === 'r') countResult(name, sub, info, at);

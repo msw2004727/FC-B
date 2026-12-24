@@ -1,0 +1,25 @@
+/* 公開文字送出前檢查被擋下：欄位紅框＋框下紅字。首次登入視窗的紅框沿用 .fl-field--error。 */
+.text-check-note {
+  margin: 0;
+  color: var(--danger);
+  font-size: var(--font-size-body-sm);
+  font-weight: 600;
+  line-height: 1.4;
+}
+.legacy-ui .event-comment-form textarea[aria-invalid='true'],
+.legacy-ui .event-comment-form textarea[aria-invalid='true']:focus,
+.legacy-ui .event-comment-reply-form input[aria-invalid='true'],
+.nickname-card .nickname-input[aria-invalid='true'] {
+  border-color: var(--danger);
+  box-shadow: none;
+}
+/* 焦點外框也用紅色，不和紅框疊成兩種顏色；全站焦點外框的選擇器權重高，要用 !important。 */
+.event-comment-form textarea[aria-invalid='true'],
+.event-comment-reply-form input[aria-invalid='true'],
+.nickname-input[aria-invalid='true'],
+#fl-nickname[aria-invalid='true'] { outline-color: var(--danger) !important; }
+/* 回覆列是橫排：錯誤文字換到下一行。 */
+.legacy-ui .event-comment-reply-form.is-held { flex-wrap: wrap; }
+.event-comment-reply-form .text-check-note { flex: 0 0 100%; order: 1; }
+.nickname-card .text-check-note,
+#first-login-modal .text-check-note { margin-top: var(--space-2); }

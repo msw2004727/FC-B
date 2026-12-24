@@ -5,6 +5,7 @@ import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 
 import { APPLE_NAME_MAX } from '@/data/apple-name';
+import { TextHeldError, warmTextCheck, writeWithTextCheck, type TextHold } from '@/features/text-check/gate';
 import { ActionRingButton, useActionRingControl } from '@/ui/action-ring';
 import { toast } from '@/ui/Toast';
 
@@ -22,6 +23,8 @@ export function NicknameCard({ uid, current, disabled, onSaved }: {
   const text = useWebPushT();
   const [draft, setDraft] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  /** 送出前檢查擋下：沒有儲存，字留在框內。 */
+  const [held, setHeld] = useState<TextHold | null>(null);
   const ring = useActionRingControl();
   const inputRef = useRef<HTMLInputElement>(null);
   const alive = useRef(true);
@@ -29,6 +32,7 @@ export function NicknameCard({ uid, current, disabled, onSaved }: {
 
   useEffect(() => () => { alive.current = false; }, []);
   useEffect(() => { if (editing) inputRef.current?.focus(); }, [editing]);
+  useEffect(() => { if (held) inputRef.current?.focus(); }, [held]);
 
   if (!text) return null;
 
@@ -39,6 +43,7 @@ export function NicknameCard({ uid, current, disabled, onSaved }: {
 
   async function save(): Promise<void> {
     if (!text || draft === null || saving) return;
+    setHeld(null);
     const next = checkNickname(draft);
     if ('problem' in next) {
       toast.show({ message: text(`nickname.${next.problem}`) });
@@ -52,14 +57,16 @@ export function NicknameCard({ uid, current, disabled, onSaved }: {
     setSaving(true);
     ring.start();
     try {
-      const displayName = await saveNickname(uid, next.name);
+      const displayName = await writeWithTextCheck('nickname', [next.name], () => saveNickname(uid, next.name));
       if (!alive.current) return;
       onSaved({ displayName, name: displayName });
       if (!(await ring.succeed())) return;
       setDraft(null);
       toast.show({ message: text('nickname.saved') });
-    } catch {
-      if (alive.current) toast.show({ message: text('nickname.failed'), tone: 'error' });
+    } catch (error) {
+      if (!alive.current) return;
+      if (error instanceof TextHeldError) setHeld(error.hold);
+      else toast.show({ message: text('nickname.failed'), tone: 'error' });
     } finally {
       ring.fail();
       if (alive.current) setSaving(false);
@@ -96,6 +103,8 @@ export function NicknameCard({ uid, current, disabled, onSaved }: {
       </div>
       {editing && (
         <input
+          aria-invalid={held ? 'true' : undefined}
+          aria-describedby={held ? 'nickname-held' : undefined}
           ref={inputRef}
           type="text"
           class="nickname-input"
@@ -105,9 +114,14 @@ export function NicknameCard({ uid, current, disabled, onSaved }: {
           maxLength={APPLE_NAME_MAX}
           value={draft}
           disabled={saving}
-          onInput={(event) => setDraft(event.currentTarget.value)}
+          onFocus={warmTextCheck}
+          onInput={(event) => {
+            setHeld(null);
+            setDraft(event.currentTarget.value);
+          }}
         />
       )}
+      {editing && held && <held.Note id="nickname-held" code={held.code} />}
     </form>
   );
 }

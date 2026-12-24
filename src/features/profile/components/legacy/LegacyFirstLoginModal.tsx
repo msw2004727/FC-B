@@ -13,6 +13,7 @@ import { tally } from '@/core/tally';
 import { ActionRingButton, useActionRingControl } from '@/ui/action-ring';
 import type { SignupProfileGap } from '@/features/events/data/signup-gate';
 import { useSportPrefsEnabled } from '@/features/sport-prefs/data';
+import { TextHeldError, warmTextCheck, writeWithTextCheck, type TextHold } from '@/features/text-check/gate';
 
 import { checkNickname, saveFirstLoginProfile, type FirstLoginInput } from '../../data/profile-writes';
 import { useWebPushT } from '../../web-push/i18n';
@@ -120,6 +121,8 @@ export function LegacyFirstLoginModal(props: LegacyFirstLoginModalProps): JSX.El
   const [pending, setPending] = useState(false);
   const [showScrollHint, setShowScrollHint] = useState(false);
   const [invalidKey, setInvalidKey] = useState<RequiredFieldKey | null>(null);
+  /** 送出前檢查擋下暱稱：沒有儲存，字留在框內。 */
+  const [held, setHeld] = useState<TextHold | null>(null);
   // 「同意並送出」進度環：本地檢查全過才轉，儲存成功打勾後才關窗。
   const submitRing = useActionRingControl();
 
@@ -246,6 +249,17 @@ export function LegacyFirstLoginModal(props: LegacyFirstLoginModalProps): JSX.El
     else if (invalidKey === 'birthday' && (year && month && day || !(needsBirthday || year || month || day))) setInvalidKey(null);
   }, [invalidKey, name, gender, year, month, day, needsBirthday]);
 
+  useEffect(() => {
+    if (!held) return;
+    // 錯誤在上面的欄位，送出鈕在底部：捲回去再把焦點放進欄位。
+    try {
+      nameFieldRef.current?.scrollIntoView({ behavior: scrollBehavior(), block: 'center' });
+    } catch {
+      // jsdom 不一定接受 scrollIntoView 的 options。
+    }
+    nameRef.current?.focus({ preventScroll: true });
+  }, [held]);
+
   // 返回鍵照既有關閉規則「不關」：攔下這一下（回傳 false），不讓它換頁而丟掉已填內容。
   useLayoutEffect(() => pushOverlay(() => false), []);
 
@@ -318,6 +332,7 @@ export function LegacyFirstLoginModal(props: LegacyFirstLoginModalProps): JSX.El
   function handleSubmit(): void {
     if (pending) return;
     setErrorText('');
+    setHeld(null);
 
     const birthday = year && month && day ? `${year}/${month}/${day}` : '';
     const birthdayPartial = !birthday && Boolean(year || month || day);
@@ -406,7 +421,10 @@ export function LegacyFirstLoginModal(props: LegacyFirstLoginModalProps): JSX.El
   // 原 .then／.catch 鏈改 async/await（加進度環 ✓ 停留），成功與失敗的處理順序不變。
   async function persist(input: FirstLoginInput): Promise<void> {
     try {
-      const accepted = await saveFirstLoginProfile(uid, input);
+      const name = input.displayName;
+      const original = nickname ? checkNickname(nickname.initial) : null;
+      const changed = name !== undefined && !(original && 'name' in original && original.name === name);
+      const accepted = await writeWithTextCheck('nickname', changed ? [name] : [], () => saveFirstLoginProfile(uid, input));
       if (!aliveRef.current) return;
       // 等 ✓ 期間卸載（succeed 回 false）就不再跑後續的關窗、回填、提示。
       if (!(await submitRing.succeed())) return;
@@ -415,9 +433,14 @@ export function LegacyFirstLoginModal(props: LegacyFirstLoginModalProps): JSX.El
       onSaved({ ...patch, ...accepted });
       toast.show({ message: lt('個人資料已儲存', '個人資料已儲存') });
       onCloseRef.current();
-    } catch {
+    } catch (error) {
       submitRing.fail();
       if (!aliveRef.current) return;
+      if (error instanceof TextHeldError) {
+        setHeld(error.hold);
+        setPending(false);
+        return;
+      }
       setErrorText(
         lt(
           '儲存失敗，請檢查網路後重試。若持續失敗可重新整理頁面。',
@@ -490,7 +513,7 @@ export function LegacyFirstLoginModal(props: LegacyFirstLoginModalProps): JSX.El
           <div class="ce-form fl-form">
             {nickname ? (
               <div
-                class={invalidKey === 'nickname' ? 'ce-row fl-field fl-field--error' : 'ce-row fl-field'}
+                class={invalidKey === 'nickname' || held ? 'ce-row fl-field fl-field--error' : 'ce-row fl-field'}
                 ref={nameFieldRef}
               >
                 <label for="fl-nickname">
@@ -499,15 +522,21 @@ export function LegacyFirstLoginModal(props: LegacyFirstLoginModalProps): JSX.El
                 <input
                   type="text"
                   id="fl-nickname"
-                  class={invalidKey === 'nickname' ? 'fl-field--error' : undefined}
+                  class={invalidKey === 'nickname' || held ? 'fl-field--error' : undefined}
                   ref={nameRef}
-                  aria-describedby="fl-nickname-hint"
+                  aria-invalid={held ? 'true' : undefined}
+                  aria-describedby={held ? 'fl-nickname-held fl-nickname-hint' : 'fl-nickname-hint'}
                   autoComplete="off"
                   maxLength={APPLE_NAME_MAX}
                   value={name}
                   disabled={pending}
-                  onInput={(event) => setName(event.currentTarget.value)}
+                  onFocus={warmTextCheck}
+                  onInput={(event) => {
+                    setHeld(null);
+                    setName(event.currentTarget.value);
+                  }}
                 />
+                {held && <held.Note id="fl-nickname-held" code={held.code} />}
                 <p class="fl-field-hint" id="fl-nickname-hint">{nickname.text('nickname.hint')}</p>
               </div>
             ) : null}

@@ -130,6 +130,11 @@ describe('force-update', () => {
     expect(() => assertRuntimeConfigShape({ swEnabled: true, minBuild: 0, accountDeletion: 'true' })).toThrow(/accountDeletion 必須是布林/);
   });
 
+  it('textCheck 選填，只收布林', () => {
+    expect(() => assertRuntimeConfigShape({ swEnabled: true, minBuild: 0, textCheck: false })).not.toThrow();
+    expect(() => assertRuntimeConfigShape({ swEnabled: true, minBuild: 0, textCheck: 'true' })).toThrow(/textCheck 必須是布林/);
+  });
+
   it('沒有 --online-url 時仍用正式站 version.json', () => {
     expect(ONLINE_VERSION_URL).toBe('https://toosterx.com/version.json');
     expect(onlineUrlFromArgv([])).toBe(ONLINE_VERSION_URL);

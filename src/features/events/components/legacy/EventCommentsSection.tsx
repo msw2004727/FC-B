@@ -8,6 +8,7 @@ import { ActionRingButton, useActionRingControl, type ActionRingControl } from '
 import { CommentMoreMenu, confirmDeleteOwnComment, toastCommentDeleted } from '@/features/moderation/components/menus';
 import { CollapsedRow } from '@/features/moderation/components/CollapsedRow';
 import { useBlocks } from '@/features/moderation/data/use-blocks';
+import { isTextCheckOn, TextHeldError, warmTextCheck, writeWithTextCheck, type TextHold } from '@/features/text-check/gate';
 import {
   buildLikerSummary,
   canManageComments,
@@ -211,6 +212,8 @@ function CommentsSession(props: EventCommentsSectionProps): JSX.Element {
   const [replyBodies, setReplyBodies] = useState<Record<string, string>>({});
   const [openReplies, setOpenReplies] = useState<ReadonlySet<string>>(new Set());
   const [busyKey, setBusyKey] = useState('');
+  // 送出前檢查擋下的欄位；鍵同 write 的 key（comment、reply:<留言代號>）。
+  const [held, setHeld] = useState<Record<string, TextHold>>({});
   const blocks = useBlocks(!!props.viewer.uid);
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(() => new Set());
   const toggleFold = (key: string): void => setUnfolded((prev) => { const next = new Set(prev); if (next.has(key)) next.delete(key); else next.add(key); return next; });
@@ -321,6 +324,27 @@ function CommentsSession(props: EventCommentsSectionProps): JSX.Element {
     return false;
   }
 
+  function clearHeld(key: string): void {
+    setHeld((previous) => {
+      if (!previous[key]) return previous;
+      const { [key]: _gone, ...rest } = previous;
+      return rest;
+    });
+  }
+
+  /** 文字被擋下：沒有寫入，文字留在框內，焦點回到輸入框。 */
+  function showHeld(key: string, hold: TextHold): void {
+    if (!alive.current) return;
+    setHeld((previous) => ({ ...previous, [key]: hold }));
+    const replyTo = key.startsWith('reply:') ? key.slice(6) : '';
+    if (replyTo) setOpenReplies((previous) => new Set(previous).add(replyTo));
+    schedule(() => (replyTo ? replyInputs.current.get(replyTo) : input.current)?.focus(), 0);
+  }
+
+  /** 檢查期間又改過字：框內已經不是送出去的那份，不清掉。關著時照舊一律清。 */
+  const editedSince = (field: { value: string } | null | undefined, sent: string): boolean =>
+    isTextCheckOn() && !!field && field.value !== sent;
+
   /** ring：送出鈕的進度環；holdCheck＝成功後會收起輸入框，先等 ✓ 停留完再收。 */
   async function write(
     key: string, task: () => Promise<void>, success: string, failure: string,
@@ -345,9 +369,13 @@ function CommentsSession(props: EventCommentsSectionProps): JSX.Element {
       load(0, Date.now(), true);
     } catch (error) {
       ring?.fail();
+      if (error instanceof TextHeldError) {
+        showHeld(key, error.hold);
+        return;
+      }
       const raw = error instanceof CommentActionError ? error.message : failure;
-      const key = COMMENT_ACTION_ERROR_KEYS[raw];
-      message(key ? ft(key) : raw);
+      const errorKey = COMMENT_ACTION_ERROR_KEYS[raw];
+      message(errorKey ? ft(errorKey) : raw);
     } finally {
       ring?.fail();
       writeBusy.current = false;
@@ -356,8 +384,11 @@ function CommentsSession(props: EventCommentsSectionProps): JSX.Element {
   }
 
   function submit(): void {
-    write('comment', () => submitEventComment(current.current, body, privateComment),
+    clearHeld('comment');
+    write('comment', () => writeWithTextCheck('comment', [body.trim()],
+      () => submitEventComment(current.current, body, privateComment)),
       ft('detail.comments.commentSent'), ft('detail.comments.commentFailed'), () => {
+        if (editedSince(input.current, body)) return;
         setBody('');
         setPrivateComment(false);
       }, commentRing).catch(() => message(ft('detail.comments.commentFailed')));
@@ -374,10 +405,13 @@ function CommentsSession(props: EventCommentsSectionProps): JSX.Element {
       message(ft('detail.comments.noPermission'));
       return;
     }
+    const text = replyBodies[commentId] || '';
+    clearHeld(`reply:${commentId}`);
     setReplyRingId(commentId);
     write(`reply:${commentId}`,
-      () => submitEventCommentReply(current.current, comment, replyBodies[commentId] || ''),
+      () => writeWithTextCheck('reply', [text.trim()], () => submitEventCommentReply(current.current, comment, text)),
       ft('detail.comments.replySent'), ft('detail.comments.replyFailed'), () => {
+        if (editedSince(replyInputs.current.get(commentId), text)) return;
         setReplyBodies((previous) => ({ ...previous, [commentId]: '' }));
         setOpenReplies((previous) => {
           const next = new Set(previous);
@@ -506,6 +540,11 @@ function CommentsSession(props: EventCommentsSectionProps): JSX.Element {
     );
   }
 
+  function heldNote(key: string, id: string): JSX.Element | null {
+    const hold = held[key];
+    return hold ? <hold.Note id={id} code={hold.code} /> : null;
+  }
+
   const manage = canManageComments(props);
   const closed = isEventCommentsClosed(props.event);
 
@@ -549,11 +588,16 @@ function CommentsSession(props: EventCommentsSectionProps): JSX.Element {
               rows={1}
               placeholder={ft('detail.comments.placeholder')}
               value={body}
+              aria-invalid={held['comment'] ? 'true' : undefined}
+              aria-describedby={held['comment'] ? 'event-comment-held' : undefined}
+              onFocus={warmTextCheck}
               onInput={(e) => {
+                clearHeld('comment');
                 setBody(e.currentTarget.value);
                 resizeEventCommentInput(e.currentTarget);
               }}
             />
+            {heldNote('comment', 'event-comment-held')}
             <div class="event-comment-form-foot">
               <label class="event-comment-private-toggle">
                 <input
@@ -574,6 +618,7 @@ function CommentsSession(props: EventCommentsSectionProps): JSX.Element {
           {!comments.length ? <div class="event-comments-empty">{ft('detail.comments.empty')}</div> : comments.map((comment) => {
             const fold = foldedAuthor(comment.authorUid, comment.deleted);
             const open = unfolded.has(`c:${comment.id}`);
+            const replyKey = `reply:${comment.id}`;
             if (fold && !open) {
               return (
                 <article class="event-comment-card mod-fold-card" data-comment-id={comment.id} key={comment.id}>
@@ -643,7 +688,7 @@ function CommentsSession(props: EventCommentsSectionProps): JSX.Element {
               </div>
               {canReplyToComment(props.event, comment) && (
                 <form
-                  class="event-comment-reply-form"
+                  class={held[replyKey] ? 'event-comment-reply-form is-held' : 'event-comment-reply-form'}
                   id={`event-comment-reply-${comment.id}`}
                   hidden={!openReplies.has(comment.id)}
                   onSubmit={(e) => { e.preventDefault(); submitReply(comment.id); }}
@@ -656,7 +701,11 @@ function CommentsSession(props: EventCommentsSectionProps): JSX.Element {
                     maxLength={100}
                     placeholder={ft('detail.comments.replyPlaceholder')}
                     value={replyBodies[comment.id] || ''}
+                    aria-invalid={held[replyKey] ? 'true' : undefined}
+                    aria-describedby={held[replyKey] ? `event-comment-held-${comment.id}` : undefined}
+                    onFocus={warmTextCheck}
                     onInput={(e) => {
+                      clearHeld(replyKey);
                       const value = e.currentTarget.value;
                       setReplyBodies((previous) => ({ ...previous, [comment.id]: value }));
                     }}
@@ -665,6 +714,7 @@ function CommentsSession(props: EventCommentsSectionProps): JSX.Element {
                     busyLabel={ft('detail.comments.sending')} type="submit" disabled={busyKey === `reply:${comment.id}`}>
                     {busyKey === `reply:${comment.id}` ? ft('detail.comments.sending') : ft('detail.comments.send')}
                   </ActionRingButton>
+                  {heldNote(replyKey, `event-comment-held-${comment.id}`)}
                 </form>
               )}
               {!!comment.replies.length && (
