@@ -70,10 +70,10 @@ describe.skipIf(!authHost || !dbHost)('App 登入建會員文件（模擬器）'
     vi.unstubAllGlobals();
   });
 
-  async function login(profile?: unknown): Promise<void> {
+  async function login(profile?: unknown, claims: Record<string, unknown> = {}): Promise<void> {
     const start = await prepareAppSignIn();
     if (!start.ok) throw new Error(start.reason);
-    await signInWithAppToken(buildUnsignedCustomToken(uid, {}, Math.floor(Date.now() / 1000)), start.generation, profile);
+    await signInWithAppToken(buildUnsignedCustomToken(uid, claims, Math.floor(Date.now() / 1000)), start.generation, profile);
   }
 
   /** 以模擬器管理者身分直接讀，不經 Rules。 */
@@ -126,6 +126,22 @@ describe.skipIf(!authHost || !dbHost)('App 登入建會員文件（模擬器）'
     expect(auth.currentUser?.uid).toBe(uid);
     await expect(syncUserDoc(uid)).rejects.toMatchObject({ reason: 'line-profile-unavailable' });
     expect(await stored()).toBeNull();
+  });
+
+  it('Apple 登入：不留暫存、建檔沒有 LINE 欄位；改過的暱稱再登入不變', async () => {
+    await login(undefined, { authSource: 'apple' });
+    expect(localStorage.getItem(APP_PROFILE_KEY)).toBeNull();
+    await expect(syncUserDoc(uid)).resolves.toBe('created');
+    const { fields } = (await stored())!;
+    expect(fields.displayName).toEqual({ stringValue: '新會員' });
+    expect(Object.keys(fields)).not.toContain('lineUserId');
+    expect(Object.keys(fields)).not.toContain('pictureUrl');
+    await fs.updateDoc(fs.doc(db, 'users', uid), { displayName: '我改的' });
+    await authSdk.signOut(auth);
+    _resetUserDocSyncForTest();
+    await login(undefined, { authSource: 'apple' });
+    await syncUserDoc(uid);
+    expect((await stored())!.fields.displayName).toEqual({ stringValue: '我改的' });
   });
 
   it('本機留有別人的暫存：不採用、不建檔', async () => {
