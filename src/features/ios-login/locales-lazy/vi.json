@@ -38,5 +38,18 @@
   "reload": "Tải lại",
   "noticeFailed": "Không tải được. Hãy kiểm tra mạng.",
   "retry": "Thử lại",
-  "loading": "Đang tải"
+  "loading": "Đang tải",
+  "member": "Đã là hội viên? Dùng nút này",
+  "line": "Đăng nhập bằng LINE",
+  "apple": "Đăng nhập bằng Apple",
+  "choiceTitle": "Bạn từng tham gia ToosterX chưa?",
+  "choiceText": "Apple sẽ tạo hội viên mới, \nkhông có dữ liệu hội viên LINE cũ.",
+  "choiceLine": "Đã có hội viên LINE, dùng LINE",
+  "choiceNew": "Tôi là hội viên mới, tạo tài khoản",
+  "choiceNote": "Tài khoản Apple hiện chỉ dùng được \ntrong ứng dụng iPhone",
+  "lineExpired": "Đã quá thời gian. \nHãy nhấn đăng nhập LINE lần nữa",
+  "appleExpired": "Đã quá thời gian. \nHãy nhấn đăng nhập Apple lần nữa",
+  "applePaused": "Đăng nhập Apple đang tạm ngừng. \nVui lòng thử lại sau",
+  "later": "Hiện không thể đăng nhập. \nVui lòng thử lại sau",
+  "appleFailed": "Đăng nhập Apple chưa hoàn tất. \nHãy kiểm tra iPhone này \nđã đăng nhập tài khoản Apple"
 }

@@ -38,5 +38,18 @@
   "reload": "再読み込み",
   "noticeFailed": "読み込めません。通信環境をご確認ください",
   "retry": "再試行",
-  "loading": "読み込み中"
+  "loading": "読み込み中",
+  "member": "会員の方はこちら",
+  "line": "LINEでログイン",
+  "apple": "Appleでサインイン",
+  "choiceTitle": "ToosterX に登録したことがありますか？",
+  "choiceText": "Apple では新しい会員が作成されます。\nLINE 会員のデータは引き継がれません。",
+  "choiceLine": "LINE 会員なので LINE でログイン",
+  "choiceNew": "初めてなのでアカウントを作成",
+  "choiceNote": "Apple アカウントは\n今は iPhone アプリでのみ使えます",
+  "lineExpired": "時間がかかりすぎました。\nもう一度 LINE ログインを押してください",
+  "appleExpired": "時間がかかりすぎました。\nもう一度 Apple サインインを押してください",
+  "applePaused": "Apple でのサインインは休止中です。\n後でもう一度お試しください",
+  "later": "今はログインできません。\n後でもう一度お試しください",
+  "appleFailed": "Apple でのサインインが未完了です。\nこの iPhone が Apple アカウントに\nサインイン済みか確認してください"
 }
