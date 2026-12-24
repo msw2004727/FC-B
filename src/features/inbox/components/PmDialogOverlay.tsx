@@ -12,6 +12,7 @@ import { toast } from '@/ui/Toast';
 import { FriendFollowButtons } from '@/features/profile/friends/FriendFollowButtons';
 import { loadFriendsModule } from '@/features/profile/friends/use-friends';
 import type { Relation } from '@/features/profile/friends/friends-cache';
+import { ServerHoldText, serverHoldCode, serverHoldText } from '@/features/text-check/server-hold';
 import {
   editPrivateMessage,
   markConversationRead,
@@ -184,6 +185,8 @@ export function PmDialogOverlay(): JSX.Element | null {
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const mountedRef = useRef(true);
+  // 編輯被伺服器擋下時留住剛打的字，下次再按編輯帶回來；按取消就丟掉。
+  const heldEditsRef = useRef(new Map<string, string>());
   const readTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const readRunningRef = useRef(false);
 
@@ -464,7 +467,8 @@ export function PmDialogOverlay(): JSX.Element | null {
   );
 
   const sendFailText = useCallback(
-    (item: PmOutboxItem): string => {
+    (item: PmOutboxItem): string | JSX.Element => {
+      if (item.error === 'blocked' || item.error === 'revise') return <ServerHoldText code={item.error} />;
       if (item.error === 'rate') return lt('私訊太頻繁，請稍後再試', '私訊太頻繁，請稍後再試');
       if (item.error === 'denied') return lt('目前無法私訊此用戶', '目前無法私訊此用戶');
       return lt('私訊送出失敗', '私訊送出失敗');
@@ -499,7 +503,11 @@ export function PmDialogOverlay(): JSX.Element | null {
         showToast(lt('對方已讀，無法編輯或撤回', '對方已讀，無法編輯或撤回'));
         return;
       }
-      const nextBody = window.prompt(lt('編輯訊息', '編輯訊息'), String(message.body || ''));
+      const nextBody = window.prompt(
+        lt('編輯訊息', '編輯訊息'),
+        heldEditsRef.current.get(messageId) ?? String(message.body || ''),
+      );
+      heldEditsRef.current.delete(messageId);
       if (nextBody == null) return;
       const body = String(nextBody || '').trim();
       if (!body || body.length > PM_MAX_BODY_LENGTH) {
@@ -515,6 +523,13 @@ export function PmDialogOverlay(): JSX.Element | null {
       } catch (err) {
         console.warn('[pm-dialog] edit failed', err);
         if (!mountedRef.current) return;
+        const hold = serverHoldCode(err);
+        if (hold) {
+          heldEditsRef.current.set(messageId, body);
+          const holdText = await serverHoldText(hold);
+          if (mountedRef.current) showToast(holdText);
+          return;
+        }
         const code = errorCode(err);
         const text = errorMessage(err);
         if (code.includes('failed-precondition') && text.includes('already read')) {
@@ -730,9 +745,11 @@ export function PmDialogOverlay(): JSX.Element | null {
                   </svg>
                   {sendFailText(item)}
                 </span>
-                <button type="button" class="pm-message-retry" onClick={() => retryPm(item.localId)}>
-                  {lt('重試', '重試')}
-                </button>
+                {item.error !== 'blocked' && item.error !== 'revise' && (
+                  <button type="button" class="pm-message-retry" onClick={() => retryPm(item.localId)}>
+                    {lt('重試', '重試')}
+                  </button>
+                )}
                 <button type="button" class="pm-message-discard" onClick={() => discardPm(item.localId)}>
                   {lt('刪除', '刪除')}
                 </button>

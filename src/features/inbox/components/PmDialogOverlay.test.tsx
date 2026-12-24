@@ -312,6 +312,13 @@ describe('PmDialogOverlay', () => {
   });
 });
 
+const HOLDS = [
+  ['CONTENT_BLOCKED', '這則內容無法送出。'],
+  ['CONTENT_REVISE', '內容含有不適當的字詞，請修改後再送出。'],
+] as const;
+const held = (code: string): Error =>
+  Object.assign(new Error('server text'), { code: 'failed-precondition', details: { code } });
+
 describe('PmDialogOverlay 樂觀送出（2026-12-11）', () => {
   const sendButton = (): HTMLButtonElement =>
     screen.getByRole('button', { name: '送出' }) as HTMLButtonElement;
@@ -408,6 +415,18 @@ describe('PmDialogOverlay 樂觀送出（2026-12-11）', () => {
     expect(bubbles()).toEqual([]);
   });
 
+  it.each(HOLDS)('被伺服器擋下 %s：顯示對應句，只能刪除、不給重試', async (code, text) => {
+    pmRepoMock.sendPrivateMessage.mockRejectedValueOnce(held(code));
+    render(<PmDialogOverlay />);
+    setConversation([]);
+    typeAndSend('甲乙丙');
+    await screen.findByText(text);
+    expect(document.querySelector('.pm-message.is-failed')).not.toBeNull();
+    expect(screen.queryByRole('button', { name: '重試' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '刪除' }));
+    expect(bubbles()).toEqual([]);
+  });
+
   it('多則連送：依序顯示、依序送出', async () => {
     const a = deferSend();
     deferSend();
@@ -476,6 +495,47 @@ describe('PmDialogOverlay 自己的訊息點一下才出現編輯／撤回', () 
     fireEvent.click(screen.getByRole('button', { name: 'mine' }));
     expect(document.querySelector('[data-pm-action="edit"]')).not.toBeNull();
     expect(document.querySelector('[data-pm-action="recall"]')).not.toBeNull();
+  });
+
+  async function editTo(next: string | null): Promise<ReturnType<typeof vi.fn>> {
+    const prompt = vi.fn(() => next);
+    vi.stubGlobal('prompt', prompt);
+    fireEvent.click(screen.getByRole('button', { name: 'mine' }));
+    await act(async () => { fireEvent.click(document.querySelector('[data-pm-action="edit"]')!); });
+    return prompt;
+  }
+
+  it.each(HOLDS)('編輯被擋下 %s：顯示對應句，下次編輯帶回剛打的字', async (code, text) => {
+    const alert = vi.fn();
+    vi.stubGlobal('alert', alert);
+    pmRepoMock.editPrivateMessage.mockRejectedValueOnce(held(code));
+    render(<PmDialogOverlay />);
+    setConversation([
+      { id: 'o3', messageId: 'o3', fromUid: MY_UID, direction: 'out', body: 'mine', createdAt: Date.now() },
+    ]);
+    await editTo('改成甲乙丙');
+    await waitFor(() => expect(alert).toHaveBeenCalledWith(text));
+    expect(alert).toHaveBeenCalledTimes(1);
+    expect(await editTo(null)).toHaveBeenCalledWith('編輯訊息', '改成甲乙丙');
+    expect(await editTo(null)).toHaveBeenCalledWith('編輯訊息', 'mine');
+    vi.unstubAllGlobals();
+  });
+
+  it.each([
+    ['message already read', '對方已讀，無法編輯或撤回'],
+    ['message recalled', '訊息狀態已變更，無法編輯或撤回'],
+  ])('編輯其他 failed-precondition（%s）照舊', async (message, text) => {
+    const alert = vi.fn();
+    vi.stubGlobal('alert', alert);
+    pmRepoMock.editPrivateMessage.mockRejectedValueOnce(Object.assign(new Error(message), { code: 'failed-precondition' }));
+    render(<PmDialogOverlay />);
+    setConversation([
+      { id: 'o4', messageId: 'o4', fromUid: MY_UID, direction: 'out', body: 'mine', createdAt: Date.now() },
+    ]);
+    await editTo('new');
+    await waitFor(() => expect(alert).toHaveBeenCalledWith(text));
+    expect(await editTo(null)).toHaveBeenCalledWith('編輯訊息', 'mine');
+    vi.unstubAllGlobals();
   });
 
   it('對方已讀：不能點出動作列', () => {

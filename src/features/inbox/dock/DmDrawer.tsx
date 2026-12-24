@@ -12,6 +12,7 @@ import { Avatar } from '@/ui/Avatar';
 import { BusySpinner } from '@/ui/BusySpinner';
 import { toast } from '@/ui/Toast';
 import { loadFriendsModule } from '@/features/profile/friends/use-friends';
+import { serverHoldCode, serverHoldText } from '@/features/text-check/server-hold';
 
 import { ensureInboxStore, useInboxStore } from '../data/inbox-store';
 import {
@@ -86,7 +87,11 @@ function CreateGroup({ uid, onBack, onDone }: { uid: string; onBack: () => void;
       onDone(groupId, safeName);
     } catch (err) {
       console.warn('[dm-drawer] create group failed', err);
-      toast.show({ message: lt('建立失敗，請稍後再試', '建立失敗，請稍後再試'), tone: 'error' });
+      const hold = serverHoldCode(err);
+      toast.show({
+        message: hold ? await serverHoldText(hold) : lt('建立失敗，請稍後再試', '建立失敗，請稍後再試'),
+        tone: 'error',
+      });
       setBusy(false);
     }
   };

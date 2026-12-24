@@ -45,7 +45,7 @@ import {
   updateTeamBasicDoc,
 } from './teams-create';
 import { loadTeamMembers } from './teams-repo';
-import { userTeamCreateErrorMessage } from './user-team-errors';
+import { userTeamCreateFailureText } from './user-team-errors';
 import type { TeamDoc } from './types';
 
 /** 本次新選的圖（裁切後的 data URL）；沒選的不帶，原圖不動。 */
@@ -516,7 +516,7 @@ async function submitCreateUserTeam(
     teamId = created.teamId;
   } catch (error: unknown) {
     // 不露出原始錯誤；原因碼對照使用者文案。
-    return { ok: false, reason: 'write-failed', message: userTeamCreateErrorMessage(error, t) };
+    return { ok: false, reason: 'write-failed', message: await userTeamCreateFailureText(error, t) };
   }
 
   let imagePending = false;

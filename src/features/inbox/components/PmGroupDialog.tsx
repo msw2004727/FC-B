@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { pushOverlay } from '@/core/overlay-back';
 import { useLegacyT } from '@/i18n/i18n';
 import { useViewer } from '@/features/profile/data/viewer';
+import { ServerHoldText, serverHoldCode, serverHoldText } from '@/features/text-check/server-hold';
 import { appConfirm } from '@/ui/AppConfirm';
 import { Avatar } from '@/ui/Avatar';
 import { BusySpinner } from '@/ui/BusySpinner';
@@ -137,7 +138,8 @@ function MembersSheet(props: {
       return true;
     } catch (err) {
       console.warn('[pm-group] action failed', err);
-      toast.show({ message: failText, tone: 'error' });
+      const hold = serverHoldCode(err);
+      toast.show({ message: hold ? await serverHoldText(hold) : failText, tone: 'error' });
       return false;
     } finally {
       setBusyKind(null);
@@ -283,6 +285,8 @@ export function PmGroupDialog(): JSX.Element | null {
   const listRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const mountedRef = useRef(true);
+  // 編輯被伺服器擋下時留住剛打的字，下次再按編輯帶回來；按取消就丟掉。
+  const heldEditsRef = useRef(new Map<string, string>());
   const [info, setInfo] = useState<PmGroupInfo | null | undefined>(undefined);
   const [messages, setMessages] = useState<PmGroupMessage[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -423,7 +427,8 @@ export function PmGroupDialog(): JSX.Element | null {
 
   const handleEdit = useCallback(async (message: PmGroupMessage): Promise<void> => {
     if (busyId) return;
-    const next = window.prompt(lt('編輯訊息', '編輯訊息'), message.body);
+    const next = window.prompt(lt('編輯訊息', '編輯訊息'), heldEditsRef.current.get(message.id) ?? message.body);
+    heldEditsRef.current.delete(message.id);
     if (next == null) return;
     const body = next.trim();
     if (!body || body.length > PM_MAX_BODY_LENGTH) return;
@@ -432,7 +437,12 @@ export function PmGroupDialog(): JSX.Element | null {
     try {
       await api.editGroupMessage({ groupId, messageId: message.id, body });
     } catch (err) {
-      if (mountedRef.current) actFail(err, lt('編輯失敗，請稍後再試', '編輯失敗，請稍後再試'));
+      const hold = serverHoldCode(err);
+      if (hold) {
+        heldEditsRef.current.set(message.id, body);
+        const holdText = await serverHoldText(hold);
+        if (mountedRef.current) toast.show({ message: holdText, tone: 'error' });
+      } else if (mountedRef.current) actFail(err, lt('編輯失敗，請稍後再試', '編輯失敗，請稍後再試'));
     } finally {
       if (mountedRef.current) setBusyId(null);
     }
@@ -467,7 +477,8 @@ export function PmGroupDialog(): JSX.Element | null {
     }
   }, [scope, myUid, api, groupId, lt]);
 
-  const sendFailText = (item: PmGroupOutboxItem): string => {
+  const sendFailText = (item: PmGroupOutboxItem): string | JSX.Element => {
+    if (item.error === 'blocked' || item.error === 'revise') return <ServerHoldText code={item.error} />;
     if (item.error === 'rate') return lt('私訊太頻繁，請稍後再試', '私訊太頻繁，請稍後再試');
     if (item.error === 'denied') return lt('你已不在這個群組', '你已不在這個群組');
     return lt('私訊送出失敗', '私訊送出失敗');
@@ -634,7 +645,9 @@ export function PmGroupDialog(): JSX.Element | null {
                       <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="7" /><path d="M8 4.6v4.1M8 11.2v.2" /></svg>
                       {sendFailText(item)}
                     </span>
-                    <button type="button" class="pm-message-retry" onClick={() => retryGroupMessage(item.localId)}>{lt('重試', '重試')}</button>
+                    {item.error !== 'blocked' && item.error !== 'revise' && (
+                      <button type="button" class="pm-message-retry" onClick={() => retryGroupMessage(item.localId)}>{lt('重試', '重試')}</button>
+                    )}
                     <button type="button" class="pm-message-discard" onClick={() => discardGroupMessage(item.localId)}>{lt('刪除', '刪除')}</button>
                   </>
                 ) : (

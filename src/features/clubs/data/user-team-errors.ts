@@ -3,6 +3,8 @@
  * 伺服器以 HttpsError message 帶原因碼；任何對不上的錯誤一律回通用文案，不得露出原始錯誤。
  */
 
+import { serverHoldCode, serverHoldText } from '@/features/text-check/server-hold';
+
 const REASON_CODE = /^[A-Z][A-Z0-9_]{2,63}$/;
 
 /** 從 CallableError／FirebaseError 取出原因碼；取不到回空字串。 */
@@ -72,6 +74,15 @@ export function userTeamCreateErrorMessage(
     if (name) return translate('clubs.userCreate.error.ownerLimitNamed', { name });
   }
   return translate(userTeamCreateErrorKey(error));
+}
+
+/** 同上，多認「內容被擋下」：伺服器說不出是哪一欄，只給整句。 */
+export async function userTeamCreateFailureText(
+  error: unknown,
+  translate: (key: string, params?: Record<string, string>) => string,
+): Promise<string> {
+  const hold = serverHoldCode(error);
+  return hold ? serverHoldText(hold) : userTeamCreateErrorMessage(error, translate);
 }
 
 const TEAM_JOIN_REVIEW_KEYS: Readonly<Record<string, string>> = {

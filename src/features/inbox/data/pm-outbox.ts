@@ -9,10 +9,13 @@
 
 import { useEffect, useState } from 'preact/hooks';
 
+import { serverHoldCode, type ServerHoldCode } from '@/features/text-check/server-hold';
+
 import { sendPrivateMessage, type PmMessage } from './pm-repo';
 
 export type PmOutboxState = 'sending' | 'sent' | 'failed';
-export type PmSendErrorKind = 'rate' | 'denied' | 'other';
+/** blocked／revise＝內容被伺服器擋下，重送也不會過，畫面不給重試。 */
+export type PmSendErrorKind = ServerHoldCode | 'rate' | 'denied' | 'other';
 
 export interface PmOutboxItem {
   localId: string;
@@ -86,8 +89,10 @@ function errorCode(err: unknown): string {
   return '';
 }
 
-/** 沿用原本的錯誤分類：resource-exhausted／permission-denied／其他。 */
+/** 內容被擋下只看 details.code；其餘沿用原本的分類：resource-exhausted／permission-denied／其他。 */
 export function classifyPmSendError(err: unknown): PmSendErrorKind {
+  const hold = serverHoldCode(err);
+  if (hold) return hold;
   const code = errorCode(err);
   if (code.includes('resource-exhausted')) return 'rate';
   if (code.includes('permission-denied')) return 'denied';

@@ -1,5 +1,4 @@
 // 公開文字送出前檢查的下載部分：呼叫伺服器、錯誤文字與樣式。只由 gate.ts 在開關開著時載入。
-// 字典放 locales-lazy/，key 只准在本目錄內引用；7 語系一致性由 scripts/check-i18n.mjs 檢查。
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 
@@ -8,22 +7,9 @@ import type { CheckPublicTextKind } from '@/data/contract/callables';
 import { getCurrentLocale, useT } from '@/i18n/i18n';
 import type { Locale } from '@/i18n/locales';
 
+import { FALLBACK_DICT, loadDict, loadedDict } from './dict';
 import type { TextHoldCode } from './gate';
-import zhTW from './locales-lazy/zh-TW.json';
 import './text-check.css';
-
-type Dict = Record<TextHoldCode, string>;
-
-const loaders = import.meta.glob<Dict>(
-  ['./locales-lazy/*.json', '!./locales-lazy/zh-TW.json'],
-  { import: 'default' },
-);
-const dicts = new Map<Locale, Dict>([['zh-TW', zhTW]]);
-
-async function loadDict(locale: Locale): Promise<void> {
-  const loader = loaders[`./locales-lazy/${locale}.json`];
-  if (!dicts.has(locale) && loader) dicts.set(locale, await loader());
-}
 
 function prepareDict(): void {
   loadDict(getCurrentLocale()).catch(() => undefined); // 顯示時會再試
@@ -64,6 +50,6 @@ export function TextCheckNote({ id, code }: { id: string; code: TextHoldCode }):
     return () => { alive = false; };
   }, [locale]);
 
-  const dict = dicts.get(locale) ?? (failed === locale ? zhTW : null);
+  const dict = loadedDict(locale) ?? (failed === locale ? FALLBACK_DICT : null);
   return <p class="text-check-note" id={id} role="alert">{dict ? dict[code] : '\u00a0'}</p>;
 }
