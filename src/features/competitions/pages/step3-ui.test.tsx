@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/pr
 import type { ComponentChildren, ComponentType } from 'preact';
 import { LocationProvider } from 'preact-iso';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { AudiencePorts } from '../data/audience';
 import { CpCallError } from '../data/cp-callables';
 import { summaryShardIdOf } from '../data/schedule-load';
 import type { EntryDoc, StandingDoc, SummaryEntry } from '../data/types';
@@ -192,7 +193,7 @@ describe('詳情四狀態', () => {
     expect(sheet).toMatch(/\.cp3-tn em \{[^}]*white-space:\s*nowrap/);
   });
 
-  it('已結束有冠軍、積分欄與可展開賽程；未裁定同分同名次', () => {
+  it('已結束有冠軍、積分欄，賽程進頁就展開、可收合；未裁定同分同名次', () => {
     const env = screenEnv('detail-rep');
     const bundle = env.bundle;
     if (!bundle?.competition) throw new Error('缺詳情');
@@ -218,12 +219,13 @@ describe('詳情四狀態', () => {
     expect(view.container.textContent ?? '').toContain('5同分');
     expect(view.container.textContent ?? '').not.toContain('6同分');
     expect(view.container.textContent ?? '').not.toContain('組別 1');
-    const fold = screen.getByRole('button', { name: '賽程' });
+    const fold = screen.getByRole('button', { name: '賽程（1 場）' });
+    expect(fold.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(fold);
     expect(fold.getAttribute('aria-expanded')).toBe('false');
     expect(view.container.textContent ?? '').not.toContain('18:00');
     fireEvent.click(fold);
     expect(fold.getAttribute('aria-expanded')).toBe('true');
-    expect(screen.getByRole('button', { name: '賽程（1 場）' })).toBeTruthy();
     // 新外觀卡 1b-4：時間與場地分成兩個節點；完整比分在視覺隱藏那一段
     expect(view.container.querySelector('.cp3-m .cp3-m__when')?.textContent).toBe('18:001號場');
     expect(view.container.textContent ?? '').toContain('1：0');
@@ -316,7 +318,7 @@ describe('詳情四狀態', () => {
     expect(view.container.querySelector('.d2-plain__more')?.textContent).toBe('等 5 組');
   });
 
-  it('已結束展開失敗就收合，並顯示讀取失敗與重試', async () => {
+  it('已結束的賽程自動展開失敗就收合，顯示讀取失敗與重試，不自己重讀', async () => {
     const repo = createFakeCpRepo({
       competitions: [competition({ id: 'cup' })],
       entries: { cup: crestRows },
@@ -327,7 +329,9 @@ describe('詳情四狀態', () => {
     });
     const orig = repo.listSummary.bind(repo);
     let fail = true;
+    let reads = 0;
     repo.listSummary = async (cid) => {
+      reads += 1;
       if (fail) throw new Error('讀取失敗');
       return orig(cid);
     };
@@ -335,13 +339,13 @@ describe('詳情四狀態', () => {
       actor: memberActor,
       repo,
       actions: idleActions(),
+      audience: { getStats: async () => ({ stalled: false, stalledMt: null, players: [] }) } as unknown as AudiencePorts,
       now: taipeiMs(2027, 1, 11, 12, 0),
       route: { cid: 'cup' },
     }, CompetitionDetailPage);
-    const fold = await screen.findByRole('button', { name: '賽程' });
-    expect(fold.getAttribute('aria-expanded')).toBe('false');
-    fireEvent.click(fold);
     expect(await screen.findByRole('alert')).toBeTruthy();
+    const fold = screen.getByRole('button', { name: '賽程' });
+    expect(reads).toBe(1);
     expect(screen.getByText('讀取失敗')).toBeTruthy();
     expect(screen.getByRole('button', { name: '重試' })).toBeTruthy();
     expect(fold.getAttribute('aria-expanded')).toBe('false');

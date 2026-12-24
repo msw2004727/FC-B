@@ -471,7 +471,7 @@ describe('射手榜分頁', () => {
   });
 
   // 站長 11-30 回報第 8 項（顧問 §3.995）：原本「再按再讀」（第二下重讀、收不起來）改成第二下收起、第三下再展開並重讀。
-  it('已結束另有射手榜按鈕，賽程折疊還在，再按收起、第三下再展開重讀', async () => {
+  it('已結束的射手榜進頁就展開、只自動讀一次，沒有場次的賽程不展開；按了收起、再按展開重讀', async () => {
     const calls: string[] = [];
     draw(liveEnv({
       now: DONE_NOW,
@@ -483,10 +483,8 @@ describe('射手榜分頁', () => {
         },
       }),
     }), CompetitionDetailPage);
-    expect(await screen.findByRole('button', { name: '賽程' })).toBeTruthy();
-    const open = screen.getByRole('button', { name: '射手榜' });
-    expect(calls).toEqual([]);
-    fireEvent.click(open);
+    expect((await screen.findByRole('button', { name: '賽程（0 場）' })).getAttribute('aria-expanded')).toBe('false');
+    expect(screen.getByRole('button', { name: '射手榜' }).getAttribute('aria-expanded')).toBe('true');
     await waitFor(() => expect(calls).toEqual(['dv_adult']));
     expect(await screen.findByText('還沒有已確認的比賽紀錄')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '射手榜' }));
@@ -495,7 +493,6 @@ describe('射手榜分頁', () => {
     fireEvent.click(screen.getByRole('button', { name: '射手榜' }));
     await waitFor(() => expect(calls).toEqual(['dv_adult', 'dv_adult']));
     expect(await screen.findByText('還沒有已確認的比賽紀錄')).toBeTruthy();
-    expect(screen.getByRole('button', { name: '賽程' })).toBeTruthy();
   });
 });
 
@@ -503,6 +500,24 @@ describe('單場頁', () => {
   function drawMatch(env: CpInjectedEnv) {
     return draw({ ...env, route: { cid: 'cup', enId: 'en_h', mtId: 'mt1' } }, LiveMatchPage);
   }
+
+  it.each([
+    ['終場', 'finished', '.cp-lv__sb > .cp-lv__top'],
+    ['改期', 'postponed', '.cp-lvo > .cp-lvo__vs'],
+  ] as const)('直播圖示與精華回顧緊接在比分列上方（%s）', async (_name, status, row) => {
+    drawMatch(liveEnv({
+      audience: quietPorts({
+        watchMatch: (_input, onMatch) => {
+          onMatch({ kind: 'ok', match: audienceMatch({ status, live: [{ p: 'youtube', id: 'abcdefghijk' }], hl: [{ id: 'lmnopqrstuv' }] }) });
+          return () => {};
+        },
+      }),
+    }));
+    await screen.findByRole('button', { name: /精華回顧/ });
+    const bar = document.querySelector(row)?.previousElementSibling;
+    expect(bar?.className).toBe('lvl-bar');
+    expect(bar?.querySelectorAll('button')).toHaveLength(2);
+  });
 
   it('讀不到顯示既有空狀態，返回賽事頁；有 bundle 且沒有 audience 不監聽', async () => {
     const previous = `${window.location.pathname}${window.location.search}`;
