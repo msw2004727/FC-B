@@ -5,7 +5,7 @@ import type { JSX } from 'preact';
 
 import { chooseLineMember, chooseNewMember } from './controller';
 import { useIosLoginT } from './ios-login-i18n';
-import { AppleButton, LineButton } from './LoginButton';
+import { LineButton, PlainButton } from './LoginButton';
 import { Phrases } from './Phrases';
 
 export function IosLoginChoice({ creating }: { creating: boolean }): JSX.Element {
@@ -14,7 +14,7 @@ export function IosLoginChoice({ creating }: { creating: boolean }): JSX.Element
     <div class="ios-choice">
       <p class="ios-choice-text"><Phrases text={text('choiceText')} /></p>
       <LineButton busy={false} disabled={creating} onPress={chooseLineMember}>{text('choiceLine')}</LineButton>
-      <AppleButton busy={creating} disabled={creating} onPress={chooseNewMember}>{text('choiceNew')}</AppleButton>
+      <PlainButton busy={creating} disabled={creating} onPress={chooseNewMember}>{text('choiceNew')}</PlainButton>
       <p class="line-login-hint-note"><Phrases text={text('choiceNote')} /></p>
     </div>
   );

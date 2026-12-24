@@ -15,7 +15,7 @@ interface Props {
   children: ComponentChildren;
 }
 
-function Base({ busy, disabled, onPress, children, look = '' }: Props & { look?: string }): JSX.Element {
+function Base({ busy, disabled, onPress, children, look = 'line-login-hint-open' }: Props & { look?: string }): JSX.Element {
   const t = useT();
   const control = useActionRingControl();
   // 登入中縮成進度環；結束不打勾直接展開（成功時整個框會關閉，不顯示成功畫面）
@@ -26,7 +26,7 @@ function Base({ busy, disabled, onPress, children, look = '' }: Props & { look?:
   return (
     <ActionRingButton
       type="button"
-      class={`line-login-hint-action line-login-hint-open${look}`}
+      class={`line-login-hint-action ${look}`}
       control={control}
       busyLabel={t('ui.modal.loading')}
       disabled={disabled}
@@ -36,6 +36,11 @@ function Base({ busy, disabled, onPress, children, look = '' }: Props & { look?:
       {children}
     </ActionRingButton>
   );
+}
+
+/** 不是登入鈕：一般按鈕，不放品牌標誌。沿用網站登入提示框的第二顆。 */
+export function PlainButton(props: Props): JSX.Element {
+  return <Base {...props} look="line-login-hint-login" />;
 }
 
 export function LineButton({ children, ...props }: Props): JSX.Element {
@@ -55,7 +60,7 @@ const logos = import.meta.glob<string>('./apple-logo/{black,white}.svg', { eager
 
 export function AppleButton({ children, ...props }: Props): JSX.Element {
   return (
-    <Base {...props} look=" ios-apple">
+    <Base {...props} look="line-login-hint-open ios-apple">
       {(['white', 'black'] as const).map((name) => {
         const src = logos[`./apple-logo/${name}.svg`];
         return src && <img key={name} class={`ios-apple-logo is-${name}`} src={src} alt="" />;

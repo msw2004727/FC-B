@@ -151,6 +151,8 @@ describe('分流頁', () => {
     expect(dialogTitle().textContent).toBe('你加入過 ToosterX 嗎？');
     expect(document.activeElement).toBe(dialogTitle());
     expect(buttons()).toEqual(['關閉', '我有 LINE 會員，用 LINE 登入', '我是新會員，建立帳號']);
+    // 這一頁沒有 Apple 登入鈕：建立帳號是一般按鈕
+    expect(document.querySelector('.ios-apple, .ios-apple-logo')).toBeNull();
     expect(document.querySelector('.ios-choice-text')!.textContent).toBe('用 Apple 建立的是新會員，不會有原本 LINE 會員的資料。');
     expect(document.querySelector('.line-login-hint-note')!.textContent).toBe('Apple 帳號目前只能在 iPhone App 使用');
   });
@@ -160,7 +162,7 @@ describe('分流頁', () => {
     fireEvent.click(button('我是新會員，建立帳號'));
     await expect(chosen).resolves.toEqual({ ok: true, choice: 'new' });
     await settle();
-    const [line, fresh] = [...document.querySelectorAll<HTMLButtonElement>('.line-login-hint-open')];
+    const [line, fresh] = [...document.querySelectorAll<HTMLButtonElement>('.line-login-hint-action')];
     expect([line!.disabled, fresh!.disabled, button('關閉').disabled]).toEqual([true, true, true]);
     expect([line!.getAttribute('aria-busy'), fresh!.getAttribute('aria-busy')]).toEqual(['false', 'true']);
     await act(async () => { await w.fcbIosLogin.finish(ticket, TOKEN, { provider: 'apple', suggestedName: null }); });
