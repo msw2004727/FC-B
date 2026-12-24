@@ -867,7 +867,7 @@ describe('整場延期與取消', () => {
       now: taipeiMs(2027, 1, 11, 12, 0),
     }), CompetitionDetailPage);
     expect(screen.getByText('報名隊伍不足')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: '賽程' }));
+    expect(screen.getByRole('button', { name: '賽程（1 場）' }).getAttribute('aria-expanded')).toBe('true');
     expect(screen.getAllByText('已取消').length).toBeGreaterThan(0);
     expect(screen.queryByText('09:00')).toBeNull();
   });
