@@ -2,6 +2,7 @@ import type { JSX } from 'preact';
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { isIosApp } from '@/core/android-app';
 import { openExternal } from '@/core/open-external';
+import { lt } from '@/i18n/i18n';
 import {
   safeBannerColor,
   safeBannerGradient,
@@ -333,8 +334,8 @@ export function HomeBannerCarousel({
   };
 
   const firstBanner = banners[0] ?? null;
-  const fixedTitle = firstBanner?.title || '下班揪人一起動';
-  const fixedSubtitle = firstBanner?.subtitle || '找活動、開團、加入報名，一個地方完成。';
+  const fixedTitle = firstBanner?.title || lt('下班揪人一起動');
+  const fixedSubtitle = firstBanner?.subtitle || lt('找活動、開團、加入報名，一個地方完成。');
   const fixedTitleColor = safeBannerColor(firstBanner?.titleColor, '#ffffff');
   const fixedSubtitleColor = safeBannerColor(firstBanner?.subtitleColor, '#e5edf8');
 
@@ -429,7 +430,7 @@ export function HomeBannerCarousel({
               class="banner-nearby-activity-btn"
               type="button"
               aria-disabled="false"
-              title="尋找附近活動"
+              title={lt('尋找附近活動')}
               onClick={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
@@ -449,7 +450,7 @@ export function HomeBannerCarousel({
                 <path d="M9 3v15" />
                 <path d="M15 6v15" />
               </svg>
-              <span>尋找附近活動</span>
+              <span>{lt('尋找附近活動')}</span>
             </button>
           )}
           <div class="banner-copy">
@@ -464,7 +465,7 @@ export function HomeBannerCarousel({
                   onOpenSearchModal(e);
                 }}
               >
-                <span>找活動</span>
+                <span>{lt('找活動')}</span>
                 <svg
                   viewBox="0 0 24 24"
                   fill="none"
@@ -503,7 +504,7 @@ export function HomeBannerCarousel({
                     <path d="M5 12h14" />
                   </svg>
                 )}
-                <span>我要開團</span>
+                <span>{lt('我要開團')}</span>
               </button>
             </div>
           </div>

@@ -11,7 +11,7 @@ const flag = vi.hoisted(() => ({ enabled: true }));
 vi.mock('@/data/roster-status-deployed', () => ({
   get ROSTER_STATUS_CALLABLES_DEPLOYED() { return flag.enabled; },
 }));
-vi.mock('@/i18n/i18n', () => ({ useT: () => translate }));
+vi.mock('@/i18n/i18n', async (o) => ({ ...(await o<typeof import('@/i18n/i18n')>()), useT: () => translate }));
 vi.mock('@/ui/UserTag', () => ({ UserTag: ({ name }: { name: string }) => <span>{name}</span> }));
 afterEach(cleanup);
 beforeEach(() => { flag.enabled = true; });

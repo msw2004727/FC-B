@@ -19,6 +19,7 @@ import {
   toDateKey,
 } from '../../data/calendar-model';
 import { useCalendarNav } from './use-calendar-nav';
+import { lt } from '@/i18n/i18n';
 
 export interface ActivityCalendarProps {
   events: readonly LegacyEventDoc[];
@@ -96,15 +97,15 @@ export default function ActivityCalendar(props: ActivityCalendarProps): JSX.Elem
   return (
     <>
       <div class="evt-cal-head">
-        <div class="evt-cal-nav" role="toolbar" aria-label="月曆月份導覽">
+        <div class="evt-cal-nav" role="toolbar" aria-label={lt('月曆月份導覽')}>
           <button
             type="button" class="evt-cal-nav-btn" id="evt-cal-prev"
-            aria-label="上個月" disabled={nav.previousDisabled} onClick={() => nav.go(-1)}
+            aria-label={lt('上個月')} disabled={nav.previousDisabled} onClick={() => nav.go(-1)}
           >‹</button>
           <span class="evt-cal-nav-label" id="evt-cal-label" aria-live="polite">{monthLabel(nav.current)}</span>
           <button
             type="button" class="evt-cal-nav-btn" id="evt-cal-next"
-            aria-label="下個月" onClick={() => nav.go(1)}
+            aria-label={lt('下個月')} onClick={() => nav.go(1)}
           >›</button>
         </div>
         <div class="evt-cal-weekhead" role="presentation">
@@ -113,12 +114,12 @@ export default function ActivityCalendar(props: ActivityCalendarProps): JSX.Elem
               key={day}
               class={`evt-cal-weekhead-cell${index === 5 ? ' evt-cal-weekhead-sat' : index === 6 ? ' evt-cal-weekhead-sun' : ''}`}
               aria-hidden="true"
-            >{day}</div>
+            >{lt(`週${day}`, day)}</div>
           ))}
         </div>
       </div>
       <div
-        class="evt-cal-container" id="evt-cal-scroll" role="grid" aria-label="活動月曆"
+        class="evt-cal-container" id="evt-cal-scroll" role="grid" aria-label={lt('活動月曆')}
         ref={nav.scrollRef} onClick={onClick} onKeyDown={nav.onKeyDown}
       >
         {nav.months.map((month) => {
@@ -132,8 +133,8 @@ export default function ActivityCalendar(props: ActivityCalendarProps): JSX.Elem
                   const summary = formatSportCountSummary(counts);
                   const registered = registeredDates.has(cell.dateKey);
                   const label = sorted.length
-                    ? `${cell.day}日，${summary}，按 Enter 展開`
-                    : `${cell.day}日，無活動`;
+                    ? lt('{day}日，{summary}，按 Enter 展開', undefined, { day: cell.day, summary })
+                    : lt('{day}日，無活動', undefined, { day: cell.day });
                   return (
                     <div
                       key={cell.dateKey} class="evt-cal-day" role="gridcell" tabIndex={0}
@@ -145,7 +146,7 @@ export default function ActivityCalendar(props: ActivityCalendarProps): JSX.Elem
                       data-outside={cell.outside ? '1' : '0'}
                       data-past={cell.past ? '1' : '0'}
                       aria-rowindex={cell.row} aria-colindex={cell.col}
-                      aria-label={`${label}${registered ? '，你當天已有報名' : ''}`}
+                      aria-label={`${label}${registered ? lt('，你當天已有報名') : ''}`}
                     >
                       <div class="evt-cal-day-head">
                         <span class="evt-cal-day-num">{cell.day}</span>
@@ -154,7 +155,7 @@ export default function ActivityCalendar(props: ActivityCalendarProps): JSX.Elem
                       {counts.length ? (
                         <div
                           class="evt-cal-sport-summary" role="button" tabIndex={0}
-                          data-jump-date={cell.dateKey} aria-label={`${summary}，跳到直瀑視圖`}
+                          data-jump-date={cell.dateKey} aria-label={lt('{summary}，跳到直瀑視圖', undefined, { summary })}
                         >
                           {counts.map(({ sportKey, count }) => (
                             <span

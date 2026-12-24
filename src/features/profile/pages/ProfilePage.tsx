@@ -91,7 +91,7 @@ function LineLoginButton(): JSX.Element {
       <svg width="18" height="18" viewBox="0 0 24 24" fill="#fff" aria-hidden="true" focusable="false">
         <path d={LINE_ICON_PATH} />
       </svg>
-      LINE 登入
+      {lt('LINE 登入')}
     </button>
   );
 }

@@ -15,7 +15,7 @@ import type { SignupProfileGap } from '@/features/events/data/signup-gate';
 import { useSportPrefsEnabled } from '@/features/sport-prefs/data';
 
 import { checkNickname, saveFirstLoginProfile, type FirstLoginInput } from '../../data/profile-writes';
-import { makeWebPushT, useWebPushT } from '../../web-push/i18n';
+import { useWebPushT } from '../../web-push/i18n';
 import { TW_REGIONS, regionSelectOptions } from './profile-legacy-helpers';
 import './profile-modal-glass.css';
 import './profile-complete-viewport.css';
@@ -99,7 +99,7 @@ function contentNeedsHint(el: HTMLElement): boolean {
 export function LegacyFirstLoginModal(props: LegacyFirstLoginModalProps): JSX.Element {
   const { uid, initial, needs, onClose, onSaved } = props;
   const lt = useLegacyT();
-  const text = useWebPushT() ?? makeWebPushT({});
+  const text = useWebPushT() ?? (() => '\u00a0'); // 字典還沒到先留空白
   const notifiesByRegion = useSportPrefsEnabled() === true;
 
   const eventOnly = Boolean(needs?.length) && !needs?.includes('base');
@@ -530,7 +530,7 @@ export function LegacyFirstLoginModal(props: LegacyFirstLoginModalProps): JSX.El
                 >
                   <option value="">{lt('年', '年')}</option>
                   {yearOptions.map((y) => (
-                    <option key={y} value={y}>{`${y}${lt('年', '年')}`}</option>
+                    <option key={y} value={y}>{lt('{n}年', undefined, { n: y })}</option>
                   ))}
                 </select>
                 <select
@@ -546,7 +546,7 @@ export function LegacyFirstLoginModal(props: LegacyFirstLoginModalProps): JSX.El
                     const n = i + 1;
                     return (
                       <option key={n} value={pad2(n)}>
-                        {`${n}${lt('月', '月')}`}
+                        {lt('{n}月', undefined, { n: n })}
                       </option>
                     );
                   })}
@@ -561,7 +561,7 @@ export function LegacyFirstLoginModal(props: LegacyFirstLoginModalProps): JSX.El
                 >
                   <option value="">{lt('日', '日')}</option>
                   {dayOptions.map((d) => (
-                    <option key={d} value={d}>{`${Number(d)}${lt('日', '日')}`}</option>
+                    <option key={d} value={d}>{lt('{n}日', undefined, { n: Number(d) })}</option>
                   ))}
                 </select>
               </div>
@@ -580,7 +580,7 @@ export function LegacyFirstLoginModal(props: LegacyFirstLoginModalProps): JSX.El
               >
                 <option value="">{lt('請選擇', '請選擇')}</option>
                 {regionSelectOptions(region).map((name) => (
-                  <option key={name} value={name}>{name}</option>
+                  <option key={name} value={name}>{lt(name)}</option>
                 ))}
               </select>
               {notifiesByRegion ? <p class="fl-field-hint" id="fl-region-hint">{text('firstLogin.regionHint')}</p> : null}

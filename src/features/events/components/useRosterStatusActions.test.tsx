@@ -13,7 +13,7 @@ vi.mock('@/ui/AppConfirm', () => ({ appConfirm: mocks.confirm }));
 vi.mock('@/ui/Toast', () => ({ toast: { show: mocks.toast } }));
 vi.mock('@/data/op-log', () => ({ writeOpLog: mocks.log }));
 vi.mock('@/features/profile/data/viewer', () => ({ requestViewerRefresh: vi.fn() }));
-vi.mock('@/i18n/i18n', () => ({ useT: () => translate }));
+vi.mock('@/i18n/i18n', async (o) => ({ ...(await o<typeof import('@/i18n/i18n')>()), useT: () => translate }));
 vi.mock('@/ui/UserTag', () => ({ UserTag: ({ name }: { name: string }) => <span>{name}</span> }));
 
 function Harness({ state, reload, flush = async () => {}, isCurrent = () => true, adopt, observe }: {

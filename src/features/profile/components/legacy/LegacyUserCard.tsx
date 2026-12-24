@@ -577,7 +577,7 @@ export function LegacyUserCard({ uid, onPeer }: LegacyUserCardProps): JSX.Elemen
       <div class="pp-rows">
         <div class="pp-row">
           <span>{lt('性別', '性別')}</span>
-          <span>{gender}</span>
+          <span>{lt(gender)}</span>
         </div>
         {/* 站長 12-04：生日與聯繫方式同一條件，只給本人或全域管理員看。 */}
         {canSeePhone ? (
@@ -588,7 +588,7 @@ export function LegacyUserCard({ uid, onPeer }: LegacyUserCardProps): JSX.Elemen
         ) : null}
         <div class="pp-row">
           <span>{lt('地區', '地區')}</span>
-          <span>{region}</span>
+          <span>{lt(region)}</span>
         </div>
         <div class="pp-row">
           <span>{lt('運動類別', '運動類別')}</span>
