@@ -15,7 +15,7 @@ const read = (path: string): string => readFileSync(path, 'utf8');
 const sorted = (list: Iterable<string>): string[] => [...new Set(list)].sort();
 
 /** 與後端 functions/usage-catalog.json 逐字相同；改目錄時兩邊同一批換（後端先上）。 */
-const CATALOG_SHA256 = 'b48e05be579b4edc45f7aa34a1c0ca22f8c4547ae1ce56f020157124db5c16ad';
+const CATALOG_SHA256 = 'cd83c4028e97b1cbbaf7b7b94411a29d6f6c1bb75f505b579126b90456d7f85b';
 
 describe('目錄檔', () => {
   it('雜湊與後端相同', () => {

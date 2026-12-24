@@ -10,7 +10,7 @@ import { PlatformLogo, type VideoRequest } from './LiveLinks';
 import { highlightEmbedUrl, platformOf, ytCover, type LiveLink } from './platforms';
 
 /** 封面只有 YouTube；載不到（或別的平台）改顯示平台圖示。 */
-function Cover({ item, size }: { item: LiveLink; size: number }): JSX.Element {
+export function Cover({ item, size }: { item: LiveLink; size: number }): JSX.Element {
   const [broken, setBroken] = useState(false);
   return (
     <span class="lvl-cover">
@@ -21,7 +21,7 @@ function Cover({ item, size }: { item: LiveLink; size: number }): JSX.Element {
   );
 }
 
-function Player({ src, title }: { src: string; title: string }): JSX.Element {
+export function Player({ src, title }: { src: string; title: string }): JSX.Element {
   return (
     <div class="lvl-player">
       <iframe

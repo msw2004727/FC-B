@@ -1029,3 +1029,27 @@ export function cpHostReviewReport(input: {
     status: input.status,
   }));
 }
+
+/** 觀眾直播：分享（已分享過就是更換）。 */
+export function cpParticipantShareFanLive(input: { cid: string; mtId: string; url: string }): Promise<{ f: string; id: string; n: string; count: number }> {
+  return callAction('cpParticipant', payload('shareFanLive', { ...input }));
+}
+
+/** 本人撤回自己那筆。 */
+export function cpParticipantWithdrawFanLive(input: { cid: string; mtId: string }): Promise<{ removed: boolean; count: number }> {
+  return callAction('cpParticipant', payload('withdrawFanLive', { ...input }));
+}
+
+export function cpParticipantReportFanLive(input: { cid: string; mtId: string; f: string; reason: ReportReason; detail?: string }): Promise<unknown> {
+  return callAction('cpParticipant', payload('reportFanLive', { ...input }));
+}
+
+/** 主辦方移除一筆（對方這場不能再分享）。 */
+export function cpHostRemoveFanLive(input: { cid: string; mtId: string; f: string }): Promise<{ removed: boolean; count: number }> {
+  return callAction('cpHost', payload('removeFanLive', { ...input }));
+}
+
+/** 整個賽事的觀眾分享開關。 */
+export function cpHostSetFanLiveOpen(input: { cid: string; open: boolean }): Promise<unknown> {
+  return callAction('cpHost', payload('setFanLiveOpen', { ...input }));
+}

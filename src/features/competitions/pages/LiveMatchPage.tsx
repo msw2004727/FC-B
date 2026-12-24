@@ -18,7 +18,7 @@ import {
 import { createAudiencePorts } from '../data/audience-watch';
 import { calendarDateTime, kickoffTimeLabel } from '../data/match-day';
 import { isMatchPending, sideLabel } from '../data/side-label';
-import type { EntryDoc, MatchDoc, RosterPublicDoc } from '../data/types';
+import type { CompetitionDoc, EntryDoc, MatchDoc, RosterPublicDoc } from '../data/types';
 import type { CpInjectedEnv } from '../env';
 import { useInjectedEnv } from '../env';
 import { ctOrKey, useCompetitionsT } from '../i18n';
@@ -26,7 +26,10 @@ import { LiveBoundary } from '../live';
 import { clockFromBase, type LiveClock } from '../live/clock';
 import { pkScoreLabel } from '../live/copy';
 import { LiveMatchView, type LiveKickoff, type LiveOff } from '../live/LiveMatchView';
-import { HighlightButton, highlightRequest, LiveLinkChips, liveRequest, VideoDialogHost, type VideoRequest } from '../live-link/LiveLinks';
+import { FanButton, FanDialogHost, HighlightButton, highlightRequest, LiveLinkChips, liveRequest, VideoDialogHost, type FanContext, type FanRequest, type VideoRequest } from '../live-link/LiveLinks';
+import { createFanPorts, fanShown } from '../data/fan-live';
+import { canHostOrCo, isCpAdmin } from '../access';
+import { cpSignIn } from '../sign-in';
 import { timelineFrom } from '../live/scoring-adapter';
 import type { TimelineEvent, VoidMark } from '../live/types';
 import { CpGate, reasonText } from '../ui/feedback';
@@ -131,6 +134,9 @@ export function LiveMatchScreen({
   const goBack = useGoBack(`/competitions/${cid}`);
   const [result, setResult] = useState<AudienceMatchResult | null>(null);
   const [video, setVideo] = useState<VideoRequest | null>(null);
+  const [fanOpen, setFanOpen] = useState<FanRequest | null>(null);
+  const [fanComp, setFanComp] = useState<CompetitionDoc | null>(null);
+  const [fanPorts] = useState(() => (env.fan !== undefined ? env.fan : env.bundle ? null : createFanPorts()));
   const [events, setEvents] = useState<TimelineEvent[]>([]);
   const [voids, setVoids] = useState<VoidMark[]>([]);
   const [homeRoster, setHomeRoster] = useState<RosterPublicDoc[]>([]);
@@ -223,6 +229,32 @@ export function LiveMatchScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [result]);
 
+  // 觀眾直播：這一場可能要出按鈕時，才讀一次賽事文件（看主辦有沒有關）。
+  const fanMatch = result?.kind === 'ok' && result.match.status !== 'cancelled' ? result.match : null;
+  const fans = fanMatch?.fan ?? 0;
+  const fanCandidate = !!fanPorts && !!fanMatch && fanShown(fanMatch.kickoffAt, fans, env.now ?? tick);
+  useEffect(() => {
+    if (!fanCandidate) return undefined;
+    let alive = true;
+    env.repo.getCompetition(cid).then((doc) => { if (alive) setFanComp(doc); }, () => {});
+    return () => { alive = false; };
+  }, [fanCandidate, cid, env.repo]);
+  const fanDoc = fanComp?.id === cid ? fanComp : null;
+
+  async function fanModerator(): Promise<boolean> {
+    const uid = env.actor.uid;
+    if (!uid || !fanDoc || !fanPorts) return false;
+    if (isCpAdmin(env.actor.role)) return true;
+    const [staff, repClubIds] = await Promise.all([
+      env.repo.getStaff(cid, uid),
+      fanDoc.hostType === 'club' ? fanPorts.repClubIds(uid) : [],
+    ]);
+    return canHostOrCo({ staffRoles: staff?.roles ?? [], hostType: fanDoc.hostType, hostTeamId: fanDoc.hostTeamId, repClubIds, isAdmin: false });
+  }
+  const fanContext: FanContext | null = fanPorts
+    ? { ports: fanPorts, uid: env.actor.uid, moderator: fanModerator, signIn: env.signIn ?? cpSignIn, ...(env.now != null ? { now: env.now } : {}) }
+    : null;
+
   if (!cpDict.ct) return <CpI18nPending failed={cpDict.failed} retry={cpDict.retry} />;
   if (!result) return <div class="cps-root"><PageSpinner /></div>;
   if (result.kind === 'missing') {
@@ -268,6 +300,7 @@ export function LiveMatchScreen({
   }
   const pk = match.penaltyScore ? pkScoreLabel(match.penaltyScore.home, match.penaltyScore.away) : null;
   const corrected = showsCorrected({ st: match.status, cx: match.scoreCorrectedAt });
+  const showFan = fanCandidate && !!fanDoc && fanDoc.fanLive !== false;
 
   return (
     <CpFrame title={ct('liveMatchTitle')} crumb={ct('title')} onBack={goBack}>
@@ -300,7 +333,7 @@ export function LiveMatchScreen({
           }
           void readLog(true);
         }}
-        media={match.status !== 'cancelled' && (match.live?.length || match.hl?.length) ? (
+        media={match.status !== 'cancelled' && (match.live?.length || match.hl?.length || showFan) ? (
           <div class="lvl-bar">
             <LiveLinkChips
               ct={ct}
@@ -315,10 +348,18 @@ export function LiveMatchScreen({
                 onClick={() => setVideo(highlightRequest(ct, `${sideLabel(match.home, ct)}　${match.status === 'scheduled' || match.status === 'postponed' ? 'vs' : `${match.score.home} : ${match.score.away}`}　${sideLabel(match.away, ct)}`, match.hl ?? []))}
               />
             ) : null}
+            {showFan ? (
+              <FanButton
+                ct={ct}
+                count={fans}
+                onClick={() => setFanOpen({ cid, mtId, kickoffAt: match.kickoffAt!, vs: `${sideLabel(match.home, ct)}　vs　${sideLabel(match.away, ct)}` })}
+              />
+            ) : null}
           </div>
         ) : null}
       />
       <VideoDialogHost ct={ct} request={video} onClose={() => setVideo(null)} />
+      <FanDialogHost ct={ct} context={fanContext} request={fanOpen} onClose={() => setFanOpen(null)} />
     </CpFrame>
   );
 }

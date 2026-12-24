@@ -46,6 +46,8 @@ import {
 } from '../data/audience';
 import { createAudiencePorts } from '../data/audience-watch';
 import { createCheerPorts } from '../data/cheer-repo';
+import { createFanPorts } from '../data/fan-live';
+import { FanDialogHost, type FanRequest } from '../live-link/LiveLinks';
 import type { CheerPorts } from '../data/cheer-repo';
 import { CheerBg, CheerButton, cheerPct } from '../ui/cheer';
 import { useCheers } from '../ui/use-cheers';
@@ -263,6 +265,9 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
   const [myAssignment, setMyAssignment] = useState<StaffAssignment | null>(null);
   const [loadState, setLoadState] = useState<LoadState>(env.bundle ? 'ready' : 'loading');
   const [reportOpen, setReportOpen] = useState(env.preview?.reportOpen === true);
+  const [fanPorts] = useState(() => (env.fan !== undefined ? env.fan : env.bundle ? null : createFanPorts()));
+  const [fanOpen, setFanOpen] = useState<FanRequest | null>(null);
+  const [fanCounts, setFanCounts] = useState<Record<string, number>>({});
   // 刪除確認框、檢舉紀錄卡由右上「⋮」打開（站長賽事回饋第 4 項：頁面最下方不再放這些按鈕）。
   const [deleteOpen, setDeleteOpen] = useState(env.preview?.deleteDialog != null);
   const [unpublishOpen, setUnpublishOpen] = useState(env.preview?.unpublishDialog != null);
@@ -1439,6 +1444,9 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
             venues={competition.venues}
             onOpenMatch={(mtId) => route(`/competitions/${cid}/matches/${mtId}/live`)}
             readMatch={(mtId) => env.repo.getMatch(cid, mtId)}
+            fan={fanPorts && competition.fanLive !== false
+              ? { counts: fanCounts, now, open: (request) => setFanOpen({ ...request, cid }) }
+              : undefined}
             scorerState={scorerState}
             onOpenScorers={openScorers}
             renderStandings={(docs) => (
@@ -1467,6 +1475,14 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
       )}
 
       {deleteBlock}
+
+      <FanDialogHost
+        ct={ct}
+        context={fanPorts ? { ports: fanPorts, uid: env.actor.uid, moderator: async () => hostOps, signIn: env.signIn ?? cpSignIn, ...(env.now != null ? { now: env.now } : {}) } : null}
+        request={fanOpen?.cid === cid ? fanOpen : null}
+        onCount={(mtId, count) => setFanCounts((prev) => ({ ...prev, [mtId]: count }))}
+        onClose={() => setFanOpen(null)}
+      />
 
       {isAdmin && !frozen ? (
         <AdminPanel

@@ -155,6 +155,20 @@ export const CP_REASON_CODES = [
   'LIVE_LINK_DUP',
   'LIVE_CHANGED',
   'FIELD_DUPLICATE',
+  // 觀眾直播（cpParticipant shareFanLive／reportFanLive、cpHost removeFanLive）。
+  'FAN_LIVE_DISABLED',
+  'ACCOUNT_UNAVAILABLE',
+  'FAN_LIVE_OFF',
+  'FAN_LIVE_NO_KICKOFF',
+  'FAN_LIVE_TOO_EARLY',
+  'FAN_LIVE_TOO_LATE',
+  'FAN_LIVE_BLOCKED',
+  'FAN_LIVE_SELF_REPORT',
+  'FAN_LIVE_EDIT_LIMIT',
+  'FAN_LIVE_TOO_FAST',
+  'FAN_LIVE_FULL',
+  'FAN_LIVE_DUP',
+  'FAN_LIVE_NOT_FOUND',
   // 籤位模型 S1：對戰隊伍還沒抽籤（recordResult／setWalkover／confirmMatchResult／cancelMatch，設計書 sched-slot §2.7）。
   'TEAMS_PENDING',
   // 籤位模型 S2：鎖定＝抽籤補位（cpEntry lockRosters）、編輯賽事擋有賽程的組（cpHost update，設計書 sched-slot §2.3、§3.5）。

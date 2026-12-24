@@ -195,6 +195,13 @@ export function highlightCountOf(raw: unknown): number {
   return typeof raw === 'number' && Number.isInteger(raw) && raw > 0 ? Math.min(raw, HIGHLIGHTS_MAX) : 0;
 }
 
+export const FAN_LIVE_MAX = 20;
+
+/** 觀眾直播數量（場次 fan、摘要 fn）：沒有或型別不對就是 0。 */
+export function fanCountOf(raw: unknown): number {
+  return typeof raw === 'number' && Number.isInteger(raw) && raw > 0 ? Math.min(raw, FAN_LIVE_MAX) : 0;
+}
+
 /** 回填主辦面板：把存的 { p, id } 轉回可讀網址。 */
 export function liveLinkUrl(link: LiveLink): string {
   const plat = platformOf(link.p);

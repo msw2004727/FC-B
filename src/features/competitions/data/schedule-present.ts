@@ -37,6 +37,9 @@ export interface ScheduleMatch {
   liveLinks?: SummaryLiveLink[];
   /** 精華數量。 */
   highlights?: number;
+  /** 開賽時間與觀眾直播數量（觀眾直播按鈕用）。 */
+  kickoffAt?: number;
+  fans?: number;
   /** 這一場打完了（終場、已確認、棄權）：直播圖示的朗讀改「回放」。 */
   ended?: boolean;
 }
@@ -315,6 +318,8 @@ function matchOf(
     awayLogo: entry.a.l ?? null,
     ...(entry.lv ? { liveLinks: entry.lv } : {}),
     ...(entry.hn ? { highlights: entry.hn } : {}),
+    ...(entry.k != null ? { kickoffAt: entry.k } : {}),
+    ...(entry.fn ? { fans: entry.fn } : {}),
     ...(entry.st === 'finished' || entry.st === 'confirmed' || entry.st === 'walkover' ? { ended: true } : {}),
   };
 }

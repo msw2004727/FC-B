@@ -143,6 +143,8 @@ export interface CompetitionDoc {
   venues: Venue[];
   feeNote: string | null;
   liveLinks: string[];
+  /** 主辦關閉觀眾分享直播才是 false；沒有這個鍵＝開放。 */
+  fanLive?: false;
   /** 公開聯絡文字。沒有或空白讀成 null。 */
   contactNote: string | null;
   /** 協辦方、指導單位、贊助商（站長 12-08）。三類都空時不放這個鍵。 */
@@ -401,6 +403,11 @@ export interface ReportDoc {
   lastAt: number | null;
   status: ReportReviewStatus;
   reopened: boolean;
+  /** 觀眾直播的檢舉才有下面四個（mtId、影片代號、當時暱稱）。 */
+  kind?: 'fanLive';
+  mtId?: string;
+  vid?: string;
+  nick?: string;
 }
 
 /** 邀請與檢舉清單上限（Rules：invites list limit ≤ 100）。 */
@@ -505,6 +512,8 @@ export interface SummaryEntry {
   lv?: SummaryLiveLink[];
   /** 精華數量（摘要片欄位 hn）。0 不寫。 */
   hn?: number;
+  /** 觀眾直播數量。 */
+  fn?: number;
 }
 
 /**
