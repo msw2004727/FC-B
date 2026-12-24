@@ -262,7 +262,8 @@ async function runSync(uid: string): Promise<UserDocSyncResult> {
   if (snap.exists()) {
     const existing = (snap.data() ?? {}) as Data;
     // 拿不到 profile 時只補 lastLogin；拿到但不是這個帳號照 A 拒寫。
-    const profile = appProfile ?? (readyLiff ? await readLineProfile(readyLiff, uid) : null);
+    // App 沒拿到 LINE 個人資料時會送空的：沒有暱稱就當成沒有，免得把會員原本的頭像清掉。
+    const profile = (appProfile?.displayName ? appProfile : null) ?? (readyLiff ? await readLineProfile(readyLiff, uid) : null);
     if (profile && profile.userId !== uid) throw new UserDocSyncError('line-uid-mismatch');
     const updates = profile
       ? buildExistingLoginUpdate(existing, profile, nowMs, ts)

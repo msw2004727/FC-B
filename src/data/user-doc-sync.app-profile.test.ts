@@ -107,10 +107,31 @@ describe('已有會員文件', () => {
     expect(stored()).toBeNull();
   });
 
-  it('暱稱空白：保留原本的名字', async () => {
-    saveAppProfile('U1', { displayName: '', pictureUrl: 'https://p.example/new' });
-    await syncUserDoc('U1');
-    expect(fs.updateDoc.mock.calls[0]![1]).toEqual({ pictureUrl: 'https://p.example/new' });
+  it.each([
+    ['暱稱頭像都沒有', { displayName: null, pictureUrl: null }],
+    ['空物件', {}],
+    ['只有頭像', { displayName: ' ', pictureUrl: 'https://p.example/new' }],
+  ])('%s：當成沒有個人資料，暱稱頭像都不動，暫存照樣刪除', async (_name, profile) => {
+    saveAppProfile('U1', profile);
+    await expect(syncUserDoc('U1')).resolves.toBe('unchanged');
+    expect(fs.updateDoc).not.toHaveBeenCalled();
+    expect(stored()).toBeNull();
+  });
+
+  it('沒有暱稱、超過十分鐘：只補最後登入時間', async () => {
+    fs.getDoc.mockResolvedValue({
+      exists: () => true, data: () => ({ ...existing.data(), lastLogin: { toMillis: () => NOW - 11 * 60_000 } }),
+    });
+    saveAppProfile('U1', { displayName: null, pictureUrl: null });
+    await expect(syncUserDoc('U1')).resolves.toBe('updated');
+    expect(fs.updateDoc.mock.calls[0]![1]).toEqual({ lastLogin: TS });
+    expect(stored()).toBeNull();
+  });
+
+  it('有暱稱、沒頭像：照網站現況，頭像一起更新', async () => {
+    saveAppProfile('U1', { displayName: '新名', pictureUrl: null });
+    await expect(syncUserDoc('U1')).resolves.toBe('updated');
+    expect(fs.updateDoc.mock.calls[0]![1]).toEqual({ displayName: '新名', pictureUrl: null });
   });
 
   it('別人的暫存：不寫入', async () => {
