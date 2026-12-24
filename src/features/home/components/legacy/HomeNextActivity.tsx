@@ -179,7 +179,7 @@ export function HomeNextActivity({
       .then((m) => {
         if (!live) return;
         if (save) m.writeNextActivitySnapshot(confirmedUid, save);
-        else m.removeNextActivitySnapshot();
+        else m.removeNextActivitySnapshot(confirmedUid);
       })
       .catch(() => undefined);
     return () => {

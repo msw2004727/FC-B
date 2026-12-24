@@ -56,6 +56,19 @@ let told: string | null | undefined;
 /** App 確認存好的帳號。 */
 let stored: string | null = null;
 
+const watchers = new Set<() => void>();
+const notify = (): void => { for (const changed of watchers) changed(); };
+
+/** 目前登入者或 App 存好的帳號有變時通知（小工具用）。 */
+export function onAccount(changed: () => void): void {
+  watchers.add(changed);
+}
+
+export const currentAccount = (): string | null | undefined => current;
+
+/** 可以替這個帳號送資料：是目前登入者、同意已確定、而且 App 回報 account.set 成功。 */
+export const accountReady = (uid: string): boolean => current === uid && stored === uid && gate.settled(uid);
+
 function clear(): void {
   if (told === null) return;
   told = null;
@@ -73,8 +86,12 @@ function sync(): void {
   stored = null;
   void postApp({ type: 'account.set', uid }).then((reply) => {
     if (told !== uid) return;
-    if (reply?.ok === true) stored = uid;
-    else told = undefined;
+    if (reply?.ok !== true) {
+      told = undefined;
+      return;
+    }
+    stored = uid;
+    notify();
   });
 }
 
@@ -84,6 +101,7 @@ function setAccount(uid: string | null): void {
   // 換帳號一定先清：新帳號不一定會送 set
   if (uid === null || (previous && previous !== uid)) clear();
   sync();
+  notify();
 }
 
 /** 開原生會員 QR；App 存的不是這個帳號就回 false（走網頁彈窗）。 */
@@ -133,6 +151,8 @@ export function installIosApp(accountState: AccountGate = accountGate): void {
   void features().then((list) => {
     canAccount = list.has('account');
     sync();
+    // 小工具：先開始聽報名／取消（首頁還沒交資料也要能清）
+    if (list.has('widget')) void import('./widget').then((m) => m.startWidget(), () => undefined);
   });
   // 先訂閱再讀目前值：載入可能晚於登入狀態確定
   on('auth:changed', ({ uid }) => setAccount(uid));

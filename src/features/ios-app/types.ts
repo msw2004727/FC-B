@@ -15,4 +15,5 @@ export interface AppReply {
   reason?: string;
   features?: unknown;
   result?: unknown;
+  installed?: unknown;
 }

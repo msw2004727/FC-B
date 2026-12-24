@@ -13,7 +13,7 @@ import { getCurrentLocale, lt } from '@/i18n/i18n';
 import { appConfirm } from '@/ui/AppConfirm';
 
 import { appHas, postApp } from './bridge';
-import { clip } from './clip';
+import { clip, nextDayIfEarlier, tidy } from './clip';
 import type { AppReply } from './types';
 
 const TEXT_MAX = 200;
@@ -29,10 +29,6 @@ export interface AppCalendarOptions {
   waitlisted?: boolean;
 }
 
-/** App 端「空白」的範圍比 trim() 多 NEL 與零寬空白。 */
-const tidy = (value: string | undefined): string =>
-  String(value ?? '').replace(/^[\s\u0085\u200B]+|[\s\u0085\u200B]+$/g, '');
-
 /** 備註：候補、費用、注意事項、提醒。太長只截注意事項。 */
 function buildNotes(event: ShareEvent, waitlisted: boolean, t: EventFormT): string {
   const fee = event.feeEnabled !== false && typeof event.fee === 'number' && event.fee > 0 ? event.fee : 0;
@@ -46,10 +42,10 @@ function buildNotes(event: ShareEvent, waitlisted: boolean, t: EventFormT): stri
   return [...head, ...(body ? [body] : []), tail].join('\n');
 }
 
+/** 行事曆要求結束晚於開始（等於開始就給兩小時）。 */
 function endOf(start: number, end: number): number {
-  // 網站的時間解析不跨日（23:00~01:00 會得到較早的結束）；App 要求結束晚於開始
-  if (end > start) return end;
-  return end < start ? end + 24 * HOUR_MS : start + 2 * HOUR_MS;
+  const fixed = nextDayIfEarlier(start, end);
+  return fixed > start ? fixed : start + 2 * HOUR_MS;
 }
 
 /**
