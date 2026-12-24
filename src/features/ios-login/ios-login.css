@@ -90,6 +90,9 @@
   width: 280px;
   height: 44px;
   margin-block: -.55rem;
+  border-radius: 12px; /* 320 寬時圖幾乎貼齊按鈕邊，四角跟著按鈕圓；只收掉同色的底 */
+  opacity: 1; /* 不跟全站圖片淡入：文字收掉時圖要已經看得到 */
+  transition: none;
 }
 
 .ios-login .ios-apple-image.is-waiting,
