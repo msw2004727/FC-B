@@ -28,6 +28,7 @@ import {
   hasActivityManageEntry,
 } from '../data/operate-permissions';
 import {
+  getEventScheduleChanges,
   hasEventChangeNotificationDiff,
   loadEventNotifyRecipientUids,
   notifyEventChanged,
@@ -602,6 +603,7 @@ export function EventFormModal({
               recipientUids,
               eventData: { ...before, ...changes },
               senderUid: current.viewer.uid,
+              scheduleChanges: getEventScheduleChanges(before, changes),
             });
           };
           notify().catch((error: unknown) => {
