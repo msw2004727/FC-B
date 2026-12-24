@@ -5,6 +5,7 @@
 // 舊版 App 不會跟著網站更新：既有函式、欄位與 reason 字串不可改名或刪除，只能新增。
 
 import { APP_SIGN_IN_HOLD_MS, holdForAppSignIn } from '@/core/leaving';
+import type { AppWindow } from '@/features/ios-app/types';
 
 type Reason = 'unavailable' | 'signed_in' | 'busy' | 'bad_ticket' | 'expired' | 'failed';
 type BeginResult = { ok: true; ticket: string } | { ok: false; reason: Reason };
@@ -136,4 +137,8 @@ async function interrupted(): Promise<FinishResult> {
 
 export function installIosLogin(): void {
   Object.defineProperty(window, 'fcbIosLogin', { value: Object.freeze({ begin, finish, interrupted }), configurable: true });
+  // App 的其他功能另走 toosterxApp 通道；有這個通道才下載（舊版 App 沒有）。
+  if ((window as AppWindow).webkit?.messageHandlers?.toosterxApp) {
+    void import('@/features/ios-app/bridge').then((m) => m.installIosApp(), () => undefined);
+  }
 }
