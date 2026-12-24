@@ -86,7 +86,8 @@
     "title": "Đang xử lý xóa tài khoản",
     "body": "Việc xóa sẽ hoàn tất trong 30 ngày kể từ khi gửi yêu cầu.",
     "help": "Có thắc mắc, nhắn tin @toosterx",
-    "home": "Về trang chủ"
+    "home": "Về trang chủ",
+    "lookup": "Xem tiến độ bằng mã tra cứu"
   },
   "loadFailed": "Không tải được trạng thái yêu cầu",
   "retry": "Thử lại",
@@ -103,5 +104,30 @@
     "sessionExpired": "Phiên đăng nhập hết hạn, vui lòng đăng nhập lại",
     "network": "Tạm thời không kết nối được, vui lòng thử lại",
     "existing": "Bạn đã có một yêu cầu"
+  },
+  "code": {
+    "label": "Mã tra cứu",
+    "copy": "Sao chép",
+    "copied": "Đã sao chép",
+    "copyFailed": "Không sao chép được, hãy chụp màn hình",
+    "hint": "Dùng mã này để xem kết quả.\nHãy chụp màn hình hoặc sao chép."
+  },
+  "lookup": {
+    "title": "Đã gửi yêu cầu?",
+    "submit": "Xem kết quả"
+  },
+  "result": {
+    "completedTitle": "Đã xóa tài khoản",
+    "completedAt": "Hoàn tất ngày {date}",
+    "ongoing": "Dữ liệu trong giải đang diễn ra\nsẽ được xử lý khi giải kết thúc",
+    "pendingTitle": "Đang xử lý",
+    "dueBy": "Dự kiến xong trước {date}",
+    "overdue": "Đã quá ngày dự kiến.\nHãy nhắn tin cho @toosterx",
+    "notFoundTitle": "Không tìm thấy mã này",
+    "notFoundBody": "Hãy kiểm tra xem có gõ sai không.\nYêu cầu đã rút, hoặc đã xong quá\n90 ngày, sẽ không tra được",
+    "rateLimited": "Vui lòng thử lại sau"
+  },
+  "notice": {
+    "ok": "Đã hiểu"
   }
 }

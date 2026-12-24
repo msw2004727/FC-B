@@ -15,6 +15,8 @@ import {
   DeletionLoginView,
   DeletionStatusView,
 } from '../components/DeletionScreens';
+import { DeletionLookup } from '../components/DeletionLookup';
+import { forgetWithdrawn, rememberCase } from '../lookup';
 import { errorActionOf, statusKindOf, type DeletionCaseView } from '../model';
 import {
   DeletionCallError,
@@ -67,6 +69,8 @@ export default function AccountDeletionPage(): JSX.Element {
     setPhase({ kind: 'loading' });
     try {
       const view = await fetchDeletionStatus();
+      if (view.status === 'withdrawn') forgetWithdrawn(view.caseId, Date.now());
+      else rememberCase(view, Date.now());
       if (!aliveRef.current) return;
       setPhase(statusKindOf(view) === null ? { kind: 'apply' } : { kind: 'status', view });
     } catch (err) {
@@ -130,6 +134,7 @@ export default function AccountDeletionPage(): JSX.Element {
     setSubmitting(true);
     try {
       const { created, view } = await submitDeletion();
+      rememberCase(view, Date.now());
       if (!aliveRef.current) return;
       setPhase({ kind: 'status', view });
       if (!created) toast.show({ message: at('err.existing') });
@@ -150,6 +155,7 @@ export default function AccountDeletionPage(): JSX.Element {
     setWithdrawing(true);
     try {
       const view = await withdrawDeletion();
+      forgetWithdrawn(view.caseId, Date.now());
       if (!aliveRef.current) return;
       setPhase({ kind: 'status', view });
       toast.show({ message: at('withdrawDone'), tone: 'success' });
@@ -171,7 +177,11 @@ export default function AccountDeletionPage(): JSX.Element {
   if (!uid) {
     return viewer.authPending
       ? <DeletionLoadingView onRetry={() => undefined} onBack={goBack} />
-      : <DeletionLoginView onLogin={() => { void signIn().catch(() => undefined); }} onBack={goBack} />;
+      : (
+        <DeletionLoginView onLogin={() => { void signIn().catch(() => undefined); }} onBack={goBack}>
+          <DeletionLookup />
+        </DeletionLoginView>
+      );
   }
   if (phase.kind === 'loading' || phase.kind === 'failed') {
     return <DeletionLoadingView failed={phase.kind === 'failed'} onRetry={() => { void load(); }} onBack={goBack} />;

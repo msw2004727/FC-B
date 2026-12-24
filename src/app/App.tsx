@@ -239,6 +239,8 @@ export function App({
   const [loginError, setLoginError] = useState<boolean | 'expired'>(false);
   const [mobileHintOpen, setMobileHintOpen] = useState(false);
   const [IosLoginSheet, setIosLoginSheet] = useState<ComponentType<{ onClose: () => void }> | null>(null);
+  // iOS App 才有：補充說明的同意框（延後載入）。
+  const [IosGate, setIosGate] = useState<ComponentType<{ uid: string | null }> | null>(null);
   const menuRef = useRef<HTMLButtonElement>(null);
   const shellRef = useRef<HTMLDivElement>(null);
   const mounted = useRef(false);
@@ -286,7 +288,7 @@ export function App({
     const stopLiffPreinit = startMiniAppLiffPreinit();
     // 側邊選單改成延遲載入後，Android 的安裝提示事件仍要在開站時就接住（原本由選單掛載時綁定）。
     initPwaInstallListener();
-    if (isIosApp()) void import('@/features/ios-login/bridge').then((m) => m.installIosLogin(), () => undefined);
+    if (isIosApp()) void import('@/features/ios-login/app-start').then((m) => setIosGate(() => m.startIosApp()), () => undefined);
     let retryHandoff: (() => void) | undefined;
     if (LOGIN_HANDOFF_ENABLED) {
       let pending = false;
@@ -665,6 +667,7 @@ export function App({
         onCancel={closeMobileHint}
         onConfirm={confirmMobileHint}
       />
+      {IosGate && <IosGate uid={user?.uid ?? null} />}
       <ToastHost />
       <AppConfirmHost />
     </LocationProvider>

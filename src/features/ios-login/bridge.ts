@@ -3,12 +3,13 @@
 // interrupted：登入途中換了頁，App 請新的這一頁重開登入框；只開框，不收資料。
 // 票只用來確認「同一頁、同一次登入」，不是安全邊界。憑證、票、暱稱與錯誤內容一律不記錄、不回傳。
 // 舊版 App 不會跟著網站更新：既有函式、欄位與 reason 字串不可改名或刪除，只能新增。
+// begin 只在登入框勾選同意後發起的那一次給票，並多回 consentVersion（App 要一起送到後端）。
 
 import { APP_SIGN_IN_HOLD_MS, holdForAppSignIn } from '@/core/leaving';
 import type { AppWindow } from '@/features/ios-app/types';
 
 type Reason = 'unavailable' | 'signed_in' | 'busy' | 'bad_ticket' | 'expired' | 'failed';
-type BeginResult = { ok: true; ticket: string } | { ok: false; reason: Reason };
+type BeginResult = { ok: true; ticket: string; consentVersion: string } | { ok: false; reason: Reason };
 type FinishResult = { ok: true } | { ok: false; reason: Reason };
 export type AppLoginPhase = 'finishing' | 'ok' | 'failed';
 
@@ -21,6 +22,8 @@ let finishing = 0;
 /** 使用者取消後、App 收尾完成前：晚到的 begin 不給票。 */
 let stopped = false;
 let stops = 0;
+/** 這一次登入勾選同意的版本；null＝沒有勾，不給票。 */
+let consented: string | null = null;
 const listeners = new Set<(phase: AppLoginPhase) => void>();
 
 const inPlace = (): boolean => window.top === window && location.origin === SITE_ORIGIN;
@@ -49,13 +52,15 @@ export function stopAppLogin(): boolean {
   if (finishing > 0) return false;
   stopped = true;
   stops += 1;
+  consented = null;
   voidTicket();
   return true;
 }
 
-/** App 那一次已結束（或要開始新的一次）：清掉可能留下的票，恢復接受 begin。 */
-export function resetAppLogin(): void {
+/** App 那一次已結束（不帶參數）或要開始新的一次（帶勾選同意的版本）：清掉可能留下的票，恢復接受 begin。 */
+export function resetAppLogin(consentVersion?: string): void {
   stopped = false;
+  consented = consentVersion ?? null;
   voidTicket();
 }
 
@@ -63,13 +68,15 @@ async function begin(): Promise<BeginResult> {
   voidTicket();
   if (!inPlace()) return { ok: false, reason: 'unavailable' };
   if (stopped) return { ok: false, reason: 'busy' };
+  const consentVersion = consented;
+  if (consentVersion === null) return { ok: false, reason: 'unavailable' };
   const stopsBefore = stops;
   beginning += 1;
   try {
     const auth = await import('@/data/auth');
     const start = await auth.prepareAppSignIn();
     if (!start.ok) return start;
-    if (stops !== stopsBefore) return { ok: false, reason: 'busy' };
+    if (stops !== stopsBefore || consented !== consentVersion) return { ok: false, reason: 'busy' };
     voidTicket();
     // 用時間戳比對到期：切到 LINE 時網頁會暫停，計時器不可靠
     current = {
@@ -78,7 +85,7 @@ async function begin(): Promise<BeginResult> {
       expiresAt: Date.now() + TICKET_TTL_MS,
       release: holdForAppSignIn(),
     };
-    return { ok: true, ticket: current.ticket };
+    return { ok: true, ticket: current.ticket, consentVersion };
   } catch {
     return { ok: false, reason: 'unavailable' };
   } finally {

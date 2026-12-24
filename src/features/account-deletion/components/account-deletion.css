@@ -168,3 +168,36 @@
 .ad-blocked-title { margin: 0; font-size: var(--font-size-title); line-height: var(--line-height-title); font-weight: var(--font-weight-semibold); white-space: nowrap; }
 .ad-blocked-line { margin: 0; font-size: var(--font-size-body-sm); line-height: var(--line-height-body-sm); }
 .ad-blocked .ui-button { margin-top: var(--space-4); min-width: 160px; }
+
+/* 舊站 .legacy-ui button（0,1,1）會把按鈕字色蓋成內文色；這裡接回按鈕元件自己的字色（停用、危險同樣適用）。 */
+.ad-page .ui-button { color: var(--comp-button-foreground-default); }
+.ad-page .ui-button[aria-disabled="true"] { color: var(--color-text-primary); }
+/* 送出中：元件用行內樣式壓到 0.6，淺色下文字對比不足 4.5:1；這頁拉回停用鈕同樣的 0.75。 */
+.ad-page .ui-button[aria-busy="true"] { opacity: .75 !important; }
+/* 返回鈕外觀不變，點擊範圍補到 44×44。 */
+.ad-page .back-btn { position: relative; }
+.ad-page .back-btn::after { content: ''; position: absolute; inset: -5px; }
+
+/* 狀態卡：查詢碼 */
+.ad-code { margin-top: var(--space-3); padding-top: var(--space-2); border-top: 1px solid var(--color-border-subtle); }
+.ad-code-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; column-gap: var(--space-2); font-size: var(--font-size-body-sm); line-height: var(--line-height-body-sm); }
+.ad-code-k { margin-right: auto; color: var(--color-text-muted); white-space: nowrap; }
+.ad-code-v { font-size: var(--font-size-body); font-weight: var(--font-weight-semibold); white-space: nowrap; user-select: all; }
+.ad-code-row .ui-button { flex: none; min-inline-size: 60px; padding-inline: var(--space-3); }
+.ad-code-hint { margin: var(--space-1) 0 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); background: var(--color-info-bg); color: var(--color-info-fg); font-size: var(--font-size-body-sm); line-height: var(--line-height-body-sm); font-weight: var(--font-weight-semibold); text-align: center; white-space: pre-line; }
+
+/* 未登入：查詢區。「請先登入」上下留白縮小，查詢鈕才不會被底部圓鈕擋住。 */
+.ad-empty--login { gap: var(--space-2); padding: var(--space-3) 0; }
+.ad-lookup { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4); }
+.ad-lookup-title { margin: 0; font-size: var(--font-size-body); line-height: var(--line-height-body); font-weight: var(--font-weight-semibold); color: var(--color-text-primary); }
+.ad-lookup input { font-family: var(--font-mono, ui-monospace, monospace); letter-spacing: .02em; }
+.ad-lookup-go { scroll-margin-bottom: calc(var(--bottombar-h, 64px) + 55px + var(--space-2) + env(safe-area-inset-bottom, 0px)); }
+.ad-result { padding: var(--space-3); border-radius: var(--radius-sm); background: var(--color-warning-bg); color: var(--color-warning-fg); font-size: var(--font-size-body-sm); line-height: var(--line-height-body-sm); }
+.ad-result strong { display: block; font-size: var(--font-size-body); line-height: var(--line-height-body); font-weight: var(--font-weight-semibold); }
+.ad-result span { display: block; white-space: pre-line; overflow-wrap: anywhere; }
+.ad-result--completed { background: var(--color-success-bg); color: var(--color-success-fg); }
+.ad-result--pending,
+.ad-result--overdue { background: var(--color-info-bg); color: var(--color-info-fg); }
+
+/* 登入被擋：到查詢頁的一行。 */
+.ad-blocked .ad-blocked-link { display: inline-flex; align-items: center; min-height: 44px; margin-top: var(--space-2); color: var(--color-info); font-size: var(--font-size-body-sm); line-height: var(--line-height-body-sm); font-weight: var(--font-weight-semibold); text-decoration: underline; }

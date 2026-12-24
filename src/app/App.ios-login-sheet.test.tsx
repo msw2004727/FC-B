@@ -80,6 +80,7 @@ describe('iOS App', () => {
     const reviewer = () => screen.getByRole('button', { name: 'Reviewer sign-in' }) as HTMLButtonElement;
     expect(reviewer().disabled).toBe(false);
 
+    fireEvent.click(screen.getByRole('checkbox'));
     fireEvent.click(screen.getByRole('button', { name: '用 LINE 登入' }));
     await waitFor(() => expect(sent).toEqual(['line']));
     expect(reviewer().disabled).toBe(true);

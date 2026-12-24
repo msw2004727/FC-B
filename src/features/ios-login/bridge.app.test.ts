@@ -29,6 +29,8 @@ beforeEach(async () => {
   mod = await import('./bridge');
   held = (await import('@/core/leaving')).mustDeferReload;
   mod.installIosLogin();
+  // 登入框勾選同意後發起的那一次
+  mod.resetAppLogin('ios-1');
   site = w.fcbIosLogin as Site;
 });
 afterEach(() => {
@@ -41,9 +43,9 @@ afterEach(() => {
 describe('舊版 App 的呼叫方式（不可改壞）', () => {
   const oldLogin = async (): Promise<Reply> => site.finish(await ticket(), TOKEN);
 
-  it('成功：begin() 回 ok 與 ticket，finish(票, 憑證) 回 ok', async () => {
+  it('成功：begin() 回 ok 與 ticket（另多 consentVersion），finish(票, 憑證) 回 ok', async () => {
     const begun = await site.begin();
-    expect(begun).toEqual({ ok: true, ticket: expect.stringMatching(/^[0-9a-f]{64}$/) });
+    expect(begun).toEqual({ ok: true, ticket: expect.stringMatching(/^[0-9a-f]{64}$/), consentVersion: 'ios-1' });
     await expect(site.finish(begun.ticket, TOKEN)).resolves.toEqual({ ok: true });
   });
   it('已登入', async () => {
@@ -107,7 +109,7 @@ describe('取消', () => {
   it('取消後才送到的 begin 不給票，收尾完才恢復', async () => {
     mod.stopAppLogin();
     await expect(site.begin()).resolves.toEqual({ ok: false, reason: 'busy' });
-    mod.resetAppLogin();
+    mod.resetAppLogin('ios-1');
     await expect(site.begin()).resolves.toMatchObject({ ok: true });
   });
 
@@ -157,5 +159,35 @@ describe('interrupted：換了頁之後重開登入框', () => {
     vi.stubGlobal('top', {});
     await expect(site.interrupted()).resolves.toEqual({ ok: false, reason: 'unavailable' });
     expect(h.check).not.toHaveBeenCalled();
+  });
+});
+
+describe('勾選同意才給票', () => {
+  const unavailable = { ok: false, reason: 'unavailable' };
+  it('沒勾（這一頁沒有發起登入）：不給票、不擋重整、不查登入狀態', async () => {
+    mod.resetAppLogin();
+    await expect(site.begin()).resolves.toEqual(unavailable);
+    expect(h.prepare).not.toHaveBeenCalled();
+    expect(held()).toBe(false);
+  });
+  it('帶版本的那一次才給票，回覆多一欄版本', async () => {
+    mod.resetAppLogin('ios-1');
+    await expect(site.begin()).resolves.toMatchObject({ ok: true, consentVersion: 'ios-1' });
+  });
+  it('取消後、這次結束後：都不再給票', async () => {
+    mod.stopAppLogin();
+    await expect(site.begin()).resolves.toMatchObject({ ok: false });
+    mod.resetAppLogin();
+    await expect(site.begin()).resolves.toEqual(unavailable);
+  });
+  it('begin 等待中這一次就結束了：不給票', { repeats: 9 }, async () => {
+    let go: (v: unknown) => void = () => undefined;
+    h.prepare.mockImplementation(() => new Promise((resolve) => { go = resolve; }));
+    const begun = site.begin();
+    await vi.waitFor(() => expect(h.prepare).toHaveBeenCalled());
+    mod.resetAppLogin();
+    go({ ok: true, generation: 8 });
+    await expect(begun).resolves.toMatchObject({ ok: false });
+    expect(held()).toBe(false);
   });
 });

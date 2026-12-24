@@ -18,6 +18,8 @@ import type {
   AccountDeletionAdminResponse,
   AccountDeletionSelfRequest,
   AccountDeletionSelfResponse,
+  AccountDeletionStatusLookupRequest,
+  AccountDeletionStatusLookupResponse,
   AdjustEventCapacityRequest,
   AdjustEventCapacityResponse,
   AdjustExpRequest,
@@ -80,6 +82,8 @@ import type {
   GetPrivateMessageSettingsResponse,
   IncrementEventViewCountRequest,
   IncrementEventViewCountResponse,
+  IosAppConsentRequest,
+  IosAppConsentResponse,
   IssueQaTestTokenRequest,
   IssueQaTestTokenResponse,
   IssueReviewerTokenRequest,
@@ -188,6 +192,7 @@ import { moduleLoadFailedError } from '@/core/module-load-error';
 export interface CallableMap {
   accountDeletionAdmin: { req: AccountDeletionAdminRequest; res: AccountDeletionAdminResponse };
   accountDeletionSelf: { req: AccountDeletionSelfRequest; res: AccountDeletionSelfResponse };
+  accountDeletionStatusLookup: { req: AccountDeletionStatusLookupRequest; res: AccountDeletionStatusLookupResponse };
   adjustEventCapacity: { req: AdjustEventCapacityRequest; res: AdjustEventCapacityResponse };
   adjustExp: { req: AdjustExpRequest; res: AdjustExpResponse };
   adjustTeamReservation: { req: AdjustTeamReservationRequest; res: AdjustTeamReservationResponse };
@@ -246,6 +251,7 @@ export interface CallableMap {
     req: IncrementEventViewCountRequest;
     res: IncrementEventViewCountResponse;
   };
+  iosAppConsent: { req: IosAppConsentRequest; res: IosAppConsentResponse };
   issueQaTestToken: { req: IssueQaTestTokenRequest; res: IssueQaTestTokenResponse };
   issueReviewerToken: { req: IssueReviewerTokenRequest; res: IssueReviewerTokenResponse };
   lineLoginHandoff: { req: LineLoginHandoffRequest; res: LineLoginHandoffResponse };

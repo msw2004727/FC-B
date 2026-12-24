@@ -14,6 +14,10 @@ export interface DeletionCaseView {
   withdrawableUntil: number | null;
   dueAt: number | null;
   holdReason: DeletionHoldReason;
+  /** 查詢碼（去分隔的 12 碼）；後端沒回或格式不對就沒有。 */
+  statusCode?: string;
+  /** false 才有意義：不顯示 LINE 通知那句。 */
+  lineNotice?: boolean;
 }
 
 export type StatusKind = 'submitted' | 'reviewing' | 'dutiesHold' | 'manualHold' | 'processing' | 'withdrawn';

@@ -17,6 +17,7 @@ import { useViewer } from '@/features/profile/data/viewer';
 import { SportIcon } from '@/ui/SportIcon';
 import { toast } from '@/ui/Toast';
 import { ContactOwnerGate } from '../components/ContactOwnerGate';
+import { DeletionNoticeLoader } from '../components/DeletionNoticeLoader';
 import { HomeCompanyFooter } from '../components/HomeCompanyFooter';
 import { PwaInstallFabLoader } from '../components/PwaInstallFabLoader';
 import { ShortcutHomeCardLoader } from '../components/ShortcutHomeCardLoader';
@@ -369,6 +370,8 @@ export default function HomePage(): JSX.Element {
   return (
     <div class="legacy-ui home-root">
       <section class="page active" id="page-home">
+        {/* 帳號已刪除完成（只給未登入、本機有紀錄的人） */}
+        <DeletionNoticeLoader signedIn={!!viewer.uid || !!viewer.authPending} />
         {/* 加到手機桌面卡片：只在 LINE MINI App 內、可加入時出現（站長 12-01 選 4B） */}
         <ShortcutHomeCardLoader />
         {/* Banner Carousel */}

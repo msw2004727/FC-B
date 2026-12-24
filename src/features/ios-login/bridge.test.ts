@@ -33,6 +33,8 @@ beforeEach(async () => {
   vi.stubGlobal('location', { origin: SITE });
   const mod = await import('./bridge');
   mod.installIosLogin();
+  // 登入框勾選同意後發起的那一次
+  mod.resetAppLogin('ios-1');
   bridge = w.fcbIosLogin as Bridge;
 });
 
