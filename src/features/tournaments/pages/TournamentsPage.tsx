@@ -22,7 +22,6 @@ import { toast } from '@/ui/Toast';
 import { getPickerSportLabel, useActiveSport } from '@/core/sport-filter';
 import { SPORTS } from '@/features/events/data/sports';
 import { MenuSelect } from '@/features/competitions/ui/menu-select';
-import type { CompetitionSport } from '@/features/competitions/data/types';
 import { TournamentCardForm } from '../components/TournamentCardForm';
 import {
   TOURNAMENT_CARD_TABS,
@@ -86,13 +85,6 @@ function externalCoverClass(type: unknown): string {
   return type === 'league' || type === 'cup' || type === 'friendly' ? `cpl-xcard__img cpl-xcard__img--${EXTERNAL_CHIP[type]}` : 'cpl-xcard__img';
 }
 
-/**
- * 站內賽事有的運動。目前型別只有足球（讀到別的值整筆不收），選了足球等於不篩，所以沒有傳給站內區塊。
- * CompetitionSport 多一種時這裡會編譯不過：那時要連站內清單的篩選一起做，
- * 還要讓只有名稱的「我的賽事」列（CpMineItem）和本機快照帶上運動，目前這兩處沒有。
- */
-const IN_APP_SPORTS = Object.keys({ football: true } satisfies Record<CompetitionSport, true>);
-
 interface InAppSlotProps {
   tab: TournamentCardTab;
   /** 閘門開著且目前選站內時才畫卡。外部來源時元件留著，避免重讀。 */
@@ -102,8 +94,12 @@ interface InAppSlotProps {
   onGate: (open: boolean, reason?: 'denied' | 'error' | 'chunk') => void;
   onReady?: () => void;
   statusSlot?: HTMLElement | null;
-  /** 選的運動站內沒有賽事時的內容；有值就不畫卡。 */
+  /** 運動選單選的值；'all' 不篩。 */
+  sport: string;
+  /** 選的運動站內沒有賽事時的內容；有沒有由站內區塊判斷。 */
   sportEmpty?: JSX.Element | null;
+  /** 站內先畫本機快照、還沒讀回時，篩選後沒有卡就畫這個。 */
+  listLoading?: JSX.Element | null;
 }
 
 /** 站內賽事整區。字面常數關閉時，打包器連 InAppSection 的 chunk 一起刪。 */
@@ -353,18 +349,30 @@ export default function TournamentsPage(): JSX.Element {
   // 看畫面實際畫的是哪一側：閘門沒過時 source 仍是 'in'，畫的卻是外部清單。
   const showExt = !(showInApp || pendingIn || showInFailure);
   // 運動和右上角是同一個值（站長 12-23，取代原本這頁自己選、清單沒有就退回全部）：清單沒有這項運動時不改選擇，改給一顆「看全部運動」。
-  const noSport = sport !== 'all' && !(showExt ? extSports : IN_APP_SPORTS).includes(sport);
+  // 站內有沒有由站內區塊看自己的清單判斷，這裡只管外部。
+  const noSport = sport !== 'all' && !extSports.includes(sport);
   const showAllSports = (): void => {
     // 這顆按鈕按下就消失，焦點先交給運動選單。
     document.querySelector<HTMLElement>('.cpl-headdd button')?.focus({ preventScroll: true });
     setSport('all');
   };
-  const sportEmpty = noSport ? (
+  const sportEmpty = sport !== 'all' ? (
     <>
       <p>{t('tournaments.emptySport', { sport: getPickerSportLabel(sport) })}</p>
       <Button variant="secondary" size="sm" data-sport-all="" onClick={showAllSports}>{t('tournaments.showAllSports')}</Button>
     </>
   ) : null;
+  // 站內載入骨架：閘門與清單讀好前由這頁畫；先畫快照但篩選後沒有卡時由站內區塊畫。
+  const listLoading = (
+    <div class="cpl-skel" aria-busy="true" data-cp-pending-in="1">
+      <div class="reg-loading" role="status" style="white-space:nowrap">{t('tournaments.loading')}</div>
+      <div aria-hidden="true">
+        <div class="cpl-skel__card" />
+        <div class="cpl-skel__card" />
+        <div class="cpl-skel__card" />
+      </div>
+    </div>
+  );
   const visible = useMemo(
     () => filterTournamentCards(cards, tab, showEnded, todayKey, sport),
     [cards, tab, showEnded, todayKey, sport],
@@ -602,7 +610,7 @@ export default function TournamentsPage(): JSX.Element {
         {showStatusSlot ? <div class="cpl-segdd" ref={setStatusSlot} /> : null}
         </div>
         <div class="cpl-panel" role="tabpanel" id={showSourceTabs ? 'tournaments-source-panel' : undefined}>
-          {gateArmed ? <InAppCompetitionsSlot key={attempt} sportEmpty={sportEmpty} tab={tab} active={showInApp} fresh={attempt > 0} onGate={onGate} onReady={onInAppReady} statusSlot={showStatusSlot ? statusSlot : null} /> : null}
+          {gateArmed ? <InAppCompetitionsSlot key={attempt} sport={sport} sportEmpty={sportEmpty} listLoading={listLoading} tab={tab} active={showInApp} fresh={attempt > 0} onGate={onGate} onReady={onInAppReady} statusSlot={showStatusSlot ? statusSlot : null} /> : null}
           {showInFailure ? (
             <div class="cpl-xstatus" role="alert">
               <p>{t('tournaments.loadError')}</p>
@@ -611,16 +619,7 @@ export default function TournamentsPage(): JSX.Element {
               </button>
             </div>
           ) : null}
-          {pendingIn ? (
-            <div class="cpl-skel" aria-busy="true" data-cp-pending-in="1">
-              <div class="reg-loading" role="status" style="white-space:nowrap">{t('tournaments.loading')}</div>
-              <div aria-hidden="true">
-                <div class="cpl-skel__card" />
-                <div class="cpl-skel__card" />
-                <div class="cpl-skel__card" />
-              </div>
-            </div>
-          ) : null}
+          {pendingIn ? listLoading : null}
           {!showExt ? null : (
           <div class="cpl-xpanel">
             {/* 外部清單的外觀照 0.20261121a（8bbf5cea，11-21 01:00 正式站）：玻璃面板、「＋ 新增賽事」一列靠右、
@@ -665,7 +664,7 @@ export default function TournamentsPage(): JSX.Element {
               </div>
             ) : null}
             {state === 'ready' && visible.length === 0 ? (
-              sportEmpty ? <div class="cpl-xstatus">{sportEmpty}</div> : <p class="cpl-xstatus">{t('tournaments.empty')}</p>
+              noSport ? <div class="cpl-xstatus">{sportEmpty}</div> : <p class="cpl-xstatus">{t('tournaments.empty')}</p>
             ) : null}
 
             {visible.map((card) => {

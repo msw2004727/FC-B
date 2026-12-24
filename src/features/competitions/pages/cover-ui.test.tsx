@@ -536,7 +536,7 @@ describe('狀態邊框色（站長 11-22，顧問 §3.576）', () => {
 describe('清單卡', () => {
   it('一般卡（站長 11-22 統一）：有封面才放清單用圖並加 cpl-sb--img，不再出 56×42 縮圖；沒封面的卡版面照舊', () => {
     const card = (cid: string, cover: string): InAppListCard => ({
-      cid, name: cid, category: 'league', phase: 'recruit', date: '', venue: '', firstMatchAt: 1,
+      cid, name: cid, sport: 'football', category: 'league', phase: 'recruit', date: '', venue: '', firstMatchAt: 1,
       line: null, mine: false, ended: false, statusMark: null, cover,
     });
     render(
@@ -573,7 +573,7 @@ describe('清單卡', () => {
 
   it('卡板：有封面才在板裡放清單用圖並加 cpl-sb--img（第一張有圖的卡：eager＋fetchpriority=high）；沒封面的卡板結構照舊；圖載不到收回沒封面的卡板', () => {
     const board = (cid: string, cover: string): InAppListCard => ({
-      cid, name: cid, category: 'cup', phase: 'recruit', date: '', venue: '', firstMatchAt: 1,
+      cid, name: cid, sport: 'football', category: 'cup', phase: 'recruit', date: '', venue: '', firstMatchAt: 1,
       line: { kind: 'deadline', date: '11/21 23:59' }, mine: false, ended: false, statusMark: null, cover,
     });
     const list = (card: InAppListCard) => (
@@ -638,7 +638,7 @@ describe('清單卡', () => {
 
   describe('載入策略（顧問設計稿「卡片縮圖與載入策略」第 6 節）', () => {
     const many = (n: number, noCoverAt: number[] = []): InAppListCard[] => Array.from({ length: n }, (_, i) => ({
-      cid: `c${i}`, name: `c${i}`, category: 'league', phase: 'recruit', date: '', venue: '', firstMatchAt: 1,
+      cid: `c${i}`, name: `c${i}`, sport: 'football', category: 'league', phase: 'recruit', date: '', venue: '', firstMatchAt: 1,
       line: null, mine: false, ended: false, statusMark: null, cover: noCoverAt.includes(i) ? '' : `${URL1}&n=${i}`,
     }));
     const drawList = (cards: InAppListCard[]) => render(
@@ -679,7 +679,7 @@ describe('清單卡', () => {
   });
 
   it('任何狀態都是同一種深色記分板卡（站長 11-22）：有封面就有 cpl-sb--img，不退回淺色卡或小縮圖', () => {
-    const base = { name: 'x', category: 'cup' as const, date: '12/06', venue: '場地', firstMatchAt: 1, mine: false, ended: false, statusMark: null, cover: URL1 };
+    const base = { name: 'x', sport: 'football', category: 'cup' as const, date: '12/06', venue: '場地', firstMatchAt: 1, mine: false, ended: false, statusMark: null, cover: URL1 };
     const states: InAppListCard[] = [
       { ...base, cid: 'recruit', phase: 'recruit', line: { kind: 'deadline', date: '12/01 23:59' } },
       { ...base, cid: 'warm', phase: 'warm', line: { kind: 'warm', days: 3 } },
@@ -704,7 +704,7 @@ describe('清單卡', () => {
   });
 
   it('招募中（沒延期取消）才有光軌掛點；動態載入後掛上光軌，卸載不殘留 style 與光軌；各狀態有自己的 data-phase／data-mark（邊框色）', async () => {
-    const base = { name: 'x', category: 'cup' as const, date: '', venue: '', firstMatchAt: 1, mine: false, ended: false, cover: '' };
+    const base = { name: 'x', sport: 'football', category: 'cup' as const, date: '', venue: '', firstMatchAt: 1, mine: false, ended: false, cover: '' };
     const cards: InAppListCard[] = [
       { ...base, cid: 'r', phase: 'recruit', statusMark: null, line: { kind: 'deadline', date: '12/01 23:59' } },
       { ...base, cid: 'w', phase: 'warm', statusMark: null, line: { kind: 'warm', days: 3 } },
@@ -727,7 +727,7 @@ describe('清單卡', () => {
 
   it('一般卡封面載不到：改畫沒封面的版面，不留空格', () => {
     const card: InAppListCard = {
-      cid: 'bad', name: 'bad', category: 'league', phase: 'recruit', date: '', venue: '', firstMatchAt: 1,
+      cid: 'bad', name: 'bad', sport: 'football', category: 'league', phase: 'recruit', date: '', venue: '', firstMatchAt: 1,
       line: null, mine: false, ended: false, statusMark: null, cover: URL1,
     };
     render(

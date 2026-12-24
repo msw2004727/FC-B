@@ -8,14 +8,16 @@ import '../../legacy/team-form.css';
 import '@/features/events/legacy/activity.css';
 import type { JSX } from 'preact';
 import { createPortal } from 'preact/compat';
-import { useEffect, useRef } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 
 import { pushOverlay } from '@/core/overlay-back';
 import { useLegacyT, useT } from '@/i18n/i18n';
+import { getSportKeySafe, getSportLabelByKey } from '@/features/events/data/sports';
 import { lockBody } from '@/ui/Modal';
 import { toast } from '@/ui/Toast';
 import { ActionRingButton, useActionRingControl } from '@/ui/action-ring';
 
+import { SportChangeConfirmDialog } from './SportChangeConfirmDialog';
 import { PlatformGlyph } from './TeamContactGlyph';
 import type { TeamFormApi, TeamFormProps } from './use-team-form';
 import { useTeamForm } from './use-team-form';
@@ -189,6 +191,10 @@ function TeamFormModalBody(props: TeamFormProps & { open: boolean }): JSX.Elemen
   busyRef.current = api.busy;
   const cropperOpenRef = useRef(api.image.cropper != null);
   cropperOpenRef.current = api.image.cropper != null;
+  // 改運動先確認：只在編輯、原本有填運動、而且真的換了別項時才問。
+  const [sportAsk, setSportAsk] = useState<{ from: string; to: string } | null>(null);
+  const sportAskRef = useRef(false);
+  sportAskRef.current = sportAsk != null;
   const ltRef = useRef(lt);
   ltRef.current = lt;
 
@@ -203,6 +209,13 @@ function TeamFormModalBody(props: TeamFormProps & { open: boolean }): JSX.Elemen
     return true;
   }
 
+  function save(): void {
+    const from = api.mode === 'edit' ? getSportKeySafe(props.team?.sportTag) : '';
+    const to = getSportKeySafe(api.values.sportTag);
+    if (from && to && from !== to) setSportAsk({ from: getSportLabelByKey(from), to: getSportLabelByKey(to) });
+    else settle(api.submit());
+  }
+
   useEffect(() => {
     const unlock = lockBody(document.body);
     // 裁切器開著時回傳 false，避免返回鍵關掉整張表單；送出中同樣不關。
@@ -212,8 +225,8 @@ function TeamFormModalBody(props: TeamFormProps & { open: boolean }): JSX.Elemen
     });
     const handleKey = (event: KeyboardEvent): void => {
       if (event.key !== 'Escape') return;
-      // 裁切器自己處理 Esc，表單不攔截。
-      if (cropperOpenRef.current) return;
+      // 裁切器與改運動確認框自己處理 Esc，表單不攔截。
+      if (cropperOpenRef.current || sportAskRef.current) return;
       event.preventDefault();
       event.stopPropagation();
       closeIfIdle();
@@ -670,7 +683,7 @@ function TeamFormModalBody(props: TeamFormProps & { open: boolean }): JSX.Elemen
             style={api.busy || !api.canSubmit ? 'opacity:.72;cursor:not-allowed' : undefined}
             onClick={() => {
               if (api.busy || !api.canSubmit) return;
-              settle(api.submit());
+              save();
             }}
           >
             {api.busy ? lt(api.busyLabel, api.busyLabel) : lt(api.submitLabel, api.submitLabel)}
@@ -678,6 +691,17 @@ function TeamFormModalBody(props: TeamFormProps & { open: boolean }): JSX.Elemen
         </div>
       </div>
       {api.image.cropper}
+      {sportAsk ? (
+        <SportChangeConfirmDialog
+          from={sportAsk.from}
+          to={sportAsk.to}
+          onCancel={() => setSportAsk(null)}
+          onConfirm={() => {
+            setSportAsk(null);
+            settle(api.submit());
+          }}
+        />
+      ) : null}
     </div>,
     document.body,
   );

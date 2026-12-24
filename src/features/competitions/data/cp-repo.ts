@@ -12,9 +12,9 @@
 
 import { clipCodePoints } from '../format';
 import { getCpFirebase } from './cp-firebase';
-import { categoryOf } from './present';
+import { categoryOf, sportTagOf } from './present';
 import { coverOf } from './cover';
-import { liveLinksOf, type LiveLink } from '../live-link/platforms';
+import { highlightCountOf, highlightsOf, liveLinksOf, summaryLiveOf, type HighlightItem, type LiveLink } from '../live-link/platforms';
 import { rosterNumberOf } from './jersey';
 import {
   CP_READ_LIMIT,
@@ -340,6 +340,7 @@ export function competitionFromDoc(id: string, raw: Record<string, unknown>): Co
     lastMatchOriginAt: optNum(raw.lastMatchOriginAt),
     stateVersion: num(raw.stateVersion) ?? 0,
     category: categoryOf(raw),
+    ...(raw.sportTag != null ? { sportTag: sportTagOf(raw) } : {}),
     ...removedDivisionsField(raw.removedDivisions),
     ...withdrawJobField(raw.withdrawJob),
     ...publishedAtField(raw.publishedAt),
@@ -604,6 +605,7 @@ export function mineFromDoc(id: string, raw: Record<string, unknown>): CpMineIte
     ...(name ? { name } : {}),
     ...(raw.hidden === true ? { hidden: true } : {}),
     category: categoryOf(raw),
+    ...(raw.sportTag != null ? { sportTag: sportTagOf(raw) } : {}),
     ...(plIds.length ? { plIds } : {}),
   };
 }
@@ -789,6 +791,7 @@ export function matchFromDoc(id: string, raw: Record<string, unknown>): MatchDoc
     cancelReason: str(raw.cancelReason),
     cancelledAt: optNum(raw.cancelledAt),
     ...liveOf(raw.live),
+    ...highlightOf(raw.hl),
   };
 }
 
@@ -796,6 +799,11 @@ export function matchFromDoc(id: string, raw: Record<string, unknown>): MatchDoc
 function liveOf(raw: unknown): { live?: LiveLink[] } {
   const live = liveLinksOf(raw);
   return live.length ? { live } : {};
+}
+
+function highlightOf(raw: unknown): { hl?: HighlightItem[] } {
+  const hl = highlightsOf(raw);
+  return hl.length ? { hl } : {};
 }
 
 function summaryLogo(value: unknown): string | undefined {
@@ -845,7 +853,8 @@ function summaryEntryOf(id: string, raw: unknown): SummaryEntry | null {
   const vi = optNum(raw.vi);
   const cx = optNum(raw.cx);
   const pk = summaryPk(raw.p);
-  const lv = liveLinksOf(raw.lv);
+  const lv = summaryLiveOf(raw.lv);
+  const hn = highlightCountOf(raw.hn);
   return {
     id,
     dv,
@@ -864,6 +873,7 @@ function summaryEntryOf(id: string, raw: unknown): SummaryEntry | null {
     ...(cx != null ? { cx } : {}),
     ...(pk ? { p: pk } : {}),
     ...(lv.length ? { lv } : {}),
+    ...(hn ? { hn } : {}),
   };
 }
 

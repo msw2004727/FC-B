@@ -111,6 +111,8 @@ export interface WizardSeed {
   contactNote?: string;
   /** 省略＝聯賽。 */
   category?: CompetitionCategory;
+  /** 省略＝沒選過，照主辦身分帶預設。 */
+  sportTag?: string;
   regOpen: string;
   regClose: string;
   firstMatch: string;

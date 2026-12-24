@@ -4,6 +4,8 @@
 // - 勝率＝club.w ÷ club.mp，只有競技類顯示；mp = 0 不出勝率格。
 // - 頁首「活動」＝未來俱樂部活動＋active.length（TeamDetailPage 算）。
 
+import { getSportKeySafe } from '@/features/events/data/sports';
+
 export interface ClubCompCard {
   cid: string;
   name: string;
@@ -12,6 +14,8 @@ export interface ClubCompCard {
   champ: 0 | 1;
   mp: number; w: number; d: number; l: number; gf: number; ga: number;
   endedMs: number | null;
+  /** 只有運動和俱樂部不同、不計數據的賽事才有（後端投影）；這時數字全是 0，只顯示運動名稱。 */
+  sportTag?: string;
 }
 
 export interface ClubCompStats {
@@ -41,6 +45,7 @@ export function parseClubCompStats(data: unknown): ClubCompStats | null {
       champ: c.champ === 1 ? 1 : 0,
       mp: fin(c.mp), w: fin(c.w), d: fin(c.d), l: fin(c.l), gf: fin(c.gf), ga: fin(c.ga),
       endedMs: typeof c.endedMs === 'number' && Number.isFinite(c.endedMs) ? c.endedMs : null,
+      ...(typeof c.sportTag === 'string' && c.sportTag ? { sportTag: getSportKeySafe(c.sportTag) || 'other' } : {}),
     }))
     : [];
   const active = Array.isArray(data.active)

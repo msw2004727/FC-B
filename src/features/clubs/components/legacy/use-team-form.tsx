@@ -2,6 +2,7 @@ import type { ComponentType, JSX } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { ImageCropperProps } from '@/features/events/components/event-form/ImageCropper';
 import type { DirectoryUser } from '@/features/events/data/user-directory';
+import { emit } from '@/core/events';
 import { SPORTS } from '@/features/events/data/sports';
 import { toast } from '@/ui/Toast';
 import { useActionRingControl, type ActionRingControl } from '@/ui/action-ring';
@@ -747,6 +748,8 @@ export function useTeamForm(props: TeamFormProps): TeamFormApi {
         });
         return;
       }
+      // 建賽預設運動讀登入期間的代表俱樂部快取：運動有改就請全站重讀檢視者，否則馬上建賽會帶到舊運動。
+      if (submittedProps.team && submittedValues.sportTag !== (submittedProps.team.sportTag ?? '')) emit('viewer:refresh', {});
       // 等 ✓ 期間卸載（succeed 回 false）就不再跑後續的關窗、回填、提示。
       if (!(await submitRing.succeed())) return;
       toast.show({

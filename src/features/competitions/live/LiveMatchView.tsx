@@ -1,4 +1,4 @@
-import type { JSX } from 'preact';
+import type { ComponentChildren, JSX } from 'preact';
 import { useState } from 'preact/hooks';
 import type { EntryDoc, MatchDoc, RosterPublicDoc } from '../data/types';
 import { crestFromEntry, TeamCrest } from '../ui/TeamCrest';
@@ -103,6 +103,7 @@ export function LiveMatchView({
   showVoided = false,
   startOpen = false,
   onLog,
+  media,
 }: {
   match: MatchDoc;
   clock: LiveClock;
@@ -130,6 +131,8 @@ export function LiveMatchView({
   startOpen?: boolean;
   /** 展開或收合時通知。收合後呼叫端不再讀。 */
   onLog?: (open: boolean) => void;
+  /** 直播圖示與「精華回顧」：放在比分（或隊名列）上方置中。 */
+  media?: ComponentChildren;
 }): JSX.Element {
   const [open, setOpen] = useState(startOpen);
   const lines = linesIfOpen(open, {
@@ -172,6 +175,7 @@ export function LiveMatchView({
               <span class="cp-lvo__st">{off.label}</span>
               {venue ? <span class="cp-lvo__venue">{venue}</span> : null}
             </div>
+            {media}
             <div class="cp-lvo__vs">
               <OffTeam entryId={match.home.teamId} name={match.home.name} crests={crests} />
               <span class="cp-lvo__x">vs</span>
@@ -192,6 +196,7 @@ export function LiveMatchView({
     <section class="s4-page">
       <div class={`cp-lv${showLog ? '' : ' cp-lv--nolog'}`}>
         <div class={lit ? 'd2-sb d2-sb--lit cp-lv__sb' : 'd2-sb cp-lv__sb'}>
+          {media}
           <div class="cp-lv__top">
             <BoardTeam entryId={match.home.teamId} name={match.home.name} crests={crests} />
             <span class="cp-lv__mid">

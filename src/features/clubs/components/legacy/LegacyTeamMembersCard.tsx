@@ -6,6 +6,7 @@ import { BusySpinner } from '@/ui/BusySpinner';
 import { toast } from '@/ui/Toast';
 import { UserTag } from '@/ui/UserTag';
 import { HoloLayers } from '@/ui/HoloFoil';
+import { getSportKeySafe } from '@/features/events/data/sports';
 import { isTeamDetailSectionVisible } from '../../data/team-detail-model';
 import type { ClubViewer, TeamDoc, TeamRosterRow } from '../../data/types';
 import {
@@ -979,9 +980,10 @@ export function LegacyTeamMembersCard({
       notes: view.meta.noteItems,
     };
   })();
+  // 六邊形與進球、紅黃牌是足球數據，其他運動（含沒填）的俱樂部不顯示（站長 12-23 選精簡）。
   // 放大卡賽事數據區：用頁面已讀的那一份；刻度甲的「隊上最高」取這份文件裡的成員（投影只收目前成員）。
   const zoomComp = (() => {
-    if (!zoomView || !compMembers || !zoomUid) return null;
+    if (!zoomView || !compMembers || !zoomUid || getSportKeySafe(team.sportTag) !== 'football') return null;
     const row = roster.find((candidate) => String(candidate.uid ?? '').trim() === zoomUid);
     if (!row) return null;
     const key = memberStatsKey(row);

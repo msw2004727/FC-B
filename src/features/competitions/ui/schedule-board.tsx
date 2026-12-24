@@ -32,8 +32,7 @@ import { MatchVs, MatchWhen } from './match-row';
 import { CpCard, NextIcon } from './shell';
 import { CalendarIcon } from './host-icons';
 import { StatusTag, type StatusKind } from './status-tag';
-import { LiveLinkChips, LiveLinkDialog } from '../live-link/LiveLinks';
-import type { LiveLink } from '../live-link/platforms';
+import { HighlightButton, highlightRequest, LiveLinkChips, liveRequest, VideoDialogHost, type MatchVideos, type VideoRequest } from '../live-link/LiveLinks';
 
 export function ChevronIcon(): JSX.Element {
   return (
@@ -111,6 +110,7 @@ export function MatchSchedule({
   clock = 'keep',
   nextIds,
   onOpenMatch,
+  readMatch,
 }: {
   ct: CompetitionsT;
   groups: readonly ScheduleGroup[];
@@ -121,12 +121,14 @@ export function MatchSchedule({
   nextIds?: ReadonlySet<string>;
   /** 每一場都能進單場頁，含未開賽。 */
   onOpenMatch?: (mtId: string) => void;
+  /** 直播 2 個以上、精華：打開彈窗時讀一次場次文件。 */
+  readMatch?: (mtId: string) => Promise<MatchVideos | null>;
 }): JSX.Element {
   const multiple = groups.length > 1;
-  const [liveOpen, setLiveOpen] = useState<{ link: LiveLink; title: string } | null>(null);
+  const [video, setVideo] = useState<VideoRequest | null>(null);
   return (
     <div>
-      <LiveLinkDialog ct={ct} link={liveOpen?.link ?? null} title={liveOpen?.title ?? ''} onClose={() => setLiveOpen(null)} />
+      <VideoDialogHost ct={ct} request={video} onClose={() => setVideo(null)} />
       {groups.map((group, index) => {
         const heading = headingText(ct, scheduleHeading(group.divisionId, index, multiple, standings));
         return (
@@ -153,6 +155,9 @@ export function MatchSchedule({
                       // 「下一場」標籤：這一列沒有別的狀態標籤、也不是進行中才掛
                       const next = clock === 'keep' && !badge && !live && nextIds?.has(match.id) === true;
                       const off = clock === 'cancelled' || match.mark === 'cancelled';
+                      const videos = clock === 'keep' && match.mark !== 'cancelled';
+                      const read = readMatch ? () => readMatch(match.id) : undefined;
+                      const names = [sideLabel({ id: match.homeId, n: match.homeName }, ct), sideLabel({ id: match.awayId, n: match.awayName }, ct)] as const;
                       const mod = next ? ' cp3-m--next' : live ? ' cp3-m--live' : off ? ' cp3-m--off' : '';
                       return (
                         <li
@@ -175,7 +180,7 @@ export function MatchSchedule({
                             {next ? <StatusTag kind="next" label={ct('boardNext')} /> : null}
                             {live ? <LiveScoreBadge kind="live" /> : null}
                             {clock === 'keep' && match.corrected ? <LiveScoreBadge kind="corrected" /> : null}
-                            {clock === 'keep' && match.mark !== 'cancelled' ? <LiveLinkChips ct={ct} links={match.liveLinks ?? []} onPick={(l) => setLiveOpen({ link: l, title: `${sideLabel({ id: match.homeId, n: match.homeName }, ct)} vs ${sideLabel({ id: match.awayId, n: match.awayName }, ct)}` })} /> : null}
+                            {videos ? <LiveLinkChips ct={ct} links={match.liveLinks ?? []} ended={match.ended} onPick={(pick) => setVideo(liveRequest(ct, pick, names, match.liveLinks ?? [], read))} /> : null}
                             </span>
                           </div>
                           <MatchVs
@@ -185,6 +190,13 @@ export function MatchSchedule({
                             score={match.score}
                             pk={match.pk ? pkScoreLabel(match.pk[0], match.pk[1]) : null}
                           />
+                          {videos && match.highlights ? (
+                            <HighlightButton
+                              ct={ct}
+                              count={match.highlights}
+                              onClick={() => setVideo(highlightRequest(ct, `${names[0]}　${match.score ? `${match.score[0]} : ${match.score[1]}` : 'vs'}　${names[1]}`, null, read))}
+                            />
+                          ) : null}
                           {clock === 'keep' && match.reason ? (
                             <p class="cpm-reason"><b>{ct('reasonPrefix')}</b>　{match.reason}</p>
                           ) : null}
@@ -477,6 +489,7 @@ export function DetailPhaseBody({
   onOpenStandings,
   venues,
   onOpenMatch,
+  readMatch,
   scorerState = null,
   onOpenScorers,
 }: {
@@ -501,6 +514,7 @@ export function DetailPhaseBody({
   /** 場地序號對到賽事 venues。省略時只用摘要 v。 */
   venues?: readonly { name?: string | null }[];
   onOpenMatch?: (mtId: string) => void;
+  readMatch?: (mtId: string) => Promise<MatchVideos | null>;
   /** 打開射手榜或切換組別才讀。null 表示這次還沒回來。 */
   scorerState?: { dvId: string; tables: ScorerTables | null } | null;
   onOpenScorers?: (dvId: string) => void;
@@ -536,19 +550,37 @@ export function DetailPhaseBody({
     });
   }
 
+  // 已結束的賽程與射手榜進頁就展開（站長 12-24）：各自動讀一次，讀好才展開；之後收合聽使用者的。
+  const autoSchedule = useRef(false);
+  const autoScorers = useRef(false);
+  const firstScorers = scorerState?.dvId || divisionChoices[0]?.id || '';
+  useEffect(() => {
+    if (phase !== 'done' || autoSchedule.current) return;
+    autoSchedule.current = true;
+    openFold();
+  }, [phase]);
+  useEffect(() => {
+    if (phase !== 'done' || autoScorers.current || !firstScorers) return;
+    autoScorers.current = true;
+    setDoneScorers(true);
+    onOpenScorers?.(firstScorers);
+  }, [phase, firstScorers]);
+
   if (phase === 'done') {
     const loadedRows = fullSchedule;
     const foldGroups = scheduleGroups(ct, loadedRows ?? [], divisions, now, venues);
+    // 一場都沒有就不展開，免得多一塊空白
+    const foldOpen = open && !!loadedRows?.length;
     const foldLabel = loadedRows ? ct('foldSchedule', { n: loadedRows.length }) : ct('tabSchedule');
     return (
       <>
         {/* 沒有積分（已取消、沒有分組賽）時不放空容器，免得頂部卡下面多一段 12px 間距（設計總監 04:56） */}
         {standings.length > 0 ? standingsNode : null}
-        {/* 已結束的「射手榜」：入口列卡（一列、右邊箭頭），按了在卡內原地展開 */}
+        {/* 已結束的「射手榜」：入口列卡，在卡內原地展開，預設展開；箭頭和賽程那一列同方向 */}
         <CpCard class="d2-rows d2-lines d2-lines--48">
           <Button
             variant="ghost"
-            trailing={<NextIcon />}
+            trailing={<span style={`display:flex;transform:rotate(${doneScorers ? -90 : 90}deg)`}><NextIcon /></span>}
             aria-expanded={doneScorers}
             onClick={() => {
               // 站長 11-30 回報第 8 項：原本每次都 setDoneScorers(true)，展開後收不起來；已展開時再按就收起（顧問 §3.995）
@@ -556,10 +588,9 @@ export function DetailPhaseBody({
                 setDoneScorers(false);
                 return;
               }
-              const id = scorerState?.dvId || divisionChoices[0]?.id || '';
-              if (!id) return;
+              if (!firstScorers) return;
               setDoneScorers(true);
-              onOpenScorers?.(id);
+              onOpenScorers?.(firstScorers);
             }}
           >{ct('tabScorers')}</Button>
           {doneScorers ? (
@@ -569,8 +600,8 @@ export function DetailPhaseBody({
         <CpCard class="d2-foldcard">
           <button
             type="button"
-            class={`cp3-fold${open ? ' cp3-fold--open' : ''}`}
-            aria-expanded={open}
+            class={`cp3-fold${foldOpen ? ' cp3-fold--open' : ''}`}
+            aria-expanded={foldOpen}
             onClick={() => {
               if (open) {
                 setOpen(false);
@@ -582,9 +613,9 @@ export function DetailPhaseBody({
             <span>{foldLabel}</span>
             <ChevronIcon />
           </button>
-          {open && loadedRows ? (
+          {foldOpen ? (
             <div>
-              <MatchSchedule ct={ct} groups={foldGroups} standings={standings} crests={crests} clock={clock} onOpenMatch={onOpenMatch} />
+              <MatchSchedule ct={ct} groups={foldGroups} standings={standings} crests={crests} clock={clock} onOpenMatch={onOpenMatch} readMatch={readMatch} />
             </div>
           ) : null}
           {foldError && !open ? (
@@ -621,7 +652,7 @@ export function DetailPhaseBody({
             label: ct('tabSchedule'),
             panel: (
               <div class="cp3-panel">
-                <MatchSchedule ct={ct} groups={shown} standings={standings} crests={crests} clock={clock} nextIds={nextIds} onOpenMatch={onOpenMatch} />
+                <MatchSchedule ct={ct} groups={shown} standings={standings} crests={crests} clock={clock} nextIds={nextIds} onOpenMatch={onOpenMatch} readMatch={readMatch} />
                 <div class="cps-actions">
                   <Button variant="secondary" leading={<CalendarIcon />} trailing={<NextIcon />} onClick={onRequestFull}>{ct('fullSchedule')}</Button>
                 </div>

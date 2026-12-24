@@ -115,6 +115,7 @@ export function idleActions(): CpActions {
     resizeDivision: async (input) => ({ dvId: input.dvId, maxTeams: input.maxTeams, cleared: 0 }),
     rescheduleMatch: async () => ({}),
     setMatchLive: async () => ({}),
+    setMatchHighlights: async () => ({}),
     shiftMatchDay: async () => ({}),
     swapMatches: async () => ({}),
     postNotice: async () => ({ noticeId: 'nt_1' }),

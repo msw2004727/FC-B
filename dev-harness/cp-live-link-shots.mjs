@@ -55,11 +55,10 @@ for (const s of SCREENS) {
       await more.click();
       await page.getByRole('menuitem', { name: '直播連結' }).waitFor();
     }
-    if (s === 'host-bad') await page.fill('#cp-live-0', 'https://example.com/live/abc');
+    if (s === 'host-bad') await page.fill('#cp-live-add', 'https://example.com/live/abc');
     if (s === 'host-dup') {
-      await page.fill('#cp-live-0', 'https://youtu.be/aqz-KE-bpKQ');
-      await page.getByRole('button', { name: '＋ 新增連結' }).click();
-      await page.fill('#cp-live-1', 'https://www.youtube.com/watch?v=4t4AQ15yj1M');
+      await page.fill('#cp-live-add', 'https://youtu.be/aqz-KE-bpKQ');
+      await page.fill('#cp-live-add', 'https://www.youtube.com/watch?v=aqz-KE-bpKQ');
     }
     await page.waitForTimeout(s.includes('yt') || s === 'xb' ? 8000 : 900);
     const file = `${s}-${w}-${theme}.png`;

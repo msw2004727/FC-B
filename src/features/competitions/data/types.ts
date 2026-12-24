@@ -1,6 +1,6 @@
 // 賽事第 2 步讀取模型。欄位照後端契約 §3；根文件沒有 hostUid。
 // 文件 id 是 Firestore 文件名稱，不是儲存欄位。
-import type { LiveLink } from '../live-link/platforms';
+import type { HighlightItem, LiveLink, SummaryLiveLink } from '../live-link/platforms';
 
 export type HostType = 'personal' | 'club';
 export type CompetitionSport = 'football';
@@ -101,7 +101,10 @@ export interface CompetitionDoc {
   /** 瀏覽次數（cpParticipant recordView 計：每人每天一次，站長 12-11）。缺欄或格式不對是 0。 */
   viewCount?: number;
   name: string;
+  /** 記分規則，只有足球。畫面上的運動看 sportTag。 */
   sport: CompetitionSport;
+  /** 運動標籤（站長 12-23）。舊賽事沒有；讀取用 present.ts#sportTagOf，缺值視為足球。 */
+  sportTag?: string;
   hostType: HostType;
   hostTeamId: string | null;
   hostDisplay: string | null;
@@ -331,6 +334,8 @@ export interface CpMineItem {
   hidden?: boolean;
   /** 缺值視為 league。讀取時已用 categoryOf 補上。 */
   category: CompetitionCategory;
+  /** 賽事的運動標籤。舊索引沒有這欄，當足球。 */
+  sportTag?: string;
   /** 我在這場賽事登錄的名單列 id（後端 prepareMine 的 plIds）。公開名單沒有 uid，靠這個認出自己那一列。只收非空字串；沒有就省略。 */
   plIds?: string[];
 }
@@ -472,6 +477,8 @@ export interface MatchDoc {
   cancelledAt: number | null;
   /** 直播連結（站長 12-09）。沒有就沒有這個鍵。 */
   live?: LiveLink[];
+  /** 精華（場次文件 hl）。沒有就沒有這個鍵。 */
+  hl?: HighlightItem[];
 }
 
 /** 契約 §1.4／§7 的摘要條目。id 是摘要 map 的鍵。 */
@@ -500,7 +507,9 @@ export interface SummaryEntry {
    */
   cr?: string;
   /** 直播連結（摘要片欄位 lv）。沒有就不寫。 */
-  lv?: LiveLink[];
+  lv?: SummaryLiveLink[];
+  /** 精華數量（摘要片欄位 hn）。0 不寫。 */
+  hn?: number;
 }
 
 /**

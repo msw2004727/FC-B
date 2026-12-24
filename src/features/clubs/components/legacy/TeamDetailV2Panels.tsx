@@ -13,6 +13,7 @@ import { CapacityTag } from '@/features/events/components/legacy/CapacityTag';
 import { UserTag } from '@/ui/UserTag';
 // 俱樂部活動／成員載入沿用 .reg-loading。不整檔引入 activity.css（.back-btn 等副作用）。
 import '@/styles/legacy/reg-loading.css';
+import { getSportKeySafe } from '@/features/events/data/sports';
 import type { EventDoc } from '@/features/events/data/types';
 import {
   getTeamStaffIdentity,
@@ -608,7 +609,7 @@ export function TeamDetailV2Panels({
           class={`td-v2-panel td-v2-panel-comp${activeTab === 'comp' ? ' active' : ''}`}
           data-panel="comp"
         >
-          <TeamCompTab stats={compStats} competitive={competitive} leaders={leaders} onOpenComp={onOpenComp} />
+          <TeamCompTab stats={compStats} competitive={competitive} football={getSportKeySafe(team.sportTag) === 'football'} leaders={leaders} onOpenComp={onOpenComp} />
         </section>
       )}
 

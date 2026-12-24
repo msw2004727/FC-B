@@ -3,6 +3,8 @@ import { LocationProvider } from 'preact-iso';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CompetitionsRepo } from './data/cp-repo';
 import { InAppSection } from './components/InAppSection';
+import { writeCpListSnapshot } from './data/list-snapshot';
+import { competition } from './testing/screen-fixtures';
 
 const gateBox = vi.hoisted(() => ({
   isPublic: false as boolean | null,
@@ -135,6 +137,45 @@ describe('閘門結果帶原因、清單讀好才 onReady', () => {
       </LocationProvider>,
     );
   }
+
+  it('正式路徑（非注入環境）也照運動選單篩清單，沒有這項運動改畫賽事頁給的內容', async () => {
+    gateBox.isPublic = true;
+    repoBox.listPublic.mockResolvedValue([
+      competition({ id: 'foot', name: '舊的足球賽' }),
+      competition({ id: 'bask', name: '籃球盃', sportTag: 'basketball' }),
+    ] as never);
+    const page = (sport: string) => (
+      <LocationProvider><InAppSection sport={sport} sportEmpty={<p>沒有這項運動</p>} /></LocationProvider>
+    );
+    const cids = () => Array.from(document.querySelectorAll('[data-cid]')).map((el) => el.getAttribute('data-cid'));
+    try {
+      const view = render(page('basketball'));
+      await waitFor(() => expect(cids()).toEqual(['bask']));
+      view.rerender(page('tennis'));
+      expect(cids()).toEqual([]);
+      expect(screen.getByText('沒有這項運動')).toBeTruthy();
+    } finally {
+      repoBox.listPublic.mockResolvedValue([]);
+    }
+  });
+
+  it('正式路徑：先畫快照時，沒有這項運動先畫載入中，讀回才說沒有', async () => {
+    gateBox.isPublic = true;
+    viewerBox.current.uid = null;
+    writeCpListSnapshot(null, 'public', { publicDocs: [competition({ id: 'cp_' + 'A'.repeat(20), name: '舊的足球賽', hostTeamId: null })], hosted: [], mine: [] });
+    let release: (rows: never[]) => void = () => undefined;
+    repoBox.listPublic.mockImplementationOnce(() => new Promise((done) => { release = done; }));
+    try {
+      render(<LocationProvider><InAppSection sport="tennis" sportEmpty={<p>沒有這項運動</p>} listLoading={<p>賽事載入中</p>} /></LocationProvider>);
+      expect(await screen.findByText('賽事載入中')).toBeTruthy();
+      expect(screen.queryByText('沒有這項運動')).toBeNull();
+      release([]);
+      expect(await screen.findByText('沒有這項運動')).toBeTruthy();
+      expect(screen.queryByText('賽事載入中')).toBeNull();
+    } finally {
+      localStorage.clear();
+    }
+  });
 
   it('未公開又不是測試員：onGate(false, denied)，不 onReady', async () => {
     const onGate = vi.fn();

@@ -12,7 +12,7 @@
 // 站長 11-22 起每一張都是記分板卡（原本 pickInAppBoard 只挑一張移到第一張，已移除）；順序照 compareCards 不變（進行中最上面）。
 
 import type { CompetitionCategory, CompetitionDoc, SummaryEntry } from './types';
-import { categoryOf, competitionPhase, type CompetitionPhase } from './present';
+import { categoryOf, sportTagOf, competitionPhase, type CompetitionPhase } from './present';
 import { listImage, shownCover } from './cover';
 import { formatTaipeiShort, taipeiParts } from '../format';
 
@@ -36,6 +36,8 @@ export interface InAppListCard {
   cid: string;
   name: string;
   category: CompetitionCategory;
+  /** 運動（SPORTS 的 key），給運動選單篩選。 */
+  sport: string;
   phase: CompetitionPhase | null;
   /** `2027/01/09 – 01/10`。只有名稱的舊「我的賽事」是空字串。 */
   date: string;
@@ -68,13 +70,14 @@ export interface InAppListCard {
  */
 export type InAppListDoc = Pick<
   CompetitionDoc,
-  'id' | 'name' | 'category' | 'status' | 'regOpenAt' | 'regCloseAt' | 'firstMatchAt' | 'lastMatchAt' | 'endedAt' | 'hidden' | 'cover' | 'publishedAt' | 'viewCount'
+  'id' | 'name' | 'category' | 'sportTag' | 'status' | 'regOpenAt' | 'regCloseAt' | 'firstMatchAt' | 'lastMatchAt' | 'endedAt' | 'hidden' | 'cover' | 'publishedAt' | 'viewCount'
 > & { venues: readonly { name: string }[] };
 
 export interface MineListRow {
   cid: string;
   name: string;
   category: CompetitionCategory;
+  sportTag?: string;
   /** 有名稱就不讀文件，這裡是 null。沒有名稱時才是 getCompetition 的結果。 */
   doc: CompetitionDoc | null;
 }
@@ -177,6 +180,7 @@ function cardFromDoc(
     cid: doc.id,
     name: doc.name,
     category: categoryOf(doc),
+    sport: sportTagOf(doc),
     phase,
     date: formatInAppDates(doc),
     venue: firstVenueName(doc),
@@ -223,7 +227,7 @@ export interface InAppListInput<D extends InAppListDoc = InAppListDoc> {
  */
 export function mergeInAppDocs<D extends InAppListDoc>(input: InAppListInput<D>): {
   docs: { doc: D; mine: boolean }[];
-  names: { cid: string; name: string; category: CompetitionCategory }[];
+  names: { cid: string; name: string; category: CompetitionCategory; sportTag?: string }[];
 } {
   const mineIds = new Set(input.mine.map((row) => row.cid));
   const hostedIds = new Set(input.hosted.map((doc) => doc.id));
@@ -246,12 +250,12 @@ export function mergeInAppDocs<D extends InAppListDoc>(input: InAppListInput<D>)
     if (row.doc) remember(row.doc);
   }
 
-  const names: { cid: string; name: string; category: CompetitionCategory }[] = [];
+  const names: { cid: string; name: string; category: CompetitionCategory; sportTag?: string }[] = [];
   for (const row of input.mine) {
     const name = row.name.trim();
     // 讀到下架文件的同一場也不出名稱卡（cpMine 自己的 hidden 鏡像在 InAppSection resolveMine 就先濾掉）。
     if (!name || docs.has(row.cid) || hiddenIds.has(row.cid)) continue;
-    names.push({ cid: row.cid, name, category: categoryOf(row) });
+    names.push({ cid: row.cid, name, category: categoryOf(row), ...(row.sportTag ? { sportTag: row.sportTag } : {}) });
   }
   return {
     docs: [...docs.values()].map((doc) => ({ doc, mine: mineIds.has(doc.id) || hostedIds.has(doc.id) })),
@@ -274,6 +278,7 @@ export function assembleInAppCards(input: InAppListInput & {
       cid: row.cid,
       name: row.name,
       category: row.category,
+      sport: sportTagOf(row),
       phase: null,
       date: '',
       venue: '',
@@ -307,18 +312,20 @@ export function passesInAppStatus(card: Pick<InAppListCard, 'phase' | 'statusMar
   return filter === 'all' || listStatusOf(card) === filter;
 }
 
-/** 分類、階段、只看我的、顯示籌備中都在記憶體裡篩，不重讀。籌備中＝statusMark 'draft'（文件 status 'draft'，含退回籌備）。 */
+/** 分類、階段、只看我的、顯示籌備中、運動（'all' 不篩）都在記憶體裡篩，不重讀。籌備中＝statusMark 'draft'（文件 status 'draft'，含退回籌備）。 */
 export function filterInAppCards(
   cards: readonly InAppListCard[],
   tab: InAppTab,
   status: InAppStatusFilter,
   onlyMine: boolean,
   showDraft = true,
+  sport = 'all',
 ): InAppListCard[] {
   return cards.filter((card) => {
     if (onlyMine && !card.mine) return false;
     if (!showDraft && card.statusMark === 'draft') return false;
     if (tab !== 'all' && card.category !== tab) return false;
+    if (sport !== 'all' && card.sport !== sport) return false;
     return passesInAppStatus(card, status);
   });
 }

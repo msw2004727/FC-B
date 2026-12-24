@@ -1,6 +1,7 @@
 // 第 3 步純函式：分類、賽事階段、隊徽底色與首字。不讀時鐘、不讀網路。
 // crestIndex 的雜湊與預覽 harness 相同（乘 31 的無號雜湊再 mod 8），輸入是 teamId。
 
+import { getSportKeySafe } from '@/features/events/data/sports';
 import type { CompetitionCategory, CompetitionStatus } from './types';
 
 const CREST_COUNT = 8;
@@ -32,6 +33,13 @@ export function categoryOf(source: { category?: unknown } | null | undefined): C
   const value = source && typeof source === 'object' ? source.category : undefined;
   if (value === 'league' || value === 'cup' || value === 'friendly') return value;
   return 'league';
+}
+
+/** 賽事的運動（SPORTS 的 key）：沒有標籤＝足球，不認得的標籤＝其他。與後端 validate.ts#sportTagOf 相同。 */
+export function sportTagOf(source: { sportTag?: unknown } | null | undefined): string {
+  const tag = source?.sportTag;
+  if (tag == null || tag === '') return 'football';
+  return getSportKeySafe(tag) || 'other';
 }
 
 /**

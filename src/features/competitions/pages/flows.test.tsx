@@ -114,6 +114,7 @@ function spyActions() {
     resizeDivision: vi.fn(actions.resizeDivision),
     rescheduleMatch: vi.fn(actions.rescheduleMatch),
     setMatchLive: vi.fn(actions.setMatchLive),
+    setMatchHighlights: vi.fn(actions.setMatchHighlights),
     shiftMatchDay: vi.fn(actions.shiftMatchDay),
     swapMatches: vi.fn(actions.swapMatches),
     postNotice: vi.fn(actions.postNotice),
@@ -310,7 +311,8 @@ describe('賽事第 2 步畫面', () => {
     expect(await screen.findByText(/報名隊伍不足/)).toBeTruthy();
     expect(cancelled.container.textContent ?? '').not.toContain('冠軍');
     // 上方原因卡已標「已取消」，下面不再多一張只剩標籤的空卡（顧問 §3.294 P3）
-    expect(screen.getAllByText('已取消')).toHaveLength(1);
+    // （賽程預設展開，每一場自己的「已取消」不算）
+    expect(screen.getAllByText('已取消').filter((node) => !node.closest('.cp3-m'))).toHaveLength(1);
     cleanup();
     mount(CompetitionDetailPage, screenEnv('real-done'));
     expect(await screen.findByText('冠軍')).toBeTruthy();

@@ -11,6 +11,7 @@ import type { CompetitionCategory, CompetitionCover, CompetitionOrgs, DivisionIn
 import type { RichDoc } from '@/ui/rich-text';
 import { getCpFirebase } from './cp-firebase';
 import { tallyCall } from '@/core/tally';
+import type { HighlightItem, LiveLink } from '../live-link/platforms';
 
 export type CpCallableName = 'cpHost' | 'cpEntry' | 'cpParticipant';
 
@@ -132,6 +133,8 @@ interface CpHostCommon {
   divisions: DivisionInput[];
   /** 建賽精靈步驟 1 會送。不送時伺服器把缺值當 league。 */
   category?: CompetitionCategory;
+  /** 運動標籤（SPORTS 的 key）。不送時伺服器不寫，讀取當足球。 */
+  sportTag?: string;
   /** 公開聯絡文字。空白不送，伺服器寫 null。 */
   contactNote?: string;
   /**
@@ -167,6 +170,7 @@ export function cpHostCreate(input: CpHostCreateInput): Promise<CpHostCreateResu
     liveLinks: input.liveLinks,
     divisions: input.divisions,
     category: input.category,
+    sportTag: input.sportTag,
     contactNote: input.contactNote,
     cover: input.cover,
     orgs: input.orgs,
@@ -185,8 +189,8 @@ export function cpHostCreate(input: CpHostCreateInput): Promise<CpHostCreateResu
   }));
 }
 
-// 後端 update 只收 name／hostDisplay／四個時間／venues／feeNote／liveLinks／divisions／category／contactNote。
-// 主辦類型、俱樂部、運動、時區建立後不能改，多帶會被整筆拒絕（Flash 交叉審 P2）。
+// 後端 update 只收 name／hostDisplay／四個時間／venues／feeNote／liveLinks／divisions／category／contactNote／sportTag。
+// 主辦類型、俱樂部、記分規則（sport）、時區建立後不能改，多帶會被整筆拒絕（Flash 交叉審 P2）。
 // category 是卡 A 新增的欄位；不送時不帶這個鍵。
 // contactNote 送 null 或空字串，伺服器寫 null。不送這個鍵就不動原本的文字。
 // cover：物件＝換新、null＝移除、不送＝不動（已結束／已取消只能單獨送 { cid, cover: null }）。
@@ -201,6 +205,8 @@ export interface CpHostUpdateInput {
   liveLinks?: string[];
   divisions?: DivisionInput[];
   category?: CompetitionCategory;
+  /** 運動標籤。只收清單內的值，不能送 null。 */
+  sportTag?: string;
   contactNote?: string | null;
   cover?: CompetitionCover | null;
   /** 協辦方／指導單位／贊助商：物件＝整份換新、null＝清空、不送＝不動。 */
@@ -605,9 +611,20 @@ export function cpHostRescheduleMatch(input: {
   }));
 }
 
-/** 場次直播連結（站長 12-09）：links 是主辦貼的網址，空陣列＝清除。後端只存 { p, id }，不動 rev。 */
-export function cpHostSetMatchLive(input: { cid: string; mtId: string; links: string[] }): Promise<unknown> {
-  return callAction('cpHost', payload('setMatchLive', { cid: input.cid, mtId: input.mtId, links: input.links }));
+/** 主辦送出的一筆連結：網址＋選填名稱。 */
+export interface CpLinkInput {
+  url: string;
+  name?: string;
+}
+
+/** 場次直播連結（站長 12-09）：空陣列＝清除，不動 rev。expected＝打開面板時讀到的清單，和現值不同回 LIVE_CHANGED。 */
+export function cpHostSetMatchLive(input: { cid: string; mtId: string; links: CpLinkInput[]; expected: LiveLink[] }): Promise<unknown> {
+  return callAction('cpHost', payload('setMatchLive', { cid: input.cid, mtId: input.mtId, links: input.links, expected: input.expected }));
+}
+
+/** 場次精華（只收 YouTube）。整個賽事結束後仍可改；expected 必填。 */
+export function cpHostSetMatchHighlights(input: { cid: string; mtId: string; items: CpLinkInput[]; expected: HighlightItem[] }): Promise<unknown> {
+  return callAction('cpHost', payload('setMatchHighlights', { cid: input.cid, mtId: input.mtId, items: input.items, expected: input.expected }));
 }
 
 /** 整天順延。fromDate／toDate 是台北 YYYY-MM-DD。原因只進稽核。 */

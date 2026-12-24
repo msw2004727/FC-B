@@ -72,8 +72,8 @@ import { HostVs, SlotSection, SlotSheet } from './host-slots';
 import { applySlotTeams, slotBoardOf, slotOfEntry, type SlotBoard } from '../data/slot-board';
 import { AckSheet } from '../ui/ack-sheet';
 import { subgroupFirst } from '../ui/entry-name';
-import { LiveLinkSheet } from '../live-link/LiveLinkSheet';
-import { parseLiveUrl, type LiveLink } from '../live-link/platforms';
+import { LiveLinkSheet, type LinkKind } from '../live-link/LiveLinkSheet';
+import { highlightsOf, liveLinksOf, liveLinkUrl, type LiveLink } from '../live-link/platforms';
 import { dangerConfirm } from '../ui/danger-confirm';
 
 type Panel =
@@ -176,9 +176,11 @@ function HostMatchesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
   const viaRetry = useRef(false);
   const [posted, setPosted] = useState(false);
   const [reschedClash, setReschedClash] = useState<ScheduleClash | null>(null);
-  // 直播連結（站長 12-09）：不走 rev／hold 流程（後端不核 rev），只記開著哪一場與送出錯誤
-  const [liveFor, setLiveFor] = useState<MatchDoc | null>(null);
-  const [liveErr, setLiveErr] = useState<string | null>(null);
+  // 直播／精華連結（站長 12-09）：不走 rev／hold 流程（後端不核 rev）。match 是打開面板當下那一份，送出時當 expected。
+  const [linkFor, setLinkFor] = useState<{ match: MatchDoc; kind: LinkKind } | null>(null);
+  const [linkErr, setLinkErr] = useState<string | null>(null);
+  // 別人剛改過（LIVE_CHANGED）：關閉面板時重讀該場
+  const [linkStale, setLinkStale] = useState(false);
   const [endOpen, setEndOpen] = useState(false);
   const [endReason, setEndReason] = useState('');
   const [endMessage, setEndMessage] = useState<string | null>(null);
@@ -288,27 +290,59 @@ function HostMatchesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
     setMatches((rows) => rows.map((row) => (row.id === next.id ? next : row)));
   }
 
-  async function submitLive(urls: string[]): Promise<void> {
-    if (!liveFor || busy) return;
-    const mtId = liveFor.id;
+  function openLinks(match: MatchDoc, kind: LinkKind): void {
+    setLinkErr(null);
+    setLinkStale(false);
+    setLinkFor({ match, kind });
+  }
+
+  function closeLinks(): void {
+    if (busy || !linkFor) return;
+    const mtId = linkFor.match.id;
+    setLinkFor(null);
+    if (!linkStale) return;
+    void env.repo.getMatch(cid, mtId).then(
+      (next) => { if (next) replaceMatch(next); },
+      () => { toast.show({ message: ct('loadFailed'), tone: 'error' }); },
+    );
+  }
+
+  async function submitLinks(links: LiveLink[]): Promise<void> {
+    if (!linkFor || busy) return;
+    const { match, kind } = linkFor;
+    const hl = kind === 'hl';
+    const mtId = match.id;
+    const sent = links.map((link) => ({ url: liveLinkUrl(link), ...(link.n ? { name: link.n } : {}) }));
     setBusy(true);
-    setActing(`live:${mtId}`);
-    setLiveErr(null);
+    setActing(`${kind}:${mtId}`);
+    setLinkErr(null);
     try {
-      await env.actions.setMatchLive({ cid, mtId, links: urls });
-      const live = urls.map(parseLiveUrl).filter((link): link is LiveLink => link != null);
+      const result = hl
+        ? await env.actions.setMatchHighlights({ cid, mtId, items: sent, expected: match.hl ?? [] })
+        : await env.actions.setMatchLive({ cid, mtId, links: sent, expected: match.live ?? [] });
+      // 回應帶存好的清單（名稱經伺服器清理）；下次打開要用它當 expected。沒帶就用送出的內容。
+      const stored = (result as { live?: unknown; hl?: unknown } | null | undefined)?.[hl ? 'hl' : 'live'];
+      const saved = Array.isArray(stored) ? stored : hl ? links.map(({ id, n }) => (n ? { id, n } : { id })) : links;
       setMatches((rows) => rows.map((row) => {
         if (row.id !== mtId) return row;
         const next: MatchDoc = { ...row };
-        if (live.length) next.live = live;
-        else delete next.live;
+        if (hl) {
+          const list = highlightsOf(saved);
+          if (list.length) next.hl = list;
+          else delete next.hl;
+        } else {
+          const list = liveLinksOf(saved);
+          if (list.length) next.live = list;
+          else delete next.live;
+        }
         return next;
       }));
-      toast.show({ message: ct('liveSaved'), tone: 'success' });
-      setLiveFor(null);
+      toast.show({ message: ct(hl ? 'hlSaved' : 'liveSaved'), tone: 'success' });
+      setLinkFor(null);
     } catch (err) {
       const info = errorOf(err);
-      setLiveErr(reasonText(ct, info.reason, info.params));
+      if (info.reason === 'LIVE_CHANGED') setLinkStale(true);
+      setLinkErr(reasonText(ct, info.reason, info.params));
     } finally {
       setBusy(false);
       setActing(null);
@@ -1034,7 +1068,11 @@ function HostMatchesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
                     if (rowActions.includes('reschedule')) menuItems.push({ key: 'reschedule', label: ct('reschedTitle'), onSelect: guard(() => openReschedule(match)) });
                     // 直播連結：已發布、可編輯、未取消就給（比賽中途也能補）
                     if (rowsEditable && comp.status === 'published' && match.status !== 'cancelled') {
-                      menuItems.push({ key: 'live', label: ct('liveTitle'), onSelect: guard(() => { setLiveErr(null); setLiveFor(match); }) });
+                      menuItems.push({ key: 'live', label: ct('liveTitle'), onSelect: guard(() => openLinks(match, 'live')) });
+                    }
+                    // 精華連結：整個賽事結束後仍可改（不套 rowsEditable）；草稿、下架（非管理員）、已取消的場次不給
+                    if (comp.status === 'published' && !hiddenBlock && match.status !== 'cancelled') {
+                      menuItems.push({ key: 'hl', label: ct('hlEdit'), onSelect: guard(() => openLinks(match, 'hl')) });
                     }
                     if (rowActions.includes('cancel') && !pending) menuItems.push({ key: 'cancel', label: ct('cancelMatch'), danger: true, onSelect: guard(() => openCancel(match)) });
                     if (reset) menuItems.push({ key: 'reset', label: ct('resetMatch'), danger: true, onSelect: guard(() => openReset(match)) });
@@ -1376,16 +1414,18 @@ function HostMatchesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
           </div>
         </BottomSheet>
       ) : null}
-      {liveFor ? (
+      {linkFor ? (
         <LiveLinkSheet
-          key={liveFor.id}
+          key={`${linkFor.kind}:${linkFor.match.id}`}
           ct={ct}
-          vsText={`${sideLabel(liveFor.home, ct, true)}　vs　${sideLabel(liveFor.away, ct, true)}`}
-          initial={liveFor.live ?? []}
+          kind={linkFor.kind}
+          vsText={`${sideLabel(linkFor.match.home, ct, true)}　vs　${sideLabel(linkFor.match.away, ct, true)}`}
+          initial={linkFor.kind === 'hl' ? (linkFor.match.hl ?? []).map((item) => ({ p: 'youtube', ...item })) : linkFor.match.live ?? []}
           busy={busy}
-          error={liveErr}
-          onClose={() => { if (!busy) setLiveFor(null); }}
-          onSave={(urls) => { void submitLive(urls); }}
+          error={linkErr}
+          stale={linkStale}
+          onClose={closeLinks}
+          onSave={(links) => { void submitLinks(links); }}
         />
       ) : null}
     </CpFrame>
