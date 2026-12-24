@@ -71,11 +71,8 @@ import { precheckSignup, registerForEvent, cancelRegistration, SignupError } fro
 import { registerSelection } from '../data/signup-selection';
 import { loadSignupCompanions, type SignupCompanion } from '../data/companions';
 import { getSignupButtonState, syncIssueButtonState } from '../data/signup-state';
-import {
-  isSignupProfileIncomplete,
-  loadSignupProfile,
-  type SignupProfile,
-} from '../data/signup-profile';
+import { missingSignupProfile, pickSignupGate, type SignupProfileGap } from '../data/signup-gate';
+import { loadSignupProfile, type SignupProfile } from '../data/signup-profile';
 import type { UserProfile } from '@/features/profile/data/profile-model';
 import {
   canDetailCompanionSignup,
@@ -447,6 +444,7 @@ function EventDetailSession({
   const [profileEditor, setProfileEditor] = useState<{
     uid: string;
     profile: UserProfile;
+    needs: readonly SignupProfileGap[];
     editors: ProfileEditors;
   } | null>(null);
   const profileEditorOpening = useRef(false);
@@ -557,12 +555,17 @@ function EventDetailSession({
     return () => clearTimeout(timer);
   }, [viewer.authPending]);
 
-  // 打開「完善個人資料」彈窗（與個人頁、建立活動同一個 FirstLoginEditor）。
-  // expectedUid：由送出流程傳入送出當下的 uid；送出途中換了帳號就不替新帳號開彈窗（Opus 終審 P3／後續卡 2）。
-  async function openProfileEditor(expectedUid?: string | null): Promise<void> {
+  // 打開「完善個人資料」彈窗（與個人頁同一個 FirstLoginEditor），帶著這次缺的項目。
+  // rejected：送出後被擋下。先重讀活動與本人資料再判斷；重讀後看不出缺哪欄回 'unclear'，不開彈窗，免得填完又重來。
+  // expectedUid：送出當下的 uid；送出途中換了帳號就不替新帳號開彈窗（Opus 終審 P3／後續卡 2）。
+  async function openProfileEditor(
+    { includesSelf = true, rejected = false, expectedUid }: {
+      includesSelf?: boolean; rejected?: boolean; expectedUid?: string | null;
+    } = {},
+  ): Promise<'opened' | 'unclear' | 'skipped'> {
     const uid = currentViewer.current.uid;
-    if (expectedUid !== undefined && expectedUid !== uid) return;
-    if (!uid || profileEditorOpening.current || !alive.current) return;
+    if (expectedUid !== undefined && expectedUid !== uid) return 'skipped';
+    if (!uid || profileEditorOpening.current || !alive.current) return 'skipped';
     profileEditorOpening.current = true;
     try {
       const [editors, model] = await Promise.all([
@@ -570,46 +573,73 @@ function EventDetailSession({
         import('@/features/profile/data/profile-model'),
       ]);
       if (!editors?.FirstLoginEditor || !model?.loadUserProfile) throw new Error('profile editor not loaded');
-      // 讀不到完整資料時用手上的欄位開空白表單（使用者填完即可）。
       // 等待上限同報名鈕；讀不到或逾時就用手上的欄位開表單，不讓「請先完善資料」按了沒反應（Grok 初審 P3）。
       let waitTimer: ReturnType<typeof setTimeout> | undefined;
-      const loaded = await Promise.race([
-        model.loadUserProfile(uid).catch(() => null),
-        new Promise<null>((resolve) => { waitTimer = setTimeout(() => resolve(null), SIGNUP_PROFILE_WAIT_MS); }),
+      const [loaded, freshEvent] = await Promise.race([
+        Promise.all([
+          model.loadUserProfile(uid).catch(() => null),
+          rejected
+            ? contexts.cancel.load(snapshotNow.current?.event.id ?? publicId).then(value => value.event, () => null)
+            : null,
+        ]),
+        new Promise<[null, null]>((resolve) => {
+          waitTimer = setTimeout(() => resolve([null, null]), SIGNUP_PROFILE_WAIT_MS);
+        }),
       ]).finally(() => clearTimeout(waitTimer));
-      if (!alive.current || currentViewer.current.uid !== uid) return;
+      if (!alive.current || currentViewer.current.uid !== uid) return 'skipped';
       const known = profileRef.current;
+      const needs = rejected && !(loaded && freshEvent)
+        ? []
+        : missingSignupProfile(loaded ?? known?.gate, freshEvent ?? snapshotNow.current?.event, includesSelf);
+      // 剛讀到的比手上的新：一併更新按鈕（例如別的裝置剛填好）。
+      if (loaded) adoptSignupGate(pickSignupGate(loaded));
+      if (!needs.length) return 'unclear';
       setProfileEditor({
         uid,
         profile: loaded ?? {
+          ...known?.gate,
           uid,
           name: '',
           displayName: currentViewer.current.displayName ?? '',
           _docId: uid,
           lastActive: null,
-          gender: known?.gender ?? '',
-          birthday: known?.birthday ?? '',
         },
+        needs,
         editors,
       });
+      return 'opened';
     } catch {
       if (alive.current) toast.show({ message: '完善資料畫面載入失敗，請重新整理後再試' });
+      return 'skipped';
     } finally {
       profileEditorOpening.current = false;
     }
   }
 
-  function afterProfileSaved(uid: string, patch: Record<string, unknown>): void {
-    if (!alive.current || currentViewer.current.uid !== uid) return;
+  /** 送出後（或送出前檢查）因資料不足被擋下：開彈窗並提示；看不出缺什麼就請使用者重新整理。 */
+  async function profileRejected(uid: string | null, includesSelf: boolean, remind: () => void): Promise<void> {
+    const outcome = await openProfileEditor({ includesSelf, rejected: true, expectedUid: uid });
+    if (outcome === 'opened') remind();
+    else if (outcome === 'unclear') toast.show({ message: ft('detail.signupErr.profileRecheck') });
+  }
+
+  /** 把剛讀到或剛存好的欄位併進手上的報名資料。 */
+  function adoptSignupGate(data: Record<string, unknown>): void {
     const base = profileRef.current ?? { gender: '', birthday: '', exp: 0, lineNotifyBound: false };
+    const gate = pickSignupGate({ ...base.gate, ...data });
     const next: SignupProfile = {
       ...base,
-      gender: typeof patch.gender === 'string' ? patch.gender : base.gender,
-      birthday: typeof patch.birthday === 'string' ? patch.birthday : base.birthday,
-      incomplete: isSignupProfileIncomplete(patch),
+      gender: typeof gate.gender === 'string' ? gate.gender : '',
+      birthday: typeof gate.birthday === 'string' ? gate.birthday : '',
+      gate,
     };
     profileRef.current = next;
     setSignupProfile(next);
+  }
+
+  function afterProfileSaved(uid: string, patch: Record<string, unknown>): void {
+    if (!alive.current || currentViewer.current.uid !== uid) return;
+    adoptSignupGate(patch);
     // 存檔會讓初次載入的序號失效，它的逾時／finally 就不會再清載入旗標：這裡直接結束載入（Grok 初審 P2）。
     setProfileLoading(false);
     // 背景重讀一次對齊伺服器資料；失敗保留上面的值，送出時由伺服器裁定。
@@ -970,8 +1000,7 @@ function EventDetailSession({
           && (error.originalCode === 'PROFILE_INCOMPLETE' || error.originalCode === 'profile_incomplete')) {
           // 伺服器仍判定資料不完整（例如別的裝置剛改過）：提示並直達完善資料（顧問 §3.268 條件 3）。
           if (currentViewer.current.uid === startUid) {
-            show('events.signup.error.profileIncomplete');
-            void openProfileEditor(startUid);
+            await profileRejected(startUid, true, () => show('events.signup.error.profileIncomplete'));
           }
         } else {
           const generic = genericFailureNotice(error);
@@ -2043,8 +2072,7 @@ function EventDetailSession({
         already_registered: ft('detail.signupMsg.alreadyRegistered'),
       };
       if (result.reason === 'profile_incomplete') {
-        show('events.signup.error.profileIncomplete');
-        void openProfileEditor(uid);
+        await profileRejected(uid, true, () => show('events.signup.error.profileIncomplete'));
         return;
       }
       if (result.message || messages[result.reason]) {
@@ -2439,9 +2467,10 @@ function EventDetailSession({
           });
       const profileIncomplete = code === 'PROFILE_INCOMPLETE' || code === 'profile_incomplete';
       // 資料不完整是舊帳號的事：送出途中已換人就不提示、不開彈窗（Grok 初審 P3）。其他錯誤照舊提示。
-      if (!profileIncomplete || currentViewer.current.uid === uid) {
-        toast.show({ message: (profileIncomplete ? messages.PROFILE_INCOMPLETE : messages[code]) || fallback });
-        if (profileIncomplete) void openProfileEditor(uid);
+      if (profileIncomplete) {
+        void profileRejected(uid, false, () => toast.show({ message: messages.PROFILE_INCOMPLETE || fallback }));
+      } else {
+        toast.show({ message: messages[code] || fallback });
       }
       // 照 A：部分成功後重讀，避免用舊勾選狀態重送已成功的加報。
       if (writeAttempted) {
@@ -2688,7 +2717,7 @@ function EventDetailSession({
                     aria-disabled={companionBusy ? 'true' : undefined}
                     onClick={() => {
                       // 伺服器同樣會以 PROFILE_INCOMPLETE 擋夥伴報名：先開完善資料。
-                      if (viewer.uid && signupProfile?.incomplete === true) void openProfileEditor();
+                      if (viewer.uid && missingSignupProfile(signupProfile?.gate, event, false).length) void openProfileEditor({ includesSelf: false });
                       else startCompanion(openCompanionSelect);
                     }}
                   >
@@ -3061,6 +3090,7 @@ function EventDetailSession({
             key={profileEditor.uid}
             uid={profileEditor.uid}
             profile={profileEditor.profile}
+            needs={profileEditor.needs}
             onClose={() => setProfileEditor(null)}
             onSaved={patch => afterProfileSaved(profileEditor.uid, patch)}
           />

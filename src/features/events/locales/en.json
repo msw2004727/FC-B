@@ -71,7 +71,7 @@
       "teamRestricted": "The participant does not meet the team requirement",
       "courseLinkedPrivate": "Individual registration is unavailable for this course event",
       "courseLinkedManaged": "Manage this registration through the course",
-      "profileIncomplete": "Please complete your profile (gender, birthday, region) before signing up",
+      "profileIncomplete": "Please complete your profile before signing up",
       "teamReservationDenied": "You cannot use these reserved team places",
       "teamReservationUnavailable": "Reserved team places are unavailable",
       "eventUnavailable": "This event is not open for registration",

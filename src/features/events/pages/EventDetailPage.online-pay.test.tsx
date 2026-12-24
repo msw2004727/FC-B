@@ -121,7 +121,8 @@ const viewer: ViewerView = {
 };
 const guest: ViewerView = { ...viewer, uid: null, displayName: null, role: 'guest' };
 const complete: SignupProfile = {
-  gender: '女', birthday: '2000/01/01', exp: 100, lineNotifyBound: true, incomplete: false,
+  gender: '女', birthday: '2000/01/01', exp: 100, lineNotifyBound: true,
+  gate: { gender: '女', birthday: '2000/01/01', region: '臺北市' },
 };
 
 import EventDetailPage from './EventDetailPage';

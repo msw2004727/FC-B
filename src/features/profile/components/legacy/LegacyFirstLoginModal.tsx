@@ -11,8 +11,11 @@ import { lockBody } from '@/ui/Modal';
 import { toast } from '@/ui/Toast';
 import { tally } from '@/core/tally';
 import { ActionRingButton, useActionRingControl } from '@/ui/action-ring';
+import type { SignupProfileGap } from '@/features/events/data/signup-gate';
+import { useSportPrefsEnabled } from '@/features/sport-prefs/data';
 
 import { checkNickname, saveFirstLoginProfile, type FirstLoginInput } from '../../data/profile-writes';
+import { makeWebPushT, useWebPushT } from '../../web-push/i18n';
 import { TW_REGIONS, regionSelectOptions } from './profile-legacy-helpers';
 import './profile-modal-glass.css';
 import './profile-complete-viewport.css';
@@ -29,6 +32,11 @@ export interface LegacyFirstLoginModalProps {
   initial: FirstLoginInitial;
   /** 有給才多出第一欄暱稱，並收起電子郵件（只有 Apple 會員）。 */
   nickname?: { initial: string; text: (key: string) => string };
+  /**
+   * 從活動打開時缺的項目：gender／birthday 標必填並排前面。
+   * 不含 'base' 表示以前同意過條款，這次只補活動要的欄位：不再問同意與暱稱。個人頁不帶。
+   */
+  needs?: readonly SignupProfileGap[];
   onClose: () => void;
   onSaved: (patch: Record<string, unknown>) => void;
 }
@@ -43,10 +51,16 @@ function pad2(n: number): string {
 function parseBirthday(raw: string): { year: string; month: string; day: string } {
   const normalized = raw.replace(/\//g, '-');
   const parts = normalized.split('-');
-  const year = parts[0] ?? '';
-  const month = parts[1] ? parts[1].padStart(2, '0') : '';
-  const day = parts[2] ? parts[2].padStart(2, '0') : '';
-  return { year, month, day };
+  // 認不得的舊值當空白：帶進選單會看不見，卻被當成只填了一部分。
+  const digits = (raw: string | undefined, size: number): string =>
+    raw && /^\d+$/.test(raw) && raw.length <= size ? raw.padStart(size, '0') : '';
+  return { year: digits(parts[0], 4), month: digits(parts[1], 2), day: digits(parts[2], 2) };
+}
+
+/** 年月日都認得才算有生日；其餘在視窗裡會顯示成空白。 */
+export function hasBirthday(raw: string): boolean {
+  const { year, month, day } = parseBirthday(raw);
+  return !!year && !!month && !!day;
 }
 
 /** 對齊 A：月份未選時 day 列表用預設 31。 */
@@ -57,7 +71,7 @@ function daysInMonth(year: string, month: string): number {
   return new Date(y, m, 0).getDate();
 }
 
-type RequiredFieldKey = 'nickname' | 'gender' | 'birthday' | 'region';
+type RequiredFieldKey = 'nickname' | 'gender' | 'birthday';
 
 /** 捲動到底的誤差。jsdom 與實機的次像素不要讓提示閃一下。 */
 const SCROLL_EDGE_PX = 1;
@@ -83,8 +97,15 @@ function contentNeedsHint(el: HTMLElement): boolean {
 }
 
 export function LegacyFirstLoginModal(props: LegacyFirstLoginModalProps): JSX.Element {
-  const { uid, initial, nickname, onClose, onSaved } = props;
+  const { uid, initial, needs, onClose, onSaved } = props;
   const lt = useLegacyT();
+  const text = useWebPushT() ?? makeWebPushT({});
+  const notifiesByRegion = useSportPrefsEnabled() === true;
+
+  const eventOnly = Boolean(needs?.length) && !needs?.includes('base');
+  const nickname = eventOnly ? undefined : props.nickname;
+  const needsGender = needs?.includes('gender') === true;
+  const needsBirthday = needs?.includes('birthday') === true;
 
   const parsed = parseBirthday(initial.birthday);
   const [name, setName] = useState(nickname?.initial ?? '');
@@ -112,14 +133,12 @@ export function LegacyFirstLoginModal(props: LegacyFirstLoginModalProps): JSX.El
   const yearRef = useRef<HTMLSelectElement>(null);
   const monthRef = useRef<HTMLSelectElement>(null);
   const dayRef = useRef<HTMLSelectElement>(null);
-  const regionRef = useRef<HTMLSelectElement>(null);
   // 捲動容器是 #first-login-modal 本身（.modal 的 overflow-y:auto），不是 .modal-body。
   const scrollRef = useRef<HTMLDivElement>(null);
   const scrollRafRef = useRef<number | null>(null);
   const nameFieldRef = useRef<HTMLDivElement>(null);
   const genderFieldRef = useRef<HTMLDivElement>(null);
   const birthdayFieldRef = useRef<HTMLDivElement>(null);
-  const regionFieldRef = useRef<HTMLDivElement>(null);
 
   function syncScrollHint(): void {
     const el = scrollRef.current;
@@ -224,9 +243,8 @@ export function LegacyFirstLoginModal(props: LegacyFirstLoginModalProps): JSX.El
   useEffect(() => {
     if (invalidKey === 'nickname' && 'name' in checkNickname(name)) setInvalidKey(null);
     else if (invalidKey === 'gender' && gender) setInvalidKey(null);
-    else if (invalidKey === 'birthday' && year && month && day) setInvalidKey(null);
-    else if (invalidKey === 'region' && region.trim()) setInvalidKey(null);
-  }, [invalidKey, name, gender, year, month, day, region]);
+    else if (invalidKey === 'birthday' && (year && month && day || !(needsBirthday || year || month || day))) setInvalidKey(null);
+  }, [invalidKey, name, gender, year, month, day, needsBirthday]);
 
   // 返回鍵照既有關閉規則「不關」：攔下這一下（回傳 false），不讓它換頁而丟掉已填內容。
   useLayoutEffect(() => pushOverlay(() => false), []);
@@ -275,8 +293,7 @@ export function LegacyFirstLoginModal(props: LegacyFirstLoginModalProps): JSX.El
   function fieldNode(key: RequiredFieldKey): HTMLDivElement | null {
     if (key === 'nickname') return nameFieldRef.current;
     if (key === 'gender') return genderFieldRef.current;
-    if (key === 'birthday') return birthdayFieldRef.current;
-    return regionFieldRef.current;
+    return birthdayFieldRef.current;
   }
 
   function focusMissingControl(key: RequiredFieldKey): void {
@@ -284,9 +301,7 @@ export function LegacyFirstLoginModal(props: LegacyFirstLoginModalProps): JSX.El
       ? nameRef.current
       : key === 'gender'
       ? genderRef.current
-      : key === 'birthday'
-        ? (!year ? yearRef.current : !month ? monthRef.current : dayRef.current)
-        : regionRef.current;
+      : !year ? yearRef.current : !month ? monthRef.current : dayRef.current;
     try {
       target?.focus();
     } catch {
@@ -305,17 +320,16 @@ export function LegacyFirstLoginModal(props: LegacyFirstLoginModalProps): JSX.El
     setErrorText('');
 
     const birthday = year && month && day ? `${year}/${month}/${day}` : '';
+    const birthdayPartial = !birthday && Boolean(year || month || day);
     const checkedName = nickname ? checkNickname(name) : null;
     const nameProblem = checkedName && 'problem' in checkedName ? checkedName.problem : null;
     const missing: RequiredFieldKey | null = nameProblem
       ? 'nickname'
-      : !gender
+      : needsGender && !gender
       ? 'gender'
-      : !birthday
+      : birthdayPartial || (needsBirthday && !birthday)
         ? 'birthday'
-        : !region.trim()
-          ? 'region'
-          : null;
+        : null;
 
     // 純視覺：有漏填就先捲到並標紅。後面的驗證、toast 文字與順序不改。
     if (missing) {
@@ -333,7 +347,7 @@ export function LegacyFirstLoginModal(props: LegacyFirstLoginModalProps): JSX.El
     // 照 A `_requireFirstLoginLegalConsent`：未勾選同意先跳 toast。
     // 同時有漏填時不 focus 同意框，否則瀏覽器會把捲動帶去底部、蓋掉剛捲到的漏填欄位。
     // 只有未勾同意時才 focus（照舊）。同意框樣式與錯誤文字都不改。
-    if (!legalConsent) {
+    if (!eventOnly && !legalConsent) {
       toast.show({
         message: lt(
           '請先勾選同意服務條款與隱私權政策。',
@@ -352,10 +366,8 @@ export function LegacyFirstLoginModal(props: LegacyFirstLoginModalProps): JSX.El
 
     if (missing) {
       toast.show({
-        message: nickname && nameProblem ? nickname.text(`nickname.${nameProblem}`) : lt(
-          '請填寫所有必填欄位（性別、生日、地區）',
-          '請填寫所有必填欄位（性別、生日、地區）',
-        ),
+        message: nickname && nameProblem ? nickname.text(`nickname.${nameProblem}`)
+          : text(missing === 'birthday' && birthdayPartial ? 'firstLogin.birthdayPartial' : 'firstLogin.eventMissing'),
       });
       focusMissingControl(missing);
       return;
@@ -363,12 +375,12 @@ export function LegacyFirstLoginModal(props: LegacyFirstLoginModalProps): JSX.El
 
     // ASSUMPTION: A 未提供地區無效的專屬錯誤文字，沿用 A 錯誤欄位顯示「請輸入有效的縣市名稱」。
     const normalizedRegion = region.trim().replace(/臺/g, '台');
-    if (!TW_REGIONS.includes(normalizedRegion)) {
+    if (normalizedRegion && !TW_REGIONS.includes(normalizedRegion)) {
       setErrorText(lt('請輸入有效的縣市名稱', '請輸入有效的縣市名稱'));
       return;
     }
 
-    const emailTrimmed = nickname ? '' : email.trim();
+    const emailTrimmed = props.nickname ? '' : email.trim();
     if (emailTrimmed && !EMAIL_RE.test(emailTrimmed)) {
       setErrorText(
         lt('請輸入有效的電子郵件，或留空略過。', '請輸入有效的電子郵件，或留空略過。'),
@@ -378,11 +390,12 @@ export function LegacyFirstLoginModal(props: LegacyFirstLoginModalProps): JSX.El
 
     const input: FirstLoginInput = {
       ...(checkedName && 'name' in checkedName ? { displayName: checkedName.name } : {}),
-      gender,
-      birthday,
-      region: region.trim(),
+      // 空欄不帶：不寫進資料庫，也不蓋掉既有值。
+      ...(gender ? { gender } : {}),
+      ...(birthday ? { birthday } : {}),
+      ...(region.trim() ? { region: region.trim() } : {}),
       ...(emailTrimmed ? { email: emailTrimmed } : {}),
-      legalConsent: true,
+      legalConsent: !eventOnly,
     };
 
     setPending(true);
@@ -393,13 +406,13 @@ export function LegacyFirstLoginModal(props: LegacyFirstLoginModalProps): JSX.El
   // 原 .then／.catch 鏈改 async/await（加進度環 ✓ 停留），成功與失敗的處理順序不變。
   async function persist(input: FirstLoginInput): Promise<void> {
     try {
-      await saveFirstLoginProfile(uid, input);
+      const accepted = await saveFirstLoginProfile(uid, input);
       if (!aliveRef.current) return;
       // 等 ✓ 期間卸載（succeed 回 false）就不再跑後續的關窗、回填、提示。
       if (!(await submitRing.succeed())) return;
       // legalConsent 是提交條件，不回填為已保存的個資。
       const { legalConsent: _consent, ...patch } = input;
-      onSaved(patch);
+      onSaved({ ...patch, ...accepted });
       toast.show({ message: lt('個人資料已儲存', '個人資料已儲存') });
       onCloseRef.current();
     } catch {
@@ -417,6 +430,38 @@ export function LegacyFirstLoginModal(props: LegacyFirstLoginModalProps): JSX.El
     }
   }
 
+  // 只缺生日時生日排前面。
+  const birthdayFirst = needsBirthday && !needsGender;
+  const requiredMark = <span class="required">{lt('*必填', '*必填')}</span>;
+  // 活動要用的欄位標必填並寫原因，其餘標非必填。
+  const fieldMark = (needed: boolean): JSX.Element => (needed
+    ? <>{requiredMark}<span class="fl-event-need">{text('firstLogin.eventNeeds')}</span></>
+    : <span class="fl-optional">{lt('非必填', '非必填')}</span>);
+
+  const genderField = (
+    <div
+      class={invalidKey === 'gender' ? 'ce-row fl-field fl-field--error' : 'ce-row fl-field'}
+      ref={genderFieldRef}
+    >
+      <label for="fl-gender">
+        {lt('性別', '性別')} {fieldMark(needsGender)}
+      </label>
+      <select
+        id="fl-gender"
+        class={invalidKey === 'gender' ? 'fl-field--error' : undefined}
+        ref={genderRef}
+        value={gender}
+        disabled={pending}
+        onChange={(event) => setGender(event.currentTarget.value)}
+      >
+        <option value="">{lt('請選擇', '請選擇')}</option>
+        <option value="男">{lt('男', '男')}</option>
+        <option value="女">{lt('女', '女')}</option>
+        <option value="其他">{lt('其他', '其他')}</option>
+      </select>
+    </div>
+  );
+
   return createPortal(
     <div class="legacy-ui">
       <div
@@ -433,18 +478,15 @@ export function LegacyFirstLoginModal(props: LegacyFirstLoginModalProps): JSX.El
           <h3 id="first-login-title">{lt('完善個人資料', '完善個人資料')}</h3>
         </div>
         <div class="modal-body">
-          <p class="fl-hint">
-            {lt(
-              '完成基本資料後，即可報名活動、加入俱樂部與使用互動功能。',
-              '完成基本資料後，即可報名活動、加入俱樂部與使用互動功能。',
-            )}
-          </p>
-          <p class="fl-alert">
-            {lt(
-              '部分活動可能會依性別、年齡或地區設定參與條件，請協助填寫相關資料以利系統判定。',
-              '部分活動可能會依性別、年齡或地區設定參與條件，請協助填寫相關資料以利系統判定。',
-            )}
-          </p>
+          {eventOnly ? null : <>
+            <p class="fl-hint">
+              {lt(
+                '完成基本資料後，即可報名活動、加入俱樂部與使用互動功能。',
+                '完成基本資料後，即可報名活動、加入俱樂部與使用互動功能。',
+              )}
+            </p>
+            <p class="fl-alert">{text('firstLogin.alert')}</p>
+          </>}
           <div class="ce-form fl-form">
             {nickname ? (
               <div
@@ -452,7 +494,7 @@ export function LegacyFirstLoginModal(props: LegacyFirstLoginModalProps): JSX.El
                 ref={nameFieldRef}
               >
                 <label for="fl-nickname">
-                  {nickname.text('nickname.label')} <span class="required">{lt('*必填', '*必填')}</span>
+                  {nickname.text('nickname.label')} {requiredMark}
                 </label>
                 <input
                   type="text"
@@ -469,33 +511,13 @@ export function LegacyFirstLoginModal(props: LegacyFirstLoginModalProps): JSX.El
                 <p class="fl-field-hint" id="fl-nickname-hint">{nickname.text('nickname.hint')}</p>
               </div>
             ) : null}
-            <div
-              class={invalidKey === 'gender' ? 'ce-row fl-field fl-field--error' : 'ce-row fl-field'}
-              ref={genderFieldRef}
-            >
-              <label for="fl-gender">
-                {lt('性別', '性別')} <span class="required">{lt('*必填', '*必填')}</span>
-              </label>
-              <select
-                id="fl-gender"
-                class={invalidKey === 'gender' ? 'fl-field--error' : undefined}
-                ref={genderRef}
-                value={gender}
-                disabled={pending}
-                onChange={(event) => setGender(event.currentTarget.value)}
-              >
-                <option value="">{lt('請選擇', '請選擇')}</option>
-                <option value="男">{lt('男', '男')}</option>
-                <option value="女">{lt('女', '女')}</option>
-                <option value="其他">{lt('其他', '其他')}</option>
-              </select>
-            </div>
+            {birthdayFirst ? null : genderField}
             <div
               class={invalidKey === 'birthday' ? 'ce-row fl-field fl-field--error' : 'ce-row fl-field'}
               ref={birthdayFieldRef}
             >
               <label>
-                {lt('生日', '生日')} <span class="required">{lt('*必填', '*必填')}</span>
+                {lt('生日', '生日')} {fieldMark(needsBirthday)}
               </label>
               <div class="fl-birthday-row">
                 <select
@@ -544,17 +566,14 @@ export function LegacyFirstLoginModal(props: LegacyFirstLoginModalProps): JSX.El
                 </select>
               </div>
             </div>
-            <div
-              class={invalidKey === 'region' ? 'ce-row fl-field fl-field--error' : 'ce-row fl-field'}
-              ref={regionFieldRef}
-            >
+            {birthdayFirst ? genderField : null}
+            <div class="ce-row fl-field">
               <label for="fl-region">
-                {lt('地區', '地區')} <span class="required">{lt('*必填', '*必填')}</span>
+                {lt('地區', '地區')} {fieldMark(false)}
               </label>
               <select
                 id="fl-region"
-                class={invalidKey === 'region' ? 'fl-field--error' : undefined}
-                ref={regionRef}
+                aria-describedby={notifiesByRegion ? 'fl-region-hint' : undefined}
                 value={region}
                 disabled={pending}
                 onChange={(event) => setRegion(event.currentTarget.value)}
@@ -564,8 +583,9 @@ export function LegacyFirstLoginModal(props: LegacyFirstLoginModalProps): JSX.El
                   <option key={name} value={name}>{name}</option>
                 ))}
               </select>
+              {notifiesByRegion ? <p class="fl-field-hint" id="fl-region-hint">{text('firstLogin.regionHint')}</p> : null}
             </div>
-            {nickname ? null : <div class="ce-row fl-field fl-email-field">
+            {props.nickname ? null : <div class="ce-row fl-field fl-email-field">
               <label for="fl-email">
                 {lt('電子郵件', '電子郵件')}{' '}
                 <span class="fl-optional">{lt('非必填', '非必填')}</span>
@@ -595,7 +615,7 @@ export function LegacyFirstLoginModal(props: LegacyFirstLoginModalProps): JSX.El
           {errorText}
         </div>
         <div class="modal-actions fl-actions">
-          <div class="fl-legal-consent">
+          {eventOnly ? null : <div class="fl-legal-consent">
             <input
               type="checkbox"
               id="fl-legal-consent"
@@ -624,7 +644,7 @@ export function LegacyFirstLoginModal(props: LegacyFirstLoginModalProps): JSX.El
                 )}
               </p>
             </div>
-          </div>
+          </div>}
           <div class="fl-action-buttons">
             <button
               type="button"
@@ -642,7 +662,7 @@ export function LegacyFirstLoginModal(props: LegacyFirstLoginModalProps): JSX.El
               disabled={pending}
               onClick={handleSubmit}
             >
-              {pending ? lt('儲存中...', '儲存中...') : lt('同意並送出', '同意並送出')}
+              {pending ? lt('儲存中...', '儲存中...') : eventOnly ? lt('儲存', '儲存') : lt('同意並送出', '同意並送出')}
             </ActionRingButton>
           </div>
         </div>

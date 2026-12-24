@@ -69,7 +69,7 @@
       "teamRestricted": "팀 참가 조건에 맞지 않습니다",
       "courseLinkedPrivate": "이 수업 이벤트는 개별 신청할 수 없습니다",
       "courseLinkedManaged": "수업 메뉴에서 신청을 관리해 주세요",
-      "profileIncomplete": "신청 전에 프로필(성별, 생일, 지역)을 완성해 주세요",
+      "profileIncomplete": "신청 전에 프로필을 완성해 주세요",
       "teamReservationDenied": "이 팀 예약 자리를 이용할 수 없습니다",
       "teamReservationUnavailable": "팀 예약 자리를 현재 이용할 수 없습니다",
       "eventUnavailable": "현재 이 이벤트에 신청할 수 없습니다", "ageRestricted": "이 이벤트에는 연령 제한이 있습니다",

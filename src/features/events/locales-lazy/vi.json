@@ -369,7 +369,7 @@
       "regNotOpen": "Chưa mở đăng ký",
       "genderRestricted": "Partner không đúng giới hạn giới tính",
       "teamRestricted": "Không đúng điều kiện giới hạn đội",
-      "profileIncomplete": "Hãy hoàn tất hồ sơ cá nhân (giới tính, ngày sinh, khu vực) trước khi đăng ký",
+      "profileIncomplete": "Vui lòng hoàn thiện hồ sơ trước khi đăng ký",
       "alreadyCancelled": "Đã cập nhật trạng thái đăng ký",
       "eventStarted": "Sự kiện đã qua giờ bắt đầu, không thể hủy đăng ký",
       "requestIdConflict": "Hãy tải lại rồi thử lại",
@@ -466,6 +466,7 @@
     },
     "signupErr": {
       "loginRequired": "Vui lòng đăng nhập",
+      "profileRecheck": "Không xác định được thông tin còn thiếu. Hãy tải lại trang rồi đăng ký",
       "profileIncomplete": "Vui lòng hoàn tất hồ sơ trước khi đăng ký",
       "teamRequired": "Vui lòng chọn đội trước",
       "genderRestricted": "Sự kiện này không phù hợp với giới hạn giới tính hiện tại",

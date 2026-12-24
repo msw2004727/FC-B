@@ -369,7 +369,7 @@
       "regNotOpen": "신청 전입니다",
       "genderRestricted": "파트너가 성별 제한에 맞지 않습니다",
       "teamRestricted": "팀 한정 조건에 맞지 않습니다",
-      "profileIncomplete": "먼저 개인정보(성별, 생일, 지역)를 완성한 뒤 신청하세요",
+      "profileIncomplete": "신청 전에 프로필을 완성해 주세요",
       "alreadyCancelled": "신청 상태가 업데이트되었습니다",
       "eventStarted": "이벤트 시작 시간이 지나 신청을 취소할 수 없습니다",
       "requestIdConflict": "새로고침 후 다시 시도하세요",
@@ -466,6 +466,7 @@
     },
     "signupErr": {
       "loginRequired": "먼저 로그인하세요",
+      "profileRecheck": "부족한 정보를 확인할 수 없습니다. 새로고침한 뒤 다시 신청해 주세요",
       "profileIncomplete": "신청 전에 프로필을 완성하세요",
       "teamRequired": "먼저 팀을 선택하세요",
       "genderRestricted": "이 이벤트는 현재 성별 제한에 맞지 않습니다",

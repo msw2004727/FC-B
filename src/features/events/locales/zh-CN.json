@@ -61,7 +61,7 @@
       "earlyBirdCostChanged": "早鸟所需积分已调整，请刷新确认后再报名", "earlyBirdInsufficientExp": "早鸟报名积分不足",
       "earlyBirdFull": "早鸟名额已满", "genderRestricted": "不符合活动性别限制",
       "teamRestricted": "不符合活动球队限制", "courseLinkedPrivate": "此课程活动不开放个别报名",
-      "courseLinkedManaged": "请通过课程管理此报名", "profileIncomplete": "请先完善个人资料（性别、生日、地区）后再报名",
+      "courseLinkedManaged": "请通过课程管理此报名", "profileIncomplete": "请先完善个人资料，再报名",
       "teamReservationDenied": "无法使用此球队预留名额",
       "teamReservationUnavailable": "球队预留名额目前不可用",
       "eventUnavailable": "此活动目前无法报名", "ageRestricted": "此活动有年龄限制",

@@ -303,12 +303,32 @@ describe('A29 saveFirstLoginProfile（golden payload 照 A）', () => {
     expect(payload).toMatchObject(LEGAL_NEW);
   });
 
-  it('未同意不得存取 Firestore', async () => {
+  const CONSENTED = { termsAcceptedAt: '2026-06-01T00:00:00.000Z', privacyAcceptedAt: '2026-06-01T00:00:00.000Z' };
+  it.each([
+    ['沒有同意紀錄', {}],
+    ['只有條款', { termsAcceptedAt: CONSENTED.termsAcceptedAt }],
+    ['只有隱私權', { privacyAcceptedAt: CONSENTED.privacyAcceptedAt }],
+    ['文件不存在', null],
+  ])('這次沒勾同意、%s：不得寫入', async (_name, current) => {
+    mockUserDoc(current);
     await expect(
-      saveFirstLoginProfile('u1', firstLogin({ legalConsent: false })),
+      saveFirstLoginProfile('u1', { gender: '女', legalConsent: false }),
     ).rejects.toThrow(/legal consent/);
-    expectNoDirectAccess();
-    expect(callFn).not.toHaveBeenCalled();
+    expect(batch.update).not.toHaveBeenCalled();
+    expect(batch.commit).not.toHaveBeenCalled();
+  });
+
+  it('以前同意過、只補一欄：只寫那一欄，不動同意紀錄與其他欄', async () => {
+    mockUserDoc({ ...CONSENTED, region: '台北市' });
+    await expect(saveFirstLoginProfile('u1', { gender: '女', legalConsent: false })).resolves.toEqual(CONSENTED);
+    expect(batch.update).toHaveBeenCalledWith({ __doc: 'users/u1' }, { gender: '女', updatedAt: SERVER_TS });
+    expect(batch.set).not.toHaveBeenCalled();
+  });
+
+  it('只同意條款、三欄都不填：只寫同意紀錄，回傳同意時間', async () => {
+    await expect(saveFirstLoginProfile('u1', { legalConsent: true }))
+      .resolves.toEqual({ termsAcceptedAt: NOW_ISO, privacyAcceptedAt: NOW_ISO });
+    expect(batch.update).toHaveBeenCalledWith({ __doc: 'users/u1' }, { ...LEGAL_NEW, updatedAt: SERVER_TS });
   });
 
   it('執行期缺少 legalConsent 也拒絕', async () => {

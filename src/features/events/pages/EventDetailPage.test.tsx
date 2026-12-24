@@ -905,7 +905,8 @@ describe('EventDetailPage', () => {
     }));
     mount();
     fireEvent.click(await screen.findByRole('button', { name: '立即報名' }));
-    await screen.findByText('請先完成個人資料');
+    // 重讀後看不出缺哪一欄：只提示重新整理。
+    await waitFor(() => expect(mocks.toastShow).toHaveBeenCalledWith({ message: '看不出缺少哪些資料，請重新整理頁面後再報名' }));
     expect(screen.queryByText('private server detail')).toBeNull();
   });
 

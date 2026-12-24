@@ -57,5 +57,12 @@
     "saving": "Đang lưu...",
     "saved": "Đã lưu biệt danh",
     "failed": "Không lưu được. Vui lòng thử lại sau"
+  },
+  "firstLogin": {
+    "alert": "Một số hoạt động có thể đặt điều kiện theo giới tính hoặc tuổi. Vui lòng điền thông tin liên quan để hệ thống kiểm tra.",
+    "eventNeeds": "Hoạt động này cần",
+    "eventMissing": "Vui lòng điền thông tin hoạt động này cần",
+    "birthdayPartial": "Chọn đủ ngày, tháng, năm sinh hoặc để trống hết",
+    "regionHint": "Nếu điền, chỉ báo hoạt động mới ở đó"
   }
 }

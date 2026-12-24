@@ -369,7 +369,7 @@
       "regNotOpen": "报名尚未开放",
       "genderRestricted": "伙伴不符合性别限制",
       "teamRestricted": "不符合球队限定",
-      "profileIncomplete": "请先完善个人资料（性别、生日、地区），再报名",
+      "profileIncomplete": "请先完善个人资料，再报名",
       "alreadyCancelled": "报名状态已更新",
       "eventStarted": "活动已于开始时间结束，无法取消报名",
       "requestIdConflict": "请刷新后重试",
@@ -466,6 +466,7 @@
     },
     "signupErr": {
       "loginRequired": "请先登录",
+      "profileRecheck": "看不出缺少哪些资料，请刷新页面后再报名",
       "profileIncomplete": "请先完善个人资料后再报名",
       "teamRequired": "请先选择队伍",
       "genderRestricted": "此活动不符合当前性别限制",

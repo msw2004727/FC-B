@@ -71,7 +71,7 @@
       "teamRestricted": "Không đáp ứng điều kiện đội của sự kiện",
       "courseLinkedPrivate": "Sự kiện khóa học này không nhận đăng ký cá nhân",
       "courseLinkedManaged": "Vui lòng quản lý đăng ký qua khóa học",
-      "profileIncomplete": "Vui lòng hoàn thiện hồ sơ (giới tính, ngày sinh, khu vực) trước khi đăng ký",
+      "profileIncomplete": "Vui lòng hoàn thiện hồ sơ trước khi đăng ký",
       "teamReservationDenied": "Bạn không thể sử dụng chỗ dành riêng cho đội này",
       "teamReservationUnavailable": "Chỗ dành riêng cho đội hiện không khả dụng",
       "eventUnavailable": "Hiện không thể đăng ký sự kiện này", "ageRestricted": "Sự kiện này có giới hạn độ tuổi",

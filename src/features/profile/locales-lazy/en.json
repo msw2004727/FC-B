@@ -57,5 +57,12 @@
     "saving": "Saving...",
     "saved": "Nickname saved",
     "failed": "Couldn’t save. Please try again later"
+  },
+  "firstLogin": {
+    "alert": "Some activities may set eligibility by gender or age. Please provide the relevant details so the system can check eligibility.",
+    "eventNeeds": "Needed for this event",
+    "eventMissing": "Please fill in what this event needs",
+    "birthdayPartial": "Pick year, month and day, or leave all blank",
+    "regionHint": "If set, new-event alerts are local only"
   }
 }

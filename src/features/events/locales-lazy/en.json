@@ -369,7 +369,7 @@
       "regNotOpen": "Signup not open yet",
       "genderRestricted": "Partner doesn't match gender restriction",
       "teamRestricted": "Not eligible for team-only event",
-      "profileIncomplete": "Complete your profile (gender, birthday, region) first",
+      "profileIncomplete": "Please complete your profile before signing up",
       "alreadyCancelled": "Signup status updated",
       "eventStarted": "Event already started; can't cancel signup",
       "requestIdConflict": "Refresh and try again",
@@ -466,6 +466,7 @@
     },
     "signupErr": {
       "loginRequired": "Please log in",
+      "profileRecheck": "We can’t tell what’s missing. Refresh the page and sign up again",
       "profileIncomplete": "Complete your profile before signing up",
       "teamRequired": "Select a team first",
       "genderRestricted": "This event doesn't match your gender",

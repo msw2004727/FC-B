@@ -287,11 +287,19 @@ describe('夥伴切換 payload', () => {
   });
 });
 
-describe('profileComplete 與伺服器 Plan C 同一組三欄（顧問 §3.268）', () => {
+describe('profileComplete 與伺服器同一規則（顧問 §3.268）', () => {
   it('個人資料標示缺欄時 profileComplete=false', async () => {
     const contexts = setup();
-    contexts.setProfile({ ...profile, incomplete: true });
+    contexts.setProfile({ ...profile, gate: {} });
     expect((await contexts.signup.load('public-id', [{ type: 'self' }])).profileComplete).toBe(false);
+  });
+
+  it('活動限年齡、本人沒填生日：本人報名要補，只幫夥伴不用', async () => {
+    const contexts = setup({ minAge: 18 } as EventDoc);
+    contexts.setProfile({ ...profile, birthday: '', gate: { termsAcceptedAt: 't', privacyAcceptedAt: 'p' } });
+    const companion = { type: 'companion', companionId: 'female' } as Parameters<typeof contexts.signup.load>[1][number];
+    expect((await contexts.signup.load('public-id', [{ type: 'self' }])).profileComplete).toBe(false);
+    expect((await contexts.signup.load('public-id', [companion])).profileComplete).toBe(true);
   });
 
   it('個人資料讀不到（null）時放行，交給伺服器', async () => {

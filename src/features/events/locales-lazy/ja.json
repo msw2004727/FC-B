@@ -369,7 +369,7 @@
       "regNotOpen": "申込開始前です",
       "genderRestricted": "パートナーが性別制限に合いません",
       "teamRestricted": "チーム限定に該当しません",
-      "profileIncomplete": "先にプロフィール（性別、生年月日、地域）を完成してから申込してください",
+      "profileIncomplete": "申し込む前にプロフィールを完成させてください",
       "alreadyCancelled": "申込状態を更新しました",
       "eventStarted": "イベントは開始時刻を過ぎたため申込を取消できません",
       "requestIdConflict": "再読み込みしてからお試しください",
@@ -466,6 +466,7 @@
     },
     "signupErr": {
       "loginRequired": "ログインしてください",
+      "profileRecheck": "不足している項目を確認できません。ページを更新してから申し込んでください",
       "profileIncomplete": "申込前にプロフィールを完成してください",
       "teamRequired": "先にチームを選択してください",
       "genderRestricted": "このイベントは現在の性別制限に合いません",

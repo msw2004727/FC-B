@@ -95,10 +95,11 @@ vi.mock('@/features/profile/ui/editors', () => ({
   FirstLoginEditor: (props: {
     uid: string;
     profile: Record<string, unknown>;
+    needs?: readonly string[];
     onClose: () => void;
     onSaved: (patch: Record<string, unknown>) => void;
   }) => (
-    <div role="dialog" aria-label="完善個人資料" data-uid={props.uid} data-region={String(props.profile.region ?? '')} data-name={String(props.profile.displayName ?? '')}>
+    <div role="dialog" aria-label="完善個人資料" data-uid={props.uid} data-needs={props.needs?.join()} data-region={String(props.profile.region ?? '')} data-name={String(props.profile.displayName ?? '')}>
       <button
         type="button"
         onClick={() => {
@@ -126,9 +127,10 @@ const viewer: ViewerView = {
 };
 const guest: ViewerView = { ...viewer, uid: null, displayName: null, role: 'guest' };
 const complete: SignupProfile = {
-  gender: '女', birthday: '2000/01/01', exp: 100, lineNotifyBound: true, incomplete: false,
+  gender: '女', birthday: '2000/01/01', exp: 100, lineNotifyBound: true,
+  gate: { gender: '女', birthday: '2000/01/01', region: '臺北市' },
 };
-const incomplete: SignupProfile = { ...complete, gender: '', incomplete: true };
+const incomplete: SignupProfile = { ...complete, gender: '', gate: { ...complete.gate, gender: '' } };
 const detail: LoadedEventDetail = {
   eventDocId: 'event-document',
   event: {
@@ -386,7 +388,7 @@ describe('送出途中換帳號（後續卡 2）', () => {
 });
 
 describe('夥伴報名送出途中換帳號（Grok 初審 P3）', () => {
-  const MSG = '請先完善個人資料（性別、生日、地區），再報名';
+  const MSG = '請先完善個人資料，再報名';
   async function submitCompanion() {
     mocks.companions.mockResolvedValue([{ id: 'c1', name: '小花', gender: '女' }]);
     fireEvent.click(await screen.findByRole('button', { name: '幫夥伴報名' }));
@@ -459,5 +461,120 @@ describe('iOS App 內的會員', () => {
     await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
     expect(mocks.prompt).toHaveBeenCalledTimes(asked);
     expect(mocks.apple).toHaveBeenCalledTimes(ua === app ? 1 : 0);
+  });
+});
+
+describe('活動需要才問：性別、生日', () => {
+  const consent = { termsAcceptedAt: '2026-06-01', privacyAcceptedAt: '2026-06-01' };
+  const blank: SignupProfile = { ...complete, gender: '', birthday: '', gate: consent };
+  const doc = (extra: object = {}) => ({ uid: 'u1', name: '小明', _docId: 'u1', lastActive: null, ...consent, ...extra });
+  const eventWith = (extra: object) => ({ ...detail, event: { ...detail.event, ...extra } });
+  const maleOnly = { genderRestrictionEnabled: true, allowedGender: '男' };
+  const dialogNeeds = async () => (await screen.findByRole('dialog', { name: '完善個人資料' })).dataset.needs;
+  const RECHECK = '看不出缺少哪些資料，請重新整理頁面後再報名';
+
+  beforeEach(() => {
+    mocks.profile.mockResolvedValue(blank);
+    mocks.loadUserProfile.mockResolvedValue(doc());
+  });
+
+  it('同意過條款、三欄都空：沒有限制的活動直接報名', async () => {
+    mount();
+    fireEvent.click(await screen.findByRole('button', { name: '立即報名' }));
+    await waitFor(() => expect(mocks.register).toHaveBeenCalledTimes(1));
+  });
+
+  it.each([
+    [maleOnly, 'gender'],
+    [{ minAge: 18 }, 'birthday'],
+    [{ ...maleOnly, minAge: 18 }, 'gender,birthday'],
+  ])('活動 %j：按下先開視窗，只要 %s', async (extra, needs) => {
+    mocks.detail.mockResolvedValue(eventWith(extra));
+    mount();
+    fireEvent.click(await screen.findByRole('button', { name: '請先完善資料' }));
+    expect(await dialogNeeds()).toBe(needs);
+    expect(mocks.register).not.toHaveBeenCalled();
+  });
+
+  it('性別填「其他」遇到限男：照舊顯示性別限制，不開視窗', async () => {
+    mocks.profile.mockResolvedValue({ ...blank, gender: '其他', gate: { ...consent, gender: '其他' } });
+    mocks.detail.mockResolvedValue(eventWith(maleOnly));
+    mount();
+    fireEvent.click(await screen.findByRole('button', { name: '男生限定' }));
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalled());
+    expect(mocks.loadUserProfile).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog', { name: '完善個人資料' })).toBeNull();
+  });
+
+  it('幫夥伴報名只看基本門檻：限性別、本人沒填也能選夥伴', async () => {
+    mocks.detail.mockResolvedValue(eventWith(maleOnly));
+    mount();
+    await screen.findByRole('button', { name: '請先完善資料' });
+    fireEvent.click(screen.getByRole('button', { name: '幫夥伴報名' }));
+    await waitFor(() => expect(mocks.companions).toHaveBeenCalled());
+    expect(mocks.loadUserProfile).not.toHaveBeenCalled();
+  });
+
+  it('被伺服器擋下：重讀活動才發現剛加了性別限制，開視窗只要性別', async () => {
+    rejectWith('failed-precondition', 'PROFILE_INCOMPLETE', 'event.signup.error.profileIncomplete');
+    mount();
+    const button = await screen.findByRole('button', { name: '立即報名' });
+    mocks.register.mockImplementation(async () => {
+      mocks.detail.mockResolvedValue(eventWith(maleOnly));
+      throw new SignupError({
+        code: 'failed-precondition', originalCode: 'PROFILE_INCOMPLETE',
+        messageKey: 'event.signup.error.profileIncomplete', message: 'PROFILE_INCOMPLETE',
+      });
+    });
+    fireEvent.click(button);
+    expect(await dialogNeeds()).toBe('gender');
+    expect(await screen.findByText('events.signup.error.profileIncomplete')).toBeTruthy();
+  });
+
+  it.each([
+    ['重讀後看不出缺什麼', () => undefined],
+    ['重讀本人資料失敗', () => { mocks.loadUserProfile.mockResolvedValue(null); }],
+    ['重讀活動失敗', () => { mocks.detail.mockRejectedValue(new Error('offline')); }],
+  ])('被伺服器擋下、%s：只提示重新整理，不開視窗，之後還能再按', async (_name, arrange) => {
+    mount();
+    const button = await screen.findByRole('button', { name: '立即報名' });
+    mocks.register.mockImplementation(async () => {
+      arrange();
+      throw new SignupError({
+        code: 'failed-precondition', originalCode: 'PROFILE_INCOMPLETE',
+        messageKey: 'event.signup.error.profileIncomplete', message: 'PROFILE_INCOMPLETE',
+      });
+    });
+    fireEvent.click(button);
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith({ message: RECHECK }));
+    expect(screen.queryByRole('dialog', { name: '完善個人資料' })).toBeNull();
+    expect(screen.queryByText('events.signup.error.profileIncomplete')).toBeNull();
+    await waitFor(() => expect(screen.getByRole('button', { name: '立即報名' })).toHaveProperty('disabled', false));
+  });
+
+  it('被伺服器擋下、活動重讀失敗：不拿舊活動猜缺哪一欄', async () => {
+    mocks.profile.mockResolvedValue(complete);
+    mocks.detail.mockResolvedValue(eventWith({ minAge: 18 }));
+    mount();
+    const button = await screen.findByRole('button', { name: '立即報名' });
+    mocks.register.mockImplementation(async () => {
+      mocks.detail.mockRejectedValue(new Error('offline'));
+      throw new SignupError({
+        code: 'failed-precondition', originalCode: 'PROFILE_INCOMPLETE',
+        messageKey: 'event.signup.error.profileIncomplete', message: 'PROFILE_INCOMPLETE',
+      });
+    });
+    fireEvent.click(button);
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith({ message: RECHECK }));
+    expect(screen.queryByRole('dialog', { name: '完善個人資料' })).toBeNull();
+  });
+
+  it('別的裝置剛填好：重讀後不開視窗，按鈕變成可報名', async () => {
+    mocks.detail.mockResolvedValue(eventWith({ minAge: 18 }));
+    mocks.loadUserProfile.mockResolvedValue(doc({ birthday: '2000/01/01' }));
+    mount();
+    fireEvent.click(await screen.findByRole('button', { name: '請先完善資料' }));
+    await screen.findByRole('button', { name: '立即報名' });
+    expect(screen.queryByRole('dialog', { name: '完善個人資料' })).toBeNull();
   });
 });

@@ -27,6 +27,7 @@ import {
 } from '../ui/shared';
 import {
   FirstLoginEditor,
+  needsBirthday,
   needsFirstLogin,
   SocialEditor,
 } from '../ui/editors';
@@ -242,6 +243,16 @@ function ProfileContent({
   const t = useT();
   // PROFILE-SPEED：首次登入提示要用伺服器值決定，不得用快取資料決定要不要跳。
   const firstOpen = editable && !dismissed && needsFirstLogin(profile, apple);
+  // 賽事名單缺生日時帶 ?need=birthday 過來：打開只有生日必填的同一個視窗。
+  // 參數一進頁就從網址拿掉（要趕在視窗推返回紀錄之前，所以不放 effect；不新增紀錄），所以關掉後按一次返回就回到賽事，也不會再跳。
+  const [birthdayAsked] = useState(() => {
+    const url = new URL(location.href);
+    if (url.searchParams.get('need') !== 'birthday') return false;
+    url.searchParams.delete('need');
+    history.replaceState(history.state, '', `${url.pathname}${url.search}${url.hash}`);
+    return true;
+  });
+  const birthdayOpen = birthdayAsked && editable && !dismissed && needsBirthday(profile);
   const canEditIdentity = viewer.hasPermission('profile.secondary_identity');
   // 站長 12-01 選 5A：LINE MINI App 內且可加到桌面時，快捷列最後多一格「桌面」。
   const [shortcutOk, setShortcutOk] = useState(knownCanCreateShortcut);
@@ -509,11 +520,13 @@ function ProfileContent({
         <LegacyFavoritesCard uid={uid} profile={profile} />
       )}
 
-      {(firstOpen || editor?.kind === 'first') && (
+      {(firstOpen || birthdayOpen || editor?.kind === 'first') && (
         <FirstLoginEditor
           uid={uid}
           profile={profile}
-          onSaved={(patch) => { saved(patch); setAfterFirst(true); }}
+          // 沒有同意紀錄的（含三欄齊全的舊會員）要一起問同意，否則存不進去。
+          needs={birthdayOpen ? (!firstOpen && profile['termsAcceptedAt'] && profile['privacyAcceptedAt'] ? ['birthday'] : ['base', 'birthday']) : undefined}
+          onSaved={(patch) => { saved(patch); if (firstOpen) setAfterFirst(true); }}
           onClose={() => {
             setDismissed(true);
             close();
@@ -529,7 +542,7 @@ function ProfileContent({
           />
         </Suspense>
       )}
-      {!firstOpen && editor?.kind === 'social' && (
+      {!firstOpen && !birthdayOpen && editor?.kind === 'social' && (
         <SocialEditor
           key={editor.platform}
           uid={uid}

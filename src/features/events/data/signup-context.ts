@@ -1,4 +1,5 @@
 import type { EventDoc, ViewerContext } from './types';
+import { missingSignupProfile } from './signup-gate';
 import type { SignupProfile } from './signup-profile';
 import { getTeamSplit } from './team-split';
 import {
@@ -192,10 +193,12 @@ export function createDetailSignupContexts(
           event,
           viewer,
           registrations,
-          // 照伺服器 Plan C（FC functions/index.js registerForEvent）：缺 gender／birthday／region 任一欄就擋。
+          // 與伺服器同一規則：缺基本門檻，或這場活動要用的性別／生日沒填就擋（只幫夥伴時只看基本門檻）。
           // 個人資料讀不到（null）時放行，交給伺服器裁定（顧問 §3.268 條件 2）。
           // 取代原本寫死 true（「A 首次登入補資料由 B 殼層處理」，但 B 殼層只在個人頁才補，11-18 正式站因此 34 次被拒）。
-          profileComplete: deps.getProfile()?.incomplete !== true,
+          profileComplete: missingSignupProfile(
+            deps.getProfile()?.gate, event, participants.some(({ type }) => type === 'self'),
+          ).length === 0,
           participantCheck: checkParticipants(event, participants, deps, now),
           earlyBirdWindow: isEventEarlyBirdWindow(event, now),
           teamSignupAllowed: canDetailTeamSignup(event, viewer.teamIds),

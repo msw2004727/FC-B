@@ -3,11 +3,13 @@ import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const tallied = vi.hoisted(() => [] as string[]);
+const h = vi.hoisted(() => ({ notify: false }));
+vi.mock('@/features/sport-prefs/data', () => ({ useSportPrefsEnabled: () => h.notify }));
 vi.mock('@/core/tally', async (original) => ({
   ...(await original<typeof import('@/core/tally')>()),
   tally: (key: string) => { tallied.push(key); },
 }));
-beforeEach(() => { tallied.length = 0; });
+beforeEach(() => { tallied.length = 0; h.notify = false; });
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/preact';
 
 import { LegacyFirstLoginModal } from './LegacyFirstLoginModal';
@@ -26,7 +28,7 @@ import { toast } from '@/ui/Toast';
 beforeEach(() => {
   document.documentElement.lang = 'zh-TW';
   vi.mocked(saveFirstLoginProfile).mockReset();
-  vi.mocked(saveFirstLoginProfile).mockResolvedValue(undefined);
+  vi.mocked(saveFirstLoginProfile).mockResolvedValue({});
 });
 
 afterEach(() => {
@@ -35,6 +37,7 @@ afterEach(() => {
 });
 
 interface RenderOpts {
+  needs?: readonly ('base' | 'gender' | 'birthday')[];
   initial?: {
     gender: string;
     birthday: string;
@@ -63,6 +66,7 @@ function renderModal(opts: RenderOpts = {}): {
     <LegacyFirstLoginModal
       uid="u1"
       initial={opts.initial ?? { gender: '', birthday: '', region: '', email: '' }}
+      needs={opts.needs}
       onClose={onClose as () => void}
       onSaved={onSaved as (patch: Record<string, unknown>) => void}
     />,
@@ -103,13 +107,46 @@ describe('LegacyFirstLoginModal（M-130 照 A index.html#first-login-modal）', 
     expect(onSaved).not.toHaveBeenCalled();
   });
 
-  it('必填未填時不寫入（照 A 必填檢查）', async () => {
-    renderModal();
+  it('性別、生日、地區都標非必填，可留空送出；空欄不帶進寫入', async () => {
+    const { onSaved } = renderModal();
+    const marks = ['fl-gender', 'fl-birthday-y', 'fl-region'].map((id) => fieldOf(id).querySelector('label')!.textContent);
+    expect(marks).toEqual(['性別 非必填', '生日 非必填', '地區 非必填']);
+    vi.mocked(saveFirstLoginProfile).mockResolvedValue({ termsAcceptedAt: 't', privacyAcceptedAt: 'p' });
     fireEvent.click(document.getElementById('fl-legal-consent') as HTMLInputElement);
-    const submit = document.querySelector('.fl-submit-btn') as HTMLButtonElement;
-    fireEvent.click(submit);
-    await Promise.resolve();
+    fireEvent.click(document.querySelector('.fl-submit-btn') as HTMLButtonElement);
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith({ termsAcceptedAt: 't', privacyAcceptedAt: 'p' }));
+    expect(saveFirstLoginProfile).toHaveBeenCalledWith('u1', { legalConsent: true });
+  });
+
+  it('生日只選了年：標紅、提示選齊或留空、不寫入；清空後可送出', async () => {
+    renderModal({ initial: { gender: '', birthday: '1990', region: '', email: '' } });
+    fireEvent.click(document.getElementById('fl-legal-consent') as HTMLInputElement);
+    fireEvent.click(document.querySelector('.fl-submit-btn') as HTMLButtonElement);
+    await waitFor(() => expect(fieldOf('fl-birthday-y').className).toContain('fl-field--error'));
+    expect(toast.show).toHaveBeenCalledWith({ message: '生日的年、月、日請選齊，或全部留空' });
     expect(saveFirstLoginProfile).not.toHaveBeenCalled();
+    await pickRegion(document.getElementById('fl-birthday-y') as HTMLSelectElement, '');
+    await waitFor(() => expect(fieldOf('fl-birthday-y').className).not.toContain('fl-field--error'));
+    fireEvent.click(document.querySelector('.fl-submit-btn') as HTMLButtonElement);
+    await waitFor(() => expect(saveFirstLoginProfile).toHaveBeenCalledWith('u1', { legalConsent: true }));
+  });
+
+  it('認不得的舊生日當空白，不會卡在「請選齊」', async () => {
+    renderModal({ initial: { gender: '男', birthday: 'abc', region: '', email: '' } });
+    fireEvent.click(document.getElementById('fl-legal-consent') as HTMLInputElement);
+    fireEvent.click(document.querySelector('.fl-submit-btn') as HTMLButtonElement);
+    await waitFor(() => expect(saveFirstLoginProfile).toHaveBeenCalledWith('u1', { gender: '男', legalConsent: true }));
+  });
+
+  it('上方說明只提性別與年齡，不說地區是條件', () => {
+    renderModal();
+    expect(document.querySelector('.fl-alert')?.textContent).toBe('部分活動可能會依性別或年齡設定參與條件，請協助填寫相關資料以利系統判定。');
+  });
+
+  it.each([[true, '填了地區，新活動只通知你所在縣市的'], [false, undefined]])('新活動通知開放＝%s：地區說明 %s', (on, hint) => {
+    h.notify = on;
+    renderModal();
+    expect(document.getElementById('fl-region-hint')?.textContent).toBe(hint);
   });
 
   it('有效提交時呼叫 saveFirstLoginProfile、寫入 patch 不含 legalConsent、關閉 modal', async () => {
@@ -190,6 +227,47 @@ describe('LegacyFirstLoginModal（M-130 照 A index.html#first-login-modal）', 
         .toBe('請輸入有效的縣市名稱');
     });
     expect(saveFirstLoginProfile).not.toHaveBeenCalled();
+  });
+});
+
+describe('從活動打開', () => {
+  const order = () => [...document.querySelectorAll('.fl-form .fl-field')].map((x) => x.querySelector('select, input')!.id);
+  const label = (id: string) => fieldOf(id).querySelector('label')!.textContent;
+  const submit = () => fireEvent.click(document.querySelector('.fl-submit-btn') as HTMLButtonElement);
+
+  it('只缺性別：性別必填排第一、不再問同意；沒選不寫入，選了只寫性別', async () => {
+    const { onSaved } = renderModal({ needs: ['gender'] });
+    expect(order()).toEqual(['fl-gender', 'fl-birthday-y', 'fl-region', 'fl-email']);
+    expect(label('fl-gender')).toBe('性別 *必填這場活動需要');
+    expect(label('fl-birthday-y')).toBe('生日 非必填');
+    expect(document.getElementById('fl-legal-consent')).toBeNull();
+    submit();
+    await waitFor(() => expect(fieldOf('fl-gender').className).toContain('fl-field--error'));
+    expect(toast.show).toHaveBeenCalledWith({ message: '請先填寫這場活動需要的資料' });
+    expect(saveFirstLoginProfile).not.toHaveBeenCalled();
+    await pickRegion(document.getElementById('fl-gender') as HTMLSelectElement, '女');
+    submit();
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith({ gender: '女' }));
+    expect(saveFirstLoginProfile).toHaveBeenCalledWith('u1', { gender: '女', legalConsent: false });
+  });
+
+  it('只缺生日：生日必填排第一；沒選不寫入', async () => {
+    renderModal({ needs: ['birthday'] });
+    expect(order()).toEqual(['fl-birthday-y', 'fl-gender', 'fl-region', 'fl-email']);
+    expect(label('fl-birthday-y')).toBe('生日 *必填這場活動需要');
+    submit();
+    await waitFor(() => expect(fieldOf('fl-birthday-y').className).toContain('fl-field--error'));
+    expect(saveFirstLoginProfile).not.toHaveBeenCalled();
+  });
+
+  it('還沒同意過條款：同意仍必勾，活動要的欄位也必填', async () => {
+    renderModal({ needs: ['base', 'gender'], initial: { gender: '男', birthday: '', region: '', email: '' } });
+    submit();
+    expect(toast.show).toHaveBeenCalledWith({ message: '請先勾選同意服務條款與隱私權政策。' });
+    expect(saveFirstLoginProfile).not.toHaveBeenCalled();
+    fireEvent.click(document.getElementById('fl-legal-consent') as HTMLInputElement);
+    submit();
+    await waitFor(() => expect(saveFirstLoginProfile).toHaveBeenCalledWith('u1', { gender: '男', legalConsent: true }));
   });
 });
 
@@ -327,12 +405,10 @@ describe('LegacyFirstLoginModal 短螢幕捲動', () => {
     expect(scrollTo).toHaveBeenCalledWith({ top: 800, behavior: 'smooth' });
   });
 
-  it('地區未填時捲到該欄位、外框標錯，填好後移除；原本的缺漏提示仍在', async () => {
-    renderModal({
-      initial: { gender: '男', birthday: '1990/01/15', region: '', email: '' },
-    });
-    const field = fieldOf('fl-region');
-    const select = document.getElementById('fl-region') as HTMLSelectElement;
+  it('活動要的性別未填時捲到該欄位、外框標錯，填好後移除；原本的缺漏提示仍在', async () => {
+    renderModal({ needs: ['base', 'gender'], initial: { gender: '', birthday: '', region: '', email: '' } });
+    const field = fieldOf('fl-gender');
+    const select = document.getElementById('fl-gender') as HTMLSelectElement;
     const scrollIntoView = vi.fn();
     const focus = vi.spyOn(select, 'focus');
     field.scrollIntoView = scrollIntoView;
@@ -342,31 +418,29 @@ describe('LegacyFirstLoginModal 短螢幕捲動', () => {
     expect(focus).toHaveBeenCalledWith();
     expect(field.classList.contains('fl-field--error')).toBe(true);
     expect(select.classList.contains('fl-field--error')).toBe(true);
-    expect(fieldOf('fl-gender').classList.contains('fl-field--error')).toBe(false);
+    expect(fieldOf('fl-region').classList.contains('fl-field--error')).toBe(false);
     expect(vi.mocked(toast.show)).toHaveBeenCalledWith({
-      message: '請填寫所有必填欄位（性別、生日、地區）',
+      message: '請先填寫這場活動需要的資料',
     });
     expect(saveFirstLoginProfile).not.toHaveBeenCalled();
 
     await pickRegion(select, '');
     expect(field.classList.contains('fl-field--error')).toBe(true);
     expect(select.classList.contains('fl-field--error')).toBe(true);
-    await pickRegion(select, '台北市');
+    await pickRegion(select, '女');
     expect(field.classList.contains('fl-field--error')).toBe(false);
     expect(select.classList.contains('fl-field--error')).toBe(false);
   });
 
   it('紅框 class 在有框線的控制項上，layout.css 該 class 含 border', () => {
-    renderModal({
-      initial: { gender: '男', birthday: '1990/01/15', region: '', email: '' },
-    });
+    renderModal({ needs: ['base', 'gender'], initial: { gender: '', birthday: '', region: '', email: '' } });
     fireEvent.click(document.getElementById('fl-legal-consent') as HTMLInputElement);
     fireEvent.click(document.querySelector('.fl-submit-btn') as HTMLButtonElement);
-    const select = document.getElementById('fl-region') as HTMLSelectElement;
+    const select = document.getElementById('fl-gender') as HTMLSelectElement;
     expect(select.tagName).toBe('SELECT');
     expect(select.classList.contains('fl-field--error')).toBe(true);
-    const gender = document.getElementById('fl-gender') as HTMLSelectElement;
-    expect(gender.classList.contains('fl-field--error')).toBe(false);
+    const region = document.getElementById('fl-region') as HTMLSelectElement;
+    expect(region.classList.contains('fl-field--error')).toBe(false);
 
     const css = layoutCss();
     const errorRule = ruleBodyIncluding(css, '.fl-field--error');
@@ -377,7 +451,7 @@ describe('LegacyFirstLoginModal 短螢幕捲動', () => {
   });
 
   it('漏填且未勾同意時仍捲到並標紅第一個漏填欄位，不 focus 同意框，同意錯誤提示照舊', () => {
-    renderModal();
+    renderModal({ needs: ['base', 'gender'] });
     const genderField = fieldOf('fl-gender');
     const gender = document.getElementById('fl-gender') as HTMLSelectElement;
     const consent = document.getElementById('fl-legal-consent') as HTMLInputElement;
@@ -395,7 +469,7 @@ describe('LegacyFirstLoginModal 短螢幕捲動', () => {
       message: '請先勾選同意服務條款與隱私權政策。',
     });
     expect(vi.mocked(toast.show)).not.toHaveBeenCalledWith({
-      message: '請填寫所有必填欄位（性別、生日、地區）',
+      message: '請先填寫這場活動需要的資料',
     });
     expect(saveFirstLoginProfile).not.toHaveBeenCalled();
   });
@@ -415,7 +489,7 @@ describe('LegacyFirstLoginModal 短螢幕捲動', () => {
   });
 
   it('第一個缺漏是性別時捲到性別欄，不標後面的地區', () => {
-    renderModal();
+    renderModal({ needs: ['base', 'gender'] });
     const genderField = fieldOf('fl-gender');
     const gender = document.getElementById('fl-gender') as HTMLSelectElement;
     const scrollIntoView = vi.fn();
@@ -441,10 +515,8 @@ describe('LegacyFirstLoginModal 短螢幕捲動', () => {
 
   it('prefers-reduced-motion 時捲動 behavior 為 auto', () => {
     stubReducedMotion(true);
-    renderModal({
-      initial: { gender: '男', birthday: '1990/01/15', region: '', email: '' },
-    });
-    const field = fieldOf('fl-region');
+    renderModal({ needs: ['base', 'gender'], initial: { gender: '', birthday: '', region: '', email: '' } });
+    const field = fieldOf('fl-gender');
     const scrollIntoView = vi.fn();
     field.scrollIntoView = scrollIntoView;
     fireEvent.click(document.getElementById('fl-legal-consent') as HTMLInputElement);

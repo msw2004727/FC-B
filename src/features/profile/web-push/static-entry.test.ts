@@ -44,6 +44,8 @@ describe('I 字典與入口靜態檢查', () => {
         // Apple 會員的暱稱欄與暱稱卡用同一份按需字典；兩個檔都只在個人頁與首登視窗的分塊，建置位元組另行核對。
         if (rel === 'features/profile/components/legacy/NicknameCard.tsx' && spec === '../../web-push/i18n') continue;
         if (rel === 'features/profile/ui/editors.tsx' && spec === '../web-push/i18n') continue;
+        // 首登視窗的新字也在同一份按需字典；視窗只由 editors.tsx 載入，同一分塊。
+        if (rel === 'features/profile/components/legacy/LegacyFirstLoginModal.tsx' && spec === '../../web-push/i18n') continue;
         offenders.push(`${rel} → ${spec}`);
       }
     }

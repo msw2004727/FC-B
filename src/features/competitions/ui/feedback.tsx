@@ -131,6 +131,9 @@ export function CpGate({
   );
 }
 
+/** 個人頁帶這個參數會直接打開只要生日的視窗（個人頁不再自動問生日）。 */
+const BIRTHDAY_PATH = '/profile?need=birthday';
+
 /** 只顯示文案，不顯示 reason 代碼。缺生日時附上個人資料連結。 */
 export function CpError({
   reason,
@@ -151,11 +154,11 @@ export function CpError({
         {' '}
         <a
           class="cps-link"
-          href="/profile"
+          href={BIRTHDAY_PATH}
           onClick={(event) => {
             event.preventDefault();
             event.stopPropagation(); // 不讓 preact-iso LocationProvider 的全域連結攔截再推一筆歷史（11-20 預演：返回要按兩次）。
-            route('/profile');
+            route(BIRTHDAY_PATH);
           }}
         >
           {ct('goBirthday')}
@@ -192,7 +195,7 @@ export function RosterBlocked({
           <Button variant="secondary" onClick={() => route(`/competitions/${cid}/entries/${enId}`)}>{ct('backToRoster')}</Button>
           {/* 沒填生日被擋：留一條去補的路（409c4d77 走 CpError 會附「前往個人資料」，新外觀改版時漏掉；獨立審 B P1） */}
           {reason === 'BIRTHDAY_REQUIRED'
-            ? <Button variant="primary" onClick={() => route('/profile')}>{ct('goBirthday')}</Button>
+            ? <Button variant="primary" onClick={() => route(BIRTHDAY_PATH)}>{ct('goBirthday')}</Button>
             : null}
         </div>
       </CpCard>

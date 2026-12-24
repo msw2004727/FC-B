@@ -406,8 +406,10 @@ describe('getSignupButtonState', () => {
   });
 });
 
+const FILLED = { gender: '男', birthday: '2000/01/01', region: '台北市' };
+
 describe('報名鈕就緒鎖與資料未完善（站長 11-18、顧問 §3.268）', () => {
-  const missing: SignupProfile = { ...baseProfile, gender: '男', birthday: '2000/01/01', incomplete: true };
+  const missing: SignupProfile = { ...baseProfile, gender: '男', birthday: '2000/01/01', gate: { gender: '男', birthday: '2000/01/01' } };
 
   it('登入還原中：LINE 登入中…，不可按', () => {
     expect(run({ viewer: guestViewer, authPending: true })).toMatchObject({
@@ -444,13 +446,13 @@ describe('報名鈕就緒鎖與資料未完善（站長 11-18、顧問 §3.268�
 
   it('個人資料讀不到（null）或未標缺欄：照原本，交給伺服器裁定', () => {
     expect(run({ profile: null }).kind).toBe('signup');
-    expect(run({ profile: { ...missing, incomplete: false } }).kind).toBe('signup');
+    expect(run({ profile: { ...missing, gate: undefined } }).kind).toBe('signup');
   });
 });
 
 describe('報名／候補／取消三類按鈕在新狀態下顯示正確（站長 11-19）', () => {
-  const ok: SignupProfile = { ...baseProfile, gender: '男', birthday: '2000/01/01', incomplete: false };
-  const missing: SignupProfile = { ...ok, gender: '', incomplete: true };
+  const ok: SignupProfile = { ...baseProfile, gender: '男', birthday: '2000/01/01', gate: FILLED };
+  const missing: SignupProfile = { ...ok, gender: '', gate: { ...FILLED, gender: '' } };
   const full = { ...baseEvent, current: 10 };
   const mine = (status: 'confirmed' | 'waitlisted') => [{
     eventId: 'event-a', userId: 'u1', participantType: 'self' as const, status,
@@ -514,13 +516,41 @@ describe('團隊預留名額報名也先擋缺欄（後續卡 1 回歸）', () =
   it('資料完整：維持「立即報名」（teamReservedSignup）', () => {
     expect(run({
       event: reservedEvent, viewerTeamIds: new Set(['team-a']),
-      profile: { ...baseProfile, gender: '男', birthday: '2000/01/01', incomplete: false },
+      profile: { ...baseProfile, gender: '男', birthday: '2000/01/01', gate: FILLED },
     }).kind).toBe('teamReservedSignup');
   });
   it('缺欄：改「請先完善資料」', () => {
     expect(run({
       event: reservedEvent, viewerTeamIds: new Set(['team-a']),
-      profile: { ...baseProfile, incomplete: true },
+      profile: { ...baseProfile, gate: {} },
     })).toMatchObject({ kind: 'profileIncomplete', action: 'completeProfile' });
+  });
+});
+
+describe('活動需要才問：性別與生日', () => {
+  const consent = { termsAcceptedAt: '2026-06-01', privacyAcceptedAt: '2026-06-01' };
+  const member = (extra: { gender?: string; birthday?: string } = {}): SignupProfile => ({
+    ...baseProfile, gender: '', birthday: '', ...extra, gate: { ...consent, ...extra },
+  });
+  const maleOnly = { ...baseEvent, genderRestrictionEnabled: true, allowedGender: '男' };
+  const adults = { ...baseEvent, minAge: 18 };
+
+  it('三欄都空、同意過條款：沒有限制的活動可直接報名', () => {
+    expect(run({ profile: member() }).kind).toBe('signup');
+  });
+  it('限性別而性別沒填、限年齡而生日沒填：先補資料', () => {
+    expect(run({ profile: member(), event: maleOnly })).toMatchObject({ kind: 'profileIncomplete', action: 'completeProfile' });
+    expect(run({ profile: member(), event: adults })).toMatchObject({ kind: 'profileIncomplete', action: 'completeProfile' });
+  });
+  it.each(['其他', '女'])('限男、性別填「%s」：仍是性別限制，不請他補資料', (gender) => {
+    expect(run({ profile: member({ gender }), event: maleOnly })).toMatchObject({ kind: 'genderRestricted', action: 'explain' });
+  });
+  it('限女、性別填「其他」：仍是性別限制', () => {
+    const event = { ...baseEvent, genderRestrictionEnabled: true, allowedGender: '女' };
+    expect(run({ profile: member({ gender: '其他' }), event }).kind).toBe('genderRestricted');
+  });
+  it('年齡不足、生日認不得：仍是年齡限制', () => {
+    expect(run({ profile: member({ birthday: '2099/01/01' }), event: adults }).kind).toBe('ageRestricted');
+    expect(run({ profile: member({ birthday: 'abc' }), event: adults }).kind).toBe('ageRestricted');
   });
 });

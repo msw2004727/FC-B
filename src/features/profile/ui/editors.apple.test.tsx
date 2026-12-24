@@ -18,6 +18,7 @@ import { FirstLoginEditor, needsFirstLogin } from './editors';
 const UID = 'U-apple';
 const NAME = '王測試';
 const FILLED = { gender: '男', birthday: '2000/01/02', region: '台北市' };
+const AGREED = { termsAcceptedAt: 't', privacyAcceptedAt: 'p' };
 const profile = (extra: object = {}) => ({ uid: UID, _docId: UID, name: '新會員', displayName: '新會員', lastActive: null, ...extra }) as UserProfile;
 const field = () => document.getElementById('fl-nickname') as HTMLInputElement | null;
 const submit = () => fireEvent.click(document.querySelector('.fl-submit-btn')!);
@@ -32,7 +33,7 @@ beforeEach(async () => {
   sessionStorage.clear();
   toast.clear();
   h.apple.mockReset().mockReturnValue(true);
-  h.save.mockReset().mockResolvedValue(undefined);
+  h.save.mockReset().mockResolvedValue({});
   onSaved.mockReset();
   onClose.mockReset();
   setAppleName(UID, NAME);
@@ -48,6 +49,11 @@ describe('needsFirstLogin', () => {
     [{ ...FILLED, displayName: '' }, true, true],
     [{ ...FILLED, displayName: '小傑' }, true, false],
     [{ displayName: '小傑' }, true, true],
+    [{ displayName: '小傑' }, false, true],
+    [{ ...AGREED, displayName: '小傑' }, true, false],
+    [{ ...AGREED, displayName: '新會員' }, true, true],
+    [AGREED, false, false],
+    [{ gender: '男', birthday: '2000/01/02', termsAcceptedAt: 't' }, false, true],
     [{ ...FILLED, displayName: '新會員' }, false, false],
   ])('%j、Apple %s → %s', (data, apple, expected) => {
     expect(needsFirstLogin(data as never, apple)).toBe(expected);
@@ -119,6 +125,22 @@ describe('Apple 會員', () => {
     expect(h.save).not.toHaveBeenCalled();
     fireEvent.input(field()!, { target: { value: '小傑' } });
     await waitFor(() => expect(field()!.className).toBe(''));
+  });
+});
+
+describe('Apple 會員從活動打開', () => {
+  it('只缺性別：不問暱稱與電子郵件，暱稱不動，Apple 給的姓名留著', async () => {
+    render(<FirstLoginEditor uid={UID} profile={profile(AGREED)} needs={['gender']} onSaved={onSaved} onClose={onClose} />);
+    expect(field()).toBeNull();
+    expect(document.getElementById('fl-email')).toBeNull();
+    const gender = document.getElementById('fl-gender') as HTMLSelectElement;
+    gender.value = '女';
+    await act(async () => { gender.dispatchEvent(new Event('change', { bubbles: true })); });
+    submit();
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(h.save).toHaveBeenCalledWith(UID, { gender: '女', legalConsent: false });
+    expect(onSaved).toHaveBeenCalledWith({ gender: '女' });
+    expect(readAppleName(UID)).toBe(NAME);
   });
 });
 
