@@ -6,6 +6,7 @@
 import type { JSX } from 'preact';
 import { SportTagPicker } from './SportTagPicker';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { isIosApp } from '@/core/android-app';
 import { useLegacyT } from '@/i18n/i18n';
 import { UserTag } from '@/ui/UserTag';
 import type { UserRole } from '@/ui/Avatar';
@@ -1227,7 +1228,8 @@ export function EventFormFields(props: EventFormFieldsProps): JSX.Element {
       {lateCancelBlock}
       {delegateBlock}
       {notesBlock}
-      {payTeaser}
+      {/* 線上支付預告卡：iPhone App 內不顯示 */}
+      {!isIosApp() && payTeaser}
       {saveTplBlock}
 
       <CeInfoDialog

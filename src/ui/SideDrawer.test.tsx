@@ -177,6 +177,27 @@ describe('SideDrawer 隱私權政策與服務條款連結', () => {
   });
 });
 
+describe('SideDrawer 鎖定項目', () => {
+  it.each([
+    ['iPhone App', 'Mozilla/5.0 (iPhone; CPU iPhone OS 27_2 like Mac OS X) Mobile/15E148 ToosterXiOS/1.0', false, false],
+    ['網站', 'Mozilla/5.0 (iPhone; CPU iPhone OS 27_2 like Mac OS X) Version/27.2 Mobile/15E148 Safari/604.1', false, true],
+    ['LINE', 'Mozilla/5.0 (iPhone; CPU iPhone OS 27_2 like Mac OS X) Mobile/15E148 Safari Line/15.0.0', false, true],
+    ['Android App', 'Mozilla/5.0 (Linux; Android 16) Chrome/140.0 Mobile Safari/537.36', true, true],
+  ])('%s', (_name, ua, androidApp, shown) => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(ua);
+    if (androidApp) sessionStorage.setItem('fcb:android-app', '1');
+    try {
+      render(<Harness />);
+      openDrawer();
+      const items = Array.from(document.querySelectorAll('.drawer-item'), (el) => el.textContent ?? '');
+      const open = ['使用手冊', '分享網頁', '申請（俱樂部/場主/教練）'];
+      expect(items).toEqual(shown ? ['個人數據🔒', '排行榜🔒', ...open] : open);
+    } finally {
+      sessionStorage.removeItem('fcb:android-app');
+    }
+  });
+});
+
 describe('SideDrawer iPhone App 補充說明連結', () => {
   const hrefs = (): Array<string | null> => Array.from(document.querySelectorAll('.dg-more-pop a'), (a) => a.getAttribute('href'));
   const stubUa = (ua: string): void => {

@@ -1,4 +1,5 @@
 import type { JSX } from 'preact';
+import { isIosApp } from '@/core/android-app';
 import { useT } from '@/i18n/i18n';
 import { ctOrKey, useCompetitionsT } from '../i18n';
 import { CpI18nPending } from './shell';
@@ -155,10 +156,11 @@ export function PositionField({
   );
 }
 
-/** 金額旁的線上支付只是預留位置：停用，沒有 onClick，不接金流。 */
-export function PayButton(): JSX.Element {
+/** 金額旁的線上支付只是預留位置：停用，沒有 onClick，不接金流。iPhone App 內不顯示。 */
+export function PayButton(): JSX.Element | null {
   const cpDict = useCompetitionsT();
   const ct = ctOrKey(cpDict);
+  if (isIosApp()) return null;
   if (!cpDict.ct) return <CpI18nPending failed={cpDict.failed} retry={cpDict.retry} />;
   return (
     <Button variant="secondary" size="sm" disabled title={ct('payComingSoon')}>

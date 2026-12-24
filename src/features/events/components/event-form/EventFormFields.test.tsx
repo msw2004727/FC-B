@@ -532,6 +532,17 @@ describe('站長 11-30 表單重排（案 B）', () => {
     expect(area.textContent).toContain('週三夜踢');
   });
 
+  it('iPhone App 內不顯示線上支付預告卡，前一區仍在', () => {
+    const ua = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (iPhone; CPU iPhone OS 27_2 like Mac OS X) Mobile/15E148 ToosterXiOS/1.0');
+    try {
+      renderFields();
+      expect(document.getElementById('ce-pay-teaser')).toBeNull();
+      expect(document.getElementById('ce-location')).toBeTruthy();
+    } finally {
+      ua.mockRestore();
+    }
+  });
+
   // 測試同步更新（站長 12-02 線上支付預留畫面）：用字一律「籌劃中」，取代「尚未開放」與說明窗標題「規劃中」。
   it('線上支付預告卡：總開關與五個子開關都不可切換、讀屏讀得出「籌劃中」、展開與 ? 不寫任何欄位', () => {
     const onPatch = vi.fn();

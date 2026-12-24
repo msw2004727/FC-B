@@ -1,20 +1,25 @@
 // iOS App 登入框的畫面（站長 2026-12-23 同意的五格）。狀態與動作都在 controller.ts。
 // 焦點、返回鍵、最上層沿用共用 Modal；外觀沿用網站登入提示框（MobileLineLoginHintModal.css），
-// Modal 自己的外框在 ios-login.css 收掉。審查登入在最下方。過渡版只有 LINE 一顆。
+// Modal 自己的外框在 ios-login.css 收掉。審查登入在最下方。
+// 新版 App 而且開關有開才多一顆 Apple；沒有時版面和只有 LINE 時相同。Apple 第一次登入在同一個框換成分流頁。
 // 同意列每次打開都是空的：沒勾按登入只顯示提示，不通知 App、不給票。審查登入不用勾（登入後走同意框）。
 
 import type { JSX } from 'preact';
-import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { useLocation } from 'preact-iso';
 
 import '@/app/MobileLineLoginHintModal.css';
 import { lt, useT } from '@/i18n/i18n';
-import { ActionRingButton, useActionRingControl } from '@/ui/action-ring';
 import { Modal } from '@/ui/Modal';
 
+import { isAppleOffered, subscribeAppleFlag } from './apple-flag';
+import type { AppLoginMethod } from './bridge';
 import { cancelIosLogin, startIosLogin, type IosLoginErrorKind } from './controller';
 import { useIosLoginT, type IosLoginKey } from './ios-login-i18n';
+import { IosLoginChoice } from './IosLoginChoice';
 import { IosNoticeReader } from './IosNoticeReader';
+import { AppleButton, LineButton } from './LoginButton';
+import { Phrases } from './Phrases';
 import { useQuietFocus, wrapBackward } from './quiet-focus';
 import { useIosLogin } from './useIosLogin';
 import './ios-login.css';
@@ -26,6 +31,12 @@ const ERROR_TEXT: Record<IosLoginErrorKind, IosLoginKey> = {
   network: 'network',
   not_ready: 'notReady',
   failed: 'failed',
+  reload: 'errVersion',
+  later: 'later',
+  lineExpired: 'lineExpired',
+  appleExpired: 'appleExpired',
+  applePaused: 'applePaused',
+  appleFailed: 'appleFailed',
 };
 
 export function IosLoginSheet({ onClose }: { onClose: () => void }): JSX.Element {
@@ -35,103 +46,110 @@ export function IosLoginSheet({ onClose }: { onClose: () => void }): JSX.Element
   const view = useIosLogin(onClose);
   const busy = view.phase === 'waiting' || view.phase === 'finishing';
   const finishing = view.phase === 'finishing';
-  const control = useActionRingControl();
-  // 登入中縮成進度環；結束不打勾直接展開（成功時整個框會關閉，不顯示成功畫面）
-  useLayoutEffect(() => {
-    if (busy) control.start();
-    else control.fail();
-  }, [busy]);
-  const login = lt('lineLoginHint.title', '用 LINE 登入');
+  const choice = view.phase === 'choosing' || view.phase === 'creating';
+  const locked = finishing || view.phase === 'creating';
+  const method = 'method' in view ? view.method : null;
+  const [offered, setOffered] = useState(isAppleOffered);
+  useEffect(() => {
+    const update = (): void => setOffered(isAppleOffered());
+    update();
+    return subscribeAppleFlag(update);
+  }, []);
+  // 正在用 Apple 登入時不收起那一顆
+  const apple = offered || method === 'apple';
+  const login = text('line');
   const [agreed, setAgreed] = useState(false);
   const [missed, setMissed] = useState(false);
   const [reading, setReading] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
-  useQuietFocus(heading);
+  // 換成分流頁或換回來時，原本的按鈕不在了，焦點回到標題
+  useQuietFocus(heading, undefined, Number(choice));
+  const title = text(choice ? 'choiceTitle' : 'title');
   const notice = text('notice');
   // 各語言詞序不同：用 {name} 標出連結的位置
   const [before = '', after = ''] = text('agree').split('{name}').map((part) => part.trim());
   const sentence = text('agree').replace('{name}', notice);
-  const press = (): void => {
+  const press = (by: AppLoginMethod): void => {
     if (!agreed) return setMissed(true);
-    void startIosLogin(agreed);
+    void startIosLogin(agreed, by);
   };
 
   return (
     <>
-      <Modal open title={text('title')} busy={finishing} busyMessage={t('ui.modal.loading')} class="ios-login" closeOnOverlay={false} onClose={cancelIosLogin}>
+      <Modal open title={title} busy={locked} busyMessage={t('ui.modal.loading')} class="ios-login" closeOnOverlay={false} onClose={cancelIosLogin}>
         <div class="legacy-ui">
           <div class="modal-overlay open line-login-hint-overlay" id="modal-overlay" />
           <div class="modal open" id="mobile-line-login-hint-modal">
             <div class="modal-header">
-              <h3 ref={heading} tabIndex={-1} onKeyDown={wrapBackward}>{text('title')}</h3>
-              <button type="button" class="modal-close" aria-label={lt('common.close', '關閉')} disabled={finishing} onClick={cancelIosLogin}>
+              <h3 ref={heading} tabIndex={-1} onKeyDown={wrapBackward}>{title}</h3>
+              <button type="button" class="modal-close" aria-label={lt('common.close', '關閉')} disabled={locked} onClick={cancelIosLogin}>
                 ✕
               </button>
             </div>
             <div class="modal-body line-login-hint-body">
-              {view.phase === 'unsupported' ? (
-                <p class="ios-login-old" role="alert">{text('oldApp')}</p>
-              ) : (
+              {choice ? <IosLoginChoice creating={view.phase === 'creating'} /> : (
                 <>
-                  <div class={`ios-agree${missed ? ' is-missing' : ''}`}>
-                    <label>
-                      <input
-                        id="ios-agree-box"
-                        type="checkbox"
-                        checked={agreed}
-                        disabled={busy}
-                        aria-label={sentence}
-                        aria-invalid={missed}
-                        onChange={(event) => {
-                          setAgreed(event.currentTarget.checked);
-                          setMissed(false);
-                        }}
-                      />
-                      {before}
-                    </label>
-                    <button type="button" class="ios-agree-link" disabled={busy} onClick={() => setReading(true)}>
-                      {notice}
+                  {view.phase === 'unsupported' ? (
+                    <p class="ios-login-old" role="alert">{text('oldApp')}</p>
+                  ) : (
+                    <>
+                      <div class={`ios-agree${missed ? ' is-missing' : ''}`}>
+                        <label>
+                          <input
+                            id="ios-agree-box"
+                            type="checkbox"
+                            checked={agreed}
+                            disabled={busy}
+                            aria-label={sentence}
+                            aria-invalid={missed}
+                            onChange={(event) => {
+                              setAgreed(event.currentTarget.checked);
+                              setMissed(false);
+                            }}
+                          />
+                          {before}
+                        </label>
+                        <button type="button" class="ios-agree-link" disabled={busy} onClick={() => setReading(true)}>
+                          {notice}
+                        </button>
+                        {after !== '' && <label for="ios-agree-box">{after}</label>}
+                      </div>
+                      {missed && <p class="ios-agree-error" role="alert">{text('agreeFirst')}</p>}
+                      <LineButton busy={busy && method === 'line'} disabled={busy} onPress={() => press('line')}>{login}</LineButton>
+                      {apple && (
+                        <>
+                          <p class="line-login-hint-note">{text('member')}</p>
+                          <div class="line-login-hint-or">{lt('lineLoginHint.or', '或')}</div>
+                          <AppleButton busy={busy && method === 'apple'} disabled={busy} onPress={() => press('apple')}>{text('apple')}</AppleButton>
+                        </>
+                      )}
+                    </>
+                  )}
+                  {view.phase === 'error' && (
+                    <p class="ios-login-error" role="alert" data-code={view.code}>
+                      <Phrases text={text(ERROR_TEXT[view.kind])}><span>{view.code}</span></Phrases>
+                    </p>
+                  )}
+                  {view.phase === 'error' && view.kind === 'reload' && (
+                    <button type="button" class="ios-consent-link" onClick={() => location.reload()}>{text('reload')}</button>
+                  )}
+                  <button type="button" class="line-login-hint-cancel" disabled={finishing} onClick={cancelIosLogin}>
+                    {lt('common.cancel', '取消')}
+                  </button>
+                  <div class="rv-hint-foot">
+                    <button
+                      type="button"
+                      class="rv-hint-link"
+                      disabled={busy}
+                      onClick={() => {
+                        if (cancelIosLogin()) route('/review-login');
+                      }}
+                    >
+                      {lt('lineLoginHint.reviewerSignIn', 'Reviewer sign-in')}
                     </button>
-                    {after !== '' && <label for="ios-agree-box">{after}</label>}
                   </div>
-                  {missed && <p class="ios-agree-error" role="alert">{text('agreeFirst')}</p>}
-                  <ActionRingButton
-                    type="button"
-                    class="line-login-hint-action line-login-hint-open"
-                    control={control}
-                    busyLabel={t('ui.modal.loading')}
-                    disabled={busy}
-                    aria-busy={busy}
-                    onClick={press}
-                  >
-                    <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
-                      <path fill="#fff" d="M12 3C6.48 3 2 6.58 2 11c0 3.96 3.6 7.27 8.46 7.9.33.07.78.22.89.5.1.26.07.66.03.92l-.14.86c-.04.26-.2 1 .88.55 1.08-.46 5.83-3.43 7.95-5.88C21.53 14.24 22 12.67 22 11c0-4.42-4.48-8-10-8z" />
-                    </svg>
-                    {login}
-                  </ActionRingButton>
                 </>
               )}
-              {view.phase === 'error' && (
-                <p class="ios-login-error" role="alert" data-code={view.code}>
-                  {text(ERROR_TEXT[view.kind])}
-                  <span>{view.code}</span>
-                </p>
-              )}
-              <button type="button" class="line-login-hint-cancel" disabled={finishing} onClick={cancelIosLogin}>
-                {lt('common.cancel', '取消')}
-              </button>
-              <div class="rv-hint-foot">
-                <button
-                  type="button"
-                  class="rv-hint-link"
-                  disabled={busy}
-                  onClick={() => {
-                    if (cancelIosLogin()) route('/review-login');
-                  }}
-                >
-                  {lt('lineLoginHint.reviewerSignIn', 'Reviewer sign-in')}
-                </button>
-              </div>
             </div>
           </div>
         </div>

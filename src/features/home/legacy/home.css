@@ -67,6 +67,11 @@
   pointer-events: none;
 }
 
+/* iPhone App 內沒有上方的附近活動鈕：文案仍靠下，位置不變。 */
+.banner-copy:first-child {
+  margin-top: auto;
+}
+
 .banner-actions {
   pointer-events: auto;
   display: flex;

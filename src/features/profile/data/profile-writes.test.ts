@@ -21,8 +21,11 @@ import { getFirebase } from '@/data/firebase';
 import type { Firestore } from 'firebase/firestore';
 import { doc, getDoc, serverTimestamp, updateDoc, writeBatch } from 'firebase/firestore';
 
+import * as viewerModule from './viewer';
 import {
   buildIdentitySettingsRequest,
+  checkNickname,
+  saveNickname,
   commitIdentitySettings,
   commitSecondaryIdentityAvatar,
   clearSocialLink,
@@ -660,5 +663,65 @@ describe('A30 Callable 走 callFn（不直寫）', () => {
     await expect(commitSecondaryIdentityAvatar(input)).rejects.toThrow(/未允許欄位/);
     expect(callFn).not.toHaveBeenCalled();
     expectNoDirectAccess();
+  });
+});
+
+describe('主暱稱', () => {
+  const emoji = String.fromCodePoint(0x1f600);
+  const family = [0x1f468, 0x1f469, 0x1f467].map((c) => String.fromCodePoint(c)).join(String.fromCharCode(0x200d));
+
+  it.each([
+    ['  小  傑\n', '小 傑'],
+    ['新會員小傑', '新會員小傑'],
+    ['名'.repeat(41), '名'.repeat(40)],
+    [emoji.repeat(21), emoji.repeat(20)],
+    [family.repeat(6), family.repeat(5)],
+    [`小傑${String.fromCharCode(0xd83d)}`, '小傑'],
+  ])('整理 %j', (raw, name) => {
+    expect(checkNickname(raw)).toEqual({ name });
+    // Rules 的 size() 和 length 同一種算法，上限 80。
+    expect(name.length).toBeLessThanOrEqual(40);
+  });
+
+  it.each(['', ' \n ', String.fromCharCode(0x200b), String.fromCharCode(0x3164), null, undefined, 5])('沒有看得見的字 %j：空白', (raw) => {
+    expect(checkNickname(raw)).toEqual({ problem: 'empty' });
+  });
+
+  it.each(['新會員', ' 新 會員 ', `新${String.fromCharCode(0x200b)}會員`])('和預設暱稱相同 %j：不能用', (raw) => {
+    expect(checkNickname(raw)).toEqual({ problem: 'reserved' });
+  });
+
+  it('改暱稱：只寫暱稱與更新時間，存好才換掉畫面上的名字', async () => {
+    const rename = vi.spyOn(viewerModule, 'renameViewer').mockReturnValue(undefined);
+    let commit!: () => void;
+    vi.mocked(updateDoc).mockReturnValue(new Promise<void>((resolve) => { commit = resolve; }));
+    const saving = saveNickname('u1', ' 小傑 ');
+    await vi.waitFor(() => expect(updateDoc).toHaveBeenCalledWith({ __doc: 'users/u1' }, { displayName: '小傑', updatedAt: SERVER_TS }));
+    expect(rename).not.toHaveBeenCalled();
+    commit();
+    await expect(saving).resolves.toBe('小傑');
+    expect(rename).toHaveBeenCalledWith('u1', '小傑');
+    rename.mockRestore();
+  });
+
+  it('不能用的暱稱：不寫入', async () => {
+    await expect(saveNickname('u1', '新會員')).rejects.toThrow('invalid nickname');
+    await expect(saveFirstLoginProfile('u1', firstLogin({ displayName: ' ' }))).rejects.toThrow('invalid nickname');
+    expect(updateDoc).not.toHaveBeenCalled();
+    expect(batch.commit).not.toHaveBeenCalled();
+  });
+
+  it('首次登入：暱稱和性別、生日同一筆；沒帶暱稱就完全不碰', async () => {
+    const rename = vi.spyOn(viewerModule, 'renameViewer').mockReturnValue(undefined);
+    mockUserDoc({});
+    await saveFirstLoginProfile('u1', firstLogin({ displayName: ' 小傑 ' }));
+    expect(batch.update.mock.calls[0]![1]).toMatchObject({ displayName: '小傑', gender: '女', birthday: '1990/01/01' });
+    expect(rename).toHaveBeenCalledWith('u1', '小傑');
+    rename.mockClear();
+    batch.update.mockClear();
+    await saveFirstLoginProfile('u1', firstLogin());
+    expect(Object.keys(batch.update.mock.calls[0]![1])).not.toContain('displayName');
+    expect(rename).not.toHaveBeenCalled();
+    rename.mockRestore();
   });
 });

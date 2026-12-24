@@ -38,5 +38,18 @@
   "reload": "Reload",
   "noticeFailed": "Couldn’t load the notice. Check your network.",
   "retry": "Try again",
-  "loading": "Loading"
+  "loading": "Loading",
+  "member": "Already a member? Use this",
+  "line": "Log in with LINE",
+  "apple": "Sign in with Apple",
+  "choiceTitle": "Have you joined ToosterX before?",
+  "choiceText": "Apple creates a new member account. \nIt won’t include your LINE member data.",
+  "choiceLine": "I’m a member. Sign in with LINE",
+  "choiceNew": "I’m new. Create an account",
+  "choiceNote": "Apple accounts work only in the iPhone app",
+  "lineExpired": "That took too long. \nTap LINE sign-in again.",
+  "appleExpired": "That took too long. \nTap Apple sign-in again.",
+  "applePaused": "Apple sign-in is paused. \nPlease try again later.",
+  "later": "Can’t sign in now. Please try again later.",
+  "appleFailed": "Apple sign-in didn’t finish. \nCheck that this iPhone is signed in \nto an Apple Account."
 }

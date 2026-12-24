@@ -2,6 +2,7 @@ import type { ComponentChildren, JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { useLocation } from 'preact-iso';
 
+import { isIosApp } from '@/core/android-app';
 import { emit } from '@/core/events';
 import { SHOW_EXP } from '@/core/exp-display';
 import { FRIENDS_ENABLED } from '@/core/hidden-features';
@@ -394,6 +395,8 @@ export function LegacyUserCard({ uid, onPeer }: LegacyUserCardProps): JSX.Elemen
   const viewingSelf = isSelf || Boolean(viewer.uid && viewer.uid === profile.uid);
   const canSeeRecordDetails = viewingSelf || viewerLevel >= adminLevel;
   const pmUid = String(profile.uid || '').trim();
+  // 還沒開放的鈕在 iPhone App 內不顯示：分享名片、非 LINE 帳號的加好友／關注（這時整排都沒有可按的）。
+  const hidePending = isIosApp();
   const canPm = !viewingSelf && LINE_UID_RE.test(pmUid);
 
   const handlePm = (): void => {
@@ -496,7 +499,7 @@ export function LegacyUserCard({ uid, onPeer }: LegacyUserCardProps): JSX.Elemen
           </span>
         </div>
       ) : null}
-      {!viewingSelf && !isSecondaryIdentity ? (
+      {!viewingSelf && !isSecondaryIdentity && !(hidePending && !canPm) ? (
         <div class="pp-acts" role="group" aria-label={t('profile.pp.actions')}>
           {canPm ? (
             <button type="button" class="pp-ab pp-pri" data-action="pm" onClick={handlePm}>
@@ -698,23 +701,25 @@ export function LegacyUserCard({ uid, onPeer }: LegacyUserCardProps): JSX.Elemen
           </div>
         </>
       ) : null}
-      <div class="pp-share">
-        <button
-          class="outline-btn"
-          style="font-size:.78rem;padding:.4rem 1rem;display:inline-flex;align-items:center;gap:.3rem"
-          data-profile-share-name={displayName}
-          onClick={handleShareClick}
-        >
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <circle cx="18" cy="5" r="3" />
-            <circle cx="6" cy="12" r="3" />
-            <circle cx="18" cy="19" r="3" />
-            <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
-            <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
-          </svg>
-          {lt('分享名片', '分享名片')}
-        </button>
-      </div>
+      {!hidePending && (
+        <div class="pp-share">
+          <button
+            class="outline-btn"
+            style="font-size:.78rem;padding:.4rem 1rem;display:inline-flex;align-items:center;gap:.3rem"
+            data-profile-share-name={displayName}
+            onClick={handleShareClick}
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="18" cy="5" r="3" />
+              <circle cx="6" cy="12" r="3" />
+              <circle cx="18" cy="19" r="3" />
+              <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
+              <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
+            </svg>
+            {lt('分享名片', '分享名片')}
+          </button>
+        </div>
+      )}
     </>
   );
 

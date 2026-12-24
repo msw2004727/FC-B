@@ -46,5 +46,16 @@
     "rowSystem": "Clubs & inbox",
     "confirmActivityOff": "If you turn this off, LINE won’t tell you about event changes or cancellations. Turn off?",
     "confirmDeviceOff": "If you turn this off, this device won’t get sign-up results or waitlist updates. Turn off?"
+  },
+  "nickname": {
+    "label": "Nickname",
+    "hint": "Shown publicly. Any nickname is fine.",
+    "empty": "Please enter a nickname",
+    "reserved": "Please choose a different nickname",
+    "edit": "Edit",
+    "save": "Save",
+    "saving": "Saving...",
+    "saved": "Nickname saved",
+    "failed": "Couldn’t save. Please try again later"
   }
 }

@@ -7,6 +7,7 @@ import { getDoc, getDocs } from 'firebase/firestore';
 import {
   createMinimalViewer,
   createViewerLoader,
+  renameViewer,
   requestViewerRefresh,
   useViewer,
   type ViewerView,
@@ -69,6 +70,33 @@ describe('viewer refresh', () => {
     const calls = vi.mocked(getDoc).mock.calls.length;
     act(() => requestViewerRefresh());
     expect(getDoc).toHaveBeenCalledTimes(calls);
+  });
+
+  it('改暱稱存好：當下就換成新名字；改名前發出的讀取晚到也不會蓋回舊名', async () => {
+    render(<Probe />);
+    await screen.findByText('u1:Original');
+    const reads: ((name: string) => void)[] = [];
+    vi.mocked(getDoc).mockImplementation(async (reference) => {
+      const isUser = (reference as unknown as unknown[])[1] === 'users';
+      const name = isUser ? await new Promise<string>((resolve) => { reads.push(resolve); }) : '';
+      return { exists: () => isUser, data: () => ({ displayName: name, role: 'user', teamIds: [] }) } as never;
+    });
+    act(() => requestViewerRefresh());
+    await waitFor(() => expect(reads).toHaveLength(1));
+    act(() => renameViewer('u1', '小傑'));
+    expect(screen.getByText('u1:小傑')).toBeTruthy();
+    await waitFor(() => expect(reads).toHaveLength(2));
+    await act(async () => { reads[0]!('Original'); await new Promise((r) => setTimeout(r, 20)); });
+    expect(screen.getByText('u1:小傑')).toBeTruthy();
+    await act(async () => { reads[1]!('小傑'); await new Promise((r) => setTimeout(r, 20)); });
+    expect(screen.getByText('u1:小傑')).toBeTruthy();
+  });
+
+  it('改暱稱存好時已換人登入：不改別人的名字', async () => {
+    render(<Probe />);
+    await screen.findByText('u1:Original');
+    act(() => renameViewer('u-other', '小傑'));
+    expect(screen.getByText('u1:Original')).toBeTruthy();
   });
 
   it('uses the latest uid after an auth event', async () => {

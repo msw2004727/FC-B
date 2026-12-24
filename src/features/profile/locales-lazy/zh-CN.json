@@ -46,5 +46,16 @@
     "rowSystem": "俱乐部・站内信",
     "confirmActivityOff": "关掉后，活动变更与取消也不会用 LINE 通知你。确定要关闭吗？",
     "confirmDeviceOff": "关闭后，这台设备将收不到报名结果与候补递补通知。确定要关闭吗？"
+  },
+  "nickname": {
+    "label": "昵称",
+    "hint": "会公开显示，可以用绰号。",
+    "empty": "请填写昵称",
+    "reserved": "这个昵称不能用，请换一个",
+    "edit": "编辑",
+    "save": "保存",
+    "saving": "保存中...",
+    "saved": "昵称已保存",
+    "failed": "保存失败，请稍后再试"
   }
 }

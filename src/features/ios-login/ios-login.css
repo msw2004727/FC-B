@@ -47,7 +47,7 @@
   text-align: center;
 }
 
-.ios-login .ios-login-error span {
+.ios-login .ios-login-error span:not(.ios-phrase) {
   margin-left: var(--space-1);
   font-size: .72rem;
   font-weight: 500;
@@ -56,6 +56,65 @@
 
 [data-theme='dark'] .ios-login .ios-login-error {
   color: #fda29b;
+}
+
+.ios-login .ios-phrase {
+  display: inline-block;
+}
+
+/* Apple 登入鈕：和 LINE 同寬同高同圓角；淺色畫面黑底、深色畫面白底（Apple 規範的兩種） */
+.ios-login #mobile-line-login-hint-modal .line-login-hint-open.ios-apple,
+.ios-login #mobile-line-login-hint-modal .line-login-hint-open.ios-apple:hover,
+.ios-login #mobile-line-login-hint-modal .line-login-hint-open.ios-apple:active {
+  background: #000;
+  color: #fff;
+  box-shadow: none;
+}
+
+[data-theme='dark'] .ios-login #mobile-line-login-hint-modal .line-login-hint-open.ios-apple,
+[data-theme='dark'] .ios-login #mobile-line-login-hint-modal .line-login-hint-open.ios-apple:hover,
+[data-theme='dark'] .ios-login #mobile-line-login-hint-modal .line-login-hint-open.ios-apple:active {
+  background: #fff;
+  color: #000;
+}
+
+/* Apple 規範：字級是按鈕高度的 43%（44px → 19px）。登入框的 LINE 跟著同大，兩顆才一致；只有 LINE 時不變。 */
+.ios-login #mobile-line-login-hint-modal :not(.ios-choice) > .line-login-hint-open.ios-apple,
+.ios-login #mobile-line-login-hint-modal .line-login-hint-open:has(~ .line-login-hint-or) {
+  font-size: 19px;
+}
+
+/* Apple 產生的按鈕圖：底色和按鈕相同，原尺寸置中，不縮放不裁切 */
+.ios-login .ios-apple-image {
+  flex: none;
+  width: 280px;
+  height: 44px;
+  margin-block: -.55rem;
+  border-radius: 12px; /* 320 寬時圖幾乎貼齊按鈕邊，四角跟著按鈕圓；只收掉同色的底 */
+  opacity: 1; /* 不跟全站圖片淡入：文字收掉時圖要已經看得到 */
+  transition: none;
+}
+
+.ios-login .ios-apple-image.is-waiting,
+.ios-login .ios-apple-text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.ios-login .ios-choice-text {
+  margin: 0 0 var(--space-4);
+  color: var(--text-primary);
+  font-size: .9rem;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.ios-login .ios-choice .ios-apple {
+  margin-top: var(--space-3);
 }
 
 .ios-login .ios-login-old {
