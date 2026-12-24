@@ -127,8 +127,7 @@ export function IosLoginSheet({ onClose }: { onClose: () => void }): JSX.Element
                   )}
                   {view.phase === 'error' && (
                     <p class="ios-login-error" role="alert" data-code={view.code}>
-                      <Phrases text={text(ERROR_TEXT[view.kind])} />
-                      <span>{view.code}</span>
+                      <Phrases text={text(ERROR_TEXT[view.kind])}><span>{view.code}</span></Phrases>
                     </p>
                   )}
                   {view.phase === 'error' && view.kind === 'reload' && (

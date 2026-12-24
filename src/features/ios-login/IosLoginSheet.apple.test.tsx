@@ -124,6 +124,8 @@ describe('登入框', () => {
     await act(() => { replies[0]!({ ok: false, code }); });
     await settle();
     expect(screen.getByRole('alert').textContent).toBe(message + code);
+    // 代號和最後一段綁在一起，不會自己掉到下一行
+    expect([...screen.getByRole('alert').querySelectorAll('.ios-phrase')].at(-1)!.textContent!.endsWith(code)).toBe(true);
     if (code === 'L18') {
       fireEvent.click(button('重新載入'));
       expect(location.reload).toHaveBeenCalledTimes(1);
