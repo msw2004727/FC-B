@@ -38,6 +38,11 @@ describe('換站前必修：首頁 head 與內容頁快取', () => {
     expect(config).toContain("'  Cache-Control: public, max-age=86400'");
   });
 
+  it('支援頁（App Store 支援網址）每次向伺服器確認', () => {
+    const config = read('vite.config.ts').replace(/\r\n/g, '\n');
+    expect(config).toContain("...['/support', '/support.html'].flatMap((path) => [\n    path,\n    '  ! Cache-Control',\n    '  Cache-Control: no-cache',");
+  });
+
   it('搬入頁不再有舊站 hash 連結', () => {
     expect(read('public/seo/football-taichung.html')).not.toContain('/#page-');
   });
