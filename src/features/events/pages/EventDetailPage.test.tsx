@@ -1,3 +1,4 @@
+import { useIosAppSignIn } from '@/features/ios-login/ios-entry.testkit';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const tallied = vi.hoisted(() => [] as string[]);
@@ -3070,4 +3071,15 @@ describe('T-074b 詳情頁整合', () => {
       registrationIds: ['registration-self', 'registration-mate'],
     })));
   });
+});
+
+it('iOS App：未登入點報名 → 開登入框、不走 LIFF', async () => {
+  const ios = await useIosAppSignIn();
+  mocks.signIn.mockImplementation(ios.signIn);
+  mocks.viewer.mockReturnValue({ ...viewer, uid: null });
+  mount();
+  fireEvent.click(await screen.findByRole('button', { name: '請先登入' }));
+  await ios.expectSheetRequested();
+  expect(mocks.register).not.toHaveBeenCalled();
+  ios.stop();
 });

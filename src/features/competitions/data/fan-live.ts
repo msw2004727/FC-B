@@ -1,4 +1,4 @@
-// 觀眾直播：公開清單與本人歸屬的解析、按鈕顯示條件，以及讀寫接點。讀取一律 getDoc 一次，不監聽。
+// 觀眾直播：公開清單與本人歸屬的解析，以及讀寫接點。讀取一律 getDoc 一次，不監聽。
 // competitions/{cid}/matches/{mt}/media/fans：{ items: [{ f, id, n, at }] }
 // competitions/{cid}/matches/{mt}/fanOwners/{uid}：{ f }（只有本人讀得到）
 
@@ -13,11 +13,9 @@ import {
   cpParticipantWithdrawFanLive,
 } from './cp-callables';
 import { getCpFirebase } from './cp-firebase';
-import type { ReportReason } from './types';
+import type { CompetitionDoc, ReportReason } from './types';
 
 const NAME_MAX = 20;
-const BEFORE_MS = 3_600_000;
-const AFTER_MS = 3 * 3_600_000;
 const F_RE = /^[A-Za-z0-9_-]{16}$/;
 
 export interface FanItem { f: string; id: string; n: string; at: number | null }
@@ -37,14 +35,18 @@ export interface FanPorts {
   setOpen(input: { cid: string; open: boolean }): Promise<unknown>;
 }
 
-/** 開賽前 1 小時～開賽後 3 小時（含頭尾）。 */
-export function fanInWindow(kickoffAt: number | null | undefined, now: number): boolean {
-  return kickoffAt != null && now >= kickoffAt - BEFORE_MS && now <= kickoffAt + AFTER_MS;
+// 單場頁要知道主辦有沒有關閉分享。從詳情頁進來時用它剛讀過的賽事文件，不再讀一次；直接開網址才讀。
+const SEEN_MS = 300_000;
+const seen = new WeakMap<object, Map<string, { doc: CompetitionDoc; at: number }>>();
+
+export function rememberFanComp(repo: object, doc: CompetitionDoc): void {
+  const byCid = seen.get(repo) ?? new Map<string, { doc: CompetitionDoc; at: number }>();
+  seen.set(repo, byCid.set(doc.id, { doc, at: Date.now() }));
 }
 
-/** 按鈕要不要出現（主辦關閉、場次取消由呼叫端先擋）：沒有開賽時間不顯示；時段內一律顯示，時段外有人分享過才顯示。 */
-export function fanShown(kickoffAt: number | null | undefined, count: number, now: number): boolean {
-  return kickoffAt != null && (count > 0 || fanInWindow(kickoffAt, now));
+export function recallFanComp(repo: object, cid: string): CompetitionDoc | null {
+  const hit = seen.get(repo)?.get(cid);
+  return hit && Date.now() - hit.at < SEEN_MS ? hit.doc : null;
 }
 
 function millisOf(value: unknown): number | null {

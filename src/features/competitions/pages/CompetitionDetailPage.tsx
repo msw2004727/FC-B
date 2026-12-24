@@ -46,7 +46,7 @@ import {
 } from '../data/audience';
 import { createAudiencePorts } from '../data/audience-watch';
 import { createCheerPorts } from '../data/cheer-repo';
-import { createFanPorts } from '../data/fan-live';
+import { createFanPorts, rememberFanComp } from '../data/fan-live';
 import { FanDialogHost, type FanRequest } from '../live-link/LiveLinks';
 import type { CheerPorts } from '../data/cheer-repo';
 import { CheerBg, CheerButton, cheerPct } from '../ui/cheer';
@@ -268,6 +268,7 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
   const [fanPorts] = useState(() => (env.fan !== undefined ? env.fan : env.bundle ? null : createFanPorts()));
   const [fanOpen, setFanOpen] = useState<FanRequest | null>(null);
   const [fanCounts, setFanCounts] = useState<Record<string, number>>({});
+  useEffect(() => { if (bundle?.competition) rememberFanComp(env.repo, bundle.competition); }, [env.repo, bundle?.competition]);
   // 刪除確認框、檢舉紀錄卡由右上「⋮」打開（站長賽事回饋第 4 項：頁面最下方不再放這些按鈕）。
   const [deleteOpen, setDeleteOpen] = useState(env.preview?.deleteDialog != null);
   const [unpublishOpen, setUnpublishOpen] = useState(env.preview?.unpublishDialog != null);
@@ -1445,7 +1446,7 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
             onOpenMatch={(mtId) => route(`/competitions/${cid}/matches/${mtId}/live`)}
             readMatch={(mtId) => env.repo.getMatch(cid, mtId)}
             fan={fanPorts && competition.fanLive !== false
-              ? { counts: fanCounts, now, open: (request) => setFanOpen({ ...request, cid }) }
+              ? { counts: fanCounts, open: (request) => setFanOpen({ ...request, cid }) }
               : undefined}
             scorerState={scorerState}
             onOpenScorers={openScorers}

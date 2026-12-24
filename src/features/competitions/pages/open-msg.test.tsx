@@ -318,3 +318,13 @@ describe('檢舉提示', () => {
     expect(button('送出檢舉')).toBeTruthy();
   });
 });
+
+it('登入後不重整就變會員：賽事詳情重讀代表俱樂部身分，出現「報隊」', async () => {
+  const env = screenEnv('detail-rep');
+  const view = draw(CompetitionDetailPage, { ...env, actor: guestActor });
+  expect(screen.queryByRole('button', { name: '報隊' })).toBeNull();
+  view.rerender(
+    <LocationProvider><CpEnvProvider value={env}><CompetitionDetailPage /></CpEnvProvider></LocationProvider>,
+  );
+  expect(await screen.findByRole('button', { name: '報隊' })).toBeTruthy();
+});

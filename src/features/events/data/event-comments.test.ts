@@ -391,9 +391,20 @@ describe('M-093 寫入 payload', () => {
     await deleteEventComment(manager, 'c', 'r');
     expect(mock.updateDoc.mock.calls[1]).toEqual([
       { path: 'events/different-document/comments/c/replies/r' },
-      { deleted: true, deletedByUid: 'host', deletedAt: 'server-time', updatedAt: 'server-time' },
+      { deleted: true, deletedByUid: 'host', deletedAt: 'server-time', updatedAt: 'server-time', body: '' },
     ]);
     expect(mock.deleteDoc).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['留言', ''],
+    ['回覆', 'r'],
+  ])('刪除%s的 payload 正好 5 個鍵，內文為空字串', async (_label, replyId) => {
+    await deleteEventComment({ ...context, viewer: { uid: 'host', roleLevel: 0 } }, 'c', replyId);
+    const payload = mock.updateDoc.mock.calls[0]?.[1] as Record<string, unknown>;
+    expect(Object.keys(payload).sort()).toEqual(['body', 'deleted', 'deletedAt', 'deletedByUid', 'updatedAt']);
+    expect(payload.body).toBe('');
+    expect(payload.deleted).toBe(true);
   });
 
   it('payload builder 不接受任意欄位，回覆與讚形狀各自獨立', async () => {

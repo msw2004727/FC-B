@@ -5,7 +5,8 @@
  *   node node_modules/vitest/vitest.mjs run src/features/education/data/student-create.rules.test.ts
  * 未明確啟用時整組 skip；啟用但缺 emulator／依賴時必須失敗，不偽裝通過。
  *
- * 驗證 K1 唯一的直寫：家長代報「新增孩子」與報名前自動建本人學員（teams/{t}/students，pending）。
+ * 學員資料的建立只限俱樂部幹部；家長與本人只能讀自己名下的學員。
+ * 課程開關關著，K1 前端的直寫不會被用到；課程第一期改由後端建立。
  */
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -33,7 +34,7 @@ let env: RulesEnvironment;
 let testing: RulesTesting;
 let sdk: typeof import('firebase/firestore');
 
-describe.skipIf(!enabled)('K1 新增 pending 學員 × 未修改的 Firestore Rules', () => {
+describe.skipIf(!enabled)('學員資料的建立與讀取 × 未修改的 Firestore Rules', () => {
   beforeAll(async () => {
     const address = process.env.FIRESTORE_EMULATOR_HOST || '';
     if (!/^(127\.0\.0\.1|localhost):\d+$/.test(address)) throw new Error('FIRESTORE_EMULATOR_HOST must explicitly target localhost');
@@ -53,6 +54,7 @@ describe.skipIf(!enabled)('K1 新增 pending 學員 × 未修改的 Firestore Ru
       const db = ctx.firestore(); // 同一個 context 只能取一次 firestore()，第二次會改設定而丟錯
       await sdk.setDoc(sdk.doc(db, 'teams', 'tm_demo'), { id: 'tm_demo', name: '晨光', teachingEnabled: true, captainUid: 'cap' });
       await sdk.setDoc(sdk.doc(db, 'users', 'parent'), { uid: 'parent', role: 'user' });
+      await sdk.setDoc(sdk.doc(db, 'users', 'cap'), { uid: 'cap', role: 'user' });
     });
   }, 60_000);
   afterAll(async () => { await env?.cleanup(); });
@@ -60,23 +62,24 @@ describe.skipIf(!enabled)('K1 新增 pending 學員 × 未修改的 Firestore Ru
   const write = (db: Firestore, id: string, data: Record<string, unknown>) =>
     sdk.setDoc(sdk.doc(db, 'teams/tm_demo/students', id), { ...data, createdAt: sdk.serverTimestamp(), updatedAt: sdk.serverTimestamp() });
 
-  it('登入者可建 pending 孩子（parent）與本人（self）', async () => {
+  it('俱樂部主席可建學員；一般登入者不能自己建孩子（parent）或本人（self）', async () => {
+    const staff = env.authenticatedContext('cap').firestore();
+    await testing.assertSucceeds(write(staff, 'stu_a', buildPendingStudentPayload({ id: 'stu_a', name: '陳小樂', uid: 'parent', relation: 'parent' })));
     const db = env.authenticatedContext('parent').firestore();
-    await testing.assertSucceeds(write(db, 'stu_c', buildPendingStudentPayload({ id: 'stu_c', name: '陳小樂', uid: 'parent', relation: 'parent' })));
-    await testing.assertSucceeds(write(db, 'stu_s', buildPendingStudentPayload({ id: 'stu_s', name: '王示範', uid: 'parent', relation: 'self' })));
+    await testing.assertFails(write(db, 'stu_c', buildPendingStudentPayload({ id: 'stu_c', name: '陳小樂', uid: 'parent', relation: 'parent' })));
+    await testing.assertFails(write(db, 'stu_s', buildPendingStudentPayload({ id: 'stu_s', name: '王示範', uid: 'parent', relation: 'self' })));
   });
 
-  it('非 pending、空姓名、未登入都被擋', async () => {
-    const db = env.authenticatedContext('parent').firestore();
+  it('空姓名、未登入都被擋', async () => {
+    const db = env.authenticatedContext('cap').firestore();
     const base = buildPendingStudentPayload({ id: 'x', name: '陳小樂', uid: 'parent', relation: 'parent' });
-    await testing.assertFails(write(db, 'x1', { ...base, enrollStatus: 'active' }));
     await testing.assertFails(write(db, 'x2', { ...base, name: '' }));
     await testing.assertFails(write(env.unauthenticatedContext().firestore(), 'x3', base));
   });
 
   it('只帶 selfUid／parentUid 條件的查詢讀得到自己名下學員', async () => {
+    await env.withSecurityRulesDisabled((ctx) => write(ctx.firestore(), 'stu_c', buildPendingStudentPayload({ id: 'stu_c', name: '陳小樂', uid: 'parent', relation: 'parent' })));
     const db = env.authenticatedContext('parent').firestore();
-    await write(db, 'stu_c', buildPendingStudentPayload({ id: 'stu_c', name: '陳小樂', uid: 'parent', relation: 'parent' }));
     const snap = await testing.assertSucceeds(
       sdk.getDocs(sdk.query(sdk.collection(db, 'teams/tm_demo/students'), sdk.where('parentUid', '==', 'parent'))),
     );

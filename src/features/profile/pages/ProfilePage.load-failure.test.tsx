@@ -24,9 +24,10 @@ vi.mock('@/data/firebase', () => ({
 vi.mock('preact-iso', () => ({
   useLocation: () => ({ route: vi.fn() }),
 }));
+const viewerState = vi.hoisted(() => ({ uid: 'U-me' as string | null }));
 vi.mock('../data/viewer', () => ({
   useViewer: () => ({
-    uid: 'U-me',
+    uid: viewerState.uid,
     role: 'user',
     roleLevel: 1,
     teamIds: new Set<string>(),
@@ -165,4 +166,18 @@ describe('ProfilePage：個人資料讀取失敗／查無資料（真的 loadUse
     });
     expect(firestore.getDoc.mock.calls.length).toBe(callsBefore);
   });
+});
+
+it('登入後不重整就變會員：個人頁讀自己的會員資料並出現內容', async () => {
+  _setDictLoaderForTest(null);
+  await setLocale('zh-TW');
+  firestore.getDoc.mockReset().mockResolvedValue(existingDoc());
+  firestore.getDocs.mockReset().mockResolvedValue(emptyQuery);
+  viewerState.uid = null;
+  const view = render(<ProfilePage />);
+  expect(document.getElementById('profile-content')).toBeNull();
+  viewerState.uid = 'U-me';
+  view.rerender(<ProfilePage />);
+  await waitFor(() => expect(document.getElementById('stub-header')).toBeTruthy());
+  cleanup();
 });

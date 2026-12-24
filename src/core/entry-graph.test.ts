@@ -225,6 +225,22 @@ describe('入口的靜態 import 圖', () => {
     expect(forbidden).toEqual([]);
   });
 
+  it('首頁瘦身：開團的類型／分類彈窗不在靜態圖裡（按「我要開團」才用，延後載入）', () => {
+    const visited = new Set<string>();
+    findFirebaseSdkImporters(ENTRY, {
+      read: (file) => {
+        visited.add(rel(file));
+        return realIo.read(file);
+      },
+      resolve: realIo.resolve,
+    });
+    expect(visited).toContain('src/features/events/components/event-form/create-event-sheets-loader.ts');
+    const forbidden = [...visited].filter((f) =>
+      /\/event-form\/(create-event-sheets\.ts|CreateEventTypeSheet\.tsx|IntensityPickSheet\.tsx)$/.test(f),
+    );
+    expect(forbidden).toEqual([]);
+  });
+
   it('功能註冊表不靜態連到功能清單：引用註冊表的延遲 chunk（收件匣頁、側邊選單）不會帶到 features.config 與首頁', () => {
     const reach = (from: string): Set<string> => {
       const visited = new Set<string>();
