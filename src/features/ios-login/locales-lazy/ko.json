@@ -38,5 +38,17 @@
   "reload": "새로고침",
   "noticeFailed": "안내를 불러올 수 없습니다. 네트워크를 확인하세요",
   "retry": "다시 시도",
-  "loading": "불러오는 중"
+  "loading": "불러오는 중",
+  "member": "이미 회원이면 이 버튼을 사용하세요",
+  "apple": "Apple로 로그인",
+  "choiceTitle": "ToosterX에 가입한 적이 있나요?",
+  "choiceText": "Apple로는 새 회원이 만들어집니다. \n기존 LINE 회원 정보는 없습니다.",
+  "choiceLine": "LINE 회원입니다. LINE으로 로그인",
+  "choiceNew": "처음입니다. 계정 만들기",
+  "choiceNote": "Apple 계정은 현재 \niPhone 앱에서만 사용할 수 있습니다",
+  "lineExpired": "시간이 너무 오래 걸렸습니다. \nLINE 로그인을 다시 눌러 주세요",
+  "appleExpired": "시간이 너무 오래 걸렸습니다. \nApple 로그인을 다시 눌러 주세요",
+  "applePaused": "Apple 로그인이 일시 중지되었습니다. \n나중에 다시 시도해 주세요",
+  "later": "지금은 로그인할 수 없습니다. \n나중에 다시 시도해 주세요",
+  "appleFailed": "Apple 로그인이 완료되지 않았습니다. \n이 iPhone이 Apple 계정에 \n로그인되어 있는지 확인해 주세요"
 }

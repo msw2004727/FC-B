@@ -47,7 +47,7 @@
   text-align: center;
 }
 
-.ios-login .ios-login-error span {
+.ios-login .ios-login-error span:not(.ios-phrase) {
   margin-left: var(--space-1);
   font-size: .72rem;
   font-weight: 500;
@@ -56,6 +56,50 @@
 
 [data-theme='dark'] .ios-login .ios-login-error {
   color: #fda29b;
+}
+
+.ios-login .ios-phrase {
+  display: inline-block;
+}
+
+/* Apple 登入鈕：和 LINE 同寬同高同圓角；淺色畫面黑底、深色畫面白底（Apple 規範的兩種） */
+.ios-login #mobile-line-login-hint-modal .line-login-hint-open.ios-apple,
+.ios-login #mobile-line-login-hint-modal .line-login-hint-open.ios-apple:hover,
+.ios-login #mobile-line-login-hint-modal .line-login-hint-open.ios-apple:active {
+  background: #000;
+  color: #fff;
+  box-shadow: none;
+}
+
+[data-theme='dark'] .ios-login #mobile-line-login-hint-modal .line-login-hint-open.ios-apple,
+[data-theme='dark'] .ios-login #mobile-line-login-hint-modal .line-login-hint-open.ios-apple:hover,
+[data-theme='dark'] .ios-login #mobile-line-login-hint-modal .line-login-hint-open.ios-apple:active {
+  background: #fff;
+  color: #000;
+}
+
+/* 官方標誌檔自帶留白：高度等於按鈕高度，不裁切 */
+.ios-login .ios-apple-logo {
+  flex: none;
+  height: 44px;
+  margin-block: -.55rem;
+}
+
+:root:not([data-theme='dark']) .ios-login .ios-apple-logo.is-black,
+[data-theme='dark'] .ios-login .ios-apple-logo.is-white {
+  display: none;
+}
+
+.ios-login .ios-choice-text {
+  margin: 0 0 var(--space-4);
+  color: var(--text-primary);
+  font-size: .9rem;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.ios-login .ios-choice .ios-apple {
+  margin-top: var(--space-3);
 }
 
 .ios-login .ios-login-old {
