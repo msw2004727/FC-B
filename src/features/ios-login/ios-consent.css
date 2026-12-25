@@ -3,6 +3,7 @@
 .ios-notice {
   --ios-ac: #0c8564;
   --ios-on: #fff;
+  --ios-tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18' fill='none' stroke='%23fff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 9.4l3.4 3.4L14 5.8'/%3E%3C/svg%3E");
   --ios-bad: #b42318;
   --ios-sub: #5b6577;
 }
@@ -11,6 +12,7 @@
 [data-theme='dark'] .ios-notice {
   --ios-ac: #34d399;
   --ios-on: #04150f;
+  --ios-tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18' fill='none' stroke='%2304150f' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 9.4l3.4 3.4L14 5.8'/%3E%3C/svg%3E");
   --ios-bad: #fda29b;
   --ios-sub: #aab3c5;
 }
@@ -55,14 +57,7 @@
 
 .ios-login .ios-agree input:checked {
   border-color: var(--ios-ac);
-  background: var(--ios-ac);
-  /* 勾：兩段漸層畫出來，顏色跟著主題 */
-  background-image:
-    linear-gradient(45deg, transparent 42%, var(--ios-on) 43% 57%, transparent 58%),
-    linear-gradient(-45deg, transparent 42%, var(--ios-on) 43% 57%, transparent 58%);
-  background-repeat: no-repeat;
-  background-position: 2px 9px, 6px 5px;
-  background-size: 7px 7px, 12px 12px;
+  background: var(--ios-ac) var(--ios-tick) center / 100% 100% no-repeat;
 }
 
 .ios-login .ios-agree.is-missing input {
