@@ -759,6 +759,7 @@ describe('60 天、全部與自訂（契約範例）', () => {
     expect(text('[data-board="newcomer"]')).toContain('報名兩場以上52 人35%');
     expect(text('[data-board="cancel"]')).toContain('取消後補滿61%');
     expect(text('.bd-notes')).toContain('額滿場次的取消人次');
+    expect(text('.bd-notes')).toContain('「全部」從第一場活動 2026/02/26 起算，之前註冊的會員不算進新用戶。');
     expect(totalReads()).toBe(before);
     expect(state.callFn).not.toHaveBeenCalled();
   });

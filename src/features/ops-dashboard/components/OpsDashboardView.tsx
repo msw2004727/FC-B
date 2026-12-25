@@ -171,7 +171,7 @@ export function OpsDashboardView({ load, range, canViewNoShow, updated, nowMs, t
           </button>
         </section>
       </div>
-      {block?.insights && <Notes title={boardT('how')}><li>{boardT('note.ops.1')}</li></Notes>}
+      {block?.insights && <Notes title={boardT('how')}><li>{boardT('note.ops.1')}</li><li>{boardT('note.ops.2')}</li></Notes>}
     </>
   );
 }
