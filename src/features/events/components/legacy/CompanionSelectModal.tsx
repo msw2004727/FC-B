@@ -31,6 +31,8 @@ export interface CompanionSelectModalProps {
   /** 有性別限制時「限男生」等，否則 '' */
   genderDetailText: string;
   items: readonly CompanionSelectItem[];
+  /** 僅代報：標題改成「幫夥伴修改」。 */
+  editing?: boolean;
   busy: boolean;
   /** 「確認」的進度環；由頁面在真正送出時 start、依原流程 succeed／fail。 */
   ring?: ActionRingControl;
@@ -92,6 +94,7 @@ export function CompanionSelectModal({
   max,
   genderDetailText,
   items,
+  editing = false,
   busy,
   ring,
   onClose,
@@ -149,7 +152,7 @@ export function CompanionSelectModal({
         style="position:static;border-radius:var(--radius);transform:none"
       >
         <div class="modal-header">
-          <h3>{ft('detail.companion.title')}</h3>
+          <h3>{ft(editing ? 'detail.page.editCompanions' : 'detail.companion.title')}</h3>
           <button
             type="button"
             class="modal-close"

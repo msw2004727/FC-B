@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { useLocation } from 'preact-iso';
 import { useUserRoles } from '@/data/user-roles';
 import { lt, useT } from '@/i18n/i18n';
+import { loginColors, loginLabel } from '@/ui/LoginFace';
 import { useViewer } from '../data/viewer';
 import { buildIdentityQrPayload, renderQrToCanvas } from '../data/qr';
 
@@ -150,9 +151,9 @@ export default function QrPage(): JSX.Element {
                   type="button"
                   disabled={loginPending}
                   onClick={handleGuestLogin}
-                  style="margin-top:.6rem;padding:.55rem 1.2rem;border:none;border-radius:var(--radius);background:#06C755;color:#fff;font-size:.85rem;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:.4rem"
+                  style={`margin-top:.6rem;padding:.55rem 1.2rem;border:none;border-radius:var(--radius);${loginColors()};font-size:.85rem;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:.4rem`}
                 >
-                  {lt('LINE 登入')}
+                  {loginLabel()}
                 </button>
               </div>
             )}

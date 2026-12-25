@@ -7,6 +7,7 @@ import { useUserRoles } from '@/data/user-roles';
 import { toast } from '@/ui/Toast';
 import type { AppWindow } from '@/features/ios-app/types';
 import { lt } from '@/i18n/i18n';
+import { loginColors, loginLabel } from '@/ui/LoginFace';
 import { buildIdentityQrPayload, renderQrToCanvas } from '../../data/qr';
 import { useViewer } from '../../data/viewer';
 import './profile-modal-glass.css';
@@ -313,9 +314,9 @@ export function UidQrModal({
                   type="button"
                   disabled={loginPending}
                   onClick={handleGuestLogin}
-                  style="padding:.55rem 1.2rem;border:none;border-radius:var(--radius);background:#06C755;color:#fff;font-size:.85rem;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:.4rem"
+                  style={`padding:.55rem 1.2rem;border:none;border-radius:var(--radius);${loginColors()};font-size:.85rem;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:.4rem`}
                 >
-                  {lt('LINE 登入')}
+                  {loginLabel()}
                 </button>
               </div>
             ) : (

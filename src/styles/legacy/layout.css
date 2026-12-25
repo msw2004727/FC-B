@@ -901,6 +901,10 @@
   border: none; cursor: pointer; transition: background var(--transition);
 }
 .line-login-btn:hover { background: #05b34c; }
+/* iPhone App：按了可選 LINE 或 Apple，不用 LINE 綠 */
+:root { --login-app-bg: #0c8564; --login-app-fg: #fff; }
+[data-theme="dark"] { --login-app-bg: #34d399; --login-app-fg: #04150f; }
+.line-login-btn.is-app, .line-login-btn.is-app:hover { background-color: var(--login-app-bg); color: var(--login-app-fg); }
 .line-avatar-topbar {
   width: 32px; height: 32px; border-radius: 50%;
   object-fit: cover; border: 2px solid var(--accent);

@@ -6,6 +6,7 @@ import { emit, on } from '@/core/events';
 import { useGoBack } from '@/core/back-guard';
 import { FRIENDS_ENABLED, SHOW_FAVORITES } from '@/core/hidden-features';
 import { lt, useT } from '@/i18n/i18n';
+import { LoginIcon, loginLabel, loginLook } from '@/ui/LoginFace';
 import { GuestAvatarIcon } from '@/ui/GuestAvatarIcon';
 import { useViewer, type ViewerView } from '../data/viewer';
 import {
@@ -79,20 +80,15 @@ type Editor =
   | { kind: 'social'; platform: Platform }
   | null;
 
-const LINE_ICON_PATH =
-  'M12 2C6.48 2 2 5.83 2 10.5c0 4.18 3.66 7.68 8.58 8.38.33.07.78.22.9.5.1.26.07.66.03.92l-.15.86c-.04.26-.2 1.01.88.55s5.88-3.47 8.03-5.93C22.08 13.79 22 12.18 22 10.5 22 5.83 17.52 2 12 2z';
-
 function LineLoginButton(): JSX.Element {
   // M-035：接上 App 的 LINE 登入流程（發送 auth:login-request，由 App 統一處理）
   const handleLoginClick = (): void => {
     emit('auth:login-request', {});
   };
   return (
-    <button type="button" class="line-login-btn large" onClick={handleLoginClick}>
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="#fff" aria-hidden="true" focusable="false">
-        <path d={LINE_ICON_PATH} />
-      </svg>
-      {lt('LINE 登入')}
+    <button type="button" class={`line-login-btn large${loginLook()}`} onClick={handleLoginClick}>
+      <LoginIcon size={18} />
+      {loginLabel()}
     </button>
   );
 }

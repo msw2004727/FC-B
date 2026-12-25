@@ -158,6 +158,7 @@
     },
     "page": {
       "addCompanions": "เพิ่มผู้ร่วมทีม",
+      "editCompanions": "แก้ไขผู้ร่วมทีม",
       "processingParens": " (กำลังดำเนินการ)",
       "writing": "กำลังบันทึก",
       "favorite": "บันทึก",

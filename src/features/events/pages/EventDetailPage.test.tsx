@@ -3074,6 +3074,58 @@ describe('T-074b 詳情頁整合', () => {
   });
 });
 
+describe('僅代報：夥伴按鈕改成「幫夥伴修改」', () => {
+  const mate = { ...self, _docId: 'registration-mate', participantType: 'companion',
+    companionId: 'c1', companionName: '同行小友' };
+  const show = (rows: unknown[]): void => {
+    mocks.history.mockResolvedValue(rows);
+    mocks.registrations.mockResolvedValue(rows);
+  };
+
+  it('只有夥伴報名：紅色「幫夥伴修改」，取消勾選就能取消，不動本人', async () => {
+    show([mate]);
+    mocks.companions.mockResolvedValue([{ id: 'c1', name: '同行小友' }, { id: 'c2', name: '另一位' }]);
+    mount();
+    const button = await screen.findByRole('button', { name: '幫夥伴修改' }) as HTMLButtonElement;
+    expect(button.classList.contains('is-edit')).toBe(true);
+    expect(screen.queryByRole('button', { name: '幫夥伴報名' })).toBeNull();
+    await waitFor(() => expect(button.disabled).toBe(false));
+    fireEvent.click(button);
+    expect(await screen.findByRole('heading', { name: '幫夥伴修改' })).toBeTruthy();
+    fireEvent.click(await screen.findByRole('checkbox', { name: /同行小友/ }));
+    fireEvent.click(screen.getByRole('button', { name: '確認', exact: true }));
+    await waitFor(() => expect(mocks.cancel).toHaveBeenCalledWith(expect.objectContaining({
+      registrationIds: ['registration-mate'],
+    })));
+  });
+
+  it('夥伴已從「我的夥伴」刪掉：照樣列出來，可以取消', async () => {
+    show([mate]);
+    mocks.companions.mockResolvedValue([]);
+    mount();
+    const button = await screen.findByRole('button', { name: '幫夥伴修改' }) as HTMLButtonElement;
+    await waitFor(() => expect(button.disabled).toBe(false));
+    fireEvent.click(button);
+    fireEvent.click(await screen.findByRole('checkbox', { name: /同行小友/ }));
+    fireEvent.click(screen.getByRole('button', { name: '確認', exact: true }));
+    await waitFor(() => expect(mocks.cancel).toHaveBeenCalledWith(expect.objectContaining({
+      registrationIds: ['registration-mate'],
+    })));
+  });
+
+  it.each([
+    ['本人也有報名', () => [self, mate]],
+    ['夥伴報名已取消', () => [{ ...mate, status: 'cancelled' }]],
+    ['沒有任何報名', () => []],
+  ])('%s：維持「幫夥伴報名」', async (_name, rows) => {
+    show(rows());
+    mount();
+    const button = await screen.findByRole('button', { name: '幫夥伴報名' });
+    expect(button.classList.contains('is-edit')).toBe(false);
+    expect(screen.queryByRole('button', { name: '幫夥伴修改' })).toBeNull();
+  });
+});
+
 it('iOS App：未登入點報名 → 開登入框、不走 LIFF', async () => {
   const ios = await useIosAppSignIn();
   mocks.signIn.mockImplementation(ios.signIn);

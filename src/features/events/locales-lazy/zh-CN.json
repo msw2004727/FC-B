@@ -158,6 +158,7 @@
     },
     "page": {
       "addCompanions": "帮伙伴报名",
+      "editCompanions": "帮伙伴修改",
       "processingParens": "（处理中）",
       "writing": "写入中",
       "favorite": "加入收藏",

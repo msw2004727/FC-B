@@ -158,6 +158,7 @@
     },
     "page": {
       "addCompanions": "Add partners",
+      "editCompanions": "Edit partners",
       "processingParens": " (processing)",
       "writing": "Saving",
       "favorite": "Save",

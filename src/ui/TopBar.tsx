@@ -3,6 +3,7 @@ import type { JSX, RefObject } from 'preact';
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { useLocation } from 'preact-iso';
 import { GuestAvatarIcon } from '@/ui/GuestAvatarIcon';
+import { LoginIcon, loginLabel, loginLook } from '@/ui/LoginFace';
 import { SHOW_EXP } from '@/core/exp-display';
 import {
   PICKER_SPORT_OPTIONS,
@@ -674,20 +675,18 @@ export function TopBar({
               <button
                 id="line-login-btn"
                 type="button"
-                class="line-login-btn"
+                class={`line-login-btn${loginLook()}`}
                 disabled={loginPending}
-                aria-label={lt('LINE 登入')}
+                aria-label={loginLabel()}
                 aria-busy={loginPending ? 'true' : undefined}
                 onClick={onLogin}
               >
                 {loginPending ? (
                   <span class="line-avatar-spinner" aria-hidden="true" />
                 ) : (
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="#fff" aria-hidden="true">
-                    <path d="M12 2C6.48 2 2 5.83 2 10.5c0 4.18 3.66 7.68 8.58 8.38.33.07.78.22.9.5.1.26.07.66.03.92l-.15.86c-.04.26-.2 1.01.88.55s5.88-3.47 8.03-5.93C22.08 13.79 22 12.18 22 10.5 22 5.83 17.52 2 12 2z" />
-                  </svg>
+                  <LoginIcon size={16} />
                 )}
-                {lt('LINE 登入')}
+                {loginLabel()}
               </button>
             ) : null}
           </div>

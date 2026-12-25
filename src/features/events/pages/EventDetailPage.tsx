@@ -1954,6 +1954,7 @@ function EventDetailSession({
       snapshot?.viewerRegistrations.filter((reg) => reg.eventId === eventId) ?? [],
     );
   const owned = actionRegistrations.filter((reg) => registrationOwner(reg) === viewer.uid);
+  const ownedCompanions = owned.filter((reg) => isActiveRegistration(reg) && isCompanion(reg));
   // 照 A handleSignup／handleCancelSignup 的完成時機。11-09 起翻牌改成進度環（站長核可「A＋B 變形加進度環」）：
   // 伺服器確認成功後環繼續爬，至少從按下起算 FLIP_MIN_MS、且 settled（背景重讀）完成，才放行補滿＋✓＋展開成新狀態，
   // 否則會先露出舊狀態再跳新狀態（0.20261108i 修的「多翻一次」）；重讀超過 FLIP_MAX_MS 仍未完成就直接放行，不卡在環上。
@@ -2272,7 +2273,7 @@ function EventDetailSession({
     }
     const available = await loadSignupCompanions(uid);
     if (!alive.current || currentViewer.current.uid !== uid) return;
-    if (!available.length) {
+    if (!available.length && !ownedCompanions.length) {
       toast.show({
         message: ft('detail.companionMsg.noPartner'),
         highlight: ft('detail.companionMsg.addPartnerHighlight'),
@@ -2583,6 +2584,11 @@ function EventDetailSession({
   const allowedGender = event.genderRestrictionEnabled
     && (event.allowedGender === '男' || event.allowedGender === '女')
     ? event.allowedGender : '';
+  // 僅代報：只幫夥伴報名、自己沒報名。主按鈕這時是「立即報名」，取消夥伴只能從這裡進去。
+  const proxyOnly = ownedCompanions.length > 0
+    && ownedCompanions.length === owned.filter(isActiveRegistration).length
+    && !['ended', 'cancelled'].includes(effectiveEventStatus(event));
+  const shownRegistrationIds = new Set<string>();
   const companionItems: CompanionSelectItem[] = companions.map(item => {
     // 照 A regByCompanionId → regByCompanionName；名字只比對沒有 companionId 的舊紀錄（Gemini 審查 P1）。
     const cid = item.id.trim();
@@ -2593,6 +2599,7 @@ function EventDetailSession({
         && !String(value.companionId || '').trim()
         && cname !== ''
         && String(value.companionName || value.userName || '').trim() === cname);
+    if (reg) shownRegistrationIds.add(registrationId(reg));
     return {
       ...item,
       registered: Boolean(reg),
@@ -2601,6 +2608,19 @@ function EventDetailSession({
       genderAllowed: canDetailCompanionSignup(event, item.gender),
     };
   });
+  // 已報名、但人已經不在「我的夥伴」名單裡：照樣列出來，否則沒有地方可以取消。
+  for (const reg of ownedCompanions) {
+    const id = registrationId(reg);
+    if (shownRegistrationIds.has(id)) continue;
+    companionItems.push({
+      id: `registration:${id}`,
+      name: String(reg.companionName || reg.userName || '').trim(),
+      registered: true,
+      registrationId: id,
+      status: reg.status === 'waitlisted' ? 'waitlisted' : 'confirmed',
+      genderAllowed: true,
+    });
+  }
   const viewCountNum = count(event.viewCount);
   const hasUnregRecords =
     rosterExpanded
@@ -2715,7 +2735,7 @@ function EventDetailSession({
                 <div class="signup-flipper">
                   <button
                     type="button"
-                    class="detail-toolbar-btn companion-signup-toolbar-action"
+                    class={`detail-toolbar-btn companion-signup-toolbar-action${proxyOnly ? ' is-edit' : ''}`}
                     disabled={busy || refreshFailed}
                     aria-busy={companionBusy ? 'true' : undefined}
                     aria-disabled={companionBusy ? 'true' : undefined}
@@ -2725,7 +2745,7 @@ function EventDetailSession({
                       else startCompanion(openCompanionSelect);
                     }}
                   >
-                    {ft('detail.page.addCompanions')}
+                    {ft(proxyOnly ? 'detail.page.editCompanions' : 'detail.page.addCompanions')}
                     {companionBusy && <span class="fcb-sr-only">{ft('detail.page.processingParens')}</span>}
                   </button>
                 </div>
@@ -3014,6 +3034,7 @@ function EventDetailSession({
               genderDetailText={allowedGender
                 ? (allowedGender === '男' ? ft('detail.page.maleOnly') : ft('detail.page.femaleOnly')) : ''}
               items={companionItems}
+              editing={proxyOnly}
               busy={busy}
               ring={companionRing}
               onClose={() => { if (!busy) setCompanionOpen(false); }}
