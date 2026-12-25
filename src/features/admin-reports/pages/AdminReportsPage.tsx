@@ -7,7 +7,7 @@ import { useLocation, useRoute } from 'preact-iso';
 import { useGoBack } from '@/core/back-guard';
 import { drawerSuperOrPermission } from '@/core/drawer-access';
 import { getLastKnownAuthUid } from '@/data/auth';
-import type { ReportTargetRow } from '@/data/contract/callables';
+import type { ReportOutcome, ReportTargetRow } from '@/data/contract/callables';
 import { isViewerPermissionsLoaded } from '@/features/admin-users/data/viewer-ready';
 import { useViewer } from '@/features/profile/data/viewer';
 import { EmptyState } from '@/ui/EmptyState';
@@ -15,6 +15,7 @@ import { PageSpinner } from '@/ui/PageSpinner';
 import { toast } from '@/ui/Toast';
 
 import { ReportDetail, type EntriesState } from '../components/ReportDetail';
+import { ResetProfileDialog } from '../components/ResetProfileDialog';
 import { ResolveDialog } from '../components/ResolveDialog';
 import { EMPTY_LIST, ReportList, type ListState } from '../components/ReportList';
 import {
@@ -23,7 +24,7 @@ import {
   listReportTargets,
   type ReportStatus,
 } from '../data/reports-data';
-import { currentCycleEntries, toolLinks, type ToolAccess } from '../model';
+import { RESET_NAME, canResetProfile, currentCycleEntries, toolLinks, type ToolAccess } from '../model';
 
 /** 入口與頁面同一判斷（對齊 Functions listReports：super_admin 或持 admin.reports.entry）。 */
 export const canEnterReports = drawerSuperOrPermission('admin.reports.entry');
@@ -54,6 +55,7 @@ function ReportsBody({ id, canResolve, toolAccess }: { id: string | null; canRes
   const [entries, setEntries] = useState<EntriesState & { id: string; cycle: number | null } | null>(null);
   const [entriesNonce, setEntriesNonce] = useState(0);
   const [marking, setMarking] = useState(false);
+  const [resetting, setResetting] = useState(false);
 
   const loadFirst = useCallback(async (status: ReportStatus): Promise<void> => {
     const my = ++seq.current[status];
@@ -215,6 +217,26 @@ function ReportsBody({ id, canResolve, toolAccess }: { id: string | null; canRes
     return <div class="reg-loading ar-state" role="status">載入中…</div>;
   }
 
+  /** 這一筆改成已處理；兩個列表都過期了，回列表時重讀。本機先顯示結果（已處理列表依最近被檢舉排序，不一定在第一頁）。 */
+  const showResolved = (outcome: ReportOutcome | null, note: string | null): void => {
+    seq.current.open += 1;
+    seq.current.resolved += 1;
+    setLists({ open: EMPTY_LIST, resolved: EMPTY_LIST });
+    setExtra({ ...known, status: 'resolved', outcome, resolvedAtMs: outcome ? Date.now() : null, note });
+  };
+
+  /** 重設成功只換這一筆的顯示名與頭像，不結案。 */
+  const showReset = (filesDeleted: boolean): void => {
+    const next: ReportTargetRow = { ...known, display: { ...known.display, reportedName: RESET_NAME, reportedAvatar: null } };
+    setExtra(next);
+    setLists((prev) => ({
+      ...prev,
+      open: { ...prev.open, rows: prev.open.rows.map((r) => (r.reportTargetId === next.reportTargetId ? next : r)) },
+    }));
+    if (filesDeleted) toast.show({ message: '已重設', tone: 'success' });
+    else toast.show({ message: '已重設，圖片未刪完，請再按一次', tone: 'warning' });
+  };
+
   const entriesView: EntriesState = entries && entries.id === id
     ? entries
     : { status: 'loading', items: [], cursor: null, loadingMore: false };
@@ -231,6 +253,7 @@ function ReportsBody({ id, canResolve, toolAccess }: { id: string | null; canRes
         }}
         onTool={(path) => route(path)}
         onMark={() => setMarking(true)}
+        onReset={() => setResetting(true)}
       />
       {marking && canResolve && known.status === 'open' ? (
         <ResolveDialog
@@ -238,18 +261,23 @@ function ReportsBody({ id, canResolve, toolAccess }: { id: string | null; canRes
           onClose={() => setMarking(false)}
           onDone={(outcome, note) => {
             setMarking(false);
-            // 兩個列表都過期了：回列表時重讀。這一筆先用本機結果顯示（已處理列表依最近被檢舉排序，不一定在第一頁）。
-            seq.current.open += 1;
-            seq.current.resolved += 1;
-            setLists({ open: EMPTY_LIST, resolved: EMPTY_LIST });
-            setExtra({
-              ...known,
-              status: 'resolved',
-              outcome,
-              resolvedAtMs: outcome ? Date.now() : null,
-              note: outcome ? note.trim() || null : null,
-            });
+            showResolved(outcome, outcome ? note.trim() || null : null);
             if (outcome) toast.show({ message: '已標記', tone: 'success' });
+          }}
+        />
+      ) : null}
+      {resetting && canResolve && canResetProfile(known) ? (
+        <ResetProfileDialog
+          row={known}
+          onClose={() => setResetting(false)}
+          onDone={(filesDeleted) => {
+            setResetting(false);
+            showReset(filesDeleted);
+          }}
+          onAlreadyResolved={() => {
+            setResetting(false);
+            showResolved(null, null);
+            toast.show({ message: '這筆已處理', tone: 'error' });
           }}
         />
       ) : null}

@@ -26,6 +26,8 @@ vi.mock('@/features/profile/data/viewer', async (importOriginal) => {
 });
 
 import type { ReportTargetRow } from '@/data/contract/callables';
+import { CallableError } from '@/data/callables';
+import { toast } from '@/ui/Toast';
 import { createPermissionChecker } from '@/features/profile/data/permissions';
 import type { ViewerView } from '@/features/profile/data/viewer';
 import AdminReportsPage from './AdminReportsPage';
@@ -305,5 +307,158 @@ describe('詳情', () => {
     fail = false;
     fireEvent.click(screen.getByText('重試'));
     await screen.findByText('說明一');
+  });
+});
+
+describe('重設暱稱與頭像', () => {
+  const RESETTABLE = row(ID_USER, { canResetProfile: true }, { reportedAvatar: 'https://img.test/a.webp' });
+  const openBtn = (): HTMLButtonElement | null => document.querySelector('[data-act="reset-profile"]');
+  const confirmBtn = (): HTMLButtonElement => document.querySelector('[data-act="reset-confirm"]')!;
+  const resetCalls = (): unknown[][] => state.callFn.mock.calls.filter(([name]) => name === 'resetReportedProfile');
+  /** target 是列表裡的那一筆；reset 是重設的回應。 */
+  function serveReset(target: ReportTargetRow, reset: () => unknown = () => ({ ok: true, filesDeleted: true })): void {
+    serve((name, data) => {
+      if (name === 'resetReportedProfile') return reset();
+      if (data['mode'] === 'targets') return { items: data['status'] === target.status ? [target] : [], nextCursor: null };
+      return defaultHandler(name, data);
+    });
+  }
+  const fail = (code: string) => (): never => {
+    throw new CallableError('functions/failed-precondition', code, { code });
+  };
+  async function openDialog(): Promise<void> {
+    await openAs(viewer('super_admin'), ID_USER);
+    await screen.findByText('說明一');
+    fireEvent.click(openBtn()!);
+    await screen.findByRole('dialog');
+  }
+
+  it('可處理、待處理的使用者且伺服器標可重設：外框按鈕', async () => {
+    serveReset(RESETTABLE);
+    await openAs(viewer('admin', ['admin.reports.entry', 'admin.reports.resolve']), ID_USER);
+    await screen.findByText('說明一');
+    expect(openBtn()?.textContent).toBe('重設暱稱與頭像');
+    expect(openBtn()?.className).toBe('outline-btn ar-btn');
+  });
+
+  it.each([
+    ['沒有欄位（舊後端、其他會員）', row(ID_USER)],
+    ['欄位為 false', row(ID_USER, { canResetProfile: false })],
+    ['留言', row(ID_USER, { canResetProfile: true, targetType: 'comment', ids: { eventId: 'ev-1', commentId: 'c-1' } })],
+    ['已處理', row(ID_USER, { canResetProfile: true, status: 'resolved', outcome: 'warned' })],
+  ])('不顯示：%s', async (_name, target) => {
+    serveReset(target);
+    await openAs(viewer('super_admin'), ID_USER);
+    await screen.findByText('說明一');
+    expect(openBtn()).toBeNull();
+  });
+
+  it('只有查看權限：不顯示', async () => {
+    serveReset(RESETTABLE);
+    await openAs(viewer('admin', ['admin.reports.entry']), ID_USER);
+    await screen.findByText('說明一');
+    expect(openBtn()).toBeNull();
+  });
+
+  it('按下只開確認視窗、不送出；取消就關閉', async () => {
+    serveReset(RESETTABLE);
+    await openDialog();
+    expect(resetCalls()).toEqual([]);
+    expect(document.getElementById('ar-reset-body')?.textContent)
+      .toBe('暱稱會改成「新會員」，頭像會清除並刪除圖片，無法復原。需要留存請先截圖。');
+    expect(confirmBtn().className).toBe('danger-btn ar-btn');
+    fireEvent.click(screen.getByText('取消'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(resetCalls()).toEqual([]);
+  });
+
+  it('送出中：兩顆停用、轉圈、不能關、連按只送一次', async () => {
+    let finish: (value: unknown) => void = () => undefined;
+    serveReset(RESETTABLE, () => new Promise((resolve) => { finish = resolve; }));
+    await openDialog();
+    fireEvent.click(confirmBtn());
+    fireEvent.click(confirmBtn());
+    await waitFor(() => expect(document.querySelector('.action-ring-spin .is-collapsed .signup-ring-arc')).not.toBeNull());
+    expect(confirmBtn().disabled).toBe(true);
+    expect((screen.getByText('取消') as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).not.toBeNull();
+    expect(resetCalls()).toEqual([['resetReportedProfile', { reportTargetId: ID_USER }]]);
+    finish({ ok: true, filesDeleted: true });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('成功：顯示名與頭像更新、提示；仍為待處理，不結案，可再按', async () => {
+    serveReset(RESETTABLE);
+    await openDialog();
+    expect(document.querySelector('.ar-person img')).not.toBeNull();
+    fireEvent.click(confirmBtn());
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(document.querySelector('.ar-person-name')?.textContent).toBe('新會員');
+    expect(document.querySelector('.ar-person img')).toBeNull();
+    expect(toast.show).toHaveBeenCalledWith({ message: '已重設', tone: 'success' });
+    expect(screen.getByText('標記結果')).toBeTruthy();
+    expect(screen.queryByText('處理結果')).toBeNull();
+    expect(state.callFn.mock.calls.some(([name]) => name === 'resolveReport')).toBe(false);
+    expect(openBtn()).not.toBeNull();
+  });
+
+  it('從列表打開再重設：回列表也是新顯示名', async () => {
+    serveReset(RESETTABLE);
+    state.viewer = viewer('super_admin');
+    state.params = {};
+    const { rerender } = render(<AdminReportsPage />);
+    await screen.findByText('被檢舉者');
+    state.params = { id: ID_USER };
+    rerender(<AdminReportsPage />);
+    await screen.findByText('說明一');
+    fireEvent.click(openBtn()!);
+    fireEvent.click(confirmBtn());
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    state.params = {};
+    rerender(<AdminReportsPage />);
+    expect(document.querySelector(`[data-report-row="${ID_USER}"]`)?.textContent).toContain('新會員');
+  });
+
+  it('圖片沒刪完：提示再按一次', async () => {
+    serveReset(RESETTABLE, () => ({ ok: true, filesDeleted: false }));
+    await openDialog();
+    fireEvent.click(confirmBtn());
+    await waitFor(() => expect(toast.show).toHaveBeenCalledWith({ message: '已重設，圖片未刪完，請再按一次', tone: 'warning' }));
+    expect(openBtn()).not.toBeNull();
+  });
+
+  it.each([
+    ['RESET_NOT_ALLOWED', '不能重設這位會員'],
+    ['RESET_FAILED', '重設失敗，請稍後再試'],
+  ])('%s：視窗內提示，資料不變，可再送', async (code, text) => {
+    serveReset(RESETTABLE, fail(code));
+    await openDialog();
+    fireEvent.click(confirmBtn());
+    expect((await screen.findByRole('alert')).textContent).toBe(text);
+    expect(document.querySelector('.ar-person-name')?.textContent).toBe('被檢舉者');
+    expect(toast.show).not.toHaveBeenCalled();
+    await waitFor(() => expect(confirmBtn().disabled).toBe(false));
+  });
+
+  it('已被別人處理：提示、關閉、改為已處理，回列表會重讀', async () => {
+    serveReset(RESETTABLE, fail('REPORT_ALREADY_RESOLVED'));
+    state.viewer = viewer('super_admin');
+    state.params = {};
+    const { rerender } = render(<AdminReportsPage />);
+    await screen.findByText('被檢舉者');
+    state.params = { id: ID_USER };
+    rerender(<AdminReportsPage />);
+    await screen.findByText('說明一');
+    fireEvent.click(openBtn()!);
+    fireEvent.click(confirmBtn());
+    await screen.findByText('其他管理員已處理');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(toast.show).toHaveBeenCalledWith({ message: '這筆已處理', tone: 'error' });
+    const reads = (): number => state.callFn.mock.calls.filter(([, d]) => d.mode === 'targets' && d.status === 'open').length;
+    const before = reads();
+    state.params = {};
+    rerender(<AdminReportsPage />);
+    await waitFor(() => expect(reads()).toBe(before + 1));
   });
 });
