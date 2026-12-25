@@ -1471,6 +1471,8 @@ service cloud.firestore {
           && hasString('uid')
           && request.resource.data.uid == userId
           && hasString('displayName')
+          // 主暱稱上限 80（模擬器實測 size() 與 JavaScript .length 相同，表情符號算 2 以上）。
+          && request.resource.data.displayName.size() <= 80
           && request.resource.data.keys().hasOnly(userRootCreateAllowedKeys())
           && !request.resource.data.keys().hasAny(forbiddenUserRootCreateKeys())
           && (!('lineUserId' in request.resource.data) || request.resource.data.lineUserId == userId)
@@ -1611,6 +1613,7 @@ service cloud.firestore {
           && (!changed.hasAny(['displayName']) || (
               request.resource.data.displayName is string
               && request.resource.data.displayName.size() > 0
+              && request.resource.data.displayName.size() <= 80
           ))
           && (!changed.hasAny(['photoURL']) || (
               request.resource.data.photoURL == null
@@ -1711,6 +1714,7 @@ service cloud.firestore {
           && (!changed.hasAny(['displayName']) || (
               request.resource.data.displayName is string
               && request.resource.data.displayName.size() > 0
+              && request.resource.data.displayName.size() <= 80
           ))
           && (!changed.hasAny(['pictureUrl']) || (
               request.resource.data.pictureUrl == null
@@ -4298,6 +4302,12 @@ service cloud.firestore {
     match /searchIndex/{docId} {
       allow read: if true;
       allow write: if false;
+    }
+
+    // 文字過濾詞庫：只有管理員可單筆讀取；會員送出前檢查走 Functions（checkPublicText），不讀詞庫。寫入只走 Functions（Admin SDK）。
+    match /moderationWords/{docId} {
+      allow get: if reviewOk() && (docId in ['level1', 'level2'] && isAdmin());
+      allow list, create, update, delete: if false;
     }
 
     // ═══════════════════════════════════════════
