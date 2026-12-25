@@ -2,7 +2,7 @@
   "sha256": "ad8e85e384a58faa8ec13c7a78009b3b2d131e3626e175303411a8ec704bd666",
   "storageSha256": "613f7ba12d168f748118ab137cfce6e5e66437c12898346cdb91e506f27869d5",
   "copiedAt": "2026-12-25T09:54:35.263Z",
-  "fcRef": "origin/main",
+  "fcRef": "0d524de8011ff0ba2751de52befbb15f05f95b64",
   "fcHead": "0d524de8011ff0ba2751de52befbb15f05f95b64",
   "asiaMainRules": {
     "file": "asia-main.rules",
@@ -14,9 +14,9 @@
   },
   "storageRules": {
     "file": "storage.rules",
-    "sha256": "4562fa9949957122b288deb31642a87ea21f2f72dc5dcb1ea1389a108df8169d",
-    "fcCommit": "2c1b1f1ff",
-    "source": "FC main 2c1b1f1ff:storage.rules（補充規則 PDF 暫存與正式檔兩條路徑；正式兩個 bucket 已於 2026-12-10 部署，雜湊 4562fa9949957122，顧問 §3.1601）。上方 fcRef／fcHead 只描述 firestore.rules。",
-    "copiedAt": "2026-12-10T10:28:12.000Z"
+    "sha256": "613f7ba12d168f748118ab137cfce6e5e66437c12898346cdb91e506f27869d5",
+    "fcCommit": "0d524de80",
+    "source": "FC main 0d524de80:storage.rules（主頭像路徑；提交時正式兩個 bucket 尚未部署這版，仍是 9e81dac3bc031582）。上方 fcRef／fcHead 只描述 firestore.rules。",
+    "copiedAt": "2026-12-25T09:54:35.263Z"
   }
 }
