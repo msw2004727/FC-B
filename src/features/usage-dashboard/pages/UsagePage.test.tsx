@@ -161,6 +161,25 @@ describe('期間與新舊後端', () => {
     }
   });
 
+  it('固定期間起算未滿：趨勢從第一天有資料開始，和自訂同一段的圖相同，目前累積照寫', async () => {
+    const all = Array.from({ length: 30 }, (_, i) => ({ d: `2026-12-${String(i + 1).padStart(2, '0')}`, m: i < 18 || i === 22 ? null : { visit: 10 + i, dev_day: 5 } }));
+    const draw = async (days: number, series: unknown[]): Promise<string> => {
+      contractDocs();
+      s.docs['usageWindows/30d'] = { ...(windowDoc(30, 4321) as object), days, curDays: 11, prevDays: 0, series };
+      const { container } = render(<UsagePage />);
+      await screen.findByText('4,321');
+      expect(text('.ua-sofar')).toBe('目前累積 11 天');
+      const html = container.querySelector('.ua-trend')!.innerHTML;
+      cleanup();
+      return html;
+    };
+    const fixed = await draw(30, all);
+    expect(fixed).toBe(await draw(12, all.slice(18)));
+    expect(fixed).toContain('12/19');
+    expect(fixed).not.toContain('12/01');
+    expect(fixed.match(/ d="([^"]+)"/)![1]!.match(/M/g)).toHaveLength(2);
+  });
+
   it('舊後端（沒有 windows、devices、push）：只有 7、90 天，改讀 7 天，不顯示失敗也沒有通知與文字卡', async () => {
     s.docs = { 'usageHealth/latest': health({ windows: undefined, devices: undefined }), 'usageWindows/7d': windowDoc(7, 987) };
     const seen: string[] = [];

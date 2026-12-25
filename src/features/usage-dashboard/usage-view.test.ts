@@ -75,11 +75,26 @@ describe('趨勢的點', () => {
 
   it('超過 92 天按月：造訪加總、裝置取有資料那幾天的平均、整月沒有就斷線', () => {
     // 二月 3 天，其中 1 天沒彙總；三月整月沒有。
-    const spots = trendSpots(series(93, (i) => (i === 0 || (i >= 3 && i < 34) ? null : { visit: 10, dev_day: i === 1 ? 5 : 8 })));
+    const spots = trendSpots(series(93, (i) => (i === 1 || (i >= 3 && i < 34) ? null : { visit: 10, dev_day: i === 0 ? 5 : 8 })));
     expect(spots.map((p) => p.axis)).toEqual(['26/02', '26/03', '26/04', '26/05']);
     expect(spots[0]).toMatchObject({ tip: '2026/02', m: { visit: 20, dev_day: 7 } });
     expect(spots[1]!.m).toBeNull();
     expect(spots[2]!.m).toEqual({ visit: 300, dev_day: 8 });
+  });
+
+  it('開頭沒資料的日子不畫，和自訂選同一段相同；中間與結尾缺的照樣斷線；全部沒資料時照原樣', () => {
+    const day = (i: number): Counts | null => (i < 18 || i === 20 || i === 29 ? null : { visit: i, dev_day: 2 });
+    const fixed = series(30, day);
+    const spots = trendSpots(fixed);
+    expect(spots).toEqual(trendSpots(fixed.slice(18)));
+    expect(spots).toHaveLength(12);
+    expect(spots.flatMap((p, i) => (p.m ? [] : [i]))).toEqual([2, 11]);
+    // 固定 120 天、只有最後 40 天有資料：和自訂 40 天一樣按日
+    const long = series(120, (i) => (i < 80 ? null : { visit: 1, dev_day: 1 }));
+    expect(trendSpots(long)).toEqual(trendSpots(long.slice(80)));
+    expect(trendSpots(long)).toHaveLength(40);
+    expect(trendSpots(series(7, () => null))).toHaveLength(7);
+    expect(trendSpots([])).toEqual([]);
   });
 
   it('按月時少於 5 的那天不拿去減；整月都少於 5 才寫少於 5', () => {

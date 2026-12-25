@@ -154,7 +154,9 @@ const DAILY_MAX = 92;
 export interface TrendSpot { axis: string; tip: string; m: Record<'visit' | 'dev_day', number> | null }
 
 /** 趨勢的點：每天一點；太長按月，造訪加總、裝置取有資料那幾天的平均，整月沒資料就斷線。 */
-export function trendSpots(series: UsageWindow['series']): TrendSpot[] {
+export function trendSpots(all: UsageWindow['series']): TrendSpot[] {
+  // 開頭還沒有資料的日子不畫，固定期間才會和自訂選同一段時一樣；中間缺的照樣斷線。
+  const series = all.slice(Math.max(0, all.findIndex(({ m }) => m !== null)));
   const read = (m: Counts): TrendSpot['m'] => ({ visit: get(m, 'visit'), dev_day: get(m, 'dev_day') });
   if (series.length <= DAILY_MAX) {
     return series.map(({ d, m }) => {
