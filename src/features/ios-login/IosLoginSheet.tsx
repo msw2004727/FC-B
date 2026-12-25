@@ -78,7 +78,7 @@ export function IosLoginSheet({ onClose }: { onClose: () => void }): JSX.Element
 
   return (
     <>
-      <Modal open title={title} busy={locked} busyMessage={t('ui.modal.loading')} class="ios-login" closeOnOverlay={false} onClose={cancelIosLogin}>
+      <Modal open title={title} busy={locked} busyMessage={t('ui.modal.loading')} class="ios-login action-ring-spin" closeOnOverlay={false} onClose={cancelIosLogin}>
         <div class="legacy-ui">
           <div class="modal-overlay open line-login-hint-overlay" id="modal-overlay" />
           <div class="modal open" id="mobile-line-login-hint-modal">

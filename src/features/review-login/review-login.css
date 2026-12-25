@@ -1,5 +1,25 @@
 /* 審查專用登入（3b）。登入頁沿用 qa-login.css 的版型，橫幅沿用 .qa-banner；這裡只放差異（同 B4a 預覽）。 */
 
+/* 等待文字的位置平常就留著，出現時版面不跳；減少動態時不轉圈，靠這行字 */
+.rv-login__wait {
+  min-height: 1.5em;
+  margin: var(--space-2) 0 0;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-body-sm);
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.5;
+  text-align: center;
+}
+
+.rv-login .qa-login__submit[aria-busy='true']:not(.action-ring-btn) {
+  opacity: .6;
+}
+
+/* 共用按鈕的底色上下各內縮 2px，縮成圓時補滿，圓才不會缺邊 */
+.rv-login .qa-login__submit.action-ring-btn::before {
+  inset-block: 0;
+}
+
 .rv-banner .qa-banner__label {
   white-space: nowrap;
   overflow: hidden;

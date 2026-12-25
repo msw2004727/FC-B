@@ -10,7 +10,7 @@
   "password.showLabel": "แสดงรหัสผ่าน",
   "password.hideLabel": "ซ่อนรหัสผ่าน",
   "submit": "เข้าสู่ระบบ",
-  "submitting": "กำลังเข้าสู่ระบบ…",
+  "submitting": "กำลังเข้าสู่ระบบ โปรดรอสักครู่",
   "error": "เข้าสู่ระบบไม่ได้",
   "banner": "บัญชีตรวจสอบ: Demo Reviewer",
   "signOut": "ออกจากระบบ",

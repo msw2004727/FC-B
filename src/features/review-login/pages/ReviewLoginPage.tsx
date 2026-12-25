@@ -1,11 +1,12 @@
 import '@/features/qa-login/qa-login.css';
+import '@/ui/button.css';
 import '../review-login.css';
 import type { JSX } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { useLocation } from 'preact-iso';
 import { signInWithReviewer } from '@/data/auth';
 import { useT } from '@/i18n/i18n';
-import { Button } from '@/ui/Button';
+import { ActionRingButton, useActionRingControl } from '@/ui/action-ring';
 import { Input } from '@/ui/Input';
 import { Text } from '@/ui/Text';
 import { openReviewerWelcome } from '../demo';
@@ -70,7 +71,15 @@ export default function ReviewLoginPage(): JSX.Element {
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
 
+  const ring = useActionRingControl();
+
   useNoindex();
+
+  // 等待中轉圈；結束不打勾直接展開（成功就離開這頁）
+  useLayoutEffect(() => {
+    if (pending) ring.start();
+    else ring.fail();
+  }, [pending]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -127,7 +136,7 @@ export default function ReviewLoginPage(): JSX.Element {
   }
 
   return (
-    <div class={failed ? 'qa-login qa-login--error rv-login' : 'qa-login rv-login'}>
+    <div class={failed ? 'qa-login qa-login--error rv-login action-ring-spin' : 'qa-login rv-login action-ring-spin'}>
       <Text as="h1" class="qa-login__title">{t('review-login.title')}</Text>
       <Text as="p" class="qa-login__lede">{t('review-login.lede')}</Text>
       <form
@@ -176,16 +185,17 @@ export default function ReviewLoginPage(): JSX.Element {
             </p>
           )}
         </div>
-        <Button
+        <ActionRingButton
           type="submit"
-          variant="primary"
-          class="qa-login__submit"
+          class="ui-button ui-button--primary ui-button--md qa-login__submit"
+          control={ring}
+          busyLabel={t('review-login.submitting')}
           disabled={pending}
-          loading={pending}
-          loadingText={t('review-login.submitting')}
+          aria-busy={pending}
         >
-          {t('review-login.submit')}
-        </Button>
+          <Text class="ui-button__label">{t('review-login.submit')}</Text>
+        </ActionRingButton>
+        <p class="rv-login__wait" role="status">{pending ? t('review-login.submitting') : ''}</p>
       </form>
     </div>
   );

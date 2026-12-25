@@ -95,3 +95,16 @@
 .action-ring-mark .signup-ring-check {
   font-size: calc(var(--action-ring-d) * .48);
 }
+
+/* 等很久的按鈕（登入）：外層加 .action-ring-spin，等待中改成缺一段的圈一直轉。
+   預設的環約 6 秒後就看不出在動，登入要等另一個 App 和後端，會像當機（站長 2026-12-25 回報）。
+   缺口固定才看得出在轉；用 !important 蓋過逐格寫入的長度。沒加這個 class 的按鈕不變。 */
+.action-ring-spin .action-ring-btn.is-collapsed .signup-ring-svg {
+  animation: action-ring-spin .9s linear infinite;
+}
+.action-ring-spin .action-ring-btn.is-collapsed .signup-ring-arc {
+  stroke-dashoffset: 30 !important;
+}
+@keyframes action-ring-spin {
+  to { transform: rotate(360deg); }
+}

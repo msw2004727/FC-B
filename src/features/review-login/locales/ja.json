@@ -10,7 +10,7 @@
   "password.showLabel": "パスワードを表示",
   "password.hideLabel": "パスワードを非表示",
   "submit": "ログイン",
-  "submitting": "ログイン中…",
+  "submitting": "ログイン中です。お待ちください",
   "error": "ログインできません",
   "banner": "審査用アカウント：Demo Reviewer",
   "signOut": "ログアウト",

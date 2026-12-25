@@ -62,6 +62,7 @@ afterEach(() => {
   cleanup();
   document.head.querySelectorAll('meta[name="robots"]').forEach((node) => node.remove());
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe('ReviewLoginPage', () => {
@@ -106,6 +107,38 @@ describe('ReviewLoginPage', () => {
     expect(password.getAttribute('aria-invalid')).toBe('true');
     expect(routeMock).not.toHaveBeenCalled();
     expect(welcomeMock).not.toHaveBeenCalled();
+  });
+
+  it('等待中：登入鈕持續轉圈並顯示文字，重複送出只算一次；失敗後停圈', async () => {
+    const { agent, password, form } = mount();
+    let reject!: (reason: Error) => void;
+    signInWithReviewerMock.mockImplementation(() => new Promise((_, no) => { reject = no; }));
+    const wait = () => document.querySelector('.rv-login__wait')!.textContent;
+    const button = () => document.querySelector<HTMLButtonElement>('.qa-login__submit')!;
+    expect(wait()).toBe('');
+    await fillAndSubmit(agent, password, form);
+    await waitFor(() => expect(button().classList.contains('is-collapsed')).toBe(true));
+    expect(document.querySelector('.action-ring-spin .is-collapsed .signup-ring-arc')).not.toBeNull();
+    expect(wait()).toBe('登入中，請稍候');
+    expect([button().disabled, button().getAttribute('aria-label')]).toEqual([true, '登入中，請稍候']);
+    await fillAndSubmit(agent, password, form);
+    expect(signInWithReviewerMock).toHaveBeenCalledTimes(1);
+    await act(async () => { reject(new Error('x')); });
+    await waitFor(() => expect(button().disabled).toBe(false));
+    expect(button().classList.contains('is-collapsed')).toBe(false);
+    expect(wait()).toBe('');
+    expect(document.getElementById('review-login-error')?.textContent).toContain('無法登入');
+  });
+
+  it('減少動態：不轉圈，仍有文字且不能再按', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('reduce') }));
+    const { agent, password, form } = mount();
+    signInWithReviewerMock.mockImplementation(() => new Promise(() => {}));
+    await fillAndSubmit(agent, password, form);
+    const button = document.querySelector<HTMLButtonElement>('.qa-login__submit')!;
+    expect([button.disabled, button.getAttribute('aria-busy')]).toEqual([true, 'true']);
+    expect(document.querySelector('.signup-ring-svg')).toBeNull();
+    expect(document.querySelector('.rv-login__wait')!.textContent).toBe('登入中，請稍候');
   });
 
   it('帳號或密碼空白不送出', async () => {

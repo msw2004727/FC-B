@@ -10,7 +10,7 @@
   "password.showLabel": "显示密码",
   "password.hideLabel": "隐藏密码",
   "submit": "登录",
-  "submitting": "登录中…",
+  "submitting": "登录中，请稍候",
   "error": "无法登录",
   "banner": "审核账号：Demo Reviewer",
   "signOut": "退出登录",
