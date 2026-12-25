@@ -481,9 +481,9 @@ export function requestViewerRefresh(): void {
   emit('viewer:refresh', {});
 }
 
-/** 本人改暱稱存好後呼叫：先換掉手上的名字再重讀，接著送出的留言才會和會員文件一致。 */
-export function renameViewer(uid: string, displayName: string): void {
-  if (viewerUid === uid) publishViewer({ ...viewerSnapshot, displayName });
+/** 本人改暱稱或頭像存好後呼叫：先換掉手上的資料再重讀，接著送出的留言才會和會員文件一致。清除頭像傳空字串。 */
+export function patchViewer(uid: string, patch: { displayName?: string; pictureUrl?: string }): void {
+  if (viewerUid === uid) publishViewer({ ...viewerSnapshot, ...patch });
   requestViewerRefresh();
 }
 

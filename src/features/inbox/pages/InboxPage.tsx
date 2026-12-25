@@ -157,6 +157,14 @@ export function reportNoticePath(msg: InboxMessage): string | null {
   return typeof targetId === 'string' && /^[a-f0-9]{40}$/.test(targetId) ? `/admin/reports/${targetId}` : null;
 }
 
+/** 對話列頭像：沒有圖或載不到時顯示首字。 */
+function ThreadAvatar({ url, name }: { url: string; name: string }): JSX.Element {
+  const [failed, setFailed] = useState<string | null>(null);
+  return url && failed !== url
+    ? <img src={url} alt="" class="pm-thread-avatar-img" onError={() => setFailed(url)} />
+    : <span>{name.slice(0, 1)}</span>;
+}
+
 export default function InboxPage(): JSX.Element {
   const lt = useLegacyT();
   const teamJoinT = useTeamJoinInboxT();
@@ -969,15 +977,7 @@ export default function InboxPage(): JSX.Element {
                     }}
                   >
                     <span class="pm-thread-avatar">
-                      {thread.peerAvatar ? (
-                        <img
-                          src={String(thread.peerAvatar)}
-                          alt=""
-                          class="pm-thread-avatar-img"
-                        />
-                      ) : (
-                        <span>{peerName.slice(0, 1)}</span>
-                      )}
+                      <ThreadAvatar url={String(thread.peerAvatar || '')} name={peerName} />
                     </span>
                     <span class="pm-thread-main">
                       <span class="pm-thread-top">

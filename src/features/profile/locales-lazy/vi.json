@@ -56,7 +56,18 @@
     "save": "Lưu",
     "saving": "Đang lưu...",
     "saved": "Đã lưu biệt danh",
-    "failed": "Không lưu được. Vui lòng thử lại sau"
+    "failed": "Không lưu được. Vui lòng thử lại sau",
+    "cardTitle": "Biệt danh và ảnh đại diện",
+    "avatar": "Ảnh đại diện",
+    "avatarUpload": "Tải ảnh lên",
+    "avatarClear": "Xóa ảnh",
+    "avatarUploading": "Đang tải lên...",
+    "avatarSaved": "Đã cập nhật ảnh đại diện",
+    "avatarCleared": "Đã xóa ảnh đại diện",
+    "avatarFailed": "Không cập nhật được ảnh. Vui lòng thử lại sau",
+    "avatarRelogin": "Vui lòng đăng nhập lại rồi tải ảnh lên",
+    "avatarBadType": "Vui lòng chọn ảnh JPG / PNG / WebP",
+    "avatarTooBig": "Ảnh quá lớn, tối đa 20MB"
   },
   "firstLogin": {
     "alert": "Một số hoạt động giới hạn giới tính hoặc độ tuổi. Bạn chỉ cần điền khi đăng ký hoạt động đó.",

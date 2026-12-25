@@ -12,7 +12,7 @@ vi.mock('@/data/firebase', () => ({ getFirebase: vi.fn(async () => ({ db: {}, au
 vi.mock('preact-iso', () => ({ useLocation: () => ({ route: vi.fn() }) }));
 vi.mock('../data/profile-writes', async (original) => ({ ...(await original<object>()), saveFirstLoginProfile: h.save }));
 vi.mock('../data/viewer', () => ({
-  renameViewer: vi.fn(),
+  patchViewer: vi.fn(),
   useViewer: () => ({
     uid: h.uid, role: 'user', roleLevel: 1, teamIds: new Set<string>(), capabilities: [], displayName: null, pictureUrl: null, hasPermission: () => false,
   }),

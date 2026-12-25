@@ -712,7 +712,7 @@ describe('主暱稱', () => {
   });
 
   it('改暱稱：只寫暱稱與更新時間，存好才換掉畫面上的名字', async () => {
-    const rename = vi.spyOn(viewerModule, 'renameViewer').mockReturnValue(undefined);
+    const rename = vi.spyOn(viewerModule, 'patchViewer').mockReturnValue(undefined);
     let commit!: () => void;
     vi.mocked(updateDoc).mockReturnValue(new Promise<void>((resolve) => { commit = resolve; }));
     const saving = saveNickname('u1', ' 小傑 ');
@@ -720,7 +720,7 @@ describe('主暱稱', () => {
     expect(rename).not.toHaveBeenCalled();
     commit();
     await expect(saving).resolves.toBe('小傑');
-    expect(rename).toHaveBeenCalledWith('u1', '小傑');
+    expect(rename).toHaveBeenCalledWith('u1', { displayName: '小傑' });
     rename.mockRestore();
   });
 
@@ -732,11 +732,11 @@ describe('主暱稱', () => {
   });
 
   it('首次登入：暱稱和性別、生日同一筆；沒帶暱稱就完全不碰', async () => {
-    const rename = vi.spyOn(viewerModule, 'renameViewer').mockReturnValue(undefined);
+    const rename = vi.spyOn(viewerModule, 'patchViewer').mockReturnValue(undefined);
     mockUserDoc({});
     await saveFirstLoginProfile('u1', firstLogin({ displayName: ' 小傑 ' }));
     expect(batch.update.mock.calls[0]![1]).toMatchObject({ displayName: '小傑', gender: '女', birthday: '1990/01/01' });
-    expect(rename).toHaveBeenCalledWith('u1', '小傑');
+    expect(rename).toHaveBeenCalledWith('u1', { displayName: '小傑' });
     rename.mockClear();
     batch.update.mockClear();
     await saveFirstLoginProfile('u1', firstLogin());

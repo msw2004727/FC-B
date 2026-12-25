@@ -16,7 +16,7 @@ import { users } from '@/data/paths';
 import { addPrivateWrite, pickPrivatePatch, PROFILE_PRIVATE_FIELDS } from '@/data/profile-private';
 import { APPLE_MEMBER_NAME } from '@/data/user-doc-payload';
 import { assertAllowedFields, assertNoDerivedFields } from '@/data/write-guard';
-import { renameViewer } from './viewer';
+import { patchViewer } from './viewer';
 
 export const PROFILE_FIELD_ALLOWLIST = [
   'gender',
@@ -133,7 +133,7 @@ export async function saveNickname(uid: string, raw: string): Promise<string> {
     updatedAt: serverTimestamp(),
   }));
   clearAppleName();
-  renameViewer(safeUid, displayName);
+  patchViewer(safeUid, { displayName });
   return displayName;
 }
 
@@ -255,7 +255,7 @@ export async function saveFirstLoginProfile(
   });
   addPrivateWrite(batch, db, safeUid, pickPrivatePatch(patch));
   await tallyWrite('profile_first', () => batch.commit());
-  if (displayName !== null) renameViewer(safeUid, displayName);
+  if (displayName !== null) patchViewer(safeUid, { displayName });
   const { termsAcceptedAt, privacyAcceptedAt } = { ...current, ...legal } as Record<string, unknown>;
   return { termsAcceptedAt, privacyAcceptedAt };
 }

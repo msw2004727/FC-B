@@ -56,7 +56,18 @@
     "save": "저장",
     "saving": "저장 중...",
     "saved": "닉네임을 저장했습니다",
-    "failed": "저장하지 못했습니다. 나중에 다시 시도해 주세요"
+    "failed": "저장하지 못했습니다. 나중에 다시 시도해 주세요",
+    "cardTitle": "닉네임과 프로필 사진",
+    "avatar": "프로필 사진",
+    "avatarUpload": "사진 올리기",
+    "avatarClear": "사진 지우기",
+    "avatarUploading": "올리는 중...",
+    "avatarSaved": "프로필 사진을 바꿨습니다",
+    "avatarCleared": "프로필 사진을 지웠습니다",
+    "avatarFailed": "프로필 사진을 바꾸지 못했습니다. 나중에 다시 시도해 주세요",
+    "avatarRelogin": "다시 로그인한 뒤 사진을 올려 주세요",
+    "avatarBadType": "JPG / PNG / WebP 이미지를 선택해 주세요",
+    "avatarTooBig": "이미지가 너무 큽니다 (최대 20MB)"
   },
   "firstLogin": {
     "alert": "일부 활동에는 성별이나 나이 제한이 있습니다. 해당 활동을 신청할 때만 입력하면 됩니다.",

@@ -56,7 +56,18 @@
     "save": "保存",
     "saving": "保存中...",
     "saved": "昵称已保存",
-    "failed": "保存失败，请稍后再试"
+    "failed": "保存失败，请稍后再试",
+    "cardTitle": "昵称与头像",
+    "avatar": "头像",
+    "avatarUpload": "上传头像",
+    "avatarClear": "清除头像",
+    "avatarUploading": "上传中...",
+    "avatarSaved": "头像已更新",
+    "avatarCleared": "头像已清除",
+    "avatarFailed": "头像更新失败，请稍后再试",
+    "avatarRelogin": "请重新登录后再上传头像",
+    "avatarBadType": "请上传 JPG / PNG / WebP 图片",
+    "avatarTooBig": "图片太大，不能超过 20MB"
   },
   "firstLogin": {
     "alert": "部分活动有性别或年龄限制，报名那场时才需要填。",

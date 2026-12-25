@@ -56,7 +56,18 @@
     "save": "Save",
     "saving": "Saving...",
     "saved": "Nickname saved",
-    "failed": "Couldn’t save. Please try again later"
+    "failed": "Couldn’t save. Please try again later",
+    "cardTitle": "Nickname & avatar",
+    "avatar": "Avatar",
+    "avatarUpload": "Upload avatar",
+    "avatarClear": "Remove avatar",
+    "avatarUploading": "Uploading...",
+    "avatarSaved": "Avatar updated",
+    "avatarCleared": "Avatar removed",
+    "avatarFailed": "Couldn’t update the avatar. Please try again later",
+    "avatarRelogin": "Please log in again, then upload your avatar",
+    "avatarBadType": "Please upload a JPG, PNG or WebP image",
+    "avatarTooBig": "Image is too large (max 20 MB)"
   },
   "firstLogin": {
     "alert": "Some activities have gender or age limits. You only need these details when you sign up for one.",
