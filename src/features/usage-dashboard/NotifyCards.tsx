@@ -12,7 +12,8 @@ export interface NotifyStats {
   /** 目前登記中的裝置，不跟期間走；沿用現況不遮罩。網頁與 iPhone App 可能是同一支手機，不相加。 */
   web: WebDevices | null;
   iosApp: number | null;
-  delivery: { web: Delivery; iosApp: Delivery } | null;
+  /** 整個 null＝還沒有資料；只有一邊 null＝那一邊沒有。 */
+  delivery: { web: Delivery | null; iosApp: Delivery | null } | null;
   switches: { on: number; off: number } | null;
 }
 export const TEXT_KINDS = ['event', 'team', 'comment', 'reply', 'nickname', 'message'] as const;
@@ -50,9 +51,9 @@ function DeliveryTable({ delivery }: { delivery: NotifyStats['delivery'] }): JSX
         <thead><tr><th scope="col">{t('delivered')}</th><th scope="col">{t('sent')}</th><th scope="col">{t('accepted')}</th><th scope="col">{t('rate')}</th></tr></thead>
         <tbody>
           {(['web', 'iosApp'] as const).map((key) => {
-            const { sent, accepted } = delivery[key];
-            const pct = ratio(accepted, sent);
-            return <tr key={key}><th scope="row">{t(key)}</th><td>{shown(sent)}</td><td>{shown(accepted)}</td><td>{pct === null ? '—' : `${pct}%`}</td></tr>;
+            const side = delivery[key];
+            const pct = side && ratio(side.accepted, side.sent);
+            return <tr key={key}><th scope="row">{t(key)}</th><td>{orDash(side && side.sent)}</td><td>{orDash(side && side.accepted)}</td><td>{pct === null ? '—' : `${pct}%`}</td></tr>;
           })}
         </tbody>
       </table>

@@ -28,7 +28,7 @@ export const USERS = users + 12;
 const pick = ({ start, end }: DateRange): Day[] => DAYS.filter((x) => x.d >= start && x.d <= end);
 const sum = (list: Day[], k: Exclude<keyof Day, 'd'>): number => list.reduce((n, x) => n + x[k], 0);
 /** 不重複人數沒辦法用加的，用次數估一個合理的值，不超過總用戶。 */
-const unique = (regs: number): number => Math.round(Math.min(regs, USERS * 0.92 * (1 - Math.exp(-regs / 700))));
+const unique = (regs: number): number => Math.round(Math.min(regs, USERS * 0.6 * (1 - Math.exp(-regs / 700))));
 
 export function trend(range: DateRange) {
   const len = (ms(range.end) - ms(range.start)) / DAY + 1;

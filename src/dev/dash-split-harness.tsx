@@ -1,5 +1,5 @@
 // 後台兩頁拆分截圖台：正式元件＋示意資料（假名）。不登入、不連 Firestore，不參與正式 build。
-// ?page=ops|usage、?scene=ok|thin|failed|loading、?tab=notify|fails、?theme=light|dark
+// ?page=ops|usage、?scene=ok|failed|loading（自訂查詢的結果）、?tab=使用分析的頁籤、?lang=、?theme=light|dark
 import { render } from 'preact';
 import '../styles/legacy-vars.css';
 import '../styles/tokens.css';
@@ -10,25 +10,22 @@ import '../styles/legacy-body-state.css';
 import '../styles/legacy-line-height.css';
 import '@/ui/app-shell.css';
 import '@/features/ops-dashboard/ops-dashboard.css';
-import catalog from '@/core/usage-catalog.json';
-import type { DateRange } from '@/features/ops-dashboard/board/board-types';
-import { RangeBar } from '@/features/ops-dashboard/board/RangeBar';
+import type { DateRange, FixedRange } from '@/features/ops-dashboard/board/board-types';
 import { useRangeState } from '@/features/ops-dashboard/board/range';
 import { OpsDashboardView, parseOpsCustom, type OpsCustom } from '@/features/ops-dashboard/components/OpsDashboardView';
 import { parseOpsSummaryLatest, parseOpsSummaryNoShow, type DashboardLoad } from '@/features/ops-dashboard/data/ops-data';
 import { opsT } from '@/features/ops-dashboard/ops-strings';
-import type { NotifyStats, TextBlocked } from '@/features/usage-dashboard/NotifyCards';
-import { UsageDashboardView, type UsageTab } from '@/features/usage-dashboard/UsageDashboardView';
-import type { CatalogEvents, UsageWindow } from '@/features/usage-dashboard/usage-view';
+import { UsageBoard } from '@/features/usage-dashboard/UsageBoard';
+import type { UsageTab } from '@/features/usage-dashboard/UsageDashboardView';
+import { usageT } from '@/features/usage-dashboard/usage-strings';
 import { setLocale } from '@/i18n/i18n';
+import type { Locale } from '@/i18n/locales';
 
-import { latestDoc, noshowDoc, NOW, period } from './dash-split-data';
+import { back, LAST, latestDoc, noshowDoc, NOW, period } from './dash-split-data';
+import { build, events, FIRST_DAY, usageHealth } from './dash-split-usage';
 
 const q = new URLSearchParams(location.search);
 const scene = q.get('scene') ?? 'ok';
-const thin = scene === 'thin';
-const LAST = '2026-12-24';
-const RANGE = { start: '2026-12-18', end: LAST };
 document.documentElement.setAttribute('data-theme', q.get('theme') === 'dark' ? 'dark' : 'light');
 
 const answer = <T,>(value: T): Promise<T> => (scene === 'failed' ? Promise.reject(new Error('demo')) : scene === 'loading' ? new Promise(() => undefined) : Promise.resolve(value));
@@ -48,34 +45,17 @@ function Ops(): preact.JSX.Element {
   return <OpsDashboardView load={LOAD} range={range} canViewNoShow updated={{ text: opsT('updatedAt', { when: opsT('today', { time: '03:04' }) }), stale: false }} nowMs={NOW} t={opsT} onRetry={go} onOpen={go} />;
 }
 
-const loadUsage = (): Promise<string> => answer('ok');
-function useRange() {
-  const state = useRangeState(loadUsage, 'd30');
-  return <RangeBar value={state.value} status={state.status} lastDay={LAST} initial={RANGE} onPick={state.pick} onSubmit={(r) => void state.submit(r)} />;
-}
+const DAYS = { d7: 7, d30: 30, d60: 60, d90: 90 } as const;
+const loadWindow = (key: FixedRange) => Promise.resolve(build(key === 'all' ? { start: FIRST_DAY, end: LAST } : back(DAYS[key]), key === 'd30'));
+const loadCustom = (requested: DateRange) => answer({ requested, clamped: false, window: build(requested) });
+const loadHealth = () => Promise.resolve(usageHealth);
+const healthLine = () => ({ when: usageT('today', { time: '03:20' }), batches: 1284, stale: false });
 
-const NOTIFY: NotifyStats = thin
-  ? { web: { android: 9, desktop: 6, ios_pwa: 5, other: 0 }, iosApp: null, delivery: { web: { sent: 14, accepted: 13 }, iosApp: { sent: 0, accepted: 0 } }, switches: { on: -1, off: 0 } }
-  : { web: { android: 156, desktop: 71, ios_pwa: 64, other: 9 }, iosApp: 88, delivery: { web: { sent: 1260, accepted: 1204 }, iosApp: { sent: 312, accepted: 305 } }, switches: { on: 41, off: 9 } };
-const TEXT: TextBlocked = thin
-  ? { event: 0, team: 0, comment: -1, reply: 0, nickname: 0, message: 0 }
-  : { event: 7, team: -1, comment: 18, reply: 6, nickname: 11, message: 24 };
-const t = (scale: number) => ({ ac_register_for_event_ok: 2100 * scale, ac_register_for_event_err: 31 * scale, ac_cancel_registration_ok: 260 * scale, ac_cancel_registration_err: 4 * scale });
-const reasons = Object.fromEntries(Object.keys(catalog.events).filter((k) => k.startsWith('rs_')).slice(0, thin ? 1 : 4).map((k, i) => [k, thin ? 6 : 42 - i * 9]));
-const WINDOW: UsageWindow = { days: 30, asOf: LAST, curDays: 30, prevDays: 30, cur: { p: {}, all: {}, t: { ...(thin ? {} : t(1)), ...reasons } }, prev: { p: {}, all: {}, t: { ...t(0.9), ...reasons } }, series: [] };
+const Usage = (): preact.JSX.Element => (
+  <UsageBoard loadHealth={loadHealth} loadWindow={loadWindow} loadCustom={loadCustom} events={events} healthView={healthLine} initialTab={(q.get('tab') ?? 'home') as UsageTab} />
+);
 
-function Usage(): preact.JSX.Element {
-  const bar = useRange();
-  return (
-    <UsageDashboardView
-      window={WINDOW} failed={false} onRetry={() => undefined} events={catalog.events as CatalogEvents}
-      health={{ when: '今天 03:20', batches: 1284, stale: false }} period={28} onPeriod={() => undefined}
-      initialTab={(q.get('tab') ?? 'notify') as UsageTab} notify={NOTIFY} textBlocked={TEXT} rangeBar={bar}
-    />
-  );
-}
-
-await setLocale('zh-TW');
+await setLocale((q.get('lang') ?? 'zh-TW') as Locale);
 const usage = q.get('page') === 'usage';
 render(
   <div class="ui-app-shell">

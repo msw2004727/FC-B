@@ -1,5 +1,6 @@
-// 使用分析頁的計算（純函式）：吃 usageWindows/{7d,28d,90d} 一份，算出五個頁籤要畫的列。
+// 使用分析頁的計算（純函式）：吃 usageWindows 或自訂期間的一份，算出各頁籤要畫的列。
 // 遮罩在後端做好：-1 代表「少於 5」。分母小於 20 不給百分比。
+import type { NotifyStats } from './NotifyCards';
 import { usageT } from './usage-strings';
 
 export type Counts = Record<string, number>;
@@ -13,6 +14,13 @@ export interface UsageWindow {
   prev: UsageTotals;
   series: { d: string; m: Counts | null }[];
   staff?: Counts;
+  /** 這份實際涵蓋的起訖。 */
+  start?: string;
+  end?: string;
+  /** 自訂不到 7 天：只有總量，不分平台。 */
+  totalsOnly?: boolean;
+  /** 推播送出與送達；undefined＝後端還沒提供。 */
+  push?: NotifyStats['delivery'];
 }
 export interface CatalogEvent { n: string; c: string }
 export type CatalogEvents = Record<string, CatalogEvent>;
@@ -20,7 +28,6 @@ export type CatalogEvents = Record<string, CatalogEvent>;
 export const MIN_BASE = 20;
 export const PLATFORMS = ['line', 'web', 'web_ios', 'pwa', 'android', 'ios'] as const;
 export type Platform = 'all' | (typeof PLATFORMS)[number];
-
 
 export const get = (c: Counts | undefined, k: string): number => c?.[k] ?? 0;
 /** 加總用：遮罩過的值不知道實際數字，當 0。 */
@@ -120,11 +127,11 @@ export function platformRows(w: UsageWindow): { key: (typeof PLATFORMS)[number];
     .filter((r) => r.value !== 0).sort((a, b) => b.value - a.value);
 }
 
-/** 開始統計未滿 30 天的回訪率不可信；7 天那份看不出總共累積幾天，也不顯示。 */
+/** 開始統計未滿 30 天，或看的這段不到 30 天，回訪率不可信，不顯示。 */
 const RETURN_MIN_DAYS = 30;
 /** 回訪率不含 iPhone 瀏覽器：Safari 7 天沒互動會清掉紀錄，算出來不準。 */
 export function returnRate(w: UsageWindow, key: 'ret_1' | 'ret_7'): number | null {
-  if (w.curDays + w.prevDays < RETURN_MIN_DAYS) return null;
+  if (w.days < RETURN_MIN_DAYS || w.curDays + w.prevDays < RETURN_MIN_DAYS) return null;
   let back = 0;
   let base = 0;
   let hidden = 0;
@@ -137,4 +144,38 @@ export function returnRate(w: UsageWindow, key: 'ret_1' | 'ret_7'): number | nul
   }
   // 被遮罩的平台最多各少算 4；可能差超過 2 個百分點就不給數字。
   return hidden > base * 0.02 ? null : pct(back, base);
+}
+
+/** 超過這麼多天，趨勢改按月。 */
+const DAILY_MAX = 92;
+export interface TrendSpot { axis: string; tip: string; m: Record<'visit' | 'dev_day', number> | null }
+
+/** 趨勢的點：每天一點；太長按月，造訪加總、裝置取有資料那幾天的平均，整月沒資料就斷線。 */
+export function trendSpots(series: UsageWindow['series']): TrendSpot[] {
+  const read = (m: Counts): TrendSpot['m'] => ({ visit: get(m, 'visit'), dev_day: get(m, 'dev_day') });
+  if (series.length <= DAILY_MAX) {
+    return series.map(({ d, m }) => {
+      const day = d.slice(5).replace('-', '/');
+      return { axis: day, tip: day, m: m && read(m) };
+    });
+  }
+  const months = new Map<string, Counts[]>();
+  for (const { d, m } of series) {
+    const list = months.get(d.slice(0, 7)) ?? [];
+    if (m) list.push(m);
+    months.set(d.slice(0, 7), list);
+  }
+  return [...months].map(([key, list]) => {
+    // 遮罩過的那天不知道實際數字，當 0 加；加起來還是 0 但有遮罩，就維持「少於 5」。
+    const sum = (k: string): number => {
+      const total = list.reduce((n, m) => n + known(get(m, k)), 0);
+      return total === 0 && list.some((m) => get(m, k) < 0) ? -1 : total;
+    };
+    const devices = sum('dev_day');
+    return {
+      axis: key.slice(2).replace('-', '/'),
+      tip: key.replace('-', '/'),
+      m: list.length ? { visit: sum('visit'), dev_day: devices < 0 ? -1 : Math.round(devices / list.length) } : null,
+    };
+  });
 }

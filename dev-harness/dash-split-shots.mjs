@@ -1,16 +1,23 @@
-// 後台兩頁拆分截圖＋量測。用法：node dev-harness/dash-split-shots.mjs <輸出資料夾> <base url>
+// 後台兩頁拆分截圖＋量測。用法：node dev-harness/dash-split-shots.mjs <輸出資料夾> <base url> [只截名稱含這段的]
 // 只放行本機請求；逐頁量橫向溢出、介面文字斷行與截字。
 import { chromium } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
-const [OUT = 'dash-split-shots', BASE = 'http://localhost:5397'] = process.argv.slice(2);
+const [OUT = 'dash-split-shots', BASE = 'http://localhost:5397', ONLY = ''] = process.argv.slice(2);
 await mkdir(OUT, { recursive: true });
 const browser = await chromium.launch({ args: ['--noerrdialogs'] });
 const problems = [];
-const PAGES = [['ops-ok', 'page=ops&scene=ok'], ['ops-thin', 'page=ops&scene=thin'], ['ops-failed', 'page=ops&scene=failed'], ['ops-loading', 'page=ops&scene=loading'],
-  ...['ok', 'thin'].flatMap((s) => ['notify', 'fails'].map((t) => [`usage-${t}-${s}`, `page=usage&scene=${s}&tab=${t}`]))];
-for (const [name, query] of PAGES) {
+/** 名稱、網址參數、點哪個期間（日期＝自訂起訖）。 */
+const LONG = ['2026-06-08', '2026-12-24'];
+const PAGES = [
+  ...[['30', null], ['60', '60 天'], ['all', '全部'], ['long', LONG], ['short', ['2026-12-22', '2026-12-24']]].flatMap(([id, range]) => [
+    [`ops-${id}`, 'page=ops', range], [`usage-${id}`, 'page=usage', range],
+  ]),
+  ['ops-failed', 'page=ops&scene=failed', LONG], ['ops-loading', 'page=ops&scene=loading', LONG],
+  ...['pages', 'flows', 'features', 'notify', 'fails'].map((t) => [`usage-${t}`, `page=usage&tab=${t}`, null]),
+];
+for (const [name, query, range] of PAGES.filter(([id]) => id.includes(ONLY))) {
   for (const width of [360, 375, 390, 768, 1280]) {
     for (const theme of ['light', 'dark']) {
       const tag = `${name}-${width}-${theme}`;
@@ -21,20 +28,22 @@ for (const [name, query] of PAGES) {
       page.on('pageerror', (e) => problems.push(`${tag} ${e.message}`));
       await page.goto(`${BASE}/dev-harness/dash-split.html?${query}&theme=${theme}`);
       await page.waitForFunction(() => window.__READY === true, null, { timeout: 60000 });
-      if (/failed|loading/.test(name)) {
+      if (typeof range === 'string') await page.getByRole('button', { name: range, exact: true }).click();
+      if (Array.isArray(range)) {
         await page.getByRole('button', { name: '自訂' }).click();
+        for (const [k, day] of range.entries()) await page.locator('.bd-dates input').nth(k).fill(day);
         await page.locator('.bd-apply').click();
       }
       await page.waitForTimeout(500);
       const bad = await page.evaluate(() => {
         const out = [];
         if (document.documentElement.scrollWidth !== innerWidth) out.push(`scrollWidth ${document.documentElement.scrollWidth}`);
-        for (const el of document.querySelectorAll('.bd-range *, .bd-card *, .od-kpi *, .od-trend-metrics button, .od-a-attn *, .od-a-cost *, .ua-tabs button')) {
+        for (const el of document.querySelectorAll('.bd-range *, .bd-card *, .od-kpi *, .od-trend-metrics button, .od-a-attn *, .od-a-cost *, .ua-tabs button, .bd-notes summary, .bd-since, .ua-kpis *')) {
           if (![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
           const range = document.createRange();
           range.selectNodeContents(el);
           const rects = [...range.getClientRects()].filter((r) => r.width > 1);
-          const box = el.closest('.od-card, .bd-range, .od-kpi, .ua-tabs').getBoundingClientRect();
+          const box = el.closest('.od-card, .bd-range, .od-kpi, .ua-tabs, .bd-notes').getBoundingClientRect();
           const pad = el.closest('.bd-card') ? 15 : 0;
           if (rects.some((r) => r.right > box.right - pad + 0.5)) out.push(`超出：${el.textContent}`);
           const own = el.getBoundingClientRect();

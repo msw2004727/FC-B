@@ -1,23 +1,10 @@
-// 使用分析截圖台：正式畫面元件＋由目錄產生的示意資料。不登入、不連 Firestore。
-// ?tab=home|pages|flows|features|fails、?period=7|28|90、?theme=light|dark
-import { render } from 'preact';
-import { useState } from 'preact/hooks';
-import '../styles/legacy-vars.css';
-import '../styles/tokens.css';
-import '../styles/base.css';
-import '../styles/legacy/base.css';
-import '../styles/legacy/layout.css';
-import '../styles/legacy-body-state.css';
-import '../styles/legacy-line-height.css';
-import '@/ui/app-shell.css';
-import { setLocale } from '@/i18n/i18n';
-import type { Locale } from '@/i18n/locales';
-import { usageT } from '@/features/usage-dashboard/usage-strings';
+// 使用分析截圖台的示意資料：由目錄產生，後端文件的格式，走正式的解析器。
 import catalog from '@/core/usage-catalog.json';
-import { UsageDashboardView, type Period, type UsageTab } from '@/features/usage-dashboard/UsageDashboardView';
+import { FIXED_RANGES, type DateRange } from '@/features/ops-dashboard/board/board-types';
+import { parseUsageHealth, parseUsageWindow, WINDOW_DOC } from '@/features/usage-dashboard/usage-data';
 import type { CatalogEvents, Counts, UsageTotals, UsageWindow } from '@/features/usage-dashboard/usage-view';
 
-const events = catalog.events as CatalogEvents;
+export const events = catalog.events as CatalogEvents;
 const rnd = (s: string): number => {
   let h = 2166136261;
   for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
@@ -72,46 +59,38 @@ function totals(days: number, salt: string, grow: number): UsageTotals {
   return { all, p, t };
 }
 
-const asOf = Date.UTC(2026, 11, 22);
-function build(days: Period): UsageWindow {
+/** 示意：從 2026-02-26 開始有資料，三月有一週沒有彙總。 */
+const FIRST = '2026-02-26';
+const DAY_MS = 86_400_000;
+const at = (d: string): number => Date.parse(`${d}T00:00:00Z`);
+export function build({ start, end }: DateRange, withStaff = false): UsageWindow {
+  const days = (at(end) - at(start)) / DAY_MS + 1;
   const series = Array.from({ length: days }, (_, i) => {
-    const d = new Date(asOf - (days - 1 - i) * 86400000);
-    const f = ([0, 6].includes(d.getUTCDay()) ? 1.35 : 0.92) * (0.88 + rnd(d.toISOString()) * 0.24) * (0.8 + (0.25 * i) / days);
-    return { d: d.toISOString().slice(0, 10), m: { visit: Math.round(420 * f), dev_day: Math.round(260 * f), signup_ok: Math.round(74 * f) } };
+    const day = new Date(at(start) + i * DAY_MS);
+    const d = day.toISOString().slice(0, 10);
+    const age = (at(d) - at(FIRST)) / DAY_MS;
+    const f = ([0, 6].includes(day.getUTCDay()) ? 1.35 : 0.92) * (0.88 + rnd(d) * 0.24) * (0.45 + (0.55 * age) / 301);
+    return { d, m: d >= '2026-03-09' && d <= '2026-03-15' ? null : { visit: Math.round(420 * f), dev_day: Math.round(260 * f) } };
   });
+  const curDays = series.filter((x) => x.m).length;
+  const prevDays = at(start) - days * DAY_MS >= at(FIRST) ? days : 0;
   const staff: Counts = {};
   for (const k of Object.keys(events)) if (/^(ac|wr)_.*_ok$/.test(k) && /後台|審核|用戶|橫幅|公告/.test(events[k]!.n) && rnd(k) > 0.4) staff[k] = Math.round(rnd(k) * 40);
-  return { days, asOf: '2026-12-22', curDays: days, prevDays: days === 90 ? 40 : days, cur: totals(days, 'c', 1), prev: totals(days, 'p', 0.91), series, ...(days === 28 ? { staff } : {}) };
+  const cur = totals(curDays, 'c', 1);
+  const total = (k: 'visit' | 'dev_day'): number => series.reduce((n, x) => n + (x.m?.[k] ?? 0), 0);
+  Object.assign(cur.all, { visit: total('visit'), dev_day: total('dev_day') });
+  for (const [plat, share] of Object.entries(SHARE)) Object.assign(cur.p[plat]!, { visit: Math.round(total('visit') * share), dev_day: Math.round(total('dev_day') * share) });
+  Object.assign(cur.t, { ac_web_push_on_ok: Math.round(days * 1.4), ac_web_push_off_ok: Math.round(days * 0.3), tb_event: 7, tb_team: -1, tb_comment: 18, tb_reply: 6, tb_nickname: 11, tb_message: 24 });
+  const totalsOnly = days < 7;
+  return parseUsageWindow({
+    days, asOf: end, start, end, totalsOnly, curDays, prevDays, series,
+    cur: totalsOnly ? { ...cur, p: {} } : cur, prev: prevDays ? totals(prevDays, 'p', 0.91) : { p: {}, all: {}, t: {} },
+    push: { web: { sent: days * 42, accepted: Math.round(days * 40.1) }, iosApp: { sent: days * 10, accepted: Math.round(days * 9.8) } },
+    ...(withStaff ? { staff } : {}),
+  });
 }
-
-const q = new URLSearchParams(location.search);
-document.documentElement.setAttribute('data-theme', q.get('theme') === 'dark' ? 'dark' : 'light');
-const windows = { 7: build(7), 28: build(28), 90: build(90) };
-
-function Demo(): preact.JSX.Element {
-  const [period, setPeriod] = useState<Period>((Number(q.get('period')) || 28) as Period);
-  const scene = q.get('scene');
-  return <UsageDashboardView window={scene === 'empty' ? null : windows[period]} failed={scene === 'failed'} onRetry={() => undefined} events={events} health={{ when: usageT('today', { time: '03:20' }), batches: 1284, stale: false }} period={period} onPeriod={setPeriod} initialTab={(q.get('tab') ?? 'home') as UsageTab} />;
-}
-
-await setLocale((q.get('lang') ?? 'zh-TW') as Locale);
-render(
-  <div class="ui-app-shell">
-    <main class="app-main" style="padding-top:12px;padding-bottom:24px">
-      <div class="legacy-ui">
-        <section class="page active ops-dash">
-          <div class="page-header">
-            <button type="button" class="back-btn" aria-label="返回">
-              <svg class="back-btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></svg>
-            </button>
-            <h2>使用分析</h2>
-            <span style="margin-left:auto;padding:.2rem .55rem;border-radius:6px;background:var(--warning);color:#111;font-size:.74rem;font-weight:800">示意資料</span>
-          </div>
-          <Demo />
-        </section>
-      </div>
-    </main>
-  </div>,
-  document.getElementById('app')!,
-);
-(window as unknown as { __READY: boolean }).__READY = true;
+export const FIRST_DAY = FIRST;
+export const usageHealth = parseUsageHealth({
+  lastDate: '2026-12-24', lastRunAt: { toMillis: () => Date.parse('2026-12-24T19:20:00Z') }, yesterday: { batches: 1284 },
+  windows: FIXED_RANGES.map((key) => WINDOW_DOC[key]), devices: { web: { android: 156, desktop: 71, ios_pwa: 64, other: 9 }, iosApp: 88 },
+});

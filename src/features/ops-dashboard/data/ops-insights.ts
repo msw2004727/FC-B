@@ -18,7 +18,7 @@ function group<K extends string>(value: unknown, keys: readonly K[]): Record<K, 
 function supply(value: unknown): SupplyStats | null {
   if (!isRecord(value) || !isCount(value.cells) || !Array.isArray(value.short) || !Array.isArray(value.loose)) return null;
   const rows = <K extends 'waiting' | 'fillPct'>(list: unknown[], key: K) => list.flatMap((item) => (
-    isRecord(item) && typeof item.sport === 'string' && typeof item.region === 'string' && SLOTS.has(item.slot) && isCount(item.events) && isMasked(item[key])
+    isRecord(item) && typeof item.sport === 'string' && typeof item.region === 'string' && SLOTS.has(item.slot) && isCount(item.events) && (key === 'waiting' ? isMasked : isCount)(item[key])
       ? [{ sport: item.sport, region: item.region, slot: item.slot as SlotKey, events: item.events, [key]: item[key] } as unknown as { sport: string; region: string; slot: SlotKey; events: number } & Record<K, number>]
       : []
   )).slice(0, TOP);

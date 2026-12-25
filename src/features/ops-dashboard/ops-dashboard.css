@@ -11,13 +11,9 @@
 .ops-dash .page-header h2 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 
 /* 頁首＋期間切換 */
-.ops-dash .od-top { display: flex; flex-direction: column; gap: .55rem; }
 .ops-dash .od-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
 .ops-dash .od-updated { font-size: .74rem; color: var(--text-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .ops-dash .od-updated.stale { color: var(--warning); }
-.ops-dash .od-seg { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 3px; gap: 3px; background: var(--bg-elevated); border: 1px solid var(--border); border-radius: 10px; }
-.ops-dash .od-seg button { min-height: 2.1rem; padding: 0 .4rem; border-radius: 8px; font-size: .8rem; font-weight: 700; color: var(--text-secondary); white-space: nowrap; transition: background var(--transition), color var(--transition); }
-.ops-dash .od-seg button[aria-pressed="true"] { background: var(--bg-card); color: var(--accent); box-shadow: 0 2px 8px rgba(15, 23, 42, .08); }
 
 /* 版面 */
 .ops-dash .od-grid { display: grid; gap: .7rem; grid-template-columns: minmax(0, 1fr); }
@@ -146,8 +142,6 @@
 /* 外框最寬 640px（B 外殼），欄寬夠時關鍵數字一列 3 格 */
 @media (min-width: 600px) {
   .legacy-ui .page.active.ops-dash { gap: .85rem; }
-  .ops-dash .od-top { flex-direction: row; align-items: center; justify-content: space-between; gap: 1rem; }
-  .ops-dash .od-seg { width: 22rem; flex: 0 0 auto; }
   .ops-dash .od-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .7rem; }
   .ops-dash .od-form { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr); align-items: end; }
   .ops-dash .od-field-kw { grid-column: auto; }

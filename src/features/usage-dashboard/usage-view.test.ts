@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import catalog from '@/core/usage-catalog.json';
 
-import { delta, failRows, flows, pageRows, pct, returnRate, show, staticRows, type CatalogEvents, type Counts, type UsageWindow } from './usage-view';
+import { delta, failRows, flows, pageRows, pct, returnRate, show, staticRows, trendSpots, type CatalogEvents, type Counts, type UsageWindow } from './usage-view';
 
 const ev = catalog.events as CatalogEvents;
 
@@ -54,10 +54,37 @@ describe('使用分析計算', () => {
 
   it('累積未滿 30 天不顯示回訪率；滿了排除 iPhone 瀏覽器', () => {
     const p = { line: { dev_new: 40, ret_1: 10 }, web_ios: { dev_new: 100, ret_1: 0 } };
-    expect(returnRate(win({ curDays: 28, prevDays: 1 }, {}, {}, p), 'ret_1')).toBeNull();
-    expect(returnRate(win({ curDays: 28, prevDays: 2 }, {}, {}, p), 'ret_1')).toBe(25);
+    expect(returnRate(win({ days: 30, curDays: 28, prevDays: 1 }, {}, {}, p), 'ret_1')).toBeNull();
+    expect(returnRate(win({ days: 30, curDays: 28, prevDays: 2 }, {}, {}, p), 'ret_1')).toBe(25);
+    expect(returnRate(win({ days: 29, curDays: 29, prevDays: 29 }, {}, {}, p), 'ret_1')).toBeNull();
     // 遮罩值不能當成 0%；占比很小時才照算。
-    expect(returnRate(win({}, {}, {}, { line: { dev_new: 40, ret_1: -1 } }), 'ret_1')).toBeNull();
-    expect(returnRate(win({}, {}, {}, { line: { dev_new: 1000, ret_1: 200 }, web: { dev_new: 10, ret_1: -1 } }), 'ret_1')).toBe(20);
+    expect(returnRate(win({ days: 30 }, {}, {}, { line: { dev_new: 40, ret_1: -1 } }), 'ret_1')).toBeNull();
+    expect(returnRate(win({ days: 30 }, {}, {}, { line: { dev_new: 1000, ret_1: 200 }, web: { dev_new: 10, ret_1: -1 } }), 'ret_1')).toBe(20);
+  });
+});
+
+describe('趨勢的點', () => {
+  const series = (days: number, m: (i: number) => Counts | null) => Array.from({ length: days }, (_, i) => ({ d: new Date(Date.UTC(2026, 1, 26 + i)).toISOString().slice(0, 10), m: m(i) }));
+
+  it('92 天以內每天一點，缺的那天斷線', () => {
+    const spots = trendSpots(series(92, (i) => (i === 1 ? null : { visit: 3, dev_day: 2 })));
+    expect(spots).toHaveLength(92);
+    expect(spots[0]).toEqual({ axis: '02/26', tip: '02/26', m: { visit: 3, dev_day: 2 } });
+    expect(spots[1]!.m).toBeNull();
+  });
+
+  it('超過 92 天按月：造訪加總、裝置取有資料那幾天的平均、整月沒有就斷線', () => {
+    // 二月 3 天，其中 1 天沒彙總；三月整月沒有。
+    const spots = trendSpots(series(93, (i) => (i === 0 || (i >= 3 && i < 34) ? null : { visit: 10, dev_day: i === 1 ? 5 : 8 })));
+    expect(spots.map((p) => p.axis)).toEqual(['26/02', '26/03', '26/04', '26/05']);
+    expect(spots[0]).toMatchObject({ tip: '2026/02', m: { visit: 20, dev_day: 7 } });
+    expect(spots[1]!.m).toBeNull();
+    expect(spots[2]!.m).toEqual({ visit: 300, dev_day: 8 });
+  });
+
+  it('按月時少於 5 的那天不拿去減；整月都少於 5 才寫少於 5', () => {
+    const spots = trendSpots(series(93, (i) => ({ visit: i < 3 ? -1 : i === 3 ? -1 : 10, dev_day: i < 3 ? -1 : 0 })));
+    expect(spots[0]!.m).toEqual({ visit: -1, dev_day: -1 });
+    expect(spots[1]!.m).toEqual({ visit: 300, dev_day: 0 });
   });
 });

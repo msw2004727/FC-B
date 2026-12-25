@@ -808,6 +808,15 @@ describe('60 天、全部與自訂（契約範例）', () => {
     expect(document.querySelectorAll('[data-kpi]')).toHaveLength(6);
   });
 
+  it('自訂的人數少於 5：寫「少於 5」，不顯示負數', async () => {
+    contractSeed();
+    const res = structuredClone(OPS_RANGE) as { block: { kpi: Record<string, unknown> } };
+    res.block.kpi.joined = { cur: -1, prev: 40 };
+    state.callFn.mockResolvedValue(res);
+    await custom();
+    await waitFor(() => expect(kpiOf('active').textContent).toBe('參加活動的人數少於 5—'));
+  });
+
   it('自訂沒給放鴿子：五格、沒有那顆趨勢鈕；給了但這個人看不到，也是五格', async () => {
     contractSeed();
     const { noshow: _omit, ...rest } = structuredClone(OPS_RANGE);

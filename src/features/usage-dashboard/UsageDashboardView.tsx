@@ -1,11 +1,11 @@
-// 使用分析頁的畫面（資料由外面給）：五個頁籤，沿用營運儀表的卡片與按鈕樣式。
+// 使用分析頁的畫面（資料與期間列由外面給）：各頁籤，沿用營運儀表的卡片與按鈕樣式。
 import '../ops-dashboard/ops-dashboard.css';
 import './usage-dashboard.css';
 import type { ComponentChildren, JSX } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { PageSpinner } from '@/ui/PageSpinner';
 import {
-  delta, failRows, featureRows, flows, get, pageRows, platformRows, PLATFORMS, reasonRows, returnRate, scoped, show, staticRows,
+  delta, failRows, featureRows, flows, get, pageRows, platformRows, PLATFORMS, reasonRows, returnRate, scoped, show, staticRows, trendSpots,
   type CatalogEvents, type Flow, type Platform, type Row, type UsageWindow,
 } from './usage-view';
 import { NotifyCards, TextBlockedCard, type NotifyStats, type TextBlocked } from './NotifyCards';
@@ -15,8 +15,6 @@ import { usageT as t, useUsageT, type UsageStringKey } from './usage-strings';
 
 export type UsageTab = 'home' | 'pages' | 'flows' | 'features' | 'notify' | 'fails';
 const TABS: UsageTab[] = ['home', 'pages', 'flows', 'features', 'notify', 'fails'];
-export const PERIODS = [7, 28, 90] as const;
-export type Period = (typeof PERIODS)[number];
 
 export interface UsageHealth { when: string; batches: number; stale: boolean }
 export interface UsageViewProps {
@@ -26,15 +24,16 @@ export interface UsageViewProps {
   onRetry: () => void;
   events: CatalogEvents;
   health: UsageHealth | null;
-  period: Period;
-  onPeriod: (period: Period) => void;
+  /** 目前看的期間；換了就把展開的清單收回。 */
+  scope: string;
+  /** 後端有 30 天那一份（管理員的操作只放在那裡）。 */
+  staffRange: boolean;
   initialTab?: UsageTab;
   /** 後端開始提供推播統計才有「通知」分頁；undefined＝沒有這一頁。 */
   notify?: NotifyStats;
   /** 文字被擋的次數；undefined＝後端還沒提供，不顯示。 */
   textBlocked?: TextBlocked | null;
-  /** 新的期間列（7～90 天、全部、自訂）；沒給就用原本三顆。 */
-  rangeBar?: ComponentChildren;
+  rangeBar: ComponentChildren;
 }
 
 function Delta({ value, goodUp = true }: { value: number | null; goodUp?: boolean }): JSX.Element {
@@ -121,11 +120,14 @@ function Trend({ series }: { series: UsageWindow['series'] }): JSX.Element {
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const vals = series.map((p) => (p.m ? get(p.m, metric) : null));
+  const spots = trendSpots(series);
+  const vals = spots.map((p) => (p.m ? p.m[metric] : null));
   const top = Math.max(4, ...vals.map((v) => v ?? 0));
   const step = 10 ** Math.floor(Math.log10(top));
   const max = [1, 2, 4, 6, 8, 10].map((m) => m * step).find((m) => m >= top) ?? top;
-  const x = (i: number): number => 34 + (i / Math.max(1, vals.length - 1)) * (W - 42);
+  // 左邊留給刻度的寬度跟著字數走，五位數才不會被切掉。
+  const left = Math.max(34, 8 + max.toLocaleString('en-US').length * 6.2);
+  const x = (i: number): number => left + (i / Math.max(1, vals.length - 1)) * (W - 8 - left);
   const y = (v: number): number => 10 + (1 - Math.max(0, v) / max) * (H - 32);
   // 缺一天就斷開，不連過去。
   let pen = false;
@@ -137,10 +139,10 @@ function Trend({ series }: { series: UsageWindow['series'] }): JSX.Element {
   }).join('');
   const last = vals.length - 1;
   const pos = at ?? last;
-  const day = (i: number): string => (series[i]?.d ?? '').slice(5).replace('-', '/');
+  const day = (i: number): string => spots[i]?.axis ?? '';
   const move = (e: JSX.TargetedPointerEvent<SVGSVGElement>): void => {
     const r = e.currentTarget.getBoundingClientRect();
-    const i = Math.round((((e.clientX - r.left) / r.width) * W - 34) / (W - 42) * last);
+    const i = Math.round((((e.clientX - r.left) / r.width) * W - left) / (W - 8 - left) * last);
     setAt(Math.min(last, Math.max(0, i)));
   };
   return (
@@ -149,21 +151,21 @@ function Trend({ series }: { series: UsageWindow['series'] }): JSX.Element {
         <div class="ua-chips" role="group" aria-label={t('metric')}>
           {METRICS.map((k) => <button key={k} type="button" aria-pressed={metric === k} onClick={() => setMetric(k)}>{t(`metric.${k}`)}</button>)}
         </div>
-        <span class="ua-read" aria-live="polite">{day(pos)}<b>{vals[pos] === null ? '—' : show(vals[pos] ?? 0)}</b></span>
+        <span class="ua-read" aria-live="polite">{spots[pos]?.tip}<b>{vals[pos] === null ? '—' : show(vals[pos] ?? 0)}</b></span>
       </div>
       <svg ref={box} class="ua-trend" style={{ height: `${H}px` }} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={t('trend')} onPointerMove={move} onPointerDown={move} onPointerLeave={() => setAt(null)}>
         {[0, max / 2, max].map((v) => (
           <g key={v}>
-            <line x1="34" x2={W - 8} y1={y(v)} y2={y(v)} stroke="var(--border)" />
-            <text x="29" y={y(v) + 3.5} text-anchor="end">{v.toLocaleString('en-US')}</text>
+            <line x1={left} x2={W - 8} y1={y(v)} y2={y(v)} stroke="var(--border)" />
+            <text x={left - 5} y={y(v) + 3.5} text-anchor="end">{v.toLocaleString('en-US')}</text>
           </g>
         ))}
         <path d={line} fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />
         {at !== null && <line x1={x(pos)} x2={x(pos)} y1="10" y2={H - 22} stroke="var(--text-muted)" />}
         {vals[pos] !== null && <circle cx={x(pos)} cy={y(vals[pos] ?? 0)} r="4" fill="var(--accent)" stroke="var(--bg-card)" stroke-width="2" />}
-        <text x="34" y={H - 5}>{day(0)}</text>
-        <text x={x(Math.round(last / 2))} y={H - 5} text-anchor="middle">{day(Math.round(last / 2))}</text>
-        <text x={W - 8} y={H - 5} text-anchor="end">{day(last)}</text>
+        <text x={left} y={H - 5}>{day(0)}</text>
+        {last > 1 && <text x={x(Math.round(last / 2))} y={H - 5} text-anchor="middle">{day(Math.round(last / 2))}</text>}
+        {last > 0 && <text x={W - 8} y={H - 5} text-anchor="end">{day(last)}</text>}
       </svg>
     </section>
   );
@@ -196,7 +198,7 @@ function Home({ w, platform }: { w: UsageWindow; platform: Platform }): JSX.Elem
       {platform === 'all' && (
         <>
           {w.series.length > 0 && <Trend series={w.series} />}
-          <Card title={t('whereFrom')}>
+          {!w.totalsOnly && <Card title={t('whereFrom')}>
             <ul class="ua-rows">
               {plats.map((p) => (
                 <li key={p.key}>
@@ -207,7 +209,7 @@ function Home({ w, platform }: { w: UsageWindow; platform: Platform }): JSX.Elem
                 </li>
               ))}
             </ul>
-          </Card>
+          </Card>}
           {(r1 !== null || r7 !== null) && (
             <Card title={t('back')}>
               <div class="ua-pair">
@@ -288,13 +290,14 @@ interface TabProps {
   platform: Platform;
   mode: 'top' | 'none' | 'staff';
   setMode: (mode: 'top' | 'none' | 'staff') => void;
+  staffRange: boolean;
   open: string;
   setOpen: (id: string) => void;
   notify?: NotifyStats;
   textBlocked?: TextBlocked | null;
 }
 
-function Tab({ w, events, tab, platform, mode, setMode, open, setOpen, notify, textBlocked }: TabProps): JSX.Element {
+function Tab({ w, events, tab, platform, mode, setMode, staffRange, open, setOpen, notify, textBlocked }: TabProps): JSX.Element {
   const statics = tab === 'pages' ? staticRows(w, events) : [];
   return (
     <div class="od-grid">
@@ -314,14 +317,14 @@ function Tab({ w, events, tab, platform, mode, setMode, open, setOpen, notify, t
       {tab === 'features' && (
         <section class="od-card ua-card">
           <div class="ua-chips" role="group" aria-label={t('list')}>
-            {(['top', 'none', 'staff'] as const).map((id) => (
+            {(['top', 'none', 'staff'] as const).filter((id) => id !== 'staff' || staffRange).map((id) => (
               <button key={id} type="button" aria-pressed={mode === id} onClick={() => setMode(id)}>{t(`mode.${id}`)}</button>
             ))}
           </div>
           {mode === 'none' ? (
             <Names names={featureRows(w, events, 'none').map((r) => r.name)} />
           ) : mode === 'staff' && !w.staff ? (
-            <div class="od-note">{t('staff28')}</div>
+            <div class="od-note">{t('staff30')}</div>
           ) : (
             <Rows key={mode} rows={featureRows(w, events, mode)} empty={t('noUse')} showDelta={mode === 'top'} />
           )}
@@ -333,10 +336,10 @@ function Tab({ w, events, tab, platform, mode, setMode, open, setOpen, notify, t
   );
 }
 
-export function UsageDashboardView({ window: w, failed, onRetry, events, health, period, onPeriod, initialTab = 'home', notify, textBlocked, rangeBar }: UsageViewProps): JSX.Element {
+export function UsageDashboardView({ window: w, failed, onRetry, events, health, scope, staffRange, initialTab = 'home', notify, textBlocked, rangeBar }: UsageViewProps): JSX.Element {
   useUsageT();
   const [tab, setTab] = useState<UsageTab>(initialTab);
-  const [platform, setPlatform] = useState<Platform>('all');
+  const [picked, setPlatform] = useState<Platform>('all');
   const [mode, setMode] = useState<'top' | 'none' | 'staff'>('top');
   const [open, setOpen] = useState<string>('signup');
   if (w === null && !failed) {
@@ -349,7 +352,8 @@ export function UsageDashboardView({ window: w, failed, onRetry, events, health,
   }
   const tabs = notify ? TABS : TABS.filter((id) => id !== 'notify');
   // 功能與失敗只有總量，不分平台。
-  const byPlatform = tab === 'home' || tab === 'pages' || tab === 'flows';
+  const byPlatform = !w?.totalsOnly && (tab === 'home' || tab === 'pages' || tab === 'flows');
+  const platform = w?.totalsOnly ? 'all' : picked;
   return (
     <>
       <div class="ua-top">
@@ -360,11 +364,7 @@ export function UsageDashboardView({ window: w, failed, onRetry, events, health,
           </select>
         )}
       </div>
-      {rangeBar ?? (
-        <div class="od-seg ua-seg" role="group" aria-label={t('period')}>
-          {PERIODS.map((p) => <button key={p} type="button" aria-pressed={period === p} onClick={() => onPeriod(p)}>{t('days', { count: p })}</button>)}
-        </div>
-      )}
+      {rangeBar}
       <div class="ua-tabs" role="tablist" data-count={tabs.length}>
         {tabs.map((id) => <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{t(`tab.${id}`)}</button>)}
       </div>
@@ -375,8 +375,8 @@ export function UsageDashboardView({ window: w, failed, onRetry, events, health,
         </div>
       ) : !w ? <PageSpinner /> : (
         <>
-          {w.curDays < period && <div class="ua-sofar">{t('soFar', { count: w.curDays })}</div>}
-          <Tab w={w} events={events} tab={tab} platform={platform} mode={mode} setMode={setMode} open={open} setOpen={setOpen} notify={notify} textBlocked={textBlocked} key={`${tab}-${period}-${platform}`} />
+          {w.curDays < w.days && <div class="ua-sofar">{t('soFar', { count: w.curDays })}</div>}
+          <Tab w={w} events={events} tab={tab} platform={platform} mode={mode} setMode={setMode} staffRange={staffRange} open={open} setOpen={setOpen} notify={notify} textBlocked={textBlocked} key={`${tab}-${scope}-${platform}`} />
         </>
       )}
       <Notes title={t('how')}>
