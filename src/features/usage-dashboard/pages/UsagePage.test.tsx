@@ -135,11 +135,30 @@ describe('期間與新舊後端', () => {
     await screen.findByText('3,413');
     click('全部');
     await waitFor(() => expect(text('.bd-since')).toBe('2026/12/24 起'));
-    expect(text('.ua-sofar')).toBe('目前累積 29 天');
+    expect(document.querySelector('.ua-sofar')).toBeNull();
+    expect(document.querySelectorAll('.od-delta')).toHaveLength(0);
     tab('通知');
     expect(text('[data-board="delivery"]')).toContain('資料還不夠');
     tab('失敗');
     expect(text('[data-board="text"]')).toContain('資料還不夠');
+  });
+
+  it('沒有上一期：各頁籤都不顯示變化；上一期不完整：顯示一槓。其他期間缺日照樣寫目前累積', async () => {
+    const page = (prevDays: number) => ({ ...(windowDoc(30, 4321) as object), curDays: 28, prevDays, cur: { p: {}, all: { visit: 4321, pv_activities: 90 }, t: { sp_blog: 12, wr_event_favorite_ok: 9, rs_signup_profile: 8 } } });
+    for (const [prevDays, marks] of [[0, 0], [12, 1]] as const) {
+      contractDocs();
+      s.docs['usageWindows/30d'] = page(prevDays);
+      render(<UsagePage />);
+      await screen.findByText('4,321');
+      expect(text('.ua-sofar')).toBe('目前累積 28 天');
+      for (const name of ['總覽', '頁面', '功能', '失敗']) {
+        tab(name);
+        const found = [...document.querySelectorAll('.od-delta')].map((el) => el.textContent);
+        expect(found.length > 0, name).toBe(marks > 0);
+        expect(found.every((v) => v === '—')).toBe(true);
+      }
+      cleanup();
+    }
   });
 
   it('舊後端（沒有 windows、devices、push）：只有 7、90 天，改讀 7 天，不顯示失敗也沒有通知與文字卡', async () => {

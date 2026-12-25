@@ -35,6 +35,9 @@ const known = (v: number): number => Math.max(0, v);
 export const show = (v: number): string => (v < 0 ? usageT('few') : v.toLocaleString('en-US'));
 export const pct = (part: number, base: number): number | null => (part < 0 || base < MIN_BASE ? null : Math.round((part / base) * 100));
 
+/** 沒有上一期（「全部」、上一期早於第一天資料）：整個不顯示變化，不是「—」。 */
+export const hasPrev = (w: UsageWindow): boolean => w.prevDays > 0;
+
 /** 和前一個同長區間比；前期天數不足或太少就不比。 */
 export function delta(w: UsageWindow, cur: number, prev: number): number | null {
   return w.prevDays < w.days || cur < 0 || prev < MIN_BASE ? null : Math.round(((cur - prev) / prev) * 100);

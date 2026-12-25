@@ -59,7 +59,8 @@ export type KpiSub =
 export interface KpiCard {
   id: KpiId;
   value: string;
-  delta: Delta;
+  /** null＝沒有上一期，不顯示變化。 */
+  delta: Delta | null;
   sub: KpiSub | null;
 }
 
@@ -242,6 +243,8 @@ export function buildKpis(input: BuildKpisInput): KpiCard[] {
       sub: input.noshow ? { kind: 'noshowN', count: input.noshow.noShow } : null,
     });
   }
+  // 沒有上一期（「全部」，或自訂的上一期早於第一天資料）：不顯示變化。有上一期但不能比的仍是「—」。
+  if (period && !prevOk && period.prevStart === '') return cards.map((card) => ({ ...card, delta: null }));
   return cards;
 }
 

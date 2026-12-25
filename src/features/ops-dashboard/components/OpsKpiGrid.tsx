@@ -38,13 +38,13 @@ export function OpsKpiGrid({ cards, t, activeLabel }: { cards: readonly KpiCard[
     <section class="od-a-kpi">
       <div class="od-summary" data-kpi-count={cards.length}>
         {cards.map((card) => {
-          const hideDelta = card.value === '—' && card.delta.kind === 'na';
+          const delta = card.value === '—' && card.delta?.kind === 'na' ? null : card.delta;
           return (
             <div key={card.id} class="od-kpi" data-kpi={card.id}>
               <div class="od-kpi-label">{card.id === 'active' && activeLabel ? activeLabel : t(LABEL[card.id])}</div>
               <div class="od-kpi-row">
                 <span class="od-num">{card.value}</span>
-                {hideDelta ? null : <DeltaMark delta={card.delta} t={t} />}
+                {delta && <DeltaMark delta={delta} t={t} />}
               </div>
               {card.sub && <div class="od-kpi-sub">{subText(card.sub, t)}</div>}
             </div>

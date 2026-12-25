@@ -5,7 +5,7 @@ import type { ComponentChildren, JSX } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { PageSpinner } from '@/ui/PageSpinner';
 import {
-  delta, failRows, featureRows, flows, get, pageRows, platformRows, PLATFORMS, reasonRows, returnRate, scoped, show, staticRows, trendSpots,
+  delta, failRows, featureRows, flows, get, hasPrev, pageRows, platformRows, PLATFORMS, reasonRows, returnRate, scoped, show, staticRows, trendSpots,
   type CatalogEvents, type Flow, type Platform, type Row, type UsageWindow,
 } from './usage-view';
 import { NotifyCards, TextBlockedCard, type NotifyStats, type TextBlocked } from './NotifyCards';
@@ -191,7 +191,7 @@ function Home({ w, platform }: { w: UsageWindow; platform: Platform }): JSX.Elem
         {kpis.map(([label, value, d]) => (
           <div key={label} class="od-kpi">
             <div class="od-kpi-label">{label}</div>
-            <div class="od-kpi-row"><span class="od-num">{value}</span><Delta value={d} /></div>
+            <div class="od-kpi-row"><span class="od-num">{value}</span>{hasPrev(w) && <Delta value={d} />}</div>
           </div>
         ))}
       </div>
@@ -269,7 +269,7 @@ function Fails({ w, events, textBlocked }: { w: UsageWindow; events: CatalogEven
         )}
       </Card>
       {textBlocked !== undefined && <TextBlockedCard stats={textBlocked} />}
-      <Card title={t('blocked')}><Rows rows={reasonRows(w, events)} empty={t('noBlocked')} goodUp={false} /></Card>
+      <Card title={t('blocked')}><Rows rows={reasonRows(w, events)} empty={t('noBlocked')} showDelta={hasPrev(w)} goodUp={false} /></Card>
     </>
   );
 }
@@ -309,10 +309,10 @@ function Tab({ w, events, tab, platform, mode, setMode, staffRange, open, setOpe
             <span class="ua-legend">{t('stay')}{[t('stay.a'), t('stay.b'), t('stay.c')].map((n, i) => <span key={n}><i data-stay={i} />{n}</span>)}</span>
           ) : undefined}
         >
-          <Rows rows={pageRows(w, events, platform)} empty={t('noViews')} />
+          <Rows rows={pageRows(w, events, platform)} empty={t('noViews')} showDelta={hasPrev(w)} />
         </Card>
       )}
-      {tab === 'pages' && platform === 'all' && statics.length > 0 && <Card title={t('statics')}><Rows rows={statics} empty="" /></Card>}
+      {tab === 'pages' && platform === 'all' && statics.length > 0 && <Card title={t('statics')}><Rows rows={statics} empty="" showDelta={hasPrev(w)} /></Card>}
       {tab === 'flows' && flows(w, events, platform).map((f) => <FlowCard key={f.id} flow={f} open={open === f.id} onToggle={() => setOpen(open === f.id ? '' : f.id)} />)}
       {tab === 'features' && (
         <section class="od-card ua-card">
@@ -326,7 +326,7 @@ function Tab({ w, events, tab, platform, mode, setMode, staffRange, open, setOpe
           ) : mode === 'staff' && !w.staff ? (
             <div class="od-note">{t('staff30')}</div>
           ) : (
-            <Rows key={mode} rows={featureRows(w, events, mode)} empty={t('noUse')} showDelta={mode === 'top'} />
+            <Rows key={mode} rows={featureRows(w, events, mode)} empty={t('noUse')} showDelta={mode === 'top' && hasPrev(w)} />
           )}
         </section>
       )}
@@ -375,7 +375,7 @@ export function UsageDashboardView({ window: w, failed, onRetry, events, health,
         </div>
       ) : !w ? <PageSpinner /> : (
         <>
-          {w.curDays < w.days && <div class="ua-sofar">{t('soFar', { count: w.curDays })}</div>}
+          {scope !== 'all' && w.curDays < w.days && <div class="ua-sofar">{t('soFar', { count: w.curDays })}</div>}
           <Tab w={w} events={events} tab={tab} platform={platform} mode={mode} setMode={setMode} staffRange={staffRange} open={open} setOpen={setOpen} notify={notify} textBlocked={textBlocked} key={`${tab}-${scope}-${platform}`} />
         </>
       )}

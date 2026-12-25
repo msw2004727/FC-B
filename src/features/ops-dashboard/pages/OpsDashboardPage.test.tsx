@@ -767,8 +767,8 @@ describe('60 天、全部與自訂（契約範例）', () => {
     contractSeed();
     await openAs(viewer('super_admin'));
     click('全部');
-    expect(kpiOf('active').textContent).toBe('參加活動的人數980—');
-    expect(document.querySelector('.od-a-kpi')?.textContent).not.toMatch(/[▲▼]/);
+    expect(kpiOf('active').textContent).toBe('參加活動的人數980');
+    expect(document.querySelectorAll('.od-a-kpi .od-delta')).toHaveLength(0);
     expect(text('.bd-since')).toBe('2026/02/26 起');
     expect(text('[data-trend-readout]')).toBe('每月人數');
     expect(document.querySelector('.od-trend-svg')?.getAttribute('data-points')).toBe('11');
@@ -806,6 +806,21 @@ describe('60 天、全部與自訂（契約範例）', () => {
     expect(text('[data-trend-readout]')).toBe('每日人數');
     expect(text('[data-board="capacity"]')).toContain('1／4 場');
     expect(document.querySelectorAll('[data-kpi]')).toHaveLength(6);
+  });
+
+  it('自訂的上一期早於第一天資料：不顯示變化；有上一期但不完整：顯示一槓', async () => {
+    contractSeed();
+    const res = structuredClone(OPS_RANGE) as { block: Record<string, unknown> };
+    res.block.prevComplete = false;
+    state.callFn.mockResolvedValueOnce(structuredClone(res));
+    await custom();
+    await waitFor(() => expect(kpiOf('active').textContent).toBe('參加活動的人數38—'));
+    expect(kpiOf('held').querySelector('.od-delta')?.textContent).toBe('—');
+    Object.assign(res.block, { prevStart: '', prevEnd: '' });
+    state.callFn.mockResolvedValueOnce(res);
+    click('查詢');
+    await waitFor(() => expect(kpiOf('active').textContent).toBe('參加活動的人數38'));
+    expect(document.querySelectorAll('.od-a-kpi .od-delta')).toHaveLength(0);
   });
 
   it('自訂的人數少於 5：寫「少於 5」，不顯示負數', async () => {
