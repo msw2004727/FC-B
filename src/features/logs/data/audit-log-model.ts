@@ -30,6 +30,7 @@ export const AUDIT_ACTIONS: ReadonlyArray<readonly [string, string]> = [
   ['admin_user_edit', '管理員編輯用戶資料'],
   // 臨時取消時限（FC 契約 late-cancel §6）：Functions clearLateCancelRed 寫的 action（2026-11-26 起紅／黑都用這個碼，meta.statusFrom 區分）。
   ['late_cancel_red_clear', '解除臨取狀態'],
+  ['moderation_profile_reset', '重設會員暱稱與頭像'],
 ];
 
 export function auditActionLabel(action: string): string {

@@ -1,4 +1,5 @@
-// 後台檢舉處理的資料呼叫：listReports（列表、各筆）、resolveReport（標記結果）。FC functions/moderation-admin.js。
+// 後台檢舉處理的資料呼叫：listReports（列表、各筆）、resolveReport（標記結果）。FC functions/moderation-admin.js；
+// resetReportedProfile（重設暱稱與頭像）。FC functions/moderation-profile-reset.js。
 // 個資（被檢舉者名稱、檢舉說明、留言摘錄、備註）不寫 console、不進錯誤回報：失敗只丟出錯誤碼，原錯誤不往外帶。
 // 審查帳號：伺服器回 REVIEWER_DENIED（審查帳號沒有後台權限），這裡收成 REPORT_FORBIDDEN。
 import { callFn } from '@/data/callables';
@@ -6,6 +7,7 @@ import type {
   ListReportsEntriesResponse,
   ListReportsTargetsResponse,
   ReportOutcome,
+  ResetReportedProfileResponse,
 } from '@/data/contract/callables';
 import { REVIEWER_DENIED } from '@/data/reviewer-mode';
 
@@ -104,4 +106,17 @@ export async function resolveReport(
   } catch (err) {
     throw new ReportCallError(errorCode(err));
   }
+}
+
+/** 重設被檢舉會員的暱稱與頭像；可重按。伺服器沒明說圖片已刪完就當沒刪完。 */
+export async function resetReportedProfile(reportTargetId: string): Promise<{ filesDeleted: boolean }> {
+  let res: unknown;
+  try {
+    res = await callFn('resetReportedProfile', { reportTargetId });
+  } catch (err) {
+    throw new ReportCallError(errorCode(err));
+  }
+  const r = res as Partial<ResetReportedProfileResponse> | null;
+  if (r?.ok !== true) throw new ReportCallError('REPORT_FAILED');
+  return { filesDeleted: r.filesDeleted === true };
 }

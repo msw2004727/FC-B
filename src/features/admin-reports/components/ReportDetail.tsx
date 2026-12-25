@@ -7,6 +7,7 @@ import {
   NO_NAME,
   OUTCOME_LABEL,
   SOURCE_LABEL,
+  canResetProfile,
   contentLine,
   displayName,
   reasonLabel,
@@ -35,14 +36,16 @@ export interface ReportDetailProps {
   onMore: () => void;
   onTool: (path: string) => void;
   onMark: () => void;
+  onReset: () => void;
 }
 
 /** 詳情：對象卡 → 檢舉 N 筆（使用者對象附來源統計）→ 處理卡；已處理改顯示結果卡（唯讀）。不顯示檢舉人。 */
-export function ReportDetail({ row, entries, tools, onRetry, onMore, onTool, onMark }: ReportDetailProps): JSX.Element {
+export function ReportDetail({ row, entries, tools, onRetry, onMore, onTool, onMark, onReset }: ReportDetailProps): JSX.Element {
   const content = contentLine(row);
   const tag = stateTag(row);
   const resolved = row.status === 'resolved';
   const isUser = row.targetType === 'user';
+  const canReset = canResetProfile(row);
   const total = row.count ?? entries.items.length;
   return (
     <>
@@ -111,7 +114,7 @@ export function ReportDetail({ row, entries, tools, onRetry, onMore, onTool, onM
         <>
           <div class="ar-h"><span>處理</span></div>
           <div class="ar-card ar-act">
-            {tools.length > 0 ? (
+            {tools.length > 0 || canReset ? (
               <div class="ar-tools">
                 {tools.map((t) => (
                   <button
@@ -123,6 +126,9 @@ export function ReportDetail({ row, entries, tools, onRetry, onMore, onTool, onM
                     {t.label}
                   </button>
                 ))}
+                {canReset ? (
+                  <button type="button" class="outline-btn ar-btn" data-act="reset-profile" onClick={onReset}>重設暱稱與頭像</button>
+                ) : null}
               </div>
             ) : null}
             <button type="button" class="primary-btn ar-submit" data-act="mark" onClick={onMark}>標記結果</button>

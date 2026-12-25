@@ -19,6 +19,7 @@ describe('auditActionLabel', () => {
     expect(auditActionLabel('event_signup')).toBe('活動報名');
     expect(auditActionLabel('admin_user_edit')).toBe('管理員編輯用戶資料');
     expect(auditActionLabel('late_cancel_red_clear')).toBe('解除臨取狀態');
+    expect(auditActionLabel('moderation_profile_reset')).toBe('重設會員暱稱與頭像');
   });
 
   it('未知動作原樣回傳', () => {

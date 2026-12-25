@@ -94,6 +94,14 @@ export function contentLine(row: ReportTargetRow): string | null {
   return row.display.title || null;
 }
 
+/** 重設後的暱稱（伺服器 moderation-profile-reset.js）。 */
+export const RESET_NAME = '新會員';
+
+/** 「重設暱稱與頭像」只給待處理的使用者對象，且伺服器有標可重設；真正的判斷在伺服器。 */
+export function canResetProfile(row: ReportTargetRow): boolean {
+  return row.status === 'open' && row.targetType === 'user' && row.canResetProfile === true;
+}
+
 export interface ToolLink {
   readonly label: string;
   readonly path: string;
