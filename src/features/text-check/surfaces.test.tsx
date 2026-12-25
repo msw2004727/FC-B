@@ -252,7 +252,7 @@ describe('個人頁暱稱', () => {
   const box = () => document.querySelector<HTMLInputElement>('.nickname-input')!;
   const onSaved = vi.fn();
   const save = async (value: string) => {
-    render(<NicknameCard uid="U" current="小傑" disabled={false} onSaved={onSaved} />);
+    render(<NicknameCard uid="U" current="小傑" pictureUrl="" disabled={false} onSaved={onSaved} />);
     fireEvent.click(screen.getByText('編輯'));
     await settle();
     await type(box(), value);

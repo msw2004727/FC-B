@@ -56,7 +56,18 @@
     "save": "保存",
     "saving": "保存中...",
     "saved": "ニックネームを保存しました",
-    "failed": "保存できません。後でもう一度お試しください"
+    "failed": "保存できません。後でもう一度お試しください",
+    "cardTitle": "ニックネームとアイコン",
+    "avatar": "アイコン",
+    "avatarUpload": "アイコンを選ぶ",
+    "avatarClear": "アイコンを削除",
+    "avatarUploading": "アップロード中...",
+    "avatarSaved": "アイコンを更新しました",
+    "avatarCleared": "アイコンを削除しました",
+    "avatarFailed": "アイコンを更新できません。後でもう一度お試しください",
+    "avatarRelogin": "再ログインしてからアイコンを選んでください",
+    "avatarBadType": "JPG / PNG / WebP 画像を選んでください",
+    "avatarTooBig": "画像が大きすぎます（20MBまで）"
   },
   "firstLogin": {
     "alert": "性別や年齢の制限があるイベントもあります。入力が必要なのは、そのイベントに申し込むときだけです。",

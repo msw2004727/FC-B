@@ -645,7 +645,6 @@ export interface CommitIdentitySettingsResponse {
   profileActiveIdentityId?: unknown;
 }
 
-/** 照 functions/index.js normalizeSecondaryIdentityAvatarCommit：clear 或上傳後的 metadata 二擇一。 */
 /** 主頭像設定或清除；FC functions/main-identity-avatar.js。設定與清除不可混用。 */
 export type CommitMainIdentityAvatarRequest =
   { avatarUrl: string; avatarStoragePath: string; avatarStorageBucket: string } | { clear: true };
@@ -655,6 +654,7 @@ export interface CommitMainIdentityAvatarResponse {
   avatarUrl: string;
 }
 
+/** 照 functions/index.js normalizeSecondaryIdentityAvatarCommit：clear 或上傳後的 metadata 二擇一。 */
 export type CommitSecondaryIdentityAvatarRequest =
   | { clear: true }
   | { avatarUrl: string; avatarStoragePath: string; avatarStorageBucket: string };
@@ -2258,7 +2258,6 @@ export interface ListReportsEntriesResponse {
 }
 /** 錯誤 details.code：UNAUTHENTICATED、REPORT_FORBIDDEN、REPORT_INVALID、REPORT_TARGET_NOT_FOUND、REPORT_FAILED。 */
 export type ListReportsResponse = ListReportsTargetsResponse | ListReportsEntriesResponse;
-/** 只准這 3 個 key；note 選填，原始字串 ≤400、去控制字元與頭尾空白後 ≤200 字（以字元計），空字串存 null。 */
 /** 重設被檢舉會員的暱稱與頭像；FC functions/moderation-profile-reset.js。可重按。 */
 export interface ResetReportedProfileRequest {
   reportTargetId: string;
@@ -2268,6 +2267,7 @@ export interface ResetReportedProfileResponse {
   filesDeleted: boolean;
 }
 
+/** 只准這 3 個 key；note 選填，原始字串 ≤400、去控制字元與頭尾空白後 ≤200 字（以字元計），空字串存 null。 */
 export interface ResolveReportRequest {
   reportTargetId: string;
   outcome: ReportOutcome;

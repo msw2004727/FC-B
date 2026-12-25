@@ -7,7 +7,7 @@ import { getDoc, getDocs } from 'firebase/firestore';
 import {
   createMinimalViewer,
   createViewerLoader,
-  renameViewer,
+  patchViewer,
   requestViewerRefresh,
   useViewer,
   type ViewerView,
@@ -83,7 +83,7 @@ describe('viewer refresh', () => {
     });
     act(() => requestViewerRefresh());
     await waitFor(() => expect(reads).toHaveLength(1));
-    act(() => renameViewer('u1', '小傑'));
+    act(() => patchViewer('u1', { displayName: '小傑' }));
     expect(screen.getByText('u1:小傑')).toBeTruthy();
     await waitFor(() => expect(reads).toHaveLength(2));
     await act(async () => { reads[0]!('Original'); await new Promise((r) => setTimeout(r, 20)); });
@@ -95,7 +95,7 @@ describe('viewer refresh', () => {
   it('改暱稱存好時已換人登入：不改別人的名字', async () => {
     render(<Probe />);
     await screen.findByText('u1:Original');
-    act(() => renameViewer('u-other', '小傑'));
+    act(() => patchViewer('u-other', { displayName: '小傑', pictureUrl: 'https://img.example/x.webp' }));
     expect(screen.getByText('u1:Original')).toBeTruthy();
   });
 

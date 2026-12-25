@@ -223,7 +223,7 @@ function ProfileContent({
   summaryTask: Promise<UserAttendanceSummary | null>;
   /** PROFILE-SPEED：伺服器值（ready 才有）；null＝畫面目前是本機快取。 */
   serverProfile: UserProfile | null;
-  /** Apple 會員：可改暱稱、推播頁籤沒有 LINE 內容。 */
+  /** Apple 會員：可改暱稱與頭像、推播頁籤沒有 LINE 內容。 */
   apple: boolean;
 }): JSX.Element {
   const [profile, setProfile] = useState(initial);
@@ -491,6 +491,7 @@ function ProfileContent({
         <NicknameCard
           uid={uid}
           current={profile.name}
+          pictureUrl={typeof profile['pictureUrl'] === 'string' ? profile['pictureUrl'] : ''}
           disabled={!editable}
           onSaved={(patch) => setProfile((previous) => ({ ...previous, ...patch }))}
         />

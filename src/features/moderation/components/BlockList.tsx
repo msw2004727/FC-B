@@ -1,10 +1,17 @@
 import type { JSX } from 'preact';
+import { useState } from 'preact/hooks';
 import { Button } from '@/ui/Button';
 import { useBlocks } from '../data/use-blocks';
 import { getBlockCount } from '../data/block-store';
 import { useModerationT } from '../moderation-i18n';
 import { confirmUnblock } from '../actions';
 import '../moderation.css';
+
+/** 沒有頭像或載入失敗：顯示首字。 */
+function BlockedPhoto({ url, initial }: { url: string; initial: string }): JSX.Element {
+  const [failed, setFailed] = useState<string | null>(null);
+  return failed === url ? <>{initial}</> : <img src={url} alt="" loading="lazy" onError={() => setFailed(url)} />;
+}
 
 export function BlockList(): JSX.Element | null {
   const { loaded, list, isBusy } = useBlocks(true);
@@ -21,7 +28,7 @@ export function BlockList(): JSX.Element | null {
           <div class="mod-bl-row" key={p.uid}>
             <span class="mod-bl-av" aria-hidden="true">
               {hasPhoto && p.photo ? (
-                <img src={p.photo} alt="" loading="lazy" />
+                <BlockedPhoto url={p.photo} initial={initial} />
               ) : initial}
             </span>
             <span class="mod-bl-name" data-no-translate>{displayName}</span>

@@ -235,6 +235,22 @@ describe('InboxPage', () => {
     );
   });
 
+  it('私訊列表的頭像載不到：顯示首字', async () => {
+    renderPage({
+      messages: [],
+      threads: [{ id: 'c1', conversationId: 'c1', peerUid: 'peer1', peerName: 'Bob', peerAvatar: 'https://example.com/a.png', unreadCount: 0 }],
+    });
+    fireEvent.click(document.querySelector<HTMLElement>('#msg-inbox-tabs .tab[data-msgtype="pm-conversation"]')!);
+    const photo = await waitFor(() => {
+      const el = document.querySelector('.pm-thread-avatar img');
+      expect(el).toBeTruthy();
+      return el!;
+    });
+    fireEvent.error(photo);
+    expect(document.querySelector('.pm-thread-avatar img')).toBeNull();
+    expect(document.querySelector('.pm-thread-avatar')!.textContent).toBe('B');
+  });
+
   it('私訊最後一則撤回時預覽顯示「訊息已撤回」（照 A M-136）', async () => {
     renderPage({
       messages: [],

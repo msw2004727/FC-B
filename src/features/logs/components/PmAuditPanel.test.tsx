@@ -824,6 +824,18 @@ describe('PmAuditPanel：聊天室稽核', () => {
     expect(callsOf('searchPmAuditUsers')).toHaveLength(0);
   });
 
+  it('找人：頭像載不到就換成灰底圓', async () => {
+    searchUsersResponse = [{ uid: UID_A, name: '王小明', pictureUrl: 'https://img.example/a.jpg', role: 'user' }];
+    renderPanel();
+    await screen.findByText('目前沒有 log');
+    fireEvent.input(document.getElementById('pm-audit-user-query')!, { target: { value: '王' } });
+    fireEvent.submit(screen.getByRole('search'));
+    const row = (await screen.findByText('王小明')).closest('button')!;
+    fireEvent.error(row.querySelector('img.pma-avatar')!);
+    expect(row.querySelector('img')).toBeNull();
+    expect(row.querySelector('span.pma-avatar')).not.toBeNull();
+  });
+
   it('找人：搜尋、點人載入對話列表、點對話開抽屜；缺暱稱以 UID 短碼呈現且不露完整 UID', async () => {
     searchUsersResponse = [{ uid: UID_A, name: '王小明', pictureUrl: '', role: 'user' }];
     listThreadsResponse = [

@@ -11,6 +11,8 @@ import { getFirebase } from '@/data/firebase';
 import { users } from '@/data/paths';
 import { loadPrivateProfileFromCache, loadPrivateProfileStrict, mergePrivateFields } from '@/data/profile-private';
 
+import { withSavedPicture } from './saved-picture';
+
 /**
  * 個人頁讀模型：由 A `_mapUserProfileDoc` 落下的正規化結果。
  * 保留原始文件其餘欄位（僅供讀取）。
@@ -60,6 +62,7 @@ interface DirectSnapLike {
   exists: () => boolean;
   id: string;
   data: () => unknown;
+  metadata?: { fromCache: boolean };
 }
 
 interface QuerySnapLike {
@@ -88,7 +91,8 @@ export async function loadUserProfile(uid: string, options?: { strict?: boolean 
   try {
     const snap = (await getDoc(doc(db, users, safeUid))) as unknown as DirectSnapLike;
     if (snap.exists()) {
-      return mapUserProfileDoc(snap.data() as Record<string, unknown>, snap.id || safeUid);
+      const data = withSavedPicture(safeUid, snap.data() as Record<string, unknown>, snap.metadata?.fromCache);
+      return mapUserProfileDoc(data, snap.id || safeUid);
     }
   } catch (err) {
     // eslint-disable-next-line no-console
@@ -147,7 +151,7 @@ export async function loadOwnUserProfileFromCache(uid: string): Promise<UserProf
     if (!priv.hit) return null;
 
     const profile = mapUserProfileDoc(
-      rootSnap.data() as Record<string, unknown>,
+      withSavedPicture(safeUid, rootSnap.data() as Record<string, unknown>, true),
       rootSnap.id || safeUid,
     );
     if (!profile) return null;

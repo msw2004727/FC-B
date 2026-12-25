@@ -26,6 +26,14 @@ function safeAvatar(url: string): string | null {
   return /^https:\/\//i.test(url) ? url : null;
 }
 
+/** 沒有頭像或載入失敗：灰底圓。 */
+function FinderAvatar({ url }: { url: string | null }): JSX.Element {
+  const [failed, setFailed] = useState<string | null>(null);
+  return url && failed !== url
+    ? <img class="pma-avatar" src={url} alt="" onError={() => setFailed(url)} />
+    : <span class="pma-avatar" />;
+}
+
 export function PmAuditFinder(props: PmAuditFinderProps): JSX.Element {
   const t = useT();
   const [query, setQuery] = useState('');
@@ -90,7 +98,7 @@ export function PmAuditFinder(props: PmAuditFinderProps): JSX.Element {
               const avatar = safeAvatar(u.pictureUrl);
               return (
                 <button key={u.uid} type="button" class="pma-row" onClick={() => props.onPickUser(u.uid)}>
-                  {avatar ? <img class="pma-avatar" src={avatar} alt="" /> : <span class="pma-avatar" />}
+                  <FinderAvatar url={avatar} />
                   <span class="pma-person-name" data-no-translate>{u.name || t('logs.chat.unnamed')}</span>
                   <span class="pma-uid" data-no-translate>{shortUid(u.uid)}</span>
                 </button>

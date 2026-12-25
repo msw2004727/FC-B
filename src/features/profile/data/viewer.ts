@@ -30,6 +30,7 @@ import {
   type ViewerTeamScan,
   type ViewerTeamScanDoc,
 } from './viewer-team-scan';
+import { keepSavedPicture, withSavedPicture } from './saved-picture';
 
 import {
   buildPermissionCheckerInput,
@@ -342,6 +343,7 @@ export async function loadViewer(
     const userSnap = await getDoc(doc(db, 'users', uid));
     if (userSnap.exists()) {
       userData = (userSnap.data() as Record<string, unknown> | undefined) ?? null;
+      if (userData) userData = withSavedPicture(uid, userData, userSnap.metadata?.fromCache);
     }
     userDocRead = true;
   } catch (err) {
@@ -481,9 +483,10 @@ export function requestViewerRefresh(): void {
   emit('viewer:refresh', {});
 }
 
-/** 本人改暱稱存好後呼叫：先換掉手上的名字再重讀，接著送出的留言才會和會員文件一致。 */
-export function renameViewer(uid: string, displayName: string): void {
-  if (viewerUid === uid) publishViewer({ ...viewerSnapshot, displayName });
+/** 本人改暱稱或頭像存好後呼叫：先換掉手上的資料再重讀，接著送出的留言才會和會員文件一致。清除頭像傳空字串。 */
+export function patchViewer(uid: string, patch: { displayName?: string; pictureUrl?: string }): void {
+  if (patch.pictureUrl !== undefined) keepSavedPicture(uid, patch.pictureUrl);
+  if (viewerUid === uid) publishViewer({ ...viewerSnapshot, ...patch });
   requestViewerRefresh();
 }
 

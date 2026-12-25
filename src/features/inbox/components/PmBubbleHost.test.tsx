@@ -169,6 +169,22 @@ describe('PmBubbleHost — 泡泡行為（項目 2）', () => {
     expect(avatar?.textContent).toBe('A');
   });
 
+  it('頭像載不到：退首字；下一則換了頭像就再試', () => {
+    const { container } = render(<PmBubbleHost uid="me" />);
+    const push = (unreadCount: number, peerAvatar: string) => {
+      act(() => { lastOnChange?.([makeThread({ unreadCount, peerName: 'Alice', peerAvatar })]); });
+      act(() => { vi.advanceTimersByTime(400); });
+    };
+    const avatar = () => container.querySelector('.pm-incoming-avatar')!;
+    push(0, 'https://x/gone.png');
+    push(1, 'https://x/gone.png');
+    fireEvent.error(avatar().querySelector('img')!);
+    expect(avatar().querySelector('img')).toBeNull();
+    expect(avatar().textContent).toBe('A');
+    push(2, 'https://x/new.png');
+    expect(avatar().querySelector('img')?.getAttribute('src')).toBe('https://x/new.png');
+  });
+
   it('有 peerAvatar 時渲染 lazy / async / no-referrer 圖', () => {
     const { container } = render(<PmBubbleHost uid="me" />);
     act(() => {

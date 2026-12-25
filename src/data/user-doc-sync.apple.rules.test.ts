@@ -108,7 +108,7 @@ describe.skipIf(process.env.RUN_FIRESTORE_RULES_TESTS !== '1')('Apple 會員 × 
     await testing.assertSucceeds(sdk.updateDoc(sdk.doc(mine(), 'users', UID), { displayName: checked.name, updatedAt: now() }));
     const comment = sdk.doc(mine(), 'events', 'e1', 'comments', 'c1');
     await testing.assertFails(sdk.setDoc(comment, buildCommentPayload('e1', before, '留言', false, now(), now())));
-    // 畫面上的本人資料＝renameViewer 換上的新名字。
+    // 畫面上的本人資料＝patchViewer 換上的新名字。
     const me = getEventCommentAuthor({ uid: UID, displayName: checked.name, pictureUrl: null } as never);
     await testing.assertSucceeds(sdk.setDoc(comment, buildCommentPayload('e1', me, '留言', false, now(), now())));
     await testing.assertSucceeds(sdk.setDoc(sdk.doc(comment, 'replies', 'r1'), buildReplyPayload('e1', 'c1', me, '回覆', now(), now())));
