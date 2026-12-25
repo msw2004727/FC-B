@@ -3,7 +3,7 @@
   "minBuild": 202612071902,
   "sportPrefs": true,
   "accountDeletion": true,
-  "iosAppleLogin": false,
+  "iosAppleLogin": true,
   "textCheck": true,
   "usage": "on",
   "googleMapsBrowserApiKey": "AIzaSyC8WM_kVkxKe3lwhg0rGF7LHfHrRrPU-uo",
