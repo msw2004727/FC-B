@@ -4,7 +4,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   ref: vi.fn(), uploadString: vi.fn(), getDownloadURL: vi.fn(), targets: vi.fn(),
-  call: vi.fn(), getIdToken: vi.fn(), picture: 'https://img.example/old.webp' as string | undefined, uid: 'U-1',
+  call: vi.fn(), getIdToken: vi.fn(), picture: 'https://img.example/old.webp' as string | undefined, uid: 'U-1', offline: false,
+  snap: (reference: unknown[], fromCache: boolean) => ({
+    id: mocks.uid,
+    metadata: { fromCache },
+    exists: () => reference[1] === 'users' && reference.length === 3,
+    data: () => ({ displayName: '小傑', role: 'user', teamIds: [], pictureUrl: mocks.picture }),
+  }),
 }));
 vi.mock('firebase/storage', () => ({ ref: mocks.ref, uploadString: mocks.uploadString, getDownloadURL: mocks.getDownloadURL }));
 vi.mock('@/data/storage', () => ({ getStorageUploadTargets: mocks.targets }));
@@ -18,17 +24,18 @@ vi.mock('firebase/firestore', () => ({
   doc: vi.fn((...parts: unknown[]) => parts),
   query: vi.fn((...parts: unknown[]) => parts),
   where: vi.fn((...parts: unknown[]) => parts),
-  getDoc: vi.fn(async (reference: unknown[]) => ({
-    exists: () => reference[1] === 'users',
-    data: () => ({ displayName: '小傑', role: 'user', teamIds: [], pictureUrl: mocks.picture }),
-  })),
+  limit: vi.fn((...parts: unknown[]) => parts),
+  getDoc: vi.fn(async (reference: unknown[]) => mocks.snap(reference, mocks.offline)),
+  getDocFromCache: vi.fn(async (reference: unknown[]) => mocks.snap(reference, true)),
   getDocs: vi.fn(async () => ({ docs: [] })),
 }));
 
 import { emit } from '@/core/events';
 import { getEventCommentAuthor } from '@/features/events/data/identity-snapshot';
 import { AvatarReloginError, clearMainAvatar, uploadMainAvatarDataUrl } from './main-avatar';
-import { useViewer, type ViewerView } from './viewer';
+import { claimOwn, peekOwn, rememberOwn } from './own-profile-memory';
+import { loadOwnUserProfile, loadOwnUserProfileFromCache, type UserProfile } from './profile-model';
+import { requestViewerRefresh, useViewer, type ViewerView } from './viewer';
 
 const DATA = 'data:image/webp;base64,AAAA';
 const NEW_URL = 'https://img.example/new.webp';
@@ -48,6 +55,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.spyOn(Date, 'now').mockReturnValue(1766600000000);
   mocks.uid = 'U-1';
+  mocks.offline = false;
   mocks.picture = 'https://img.example/old.webp';
   mocks.targets.mockResolvedValue([{ bucket: 'gs://primary-bucket', service: primary }, { bucket: 'gs://default-bucket', service: fallback }]);
   mocks.ref.mockImplementation((_service: unknown, fullPath: string) => ({ fullPath }));
@@ -145,5 +153,69 @@ describe('換完當下的本人資料', () => {
     await act(async () => { finish(); await pending; });
     expect(viewer.uid).toBe('U-2');
     expect(viewer.pictureUrl).toBe('https://img.example/other.webp');
+  });
+});
+
+// 連不上 Firestore 時 getDoc 會回本機快取（metadata.fromCache），快取裡還是換之前的會員文件。
+describe('換完後重讀到舊的本機快取', () => {
+  const OLD_URL = 'https://img.example/old.webp';
+  const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+  const own = async () => (await loadOwnUserProfile('U-1'))?.['pictureUrl'];
+  const cached = async () => (await loadOwnUserProfileFromCache('U-1'))?.['pictureUrl'];
+  const open = async () => {
+    render(<Probe />);
+    await screen.findByText(`U-1:${OLD_URL}`);
+    mocks.offline = true;
+  };
+
+  it.each([
+    ['上傳', () => uploadMainAvatarDataUrl('U-1', DATA), NEW_URL],
+    ['清除', () => clearMainAvatar('U-1'), ''],
+  ])('%s：手上的本人資料與個人頁都維持新的', async (_label, change, expected) => {
+    await open();
+    await act(async () => { await change(); });
+    await settle();
+    expect(viewer.pictureUrl).toBe(expected);
+    act(() => requestViewerRefresh());
+    await settle();
+    expect(viewer.pictureUrl).toBe(expected);
+    expect(commentPhoto()).toBe(expected);
+    expect([await own(), await cached()]).toEqual([expected, expected]);
+  });
+
+  it('伺服器給的一律照用；跟上之後，快取裡更新的頭像也照用', async () => {
+    await open();
+    await act(async () => { await uploadMainAvatarDataUrl('U-1', DATA); });
+    mocks.offline = false;
+    mocks.picture = NEW_URL;
+    expect(await own()).toBe(NEW_URL);
+    mocks.offline = true;
+    mocks.picture = 'https://img.example/other-device.webp';
+    expect([await own(), await cached()]).toEqual([mocks.picture, mocks.picture]);
+  });
+
+  it('伺服器上是別的頭像：不拿剛存的蓋過去', async () => {
+    await open();
+    await act(async () => { await uploadMainAvatarDataUrl('U-1', DATA); });
+    await settle(); // 前一次重讀跑完再發下一次：同時動態載入 mock 模組時 vitest 會給到真模組。
+    mocks.offline = false;
+    mocks.picture = 'https://img.example/other-device.webp';
+    act(() => requestViewerRefresh());
+    await settle();
+    expect(viewer.pictureUrl).toBe(mocks.picture);
+    expect(await own()).toBe(mocks.picture);
+  });
+
+  it('別人的資料不受影響', async () => {
+    await open();
+    await act(async () => { await uploadMainAvatarDataUrl('U-1', DATA); });
+    expect((await loadOwnUserProfile('U-2'))?.['pictureUrl']).toBe(OLD_URL);
+  });
+
+  it('個人頁記住的上一份也換成新頭像，其他欄位不動', async () => {
+    claimOwn('U-1');
+    rememberOwn('U-1', 'profile', { uid: 'U-1', name: '小傑', region: '台北市', pictureUrl: OLD_URL } as unknown as UserProfile);
+    await uploadMainAvatarDataUrl('U-1', DATA);
+    expect(peekOwn('U-1', 'profile')?.value).toMatchObject({ name: '小傑', region: '台北市', pictureUrl: NEW_URL });
   });
 });

@@ -4,6 +4,7 @@
 import { callFn } from '@/data/callables';
 import { getFirebase } from '@/data/firebase';
 import { uploadAvatarDataUrl, type UploadedAvatar } from './identity-avatar';
+import { peekOwn, rememberOwn } from './own-profile-memory';
 import { patchViewer } from './viewer';
 
 export const MAIN_AVATAR_MAX_BYTES = 20 * 1024 * 1024;
@@ -36,6 +37,13 @@ async function refreshSignIn(uid: string): Promise<void> {
   await user.getIdToken(true);
 }
 
+/** 換掉手上的本人資料；離開個人頁後才完成時，再進來先畫的也要是新頭像。 */
+function applySaved(uid: string, pictureUrl: string): void {
+  const own = peekOwn(uid, 'profile');
+  if (own) rememberOwn(uid, 'profile', { ...own.value, pictureUrl });
+  patchViewer(uid, { pictureUrl });
+}
+
 /** 回傳後端存好的網址。手上的本人資料在回傳前就換好，接著送出的留言才會和會員文件一致。 */
 export async function uploadMainAvatarDataUrl(uid: string, dataUrl: string): Promise<string> {
   if (!uid) throw new Error('[main-avatar] uid is required');
@@ -46,11 +54,11 @@ export async function uploadMainAvatarDataUrl(uid: string, dataUrl: string): Pro
   }
   if (uploaded === 'denied') throw new AvatarReloginError('[main-avatar] upload denied');
   const { avatarUrl } = await callFn('commitMainIdentityAvatar', uploaded);
-  patchViewer(uid, { pictureUrl: avatarUrl });
+  applySaved(uid, avatarUrl);
   return avatarUrl;
 }
 
 export async function clearMainAvatar(uid: string): Promise<void> {
   await callFn('commitMainIdentityAvatar', { clear: true });
-  patchViewer(uid, { pictureUrl: '' });
+  applySaved(uid, '');
 }

@@ -123,6 +123,7 @@ vi.mock('../components/legacy/LegacyActivityRecordsCard', () => ({ LegacyActivit
 
 import { setLocale } from '@/i18n/i18n';
 import { getToasts, toast } from '@/ui/Toast';
+import { stubReducedMotion, watchActionRing } from '@/ui/action-ring-test-utils';
 import { clearOwnProfileMemory } from '../data/own-profile-memory';
 import ProfilePage from './ProfilePage';
 
@@ -292,7 +293,8 @@ describe('改暱稱', () => {
 
 describe('換頭像', () => {
   const picture = () => card()!.querySelector('img')?.getAttribute('src') ?? null;
-  const button = (name: string) => screen.getByText<HTMLButtonElement>(name);
+  const button = (name: string) => screen.getByText(name).closest('button')!;
+  const ringing = (name: string) => button(name).classList.contains('is-collapsed');
   const messages = () => getToasts().map((x) => x.message);
   const pick = async (file: File) => {
     const files = card()!.querySelector<HTMLInputElement>('input[type="file"]')!;
@@ -338,6 +340,7 @@ describe('換頭像', () => {
     await waitFor(() => expect(messages()).toEqual(['頭像已更新']));
     expect(viewerState.patch.mock.calls).toEqual([[viewerState.uid, { pictureUrl: NEW }]]);
     expect(shownAtPatch).toEqual([]);
+    await waitFor(() => expect(button('上傳頭像').disabled).toBe(false));
     expect(picture()).toBe(NEW);
     expect(input()!.value).toBe('打到一半');
     expect(firestore.updateDoc).not.toHaveBeenCalled();
@@ -351,6 +354,70 @@ describe('換頭像', () => {
     expect(picture()).toBeNull();
     expect(card()!.querySelector('.profile-identity-avatar')!.textContent).toBe('打');
     expect(button('清除頭像').disabled).toBe(true);
+  });
+
+  it.each([
+    ['上傳頭像', '上傳中...', '清除頭像', '頭像已更新'],
+    ['清除頭像', '清除頭像', '上傳頭像', '頭像已清除'],
+  ])('%s：只有按的那顆轉圈，成功打勾後展開、才提示', async (name, busyName, other, message) => {
+    let commit!: () => void;
+    avatar.call.mockImplementation((_name: string, request: object) => new Promise((resolve) => {
+      commit = () => resolve({ success: true, avatarUrl: 'clear' in request ? '' : NEW });
+    }));
+    await open();
+    const watch = watchActionRing();
+    if (name === '上傳頭像') await upload();
+    else fireEvent.click(button(name));
+    await waitFor(() => expect(ringing(busyName)).toBe(true));
+    expect(button(busyName).getAttribute('aria-label')).toBe(busyName);
+    expect(button(busyName).getAttribute('aria-busy')).toBe('true');
+    expect([ringing(other), ringing('儲存')]).toEqual([false, false]);
+    await waitFor(() => expect(avatar.call).toHaveBeenCalled());
+    await act(async () => { commit(); });
+    await waitFor(() => expect(button(busyName).querySelector('.signup-ring-check')).not.toBeNull());
+    expect(messages()).toEqual([]);
+    await waitFor(() => expect(messages()).toEqual([message]));
+    await waitFor(() => expect(document.querySelector('.action-ring-btn')).toBeNull());
+    expect(watch.seen.has('check')).toBe(true);
+    expect(button('儲存').disabled).toBe(false);
+    watch.stop();
+  });
+
+  it.each([['上傳頭像', '上傳中...'], ['清除頭像', '清除頭像']])('%s失敗：不打勾、轉圈停下、可以再按', async (name, busyName) => {
+    let refuse!: () => void;
+    avatar.call.mockReturnValue(new Promise((_resolve, reject) => { refuse = () => reject(new Error('x')); }));
+    await open();
+    const watch = watchActionRing();
+    if (name === '上傳頭像') await upload();
+    else fireEvent.click(button(name));
+    await waitFor(() => expect(ringing(busyName)).toBe(true));
+    await waitFor(() => expect(avatar.call).toHaveBeenCalled());
+    await act(async () => { refuse(); });
+    await waitFor(() => expect(messages()).toEqual(['頭像更新失敗，請稍後再試']));
+    await waitFor(() => expect(document.querySelector('.action-ring-btn')).toBeNull());
+    expect(watch.seen.has('check')).toBe(false);
+    expect(button(name).disabled).toBe(false);
+    watch.stop();
+  });
+
+  it('減少動態：不轉圈，上傳中照樣有字', async () => {
+    stubReducedMotion();
+    try {
+      let commit!: () => void;
+      avatar.call.mockReturnValue(new Promise((resolve) => { commit = () => resolve({ success: true, avatarUrl: NEW }); }));
+      await open();
+      const watch = watchActionRing();
+      await upload();
+      await waitFor(() => expect(avatar.call).toHaveBeenCalled());
+      expect(button('上傳中...').disabled).toBe(true);
+      await act(async () => { commit(); });
+      await waitFor(() => expect(messages()).toEqual(['頭像已更新']));
+      expect(button('上傳頭像').disabled).toBe(false);
+      expect(watch.seen.size).toBe(0);
+      watch.stop();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('頭像載不到：顯示首字', async () => {
@@ -372,7 +439,7 @@ describe('換頭像', () => {
     await waitFor(() => expect(messages()).toEqual([message]));
     expect(picture()).toBe(OLD);
     expect(viewerState.patch).not.toHaveBeenCalled();
-    expect(button('上傳頭像').disabled).toBe(false);
+    await waitFor(() => expect(button('上傳頭像').disabled).toBe(false));
   });
 
   it('權限被拒後換新憑證成功：正常完成', async () => {
@@ -407,5 +474,10 @@ describe('換頭像', () => {
     await settle();
     expect(viewerState.patch).toHaveBeenCalledWith(viewerState.uid, { pictureUrl: NEW });
     expect(messages()).toEqual([]);
+    // 再進來時伺服器還沒回：先畫的也是新頭像。
+    firestore.getDoc.mockReturnValue(new Promise(() => undefined));
+    render(<ProfilePage />);
+    await waitFor(() => expect(card()).toBeTruthy());
+    expect(picture()).toBe(NEW);
   });
 });

@@ -46,6 +46,8 @@ export function NicknameCard({ uid, current, pictureUrl, disabled, onSaved }: {
   /** 送出前檢查擋下：沒有儲存，字留在框內。 */
   const [held, setHeld] = useState<TextHold | null>(null);
   const ring = useActionRingControl();
+  const uploadRing = useActionRingControl();
+  const clearRing = useActionRingControl();
   const inputRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const alive = useRef(true);
@@ -119,19 +121,23 @@ export function NicknameCard({ uid, current, pictureUrl, disabled, onSaved }: {
   /** 上傳（帶裁好的圖）或清除。失敗時畫面維持原本的頭像。 */
   async function changeAvatar(dataUrl: string | null): Promise<void> {
     if (!text || busy) return;
+    const avatarRing = dataUrl === null ? clearRing : uploadRing;
     setAvatarBusy(dataUrl === null ? 'clear' : 'upload');
+    avatarRing.start();
     try {
       let next = '';
       if (dataUrl === null) await clearMainAvatar(uid);
       else next = await uploadMainAvatarDataUrl(uid, dataUrl);
       if (!alive.current) return;
       onSaved({ pictureUrl: next });
+      if (!(await avatarRing.succeed())) return;
       toast.show({ message: text(next ? 'nickname.avatarSaved' : 'nickname.avatarCleared') });
     } catch (error) {
       if (!alive.current) return;
       const key = error instanceof AvatarReloginError ? 'avatarRelogin' : 'avatarFailed';
       toast.show({ message: text(`nickname.${key}`), tone: 'error' });
     } finally {
+      avatarRing.fail();
       if (alive.current) setAvatarBusy(null);
     }
   }
@@ -211,12 +217,26 @@ export function NicknameCard({ uid, current, pictureUrl, disabled, onSaved }: {
       {editing && held && <held.Note id="nickname-held" code={held.code} />}
       {editing && (
         <div class="nickname-avatar-actions">
-          <button type="button" class="outline-btn" disabled={busy} onClick={() => fileRef.current?.click()}>
+          <ActionRingButton
+            control={uploadRing}
+            busyLabel={text('nickname.avatarUploading')}
+            type="button"
+            class="outline-btn"
+            disabled={busy}
+            onClick={() => fileRef.current?.click()}
+          >
             {text(avatarBusy === 'upload' ? 'nickname.avatarUploading' : 'nickname.avatarUpload')}
-          </button>
-          <button type="button" class="outline-btn" disabled={busy || !pictureUrl} onClick={() => void changeAvatar(null)}>
+          </ActionRingButton>
+          <ActionRingButton
+            control={clearRing}
+            busyLabel={text('nickname.avatarClear')}
+            type="button"
+            class="outline-btn"
+            disabled={busy || !pictureUrl}
+            onClick={() => void changeAvatar(null)}
+          >
             {text('nickname.avatarClear')}
-          </button>
+          </ActionRingButton>
           <input
             ref={fileRef}
             type="file"

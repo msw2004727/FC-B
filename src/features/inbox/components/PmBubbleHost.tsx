@@ -37,6 +37,7 @@ interface BubbleState {
  */
 export function PmBubbleHost({ uid }: { uid: string | null }): JSX.Element | null {
   const [bubble, setBubble] = useState<BubbleState | null>(null);
+  const [badAvatar, setBadAvatar] = useState<string | null>(null);
   const prevThreadsRef = useRef<PmThread[] | null>(null);
   const latestThreadsRef = useRef<PmThread[]>([]);
   const showTimerRef = useRef<number | null>(null);
@@ -221,7 +222,7 @@ export function PmBubbleHost({ uid }: { uid: string | null }): JSX.Element | nul
       onKeyDown={handleKeyDown}
     >
       <span className="pm-incoming-avatar">
-        {bubble.peerAvatar
+        {bubble.peerAvatar && bubble.peerAvatar !== badAvatar
           ? (
             <img
               src={bubble.peerAvatar}
@@ -229,6 +230,7 @@ export function PmBubbleHost({ uid }: { uid: string | null }): JSX.Element | nul
               loading="lazy"
               decoding="async"
               referrerPolicy="no-referrer"
+              onError={() => setBadAvatar(bubble.peerAvatar)}
             />
           )
           : <span>{(bubble.peerName || '?').slice(0, 1)}</span>}
