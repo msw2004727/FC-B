@@ -4,6 +4,7 @@
 // - 不引用任何資料層模組（callables 會引用本檔，引用 auth／viewer 會形成循環引用）。
 // - 檔名刻意不用 usage／analytics／track，避免被廣告阻擋工具擋掉。
 
+import { isIosApp } from './android-app';
 import { isRouteLoadPending } from './route-load-pending';
 
 /** k＝一般事件（鍵名）；p＝換頁（路由樣板）；r＝伺服器動作有回應；e＝伺服器動作丟錯。 */
@@ -110,7 +111,10 @@ export interface TallyDeps {
   firstRun: () => boolean;
 }
 
-/** 開機只由 main.tsx 呼叫一次（換站遷移之後、頁面 load 之前）。非正式建置或其他網域直接關閉。 */
+/**
+ * 開機只由 main.tsx 呼叫一次（換站遷移之後、頁面 load 之前）。非正式建置或其他網域直接關閉。
+ * iPhone App 內完全不計（補充說明沒有寫這一項）：不排隊、不下載延後檔，之前留在手機上的紀錄清掉。
+ */
 export function startTally(deps: TallyDeps): void {
   const hand = (next: TallySink | null): void => {
     sink = next;
@@ -135,7 +139,16 @@ export function startTally(deps: TallyDeps): void {
       .then((rt) => rt.boot(deps, queue))
       .then(hand, () => hand(null));
   };
-  if (!import.meta.env.PROD || !/^(next\.)?toosterx\.com$/.test(location.hostname)) hand(null);
+  const ios = isIosApp();
+  if (ios) {
+    try {
+      localStorage.removeItem('fcb:usage');
+      sessionStorage.removeItem('fcb:flow');
+    } catch {
+      /* 沒有儲存空間 */
+    }
+  }
+  if (ios || !import.meta.env.PROD || !/^(next\.)?toosterx\.com$/.test(location.hostname)) hand(null);
   // load 之後再等一下，不和首屏搶網路（Safari 沒有 requestIdleCallback，統一用固定時間）。
   else {
     hurry = load;

@@ -357,6 +357,58 @@ describe('core/tally', () => {
     });
   });
 
+  describe('iPhone App 內完全不計', () => {
+    const IOS_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 ToosterXiOS/1.0';
+
+    async function startInApp(ua: string) {
+      vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(ua);
+      localStorage.setItem('fcb:usage', '{"d":"2026-12-25"}');
+      localStorage.setItem('keep', '1');
+      sessionStorage.setItem('fcb:flow', '{"t":1}');
+      const boot = vi.fn(() => null);
+      vi.doMock('./tally-rt', () => ({ boot }));
+      const mod = await import('./tally');
+      mod.startTally({ roleOf: () => null, firstRun: () => false });
+      return { mod, boot };
+    }
+
+    it('不下載延後檔，提早下載也不會；舊紀錄清掉、其他資料不動', async () => {
+      const { mod, boot } = await startInApp(IOS_UA);
+      mod.hurryTally();
+      fireLoad();
+      await advance(60_000);
+      expect(boot).not.toHaveBeenCalled();
+      expect(localStorage.getItem('fcb:usage')).toBeNull();
+      expect(sessionStorage.getItem('fcb:flow')).toBeNull();
+      expect(localStorage.getItem('keep')).toBe('1');
+    });
+
+    it('報名、取消與直接寫入的回傳值和錯誤都是原本那一個，且各執行一次', async () => {
+      const { mod } = await startInApp(IOS_UA);
+      await expectClosed(mod);
+      const err = { code: 'functions/resource-exhausted', details: { code: 'EVENT_FULL' } };
+      for (const name of ['registerForEvent', 'cancelRegistration']) {
+        const res = { status: 'waitlisted' };
+        const ok = vi.fn(async () => res);
+        const bad = vi.fn(async () => { throw err; });
+        expect(await mod.tallyCall(name, { eventId: 'e1' }, ok)).toBe(res);
+        await expect(mod.tallyCall(name, { eventId: 'e1' }, bad)).rejects.toBe(err);
+        expect(await mod.tallyWrite('comment', ok)).toBe(res);
+        await expect(mod.tallyWrite('comment', bad)).rejects.toBe(err);
+        expect(ok).toHaveBeenCalledTimes(2);
+        expect(bad).toHaveBeenCalledTimes(2);
+      }
+    });
+
+    it('一般 iPhone 瀏覽器照常計，紀錄不清', async () => {
+      const { boot } = await startInApp(IOS_UA.replace(' ToosterXiOS/1.0', ' Safari/604.1'));
+      fireLoad();
+      await advance(1500);
+      expect(boot).toHaveBeenCalledTimes(1);
+      expect(localStorage.getItem('fcb:usage')).not.toBeNull();
+    });
+  });
+
   describe('載入時機', () => {
     it('load 後 1500 毫秒才載入', async () => {
       const boot = vi.fn(() => ({ push: vi.fn() }));

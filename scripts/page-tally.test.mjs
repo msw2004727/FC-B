@@ -242,6 +242,7 @@ describe('page-tally-html', () => {
     expectNoSend(await runTally({ reviewer: 'someone' }));
     expectNoSend(await runTally({ reviewerThrows: true }));
     expectNoSend(await runTally({ webdriver: true }));
+    expectNoSend(await runTally({ userAgent: 'Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 Mobile/15E148 ToosterXiOS/1.0' }));
     expectNoSend(await runTally({ userAgent: 'Mozilla/5.0 Chrome/120 Lighthouse/12.0' }));
   });
 
