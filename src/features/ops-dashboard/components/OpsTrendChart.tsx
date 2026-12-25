@@ -2,8 +2,11 @@ import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 
 import type { KpiId } from '../data/ops-metrics';
+import type { JoinedDay } from '../board/board-types';
+import { boardT } from '../board/board-strings';
 import {
   buildTrend,
+  CHART_W,
   formatTrendValue,
   TREND_METRICS,
   type TrendMetric,
@@ -37,7 +40,12 @@ export interface OpsTrendChartProps {
   noshowMonthly: readonly NoShowTrendMonthly[];
   showNoShow: boolean;
   t: OpsT;
+  /** 自訂與「全部」：第一個指標換成參加活動的人數，和關鍵數字同一個指標（活躍用戶過去的值算不回來）。 */
+  joined?: readonly JoinedDay[];
 }
+
+/** 這個寬度以上照實際寬度畫，高度不變；以下照 360 等比縮。 */
+const WIDE = 450;
 
 /**
  * 一張可切指標的內嵌 SVG 折線／面積圖。
@@ -49,12 +57,13 @@ export function OpsTrendChart({
   period,
   asOf,
   periodBlock,
-  daily,
+  daily: rows,
   monthly,
   noshowDaily,
   noshowMonthly,
   showNoShow,
   t,
+  joined,
 }: OpsTrendChartProps): JSX.Element | null {
   const [metric, setMetric] = useState<TrendMetric>('active');
   const [picked, setPicked] = useState<number | null>(null);
@@ -62,7 +71,24 @@ export function OpsTrendChart({
   const metrics = showNoShow ? TREND_METRICS : TREND_METRICS.filter((item) => item !== 'noshow');
   const selected = metrics.includes(metric) ? metric : 'active';
 
+  const days = joined && new Map(joined.map((row) => [row.d, row.users]));
+  const daily = days ? rows.map((row) => ({ ...row, active7: days.get(row.d) ?? null })) : rows;
+  const empty = daily.length === 0 && monthly.length === 0;
+  const box = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(CHART_W);
+  useEffect(() => {
+    const el = box.current;
+    if (!el || typeof ResizeObserver === 'undefined') return undefined;
+    const watch = new ResizeObserver(() => {
+      const now = Math.round(el.getBoundingClientRect().width);
+      setWidth(now >= WIDE ? now : CHART_W);
+    });
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [empty]);
+
   const model = buildTrend({
+    width,
     period,
     metric: selected,
     asOf,
@@ -87,12 +113,12 @@ export function OpsTrendChart({
     setHover(null);
   }, [selectionKey]);
 
-  if (daily.length === 0 && monthly.length === 0) return null;
+  if (empty) return null;
 
   const shown = picked !== null ? picked : hover;
   const shownPoint = shown !== null ? model.points[shown] : undefined;
   const shownValue = shownPoint && shownPoint.value !== null ? shownPoint.value : null;
-  const caliber = model.activeCaliber ? t(model.activeCaliber) : '';
+  const caliber = model.activeCaliber ? (joined ? boardT('joinedDaily') : t(model.activeCaliber)) : '';
   const geom = model.geom;
 
   const activate = (index: number): void => {
@@ -101,7 +127,7 @@ export function OpsTrendChart({
 
   return (
     <section class="od-card od-trend" data-trend="1" data-trend-status={model.status} data-metric={selected} data-period={period}>
-      <div class="od-trend-metrics" data-count={metrics.length} role="group">
+      <div ref={box} class="od-trend-metrics" data-count={metrics.length} role="group">
         {metrics.map((item) => (
           <button
             key={item}
@@ -110,7 +136,7 @@ export function OpsTrendChart({
             aria-pressed={selected === item}
             onClick={() => setMetric(item)}
           >
-            {t(LABEL[item])}
+            {joined && item === 'active' ? boardT('joined') : t(LABEL[item])}
           </button>
         ))}
       </div>

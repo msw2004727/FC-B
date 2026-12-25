@@ -7,7 +7,7 @@ export const FIXED_RANGES: readonly FixedRange[] = ['d7', 'd30', 'd60', 'd90', '
 /** 起訖都含在內，`YYYY-MM-DD`（台北）。 */
 export interface DateRange { start: string; end: string }
 
-/** 滿 30 天的新會員、30 天內報名過、報名過兩場以上。 */
+/** 滿 30 天的新會員、30 天內報名過、報名過兩場以上（second 包含在 first 裡）。 */
 export interface NewcomerStats { matured: number; first: number; second: number }
 /** 第一場辦完滿 30 天的主辦人、30 天內又辦了一場的。 */
 export interface HostReturnStats { matured: number; again: number }
@@ -17,12 +17,16 @@ export type SlotKey = 'wd.am' | 'wd.pm' | 'wd.night' | 'we.am' | 'we.pm' | 'we.n
 interface SupplyCell { sport: string; region: string; slot: SlotKey; events: number }
 export interface ShortCell extends SupplyCell { waiting: number }
 export interface LooseCell extends SupplyCell { fillPct: number }
-export interface SupplyStats { short: ShortCell[]; loose: LooseCell[] }
+/** cells＝達 5 場、可以下結論的格數；0 代表場次還太少，和「有達標但沒有符合的活動」不同。 */
+export interface SupplyStats { cells: number; short: ShortCell[]; loose: LooseCell[] }
 
 /** capped＝有設名額的場次；waited＝排過候補的人次。 */
 export interface CapacityStats { capped: number; full: number; waited: number; promoted: number }
-/** 3 天以上、1～3 天、2～24 小時、2 小時內；refilledPct＝取消後仍額滿，樣本不夠為 null。 */
+/** 3 天前、1～3 天、2～24 小時、2 小時內；refilledPct＝取消後仍額滿，樣本不夠為 null。 */
 export interface CancelStats { buckets: [number, number, number, number]; refilledPct: number | null }
+
+/** 自訂與「全部」的趨勢用：當天有簽到的不重複人數；null＝那天沒有彙總，線會斷開。 */
+export interface JoinedDay { d: string; users: number | null }
 
 export interface OpsInsights {
   newcomer: NewcomerStats | null;

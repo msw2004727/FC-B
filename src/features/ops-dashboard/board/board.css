@@ -25,15 +25,19 @@
 .ops-dash .bd-card p.bd-empty { padding: var(--space-2) 0; }
 .ops-dash .bd-big { font-family: var(--font-display); font-size: var(--font-size-title-lg); font-weight: 600; line-height: 1.15; color: var(--text-primary); white-space: nowrap; font-variant-numeric: tabular-nums; }
 
-/* 新會員、主辦人：大數字在上，圖在下 */
+/* 主辦人：大數字在上，圖在下；新會員：上下兩段漏斗 */
 .ops-dash .bd-duo { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--space-4); }
 .ops-dash .bd-duo > div { display: grid; gap: var(--space-1); min-width: 0; }
 .ops-dash .bd-duo .bd-big { font-size: var(--font-size-display); }
 .ops-dash .bd-duo span { font-size: var(--font-size-body-sm); color: var(--text-secondary); white-space: nowrap; }
 .ops-dash .bd-duo em { margin-left: var(--space-2); font-style: normal; font-variant-numeric: tabular-nums; color: var(--text-primary); }
-.ops-dash .bd-nest { position: relative; height: 12px; margin-top: var(--space-4); border-radius: var(--radius-xs); background: var(--bg-elevated); overflow: hidden; }
-.ops-dash .bd-nest i { position: absolute; inset: 0 auto 0 0; background: color-mix(in srgb, var(--accent) 38%, var(--bg-card)); }
-.ops-dash .bd-nest i + i { background: var(--accent); }
+.ops-dash .bd-funnel { display: grid; gap: var(--space-3); }
+.ops-dash .bd-funnel li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: var(--space-1) var(--space-3); }
+.ops-dash .bd-funnel span { font-size: var(--font-size-body-sm); color: var(--text-secondary); white-space: nowrap; }
+.ops-dash .bd-funnel em { margin-left: var(--space-2); font-style: normal; font-variant-numeric: tabular-nums; color: var(--text-primary); }
+.ops-dash .bd-funnel li > i { grid-column: 1 / -1; height: 8px; border-radius: var(--radius-xs); background: var(--bg-elevated); overflow: hidden; }
+.ops-dash .bd-funnel i i { display: block; height: 100%; background: color-mix(in srgb, var(--accent) 45%, var(--bg-card)); }
+.ops-dash .bd-funnel li + li i i { background: var(--accent); }
 .ops-dash .bd-dots { display: grid; grid-template-columns: repeat(10, 12px); justify-content: space-between; margin-top: var(--space-4); }
 .ops-dash .bd-dots i { width: 12px; height: 12px; border-radius: 50%; background: var(--accent); }
 .ops-dash .bd-dots i[data-on="0"] { background: var(--bg-elevated); box-shadow: inset 0 0 0 1px var(--border); }
@@ -103,5 +107,4 @@
 @media (min-width: 800px) {
   .ops-dash .bd-pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ops-dash .bd-pair > .bd-card { display: flex; flex-direction: column; }
-  .ops-dash .bd-lines { flex: 1; }
 }

@@ -25,28 +25,21 @@ function BoardCard({ name, title, base, children }: { name: string; title: strin
 
 const Empty = ({ text = t('notEnough') }: { text?: string }): JSX.Element => <p class="bd-empty">{text}</p>;
 
-/** 一條長條代表全部新會員，深色一段段往左縮：報名過、報名兩場以上。 */
+/** 上下兩段漏斗，同一個起點、同一把尺：兩場以上那段比較短，看得出是報名過的一部分。 */
 export function NewcomerCard({ stats }: { stats: NewcomerStats | null }): JSX.Element {
   if (!stats || stats.matured === 0) return <BoardCard name="newcomer" title={t('newcomer')}><Empty /></BoardCard>;
-  const { matured, first, second } = stats;
-  const a = ratio(first, matured);
-  const b = ratio(second, matured);
+  const steps = (['first', 'second'] as const).map((key) => ({ key, count: stats[key], pct: ratio(stats[key], stats.matured) }));
   return (
-    <BoardCard name="newcomer" title={t('newcomer')} base={t('newcomer.base', { count: shown(matured) })}>
-      <div class="bd-duo">
-        {([['first', a, first], ['second', b, second]] as const).map(([key, pct, count]) => (
-          <div key={key}>
-            <b class="bd-big">{pct === null ? shown(count) : pctText(pct)}</b>
+    <BoardCard name="newcomer" title={t('newcomer')} base={t('newcomer.base', { count: shown(stats.matured) })}>
+      <ol class="bd-funnel">
+        {steps.map(({ key, count, pct }) => (
+          <li key={key}>
             <span>{t(`newcomer.${key}`)}{pct !== null && <em>{t('people', { count: shown(count) })}</em>}</span>
-          </div>
+            <b class="bd-big">{pct === null ? shown(count) : pctText(pct)}</b>
+            {pct !== null && <i aria-hidden="true"><i style={{ width: `${pct}%` }} /></i>}
+          </li>
         ))}
-      </div>
-      {a !== null && (
-        <div class="bd-nest" aria-hidden="true">
-          <i style={{ width: `${a}%` }} />
-          {b !== null && <i style={{ width: `${b}%` }} />}
-        </div>
-      )}
+      </ol>
     </BoardCard>
   );
 }
@@ -92,10 +85,11 @@ function SupplyList({ title, column, empty, cells }: { title: string; column: st
 }
 
 export function SupplyCard({ stats }: { stats: SupplyStats | null }): JSX.Element {
+  const enough = stats !== null && stats.cells > 0;
   return (
     <section class="od-card bd-card bd-supplies" data-board="supply">
-      <SupplyList title={t('short')} column={t('short.col')} empty={stats ? t('short.empty') : t('notEnough')} cells={(stats?.short ?? []).map((cell) => ({ cell, value: shown(cell.waiting) }))} />
-      <SupplyList title={t('loose')} column={t('loose.col')} empty={stats ? t('loose.empty') : t('notEnough')} cells={(stats?.loose ?? []).map((cell) => ({ cell, value: `${cell.fillPct}%` }))} />
+      <SupplyList title={t('short')} column={t('short.col')} empty={enough ? t('short.empty') : t('notEnough')} cells={(stats?.short ?? []).map((cell) => ({ cell, value: shown(cell.waiting) }))} />
+      <SupplyList title={t('loose')} column={t('loose.col')} empty={enough ? t('loose.empty') : t('notEnough')} cells={(stats?.loose ?? []).map((cell) => ({ cell, value: `${cell.fillPct}%` }))} />
     </section>
   );
 }

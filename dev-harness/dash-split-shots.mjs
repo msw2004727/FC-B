@@ -29,12 +29,12 @@ for (const [name, query] of PAGES) {
       const bad = await page.evaluate(() => {
         const out = [];
         if (document.documentElement.scrollWidth !== innerWidth) out.push(`scrollWidth ${document.documentElement.scrollWidth}`);
-        for (const el of document.querySelectorAll('.bd-range *, .bd-card *, .od-kpi *, .ua-tabs button')) {
+        for (const el of document.querySelectorAll('.bd-range *, .bd-card *, .od-kpi *, .od-trend-metrics button, .od-a-attn *, .od-a-cost *, .ua-tabs button')) {
           if (![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
           const range = document.createRange();
           range.selectNodeContents(el);
           const rects = [...range.getClientRects()].filter((r) => r.width > 1);
-          const box = el.closest('.bd-card, .bd-range, .od-kpi, .ua-tabs').getBoundingClientRect();
+          const box = el.closest('.od-card, .bd-range, .od-kpi, .ua-tabs').getBoundingClientRect();
           const pad = el.closest('.bd-card') ? 15 : 0;
           if (rects.some((r) => r.right > box.right - pad + 0.5)) out.push(`超出：${el.textContent}`);
           const own = el.getBoundingClientRect();
@@ -42,10 +42,12 @@ for (const [name, query] of PAGES) {
           if (el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).display !== 'inline') out.push(`截字：${el.textContent}`);
           if (el.children.length === 0 && new Set(rects.map((r) => Math.round(r.top))).size > 1) out.push(`斷行：${el.textContent}`);
         }
-        for (const row of document.querySelectorAll('.bd-cols, .bd-duo, .bd-legend, .bd-seg')) {
+        for (const row of document.querySelectorAll('.bd-cols, .bd-duo, .od-trend-metrics, .bd-legend, .bd-seg')) {
           const boxes = [...row.querySelectorAll('span, button, b, em')].filter((e) => e.children.length === 0 && e.textContent).map((e) => { const g = document.createRange(); g.selectNodeContents(e); return [e.textContent, g.getBoundingClientRect()]; });
           for (const [i, [ta, x]] of boxes.entries()) for (const [tb, y] of boxes.slice(i + 1)) if (Math.min(x.right, y.right) - Math.max(x.left, y.left) > -3 && Math.min(x.bottom, y.bottom) - Math.max(x.top, y.top) > 4) out.push(`相疊：${ta}/${tb}`);
         }
+        const axis = [...document.querySelectorAll('.od-trend-axis')].map((e) => [e.textContent, e.getBoundingClientRect()]);
+        for (const [i, [ta, x]] of axis.entries()) for (const [tb, y] of axis.slice(i + 1)) if (Math.min(x.right, y.right) - Math.max(x.left, y.left) > -3 && Math.min(x.bottom, y.bottom) - Math.max(x.top, y.top) > 4) out.push(`相疊：${ta}/${tb}`);
         for (const b of document.querySelectorAll('.bd-range button, .bd-range input')) if (b.getBoundingClientRect().height < 43.5) out.push(`矮於 44：${b.textContent}`);
         return out;
       });

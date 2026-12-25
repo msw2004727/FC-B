@@ -103,6 +103,8 @@ export interface BuildTrendInput {
   monthly: readonly TrendMonthly[];
   noshowDaily: readonly NoShowTrendDaily[];
   noshowMonthly: readonly NoShowTrendMonthly[];
+  /** 畫布寬；寬螢幕給實際寬度，圖就不會跟著等比長高。 */
+  width?: number;
 }
 
 interface DayRow {
@@ -626,11 +628,11 @@ function r1(n: number): number {
   return Math.round(n * 10) / 10;
 }
 
-function layout(points: readonly TrendPoint[], scale: AxisScale, unit: TrendUnit, labelIndexes: number[]): TrendGeom {
+function layout(points: readonly TrendPoint[], scale: AxisScale, unit: TrendUnit, labelIndexes: number[], width: number): TrendGeom {
   const longest = Math.max(...scale.ticks.map((tick) => formatTrendValue(tick, unit).length), 1);
   const gutter = Math.min(108, Math.max(36, 14 + longest * 6.3));
   const plotLeft = gutter + 4;
-  const plotRight = CHART_W - 14;
+  const plotRight = width - 14;
   const plotTop = 12;
   const plotBottom = CHART_H - 24;
   const span = scale.max - scale.min;
@@ -681,7 +683,7 @@ function layout(points: readonly TrendPoint[], scale: AxisScale, unit: TrendUnit
     else if (points.length > 1 && index === points.length - 1) anchor = 'end';
     return { x: r1(xs[index] ?? 0), y: CHART_H - 8, text: point?.axis ?? '', anchor };
   });
-  return { width: CHART_W, height: CHART_H, plotLeft, plotRight, yTicks, xLabels, linePaths, areaPaths, dots };
+  return { width, height: CHART_H, plotLeft, plotRight, yTicks, xLabels, linePaths, areaPaths, dots };
 }
 
 export function trendUnit(metric: TrendMetric): TrendUnit {
@@ -708,7 +710,9 @@ export function buildTrend(input: BuildTrendInput): TrendModel {
   const scale = unit === 'count'
     ? countScale(Math.max(...values))
     : rateScale(Math.min(...values), Math.max(...values));
-  const labelIndexes = sampleLabelIndexes(trimmed.length, LABEL_BUDGET[input.period]);
+  // 手機寬度放不下 7 個「12/18」這種五個字的日期，隔一天標一個。
+  const tight = input.period === 'd7' && (input.width ?? CHART_W) <= CHART_W && trimmed.some((point) => point.axis.length >= 5);
+  const labelIndexes = sampleLabelIndexes(trimmed.length, tight ? 4 : LABEL_BUDGET[input.period]);
   const segments = valueSegments(trimmed.map((point) => point.value));
   return {
     status: 'ready',
@@ -718,7 +722,7 @@ export function buildTrend(input: BuildTrendInput): TrendModel {
     labelIndexes,
     segments,
     activeCaliber,
-    geom: layout(trimmed, scale, unit, labelIndexes),
+    geom: layout(trimmed, scale, unit, labelIndexes, input.width ?? CHART_W),
   };
 }
 

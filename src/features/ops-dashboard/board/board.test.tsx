@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { OpsKpiGrid } from '../components/OpsKpiGrid';
+import { OpsTrendChart } from '../components/OpsTrendChart';
 import { buildKpis } from '../data/ops-metrics';
 import type { PeriodBlock } from '../data/ops-summary-types';
 import { opsT } from '../ops-strings';
@@ -82,12 +83,18 @@ describe('小數字與分母', () => {
     const { container } = render(<NewcomerCard stats={{ matured: 12, first: 7, second: -1 }} />);
     expect(text(container)).toContain('少於 5');
     expect(text(container)).not.toContain('%');
-    expect(container.querySelector('.bd-nest')).toBeNull();
+    expect(container.querySelector('.bd-funnel i')).toBeNull();
+  });
+
+  it('漏斗：第二段寫明是「其中」，長度照同一個分母', () => {
+    const { container } = render(<NewcomerCard stats={{ matured: 51, first: 31, second: 13 }} />);
+    expect(text(container)).toContain('其中兩場以上13 人25%');
+    expect([...container.querySelectorAll<HTMLElement>('.bd-funnel i i')].map((i) => i.style.width)).toEqual(['61%', '25%']);
   });
 
   it('兩場以上被遮住時，長條也不畫那一段', () => {
     const { container } = render(<NewcomerCard stats={{ matured: 40, first: 20, second: -1 }} />);
-    expect(container.querySelectorAll('.bd-nest i')).toHaveLength(1);
+    expect(container.querySelectorAll('.bd-funnel i i')).toHaveLength(1);
     expect(text(container)).toContain('少於 5');
   });
 
@@ -111,14 +118,22 @@ describe('小數字與分母', () => {
     expect(bars).toEqual(['100%', '0%', '0%', '0%']);
     expect(text(container)).not.toContain('最多');
     rerender(<CancelCard stats={{ buckets: [58, 31, 22, 9], refilledPct: 61 }} />);
-    expect(text(container)).toContain('3 天以前取消最多');
+    expect(text(container)).toContain('3 天前取消最多');
+  });
+
+  it('供需：沒有一格達 5 場時兩份名單都寫資料還不夠，不下「沒有」的結論', () => {
+    const { container } = render(<SupplyCard stats={{ cells: 0, short: [], loose: [] }} />);
+    expect([...container.querySelectorAll('.bd-empty')].map(text)).toEqual(['資料還不夠', '資料還不夠']);
+    cleanup();
+    const met = render(<SupplyCard stats={{ cells: 3, short: [], loose: [] }} />).container;
+    expect([...met.querySelectorAll('.bd-empty')].map(text)).toEqual(['沒有名額不夠的活動', '沒有常開不滿的活動']);
   });
 
   it('供需：還沒資料與沒有符合的活動是兩句不同的話', () => {
     const { container, rerender } = render(<SupplyCard stats={null} />);
     expect(text(container)).toContain('資料還不夠');
-    rerender(<SupplyCard stats={{ short: [], loose: [{ sport: 'badminton', region: '', slot: 'we.am', events: 6, fillPct: 31 }] }} />);
-    expect(text(container)).toContain('沒有排不進去的活動');
+    rerender(<SupplyCard stats={{ cells: 4, short: [], loose: [{ sport: 'badminton', region: '', slot: 'we.am', events: 6, fillPct: 31 }] }} />);
+    expect(text(container)).toContain('沒有名額不夠的活動');
     expect(text(container)).toContain('不限地區・週末上午');
   });
 });
@@ -130,4 +145,21 @@ it('上一期不完整：關鍵數字的變化顯示「—」，第一格換成�
   const { container } = render(<OpsKpiGrid cards={cards} t={opsT} activeLabel="參加活動的人數" />);
   expect(text(container.querySelector('[data-kpi="active"]')!)).toBe('參加活動的人數30—');
   expect(text(container)).not.toMatch(/[▲▼]/);
+});
+
+it('自訂期間的趨勢和關鍵數字用同一個指標：7 天 7 點，缺的那天斷線', () => {
+  const day = (i: number): string => `2026-12-${18 + i}`;
+  const daily = Array.from({ length: 7 }, (_, i) => ({ d: day(i), active7: 99, active30: 99, newUsers: 0, eventsHeld: 0, registrations: 0, completed: 0, counted: 0, countedEvents: 0 }));
+  const chart = (users: (number | null)[]) => (
+    <OpsTrendChart period="d7" asOf={LAST} periodBlock={null} daily={daily} monthly={[]} noshowDaily={[]} noshowMonthly={[]} showNoShow t={opsT} joined={users.map((n, i) => ({ d: day(i), users: n }))} />
+  );
+  const { container, rerender } = render(chart([10, 0, 0, 0, 0, 14, 0]));
+  expect(text(container.querySelector('[data-metric="active"] button, button[data-metric="active"]')!)).toBe('參加活動的人數');
+  expect(text(container)).toContain('每日人數');
+  expect(text(container)).not.toContain('活躍');
+  expect(container.querySelector('svg')!.getAttribute('data-dots')).toBe('7');
+  expect([...container.querySelectorAll('.od-trend-axis')].map(text).filter((v) => v.includes('/'))).toEqual(['12/18', '12/20', '12/22', '12/24']);
+  rerender(chart([10, 0, 0, null, 0, 14, 0]));
+  expect(container.querySelector('svg')!.getAttribute('data-dots')).toBe('6');
+  expect(container.querySelector('svg')!.getAttribute('data-lines')).toBe('2');
 });

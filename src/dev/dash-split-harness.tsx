@@ -37,46 +37,49 @@ const RANGE = { start: '2026-12-18', end: LAST };
 document.documentElement.setAttribute('data-theme', q.get('theme') === 'dark' ? 'dark' : 'light');
 
 const up = (absText: string) => ({ kind: 'up', unit: 'pct', absText, good: true }) as const;
+// 資料不足：一週只有 2 場，報名 11＋16＝27 人次，簽到 10＋14＝24 人次，其中 1 人兩場都來＝23 人。
 const KPIS: KpiCard[] = thin ? [
-  { id: 'active', value: '31', delta: { kind: 'na' }, sub: null },
+  { id: 'active', value: '23', delta: { kind: 'na' }, sub: null },
   { id: 'new', value: '6', delta: { kind: 'na' }, sub: { kind: 'total', count: 642 } },
   { id: 'held', value: '2', delta: { kind: 'na' }, sub: { kind: 'open', count: 5 } },
   { id: 'regs', value: '27', delta: { kind: 'na' }, sub: { kind: 'perEvent', count: '13.5' } },
-  { id: 'attend', value: '—', delta: { kind: 'na' }, sub: null },
-  { id: 'noshow', value: '—', delta: { kind: 'na' }, sub: null },
+  { id: 'attend', value: '—', delta: { kind: 'na' }, sub: { kind: 'counted', count: 2 } },
+  { id: 'noshow', value: '—', delta: { kind: 'na' }, sub: { kind: 'noshowN', count: 3 } },
 ] : [
-  { id: 'active', value: '186', delta: up('8.8'), sub: { kind: 'share', pct: 29 } },
-  { id: 'new', value: '48', delta: { kind: 'down', unit: 'pct', absText: '5.9', good: false }, sub: { kind: 'total', count: 642 } },
-  { id: 'held', value: '92', delta: up('13.6'), sub: { kind: 'open', count: 14 } },
-  { id: 'regs', value: '1,168', delta: up('9.4'), sub: { kind: 'perEvent', count: '12.7' } },
-  { id: 'attend', value: '88.4%', delta: { kind: 'up', unit: 'pt', absText: '2.1', good: true }, sub: { kind: 'counted', count: 86 } },
-  { id: 'noshow', value: '3.1%', delta: { kind: 'down', unit: 'pt', absText: '1.3', good: true }, sub: { kind: 'noshowN', count: 34 } },
+  { id: 'active', value: '186', delta: up('9'), sub: { kind: 'share', pct: 29 } },
+  { id: 'new', value: '48', delta: { kind: 'down', unit: 'pct', absText: '6', good: false }, sub: { kind: 'total', count: 642 } },
+  { id: 'held', value: '92', delta: up('14'), sub: { kind: 'open', count: 14 } },
+  { id: 'regs', value: '1,168', delta: up('9'), sub: { kind: 'perEvent', count: '12.7' } },
+  { id: 'attend', value: '88%', delta: { kind: 'up', unit: 'pt', absText: '2.1', good: true }, sub: { kind: 'counted', count: 86 } },
+  { id: 'noshow', value: '3%', delta: { kind: 'down', unit: 'pt', absText: '1.3', good: true }, sub: { kind: 'noshowN', count: 34 } },
 ];
 
-const daily: TrendDaily[] = Array.from({ length: 90 }, (_, i) => {
-  const d = new Date(Date.UTC(2026, 11, 24) - (89 - i) * 86_400_000).toISOString().slice(0, 10);
+const dayKey = (back: number): string => new Date(Date.UTC(2026, 11, 24) - back * 86_400_000).toISOString().slice(0, 10);
+const WEEK_REGS = [11, 0, 0, 0, 0, 16, 0];
+const JOINED = [10, 0, 0, 0, 0, 14, 0].map((users, i) => ({ d: dayKey(6 - i), users }));
+const daily: TrendDaily[] = Array.from({ length: thin ? 7 : 90 }, (_, i) => {
   const wave = Math.round(Math.sin(i / 4) * 7);
-  const hidden = thin && i < 87;
-  return {
-    d, active7: hidden ? null : 78 + wave + Math.round(i * 0.3), active30: 170 + wave, newUsers: (i * 7) % 4, eventsHeld: 2 + (i % 3),
-    registrations: 34 + wave, completed: 12, counted: 14, countedEvents: 1,
-  } as TrendDaily;
+  return thin
+    ? { d: dayKey(6 - i), active7: null, active30: null, newUsers: [1, 0, 2, 1, 0, 1, 1][i], eventsHeld: WEEK_REGS[i] ? 1 : 0, registrations: WEEK_REGS[i], completed: JOINED[i]!.users, counted: WEEK_REGS[i], countedEvents: WEEK_REGS[i] ? 1 : 0 } as TrendDaily
+    : { d: dayKey(89 - i), active7: 78 + wave + Math.round(i * 0.3), active30: 170 + wave, newUsers: (i * 7) % 4, eventsHeld: 2 + (i % 3), registrations: 39 + wave, completed: 34, counted: 39, countedEvents: 3 } as TrendDaily;
 });
 
 const INSIGHTS: OpsInsights = thin ? {
   newcomer: { matured: 12, first: 7, second: -1 },
   hosts: null,
-  supply: { short: [], loose: [] },
-  capacity: { capped: 2, full: 1, waited: 0, promoted: 0 },
+  supply: { cells: 0, short: [], loose: [] },
+  capacity: { capped: 2, full: 0, waited: 0, promoted: 0 },
   cancel: { buckets: [6, -1, -1, 0], refilledPct: null },
 } : {
-  newcomer: { matured: 51, first: 33, second: 18 },
+  newcomer: { matured: 51, first: 31, second: 13 },
   hosts: { matured: 24, again: 15 },
+  // 候補 128 人次補上 82，剩 46 人次還在候補，下面三格加起來不超過它。
   supply: {
+    cells: 11,
     short: [
-      { sport: 'badminton', region: '北部', slot: 'wd.night', events: 18, waiting: 64 },
-      { sport: 'football', region: '北部', slot: 'we.am', events: 12, waiting: 37 },
-      { sport: 'volleyball', region: '中部', slot: 'wd.night', events: 7, waiting: 12 },
+      { sport: 'badminton', region: '北部', slot: 'wd.night', events: 18, waiting: 21 },
+      { sport: 'football', region: '北部', slot: 'we.am', events: 12, waiting: 14 },
+      { sport: 'volleyball', region: '中部', slot: 'wd.night', events: 7, waiting: 6 },
     ],
     loose: [
       { sport: 'dodgeball', region: '東部&外島', slot: 'we.pm', events: 5, fillPct: 24 },
@@ -109,9 +112,9 @@ function Ops(): preact.JSX.Element {
           { kind: 'low_fill', key: 'a', title: '週五夜間羽球 新手場', href: '#' },
           { kind: 'stuck', key: 'b', title: '河堤慢跑 8K', href: '#' },
         ]} />}
-        <OpsTrendChart period={thin ? 'd7' : 'd30'} asOf={LAST} periodBlock={null} daily={daily} monthly={[]} noshowDaily={[]} noshowMonthly={[]} showNoShow t={opsT} />
+        <OpsTrendChart period={thin ? 'd7' : 'd30'} asOf={LAST} periodBlock={null} daily={daily} monthly={[]} noshowDaily={[]} noshowMonthly={[]} showNoShow t={opsT} joined={thin ? JOINED : undefined} />
         <InsightCards data={INSIGHTS} />
-        <OpsRankCard kind="events" t={opsT} onOpen={go} rows={(thin ? [['平日羽球 中階場', 16, 24], ['週日足球 友誼賽', 11, 20]] : [['週三羽球 中階場', 24, 24], ['週六足球 五人制', 20, 20], ['河堤慢跑 10K', 27, 30]] as const).map(([title, occupied, max], i) => ({ docId: `e${i}`, title, occupied, max, href: '#' }) as never)} />
+        <OpsRankCard kind="events" t={opsT} onOpen={go} rows={(thin ? [['週三羽球 中階場', 16, 24], ['週五足球 友誼賽', 11, 20]] : [['週三羽球 中階場', 24, 24], ['週六足球 五人制', 20, 20], ['河堤慢跑 10K', 27, 30]] as const).map(([title, occupied, max], i) => ({ docId: `e${i}`, title, occupied, max, href: '#' }) as never)} />
         <OpsRankCard kind="hosts" t={opsT} onOpen={go} rows={(thin ? [['阿哲', 1, 16], ['小安', 1, 11]] : [['阿哲', 14, 286], ['小安', 9, 171], ['大樹', 7, 96]] as const).map(([name, events, registrations], i) => ({ uid: `h${i}`, name, events, registrations, href: '#' }) as never)} />
         <OpsCostCard t={opsT} figures={costFigures({ month: '2026-12', currency: 'TWD', monthToDate: 6420, projected: 8150, prevMonthTotal: 7960, sourceDateKey: LAST } as never)!} />
         <section class="od-card"><button type="button" class="od-entry"><span class="od-entry-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg></span><span class="od-entry-text">{opsT('queryTitle')}</span><svg class="od-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 18l6-6-6-6" /></svg></button></section>

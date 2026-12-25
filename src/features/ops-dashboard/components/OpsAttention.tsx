@@ -2,6 +2,7 @@ import type { JSX } from 'preact';
 import { useState } from 'preact/hooks';
 
 import { visibleAttention, type AttentionRow } from '../data/ops-metrics';
+import { boardT } from '../board/board-strings';
 import type { OpsT } from '../ops-strings';
 
 const CHEVRON = (
@@ -94,6 +95,7 @@ export function OpsAttention({ rows, t, onOpen }: { rows: readonly AttentionRow[
   const { visible, hidden } = visibleAttention(rows, expanded);
   return (
     <section class="od-card od-a-attn">
+      <div class="od-rank-head">{boardT('attention')}</div>
       <ul class="od-attn">
         {visible.map((row) => (
           <li key={row.key}>

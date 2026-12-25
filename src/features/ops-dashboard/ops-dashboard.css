@@ -60,10 +60,16 @@
 }
 
 /* 資訊卡（A .info-card，預覽版：無標題底線） */
-.ops-dash .od-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 8px; padding: var(--space-4); box-shadow: 0 8px 22px rgba(15, 23, 42, .06); min-width: 0; }
+.ops-dash .od-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 8px; padding: .85rem; box-shadow: 0 8px 22px rgba(15, 23, 42, .06); min-width: 0; }
 [data-theme="dark"] .ops-dash .od-card { box-shadow: 0 8px 22px rgba(0, 0, 0, .18); }
 
-/* 需要注意（無標題；使用者內容單行省略） */
+/* 只在兩個儀表板的卡片區用 16px 內距；活動參與查詢頁不在 .od-grid 裡，維持原樣。 */
+.ops-dash .od-grid > .od-card:not(.ua-flow) { padding: var(--space-4); }
+/* 最後一列的列距不再疊在卡片內距上；用負邊界，點擊範圍不變。 */
+.ops-dash .od-a-attn .od-attn,
+.ops-dash .od-a-rank .od-rank { margin-bottom: -.48rem; }
+
+/* 需要注意（使用者內容單行省略） */
 .ops-dash .od-attn { list-style: none; margin: 0; padding: 0; }
 .ops-dash .od-attn li + li { border-top: 1px solid var(--border); }
 .ops-dash .od-attn-row { display: flex; align-items: center; gap: .45rem; width: 100%; min-width: 0; padding: .48rem 0; text-align: left; color: var(--text-primary); white-space: nowrap; }
@@ -182,13 +188,6 @@
 [data-theme="dark"] .ops-dash .od-trend-area { opacity: .3; }
 .ops-dash .od-trend-hit { cursor: pointer; }
 .ops-dash .od-trend-hit:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-/* 圖以 360 為底等比放大：寬螢幕把軸字、線、點縮回來，才不會跟著變粗變大。 */
-@media (min-width: 600px) {
-  .ops-dash .od-trend-axis { font-size: 7.5px; }
-  .ops-dash .od-trend-line,
-  .ops-dash .od-trend-dot { vector-effect: non-scaling-stroke; }
-  .ops-dash .od-trend-dot { r: 2px; }
-}
 @media (min-width: 760px) {
   .ops-dash .od-trend-metrics { grid-template-columns: repeat(6, minmax(min-content, 1fr)); }
   .ops-dash .od-trend-metrics[data-count="5"] { grid-template-columns: repeat(5, minmax(min-content, 1fr)); }
