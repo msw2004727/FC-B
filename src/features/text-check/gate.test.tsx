@@ -4,8 +4,9 @@ import { resolve } from 'node:path';
 import { act, cleanup, render, waitFor } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mock = vi.hoisted(() => ({ call: vi.fn(), report: vi.fn() }));
+const mock = vi.hoisted(() => ({ call: vi.fn(), report: vi.fn(), tally: vi.fn() }));
 vi.mock('@/data/callables', () => ({ callFn: mock.call }));
+vi.mock('@/core/tally', () => ({ tally: mock.tally }));
 vi.mock('@/core/limit-report', () => ({ reportLimitOncePerDay: mock.report }));
 
 import { isSubmitting, _resetSubmitGuardForTest } from '@/core/submit-guard';
@@ -41,6 +42,7 @@ beforeEach(async () => {
   _resetSubmitGuardForTest();
   mock.call.mockReset().mockResolvedValue({ ok: true });
   mock.report.mockReset();
+  mock.tally.mockReset();
   fetchMock.mockReset();
   vi.stubGlobal('fetch', fetchMock);
 });
@@ -304,5 +306,35 @@ describe('文字', () => {
     expect(note.getAttribute('role')).toBe('alert');
     expect(note.textContent).toBe('\u00a0');
     await waitFor(() => expect(note.textContent).toBe(dict('vi').revise));
+  });
+});
+
+describe('擋下的次數', () => {
+  const answer = (code: string) => mock.call.mockResolvedValue({ ok: false, code });
+
+  it.each(['comment', 'reply', 'nickname', 'event', 'team'] as const)('%s：擋一次記一次，只有種類', async (kind) => {
+    flag({ textCheck: true });
+    answer('CONTENT_REVISE');
+    await held(writeWithTextCheck(kind, ['測試文字'], vi.fn()));
+    expect(mock.tally.mock.calls).toEqual([[`tb_${kind}`]]);
+  });
+
+  it('多欄表單：再逐欄問是哪一欄，仍只記一次', async () => {
+    flag({ textCheck: true });
+    answer('CONTENT_BLOCKED');
+    await findHeldField('event', [{ field: 'title', text: '測試文字' }, { field: 'note', text: '測試文字二' }]);
+    expect(checks()).toHaveLength(3);
+    expect(mock.tally.mock.calls).toEqual([['tb_event']]);
+  });
+
+  it('放行、檢查太頻繁、檢查失敗：不記', async () => {
+    flag({ textCheck: true });
+    await writeWithTextCheck('comment', ['測試文字'], async () => undefined);
+    mock.call.mockRejectedValue(Object.assign(new Error('x'), { code: 'functions/resource-exhausted' }));
+    await writeWithTextCheck('comment', ['測試文字'], async () => undefined).catch(() => undefined);
+    await findHeldField('event', [{ field: 'title', text: '測試文字' }]);
+    mock.call.mockRejectedValue(new Error('down'));
+    await writeWithTextCheck('comment', ['測試文字'], async () => undefined);
+    expect(mock.tally).not.toHaveBeenCalled();
   });
 });

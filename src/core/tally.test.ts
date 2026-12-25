@@ -383,6 +383,19 @@ describe('core/tally', () => {
       expect(localStorage.getItem('keep')).toBe('1');
     });
 
+    it('文字被擋也不計：佇列與送出都是空的', async () => {
+      const { mod, boot } = await startInApp(IOS_UA);
+      const beacon = vi.fn(() => true);
+      const fetchMock = vi.fn();
+      vi.stubGlobal('fetch', fetchMock);
+      Object.defineProperty(navigator, 'sendBeacon', { value: beacon, configurable: true });
+      mod.tally('tb_comment');
+      await mod.tallyCall('sendPrivateMessage', {}, async () => { throw { code: 'functions/failed-precondition', details: { code: 'CONTENT_BLOCKED' } }; }).catch(() => undefined);
+      fireLoad();
+      await advance(60_000);
+      expect([boot, beacon, fetchMock].map((fn) => fn.mock.calls.length)).toEqual([0, 0, 0]);
+    });
+
     it('報名、取消與直接寫入的回傳值和錯誤都是原本那一個，且各執行一次', async () => {
       const { mod } = await startInApp(IOS_UA);
       await expectClosed(mod);

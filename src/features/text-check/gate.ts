@@ -6,6 +6,7 @@ import type { ComponentType } from 'preact';
 import { reportLimitOncePerDay } from '@/core/limit-report';
 import { moduleLoadFailedError } from '@/core/module-load-error';
 import { withSubmitting } from '@/core/submit-guard';
+import { tally } from '@/core/tally';
 import type { CheckPublicTextKind } from '@/data/contract/callables';
 
 export const TEXT_CHECK_TIMEOUT_MS = 9000;
@@ -83,6 +84,11 @@ export function isTextCheckActive(): boolean {
   return enabled || !settled;
 }
 
+/** 擋下一次記一次，只有種類；檢查太頻繁不是文字的問題，不記。 */
+function countHeld(kind: CheckPublicTextKind, hold: TextHold): void {
+  if (hold.code !== 'rate') tally(`tb_${kind}`);
+}
+
 /** 逾時、離線、其他錯誤一律放行（伺服器端還有後續處理），每台裝置每天最多回報一次，不帶內文。 */
 async function screen(kind: CheckPublicTextKind, texts: string[]): Promise<TextHold | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -117,7 +123,10 @@ export function writeWithTextCheck<T>(
   return withSubmitting('text-check', async () => {
     await ensureFlag();
     const hold = enabled ? await screen(kind, wanted) : null;
-    if (hold) throw new TextHeldError(hold);
+    if (hold) {
+      countHeld(kind, hold);
+      throw new TextHeldError(hold);
+    }
     return write();
   });
 }
@@ -135,6 +144,7 @@ async function locate<F extends string>(kind: CheckPublicTextKind, fields: { fie
   if (!enabled) return null;
   const hold = await screen(kind, fields.map((item) => item.text));
   if (!hold) return null;
+  countHeld(kind, hold);
   if (fields.length > 1 && hold.code !== 'rate') {
     const each = await Promise.all(fields.map((item) => screen(kind, [item.text])));
     const index = each.findIndex((item) => item !== null && item.code !== 'rate');

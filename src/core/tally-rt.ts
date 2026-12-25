@@ -231,6 +231,14 @@ function countResult(fn: string, sub: readonly unknown[], info: readonly unknown
   if (reached && waitlisted && fn === 'registerForEvent') count('fx_signup_waitlist');
 }
 
+/** 伺服器收到後才檢查文字的動作 → 種類；其他入口在送出前檢查時就記了（text-check/gate.ts）。 */
+const HELD_BY_SERVER: Record<string, string> = {
+  createUserTeam: 'tb_team',
+  editPrivateMessage: 'tb_message',
+  pmGroupAction: 'tb_message',
+  sendPrivateMessage: 'tb_message',
+};
+
 function countError(fn: string, sub: readonly unknown[], info: readonly unknown[]): void {
   const [[code, reason, details, message] = [], [detailsCode, detailsReason] = []] = info as unknown[][];
   const full = actionName(fn, sub);
@@ -239,6 +247,8 @@ function countError(fn: string, sub: readonly unknown[], info: readonly unknown[
     : typeof code === 'string' && REJECTED.has(code.replace(/^functions\//, ''));
   count(`ac_${actionKey(full)}_${rejected ? 'rej' : 'err'}`);
   if (!rejected) return;
+  const held = HELD_BY_SERVER[fn];
+  if (held && (detailsCode === 'CONTENT_BLOCKED' || detailsCode === 'CONTENT_REVISE')) count(held);
   const hit = [reason, details, detailsCode, detailsReason, message].find(isCode);
   why ??= fetch(whyUrl).then((res) => res.json() as Promise<Reasons>);
   void why

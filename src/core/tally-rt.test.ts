@@ -944,3 +944,30 @@ describe('裝置與造訪', () => {
     expect(stored().d).toBe('2027-02-10');
   });
 });
+
+describe('伺服器擋下的文字', () => {
+  const refused = (name: string, detailsCode: string, action?: string): unknown => (
+    ['e', Date.now(), name, [action], [['functions/failed-precondition', undefined, true, '測試文字'], [detailsCode, undefined]]]
+  );
+  const counts = (started: Started): Record<string, number> => {
+    started.hide();
+    return Object.fromEntries(Object.entries(started.sent[0]!.body.n).filter(([key]) => key.startsWith('tb_')));
+  };
+
+  it('私訊、改訊息、群組與建立俱樂部各記一次；送出的只有鍵名與次數', async () => {
+    const started = await start({ uid: null });
+    started.sink!.push(refused('sendPrivateMessage', 'CONTENT_BLOCKED'));
+    started.sink!.push(refused('editPrivateMessage', 'CONTENT_REVISE'));
+    started.sink!.push(refused('pmGroupAction', 'CONTENT_REVISE', 'rename'));
+    started.sink!.push(refused('createUserTeam', 'CONTENT_BLOCKED'));
+    expect(counts(started)).toEqual({ tb_message: 3, tb_team: 1 });
+    expect(JSON.stringify(started.sent)).not.toContain('測試文字');
+  });
+
+  it('其他被拒原因、其他動作不記', async () => {
+    const started = await start({ uid: null });
+    started.sink!.push(refused('sendPrivateMessage', 'RATE_LIMITED'));
+    started.sink!.push(refused('registerForEvent', 'CONTENT_BLOCKED'));
+    expect(counts(started)).toEqual({});
+  });
+});
