@@ -26,7 +26,6 @@
   "moreItems": "ほか{count}項",
   "hostFallback": "主催",
   "active7": "7日活躍",
-  "active30": "30日活躍",
   "rankEvents": "人気活動",
   "rankHosts": "人気主催",
   "rankHostVal": "{events}件 · {regs}人回",

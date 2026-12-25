@@ -57,9 +57,7 @@ function props(patch: Partial<OpsTrendChartProps> = {}): OpsTrendChartProps {
       day('2026-11-07', { active7: 10, newUsers: 1, eventsHeld: 2 }),
       day('2026-11-08', { active7: 14, newUsers: 4, eventsHeld: 5 }),
     ],
-    monthly: [{ m: '2026-11', active30: 32, newUsers: 4, eventsHeld: 5, registrations: 0, completed: 0, counted: 0, countedEvents: 0 }],
     noshowDaily: [],
-    noshowMonthly: [],
     showNoShow: true,
     t: opsT,
     ...patch,
@@ -140,13 +138,17 @@ describe('OpsTrendChart', () => {
     fireEvent.click(root.querySelector('[data-point="2026-11-08"]') as Element);
     expect(root.querySelector('[data-trend-readout]')?.textContent).toContain('2026/11/08 5');
 
-    view.rerender(<OpsTrendChart {...props({ period: 'm12' })} />);
-    expect(root.getAttribute('data-period')).toBe('m12');
+    view.rerender(<OpsTrendChart {...props({
+      period: 'all',
+      range: { unit: 'month', points: [{ d: '2026-10-01', end: '2026-10-31', newUsers: 1, eventsHeld: 2, registrations: 3, completed: 1, counted: 1, countedEvents: 1, joined: -1 }, { d: '2026-11-01', end: '2026-11-08', newUsers: 1, eventsHeld: 6, registrations: 3, completed: 1, counted: 1, countedEvents: 1, joined: 9 }] },
+    })} />);
+    expect(root.getAttribute('data-period')).toBe('all');
     expect(root.getAttribute('data-metric')).toBe('held');
-    expect(root.querySelector('[data-trend-readout]')?.textContent ?? '').not.toContain('日活躍');
+    expect(root.querySelector('[data-trend-readout]')?.textContent ?? '').toBe('');
     fireEvent.click(root.querySelector('[data-metric="active"]') as Element);
-    expect(root.querySelector('[data-trend-readout]')?.textContent).toContain('30 日活躍');
-    expect(root.querySelector('[data-trend-readout]')?.textContent).not.toContain('7 日活躍');
+    expect(root.querySelector('[data-trend-readout]')?.textContent).toBe('每月人數');
+    fireEvent.click(root.querySelector('[data-point="2026-10-01"]') as Element);
+    expect(root.querySelector('[data-trend-readout]')?.textContent).toBe('2026/10 少於 5每月人數');
   });
 
   it('整段全 0 是空狀態；切到有資料的指標才畫線；沒有放鴿子權限不出現該鈕', () => {
@@ -179,7 +181,7 @@ describe('OpsTrendChart', () => {
   });
 
   it('trend 陣列是空的時整塊不顯示', () => {
-    const view = render(<OpsTrendChart {...props({ daily: [], monthly: [] })} />);
+    const view = render(<OpsTrendChart {...props({ daily: [] })} />);
     expect(view.container.querySelector('[data-trend]')).toBeNull();
   });
 
@@ -212,7 +214,7 @@ describe('OpsTrendChart', () => {
   });
 
   it('390／375 三欄與 760 六欄，七語系按鈕與口徑都放得下且沒有手動斷行', () => {
-    const labels: OpsStringKey[] = ['kpi.active', 'kpi.new', 'kpi.held', 'kpi.regs', 'kpi.attend', 'kpi.noshow', 'active7', 'active30'];
+    const labels: OpsStringKey[] = ['kpi.active', 'kpi.new', 'kpi.held', 'kpi.regs', 'kpi.attend', 'kpi.noshow', 'active7'];
     const font = 0.72 * 16;
     const boxes = [
       ['375 三欄', buttonTextBox(375, 3)],
@@ -226,11 +228,11 @@ describe('OpsTrendChart', () => {
         expect(text.includes('\n'), `${locale}.${key}`).toBe(false);
         const width = textPx(text, font);
         for (const [name, box] of boxes) {
-          if (key === 'active7' || key === 'active30') continue;
+          if (key === 'active7') continue;
           expect(width, `${locale}.${key} @ ${name} ${width.toFixed(1)} > ${box.toFixed(1)}`).toBeLessThan(box);
         }
         const row = buttonTextBox(375, 1);
-        if (key === 'active7' || key === 'active30') {
+        if (key === 'active7') {
           expect(width, `${locale}.${key}`).toBeLessThan(row);
         }
       }

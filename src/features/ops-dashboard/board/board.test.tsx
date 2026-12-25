@@ -124,9 +124,9 @@ describe('小數字與分母', () => {
     expect(container.querySelector('.bd-funnel i')).toBeNull();
   });
 
-  it('漏斗：第二段寫明是「其中」，長度照同一個分母', () => {
+  it('漏斗：兩段照同一個分母（全部滿 30 天的新會員）', () => {
     const { container } = render(<NewcomerCard stats={{ matured: 51, first: 31, second: 13 }} />);
-    expect(text(container)).toContain('其中兩場以上13 人25%');
+    expect(text(container)).toContain('報名兩場以上13 人25%');
     expect([...container.querySelectorAll<HTMLElement>('.bd-funnel i i')].map((i) => i.style.width)).toEqual(['61%', '25%']);
   });
 
@@ -156,7 +156,7 @@ describe('小數字與分母', () => {
     expect(bars).toEqual(['100%', '0%', '0%', '0%']);
     expect(text(container)).not.toContain('最多');
     rerender(<CancelCard stats={{ buckets: [58, 31, 22, 9], refilledPct: 61 }} />);
-    expect(text(container)).toContain('3 天前取消最多');
+    expect(text(container)).toContain('3 天以上取消最多');
   });
 
   it('供需：沒有一格達 5 場時兩份名單都寫資料還不夠，不下「沒有」的結論', () => {
@@ -186,13 +186,14 @@ it('上一期不完整：關鍵數字的變化顯示「—」，第一格換成�
 });
 
 it('自訂期間的趨勢和關鍵數字用同一個指標：7 天 7 點，缺的那天斷線', () => {
-  const day = (i: number): string => `2026-12-${18 + i}`;
-  const daily = Array.from({ length: 7 }, (_, i) => ({ d: day(i), active7: 99, active30: 99, newUsers: 0, eventsHeld: 0, registrations: 0, completed: 0, counted: 0, countedEvents: 0 }));
   const chart = (users: (number | null)[]) => (
-    <OpsTrendChart period="d7" asOf={LAST} periodBlock={null} daily={daily} monthly={[]} noshowDaily={[]} noshowMonthly={[]} showNoShow t={opsT} joined={users.map((n, i) => ({ d: day(i), users: n }))} />
+    <OpsTrendChart
+      period="custom" asOf={LAST} periodBlock={null} daily={[]} noshowDaily={[]} showNoShow t={opsT}
+      range={{ unit: 'day', points: users.map((joined, i) => ({ d: `2026-12-${18 + i}`, end: `2026-12-${18 + i}`, newUsers: 0, eventsHeld: 0, registrations: 0, completed: 0, counted: 0, countedEvents: 0, joined })) }}
+    />
   );
   const { container, rerender } = render(chart([10, 0, 0, 0, 0, 14, 0]));
-  expect(text(container.querySelector('[data-metric="active"] button, button[data-metric="active"]')!)).toBe('參加活動的人數');
+  expect(text(container.querySelector('button[data-metric="active"]')!)).toBe('參加活動的人數');
   expect(text(container)).toContain('每日人數');
   expect(text(container)).not.toContain('活躍');
   expect(container.querySelector('svg')!.getAttribute('data-dots')).toBe('7');

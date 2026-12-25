@@ -10,32 +10,28 @@
  * （那個點的值必須是 0）。整段都是 0、或沒有任何可畫的點 → 空狀態，不畫貼底線。
  * null（缺日、沒有快照、比率樣本不足）維持斷線，不當 0。
  */
+import { boardT } from '../board/board-strings';
+import type { RangeKey } from '../board/board-types';
 import { formatInt, RATE_MIN_EVENTS, type KpiId } from './ops-metrics';
 import type {
   NoShowTrendDaily,
-  NoShowTrendMonthly,
-  OpsPeriod,
   PeriodBlock,
+  RangeNoShowPoint,
+  RangePoint,
+  RangeTrend,
   TrendDaily,
-  TrendMonthly,
 } from './ops-summary-types';
 
 export type TrendMetric = KpiId;
 
 export const TREND_METRICS: readonly TrendMetric[] = ['active', 'new', 'held', 'regs', 'attend', 'noshow'];
 
-/** 手機寬度下標籤不擠在一起：7 天全標，其餘抽樣。 */
-export const LABEL_BUDGET: Record<OpsPeriod, number> = {
-  d7: 7,
-  d30: 5,
-  d90: 5,
-  m12: 6,
-};
+/** 手機寬度下標籤不擠在一起：7 點以內全標，其餘抽樣；月份比較短，多放一個。 */
+const labelBudget = (count: number, unit: RangeTrend<unknown>['unit']): number => (count <= 7 ? 7 : unit === 'month' ? 6 : 5);
 
 const NICE_MANTISSA = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8] as const;
 const DAY_MS = 86_400_000;
-const D90_WEEKS = 13;
-const M12_MONTHS = 12;
+const WEEKS = { d60: 9, d90: 13 } as const;
 const MAX_DAILY_POINTS = 120;
 
 export const CHART_W = 360;
@@ -89,20 +85,21 @@ export interface TrendModel {
   scale: AxisScale | null;
   labelIndexes: number[];
   segments: number[][];
-  /** 只有活躍用戶要標口徑；d7／d30／d90 為 7 日，m12 為 30 日。 */
-  activeCaliber: 'active7' | 'active30' | null;
+  /** 第一個指標要標口徑：固定天數是 7 日活躍；「全部」與自訂是那一段的不重複人數。 */
+  activeCaliber: 'active7' | 'joined.day' | 'joined.week' | 'joined.month' | null;
   geom: TrendGeom | null;
 }
 
 export interface BuildTrendInput {
-  period: OpsPeriod;
+  period: RangeKey;
   metric: TrendMetric;
   asOf: string;
   periodBlock: PeriodBlock | null;
   daily: readonly TrendDaily[];
-  monthly: readonly TrendMonthly[];
   noshowDaily: readonly NoShowTrendDaily[];
-  noshowMonthly: readonly NoShowTrendMonthly[];
+  /** 「全部」與自訂：後端已經分好段、去好重，直接照畫。 */
+  range?: RangeTrend<RangePoint>;
+  rangeNoShow?: RangeTrend<RangeNoShowPoint>;
   /** 畫布寬；寬螢幕給實際寬度，圖就不會跟著等比長高。 */
   width?: number;
 }
@@ -117,10 +114,6 @@ interface DayRow {
   counted: number;
   countedEvents: number;
   noShow: number;
-}
-
-interface MonthRow extends DayRow {
-  key: string;
 }
 
 /** 去掉二進位浮點尾巴。整數步長再交給 Math.round，避免 90 變成 90.00000000000001。 */
@@ -240,7 +233,7 @@ export function sampleLabelIndexes(count: number, maxLabels: number): number[] {
 }
 
 export function formatTrendValue(value: number, unit: TrendUnit): string {
-  if (unit === 'count') return formatInt(value);
+  if (unit === 'count') return value < 0 ? boardT('few') : formatInt(value);
   const rounded = Math.round(value * 10) / 10;
   const text = Math.abs(rounded - Math.round(rounded)) < 1e-9 ? String(Math.round(rounded)) : rounded.toFixed(1);
   return `${text}%`;
@@ -299,25 +292,6 @@ export function formatDateKey(utc: number): string {
   return `${date.getUTCFullYear()}-${pad2(date.getUTCMonth() + 1)}-${pad2(date.getUTCDate())}`;
 }
 
-function parseMonthKey(raw: string): { year: number; month: number } | null {
-  const match = /^(\d{4})[-/]?(\d{2})$/.exec(raw.trim());
-  if (!match) return null;
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  if (month < 1 || month > 12) return null;
-  return { year, month };
-}
-
-function monthKeyOf(year: number, month: number): string {
-  return `${year}-${pad2(month)}`;
-}
-
-function shiftMonth(year: number, month: number, delta: number): { year: number; month: number } {
-  const index = year * 12 + (month - 1) + delta;
-  const normalized = ((index % 12) + 12) % 12;
-  return { year: Math.floor(index / 12), month: normalized + 1 };
-}
-
 function addDays(utc: number, days: number): number {
   return utc + days * DAY_MS;
 }
@@ -341,13 +315,13 @@ function fullDay(key: string): string {
 }
 
 function shortMonth(key: string): string {
-  const match = /^(\d{4})-(\d{2})$/.exec(key);
+  const match = /^(\d{4})-(\d{2})/.exec(key);
   if (!match) return key;
   return `${match[1]!.slice(2)}/${Number(match[2])}`;
 }
 
 function fullMonth(key: string): string {
-  const match = /^(\d{4})-(\d{2})$/.exec(key);
+  const match = /^(\d{4})-(\d{2})/.exec(key);
   if (!match) return key;
   return `${match[1]}/${match[2]}`;
 }
@@ -401,29 +375,6 @@ function fromNoShowDay(row: NoShowTrendDaily): DayRow {
   return base;
 }
 
-function fromMonthly(row: TrendMonthly, key: string): MonthRow {
-  return {
-    key,
-    active7: null,
-    active30: row.active30,
-    newUsers: row.newUsers,
-    eventsHeld: row.eventsHeld,
-    registrations: row.registrations,
-    completed: row.completed,
-    counted: row.counted,
-    countedEvents: row.countedEvents,
-    noShow: 0,
-  };
-}
-
-function fromNoShowMonth(row: NoShowTrendMonthly, key: string): MonthRow {
-  const base = emptyDay();
-  base.noShow = row.noShow;
-  base.counted = row.counted;
-  base.countedEvents = row.countedEvents;
-  return { ...base, key };
-}
-
 function ratePct(numerator: number, denominator: number, events: number): number | null {
   if (events < RATE_MIN_EVENTS || denominator <= 0) return null;
   return (numerator / denominator) * 100;
@@ -450,47 +401,13 @@ function indexDays(input: BuildTrendInput): Map<string, DayRow> {
   return map;
 }
 
-function indexMonths(input: BuildTrendInput): Map<string, MonthRow> {
-  const map = new Map<string, MonthRow>();
-  if (input.metric === 'noshow') {
-    for (const row of input.noshowMonthly) {
-      const parsed = parseMonthKey(row.m);
-      if (!parsed) continue;
-      const key = monthKeyOf(parsed.year, parsed.month);
-      map.set(key, fromNoShowMonth(row, key));
-    }
-    return map;
-  }
-  for (const row of input.monthly) {
-    const parsed = parseMonthKey(row.m);
-    if (!parsed) continue;
-    const key = monthKeyOf(parsed.year, parsed.month);
-    map.set(key, fromMonthly(row, key));
-  }
-  return map;
-}
-
-function latestUtc(input: BuildTrendInput): number | null {
-  let best: number | null = null;
-  const consider = (utc: number | null): void => {
-    if (utc !== null && (best === null || utc > best)) best = utc;
-  };
-  const days = input.metric === 'noshow' ? input.noshowDaily : input.daily;
-  for (const row of days) consider(parseDateKey(row.d));
-  const months = input.metric === 'noshow' ? input.noshowMonthly : input.monthly;
-  for (const row of months) {
-    const parsed = parseMonthKey(row.m);
-    if (parsed) consider(Date.UTC(parsed.year, parsed.month - 1, 1));
-  }
-  return best;
-}
-
 function resolveEnd(input: BuildTrendInput): number | null {
   const blockEnd = input.periodBlock ? parseDateKey(input.periodBlock.end) : null;
   if (blockEnd !== null) return blockEnd;
   const asOf = parseDateKey(input.asOf);
   if (asOf !== null) return asOf;
-  return latestUtc(input);
+  const days = (input.metric === 'noshow' ? input.noshowDaily : input.daily).map((row) => parseDateKey(row.d)).filter((utc) => utc !== null);
+  return days.length > 0 ? Math.max(...days) : null;
 }
 
 function eachUtc(start: number, end: number): number[] {
@@ -579,11 +496,11 @@ function buildDaily(input: BuildTrendInput, end: number): TrendPoint[] {
   });
 }
 
-function buildWeekly(input: BuildTrendInput, end: number): TrendPoint[] {
+function buildWeekly(input: BuildTrendInput, end: number, weeks: number): TrendPoint[] {
   const lastMonday = mondayOf(end);
   const rows = indexDays(input);
   const points: TrendPoint[] = [];
-  for (let index = D90_WEEKS - 1; index >= 0; index -= 1) {
+  for (let index = weeks - 1; index >= 0; index -= 1) {
     const start = addDays(lastMonday, -7 * index);
     const weekEnd = Math.min(addDays(start, 6), end);
     const key = formatDateKey(start);
@@ -597,30 +514,43 @@ function buildWeekly(input: BuildTrendInput, end: number): TrendPoint[] {
   return points;
 }
 
-function buildMonthly(input: BuildTrendInput, end: number): TrendPoint[] {
-  const endDate = new Date(end);
-  const endMonth = { year: endDate.getUTCFullYear(), month: endDate.getUTCMonth() + 1 };
-  const rows = indexMonths(input);
-  const points: TrendPoint[] = [];
-  for (let delta = -(M12_MONTHS - 1); delta <= 0; delta += 1) {
-    const shifted = shiftMonth(endMonth.year, endMonth.month, delta);
-    const key = monthKeyOf(shifted.year, shifted.month);
-    const row = rows.get(key);
-    points.push({
-      key,
-      axis: shortMonth(key),
-      tip: fullMonth(key),
-      value: dayPointValue(row, input.metric, 'active30'),
-    });
-  }
-  return points;
+/** 一段的說明：同一天寫一個日期，整個月寫月份，其他寫起訖（頭尾會被期間切短）。 */
+function spanTip(d: string, end: string, unit: RangeTrend<unknown>['unit']): string {
+  if (d === end) return fullDay(d);
+  const last = parseDateKey(end);
+  const whole = d.endsWith('-01') && d.slice(0, 7) === end.slice(0, 7) && last !== null && new Date(addDays(last, 1)).getUTCDate() === 1;
+  return unit === 'month' && whole ? fullMonth(d) : weekTip(d, end);
 }
 
+function rangeValue(row: RangePoint, metric: TrendMetric): number | null {
+  switch (metric) {
+    case 'active': return row.joined;
+    case 'new': return row.newUsers;
+    case 'held': return row.eventsHeld;
+    case 'regs': return row.registrations;
+    default: return row.completed === null || row.counted === null || row.countedEvents === null ? null : ratePct(row.completed, row.counted, row.countedEvents);
+  }
+}
+
+function buildRange(input: BuildTrendInput): TrendPoint[] {
+  const point = (unit: RangeTrend<unknown>['unit'], d: string, end: string, value: number | null): TrendPoint => (
+    { key: d, axis: unit === 'month' ? shortMonth(d) : shortDay(d), tip: spanTip(d, end, unit), value }
+  );
+  if (input.metric === 'noshow') {
+    const trend = input.rangeNoShow;
+    return trend ? trend.points.map((row) => point(trend.unit, row.d, row.end, row.noShow === null || row.counted === null || row.countedEvents === null ? null : ratePct(row.noShow, row.counted, row.countedEvents))) : [];
+  }
+  const trend = input.range;
+  return trend ? trend.points.map((row) => point(trend.unit, row.d, row.end, rangeValue(row, input.metric))) : [];
+}
+
+const isRanged = (period: RangeKey): boolean => period === 'all' || period === 'custom';
+
 function buildPoints(input: BuildTrendInput): TrendPoint[] {
+  if (isRanged(input.period)) return buildRange(input);
   const end = resolveEnd(input);
   if (end === null) return [];
-  if (input.period === 'm12') return buildMonthly(input, end);
-  if (input.period === 'd90') return buildWeekly(input, end);
+  if (input.period === 'd60' || input.period === 'd90') return buildWeekly(input, end, WEEKS[input.period]);
   return buildDaily(input, end);
 }
 
@@ -639,7 +569,8 @@ function layout(points: readonly TrendPoint[], scale: AxisScale, unit: TrendUnit
   const yOf = (value: number): number => {
     if (!(span > 0)) return (plotTop + plotBottom) / 2;
     const t = (value - scale.min) / span;
-    return plotBottom - t * (plotBottom - plotTop);
+    // 遮罩過的 -1 畫在 0 的高度，提示寫「少於 5」。
+    return plotBottom - Math.max(0, t) * (plotBottom - plotTop);
   };
   const xOf = (index: number): number => {
     if (points.length <= 1) return (plotLeft + plotRight) / 2;
@@ -692,7 +623,8 @@ export function trendUnit(metric: TrendMetric): TrendUnit {
 
 export function buildTrend(input: BuildTrendInput): TrendModel {
   const unit = trendUnit(input.metric);
-  const activeCaliber = input.metric === 'active' ? (input.period === 'm12' ? 'active30' : 'active7') : null;
+  const every = isRanged(input.period) ? (input.range?.unit ?? 'day') : input.period === 'd60' || input.period === 'd90' ? 'week' : 'day';
+  const activeCaliber = input.metric !== 'active' ? null : isRanged(input.period) ? `joined.${every}` as const : 'active7';
   const trimmed = trimTrendPoints(buildPoints(input));
   if (!trimmed) {
     return {
@@ -710,9 +642,9 @@ export function buildTrend(input: BuildTrendInput): TrendModel {
   const scale = unit === 'count'
     ? countScale(Math.max(...values))
     : rateScale(Math.min(...values), Math.max(...values));
-  // 手機寬度放不下 7 個「12/18」這種五個字的日期，隔一天標一個。
-  const tight = input.period === 'd7' && (input.width ?? CHART_W) <= CHART_W && trimmed.some((point) => point.axis.length >= 5);
-  const labelIndexes = sampleLabelIndexes(trimmed.length, tight ? 4 : LABEL_BUDGET[input.period]);
+  // 手機寬度放不下 7 個「12/18」這種五個字的日期，隔一個標一個。
+  const tight = trimmed.length <= 7 && (input.width ?? CHART_W) <= CHART_W && trimmed.some((point) => point.axis.length >= 5);
+  const labelIndexes = sampleLabelIndexes(trimmed.length, tight ? 4 : labelBudget(trimmed.length, every));
   const segments = valueSegments(trimmed.map((point) => point.value));
   return {
     status: 'ready',
@@ -724,8 +656,4 @@ export function buildTrend(input: BuildTrendInput): TrendModel {
     activeCaliber,
     geom: layout(trimmed, scale, unit, labelIndexes, input.width ?? CHART_W),
   };
-}
-
-export function trendHasRows(daily: readonly unknown[], monthly: readonly unknown[]): boolean {
-  return daily.length > 0 || monthly.length > 0;
 }

@@ -13,6 +13,7 @@
 .ops-dash .bd-apply { grid-column: 3; grid-row: 2; min-height: 44px; border-radius: var(--radius-sm); background: var(--accent); color: var(--bg-card); font-size: var(--font-size-body); font-weight: 600; white-space: nowrap; }
 .ops-dash .bd-apply:disabled { opacity: .6; cursor: default; }
 .ops-dash .bd-days { grid-column: 1 / 3; grid-row: 2; font-size: var(--font-size-body-sm); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.ops-dash .bd-since { margin: 0; font-size: var(--font-size-body-sm); color: var(--text-secondary); text-align: right; font-variant-numeric: tabular-nums; }
 .ops-dash .bd-error { grid-column: 1 / 3; grid-row: 2; font-size: var(--font-size-body-sm); font-weight: 600; color: var(--danger); }
 
 .ops-dash .bd-pair { display: grid; gap: inherit; grid-template-columns: minmax(0, 1fr); min-width: 0; }
@@ -92,6 +93,16 @@
 .ops-dash .bd-cells { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-6); }
 .ops-dash .bd-cells li { display: flex; align-items: baseline; justify-content: space-between; padding: var(--space-2) 0; border-top: 1px solid var(--border); font-size: var(--font-size-body-sm); color: var(--text-secondary); white-space: nowrap; }
 .ops-dash .bd-cells b { font-size: var(--font-size-body); font-weight: 600; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+
+/* 頁尾「數字怎麼算」 */
+.ops-dash .bd-notes ul { list-style: none; margin: 0; padding: 0; }
+.ops-dash .bd-notes { font-size: .8rem; color: var(--text-secondary); }
+.ops-dash .bd-notes summary { min-height: 2.4rem; display: flex; align-items: center; justify-content: center; font-weight: 700; cursor: pointer; list-style: none; }
+.ops-dash .bd-notes summary::-webkit-details-marker { display: none; }
+.ops-dash .bd-notes summary svg { width: .95rem; height: .95rem; margin-left: .25rem; transition: transform var(--transition); }
+.ops-dash .bd-notes[open] summary svg { transform: rotate(180deg); }
+.ops-dash .bd-notes li { padding: .3rem 0 .3rem .9rem; line-height: 1.55; position: relative; }
+.ops-dash .bd-notes li::before { content: "・"; position: absolute; left: 0; }
 
 @media (min-width: 600px) {
   .ops-dash .bd-supplies { grid-template-columns: repeat(2, minmax(0, 1fr)); }

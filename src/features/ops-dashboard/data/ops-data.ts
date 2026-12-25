@@ -26,7 +26,6 @@ import type {
   LowFillCandidate,
   NoShowPeriod,
   NoShowTrendDaily,
-  NoShowTrendMonthly,
   OpsPeriod,
   OpsSummaryLatest,
   OpsSummaryNoShow,
@@ -37,9 +36,8 @@ import type {
   TopEvent,
   TopHost,
   TrendDaily,
-  TrendMonthly,
-  WebPushCounts,
 } from './ops-summary-types';
+import { parseInsights, parseNoShowTrend, parseRangeTrend } from './ops-insights';
 import { OPS_PERIODS } from './ops-summary-types';
 
 export type { OpsPeriod } from './ops-summary-types';
@@ -147,6 +145,7 @@ function periodKpi(value: unknown): PeriodKpi {
   const raw = isRecord(value) ? value : {};
   return {
     activeUsers: countPair(raw['activeUsers']),
+    ...(isRecord(raw['joined']) ? { joined: countPair(raw['joined']) } : {}),
     newUsers: countPair(raw['newUsers']),
     eventsHeld: countPair(raw['eventsHeld']),
     registrations: countPair(raw['registrations']),
@@ -185,8 +184,11 @@ function topHosts(value: unknown): TopHost[] {
   return out;
 }
 
-function periodBlock(value: unknown): PeriodBlock {
+/** 固定期間、「全部」、自訂共用同一個形狀。 */
+export function periodBlock(value: unknown): PeriodBlock {
   const raw = isRecord(value) ? value : {};
+  const insights = parseInsights(raw['insights']);
+  const trend = parseRangeTrend(raw['trend']);
   return {
     start: str(raw['start']),
     end: str(raw['end']),
@@ -197,6 +199,8 @@ function periodBlock(value: unknown): PeriodBlock {
     kpi: periodKpi(raw['kpi']),
     topEvents: topEvents(raw['topEvents']),
     topHosts: topHosts(raw['topHosts']),
+    ...(insights ? { insights } : {}),
+    ...(trend ? { trend } : {}),
   };
 }
 
@@ -217,25 +221,6 @@ function trendDaily(value: unknown): TrendDaily[] {
     out.push({
       d: str(item['d']),
       active7: num(item['active7']),
-      active30: num(item['active30']),
-      newUsers: num0(item['newUsers']),
-      eventsHeld: num0(item['eventsHeld']),
-      registrations: num0(item['registrations']),
-      completed: num0(item['completed']),
-      counted: num0(item['counted']),
-      countedEvents: num0(item['countedEvents']),
-    });
-  }
-  return out;
-}
-
-function trendMonthly(value: unknown): TrendMonthly[] {
-  if (!Array.isArray(value)) return [];
-  const out: TrendMonthly[] = [];
-  for (const item of value) {
-    if (!isRecord(item)) continue;
-    out.push({
-      m: str(item['m']),
       active30: num(item['active30']),
       newUsers: num0(item['newUsers']),
       eventsHeld: num0(item['eventsHeld']),
@@ -309,22 +294,6 @@ function integrity(value: unknown): IntegrityBlock {
   return { lastReconcileAtMs: toMillis(raw['lastReconcileAt']), lastMismatchDays: days };
 }
 
-/** 計數只收非負整數；負數、小數、字串、NaN 一律 null（顯示「—」）。 */
-function count(value: unknown): number | null {
-  return typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : null;
-}
-
-function webPushCounts(value: unknown): WebPushCounts | null {
-  if (!isRecord(value)) return null;
-  return {
-    android: count(value['android']),
-    desktop: count(value['desktop']),
-    ios_pwa: count(value['ios_pwa']),
-    other: count(value['other']),
-    total: count(value['total']),
-  };
-}
-
 export function parseOpsSummaryLatest(data: Record<string, unknown>): OpsSummaryLatest {
   const users = isRecord(data['users']) ? data['users'] : {};
   const trend = isRecord(data['trend']) ? data['trend'] : {};
@@ -336,19 +305,19 @@ export function parseOpsSummaryLatest(data: Record<string, unknown>): OpsSummary
     noshowSince: str(data['noshowSince']),
     users: { totalUsers: num(users['totalUsers']), qaUsers: num(users['qaUsers']) },
     periods: periodsOf(data['periods'], periodBlock),
-    trend: { daily: trendDaily(trend['daily']), monthly: trendMonthly(trend['monthly']) },
+    trend: { daily: trendDaily(trend['daily']) },
     upcomingLowFill: lowFill(data['upcomingLowFill']),
     upcomingLowFillOverflow: overflow !== null && overflow > 0 ? Math.trunc(overflow) : 0,
     attention: attentionList(data['attention']),
     cost: costBlock(data['cost']),
     lineQuota: lineQuota(data['lineQuota']),
     integrity: integrity(data['integrity']),
-    webPush: webPushCounts(data['webPush']),
   };
 }
 
-function noShowPeriod(value: unknown): NoShowPeriod {
+export function noShowPeriod(value: unknown): NoShowPeriod {
   const raw = isRecord(value) ? value : {};
+  const trend = parseNoShowTrend(raw['trend']);
   return {
     noShow: num0(raw['noShow']),
     counted: num0(raw['counted']),
@@ -356,6 +325,7 @@ function noShowPeriod(value: unknown): NoShowPeriod {
     prevNoShow: num0(raw['prevNoShow']),
     prevCounted: num0(raw['prevCounted']),
     prevCountedEvents: num0(raw['prevCountedEvents']),
+    ...(trend ? { trend } : {}),
   };
 }
 
@@ -366,21 +336,6 @@ function noShowDaily(value: unknown): NoShowTrendDaily[] {
     if (!isRecord(item)) continue;
     out.push({
       d: str(item['d']),
-      noShow: num0(item['noShow']),
-      counted: num0(item['counted']),
-      countedEvents: num0(item['countedEvents']),
-    });
-  }
-  return out;
-}
-
-function noShowMonthly(value: unknown): NoShowTrendMonthly[] {
-  if (!Array.isArray(value)) return [];
-  const out: NoShowTrendMonthly[] = [];
-  for (const item of value) {
-    if (!isRecord(item)) continue;
-    out.push({
-      m: str(item['m']),
       noShow: num0(item['noShow']),
       counted: num0(item['counted']),
       countedEvents: num0(item['countedEvents']),
@@ -411,7 +366,7 @@ export function parseOpsSummaryNoShow(data: Record<string, unknown>): OpsSummary
     generatedAtMs: toMillis(data['generatedAt']),
     asOf: str(data['asOf']),
     periods: periodsOf(data['periods'], noShowPeriod),
-    trend: { daily: noShowDaily(trend['daily']), monthly: noShowMonthly(trend['monthly']) },
+    trend: { daily: noShowDaily(trend['daily']) },
     attention: hostAttention(data['attention']),
   };
 }

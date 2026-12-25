@@ -1,7 +1,7 @@
 // 自訂期間：日期檢查（後端會再查一次，以後端為準）與讀取狀態。
 import { useCallback, useRef, useState } from 'preact/hooks';
 
-import { parseTaipei } from '@/core/taipei-time';
+import { formatTaipei, parseTaipei } from '@/core/taipei-time';
 
 import type { DateRange, FixedRange, RangeKey } from './board-types';
 
@@ -16,6 +16,13 @@ export function rangeDays({ start, end }: DateRange): number | null {
   const from = dayMs(start);
   const to = dayMs(end);
   return from === null || to === null || from > to ? null : Math.round((to - from) / DAY_MS) + 1;
+}
+
+/** 到 last 為止的 count 天；last 給時間就從昨天（台北）算起。 */
+export function lastDays(last: string | number, count: number): DateRange {
+  const end = typeof last === 'number' ? last - DAY_MS : (dayMs(last) ?? Date.now() - DAY_MS);
+  const ymd = (ms: number): string => formatTaipei(ms, 'YYYY/MM/DD HH:mm').slice(0, 10).replace(/\//g, '-');
+  return { start: ymd(end - (count - 1) * DAY_MS), end: ymd(end) };
 }
 
 /** lastDay＝昨天（台北），彙總只到這天。 */

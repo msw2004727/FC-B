@@ -10,6 +10,7 @@ import {
 } from './usage-view';
 import { NotifyCards, TextBlockedCard, type NotifyStats, type TextBlocked } from './NotifyCards';
 import { boardT } from '../ops-dashboard/board/board-strings';
+import { Notes } from '../ops-dashboard/board/Notes';
 import { usageT as t, useUsageT, type UsageStringKey } from './usage-strings';
 
 export type UsageTab = 'home' | 'pages' | 'flows' | 'features' | 'notify' | 'fails';
@@ -378,13 +379,11 @@ export function UsageDashboardView({ window: w, failed, onRetry, events, health,
           <Tab w={w} events={events} tab={tab} platform={platform} mode={mode} setMode={setMode} open={open} setOpen={setOpen} notify={notify} textBlocked={textBlocked} key={`${tab}-${period}-${platform}`} />
         </>
       )}
-      <details class="ua-notes">
-        <summary>{t('how')}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></svg></summary>
-        <ul>{NOTES[tab].map((n) => <li key={n}>{t(n)}</li>)}
-          {tab === 'notify' && (['note.push.1', 'note.push.2', 'note.push.3'] as const).map((n) => <li key={n}>{boardT(n)}</li>)}
-          {tab === 'fails' && textBlocked !== undefined && <li>{boardT('note.text.1')}</li>}
-        </ul>
-      </details>
+      <Notes title={t('how')}>
+        {NOTES[tab].map((n) => <li key={n}>{t(n)}</li>)}
+        {tab === 'notify' && (['note.push.1', 'note.push.2', 'note.push.3'] as const).map((n) => <li key={n}>{boardT(n)}</li>)}
+        {tab === 'fails' && textBlocked !== undefined && <li>{boardT('note.text.1')}</li>}
+      </Notes>
     </>
   );
 }

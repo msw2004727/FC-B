@@ -9,6 +9,7 @@ import { getEventParticipantStats } from '@/features/events/data/participant-sta
 import type { EventDoc } from '@/features/events/data/types';
 import { ATTEND_RATE_MIN_COUNTED } from '@/features/profile/data/attendance-summary';
 
+import { boardT } from '../board/board-strings';
 import type {
   CostBlock,
   HostNoShow,
@@ -108,7 +109,8 @@ export function countDelta(
   prevComplete: boolean,
   higherIsBetter: boolean,
 ): Delta {
-  if (cur === null || prev === null || !prevComplete || prev === 0) return { kind: 'na' };
+  // 遮罩過的 -1 不知道實際數字，不比。
+  if (cur === null || prev === null || cur < 0 || prev < 0 || !prevComplete || prev === 0) return { kind: 'na' };
   const rounded = roundIntHalfAway(((cur - prev) / prev) * 100);
   if (rounded === 0) return { kind: 'flat' };
   const up = rounded > 0;
@@ -168,13 +170,15 @@ export function buildKpis(input: BuildKpisInput): KpiCard[] {
   const period = input.period;
   const prevOk = period?.prevComplete === true;
   const kpi = period?.kpi ?? null;
-  const activeCur = kpi ? kpi.activeUsers.cur : null;
+  // 「全部」與自訂沒有活躍用戶，第一格是參加活動的人數，不和總用戶比。
+  const first = kpi ? (kpi.joined ?? kpi.activeUsers) : null;
+  const activeCur = first ? first.cur : null;
   const newCur = kpi ? kpi.newUsers.cur : null;
   const heldCur = kpi ? kpi.eventsHeld.cur : null;
   const regsCur = kpi ? kpi.registrations.cur : null;
   const attend = kpi?.attend ?? null;
 
-  const share = activeCur !== null && input.totalUsers !== null && input.totalUsers > 0
+  const share = !kpi?.joined && activeCur !== null && input.totalUsers !== null && input.totalUsers > 0
     ? { kind: 'share' as const, pct: Math.round((activeCur / input.totalUsers) * 100) }
     : null;
   const perEvent = heldCur !== null && regsCur !== null && heldCur > 0
@@ -188,8 +192,8 @@ export function buildKpis(input: BuildKpisInput): KpiCard[] {
   const cards: KpiCard[] = [
     {
       id: 'active',
-      value: activeCur === null ? '—' : formatInt(activeCur),
-      delta: countDelta(activeCur, kpi ? kpi.activeUsers.prev : null, prevOk, true),
+      value: activeCur === null ? '—' : activeCur < 0 ? boardT('few') : formatInt(activeCur),
+      delta: countDelta(activeCur, first ? first.prev : null, prevOk, true),
       sub: share,
     },
     {

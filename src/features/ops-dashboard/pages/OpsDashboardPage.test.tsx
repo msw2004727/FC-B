@@ -4,7 +4,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 
 vi.mock('firebase/firestore', async () => (await import('../ops-test-utils')).sdk);
 vi.mock('@/data/firebase', () => ({ getFirebase: async () => ({ db: {} }) }));
-const state = vi.hoisted(() => ({ viewer: null as unknown, lastUid: null as string | null, route: null as unknown }));
+const state = vi.hoisted(() => ({ viewer: null as unknown, lastUid: null as string | null, route: null as unknown, callFn: vi.fn() }));
+vi.mock('@/data/callables', () => ({ callFn: state.callFn }));
 vi.mock('@/data/auth', () => ({ getLastKnownAuthUid: () => state.lastUid }));
 vi.mock('@/core/back-guard', () => ({ useGoBack: () => vi.fn() }));
 vi.mock('@/ui/Toast', () => ({ toast: { show: vi.fn() } }));
@@ -21,6 +22,7 @@ import { createPermissionChecker } from '@/features/profile/data/permissions';
 import { calls, failures, FORBIDDEN_APIS, resetStore, sdk, totalReads, ts } from '../ops-test-utils';
 import OpsDashboardPage, { formatUpdatedAt } from './OpsDashboardPage';
 import { opsT } from '../ops-strings';
+import { OPS_LATEST, OPS_NOSHOW, OPS_RANGE } from '../board/contract-fixtures';
 
 const rawGetDoc = sdk.getDoc.getMockImplementation() ?? (async () => {
   throw new Error('getDoc mock missing');
@@ -143,12 +145,12 @@ describe('內容（C1）', () => {
     expect(screen.getByText(/^資料更新於 /)).toBeTruthy();
     const seg = screen.getByRole('group', { name: '期間' });
     const buttons = Array.from(seg.querySelectorAll('button'));
-    expect(buttons.map((b) => b.textContent)).toEqual(['7 天', '30 天', '90 天', '12 個月']);
+    expect(buttons.map((b) => b.textContent)).toEqual(['7 天', '30 天', '90 天', '自訂']);
     expect(document.querySelector('[data-trend]')).toBeNull();
     expect(buttons[1]!.getAttribute('aria-pressed')).toBe('true');
     const before = totalReads();
-    fireEvent.click(buttons[3]!);
-    expect(buttons[3]!.getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(buttons[2]!);
+    expect(buttons[2]!.getAttribute('aria-pressed')).toBe('true');
     fireEvent.click(buttons[0]!);
     expect(totalReads()).toBe(before);
   });
@@ -543,15 +545,15 @@ describe('趨勢圖（固定假 trend，不另讀）', () => {
           data: {
             generatedAt: ts(Date.now() - 3 * HOUR),
             asOf: '2026-11-08',
-            periods: { d30: period, d7: { ...period, start: '2026-11-08', end: '2026-11-08' }, m12: period },
-            trend: { daily, monthly: [{ m: '2026-11', active30: 32, newUsers: 4, eventsHeld: 5, registrations: 6, completed: 4, counted: 4, countedEvents: 3 }] },
+            periods: { d30: period, d7: { ...period, start: '2026-11-08', end: '2026-11-08' } },
+            trend: { daily },
           },
         },
         {
           id: 'noshow',
           data: {
             asOf: '2026-11-08',
-            trend: { daily: [{ d: '2026-11-08', noShow: 1, counted: 4, countedEvents: 3 }], monthly: [] },
+            trend: { daily: [{ d: '2026-11-08', noShow: 1, counted: 4, countedEvents: 3 }] },
             periods: {},
             attention: [],
           },
@@ -567,12 +569,9 @@ describe('趨勢圖（固定假 trend，不另讀）', () => {
     fireEvent.click(trend.querySelector('[data-point="2026-11-08"]') as Element);
     expect(trend.querySelector('[data-trend-readout]')?.textContent).toContain('14');
     const before = totalReads();
-    fireEvent.click(screen.getByRole('button', { name: '12 個月' }));
-    expect(trend.getAttribute('data-period')).toBe('m12');
-    expect(trend.querySelector('[data-trend-readout]')?.textContent).toContain('30 日活躍');
     fireEvent.click(trend.querySelector('[data-metric="new"]') as Element);
     expect(trend.getAttribute('data-metric')).toBe('new');
-    fireEvent.click(trend.querySelector('[data-point="2026-11"]') as Element);
+    fireEvent.click(trend.querySelector('[data-point="2026-11-08"]') as Element);
     expect(trend.querySelector('[data-trend-readout]')?.textContent).toContain('4');
     fireEvent.click(screen.getByRole('button', { name: '7 天' }));
     expect(totalReads()).toBe(before);
@@ -719,91 +718,6 @@ describe('排行與費用卡', () => {
     expect(screen.queryByText('費用偏高')).toBeNull();
   });
 
-  function pushText(key: string): string | null | undefined {
-    return document.querySelector(`.od-a-push [data-push="${key}"]`)?.textContent;
-  }
-
-  it('W6 推播裝置卡：總數、四平台數字與「每日更新」，放在費用卡後、查詢入口前；不另讀', async () => {
-    rankDoc({ webPush: { android: 12, desktop: 8, ios_pwa: 3, other: 1, total: 1024 } });
-    await openAs(viewer('super_admin'));
-    await screen.findByText('推播裝置');
-    expect(screen.getByText('每日更新')).toBeTruthy();
-    expect(screen.getByText('iPhone 主畫面')).toBeTruthy();
-    expect(pushText('total')).toBe('1,024');
-    expect(pushText('android')).toBe('12');
-    expect(pushText('desktop')).toBe('8');
-    expect(pushText('ios_pwa')).toBe('3');
-    expect(pushText('other')).toBe('1');
-    const order = [...document.querySelectorAll('.od-grid > section')].map((el) => el.className);
-    const at = (cls: string): number => order.findIndex((c) => c.includes(cls));
-    expect(at('od-a-push')).toBe(at('od-a-cost') + 1);
-    expect(at('od-a-query')).toBe(at('od-a-push') + 1);
-    expect(document.querySelector('.od-a-push')?.textContent).not.toContain('ios_pwa');
-    expect(calls.filter((c) => c.kind === 'doc').map((c) => c.id).sort()).toEqual(['latest', 'noshow']);
-  });
-
-  it.each([
-    ['欄位不存在', {}],
-    ['null', { webPush: null }],
-    ['型別不對', { webPush: 'broken' }],
-    ['負數與小數', { webPush: { android: -1, desktop: 1.5, ios_pwa: '3', other: null, total: -24 } }],
-  ])('W6 webPush %s：卡片照放、五格都是「—」，其他卡片不受影響、沒有讀取失敗', async (_label, extra) => {
-    rankDoc(extra);
-    await openAs(viewer('super_admin'));
-    await screen.findByText('推播裝置');
-    for (const key of ['total', 'android', 'desktop', 'ios_pwa', 'other']) expect(pushText(key), key).toBe('—');
-    expect(screen.getByText('熱門活動')).toBeTruthy();
-    expect(document.querySelector('.od-a-cost')).not.toBeNull();
-    expect(document.querySelector('.od-a-kpi')).not.toBeNull();
-    expect(screen.queryByText('讀取失敗')).toBeNull();
-  });
-
-  it('W6 方案 A：色段照比例，數字放得下寫在段內、放不下寫在圖例旁（1 台 iPhone）', async () => {
-    rankDoc({ webPush: { android: 156, desktop: 41, ios_pwa: 1, other: 9, total: 207 } });
-    await openAs(viewer('super_admin'));
-    await screen.findByText('推播裝置');
-    const bar = document.querySelector('.od-a-push .od-push-bar');
-    expect(bar?.classList.contains('empty')).toBe(false);
-    const segs = [...(bar?.querySelectorAll('.od-push-seg') ?? [])] as HTMLElement[];
-    expect(segs.map((el) => el.getAttribute('data-seg'))).toEqual(['android', 'desktop', 'ios_pwa', 'other']);
-    expect(Number(segs[0]?.style.flexGrow)).toBeCloseTo(156 / 207, 5);
-    expect(Number(segs[2]?.style.flexGrow)).toBeCloseTo(1 / 207, 5);
-    expect(bar?.querySelector('[data-push="android"]')?.textContent).toBe('156');
-    expect(bar?.querySelector('[data-push="desktop"]')?.textContent).toBe('41');
-    expect(bar?.querySelector('[data-push="ios_pwa"]')).toBeNull();
-    expect(bar?.querySelector('[data-push="other"]')).toBeNull();
-    expect(document.querySelector('.od-push-legend [data-push="ios_pwa"]')?.textContent).toBe('1');
-    expect(document.querySelector('.od-push-legend [data-push="other"]')?.textContent).toBe('9');
-    expect(document.querySelectorAll('.od-a-push [data-push]')).toHaveLength(5);
-  });
-
-  it('W6 方案 A：全部 0 → 空的灰條、不畫色段，數字顯示 0', async () => {
-    rankDoc({ webPush: { android: 0, desktop: 0, ios_pwa: 0, other: 0, total: 0 } });
-    await openAs(viewer('super_admin'));
-    await screen.findByText('推播裝置');
-    expect(document.querySelector('.od-push-bar')?.classList.contains('empty')).toBe(true);
-    expect(document.querySelectorAll('.od-push-seg')).toHaveLength(0);
-    for (const key of ['total', 'android', 'desktop', 'ios_pwa', 'other']) expect(pushText(key), key).toBe('0');
-  });
-
-  it('W6 方案 A：任一平台數字不合格 → 不算比例，灰條；合格的照顯示', async () => {
-    rankDoc({ webPush: { android: 12, desktop: 8, ios_pwa: -3, other: 1, total: 24 } });
-    await openAs(viewer('super_admin'));
-    await screen.findByText('推播裝置');
-    expect(document.querySelector('.od-push-bar')?.classList.contains('empty')).toBe(true);
-    expect(pushText('ios_pwa')).toBe('—');
-    expect(pushText('android')).toBe('12');
-    expect(pushText('total')).toBe('24');
-  });
-
-  it('W6 latest 不存在：不顯示推播裝置卡', async () => {
-    seed(false);
-    await openAs(viewer('super_admin'));
-    await screen.findByText('活動參與查詢');
-    expect(document.querySelector('.od-a-push')).toBeNull();
-    expect(screen.queryByText('推播裝置')).toBeNull();
-  });
-
   it.each([
     ['admin（沒有入口碼）', viewer('admin')],
     ['user', viewer('user')],
@@ -814,6 +728,112 @@ describe('排行與費用卡', () => {
     expect(screen.queryByText('熱門活動')).toBeNull();
     expect(screen.queryByText('本月已花')).toBeNull();
     expect(calls).toHaveLength(0);
+  });
+});
+
+describe('60 天、全部與自訂（契約範例）', () => {
+  const text = (sel: string): string => document.querySelector(sel)?.textContent ?? '';
+  const click = (name: string): void => { fireEvent.click(screen.getByRole('button', { name })); };
+  const BOTH = { admin: ['admin.dashboard.entry', 'activity.view_noshow'] };
+  function contractSeed(patch: (periods: Record<string, unknown>) => void = () => undefined): void {
+    const latest = structuredClone(OPS_LATEST);
+    patch(latest.periods as Record<string, unknown>);
+    resetStore({
+      opsSummary: [{ id: 'latest', data: { ...latest, generatedAt: ts(Date.now() - HOUR) } }, { id: 'noshow', data: structuredClone(OPS_NOSHOW) }],
+      events: [],
+    });
+  }
+  async function custom(role = viewer('admin', BOTH)): Promise<void> {
+    await openAs(role);
+    click('自訂');
+    click('查詢');
+  }
+
+  it('60 天：新卡片、排行都換成那一段；不另讀', async () => {
+    contractSeed();
+    await openAs(viewer('super_admin'));
+    const before = totalReads();
+    click('60 天');
+    expect(kpiOf('active').textContent).toContain('活躍用戶1,105');
+    expect(document.querySelectorAll('[data-board]')).toHaveLength(5);
+    expect(text('[data-board="newcomer"]')).toContain('報名兩場以上52 人35%');
+    expect(text('[data-board="cancel"]')).toContain('取消後補滿61%');
+    expect(text('.bd-notes')).toContain('額滿場次的取消人次');
+    expect(totalReads()).toBe(before);
+    expect(state.callFn).not.toHaveBeenCalled();
+  });
+
+  it('全部：第一格是參加活動的人數、不比上一期、寫從哪天起、趨勢按月；還沒有的那組寫資料還不夠', async () => {
+    contractSeed();
+    await openAs(viewer('super_admin'));
+    click('全部');
+    expect(kpiOf('active').textContent).toBe('參加活動的人數980—');
+    expect(document.querySelector('.od-a-kpi')?.textContent).not.toMatch(/[▲▼]/);
+    expect(text('.bd-since')).toBe('2026/02/26 起');
+    expect(text('[data-trend-readout]')).toBe('每月人數');
+    expect(document.querySelector('.od-trend-svg')?.getAttribute('data-points')).toBe('11');
+    expect(text('[data-board="newcomer"]')).toContain('資料還不夠');
+    expect(text('[data-board="hosts"]')).toContain('54%');
+    expect(document.querySelectorAll('[data-kpi]')).toHaveLength(6);
+  });
+
+  it('舊後端：沒有 60 天與全部的鈕、沒有新卡片，也不寫資料還不夠', async () => {
+    contractSeed((periods) => { periods.d30 = { ...(periods.d60 as object), insights: undefined }; delete periods.d60; delete periods.all; });
+    await openAs(viewer('super_admin'));
+    expect(screen.queryByRole('button', { name: '60 天' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '全部' })).toBeNull();
+    expect(document.querySelector('[data-board]')).toBeNull();
+    expect(document.querySelector('.bd-notes')).toBeNull();
+    expect(document.body.textContent).not.toContain('資料還不夠');
+    expect(kpiOf('active').textContent).toContain('1,105');
+    expect(document.querySelector('.od-a-cost')).not.toBeNull();
+  });
+
+  it('其中一組壞掉：只有那張寫資料還不夠', async () => {
+    contractSeed((periods) => { ((periods.d60 as Record<string, unknown>).insights as Record<string, unknown>).capacity = 'broken'; });
+    await openAs(viewer('super_admin'));
+    click('60 天');
+    expect([...document.querySelectorAll('[data-board]')].filter((el) => el.textContent?.includes('資料還不夠')).map((el) => el.getAttribute('data-board'))).toEqual(['capacity']);
+  });
+
+  it('自訂：預設最近 7 天；數字、趨勢、新卡片都換成那一段；少於 5 不比', async () => {
+    contractSeed();
+    state.callFn.mockResolvedValue(structuredClone(OPS_RANGE));
+    await custom();
+    expect(state.callFn).toHaveBeenCalledWith('getDashboardRange', { page: 'ops', start: '2026-12-18', end: '2026-12-24' });
+    await waitFor(() => expect(kpiOf('active').textContent).toBe('參加活動的人數38—'));
+    expect(kpiOf('held').textContent).toContain('4');
+    expect(text('[data-trend-readout]')).toBe('每日人數');
+    expect(text('[data-board="capacity"]')).toContain('1／4 場');
+    expect(document.querySelectorAll('[data-kpi]')).toHaveLength(6);
+  });
+
+  it('自訂沒給放鴿子：五格、沒有那顆趨勢鈕；給了但這個人看不到，也是五格', async () => {
+    contractSeed();
+    const { noshow: _omit, ...rest } = structuredClone(OPS_RANGE);
+    state.callFn.mockResolvedValue(rest);
+    await custom();
+    await waitFor(() => expect(kpiOf('active').textContent).toContain('38'));
+    expect(document.querySelectorAll('[data-kpi]')).toHaveLength(5);
+    expect(document.querySelector('[data-metric="noshow"]')).toBeNull();
+    cleanup();
+    contractSeed();
+    state.callFn.mockResolvedValue(structuredClone(OPS_RANGE));
+    await custom(viewer('admin', { admin: ['admin.dashboard.entry'] }));
+    await waitFor(() => expect(kpiOf('active').textContent).toContain('38'));
+    expect(document.querySelectorAll('[data-kpi]')).toHaveLength(5);
+    expect(calls.some((c) => c.id === 'noshow')).toBe(false);
+  });
+
+  it('自訂失敗（函式還沒部署）：原來的數字都在，寫一句；起日被往後移時寫從哪天開始', async () => {
+    contractSeed((periods) => { periods.d30 = periods.d60; });
+    state.callFn.mockRejectedValueOnce({ code: 'not-found' });
+    await custom();
+    expect((await screen.findByRole('alert')).textContent).toBe('讀取失敗，仍顯示 30 天');
+    expect(kpiOf('active').textContent).toContain('活躍用戶1,105');
+    state.callFn.mockResolvedValue({ ...structuredClone(OPS_RANGE), clamped: true });
+    click('重試');
+    await waitFor(() => expect(text('.bd-days')).toBe('資料從 2026/12/20 開始'));
   });
 });
 

@@ -35,11 +35,13 @@ interface RangeBarProps {
   /** 資料截止日，日期最晚選到這天。 */
   lastDay: string;
   initial: DateRange;
+  /** 「全部」從哪天開始、自訂被改成從哪天開始；空字串不顯示。 */
+  note?: string;
   onPick: (range: FixedRange) => void;
   onSubmit: (range: DateRange) => void;
 }
 
-export function RangeBar({ value, status, failure, available = FIXED_RANGES, lastDay, initial, onPick, onSubmit }: RangeBarProps): JSX.Element {
+export function RangeBar({ value, status, failure, available = FIXED_RANGES, lastDay, initial, note = '', onPick, onSubmit }: RangeBarProps): JSX.Element {
   const [open, setOpen] = useState(value === 'custom');
   const [form, setForm] = useState<DateRange>(initial);
   const [error, setError] = useState<RangeError | null>(null);
@@ -81,9 +83,10 @@ export function RangeBar({ value, status, failure, available = FIXED_RANGES, las
           <button type="submit" class="bd-apply" disabled={loading}>
             {loading ? t('applying') : !error && failed ? t('retry') : t('apply')}
           </button>
-          {message ? <span class="bd-error" role="alert">{message}</span> : days !== null && <span class="bd-days">{t('days', { count: days })}</span>}
+          {message ? <span class="bd-error" role="alert">{message}</span> : (note && value === 'custom' && !edited) ? <span class="bd-days">{note}</span> : days !== null && <span class="bd-days">{t('days', { count: days })}</span>}
         </form>
       )}
+      {!open && note && <p class="bd-since">{note}</p>}
     </div>
   );
 }
