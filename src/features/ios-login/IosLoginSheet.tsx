@@ -58,6 +58,8 @@ export function IosLoginSheet({ onClose }: { onClose: () => void }): JSX.Element
   // 正在用 Apple 登入時不收起那一顆
   const apple = offered || method === 'apple';
   const login = text('line');
+  // 等待文字放在被按的那一顆正下方：兩顆都在時，LINE 下面本來就有一行小字，直接換掉
+  const waitingLine = busy && apple && method === 'line';
   const [agreed, setAgreed] = useState(false);
   const [missed, setMissed] = useState(false);
   const [reading, setReading] = useState(false);
@@ -118,12 +120,17 @@ export function IosLoginSheet({ onClose }: { onClose: () => void }): JSX.Element
                       <LineButton busy={busy && method === 'line'} disabled={busy} onPress={() => press('line')}>{login}</LineButton>
                       {apple && (
                         <>
-                          <p class="line-login-hint-note">{text('member')}</p>
+                          <p class={`line-login-hint-note${waitingLine ? ' is-waiting' : ''}`} role="status">
+                            {text(waitingLine ? 'waiting' : 'member')}
+                          </p>
                           <div class="line-login-hint-or">{lt('lineLoginHint.or', '或')}</div>
                           <AppleButton busy={busy && method === 'apple'} disabled={busy} onPress={() => press('apple')}>{text('apple')}</AppleButton>
                         </>
                       )}
                     </>
+                  )}
+                  {view.phase !== 'unsupported' && view.phase !== 'error' && (
+                    <p class="ios-login-wait" role="status">{busy && !waitingLine ? text('waiting') : ''}</p>
                   )}
                   {view.phase === 'error' && (
                     <p class="ios-login-error" role="alert" data-code={view.code}>

@@ -39,6 +39,7 @@
   "noticeFailed": "Không tải được. Hãy kiểm tra mạng.",
   "retry": "Thử lại",
   "loading": "Đang tải",
+  "waiting": "Đang đăng nhập, vui lòng đợi",
   "member": "Đã là hội viên? Dùng nút này",
   "line": "Đăng nhập bằng LINE",
   "apple": "Đăng nhập bằng Apple",

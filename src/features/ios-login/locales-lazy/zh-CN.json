@@ -39,6 +39,7 @@
   "noticeFailed": "读不到说明，请确认网络后再试",
   "retry": "再试一次",
   "loading": "载入中",
+  "waiting": "登录中，请稍候",
   "member": "已经是会员，请用这个",
   "line": "用 LINE 登录",
   "apple": "通过 Apple 登录",

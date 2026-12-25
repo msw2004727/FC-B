@@ -39,6 +39,7 @@
   "noticeFailed": "Couldn’t load the notice. Check your network.",
   "retry": "Try again",
   "loading": "Loading",
+  "waiting": "Signing in, please wait",
   "member": "Already a member? Use this",
   "line": "Log in with LINE",
   "apple": "Sign in with Apple",

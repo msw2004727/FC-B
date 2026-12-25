@@ -33,6 +33,36 @@
   inset: calc(var(--space-2) * -1);
 }
 
+/* 等待中：缺一段的圈一直轉。共用進度環約 6 秒後就看不出在動，而這裡要等另一個 App 和後端（站長 2026-12-25 回報像當機）。
+   缺口固定，才看得出在轉；用 !important 蓋過共用元件逐格寫入的長度。只改登入框，其他按鈕的環不變。 */
+.ios-login .action-ring-btn.is-collapsed .signup-ring-svg {
+  animation: ios-login-spin .9s linear infinite;
+}
+
+.ios-login .action-ring-btn.is-collapsed .signup-ring-arc {
+  stroke-dashoffset: 30 !important;
+}
+
+@keyframes ios-login-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* 等待文字的位置平常就留著，出現時下面的「取消」不會往下跳；減少動態時不轉，靠這行字 */
+.ios-login .ios-login-wait {
+  min-height: 1.5em;
+  margin: var(--space-2) 0 0;
+  color: var(--text-primary);
+  font-size: .85rem;
+  font-weight: 600;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.ios-login #mobile-line-login-hint-modal .line-login-hint-note.is-waiting {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
 /* 減少動態時沒有進度環，用半透明表示進行中 */
 .ios-login #mobile-line-login-hint-modal .line-login-hint-open[aria-busy='true']:not(.action-ring-btn) {
   opacity: .6;

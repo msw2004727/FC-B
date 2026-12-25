@@ -113,6 +113,34 @@ describe('登入框', () => {
     expect(button('取消').disabled).toBe(false);
   });
 
+  it('按 LINE：等待文字換掉 LINE 下面那行小字，只出現一次', async () => {
+    await mount();
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(button('用 LINE 登入'));
+    await settle();
+    expect(document.querySelector('.line-login-hint-note')!.textContent).toBe('登入中，請稍候');
+    expect(screen.getAllByText('登入中，請稍候')).toHaveLength(1);
+    await act(() => { replies[0]!({ ok: false, code: 'L24' }); });
+    await settle();
+    expect(document.querySelector('.line-login-hint-note')!.textContent).toBe('已經是會員，請用這個');
+  });
+
+  it('等待文字：平常留空位，等待中一直在，失敗後收掉換成錯誤', async () => {
+    await mount();
+    const wait = () => document.querySelector('.ios-login-wait');
+    expect(wait()!.textContent).toBe('');
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(button('使用 Apple 登入'));
+    await settle();
+    expect(wait()!.textContent).toBe('登入中，請稍候');
+    expect(document.querySelectorAll('.ios-apple.is-collapsed .signup-ring-arc:not(.is-fill)')).toHaveLength(1);
+    await act(() => { replies[0]!({ ok: false, code: 'L24' }); });
+    await settle();
+    expect(wait()).toBeNull();
+    expect(document.querySelector('.ios-login .is-collapsed')).toBeNull();
+    expect(screen.getByRole('alert')).toBeTruthy();
+  });
+
   it.each([
     ['L20', '時間太久了，請再按一次 Apple 登入'], ['L22', '現在登入不了，請稍後再試'], ['L18', '說明已更新，請重新載入'],
     ['L23', 'Apple 登入沒有完成。請確認這支 iPhone 已登入 Apple 帳號'], ['L24', '登入沒有完成，請再試一次'],
@@ -165,6 +193,7 @@ describe('分流頁', () => {
     const [line, fresh] = [...document.querySelectorAll<HTMLButtonElement>('.line-login-hint-open')];
     expect([line!.disabled, fresh!.disabled, button('關閉').disabled]).toEqual([true, true, true]);
     expect([line!.getAttribute('aria-busy'), fresh!.getAttribute('aria-busy')]).toEqual(['false', 'true']);
+    expect(document.querySelector('.line-login-hint-note')!.textContent).toBe('登入中，請稍候');
     await act(async () => { await w.fcbIosLogin.finish(ticket, TOKEN, { provider: 'apple', suggestedName: null }); });
     expect(onClose).toHaveBeenCalled();
   });
