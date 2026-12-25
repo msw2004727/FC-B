@@ -72,7 +72,7 @@ afterEach(() => {
 describe('iOS App', () => {
   it('按登入 → 開框 → 送出 → 取消關閉；自動要求不再開，手動仍可開', async () => {
     await openApp();
-    fireEvent.click(screen.getByRole('button', { name: t('ui.topBar.login') }));
+    fireEvent.click(screen.getByRole('button', { name: '登入' }));
     await sheetTitle();
     // 外觀沿用網站提示框的 id；確認開的是 App 版：只有一個框，沒有「在 LINE App 中登入」「用目前瀏覽器登入」
     expect(document.querySelectorAll('#mobile-line-login-hint-modal')).toHaveLength(1);

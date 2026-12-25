@@ -175,12 +175,12 @@ describe('QrPage (/profile/qr legacy #page-qrcode DOM, M-028)', () => {
   });
 });
 
-it('iOS App：QR 簽到頁的「LINE 登入」→ 開登入框、不走 LIFF', async () => {
+it('iOS App：QR 簽到頁的「登入」→ 開登入框、不走 LIFF', async () => {
   const ios = await useIosAppSignIn();
   // 這個檔沒有 auth 替身：按鈕呼叫的就是真的 signIn
   mockViewerState.current = createGuestViewer();
   const { getByText } = render(<LocationProvider><QrPage /></LocationProvider>);
-  fireEvent.click(getByText('LINE 登入'));
+  fireEvent.click(getByText('登入'));
   await ios.expectSheetRequested();
   ios.stop();
 });

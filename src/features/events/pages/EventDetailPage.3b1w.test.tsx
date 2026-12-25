@@ -393,16 +393,18 @@ describe('3b-1w 報名流程', () => {
     }));
   });
 
-  it('同名但不同 companionId 不視為已報名', async () => {
+  it('同名但不同 companionId 不視為已報名；已報名的那位另列一筆、打勾', async () => {
     mocks.history.mockResolvedValue([{
       ...companion, companionId: 'other-id',
     }]);
     mount();
-    fireEvent.click(await screen.findByRole('button', { name: '幫夥伴報名' }));
+    fireEvent.click(await screen.findByRole('button', { name: '幫夥伴修改' }));
     await screen.findByRole('button', { name: '確認', exact: true });
-    for (const box of screen.getAllByRole('checkbox')) {
-      expect(box).toHaveProperty('checked', false);
-    }
+    const boxes = screen.getAllByRole('checkbox') as HTMLInputElement[];
+    const listed = boxes.slice(0, -1);
+    expect(listed.length).toBeGreaterThan(0);
+    for (const box of listed) expect(box.checked).toBe(false);
+    expect(boxes[boxes.length - 1]!.checked).toBe(true);
   });
 
   it('早鳥確認文字、扣點 payload 及成功訊息', async () => {

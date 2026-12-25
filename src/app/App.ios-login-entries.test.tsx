@@ -76,7 +76,7 @@ async function expectAppSheet(): Promise<void> {
 
 describe('iOS App 登入入口', () => {
   it('頂欄登入鈕', async () => {
-    fireEvent.click(screen.getByRole('button', { name: t('ui.topBar.login') }));
+    fireEvent.click(screen.getByRole('button', { name: '登入' }));
     await expectAppSheet();
   });
 
@@ -85,9 +85,9 @@ describe('iOS App 登入入口', () => {
     await expectAppSheet();
   });
 
-  it('QR 視窗的 LINE 登入', async () => {
+  it('QR 視窗的登入', async () => {
     await act(() => emit('qr:open', {}));
-    fireEvent.click(await screen.findByRole('button', { name: 'LINE 登入' }));
+    fireEvent.click(await screen.findByRole('button', { name: '登入' }));
     await expectAppSheet();
   });
 
