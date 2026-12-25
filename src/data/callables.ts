@@ -46,6 +46,8 @@ import type {
   ClearLateCancelRedResponse,
   CommitIdentitySettingsRequest,
   CommitIdentitySettingsResponse,
+  CommitMainIdentityAvatarRequest,
+  CommitMainIdentityAvatarResponse,
   CommitSecondaryIdentityAvatarRequest,
   CommitSecondaryIdentityAvatarResponse,
   ConfirmEventAttendanceRequest,
@@ -134,6 +136,8 @@ import type {
   RepairActivityRecordsManualResponse,
   RepairCompanionAttendanceRecordsRequest,
   RepairCompanionAttendanceRecordsResponse,
+  ResetReportedProfileRequest,
+  ResetReportedProfileResponse,
   ResolveReportRequest,
   ResolveReportResponse,
   ReviewTeamJoinRequest,
@@ -213,6 +217,10 @@ export interface CallableMap {
   confirmEventAttendance: {
     req: ConfirmEventAttendanceRequest;
     res: ConfirmEventAttendanceResponse;
+  };
+  commitMainIdentityAvatar: {
+    req: CommitMainIdentityAvatarRequest;
+    res: CommitMainIdentityAvatarResponse;
   };
   commitSecondaryIdentityAvatar: {
     req: CommitSecondaryIdentityAvatarRequest;
@@ -313,6 +321,7 @@ export interface CallableMap {
     req: RepairCompanionAttendanceRecordsRequest;
     res: RepairCompanionAttendanceRecordsResponse;
   };
+  resetReportedProfile: { req: ResetReportedProfileRequest; res: ResetReportedProfileResponse };
   resolveReport: { req: ResolveReportRequest; res: ResolveReportResponse };
   reviewTeamJoin: { req: ReviewTeamJoinRequest; res: ReviewTeamJoinResponse };
   runUidHealthCheck: { req: RunUidHealthCheckRequest; res: RunUidHealthCheckResponse };
