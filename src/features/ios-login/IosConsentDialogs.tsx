@@ -38,7 +38,7 @@ function Box({ title, children }: { title: string; children: ComponentChildren }
   const heading = useRef<HTMLHeadingElement>(null);
   useQuietFocus(heading, undefined, round);
   return (
-    <Modal key={round} open title={title} class="ios-login ios-consent-box" closeOnOverlay={false} closeOnEsc={false} onClose={() => setRound((n) => n + 1)}>
+    <Modal key={round} open title={title} class="ios-login ios-consent-box action-ring-spin" closeOnOverlay={false} closeOnEsc={false} onClose={() => setRound((n) => n + 1)}>
       <div class="legacy-ui">
         <div class="modal-overlay open line-login-hint-overlay" id="modal-overlay" />
         <div class="modal open" id="mobile-line-login-hint-modal">

@@ -153,6 +153,12 @@ describe('同意框', () => {
     if (message === 'APP_CONSENT_REQUIRED') expect(button('重新載入')).toBeTruthy();
     else await waitFor(() => expect(button('同意並繼續').disabled).toBe(false));
   });
+  it('同意送出中：圈持續轉（共用樣式有套到這個框）', async () => {
+    await open();
+    h.call.mockImplementation(() => new Promise(() => undefined));
+    click('同意並繼續');
+    await waitFor(() => expect(document.querySelector('.ios-consent-box.action-ring-spin .is-collapsed .signup-ring-arc')).not.toBeNull());
+  });
   it('看完整說明：開一層全文，沒有撤回；關掉回同意框', async () => {
     await open();
     click('看完整說明');
