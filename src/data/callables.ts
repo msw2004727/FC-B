@@ -76,6 +76,8 @@ import type {
   ForceDemoteToWaitlistResponse,
   ForcePromoteWaitlistRequest,
   ForcePromoteWaitlistResponse,
+  GetDashboardRangeRequest,
+  GetDashboardRangeResponse,
   GetEduStudentAttendanceOverviewRequest,
   GetEduStudentAttendanceOverviewResponse,
   GetPmAuditConversationRequest,
@@ -250,6 +252,7 @@ export interface CallableMap {
   };
   forceDemoteToWaitlist: { req: ForceDemoteToWaitlistRequest; res: ForceDemoteToWaitlistResponse };
   forcePromoteWaitlist: { req: ForcePromoteWaitlistRequest; res: ForcePromoteWaitlistResponse };
+  getDashboardRange: { req: GetDashboardRangeRequest; res: GetDashboardRangeResponse };
   getEduStudentAttendanceOverview: {
     req: GetEduStudentAttendanceOverviewRequest;
     res: GetEduStudentAttendanceOverviewResponse;

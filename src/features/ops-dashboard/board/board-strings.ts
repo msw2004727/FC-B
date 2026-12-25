@@ -19,6 +19,11 @@ const STRINGS = {
   'err.range': '最多 365 天',
   'err.future': '最晚到 {date}',
   customFailed: '讀取失敗，仍顯示 {range}',
+  'fail.permission': '沒有查看權限',
+  'fail.signIn': '請重新登入',
+  'fail.rate': '查詢太頻繁，請稍後再試',
+  'fail.expired': '這段已超過保存期限，請改選全部',
+  fromDay: '資料從 {date} 開始',
   retry: '重試',
 
   few: '少於 5',

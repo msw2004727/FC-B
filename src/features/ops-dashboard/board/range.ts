@@ -30,10 +30,26 @@ export function rangeError({ start, end }: DateRange, lastDay: string): RangeErr
 
 export type CustomStatus = 'idle' | 'loading' | 'error';
 
+/** 後端回的原因代碼；day＝最晚或最早可選的日期。 */
+export interface RangeFailure { reason: string; day?: string }
+
+/** 守門與連線層沒有 reason，用錯誤代碼對。 */
+const BY_CODE: Record<string, string> = { 'permission-denied': 'no_permission', unauthenticated: 'sign_in', 'resource-exhausted': 'rate' };
+
+export function failureOf(err: unknown): RangeFailure {
+  const { code, details } = (err ?? {}) as { code?: unknown; details?: unknown };
+  const info = (details && typeof details === 'object' ? details : {}) as Record<string, unknown>;
+  const day = info.lastDay ?? info.firstDay;
+  const reason = typeof info.reason === 'string' ? info.reason : BY_CODE[String(code).replace(/^functions\//, '')] ?? 'read_failed';
+  return { reason, ...(typeof day === 'string' && dayMs(day) !== null ? { day } : {}) };
+}
+
 export interface RangeState<T> {
   /** 畫面上的數字屬於哪個期間。自訂讀到了才會變成 custom，失敗時維持原來的。 */
   value: RangeKey;
   status: CustomStatus;
+  /** status 是 error 時的原因。 */
+  failure: RangeFailure | null;
   custom: T | null;
   pick: (range: FixedRange) => void;
   submit: (range: DateRange) => Promise<void>;
@@ -43,6 +59,7 @@ export interface RangeState<T> {
 export function useRangeState<T>(load: (range: DateRange) => Promise<T>, initial: FixedRange = 'd30'): RangeState<T> {
   const [value, setValue] = useState<RangeKey>(initial);
   const [status, setStatus] = useState<CustomStatus>('idle');
+  const [failure, setFailure] = useState<RangeFailure | null>(null);
   const [custom, setCustom] = useState<T | null>(null);
   const seq = useRef(0);
   const pick = useCallback((range: FixedRange): void => {
@@ -59,9 +76,11 @@ export function useRangeState<T>(load: (range: DateRange) => Promise<T>, initial
       setCustom(data);
       setValue('custom');
       setStatus('idle');
-    } catch {
-      if (at === seq.current) setStatus('error');
+    } catch (err: unknown) {
+      if (at !== seq.current) return;
+      setFailure(failureOf(err));
+      setStatus('error');
     }
   }, [load]);
-  return { value, status, custom, pick, submit };
+  return { value, status, failure: status === 'error' ? failure : null, custom, pick, submit };
 }

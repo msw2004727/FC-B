@@ -8,8 +8,8 @@ import type { PeriodBlock } from '../data/ops-summary-types';
 import { opsT } from '../ops-strings';
 import type { DateRange } from './board-types';
 import { CancelCard, CapacityCard, HostReturnCard, NewcomerCard, ratio, shown, SupplyCard } from './InsightCards';
-import { RangeBar } from './RangeBar';
-import { rangeDays, rangeError, useRangeState } from './range';
+import { failureText, RangeBar } from './RangeBar';
+import { failureOf, rangeDays, rangeError, useRangeState } from './range';
 
 const LAST = '2026-12-24';
 const text = (el: Element): string => el.textContent ?? '';
@@ -30,7 +30,7 @@ describe('自訂日期', () => {
     const s = useRangeState(load, 'd30');
     return (
       <>
-        <RangeBar value={s.value} status={s.status} lastDay={LAST} initial={{ start: '2026-12-01', end: LAST }} onPick={s.pick} onSubmit={(r) => void s.submit(r)} />
+        <RangeBar value={s.value} status={s.status} failure={s.failure} lastDay={LAST} initial={{ start: '2026-12-01', end: LAST }} onPick={s.pick} onSubmit={(r) => void s.submit(r)} />
         <output>{s.value === 'custom' ? s.custom : s.value}</output>
       </>
     );
@@ -57,6 +57,44 @@ describe('自訂日期', () => {
     click('重試');
     await waitFor(() => expect(text(screen.getByRole('status'))).toBe('自訂的數字'));
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it.each([
+    [{ code: 'functions/permission-denied' }, '沒有查看權限'],
+    [{ code: 'permission-denied', details: { reason: 'no_permission' } }, '沒有查看權限'],
+    [{ code: 'unauthenticated', details: { reason: 'sign_in' } }, '請重新登入'],
+    [{ code: 'resource-exhausted', details: { reason: 'rate' } }, '查詢太頻繁，請稍後再試'],
+    [{ code: 'invalid-argument', details: { reason: 'bad_request' } }, '讀取失敗，仍顯示 30 天'],
+    [{ code: 'invalid-argument', details: { reason: 'bad_date' } }, '請選擇日期'],
+    [{ code: 'out-of-range', details: { reason: 'order' } }, '開始不可晚於結束'],
+    [{ code: 'out-of-range', details: { reason: 'future', lastDay: '2026-12-23' } }, '最晚到 12/23'],
+    [{ code: 'out-of-range', details: { reason: 'too_long' } }, '最多 365 天'],
+    [{ code: 'failed-precondition', details: { reason: 'not_ready' } }, '讀取失敗，仍顯示 30 天'],
+    [{ code: 'out-of-range', details: { reason: 'before_data', firstDay: '2026-02-26' } }, '資料從 2026/02/26 開始'],
+    [{ code: 'out-of-range', details: { reason: 'expired' } }, '這段已超過保存期限，請改選全部'],
+    [{ code: 'internal', details: { reason: 'read_failed' } }, '讀取失敗，仍顯示 30 天'],
+    [{ code: 'out-of-range', details: { reason: 'future', lastDay: '<b>' } }, '讀取失敗，仍顯示 30 天'],
+    [{ code: 'not-found' }, '讀取失敗，仍顯示 30 天'],
+    [undefined, '讀取失敗，仍顯示 30 天'],
+  ])('失敗原因換成一句話 %#', (err, want) => {
+    expect(failureText(failureOf(err), 'd30')).toBe(want);
+  });
+
+  it('後端說最晚到哪天：數字不變；改了日期，那句話就收掉', async () => {
+    const load = vi.fn().mockRejectedValue({ code: 'out-of-range', details: { reason: 'future', lastDay: '2026-12-23' } });
+    render(<Page load={load} />);
+    click('自訂');
+    click('查詢');
+    expect(text(await screen.findByRole('alert'))).toBe('最晚到 12/23');
+    expect(text(screen.getByRole('status'))).toBe('d30');
+    fireEvent.input(screen.getByLabelText('結束日期'), { target: { value: '2026-12-23' } });
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('button', { name: '查詢' })).toBeTruthy();
+  });
+
+  it('後端還沒有的固定期間不畫，自訂一直在', () => {
+    render(<RangeBar value="d7" status="idle" available={['d7', 'd90']} lastDay={LAST} initial={{ start: LAST, end: LAST }} onPick={() => undefined} onSubmit={() => undefined} />);
+    expect(screen.getAllByRole('button').map(text)).toEqual(['7 天', '90 天', '自訂']);
   });
 
   it('查詢中改選 90 天，晚回來的自訂結果不會蓋掉', async () => {
