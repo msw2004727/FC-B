@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import catalog from '@/core/usage-catalog.json';
 
-import { delta, failRows, flows, pageRows, pct, returnRate, show, staticRows, trendSpots, type CatalogEvents, type Counts, type UsageWindow } from './usage-view';
+import { delta, failRows, flows, hasPrev, pageRows, pct, returnRate, show, staticRows, trendSpots, type CatalogEvents, type Counts, type UsageWindow } from './usage-view';
 
 const ev = catalog.events as CatalogEvents;
 
@@ -23,6 +23,19 @@ describe('使用分析計算', () => {
     expect(delta(win({ prevDays: 27 }), 200, 100)).toBeNull();
     expect(delta(win(), 200, 100)).toBe(100);
     expect(delta(win(), 200, 19)).toBeNull();
+  });
+
+  it.each([7, 30, 60, 90])('%i 天：上一期從第一天開始就有上一期，早一天就沒有', (days) => {
+    // 本期起日＝第一天＋days，上一期剛好從第一天開始
+    const start = (shift: number): string => new Date(Date.UTC(2026, 11, 24 + days + shift)).toISOString().slice(0, 10);
+    expect(hasPrev(win({ days, prevDays: days, start: start(0) }))).toBe(true);
+    expect(hasPrev(win({ days, prevDays: days - 1, start: start(-1) }))).toBe(false);
+    // 滿兩期後中間缺一天：仍有上一期，由 delta 給「—」
+    const gap = win({ days, prevDays: days - 1, start: start(0) });
+    expect(hasPrev(gap)).toBe(true);
+    expect(delta(gap, 200, 100)).toBeNull();
+    expect(hasPrev(win({ days, prevDays: days - 1 }))).toBe(true);
+    expect(hasPrev(win({ days, prevDays: 0, start: start(5) }))).toBe(false);
   });
 
   it('頁面依瀏覽次數排序；停留只在全部平台顯示', () => {

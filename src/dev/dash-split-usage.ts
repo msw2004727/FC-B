@@ -83,7 +83,8 @@ export function build({ start, end }: DateRange, withStaff = false): UsageWindow
   Object.assign(cur.t, { ac_web_push_on_ok: Math.round(days * 1.4), ac_web_push_off_ok: Math.round(days * 0.3), tb_event: 7, tb_team: -1, tb_comment: 18, tb_reply: 6, tb_nickname: 11, tb_message: 24 });
   const totalsOnly = days < 7;
   return parseUsageWindow({
-    days, asOf: end, start, end, totalsOnly, curDays, prevDays, series,
+    // 示意資料的第一天比正式的早；有上一期時不帶起日，畫面才照 prevDays 判斷。
+    days, asOf: end, ...(prevDays ? {} : { start }), end, totalsOnly, curDays, prevDays, series,
     cur: totalsOnly ? { ...cur, p: {} } : cur, prev: prevDays ? totals(prevDays, 'p', 0.91) : { p: {}, all: {}, t: {} },
     push: { web: { sent: days * 42, accepted: Math.round(days * 40.1) }, iosApp: { sent: days * 10, accepted: Math.round(days * 9.8) } },
     ...(withStaff ? { staff } : {}),

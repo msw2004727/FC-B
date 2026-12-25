@@ -161,6 +161,17 @@ describe('期間與新舊後端', () => {
     }
   });
 
+  it('固定期間：上一期早一天就不顯示變化，剛好從第一天開始就顯示', async () => {
+    for (const [start, prevDays, shown] of [['2027-01-22', 29, false], ['2027-01-23', 30, true]] as const) {
+      contractDocs();
+      s.docs['usageWindows/30d'] = { ...(windowDoc(30, 4321) as object), start, prevDays };
+      render(<UsagePage />);
+      await screen.findByText('4,321');
+      expect(document.querySelectorAll('.od-delta').length > 0).toBe(shown);
+      cleanup();
+    }
+  });
+
   it('固定期間起算未滿：趨勢從第一天有資料開始，和自訂同一段的圖相同，目前累積照寫', async () => {
     const all = Array.from({ length: 30 }, (_, i) => ({ d: `2026-12-${String(i + 1).padStart(2, '0')}`, m: i < 18 || i === 22 ? null : { visit: 10 + i, dev_day: 5 } }));
     const draw = async (days: number, series: unknown[]): Promise<string> => {
