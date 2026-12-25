@@ -60,7 +60,7 @@
 }
 
 /* 資訊卡（A .info-card，預覽版：無標題底線） */
-.ops-dash .od-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 8px; padding: .85rem; box-shadow: 0 8px 22px rgba(15, 23, 42, .06); min-width: 0; }
+.ops-dash .od-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 8px; padding: var(--space-4); box-shadow: 0 8px 22px rgba(15, 23, 42, .06); min-width: 0; }
 [data-theme="dark"] .ops-dash .od-card { box-shadow: 0 8px 22px rgba(0, 0, 0, .18); }
 
 /* 需要注意（無標題；使用者內容單行省略） */
@@ -99,7 +99,7 @@
 .ops-dash .od-actions { grid-column: 1 / -1; display: flex; gap: .5rem; justify-content: flex-end; }
 
 /* 排行（§2.4）。標題是卡名，不加排序副標。使用者內容單行省略。 */
-.ops-dash .od-rank-head { margin: 0 0 .15rem; font-size: .78rem; font-weight: 800; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ops-dash .od-rank-head { margin: 0 0 var(--space-2); font-size: var(--font-size-body); font-weight: 600; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* 本月雲端費用（§2.5，一卡三數字）。標籤與金額都不換行。 */
 .ops-dash .od-cost { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .35rem; }
@@ -177,10 +177,18 @@
 .ops-dash .od-trend-value { white-space: nowrap; }
 .ops-dash .od-trend-plot { min-width: 0; max-width: 100%; overflow: hidden; }
 .ops-dash .od-trend-svg { display: block; width: 100%; max-width: 100%; height: auto; }
+.ops-dash .od-trend-axis { font-size: 12px; }
 .ops-dash .od-trend-area { opacity: .16; }
 [data-theme="dark"] .ops-dash .od-trend-area { opacity: .3; }
 .ops-dash .od-trend-hit { cursor: pointer; }
 .ops-dash .od-trend-hit:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* 圖以 360 為底等比放大：寬螢幕把軸字、線、點縮回來，才不會跟著變粗變大。 */
+@media (min-width: 600px) {
+  .ops-dash .od-trend-axis { font-size: 7.5px; }
+  .ops-dash .od-trend-line,
+  .ops-dash .od-trend-dot { vector-effect: non-scaling-stroke; }
+  .ops-dash .od-trend-dot { r: 2px; }
+}
 @media (min-width: 760px) {
   .ops-dash .od-trend-metrics { grid-template-columns: repeat(6, minmax(min-content, 1fr)); }
   .ops-dash .od-trend-metrics[data-count="5"] { grid-template-columns: repeat(5, minmax(min-content, 1fr)); }

@@ -32,7 +32,8 @@ function DeltaMark({ delta, t }: { delta: Delta; t: OpsT }): JSX.Element {
 }
 
 /** 六個關鍵數字。沒有放鴿子權限時 5 格，手機最後一格滿寬（data-kpi-count）。 */
-export function OpsKpiGrid({ cards, t }: { cards: readonly KpiCard[]; t: OpsT }): JSX.Element {
+/** 全部與自訂期間算不出活躍用戶，第一格改放別的數字時用 activeLabel 換名稱。 */
+export function OpsKpiGrid({ cards, t, activeLabel }: { cards: readonly KpiCard[]; t: OpsT; activeLabel?: string }): JSX.Element {
   return (
     <section class="od-a-kpi">
       <div class="od-summary" data-kpi-count={cards.length}>
@@ -40,7 +41,7 @@ export function OpsKpiGrid({ cards, t }: { cards: readonly KpiCard[]; t: OpsT })
           const hideDelta = card.value === '—' && card.delta.kind === 'na';
           return (
             <div key={card.id} class="od-kpi" data-kpi={card.id}>
-              <div class="od-kpi-label">{t(LABEL[card.id])}</div>
+              <div class="od-kpi-label">{card.id === 'active' && activeLabel ? activeLabel : t(LABEL[card.id])}</div>
               <div class="od-kpi-row">
                 <span class="od-num">{card.value}</span>
                 {hideDelta ? null : <DeltaMark delta={card.delta} t={t} />}

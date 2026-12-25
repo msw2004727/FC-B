@@ -8,10 +8,12 @@ import {
   delta, failRows, featureRows, flows, get, pageRows, platformRows, PLATFORMS, reasonRows, returnRate, scoped, show, staticRows,
   type CatalogEvents, type Flow, type Platform, type Row, type UsageWindow,
 } from './usage-view';
+import { NotifyCards, TextBlockedCard, type NotifyStats, type TextBlocked } from './NotifyCards';
+import { boardT } from '../ops-dashboard/board/board-strings';
 import { usageT as t, useUsageT, type UsageStringKey } from './usage-strings';
 
-export type UsageTab = 'home' | 'pages' | 'flows' | 'features' | 'fails';
-const TABS: UsageTab[] = ['home', 'pages', 'flows', 'features', 'fails'];
+export type UsageTab = 'home' | 'pages' | 'flows' | 'features' | 'notify' | 'fails';
+const TABS: UsageTab[] = ['home', 'pages', 'flows', 'features', 'notify', 'fails'];
 export const PERIODS = [7, 28, 90] as const;
 export type Period = (typeof PERIODS)[number];
 
@@ -26,6 +28,12 @@ export interface UsageViewProps {
   period: Period;
   onPeriod: (period: Period) => void;
   initialTab?: UsageTab;
+  /** 後端開始提供推播統計才有「通知」分頁；undefined＝沒有這一頁。 */
+  notify?: NotifyStats;
+  /** 文字被擋的次數；undefined＝後端還沒提供，不顯示。 */
+  textBlocked?: TextBlocked | null;
+  /** 新的期間列（7～90 天、全部、自訂）；沒給就用原本三顆。 */
+  rangeBar?: ComponentChildren;
 }
 
 function Delta({ value, goodUp = true }: { value: number | null; goodUp?: boolean }): JSX.Element {
@@ -93,7 +101,7 @@ function Stay({ parts, width }: { parts: [number, number, number]; width: number
   );
 }
 
-const METRICS = ['visit', 'dev_day', 'signup_ok'] as const;
+const METRICS = ['visit', 'dev_day'] as const;
 const H = 132;
 
 function Trend({ series }: { series: UsageWindow['series'] }): JSX.Element {
@@ -240,7 +248,7 @@ function FlowCard({ flow, open, onToggle }: { flow: Flow; open: boolean; onToggl
   );
 }
 
-function Fails({ w, events }: { w: UsageWindow; events: CatalogEvents }): JSX.Element {
+function Fails({ w, events, textBlocked }: { w: UsageWindow; events: CatalogEvents; textBlocked?: TextBlocked | null }): JSX.Element {
   const rows = failRows(w, events);
   return (
     <>
@@ -257,6 +265,7 @@ function Fails({ w, events }: { w: UsageWindow; events: CatalogEvents }): JSX.El
           </ul>
         )}
       </Card>
+      {textBlocked !== undefined && <TextBlockedCard stats={textBlocked} />}
       <Card title={t('blocked')}><Rows rows={reasonRows(w, events)} empty={t('noBlocked')} goodUp={false} /></Card>
     </>
   );
@@ -267,6 +276,7 @@ const NOTES: Record<UsageTab, UsageStringKey[]> = {
   pages: ['note.pages.1', 'note.pages.2'],
   flows: ['note.flows.1', 'note.flows.2', 'note.flows.3', 'note.flows.4', 'note.flows.5', 'note.flows.6', 'note.flows.7'],
   features: ['note.features.1', 'note.features.2', 'note.features.3'],
+  notify: [],
   fails: ['note.fails.1', 'note.fails.2', 'note.fails.3'],
 };
 
@@ -279,9 +289,11 @@ interface TabProps {
   setMode: (mode: 'top' | 'none' | 'staff') => void;
   open: string;
   setOpen: (id: string) => void;
+  notify?: NotifyStats;
+  textBlocked?: TextBlocked | null;
 }
 
-function Tab({ w, events, tab, platform, mode, setMode, open, setOpen }: TabProps): JSX.Element {
+function Tab({ w, events, tab, platform, mode, setMode, open, setOpen, notify, textBlocked }: TabProps): JSX.Element {
   const statics = tab === 'pages' ? staticRows(w, events) : [];
   return (
     <div class="od-grid">
@@ -314,12 +326,13 @@ function Tab({ w, events, tab, platform, mode, setMode, open, setOpen }: TabProp
           )}
         </section>
       )}
-      {tab === 'fails' && <Fails w={w} events={events} />}
+      {tab === 'notify' && notify && <NotifyCards stats={notify} />}
+      {tab === 'fails' && <Fails w={w} events={events} textBlocked={textBlocked} />}
     </div>
   );
 }
 
-export function UsageDashboardView({ window: w, failed, onRetry, events, health, period, onPeriod, initialTab = 'home' }: UsageViewProps): JSX.Element {
+export function UsageDashboardView({ window: w, failed, onRetry, events, health, period, onPeriod, initialTab = 'home', notify, textBlocked, rangeBar }: UsageViewProps): JSX.Element {
   useUsageT();
   const [tab, setTab] = useState<UsageTab>(initialTab);
   const [platform, setPlatform] = useState<Platform>('all');
@@ -333,6 +346,7 @@ export function UsageDashboardView({ window: w, failed, onRetry, events, health,
       </div>
     );
   }
+  const tabs = notify ? TABS : TABS.filter((id) => id !== 'notify');
   // 功能與失敗只有總量，不分平台。
   const byPlatform = tab === 'home' || tab === 'pages' || tab === 'flows';
   return (
@@ -345,11 +359,13 @@ export function UsageDashboardView({ window: w, failed, onRetry, events, health,
           </select>
         )}
       </div>
-      <div class="od-seg ua-seg" role="group" aria-label={t('period')}>
-        {PERIODS.map((p) => <button key={p} type="button" aria-pressed={period === p} onClick={() => onPeriod(p)}>{t('days', { count: p })}</button>)}
-      </div>
-      <div class="ua-tabs" role="tablist">
-        {TABS.map((id) => <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{t(`tab.${id}`)}</button>)}
+      {rangeBar ?? (
+        <div class="od-seg ua-seg" role="group" aria-label={t('period')}>
+          {PERIODS.map((p) => <button key={p} type="button" aria-pressed={period === p} onClick={() => onPeriod(p)}>{t('days', { count: p })}</button>)}
+        </div>
+      )}
+      <div class="ua-tabs" role="tablist" data-count={tabs.length}>
+        {tabs.map((id) => <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{t(`tab.${id}`)}</button>)}
       </div>
       {failed ? (
         <div class="od-card od-failed" role="alert">
@@ -359,12 +375,15 @@ export function UsageDashboardView({ window: w, failed, onRetry, events, health,
       ) : !w ? <PageSpinner /> : (
         <>
           {w.curDays < period && <div class="ua-sofar">{t('soFar', { count: w.curDays })}</div>}
-          <Tab w={w} events={events} tab={tab} platform={platform} mode={mode} setMode={setMode} open={open} setOpen={setOpen} key={`${tab}-${period}-${platform}`} />
+          <Tab w={w} events={events} tab={tab} platform={platform} mode={mode} setMode={setMode} open={open} setOpen={setOpen} notify={notify} textBlocked={textBlocked} key={`${tab}-${period}-${platform}`} />
         </>
       )}
       <details class="ua-notes">
         <summary>{t('how')}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></svg></summary>
-        <ul>{NOTES[tab].map((n) => <li key={n}>{t(n)}</li>)}</ul>
+        <ul>{NOTES[tab].map((n) => <li key={n}>{t(n)}</li>)}
+          {tab === 'notify' && (['note.push.1', 'note.push.2', 'note.push.3'] as const).map((n) => <li key={n}>{boardT(n)}</li>)}
+          {tab === 'fails' && textBlocked !== undefined && <li>{boardT('note.text.1')}</li>}
+        </ul>
       </details>
     </>
   );

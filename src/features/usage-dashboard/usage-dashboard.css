@@ -6,13 +6,14 @@
 .legacy-ui .ops-dash select.ua-select { flex: 0 0 auto; width: auto; margin: 0; min-height: 2rem; padding: 0 .5rem; appearance: auto; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-card); color: var(--text-primary); font-size: .8rem; font-weight: 700; }
 .ops-dash .ua-seg { grid-template-columns: repeat(3, minmax(0, 1fr)); width: auto; }
 .ops-dash .ua-tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border-bottom: 1px solid var(--border); }
+.ops-dash .ua-tabs[data-count="6"] { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 .ops-dash .ua-tabs button { min-height: 2.5rem; font-size: .88rem; font-weight: 700; color: var(--text-secondary); white-space: nowrap; border-bottom: 2px solid transparent; margin-bottom: -1px; }
 .ops-dash .ua-tabs button[aria-selected="true"] { color: var(--accent); border-color: var(--accent); }
 .ops-dash .ua-kpis .od-kpi { min-height: 0; padding-block: .75rem; }
 @media (min-width: 600px) { .ops-dash .ua-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 
 .ops-dash .ua-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin-bottom: .5rem; min-width: 0; }
-.ops-dash .ua-head h3 { margin: 0; font-size: .88rem; font-weight: 800; color: var(--text-primary); white-space: nowrap; }
+.ops-dash .ua-head h3 { margin: 0; font-size: var(--font-size-body); font-weight: 600; color: var(--text-primary); white-space: nowrap; }
 .ops-dash .ua-chips { display: flex; gap: .3rem; }
 .ops-dash .ua-chips button { min-height: 2rem; padding: 0 .65rem; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-elevated); color: var(--text-secondary); font-size: .78rem; font-weight: 700; white-space: nowrap; }
 .ops-dash .ua-chips button[aria-pressed="true"] { background: var(--accent-bg); color: var(--accent); border-color: var(--accent); }
