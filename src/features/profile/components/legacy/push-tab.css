@@ -47,4 +47,11 @@
 /* 2026-12-14 版面微調（站長）：「這台裝置」⋯ 裡的關閉按鈕置中。 */
 .pn-detail.is-center { display: flex; justify-content: center; }
 .pn-detail .line-notify-row > span:last-child { color: var(--text-muted); }
+/* 2026-12-28 站長：官方帳號按鈕放在 LINE 列正下方、⋯ 外面。和 LINE 列同一組，中間不畫線；沒有提示文字時按鈕撐滿。 */
+.pn-card > .pn-official { padding-top: 0; border-top: 0; }
+/* 長語系放不下時按鈕換到下一行，提示文字不截斷 */
+.pn-official .line-notify-hint { flex-wrap: wrap; margin: 0; }
+.pn-official .line-notify-friend-btn { margin-left: auto; }
+.pn-official .line-notify-hint.is-solo { padding: 0; background: transparent; }
+.pn-official .is-solo .line-notify-friend-btn { flex: 1 1 auto; min-height: 36px; }
 .pn-unbind { margin-top: .5rem; text-align: center; }

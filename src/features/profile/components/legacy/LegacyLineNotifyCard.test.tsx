@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, waitFor } from '@testing-library/preact';
+import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/preact';
 
 vi.mock('@/ui/Toast', () => ({
   toast: { show: vi.fn() },
@@ -90,7 +90,7 @@ const UNBOUND_PROFILE: UserProfile = makeProfile({
   lineNotify: { bound: false, settings: {} },
 });
 
-/** 推播頁籤重設計：LINE 帳號資料、加好友提示與解除綁定收在 LINE 列的「⋯」裡。 */
+/** 推播頁籤重設計：LINE 帳號資料與解除綁定收在 LINE 列的「⋯」裡。 */
 function expand(container: Element): void {
   const more = container.querySelector('#line-notify-more') as HTMLElement | null;
   if (more && more.getAttribute('aria-expanded') !== 'true') {
@@ -447,22 +447,40 @@ describe('LegacyLineNotifyCard — 綁定 LINE', () => {
 });
 
 describe('LegacyLineNotifyCard — 11-09 文案與「收不到通知？」提示', () => {
-  it('已綁定（⋯ 展開）：綁定時間下方、解除綁定上方出現提示列與「開啟官方帳號」按鈕', () => {
+  it('已綁定、查不到好友狀態：不必展開就有提示與「開啟官方帳號」；⋯ 裡只有帳號、時間、解除綁定', async () => {
     const { container } = render(
       <LegacyLineNotifyCard uid="u1" profile={BOUND_PROFILE} onSaved={() => {}} />,
     );
+    await waitFor(() => expect(hintOf(container)?.querySelector('span')?.textContent).toBe('收不到通知？請先加好友'));
+    expect(container.querySelector('#line-notify-bound')).toBeNull();
+    const hint = hintOf(container) as HTMLElement;
+    const btn = hint.querySelector('button.line-notify-friend-btn') as HTMLButtonElement;
+    expect(btn.type).toBe('button');
+    expect(btn.textContent).toBe('開啟官方帳號');
+    // 位置：LINE 列正下方
+    expect(hint.parentElement?.previousElementSibling?.querySelector('#line-notify-more')).toBeTruthy();
     expand(container);
-    const hint = container.querySelector('#line-notify-friend-hint') as HTMLElement | null;
-    expect(hint).toBeTruthy();
-    expect(hint?.closest('#line-notify-bound')).toBeTruthy();
-    expect(hint?.querySelector('span')?.textContent).toBe('收不到通知？請先加好友');
-    const btn = hint?.querySelector('button.line-notify-friend-btn') as HTMLButtonElement | null;
-    expect(btn?.type).toBe('button');
-    expect(btn?.textContent).toBe('開啟官方帳號');
-    // 位置：綁定時間那列之後、解除綁定之前
-    const timeRow = container.querySelector('#line-notify-time')?.parentElement;
-    expect(timeRow?.nextElementSibling).toBe(hint);
-    expect(hint?.nextElementSibling?.classList.contains('pn-unbind')).toBe(true);
+    const detail = container.querySelector('#line-notify-bound') as HTMLElement;
+    expect(detail.contains(hintOf(container))).toBe(false);
+    expect([...detail.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['解除綁定']);
+    expect(detail.querySelector('#line-notify-name')).toBeTruthy();
+    expect(detail.querySelector('#line-notify-time')).toBeTruthy();
+    expect(container.querySelectorAll('.line-notify-friend-btn')).toHaveLength(1);
+  });
+
+  it('好友狀態還沒查完：先只有按鈕，沒有提示文字', () => {
+    useLiff(fakeLiff(() => new Promise(() => {})));
+    const { container } = render(
+      <LegacyLineNotifyCard uid="u1" profile={BOUND_PROFILE} onSaved={() => {}} />,
+    );
+    expect(hintOf(container)?.textContent).toBe('開啟官方帳號');
+  });
+
+  it('只有 Apple、沒有 LINE 的會員：沒有官方帳號按鈕', () => {
+    const { container } = render(
+      <LegacyLineNotifyCard uid="u1" profile={BOUND_PROFILE} onSaved={() => {}} appOnly />,
+    );
+    expect(container.querySelector('.line-notify-friend-btn')).toBeNull();
   });
 
   it('未綁定：不顯示提示列', () => {
@@ -697,17 +715,25 @@ describe('LegacyLineNotifyCard — O-1 自動確認有沒有加好友', () => {
     openSpy.mockRestore();
   });
 
-  it('已加好友：整列提示不顯示', async () => {
+  it('已加好友：不必展開就有「開啟官方帳號」，沒有提示文字；按了開官方帳號、不寫資料', async () => {
     const liff = fakeLiff(async () => ({ friendFlag: true }));
     useLiff(liff);
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
+    const onSaved = vi.fn();
     const { container } = render(
-      <LegacyLineNotifyCard uid="u1" profile={BOUND_PROFILE} onSaved={() => {}} />,
+      <LegacyLineNotifyCard uid="u1" profile={BOUND_PROFILE} onSaved={onSaved} />,
     );
-    expand(container);
-    await waitFor(() => {
-      expect(hintOf(container)).toBeNull();
-    });
-    expect(liff.getFriendship).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(liff.getFriendship).toHaveBeenCalledTimes(1));
+    await act(async () => {});
+    const hint = hintOf(container) as HTMLElement;
+    expect(hint.textContent).toBe('開啟官方帳號');
+    expect(hint.classList.contains('warn')).toBe(false);
+    expect(container.querySelectorAll('.line-notify-friend-btn')).toHaveLength(1);
+    fireEvent.click(hint.querySelector('button')!);
+    expect(openSpy).toHaveBeenCalledWith('https://line.me/R/ti/p/@830utvza', 'sporthub_line');
+    expect(saveLineNotify).not.toHaveBeenCalled();
+    expect(onSaved).not.toHaveBeenCalled();
+    openSpy.mockRestore();
   });
 
   it('未綁定時不查（已綁定時一進頁籤就查，用來決定 LINE 列狀態）', () => {
@@ -808,7 +834,7 @@ describe('LegacyLineNotifyCard — O-1 自動確認有沒有加好友', () => {
     expect(liff.getFriendship).toHaveBeenCalledTimes(2);
   });
 
-  it('按加好友按鈕後第一次回前景不受節流，查到已加好友就收起提示列', async () => {
+  it('按加好友按鈕後第一次回前景不受節流，查到已加好友就只剩按鈕', async () => {
     vi.useFakeTimers();
     let flag = false;
     const liff = fakeLiff(async () => ({ friendFlag: flag }));
@@ -828,7 +854,7 @@ describe('LegacyLineNotifyCard — O-1 自動確認有沒有加好友', () => {
     setVisibility('visible');
     await vi.advanceTimersByTimeAsync(0);
     expect(liff.getFriendship).toHaveBeenCalledTimes(2);
-    expect(hintOf(container)).toBeNull();
+    expect(hintOf(container)?.textContent).toBe('開啟官方帳號');
     openSpy.mockRestore();
   });
 
@@ -856,12 +882,12 @@ describe('LegacyLineNotifyCard — O-1 自動確認有沒有加好友', () => {
     // 新查詢先回：已加好友 → 提示列收起
     calls[1]?.({ friendFlag: true });
     await waitFor(() => {
-      expect(hintOf(container)).toBeNull();
+      expect(hintOf(container)?.textContent).toBe('開啟官方帳號');
     });
     // 舊查詢晚到（加好友前的結果 false）→ 丟棄，不把警示列帶回來
     calls[0]?.({ friendFlag: false });
     await new Promise((r) => setTimeout(r, 0));
-    expect(hintOf(container)).toBeNull();
+    expect(hintOf(container)?.textContent).toBe('開啟官方帳號');
 
     // 強制重查只用一次：之後 30 秒內回前景照常節流
     setVisibility('hidden');

@@ -115,8 +115,8 @@ export function LegacyLineNotifyCard({
   const profileRef = useRef(profile);
   profileRef.current = profile;
   const abortRef = useRef<AbortController | null>(null);
-  // O-1：true＝已加好友（不顯示提示列）、false＝未加（警示列）、null＝查不到（維持一般提示列）。
-  const [friend, setFriend] = useState<boolean | null>(null);
+  // O-1：true＝已加好友（只有按鈕）、false＝未加（警示列）、null＝查不到（提示文字＋按鈕）、undefined＝還沒查完（只有按鈕，免得文字閃一下）。
+  const [friend, setFriend] = useState<boolean | null | undefined>(undefined);
   // gen：請求世代，只採用最新一次查詢的結果；forceNext：按過加好友按鈕，下一次回前景強制重查（不受 inFlight 與節流擋）。
   const friendCheckRef = useRef({ gen: 0, inFlight: false, lastAt: 0, forceNext: false });
 
@@ -452,55 +452,50 @@ export function LegacyLineNotifyCard({
             )}
           </div>}
 
-          {!appOnly && bound && (friend === false || lineMore) && (
-            <div class="pn-detail" id="line-notify-bound">
-              {lineMore && (
-                <>
-                  <div class="line-notify-row">
-                    <span>{lt('LINE 帳號', 'LINE 帳號')}</span>
-                    <span id="line-notify-name">{displayNameText}</span>
-                  </div>
-                  <div class="line-notify-row">
-                    <span>{lt('綁定時間', '綁定時間')}</span>
-                    <span id="line-notify-time">{boundAtText}</span>
-                  </div>
-                </>
-              )}
-              {friend !== true && (
-                <div
-                  class={`line-notify-hint${friend === false ? ' warn' : ''}`}
-                  id="line-notify-friend-hint"
+          {/* 站長 2026-12-28：官方帳號按鈕固定在 ⋯ 外面，收在裡面會看不到 */}
+          {!appOnly && bound && (
+            <div class="pn-detail pn-official">
+              <div
+                class={`line-notify-hint${friend === false ? ' warn' : friend === null ? '' : ' is-solo'}`}
+                id="line-notify-friend-hint"
+              >
+                {friend === false && <span>{t('profile.lineNotifyCard.notFriendHint')}</span>}
+                {friend === null && <span>{t('profile.lineNotifyCard.friendHint')}</span>}
+                <button
+                  type="button"
+                  class={`line-notify-friend-btn${friend === false ? ' solid' : ''}`}
+                  onClick={handleOpenOfficialAccount}
                 >
-                  <span>
-                    {friend === false
-                      ? t('profile.lineNotifyCard.notFriendHint')
-                      : t('profile.lineNotifyCard.friendHint')}
-                  </span>
-                  <button
-                    type="button"
-                    class={`line-notify-friend-btn${friend === false ? ' solid' : ''}`}
-                    onClick={handleOpenOfficialAccount}
-                  >
-                    {friend === false
-                      ? <span>{t('profile.lineNotifyCard.addFriend')}</span>
-                      : t('profile.lineNotifyCard.openOfficial')}
-                  </button>
-                </div>
-              )}
-              {lineMore && (
-                <div class="pn-unbind">
-                  <button
-                    type="button"
-                    class="outline-btn small profile-action-btn is-danger"
-                    disabled={unbinding}
-                    onClick={() => {
-                      handleUnbind().catch(() => {});
-                    }}
-                  >
-                    {lt('解除綁定', '解除綁定')}
-                  </button>
-                </div>
-              )}
+                  {friend === false
+                    ? <span>{t('profile.lineNotifyCard.addFriend')}</span>
+                    : t('profile.lineNotifyCard.openOfficial')}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {!appOnly && bound && lineMore && (
+            <div class="pn-detail" id="line-notify-bound">
+              <div class="line-notify-row">
+                <span>{lt('LINE 帳號', 'LINE 帳號')}</span>
+                <span id="line-notify-name">{displayNameText}</span>
+              </div>
+              <div class="line-notify-row">
+                <span>{lt('綁定時間', '綁定時間')}</span>
+                <span id="line-notify-time">{boundAtText}</span>
+              </div>
+              <div class="pn-unbind">
+                <button
+                  type="button"
+                  class="outline-btn small profile-action-btn is-danger"
+                  disabled={unbinding}
+                  onClick={() => {
+                    handleUnbind().catch(() => {});
+                  }}
+                >
+                  {lt('解除綁定', '解除綁定')}
+                </button>
+              </div>
             </div>
           )}
         </div>
