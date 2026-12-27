@@ -304,6 +304,10 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
   const [restoreMessage, setRestoreMessage] = useState<string | null>(null);
   const fullCache = useRef<SummaryEntry[] | null>(null);
   const fullInflight = useRef<Promise<boolean> | null>(null);
+  // 全部賽程作廢一次加 1（換賽事、回前景重讀成功）；序號不符的讀取結果丟掉。
+  const fullSeq = useRef(0);
+  const fullShown = useRef(false);
+  fullShown.current = fullSchedule !== null;
   const mineCache = useRef<MineReadCache>({ readyKey: '', value: null, flight: null, token: 0 });
   const loadSeq = useRef(0);
   const mounted = useRef(true);
@@ -406,6 +410,7 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
   useEffect(() => {
     if (fullCid.current === cid) return;
     fullCid.current = cid;
+    fullSeq.current += 1;
     fullCache.current = null;
     fullInflight.current = null;
     setFullSchedule(null);
@@ -444,18 +449,36 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
       setFullSchedule(rows);
       return true;
     }
+    return fetchFullSchedule();
+  }
+
+  function fetchFullSchedule(): Promise<boolean> {
     const requested = cid;
+    const seq = fullSeq.current;
+    // 被新讀取取代的那次，交給新讀取回答按鈕。
+    const superseded = (): Promise<boolean> | boolean => fullInflight.current ?? false;
     const task = loadFullSchedule(env.repo, requested).then((rows) => {
       if (!mounted.current || pageCid.current !== requested) return false;
+      if (seq !== fullSeq.current) return superseded();
       fullCache.current = rows;
       setFullSchedule(rows);
       return true;
     }).catch(() => {
+      if (seq !== fullSeq.current) return superseded();
       if (pageCid.current === requested) fullInflight.current = null;
       return false;
     });
     fullInflight.current = task;
     return task;
+  }
+
+  /** 回前景重讀成功後：舊的全部賽程作廢；展開中（或正在展開）才重抓，失敗畫面照舊。 */
+  function refreshFullSchedule(): void {
+    const wanted = fullShown.current || fullInflight.current !== null;
+    fullSeq.current += 1;
+    fullCache.current = null;
+    fullInflight.current = null;
+    if (wanted) void fetchFullSchedule();
   }
 
   useEffect(() => {
@@ -525,6 +548,7 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
       void loadDetail(env, cid, mineCache.current).then((next) => {
         if (!alive || !next.bundle.competition) return;
         applyDetail(next, setBundle, setSummary, setStandings, setLoadState, setMyAssignment);
+        refreshFullSchedule();
       }).catch(() => {
         // 回前景重讀失敗就留著目前畫面，不把詳情打成錯誤頁。
       });
@@ -635,9 +659,10 @@ function DetailView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX.Elem
       await fullInflight.current;
       if (fullCache.current) return fullCache.current;
     }
+    const seq = fullSeq.current;
     const rows = await loadFullSchedule(env.repo, requested);
     if (pageCid.current !== requested) return null;
-    fullCache.current = rows;
+    if (seq === fullSeq.current) fullCache.current = rows;
     return rows;
   }
   // 瀏覽次數（站長 12-11）：登入、賽事已載入且不是草稿時記一次；同一頁同一人只送一次，失敗安靜略過（伺服器自己按台北日期去重）。

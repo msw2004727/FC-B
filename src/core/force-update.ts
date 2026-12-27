@@ -140,6 +140,8 @@ function sleep(ms: number): Promise<void> {
 export function startForceUpdate(deps: ForceUpdateDeps): () => void {
   let stopped = false;
   let reloading = false;
+  /** 第 2 次已記次數、清完快取，但當時不能重載的 minBuild；之後可以時直接重載。 */
+  let purgedFor = 0;
   let deferred = false;
   let offlineWaiting = false;
   let configFetchInFlight = false;
@@ -318,6 +320,10 @@ export function startForceUpdate(deps: ForceUpdateDeps): () => void {
     stopPoll();
     clearCooldown();
     const minBuild = lastConfig?.minBuild ?? 0;
+    if (purgedFor > 0 && purgedFor === minBuild) {
+      deps.reload();
+      return;
+    }
     const now = deps.now();
     const payload = JSON.stringify({ m: minBuild, n: attempt, t: now });
     try {
@@ -345,7 +351,15 @@ export function startForceUpdate(deps: ForceUpdateDeps): () => void {
         sleep(PURGE_WAIT_MS),
       ]);
       if (stopped) return;
-      // 清快取期間使用者開始送出、登入或離站：等結束再重載（次數已記，不能改回延後再評）
+      if (via === 'auto') {
+        // 清快取期間使用者可能開了表單、進簽到頁或斷線：重新判斷一次，不能重載就照延後／提示流程等
+        purgedFor = minBuild;
+        reloading = false;
+        deferred = true;
+        evaluate('purged');
+        return;
+      }
+      // 使用者自己按更新：只等送出、登入或離站結束再重載
       while (deps.isSubmitting() || mustDeferReload()) {
         if (deps.isSubmitting()) {
           let off: () => void = () => {};
@@ -366,15 +380,17 @@ export function startForceUpdate(deps: ForceUpdateDeps): () => void {
     if (stopped || reloading) return;
     const config = lastConfig;
     if (!config) return;
+    // 已清完快取、只差重載：當成第 2 次可執行，不讓已記的次數擋下（重載時不再記、不再清）
+    const purged = purgedFor > 0 && purgedFor === config.minBuild;
     const decision = decideForceUpdate({
       minBuild: config.minBuild,
       buildId: deps.buildId(),
-      state: readForceState(readSessionRaw(), config.minBuild),
+      state: purged ? { m: config.minBuild, n: 1, t: 0 } : readForceState(readSessionRaw(), config.minBuild),
       now: deps.now(),
       online: deps.online(),
       sessionOk,
       localOk,
-      recentGlobal: readRecentGlobal(config.minBuild),
+      recentGlobal: purged ? 0 : readRecentGlobal(config.minBuild),
       pathname: currentPath(),
     });
 

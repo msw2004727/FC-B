@@ -59,6 +59,7 @@
     "refreshError": "名單尚未同步，請重試更新。為避免重複操作，報名暫時停用。",
     "roster": "參加名單",
     "rosterError": "無法載入參加名單，請重試。",
+    "attendanceError": "簽到紀錄沒載入",
     "historyError": "無法同步你的報名狀態，請重試後再報名。",
     "location": "地點",
     "map": "在地圖開啟",

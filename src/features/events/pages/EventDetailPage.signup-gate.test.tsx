@@ -578,3 +578,15 @@ describe('活動需要才問：性別、生日', () => {
     expect(screen.queryByRole('dialog', { name: '完善個人資料' })).toBeNull();
   });
 });
+
+describe('按報名只讀本人本場（C8）', () => {
+  it('詳情頁把文件 ID 交給報名查詢：按一次只多一次本場讀取，不讀全歷史', async () => {
+    mount();
+    const button = await screen.findByRole('button', { name: '立即報名' });
+    mocks.history.mockClear();
+    fireEvent.click(button);
+    await waitFor(() => expect(mocks.register).toHaveBeenCalledTimes(1));
+    expect(mocks.history.mock.calls[0]).toEqual(['u1', 'event-document']);
+    expect(mocks.history.mock.calls.filter((args) => args.length < 2)).toEqual([]);
+  });
+});

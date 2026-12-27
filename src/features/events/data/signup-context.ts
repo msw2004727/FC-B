@@ -36,6 +36,8 @@ export interface DetailSignupContextDeps {
   /** 最新個人資料。 */
   getProfile: () => SignupProfile | null;
   getCompanionGender?: (companionId: string) => string | undefined;
+  /** 呼叫端已知的活動文件 ID；有值時報名前只讀本人本場。 */
+  getEventDocId?: (eventId: string) => string | undefined;
   now?: () => Date;
 }
 
@@ -178,10 +180,13 @@ export function createDetailSignupContexts(
         // 照 B 既有讀取層；避免新增 Firestore 的靜態依賴鏈。
         // 活動失敗立刻拋（不等報名讀完，取代 allSettled 版：副機測試證實會被卡住的報名讀取拖住）。
         const uid = viewer.uid;
+        const eventDocId = deps.getEventDocId?.(eventId);
         const loadRegistrations = async () => {
-          // O5：報名判斷不走全歷史快取，維持即時讀。
-          const { loadViewerRegistrationsFresh } = await import('./viewer-registrations');
-          return loadViewerRegistrationsFresh(uid);
+          // O5：報名判斷不走全歷史快取，維持即時讀。判斷只用本場資料，有文件 ID 就只讀本場。
+          const repo = await import('./viewer-registrations');
+          return eventDocId
+            ? repo.loadViewerRegistrations(uid, eventDocId)
+            : repo.loadViewerRegistrationsFresh(uid);
         };
         const registrationsPromise = loadRegistrations();
         // 只為避免活動先失敗時出現未處理的 rejection；報名失敗仍由下方 await 拋出。

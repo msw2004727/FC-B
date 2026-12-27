@@ -60,6 +60,7 @@ import { useInjectedEnv } from '../env';
 import { ctOrKey, useCompetitionsT, type CompetitionsT } from '../i18n';
 import { undoClock } from '../live/clock';
 import { LiveBoundary } from '../live';
+import { appConfirm } from '@/ui/AppConfirm';
 import { CpGate, CpLoadFailed, errorOf, loadFailOf, reasonText } from '../ui/feedback';
 import { DateField } from '../ui/fields';
 import { scheduleLabels } from '../ui/schedule-board';
@@ -176,6 +177,8 @@ function HostMatchesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
   const [acting, setActing] = useState<string | null>(null);
   // 「重新送出」觸發的那次寫入標成 retry（只讓重新送出鈕轉圈，不讓面板原本的送出鈕跟著轉）
   const viaRetry = useRef(false);
+  // 主辦已確認「比分與進球紀錄不一致仍要用」的那一次；同場、同版本、同比分重送時不再問。
+  const goalsAck = useRef<string | null>(null);
   const [posted, setPosted] = useState(false);
   const [reschedClash, setReschedClash] = useState<ScheduleClash | null>(null);
   // 直播／精華連結（站長 12-09）：不走 rev／hold 流程（後端不核 rev）。match 是打開面板當下那一份，送出時當 expected。
@@ -388,15 +391,34 @@ function HostMatchesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
     }
   }
 
+  const goalsKey = (mtId: string, rev: number, score: { home: number; away: number }): string => `${mtId}:${rev}:${score.home}-${score.away}`;
+
+  /** 比分與進球紀錄不一致：問主辦要不要照用。不是這種錯誤回 null。 */
+  async function askGoals(info: { reason: string; params: Record<string, unknown> }, intent: WriteIntent, mtId: string, rev: number): Promise<boolean | null> {
+    if (info.reason !== 'SCORE_MISMATCH' || info.params['canOverride'] !== true) return null;
+    if (intent.kind !== 'record' && intent.kind !== 'confirm') return null;
+    const { home, away } = intent.score;
+    const ok = await appConfirm(
+      ct('goalsMismatchAsk', { h: home, a: away, gh: Number(info.params['home']), ga: Number(info.params['away']) }),
+      { okText: ct('goalsMismatchOk', { h: home, a: away }), danger: false },
+    );
+    if (ok) goalsAck.current = goalsKey(mtId, rev, intent.score);
+    return ok;
+  }
+
   async function dispatch(intent: WriteIntent, mtId: string, rev: number): Promise<void> {
     if (intent.kind === 'record') {
       await env.actions.recordResult({
         cid, mtId, expectedRev: rev, score: intent.score, confirm: intent.confirm,
+        ...(goalsAck.current === goalsKey(mtId, rev, intent.score) ? {} : { checkGoals: true }),
       });
       return;
     }
     if (intent.kind === 'confirm') {
-      await env.actions.confirmMatchResult({ cid, mtId, expectedRev: rev });
+      await env.actions.confirmMatchResult({
+        cid, mtId, expectedRev: rev,
+        ...(goalsAck.current === goalsKey(mtId, rev, intent.score) ? {} : { checkGoals: true }),
+      });
       return;
     }
     if (intent.kind === 'walkover') {
@@ -443,6 +465,7 @@ function HostMatchesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
     setActing(retried ? `retry:${mtId}` : `${actingKind(intent)}:${mtId}`);
     setBusy(true);
     const wasRetry = hold?.retrying === true && hold.mtId === mtId;
+    let resend = false;
     try {
       await dispatch(intent, mtId, rev);
       const current = matches.find((row) => row.id === mtId);
@@ -459,6 +482,13 @@ function HostMatchesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
       setHold(null);
     } catch (err) {
       const info = errorOf(err);
+      const useScore = await askGoals(info, intent, mtId, rev);
+      if (useScore != null) {
+        // 沒有寫入過：取消就留在原畫面，比分照主辦輸入的留著
+        remember(intent, mtId, rev, false, null, null);
+        resend = useScore;
+        return;
+      }
       if (info.reason === 'SCHEDULE_CONFLICT' && intent.kind === 'reschedule') {
         const clash = parseConflict(info.params);
         if (clash) {
@@ -494,6 +524,7 @@ function HostMatchesView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
       lock.current = false;
       setActing(null);
       setBusy(false);
+      if (resend) await commit(mtId, rev, intent);
     }
   }
 

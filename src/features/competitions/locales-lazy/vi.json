@@ -585,6 +585,8 @@
   "hlSaved": "已儲存精華連結",
   "scoreMinus": "減一分",
   "scorePlus": "加一分",
+  "goalsMismatchAsk": "比分 {h}：{a} 與進球紀錄 {gh}：{ga} 不一致，仍要使用這個比分嗎？",
+  "goalsMismatchOk": "使用 {h}：{a}",
   "retrySubmit": "重新送出",
   "matchUpdated": "這場已被更新，請關閉後重新操作",
   "matchUpdatedShort": "這場已被更新",

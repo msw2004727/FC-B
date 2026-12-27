@@ -84,6 +84,7 @@ const ZH_DICT: Record<string, string> = {
   'events.detailPage.emptyRoster': '尚無參加者',
   'events.detailPage.roster': '參加名單',
   'events.detailPage.rosterError': '無法載入參加名單，請重試。',
+  'events.detailPage.attendanceError': '簽到紀錄沒載入',
   'events.detailPage.historyError': '無法同步你的報名狀態，請重試後再報名。',
   'events.detailPage.refreshError': '無法更新名單，請重試。',
   'events.detailPage.actionError': '操作失敗，請稍後再試。',
@@ -1267,6 +1268,152 @@ describe('名單結算「完成」（C-001）', () => {
     expect(screen.getByText('儲存完成')).toBeTruthy();
     expect(screen.queryByText('儲存失敗，勾選已保留 請再按一次「完成」重試')).toBeNull();
     expect(screen.queryByText('無法更新名單，請重試。')).toBeNull();
+  });
+});
+
+describe('簽到紀錄沒載入時不可編輯與結算', () => {
+  const checkin = { _docId: 'att-old', uid: 'u1', userName: '小明', type: 'checkin', status: 'active' };
+  const host: ViewerView = { ...viewer, uid: 'host1', capabilities: ['user.activity.site_operate'] };
+  const NOT_LOADED = '簽到紀錄沒載入';
+
+  beforeEach(() => {
+    mocks.viewer.mockReturnValue(host);
+    mocks.registrations.mockResolvedValue([self]);
+    mocks.writeAttendanceOps.mockResolvedValue({ addedDocIds: [], removedDocIds: [] });
+    mocks.settleAttendance.mockResolvedValue({
+      ok: true, added: 0, removed: 0, targets: [], granted: [], skippedAlready: [], skippedZeroAmount: false, failed: [],
+    });
+  });
+
+  /** 有得按就按：進得了編輯、按得到完成的話，結算就會送出。 */
+  async function tryFinish(): Promise<void> {
+    await screen.findByText('小明');
+    const manage = screen.queryByRole('button', { name: '管理名單', exact: true });
+    if (manage) fireEvent.click(manage);
+    const finish = screen.queryByRole('button', { name: '完成' });
+    await act(async () => { if (finish) fireEvent.click(finish); });
+  }
+
+  function expectBlocked(): void {
+    expect(mocks.settleAttendance).not.toHaveBeenCalled();
+    expect(mocks.writeAttendanceOps).not.toHaveBeenCalled();
+    expect(screen.getByText(NOT_LOADED)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '管理名單', exact: true })).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: '小明 簽到' })).toBeNull();
+  }
+
+  async function finishAndReadSelection(): Promise<{ checkin?: boolean } | null | undefined> {
+    if (!screen.queryByRole('button', { name: '完成' })) {
+      fireEvent.click(await screen.findByRole('button', { name: '管理名單', exact: true }));
+    }
+    expect(screen.queryByText(NOT_LOADED)).toBeNull();
+    expect((await screen.findByRole('checkbox', { name: '小明 簽到' }) as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: '完成' }));
+    await waitFor(() => expect(mocks.settleAttendance).toHaveBeenCalledTimes(1));
+    const input = mocks.settleAttendance.mock.calls[0]![0];
+    return input.getSelection(input.people.find((person) => person.uid === 'u1')!);
+  }
+
+  it('首次讀取失敗後按完成：不送出任何結算，名單照看', async () => {
+    mocks.attendance.mockRejectedValue(new Error('offline'));
+    mount();
+    await tryFinish();
+    expectBlocked();
+    expect(screen.queryByText('簽到')).toBeNull();
+  });
+
+  it('重試仍失敗維持擋住；重試成功後原簽到完整保留並可結算', async () => {
+    mocks.attendance.mockRejectedValueOnce(new Error('offline')).mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue([checkin]);
+    mount();
+    await screen.findByText(NOT_LOADED);
+    fireEvent.click(screen.getByRole('button', { name: '重試' }));
+    await waitFor(() => expect(mocks.attendance).toHaveBeenCalledTimes(2));
+    await tryFinish();
+    expectBlocked();
+    fireEvent.click(screen.getByRole('button', { name: '重試' }));
+    await screen.findByRole('button', { name: '管理名單', exact: true });
+    expect(await finishAndReadSelection()).toMatchObject({ checkin: true });
+  });
+
+  it.each([
+    ['refresh', '立即報名'],
+    ['refreshDetailHeader', '重新整理'],
+  ])('%s 失敗時仍未載入就繼續擋；成功後解除', async (_name, trigger) => {
+    mocks.attendance.mockRejectedValueOnce(new Error('offline')).mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue([checkin]);
+    mount();
+    await screen.findByText(NOT_LOADED);
+    fireEvent.click(await screen.findByRole('button', { name: trigger }));
+    await waitFor(() => expect(mocks.attendance).toHaveBeenCalledTimes(2));
+    await tryFinish();
+    expectBlocked();
+    await waitFor(() => expect(screen.getByRole('button', { name: '重新整理' })).toHaveProperty('disabled', false));
+    fireEvent.click(screen.getByRole('button', { name: '重新整理' }));
+    await screen.findByRole('button', { name: '管理名單', exact: true });
+    expect(await finishAndReadSelection()).toMatchObject({ checkin: true });
+  });
+
+  it.each([
+    'refresh',
+    'refreshDetailHeader',
+  ])('編輯中途 %s 讀取失敗：已載入的簽到保留，仍可結算', async (name) => {
+    mocks.viewer.mockReturnValue({ ...host, role: 'super_admin', roleLevel: 5 });
+    mocks.registrations.mockResolvedValue([
+      self, { ...self, _docId: 'reg-2', userId: 'u2', userName: '小華' },
+    ]);
+    vi.stubEnv('VITE_CALLABLE_MODE', 'mock');
+    registerCallableMock('cancelRegistration', () => ({ success: true, cancelled: 1, event: { current: 1, max: 10 } }));
+    mocks.attendance.mockResolvedValueOnce([checkin]).mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue([checkin]);
+    mount();
+    fireEvent.click(await screen.findByRole('button', { name: '管理名單', exact: true }));
+    if (name === 'refresh') fireEvent.click(screen.getAllByRole('button', { name: '踢' })[1]!);
+    else fireEvent.click(screen.getByRole('button', { name: '重新整理' }));
+    await waitFor(() => expect(mocks.attendance).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.getByRole('button', { name: '完成' })).toHaveProperty('disabled', false));
+    expect(await finishAndReadSelection()).toMatchObject({ checkin: true });
+  });
+
+  it('編輯中換帳號：載入狀態歸零，新帳號讀取失敗不可結算', async () => {
+    mocks.attendance.mockResolvedValueOnce([checkin]).mockRejectedValue(new Error('offline'));
+    const view = mount();
+    fireEvent.click(await screen.findByRole('button', { name: '管理名單', exact: true }));
+    mocks.viewer.mockReturnValue({ ...host, uid: 'host2', role: 'super_admin', roleLevel: 5 });
+    view.rerender(<LocationProvider><EventDetailPage id="ce_123_abc" /></LocationProvider>);
+    await waitFor(() => expect(mocks.attendance).toHaveBeenCalledTimes(2));
+    await tryFinish();
+    expectBlocked();
+  });
+
+  it('收合時預讀失敗，展開會再讀一次', async () => {
+    mocks.viewer.mockReturnValue({
+      ...viewer, uid: 'u-viewer', hasPermission: (code: string) => code === 'activity.view_noshow',
+    });
+    mocks.attendance.mockRejectedValueOnce(new Error('offline')).mockResolvedValue([checkin]);
+    mount();
+    const open = await screen.findByRole('button', { name: '查看出席紀錄' });
+    fireEvent.pointerDown(open);
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)); });
+    expect(mocks.attendance).toHaveBeenCalledTimes(1);
+    fireEvent.click(open);
+    expect(await screen.findByText('✓')).toBeTruthy();
+    expect(screen.queryByText(NOT_LOADED)).toBeNull();
+  });
+
+  it('看不到簽到紀錄的一般會員與訪客：不讀、不顯示沒載入', async () => {
+    mocks.attendance.mockRejectedValue(new Error('denied'));
+    mocks.viewer.mockReturnValue(viewer);
+    const view = mount();
+    fireEvent.click(await screen.findByRole('button', { name: '查看出席名單' }));
+    await screen.findByText('小明');
+    expect(screen.queryByText(NOT_LOADED)).toBeNull();
+    view.unmount();
+    mocks.viewer.mockReturnValue({ ...viewer, uid: null });
+    mount();
+    fireEvent.click(await screen.findByRole('button', { name: '查看出席名單' }));
+    expect(screen.queryByText(NOT_LOADED)).toBeNull();
+    expect(mocks.attendance).not.toHaveBeenCalled();
   });
 });
 
@@ -3040,6 +3187,13 @@ describe('T-074b 詳情頁整合', () => {
     await openReservationRoster();
     await waitFor(() => expect(document.querySelector('.team-reservation-header-row')).toBeTruthy());
     expect(screen.queryByRole('button', { name: /調整名額|團隊報名|快速調整/ })).toBeNull();
+  });
+  it('文件仍是 upcoming 但開放時間已過，團隊入口和報名鈕一起出現', async () => {
+    mocks.detail.mockResolvedValue({
+      ...detail, event: { ...activity, status: 'upcoming', regOpenTime: '2020-01-01T00:00' },
+    });
+    await openReservationRoster();
+    expect((await screen.findAllByRole('button', { name: /調整名額|團隊報名|快速調整/ })).length).toBeGreaterThan(0);
   });
   // T-074 終驗 P3-2：同行者入口與批次取消確認鈕不看 reservation.busy，只能靠 run() 的 isPending 守衛擋。
   it('團隊名額調整進行中不能開同行者報名或送出批次取消；完成後恢復', async () => {

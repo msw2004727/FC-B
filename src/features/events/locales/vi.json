@@ -31,6 +31,7 @@
     "refreshError": "Danh sách chưa đồng bộ. Vui lòng thử cập nhật lại. Đăng ký tạm dừng để tránh thao tác trùng lặp.",
     "roster": "Danh sách người tham gia",
     "rosterError": "Không thể tải danh sách người tham gia. Vui lòng thử lại.",
+    "attendanceError": "Chưa tải được dữ liệu điểm danh",
     "historyError": "Không thể đồng bộ trạng thái đăng ký của bạn. Vui lòng thử lại trước khi đăng ký.",
     "location": "Địa điểm", "map": "Mở bản đồ", "time": "Thời gian", "opens": "Mở đăng ký",
     "fee": "Chi phí", "free": "Miễn phí", "people": "Số người", "host": "Người tổ chức",

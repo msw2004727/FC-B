@@ -245,3 +245,14 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* 簽到紀錄沒載入：一列，文字在左、重試在右 */
+.evd-attendance-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding-left: 4px;
+  font-size: var(--font-size-body-sm);
+}
+.evd-attendance-error .outline-btn { flex: none; }

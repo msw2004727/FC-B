@@ -187,8 +187,9 @@ export interface CpActions {
     expectedRev: number;
     score: { home: number; away: number };
     confirm: boolean;
+    checkGoals?: boolean;
   }): Promise<unknown>;
-  confirmMatchResult(input: { cid: string; mtId: string; expectedRev: number }): Promise<unknown>;
+  confirmMatchResult(input: { cid: string; mtId: string; expectedRev: number; checkGoals?: boolean }): Promise<unknown>;
   setWalkover(input: {
     cid: string;
     mtId: string;
@@ -217,6 +218,7 @@ export interface CpActions {
     cid: string;
     dvId: string;
     groupId?: string;
+    teamIds?: string[];
     reason: string;
     expectedVersion: number;
   }): Promise<unknown>;

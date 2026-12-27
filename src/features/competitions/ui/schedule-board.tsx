@@ -260,7 +260,7 @@ export function StandingsTable({
   /** 主辦／共同主辦／管理員才看得到可點的同分說明。觀眾維持小標。 */
   canExplain?: boolean;
   onExplain?: (doc: StandingDoc, teamId: string) => void;
-  onDecision?: (doc: StandingDoc) => void;
+  onDecision?: (doc: StandingDoc, teamId: string) => void;
 }): JSX.Element {
   const multiple = docs.length > 1;
   // 排序規則預設收合（新外觀卡 3-4，已定案的行為變更）；每個組別各自一份
@@ -302,7 +302,7 @@ export function StandingsTable({
                             {line.rank}
                             {line.decidedBy ? (
                               // 名次欄窄：畫面顯示短標「裁定」，讀屏與提示用完整「主辦裁定」（顧問 §3.294 P3）
-                              <button type="button" class="cpm-tiebtn" aria-label={ct('hostRuling')} title={ct('hostRuling')} onClick={() => onDecision?.(doc)}>{ct('hostRulingShort')}</button>
+                              <button type="button" class="cpm-tiebtn" aria-label={ct('hostRuling')} title={ct('hostRuling')} onClick={() => onDecision?.(doc, line.teamId)}>{ct('hostRulingShort')}</button>
                             ) : line.samePoints && canExplain ? (
                               <button type="button" class="cpm-tiebtn" onClick={() => onExplain?.(doc, line.teamId)}>{ct('tie')}</button>
                             ) : line.tie ? <small>{ct('tie')}</small> : null}

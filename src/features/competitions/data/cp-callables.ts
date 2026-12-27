@@ -685,6 +685,8 @@ export function cpHostRecordResult(input: {
   expectedRev: number;
   score: { home: number; away: number };
   confirm: boolean;
+  /** 比分與進球紀錄不符時先擋下（SCORE_MISMATCH、canOverride）；主辦確認後不帶再送。 */
+  checkGoals?: boolean;
 }): Promise<unknown> {
   return callAction('cpHost', payload('recordResult', { ...input }));
 }
@@ -693,6 +695,7 @@ export function cpHostConfirmMatchResult(input: {
   cid: string;
   mtId: string;
   expectedRev: number;
+  checkGoals?: boolean;
 }): Promise<unknown> {
   return callAction('cpHost', payload('confirmMatchResult', { ...input }));
 }
@@ -805,10 +808,12 @@ export function cpHostResolveTie(input: {
   return callAction('cpHost', payload('resolveTie', { ...input }));
 }
 
+/** teamIds：同組超過一筆裁定時指定撤哪一群；只有一筆不送。 */
 export function cpHostClearTieDecision(input: {
   cid: string;
   dvId: string;
   groupId?: string;
+  teamIds?: string[];
   reason: string;
   expectedVersion: number;
 }): Promise<unknown> {

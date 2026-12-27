@@ -569,6 +569,8 @@ export interface StandingDoc {
    * 這一版有沒有套上名次，看列上的 decidedBy，不看這裡。
    */
   manualOverride: ManualOverride | null;
+  /** 同組其他同分群的裁定。沒有就沒有這欄。 */
+  moreOverrides?: ManualOverride[];
   /** 積分文件若自帶 ranking 就用。沒有是 null，改看組別。 */
   ranking: StandingRanking | null;
   updatedAt: number | null;
@@ -580,6 +582,8 @@ export interface ManualOverride {
   reason: string | null;
   /** decidedAt，沒有時退回 at。毫秒。 */
   at: number | null;
+  /** 這筆裁定的隊伍（名次由前到後）。更舊的資料沒有。 */
+  order?: string[];
 }
 
 /**

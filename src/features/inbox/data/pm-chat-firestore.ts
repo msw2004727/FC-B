@@ -107,17 +107,19 @@ export function createFirestorePmChatApi(myUid: string): PmChatApi {
       let cancelled = false;
       let unsubGroups: (() => void) | null = null;
       let unsubThreads: (() => void) | null = null;
-      let groups: GroupRow[] = [];
-      let threads = new Map<string, ThreadDocData>();
+      // null＝首份結果還沒到。兩份到齊才送出，不讓未讀瞬間變成整串訊息數。
+      let groups: GroupRow[] | null = null;
+      let threads: Map<string, ThreadDocData> | null = null;
+      let threadsFailed = false;
 
       const emit = (): void => {
-        if (cancelled) return;
+        if (cancelled || !groups || !(threads || threadsFailed)) return;
         const list: PmGroupThread[] = [];
         for (const g of groups) {
           if (g.status === 'deleted') continue;
           const gid = String(g.groupId ?? g.id ?? '');
           if (!gid) continue;
-          const t = threads.get(gid);
+          const t = threads?.get(gid);
           const seq = Number(g.seq ?? 0);
           const readSeq = Number(t?.readSeq ?? 0);
           list.push({
@@ -128,7 +130,8 @@ export function createFirestorePmChatApi(myUid: string): PmChatApi {
             lastSenderName: g.lastMessageFromName,
             lastMessageStatus: g.lastMessageStatus,
             lastMessageAt: g.lastMessageAt,
-            unreadCount: Math.max(0, (Number.isFinite(seq) ? seq : 0) - (Number.isFinite(readSeq) ? readSeq : 0)),
+            // 讀不到閱讀進度就不猜未讀。
+            unreadCount: threadsFailed ? 0 : Math.max(0, (Number.isFinite(seq) ? seq : 0) - (Number.isFinite(readSeq) ? readSeq : 0)),
           });
         }
         onChange(list);
@@ -163,7 +166,12 @@ export function createFirestorePmChatApi(myUid: string): PmChatApi {
             threads = next;
             emit();
           },
-          (err) => onError(err),
+          (err) => {
+            // 閱讀進度讀不到不算群組讀取失敗：清單照給、未讀 0。
+            console.warn('[pm-chat] thread progress load failed', err);
+            threadsFailed = true;
+            emit();
+          },
         );
       })().catch((err) => onError(err));
 

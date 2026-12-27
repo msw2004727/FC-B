@@ -31,6 +31,7 @@
     "refreshError": "The participant list has not synced. Retry the update. Registration is temporarily disabled to prevent duplicate actions.",
     "roster": "Participant list",
     "rosterError": "The participant list could not be loaded. Please retry.",
+    "attendanceError": "Check-in records not loaded",
     "historyError": "Your registration status could not be synced. Please retry before registering.",
     "location": "Location", "map": "Open in Maps", "time": "Time", "opens": "Registration opens",
     "fee": "Fee", "free": "Free", "people": "Participants", "host": "Organizer",

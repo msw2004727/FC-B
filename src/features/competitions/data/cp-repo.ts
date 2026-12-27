@@ -962,7 +962,24 @@ function manualOverrideOf(value: unknown): ManualOverride | null {
     method: oneOf(value.method, TIE_METHODS),
     reason: str(value.reason),
     at: num(value.decidedAt) ?? num(value.at),
+    ...(isTieOrder(value.order) ? { order: value.order } : {}),
   };
+}
+
+function isTieOrder(value: unknown): value is string[] {
+  return Array.isArray(value) && value.length >= 2 && value.every((id) => typeof id === 'string') && new Set(value).size === value.length;
+}
+
+/** 其他群的裁定。格式不對或成員重疊就略過，跟後端 standing.ts moreOverridesOf 相同。 */
+function moreOverridesOf(value: unknown, main: ManualOverride | null): ManualOverride[] {
+  if (!Array.isArray(value)) return [];
+  const used = new Set(main?.order ?? []);
+  return value.flatMap((item) => {
+    const one = manualOverrideOf(item);
+    if (!one?.order || one.order.some((id) => used.has(id))) return [];
+    one.order.forEach((id) => used.add(id));
+    return [one];
+  });
 }
 
 /** 契約 §1.3。列可以是空的（產程先寫一份全 0）。 */
@@ -975,6 +992,8 @@ export function standingFromDoc(id: string, raw: Record<string, unknown>): Stand
     ? raw.rows.map((row) => standingRowOf(row)).filter((row): row is StandingRow => row != null)
     : [];
   const divisionName = str(raw.divisionName)?.trim() ?? '';
+  const manualOverride = manualOverrideOf(raw.manualOverride);
+  const moreOverrides = moreOverridesOf(raw.moreOverrides, manualOverride);
   return {
     id,
     divisionId,
@@ -983,7 +1002,8 @@ export function standingFromDoc(id: string, raw: Record<string, unknown>): Stand
     version: num(raw.version) ?? 0,
     hasUnresolvedTie: bool(raw.hasUnresolvedTie) ?? false,
     ...(divisionName ? { divisionName } : {}),
-    manualOverride: manualOverrideOf(raw.manualOverride),
+    manualOverride,
+    ...(moreOverrides.length > 0 ? { moreOverrides } : {}),
     ranking: oneOf(raw.ranking, RANKINGS),
     updatedAt: optNum(raw.updatedAt),
   };
