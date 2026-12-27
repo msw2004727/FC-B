@@ -1,0 +1,122 @@
+import { describe, expect, it } from 'vitest';
+import type { LogEntry } from './perm-api';
+import { entryText, explain, planRestoreGrant, planRestoreRole, runChecks, type CheckInput } from './perm-check';
+import { CATALOG, DAY_MS, EDITABLE_ROLES, viewRoleDoc, type GrantView, type RoleDocs } from './perm-model';
+
+const NOW = Date.parse('2026-12-26T12:00:00+08:00');
+const COACH = ['activity.manage.entry', 'event.create', 'event.scan'];
+const docs = (patch: RoleDocs = {}): RoleDocs => ({
+  ...Object.fromEntries(EDITABLE_ROLES.map(role => [role, viewRoleDoc(role, role === 'user' ? { capabilities: [] } : { permissions: COACH })])), ...patch,
+});
+const grant = (patch: Partial<GrantView> = {}): GrantView =>
+  ({ uid: 'm1', name: '小明', role: 'coach', deleting: false, codes: [], enabled: true, expiry: {}, ...patch });
+const check = (patch: Partial<CheckInput> = {}) => runChecks({
+  docs: docs(), strangers: [], customRoles: 0, grants: [], grantsMore: false, log: [], now: NOW, version: '0.1',
+  catalog: CATALOG.map(item => `${item.code}|${item.status}|${item.risk ? 1 : 0}`), ...patch,
+});
+const titles = (rows: { title: string }[]) => rows.map(row => row.title);
+const roleEntry = (data: Record<string, unknown>): LogEntry => ({ id: 'h1', kind: 'role', target: 'coach', name: '', actorUid: 'a', at: NOW, reason: '', data });
+const grantEntry = (data: Record<string, unknown>): LogEntry => ({ ...roleEntry(data), kind: 'grant', target: 'm1', name: '小明' });
+
+describe('系統檢查', () => {
+  it('正常時沒有要處理的', () => {
+    const report = check();
+    expect(report.bad).toEqual([]);
+    expect(titles(report.ok)).toEqual(['畫面和後端的權限清單一致', '權限資料格式正確']);
+  });
+  it('清單不同、缺資料、停用清單壞掉、入口關了功能還開著都要處理', () => {
+    const report = check({
+      catalog: [],
+      docs: docs({
+        captain: viewRoleDoc('captain', null), venue_owner: viewRoleDoc('venue_owner', { permissions: COACH, disabledCodes: 'x' }),
+        coach: viewRoleDoc('coach', { permissions: ['admin.users.edit_profile'] }),
+      }),
+    });
+    expect(titles(report.bad)).toEqual(['畫面和後端的權限清單不同', '教練的入口關了，功能還開著', '主席缺少權限資料', '場主的主辦賽事設定壞了']);
+    expect(titles(report.ok)).toEqual([]);
+  });
+  it('到期 2 小時內是正常收回中，超過就要處理', () => {
+    const at = (hours: number) => check({ grants: [grant({ codes: ['event.edit_all'], expiry: { 'event.edit_all': NOW - hours * 3_600_000 } })] }).bad;
+    expect(at(1.9)).toEqual([]);
+    expect(titles(at(2.1))).toEqual(['小明的授權到期沒收回']);
+  });
+  it('低層級開著高風險、個別授權重複、舊功能還開著都會提醒', () => {
+    const report = check({
+      docs: docs({ coach: viewRoleDoc('coach', { permissions: [...COACH, 'event.edit_all'] }), admin: viewRoleDoc('admin', { permissions: [...COACH, 'event.edit_all', 'admin.seo.entry'] }) }),
+      grants: [grant({ codes: ['event.scan'] })],
+    });
+    expect(titles(report.warn)).toEqual(expect.arrayContaining(['教練開著高風險', '個別授權重複了']));
+    expect(titles(report.warn)).not.toContain('管理員開著高風險');
+    expect(report.old).toEqual([{ target: 'role', id: 'admin', name: '管理員', codes: ['admin.seo.entry'] }]);
+  });
+  it('管理員的舊功能關掉後仍可用要說明；總管或刪除中的會員不給關閉按鈕', () => {
+    const codes = ['admin.seo.entry'];
+    const report = check({ docs: docs({ admin: viewRoleDoc('admin', { permissions: COACH }) }), grants: [
+      grant({ codes, role: 'super_admin' }), grant({ uid: 'm2', codes, deleting: true }), grant({ uid: 'm3', codes })] });
+    expect(report.warn.find(row => row.title === '管理員關了仍可用')?.detail).toContain('SEO 儀表板');
+    expect(report.old.map(row => row.id)).toEqual(['m3']);
+  });
+  it('和最後一筆紀錄不同時提醒被其他地方改過', () => {
+    const same = viewRoleDoc('coach', { permissions: COACH });
+    expect(titles(check({ log: [roleEntry({ after: same })] }).warn)).not.toContain('教練被其他地方改過');
+    expect(titles(check({ log: [roleEntry({ after: { ...same, codes: [] } })] }).warn)).toContain('教練被其他地方改過');
+  });
+});
+
+describe('查權限', () => {
+  const names = (groups: { rows: { name: string; why: string }[] }[]) => Object.fromEntries(groups.flatMap(g => g.rows).map(row => [row.name, row.why]));
+  it('寫出是層級、個別授權（含期限）還是固定可用', () => {
+    const report = explain('coach', docs({ coach: viewRoleDoc('coach', { permissions: ['event.scan'] }) }),
+      grant({ codes: ['admin.dashboard.entry'], expiry: { 'admin.dashboard.entry': NOW + 3 * DAY_MS } }), { clubs: [{ name: 'A 隊', duty: '經理' }], events: ['夜踢'], more: false }, NOW);
+    const can = names(report.can);
+    expect(can['掃碼簽到']).toBe('層級：教練');
+    expect(can['數據儀表板']).toBe('個別授權，剩 3 天');
+    expect(can['建立活動']).toBe('層級固定可用，按鈕已藏起');
+    expect(can['「A 隊」']).toContain('俱樂部經理');
+    expect(can['「夜踢」現場簽到']).toBe('活動委託人');
+    expect(names(report.cannot)['編輯所有活動']).toContain('沒有個別授權');
+  });
+  it('授權停用時不能做，並說明原因', () => {
+    const report = explain('coach', docs(), grant({ codes: ['admin.dashboard.entry'], enabled: false }), null, NOW);
+    expect(names(report.cannot)['數據儀表板']).toBe('個別授權已停用');
+  });
+  it('缺權限資料：教練以上不套用畫面預設，一般用戶用內建預設', () => {
+    const coach = explain('coach', docs({ coach: viewRoleDoc('coach', null) }), null, null, NOW);
+    expect(names(coach.cannot)['掃碼簽到']).toBe('教練缺少權限資料');
+    expect(Object.values(names(coach.can)).some(why => why.includes('個別授權'))).toBe(false);
+    const user = explain('user', docs({ user: viewRoleDoc('user', null) }), null, null, NOW);
+    expect(Object.values(names(user.can))).toContain('缺少權限資料，用程式內建的預設');
+  });
+  it('總管全部可以', () => { expect(explain('super_admin', docs(), null, null, NOW).cannot).toEqual([]); });
+});
+
+describe('還原', () => {
+  it('層級回到那次之前，基本款有改才一起還原，舊功能不重開', () => {
+    const current = viewRoleDoc('coach', { permissions: ['event.scan'], defaultPermissions: ['event.scan'] });
+    const before = viewRoleDoc('coach', { permissions: ['event.scan', 'event.create', 'admin.seo.entry'], defaultPermissions: [] });
+    expect(planRestoreRole(roleEntry({ before, baselineChanged: true }), current)).toEqual({
+      diff: { on: ['event.create'], off: [] }, baseline: true, notes: ['1 項舊功能不能重開', '基本款也會一起還原'],
+    });
+    expect(planRestoreRole(roleEntry({ before }), current)!.baseline).toBe(false);
+  });
+  it('補上資料那一筆不能還原', () => {
+    expect(planRestoreRole(roleEntry({ before: viewRoleDoc('coach', null) }), viewRoleDoc('coach', { permissions: [] }))).toBeNull();
+  });
+  it('個別授權：已到期的不帶回，沒到期的照原期限；舊頁面沒期限只能收回；到期收回不能還原', () => {
+    const base = { previousPermissions: ['event.scan', 'event.edit_all'], permissions: [], previousEnabled: true, enabled: true };
+    const plan = planRestoreGrant(grantEntry({ ...base, previousExpiry: { 'event.scan': NOW - 1, 'event.edit_all': NOW + DAY_MS } }), grant(), NOW)!;
+    expect(plan.diff.on).toEqual(['event.edit_all']);
+    expect(plan.notes).toEqual(['1 項已經到期，不會帶回', '沒到期的照原本期限']);
+    expect(planRestoreGrant(grantEntry(base), grant(), NOW)!.diff.on).toEqual([]);
+    expect(planRestoreGrant(grantEntry({ ...base, action: 'expire' }), grant(), NOW)).toBeNull();
+  });
+  it('個別授權的期限後來改過：說明不會還原', () => {
+    const entry = grantEntry({ previousPermissions: ['event.scan'], permissions: ['event.scan', 'event.edit_all'], previousExpiry: { 'event.scan': NOW + DAY_MS }, previousEnabled: true, enabled: true });
+    expect(planRestoreGrant(entry, grant({ codes: ['event.scan'] }), NOW)!.notes).toEqual(['1 項的期限不會還原，維持現在的']);
+  });
+  it('紀錄摘要', () => {
+    expect(entryText(roleEntry({ before: { codes: [] }, enabled: ['event.scan'], disabled: [], baselineChanged: true }))).toBe('開啟 掃碼簽到、更新基本款');
+    expect(entryText(grantEntry({ action: 'expire', previousPermissions: ['event.scan'], permissions: [] }))).toBe('到期收回 掃碼簽到');
+    expect(entryText(grantEntry({ previousPermissions: ['event.scan'], permissions: ['event.scan'] }))).toBe('調整期限');
+  });
+});

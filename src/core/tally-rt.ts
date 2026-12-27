@@ -155,6 +155,7 @@ const FN_PREFIX: Record<string, string> = {
   iosPushDevice: 'ios_push',
   lineLoginHandoff: 'handoff',
   pmGroupAction: 'group',
+  savePermissionConfig: 'permcfg',
   socialAction: 'social',
   subgroupInvite: 'subinvite',
 };

@@ -10,7 +10,8 @@ export type SubmitLabel =
   | 'attendance-settle'
   | 'checkin'
   | 'event-save'
-  | 'text-check';
+  | 'text-check'
+  | 'permission-save';
 
 const DEFAULT_MAX_HOLD_MS = 90_000;
 

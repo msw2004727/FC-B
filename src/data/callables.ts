@@ -152,6 +152,8 @@ import type {
   SaveEduCourseSelfLeaveResponse,
   SaveEduSessionAttendanceChangesRequest,
   SaveEduSessionAttendanceChangesResponse,
+  SavePermissionConfigRequest,
+  SavePermissionConfigResponse,
   SaveRealtimeConfigRequest,
   SaveRealtimeConfigResponse,
   SearchPmAuditUsersRequest,
@@ -337,6 +339,7 @@ export interface CallableMap {
     req: SaveEduSessionAttendanceChangesRequest;
     res: SaveEduSessionAttendanceChangesResponse;
   };
+  savePermissionConfig: { req: SavePermissionConfigRequest; res: SavePermissionConfigResponse };
   saveRealtimeConfig: { req: SaveRealtimeConfigRequest; res: SaveRealtimeConfigResponse };
   saveSportPrefs: { req: SaveSportPrefsRequest; res: SaveSportPrefsResponse };
   searchPmAuditUsers: { req: SearchPmAuditUsersRequest; res: SearchPmAuditUsersResponse };

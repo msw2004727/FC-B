@@ -608,6 +608,18 @@ export const QUERY_LIMIT_REGISTRY: Readonly<Record<string, QueryLimitFile>> = {
       { purpose: '直讀找不到個人資料時，依 uid／lineUserId 找舊格式 users 文件', orderBy: '無排序', overflow: SINGLE_LOOKUP, status: 'ok' },
     ],
   },
+  'src/features/roles/data/perm-api.ts': {
+    calls: 6,
+    entries: [
+      { sites: 2, purpose: '權限紀錄：層級變更（每頁 30 筆）、最近被調整的會員（每頁 10 人）', orderBy: 'at desc／updatedAt desc', overflow: '游標分頁（startAfter），按「看更早的」續讀', status: 'ok' },
+      {
+        purpose: '權限紀錄：每位會員最近 20 筆個別授權變更', orderBy: 'at desc', overflow: '只留最近 20 筆，截最舊端',
+        status: 'known-gap-other', reason: '同一人超過 20 次調整時，更早的只在資料庫查得到；畫面以最近的為主',
+      },
+      { purpose: '權限紀錄：依 uid 找操作者名稱', orderBy: '無排序', overflow: SINGLE_LOOKUP, status: 'ok' },
+      { sites: 2, purpose: '查權限：這位會員受託的活動與擔任職務的俱樂部（各取 5 筆）', orderBy: '無排序', overflow: '滿 5 筆時畫面標「沒有全部列出」', status: 'ok' },
+    ],
+  },
   'src/features/tournaments/data/cards-repo.ts': {
     calls: 1,
     entries: [

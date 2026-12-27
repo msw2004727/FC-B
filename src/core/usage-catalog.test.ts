@@ -15,7 +15,7 @@ const read = (path: string): string => readFileSync(path, 'utf8');
 const sorted = (list: Iterable<string>): string[] => [...new Set(list)].sort();
 
 /** 與後端 functions/usage-catalog.json 逐字相同；改目錄時兩邊同一批換（後端先上）。 */
-const CATALOG_SHA256 = 'd0fe093c965e26fccc96cd034740d8b4b16a59b279fef790d920f6cf238a7fa0';
+const CATALOG_SHA256 = 'a7c6008b64a3069b397138dca04d66c9848a29adfb79dbd974975d6273de4241';
 
 describe('目錄檔', () => {
   it('雜湊與後端相同', () => {
@@ -75,7 +75,7 @@ describe('伺服器動作', () => {
 
   it('多種動作的函式：契約裡的每個 action 都在目錄內', () => {
     const contract = read('src/data/contract/callables.ts');
-    for (const fn of ['pmGroupAction', 'socialAction', 'subgroupInvite', 'accountDeletionAdmin', 'accountDeletionSelf', 'iosAppConsent', 'iosPushDevice']) {
+    for (const fn of ['pmGroupAction', 'socialAction', 'subgroupInvite', 'accountDeletionAdmin', 'accountDeletionSelf', 'iosAppConsent', 'iosPushDevice', 'savePermissionConfig']) {
       const type = `${fn[0]!.toUpperCase()}${fn.slice(1)}Request`;
       const block = new RegExp(`export (?:interface|type) ${type}\\b[\\s\\S]*?(?=^export )`, 'm').exec(contract)?.[0] ?? '';
       const actions = [...block.matchAll(/action: ((?:'\w+'(?: \| )?)+)/g)].flatMap((m) => [...m[1]!.matchAll(/'(\w+)'/g)].map((x) => `${fn}.${x[1]}`));
