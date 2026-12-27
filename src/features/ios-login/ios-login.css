@@ -50,6 +50,14 @@
   font-weight: 600;
 }
 
+/* 其中一顆登入中：另一顆和審查登入變灰，看得出不能按（站長 2026-12-28）。Apple 官方圖檔不換，整顆一起變淡。 */
+.ios-login #mobile-line-login-hint-modal .line-login-hint-open:disabled[aria-busy='false'],
+.ios-login #mobile-line-login-hint-modal .rv-hint-link:disabled {
+  filter: grayscale(1);
+  opacity: .35;
+  cursor: default;
+}
+
 /* 減少動態時沒有進度環，用半透明表示進行中 */
 .ios-login #mobile-line-login-hint-modal .line-login-hint-open[aria-busy='true']:not(.action-ring-btn) {
   opacity: .6;

@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { LocationProvider } from 'preact-iso';
@@ -170,6 +172,103 @@ describe('登入框', () => {
     expect(screen.getByRole('alert').textContent).toBe('Apple 登入暫停使用，請稍後再試L21');
     expect(screen.queryByRole('button', { name: '使用 Apple 登入' })).toBeNull();
     expect(button('用 LINE 登入').disabled).toBe(false);
+  });
+});
+
+// 站長 2026-12-28：轉圈時另一個登入方式要變灰、不能點；最怕的是沒恢復，會員登不進去。
+describe.each(['用 LINE 登入', '使用 Apple 登入'])('按「%s」：另一顆與審查登入停用變灰', (pressed) => {
+  const names = ['用 LINE 登入', '使用 Apple 登入', 'Reviewer sign-in'];
+  const others = names.filter((name) => name !== pressed);
+  const pressedType = pressed === '用 LINE 登入' ? 'line' : 'apple';
+  let style: HTMLStyleElement;
+  beforeEach(() => {
+    style = document.head.appendChild(document.createElement('style'));
+    style.textContent = readFileSync('src/features/ios-login/ios-login.css', 'utf8');
+  });
+  afterEach(() => { style.remove(); });
+  const targets = () => [...document.querySelectorAll<HTMLButtonElement>('.line-login-hint-open, .rv-hint-link')];
+  const gray = () => targets().filter((el) => getComputedStyle(el).opacity === '0.35').map((el) => el.textContent);
+  const disabled = () => targets().filter((el) => el.disabled).map((el) => el.textContent);
+  const start = async (): Promise<void> => {
+    await mount();
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(button(pressed));
+    await settle();
+    expect(gray()).toEqual(others);
+    expect(disabled()).toEqual(names);
+    expect(button('關閉').disabled).toBe(false);
+    expect(button('取消').disabled).toBe(false);
+  };
+  /** 灰色立刻消失；被按的那顆展開動畫（0.26 秒）結束後可按。 */
+  const expectReady = async (): Promise<void> => {
+    expect(targets()).toHaveLength(3);
+    expect(gray()).toEqual([]);
+    await waitFor(() => expect(disabled()).toEqual([]));
+    expect(gray()).toEqual([]);
+    expect(targets().filter((el) => el.getAttribute('aria-busy') === 'true')).toEqual([]);
+  };
+  /** 恢復後真的能再登入一次。 */
+  const expectCanRetry = async (): Promise<void> => {
+    await expectReady();
+    const before = sent.length;
+    if (!(screen.getByRole('checkbox') as HTMLInputElement).checked) fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(button(pressed));
+    await settle();
+    expect(sent.slice(before)).toEqual([pressedType]);
+  };
+
+  it('平常三顆都可按、都不灰', async () => {
+    await mount();
+    await expectReady();
+  });
+
+  it.each(['L02', 'L01', 'L03', 'L05', 'L09', 'L15', 'L20', 'L24', 'L99'])('App 回 %s（取消、失敗、逾時、沒完成）：全部恢復，可再登入', async (code) => {
+    await start();
+    await act(() => { replies[0]!({ ok: false, code }); });
+    await settle();
+    await expectCanRetry();
+  });
+
+  it('App 回了看不懂的東西：全部恢復，可再登入', async () => {
+    await start();
+    await act(() => { replies[0]!(undefined); });
+    await settle();
+    await expectCanRetry();
+  });
+
+  it.each(['關閉', '取消', 'Esc'])('登入途中按「%s」再打開：不是灰的；上一次收尾後這次自動送出', async (how) => {
+    await start();
+    if (how === 'Esc') fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    else fireEvent.click(button(how));
+    await settle();
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(sent).toEqual([pressedType, 'cancel']);
+    cleanup();
+    await mount();
+    await expectReady();
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(button(pressed));
+    await settle();
+    expect(gray()).toEqual(others);
+    expect(sent).toHaveLength(2);
+    await act(() => { replies[0]!({ ok: false, code: 'L02' }); });
+    await settle();
+    expect(sent).toEqual([pressedType, 'cancel', pressedType]);
+    expect(gray()).toEqual(others);
+    await act(() => { replies[1]!({ ok: false, code: 'L03' }); });
+    await settle();
+    await expectCanRetry();
+  });
+
+  it('同一瞬間連點全部按鈕：只送第一次', async () => {
+    await mount();
+    fireEvent.click(screen.getByRole('checkbox'));
+    const all = [button(pressed), ...others.slice(0, 1).map(button), button(pressed)];
+    // 同一個同步區塊內連點，畫面還來不及重繪成停用
+    await act(() => { for (const el of all) el.click(); });
+    await settle();
+    expect(sent).toEqual([pressedType]);
+    expect(gray()).toEqual(others);
   });
 });
 
