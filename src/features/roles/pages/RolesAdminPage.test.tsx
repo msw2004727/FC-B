@@ -12,11 +12,21 @@ const NOW = Date.parse('2026-12-26T12:00:00+08:00');
 const mocks = vi.hoisted(() => ({
   viewer: { uid: null as string | null, role: null as string | null }, ready: true, lastUid: undefined as string | null | undefined,
   loadRoles: vi.fn(), saveRoles: vi.fn(), loadGrants: vi.fn(), saveGrant: vi.fn(), loadRoleCounts: vi.fn(), loadLog: vi.fn(), countCustomRoles: vi.fn(), goBack: vi.fn(),
+  layers: new Set<symbol>(),
 }));
 vi.mock('@/features/profile/data/viewer', () => ({ useViewer: () => mocks.viewer }));
 vi.mock('@/features/admin-users/data/viewer-ready', () => ({ isViewerPermissionsLoaded: () => mocks.ready }));
 vi.mock('@/data/auth', () => ({ getLastKnownAuthUid: () => mocks.lastUid }));
 vi.mock('@/core/back-guard', () => ({ useGoBack: () => mocks.goBack }));
+vi.mock('@/core/overlay-back', async original => {
+  const real = await original<typeof import('@/core/overlay-back')>();
+  return { ...real, pushOverlay: (onBack: () => boolean) => {
+    const layer = Symbol('layer');
+    mocks.layers.add(layer);
+    const release = real.pushOverlay(onBack);
+    return () => { mocks.layers.delete(layer); release(); };
+  } };
+});
 vi.mock('../components/use-grant-users', () => ({ useGrantUsers: () => ({ users: [], busy: false, failed: false, hasMore: false, more: vi.fn(), retry: vi.fn() }) }));
 vi.mock('../data/perm-api', async original => ({
   ...await original<object>(), loadRoles: mocks.loadRoles, saveRoles: mocks.saveRoles, loadGrants: mocks.loadGrants, saveGrant: mocks.saveGrant,
@@ -750,4 +760,44 @@ it('儲存列停在視窗下方：外層與頁面都不是捲動容器', async (
   const page = document.querySelector('#page-admin-roles')!;
   expect(page.parentElement!.matches('.legacy-ui.rcf-page')).toBe(true);
   await screen.findByRole('tab', { name: '層級權限' });
+});
+
+describe('個別授權回名單', () => {
+  it('在會員裡再點分頁、或切走再點回來，都回名單，草稿留著', async () => {
+    mocks.loadGrants.mockResolvedValue(grants());
+    render(<RolesAdminPage />);
+    await openEditor();
+    toggle('使用分析');
+    await openTab('個別授權');
+    expect(await screen.findByText('還沒儲存')).toBeTruthy();
+    fireEvent.click(button('繼續'));
+    await screen.findByText('常用組合');
+    expect(screen.getByText('1 項變更')).toBeTruthy();
+    await openTab('檢查');
+    await openTab('個別授權');
+    expect(await screen.findByText('還沒儲存')).toBeTruthy();
+    expect(screen.queryByText('常用組合')).toBeNull();
+  });
+  it('從檢查按去調整仍直接開到那位', async () => {
+    mocks.loadGrants.mockResolvedValue(grants({ codes: ['admin.users.restrict'], expiry: {} }));
+    render(<RolesAdminPage />);
+    await openTab('檢查');
+    fireEvent.click(button('開始檢查'));
+    const row = (await screen.findByText('小明的用戶管理入口沒開')).closest('.rcf-row') as HTMLElement;
+    fireEvent.click(within(row).getByRole('button', { name: '去調整' }));
+    expect(await screen.findByText('常用組合')).toBeTruthy();
+  });
+  it('切換後沒有殘留返回層', async () => {
+    mocks.loadGrants.mockResolvedValue(grants());
+    render(<RolesAdminPage />);
+    await openEditor();
+    expect(mocks.layers.size).toBe(1);
+    await openTab('個別授權');
+    expect(mocks.layers.size).toBe(0);
+    await openEditor();
+    await openTab('紀錄');
+    expect(mocks.layers.size).toBe(0);
+    await openTab('個別授權');
+    expect(mocks.layers.size).toBe(0);
+  });
 });

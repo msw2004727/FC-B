@@ -104,7 +104,8 @@ function Content({ uid, tab, setTab, grantUid, setGrantUid }: {
   };
   return <>
     <div class="rcf-tabs" role="tablist">{TABS.map(([key, label]) => (
-      <button key={key} type="button" role="tab" aria-selected={tab === key} class={tab === key ? 'on' : ''} onClick={() => setTab(key)}>{label}</button>
+      <button key={key} type="button" role="tab" aria-selected={tab === key} class={tab === key ? 'on' : ''}
+        onClick={() => { setTab(key); if (key === 'grant') setGrantUid(null); }}>{label}</button>
     ))}</div>
     {tab === 'role' && <RolesTab perm={perm} mode={mode} role={role} onMode={setMode} onRole={setRole} onFill={fill} onNote={setNote} />}
     {tab === 'grant' && <GrantsTab perm={perm} store={grants} uid={grantUid} onPick={setGrantUid} onNote={setNote}

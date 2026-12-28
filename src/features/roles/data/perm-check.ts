@@ -13,7 +13,7 @@ export type Level = 'bad' | 'wa' | 'on';
 export type CheckAction =
   | { kind: 'fill'; role: string } | { kind: 'role'; role: string } | { kind: 'grant'; uid: string } | { kind: 'perm'; code: string }
   | { kind: 'note'; title: string; codes?: string[]; text?: string };
-export interface CheckRow { level: Level; title: string; detail: string; action?: CheckAction }
+export interface CheckRow { level: Level; title: string; detail: string | string[]; action?: CheckAction }
 /** 新站沒入口但後端仍有效、還開著的項目：層級或會員各一筆。 */
 export interface OldRow { target: 'role' | 'grant'; id: string; name: string; codes: string[] }
 export interface CheckInput {
@@ -25,13 +25,64 @@ export interface CheckReport { bad: CheckRow[]; warn: CheckRow[]; ok: CheckRow[]
 /** 收回排程每小時一次；超過 2 小時還沒收就是排程沒在跑。 */
 const OVERDUE_MS = 2 * 3_600_000;
 const FIXED_NOTE = '這個層級固定可以使用。關掉只會藏起按鈕，並沒有收回權限。';
+
+/**
+ * 入口沒開時，這個功能在新站還能從哪裡用（2026-12-28 逐項核過各頁的判斷）：
+ * 有字＝還能用的地方；null＝那一頁也看入口，沒開就進不去。
+ */
+export const WITHOUT_ENTRY: Readonly<Record<string, string | null>> = {
+  'event.create': '活動頁', 'event.edit_self': '活動頁', 'event.delete_self': '活動頁', 'event.scan': '活動頁', 'event.manual_checkin': '活動頁',
+  'event.edit_all': '活動頁', 'event.delete': '活動頁',
+  'team.create_event': '自己當幹部的俱樂部頁', 'team.toggle_event_visibility': '活動頁', 'team.assign_coach': '自己俱樂部的設定',
+  'team.create': '俱樂部頁', 'team.manage_all': '俱樂部頁',
+  'admin.users.edit_profile': null, 'admin.users.change_role': null, 'admin.users.restrict': null,
+  'admin.notif.toggle': null, 'admin.logs.error_read': null, 'admin.logs.audit_read': null,
+  'admin.repair.event_blocklist': null, 'admin.repair.no_show_adjust': '用戶管理的解除臨取', 'admin.repair.team_join_repair': null,
+};
+/** 有這些權限時，沒開入口也看得到選單（core/drawer-access.ts）。 */
+const ALSO_OPENS: Readonly<Record<string, readonly string[]>> = {
+  'activity.manage.entry': ['event.edit_all', 'user.activity.own_manage_entry'], 'team.manage.entry': ['user.activity.team_create'],
+};
+/** 開了入口也用不到的原因；用得到就回 null。 */
+function uselessWhy(code: string, on: ReadonlySet<string>, viaGrant: boolean): string | null {
+  if (code === 'admin.repair.team_join_repair') return '新站沒有這個畫面';
+  if (code === 'admin.repair.no_show_adjust' && !on.has('admin.users.entry')) return '要開用戶管理入口';
+  // 選單與寫入都只看層級（features/data-repair）。
+  if (code === 'admin.repair.event_blocklist' && viaGrant) return '要由層級開';
+  return null;
+}
+/** 入口沒開、選單也真的看不到的，一個入口一列；granted 有給就只看個別授權的項目。 */
+function entryRows(who: string, role: string | null, on: ReadonlySet<string>, action: CheckAction, granted?: ReadonlySet<string>): CheckRow[] {
+  return orphans(on).flatMap(({ entry, codes }) => {
+    const mine = granted ? codes.filter(code => granted.has(code)) : codes;
+    if (!mine.length || (role && isFixedFor(entry, role)) || ALSO_OPENS[entry]?.some(code => on.has(code))) return [];
+    const still: string[] = [], need: string[] = [], useless: string[] = [];
+    for (const code of mine) {
+      const why = uselessWhy(code, on, !!granted);
+      const place = WITHOUT_ENTRY[code];
+      if (why) useless.push(`${nameOf(code)}：${why}`);
+      else if (place) still.push(`${nameOf(code)}：${place}`);
+      else need.push(nameOf(code));
+    }
+    const part = (title: string, lines: string[]): string[] => (lines.length ? [title, ...lines] : []);
+    return [{
+      level: 'wa', title: `${who}的${nameOf(entry)}沒開`, action,
+      detail: [...part('選單看不到，但還能用：', still), ...part('要先開入口才能用：', need), ...part('開了入口也用不到：', useless)],
+    }];
+  });
+}
+/** 審核入隊改看本隊幹部、管理員與「管理所有俱樂部」；新站的層級與個別授權都用不到這個開關。 */
+export function oldDetail(codes: readonly string[]): string[] {
+  const review = codes.includes('team.review_join');
+  const rest = codes.length - (review ? 1 : 0);
+  return [
+    ...(review ? ['審核入隊已改看俱樂部職務', '這個開關不再需要'] : []),
+    ...(rest ? [`${review ? '另外 ' : ''}${rest} 項新站沒入口，後端仍有效`] : []),
+  ];
+}
 const join = (codes: readonly string[]): string => codes.map(nameOf).join('、');
 
-function rawIssues(codes: readonly string[] | null): { alias: string[]; unknown: string[] } {
-  const known = new Set(CATALOG.map(item => item.code));
-  const extra = (codes ?? []).filter(code => !known.has(code));
-  return { alias: extra.filter(code => itemOf(code)), unknown: extra.filter(code => !itemOf(code)) };
-}
+const unknownIn = (codes: readonly string[] | null): string[] => (codes ?? []).filter(code => !itemOf(code));
 const noEntryIn = (role: string, codes: readonly string[] | null): string[] => {
   const has = new Set((codes ?? []).map(code => itemOf(code)?.code));
   return CATALOG.filter(item => item.status === 'noEntry' && item.scope === (role === 'user' ? 'user' : 'role') && has.has(item.code))
@@ -69,9 +120,7 @@ export function runChecks(input: CheckInput): CheckReport {
     }
     const on = rolesOn(role, view);
     const items = itemsOf(role);
-    for (const { entry, codes } of view.codes === null ? [] : orphans(on)) {
-      bad.push({ level: 'bad', title: `${name}的入口關了，功能還開著`, detail: `${nameOf(entry)}：${join(codes)}`, action: { kind: 'role', role } });
-    }
+    if (view.codes !== null) warn.push(...entryRows(name, role, on, { kind: 'role', role }));
     const fixed = view.codes === null ? [] : [
       ...items.filter(item => isFixedFor(item.code, role) && !on.has(item.code)),
       ...CATALOG.filter(item => item.status === 'noEntry' && isFixedFor(item.code, role) && !noEntryIn(role, view.codes).includes(item.code)),
@@ -81,13 +130,7 @@ export function runChecks(input: CheckInput): CheckReport {
     }
     const risky = role === 'admin' || role === 'user' ? [] : items.filter(item => item.risk && on.has(item.code)).map(item => item.code);
     if (risky.length) warn.push({ level: 'wa', title: `${name}開著高風險`, detail: join(risky), action: { kind: 'role', role } });
-    const { alias, unknown } = rawIssues(view.codes);
-    if (alias.length) {
-      warn.push({
-        level: 'wa', title: `${name}有 ${alias.length} 個舊名稱`, detail: '不影響使用',
-        action: { kind: 'note', title: `${name}的舊名稱`, codes: alias.map(code => itemOf(code)!.code), text: '以前的寫法，效果和現在的名稱相同。關閉該項時會一起移除。' },
-      });
-    }
+    const unknown = unknownIn(view.codes);
     if (unknown.length) {
       warn.push({
         level: 'wa', title: `${name}有 ${unknown.length} 個看不懂的項目`, detail: '不影響使用，會原樣保留',
@@ -111,10 +154,7 @@ export function runChecks(input: CheckInput): CheckReport {
     const roleHas = grant.role ? rolesOn(grant.role, docs[grant.role]) : new Set<string>();
     const same = [...codes].filter(code => roleHas.has(code));
     if (same.length) warn.push({ level: 'wa', title: '個別授權重複了', detail: `${name}：${join(same)}`, action: { kind: 'grant', uid: grant.uid } });
-    const lost = orphans(new Set([...codes, ...roleHas])).filter(o => o.codes.some(code => codes.has(code)));
-    if (grant.enabled && lost.length) {
-      warn.push({ level: 'wa', title: '個別授權看不到入口', detail: `${name}：${join(lost.map(o => o.entry))}`, action: { kind: 'grant', uid: grant.uid } });
-    }
+    if (grant.enabled) warn.push(...entryRows(name, grant.role, new Set([...codes, ...roleHas]), { kind: 'grant', uid: grant.uid }, codes));
     if (grant.role === null && codes.size) warn.push({ level: 'wa', title: '有授權給找不到的會員', detail: `${codes.size} 項` });
     const hidden = noEntryIn('coach', grant.codes);
     if (hidden.length && canGrantTo(grant.role) && (!grant.deleting || grant.canClose)) old.push({ target: 'grant', id: grant.uid, name: `${name}（個別授權）`, codes: hidden });

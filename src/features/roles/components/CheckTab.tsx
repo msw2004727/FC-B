@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { readAppVersion } from '@/core/app-meta';
 import { countCustomRoles, loadDuties, loadGrants, loadLog, serverNow, type Duties } from '../data/perm-api';
-import { explain, runChecks, type CheckAction, type CheckReport, type CheckRow, type OldRow } from '../data/perm-check';
+import { explain, oldDetail, runChecks, type CheckAction, type CheckReport, type CheckRow, type OldRow } from '../data/perm-check';
 import { ROLES, grantAll, roleName, type GrantView } from '../data/perm-model';
 import { CodeLines, Loading, Retry, Row, Seg, type Note } from './bits';
 import { MemberSearch } from './MemberSearch';
@@ -28,6 +28,8 @@ export function CheckTab({ perm, seg, onSeg, who, onWho, state, onState, onActio
       </MemberSearch>}
   </>;
 }
+
+const lines = (detail: string | string[]) => (Array.isArray(detail) ? detail.map(line => <span key={line}>{line}</span>) : detail);
 
 function System({ perm, state, onState, onAction, onOld, onNote }: {
   perm: Perm; state: CheckState; onState: (state: CheckState) => void;
@@ -57,7 +59,7 @@ function System({ perm, state, onState, onAction, onOld, onNote }: {
     })}>說明</button>;
   };
   const card = (title: string, rows: CheckRow[]) => rows.length > 0 && <div class="rcf-card"><h4>{title}</h4>
-    {rows.map(row => <Row key={row.title + row.detail} mark={row.level} title={row.title} detail={row.detail}>{act(row)}</Row>)}</div>;
+    {rows.map(row => <Row key={row.title + row.detail} mark={row.level} title={row.title} detail={lines(row.detail)}>{act(row)}</Row>)}</div>;
   const report = state.report;
   if (busy) return <Loading />;
   if (failed) return <Retry onRetry={() => { void run(); }} />;
@@ -70,7 +72,7 @@ function System({ perm, state, onState, onAction, onOld, onNote }: {
     </div>
     {card('要處理', report.bad)}
     {report.old.length > 0 && <div class="rcf-card"><h4>舊功能還開著</h4>{report.old.map(row => (
-      <Row key={row.target + row.id} mark="wa" title={row.name} detail={`新站沒入口，後端仍有效　${row.codes.length} 項`}>
+      <Row key={row.target + row.id} mark="wa" title={row.name} detail={lines(oldDetail(row.codes))}>
         <button type="button" class="rcf-btn acc" onClick={() => onOld(row)}>查看並關閉</button></Row>))}</div>}
     {card('檢查範圍', report.ok)}
     {card('提醒', report.warn)}

@@ -86,6 +86,7 @@ body.fcb-update-open .legacy-ui .rcf-save { bottom: calc(var(--bottombar-h, 64px
 .legacy-ui .rcf-row .t b { font-size: var(--font-size-body-sm); font-weight: 700; }
 .legacy-ui .rcf-row .t b .rcf-tag { margin-left: 8px; vertical-align: 1px; }
 .legacy-ui .rcf-row .t small { color: var(--text-secondary); font-size: var(--font-size-caption); }
+.legacy-ui .rcf-row .t small span { display: block; }
 .legacy-ui .rcf-card > .rcf-row:only-child { min-height: 0; padding: 0; }
 .legacy-ui .rcf-still + .rcf-sub { margin-top: 12px; }
 .legacy-ui .rcf-stat { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }

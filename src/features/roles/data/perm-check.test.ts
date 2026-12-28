@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CallableError } from '@/data/callables';
 import { errorText, isUnsure, type LogEntry } from './perm-api';
-import { entryText, explain, planRestoreGrant, planRestoreRole, runChecks, type CheckInput } from './perm-check';
+import { WITHOUT_ENTRY, entryText, explain, oldDetail, planRestoreGrant, planRestoreRole, runChecks, type CheckInput } from './perm-check';
 import { CATALOG, DAY_MS, EDITABLE_ROLES, viewRoleDoc, type GrantView, type RoleDocs } from './perm-model';
 
 const NOW = Date.parse('2026-12-26T12:00:00+08:00');
@@ -25,7 +25,7 @@ describe('系統檢查', () => {
     expect(report.bad).toEqual([]);
     expect(titles(report.ok)).toEqual(['畫面和後端的權限清單一致', '權限資料格式正確']);
   });
-  it('清單不同、缺資料、停用清單壞掉、入口關了功能還開著都要處理', () => {
+  it('清單不同、缺資料、停用清單壞掉都要處理', () => {
     const report = check({
       catalog: [],
       docs: docs({
@@ -33,8 +33,60 @@ describe('系統檢查', () => {
         coach: viewRoleDoc('coach', { permissions: ['admin.users.edit_profile'] }),
       }),
     });
-    expect(titles(report.bad)).toEqual(['畫面和後端的權限清單不同', '教練的入口關了，功能還開著', '主席缺少權限資料', '場主的主辦賽事設定壞了']);
+    expect(titles(report.bad)).toEqual(['畫面和後端的權限清單不同', '主席缺少權限資料', '場主的主辦賽事設定壞了']);
     expect(titles(report.ok)).toEqual([]);
+  });
+  it('入口沒開只是提醒，逐項寫哪裡還能用、哪些要先開入口', () => {
+    const report = check({
+      docs: docs({
+        captain: viewRoleDoc('captain', { permissions: [...COACH, 'team.create', 'team.assign_coach', 'team.create_event', 'team.toggle_event_visibility'] }),
+        admin: viewRoleDoc('admin', { permissions: [...COACH, 'admin.users.restrict', 'admin.notif.toggle', 'admin.repair.team_join_repair', 'admin.repair.no_show_adjust'] }),
+      }),
+      grants: [grant({ codes: ['team.create'] })],
+    });
+    expect(report.bad).toEqual([]);
+    const detail = (title: string) => report.warn.find(row => row.title === title)?.detail;
+    expect(detail('主席的俱樂部管理入口沒開')).toEqual([
+      '選單看不到，但還能用：', '建立俱樂部活動：自己當幹部的俱樂部頁', '切換活動公開：活動頁', '指派教練：自己俱樂部的設定', '建立俱樂部：俱樂部頁',
+    ]);
+    expect(detail('管理員的用戶管理入口沒開')).toEqual(['要先開入口才能用：', '停權與解除']);
+    expect(detail('管理員的推播設定入口沒開')).toEqual(['要先開入口才能用：', '修改推播開關']);
+    expect(detail('管理員的用戶補正入口沒開')).toEqual(['開了入口也用不到：', '補正入隊紀錄：新站沒有這個畫面', '修改放鴿子次數：要開用戶管理入口']);
+    expect(detail('小明的俱樂部管理入口沒開')).toEqual(['選單看不到，但還能用：', '建立俱樂部：俱樂部頁']);
+  });
+  it('選單其實看得到的，不提醒入口沒開', () => {
+    const entry = (report: ReturnType<typeof check>) => titles(report.warn).filter(title => title.endsWith('入口沒開'));
+    // 層級固定看得到活動管理。
+    expect(entry(check({ docs: docs({ coach: viewRoleDoc('coach', { permissions: ['event.scan'] }) }), grants: [grant({ codes: ['event.edit_self'] })] }))).toEqual([]);
+    // 一般用戶靠自己的權限看得到選單。
+    const user = (capabilities: string[]) => entry(check({
+      docs: docs({ user: viewRoleDoc('user', { capabilities }) }), grants: [grant({ role: 'user', codes: ['event.scan', 'team.create_event'] })],
+    }));
+    expect(user(['user.activity.own_manage_entry', 'user.activity.team_create'])).toEqual([]);
+    expect(user([])).toEqual(['小明的活動管理入口沒開', '小明的俱樂部管理入口沒開']);
+  });
+  it('放鴿子次數在用戶管理解除臨取；活動黑名單個別授權用不到', () => {
+    const report = check({
+      docs: docs({ admin: viewRoleDoc('admin', { permissions: [...COACH, 'admin.users.entry', 'admin.repair.no_show_adjust', 'admin.repair.event_blocklist'] }) }),
+      grants: [grant({ codes: ['admin.repair.event_blocklist'] })],
+    });
+    expect(report.warn.find(row => row.title === '管理員的用戶補正入口沒開')?.detail)
+      .toEqual(['選單看不到，但還能用：', '修改放鴿子次數：用戶管理的解除臨取', '要先開入口才能用：', '活動黑名單']);
+    expect(report.warn.find(row => row.title === '小明的用戶補正入口沒開')?.detail).toEqual(['開了入口也用不到：', '活動黑名單：要由層級開']);
+  });
+  it('每個有入口的權限都寫了去處', () => {
+    expect(CATALOG.filter(item => item.entry && !(item.code in WITHOUT_ENTRY)).map(item => item.code)).toEqual([]);
+  });
+  it('舊名稱不提醒，看不懂的項目保留', () => {
+    const base = check().warn.length;
+    const report = check({ docs: docs({ coach: viewRoleDoc('coach', { permissions: [...COACH, 'event.scan_qr', 'x.unknown'] }) }) });
+    expect(titles(report.warn)).toContain('教練有 1 個看不懂的項目');
+    expect(report.warn).toHaveLength(base + 1);
+  });
+  it('審核入隊寫明已改看俱樂部職務，其他舊功能照舊', () => {
+    expect(oldDetail(['team.review_join'])).toEqual(['審核入隊已改看俱樂部職務', '這個開關不再需要']);
+    expect(oldDetail(['admin.seo.entry', 'admin.shop.entry'])).toEqual(['2 項新站沒入口，後端仍有效']);
+    expect(oldDetail(['team.review_join', 'admin.seo.entry'])).toEqual(['審核入隊已改看俱樂部職務', '這個開關不再需要', '另外 1 項新站沒入口，後端仍有效']);
   });
   it('到期 2 小時內是正常收回中，超過就要處理', () => {
     const at = (hours: number) => check({ grants: [grant({ codes: ['event.edit_all'], expiry: { 'event.edit_all': NOW - hours * 3_600_000 } })] }).bad;
