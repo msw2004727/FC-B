@@ -753,13 +753,15 @@ it('樣式不依視窗寬度切版：頁面在全站外框（最寬 640px）裡�
   expect(css).not.toMatch(/@media[^{]*width/);
 });
 
-it('儲存列停在視窗下方：外層與頁面都不是捲動容器', async () => {
+it('儲存列在內容最後面，不懸浮（站長 12-28）', async () => {
   const css = readFileSync(resolve(__dirname, '../components/roles-config.css'), 'utf8');
-  expect(css).toContain('.legacy-ui.rcf-page, .legacy-ui #page-admin-roles { overflow: visible; }');
+  expect(css).toMatch(/\.rcf-save \{/);
+  expect(css).not.toMatch(/\.rcf-save \{[^}]*(position|bottom|z-index)\s*:/);
   render(<RolesAdminPage />);
-  const page = document.querySelector('#page-admin-roles')!;
-  expect(page.parentElement!.matches('.legacy-ui.rcf-page')).toBe(true);
   await screen.findByRole('tab', { name: '層級權限' });
+  await waitFor(() => expect(document.querySelector('.rcf-save')).not.toBeNull());
+  const bar = document.querySelector('.rcf-save')!;
+  for (let el = bar; el.id !== 'page-admin-roles'; el = el.parentElement!) expect(el.nextElementSibling).toBeNull();
 });
 
 describe('個別授權回名單', () => {
