@@ -49,7 +49,7 @@ beforeEach(() => {
   vi.stubGlobal('cancelAnimationFrame', () => { frames = []; });
   vi.stubGlobal('matchMedia', (q: string) => ({ matches: reduce && q.includes('reduce'), media: q }));
   Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
-  document.body.innerHTML = '<div class="xd-bump"><svg class="xd-c"></svg></div><canvas></canvas>';
+  document.body.innerHTML = '<nav id="bottom-tabs"></nav><div class="xd-bump"><svg class="xd-c"></svg></div><canvas></canvas>';
   host = document.querySelector('.xd-bump') as HTMLElement;
   canvas = document.querySelector('canvas') as HTMLCanvasElement;
 });

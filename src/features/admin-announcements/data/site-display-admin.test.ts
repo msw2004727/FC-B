@@ -31,6 +31,8 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
+const OFF = { xmas: false, newYear: false, snow: false, fireworks: false, contactFab: true, pwaFab: true };
+
 describe('權限', () => {
   it('入口只看 admin.announcements.entry 且要有 uid', () => {
     expect(canEnterSiteDisplay(actor('super_admin'))).toBe(true);
@@ -47,15 +49,15 @@ describe('權限', () => {
 });
 
 describe('loadSiteDisplay', () => {
-  it('讀 siteThemes/siteDisplay；缺文件＝聖誕關、下雪開、光球開；非 boolean 用預設', async () => {
-    expect(await loadSiteDisplay(deps)).toEqual({ xmas: false, xmasSnow: true, contactFab: true, pwaFab: true });
+  it('讀 siteThemes/siteDisplay；缺文件＝主題與效果關、光球開；非 boolean 用預設', async () => {
+    expect(await loadSiteDisplay(deps)).toEqual(OFF);
     expect(sdk.doc).toHaveBeenCalledWith({}, 'siteThemes', 'siteDisplay');
-    store.data = { xmas: 'yes', xmasSnow: 0, contactFab: 0 };
-    expect(await loadSiteDisplay(deps)).toEqual({ xmas: false, xmasSnow: true, contactFab: true, pwaFab: true });
+    store.data = { xmas: 'yes', snow: 1, contactFab: 0 };
+    expect(await loadSiteDisplay(deps)).toEqual(OFF);
     store.data = { xmas: true, contactFab: false, pwaFab: false };
-    expect(await loadSiteDisplay(deps)).toEqual({ xmas: true, xmasSnow: true, contactFab: false, pwaFab: false });
-    store.data = { xmas: true, xmasSnow: false };
-    expect((await loadSiteDisplay(deps)).xmasSnow).toBe(false);
+    expect(await loadSiteDisplay(deps)).toEqual({ ...OFF, xmas: true, contactFab: false, pwaFab: false });
+    store.data = { newYear: true, snow: true, fireworks: true };
+    expect(await loadSiteDisplay(deps)).toEqual({ ...OFF, newYear: true, snow: true, fireworks: true });
   });
   it('讀取失敗丟錯（不可當成預設值）', async () => {
     store.readError = new Error('offline');
@@ -64,13 +66,18 @@ describe('loadSiteDisplay', () => {
 });
 
 describe('saveSiteDisplayField', () => {
-  it.each(['xmas', 'xmasSnow', 'contactFab', 'pwaFab'] as const)('%s：只寫該欄位＋updatedAt／updatedBy，merge', async (field) => {
+  it.each(['xmas', 'newYear', 'snow', 'fireworks', 'contactFab', 'pwaFab'] as const)('%s 切成關：只寫該欄位＋updatedAt／updatedBy，merge', async (field) => {
     await saveSiteDisplayField(field, false, actor('super_admin'), deps);
     expect(sdk.setDoc).toHaveBeenCalledWith(
       { path: 'siteThemes/siteDisplay' },
       { [field]: false, updatedAt: 'TS', updatedBy: 'U1' },
       { merge: true },
     );
+  });
+  it.each([['newYear', 'xmas'], ['xmas', 'newYear']] as const)('開 %s 主題：同一次寫入把 %s 關掉', async (on, off) => {
+    await saveSiteDisplayField(on, true, actor('super_admin'), deps);
+    expect(sdk.setDoc).toHaveBeenCalledTimes(1);
+    expect(sdk.setDoc).toHaveBeenCalledWith({ path: 'siteThemes/siteDisplay' }, { [on]: true, [off]: false, updatedAt: 'TS', updatedBy: 'U1' }, { merge: true });
   });
   it('沒有寫入權限時不呼叫 setDoc', async () => {
     await expect(saveSiteDisplayField('xmas', true, actor('coach'), deps)).rejects.toBeInstanceOf(SiteDisplayWriteError);

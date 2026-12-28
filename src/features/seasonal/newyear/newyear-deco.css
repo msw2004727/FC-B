@@ -1,0 +1,64 @@
+/* 跨年裝飾（站長 2026-12-28）。只在開關打開時由 seasonal-gate 延後載入；一律不吃點擊、不進安全區。
+   層級同聖誕：天際線 55、雪與煙火 56（都低於首頁浮球 60 與上下列 900），燈帶 901 要壓在 QR 凸起邊線上。 */
+.ny {
+  --ny-far: #b9c1e2;
+  --ny-near: #2f3a70;
+  --ny-lit: #ffd873;
+  --ny-gold: #f0a92b;
+  --ny-tower: #2f9c9a;
+  --ny-tower2: #17616f;
+  --ny-rim: #5b4bc4;
+  --ny-spoke: #8f86d8;
+  --ny-leg: #4a3fa3;
+  --ny-disc: rgba(236, 236, 252, .82);
+  --ny-glow: rgba(91, 75, 196, .14);
+  --ny-pink: #e8487f;
+  --ny-cyan: #1f9fd0;
+  --ny-snow: #fdfeff;
+  pointer-events: none;
+  position: fixed;
+  left: 0;
+  right: 0;
+  height: 130px;
+  bottom: calc(var(--bottombar-h) + env(safe-area-inset-bottom, 0px) - 4px);
+  overflow: hidden;
+}
+[data-theme="dark"] .ny {
+  --ny-far: #29325a;
+  --ny-near: #3a4785;
+  --ny-lit: #ffe08a;
+  --ny-gold: #ffc247;
+  --ny-tower: #46c2b8;
+  --ny-tower2: #1f7f86;
+  --ny-rim: #a99bff;
+  --ny-spoke: #6f66b8;
+  --ny-leg: #7d72d6;
+  --ny-disc: rgba(24, 26, 52, .84);
+  --ny-glow: rgba(169, 155, 255, .22);
+  --ny-pink: #ff6f9f;
+  --ny-cyan: #4cc6f2;
+}
+.ny * { pointer-events: none; }
+.ny-city { z-index: 55; }
+.ny-line { z-index: 901; }
+.ny-c { position: absolute; left: 50%; top: 0; width: 800px; height: 130px; margin-left: -400px; }
+/* 摩天輪、101：置中在 QR 凸起（半寬 64）左右兩側，寬度怎麼變都在各自那一側的正中間 */
+.ny-ferris, .ny-tower { position: absolute; top: 0; }
+.ny-ferris { left: calc(25% - 32px); width: 100px; height: 130px; margin-left: -50px; }
+.ny-tower { right: calc(25% - 32px); margin-right: -25px; }
+.ny-ferris > svg { position: absolute; left: 0; top: 0; }
+/* 屋頂積雪跟著下雪進度（--xd-ice 由 xmas-snow 設在容器上） */
+.ny-roof { fill: var(--ny-snow); opacity: var(--xd-ice, 0); }
+/* 輪盤中心 (50,73)、邊長 88。一圈 60 秒，每秒 15 步、每步不到 1px：看起來連續，但不必每格都重畫。 */
+.ny-ferris > .ny-wheel { left: 6px; top: 29px; animation: ny-spin 60s steps(900) infinite; }
+@keyframes ny-spin { to { transform: rotate(360deg); } }
+@media (min-width: 800px) {
+  .ny { max-width: 640px; width: 100%; left: 50%; right: auto; transform: translateX(-50%); }
+}
+html.cp-score-full .ny { display: none !important; }
+/* 101 比 QR 凸起高，頁尾多留空間：捲到底時最後一筆能完整露在裝飾上方（原留白 bottombar＋55px）。排除條件同聖誕。 */
+html.ny-on:not(.cp-score-full) body:not(.fcb-update-open) .ui-app-shell .app-main { padding-bottom: calc(var(--bottombar-h, 64px) + 130px + env(safe-area-inset-bottom, 0px)); }
+html.ny-on:not(.cp-score-full) body.fcb-update-open .ui-app-shell .app-main { padding-bottom: calc(var(--bottombar-h, 64px) + 130px + 68px + env(safe-area-inset-bottom, 0px)); }
+@media (prefers-reduced-motion: reduce) {
+  .ny-ferris > .ny-wheel { animation: none; }
+}

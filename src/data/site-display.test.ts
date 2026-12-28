@@ -7,6 +7,7 @@ import {
   readSiteDisplay,
   SITE_DISPLAY_CACHE_KEY,
   SITE_DISPLAY_LAST_KEY,
+  siteDisplayPatch,
   watchSiteDisplayFlag,
   writeSiteDisplayCache,
 } from './site-display';
@@ -32,24 +33,41 @@ beforeEach(() => {
   _resetSiteDisplayForTest();
 });
 
+const OFF = { xmas: false, newYear: false, snow: false, fireworks: false, contactFab: true, pwaFab: true };
+
 describe('parseSiteDisplay', () => {
-  it('缺文件＝聖誕關、下雪開、兩顆光球開；只收 boolean', () => {
-    expect(parseSiteDisplay(null)).toEqual({ xmas: false, xmasSnow: true, contactFab: true, pwaFab: true });
-    expect(parseSiteDisplay({ xmas: 1, xmasSnow: 'no', contactFab: 'no', pwaFab: false, other: true })).toEqual({ xmas: false, xmasSnow: true, contactFab: true, pwaFab: false });
+  it('缺文件＝主題與效果全關、兩顆光球開；只收 boolean', () => {
+    expect(parseSiteDisplay(null)).toEqual(OFF);
+    expect(parseSiteDisplay({ xmas: 1, snow: 'yes', fireworks: 1, contactFab: 'no', pwaFab: false, other: true })).toEqual({ ...OFF, pwaFab: false });
   });
-  it('舊文件沒有 xmasSnow：當成開；明寫 false 才關', () => {
-    expect(parseSiteDisplay({ xmas: true, contactFab: true, pwaFab: true }).xmasSnow).toBe(true);
-    expect(parseSiteDisplay({ xmas: true, xmasSnow: false }).xmasSnow).toBe(false);
+  it('舊文件只有 xmasSnow：不沿用，下雪仍是關（站長 12-28：效果都要手動開）', () => {
+    const v = parseSiteDisplay({ xmas: true, xmasSnow: true });
+    expect(v).toEqual({ ...OFF, xmas: true });
+    expect('xmasSnow' in v).toBe(false);
+  });
+});
+
+describe('siteDisplayPatch', () => {
+  it('開一個主題同時關另一個；關主題只動自己', () => {
+    expect(siteDisplayPatch('newYear', true)).toEqual({ newYear: true, xmas: false });
+    expect(siteDisplayPatch('xmas', true)).toEqual({ xmas: true, newYear: false });
+    expect(siteDisplayPatch('newYear', false)).toEqual({ newYear: false });
+  });
+  it('效果與光球只動自己：可同時全開，也不受主題影響', () => {
+    for (const f of ['snow', 'fireworks', 'contactFab', 'pwaFab'] as const) {
+      expect(siteDisplayPatch(f, true)).toEqual({ [f]: true });
+      expect(siteDisplayPatch(f, false)).toEqual({ [f]: false });
+    }
   });
 });
 
 describe('readSiteDisplay', () => {
   it('讀 siteThemes/siteDisplay 一次後寫分頁快取，第二次不再讀', async () => {
     store.data = { xmas: true, contactFab: false };
-    expect(await readSiteDisplay(deps)).toEqual({ xmas: true, xmasSnow: true, contactFab: false, pwaFab: true });
+    expect(await readSiteDisplay(deps)).toEqual({ ...OFF, xmas: true, contactFab: false });
     expect(sdk.doc).toHaveBeenCalledWith({}, 'siteThemes', 'siteDisplay');
-    expect(JSON.parse(sessionStorage.getItem(SITE_DISPLAY_CACHE_KEY)!)).toEqual({ xmas: true, xmasSnow: true, contactFab: false, pwaFab: true });
-    expect(await readSiteDisplay(deps)).toEqual({ xmas: true, xmasSnow: true, contactFab: false, pwaFab: true });
+    expect(JSON.parse(sessionStorage.getItem(SITE_DISPLAY_CACHE_KEY)!)).toEqual({ ...OFF, xmas: true, contactFab: false });
+    expect(await readSiteDisplay(deps)).toEqual({ ...OFF, xmas: true, contactFab: false });
     expect(sdk.getDoc).toHaveBeenCalledTimes(1);
   });
   it('同時多處呼叫只讀一次（聖誕裝飾＋兩顆光球）', async () => {
@@ -74,7 +92,7 @@ describe('readSiteDisplay', () => {
     });
     const reading = readSiteDisplay(deps);
     await vi.waitFor(() => expect(sdk.getDoc).toHaveBeenCalledTimes(1));
-    writeSiteDisplayCache({ xmas: false, xmasSnow: true, contactFab: true, pwaFab: true });
+    writeSiteDisplayCache(OFF);
     release();
     expect((await reading).xmas).toBe(false);
     expect(JSON.parse(sessionStorage.getItem(SITE_DISPLAY_CACHE_KEY)!).xmas).toBe(false);
@@ -85,15 +103,15 @@ describe('readSiteDisplay', () => {
     expect((await readSiteDisplay(deps)).xmas).toBe(false);
     expect(sdk.getDoc).toHaveBeenCalledTimes(1);
   });
-  it('xmasSnow 上線前寫的快取（只有三欄）照用、不重讀，下雪當成開', async () => {
+  it('新欄位上線前寫的快取（只有三欄）照用、不重讀，新欄位當成關', async () => {
     sessionStorage.setItem(SITE_DISPLAY_CACHE_KEY, JSON.stringify({ xmas: true, contactFab: true, pwaFab: false }));
-    expect(await readSiteDisplay(deps)).toEqual({ xmas: true, xmasSnow: true, contactFab: true, pwaFab: false });
+    expect(await readSiteDisplay(deps)).toEqual({ ...OFF, xmas: true, pwaFab: false });
     expect(sdk.getDoc).not.toHaveBeenCalled();
   });
-  it('快取的 xmasSnow 型別不對視為壞掉、重讀', async () => {
-    sessionStorage.setItem(SITE_DISPLAY_CACHE_KEY, JSON.stringify({ xmas: true, xmasSnow: 'no', contactFab: true, pwaFab: true }));
-    store.data = { xmas: true, xmasSnow: false };
-    expect((await readSiteDisplay(deps)).xmasSnow).toBe(false);
+  it('快取的效果欄位型別不對視為壞掉、重讀', async () => {
+    sessionStorage.setItem(SITE_DISPLAY_CACHE_KEY, JSON.stringify({ xmas: true, snow: 'no', contactFab: true, pwaFab: true }));
+    store.data = { xmas: true, snow: true };
+    expect((await readSiteDisplay(deps)).snow).toBe(true);
     expect(sdk.getDoc).toHaveBeenCalledTimes(1);
   });
   it('快取內容壞掉就重讀', async () => {
@@ -118,7 +136,7 @@ describe('watchSiteDisplayFlag', () => {
     await settle();
     expect(seen).toEqual([false]);
   });
-  it('xmasSnow 上線前存的上次值（三欄）照樣先顯示，不必等讀取', async () => {
+  it('新欄位上線前存的上次值（三欄）照樣先顯示，不必等讀取', async () => {
     localStorage.setItem(SITE_DISPLAY_LAST_KEY, JSON.stringify({ xmas: false, contactFab: false, pwaFab: true }));
     store.data = { contactFab: false };
     const seen: boolean[] = [];
@@ -165,7 +183,7 @@ describe('watchSiteDisplayFlag', () => {
     expect(seen).toEqual([]);
   });
   it('後台寫入也更新上次的值', () => {
-    writeSiteDisplayCache({ xmas: true, xmasSnow: false, contactFab: false, pwaFab: true });
-    expect(JSON.parse(localStorage.getItem(SITE_DISPLAY_LAST_KEY) ?? '{}')).toEqual({ xmas: true, xmasSnow: false, contactFab: false, pwaFab: true });
+    writeSiteDisplayCache({ ...OFF, xmas: true, snow: true, contactFab: false });
+    expect(JSON.parse(localStorage.getItem(SITE_DISPLAY_LAST_KEY) ?? '{}')).toEqual({ ...OFF, xmas: true, snow: true, contactFab: false });
   });
 });

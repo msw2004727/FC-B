@@ -1,0 +1,28 @@
+/* 預覽台自己的樣式（nyh-），不進正式 build。 */
+.nyh-card { display: flex; gap: 12px; align-items: center; padding: 12px; margin: 0 0 8px; background: var(--bg-card); border: 1px solid var(--border); border-radius: 12px; }
+.nyh-thumb { width: 48px; height: 48px; border-radius: 10px; background: var(--bg-elevated); flex: none; display: grid; place-items: center; font-size: 24px; }
+.nyh-text { min-width: 0; display: flex; flex-direction: column; gap: 4px; white-space: nowrap; color: var(--text-primary); font-size: .92rem; }
+.nyh-text span { font-size: .78rem; color: var(--text-muted); }
+.nyh-panel { position: fixed; z-index: 54; top: calc(56px + env(safe-area-inset-top, 0px) + 8px); left: 50%; transform: translateX(-50%); width: calc(100% - 16px); max-width: 420px; box-sizing: border-box; padding: 0 10px 10px; background: var(--bg-card); border: 2px dashed #8b5cf6; border-radius: 12px; font-size: 14px; color: var(--text-primary); white-space: nowrap; }
+.nyh-panel button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; white-space: nowrap; }
+.nyh-head { width: 100%; min-height: 36px; display: flex; justify-content: space-between; align-items: center; padding: 0 2px; }
+.nyh-head[aria-expanded="false"] { margin-bottom: -10px; }
+.nyh-row { display: flex; gap: 8px; margin-top: 6px; }
+.nyh-seg { display: flex; flex: 1 1 auto; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+.nyh-seg button { flex: 1 1 auto; min-height: 44px; padding: 0 8px; }
+.nyh-seg button[aria-pressed="true"] { background: #6d4ae0; color: #fff; font-weight: 700; }
+.nyh-panel .nyh-go { flex: 0 0 auto; min-height: 44px; padding: 0 16px; border-radius: 10px; background: #6d4ae0; color: #fff; font-weight: 700; }
+.nyh-styles { gap: 6px; }
+.nyh-panel .nyh-styles button { flex: 1 1 0; min-height: 44px; padding: 0; border: 1px solid var(--border); border-radius: 10px; }
+.nyh-panel button:disabled { opacity: .4; }
+.nyh-has-panel .app-main::before { content: ''; display: block; height: 204px; }
+@media (min-width: 1100px) {
+  .nyh-panel { left: 24px; transform: none; width: 268px; top: 80px; }
+  .nyh-row { flex-wrap: wrap; }
+  .nyh-panel .nyh-styles button { flex: 1 1 30%; }
+  .nyh-has-panel .app-main::before { display: none; }
+}
+/* 示意橫幅（正式站是站長上傳的圖） */
+.home-root .banner-slide.banner-placeholder { border: 0; }
+.home-root .banner-slide.banner-placeholder { background: linear-gradient(120deg, #0f766e, #155e75 55%, #1e3a8a) !important; }
+.home-root .banner-placeholder .banner-img-placeholder { display: none; }

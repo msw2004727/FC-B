@@ -68,6 +68,8 @@
 .legacy-ui .rcf-save { position: sticky; bottom: calc(var(--bottombar-h, 64px) + 65px + env(safe-area-inset-bottom, 0px)); z-index: 5; display: flex; align-items: center; gap: 8px; margin: 12px -4px 0; padding: 12px; background: var(--bg-card); border: 1px solid var(--border); border-radius: 14px; box-shadow: 0 -4px 16px rgba(15, 23, 42, .08); }
 /* 季節裝飾開著時，圓弧上的蝴蝶結再高約 18px。 */
 html.xd-on body:not(.fcb-update-open) .legacy-ui .rcf-save { bottom: calc(var(--bottombar-h, 64px) + 84px + env(safe-area-inset-bottom, 0px)); }
+/* 跨年裝飾比儲存列高（55），儲存列要疊在前面才看得到字。 */
+html.ny-on .legacy-ui .rcf-save { z-index: 57; }
 /* 「有新版本可用」提示框佔選單上方 68px，再留 8px。 */
 body.fcb-update-open .legacy-ui .rcf-save { bottom: calc(var(--bottombar-h, 64px) + 76px + env(safe-area-inset-bottom, 0px)); }
 .legacy-ui .rcf-save b { flex: 1; font-size: var(--font-size-body-sm); white-space: nowrap; }

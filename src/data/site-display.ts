@@ -2,7 +2,12 @@
  * 站台顯示設定（抽屜「站台顯示設定」，站長 12-09：畫面元素開關都放這裡，純手動，不做日期自動）。
  * 文件 `siteThemes/siteDisplay`，欄位：
  *   - `xmas`：聖誕上下橫幅（未設定＝關）
- *   - `xmasSnow`：聖誕風格的子開關「下雪效果」（未設定＝開；站長 12-13）。關＝不下雪，積雪、結冰、雪人也不出現
+ *   - `snow`：下雪效果（未設定＝關）
+ *   - `newYear`：跨年風格（未設定＝關；與聖誕風格擇一，開一個另一個同時關）
+ *   - `fireworks`：煙火效果（未設定＝關）
+ *   主題（xmas、newYear）與效果（snow、fireworks）彼此獨立、可交叉使用（站長 2026-12-28；取代「下雪是聖誕子開關」）。
+ *   效果一律預設關、手動開，可同時全開，沒有主題也能開（站長 12-28）。
+ *   - `xmasSnow`：12-13 的舊欄位（預設開），不再讀寫；沿用會讓沒開過的效果自己出現
  *   - `contactFab`：首頁右下聯絡站長光球（未設定＝開）
  *   - `pwaFab`：首頁左下加到主畫面光球（未設定＝開）
  *   - `updatedAt`、`updatedBy`
@@ -15,15 +20,25 @@ import { loadFirestoreSdk, type FirestoreSdk } from '@/data/firestore-sdk';
 
 export const SITE_DISPLAY_COLLECTION = 'siteThemes';
 export const SITE_DISPLAY_DOC_ID = 'siteDisplay';
-export const SITE_DISPLAY_FIELDS = ['xmas', 'xmasSnow', 'contactFab', 'pwaFab'] as const;
+export const SITE_DISPLAY_FIELDS = ['xmas', 'newYear', 'snow', 'fireworks', 'contactFab', 'pwaFab'] as const;
 export type SiteDisplayField = (typeof SITE_DISPLAY_FIELDS)[number];
 export type SiteDisplay = Record<SiteDisplayField, boolean>;
 
-/** 文件不存在或欄位不是 boolean 時的值：聖誕預設關、下雪預設開，兩顆光球維持原本的「有」。 */
-export const SITE_DISPLAY_DEFAULTS: Readonly<SiteDisplay> = Object.freeze({ xmas: false, xmasSnow: true, contactFab: true, pwaFab: true });
+/** 文件不存在或欄位不是 boolean 時的值：主題與效果都預設關，兩顆光球維持原本的「有」。 */
+export const SITE_DISPLAY_DEFAULTS: Readonly<SiteDisplay> = Object.freeze({ xmas: false, newYear: false, snow: false, fireworks: false, contactFab: true, pwaFab: true });
 export const SITE_DISPLAY_CACHE_KEY = 'toosterx_site_display_v1';
 /** 跨分頁記住上次讀到的值（localStorage）：首頁光球開頁先照它顯示，背景讀到最新值再更正（站長 12-09 選「記住上次設定先顯示」）。 */
 export const SITE_DISPLAY_LAST_KEY = 'toosterx_site_display_last_v1';
+
+/** 上線後才新增的欄位：舊快取沒有它們時用預設值，不當成壞掉。 */
+const LATER_FIELDS: readonly SiteDisplayField[] = ['newYear', 'snow', 'fireworks'];
+
+/** 切換一個開關時實際要寫的欄位：兩個主題畫在同一個位置，開一個就同時關另一個；效果只動自己。 */
+export function siteDisplayPatch(field: SiteDisplayField, value: boolean): Partial<SiteDisplay> {
+  if (value && field === 'xmas') return { xmas: true, newYear: false };
+  if (value && field === 'newYear') return { newYear: true, xmas: false };
+  return { [field]: value };
+}
 
 export function parseSiteDisplay(data: unknown): SiteDisplay {
   const raw = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>;
@@ -41,9 +56,9 @@ function readStored(storage: Storage, key: string): SiteDisplay | null {
     const obj = JSON.parse(v) as unknown;
     if (!obj || typeof obj !== 'object') return null;
     // 本機存的值一律是所有欄位都寫齊（writeSiteDisplayCache）；缺欄位或型別不對視為壞掉，重讀（Flash 初審 P2）。
-    // 例外：xmasSnow（12-13 新增）上線前寫的快取沒有這欄，缺少時用預設值（開），不因此多讀一次。
+    // 例外：LATER_FIELDS 上線前寫的快取沒有這些欄，缺少時用預設值，不因此多讀一次。
     const rec = obj as Record<string, unknown>;
-    if (!SITE_DISPLAY_FIELDS.every((f) => typeof rec[f] === 'boolean' || (f === 'xmasSnow' && !(f in rec)))) return null;
+    if (!SITE_DISPLAY_FIELDS.every((f) => typeof rec[f] === 'boolean' || (LATER_FIELDS.includes(f) && !(f in rec)))) return null;
     return parseSiteDisplay(obj);
   } catch {
     return null;

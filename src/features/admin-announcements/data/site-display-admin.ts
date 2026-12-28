@@ -1,6 +1,6 @@
 /**
  * 後台「站台顯示設定」的開關讀寫（站長 12-09：畫面元素開關都放這頁，純手動）。
- * 資料契約見 `@/data/site-display`：文件 `siteThemes/siteDisplay`，欄位 `xmas`／`contactFab`／`pwaFab`＋`updatedAt`／`updatedBy`。
+ * 資料契約見 `@/data/site-display`：文件 `siteThemes/siteDisplay`，欄位見 SITE_DISPLAY_FIELDS＋`updatedAt`／`updatedBy`。
  * Rules 寫入條件是 isAdmin() 或 admin.themes.entry；畫面能否切換與寫入函式放行用同一判斷（R-IAM-011）。
  */
 import type { Firestore } from 'firebase/firestore';
@@ -9,6 +9,7 @@ import { getFirebase as defaultGetFirebase } from '@/data/firebase';
 import { loadFirestoreSdk, type FirestoreSdk } from '@/data/firestore-sdk';
 import {
   parseSiteDisplay,
+  siteDisplayPatch,
   SITE_DISPLAY_COLLECTION,
   SITE_DISPLAY_DOC_ID,
   SITE_DISPLAY_FIELDS,
@@ -65,14 +66,14 @@ async function getContext(deps: SiteDisplayDeps): Promise<{ db: Firestore; sdk: 
   return { db, sdk };
 }
 
-/** 後台讀最新值（不走首頁的分頁快取）。缺欄位用預設值（聖誕關、光球開）；讀取失敗丟錯，不可當成預設值（否則會誤導站長）。 */
+/** 後台讀最新值（不走首頁的分頁快取）。缺欄位用預設值（主題與效果關、光球開）；讀取失敗丟錯，不可當成預設值（否則會誤導站長）。 */
 export async function loadSiteDisplay(deps: SiteDisplayDeps = {}): Promise<SiteDisplay> {
   const { db, sdk } = await getContext(deps);
   const snap = await sdk.getDoc(sdk.doc(db, SITE_DISPLAY_COLLECTION, SITE_DISPLAY_DOC_ID));
   return parseSiteDisplay(snap.exists() ? snap.data() : null);
 }
 
-/** 權限 → 驗值 → 欄位白名單 → `setDoc(merge)`；一次只寫一個開關。 */
+/** 權限 → 驗值 → 欄位白名單 → `setDoc(merge)`；一次只切一個開關（開主題時另一個主題一起寫成關，見 siteDisplayPatch）。 */
 export async function saveSiteDisplayField(
   field: SiteDisplayField,
   value: boolean,
@@ -90,7 +91,7 @@ export async function saveSiteDisplayField(
   }
   const { db, sdk } = await getContext(deps);
   const payload: Record<string, unknown> = {
-    [field]: value,
+    ...siteDisplayPatch(field, value),
     updatedAt: sdk.serverTimestamp(),
     updatedBy: actor!.uid,
   };

@@ -1,0 +1,6 @@
+/* 煙火畫布：平常 display:none，發射時才放到該枚煙火的範圍、放完收掉。
+   混色讓文字永遠看得清楚：淺色 multiply（深色字不變淡）、深色 screen（白字不變暗）。 */
+.ny-fw { position: fixed; left: 0; top: 0; z-index: 56; display: none; pointer-events: none; mix-blend-mode: multiply; }
+/* 淺色模式的第二張：只畫落在首頁深色橫幅上的部分（橫幅是白字，multiply 會變黑點，改用亮色 screen）。 */
+.ny-fw-lit, [data-theme="dark"] .ny-fw { mix-blend-mode: screen; }
+html.cp-score-full .ny-fw { display: none !important; }
