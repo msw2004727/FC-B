@@ -54,6 +54,15 @@ function clearBootShell(root: HTMLElement): void {
   if (root.querySelector('[data-boot-shell]')) root.textContent = '';
 }
 
+/** 開起來了：清掉 index.html 開頁失敗自動重載的次數（scripts/boot-guard.js）。chunk-reload 的時間戳不動。 */
+function clearBootReloadCount(): void {
+  try {
+    sessionStorage.removeItem('fcb:boot-reload');
+  } catch {
+    // 讀寫不到 sessionStorage 時本來就沒有次數。
+  }
+}
+
 function renderBootError(root: HTMLElement, err: unknown): void {
   reportClientError('boot', err);
   clearBootShell(root);
@@ -100,6 +109,7 @@ async function boot(): Promise<void> {
   try {
     clearBootShell(root);
     render(<App />, root);
+    clearBootReloadCount();
   } catch (err) {
     console.error('[boot] 首次 render 失敗', err);
     renderBootError(root, err);
