@@ -1,14 +1,14 @@
 import '../components/roles-config.css';
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { useGoBack } from '@/core/back-guard';
 import { getLastKnownAuthUid } from '@/data/auth';
 import { isViewerPermissionsLoaded } from '@/features/admin-users/data/viewer-ready';
 import { useViewer } from '@/features/profile/data/viewer';
 import { useT } from '@/i18n/i18n';
 import { PageSpinner } from '@/ui/PageSpinner';
-import { saveGrant } from '../data/perm-api';
+import { loadGrants } from '../data/perm-api';
 import type { CheckAction, OldRow } from '../data/perm-check';
-import { PERM_ROWS, diffSize, fillCodes, itemOf, roleName, type PermRow } from '../data/perm-model';
+import { PERM_ROWS, diffSize, fillCodes, grantOutcome, itemOf, roleName, roleOutcome, type PermRow } from '../data/perm-model';
 import { CodeLines, Dialog, NoteDialog, Retry, type Note } from '../components/bits';
 import { CheckTab, type CheckState, type Who } from '../components/CheckTab';
 import { GrantsTab, useGrants } from '../components/GrantsTab';
@@ -53,37 +53,45 @@ function Content({ uid, tab, setTab, grantUid, setGrantUid }: {
   const [check, setCheck] = useState<CheckState>({ report: null, grants: [] });
   const [note, setNote] = useState<Note | null>(null);
   const [permRow, setPermRow] = useState<PermRow | null>(null);
+  /** 檢查結果是那一刻的快照；改完就請使用者重新檢查。 */
+  const stale = (): void => setCheck({ report: null, grants: [] });
+  useEffect(stale, [perm.saves]);
   if (perm.failed && !perm.ready) return <Retry onRetry={perm.start} />;
   if (!perm.ready) return <PageSpinner />;
 
-  /** 檢查結果是那一刻的快照；改完就請使用者重新檢查。 */
-  const stale = (): void => setCheck({ report: null, grants: [] });
   const again = (message: string): void => { perm.setReview(null); stale(); void perm.refresh(message); };
   const fill = (target: string): void => {
     const view = perm.docsRef.current[target]!;
     const codes = fillCodes(target, view);
+    const changes = [{ role: target, before: view, enable: codes, createMissing: true }];
     perm.setReview({
       verb: '補上', who: roleName(target), role: target, diff: { on: codes, off: [] }, count: perm.counts?.[target] ?? null,
       notes: [view.baseline ? '依照基本款' : '依照程式內建的預設'],
-      send: async input => {
-        await perm.commit([{ role: target, before: view, enable: codes, createMissing: true }], input, input.confirmed.map(code => ({ role: target, code })));
-        stale();
-      },
+      send: input => perm.commit(changes, input, input.confirmed.map(code => ({ role: target, code }))),
+      check: async () => roleOutcome(changes, (await perm.reload()).docs),
       onStale: again,
     });
   };
   const closeOld = (row: OldRow): void => {
     const grant = check.grants.find(item => item.uid === row.id);
     const before = perm.docsRef.current[row.id];
+    const changes = before ? [{ role: row.id, before, disable: row.codes }] : null;
+    const request = grant && { uid: row.id, before: grant, disable: row.codes };
     perm.setReview({
       verb: '關閉', who: `${row.name}的舊功能`, diff: { on: [], off: row.codes }, ...(row.target === 'role' ? { role: row.id, count: perm.counts?.[row.id] ?? null } : {}),
       send: async input => {
-        if (before) await perm.commit([{ role: row.id, before, disable: row.codes }], input, []);
-        else if (grant) {
-          await saveGrant({ requestId: input.requestId, uid: row.id, before: grant, disable: row.codes, confirmed: [], ...(input.reason ? { reason: input.reason } : {}) });
-          void grants.load();
-        }
-        stale();
+        if (changes) return perm.commit(changes, input, []);
+        const item = await perm.commitGrant({ ...request!, requestId: input.requestId, confirmed: [], ...(input.reason ? { reason: input.reason } : {}) }, grant!);
+        void grants.load();
+        return item !== null;
+      },
+      check: async () => {
+        if (changes) return roleOutcome(changes, (await perm.reload()).docs);
+        const item = (await loadGrants(row.id)).items[0];
+        if (!item) return 'other';
+        const outcome = grantOutcome(request!, item);
+        if (outcome === 'saved') { perm.tidyGrant(item, true); void grants.load(); }
+        return outcome;
       },
       onStale: again,
     });
@@ -105,7 +113,7 @@ function Content({ uid, tab, setTab, grantUid, setGrantUid }: {
       onAction={act} onOld={closeOld} onNote={setNote} />}
     {tab === 'log' && <LogTab perm={perm} onNote={setNote} onGrantSaved={grants.put} />}
     {note && <NoteDialog note={note} onClose={() => setNote(null)} />}
-    {permRow && <PermDialog perm={perm} row={permRow} onClose={() => { setPermRow(null); stale(); }} />}
+    {permRow && <PermDialog perm={perm} row={permRow} onClose={() => setPermRow(null)} />}
     {perm.review && <ReviewDialog review={perm.review} onClose={() => perm.setReview(null)} />}
     {perm.conflict && <ConflictDialog conflict={perm.conflict} onClose={() => perm.setConflict(null)} />}
   </>;
@@ -113,15 +121,18 @@ function Content({ uid, tab, setTab, grantUid, setGrantUid }: {
 
 /** 關掉視窗不會丟草稿：變更還留在畫面上。 */
 function ConflictDialog({ conflict, onClose }: { conflict: Conflict; onClose: () => void }) {
-  const { theirs, mine } = conflict;
+  const { theirs, mine, theirNotes, mineNotes } = conflict;
+  const notes = (list: string[]) => list.map(note => <div key={note} class="rcf-line"><span class="c">{note}</span></div>);
   return <Dialog title={`剛才有人改過「${conflict.who}」`} onClose={onClose} footer={<>
     <button type="button" class="outline-btn" onClick={conflict.onDrop}>放棄我的</button>
     <button type="button" class="primary-btn" onClick={conflict.onMerge}>合併後再看</button></>}>
     <div class="rcf-sec">別人的變更（已生效）</div>
     <CodeLines kind="on" codes={theirs.on} /><CodeLines kind="off" codes={theirs.off} />
-    {!diffSize(theirs) && <p>基本款、期限或其他設定</p>}
+    {notes(theirNotes)}
+    {!diffSize(theirs) && !theirNotes.length && <p>基本款、期限或其他設定</p>}
     <div class="rcf-sec">你的變更（還沒存）</div>
     <CodeLines kind="on" codes={mine.on} /><CodeLines kind="off" codes={mine.off} />
-    {!diffSize(mine) && <p>期限或啟用設定</p>}
+    {notes(mineNotes)}
+    {!diffSize(mine) && !mineNotes.length && <p>期限或暫停設定</p>}
   </Dialog>;
 }

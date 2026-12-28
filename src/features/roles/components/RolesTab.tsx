@@ -1,14 +1,16 @@
 // 層級權限：依層級、依權限、比較。
 import { useState } from 'preact/hooks';
 import { toast } from '@/ui/Toast';
-import { errorText, isStale, newRequestId, serverNow } from '../data/perm-api';
+import { newRequestId, serverNow } from '../data/perm-api';
 import {
   CATEGORIES, PERM_ROWS, ROLES, applyDraft, baselineOn, closeAll, codeFor, diffDraft, diffSets, diffSize, isFixedFor, itemOf, itemsOf, matches, nameOf,
-  openAll, roleName, rolesOn, tidyDraft, toggleCode, type PermItem, type PermRow,
+  openAll, orphans, roleName, roleOutcome, rolesOn, tidyDraft, toggleCode, type PermItem, type PermRow,
 } from '../data/perm-model';
-import { CodeLines, Dialog, Empty, Go, Mark, RiskBox, Search, Seg, Switch, Tag, toggleIn, type Note } from './bits';
+import type { PermissionRoleChange } from '@/data/contract/callables';
+import { CodeLines, Dialog, Empty, Go, Line, Mark, RiskBox, Search, Seg, Switch, Tag, toggleIn, type Note } from './bits';
 import { PermList } from './PermList';
 import type { Perm } from './use-perm';
+import { SaveButtons, UnsureBox, savedToast, useSave } from './use-save';
 
 export type RoleMode = 'role' | 'perm' | 'cmp';
 const ONLY_USER = '教練以上由其他權限決定';
@@ -24,29 +26,34 @@ export function RolesTab({ perm, mode, role, onMode, onRole, onFill, onNote }: {
 }
 
 /** 送出某層級的草稿；別人先改過時重讀，列出雙方變更再決定。 */
-function reviewRole(perm: Perm, role: string, baseline: boolean): void {
+function reviewRole(perm: Perm, role: string, baseline: boolean, reason = ''): void {
   const before = perm.docsRef.current[role]!;
   const saved = rolesOn(role, before);
   const draft = perm.drafts[role] ?? {};
   const diff = diffDraft(saved, draft);
+  const changes = (saveBaseline: boolean): PermissionRoleChange[] =>
+    [{ role, before, enable: diff.on, disable: diff.off, ...(saveBaseline ? { saveBaseline } : {}) }];
   perm.setReview({
-    verb: '儲存', who: roleName(role), role, diff, baseline, count: perm.counts?.[role] ?? null, after: applyDraft(saved, draft),
-    send: async input => {
-      await perm.commit([{ role, before, enable: diff.on, disable: diff.off, ...(input.saveBaseline ? { saveBaseline: true } : {}) }], input,
-        input.confirmed.map(code => ({ role, code })));
-      perm.setDraft(role, {});
-    },
-    onStale: message => {
+    verb: '儲存', who: roleName(role), role, diff, baseline, reason, count: perm.counts?.[role] ?? null, after: applyDraft(saved, draft),
+    send: input => perm.commit(changes(input.saveBaseline), input, input.confirmed.map(code => ({ role, code }))),
+    check: async input => roleOutcome(changes(input.saveBaseline), (await perm.reload()).docs),
+    onStale: (message, input) => {
       perm.setReview(null);
       perm.reload().then(({ docs }) => {
-        const latest = rolesOn(role, docs[role]);
+        const view = docs[role]!;
+        const latest = rolesOn(role, view);
         const mine = diffDraft(latest, draft);
-        const theirs = diffSets(saved, latest);
-        if (!diffSize(mine)) { perm.setDraft(role, {}); toast.show({ message, tone: 'info' }); return; }
+        const base = baselineOn(role, view);
+        // 基本款還和內容不同，才算還有事要做。
+        const toBase = input.saveBaseline && (!base || diffSize(diffSets(base, latest)) > 0);
+        if (!diffSize(mine) && !toBase) { perm.setDraft(role, {}); toast.show({ message, tone: 'info' }); return; }
+        const old = baselineOn(role, before);
         perm.setConflict({
-          who: roleName(role), theirs, mine,
+          who: roleName(role), theirs: diffSets(saved, latest), mine,
+          theirNotes: !!old !== !!base || (old && base && diffSize(diffSets(old, base))) ? ['更新基本款'] : [],
+          mineNotes: toBase ? ['同時存成基本款'] : [],
           onDrop: () => { perm.setDraft(role, {}); perm.setConflict(null); },
-          onMerge: () => { perm.setConflict(null); reviewRole(perm, role, baseline); },
+          onMerge: () => { perm.setConflict(null); reviewRole(perm, role, input.saveBaseline, input.reason); },
         });
       }, () => toast.show({ message: '讀取失敗，請再試一次', tone: 'error' }));
     },
@@ -123,24 +130,22 @@ export function SaveBar({ changed, onCancel, onReview }: { changed: number; onCa
 
 /** 只更新基本款，不改任何人的權限。 */
 function BaselineDialog({ perm, role, onClose }: { perm: Perm; role: string; onClose: () => void }) {
-  const [busy, setBusy] = useState(false);
+  const save = useSave();
   const [request] = useState(newRequestId);
   const [view] = useState(() => perm.docs[role]!);
   const diff = diffSets(baselineOn(role, view) ?? new Set(), rolesOn(role, view));
-  const save = async (): Promise<void> => {
-    setBusy(true);
-    try {
-      await perm.commit([{ role, before: view, saveBaseline: true }], { requestId: request, reason: '' }, []);
-      toast.show({ message: '已存成基本款', tone: 'success' });
-      onClose();
-    } catch (error) {
-      if (isStale(error)) { onClose(); await perm.refresh('剛才有人改過，已更新，請再看一次'); }
-      else toast.show({ message: errorText(error), tone: 'error' });
-    } finally { setBusy(false); }
+  const changes = [{ role, before: view, saveBaseline: true }];
+  const submit = (): void => {
+    void save.run({
+      send: () => perm.commit(changes, { requestId: request, reason: '' }, []),
+      check: async () => roleOutcome(changes, (await perm.reload()).docs),
+      onSaved: fresh => { savedToast(fresh, '已存成基本款'); onClose(); },
+      onStale: () => { onClose(); void perm.refresh('剛才有人改過，已更新，請再看一次'); },
+    });
   };
-  return <Dialog title={`更新「${roleName(role)}」基本款`} busy={busy} onClose={onClose} footer={<>
-    <button type="button" class="outline-btn" disabled={busy} onClick={onClose}>取消</button>
-    <button type="button" class="primary-btn" disabled={busy} onClick={() => { void save(); }}>{busy ? '儲存中…' : '存成基本款'}</button></>}>
+  return <Dialog title={`更新「${roleName(role)}」基本款`} busy={save.busy} onClose={onClose}
+    footer={<SaveButtons save={save} label="存成基本款" ready onSave={submit} onClose={onClose} />}>
+    {save.unsure && <UnsureBox />}
     <p class="rcf-sub">只更新基本款，不會改任何人的權限</p>
     {diff.on.length > 0 && <><div class="rcf-sec">加入 {diff.on.length} 項</div><CodeLines kind="on" codes={diff.on} /></>}
     {diff.off.length > 0 && <><div class="rcf-sec">移除 {diff.off.length} 項</div><CodeLines kind="off" codes={diff.off} /></>}
@@ -183,12 +188,14 @@ function ByPerm({ perm }: { perm: Perm }) {
 /** 一個權限一次改多個層級；同一筆交易，不會只存一半。 */
 export function PermDialog({ perm, row, onClose }: { perm: Perm; row: PermRow; onClose: () => void }) {
   const { item } = row;
-  // 打開時看到的內容固定住，送出時用它比對。
-  const [docs] = useState(perm.docs);
+  // 打開時看到的內容固定住，送出時用它比對；別人先改過才換成最新。
+  const [docs, setDocs] = useState(perm.docs);
   const was = new Set(ROLES.filter(r => stateOf({ docs }, row, r.key)).map(r => r.key));
   const [want, setWant] = useState<Record<string, boolean>>({});
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
-  const [busy, setBusy] = useState(false);
+  const [theirs, setTheirs] = useState<{ role: string; on: boolean; code: string }[] | null>(null);
+  const save = useSave();
+  const { busy, unsure } = save;
   const [request, setRequest] = useState(newRequestId);
   const isOn = (role: string): boolean => want[role] ?? was.has(role);
   const add = ROLES.filter(r => isOn(r.key) && !was.has(r.key));
@@ -200,27 +207,51 @@ export function PermDialog({ perm, row, onClose }: { perm: Perm; row: PermRow; o
   // 改了選擇就要重新勾選，鍵值含層級組合。
   const key = risky.map(r => r.key).join(',');
   const fixed = del.filter(r => isFixedFor(item.code, r.key));
+  const lost = del.flatMap(r => {
+    const on = rolesOn(r.key, docs[r.key]);
+    const code = codeFor(row, r.key)!;
+    on.delete(code);
+    return orphans(on).filter(o => o.entry === code).map(o => ({ role: r, codes: o.codes }));
+  });
   const ready = add.length + del.length > 0 && (!risky.length || ticked.has(key));
 
-  const save = async (): Promise<void> => {
-    if (busy || !ready) return;
-    setBusy(true);
-    try {
-      await perm.commit([...add, ...del].map(({ key: role }) => {
-        const code = codeFor(row, role)!;
-        const before = docs[role]!;
-        return isOn(role) ? { role, before, enable: [code, ...(withEntry.some(r => r.key === role) ? [entry!] : [])] } : { role, before, disable: [code] };
-      }), { requestId: request, reason: '' }, risky.map(r => ({ role: r.key, code: item.code })));
-      toast.show({ message: '已儲存', tone: 'success' });
-      onClose();
-    } catch (error) {
-      if (isStale(error)) { onClose(); await perm.refresh('剛才有人改過，已更新，請再看一次'); }
-      else toast.show({ message: errorText(error), tone: 'error' });
-    } finally { setBusy(false); }
+  /** 別人先改過：換成最新內容，保留選擇。 */
+  const rebase = (): void => {
+    perm.reload().then(({ docs: latest }) => {
+      setTheirs(ROLES.filter(r => r.key !== 'super_admin').flatMap(r => {
+        const { on, off } = diffSets(rolesOn(r.key, docs[r.key]), rolesOn(r.key, latest[r.key]));
+        return [...on.map(code => ({ role: r.key, on: true, code })), ...off.map(code => ({ role: r.key, on: false, code }))];
+      }));
+      setWant(prev => Object.fromEntries(Object.entries(prev).filter(([role, value]) => stateOf({ docs: latest }, row, role) !== value)));
+      setDocs(latest);
+      setTicked(new Set());
+      setRequest(newRequestId());
+    }, () => toast.show({ message: '讀取失敗，請再試一次', tone: 'error' }));
   };
-  return <Dialog title={item.name} busy={busy} onClose={onClose} footer={<>
-    <button type="button" class="outline-btn" disabled={busy} onClick={onClose}>取消</button>
-    <button type="button" class="primary-btn" disabled={busy || !ready} onClick={() => { void save(); }}>{busy ? '儲存中…' : '儲存'}</button></>}>
+  const submit = (): void => {
+    if (!ready) return;
+    const changes = [...add, ...del].map(({ key: role }) => {
+      const code = codeFor(row, role)!;
+      const before = docs[role]!;
+      return isOn(role) ? { role, before, enable: [code, ...(withEntry.some(r => r.key === role) ? [entry!] : [])] } : { role, before, disable: [code] };
+    });
+    void save.run({
+      send: () => perm.commit(changes, { requestId: request, reason: '' }, risky.map(r => ({ role: r.key, code: item.code }))),
+      check: async () => roleOutcome(changes, (await perm.reload()).docs),
+      onSaved: fresh => { savedToast(fresh); onClose(); },
+      onStale: rebase,
+    });
+  };
+  return <Dialog title={item.name} busy={busy} onClose={onClose}
+    footer={<SaveButtons save={save} label="儲存" ready={ready} onSave={submit} onClose={onClose} />}>
+    {unsure && <UnsureBox />}
+    {theirs && <div class="rcf-still"><div class="rcf-sec">剛才有人改過，請再看一次</div>
+      <div class="rcf-sec">別人的變更</div>
+      {theirs.map(line => <Line key={line.role + line.code} kind={line.on ? 'on' : 'off'}>{`${roleName(line.role)}：${nameOf(line.code)}`}</Line>)}
+      {!theirs.length && <p>基本款或其他設定</p>}
+      {add.length + del.length > 0 && <div class="rcf-sec">你的變更</div>}
+      {[...add, ...del].map(r => <Line key={r.key} kind={isOn(r.key) ? 'on' : 'off'}>{`${r.label}：${item.name}`}</Line>)}
+    </div>}
     <p class="rcf-sub">{item.desc}</p>
     {ROLES.filter(r => !row.only || r.key === 'user').map(r => {
       const code = codeFor(row, r.key);
@@ -228,15 +259,16 @@ export function PermDialog({ perm, row, onClose }: { perm: Perm; row: PermRow; o
       return <div key={r.key} class="rcf-line tall"><i style={{ background: r.color }} /><span>{r.label}</span>
         {r.key === 'user' && code && <span class="c">只限自己的</span>}<span class="sp" />
         {!code ? <span class="c">不適用</span> : missing ? <span class="c">缺少權限資料</span>
-          : <Switch label={r.label} on={isOn(r.key)} disabled={r.key === 'super_admin' || busy}
+          : <Switch label={r.label} on={isOn(r.key)} disabled={r.key === 'super_admin' || busy || unsure}
             onToggle={() => { setWant(prev => ({ ...prev, [r.key]: !isOn(r.key) })); setRequest(newRequestId()); }} />}
       </div>;
     })}
-    <RiskBox ticked={ticked} onTick={k => setTicked(prev => toggleIn(prev, k))} rows={risky.length ? [{
+    <RiskBox disabled={unsure} ticked={ticked} onTick={k => setTicked(prev => toggleIn(prev, k))} rows={risky.length ? [{
       key, title: `開給${risky.map(r => r.label).join('、')}${people === null ? '' : `，共 ${people.toLocaleString()} 人`}`, detail: item.risk!,
     }] : []} />
     {withEntry.length > 0 && <div class="rcf-line rcf-gap"><span class="c">會一起打開{nameOf(entry!)}</span></div>}
     {fixed.length > 0 && <div class="rcf-line rcf-gap"><span class="c">{fixed.map(r => r.label).join('、')}關了仍可用</span></div>}
+    {lost.map(({ role, codes }) => <div key={role.key} class="rcf-still"><div class="rcf-sec">{role.label}的入口關了，這些還開著</div><CodeLines kind="wa" codes={codes} /></div>)}
   </Dialog>;
 }
 

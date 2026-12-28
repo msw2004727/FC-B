@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { LogEntry } from './perm-api';
+import { CallableError } from '@/data/callables';
+import { errorText, isUnsure, type LogEntry } from './perm-api';
 import { entryText, explain, planRestoreGrant, planRestoreRole, runChecks, type CheckInput } from './perm-check';
 import { CATALOG, DAY_MS, EDITABLE_ROLES, viewRoleDoc, type GrantView, type RoleDocs } from './perm-model';
 
@@ -76,13 +77,14 @@ describe('查權限', () => {
     expect(can['「夜踢」現場簽到']).toBe('活動委託人');
     expect(names(report.cannot)['編輯所有活動']).toContain('沒有個別授權');
   });
-  it('授權停用時不能做，並說明原因', () => {
+  it('授權暫停時不能做，並說明原因', () => {
     const report = explain('coach', docs(), grant({ codes: ['admin.dashboard.entry'], enabled: false }), null, NOW);
-    expect(names(report.cannot)['數據儀表板']).toBe('個別授權已停用');
+    expect(names(report.cannot)['數據儀表板']).toBe('個別授權已暫停');
   });
   it('缺權限資料：教練以上不套用畫面預設，一般用戶用內建預設', () => {
     const coach = explain('coach', docs({ coach: viewRoleDoc('coach', null) }), null, null, NOW);
-    expect(names(coach.cannot)['掃碼簽到']).toBe('教練缺少權限資料');
+    expect(names(coach.cannot)['看放鴿子次數']).toBe('教練缺少權限資料');
+    expect(names(coach.can)['掃碼簽到']).toBe('層級固定可用，按鈕已藏起');
     expect(Object.values(names(coach.can)).some(why => why.includes('個別授權'))).toBe(false);
     const user = explain('user', docs({ user: viewRoleDoc('user', null) }), null, null, NOW);
     expect(Object.values(names(user.can))).toContain('缺少權限資料，用程式內建的預設');
@@ -118,5 +120,32 @@ describe('還原', () => {
     expect(entryText(roleEntry({ before: { codes: [] }, enabled: ['event.scan'], disabled: [], baselineChanged: true }))).toBe('開啟 掃碼簽到、更新基本款');
     expect(entryText(grantEntry({ action: 'expire', previousPermissions: ['event.scan'], permissions: [] }))).toBe('到期收回 掃碼簽到');
     expect(entryText(grantEntry({ previousPermissions: ['event.scan'], permissions: ['event.scan'] }))).toBe('調整期限');
+  });
+});
+
+describe('暫停與申請刪除中', () => {
+  it('紀錄摘要用暫停與恢復', () => {
+    const entry = (enabled: boolean) => grantEntry({ previousPermissions: ['event.scan'], permissions: ['event.scan'], previousEnabled: !enabled, enabled });
+    expect(entryText(entry(false))).toBe('暫停授權');
+    expect(entryText(entry(true))).toBe('恢復授權');
+  });
+  it('可關閉的會員，舊功能照樣列出可關', () => {
+    const report = check({ grants: [grant({ codes: ['admin.seo.entry'], deleting: true, canClose: true })] });
+    expect(report.old.map(row => row.id)).toEqual(['m1']);
+  });
+  it('只能收回的錯誤有自己的說明', () => {
+    expect(errorText(new CallableError('functions/failed-precondition', 'TARGET_CLOSE_ONLY'))).toBe('申請刪除帳號中，只能收回');
+  });
+});
+
+describe('結果不明的錯誤', () => {
+  it('伺服器明確拒絕之外都算不明', () => {
+    for (const code of ['invalid-argument', 'failed-precondition', 'permission-denied', 'unauthenticated', 'not-found', 'resource-exhausted']) {
+      expect(isUnsure(new CallableError(`functions/${code}`, 'x')), code).toBe(false);
+    }
+    for (const code of ['internal', 'unavailable', 'deadline-exceeded', 'unknown']) {
+      expect(isUnsure(new CallableError(`functions/${code}`, 'x')), code).toBe(true);
+    }
+    expect(isUnsure(new Error('network'))).toBe(true);
   });
 });

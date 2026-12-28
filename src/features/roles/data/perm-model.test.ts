@@ -6,6 +6,7 @@ import { getUserPermissionGrantAllowedCodes } from '@/features/profile/data/perm
 import {
   CATALOG, DAY_MS, EDITABLE_ROLES, GRANT_ITEMS, PACKS, PERM_ROWS, ROLES, applyDraft, baselineOn, canGrantTo, closeAll, codeFor, diffDraft, diffSets,
   expiryLabel, fillCodes, grantAll, isFixedFor, itemOf, itemsOf, openAll, orphans, rolesOn, tidyDraft, toggleCode, viewRoleDoc, type GrantView,
+  grantOutcome, reviveSplit, roleOutcome,
 } from './perm-model';
 
 const none = new Set<string>();
@@ -14,7 +15,7 @@ const coach = (codes: string[], extra = {}) => viewRoleDoc('coach', { permission
 describe('權限清單', () => {
   it('和後端清單逐字相同（改清單要兩邊一起改，再更新這個雜湊）', () => {
     const text = readFileSync(resolve(__dirname, 'permission-catalog.json'), 'utf8').replace(/\r\n/g, '\n');
-    expect(createHash('sha256').update(text).digest('hex')).toBe('4f3e833dbf377c73e6ab7992b6ac2a64d49e4fc8d612db229c3c5b1ed0eee71d');
+    expect(createHash('sha256').update(text).digest('hex')).toBe('6c2d9874019a61e339710d31fcc6c8a5127b4065e3e8bec9c23dcf5d018028a2');
   });
   it('可以個別授權的項目和前端判斷用的清單相同', () => {
     const catalog = CATALOG.filter(item => item.grantable).map(item => item.code).sort();
@@ -125,5 +126,49 @@ describe('個別授權', () => {
   it('總管、審查帳號、找不到的會員不能調整', () => {
     expect(['super_admin', 'reviewer', null].map(canGrantTo)).toEqual([false, false, false]);
     expect(canGrantTo('user')).toBe(true);
+  });
+});
+
+describe('恢復時帶回哪些（規則和後端相同）', () => {
+  const now = 1_800_000_000_000;
+  const grant = (codes: string[], expiry: Record<string, number> = {}): GrantView =>
+    ({ uid: 'u', name: '', role: 'coach', deleting: false, codes, enabled: false, expiry });
+  it('已到期、沒入口或沒作用的不帶回', () => {
+    expect(reviveSplit(grant(['event.scan', 'event.edit_all', 'admin.seo.entry'], { 'event.edit_all': now }), now))
+      .toEqual({ back: ['event.scan'], lost: ['event.edit_all', 'admin.seo.entry'] });
+  });
+  it('未到期、不認得的與沒有期限的舊名稱照帶回', () => {
+    expect(reviveSplit(grant(['event.scan', 'event.scan_qr', 'x.unknown'], { 'event.scan': now - 1, 'x.unknown': now + 1 }), now))
+      .toEqual({ back: ['event.scan_qr', 'x.unknown'], lost: ['event.scan'] });
+  });
+});
+
+describe('結果不明時的比對', () => {
+  const before = viewRoleDoc('coach', { permissions: ['event.scan_qr', 'admin.seo.entry'], defaultPermissions: ['event.scan'] });
+  const now = (permissions: string[], extra = {}) => ({ coach: viewRoleDoc('coach', { permissions, defaultPermissions: ['event.scan'], ...extra }) });
+  const role = (patch: object) => [{ role: 'coach', before, ...patch }];
+  it('層級：沒變、存到了、變成別的', () => {
+    const change = role({ enable: ['event.create'], disable: ['event.scan'] });
+    expect(roleOutcome(change, now(['event.scan_qr', 'admin.seo.entry']))).toBe('none');
+    expect(roleOutcome(change, now(['admin.seo.entry', 'event.create']))).toBe('saved');
+    expect(roleOutcome(change, now(['event.scan_qr', 'event.create']))).toBe('other');
+    expect(roleOutcome(role({ disable: ['admin.seo.entry'] }), now(['event.scan_qr']))).toBe('saved');
+    expect(roleOutcome(role({ disable: ['competition.host'] }), now(before.codes!, { disabledCodes: ['competition.host'] }))).toBe('saved');
+  });
+  it('層級：基本款', () => {
+    expect(roleOutcome(role({ saveBaseline: true }), now(before.codes!, { defaultPermissions: ['event.scan'] }))).toBe('none');
+    expect(roleOutcome(role({ saveBaseline: true }), now(['event.create'], { defaultPermissions: ['event.create'] }))).toBe('saved');
+    expect(roleOutcome(role({ saveBaseline: true }), now(['event.create']))).toBe('other');
+    expect(roleOutcome(role({ restoreBaseline: true }), now(before.codes!, { defaultPermissions: [] }))).toBe('saved');
+  });
+  const grant = (codes: string[], enabled = true, expiry: Record<string, number> = {}): GrantView =>
+    ({ uid: 'u', name: '', role: 'coach', deleting: false, codes, enabled, expiry });
+  it('個別授權：沒變、存到了、變成別的', () => {
+    const input = { before: grant(['event.scan'], true, { 'event.scan': 5 }), enable: ['event.create'], disable: [], renew: ['event.scan'] };
+    expect(grantOutcome(input, grant(['event.scan'], true, { 'event.scan': 5 }))).toBe('none');
+    expect(grantOutcome(input, grant(['event.scan', 'event.create']))).toBe('saved');
+    expect(grantOutcome(input, grant(['event.scan', 'event.create'], true, { 'event.scan': 5 }))).toBe('other');
+    const pause = { before: grant(['event.scan']), enable: [], disable: [], setEnabled: false };
+    expect(grantOutcome(pause, grant(['event.scan'], false))).toBe('saved');
   });
 });

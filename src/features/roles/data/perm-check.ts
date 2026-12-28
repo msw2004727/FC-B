@@ -117,7 +117,7 @@ export function runChecks(input: CheckInput): CheckReport {
     }
     if (grant.role === null && codes.size) warn.push({ level: 'wa', title: '有授權給找不到的會員', detail: `${codes.size} 項` });
     const hidden = noEntryIn('coach', grant.codes);
-    if (hidden.length && canGrantTo(grant.role) && !grant.deleting) old.push({ target: 'grant', id: grant.uid, name: `${name}（個別授權）`, codes: hidden });
+    if (hidden.length && canGrantTo(grant.role) && (!grant.deleting || grant.canClose)) old.push({ target: 'grant', id: grant.uid, name: `${name}（個別授權）`, codes: hidden });
   }
   if (input.grantsMore) warn.push({ level: 'wa', title: '個別授權太多，沒有全部檢查', detail: `只檢查了 ${grants.length} 位` });
   if (input.strangers.length || input.customRoles) {
@@ -194,7 +194,7 @@ export function explain(role: string, docs: RoleDocs, grant: GrantView | null, d
 /** 一般用戶缺資料時後端用的是內建預設，不是基本款。 */
 const fillDefaults = (view: RoleView): string[] => fillCodes('user', { ...view, baseline: null });
 function missingWhy(item: PermItem, label: string, granted: ReadonlySet<string>, grant: GrantView | null): string {
-  if (granted.has(item.code)) return '個別授權已停用';
+  if (granted.has(item.code)) return '個別授權已暫停';
   return grant && item.grantable ? `${label}沒開，也沒有個別授權` : `${label}沒開`;
 }
 
@@ -223,7 +223,7 @@ export function entryText(entry: LogEntry): string {
     if (data.baselineChanged) parts.push('更新基本款');
     if (roleView(entry.target, data.before).codes === null) parts.unshift('補上權限資料');
   } else {
-    if (data.enabled !== data.previousEnabled && typeof data.previousEnabled === 'boolean') parts.push(data.enabled ? '重新啟用' : '停用授權');
+    if (data.enabled !== data.previousEnabled && typeof data.previousEnabled === 'boolean') parts.push(data.enabled ? '恢復授權' : '暫停授權');
     if (data.action === 'expire') return `到期收回 ${diff.off.length === 1 ? nameOf(diff.off[0]!) : `${diff.off.length} 項`}`;
   }
   const body = parts.filter(Boolean).join('、') || (entry.kind === 'grant' ? '調整期限' : '沒有變更');

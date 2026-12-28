@@ -196,7 +196,7 @@ export async function saveGrant(input: GrantSave): Promise<Pick<GrantView, 'code
 
 // ── 錯誤 ──
 
-const CHANGED = '內容已經不同，已更新，請再看一次';
+export const CHANGED = '內容已經不同，已更新，請再看一次';
 const ERRORS: Record<string, string> = {
   STALE: CHANGED, REQUEST_ID_REUSED: CHANGED, ROLE_DOC_MISSING: CHANGED, ROLE_DOC_EXISTS: CHANGED,
   SUPER_ADMIN_REQUIRED: '只有總管可以調整',
@@ -207,11 +207,16 @@ const ERRORS: Record<string, string> = {
   RENEW_NOT_LIMITED: '期限剛有變動，請再試一次',
   TARGET_NOT_FOUND: '找不到這位會員',
   TARGET_DELETING: '這位會員正在刪除帳號',
+  TARGET_CLOSE_ONLY: '申請刪除帳號中，只能收回',
   TARGET_RESERVED: '這個帳號不能調整',
 };
 /** 內容已經和畫面不同，要重讀再讓人確認一次。 */
 const STALE = new Set(['STALE', 'REQUEST_ID_REUSED', 'ROLE_DOC_MISSING', 'ROLE_DOC_EXISTS', 'RENEW_NOT_LIMITED', 'RESTORE_EXPIRED', 'NO_CHANGES']);
 export const isStale = (error: unknown): boolean => error instanceof CallableError && STALE.has(error.message);
+/** 伺服器明確拒絕的錯誤之外，都不確定有沒有存到。 */
+const REFUSED = new Set(['invalid-argument', 'failed-precondition', 'permission-denied', 'unauthenticated', 'not-found', 'resource-exhausted']);
+export const isUnsure = (error: unknown): boolean =>
+  !(error instanceof CallableError) || !REFUSED.has(error.code.replace('functions/', ''));
 export function errorText(error: unknown): string {
   if (!(error instanceof CallableError)) return '沒有存成功，請再試一次';
   return ERRORS[error.message]

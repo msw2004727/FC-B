@@ -2000,6 +2000,8 @@ export type SavePermissionConfigRequest =
   | { action: 'listGrants'; uid?: string };
 export interface PermissionGrantItem {
   uid: string; name: string; role: string | null; deleting: boolean;
+  /** 申請刪除帳號中但可以收回。 */
+  canClose?: boolean;
   codes: string[] | null; enabled: boolean; expiry: Record<string, number>;
 }
 export interface SavePermissionConfigResponse {

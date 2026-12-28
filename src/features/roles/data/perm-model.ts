@@ -4,6 +4,7 @@
  */
 import { isDefaultOnCodeEnabled } from '@/features/profile/data/default-on-codes';
 import { getDefaultRoleActivityCapabilities, getDefaultRolePermissions, normalizePermissionCode } from '@/features/profile/data/permissions';
+import type { PermissionRoleChange } from '@/data/contract/callables';
 import { BASE_ROLES } from '@/ui/drawer-menu';
 import raw from './permission-catalog.json';
 
@@ -161,7 +162,7 @@ export const matches = (item: PermItem, query: string): boolean => {
 // ── 個別授權 ──
 
 export interface GrantView {
-  uid: string; name: string; role: string | null; deleting: boolean;
+  uid: string; name: string; role: string | null; deleting: boolean; canClose?: boolean;
   codes: string[] | null; enabled: boolean; expiry: Record<string, number>;
 }
 export const grantOn = (grant: GrantView): Set<string> =>
@@ -198,4 +199,68 @@ export function diffText({ on, off }: Diff): string {
   const part = (verb: string, codes: string[]): string =>
     codes.length === 1 ? `${verb} ${nameOf(codes[0]!)}` : `${verb} ${codes.length} 項`;
   return [on.length ? part('開啟', on) : '', off.length ? part('關閉', off) : ''].filter(Boolean).join('、');
+}
+
+/** 恢復授權時會帶回與不帶回的原始碼；規則和後端相同。 */
+export function reviveSplit(grant: GrantView, now: number): { back: string[]; lost: string[] } {
+  const back: string[] = [];
+  const lost: string[] = [];
+  for (const code of grant.codes ?? []) {
+    const status = itemOf(code)?.status;
+    const expired = code in grant.expiry && grant.expiry[code]! <= now;
+    (expired || (status && status !== 'live') ? lost : back).push(code);
+  }
+  return { back, lost };
+}
+/** 確認框用：只列認得的項目、同一項的新舊名稱併一列、這次要關的不重複列。risky 是要勾選的原始碼。 */
+export function reviveView(grant: GrantView, now: number, off: readonly string[]): { back: string[]; lost: string[]; risky: string[] } {
+  const named = (codes: readonly string[]): string[] =>
+    [...new Set(codes.flatMap(code => itemOf(code)?.code ?? []))].filter(code => !off.includes(code));
+  const split = reviveSplit(grant, now);
+  const back = named(split.back);
+  return { back, lost: named(split.lost).filter(code => !back.includes(code)), risky: split.back.filter(code => riskOf(code) && back.includes(itemOf(code)!.code)) };
+}
+
+// ── 結果不明時的比對 ──
+
+/** saved：要改的都在了；none：和送出前完全相同；other：變成別的內容。 */
+export type Outcome = 'saved' | 'none' | 'other';
+const sameList = (a: readonly string[] | string | null, b: readonly string[] | string | null): boolean =>
+  JSON.stringify(Array.isArray(a) ? [...a].sort() : a) === JSON.stringify(Array.isArray(b) ? [...b].sort() : b);
+const hasRaw = (list: readonly string[] | null, code: string): boolean =>
+  (list ?? []).some(raw => raw === code || normalizePermissionCode(raw) === code);
+const sameBaseline = (a: RoleView, b: RoleView): boolean =>
+  sameList(a.baseline, b.baseline) && sameList(a.baselineDisabledCodes, b.baselineDisabledCodes);
+
+export function roleOutcome(changes: readonly PermissionRoleChange[], docs: RoleDocs): Outcome {
+  const untouched = changes.every(({ role, before }) => {
+    const view = docs[role]!;
+    return sameList(view.codes, before.codes) && sameList(view.disabledCodes, before.disabledCodes) && sameBaseline(view, before);
+  });
+  if (untouched) return 'none';
+  const done = changes.every(change => {
+    const view = docs[change.role]!;
+    const isOn = (code: string): boolean => (BY_CODE.get(code)?.storage === 'disabledCodes'
+      ? isDefaultOnCodeEnabled(view.disabledCodes, code) : hasRaw(view.codes, code));
+    const base = baselineOn(change.role, view);
+    return view.codes !== null && (change.enable ?? []).every(isOn) && !(change.disable ?? []).some(isOn)
+      && (!change.saveBaseline || (!!base && !diffSize(diffSets(base, rolesOn(change.role, view)))))
+      && (!change.restoreBaseline || !sameBaseline(view, change.before));
+  });
+  return done ? 'saved' : 'other';
+}
+
+export function grantOutcome(
+  input: { before: Pick<GrantView, 'codes' | 'enabled' | 'expiry'>; enable?: string[]; disable?: string[]; renew?: string[]; setEnabled?: boolean },
+  fresh: GrantView,
+): Outcome {
+  const { before } = input;
+  const keys = [...new Set([...Object.keys(before.expiry), ...Object.keys(fresh.expiry)])];
+  if (sameList(fresh.codes, before.codes) && fresh.enabled === before.enabled
+    && keys.every(code => fresh.expiry[code] === before.expiry[code])) return 'none';
+  const done = (input.enable ?? []).every(code => hasRaw(fresh.codes, code))
+    && !(input.disable ?? []).some(code => hasRaw(fresh.codes, code))
+    && (input.setEnabled === undefined || fresh.enabled === input.setEnabled)
+    && (input.renew ?? []).every(code => fresh.expiry[code] !== before.expiry[code]);
+  return done ? 'saved' : 'other';
 }

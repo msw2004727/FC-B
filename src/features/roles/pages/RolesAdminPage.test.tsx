@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CallableError } from '@/data/callables';
+import { getToasts, toast } from '@/ui/Toast';
 import { EDITABLE_ROLES, viewRoleDoc, type GrantView, type RoleDocs, type RoleView } from '../data/perm-model';
 import { forgetDrafts } from '../components/use-perm';
 import RolesAdminPage from './RolesAdminPage';
@@ -8,7 +9,7 @@ import RolesAdminPage from './RolesAdminPage';
 const NOW = Date.parse('2026-12-26T12:00:00+08:00');
 const mocks = vi.hoisted(() => ({
   viewer: { uid: null as string | null, role: null as string | null }, ready: true, lastUid: undefined as string | null | undefined,
-  loadRoles: vi.fn(), saveRoles: vi.fn(), loadGrants: vi.fn(), saveGrant: vi.fn(), loadRoleCounts: vi.fn(), loadLog: vi.fn(), goBack: vi.fn(),
+  loadRoles: vi.fn(), saveRoles: vi.fn(), loadGrants: vi.fn(), saveGrant: vi.fn(), loadRoleCounts: vi.fn(), loadLog: vi.fn(), countCustomRoles: vi.fn(), goBack: vi.fn(),
 }));
 vi.mock('@/features/profile/data/viewer', () => ({ useViewer: () => mocks.viewer }));
 vi.mock('@/features/admin-users/data/viewer-ready', () => ({ isViewerPermissionsLoaded: () => mocks.ready }));
@@ -17,7 +18,7 @@ vi.mock('@/core/back-guard', () => ({ useGoBack: () => mocks.goBack }));
 vi.mock('../components/use-grant-users', () => ({ useGrantUsers: () => ({ users: [], busy: false, failed: false, hasMore: false, more: vi.fn(), retry: vi.fn() }) }));
 vi.mock('../data/perm-api', async original => ({
   ...await original<object>(), loadRoles: mocks.loadRoles, saveRoles: mocks.saveRoles, loadGrants: mocks.loadGrants, saveGrant: mocks.saveGrant,
-  loadRoleCounts: mocks.loadRoleCounts, loadLog: mocks.loadLog, loadUserName: async () => '站長', serverNow: () => NOW,
+  loadRoleCounts: mocks.loadRoleCounts, loadLog: mocks.loadLog, countCustomRoles: mocks.countCustomRoles, loadUserName: async () => '站長', serverNow: () => NOW,
 }));
 
 const docs = (coach: string[]): RoleDocs => Object.fromEntries(EDITABLE_ROLES.map(role =>
@@ -40,8 +41,10 @@ const grant: GrantView = {
 };
 
 beforeEach(() => {
-  vi.clearAllMocks();
+  vi.resetAllMocks();
   forgetDrafts();
+  toast.clear();
+  mocks.countCustomRoles.mockResolvedValue(0);
   Object.assign(mocks, { viewer: { uid: 'admin', role: 'super_admin' }, ready: true, lastUid: undefined });
   mocks.loadRoles.mockResolvedValue({ docs: docs(['event.scan']), strangers: [] });
   mocks.loadRoleCounts.mockResolvedValue({ user: 100, coach: 12 });
@@ -250,15 +253,14 @@ describe('個別授權', () => {
     await waitFor(() => expect(mocks.saveGrant).toHaveBeenCalledTimes(2));
     expect(mocks.saveGrant.mock.calls[1]![0]).toMatchObject({ renew: ['admin.dashboard.entry'], days: null });
   });
-  it('重新啟用時，名單裡原有的高風險也要勾選', async () => {
+  it('恢復時，名單裡原有的高風險也要勾選', async () => {
     mocks.loadGrants.mockResolvedValue({ items: [{ ...grant, enabled: false }], more: false, catalog: [] });
     render(<RolesAdminPage />);
-    await openGrant();
-    fireEvent.click(screen.getByRole('checkbox', { name: /重新啟用/ }));
-    fireEvent.click(button('查看並儲存'));
-    expect(inDialog('儲存').disabled).toBe(true);
+    await openEditor();
+    fireEvent.click(button('恢復'));
+    expect(inDialog('恢復').disabled).toBe(true);
     fireEvent.click(within(dialog()).getByRole('checkbox', { name: /編輯所有活動/ }));
-    fireEvent.click(inDialog('儲存'));
+    fireEvent.click(inDialog('恢復'));
     await waitFor(() => expect(mocks.saveGrant).toHaveBeenCalled());
     expect(mocks.saveGrant.mock.calls[0]![0]).toMatchObject({ setEnabled: true, confirmed: ['event.edit_all'] });
   });
@@ -295,5 +297,441 @@ describe('紀錄', () => {
     fireEvent.click(await screen.findByRole('tab', { name: '紀錄' }));
     expect(await screen.findByText('到期收回 掃碼簽到')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /還原/ })).toBeNull();
+  });
+});
+
+// ── 共用 ──
+const g = (patch: Partial<GrantView> = {}): GrantView => ({ ...grant, expiry: {}, ...patch });
+const grants = (patch: Partial<GrantView> = {}) => ({ items: [g(patch)], more: false, catalog: [] });
+const failure = (code: string, message: string) => Object.assign(new CallableError(`functions/${code}`, message), {});
+const lost = () => failure('unavailable', 'unavailable');
+const message = () => getToasts()[0]?.message;
+const coachDocs = (permissions: string[], base = ['event.scan']): RoleDocs => ({
+  ...docs(['event.scan']), coach: viewRoleDoc('coach', { permissions, defaultPermissions: base }),
+});
+// 打開「手動改簽到」會一起帶上入口。
+const SAVED = ['event.scan', 'event.manual_checkin', 'activity.manage.entry'];
+const rolesAre = (next: RoleDocs) => mocks.loadRoles.mockResolvedValue({ docs: next, strangers: [] });
+const openEditor = async () => {
+  fireEvent.click(await screen.findByRole('tab', { name: '個別授權' }));
+  fireEvent.click(await screen.findByRole('button', { name: '調整' }));
+  await screen.findByRole('button', { name: '查權限' });
+};
+const openTab = async (name: string) => fireEvent.click(await screen.findByRole('tab', { name }));
+const startRoleSave = async () => {
+  render(<RolesAdminPage />);
+  await openCoach();
+  toggle('手動改簽到');
+  fireEvent.click(button('查看並儲存'));
+};
+const openPermRow = async (name: RegExp) => {
+  render(<RolesAdminPage />);
+  fireEvent.click(await screen.findByRole('button', { name: '依權限' }));
+  fireEvent.click(screen.getByRole('button', { name }));
+};
+const flip = (role: string) => fireEvent.click(within(dialog()).getByRole('switch', { name: role }));
+const gone = () => waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+const off = (name: string) => (screen.getByRole('switch', { name }) as HTMLInputElement).disabled;
+const reasonBox = () => within(dialog()).getByLabelText('原因') as HTMLInputElement;
+const grantLog = (data: Record<string, unknown>) => ({ next: null, entries: [{
+  id: 'g1', kind: 'grant', target: 'm1', name: '小明', actorUid: 'admin', at: NOW, reason: '', data: { previousEnabled: true, enabled: true, previousExpiry: {}, ...data },
+}] });
+
+describe('F1 存檔結果不明', () => {
+  it('重讀後內容相符就當成功，不重送', async () => {
+    mocks.saveRoles.mockRejectedValue(lost());
+    await startRoleSave();
+    rolesAre(coachDocs(SAVED));
+    fireEvent.click(inDialog('儲存'));
+    await gone();
+    await waitFor(() => expect(message()).toBe('已儲存'));
+    expect(mocks.saveRoles).toHaveBeenCalledTimes(1);
+  });
+  it('重讀後內容沒變就說沒有存到，留在視窗', async () => {
+    mocks.saveRoles.mockRejectedValue(lost());
+    await startRoleSave();
+    fireEvent.click(inDialog('儲存'));
+    await waitFor(() => expect(message()).toBe('沒有存到，請再按一次'));
+    expect(inDialog('儲存').disabled).toBe(false);
+  });
+  it('重讀也失敗時顯示不確定，按重新確認只重讀', async () => {
+    mocks.saveRoles.mockRejectedValue(lost());
+    await startRoleSave();
+    mocks.loadRoles.mockRejectedValueOnce(new Error('offline'));
+    fireEvent.click(inDialog('儲存'));
+    expect((await screen.findByRole('alert')).textContent).toContain('不確定有沒有存到');
+    expect(reasonBox().disabled).toBe(true);
+    expect(inDialog('關閉').disabled).toBe(false);
+    rolesAre(coachDocs(SAVED));
+    fireEvent.click(inDialog('重新確認'));
+    await waitFor(() => expect(message()).toBe('已儲存'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(mocks.saveRoles).toHaveBeenCalledTimes(1);
+  });
+  it('重送成功但重讀失敗：說已儲存，頁面改成讀取失敗可再試', async () => {
+    mocks.saveRoles.mockResolvedValue(null);
+    await startRoleSave();
+    mocks.loadRoles.mockRejectedValueOnce(new Error('offline'));
+    fireEvent.click(inDialog('儲存'));
+    fireEvent.click(await screen.findByRole('button', { name: '再試一次' }));
+    expect(message()).toBe('已儲存，畫面還沒更新');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(await screen.findByRole('tab', { name: '層級權限' })).toBeTruthy();
+  });
+  it('個別授權重送成功但重讀失敗', async () => {
+    render(<RolesAdminPage />);
+    await openEditor();
+    toggle('使用分析');
+    fireEvent.click(button('查看並儲存'));
+    mocks.loadGrants.mockRejectedValueOnce(new Error('offline'));
+    fireEvent.click(inDialog('儲存'));
+    fireEvent.click(await screen.findByRole('button', { name: '再試一次' }));
+    expect(message()).toBe('已儲存，畫面還沒更新');
+    expect(await screen.findByRole('button', { name: '查權限' })).toBeTruthy();
+  });
+  it('個別授權結果不明、重讀相符就當成功', async () => {
+    mocks.loadGrants.mockResolvedValue(grants());
+    mocks.saveGrant.mockRejectedValue(lost());
+    render(<RolesAdminPage />);
+    await openEditor();
+    toggle('使用分析');
+    fireEvent.click(button('查看並儲存'));
+    mocks.loadGrants.mockResolvedValue(grants({ codes: [...grant.codes!, 'admin.usage.entry'] }));
+    fireEvent.click(inDialog('儲存'));
+    await gone();
+    expect(screen.getByText('沒有變更')).toBeTruthy();
+    expect(mocks.saveGrant).toHaveBeenCalledTimes(1);
+  });
+  it.each([['基本款', async (): Promise<string> => {
+    render(<RolesAdminPage />);
+    rolesAre(coachDocs(['event.scan'], []));
+    await openCoach();
+    fireEvent.click(button('存成基本款'));
+    return '存成基本款';
+  }], ['依權限', async (): Promise<string> => {
+    await openPermRow(/^手動改簽到/);
+    flip('教練');
+    return '儲存';
+  }]] as const)('%s 的視窗也用同一套確認', async (_, open) => {
+    mocks.saveRoles.mockRejectedValue(lost());
+    const label = await open();
+    mocks.loadRoles.mockRejectedValueOnce(new Error('offline'));
+    fireEvent.click(inDialog(label));
+    expect((await screen.findByRole('alert')).textContent).toContain('不確定有沒有存到');
+    expect(inDialog('重新確認')).toBeTruthy();
+  });
+});
+
+describe('F3、F7 存好之後', () => {
+  it('存檔後上次的檢查結果清掉', async () => {
+    render(<RolesAdminPage />);
+    await openTab('紀錄');
+    await openTab('檢查');
+    fireEvent.click(button('開始檢查'));
+    await screen.findByRole('button', { name: '重新檢查' });
+    await openTab('層級權限');
+    await openCoach();
+    toggle('手動改簽到');
+    fireEvent.click(button('查看並儲存'));
+    fireEvent.click(inDialog('儲存'));
+    await gone();
+    await openTab('檢查');
+    expect(screen.getByRole('button', { name: '開始檢查' })).toBeTruthy();
+  });
+  it('從紀錄存好後，相同的層級草稿一起清掉', async () => {
+    const entry = (id: string, before: string[]) => ({ next: null, entries: [{
+      id, kind: 'role', target: 'coach', name: '', actorUid: 'admin', at: NOW, reason: '', data: { before: viewRoleDoc('coach', { permissions: before }) },
+    }] });
+    mocks.loadLog.mockResolvedValue(entry('h1', ['event.scan', 'admin.dashboard.entry']));
+    render(<RolesAdminPage />);
+    await openCoach();
+    toggle('數據儀表板');
+    await openTab('紀錄');
+    fireEvent.click(await screen.findByRole('button', { name: '還原教練' }));
+    mocks.loadLog.mockResolvedValue(entry('h2', ['event.scan']));
+    fireEvent.click(inDialog('還原'));
+    await gone();
+    fireEvent.click(await screen.findByRole('button', { name: '還原教練' }));
+    fireEvent.click(inDialog('還原'));
+    await gone();
+    await openTab('層級權限');
+    expect(screen.getByText('沒有變更')).toBeTruthy();
+  });
+  it('從紀錄存好後，相同的個別授權草稿不再列在未儲存', async () => {
+    mocks.loadGrants.mockResolvedValue(grants());
+    mocks.loadLog.mockResolvedValue(grantLog({ previousPermissions: [...grant.codes!, 'admin.usage.entry'], permissions: grant.codes }));
+    mocks.saveGrant.mockResolvedValue({ codes: [...grant.codes!, 'admin.usage.entry'], enabled: true, expiry: {} });
+    render(<RolesAdminPage />);
+    await openEditor();
+    toggle('使用分析');
+    fireEvent.click(button('返回'));
+    expect(await screen.findByText('還沒儲存')).toBeTruthy();
+    await openTab('紀錄');
+    fireEvent.click(await screen.findByRole('button', { name: /^還原小明/ }));
+    await screen.findByRole('dialog');
+    fireEvent.click(inDialog('還原'));
+    await gone();
+    await openTab('個別授權');
+    await screen.findByText(/已授權/);
+    expect(screen.queryByText('還沒儲存')).toBeNull();
+  });
+});
+
+describe('F2、F11 暫停與恢復', () => {
+  it('使用中的狀態卡可以暫停，只送暫停', async () => {
+    mocks.loadGrants.mockResolvedValue(grants());
+    render(<RolesAdminPage />);
+    await openEditor();
+    expect(screen.getByText('授權使用中')).toBeTruthy();
+    expect(screen.getByText('2 項')).toBeTruthy();
+    fireEvent.click(button('暫停'));
+    expect(within(dialog()).getByText('項目會留著，之後可以一次恢復')).toBeTruthy();
+    fireEvent.click(inDialog('暫停'));
+    await waitFor(() => expect(mocks.saveGrant).toHaveBeenCalled());
+    expect(mocks.saveGrant.mock.calls[0]![0]).toMatchObject({ setEnabled: false, enable: [], disable: [] });
+    expect(mocks.saveGrant.mock.calls[0]![0]).not.toHaveProperty('renew');
+  });
+  it('暫停中只能關閉：沒有常用組合與全開，沒開的開關停用，關了可撥回', async () => {
+    mocks.loadGrants.mockResolvedValue(grants({ enabled: false }));
+    render(<RolesAdminPage />);
+    await openEditor();
+    expect(screen.getByText('授權已暫停')).toBeTruthy();
+    expect(screen.queryByText('常用組合')).toBeNull();
+    expect(screen.queryByRole('button', { name: /全開$/ })).toBeNull();
+    expect(off('使用分析')).toBe(true);
+    toggle('數據儀表板');
+    expect(screen.getByText('1 項變更')).toBeTruthy();
+    toggle('數據儀表板');
+    expect(screen.getByText('沒有變更')).toBeTruthy();
+  });
+  it('恢復時分開列出會與不會恢復的，不會恢復的高風險不用勾', async () => {
+    mocks.loadGrants.mockResolvedValue(grants({ enabled: false, expiry: { 'event.edit_all': NOW - 1 } }));
+    render(<RolesAdminPage />);
+    await openEditor();
+    fireEvent.click(button('恢復'));
+    expect(within(dialog()).getByText('會恢復 1 項')).toBeTruthy();
+    expect(within(dialog()).getByText('不會恢復 1 項')).toBeTruthy();
+    expect(within(dialog()).queryByRole('checkbox')).toBeNull();
+    fireEvent.click(inDialog('恢復'));
+    await waitFor(() => expect(mocks.saveGrant).toHaveBeenCalled());
+    expect(mocks.saveGrant.mock.calls[0]![0]).toMatchObject({ setEnabled: true, confirmed: [] });
+  });
+  it('名單用「已暫停」', async () => {
+    mocks.loadGrants.mockResolvedValue(grants({ enabled: false }));
+    render(<RolesAdminPage />);
+    await openTab('個別授權');
+    expect(await screen.findByText('已暫停')).toBeTruthy();
+  });
+});
+
+describe('F4 個別授權衝突', () => {
+  const change = async (name: string, latest: Partial<GrantView>) => {
+    mocks.loadGrants.mockResolvedValue(grants());
+    mocks.saveGrant.mockRejectedValueOnce(stale());
+    render(<RolesAdminPage />);
+    await openEditor();
+    toggle(name);
+    fireEvent.click(button('查看並儲存'));
+    mocks.loadGrants.mockResolvedValue(grants(latest));
+    const box = within(dialog()).queryByRole('checkbox', { name: new RegExp(name) });
+    if (box) fireEvent.click(box);
+    fireEvent.click(inDialog('儲存'));
+  };
+  it('別人暫停後，要開的項目不算剩下的變更，不開視窗', async () => {
+    await change('使用分析', { enabled: false });
+    await waitFor(() => expect(message()).toBeTruthy());
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByText('沒有變更')).toBeTruthy();
+  });
+  it('列出別人暫停授權', async () => {
+    await change('編輯所有活動', { enabled: false });
+    await screen.findByText('剛才有人改過「小明」');
+    expect(within(dialog()).getByText('暫停授權')).toBeTruthy();
+    fireEvent.click(inDialog('合併後再看'));
+    fireEvent.click(inDialog('儲存'));
+    await waitFor(() => expect(mocks.saveGrant).toHaveBeenCalledTimes(2));
+    expect(mocks.saveGrant.mock.calls[1]![0]).toMatchObject({ enable: [], disable: ['event.edit_all'], before: { enabled: false } });
+  });
+  it('我的暫停用文字列出', async () => {
+    mocks.loadGrants.mockResolvedValue(grants());
+    mocks.saveGrant.mockRejectedValueOnce(stale());
+    render(<RolesAdminPage />);
+    await openEditor();
+    fireEvent.click(button('暫停'));
+    mocks.loadGrants.mockResolvedValue(grants({ codes: ['event.edit_all'] }));
+    fireEvent.click(inDialog('暫停'));
+    await screen.findByText('剛才有人改過「小明」');
+    expect(within(dialog()).getByText('暫停授權')).toBeTruthy();
+    expect(within(dialog()).queryByText('期限或暫停設定')).toBeNull();
+  });
+  it('全部收回時別人已經收完，不開視窗', async () => {
+    mocks.loadGrants.mockResolvedValue(grants({ codes: ['admin.dashboard.entry'] }));
+    mocks.saveGrant.mockRejectedValueOnce(stale());
+    render(<RolesAdminPage />);
+    await openEditor();
+    fireEvent.click(button('全部收回'));
+    mocks.loadGrants.mockResolvedValue(grants({ codes: [] }));
+    fireEvent.click(inDialog('收回'));
+    await waitFor(() => expect(message()).toBeTruthy());
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+describe('F5、F6 依權限', () => {
+  it('別人先改過：視窗與選擇保留，列出雙方變更，再存用最新內容', async () => {
+    mocks.saveRoles.mockRejectedValueOnce(stale());
+    await openPermRow(/^手動改簽到/);
+    flip('教練');
+    rolesAre(coachDocs(['event.scan', 'admin.dashboard.entry']));
+    fireEvent.click(inDialog('儲存'));
+    await screen.findByText('剛才有人改過，請再看一次');
+    expect(within(dialog()).getByText('教練：數據儀表板')).toBeTruthy();
+    expect(within(dialog()).getByText('教練：手動改簽到')).toBeTruthy();
+    fireEvent.click(inDialog('儲存'));
+    await gone();
+    expect(mocks.saveRoles.mock.calls[1]![0].changes[0].before.codes).toEqual(['event.scan', 'admin.dashboard.entry']);
+    expect(mocks.saveRoles.mock.calls[1]![0].requestId).not.toBe(mocks.saveRoles.mock.calls[0]![0].requestId);
+  });
+  it('重讀失敗時留在原畫面', async () => {
+    mocks.saveRoles.mockRejectedValueOnce(stale());
+    await openPermRow(/^手動改簽到/);
+    flip('教練');
+    mocks.loadRoles.mockRejectedValueOnce(new Error('offline'));
+    fireEvent.click(inDialog('儲存'));
+    await waitFor(() => expect(message()).toBe('讀取失敗，請再試一次'));
+    expect(inDialog('儲存').disabled).toBe(false);
+  });
+  it('關入口時逐層級列出還開著的', async () => {
+    rolesAre(docs(['activity.manage.entry', 'event.scan']));
+    await openPermRow(/^活動管理入口/);
+    flip('教練');
+    const title = within(dialog()).getByText('教練的入口關了，這些還開著');
+    expect(within(title.parentElement!).getByText('掃碼簽到')).toBeTruthy();
+  });
+});
+
+describe('F8 衝突後保留', () => {
+  it('合併後的確認框保留原因', async () => {
+    mocks.saveRoles.mockRejectedValueOnce(stale());
+    await startRoleSave();
+    fireEvent.input(reasonBox(), { target: { value: '排班' } });
+    rolesAre(coachDocs(['event.scan', 'admin.dashboard.entry']));
+    fireEvent.click(inDialog('儲存'));
+    await screen.findByText('剛才有人改過「教練」');
+    fireEvent.click(inDialog('合併後再看'));
+    expect(reasonBox().value).toBe('排班');
+  });
+  it('個別授權也保留原因', async () => {
+    mocks.loadGrants.mockResolvedValue(grants());
+    mocks.saveGrant.mockRejectedValueOnce(stale());
+    render(<RolesAdminPage />);
+    await openEditor();
+    toggle('使用分析');
+    fireEvent.click(button('查看並儲存'));
+    fireEvent.input(reasonBox(), { target: { value: '排班' } });
+    mocks.loadGrants.mockResolvedValue(grants({ codes: ['event.edit_all'] }));
+    fireEvent.click(inDialog('儲存'));
+    await screen.findByText('剛才有人改過「小明」');
+    fireEvent.click(inDialog('合併後再看'));
+    expect(reasonBox().value).toBe('排班');
+  });
+  it('只剩存基本款要做時仍開視窗', async () => {
+    mocks.saveRoles.mockRejectedValueOnce(stale());
+    await startRoleSave();
+    fireEvent.click(within(dialog()).getByRole('checkbox', { name: '同時存成基本款' }));
+    rolesAre(coachDocs(SAVED));
+    fireEvent.click(inDialog('儲存'));
+    await screen.findByText('剛才有人改過「教練」');
+    expect(within(dialog()).getByText('同時存成基本款')).toBeTruthy();
+    fireEvent.click(inDialog('合併後再看'));
+    fireEvent.click(inDialog('儲存'));
+    await waitFor(() => expect(mocks.saveRoles).toHaveBeenCalledTimes(2));
+    expect(mocks.saveRoles.mock.calls[1]![0].changes[0]).toMatchObject({ enable: [], disable: [], saveBaseline: true });
+  });
+});
+
+describe('F10 申請刪除帳號中', () => {
+  const closing = { deleting: true, canClose: true };
+  it('名單可調整，狀態卡只能暫停或收回', async () => {
+    mocks.loadGrants.mockResolvedValue(grants(closing));
+    render(<RolesAdminPage />);
+    await openEditor();
+    expect(screen.getByText('申請刪除帳號中')).toBeTruthy();
+    expect(screen.getByText('只能關閉或收回')).toBeTruthy();
+    expect(button('暫停')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '恢復' })).toBeNull();
+    expect(screen.queryByText('常用組合')).toBeNull();
+    expect(off('使用分析')).toBe(true);
+    expect(off('數據儀表板')).toBe(false);
+  });
+  it('已暫停時不出現暫停與恢復', async () => {
+    mocks.loadGrants.mockResolvedValue(grants({ ...closing, enabled: false }));
+    render(<RolesAdminPage />);
+    await openEditor();
+    expect(screen.queryByRole('button', { name: /^(暫停|恢復)$/ })).toBeNull();
+    expect(button('全部收回')).toBeTruthy();
+  });
+  it('紀錄還原會開東西時擋下', async () => {
+    mocks.loadGrants.mockResolvedValue(grants(closing));
+    mocks.loadLog.mockResolvedValue(grantLog({ previousPermissions: [...grant.codes!, 'admin.usage.entry'], permissions: grant.codes }));
+    render(<RolesAdminPage />);
+    await openTab('紀錄');
+    fireEvent.click(await screen.findByRole('button', { name: /^還原小明/ }));
+    await waitFor(() => expect(message()).toBe('申請刪除帳號中，只能收回'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+  it('紀錄還原只關不開可以做', async () => {
+    mocks.loadGrants.mockResolvedValue(grants(closing));
+    mocks.loadLog.mockResolvedValue(grantLog({ previousPermissions: ['event.edit_all'], permissions: grant.codes }));
+    render(<RolesAdminPage />);
+    await openTab('紀錄');
+    fireEvent.click(await screen.findByRole('button', { name: /^還原小明/ }));
+    expect(await screen.findByRole('dialog')).toBeTruthy();
+  });
+});
+
+describe('維持原本行為', () => {
+  it('明確被拒絕時顯示原因，不重讀', async () => {
+    mocks.saveRoles.mockRejectedValue(failure('permission-denied', 'SUPER_ADMIN_REQUIRED'));
+    await startRoleSave();
+    fireEvent.click(inDialog('儲存'));
+    await waitFor(() => expect(message()).toBe('只有總管可以調整'));
+    expect(mocks.loadRoles).toHaveBeenCalledTimes(1);
+  });
+  it('刪除執行中整頁鎖定', async () => {
+    mocks.loadGrants.mockResolvedValue(grants({ deleting: true }));
+    render(<RolesAdminPage />);
+    await openTab('個別授權');
+    await screen.findByText(/已授權/);
+    expect(screen.queryByRole('button', { name: '調整' })).toBeNull();
+  });
+});
+
+describe('退修：暫停與鎖定', () => {
+  const restore = async (patch: Partial<GrantView>) => {
+    mocks.loadGrants.mockResolvedValue(grants(patch));
+    mocks.loadLog.mockResolvedValue(grantLog({
+      previousPermissions: [...grant.codes!, 'admin.usage.entry'], permissions: grant.codes, previousEnabled: false, enabled: false,
+    }));
+    render(<RolesAdminPage />);
+    await openTab('紀錄');
+    fireEvent.click(await screen.findByRole('button', { name: /^還原小明/ }));
+  };
+  it('授權已暫停時，紀錄還原會開東西而不恢復就擋下', async () => {
+    await restore({ enabled: false });
+    await waitFor(() => expect(message()).toBe('授權已暫停，請先恢復'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+  it('刪除執行中不出現常用組合與期限', async () => {
+    mocks.loadGrants.mockResolvedValue(grants());
+    render(<RolesAdminPage />);
+    await openEditor();
+    toggle('使用分析');
+    fireEvent.click(button('返回'));
+    mocks.loadGrants.mockResolvedValue(grants({ deleting: true }));
+    fireEvent.click(await screen.findByRole('button', { name: '繼續' }));
+    await screen.findByText('這位會員正在刪除帳號，不能調整');
+    expect(screen.queryByText('常用組合')).toBeNull();
+    expect(screen.queryByText('期限')).toBeNull();
   });
 });

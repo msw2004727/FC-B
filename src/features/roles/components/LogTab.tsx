@@ -1,8 +1,8 @@
 // 紀錄：誰在什麼時候改了什麼；可以回到某次變更之前。
 import { useEffect, useState } from 'preact/hooks';
-import { loadGrants, loadLog, loadUserName, saveGrant, serverNow, type LogCursor, type LogEntry } from '../data/perm-api';
+import { loadGrants, loadLog, loadUserName, serverNow, type LogCursor, type LogEntry } from '../data/perm-api';
 import { entryDiff, entryText, planRestoreGrant, planRestoreRole, type Restore } from '../data/perm-check';
-import { canGrantTo, diffSize, itemOf, riskOf, roleName, type GrantView } from '../data/perm-model';
+import { canGrantTo, diffSize, grantOutcome, itemOf, reviveView, roleName, roleOutcome, type GrantView } from '../data/perm-model';
 import { toast } from '@/ui/Toast';
 import { CodeLines, Empty, Loading, Retry, type Note } from './bits';
 import type { Perm } from './use-perm';
@@ -55,12 +55,18 @@ export function LogTab({ perm, onNote, onGrantSaved }: { perm: Perm; onNote: (no
     if (!view) return;
     const plan = planRestoreRole(entry, view);
     if (nothing(plan)) return;
+    const changes = [{ role, before: view, enable: plan.diff.on, disable: plan.diff.off, ...(plan.baseline ? { restoreBaseline: true } : {}) }];
     perm.setReview({
       verb: '還原', who: roleName(role), role, diff: plan.diff, count: perm.counts?.[role] ?? null, notes: plan.notes,
       send: async input => {
-        await perm.commit([{ role, before: view, enable: plan.diff.on, disable: plan.diff.off, ...(plan.baseline ? { restoreBaseline: true } : {}) }], input,
-          input.confirmed.map(code => ({ role, code })), entry.id);
+        const fresh = await perm.commit(changes, input, input.confirmed.map(code => ({ role, code })), entry.id);
         void read();
+        return fresh;
+      },
+      check: async () => {
+        const outcome = roleOutcome(changes, (await perm.reload()).docs);
+        if (outcome === 'saved') void read();
+        return outcome;
       },
       onStale: again,
     });
@@ -68,22 +74,42 @@ export function LogTab({ perm, onNote, onGrantSaved }: { perm: Perm; onNote: (no
   const restoreGrant = async (entry: LogEntry): Promise<void> => {
     let grant: GrantView | undefined;
     try { grant = (await loadGrants(entry.target)).items[0]; } catch { toast.show({ message: '讀取失敗，請再試一次', tone: 'error' }); return; }
-    if (!grant || !canGrantTo(grant.role) || grant.deleting) { toast.show({ message: '這個帳號不能調整', tone: 'info' }); return; }
+    if (!grant || !canGrantTo(grant.role) || (grant.deleting && !grant.canClose)) { toast.show({ message: '這個帳號不能調整', tone: 'info' }); return; }
     const plan = planRestoreGrant(entry, grant, serverNow());
     if (nothing(plan)) return;
+    if (grant.deleting && (plan.diff.on.length || plan.setEnabled === true)) {
+      toast.show({ message: '申請刪除帳號中，只能收回', tone: 'info' });
+      return;
+    }
+    if (plan.diff.on.length && !grant.enabled && plan.setEnabled !== true) {
+      toast.show({ message: '授權已暫停，請先恢復', tone: 'info' });
+      return;
+    }
     const base = grant;
-    const revived = plan.setEnabled === true ? (base.codes ?? []).filter(code => riskOf(code) && !plan.diff.off.includes(itemOf(code)!.code)) : [];
+    const revive = plan.setEnabled === true ? reviveView(base, serverNow(), plan.diff.off) : null;
+    const request = {
+      uid: base.uid, before: base, enable: plan.diff.on, disable: plan.diff.off, restoredFrom: entry.id,
+      ...(plan.setEnabled === undefined ? {} : { setEnabled: plan.setEnabled }),
+    };
     perm.setReview({
-      verb: '還原', who: base.name || '會員', diff: plan.diff, alsoRisk: revived.map(code => itemOf(code)!.code),
-      notes: [...plan.notes, ...(plan.setEnabled === undefined ? [] : [plan.setEnabled ? '會重新啟用授權' : '會停用授權'])],
+      verb: '還原', who: base.name || '會員', diff: plan.diff, alsoRisk: (revive?.risky ?? []).map(code => itemOf(code)!.code),
+      ...(revive ? { revive } : {}),
+      notes: [...plan.notes, ...(plan.setEnabled === undefined ? [] : [plan.setEnabled ? '會恢復授權' : '會暫停授權'])],
       send: async input => {
-        const saved = await saveGrant({
-          requestId: input.requestId, uid: base.uid, before: base, enable: plan.diff.on, disable: plan.diff.off, restoredFrom: entry.id,
-          confirmed: [...new Set([...input.confirmed, ...revived])], ...(plan.setEnabled === undefined ? {} : { setEnabled: plan.setEnabled }),
+        const item = await perm.commitGrant({
+          ...request, requestId: input.requestId, confirmed: [...new Set([...input.confirmed, ...(revive?.risky ?? [])])],
           ...(input.reason ? { reason: input.reason } : {}),
-        });
-        if (saved) onGrantSaved({ ...base, ...saved });
+        }, base);
+        if (item) onGrantSaved(item);
         void read();
+        return item !== null;
+      },
+      check: async () => {
+        const item = (await loadGrants(base.uid)).items[0];
+        if (!item) return 'other';
+        const outcome = grantOutcome(request, item);
+        if (outcome === 'saved') { perm.tidyGrant(item, true); onGrantSaved(item); void read(); }
+        return outcome;
       },
       onStale: again,
     });

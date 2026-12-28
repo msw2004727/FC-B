@@ -97,12 +97,12 @@ export const NoteDialog = ({ note, onClose }: { note: Note; onClose: () => void 
   <Dialog title={note.title} onClose={onClose} footer={<button type="button" class="primary-btn" onClick={onClose}>知道了</button>}>{note.body}</Dialog>
 );
 /** 高風險逐項勾選。 */
-export function RiskBox({ rows, ticked, onTick }: {
-  rows: readonly { key: string; title: string; detail: string }[]; ticked: ReadonlySet<string>; onTick: (key: string) => void;
+export function RiskBox({ rows, ticked, disabled = false, onTick }: {
+  rows: readonly { key: string; title: string; detail: string }[]; ticked: ReadonlySet<string>; disabled?: boolean; onTick: (key: string) => void;
 }) {
   if (!rows.length) return null;
   return <div class="rcf-risk"><div class="rcf-sec">高風險，請逐項勾選</div>{rows.map(row => (
-    <label key={row.key}><input type="checkbox" checked={ticked.has(row.key)} onChange={() => onTick(row.key)} />
+    <label key={row.key}><input type="checkbox" checked={ticked.has(row.key)} disabled={disabled} onChange={() => onTick(row.key)} />
       <span><b>{row.title}</b><small>{row.detail}</small></span></label>
   ))}</div>;
 }
