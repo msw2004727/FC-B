@@ -7,6 +7,7 @@
 //
 // 積分或 opLog 失敗只 console.warn；綁定本身視為成功（A 同）。
 
+import { openWindow } from '@/core/open-external';
 import { formatTaipei } from '@/core/taipei-time';
 import { tallyWrite } from '@/core/tally';
 import { EXP_GRANT_ENABLED } from '@/core/exp-display';
@@ -63,7 +64,7 @@ export async function bindLineNotify(
 
   // 1. 開啟 LINE 加好友頁
   if (typeof window !== 'undefined') {
-    window.open(`https://line.me/R/ti/p/${LINE_BOT_BASIC_ID}`, 'sporthub_line');
+    openWindow(`https://line.me/R/ti/p/${LINE_BOT_BASIC_ID}`, 'sporthub_line');
   }
 
   // 2. 寫 users/{uid}.lineNotify + updatedAt

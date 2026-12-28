@@ -548,7 +548,9 @@ function closeApplyGuide(){
   if(o) o.classList.remove('open');
 }
 function goLineAt(){
-  window.open(LINE_AT_URL,'_blank');
+  // iPhone App 會丟掉另開的站外網址，改同頁換頁由 App 交給系統開
+  if(/ ToosterXiOS\/\d/.test(navigator.userAgent)) window.location.assign(LINE_AT_URL);
+  else window.open(LINE_AT_URL,'_blank');
   closeApplyGuide();
 }
 </script>

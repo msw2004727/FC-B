@@ -194,7 +194,7 @@ describe('shareCompetition 流程（照 shareEvent）', () => {
     expect(opt.showToast).toHaveBeenCalledWith('連結已複製');
 
     await shareCompetition(doc(), opt, { loadLiff: async () => null, showSheet: async () => 'line-share', openLine });
-    expect(openLine).toHaveBeenCalledWith(expect.stringContaining(`?competition=${CID}`));
+    expect(openLine).toHaveBeenCalledWith(expect.stringContaining(`?competition=${CID}`), expect.stringContaining(`?competition=${CID}`));
 
     copy.mockClear();
     openLine.mockClear();

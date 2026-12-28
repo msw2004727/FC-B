@@ -1,3 +1,4 @@
+import { lineShareUrl, openWindow } from '@/core/open-external';
 import { copyToClipboard } from './activity-share';
 import {
   buildEventFlexMessage,
@@ -25,7 +26,8 @@ interface ShareDependencies {
   showSheet: (canPicker: boolean, signal: AbortSignal, title?: string, labels?: ShareSheetLabels) => Promise<ShareChoice>;
   copy: (text: string) => Promise<boolean>;
   nativeShare: ((data: ShareData) => Promise<void>) | undefined;
-  openLine: (text: string) => void;
+  /** 回 false＝被瀏覽器擋下，改成複製連結。 */
+  openLine: (text: string, url: string) => boolean | void;
 }
 
 let shareInProgress = false;
@@ -64,9 +66,7 @@ function dependencies(): ShareDependencies {
     nativeShare: typeof navigator !== 'undefined' && typeof navigator.share === 'function'
       ? (data) => navigator.share(data)
       : undefined,
-    openLine: (text) => {
-      window.open('https://line.me/R/share?text=' + encodeURIComponent(text), '_blank');
-    },
+    openLine: (text, url) => openWindow(lineShareUrl(text, url), '_blank'),
   };
 }
 
@@ -132,11 +132,9 @@ export async function shareEvent(
         }
         return;
       }
-      if (choice === 'line-share') {
-        deps.openLine(altText);
-        return;
-      }
-      if (choice === 'copy') {
+      if (choice === 'line-share' && deps.openLine(altText, url) !== false) return;
+      // 開窗被電腦瀏覽器擋下時改成複製連結。
+      if (choice === 'copy' || choice === 'line-share') {
         const text = buildEventShareAltText(
           event,
           buildEventShareOgUrl(event.id || ''),

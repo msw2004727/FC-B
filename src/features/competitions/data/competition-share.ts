@@ -5,6 +5,7 @@
 // 卡片與文字只放賽事公開欄位：不放主辦、聯絡、球員名單。
 // 邀請登錄（本隊名單頁右上角分享鈕）：連結加 `&entry={enId}`，開啟後進該隊登錄名單頁；卡片只放賽事名、隊名、組別，不放人數與球員。
 
+import { lineShareUrl, openWindow } from '@/core/open-external';
 import { copyToClipboard } from '@/features/events/data/activity-share';
 import { canUseShareTargetPicker, loadShareLiff, type ShareLiff } from '@/features/events/data/event-share';
 import { buildFlexInfoRow, buildShareUrl, getEventSportShareImageUrl } from '@/features/events/data/event-share-builders';
@@ -273,7 +274,8 @@ export interface CompetitionShareDeps {
   showSheet: (canPicker: boolean, signal: AbortSignal, title: string, labels: ShareSheetLabels) => Promise<ShareChoice>;
   copy: (text: string) => Promise<boolean>;
   nativeShare: ((data: ShareData) => Promise<void>) | undefined;
-  openLine: (text: string) => void;
+  /** 回 false＝被瀏覽器擋下，改成複製連結。 */
+  openLine: (text: string, url: string) => boolean | void;
 }
 
 let shareInProgress = false;
@@ -290,9 +292,7 @@ function dependencies(): CompetitionShareDeps {
     nativeShare: typeof navigator !== 'undefined' && typeof navigator.share === 'function'
       ? (data) => navigator.share(data)
       : undefined,
-    openLine: (text) => {
-      window.open('https://line.me/R/share?text=' + encodeURIComponent(text), '_blank');
-    },
+    openLine: (text, url) => openWindow(lineShareUrl(text, url), '_blank'),
   };
 }
 
@@ -347,11 +347,8 @@ export async function shareCompetition(
         }
         return;
       }
-      if (choice === 'line-share') {
-        deps.openLine(altText);
-        return;
-      }
-      if (choice === 'copy') {
+      if (choice === 'line-share' && deps.openLine(altText, url) !== false) return;
+      if (choice === 'copy' || choice === 'line-share') {
         const copyUrl = invite ? buildRosterInviteCopyUrl(doc.id, invite.enId) : buildCompetitionCopyUrl(doc.id);
         const text = buildCompetitionShareAltText(doc, copyUrl, ct, sharedAt, invite);
         const ok = await deps.copy(text);

@@ -20,6 +20,7 @@
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 
+import { openWindow } from '@/core/open-external';
 import {
   bindLineNotify,
   buildLineNotifyPayload,
@@ -198,7 +199,7 @@ export function LegacyLineNotifyCard({
   function handleOpenOfficialAccount(): void {
     // 從加好友頁回來的第一次回前景一定重查，不受節流與進行中的舊查詢擋（審查 P2-2）。
     friendCheckRef.current.forceNext = true;
-    window.open(`https://line.me/R/ti/p/${LINE_BOT_BASIC_ID}`, 'sporthub_line');
+    openWindow(`https://line.me/R/ti/p/${LINE_BOT_BASIC_ID}`, 'sporthub_line');
   }
 
   function handleBind(): void {

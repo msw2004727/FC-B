@@ -3,6 +3,7 @@ import type { JSX } from 'preact';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LocationProvider } from 'preact-iso';
+import { _setLocationAssignForTest } from '@/core/open-external';
 import { AppConfirmHost, _resetAppConfirmForTest } from '@/ui/AppConfirm';
 import { toast } from '@/ui/Toast';
 
@@ -418,6 +419,36 @@ describe('邀請表單（K11）', () => {
     expect(view.container.textContent).toContain('角色：裁判');
     // 12-08：代碼記在這支裝置，人員頁可再複製
     expect(JSON.parse(localStorage.getItem(`fcb:cpInvite:cup:${IV}`) ?? 'null')).toEqual({ c: CODE, e: EXP });
+  });
+
+  it('分享到 LINE：iPhone App 同頁換頁交給系統；電腦開網頁版，被擋就複製連結', async () => {
+    const createInvite = vi.fn(async () => ({ ivId: IV, code: CODE, expiresAt: EXP }));
+    const assign = vi.fn();
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    const ua = vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile/15E148 ToosterXiOS/1.0');
+    const toastShow = vi.spyOn(toast, 'show');
+    _setLocationAssignForTest(assign);
+    try {
+      draw({ actor: hostActor, repo: staffRepo(), actions: { ...idleActions(), createInvite }, route: { cid: 'cup' } }, <StaffInvitePage />);
+      fireEvent.click(await screen.findByText('產生邀請連結'));
+      const url = (await screen.findByText(/\/competitions\/cup\/invite#/)).textContent ?? '';
+      fireEvent.click(button('分享到 LINE'));
+      expect(assign).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/^https:\/\/line\.me\/R\/share\?text=/));
+      expect(open).not.toHaveBeenCalled();
+
+      ua.mockReturnValue('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/143.0.0.0 Safari/537.36');
+      fireEvent.click(button('分享到 LINE'));
+      const opened = new URL(String(open.mock.calls[0]?.[0]));
+      expect(opened.hostname).toBe('social-plugins.line.me');
+      expect(opened.searchParams.get('url')).toBe(url);
+      expect(opened.searchParams.get('text')).not.toContain(CODE);
+      await waitFor(() => expect(toastShow).toHaveBeenCalledOnce());
+    } finally {
+      _setLocationAssignForTest(null);
+      open.mockRestore();
+      ua.mockRestore();
+      toastShow.mockRestore();
+    }
   });
 
   it('錯誤碼顯示文字（INVITE_LIMIT 帶上限）', async () => {
