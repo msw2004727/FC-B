@@ -10,7 +10,7 @@ import {
 } from './chunk-reload';
 import { _resetFailedPreloadsForTest } from './failed-preloads';
 import { LEAVING_MS, SIGN_IN_HOLD_MS, _resetLeavingForTest, holdForSignIn, isLeaving, leavingEnded, markLeaving, mustDeferReload } from './leaving';
-import { AUTO_REFRESH_TIMEOUT_MS, REFRESH_TIMEOUT_MS, _resetRefreshReloadForTest, _setRefreshReloadForTest, refreshThenReload } from './refresh-reload';
+import { REFRESH_TIMEOUT_MS, _resetRefreshReloadForTest, _setRefreshReloadForTest, refreshThenReload } from './refresh-reload';
 import { _resetReloadSafetyForTest } from './reload-safety';
 import { _resetRouteLoadingForTest } from './route-loading';
 
