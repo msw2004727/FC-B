@@ -13,13 +13,13 @@ export interface AssetWait {
   first: readonly string[];
   /** 目前記到的失敗檔（等待中可能再增加）。 */
   failed: () => readonly string[];
-  /** 線上版本和本頁是否不同；讀不到要回 false。 */
+  /** 線上版本是否比本頁新；相同、較舊或讀不到要回 false。 */
   versionChanged: () => Promise<boolean>;
   /** 不能再等、也不能重載了。 */
   stop: () => boolean;
   /** 剩下的總時間。 */
   totalMs: number;
-  /** 第一輪的上限（換版時就在這之後重載）。 */
+  /** 第一輪的上限（線上版本較新時就在這之後重載）。 */
   firstMs: number;
   /** 之後每一輪抓檔的上限。 */
   roundMs: number;

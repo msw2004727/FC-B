@@ -3,7 +3,8 @@
 // §3.295(a)：等待後重整前再查一次。離線或沒有網址而直接重整的路徑不查（呼叫端剛同步查過）。
 
 // 自動那一輪（deps.auto，顧問 2026-12-28）：只有一次重載機會，先確認檔案真的恢復再用；手動按的不變。
-// 線上版本和本頁不同＝舊檔已刪，等不到，刷新一輪就重載；版本相同＝暫時缺檔，每秒再抓還沒成功的，全部成功或滿 AUTO_REFRESH_TIMEOUT_MS 才重載。
+// 線上版本比本頁新＝舊檔已刪，等不到，刷新一輪就重載；相同、較舊或讀不到＝暫時缺檔，每秒再抓還沒成功的（每輪重讀版本），全部成功或滿 AUTO_REFRESH_TIMEOUT_MS 才重載。
+// 較舊：換版那幾秒各節點新舊交錯，新頁面會讀到舊的 version.json，檔案還沒到齊（取代：只要版本不同就立刻重載，2026-12-28 首頁因此太早重載）。
 // 取代：原本抓完一輪、不看有沒有成功就重載，中斷超過約 1 秒時唯一一次重載會浪費掉。
 
 import { readAppBuildId } from './app-meta';
@@ -29,7 +30,7 @@ export interface RefreshReloadDeps {
   online?: () => boolean; // 預設 () => navigator.onLine !== false
   /** 守門自動重載：等檔案恢復再重載（見檔頭）。使用者自己按的不要帶。 */
   auto?: boolean;
-  /** 自動那一輪用：線上版本和本頁是否不同。讀不到或格式不對要回 false。 */
+  /** 自動那一輪用：線上版本是否比本頁新。相同、較舊、讀不到或格式不對要回 false。 */
   versionChanged?: () => Promise<boolean>;
   /** 自動那一輪用：被使用者自己按的取代、而那次又不能重整時呼叫（取消守門的排程）。 */
   onCancelled?: () => void;
@@ -151,7 +152,7 @@ async function run(
           fetchImpl,
           first: urls,
           failed: () => getFailedPreloads(max),
-          versionChanged: deps.versionChanged ?? onlineVersionChanged,
+          versionChanged: deps.versionChanged ?? onlineVersionNewer,
           stop,
           totalMs: startedAt + AUTO_REFRESH_TIMEOUT_MS - Date.now(),
           firstMs: Math.max(0, deadline - Date.now()),
@@ -234,10 +235,10 @@ async function fetchAsset(fetchImpl: typeof fetch, url: string): Promise<void> {
   }
 }
 
-/** 本頁或線上任一邊讀不到版本時當作相同（仍受總上限）。 */
-async function onlineVersionChanged(): Promise<boolean> {
+/** 線上比本頁新才算換版；較舊、相同或任一邊讀不到都回 false（仍受總上限）。 */
+async function onlineVersionNewer(): Promise<boolean> {
   const own = readAppBuildId();
   if (!own) return false;
   const online = await fetchOnlineBuild(REFRESH_TIMEOUT_MS);
-  return online !== null && online !== own;
+  return online !== null && online > own;
 }

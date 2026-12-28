@@ -43,6 +43,8 @@ afterEach(() => {
   history.replaceState(null, '', '/');
   toast.clear();
   vi.useRealTimers();
+  vi.unstubAllGlobals();
+  setAppMetaForTest(null);
   vi.clearAllMocks();
 });
 
@@ -463,7 +465,7 @@ describe('自動那一輪：等檔案恢復再重載（顧問 2026-12-28）', ()
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
-  it('線上版本不同（舊檔已刪）：第一輪刷新完就重載，不等檔案恢復', async () => {
+  it('線上版本較新（舊檔已刪）：第一輪刷新完就重載，不等檔案恢復', async () => {
     recordFailure('modulepreload', '/assets/old.js');
     const fetchImpl = vi.fn<typeof fetch>(async () => missing());
     const reload = vi.fn();
@@ -474,7 +476,7 @@ describe('自動那一輪：等檔案恢復再重載（顧問 2026-12-28）', ()
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
-  it('等待途中才變成不同版本：確認後就重載', async () => {
+  it('等待途中才變成較新版本：確認後就重載', async () => {
     recordFailure('modulepreload', '/assets/old2.js');
     let changed = false;
     const reload = vi.fn();
@@ -483,6 +485,27 @@ describe('自動那一輪：等檔案恢復再重載（顧問 2026-12-28）', ()
     expect(reload).not.toHaveBeenCalled();
     changed = true;
     await vi.advanceTimersByTimeAsync(1_000);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  // 真的讀 version.json：換版那幾秒各節點新舊交錯，新頁面會讀到舊版本號，那時檔案還沒到齊（2026-12-28 首頁太早重載）。
+  it.each([
+    ['較新：第一輪刷新完就重載', ['202612282309'], 500],
+    ['相同：等滿 10 秒', ['202612282154'], AUTO_REFRESH_TIMEOUT_MS],
+    ['較舊：等滿 10 秒', ['202612282040'], AUTO_REFRESH_TIMEOUT_MS],
+    ['先讀到舊、後來讀到新：讀到新的那輪就重載', ['202612282040', '202612282040', '202612282309'], 3_000],
+  ])('線上版本比本頁%s', async (_name, builds, reloadBy) => {
+    setAppMetaForTest({ build: '202612282154' });
+    let reads = 0;
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ build: builds[Math.min(reads++, builds.length - 1)] })));
+    recordFailure('modulepreload', '/assets/mixed.js');
+    const reload = vi.fn();
+    void refreshThenReload({ ...auto, fetchImpl: async () => missing(), reload });
+    if (reloadBy > 500) {
+      await vi.advanceTimersByTimeAsync(reloadBy - 1_200);
+      expect(reload).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1_200);
+    } else await vi.advanceTimersByTimeAsync(reloadBy);
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
