@@ -351,14 +351,61 @@ describe('開頁必要檔載入失敗', () => {
     expect(p.loc.reload).toHaveBeenCalledTimes(1);
   });
 
-  it('重抓一直沒回應時 3 秒後仍重載', async () => {
+  it('重抓 3 秒內完全沒回應：有 Service Worker 才自動重載；沒有就留在本頁、不用掉次數，自己按仍會重載', async () => {
+    const hang = (): Promise<never> => new Promise(() => undefined);
     const p = open();
-    p.fetchImpl.mockImplementation(() => new Promise(() => undefined));
+    p.fetchImpl.mockImplementation(hang);
     p.fail();
+    await tick(60_000);
+    expect(p.loc.reload).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem(KEY)?.split(',')[0]).toBe('0');
+    btn()?.click();
+    await tick(3000);
+    expect(p.loc.reload).toHaveBeenCalledTimes(1);
+    sessionStorage.clear();
+    const q = open({ sw: true });
+    q.fetchImpl.mockImplementation(hang);
+    q.fail();
     await tick(7999);
+    expect(q.loc.reload).not.toHaveBeenCalled();
+    await tick(1);
+    expect(q.loc.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('有回應但內容 3 秒還沒下載完（慢網路）：照樣自動重載', async () => {
+    const p = open({ body: new Promise(() => undefined) });
+    p.fail();
+    await tick(8000);
+    expect(p.loc.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('第一次自動重抓途中斷線又恢復、舊請求全失敗：2 秒後補試一次', async () => {
+    let drop: (e: Error) => void = () => undefined;
+    const p = open();
+    p.fetchImpl.mockImplementation(() => new Promise((_, no) => { const prev = drop; drop = (e) => { prev(e); no(e); }; }));
+    p.fail();
+    await tick(5000);
+    p.win.dispatchEvent(new Event('online'));
+    drop(new Error('x'));
+    p.fetchImpl.mockImplementation(() => Promise.resolve({ status: 200, blob: () => Promise.resolve('') }));
+    await tick(1999);
     expect(p.loc.reload).not.toHaveBeenCalled();
     await tick(1);
     expect(p.loc.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('等待秒數中收到 online 不會提早重載；重抓途中離開頁面不重載、不用掉次數', async () => {
+    const p = open({ body: new Promise(() => undefined) });
+    p.fail();
+    p.win.dispatchEvent(new Event('online'));
+    await tick(4999);
+    expect(p.fetchImpl).not.toHaveBeenCalled();
+    await tick(1);
+    p.win.dispatchEvent(new Event('online'));
+    p.win.dispatchEvent(new Event('pagehide'));
+    await tick(60_000);
+    expect(p.loc.reload).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem(KEY)?.split(',')[0]).toBe('0');
   });
 
   it('文字依語言：外語顯示英文，已選繁中優先', () => {

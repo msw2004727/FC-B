@@ -44,16 +44,17 @@
   function sw() { var w = navigator.serviceWorker; return !!(w && w.controller); }
   function stranded() { return navigator.onLine === false && !sw(); }
   function offline() {
-    button();
-    if (on) return; on = true;
-    window.addEventListener('online', function () { if (busy) miss = true; else if (shell()) back(); });
+    on = true; button();
   }
-  /* dead＝重抓全部連不上（連上 Wi-Fi 但沒有網路時 onLine 仍是 true）。次數取失敗當下與現在的較大值：
+  /* 一開始就聽：第一次重抓途中恢復連線也不能漏。只有停在本頁（on）時才由它排重載。 */
+  window.addEventListener('online', function () { if (busy) miss = true; else if (on && shell()) back(); });
+  /* dead＝重抓全部連不上；mute＝3 秒內沒有任何回應（連上 Wi-Fi 但沒有網路時 onLine 仍是 true）。
+     mute 時只有自動會留在本頁；使用者自己按的照樣重載，否則網路慢的人按了永遠沒反應。次數取失敗當下與現在的較大值：
      等待中頁面被凍結很久不會歸零，從返回快取回來也不會蓋掉別頁累積的次數。 */
-  function auto(got, dead) {
+  function auto(got, dead, mute) {
     if (!shell()) return;
     try {
-      if (stranded() || (dead && !sw())) return offline();
+      if (stranded() || ((dead || mute) && !sw())) return offline();
       n = Math.max(n, read().n); if (n >= WAIT.length) return button();
       sessionStorage.setItem(KEY, (n + 1) + ',' + Date.now() + ',0'); sessionStorage.setItem(AT, String(Date.now()));
     } catch (_) { return button(); }
@@ -62,10 +63,10 @@
   /* 等內容下載完才算抓好（只等到標頭就重載會中斷下載）；整批最多 3 秒。重抓期間按鈕不作用。 */
   function refresh(next) {
     if (!shell()) return; busy = true;
-    var id = ++run, left = failed.length, t = setTimeout(end, 3000), got = false;
-    function end() { clearTimeout(t); if (id !== run) return; run++; next(got, !left && !got); }
+    var id = ++run, left = failed.length, t = setTimeout(end, 3000), got = false, head = false;
+    function end() { clearTimeout(t); if (id !== run) return; run++; next(got, !left && !got, !head); }
     function one() { if (!--left) end(); }
-    failed.forEach(function (u) { fetch(u, { cache: 'reload' }).then(function (x) { return x.blob(); }).then(function () { got = true; one(); }, one); });
+    failed.forEach(function (u) { fetch(u, { cache: 'reload' }).then(function (x) { head = true; return x.blob(); }).then(function () { got = true; one(); }, one); });
   }
   function fail() {
     if (!shell()) return;
