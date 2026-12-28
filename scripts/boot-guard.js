@@ -15,7 +15,7 @@
  */
 (function () {
   var AT = 'fcb:chunk-reload-at', KEY = 'fcb:boot-reload', WAIT = [5000, 10000, 20000], BACK = 2000, EXPIRE = 300000;
-  var first = location.href, failed = [], seen = false, busy = false, run = 0, timer = 0, on = false, n = 0;
+  var first = location.href, failed = [], seen = false, busy = false, run = 0, timer = 0, on = false, n = 0, miss = false;
   function asset(u) { try { var x = new URL(u, first); return x.origin === location.origin && /^\/assets\/[\w.-]+\.(js|css)$/.test(x.pathname) ? x.href : ''; } catch (_) { return ''; } }
   function shell() { return document.querySelector('[data-boot-shell]'); }
   /* 次數,最後一次時間,上次是不是使用者自己按的。讀寫不到會丟錯，由呼叫端改出按鈕。 */
@@ -36,23 +36,25 @@
     document.body.appendChild(d); var b = d.querySelector('button');
     b.onclick = function () { if (busy) return; busy = true; b.disabled = true; clearTimeout(timer); refresh(manual); };
   }
-  function button() { busy = false; show(1); }
+  function button() { busy = false; show(1); if (miss) back(); }
+  function back() { miss = false; clearTimeout(timer); timer = setTimeout(function () { refresh(auto); }, BACK); }
   function go() { if (!shell()) return; if (location.href !== first) { try { history.replaceState(history.state, '', first); } catch (_) {} } location.reload(); }
-  function manual(dead) { if (dead && (navigator.onLine === false || !sw())) return button(); try { var s = read(); sessionStorage.setItem(KEY, s.n + ',' + s.t + ',1'); } catch (_) {} go(); }
+  function manual(got, dead) { if (!got && (navigator.onLine === false || (dead && !sw()))) return button(); try { var s = read(); sessionStorage.setItem(KEY, s.n + ',' + s.t + ',1'); } catch (_) {} go(); }
   /* 離線又沒有 Service Worker（重載會落到瀏覽器錯誤頁）。有的話重載會看到現有的 offline.html。 */
   function sw() { var w = navigator.serviceWorker; return !!(w && w.controller); }
   function stranded() { return navigator.onLine === false && !sw(); }
   function offline() {
     button();
     if (on) return; on = true;
-    window.addEventListener('online', function () { if (busy || !shell()) return; clearTimeout(timer); timer = setTimeout(function () { refresh(auto); }, BACK); });
+    window.addEventListener('online', function () { if (busy) miss = true; else if (shell()) back(); });
   }
-  /* dead＝重抓全部連不上（連上 Wi-Fi 但沒有網路時 onLine 仍是 true）。次數用失敗當下讀到的 n：等待中頁面被凍結很久也不會歸零。 */
-  function auto(dead) {
+  /* dead＝重抓全部連不上（連上 Wi-Fi 但沒有網路時 onLine 仍是 true）。次數取失敗當下與現在的較大值：
+     等待中頁面被凍結很久不會歸零，從返回快取回來也不會蓋掉別頁累積的次數。 */
+  function auto(got, dead) {
     if (!shell()) return;
     try {
       if (stranded() || (dead && !sw())) return offline();
-      if (n >= WAIT.length) return button();
+      n = Math.max(n, read().n); if (n >= WAIT.length) return button();
       sessionStorage.setItem(KEY, (n + 1) + ',' + Date.now() + ',0'); sessionStorage.setItem(AT, String(Date.now()));
     } catch (_) { return button(); }
     go();
@@ -61,9 +63,9 @@
   function refresh(next) {
     if (!shell()) return; busy = true;
     var id = ++run, left = failed.length, t = setTimeout(end, 3000), got = false;
-    function end() { clearTimeout(t); if (id !== run) return; run++; next(!left && !got); }
+    function end() { clearTimeout(t); if (id !== run) return; run++; next(got, !left && !got); }
     function one() { if (!--left) end(); }
-    failed.forEach(function (u) { fetch(u, { cache: 'reload' }).then(function (x) { got = true; return x.blob(); }).then(one, one); });
+    failed.forEach(function (u) { fetch(u, { cache: 'reload' }).then(function (x) { return x.blob(); }).then(function () { got = true; one(); }, one); });
   }
   function fail() {
     if (!shell()) return;
@@ -76,13 +78,13 @@
   }
   document.addEventListener('error', function (e) {
     var t = e.target, h; if (!t) return;
-    if (t.tagName === 'LINK') { h = asset(t.href); if (h && failed.indexOf(h) < 0 && failed.length < 30) failed.push(h); return; }
+    if (t.tagName === 'LINK') { h = asset(t.href); if (h && failed.indexOf(h) < 0 && failed.length < 60) failed.push(h); return; }
     if (t.tagName !== 'SCRIPT' || t.type !== 'module' || seen || !(h = asset(t.src))) return;
     seen = true; if (failed.indexOf(h) < 0) failed.push(h);
     /* 舊 Safari 不支援 modulepreload：不知道是哪個靜態依賴壞，全部重抓。 */
     var l = document.createElement('link').relList; if (!(l && l.supports && l.supports('modulepreload'))) document.querySelectorAll('link[rel=modulepreload]').forEach(function (k) { var u = asset(k.href); if (u && failed.indexOf(u) < 0) failed.push(u); });
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fail); else fail();
   }, true);
-  window.addEventListener('pagehide', function () { clearTimeout(timer); run++; });
+  window.addEventListener('pagehide', function () { clearTimeout(timer); run++; miss = false; });
   window.addEventListener('pageshow', function (e) { if (e.persisted && seen) button(); });
 })();

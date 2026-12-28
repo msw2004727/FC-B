@@ -210,6 +210,72 @@ describe('開頁必要檔載入失敗', () => {
     expect(p.loc.reload).toHaveBeenCalledTimes(1);
   });
 
+  it('返回快取的舊頁面不會蓋掉別頁已累積的次數', async () => {
+    const a = open({ online: false });
+    a.fail();
+    a.win.dispatchEvent(new Event('pagehide'));
+    sessionStorage.setItem(KEY, `3,${Date.now()},0`);
+    const back = new Event('pageshow');
+    Object.defineProperty(back, 'persisted', { value: true });
+    a.win.dispatchEvent(back);
+    a.nav.onLine = true;
+    a.win.dispatchEvent(new Event('online'));
+    await tick(60_000);
+    expect(a.loc.reload).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem(KEY)?.split(',')[0]).toBe('3');
+  });
+
+  it('離線按按鈕、重抓卡住超過 3 秒：不重載，可以再按', async () => {
+    const p = open({ online: false, body: new Promise(() => undefined) });
+    p.fail();
+    btn()?.click();
+    await tick(10_000);
+    expect(p.loc.reload).not.toHaveBeenCalled();
+    expect(btn()?.disabled).toBe(false);
+  });
+
+  it('收到標頭但內容全部下載失敗：視同連不上，不重載、不用掉次數', async () => {
+    const body = Promise.reject(new Error('x'));
+    body.catch(() => undefined);
+    const p = open({ body });
+    p.fail();
+    await tick(60_000);
+    expect(p.loc.reload).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem(KEY)?.split(',')[0]).toBe('0');
+  });
+
+  it('按按鈕重抓途中恢復連線、舊請求全失敗：不漏掉，2 秒後再試一次', async () => {
+    let drop: (e: Error) => void = () => undefined;
+    const body = new Promise((_, no) => { drop = no; });
+    body.catch(() => undefined);
+    const p = open({ online: false, body });
+    p.fail();
+    btn()?.click();
+    await tick(0);
+    p.nav.onLine = true;
+    p.win.dispatchEvent(new Event('online'));
+    drop(new Error('x'));
+    p.fetchImpl.mockImplementation(() => Promise.resolve({ status: 200, blob: () => Promise.resolve('') }));
+    await tick(1999);
+    expect(p.loc.reload).not.toHaveBeenCalled();
+    await tick(1);
+    expect(p.loc.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([0, 1, 2])('已自動重載 %i 次時手動重載仍失敗：直接回到按鈕', async (count) => {
+    sessionStorage.setItem(KEY, `${count},${Date.now()},0`);
+    const p = open({ online: false });
+    p.fail();
+    btn()?.click();
+    await tick(0);
+    expect(p.loc.reload).toHaveBeenCalledTimes(1);
+    const q = open();
+    q.fail();
+    expect(btn()).not.toBeNull();
+    await tick(60_000);
+    expect(q.loc.reload).not.toHaveBeenCalled();
+  });
+
   it('等檔案內容下載完才重載', async () => {
     let done: (v: string) => void = () => undefined;
     const p = open({ body: new Promise((k) => { done = k; }) });
