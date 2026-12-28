@@ -105,6 +105,9 @@ describe('層級文件', () => {
     expect(isFixedFor('activity.manage.entry', 'coach')).toBe(true);
     expect(isFixedFor('activity.manage.entry', 'user')).toBe(false);
   });
+  it('數據儀表板看開關，管理員關了就不能用', () => {
+    expect(isFixedFor('admin.dashboard.entry', 'admin')).toBe(false);
+  });
   it('比較只列不同的', () => { expect(diffSets(new Set(['event.scan']), new Set(['event.scan']))).toEqual({ on: [], off: [] }); });
 });
 
