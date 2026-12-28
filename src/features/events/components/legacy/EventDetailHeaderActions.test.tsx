@@ -59,18 +59,20 @@ it('owner 編輯能力與現場操作權獨立；external 走相同 A 基本編�
     { id: 'e', creatorUid: 'u' })).toBe(false);
 });
 
-it('scoped coach 顯示公開與 Log；一般 owner 不因 owner 自動取得 Log', () => {
+it('scoped coach 有權限碼才顯示公開（全關時存檔會被 Rules 拒絕，所以藏起來），Log 不受影響；一般 owner 不因 owner 自動取得 Log', () => {
   const view = render(<EventDetailHeaderActions {...props({ ...user, uid: 'owner' })} />);
   expect(screen.queryByText('Log')).toBeNull();
   view.rerender(<EventDetailHeaderActions {...props({ ...user, uid: 'owner', role: 'coach' })} />);
   expect(screen.getByText('Log')).toBeTruthy();
+  expect(screen.queryByRole('checkbox', { name: '活動公開' })).toBeNull();
+  view.rerender(<EventDetailHeaderActions {...props({ ...user, uid: 'owner', role: 'coach', rolePermissions: ['team.toggle_event_visibility'] })} />);
   expect(screen.getByRole('checkbox', { name: '活動公開' })).toBeTruthy();
 });
 
 it('公開樂觀更新、disabled、失敗還原、重試成功 reload', async () => {
   let reject!: (reason: Error) => void;
   mocks.save.mockReturnValueOnce(new Promise((_resolve, fail) => { reject = fail; }));
-  const inputProps = props({ ...user, uid: 'owner', role: 'coach' });
+  const inputProps = props({ ...user, uid: 'owner', role: 'coach', rolePermissions: ['activity.manage.entry'] });
   render(<EventDetailHeaderActions {...inputProps} />);
   const input = screen.getByRole('checkbox', { name: '活動公開' }) as HTMLInputElement;
   act(() => {

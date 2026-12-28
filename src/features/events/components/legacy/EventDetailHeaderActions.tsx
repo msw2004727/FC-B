@@ -9,6 +9,7 @@ import {
   canViewEventOperationLog,
   type OperateContext,
 } from '../../data/operate-permissions';
+import { canSaveEventPublic } from '../../data/event-public-access';
 import { saveEventPublic } from '../../data/event-public-toggle';
 import type { LegacyDetailEvent } from './EventDetailMainView';
 
@@ -42,6 +43,13 @@ export interface EventDetailHeaderActionsProps {
   onOpenLog(): void;
 }
 
+/** 活動公開開關：顯示與送出共用；除了原本的操作權，還要 Rules 真的會放行。 */
+function canTogglePublic({ context, event, staffTeamIds }: EventDetailHeaderActionsProps): boolean {
+  return !!context.uid
+    && canManageTeamOnlyVisibility(context, event, staffTeamIds)
+    && canSaveEventPublic(context, event);
+}
+
 /** 照 A 頁首四個 wrap；編輯按鈕仍由封面輸出。 */
 export function EventDetailHeaderActions(props: EventDetailHeaderActionsProps): JSX.Element | null {
   const { context, event, eventDocId, staffTeamIds, viewCount } = props;
@@ -62,14 +70,13 @@ export function EventDetailHeaderActions(props: EventDetailHeaderActionsProps): 
     if (!pending.current) setPublicValue(!!event.isPublic);
   }, [event.isPublic, eventDocId]);
 
-  const canToggle = !!context.uid && canManageTeamOnlyVisibility(context, event, staffTeamIds);
+  const canToggle = canTogglePublic(props);
   const canLog = !!context.uid && canViewEventOperationLog(context, event);
   const canReport = !!context.uid && !!eventDocId && (event.creatorUid ?? '').trim() !== context.uid;
 
   async function togglePublic(next: boolean): Promise<void> {
     const current = latest.current;
-    if (!current.context.uid
-      || !canManageTeamOnlyVisibility(current.context, current.event, current.staffTeamIds)) {
+    if (!canTogglePublic(current)) {
       toast.show({ message: lt('您沒有修改公開狀態的權限') });
       return;
     }

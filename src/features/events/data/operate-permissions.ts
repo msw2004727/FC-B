@@ -56,7 +56,7 @@ function creatorUid(context: OperateContext): string {
   return String(context.uid || 'unknown').trim();
 }
 
-function isOwner(context: OperateContext, event: EventInput): boolean {
+export function isOwner(context: OperateContext, event: EventInput): boolean {
   if (!event) return false;
   const uid = creatorUid(context);
   if (!uid || uid === 'unknown') return false;
@@ -66,7 +66,7 @@ function isOwner(context: OperateContext, event: EventInput): boolean {
     .includes(uid);
 }
 
-function isDelegate(context: OperateContext, event: EventInput): boolean {
+export function isDelegate(context: OperateContext, event: EventInput): boolean {
   const uid = creatorUid(context);
   if (!uid || !event || !Array.isArray(event.delegateUids)) return false;
   // A 明確未排除 'unknown' delegate；不可套用 owner 的 unknown guard。
@@ -169,7 +169,7 @@ export function canReopenOrRelistActivity(context: OperateContext, event: EventI
  * Rules hasEffectivePerm 語意：角色層只看 rolePermissions 文件（user 角色沒有、文件缺失不套預設），
  * 加上啟用中的個別授權；不含 INHERENT_ROLE_PERMISSIONS 與預設權限。
  */
-function hasRulesEffectivePerm(context: OperateContext, code: string): boolean {
+export function hasRulesEffectivePerm(context: OperateContext, code: string): boolean {
   const role = roleKey(context);
   if (role !== 'user' && Array.isArray(context.rolePermissions)
     && context.rolePermissions.includes(code)) return true;
