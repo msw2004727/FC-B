@@ -162,9 +162,11 @@ describe('離站中的程式檔載入失敗', () => {
     await vi.advanceTimersByTimeAsync(2_000);
     markLeaving();
     release();
-    await vi.advanceTimersByTimeAsync(8_500);
+    await vi.advanceTimersByTimeAsync(9_500);
     markLeaving();
-    await vi.advanceTimersByTimeAsync(LEAVING_MS - 1); // 已過 20 秒的停滯時間
+    await vi.advanceTimersByTimeAsync(2_000);
+    markLeaving();
+    await vi.advanceTimersByTimeAsync(LEAVING_MS - 1); // 已過 23 秒的停滯時間
     expect(prompt()).toBeNull();
     expect(isChunkReloadScheduled()).toBe(true);
     await vi.advanceTimersByTimeAsync(1);
@@ -178,7 +180,7 @@ describe('離站中的程式檔載入失敗', () => {
 
   it('重整已呼叫但頁面沒換掉、之後才離站也沒成：離站結束後仍取消排程並出提示', async () => {
     expect(fail()).toBe(true);
-    await vi.advanceTimersByTimeAsync(12_000);
+    await vi.advanceTimersByTimeAsync(15_000);
     expect(reload).toHaveBeenCalledTimes(1);
     markLeaving();
     await vi.advanceTimersByTimeAsync(LEAVING_MS - 1);

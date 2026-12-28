@@ -459,6 +459,8 @@ describe('App：等待後不能重整，路由改顯示錯誤畫面', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     reported.mockClear();
     sessionStorage.clear();
+    // jsdom 的返回是非同步的：等上一個測試的 popstate 落定，免得換掉這個測試的網址。
+    await new Promise((resolve) => { setTimeout(resolve, 30); });
     window.history.replaceState({}, '', '/events/e1');
   });
 
@@ -501,7 +503,8 @@ describe('App：等待後不能重整，路由改顯示錯誤畫面', () => {
     let end: (() => void) | undefined;
     try {
       const { container } = render(<App />);
-      await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+      await waitFor(() => expect(isChunkReloadScheduled()).toBe(true));
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(link.href, expect.anything()));
       // 一開始 canReload 為真才會走上自動重整；刷新還沒結束就改成不能重整。
       end = beginSubmitting('signup');
       resolveFetch(new Response(''));
@@ -541,7 +544,10 @@ describe('App：等待後不能重整，路由改顯示錯誤畫面', () => {
     window.addEventListener('vite:preloadError', capture);
     try {
       const { container } = render(<App />);
-      await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+      // 自動那一輪先等失敗檔記齊。
+      await waitFor(() => expect(isChunkReloadScheduled()).toBe(true));
+      await vi.advanceTimersByTimeAsync(FAILED_WAIT_MS);
+      expect(fetchMock).toHaveBeenCalled();
       // (a) 事件被擋下。
       expect(preloadEvent?.defaultPrevented).toBe(true);
       // (b) 時間戳已寫。
@@ -717,14 +723,17 @@ describe('App：等待後不能重整，路由改顯示錯誤畫面', () => {
     _setRefreshReloadForTest(reload);
     try {
       const { container } = render(<App />);
-      await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+      // 自動那一輪先等失敗檔記齊。
+      await waitFor(() => expect(isChunkReloadScheduled()).toBe(true));
+      await vi.advanceTimersByTimeAsync(FAILED_WAIT_MS);
+      expect(fetchMock).toHaveBeenCalled();
       expect(container.querySelector('.error-fallback[role="alert"]')).toBeNull();
       resolveAll();
       await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
       expect(isChunkReloadScheduled()).toBe(true);
       expect(prompt()).toBeNull();
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(AUTO_REFRESH_TIMEOUT_MS + RELOAD_STALL_MS);
+        await vi.advanceTimersByTimeAsync(AUTO_REFRESH_TIMEOUT_MS + REFRESH_TIMEOUT_MS + RELOAD_STALL_MS);
       });
       expect(container.querySelector('.error-fallback[role="alert"]')).not.toBeNull();
       expect(isChunkReloadScheduled()).toBe(false);
@@ -768,7 +777,7 @@ describe('App：等待後不能重整，路由改顯示錯誤畫面', () => {
       expect(container.querySelector('.error-fallback[role="alert"]')).toBeNull();
 
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(AUTO_REFRESH_TIMEOUT_MS + RELOAD_STALL_MS);
+        await vi.advanceTimersByTimeAsync(AUTO_REFRESH_TIMEOUT_MS + REFRESH_TIMEOUT_MS + RELOAD_STALL_MS);
       });
       expect(container.querySelector('.error-fallback[role="alert"]')).not.toBeNull();
       expect(isChunkReloadScheduled()).toBe(false);
@@ -821,7 +830,7 @@ describe('App：等待後不能重整，路由改顯示錯誤畫面', () => {
       expect(prompt()).toBeNull();
 
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(AUTO_REFRESH_TIMEOUT_MS + RELOAD_STALL_MS);
+        await vi.advanceTimersByTimeAsync(AUTO_REFRESH_TIMEOUT_MS + REFRESH_TIMEOUT_MS + RELOAD_STALL_MS);
       });
       expect(prompt()).toBeNull();
       expect(container.querySelector('.error-fallback[role="alert"]')).not.toBeNull();

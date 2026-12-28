@@ -17,22 +17,26 @@ export interface AssetWait {
   versionChanged: () => Promise<boolean>;
   /** 不能再等、也不能重載了。 */
   stop: () => boolean;
-  /** 總上限。 */
+  /** 剩下的總時間。 */
   totalMs: number;
-  /** 每一輪抓檔的上限。 */
+  /** 第一輪的上限（換版時就在這之後重載）。 */
+  firstMs: number;
+  /** 之後每一輪抓檔的上限。 */
   roundMs: number;
 }
 
 /** 等到全部檔案抓成功、確認換版、stop() 或滿總上限。每輪抓還沒成功的，加上等待中新記到的失敗檔。不 reject。 */
-export async function waitForAssets({ fetchImpl, first, failed, versionChanged, stop, totalMs, roundMs }: AssetWait): Promise<void> {
+export async function waitForAssets({ fetchImpl, first, failed, versionChanged, stop, totalMs, firstMs, roundMs }: AssetWait): Promise<void> {
   const deadline = Date.now() + totalMs;
   const good = new Set<string>();
+  const tries = new Map<string, number>();
   let changed = false;
   for (let urls = first; ; ) {
     const ctrl = new AbortController();
     const queue = [...urls];
     const worker = async (): Promise<void> => {
-      for (let url = queue.shift(); url && !ctrl.signal.aborted; url = queue.shift()) {
+      for (let url = queue.shift(); url; url = ctrl.signal.aborted ? undefined : queue.shift()) {
+        tries.set(url, (tries.get(url) ?? 0) + 1);
         if (await assetReady(fetchImpl, url, ctrl.signal)) good.add(url);
       }
     };
@@ -42,10 +46,12 @@ export async function waitForAssets({ fetchImpl, first, failed, versionChanged, 
     const round = urls;
     const settled = files.then(() => (round.every((url) => good.has(url)) ? undefined : version));
     const done = round === first ? settled : Promise.race([settled, version.then(() => (changed ? undefined : settled))]);
-    await pause(Math.min(roundMs, deadline - Date.now()), stop, done);
+    await pause(Math.min(round === first ? firstMs : roundMs, deadline - Date.now()), stop, done);
     ctrl.abort();
     if (changed || stop()) return;
-    const rest = [...new Set([...first, ...failed()])].filter((url) => !good.has(url));
+    const rest = [...new Set([...first, ...failed()])].filter((url) => !good.has(url))
+      // 前面幾個卡住時，後面的也要輪得到：試過次數少的先抓。
+      .sort((a, b) => (tries.get(a) ?? 0) - (tries.get(b) ?? 0));
     if (!rest.length) return;
     // 這輪都成功、只是又記到新的失敗檔：不用等，馬上抓。
     if (round.some((url) => !good.has(url))) await pause(Math.min(AUTO_RETRY_MS, deadline - Date.now()), stop);

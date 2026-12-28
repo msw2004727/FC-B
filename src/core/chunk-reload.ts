@@ -7,7 +7,7 @@
 // 取代：原本不能重載時顯示「有新版本可用」並 preventDefault，文案誤導且呼叫端拿到 undefined。
 
 import { isLeaving, leavingEnded, watchLeaving } from './leaving';
-import { AUTO_REFRESH_TIMEOUT_MS, refreshThenReload } from './refresh-reload';
+import { AUTO_REFRESH_TIMEOUT_MS, REFRESH_TIMEOUT_MS, refreshThenReload } from './refresh-reload';
 import { isRouteLoadPending } from './route-load-pending';
 import { isTallyLoading } from './tally';
 import { canReloadAfterChunkFailure, evaluateReloadSafety, showChunkFailurePrompt, showReloadBusyToast } from './reload-safety';
@@ -105,8 +105,8 @@ function cancelScheduledReload(): void {
 /**
  * 已排重整後若頁面沒換掉，到點取消排程；這次已出過提示就不再出，否則出手動提示。
  * 被擋且已 cancelScheduledReload 時，scheduledAt 不是這次的 now，到點什麼都不做。
- * 延遲是刷新上限＋停滯：reload 一定在排程後 AUTO_REFRESH_TIMEOUT_MS 內被呼叫
- *（自動等檔案恢復最多 10 秒，之後同步判斷立刻呼叫；合併到手動那一輪時那一輪最多 3 秒，而且開始得更早），
+ * 延遲是自動上限＋手動上限＋停滯：reload 最晚在自動等到最後、使用者又自己按的時候才被呼叫
+ *（自動最多 10 秒，被手動取代再加最多 3 秒；合併到手動那一輪時那一輪開始得更早），
  * 所以從 reload 起至少再等 RELOAD_STALL_MS。
  * 也涵蓋合併後守門自己的 reload 沒被呼叫；若改成那時才起算，計時器不會啟動，路由會卡住。
  */
@@ -125,7 +125,7 @@ function armReloadStallTimer(now: number, manualReload: () => void): void {
     if (prompted) return;
     showChunkFailurePrompt(manualReload, 'chunk-load');
   };
-  stallTimer = setTimeout(onStall, AUTO_REFRESH_TIMEOUT_MS + RELOAD_STALL_MS);
+  stallTimer = setTimeout(onStall, AUTO_REFRESH_TIMEOUT_MS + REFRESH_TIMEOUT_MS + RELOAD_STALL_MS);
 }
 
 /**
@@ -188,6 +188,7 @@ export function installChunkReloadGuard(): void {
       reload: () => {
         void refreshThenReload({
           auto: true,
+          onCancelled: cancelScheduledReload,
           // 等待後重查：同一頁、而且沒有彈窗／輸入中／送出中等（頁面與路由條件失敗當下已查過，路由計數此時已落定，不能再查）。
           canReload: () => location.pathname === path && evaluateReloadSafety({ ignorePageSafety: true }).safe,
           onBlocked: () => {

@@ -31,6 +31,8 @@ export interface RefreshReloadDeps {
   auto?: boolean;
   /** 自動那一輪用：線上版本和本頁是否不同。讀不到或格式不對要回 false。 */
   versionChanged?: () => Promise<boolean>;
+  /** 自動那一輪用：被使用者自己按的取代、而那次又不能重整時呼叫（取消守門的排程）。 */
+  onCancelled?: () => void;
   /** 等待結束、真的重整前再查一次；回 false 就不重整。預設：沒有送出中（isSubmitting() 為 false 且沒有 [data-submitting="true"]）。 */
   canReload?: () => boolean;
   /** canReload 回 false 時呼叫，參數是「再試一次」的函式（會重新走 refreshThenReload，帶同樣的 deps）。預設：showReloadBusyToast()。 */
@@ -39,7 +41,7 @@ export interface RefreshReloadDeps {
 
 let inFlight: Promise<void> | null = null;
 /** 進行中的是自動那一輪：使用者自己按時可以取代它。 */
-let inFlightAuto = false;
+let inFlightAuto: RefreshReloadDeps | null = null;
 /** 測試重置時加一，進行中的那輪看到編號不合就不再 reload、也不清掉新的 inFlight。 */
 let flightId = 0;
 /** 測試替換預設的 location.reload。有傳 deps.reload 時仍用傳入的。 */
@@ -58,10 +60,12 @@ export function _resetRefreshReloadForTest(): void {
 
 /** 不會 reject。沒被擋時 reload 剛好 1 次；等待後不能重整則不 reload、改呼叫 onBlocked。進行中再呼叫：直接回傳同一個 promise，不重複 fetch、不重複 reload。 */
 export function refreshThenReload(deps?: RefreshReloadDeps): Promise<void> {
+  let takenOver: RefreshReloadDeps | null = null;
   if (inFlight) {
     if (!inFlightAuto || deps?.auto) return inFlight;
     // 自動那一輪還在等檔案時使用者自己按了：作廢自動那一輪（編號不合就不重載、不出提示），馬上改走手動。
     flightId += 1;
+    takenOver = inFlightAuto;
   }
 
   const myId = flightId;
@@ -70,7 +74,7 @@ export function refreshThenReload(deps?: RefreshReloadDeps): Promise<void> {
     resolveFlight = resolve;
   });
   inFlight = flight;
-  inFlightAuto = deps?.auto === true;
+  inFlightAuto = deps?.auto ? deps : null;
 
   const reload = deps?.reload ?? testReload ?? (() => location.reload());
   let reloaded = false;
@@ -95,7 +99,7 @@ export function refreshThenReload(deps?: RefreshReloadDeps): Promise<void> {
     void refreshThenReload(deps);
   };
 
-  void run(deps, callReload, finish, releaseForRetry, retry, () => myId !== flightId);
+  void run(deps, callReload, finish, releaseForRetry, retry, () => myId !== flightId, takenOver);
   return flight;
 }
 
@@ -106,6 +110,7 @@ async function run(
   releaseForRetry: () => void,
   retry: () => void,
   stale: () => boolean,
+  takenOver: RefreshReloadDeps | null,
 ): Promise<void> {
   let loadingSeq = 0;
   const marks = leavingMarks();
@@ -123,11 +128,13 @@ async function run(
         return;
       }
       // 截止時間從這輪開始算。等待與刷新共用，到 reload 或 onBlocked 仍 ≤ timeoutMs。
-      const deadline = Date.now() + timeoutMs;
+      const startedAt = Date.now();
+      const deadline = startedAt + timeoutMs;
       // 沿用換頁載入提示（自身 220ms 才顯示，等待與刷新很快時不會閃）。
       loadingSeq = beginRouteLoading({ path: location.pathname });
       // 記錄是空、文件有候選時先等一下（link error 晚 10～30ms 才到）再讀。
-      if (!getFailedPreloads().length && allPreloadAssetUrls().length) {
+      // 自動那一輪一律等：先前記到的別的檔可能很快就抓好，這次真正失敗的還沒記到。
+      if ((deps?.auto || !getFailedPreloads().length) && allPreloadAssetUrls().length) {
         await new Promise<void>((resolve) => {
           setTimeout(resolve, FAILED_WAIT_MS);
         });
@@ -146,7 +153,8 @@ async function run(
           failed: () => getFailedPreloads(max),
           versionChanged: deps.versionChanged ?? onlineVersionChanged,
           stop,
-          totalMs: AUTO_REFRESH_TIMEOUT_MS - FAILED_WAIT_MS,
+          totalMs: startedAt + AUTO_REFRESH_TIMEOUT_MS - Date.now(),
+          firstMs: Math.max(0, deadline - Date.now()),
           roundMs: REFRESH_TIMEOUT_MS,
         });
         wentOffline = !online();
@@ -169,6 +177,7 @@ async function run(
       releaseForRetry();
       if (left) await leavingEnded();
       try {
+        takenOver?.onCancelled?.();
         const notify = deps?.onBlocked ?? defaultOnBlocked;
         notify(retry);
       } catch {
