@@ -47,6 +47,12 @@ describe('parseSiteDisplay', () => {
   });
 });
 
+describe('兩個主題都開的文件', () => {
+  it('舊後台分頁寫出兩個都開：只認跨年', () => {
+    expect(parseSiteDisplay({ xmas: true, newYear: true })).toEqual({ ...OFF, newYear: true });
+  });
+});
+
 describe('siteDisplayPatch', () => {
   it('開一個主題同時關另一個；關主題只動自己', () => {
     expect(siteDisplayPatch('newYear', true)).toEqual({ newYear: true, xmas: false });

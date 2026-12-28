@@ -115,6 +115,19 @@ describe('startFireworks', () => {
     vi.advanceTimersByTime(INTERVAL_MS);
     expect(on()).toBe(true);
   });
+  it('網址列伸縮（只變高度）讓這枚放完；寬度變了才收掉', () => {
+    stop = startFireworks(canvas, lit);
+    vi.advanceTimersByTime(FIRST_MS + 500);
+    const { innerWidth, innerHeight } = window;
+    Object.defineProperty(window, 'innerHeight', { value: innerHeight - 60, configurable: true });
+    window.dispatchEvent(new Event('resize'));
+    expect(on()).toBe(true);
+    Object.defineProperty(window, 'innerWidth', { value: innerWidth + 200, configurable: true });
+    window.dispatchEvent(new Event('resize'));
+    expect(on()).toBe(false);
+    Object.defineProperty(window, 'innerWidth', { value: innerWidth, configurable: true });
+    Object.defineProperty(window, 'innerHeight', { value: innerHeight, configurable: true });
+  });
   it('收尾：畫布收掉、計時器與監聽都清乾淨', () => {
     stop = startFireworks(canvas, lit);
     vi.advanceTimersByTime(FIRST_MS + 500);

@@ -46,6 +46,8 @@ export function parseSiteDisplay(data: unknown): SiteDisplay {
   for (const f of SITE_DISPLAY_FIELDS) {
     if (typeof raw[f] === 'boolean') out[f] = raw[f] as boolean;
   }
+  // 還沒更新的舊後台分頁只會寫 xmas，可能留下兩個主題都開：以跨年為準，畫面與後台開關一致。
+  if (out.newYear) out.xmas = false;
   return out;
 }
 

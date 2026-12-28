@@ -257,6 +257,14 @@ export function startFireworks(canvas: HTMLCanvasElement, lit: HTMLCanvasElement
     raf = requestAnimationFrame(tick);
   };
 
+  // 手機捲動時網址列伸縮也會觸發 resize，但只變高度：讓這枚放完，寬度變了（轉向、改視窗）才收掉。
+  let width = window.innerWidth;
+  const onResize = (): void => {
+    if (window.innerWidth === width) return;
+    width = window.innerWidth;
+    clear();
+  };
+
   const schedule = (ms: number): void => {
     clearTimeout(timer);
     timer = window.setTimeout(() => {
@@ -272,7 +280,7 @@ export function startFireworks(canvas: HTMLCanvasElement, lit: HTMLCanvasElement
   fireworksDev.fire = fire;
   document.addEventListener('visibilitychange', sync);
   mq?.addEventListener?.('change', sync);
-  window.addEventListener('resize', clear);
+  window.addEventListener('resize', onResize);
   sync();
   return () => {
     clearTimeout(timer);
@@ -280,6 +288,6 @@ export function startFireworks(canvas: HTMLCanvasElement, lit: HTMLCanvasElement
     fireworksDev.fire = null;
     document.removeEventListener('visibilitychange', sync);
     mq?.removeEventListener?.('change', sync);
-    window.removeEventListener('resize', clear);
+    window.removeEventListener('resize', onResize);
   };
 }

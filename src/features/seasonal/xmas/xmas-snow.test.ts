@@ -120,6 +120,33 @@ describe('startSnow', () => {
     expect(rafCalls).toBe(0);
   });
 
+  it.each([false, true])('下雪中換主題（不重掛）：重新量地面，新主題的容器馬上收到積雪與雪人（減少動態＝%s）', async (still) => {
+    reduce = still;
+    stop = startSnow(canvas, () => Array.from(document.querySelectorAll<HTMLElement>('.xd-bump, .ny-city')));
+    if (!still) {
+      frame();
+      snowClock.jump = FILL_MS;
+      frame();
+    }
+    const city = document.createElement('div');
+    city.className = 'ny-city';
+    document.body.append(city);
+    const nav = document.getElementById('bottom-tabs')!;
+    const measured = vi.spyOn(nav, 'getBoundingClientRect');
+    document.documentElement.classList.add('ny-on');
+    await Promise.resolve();
+    if (!still) frame();
+    expect(measured).toHaveBeenCalled();
+    expect(city.style.getPropertyValue('--xd-ice')).toBe('1');
+    expect(city.classList.contains('xd-sm-on')).toBe(true);
+    measured.mockClear();
+    document.documentElement.classList.add('other');
+    await Promise.resolve();
+    if (!still) frame();
+    expect(measured).not.toHaveBeenCalled();
+    document.documentElement.className = '';
+  });
+
   it('收尾時拿掉結冰進度與雪人 class', () => {
     stop = startSnow(canvas, () => [host]);
     frame();
