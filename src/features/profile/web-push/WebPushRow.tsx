@@ -8,15 +8,14 @@
 // 列與提示列的 DOM／class 不變，只在 .wp-block 前面多一個鈴鐺圖示（.wp-c-icon），版面由 web-push.css 排。
 // 2026-12-14 推播頁籤重設計（站長同意預覽 push-tab-redesign）：取代上面「開關＋已開啟收成一般卡片」。
 // 橫幅右側改成「開啟」按鈕；已開啟時橫幅整個收起，改由推播頁籤的「通知方式」卡畫「這台裝置」列（onReport 回報狀態與關閉函式）。
-// 按「開啟」才引導（不主動跳出）：LINE 內出「選一種收通知的方式」、iPhone 未加主畫面出三步驟、其餘直接要權限，
-// 拿到權限後若瀏覽器有安裝事件就建議安裝 App（第二次點擊才 prompt()，可略過）。
+// 按「開啟」才引導（不主動跳出）：LINE 內出「選一種收通知的方式」、iPhone 未加主畫面開「下載 App」彈窗、其餘直接要權限，
+// 拿到權限後若瀏覽器有安裝事件就建議安裝 App（手機開「下載 App」彈窗、電腦 prompt()，可略過）。
+// 2026-12-28 站長同意：LINE 內「用 Chrome／Safari 開啟」與 iPhone 加到主畫面三步驟都改成「下載 App」彈窗。
 
 import './web-push.css';
 import type { JSX } from 'preact';
-import { lazy, Suspense } from 'preact/compat';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { getReadyLiff } from '@/data/liff-init';
-import type { PwaModalStep } from '@/features/pwa/PwaModals';
+import { useStoreModal } from '@/features/app-download/use-store-modal';
 import { clearDeferredInstallPrompt, getDeferredInstallPrompt, isStandalonePwa } from '@/features/pwa/pwa-install';
 import { useQaSession } from '@/features/qa-login/data/qa-session';
 import { useT } from '@/i18n/i18n';
@@ -34,9 +33,6 @@ import {
 } from './flows';
 import { useWebPushT, type WebPushT } from './i18n';
 
-// 既有 iPhone 安裝教學彈窗（PwaModals）由側邊選單分塊取得（2026-11-25 起首頁浮球直接 import，PwaModals 已是獨立分塊；這裡沿用不改）。
-const PwaModals = lazy(() => import('@/ui/SideDrawer').then((m) => ({ default: m.PwaModals })));
-
 type View =
   | { kind: 'loading' }
   | { kind: 'hidden' }
@@ -52,30 +48,6 @@ const PLACEHOLDER_STYLE = 'min-height:calc(2.45rem + 44px + var(--space-2))';
 /** 與列等高的空白：程式、字典或 QA 判斷還沒到時先佔位，下方 LINE 區不跳動。 */
 export function WebPushPlaceholder(): JSX.Element {
   return <div class="wp-placeholder" style={PLACEHOLDER_STYLE} aria-hidden="true" />;
-}
-
-/** 在目前網址的 hash 前加 openExternalBrowser=1（同 open-external.ts 的寫法；那支在入口且未 export）。 */
-export function withOpenExternalBrowser(href: string): string {
-  const hashAt = href.indexOf('#');
-  const beforeHash = hashAt === -1 ? href : href.slice(0, hashAt);
-  const hash = hashAt === -1 ? '' : href.slice(hashAt);
-  const joiner = beforeHash.includes('?') ? '&' : '?';
-  return `${beforeHash}${joiner}openExternalBrowser=1${hash}`;
-}
-
-/** 「用 Chrome／Safari 開啟」：點擊當下同步執行，不先 await。Mini App 走 liff.openWindow。 */
-export function openInExternalBrowser(): void {
-  const href = location.href;
-  try {
-    const liff = getReadyLiff();
-    if (liff && liff.isInClient()) {
-      liff.openWindow({ url: href, external: true });
-      return;
-    }
-  } catch {
-    /* LIFF 不可用就走網址參數 */
-  }
-  location.assign(withOpenExternalBrowser(href));
 }
 
 function Bell({ size }: { size: number }): JSX.Element {
@@ -142,14 +114,14 @@ export interface WebPushReport {
   disable: () => void;
 }
 
-type Sheet = 'none' | 'line' | 'ios' | 'install';
+type Sheet = 'none' | 'line' | 'install';
 
 export function WebPushRow({ uid, env, iosStandalone, uiPublic, mobile, onReport, onBindLine }: WebPushRowProps): JSX.Element | null {
   const t = useT();
   const wt = useWebPushT();
   const qa = useQaSession(uiPublic ? null : uid);
   const [view, setView] = useState<View>({ kind: 'loading' });
-  const [pwaStep, setPwaStep] = useState<PwaModalStep>('none');
+  const { show: showStore, modal: storeModal } = useStoreModal();
   const [sheet, setSheet] = useState<Sheet>('none');
   const mountedRef = useRef(true);
   const uidRef = useRef(uid);
@@ -279,8 +251,17 @@ export function WebPushRow({ uid, env, iosStandalone, uiPublic, mobile, onReport
   }, [on, busy, onReport]);
   useEffect(() => () => onReport?.(null), [onReport]);
 
-  // 安裝：prompt() 只能用一次，用過就清（與首頁浮球、側邊選單共用同一份事件）。
+  // 開「下載 App」彈窗；彈窗到了才收底下的面板。
+  function openStoreModal(): void {
+    showStore(() => setSheet('none'));
+  }
+
+  // 手機開「下載 App」彈窗；電腦沒有商城版，維持一鍵安裝：prompt() 只能用一次，用過就清（同一份事件也決定首頁浮球是否顯示）。
   function handleInstall(): void {
+    if (mobile) {
+      openStoreModal();
+      return;
+    }
     const deferred = getDeferredInstallPrompt();
     setSheet('none');
     if (!deferred) return;
@@ -291,7 +272,7 @@ export function WebPushRow({ uid, env, iosStandalone, uiPublic, mobile, onReport
 
   function handleOpen(): void {
     if (env === 'line-android' || env === 'line-ios') setSheet('line');
-    else if (env === 'ios-home') setSheet('ios');
+    else if (env === 'ios-home') openStoreModal();
     else if (view.kind === 'off') handleToggle();
   }
 
@@ -324,8 +305,6 @@ export function WebPushRow({ uid, env, iosStandalone, uiPublic, mobile, onReport
     right = openBtn;
   }
 
-  const browserLabel = wt(env === 'line-ios' ? 'webPush.openSafari' : 'webPush.openChrome');
-
   return (
     <>
       {!on && (
@@ -346,9 +325,9 @@ export function WebPushRow({ uid, env, iosStandalone, uiPublic, mobile, onReport
       )}
       {sheet === 'line' && (
         <BottomSheet open class="wp-sheet" title={wt('webPush.lineTitle')} onClose={() => setSheet('none')}>
-          <button type="button" class="wp-opt is-rec" onClick={() => { setSheet('none'); openInExternalBrowser(); }}>
+          <button type="button" class="wp-opt is-rec" onClick={openStoreModal}>
             <span class="wp-opt-ico" aria-hidden="true"><Bell size={18} /></span>
-            <span class="wp-opt-t">{browserLabel}<span class="wp-opt-s">{wt('webPush.browserSub')}</span></span>
+            <span class="wp-opt-t">{wt('webPush.getApp')}<span class="wp-opt-s">{wt('webPush.getAppSub')}</span></span>
             <Chevron />
           </button>
           {onBindLine && (
@@ -358,19 +337,6 @@ export function WebPushRow({ uid, env, iosStandalone, uiPublic, mobile, onReport
               <Chevron />
             </button>
           )}
-        </BottomSheet>
-      )}
-      {sheet === 'ios' && (
-        <BottomSheet open class="wp-sheet" title={wt('webPush.iosTitle')} onClose={() => setSheet('none')}>
-          <ol class="wp-steps">
-            <li class="is-now">
-              <span class="wp-step-n">1</span>
-              <span class="wp-step-t">{wt('webPush.iosStep1')}</span>
-              <button type="button" class="wp-step-b is-ghost" onClick={() => { setSheet('none'); setPwaStep('ios'); }}>{wt('webPush.howToAdd')}</button>
-            </li>
-            <li><span class="wp-step-n">2</span><span class="wp-step-t">{wt('webPush.iosStep2')}</span></li>
-            <li><span class="wp-step-n">3</span><span class="wp-step-t">{wt('webPush.iosStep3')}</span></li>
-          </ol>
         </BottomSheet>
       )}
       {sheet === 'install' && (
@@ -389,11 +355,7 @@ export function WebPushRow({ uid, env, iosStandalone, uiPublic, mobile, onReport
           <button type="button" class="wp-skip" onClick={() => setSheet('none')}>{wt('webPush.skip')}</button>
         </BottomSheet>
       )}
-      {pwaStep !== 'none' && (
-        <Suspense fallback={null}>
-          <PwaModals step={pwaStep} onChangeStep={setPwaStep} />
-        </Suspense>
-      )}
+      {storeModal}
     </>
   );
 }

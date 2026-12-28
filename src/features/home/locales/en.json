@@ -24,7 +24,7 @@
   "more": "See more",
   "recentTitle": "Recent activities",
   "pwaFab": {
-    "label": "Add to Home Screen",
+    "label": "Get the app",
     "hint": "Install the app for event alerts",
     "pushLabel": "Turn on notifications",
     "pushHint": "Turn on alerts for event news"

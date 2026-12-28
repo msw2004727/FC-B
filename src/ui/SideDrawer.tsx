@@ -52,17 +52,12 @@ import {
 } from '@/data/stealth';
 import {
   copyTextToClipboard,
-  getDeferredInstallPrompt,
-  clearDeferredInstallPrompt,
   initPwaInstallListener,
-  isStandalonePwa,
 } from '@/features/pwa/pwa-install';
-import { PwaModals, type PwaModalStep } from '@/features/pwa/PwaModals';
-import { isIosApp } from '@/core/android-app';
+import { useStoreModal } from '@/features/app-download/use-store-modal';
+import { isAndroidApp, isIosApp } from '@/core/android-app';
 import { IOS_NOTICE_LABEL } from './ios-notice-label';
 import { canCreateShortcut, createHomeShortcut, knownCanCreateShortcut } from '@/features/pwa/shortcut';
-// 推播列（W5）的「怎麼加入」借用同一份 iPhone 安裝教學彈窗：從這個分塊取，避免 PwaModals 被拆成新的共用分塊、改到首頁主程式。
-export { PwaModals };
 import { GuestAvatarIcon } from './GuestAvatarIcon';
 import { IdentityCrownSvg } from './IdentityCrown';
 import { CaretIcon, GlobeIcon, MoreIcon, ResetIcon, ThemeIcon } from './drawer-foot-icons';
@@ -289,7 +284,7 @@ export function SideDrawer({
   const [pendingLocale, setPendingLocale] = useState<Locale | null>(null);
   const [stealth, setStealth] = useState<boolean>(() => readLocalAdminStealth());
   const [brokenUrls, setBrokenUrls] = useState<ReadonlySet<string>>(() => new Set());
-  const [pwaStep, setPwaStep] = useState<PwaModalStep>('none');
+  const { show: showStore, modal: storeModal } = useStoreModal();
   // 站長 12-01 選 3B：LINE MINI App 內且可加到桌面時，「下載APP」膠囊改成「加到桌面」；其他環境照舊。
   const [shortcutOk, setShortcutOk] = useState(knownCanCreateShortcut);
   const internalTest = useMemo(() => isInternalTestMode(), []);
@@ -542,18 +537,7 @@ export function SideDrawer({
         .catch(() => undefined);
       return;
     }
-    const deferred = getDeferredInstallPrompt();
-    if (deferred) {
-      // 安裝事件只能 prompt() 一次；首頁浮球共用同一個事件，用過就清掉。
-      clearDeferredInstallPrompt();
-      deferred.prompt().catch(() => undefined);
-      deferred.userChoice.catch(() => undefined);
-      return;
-    }
-    if (isStandalonePwa()) {
-      toast.show({ message: lt('你已在使用 APP 版') });
-    }
-    setPwaStep('picker');
+    showStore();
   };
 
   const handleMenuItemClick = (entry: DrawerMenuEntry): void => {
@@ -856,7 +840,7 @@ export function SideDrawer({
                 </svg>
               </button>
               <div class="drawer-action-stack">
-                {!isIosApp() && (
+                {!isIosApp() && !isAndroidApp() && (
                   <button
                     type="button"
                     class="drawer-pwa-btn"
@@ -1142,8 +1126,8 @@ export function SideDrawer({
         </div>
       )}
 
-      {/* M-030 / M-031：PWA 系統選擇與教學彈窗 */}
-      <PwaModals step={pwaStep} onChangeStep={setPwaStep} />
+      {/* 「下載APP」彈窗（站長 2026-12-28，取代 M-030／M-031 的 PWA 系統選擇與教學） */}
+      {storeModal}
     </div>,
     document.body,
   );

@@ -6,12 +6,7 @@ const qaState = vi.hoisted(() => ({ value: { persona: 'memberA', agent: null } a
 vi.mock('@/features/qa-login/data/qa-session', () => ({
   useQaSession: (uid: string | null) => (uid === null ? null : qaState.value),
 }));
-vi.mock('@/data/liff-init', () => ({ getReadyLiff: vi.fn(() => null) }));
-vi.mock('@/ui/SideDrawer', () => ({
-  PwaModals: ({ step }: { step: string }) => <div data-testid="pwa-modal" data-step={step} />,
-}));
 
-import { getReadyLiff } from '@/data/liff-init';
 import { setLocale } from '@/i18n/i18n';
 import { toast } from '@/ui/Toast';
 import { WEB_PUSH_VAPID_KEY_ID } from './config';
@@ -19,7 +14,7 @@ import { _resetWebPushFlowsForTest, _setWebPushDepsForTest } from './flows';
 import { _resetWebPushDictForTest } from './i18n';
 import { clearWebPushRecord, hash32, writeWebPushRecord } from './store';
 import { fakeWorld, trackedSub, type FakeWorld } from './test-fakes';
-import { WebPushRow, withOpenExternalBrowser, type WebPushReport } from './WebPushRow';
+import { WebPushRow, type WebPushReport } from './WebPushRow';
 import { _setDeferredInstallPromptForTest, type BeforeInstallPromptEvent } from '@/features/pwa/pwa-install';
 import { WebPushCallError } from './wp-callables';
 
@@ -51,6 +46,12 @@ function reporter(): { fn: (r: WebPushReport | null) => void; last: () => WebPus
 
 function sheetOf(): HTMLElement | null {
   return document.querySelector('.wp-sheet');
+}
+
+/** 「下載 App」彈窗已開，底下的面板已收起。 */
+async function storeModal(): Promise<void> {
+  await waitFor(() => expect(document.querySelector('.store-modal[open]')).not.toBeNull());
+  expect(sheetOf()).toBeNull();
 }
 
 beforeEach(async () => {
@@ -167,6 +168,19 @@ describe('U 推播列', () => {
     await waitFor(() => expect(sheetOf()).toBeNull());
   });
 
+  it('手機：安裝那一步改開「下載 App」彈窗，不跳原生安裝（站長 12-28）', async () => {
+    use(fakeWorld());
+    const prompt = vi.fn(() => Promise.resolve());
+    _setDeferredInstallPromptForTest({ prompt, userChoice: Promise.resolve({ outcome: 'accepted', platform: 'web' }) } as unknown as BeforeInstallPromptEvent);
+    const { container } = render(<WebPushRow uid="u1" env="capable" iosStandalone={false} uiPublic={false} mobile />);
+    await waitFor(() => expect(stateOf(container)).toBe('off'));
+    fireEvent.click(openOf(container));
+    await waitFor(() => expect(sheetOf()).not.toBeNull());
+    fireEvent.click(sheetOf()!.querySelector('.wp-step-b')!);
+    await storeModal();
+    expect(prompt).not.toHaveBeenCalled();
+  });
+
   it('安裝面板第一步「允許通知」只有打勾，不再重複「已完成」', async () => {
     use(fakeWorld());
     _setDeferredInstallPromptForTest({ prompt: vi.fn(() => Promise.resolve()), userChoice: Promise.resolve({ outcome: 'accepted', platform: 'web' }) } as unknown as BeforeInstallPromptEvent);
@@ -242,49 +256,32 @@ describe('U 推播列', () => {
     expect(ios.container.querySelector('.wp-hint.warn > span')?.textContent).toBe('設定 → 通知 → ToosterX → 允許');
   });
 
-  it('L1／L2：按「開啟」出選項面板；用外部瀏覽器同步開啟（Mini App 走 liff.openWindow）；未綁定才有「改收 LINE 通知」', () => {
+  it.each(['line-android', 'line-ios'] as const)('L1／L2 %s：按「開啟」出選項面板；「下載 App」開彈窗並收起面板；未綁定才有「改收 LINE 通知」', async (env) => {
     use(fakeWorld());
-    const assign = vi.fn();
-    const loc = window.location;
-    Object.defineProperty(window, 'location', { configurable: true, value: { ...loc, href: 'https://toosterx.com/profile#x', assign } });
-    try {
-      const bind = vi.fn();
-      const a = render(<WebPushRow uid="u1" env="line-android" iosStandalone={false} uiPublic={false} onBindLine={bind} />);
-      expect(a.container.querySelector('.wp-row .line-notify-sub')?.textContent).toBe('LINE 裡收不到通知');
-      fireEvent.click(openOf(a.container));
-      const opts = sheetOf()!.querySelectorAll('.wp-opt');
-      expect(opts).toHaveLength(2);
-      expect(opts[0]!.classList.contains('is-rec')).toBe(true);
-      expect(opts[0]!.textContent).toContain('用 Chrome 開啟');
-      fireEvent.click(opts[0]!);
-      expect(assign).toHaveBeenCalledWith('https://toosterx.com/profile?openExternalBrowser=1#x');
-      fireEvent.click(openOf(a.container));
-      fireEvent.click(sheetOf()!.querySelectorAll('.wp-opt')[1]!);
-      expect(bind).toHaveBeenCalledTimes(1);
-      cleanup();
-      const openWindow = vi.fn();
-      vi.mocked(getReadyLiff).mockReturnValue({ isInClient: () => true, openWindow } as never);
-      const b = render(<WebPushRow uid="u1" env="line-ios" iosStandalone={false} uiPublic={false} />);
-      fireEvent.click(openOf(b.container));
-      const ib = sheetOf()!.querySelectorAll('.wp-opt');
-      expect(ib).toHaveLength(1);
-      expect(ib[0]!.textContent).toContain('用 Safari 開啟');
-      fireEvent.click(ib[0]!);
-      expect(openWindow).toHaveBeenCalledWith({ url: 'https://toosterx.com/profile#x', external: true });
-    } finally {
-      Object.defineProperty(window, 'location', { configurable: true, value: loc });
-      vi.mocked(getReadyLiff).mockReturnValue(null);
-    }
-    expect(withOpenExternalBrowser('https://a.com/p?x=1')).toBe('https://a.com/p?x=1&openExternalBrowser=1');
+    const bind = vi.fn();
+    const a = render(<WebPushRow uid="u1" env={env} iosStandalone={false} uiPublic={false} onBindLine={bind} />);
+    expect(a.container.querySelector('.wp-row .line-notify-sub')?.textContent).toBe('LINE 裡收不到通知');
+    fireEvent.click(openOf(a.container));
+    const opts = sheetOf()!.querySelectorAll('.wp-opt');
+    expect(opts).toHaveLength(2);
+    expect(opts[0]!.classList.contains('is-rec')).toBe(true);
+    expect(opts[0]!.textContent).toBe('下載 App手機直接跳通知');
+    fireEvent.click(opts[1]!);
+    expect(bind).toHaveBeenCalledTimes(1);
+    fireEvent.click(openOf(a.container));
+    fireEvent.click(sheetOf()!.querySelectorAll('.wp-opt')[0]!);
+    await storeModal();
+    cleanup();
+    const b = render(<WebPushRow uid="u1" env={env} iosStandalone={false} uiPublic={false} />);
+    fireEvent.click(openOf(b.container));
+    expect(sheetOf()!.querySelectorAll('.wp-opt')).toHaveLength(1);
   });
 
-  it('I：按「開啟」出三步驟面板，「圖解」開既有 iPhone 安裝教學（PwaModals ios）', async () => {
+  it('I：iPhone 瀏覽器按「開啟」直接開「下載 App」彈窗（站長 12-28，取代加到主畫面三步驟）', async () => {
     use(fakeWorld());
-    const { container, findByTestId } = render(<WebPushRow uid="u1" env="ios-home" iosStandalone={false} uiPublic={false} />);
+    const { container } = render(<WebPushRow uid="u1" env="ios-home" iosStandalone={false} uiPublic={false} />);
     fireEvent.click(openOf(container));
-    expect(sheetOf()!.querySelectorAll('.wp-steps > li')).toHaveLength(3);
-    fireEvent.click(sheetOf()!.querySelector('.wp-step-b.is-ghost')!);
-    expect((await findByTestId('pwa-modal')).getAttribute('data-step')).toBe('ios');
+    await storeModal();
   });
 
   it('H：沒有 SW 註冊 → 不畫（連分隔線也沒有）', async () => {

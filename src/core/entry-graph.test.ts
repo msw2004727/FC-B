@@ -184,7 +184,7 @@ describe('入口的靜態 import 圖', () => {
     expect(forbidden).toEqual([]);
   });
 
-  it('首頁瘦身：側邊選單（SideDrawer、選單設定、PWA 安裝教學框、隱身切換）不在靜態圖裡，由 LazySideDrawer 在首屏後下載', () => {
+  it('首頁瘦身：側邊選單（SideDrawer、選單設定、下載 App 彈窗、隱身切換）不在靜態圖裡，由 LazySideDrawer 在首屏後下載', () => {
     const visited = new Set<string>();
     const recordingIo: GraphIo = {
       read: (file) => {
@@ -201,7 +201,7 @@ describe('入口的靜態 import 圖', () => {
     // 開站就要接住 beforeinstallprompt：pwa-install 仍在靜態圖
     expect(visited).toContain('src/features/pwa/pwa-install.ts');
     const forbidden = [...visited].filter((f) =>
-      /^src\/(ui\/(SideDrawer\.tsx|drawer-menu\.ts)|features\/pwa\/PwaModals\.tsx|data\/stealth\.ts)$/.test(f),
+      /^src\/(ui\/(SideDrawer\.tsx|drawer-menu\.ts)|features\/app-download\/[\w-]+\.tsx?|data\/stealth\.ts)$/.test(f),
     );
     expect(forbidden).toEqual([]);
   });

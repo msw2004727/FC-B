@@ -1,4 +1,4 @@
-// 首頁「加到主畫面」浮球（延後 chunk）：站長 2026-11-25 看過第三版預覽同意，顧問 §3.733 放行施工。
+// 首頁「下載 App」浮球（延後 chunk；原「加到主畫面」）：站長 2026-11-25 看過第三版預覽同意，顧問 §3.733 放行施工。
 // 主程式只排程下載本檔（PwaInstallFabLoader），顯示判斷、浮球、安裝提示泡泡都在這裡。
 import './pwa-install-fab.css';
 import type { JSX } from 'preact';
@@ -7,15 +7,14 @@ import { createPortal } from 'preact/compat';
 import { useLocation } from 'preact-iso';
 import { t, useT } from '@/i18n/i18n';
 import {
-  clearDeferredInstallPrompt,
   getDeferredInstallPrompt,
   initPwaInstallListener,
   isStandalonePwa,
 } from '@/features/pwa/pwa-install';
-import type { PwaModalStep, PwaModalsProps } from '@/features/pwa/PwaModals';
 import { isLikelyMiniAppUserAgent } from '@/data/login-redirect';
 import { canCreateShortcut } from '@/features/pwa/shortcut';
 import { isIosApp } from '@/core/android-app';
+import { useStoreModal } from '@/features/app-download/use-store-modal';
 
 /** 與 profile/web-push/store.ts 的 WEB_PUSH_STORE_KEY 相同（測試釘住）；不 import，避免把推播模組拉進首頁分塊。 */
 export const WEB_PUSH_RECORD_KEY = 'fcb:webpush:v1';
@@ -36,7 +35,7 @@ export type PwaFabDecision = 'show' | 'hide' | 'wait-install-event';
  * 顯示判斷（純函式）：站長 2026-11-26「點了不消失，確認開了推播才隱藏」（取代原本已安裝／點過就收）。
  * - 這個瀏覽器已開推播：不顯示。
  * - 從主畫面 App 開啟（還沒開推播）：顯示，點了帶去「我的」開通知。
- * - 手機（含 LINE 內建瀏覽器）：顯示，點了開教學或原生安裝。
+ * - 手機（含 LINE 內建瀏覽器）：顯示，點了開「下載 App」彈窗。
  * - 電腦一般分頁：只有攔到原生安裝事件（一鍵安裝）才顯示；還沒攔到就等事件。
  */
 export function decidePwaFab(env: PwaFabEnv): PwaFabDecision {
@@ -216,14 +215,11 @@ export function showPwaFabHintWhenFree(text?: string): () => void {
   };
 }
 
-type ModalsComponent = (props: PwaModalsProps) => JSX.Element | null;
-
 /** 從主畫面 App 點浮球：到「我的」並直接展開通知區（ProfilePage 讀 ?open=line）。 */
 export const PWA_FAB_PUSH_ROUTE = '/profile?open=line';
 
 export function PwaInstallFab(): JSX.Element | null {
-  const [step, setStep] = useState<PwaModalStep>('none');
-  const [Modals, setModals] = useState<ModalsComponent | null>(null);
+  const { show, modal } = useStoreModal();
   const tr = useT();
   const { route } = useLocation();
   // 已裝好（主畫面 App 開啟，或這個分頁剛收到 appinstalled）：改成「開啟通知」，點了帶去開通知。
@@ -248,31 +244,13 @@ export function PwaInstallFab(): JSX.Element | null {
 
   if (typeof document === 'undefined') return null;
 
-  const openGuide = async (): Promise<void> => {
-    setStep('picker');
-    if (Modals) return;
-    try {
-      const m = await import('@/features/pwa/PwaModals');
-      setModals(() => m.PwaModals);
-    } catch {
-      setStep('none');
-    }
-  };
-
-  // 點了不消失（站長 2026-11-26）：已安裝 App 帶去開通知；瀏覽器有原生安裝事件就跳原生視窗，否則開教學（電腦也開）。
+  // 已從主畫面 App 開啟：維持帶去開通知；其他情況開「下載 App」彈窗（站長 2026-12-28，取代原生安裝與加到主畫面教學）。
   const onClick = (): void => {
     if (standalone) {
       route(PWA_FAB_PUSH_ROUTE);
       return;
     }
-    const deferred = getDeferredInstallPrompt();
-    if (deferred) {
-      clearDeferredInstallPrompt();
-      deferred.prompt().catch(() => undefined);
-      deferred.userChoice.catch(() => undefined);
-      return;
-    }
-    void openGuide();
+    show();
   };
 
   return (
@@ -289,7 +267,7 @@ export function PwaInstallFab(): JSX.Element | null {
         </button>,
         document.body,
       )}
-      {Modals ? <Modals step={step} onChangeStep={setStep} /> : null}
+      {modal}
     </>
   );
 }

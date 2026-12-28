@@ -1,4 +1,4 @@
-// 抽屜頂部膠囊（3B）：可加到桌面時改「加到桌面」並呼叫加到桌面；其他環境維持「下載APP」與 PWA 教學。
+// 抽屜頂部膠囊（3B）：可加到桌面時改「加到桌面」並呼叫加到桌面；其他環境維持「下載APP」，點了開「下載 App」彈窗。
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/preact';
 import { useRef, useState } from 'preact/hooks';
@@ -58,7 +58,7 @@ afterEach(() => {
 });
 
 describe('抽屜加到桌面（3B）', () => {
-  it('不能加入（一般瀏覽器、PWA、未認證）：維持「下載APP」，點了開安裝教學', async () => {
+  it('不能加入（一般瀏覽器、PWA、未認證）：維持「下載APP」，點了開「下載 App」彈窗，選單不跟著關', async () => {
     const btn = await openDrawer();
     expect(btn.textContent).toBe('下載APP');
     await act(async () => {
@@ -66,13 +66,26 @@ describe('抽屜加到桌面（3B）', () => {
       await Promise.resolve();
     });
     expect(api.createHomeShortcut).not.toHaveBeenCalled();
-    expect(document.querySelector('.pwa-modal-overlay.visible')).not.toBeNull();
+    await vi.waitFor(() => expect(document.querySelector('.store-modal[open]')).not.toBeNull());
+    fireEvent.click(document.querySelector('.store-modal .ui-modal__close')!);
+    await vi.waitFor(() => expect(document.querySelector('.store-modal')).toBeNull());
+    expect(document.querySelector('#side-drawer.open')).not.toBeNull();
   });
 
   it('iOS App 內：不顯示下載按鈕，版本號仍在', async () => {
     vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (iPhone; CPU iPhone OS 27_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 ToosterXiOS/1.0');
     expect(await openDrawer()).toBeNull();
     expect(document.getElementById('home-version-tag')).not.toBeNull();
+  });
+
+  it('安卓 App 內：不顯示下載按鈕，版本號仍在', async () => {
+    sessionStorage.setItem('fcb:android-app', '1');
+    try {
+      expect(await openDrawer()).toBeNull();
+      expect(document.getElementById('home-version-tag')).not.toBeNull();
+    } finally {
+      sessionStorage.removeItem('fcb:android-app');
+    }
   });
 
   it('可加入：字改「加到桌面」，點了呼叫加到桌面、不開教學', async () => {
@@ -85,7 +98,7 @@ describe('抽屜加到桌面（3B）', () => {
       await Promise.resolve();
     });
     expect(api.createHomeShortcut).toHaveBeenCalledTimes(1);
-    expect(document.querySelector('.pwa-modal-overlay.visible')).toBeNull();
+    expect(document.querySelector('.store-modal')).toBeNull();
     expect(getToasts().length).toBe(0);
   });
 

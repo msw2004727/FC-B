@@ -24,7 +24,7 @@
   "more": "查看更多",
   "recentTitle": "近期活动",
   "pwaFab": {
-    "label": "添加到主屏幕",
+    "label": "下载 App",
     "hint": "安装 App，活动通知不漏接",
     "pushLabel": "开启通知",
     "pushHint": "开启通知，活动消息不漏接"

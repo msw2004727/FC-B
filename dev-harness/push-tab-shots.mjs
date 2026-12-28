@@ -27,11 +27,14 @@ const SCENES = [
   ['android', 'install', 'android', 'click-install'],
   ['ios', 'off-unbound', 'iphone', 'click-sheet'],
   ['line', 'off-unbound', 'lineAndroid', 'click-sheet'],
+  // 2026-12-28：面板裡的下載／安裝改開「下載 App」彈窗；iPhone 按「開啟」直接出彈窗。
+  ['android-store', 'install', 'android', 'click-store'],
+  ['line-store', 'off-unbound', 'lineAndroid', 'click-store'],
 ];
 const ONLY = process.argv[3] ? new Set(process.argv[3].split(',')) : null;
 const LANGS = process.argv[4] ? process.argv[4].split(',') : ['zh-TW'];
 const ONLY_WIDTHS = process.env.SHOT_WIDTHS ? new Set(process.env.SHOT_WIDTHS.split(',').map(Number)) : null;
-const WIDTHS = { 'main-off': [360, 390, 1280], 'main-on': [360, 390, 1280], 'main-on-more': [360, 390, 1280], android: [360, 390, 1280], ios: [360, 390], line: [360, 390] };
+const WIDTHS = { 'main-off': [360, 390, 1280], 'main-on': [360, 390, 1280], 'main-on-more': [360, 390, 1280], android: [360, 390, 1280], ios: [360, 390], line: [360, 390], 'android-store': [360, 390], 'line-store': [360, 390] };
 
 await mkdir(OUT, { recursive: true });
 const server = await createServer({ root: ROOT, configFile: join(ROOT, 'dev-harness/vite.webpush-w5.config.ts'), server: { port: 5493, strictPort: false }, logLevel: 'error' });
@@ -67,7 +70,12 @@ async function shoot(name, scene, kind, action, width, theme, lang) {
     await page.waitForSelector('.wp-sheet .wp-step-b', { timeout: 15000 });
   } else if (action === 'click-sheet') {
     await page.click('.wp-block .wp-open');
-    await page.waitForSelector('.wp-sheet', { timeout: 15000 });
+    await page.waitForSelector('.wp-sheet, .store-modal[open]', { timeout: 15000 });
+  } else if (action === 'click-store') {
+    await page.click('.wp-block .wp-open');
+    await page.click('.wp-sheet .wp-step-b, .wp-sheet .wp-opt.is-rec');
+    await page.waitForSelector('.store-modal[open]', { timeout: 15000 });
+    await page.waitForSelector('.wp-sheet', { state: 'detached', timeout: 15000 });
   }
   await page.waitForTimeout(700);
   const check = await page.evaluate(() => {

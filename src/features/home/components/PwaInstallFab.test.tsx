@@ -295,7 +295,7 @@ describe('PwaInstallFab', () => {
   it('掛載後 6 秒出安裝泡泡；卸下時收掉', () => {
     vi.useFakeTimers();
     const { unmount } = render(<PwaInstallFab />);
-    expect(document.querySelector('.pwa-install-fab')?.getAttribute('aria-label')).toBe('加到主畫面');
+    expect(document.querySelector('.pwa-install-fab')?.getAttribute('aria-label')).toBe('下載 App');
     vi.advanceTimersByTime(PWA_FAB_HINT_DELAY_MS - 1);
     expect(document.querySelector('.pwa-install-fab-hint')).toBeNull();
     vi.advanceTimersByTime(1);
@@ -358,60 +358,23 @@ describe('PwaInstallFab', () => {
     expect(document.querySelector('.pwa-install-fab-hint')).toBeNull();
   });
 
-  it('有安裝事件：點了跳原生安裝、事件清掉；接受安裝後浮球仍保留（站長 11-26：開推播才隱藏）', async () => {
-    const ev = fakeInstallEvent('accepted');
-    _setDeferredInstallPromptForTest(ev);
+  it.each([
+    ['iPhone', IPHONE, false],
+    ['安卓、有安裝事件', ANDROID, true],
+    ['電腦、有安裝事件', DESKTOP, true],
+  ])('%s：點了開「下載 App」彈窗，不跳原生安裝、浮球保留、關掉可再開（站長 12-28）', async (_name, ua, hasEvent) => {
+    stubUa(ua);
+    const ev = fakeInstallEvent();
+    if (hasEvent) _setDeferredInstallPromptForTest(ev);
     render(<PwaInstallFab />);
-    await act(async () => {
+    for (let i = 0; i < 2; i += 1) {
       fireEvent.click(document.querySelector('.pwa-install-fab')!);
-      await Promise.resolve();
-    });
-    expect(ev.prompt).toHaveBeenCalledTimes(1);
-    expect(readPwaFabEnv().hasInstallEvent).toBe(false);
-    expect(document.querySelector('.pwa-install-fab')).not.toBeNull();
-    expect(document.getElementById('pwa-system-picker')).toBeNull();
-  });
-
-  it('沒有安裝事件：手機點了打開安裝教學（選系統）', async () => {
-    stubUa('Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1');
-    render(<PwaInstallFab />);
-    await act(async () => {
-      fireEvent.click(document.querySelector('.pwa-install-fab')!);
-      await new Promise((r) => setTimeout(r, 50));
-    });
-    await vi.waitFor(() => expect(document.getElementById('pwa-system-picker')).not.toBeNull());
-  });
-
-  it('電腦：原生安裝視窗用掉後浮球保留，再點開系統選擇教學', async () => {
-    stubUa('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/142.0.0.0 Safari/537.36');
-    const ev = fakeInstallEvent('dismissed');
-    _setDeferredInstallPromptForTest(ev);
-    render(<PwaInstallFab />);
-    await act(async () => {
-      fireEvent.click(document.querySelector('.pwa-install-fab')!);
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-    expect(ev.prompt).toHaveBeenCalledTimes(1);
-    expect(document.querySelector('.pwa-install-fab')).not.toBeNull();
-    expect(document.getElementById('pwa-system-picker')).toBeNull();
-    await act(async () => {
-      fireEvent.click(document.querySelector('.pwa-install-fab')!);
-      await new Promise((r) => setTimeout(r, 50));
-    });
-    expect(ev.prompt).toHaveBeenCalledTimes(1);
-    await vi.waitFor(() => expect(document.getElementById('pwa-system-picker')).not.toBeNull());
-  });
-
-  it('手機：原生安裝視窗被關掉後浮球保留', async () => {
-    stubUa('Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 Chrome/142.0.0.0 Mobile Safari/537.36');
-    _setDeferredInstallPromptForTest(fakeInstallEvent('dismissed'));
-    render(<PwaInstallFab />);
-    await act(async () => {
-      fireEvent.click(document.querySelector('.pwa-install-fab')!);
-      await Promise.resolve();
-      await Promise.resolve();
-    });
+      await vi.waitFor(() => expect(document.querySelector('.store-modal[open]')).not.toBeNull());
+      fireEvent.click(document.querySelector('.store-modal .ui-modal__close')!);
+      await vi.waitFor(() => expect(document.querySelector('.store-modal')).toBeNull());
+    }
+    expect(ev.prompt).not.toHaveBeenCalled();
+    expect(readPwaFabEnv().hasInstallEvent).toBe(hasEvent);
     expect(document.querySelector('.pwa-install-fab')).not.toBeNull();
   });
 
@@ -420,7 +383,7 @@ describe('PwaInstallFab', () => {
     await act(async () => {
       await setLocale('en');
     });
-    expect(document.querySelector('.pwa-install-fab')?.getAttribute('aria-label')).not.toBe('加到主畫面');
+    expect(document.querySelector('.pwa-install-fab')?.getAttribute('aria-label')).not.toBe('下載 App');
   });
 
   it('收到 appinstalled 後浮球仍保留，改成「開啟通知」', async () => {
@@ -450,7 +413,7 @@ describe('PwaInstallFab', () => {
       fireEvent.click(fab);
     });
     expect(location.pathname + location.search).toBe(PWA_FAB_PUSH_ROUTE);
-    expect(document.getElementById('pwa-system-picker')).toBeNull();
+    expect(document.querySelector('.store-modal')).toBeNull();
     history.replaceState(null, '', '/');
   });
 });

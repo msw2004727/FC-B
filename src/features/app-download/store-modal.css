@@ -1,0 +1,107 @@
+/* 毛玻璃只放在卡片上；遮罩不加模糊、不做整層淡入（外層有 opacity 動畫時，卡片的模糊會先消失再跳出來）。 */
+.ui-modal.store-modal {
+  background: rgba(15, 23, 42, .28);
+  animation: none;
+}
+.ui-modal.store-modal[open] { align-items: center; }
+
+.ui-modal.store-modal .ui-modal__panel {
+  width: calc(100% - 32px);
+  max-width: 352px;
+  border-radius: 24px;
+  background: rgba(255, 255, 255, .94); /* 不支援毛玻璃時的底色 */
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .7), inset 0 1px 0 #fff, 0 24px 60px -16px rgba(15, 23, 42, .45);
+  animation: ui-fade-in var(--ui-dur-base) var(--ui-ease);
+}
+[data-theme="dark"] .ui-modal.store-modal { background: rgba(0, 0, 0, .45); }
+[data-theme="dark"] .ui-modal.store-modal .ui-modal__panel {
+  background: rgba(28, 35, 50, .95);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14), inset 0 1px 0 rgba(255, 255, 255, .22), 0 24px 60px -16px rgba(0, 0, 0, .8);
+}
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  .ui-modal.store-modal .ui-modal__panel {
+    background: linear-gradient(160deg, rgba(255, 255, 255, .86), rgba(255, 255, 255, .7));
+    -webkit-backdrop-filter: blur(22px) saturate(1.6);
+    backdrop-filter: blur(22px) saturate(1.6);
+  }
+  [data-theme="dark"] .ui-modal.store-modal .ui-modal__panel {
+    background: linear-gradient(160deg, rgba(48, 58, 80, .86), rgba(22, 28, 41, .76));
+  }
+}
+
+.ui-modal.store-modal .ui-modal__header {
+  display: block;
+  padding: 28px 48px 0;
+  border: 0;
+  background: transparent;
+  text-align: center;
+}
+.ui-modal.store-modal .ui-modal__title {
+  font-size: 1.05rem;
+  white-space: nowrap;
+}
+.ui-modal.store-modal .ui-modal__close {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 44px;
+  height: 44px;
+}
+.ui-modal.store-modal .ui-modal__close:focus-visible { outline-offset: -5px; }
+.ui-modal.store-modal .ui-modal__panel:focus-visible { outline: none; }
+.ui-modal.store-modal .ui-modal__body { padding: 20px 16px 28px; overflow: visible; }
+
+/* 徽章等比縮放：--h 是徽章高，--apple 是 App Store 原圖的寬高比（各語不同）。 */
+.store-modal__btns {
+  --h: 48px;
+  --apple: 2.7213;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+}
+.store-modal__btns.is-en, .store-modal__btns.is-th, .store-modal__btns.is-vi { --apple: 2.9916; }
+.store-modal__btns.is-ko { --h: 44px; --apple: 3.2425; } /* 韓文徽章最寬，縮到 44px 才排得下同一列 */
+.store-modal__btn {
+  flex: none;
+  position: relative;
+  height: var(--h);
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  cursor: pointer;
+  transition: transform var(--ui-dur-fast) var(--ui-ease);
+}
+.store-modal__btn:active { transform: scale(.97); }
+.store-modal__btn:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 3px; }
+.store-modal__btn img { display: block; max-width: none; opacity: 1; }
+.is-apple, .is-apple img { width: calc(var(--h) * var(--apple)); height: var(--h); }
+/* Google 原圖自帶透明留白：原圖不動，只把留白推到框外。646×250 內的徽章，英文是 564×168（四邊各 41），其他語言是 646×192（上下各 29）。 */
+.is-google { width: calc(var(--h) * 3.365); }
+.is-google img {
+  position: absolute;
+  width: calc(var(--h) * 3.3646);
+  height: calc(var(--h) * 1.3021);
+  left: 0;
+  top: calc(var(--h) * -.151);
+}
+.is-en .is-google img {
+  width: calc(var(--h) * 3.8452);
+  height: calc(var(--h) * 1.4881);
+  left: calc(var(--h) * -.244);
+  top: calc(var(--h) * -.244);
+}
+
+@media (max-width: 374px) {
+  .ui-modal.store-modal .ui-modal__body { padding-left: 12px; padding-right: 12px; }
+  .store-modal__btns { --h: 44px; }
+}
+/* 最窄手機＋大字級：泰文、越南文標題才不會碰到關閉鈕 */
+@media (max-width: 339px) {
+  .ui-modal.store-modal .ui-modal__title { font-size: .9rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-modal.store-modal .ui-modal__panel { animation: none; }
+  .store-modal__btn { transition: none; }
+}
