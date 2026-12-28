@@ -10,7 +10,7 @@ import {
   waitForChunkReloadCancelled,
 } from './chunk-reload';
 import { _resetFailedPreloadsForTest, installFailedPreloadRecorder } from './failed-preloads';
-import { REFRESH_TIMEOUT_MS, _resetRefreshReloadForTest, _setRefreshReloadForTest } from './refresh-reload';
+import { AUTO_REFRESH_TIMEOUT_MS, REFRESH_TIMEOUT_MS, _resetRefreshReloadForTest, _setRefreshReloadForTest } from './refresh-reload';
 import { _resetReloadSafetyForTest, canReloadAfterChunkFailure } from './reload-safety';
 import * as reloadSafety from './reload-safety';
 import { _resetRouteLoadingForTest } from './route-loading';
@@ -30,7 +30,7 @@ describe('停滯計時器常數界限', () => {
   it('RELOAD_STALL_MS >= 5 秒、REFRESH_TIMEOUT_MS > 0，且兩者相加 < 60 秒窗', () => {
     expect(RELOAD_STALL_MS).toBeGreaterThanOrEqual(5_000);
     expect(REFRESH_TIMEOUT_MS).toBeGreaterThan(0);
-    expect(REFRESH_TIMEOUT_MS + RELOAD_STALL_MS).toBeLessThan(60_000);
+    expect(AUTO_REFRESH_TIMEOUT_MS + RELOAD_STALL_MS).toBeLessThan(60_000);
   });
 });
 
@@ -471,7 +471,7 @@ describe('甲案：等待後只重查同一頁與使用者正在做的事', () =
     expect(document.getElementById('sw-reload-deferred-prompt')).toBeNull();
   });
 
-  it('等待中換頁：不重整、出提示', async () => {
+  it('等待中換頁：取消排程、不重整，也不在新頁面出提示', async () => {
     recordModulepreload('/assets/leave.js');
     const { fetchMock, resolveAll } = holdFetch();
     vi.stubGlobal('fetch', fetchMock);
@@ -487,9 +487,10 @@ describe('甲案：等待後只重查同一頁與使用者正在做的事', () =
     history.replaceState(null, '', '/teams/t1');
     settled();
     resolveAll();
-    await vi.waitFor(() => expect(document.getElementById('sw-reload-deferred-prompt')?.dataset.mode).toBe('chunk'));
+    // 取代：原本會出提示；等待上限改 10 秒後，使用者多半已在別的正常頁面（顧問 2026-12-28）。
+    await vi.waitFor(() => expect(isChunkReloadScheduled()).toBe(false));
     expect(reload).not.toHaveBeenCalled();
-    expect(document.querySelectorAll('#sw-reload-deferred-prompt')).toHaveLength(1);
+    expect(document.getElementById('sw-reload-deferred-prompt')).toBeNull();
   });
 
   it('不安全頁的提示框手動重整：刷新後 reload 一次，提示不重複', async () => {
@@ -614,7 +615,7 @@ describe('甲案：等待後只重查同一頁與使用者正在做的事', () =
       await Promise.resolve();
       expect(cancelled).toBe(false);
 
-      const total = REFRESH_TIMEOUT_MS + RELOAD_STALL_MS;
+      const total = AUTO_REFRESH_TIMEOUT_MS + RELOAD_STALL_MS;
       await vi.advanceTimersByTimeAsync(total - 1);
       expect(cancelled).toBe(false);
       expect(isChunkReloadScheduled()).toBe(true);
@@ -660,7 +661,7 @@ describe('甲案：等待後只重查同一頁與使用者正在做的事', () =
       expect(cancelled).toBe(true);
       await pending;
 
-      await vi.advanceTimersByTimeAsync(REFRESH_TIMEOUT_MS + RELOAD_STALL_MS);
+      await vi.advanceTimersByTimeAsync(AUTO_REFRESH_TIMEOUT_MS + RELOAD_STALL_MS);
       expect(document.getElementById('sw-reload-deferred-prompt')).toBeNull();
       expect(isChunkReloadScheduled()).toBe(false);
     } finally {
@@ -695,7 +696,7 @@ describe('甲案：等待後只重查同一頁與使用者正在做的事', () =
       expect(document.querySelectorAll('#sw-reload-deferred-prompt')).toHaveLength(1);
       expect(document.getElementById('sw-reload-deferred-prompt')?.dataset.mode).toBe('chunk');
 
-      await vi.advanceTimersByTimeAsync(REFRESH_TIMEOUT_MS + RELOAD_STALL_MS);
+      await vi.advanceTimersByTimeAsync(AUTO_REFRESH_TIMEOUT_MS + RELOAD_STALL_MS);
       expect(promptSpy).toHaveBeenCalledTimes(1);
       expect(document.querySelectorAll('#sw-reload-deferred-prompt')).toHaveLength(1);
       expect(reload).not.toHaveBeenCalled();
@@ -752,7 +753,7 @@ describe('甲案：等待後只重查同一頁與使用者正在做的事', () =
       expect(reload).toHaveBeenCalledTimes(1);
       expect(document.getElementById('sw-reload-deferred-prompt')).toBeNull();
 
-      await vi.advanceTimersByTimeAsync(REFRESH_TIMEOUT_MS + RELOAD_STALL_MS);
+      await vi.advanceTimersByTimeAsync(AUTO_REFRESH_TIMEOUT_MS + RELOAD_STALL_MS);
       expect(document.getElementById('sw-reload-deferred-prompt')?.dataset.mode).toBe('chunk');
       expect(isChunkReloadScheduled()).toBe(false);
     } finally {

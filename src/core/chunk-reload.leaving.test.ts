@@ -10,7 +10,7 @@ import {
 } from './chunk-reload';
 import { _resetFailedPreloadsForTest } from './failed-preloads';
 import { LEAVING_MS, SIGN_IN_HOLD_MS, _resetLeavingForTest, holdForSignIn, isLeaving, leavingEnded, markLeaving, mustDeferReload } from './leaving';
-import { REFRESH_TIMEOUT_MS, _resetRefreshReloadForTest, _setRefreshReloadForTest, refreshThenReload } from './refresh-reload';
+import { AUTO_REFRESH_TIMEOUT_MS, REFRESH_TIMEOUT_MS, _resetRefreshReloadForTest, _setRefreshReloadForTest, refreshThenReload } from './refresh-reload';
 import { _resetReloadSafetyForTest } from './reload-safety';
 import { _resetRouteLoadingForTest } from './route-loading';
 
@@ -162,9 +162,9 @@ describe('離站中的程式檔載入失敗', () => {
     await vi.advanceTimersByTimeAsync(2_000);
     markLeaving();
     release();
-    await vi.advanceTimersByTimeAsync(5_000);
+    await vi.advanceTimersByTimeAsync(8_500);
     markLeaving();
-    await vi.advanceTimersByTimeAsync(LEAVING_MS - 1); // 已過 13 秒的停滯時間
+    await vi.advanceTimersByTimeAsync(LEAVING_MS - 1); // 已過 20 秒的停滯時間
     expect(prompt()).toBeNull();
     expect(isChunkReloadScheduled()).toBe(true);
     await vi.advanceTimersByTimeAsync(1);
@@ -178,7 +178,7 @@ describe('離站中的程式檔載入失敗', () => {
 
   it('重整已呼叫但頁面沒換掉、之後才離站也沒成：離站結束後仍取消排程並出提示', async () => {
     expect(fail()).toBe(true);
-    await vi.advanceTimersByTimeAsync(8_000);
+    await vi.advanceTimersByTimeAsync(12_000);
     expect(reload).toHaveBeenCalledTimes(1);
     markLeaving();
     await vi.advanceTimersByTimeAsync(LEAVING_MS - 1);

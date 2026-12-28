@@ -11,7 +11,7 @@ import { LEAVING_MS, _resetLeavingForTest, markLeaving } from '@/core/leaving';
 import { isModuleLoadFailure } from '@/core/module-load-error';
 import { _resetForTest, registerFeatures } from '@/core/feature-registry';
 import type { FeatureManifest } from '@/core/feature-types';
-import { FAILED_WAIT_MS, REFRESH_TIMEOUT_MS, _resetRefreshReloadForTest, _setRefreshReloadForTest, refreshThenReload } from '@/core/refresh-reload';
+import { AUTO_REFRESH_TIMEOUT_MS, FAILED_WAIT_MS, REFRESH_TIMEOUT_MS, _resetRefreshReloadForTest, _setRefreshReloadForTest, refreshThenReload } from '@/core/refresh-reload';
 import { _resetReloadSafetyForTest, showChunkFailurePrompt, showReloadBusyToast } from '@/core/reload-safety';
 import { _resetRouteLoadingForTest } from '@/core/route-loading';
 import { _resetSubmitGuardForTest, beginSubmitting } from '@/core/submit-guard';
@@ -724,7 +724,7 @@ describe('App：等待後不能重整，路由改顯示錯誤畫面', () => {
       expect(isChunkReloadScheduled()).toBe(true);
       expect(prompt()).toBeNull();
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(REFRESH_TIMEOUT_MS + RELOAD_STALL_MS);
+        await vi.advanceTimersByTimeAsync(AUTO_REFRESH_TIMEOUT_MS + RELOAD_STALL_MS);
       });
       expect(container.querySelector('.error-fallback[role="alert"]')).not.toBeNull();
       expect(isChunkReloadScheduled()).toBe(false);
@@ -768,7 +768,7 @@ describe('App：等待後不能重整，路由改顯示錯誤畫面', () => {
       expect(container.querySelector('.error-fallback[role="alert"]')).toBeNull();
 
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(REFRESH_TIMEOUT_MS + RELOAD_STALL_MS);
+        await vi.advanceTimersByTimeAsync(AUTO_REFRESH_TIMEOUT_MS + RELOAD_STALL_MS);
       });
       expect(container.querySelector('.error-fallback[role="alert"]')).not.toBeNull();
       expect(isChunkReloadScheduled()).toBe(false);
@@ -821,7 +821,7 @@ describe('App：等待後不能重整，路由改顯示錯誤畫面', () => {
       expect(prompt()).toBeNull();
 
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(REFRESH_TIMEOUT_MS + RELOAD_STALL_MS);
+        await vi.advanceTimersByTimeAsync(AUTO_REFRESH_TIMEOUT_MS + RELOAD_STALL_MS);
       });
       expect(prompt()).toBeNull();
       expect(container.querySelector('.error-fallback[role="alert"]')).not.toBeNull();

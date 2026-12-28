@@ -7,7 +7,7 @@
 // 取代：原本不能重載時顯示「有新版本可用」並 preventDefault，文案誤導且呼叫端拿到 undefined。
 
 import { isLeaving, leavingEnded, watchLeaving } from './leaving';
-import { REFRESH_TIMEOUT_MS, refreshThenReload } from './refresh-reload';
+import { AUTO_REFRESH_TIMEOUT_MS, refreshThenReload } from './refresh-reload';
 import { isRouteLoadPending } from './route-load-pending';
 import { isTallyLoading } from './tally';
 import { canReloadAfterChunkFailure, evaluateReloadSafety, showChunkFailurePrompt, showReloadBusyToast } from './reload-safety';
@@ -105,8 +105,8 @@ function cancelScheduledReload(): void {
 /**
  * 已排重整後若頁面沒換掉，到點取消排程；這次已出過提示就不再出，否則出手動提示。
  * 被擋且已 cancelScheduledReload 時，scheduledAt 不是這次的 now，到點什麼都不做。
- * 延遲是刷新上限＋停滯：reload 一定在排程後 REFRESH_TIMEOUT_MS 內被呼叫
- *（刷新最多 3 秒，之後同步判斷立刻呼叫；合併到手動那一輪時那一輪開始得更早），
+ * 延遲是刷新上限＋停滯：reload 一定在排程後 AUTO_REFRESH_TIMEOUT_MS 內被呼叫
+ *（自動等檔案恢復最多 10 秒，之後同步判斷立刻呼叫；合併到手動那一輪時那一輪最多 3 秒，而且開始得更早），
  * 所以從 reload 起至少再等 RELOAD_STALL_MS。
  * 也涵蓋合併後守門自己的 reload 沒被呼叫；若改成那時才起算，計時器不會啟動，路由會卡住。
  */
@@ -125,7 +125,7 @@ function armReloadStallTimer(now: number, manualReload: () => void): void {
     if (prompted) return;
     showChunkFailurePrompt(manualReload, 'chunk-load');
   };
-  stallTimer = setTimeout(onStall, REFRESH_TIMEOUT_MS + RELOAD_STALL_MS);
+  stallTimer = setTimeout(onStall, AUTO_REFRESH_TIMEOUT_MS + RELOAD_STALL_MS);
 }
 
 /**
@@ -187,11 +187,14 @@ export function installChunkReloadGuard(): void {
       // §3.295(a)：等待後重整前再查一次。頁面與路由條件失敗當下已查過。
       reload: () => {
         void refreshThenReload({
+          auto: true,
           // 等待後重查：同一頁、而且沒有彈窗／輸入中／送出中等（頁面與路由條件失敗當下已查過，路由計數此時已落定，不能再查）。
           canReload: () => location.pathname === path && evaluateReloadSafety({ ignorePageSafety: true }).safe,
           onBlocked: () => {
             // §3.297 P2：等待後不能重整 → 取消排程，之後的失敗回到正常處理；並通知停在載入中的路由改顯示錯誤畫面。
             cancelScheduledReload();
+            // 使用者已經換到別頁：原頁不用救了，不在好的頁面上出提示。
+            if (location.pathname !== path) return;
             prompted = true;
             showChunkFailurePrompt(manualReload, 'chunk-load');
           },

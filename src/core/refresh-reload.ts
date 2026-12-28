@@ -2,14 +2,23 @@
 // §3.320：vite:preloadError 比 link error 早 10～30ms。記錄是空、文件已有候選時先等 FAILED_WAIT_MS 再讀，仍空才刷全部；這段等待算在 REFRESH_TIMEOUT_MS 內。
 // §3.295(a)：等待後重整前再查一次。離線或沒有網址而直接重整的路徑不查（呼叫端剛同步查過）。
 
-import { allPreloadAssetUrls, getFailedPreloads } from './failed-preloads';
+// 自動那一輪（deps.auto，顧問 2026-12-28）：只有一次重載機會，先確認檔案真的恢復再用；手動按的不變。
+// 線上版本和本頁不同＝舊檔已刪，等不到，刷新一輪就重載；版本相同＝暫時缺檔，每秒再抓還沒成功的，全部成功或滿 AUTO_REFRESH_TIMEOUT_MS 才重載。
+// 取代：原本抓完一輪、不看有沒有成功就重載，中斷超過約 1 秒時唯一一次重載會浪費掉。
+
+import { readAppBuildId } from './app-meta';
+import { waitForAssets } from './asset-recovery';
+import { MAX_RECORDED, allPreloadAssetUrls, getFailedPreloads } from './failed-preloads';
 import { leavingEnded, leavingMarks } from './leaving';
 // reload-safety 不 import 本檔，這裡引 showReloadBusyToast 不會循環。
 import { showReloadBusyToast } from './reload-safety';
 import { beginRouteLoading, endRouteLoading } from './route-loading';
 import { isSubmitting } from './submit-guard';
+import { fetchOnlineBuild } from './sw-control';
 
 export const REFRESH_TIMEOUT_MS = 3000;
+/** 自動那一輪從開始到重載的總上限（含每輪刷新與間隔）。 */
+export const AUTO_REFRESH_TIMEOUT_MS = 10_000;
 // 涵蓋實測 10～30 ms 的事件先後差。
 export const FAILED_WAIT_MS = 100;
 
@@ -18,6 +27,10 @@ export interface RefreshReloadDeps {
   fetchImpl?: typeof fetch; // 預設 globalThis.fetch
   timeoutMs?: number; // 預設 REFRESH_TIMEOUT_MS
   online?: () => boolean; // 預設 () => navigator.onLine !== false
+  /** 守門自動重載：等檔案恢復再重載（見檔頭）。使用者自己按的不要帶。 */
+  auto?: boolean;
+  /** 自動那一輪用：線上版本和本頁是否不同。讀不到或格式不對要回 false。 */
+  versionChanged?: () => Promise<boolean>;
   /** 等待結束、真的重整前再查一次；回 false 就不重整。預設：沒有送出中（isSubmitting() 為 false 且沒有 [data-submitting="true"]）。 */
   canReload?: () => boolean;
   /** canReload 回 false 時呼叫，參數是「再試一次」的函式（會重新走 refreshThenReload，帶同樣的 deps）。預設：showReloadBusyToast()。 */
@@ -25,6 +38,8 @@ export interface RefreshReloadDeps {
 }
 
 let inFlight: Promise<void> | null = null;
+/** 進行中的是自動那一輪：使用者自己按時可以取代它。 */
+let inFlightAuto = false;
 /** 測試重置時加一，進行中的那輪看到編號不合就不再 reload、也不清掉新的 inFlight。 */
 let flightId = 0;
 /** 測試替換預設的 location.reload。有傳 deps.reload 時仍用傳入的。 */
@@ -43,7 +58,11 @@ export function _resetRefreshReloadForTest(): void {
 
 /** 不會 reject。沒被擋時 reload 剛好 1 次；等待後不能重整則不 reload、改呼叫 onBlocked。進行中再呼叫：直接回傳同一個 promise，不重複 fetch、不重複 reload。 */
 export function refreshThenReload(deps?: RefreshReloadDeps): Promise<void> {
-  if (inFlight) return inFlight;
+  if (inFlight) {
+    if (!inFlightAuto || deps?.auto) return inFlight;
+    // 自動那一輪還在等檔案時使用者自己按了：作廢自動那一輪（編號不合就不重載、不出提示），馬上改走手動。
+    flightId += 1;
+  }
 
   const myId = flightId;
   let resolveFlight: () => void = () => {};
@@ -51,6 +70,7 @@ export function refreshThenReload(deps?: RefreshReloadDeps): Promise<void> {
     resolveFlight = resolve;
   });
   inFlight = flight;
+  inFlightAuto = deps?.auto === true;
 
   const reload = deps?.reload ?? testReload ?? (() => location.reload());
   let reloaded = false;
@@ -75,7 +95,7 @@ export function refreshThenReload(deps?: RefreshReloadDeps): Promise<void> {
     void refreshThenReload(deps);
   };
 
-  void run(deps, callReload, finish, releaseForRetry, retry);
+  void run(deps, callReload, finish, releaseForRetry, retry, () => myId !== flightId);
   return flight;
 }
 
@@ -85,11 +105,13 @@ async function run(
   finish: () => void,
   releaseForRetry: () => void,
   retry: () => void,
+  stale: () => boolean,
 ): Promise<void> {
   let loadingSeq = 0;
   const marks = leavingMarks();
   /** 沒有網址可刷新、或刷新流程丟錯：照舊直接重整，不查 canReload。 */
   let direct = false;
+  let wentOffline = false;
   try {
     try {
       const fetchImpl = deps?.fetchImpl ?? (typeof fetch === 'function' ? (input: RequestInfo | URL, init?: RequestInit) => fetch(input, init) : undefined);
@@ -110,11 +132,24 @@ async function run(
           setTimeout(resolve, FAILED_WAIT_MS);
         });
       }
-      let urls = getFailedPreloads();
+      const max = deps?.auto ? MAX_RECORDED : undefined;
+      let urls = getFailedPreloads(max);
       if (!urls.length) urls = allPreloadAssetUrls();
       if (!urls.length) {
         endRouteLoading(loadingSeq);
         direct = true;
+      } else if (deps?.auto) {
+        const stop = (): boolean => stale() || leavingMarks() !== marks || !online() || !canReloadNow(deps);
+        await waitForAssets({
+          fetchImpl,
+          first: urls,
+          failed: () => getFailedPreloads(max),
+          versionChanged: deps.versionChanged ?? onlineVersionChanged,
+          stop,
+          totalMs: AUTO_REFRESH_TIMEOUT_MS - FAILED_WAIT_MS,
+          roundMs: REFRESH_TIMEOUT_MS,
+        });
+        wentOffline = !online();
       } else {
         await refreshUrls(fetchImpl, urls, Math.max(0, deadline - Date.now()));
       }
@@ -122,11 +157,13 @@ async function run(
       direct = true;
     }
 
+    if (stale()) return;
+
     // 等待期間開始離站（顧問 §3.2078）：不重整，否則會蓋掉使用者要去的頁面；離站沒成才通知呼叫端。
     // 只看「這輪開始之後」的標記：離站卡住時使用者自己按重新載入，仍要能重整。
     const left = leavingMarks() !== marks;
     // §3.295(a)：等待後重整前再查一次
-    if (left || (!direct && !canReloadNow(deps))) {
+    if (left || wentOffline || (!direct && !canReloadNow(deps))) {
       // 不重整時收掉載入提示，不讓它一直掛著。
       endRouteLoading(loadingSeq);
       releaseForRetry();
@@ -186,4 +223,12 @@ async function fetchAsset(fetchImpl: typeof fetch, url: string): Promise<void> {
   } catch {
     // 個別失敗不往外丟。
   }
+}
+
+/** 本頁或線上任一邊讀不到版本時當作相同（仍受總上限）。 */
+async function onlineVersionChanged(): Promise<boolean> {
+  const own = readAppBuildId();
+  if (!own) return false;
+  const online = await fetchOnlineBuild(REFRESH_TIMEOUT_MS);
+  return online !== null && online !== own;
 }

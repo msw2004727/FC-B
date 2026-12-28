@@ -2,6 +2,9 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { _resetChunkReloadGuardForTest, installChunkReloadGuard } from '@/core/chunk-reload';
+import { _resetRefreshReloadForTest, _setRefreshReloadForTest } from '@/core/refresh-reload';
+import { _resetReloadSafetyForTest } from '@/core/reload-safety';
 import { CallableError } from '@/data/callables';
 import { getToasts, toast } from '@/ui/Toast';
 import { EDITABLE_ROLES, viewRoleDoc, type GrantView, type RoleDocs, type RoleView } from '../data/perm-model';
@@ -801,5 +804,35 @@ describe('個別授權回名單', () => {
     expect(mocks.layers.size).toBe(0);
     await openTab('個別授權');
     expect(mocks.layers.size).toBe(0);
+  });
+});
+
+describe('延後的程式檔載入失敗', () => {
+  it('有未儲存的修改：不整頁重載，修改還在，仍可儲存', async () => {
+    const reload = vi.fn();
+    _setRefreshReloadForTest(reload);
+    history.replaceState(null, '', '/admin/roles');
+    installChunkReloadGuard();
+    try {
+      render(<RolesAdminPage />);
+      await openCoach();
+      toggle('掃碼簽到');
+      const off = screen.getByRole('switch', { name: '掃碼簽到' }).getAttribute('aria-checked');
+      const event = new Event('vite:preloadError', { cancelable: true });
+      window.dispatchEvent(event);
+      await new Promise((resolve) => { setTimeout(resolve, 400); });
+      expect(event.defaultPrevented).toBe(false);
+      expect(reload).not.toHaveBeenCalled();
+      expect(screen.getByRole('switch', { name: '掃碼簽到' }).getAttribute('aria-checked')).toBe(off);
+      fireEvent.click(button('查看並儲存'));
+      fireEvent.click(inDialog('儲存'));
+      await waitFor(() => expect(mocks.saveRoles).toHaveBeenCalledTimes(1));
+      expect(mocks.saveRoles.mock.calls[0]![0].changes[0]).toMatchObject({ role: 'coach', disable: ['event.scan'] });
+    } finally {
+      _resetChunkReloadGuardForTest();
+      _resetRefreshReloadForTest();
+      _resetReloadSafetyForTest();
+      history.replaceState(null, '', '/');
+    }
   });
 });

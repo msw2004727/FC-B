@@ -2,7 +2,10 @@
 // 用途：在 document 擷取階段記下載入失敗的 <link>（modulepreload／preload／stylesheet、同源 /assets/*.js|css）。
 // iOS／桌面 WebKit 會把 5xx 的失敗結果帶過 location.reload()；重載前要先刷新這些網址。
 
+/** 手動那一輪一次全發，最多刷新這麼多個。 */
 export const MAX_FAILED = 30;
+/** 記錄上限。整批缺檔時實測一頁會失敗九十多個；自動那一輪要全部確認恢復，漏掉的 WebKit 重載後仍沿用失敗結果。取代：原本只記前 30 個。 */
+export const MAX_RECORDED = 300;
 // 冷開 `/events/<id>` 的同源 /assets/ 預載約 57 個（index.html 24＋開機預載），80 留餘裕。
 // 只收同源 /assets/*.js|css。合格候選超過 MAX_ALL 時回後插入的前 80 個，不回空陣列。
 // 顧問 §3.320 不接受整批不刷：不刷就直接重整，正在載入的路由預載（在文件最後）也得不到刷新。
@@ -40,12 +43,12 @@ function onResourceError(event: Event): void {
   if (!(target instanceof HTMLLinkElement)) return;
   if (!relAllowed(target.rel)) return;
   const href = target.href;
-  if (!href || failedUrls.includes(href) || failedUrls.length >= MAX_FAILED) return;
+  if (!href || failedUrls.includes(href) || failedUrls.length >= MAX_RECORDED) return;
   if (!isRefreshableAssetUrl(href)) return;
   failedUrls.push(href);
 }
 
-/** 在 document 掛一次 capture 'error' 監聽（重複呼叫不重掛）。target 是 HTMLLinkElement 且 rel 為 modulepreload／preload／stylesheet、href 通過 isRefreshableAssetUrl 才記；去重；最多 MAX_FAILED 個。 */
+/** 在 document 掛一次 capture 'error' 監聽（重複呼叫不重掛）。target 是 HTMLLinkElement 且 rel 為 modulepreload／preload／stylesheet、href 通過 isRefreshableAssetUrl 才記；去重；最多 MAX_RECORDED 個。 */
 export function installFailedPreloadRecorder(doc?: Document): void {
   const targetDoc = doc ?? (typeof document === 'undefined' ? undefined : document);
   if (!targetDoc || installed) return;
@@ -54,9 +57,9 @@ export function installFailedPreloadRecorder(doc?: Document): void {
   listeningDoc = targetDoc;
 }
 
-/** 回傳目前記到的網址（複本，不清空）。 */
-export function getFailedPreloads(): string[] {
-  return failedUrls.slice();
+/** 回傳目前記到的網址（複本，不清空），最多 max 個。 */
+export function getFailedPreloads(max = MAX_FAILED): string[] {
+  return failedUrls.slice(0, max);
 }
 
 /** 退回用：rel=modulepreload／preload／stylesheet 且通過 isRefreshableAssetUrl 的 link.href，去重，後插入優先，最多 MAX_ALL 個。 */
