@@ -52,7 +52,7 @@ function canTogglePublic({ context, event, staffTeamIds }: EventDetailHeaderActi
 
 /** 照 A 頁首四個 wrap；編輯按鈕仍由封面輸出。 */
 export function EventDetailHeaderActions(props: EventDetailHeaderActionsProps): JSX.Element | null {
-  const { context, event, eventDocId, staffTeamIds, viewCount } = props;
+  const { context, event, eventDocId, viewCount } = props;
   const [publicValue, setPublicValue] = useState(!!event.isPublic);
   const [saving, setSaving] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
