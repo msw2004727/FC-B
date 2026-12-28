@@ -28,7 +28,7 @@ export default function RolesAdminPage() {
   const [tab, setTab] = useState<Tab>('role');
   const waiting = !viewer.uid ? getLastKnownAuthUid() !== null : !isViewerPermissionsLoaded(viewer);
   const allowed = !!viewer.uid && viewer.role === 'super_admin';
-  return <div class="legacy-ui"><section class="page active" id="page-admin-roles" data-min-role="super_admin">
+  return <div class="legacy-ui rcf-page"><section class="page active" id="page-admin-roles" data-min-role="super_admin">
     <div class="page-header">
       <button type="button" class="back-btn" aria-label="返回" onClick={() => (tab === 'grant' && grantUid ? setGrantUid(null) : goBack())}>
         <svg class="back-btn-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
