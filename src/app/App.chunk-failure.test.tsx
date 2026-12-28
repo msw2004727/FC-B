@@ -81,6 +81,13 @@ beforeAll(() => {
   installChunkReloadGuard();
 });
 
+/** jsdom 的返回是非同步的：等 popstate 真的發生才往下走，免得晚到時換掉後面的網址（或下一個測試的）。 */
+function backAndSettle(): Promise<void> {
+  const popped = new Promise<void>((resolve) => { window.addEventListener('popstate', () => resolve(), { once: true }); });
+  window.history.back();
+  return popped;
+}
+
 describe('App：活動詳情 chunk 載入失敗（自動重載被擋或已用過）', () => {
 
   beforeEach(() => {
@@ -358,7 +365,7 @@ describe('App：從首頁點進活動詳情時 chunk 失敗', () => {
     expect(attempts).toBe(1);
     // 重載沒生效、使用者回列表再點進來：停在載入中的 lazy 沒留在快取，會再呼叫一次 load（Flash 差異審 P2）。
     // 只驗「會再呼叫」；真實瀏覽器裡這次是否成功取決於同一網址的失敗結果是否被沿用（演練 D12），這裡不宣稱。
-    window.history.back();
+    await backAndSettle();
     (await findByTestId('go-detail')).click();
     await waitFor(() => expect(attempts).toBe(2));
   });
@@ -444,9 +451,10 @@ describe('App：路由載入中旗標與背景載入失敗', () => {
     const nav = render(<App />);
     (await nav.findByTestId('go-detail')).click();
     await waitFor(() => expect(isRouteLoadPending()).toBe(true));
-    window.history.back();
+    const settled = backAndSettle();
     release?.();
     await waitFor(() => expect(isRouteLoadPending()).toBe(false));
+    await settled;
   });
 });
 
@@ -459,8 +467,6 @@ describe('App：等待後不能重整，路由改顯示錯誤畫面', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     reported.mockClear();
     sessionStorage.clear();
-    // jsdom 的返回是非同步的：等上一個測試的 popstate 落定，免得換掉這個測試的網址。
-    await new Promise((resolve) => { setTimeout(resolve, 30); });
     window.history.replaceState({}, '', '/events/e1');
   });
 
