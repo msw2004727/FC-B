@@ -351,11 +351,15 @@ describe('開頁必要檔載入失敗', () => {
     expect(p.loc.reload).toHaveBeenCalledTimes(1);
   });
 
-  it('重抓 3 秒內完全沒回應：有 Service Worker 才自動重載；沒有就留在本頁、不用掉次數，自己按仍會重載', async () => {
+  it('重抓完全沒回應：有 Service Worker 3 秒後自動重載；沒有就等 15 秒後出按鈕、不用掉次數，自己按仍會重載', async () => {
     const hang = (): Promise<never> => new Promise(() => undefined);
     const p = open();
     p.fetchImpl.mockImplementation(hang);
     p.fail();
+    await tick(19_999);
+    expect(btn()).toBeNull();
+    await tick(1);
+    expect(btn()).not.toBeNull();
     await tick(60_000);
     expect(p.loc.reload).not.toHaveBeenCalled();
     expect(sessionStorage.getItem(KEY)?.split(',')[0]).toBe('0');
@@ -370,6 +374,16 @@ describe('開頁必要檔載入失敗', () => {
     expect(q.loc.reload).not.toHaveBeenCalled();
     await tick(1);
     expect(q.loc.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('沒有 Service Worker、7 秒才有回應：照樣自動重載', async () => {
+    const p = open();
+    p.fetchImpl.mockImplementation(() => new Promise((k) => { setTimeout(() => k({ status: 200, blob: () => Promise.resolve('') }), 7000); }));
+    p.fail();
+    await tick(11_999);
+    expect(p.loc.reload).not.toHaveBeenCalled();
+    await tick(1);
+    expect(p.loc.reload).toHaveBeenCalledTimes(1);
   });
 
   it('有回應但內容 3 秒還沒下載完（慢網路）：照樣自動重載', async () => {
