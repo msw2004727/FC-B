@@ -68,13 +68,12 @@ function System({ perm, state, onState, onAction, onOld, onNote }: {
       <div class="wa"><b>{report.warn.length + report.old.length}</b><span>提醒</span></div>
       <div class="on"><b>{report.ok.length}</b><span>正常</span></div>
     </div>
-    <div class="rcf-two"><div>
-      {card('要處理', report.bad)}
-      {report.old.length > 0 && <div class="rcf-card"><h4>舊功能還開著</h4>{report.old.map(row => (
-        <Row key={row.target + row.id} mark="wa" title={row.name} detail={`新站沒入口，後端仍有效　${row.codes.length} 項`}>
-          <button type="button" class="rcf-btn acc" onClick={() => onOld(row)}>查看並關閉</button></Row>))}</div>}
-      {card('檢查範圍', report.ok)}
-    </div><div>{card('提醒', report.warn)}</div></div>
+    {card('要處理', report.bad)}
+    {report.old.length > 0 && <div class="rcf-card"><h4>舊功能還開著</h4>{report.old.map(row => (
+      <Row key={row.target + row.id} mark="wa" title={row.name} detail={`新站沒入口，後端仍有效　${row.codes.length} 項`}>
+        <button type="button" class="rcf-btn acc" onClick={() => onOld(row)}>查看並關閉</button></Row>))}</div>}
+    {card('檢查範圍', report.ok)}
+    {card('提醒', report.warn)}
     <button type="button" class="outline-btn" onClick={() => { void run(); }}>重新檢查</button>
   </>;
 }

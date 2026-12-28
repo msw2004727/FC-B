@@ -1,6 +1,7 @@
 /* 權限管理頁：只用既有色票與字級變數；間距 4／8／12／16。
+   全站外框最寬 640px，電腦版也用單欄；不要用視窗寬度切多欄。
    一律加 .legacy-ui 前綴，否則會被舊版 button／input 的重設樣式蓋掉。 */
-.legacy-ui .rcf { padding: 0 4px 24px; max-width: 1120px; margin: 0 auto; }
+.legacy-ui .rcf { padding: 0 4px 24px; }
 .legacy-ui .rcf button, .legacy-ui .rcf-dlg button { font-family: inherit; }
 .legacy-ui .rcf-tabs { display: flex; gap: 4px; padding: 4px; margin-bottom: 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-elevated); }
 .legacy-ui .rcf-tabs button { flex: 1; min-height: 36px; border-radius: var(--radius-sm); color: var(--text-secondary); font-size: var(--font-size-body-sm); font-weight: 600; white-space: nowrap; }
@@ -11,7 +12,6 @@
 .legacy-ui .rcf-chip { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--bg-card); color: var(--text-secondary); font-size: var(--font-size-body-sm); font-weight: 600; white-space: nowrap; }
 .legacy-ui .rcf-chip i, .legacy-ui .rcf-line > i { width: 8px; height: 8px; border-radius: 50%; flex: none; }
 .legacy-ui .rcf-chip.on { border-color: var(--accent); background: var(--accent-bg); color: var(--text-primary); font-weight: 700; }
-.legacy-ui .rcf-chip small { display: none; color: var(--text-secondary); font-size: var(--font-size-caption); font-weight: 400; }
 .legacy-ui .rcf-chip em { font-style: normal; color: var(--accent); font-size: var(--font-size-caption); font-weight: 700; }
 .legacy-ui .rcf-seg { display: flex; gap: 8px; margin-bottom: 12px; }
 .legacy-ui .rcf-seg .rcf-chip { flex: 1; }
@@ -95,8 +95,7 @@
 .legacy-ui .rcf-who b { font-size: var(--font-size-body); }
 .legacy-ui .rcf-who small { color: var(--text-secondary); font-size: var(--font-size-caption); }
 .legacy-ui .rcf-cmp { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.legacy-ui .rcf-mh, .legacy-ui .rcf-mh2 { display: none; justify-content: center; flex: none; width: 80px; color: var(--text-secondary); font-size: var(--font-size-body-sm); font-weight: 600; white-space: nowrap; }
-.legacy-ui .rcf-mh2 { display: flex; width: 64px; }
+.legacy-ui .rcf-mh2 { display: flex; justify-content: center; flex: none; width: 64px; color: var(--text-secondary); font-size: var(--font-size-body-sm); font-weight: 600; white-space: nowrap; }
 .legacy-ui .rcf-more { width: 100%; }
 
 .legacy-ui .rcf-ov { position: fixed; inset: 0; z-index: 1200; display: flex; align-items: center; justify-content: center; box-sizing: border-box; padding: 16px; background: var(--overlay); }
@@ -124,25 +123,3 @@
 .legacy-ui .rcf-pick { display: flex; font-size: var(--font-size-body-sm); align-items: center; gap: 12px; min-height: 44px; border-top: 1px solid var(--border); }
 .legacy-ui .rcf-pick:first-child { border-top: 0; }
 .legacy-ui .rcf-pick input { accent-color: var(--accent); }
-
-@media (min-width: 900px) {
-  .legacy-ui .rcf { padding: 8px 12px 32px; }
-  .legacy-ui .rcf-tabs { width: 480px; }
-  .legacy-ui .rcf-seg, .legacy-ui .rcf-stat { width: 360px; }
-  .legacy-ui .rcf .rcf-in { max-width: 480px; }
-  .legacy-ui .rcf-cmp { width: 480px; }
-  .legacy-ui .rcf-main { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 16px; align-items: start; }
-  .legacy-ui .rcf-main .rcf-roles { position: sticky; top: 16px; flex-direction: column; gap: 4px; padding: 8px; background: var(--bg-card); border: 1px solid var(--border); border-radius: 14px; }
-  .legacy-ui .rcf-main .rcf-roles .rcf-chip { justify-content: flex-start; min-height: 44px; border-color: transparent; border-radius: 8px; background: none; }
-  .legacy-ui .rcf-main .rcf-roles .rcf-chip.on { background: var(--accent-bg); }
-  .legacy-ui .rcf-main .rcf-chip small { display: inline; margin-left: auto; }
-  .legacy-ui .rcf-cats { display: block; columns: 2; column-gap: 12px; }
-  .legacy-ui #page-admin-roles .page-header { max-width: 1096px; margin-left: auto; margin-right: auto; }
-  .legacy-ui .rcf-cats .rcf-cat, .legacy-ui .rcf-cats .rcf-card { break-inside: avoid; margin-bottom: 12px; }
-  .legacy-ui .rcf-cats.wide { columns: 1; }
-  .legacy-ui .rcf-mh { display: flex; }
-  .legacy-ui .rcf-wide-hide { display: none; }
-  .legacy-ui .rcf-cats.has-go .rcf-cat-h { padding-right: 36px; }
-  .legacy-ui .rcf-two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; }
-  .legacy-ui .rcf-save { margin: 12px 0 0; bottom: 16px; }
-}

@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CallableError } from '@/data/callables';
@@ -734,4 +736,9 @@ describe('退修：暫停與鎖定', () => {
     expect(screen.queryByText('常用組合')).toBeNull();
     expect(screen.queryByText('期限')).toBeNull();
   });
+});
+
+it('樣式不依視窗寬度切版：頁面在全站外框（最寬 640px）裡，電腦版也是單欄', () => {
+  const css = readFileSync(resolve(__dirname, '../components/roles-config.css'), 'utf8');
+  expect(css).not.toMatch(/@media[^{]*width/);
 });

@@ -88,12 +88,11 @@ function ByRole({ perm, role, onRole, onFill, onNote }: {
     const fixed = rows.filter(item => isFixedFor(item.code, role) && on.has(item.code)).map(item => item.code);
     if (fixed.length) onNote({ title: `${fixed.length} 項關了仍可用`, body: <><CodeLines kind="wa" codes={fixed} /><p>關掉只會藏起按鈕，並沒有收回權限。</p></> });
   };
-  return <div class="rcf-main">
+  return <>
     <div class="rcf-roles">{ROLES.map(item => (
       <button key={item.key} type="button" class={`rcf-chip${item.key === role ? ' on' : ''}`} aria-pressed={item.key === role} onClick={() => onRole(item.key)}>
         <i style={{ background: item.color }} />{item.label}
         {diffSize(perm.pending(item.key)) > 0 && <em>未存</em>}
-        {perm.counts && <small>{(perm.counts[item.key] ?? 0).toLocaleString()} 人</small>}
       </button>
     ))}</div>
     <div>
@@ -118,7 +117,7 @@ function ByRole({ perm, role, onRole, onFill, onNote }: {
       {!locked && <SaveBar changed={changed} onCancel={() => perm.setDraft(role, {})} onReview={() => reviewRole(perm, role, false)} />}
     </div>
     {askBase && <BaselineDialog perm={perm} role={role} onClose={() => setAskBase(false)} />}
-  </div>;
+  </>;
 }
 
 export function SaveBar({ changed, onCancel, onReview }: { changed: number; onCancel: () => void; onReview: () => void }) {
@@ -167,14 +166,12 @@ function ByPerm({ perm }: { perm: Perm }) {
   return <>
     <Search label="搜尋權限" value={query} onInput={setQuery} />
     {!hits.length && <Empty>找不到符合的權限</Empty>}
-    <div class="rcf-cats wide has-go">
+    <div class="rcf-cats">
       {groups.map(({ c, rows }) => <section key={c.id} class="rcf-cat">
-        <div class="rcf-cat-h"><b>{c.name}</b><span class="n" />{ROLES.map(r => <span key={r.key} class="rcf-mh">{r.label}</span>)}</div>
+        <div class="rcf-cat-h"><b>{c.name}</b></div>
         {rows.map(row => <button key={row.item.code} type="button" class="rcf-it" onClick={() => setOpen(row)}>
           <span class="l">{row.item.name}</span><span class="sp" />{row.item.risk && <Tag tone="risk">高風險</Tag>}
-          <span class="c rcf-wide-hide">{ROLES.filter(r => stateOf(perm, row, r.key)).length} 個層級</span>
-          {ROLES.map(r => { const value = stateOf(perm, row, r.key);
-            return <span key={r.key} class="rcf-mh">{value === null ? '－' : <Mark kind={value ? 'on' : 'off'} label={`${r.label}${value ? '開' : '關'}`} />}</span>; })}
+          <span class="c">{ROLES.filter(r => stateOf(perm, row, r.key)).length} 個層級</span>
           <Go />
         </button>)}
       </section>)}
@@ -290,7 +287,7 @@ function Compare({ perm }: { perm: Perm }) {
   </section>;
   return <>
     <div class="rcf-cmp">{pick(0)}{pick(1)}</div>
-    <div class="rcf-cats wide">
+    <div class="rcf-cats">
       {rows.length ? table(`不同 ${rows.length} 項`, rows) : <Empty>{mixed ? '兩邊都適用的項目都相同' : '兩個層級完全相同'}</Empty>}
       {single.length > 0 && table(`一般用戶不適用 ${single.length} 項`, single)}
       {mixed && <UserOnly rows={PERM_ROWS.filter(row => row.only)}>{row => (
