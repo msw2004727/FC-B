@@ -85,8 +85,8 @@ describe('系統檢查', () => {
   });
   it('審核入隊寫明已改看俱樂部職務，其他舊功能照舊', () => {
     expect(oldDetail(['team.review_join'])).toEqual(['審核入隊已改看俱樂部職務', '這個開關不再需要']);
-    expect(oldDetail(['admin.seo.entry', 'admin.shop.entry'])).toEqual(['2 項新站沒入口，後端仍有效']);
-    expect(oldDetail(['team.review_join', 'admin.seo.entry'])).toEqual(['審核入隊已改看俱樂部職務', '這個開關不再需要', '另外 1 項新站沒入口，後端仍有效']);
+    expect(oldDetail(['admin.seo.entry', 'admin.shop.entry'])).toEqual(['2 項舊功能，新站沒有畫面', '但權限還開著']);
+    expect(oldDetail(['team.review_join', 'admin.seo.entry'])).toEqual(['審核入隊已改看俱樂部職務', '這個開關不再需要', '另外 1 項舊功能，新站沒有畫面', '但權限還開著']);
   });
   it('到期 2 小時內是正常收回中，超過就要處理', () => {
     const at = (hours: number) => check({ grants: [grant({ codes: ['event.edit_all'], expiry: { 'event.edit_all': NOW - hours * 3_600_000 } })] }).bad;

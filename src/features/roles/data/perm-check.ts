@@ -77,7 +77,7 @@ export function oldDetail(codes: readonly string[]): string[] {
   const rest = codes.length - (review ? 1 : 0);
   return [
     ...(review ? ['審核入隊已改看俱樂部職務', '這個開關不再需要'] : []),
-    ...(rest ? [`${review ? '另外 ' : ''}${rest} 項新站沒入口，後端仍有效`] : []),
+    ...(rest ? [`${review ? '另外 ' : ''}${rest} 項舊功能，新站沒有畫面`, '但權限還開著'] : []),
   ];
 }
 const join = (codes: readonly string[]): string => codes.map(nameOf).join('、');
