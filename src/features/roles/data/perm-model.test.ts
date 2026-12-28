@@ -15,7 +15,7 @@ const coach = (codes: string[], extra = {}) => viewRoleDoc('coach', { permission
 describe('權限清單', () => {
   it('和後端清單逐字相同（改清單要兩邊一起改，再更新這個雜湊）', () => {
     const text = readFileSync(resolve(__dirname, 'permission-catalog.json'), 'utf8').replace(/\r\n/g, '\n');
-    expect(createHash('sha256').update(text).digest('hex')).toBe('6c2d9874019a61e339710d31fcc6c8a5127b4065e3e8bec9c23dcf5d018028a2');
+    expect(createHash('sha256').update(text).digest('hex')).toBe('304549e118d9b8548a75710b860134b1d834d3b4f744b4640c60b1703f54c13e');
   });
   it('可以個別授權的項目和前端判斷用的清單相同', () => {
     const catalog = CATALOG.filter(item => item.grantable).map(item => item.code).sort();
