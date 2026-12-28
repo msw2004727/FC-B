@@ -12,8 +12,12 @@ import { isRouteLoadPending } from './route-load-pending';
 import { isSubmitting } from './submit-guard';
 
 const SAFE_PATHS = new Set(['/', '/activities', '/teams', '/profile']);
-/** 只給 chunk 載入失敗路徑：活動詳情是唯讀瀏覽，重載一次最可靠（顧問 §3.255 C′）。id 形狀同 share-link PUBLIC_ID。 */
-const CHUNK_RELOAD_EXTRA_PATH = /^\/events\/[A-Za-z0-9_-]{1,120}$/;
+/**
+ * 只給 chunk 載入失敗路徑：路由還在載入時重載一次最可靠。活動詳情（顧問 §3.255 C′；id 形狀同 share-link PUBLIC_ID），
+ * 加上逐頁列出、完整比對的六頁（顧問 2026-12-28；取代：只有活動詳情，其他頁缺檔要自己按重新載入）。
+ * 不放簽到、刪除帳號、登入與其他後台頁；不可改成前綴比對。
+ */
+const CHUNK_RELOAD_EXTRA_PATH = /^\/(events\/[A-Za-z0-9_-]{1,120}|tournaments|my-activities|inbox|profile\/qr|team-manage|admin\/roles)$/;
 
 const MODAL_OPEN_SELECTOR = [
   '.modal.open',
@@ -46,7 +50,7 @@ export interface ReloadSafetyOptions {
   ignorePageSafety?: boolean;
   doc?: Document | null;
   currentPath?: string;
-  /** chunk 載入失敗路徑專用：`/events/<id>` 也算安全頁。SW 更新路徑不得帶這個選項。 */
+  /** chunk 載入失敗路徑專用：CHUNK_RELOAD_EXTRA_PATH 也算安全頁。SW 更新路徑不得帶這個選項。 */
   chunkFailure?: boolean;
 }
 
@@ -101,7 +105,7 @@ export function evaluateReloadSafety(options: ReloadSafetyOptions = {}): ReloadS
       if (!(options.chunkFailure && CHUNK_RELOAD_EXTRA_PATH.test(cleanPath))) {
         return { safe: false, reason: 'unsafe-page' };
       }
-      // 活動詳情只在「路由正在載入」時放行：背景預載或其他動態載入失敗不整頁重載（顧問 §3.263 甲）。
+      // 這幾頁只在「路由正在載入」時放行：背景預載或其他動態載入失敗不整頁重載（顧問 §3.263 甲）。
       if (!isRouteLoadPending()) return { safe: false, reason: 'background-load' };
       // 只看 false 那一側：onLine 為 true 不代表真的有網路，但為 false 時重載多半落到瀏覽器離線頁。
       if (typeof navigator !== 'undefined' && navigator.onLine === false) return { safe: false, reason: 'offline' };

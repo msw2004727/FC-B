@@ -67,8 +67,44 @@ describe('chunk 載入失敗路徑（顧問 §3.255 C′；以下皆在路由載
     expect(evaluateReloadSafety({ currentPath: '/events/abc_DEF-1' }).safe).toBe(false);
   });
 
-  it('只放行活動詳情本頁：編輯、子路徑、其他詳情頁仍不自動重載', () => {
+  it('活動詳情只放行本頁：編輯、子路徑、其他詳情頁仍不自動重載', () => {
     for (const path of ['/events/e1/edit', '/events/', '/events/a.b', '/teams/t1', '/admin/logs', `/events/${'a'.repeat(121)}`]) {
+      expect(canReloadAfterChunkFailure({ currentPath: path }), path).toEqual({ safe: false, reason: 'unsafe-page' });
+    }
+  });
+
+  const PAGES = ['/tournaments', '/my-activities', '/inbox', '/profile/qr', '/team-manage', '/admin/roles'];
+
+  it('逐頁列出的六頁：路由載入中可自動重載；新版更新的安全頁清單不變', () => {
+    for (const path of PAGES) {
+      expect(canReloadAfterChunkFailure({ currentPath: path }), path).toEqual({ safe: true });
+      expect(evaluateReloadSafety({ currentPath: path }), path).toEqual({ safe: false, reason: 'unsafe-page' });
+    }
+  });
+
+  it('六頁：已經開好（路由沒在載入）、離線、輸入中、未儲存、彈窗、送出中都不重載', () => {
+    const reasons = (): Array<string | undefined> => PAGES.map((path) => canReloadAfterChunkFailure({ currentPath: path }).reason);
+    const all = (reason: string): string[] => PAGES.map(() => reason);
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    expect(reasons()).toEqual(all('offline'));
+    online.mockRestore();
+    document.body.innerHTML = '<input id="q" />';
+    document.getElementById('q')!.focus();
+    expect(reasons()).toEqual(all('form-editing'));
+    document.body.innerHTML = '<div data-form-dirty="true"></div>';
+    expect(reasons()).toEqual(all('write-pending'));
+    document.body.innerHTML = '<div role="dialog" aria-modal="true"></div>';
+    expect(reasons()).toEqual(all('modal-open'));
+    document.body.innerHTML = '';
+    const end = beginSubmitting('signup');
+    expect(reasons()).toEqual(all('write-pending'));
+    end();
+    _resetRouteLoadPendingForTest();
+    expect(reasons()).toEqual(all('background-load'));
+  });
+
+  it('完整比對：子路徑、相近網址、簽到、刪除帳號、登入與其他後台頁都不放行', () => {
+    for (const path of ['/tournaments/x', '/tournaments/', '/tournamentsx', '/x/inbox', '/profile/qr/x', '/team-manage/t1', '/admin', '/admin/roles/x', '/admin/users', '/checkin', '/account/delete', '/login', '/clubs']) {
       expect(canReloadAfterChunkFailure({ currentPath: path }), path).toEqual({ safe: false, reason: 'unsafe-page' });
     }
   });

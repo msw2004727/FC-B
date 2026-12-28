@@ -72,8 +72,8 @@ function isCurrentRouteContentRendered(): boolean {
   if (typeof document === 'undefined') return true;
   const main = document.querySelector('.app-main');
   if (!main) return false;
-  // 若已有實際頁面節點且不在全頁 loading 狀態，視為已就緒
-  const activePage = main.querySelector('.page.active, .not-found');
+  // 若已有實際頁面節點且不在全頁 loading 狀態，視為已就緒；錯誤畫面自己有重試鈕，不再疊一個提示（顧問 2026-12-28）
+  const activePage = main.querySelector('.page.active, .not-found, .error-fallback');
   if (!activePage) return false;
   if (activePage.getAttribute('aria-busy') === 'true') return false;
   return true;
