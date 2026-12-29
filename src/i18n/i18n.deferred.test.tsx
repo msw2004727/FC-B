@@ -43,7 +43,7 @@ afterEach(async () => {
 });
 
 describe('延後清單（eager 功能清單釘住）', () => {
-  it('延後的就是這 11 包；qa-login、home 與主分頁功能不延後', () => {
+  it('延後的就是這 12 包；qa-login、home 與主分頁功能不延後', () => {
     expect([...DEFERRED_LOCALE_FEATURES]).toEqual([
       'roles',
       'logs',
@@ -56,8 +56,9 @@ describe('延後清單（eager 功能清單釘住）', () => {
       'admin-announcements',
       'account-deletion',
       'usage-dashboard',
+      'inbox',
     ]);
-    for (const id of ['qa-login', 'home', 'events', 'clubs', 'tournaments', 'profile', 'inbox', 'competitions']) {
+    for (const id of ['qa-login', 'home', 'events', 'clubs', 'tournaments', 'profile', 'competitions']) {
       expect(isDeferredLocaleFeature(id)).toBe(false);
     }
   });

@@ -37,7 +37,7 @@ const featureLoaders: Record<string, Loader<Record<string, unknown>>> = {
     ['../features/*/locales/*.json', '!../features/*/locales/zh-TW.json'],
     { import: 'default' },
   ),
-  // 首頁瘦身 A-1（顧問 §3.980）：deferred-locales.ts 的 9 個功能排除在 eager 之外，改由下方 deferredZhTwLoaders 進路由才載入。
+  // 首頁瘦身 A-1（顧問 §3.980）：deferred-locales.ts 列出的功能排除在 eager 之外，改由下方 deferredZhTwLoaders 進路由才載入。
   // 取代：原本全部 26 個功能的 zh-TW 都 eager。
   ...eagerAsLoaders(import.meta.glob<Record<string, unknown>>(
     [
@@ -53,6 +53,7 @@ const featureLoaders: Record<string, Loader<Record<string, unknown>>> = {
       '!../features/admin-announcements/locales/zh-TW.json',
       '!../features/account-deletion/locales/zh-TW.json',
       '!../features/usage-dashboard/locales/zh-TW.json',
+      '!../features/inbox/locales/zh-TW.json',
     ],
     { import: 'default', eager: true },
   )),
@@ -72,6 +73,7 @@ const deferredZhTwLoaders: Record<string, Loader<Record<string, unknown>>> = imp
     '../features/admin-announcements/locales/zh-TW.json',
     '../features/account-deletion/locales/zh-TW.json',
     '../features/usage-dashboard/locales/zh-TW.json',
+    '../features/inbox/locales/zh-TW.json',
   ],
   { import: 'default' },
 );
