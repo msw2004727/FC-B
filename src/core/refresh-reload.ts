@@ -2,7 +2,7 @@
 // §3.320：vite:preloadError 比 link error 早 10～30ms。記錄是空、文件已有候選時先等 FAILED_WAIT_MS 再讀，仍空才刷全部；這段等待算在 REFRESH_TIMEOUT_MS 內。
 // §3.295(a)：等待後重整前再查一次。離線或沒有網址而直接重整的路徑不查（呼叫端剛同步查過）。
 
-// 自動那一輪（deps.auto）：確認檔案真的恢復才重載，等滿 AUTO_REFRESH_TIMEOUT_MS 仍缺就不重載、交給 onBlocked；手動按的不變。
+// 自動那一輪（deps.auto）：確認檔案真的恢復才重載，等不到就不重載、交給 onBlocked；手動按的不變。
 // 線上版本比本頁新＝舊檔已刪，不必等舊檔；相同、較舊或讀不到＝暫時缺檔，每秒再抓還沒成功的（每輪重讀版本）。兩種都要再確認線上那一版的檔案到齊（asset-recovery.ts）。
 // 較舊：換版那幾秒各節點新舊交錯，新頁面會讀到舊的 version.json，檔案還沒到齊（取代：只要版本不同就立刻重載，2026-12-28 首頁因此太早重載）。
 // 取代：原本抓完一輪、不看有沒有成功就重載，中斷超過約 1 秒時唯一一次重載會浪費掉。
@@ -19,8 +19,8 @@ import { isSubmitting } from './submit-guard';
 import { fetchOnlineBuild } from './sw-control';
 
 export const REFRESH_TIMEOUT_MS = 3000;
-/** 自動那一輪的總上限（含每輪刷新與間隔）。換版時檔案分批到齊，2026-12-29 實測最長約 65 秒。 */
-export const AUTO_REFRESH_TIMEOUT_MS = 90_000;
+/** 自動那一輪的總上限（含每輪刷新與間隔）。還缺檔時 90 秒就停、停滯 20 秒也停（asset-recovery.ts）。換版時檔案分批到齊，2026-12-29 實測最長約 65 秒，之後還要逐一確認約 305 個檔。 */
+export const AUTO_REFRESH_TIMEOUT_MS = 180_000;
 const LOGIN_GRACE_MS = 10_000;
 // 涵蓋實測 10～30 ms 的事件先後差。
 export const FAILED_WAIT_MS = 100;
@@ -165,7 +165,8 @@ async function run(
           stop,
           // 回跳參數還在、登入程式還沒接手：最多等 10 秒，免得登入檔也缺時空等到底。
           busy: () => isSigningIn() || (hasLoginCode() && Date.now() - startedAt < LOGIN_GRACE_MS),
-          totalMs: startedAt + AUTO_REFRESH_TIMEOUT_MS - Date.now(),
+          startedAt,
+          totalMs: AUTO_REFRESH_TIMEOUT_MS,
           firstMs: Math.max(0, deadline - Date.now()),
           roundMs: REFRESH_TIMEOUT_MS,
         });

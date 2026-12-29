@@ -185,7 +185,7 @@ describe('離站中的程式檔載入失敗', () => {
     await vi.advanceTimersByTimeAsync(15_000);
     expect(reload).toHaveBeenCalledTimes(1);
     expect(prompt()?.dataset.mode).toBe('chunk'); // 5 秒時已出，留著
-    await vi.advanceTimersByTimeAsync(80_000);
+    await vi.advanceTimersByTimeAsync(170_000);
     markLeaving();
     await vi.advanceTimersByTimeAsync(LEAVING_MS - 1);
     expect(isChunkReloadScheduled()).toBe(true);

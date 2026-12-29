@@ -448,7 +448,7 @@ describe('自動那一輪：等檔案恢復再重載', () => {
   });
 
   it('一直缺：等滿 90 秒不重載，交給 onBlocked 一次', async () => {
-    expect(AUTO_REFRESH_TIMEOUT_MS).toBe(90_000);
+    expect(AUTO_REFRESH_TIMEOUT_MS).toBe(180_000); // 總上限；還缺檔時 90 秒就停
     recordFailure('modulepreload', '/assets/gone.js');
     const reload = vi.fn();
     const onBlocked = vi.fn();
@@ -548,7 +548,8 @@ describe('自動那一輪：等檔案恢復再重載', () => {
       await vi.advanceTimersByTimeAsync(10_500);
       expect(reload).not.toHaveBeenCalled();
       stuck = false;
-      await vi.advanceTimersByTimeAsync(2_500);
+      // 有新確認、又沒缺檔：不休息就接著查，所以第二輪也是卡住時開始的，要再等一次單次上限與一次休息。
+      await vi.advanceTimersByTimeAsync(11_000);
       expect(reload).toHaveBeenCalledTimes(1);
       expect(seen.filter((x) => x === 'HEAD /assets/TeamsPage-CCCCCCCC.js')).toHaveLength(1);
     });

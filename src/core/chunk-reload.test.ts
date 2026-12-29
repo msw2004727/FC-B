@@ -30,10 +30,10 @@ function memoryStorage(): Pick<Storage, 'getItem' | 'setItem'> {
 }
 
 describe('停滯計時器常數界限', () => {
-  it('RELOAD_STALL_MS >= 5 秒、REFRESH_TIMEOUT_MS > 0；等檔案最多 90 秒、5 秒就出按鈕（顧問 2026-12-29）', () => {
+  it('RELOAD_STALL_MS >= 5 秒、REFRESH_TIMEOUT_MS > 0；等檔案最多 180 秒、5 秒就出按鈕（顧問 2026-12-29）', () => {
     expect(RELOAD_STALL_MS).toBeGreaterThanOrEqual(5_000);
     expect(REFRESH_TIMEOUT_MS).toBeGreaterThan(0);
-    expect([AUTO_REFRESH_TIMEOUT_MS, PROMPT_AFTER_MS]).toEqual([90_000, 5_000]);
+    expect([AUTO_REFRESH_TIMEOUT_MS, PROMPT_AFTER_MS]).toEqual([180_000, 5_000]);
   });
 });
 
@@ -993,9 +993,10 @@ describe('甲案：等待後只重查同一頁與使用者正在做的事', () =
       await vi.advanceTimersByTimeAsync(1_000);
       hidden.mockReturnValue(false);
       document.dispatchEvent(new Event('visibilitychange'));
-      await vi.advanceTimersByTimeAsync(AUTO_REFRESH_TIMEOUT_MS + 5_000);
+      // 一直缺檔：每次等 90 秒。
+      await vi.advanceTimersByTimeAsync(95_000);
       expect(isChunkReloadScheduled()).toBe(true); // 第二次等待中
-      await vi.advanceTimersByTimeAsync(AUTO_REFRESH_TIMEOUT_MS);
+      await vi.advanceTimersByTimeAsync(90_000);
       expect(isChunkReloadScheduled()).toBe(false);
       const calls = vi.mocked(fetch).mock.calls.length;
       await vi.advanceTimersByTimeAsync(200_000);
