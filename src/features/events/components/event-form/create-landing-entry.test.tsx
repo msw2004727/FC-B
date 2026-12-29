@@ -8,7 +8,11 @@ import { _resetCreateResumeForTest } from './create-resume';
 import { useCreateEventEntry, type CreateEventEntry } from './use-create-event-entry';
 
 // 從開團專用網址 /create-event 進站：已登入直接開表單；訪客只自動要求登入一次。
-const mocks = vi.hoisted(() => ({ show: vi.fn(), tallied: [] as string[], loadForm: vi.fn() }));
+const mocks = vi.hoisted(() => ({ show: vi.fn(), tallied: [] as string[], loadForm: vi.fn(), reloading: false }));
+vi.mock('@/core/chunk-reload', async (original) => {
+  const real = await original<typeof import('@/core/chunk-reload')>();
+  return { ...real, isChunkReloadScheduled: () => mocks.reloading || real.isChunkReloadScheduled() };
+});
 vi.mock('@/core/tally', async (original) => ({
   ...(await original<typeof import('@/core/tally')>()),
   tally: (key: string) => { mocks.tallied.push(key); },
@@ -294,6 +298,30 @@ describe('訪客', () => {
     document.body.insertAdjacentHTML('beforeend', '<div class="app-login-alert"></div>');
     await tick();
     expectHome();
+  });
+
+  it('缺檔造成登入失敗、正要整頁重載：記號與進站網址都留著；重載取消才算失敗，進站網址仍留給「重新載入」', async () => {
+    await loadPage(`/create-event?${UTM}`, guest);
+    mocks.reloading = true;
+    document.body.insertAdjacentHTML('beforeend', '<div class="app-login-alert"></div>');
+    await tick(3_000);
+    expect(params().has('fcbCreate')).toBe(true);
+    expect(createLanding.url).toBe(`/create-event?${UTM}`);
+    mocks.reloading = false;
+    await tick();
+    expectHome();
+    expect(createLanding.url).toBe(`/create-event?${UTM}`);
+  });
+
+  it('自己取消、或已開出表單：進站網址清掉，之後重載只是首頁', async () => {
+    await loadPage(`/create-event?${UTM}`, guest);
+    expect(createLanding.url).toBe(`/create-event?${UTM}`);
+    await act(async () => { window.dispatchEvent(new Event('fcb:create-void')); });
+    expect(createLanding.url).toBe('');
+    await loadPage(`/create-event?${UTM}`, full());
+    await tick();
+    expect(entry.formOpen).toBe(true);
+    expect(createLanding.url).toBe('');
   });
 
   it('超過 10 分鐘：記號與代號一起拿掉', async () => {

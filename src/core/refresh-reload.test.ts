@@ -717,3 +717,18 @@ describe('自動那一輪：等檔案恢復再重載（顧問 2026-12-28）', ()
     expect(reload).toHaveBeenCalledTimes(1);
   });
 });
+
+it('重載前一刻把開團專用網址換回來；自動與手動都一樣，被擋下就不動', async () => {
+  const { createLanding } = await import('./create-landing');
+  vi.useRealTimers();
+  for (const auto of [true, false]) {
+    history.replaceState(null, '', '/?utm_source=x');
+    createLanding.url = '/create-event?utm_source=x';
+    let seen = '';
+    const deps = { auto, online: () => false, reload: () => { seen = location.pathname + location.search; } };
+    await refreshThenReload(deps);
+    expect(seen).toBe('/create-event?utm_source=x');
+  }
+  createLanding.url = '';
+  history.replaceState(null, '', '/');
+});

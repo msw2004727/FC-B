@@ -9,6 +9,7 @@
 
 import { readAppBuildId } from './app-meta';
 import { waitForAssets } from './asset-recovery';
+import { restoreCreateLanding } from './create-landing';
 import { MAX_RECORDED, allPreloadAssetUrls, getFailedPreloads } from './failed-preloads';
 import { leavingEnded, leavingMarks } from './leaving';
 // reload-safety 不 import 本檔，這裡引 showReloadBusyToast 不會循環。
@@ -83,6 +84,7 @@ export function refreshThenReload(deps?: RefreshReloadDeps): Promise<void> {
     if (reloaded || myId !== flightId) return;
     reloaded = true;
     try {
+      restoreCreateLanding();
       reload();
     } catch {
       // jsdom 的 location.reload 未實作會丟錯；仍算呼叫過一次，promise 不 reject。

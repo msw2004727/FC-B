@@ -1,17 +1,30 @@
 /**
  * 開團專用網址 /create-event：不是正式路由，開機時換成首頁，再由首頁的開團入口接手（create-resume.ts）。
  * here＝這一頁是從專用網址進站；waiting＝還沒有人接手。只在記憶體，重新整理就沒有。
+ * url＝還沒走完時的進站網址：缺檔而整頁重載前換回去，重載後才會再接續。開出表單、取消或離開首頁就清掉。
  */
-export const createLanding = { here: false, waiting: false };
+export const createLanding = { here: false, waiting: false, url: '' };
 
 /** main.tsx 在第一次 render 前呼叫一次。參數與 hash 原樣保留；換成首頁後，返回與重新整理都只會回到首頁。 */
 export function detectCreateLanding(): void {
   if (!/^\/create-event\/*$/i.test(location.pathname)) return;
+  const url = `/create-event${location.search}${location.hash}`;
   try {
     history.replaceState(history.state, '', `/${location.search}${location.hash}`);
     createLanding.here = createLanding.waiting = true;
+    createLanding.url = url;
   } catch {
     /* 歷史紀錄受限：照一般網址處理 */
+  }
+}
+
+/** 缺檔整頁重載的前一刻呼叫（refresh-reload.ts）。只在還停在首頁、開團還沒走完時換回進站網址。 */
+export function restoreCreateLanding(): void {
+  if (!createLanding.url || location.pathname !== '/') return;
+  try {
+    history.replaceState(history.state, '', createLanding.url);
+  } catch {
+    /* 歷史紀錄受限：照舊重載首頁 */
   }
 }
 

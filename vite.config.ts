@@ -281,8 +281,8 @@ export default defineConfig({
         manualChunks(id: string) {
           const m = id.match(/[\\/](?:messages|locales|legacy)[\\/](zh-CN|en|ja|vi|th|ko)\.json$/);
           if (m) return `i18n-${m[1]}`;
-          // 失敗程式檔的記錄與等待恢復（兩檔都不 import 別的模組）：獨立成預載檔，不佔入口單檔預算（仍算在首頁合計內）。
-          if (/[\\/]src[\\/]core[\\/](?:asset-recovery|failed-preloads)\.ts$/.test(id)) return 'asset-recovery';
+          // 失敗程式檔的記錄與等待恢復、開團進站網址（三檔都不 import 別的模組）：獨立成預載檔，不佔入口單檔預算（仍算在首頁合計內）。
+          if (/[\\/]src[\\/]core[\\/](?:asset-recovery|failed-preloads|create-landing)\.ts$/.test(id)) return 'asset-recovery';
           // 首頁瘦身 A-1：延後的 zh-TW 功能字典（src/i18n/deferred-locales.ts）每包一個 chunk，命名 i18n-zh-TW-<功能>，
           // 進該路由才下載；scripts/check-bundle-budget.mjs 擋它們出現在首頁 HTML。
           const d = id.match(/[\\/]features[\\/]([a-z-]+)[\\/]locales[\\/]zh-TW\.json$/);

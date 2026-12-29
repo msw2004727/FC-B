@@ -5,7 +5,8 @@
  * 原則：寧可讓使用者再按一次，也不在他沒預期的時候跳出開團。
  */
 import { isIosApp } from '@/core/android-app';
-import { waitForChunkReloadCancelled } from '@/core/chunk-reload';
+import { isChunkReloadScheduled, waitForChunkReloadCancelled } from '@/core/chunk-reload';
+import { createLanding } from '@/core/create-landing';
 import { emit } from '@/core/events';
 import { tally } from '@/core/tally';
 import { isViewerPermissionsLoaded } from '@/features/admin-users/data/viewer-ready';
@@ -194,7 +195,9 @@ function run({ deps, mark, bootHref, ad = null, onGuest }: Plan): CreateJob {
     if (mark === null) stop();
   }
 
-  function voidNow(shared = true): void {
+  /** keepUrl：不是使用者放棄，是程式沒載到；之後按「重新載入」仍要接續。 */
+  function voidNow(shared = true, keepUrl = false): void {
+    if (!keepUrl) createLanding.url = '';
     if (mark !== null) {
       kill(mark, shared);
       if (marks().includes(mark)) rewriteMark(null);
@@ -237,7 +240,8 @@ function run({ deps, mark, bootHref, ad = null, onGuest }: Plan): CreateJob {
         return;
       }
       // 畫面已顯示登入失敗：之後另外按登入也不接續。
-      if (document.querySelector('.app-login-alert')) return voidNow();
+      // 但那是缺檔、正要整頁重載時除外：等重載；重載取消才算失敗。
+      if (document.querySelector('.app-login-alert')) return isChunkReloadScheduled() ? undefined : voidNow(true, true);
       if (onGuest) {
         const ask = onGuest;
         onGuest = undefined;
@@ -311,7 +315,7 @@ function run({ deps, mark, bootHref, ad = null, onGuest }: Plan): CreateJob {
           prepared = 'reloading';
           // 正在整頁重新載入：記號留著，載好再接續；重載取消才算失敗。
           await waitForChunkReloadCancelled();
-          if (!lingerUntil && !over) { deps.fail(); voidNow(); }
+          if (!lingerUntil && !over) { deps.fail(); voidNow(true, true); }
         },
       );
       return;
@@ -324,6 +328,7 @@ function run({ deps, mark, bootHref, ad = null, onGuest }: Plan): CreateJob {
       kill(mark);
       rewriteMark(null);
     }
+    createLanding.url = '';
     deps.open();
     if (ad !== null) tally(`ad_${ad}_3`);
     finish(true);
@@ -357,6 +362,7 @@ function run({ deps, mark, bootHref, ad = null, onGuest }: Plan): CreateJob {
 
 if (typeof window !== 'undefined') {
   window.addEventListener(VOID_EVENT, () => {
+    createLanding.url = '';
     // 網址上的記號一併作廢（可能還沒有人在等它）。
     for (const value of marks()) kill(value);
     for (const voidNow of jobs) voidNow();

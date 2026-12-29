@@ -136,6 +136,7 @@ export function useCreateEventEntry(viewer: ViewerView, options?: { resume?: boo
     return () => {
       alive = false;
       left = location.pathname !== homePath;
+      if (left) createLanding.url = '';
       job.current?.dispose('leave');
       job.current = null;
       document.documentElement.removeAttribute('data-fcb-creating');
