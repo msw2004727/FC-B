@@ -29,13 +29,19 @@ export function SportPrefsGate({ uid, home, owned, onSaved }: { uid: string; hom
       const enabled = await isSportPrefsEnabled();
       rememberOff(!enabled);
       if (!alive || !enabled) return;
+      // 正在接續開團，或開團彈窗／表單開著：這次不跳，也不記看過。
+      const creating = (): boolean => /[?&]fcbCreate=/.test(location.search)
+        || document.documentElement.hasAttribute('data-fcb-creating')
+        || document.querySelector('.cets-overlay, #create-event-modal') !== null;
+      if (creating()) return;
       if (home) {
         if (location.pathname !== '/') return;
         if (document.querySelector('.modal.open, .app-confirm-overlay, #first-login-modal, #sw-reload-deferred-prompt')) return;
       }
       // 首頁沒帶 owned：要跳時才讀一次本人已選，讓彈窗預選、可取消
       const [mod, got] = await Promise.all([import('./SportPrefsModal'), owned ? Promise.resolve(null) : loadOwnedSports(uid)]);
-      if (!alive) return;
+      // 下載期間可能才開始開團，顯示前再看一次。
+      if (!alive || creating()) return;
       setLoaded(got);
       setComp(() => mod.SportPrefsModal);
     })().catch(() => {});

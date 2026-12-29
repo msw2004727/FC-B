@@ -226,6 +226,14 @@ describe('不同意', () => {
     await waitFor(() => expect(ask()).not.toBeNull());
     click('不同意');
   };
+  it('按不同意：送出開團接續作廢', async () => {
+    let n = 0;
+    const listener = (): void => { n += 1; };
+    window.addEventListener('fcb:create-void', listener);
+    await decline();
+    expect(n).toBe(1);
+    window.removeEventListener('fcb:create-void', listener);
+  });
   it('說明畫面三個選擇；回去看說明', async () => {
     await decline();
     expect(screen.getByRole('dialog', { name: '不同意就會登出' }).textContent).toContain('網站和 LINE 照常可以登入。');

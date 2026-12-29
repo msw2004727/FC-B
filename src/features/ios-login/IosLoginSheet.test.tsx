@@ -208,3 +208,32 @@ describe('同意列', () => {
     expect(screen.queryByRole('checkbox')).toBeNull();
   });
 });
+
+describe('開團接續：關框作廢', () => {
+  function voids(): { count: () => number; stop: () => void } {
+    let n = 0;
+    const listener = (): void => { n += 1; };
+    window.addEventListener('fcb:create-void', listener);
+    return { count: () => n, stop: () => window.removeEventListener('fcb:create-void', listener) };
+  }
+
+  it.each([['取消'], ['✕'], ['Reviewer sign-in']])('沒登入就用「%s」關掉：送出作廢', (name) => {
+    const watch = voids();
+    mount();
+    fireEvent.click(name === '✕' ? close() : button(name));
+    expect(watch.count()).toBe(1);
+    watch.stop();
+  });
+
+  it('登入成功關框：不作廢', async () => {
+    const watch = voids();
+    mount();
+    press();
+    await waitFor(() => expect(h.phase).not.toBeNull());
+    await act(() => h.phase!('finishing'));
+    await act(() => h.phase!('ok'));
+    expect(onClose).toHaveBeenCalled();
+    expect(watch.count()).toBe(0);
+    watch.stop();
+  });
+});

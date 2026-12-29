@@ -166,3 +166,42 @@ describe('SportPrefsGate', () => {
     expect(callableMocks.saveSportPrefs).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('SportPrefsGate 讓路給開團', () => {
+  const quiet = (): void => {
+    expect(screen.queryByTestId('spf-modal')).toBeNull();
+    expect(dataMocks.markSeenLocal).not.toHaveBeenCalled();
+    expect(callableMocks.saveSportPrefs).not.toHaveBeenCalled();
+  };
+  const sheet = (): void => { document.body.innerHTML = '<div class="cets-overlay"></div>'; };
+  const busy: [string, () => void, () => void][] = [
+    ['網址帶記號', () => window.history.replaceState({}, '', '/?fcbCreate=1767000000000'), () => window.history.replaceState({}, '', '/')],
+    ['接續中', () => document.documentElement.setAttribute('data-fcb-creating', ''), () => document.documentElement.removeAttribute('data-fcb-creating')],
+    ['類型或分類彈窗', sheet, () => { document.body.innerHTML = ''; }],
+    ['開團表單', () => { document.body.innerHTML = '<div id="create-event-modal"></div>'; }, () => { document.body.innerHTML = ''; }],
+  ];
+
+  it.each(busy)('開團先開（%s）：不跳、不記看過；下次回首頁再跳', async (_name, start, end) => {
+    start();
+    render(<SportPrefsGate uid="u1" home />);
+    await waitFor(() => expect(dataMocks.isSportPrefsEnabled).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    quiet();
+    cleanup();
+    end();
+    render(<SportPrefsGate uid="u1" home />);
+    await waitFor(() => expect(screen.getByTestId('spf-modal')).toBeTruthy());
+  });
+
+  it.each(busy)('下載期間才開團（%s）：顯示前再檢查一次', async (_name, start, end) => {
+    let finish!: (value: string[]) => void;
+    dataMocks.loadOwnedSports.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    render(<SportPrefsGate uid="u1" home />);
+    await waitFor(() => expect(dataMocks.loadOwnedSports).toHaveBeenCalled());
+    start();
+    finish([]);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    quiet();
+    end();
+  });
+});

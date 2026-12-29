@@ -56,17 +56,25 @@ export function MobileLineLoginHintModal({
 }: MobileLineLoginHintModalProps): JSX.Element | null {
   const translate = useT();
 
+  // 取消登入＝不接續開團（用瀏覽器登入不算取消）。
+  const cancel = (): void => {
+    dispatchEvent(new Event('fcb:create-void'));
+    onCancel();
+  };
+
   useEffect(() => {
     if (!open) return undefined;
     return pushOverlay(() => {
-      onCancel();
+      cancel();
       return true;
     });
   }, [open, onCancel]);
 
   if (!open) return null;
 
-  const miniAppUrl = getMiniAppShareUrl();
+  // 首頁帶著開團記號時，連到 LINE App 也要帶過去。
+  const mark = /[?&]fcbCreate=(\d{13})(?=&|$)/.exec(location.search);
+  const miniAppUrl = getMiniAppShareUrl() + (mark ? `?fcbCreate=${mark[1]}` : '');
   const openInLine = hintLabel(translate, 'lineLoginHint.openInLine', '在 LINE App 中登入');
   const openInLineNote = hintLabel(translate, 'lineLoginHint.openInLineNote', '之後都在 LINE 裡使用');
   const browserLogin = hintLabel(translate, 'lineLoginHint.browserLogin', '用目前瀏覽器登入');
@@ -103,7 +111,7 @@ export function MobileLineLoginHintModal({
             type="button"
             aria-label={lt('common.close', '關閉')}
             data-i18n-aria-label="common.close"
-            onClick={onCancel}
+            onClick={cancel}
           >
             ✕
           </button>
@@ -175,14 +183,14 @@ export function MobileLineLoginHintModal({
             class="line-login-hint-cancel"
             type="button"
             data-i18n="common.cancel"
-            onClick={onCancel}
+            onClick={cancel}
           >
             {lt('common.cancel', '取消')}
           </button>
           {(isAndroidApp() || isIosApp()) && (
             <ReviewerSignInLink
               label={hintLabel(translate, 'lineLoginHint.reviewerSignIn', 'Reviewer sign-in')}
-              onBeforeRoute={onCancel}
+              onBeforeRoute={cancel}
             />
           )}
         </div>

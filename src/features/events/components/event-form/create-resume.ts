@@ -1,0 +1,350 @@
+/**
+ * 「我要開團」的等待與登入後接續（首頁 useCreateEventEntry 動態載入）。
+ * 記號是首頁網址的 fcbCreate=<毫秒時間>：跨頁跳去登入、換瀏覽器時跟著網址走。
+ * 原則：寧可讓使用者再按一次，也不在他沒預期的時候跳出開團。
+ */
+import { isIosApp } from '@/core/android-app';
+import { emit } from '@/core/events';
+import { isViewerPermissionsLoaded } from '@/features/admin-users/data/viewer-ready';
+import type { ViewerView } from '@/features/profile/data/viewer';
+import {
+  hasHandoffParam,
+  hasLoginCancelParams,
+  isAutoLoginSuppressedThisPage,
+} from '@/data/login-redirect';
+
+const PARAM = 'fcbCreate';
+const USED_KEY = 'fcb:create-used';
+/** 登入框、同意框取消時送出（提示框在入口檔，只送事件，不載入本檔）。 */
+const VOID_EVENT = 'fcb:create-void';
+const TTL_MS = 10 * 60_000;
+const DATA_WAIT_MS = 15_000;
+/** 彈窗關掉後歷史紀錄晚一步才退掉，給它收尾的時間。 */
+const OVERLAY_GRACE_MS = 1_500;
+/** 結束後再盯一下：返回鍵可能把舊記號帶回網址。 */
+const LINGER_MS = 3_000;
+const TICK_MS = 200;
+
+export interface CreateJobDeps {
+  viewer(): ViewerView;
+  allowed(): boolean;
+  /** 資料載完卻不能開團時的提示。 */
+  refuse(): void;
+  /** 載入失敗的提示。 */
+  fail(): void;
+  /** 下一步需要的程式先下載好。 */
+  prepare(): Promise<unknown>;
+  open(): void;
+  busy(value: boolean): void;
+}
+
+export interface CreateJob {
+  /** true＝已開出下一步。 */
+  done: Promise<boolean>;
+  /** leave：元件卸載（換頁才作廢）；replace：使用者又按了一次，舊記號作廢。 */
+  dispose(reason: 'leave' | 'replace'): void;
+}
+
+const writtenHere = new Set<string>();
+const dead = new Set<string>();
+const jobs = new Set<() => void>();
+
+function readUsed(): string[] {
+  try {
+    const list: unknown = JSON.parse(localStorage.getItem(USED_KEY) ?? '[]');
+    return Array.isArray(list) ? list.filter((v): v is string => typeof v === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function isDead(value: string): boolean {
+  return dead.has(value) || readUsed().includes(value);
+}
+
+/** 用過或作廢：同一個時間值之後一律不再接續。 */
+function kill(value: string): void {
+  dead.add(value);
+  try {
+    const keep = readUsed().filter((v) => v !== value && Date.now() - Number(v) <= TTL_MS);
+    localStorage.setItem(USED_KEY, JSON.stringify([...keep, value]));
+  } catch {
+    /* 存不了：這一頁仍記得 */
+  }
+}
+
+function marks(): string[] {
+  return new URLSearchParams(location.search).getAll(PARAM);
+}
+
+/** 只換掉 fcbCreate 那一段，其他參數不重新編碼，hash 與 history state 照帶。 */
+function rewriteMark(value: string | null): void {
+  const parts = location.search.slice(1).split('&')
+    .filter((part) => part !== '' && !new URLSearchParams(part).has(PARAM));
+  if (value !== null) parts.push(`${PARAM}=${value}`);
+  const search = parts.length ? `?${parts.join('&')}` : '';
+  try {
+    history.replaceState(history.state, '', `${location.pathname}${search}${location.hash}`);
+  } catch {
+    /* 歷史紀錄受限：放棄改網址 */
+  }
+}
+
+/** 開頁帶著這些參數代表登入回跳或分享入口還在處理中。 */
+function isLoginReturn(href: string): boolean {
+  try {
+    const params = new URL(href).searchParams;
+    return params.has('code') || params.has('liff.state');
+  } catch {
+    return false;
+  }
+}
+
+type Popup = 'none' | 'wait' | 'other' | 'closing';
+
+const LOGIN_DIALOG = '#mobile-line-login-hint-modal';
+
+function isShown(el: Element): boolean {
+  if (el.closest('[aria-hidden="true"]')) return false;
+  for (let node: Element | null = el; node; node = node.parentElement) {
+    if (getComputedStyle(node).display === 'none') return false;
+  }
+  return true;
+}
+
+/** wait＝登入流程的框；other＝其他任何彈窗或抽屜。 */
+function popupState(): Popup {
+  const shown = [...document.querySelectorAll('[aria-modal="true"]')].filter(isShown);
+  const has = (el: Element, selector: string): boolean =>
+    el.closest(selector) !== null || el.querySelector(selector) !== null;
+  const loginOpen = shown.some((el) => has(el, LOGIN_DIALOG));
+  const foreign = shown.some((el) => !has(el, LOGIN_DIALOG)
+    // 全文頁是從登入框或同意框打開的
+    && !(loginOpen && has(el, '.ios-notice')));
+  if (foreign) return 'other';
+  if (shown.length) return 'wait';
+  const state = history.state as { __overlay?: unknown } | null;
+  return state?.__overlay === undefined ? 'none' : 'closing';
+}
+
+interface Plan {
+  deps: CreateJobDeps;
+  /** null＝沒有記號，只是按下後在等資料。 */
+  mark: string | null;
+  /** 開頁時的網址；本頁按鈕寫的記號不需要。 */
+  bootHref: string | null;
+  /** 等到確定是訪客時（只有按下後等待才用得到）。 */
+  onGuest?: () => void;
+}
+
+function run({ deps, mark, bootHref, onGuest }: Plan): CreateJob {
+  const path = location.pathname;
+  const startedAt = Date.now();
+  const carried = mark !== null && !writtenHere.has(mark);
+  let uid: string | null = null;
+  let dataSince = 0;
+  let closingSince = 0;
+  let prepared: 'no' | 'loading' | 'yes' = 'no';
+  let over = false;
+  let resolve!: (opened: boolean) => void;
+  const done = new Promise<boolean>((ok) => { resolve = ok; });
+  let consent: typeof import('@/features/ios-login/consent') | null = null;
+  let timer: ReturnType<typeof setInterval> | undefined;
+  let lingerUntil = 0;
+
+  if (isIosApp()) {
+    void import('@/features/ios-login/consent').then((m) => { consent = m; }, () => undefined);
+  }
+
+  function stop(): void {
+    over = true;
+    clearInterval(timer);
+    jobs.delete(voidNow);
+    window.removeEventListener('pageshow', onPageShow);
+  }
+
+  function finish(opened: boolean): void {
+    if (lingerUntil) return;
+    lingerUntil = Date.now() + LINGER_MS;
+    jobs.delete(voidNow);
+    deps.busy(false);
+    resolve(opened);
+    if (mark === null) stop();
+  }
+
+  function voidNow(): void {
+    if (mark !== null) {
+      kill(mark);
+      if (marks().includes(mark)) rewriteMark(null);
+    }
+    finish(false);
+  }
+
+  /** 從 LINE 授權頁按返回、整頁從快取復原：當作不登入了。 */
+  function onPageShow(event: PageTransitionEvent): void {
+    if (event.persisted && !deps.viewer().uid) voidNow();
+  }
+
+  /** 回傳 false＝繼續等。 */
+  function step(): void {
+    const now = Date.now();
+    if (location.pathname !== path) return voidNow();
+
+    if (mark !== null) {
+      if (bootHref !== null && hasHandoffParam(bootHref)) return;
+      // 回跳參數還沒處理完：只等，不改網址。
+      if (isLoginReturn(location.href) || hasHandoffParam(location.href)) return;
+      const found = marks();
+      if (found.length !== 1 || found[0] !== mark || isDead(mark)) return voidNow();
+      const age = now - Number(mark);
+      if (!(age >= 0 && age <= TTL_MS)) return voidNow();
+    }
+
+    const viewer = deps.viewer();
+    if (!viewer.uid) {
+      if (uid !== null) return voidNow(); // 登出
+      if (viewer.authPending) {
+        if (mark === null && now - startedAt > DATA_WAIT_MS) { deps.fail(); voidNow(); }
+        return;
+      }
+      if (mark === null) {
+        finish(false);
+        onGuest?.();
+        return;
+      }
+      // 畫面已顯示登入失敗：之後另外按登入也不接續。
+      if (document.querySelector('.app-login-alert')) return voidNow();
+      const takeover = (window as Window & { __fcbLiffStateConsumed?: boolean })
+        .__fcbLiffStateConsumed === true;
+      if (carried && bootHref !== null && !takeover
+        && (!isLoginReturn(bootHref) || hasLoginCancelParams(bootHref)
+          || isAutoLoginSuppressedThisPage())) voidNow();
+      return;
+    }
+
+    if (uid !== null && viewer.uid !== uid) return voidNow(); // 換帳號
+    if (uid === null) {
+      uid = viewer.uid;
+      dataSince = now;
+    }
+
+    const popup = popupState();
+    if (popup === 'other') return voidNow();
+    if (popup === 'closing') {
+      closingSince ||= now;
+      if (now - closingSince > OVERLAY_GRACE_MS) voidNow();
+      return;
+    }
+    closingSince = 0;
+
+    if (!isViewerPermissionsLoaded(viewer)) {
+      deps.busy(true);
+      if (now - dataSince > DATA_WAIT_MS) { deps.fail(); voidNow(); }
+      return;
+    }
+    if (popup === 'wait') return;
+
+    if (isIosApp() && consent?.confirmedIosConsentUid() !== uid) {
+      // 同意框開著時等使用者選；讀不到狀態則和資料一樣有上限。
+      if (consent?.getIosConsentStatus() === 'required') dataSince = now;
+      else if (now - dataSince > DATA_WAIT_MS) { deps.fail(); voidNow(); }
+      return;
+    }
+    if (document.visibilityState !== 'visible') return;
+    if (!deps.allowed()) {
+      deps.refuse();
+      return voidNow();
+    }
+    if (prepared === 'no') {
+      prepared = 'loading';
+      deps.busy(true);
+      void deps.prepare().then(
+        () => { prepared = 'yes'; if (!lingerUntil && !over) step(); },
+        () => { if (!lingerUntil && !over) { deps.fail(); voidNow(); } },
+      );
+      return;
+    }
+    if (prepared === 'loading') return;
+
+    if (mark !== null) {
+      // 彈窗畫出來之前網址記號已拿掉，另外留一個標記讓自動彈窗讓路。
+      document.documentElement.setAttribute('data-fcb-creating', '');
+      kill(mark);
+      rewriteMark(null);
+    }
+    deps.open();
+    finish(true);
+  }
+
+  timer = setInterval(() => {
+    if (!lingerUntil) return step();
+    if (mark !== null && location.pathname === path && marks().includes(mark)
+      && !isLoginReturn(location.href)) rewriteMark(null);
+    if (Date.now() > lingerUntil) stop();
+  }, TICK_MS);
+  if (mark !== null) {
+    jobs.add(voidNow);
+    window.addEventListener('pageshow', onPageShow);
+  }
+
+  return {
+    done,
+    dispose(reason) {
+      if (!over && !lingerUntil) {
+        if (reason === 'replace' || location.pathname !== path) voidNow();
+        else {
+          lingerUntil = 1;
+          resolve(false);
+        }
+      }
+      stop();
+    },
+  };
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener(VOID_EVENT, () => {
+    // 網址上的記號一併作廢（可能還沒有人在等它）。
+    for (const value of marks()) kill(value);
+    for (const voidNow of jobs) voidNow();
+    if (marks().length) rewriteMark(null);
+  });
+}
+
+/** 訪客按下「我要開團」：寫記號、要求登入、等登入完成。 */
+export function loginThenResume(deps: CreateJobDeps): CreateJob {
+  let value = Date.now();
+  while (isDead(String(value)) || writtenHere.has(String(value))) value += 1;
+  const mark = String(value);
+  writtenHere.add(mark);
+  rewriteMark(mark);
+  const job = run({ deps, mark, bootHref: null });
+  emit('auth:login-request', {});
+  return job;
+}
+
+/** 按下時登入狀態或會員資料還沒好：等到能判斷為止。 */
+export function waitForViewer(deps: CreateJobDeps, onGuest: () => void): CreateJob {
+  return run({ deps, mark: null, bootHref: null, onGuest });
+}
+
+/** 首頁開頁時網址帶著記號。 */
+export function resumeFromUrl(deps: CreateJobDeps, bootHref: string): CreateJob | null {
+  // 轉交頁的記號要留給主畫面 App，這裡完全不碰。
+  if (hasHandoffParam(bootHref) || hasHandoffParam(location.href)) return null;
+  const found = marks();
+  if (!found.length) return null;
+  const mark = found[0]!;
+  if (found.length !== 1 || !/^\d{13}$/.test(mark) || isDead(mark)) {
+    if (!isLoginReturn(location.href)) rewriteMark(null);
+    return null;
+  }
+  return run({ deps, mark, bootHref });
+}
+
+/** 測試用：清掉本頁記住的記號。 */
+export function _resetCreateResumeForTest(): void {
+  writtenHere.clear();
+  dead.clear();
+  jobs.clear();
+}

@@ -3,6 +3,9 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { useLegacyT } from '@/i18n/i18n';
 import { toast } from '@/ui/Toast';
 import { tally } from '@/core/tally';
+import { emit } from '@/core/events';
+import { isViewerPermissionsLoaded } from '@/features/admin-users/data/viewer-ready';
+import { isBuiltinRole } from '@/features/profile/data/permissions';
 import type { ViewerView } from '@/features/profile/data/viewer';
 import { canCreateEvent } from '../../data/event-create-guard';
 import { createEventContextFromViewer } from '../../data/event-create-context';
@@ -17,6 +20,7 @@ import {
   invalidateEventFormPostSave,
   useEventFormSession,
 } from './use-event-form-post-save';
+import type { CreateJob, CreateJobDeps } from './create-resume';
 
 // 12-19 站長：個人資料沒填完也能開團。取代原本照 A _isActivityCreateProfileComplete 的「先完成個人資料」鎖
 // （開團前讀 users/{uid}、缺性別／生日／地區就跳資料卡）；報名仍要求完整資料（signup.ts，性別與年齡限制要用）。
@@ -47,7 +51,9 @@ export interface CreateEventEntry {
   overlays: JSX.Element | null;
 }
 
-export function useCreateEventEntry(viewer: ViewerView): CreateEventEntry {
+/** 只有首頁帶 resume：訪客按下後，登入完成自動開一次。 */
+export function useCreateEventEntry(viewer: ViewerView, options?: { resume?: boolean }): CreateEventEntry {
+  const resume = options?.resume === true;
   const lt = useLegacyT();
   const [sheetOpen, setSheetOpen] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
@@ -61,6 +67,9 @@ export function useCreateEventEntry(viewer: ViewerView): CreateEventEntry {
   const clickBusy = useRef(false);
   const currentViewer = useRef(viewer);
   currentViewer.current = viewer;
+  const job = useRef<CreateJob | null>(null);
+  // 按下後等資料中：換成登入者時不可把轉圈與連點保護清掉。
+  const waiting = useRef(false);
 
   const ctx = createEventContextFromViewer(viewer);
   const canCreate = ctx !== null && canCreateEvent(ctx);
@@ -72,13 +81,15 @@ export function useCreateEventEntry(viewer: ViewerView): CreateEventEntry {
   useLayoutEffect(() => {
     mounted.current = true;
     generation.current += 1;
-    clickBusy.current = false;
     setSheetOpen(false);
     setIntensitySheetOpen(false);
     setIntensity('');
     setFormOpen(false);
     setPreset(null);
-    setBusy(false);
+    if (!waiting.current) {
+      clickBusy.current = false;
+      setBusy(false);
+    }
 
     return () => {
       mounted.current = false;
@@ -90,22 +101,140 @@ export function useCreateEventEntry(viewer: ViewerView): CreateEventEntry {
     };
   }, [viewer.uid]);
 
+  useEffect(() => {
+    let alive = true;
+    if (resume && /[?&]fcbCreate=/.test(location.search)) {
+      // 用整頁載入時的網址判斷是不是登入回跳（之後回跳參數會被清掉）。
+      const bootHref = performance.getEntriesByType?.('navigation')[0]?.name || location.href;
+      void import('./create-resume').then((m) => {
+        if (alive && !job.current) job.current = m.resumeFromUrl(jobDeps(null), bootHref);
+      }, () => undefined);
+    }
+    return () => {
+      alive = false;
+      job.current?.dispose('leave');
+      job.current = null;
+      document.documentElement.removeAttribute('data-fcb-creating');
+    };
+  }, []);
+
+  // 彈窗畫出來了，自動彈窗看得到它，不必再靠標記。
+  useEffect(() => {
+    if (sheetOpen || formOpen) document.documentElement.removeAttribute('data-fcb-creating');
+  }, [sheetOpen, formOpen]);
+
   function allowed(): boolean {
     const latest = createEventContextFromViewer(currentViewer.current);
     return latest !== null && canCreateEvent(latest);
   }
 
+  function loadFailed(): void {
+    toast.show({
+      message: lt('活動建立功能載入失敗，請稍後再試', '活動建立功能載入失敗，請稍後再試'),
+    });
+  }
+
   function deny(): void {
+    // 開關文件讀取失敗時 disabledCodes 是 null，不能說成沒權限（自訂角色缺文件也是 null，分不出來，照舊）。
+    const latest = currentViewer.current;
+    if (latest.permissionSources?.disabledCodes === null && isBuiltinRole(latest.role)) {
+      loadFailed();
+      return;
+    }
     toast.show({
       message: lt('權限不足：需要建立活動權限', '權限不足：需要建立活動權限'),
     });
+  }
+
+  function openNext(next: EventFormPreset | null): void {
+    if (next === null) {
+      setPreset(null);
+      setSheetOpen(true);
+    } else {
+      setPreset(next);
+      // 社團詳情直接開表單，沒有分類彈窗；值留 ''，表單裡仍可選。
+      setIntensity('');
+      setFormOpen(true);
+      tally('fl_create_event_2');
+    }
+  }
+
+  function setWorking(value: boolean): void {
+    if (!mounted.current) return;
+    clickBusy.current = value && waiting.current;
+    setBusy(value);
+  }
+
+  function jobDeps(next: EventFormPreset | null): CreateJobDeps {
+    return {
+      viewer: () => currentViewer.current,
+      allowed,
+      refuse: deny,
+      fail: loadFailed,
+      prepare: () => (next === null ? loadCreateEventSheets() : Promise.resolve()),
+      open: () => {
+        invalidateEventFormPostSave();
+        openNext(next);
+      },
+      busy: (value) => {
+        if (!value) waiting.current = false;
+        setWorking(value);
+      },
+    };
+  }
+
+  /** 還不能判斷或還沒登入：等資料、或先去登入。 */
+  async function waitOrLogin(next: EventFormPreset | null): Promise<boolean> {
+    const latest = currentViewer.current;
+    const guest = !latest.uid && !latest.authPending;
+    if (guest && !resume) {
+      emit('auth:login-request', {});
+      return false;
+    }
+    waiting.current = true;
+    clickBusy.current = true;
+    setBusy(true);
+    let m: typeof import('./create-resume') | undefined;
+    try {
+      m = await import('./create-resume');
+    } catch {
+      /* 下面照沒有接續處理 */
+    }
+    if (!mounted.current) return false;
+    if (!m) {
+      waiting.current = false;
+      setWorking(false);
+      if (guest) emit('auth:login-request', {});
+      else loadFailed();
+      return false;
+    }
+    if (guest) {
+      waiting.current = false;
+      setWorking(false);
+      job.current = m.loginThenResume(jobDeps(next));
+      return false;
+    }
+    const current = m.waitForViewer(jobDeps(next), () => {
+      if (!mounted.current) return;
+      if (resume) job.current = m.loginThenResume(jobDeps(next));
+      else emit('auth:login-request', {});
+    });
+    job.current = current;
+    return current.done;
   }
 
   /** 回傳是否開出了下一步（類型選擇或表單）。 */
   async function start(next: EventFormPreset | null): Promise<boolean> {
     if (!mounted.current || clickBusy.current) return false;
     tally('fl_create_event_1');
+    // 使用者又按了一次：上一次的等待與記號作廢。
+    job.current?.dispose('replace');
+    job.current = null;
     if (!allowed()) {
+      const latest = currentViewer.current;
+      if (latest.authPending || !latest.uid || !isViewerPermissionsLoaded(latest)) {
+        return waitOrLogin(next);
+      }
       deny();
       return false;
     }
@@ -130,24 +259,13 @@ export function useCreateEventEntry(viewer: ViewerView): CreateEventEntry {
           try {
             await loadCreateEventSheets();
           } catch {
-            if (isCurrent()) {
-              toast.show({
-                message: lt('活動建立功能載入失敗，請稍後再試', '活動建立功能載入失敗，請稍後再試'),
-              });
-            }
+            if (isCurrent()) loadFailed();
             return false;
           }
           if (!isCurrent()) return false;
         }
-        setPreset(null);
-        setSheetOpen(true);
-      } else {
-        setPreset(next);
-        // 社團詳情直接開表單，沒有分類彈窗；值留 ''，表單裡仍可選。
-        setIntensity('');
-        setFormOpen(true);
-        tally('fl_create_event_2');
       }
+      openNext(next);
       return true;
     } finally {
       if (isCurrent()) {

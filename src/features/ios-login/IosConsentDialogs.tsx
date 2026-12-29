@@ -110,7 +110,7 @@ export function IosConsentAsk({ onRead, onDecline }: { onRead: () => void; onDec
       <ActionRingButton type="button" class="ios-consent-primary" control={control} busyLabel={t('ui.modal.loading')} disabled={busy} onClick={() => void accept()}>
         {text(outdated ? 'reload' : 'accept')}
       </ActionRingButton>
-      <button type="button" class="ios-consent-quiet" disabled={busy} onClick={onDecline}>{text('decline')}</button>
+      <button type="button" class="ios-consent-quiet" disabled={busy} onClick={() => { window.dispatchEvent(new Event('fcb:create-void')); onDecline(); }}>{text('decline')}</button>
     </Box>
   );
 }

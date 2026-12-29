@@ -66,6 +66,12 @@ export function IosLoginSheet({ onClose }: { onClose: () => void }): JSX.Element
   const heading = useRef<HTMLHeadingElement>(null);
   // 換成分流頁或換回來時，原本的按鈕不在了，焦點回到標題
   useQuietFocus(heading, undefined, Number(choice));
+  // 沒登入就關掉：首頁不再接續開團。
+  const cancel = (): boolean => {
+    const cancelled = cancelIosLogin();
+    if (cancelled) window.dispatchEvent(new Event('fcb:create-void'));
+    return cancelled;
+  };
   const title = text(choice ? 'choiceTitle' : 'title');
   const notice = text('notice');
   // 各語言詞序不同：用 {name} 標出連結的位置
@@ -78,13 +84,13 @@ export function IosLoginSheet({ onClose }: { onClose: () => void }): JSX.Element
 
   return (
     <>
-      <Modal open title={title} busy={locked} busyMessage={t('ui.modal.loading')} class="ios-login action-ring-spin" closeOnOverlay={false} onClose={cancelIosLogin}>
+      <Modal open title={title} busy={locked} busyMessage={t('ui.modal.loading')} class="ios-login action-ring-spin" closeOnOverlay={false} onClose={cancel}>
         <div class="legacy-ui">
           <div class="modal-overlay open line-login-hint-overlay" id="modal-overlay" />
           <div class="modal open" id="mobile-line-login-hint-modal">
             <div class="modal-header">
               <h3 ref={heading} tabIndex={-1} onKeyDown={wrapBackward}>{title}</h3>
-              <button type="button" class="modal-close" aria-label={lt('common.close', '關閉')} disabled={locked} onClick={cancelIosLogin}>
+              <button type="button" class="modal-close" aria-label={lt('common.close', '關閉')} disabled={locked} onClick={cancel}>
                 ✕
               </button>
             </div>
@@ -140,7 +146,7 @@ export function IosLoginSheet({ onClose }: { onClose: () => void }): JSX.Element
                   {view.phase === 'error' && view.kind === 'reload' && (
                     <button type="button" class="ios-consent-link" onClick={() => location.reload()}>{text('reload')}</button>
                   )}
-                  <button type="button" class="line-login-hint-cancel" disabled={finishing} onClick={cancelIosLogin}>
+                  <button type="button" class="line-login-hint-cancel" disabled={finishing} onClick={cancel}>
                     {lt('common.cancel', '取消')}
                   </button>
                   <div class="rv-hint-foot">
@@ -149,7 +155,7 @@ export function IosLoginSheet({ onClose }: { onClose: () => void }): JSX.Element
                       class="rv-hint-link"
                       disabled={busy}
                       onClick={() => {
-                        if (cancelIosLogin()) route('/review-login');
+                        if (cancel()) route('/review-login');
                       }}
                     >
                       {lt('lineLoginHint.reviewerSignIn', 'Reviewer sign-in')}

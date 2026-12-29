@@ -139,7 +139,7 @@ export default function HomePage(): JSX.Element {
   const [announcements, setAnnouncements] = useState<AnnouncementDoc[]>([]);
   const [selectedAnn, setSelectedAnn] = useState<AnnouncementDoc | null>(null);
   const [activeSport, setActiveSport] = useActiveSport();
-  const createEntry = useCreateEventEntry(viewer);
+  const createEntry = useCreateEventEntry(viewer, { resume: true });
   // 「我的下一場」的「加入行事曆」：與活動頁同一個函式；頁面載入後閒置時預載模組，讓點擊時能同步開窗。
   const calendarAbort = useRef<AbortController | null>(null);
   const calendarBusy = useRef(false);
