@@ -268,6 +268,7 @@ describe('B 開機模組', () => {
     startWebPushBoot({ route: vi.fn(), isProd: true });
     emit('auth:changed', { uid: 'u1' });
     await vi.waitFor(() => expect(w.calls).toContain('register'));
+    w.state.uid = null;
     emit('auth:changed', { uid: null });
     // 退訂旗標先變、清紀錄在之後的微任務：兩者一起等，不放寬斷言（BOOT-TEST-WAITFOR）
     await vi.waitFor(() => {

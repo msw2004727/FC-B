@@ -297,7 +297,10 @@ async function runEnable(uid: string, permissionPromise: Promise<PermissionValue
     if (uidChanged(uid, deps)) throw STALE;
     await deps.register(registerRequest(sub, deps));
     if (uidChanged(uid, deps)) throw STALE;
-    writeWebPushRecord(await newRecord(uid, sub, deps));
+    const next = await newRecord(uid, sub, deps);
+    // 算雜湊期間可能已登出並清掉紀錄：查完立刻寫，兩者之間不可有 await。
+    if (uidChanged(uid, deps)) throw STALE;
+    writeWebPushRecord(next);
     return 'on';
   } catch (err) {
     // 這次新建的訂閱收回，避免瀏覽器有訂閱而伺服器沒有。
@@ -466,7 +469,10 @@ async function runBootSync(uid: string | null, deps: WebPushDeps): Promise<BootS
     if (uidChanged(uid, deps)) return 'stale';
     await deps.register(registerRequest(sub, deps));
     if (uidChanged(uid, deps)) return 'stale';
-    writeWebPushRecord(await newRecord(uid, sub, deps));
+    const next = await newRecord(uid, sub, deps);
+    // 同 runEnable：查完立刻寫，兩者之間不可有 await。
+    if (uidChanged(uid, deps)) return 'stale';
+    writeWebPushRecord(next);
     return 'reported';
   } catch (err) {
     if (err === YIELD) return 'yield';
