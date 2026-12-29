@@ -1,6 +1,7 @@
 // 運動喜好截圖台：正式元件（SportPrefsModal、LegacyProfileInfoCard、LegacyLineNotifyCard＋WebPushRow、AppConfirm）＋假資料。
 // 不讀資料庫：排行與功能開關由 _setSportPrefsDataForTest 注入；Callable 走 mock（vite.sport-fav.config.ts）；推播依賴由 _setWebPushDepsForTest 注入。
 // 截圖腳本另擋所有非本機請求。?scene=grid|grid-locked|profile|push ?theme= ?lang= ?push=on|off ?flag=0（功能開關關）
+// ?bg=home：九宮格背後換成真的站台外框（TopBar／BottomNav，最寬 640px）與首頁元件＋假資料；?owned=a,b 指定預選。
 import { render } from 'preact';
 import { useState } from 'preact/hooks';
 import { LocationProvider } from 'preact-iso';
@@ -13,11 +14,18 @@ import '../styles/legacy-body-state.css';
 import '../styles/legacy-line-height.css';
 import '@/ui/app-shell.css';
 import '@/features/home/legacy/home.css';
+import '@/features/home/legacy/home-glass.css';
 import '@/features/events/legacy/activity.css';
 import '@/features/profile/legacy/profile.css';
 import '@/features/profile/legacy/profile-glass.css';
 import { setLocale } from '@/i18n/i18n';
 import type { Locale } from '@/i18n/locales';
+import { TopBar } from '@/ui/TopBar';
+import { BottomNav } from '@/ui/BottomNav';
+import { SportIcon } from '@/ui/SportIcon';
+import { HomeBannerCarousel } from '@/features/home/components/legacy/HomeBannerCarousel';
+import { HomeNextActivity } from '@/features/home/components/legacy/HomeNextActivity';
+import { createGuestViewer } from '@/features/profile/data/viewer';
 import { ToastHost } from '@/ui/ToastHost';
 import { AppConfirmHost } from '@/ui/AppConfirm';
 import { ProfileQuickBar, type QuickItem } from '@/features/profile/components/legacy/ProfileQuickBar';
@@ -56,7 +64,7 @@ async function setupPush(): Promise<void> {
   _setWebPushDepsForTest(w.deps);
 }
 
-let favState: string[] = scene === 'profile-empty' ? [] : ['football', 'badminton', 'volleyball'];
+let favState: string[] = params.has('owned') ? params.get('owned')!.split(',') : scene === 'profile-empty' ? [] : ['football', 'badminton', 'volleyball'];
 const saveDelayMs = Number(params.get('delay')) || 0;
 registerSportPrefsMock(async (data) => {
   if (saveDelayMs > 0) await new Promise((r) => setTimeout(r, saveDelayMs));
@@ -90,10 +98,56 @@ function FakeHome(): preact.JSX.Element {
   );
 }
 
+const noop = (): void => undefined;
+const HOME_SPORTS = [['football', '足球', 18], ['badminton', '羽球', 12], ['basketball', '籃球', 7], ['pickleball', '匹克球', 5]] as const;
+const HOME_EVENTS = [
+  ['週三夜踢｜五人制足球', '12/30（三）20:00', 'blog-adult-football-beginner'],
+  ['週末籃球鬥牛', '01/02（六）15:00', 'blog-taichung-basketball-pickup'],
+  ['匹克球揪團', '01/03（日）10:00', 'blog-taichung-pickleball-pickup'],
+] as const;
+
+/** 真的站台外框＋首頁正式元件（資料全是假的），用來看毛玻璃後面的內容。 */
+function HomeShell(): preact.JSX.Element {
+  return (
+    <div class="app-shell ui-app-shell">
+      <TopBar onMenuClick={noop} drawerOpen={false} onLogin={noop} user={null} />
+      <main class="app-main">
+        <div class="legacy-ui home-root">
+          <section class="page active" id="page-home">
+            <HomeBannerCarousel
+              banners={[{ id: 'b1', _docId: 'b1', status: 'active', image: `${location.origin}/img/seo/blog-taichung-badminton-pickup.jpg` }]}
+              onOpenNearbyMap={noop} onOpenSearchModal={noop} onOpenCreateEvent={noop} canCreate={false}
+            />
+            <HomeNextActivity viewer={createGuestViewer()} onViewAll={noop} onFindActivity={noop} onCreateEvent={noop} onOpenDetail={noop} onAddToCalendar={noop} />
+            <section class="home-dashboard-section">
+              <div class="home-dashboard-title-row"><h3>運動快速入口</h3></div>
+              <div class="home-sport-entry" id="home-sport-entry">
+                {HOME_SPORTS.map(([key, label, n]) => (
+                  <button key={key} class="home-sport-chip" type="button">
+                    <span class={`home-sport-chip-mark home-sport-chip-mark-${key}`} aria-hidden="true"><SportIcon sportKey={key} /></span>
+                    <span class="home-sport-chip-text"><span class="home-sport-chip-label">{label}</span><span class="home-sport-chip-count">{`${n} 活動`}</span></span>
+                  </button>
+                ))}
+              </div>
+            </section>
+            {HOME_EVENTS.map(([title, sub, img]) => (
+              <div key={title} style="margin:0 0 .7rem;border-radius:14px;overflow:hidden;background:var(--bg-card);border:1px solid var(--border)">
+                <img src={`/img/seo/${img}.jpg`} alt="" style="display:block;width:100%;height:130px;object-fit:cover;opacity:1" />
+                <div style="padding:.6rem .8rem"><b style="color:var(--text-primary)">{title}</b><div style="font-size:.8rem;color:var(--text-secondary)">{sub}</div></div>
+              </div>
+            ))}
+          </section>
+        </div>
+      </main>
+      <BottomNav user={null} onLogin={noop} />
+    </div>
+  );
+}
+
 function Modal(): preact.JSX.Element | null {
   const [open, setOpen] = useState(true);
   if (!open) return null;
-  const owned = scene === 'grid-locked' ? ['football', 'badminton'] : [];
+  const owned = params.get('owned')?.split(',') ?? (scene === 'grid-locked' ? ['football', 'badminton'] : []);
   return <SportPrefsModal uid="harness-uid" owned={owned} onClose={() => setOpen(false)} onSaved={() => undefined} />;
 }
 
@@ -118,6 +172,15 @@ function Profile({ which }: { which: 'info' | 'line' }): preact.JSX.Element {
 }
 
 function App(): preact.JSX.Element {
+  if (params.get('bg') === 'home') {
+    return (
+      <LocationProvider>
+        <HomeShell />
+        <Modal />
+        <ToastHost label="通知" />
+      </LocationProvider>
+    );
+  }
   const body = scene.startsWith('grid') ? <><FakeHome /><Modal /></>
     : scene === 'push' ? <Profile which="line" /> : <Profile which="info" />;
   return (

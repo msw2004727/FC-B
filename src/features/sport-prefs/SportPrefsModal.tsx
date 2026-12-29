@@ -63,6 +63,15 @@ export function SportPrefsModal({ uid, owned, onClose, onSaved, onSeen }: SportP
     onSeenRef.current?.(saved);
   };
 
+  // 手機的已選標籤是單排左右捲：新選的接在最後面，捲過去才看得到
+  const tagsRef = useRef<HTMLDivElement | null>(null);
+  const tagCount = useRef(picked.length);
+  useEffect(() => {
+    const el = tagsRef.current;
+    if (el && picked.length > tagCount.current) el.scrollLeft = el.scrollWidth;
+    tagCount.current = picked.length;
+  }, [picked]);
+
   const list = useMemo(() => orderedSports(rank), [rank]);
   const pages = batchCount(list.length);
   const prevPage = wrapTo == null && batch > 0 ? batch - 1 : null;
@@ -203,11 +212,13 @@ export function SportPrefsModal({ uid, owned, onClose, onSaved, onSeen }: SportP
 
   return createPortal(
     <div class="legacy-ui">
-      <div class="modal-overlay open" onClick={close} />
+      <div class="modal-overlay open spf-overlay" onClick={close} />
       <div class="modal open" id="sport-prefs-modal" role="dialog" aria-modal="true" aria-labelledby="spf-title">
         <div class="modal-header">
           <h3 id="spf-title">{step === 'pick' ? t('title') : t('saved')}</h3>
-          <button type="button" class="modal-close" aria-label={t('close')} onClick={() => { seen(false); close(); }}>✕</button>
+          <button type="button" class="modal-close" aria-label={t('close')} onClick={() => { seen(false); close(); }}>
+            <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M3.5 3.5l9 9m0-9l-9 9" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" /></svg>
+          </button>
         </div>
         {step === 'pick' ? (
           <>
@@ -222,7 +233,7 @@ export function SportPrefsModal({ uid, owned, onClose, onSaved, onSeen }: SportP
               <div class="spf-dots" aria-label={t('batch', { n: batch + 1, total: pages })}>
                 {Array.from({ length: pages }, (_, i) => <span key={i} class={i === batch ? 'on' : undefined} />)}
               </div>
-              <div class="spf-tags" aria-live="polite">
+              <div class="spf-tags" ref={tagsRef} aria-live="polite">
                 {picked.map((k) => (
                   <button
                     key={k}

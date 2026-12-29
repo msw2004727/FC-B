@@ -21,3 +21,15 @@ describe('確認鈕存檔中轉圈', () => {
     expect(css).not.toMatch(/@keyframes/);
   });
 });
+
+describe('毛玻璃（站長 12-29）', () => {
+  const css = readFileSync(join(__dirname, 'sport-prefs.css'), 'utf8');
+  it('模糊只放在卡片一層，兩種前綴都有，格子與遮罩不加', () => {
+    const blurred = [...css.matchAll(/([^{}]+)\{[^{}]*backdrop-filter: blur\([^{}]*\}/g)].map((m) => m[1]!.trim());
+    expect(blurred).toEqual(['#sport-prefs-modal.modal']);
+    expect(css).toMatch(/-webkit-backdrop-filter: blur\(22px\)[^}]*[^-]backdrop-filter: blur\(22px\)/);
+  });
+  it('使用者要求減少透明時改實色、關掉模糊', () => {
+    expect(css).toMatch(/@media \(prefers-reduced-transparency: reduce\) \{\s*#sport-prefs-modal\.modal \{[^}]*backdrop-filter: none;/);
+  });
+});

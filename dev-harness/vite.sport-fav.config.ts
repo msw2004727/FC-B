@@ -3,4 +3,8 @@
 import { defineConfig, mergeConfig } from 'vite';
 import base from './vite.webpush-w5.config';
 
-export default mergeConfig(base, defineConfig({ define: { 'import.meta.env.VITE_CALLABLE_MODE': JSON.stringify('mock') } }));
+export default mergeConfig(base, defineConfig({
+  // 優化快取可指到工作樹外，不寫進共用 node_modules（捷徑）
+  ...(process.env.SF_VITE_CACHE ? { cacheDir: process.env.SF_VITE_CACHE } : {}),
+  define: { 'import.meta.env.VITE_CALLABLE_MODE': JSON.stringify('mock') },
+}));
