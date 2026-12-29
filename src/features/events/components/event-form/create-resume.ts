@@ -6,7 +6,7 @@
  */
 import { isIosApp } from '@/core/android-app';
 import { isChunkReloadScheduled, waitForChunkReloadCancelled } from '@/core/chunk-reload';
-import { createLanding } from '@/core/create-landing';
+import { createLanding, keepCreate, popupState } from '@/core/create-landing';
 import { emit } from '@/core/events';
 import { tally } from '@/core/tally';
 import { isViewerPermissionsLoaded } from '@/features/admin-users/data/viewer-ready';
@@ -125,33 +125,6 @@ function isLoginReturn(href: string): boolean {
   return hasLoginRedirectParams(href) || hasHandoffParam(href);
 }
 
-type Popup = 'none' | 'wait' | 'other' | 'closing';
-
-const LOGIN_DIALOG = '#mobile-line-login-hint-modal';
-
-function isShown(el: Element): boolean {
-  if (el.closest('[aria-hidden="true"]')) return false;
-  for (let node: Element | null = el; node; node = node.parentElement) {
-    if (getComputedStyle(node).display === 'none') return false;
-  }
-  return true;
-}
-
-/** wait＝登入流程的框；other＝其他任何彈窗或抽屜。 */
-function popupState(): Popup {
-  const shown = [...document.querySelectorAll('[aria-modal="true"]')].filter(isShown);
-  const has = (el: Element, selector: string): boolean =>
-    el.closest(selector) !== null || el.querySelector(selector) !== null;
-  const loginOpen = shown.some((el) => has(el, LOGIN_DIALOG));
-  const foreign = shown.some((el) => !has(el, LOGIN_DIALOG)
-    // 全文頁是從登入框或同意框打開的
-    && !(loginOpen && has(el, '.ios-notice')));
-  if (foreign) return 'other';
-  if (shown.length) return 'wait';
-  const state = history.state as { __overlay?: unknown } | null;
-  return state?.__overlay === undefined ? 'none' : 'closing';
-}
-
 interface Plan {
   deps: CreateJobDeps;
   /** null＝沒有記號，只是按下後在等資料。 */
@@ -201,9 +174,11 @@ function run({ deps, mark, bootHref, ad = null, onGuest }: Plan): CreateJob {
     if (mark === null) stop();
   }
 
-  /** keepUrl：不是使用者放棄，是程式沒載到；之後按「重新載入」仍要接續。 */
+  /** keepUrl：不是使用者放棄，是程式沒載到；之後按「重新載入」仍要接續（還沒登入、這一頁又取消過登入的除外）。 */
   function voidNow(shared = true, keepUrl = false): void {
-    if (!keepUrl) createLanding.url = '';
+    // 要在作廢之前：保留時會核對記號沒有用過。
+    if (keepUrl && (uid !== null || !isAutoLoginSuppressedThisPage())) keepCreate(mark ?? '', ad);
+    else createLanding.url = '';
     if (mark !== null) {
       kill(mark, shared);
       if (marks().includes(mark)) rewriteMark(null);
@@ -321,7 +296,11 @@ function run({ deps, mark, bootHref, ad = null, onGuest }: Plan): CreateJob {
           prepared = 'reloading';
           // 正在整頁重新載入：記號留著，載好再接續；重載取消才算失敗。
           await waitForChunkReloadCancelled();
-          if (!lingerUntil && !over) { deps.fail(); voidNow(true, true); }
+          if (lingerUntil || over) return;
+          // 已換到別頁、舊頁還掛著：作廢，不在別頁提示。
+          if (location.pathname !== path) return voidNow();
+          deps.fail();
+          voidNow(true, true);
         },
       );
       return;
@@ -375,8 +354,9 @@ if (typeof window !== 'undefined') {
   });
 }
 
-function newMark(ad: string | null = null): string {
-  let value = Date.now();
+/** from＝最初按下的時間：重載後接續的不能重新起算。 */
+function newMark(ad: string | null = null, from = Date.now()): string {
+  let value = from;
   while (isDead(String(value)) || writtenHere.has(String(value))) value += 1;
   const mark = String(value);
   writtenHere.add(mark);
@@ -403,11 +383,12 @@ export function waitForViewer(deps: CreateJobDeps, onGuest: () => void): CreateJ
  */
 export function startFromLanding(deps: CreateJobDeps): CreateJob | null {
   if (hasHandoffParam(location.href)) return null;
-  const ad = codeFromUtm(location.search);
+  // 放棄後按「重新載入」回來的，代號記在歷史紀錄（create-landing.ts）。
+  const ad = codeFromUtm(location.search) ?? knownCode(createLanding.ad ? [createLanding.ad] : []);
   if (ad !== null && !countedSteps()) tally(`ad_${ad}_1`);
   return run({
     deps,
-    mark: newMark(ad),
+    mark: newMark(ad, createLanding.at),
     ad,
     bootHref: null,
     onGuest: () => emit('auth:login-request', { auto: true }),

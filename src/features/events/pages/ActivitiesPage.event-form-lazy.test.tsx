@@ -1,8 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/preact';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { LocationProvider } from 'preact-iso';
+import { _resetChunkReloadGuardForTest, installChunkReloadGuard, isChunkReloadScheduled } from '@/core/chunk-reload';
+import { _resetRefreshReloadForTest } from '@/core/refresh-reload';
+import { _resetReloadSafetyForTest } from '@/core/reload-safety';
 import { ACTIVE_SPORT_STORAGE_KEY, _resetSportFilterForTest } from '@/core/sport-filter';
 import { _resetUseEventsForTest } from '../data/use-events';
 import { _clearEventsSnapshotForTest } from '../data/events-snapshot-cache';
@@ -148,6 +151,57 @@ describe('ActivitiesPage 開團表單 lazy', () => {
     expect(source).toContain("import '../legacy/activity.css'");
   });
 
+  describe('缺檔、已排自動重載（真的守門）', () => {
+    beforeEach(() => {
+      installChunkReloadGuard();
+      vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 404 })));
+      loader.failNext = true;
+      entry.canCreate = true;
+      entry.formOpen = true;
+    });
+    afterEach(() => {
+      _resetRefreshReloadForTest();
+      _resetChunkReloadGuardForTest();
+      _resetReloadSafetyForTest();
+      history.replaceState(null, '', '/');
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+    });
+    const wait = (ms: number): Promise<void> => act(async () => { await new Promise((ok) => setTimeout(ok, ms)); }) as Promise<void>;
+
+    it.each([['重載取消', false], ['換到別頁、舊頁還掛著', true]])('先不提示、不關，等待也不擋重載；%s', async (_name, left) => {
+      const show = vi.spyOn(toast, 'show').mockImplementation(() => undefined as never);
+      const event = new Event('vite:preloadError', { cancelable: true });
+      window.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(true);
+      mount();
+      await wait(600);
+      expect(isChunkReloadScheduled()).toBe(true);
+      expect(show).not.toHaveBeenCalled();
+      expect(entry.closeForm).not.toHaveBeenCalled();
+      if (left) history.replaceState(null, '', '/teams');
+      else vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+      await wait(600);
+      expect(isChunkReloadScheduled()).toBe(false);
+      // 已離開就不提示，但等待狀態照樣收掉。
+      expect(show.mock.calls).toEqual(left ? [] : [[{ message: '活動建立功能載入失敗，請稍後再試' }]]);
+      expect(entry.closeForm).toHaveBeenCalledTimes(1);
+    });
+
+    it('等待中頁面卸載：不提示', async () => {
+      const show = vi.spyOn(toast, 'show').mockImplementation(() => undefined as never);
+      window.dispatchEvent(new Event('vite:preloadError', { cancelable: true }));
+      const view = mount();
+      await wait(300);
+      view.unmount();
+      vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+      await wait(600);
+      expect(isChunkReloadScheduled()).toBe(false);
+      expect(show).not.toHaveBeenCalled();
+      expect(entry.closeForm).not.toHaveBeenCalled();
+    });
+  });
+
   it('表單沒打開時不下載；有建立權限只預載，畫面還沒有對話框', async () => {
     const closed = mount();
     await flush();
@@ -177,6 +231,7 @@ describe('ActivitiesPage 開團表單 lazy', () => {
     entry.formOpen = true;
     mount();
     await flush();
+    await waitFor(() => expect(showSpy).toHaveBeenCalledTimes(1));
     expect(showSpy).toHaveBeenCalledWith({ message: '活動建立功能載入失敗，請稍後再試' });
     expect(entry.closeForm).toHaveBeenCalled();
     expect(screen.queryByTestId('event-form-modal')).toBeNull();
@@ -227,6 +282,7 @@ describe('ActivitiesPage 開團表單 lazy', () => {
       loader.held[0]?.reject(new Error('chunk load failed'));
       await Promise.resolve();
     });
+    await waitFor(() => expect(showSpy).toHaveBeenCalledTimes(1));
     expect(showSpy).toHaveBeenCalledWith({ message: '活動建立功能載入失敗，請稍後再試' });
     expect(entry.closeForm).toHaveBeenCalledTimes(1);
     expect(screen.queryByTestId('event-form-modal')).toBeNull();

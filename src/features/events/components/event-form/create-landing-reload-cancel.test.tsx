@@ -1,6 +1,6 @@
 import { act, cleanup, render } from '@testing-library/preact';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { createLanding, detectCreateLanding } from '@/core/create-landing';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createLanding, detectCreateLanding, prepareReload } from '@/core/create-landing';
 import { on } from '@/core/events';
 import { createGuestViewer, createMinimalViewer, type ViewerView } from '@/features/profile/data/viewer';
 import { useCreateEventEntry, type CreateEventEntry } from './use-create-event-entry';
@@ -129,4 +129,68 @@ it.each([
   expect(result).toBe(false);
   expect(logins).toEqual(expected);
   expect(mocks.show).toHaveBeenCalledTimes(toasts);
+});
+
+describe('接續程式等不到而放棄：按「重新載入」仍接著開團', () => {
+  const fresh = (): string => String(Date.now() - 60_000);
+  const LOGIN = 'code=c1&state=s1&liffClientId=1';
+  const giveUp = (): Promise<unknown> => act(async () => { cancelReload(); await new Promise((ok) => setTimeout(ok)); }) as Promise<unknown>;
+  const reloadUrl = (): string => { prepareReload(); return location.pathname + location.search; };
+  afterEach(() => { createLanding.url = ''; vi.restoreAllMocks(); });
+
+  it('登入回來（65 秒缺檔那筆）：記號從網址拿掉，按下才還原，不帶登入代碼', async () => {
+    const mark = fresh();
+    await open(`/?fcbCreate=${mark}&fcbAd=m01a&${LOGIN}`, createMinimalViewer('u1'));
+    await giveUp();
+    expect(location.search).toBe(`?${LOGIN}`);
+    expect(reloadUrl()).toBe('/create-event');
+    expect(history.state).toMatchObject({ fcbAt: Number(mark), fcbAd: 'm01a', fcbStep: 1 });
+  });
+
+  it.each<[string, (mark: string) => string, ViewerView]>([
+    ['確定是訪客、也不是登入回來', (mark) => `/?fcbCreate=${mark}`, createGuestViewer()],
+    ['在 LINE 頁取消回來', (mark) => `/?fcbCreate=${mark}&error=access_denied&liffClientId=1`, createMinimalViewer('u1')],
+    ['超過 10 分鐘', () => `/?fcbCreate=${Date.now() - 600_001}`, createMinimalViewer('u1')],
+    ['未來的時間', () => `/?fcbCreate=${Date.now() + 60_000}`, createMinimalViewer('u1')],
+  ])('%s：不保留', async (_name, url, value) => {
+    await open(url(fresh()), value);
+    await giveUp();
+    expect(reloadUrl()).not.toContain('create-event');
+  });
+
+  it('記號已經用過（返回鍵帶回舊網址）：不保留', async () => {
+    const mark = fresh();
+    localStorage.setItem('fcb:create-used', JSON.stringify([mark]));
+    await open(`/?fcbCreate=${mark}`, createMinimalViewer('u1'));
+    await giveUp();
+    localStorage.clear();
+    expect(reloadUrl()).toBe('/');
+  });
+
+  it('等待期間使用者又按了一次：舊的作廢，提示只跳一次', async () => {
+    await open(`/?fcbCreate=${fresh()}`, { ...createMinimalViewer('u1'), authPending: true });
+    await act(async () => { void entry.onClick(); });
+    const cancelFirst = cancelReload;
+    await waiting();
+    await act(async () => { cancelFirst(); cancelReload(); await new Promise((ok) => setTimeout(ok)); });
+    await act(async () => { cancelReload(); await new Promise((ok) => setTimeout(ok)); });
+    expect(mocks.show).toHaveBeenCalledTimes(1);
+    expect(entry.busy).toBe(false);
+    expect(reloadUrl()).toBe('/');
+  });
+});
+
+it('首頁按鈕等重載時已經換到別頁（舊頁還掛著）：不提示、不要求登入，也不再轉圈', async () => {
+  for (const value of [createGuestViewer(), { ...createMinimalViewer('u1'), authPending: true }]) {
+    await open('/', value);
+    await act(async () => { void entry.onClick(); });
+    await waiting();
+    history.replaceState(null, '', '/activities');
+    await act(async () => { cancelReload(); await new Promise((ok) => setTimeout(ok)); });
+    expect(mocks.show).not.toHaveBeenCalled();
+    expect(logins).toEqual([]);
+    expect(entry.busy).toBe(false);
+    cleanup();
+    mocks.wait.mockClear();
+  }
 });

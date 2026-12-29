@@ -4,8 +4,13 @@ import { useLegacyT } from '@/i18n/i18n';
 import { toast } from '@/ui/Toast';
 import { tally } from '@/core/tally';
 import { emit } from '@/core/events';
-import { createLanding } from '@/core/create-landing';
-import { hasHandoffParam } from '@/data/login-redirect';
+import { createLanding, keepCreate } from '@/core/create-landing';
+import {
+  hasHandoffParam,
+  hasLoginCancelParams,
+  hasLoginRedirectParams,
+  isAutoLoginSuppressedThisPage,
+} from '@/data/login-redirect';
 import { isViewerPermissionsLoaded } from '@/features/admin-users/data/viewer-ready';
 import { isBuiltinRole } from '@/features/profile/data/permissions';
 import type { ViewerView } from '@/features/profile/data/viewer';
@@ -24,7 +29,7 @@ import {
   useEventFormSession,
 } from './use-event-form-post-save';
 import type { CreateJob, CreateJobDeps } from './create-resume';
-import { loadCreateResume } from './create-resume-loader';
+import { loadCreateResume, reloadCancelled } from './create-resume-loader';
 
 // 12-19 站長：個人資料沒填完也能開團。取代原本照 A _isActivityCreateProfileComplete 的「先完成個人資料」鎖
 // （開團前讀 users/{uid}、缺性別／生日／地區就跳資料卡）；報名仍要求完整資料（signup.ts，性別與年齡限制要用）。
@@ -76,6 +81,8 @@ export function useCreateEventEntry(viewer: ViewerView, options?: { resume?: boo
   const job = useRef<CreateJob | null>(null);
   // 按下後等資料中：換成登入者時不可把轉圈與連點保護清掉。
   const waiting = useRef(false);
+  /** 使用者自己按過：開頁時的那一次作廢。 */
+  const pressed = useRef(false);
 
   const ctx = createEventContextFromViewer(viewer);
   const canCreate = ctx !== null && canCreateEvent(ctx);
@@ -104,6 +111,8 @@ export function useCreateEventEntry(viewer: ViewerView, options?: { resume?: boo
       setPreset(null);
       setIntensitySheetOpen(false);
       setIntensity('');
+      // 登出或換帳號：放棄後保留的開團記號作廢。
+      if (viewer.uid && currentViewer.current.uid !== viewer.uid) createLanding.url = '';
     };
   }, [viewer.uid]);
 
@@ -121,8 +130,16 @@ export function useCreateEventEntry(viewer: ViewerView, options?: { resume?: boo
         landed();
         // 等待期間使用者自己按了「我要開團」：網址上是那一次的記號；已離開首頁或轉交頁也不動網址。
         if (job.current || location.pathname !== pathname || [bootHref, location.href].some(hasHandoffParam)) return;
+        const [, mark = '', ad] = /[?&]fcbCreate=(\d{13})(?:&fcbAd=([a-z0-9]+))?(?=&|$)/.exec(location.search) ?? [];
         history.replaceState(history.state, '', location.href.replace(/([?&])(?:fcb(?:Create|Ad)=[^&#]*(?:&|(?=#|$)))+/g, (all, a: string) => (all.endsWith('&') ? a : '')));
-        if (landing || currentViewer.current.uid) loadFailed();
+        if (pressed.current) return; // 那一次自己提示
+        const { uid, authPending } = currentViewer.current;
+        const canceled = hasLoginCancelParams(bootHref) || (!uid && isAutoLoginSuppressedThisPage());
+        // 確定是訪客、又不是登入回來的，原本就不接續（create-resume.ts）。
+        const returned = hasLoginRedirectParams(bootHref) || (window as Window & { __fcbLiffStateConsumed?: boolean }).__fcbLiffStateConsumed;
+        if (!canceled && (landing || uid || authPending || returned)) keepCreate(mark, ad);
+        else createLanding.url = '';
+        if (landing || uid) loadFailed();
       };
       void loadCreateResume().then((m) => {
         if (left || location.pathname !== pathname) m.voidMarks(startHref, bootHref);
@@ -230,6 +247,7 @@ export function useCreateEventEntry(viewer: ViewerView, options?: { resume?: boo
     waiting.current = true;
     clickBusy.current = true;
     setBusy(true);
+    const path = location.pathname;
     let m: typeof import('./create-resume') | undefined;
     try {
       m = await loadCreateResume();
@@ -240,6 +258,7 @@ export function useCreateEventEntry(viewer: ViewerView, options?: { resume?: boo
     if (!m) {
       waiting.current = false;
       setWorking(false);
+      if (location.pathname !== path) return false; // 已換到別頁、舊頁還掛著
       if (guest && !currentViewer.current.uid) emit('auth:login-request', {});
       else loadFailed();
       return false;
@@ -264,6 +283,8 @@ export function useCreateEventEntry(viewer: ViewerView, options?: { resume?: boo
     if (!mounted.current || clickBusy.current) return false;
     tally('fl_create_event_1');
     // 使用者又按了一次：上一次的等待與記號作廢。
+    pressed.current = true;
+    createLanding.url = '';
     job.current?.dispose('replace');
     job.current = null;
     if (!allowed()) {
@@ -280,6 +301,7 @@ export function useCreateEventEntry(viewer: ViewerView, options?: { resume?: boo
     // 照 A _beginEventFormSession：新入口取消前一次延遲分享。
     invalidateEventFormPostSave();
     const token = generation.current;
+    const path = location.pathname;
     clickBusy.current = true;
     setBusy(true);
 
@@ -295,7 +317,9 @@ export function useCreateEventEntry(viewer: ViewerView, options?: { resume?: boo
           try {
             await loadCreateEventSheets();
           } catch {
-            if (isCurrent()) loadFailed();
+            // 已排整頁重載：先不提示，維持轉圈；重載取消才算失敗。已換到別頁就不提示。
+            await reloadCancelled();
+            if (isCurrent() && location.pathname === path) loadFailed();
             return false;
           }
           if (!isCurrent()) return false;

@@ -39,6 +39,7 @@ import {
   scheduleEventFormPrefetch,
   type EventFormModalComponent,
 } from '../data/event-form-loader';
+import { openEventForm } from '@/features/events/components/event-form/create-resume-loader';
 import {
   readBannersSnapshot,
   readSportsSnapshot,
@@ -172,23 +173,15 @@ export default function HomePage(): JSX.Element {
   const closeForm = createEntry.closeForm;
   useEffect(() => {
     if (!formOpen || FormModal) return undefined;
-    let active = true;
-    loadEventFormModal().then(
-      (component) => {
-        // 元件本身是函式，setState 要包一層避免被當成 updater。
-        if (active) setFormModal(() => component);
-      },
-      () => {
-        if (!active) return;
-        toast.show({
-          message: lt('活動建立功能載入失敗，請稍後再試', '活動建立功能載入失敗，請稍後再試'),
-        });
-        closeForm();
-      },
+    return openEventForm(
+      loadEventFormModal,
+      // 元件本身是函式，setState 要包一層避免被當成 updater。
+      (component) => setFormModal(() => component),
+      () => toast.show({
+        message: lt('活動建立功能載入失敗，請稍後再試', '活動建立功能載入失敗，請稍後再試'),
+      }),
+      closeForm,
     );
-    return () => {
-      active = false;
-    };
   }, [formOpen, FormModal]);
 
   // 有建立權限的人：瀏覽器空閒時先把表單載好，點「我要開團」後少一次等待。
@@ -313,6 +306,8 @@ export default function HomePage(): JSX.Element {
       e.preventDefault();
       e.stopPropagation();
     }
+    // 表單檔還沒到（可能正在等自動重載）：再開類型選擇會擋住重載。只擋這次等待，與活動頁同做法。
+    if (formOpen && !FormModal) return;
     // 個人資料（含 editors 程式）讀完、類型選擇開出來後才開始下載表單，不跟按下後必要的那段搶頻寬（站長 12-01 方案甲）。
     // 取代：原本一按就同時下載表單。空閒預載（scheduleEventFormPrefetch）照舊。
     if (await createEntry.onClick()) loadEventFormModal().catch(() => undefined);

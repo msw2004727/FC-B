@@ -87,7 +87,7 @@ export function refreshThenReload(deps?: RefreshReloadDeps): Promise<void> {
     if (reloaded || myId !== flightId) return;
     reloaded = true;
     try {
-      prepareReload();
+      prepareReload(deps?.auto);
       reload();
     } catch {
       // jsdom 的 location.reload 未實作會丟錯；仍算呼叫過一次，promise 不 reject。

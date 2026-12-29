@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createLanding, createMarkQuery, detectCreateLanding, prepareReload } from './create-landing';
+import { createLanding, createMarkQuery, detectCreateLanding, keepCreate, prepareReload } from './create-landing';
 
 // 要測模組載入當下的暫緩判斷，用真的 firebase.ts（只載入、不初始化、不連線）。
 vi.unmock('@/data/firebase');
@@ -108,7 +108,7 @@ describe('缺檔整頁重載前換回進站網址', () => {
     const before = history.length;
     prepareReload();
     expect(here()).toBe('/create-event?utm_source=a%20b');
-    expect(history.state).toEqual({ keep: 1, fcbStep: 0 });
+    expect(history.state).toEqual({ keep: 1, fcbStep: 0, fcbAt: createLanding.at });
     expect(history.length).toBe(before);
     createLanding.here = createLanding.waiting = false;
     detectCreateLanding();
@@ -195,4 +195,13 @@ describe('登入回跳參數不帶進重載', () => {
     prepareReload();
     expect(here()).toBe('/create-event');
   });
+});
+
+it('放棄後保留的記號：接續程式沒載到時，取消登入也會作廢', () => {
+  go('/');
+  createLanding.url = '';
+  keepCreate(String(Date.now() - 60_000));
+  expect(createLanding.url).toBe('/create-event');
+  window.dispatchEvent(new Event('fcb:create-void'));
+  expect(createLanding.url).toBe('');
 });

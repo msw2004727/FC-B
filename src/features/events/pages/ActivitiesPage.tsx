@@ -23,6 +23,7 @@ import {
   scheduleEventFormPrefetch,
   type EventFormModalComponent,
 } from '@/features/home/data/event-form-loader';
+import { openEventForm } from '../components/event-form/create-resume-loader';
 import { useCreateEventEntry } from '../components/event-form/use-create-event-entry';
 import { useEventFormPostSave } from '../components/event-form/use-event-form-post-save';
 import {
@@ -62,16 +63,19 @@ import '../components/legacy/activity-head.css';
 import { ActivityRegionPicker } from '../components/legacy/ActivityRegionPicker';
 import type { ActivityCalendarProps } from '../components/legacy/ActivityCalendar';
 
-/** 表單 chunk 還沒到：沿用建立活動彈窗殼與列表的 `.reg-loading`，不另做樣式。 */
+/**
+ * 表單 chunk 還沒到：沿用建立活動彈窗殼與列表的 `.reg-loading`，外觀不變。
+ * 不加 open 與 aria-modal：重載前的安全檢查會當成開著的彈窗，缺檔時就不會自動重載（只是等待，沒有會遺失的內容）。
+ * 打開的樣子由 activity-list-extra.css 的 .ce-form-loading 給。
+ */
 function EventFormLoadingShell(props: { onClose: () => void }): JSX.Element {
   return createPortal(
-    <div class="legacy-ui create-event-modal-open">
-      <div id="modal-overlay" class="modal-overlay open" />
+    <div class="legacy-ui create-event-modal-open ce-form-loading">
+      <div id="modal-overlay" class="modal-overlay" />
       <div
-        class="modal create-event-modal-v2-shell ce-v2-enabled open"
+        class="modal create-event-modal-v2-shell ce-v2-enabled"
         id="create-event-modal"
         role="dialog"
-        aria-modal="true"
         aria-busy="true"
         aria-labelledby="ce-form-loading-title"
         data-no-backdrop-close="1"
@@ -343,23 +347,15 @@ export default function ActivitiesPage(): JSX.Element {
   const closeForm = createEntry.closeForm;
   useEffect(() => {
     if (!formOpen || FormModal) return undefined;
-    let active = true;
-    loadEventFormModal().then(
-      (component) => {
-        // 元件是函式，包一層才不會被 setState 當成 updater。
-        if (active) setFormModal(() => component);
-      },
-      () => {
-        if (!active) return;
-        toast.show({
-          message: lt('活動建立功能載入失敗，請稍後再試', '活動建立功能載入失敗，請稍後再試'),
-        });
-        closeForm();
-      },
+    return openEventForm(
+      loadEventFormModal,
+      // 元件是函式，包一層才不會被 setState 當成 updater。
+      (component) => setFormModal(() => component),
+      () => toast.show({
+        message: lt('活動建立功能載入失敗，請稍後再試', '活動建立功能載入失敗，請稍後再試'),
+      }),
+      closeForm,
     );
-    return () => {
-      active = false;
-    };
   }, [formOpen, FormModal]);
   useEffect(() => {
     if (!createEntry.canCreate) return undefined;

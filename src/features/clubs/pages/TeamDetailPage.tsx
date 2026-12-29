@@ -17,6 +17,7 @@ import {
   loadEventFormModal,
   type EventFormModalComponent,
 } from '@/features/home/data/event-form-loader';
+import { openEventForm } from '@/features/events/components/event-form/create-resume-loader';
 import { useCreateEventEntry } from '@/features/events/components/event-form/use-create-event-entry';
 import { useEventFormPostSave } from '@/features/events/components/event-form/use-event-form-post-save';
 import { getSportKeySafe } from '@/features/events/data/sports';
@@ -360,21 +361,14 @@ function TeamDetailContent({
   const closeEventForm = createEntry.closeForm;
   useEffect(() => {
     if (!eventFormOpen || EventForm) return undefined;
-    let alive = true;
-    loadEventFormModal().then(
-      (component) => {
-        if (alive) setEventForm(() => component);
-      },
-      () => {
-        if (!alive) return;
-        toast.show({ message: t('clubs.actionError'), tone: 'error' });
-        closeEventForm();
-      },
+    return openEventForm(
+      loadEventFormModal,
+      (component) => setEventForm(() => component),
+      () => toast.show({ message: t('clubs.actionError'), tone: 'error' }),
+      closeEventForm,
     );
-    return () => {
-      alive = false;
-    };
-  }, [eventFormOpen, EventForm, closeEventForm, t]);
+    // closeEventForm 每次畫面更新都是新的：列進來會在等待中一直重抓。
+  }, [eventFormOpen, EventForm]);
   useEffect(() => {
     if (teamOverlay !== 'edit-basic' || TeamForm) return undefined;
     let alive = true;

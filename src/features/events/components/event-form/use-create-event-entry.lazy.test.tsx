@@ -4,6 +4,10 @@ import type { ViewerView } from '@/features/profile/data/viewer';
 import { useCreateEventEntry, type CreateEventEntry } from './use-create-event-entry';
 import type { CreateEventSheets } from './create-event-sheets-loader';
 import * as sheetsModule from './create-event-sheets';
+import { createLanding } from '@/core/create-landing';
+import { _resetChunkReloadGuardForTest, installChunkReloadGuard, isChunkReloadScheduled } from '@/core/chunk-reload';
+import { _resetRefreshReloadForTest } from '@/core/refresh-reload';
+import { _resetReloadSafetyForTest } from '@/core/reload-safety';
 
 // 開團彈窗改延後載入：驗證「還沒載好」「載入失敗」「載好後」三種情況，使用者看到的結果和原本一致。
 
@@ -127,6 +131,64 @@ describe('useCreateEventEntry：開團彈窗延後載入', () => {
     await second.finish();
     expect(await retry.result).toBe(true);
     expect(screen.getByText('選擇活動類型')).toBeTruthy();
+  });
+
+  describe('缺檔、已排自動重載（真的守門）', () => {
+    /** 按下後類型選擇的檔缺了，守門攔下錯誤並排重載。 */
+    async function lost(): Promise<{ result: Promise<boolean> }> {
+      installChunkReloadGuard();
+      vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 404 })));
+      const pending = pendingLoad();
+      render(<Probe />);
+      const pressed = await press();
+      const event = new Event('vite:preloadError', { cancelable: true });
+      window.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(true);
+      await pending.fail();
+      await act(async () => { await new Promise((ok) => setTimeout(ok, 600)); });
+      return pressed;
+    }
+    const cancel = (): Promise<void> => act(async () => {
+      vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+      await new Promise((ok) => setTimeout(ok, 600));
+    }) as Promise<void>;
+    afterEach(() => {
+      _resetRefreshReloadForTest();
+      _resetChunkReloadGuardForTest();
+      _resetReloadSafetyForTest();
+      history.replaceState(null, '', '/');
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+    });
+
+    it('先不提示、維持轉圈，也不擋重載；重載取消才提示一次並停止轉圈', async () => {
+      const { result } = await lost();
+      expect(isChunkReloadScheduled()).toBe(true);
+      expect(entry.busy).toBe(true);
+      expect(mocks.show).not.toHaveBeenCalled();
+      await cancel();
+      expect(await result).toBe(false);
+      expect(mocks.show.mock.calls).toEqual([[{ message: '活動建立功能載入失敗，請稍後再試' }]]);
+      expect(entry.busy).toBe(false);
+    });
+
+    it('等待中換到別頁（舊頁還掛著）：不提示，停止轉圈', async () => {
+      const { result } = await lost();
+      history.replaceState(null, '', '/activities');
+      await act(async () => { await new Promise((ok) => setTimeout(ok, 600)); });
+      expect(await result).toBe(false);
+      expect(mocks.show).not.toHaveBeenCalled();
+      expect(entry.busy).toBe(false);
+    });
+  });
+
+  it('又按一次就作廢先前保留的開團記號，不必等到開出下一步', async () => {
+    const pending = pendingLoad();
+    render(<Probe />);
+    createLanding.url = '/create-event';
+    await press();
+    expect(createLanding.url).toBe('');
+    await pending.fail();
   });
 
   it('下載期間切換帳號：不開彈窗、不提示', async () => {
