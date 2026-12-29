@@ -363,6 +363,62 @@ describe('error-report', () => {
     });
   });
 
+  describe('值裡有括號、引號，或不是字串', () => {
+    const once = encodeURIComponent;
+    const url = `https://a.test/?tab=2&utm_campaign=${once("summer(TW)VAL_1 it's)VAL_2")}`;
+    it.each([
+      ['成對括號', '?utm_campaign=summer(TW)VAL_1'],
+      ['整串編碼', once('?utm_campaign=summer(TW)VAL_1')],
+      ['雙重編碼', once(once('?utm_campaign=a(b(c)VAL_1)VAL_2'))],
+      ['只有右括號', '?utm_campaign=summer)VAL_1'],
+      ['連續右括號', '?utm_campaign=:))VAL_1'],
+      ['括號後接標點再接值', '?utm_campaign=a).VAL_1&code=b)-VAL_2'],
+      ['單引號', "?utm_campaign=it'sVAL_1"],
+      ['單引號開頭', "?utm_campaign='a'VAL_1&code=['b']VAL_2"],
+      ['沒編碼的分號', '?utm_campaign=a;VAL_1&tab=2'],
+      ['括號包住的網址', `(${url}:3:4)`],
+      ['引號包住的值', `code='VAL_1 VAL_2' state="VAL_3 VAL_4"`],
+      ['數字、布林、null', '{"utm_id":70011,"code":70012,"state":true,"key":-7.0013e5}'],
+      ['巢狀物件與陣列', JSON.stringify({ utm_source: { a: ['VAL_1', { b: 'VAL_2]}' }], c: 'VAL_3' }, state: ['VAL_4', 70011] })],
+      ['值裡有雙引號', JSON.stringify({ utm_campaign: 'a"VAL_1", "b":"VAL_2' })],
+      ['值以反斜線結尾', JSON.stringify({ code: 'VAL_1\\', state: 'VAL_2' })],
+      ['JSON 裡的 JSON', JSON.stringify({ body: JSON.stringify({ utm_id: 70011, code: 'a"VAL_1', state: ['VAL_2'] }) })],
+      ['三層 JSON', JSON.stringify([JSON.stringify([JSON.stringify({ code: 'a"VAL_1', key: 'VAL_2' })])])],
+      ['單引號的物件', "{ 'utm_source': 'it\\'s VAL_1', 'code': 70011 }"],
+      ['沒加引號的廣告鍵', "{ utm_source: 'VAL_1', utm_id: 70011, fbclid: VAL_2, fcbAd: 'VAL_3' }"],
+      ['有換行縮排的 JSON', JSON.stringify({ code: 'VAL_1', utm_id: 70011, key: { a: 'VAL_2' } }, null, 2)],
+      ['被截斷的 JSON', '{"code":{"a":"VAL_1","b":["VAL_2'],
+    ])('%s：值整個不留', (_name, text) => {
+      expect(text).toMatch(/VAL_1|7001/);
+      expect(scrubSecrets(`open ${text}`)).not.toMatch(/VAL_|7001|7\.001|true/);
+    });
+
+    it('物件鍵是要遮的：值不管型別都遮，其他鍵照留', async () => {
+      currentUser = { uid: 'u1', displayName: '小明' };
+      reportClientError('unhandledrejection', { utm_id: 123, state: null, code: [1, { a: 'x"y' }], ok: 1, list: [2], name: 'n' });
+      await waitForWrites(1);
+      const payload = mockAddDoc.mock.calls[0]?.[1] as Record<string, unknown>;
+      expect(payload.errorMessage).toBe('{"utm_id":***,"state":***,"code":***,"ok":1,"list":[2],"name":"n"}');
+    });
+
+    it.each([
+      [`at f (${url}:3:4)\nat g (https://a.test/x.js:1:2)`, 'at f (https://a.test/?tab=2&utm_campaign=***)\nat g (https://a.test/x.js:1:2)'],
+      ['(https://a.test/?code=A):3:4 next', '(https://a.test/?code=***):3:4 next'],
+      ['load(https://a.test/?code=A), then retry (2)', 'load(https://a.test/?code=***), then retry (2)'],
+      ["fetch('https://a.test/?code=A') failed: x(1)", "fetch('https://a.test/?code=***') failed: x(1)"],
+      ["open 'https://a.test/?code=' and 'b'", "open 'https://a.test/?code=***' and 'b'"],
+      ['see (https://a.test/?code=A).\nNext line', 'see (https://a.test/?code=***).\nNext line'],
+      ["at f (https://a.test/?utm_campaign='26%20A:3:4)\nat g ('x')", "at f (https://a.test/?utm_campaign=***)\nat g ('x')"],
+      [JSON.stringify({ m: JSON.stringify({ code: 'a"b', ok: 1 }), n: 2 }), JSON.stringify({ m: JSON.stringify({ code: '***', ok: 1 }), n: 2 })],
+      ['code=A; next statement', 'code=***; next statement'],
+      ['status code: 500, state: open, key: x', 'status code: 500, state: open, key: x'],
+      ['f(a) (b) [c] {d} it\'s "q" x;y', 'f(a) (b) [c] {d} it\'s "q" x;y'],
+      ['{"code":"A","message":"f(a) failed","n":[1,2]}', '{"code":"***","message":"f(a) failed","n":[1,2]}'],
+    ])('後面的一般文字照留：%s', (text, expected) => {
+      expect(scrubSecrets(text)).toBe(expected);
+    });
+  });
+
   it('原本會遮的輸入結果一字不差', () => {
     // 改寫成逐欄掃描之前的寫法，當對照。
     const words = 'token|code|state|secret|challenge|client_id|password|key|handoff';
@@ -375,7 +431,7 @@ describe('error-report', () => {
       '?code=A?b(c&x=1', '?code=&state=', '?CODE=A&Client_Id=B', 'at f (https://a.test/?code=A:3:4)\nat g (https://a.test/x.js:1:2)',
       '?x-code=A&my.token=B&oauth%20key=C', '?codec=h264&tokens=5&stateful=1&codes=2', 'path/code=A', 'a,code=A', 'keyboard=1 monkey=2',
       '?code=A%26b%3Dc', 'a = b, state = 3', '{"access_token":"A","api.key" : "B","ok":1}', '{"code":"b":"c"}', '{"a":"code":"x"}', '{"a":"b","code":"","c":"d"}',
-      '{"msg":"say \\"code\\":\\"x\\"","key":"A"', '"code":  "A', 'eyJhbGciOiJIUzI1NiJ9.abc.def', '?t=eyJhbGciOiJIUzI1NiJ9.abc&code=A',
+      '{"msg":"say hi","key":"A"', '"code":  "A', 'eyJhbGciOiJIUzI1NiJ9.abc.def', '?t=eyJhbGciOiJIUzI1NiJ9.abc&code=A',
       '分類=中文&code=中文值 結束', 'https://a.test/events/abc?tab=2#top',
     ]) {
       expect(scrubSecrets(text)).toBe(before(text));
@@ -391,6 +447,13 @@ describe('error-report', () => {
     ['編碼過的一般參數', (n: number) => '%26a%3Db'.repeat(n)],
     ['引號與空白', (n: number) => `"a"${' '.repeat(6 * n)}`.repeat(1)],
     ['連續引號', (n: number) => '"code"'.repeat(n)],
+    ['值裡很多右括號', (n: number) => `?code=${')'.repeat(6 * n)}x`],
+    ['值裡很多分號', (n: number) => `?code=${';a'.repeat(3 * n)}`],
+    ['值裡很多單引號', (n: number) => `?code=${"'".repeat(6 * n)}x`],
+    ['很多反斜線', (n: number) => `"code":"${'\\'.repeat(6 * n)}`],
+    ['反斜線接引號', (n: number) => '\\"'.repeat(3 * n)],
+    ['沒有結尾的巢狀值', (n: number) => '"code":['.repeat(n)],
+    ['很多沒結尾的值', (n: number) => '"code":"a\\'.repeat(n)],
   ])('很長的字串也很快處理完：%s', (_name, make) => {
     // 約 1 萬多字；一次掃描不到幾毫秒，上限放寬到幾百倍，機器慢也不會誤判（重複回頭比對要幾十秒）。
     const text = make(2_000);

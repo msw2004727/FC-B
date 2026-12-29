@@ -383,6 +383,12 @@ export function startFromLanding(deps: CreateJobDeps): CreateJob | null {
   });
 }
 
+/** 還沒接手就離開了首頁：那個網址上的記號作廢，按返回回來也不再接續。轉交頁不動。 */
+export function voidMarks(href: string, bootHref: string): void {
+  if (hasHandoffParam(href) || hasHandoffParam(bootHref)) return;
+  for (const value of new URL(href).searchParams.getAll(PARAM)) kill(value);
+}
+
 /** 首頁開頁時網址帶著記號。 */
 export function resumeFromUrl(deps: CreateJobDeps, bootHref: string): CreateJob | null {
   // 轉交頁的記號要留給主畫面 App，這裡完全不碰。

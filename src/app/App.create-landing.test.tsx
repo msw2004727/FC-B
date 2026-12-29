@@ -10,6 +10,7 @@ import { _resetCreateResumeForTest } from '@/features/events/components/event-fo
 import { useCreateEventEntry, type CreateEventEntry } from '@/features/events/components/event-form/use-create-event-entry';
 import { createGuestViewer, createMinimalViewer, type ViewerView } from '@/features/profile/data/viewer';
 import { _setDictLoaderForTest, setLocale } from '@/i18n/i18n';
+import { useLocation } from 'preact-iso';
 import { App } from './App';
 
 // 真的 App 登入事件處理＋真的開團入口與接續程式；只換掉 LINE／Firebase 登入本身。
@@ -24,11 +25,24 @@ vi.mock('@/data/auth', () => ({
   acknowledgeMobileLoginHint: vi.fn(),
   isLoginRedirectingError: (err: unknown) => (err as { isRedirecting?: unknown } | null)?.isRedirecting === true,
 }));
+// 接續程式的下載可以先卡住，模擬網路慢。
+const gate = vi.hoisted(() => ({ hold: null as Promise<void> | null, loads: 0 }));
+vi.mock('@/features/events/components/event-form/create-resume-loader', async (original) => {
+  const real = await original<typeof import('@/features/events/components/event-form/create-resume-loader')>();
+  return { loadCreateResume: async () => { gate.loads += 1; await gate.hold; return real.loadCreateResume(); } };
+});
 vi.mock('@/features/home/data/event-form-loader', () => ({ loadEventFormModal: async () => () => null }));
 
+let homeReady: Promise<void> | null = null;
+let go: (url: string) => void = undefined as never;
 let viewer: ViewerView;
 let entry: CreateEventEntry;
+function Other() {
+  go = useLocation().route;
+  return null;
+}
 function Home() {
+  go = useLocation().route;
   entry = useCreateEventEntry(viewer, { resume: true });
   return null;
 }
@@ -59,6 +73,9 @@ beforeEach(async () => {
   _resetFirebaseForTest();
   _resetForTest();
   viewer = createGuestViewer();
+  gate.hold = null;
+  gate.loads = 0;
+  homeReady = null;
   entry = undefined as unknown as CreateEventEntry;
   auth.signIn.mockRejectedValue({ isRedirecting: true });
   auth.onAuthChanged.mockImplementation(() => {
@@ -68,7 +85,10 @@ beforeEach(async () => {
   registerFeatures([{
     id: 'landing-test',
     status: 'enabled',
-    routes: [{ path: '/', titleKey: 'nav.home', load: async () => ({ default: Home }) }],
+    routes: [
+      { path: '/', titleKey: 'nav.home', load: async () => { await homeReady; return { default: Home }; } },
+      { path: '/activities', titleKey: 'nav.home', load: async () => ({ default: Other }) },
+    ],
     nav: [{ path: '/', labelKey: 'nav.home', icon: 'home', order: 2 }],
   }]);
   _setDictLoaderForTest(null);
@@ -120,5 +140,85 @@ describe('開團專用網址與 App 的自動登入', () => {
     await pause(50);
     expect(marked()).toBe(false);
     expect(auth.signIn).not.toHaveBeenCalled();
+  });
+
+  describe('接續程式還沒下載完', () => {
+    let finish: () => void;
+    beforeEach(() => { gate.hold = new Promise((ok) => { finish = ok; }); });
+
+    it.each([['離開期間下載完', true], ['回到首頁才下載完', false]])('離開首頁再回來（%s）：不要求登入', async (_name, early) => {
+      await open();
+      await waitFor(() => expect(gate.loads).toBe(1));
+      await act(async () => { go('/activities'); });
+      await pause(100);
+      if (early) finish();
+      await pause(100);
+      await act(async () => { go('/'); });
+      await pause(100);
+      finish();
+      await pause(1000);
+      expect(location.pathname).toBe('/');
+      expect(auth.signIn).not.toHaveBeenCalled();
+      expect(marked()).toBe(false);
+      expect(document.documentElement.hasAttribute('data-fcb-creating')).toBe(false);
+    });
+
+    it('停在別頁時下載完：不要求登入、不動那一頁的網址', async () => {
+      await open();
+      await waitFor(() => expect(gate.loads).toBe(1));
+      await act(async () => { go('/activities?a=1'); });
+      finish();
+      await pause(1000);
+      expect(location.pathname + location.search).toBe('/activities?a=1');
+      expect(auth.signIn).not.toHaveBeenCalled();
+    });
+
+    it('首頁原地重掛：照樣接續，只要求登入一次', async () => {
+      await open();
+      await waitFor(() => expect(gate.loads).toBe(1));
+      cleanup();
+      render(<App />);
+      await waitFor(() => expect(gate.loads).toBe(2));
+      finish();
+      await waitFor(() => expect(auth.signIn).toHaveBeenCalledWith({ auto: true }), { timeout: 3000 });
+      await pause();
+      expect(auth.signIn).toHaveBeenCalledTimes(1);
+      expect(marked()).toBe(true);
+    });
+
+    it('登入回來帶著記號、先離開首頁：之後按返回也不會突然開表單', async () => {
+      viewer = member();
+      const url = `/?fcbCreate=${Date.now() - 1000}&fcbAd=f01a`;
+      history.replaceState(null, '', url);
+      render(<App />);
+      await waitFor(() => expect(gate.loads).toBe(1));
+      await act(async () => { go('/activities'); });
+      await pause(100);
+      finish();
+      await pause(300);
+      await act(async () => { go(url); });
+      await pause(1000);
+      expect(entry.formOpen).toBe(false);
+      expect(marked()).toBe(false);
+    });
+  });
+
+  it('首頁程式還沒下載完就先去別頁，再回首頁：不要求登入', async () => {
+    let ready: () => void = () => undefined;
+    homeReady = new Promise((ok) => { ready = ok; });
+    history.replaceState(null, '', '/create-event');
+    detectCreateLanding();
+    render(<App />);
+    await pause(100);
+    await act(async () => { history.pushState(null, '', '/activities'); window.dispatchEvent(new PopStateEvent('popstate')); });
+    ready();
+    await waitFor(() => expect(go).toBeDefined());
+    await pause(100);
+    await act(async () => { go('/'); });
+    await pause(1000);
+    expect(location.pathname).toBe('/');
+    expect(entry).toBeDefined();
+    expect(auth.signIn).not.toHaveBeenCalled();
+    expect(marked()).toBe(false);
   });
 });

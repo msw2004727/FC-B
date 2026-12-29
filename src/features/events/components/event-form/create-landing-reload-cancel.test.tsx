@@ -72,6 +72,39 @@ it('網址帶記號：等重載時記號留著；重載取消就連代號一起�
   expect(mocks.show).toHaveBeenCalledWith(LOAD_FAIL);
 });
 
+it('等重載時已經換到別頁：不提示、不改網址，也不再算開團中', async () => {
+  await open('/?fcbCreate=1767000000000', createMinimalViewer('u1'));
+  history.replaceState(null, '', '/activities?fcbCreate=1767000000000');
+  await act(async () => { cancelReload(); await new Promise((ok) => setTimeout(ok)); });
+  expect(location.search).toBe('?fcbCreate=1767000000000');
+  expect(mocks.show).not.toHaveBeenCalled();
+  expect(creating()).toBe(false);
+});
+
+it.each([
+  ['開頁時就是轉交', '/?fcbCreate=1767000000000&fcbAd=f01a&fcbHandoff=h', null],
+  ['等待期間變成轉交', '/?fcbCreate=1767000000000&fcbAd=f01a', '/?fcbCreate=1767000000000&fcbAd=f01a&fcbHandoff=h'],
+  ['轉交參數先被清掉', '/?fcbCreate=1767000000000&fcbAd=f01a&fcbHandoff=h', '/?fcbCreate=1767000000000&fcbAd=f01a'],
+  ['包在 liff.state 裡', '/?fcbCreate=1767000000000&liff.state=%3FfcbHandoff%3Dh', null],
+])('轉交頁（%s）：載入失敗也不動網址上的記號', async (_name, url, later) => {
+  await open(url, createMinimalViewer('u1'));
+  if (later) history.replaceState(null, '', later);
+  await act(async () => { cancelReload(); await new Promise((ok) => setTimeout(ok)); });
+  expect(location.pathname + location.search).toBe(later ?? url);
+  expect(creating()).toBe(false);
+  expect(mocks.show).not.toHaveBeenCalled();
+});
+
+it('開頁網址帶轉交、首頁出現前就從網址拿掉了：載入失敗也不動記號', async () => {
+  const spy = vi.spyOn(performance, 'getEntriesByType')
+    .mockReturnValue([{ name: `${location.origin}/?fcbCreate=1767000000000&fcbHandoff=h` }] as never);
+  await open('/?fcbCreate=1767000000000', createMinimalViewer('u1'));
+  await act(async () => { cancelReload(); await new Promise((ok) => setTimeout(ok)); });
+  spy.mockRestore();
+  expect(location.search).toBe('?fcbCreate=1767000000000');
+  expect(mocks.show).not.toHaveBeenCalled();
+});
+
 it('等重載時離開頁面：取消後不提示、不改網址', async () => {
   await open('/?fcbCreate=1767000000000', createMinimalViewer('u1'));
   view.unmount();

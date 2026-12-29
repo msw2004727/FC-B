@@ -5,6 +5,7 @@ import { toast } from '@/ui/Toast';
 import { tally } from '@/core/tally';
 import { emit } from '@/core/events';
 import { createLanding } from '@/core/create-landing';
+import { hasHandoffParam } from '@/data/login-redirect';
 import { isViewerPermissionsLoaded } from '@/features/admin-users/data/viewer-ready';
 import { isBuiltinRole } from '@/features/profile/data/permissions';
 import type { ViewerView } from '@/features/profile/data/viewer';
@@ -113,19 +114,21 @@ export function useCreateEventEntry(viewer: ViewerView, options?: { resume?: boo
   useEffect(() => {
     let alive = true;
     if (landing || (resume && /[?&]fcbCreate=/.test(location.search))) {
+      const { href: startHref, pathname } = location;
       // 用整頁載入時的網址判斷是不是登入回跳（之後回跳參數會被清掉）。
       const bootHref = performance.getEntriesByType?.('navigation')[0]?.name || location.href;
       const giveUp = (): void => {
         if (!alive) return;
         landed();
-        // 等待期間使用者自己按了「我要開團」：網址上是那一次的記號。
-        if (job.current) return;
+        // 等待期間使用者自己按了「我要開團」：網址上是那一次的記號；已離開首頁或轉交頁也不動網址。
+        if (job.current || location.pathname !== pathname || [bootHref, location.href].some(hasHandoffParam)) return;
         history.replaceState(history.state, '', location.href.replace(/([?&])(?:fcb(?:Create|Ad)=[^&#]*(?:&|(?=#|$)))+/g, (all, a: string) => (all.endsWith('&') ? a : '')));
         if (landing || currentViewer.current.uid) loadFailed();
       };
       void loadCreateResume().then((m) => {
+        if (location.pathname !== pathname) m.voidMarks(startHref, bootHref);
         if (!alive) return;
-        if (!job.current) {
+        if (!job.current && location.pathname === pathname) {
           job.current = landing ? m.startFromLanding(jobDeps(null, true)) : m.resumeFromUrl(jobDeps(null, true), bootHref);
         }
         landed();

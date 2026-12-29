@@ -22,6 +22,7 @@ import { AppConfirmHost } from '@/ui/AppConfirm';
 import { ToastHost } from '@/ui/ToastHost';
 import { toast } from '@/ui/Toast';
 import { isIosApp } from '@/core/android-app';
+import { createLanding } from '@/core/create-landing';
 import { isChunkReloadScheduled, waitForChunkReloadCancelled } from '@/core/chunk-reload';
 import { holdForSignIn, leavingEnded } from '@/core/leaving';
 import { isModuleLoadFailure, moduleLoadFailedError } from '@/core/module-load-error';
@@ -735,6 +736,8 @@ function RouteArea({
   useEffect(() => {
     if (redirect !== null || normalizeRoutePath(location.path || '/') !== '/') {
       releaseFirebaseAuthHold();
+      // 從開團專用網址進站、還沒接手就離開首頁：之後回首頁不再自動開始。
+      createLanding.waiting = false;
     }
   }, [redirect, location.path]);
 
