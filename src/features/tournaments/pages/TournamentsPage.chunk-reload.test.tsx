@@ -14,9 +14,14 @@ import TournamentsPage, { COMPETITIONS_PREFER_IN_CAP_MS } from './TournamentsPag
 
 vi.mock('@/feature-overrides', () => ({ COMPETITIONS_ENABLED: true, FEATURE_OVERRIDES: { competitions: true } }));
 const download = vi.hoisted(() => ({ calls: [] as Array<{ resolve: (mod: unknown) => void; reject: (err: unknown) => void }> }));
-vi.mock('../load-in-app-section', () => ({
-  loadInAppSection: () => new Promise((resolve, reject) => { download.calls.push({ resolve, reject }); }),
-}));
+// 只換掉下載本身；import 那一行由其他賽事頁測試與成品走查涵蓋。
+vi.mock('../main-section', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../main-section')>();
+  const load = (): Promise<never> => new Promise((resolve, reject) => {
+    download.calls.push({ resolve: resolve as (mod: unknown) => void, reject });
+  });
+  return { useMainSection: (_load: unknown, main: boolean, onMissing: () => void) => real.useMainSection(load, main, onMissing) };
+});
 vi.mock('@/features/profile/data/viewer', () => ({
   useViewer: (): ViewerView => ({
     uid: null, role: 'guest', roleLevel: 0, teamIds: new Set(), capabilities: [], displayName: null, pictureUrl: null, hasPermission: () => false,
@@ -149,7 +154,7 @@ describe('站內區塊缺檔', () => {
 
   it('沒有排重載卻回空值：顯示重試，不停在骨架', async () => {
     await open();
-    await act(async () => { download.calls[0]!.resolve({ InAppSection: undefined }); });
+    await act(async () => { download.calls[0]!.resolve(undefined); });
     await tick();
     expect(alert()).toBeTruthy();
     expect(reload).not.toHaveBeenCalled();
@@ -214,7 +219,7 @@ describe('放行準時結束', () => {
   it('下載中算路由載入；成功後立刻結束', async () => {
     await open();
     expect(isRouteLoadPending()).toBe(true);
-    await act(async () => { download.calls[0]!.resolve({ InAppSection: () => null }); });
+    await act(async () => { download.calls[0]!.resolve(() => null); });
     expect(isRouteLoadPending()).toBe(false);
   });
 
@@ -301,7 +306,7 @@ describe('放行準時結束', () => {
   it('結束多次不影響別人的路由載入', async () => {
     const page = await open();
     const other = beginRouteLoad();
-    await act(async () => { download.calls[0]!.resolve({ InAppSection: () => null }); });
+    await act(async () => { download.calls[0]!.resolve(() => null); });
     fireEvent.click(sourceTab('ext'));
     await tick();
     page.unmount();

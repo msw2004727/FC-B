@@ -8,15 +8,13 @@ import '../list-v2.css';
 import '@/styles/legacy/reg-loading.css';
 import type { ComponentType, JSX } from 'preact';
 import { Button } from '@/ui/Button';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { COMPETITIONS_ENABLED } from '@/feature-overrides';
 import { useLocation } from 'preact-iso';
 import { shouldLeaveAnchorClick } from '@/core/open-external';
 import { isSubmitting } from '@/core/submit-guard';
 import { showReloadBusyToast } from '@/core/reload-safety';
 import { refreshThenReload } from '@/core/refresh-reload';
-import { isChunkReloadScheduled, waitForChunkReloadCancelled } from '@/core/chunk-reload';
-import { beginRouteLoad } from '@/core/route-load-pending';
 import { lt, useT } from '@/i18n/i18n';
 import { getLastKnownAuthUid } from '@/data/auth';
 import { useViewer } from '@/features/profile/data/viewer';
@@ -49,7 +47,7 @@ import {
   type UploadedImage,
 } from '../data/cards-repo';
 import { openCardLink } from '../data/open-card-link';
-import { loadInAppSection } from '../load-in-app-section';
+import { useMainSection } from '../main-section';
 import { readCardsCache, writeCardsCache } from '../data/cards-cache';
 import {
   COMPETITIONS_DEFAULT_SOURCE,
@@ -115,42 +113,15 @@ function InAppCompetitionsSlot(props: InAppSlotProps): JSX.Element | null {
 }
 
 function InAppCompetitionsLoader(props: InAppSlotProps): JSX.Element | null {
-  const [Slot, setSlot] = useState<ComponentType<InAppSlotProps> | null>(null);
-  const loading = useRef(true);
-  const endLoad = useRef<(() => void) | null>(null);
   // 例外（顧問 2026-12-29）：進頁後才下載的程式檔缺檔時，守門一律當背景載入、不重載（§3.263 甲）。
   // 站內區塊是賽事頁的主內容，換版當下缺檔會整頁停在「載入失敗」，所以選站內、下載還沒結束時算「路由正在載入」，
-  // 讓守門照共用流程自動重載。只限這一個區塊，其他動態載入不得比照。
+  // 讓守門照共用流程自動重載；恢復不了才回報 chunk 失敗、顯示重試。只限這一個區塊，其他動態載入不得比照。
   // 取代：缺檔只顯示重試（同頁再 import 會沿用失敗結果，要自己按重試整頁重新整理）。
-  // 離頁、卸載、切到外部、下載落定都要立刻結束；用 layout effect，不等畫面畫完。
-  useLayoutEffect(() => {
-    if (!props.main || !loading.current) return undefined;
-    const end = beginRouteLoad();
-    endLoad.current = end;
-    return end;
-  }, [props.main]);
-  useEffect(() => {
-    let alive = true;
-    const load = async (): Promise<void> => {
-      let Next: ComponentType<InAppSlotProps> | undefined;
-      try {
-        Next = (await loadInAppSection())?.InAppSection;
-      } catch {
-        // 守門沒有接手（輸入中、離線、60 秒內重載過等）：下面直接顯示重試。
-      }
-      loading.current = false;
-      endLoad.current?.();
-      // 守門已排重載時 Vite 回空值：骨架留著等頁面重載，重載被取消才顯示重試。
-      if (!Next && isChunkReloadScheduled()) await waitForChunkReloadCancelled();
-      if (!alive) return;
-      if (Next) setSlot(() => Next);
-      else props.onGate(false, 'chunk');
-    };
-    void load();
-    return () => {
-      alive = false;
-    };
-  }, []);
+  const Slot = useMainSection<InAppSlotProps>(
+    async () => (await import('@/features/competitions/components/InAppSection')).InAppSection,
+    props.main,
+    () => props.onGate(false, 'chunk'),
+  );
   if (!Slot) return null;
   return <Slot {...props} />;
 }
