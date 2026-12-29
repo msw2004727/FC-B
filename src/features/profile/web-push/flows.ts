@@ -431,6 +431,7 @@ async function runBootSync(uid: string | null, deps: WebPushDeps): Promise<BootS
   } catch (err) {
     if (err === YIELD) return 'yield';
     logStep('boot-read', err);
+    if (uidChanged(uid, deps)) return 'stale';
     writeWebPushRecord({ ...record, failAt: now });
     return 'failed';
   }
@@ -490,9 +491,11 @@ async function runBootSync(uid: string | null, deps: WebPushDeps): Promise<BootS
       return 'failed';
     }
     if (code === 'failed-precondition') {
+      if (uidChanged(uid, deps)) return 'stale';
       writeWebPushRecord({ ...record, rejectedKeyId: WEB_PUSH_VAPID_KEY_ID });
       return 'failed';
     }
+    if (uidChanged(uid, deps)) return 'stale';
     writeWebPushRecord({ ...record, failAt: now });
     return 'failed';
   }
