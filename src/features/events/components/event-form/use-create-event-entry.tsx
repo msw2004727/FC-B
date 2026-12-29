@@ -4,6 +4,7 @@ import { useLegacyT } from '@/i18n/i18n';
 import { toast } from '@/ui/Toast';
 import { tally } from '@/core/tally';
 import { emit } from '@/core/events';
+import { createLanding } from '@/core/create-landing';
 import { isViewerPermissionsLoaded } from '@/features/admin-users/data/viewer-ready';
 import { isBuiltinRole } from '@/features/profile/data/permissions';
 import type { ViewerView } from '@/features/profile/data/viewer';
@@ -22,6 +23,7 @@ import {
   useEventFormSession,
 } from './use-event-form-post-save';
 import type { CreateJob, CreateJobDeps } from './create-resume';
+import { loadCreateResume } from './create-resume-loader';
 
 // 12-19 站長：個人資料沒填完也能開團。取代原本照 A _isActivityCreateProfileComplete 的「先完成個人資料」鎖
 // （開團前讀 users/{uid}、缺性別／生日／地區就跳資料卡）；報名仍要求完整資料（signup.ts，性別與年齡限制要用）。
@@ -48,6 +50,8 @@ export interface CreateEventEntry {
   /** 建立彈窗選的分類；俱樂部詳情直接開表單時為 ''（一般）。 */
   intensity: IntensityChoice;
   formOpen: boolean;
+  /** 這次表單來自哪一則廣告（短代號）；只在記憶體，關表單、換帳號就清掉。 */
+  adCode?: string | null;
   closeForm(): void;
   overlays: JSX.Element | null;
 }
@@ -62,6 +66,9 @@ export function useCreateEventEntry(viewer: ViewerView, options?: { resume?: boo
   const [intensitySheetOpen, setIntensitySheetOpen] = useState(false);
   const [intensity, setIntensity] = useState<IntensityChoice>('');
   const [busy, setBusy] = useState(false);
+  const [adCode, setAdCode] = useState<string | null>(null);
+  // 從專用網址進站、接續程式還沒接手：也算開團中。
+  const [landing, setLanding] = useState(resume && createLanding.waiting);
 
   const mounted = useRef(false);
   const generation = useRef(0);
@@ -87,6 +94,7 @@ export function useCreateEventEntry(viewer: ViewerView, options?: { resume?: boo
     setIntensity('');
     setFormOpen(false);
     setPreset(null);
+    setAdCode(null);
     if (!waiting.current) {
       clickBusy.current = false;
       setBusy(false);
@@ -104,17 +112,24 @@ export function useCreateEventEntry(viewer: ViewerView, options?: { resume?: boo
 
   useEffect(() => {
     let alive = true;
-    if (resume && /[?&]fcbCreate=/.test(location.search)) {
+    if (landing || (resume && /[?&]fcbCreate=/.test(location.search))) {
       // 用整頁載入時的網址判斷是不是登入回跳（之後回跳參數會被清掉）。
       const bootHref = performance.getEntriesByType?.('navigation')[0]?.name || location.href;
-      void import('./create-resume').then((m) => {
-        // 沒有 m＝正在整頁重新載入：記號留著，載好再接續。
-        if (m && alive && !job.current) job.current = m.resumeFromUrl(jobDeps(null, true), bootHref);
-      }, () => {
+      const giveUp = (): void => {
         if (!alive) return;
-        history.replaceState(history.state, '', location.href.replace(/([?&])fcbCreate=\d*(&|(?=#|$))/, (_all, a: string, b: string) => (b ? a : '')));
-        if (currentViewer.current.uid) loadFailed();
-      });
+        landed();
+        // 等待期間使用者自己按了「我要開團」：網址上是那一次的記號。
+        if (job.current) return;
+        history.replaceState(history.state, '', location.href.replace(/([?&])(?:fcb(?:Create|Ad)=[^&#]*(?:&|(?=#|$)))+/g, (all, a: string) => (all.endsWith('&') ? a : '')));
+        if (landing || currentViewer.current.uid) loadFailed();
+      };
+      void loadCreateResume().then((m) => {
+        if (!alive) return;
+        if (!job.current) {
+          job.current = landing ? m.startFromLanding(jobDeps(null, true)) : m.resumeFromUrl(jobDeps(null, true), bootHref);
+        }
+        landed();
+      }, giveUp);
     }
     return () => {
       alive = false;
@@ -125,10 +140,15 @@ export function useCreateEventEntry(viewer: ViewerView, options?: { resume?: boo
   }, []);
 
   // 從按下後準備、選類型到關掉表單都算開團中：自動彈窗看這個標記讓路，等開團結束才出來。
-  const creating = busy || sheetOpen || intensitySheetOpen || formOpen;
+  const creating = landing || busy || sheetOpen || intensitySheetOpen || formOpen;
   useLayoutEffect(() => {
     document.documentElement.toggleAttribute('data-fcb-creating', creating);
   }, [creating]);
+
+  function landed(): void {
+    createLanding.waiting = false;
+    setLanding(false);
+  }
 
   function allowed(): boolean {
     const latest = createEventContextFromViewer(currentViewer.current);
@@ -153,7 +173,8 @@ export function useCreateEventEntry(viewer: ViewerView, options?: { resume?: boo
     });
   }
 
-  function openNext(next: EventFormPreset | null, direct = false): void {
+  function openNext(next: EventFormPreset | null, direct = false, ad: string | null = null): void {
+    setAdCode(ad);
     if (next === null && !direct) {
       setPreset(null);
       setSheetOpen(true);
@@ -183,9 +204,9 @@ export function useCreateEventEntry(viewer: ViewerView, options?: { resume?: boo
         if (direct) return loadEventFormModal();
         return next === null ? loadCreateEventSheets() : Promise.resolve();
       },
-      open: () => {
+      open: (ad) => {
         invalidateEventFormPostSave();
-        openNext(next, direct);
+        openNext(next, direct, ad);
       },
       busy: (value) => {
         if (!value) waiting.current = false;
@@ -207,7 +228,7 @@ export function useCreateEventEntry(viewer: ViewerView, options?: { resume?: boo
     setBusy(true);
     let m: typeof import('./create-resume') | undefined;
     try {
-      m = await import('./create-resume');
+      m = await loadCreateResume();
     } catch {
       /* 下面照沒有接續處理 */
     }
@@ -215,7 +236,7 @@ export function useCreateEventEntry(viewer: ViewerView, options?: { resume?: boo
     if (!m) {
       waiting.current = false;
       setWorking(false);
-      if (guest) emit('auth:login-request', {});
+      if (guest && !currentViewer.current.uid) emit('auth:login-request', {});
       else loadFailed();
       return false;
     }
@@ -339,7 +360,9 @@ export function useCreateEventEntry(viewer: ViewerView, options?: { resume?: boo
     preset,
     intensity,
     formOpen,
+    adCode,
     closeForm: () => {
+      setAdCode(null);
       setFormOpen(false);
       setPreset(null);
       setIntensity('');

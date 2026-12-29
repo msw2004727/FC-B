@@ -599,11 +599,36 @@ describe('複審補上的情況', () => {
     expect(mocks.show).toHaveBeenCalledWith(LOAD_FAIL);
   });
 
-  it('網址殘留單獨的 code：滿 10 分鐘記號照樣清掉', async () => {
+  it('網址上單獨的 code 不是登入回跳：會員照常接續，訪客立刻清掉記號', async () => {
+    go(`/?fcbCreate=${stamp()}&code=c`);
+    await mount(full());
+    await tick();
+    expect(entry.formOpen).toBe(true);
+    expect(location.search).toBe('?code=c');
+    cleanup();
     go(`/?fcbCreate=${stamp()}&code=c`);
     await mount(guest);
-    await tick(10 * 60_000);
+    await tick();
     expect(mark()).toBeNull();
+  });
+
+  it('等登入時網址變成轉交回跳：不開表單、不動網址', async () => {
+    const value = await guestPress();
+    const url = `/?fcbCreate=${value}&code=c&fcbHandoff=h`;
+    history.replaceState(null, '', url);
+    await become(full());
+    await tick();
+    expect(entry.formOpen).toBe(false);
+    expect(location.pathname + location.search).toBe(url);
+  });
+
+  it.each(['code=c&liffClientId=1', 'liff.state=%3Fa%3D1', 'code=c&fcbHandoff=h'])('真的登入回跳或轉交（%s）：處理完之前不動網址', async (query) => {
+    const url = `/?fcbCreate=${stamp()}&${query}`;
+    go(url);
+    await mount(full());
+    await tick(5000);
+    expect(location.pathname + location.search).toBe(url);
+    expect(entry.formOpen).toBe(false);
   });
 });
 

@@ -2,6 +2,7 @@
 
 import type { JSX } from 'preact';
 import { useEffect } from 'preact/hooks';
+import { createMarkQuery } from '@/core/create-landing';
 import { markLeaving } from '@/core/leaving';
 import { pushOverlay } from '@/core/overlay-back';
 import { lt, useT } from '@/i18n/i18n';
@@ -73,8 +74,7 @@ export function MobileLineLoginHintModal({
   if (!open) return null;
 
   // 首頁帶著開團記號時，連到 LINE App 也要帶過去。
-  const mark = /[?&]fcbCreate=(\d{13})(?=&|$)/.exec(location.search);
-  const miniAppUrl = getMiniAppShareUrl() + (mark ? `?fcbCreate=${mark[1]}` : '');
+  const miniAppUrl = getMiniAppShareUrl() + createMarkQuery();
   const openInLine = hintLabel(translate, 'lineLoginHint.openInLine', '在 LINE App 中登入');
   const openInLineNote = hintLabel(translate, 'lineLoginHint.openInLineNote', '之後都在 LINE 裡使用');
   const browserLogin = hintLabel(translate, 'lineLoginHint.browserLogin', '用目前瀏覽器登入');

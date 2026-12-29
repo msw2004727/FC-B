@@ -1,6 +1,7 @@
 /**
  * 「我要開團」的等待與登入後接續（首頁 useCreateEventEntry 動態載入）。
  * 記號是首頁網址的 fcbCreate=<毫秒時間>：跨頁跳去登入、換瀏覽器時跟著網址走。
+ * 從廣告進站時後面多一段 fcbAd=<短代號>，兩段一起寫、一起拿掉；代號只在網址與這次表單的記憶體。
  * 原則：寧可讓使用者再按一次，也不在他沒預期的時候跳出開團。
  */
 import { isIosApp } from '@/core/android-app';
@@ -11,10 +12,13 @@ import type { ViewerView } from '@/features/profile/data/viewer';
 import {
   hasHandoffParam,
   hasLoginCancelParams,
+  hasLoginRedirectParams,
   isAutoLoginSuppressedThisPage,
 } from '@/data/login-redirect';
+import { codeFromUtm, knownCode } from './entry-codes';
 
 const PARAM = 'fcbCreate';
+const AD_PARAM = 'fcbAd';
 const USED_KEY = 'fcb:create-used';
 /** 登入框、同意框取消時送出（提示框在入口檔，只送事件，不載入本檔）。 */
 const VOID_EVENT = 'fcb:create-void';
@@ -37,7 +41,8 @@ export interface CreateJobDeps {
   fail(): void;
   /** 下一步需要的程式先下載好。 */
   prepare(): Promise<unknown>;
-  open(): void;
+  /** ad：這次開團來自哪一則廣告（短代號）；不是廣告為 null。 */
+  open(ad: string | null): void;
   busy(value: boolean): void;
 }
 
@@ -81,11 +86,15 @@ function marks(): string[] {
   return new URLSearchParams(location.search).getAll(PARAM);
 }
 
-/** 只換掉 fcbCreate 那一段，其他參數不重新編碼，hash 與 history state 照帶。 */
-function rewriteMark(value: string | null): void {
-  const parts = location.search.slice(1).split('&')
-    .filter((part) => part !== '' && !new URLSearchParams(part).has(PARAM));
+/** 只換掉 fcbCreate 與 fcbAd，其他參數不重新編碼，hash 與 history state 照帶。 */
+function rewriteMark(value: string | null, ad: string | null = null): void {
+  const parts = location.search.slice(1).split('&').filter((part) => {
+    const params = new URLSearchParams(part);
+    return part !== '' && !params.has(PARAM) && !params.has(AD_PARAM);
+  });
+  // 兩段要相鄰：createMarkQuery 與 index.html 只認這個順序。
   if (value !== null) parts.push(`${PARAM}=${value}`);
+  if (ad !== null) parts.push(`${AD_PARAM}=${ad}`);
   const search = parts.length ? `?${parts.join('&')}` : '';
   try {
     history.replaceState(history.state, '', `${location.pathname}${search}${location.hash}`);
@@ -94,14 +103,9 @@ function rewriteMark(value: string | null): void {
   }
 }
 
-/** 開頁帶著這些參數代表登入回跳或分享入口還在處理中。 */
+/** 登入回跳、分享入口或轉交還在處理中（和 App 同一套判斷：單獨的 code 不算，沒有人會去清它）。 */
 function isLoginReturn(href: string): boolean {
-  try {
-    const params = new URL(href).searchParams;
-    return params.has('code') || params.has('liff.state');
-  } catch {
-    return false;
-  }
+  return hasLoginRedirectParams(href) || hasHandoffParam(href);
 }
 
 type Popup = 'none' | 'wait' | 'other' | 'closing';
@@ -137,11 +141,12 @@ interface Plan {
   mark: string | null;
   /** 開頁時的網址；本頁按鈕寫的記號不需要。 */
   bootHref: string | null;
-  /** 等到確定是訪客時（只有按下後等待才用得到）。 */
+  ad?: string | null;
+  /** 確定是訪客時做一次（按下後等待、從專用網址進站）。 */
   onGuest?: () => void;
 }
 
-function run({ deps, mark, bootHref, onGuest }: Plan): CreateJob {
+function run({ deps, mark, bootHref, ad = null, onGuest }: Plan): CreateJob {
   const path = location.pathname;
   const startedAt = Date.now();
   const carried = mark !== null && !writtenHere.has(mark);
@@ -200,7 +205,7 @@ function run({ deps, mark, bootHref, onGuest }: Plan): CreateJob {
       const age = now - Number(mark);
       if (!(age >= 0 && age <= TTL_MS)) return voidNow();
       // 回跳參數還沒處理完：只等，不改網址。
-      if (isLoginReturn(location.href) || hasHandoffParam(location.href)) return;
+      if (isLoginReturn(location.href)) return;
       const found = marks();
       if (found.length !== 1 || found[0] !== mark || isDead(mark)) return voidNow();
       // 在 LINE 授權頁取消：就算別的分頁已登入也不接續。
@@ -221,6 +226,14 @@ function run({ deps, mark, bootHref, onGuest }: Plan): CreateJob {
       }
       // 畫面已顯示登入失敗：之後另外按登入也不接續。
       if (document.querySelector('.app-login-alert')) return voidNow();
+      if (onGuest) {
+        const ask = onGuest;
+        onGuest = undefined;
+        // 剛取消授權或正在登出：App 不會理自動登入，這裡也停在首頁。
+        if (isAutoLoginSuppressedThisPage()) voidNow();
+        else ask();
+        return;
+      }
       const takeover = (window as Window & { __fcbLiffStateConsumed?: boolean })
         .__fcbLiffStateConsumed === true;
       if (carried && bootHref !== null && !takeover
@@ -293,7 +306,7 @@ function run({ deps, mark, bootHref, onGuest }: Plan): CreateJob {
       kill(mark);
       rewriteMark(null);
     }
-    deps.open();
+    deps.open(ad);
     finish(true);
   }
 
@@ -332,13 +345,18 @@ if (typeof window !== 'undefined') {
   });
 }
 
-/** 訪客按下「我要開團」：寫記號、要求登入、等登入完成。 */
-export function loginThenResume(deps: CreateJobDeps): CreateJob {
+function newMark(ad: string | null = null): string {
   let value = Date.now();
   while (isDead(String(value)) || writtenHere.has(String(value))) value += 1;
   const mark = String(value);
   writtenHere.add(mark);
-  rewriteMark(mark);
+  rewriteMark(mark, ad);
+  return mark;
+}
+
+/** 訪客按下「我要開團」：寫記號、要求登入、等登入完成。 */
+export function loginThenResume(deps: CreateJobDeps): CreateJob {
+  const mark = newMark();
   const job = run({ deps, mark, bootHref: null });
   emit('auth:login-request', {});
   return job;
@@ -347,6 +365,22 @@ export function loginThenResume(deps: CreateJobDeps): CreateJob {
 /** 按下時登入狀態或會員資料還沒好：等到能判斷為止。 */
 export function waitForViewer(deps: CreateJobDeps, onGuest: () => void): CreateJob {
   return run({ deps, mark: null, bootHref: null, onGuest });
+}
+
+/**
+ * 從專用網址進站（core/create-landing.ts）：已登入直接開；確定是訪客才自動要求登入，只要求一次。
+ * 之後取消、返回、重新整理都只剩首頁網址，不會再走到這裡。
+ */
+export function startFromLanding(deps: CreateJobDeps): CreateJob | null {
+  if (hasHandoffParam(location.href)) return null;
+  const ad = codeFromUtm(location.search);
+  return run({
+    deps,
+    mark: newMark(ad),
+    ad,
+    bootHref: null,
+    onGuest: () => emit('auth:login-request', { auto: true }),
+  });
 }
 
 /** 首頁開頁時網址帶著記號。 */
@@ -360,7 +394,8 @@ export function resumeFromUrl(deps: CreateJobDeps, bootHref: string): CreateJob 
     if (!isLoginReturn(location.href)) rewriteMark(null);
     return null;
   }
-  return run({ deps, mark, bootHref });
+  const ad = knownCode(new URLSearchParams(location.search).getAll(AD_PARAM));
+  return run({ deps, mark, ad, bootHref });
 }
 
 /** 測試用：清掉本頁記住的記號。 */

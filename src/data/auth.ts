@@ -19,6 +19,7 @@
 // 密碼規則同 QA；只在 Android App 內有入口（core/android-app.ts）。
 
 import { isIosApp } from '@/core/android-app';
+import { createLanding, createMarkQuery } from '@/core/create-landing';
 import { emit } from '@/core/events';
 import { toast } from '@/ui/Toast';
 
@@ -412,9 +413,11 @@ async function redirectToLineLogin(
   // liff.login() 會觸發 OAuth 重導向；呼叫後通常不會返回。
   // M-036：照 A 帶 redirectUri＝目前網址（清理 OAuth 參數後），登入完回到原本那頁；在首頁時不帶。不顯示失敗錯誤。
   // 重新登入旗標：固定 <origin>/account/delete，不取目前網址的路徑或 query（主畫面轉交也用這個）。
+  // 從開團專用網址進站：只帶首頁＋記號，不帶整串 UTM 與 fbclid（太長會還原失敗，也不必交給 LINE）。
+  const mark = createLanding.here ? createMarkQuery() : '';
   const redirectUri = reauth
     ? new URL('/account/delete', location.origin).toString()
-    : buildCleanLoginRedirectUri(location.href);
+    : mark ? `${location.origin}/${mark}` : buildCleanLoginRedirectUri(location.href);
   if (LOGIN_HANDOFF_ENABLED && isIosStandaloneNow()) {
     // 這次之後要再經過提示框；B1-02 不會自己發起轉交。載入失敗不退回一般 liff.login。
     mobileHintAcknowledged = false;

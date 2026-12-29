@@ -152,18 +152,54 @@ function tryConsumeBudget(now: number): 'ok' | 'full' | 'broken' {
   }
 }
 
-/** LINE 開頁會把 access_token 等憑證放在網址片段／參數；只留鍵名，值一律遮掉。 */
-const SECRET_PARAM_RE = /token|code|state|secret|challenge|client_id|password|key|handoff/i;
-
-/** 文字裡任何 `?key=` `&key=` `#key=` `;key=`（或開頭、空白、引號後）且 key 像憑證的值都遮掉；JWT 形狀的字串也遮（errorMessage／errorStack 用）。 */
-const SECRET_WORDS = 'token|code|state|secret|challenge|client_id|password|key|handoff';
-const SECRET_IN_TEXT_RE = new RegExp(String.raw`((?:^|[?&#;\s'"(])[\w.%-]*(?:${SECRET_WORDS})=)[^&#;\s'"<>)]*`, 'gi');
-/** 非 Error 的 rejection 經 JSON.stringify 後是 "access_token":"…"。 */
-const SECRET_IN_JSON_RE = new RegExp(String.raw`("[\w.-]*(?:${SECRET_WORDS})"\s*:\s*")[^"]*`, 'gi');
+/** LINE 開頁會把 access_token 等憑證放在網址片段／參數；廣告參數（utm_*、fbclid、gclid、fcbAd）也不留。只留鍵名，值一律遮掉。 */
+const SECRET_WORDS = 'token|code|state|secret|challenge|client_id|password|key|handoff|clid|fcbad';
+/** 網址列的參數名：含有就算；文字裡的參數名：要以這些字結尾（utm_ 開頭的整組都算），免得一般文字被遮太多。 */
+const SECRET_PARAM_RE = new RegExp(`${SECRET_WORDS}|utm_`, 'i');
+const SECRET_KEY_RE = new RegExp(`(?:${SECRET_WORDS})$|utm_`, 'i');
+/** 參數的分隔與等號，含編碼過（可多重）的 %3F %26 %23 %3B %3D。 */
+const PARAM_MARK_RE = /[?(=]|%(?:25)*(?:3F|26|23|3B|3D)/gi;
 const JWT_RE = /eyJ[\w-]{8,}\.[\w.-]+/g;
 
+/** 還原參數名裡編碼過（可多重）的字元。 */
+function decodeKey(key: string): string {
+  return key.replace(/%(?:25)*([\da-f]{2})/gi, (_all, hex: string) => String.fromCharCode(parseInt(hex, 16)));
+}
+
+function isSecretKey(key: string, pattern: RegExp = SECRET_KEY_RE): boolean {
+  return pattern.test(key) || pattern.test(decodeKey(key));
+}
+
+/** 一段沒有 & # ; 空白與引號的文字：由左到右逐欄看，遇到第一個要遮的參數就把後面整段遮掉。 */
+function scrubChunk(chunk: string): string {
+  let start = 0;
+  for (const mark of chunk.matchAll(PARAM_MARK_RE)) {
+    const end = mark.index + mark[0].length;
+    if (/(?:=|3D)$/i.test(mark[0])) {
+      const key = chunk.slice(start, mark.index);
+      if (/^[\w.%-]+$/.test(key) && isSecretKey(key)) return `${chunk.slice(0, end)}***`;
+    }
+    start = end;
+  }
+  return chunk;
+}
+
+/** 非 Error 的 rejection 經 JSON.stringify 後是 "access_token":"…"：鍵要遮就遮掉緊接的字串值。 */
+function scrubJson(text: string): string {
+  let hit = false;
+  return text.replace(/"([\w.%-]*)"\s*:\s*(?=")|"[^"]*/g, (part: string, key?: string) => {
+    const out = hit ? part.replace(/^"[^"]*/, '"***') : part;
+    hit = key !== undefined && isSecretKey(key);
+    return out;
+  });
+}
+
+/**
+ * 文字裡像上面那些參數的值都遮掉（errorMessage／errorStack 用）；JWT 形狀的字串也遮。
+ * 每段文字只掃一次：錯誤訊息可能很長，不用會重複回頭比對的寫法。
+ */
 export function scrubSecrets(text: string): string {
-  return text.replace(SECRET_IN_TEXT_RE, '$1***').replace(SECRET_IN_JSON_RE, '$1***').replace(JWT_RE, '***');
+  return scrubJson(text.replace(/[^&#;\s'"<>)]+/g, scrubChunk)).replace(JWT_RE, '***');
 }
 
 function safeDecode(raw: string): string {
@@ -181,7 +217,7 @@ function redactPairs(raw: string, mask: (key: string) => boolean): string {
     const key = pair.slice(0, eq);
     const value = safeDecode(pair.slice(eq + 1));
     // 值裡夾帶編碼過的網址（next=…%3Fcode%3D…）也算。
-    return mask(safeDecode(key)) || scrubSecrets(value) !== value ? `${key}=***` : pair;
+    return mask(key) || scrubSecrets(value) !== value ? `${key}=***` : pair;
   }).join('');
 }
 
@@ -198,7 +234,7 @@ export function redactUrl(href: string): string {
   const queryAt = base.indexOf('?');
   if (queryAt < 0) return base + hash;
   return base.slice(0, queryAt + 1)
-    + redactPairs(base.slice(queryAt + 1), (key) => SECRET_PARAM_RE.test(key)) + hash;
+    + redactPairs(base.slice(queryAt + 1), (key) => isSecretKey(key, SECRET_PARAM_RE)) + hash;
 }
 
 function readLocation(): { page: string; url: string; hash: string } {
