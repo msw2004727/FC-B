@@ -7,6 +7,8 @@ import catalog from './usage-catalog.json';
 import why from './tally-why.json';
 
 vi.mock('@/data/auth', () => ({ getLastKnownAuthUid: () => null, inspectQaAccount: vi.fn() }));
+// 首頁 manifest 靜態引入整個首頁畫面；這裡只要路由路徑，不載畫面元件（載入時間的大宗）。
+vi.mock('@/features/home/pages/HomePage', () => ({ default: () => null }));
 
 const events = catalog.events as Record<string, { n: string; c: string; s: boolean }>;
 const actionKeys = catalog.actionKeys as Record<string, string>;
