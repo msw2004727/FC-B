@@ -120,6 +120,11 @@ describe('已登入', () => {
     expectHome(0);
   });
 
+  it('網址另外帶了單獨的 code：照樣開表單', async () => {
+    await loadPage('/create-event?code=spring', full());
+    expect(entry.formOpen).toBe(true);
+  });
+
   it('沒有 UTM：沒有代號，照樣開表單', async () => {
     await loadPage('/create-event', full());
     expect(entry.formOpen).toBe(true);
@@ -272,6 +277,16 @@ describe('訪客', () => {
     expect(logins).toEqual([{ auto: true }, {}]);
     expect(params().has('fcbCreate')).toBe(true);
     expect(params().has('fcbAd')).toBe(false);
+  });
+
+  it('網址另外帶了單獨的 code：照常要求登入一次，登入後開表單', async () => {
+    await loadPage(`/create-event?code=spring&${UTM}`, guest);
+    expect(logins).toEqual([{ auto: true }]);
+    await become(full());
+    await tick();
+    expect(entry.formOpen).toBe(true);
+    expect(entry.adCode).toBe('f01a');
+    expect(location.search).toBe(`?code=spring&${UTM}`);
   });
 
   it('轉交回跳頁（fcbHandoff）：完全不碰', async () => {

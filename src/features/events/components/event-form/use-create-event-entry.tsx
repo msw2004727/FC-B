@@ -23,6 +23,7 @@ import {
   useEventFormSession,
 } from './use-event-form-post-save';
 import type { CreateJob, CreateJobDeps } from './create-resume';
+import { loadCreateResume } from './create-resume-loader';
 
 // 12-19 站長：個人資料沒填完也能開團。取代原本照 A _isActivityCreateProfileComplete 的「先完成個人資料」鎖
 // （開團前讀 users/{uid}、缺性別／生日／地區就跳資料卡）；報名仍要求完整資料（signup.ts，性別與年齡限制要用）。
@@ -114,19 +115,21 @@ export function useCreateEventEntry(viewer: ViewerView, options?: { resume?: boo
     if (landing || (resume && /[?&]fcbCreate=/.test(location.search))) {
       // 用整頁載入時的網址判斷是不是登入回跳（之後回跳參數會被清掉）。
       const bootHref = performance.getEntriesByType?.('navigation')[0]?.name || location.href;
-      void import('./create-resume').then((m) => {
-        // 沒有 m＝正在整頁重新載入：記號留著，載好再接續。
-        if (!m || !alive) return;
+      const giveUp = (): void => {
+        if (!alive) return;
+        landed();
+        // 等待期間使用者自己按了「我要開團」：網址上是那一次的記號。
+        if (job.current) return;
+        history.replaceState(history.state, '', location.href.replace(/([?&])(?:fcb(?:Create|Ad)=[^&#]*(?:&|(?=#|$)))+/g, (all, a: string) => (all.endsWith('&') ? a : '')));
+        if (landing || currentViewer.current.uid) loadFailed();
+      };
+      void loadCreateResume().then((m) => {
+        if (!alive) return;
         if (!job.current) {
           job.current = landing ? m.startFromLanding(jobDeps(null, true)) : m.resumeFromUrl(jobDeps(null, true), bootHref);
         }
         landed();
-      }, () => {
-        if (!alive) return;
-        landed();
-        history.replaceState(history.state, '', location.href.replace(/([?&])(?:fcb(?:Create|Ad)=[^&#]*(?:&|(?=#|$)))+/g, (all, a: string) => (all.endsWith('&') ? a : '')));
-        if (landing || currentViewer.current.uid) loadFailed();
-      });
+      }, giveUp);
     }
     return () => {
       alive = false;
@@ -225,7 +228,7 @@ export function useCreateEventEntry(viewer: ViewerView, options?: { resume?: boo
     setBusy(true);
     let m: typeof import('./create-resume') | undefined;
     try {
-      m = await import('./create-resume');
+      m = await loadCreateResume();
     } catch {
       /* 下面照沒有接續處理 */
     }
@@ -233,7 +236,7 @@ export function useCreateEventEntry(viewer: ViewerView, options?: { resume?: boo
     if (!m) {
       waiting.current = false;
       setWorking(false);
-      if (guest) emit('auth:login-request', {});
+      if (guest && !currentViewer.current.uid) emit('auth:login-request', {});
       else loadFailed();
       return false;
     }

@@ -516,6 +516,13 @@ export function App({
     runLogin(false, auto);
   }, [runLogin]);
 
+  /** 這次的自動要求要不要略過；略過時通知開團流程作廢，免得它一直等登入。 */
+  const skipAutoLogin = useCallback((): boolean => {
+    const skip = skipAutoLoginRef.current === true || isAutoLoginSuppressedThisPage();
+    if (skip) window.dispatchEvent(new Event('fcb:create-void'));
+    return skip;
+  }, []);
+
   // M-034、M-035：監聽全域登入請求事件（如個人頁未登入 LINE 登入按鈕、底部分頁未登入守門）
   useEffect(() => {
     return on('auth:login-request', (payload) => {
@@ -523,7 +530,7 @@ export function App({
       if (payload?.auto === true) {
         // 頁面自動要求（auto）：剛取消授權／剛登出／本次接手失敗過／這一頁正在或已經登出就略過，
         // 避免反覆送去 LINE（Grok 第二輪 P1、第三輪 P2）。
-        if (skipAutoLoginRef.current === true || isAutoLoginSuppressedThisPage()) return;
+        if (skipAutoLogin()) return;
         // Auth 還原結果還沒出來：先記下，還原後仍是訪客才登入（Grok 第三輪 P1）。
         if (!authKnownRef.current) {
           pendingAutoLoginRef.current = true;
@@ -532,16 +539,16 @@ export function App({
       }
       startRequestedLogin(payload?.auto === true);
     });
-  }, [startRequestedLogin]);
+  }, [startRequestedLogin, skipAutoLogin]);
 
   // 記下的自動要求：Auth 還原後仍是訪客（且沒被略過）才登入；已有登入者就丟掉（Grok 第三輪 P1）。
   useEffect(() => {
     if (!authKnown || !pendingAutoLoginRef.current) return;
     pendingAutoLoginRef.current = false;
     if (currentUid.current !== null) return;
-    if (skipAutoLoginRef.current === true || isAutoLoginSuppressedThisPage()) return;
+    if (skipAutoLogin()) return;
     startRequestedLogin(true);
-  }, [authKnown, startRequestedLogin]);
+  }, [authKnown, startRequestedLogin, skipAutoLogin]);
 
   const [routeAccess, setRouteAccess] = useState<(RouteAccessContext & Partial<ViewerView>) | null>(null);
   const pending = loginPending || externalPending;

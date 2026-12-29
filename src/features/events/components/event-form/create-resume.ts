@@ -12,6 +12,7 @@ import type { ViewerView } from '@/features/profile/data/viewer';
 import {
   hasHandoffParam,
   hasLoginCancelParams,
+  hasLoginRedirectParams,
   isAutoLoginSuppressedThisPage,
 } from '@/data/login-redirect';
 import { codeFromUtm, knownCode } from './entry-codes';
@@ -102,14 +103,9 @@ function rewriteMark(value: string | null, ad: string | null = null): void {
   }
 }
 
-/** 開頁帶著這些參數代表登入回跳或分享入口還在處理中。 */
+/** 登入回跳、分享入口或轉交還在處理中（和 App 同一套判斷：單獨的 code 不算，沒有人會去清它）。 */
 function isLoginReturn(href: string): boolean {
-  try {
-    const params = new URL(href).searchParams;
-    return params.has('code') || params.has('liff.state');
-  } catch {
-    return false;
-  }
+  return hasLoginRedirectParams(href) || hasHandoffParam(href);
 }
 
 type Popup = 'none' | 'wait' | 'other' | 'closing';
@@ -209,7 +205,7 @@ function run({ deps, mark, bootHref, ad = null, onGuest }: Plan): CreateJob {
       const age = now - Number(mark);
       if (!(age >= 0 && age <= TTL_MS)) return voidNow();
       // 回跳參數還沒處理完：只等，不改網址。
-      if (isLoginReturn(location.href) || hasHandoffParam(location.href)) return;
+      if (isLoginReturn(location.href)) return;
       const found = marks();
       if (found.length !== 1 || found[0] !== mark || isDead(mark)) return voidNow();
       // 在 LINE 授權頁取消：就算別的分頁已登入也不接續。

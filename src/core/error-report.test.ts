@@ -329,6 +329,76 @@ describe('error-report', () => {
     });
   });
 
+  describe('一串網址裡有好幾個要遮的參數', () => {
+    const query = '?utm_source=VAL_1&utm_campaign=VAL_2&fbclid=VAL_3';
+    const once = encodeURIComponent;
+    it.each([
+      ['沒編碼', query],
+      ['一次編碼', once(query)],
+      ['雙重編碼', once(once(query))],
+      ['三重編碼', once(once(once(query)))],
+      ['小寫的編碼', once(query).toLowerCase().replaceAll('val_', 'VAL_')],
+      ['登入參數在前、廣告在後', once('https://a.test/?code=VAL_1&state=VAL_2&fcbAd=VAL_3')],
+      ['廣告在前、登入參數在後', once('https://a.test/?fcbAd=VAL_1&tab=2&access_token=VAL_2')],
+      ['一般參數夾在中間', once('?tab=2&utm_source=VAL_1&sport=x&gclid=VAL_2&page=3')],
+      ['片段', once('https://a.test/#access_token=VAL_1&utm_term=VAL_2')],
+      ['外層沒編碼、內層編碼', `https://a.test/?next=${once(query)}&code=VAL_4`],
+      ['內層雙重編碼', `https://a.test/?tab=1&next=${once(once(query))}`],
+      ['分號分隔', once('?utm_source=VAL_1;fbclid=VAL_2')],
+      ['參數名含 -', '?utm_source-platform=VAL_1&utm_creative-format=VAL_2'],
+      ['參數名含 -（編碼）', once('?utm_source-platform=VAL_1&utm_creative-format=VAL_2')],
+      ['參數名被編碼', '?utm%5Fcampaign=VAL_1&%75tm_source=VAL_2&c%6Fde=VAL_3&fbcl%69d=VAL_4'],
+      ['參數名被編碼兩次', '?utm%255Fcampaign=VAL_1&c%256Fde=VAL_2'],
+      ['分隔符號與等號混用', '?a%3Dcode=VAL_1&b%26state=VAL_2&c=1%3Fkey%3DVAL_3'],
+      ['JSON', JSON.stringify({ utm_source: 'VAL_1', 'utm_source-platform': 'VAL_2', url: once(query), code: 'VAL_4' })],
+    ])('%s：每個值都不留', (_name, text) => {
+      expect(text).toContain('VAL_1');
+      expect(scrubSecrets(`open ${text} failed`)).not.toContain('VAL_');
+      expect(redactUrl(`https://a.test/${text.startsWith('?') ? text : `?x=${text}`}`)).not.toContain('VAL_');
+    });
+
+    it('第一個要遮的參數之前照留，方便查問題', () => {
+      expect(scrubSecrets(`open ${once('https://a.test/x?tab=2&code=VAL_1&state=VAL_2')} failed`))
+        .toBe(`open ${once('https://a.test/x?tab=2&code=')}*** failed`);
+    });
+  });
+
+  it('原本會遮的輸入結果一字不差', () => {
+    // 改寫成逐欄掃描之前的寫法，當對照。
+    const words = 'token|code|state|secret|challenge|client_id|password|key|handoff';
+    const inText = new RegExp(String.raw`((?:^|[?&#;\s'"(])[\w.%-]*(?:${words})=)[^&#;\s'"<>)]*`, 'gi');
+    const inJson = new RegExp(String.raw`("[\w.-]*(?:${words})"\s*:\s*")[^"]*`, 'gi');
+    const before = (text: string): string =>
+      text.replace(inText, '$1***').replace(inJson, '$1***').replace(/eyJ[\w-]{8,}\.[\w.-]+/g, '***');
+    for (const text of [
+      '', 'plain text', 'code=A', 'x code=A y', '?code=A&state=B&tab=2', '#access_token=A;id_token=B', "'key=A' (state=B) \"secret=C\"",
+      '?code=A?b(c&x=1', '?code=&state=', '?CODE=A&Client_Id=B', 'at f (https://a.test/?code=A:3:4)\nat g (https://a.test/x.js:1:2)',
+      '?x-code=A&my.token=B&oauth%20key=C', '?codec=h264&tokens=5&stateful=1&codes=2', 'path/code=A', 'a,code=A', 'keyboard=1 monkey=2',
+      '?code=A%26b%3Dc', 'a = b, state = 3', '{"access_token":"A","api.key" : "B","ok":1}', '{"code":"b":"c"}', '{"a":"code":"x"}', '{"a":"b","code":"","c":"d"}',
+      '{"msg":"say \\"code\\":\\"x\\"","key":"A"', '"code":  "A', 'eyJhbGciOiJIUzI1NiJ9.abc.def', '?t=eyJhbGciOiJIUzI1NiJ9.abc&code=A',
+      '分類=中文&code=中文值 結束', 'https://a.test/events/abc?tab=2#top',
+    ]) {
+      expect(scrubSecrets(text)).toBe(before(text));
+    }
+  });
+
+  it.each([
+    ['編碼符號＋utm_', (n: number) => '%26'.repeat(n) + 'utm_'.repeat(n) + 'X'],
+    ['只有 utm_', (n: number) => 'utm_'.repeat(2 * n)],
+    ['引號內的 utm_', (n: number) => `"${'utm_'.repeat(2 * n)}"x`],
+    ['重複的 %25', (n: number) => '%25'.repeat(2 * n)],
+    ['沒有等號的欄位', (n: number) => '&utm_source'.repeat(n)],
+    ['編碼過的一般參數', (n: number) => '%26a%3Db'.repeat(n)],
+    ['引號與空白', (n: number) => `"a"${' '.repeat(6 * n)}`.repeat(1)],
+    ['連續引號', (n: number) => '"code"'.repeat(n)],
+  ])('很長的字串也很快處理完：%s', (_name, make) => {
+    // 約 1 萬多字；一次掃描不到幾毫秒，上限放寬到幾百倍，機器慢也不會誤判（重複回頭比對要幾十秒）。
+    const text = make(2_000);
+    const from = performance.now();
+    scrubSecrets(text);
+    expect(performance.now() - from).toBeLessThan(2_000);
+  });
+
   it('非 Error 的 rejection 物件與開頭就是憑證的字串也遮掉', async () => {
     currentUser = { uid: 'u1', displayName: '小明' };
     reportClientError('unhandledrejection', { access_token: 'SECRET_J1', api_key: 'SECRET_J2', ok: 1 });
