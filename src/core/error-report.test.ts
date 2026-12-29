@@ -45,6 +45,7 @@ import {
 import { redactHash, redactUrl, scrubReport as realScrubReport, scrubSecrets } from './error-scrub';
 import { _resetLeavingForTest, markLeaving } from './leaving';
 import { isModuleLoadFailure, moduleLoadFailedError } from './module-load-error';
+import signupSource from '@/features/events/data/signup.ts?raw';
 
 const mockAddDoc = vi.mocked(addDoc);
 const mockCollection = vi.mocked(collection);
@@ -472,6 +473,9 @@ describe('error-report', () => {
       ['前面是斜線或逗號', '/x/code=VAL_1 a,code=VAL_2'],
       ['沒加引號的鍵', "{ access_token: 'VAL_1', password: VAL_2, code: 'VAL_3 b' }"],
       ['整段編碼過的 JSON', encodeURIComponent('{"tab":1,"code":"VAL_1","state":"VAL_2"}')],
+      ['編碼過的 JSON 字串裡的 JSON', encodeURIComponent(JSON.stringify({ data: JSON.stringify({ access_token: 'VAL_1', code: 'VAL_2' }) }))],
+      ['再編碼一次', encodeURIComponent(encodeURIComponent(JSON.stringify({ data: JSON.stringify({ state: 'VAL_1', sgi: 'VAL_2' }) })))],
+      ['三層 JSON 再編碼', encodeURIComponent(JSON.stringify([JSON.stringify([JSON.stringify({ code: 'VAL_1', key: 'VAL_2' })])]))],
       ['俱樂部邀請', '/teams/t1?sgi=VAL_1.VAL_2 x'],
     ])('%s', (_name, text) => {
       expect(text).toContain('VAL_1');
@@ -487,6 +491,29 @@ describe('error-report', () => {
         expect(scrubSecrets(`at f (${text}:3:4)`)).toMatch(/iv_1.*[*]{3}:3:4[)]$/);
       }
       expect(scrubSecrets('?i=5&c=red a c=3')).toBe('?i=5&c=red a c=3');
+    });
+
+    it.each(['#c=VAL_1&i=iv_1', '#i=iv_1&x=1&c=VAL_1', '#c=VAL_1&x=1&i=iv_1&tab=2', '?a=1&c=VAL_1;i=iv_1', '#i=iv_1&amp;c=VAL_1', '#i=iv_1&c=VAL_1&c=VAL_2'])('記分邀請換順序或夾別的參數：%s', (part) => {
+      const url = `https://a.test/competitions/c1/invite${part}`;
+      for (const text of [url, encodeURIComponent(url), encodeURIComponent(encodeURIComponent(url))]) {
+        const clean = scrubSecrets(`open "${text}" c=3 end`);
+        expect(clean).not.toContain('VAL_');
+        expect(clean).toMatch(/iv_1.*" c=3 end$/);
+      }
+    });
+
+    it('記分邀請緊接在別的值後面、或原文切在中間', () => {
+      for (const text of ['"sgi":"VAL_1"https://a.test/x#i=iv_1&x=1&c=VAL_2', "token='VAL_1'https://a.test/x#i=iv_1&c=VAL_2&t=1", 'https://a.test/x#i=iv_1&c=VAL_1token="VAL_2"', 'https://a.test/x#i=iv_1&c=VAL_1eyJhbGciOiJ9.VAL_2.VAL_3']) expect(scrubSecrets(text)).not.toContain('VAL_');
+      const url = 'https://a.test/x?a=1&c=VAL_1&x=1&i=iv_12345';
+      for (let cut = url.indexOf('&x'); cut <= url.length; cut += 1) {
+        const text = `code="${'a'.repeat(20_000 - 7 - cut)}" ${url}`.slice(0, 20_000);
+        expect(realScrubReport(text, '').errorMessage).toMatch(/^code="\*\*\*" https:\/\/a\.test\/x\?a=1&c=\*\*\*/);
+      }
+    });
+
+    it('不是同一個網址裡的 c= 照留，名字以 c 結尾的也照留', () => {
+      const text = 'open https://a.test/invite#i=iv_1&abc=5&x-c=6 then ?c=red';
+      expect(scrubSecrets(text)).toBe(text);
     });
 
     it('沒加引號的一般代碼與行號照留', () => {
@@ -563,6 +590,9 @@ describe('error-report', () => {
     ['很多連在一起的參數', (n: number) => 'code='.repeat(4 * n)],
     ['很多沒關的引號值', (n: number) => 'code="a '.repeat(2 * n)],
     ['很多不同層的引號', (n: number) => `code="a code='b code=${'\\'}"c `.repeat(n)],
+    ['編碼過的反斜線', (n: number) => '%5C'.repeat(4 * n)],
+    ['編碼過的反斜線與引號', (n: number) => '%5C%22'.repeat(2 * n)],
+    ['邀請連結裡很多 c=', (n: number) => `i=iv_a${'&c=b'.repeat(3 * n)}`],
     ['邀請連結的開頭', (n: number) => 'i=iv_a&'.repeat(3 * n)],
     ['很多沒關的物件', (n: number) => 'code={"a '.repeat(2 * n)],
   ])('很長的字串也很快處理完：%s', (_name, make) => {
@@ -698,6 +728,29 @@ describe('error-report', () => {
       expect(mockGetFirebase.mock.calls.length).toBeLessThanOrEqual(20);
     });
 
+    it('寫成一筆後重新計算失敗次數', async () => {
+      currentUser = { uid: 'u1', displayName: '小明' };
+      const fail = async (count: number): Promise<void> => {
+        for (let i = 0; i < count; i += 1) {
+          mockGetFirebase.mockRejectedValueOnce(new Error('chunk missing'));
+          reportClientError('error', new Error('loop'));
+          await drain();
+        }
+      };
+      await fail(19);
+      reportClientError('error', new Error('ok-1'));
+      await waitForWrites(1);
+      await drain();
+      await fail(19);
+      reportClientError('error', new Error('ok-2'));
+      await waitForWrites(2);
+      await drain();
+      await fail(20);
+      reportClientError('error', new Error('ok-3'));
+      await drain();
+      expect(mockAddDoc).toHaveBeenCalledTimes(2);
+    });
+
     it('前面 1,500 字相同、後面不同：遮完不同就各寫一筆', async () => {
       currentUser = { uid: 'u1', displayName: '小明' };
       for (const tab of [1, 2]) reportClientError('error', new Error(`?code=${'x'.repeat(1_500)}&tab=${tab}`));
@@ -724,7 +777,18 @@ describe('error-report', () => {
       expect(mockAddDoc.mock.calls[0]?.[1]).toMatchObject({ errorCode: code });
     });
 
-    it.each(['access_token=RAW', 'RAW a b', 'https://a.test/?x=RAW', 'aB3dRAW9xYz2', `${'RAW'.repeat(40)}`, 'ce_1798513803352_RAW'])('不是代碼格式「%s」只留 ***', async (code) => {
+    it('錯誤類別名原樣寫入：報名失敗會帶的每一種', async () => {
+      const [, list = ''] = /ERROR_NAMES = new Set\(\[([^\]]*)\]/.exec(signupSource) ?? [];
+      const names = [...list.matchAll(/'([^']+)'/g)].map((match) => match[1]!);
+      expect(names).toEqual(expect.arrayContaining(['Error', 'TypeError', 'FirebaseError', 'URIError', 'NetworkError', 'QuotaExceededError']));
+      for (const name of names) expect(realScrubReport('', '', name).errorCode).toBe(name);
+      currentUser = { uid: 'u1', displayName: '小明' };
+      reportClientError('register-unknown', { code: 'TypeError', message: 'm' });
+      await waitForWrites(1);
+      expect(mockAddDoc.mock.calls[0]?.[1]).toMatchObject({ errorCode: 'TypeError' });
+    });
+
+    it.each(['access_token=RAWError', 'RAW1xError', `${'RAW'.repeat(15)}Error`, 'RAW Error', 'access_token=RAW', 'RAW a b', 'https://a.test/?x=RAW', 'aB3dRAW9xYz2', `${'RAW'.repeat(40)}`, 'ce_1798513803352_RAW'])('不是代碼格式「%s」只留 ***', async (code) => {
       currentUser = { uid: 'u1', displayName: '小明' };
       reportClientError('error', { code, message: 'm' });
       await waitForWrites(1);

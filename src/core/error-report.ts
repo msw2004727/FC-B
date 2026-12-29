@@ -34,7 +34,7 @@ const AUTH_READY_MS = 8000;
 
 /** 同時等待的上限：和每小時 5 筆分開算，遮完相同的不會先把名額占滿。 */
 const WAIT_LIMIT = 20;
-/** 載不到程式檔或遮不成的，同一頁試這麼多次就停。 */
+/** 連續這麼多次沒寫成（載不到程式檔、遮不成）就停；寫成一筆重新算。 */
 const FAIL_LIMIT = 20;
 
 /** 已處理過的：只放遮蔽後的鍵。 */
@@ -308,6 +308,7 @@ async function persist(context: string, parsed: ParsedError, diag: string, modul
     writing += 1;
     try {
       await addDoc(collection(session.db as Firestore, ERROR_LOGS), payload);
+      failures = 0;
     } finally {
       writing -= 1;
     }
