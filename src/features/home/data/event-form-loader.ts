@@ -14,7 +14,11 @@ export function loadEventFormModal(): Promise<EventFormModalComponent> {
   if (!loading) {
     const promise = import('@/features/events/components/EventFormModal').then(
       (mod) => mod.EventFormModal,
-    );
+    ).then((form) => {
+      // 缺檔、已排整頁重載時錯誤會被攔下，這裡拿到 undefined：仍算沒載到，否則開團接續會以為表單好了。
+      if (!form) throw new Error('EventFormModal missing');
+      return form;
+    });
     loading = promise;
     promise.catch(() => {
       if (loading === promise) loading = null;

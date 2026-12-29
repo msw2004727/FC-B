@@ -34,6 +34,16 @@ describe('event-form-loader', () => {
     expect(attempts).toBe(2);
   });
 
+  it('缺檔錯誤被攔下、拿到空的：仍算失敗，下一次重新載入', async () => {
+    vi.doMock('@/features/events/components/EventFormModal', () => ({ EventFormModal: undefined }));
+    const { loadEventFormModal } = await import('./event-form-loader');
+    const first = loadEventFormModal();
+    await expect(first).rejects.toThrow('EventFormModal missing');
+    const again = loadEventFormModal();
+    expect(again).not.toBe(first);
+    await expect(again).rejects.toThrow();
+  });
+
   it('空閒預載：沒有 requestIdleCallback 時 2 秒後才載入，取消後不載入', async () => {
     vi.useFakeTimers();
     vi.resetModules();

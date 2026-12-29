@@ -73,7 +73,8 @@ export function evaluateReloadSafety(options: ReloadSafetyOptions = {}): ReloadS
     if (uidQrModal && uidQrModal.style?.display && uidQrModal.style.display !== 'none') {
       return { safe: false, reason: 'modal-open' };
     }
-    if (doc.querySelector(MODAL_OPEN_SELECTOR)) {
+    // 收合的面板可能常駐在畫面外（私訊抽屜），外層標 aria-hidden，不算開著；開著的彈窗遮罩自己也會標，所以只看外層。
+    if ([...doc.querySelectorAll(MODAL_OPEN_SELECTOR)].some((el) => !el.parentElement?.closest('[aria-hidden="true"]'))) {
       return { safe: false, reason: 'modal-open' };
     }
   }

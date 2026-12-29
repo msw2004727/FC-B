@@ -47,6 +47,16 @@ describe('reload-safety（M-052 新版本安全重載）', () => {
     document.body.innerHTML = '';
     expect(evaluateReloadSafety({ currentPath: '/events/e1' })).toEqual({ safe: false, reason: 'unsafe-page' });
   });
+
+  it('常駐但已收合的面板不算彈窗；打開的、只有遮罩標隱藏的照舊擋下', () => {
+    const panel = (hidden: boolean): string => `<div aria-hidden="${hidden}"><aside role="dialog" aria-modal="true"></aside></div>`;
+    document.body.innerHTML = panel(true);
+    expect(evaluateReloadSafety({ currentPath: '/' }).safe).toBe(true);
+    document.body.innerHTML = panel(false);
+    expect(evaluateReloadSafety({ currentPath: '/' }).reason).toBe('modal-open');
+    document.body.innerHTML = `${panel(true)}<div class="modal-overlay open" aria-hidden="true"></div>`;
+    expect(evaluateReloadSafety({ currentPath: '/' }).reason).toBe('modal-open');
+  });
 });
 
 describe('chunk 載入失敗路徑（顧問 §3.255 C′；以下皆在路由載入中）', () => {
