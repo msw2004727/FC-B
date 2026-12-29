@@ -113,9 +113,9 @@ export function buildCleanLoginRedirectUri(href: string): string {
 export function buildLoginRedirectUri(href: string): string {
   try {
     const url = new URL(buildCleanLoginRedirectUri(href));
-    for (const key of [...url.searchParams.keys()]) {
-      if (/^(?:utm_|(?:fb|g)clid$)/i.test(key)) url.searchParams.delete(key);
-    }
+    // 先收集再刪：邊走邊刪會漏掉下一個。
+    const ads = Array.from(url.searchParams.keys()).filter((key) => /^(?:utm_|(?:fb|g)clid$)/i.test(key));
+    ads.forEach((key) => url.searchParams.delete(key));
     return url.toString();
   } catch {
     return href;
