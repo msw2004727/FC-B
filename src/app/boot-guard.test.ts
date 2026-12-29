@@ -494,19 +494,54 @@ describe('開頁失敗的「稍後」', () => {
     expect(p.loc.reload).toHaveBeenCalledTimes(1);
   });
 
-  it('重抓途中按稍後：不取消重抓，仍沒連上就再出現且可以按；離開頁面後不再出現', async () => {
+  it('重抓途中按稍後：不取消重抓，仍沒連上也滿 30 秒才再出現且可以按；離開頁面後不再出現', async () => {
     const p = open({ online: false, body: new Promise(() => undefined) });
     p.fail();
     btn()?.click();
     later()?.click();
     expect(box()).toBeNull();
-    await tick(3000);
+    await tick(29_999);
+    expect(box()).toBeNull();
+    await tick(1);
     expect(btn()?.disabled).toBe(false);
     later()?.click();
     p.win.dispatchEvent(new Event('pagehide'));
     await tick(60_000);
     expect(box()).toBeNull();
     expect(p.loc.reload).not.toHaveBeenCalled();
+  });
+
+  it('收起期間連上線、自動重抓又失敗：滿 30 秒才再出現；重抓照原本時間進行，之後再連上仍會重載', async () => {
+    const p = open({ online: false, fetchOk: false });
+    p.fail();
+    later()?.click();
+    await tick(1000);
+    p.nav.onLine = true;
+    p.win.dispatchEvent(new Event('online'));
+    await tick(1999);
+    expect(p.fetchImpl).not.toHaveBeenCalled();
+    await tick(1);
+    expect(p.fetchImpl).toHaveBeenCalledTimes(2);
+    await tick(26_999);
+    expect(box()).toBeNull();
+    await tick(1);
+    expect(btn()?.disabled).toBe(false);
+    later()?.click();
+    p.fetchImpl.mockImplementation(() => Promise.resolve({ status: 200, blob: () => Promise.resolve('') }));
+    p.win.dispatchEvent(new Event('online'));
+    await tick(2000);
+    expect(p.loc.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('收起期間離開頁面再從返回快取回來：提示列照常出現', () => {
+    const p = open({ online: false });
+    p.fail();
+    later()?.click();
+    p.win.dispatchEvent(new Event('pagehide'));
+    const back = new Event('pageshow');
+    Object.defineProperty(back, 'persisted', { value: true });
+    p.win.dispatchEvent(back);
+    expect(btn()?.disabled).toBe(false);
   });
 
   it('30 秒到時正在自動重抓：再出現的按鈕維持停用、按了不重複重抓；重抓完照常重載一次', async () => {

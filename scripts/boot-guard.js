@@ -14,7 +14,7 @@
  *   scripts/boot-guard-html.ts 建置時從 update-prompt-fx.ts 帶進來（下面三個 __BAR_…__），改外觀只改那一支。
  *   取代：原本另寫一份靜態樣式，沒有「稍後」與環繞光點（站長 2026-12-29「幫我統一」）。
  *   window.__fcbBar 給 reload-safety.ts 用：特效檔載不到時由它套上同一個外觀。
- * - 「稍後」只收起提示列，30 秒後頁面仍沒開起來就再出現；自動重載不受影響。30 秒比最長的自動等待（20 秒）長，
+ * - 「稍後」只收起提示列，滿 30 秒頁面仍沒開起來才再出現（期間重抓失敗也不提早）；自動重載不受影響。30 秒比最長的自動等待（20 秒）長，
  *   不會才收起又跳出來，也不會讓人在空畫面等太久。
  * 測試：src/app/boot-guard.test.ts。
  */
@@ -32,7 +32,7 @@
     var row = document.createElement('div'), id = 'css-' + d.id, css = document.getElementById(id), w = 0, h = 0;
     function paint(ec) { css.textContent = __BAR_CSS__.replace(/&/g, '#' + d.id + '.sw-reload-fx').replace(/\[([-\d.]+)\]/g, function (_, n) { return (ec + +n).toFixed(2); }); }
     function lay() {
-      var W = d.offsetWidth || 328, H = d.offsetHeight || 60, a = W - 33, b = H - 33; if (W === w && H === h) return; w = W; h = H;
+      var W = d.offsetWidth || 328, H = d.offsetHeight || 60, a = W - 33, b = H - 33; if (!d.parentNode || (W === w && H === h)) return; /* 已移除的不得改寫同 id 的樣式 */ w = W; h = H;
       d.querySelectorAll('rect').forEach(function (r) { r.setAttribute('width', W - 1); r.setAttribute('height', H - 1); });
       paint(100 * (a + 4 * Math.PI) / (2 * (a + b) + 32 * Math.PI));
     }
@@ -46,7 +46,6 @@
   window.__fcbBar = dress;
   /* 等待：沿用換頁載入提示（route-loading.ts #status-hint）。失敗：底部「載入失敗｜重新載入｜稍後」提示列。 */
   function show(bar) {
-    clearTimeout(nap);
     var o = document.getElementById('boot-fail'), d = document.createElement('div'); if (o) o.remove(); if (!shell()) return;
     var zh = true; try { zh = /^zh/i.test(localStorage.getItem('toosterx:locale') || navigator.language || 'zh'); } catch (_) {}
     d.id = 'boot-fail';
@@ -56,10 +55,10 @@
     var b = d.querySelectorAll('button');
     b[0].disabled = busy; /* 「稍後」時間到剛好在重抓：維持停用，重抓結束由 button() 換成可按 */
     b[0].onclick = function () { if (busy) return; busy = true; b[0].disabled = true; clearTimeout(timer); refresh(manual); };
-    b[1].onclick = function () { d.remove(); clearTimeout(nap); nap = setTimeout(function () { show(1); }, SNOOZE); };
+    b[1].onclick = function () { d.remove(); nap = setTimeout(function () { nap = 0; show(1); }, SNOOZE); };
     document.body.appendChild(d); try { dress(d); } catch (_) {}
   }
-  function button() { busy = false; show(1); if (miss) back(); }
+  function button() { busy = false; if (!nap) show(1); if (miss) back(); }
   function back() { miss = false; clearTimeout(timer); timer = setTimeout(function () { refresh(auto); }, BACK); }
   function go() { if (!shell()) return; if (location.href !== first) { try { history.replaceState(history.state, '', first); } catch (_) {} } location.reload(); }
   function manual(got, dead) { if (!got && (navigator.onLine === false || (dead && !sw()))) return button(); try { var s = read(); sessionStorage.setItem(KEY, s.n + ',' + s.t + ',1'); } catch (_) {} go(); }
@@ -110,6 +109,6 @@
     var l = document.createElement('link').relList; if (!(l && l.supports && l.supports('modulepreload'))) document.querySelectorAll('link[rel=modulepreload]').forEach(function (k) { var u = asset(k.href); if (u && failed.indexOf(u) < 0) failed.push(u); });
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fail); else fail();
   }, true);
-  window.addEventListener('pagehide', function () { clearTimeout(timer); clearTimeout(nap); run++; miss = false; });
+  window.addEventListener('pagehide', function () { clearTimeout(timer); clearTimeout(nap); nap = 0; run++; miss = false; });
   window.addEventListener('pageshow', function (e) { if (e.persisted && seen) button(); });
 })();

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fillBootGuard } from '../../scripts/boot-guard-html';
+import { BAR_LOOK, fillBootGuard, type BarLook } from '../../scripts/boot-guard-html';
 import { applyUpdatePromptFx, buildKeyframes, computeOrbit, UPDATE_PROMPT_FX_CSS } from './update-prompt-fx';
 
 // 三處底部提示列（換頁失敗、開頁失敗、特效檔載不到）要長得一樣：以 update-prompt-fx 為準，比對樣式、結構與動畫時間點。
@@ -9,10 +9,12 @@ import { applyUpdatePromptFx, buildKeyframes, computeOrbit, UPDATE_PROMPT_FX_CSS
 type Bar = (el: HTMLElement) => void;
 const SIZES: ReadonlyArray<readonly [number, number]> = [[328, 60], [358, 60], [420, 60], [420, 72]];
 
+const raw = readFileSync(resolve(__dirname, '../../scripts/boot-guard.js'), 'utf8');
+
 /** 跑一次內嵌段，取得它提供給 reload-safety 的外觀函式。 */
-function loadBar(): Bar {
-  const win = new EventTarget() as EventTarget & { __fcbBar?: Bar };
-  new Function('window', fillBootGuard(readFileSync(resolve(__dirname, '../../scripts/boot-guard.js'), 'utf8')))(win);
+function loadBar(ResizeObserver?: unknown): Bar {
+  const win = Object.assign(new EventTarget(), { ResizeObserver }) as EventTarget & { __fcbBar?: Bar };
+  new Function('window', 'ResizeObserver', fillBootGuard(raw))(win, ResizeObserver);
   return win.__fcbBar as Bar;
 }
 
@@ -134,5 +136,43 @@ describe('三處提示列外觀一致', () => {
     (el.querySelector('.go') as HTMLButtonElement).click();
     expect(click).toHaveBeenCalledTimes(1);
     expect(el.querySelector('.go')).toBe(now);
+  });
+});
+
+describe('提示列換掉之後', () => {
+  it('舊的那條不再改寫同 id 的樣式；還在頁面上的照樣隨尺寸重算', () => {
+    const resized: Array<() => void> = [];
+    class FakeObserver {
+      constructor(run: () => void) { resized.push(run); }
+      observe(): void { /* 由測試手動觸發 */ }
+    }
+    const bar = loadBar(FakeObserver);
+    size = [420, 60];
+    const old = makePrompt('boot-fail');
+    bar(old);
+    old.remove();
+    bar(makePrompt('boot-fail'));
+    const css = barCss('boot-fail');
+    size = [328, 60];
+    resized[0]?.();
+    expect(barCss('boot-fail')).toBe(css);
+    resized[1]?.();
+    expect(barCss('boot-fail')).not.toBe(css);
+  });
+});
+
+describe('建置時取不到完整外觀就丟錯', () => {
+  const cases: ReadonlyArray<readonly [string, Partial<BarLook>, RegExp]> = [
+    ['樣式變空', { css: '' }, /樣式選擇器/],
+    ['選擇器的 class 改名', { css: BAR_LOOK.css.replaceAll('.sw-reload-fx', '.renamed') }, /樣式選擇器/],
+    ['只有部分選擇器改名', { css: `${BAR_LOOK.css}#sw-reload-deferred-prompt .x{color:red}` }, /樣式選擇器/],
+    ['圖示變空', { icon: '' }, /圖示/],
+    ['星芒變空', { flare: '' }, /星芒/],
+    ['光軌關鍵幀變空', { motion: { ...BAR_LOOK.motion, layers: [] } }, /關鍵幀/],
+    ['星芒關鍵幀變空', { motion: { ...BAR_LOOK.motion, burst: [] } }, /關鍵幀/],
+  ];
+  it.each(cases)('%s', (_name, broken, message) => {
+    expect(() => fillBootGuard(raw)).not.toThrow();
+    expect(() => fillBootGuard(raw, { ...BAR_LOOK, ...broken })).toThrow(message);
   });
 });
