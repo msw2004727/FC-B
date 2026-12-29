@@ -109,6 +109,19 @@ export function buildCleanLoginRedirectUri(href: string): string {
   }
 }
 
+/** 交給 LINE 登入的回跳網址：除了授權參數，廣告參數也不帶。只給登入用；清網址列與分享連結改寫不走這裡。 */
+export function buildLoginRedirectUri(href: string): string {
+  try {
+    const url = new URL(buildCleanLoginRedirectUri(href));
+    for (const key of [...url.searchParams.keys()]) {
+      if (/^(?:utm_|(?:fb|g)clid$)/i.test(key)) url.searchParams.delete(key);
+    }
+    return url.toString();
+  } catch {
+    return href;
+  }
+}
+
 /**
  * 分享連結改寫（/?event=… → /events/…）時，把來源網址上的授權回跳參數帶到目的網址，
  * 留給 liff.init 讀；不帶的話 code 會被改寫吃掉，接手登入靜默失敗（Grok 交叉審查 P2）。

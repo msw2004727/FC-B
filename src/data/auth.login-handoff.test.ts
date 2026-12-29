@@ -261,15 +261,25 @@ describe('主畫面登入轉交', () => {
       expect(h.begin).toHaveBeenCalledWith(`${location.origin}/${MARK}`);
     });
 
-    it('記號已拿掉、或不是從專用網址進站：照原本帶目前網址', async () => {
+    it('記號已拿掉、或不是從專用網址進站：帶目前網址，不帶廣告參數；清完是首頁就不帶', async () => {
       history.replaceState(null, '', '/?utm_source=meta&fcbCreate=1767000000000');
       await auth.signIn().catch((e: unknown) => e);
-      expect(h.liff.login).toHaveBeenLastCalledWith({ redirectUri: location.href });
+      expect(h.liff.login).toHaveBeenLastCalledWith({ redirectUri: `${location.origin}/?fcbCreate=1767000000000` });
       (await import('@/core/create-landing')).createLanding.here = true;
       history.replaceState(null, '', '/?utm_source=meta');
       await auth.signIn().catch((e: unknown) => e);
-      expect(h.liff.login).toHaveBeenLastCalledWith({ redirectUri: location.href });
+      expect(h.liff.login).toHaveBeenLastCalledWith();
     });
+  });
+
+  it('活動頁帶廣告參數：回跳仍是那個活動頁；主畫面轉交拿到同一個網址', async () => {
+    history.replaceState(null, '', '/events/e1?utm_source=meta&tab=2&fbclid=x');
+    await auth.signIn().catch((e: unknown) => e);
+    expect(h.liff.login).toHaveBeenCalledWith({ redirectUri: `${location.origin}/events/e1?tab=2` });
+    setPlatform(IPHONE, 5, true);
+    auth.acknowledgeMobileLoginHint();
+    await auth.signIn().catch((e: unknown) => e);
+    expect(h.begin).toHaveBeenCalledWith(`${location.origin}/events/e1?tab=2`);
   });
 
   it('非主畫面、非首頁仍只帶乾淨 redirectUri', async () => {

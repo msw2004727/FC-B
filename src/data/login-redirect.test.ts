@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   _resetAutoLoginSuppressForTest,
   buildCleanLoginRedirectUri,
+  buildLoginRedirectUri,
   carryLoginRedirectParams,
   consumeAutoLoginSuppressed,
   hasLoginCancelParams,
@@ -102,6 +103,27 @@ describe('hasLoginRedirectParams（LINE 授權回跳網址）', () => {
     ['not a url', false],
   ])('%s → %s', (href, expected) => {
     expect(hasLoginRedirectParams(href)).toBe(expected);
+  });
+});
+
+describe('buildLoginRedirectUri（只給登入用）', () => {
+  const AD = 'utm_source=a&utm_medium=b&utm_campaign=c&utm_content=d&utm_term=e&fbclid=f&gclid=g';
+  it.each([
+    [`https://x.test/events/e1?tab=2&${AD}&sport=x&code=1&liffClientId=2#top`, 'https://x.test/events/e1?tab=2&sport=x#top'],
+    [`https://x.test/events/e1?${AD}`, 'https://x.test/events/e1'],
+    [`https://x.test/?${AD}`, 'https://x.test/'],
+    ['https://x.test/?UTM_Source=a&utm_source=b&utm_source=c&b=1&a=2&b=3', 'https://x.test/?b=1&a=2&b=3'],
+    ['https://x.test/?my_utm_x=1&clid=2&fcbAd=m01a', 'https://x.test/?my_utm_x=1&clid=2&fcbAd=m01a'],
+    ['not a url', 'not a url'],
+  ])('%s → %s', (href, expected) => {
+    expect(buildLoginRedirectUri(href)).toBe(expected);
+  });
+
+  it('沒有廣告參數時和原本的清理結果相同；原本的清理與分享連結改寫照樣留著廣告參數', () => {
+    const plain = 'https://x.test/events/e1?q=%E5%8F%B0+b&code=a&tab=2#x';
+    expect(buildLoginRedirectUri(plain)).toBe(buildCleanLoginRedirectUri(plain));
+    expect(buildCleanLoginRedirectUri(`https://x.test/?${AD}&code=1`)).toBe(`https://x.test/?${AD}`);
+    expect(carryLoginRedirectParams(`/?event=abc&${AD}&code=c`, `/events/abc?${AD}`)).toBe(`/events/abc?${AD}&code=c`);
   });
 });
 
