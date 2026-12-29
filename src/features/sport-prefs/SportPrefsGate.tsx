@@ -3,9 +3,9 @@ import { useEffect, useState } from 'preact/hooks';
 import { isSeenLocal, isSportPrefsEnabled, loadOwnedSports, markSeenLocal, SPORT_PREFS_OFF_KEY } from './data';
 import { saveSportPrefs } from './callables';
 
-/** 開團中：等登入後接續（網址記號），或從選類型到關掉表單（use-create-event-entry 設的標記）。 */
+/** 開團中：等登入後接續（網址記號），或從選類型到關掉表單（use-create-event-entry 設的標記）；使用者按了「重新載入」、還沒真的重載（refresh-reload.ts 設的標記）也一樣讓路。 */
 const isCreating = (): boolean => /[?&]fcbCreate=/.test(location.search)
-  || document.documentElement.hasAttribute('data-fcb-creating');
+  || document.documentElement.matches('[data-fcb-creating], [data-fcb-reloading]');
 const isBlocked = (): boolean =>
   document.querySelector('.modal.open, .app-confirm-overlay, #first-login-modal, #sw-reload-deferred-prompt') !== null;
 

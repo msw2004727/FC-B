@@ -44,6 +44,8 @@ export interface RefreshReloadDeps {
   onBlocked?: (retry: () => void) => void;
 }
 
+const RELOADING = 'data-fcb-reloading';
+
 let inFlight: Promise<void> | null = null;
 /** 進行中的是自動那一輪：使用者自己按時可以取代它。 */
 let inFlightAuto: RefreshReloadDeps | null = null;
@@ -61,6 +63,7 @@ export function _resetRefreshReloadForTest(): void {
   flightId += 1;
   inFlight = null;
   testReload = null;
+  document.documentElement.removeAttribute(RELOADING);
 }
 
 /** 不會 reject。沒被擋時 reload 剛好 1 次；自動那一輪沒等到、或等待後不能重整則不 reload、改呼叫 onBlocked。進行中再呼叫：回傳同一個 promise，不重複 fetch、不重複 reload；但自動那一輪會被後來的取代（使用者自己按、或換頁後新頁又缺檔）。 */
@@ -80,6 +83,8 @@ export function refreshThenReload(deps?: RefreshReloadDeps): Promise<void> {
   });
   inFlight = flight;
   inFlightAuto = deps?.auto ? deps : null;
+  // 使用者按了「重新載入」、還在刷新缺檔：自動彈窗（SportPrefsGate）看這個標記讓路，免得開團記號作廢。
+  document.documentElement.toggleAttribute(RELOADING, !deps?.auto);
 
   const reload = deps?.reload ?? testReload ?? (() => location.reload());
   let reloaded = false;
@@ -93,13 +98,15 @@ export function refreshThenReload(deps?: RefreshReloadDeps): Promise<void> {
       // jsdom 的 location.reload 未實作會丟錯；仍算呼叫過一次，promise 不 reject。
     }
   };
-  const finish = (): void => {
-    if (myId === flightId && inFlight === flight) inFlight = null;
-    resolveFlight();
-  };
   // 被擋時要在 onBlocked 之前清掉，同步 retry 才能開新的一輪。
   const releaseForRetry = (): void => {
-    if (myId === flightId && inFlight === flight) inFlight = null;
+    if (myId !== flightId || inFlight !== flight) return;
+    inFlight = null;
+    document.documentElement.removeAttribute(RELOADING);
+  };
+  const finish = (): void => {
+    releaseForRetry();
+    resolveFlight();
   };
   const retry = (): void => {
     void refreshThenReload(deps);

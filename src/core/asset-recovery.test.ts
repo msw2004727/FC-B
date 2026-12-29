@@ -7,8 +7,8 @@ import { _resetRefreshReloadForTest, refreshThenReload } from './refresh-reload'
 // 滿 90 秒後 20 秒沒有新確認就停；總共最多 180 秒。網路用可控制快慢的假伺服器，中止請求時會真的中斷。
 vi.mock('./route-loading', () => ({ beginRouteLoading: () => 1, endRouteLoading: () => undefined }));
 
-/** 一個請求的結果：等幾毫秒後給狀態碼；0＝連線錯誤；null＝永遠不回。 */
-type Answer = readonly [ms: number, status: number] | null;
+/** 一個請求的結果：等幾毫秒後給狀態碼；0＝連線錯誤；null＝永遠不回。late＝中止後仍照樣回（晚到）。 */
+type Answer = readonly [ms: number, status: number, late?: true] | null;
 const HOUR = 3_600_000;
 
 let started = 0;
@@ -44,9 +44,9 @@ function start(online: string[], answer: (file: string, method: string) => Answe
     const method = init?.method ?? 'GET';
     const file = url === '/' ? '/' : url.includes('index-AAAAAAAA') ? 'entry' : url.split('/').pop()!;
     log.push([at(), method, file]);
-    let cut = false;
-    init?.signal?.addEventListener('abort', () => { cut = true; reject(new DOMException('cut', 'AbortError')); });
     const reply = answer(file, method);
+    let cut = false;
+    init?.signal?.addEventListener('abort', () => { cut = true; if (!reply?.[2]) reject(new DOMException('cut', 'AbortError')); });
     if (!reply) return;
     const [ms, status] = reply;
     setTimeout(() => {
@@ -250,6 +250,42 @@ describe('兩輪之間要不要休息', () => {
     await run(HOUR / 20);
     expect(log.length).toBeLessThanOrEqual(6 * 20);
     expectEnd('blocked', 90_000, 90_200);
+  });
+});
+
+describe('滿 90 秒後不該算缺檔的', () => {
+  it('上一輪晚到的 404：只算上一輪的，這一輪檔都在就繼續', async () => {
+    let late = 0;
+    lose(name(0));
+    start(files(1_100), (_file, method) => {
+      if (method === 'GET') return [10, 200];
+      if (late || at() < 92_000) return [1_000, 200];
+      late = at();
+      return [11_000, 404, true];
+    });
+    await run(170_000);
+    expect(late).toBeGreaterThan(0);
+    expectEnd('reload', late + 11_000, 150_000);
+  });
+
+  it('已換版、重載前補抓：舊檔 404 不算缺，同一批還在的檔照樣等它抓完', async () => {
+    lose(name(0));
+    let lost = false;
+    start(files(950), (file, method) => {
+      if (method === 'HEAD') {
+        if (!lost && at() > 80_000) {
+          lost = true;
+          lose('old-00000000.js', 'slow-00000000.js');
+        }
+        return [1_000, 200];
+      }
+      return file.startsWith('old') ? [10, 404] : [file.startsWith('slow') ? 2_000 : 10, 200];
+    }, async () => true);
+    await run(170_000);
+    const slow = log.filter((row) => row[2].startsWith('slow'));
+    expect(slow).toHaveLength(1);
+    expect(slow[0]![0]).toBeGreaterThan(90_000);
+    expectEnd('reload', slow[0]![0] + 2_000, slow[0]![0] + 2_400);
   });
 });
 

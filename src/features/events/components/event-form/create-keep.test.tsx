@@ -117,6 +117,19 @@ describe('等不到檔案而放棄之後', () => {
     expect(entry.formOpen).toBe(false);
   });
 
+  it('下載表單途中已離開首頁（舊頁還掛著）才失敗：不提示，也不保留', async () => {
+    let fail!: (reason: Error) => void;
+    mocks.loadForm.mockImplementation(() => new Promise((_ok, no) => { fail = no; }));
+    history.replaceState(null, '', `/?fcbCreate=${Date.now() - 60_000}`);
+    await boot(full());
+    expect(mocks.loadForm).toHaveBeenCalledTimes(1);
+    history.replaceState(null, '', '/activities');
+    // 不推時間：要趕在每 0.2 秒查網址之前。
+    await act(async () => { fail(new Error('chunk')); });
+    expect(mocks.show).not.toHaveBeenCalled();
+    expect(createLanding.url).toBe('');
+  });
+
   it('自動重載不還原', async () => {
     await stuck();
     mocks.loadForm.mockResolvedValue(() => null);

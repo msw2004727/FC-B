@@ -171,6 +171,8 @@ export default function HomePage(): JSX.Element {
   const [FormModal, setFormModal] = useState<EventFormModalComponent | null>(null);
   const formOpen = createEntry.formOpen;
   const closeForm = createEntry.closeForm;
+  /** 表單檔還沒到（可能正在等自動重載）：按鈕照樣轉圈，再按也不重開類型選擇（會擋住重載）。 */
+  const formLoading = formOpen && !FormModal;
   useEffect(() => {
     if (!formOpen || FormModal) return undefined;
     return openEventForm(
@@ -306,8 +308,7 @@ export default function HomePage(): JSX.Element {
       e.preventDefault();
       e.stopPropagation();
     }
-    // 表單檔還沒到（可能正在等自動重載）：再開類型選擇會擋住重載。只擋這次等待，與活動頁同做法。
-    if (formOpen && !FormModal) return;
+    if (formLoading) return;
     // 個人資料（含 editors 程式）讀完、類型選擇開出來後才開始下載表單，不跟按下後必要的那段搶頻寬（站長 12-01 方案甲）。
     // 取代：原本一按就同時下載表單。空閒預載（scheduleEventFormPrefetch）照舊。
     if (await createEntry.onClick()) loadEventFormModal().catch(() => undefined);
@@ -377,7 +378,7 @@ export default function HomePage(): JSX.Element {
           onOpenSearchModal={handleOpenSearchModal}
           onOpenCreateEvent={handleOpenCreateEvent}
           canCreate={userCanCreate}
-          createBusy={createEntry.busy}
+          createBusy={createEntry.busy || formLoading}
         />
 
         <div class="home-hero-actions is-empty" aria-label={lt('首頁快速操作')}>
@@ -484,7 +485,7 @@ export default function HomePage(): JSX.Element {
           onViewAll={() => location.route('/activities')}
           onFindActivity={() => location.route('/activities')}
           onCreateEvent={handleOpenCreateEvent}
-          createBusy={createEntry.busy}
+          createBusy={createEntry.busy || formLoading}
           onOpenDetail={handleOpenEventDetail}
           onAddToCalendar={(event, waitlisted) => void handleAddToCalendar(event, waitlisted)}
           activeEvents={nextActive ?? (eventsData.refreshing ? 'pending' : undefined)}

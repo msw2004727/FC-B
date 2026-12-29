@@ -281,6 +281,25 @@ describe('HomePage 開團表單延遲載入（A1）', () => {
       expect(entry.closeForm).toHaveBeenCalledTimes(1);
     });
 
+    it('等表單檔時兩個「我要開團」都轉圈，也不擋重載；重載取消、關掉後停止', async () => {
+      vi.spyOn(toast, 'show').mockImplementation(() => undefined as never);
+      vi.mocked(loadActiveBanners).mockResolvedValue([{ id: 'b1', title: '橫幅', image: 'https://img.test/b1.jpg' }] as never);
+      window.dispatchEvent(new Event('vite:preloadError', { cancelable: true }));
+      const view = render(<HomePage />);
+      await wait(600);
+      const spinning = (): Array<string | null> => ['.banner-create-event-btn', '[data-home-next-action="create"]']
+        .map((selector) => document.querySelector(selector)!.getAttribute('aria-busy'));
+      await waitFor(() => expect(document.querySelector('[data-home-next-action="create"]')).not.toBeNull());
+      expect(spinning()).toEqual(['true', 'true']);
+      expect(isChunkReloadScheduled()).toBe(true);
+      vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+      await wait(600);
+      expect(entry.closeForm).toHaveBeenCalledTimes(1);
+      entry.formOpen = false;
+      view.rerender(<HomePage />);
+      expect(spinning()).toEqual([null, null]);
+    });
+
     it('等待中頁面卸載：不提示', async () => {
       const show = vi.spyOn(toast, 'show').mockImplementation(() => undefined as never);
       window.dispatchEvent(new Event('vite:preloadError', { cancelable: true }));
