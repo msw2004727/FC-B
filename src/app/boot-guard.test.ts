@@ -1,11 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { BOOT_GUARD_MARKER, injectBootGuard } from '../../scripts/boot-guard-html';
+import { BOOT_GUARD_MARKER, fillBootGuard, injectBootGuard } from '../../scripts/boot-guard-html';
 import { RELOAD_AT_KEY } from '../core/chunk-reload';
 
 const KEY = 'fcb:boot-reload';
-const source = readFileSync(resolve(__dirname, '../../scripts/boot-guard.js'), 'utf8');
+const source = fillBootGuard(readFileSync(resolve(__dirname, '../../scripts/boot-guard.js'), 'utf8'));
 const cleanups: Array<() => void> = [];
 
 /** 一次開頁：每次重載都等於重新 open()，sessionStorage 沿用。 */
@@ -83,8 +83,8 @@ describe('開頁必要檔載入失敗', () => {
     }
     const last = open();
     last.fail();
-    expect(box()?.textContent).toBe('載入失敗重新載入');
-    expect(btn()?.style.minHeight).toBe('44px');
+    expect(box()?.textContent).toBe('載入失敗重新載入稍後');
+    expect(btn()?.className).toBe('go');
     await tick(120_000);
     expect(last.loc.reload).not.toHaveBeenCalled();
   });
@@ -445,10 +445,131 @@ describe('開頁必要檔載入失敗', () => {
   it('文字依語言：外語顯示英文，已選繁中優先', () => {
     sessionStorage.setItem(KEY, `3,${Date.now()},0`);
     open({ lang: 'ja' }).fail();
-    expect(box()?.textContent).toBe('Failed to loadReload');
+    expect(box()?.textContent).toBe('Failed to loadReloadLater');
     localStorage.setItem('toosterx:locale', 'zh-TW');
     open({ lang: 'ja' }).fail();
-    expect(box()?.textContent).toBe('載入失敗重新載入');
+    expect(box()?.textContent).toBe('載入失敗重新載入稍後');
+  });
+});
+
+describe('開頁失敗的「稍後」', () => {
+  const later = (): HTMLButtonElement | null => document.querySelector('#boot-fail [data-sw-reload-later]');
+
+  it('按了收起，30 秒後頁面仍沒開起來就再出現，可以重複；期間不會自己重載', async () => {
+    sessionStorage.setItem(KEY, `3,${Date.now()},0`);
+    const p = open();
+    p.fail();
+    for (let i = 0; i < 2; i += 1) {
+      later()?.click();
+      expect(box()).toBeNull();
+      await tick(29_999);
+      expect(box()).toBeNull();
+      await tick(1);
+      expect(btn()).not.toBeNull();
+    }
+    expect(p.loc.reload).not.toHaveBeenCalled();
+    btn()?.click();
+    await tick(0);
+    expect(p.loc.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('收起期間頁面開起來了就不再出現', async () => {
+    sessionStorage.setItem(KEY, `3,${Date.now()},0`);
+    open().fail();
+    later()?.click();
+    document.querySelector('[data-boot-shell]')?.remove();
+    await tick(60_000);
+    expect(box()).toBeNull();
+  });
+
+  it('收起期間連上線：自動重載照原本 2 秒後進行', async () => {
+    const p = open({ online: false });
+    p.fail();
+    later()?.click();
+    p.nav.onLine = true;
+    p.win.dispatchEvent(new Event('online'));
+    await tick(1999);
+    expect(p.loc.reload).not.toHaveBeenCalled();
+    await tick(1);
+    expect(p.loc.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('重抓途中按稍後：不取消重抓，仍沒連上就再出現且可以按；離開頁面後不再出現', async () => {
+    const p = open({ online: false, body: new Promise(() => undefined) });
+    p.fail();
+    btn()?.click();
+    later()?.click();
+    expect(box()).toBeNull();
+    await tick(3000);
+    expect(btn()?.disabled).toBe(false);
+    later()?.click();
+    p.win.dispatchEvent(new Event('pagehide'));
+    await tick(60_000);
+    expect(box()).toBeNull();
+    expect(p.loc.reload).not.toHaveBeenCalled();
+  });
+
+  it('30 秒到時正在自動重抓：再出現的按鈕維持停用、按了不重複重抓；重抓完照常重載一次', async () => {
+    const p = open({ online: false, body: new Promise(() => undefined) });
+    p.fail();
+    later()?.click();
+    await tick(27_000);
+    p.nav.onLine = true;
+    p.win.dispatchEvent(new Event('online'));
+    await tick(3000);
+    expect(p.fetchImpl).toHaveBeenCalledTimes(2);
+    expect(btn()?.disabled).toBe(true);
+    expect(document.querySelectorAll('#boot-fail')).toHaveLength(1);
+    expect(document.querySelector('.status-hint')).toBeNull();
+    btn()?.click();
+    await tick(2000);
+    expect(p.fetchImpl).toHaveBeenCalledTimes(2);
+    expect(p.loc.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('30 秒到時正在自動重抓、結果沒連上：重抓結束後按鈕恢復可按', async () => {
+    const p = open({ online: false });
+    p.fetchImpl.mockImplementation(() => new Promise(() => undefined));
+    p.fail();
+    later()?.click();
+    await tick(27_000);
+    p.nav.onLine = true;
+    p.win.dispatchEvent(new Event('online'));
+    await tick(3000);
+    expect(btn()?.disabled).toBe(true);
+    await tick(14_000);
+    expect(btn()?.disabled).toBe(false);
+    expect(document.querySelectorAll('#boot-fail')).toHaveLength(1);
+    expect(p.loc.reload).not.toHaveBeenCalled();
+  });
+
+  it('自己按了重新載入、頁面還沒換掉時再出現：按鈕維持停用', async () => {
+    sessionStorage.setItem(KEY, `3,${Date.now()},0`);
+    const p = open();
+    p.fail();
+    btn()?.click();
+    await tick(0);
+    later()?.click();
+    await tick(30_000);
+    expect(btn()?.disabled).toBe(true);
+    expect(p.loc.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('「正在重新載入...」與提示列用同一個位置：等待中只有前者，換成提示列後只有後者', async () => {
+    sessionStorage.setItem(KEY, `1,${Date.now()},0`);
+    const p = open();
+    p.fail();
+    expect(document.querySelectorAll('.status-hint')).toHaveLength(1);
+    await tick(9999);
+    expect(btn()).toBeNull();
+    p.nav.onLine = false;
+    await tick(1);
+    expect(btn()).not.toBeNull();
+    expect(document.querySelector('.status-hint')).toBeNull();
+    later()?.click();
+    await tick(30_000);
+    expect(document.querySelectorAll('#boot-fail')).toHaveLength(1);
+    expect(document.querySelector('.status-hint')).toBeNull();
   });
 });
 

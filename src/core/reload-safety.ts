@@ -1,7 +1,8 @@
 // M-052：新版本更新提示與安全重載（照 A `app.js:1148-1272`）
 // - 檢查彈窗開啟、表單輸入編輯中、非安全主頁等狀態
 // - 不安全時不自動重載，改顯示 A 的 `#sw-reload-deferred-prompt`（「有新版本可用／現在更新／稍後」）
-// - 視覺特效在 update-prompt-fx（動態 import）。載入失敗就維持這份舊外觀，不得讓提示框消失。
+// - 視覺特效在 update-prompt-fx（動態 import）。載入失敗改由 index.html 內嵌段（scripts/boot-guard.js 的 window.__fcbBar）套同一個外觀；
+//   那段也沒有時才留這份最簡外觀，不得讓提示框消失。
 // - UPD-3P 方案乙（站長 2026-11-12 選定）：底部單行停靠在導覽列上方，沒有說明行；顯示期間 body 加
 //   `fcb-update-open`，主內容底部空白與吐司一起上推（app-shell.css、toast-host.css）。
 //   取代：原本離底 72px、兩行加按鈕列，蓋住活動詳情的報名鈕與最後一段內容。
@@ -142,33 +143,17 @@ export const UPDATE_PROMPT_OPEN_CLASS = 'fcb-update-open';
 const DOCK_NAV = 'calc(var(--bottombar-h, 64px) + 8px + env(safe-area-inset-bottom, 0px))';
 const DOCK_BARE = 'calc(16px + env(safe-area-inset-bottom, 0px))';
 
-// 特效載入失敗時的備用外觀：同位置、同樣單行（標題｜現在更新｜稍後），高約 60px。
-const PROMPT_CSS = [
-  'position:fixed',
-  'left:50%',
-  'transform:translateX(-50%)',
-  'z-index:100000',
-  'width:min(420px, calc(100vw - 32px))',
-  'box-sizing:border-box',
-  'background:#111827',
-  'color:#fff',
-  'border:1px solid rgba(255,255,255,.16)',
-  'border-radius:12px',
-  'box-shadow:0 16px 40px rgba(0,0,0,.28)',
-  'padding:10px 8px',
-  'display:flex',
-  'align-items:center',
-  'gap:6px',
-  'font-size:14px',
-  'line-height:1.35',
-  'opacity:0',
-].join(';');
+// 特效檔與內嵌段的外觀都套不上時才看得到的最簡外觀：同位置、同樣單行、同色系，只求看得清楚、按得到。
+const PROMPT_CSS =
+  'position:fixed;left:50%;transform:translateX(-50%);z-index:100000;width:min(420px, calc(100vw - 32px));' +
+  'box-sizing:border-box;background:#111827;color:#fff;border-radius:16px;padding:10px 8px;' +
+  'display:flex;align-items:center;gap:6px;font-size:14px;opacity:0';
 
 const TITLE_CSS = 'flex:1;min-width:0;font-weight:700;white-space:nowrap;overflow:hidden';
 
 const BUTTON_CSS =
-  'border:0;border-radius:8px;color:#fff;font-weight:700;min-height:40px;padding:0 10px;' +
-  'cursor:pointer;white-space:nowrap;flex:0 0 auto;background:';
+  'border:0;border-radius:16px;font-weight:700;min-height:40px;padding:0 10px;' +
+  'cursor:pointer;white-space:nowrap;flex:0 0 auto;';
 
 /** 字典沒載入（t() 回傳 key 本身）時的 zh-TW 原文：救援路徑不得只顯示鍵名。 */
 const COPY_ZH_TW = {
@@ -187,11 +172,11 @@ function copy(name: keyof typeof COPY_ZH_TW): string {
   return text === key ? COPY_ZH_TW[name] : text;
 }
 
-function promptButton(doc: Document, attr: string, label: string, background: string): HTMLButtonElement {
+function promptButton(doc: Document, attr: string, label: string, colors: string): HTMLButtonElement {
   const button = doc.createElement('button');
   button.type = 'button';
   button.setAttribute(attr, '');
-  button.style.cssText = BUTTON_CSS + background;
+  button.style.cssText = BUTTON_CSS + colors;
   button.textContent = label;
   return button;
 }
@@ -296,7 +281,7 @@ export function showSwReloadPrompt(
   else if (wantChunk) prompt.dataset.mode = 'chunk';
   const bare = !doc.getElementById('bottom-tabs');
   if (bare) prompt.dataset.dock = 'bare';
-  // 先用舊外觀、opacity 0。特效套上後才淡入；import 失敗則把 opacity 還原，舊外觀留著。
+  // 先用最簡外觀、opacity 0。特效套上後才淡入；import 失敗則由內嵌段套同一個外觀再顯示（見 showPlain）。
   prompt.style.cssText = PROMPT_CSS;
   prompt.style.bottom = bare ? DOCK_BARE : DOCK_NAV;
 
@@ -304,9 +289,9 @@ export function showSwReloadPrompt(
   title.setAttribute('data-sw-reload-title', '');
   title.style.cssText = TITLE_CSS;
   title.textContent = copy(wantForced ? 'forcedTitle' : wantChunk ? 'loadFailed' : 'title');
-  prompt.append(title, promptButton(doc, 'data-sw-reload-now', copy(wantChunk ? 'reload' : 'now'), '#0d9488'));
+  prompt.append(title, promptButton(doc, 'data-sw-reload-now', copy(wantChunk ? 'reload' : 'now'), 'color:#2b1a08;background:#f3c876'));
   if (!wantForced) {
-    prompt.append(promptButton(doc, 'data-sw-reload-later', copy('later'), 'rgba(255,255,255,.12)'));
+    prompt.append(promptButton(doc, 'data-sw-reload-later', copy('later'), 'color:#fff;background:#374151'));
   }
 
   prompt.querySelector('[data-sw-reload-now]')?.addEventListener('click', () => {
@@ -336,19 +321,18 @@ export function showSwReloadPrompt(
   doc.body.appendChild(prompt);
   doc.body.classList.add(UPDATE_PROMPT_OPEN_CLASS);
 
-  void import('./update-prompt-fx').then(
-    (m) => {
-      if (!prompt.isConnected) return;
-      try {
-        promptCleanup = m.applyUpdatePromptFx(prompt);
-      } catch {
-        prompt.style.opacity = '1';
-      }
-    },
-    () => {
-      if (prompt.isConnected) prompt.style.opacity = '1';
-    },
-  );
+  const showPlain = (): void => {
+    if (!prompt.isConnected) return;
+    try {
+      (window as { __fcbBar?: (el: HTMLElement) => void }).__fcbBar?.(prompt);
+    } catch {
+      // 套不上就留最簡外觀
+    }
+    prompt.style.opacity = '1';
+  };
+  void import('./update-prompt-fx').then((m) => {
+    if (prompt.isConnected) promptCleanup = m.applyUpdatePromptFx(prompt);
+  }).catch(showPlain);
 }
 
 /** 送出中不重整時的吐司「目前操作尚未完成，稍後再更新」（提示框與錯誤畫面「重新嘗試」共用）。 */

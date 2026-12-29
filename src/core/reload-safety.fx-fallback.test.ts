@@ -93,4 +93,34 @@ describe('showSwReloadPrompt 特效載入失敗', () => {
     (prompt?.querySelector('[data-sw-reload-later]') as HTMLButtonElement).click();
     expect(document.getElementById('sw-reload-deferred-prompt')).toBeNull();
   });
+
+  it('有內嵌段時改由它套外觀，按鈕照常可用；它丟錯時留最簡外觀', async () => {
+    const win = window as { __fcbBar?: (el: HTMLElement) => void };
+    const bar = vi.fn((el: HTMLElement) => { el.className = 'sw-reload-fx'; el.style.cssText = ''; });
+    win.__fcbBar = bar;
+    try {
+      const reload = vi.fn();
+      showSwReloadPrompt(reload, 'x', { chunk: true });
+      const prompt = document.getElementById('sw-reload-deferred-prompt') as HTMLElement;
+      await vi.waitFor(() => {
+        expect(prompt.style.opacity).toBe('1');
+      });
+      expect(bar).toHaveBeenCalledExactlyOnceWith(prompt);
+      expect(prompt.textContent).toBe('載入失敗重新載入稍後');
+      (prompt.querySelector('[data-sw-reload-now]') as HTMLButtonElement).click();
+      expect(reload).toHaveBeenCalledTimes(1);
+
+      win.__fcbBar = () => { throw new Error('x'); };
+      showSwReloadPrompt(reload, 'x');
+      const plain = document.getElementById('sw-reload-deferred-prompt') as HTMLElement;
+      await vi.waitFor(() => {
+        expect(plain.style.opacity).toBe('1');
+      });
+      expect(plain.style.background).toBe('rgb(17, 24, 39)');
+      (plain.querySelector('[data-sw-reload-now]') as HTMLButtonElement).click();
+      expect(reload).toHaveBeenCalledTimes(2);
+    } finally {
+      delete win.__fcbBar;
+    }
+  });
 });

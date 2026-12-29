@@ -9,33 +9,55 @@
  * - 重載前只重抓記到的失敗檔一次（WebKit 會把失敗結果帶過重載，同 refresh-reload.ts），並還原進站原網址
  *   （head 的 liff.state 段會改寫網址並設旗標，不還原的話重載後旗標消失）。
  * - 離線（或重抓全部連不上）：有 Service Worker 就重載（第一次不等），由現有 offline.html 接手；沒有就留在本頁出按鈕，連上後 2 秒自動重載。都計入 3 次。
- * - 畫面沿用原本的樣子（站長 2026-12-28「用原本的樣子」）：等待＝route-loading.ts 的 .status-hint；
- *   失敗＝update-prompt-fx.ts 的金色提示列，沒有「稍後」與環繞光點。改那兩處外觀時同步這裡。
+ * - 畫面沿用原本的樣子（站長 2026-12-28「用原本的樣子」）：等待＝route-loading.ts 的 .status-hint，改那裡時同步這裡。
+ * - 失敗＝與 update-prompt-fx.ts 同一條金色提示列（圖示、環繞光點、「重新載入」＋「稍後」）。樣式、圖示與星芒由
+ *   scripts/boot-guard-html.ts 建置時從 update-prompt-fx.ts 帶進來（下面三個 __BAR_…__），改外觀只改那一支。
+ *   取代：原本另寫一份靜態樣式，沒有「稍後」與環繞光點（站長 2026-12-29「幫我統一」）。
+ *   window.__fcbBar 給 reload-safety.ts 用：特效檔載不到時由它套上同一個外觀。
+ * - 「稍後」只收起提示列，30 秒後頁面仍沒開起來就再出現；自動重載不受影響。30 秒比最長的自動等待（20 秒）長，
+ *   不會才收起又跳出來，也不會讓人在空畫面等太久。
  * 測試：src/app/boot-guard.test.ts。
  */
 (function () {
-  var AT = 'fcb:chunk-reload-at', KEY = 'fcb:boot-reload', WAIT = [5000, 10000, 20000], BACK = 2000, EXPIRE = 600000;
-  var first = location.href, failed = [], seen = false, busy = false, run = 0, timer = 0, on = false, n = 0, miss = false;
+  var AT = 'fcb:chunk-reload-at', KEY = 'fcb:boot-reload', WAIT = [5000, 10000, 20000], BACK = 2000, EXPIRE = 600000, SNOOZE = 30000;
+  var first = location.href, failed = [], seen = false, busy = false, run = 0, timer = 0, nap = 0, on = false, n = 0, miss = false;
   function asset(u) { try { var x = new URL(u, first); return x.origin === location.origin && /^\/assets\/[\w.-]+\.(js|css)$/.test(x.pathname) ? x.href : ''; } catch (_) { return ''; } }
   function shell() { return document.querySelector('[data-boot-shell]'); }
   /* 次數,最後一次時間,上次是不是使用者自己按的。讀寫不到會丟錯，由呼叫端改出按鈕。 */
   function read() { var a = (sessionStorage.getItem(KEY) || '').split(','), n = +a[0] || 0, t = +a[1] || 0; return { n: Date.now() - t < EXPIRE ? n : 0, t: t, m: a[2] === '1' }; }
   function used() { return (sessionStorage.getItem('fcb:chunk-reloads') || '').split(',').filter(function (t) { return Date.now() - t < 600000; }).length; }
-  /* 等待：沿用換頁載入提示（route-loading.ts #status-hint）。失敗：沿用底部「載入失敗｜重新載入」提示列（reload-safety.ts PROMPT_CSS，特效載不到時的外觀）。 */
+  /* 把提示列（裡面要有 data-sw-reload-title／now／later，標題與按鈕沿用同一個節點）套成 update-prompt-fx.ts 的外觀。先放進頁面再呼叫。樣式每條各一份（id 為 css-＋提示列 id），互不覆蓋。
+     CSS 裡 & ＝這條提示列的選擇器，[n] ＝右上角位置（隨尺寸變）再加 n 的百分比；算法同 computeOrbit。 */
+  function dress(d) {
+    var row = document.createElement('div'), id = 'css-' + d.id, css = document.getElementById(id), w = 0, h = 0;
+    function paint(ec) { css.textContent = __BAR_CSS__.replace(/&/g, '#' + d.id + '.sw-reload-fx').replace(/\[([-\d.]+)\]/g, function (_, n) { return (ec + +n).toFixed(2); }); }
+    function lay() {
+      var W = d.offsetWidth || 328, H = d.offsetHeight || 60, a = W - 33, b = H - 33; if (W === w && H === h) return; w = W; h = H;
+      d.querySelectorAll('rect').forEach(function (r) { r.setAttribute('width', W - 1); r.setAttribute('height', H - 1); });
+      paint(100 * (a + 4 * Math.PI) / (2 * (a + b) + 32 * Math.PI));
+    }
+    if (!css) { css = document.createElement('style'); css.id = id; document.head.appendChild(css); }
+    row.className = 'row'; row.innerHTML = '<span class="ico" aria-hidden="true">' + __BAR_ICON__ + '</span>';
+    [['title', 't1'], ['now', 'go'], ['later', 'later']].forEach(function (k) { var e = d.querySelector('[data-sw-reload-' + k[0] + ']'); if (e) { e.className = k[1]; e.removeAttribute('style'); row.appendChild(e); } });
+    d.innerHTML = '<svg class="orbit" aria-hidden="true">' + ['base', 'tail', 'mid', 'head'].map(function (c) { return '<rect class="' + c + '" x=".5" y=".5" rx="16" pathLength="100"/>'; }).join('') + '</svg><span class="burst" aria-hidden="true">' + __BAR_FLARE__ + '</span>';
+    d.appendChild(row); d.style.cssText = ''; d.className = 'sw-reload-fx';
+    paint(40); lay(); if (window.ResizeObserver) new ResizeObserver(lay).observe(d);
+  }
+  window.__fcbBar = dress;
+  /* 等待：沿用換頁載入提示（route-loading.ts #status-hint）。失敗：底部「載入失敗｜重新載入｜稍後」提示列。 */
   function show(bar) {
+    clearTimeout(nap);
     var o = document.getElementById('boot-fail'), d = document.createElement('div'); if (o) o.remove(); if (!shell()) return;
     var zh = true; try { zh = /^zh/i.test(localStorage.getItem('toosterx:locale') || navigator.language || 'zh'); } catch (_) {}
     d.id = 'boot-fail';
     if (!bar) { d.className = 'legacy-ui'; d.innerHTML = '<div class="status-hint show" style="display:inline-flex" role="status"><span class="status-hint__spinner" aria-hidden="true"></span><span class="status-hint__text">' + (zh ? '正在重新載入...' : 'Reloading...') + '</span></div>'; document.body.appendChild(d); return; }
     d.setAttribute('role', 'alert');
-    d.style.cssText = "position:fixed;left:50%;transform:translateX(-50%);z-index:100000;width:min(420px,calc(100vw - 32px));box-sizing:border-box;border-radius:16px;padding:10px 8px;color:#fff;display:flex;align-items:center;gap:.4rem;font-family:-apple-system,BlinkMacSystemFont,'PingFang TC','Noto Sans CJK TC','Microsoft JhengHei',sans-serif;background:rgba(17,24,39,.94);bottom:72px;bottom:calc(var(--bottombar-h,64px) + 8px + env(safe-area-inset-bottom,0px));box-shadow:0 16px 40px rgba(0,0,0,.28),inset 0 0 0 1px rgba(255,255,255,.14),inset 0 1px 0 rgba(255,255,255,.22)";
-    if (window.CSS && CSS.supports && (CSS.supports('backdrop-filter', 'blur(1px)') || CSS.supports('-webkit-backdrop-filter', 'blur(1px)'))) {
-      d.style.webkitBackdropFilter = d.style.backdropFilter = 'blur(16px) saturate(160%)';
-      d.style.background = 'radial-gradient(120% 140% at 0% 0%,rgba(240,196,110,.3),transparent 58%),linear-gradient(160deg,rgba(22,28,46,.52),rgba(10,14,26,.4))';
-    }
-    d.innerHTML = '<span aria-hidden="true" style="width:32px;height:32px;border-radius:10px;display:grid;place-items:center;flex:0 0 auto;background:linear-gradient(135deg,#f3c876,#b9822f);box-shadow:0 0 18px rgba(240,196,110,.3)"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/></svg></span><div style="flex:1;min-width:0;font-size:.9rem;font-weight:900;white-space:nowrap;text-shadow:0 1px 6px rgba(0,0,0,.35)">' + (zh ? '載入失敗' : 'Failed to load') + '</div><button type="button" style="border:0;border-radius:999px;color:#2b1a08;font-family:inherit;font-weight:900;font-size:.85rem;min-height:44px;padding:0 .75rem;cursor:pointer;white-space:nowrap;flex:0 0 auto;background:linear-gradient(180deg,#f3c876,#c58a33);box-shadow:0 6px 18px rgba(240,196,110,.3),inset 0 1px 0 rgba(255,255,255,.5)">' + (zh ? '重新載入' : 'Reload') + '</button>';
-    document.body.appendChild(d); var b = d.querySelector('button');
-    b.onclick = function () { if (busy) return; busy = true; b.disabled = true; clearTimeout(timer); refresh(manual); };
+    d.innerHTML = '<div data-sw-reload-title>' + (zh ? '載入失敗' : 'Failed to load') + '</div><button type="button" data-sw-reload-now>' + (zh ? '重新載入' : 'Reload') + '</button><button type="button" data-sw-reload-later>' + (zh ? '稍後' : 'Later') + '</button>';
+    var b = d.querySelectorAll('button');
+    b[0].disabled = busy; /* 「稍後」時間到剛好在重抓：維持停用，重抓結束由 button() 換成可按 */
+    b[0].onclick = function () { if (busy) return; busy = true; b[0].disabled = true; clearTimeout(timer); refresh(manual); };
+    b[1].onclick = function () { d.remove(); clearTimeout(nap); nap = setTimeout(function () { show(1); }, SNOOZE); };
+    document.body.appendChild(d); try { dress(d); } catch (_) {}
   }
   function button() { busy = false; show(1); if (miss) back(); }
   function back() { miss = false; clearTimeout(timer); timer = setTimeout(function () { refresh(auto); }, BACK); }
@@ -88,6 +110,6 @@
     var l = document.createElement('link').relList; if (!(l && l.supports && l.supports('modulepreload'))) document.querySelectorAll('link[rel=modulepreload]').forEach(function (k) { var u = asset(k.href); if (u && failed.indexOf(u) < 0) failed.push(u); });
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fail); else fail();
   }, true);
-  window.addEventListener('pagehide', function () { clearTimeout(timer); run++; miss = false; });
+  window.addEventListener('pagehide', function () { clearTimeout(timer); clearTimeout(nap); run++; miss = false; });
   window.addEventListener('pageshow', function (e) { if (e.persisted && seen) button(); });
 })();

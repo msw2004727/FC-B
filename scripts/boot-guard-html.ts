@@ -1,11 +1,46 @@
 /** 把 scripts/boot-guard.js 縮小後內嵌進 index.html 的 `<!--fcb-boot-guard-->`；說明見該檔。標記不是剛好一個、縮小失敗或內容會提早結束 script 就丟錯讓建置失敗。 */
 import { readFileSync } from 'node:fs';
 import { minifySync, type Plugin } from 'vite';
+import { REFRESH_SVG, UPDATE_PROMPT_FX_CSS, buildFlareSvg, computeOrbit, computeOrbitMotion } from '../src/core/update-prompt-fx.ts';
 
 export const BOOT_GUARD_MARKER = '<!--fcb-boot-guard-->';
 
+/**
+ * 提示列樣式：直接取 update-prompt-fx 的 CSS，選擇器縮成 `&`，去掉註解與空白，再接上光軌與星芒的關鍵幀。
+ * 光軌的 dashoffset 全程等速，與尺寸無關；星芒時間點是「右上角位置＋固定差」，寫成 `[差]` 由頁面依實際尺寸代入。
+ */
+function barCss(): string {
+  const base = UPDATE_PROMPT_FX_CSS
+    .replaceAll('#sw-reload-deferred-prompt.sw-reload-fx', '&')
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/\s+/g, ' ')
+    .replace(/ ?([{};,]) ?/g, '$1')
+    .replace(/: /g, ':')
+    .replace(/;}/g, '}')
+    .trim();
+  const motion = computeOrbitMotion(computeOrbit(328, 60));
+  const orbit = motion.layers.map(({ name, len, offset0, offset100 }) =>
+    `@keyframes fcb${name}{0%{stroke-dashoffset:${offset0.toFixed(3)}}to{stroke-dashoffset:${offset100.toFixed(3)}}}`
+    + `& .orbit .${name}{stroke-dasharray:${len.toFixed(2)} ${(100 - len).toFixed(2)};animation:fcb${name} 3.6s linear infinite}`).join('');
+  const burst = motion.burst.map(({ pct, opacity, transform }, i) => {
+    const at = i === 0 || i === motion.burst.length - 1 ? String(pct) : `[${(pct - motion.ec).toFixed(3)}]`;
+    return `${at}%{opacity:${opacity};transform:${transform}}`;
+  }).join('');
+  return `${base}${orbit}@keyframes fcbburst{${burst}}& .burst{animation:fcbburst 3.6s linear infinite}`;
+}
+
+/** 把提示列的樣式、圖示與星芒填進 boot-guard.js 的原始碼（來源只有 update-prompt-fx.ts 那一份）。 */
+export function fillBootGuard(raw: string): string {
+  let source = raw;
+  for (const [name, value] of [['__BAR_CSS__', barCss()], ['__BAR_ICON__', REFRESH_SVG], ['__BAR_FLARE__', buildFlareSvg('fcb')]] as const) {
+    if (!source.includes(name)) throw new Error(`boot-guard：找不到 ${name}`);
+    source = source.replaceAll(name, () => JSON.stringify(value));
+  }
+  return source;
+}
+
 export function readBootGuardSource(): string {
-  return readFileSync(new URL('./boot-guard.js', import.meta.url), 'utf8');
+  return fillBootGuard(readFileSync(new URL('./boot-guard.js', import.meta.url), 'utf8'));
 }
 
 export function injectBootGuard(html: string, source: string): string {
