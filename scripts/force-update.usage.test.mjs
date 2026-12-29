@@ -40,6 +40,6 @@ it('public/runtime-config.json 的 usage 為 on（12-24 正式打開）', () => 
   expect(base.usage).toBe('on');
 });
 
-it('public/runtime-config.json 的 ads 為 off（四項前提都有紀錄後才另外打開）', () => {
-  expect(base.ads).toBe('off');
+it('public/runtime-config.json 的 ads 為 on（12-29 隱私權政策更新後打開）', () => {
+  expect(base.ads).toBe('on');
 });

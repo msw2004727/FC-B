@@ -6,7 +6,7 @@
   "iosAppleLogin": true,
   "textCheck": true,
   "usage": "on",
-  "ads": "off",
+  "ads": "on",
   "googleMapsBrowserApiKey": "AIzaSyC8WM_kVkxKe3lwhg0rGF7LHfHrRrPU-uo",
   "googleMapsVersion": "quarterly"
 }
