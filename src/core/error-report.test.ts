@@ -751,7 +751,7 @@ describe('error-report', () => {
       ] as unknown as PerformanceEntryList);
       reportClientError('error', new TypeError('Importing a module script failed.'));
       await waitForWrites(1);
-      const { diag } = mockAddDoc.mock.calls[0]?.[1] as { diag: string };
+      const { diag } = mockAddDoc.mock.calls[0]![1] as { diag: string };
       expect((JSON.parse(diag) as { assets: { f: string }[] }).assets.map((item) => item.f)).toEqual(['a.js', 'b.css']);
     });
 
