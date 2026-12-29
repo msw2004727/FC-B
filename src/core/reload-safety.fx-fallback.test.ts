@@ -5,6 +5,7 @@ vi.mock('./update-prompt-fx', () => {
 });
 
 import { setLocale } from '@/i18n/i18n';
+import source from './reload-safety.ts?raw';
 import { UPDATE_PROMPT_OPEN_CLASS, _resetReloadSafetyForTest, showSwReloadPrompt } from './reload-safety';
 
 // UPD-3P：提示框文字改走 t()，先載入 zh-TW 字典；備用外觀改單行、拿掉說明行（測試同步更新）。
@@ -17,6 +18,11 @@ afterAll(() => {
 });
 
 describe('showSwReloadPrompt 特效載入失敗', () => {
+  // 單元測試沒有 Vite 的預載包裝，測不到「失敗被吞掉」；真頁面測過，這裡只守住寫法。
+  it('特效檔的失敗處理寫在 then 的第二個參數，後面不接 .catch()', () => {
+    expect(source).toMatch(/import\('\.\/update-prompt-fx'\)\.then\(\(m\) => \{[\s\S]*?\n {2}\}, showPlain\);/);
+  });
+
   afterEach(() => {
     _resetReloadSafetyForTest();
     document.body.innerHTML = '';

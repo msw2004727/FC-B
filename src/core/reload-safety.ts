@@ -331,9 +331,16 @@ export function showSwReloadPrompt(
     }
     prompt.style.opacity = '1';
   };
+  // 失敗處理要寫在 then 的第二個參數，不能改成 .catch()：Vite 建置會把 import().then(…) 包進預載函式，
+  // 已排重載時它把失敗改成 undefined 往外傳，外面的 .catch() 不會執行，提示列就停在透明。
   void import('./update-prompt-fx').then((m) => {
-    if (prompt.isConnected) promptCleanup = m.applyUpdatePromptFx(prompt);
-  }).catch(showPlain);
+    if (!prompt.isConnected) return;
+    try {
+      promptCleanup = m.applyUpdatePromptFx(prompt);
+    } catch {
+      showPlain();
+    }
+  }, showPlain);
 }
 
 /** 送出中不重整時的吐司「目前操作尚未完成，稍後再更新」（提示框與錯誤畫面「重新嘗試」共用）。 */
