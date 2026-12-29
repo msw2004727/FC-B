@@ -22,7 +22,7 @@ vi.mock('./SportPrefsModal', () => {
     'div',
     { 'data-testid': 'spf-modal', 'data-owned': props.owned.join(',') },
     createElement('button', { 'data-testid': 'm-x', onClick: () => { props.onSeen?.(false); props.onClose(); } }),
-    createElement('button', { 'data-testid': 'm-bg', onClick: () => { props.onClose(); } }),
+    createElement('button', { 'data-testid': 'm-back', onClick: () => { props.onClose(); } }),
     createElement('button', { 'data-testid': 'm-saved', onClick: () => { props.onSeen?.(true); } }),
   );
   return { default: M, SportPrefsModal: M };
@@ -115,10 +115,10 @@ describe('SportPrefsGate', () => {
     await waitFor(() => expect(screen.queryByTestId('spf-modal')).toBeNull());
   });
 
-  it('點背景關閉不記，回首頁重新掛載會再跳', async () => {
+  it('返回鍵關閉不記，回首頁重新掛載會再跳', async () => {
     render(<SportPrefsGate uid="u1" home />);
     await waitFor(() => expect(screen.getByTestId('spf-modal')).toBeTruthy());
-    fireEvent.click(screen.getByTestId('m-bg'));
+    fireEvent.click(screen.getByTestId('m-back'));
     await waitFor(() => expect(screen.queryByTestId('spf-modal')).toBeNull());
     expect(dataMocks.markSeenLocal).not.toHaveBeenCalled();
     expect(callableMocks.saveSportPrefs).not.toHaveBeenCalled();

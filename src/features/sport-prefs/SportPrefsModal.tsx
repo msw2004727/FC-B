@@ -30,7 +30,7 @@ export interface SportPrefsModalProps {
   owned: readonly string[];
   onClose: () => void;
   onSaved: (r: SaveSportPrefsResult) => void;
-  /** 按 X 或按確認時呼叫一次；點背景、返回鍵不呼叫 */
+  /** 按 X 或按確認時呼叫一次；返回鍵關閉不呼叫。點背景沒有反應（站長 12-29：避免誤觸關閉） */
   onSeen?: (saved: boolean) => void;
 }
 
@@ -212,7 +212,7 @@ export function SportPrefsModal({ uid, owned, onClose, onSaved, onSeen }: SportP
 
   return createPortal(
     <div class="legacy-ui">
-      <div class="modal-overlay open spf-overlay" onClick={close} />
+      <div class="modal-overlay open spf-overlay" />
       <div class="modal open" id="sport-prefs-modal" role="dialog" aria-modal="true" aria-labelledby="spf-title">
         <div class="modal-header">
           <h3 id="spf-title">{step === 'pick' ? t('title') : t('saved')}</h3>
