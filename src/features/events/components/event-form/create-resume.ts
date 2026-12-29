@@ -328,7 +328,6 @@ function run({ deps, mark, bootHref, ad = null, onGuest }: Plan): CreateJob {
       kill(mark);
       rewriteMark(null);
     }
-    createLanding.url = '';
     deps.open();
     if (ad !== null) tally(`ad_${ad}_3`);
     finish(true);

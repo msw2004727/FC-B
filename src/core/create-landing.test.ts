@@ -115,6 +115,14 @@ describe('缺檔整頁重載前換回進站網址', () => {
     expect(createLanding.waiting).toBe(true);
   });
 
+  it('進站超過 10 分鐘：不換回，日後不相干的重載只是首頁', () => {
+    go('/create-event?a=1');
+    detectCreateLanding();
+    vi.spyOn(Date, 'now').mockReturnValue(createLanding.at + 600_001);
+    restoreCreateLanding();
+    expect(here()).toBe('/?a=1');
+  });
+
   it.each([['一般首頁', '/?a=1', false], ['已經換到別頁', '/activities', true]])('%s：不動網址', (_name, url, landed) => {
     if (landed) {
       go('/create-event');

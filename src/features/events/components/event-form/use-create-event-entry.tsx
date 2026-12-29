@@ -178,6 +178,7 @@ export function useCreateEventEntry(viewer: ViewerView, options?: { resume?: boo
   }
 
   function openNext(next: EventFormPreset | null, direct = false): void {
+    createLanding.url = ''; // 已開出下一步（自動或自己按的），之後重載不再接續
     if (next === null && !direct) {
       setPreset(null);
       setSheetOpen(true);

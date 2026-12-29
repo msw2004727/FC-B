@@ -8,7 +8,7 @@ import { _resetCreateResumeForTest } from './create-resume';
 import { useCreateEventEntry, type CreateEventEntry } from './use-create-event-entry';
 
 // 從開團專用網址 /create-event 進站：已登入直接開表單；訪客只自動要求登入一次。
-const mocks = vi.hoisted(() => ({ show: vi.fn(), tallied: [] as string[], loadForm: vi.fn(), reloading: false }));
+const mocks = vi.hoisted(() => ({ show: vi.fn(), tallied: [] as string[], loadForm: vi.fn(), reloading: false, sheets: null as unknown }));
 vi.mock('@/core/chunk-reload', async (original) => {
   const real = await original<typeof import('@/core/chunk-reload')>();
   return { ...real, isChunkReloadScheduled: () => mocks.reloading || real.isChunkReloadScheduled() };
@@ -19,7 +19,7 @@ vi.mock('@/core/tally', async (original) => ({
 }));
 vi.mock('@/ui/Toast', () => ({ toast: { show: mocks.show } }));
 vi.mock('./create-event-sheets-loader', () => ({
-  getCreateEventSheets: () => null,
+  getCreateEventSheets: () => mocks.sheets,
   loadCreateEventSheets: vi.fn(),
   scheduleCreateEventSheetsPrefetch: () => () => undefined,
 }));
@@ -135,6 +135,19 @@ describe('已登入', () => {
     await loadPage('/create-event', full());
     expect(entry.formOpen).toBe(true);
     expect(adSteps()).toEqual([]);
+  });
+
+  it('表單檔沒載到、自己再按開團並開出下一步：進站網址清掉', async () => {
+    mocks.loadForm.mockRejectedValue(new Error('chunk'));
+    await loadPage(`/create-event?${UTM}`, full());
+    await tick(20_000);
+    expect(entry.formOpen).toBe(false);
+    expect(createLanding.url).toBe(`/create-event?${UTM}`);
+    mocks.sheets = {};
+    await act(async () => { void entry.onClick(); });
+    await tick();
+    mocks.sheets = null;
+    expect(createLanding.url).toBe('');
   });
 
   it('沒權限：照原本的訊息，停在首頁', async () => {
