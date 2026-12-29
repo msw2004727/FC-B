@@ -69,6 +69,11 @@ function readUsed(): string[] {
   }
 }
 
+/** 缺檔重載後接續：重載前已經算過第幾步（create-landing.ts 記在歷史紀錄），不重複算。 */
+function countedSteps(): number {
+  return (history.state as { fcbStep?: number } | null)?.fcbStep ?? 0;
+}
+
 function isDead(value: string): boolean {
   return dead.has(value) || readUsed().includes(value);
 }
@@ -171,6 +176,7 @@ function run({ deps, mark, bootHref, ad = null, onGuest }: Plan): CreateJob {
   let over = false;
   let resolve!: (opened: boolean) => void;
   const done = new Promise<boolean>((ok) => { resolve = ok; });
+  const counted = countedSteps();
   let consent: typeof import('@/features/ios-login/consent') | null = null;
   let timer: ReturnType<typeof setInterval> | undefined;
   let lingerUntil = 0;
@@ -262,7 +268,7 @@ function run({ deps, mark, bootHref, ad = null, onGuest }: Plan): CreateJob {
       uid = viewer.uid;
       dataSince = now;
       if (ad !== null && mark !== null) {
-        tally(`ad_${ad}_2`);
+        if (counted < 2) tally(`ad_${ad}_2`);
         adOf.set(mark, ad);
         // 重新整理就沒有代號，不會再算一次。
         rewriteMark(mark);
@@ -398,7 +404,7 @@ export function waitForViewer(deps: CreateJobDeps, onGuest: () => void): CreateJ
 export function startFromLanding(deps: CreateJobDeps): CreateJob | null {
   if (hasHandoffParam(location.href)) return null;
   const ad = codeFromUtm(location.search);
-  if (ad !== null) tally(`ad_${ad}_1`);
+  if (ad !== null && !countedSteps()) tally(`ad_${ad}_1`);
   return run({
     deps,
     mark: newMark(ad),

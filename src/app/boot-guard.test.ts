@@ -89,11 +89,11 @@ describe('開頁必要檔載入失敗', () => {
     expect(last.loc.reload).not.toHaveBeenCalled();
   });
 
-  it('次數在最後一次之後滿 5 分鐘重算', async () => {
-    sessionStorage.setItem(KEY, `3,${Date.now() - 299_000},0`);
+  it('次數在最後一次之後滿 10 分鐘重算', async () => {
+    sessionStorage.setItem(KEY, `3,${Date.now() - 599_000},0`);
     open().fail();
     expect(btn()).not.toBeNull();
-    sessionStorage.setItem(KEY, `3,${Date.now() - 300_000},0`);
+    sessionStorage.setItem(KEY, `3,${Date.now() - 600_000},0`);
     const p = open();
     p.fail();
     expect(btn()).toBeNull();
@@ -420,6 +420,26 @@ describe('開頁必要檔載入失敗', () => {
     await tick(60_000);
     expect(p.loc.reload).not.toHaveBeenCalled();
     expect(sessionStorage.getItem(KEY)?.split(',')[0]).toBe('0');
+  });
+
+  it('開起來後的自動重載也算進 3 次；超過 10 分鐘的不算，也不重複記進自己的次數', async () => {
+    sessionStorage.setItem('fcb:chunk-reloads', Array(3).fill(Date.now()).join());
+    const full = open();
+    full.fail();
+    await tick(60_000);
+    expect(full.loc.reload).not.toHaveBeenCalled();
+    expect(btn()).not.toBeNull();
+    sessionStorage.removeItem(KEY);
+    sessionStorage.setItem('fcb:chunk-reloads', [Date.now() - 600_000, Date.now(), Date.now()].join());
+    const last = open();
+    last.fail();
+    await tick(10_000);
+    expect(last.loc.reload).toHaveBeenCalledTimes(1);
+    expect(sessionStorage.getItem(KEY)!.split(',')[0]).toBe('1');
+    const again = open();
+    again.fail();
+    await tick(60_000);
+    expect(again.loc.reload).not.toHaveBeenCalled();
   });
 
   it('文字依語言：外語顯示英文，已選繁中優先', () => {

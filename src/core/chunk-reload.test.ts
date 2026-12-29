@@ -1,6 +1,8 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setLocale } from '@/i18n/i18n';
 import {
+  PROMPT_AFTER_MS,
+  RELOADS_KEY,
   RELOAD_AT_KEY,
   RELOAD_STALL_MS,
   _resetChunkReloadGuardForTest,
@@ -9,6 +11,7 @@ import {
   isChunkReloadScheduled,
   waitForChunkReloadCancelled,
 } from './chunk-reload';
+import { onlineSite } from './online-site.test-fake';
 import { _resetFailedPreloadsForTest, installFailedPreloadRecorder } from './failed-preloads';
 import { AUTO_REFRESH_TIMEOUT_MS, FAILED_WAIT_MS, REFRESH_TIMEOUT_MS, _resetRefreshReloadForTest, _setRefreshReloadForTest } from './refresh-reload';
 import { _resetReloadSafetyForTest, canReloadAfterChunkFailure } from './reload-safety';
@@ -27,12 +30,15 @@ function memoryStorage(): Pick<Storage, 'getItem' | 'setItem'> {
 }
 
 describe('停滯計時器常數界限', () => {
-  it('RELOAD_STALL_MS >= 5 秒、REFRESH_TIMEOUT_MS > 0，且兩者相加 < 60 秒窗', () => {
+  it('RELOAD_STALL_MS >= 5 秒、REFRESH_TIMEOUT_MS > 0；等檔案最多 90 秒、5 秒就出按鈕（顧問 2026-12-29）', () => {
     expect(RELOAD_STALL_MS).toBeGreaterThanOrEqual(5_000);
     expect(REFRESH_TIMEOUT_MS).toBeGreaterThan(0);
-    expect(AUTO_REFRESH_TIMEOUT_MS + REFRESH_TIMEOUT_MS + RELOAD_STALL_MS).toBeLessThan(60_000);
+    expect([AUTO_REFRESH_TIMEOUT_MS, PROMPT_AFTER_MS]).toEqual([90_000, 5_000]);
   });
 });
+
+/** 真的重載前一刻才記次數（refresh-reload 的 claim）；純單元測試用這個模擬。 */
+const countingReload = (storage: Pick<Storage, 'getItem' | 'setItem'>, now: () => number) => vi.fn(() => storage.setItem(RELOADS_KEY, [storage.getItem(RELOADS_KEY), now()].filter(Boolean).join()));
 
 describe('handleChunkLoadFailure', () => {
   it('第一次失敗：重載並回傳 true', () => {
@@ -41,20 +47,31 @@ describe('handleChunkLoadFailure', () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
-  it('60 秒內第二次失敗：不重載，讓錯誤照常顯示', () => {
+  it('10 分鐘內最多 3 次：第 4 次不重載、出提示，次數也不再增加；最早那次滿 10 分鐘才空出一次', () => {
     const storage = memoryStorage();
-    const reload = vi.fn();
-    handleChunkLoadFailure({ storage, now: () => 1_000_000, reload });
-    expect(handleChunkLoadFailure({ storage, now: () => 1_030_000, reload })).toBe(false);
-    expect(reload).toHaveBeenCalledTimes(1);
+    let clock = 0;
+    const reload = countingReload(storage, () => clock);
+    const onBlocked = vi.fn();
+    const at = (now: number) => handleChunkLoadFailure({ storage, now: () => (clock = now), reload, onBlocked });
+    expect([at(1_000_000), at(1_100_000), at(1_200_000), at(1_300_000), at(1_599_999)]).toEqual([true, true, true, false, false]);
+    expect(reload).toHaveBeenCalledTimes(3);
+    expect(onBlocked).toHaveBeenCalledTimes(2);
+    expect(storage.getItem(RELOADS_KEY)).toBe('1000000,1100000,1200000');
+    expect(at(1_600_000)).toBe(true);
+    expect(at(1_600_001)).toBe(false);
   });
 
-  it('超過 60 秒後再失敗：可再重載一次', () => {
+  it('時鐘被往回調：先前的次數仍算', () => {
     const storage = memoryStorage();
+    storage.setItem(RELOADS_KEY, '9000000,9000000,9000000');
+    expect(handleChunkLoadFailure({ storage, now: () => 1_000_000, reload: vi.fn() })).toBe(false);
+  });
+
+  it('次數寫不進去：不重載', () => {
     const reload = vi.fn();
-    handleChunkLoadFailure({ storage, now: () => 1_000_000, reload });
-    expect(handleChunkLoadFailure({ storage, now: () => 1_061_000, reload })).toBe(true);
-    expect(reload).toHaveBeenCalledTimes(2);
+    const storage = { getItem: () => null, setItem: () => { throw new Error('full'); } };
+    expect(handleChunkLoadFailure({ storage, now: () => 1, reload })).toBe(false);
+    expect(reload).not.toHaveBeenCalled();
   });
 
   it('沒有 sessionStorage：不重載（無法防止迴圈）', () => {
@@ -76,9 +93,9 @@ describe('顧問 §3.255 C′：不能自動重載時（以下在路由載入中
     document.body.innerHTML = '';
   });
 
-  it('路由載入中剛好遇到背景預載失敗：判斷不分來源，會重載一次（預期內，顧問 §3.263）；60 秒內不再重載', () => {
+  it('路由載入中剛好遇到背景預載失敗：判斷不分來源，會重載（預期內，顧問 §3.263）；3 次用完就不再重載', () => {
     const storage = memoryStorage();
-    const reload = vi.fn();
+    const reload = countingReload(storage, () => 1_000_000);
     const deps = {
       storage,
       now: () => 1_000_000,
@@ -86,9 +103,8 @@ describe('顧問 §3.255 C′：不能自動重載時（以下在路由載入中
       canReload: () => canReloadAfterChunkFailure({ currentPath: '/events/e1' }).safe,
       onBlocked: vi.fn(),
     };
-    expect(handleChunkLoadFailure(deps)).toBe(true);
-    expect(handleChunkLoadFailure(deps)).toBe(false);
-    expect(reload).toHaveBeenCalledTimes(1);
+    expect([1, 2, 3, 4].map(() => handleChunkLoadFailure(deps))).toEqual([true, true, true, false]);
+    expect(reload).toHaveBeenCalledTimes(3);
   });
 
   it('送出中不重載：不寫時間戳、回傳 false（不 preventDefault）、改呼叫 onBlocked', () => {
@@ -128,11 +144,11 @@ describe('顧問 §3.255 C′：不能自動重載時（以下在路由載入中
     expect(storage.getItem(RELOAD_AT_KEY)).toBe('1000000');
   });
 
-  it('/events/<id> 安全時自動重載並寫時間戳；60 秒內第二次不重載、改出中性提示（顧問 §3.268 乙）', () => {
+  it('/events/<id> 安全時自動重載並寫時間戳；次數用完後不重載、改出中性提示（顧問 §3.268 乙）', () => {
     const storage = memoryStorage();
-    const reload = vi.fn();
     const onBlocked = vi.fn();
     let now = 1_000_000;
+    const reload = countingReload(storage, () => now);
     const deps = {
       storage,
       now: () => now,
@@ -140,6 +156,7 @@ describe('顧問 §3.255 C′：不能自動重載時（以下在路由載入中
       canReload: () => canReloadAfterChunkFailure({ currentPath: '/events/e1' }).safe,
       onBlocked,
     };
+    storage.setItem(RELOADS_KEY, '999999,999999');
     expect(handleChunkLoadFailure(deps)).toBe(true);
     now += 30_000;
     expect(handleChunkLoadFailure(deps)).toBe(false);
@@ -229,9 +246,21 @@ describe('installChunkReloadGuard', () => {
     expect(document.getElementById('sw-reload-deferred-prompt')).toBeNull();
   });
 
-  it('本頁沒有排過重載（例如重載後的新頁）：60 秒窗內再失敗照常不攔、出提示', () => {
+  it('開頁階段自動重載過的算進同一個上限；過 10 分鐘的不算', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    sessionStorage.setItem('fcb:boot-reload', `2,${Date.now()},0`);
+    sessionStorage.setItem(RELOADS_KEY, String(Date.now() - 600_000));
     installChunkReloadGuard();
-    sessionStorage.setItem(RELOAD_AT_KEY, String(Date.now() - 5_000));
+    expect(sessionStorage.getItem(RELOADS_KEY)!.split(',')).toHaveLength(2);
+    const event = new Event('vite:preloadError', { cancelable: true });
+    window.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    expect(sessionStorage.getItem(RELOADS_KEY)!.split(',')).toHaveLength(2); // 真的重載才記
+  });
+
+  it('重載後的新頁、次數已用完：再失敗照常不攔、出提示', () => {
+    installChunkReloadGuard();
+    sessionStorage.setItem(RELOADS_KEY, Array(3).fill(Date.now() - 5_000).join());
     const event = new Event('vite:preloadError', { cancelable: true });
     window.dispatchEvent(event);
     expect(event.defaultPrevented).toBe(false);
@@ -386,9 +415,9 @@ function recordModulepreload(href: string): string {
 
 function holdFetch(): { fetchMock: ReturnType<typeof vi.fn<typeof fetch>>; resolveAll: () => void } {
   const pending: Array<(value: Response) => void> = [];
-  const fetchMock = vi.fn<typeof fetch>(() => new Promise<Response>((resolve) => {
+  const fetchMock = vi.fn<typeof fetch>(onlineSite(() => new Promise<Response>((resolve) => {
     pending.push(resolve);
-  }));
+  })));
   return {
     fetchMock,
     resolveAll: () => {
@@ -487,7 +516,7 @@ describe('甲案：等待後只重查同一頁與使用者正在做的事', () =
     history.replaceState(null, '', '/teams/t1');
     settled();
     resolveAll();
-    // 取代：原本會出提示；等待上限改 10 秒後，使用者多半已在別的正常頁面（顧問 2026-12-28）。
+    // 取代：原本會出提示；等待上限拉長後，使用者多半已在別的正常頁面（顧問 2026-12-28）。
     await vi.waitFor(() => expect(isChunkReloadScheduled()).toBe(false));
     expect(reload).not.toHaveBeenCalled();
     expect(document.getElementById('sw-reload-deferred-prompt')).toBeNull();
@@ -593,16 +622,19 @@ describe('甲案：等待後只重查同一頁與使用者正在做的事', () =
     expect(isChunkReloadScheduled()).toBe(false);
   });
 
-  it('已排重整、reload 已呼叫但不導航：總延遲前不出提示，到點才取消、叫醒等待、提示框一次，之後的失敗不再被默默 preventDefault', async () => {
+  it('已排重整、reload 已呼叫但不導航：5 秒出提示框一次，總延遲到點才取消、叫醒等待，之後的失敗重新處理', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const reload = vi.fn();
     _setRefreshReloadForTest(reload);
+    recordModulepreload('/assets/gone.js');
+    vi.stubGlobal('fetch', onlineSite());
     try {
       installChunkReloadGuard();
       history.replaceState(null, '', '/');
       const event = new Event('vite:preloadError', { cancelable: true });
       window.dispatchEvent(event);
       expect(event.defaultPrevented).toBe(true);
+      await vi.advanceTimersByTimeAsync(300);
       expect(reload).toHaveBeenCalledTimes(1);
       expect(isChunkReloadScheduled()).toBe(true);
       expect(document.getElementById('sw-reload-deferred-prompt')).toBeNull();
@@ -616,20 +648,23 @@ describe('甲案：等待後只重查同一頁與使用者正在做的事', () =
       expect(cancelled).toBe(false);
 
       const total = AUTO_REFRESH_TIMEOUT_MS + REFRESH_TIMEOUT_MS + RELOAD_STALL_MS;
-      await vi.advanceTimersByTimeAsync(total - 1);
+      await vi.advanceTimersByTimeAsync(PROMPT_AFTER_MS - 301);
+      expect(document.getElementById('sw-reload-deferred-prompt')).toBeNull();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(document.getElementById('sw-reload-deferred-prompt')?.dataset.mode).toBe('chunk');
+      await vi.advanceTimersByTimeAsync(total - PROMPT_AFTER_MS - 1);
       expect(cancelled).toBe(false);
       expect(isChunkReloadScheduled()).toBe(true);
-      expect(document.getElementById('sw-reload-deferred-prompt')).toBeNull();
+      document.querySelector<HTMLButtonElement>('[data-sw-reload-later]')!.click(); // 已按「稍後」：到點不再出第二次
 
       await vi.advanceTimersByTimeAsync(1);
       expect(cancelled).toBe(true);
       await pending;
       expect(isChunkReloadScheduled()).toBe(false);
       expect(reload).toHaveBeenCalledTimes(1);
-      const prompts = document.querySelectorAll('#sw-reload-deferred-prompt');
-      expect(prompts).toHaveLength(1);
-      expect((prompts[0] as HTMLElement).dataset.mode).toBe('chunk');
+      expect(document.getElementById('sw-reload-deferred-prompt')).toBeNull();
 
+      sessionStorage.setItem(RELOADS_KEY, Array(3).fill(Date.now()).join());
       const again = new Event('vite:preloadError', { cancelable: true });
       window.dispatchEvent(again);
       expect(again.defaultPrevented).toBe(false);
@@ -642,11 +677,14 @@ describe('甲案：等待後只重查同一頁與使用者正在做的事', () =
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const reload = vi.fn();
     _setRefreshReloadForTest(reload);
+    recordModulepreload('/assets/gone.js');
+    vi.stubGlobal('fetch', onlineSite());
     try {
       installChunkReloadGuard();
       history.replaceState(null, '', '/');
       window.dispatchEvent(new Event('vite:preloadError', { cancelable: true }));
       expect(isChunkReloadScheduled()).toBe(true);
+      await vi.advanceTimersByTimeAsync(300);
       expect(reload).toHaveBeenCalledTimes(1);
 
       let cancelled = false;
@@ -740,7 +778,7 @@ describe('甲案：等待後只重查同一頁與使用者正在做的事', () =
       sessionStorage.removeItem(RELOAD_AT_KEY);
 
       recordModulepreload('/assets/prompted-reset.js');
-      const fetchMock = vi.fn<typeof fetch>(() => Promise.resolve(new Response('')));
+      const fetchMock = vi.fn<typeof fetch>(onlineSite());
       vi.stubGlobal('fetch', fetchMock);
       _setRefreshReloadForTest(reload);
 
@@ -762,5 +800,227 @@ describe('甲案：等待後只重查同一頁與使用者正在做的事', () =
       end?.();
       vi.useRealTimers();
     }
+  });
+
+  describe('等待中的提示、換頁與離線', () => {
+    const prompt = () => document.getElementById('sw-reload-deferred-prompt');
+    const lose = (): boolean => {
+      const event = new Event('vite:preloadError', { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    let reload: ReturnType<typeof vi.fn<() => void>>;
+    let back = false;
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+      back = false;
+      vi.stubGlobal('fetch', vi.fn(onlineSite(() => new Response('', { status: back ? 200 : 404 }))));
+      _setRefreshReloadForTest(reload = vi.fn<() => void>());
+      recordModulepreload('/assets/gone.js');
+      installChunkReloadGuard();
+    });
+
+    it('5 秒出「重新載入」、背後繼續等；檔案回來就自動重載', async () => {
+      expect(lose()).toBe(true);
+      await vi.advanceTimersByTimeAsync(PROMPT_AFTER_MS - 1);
+      expect(prompt()).toBeNull();
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(prompt()?.dataset.mode).toBe('chunk');
+      expect(reload).not.toHaveBeenCalled();
+      back = true;
+      await vi.advanceTimersByTimeAsync(5_500);
+      expect(reload).toHaveBeenCalledTimes(1);
+    });
+
+    it('按了「稍後」：繼續等，等滿 90 秒放棄也不再跳第二次', async () => {
+      lose();
+      await vi.advanceTimersByTimeAsync(PROMPT_AFTER_MS);
+      document.querySelector<HTMLButtonElement>('[data-sw-reload-later]')!.click();
+      await vi.advanceTimersByTimeAsync(AUTO_REFRESH_TIMEOUT_MS);
+      expect(isChunkReloadScheduled()).toBe(false);
+      expect(prompt()).toBeNull();
+      expect(reload).not.toHaveBeenCalled();
+    });
+
+    it('提示已出、使用者換到別頁：收掉提示，不重載', async () => {
+      lose();
+      await vi.advanceTimersByTimeAsync(PROMPT_AFTER_MS);
+      expect(prompt()).not.toBeNull();
+      history.pushState(null, '', '/teams');
+      await vi.advanceTimersByTimeAsync(500);
+      expect(prompt()).toBeNull();
+      back = true;
+      await vi.advanceTimersByTimeAsync(AUTO_REFRESH_TIMEOUT_MS);
+      expect(reload).not.toHaveBeenCalled();
+    });
+
+    it('一開始就離線：不重載、不算次數；恢復連線才開始等，檔案在就重載', async () => {
+      const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+      expect(lose()).toBe(false);
+      expect(prompt()?.dataset.mode).toBe('chunk');
+      expect(sessionStorage.getItem(RELOADS_KEY) || '').toBe('');
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(reload).not.toHaveBeenCalled();
+      online.mockReturnValue(true);
+      back = true;
+      window.dispatchEvent(new Event('online'));
+      await vi.advanceTimersByTimeAsync(5_500);
+      expect(reload).toHaveBeenCalledTimes(1);
+      window.dispatchEvent(new Event('online'));
+      await vi.advanceTimersByTimeAsync(5_500);
+      expect(reload).toHaveBeenCalledTimes(1);
+    });
+
+    it('等待途中斷線：停下出提示；恢復連線後再等一次', async () => {
+      const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+      lose();
+      await vi.advanceTimersByTimeAsync(2_000);
+      online.mockReturnValue(false);
+      await vi.advanceTimersByTimeAsync(500);
+      expect(isChunkReloadScheduled()).toBe(false);
+      expect(prompt()).not.toBeNull();
+      online.mockReturnValue(true);
+      back = true;
+      window.dispatchEvent(new Event('online'));
+      await vi.advanceTimersByTimeAsync(5_500);
+      expect(reload).toHaveBeenCalledTimes(1);
+      expect(sessionStorage.getItem(RELOADS_KEY)!.split(',')).toHaveLength(1); // 沒重載的那次不占次數
+    });
+
+    it.each([['換了頁', () => history.pushState(null, '', '/teams')], ['正在輸入', () => { const input = document.createElement('input'); document.body.append(input); input.focus(); }]])('恢復連線時%s：不重載', async (_name, act) => {
+      const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+      lose();
+      act();
+      online.mockReturnValue(true);
+      back = true;
+      window.dispatchEvent(new Event('online'));
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(reload).not.toHaveBeenCalled();
+      if (_name === '換了頁') expect(prompt()).toBeNull(); // 好的頁面上不跳提示
+    });
+
+    it('一直等不到：不占次數；之後真的重載的才算', async () => {
+      for (let i = 0; i < 4; i += 1) {
+        expect(lose()).toBe(true);
+        await vi.advanceTimersByTimeAsync(AUTO_REFRESH_TIMEOUT_MS + 500);
+        expect(isChunkReloadScheduled()).toBe(false);
+      }
+      expect(sessionStorage.getItem(RELOADS_KEY) || '').toBe('');
+      expect(reload).not.toHaveBeenCalled();
+      back = true;
+      expect(lose()).toBe(true);
+      await vi.advanceTimersByTimeAsync(5_500);
+      expect(reload).toHaveBeenCalledTimes(1);
+      expect(sessionStorage.getItem(RELOADS_KEY)).not.toBe('');
+    });
+
+    it('等待中使用者自己按重新載入：不占自動的次數，已用掉的也不清掉', async () => {
+      const used = String(Date.now() - 1_000);
+      sessionStorage.setItem(RELOADS_KEY, used);
+      lose();
+      await vi.advanceTimersByTimeAsync(PROMPT_AFTER_MS);
+      clickReloadNow();
+      await vi.advanceTimersByTimeAsync(REFRESH_TIMEOUT_MS);
+      expect(reload).toHaveBeenCalledTimes(1);
+      expect(sessionStorage.getItem(RELOADS_KEY)).toBe(used);
+    });
+
+    it('等待中換到另一頁、新頁也缺檔：照新頁重新等，檔案回來就重載一次', async () => {
+      const settled = beginRouteLoad();
+      lose();
+      await vi.advanceTimersByTimeAsync(1_000);
+      history.pushState(null, '', '/teams');
+      expect(lose()).toBe(true);
+      await vi.advanceTimersByTimeAsync(PROMPT_AFTER_MS + 500);
+      expect(isChunkReloadScheduled()).toBe(true);
+      expect(prompt()).not.toBeNull(); // 舊的一輪結束時不收掉新頁的提示
+      back = true;
+      await vi.advanceTimersByTimeAsync(5_500);
+      expect(reload).toHaveBeenCalledTimes(1);
+      expect(sessionStorage.getItem(RELOADS_KEY)!.split(',')).toHaveLength(1);
+      settled();
+    });
+
+    it('分頁在背景：不查；等滿仍在背景就停，回到前景再等一次', async () => {
+      const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+      lose();
+      await vi.advanceTimersByTimeAsync(AUTO_REFRESH_TIMEOUT_MS + 500);
+      expect(fetch).not.toHaveBeenCalled();
+      expect(isChunkReloadScheduled()).toBe(false);
+      expect(reload).not.toHaveBeenCalled();
+      hidden.mockReturnValue(false);
+      back = true;
+      document.dispatchEvent(new Event('visibilitychange'));
+      await vi.advanceTimersByTimeAsync(5_500);
+      expect(reload).toHaveBeenCalledTimes(1);
+    });
+
+    it('手機切走時計時暫停、回來才發現超過時限：回到前景就再等一次', async () => {
+      const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+      lose();
+      await vi.advanceTimersByTimeAsync(1_000);
+      hidden.mockReturnValue(true);
+      document.dispatchEvent(new Event('visibilitychange'));
+      vi.setSystemTime(Date.now() + 200_000); // 凍結期間計時器沒跑
+      hidden.mockReturnValue(false);
+      document.dispatchEvent(new Event('visibilitychange'));
+      back = true;
+      await vi.advanceTimersByTimeAsync(6_000);
+      expect(reload).toHaveBeenCalledTimes(1);
+    });
+
+    it('回到前景時還沒連上網路：不占排程與次數；恢復連線就重載', async () => {
+      const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+      lose();
+      await vi.advanceTimersByTimeAsync(AUTO_REFRESH_TIMEOUT_MS + 500);
+      const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+      hidden.mockReturnValue(false);
+      document.dispatchEvent(new Event('visibilitychange'));
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(isChunkReloadScheduled()).toBe(false);
+      expect(sessionStorage.getItem(RELOADS_KEY) || '').toBe('');
+      online.mockReturnValue(true);
+      back = true;
+      window.dispatchEvent(new Event('online'));
+      await vi.advanceTimersByTimeAsync(5_500);
+      expect(reload).toHaveBeenCalledTimes(1);
+    });
+
+    it('切走過一次、檔案一直缺：回來只多等一次就停', async () => {
+      const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+      lose();
+      document.dispatchEvent(new Event('visibilitychange'));
+      await vi.advanceTimersByTimeAsync(1_000);
+      hidden.mockReturnValue(false);
+      document.dispatchEvent(new Event('visibilitychange'));
+      await vi.advanceTimersByTimeAsync(AUTO_REFRESH_TIMEOUT_MS + 5_000);
+      expect(isChunkReloadScheduled()).toBe(true); // 第二次等待中
+      await vi.advanceTimersByTimeAsync(AUTO_REFRESH_TIMEOUT_MS);
+      expect(isChunkReloadScheduled()).toBe(false);
+      const calls = vi.mocked(fetch).mock.calls.length;
+      await vi.advanceTimersByTimeAsync(200_000);
+      expect(vi.mocked(fetch).mock.calls.length).toBe(calls);
+      expect(reload).not.toHaveBeenCalled();
+    });
+
+    it('重載前一刻記不進去（次數剛好被用完）：不重載、留提示', async () => {
+      lose();
+      await vi.advanceTimersByTimeAsync(1_000);
+      const full = Array(3).fill(Date.now()).join();
+      sessionStorage.setItem(RELOADS_KEY, full);
+      back = true;
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(reload).not.toHaveBeenCalled();
+      expect(isChunkReloadScheduled()).toBe(false);
+      expect(prompt()?.dataset.mode).toBe('chunk');
+      expect(sessionStorage.getItem(RELOADS_KEY)).toBe(full);
+    });
+
+    it('等待中頁面自己離開（重新整理、去登入）：沒有自動重載過，次數不增加', async () => {
+      lose();
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(isChunkReloadScheduled()).toBe(true);
+      expect(sessionStorage.getItem(RELOADS_KEY) || '').toBe('');
+    });
   });
 });

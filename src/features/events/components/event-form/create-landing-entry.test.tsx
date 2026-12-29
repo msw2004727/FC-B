@@ -131,6 +131,15 @@ describe('已登入', () => {
     expect(entry.formOpen).toBe(true);
   });
 
+  it.each([[1, ['ad_m01a_2', 'ad_m01a_3']], [2, ['ad_m01a_3']]])('缺檔重載前已記到第 %d 步：接續後只記後面的', async (step, rest) => {
+    history.replaceState({ fcbStep: step }, '', `/create-event?${UTM}`);
+    detectCreateLanding();
+    await mount(full());
+    await tick();
+    expect(entry.formOpen).toBe(true);
+    expect(adSteps()).toEqual(rest);
+  });
+
   it('沒有 UTM：沒有代號，照樣開表單', async () => {
     await loadPage('/create-event', full());
     expect(entry.formOpen).toBe(true);

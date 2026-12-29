@@ -3,9 +3,9 @@
  *
  * 為什麼要內嵌：chunk-reload.ts 裝在主程式裡，主程式或它靜態引用的檔抓不到時根本沒裝上，頁面會一直停在開頁骨架。
  * 只聽 module script 的 error：瀏覽器只在主程式或靜態依賴抓不到時發，程式跑起來後不會再發，所以不需要逾時判斷。
- * - 自動重載最多 3 次（等 5、10、20 秒），次數存 `fcb:boot-reload`（次數,最後時間,上次是不是手動），5 分鐘過期；
+ * - 自動重載最多 3 次（等 5、10、20 秒），次數存 `fcb:boot-reload`（次數,最後時間,上次是不是手動），10 分鐘過期；
  *   第一次 render 成功後由 main.tsx 清掉。讀寫不到 sessionStorage 就不自動重載，只出按鈕。
- * - 重載前一刻才寫次數與 `fcb:chunk-reload-at`（chunk-reload.ts 共用，頁面開起來後 60 秒內不再自動重載）。
+ * - 重載前一刻才寫次數與 `fcb:chunk-reload-at`。頁面開起來後的自動重載（`fcb:chunk-reloads`，10 分鐘內）與這裡合計最多 3 次。
  * - 重載前只重抓記到的失敗檔一次（WebKit 會把失敗結果帶過重載，同 refresh-reload.ts），並還原進站原網址
  *   （head 的 liff.state 段會改寫網址並設旗標，不還原的話重載後旗標消失）。
  * - 離線（或重抓全部連不上）：有 Service Worker 就重載（第一次不等），由現有 offline.html 接手；沒有就留在本頁出按鈕，連上後 2 秒自動重載。都計入 3 次。
@@ -14,12 +14,13 @@
  * 測試：src/app/boot-guard.test.ts。
  */
 (function () {
-  var AT = 'fcb:chunk-reload-at', KEY = 'fcb:boot-reload', WAIT = [5000, 10000, 20000], BACK = 2000, EXPIRE = 300000;
+  var AT = 'fcb:chunk-reload-at', KEY = 'fcb:boot-reload', WAIT = [5000, 10000, 20000], BACK = 2000, EXPIRE = 600000;
   var first = location.href, failed = [], seen = false, busy = false, run = 0, timer = 0, on = false, n = 0, miss = false;
   function asset(u) { try { var x = new URL(u, first); return x.origin === location.origin && /^\/assets\/[\w.-]+\.(js|css)$/.test(x.pathname) ? x.href : ''; } catch (_) { return ''; } }
   function shell() { return document.querySelector('[data-boot-shell]'); }
   /* 次數,最後一次時間,上次是不是使用者自己按的。讀寫不到會丟錯，由呼叫端改出按鈕。 */
   function read() { var a = (sessionStorage.getItem(KEY) || '').split(','), n = +a[0] || 0, t = +a[1] || 0; return { n: Date.now() - t < EXPIRE ? n : 0, t: t, m: a[2] === '1' }; }
+  function used() { return (sessionStorage.getItem('fcb:chunk-reloads') || '').split(',').filter(function (t) { return Date.now() - t < 600000; }).length; }
   /* 等待：沿用換頁載入提示（route-loading.ts #status-hint）。失敗：沿用底部「載入失敗｜重新載入」提示列（reload-safety.ts PROMPT_CSS，特效載不到時的外觀）。 */
   function show(bar) {
     var o = document.getElementById('boot-fail'), d = document.createElement('div'); if (o) o.remove(); if (!shell()) return;
@@ -55,7 +56,7 @@
     if (!shell()) return;
     try {
       if (stranded() || ((dead || mute) && !sw())) return offline();
-      n = Math.max(n, read().n); if (n >= WAIT.length) return button();
+      n = Math.max(n, read().n); if (n + used() >= WAIT.length) return button();
       sessionStorage.setItem(KEY, (n + 1) + ',' + Date.now() + ',0'); sessionStorage.setItem(AT, String(Date.now()));
     } catch (_) { return button(); }
     go();
@@ -74,7 +75,7 @@
     var s; try { s = read(); if (s.m) { sessionStorage.setItem(KEY, s.n + ',' + s.t + ',0'); return button(); } sessionStorage.setItem(KEY, s.n + ',' + s.t + ',0'); } catch (_) { return button(); }
     n = s.n;
     if (stranded()) return offline();
-    if (s.n >= WAIT.length) return button();
+    try { if (s.n + used() >= WAIT.length) return button(); } catch (_) { return button(); }
     if (s.n) show(0);
     timer = setTimeout(function () { if (shell()) refresh(auto); }, navigator.onLine === false && !s.n ? 0 : WAIT[s.n]);
   }

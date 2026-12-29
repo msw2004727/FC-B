@@ -58,7 +58,7 @@ let signIn: ReturnType<typeof setTimeout> | undefined;
 /**
  * 登入進行中：從按下登入到導向 LINE 之間約有一秒，也不能被自動更新的重整打斷（顧問 §3.2080 第七點）。
  * 回傳的函式結束這次；同一時間只有一次登入，重新開始時舊的失效。
- * 只給自動更新看。載入守門不看：登入途中的程式檔載入失敗仍要照常處理。
+ * 自動更新會延後。載入守門照常處理登入途中的程式檔載入失敗，只是檔案都回來後等登入結束才重載（isSigningIn）。
  */
 export function holdForSignIn(): () => void {
   clearTimeout(signIn);
@@ -69,6 +69,11 @@ export function holdForSignIn(): () => void {
     clearTimeout(mine);
     signIn = undefined;
   };
+}
+
+/** 登入正在進行（最長 SIGN_IN_HOLD_MS）。 */
+export function isSigningIn(): boolean {
+  return signIn !== undefined;
 }
 
 /** iOS App 登入最多擋這麼久，與登入票的效期相同。 */

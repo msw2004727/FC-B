@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createLanding, createMarkQuery, detectCreateLanding, restoreCreateLanding } from './create-landing';
+import { createLanding, createMarkQuery, detectCreateLanding, prepareReload } from './create-landing';
 
 // 要測模組載入當下的暫緩判斷，用真的 firebase.ts（只載入、不初始化、不連線）。
 vi.unmock('@/data/firebase');
@@ -106,9 +106,9 @@ describe('缺檔整頁重載前換回進站網址', () => {
     detectCreateLanding();
     go('/?utm_source=a%20b&fcbCreate=1767000000000&fcbAd=m01a', { keep: 1 });
     const before = history.length;
-    restoreCreateLanding();
-    expect(here()).toBe('/create-event?utm_source=a%20b#part');
-    expect(history.state).toEqual({ keep: 1 });
+    prepareReload();
+    expect(here()).toBe('/create-event?utm_source=a%20b');
+    expect(history.state).toEqual({ keep: 1, fcbStep: 0 });
     expect(history.length).toBe(before);
     createLanding.here = createLanding.waiting = false;
     detectCreateLanding();
@@ -119,7 +119,7 @@ describe('缺檔整頁重載前換回進站網址', () => {
     go('/create-event?a=1');
     detectCreateLanding();
     vi.spyOn(Date, 'now').mockReturnValue(createLanding.at + 600_001);
-    restoreCreateLanding();
+    prepareReload();
     expect(here()).toBe('/?a=1');
   });
 
@@ -129,7 +129,70 @@ describe('缺檔整頁重載前換回進站網址', () => {
       detectCreateLanding();
     }
     go(url);
-    restoreCreateLanding();
+    prepareReload();
     expect(here()).toBe(url);
+  });
+
+  it('重載沒有發生：10 秒後換回首頁網址，state 也還原；期間已離開就不動', () => {
+    vi.useFakeTimers();
+    for (const moved of [false, true]) {
+      go('/create-event?a=1', { keep: 1 });
+      detectCreateLanding();
+      prepareReload();
+      if (moved) go('/activities');
+      vi.advanceTimersByTime(9_999);
+      expect(here()).toBe(moved ? '/activities' : '/create-event?a=1');
+      vi.advanceTimersByTime(1);
+      expect(here()).toBe(moved ? '/activities' : '/?a=1');
+      if (!moved) expect(history.state).toEqual({ keep: 1 });
+    }
+    vi.useRealTimers();
+  });
+
+  it('連續重載兩次：前一次已記的廣告步數不會被蓋回去', () => {
+    go('/create-event?a=1');
+    detectCreateLanding();
+    createLanding.step = 1;
+    prepareReload();
+    expect(history.state.fcbStep).toBe(1);
+    // 第 2 頁還沒開出表單就又重載。
+    detectCreateLanding();
+    createLanding.step = 0;
+    prepareReload();
+    expect(here()).toBe('/create-event?a=1');
+    expect(history.state.fcbStep).toBe(1);
+  });
+
+  it('# 後面的內容用當下的：開頁後已清掉的不放回去', () => {
+    go('/create-event#x=1');
+    detectCreateLanding();
+    go('/');
+    prepareReload();
+    expect(here()).toBe('/create-event');
+  });
+});
+
+describe('登入回跳參數不帶進重載', () => {
+  const LOGIN = 'code=c1&state=s1&liffClientId=1&liffRedirectUri=x&liff.state=y';
+  it.each([
+    ['一般頁：只拿掉登入參數', `/teams?a=1&${LOGIN}#h`, '/teams?a=1#h'],
+    ['轉交頁：留給主畫面 App', `/?${LOGIN}&fcbHandoff=1`, `/?${LOGIN}&fcbHandoff=1`],
+    ['主畫面 App 接手（回跳網址的值裡才有轉交字樣）：拿掉', '/events/e1?code=c1&state=s1&liffClientId=1&liffRedirectUri=https%3A%2F%2Fx.test%2F%3FfcbHandoff%3Dabc', '/events/e1'],
+    ['轉交資訊在 liff.state 內：留著', '/?code=c1&state=s1&liffClientId=1&liff.state=%2F%3FfcbHandoff%3Dabc', '/?code=c1&state=s1&liffClientId=1&liff.state=%2F%3FfcbHandoff%3Dabc'],
+    ['別的用途的 code：不動', '/teams?code=spring', '/teams?code=spring'],
+    ['沒有 code 的分享參數：不動', '/?liff.state=%2Fevents%2Fe1', '/?liff.state=%2Fevents%2Fe1'],
+  ])('%s', (_name, url, expected) => {
+    go(url, { keep: 1 });
+    prepareReload();
+    expect(here()).toBe(expected);
+    expect(history.state).toEqual({ keep: 1 });
+  });
+
+  it('從專用網址帶著登入參數進站：開頁照樣留給登入讀，重載時不放回', () => {
+    go(`/create-event?${LOGIN}`);
+    detectCreateLanding();
+    expect(here()).toBe(`/?${LOGIN}`);
+    prepareReload();
+    expect(here()).toBe('/create-event');
   });
 });

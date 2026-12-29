@@ -2,16 +2,16 @@
 // §3.320：vite:preloadError 比 link error 早 10～30ms。記錄是空、文件已有候選時先等 FAILED_WAIT_MS 再讀，仍空才刷全部；這段等待算在 REFRESH_TIMEOUT_MS 內。
 // §3.295(a)：等待後重整前再查一次。離線或沒有網址而直接重整的路徑不查（呼叫端剛同步查過）。
 
-// 自動那一輪（deps.auto，顧問 2026-12-28）：只有一次重載機會，先確認檔案真的恢復再用；手動按的不變。
-// 線上版本比本頁新＝舊檔已刪，等不到，刷新一輪就重載；相同、較舊或讀不到＝暫時缺檔，每秒再抓還沒成功的（每輪重讀版本），全部成功或滿 AUTO_REFRESH_TIMEOUT_MS 才重載。
+// 自動那一輪（deps.auto）：確認檔案真的恢復才重載，等滿 AUTO_REFRESH_TIMEOUT_MS 仍缺就不重載、交給 onBlocked；手動按的不變。
+// 線上版本比本頁新＝舊檔已刪，不必等舊檔；相同、較舊或讀不到＝暫時缺檔，每秒再抓還沒成功的（每輪重讀版本）。兩種都要再確認線上那一版的檔案到齊（asset-recovery.ts）。
 // 較舊：換版那幾秒各節點新舊交錯，新頁面會讀到舊的 version.json，檔案還沒到齊（取代：只要版本不同就立刻重載，2026-12-28 首頁因此太早重載）。
 // 取代：原本抓完一輪、不看有沒有成功就重載，中斷超過約 1 秒時唯一一次重載會浪費掉。
 
 import { readAppBuildId } from './app-meta';
 import { waitForAssets } from './asset-recovery';
-import { restoreCreateLanding } from './create-landing';
+import { hasLoginCode, prepareReload } from './create-landing';
 import { MAX_RECORDED, allPreloadAssetUrls, getFailedPreloads } from './failed-preloads';
-import { leavingEnded, leavingMarks } from './leaving';
+import { isSigningIn, leavingEnded, leavingMarks } from './leaving';
 // reload-safety 不 import 本檔，這裡引 showReloadBusyToast 不會循環。
 import { showReloadBusyToast } from './reload-safety';
 import { beginRouteLoading, endRouteLoading } from './route-loading';
@@ -19,8 +19,9 @@ import { isSubmitting } from './submit-guard';
 import { fetchOnlineBuild } from './sw-control';
 
 export const REFRESH_TIMEOUT_MS = 3000;
-/** 自動那一輪從開始到重載的總上限（含每輪刷新與間隔）。 */
-export const AUTO_REFRESH_TIMEOUT_MS = 10_000;
+/** 自動那一輪的總上限（含每輪刷新與間隔）。換版時檔案分批到齊，2026-12-29 實測最長約 65 秒。 */
+export const AUTO_REFRESH_TIMEOUT_MS = 90_000;
+const LOGIN_GRACE_MS = 10_000;
 // 涵蓋實測 10～30 ms 的事件先後差。
 export const FAILED_WAIT_MS = 100;
 
@@ -35,6 +36,8 @@ export interface RefreshReloadDeps {
   versionChanged?: () => Promise<boolean>;
   /** 自動那一輪用：被使用者自己按的取代、而那次又不能重整時呼叫（取消守門的排程）。 */
   onCancelled?: () => void;
+  /** 自動那一輪用：真的重載前一刻記一次；回 false（次數用完或記不進去）就不重載。 */
+  claim?: () => boolean;
   /** 等待結束、真的重整前再查一次；回 false 就不重整。預設：沒有送出中（isSubmitting() 為 false 且沒有 [data-submitting="true"]）。 */
   canReload?: () => boolean;
   /** canReload 回 false 時呼叫，參數是「再試一次」的函式（會重新走 refreshThenReload，帶同樣的 deps）。預設：showReloadBusyToast()。 */
@@ -60,14 +63,14 @@ export function _resetRefreshReloadForTest(): void {
   testReload = null;
 }
 
-/** 不會 reject。沒被擋時 reload 剛好 1 次；等待後不能重整則不 reload、改呼叫 onBlocked。進行中再呼叫：直接回傳同一個 promise，不重複 fetch、不重複 reload。 */
+/** 不會 reject。沒被擋時 reload 剛好 1 次；自動那一輪沒等到、或等待後不能重整則不 reload、改呼叫 onBlocked。進行中再呼叫：回傳同一個 promise，不重複 fetch、不重複 reload；但自動那一輪會被後來的取代（使用者自己按、或換頁後新頁又缺檔）。 */
 export function refreshThenReload(deps?: RefreshReloadDeps): Promise<void> {
   let takenOver: RefreshReloadDeps | null = null;
   if (inFlight) {
-    if (!inFlightAuto || deps?.auto) return inFlight;
-    // 自動那一輪還在等檔案時使用者自己按了：作廢自動那一輪（編號不合就不重載、不出提示），馬上改走手動。
+    if (!inFlightAuto) return inFlight;
+    // 自動那一輪還在等檔案：作廢它（編號不合就不重載、不出提示），馬上改走新的。守門自己會先取消舊排程，不必再通知。
     flightId += 1;
-    takenOver = inFlightAuto;
+    if (!deps?.auto) takenOver = inFlightAuto;
   }
 
   const myId = flightId;
@@ -84,7 +87,7 @@ export function refreshThenReload(deps?: RefreshReloadDeps): Promise<void> {
     if (reloaded || myId !== flightId) return;
     reloaded = true;
     try {
-      restoreCreateLanding();
+      prepareReload();
       reload();
     } catch {
       // jsdom 的 location.reload 未實作會丟錯；仍算呼叫過一次，promise 不 reject。
@@ -117,16 +120,19 @@ async function run(
 ): Promise<void> {
   let loadingSeq = 0;
   const marks = leavingMarks();
-  /** 沒有網址可刷新、或刷新流程丟錯：照舊直接重整，不查 canReload。 */
+  /** 手動那一輪沒有網址可刷新、或刷新流程丟錯：照舊直接重整，不查 canReload。 */
   let direct = false;
-  let wentOffline = false;
+  /** 自動那一輪沒等到，或已經離線：不重載。 */
+  let gaveUp = false;
   try {
     try {
       const fetchImpl = deps?.fetchImpl ?? (typeof fetch === 'function' ? (input: RequestInfo | URL, init?: RequestInit) => fetch(input, init) : undefined);
       const timeoutMs = deps?.timeoutMs ?? REFRESH_TIMEOUT_MS;
       const online = deps?.online ?? (() => navigator.onLine !== false);
       // 離線或沒有 fetch：直接重整，不等。
-      if (typeof fetchImpl !== 'function' || online() === false) {
+      const offline = online() === false;
+      if (typeof fetchImpl !== 'function' || (offline && !deps?.auto)) {
+        if (deps?.auto) throw new Error();
         callReload();
         return;
       }
@@ -137,7 +143,7 @@ async function run(
       loadingSeq = beginRouteLoading({ path: location.pathname });
       // 記錄是空、文件有候選時先等一下（link error 晚 10～30ms 才到）再讀。
       // 自動那一輪一律等：先前記到的別的檔可能很快就抓好，這次真正失敗的還沒記到。
-      if ((deps?.auto || !getFailedPreloads().length) && allPreloadAssetUrls().length) {
+      if (!offline && (deps?.auto || !getFailedPreloads().length) && allPreloadAssetUrls().length) {
         await new Promise<void>((resolve) => {
           setTimeout(resolve, FAILED_WAIT_MS);
         });
@@ -145,27 +151,30 @@ async function run(
       const max = deps?.auto ? MAX_RECORDED : undefined;
       let urls = getFailedPreloads(max);
       if (!urls.length) urls = allPreloadAssetUrls();
-      if (!urls.length) {
+      if (offline) gaveUp = true;
+      else if (!urls.length && !deps?.auto) {
         endRouteLoading(loadingSeq);
         direct = true;
       } else if (deps?.auto) {
         const stop = (): boolean => stale() || leavingMarks() !== marks || !online() || !canReloadNow(deps);
-        await waitForAssets({
+        gaveUp = !await waitForAssets({
           fetchImpl,
           first: urls,
           failed: () => getFailedPreloads(max),
           versionChanged: deps.versionChanged ?? onlineVersionNewer,
           stop,
+          // 回跳參數還在、登入程式還沒接手：最多等 10 秒，免得登入檔也缺時空等到底。
+          busy: () => isSigningIn() || (hasLoginCode() && Date.now() - startedAt < LOGIN_GRACE_MS),
           totalMs: startedAt + AUTO_REFRESH_TIMEOUT_MS - Date.now(),
           firstMs: Math.max(0, deadline - Date.now()),
           roundMs: REFRESH_TIMEOUT_MS,
         });
-        wentOffline = !online();
       } else {
         await refreshUrls(fetchImpl, urls, Math.max(0, deadline - Date.now()));
       }
     } catch {
-      direct = true;
+      if (deps?.auto) gaveUp = true;
+      else direct = true;
     }
 
     if (stale()) return;
@@ -174,7 +183,7 @@ async function run(
     // 只看「這輪開始之後」的標記：離站卡住時使用者自己按重新載入，仍要能重整。
     const left = leavingMarks() !== marks;
     // §3.295(a)：等待後重整前再查一次
-    if (left || wentOffline || (!direct && !canReloadNow(deps))) {
+    if (left || gaveUp || (!direct && !canReloadNow(deps)) || deps?.claim?.() === false) {
       // 不重整時收掉載入提示，不讓它一直掛著。
       endRouteLoading(loadingSeq);
       releaseForRetry();

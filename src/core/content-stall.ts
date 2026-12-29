@@ -70,6 +70,8 @@ export function showContentStallHint(
 function isCurrentRouteContentRendered(): boolean {
   if (contentReady) return true;
   if (typeof document === 'undefined') return true;
+  // 底部「載入失敗｜重新載入」已經在了，不再疊一個。
+  if (document.querySelector('#sw-reload-deferred-prompt[data-mode="chunk"]')) return true;
   const main = document.querySelector('.app-main');
   if (!main) return false;
   // 若已有實際頁面節點且不在全頁 loading 狀態，視為已就緒；錯誤畫面自己有重試鈕，不再疊一個提示（顧問 2026-12-28）

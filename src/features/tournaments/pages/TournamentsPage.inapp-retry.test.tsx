@@ -68,7 +68,7 @@ const refreshCtl = vi.hoisted(() => ({
   showReloadBusyToast: vi.fn(),
   isSubmitting: vi.fn(() => false),
 }));
-vi.mock('@/core/refresh-reload', () => ({ refreshThenReload: refreshCtl.refreshThenReload }));
+vi.mock('@/core/refresh-reload', () => ({ refreshThenReload: refreshCtl.refreshThenReload, AUTO_REFRESH_TIMEOUT_MS: 90_000, REFRESH_TIMEOUT_MS: 3_000 }));
 vi.mock('@/core/reload-safety', () => ({ showReloadBusyToast: refreshCtl.showReloadBusyToast }));
 vi.mock('@/core/submit-guard', () => ({ isSubmitting: () => refreshCtl.isSubmitting() }));
 

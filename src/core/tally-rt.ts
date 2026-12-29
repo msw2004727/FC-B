@@ -4,6 +4,7 @@
 import { getLastKnownAuthUid, inspectQaAccount } from '@/data/auth';
 import { readReviewerUid } from '@/data/reviewer-mode';
 import { isAndroidApp, isIosApp } from './android-app';
+import { createLanding } from './create-landing';
 import whyUrl from './tally-why.json?url&no-inline';
 import type { TallyDeps, TallyItem, TallySink } from './tally';
 
@@ -354,6 +355,7 @@ function adEvent(key: string, at: number): void {
   // 登入回來是新的一頁，會直接從第 2 步開始。
   if (no > 1 && ad?.code === code && no <= ad.no) return;
   ad = { code, no, day: taipeiDay(at) };
+  createLanding.step = no;
   count(`${code}_${no}`, true);
 }
 

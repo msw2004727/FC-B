@@ -362,7 +362,14 @@ export function canReloadAfterChunkFailure(options: Omit<ReloadSafetyOptions, 'c
 
 /** chunk 載入失敗但不能自動重載：顯示中性「載入失敗｜重新載入」，讓使用者自己按。 */
 export function showChunkFailurePrompt(onReload: () => void, reason?: string): void {
+  // 同一個位置的「連線暫時不穩定｜再試一次」收掉，只留一個按鈕。
+  document.getElementById('content-stall-hint')?.remove();
   showSwReloadPrompt(onReload, reason, { chunk: true });
+}
+
+/** 換到別頁後收掉「載入失敗」提示；更新提示不動。 */
+export function dismissChunkFailurePrompt(): void {
+  if (document.getElementById('sw-reload-deferred-prompt')?.dataset.mode === 'chunk') detachPrompt();
 }
 
 export function _resetReloadSafetyForTest(): void {

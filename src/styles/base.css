@@ -133,6 +133,9 @@ textarea {
   }
 }
 
+/* 底部提示列出現時，後面的載入提示不露出一角。 */
+body:has(#sw-reload-deferred-prompt[data-mode="chunk"]) #status-hint { visibility: hidden; }
+
 /* 內容卡住提示（src/core/content-stall.ts）：原 inline style 照搬，數值不變。 */
 #content-stall-hint {
   position: fixed;

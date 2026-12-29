@@ -4,9 +4,10 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/preact
 import type { JSX } from 'preact';
 import { LocationProvider, useLocation } from 'preact-iso';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { RELOAD_AT_KEY, _resetChunkReloadGuardForTest, installChunkReloadGuard, isChunkReloadScheduled } from '@/core/chunk-reload';
+import { RELOADS_KEY, RELOAD_AT_KEY, _resetChunkReloadGuardForTest, installChunkReloadGuard, isChunkReloadScheduled } from '@/core/chunk-reload';
 import { _resetFailedPreloadsForTest, installFailedPreloadRecorder } from '@/core/failed-preloads';
 import { AUTO_REFRESH_TIMEOUT_MS, REFRESH_TIMEOUT_MS, _resetRefreshReloadForTest, _setRefreshReloadForTest } from '@/core/refresh-reload';
+import { onlineSite } from '@/core/online-site.test-fake';
 import { _resetReloadSafetyForTest } from '@/core/reload-safety';
 import { _resetRouteLoadPendingForTest, beginRouteLoad, isRouteLoadPending } from '@/core/route-load-pending';
 import type { ViewerView } from '@/features/profile/data/viewer';
@@ -102,7 +103,7 @@ beforeEach(() => {
   link.id = 'failed-link';
   document.head.append(link);
   link.dispatchEvent(new Event('error'));
-  vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: assetStatus })));
+  vi.stubGlobal('fetch', vi.fn(onlineSite(() => new Response('', { status: assetStatus }))));
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 
@@ -130,16 +131,21 @@ describe('站內區塊缺檔', () => {
     expect(skeleton()).toBeTruthy();
     expect(alert()).toBeNull();
     assetStatus = 200;
-    await tick(2_000);
+    await tick(4_000);
     expect(reload).toHaveBeenCalledTimes(1);
     expect(sessionStorage.getItem(RELOAD_AT_KEY)).not.toBeNull();
   });
 
-  it('一直缺檔：滿上限只重載一次', async () => {
+  it('一直缺檔：5 秒出「重新載入」，等滿 90 秒不重載、骨架換成重試', async () => {
     await open();
     expect(await failDownload()).toBe(true);
-    await tick(AUTO_REFRESH_TIMEOUT_MS + 500);
-    expect(reload).toHaveBeenCalledTimes(1);
+    await tick(5_500);
+    expect(prompt()).toBeTruthy();
+    expect(skeleton()).toBeTruthy();
+    await tick(AUTO_REFRESH_TIMEOUT_MS);
+    expect(reload).not.toHaveBeenCalled();
+    expect(alert()).toBeTruthy();
+    expect(skeleton()).toBeNull();
   });
 
   it('import 失敗（守門沒接手，例如離線）：直接顯示重試，不重載', async () => {
@@ -199,9 +205,9 @@ describe('不可打斷使用者', () => {
   });
 });
 
-describe('60 秒內第二次', () => {
+describe('自動重載次數用完', () => {
   it('仍缺檔：不再自動重載、顯示重試；按重試只重載一次', async () => {
-    sessionStorage.setItem(RELOAD_AT_KEY, String(Date.now() - 5_000));
+    sessionStorage.setItem(RELOADS_KEY, Array(3).fill(Date.now() - 5_000).join());
     await open();
     expect(await failDownload()).toBe(false);
     await tick(AUTO_REFRESH_TIMEOUT_MS + 5_000);
@@ -322,7 +328,7 @@ it('重載排定後頁面沒換掉：到點取消，骨架換成重試', async (
   expect(await failDownload()).toBe(true);
   await tick(2_000);
   expect(reload).toHaveBeenCalledTimes(1);
-  await tick(30_000);
+  await tick(AUTO_REFRESH_TIMEOUT_MS + 13_000);
   expect(isChunkReloadScheduled()).toBe(false);
   expect(alert()).toBeTruthy();
   expect(skeleton()).toBeNull();
