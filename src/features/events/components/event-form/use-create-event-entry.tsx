@@ -124,8 +124,8 @@ export function useCreateEventEntry(viewer: ViewerView, options?: { resume?: boo
     };
   }, []);
 
-  // 從選類型到關掉表單都算開團中：自動彈窗看這個標記讓路，等開團結束才出來。
-  const creating = sheetOpen || intensitySheetOpen || formOpen;
+  // 從按下後準備、選類型到關掉表單都算開團中：自動彈窗看這個標記讓路，等開團結束才出來。
+  const creating = busy || sheetOpen || intensitySheetOpen || formOpen;
   useLayoutEffect(() => {
     document.documentElement.toggleAttribute('data-fcb-creating', creating);
   }, [creating]);

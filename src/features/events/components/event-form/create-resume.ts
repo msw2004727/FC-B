@@ -4,6 +4,7 @@
  * 原則：寧可讓使用者再按一次，也不在他沒預期的時候跳出開團。
  */
 import { isIosApp } from '@/core/android-app';
+import { waitForChunkReloadCancelled } from '@/core/chunk-reload';
 import { emit } from '@/core/events';
 import { isViewerPermissionsLoaded } from '@/features/admin-users/data/viewer-ready';
 import type { ViewerView } from '@/features/profile/data/viewer';
@@ -255,6 +256,11 @@ function run({ deps, mark, bootHref, onGuest }: Plan): CreateJob {
       else if (now - dataSince > DATA_WAIT_MS) { deps.fail(); voidNow(); }
       return;
     }
+    // 下載期限在背景也照算。
+    if (prepared === 'loading' && now - preparingSince > PREPARE_WAIT_MS) {
+      deps.fail();
+      return voidNow();
+    }
     if (document.visibilityState !== 'visible') return;
     if (!deps.allowed()) {
       deps.refuse();
@@ -265,15 +271,20 @@ function run({ deps, mark, bootHref, onGuest }: Plan): CreateJob {
       preparingSince = now;
       deps.busy(true);
       void deps.prepare().then(
-        () => { prepared = 'yes'; if (!lingerUntil && !over) step(); },
-        () => { if (!lingerUntil && !over) { deps.fail(); voidNow(); } },
+        () => {
+          // 背景分頁的計時器可能沒跑到：下載完也核對期限（交給 step 收尾）。
+          if (Date.now() - preparingSince <= PREPARE_WAIT_MS) prepared = 'yes';
+          if (!lingerUntil && !over) step();
+        },
+        async () => {
+          // 正在整頁重新載入：記號留著，載好再接續；重載取消才算失敗。
+          await waitForChunkReloadCancelled();
+          if (!lingerUntil && !over) { deps.fail(); voidNow(); }
+        },
       );
       return;
     }
-    if (prepared === 'loading') {
-      if (now - preparingSince > PREPARE_WAIT_MS) { deps.fail(); voidNow(); }
-      return;
-    }
+    if (prepared === 'loading') return;
 
     if (mark !== null) {
       // 彈窗畫出來之前網址記號已拿掉，另外留一個標記讓自動彈窗讓路。

@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   loaded: null as unknown,
   load: vi.fn(),
   loadForm: vi.fn(),
+  reload: vi.fn(async () => undefined as void),
   ios: false,
   consentUid: null as string | null,
   consentStatus: 'none',
@@ -24,6 +25,10 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/core/tally', async (original) => ({
   ...(await original<typeof import('@/core/tally')>()),
   tally: (key: string) => { mocks.tallied.push(key); },
+}));
+vi.mock('@/core/chunk-reload', async (original) => ({
+  ...(await original<typeof import('@/core/chunk-reload')>()),
+  waitForChunkReloadCancelled: mocks.reload,
 }));
 vi.mock('@/ui/Toast', () => ({ toast: { show: mocks.show } }));
 vi.mock('@/core/android-app', async (original) => ({
@@ -560,6 +565,38 @@ describe('複審補上的情況', () => {
     await act(async () => { finish(); });
     await tick();
     expect(opened()).toBe(false);
+  });
+
+  it('下載時切到背景超過 30 秒：照樣算逾時，回前景不開', async () => {
+    let finish!: () => void;
+    mocks.loadForm.mockReturnValue(new Promise<void>((ok) => { finish = ok; }));
+    await guestPress();
+    await become(full());
+    await tick();
+    const spy = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    await tick(31_000);
+    await act(async () => { finish(); });
+    spy.mockReturnValue('visible');
+    await tick();
+    expect(opened()).toBe(false);
+    expect(entry.busy).toBe(false);
+    expect(mark()).toBeNull();
+    spy.mockRestore();
+  });
+
+  it('表單檔案載入失敗、正在整頁重新載入：記號留著；重載取消才算失敗', async () => {
+    let cancelled!: () => void;
+    mocks.reload.mockReturnValueOnce(new Promise<void>((ok) => { cancelled = ok; }));
+    mocks.loadForm.mockRejectedValue(new Error('chunk'));
+    const value = await guestPress();
+    await become(full());
+    await tick(1000);
+    expect(mark()).toBe(value);
+    expect(mocks.show).not.toHaveBeenCalled();
+    await act(async () => { cancelled(); });
+    await tick();
+    expect(mark()).toBeNull();
+    expect(mocks.show).toHaveBeenCalledWith(LOAD_FAIL);
   });
 
   it('網址殘留單獨的 code：滿 10 分鐘記號照樣清掉', async () => {

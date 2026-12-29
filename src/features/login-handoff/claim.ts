@@ -359,6 +359,8 @@ function pressRestart(): void {
 
 function pressClose(): void {
   if (loop && !loop.stopped) loop.view = 'hidden';
+  // 逾時畫面按取消＝這次登入結束，不接續開團（create-resume.ts）。
+  else window.dispatchEvent(new Event('fcb:create-void'));
   renderWait(null, waitHandlers);
 }
 
