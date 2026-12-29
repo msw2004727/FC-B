@@ -28,7 +28,6 @@ vi.mock('../../data/event-create-context', () => ({
 }));
 
 const DENY = { message: '權限不足：需要建立活動權限' };
-const LOAD_FAIL = { message: '活動建立功能載入失敗，請稍後再試' };
 const UTM = 'utm_source=facebook&utm_medium=paid&utm_campaign=host_202701&utm_content=video_a';
 const guest = createGuestViewer();
 const pending: ViewerView = { ...guest, authPending: true };
