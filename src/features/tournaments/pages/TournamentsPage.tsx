@@ -8,13 +8,15 @@ import '../list-v2.css';
 import '@/styles/legacy/reg-loading.css';
 import type { ComponentType, JSX } from 'preact';
 import { Button } from '@/ui/Button';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { COMPETITIONS_ENABLED } from '@/feature-overrides';
 import { useLocation } from 'preact-iso';
 import { shouldLeaveAnchorClick } from '@/core/open-external';
 import { isSubmitting } from '@/core/submit-guard';
 import { showReloadBusyToast } from '@/core/reload-safety';
 import { refreshThenReload } from '@/core/refresh-reload';
+import { isChunkReloadScheduled, waitForChunkReloadCancelled } from '@/core/chunk-reload';
+import { beginRouteLoad } from '@/core/route-load-pending';
 import { lt, useT } from '@/i18n/i18n';
 import { getLastKnownAuthUid } from '@/data/auth';
 import { useViewer } from '@/features/profile/data/viewer';
@@ -47,6 +49,7 @@ import {
   type UploadedImage,
 } from '../data/cards-repo';
 import { openCardLink } from '../data/open-card-link';
+import { loadInAppSection } from '../load-in-app-section';
 import { readCardsCache, writeCardsCache } from '../data/cards-cache';
 import {
   COMPETITIONS_DEFAULT_SOURCE,
@@ -88,6 +91,8 @@ function externalCoverClass(type: unknown): string {
 
 interface InAppSlotProps {
   tab: TournamentCardTab;
+  /** 人在賽事頁、而且選的是站內：站內區塊就是這頁的主內容（見 InAppCompetitionsLoader 的例外）。 */
+  main: boolean;
   /** 閘門開著且目前選站內時才畫卡。外部來源時元件留著，避免重讀。 */
   active: boolean;
   /** 重試掛載時 true：站內第一次讀 launch／tester 不看快取。 */
@@ -111,22 +116,37 @@ function InAppCompetitionsSlot(props: InAppSlotProps): JSX.Element | null {
 
 function InAppCompetitionsLoader(props: InAppSlotProps): JSX.Element | null {
   const [Slot, setSlot] = useState<ComponentType<InAppSlotProps> | null>(null);
+  const loading = useRef(true);
+  const endLoad = useRef<(() => void) | null>(null);
+  // 例外（顧問 2026-12-29）：進頁後才下載的程式檔缺檔時，守門一律當背景載入、不重載（§3.263 甲）。
+  // 站內區塊是賽事頁的主內容，換版當下缺檔會整頁停在「載入失敗」，所以選站內、下載還沒結束時算「路由正在載入」，
+  // 讓守門照共用流程自動重載。只限這一個區塊，其他動態載入不得比照。
+  // 取代：缺檔只顯示重試（同頁再 import 會沿用失敗結果，要自己按重試整頁重新整理）。
+  // 離頁、卸載、切到外部、下載落定都要立刻結束；用 layout effect，不等畫面畫完。
+  useLayoutEffect(() => {
+    if (!props.main || !loading.current) return undefined;
+    const end = beginRouteLoad();
+    endLoad.current = end;
+    return end;
+  }, [props.main]);
   useEffect(() => {
     let alive = true;
-    void import('@/features/competitions/components/InAppSection').then((mod) => {
-      if (!alive) return;
-      if (!mod.InAppSection) {
-        setSlot(null);
-        props.onGate?.(false, 'chunk');
-        return;
+    const load = async (): Promise<void> => {
+      let Next: ComponentType<InAppSlotProps> | undefined;
+      try {
+        Next = (await loadInAppSection())?.InAppSection;
+      } catch {
+        // 守門沒有接手（輸入中、離線、60 秒內重載過等）：下面直接顯示重試。
       }
-      setSlot(() => mod.InAppSection);
-    }).catch(() => {
-      // import 失敗或回空值：回報 chunk 失敗，由賽事頁顯示重試；同頁再 import 會沿用失敗結果，不自動重試（取代原本無 reason 的 false）。
+      loading.current = false;
+      endLoad.current?.();
+      // 守門已排重載時 Vite 回空值：骨架留著等頁面重載，重載被取消才顯示重試。
+      if (!Next && isChunkReloadScheduled()) await waitForChunkReloadCancelled();
       if (!alive) return;
-      setSlot(null);
-      props.onGate?.(false, 'chunk');
-    });
+      if (Next) setSlot(() => Next);
+      else props.onGate(false, 'chunk');
+    };
+    void load();
     return () => {
       alive = false;
     };
@@ -611,7 +631,7 @@ export default function TournamentsPage(): JSX.Element {
         {showStatusSlot ? <div class="cpl-segdd" ref={setStatusSlot} /> : null}
         </div>
         <div class="cpl-panel" role="tabpanel" id={showSourceTabs ? 'tournaments-source-panel' : undefined}>
-          {gateArmed ? <InAppCompetitionsSlot key={attempt} sport={sport} sportEmpty={sportEmpty} listLoading={listLoading} tab={tab} active={showInApp} fresh={attempt > 0} onGate={onGate} onReady={onInAppReady} statusSlot={showStatusSlot ? statusSlot : null} /> : null}
+          {gateArmed ? <InAppCompetitionsSlot key={attempt} sport={sport} sportEmpty={sportEmpty} listLoading={listLoading} tab={tab} main={source === 'in' && location.path === '/tournaments'} active={showInApp} fresh={attempt > 0} onGate={onGate} onReady={onInAppReady} statusSlot={showStatusSlot ? statusSlot : null} /> : null}
           {showInFailure ? (
             <div class="cpl-xstatus" role="alert">
               <p>{t('tournaments.loadError')}</p>
