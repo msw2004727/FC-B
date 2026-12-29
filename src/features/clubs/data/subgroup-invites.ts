@@ -7,6 +7,7 @@
  * - 所有 sessionStorage 存取一律 try/catch；讀到壞資料或 teamId 不符立即清除。
  * - 分享／複製行為對齊 legacy TeamInviteQrOverlay：clipboard → textarea fallback → toast（由呼叫端顯示）。
  */
+import { withSubmitting } from '@/core/submit-guard';
 import { callFn, CallableError } from '@/data/callables';
 import type { SubgroupInviteItem } from '@/data/contract/callables';
 import type { TeamDoc } from './types';
@@ -61,7 +62,7 @@ export async function listInvites(teamId: string, sgId: string): Promise<Subgrou
 }
 
 export async function revokeInvite(teamId: string, ivId: string): Promise<void> {
-  await callFn('subgroupInvite', { action: 'revoke', teamId, ivId });
+  await withSubmitting('club-save', () => callFn('subgroupInvite', { action: 'revoke', teamId, ivId }));
 }
 
 export async function peekInvite(teamId: string, sgi: string): Promise<PeekResult> {
@@ -70,7 +71,7 @@ export async function peekInvite(teamId: string, sgi: string): Promise<PeekResul
 }
 
 export async function acceptInvite(teamId: string, sgi: string): Promise<AcceptResult> {
-  const res = await callFn('subgroupInvite', { action: 'accept', teamId, sgi });
+  const res = await withSubmitting('club-save', () => callFn('subgroupInvite', { action: 'accept', teamId, sgi }));
   return res as AcceptResult;
 }
 

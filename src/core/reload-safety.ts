@@ -39,6 +39,7 @@ const MODAL_OPEN_SELECTOR = [
   '.edu-cp-form-v2',
   '.ui-modal-backdrop',
   '[role="dialog"][aria-modal="true"]',
+  '[role="alertdialog"][aria-modal="true"]',
 ].join(',');
 
 export interface ReloadSafetyDecision {

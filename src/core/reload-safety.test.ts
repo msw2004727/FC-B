@@ -48,6 +48,13 @@ describe('reload-safety（M-052 新版本安全重載）', () => {
     expect(evaluateReloadSafety({ currentPath: '/events/e1' })).toEqual({ safe: false, reason: 'unsafe-page' });
   });
 
+  it('確認框（alertdialog）開著也不重載；外層收起時不算開著', () => {
+    document.body.innerHTML = '<div role="alertdialog" aria-modal="true"></div>';
+    expect(evaluateReloadSafety({ currentPath: '/' })).toEqual({ safe: false, reason: 'modal-open' });
+    document.body.innerHTML = '<div aria-hidden="true"><div role="alertdialog" aria-modal="true"></div></div>';
+    expect(evaluateReloadSafety({ currentPath: '/' })).toEqual({ safe: true });
+  });
+
   it('常駐但已收合的面板不算彈窗；打開的、只有遮罩標隱藏的照舊擋下', () => {
     const panel = (hidden: boolean): string => `<div aria-hidden="${hidden}"><aside role="dialog" aria-modal="true"></aside></div>`;
     document.body.innerHTML = panel(true);

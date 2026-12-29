@@ -599,7 +599,10 @@ describe('甲案：等待後只重查同一頁與使用者正在做的事', () =
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
-  it('等待中開啟彈窗：不重整、出提示（M7）', async () => {
+  it.each([
+    ['彈窗', '<div class="modal open"></div>'],
+    ['確認框', '<div role="alertdialog" aria-modal="true"></div>'],
+  ])('等待中開啟%s：不重整、出提示（M7）', async (_name, html) => {
     recordModulepreload('/assets/modal.js');
     const { fetchMock, resolveAll } = holdFetch();
     vi.stubGlobal('fetch', fetchMock);
@@ -612,9 +615,7 @@ describe('甲案：等待後只重查同一頁與使用者正在做的事', () =
     window.dispatchEvent(event);
     expect(event.defaultPrevented).toBe(true);
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
-    const modal = document.createElement('div');
-    modal.className = 'modal open';
-    document.body.appendChild(modal);
+    document.body.insertAdjacentHTML('beforeend', html);
     settled();
     resolveAll();
     await vi.waitFor(() => expect(document.getElementById('sw-reload-deferred-prompt')?.dataset.mode).toBe('chunk'));

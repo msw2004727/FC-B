@@ -10,6 +10,7 @@ export type SubmitLabel =
   | 'attendance-settle'
   | 'checkin'
   | 'event-save'
+  | 'club-save'
   | 'text-check'
   | 'permission-save';
 
