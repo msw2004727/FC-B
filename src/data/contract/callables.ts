@@ -2461,7 +2461,7 @@ export interface IosPushDeviceResponse {
 
 /** 後台自訂期間（營運儀表板、使用分析共用）；起訖都含，`YYYY-MM-DD` 台北。 */
 export interface GetDashboardRangeRequest {
-  page: 'ops' | 'usage';
+  page: 'ops' | 'usage' | 'ads';
   start: string;
   end: string;
 }
@@ -2477,6 +2477,7 @@ interface DashboardRangeEnvelope {
 export type GetDashboardRangeResponse = DashboardRangeEnvelope & (
   | { page: 'ops'; block: Record<string, unknown>; noshow?: Record<string, unknown> }
   | { page: 'usage'; window: Record<string, unknown> }
+  | { page: 'ads'; window: Record<string, unknown> }
 );
 
 export const CALLABLES = {

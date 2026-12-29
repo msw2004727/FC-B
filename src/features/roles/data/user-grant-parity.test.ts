@@ -17,15 +17,21 @@ function parseGrantCodes(source: string): string[] {
   return strings.map(match => match[1] ?? match[2]!);
 }
 
+// 只由 savePermissionConfig 儲存、資料只走 getDashboardRange，firestore.rules 用不到的權限碼。
+const BACKEND_ONLY = ['admin.ads.entry'];
+
 describe('M20 B 與同步 Rules 個別授權集合 parity', () => {
   const rulesPath = resolve(__dirname, '../../../../emulator/firestore.rules');
-  it('兩方向差集必須皆空，兩邊都不含 admin.roles.entry', () => {
-    const rules = new Set(parseGrantCodes(readFileSync(rulesPath, 'utf8')));
+  it('除了只走後端的碼，兩方向差集必須皆空，兩邊都不含 admin.roles.entry', () => {
+    const source = readFileSync(rulesPath, 'utf8');
+    const rules = new Set(parseGrantCodes(source));
     const client = new Set(getUserPermissionGrantAllowedCodes());
     const onlyB = [...client].filter(code => !rules.has(code)).sort();
     const onlyRules = [...rules].filter(code => !client.has(code)).sort();
     const message = '僅 B：' + JSON.stringify(onlyB) + '；僅 Rules：' + JSON.stringify(onlyRules);
-    expect({ onlyB, onlyRules }, message).toEqual({ onlyB: [], onlyRules: [] });
+    expect({ onlyB, onlyRules }, message).toEqual({ onlyB: BACKEND_ONLY, onlyRules: [] });
+    // 哪天 Rules 用到了，就要拿掉例外。
+    for (const code of BACKEND_ONLY) expect(source.includes(code), code).toBe(false);
     expect(client.has('admin.roles.entry'), 'B 不得提供權限管理入口碼').toBe(false);
     expect(rules.has('admin.roles.entry'), 'Rules 不得提供權限管理入口碼').toBe(false);
   });

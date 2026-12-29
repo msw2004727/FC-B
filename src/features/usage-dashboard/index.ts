@@ -12,5 +12,12 @@ export const manifest: FeatureManifest = {
       drawerVisibleIf: drawerByPermission('admin.usage.entry'),
       load: () => import('./pages/UsagePage'),
     },
+    {
+      // 另一項權限：看得到使用分析的人不一定看得到這頁，反過來也是。資料由 getDashboardRange 擋。
+      path: '/admin/ads',
+      titleKey: 'usage-dashboard.adsTitle',
+      drawerVisibleIf: drawerByPermission('admin.ads.entry'),
+      load: () => import('../promo-results/pages/PromoPage'),
+    },
   ],
 };

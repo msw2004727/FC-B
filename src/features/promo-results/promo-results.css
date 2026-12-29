@@ -1,0 +1,52 @@
+/* 廣告成效：卡片與期間列沿用營運儀表板，這裡只有漏斗與比較列表。
+   版面參考：Fluent（4px 間距）、Carbon（元件內外間距）；手機一列兩層，寬螢幕收成一行表格。
+   只用一個主色：成功率最高的那一列用實色，其餘用淡色。 */
+.ops-dash .pr-board { display: grid; gap: inherit; grid-template-columns: minmax(0, 1fr); }
+.ops-dash .pr-asof { display: flex; justify-content: space-between; gap: var(--space-3); font-size: var(--font-size-body-sm); color: var(--text-secondary); white-space: nowrap; }
+/* 這頁沒有「7 天」，五格平分。 */
+.ops-dash .pr-board .bd-range .bd-seg { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.ops-dash .bd-seg.pr-group { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+.ops-dash .pr-card { padding: var(--space-4); }
+.ops-dash .pr-card ol, .ops-dash .pr-card ul, .ops-dash .pr-card dl, .ops-dash .pr-card dd, .ops-dash .pr-card p { margin: 0; padding: 0; list-style: none; }
+.ops-dash .pr-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-3); white-space: nowrap; }
+.ops-dash .pr-head h3 { margin: 0; font-size: var(--font-size-body); font-weight: 600; color: var(--text-primary); }
+.ops-dash .pr-head span { font-size: var(--font-size-body-sm); color: var(--text-secondary); }
+.ops-dash .pr-bar { display: block; grid-column: 1 / -1; height: 8px; border-radius: var(--radius-xs); background: var(--bg-elevated); overflow: hidden; }
+.ops-dash .pr-bar i { display: block; height: 100%; border-radius: var(--radius-xs); background: var(--accent); }
+
+.ops-dash .pr-steps { display: grid; gap: var(--space-3); }
+.ops-dash .pr-steps li { display: grid; grid-template-columns: minmax(0, 1fr) auto 4rem; align-items: baseline; gap: var(--space-1) var(--space-2); white-space: nowrap; }
+.ops-dash .pr-step { font-size: var(--font-size-body); color: var(--text-primary); }
+.ops-dash .pr-count { font-size: var(--font-size-body-lg); font-weight: 600; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.ops-dash .pr-share { text-align: right; font-size: var(--font-size-body); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.ops-dash .pr-steps li:last-child .pr-share { font-weight: 600; color: var(--accent); }
+.ops-dash .pr-card p.pr-scope { margin-top: var(--space-3); font-size: var(--font-size-body-sm); color: var(--text-secondary); white-space: nowrap; }
+
+.ops-dash .pr-rows li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-2) var(--space-3); padding: var(--space-4) 0; border-top: 1px solid var(--border); }
+.ops-dash .pr-rows li:first-child { border-top: 0; }
+.ops-dash .pr-rows li:last-child { padding-bottom: 0; }
+.ops-dash .pr-name { display: flex; align-items: baseline; gap: var(--space-2); min-width: 0; white-space: nowrap; }
+.ops-dash .pr-name b { font-size: var(--font-size-body); font-weight: 600; color: var(--text-primary); }
+.ops-dash .pr-name span { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: var(--font-size-body-sm); color: var(--text-secondary); }
+.ops-dash .pr-name em { padding: 0 var(--space-2); border-radius: var(--radius-xs); background: var(--accent); color: var(--bg-card); font-size: var(--font-size-body-sm); font-style: normal; font-weight: 600; line-height: 1.6; }
+.ops-dash .pr-rate { text-align: right; font-size: var(--font-size-title); font-weight: 600; line-height: 1.2; color: var(--text-primary); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ops-dash [data-best] .pr-rate { color: var(--accent); }
+.ops-dash .pr-rows li:not([data-best]) .pr-bar i { background: color-mix(in srgb, var(--accent) 45%, var(--bg-card)); }
+.ops-dash .pr-rows dl { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ops-dash .pr-rows dl div { display: grid; }
+.ops-dash .pr-rows dt { font-size: var(--font-size-body-sm); color: var(--text-secondary); }
+.ops-dash .pr-rows dd { font-size: var(--font-size-body); color: var(--text-primary); }
+
+.ops-dash .pr-empty { padding: var(--space-8) var(--space-4); text-align: center; font-size: var(--font-size-body); color: var(--text-secondary); white-space: nowrap; }
+.ops-dash .pr-retry { min-height: 44px; font-size: var(--font-size-body-sm); }
+
+@media (min-width: 600px) {
+  .ops-dash .pr-rows li { grid-template-columns: minmax(0, 1fr) 17rem 4.5rem; }
+  .ops-dash .pr-rows dl { grid-column: 2; grid-row: 1; }
+  .ops-dash .pr-rows dl div { text-align: right; }
+  /* 收成一行後，欄名只在第一列出現一次（其餘仍給讀屏）。 */
+  .ops-dash .pr-rows li:not(:first-child) dt { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .ops-dash .pr-rows li:first-child { align-items: end; }
+  .ops-dash .pr-rate { grid-column: 3; grid-row: 1; }
+}
