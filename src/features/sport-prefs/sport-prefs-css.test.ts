@@ -34,7 +34,9 @@ describe('毛玻璃（站長 12-29）', () => {
     expect(rule).toContain('text-wrap: balance');
     expect(rule).not.toContain('nowrap');
   });
-  it('使用者要求減少透明時改實色、關掉模糊', () => {
-    expect(css).toMatch(/@media \(prefers-reduced-transparency: reduce\) \{\s*#sport-prefs-modal\.modal \{[^}]*backdrop-filter: none;/);
+  it('不論裝置的透明設定都維持毛玻璃（與下載 App 彈窗一致）；不支援模糊時才用近乎實色的底', () => {
+    expect(css).not.toContain('prefers-reduced-transparency');
+    expect(css).toMatch(/@supports \(\(-webkit-backdrop-filter: blur\(1px\)\) or \(backdrop-filter: blur\(1px\)\)\)/);
+    expect(css).toMatch(/rgba\(255, 255, 255, \.95\)/);
   });
 });

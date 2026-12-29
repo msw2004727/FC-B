@@ -205,11 +205,6 @@
   #sport-prefs-modal.modal { animation: none; }
   #sport-prefs-modal .spf-tile, #sport-prefs-modal .outline-btn, #sport-prefs-modal .primary-btn { transition: none; }
 }
-/* 使用者要求減少透明：改成實色底、不模糊 */
-@media (prefers-reduced-transparency: reduce) {
-  #sport-prefs-modal.modal { background: var(--bg-elevated); -webkit-backdrop-filter: none; backdrop-filter: none; }
-  [data-theme="dark"] #sport-prefs-modal.modal { background: var(--bg-card); }
-}
 .legacy-ui .fav-legacy { color: var(--text-primary); }
 /* 九宮格開著時，安裝浮球與聯繫站長泡泡讓開（計畫書 §7.2） */
 body.sport-prefs-open .pwa-install-fab,
