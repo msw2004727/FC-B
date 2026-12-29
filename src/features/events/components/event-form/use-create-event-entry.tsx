@@ -7,6 +7,7 @@ import { emit } from '@/core/events';
 import { isViewerPermissionsLoaded } from '@/features/admin-users/data/viewer-ready';
 import { isBuiltinRole } from '@/features/profile/data/permissions';
 import type { ViewerView } from '@/features/profile/data/viewer';
+import { loadEventFormModal } from '@/features/home/data/event-form-loader';
 import { canCreateEvent } from '../../data/event-create-guard';
 import { createEventContextFromViewer } from '../../data/event-create-context';
 import {
@@ -107,8 +108,13 @@ export function useCreateEventEntry(viewer: ViewerView, options?: { resume?: boo
       // 用整頁載入時的網址判斷是不是登入回跳（之後回跳參數會被清掉）。
       const bootHref = performance.getEntriesByType?.('navigation')[0]?.name || location.href;
       void import('./create-resume').then((m) => {
-        if (alive && !job.current) job.current = m.resumeFromUrl(jobDeps(null), bootHref);
-      }, () => undefined);
+        // 沒有 m＝正在整頁重新載入：記號留著，載好再接續。
+        if (m && alive && !job.current) job.current = m.resumeFromUrl(jobDeps(null, true), bootHref);
+      }, () => {
+        if (!alive) return;
+        history.replaceState(history.state, '', location.href.replace(/([?&])fcbCreate=\d*(&|(?=#|$))/, (_all, a: string, b: string) => (b ? a : '')));
+        if (currentViewer.current.uid) loadFailed();
+      });
     }
     return () => {
       alive = false;
@@ -118,10 +124,11 @@ export function useCreateEventEntry(viewer: ViewerView, options?: { resume?: boo
     };
   }, []);
 
-  // 彈窗畫出來了，自動彈窗看得到它，不必再靠標記。
-  useEffect(() => {
-    if (sheetOpen || formOpen) document.documentElement.removeAttribute('data-fcb-creating');
-  }, [sheetOpen, formOpen]);
+  // 從選類型到關掉表單都算開團中：自動彈窗看這個標記讓路，等開團結束才出來。
+  const creating = sheetOpen || intensitySheetOpen || formOpen;
+  useLayoutEffect(() => {
+    document.documentElement.toggleAttribute('data-fcb-creating', creating);
+  }, [creating]);
 
   function allowed(): boolean {
     const latest = createEventContextFromViewer(currentViewer.current);
@@ -146,8 +153,8 @@ export function useCreateEventEntry(viewer: ViewerView, options?: { resume?: boo
     });
   }
 
-  function openNext(next: EventFormPreset | null): void {
-    if (next === null) {
+  function openNext(next: EventFormPreset | null, direct = false): void {
+    if (next === null && !direct) {
       setPreset(null);
       setSheetOpen(true);
     } else {
@@ -165,16 +172,20 @@ export function useCreateEventEntry(viewer: ViewerView, options?: { resume?: boo
     setBusy(value);
   }
 
-  function jobDeps(next: EventFormPreset | null): CreateJobDeps {
+  /** direct：登入後接續，跳過類型與分類，直接開填寫畫面（分類在表單裡仍可選；站長 12-29）。 */
+  function jobDeps(next: EventFormPreset | null, direct = false): CreateJobDeps {
     return {
       viewer: () => currentViewer.current,
       allowed,
       refuse: deny,
       fail: loadFailed,
-      prepare: () => (next === null ? loadCreateEventSheets() : Promise.resolve()),
+      prepare: () => {
+        if (direct) return loadEventFormModal();
+        return next === null ? loadCreateEventSheets() : Promise.resolve();
+      },
       open: () => {
         invalidateEventFormPostSave();
-        openNext(next);
+        openNext(next, direct);
       },
       busy: (value) => {
         if (!value) waiting.current = false;
@@ -211,12 +222,12 @@ export function useCreateEventEntry(viewer: ViewerView, options?: { resume?: boo
     if (guest) {
       waiting.current = false;
       setWorking(false);
-      job.current = m.loginThenResume(jobDeps(next));
+      job.current = m.loginThenResume(jobDeps(next, true));
       return false;
     }
     const current = m.waitForViewer(jobDeps(next), () => {
       if (!mounted.current) return;
-      if (resume) job.current = m.loginThenResume(jobDeps(next));
+      if (resume) job.current = m.loginThenResume(jobDeps(next, true));
       else emit('auth:login-request', {});
     });
     job.current = current;

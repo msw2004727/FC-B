@@ -3,6 +3,20 @@ import { useEffect, useState } from 'preact/hooks';
 import { isSeenLocal, isSportPrefsEnabled, loadOwnedSports, markSeenLocal, SPORT_PREFS_OFF_KEY } from './data';
 import { saveSportPrefs } from './callables';
 
+/** 開團中：等登入後接續（網址記號），或從選類型到關掉表單（use-create-event-entry 設的標記）。 */
+const isCreating = (): boolean => /[?&]fcbCreate=/.test(location.search)
+  || document.documentElement.hasAttribute('data-fcb-creating');
+const isBlocked = (): boolean =>
+  document.querySelector('.modal.open, .app-confirm-overlay, #first-login-modal, #sw-reload-deferred-prompt') !== null;
+
+/** 等開團結束（站長 12-29：不打斷開團，結束後才跳）；連續 1.5 秒沒有開團也沒有別的彈窗才算，讓建立後的分享詢問先出來。 */
+async function afterCreating(alive: () => boolean): Promise<void> {
+  for (let quiet = 0; quiet < 3 && alive();) {
+    await new Promise((ok) => { setTimeout(ok, 500); });
+    quiet = isCreating() || isBlocked() ? 0 : quiet + 1;
+  }
+}
+
 type Modal = typeof import('./SportPrefsModal').SportPrefsModal;
 
 function rememberOff(off: boolean): void {
@@ -29,19 +43,18 @@ export function SportPrefsGate({ uid, home, owned, onSaved }: { uid: string; hom
       const enabled = await isSportPrefsEnabled();
       rememberOff(!enabled);
       if (!alive || !enabled) return;
-      // 正在接續開團，或開團彈窗／表單開著：這次不跳，也不記看過。
-      const creating = (): boolean => /[?&]fcbCreate=/.test(location.search)
-        || document.documentElement.hasAttribute('data-fcb-creating')
-        || document.querySelector('.cets-overlay, #create-event-modal') !== null;
-      if (creating()) return;
       if (home) {
-        if (location.pathname !== '/') return;
-        if (document.querySelector('.modal.open, .app-confirm-overlay, #first-login-modal, #sw-reload-deferred-prompt')) return;
+        if (isCreating()) await afterCreating(() => alive);
+        if (!alive || location.pathname !== '/' || isBlocked()) return;
       }
       // 首頁沒帶 owned：要跳時才讀一次本人已選，讓彈窗預選、可取消
       const [mod, got] = await Promise.all([import('./SportPrefsModal'), owned ? Promise.resolve(null) : loadOwnedSports(uid)]);
-      // 下載期間可能才開始開團，顯示前再看一次。
-      if (!alive || creating()) return;
+      // 下載期間可能才開始開團：等它結束。
+      if (home && isCreating()) {
+        await afterCreating(() => alive);
+        if (location.pathname !== '/') return;
+      }
+      if (!alive) return;
       setLoaded(got);
       setComp(() => mod.SportPrefsModal);
     })().catch(() => {});

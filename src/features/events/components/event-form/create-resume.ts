@@ -19,6 +19,8 @@ const USED_KEY = 'fcb:create-used';
 const VOID_EVENT = 'fcb:create-void';
 const TTL_MS = 10 * 60_000;
 const DATA_WAIT_MS = 15_000;
+/** 下一步的程式最多下載這麼久，免得一直轉圈。 */
+const PREPARE_WAIT_MS = 30_000;
 /** 彈窗關掉後歷史紀錄晚一步才退掉，給它收尾的時間。 */
 const OVERLAY_GRACE_MS = 1_500;
 /** 結束後再盯一下：返回鍵可能把舊記號帶回網址。 */
@@ -47,7 +49,7 @@ export interface CreateJob {
 
 const writtenHere = new Set<string>();
 const dead = new Set<string>();
-const jobs = new Set<() => void>();
+const jobs = new Set<(shared?: boolean) => void>();
 
 function readUsed(): string[] {
   try {
@@ -62,9 +64,10 @@ function isDead(value: string): boolean {
   return dead.has(value) || readUsed().includes(value);
 }
 
-/** 用過或作廢：同一個時間值之後一律不再接續。 */
-function kill(value: string): void {
+/** 用過或作廢：同一個時間值之後一律不再接續。shared＝false 只算這一頁，不影響正在登入的另一個分頁。 */
+function kill(value: string, shared = true): void {
   dead.add(value);
+  if (!shared) return;
   try {
     const keep = readUsed().filter((v) => v !== value && Date.now() - Number(v) <= TTL_MS);
     localStorage.setItem(USED_KEY, JSON.stringify([...keep, value]));
@@ -144,6 +147,7 @@ function run({ deps, mark, bootHref, onGuest }: Plan): CreateJob {
   let uid: string | null = null;
   let dataSince = 0;
   let closingSince = 0;
+  let preparingSince = 0;
   let prepared: 'no' | 'loading' | 'yes' = 'no';
   let over = false;
   let resolve!: (opened: boolean) => void;
@@ -172,9 +176,9 @@ function run({ deps, mark, bootHref, onGuest }: Plan): CreateJob {
     if (mark === null) stop();
   }
 
-  function voidNow(): void {
+  function voidNow(shared = true): void {
     if (mark !== null) {
-      kill(mark);
+      kill(mark, shared);
       if (marks().includes(mark)) rewriteMark(null);
     }
     finish(false);
@@ -192,12 +196,14 @@ function run({ deps, mark, bootHref, onGuest }: Plan): CreateJob {
 
     if (mark !== null) {
       if (bootHref !== null && hasHandoffParam(bootHref)) return;
+      const age = now - Number(mark);
+      if (!(age >= 0 && age <= TTL_MS)) return voidNow();
       // 回跳參數還沒處理完：只等，不改網址。
       if (isLoginReturn(location.href) || hasHandoffParam(location.href)) return;
       const found = marks();
       if (found.length !== 1 || found[0] !== mark || isDead(mark)) return voidNow();
-      const age = now - Number(mark);
-      if (!(age >= 0 && age <= TTL_MS)) return voidNow();
+      // 在 LINE 授權頁取消：就算別的分頁已登入也不接續。
+      if (bootHref !== null && hasLoginCancelParams(bootHref)) return voidNow();
     }
 
     const viewer = deps.viewer();
@@ -217,8 +223,7 @@ function run({ deps, mark, bootHref, onGuest }: Plan): CreateJob {
       const takeover = (window as Window & { __fcbLiffStateConsumed?: boolean })
         .__fcbLiffStateConsumed === true;
       if (carried && bootHref !== null && !takeover
-        && (!isLoginReturn(bootHref) || hasLoginCancelParams(bootHref)
-          || isAutoLoginSuppressedThisPage())) voidNow();
+        && (!isLoginReturn(bootHref) || isAutoLoginSuppressedThisPage())) voidNow(false);
       return;
     }
 
@@ -257,6 +262,7 @@ function run({ deps, mark, bootHref, onGuest }: Plan): CreateJob {
     }
     if (prepared === 'no') {
       prepared = 'loading';
+      preparingSince = now;
       deps.busy(true);
       void deps.prepare().then(
         () => { prepared = 'yes'; if (!lingerUntil && !over) step(); },
@@ -264,7 +270,10 @@ function run({ deps, mark, bootHref, onGuest }: Plan): CreateJob {
       );
       return;
     }
-    if (prepared === 'loading') return;
+    if (prepared === 'loading') {
+      if (now - preparingSince > PREPARE_WAIT_MS) { deps.fail(); voidNow(); }
+      return;
+    }
 
     if (mark !== null) {
       // 彈窗畫出來之前網址記號已拿掉，另外留一個標記讓自動彈窗讓路。

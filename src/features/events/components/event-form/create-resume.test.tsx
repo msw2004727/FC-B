@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   tallied: [] as string[],
   loaded: null as unknown,
   load: vi.fn(),
+  loadForm: vi.fn(),
   ios: false,
   consentUid: null as string | null,
   consentStatus: 'none',
@@ -38,6 +39,7 @@ vi.mock('./create-event-sheets-loader', () => ({
   loadCreateEventSheets: mocks.load,
   scheduleCreateEventSheetsPrefetch: () => () => undefined,
 }));
+vi.mock('@/features/home/data/event-form-loader', () => ({ loadEventFormModal: mocks.loadForm }));
 vi.mock('../../data/event-create-guard', () => ({
   canCreateEvent: (ctx: { capabilities: string[] }) => ctx.capabilities.includes('create'),
 }));
@@ -86,7 +88,10 @@ async function click(): Promise<void> {
   await act(async () => { void entry.onClick(); });
   await tick(0);
 }
-const opened = (): boolean => screen.queryByText('選擇活動類型') !== null;
+const typeSheet = (): boolean => screen.queryByText('選擇活動類型') !== null;
+/** 有開出下一步：填寫表單，或（沒經過登入時）類型選擇。 */
+const opened = (): boolean => entry.formOpen || typeSheet();
+const creating = (): boolean => document.documentElement.hasAttribute('data-fcb-creating');
 const mark = (): string | null => new URLSearchParams(location.search).get('fcbCreate');
 const go = (url: string, state: unknown = null): void => history.replaceState(state, '', url);
 const stamp = (offset = -1000): string => String(Date.now() + offset);
@@ -116,6 +121,7 @@ beforeEach(() => {
   mocks.consentStatus = 'none';
   mocks.loaded = sheetsModule;
   mocks.load.mockImplementation(async () => { mocks.loaded = sheetsModule; return sheetsModule; });
+  mocks.loadForm.mockResolvedValue(() => null);
   localStorage.clear();
   go('/');
   logins = [];
@@ -158,6 +164,7 @@ describe('按下時的狀態', () => {
     await tick();
     expect(opened()).toBe(true);
     expect(entry.busy).toBe(false);
+    expect(typeSheet()).toBe(true);
     expect(logins).toHaveLength(0);
     expect(mark()).toBeNull();
     expect(mocks.show).not.toHaveBeenCalled();
@@ -218,24 +225,30 @@ describe('按下時的狀態', () => {
 });
 
 describe('登入後接續', () => {
-  it('同一頁登入：開一次、記號拿掉、不重複記次數', async () => {
+  it('同一頁登入：直接開填寫表單、不經過類型與分類；記號拿掉、每一步只記一次', async () => {
     await guestPress();
     await become(minimal());
     await tick();
     await become(full());
     await tick();
-    expect(opened()).toBe(true);
+    expect(entry.formOpen).toBe(true);
+    expect(entry.preset).toBeNull();
+    expect(entry.intensity).toBe('');
+    expect(typeSheet()).toBe(false);
     expect(mark()).toBeNull();
-    expect(mocks.tallied).toEqual(['fl_create_event_1']);
+    expect(mocks.tallied).toEqual(['fl_create_event_1', 'fl_create_event_2']);
     expect(mocks.show).not.toHaveBeenCalled();
+    // 表單開著都算開團中，關掉才結束。
+    expect(creating()).toBe(true);
+    await act(async () => { entry.closeForm(); });
+    expect(creating()).toBe(false);
+    await tick(5000);
+    expect(opened()).toBe(false);
   });
 
-  it('彈窗分塊下載中：記號還在；載好才拿掉並開啟', async () => {
-    mocks.loaded = null;
+  it('表單下載中：記號還在；載好才拿掉並開啟', async () => {
     let finish!: () => void;
-    mocks.load.mockImplementation(() => new Promise((ok) => {
-      finish = () => { mocks.loaded = sheetsModule; ok(sheetsModule); };
-    }));
+    mocks.loadForm.mockReturnValue(new Promise<void>((ok) => { finish = ok; }));
     const value = await guestPress();
     await become(full());
     await tick();
@@ -244,7 +257,7 @@ describe('登入後接續', () => {
     await tick();
     expect(opened()).toBe(true);
     expect(mark()).toBeNull();
-    expect(document.documentElement.hasAttribute('data-fcb-creating')).toBe(false);
+    expect(creating()).toBe(true);
   });
 
   it('接續後按返回回到舊網址、離開首頁再回來、重新整理：都不再開', async () => {
@@ -457,7 +470,8 @@ describe('登入後接續', () => {
     expect(mark()).not.toBe(first);
     await become(full());
     await tick();
-    expect(screen.getAllByText('選擇活動類型')).toHaveLength(1);
+    expect(entry.formOpen).toBe(true);
+    expect(mocks.tallied.filter((k) => k === 'fl_create_event_2')).toHaveLength(1);
   });
 
   it('背景分頁不接續，回到前景才開', async () => {
@@ -489,9 +503,8 @@ describe('登入後接續', () => {
     expect(mark()).toBeNull();
   });
 
-  it('彈窗分塊載入失敗：提示、不開', async () => {
-    mocks.loaded = null;
-    mocks.load.mockRejectedValue(new Error('chunk'));
+  it('表單載入失敗：提示、不開', async () => {
+    mocks.loadForm.mockRejectedValue(new Error('chunk'));
     await guestPress();
     await become(full());
     await tick();
@@ -504,6 +517,55 @@ describe('登入後接續', () => {
     const event = new Event('pageshow');
     Object.defineProperty(event, 'persisted', { value: true });
     await act(async () => { window.dispatchEvent(event); });
+    expect(mark()).toBeNull();
+  });
+});
+
+describe('複審補上的情況', () => {
+  it('在授權頁取消、但別的分頁已登入：也不開', async () => {
+    go(`/?fcbCreate=${stamp()}&error=access_denied&liffClientId=1&state=s`);
+    await mount(full());
+    await tick();
+    expect(opened()).toBe(false);
+    expect(mark()).toBeNull();
+  });
+
+  it('同一個網址在另一個訪客分頁打開：只清那一頁，不影響正在登入的分頁', async () => {
+    const value = stamp();
+    go(`/?fcbCreate=${value}`);
+    await mount(guest);
+    await tick();
+    expect(mark()).toBeNull();
+    expect(localStorage.getItem('fcb:create-used')).toBeNull();
+    cleanup();
+    _resetCreateResumeForTest(); // 換成另一個分頁
+    go(`/?fcbCreate=${value}&code=c&liffClientId=1&state=s`);
+    await mount(guest);
+    go(`/?fcbCreate=${value}`);
+    await become(full());
+    await tick();
+    expect(opened()).toBe(true);
+  });
+
+  it('表單一直下載不完：30 秒後提示、停止轉圈；晚到也不開', async () => {
+    let finish!: () => void;
+    mocks.loadForm.mockReturnValue(new Promise<void>((ok) => { finish = ok; }));
+    await guestPress();
+    await become(full());
+    await tick(29_000);
+    expect(entry.busy).toBe(true);
+    await tick(2_000);
+    expect(mocks.show).toHaveBeenCalledWith(LOAD_FAIL);
+    expect(entry.busy).toBe(false);
+    await act(async () => { finish(); });
+    await tick();
+    expect(opened()).toBe(false);
+  });
+
+  it('網址殘留單獨的 code：滿 10 分鐘記號照樣清掉', async () => {
+    go(`/?fcbCreate=${stamp()}&code=c`);
+    await mount(guest);
+    await tick(10 * 60_000);
     expect(mark()).toBeNull();
   });
 });
