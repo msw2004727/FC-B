@@ -6,7 +6,7 @@ import '../legacy/tournaments-glass.css';
 // （外部卡分類膠囊的顏色寫在 list-v2.css 色票裡，不匯入 category-tokens.css。）
 import '../list-v2.css';
 import '@/styles/legacy/reg-loading.css';
-import type { ComponentType, JSX } from 'preact';
+import type { JSX } from 'preact';
 import { Button } from '@/ui/Button';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { COMPETITIONS_ENABLED } from '@/feature-overrides';
@@ -47,6 +47,7 @@ import {
   type UploadedImage,
 } from '../data/cards-repo';
 import { openCardLink } from '../data/open-card-link';
+import { useMainSection } from '../main-section';
 import { readCardsCache, writeCardsCache } from '../data/cards-cache';
 import {
   COMPETITIONS_DEFAULT_SOURCE,
@@ -88,6 +89,8 @@ function externalCoverClass(type: unknown): string {
 
 interface InAppSlotProps {
   tab: TournamentCardTab;
+  /** 人在賽事頁、而且選的是站內：站內區塊就是這頁的主內容（見 InAppCompetitionsLoader 的例外）。 */
+  main: boolean;
   /** 閘門開著且目前選站內時才畫卡。外部來源時元件留著，避免重讀。 */
   active: boolean;
   /** 重試掛載時 true：站內第一次讀 launch／tester 不看快取。 */
@@ -110,27 +113,15 @@ function InAppCompetitionsSlot(props: InAppSlotProps): JSX.Element | null {
 }
 
 function InAppCompetitionsLoader(props: InAppSlotProps): JSX.Element | null {
-  const [Slot, setSlot] = useState<ComponentType<InAppSlotProps> | null>(null);
-  useEffect(() => {
-    let alive = true;
-    void import('@/features/competitions/components/InAppSection').then((mod) => {
-      if (!alive) return;
-      if (!mod.InAppSection) {
-        setSlot(null);
-        props.onGate?.(false, 'chunk');
-        return;
-      }
-      setSlot(() => mod.InAppSection);
-    }).catch(() => {
-      // import 失敗或回空值：回報 chunk 失敗，由賽事頁顯示重試；同頁再 import 會沿用失敗結果，不自動重試（取代原本無 reason 的 false）。
-      if (!alive) return;
-      setSlot(null);
-      props.onGate?.(false, 'chunk');
-    });
-    return () => {
-      alive = false;
-    };
-  }, []);
+  // 例外（顧問 2026-12-29）：進頁後才下載的程式檔缺檔時，守門一律當背景載入、不重載（§3.263 甲）。
+  // 站內區塊是賽事頁的主內容，換版當下缺檔會整頁停在「載入失敗」，所以選站內、下載還沒結束時算「路由正在載入」，
+  // 讓守門照共用流程自動重載；恢復不了才回報 chunk 失敗、顯示重試。只限這一個區塊，其他動態載入不得比照。
+  // 取代：缺檔只顯示重試（同頁再 import 會沿用失敗結果，要自己按重試整頁重新整理）。
+  const Slot = useMainSection<InAppSlotProps>(
+    async () => (await import('@/features/competitions/components/InAppSection')).InAppSection,
+    props.main,
+    () => props.onGate(false, 'chunk'),
+  );
   if (!Slot) return null;
   return <Slot {...props} />;
 }
@@ -611,7 +602,7 @@ export default function TournamentsPage(): JSX.Element {
         {showStatusSlot ? <div class="cpl-segdd" ref={setStatusSlot} /> : null}
         </div>
         <div class="cpl-panel" role="tabpanel" id={showSourceTabs ? 'tournaments-source-panel' : undefined}>
-          {gateArmed ? <InAppCompetitionsSlot key={attempt} sport={sport} sportEmpty={sportEmpty} listLoading={listLoading} tab={tab} active={showInApp} fresh={attempt > 0} onGate={onGate} onReady={onInAppReady} statusSlot={showStatusSlot ? statusSlot : null} /> : null}
+          {gateArmed ? <InAppCompetitionsSlot key={attempt} sport={sport} sportEmpty={sportEmpty} listLoading={listLoading} tab={tab} main={source === 'in' && location.path === '/tournaments'} active={showInApp} fresh={attempt > 0} onGate={onGate} onReady={onInAppReady} statusSlot={showStatusSlot ? statusSlot : null} /> : null}
           {showInFailure ? (
             <div class="cpl-xstatus" role="alert">
               <p>{t('tournaments.loadError')}</p>
