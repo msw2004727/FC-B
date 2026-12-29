@@ -788,6 +788,32 @@ describe('error-report', () => {
       expect(mockAddDoc.mock.calls[0]?.[1]).toMatchObject({ errorCode: 'TypeError' });
     });
 
+    it('前端會帶的錯誤代碼原樣寫入', async () => {
+      // 報名／取消對照表裡的伺服器代碼，與傳輸層代碼（含 functions/ 前綴），直接讀原始碼。
+      const server = [...signupSource.matchAll(/^ {2}([A-Z][A-Z0-9_]+): 'event\./gm)].map((match) => match[1]!);
+      const [, list = ''] = /TRANSPORT_CODES = new Set\(\[([^\]]*)\]/.exec(signupSource) ?? [];
+      const transport = [...list.matchAll(/'([^']+)'/g)].map((match) => match[1]!);
+      expect(server).toEqual(expect.arrayContaining(['EVENT_NOT_FOUND', 'PERMISSION_DENIED', 'REQUEST_ID_CONFLICT']));
+      expect(transport).toEqual(expect.arrayContaining(['permission-denied', 'unavailable', 'unknown', 'deadline-exceeded']));
+      const codes = [
+        ...server, ...transport, ...transport.map((code) => `functions/${code}`),
+        // 本站自己的
+        'EVENT_FULL', 'module-load-failed', 'MODULE_LOAD_FAILED', 'cp/first-load-timeout', 'CALLABLE_TIMEOUT', 'timeout', 'operation-failed', 'SCHEDULE_REPLACE_TOO_LARGE',
+        // Firebase 登入、檔案、推播
+        'auth/invalid-credential', 'auth/network-request-failed', 'auth/invalid-custom-token', 'auth/requires-recent-login', 'auth/too-many-requests',
+        'auth/id-token-expired', 'auth/user-token-expired', 'app/no-app', 'firestore/failed-precondition', 'storage/unauthorized', 'storage/retry-limit-exceeded',
+        'messaging/token-subscribe-failed', 'messaging/permission-blocked',
+        // LINE
+        'INIT_FAILED', 'INVALID_ARGUMENT', 'INVALID_CONFIG', 'INVALID_ID_TOKEN', 'UNAUTHORIZED', 'FORBIDDEN', 'EXCEPTION_IN_SUBWINDOW', 'CREATE_SUBWINDOW_FAILED',
+        '400', '401', '-1', '',
+      ];
+      for (const code of codes) expect(realScrubReport('', '', code).errorCode).toBe(code);
+      currentUser = { uid: 'u1', displayName: '小明' };
+      reportClientError('unhandledrejection', { code: 'auth/invalid-credential', message: 'm' });
+      await waitForWrites(1);
+      expect(mockAddDoc.mock.calls[0]?.[1]).toMatchObject({ errorCode: 'auth/invalid-credential' });
+    });
+
     it.each(['access_token=RAWError', 'RAW1xError', `${'RAW'.repeat(15)}Error`, 'RAW Error', 'access_token=RAW', 'RAW a b', 'https://a.test/?x=RAW', 'aB3dRAW9xYz2', `${'RAW'.repeat(40)}`, 'ce_1798513803352_RAW'])('不是代碼格式「%s」只留 ***', async (code) => {
       currentUser = { uid: 'u1', displayName: '小明' };
       reportClientError('error', { code, message: 'm' });
