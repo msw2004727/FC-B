@@ -94,6 +94,8 @@ describe('從賽事名單來補生日', () => {
     expect(modal()).toBeNull();
     expect(here()).toBe('/profile');
     expect((history.state as { mark?: number }).mark).toBe(1);
+    // 視窗關閉時自己那次返回是分兩步完成的；等它做完再按返回，兩次才不會落在同一個目標。
+    await waitFor(() => expect(history.state).not.toHaveProperty('__overlay'));
     history.back();
     await waitFor(() => expect(here()).toBe(TOURNAMENT));
   });
