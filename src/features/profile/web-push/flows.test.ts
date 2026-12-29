@@ -396,6 +396,29 @@ describe('算新紀錄的雜湊時登出', () => {
     expect(sub.unsubscribed).toBe(true);
   });
 
+  it('開啟：沿用的訂閱也收回', async () => {
+    const w = fakeWorld({ permission: 'granted', uid: 'u1' });
+    const sub = trackedSub(w, 'https://fcm.googleapis.com/fcm/send/a');
+    const hash = holdRecordHash(w);
+    const p = enableWebPush('u1', w.deps);
+    await hash.held;
+    w.state.uid = null;
+    hash.release();
+    await expect(p).resolves.toBe('stale');
+    expect(readWebPushRecord()).toBeNull();
+    expect(sub.unsubscribed).toBe(true);
+  });
+
+  it('開啟：登記途中登出，沿用的訂閱也收回', async () => {
+    const w = fakeWorld({ permission: 'granted', uid: 'u1' });
+    const sub = trackedSub(w, 'https://fcm.googleapis.com/fcm/send/a');
+    const register = w.deps.register;
+    w.deps.register = async (req) => { await register(req); w.state.uid = null; };
+    await expect(enableWebPush('u1', w.deps)).resolves.toBe('stale');
+    expect(readWebPushRecord()).toBeNull();
+    expect(sub.unsubscribed).toBe(true);
+  });
+
   it('開啟：回 stale、收回新建訂閱、不寫紀錄', async () => {
     const w = fakeWorld({ permission: 'granted', uid: 'u1' });
     const hash = holdRecordHash(w);

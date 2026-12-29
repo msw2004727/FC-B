@@ -477,6 +477,8 @@ describe('error-report', () => {
       ['再編碼一次', encodeURIComponent(encodeURIComponent(JSON.stringify({ data: JSON.stringify({ state: 'VAL_1', sgi: 'VAL_2' }) })))],
       ['三層 JSON 再編碼', encodeURIComponent(JSON.stringify([JSON.stringify([JSON.stringify({ code: 'VAL_1', key: 'VAL_2' })])]))],
       ['俱樂部邀請', '/teams/t1?sgi=VAL_1.VAL_2 x'],
+      ['要遮的物件裡還有要遮的鍵', '{"token":{"key":"a","b":"VAL_1"}}'],
+      ['引號值裡的參數比整個值短', 'code="a?state=x&tab=VAL_1"'],
     ])('%s', (_name, text) => {
       expect(text).toContain('VAL_1');
       expect(scrubSecrets(text)).not.toContain('VAL_');
