@@ -6,7 +6,7 @@ import '../legacy/tournaments-glass.css';
 // （外部卡分類膠囊的顏色寫在 list-v2.css 色票裡，不匯入 category-tokens.css。）
 import '../list-v2.css';
 import '@/styles/legacy/reg-loading.css';
-import type { ComponentType, JSX } from 'preact';
+import type { JSX } from 'preact';
 import { Button } from '@/ui/Button';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { COMPETITIONS_ENABLED } from '@/feature-overrides';
