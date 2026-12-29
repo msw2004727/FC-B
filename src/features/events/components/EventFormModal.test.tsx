@@ -163,6 +163,23 @@ describe('EventFormModal optional preset', () => {
   // ASSUMPTION: 附件未提供欄位 DOM selector；沿用既有 fields spy 驗證
   // checkbox 與 sportTag 收到的受控值，並透過實際 onPatch 模擬使用者修改。
   // mock 初始化沿用本測試檔既有的 beforeEach。
+  it('建立表單關掉或卸載時各通知一次計次結束；開著時與編輯表單不通知', () => {
+    const show = (open: boolean, mode: 'create' | 'edit' = 'create') => (
+      <EventFormModal open={open} mode={mode} viewer={TEST_VIEWER} onClose={vi.fn()} onSaved={vi.fn()} />
+    );
+    const ends = (): number => tallied.filter((key) => key === 'ad_end').length;
+    const view = render(show(true));
+    view.rerender(show(true));
+    expect(ends()).toBe(0);
+    view.rerender(show(false));
+    expect(ends()).toBe(1);
+    view.rerender(show(true));
+    view.unmount();
+    expect(ends()).toBe(2);
+    render(show(true, 'edit')).unmount();
+    expect(ends()).toBe(2);
+  });
+
   it('未傳 preset 的 create 保留全部預設值', () => {
     render(
       <EventFormModal

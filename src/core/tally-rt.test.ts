@@ -24,7 +24,7 @@ interface MockState {
 
 interface SentBatch {
   url: string;
-  body: { v: number; p: string; w: string; n: Record<string, number> };
+  body: { v: number; p: string; w: string; n: Record<string, number>; a?: Record<string, number> };
 }
 
 interface FetchFallbackCall {
@@ -55,7 +55,7 @@ interface StartOpts {
   androidApp?: boolean;
   sendBeaconMode?: 'ok' | 'false' | 'throw' | 'missing';
   configOk?: boolean;
-  configBody?: { usage?: unknown };
+  configBody?: { usage?: unknown; ads?: unknown };
   configFetchError?: Error;
   configJsonError?: Error;
   queue?: readonly unknown[];
@@ -969,5 +969,155 @@ describe('伺服器擋下的文字', () => {
     started.sink!.push(refused('sendPrivateMessage', 'RATE_LIMITED'));
     started.sink!.push(refused('registerForEvent', 'CONTENT_BLOCKED'));
     expect(counts(started)).toEqual({});
+  });
+});
+
+describe('從廣告開團', () => {
+  const ON = { uid: 'u1', role: 'user', configBody: { usage: 'on', ads: 'on' } } satisfies StartOpts;
+  type Run = Awaited<ReturnType<typeof start>>;
+  const put = (run: Run, ...keys: string[]): void => keys.forEach((key) => {
+    run.sink!.push([key.startsWith('/') ? 'p' : 'k', Date.now(), key]);
+  });
+  /** 登入者要先查完是不是測試帳號才會送：先等它查完。 */
+  const begin = async (opts: StartOpts): Promise<Run> => {
+    const run = await start(opts);
+    put(run, 'zz_warm');
+    await vi.advanceTimersByTimeAsync(0);
+    return run;
+  };
+  const OPEN = ['ad_m01a_1', 'ad_m01a_2', 'ad_m01a_3'];
+  const SAVED = 'wr_event_create_ok';
+  /** 送出的全部廣告次數。 */
+  const ads = (run: Run): Record<string, number> => {
+    run.hide();
+    const sum: Record<string, number> = {};
+    for (const { body } of run.sent) for (const [key, value] of Object.entries(body.a ?? {})) sum[key] = (sum[key] ?? 0) + value;
+    return sum;
+  };
+  const THREE = { m01a_1: 1, m01a_2: 1, m01a_3: 1 };
+
+  it.each([SAVED, 'wr_event_create_batch_ok'])('四步各一次；%s 再來一次不重複', async (saved) => {
+    const run = await begin(ON);
+    put(run, ...OPEN, saved, saved, 'ad_end', saved);
+    expect(ads(run)).toEqual({ ...THREE, m01a_4: 1 });
+  });
+
+  it('只送 v、p、w、n、a；廣告的鍵不進一般次數，也不寫進任何儲存空間', async () => {
+    const run = await begin(ON);
+    put(run, ...OPEN, SAVED);
+    const stored = JSON.stringify([{ ...localStorage }, { ...sessionStorage }]);
+    expect(stored).not.toMatch(/m01a|ad_/);
+    run.hide();
+    expect(run.sent).toHaveLength(1);
+    expect(Object.keys(run.sent[0]!.body)).toEqual(['v', 'p', 'w', 'n', 'a']);
+    expect(Object.keys(run.sent[0]!.body.n).filter((key) => /ad|m01a/.test(key))).toEqual([]);
+    expect(run.sent[0]!.body.n[SAVED]).toBe(1);
+    expect(JSON.stringify([{ ...localStorage }, { ...sessionStorage }])).not.toMatch(/m01a|ad_/);
+  });
+
+  it('只有廣告次數也送得出去，n 是空的', async () => {
+    const run = await start({ ...ON, uid: null });
+    put(run, 'ad_other_1');
+    run.hide();
+    expect(run.sent[0]!.body).toEqual({ v: 1, p: 'web', w: 'guest', n: {}, a: { other_1: 1 } });
+  });
+
+  it('登入回來是新的一頁：從第 2 步接上；同一步重報不重複', async () => {
+    const run = await begin(ON);
+    put(run, 'ad_m01a_2', 'ad_m01a_2', 'ad_m01a_3', 'ad_m01a_2', SAVED);
+    expect(ads(run)).toEqual({ m01a_2: 1, m01a_3: 1, m01a_4: 1 });
+  });
+
+  it('進站時是訪客、登入後才開團：兩種身分分開送', async () => {
+    const run = await start({ ...ON, uid: null });
+    put(run, 'ad_m01a_1');
+    S.uid = 'u1';
+    put(run, 'ad_m01a_2');
+    await vi.advanceTimersByTimeAsync(0);
+    put(run, 'ad_m01a_3');
+    run.hide();
+    expect(run.sent.map(({ body }) => [body.w, body.a])).toEqual([['guest', { m01a_1: 1 }], ['member', { m01a_2: 1, m01a_3: 1 }]]);
+  });
+
+  it.each([
+    ['關掉表單', ['ad_end']],
+    ['換到別頁', ['/activities']],
+    ['另外按了「我要開團」', ['fl_create_event_1']],
+  ])('%s之後建立的活動不算', async (_name, between) => {
+    const run = await begin(ON);
+    put(run, ...OPEN, ...between, SAVED);
+    expect(ads(run)).toEqual(THREE);
+  });
+
+  it('還沒開出表單就建立成功不算', async () => {
+    const run = await begin(ON);
+    put(run, 'ad_m01a_1', 'ad_m01a_2', SAVED);
+    expect(ads(run)).toEqual({ m01a_1: 1, m01a_2: 1 });
+  });
+
+  it('一般開團完全沒有 a', async () => {
+    const run = await begin(ON);
+    put(run, 'fl_create_event_1', 'fl_create_event_2', SAVED);
+    run.hide();
+    expect(run.sent).toHaveLength(1);
+    expect('a' in run.sent[0]!.body).toBe(false);
+  });
+
+  it('表單放過台北午夜才送出不算', async () => {
+    const run = await begin({ ...ON, now: Date.parse('2027-02-10T15:59:50Z') });
+    put(run, ...OPEN);
+    vi.setSystemTime(Date.parse('2027-02-10T16:00:01Z'));
+    put(run, SAVED);
+    expect(ads(run)).toEqual(THREE);
+  });
+
+  it('換一則廣告重新開始；同一步最多送 5 次', async () => {
+    const run = await begin(ON);
+    put(run, ...OPEN, 'ad_other_1', SAVED);
+    for (let i = 0; i < 9; i += 1) put(run, 'ad_m01a_1');
+    expect(ads(run)).toEqual({ ...THREE, m01a_1: 5, other_1: 1 });
+  });
+
+  it.each([
+    ['沒有這個欄位', { usage: 'on' }, 'toosterx.com'],
+    ['off', { usage: 'on', ads: 'off' }, 'toosterx.com'],
+    ['壞值', { usage: 'on', ads: true }, 'toosterx.com'],
+    ['正式網域遇到 staging', { usage: 'on', ads: 'staging' }, 'toosterx.com'],
+  ])('開關%s：沒有 a，其他次數照送', async (_name, configBody, host) => {
+    const run = await begin({ ...ON, configBody, host });
+    put(run, ...OPEN, SAVED);
+    run.hide();
+    expect(run.sent).toHaveLength(1);
+    expect('a' in run.sent[0]!.body).toBe(false);
+    expect(run.sent[0]!.body.n[SAVED]).toBe(1);
+  });
+
+  it('staging 在測試站：送到測試端點', async () => {
+    const run = await begin({ ...ON, configBody: { usage: 'on', ads: 'staging' }, host: STAGING_HOST });
+    put(run, ...OPEN);
+    expect(ads(run)).toEqual(THREE);
+    expect(run.sent.map(({ url }) => url)).toEqual([`${ENDPOINT}Stg`]);
+  });
+
+  it('統計總開關關著時廣告也不計', async () => {
+    const run = await start({ ...ON, configBody: { usage: 'off', ads: 'on' } });
+    expect(run.sink).toBeNull();
+  });
+
+  it('QA 帳號：連同等待中的廣告次數一起丟掉', async () => {
+    const run = await start({ ...ON, qaPending: true });
+    put(run, ...OPEN);
+    run.qaResolve('qa');
+    await vi.advanceTimersByTimeAsync(0);
+    put(run, SAVED);
+    expect(ads(run)).toEqual({});
+    expect(run.sent).toEqual([]);
+  });
+
+  it('Android App 照計', async () => {
+    const run = await begin({ ...ON, androidApp: true, standalone: true });
+    put(run, ...OPEN);
+    run.hide();
+    expect(run.sent[0]!.body).toMatchObject({ p: 'android', a: THREE });
   });
 });

@@ -51,8 +51,6 @@ export interface CreateEventEntry {
   /** 建立彈窗選的分類；俱樂部詳情直接開表單時為 ''（一般）。 */
   intensity: IntensityChoice;
   formOpen: boolean;
-  /** 這次表單來自哪一則廣告（短代號）；只在記憶體，關表單、換帳號就清掉。 */
-  adCode?: string | null;
   closeForm(): void;
   overlays: JSX.Element | null;
 }
@@ -67,7 +65,6 @@ export function useCreateEventEntry(viewer: ViewerView, options?: { resume?: boo
   const [intensitySheetOpen, setIntensitySheetOpen] = useState(false);
   const [intensity, setIntensity] = useState<IntensityChoice>('');
   const [busy, setBusy] = useState(false);
-  const [adCode, setAdCode] = useState<string | null>(null);
   // 從專用網址進站、接續程式還沒接手：也算開團中。
   const [landing, setLanding] = useState(resume && createLanding.waiting);
 
@@ -95,7 +92,6 @@ export function useCreateEventEntry(viewer: ViewerView, options?: { resume?: boo
     setIntensity('');
     setFormOpen(false);
     setPreset(null);
-    setAdCode(null);
     if (!waiting.current) {
       clickBusy.current = false;
       setBusy(false);
@@ -180,8 +176,7 @@ export function useCreateEventEntry(viewer: ViewerView, options?: { resume?: boo
     });
   }
 
-  function openNext(next: EventFormPreset | null, direct = false, ad: string | null = null): void {
-    setAdCode(ad);
+  function openNext(next: EventFormPreset | null, direct = false): void {
     if (next === null && !direct) {
       setPreset(null);
       setSheetOpen(true);
@@ -211,9 +206,9 @@ export function useCreateEventEntry(viewer: ViewerView, options?: { resume?: boo
         if (direct) return loadEventFormModal();
         return next === null ? loadCreateEventSheets() : Promise.resolve();
       },
-      open: (ad) => {
+      open: () => {
         invalidateEventFormPostSave();
-        openNext(next, direct, ad);
+        openNext(next, direct);
       },
       busy: (value) => {
         if (!value) waiting.current = false;
@@ -367,9 +362,7 @@ export function useCreateEventEntry(viewer: ViewerView, options?: { resume?: boo
     preset,
     intensity,
     formOpen,
-    adCode,
     closeForm: () => {
-      setAdCode(null);
       setFormOpen(false);
       setPreset(null);
       setIntensity('');

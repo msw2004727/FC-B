@@ -1,4 +1,7 @@
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import format from '@/core/entry-key-format.json';
 import { codeFromUtm, knownCode } from './entry-codes';
 
 /** 投放用的網址參數，照定案逐字寫。 */
@@ -60,5 +63,21 @@ describe('從網址讀回的代號', () => {
   });
   it('重複 → other', () => {
     expect(knownCode(['m01a', 'm01a'])).toBe('other');
+  });
+});
+
+describe('和後端約定的代號格式', () => {
+  it('格式檔與後端逐字相同（改格式要兩邊一起改，再更新這個雜湊）', () => {
+    const text = readFileSync('src/core/entry-key-format.json', 'utf8').replace(/\r\n/g, '\n');
+    expect(createHash('sha256').update(text).digest('hex')).toBe('61f3f1f82d683e6cd848db5c556a970f5943a65c0fdfe031169e567ba2bc111c');
+  });
+
+  it('登記的代號都在格式內，沒登記的也是約定的那一個', () => {
+    const [platform, wave, creative] = [codeFromUtm(AD)!.slice(0, 1), codeFromUtm(AD)!.slice(1, 3), codeFromUtm(AD)!.slice(3)];
+    expect(format.platforms).toContain(platform);
+    expect(Number(wave)).toBeGreaterThan(0);
+    expect(Number(wave)).toBeLessThanOrEqual(format.waves);
+    expect(format.creatives).toContain(creative);
+    expect(codeFromUtm('?utm_source=x')).toBe(format.other);
   });
 });

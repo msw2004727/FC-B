@@ -71,6 +71,8 @@ async function loadPage(url: string, value: ViewerView): Promise<void> {
 const params = (): URLSearchParams => new URLSearchParams(location.search);
 const creating = (): boolean => document.documentElement.hasAttribute('data-fcb-creating')
   || params().has('fcbCreate');
+/** 這次從廣告開團記了哪幾步。 */
+const adSteps = (): string[] => mocks.tallied.filter((key) => key.startsWith('ad_'));
 const allStorage = (): string => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]);
 /** 記號、代號都不在網址上，也沒有再要求登入。 */
 function expectHome(count = 1): void {
@@ -110,14 +112,14 @@ describe('已登入', () => {
     await tick();
     expect(entry.formOpen).toBe(true);
     expect(entry.preset).toBeNull();
-    expect(entry.adCode).toBe('m01a');
+    expect(adSteps()).toEqual(['ad_m01a_1', 'ad_m01a_2', 'ad_m01a_3']);
     expect(logins).toHaveLength(0);
     expect(location.search).toBe(`?${UTM}`);
     await act(async () => { entry.closeForm(); });
-    expect(entry.adCode).toBeNull();
     // 關掉後停在首頁，重新整理也不再開。
     await loadPage(location.pathname + location.search, full());
     expectHome(0);
+    expect(adSteps()).toHaveLength(3);
   });
 
   it('網址另外帶了單獨的 code：照樣開表單', async () => {
@@ -128,7 +130,7 @@ describe('已登入', () => {
   it('沒有 UTM：沒有代號，照樣開表單', async () => {
     await loadPage('/create-event', full());
     expect(entry.formOpen).toBe(true);
-    expect(entry.adCode).toBeNull();
+    expect(adSteps()).toEqual([]);
   });
 
   it('沒權限：照原本的訊息，停在首頁', async () => {
@@ -136,14 +138,16 @@ describe('已登入', () => {
     expect(mocks.show).toHaveBeenCalledTimes(1);
     expect(mocks.show).toHaveBeenCalledWith(DENY);
     expectHome(0);
+    expect(adSteps()).toEqual(['ad_m01a_1', 'ad_m01a_2']);
   });
 
-  it('換帳號：關掉表單並清掉代號', async () => {
+  it('換帳號：關掉表單，不再記任何一步', async () => {
     await loadPage(`/create-event?${UTM}`, full('u1'));
-    expect(entry.adCode).toBe('m01a');
+    expect(adSteps()).toHaveLength(3);
     await become(full('u2'));
+    await tick(4000);
     expect(entry.formOpen).toBe(false);
-    expect(entry.adCode).toBeNull();
+    expect(adSteps()).toHaveLength(3);
   });
 
   it('接續程式還沒載好就算開團中：自動彈窗讓路，到關掉表單才結束', async () => {
@@ -173,14 +177,52 @@ describe('訪客', () => {
     expect(location.search).toMatch(new RegExp(`^\\?${UTM}&fbclid=Xy_1&fcbCreate=\\d{13}&fcbAd=m01a$`));
   });
 
-  it('登入後開表單，代號進這次表單、從網址拿掉', async () => {
+  it('登入後開表單：每一步各記一次，代號從網址拿掉', async () => {
     await loadPage(`/create-event?${UTM}`, guest);
+    expect(adSteps()).toEqual(['ad_m01a_1']);
     await become(full());
     await tick();
     expect(entry.formOpen).toBe(true);
-    expect(entry.adCode).toBe('m01a');
+    expect(adSteps()).toEqual(['ad_m01a_1', 'ad_m01a_2', 'ad_m01a_3']);
     expect(location.search).toBe(`?${UTM}`);
     expect(logins).toHaveLength(1);
+  });
+
+  it('確認登入後、資料還沒載好就重新整理：網址已沒有代號，照樣接續但不再記', async () => {
+    await loadPage(`/create-event?${UTM}`, guest);
+    await become(createMinimalViewer('u1'));
+    await tick();
+    expect(adSteps()).toEqual(['ad_m01a_1', 'ad_m01a_2']);
+    expect(entry.formOpen).toBe(false);
+    expect(params().has('fcbCreate')).toBe(true);
+    expect(params().has('fcbAd')).toBe(false);
+    await loadPage(location.pathname + location.search, full());
+    expect(entry.formOpen).toBe(true);
+    expect(adSteps()).toHaveLength(2);
+  });
+
+  it('確認登入後首頁原地重掛：接得上，開出表單照記', async () => {
+    await loadPage(`/create-event?${UTM}`, guest);
+    await become(createMinimalViewer('u1'));
+    await tick();
+    view.unmount();
+    await mount(full());
+    await tick();
+    expect(entry.formOpen).toBe(true);
+    expect(adSteps().at(-1)).toBe('ad_m01a_3');
+  });
+
+  it('登入前取消：只有進站；之後另外按「我要開團」不算廣告', async () => {
+    await loadPage(`/create-event?${UTM}`, guest);
+    window.dispatchEvent(new Event('fcb:create-void'));
+    await tick();
+    expectHome();
+    await act(async () => { void entry.onClick(); });
+    await tick();
+    await become(full());
+    await tick();
+    expect(entry.formOpen).toBe(true);
+    expect(adSteps()).toEqual(['ad_m01a_1']);
   });
 
   it('跨頁登入回來（網址只有記號＋代號）：開表單；代號再核對一次', async () => {
@@ -192,14 +234,14 @@ describe('訪客', () => {
     await become(full());
     await tick();
     expect(entry.formOpen).toBe(true);
-    expect(entry.adCode).toBe('m01a');
+    expect(adSteps()).toEqual(['ad_m01a_1', 'ad_m01a_2', 'ad_m01a_3']);
     expect(location.search).toBe('');
   });
 
   it.each([['沒登記的代號', 'fcbAd=z99z'], ['重複的代號', 'fcbAd=m01a&fcbAd=m01b']])('讀回%s：照樣開表單，代號當 other', async (_name, ad) => {
     await loadPage(`/?fcbCreate=${Date.now() - 1000}&${ad}`, full());
     expect(entry.formOpen).toBe(true);
-    expect(entry.adCode).toBe('other');
+    expect(adSteps()).toEqual(['ad_other_2', 'ad_other_3']);
     expect(location.search).toBe('');
   });
 
@@ -285,7 +327,7 @@ describe('訪客', () => {
     await become(full());
     await tick();
     expect(entry.formOpen).toBe(true);
-    expect(entry.adCode).toBe('m01a');
+    expect(adSteps()).toHaveLength(3);
     expect(location.search).toBe(`?code=spring&${UTM}`);
   });
 
@@ -296,14 +338,14 @@ describe('訪客', () => {
   });
 });
 
-it('全程不把代號、UTM、fbclid 寫進瀏覽器儲存空間，也沒有多送計次', async () => {
+it('全程不把代號、UTM、fbclid 寫進瀏覽器儲存空間，也沒有多記次數', async () => {
   await loadPage(`/create-event?${UTM}&fbclid=CLICKID`, guest);
   expect(allStorage()).not.toMatch(/m01a|utm_|full486|CLICKID|fcbAd/);
   await become(full());
   await tick();
-  expect(entry.adCode).toBe('m01a');
+  expect(adSteps()).toHaveLength(3);
   await act(async () => { entry.closeForm(); });
   await tick(4000);
   expect(allStorage()).not.toMatch(/m01a|utm_|full486|CLICKID|fcbAd/);
-  expect(mocks.tallied).toEqual(['fl_create_event_2']);
+  expect(mocks.tallied).toEqual(['ad_m01a_1', 'ad_m01a_2', 'fl_create_event_2', 'ad_m01a_3']);
 });

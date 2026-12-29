@@ -1,12 +1,13 @@
 /**
  * 「我要開團」的等待與登入後接續（首頁 useCreateEventEntry 動態載入）。
  * 記號是首頁網址的 fcbCreate=<毫秒時間>：跨頁跳去登入、換瀏覽器時跟著網址走。
- * 從廣告進站時後面多一段 fcbAd=<短代號>，兩段一起寫、一起拿掉；代號只在網址與這次表單的記憶體。
+ * 從廣告進站時後面多一段 fcbAd=<短代號>；確認登入後就從網址拿掉，之後只在記憶體。
  * 原則：寧可讓使用者再按一次，也不在他沒預期的時候跳出開團。
  */
 import { isIosApp } from '@/core/android-app';
 import { waitForChunkReloadCancelled } from '@/core/chunk-reload';
 import { emit } from '@/core/events';
+import { tally } from '@/core/tally';
 import { isViewerPermissionsLoaded } from '@/features/admin-users/data/viewer-ready';
 import type { ViewerView } from '@/features/profile/data/viewer';
 import {
@@ -41,8 +42,7 @@ export interface CreateJobDeps {
   fail(): void;
   /** 下一步需要的程式先下載好。 */
   prepare(): Promise<unknown>;
-  /** ad：這次開團來自哪一則廣告（短代號）；不是廣告為 null。 */
-  open(ad: string | null): void;
+  open(): void;
   busy(value: boolean): void;
 }
 
@@ -56,6 +56,8 @@ export interface CreateJob {
 const writtenHere = new Set<string>();
 const dead = new Set<string>();
 const jobs = new Set<(shared?: boolean) => void>();
+/** 記號 → 短代號：代號從網址拿掉後，首頁原地重掛仍接得上。 */
+const adOf = new Map<string, string>();
 
 function readUsed(): string[] {
   try {
@@ -150,6 +152,7 @@ interface Plan {
   mark: string | null;
   /** 開頁時的網址；本頁按鈕寫的記號不需要。 */
   bootHref: string | null;
+  /** 從哪一則廣告進站（短代號）；不是廣告為 null。 */
   ad?: string | null;
   /** 確定是訪客時做一次（按下後等待、從專用網址進站）。 */
   onGuest?: () => void;
@@ -254,6 +257,12 @@ function run({ deps, mark, bootHref, ad = null, onGuest }: Plan): CreateJob {
     if (uid === null) {
       uid = viewer.uid;
       dataSince = now;
+      if (ad !== null && mark !== null) {
+        tally(`ad_${ad}_2`);
+        adOf.set(mark, ad);
+        // 重新整理就沒有代號，不會再算一次。
+        rewriteMark(mark);
+      }
     }
 
     const popup = popupState();
@@ -315,7 +324,8 @@ function run({ deps, mark, bootHref, ad = null, onGuest }: Plan): CreateJob {
       kill(mark);
       rewriteMark(null);
     }
-    deps.open(ad);
+    deps.open();
+    if (ad !== null) tally(`ad_${ad}_3`);
     finish(true);
   }
 
@@ -383,6 +393,7 @@ export function waitForViewer(deps: CreateJobDeps, onGuest: () => void): CreateJ
 export function startFromLanding(deps: CreateJobDeps): CreateJob | null {
   if (hasHandoffParam(location.href)) return null;
   const ad = codeFromUtm(location.search);
+  if (ad !== null) tally(`ad_${ad}_1`);
   return run({
     deps,
     mark: newMark(ad),
@@ -409,7 +420,7 @@ export function resumeFromUrl(deps: CreateJobDeps, bootHref: string): CreateJob 
     if (!isLoginReturn(location.href)) rewriteMark(null);
     return null;
   }
-  const ad = knownCode(new URLSearchParams(location.search).getAll(AD_PARAM));
+  const ad = knownCode(new URLSearchParams(location.search).getAll(AD_PARAM)) ?? adOf.get(mark) ?? null;
   return run({ deps, mark, ad, bootHref });
 }
 
@@ -418,4 +429,5 @@ export function _resetCreateResumeForTest(): void {
   writtenHere.clear();
   dead.clear();
   jobs.clear();
+  adOf.clear();
 }

@@ -3,7 +3,7 @@ import '../legacy/activity.css';
 import '@/styles/legacy/edu-info-btn.css';
 import type { JSX } from 'preact';
 import { createPortal } from 'preact/compat';
-import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { tally } from '@/core/tally';
 import { findHeldField, isTextCheckActive, type HeldField } from '@/features/text-check/gate';
 import { useLegacyT, useT } from '@/i18n/i18n';
@@ -180,6 +180,8 @@ export function EventFormModal({
     filledSession.current = sessionRef.current;
     tally('fl_create_event_3');
   };
+  // 建立表單關掉（含換帳號、換頁）：廣告開團的計次到此為止。
+  useEffect(() => (open && mode === 'create' ? () => tally('ad_end') : undefined), [open, mode]);
   const delegates = useDelegatePicker({ viewer, existing: existingForPicker });
 
   function patch(value: Partial<EventFormState>): void {

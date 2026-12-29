@@ -17,10 +17,18 @@ const MAX_KEYS = 60;
 const MAX_COUNT = 500;
 const FLUSH_MS = 60_000;
 const VISIT_GAP_MS = 1_800_000;
+/** 廣告次數的上限，與後端單包相同。 */
+const AD_KEYS = 8;
+const AD_COUNT = 5;
 
 let deps: TallyDeps;
 let stopped = false;
 let table: Record<string, number> = {};
+/** 廣告開團的次數（鍵＝短代號_步驟）：不進 table，另放請求的 a 欄。 */
+let adTable: Record<string, number> = {};
+let adsOn = false;
+/** 這次廣告開團走到第幾步、哪一天。只在記憶體，不寫任何儲存空間。 */
+let ad: { code: string; no: number; day: string } | null = null;
 /** 目前這張表屬於誰。unknown 之後變成確定身分時直接改記。 */
 let owner = 'unknown';
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -31,6 +39,8 @@ let checking: string | null = null;
 function stop(forget: boolean): void {
   stopped = true;
   table = {};
+  adTable = {};
+  ad = null;
   clearTimeout(timer);
   try {
     if (forget) {
@@ -95,7 +105,8 @@ export function platform(): string {
 function flush(): void {
   clearTimeout(timer);
   timer = undefined;
-  if (stopped || !Object.keys(table).length) return;
+  const hasAds = Object.keys(adTable).length > 0;
+  if (stopped || (!hasAds && !Object.keys(table).length)) return;
   if (owner === 'unknown') {
     owner = identity();
     if (owner === 'unknown' && isHeld()) {
@@ -104,9 +115,11 @@ function flush(): void {
     }
   }
   const n = table;
+  const a = hasAds ? adTable : undefined;
   table = {}; // 先清空再送：連續觸發也不會送兩次
+  adTable = {};
   const url = location.hostname === STAGING_HOST ? `${ENDPOINT}Stg` : ENDPOINT;
-  const body = JSON.stringify({ v: 1, p: platform(), w: owner, n });
+  const body = JSON.stringify({ v: 1, p: platform(), w: owner, n, a });
   let sent = false;
   try {
     sent = navigator.sendBeacon(url, body);
@@ -116,7 +129,7 @@ function flush(): void {
   if (!sent) void fetch(url, { method: 'POST', body, mode: 'no-cors', keepalive: true }).catch(() => undefined);
 }
 
-function count(key: string): void {
+function count(key: string, forAds = false): void {
   if (stopped) return;
   if (readReviewerUid() !== null) {
     stop(true);
@@ -125,8 +138,9 @@ function count(key: string): void {
   const now = identity();
   if (owner !== 'unknown' && now !== owner) flush();
   owner = now;
-  if (!(key in table) && Object.keys(table).length >= MAX_KEYS) return;
-  table[key] = Math.min((table[key] ?? 0) + 1, MAX_COUNT);
+  const into = forAds ? adTable : table;
+  if (!(key in into) && Object.keys(into).length >= (forAds ? AD_KEYS : MAX_KEYS)) return;
+  into[key] = Math.min((into[key] ?? 0) + 1, forAds ? AD_COUNT : MAX_COUNT);
   if (Object.keys(table).length >= FLUSH_KEYS) flush();
   else timer ??= setTimeout(guard(flush), FLUSH_MS);
 }
@@ -327,8 +341,31 @@ function step(name: string, at: number): boolean {
   return hit;
 }
 
+// ── 廣告開團 ──────────────────────────────────────────
+
+/** ad_<短代號>_<1～3>：進站、已登入、開出表單；ad_end：表單關掉了。 */
+function adEvent(key: string, at: number): void {
+  const [, code, step] = /^ad_([a-z0-9]+)_([123])$/.exec(key) ?? [];
+  if (!code || !adsOn) {
+    ad = null;
+    return;
+  }
+  const no = +step!;
+  // 登入回來是新的一頁，會直接從第 2 步開始。
+  if (no > 1 && ad?.code === code && no <= ad.no) return;
+  ad = { code, no, day: taipeiDay(at) };
+  count(`${code}_${no}`, true);
+}
+
+/** 建立成功：同一天、從廣告開出的那張表單才算，只算一次。 */
+function adDone(at: number): void {
+  if (ad?.no === 3 && ad.day === taipeiDay(at)) count(`${ad.code}_4`, true);
+  ad = null;
+}
+
 function emit(key: string, at: number): boolean {
   count(key);
+  if (STEPS[key] === 'create_event_5') adDone(at);
   const next = STEPS[key];
   return !!next && step(next, at);
 }
@@ -416,6 +453,9 @@ function openPage(pattern: string, at: number): void {
 function handle([kind, at, name, sub = [], info = []]: TallyItem): void {
   // 送出前檢查與暖機是背景步驟，不是會員的動作；目錄也沒有它的鍵。
   if (stopped || name === 'checkPublicText') return;
+  if (kind === 'k' && name.startsWith('ad_')) return adEvent(name, at);
+  // 換到別頁、或另外按了「我要開團」：不再算這一則廣告。
+  if (kind === 'p' ? name !== '/' : name === 'fl_create_event_1') ad = null;
   progress(at);
   if (kind === 'p') openPage(name, at);
   else if (kind === 'r') countResult(name, sub, info, at);
@@ -457,8 +497,10 @@ export async function boot(
   deps = given;
   const res = await fetch('/runtime-config.json', { cache: 'no-store' });
   if (!res.ok) throw new Error('config');
-  const { usage } = (await res.json()) as { usage?: unknown };
-  const on = usage === 'on' || (usage === 'staging' && location.hostname === STAGING_HOST);
+  const { usage, ads } = (await res.json()) as { usage?: unknown; ads?: unknown };
+  const isOn = (value: unknown): boolean => value === 'on' || (value === 'staging' && location.hostname === STAGING_HOST);
+  const on = isOn(usage);
+  adsOn = isOn(ads);
   if (!on || readReviewerUid() !== null || isAutomated()) {
     stop(true);
     throw new Error('off');

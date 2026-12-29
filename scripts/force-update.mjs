@@ -85,6 +85,7 @@ export const RUNTIME_CONFIG_KEYS = [
   'iosAppleLogin',
   'textCheck',
   'usage',
+  'ads',
 ];
 
 const CONFIG_FILE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public', 'runtime-config.json');
@@ -125,9 +126,11 @@ export function assertRuntimeConfigShape(data) {
   if ('textCheck' in data && typeof data.textCheck !== 'boolean') {
     throw new Error(`runtime-config.json 的 textCheck 必須是布林（實際 ${typeof data.textCheck}）`);
   }
-  // 使用次數統計開關（選填；staging 只在 next.toosterx.com 送到測試端點）。
-  if ('usage' in data && !['off', 'staging', 'on'].includes(data.usage)) {
-    throw new Error(`runtime-config.json 的 usage 必須是 off、staging 或 on（實際 ${String(data.usage)}）`);
+  // 使用次數統計、廣告開團次數的開關（選填；staging 只在 next.toosterx.com 送到測試端點；usage 關著時 ads 也不計）。
+  for (const key of ['usage', 'ads']) {
+    if (key in data && !['off', 'staging', 'on'].includes(data[key])) {
+      throw new Error(`runtime-config.json 的 ${key} 必須是 off、staging 或 on（實際 ${String(data[key])}）`);
+    }
   }
 }
 
