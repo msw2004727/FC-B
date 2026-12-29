@@ -392,7 +392,11 @@ function toJoinRequestBlocked(err: unknown): JoinRequestBlockedError | null {
   return new JoinRequestBlockedError(reason, hours);
 }
 
-export async function requestTeamJoin({
+export function requestTeamJoin(input: RequestTeamJoinInput): Promise<{ groupId: string } | void> {
+  return withSubmitting('club-save', () => runTeamJoinRequest(input));
+}
+
+async function runTeamJoinRequest({
   team,
   applicant,
 }: RequestTeamJoinInput): Promise<{ groupId: string } | void> {
@@ -568,7 +572,11 @@ export function clearJoinGroupId(uid: string, teamId: string): void {
 
 /* ── 非同步：退出 ─────────────────────────────────── */
 
-export async function leaveTeam({
+export function leaveTeam(input: LeaveTeamInput): Promise<LeaveTeamResult> {
+  return withSubmitting('club-save', () => runLeaveTeam(input));
+}
+
+async function runLeaveTeam({
   team,
   self,
 }: LeaveTeamInput): Promise<LeaveTeamResult> {

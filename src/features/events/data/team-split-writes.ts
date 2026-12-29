@@ -1,4 +1,5 @@
 import { getFirebase } from '@/data/firebase';
+import { withSubmitting } from '@/core/submit-guard';
 import { tallyWrite } from '@/core/tally';
 import { lt } from '@/i18n/i18n';
 import {
@@ -35,7 +36,14 @@ function writeErrorMessage(error: unknown): string {
 }
 
 // 照 A _tsCommitTeamAssignments；本單明定一次 batch，保留整批原子性。
-export async function commitTeamAssignments(
+export function commitTeamAssignments(
+  eventDocId: string,
+  assignments: readonly TeamAssignment[],
+): Promise<number> {
+  return withSubmitting('event-save', () => runTeamAssignments(eventDocId, assignments));
+}
+
+async function runTeamAssignments(
   eventDocId: string,
   assignments: readonly TeamAssignment[],
 ): Promise<number> {

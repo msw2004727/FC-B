@@ -171,9 +171,16 @@ async function writeEventStatus(
   })));
 }
 
+// 取消、上架寫完狀態後還要逐人通知，人多時會超過預設的 90 秒，送出中登記放寬到 5 分鐘。
+const NOTIFY_HOLD_MS = 300_000;
+
 // ── 取消活動（A `cancelMyActivity`） ──────────────────
 
-export async function cancelEvent(input: LifecycleInput): Promise<void> {
+export function cancelEvent(input: LifecycleInput): Promise<void> {
+  return withSubmitting('event-save', () => runCancelEvent(input), NOTIFY_HOLD_MS);
+}
+
+async function runCancelEvent(input: LifecycleInput): Promise<void> {
   const { event, eventDocId, viewer } = input;
   const now = input.now ?? new Date();
 
@@ -214,7 +221,11 @@ export async function cancelEvent(input: LifecycleInput): Promise<void> {
 
 // ── 重新開放（A `reopenMyActivity`） ──────────────────
 
-export async function reopenEvent(input: LifecycleInput): Promise<void> {
+export function reopenEvent(input: LifecycleInput): Promise<void> {
+  return withSubmitting('event-save', () => runReopenEvent(input));
+}
+
+async function runReopenEvent(input: LifecycleInput): Promise<void> {
   const { event, eventDocId, viewer } = input;
   const now = input.now ?? new Date();
 
@@ -268,7 +279,11 @@ export async function reopenEvent(input: LifecycleInput): Promise<void> {
 
 // ── 重新上架（A `relistMyActivity`） ──────────────────
 
-export async function relistEvent(input: LifecycleInput): Promise<void> {
+export function relistEvent(input: LifecycleInput): Promise<void> {
+  return withSubmitting('event-save', () => runRelistEvent(input), NOTIFY_HOLD_MS);
+}
+
+async function runRelistEvent(input: LifecycleInput): Promise<void> {
   const { event, eventDocId, viewer } = input;
   const now = input.now ?? new Date();
 
