@@ -14,7 +14,7 @@ vi.mock('@/data/notify', () => ({
 vi.mock('./event-change-notify', () => ({ loadEventNotifyRecipientUids: vi.fn(async () => []) }));
 vi.mock('./event-detail', () => ({ loadEventRegistrations: vi.fn(async () => []) }));
 
-import { updateDoc } from 'firebase/firestore';
+import { setDoc, updateDoc } from 'firebase/firestore';
 import { _resetReloadSafetyForTest, showSwReloadPrompt } from '@/core/reload-safety';
 import { _resetSubmitGuardForTest, isSubmitting, onSubmittingIdle } from '@/core/submit-guard';
 import { activateWaitingAndReload, _resetSwPromptForTest } from '@/core/sw-control';
@@ -140,6 +140,18 @@ describe('擋下時錯誤照舊、也放開', () => {
   ])('%s', async (_n, run, code) => {
     await expect(run()).rejects.toMatchObject({ code });
     expect(updateDoc).not.toHaveBeenCalled();
+    expect(isSubmitting()).toBe(false);
+  });
+  it('重新開放：狀態寫好後、操作日誌寫完前仍算送出中', async () => {
+    let finish!: () => void;
+    vi.mocked(setDoc).mockClear();
+    vi.mocked(setDoc).mockReturnValueOnce(new Promise<void>((r) => { finish = r; }));
+    const done = reopenEvent(input());
+    await vi.waitFor(() => expect(setDoc).toHaveBeenCalledTimes(1));
+    expect(updateDoc).toHaveBeenCalledTimes(1);
+    expect(isSubmitting()).toBe(true);
+    finish();
+    await done;
     expect(isSubmitting()).toBe(false);
   });
   it('重新開放成功後放開', async () => {
