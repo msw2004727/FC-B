@@ -17,6 +17,8 @@ export const DEFERRED_LOCALE_FEATURES = [
   'usage-dashboard',
   // 信箱：功能外只有動作按鈕註冊時提到鍵名（register-actions.ts），顯示都在 /inbox 與 /admin/messages 路由內。
   'inbox',
+  // 賽事列表（/tournaments 外部賽事卡片）：功能外沒有人讀；底部選單「賽事」兩字在共用字典。
+  'tournaments',
 ] as const;
 
 export type DeferredLocaleFeature = (typeof DEFERRED_LOCALE_FEATURES)[number];
