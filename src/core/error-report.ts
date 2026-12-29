@@ -152,12 +152,12 @@ function tryConsumeBudget(now: number): 'ok' | 'full' | 'broken' {
   }
 }
 
-/** LINE 開頁會把 access_token 等憑證放在網址片段／參數；只留鍵名，值一律遮掉。 */
-const SECRET_PARAM_RE = /token|code|state|secret|challenge|client_id|password|key|handoff/i;
+/** LINE 開頁會把 access_token 等憑證放在網址片段／參數；廣告參數（utm_*、fbclid、gclid、fcbAd）也不留。只留鍵名，值一律遮掉。 */
+const SECRET_WORDS = 'token|code|state|secret|challenge|client_id|password|key|handoff|utm_\\w*|clid|fcbad';
+const SECRET_PARAM_RE = new RegExp(SECRET_WORDS, 'i');
 
-/** 文字裡任何 `?key=` `&key=` `#key=` `;key=`（或開頭、空白、引號後）且 key 像憑證的值都遮掉；JWT 形狀的字串也遮（errorMessage／errorStack 用）。 */
-const SECRET_WORDS = 'token|code|state|secret|challenge|client_id|password|key|handoff';
-const SECRET_IN_TEXT_RE = new RegExp(String.raw`((?:^|[?&#;\s'"(])[\w.%-]*(?:${SECRET_WORDS})=)[^&#;\s'"<>)]*`, 'gi');
+/** 文字裡任何 `?key=` `&key=` `#key=` `;key=`（或開頭、空白、引號後；含編碼過的 %3Fkey%3D）且 key 像上面那些的值都遮掉；JWT 形狀的字串也遮（errorMessage／errorStack 用）。 */
+const SECRET_IN_TEXT_RE = new RegExp(String.raw`((?:^|[?&#;\s'"(]|%(?:25)*(?:3F|26|23))[\w.%-]*(?:${SECRET_WORDS})(?:=|%(?:25)*3D))[^&#;\s'"<>)]*`, 'gi');
 /** 非 Error 的 rejection 經 JSON.stringify 後是 "access_token":"…"。 */
 const SECRET_IN_JSON_RE = new RegExp(String.raw`("[\w.-]*(?:${SECRET_WORDS})"\s*:\s*")[^"]*`, 'gi');
 const JWT_RE = /eyJ[\w-]{8,}\.[\w.-]+/g;

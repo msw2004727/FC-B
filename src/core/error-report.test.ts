@@ -32,6 +32,7 @@ import {
   redactHash,
   redactUrl,
   reportClientError,
+  scrubSecrets,
 } from './error-report';
 import { _resetLeavingForTest, markLeaving } from './leaving';
 import { isModuleLoadFailure, moduleLoadFailedError } from './module-load-error';
@@ -298,6 +299,36 @@ describe('error-report', () => {
     expect(payload.errorStack).toBe('global code@https://toosterx.com/?state=***#access_token=***&x=1');
   });
 
+  describe.each([
+    'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'utm_id', 'fbclid', 'gclid', 'fcbAd',
+  ])('廣告參數 %s 不留值', (key) => {
+    it('網址欄與 hash', async () => {
+      currentUser = { uid: 'u1', displayName: '小明' };
+      window.history.replaceState(null, '', `/?tab=2&${key}=ADVALUE_1#${key}=ADVALUE_2`);
+      reportClientError('boot', new Error('boom'));
+      await waitForWrites(1);
+      const payload = mockAddDoc.mock.calls[0]?.[1] as Record<string, unknown>;
+      expect(payload.url).toBe(`${location.origin}/?tab=2&${key}=***#${key}=***`);
+      expect(payload.hash).toBe(`#${key}=***`);
+      expect(JSON.stringify(payload)).not.toContain('ADVALUE');
+    });
+
+    it('錯誤訊息、堆疊、物件與編碼過的網址', async () => {
+      currentUser = { uid: 'u1', displayName: '小明' };
+      const err = new Error(`load https://toosterx.com/?${key}=ADVALUE_1&tab=2 failed`);
+      err.stack = `at https://toosterx.com/?a=1&${key}=ADVALUE_2:3:4\nat x (https://toosterx.com/#${key}=ADVALUE_3)`;
+      reportClientError('error', err);
+      reportClientError('unhandledrejection', { [key]: 'ADVALUE_4', ok: 1 });
+      const inner = encodeURIComponent(`https://toosterx.com/?a=1&${key}=ADVALUE_5`);
+      reportClientError('error', new Error(`redirect ${inner} end`));
+      reportClientError('error', new Error(`twice ${encodeURIComponent(inner)} end`));
+      await waitForWrites(4);
+      const written = JSON.stringify(mockAddDoc.mock.calls.map((call) => call[1]));
+      expect(written).not.toContain('ADVALUE');
+      expect(written).toContain(`load https://toosterx.com/?${key}=***&tab=2 failed`);
+    });
+  });
+
   it('非 Error 的 rejection 物件與開頭就是憑證的字串也遮掉', async () => {
     currentUser = { uid: 'u1', displayName: '小明' };
     reportClientError('unhandledrejection', { access_token: 'SECRET_J1', api_key: 'SECRET_J2', ok: 1 });
@@ -418,6 +449,12 @@ describe('redactUrl／redactHash', () => {
 
   it('沒有 = 的長片段整段遮掉', () => {
     expect(redactHash('#eyJhbGciOiJIUzI1NiJ9.payload.sig')).toBe('#***');
+  });
+
+  it('一般參數與開團時間記號照留，不會多遮', () => {
+    const url = 'https://a.test/?tab=2&sport=football&fcbCreate=1767000000000&event=abc';
+    expect(redactUrl(url)).toBe(url);
+    expect(scrubSecrets(`open ${url} utm source`)).toBe(`open ${url} utm source`);
   });
 
   it('fcbHandoff 遮成 ***', () => {

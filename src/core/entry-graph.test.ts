@@ -225,6 +225,19 @@ describe('入口的靜態 import 圖', () => {
     expect(forbidden).toEqual([]);
   });
 
+  it('首頁瘦身：開團接續與廣告名稱登記表不在靜態圖裡（用到才下載）', () => {
+    const visited = new Set<string>();
+    findFirebaseSdkImporters(ENTRY, {
+      read: (file) => {
+        visited.add(rel(file));
+        return realIo.read(file);
+      },
+      resolve: realIo.resolve,
+    });
+    expect(visited).toContain('src/core/create-landing.ts');
+    expect([...visited].filter((f) => /\/event-form\/(create-resume|entry-codes)\.ts$/.test(f))).toEqual([]);
+  });
+
   it('首頁瘦身：開團的類型／分類彈窗不在靜態圖裡（按「我要開團」才用，延後載入）', () => {
     const visited = new Set<string>();
     findFirebaseSdkImporters(ENTRY, {

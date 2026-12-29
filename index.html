@@ -79,8 +79,8 @@
                 else id = id.slice(0, camp);
                 if (ens.length === 1 && EN_RE.test(ens[0])) tail = '/entries/' + ens[0] + '/join';
               }
-              // 首頁開團接續記號（liff.line.me/…?fcbCreate=時間）：狀態只能剛好是這一個參數。
-              if (kind === 'fcbCreate' && /^\d{13}$/.test(id) && !params.has('code') && !params.has('fcbHandoff')) {
+              // 首頁開團接續記號（liff.line.me/…?fcbCreate=時間）：狀態只能剛好是這一個參數，或後面再加一個 fcbAd=短代號。
+              if (kind === 'fcbCreate' && /^\d{13}(&fcbAd=[a-z0-9]{4,5})?$/.test(id) && !params.has('code') && !params.has('fcbHandoff') && !params.has('fcbAd')) {
                 var others = search.slice(1).split('&').filter(function (p) { return p && p.split('=')[0] !== 'liff.state'; });
                 target = '/?' + ['fcbCreate=' + id].concat(others).join('&') + hash;
               }

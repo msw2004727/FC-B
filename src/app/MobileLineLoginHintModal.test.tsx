@@ -178,6 +178,12 @@ describe('開團接續記號', () => {
     expect(link()).toBe(`${getMiniAppShareUrl()}?fcbCreate=1767000000000`);
   });
 
+  it('有記號＋廣告代號：兩個一起帶，其他參數不帶', () => {
+    window.history.replaceState({}, '', '/?utm_source=x&fbclid=y&fcbCreate=1767000000000&fcbAd=f01a');
+    renderOpen();
+    expect(link()).toBe(`${getMiniAppShareUrl()}?fcbCreate=1767000000000&fcbAd=f01a`);
+  });
+
   it('✕、取消、返回鍵送出作廢；用目前瀏覽器登入不作廢', () => {
     const watch = voids();
     renderOpen();

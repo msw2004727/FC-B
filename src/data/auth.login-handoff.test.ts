@@ -241,6 +241,37 @@ describe('主畫面登入轉交', () => {
     expect(h.liff.login).not.toHaveBeenCalled();
   });
 
+  describe('開團專用網址進站（/create-event）', () => {
+    const MARK = '?fcbCreate=1767000000000&fcbAd=f01a';
+    const LONG = `?utm_source=facebook&fbclid=${'x'.repeat(600)}&${MARK.slice(1)}`;
+
+    it('回跳網址只有首頁＋記號＋代號，不帶 UTM 與 fbclid', async () => {
+      (await import('@/core/create-landing')).createLanding.here = true;
+      history.replaceState(null, '', `/${LONG}#x`);
+      await auth.signIn({ auto: true }).catch((e: unknown) => e);
+      expect(h.liff.login).toHaveBeenCalledWith({ redirectUri: `${location.origin}/${MARK}` });
+    });
+
+    it('主畫面轉交也用同一個網址', async () => {
+      (await import('@/core/create-landing')).createLanding.here = true;
+      setPlatform(IPHONE, 5, true);
+      auth.acknowledgeMobileLoginHint();
+      history.replaceState(null, '', `/${LONG}`);
+      await auth.signIn().catch((e: unknown) => e);
+      expect(h.begin).toHaveBeenCalledWith(`${location.origin}/${MARK}`);
+    });
+
+    it('記號已拿掉、或不是從專用網址進站：照原本帶目前網址', async () => {
+      history.replaceState(null, '', '/?utm_source=facebook&fcbCreate=1767000000000');
+      await auth.signIn().catch((e: unknown) => e);
+      expect(h.liff.login).toHaveBeenLastCalledWith({ redirectUri: location.href });
+      (await import('@/core/create-landing')).createLanding.here = true;
+      history.replaceState(null, '', '/?utm_source=facebook');
+      await auth.signIn().catch((e: unknown) => e);
+      expect(h.liff.login).toHaveBeenLastCalledWith({ redirectUri: location.href });
+    });
+  });
+
   it('非主畫面、非首頁仍只帶乾淨 redirectUri', async () => {
     setPlatform(IPHONE, 5, false);
     auth.acknowledgeMobileLoginHint();
