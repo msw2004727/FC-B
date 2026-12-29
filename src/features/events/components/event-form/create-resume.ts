@@ -70,10 +70,13 @@ function isDead(value: string): boolean {
   return dead.has(value) || readUsed().includes(value);
 }
 
-/** 用過或作廢：同一個時間值之後一律不再接續。shared＝false 只算這一頁，不影響正在登入的另一個分頁。 */
+/**
+ * 用過或作廢：同一個時間值之後一律不再接續。shared＝false 只算這一頁，不影響正在登入的另一個分頁。
+ * 過期、未來或格式不對的本來就不會接續，也只算這一頁，不存進本機。
+ */
 function kill(value: string, shared = true): void {
   dead.add(value);
-  if (!shared) return;
+  if (!shared || !isFresh(value)) return;
   try {
     const keep = readUsed().filter((v) => v !== value && Date.now() - Number(v) <= TTL_MS);
     localStorage.setItem(USED_KEY, JSON.stringify([...keep, value]));
@@ -345,7 +348,7 @@ function run({ deps, mark, bootHref, ad = null, onGuest }: Plan): CreateJob {
 if (typeof window !== 'undefined') {
   window.addEventListener(VOID_EVENT, () => {
     // 網址上的記號一併作廢（可能還沒有人在等它）。
-    for (const value of marks()) if (isFresh(value)) kill(value);
+    for (const value of marks()) kill(value);
     for (const voidNow of jobs) voidNow();
     if (marks().length) rewriteMark(null);
   });
@@ -392,7 +395,7 @@ export function startFromLanding(deps: CreateJobDeps): CreateJob | null {
 /** 還沒接手就離開了首頁：那個網址上的記號作廢，按返回回來也不再接續。轉交頁不動。 */
 export function voidMarks(href: string, bootHref: string): void {
   if (hasHandoffParam(href) || hasHandoffParam(bootHref)) return;
-  for (const value of new URL(href).searchParams.getAll(PARAM)) if (isFresh(value)) kill(value);
+  for (const value of new URL(href).searchParams.getAll(PARAM)) kill(value);
 }
 
 /** 首頁開頁時網址帶著記號。 */

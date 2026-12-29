@@ -4,7 +4,7 @@
 // 只在已登入時寫入；訪客不上報。Firestore SDK 在真的要寫的時候才動態載入，
 // 避免首屏多載一套 SDK。
 //
-// 節流：同一 context|errorCode|errorMessage 這一頁只寫一次；
+// 節流：遮蔽後同一 context|errorCode|errorMessage 這一頁只寫一次；
 // 每裝置每小時最多 5 筆（localStorage `fcb:errlog-budget`）。
 // 全程吞掉例外，寫入失敗只 console.warn，且不會再觸發自己。
 //
@@ -26,19 +26,26 @@ const HOUR_MS = 60 * 60 * 1000;
 const HOUR_LIMIT = 5;
 /**
  * 等待寫入時留在記憶體的原文上限（訊息、堆疊各自算）。要留的是遮蔽後的前 1,500 字，這裡多留一些；
- * 只切掉尾巴，參數名一定在值的前面，所以被切斷的值照樣會被遮。
+ * 只切掉尾巴，參數名一定在值的前面，所以被切斷的值照樣會被遮；改這個數字要連 error-scrub.ts 的 CUT_AT 一起改。
  */
 const RAW_LIMIT = 20_000;
 /** 與 auth.ts 等待 Auth 還原的上限相同：啟動錯誤常發生在 currentUser 還原之前。 */
 const AUTH_READY_MS = 8000;
 
+/** 同時等待的上限：和每小時 5 筆分開算，遮完相同的不會先把名額占滿。 */
+const WAIT_LIMIT = 20;
+/** 載不到程式檔或遮不成的，同一頁試這麼多次就停。 */
+const FAIL_LIMIT = 20;
+
+/** 已處理過的：只放遮蔽後的鍵。 */
 const seen = new Set<string>();
+/** 正在等的原文鍵：處理完就刪。 */
+const waiting = new Set<string>();
+let failures = 0;
 let installed = false;
 let guard = 0;
 let writing = 0;
 let storageBroken = false;
-/** 已決定要寫、但 localStorage 還沒加上的筆數。同步佔位，避免同一輪錯誤一起通過上限。 */
-let reserved = 0;
 /** 一筆寫完再寫下一筆，避免同時動態 import 卡住。 */
 let chain: Promise<void> = Promise.resolve();
 
@@ -134,24 +141,24 @@ function readStamps(now: number): number[] {
 function isBudgetClosed(now: number): boolean {
   if (storageBroken) return true;
   try {
-    return readStamps(now).length + reserved >= HOUR_LIMIT;
+    return readStamps(now).length >= HOUR_LIMIT;
   } catch {
     storageBroken = true;
     return true;
   }
 }
 
-function tryConsumeBudget(now: number): 'ok' | 'full' | 'broken' {
-  if (storageBroken) return 'broken';
+function tryConsumeBudget(now: number): boolean {
+  if (storageBroken) return false;
   try {
     const stamps = readStamps(now);
-    if (stamps.length >= HOUR_LIMIT) return 'full';
+    if (stamps.length >= HOUR_LIMIT) return false;
     stamps.push(now);
     localStorage.setItem(BUDGET_KEY, JSON.stringify(stamps));
-    return 'ok';
+    return true;
   } catch {
     storageBroken = true;
-    return 'broken';
+    return false;
   }
 }
 
@@ -190,12 +197,12 @@ function readModuleLoadDiag(): string {
   try {
     const prefix = `${location.origin}/assets/`;
     const entries = performance.getEntriesByType('resource') as PerformanceResourceTiming[];
-    const code = entries.filter((e) => e.name.startsWith(prefix) && /\.(?:js|css)(?:$|\?)/.test(e.name));
+    const code = entries.filter((e) => e.name.startsWith(prefix) && /\.(?:js|css)(?:$|[?#])/.test(e.name));
     n = code.length;
     assets = code
       .slice(-DIAG_ASSET_LIMIT)
       .map((e) => ({
-        f: e.name.slice(prefix.length, prefix.length + 80),
+        f: e.name.slice(prefix.length).split(/[?#]/)[0]!.slice(0, 80),
         b: typeof e.decodedBodySize === 'number' ? e.decodedBodySize : null,
         ts: typeof e.transferSize === 'number' ? e.transferSize : null,
         it: e.initiatorType || '',
@@ -260,24 +267,19 @@ async function readSignedIn(): Promise<SignedIn | null> {
   return { uid: user.uid, displayName, db: ctx.db, scrubReport };
 }
 
-async function persist(context: string, parsed: ParsedError, key: string, diag: string, moduleLoad: boolean): Promise<void> {
+async function persist(context: string, parsed: ParsedError, diag: string, moduleLoad: boolean): Promise<void> {
   try {
     const session = await readSignedIn();
     if (!session) return;
     // 先遮再算額度：遮蔽失敗（丟錯）就整筆不寫，也不扣額度。
-    const report = session.scrubReport(parsed.errorMessage, parsed.errorStack);
-    // 去重先用原文；只差在被遮掉的值時，遮完會變成同一則，只寫一次。
-    const cleanKey = keyOf(context, parsed.errorCode, report.errorMessage);
-    if (cleanKey !== key && seen.has(cleanKey)) return;
+    const report = session.scrubReport(parsed.errorMessage, parsed.errorStack, parsed.errorCode);
+    // 只差在被遮掉的值時，遮完是同一則，只寫一次。寫進去的文字（前 1,500 字）相同也算同一則。
+    const key = keyOf(context, report.errorCode, report.errorMessage);
+    if (seen.has(key)) return;
     const now = Date.now();
-    const slot = tryConsumeBudget(now);
-    if (slot === 'full') {
-      // 這一小時已滿，沒寫成。放開去重，下個小時同一則還能寫。
-      seen.delete(key);
-      return;
-    }
-    if (slot !== 'ok') return;
-    seen.add(cleanKey);
+    // 沒額度就不記去重，下個小時同一則還能寫。
+    if (!tryConsumeBudget(now)) return;
+    seen.add(key);
     const { addDoc, collection, serverTimestamp } = await import('firebase/firestore');
     const payload = {
       time: formatTaipei(now),
@@ -287,7 +289,7 @@ async function persist(context: string, parsed: ParsedError, key: string, diag: 
       // B 的角色在 viewer hook／非同步快取裡，沒有可同步讀的現成值。
       role: '',
       context,
-      errorCode: parsed.errorCode,
+      errorCode: report.errorCode,
       errorMessage: report.errorMessage,
       errorStack: report.errorStack,
       // 顧問 §3.255 E：程式檔載入失敗歸「網路／載入」類（照常上報，不當雜訊）。
@@ -310,12 +312,13 @@ async function persist(context: string, parsed: ParsedError, key: string, diag: 
       writing -= 1;
     }
   } catch (err) {
+    failures += 1;
     warnFailure(err);
   }
 }
 
 function keyOf(context: string, code: string, message: string): string {
-  return `${context}|${code}|${message.slice(0, 1500)}`;
+  return `${context}|${code}|${message}`;
 }
 
 function enqueue(context: string, err: unknown): void {
@@ -327,17 +330,14 @@ function enqueue(context: string, err: unknown): void {
   // 正在離站：瀏覽器取消下載不是真的失敗，不上報（顧問 §3.2078）。樣式檔的訊息由 Vite 組成，不在上面那組裡。
   if (isLeaving() && (moduleLoad || parsed.errorMessage.startsWith('Unable to preload CSS'))) return;
   const key = keyOf(context, parsed.errorCode, parsed.errorMessage);
-  if (seen.has(key)) return;
+  if (waiting.has(key) || waiting.size >= WAIT_LIMIT || failures >= FAIL_LIMIT) return;
   if (isBudgetClosed(Date.now())) return;
-  seen.add(key);
-  reserved += 1;
+  waiting.add(key);
   // 出錯當下就讀：persist 前要等登入還原（最多 8 秒），那時頁面狀態已經變了。
   const diag = moduleLoad ? readModuleLoadDiag() : '';
-  const run = chain.then(() => persist(context, parsed, key, diag, moduleLoad));
+  const run = chain.then(() => persist(context, parsed, diag, moduleLoad));
   chain = run.then(() => undefined, () => undefined);
-  void run.finally(() => {
-    reserved = Math.max(0, reserved - 1);
-  });
+  void run.finally(() => waiting.delete(key));
 }
 
 export function installErrorReporter(): void {
@@ -399,8 +399,9 @@ export function reportClientError(context: string, err: unknown): void {
 /** 測試用：清掉這一頁的去重、預算記憶與全域監聽。 */
 export function _resetErrorReporterForTest(): void {
   seen.clear();
+  waiting.clear();
+  failures = 0;
   storageBroken = false;
-  reserved = 0;
   writing = 0;
   guard = 0;
   chain = Promise.resolve();

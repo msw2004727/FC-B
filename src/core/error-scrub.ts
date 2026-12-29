@@ -7,6 +7,7 @@
 const TEXT_LIMIT = 1500;
 
 export interface ScrubbedReport {
+  errorCode: string;
   errorMessage: string;
   errorStack: string;
   page: string;
@@ -14,15 +15,29 @@ export interface ScrubbedReport {
   hash: string;
 }
 
-/** LINE 開頁會把 access_token 等憑證放在網址片段／參數；廣告參數（utm_*、fbclid、gclid、fcbAd）也不留。只留鍵名，值一律遮掉。 */
-const SECRET_WORDS = 'token|code|state|secret|challenge|client_id|password|key|handoff|clid|fcbad';
+/** 上報時原文最多留這麼長（error-report.ts 的 RAW_LIMIT）；到這個長度代表尾巴被切過。 */
+const CUT_AT = 20_000;
+/** 一段文字裡找值的結尾最多看這麼多字；超過就把後面全部遮掉，不會越來越慢。 */
+const SCAN_LIMIT = 200_000;
+
+/** LINE 開頁會把 access_token 等憑證放在網址片段／參數；廣告參數（utm_*、fbclid、gclid、fcbAd）與邀請（sgi）也不留。只留鍵名，值一律遮掉。 */
+const STRONG_WORDS = 'token|secret|password|handoff|clid|fcbad|sgi';
+const SECRET_WORDS = `${STRONG_WORDS}|code|state|challenge|client_id|key`;
 /** 網址列的參數名：含有就算；文字裡的參數名：要以這些字結尾（utm_ 開頭的整組都算），免得一般文字被遮太多。 */
 const SECRET_PARAM_RE = new RegExp(`${SECRET_WORDS}|utm_`, 'i');
 const SECRET_KEY_RE = new RegExp(`(?:${SECRET_WORDS})$|utm_`, 'i');
-/** 參數名的邊界：編碼過（可多重）的 ? & # ; =、`"鍵": ` 的引號到冒號、其他符號。 */
-const MARK_RE = /%(?:25)*(?:2[36]|3[BDF])|\\{0,31}["']\s*:\s*|:\s*|[^\w.%-]/gi;
-/** 結尾引號後面會接的字。 */
+const STRONG_KEY_RE = new RegExp(`(?:${STRONG_WORDS})$|utm_`, 'i');
+/** 參數名的邊界：編碼過（可多重）的 ? & # ; = 與 `"鍵":`、`"鍵": ` 的引號到冒號、其他符號。 */
+const MARK_RE = /%(?:25)*(?:2[36]|3[BDF]|(?:2[27]%(?:25)*)?3A)|\\{0,31}["']\s*:\s*|:\s*|[^\w.%-]/gi;
+/** 錯誤代碼的樣子：一段一段的英文字（每段大小寫一致，最多帶三位數字），或單純的數字（含行號）。 */
+const WORD = '(?:[A-Z]?[a-z]{1,24}|[A-Z]{1,24})\\d{0,3}';
+const CODE_RE = new RegExp(`^(?:${WORD}(?:[-_/.]${WORD})*|-?\\d{1,5}(?::\\d{1,7})?)?[.;:)]*$`);
+/** 雙引號後面接這些才當成結尾。 */
 const ENDS_RE = /[\s,;:.)\]}>"'\\]/;
+/** 下一行堆疊的開頭；值沒有關好時最多遮到這裡。 */
+const STACK_RE = /\n\s{0,31}at /y;
+/** 記分邀請 `#i=iv_…&c=…`：鍵名太短，整組一起出現才算。 */
+const INVITE_RE = /(i(?:=|%(?:25)*3D)iv_\w{1,64}(?:&|%(?:25)*26)c(?:=|%(?:25)*3D))[\w-]+/gi;
 
 /** 還原參數名裡編碼過（可多重）的字元。 */
 function decodeKey(key: string): string {
@@ -33,13 +48,17 @@ function isSecretKey(key: string, pattern: RegExp = SECRET_KEY_RE): boolean {
   return pattern.test(key) || pattern.test(decodeKey(key));
 }
 
-/** 引號包住的值到哪裡；open＝開頭的引號，JSON 裡的 JSON 會帶反斜線。 */
+/** 引號包住的值到哪裡；open＝開頭的引號，JSON 裡的 JSON 會帶反斜線。沒有結尾就到下一行堆疊之前。 */
 function quotedEnd(text: string, from: number, open: string): number {
   const size = open.length;
   for (let slashes = 0; from < text.length; from += 1) {
     if (text[from] === '\\') slashes += 1;
     else if (text[from] === open[size - 1] && slashes % (2 * size) === size - 1) return from - size + 1;
-    else slashes = 0;
+    else {
+      slashes = 0;
+      STACK_RE.lastIndex = from;
+      if (text[from] === '\n' && STACK_RE.test(text)) return from;
+    }
   }
   return from;
 }
@@ -53,16 +72,16 @@ function scrubJwt(text: string): string {
       if (head >= 0 && dot - head >= 11 && dot + 1 < run.length) return `${run.slice(0, head)}***`;
     }
     return run;
-  });
+  }).replace(INVITE_RE, '$1***');
 }
 
 /**
- * 沒有引號的值到哪裡。param＝網址參數：括號、單引號、分號可能是值的一部分，後面接著一般文字或下一個參數才算結束；
+ * 沒有引號的值到哪裡。param＝網址參數：括號、引號、分號可能是值的一部分，後面接著一般文字才算結束；
  * 否則是物件、陣列（含巢狀）或數字、布林、null。括號沒有關時最多到下一行堆疊（at …）之前。
  */
 function valueEnd(text: string, from: number, param: boolean): number {
-  const stop = param ? /[()';&#\s"<>]/g : /[[{]/.test(text[from]!) ? /\\{0,31}["']|[[\]{}]|\n\s{0,31}at /g : /[,}\]\s]/g;
-  const closing = /[)'\]}]{1,9}(?::\d{1,7}:\d{1,7}[)'\]}]{0,9})?[.,:!?]*(?:\s|$)|;(?:[\w.%-]*=|\s|$)/y;
+  const stop = param ? /[()';&#\s"]/g : /[[{]/.test(text[from]!) ? /\\{0,31}["']|[[\]{}]|\n\s{0,31}at /g : /[,}\]\s]/g;
+  const closing = /[)'\]}]{1,9}(?::\d{1,7}:\d{1,7}[)'\]}]{0,9})?[.,:!?]*(?:\s|$)|;(?:\s|$)/y;
   let depth = 0;
   stop.lastIndex = from;
   for (let m; (m = stop.exec(text));) {
@@ -72,54 +91,50 @@ function valueEnd(text: string, from: number, param: boolean): number {
     if (/[([{]/.test(mark)) depth += 1;
     else if (depth && /[)\]}]/.test(mark)) {
       if (!(depth -= 1) && !param) return stop.lastIndex;
-    } else if (depth && !param) stop.lastIndex = quotedEnd(text, stop.lastIndex, mark) + mark.length;
-    else if (!param || !/[)';]/.test(mark) || (!depth && closing.test(text))) return m.index;
+    } else if (depth && !param) {
+      const end = quotedEnd(text, stop.lastIndex, mark);
+      stop.lastIndex = text[end] === '\n' ? end : end + mark.length;
+    } else if (!param || (mark === '"' ? ENDS_RE.test(text[stop.lastIndex] ?? ' ') : !/[)';]/.test(mark) || (!depth && closing.test(text)))) return m.index;
   }
   return text.length;
 }
 
 /**
  * 文字裡像上面那些參數的值都遮掉（errorMessage／errorStack 用），不管是網址參數或物件的鍵；JWT 形狀的字串也遮。
- * 由左到右只掃一次：錯誤訊息可能很長，不用會重複回頭比對的寫法。
+ * 每個鍵各自找值的範圍，遮掉的是全部範圍的聯集：值裡面的鍵也照算，所以某一個的結尾猜錯，不會漏掉別的。
+ * 分不出引號是開頭還是結尾時一律當成開頭，寧可多遮。
  */
 export function scrubSecrets(text: string): string {
   let out = '';
+  /** 這裡之前都處理好了：不是已經抄進 out，就是要遮掉。 */
   let last = 0;
   let start = 0;
-  /** 還沒關的引號（含前面的反斜線）；用來分辨網址後面的引號是結尾，還是值的開頭。 */
-  let wrap = '';
-  // MARK_RE 找到底會自己歸零，不必先重設。
+  let scanned = 0;
+  MARK_RE.lastIndex = 0;
   for (let m; (m = MARK_RE.exec(text));) {
     const [mark] = m;
-    const before = text[start - 1] ?? ' ';
     const key = text.slice(start, m.index);
-    if (mark === '\n') wrap = '';
-    else if (mark === '"' || mark === "'") {
-      const [quote] = /\\{0,31}["']$/.exec(text.slice(Math.max(0, m.index - 31), m.index + 1))!;
-      // 看前後的字分辨開頭或結尾，不靠數成對：前面只要有一個落單的引號，數的就全反了。
-      if (/[\s([{,:=]/.test(text[m.index - quote.length] ?? ' ') && !ENDS_RE.test(text[m.index + 1] ?? ' ')) wrap = quote;
-      else if (wrap === quote) wrap = '';
-    } else if (/["']/.test(mark)) wrap = '';
-    const param = /=|D$/i.test(mark);
-    let from = MARK_RE.lastIndex;
-    start = from;
-    // 網址參數名前面是斜線或逗號（路徑、列舉）的不算；沒加引號的 `鍵: 值` 只認廣告參數（utm_、clid、fcbAd），`code: 500` 這類是一般訊息。
-    if (isSecretKey(key) && (param ? !/[/,]/.test(before) : /:/.test(mark) && (mark[0] !== ':' || /utm_|clid|ad$/i.test(key)))) {
-      const [open] = /^\\{0,31}["']/.exec(text.slice(from, from + 32)) || [];
-      let end = from;
-      // 網址裡的單引號是值的一部分，不當成一對引號；包住整個網址的引號在這裡結束，也不是值的開頭。
-      const closes = open === wrap && ENDS_RE.test(text[from + wrap.length] ?? ' ');
-      if (open && (!param || (/["\s(]/.test(before + open) && !closes))) {
-        end = quotedEnd(text, from += open.length, open);
-        wrap = open;
-      } else if (!param || /[[{]/.test(text[from]!)) end = valueEnd(text, from, false);
-      // 網址參數的值可能只是以引號或括號開頭，後面還有。
-      if (param) end = valueEnd(text, end, true);
-      out += `${text.slice(last, from)}***`;
-      // start 留在值的開頭：不合格式的「鍵:值:值」裡，值也可能是下一個鍵。
-      start = from;
-      last = MARK_RE.lastIndex = end;
-    }
+    let from = start = MARK_RE.lastIndex;
+    const param = /=|[AD]$/i.test(mark);
+    if ((!param && !/:/.test(mark)) || !isSecretKey(key)) continue;
+    let end = from;
+    const [open] = /^\\{0,31}["']/.exec(text.slice(from, from + 32)) || [];
+    if (open) {
+      const inner = from + open.length;
+      end = quotedEnd(text, inner, open);
+      // 引號之間只有標點：是包住整個網址的引號，值是空的。
+      if (/^[\s,:;.()[\]{}]+$/.test(text.slice(inner, end))) end = from;
+      else from = inner;
+    } else if (!param || /[[{]/.test(text[from]!)) end = valueEnd(text, from, false);
+    // 引號或括號關好之後可能還有；引號後面是標點或空白就是真的結束。
+    if (open ? end === from || !ENDS_RE.test(text[end + open.length] ?? ' ') : param) end = valueEnd(text, end, true);
+    scanned += end - from;
+    // 沒加引號的 `鍵: 值`：`code: 500`、`state: open` 這類是一般訊息。
+    if (mark[0] === ':' && CODE_RE.test(text.slice(from, end)) && !isSecretKey(key, STRONG_KEY_RE)) continue;
+    if (scanned > SCAN_LIMIT) end = text.length;
+    if (from > last) out += `${text.slice(last, from)}***`;
+    last = Math.max(last, end);
+    if (last === text.length) break;
   }
   return scrubJwt(out + text.slice(last));
 }
@@ -162,7 +177,7 @@ export function redactUrl(href: string): string {
 function readLocation(): { page: string; url: string; hash: string } {
   try {
     return {
-      page: location.pathname || '',
+      page: scrubSecrets(location.pathname || ''),
       url: scrubSecrets(redactUrl(location.href || '')),
       hash: scrubSecrets(redactHash(location.hash || '')),
     };
@@ -171,15 +186,26 @@ function readLocation(): { page: string; url: string; hash: string } {
   }
 }
 
+/** 切過的原文，最後一段可能是切到一半的憑證，認不出形狀，整段不留。 */
+function dropCutTail(text: string): string {
+  if (text.length < CUT_AT) return text;
+  let end = text.length;
+  while (end > 0 && /[\w.%-]/.test(text[end - 1]!)) end -= 1;
+  return `${text.slice(0, end)}***`;
+}
+
 /**
  * 一筆紀錄要寫進資料庫的文字與網址：先遮再截斷，順序不能對調。
  * 訊息也截斷：JSON.stringify 的錯誤物件可能很大（Firestore 文件上限 1MB），也避免夾帶過多內容（Opus 審 P2）
  */
-export function scrubReport(message: string, stack: string): ScrubbedReport {
+export function scrubReport(message: string, stack: string, code = ''): ScrubbedReport {
   // iOS 內嵌 script 的 stack 會帶整個頁面網址（含 LINE 憑證）；非 Error 的 rejection 也可能夾帶。
+  const clean = (text: string): string => scrubSecrets(dropCutTail(text)).slice(0, TEXT_LIMIT);
   return {
-    errorMessage: scrubSecrets(message).slice(0, TEXT_LIMIT),
-    errorStack: scrubSecrets(stack).slice(0, TEXT_LIMIT),
+    // 不像錯誤代碼的整個不留。
+    errorCode: code.length <= 64 && CODE_RE.test(code) ? code : '***',
+    errorMessage: clean(message),
+    errorStack: clean(stack),
     ...readLocation(),
   };
 }

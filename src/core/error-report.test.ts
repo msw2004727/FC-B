@@ -429,12 +429,14 @@ describe('error-report', () => {
       ['(https://a.test/?code=A):3:4 next', '(https://a.test/?code=***):3:4 next'],
       ['load(https://a.test/?code=A), then retry (2)', 'load(https://a.test/?code=***), then retry (2)'],
       ["fetch('https://a.test/?code=A') failed: x(1)", "fetch('https://a.test/?code=***') failed: x(1)"],
-      ["open 'https://a.test/?code=' and 'b'", "open 'https://a.test/?code=***' and 'b'"],
+      ["open 'https://a.test/?code=' and 'b'", "open 'https://a.test/?code='***'"],
       ['see (https://a.test/?code=A).\nNext line', 'see (https://a.test/?code=***).\nNext line'],
-      ["at f (https://a.test/?utm_campaign='26%20A:3:4)\nat g ('x')", "at f (https://a.test/?utm_campaign=***)\nat g ('x')"],
+      ["at f (https://a.test/?utm_campaign='26%20A:3:4)\nat g ('x')", "at f (https://a.test/?utm_campaign='***\nat g ('x')"],
+      ["at f (https://a.test/?utm_campaign=[TW'26:3:4)\nat g (x.js:1:2)", 'at f (https://a.test/?utm_campaign=***\nat g (x.js:1:2)'],
+      ['at f (https://a.test/?utm_campaign="26:3:4)\n    at g ("x")', 'at f (https://a.test/?utm_campaign="***\n    at g ("x")'],
       [JSON.stringify({ m: JSON.stringify({ code: 'a"b', ok: 1 }), n: 2 }), JSON.stringify({ m: JSON.stringify({ code: '***', ok: 1 }), n: 2 })],
       ['code=A; next statement', 'code=***; next statement'],
-      ['open "https://a.test/?code=" and "b" (2)', 'open "https://a.test/?code=***" and "b" (2)'],
+      ['open "https://a.test/?code=" and "b" (2)', 'open "https://a.test/?code="***" (2)'],
       ['{"url":"https://a.test/?code=","ok":1}', '{"url":"https://a.test/?code=***","ok":1}'],
       [JSON.stringify({ m: '{"url":"https://a.test/?code=","ok":1}' }), JSON.stringify({ m: '{"url":"https://a.test/?code=***","ok":1}' }).replace('***\\', '***')],
       ['password="!TEST" next (1)', 'password="***" next (1)'],
@@ -449,6 +451,75 @@ describe('error-report', () => {
     });
   });
 
+  describe('每個要遮的欄位各自處理', () => {
+    const AFTER = ['!', '?', '。', '，', '！', '」', '-', '/', '=', ' ', '.', '~', 'x'];
+    it.each(AFTER)('空的網址參數、結尾引號後面接 %s，再接別的欄位', (next) => {
+      for (const quote of ['"', "'"]) {
+        const text = `open ${quote}https://a.test/?code=${quote}${next} login failed. access_token=${quote}VAL_1 VAL_2${quote}, state=${quote}VAL_3${quote}`;
+        expect(scrubSecrets(text)).not.toContain('VAL_');
+        expect(scrubSecrets(JSON.stringify({ m: text }))).not.toContain('VAL_');
+      }
+    });
+
+    it.each([
+      ['物件從引號中間開始', `code="! x. state={"a":"VAL_1 b","c":["VAL_2"]} end`],
+      ['落單的引號把陣列切斷', `code=[it's state={"a":"it's] VAL_1","b":"VAL_2"} end`],
+      ['參數值裡有雙引號', '?code=a"VAL_1&tab=2'],
+      ['角括號', '?code=<VAL_1>&tab=2'],
+      ['分號後面像另一個參數', '?code=a;VAL_1=b&tab=2'],
+      ['結尾引號後面直接接字', '"code":"a"VAL_1"'],
+      ['單引號、以空白開頭', "?code=' VAL_1'"],
+      ['前面是斜線或逗號', '/x/code=VAL_1 a,code=VAL_2'],
+      ['沒加引號的鍵', "{ access_token: 'VAL_1', password: VAL_2, code: 'VAL_3 b' }"],
+      ['整段編碼過的 JSON', encodeURIComponent('{"tab":1,"code":"VAL_1","state":"VAL_2"}')],
+      ['俱樂部邀請', '/teams/t1?sgi=VAL_1.VAL_2 x'],
+    ])('%s', (_name, text) => {
+      expect(text).toContain('VAL_1');
+      expect(scrubSecrets(text)).not.toContain('VAL_');
+    });
+
+    it('記分邀請：兩段一起才算，編碼過的也算；一般的 c= 與 i= 照留', () => {
+      const code = 'VAL_1'.padEnd(22, '-x');
+      const url = `https://a.test/competitions/c1/invite#i=iv_1&c=${code}`;
+      const inner = encodeURIComponent(url);
+      for (const text of [url, inner, encodeURIComponent(inner)]) {
+        expect(scrubSecrets(`at f (${text}:3:4)`)).not.toContain('VAL_1');
+        expect(scrubSecrets(`at f (${text}:3:4)`)).toMatch(/iv_1.*[*]{3}:3:4[)]$/);
+      }
+      expect(scrubSecrets('?i=5&c=red a c=3')).toBe('?i=5&c=red a c=3');
+    });
+
+    it('沒加引號的一般代碼與行號照留', () => {
+      const text = 'status code: 500. code: permission-denied, state: open, key: x at main.key:3:4) code: MODULE_LOAD_FAILED';
+      expect(scrubSecrets(text)).toBe(text);
+    });
+
+    it('隨機組合：輸出不含任何要遮的值', () => {
+      const lead = ['', '!', ' ', '. ', '(', '[', '{', "'", '、', '。', ',', '):3', ':', ';', '-', '~', '<', '?', '「'];
+      let seed = 11;
+      const rnd = (n: number): number => (seed = (seed * 48271) % 2147483647) % n;
+      const pick = <T>(list: readonly T[]): T => list[rnd(list.length)]!;
+      const value = (): string => `${pick(lead)}VAL_1${pick(lead)}${rnd(2) ? 'VAL_1' : ''}`;
+      /** 沒加引號的網址參數值：不能有空白與雙引號。 */
+      const bare = (): string => value().replace(/[ "]/g, '');
+      const quoted = (quote: string): string => `${quote}${value().replaceAll("'", '')}${quote}`;
+      const json = (): string => JSON.stringify([{ code: value(), n: 1 }, { state: [`a"${value()}`], utm_id: value() }]);
+      const key = (): string => pick(['code', 'state', 'access_token', 'utm_source', 'fbclid', 'sgi', 'password']);
+      const parts = [
+        () => `?${key()}=${bare()}&tab=2`, () => `${key()}=${quoted('"')}`, () => `${key()}=${quoted("'")}`,
+        () => `"https://a.test/?${key()}=${encodeURIComponent(value())}"`, () => `(https://a.test/?${key()}=${bare()}:3:4)`,
+        () => encodeURIComponent(`https://a.test/?${key()}=${bare()}&x=1`), json, () => JSON.stringify(json()), () => encodeURIComponent(json()),
+        () => `"https://a.test/?${key()}="`, () => `'https://a.test/?${key()}='`,
+        () => 'plain "q" text', () => "it's", () => 'say "', () => pick(['!', '?', '。', '，', '！', ', and ', ')', ']', '}', '\\', '\n', '\nat g (x.js:1:2)\n']),
+      ];
+      for (let i = 0; i < 20_000; i += 1) {
+        const text = Array.from({ length: 1 + rnd(6) }, () => pick(parts)()).join(pick(['', ' ', '\n']));
+        const clean = scrubSecrets(text);
+        if (clean.includes('VAL_1')) expect({ text, clean }).toBeNull();
+      }
+    });
+  });
+
   it('原本會遮的輸入結果一字不差', () => {
     // 改寫成逐欄掃描之前的寫法，當對照。
     const words = 'token|code|state|secret|challenge|client_id|password|key|handoff';
@@ -457,9 +528,9 @@ describe('error-report', () => {
     const before = (text: string): string =>
       text.replace(inText, '$1***').replace(inJson, '$1***').replace(/eyJ[\w-]{8,}\.[\w.-]+/g, '***');
     for (const text of [
-      '', 'plain text', 'code=A', 'x code=A y', '?code=A&state=B&tab=2', '#access_token=A;id_token=B', "'key=A' (state=B) \"secret=C\"",
+      '', 'plain text', 'code=A', 'x code=A y', '?code=A&state=B&tab=2', "'key=A' (state=B) \"secret=C\"",
       '?code=A?b(c&x=1', '?code=&state=', '?CODE=A&Client_Id=B', 'at f (https://a.test/?code=A:3:4)\nat g (https://a.test/x.js:1:2)',
-      '?x-code=A&my.token=B&oauth%20key=C', '?codec=h264&tokens=5&stateful=1&codes=2', 'path/code=A', 'a,code=A', 'keyboard=1 monkey=2',
+      '?x-code=A&my.token=B&oauth%20key=C', '?codec=h264&tokens=5&stateful=1&codes=2', 'keyboard=1 monkey=2',
       '?code=A%26b%3Dc', 'a = b, state = 3', '{"access_token":"A","api.key" : "B","ok":1}', '{"code":"b":"c"}', '{"a":"code":"x"}', '{"a":"b","code":"","c":"d"}',
       '{"msg":"say hi","key":"A"', '"code":  "A', 'eyJhbGciOiJIUzI1NiJ9.abc.def', '?t=eyJhbGciOiJIUzI1NiJ9.abc&code=A',
       '分類=中文&code=中文值 結束', 'https://a.test/events/abc?tab=2#top',
@@ -489,6 +560,11 @@ describe('error-report', () => {
     ['很多點、憑證開頭在最後', (n: number) => `${'a.'.repeat(20 * n)}eyJ`],
     ['每行一個沒關的括號', (n: number) => '?code=[a\nat f '.repeat(n)],
     ['括號後很多數字', (n: number) => `?code=${'):1:2'.repeat(3 * n)}x`],
+    ['很多連在一起的參數', (n: number) => 'code='.repeat(4 * n)],
+    ['很多沒關的引號值', (n: number) => 'code="a '.repeat(2 * n)],
+    ['很多不同層的引號', (n: number) => `code="a code='b code=${'\\'}"c `.repeat(n)],
+    ['邀請連結的開頭', (n: number) => 'i=iv_a&'.repeat(3 * n)],
+    ['很多沒關的物件', (n: number) => 'code={"a '.repeat(2 * n)],
   ])('很長的字串也很快處理完：%s', (_name, make) => {
     // 約 1 萬多字；一次掃描不到幾毫秒，上限放寬到幾百倍，機器慢也不會誤判（重複回頭比對要幾十秒）。
     const text = make(2_000);
@@ -550,9 +626,9 @@ describe('error-report', () => {
 
       reportClientError('error', new Error('open ?code=RAW_VALUE'));
       reportClientError('boot', new Error('open ?code=RAW_VALUE'));
-      await waitForWrites(1);
+      await waitForWrites(2);
       await drain();
-      expect(mockAddDoc.mock.calls.map((call) => (call[1] as { errorMessage: string }).errorMessage)).toEqual(['open ?code=***']);
+      expect(mockAddDoc.mock.calls.map((call) => (call[1] as { errorMessage: string }).errorMessage)).toEqual(['open ?code=***', 'open ?code=***']);
       expect(everything()).not.toContain('RAW_VALUE');
     });
 
@@ -583,6 +659,100 @@ describe('error-report', () => {
       reportClientError('error', { code: 'big', message: JSON.stringify({ code: 'RAW_VALUE'.repeat(100_000) }) });
       await waitForWrites(2);
       expect(everything()).not.toContain('RAW');
+    });
+
+    it('很長的原文剛好切在憑證中間：最後那一截不留', async () => {
+      currentUser = { uid: 'u1', displayName: '小明' };
+      for (const pad of [19_960, 19_970, 19_979]) {
+        reportClientError(`cut-${pad}`, new Error(`?code=${'x'.repeat(pad)}&next=eyJRAWabcdefgh.RAW.RAW`));
+      }
+      await waitForWrites(3);
+      expect(everything()).not.toMatch(/RAW|eyJ/);
+    });
+
+    it('同時很多則只差在被遮掉的值：不擠掉後面別的錯誤', async () => {
+      currentUser = { uid: 'u1', displayName: '小明' };
+      for (let i = 0; i < 8; i += 1) reportClientError('error', new Error(`open ?code=RAW${i}`));
+      reportClientError('error', new Error('other'));
+      await waitForWrites(2);
+      await drain();
+      expect(mockAddDoc.mock.calls.map((call) => (call[1] as { errorMessage: string }).errorMessage)).toEqual(['open ?code=***', 'other']);
+      expect(JSON.parse(localStorage.getItem('fcb:errlog-budget') || '[]')).toHaveLength(2);
+    });
+
+    it('一次湧入很多則：等待的有上限，寫入仍是每小時 5 筆', async () => {
+      currentUser = { uid: 'u1', displayName: '小明' };
+      for (let i = 0; i < 500; i += 1) reportClientError('error', new Error(`burst-${i}`));
+      await waitForWrites(5);
+      await drain();
+      expect(mockAddDoc).toHaveBeenCalledTimes(5);
+      expect(scrub.order.length).toBeLessThanOrEqual(20);
+    });
+
+    it('一直載不到：同一頁試到上限就停', async () => {
+      mockGetFirebase.mockRejectedValue(new Error('chunk missing'));
+      for (let i = 0; i < 60; i += 1) {
+        reportClientError('error', new Error('loop'));
+        await drain();
+      }
+      expect(mockGetFirebase.mock.calls.length).toBeLessThanOrEqual(20);
+    });
+
+    it('前面 1,500 字相同、後面不同：遮完不同就各寫一筆', async () => {
+      currentUser = { uid: 'u1', displayName: '小明' };
+      for (const tab of [1, 2]) reportClientError('error', new Error(`?code=${'x'.repeat(1_500)}&tab=${tab}`));
+      await waitForWrites(2);
+      expect(mockAddDoc.mock.calls.map((call) => (call[1] as { errorMessage: string }).errorMessage)).toEqual(['?code=***&tab=1', '?code=***&tab=2']);
+    });
+
+    it('還沒登入時沒寫成的，登入後再發生就會寫', async () => {
+      reportClientError('error', new Error('early'));
+      await vi.waitFor(() => expect(mockGetFirebase).toHaveBeenCalled());
+      await drain();
+      currentUser = { uid: 'u1', displayName: '小明' };
+      reportClientError('error', new Error('early'));
+      await waitForWrites(1);
+    });
+
+    it.each([
+      '', 'permission-denied', 'auth/popup-closed-by-user', 'functions/failed-precondition', 'MODULE_LOAD_FAILED', 'Already-Exists',
+      'event.edit_all', 'L16', 'ERR_NETWORK', 'firestore-indexeddb-transient', 'ENOTFOUND', '500',
+    ])('錯誤代碼「%s」原樣寫入', async (code) => {
+      currentUser = { uid: 'u1', displayName: '小明' };
+      reportClientError('error', { code, message: 'm' });
+      await waitForWrites(1);
+      expect(mockAddDoc.mock.calls[0]?.[1]).toMatchObject({ errorCode: code });
+    });
+
+    it.each(['access_token=RAW', 'RAW a b', 'https://a.test/?x=RAW', 'aB3dRAW9xYz2', `${'RAW'.repeat(40)}`, 'ce_1798513803352_RAW'])('不是代碼格式「%s」只留 ***', async (code) => {
+      currentUser = { uid: 'u1', displayName: '小明' };
+      reportClientError('error', { code, message: 'm' });
+      await waitForWrites(1);
+      expect(mockAddDoc.mock.calls[0]?.[1]).toMatchObject({ errorCode: '***' });
+      expect(everything()).not.toContain('RAW');
+    });
+
+    it('頁面路徑裡編碼過的參數、俱樂部邀請與記分邀請網址', async () => {
+      currentUser = { uid: 'u1', displayName: '小明' };
+      for (const path of ['/events/abc%3Fcode%3DRAW', '/teams/t1?sgi=RAW.RAW', '/competitions/c/invite#i=iv_1&c=RAWRAWRAWRAWRAWRAWRAWR']) {
+        window.history.replaceState(null, '', path);
+        reportClientError(path.slice(0, 6), new Error('boom'));
+        await drain();
+      }
+      await waitForWrites(3);
+      expect(mockAddDoc.mock.calls[0]?.[1]).toMatchObject({ page: '/events/abc%3Fcode%3D***' });
+      expect(everything()).not.toContain('RAW');
+    });
+
+    it('載入診斷只留檔名，不留後面的參數', async () => {
+      currentUser = { uid: 'u1', displayName: '小明' };
+      vi.spyOn(performance, 'getEntriesByType').mockReturnValue([
+        { name: `${location.origin}/assets/a.js?code=RAW` }, { name: `${location.origin}/assets/b.css#RAW` },
+      ] as unknown as PerformanceEntryList);
+      reportClientError('error', new TypeError('Importing a module script failed.'));
+      await waitForWrites(1);
+      const { diag } = mockAddDoc.mock.calls[0]?.[1] as { diag: string };
+      expect((JSON.parse(diag) as { assets: { f: string }[] }).assets.map((item) => item.f)).toEqual(['a.js', 'b.css']);
     });
 
     it('只差在被遮掉的值：遮完是同一則，只寫一次、只扣一次額度', async () => {

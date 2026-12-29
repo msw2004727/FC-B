@@ -95,6 +95,23 @@ describe('接續程式下載中', () => {
     expect(location.search).toBe('');
   });
 
+  it.each([
+    ['已過期', () => Date.now() - 11 * 60_000],
+    ['未來的時間', () => Date.now() + 60_000],
+  ])('記號%s：接續程式載入後才處理或取消登入，也不存進本機', async (_name, value) => {
+    for (const cancel of [false, true]) {
+      go(`/?fcbCreate=${value()}`);
+      const view = await mount();
+      await act(async () => { mocks.waiting.splice(0).forEach((ok) => ok()); });
+      if (cancel) window.dispatchEvent(new CustomEvent('fcb:create-void'));
+      await act(async () => { await vi.advanceTimersByTimeAsync(600); });
+      expect(entry.formOpen).toBe(false);
+      expect(location.search).toBe('');
+      expect(localStorage.getItem(USED)).toBeNull();
+      view.unmount();
+    }
+  });
+
   it('有效的記號：離開首頁後記成用過', async () => {
     const value = String(Date.now() - 1000);
     go(`/?fcbCreate=${value}`);
