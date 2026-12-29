@@ -31,6 +31,9 @@ import type { Functions } from 'firebase/functions';
 import { readAuthHint } from './auth-hint';
 import { FIREBASE_CONFIG } from './firebase-config';
 
+/** 錯誤紀錄的遮蔽放在這個檔裡一起載入，原因見 error-scrub.ts 開頭。 */
+export { scrubReport } from '@/core/error-scrub';
+
 /** 第一段：app＋firestore（首頁資料路徑只需要這兩個）。 */
 export interface FirebaseCoreContext {
   app: FirebaseApp;

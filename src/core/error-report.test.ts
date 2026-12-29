@@ -16,7 +16,12 @@ vi.mock('firebase/firestore', () => ({
   serverTimestamp: vi.fn(() => ({ __serverTimestamp: true })),
 }));
 
-vi.mock('@/data/firebase', () => ({
+const scrub = vi.hoisted(() => ({ missing: false }));
+vi.mock('@/data/firebase', async () => ({
+  // missing：模擬遮蔽段沒載到（舊檔、空值）。
+  get scrubReport() {
+    return scrub.missing ? undefined : realScrubReport;
+  },
   getFirebase: vi.fn(async () => ({
     auth: { currentUser },
     db: fakeDb,
@@ -29,11 +34,9 @@ import { addDoc, collection, serverTimestamp } from 'firebase/firestore';
 import {
   _resetErrorReporterForTest,
   installErrorReporter,
-  redactHash,
-  redactUrl,
   reportClientError,
-  scrubSecrets,
 } from './error-report';
+import { redactHash, redactUrl, scrubReport as realScrubReport, scrubSecrets } from './error-scrub';
 import { _resetLeavingForTest, markLeaving } from './leaving';
 import { isModuleLoadFailure, moduleLoadFailedError } from './module-load-error';
 
@@ -59,6 +62,7 @@ describe('error-report', () => {
 
   beforeEach(() => {
     _resetErrorReporterForTest();
+    scrub.missing = false;
     localStorage.clear();
     sessionStorage.clear();
     currentUser = null;
@@ -460,6 +464,68 @@ describe('error-report', () => {
     const from = performance.now();
     scrubSecrets(text);
     expect(performance.now() - from).toBeLessThan(2_000);
+  });
+
+  describe('遮蔽在寫入前才做', () => {
+    const everything = (): string => JSON.stringify([
+      mockAddDoc.mock.calls, warn.mock.calls.map((call: unknown[]) => call.map(String)), { ...localStorage }, { ...sessionStorage },
+    ]);
+
+    it('遮蔽段沒載到：整筆不寫、不扣額度，原文不出現在 console 與本機儲存', async () => {
+      currentUser = { uid: 'u1', displayName: '小明' };
+      scrub.missing = true;
+      reportClientError('error', new Error('open ?code=RAW_VALUE'));
+      await vi.waitFor(() => expect(warn).toHaveBeenCalled());
+      await drain();
+      expect(mockAddDoc).not.toHaveBeenCalled();
+      expect(localStorage.getItem('fcb:errlog-budget')).toBeNull();
+      expect(everything()).not.toContain('RAW_VALUE');
+
+      scrub.missing = false;
+      reportClientError('error', new Error('another ?code=RAW_VALUE'));
+      await waitForWrites(1);
+      expect(everything()).not.toContain('RAW_VALUE');
+    });
+
+    it('資料庫程式檔載不到：不寫、不扣額度，原文不外流', async () => {
+      mockGetFirebase.mockRejectedValue(new Error('chunk missing'));
+      reportClientError('error', new Error('open ?code=RAW_VALUE'));
+      await vi.waitFor(() => expect(warn).toHaveBeenCalled());
+      expect(mockAddDoc).not.toHaveBeenCalled();
+      expect(localStorage.getItem('fcb:errlog-budget')).toBeNull();
+      expect(everything()).not.toContain('RAW_VALUE');
+    });
+
+    it('先遮再截斷：值跨過 1,500 字也不留', async () => {
+      currentUser = { uid: 'u1', displayName: '小明' };
+      const err = new Error(`${'a '.repeat(740)}?code=${'RAW_VALUE'.repeat(100)}&tab=2`);
+      err.stack = `${'b '.repeat(740)}?state=${'RAW_VALUE'.repeat(100)}`;
+      reportClientError('error', err);
+      await waitForWrites(1);
+      const payload = mockAddDoc.mock.calls[0]?.[1] as Record<string, unknown>;
+      expect(payload.errorMessage).toBe(`${'a '.repeat(740)}?code=***&tab=2`);
+      expect(everything()).not.toContain('RAW');
+    });
+
+    it('很長的原文只留前面一段，切在值中間也照遮', async () => {
+      currentUser = { uid: 'u1', displayName: '小明' };
+      const text = `?code=${'RAW_VALUE'.repeat(2_000)}&x=${'y'.repeat(1_990)}&state=RAW_VALUE${'z'.repeat(1_000_000)}`;
+      reportClientError('error', new Error(text));
+      reportClientError('error', { code: 'big', message: JSON.stringify({ code: 'RAW_VALUE'.repeat(100_000) }) });
+      await waitForWrites(2);
+      expect(everything()).not.toContain('RAW');
+    });
+
+    it('只差在被遮掉的值：遮完是同一則，只寫一次、只扣一次額度', async () => {
+      currentUser = { uid: 'u1', displayName: '小明' };
+      for (const value of ['A1', 'A2', 'A3']) reportClientError('error', new Error(`open ?code=${value}`));
+      await waitForWrites(1);
+      await drain();
+      reportClientError('error', new Error('open ?code=***'));
+      await drain();
+      expect(mockAddDoc).toHaveBeenCalledTimes(1);
+      expect(JSON.parse(localStorage.getItem('fcb:errlog-budget') || '[]')).toHaveLength(1);
+    });
   });
 
   it('非 Error 的 rejection 物件與開頭就是憑證的字串也遮掉', async () => {
