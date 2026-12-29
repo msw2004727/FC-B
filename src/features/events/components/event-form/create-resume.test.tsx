@@ -590,7 +590,7 @@ describe('複審補上的情況', () => {
     mocks.loadForm.mockRejectedValue(new Error('chunk'));
     const value = await guestPress();
     await become(full());
-    await tick(1000);
+    await tick(35_000); // 等重載時不受 30 秒下載期限影響
     expect(mark()).toBe(value);
     expect(mocks.show).not.toHaveBeenCalled();
     await act(async () => { cancelled(); });

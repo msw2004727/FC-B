@@ -204,21 +204,6 @@ describe('claim', () => {
     expect(callFn.mock.calls.length).toBe(count + 1);
   });
 
-  it('等待中關掉視窗不通知；逾時畫面按取消才通知首頁不再接續開團', async () => {
-    const heard = vi.fn();
-    window.addEventListener('fcb:create-void', heard);
-    callFn.mockRejectedValue(codeError('functions/not-found'));
-    await beginClaim();
-    handlers().onClose();
-    expect(heard).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(5 * 60 * 1000);
-    expect(lastView()).toEqual({ kind: 'timeout' });
-    expect(heard).not.toHaveBeenCalled();
-    handlers().onClose();
-    expect(heard).toHaveBeenCalledTimes(1);
-    window.removeEventListener('fcb:create-void', heard);
-  });
-
   it('not-found 到 5 分鐘顯示逾時並清掉 pending，之後不再打', async () => {
     callFn.mockRejectedValue(codeError('functions/not-found'));
     await beginClaim();

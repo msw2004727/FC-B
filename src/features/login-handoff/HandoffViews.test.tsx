@@ -99,12 +99,17 @@ describe('等待框', () => {
 
   it('⑥ 逾時：重新登入＝onRestart，取消＝onClose', () => {
     const h = waitHandlers();
+    const heard = vi.fn();
+    window.addEventListener('fcb:create-void', heard);
     render(<WaitScreen view={{ kind: 'timeout' }} handlers={h} />);
     expect(screen.getByText('登入已逾時')).toBeTruthy();
     fireEvent.click(screen.getByText('重新登入'));
     expect(h.onRestart).toHaveBeenCalledOnce();
+    expect(heard).not.toHaveBeenCalled();
     fireEvent.click(screen.getByText('取消'));
     expect(h.onClose).toHaveBeenCalledOnce();
+    expect(heard).toHaveBeenCalledOnce(); // 首頁不再接續開團
+    window.removeEventListener('fcb:create-void', heard);
   });
 
   it('英文介面切換文案', async () => {

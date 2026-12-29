@@ -149,7 +149,7 @@ function run({ deps, mark, bootHref, onGuest }: Plan): CreateJob {
   let dataSince = 0;
   let closingSince = 0;
   let preparingSince = 0;
-  let prepared: 'no' | 'loading' | 'yes' = 'no';
+  let prepared: 'no' | 'loading' | 'reloading' | 'yes' = 'no';
   let over = false;
   let resolve!: (opened: boolean) => void;
   const done = new Promise<boolean>((ok) => { resolve = ok; });
@@ -277,6 +277,7 @@ function run({ deps, mark, bootHref, onGuest }: Plan): CreateJob {
           if (!lingerUntil && !over) step();
         },
         async () => {
+          prepared = 'reloading';
           // 正在整頁重新載入：記號留著，載好再接續；重載取消才算失敗。
           await waitForChunkReloadCancelled();
           if (!lingerUntil && !over) { deps.fail(); voidNow(); }
@@ -284,7 +285,7 @@ function run({ deps, mark, bootHref, onGuest }: Plan): CreateJob {
       );
       return;
     }
-    if (prepared === 'loading') return;
+    if (prepared !== 'yes') return;
 
     if (mark !== null) {
       // 彈窗畫出來之前網址記號已拿掉，另外留一個標記讓自動彈窗讓路。
