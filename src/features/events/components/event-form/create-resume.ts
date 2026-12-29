@@ -82,6 +82,12 @@ function kill(value: string, shared = true): void {
   }
 }
 
+/** 首頁寫的記號：13 位數的毫秒時間，而且還在期限內。 */
+function isFresh(value: string): boolean {
+  const age = Date.now() - Number(value);
+  return /^\d{13}$/.test(value) && age >= 0 && age <= TTL_MS;
+}
+
 function marks(): string[] {
   return new URLSearchParams(location.search).getAll(PARAM);
 }
@@ -339,7 +345,7 @@ function run({ deps, mark, bootHref, ad = null, onGuest }: Plan): CreateJob {
 if (typeof window !== 'undefined') {
   window.addEventListener(VOID_EVENT, () => {
     // 網址上的記號一併作廢（可能還沒有人在等它）。
-    for (const value of marks()) kill(value);
+    for (const value of marks()) if (isFresh(value)) kill(value);
     for (const voidNow of jobs) voidNow();
     if (marks().length) rewriteMark(null);
   });
@@ -386,7 +392,7 @@ export function startFromLanding(deps: CreateJobDeps): CreateJob | null {
 /** 還沒接手就離開了首頁：那個網址上的記號作廢，按返回回來也不再接續。轉交頁不動。 */
 export function voidMarks(href: string, bootHref: string): void {
   if (hasHandoffParam(href) || hasHandoffParam(bootHref)) return;
-  for (const value of new URL(href).searchParams.getAll(PARAM)) kill(value);
+  for (const value of new URL(href).searchParams.getAll(PARAM)) if (isFresh(value)) kill(value);
 }
 
 /** 首頁開頁時網址帶著記號。 */

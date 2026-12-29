@@ -21,7 +21,8 @@ const SECRET_PARAM_RE = new RegExp(`${SECRET_WORDS}|utm_`, 'i');
 const SECRET_KEY_RE = new RegExp(`(?:${SECRET_WORDS})$|utm_`, 'i');
 /** 參數名的邊界：編碼過（可多重）的 ? & # ; =、`"鍵": ` 的引號到冒號、其他符號。 */
 const MARK_RE = /%(?:25)*(?:2[36]|3[BDF])|\\{0,31}["']\s*:\s*|:\s*|[^\w.%-]/gi;
-const JWT_RE = /eyJ[\w-]{8,}\.[\w.-]+/g;
+/** 結尾引號後面會接的字。 */
+const ENDS_RE = /[\s,;:.)\]}>"'\\]/;
 
 /** 還原參數名裡編碼過（可多重）的字元。 */
 function decodeKey(key: string): string {
@@ -43,18 +44,31 @@ function quotedEnd(text: string, from: number, open: string): number {
   return from;
 }
 
+/** JWT 形狀（eyJ 開頭、至少 11 字、接點再接字）從 eyJ 起整段遮掉。每段連續字元只往前看一次。 */
+function scrubJwt(text: string): string {
+  return text.replace(/[\w.-]+/g, (run) => {
+    let head = run.indexOf('eyJ');
+    for (let at = 0, dot; head >= 0 && (dot = run.indexOf('.', at)) >= 0; at = dot + 1) {
+      if (head < at) head = run.indexOf('eyJ', at);
+      if (head >= 0 && dot - head >= 11 && dot + 1 < run.length) return `${run.slice(0, head)}***`;
+    }
+    return run;
+  });
+}
+
 /**
  * 沒有引號的值到哪裡。param＝網址參數：括號、單引號、分號可能是值的一部分，後面接著一般文字或下一個參數才算結束；
- * 否則是物件、陣列（含巢狀）或數字、布林、null。
+ * 否則是物件、陣列（含巢狀）或數字、布林、null。括號沒有關時最多到下一行堆疊（at …）之前。
  */
 function valueEnd(text: string, from: number, param: boolean): number {
-  const stop = param ? /[()';&#\s"<>]/g : /[[{]/.test(text[from]!) ? /\\{0,31}["']|[[\]{}]/g : /[,}\]\s]/g;
-  const closing = /[)'\]}]{1,9}(?::\d|[.,:!?]*(?:\s|$))|;(?:[\w.%-]*=|\s|$)/y;
+  const stop = param ? /[()';&#\s"<>]/g : /[[{]/.test(text[from]!) ? /\\{0,31}["']|[[\]{}]|\n\s{0,31}at /g : /[,}\]\s]/g;
+  const closing = /[)'\]}]{1,9}(?::\d{1,7}:\d{1,7}[)'\]}]{0,9})?[.,:!?]*(?:\s|$)|;(?:[\w.%-]*=|\s|$)/y;
   let depth = 0;
   stop.lastIndex = from;
   for (let m; (m = stop.exec(text));) {
     const [mark] = m;
     closing.lastIndex = m.index;
+    if (mark[0] === '\n' && !param) return m.index;
     if (/[([{]/.test(mark)) depth += 1;
     else if (depth && /[)\]}]/.test(mark)) {
       if (!(depth -= 1) && !param) return stop.lastIndex;
@@ -72,11 +86,20 @@ export function scrubSecrets(text: string): string {
   let out = '';
   let last = 0;
   let start = 0;
+  /** 還沒關的引號（含前面的反斜線）；用來分辨網址後面的引號是結尾，還是值的開頭。 */
+  let wrap = '';
   // MARK_RE 找到底會自己歸零，不必先重設。
   for (let m; (m = MARK_RE.exec(text));) {
     const [mark] = m;
     const before = text[start - 1] ?? ' ';
     const key = text.slice(start, m.index);
+    if (mark === '\n') wrap = '';
+    else if (mark === '"' || mark === "'") {
+      const [quote] = /\\{0,31}["']$/.exec(text.slice(Math.max(0, m.index - 31), m.index + 1))!;
+      // 看前後的字分辨開頭或結尾，不靠數成對：前面只要有一個落單的引號，數的就全反了。
+      if (/[\s([{,:=]/.test(text[m.index - quote.length] ?? ' ') && !ENDS_RE.test(text[m.index + 1] ?? ' ')) wrap = quote;
+      else if (wrap === quote) wrap = '';
+    } else if (/["']/.test(mark)) wrap = '';
     const param = /=|D$/i.test(mark);
     let from = MARK_RE.lastIndex;
     start = from;
@@ -84,9 +107,12 @@ export function scrubSecrets(text: string): string {
     if (isSecretKey(key) && (param ? !/[/,]/.test(before) : /:/.test(mark) && (mark[0] !== ':' || /utm_|clid|ad$/i.test(key)))) {
       const [open] = /^\\{0,31}["']/.exec(text.slice(from, from + 32)) || [];
       let end = from;
-      // 網址裡的單引號是值的一部分，不當成一對引號。
-      if (open && (!param || (/["\s(]/.test(before + open) && /[\w%]/.test(text[from + open.length]!)))) end = quotedEnd(text, from += open.length, open);
-      else if (!param || /[[{]/.test(text[from]!)) end = valueEnd(text, from, false);
+      // 網址裡的單引號是值的一部分，不當成一對引號；包住整個網址的引號在這裡結束，也不是值的開頭。
+      const closes = open === wrap && ENDS_RE.test(text[from + wrap.length] ?? ' ');
+      if (open && (!param || (/["\s(]/.test(before + open) && !closes))) {
+        end = quotedEnd(text, from += open.length, open);
+        wrap = open;
+      } else if (!param || /[[{]/.test(text[from]!)) end = valueEnd(text, from, false);
       // 網址參數的值可能只是以引號或括號開頭，後面還有。
       if (param) end = valueEnd(text, end, true);
       out += `${text.slice(last, from)}***`;
@@ -95,7 +121,7 @@ export function scrubSecrets(text: string): string {
       last = MARK_RE.lastIndex = end;
     }
   }
-  return (out + text.slice(last)).replace(JWT_RE, '***');
+  return scrubJwt(out + text.slice(last));
 }
 
 function safeDecode(raw: string): string {

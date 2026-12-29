@@ -113,6 +113,9 @@ export function useCreateEventEntry(viewer: ViewerView, options?: { resume?: boo
 
   useEffect(() => {
     let alive = true;
+    /** 卸載時已經在別頁；原地重掛不算。 */
+    let left = false;
+    const homePath = location.pathname;
     if (landing || (resume && /[?&]fcbCreate=/.test(location.search))) {
       const { href: startHref, pathname } = location;
       // 用整頁載入時的網址判斷是不是登入回跳（之後回跳參數會被清掉）。
@@ -126,7 +129,7 @@ export function useCreateEventEntry(viewer: ViewerView, options?: { resume?: boo
         if (landing || currentViewer.current.uid) loadFailed();
       };
       void loadCreateResume().then((m) => {
-        if (location.pathname !== pathname) m.voidMarks(startHref, bootHref);
+        if (left || location.pathname !== pathname) m.voidMarks(startHref, bootHref);
         if (!alive) return;
         if (!job.current && location.pathname === pathname) {
           job.current = landing ? m.startFromLanding(jobDeps(null, true)) : m.resumeFromUrl(jobDeps(null, true), bootHref);
@@ -136,6 +139,7 @@ export function useCreateEventEntry(viewer: ViewerView, options?: { resume?: boo
     }
     return () => {
       alive = false;
+      left = location.pathname !== homePath;
       job.current?.dispose('leave');
       job.current = null;
       document.documentElement.removeAttribute('data-fcb-creating');

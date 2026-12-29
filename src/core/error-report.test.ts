@@ -392,6 +392,17 @@ describe('error-report', () => {
       ['沒加引號的廣告鍵', "{ utm_source: 'VAL_1', utm_id: 70011, fbclid: VAL_2, fcbAd: 'VAL_3' }"],
       ['有換行縮排的 JSON', JSON.stringify({ code: 'VAL_1', utm_id: 70011, key: { a: 'VAL_2' } }, null, 2)],
       ['被截斷的 JSON', '{"code":{"a":"VAL_1","b":["VAL_2'],
+      ['引號裡以符號開頭', 'code="!VAL_1 VAL_2" and state="(VAL_3) VAL_4"'],
+      ['引號裡以中文開頭', 'utm_content="台北 VAL_1"&utm_term="。VAL_2 x"'],
+      ['引號裡以空白或標點開頭', `code=" VAL_1" key='. VAL_2'`],
+      ['跳脫的引號、以符號開頭', JSON.stringify({ m: 'code="!VAL_1 VAL_2" x' })],
+      ['前面有別的引號', `it's "ok" name="n" code="!VAL_1 VAL_2" key=", VAL_3"`],
+      ['前面有落單的引號', 'say " (x) "https://a.test/?code=" password="VAL_1 VAL_2"'],
+      ['前面有 JSON 字串', `${JSON.stringify('[{"n":1}]')} "https://a.test/?code=" password="VAL_1 VAL_2"`],
+      ['連續兩個要遮的引號值', 'code="a!" state=", VAL_1" key=". VAL_2"'],
+      ['括號後接冒號與數字', '?utm_campaign=summer):2026VAL_1&code=b):3VAL_2&key=c):3:4VAL_3'],
+      ['括號後接兩段數字、後面還有', '?utm_campaign=a):20:30,VAL_1&code=b):1:2-VAL_2'],
+      ['網址參數是沒關的 JSON，跨行', '?code={\n  "a": "VAL_1",\n  "b": ["VAL_2"'],
     ])('%s：值整個不留', (_name, text) => {
       expect(text).toMatch(/VAL_1|7001/);
       expect(scrubSecrets(`open ${text}`)).not.toMatch(/VAL_|7001|7\.001|true/);
@@ -415,6 +426,13 @@ describe('error-report', () => {
       ["at f (https://a.test/?utm_campaign='26%20A:3:4)\nat g ('x')", "at f (https://a.test/?utm_campaign=***)\nat g ('x')"],
       [JSON.stringify({ m: JSON.stringify({ code: 'a"b', ok: 1 }), n: 2 }), JSON.stringify({ m: JSON.stringify({ code: '***', ok: 1 }), n: 2 })],
       ['code=A; next statement', 'code=***; next statement'],
+      ['open "https://a.test/?code=" and "b" (2)', 'open "https://a.test/?code=***" and "b" (2)'],
+      ['{"url":"https://a.test/?code=","ok":1}', '{"url":"https://a.test/?code=***","ok":1}'],
+      [JSON.stringify({ m: '{"url":"https://a.test/?code=","ok":1}' }), JSON.stringify({ m: '{"url":"https://a.test/?code=***","ok":1}' }).replace('***\\', '***')],
+      ['password="!TEST" next (1)', 'password="***" next (1)'],
+      ['utm_content="台北場" next', 'utm_content="***" next'],
+      ['at f (https://a.test/?utm_campaign=[TW:3:4)\nat g (x.js:1:2)', 'at f (https://a.test/?utm_campaign=***\nat g (x.js:1:2)'],
+      ['at f (https://a.test/?utm_campaign={TW:3:4)\n    at g (x.js:1:2)\n    at h', 'at f (https://a.test/?utm_campaign=***\n    at g (x.js:1:2)\n    at h'],
       ['status code: 500, state: open, key: x', 'status code: 500, state: open, key: x'],
       ['f(a) (b) [c] {d} it\'s "q" x;y', 'f(a) (b) [c] {d} it\'s "q" x;y'],
       ['{"code":"A","message":"f(a) failed","n":[1,2]}', '{"code":"***","message":"f(a) failed","n":[1,2]}'],
@@ -458,6 +476,11 @@ describe('error-report', () => {
     ['反斜線接引號', (n: number) => '\\"'.repeat(3 * n)],
     ['沒有結尾的巢狀值', (n: number) => '"code":['.repeat(n)],
     ['很多沒結尾的值', (n: number) => '"code":"a\\'.repeat(n)],
+    ['重複的憑證開頭', (n: number) => 'eyJ'.repeat(20 * n)],
+    ['重複的憑證開頭與點', (n: number) => 'eyJ.'.repeat(20 * n)],
+    ['很多點、憑證開頭在最後', (n: number) => `${'a.'.repeat(20 * n)}eyJ`],
+    ['每行一個沒關的括號', (n: number) => '?code=[a\nat f '.repeat(n)],
+    ['括號後很多數字', (n: number) => `?code=${'):1:2'.repeat(3 * n)}x`],
   ])('很長的字串也很快處理完：%s', (_name, make) => {
     // 約 1 萬多字；一次掃描不到幾毫秒，上限放寬到幾百倍，機器慢也不會誤判（重複回頭比對要幾十秒）。
     const text = make(2_000);
@@ -526,6 +549,16 @@ describe('error-report', () => {
       expect(mockAddDoc).toHaveBeenCalledTimes(1);
       expect(JSON.parse(localStorage.getItem('fcb:errlog-budget') || '[]')).toHaveLength(1);
     });
+  });
+
+  it('憑證形狀的字串：結果和原本的比對一字不差', () => {
+    const parts = ['eyJ', 'eyJ', '.', '.', 'abcdefgh', 'a', '-', '_', ' ', '/', 'eyJhbGciOiJIUzI1NiJ9'];
+    let seed = 7;
+    const pick = (): string => parts[(seed = (seed * 48271) % 2147483647) % parts.length]!;
+    for (let i = 0; i < 5_000; i += 1) {
+      const text = Array.from({ length: 1 + (i % 12) }, pick).join('');
+      expect(scrubSecrets(text)).toBe(text.replace(/eyJ[\w-]{8,}\.[\w.-]+/g, '***'));
+    }
   });
 
   it('非 Error 的 rejection 物件與開頭就是憑證的字串也遮掉', async () => {
