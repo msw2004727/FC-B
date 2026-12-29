@@ -264,7 +264,8 @@ describe('HomePage 冷啟動：橫幅 REST 讀取', () => {
     // REST 已經失敗並結算：畫面仍是原本的骨架（沒有 hero、沒有錯誤訊息），也沒有寫快照。
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(container.querySelector('.skeleton-slide')).not.toBeNull();
-    expect(container.querySelector('.banner-fixed-content')).toBeNull();
+    expect(container.querySelector('.banner-copy h2')).toBeNull();
+    expect(container.querySelector('.banner-find-btn')).not.toBeNull();
     expect(snapshotIds()).toBeNull();
     // 沒有任何和這次讀取有關的 console.error／warn（其他元件自己的紀錄不在此限）。
     expect(aboutRest(errorSpy)).toEqual([]);

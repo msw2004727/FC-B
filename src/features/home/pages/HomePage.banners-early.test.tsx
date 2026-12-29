@@ -206,7 +206,8 @@ describe('HomePage 接手 index.html 提早發出的橫幅請求', () => {
     await flush();
 
     expect(container.querySelector('.skeleton-slide')).not.toBeNull();
-    expect(container.querySelector('.banner-fixed-content')).toBeNull();
+    expect(container.querySelector('.banner-copy h2')).toBeNull();
+    expect(container.querySelector('.banner-find-btn')).not.toBeNull();
     expect(snapshotIds()).toBeNull();
     expect(aboutRest(errorSpy)).toEqual([]);
     expect(aboutRest(warnSpy)).toEqual([]);

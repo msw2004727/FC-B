@@ -15,6 +15,7 @@
 .banner-slide.skeleton-slide { padding: 0; }
 .banner-slide.skeleton-slide::after { display: none; }
 .banner-skeleton { position: absolute; inset: 0; border-radius: var(--radius); }
+.skeleton-slide .banner-skeleton { background: #0f172a; }
 .banner-img-placeholder { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: .75rem; font-weight: 600; color: var(--text-muted); font-family: monospace; z-index: 0; }
 .banner-slide::after { content:''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(2,6,23,.78), rgba(2,6,23,.42) 48%, rgba(2,6,23,.08)); }
 .banner-arrow { display: none !important; visibility: hidden !important; width: 0 !important; height: 0 !important; padding: 0 !important; border: 0 !important; overflow: hidden !important; }

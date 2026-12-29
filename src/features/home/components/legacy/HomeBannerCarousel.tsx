@@ -420,96 +420,95 @@ export function HomeBannerCarousel({
         onClick={() => goToBanner(activeIndex + 1)}
       />
 
-      {firstBanner && (
-        <div
-          class="banner-content banner-fixed-content"
-          style={`--banner-title-color:${fixedTitleColor};--banner-subtitle-color:${fixedSubtitleColor}`}
-        >
-          {!isIosApp() && (
+      {/* 按鈕不等橫幅資料：還沒讀到、讀取失敗或快照到期時也要能按；標題與說明才是橫幅的內容。 */}
+      <div
+        class="banner-content banner-fixed-content"
+        style={`--banner-title-color:${fixedTitleColor};--banner-subtitle-color:${fixedSubtitleColor}`}
+      >
+        {!isIosApp() && (
+          <button
+            class="banner-nearby-activity-btn"
+            type="button"
+            aria-disabled="false"
+            title={lt('尋找附近活動')}
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              onOpenNearbyMap(e);
+            }}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.1"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M9 18l-6 3V6l6-3 6 3 6-3v15l-6 3-6-3Z" />
+              <path d="M9 3v15" />
+              <path d="M15 6v15" />
+            </svg>
+            <span>{lt('尋找附近活動')}</span>
+          </button>
+        )}
+        <div class="banner-copy">
+          {firstBanner && <h2>{fixedTitle}</h2>}
+          {firstBanner && <p>{fixedSubtitle}</p>}
+          <div class="banner-actions">
             <button
-              class="banner-nearby-activity-btn"
+              class="banner-find-btn"
               type="button"
-              aria-disabled="false"
-              title={lt('尋找附近活動')}
               onClick={(e) => {
-                e.preventDefault();
                 e.stopPropagation();
-                onOpenNearbyMap(e);
+                onOpenSearchModal(e);
               }}
             >
+              <span>{lt('找活動')}</span>
               <svg
                 viewBox="0 0 24 24"
                 fill="none"
                 stroke="currentColor"
-                stroke-width="2.1"
+                stroke-width="2.2"
                 stroke-linecap="round"
                 stroke-linejoin="round"
                 aria-hidden="true"
               >
-                <path d="M9 18l-6 3V6l6-3 6 3 6-3v15l-6 3-6-3Z" />
-                <path d="M9 3v15" />
-                <path d="M15 6v15" />
+                <circle cx="11" cy="11" r="7" />
+                <path d="M20 20l-3.5-3.5" />
               </svg>
-              <span>{lt('尋找附近活動')}</span>
             </button>
-          )}
-          <div class="banner-copy">
-            <h2>{fixedTitle}</h2>
-            <p>{fixedSubtitle}</p>
-            <div class="banner-actions">
-              <button
-                class="banner-find-btn"
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onOpenSearchModal(e);
-                }}
-              >
-                <span>{lt('找活動')}</span>
+            <button
+              class="primary-btn small home-create-event-btn banner-create-event-btn"
+              type="button"
+              style={canCreate ? undefined : 'display:none'}
+              aria-busy={createBusy ? 'true' : undefined}
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpenCreateEvent(e);
+              }}
+            >
+              {createBusy ? (
+                <span class="busy-spinner" aria-hidden="true" />
+              ) : (
                 <svg
                   viewBox="0 0 24 24"
                   fill="none"
                   stroke="currentColor"
                   stroke-width="2.2"
                   stroke-linecap="round"
-                  stroke-linejoin="round"
                   aria-hidden="true"
                 >
-                  <circle cx="11" cy="11" r="7" />
-                  <path d="M20 20l-3.5-3.5" />
+                  <path d="M12 5v14" />
+                  <path d="M5 12h14" />
                 </svg>
-              </button>
-              <button
-                class="primary-btn small home-create-event-btn banner-create-event-btn"
-                type="button"
-                style={canCreate ? undefined : 'display:none'}
-                aria-busy={createBusy ? 'true' : undefined}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onOpenCreateEvent(e);
-                }}
-              >
-                {createBusy ? (
-                  <span class="busy-spinner" aria-hidden="true" />
-                ) : (
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2.2"
-                    stroke-linecap="round"
-                    aria-hidden="true"
-                  >
-                    <path d="M12 5v14" />
-                    <path d="M5 12h14" />
-                  </svg>
-                )}
-                <span>{lt('我要開團')}</span>
-              </button>
-            </div>
+              )}
+              <span>{lt('我要開團')}</span>
+            </button>
           </div>
         </div>
-      )}
+      </div>
 
       <div class="banner-dots" id="banner-dots">
         {Array.from({ length: bannerCount }, (_, i) => (

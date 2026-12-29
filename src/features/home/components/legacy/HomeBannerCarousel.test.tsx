@@ -661,3 +661,34 @@ describe('HomeBannerCarousel 連結契約（儲存與使用同一個：只開 ht
     expect(open).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('HomeBannerCarousel：按鈕不等橫幅資料', () => {
+  const texts = (c: HTMLElement): string[] => Array.from(c.querySelectorAll('.banner-fixed-content button span')).map((e) => e.textContent ?? '');
+
+  it('沒有橫幅時「找活動」「尋找附近活動」照樣畫、按得到，不畫標題', () => {
+    const onOpenSearchModal = vi.fn();
+    const onOpenNearbyMap = vi.fn();
+    const { container } = render(<HomeBannerCarousel banners={[]} {...props} onOpenSearchModal={onOpenSearchModal} onOpenNearbyMap={onOpenNearbyMap} />);
+    expect(container.querySelector('.skeleton-slide')).not.toBeNull();
+    expect(texts(container as HTMLElement)).toEqual(expect.arrayContaining(['找活動', '尋找附近活動']));
+    expect(container.querySelector('.banner-copy h2')).toBeNull();
+    expect(container.querySelector('.banner-copy p')).toBeNull();
+    fireEvent.click(container.querySelector('.banner-find-btn') as HTMLElement);
+    fireEvent.click(container.querySelector('.banner-nearby-activity-btn') as HTMLElement);
+    expect(onOpenSearchModal).toHaveBeenCalledTimes(1);
+    expect(onOpenNearbyMap).toHaveBeenCalledTimes(1);
+  });
+
+  it('橫幅到了又撤掉：同一顆按鈕一直在，標題跟著橫幅', () => {
+    const [img] = urls(1);
+    const view = renderCarousel([]);
+    const btn = view.container.querySelector('.banner-find-btn');
+    expect(btn).not.toBeNull();
+    view.rerender([banner('標題甲', img as string)]);
+    expect(view.container.querySelector('.banner-find-btn')).toBe(btn);
+    expect(view.container.querySelector('.banner-copy h2')?.textContent).toBe('標題甲');
+    view.rerender([]);
+    expect(view.container.querySelector('.banner-find-btn')).toBe(btn);
+    expect(view.container.querySelector('.banner-copy h2')).toBeNull();
+  });
+});
