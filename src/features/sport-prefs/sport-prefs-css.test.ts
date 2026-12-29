@@ -29,6 +29,11 @@ describe('毛玻璃（站長 12-29）', () => {
     expect(blurred).toEqual(['#sport-prefs-modal.modal']);
     expect(css).toMatch(/-webkit-backdrop-filter: blur\(22px\)[^}]*[^-]backdrop-filter: blur\(22px\)/);
   });
+  it('存完的提示句可以換行，小手機的外語不會被切', () => {
+    const rule = /\.spf-saved-hint \{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(rule).toContain('text-wrap: balance');
+    expect(rule).not.toContain('nowrap');
+  });
   it('使用者要求減少透明時改實色、關掉模糊', () => {
     expect(css).toMatch(/@media \(prefers-reduced-transparency: reduce\) \{\s*#sport-prefs-modal\.modal \{[^}]*backdrop-filter: none;/);
   });

@@ -167,7 +167,8 @@
 #sport-prefs-modal .spf-saved-tags { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2); }
 #sport-prefs-modal .spf-saved-tags .spf-tag { height: 30px; }
 #sport-prefs-modal .spf-saved-tags .spf-tag::before { top: 0; bottom: 0; }
-#sport-prefs-modal .spf-saved-hint { margin: 0; font-size: .875rem; line-height: 1.5; color: var(--text-primary); white-space: nowrap; }
+/* 小手機的外語放不下一行時排成兩行，不切字 */
+#sport-prefs-modal .spf-saved-hint { margin: 0; font-size: .875rem; line-height: 1.5; color: var(--text-primary); text-wrap: balance; }
 #sport-prefs-modal .spf-push-btn { width: 100%; }
 
 /* 個人頁「運動類別」標籤與「喜好通知＋」 */
