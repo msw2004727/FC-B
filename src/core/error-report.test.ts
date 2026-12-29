@@ -16,11 +16,17 @@ vi.mock('firebase/firestore', () => ({
   serverTimestamp: vi.fn(() => ({ __serverTimestamp: true })),
 }));
 
-const scrub = vi.hoisted(() => ({ missing: false }));
+const scrub = vi.hoisted(() => ({ missing: false, order: [] as string[], broken: false }));
 vi.mock('@/data/firebase', async () => ({
   // missing：模擬遮蔽段沒載到（舊檔、空值）。
   get scrubReport() {
-    return scrub.missing ? undefined : realScrubReport;
+    if (scrub.missing) return undefined;
+    return (...args: Parameters<typeof realScrubReport>) => {
+      if (scrub.broken) throw new Error('scrub failed');
+      const clean = realScrubReport(...args);
+      scrub.order.push('scrub');
+      return clean;
+    };
   },
   getFirebase: vi.fn(async () => ({
     auth: { currentUser },
@@ -63,6 +69,8 @@ describe('error-report', () => {
   beforeEach(() => {
     _resetErrorReporterForTest();
     scrub.missing = false;
+    scrub.broken = false;
+    scrub.order.length = 0;
     localStorage.clear();
     sessionStorage.clear();
     currentUser = null;
@@ -507,6 +515,44 @@ describe('error-report', () => {
       scrub.missing = false;
       reportClientError('error', new Error('another ?code=RAW_VALUE'));
       await waitForWrites(1);
+      expect(everything()).not.toContain('RAW_VALUE');
+    });
+
+    it('順序固定：遮蔽做完才扣額度，最後才寫入', async () => {
+      currentUser = { uid: 'u1', displayName: '小明' };
+      const setItem = Storage.prototype.setItem;
+      vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function set(this: Storage, key: string, value: string) {
+        scrub.order.push(key);
+        setItem.call(this, key, value);
+      });
+      mockAddDoc.mockImplementation(async () => {
+        scrub.order.push('write');
+        return { id: 'err-1' } as never;
+      });
+      reportClientError('error', new Error('open ?code=RAW_VALUE'));
+      await waitForWrites(1);
+      expect(scrub.order).toEqual(['scrub', 'fcb:errlog-budget', 'write']);
+    });
+
+    it.each([
+      ['遮蔽段沒載到', () => { scrub.missing = true; }],
+      ['遮蔽途中出錯', () => { scrub.broken = true; }],
+      ['資料庫載不到', () => { mockGetFirebase.mockRejectedValueOnce(new Error('chunk missing')); }],
+    ])('%s：恢復後也不會補寫原文；同一則再發生，寫的也不是原文', async (_name, fail) => {
+      currentUser = { uid: 'u1', displayName: '小明' };
+      fail();
+      reportClientError('error', new Error('open ?code=RAW_VALUE'));
+      await vi.waitFor(() => expect(warn).toHaveBeenCalled());
+      scrub.missing = scrub.broken = false;
+      await drain();
+      expect(mockAddDoc).not.toHaveBeenCalled();
+      expect(localStorage.getItem('fcb:errlog-budget')).toBeNull();
+
+      reportClientError('error', new Error('open ?code=RAW_VALUE'));
+      reportClientError('boot', new Error('open ?code=RAW_VALUE'));
+      await waitForWrites(1);
+      await drain();
+      expect(mockAddDoc.mock.calls.map((call) => (call[1] as { errorMessage: string }).errorMessage)).toEqual(['open ?code=***']);
       expect(everything()).not.toContain('RAW_VALUE');
     });
 
