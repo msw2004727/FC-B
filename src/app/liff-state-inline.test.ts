@@ -867,33 +867,33 @@ describe('開團接續記號的 liff.state', () => {
     expect(result.win.__fcbLiffStateConsumed).toBeUndefined();
   });
 
-  it.each(['f01a', 'i24l', 'other'])('多一個廣告代號 %s：一起還原', (ad) => {
+  it.each(['m01a', 'm24l', 'other'])('多一個廣告代號 %s：一起還原', (ad) => {
     const result = run({ search: state(`?fcbCreate=${T}&fcbAd=${ad}`), hash: '#access_token=keep', userAgent: LIFF });
     expect(result.current).toBe(`/?fcbCreate=${T}&fcbAd=${ad}#access_token=keep`);
     expect(result.win.__fcbLiffStateConsumed).toBe(true);
   });
 
   it('授權回跳（帶 code）：記號與代號一起還原', () => {
-    const result = run({ search: `${state(`?fcbCreate=${T}&fcbAd=f01a`)}&code=c&state=s&liffClientId=1&liffRedirectUri=r` });
-    expect(result.current).toBe(`/?fcbCreate=${T}&fcbAd=f01a&code=c&state=s&liffClientId=1&liffRedirectUri=r`);
+    const result = run({ search: `${state(`?fcbCreate=${T}&fcbAd=m01a`)}&code=c&state=s&liffClientId=1&liffRedirectUri=r` });
+    expect(result.current).toBe(`/?fcbCreate=${T}&fcbAd=m01a&code=c&state=s&liffClientId=1&liffRedirectUri=r`);
   });
 
   it.each([
-    ['順序相反', state(`?fcbAd=f01a&fcbCreate=${T}`)],
-    ['只有代號', state('?fcbAd=f01a')],
-    ['重複代號', state(`?fcbCreate=${T}&fcbAd=f01a&fcbAd=f01a`)],
-    ['重複記號', state(`?fcbCreate=${T}&fcbAd=f01a&fcbCreate=${T}`)],
-    ['再多一個參數', state(`?fcbCreate=${T}&fcbAd=f01a&x=1`)],
-    ['第二欄是別的鍵', state(`?fcbCreate=${T}&next=f01a`)],
+    ['順序相反', state(`?fcbAd=m01a&fcbCreate=${T}`)],
+    ['只有代號', state('?fcbAd=m01a')],
+    ['重複代號', state(`?fcbCreate=${T}&fcbAd=m01a&fcbAd=m01a`)],
+    ['重複記號', state(`?fcbCreate=${T}&fcbAd=m01a&fcbCreate=${T}`)],
+    ['再多一個參數', state(`?fcbCreate=${T}&fcbAd=m01a&x=1`)],
+    ['第二欄是別的鍵', state(`?fcbCreate=${T}&next=m01a`)],
     ['代號是網址', state(`?fcbCreate=${T}&fcbAd=//evil.com`)],
-    ['代號夾帶編碼', state(`?fcbCreate=${T}&fcbAd=f01%61`)],
-    ['代號太長', state(`?fcbCreate=${T}&fcbAd=f01abc`)],
+    ['代號夾帶編碼', state(`?fcbCreate=${T}&fcbAd=m01%61`)],
+    ['代號太長', state(`?fcbCreate=${T}&fcbAd=m01abc`)],
     ['代號大寫', state(`?fcbCreate=${T}&fcbAd=F01A`)],
     ['代號空的', state(`?fcbCreate=${T}&fcbAd=`)],
-    ['代號夾帶片段', state(`?fcbCreate=${T}&fcbAd=f01a#x`)],
-    ['帶路徑', state(`/x?fcbCreate=${T}&fcbAd=f01a`)],
-    ['外層也有代號', `${state(`?fcbCreate=${T}&fcbAd=f01a`)}&fcbAd=f01b`],
-    ['帶 fcbHandoff', `${state(`?fcbCreate=${T}&fcbAd=f01a`)}&fcbHandoff=h`],
+    ['代號夾帶片段', state(`?fcbCreate=${T}&fcbAd=m01a#x`)],
+    ['帶路徑', state(`/x?fcbCreate=${T}&fcbAd=m01a`)],
+    ['外層也有代號', `${state(`?fcbCreate=${T}&fcbAd=m01a`)}&fcbAd=m01b`],
+    ['帶 fcbHandoff', `${state(`?fcbCreate=${T}&fcbAd=m01a`)}&fcbHandoff=h`],
   ])('兩欄格式以外不改寫：%s', (_name, search) => {
     const result = run({ search, userAgent: LIFF });
     expect(result.replaceCalls).toHaveLength(0);

@@ -28,7 +28,7 @@ vi.mock('../../data/event-create-context', () => ({
 }));
 
 const DENY = { message: '權限不足：需要建立活動權限' };
-const UTM = 'utm_source=facebook&utm_medium=paid&utm_campaign=host_202701&utm_content=video_a';
+const UTM = 'utm_source=meta&utm_medium=paid_social&utm_campaign=tx_v4_host_20261230&utm_content=full486';
 const guest = createGuestViewer();
 const pending: ViewerView = { ...guest, authPending: true };
 function full(uid = 'u1', capabilities = ['create']): ViewerView {
@@ -110,7 +110,7 @@ describe('已登入', () => {
     await tick();
     expect(entry.formOpen).toBe(true);
     expect(entry.preset).toBeNull();
-    expect(entry.adCode).toBe('f01a');
+    expect(entry.adCode).toBe('m01a');
     expect(logins).toHaveLength(0);
     expect(location.search).toBe(`?${UTM}`);
     await act(async () => { entry.closeForm(); });
@@ -140,7 +140,7 @@ describe('已登入', () => {
 
   it('換帳號：關掉表單並清掉代號', async () => {
     await loadPage(`/create-event?${UTM}`, full('u1'));
-    expect(entry.adCode).toBe('f01a');
+    expect(entry.adCode).toBe('m01a');
     await become(full('u2'));
     expect(entry.formOpen).toBe(false);
     expect(entry.adCode).toBeNull();
@@ -170,7 +170,7 @@ describe('訪客', () => {
     await tick(60_000);
     expect(logins).toHaveLength(1);
     // 網址列的原參數不動，只在後面加記號與代號。
-    expect(location.search).toMatch(new RegExp(`^\\?${UTM}&fbclid=Xy_1&fcbCreate=\\d{13}&fcbAd=f01a$`));
+    expect(location.search).toMatch(new RegExp(`^\\?${UTM}&fbclid=Xy_1&fcbCreate=\\d{13}&fcbAd=m01a$`));
   });
 
   it('登入後開表單，代號進這次表單、從網址拿掉', async () => {
@@ -178,25 +178,25 @@ describe('訪客', () => {
     await become(full());
     await tick();
     expect(entry.formOpen).toBe(true);
-    expect(entry.adCode).toBe('f01a');
+    expect(entry.adCode).toBe('m01a');
     expect(location.search).toBe(`?${UTM}`);
     expect(logins).toHaveLength(1);
   });
 
   it('跨頁登入回來（網址只有記號＋代號）：開表單；代號再核對一次', async () => {
     await loadPage(`/create-event?${UTM}`, guest);
-    const back = `/?fcbCreate=${params().get('fcbCreate')}&fcbAd=f01a`;
+    const back = `/?fcbCreate=${params().get('fcbCreate')}&fcbAd=m01a`;
     await loadPage(`${back}&code=c&liffClientId=1&state=s`, guest);
     expect(logins).toHaveLength(1);
     history.replaceState(null, '', back);
     await become(full());
     await tick();
     expect(entry.formOpen).toBe(true);
-    expect(entry.adCode).toBe('f01a');
+    expect(entry.adCode).toBe('m01a');
     expect(location.search).toBe('');
   });
 
-  it.each([['沒登記的代號', 'fcbAd=z99z'], ['重複的代號', 'fcbAd=f01a&fcbAd=f01b']])('讀回%s：照樣開表單，代號當 other', async (_name, ad) => {
+  it.each([['沒登記的代號', 'fcbAd=z99z'], ['重複的代號', 'fcbAd=m01a&fcbAd=m01b']])('讀回%s：照樣開表單，代號當 other', async (_name, ad) => {
     await loadPage(`/?fcbCreate=${Date.now() - 1000}&${ad}`, full());
     expect(entry.formOpen).toBe(true);
     expect(entry.adCode).toBe('other');
@@ -204,7 +204,7 @@ describe('訪客', () => {
   });
 
   it('專用網址自己夾帶記號或代號：不採用', async () => {
-    await loadPage('/create-event?fcbCreate=1&fcbAd=f01a', guest);
+    await loadPage('/create-event?fcbCreate=1&fcbAd=m01a', guest);
     expect(params().getAll('fcbCreate')).toHaveLength(1);
     expect(params().get('fcbCreate')).toMatch(/^\d{13}$/);
     expect(params().has('fcbAd')).toBe(false);
@@ -225,7 +225,7 @@ describe('訪客', () => {
   it('在 LINE 頁取消回來：停在首頁，不再要求登入', async () => {
     await loadPage(`/create-event?${UTM}`, guest);
     const value = params().get('fcbCreate');
-    await loadPage(`/?fcbCreate=${value}&fcbAd=f01a&error=access_denied&liffClientId=1`, guest);
+    await loadPage(`/?fcbCreate=${value}&fcbAd=m01a&error=access_denied&liffClientId=1`, guest);
     await tick(20_000);
     expectHome();
   });
@@ -285,7 +285,7 @@ describe('訪客', () => {
     await become(full());
     await tick();
     expect(entry.formOpen).toBe(true);
-    expect(entry.adCode).toBe('f01a');
+    expect(entry.adCode).toBe('m01a');
     expect(location.search).toBe(`?code=spring&${UTM}`);
   });
 
@@ -298,12 +298,12 @@ describe('訪客', () => {
 
 it('全程不把代號、UTM、fbclid 寫進瀏覽器儲存空間，也沒有多送計次', async () => {
   await loadPage(`/create-event?${UTM}&fbclid=CLICKID`, guest);
-  expect(allStorage()).not.toMatch(/f01a|utm_|facebook|CLICKID|fcbAd/);
+  expect(allStorage()).not.toMatch(/m01a|utm_|full486|CLICKID|fcbAd/);
   await become(full());
   await tick();
-  expect(entry.adCode).toBe('f01a');
+  expect(entry.adCode).toBe('m01a');
   await act(async () => { entry.closeForm(); });
   await tick(4000);
-  expect(allStorage()).not.toMatch(/f01a|utm_|facebook|CLICKID|fcbAd/);
+  expect(allStorage()).not.toMatch(/m01a|utm_|full486|CLICKID|fcbAd/);
   expect(mocks.tallied).toEqual(['fl_create_event_2']);
 });

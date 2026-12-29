@@ -242,8 +242,8 @@ describe('主畫面登入轉交', () => {
   });
 
   describe('開團專用網址進站（/create-event）', () => {
-    const MARK = '?fcbCreate=1767000000000&fcbAd=f01a';
-    const LONG = `?utm_source=facebook&fbclid=${'x'.repeat(600)}&${MARK.slice(1)}`;
+    const MARK = '?fcbCreate=1767000000000&fcbAd=m01a';
+    const LONG = `?utm_source=meta&fbclid=${'x'.repeat(600)}&${MARK.slice(1)}`;
 
     it('回跳網址只有首頁＋記號＋代號，不帶 UTM 與 fbclid', async () => {
       (await import('@/core/create-landing')).createLanding.here = true;
@@ -262,11 +262,11 @@ describe('主畫面登入轉交', () => {
     });
 
     it('記號已拿掉、或不是從專用網址進站：照原本帶目前網址', async () => {
-      history.replaceState(null, '', '/?utm_source=facebook&fcbCreate=1767000000000');
+      history.replaceState(null, '', '/?utm_source=meta&fcbCreate=1767000000000');
       await auth.signIn().catch((e: unknown) => e);
       expect(h.liff.login).toHaveBeenLastCalledWith({ redirectUri: location.href });
       (await import('@/core/create-landing')).createLanding.here = true;
-      history.replaceState(null, '', '/?utm_source=facebook');
+      history.replaceState(null, '', '/?utm_source=meta');
       await auth.signIn().catch((e: unknown) => e);
       expect(h.liff.login).toHaveBeenLastCalledWith({ redirectUri: location.href });
     });

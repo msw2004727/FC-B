@@ -65,8 +65,8 @@ it('專用網址：等重載時算開團中；重載取消就提示並結束', a
 });
 
 it('網址帶記號：等重載時記號留著；重載取消就連代號一起拿掉', async () => {
-  await open('/?a=1&fcbCreate=1767000000000&fcbAd=f01a', createMinimalViewer('u1'));
-  expect(location.search).toBe('?a=1&fcbCreate=1767000000000&fcbAd=f01a');
+  await open('/?a=1&fcbCreate=1767000000000&fcbAd=m01a', createMinimalViewer('u1'));
+  expect(location.search).toBe('?a=1&fcbCreate=1767000000000&fcbAd=m01a');
   await act(async () => { cancelReload(); await new Promise((ok) => setTimeout(ok)); });
   expect(location.search).toBe('?a=1');
   expect(mocks.show).toHaveBeenCalledWith(LOAD_FAIL);
@@ -82,9 +82,9 @@ it('等重載時已經換到別頁：不提示、不改網址，也不再算開�
 });
 
 it.each([
-  ['開頁時就是轉交', '/?fcbCreate=1767000000000&fcbAd=f01a&fcbHandoff=h', null],
-  ['等待期間變成轉交', '/?fcbCreate=1767000000000&fcbAd=f01a', '/?fcbCreate=1767000000000&fcbAd=f01a&fcbHandoff=h'],
-  ['轉交參數先被清掉', '/?fcbCreate=1767000000000&fcbAd=f01a&fcbHandoff=h', '/?fcbCreate=1767000000000&fcbAd=f01a'],
+  ['開頁時就是轉交', '/?fcbCreate=1767000000000&fcbAd=m01a&fcbHandoff=h', null],
+  ['等待期間變成轉交', '/?fcbCreate=1767000000000&fcbAd=m01a', '/?fcbCreate=1767000000000&fcbAd=m01a&fcbHandoff=h'],
+  ['轉交參數先被清掉', '/?fcbCreate=1767000000000&fcbAd=m01a&fcbHandoff=h', '/?fcbCreate=1767000000000&fcbAd=m01a'],
   ['包在 liff.state 裡', '/?fcbCreate=1767000000000&liff.state=%3FfcbHandoff%3Dh', null],
 ])('轉交頁（%s）：載入失敗也不動網址上的記號', async (_name, url, later) => {
   await open(url, createMinimalViewer('u1'));

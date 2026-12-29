@@ -56,7 +56,7 @@ async function pause(ms = 500): Promise<void> {
 }
 /** 開頁：先換網址，再掛 App（和 main.tsx 同順序）。 */
 async function open(): Promise<ReturnType<typeof render>> {
-  history.replaceState(null, '', '/create-event?utm_source=facebook');
+  history.replaceState(null, '', '/create-event?utm_source=meta');
   detectCreateLanding();
   const view = render(<App />);
   await waitFor(() => expect(entry).toBeDefined());
@@ -188,7 +188,7 @@ describe('開團專用網址與 App 的自動登入', () => {
 
     it('登入回來帶著記號、先離開首頁：之後按返回也不會突然開表單', async () => {
       viewer = member();
-      const url = `/?fcbCreate=${Date.now() - 1000}&fcbAd=f01a`;
+      const url = `/?fcbCreate=${Date.now() - 1000}&fcbAd=m01a`;
       history.replaceState(null, '', url);
       render(<App />);
       await waitFor(() => expect(gate.loads).toBe(1));

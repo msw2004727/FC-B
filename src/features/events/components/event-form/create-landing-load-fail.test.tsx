@@ -27,11 +27,11 @@ afterEach(() => {
 });
 
 it.each([
-  ['?fcbCreate=1767000000000&fcbAd=f01a', ''],
-  ['?a=1&fcbCreate=1767000000000&fcbAd=f01a', '?a=1'],
-  ['?fcbCreate=1767000000000&fcbAd=f01a&b=2', '?b=2'],
-  ['?a=1&fcbCreate=1767000000000&fcbAd=f01a&b=2', '?a=1&b=2'],
-  ['?fcbAd=f01a&a=1&fcbCreate=1767000000000', '?a=1'],
+  ['?fcbCreate=1767000000000&fcbAd=m01a', ''],
+  ['?a=1&fcbCreate=1767000000000&fcbAd=m01a', '?a=1'],
+  ['?fcbCreate=1767000000000&fcbAd=m01a&b=2', '?b=2'],
+  ['?a=1&fcbCreate=1767000000000&fcbAd=m01a&b=2', '?a=1&b=2'],
+  ['?fcbAd=m01a&a=1&fcbCreate=1767000000000', '?a=1'],
   ['?a=1&fcbCreate=1767000000000&b=2', '?a=1&b=2'],
 ])('%s → %s', async (before, after) => {
   await open(`/${before}#x`);
@@ -41,8 +41,8 @@ it.each([
 });
 
 it('從專用網址進站時載不到：提示載入失敗，停在首頁', async () => {
-  await open('/create-event?utm_source=facebook');
-  expect(location.pathname + location.search).toBe('/?utm_source=facebook');
+  await open('/create-event?utm_source=meta');
+  expect(location.pathname + location.search).toBe('/?utm_source=meta');
   expect(show).toHaveBeenCalledWith({ message: '活動建立功能載入失敗，請稍後再試' });
   expect(document.documentElement.hasAttribute('data-fcb-creating')).toBe(false);
 });

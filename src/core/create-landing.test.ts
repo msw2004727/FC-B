@@ -37,7 +37,7 @@ describe('開團專用網址 /create-event', () => {
   });
 
   it('換過之後重新整理（同一個網址再開一次）：只是首頁', () => {
-    go('/create-event?utm_source=facebook');
+    go('/create-event?utm_source=meta');
     detectCreateLanding();
     createLanding.here = createLanding.waiting = false; // 重新整理＝記憶體歸零
     detectCreateLanding();
@@ -65,11 +65,11 @@ describe('開團專用網址 /create-event', () => {
 describe('createMarkQuery', () => {
   it.each([
     ['只有記號', `?fcbCreate=${T}`, `?fcbCreate=${T}`],
-    ['記號＋代號，其他參數不帶', `?utm_source=x&fbclid=y&fcbCreate=${T}&fcbAd=f01a`, `?fcbCreate=${T}&fcbAd=f01a`],
+    ['記號＋代號，其他參數不帶', `?utm_source=x&fbclid=y&fcbCreate=${T}&fcbAd=m01a`, `?fcbCreate=${T}&fcbAd=m01a`],
     ['other', `?fcbCreate=${T}&fcbAd=other`, `?fcbCreate=${T}&fcbAd=other`],
     ['代號格式不對就只帶記號', `?fcbCreate=${T}&fcbAd=${'x'.repeat(30)}`, `?fcbCreate=${T}`],
-    ['沒有記號', '?fcbAd=f01a&utm_source=x', ''],
-    ['位數不對', '?fcbCreate=123&fcbAd=f01a', ''],
+    ['沒有記號', '?fcbAd=m01a&utm_source=x', ''],
+    ['位數不對', '?fcbCreate=123&fcbAd=m01a', ''],
   ])('%s', (_name, search, expected) => {
     go(`/${search}`);
     expect(createMarkQuery()).toBe(expected);
@@ -95,7 +95,7 @@ describe('首頁的登入暫緩（T-041）', () => {
     return ready;
   };
   it('從專用網址進站不暫緩登入判斷；一般首頁照舊暫緩', async () => {
-    expect(await load('/create-event?utm_source=facebook')).toBe(true);
+    expect(await load('/create-event?utm_source=meta')).toBe(true);
     expect(await load('/')).toBe(false);
   });
 });
