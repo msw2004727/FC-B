@@ -3,9 +3,9 @@ import { useLocation, useRoute } from 'preact-iso';
 import { useEffect, useState } from 'preact/hooks';
 import { useGoBack } from '@/core/back-guard';
 import { openExternal } from '@/core/open-external';
+import { isLocalOrPrivateHostname, shouldUseEmulator } from '@/data/firebase';
 import { loadActiveBanners, safeBannerLinkUrl, type BannerDoc } from '@/features/home/data/banners';
 import { fetchBannersViaRest } from '@/features/home/data/banners-rest';
-import { canUseBannersRest } from '@/features/home/data/banners-rest-guard';
 import { useT } from '@/i18n/i18n';
 import { Button } from '@/ui/Button';
 import { PageSpinner } from '@/ui/PageSpinner';
@@ -16,7 +16,8 @@ type State = { kind: 'loading' } | { kind: 'gone' } | { kind: 'failed' } | { kin
 
 /** 先走和首頁冷啟動同一支的 REST（4 秒上限），不必等資料庫 SDK；讀不到才退回 SDK。兩邊都讀不到回 null。 */
 async function readBanners(): Promise<BannerDoc[] | null> {
-  const viaRest = canUseBannersRest() ? await fetchBannersViaRest() : null;
+  // 與首頁同一個條件（banners-rest-guard）：模擬器、本機網址不直接連正式資料庫。
+  const viaRest = shouldUseEmulator() || isLocalOrPrivateHostname(location.hostname) ? null : await fetchBannersViaRest();
   if (viaRest) return viaRest;
   let fresh = false;
   const banners = await loadActiveBanners({ onResult: (meta) => { fresh = meta.fromCache === false; } });
