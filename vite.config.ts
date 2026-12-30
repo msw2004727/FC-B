@@ -25,6 +25,8 @@ import { bootGuardHtml } from './scripts/boot-guard-html.ts';
 import { pageTally } from './scripts/page-tally-html.ts';
 // @ts-expect-error 純 JS 建置工具，無型別宣告
 import { appBuildMeta } from './scripts/build-meta.mjs';
+// @ts-expect-error 純 JS 建置工具，無型別宣告
+import { assertRuntimeConfigShape } from './scripts/force-update.mjs';
 import { FIREBASE_CONFIG } from './src/data/firebase-config.ts';
 import { NOINDEX_HEADER_PATHS, routeMetaFor } from './src/core/route-meta.ts';
 import { isDeferredLocaleFeature } from './src/i18n/deferred-locales.ts';
@@ -37,6 +39,22 @@ import { isDeferredLocaleFeature } from './src/i18n/deferred-locales.ts';
  * - 內測期另加：全站不收錄；HTML 每次向伺服器確認新版（no-cache，未變更回 304）。
  * 2026-10-20 HTML 由 no-store 改 no-cache：一樣不會用到舊版 HTML，但可走 304 與瀏覽器「上一頁」快取（no-store 會讓 bfcache 失效）。
  */
+// 內嵌的來源（賽事直播、外部活動影片、Firebase 登入、LINE 套件、地圖）加上橫幅核准清單；別的網站不可內嵌本站。
+// 只設 frame-src 與 frame-ancestors，不設 default-src，腳本、圖片與連線不受影響。
+const FRAME_SOURCES = [
+  "'self'",
+  'https://www.youtube.com',
+  'https://www.youtube-nocookie.com',
+  'https://s.xbotgo.com',
+  'https://cloud.xbotgo.net',
+  'https://fc-football-6c8dc.firebaseapp.com',
+  'https://liff-subwindow.line.me',
+  'https://*.google.com',
+];
+const runtimeConfig = JSON.parse(readFileSync(new URL('./public/runtime-config.json', import.meta.url), 'utf8')) as { inAppHosts?: string[] };
+assertRuntimeConfigShape(runtimeConfig);
+const FRAME_POLICY = `frame-ancestors 'self'; frame-src ${[...FRAME_SOURCES, ...(runtimeConfig.inAppHosts ?? []).map((host) => `https://${host}`)].join(' ')}`;
+
 const COMMON_HEADERS = [
   '/assets/*',
   '  ! Cache-Control',
@@ -142,7 +160,7 @@ function internalTestNoIndex(): Plugin {
     generateBundle() {
       if (!isBuild) return;
       // 內測規則放前面：Pages 依序套用，後面的 `! Cache-Control` 才能覆蓋 /* 的 no-cache。
-      const lines = enabled ? [...INTERNAL_TEST_HEADERS, ...COMMON_HEADERS] : COMMON_HEADERS;
+      const lines = [...(enabled ? INTERNAL_TEST_HEADERS : ['/*']), `  Content-Security-Policy: ${FRAME_POLICY}`, ...COMMON_HEADERS];
       this.emitFile({ type: 'asset', fileName: '_headers', source: `${lines.join('\n')}\n` });
       // 正式上線輸出舊站同款 robots（scripts/robots-public.txt，換站計畫書 I-02）；內測維持全站 Disallow。
       // robots 不放 public/：避免與內測版同名衝突。

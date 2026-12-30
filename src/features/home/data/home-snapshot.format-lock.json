@@ -1,11 +1,12 @@
 {
-  "v": 1,
+  "v": 2,
   "section": ["items", "savedAt", "v"],
   "banner": [
     "_docId",
     "gradient",
     "id",
     "image",
+    "inApp",
     "linkUrl",
     "slot",
     "slotName",

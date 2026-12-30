@@ -90,5 +90,27 @@
   "cropper": {
     "title": "Banner image",
     "targetLabel": "Home banner"
+  },
+  "inApp": {
+    "toggle": "Open inside the app",
+    "preview": "Preview",
+    "notApproved": "This site is not approved yet and will open outside the app",
+    "title": "Please confirm first",
+    "intro": "The page is controlled by its owner and cannot be checked by our system. It must not contain:",
+    "item1": "Fake login, payment or support screens",
+    "item2": "Requests for passwords, codes, cards or IDs",
+    "item3": "Scam links or requests to download files",
+    "item4": "Photos, trademarks or personal data used without consent",
+    "item5": "Gambling, adult content or false offers",
+    "harm1": "Stolen accounts and lost money",
+    "harm2": "Leaked personal data and possible compensation claims",
+    "harm3": "Possible phone infection and scammed members",
+    "harm4": "Possible claims for damages",
+    "harm5": "Possible legal penalties and app removal",
+    "agree": "I have viewed the page and it contains none of the above. I will check again whenever it changes. My account and the time of consent are recorded. If this is violated, the page may be turned off and your permission removed.",
+    "submit": "Agree and open",
+    "back": "Back",
+    "external": "Open in browser",
+    "blocked": "This page can’t be shown in the app"
   }
 }

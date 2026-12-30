@@ -19,6 +19,7 @@ export const DEFERRED_LOCALE_FEATURES = [
   'inbox',
   // 賽事列表（/tournaments 外部賽事卡片）：功能外沒有人讀；底部選單「賽事」兩字在共用字典。
   'tournaments',
+  'banner-page',
 ] as const;
 
 export type DeferredLocaleFeature = (typeof DEFERRED_LOCALE_FEATURES)[number];

@@ -1,0 +1,83 @@
+import '../banner-page.css';
+import type { JSX } from 'preact';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { openExternal } from '@/core/open-external';
+
+export interface WebFrameLabels { back: string; external: string; blocked: string }
+
+export interface WebFrameProps {
+  title: string;
+  url: string;
+  labels: WebFrameLabels;
+  /** moved＝框裡換過頁，瀏覽器的上一頁會先退框裡那一步。 */
+  onBack(moved: boolean): void;
+  /** 頁面裡按了回本站的連結：離開內嵌，改由本站開那一頁。 */
+  onSitePath(path: string): void;
+}
+
+/** 外部網頁的內嵌框。上方固定有返回、來源網域與「用瀏覽器開啟」。網址由呼叫端先查過核准清單。 */
+export function WebFrame({ title, url, labels, onBack, onSitePath }: WebFrameProps): JSX.Element {
+  const frame = useRef<HTMLIFrameElement>(null);
+  const loads = useRef(0);
+  const [blocked, setBlocked] = useState(false);
+  const siteRef = useRef(onSitePath);
+  siteRef.current = onSitePath;
+
+  // 內嵌框一出現就會開始載，監聽要在那之前掛好。
+  useLayoutEffect(() => {
+    // 框裡換到本站就能讀到位置；換到別人的網域讀不到（會丟錯），正常。
+    const timer = setInterval(() => {
+      try {
+        const at = frame.current?.contentWindow?.location;
+        if (at && at.origin === location.origin) {
+          clearInterval(timer);
+          siteRef.current(at.pathname + at.search + at.hash);
+        }
+      } catch { /* 別人的網域 */ }
+    }, 150);
+    // 框裡跳去沒核准的網站，或這次開啟的本站還是舊清單：瀏覽器會擋下，改顯示說明。
+    const onViolation = (event: SecurityPolicyViolationEvent): void => {
+      if (event.effectiveDirective === 'frame-src') setBlocked(true);
+    };
+    document.addEventListener('securitypolicyviolation', onViolation);
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('securitypolicyviolation', onViolation);
+      document.body.style.overflow = previous;
+    };
+  }, []);
+
+  return (
+    <div class="web-frame">
+      <header class="web-frame__bar">
+        <button type="button" aria-label={labels.back} onClick={() => onBack(loads.current > 1)}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
+        </button>
+        <div>
+          {title ? <h1>{title}</h1> : null}
+          <p>{new URL(url).hostname}</p>
+        </div>
+        <button type="button" aria-label={labels.external} title={labels.external} onClick={() => openExternal(url)}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 5h5v5M19 5l-8 8M17 14v4a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h4" /></svg>
+        </button>
+      </header>
+      {blocked ? (
+        <div class="web-frame__blocked" role="alert">
+          <p>{labels.blocked}</p>
+          <button type="button" class="ui-button ui-button--primary" onClick={() => openExternal(url)}>{labels.external}</button>
+        </div>
+      ) : (
+        <iframe
+          ref={frame}
+          title={title || new URL(url).hostname}
+          src={url}
+          sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+          referrerpolicy="strict-origin"
+          onLoad={() => { loads.current += 1; }}
+        />
+      )}
+    </div>
+  );
+}

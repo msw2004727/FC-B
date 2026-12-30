@@ -117,6 +117,7 @@ const SAVE: BannerSaveWrite = {
   subtitleColor: '#e5edf8',
   slotName: '春季聯賽',
   linkUrl: 'https://example.com',
+  inAppUrl: '',
   image: 'https://example.com/a.webp',
   publishAt: '2026/10/27 12:00',
   unpublishAt: null,
@@ -135,6 +136,7 @@ function slot(overrides: Partial<BannerSlot> = {}): BannerSlot {
     subtitleColor: '#e5edf8',
     image: '',
     linkUrl: '',
+    inAppUrl: '',
     status: 'scheduled',
     publishAt: '2026/10/27 10:00',
     unpublishAt: '',
@@ -243,6 +245,7 @@ describe('欄位 allowlist 與 payload（逐值對 A）', () => {
         title: '',
         slotName: '',
         linkUrl: '',
+        inAppUrl: '',
         image: null,
         publishAt: null,
         unpublishAt: null,
@@ -707,5 +710,55 @@ describe('applyDueBannerTransitions', () => {
     expect(env.writeOpLog).not.toHaveBeenCalled();
     expect(env.callFn).not.toHaveBeenCalled();
     expect(localStorage.getItem(BANNERS_SNAPSHOT_KEY)).toBe('{"v":1}');
+  });
+});
+
+describe('同意在 App 內開啟（和橫幅同一批寫入）', () => {
+  const OK: BannerSaveWrite = { ...SAVE, inAppUrl: SAVE.linkUrl };
+  const me = actor('admin', true);
+  function batchEnv(commit = vi.fn().mockResolvedValue(undefined)) {
+    const env = makeEnv();
+    const batch = { update: vi.fn(), set: vi.fn(), commit };
+    const load = env.deps.loadSdk!;
+    env.deps.loadSdk = async () => ({ ...(await load()), writeBatch: () => batch }) as unknown as FirestoreSdk;
+    return { ...env, batch };
+  }
+
+  it('新同意：橫幅與紀錄同批，紀錄寫本人、網址、聲明版本', async () => {
+    const env = batchEnv();
+    await saveBanner({ ...ref(), inAppUrl: '' }, OK, me, env.deps);
+    expect(env.updateDoc).not.toHaveBeenCalled();
+    expect(env.batch.update).toHaveBeenCalledWith({ path: 'banners/ban1' }, { ...OK, updatedAt: TS });
+    const [target, log] = env.batch.set.mock.calls[0]!;
+    expect(target.path).toMatch(/^operationLogs\/op_/);
+    expect(log).toMatchObject({ actorUid: 'u_admin', operator: '名-admin', type: 'banner_consent', createdAt: TS });
+    expect(log.content).toContain(OK.linkUrl);
+    expect(log.content).toContain('聲明 2026-12-30');
+    expect(env.batch.commit).toHaveBeenCalledTimes(1);
+  });
+
+  it('同批寫入失敗就丟錯，不另外存橫幅，也不寫編輯紀錄', async () => {
+    const env = batchEnv(vi.fn().mockRejectedValue(new Error('denied')));
+    await expect(saveBanner({ ...ref(), inAppUrl: '' }, OK, me, env.deps)).rejects.toThrow('denied');
+    expect(env.updateDoc).not.toHaveBeenCalled();
+    expect(env.writeOpLog).not.toHaveBeenCalled();
+  });
+
+  it('換了網址要重新記一筆；同一網址再存不重複記', async () => {
+    const changed = batchEnv();
+    await saveBanner({ ...ref(), inAppUrl: 'https://old.example' }, OK, me, changed.deps);
+    expect(changed.batch.set).toHaveBeenCalledTimes(1);
+    const same = batchEnv();
+    await saveBanner({ ...ref(), inAppUrl: OK.linkUrl }, OK, me, same.deps);
+    expect(same.batch.set).not.toHaveBeenCalled();
+    expect(same.updateDoc).toHaveBeenCalledTimes(1);
+  });
+
+  it('同意的網址和連結不同、或沒有權限：拒絕且不寫', async () => {
+    const env = batchEnv();
+    await expect(saveBanner(ref(), { ...OK, inAppUrl: 'https://other.example' }, me, env.deps)).rejects.toMatchObject({ code: 'invalid-payload' });
+    for (const [, who] of DENIED) await expect(saveBanner(ref(), OK, who, env.deps)).rejects.toMatchObject({ code: 'permission-denied' });
+    expect(env.batch.commit).not.toHaveBeenCalled();
+    expect(env.updateDoc).not.toHaveBeenCalled();
   });
 });

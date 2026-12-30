@@ -55,6 +55,7 @@ const featureLoaders: Record<string, Loader<Record<string, unknown>>> = {
       '!../features/usage-dashboard/locales/zh-TW.json',
       '!../features/inbox/locales/zh-TW.json',
       '!../features/tournaments/locales/zh-TW.json',
+      '!../features/banner-page/locales/zh-TW.json',
     ],
     { import: 'default', eager: true },
   )),
@@ -76,6 +77,7 @@ const deferredZhTwLoaders: Record<string, Loader<Record<string, unknown>>> = imp
     '../features/usage-dashboard/locales/zh-TW.json',
     '../features/inbox/locales/zh-TW.json',
     '../features/tournaments/locales/zh-TW.json',
+    '../features/banner-page/locales/zh-TW.json',
   ],
   { import: 'default' },
 );

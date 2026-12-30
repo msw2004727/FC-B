@@ -86,10 +86,14 @@ export const RUNTIME_CONFIG_KEYS = [
   'textCheck',
   'usage',
   'ads',
+  'inAppHosts',
 ];
 
 const CONFIG_FILE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public', 'runtime-config.json');
 const MIN_BUILD_RE = /("minBuild"\s*:\s*)(0|\d{12})(?=\s*[,}\n])/;
+
+const IN_APP_HOST_RE = /^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
+const isInAppHost = (host) => typeof host === 'string' && IN_APP_HOST_RE.test(host) && !/(^|\.)(toosterx\.com|pages\.dev)$/.test(host);
 
 export function assertRuntimeConfigShape(data) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) {
@@ -131,6 +135,10 @@ export function assertRuntimeConfigShape(data) {
     if (key in data && !['off', 'staging', 'on'].includes(data[key])) {
       throw new Error(`runtime-config.json 的 ${key} 必須是 off、staging 或 on（實際 ${String(data[key])}）`);
     }
+  }
+  // 橫幅可以在 App 內開啟的網站（選填）：完整主機名，不收萬用字元、網址或自己的網域。
+  if ('inAppHosts' in data && !(Array.isArray(data.inAppHosts) && data.inAppHosts.every(isInAppHost))) {
+    throw new Error('runtime-config.json 的 inAppHosts 必須是完整主機名的清單');
   }
 }
 

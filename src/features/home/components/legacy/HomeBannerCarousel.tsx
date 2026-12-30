@@ -1,4 +1,5 @@
 import type { JSX } from 'preact';
+import { useLocation } from 'preact-iso';
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { isIosApp } from '@/core/android-app';
 import { openExternal } from '@/core/open-external';
@@ -333,6 +334,18 @@ export function HomeBannerCarousel({
     resumeTimerRef.current = window.setTimeout(() => startAutoplay(), 4000);
   };
 
+  const { route } = useLocation();
+  const inAppRef = useRef<((url: string) => boolean) | null>(null);
+  const hasInApp = banners.some((b) => b.inApp);
+  // 有要在 App 內開的橫幅才讀核准清單。點擊當下還沒讀到就開外部：等讀完再開會被瀏覽器當成彈窗擋掉。
+  useEffect(() => {
+    if (!hasInApp) return;
+    import('@/features/banner-page/data/hosts').then(async (m) => {
+      const hosts = await m.loadInAppHosts();
+      inAppRef.current = (url) => m.canOpenInApp(url, hosts);
+    }, () => {});
+  }, [hasInApp]);
+
   const firstBanner = banners[0] ?? null;
   // 留空就不顯示（站長 12-30）：方便整張圖自己排版，不再帶入預設文字。
   const fixedTitle = firstBanner?.title?.trim();
@@ -362,7 +375,8 @@ export function HomeBannerCarousel({
             const status = safeImg ? imageStatus[safeImg] : undefined;
             const handleSlideClick = safeLink
               ? () => {
-                  openExternal(safeLink);
+                  if (b.inApp && inAppRef.current?.(safeLink)) route(`/w/${b._docId}`);
+                  else openExternal(safeLink);
                 }
               : undefined;
 

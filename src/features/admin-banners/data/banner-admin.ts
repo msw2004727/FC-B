@@ -97,6 +97,7 @@ export const SAVE_FIELDS = [
   'subtitleColor',
   'slotName',
   'linkUrl',
+  'inAppUrl',
   'image',
   'publishAt',
   'unpublishAt',
@@ -119,6 +120,7 @@ export interface BannerClearWrite {
   title: '';
   slotName: '';
   linkUrl: '';
+  inAppUrl: '';
   image: null;
   publishAt: null;
   unpublishAt: null;
@@ -129,6 +131,7 @@ export const CLEAR_FIELDS = [
   'title',
   'slotName',
   'linkUrl',
+  'inAppUrl',
   'image',
   'publishAt',
   'unpublishAt',
@@ -140,6 +143,7 @@ export const BANNER_CLEAR_WRITE: Readonly<BannerClearWrite> = Object.freeze({
   title: '',
   slotName: '',
   linkUrl: '',
+  inAppUrl: '',
   image: null,
   publishAt: null,
   unpublishAt: null,
@@ -208,9 +212,10 @@ async function updateBannerFields(
 /**
  * A `saveBanner` 的最後一步：寫入已驗證的欄位。圖片必須已經是網址（不可把 base64 寫進 Firestore）。
  * 成功後寫一筆 `banner_edit` 操作日誌（對象用新的廣告位名稱）。
+ * 新同意在 App 內開啟的網址時，同意紀錄和橫幅同一批寫入：紀錄寫不進去，橫幅也不會存。
  */
 export async function saveBanner(
-  target: BannerRef,
+  target: BannerRef & Partial<Pick<BannerSlot, 'inAppUrl'>>,
   write: BannerSaveWrite,
   actor: BannerActor | null | undefined,
   deps: BannerDeps = {},
@@ -226,7 +231,11 @@ export async function saveBanner(
   if (typeof write.linkUrl !== 'string' || !isSavableLinkUrl(write.linkUrl)) {
     throw new BannerWriteError('invalid-payload', 'invalid link url');
   }
-  await updateBannerFields('banner.save', target.docId, { ...write }, SAVE_FIELDS, deps);
+  if (write.inAppUrl !== '' && write.inAppUrl !== write.linkUrl) {
+    throw new BannerWriteError('invalid-payload', 'in-app url must equal link url');
+  }
+  if (write.inAppUrl && write.inAppUrl !== target.inAppUrl) await saveWithConsent(target, write, actor, deps);
+  else await updateBannerFields('banner.save', target.docId, { ...write }, SAVE_FIELDS, deps);
   await recordBannerOpLog(
     buildBannerOpLogEntry({
       kind: 'edit',
@@ -238,6 +247,24 @@ export async function saveBanner(
     actor,
     deps.opLog,
   );
+}
+
+async function saveWithConsent(target: BannerRef, write: BannerSaveWrite, actor: BannerActor, deps: BannerDeps): Promise<void> {
+  assertBannerDocId(target.docId);
+  assertAllowedFields('banner.save', { ...write }, SAVE_FIELDS);
+  const [{ db, sdk }, { buildOpLogDoc, OPERATION_LOGS_COLLECTION }] = await Promise.all([getContext(deps), import('@/data/op-log')]);
+  const log = buildOpLogDoc({
+    ...buildBannerOpLogEntry({ kind: 'consent', label: bannerLabel({ slot: target.slot, slotName: write.slotName }), id: target.id, url: write.inAppUrl }),
+    actorUid: actor.uid,
+    operator: actor.displayName?.trim() || '系統',
+  });
+  await tallyWrite('admin_banner', () => {
+    const batch = sdk.writeBatch(db);
+    batch.update(sdk.doc(db, BANNERS_COLLECTION, target.docId), { ...write, updatedAt: sdk.serverTimestamp() });
+    batch.set(sdk.doc(db, OPERATION_LOGS_COLLECTION, log.id), { ...log.data, createdAt: sdk.serverTimestamp() });
+    return batch.commit();
+  });
+  invalidateBannersSnapshot();
 }
 
 export async function delistBanner(

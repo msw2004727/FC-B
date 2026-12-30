@@ -4,6 +4,10 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preac
 import { pushOverlay } from '@/core/overlay-back';
 import { useT } from '@/i18n/i18n';
 import { toast } from '@/ui/Toast';
+import { canOpenInApp, isOwnHost, loadInAppHosts } from '@/features/banner-page/data/hosts';
+import { safeBannerLinkUrl } from '@/features/home/data/banners';
+import { InAppConsent } from './InAppConsent';
+import { InAppPreview } from './InAppPreview';
 import type {
   ImageCropperOptions,
   ImageCropperProps,
@@ -57,6 +61,12 @@ interface CropperState {
 }
 
 /** 照 A `showBannerForm`／`saveBanner` 的編輯彈窗（DOM、id、class、欄位順序與文案相同）。 */
+/** 會離開本站的連結才有「在 App 內開啟」。 */
+function isExternalLink(url: string): boolean {
+  const safe = safeBannerLinkUrl(url);
+  return safe !== '' && !isOwnHost(new URL(safe).hostname);
+}
+
 export function BannerForm({
   slot,
   saving,
@@ -76,6 +86,12 @@ export function BannerForm({
   const [titleColor, setTitleColor] = useState(slot.titleColor || DEFAULT_TITLE_COLOR);
   const [subtitleColor, setSubtitleColor] = useState(slot.subtitleColor || DEFAULT_SUBTITLE_COLOR);
   const [linkUrl, setLinkUrl] = useState(slot.linkUrl);
+  // 同意綁網址：連結和同意時不同就當成沒開，要重新同意。
+  const [inAppUrl, setInAppUrl] = useState(slot.inAppUrl);
+  const [hosts, setHosts] = useState<ReadonlySet<string> | null>(null);
+  const [dialog, setDialog] = useState<'consent' | 'preview' | null>(null);
+  const link = linkUrl.trim();
+  const inApp = link !== '' && inAppUrl === link;
   const [mode, setMode] = useState<'now' | 'scheduled'>(isScheduled ? 'scheduled' : 'now');
   const [publishLocal, setPublishLocal] = useState(
     isScheduled && slot.publishAt ? toDatetimeLocal(slot.publishAt) : '',
@@ -92,7 +108,7 @@ export function BannerForm({
   const requestRef = useRef(0);
   const mountedRef = useRef(true);
   const cropperOpenRef = useRef(false);
-  cropperOpenRef.current = cropper !== null;
+  cropperOpenRef.current = cropper !== null || dialog !== null;
   const onCancelRef = useRef(onCancel);
   onCancelRef.current = onCancel;
 
@@ -105,6 +121,10 @@ export function BannerForm({
       readerRef.current = null;
       if (reader?.readyState === 1) reader.abort();
     };
+  }, []);
+
+  useEffect(() => {
+    loadInAppHosts().then((list) => { if (mountedRef.current) setHosts(list); }).catch(() => undefined);
   }, []);
 
   // F13：彈窗開啟時聚焦第一個輸入框（A 的 `_openAdEditModal` 也在開啟後聚焦）。
@@ -188,6 +208,7 @@ export function BannerForm({
       titleColor,
       subtitleColor,
       linkUrl,
+      inAppUrl: inApp ? link : '',
       mode,
       publishLocal,
       unpublishLocal,
@@ -356,6 +377,34 @@ export function BannerForm({
               onInput={(event) => setLinkUrl(event.currentTarget.value)}
             />
           </div>
+          {hosts && isExternalLink(link) ? (
+            canOpenInApp(link, hosts) ? (
+              <div class="form-row banner-inapp">
+                <label class="banner-inapp__switch">
+                  <span>{t('admin-banners.inApp.toggle')}</span>
+                  <span class="toggle-switch">
+                    <input
+                      type="checkbox"
+                      checked={inApp}
+                      onChange={(event) => {
+                        const on = event.currentTarget.checked;
+                        // 還沒同意前開關維持關閉。
+                        event.currentTarget.checked = inApp;
+                        if (on) setDialog('consent');
+                        else setInAppUrl('');
+                      }}
+                    />
+                    <span class="toggle-slider" />
+                  </span>
+                </label>
+                <button type="button" class="outline-btn full-width" onClick={() => setDialog('preview')}>
+                  {t('admin-banners.inApp.preview')}
+                </button>
+              </div>
+            ) : (
+              <p class="banner-inapp__note">{t('admin-banners.inApp.notApproved')}</p>
+            )
+          ) : null}
           <div class="form-row">
             <label for="banner-input-mode">{t('admin-banners.form.mode')}</label>
             <select
@@ -400,6 +449,16 @@ export function BannerForm({
           </button>
         </div>
       </div>
+      {dialog === 'consent' ? (
+        <InAppConsent
+          host={new URL(link).hostname}
+          onAgree={() => { setInAppUrl(link); setDialog(null); }}
+          onClose={() => setDialog(null)}
+        />
+      ) : null}
+      {dialog === 'preview' ? (
+        <InAppPreview title={slotName.trim()} url={link} onClose={() => setDialog(null)} />
+      ) : null}
       {cropper ? (
         <cropper.Component
           src={cropper.src}

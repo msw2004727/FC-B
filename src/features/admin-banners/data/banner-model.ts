@@ -30,6 +30,8 @@ export interface BannerSlot {
   subtitleColor: string;
   image: string;
   linkUrl: string;
+  /** 同意在 App 內開啟的網址；要和 linkUrl 完全相同才算數（換連結就失效，要重新同意）。 */
+  inAppUrl: string;
   status: BannerStatus;
   /** `YYYY/MM/DD HH:mm`（台北牆鐘）；沒有為空字串。 */
   publishAt: string;
@@ -108,6 +110,7 @@ export function toBannerSlot(docId: string, raw: Record<string, unknown>): Banne
     // F12：保留原值（A 不動它，除非使用者換圖）；要顯示時才用 `bannerImageSrc` 過濾，不安全的值不會被洗成 null 寫回。
     image: text(raw.image),
     linkUrl: text(raw.linkUrl).trim(),
+    inAppUrl: text(raw.inAppUrl).trim(),
     status: normalizeStatus(raw.status),
     publishAt: text(raw.publishAt),
     unpublishAt: text(raw.unpublishAt),
@@ -171,6 +174,7 @@ export interface BannerFormInput {
   titleColor: string;
   subtitleColor: string;
   linkUrl: string;
+  inAppUrl: string;
   mode: 'now' | 'scheduled';
   publishLocal: string;
   unpublishLocal: string;
@@ -186,6 +190,7 @@ export interface BannerSaveWrite {
   subtitleColor: string;
   slotName: string;
   linkUrl: string;
+  inAppUrl: string;
   image: string | null;
   publishAt: string;
   unpublishAt: string | null;
@@ -246,6 +251,7 @@ export function buildBannerSave(input: BannerFormInput, nowMs: number): BannerSa
       subtitleColor: safeBannerColor(input.subtitleColor, DEFAULT_SUBTITLE_COLOR),
       slotName,
       linkUrl,
+      inAppUrl: input.inAppUrl === linkUrl ? linkUrl : '',
       image: input.image ? input.image : null,
       publishAt,
       unpublishAt,

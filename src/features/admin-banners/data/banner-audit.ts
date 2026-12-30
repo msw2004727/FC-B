@@ -67,19 +67,24 @@ export interface BannerOpLogEntry {
   content: string;
 }
 
+/** 聲明文字（locales 的 inApp.*）有改就換這個日期。 */
+export const IN_APP_CONSENT_VERSION = '2026-12-30';
+
 export const BANNER_OPLOG_TYPES = {
   edit: { type: 'banner_edit', typeName: '編輯 Banner' },
   toggle: { type: 'banner_toggle', typeName: 'Banner 上下架' },
+  consent: { type: 'banner_consent', typeName: '同意 App 內開啟' },
   delete: { type: 'banner_delete', typeName: '刪除 Banner' },
   auto: { type: 'banner_auto', typeName: 'Banner 自動切換' },
 } as const;
 
 export type BannerOpLogInput =
   | { kind: 'edit'; label: string; id: string; scheduled: boolean; publishAt: string }
+  | { kind: 'consent'; label: string; id: string; url: string }
   | { kind: 'delist' | 'relist' | 'delete'; label: string; id: string }
   | { kind: 'auto'; label: string; id: string; to: 'active' | 'expired' };
 
-/** content 只放廣告位（名稱＋公開 id）與動作；不放 UID、不放連結或圖片網址。 */
+/** content 只放廣告位（名稱＋公開 id）與動作；不放 UID、不放連結或圖片網址；只有同意紀錄要寫同意的是哪個網址。 */
 export function buildBannerOpLogEntry(input: BannerOpLogInput): BannerOpLogEntry {
   const target = `「${input.label}」(${input.id})`;
   switch (input.kind) {
@@ -88,6 +93,8 @@ export function buildBannerOpLogEntry(input: BannerOpLogInput): BannerOpLogEntry
         ...BANNER_OPLOG_TYPES.edit,
         content: `編輯${target}，${input.scheduled ? `預約 ${input.publishAt} 啟用` : '立即啟用'}`,
       };
+    case 'consent':
+      return { ...BANNER_OPLOG_TYPES.consent, content: `同意${target}在 App 內開啟 ${input.url}（聲明 ${IN_APP_CONSENT_VERSION}）` };
     case 'delist':
       return { ...BANNER_OPLOG_TYPES.toggle, content: `下架${target}` };
     case 'relist':

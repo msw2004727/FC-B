@@ -1,0 +1,9 @@
+.inapp-consent { font-size: 14px; line-height: 1.6; color: var(--text-primary); }
+.inapp-consent p { margin: 0 0 8px; }
+.inapp-consent__host { font-weight: 700; overflow-wrap: anywhere; }
+.inapp-consent ul { list-style: none; margin: 0 0 16px; padding: 0; border-top: 1px solid var(--border); }
+.inapp-consent li { padding: 8px 0; border-bottom: 1px solid var(--border); }
+.inapp-consent li b, .inapp-consent li span { display: block; }
+.inapp-consent li span { color: var(--danger); font-size: 12px; }
+.inapp-consent label { display: flex; gap: 12px; align-items: flex-start; cursor: pointer; }
+.inapp-consent label input { flex: none; width: 20px; height: 20px; margin: 1px 0 0; accent-color: var(--accent); }

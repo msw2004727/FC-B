@@ -25,6 +25,8 @@ export interface BannerDoc {
   subtitleColor?: string;
   image?: string;
   linkUrl?: string;
+  /** 後台已同意目前這個連結在 App 內開啟。 */
+  inApp?: boolean;
   slotName?: string;
   slot?: number | string;
   sortOrder?: number | string;
@@ -256,6 +258,7 @@ export function mapBannerDoc(docSnap: { id: string; data: () => DocumentData }):
     subtitleColor: typeof raw.subtitleColor === 'string' ? raw.subtitleColor : undefined,
     image: sanitizeHttpUrl(raw.image),
     linkUrl: sanitizeHttpUrl(raw.linkUrl),
+    inApp: !!raw.inAppUrl && raw.inAppUrl === raw.linkUrl,
     slotName: typeof raw.slotName === 'string' ? raw.slotName : undefined,
     slot: typeof raw.slot === 'number' || typeof raw.slot === 'string' ? raw.slot : undefined,
     sortOrder:

@@ -90,5 +90,27 @@
   "cropper": {
     "title": "Ảnh banner",
     "targetLabel": "Banner trang chủ"
+  },
+  "inApp": {
+    "toggle": "Mở trong ứng dụng",
+    "preview": "Xem trước",
+    "notApproved": "Trang này chưa được duyệt nên sẽ mở bên ngoài",
+    "title": "Vui lòng xác nhận trước",
+    "intro": "Nội dung trang do bên kia quản lý, hệ thống không thể kiểm tra. Không được chứa:",
+    "item1": "Màn hình đăng nhập, thanh toán hoặc hỗ trợ giả",
+    "item2": "Yêu cầu mật khẩu, mã xác minh, thẻ hoặc giấy tờ",
+    "item3": "Liên kết lừa đảo, yêu cầu tải tệp",
+    "item4": "Ảnh, nhãn hiệu hoặc dữ liệu người khác chưa được phép",
+    "item5": "Cờ bạc, khiêu dâm hoặc ưu đãi sai sự thật",
+    "harm1": "Mất tài khoản và bị lừa tiền",
+    "harm2": "Lộ dữ liệu cá nhân, có thể phải bồi thường",
+    "harm3": "Điện thoại có thể nhiễm mã độc, thành viên bị lừa",
+    "harm4": "Có thể bị đòi bồi thường",
+    "harm5": "Có thể bị phạt, ứng dụng có thể bị gỡ",
+    "agree": "Tôi đã xem trang và xác nhận không có các nội dung trên; tôi sẽ kiểm tra lại khi trang thay đổi. Tài khoản và thời gian đồng ý sẽ được ghi lại. Nếu vi phạm, trang có thể bị tắt và quyền của bạn bị thu hồi.",
+    "submit": "Đồng ý và mở",
+    "back": "Quay lại",
+    "external": "Mở bằng trình duyệt",
+    "blocked": "Không thể hiển thị trang này trong ứng dụng"
   }
 }

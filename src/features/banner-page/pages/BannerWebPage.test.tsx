@@ -1,0 +1,77 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, waitFor } from '@testing-library/preact';
+
+const h = vi.hoisted(() => ({
+  id: 'ban1', banners: [] as unknown[], hosts: new Set<string>(), route: vi.fn(), goBack: vi.fn(), openExternal: vi.fn(),
+}));
+vi.mock('preact-iso', () => ({ useLocation: () => ({ route: h.route }), useRoute: () => ({ params: { id: h.id } }) }));
+vi.mock('@/core/back-guard', () => ({ useGoBack: () => h.goBack }));
+vi.mock('@/core/open-external', () => ({ openExternal: h.openExternal }));
+vi.mock('@/features/home/data/banners', async (load) => ({ ...(await load<object>()), loadActiveBanners: async () => h.banners }));
+vi.mock('../data/hosts', async (load) => ({ ...(await load<object>()), loadInAppHosts: async () => h.hosts }));
+
+import BannerWebPage from './BannerWebPage';
+
+const URL_A = 'https://a.site.example/start/';
+const row = (over = {}) => ({ id: 'ban1', _docId: 'ban1', status: 'active', slotName: '開團教學', linkUrl: URL_A, inApp: true, ...over });
+
+beforeEach(() => { h.id = 'ban1'; h.banners = [row()]; h.hosts = new Set(['a.site.example']); vi.clearAllMocks(); });
+afterEach(cleanup);
+
+async function frame(): Promise<HTMLIFrameElement> {
+  const { container } = render(<BannerWebPage />);
+  await waitFor(() => expect(container.querySelector('iframe')).not.toBeNull());
+  return container.querySelector('iframe')!;
+}
+
+describe('橫幅網頁', () => {
+  it('隔離設定逐字固定，不給任何 allow 權限', async () => {
+    const el = await frame();
+    expect(el.getAttribute('src')).toBe(URL_A);
+    expect(el.getAttribute('sandbox')).toBe('allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox');
+    expect(el.hasAttribute('allow')).toBe(false);
+    expect(el.hasAttribute('allowfullscreen')).toBe(false);
+    expect(document.querySelector('.web-frame__bar')!.textContent).toBe('開團教學a.site.example');
+  });
+
+  it.each([
+    ['沒同意', () => { h.banners = [row({ inApp: false })]; }],
+    ['網站不在清單', () => { h.hosts = new Set(['other.example']); }],
+    ['清單讀不到', () => { h.hosts = new Set(); }],
+  ])('%s：不內嵌，改給用瀏覽器開啟', async (_name, setup) => {
+    setup();
+    const { container, findByText } = render(<BannerWebPage />);
+    fireEvent.click(await findByText('用瀏覽器開啟'));
+    expect(h.openExternal).toHaveBeenCalledWith(URL_A);
+    expect(container.querySelector('iframe')).toBeNull();
+  });
+
+  it('代號查不到：不內嵌、也不拿代號當網址', async () => {
+    h.id = 'https%3A%2F%2Fa.site.example%2F';
+    const { container, findByText } = render(<BannerWebPage />);
+    await findByText('找不到這個網頁');
+    expect(container.querySelector('iframe')).toBeNull();
+  });
+
+  it('返回：框裡沒換過頁走上一頁，換過頁直接回首頁', async () => {
+    const el = await frame();
+    const back = document.querySelector<HTMLButtonElement>('.web-frame__bar button')!;
+    fireEvent.load(el);
+    fireEvent.click(back);
+    expect(h.goBack).toHaveBeenCalledTimes(1);
+    fireEvent.load(el);
+    fireEvent.click(back);
+    expect(h.route).toHaveBeenCalledWith('/', true);
+    expect(h.goBack).toHaveBeenCalledTimes(1);
+  });
+
+  it('框裡跳去沒核准的網站：收掉內嵌並說明；其他政策回報不影響', async () => {
+    await frame();
+    const fire = (directive: string) => document.dispatchEvent(Object.assign(new Event('securitypolicyviolation'), { effectiveDirective: directive }));
+    fire('img-src');
+    expect(document.querySelector('iframe')).not.toBeNull();
+    fire('frame-src');
+    await waitFor(() => expect(document.querySelector('iframe')).toBeNull());
+    expect(document.querySelector('[role="alert"]')!.textContent).toContain('無法在 App 內顯示');
+  });
+});

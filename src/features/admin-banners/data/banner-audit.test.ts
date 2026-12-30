@@ -70,6 +70,7 @@ describe('buildBannerOpLogEntry（A 沒有橫幅 _writeOpLog，B 新增的措辭
     expect(BANNER_OPLOG_TYPES).toEqual({
       edit: { type: 'banner_edit', typeName: '編輯 Banner' },
       toggle: { type: 'banner_toggle', typeName: 'Banner 上下架' },
+      consent: { type: 'banner_consent', typeName: '同意 App 內開啟' },
       delete: { type: 'banner_delete', typeName: '刪除 Banner' },
       auto: { type: 'banner_auto', typeName: 'Banner 自動切換' },
     });
