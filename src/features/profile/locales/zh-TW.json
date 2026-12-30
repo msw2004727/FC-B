@@ -5,7 +5,7 @@
   "publicTitle": "用戶資料卡片",
   "back": "返回個人頁",
   "guest": "尚未登入",
-  "loginGuide": "請使用頁面頂端的 LINE 登入入口，登入後即可查看個人資料。",
+  "loginGuide": "請按頁面頂端的「登入」，登入後即可查看個人資料。",
   "loading": "載入中…",
   "loadError": "目前無法載入資料，請再試一次。",
   "retry": "重新嘗試",

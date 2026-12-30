@@ -114,7 +114,7 @@ export const CE_INFO: Readonly<Record<CeInfoKey, { title: string; body: string }
   },
   gps: {
     title: "GPS功能",
-    body: "開啟後才可使用「設定地圖座標」，讓活動儲存精準經緯度並出現在附近活動地圖。<p style=\"margin:.3rem 0 0;color:var(--text-muted);font-size:.8rem\">關閉時，地圖座標按鈕會反灰；已設定的座標會在送出時清除，只保留一般地點文字。</p>",
+    body: "開啟後才可使用「設定地圖座標」，讓活動儲存場地的準確座標。<p style=\"margin:.3rem 0 0;color:var(--text-muted);font-size:.8rem\">關閉時，地圖座標按鈕會反灰；已設定的座標會在送出時清除，只保留一般地點文字。</p>",
   },
   teamSplit: {
     title: "分隊功能（色衣分組）",

@@ -10,6 +10,7 @@
  * - `firebase/firestore` 以動態 import 載入（同 teams-repo）。
  */
 
+import { withSubmitting } from '@/core/submit-guard';
 import { tallyWrite } from '@/core/tally';
 import { getFirebase } from '@/data/firebase';
 import { teams as teamsCollection } from '@/data/paths';
@@ -160,7 +161,7 @@ export async function renameTeamSubgroup(teamDocId: string, sgId: string, rawNam
 export async function deleteTeamSubgroup(teamDocId: string, sgId: string): Promise<void> {
   if (!isSubgroupId(sgId)) throw new Error('[subgroups] invalid id');
   const { firestore, ref } = await context(teamDocId);
-  await tallyWrite('club_subgroup_delete', () => firestore.deleteDoc(ref(sgId)));
+  await withSubmitting('club-save', () => tallyWrite('club_subgroup_delete', () => firestore.deleteDoc(ref(sgId))));
 }
 
 /**

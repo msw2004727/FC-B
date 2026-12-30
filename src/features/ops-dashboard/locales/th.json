@@ -26,7 +26,6 @@
   "moreItems": "อีก {count} รายการ",
   "hostFallback": "ผู้จัด",
   "active7": "ใช้งาน 7 วัน",
-  "active30": "ใช้งาน 30 วัน",
   "rankEvents": "ยอดนิยม",
   "rankHosts": "ผู้จัดเด่น",
   "rankHostVal": "{events} งาน · {regs} ครั้ง",

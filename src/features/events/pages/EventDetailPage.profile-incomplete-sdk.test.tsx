@@ -113,7 +113,8 @@ const viewer: ViewerView = {
   hasPermission: () => false,
 };
 const complete: SignupProfile = {
-  gender: '女', birthday: '2000/01/01', exp: 100, lineNotifyBound: true, incomplete: false,
+  gender: '女', birthday: '2000/01/01', exp: 100, lineNotifyBound: true,
+  gate: { gender: '女', birthday: '2000/01/01', region: '臺北市' },
 };
 const detail: LoadedEventDetail = {
   eventDocId: 'event-document',
@@ -126,7 +127,7 @@ const detail: LoadedEventDetail = {
   },
 };
 
-const MSG = '請先完善個人資料（性別、生日、地區），再報名';
+const MSG = '請先完善個人資料，再報名';
 let server: CallableErrorServer;
 beforeAll(async () => {
   server = await startCallableErrorServer();

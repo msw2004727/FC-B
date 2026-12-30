@@ -155,3 +155,45 @@ describe('主畫面 App 的瀏覽器登入小字（顧問 §3.339）', () => {
     expect(screen.queryByText('在瀏覽器確認後回到 App')).toBeNull();
   });
 });
+
+describe('開團接續記號', () => {
+  afterEach(() => window.history.replaceState({}, '', '/'));
+  const link = () => screen.getByRole('link', { name: '在 LINE App 中登入' }).getAttribute('href');
+  function voids(): { count: () => number; stop: () => void } {
+    let n = 0;
+    const listener = (): void => { n += 1; };
+    window.addEventListener('fcb:create-void', listener);
+    return { count: () => n, stop: () => window.removeEventListener('fcb:create-void', listener) };
+  }
+
+  it('沒有記號：連結逐字等於 getMiniAppShareUrl()', () => {
+    window.history.replaceState({}, '', '/?utm_source=x&fcbCreate=123');
+    renderOpen();
+    expect(link()).toBe(getMiniAppShareUrl());
+  });
+
+  it('有記號：只帶 fcbCreate 這一個參數到 LINE App', () => {
+    window.history.replaceState({}, '', '/?utm_source=x&fcbCreate=1767000000000');
+    renderOpen();
+    expect(link()).toBe(`${getMiniAppShareUrl()}?fcbCreate=1767000000000`);
+  });
+
+  it('有記號＋廣告代號：兩個一起帶，其他參數不帶', () => {
+    window.history.replaceState({}, '', '/?utm_source=x&fbclid=y&fcbCreate=1767000000000&fcbAd=m01a');
+    renderOpen();
+    expect(link()).toBe(`${getMiniAppShareUrl()}?fcbCreate=1767000000000&fcbAd=m01a`);
+  });
+
+  it('✕、取消、返回鍵送出作廢；用目前瀏覽器登入不作廢', () => {
+    const watch = voids();
+    renderOpen();
+    fireEvent.click(screen.getByRole('button', { name: '用目前瀏覽器登入' }));
+    expect(watch.count()).toBe(0);
+    fireEvent.click(screen.getByRole('button', { name: '關閉' }));
+    fireEvent.click(screen.getByRole('button', { name: '取消' }));
+    expect(watch.count()).toBe(2);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    expect(watch.count()).toBe(3);
+    watch.stop();
+  });
+});

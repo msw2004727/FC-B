@@ -6,6 +6,7 @@
  */
 import type { EventDoc } from '@/features/events/data/types';
 import { readAuthHint } from '@/data/auth-hint';
+import type { AppWindow } from '@/features/ios-app/types';
 import type { NextActivityResult } from './next-activity';
 import {
   NEXT_ACTIVITY_SNAPSHOT_FORMAT_V,
@@ -43,12 +44,22 @@ function projectEvent(row: EventDoc): EventDoc | null {
   return event;
 }
 
-export function removeNextActivitySnapshot(): void {
+/** iPhone App 的小工具；其他環境不載入任何東西。 */
+function toWidget(owner: string, result: NextActivityResult | null): void {
+  if (!(window as AppWindow).webkit?.messageHandlers?.toosterxApp) return;
+  void import('@/features/ios-app/widget')
+    .then((m) => m.widgetNext(owner, result))
+    .catch(() => undefined);
+}
+
+/** noneFor：呼叫端確定這個帳號沒有下一場（不是格式不符、登出或讀取失敗）。 */
+export function removeNextActivitySnapshot(noneFor?: string): void {
   try {
     localStorage.removeItem(NEXT_ACTIVITY_SNAPSHOT_KEY);
   } catch {
     /* 忽略 */
   }
+  if (noneFor) toWidget(noneFor, null);
 }
 
 /** 帳號已確認：本機快照屬於別的帳號就刪掉（不等這次讀取結果，讀取失敗也不會留下別人的快照）。 */
@@ -76,6 +87,7 @@ export function writeNextActivitySnapshot(owner: string, result: NextActivityRes
     return;
   }
   const safeOwner = String(owner ?? '').trim();
+  if (safeOwner && result?.event) toWidget(safeOwner, result);
   const event = result?.event ? projectEvent(result.event) : null;
   if (!safeOwner || safeOwner.length > MAX_ID || !event) {
     removeNextActivitySnapshot();

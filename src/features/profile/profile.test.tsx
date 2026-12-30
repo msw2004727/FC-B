@@ -346,7 +346,7 @@ beforeEach(async () => {
   vi.mocked(loadUserAttendanceSummary).mockResolvedValue(null);
   vi.mocked(buildIdentityQrPayload).mockImplementation((uid) => uid.trim());
   vi.mocked(renderQrToCanvas).mockResolvedValue(undefined);
-  vi.mocked(saveFirstLoginProfile).mockResolvedValue(undefined);
+  vi.mocked(saveFirstLoginProfile).mockResolvedValue({});
   vi.mocked(saveCompanions).mockResolvedValue(undefined);
   vi.mocked(saveEduChildren).mockResolvedValue(undefined);
   vi.mocked(saveSocialLink).mockResolvedValue(undefined);
@@ -1096,7 +1096,7 @@ describe('我的個人頁（A 版結構）', () => {
     }));
     vi.mocked(saveFirstLoginProfile)
       .mockRejectedValueOnce(new Error('offline'))
-      .mockResolvedValueOnce(undefined);
+      .mockResolvedValueOnce({});
 
     render(<ProfilePage />);
     await waitFor(() => expect(document.getElementById('first-login-modal')).toBeTruthy());

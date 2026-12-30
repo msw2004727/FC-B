@@ -14,7 +14,7 @@ export type ProfileInfoKey =
 export const PROFILE_INFO: Readonly<Record<ProfileInfoKey, { title: string; body: string }>> = {
   myProfile: {
     title: "我的資料",
-    body: "設定個人基本資訊，包含性別、生日、地區與運動類別等。<p style=\"margin:.4rem 0 .15rem;font-weight:600\">用途</p>• 讓主辦人在報名名單中快速了解參加者背景<br>• 系統依據你的資料推薦合適的活動與俱樂部<br>• 部分活動可能依性別或年齡設定報名限制<p style=\"margin:.4rem 0 0;font-size:.78rem;color:var(--text-muted)\">資料僅用於平台功能，不會對外公開。</p>",
+    body: "設定個人基本資訊，包含性別、生日、地區與運動類別等。<p style=\"margin:.4rem 0 .15rem;font-weight:600\">用途</p>• 讓主辦人在報名名單中快速了解參加者背景<br>• 系統依據你的資料推薦合適的活動與俱樂部<br>• 部分活動可能依性別或年齡設定報名限制<p style=\"margin:.4rem 0 0;font-size:.78rem;color:var(--text-muted)\">登入的會員看得到你的性別與地區；名片上的生日只有你和管理員看得到。</p>",
   },
   secondaryIdentity: {
     title: "第二身份",

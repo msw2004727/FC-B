@@ -6,7 +6,8 @@
     "profile": "個人資料、名片、大頭貼與聯繫方式",
     "regs": "還沒開始的報名，會自動取消",
     "social": "好友、追蹤、封鎖名單與通知設定",
-    "records": "黑名單、未出席與臨時取消紀錄"
+    "records": "黑名單、未出席與臨時取消紀錄",
+    "comments": "留言與回覆的內容，會清空"
   },
   "keepTitle": "會保留，但不再連到你",
   "keep": {
@@ -19,7 +20,8 @@
   },
   "othersTitle": "會留在別人那邊",
   "others": {
-    "pm": "你傳給別人的私訊會留在對方的對話裡，\n名字顯示為「已刪除的使用者」"
+    "pm": "你傳給別人的私訊會留在對方的對話裡，\n名字顯示為「已刪除的使用者」",
+    "replies": "別人回覆你的內容，照常顯示"
   },
   "stepsTitle": "時程",
   "steps": {
@@ -32,7 +34,7 @@
     "doneK": "30 天",
     "doneV": "內完成"
   },
-  "commentsNote": "留言裡有自己的電話或姓名，請先自己刪除。",
+  "commentsNote": "1/15 起開始處理的申請，\n留言與回覆的內容會清空。",
   "dutyCallout": "你是「{club}」的主席",
   "dutyCalloutHint": "移交後才會開始處理",
   "dutyGo": "前往俱樂部",
@@ -64,7 +66,7 @@
     "cpHost": "結束或取消主辦中的友誼賽"
   },
   "note": {
-    "submitted": "想刪的留言，請在開始處理前自己刪除。",
+    "submitted": "開始處理後，留言與回覆的內容會清空。",
     "reviewing": "站方確認後就會開始處理。",
     "dutiesHold": "處理完才會開始刪除。",
     "manualHold": "站方會再通知你。",
@@ -86,7 +88,8 @@
     "title": "帳號刪除處理中",
     "body": "送出後 30 天內完成刪除。",
     "help": "有問題請私訊 @toosterx",
-    "home": "回首頁"
+    "home": "回首頁",
+    "lookup": "可以用查詢碼查進度"
   },
   "loadFailed": "無法載入申請狀態",
   "retry": "重試",
@@ -103,5 +106,30 @@
     "sessionExpired": "登入已過期，請重新登入",
     "network": "暫時無法連線，請再試一次",
     "existing": "你已經有一筆申請"
+  },
+  "code": {
+    "label": "查詢碼",
+    "copy": "複製",
+    "copied": "已複製",
+    "copyFailed": "複製失敗，請截圖",
+    "hint": "完成後用查詢碼看結果，請截圖或複製"
+  },
+  "lookup": {
+    "title": "已經送出申請？",
+    "submit": "查詢結果"
+  },
+  "result": {
+    "completedTitle": "帳號已刪除完成",
+    "completedAt": "完成日期 {date}",
+    "ongoing": "進行中賽事的資料，賽事結束後自動處理",
+    "pendingTitle": "還在處理",
+    "dueBy": "預計 {date} 前完成",
+    "overdue": "已超過預計日期，請私訊 @toosterx",
+    "notFoundTitle": "查不到這組查詢碼",
+    "notFoundBody": "請檢查有沒有打錯。\n撤回的申請，或完成超過 90 天，\n也會查不到",
+    "rateLimited": "請稍後再試"
+  },
+  "notice": {
+    "ok": "知道了"
   }
 }

@@ -13,7 +13,8 @@ import {
   useActiveSport,
 } from '@/core/sport-filter';
 import { useSwipeTabs } from '@/core/use-swipe-tabs';
-import { lt, useT } from '@/i18n/i18n';
+import { lt, useT, getCurrentLocale } from '@/i18n/i18n';
+import { localizedMonth } from '../data/month-label';
 import { toast } from '@/ui/Toast';
 import { BusySpinner } from '@/ui/BusySpinner';
 import { useViewer } from '@/features/profile/data/viewer';
@@ -22,6 +23,7 @@ import {
   scheduleEventFormPrefetch,
   type EventFormModalComponent,
 } from '@/features/home/data/event-form-loader';
+import { openEventForm } from '../components/event-form/create-resume-loader';
 import { useCreateEventEntry } from '../components/event-form/use-create-event-entry';
 import { useEventFormPostSave } from '../components/event-form/use-event-form-post-save';
 import {
@@ -61,16 +63,19 @@ import '../components/legacy/activity-head.css';
 import { ActivityRegionPicker } from '../components/legacy/ActivityRegionPicker';
 import type { ActivityCalendarProps } from '../components/legacy/ActivityCalendar';
 
-/** 表單 chunk 還沒到：沿用建立活動彈窗殼與列表的 `.reg-loading`，不另做樣式。 */
+/**
+ * 表單 chunk 還沒到：沿用建立活動彈窗殼與列表的 `.reg-loading`，外觀不變。
+ * 不加 open 與 aria-modal：重載前的安全檢查會當成開著的彈窗，缺檔時就不會自動重載（只是等待，沒有會遺失的內容）。
+ * 打開的樣子由 activity-list-extra.css 的 .ce-form-loading 給。
+ */
 function EventFormLoadingShell(props: { onClose: () => void }): JSX.Element {
   return createPortal(
-    <div class="legacy-ui create-event-modal-open">
-      <div id="modal-overlay" class="modal-overlay open" />
+    <div class="legacy-ui create-event-modal-open ce-form-loading">
+      <div id="modal-overlay" class="modal-overlay" />
       <div
-        class="modal create-event-modal-v2-shell ce-v2-enabled open"
+        class="modal create-event-modal-v2-shell ce-v2-enabled"
         id="create-event-modal"
         role="dialog"
-        aria-modal="true"
         aria-busy="true"
         aria-labelledby="ce-form-loading-title"
         data-no-backdrop-close="1"
@@ -342,23 +347,15 @@ export default function ActivitiesPage(): JSX.Element {
   const closeForm = createEntry.closeForm;
   useEffect(() => {
     if (!formOpen || FormModal) return undefined;
-    let active = true;
-    loadEventFormModal().then(
-      (component) => {
-        // 元件是函式，包一層才不會被 setState 當成 updater。
-        if (active) setFormModal(() => component);
-      },
-      () => {
-        if (!active) return;
-        toast.show({
-          message: lt('活動建立功能載入失敗，請稍後再試', '活動建立功能載入失敗，請稍後再試'),
-        });
-        closeForm();
-      },
+    return openEventForm(
+      loadEventFormModal,
+      // 元件是函式，包一層才不會被 setState 當成 updater。
+      (component) => setFormModal(() => component),
+      () => toast.show({
+        message: lt('活動建立功能載入失敗，請稍後再試', '活動建立功能載入失敗，請稍後再試'),
+      }),
+      closeForm,
     );
-    return () => {
-      active = false;
-    };
   }, [formOpen, FormModal]);
   useEffect(() => {
     if (!createEntry.canCreate) return undefined;
@@ -659,7 +656,7 @@ export default function ActivitiesPage(): JSX.Element {
         if (alive) setCalendarView(() => mod.default);
       })
       .catch(() => {
-        if (alive) toast.show({ message: '月曆載入失敗，請重試' });
+        if (alive) toast.show({ message: lt('月曆載入失敗，請重試') });
       });
     return () => {
       alive = false;
@@ -1099,21 +1096,23 @@ export default function ActivitiesPage(): JSX.Element {
             </div>
           ) : sortedMonthKeys.length === 0 ? (
             <div style="padding:1.5rem;font-size:.82rem;color:var(--text-muted);text-align:center">
-              <div>請確認「右上角」活動類別，當前沒有活動</div>
+              <div>{lt('請確認「右上角」活動類別，當前沒有活動')}</div>
               <button
                 type="button"
                 id="activity-clear-filters-btn"
                 style="margin-top:.5rem;background:none;border:none;color:var(--text-muted);font-size:.78rem;text-decoration:underline;cursor:pointer;padding:.25rem .5rem"
                 onClick={handleClearAllFilters}
               >
-                清除篩選
+                {lt('清除篩選')}
               </button>
             </div>
           ) : (
             sortedMonthKeys.map((monthKey) => {
               const [y, m] = monthKey.split('/');
               const monthInt = parseInt(m ?? '1', 10);
-              const monthLabel = `${y} 年 ${monthInt} 月`;
+              // 中文照原本格式；其他語系用該語系的年月寫法。
+              const monthLabel = getCurrentLocale() === 'zh-TW' ? `${y} 年 ${monthInt} 月`
+                : localizedMonth(Number(y), monthInt);
               const dayMap = monthGroups[monthKey] ?? {};
               const days = Object.values(dayMap).sort((a, b) => a.day - b.day);
 
@@ -1141,7 +1140,7 @@ export default function ActivitiesPage(): JSX.Element {
                       <div class="tl-day-group" data-date-anchor={anchorKey} key={anchorKey}>
                         <div class={`tl-date-col${isToday ? ' today' : ''}`}>
                           <div class="tl-day-num">{String(dayInfo.day)}</div>
-                          <div class="tl-day-name">{`週${dayInfo.dayName}`}</div>
+                          <div class="tl-day-name">{lt(`週${dayInfo.dayName}`)}</div>
                         </div>
                         <div class="tl-events-col">
                           {(() => {

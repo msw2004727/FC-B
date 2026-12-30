@@ -4,6 +4,7 @@ import type { ImageCropperProps } from '@/features/events/components/event-form/
 import type { DirectoryUser } from '@/features/events/data/user-directory';
 import { emit } from '@/core/events';
 import { SPORTS } from '@/features/events/data/sports';
+import { findHeldField, isTextCheckActive, type HeldField } from '@/features/text-check/gate';
 import { toast } from '@/ui/Toast';
 import { useActionRingControl, type ActionRingControl } from '@/ui/action-ring';
 import { t } from '@/i18n/i18n';
@@ -77,6 +78,10 @@ interface StaffTag {
   uid: string | null;
 }
 
+/** 送出前要檢查的公開文字，與它在表單裡的欄位 id。 */
+const TEAM_TEXT_IDS = { name: 'ct-team-name', nameEn: 'ct-team-name-en', bio: 'ct-team-bio' } as const;
+export type TeamTextField = keyof typeof TEAM_TEXT_IDS;
+
 export interface TeamFormApi {
   mode: 'create' | 'edit';
   title: string;
@@ -136,6 +141,8 @@ export interface TeamFormApi {
     pickFile(kind: TeamImageKind, file: File): Promise<void>;
     cropper: JSX.Element | null;
   };
+  /** 公開文字送出前檢查擋下的欄位；改字後是 null。 */
+  heldText?: HeldField<TeamTextField> | null;
   busy: boolean;
   canSubmit: boolean;
   submit(): Promise<void>;
@@ -380,6 +387,7 @@ export function useTeamForm(props: TeamFormProps): TeamFormApi {
     name: seed.unresolvedCaptainName,
   });
   const [busy, setBusy] = useState(false);
+  const [held, setHeld] = useState<HeldField<TeamTextField> | null>(null);
   const submitRing = useActionRingControl();
   const locked = useRef(false);
   const [regionSuggestions, setRegionSuggestions] = useState<string[]>([]);
@@ -723,6 +731,25 @@ export function useTeamForm(props: TeamFormProps): TeamFormApi {
     try {
       if (!current()) return;
 
+      // 公開文字送出前檢查：只問編輯時改過的名稱、英文名稱與簡介；確定關著時不多等。
+      if (submittedProps.mode === 'edit' && submittedProps.team && isTextCheckActive()) {
+        const { team } = submittedProps;
+        const checking = findHeldField('team', (Object.keys(TEAM_TEXT_IDS) as TeamTextField[])
+          .map((field) => ({ field, text: submittedValues[field] }))
+          .filter(({ field, text }) => text.trim() !== String(team[field] ?? '').trim()));
+        if (checking) {
+          setHeld(null);
+          submitRing.start();
+          const result = await checking;
+          if (!current()) return;
+          if (result) {
+            setHeld(result);
+            document.getElementById(TEAM_TEXT_IDS[result.field])?.focus();
+            return;
+          }
+        }
+      }
+
       submitRing.start();
       const result = submittedProps.mode === 'create'
         ? await submitCreateTeam({
@@ -847,6 +874,7 @@ export function useTeamForm(props: TeamFormProps): TeamFormApi {
     submitRing,
     values,
     setValue,
+    heldText: held && held.text === values[held.field] ? held : null,
     categoryOptions,
     categoryHint: category?.formHint || '',
     staffOneAtATime: memberScoped,

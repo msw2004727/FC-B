@@ -126,12 +126,17 @@ export function WaitScreen({ view, handlers }: { view: WaitView; handlers: WaitH
     );
   }
   if (view.kind === 'timeout') {
+    // 逾時後關掉＝這次登入結束，不接續開團（create-resume.ts）。
+    const close = (): void => {
+      window.dispatchEvent(new Event('fcb:create-void'));
+      handlers.onClose();
+    };
     return (
-      <Shell title={text.timeoutTitle} closeLabel={text.close} onClose={handlers.onClose}>
+      <Shell title={text.timeoutTitle} closeLabel={text.close} onClose={close}>
         <div class="login-handoff-icon"><Icon kind="clock" /></div>
         <p class="login-handoff-body"><Seg text={text.timeoutBody} /></p>
         <Primary label={text.relogin} line onClick={handlers.onRestart} />
-        <Secondary label={text.cancel} onClick={handlers.onClose} />
+        <Secondary label={text.cancel} onClick={close} />
       </Shell>
     );
   }

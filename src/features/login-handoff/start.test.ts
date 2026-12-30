@@ -69,6 +69,19 @@ describe('beginLoginHandoff', () => {
     expect(armWaitForPending).toHaveBeenCalledOnce();
   });
 
+  it('取消：通知首頁不再接續開團；按前往則不通知', async () => {
+    const heard = vi.fn();
+    window.addEventListener('fcb:create-void', heard);
+    autoAnswer(true);
+    await beginLoginHandoff('https://toosterx.com/');
+    expect(heard).not.toHaveBeenCalled();
+    localStorage.clear();
+    autoAnswer(false);
+    await beginLoginHandoff('https://toosterx.com/');
+    expect(heard).toHaveBeenCalledTimes(1);
+    window.removeEventListener('fcb:create-void', heard);
+  });
+
   it('取消：清掉 pending、卸載畫面、回 null', async () => {
     autoAnswer(false);
     await expect(beginLoginHandoff('https://toosterx.com/')).resolves.toBeNull();

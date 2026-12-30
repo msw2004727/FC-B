@@ -83,6 +83,17 @@ export function buildNewUserDoc(uid: string, profile: LineLoginProfile, ts: unkn
   };
 }
 
+/** Apple 新會員的預設暱稱；首次登入視窗會請本人改掉。 */
+export const APPLE_MEMBER_NAME = '新會員';
+
+/** Apple 會員的新建 payload：同 buildNewUserDoc，但沒有 lineUserId 與 pictureUrl 這兩個欄位。 */
+export function buildAppleUserDoc(uid: string, ts: unknown): Data {
+  const doc = buildNewUserDoc(uid, { userId: uid, displayName: APPLE_MEMBER_NAME, pictureUrl: null, email: null }, ts);
+  delete doc['lineUserId'];
+  delete doc['pictureUrl'];
+  return doc;
+}
+
 /**
  * 舊文件帶俱樂部（teamId 是非空字串，或 teamIds 是非空陣列）。Rules 建立條件要求 teamId 為 null、teamIds 為空，
  * 前端自動遷移不能丟掉俱樂部資料硬建，判定不可自動遷移（健檢 C1-03；帶俱樂部的由後端代遷另案）。

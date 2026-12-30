@@ -1,5 +1,6 @@
 import type { JSX } from 'preact';
-import { useEffect, useRef } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
+import { pushOverlay } from '@/core/overlay-back';
 import { LIVE_COPY } from './copy';
 import type { FlashCard } from './present';
 import './live.css';
@@ -14,6 +15,14 @@ export function CardFlash({ number, name, tone, secondYellow, onClose }: CardFla
   const kind = secondYellow ? LIVE_COPY.secondYellow : tone === 'yellow' ? LIVE_COPY.yellow : LIVE_COPY.red;
   const who = number == null ? name : `${number} ${name}`;
   const label = `${kind} ${who}`.trim();
+
+  // 返回鍵先關亮牌。用 layout effect：和事件面板同一刻交接時沿用同一筆歷史紀錄。
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useLayoutEffect(() => pushOverlay(() => {
+    closeRef.current();
+    return true;
+  }), []);
 
   useEffect(() => {
     panelRef.current?.focus();

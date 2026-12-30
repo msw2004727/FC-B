@@ -47,13 +47,14 @@ async function handleOgShare(request, ctx, sharePath, functionPath) {
     redirect: "follow",
   });
 
+  const response = new Response(upstream.body, upstream);
+  // `_headers` 不套用在 worker 自己回的內容，內嵌限制要在這裡加（值同 vite.config.ts 的 frame-ancestors）。
+  response.headers.set("Content-Security-Policy", "frame-ancestors 'self'");
   if (upstream.ok) {
-    const response = new Response(upstream.body, upstream);
     response.headers.set("Cache-Control", `public, max-age=${EDGE_CACHE_TTL}, s-maxage=${EDGE_CACHE_TTL}`);
     if (request.method === "GET") ctx.waitUntil(cache.put(cacheKey, response.clone()));
-    return response;
   }
-  return new Response(upstream.body, upstream);
+  return response;
 }
 
 export default {

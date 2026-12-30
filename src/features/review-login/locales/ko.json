@@ -10,7 +10,7 @@
   "password.showLabel": "비밀번호 표시",
   "password.hideLabel": "비밀번호 숨기기",
   "submit": "로그인",
-  "submitting": "로그인 중…",
+  "submitting": "로그인 중입니다. 잠시만 기다려 주세요",
   "error": "로그인할 수 없습니다",
   "banner": "심사용 계정: Demo Reviewer",
   "signOut": "로그아웃",

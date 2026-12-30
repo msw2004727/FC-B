@@ -125,17 +125,17 @@ describe('橫幅快照', () => {
 
   it('寫入時間在未來太遠（時鐘不可信）、格式不符、壞 JSON 都當沒有快照', () => {
     putRaw(BANNERS_SNAPSHOT_KEY, {
-      v: 1,
+      v: HOME_SNAPSHOT_FORMAT_V,
       appVersion: '0.20200101',
       savedAt: NOW + 10 * 60 * 1000,
       items: [{ id: 'b1', _docId: 'b1' }],
     });
     expect(readBannersSnapshot(NOW)).toBeNull();
 
-    putRaw(BANNERS_SNAPSHOT_KEY, { v: 2, appVersion: '0.20200101', savedAt: NOW, items: [{ id: 'b1', _docId: 'b1' }] });
+    putRaw(BANNERS_SNAPSHOT_KEY, { v: HOME_SNAPSHOT_FORMAT_V + 1, appVersion: '0.20200101', savedAt: NOW, items: [{ id: 'b1', _docId: 'b1' }] });
     expect(readBannersSnapshot(NOW)).toBeNull();
 
-    putRaw(BANNERS_SNAPSHOT_KEY, { v: 1, appVersion: '0.20200101', savedAt: NOW, items: 'nope' });
+    putRaw(BANNERS_SNAPSHOT_KEY, { v: HOME_SNAPSHOT_FORMAT_V, appVersion: '0.20200101', savedAt: NOW, items: 'nope' });
     expect(readBannersSnapshot(NOW)).toBeNull();
 
     localStorage.setItem(BANNERS_SNAPSHOT_KEY, '{not json');
@@ -145,7 +145,7 @@ describe('橫幅快照', () => {
   it('讀取時超過字數上限的內容在解析前就丟掉（不先 JSON.parse）', () => {
     const parse = vi.spyOn(JSON, 'parse');
     const huge = JSON.stringify({
-      v: 1,
+      v: HOME_SNAPSHOT_FORMAT_V,
       appVersion: '0.20200101',
       savedAt: NOW,
       items: [{ id: 'b1', _docId: 'b1', title: 'y'.repeat(HOME_SNAPSHOT_MAX_CHARS) }],
@@ -157,7 +157,7 @@ describe('橫幅快照', () => {
 
   it('圖片與連結只接受 http/https（本機資料被竄改也不會變成 javascript: 等協定）；缺 id 的項目略過', () => {
     putRaw(BANNERS_SNAPSHOT_KEY, {
-      v: 1,
+      v: HOME_SNAPSHOT_FORMAT_V,
       appVersion: '0.20200101',
       savedAt: NOW,
       items: [
@@ -183,7 +183,7 @@ describe('橫幅快照', () => {
       'linear-gradient(red, blue) /* x */',
     ];
     putRaw(BANNERS_SNAPSHOT_KEY, {
-      v: 1,
+      v: HOME_SNAPSHOT_FORMAT_V,
       appVersion: '0.20200101',
       savedAt: NOW,
       items: [
@@ -201,9 +201,9 @@ describe('橫幅快照', () => {
   });
 
   it('檔案裡的 items 是空陣列：讀取當沒有快照（與提早腳本的 items.length > 0 一致）', () => {
-    putRaw(BANNERS_SNAPSHOT_KEY, { v: 1, savedAt: NOW, items: [] });
+    putRaw(BANNERS_SNAPSHOT_KEY, { v: HOME_SNAPSHOT_FORMAT_V, savedAt: NOW, items: [] });
     expect(readBannersSnapshot(NOW)).toBeNull();
-    putRaw(SPORTS_SNAPSHOT_KEY, { v: 1, savedAt: NOW, items: [] });
+    putRaw(SPORTS_SNAPSHOT_KEY, { v: HOME_SNAPSHOT_FORMAT_V, savedAt: NOW, items: [] });
     expect(readSportsSnapshot(NOW)).toBeNull();
   });
 
@@ -273,7 +273,7 @@ describe('運動統計快照', () => {
 
   it('未知運動 key、數量不是正整數的項目略過', () => {
     putRaw(SPORTS_SNAPSHOT_KEY, {
-      v: 1,
+      v: HOME_SNAPSHOT_FORMAT_V,
       appVersion: '0.20200101',
       savedAt: NOW,
       items: [
@@ -411,7 +411,7 @@ describe('寫入守門（顧問裁定 P1-1 採 A：快照為訪客視角公開�
 
     // 讀取端：本機資料被竄改也一樣被擋
     putRaw(BANNERS_SNAPSHOT_KEY, {
-      v: 1,
+      v: HOME_SNAPSHOT_FORMAT_V,
       appVersion: '0.20200101',
       savedAt: NOW,
       items: cases.map(([linkUrl], i) => ({ id: `t${i}`, _docId: `t${i}`, linkUrl })),
@@ -441,7 +441,7 @@ describe('寫入守門（顧問裁定 P1-1 採 A：快照為訪客視角公開�
 
     // 讀取端相容舊格式（缺 status 視為 active），但特殊文件仍然排除
     putRaw(BANNERS_SNAPSHOT_KEY, {
-      v: 1,
+      v: HOME_SNAPSHOT_FORMAT_V,
       appVersion: '0.20200101',
       savedAt: NOW,
       items: [
@@ -533,13 +533,14 @@ describe('寫入守門（顧問裁定 P1-1 採 A：快照為訪客視角公開�
       subtitleColor: '#12abef',
       image: '',
       linkUrl: '',
+      inAppUrl: '',
       slotName: undefined,
       slot: undefined,
       sortOrder: 3,
       gradient: undefined,
     });
     expect(Object.keys(projected as object).sort()).toEqual(
-      ['_docId', 'gradient', 'id', 'image', 'linkUrl', 'slot', 'slotName', 'sortOrder', 'status', 'subtitle', 'subtitleColor', 'title', 'titleColor', 'type'].sort(),
+      ['_docId', 'gradient', 'id', 'image', 'inAppUrl', 'linkUrl', 'slot', 'slotName', 'sortOrder', 'status', 'subtitle', 'subtitleColor', 'title', 'titleColor', 'type'].sort(),
     );
     // 回傳的是新物件，不是輸入的參照
     expect(projected).not.toBe(hostile);

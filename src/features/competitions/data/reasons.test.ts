@@ -9,6 +9,9 @@ function readLocale(locale: string): string {
   return readFileSync(resolve(__dirname, `../locales-lazy/${locale}.json`), 'utf8');
 }
 
+/** 清單篩選列、讀取失敗與空狀態：英日韓越泰另有翻譯，其餘仍與繁中逐字相同。 */
+const LIST_KEYS = ['filterAll', 'statusLabel', 'statusLive', 'statusUpcoming', 'statusDone', 'cancelled', 'onlyMine', 'loadFailed', 'retry', 'listEmpty', 'listEmptyFiltered'];
+
 describe('cpReasonKey（契約 §5 全覆蓋）', () => {
   it('每個已知 reason 對到自己的鍵，未知回通用失敗鍵', () => {
     for (const code of CP_REASON_CODES) {
@@ -20,7 +23,7 @@ describe('cpReasonKey（契約 §5 全覆蓋）', () => {
     expect(cpReasonKey('not-a-code')).toBe(CP_REASON_FALLBACK_KEY);
   });
 
-  it('七語都是同一份繁中（刪除賽事兩句另有翻譯），而且每個 reason 都有非空文案', () => {
+  it('七語都是同一份繁中（刪除賽事兩句與清單篩選列另有翻譯），而且每個 reason 都有非空文案', () => {
     const base = readLocale('zh-TW');
     const parsed = JSON.parse(base) as { reason: Record<string, string> };
     for (const locale of LOCALES) {
@@ -31,7 +34,7 @@ describe('cpReasonKey（契約 §5 全覆蓋）', () => {
       const strip = (dict: { reason: Record<string, string>; deleteStuckAdmin?: string }) => {
         const { DELETE_AFTER_START: _a, ...reason } = dict.reason;
         const { deleteStuckAdmin: _b, ...rest } = dict;
-        return { ...rest, reason };
+        return { ...Object.fromEntries(Object.entries(rest).filter(([key]) => !LIST_KEYS.includes(key))), reason };
       };
       expect(strip(other), locale).toEqual(strip(parsed));
     }

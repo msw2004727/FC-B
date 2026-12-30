@@ -12,7 +12,7 @@ import { getEventEarlyBirdCost, isEventEarlyBirdWindow } from '../../data/signup
 import { getTeamReservationReleaseMeta } from '../../data/team-reservation-release';
 import { buildRegCapacityBar } from '../../data/reg-capacity-bar';
 import { RegCapacityBar } from './RegCapacityBar';
-import { getCurrentLocale } from '@/i18n/i18n';
+import { getCurrentLocale, lt } from '@/i18n/i18n';
 import { useEventFormT, type EventFormT } from '../event-form/form-i18n';
 import { durationText, ticketMonthText, ticketWeekdayText } from './detail-date-format';
 import './event-detail-c2.css';
@@ -264,17 +264,17 @@ export function EventDetailCover({
         <path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
         <path d="M18.4 2.6a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4 9.4-9.4z" />
       </svg>
-      <span>活動編輯</span>
+      <span>{lt('活動編輯')}</span>
     </button>
   ) : null;
   // 站長 11-24：編輯鈕右側的快速鈕，外觀同賽事卡刪除鈕 .cpl-del；刪除用同一個垃圾桶圖示，取消活動用禁止圖示。
-  // 確認流程在呼叫端。文案照本檔「活動編輯」直接寫中文（舊站 A 移植元件，未接 i18n）。
+  // 確認流程在呼叫端。文案照本檔「活動編輯」用 lt()。
   const quickButton = quickAction && onQuickAction ? (
     <button
       type="button"
       class="detail-cover-del-btn"
       data-quick-action={quickAction}
-      aria-label={quickAction === 'delete' ? '刪除活動' : '取消活動'}
+      aria-label={quickAction === 'delete' ? lt('刪除活動') : lt('取消活動')}
       onClick={click => {
         click.stopPropagation();
         onQuickAction();

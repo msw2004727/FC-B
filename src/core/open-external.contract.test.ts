@@ -6,7 +6,7 @@ const SRC = join(process.cwd(), 'src');
 
 /**
  * 允許 target="_blank"、window.open 的 _blank／noopener、或把 target 設成 _blank 的檔案。值是原因。
- * 具名視窗且沒有 _blank／noopener（例如 line-notify-bind 的 sporthub_line）不在這份清單，掃描也不會命中。
+ * 其他檔案一律經 open-external.ts 開窗（iPhone App 會丟掉 window.open 的站外網址），見最後一項。
  */
 const BLANK_ALLOWLIST: Record<string, string> = {
   'src/core/open-external.ts':
@@ -15,12 +15,10 @@ const BLANK_ALLOWLIST: Record<string, string> = {
     '首次登入表單的條款／隱私維持另開：同分頁會丟掉尚未送出的表單。這是站內頁，不用 openExternal。',
   'src/features/inbox/components/pm-message-format.tsx':
     '站內信是使用者自填的任意網址。window.open 在部分瀏覽器回傳 null 時清不掉 opener，反向分頁劫持由對方控制，所以保留 rel="noopener noreferrer" 的另開。',
-  'src/features/events/data/event-share.ts':
-    'line.me 分享網址維持原行為，不是一般外連。Mini App 的 Flex 分享走既有 shareTargetPicker，不另寫流程。',
   'src/ui/rich-text/RichTextView.tsx':
     '補充規則內主辦自填的外部連結（只收 https 公開網址）：比照站內信，另開分頁並帶 rel="noopener noreferrer nofollow ugc"，不換掉正在看的規則頁。',
-  'src/features/competitions/data/competition-share.ts':
-    '賽事分享照 event-share：line.me 分享網址的退路與活動分享同一行為，不是一般外連（CP-SHARE）。',
+  'src/features/ios-login/IosNoticeReader.tsx':
+    '只在 iPhone App 內：補充說明全文放在內嵌框，連結若在框內打開會把全文換掉，所以一律另開，由 App 決定用哪裡開。全文是本站固定存檔頁，連結不是使用者自填。',
 };
 
 function toPosix(path: string): string {
@@ -194,5 +192,12 @@ describe('外連契約', () => {
       violations.push(`${relPath}:${hits.join(',')}`);
     }
     expect(violations).toEqual([]);
+  });
+
+  it('window.open 只能寫在 open-external.ts', () => {
+    const files = walk(SRC)
+      .map((file) => toPosix(relative(process.cwd(), file)))
+      .filter((relPath) => !skipped(relPath) && /window\.open\s*\(/.test(maskComments(readFileSync(join(process.cwd(), relPath), 'utf8'))));
+    expect(files).toEqual(['src/core/open-external.ts']);
   });
 });

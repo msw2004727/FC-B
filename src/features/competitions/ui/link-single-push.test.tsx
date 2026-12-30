@@ -34,7 +34,7 @@ describe('賽事連結只推一筆歷史', () => {
   });
 
   // 獨立審 B P1：沒填生日被擋時要有去補生日的路（新外觀改版時漏掉了 409c4d77 的「前往個人資料」）
-  it('沒填生日被擋：有「前往個人資料」主要鈕，點了到 /profile 只推一筆歷史', () => {
+  it('沒填生日被擋：有「前往個人資料」主要鈕，點了到個人頁補生日、只推一筆歷史', () => {
     history.replaceState(null, '', '/competitions/cp_1/entries/en_1/join');
     render(
       <LocationProvider>
@@ -47,7 +47,7 @@ describe('賽事連結只推一筆歷史', () => {
     const go = screen.getByRole('button', { name: '前往個人資料' });
     expect(go.className).toContain('ui-button--primary');
     fireEvent.click(go);
-    expect(location.pathname).toBe('/profile');
+    expect(location.pathname + location.search).toBe('/profile?need=birthday');
     expect(history.length).toBe(before + 1);
   });
 

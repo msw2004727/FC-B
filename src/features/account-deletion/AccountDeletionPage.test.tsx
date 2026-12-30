@@ -1,3 +1,4 @@
+import { useIosAppSignIn } from '@/features/ios-login/ios-entry.testkit';
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ensureFeatureLocale, setLocale } from '@/i18n/i18n';
@@ -252,4 +253,27 @@ describe('不再有重新登入暫存（§3.1988）', () => {
     expect(keys.filter((k) => k.startsWith('fcb:accountDeletion:'))).toEqual([]);
     expect(h.signIn).not.toHaveBeenCalled();
   });
+});
+
+it('iOS App：刪除帳號頁的登入鈕 → 開登入框、不走 LIFF', async () => {
+  const ios = await useIosAppSignIn();
+  h.signIn.mockImplementation(ios.signIn);
+  h.viewer = { uid: null, authPending: false };
+  render(<AccountDeletionPage />);
+  await waitFor(() => byText('請先登入'));
+  fireEvent.click(button('登入'));
+  await ios.expectSheetRequested();
+  expect(h.callFn).not.toHaveBeenCalled();
+  ios.stop();
+});
+
+it('登入後不重整就變會員：刪除帳號頁換成申請畫面', async () => {
+  h.callFn.mockResolvedValue(NONE);
+  h.viewer = { uid: null, authPending: false };
+  const view = render(<AccountDeletionPage />);
+  await waitFor(() => byText('請先登入'));
+  h.viewer = { uid: 'U-test', authPending: false };
+  view.rerender(<AccountDeletionPage />);
+  await waitFor(() => expect(button('送出刪除申請')).toBeTruthy());
+  expect(document.body.textContent).not.toContain('請先登入');
 });

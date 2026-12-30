@@ -9,7 +9,8 @@ vi.mock('firebase/firestore', () => ({
   collection: vi.fn((db: unknown, name: string) => ({ db, name })),
   serverTimestamp: vi.fn(() => ({ __serverTimestamp: true })),
 }));
-vi.mock('@/data/firebase', () => ({
+vi.mock('@/data/firebase', async () => ({
+  scrubReport: (await import('./error-scrub')).scrubReport,
   getFirebase: vi.fn(async () => ({ auth: { currentUser }, db: fakeDb })),
 }));
 

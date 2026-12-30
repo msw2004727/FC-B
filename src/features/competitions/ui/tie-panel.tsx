@@ -73,6 +73,12 @@ function move(order: readonly string[], index: number, delta: number): string[] 
   return next;
 }
 
+/** 這一隊所屬那群的裁定；認不出是哪一群就用最近一次。 */
+function overrideFor(doc: StandingDoc, teamId: string | null): ManualOverride | null {
+  const all = [...(doc.manualOverride ? [doc.manualOverride] : []), ...(doc.moreOverrides ?? [])];
+  return all.find((item) => teamId != null && item.order?.includes(teamId)) ?? doc.manualOverride;
+}
+
 function applyLocalRuling(
   doc: StandingDoc,
   order: readonly string[],
@@ -83,10 +89,13 @@ function applyLocalRuling(
   const ranks = doc.rows.filter((row) => order.includes(row.teamId)).map((row) => row.rank);
   const base = ranks.length > 0 ? Math.min(...ranks) : 1;
   const place = new Map(order.map((id, index) => [id, base + index]));
+  const others = [...(doc.manualOverride ? [doc.manualOverride] : []), ...(doc.moreOverrides ?? [])]
+    .filter((item) => item.order != null && !item.order.some((id) => order.includes(id)));
   return {
     ...doc,
     version: doc.version + 1,
-    manualOverride: { method, reason, at },
+    manualOverride: { method, reason, at, order: [...order] },
+    moreOverrides: others,
     rows: doc.rows.map((row) => {
       const rank = place.get(row.teamId);
       if (rank == null) return row;
@@ -95,13 +104,18 @@ function applyLocalRuling(
   };
 }
 
-function applyLocalClear(doc: StandingDoc): StandingDoc {
+function applyLocalClear(doc: StandingDoc, teamIds?: readonly string[]): StandingDoc {
+  const left = teamIds
+    ? [...(doc.manualOverride ? [doc.manualOverride] : []), ...(doc.moreOverrides ?? [])]
+      .filter((item) => !item.order?.some((id) => teamIds.includes(id)))
+    : [];
   return {
     ...doc,
     version: doc.version + 1,
-    manualOverride: null,
+    manualOverride: left[0] ?? null,
+    moreOverrides: left.slice(1),
     rows: doc.rows.map((row) => (
-      row.decidedBy ? { ...row, decidedBy: null, hasUnresolvedTie: true } : row
+      row.decidedBy && (!teamIds || teamIds.includes(row.teamId)) ? { ...row, decidedBy: null, hasUnresolvedTie: true } : row
     )),
   };
 }
@@ -363,6 +377,7 @@ export function TieWorkspace({
       cid: string;
       dvId: string;
       groupId?: string;
+      teamIds?: string[];
       reason: string;
       expectedVersion: number;
     }): Promise<unknown>;
@@ -383,6 +398,8 @@ export function TieWorkspace({
   const [exists, setExists] = useState(false);
   const [clearReason, setClearReason] = useState('');
   const [decisionId, setDecisionId] = useState<string | null>(null);
+  // 點了哪一隊的裁定標記：同組兩群都有裁定時，靠它認是哪一群
+  const [decisionTeam, setDecisionTeam] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   // 送出中的是哪一顆（儲存裁定／撤銷裁定）：只讓那顆轉圈，busy 只負責停用
   const [acting, setActing] = useState<'save' | 'clear' | null>(null);
@@ -482,7 +499,7 @@ export function TieWorkspace({
     }
   }
 
-  async function clearDecision(doc: StandingDoc): Promise<void> {
+  async function clearDecision(doc: StandingDoc, teamId: string | null = null): Promise<void> {
     if (busy) return;
     const problem = boundedReason(clearReason, 1, 200);
     if (problem) {
@@ -492,6 +509,8 @@ export function TieWorkspace({
       setMessage(text);
       return;
     }
+    // 只有一筆時不送：撤的就是那一筆
+    const teamIds = doc.moreOverrides?.length ? overrideFor(doc, teamId)?.order : undefined;
     setBusy(true);
     setActing('clear');
     setMessage(null);
@@ -500,10 +519,11 @@ export function TieWorkspace({
         cid,
         dvId: doc.divisionId,
         ...groupField(doc.groupId),
+        ...(teamIds ? { teamIds } : {}),
         reason: clearReason.trim(),
         expectedVersion: doc.version,
       });
-      if (injected) replaceDoc(applyLocalClear(doc));
+      if (injected) replaceDoc(applyLocalClear(doc, teamIds));
       else await reload();
       setDecisionId(null);
       setExists(false);
@@ -528,8 +548,9 @@ export function TieWorkspace({
         divisions={divisions}
         canExplain={canHost}
         onExplain={(doc, teamId) => { void explain(doc, teamId); }}
-        onDecision={(doc) => {
+        onDecision={(doc, teamId) => {
           setDecisionId(doc.id);
+          setDecisionTeam(teamId);
           setActiveId(null);
           setMessage(null);
           setClearReason('');
@@ -578,14 +599,14 @@ export function TieWorkspace({
       {decision ? (
         <DecisionCard
           ct={ct}
-          override={decision.manualOverride}
+          override={overrideFor(decision, decisionTeam)}
           canHost={canRule}
           clearReason={clearReason}
           message={message}
           busy={busy}
           clearing={acting === 'clear'}
           onClearReason={setClearReason}
-          onClear={() => { void clearDecision(decision); }}
+          onClear={() => { void clearDecision(decision, decisionTeam); }}
         />
       ) : null}
     </div>

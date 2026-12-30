@@ -1,0 +1,16 @@
+/* 降雪畫布（站長 12-10）：單一 canvas，蓋在內容與兩角禮物（55）之上、首頁浮球（60）與標題列／分頁列（200）之下，
+   所以落雪從標題列底下飄出、落到分頁列上緣就停；積雪畫在緞帶上緣與禮物頂上。寬螢幕跟著 .xd 限寬 640 置中。 */
+/* 高度固定用「最大視窗高」（lvh，舊瀏覽器退回 vh）：手機上下滑時網址列／LINE 工具列伸縮不再改變畫布高度，
+   雪花不會被拉伸或跟著畫面上下跑（站長 12-10；取代原 height:100%，它會隨工具列伸縮即時變高變矮）。 */
+/* 改貼底部（站長 12-10 Android Chrome 實測：網址列被推出畫面時雪跟著往上移）：貼頂的 fixed 層會隨網址列收起整片上移，
+   貼底則固定在螢幕底緣不動，分頁列與緞帶也貼底，積雪不會錯開；網址列顯示時畫布頂端多出的部分藏在網址列後面。 */
+.xd-snow { top: auto; bottom: 0; width: 100%; height: 100vh; height: 100lvh; z-index: 56; display: block; }
+/* 雪人的容器：位置同聖誕下層邊條（底邊多 4px 壓住分頁列上框線）；沒有主題時地面就是分頁列上緣，往下 3.5px。 */
+.xd-smh { z-index: 901; height: 96px; bottom: calc(var(--bottombar-h) + env(safe-area-inset-bottom, 0px) - 4px); }
+html:not(.xd-on):not(.ny-on) .xd-smh { margin-bottom: -3.5px; }
+/* 雪人：積滿後花 5 秒淡入；reduced-motion 直接出現 */
+.xd-sm { opacity: 0; transition: opacity 5s ease-in; }
+.xd-sm-on .xd-sm { opacity: 1; }
+@media (prefers-reduced-motion: reduce) {
+  .xd-sm { transition: none; }
+}

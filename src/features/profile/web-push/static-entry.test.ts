@@ -23,7 +23,8 @@ describe('I 字典與入口靜態檢查', () => {
       expect(eager, locale).not.toContain('webPush');
       const lazy = JSON.parse(readFileSync(join(PROFILE, 'locales-lazy', `${locale}.json`), 'utf8')) as { webPush: Record<string, string> };
       // 2026-12-14 推播頁籤重設計：開啟按鈕與三種面板的文字，13 → 29 個鍵；審查 P3-6 刪掉與打勾重複的 stepDone → 28。
-      expect(Object.keys(lazy.webPush).length, locale).toBe(28);
+      // 2026-12-28：加到主畫面三步驟與 Chrome／Safari 字樣改成下載 App 彈窗，28 → 22。
+      expect(Object.keys(lazy.webPush).length, locale).toBe(22);
     }
   });
 
@@ -41,6 +42,11 @@ describe('I 字典與入口靜態檢查', () => {
         if (rel === 'features/profile/components/legacy/WebPushSlot.tsx' && spec === '../../web-push/env') continue;
         // 推播頁籤卡片的文字放按需字典 pushTab（不進首頁預載 i18n）；卡片本身只在個人頁分塊，建置位元組另行核對。
         if (rel === 'features/profile/components/legacy/LegacyLineNotifyCard.tsx' && spec === '../../web-push/i18n') continue;
+        // Apple 會員的暱稱欄與暱稱卡用同一份按需字典；兩個檔都只在個人頁與首登視窗的分塊，建置位元組另行核對。
+        if (rel === 'features/profile/components/legacy/NicknameCard.tsx' && spec === '../../web-push/i18n') continue;
+        if (rel === 'features/profile/ui/editors.tsx' && spec === '../web-push/i18n') continue;
+        // 首登視窗的新字也在同一份按需字典；視窗只由 editors.tsx 載入，同一分塊。
+        if (rel === 'features/profile/components/legacy/LegacyFirstLoginModal.tsx' && spec === '../../web-push/i18n') continue;
         offenders.push(`${rel} → ${spec}`);
       }
     }

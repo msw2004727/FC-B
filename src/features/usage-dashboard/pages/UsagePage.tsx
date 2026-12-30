@@ -1,6 +1,5 @@
-// 使用分析（/admin/usage）：進頁讀健康狀態一份、選定區間一份；換期間只多讀那一份，切回看過的不重讀。
+// 使用分析（/admin/usage）：權限與頁首；期間、讀取與畫面在 UsageBoard。
 import type { JSX } from 'preact';
-import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 
 import { useGoBack } from '@/core/back-guard';
 import { formatTaipei, taipeiStartOfDay } from '@/core/taipei-time';
@@ -12,10 +11,11 @@ import { t as appT } from '@/i18n/i18n';
 import { EmptyState } from '@/ui/EmptyState';
 import { PageSpinner } from '@/ui/PageSpinner';
 
-import { UsageDashboardView, type Period, type UsageHealth } from '../UsageDashboardView';
-import { loadUsageHealth, loadUsageWindow, type UsageHealthDoc } from '../usage-data';
+import { UsageBoard } from '../UsageBoard';
+import type { UsageHealth } from '../UsageDashboardView';
+import { loadUsageCustom, loadUsageHealth, loadUsageWindow, type UsageHealthDoc } from '../usage-data';
 import { usageT, useUsageT } from '../usage-strings';
-import type { CatalogEvents, UsageWindow } from '../usage-view';
+import type { CatalogEvents } from '../usage-view';
 
 export const USAGE_ENTRY_PERMISSION = 'admin.usage.entry';
 const DAY_MS = 86_400_000;
@@ -36,63 +36,18 @@ export default function UsagePage(): JSX.Element {
   const viewer = useViewer();
   const waiting = !viewer.uid ? getLastKnownAuthUid() !== null : !isViewerPermissionsLoaded(viewer);
   const allowed = !waiting && viewer.hasPermission(USAGE_ENTRY_PERMISSION);
-  const [period, setPeriod] = useState<Period>(28);
-  const [windows, setWindows] = useState<Partial<Record<Period, UsageWindow | null>>>({});
-  const [health, setHealth] = useState<UsageHealthDoc | null>(null);
-  /** 記哪個期間讀失敗：切回已讀過的期間不該還顯示失敗。 */
-  const [failed, setFailed] = useState<Period | null>(null);
-  const seq = useRef(0);
-  const cached = windows[period];
-
-  const load = useCallback(async (days: Period): Promise<void> => {
-    const at = ++seq.current;
-    setFailed(null);
-    try {
-      const win = await loadUsageWindow(days);
-      if (at !== seq.current) return;
-      setWindows((prev) => ({ ...prev, [days]: win }));
-    } catch {
-      if (at === seq.current) setFailed(days);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (allowed && cached === undefined) void load(period);
-    return () => {
-      seq.current += 1;
-    };
-  }, [allowed, period, load]);
-
-  // 健康狀態只讀一次；讀不到就不顯示更新時間，不影響數字。
-  useEffect(() => {
-    if (!allowed) return undefined;
-    let alive = true;
-    void (async () => {
-      try {
-        const info = await loadUsageHealth();
-        if (alive) setHealth(info);
-      } catch {
-        // 讀不到就維持 null。
-      }
-    })();
-    return () => {
-      alive = false;
-    };
-  }, [allowed]);
 
   let body: JSX.Element;
   if (waiting) body = <PageSpinner />;
   else if (!allowed) body = <EmptyState title={t('noPermission')} />;
   else {
     body = (
-      <UsageDashboardView
-        window={cached}
-        failed={failed === period}
-        onRetry={() => void load(period)}
+      <UsageBoard
+        loadHealth={loadUsageHealth}
+        loadWindow={loadUsageWindow}
+        loadCustom={loadUsageCustom}
         events={catalog.events as CatalogEvents}
-        health={healthView(health, Date.now())}
-        period={period}
-        onPeriod={setPeriod}
+        healthView={(doc) => healthView(doc, Date.now())}
       />
     );
   }

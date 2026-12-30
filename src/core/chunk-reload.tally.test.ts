@@ -20,6 +20,7 @@ vi.mock('./reload-safety', () => ({
 
 vi.mock('./refresh-reload', () => ({
   refreshThenReload: (...a: unknown[]) => mockRefreshThenReload(...a),
+  AUTO_REFRESH_TIMEOUT_MS: 10_000,
   REFRESH_TIMEOUT_MS: 3000,
 }));
 

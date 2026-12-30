@@ -771,7 +771,9 @@ describe('useTeamForm', () => {
     const options = props();
     render(<Harness {...options} />);
     await flush();
+    act(() => { api.setValue('name', '戊己隊'); });
     await act(async () => { await api.submit(); });
+    if (!result.ok) expect(api.values.name).toBe('戊己隊'); // 失敗時表單內容留著
     expect(toast.show).toHaveBeenCalledWith({
       message: result.ok
         ? '俱樂部已儲存，但角色同步尚未完成，請稍後再儲存一次'

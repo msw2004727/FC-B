@@ -37,6 +37,8 @@ import type { RegLogRegistration } from '../data/event-reg-log';
 import { readAuthHint } from '@/data/auth-hint';
 import { getLastKnownAuthUid } from '@/data/auth';
 import { readEventsSnapshot } from '../data/events-snapshot-cache';
+import { isIosApp } from '@/core/android-app';
+import { IosPushPromptSlot, willAskIosPush } from '@/features/ios-push/IosPushSlot';
 import { useGoBack } from '@/core/back-guard';
 import { SHOW_FAVORITES } from '@/core/hidden-features';
 import { lt, useT } from '@/i18n/i18n';
@@ -70,11 +72,8 @@ import { precheckSignup, registerForEvent, cancelRegistration, SignupError } fro
 import { registerSelection } from '../data/signup-selection';
 import { loadSignupCompanions, type SignupCompanion } from '../data/companions';
 import { getSignupButtonState, syncIssueButtonState } from '../data/signup-state';
-import {
-  isSignupProfileIncomplete,
-  loadSignupProfile,
-  type SignupProfile,
-} from '../data/signup-profile';
+import { missingSignupProfile, pickSignupGate, type SignupProfileGap } from '../data/signup-gate';
+import { loadSignupProfile, type SignupProfile } from '../data/signup-profile';
 import type { UserProfile } from '@/features/profile/data/profile-model';
 import {
   canDetailCompanionSignup,
@@ -84,6 +83,7 @@ import {
 import { getEventEarlyBirdCost } from '../data/signup-restrictions';
 import { localizeSignupMessage } from '../data/signup-message-i18n';
 import { effectiveEventStatus, filterManageableEvents } from '../data/my-activities-model';
+import { parseTaipei } from '@/core/taipei-time';
 import { drawerOwnActivityManage } from '@/core/drawer-access';
 import { getEventParticipantStats } from '../data/participant-stats';
 import { eventStartMs } from '../data/terminal';
@@ -219,6 +219,20 @@ interface Snapshot {
   viewerRegistrations: RegistrationDoc[];
   registrations: DetailRegistration[];
   attendanceRecords: EventAttendanceEntry[];
+  /** 簽到紀錄真的讀到過。false 時 attendanceRecords 的空陣列是「不知道」，不可編輯、不可結算（會軟刪除既有簽到）。 */
+  attendanceLoaded: boolean;
+}
+
+type AttendanceState = Pick<Snapshot, 'attendanceRecords' | 'attendanceLoaded'>;
+const NO_ATTENDANCE: AttendanceState = { attendanceRecords: [], attendanceLoaded: false };
+
+/** 讀取失敗回 null（＝沿用快照原本的紀錄與載入狀態），不得換成空陣列。 */
+async function readAttendance(eventDocId: string): Promise<AttendanceState | null> {
+  try {
+    return { attendanceRecords: await loadEventAttendance(eventDocId), attendanceLoaded: true };
+  } catch {
+    return null;
+  }
 }
 
 interface Notice {
@@ -291,6 +305,13 @@ type RosterState =
 const UNAVAILABLE_MSG = '此功能尚未開放，請先使用舊版';
 const FLIP_MIN_MS = 750;
 const FLIP_MAX_MS = 15_000;
+// 報名逾時後補查本人本場報名的時間點（從逾時起算）；只查、不重送。
+const LATE_SIGNUP_CHECK_MS = [5_000, 15_000, 30_000];
+
+function findOwnSignup<T extends DetailRegistration>(rows: readonly T[], eventId: string, uid: string): T | undefined {
+  return rows.find(reg => reg.eventId === eventId && isActiveRegistration(reg)
+    && !isCompanion(reg) && registrationOwner(reg) === uid);
+}
 
 /**
  * 照舊版 A `event-detail.js#_canManageDetailAttendanceRecords`（第 129～134 行）。
@@ -446,6 +467,7 @@ function EventDetailSession({
   const [profileEditor, setProfileEditor] = useState<{
     uid: string;
     profile: UserProfile;
+    needs: readonly SignupProfileGap[];
     editors: ProfileEditors;
   } | null>(null);
   const profileEditorOpening = useRef(false);
@@ -505,6 +527,11 @@ function EventDetailSession({
   snapshotNow.current = snapshot;
   const phaseNow = useRef(phase);
   phaseNow.current = phase;
+  const rosterPhaseNow = useRef(rosterPhase);
+  rosterPhaseNow.current = rosterPhase;
+  // 逾時補查：序號一變，還沒跑的計時器與讀到一半的結果全部作廢。
+  const lateSignupSeq = useRef(0);
+  const lateSignupTimers = useRef<Array<ReturnType<typeof setTimeout>>>([]);
   const signupContexts = useRef<ReturnType<typeof createDetailSignupContexts> | null>(null);
   if (!signupContexts.current) {
     signupContexts.current = createDetailSignupContexts({
@@ -512,6 +539,7 @@ function EventDetailSession({
       generation: generation.current,
       getProfile: () => profileRef.current,
       getCompanionGender: id => companionsRef.current.find(item => item.id === id)?.gender,
+      getEventDocId: id => snapshotNow.current?.event.id === id ? snapshotNow.current.eventDocId : undefined,
     });
   }
   const contexts = signupContexts.current;
@@ -556,12 +584,17 @@ function EventDetailSession({
     return () => clearTimeout(timer);
   }, [viewer.authPending]);
 
-  // 打開「完善個人資料」彈窗（與個人頁、建立活動同一個 FirstLoginEditor）。
-  // expectedUid：由送出流程傳入送出當下的 uid；送出途中換了帳號就不替新帳號開彈窗（Opus 終審 P3／後續卡 2）。
-  async function openProfileEditor(expectedUid?: string | null): Promise<void> {
+  // 打開「完善個人資料」彈窗（與個人頁同一個 FirstLoginEditor），帶著這次缺的項目。
+  // rejected：送出後被擋下。先重讀活動與本人資料再判斷；重讀後看不出缺哪欄回 'unclear'，不開彈窗，免得填完又重來。
+  // expectedUid：送出當下的 uid；送出途中換了帳號就不替新帳號開彈窗（Opus 終審 P3／後續卡 2）。
+  async function openProfileEditor(
+    { includesSelf = true, rejected = false, expectedUid }: {
+      includesSelf?: boolean; rejected?: boolean; expectedUid?: string | null;
+    } = {},
+  ): Promise<'opened' | 'unclear' | 'skipped'> {
     const uid = currentViewer.current.uid;
-    if (expectedUid !== undefined && expectedUid !== uid) return;
-    if (!uid || profileEditorOpening.current || !alive.current) return;
+    if (expectedUid !== undefined && expectedUid !== uid) return 'skipped';
+    if (!uid || profileEditorOpening.current || !alive.current) return 'skipped';
     profileEditorOpening.current = true;
     try {
       const [editors, model] = await Promise.all([
@@ -569,45 +602,73 @@ function EventDetailSession({
         import('@/features/profile/data/profile-model'),
       ]);
       if (!editors?.FirstLoginEditor || !model?.loadUserProfile) throw new Error('profile editor not loaded');
-      // 讀不到完整資料時用手上的欄位開空白表單（使用者填完即可）。
       // 等待上限同報名鈕；讀不到或逾時就用手上的欄位開表單，不讓「請先完善資料」按了沒反應（Grok 初審 P3）。
       let waitTimer: ReturnType<typeof setTimeout> | undefined;
-      const loaded = await Promise.race([
-        model.loadUserProfile(uid).catch(() => null),
-        new Promise<null>((resolve) => { waitTimer = setTimeout(() => resolve(null), SIGNUP_PROFILE_WAIT_MS); }),
+      const [loaded, freshEvent] = await Promise.race([
+        Promise.all([
+          model.loadUserProfile(uid).catch(() => null),
+          rejected
+            ? contexts.cancel.load(snapshotNow.current?.event.id ?? publicId).then(value => value.event, () => null)
+            : null,
+        ]),
+        new Promise<[null, null]>((resolve) => {
+          waitTimer = setTimeout(() => resolve([null, null]), SIGNUP_PROFILE_WAIT_MS);
+        }),
       ]).finally(() => clearTimeout(waitTimer));
-      if (!alive.current || currentViewer.current.uid !== uid) return;
+      if (!alive.current || currentViewer.current.uid !== uid) return 'skipped';
       const known = profileRef.current;
+      const needs = rejected && !(loaded && freshEvent)
+        ? []
+        : missingSignupProfile(loaded ?? known?.gate, freshEvent ?? snapshotNow.current?.event, includesSelf);
+      // 剛讀到的比手上的新：一併更新按鈕（例如別的裝置剛填好）。
+      if (loaded) adoptSignupGate(pickSignupGate(loaded));
+      if (!needs.length) return 'unclear';
       setProfileEditor({
         uid,
         profile: loaded ?? {
+          ...known?.gate,
           uid,
           name: '',
+          displayName: currentViewer.current.displayName ?? '',
           _docId: uid,
           lastActive: null,
-          gender: known?.gender ?? '',
-          birthday: known?.birthday ?? '',
         },
+        needs,
         editors,
       });
+      return 'opened';
     } catch {
-      if (alive.current) toast.show({ message: '完善資料畫面載入失敗，請重新整理後再試' });
+      if (alive.current) toast.show({ message: lt('完善資料畫面載入失敗，請重新整理後再試') });
+      return 'skipped';
     } finally {
       profileEditorOpening.current = false;
     }
   }
 
-  function afterProfileSaved(uid: string, patch: Record<string, unknown>): void {
-    if (!alive.current || currentViewer.current.uid !== uid) return;
+  /** 送出後（或送出前檢查）因資料不足被擋下：開彈窗並提示；看不出缺什麼就請使用者重新整理。 */
+  async function profileRejected(uid: string | null, includesSelf: boolean, remind: () => void): Promise<void> {
+    const outcome = await openProfileEditor({ includesSelf, rejected: true, expectedUid: uid });
+    if (outcome === 'opened') remind();
+    else if (outcome === 'unclear') toast.show({ message: ft('detail.signupErr.profileRecheck') });
+  }
+
+  /** 把剛讀到或剛存好的欄位併進手上的報名資料。 */
+  function adoptSignupGate(data: Record<string, unknown>): void {
     const base = profileRef.current ?? { gender: '', birthday: '', exp: 0, lineNotifyBound: false };
+    const gate = pickSignupGate({ ...base.gate, ...data });
     const next: SignupProfile = {
       ...base,
-      gender: typeof patch.gender === 'string' ? patch.gender : base.gender,
-      birthday: typeof patch.birthday === 'string' ? patch.birthday : base.birthday,
-      incomplete: isSignupProfileIncomplete(patch),
+      gender: typeof gate.gender === 'string' ? gate.gender : '',
+      birthday: typeof gate.birthday === 'string' ? gate.birthday : '',
+      gate,
     };
     profileRef.current = next;
     setSignupProfile(next);
+  }
+
+  function afterProfileSaved(uid: string, patch: Record<string, unknown>): void {
+    if (!alive.current || currentViewer.current.uid !== uid) return;
+    adoptSignupGate(patch);
     // 存檔會讓初次載入的序號失效，它的逾時／finally 就不會再清載入旗標：這裡直接結束載入（Grok 初審 P2）。
     setProfileLoading(false);
     // 背景重讀一次對齊伺服器資料；失敗保留上面的值，送出時由伺服器裁定。
@@ -624,6 +685,7 @@ function EventDetailSession({
     const timer = window.setInterval(() => setNow(Date.now()), 30_000);
     return () => {
       alive.current = false;
+      stopLateSignupCheck();
       sequence.current += 1;
       rosterSequence.current += 1;
       profileSequence.current += 1;
@@ -672,6 +734,7 @@ function EventDetailSession({
 
   useEffect(() => {
     const request = ++sequence.current;
+    stopLateSignupCheck();
     rosterSequence.current += 1;
     rosterPending.current = false;
     rosterAutoHold.current = true;
@@ -767,7 +830,7 @@ function EventDetailSession({
           eventDocId: cached.eventDocId,
           viewerRegistrations: [],
           registrations: [],
-          attendanceRecords: [],
+          ...NO_ATTENDANCE,
         });
         setProvisional(true);
         setPhase('ready');
@@ -843,7 +906,7 @@ function EventDetailSession({
         eventDocId: detail.eventDocId,
         viewerRegistrations: history,
         registrations: [],
-        attendanceRecords: [],
+        ...NO_ATTENDANCE,
       };
       setSnapshot(next);
       setHistoryFailed(failedHistory);
@@ -886,9 +949,15 @@ function EventDetailSession({
     ) {
       return;
     }
-    if (expand && (rosterPhase === 'ready' || rosterPending.current)) {
+    const canViewDetails = canViewDetailAttendanceRecordDetails(
+      currentViewer.current,
+      current.event,
+    );
+    // 該看得到簽到紀錄卻還沒讀到（預讀失敗、權限晚到）：不算完整，展開時再讀一次。
+    const complete = rosterPhase === 'ready' && (!canViewDetails || current.attendanceLoaded);
+    if (expand && (complete || rosterPending.current)) {
       // 已有完整資料直接顯示；預讀仍在進行則接手同一個 Promise。
-      setRosterState({ expanded: true, phase: rosterPhase === 'ready' ? 'ready' : 'loading' });
+      setRosterState({ expanded: true, phase: complete ? 'ready' : 'loading' });
       return;
     }
     if (rosterPending.current) return;
@@ -897,25 +966,17 @@ function EventDetailSession({
     const attendanceSeq = attendanceCommitSeq.current;
     const teamSeq = teamPublishSeq.current;
     setRosterState(previous => ({ expanded: expand || previous.expanded, phase: 'loading' }));
-    const canViewDetails = canViewDetailAttendanceRecordDetails(
-      currentViewer.current,
-      current.event,
-    );
     try {
-      const [registrations, attendanceRecords] = await Promise.all([
+      const [registrations, attendance] = await Promise.all([
         loadEventRegistrations(current.eventDocId),
-        canViewDetails
-          ? loadEventAttendance(current.eventDocId).catch(() => [] as EventAttendanceEntry[])
-          : Promise.resolve([] as EventAttendanceEntry[]),
+        canViewDetails ? readAttendance(current.eventDocId) : NO_ATTENDANCE,
       ]);
       if (!alive.current || request !== rosterSequence.current) return;
       setSnapshot((previous) => {
         if (!previous) return null;
-        return adoptLoadedSnapshot(previous, {
-          ...previous,
-          registrations,
-          attendanceRecords,
-        }, attendanceSeq, teamSeq);
+        return adoptLoadedSnapshot(
+          previous, { ...previous, registrations }, attendance, attendanceSeq, teamSeq,
+        );
       });
       setRosterPhase('ready');
     } catch {
@@ -968,8 +1029,7 @@ function EventDetailSession({
           && (error.originalCode === 'PROFILE_INCOMPLETE' || error.originalCode === 'profile_incomplete')) {
           // 伺服器仍判定資料不完整（例如別的裝置剛改過）：提示並直達完善資料（顧問 §3.268 條件 3）。
           if (currentViewer.current.uid === startUid) {
-            show('events.signup.error.profileIncomplete');
-            void openProfileEditor(startUid);
+            await profileRejected(startUid, true, () => show('events.signup.error.profileIncomplete'));
           }
         } else {
           const generic = genericFailureNotice(error);
@@ -983,7 +1043,8 @@ function EventDetailSession({
     }
   }
 
-  function start(work: () => Promise<void>): void {
+  function start(work: () => Promise<void>, keepLateSignupCheck = false): void {
+    if (!keepLateSignupCheck) stopLateSignupCheck();
     run(work).catch(() => show('events.detailPage.actionError'));
   }
 
@@ -1020,13 +1081,11 @@ function EventDetailSession({
       current.event,
     );
     try {
-      const [registrations, history, attendanceRecords, fresh] = await Promise.all([
+      const [registrations, history, attendance, fresh] = await Promise.all([
         loadEventRegistrations(current.eventDocId),
         // O5：只查本場（與首次載入同一查詢），不讀全歷史；操作後永遠即時。
         loadViewerRegistrations(uid, current.eventDocId),
-        rosterExpanded && canViewDetails
-          ? loadEventAttendance(current.eventDocId).catch(() => current.attendanceRecords)
-          : Promise.resolve(current.attendanceRecords),
+        rosterExpanded && canViewDetails ? readAttendance(current.eventDocId) : null,
         outcomeUnknown
           ? loadEventDetail(current.event.id ?? publicId).catch(() => null)
           : Promise.resolve(null),
@@ -1054,9 +1113,8 @@ function EventDetailSession({
         },
         registrations,
         viewerRegistrations: history,
-        attendanceRecords,
       };
-      setSnapshot((previous) => adoptLoadedSnapshot(previous, next, attendanceSeq, teamSeq));
+      setSnapshot((previous) => adoptLoadedSnapshot(previous, next, attendance, attendanceSeq, teamSeq));
       if (rosterExpanded) {
         setRosterPhase('ready');
       }
@@ -1070,6 +1128,38 @@ function EventDetailSession({
       setRefreshFailed(true);
       show(errorKey(error, 'events.detailPage.refreshError'));
     }
+  }
+
+  // 補查在好幾次 render 之後才跑，要用最新一次 render 的 refresh（名單是否展開、是否送出中）。
+  const lateRefresh = useRef<(current: Snapshot) => Promise<void>>(async () => {});
+  lateRefresh.current = current => refresh(current, true);
+  const lateBlocked = useRef(false);
+  lateBlocked.current = rosterSubmitting;
+
+  function stopLateSignupCheck(): void {
+    lateSignupSeq.current += 1;
+    lateSignupTimers.current.forEach(clearTimeout);
+    lateSignupTimers.current = [];
+  }
+
+  /** 逾時＝結果未知：晚到的成功要補反映。每次只讀本人本場，命中正取或候補才完整重讀並停止。 */
+  function startLateSignupCheck(uid: string): void {
+    stopLateSignupCheck();
+    const seq = lateSignupSeq.current;
+    const ready = (): boolean => alive.current && seq === lateSignupSeq.current && currentViewer.current.uid === uid
+      && !operation.current && !lateBlocked.current && !reservation.isPending();
+    const check = async (): Promise<void> => {
+      const target = snapshotNow.current;
+      if (!target || !ready()) return;
+      const id = target.event.id ?? publicId;
+      if (findOwnSignup(target.viewerRegistrations, id, uid)) return stopLateSignupCheck();
+      const rows = await loadViewerRegistrations(uid, target.eventDocId);
+      if (!ready() || !snapshotNow.current || !findOwnSignup(rows, id, uid)) return;
+      stopLateSignupCheck();
+      await lateRefresh.current(snapshotNow.current);
+    };
+    // 單次讀取失敗就等下一個時間點。
+    lateSignupTimers.current = LATE_SIGNUP_CHECK_MS.map(ms => setTimeout(() => { check().catch(() => {}); }, ms));
   }
 
   // T-086a：伺服器已確認寫入後的名單重讀改背景，不占 busy；錯誤沿用 refresh 內的 refreshFailed／提示。
@@ -1118,6 +1208,28 @@ function EventDetailSession({
     && isEventVisibleToUser(snapshot.event, viewer, []);
   const event = snapshot?.event as LegacyDetailEvent | undefined;
   const active = sortRegistrations(snapshot?.registrations ?? []);
+
+  // 停在頁面等開放：時間到了文件仍是 upcoming（伺服器只看時間），畫面改用有效狀態，不重讀活動。
+  const regOpenMs = event?.status === 'upcoming' ? parseTaipei(event.regOpenTime) : null;
+  const openedEvent = event && regOpenMs !== null && regOpenMs <= now
+    ? { ...event, status: effectiveEventStatus(event, now) } : event;
+  useEffect(() => {
+    if (regOpenMs === null) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // 準點切換，不等 30 秒的 now；setTimeout 上限約 24.8 天，超過就分段等；回前景再對一次時間。
+    const arm = (): void => {
+      clearTimeout(timer);
+      const left = regOpenMs - Date.now();
+      if (left > 0) timer = setTimeout(arm, Math.min(left, 2_147_483_647));
+      else setNow(Date.now());
+    };
+    arm();
+    document.addEventListener('visibilitychange', arm);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', arm);
+    };
+  }, [regOpenMs]);
 
   // 收集頁面上會出現的所有 UserTag uid，一次查角色（R-ID-002：只用 UID）。
   const roleUids: string[] = [];
@@ -1187,9 +1299,9 @@ function EventDetailSession({
   }
 
   const reservation = useTeamReservation({
-    event: snapshot ? {
-      ...snapshot.event,
-      status: snapshot.event.status === 'upcoming' ? 'upcoming' : effectiveEventStatus(snapshot.event, now),
+    event: openedEvent ? {
+      ...openedEvent,
+      status: openedEvent.status === 'upcoming' ? 'upcoming' : effectiveEventStatus(openedEvent, now),
     } : null,
     viewer,
     loading: phase !== 'ready' || !visible || profileLoading || historyFailed || regsPending
@@ -1274,19 +1386,17 @@ function EventDetailSession({
 
   function adoptLoadedSnapshot(
     previous: Snapshot | null,
-    next: Snapshot,
+    next: Omit<Snapshot, keyof AttendanceState>,
+    attendance: AttendanceState | null,
     attendanceSeq: number,
     teamSeq: number,
   ): Snapshot | null {
     if (!previous) return null;
     const registrations = registrationsWithPublishedTeams(next.registrations, teamSeq);
-    const attendanceRecords = attendanceCommitSeq.current !== attendanceSeq
-      ? previous.attendanceRecords
-      : next.attendanceRecords;
-    if (registrations === next.registrations && attendanceRecords === next.attendanceRecords) {
-      return next;
-    }
-    return { ...next, registrations, attendanceRecords };
+    // 沒讀到（null）或期間有較新的出席重讀：沿用畫面上的紀錄與載入狀態。
+    const { attendanceRecords, attendanceLoaded } = attendance && attendanceCommitSeq.current === attendanceSeq
+      ? attendance : previous;
+    return { ...next, registrations, attendanceRecords, attendanceLoaded };
   }
 
   // countAsPublish=false：只是把快照自己的名單同步回來（沒有新資料），不能讓進行中的讀取誤判「期間有發布」。
@@ -1358,11 +1468,11 @@ function EventDetailSession({
       headerState.current.snapshot?.event,
     );
     if (!permitted()) {
-      toast.show({ message: '權限不足' });
+      toast.show({ message: lt('權限不足') });
       return;
     }
     if (teamBatchPending.current) {
-      toast.show({ message: '分隊更新中，請稍候' });
+      toast.show({ message: lt('分隊更新中，請稍候') });
       return;
     }
     teamBatchPending.current = true;
@@ -1394,7 +1504,7 @@ function EventDetailSession({
         },
       });
     } catch {
-      if (isCurrent()) toast.show({ message: '分隊更新失敗，請稍後再試' });
+      if (isCurrent()) toast.show({ message: lt('分隊更新失敗，請稍後再試') });
     } finally {
       teamBatchPending.current = false;
       if (alive.current) setTeamBusyAction(null);
@@ -1411,11 +1521,11 @@ function EventDetailSession({
       headerState.current.snapshot?.event,
     );
     if (!permitted()) {
-      toast.show({ message: '權限不足' });
+      toast.show({ message: lt('權限不足') });
       return;
     }
     if (teamBatchPending.current) {
-      toast.show({ message: '分隊更新中，請稍候' });
+      toast.show({ message: lt('分隊更新中，請稍候') });
       return;
     }
     teamBatchPending.current = true;
@@ -1447,7 +1557,7 @@ function EventDetailSession({
         },
       });
     } catch {
-      if (isCurrent()) toast.show({ message: '分隊更新失敗，請稍後再試' });
+      if (isCurrent()) toast.show({ message: lt('分隊更新失敗，請稍後再試') });
     } finally {
       teamBatchPending.current = false;
       if (alive.current) setTeamBusyAction(null);
@@ -1491,7 +1601,7 @@ function EventDetailSession({
       operateContextFromViewer(currentViewer.current),
       current.snapshot?.event,
     )) {
-      toast.show({ message: '權限不足' });
+      toast.show({ message: lt('權限不足') });
       return;
     }
     setEditingDetail(true);
@@ -1562,7 +1672,7 @@ function EventDetailSession({
       operateContextFromViewer(currentViewer.current),
       current.snapshot?.event,
     )) {
-      toast.show({ message: '權限不足' });
+      toast.show({ message: lt('權限不足') });
       return;
     }
     setDetailLogOpen(true);
@@ -1584,7 +1694,7 @@ function EventDetailSession({
       // 照 A `_refreshEventDetail`＋`_forceRefreshEventDetailRosterData`（Promise.allSettled）：
       // 名單／紀錄重讀失敗只保留舊資料，不讓整次重新整理失敗（Gemini 審查 P2）。
       let registrationsFailed = false;
-      const [fresh, registrations, history, attendanceRecords] = await Promise.all([
+      const [fresh, registrations, history, attendance] = await Promise.all([
         loadEventDetail(current.event.id ?? publicId),
         loadEventRegistrations(current.eventDocId).catch(() => {
           registrationsFailed = true;
@@ -1592,14 +1702,14 @@ function EventDetailSession({
         }),
         loadViewerRegistrations(uid, current.eventDocId).catch(() => current.viewerRegistrations),
         canViewDetailAttendanceRecordDetails(currentViewer.current, current.event)
-          ? loadEventAttendance(current.eventDocId).catch(() => current.attendanceRecords)
-          : Promise.resolve([] as EventAttendanceEntry[]),
+          ? readAttendance(current.eventDocId)
+          : NO_ATTENDANCE,
       ]);
       if (!alive.current || request !== sequence.current
         || rosterRequest !== rosterSequence.current || currentViewer.current.uid !== uid) return;
       if (!fresh || fresh.eventDocId !== current.eventDocId) {
         // 照 A：找不到最新活動文件時的專用提示，不走一般失敗。
-        toast.show({ message: '刷新失敗，找不到最新活動資料' });
+        toast.show({ message: lt('刷新失敗，找不到最新活動資料') });
         setRosterPhase((phase) => (phase === 'loading' ? 'error' : phase));
         return;
       }
@@ -1622,8 +1732,7 @@ function EventDetailSession({
         eventDocId: fresh.eventDocId,
         viewerRegistrations: history,
         registrations,
-        attendanceRecords,
-      }, attendanceSeq, teamSeq));
+      }, attendance, attendanceSeq, teamSeq));
       if (!registrationsFailed) setRosterPhase('ready');
       else setRosterPhase((phase) => (phase === 'loading' ? 'error' : phase));
       setHistoryFailed(false);
@@ -1665,7 +1774,9 @@ function EventDetailSession({
     event && canRemoveConfirmedParticipant(operateCtx, event) === true,
   );
   const canViewAttendanceDetails = canViewDetailAttendanceRecordDetails(viewer, event);
-  const publicRosterOnly = !canViewAttendanceDetails;
+  // 簽到紀錄沒載入：名單照看，但收起簽到欄與管理入口，只留重試。
+  const attendanceMissing = canViewAttendanceDetails && !snapshot?.attendanceLoaded;
+  const publicRosterOnly = !canViewAttendanceDetails || attendanceMissing;
   const canViewNoShow = canViewAttendanceDetails;
   const noShowEnabled = Boolean(visible && rosterExpanded && rosterPhase === 'ready'
     && canViewNoShow && NO_SHOW_FEATURE_ENABLED && viewer.uid && snapshot?.eventDocId);
@@ -1691,13 +1802,14 @@ function EventDetailSession({
       return snapshot?.attendanceRecords ?? [];
     }
     const request = ++attendanceReloadSeq.current;
+    const session = sequence.current;
     const records = await loadEventAttendance(docId);
-    if (!alive.current || request !== attendanceReloadSeq.current) {
+    if (!alive.current || request !== attendanceReloadSeq.current || session !== sequence.current) {
       return records;
     }
     attendanceCommitSeq.current += 1;
     setSnapshot((prev) => (prev && prev.eventDocId === docId
-      ? { ...prev, attendanceRecords: records }
+      ? { ...prev, attendanceRecords: records, attendanceLoaded: true }
       : prev));
     return records;
   };
@@ -1792,12 +1904,21 @@ function EventDetailSession({
       show('events.roster.noPermission');
       return;
     }
+    if (!snapshot.attendanceLoaded) {
+      show('events.detailPage.attendanceError');
+      return;
+    }
     instantSave.resetInstantSave();
     setRosterEditing(true);
   }
 
   async function handleCloseRosterEdit(): Promise<void> {
     if (rosterSubmitting || rosterStatusActions.busy() || !alive.current) return;
+    // 結算以整份名單送出「目前狀態」；沒讀到簽到紀錄就送，會把既有簽到當成取消。
+    if (!snapshot?.attendanceLoaded) {
+      show('events.detailPage.attendanceError');
+      return;
+    }
     setRosterSubmitting(true);
 
     if (!CALLABLES_DEPLOYED) {
@@ -1872,7 +1993,7 @@ function EventDetailSession({
   async function handleKickParticipant(person: ConfirmedRosterPerson): Promise<void> {
     if (!snapshot || rosterSubmitting || rosterStatusActions.busy()) return;
     const targetName = person.name || person.displayName || '';
-    const confirmed = await appConfirm(`確定要將 ${targetName} 從報名名單中移除嗎？`);
+    const confirmed = await appConfirm(lt('確定要將 {name} 從報名名單中移除嗎？', undefined, { name: targetName }));
     if (!confirmed || !alive.current || rosterStatusActions.busy()) return;
 
     setRosterSubmitting(true);
@@ -1922,6 +2043,7 @@ function EventDetailSession({
       snapshot?.viewerRegistrations.filter((reg) => reg.eventId === eventId) ?? [],
     );
   const owned = actionRegistrations.filter((reg) => registrationOwner(reg) === viewer.uid);
+  const ownedCompanions = owned.filter((reg) => isActiveRegistration(reg) && isCompanion(reg));
   // 照 A handleSignup／handleCancelSignup 的完成時機。11-09 起翻牌改成進度環（站長核可「A＋B 變形加進度環」）：
   // 伺服器確認成功後環繼續爬，至少從按下起算 FLIP_MIN_MS、且 settled（背景重讀）完成，才放行補滿＋✓＋展開成新狀態，
   // 否則會先露出舊狀態再跳新狀態（0.20261108i 修的「多翻一次」）；重讀超過 FLIP_MAX_MS 仍未完成就直接放行，不卡在環上。
@@ -1956,6 +2078,11 @@ function EventDetailSession({
 
   async function maybeShowLinePrompt(uid: string): Promise<void> {
     if (!alive.current || profileRef.current?.lineNotifyBound === true) return;
+    // 主按鈕下方會出現「開啟手機通知」時不再跳這個，避免同時兩個要求。
+    if (await willAskIosPush(uid)) return;
+    if (!alive.current || currentViewer.current.uid !== uid) return;
+    // Apple 會員沒有 LINE 可綁，不問。
+    if (isIosApp() && await (await import('@/data/apple-member')).isAppleMember(uid)) return;
     const module = await import('../data/line-notify-bind');
     if (!alive.current || currentViewer.current.uid !== uid) return;
     const allowed = await module.shouldShowLineNotifyPrompt(uid);
@@ -2039,9 +2166,20 @@ function EventDetailSession({
         already_registered: ft('detail.signupMsg.alreadyRegistered'),
       };
       if (result.reason === 'profile_incomplete') {
-        show('events.signup.error.profileIncomplete');
-        void openProfileEditor(uid);
+        await profileRejected(uid, true, () => show('events.signup.error.profileIncomplete'));
         return;
+      }
+      if (result.reason === 'already_registered') {
+        // 採用剛查到的本人報名，按鈕切成已報名／候補；名單已載入時按鈕看名單，要一併更新。
+        const eventId = current.event.id ?? publicId;
+        const mine = latest.registrations.filter(reg => reg.eventId === eventId && registrationOwner(reg) === uid);
+        setSnapshot(previous => previous && ({
+          ...previous,
+          viewerRegistrations: mine,
+          registrations: rosterPhaseNow.current === 'ready'
+            ? [...previous.registrations.filter(reg => registrationOwner(reg) !== uid), ...mine]
+            : previous.registrations,
+        }));
       }
       if (result.message || messages[result.reason]) {
         toast.show({ message: (result.message ? localizeSignupMessage(result.message, ft) : '') || messages[result.reason] || '' });
@@ -2103,9 +2241,13 @@ function EventDetailSession({
         && alive.current && currentViewer.current.uid === uid) {
         tally('fx_signup_timeout');
         toast.show({ message: localizeSignupMessage(error.message, ft) });
+        startLateSignupCheck(uid);
         await refresh(current, true);
         return;
       }
+      // 送出後才知道已報名（上一筆晚到的成功）：手上沒有那筆報名，重讀後按鈕才會切換。
+      if (error instanceof SignupError && /^already_registered$/i.test(error.originalCode)
+        && alive.current && currentViewer.current.uid === uid) await refresh(current, true);
       throw error;
     }
     if (!alive.current || currentViewer.current.uid !== uid) return;
@@ -2236,7 +2378,7 @@ function EventDetailSession({
     }
     const available = await loadSignupCompanions(uid);
     if (!alive.current || currentViewer.current.uid !== uid) return;
-    if (!available.length) {
+    if (!available.length && !ownedCompanions.length) {
       toast.show({
         message: ft('detail.companionMsg.noPartner'),
         highlight: ft('detail.companionMsg.addPartnerHighlight'),
@@ -2435,9 +2577,10 @@ function EventDetailSession({
           });
       const profileIncomplete = code === 'PROFILE_INCOMPLETE' || code === 'profile_incomplete';
       // 資料不完整是舊帳號的事：送出途中已換人就不提示、不開彈窗（Grok 初審 P3）。其他錯誤照舊提示。
-      if (!profileIncomplete || currentViewer.current.uid === uid) {
-        toast.show({ message: (profileIncomplete ? messages.PROFILE_INCOMPLETE : messages[code]) || fallback });
-        if (profileIncomplete) void openProfileEditor(uid);
+      if (profileIncomplete) {
+        void profileRejected(uid, false, () => toast.show({ message: messages.PROFILE_INCOMPLETE || fallback }));
+      } else {
+        toast.show({ message: messages[code] || fallback });
       }
       // 照 A：部分成功後重讀，避免用舊勾選狀態重送已成功的加報。
       if (writeAttempted) {
@@ -2501,7 +2644,7 @@ function EventDetailSession({
     );
   }
 
-  if (phase === 'missing' || !snapshot || !event || !(visible || provisionalReady)) {
+  if (phase === 'missing' || !snapshot || !event || !openedEvent || !(visible || provisionalReady)) {
     return <EventDetailMissing goBack={goBack} />;
   }
 
@@ -2522,7 +2665,7 @@ function EventDetailSession({
   const summaryWaitlistCount = Math.max(0, count(event.waitlist));
 
   const state = provisional ? syncIssueButtonState(ft) : getSignupButtonState({
-    event: viewer.uid ? event : { ...event, current: confirmedCount },
+    event: viewer.uid ? openedEvent : { ...openedEvent, current: confirmedCount },
     viewer,
     registrations: actionRegistrations,
     now: new Date(now),
@@ -2546,6 +2689,11 @@ function EventDetailSession({
   const allowedGender = event.genderRestrictionEnabled
     && (event.allowedGender === '男' || event.allowedGender === '女')
     ? event.allowedGender : '';
+  // 僅代報：只幫夥伴報名、自己沒報名。主按鈕這時是「立即報名」，取消夥伴只能從這裡進去。
+  const proxyOnly = ownedCompanions.length > 0
+    && ownedCompanions.length === owned.filter(isActiveRegistration).length
+    && !['ended', 'cancelled'].includes(effectiveEventStatus(event));
+  const shownRegistrationIds = new Set<string>();
   const companionItems: CompanionSelectItem[] = companions.map(item => {
     // 照 A regByCompanionId → regByCompanionName；名字只比對沒有 companionId 的舊紀錄（Gemini 審查 P1）。
     const cid = item.id.trim();
@@ -2556,6 +2704,7 @@ function EventDetailSession({
         && !String(value.companionId || '').trim()
         && cname !== ''
         && String(value.companionName || value.userName || '').trim() === cname);
+    if (reg) shownRegistrationIds.add(registrationId(reg));
     return {
       ...item,
       registered: Boolean(reg),
@@ -2564,6 +2713,19 @@ function EventDetailSession({
       genderAllowed: canDetailCompanionSignup(event, item.gender),
     };
   });
+  // 已報名、但人已經不在「我的夥伴」名單裡：照樣列出來，否則沒有地方可以取消。
+  for (const reg of ownedCompanions) {
+    const id = registrationId(reg);
+    if (shownRegistrationIds.has(id)) continue;
+    companionItems.push({
+      id: `registration:${id}`,
+      name: String(reg.companionName || reg.userName || '').trim(),
+      registered: true,
+      registrationId: id,
+      status: reg.status === 'waitlisted' ? 'waitlisted' : 'confirmed',
+      genderAllowed: true,
+    });
+  }
   const viewCountNum = count(event.viewCount);
   const hasUnregRecords =
     rosterExpanded
@@ -2638,7 +2800,7 @@ function EventDetailSession({
 
         <div class="detail-body" id="detail-body">
           <EventDetailInfoSection
-            event={event}
+            event={openedEvent}
             confirmedCount={displayConfirmedCount}
             waitlistCount={waitlistCount}
             nowMs={now}
@@ -2678,17 +2840,17 @@ function EventDetailSession({
                 <div class="signup-flipper">
                   <button
                     type="button"
-                    class="detail-toolbar-btn companion-signup-toolbar-action"
+                    class={`detail-toolbar-btn companion-signup-toolbar-action${proxyOnly ? ' is-edit' : ''}`}
                     disabled={busy || refreshFailed}
                     aria-busy={companionBusy ? 'true' : undefined}
                     aria-disabled={companionBusy ? 'true' : undefined}
                     onClick={() => {
                       // 伺服器同樣會以 PROFILE_INCOMPLETE 擋夥伴報名：先開完善資料。
-                      if (viewer.uid && signupProfile?.incomplete === true) void openProfileEditor();
+                      if (viewer.uid && missingSignupProfile(signupProfile?.gate, event, false).length) void openProfileEditor({ includesSelf: false });
                       else startCompanion(openCompanionSelect);
                     }}
                   >
-                    {ft('detail.page.addCompanions')}
+                    {ft(proxyOnly ? 'detail.page.editCompanions' : 'detail.page.addCompanions')}
                     {companionBusy && <span class="fcb-sr-only">{ft('detail.page.processingParens')}</span>}
                   </button>
                 </div>
@@ -2701,6 +2863,8 @@ function EventDetailSession({
                 event={event}
                 loggedIn={Boolean(viewer.uid)}
                 registrations={teamSplitEnabled ? teamDisplayRegistrations : snapshot.registrations}
+                viewerUid={viewer.uid}
+                viewerRegistrations={owned}
                 canScan={() => Boolean(
                   currentViewer.current.uid
                   && canManageDetailAttendanceRecords(currentViewer.current, snapshot.event)
@@ -2763,6 +2927,9 @@ function EventDetailSession({
                 }}
               />
             </div>
+            {!provisional && viewer.uid && (state.kind === 'cancel' || state.kind === 'cancelWaitlist') && (
+              <IosPushPromptSlot uid={viewer.uid} waitlisted={state.kind === 'cancelWaitlist'} />
+            )}
             {/* 臨時取消時限小字：只用伺服器讀回的活動文件（provisional 期間不畫，FC 計畫書 §3.2／§3.3 第 4 項）。 */}
             {lateHint && <div class="detail-late-cancel-hint" id="detail-late-cancel-hint">{lateHint}</div>}
 
@@ -2787,7 +2954,7 @@ function EventDetailSession({
                   type="button"
                   class="outline-btn"
                   disabled={busy}
-                  onClick={() => start(() => refresh(snapshot))}
+                  onClick={() => start(() => refresh(snapshot), true)}
                 >
                   {t('events.retry')}
                 </button>
@@ -2854,7 +3021,22 @@ function EventDetailSession({
                         </button>
                       )}
                     </div>
-                  ) : rosterPhase === 'ready' ? (
+                  ) : rosterPhase === 'ready' ? (<>
+                    {attendanceMissing && (
+                      <div role="alert" class="evd-attendance-error">
+                        <div>{t('events.detailPage.attendanceError')}</div>
+                        {!refreshFailed && (
+                          <button
+                            type="button"
+                            class="outline-btn"
+                            disabled={busy}
+                            onClick={() => { retryRoster().catch(() => {}); }}
+                          >
+                            {t('events.retry')}
+                          </button>
+                        )}
+                      </div>
+                    )}
                     <AttendanceRosterTable
                       event={event}
                       canAdjustTeamReservation={reservation.canAdjustTeam}
@@ -2892,7 +3074,7 @@ function EventDetailSession({
                       canPickTeam={!provisional && canManageTeamSplit(operateCtx, event)}
                       onPickTeam={(regDocId, teamKey) => { runTeamPickAction(regDocId, teamKey).catch(() => {}); }}
                     />
-                  ) : null}
+                  </>) : null}
                 </div>
               </div>
               <div
@@ -2972,6 +3154,7 @@ function EventDetailSession({
               genderDetailText={allowedGender
                 ? (allowedGender === '男' ? ft('detail.page.maleOnly') : ft('detail.page.femaleOnly')) : ''}
               items={companionItems}
+              editing={proxyOnly}
               busy={busy}
               ring={companionRing}
               onClose={() => { if (!busy) setCompanionOpen(false); }}
@@ -3055,6 +3238,7 @@ function EventDetailSession({
             key={profileEditor.uid}
             uid={profileEditor.uid}
             profile={profileEditor.profile}
+            needs={profileEditor.needs}
             onClose={() => setProfileEditor(null)}
             onSaved={patch => afterProfileSaved(profileEditor.uid, patch)}
           />

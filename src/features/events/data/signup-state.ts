@@ -14,6 +14,7 @@ import {
   getEventEarlyBirdCost,
   hasAvailableTeamReservationSignup,
 } from './signup-restrictions';
+import { missingSignupProfile } from './signup-gate';
 import type { SignupProfile } from './signup-profile';
 import { isActiveRegistration, isCompanion, registrationOwner } from './detail-model';
 import type { DetailEvent, DetailRegistration } from './detail-model';
@@ -128,7 +129,7 @@ export function syncIssueButtonState(ft: EventFormT): SignupButtonState {
 /**
  * 報名鈕就緒鎖與資料未完善引導（2026-11-18 站長指示、顧問 §3.268）：
  * - 登入還原中先鎖「LINE 登入中…」，不把未判定當成訪客。
- * - 已登入且個人資料缺 gender／birthday／region（與伺服器 Plan C 同一組）時，
+ * - 已登入且缺基本門檻，或這場活動要用的性別／生日沒填（missingSignupProfile，與伺服器同一規則）時，
  *   可報名的狀態改成「請先完善資料」，按下開完善資料彈窗；取消、已結束、尚未開放等不受影響。
  * 其餘照 baseSignupButtonState（A 原分支）。
  */
@@ -140,7 +141,7 @@ export function getSignupButtonState(input: SignupButtonInput, ft: EventFormT): 
     });
   }
   const base = baseSignupButtonState(input, ft);
-  if (!input.viewer.uid || input.profile?.incomplete !== true) return base;
+  if (!input.viewer.uid || !missingSignupProfile(input.profile?.gate, input.event).length) return base;
   const canBlockForProfile = base.action === 'signup' || base.action === 'earlyBird'
     || base.kind === 'genderRestricted' || base.kind === 'ageRestricted';
   if (!canBlockForProfile) return base;

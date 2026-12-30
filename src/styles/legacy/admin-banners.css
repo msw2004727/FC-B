@@ -137,3 +137,9 @@
     border-radius: 18px 18px 12px 12px;
   }
 }
+
+/* 在 App 內開啟（B 新增）。 */
+.banner-inapp { display: grid; gap: 8px; }
+.banner-inapp .banner-inapp__switch { display: flex; align-items: center; justify-content: space-between; min-height: 44px; margin: 0; cursor: pointer; }
+.banner-inapp .outline-btn { min-height: 44px; font-size: 14px; }
+.banner-inapp__note { margin: 0 0 12px; font-size: 14px; line-height: 1.6; color: var(--text-secondary); }

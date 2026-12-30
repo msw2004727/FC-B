@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, render, waitFor } from '@testing-library/preact';
 import { App, _setRouteReloadPageForTest } from '@/app/App';
-import { RELOAD_AT_KEY, RELOAD_STALL_MS, _resetChunkReloadGuardForTest, installChunkReloadGuard, isChunkReloadScheduled } from '@/core/chunk-reload';
+import { RELOADS_KEY, RELOAD_AT_KEY, RELOAD_STALL_MS, _resetChunkReloadGuardForTest, installChunkReloadGuard, isChunkReloadScheduled } from '@/core/chunk-reload';
 import { _resetContentStallForTest } from '@/core/content-stall';
 import { reportClientError } from '@/core/error-report';
 import { _resetFailedPreloadsForTest, installFailedPreloadRecorder } from '@/core/failed-preloads';
@@ -11,9 +11,10 @@ import { LEAVING_MS, _resetLeavingForTest, markLeaving } from '@/core/leaving';
 import { isModuleLoadFailure } from '@/core/module-load-error';
 import { _resetForTest, registerFeatures } from '@/core/feature-registry';
 import type { FeatureManifest } from '@/core/feature-types';
-import { FAILED_WAIT_MS, REFRESH_TIMEOUT_MS, _resetRefreshReloadForTest, _setRefreshReloadForTest, refreshThenReload } from '@/core/refresh-reload';
+import { AUTO_REFRESH_TIMEOUT_MS, FAILED_WAIT_MS, REFRESH_TIMEOUT_MS, _resetRefreshReloadForTest, _setRefreshReloadForTest, refreshThenReload } from '@/core/refresh-reload';
 import { _resetReloadSafetyForTest, showChunkFailurePrompt, showReloadBusyToast } from '@/core/reload-safety';
 import { _resetRouteLoadingForTest } from '@/core/route-loading';
+import { onlineSite } from '@/core/online-site.test-fake';
 import { _resetSubmitGuardForTest, beginSubmitting } from '@/core/submit-guard';
 import { _resetRouteLoadPendingForTest, isRouteLoadPending } from '@/core/route-load-pending';
 import { setLocale } from '@/i18n/i18n';
@@ -24,6 +25,13 @@ vi.mock('@/core/error-report', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/core/error-report')>()),
   reportClientError: vi.fn(),
 }));
+
+/** 這個分頁的自動重載次數已用完。 */
+function usedUp(): string {
+  const at = Array(3).fill(Date.now() - 5_000).join();
+  sessionStorage.setItem(RELOADS_KEY, at);
+  return at;
+}
 
 /** 照 Vite `__vitePreload` 的 handlePreloadError：發可取消的 vite:preloadError；沒被擋就丟原錯誤，被擋就回 undefined。 */
 function failingLoad(): Promise<{ default: () => preact.JSX.Element }> {
@@ -52,9 +60,9 @@ function recordFailedAsset(href: string): string {
 
 function holdFetch(): { fetchMock: ReturnType<typeof vi.fn<typeof fetch>>; resolveAll: () => void } {
   const pending: Array<(value: Response) => void> = [];
-  const fetchMock = vi.fn<typeof fetch>(() => new Promise<Response>((resolve) => {
+  const fetchMock = vi.fn<typeof fetch>(onlineSite(() => new Promise<Response>((resolve) => {
     pending.push(resolve);
-  }));
+  })));
   return {
     fetchMock,
     resolveAll: () => {
@@ -80,6 +88,13 @@ function prompt(): HTMLElement | null {
 beforeAll(() => {
   installChunkReloadGuard();
 });
+
+/** jsdom 的返回是非同步的：等 popstate 真的發生才往下走，免得晚到時換掉後面的網址（或下一個測試的）。 */
+function backAndSettle(): Promise<void> {
+  const popped = new Promise<void>((resolve) => { window.addEventListener('popstate', () => resolve(), { once: true }); });
+  window.history.back();
+  return popped;
+}
 
 describe('App：活動詳情 chunk 載入失敗（自動重載被擋或已用過）', () => {
 
@@ -115,12 +130,11 @@ describe('App：活動詳情 chunk 載入失敗（自動重載被擋或已用過
     expect(moduleReports).toHaveLength(1);
   });
 
-  it('D2 加一輪：重載後 60 秒內同一個 chunk 再失敗 → 不再自動重載、錯誤畫面＋中性提示（顧問 §3.268 乙）', async () => {
-    const at = String(Date.now() - 5_000);
-    sessionStorage.setItem(RELOAD_AT_KEY, at);
+  it('D2 加一輪：自動重載次數用完後同一個 chunk 再失敗 → 不再自動重載、錯誤畫面＋中性提示（顧問 §3.268 乙）', async () => {
+    const at = usedUp();
     const { container } = render(<App />);
     await waitFor(() => expect(container.querySelector('.error-fallback, [role="alert"]')).not.toBeNull());
-    expect(sessionStorage.getItem(RELOAD_AT_KEY)).toBe(at);
+    expect(sessionStorage.getItem(RELOADS_KEY)).toBe(at);
     expect(prompt()?.dataset.mode).toBe('chunk');
     expect(reported.mock.calls.filter(([, err]) => isModuleLoadFailure(err))).toHaveLength(1);
   });
@@ -221,6 +235,8 @@ describe('App：從首頁點進活動詳情時 chunk 失敗', () => {
     // 第一次照 Vite 失敗行為（沒被擋就丟、被擋回 undefined）；mode=empty 時一律回 undefined（模擬守門已排重載後 Vite 回的值；守門本身的判斷另見 chunk-reload.test）。之後成功。
     const detailLoad = (): Promise<{ default: () => preact.JSX.Element }> => {
       attempts += 1;
+      // 同 Vite：失敗時先發事件，守門接手後 load 才拿到 undefined。
+      if (mode === 'empty') window.dispatchEvent(new Event('vite:preloadError', { cancelable: true }));
       if (mode === 'empty') return Promise.resolve(undefined as unknown as { default: () => preact.JSX.Element });
       if (mode === 'boom-once' && attempts === 1) return Promise.reject(new Error('boom: not a module load failure'));
       if (attempts === 1) return failingLoad();
@@ -261,11 +277,11 @@ describe('App：從首頁點進活動詳情時 chunk 失敗', () => {
     return vi.mocked(toast.show).mock.calls.length;
   }
 
-  for (const variant of ['60 秒窗內', '送出中被擋下'] as const) {
+  for (const variant of ['次數用完', '送出中被擋下'] as const) {
     // 顧問 §3.268：原本的「再點一次可以恢復」與真實瀏覽器不符（staging 演練 D12：同一網址載入失敗後，同一頁再 import() 會沿用失敗結果），已刪除。
     it(`P3-2 ${variant}：留在列表、吐司一次、上報一次`, async () => {
       let end: (() => void) | undefined;
-      if (variant === '60 秒窗內') sessionStorage.setItem(RELOAD_AT_KEY, String(Date.now() - 5_000));
+      if (variant === '次數用完') usedUp();
       else end = beginSubmitting('signup');
       const { findByTestId } = render(<App />);
       (await findByTestId('go-detail')).click();
@@ -276,7 +292,7 @@ describe('App：從首頁點進活動詳情時 chunk 失敗', () => {
       // 上報總數也只有 1（不只過濾載入失敗那類；Opus 差異審 P3-a）；退回上一頁時沒有多載一次（Flash 差異審 P2）。
       expect(reported).toHaveBeenCalledTimes(1);
       expect(attempts).toBe(1);
-      // 兩種都出中性提示（60 秒窗內也出，顧問 §3.268 乙），讓使用者能整頁重新載入。
+      // 兩種都出中性提示（次數用完也出，顧問 §3.268 乙），讓使用者能整頁重新載入。
       expect(prompt()?.dataset.mode).toBe('chunk');
       end?.();
     });
@@ -284,11 +300,11 @@ describe('App：從首頁點進活動詳情時 chunk 失敗', () => {
 
   // 顧問 §3.268：程式檔載入失敗時，頁內重試在真實瀏覽器沒有作用（staging 演練 D13），「重新嘗試」改整頁重新整理；
   // 原本「重新嘗試會重新載入路由並恢復」的斷言與真實瀏覽器不符，改寫成下面三條。
-  it('直接開網址、程式檔載入失敗：「重新嘗試」整頁重新整理（不受 60 秒窗限制），不做頁內重試', async () => {
+  it('直接開網址、程式檔載入失敗：「重新嘗試」整頁重新整理（不受次數限制），不做頁內重試', async () => {
     const reloadPage = vi.fn();
     _setRouteReloadPageForTest(reloadPage);
     try {
-      sessionStorage.setItem(RELOAD_AT_KEY, String(Date.now() - 5_000));
+      usedUp();
       window.history.replaceState({}, '', '/events/e1');
       const { container } = render(<App />);
       await waitFor(() => expect(container.querySelector('.error-fallback__retry')).not.toBeNull());
@@ -307,7 +323,7 @@ describe('App：從首頁點進活動詳情時 chunk 失敗', () => {
     const toastSpy = vi.spyOn(toast, 'show');
     const end = beginSubmitting('signup');
     try {
-      sessionStorage.setItem(RELOAD_AT_KEY, String(Date.now() - 5_000));
+      usedUp();
       window.history.replaceState({}, '', '/events/e1');
       const { container } = render(<App />);
       await waitFor(() => expect(container.querySelector('.error-fallback__retry')).not.toBeNull());
@@ -358,7 +374,7 @@ describe('App：從首頁點進活動詳情時 chunk 失敗', () => {
     expect(attempts).toBe(1);
     // 重載沒生效、使用者回列表再點進來：停在載入中的 lazy 沒留在快取，會再呼叫一次 load（Flash 差異審 P2）。
     // 只驗「會再呼叫」；真實瀏覽器裡這次是否成功取決於同一網址的失敗結果是否被沿用（演練 D12），這裡不宣稱。
-    window.history.back();
+    await backAndSettle();
     (await findByTestId('go-detail')).click();
     await waitFor(() => expect(attempts).toBe(2));
   });
@@ -421,9 +437,9 @@ describe('App：路由載入中旗標與背景載入失敗', () => {
     await waitFor(() => expect(isRouteLoadPending()).toBe(false));
     ok.unmount();
 
-    // 失敗（60 秒窗內，不重載）
+    // 失敗（次數用完，不重載）
     _resetForTest();
-    sessionStorage.setItem(RELOAD_AT_KEY, String(Date.now() - 5_000));
+    usedUp();
     registerFeatures(manifestsWith(() => {
       attempts += 1;
       return failingLoad();
@@ -444,9 +460,10 @@ describe('App：路由載入中旗標與背景載入失敗', () => {
     const nav = render(<App />);
     (await nav.findByTestId('go-detail')).click();
     await waitFor(() => expect(isRouteLoadPending()).toBe(true));
-    window.history.back();
+    const settled = backAndSettle();
     release?.();
     await waitFor(() => expect(isRouteLoadPending()).toBe(false));
+    await settled;
   });
 });
 
@@ -501,7 +518,8 @@ describe('App：等待後不能重整，路由改顯示錯誤畫面', () => {
     let end: (() => void) | undefined;
     try {
       const { container } = render(<App />);
-      await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+      await waitFor(() => expect(isChunkReloadScheduled()).toBe(true));
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(link.href, expect.anything()));
       // 一開始 canReload 為真才會走上自動重整；刷新還沒結束就改成不能重整。
       end = beginSubmitting('signup');
       resolveFetch(new Response(''));
@@ -541,7 +559,10 @@ describe('App：等待後不能重整，路由改顯示錯誤畫面', () => {
     window.addEventListener('vite:preloadError', capture);
     try {
       const { container } = render(<App />);
-      await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+      // 自動那一輪先等失敗檔記齊。
+      await waitFor(() => expect(isChunkReloadScheduled()).toBe(true));
+      await vi.advanceTimersByTimeAsync(FAILED_WAIT_MS);
+      expect(fetchMock).toHaveBeenCalled();
       // (a) 事件被擋下。
       expect(preloadEvent?.defaultPrevented).toBe(true);
       // (b) 時間戳已寫。
@@ -597,10 +618,7 @@ describe('App：等待後不能重整，路由改顯示錯誤畫面', () => {
       expect(fetchMock).toHaveBeenCalledWith(late.href, expect.objectContaining({ cache: 'no-cache' }));
       expect(fetchMock.mock.calls.map((call) => String(call[0]))).not.toContain(other.href);
       resolveAll();
-      await act(async () => {
-        for (let i = 0; i < 20; i += 1) await Promise.resolve();
-      });
-      expect(reload).toHaveBeenCalledTimes(1);
+      await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
     } finally {
       vi.useRealTimers();
     }
@@ -674,7 +692,7 @@ describe('App：等待後不能重整，路由改顯示錯誤畫面', () => {
     const reload = vi.fn();
     _setRefreshReloadForTest(reload);
     const toastSpy = vi.spyOn(toast, 'show');
-    sessionStorage.setItem(RELOAD_AT_KEY, String(Date.now() - 5_000));
+    usedUp();
     let end: (() => void) | undefined;
     try {
       const { container } = render(<App />);
@@ -717,14 +735,17 @@ describe('App：等待後不能重整，路由改顯示錯誤畫面', () => {
     _setRefreshReloadForTest(reload);
     try {
       const { container } = render(<App />);
-      await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+      // 自動那一輪先等失敗檔記齊。
+      await waitFor(() => expect(isChunkReloadScheduled()).toBe(true));
+      await vi.advanceTimersByTimeAsync(FAILED_WAIT_MS);
+      expect(fetchMock).toHaveBeenCalled();
       expect(container.querySelector('.error-fallback[role="alert"]')).toBeNull();
       resolveAll();
       await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
       expect(isChunkReloadScheduled()).toBe(true);
       expect(prompt()).toBeNull();
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(REFRESH_TIMEOUT_MS + RELOAD_STALL_MS);
+        await vi.advanceTimersByTimeAsync(AUTO_REFRESH_TIMEOUT_MS + REFRESH_TIMEOUT_MS + RELOAD_STALL_MS);
       });
       expect(container.querySelector('.error-fallback[role="alert"]')).not.toBeNull();
       expect(isChunkReloadScheduled()).toBe(false);
@@ -768,7 +789,7 @@ describe('App：等待後不能重整，路由改顯示錯誤畫面', () => {
       expect(container.querySelector('.error-fallback[role="alert"]')).toBeNull();
 
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(REFRESH_TIMEOUT_MS + RELOAD_STALL_MS);
+        await vi.advanceTimersByTimeAsync(AUTO_REFRESH_TIMEOUT_MS + REFRESH_TIMEOUT_MS + RELOAD_STALL_MS);
       });
       expect(container.querySelector('.error-fallback[role="alert"]')).not.toBeNull();
       expect(isChunkReloadScheduled()).toBe(false);
@@ -821,7 +842,7 @@ describe('App：等待後不能重整，路由改顯示錯誤畫面', () => {
       expect(prompt()).toBeNull();
 
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(REFRESH_TIMEOUT_MS + RELOAD_STALL_MS);
+        await vi.advanceTimersByTimeAsync(AUTO_REFRESH_TIMEOUT_MS + REFRESH_TIMEOUT_MS + RELOAD_STALL_MS);
       });
       expect(prompt()).toBeNull();
       expect(container.querySelector('.error-fallback[role="alert"]')).not.toBeNull();

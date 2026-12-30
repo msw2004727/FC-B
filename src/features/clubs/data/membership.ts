@@ -21,6 +21,7 @@
  * 上不影響（`isTeamFieldShrinkOrClear` 只檢查字串型別與 teamName == teamNames[0]）。
  */
 
+import { withSubmitting } from '@/core/submit-guard';
 import { tallyWrite } from '@/core/tally';
 import type { Firestore } from 'firebase/firestore';
 
@@ -306,7 +307,14 @@ export interface TeamJoinReviewTarget {
  * 取代 T-090 只有自建俱樂部走 Callable、官方俱樂部前端直寫＋syncGroupActionStatus 的雙路徑（§10.4／§10.11：站內信不再審，只在成員頁審）。
  * 錯誤轉成使用者文案（UserFacingError），不露出原始錯誤。
  */
-export async function reviewTeamJoinRequest(
+export function reviewTeamJoinRequest(
+  target: TeamJoinReviewTarget,
+  action: 'approve' | 'reject',
+): Promise<ReviewTeamJoinResponse> {
+  return withSubmitting('club-save', () => runTeamJoinReview(target, action));
+}
+
+async function runTeamJoinReview(
   target: TeamJoinReviewTarget,
   action: 'approve' | 'reject',
 ): Promise<ReviewTeamJoinResponse> {
@@ -384,7 +392,11 @@ function toJoinRequestBlocked(err: unknown): JoinRequestBlockedError | null {
   return new JoinRequestBlockedError(reason, hours);
 }
 
-export async function requestTeamJoin({
+export function requestTeamJoin(input: RequestTeamJoinInput): Promise<{ groupId: string } | void> {
+  return withSubmitting('club-save', () => runTeamJoinRequest(input));
+}
+
+async function runTeamJoinRequest({
   team,
   applicant,
 }: RequestTeamJoinInput): Promise<{ groupId: string } | void> {
@@ -560,7 +572,11 @@ export function clearJoinGroupId(uid: string, teamId: string): void {
 
 /* ── 非同步：退出 ─────────────────────────────────── */
 
-export async function leaveTeam({
+export function leaveTeam(input: LeaveTeamInput): Promise<LeaveTeamResult> {
+  return withSubmitting('club-save', () => runLeaveTeam(input));
+}
+
+async function runLeaveTeam({
   team,
   self,
 }: LeaveTeamInput): Promise<LeaveTeamResult> {

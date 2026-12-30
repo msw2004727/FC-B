@@ -8,7 +8,7 @@ import {
   toast,
   type ToastEntry,
 } from '@/ui/Toast';
-import { useT } from '@/i18n/i18n';
+import { useT, lt } from '@/i18n/i18n';
 
 export interface ToastHostProps {
   /** 預設由 i18n 提供區域名稱。 */
@@ -76,9 +76,9 @@ export function ToastHost({ label }: ToastHostProps) {
       {current && (
         <Toast
           key={current.id}
-          message={current.message}
+          message={lt(current.message)}
           tone={current.tone}
-          highlight={current.highlight}
+          highlight={current.highlight && lt(current.highlight)}
           duration={current.duration}
           onClose={() => toast.dismiss(current.id)}
         />

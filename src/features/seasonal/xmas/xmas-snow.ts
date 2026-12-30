@@ -1,7 +1,7 @@
 // 聖誕降雪＋積雪＋結冰＋雪人（站長 12-10）。單一 canvas、不吃點擊、不讀資料、不呼叫後端。
-// 跟著 XmasDeco 一起掛在 App 殼層：站內換頁、切底部頁籤不卸載，積雪保留；離開畫面（pagehide，或背景超過 LEAVE_MS）才清掉。
+// 由 fx/SnowLayer 掛在 App 殼層（與主題無關）：站內換頁、切底部頁籤不卸載，積雪保留；離開畫面（pagehide，或背景超過 LEAVE_MS）才清掉。
 // 效能：最多 30fps；分頁隱藏停 rAF；每格只擦掉／補回雪花自己那一小塊（髒矩形），積雪層只在變厚時重畫，到上限後不再重畫。
-import { buildGround, depthAt, surfaceAt, type CornerBox, LEFT_CORNER, RIGHT_CORNER, type Ground } from './xmas-geo';
+import { BAR_TOP, buildGround, depthAt, surfaceAt, type CornerBox, LEFT_CORNER, RIGHT_CORNER, type Ground } from './xmas-geo';
 
 /** 從開始到積滿的時間（只算畫面在前景的時間）。 */
 export const FILL_MS = 150_000;
@@ -13,18 +13,21 @@ export const snowClock = { k: 1, jump: 0 };
 
 interface Flake { x: number; y: number; r: number; s: number; vy: number; ph: number; amp: number; a: number; life: number }
 
-/** 整理畫面元素位置：canvas、下層凸起 SVG、兩角 SVG。 */
+/** 整理畫面元素位置：canvas、分頁列、聖誕兩角 SVG（有才算）。 */
 function measure(canvas: HTMLCanvasElement): { w: number; h: number; g: Ground } | null {
   const cr = canvas.getBoundingClientRect();
-  const bump = document.querySelector('.xd-bump .xd-c');
-  if (!cr.width || !bump) return null;
-  const br = bump.getBoundingClientRect();
+  const nav = document.getElementById('bottom-tabs');
+  if (!cr.width || !nav) return null;
+  const nr = nav.getBoundingClientRect();
+  const cl = document.documentElement.classList;
+  // 有主題時雪堆在緞帶／燈帶上緣；沒有主題就直接堆在分頁列上緣（低 2.5px）。clientTop＝分頁列上框線 1px，主題邊條是蓋在框線上的。
+  const bare = cl.contains('xd-on') || cl.contains('ny-on') ? 0 : 2.5;
   const corners: CornerBox[] = [];
   const l = document.querySelector('.xd-corner .xd-l');
   const r = document.querySelector('.xd-corner .xd-r');
   if (l) { const b = l.getBoundingClientRect(); corners.push({ left: b.left - cr.left, top: b.top - cr.top, spec: LEFT_CORNER }); }
   if (r) { const b = r.getBoundingClientRect(); corners.push({ left: b.left - cr.left, top: b.top - cr.top, spec: RIGHT_CORNER }); }
-  return { w: cr.width, h: cr.height, g: buildGround(cr.width, br.left - cr.left, br.top - cr.top, corners) };
+  return { w: cr.width, h: cr.height, g: buildGround(cr.width, nr.left + nr.width / 2 - 400 - cr.left, nr.top + nav.clientTop - BAR_TOP + bare - cr.top, corners) };
 }
 
 function sprite(r: number, dpr: number, dark: boolean): HTMLCanvasElement {
@@ -71,7 +74,8 @@ export function startSnow(canvas: HTMLCanvasElement, hosts: () => HTMLElement[])
   let level = 0;
   let pileLevel = -1;
   let iceShown = -1;
-  let snowman = false;
+  /** null＝容器剛換過，下次一定重新套用。 */
+  let snowman: boolean | null = false;
   let needFull = true;
   let needMeasure = true;
   let raf = 0;
@@ -320,11 +324,21 @@ export function startSnow(canvas: HTMLCanvasElement, hosts: () => HTMLElement[])
     needMeasure = true;
     if (still) drawStill();
   };
-  const mo = new MutationObserver(() => {
+  // 後台當場切換主題時下雪不重掛：主題 class 變了就重新量地面，並把積雪進度交給新主題的容器。
+  const themeKey = (): string => ['xd-on', 'ny-on'].filter((c) => document.documentElement.classList.contains(c)).join();
+  let themeShown = themeKey();
+  const mo = new MutationObserver((list) => {
+    const swapped = themeShown !== themeKey();
+    if (swapped) {
+      themeShown = themeKey();
+      needMeasure = true;
+      iceShown = -1;
+      snowman = null;
+    } else if (list.every((r) => r.attributeName === 'class')) return;
     retheme();
     if (still) drawStill();
   });
-  mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class'] });
   ro?.observe(canvas);
   document.addEventListener('visibilitychange', onVis);
   window.addEventListener('pagehide', onHide);

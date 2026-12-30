@@ -573,7 +573,7 @@ export async function setEventCommentReplyLocked(
   invalidateEventCommentCaches(context.event.id!);
 }
 
-/** 照 A _deleteEventComment／_deleteEventCommentReply，均為軟刪除。 */
+/** 照 A _deleteEventComment／_deleteEventCommentReply，均為軟刪除；刪除時一併清空內文。 */
 export async function deleteEventComment(
   context: CommentContext, commentId: string, replyId = '',
 ): Promise<void> {
@@ -588,6 +588,7 @@ export async function deleteEventComment(
     deletedByUid: author.uid,
     deletedAt: fs.serverTimestamp(),
     updatedAt: fs.serverTimestamp(),
+    body: '',
   })));
   invalidateEventCommentCaches(context.event.id!);
 }

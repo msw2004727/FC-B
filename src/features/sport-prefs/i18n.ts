@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { getCurrentLocale, useT } from '@/i18n/i18n';
 import type { Locale } from '@/i18n/locales';
-import { getSportOption } from '@/features/events/data/sports';
 import zhTW from './locales-lazy/zh-TW.json';
 
 type Dict = Record<string, string>;
@@ -88,12 +87,6 @@ export function useSportPrefsT(): SportPrefsT {
   }, [locale]);
 
   return useMemo(() => makeSportPrefsT(state?.dict ?? ZH_TW), [state]);
-}
-
-export function sportName(t: SportPrefsT, key: string): string {
-  const translated = t(`sport.${key}`);
-  if (translated === `sport.${key}`) return getSportOption(key)?.label ?? key;
-  return translated;
 }
 
 export function _resetSportPrefsDictForTest(): void {

@@ -184,7 +184,7 @@ describe('入口的靜態 import 圖', () => {
     expect(forbidden).toEqual([]);
   });
 
-  it('首頁瘦身：側邊選單（SideDrawer、選單設定、PWA 安裝教學框、隱身切換）不在靜態圖裡，由 LazySideDrawer 在首屏後下載', () => {
+  it('首頁瘦身：側邊選單（SideDrawer、選單設定、下載 App 彈窗、隱身切換）不在靜態圖裡，由 LazySideDrawer 在首屏後下載', () => {
     const visited = new Set<string>();
     const recordingIo: GraphIo = {
       read: (file) => {
@@ -201,7 +201,7 @@ describe('入口的靜態 import 圖', () => {
     // 開站就要接住 beforeinstallprompt：pwa-install 仍在靜態圖
     expect(visited).toContain('src/features/pwa/pwa-install.ts');
     const forbidden = [...visited].filter((f) =>
-      /^src\/(ui\/(SideDrawer\.tsx|drawer-menu\.ts)|features\/pwa\/PwaModals\.tsx|data\/stealth\.ts)$/.test(f),
+      /^src\/(ui\/(SideDrawer\.tsx|drawer-menu\.ts)|features\/app-download\/[\w-]+\.tsx?|data\/stealth\.ts)$/.test(f),
     );
     expect(forbidden).toEqual([]);
   });
@@ -221,6 +221,35 @@ describe('入口的靜態 import 圖', () => {
     expect(visited).toContain('src/features/events/data/role-label.ts');
     const forbidden = [...visited].filter((f) =>
       /^src\/features\/events\/(data\/(event-create|event-form-model|event-cover-upload)\.ts|components\/EventFormModal\.tsx)$/.test(f),
+    );
+    expect(forbidden).toEqual([]);
+  });
+
+  it('首頁瘦身：開團接續與廣告名稱登記表不在靜態圖裡（用到才下載）', () => {
+    const visited = new Set<string>();
+    findFirebaseSdkImporters(ENTRY, {
+      read: (file) => {
+        visited.add(rel(file));
+        return realIo.read(file);
+      },
+      resolve: realIo.resolve,
+    });
+    expect(visited).toContain('src/core/create-landing.ts');
+    expect([...visited].filter((f) => /\/event-form\/(create-resume|entry-codes)\.ts$/.test(f))).toEqual([]);
+  });
+
+  it('首頁瘦身：開團的類型／分類彈窗不在靜態圖裡（按「我要開團」才用，延後載入）', () => {
+    const visited = new Set<string>();
+    findFirebaseSdkImporters(ENTRY, {
+      read: (file) => {
+        visited.add(rel(file));
+        return realIo.read(file);
+      },
+      resolve: realIo.resolve,
+    });
+    expect(visited).toContain('src/features/events/components/event-form/create-event-sheets-loader.ts');
+    const forbidden = [...visited].filter((f) =>
+      /\/event-form\/(create-event-sheets\.ts|CreateEventTypeSheet\.tsx|IntensityPickSheet\.tsx)$/.test(f),
     );
     expect(forbidden).toEqual([]);
   });

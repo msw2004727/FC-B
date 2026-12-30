@@ -1,160 +1,139 @@
-import '@/styles/legacy/admin-roles.css';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import '../components/roles-config.css';
+import { useEffect, useState } from 'preact/hooks';
 import { useGoBack } from '@/core/back-guard';
 import { getLastKnownAuthUid } from '@/data/auth';
-import { useViewer } from '@/features/profile/data/viewer';
 import { isViewerPermissionsLoaded } from '@/features/admin-users/data/viewer-ready';
+import { useViewer } from '@/features/profile/data/viewer';
 import { useT } from '@/i18n/i18n';
 import { PageSpinner } from '@/ui/PageSpinner';
-import { toast } from '@/ui/Toast';
-import { loadRolesData } from '../data/role-admin';
-import {
-  ROLES_WRITE_CONFIRM_ENABLED, resetRolePermissions, saveRoleActivityCapabilities,
-  saveRolePermissionDefaults, saveRolePermissions,
-} from '../data/role-admin-writes';
-import { capabilitySource, canManageRoles, prepareRoleChange, type RoleAction, type RolePreview, type RolesData } from '../data/role-model';
-import { RoleAdminGuardError } from '../data/role-errors';
-import { RoleHierarchyList } from '../components/RoleHierarchyList';
-import { PermissionPanel } from '../components/PermissionPanel';
-import { PermInfoPopup } from '../components/PermInfoPopup';
-import { RoleDiffConfirm } from '../components/RoleDiffConfirm';
-import { GrantsTab } from '../components/GrantsTab';
+import { loadGrants } from '../data/perm-api';
+import type { CheckAction, OldRow } from '../data/perm-check';
+import { PERM_ROWS, diffSize, fillCodes, grantOutcome, itemOf, roleName, roleOutcome, type PermRow } from '../data/perm-model';
+import { CodeLines, Dialog, NoteDialog, Retry, type Note } from '../components/bits';
+import { CheckTab, type CheckState, type Who } from '../components/CheckTab';
+import { GrantsTab, useGrants } from '../components/GrantsTab';
+import { LogTab } from '../components/LogTab';
+import { ReviewDialog } from '../components/ReviewDialog';
+import { PermDialog, RolesTab, type RoleMode } from '../components/RolesTab';
+import { usePerm, type Conflict } from '../components/use-perm';
 
-export default function RolesAdminPage({ confirmEnabled = ROLES_WRITE_CONFIRM_ENABLED }: { confirmEnabled?: boolean } = {}) {
+const TABS = [['role', '層級權限'], ['grant', '個別授權'], ['check', '檢查'], ['log', '紀錄']] as const;
+type Tab = typeof TABS[number][0];
+
+export default function RolesAdminPage() {
   const t = useT();
   const viewer = useViewer();
   const goBack = useGoBack('/');
-  const ready = isViewerPermissionsLoaded(viewer);
-  const allowed = canManageRoles(viewer);
-  const [tab, setTab] = useState<'settings' | 'grants'>('settings');
-  const [data, setData] = useState<RolesData | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [stale, setStale] = useState(false);
-  const [selected, setSelected] = useState<string | null>(null);
-  const [info, setInfo] = useState<string | null>(null);
-  const [pending, setPending] = useState<RolePreview | null>(null);
-  const [busy, setBusy] = useState(false);
-  const locked = useRef(false);
-  const submitting = useRef(false);
-  const seq = useRef(0);
-  const latestViewer = useRef(viewer);
-  latestViewer.current = viewer;
-  const loadedUid = useRef<string | null>(null);
-  useEffect(() => {
-    const request = ++seq.current;
-    loadedUid.current = null;
-    locked.current = false;
-    submitting.current = false;
-    setTab('settings'); setData(null); setSelected(null); setPending(null); setInfo(null); setBusy(false); setFailed(false); setStale(false);
-    if (!viewer.uid || !ready || !allowed) return undefined;
-    const load = async (): Promise<void> => {
-      try {
-        const result = await loadRolesData();
-        if (seq.current !== request || latestViewer.current.uid !== viewer.uid) return;
-        loadedUid.current = viewer.uid;
-        setData(result);
-      } catch {
-        if (seq.current === request) setFailed(true);
-      }
-    };
-    load().catch(() => { if (seq.current === request) setFailed(true); });
-    return () => { seq.current += 1; loadedUid.current = null; };
-  }, [viewer.uid, ready, allowed]);
+  const [grantUid, setGrantUid] = useState<string | null>(null);
+  const [tab, setTab] = useState<Tab>('role');
+  const waiting = !viewer.uid ? getLastKnownAuthUid() !== null : !isViewerPermissionsLoaded(viewer);
+  const allowed = !!viewer.uid && viewer.role === 'super_admin';
+  return <div class="legacy-ui"><section class="page active" id="page-admin-roles" data-min-role="super_admin">
+    <div class="page-header">
+      <button type="button" class="back-btn" aria-label="返回" onClick={() => (tab === 'grant' && grantUid ? setGrantUid(null) : goBack())}>
+        <svg class="back-btn-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+      </button><h2>{t('roles.title')}</h2>
+    </div>
+    <div class="rcf">{waiting ? <PageSpinner /> : !allowed ? <div role="alert">只有總管可以進入</div>
+      : <Content key={viewer.uid!} uid={viewer.uid!} {...{ tab, setTab, grantUid, setGrantUid }} />}</div>
+  </section></div>;
+}
 
-  useEffect(() => {
-    if (selected) document.getElementById('role-perm-panel')?.scrollIntoView?.({ behavior: 'smooth' });
-  }, [selected]);
+function Content({ uid, tab, setTab, grantUid, setGrantUid }: {
+  uid: string; tab: Tab; setTab: (tab: Tab) => void; grantUid: string | null; setGrantUid: (uid: string | null) => void;
+}) {
+  const perm = usePerm(uid);
+  const grants = useGrants(tab === 'grant');
+  const [mode, setMode] = useState<RoleMode>('role');
+  const [role, setRole] = useState('user');
+  const [seg, setSeg] = useState<'sys' | 'who'>('sys');
+  const [who, setWho] = useState<Who | null>(null);
+  const [check, setCheck] = useState<CheckState>({ report: null, grants: [] });
+  const [note, setNote] = useState<Note | null>(null);
+  const [permRow, setPermRow] = useState<PermRow | null>(null);
+  /** 檢查結果是那一刻的快照；改完就請使用者重新檢查。 */
+  const stale = (): void => setCheck({ report: null, grants: [] });
+  useEffect(stale, [perm.saves]);
+  if (perm.failed && !perm.ready) return <Retry onRetry={perm.start} />;
+  if (!perm.ready) return <PageSpinner />;
 
-  const showError = (error: unknown): void => {
-    toast.show({ message: error instanceof RoleAdminGuardError
-      ? t('roles.ui.error.' + error.code) : t('roles.ui.saveFailed'), tone: 'error' });
+  const again = (message: string): void => { perm.setReview(null); stale(); void perm.refresh(message); };
+  const fill = (target: string): void => {
+    const view = perm.docsRef.current[target]!;
+    const codes = fillCodes(target, view);
+    const changes = [{ role: target, before: view, enable: codes, createMissing: true }];
+    perm.setReview({
+      verb: '補上', who: roleName(target), role: target, diff: { on: codes, off: [] }, count: perm.counts?.[target] ?? null,
+      notes: [view.baseline ? '依照基本款' : '依照程式內建的預設'],
+      send: input => perm.commit(changes, input, input.confirmed.map(code => ({ role: target, code }))),
+      check: async () => roleOutcome(changes, (await perm.reload()).docs),
+      onStale: again,
+    });
   };
-  const requestChange = (action: RoleAction): void => {
-    if (!data || !selected || locked.current || stale || !canManageRoles(latestViewer.current) ||
-        loadedUid.current !== latestViewer.current.uid) return;
-    try {
-      const preview = prepareRoleChange(data, selected, action, latestViewer.current.uid!);
-      locked.current = true;
-      setPending(preview);
-    } catch (error) { showError(error); }
+  const closeOld = (row: OldRow): void => {
+    const grant = check.grants.find(item => item.uid === row.id);
+    const before = perm.docsRef.current[row.id];
+    const changes = before ? [{ role: row.id, before, disable: row.codes }] : null;
+    const request = grant && { uid: row.id, before: grant, disable: row.codes };
+    perm.setReview({
+      verb: '關閉', who: `${row.name}的舊功能`, diff: { on: [], off: row.codes }, ...(row.target === 'role' ? { role: row.id, count: perm.counts?.[row.id] ?? null } : {}),
+      send: async input => {
+        if (changes) return perm.commit(changes, input, []);
+        const item = await perm.commitGrant({ ...request!, requestId: input.requestId, confirmed: [], ...(input.reason ? { reason: input.reason } : {}) }, grant!);
+        void grants.load();
+        return item !== null;
+      },
+      check: async () => {
+        if (changes) return roleOutcome(changes, (await perm.reload()).docs);
+        const item = (await loadGrants(row.id)).items[0];
+        if (!item) return 'other';
+        const outcome = grantOutcome(request!, item);
+        if (outcome === 'saved') { perm.tidyGrant(item, true); void grants.load(); }
+        return outcome;
+      },
+      onStale: again,
+    });
   };
-  const cancel = (): void => {
-    if (submitting.current) return;
-    locked.current = false;
-    setPending(null);
+  const act = (action: Exclude<CheckAction, { kind: 'note' }>): void => {
+    if (action.kind === 'fill') fill(action.role);
+    else if (action.kind === 'role') { setTab('role'); setMode('role'); setRole(action.role); }
+    else if (action.kind === 'grant') { setTab('grant'); setGrantUid(action.uid); }
+    else setPermRow(PERM_ROWS.find(row => row.item === itemOf(action.code)) ?? null);
   };
-  const confirm = async (): Promise<void> => {
-    if (!data || !pending || submitting.current) return;
-    const original = data;
-    const preview = pending;
-    const request = seq.current;
-    if (!canManageRoles(latestViewer.current) || latestViewer.current.uid !== preview.actorUid) {
-      cancel(); showError(new RoleAdminGuardError('permission-denied')); return;
-    }
-    submitting.current = true;
-    setBusy(true);
-    // A 樂觀更新只在明確確認後開始；失敗回復整份頁面資料。
-    const optimistic = preview.collection === 'rolePermissions'
-      ? { ...data, rolePermissions: { ...data.rolePermissions, [preview.role]: preview.after } }
-      : { ...data, roleActivityDocuments: { ...data.roleActivityDocuments, [preview.role]: preview.after },
-          roleActivityCapabilities: capabilitySource(preview.after) };
-    setData(optimistic);
-    try {
-      const write = preview.action.kind === 'capability' ? saveRoleActivityCapabilities
-        : preview.action.kind === 'save-defaults' ? saveRolePermissionDefaults
-        : preview.action.kind === 'restore-defaults' ? resetRolePermissions : saveRolePermissions;
-      const result = await write(original, preview, preview.fingerprint);
-      if (seq.current !== request || latestViewer.current.uid !== preview.actorUid) return;
-      setData(preview.collection === 'rolePermissions'
-        ? { ...optimistic, rolePermissions: { ...optimistic.rolePermissions, [preview.role]: result.document } }
-        : { ...optimistic, roleActivityDocuments: { ...optimistic.roleActivityDocuments, [preview.role]: result.document },
-            roleActivityCapabilities: capabilitySource(result.document) });
-      setStale(result.refreshFailed);
-      toast.show({ message: t(result.refreshFailed ? 'roles.ui.readbackFailed' : 'roles.ui.updated'),
-        tone: result.refreshFailed ? 'info' : 'success' });
-    } catch (error) {
-      if (seq.current !== request || latestViewer.current.uid !== preview.actorUid) return;
-      setData(original);
-      if (error instanceof RoleAdminGuardError && error.code === 'stale-document') setStale(true);
-      showError(error);
-    } finally {
-      if (seq.current === request) { setBusy(false); setPending(null); locked.current = false; submitting.current = false; }
-    }
-  };
-  const loading = !viewer.uid ? getLastKnownAuthUid() !== null : !ready;
-  const ownsData = data !== null && loadedUid.current === viewer.uid;
-  return <div class="legacy-ui">
-    <section class="page active" id="page-admin-roles" data-min-role="super_admin">
-      <div class="page-header">
-        <button type="button" class="back-btn" aria-label={t('roles.ui.back')} onClick={goBack}>
-          <svg class="back-btn-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-            <path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
-          </svg>
-        </button><h2>{t('roles.title')}</h2>
-      </div>
-      {loading ? <PageSpinner />
-        : !allowed ? <div role="alert">{t('roles.ui.denied')}</div>
-        : failed ? <div role="alert">{t('roles.ui.loadFailed')}</div>
-        : !ownsData ? <PageSpinner />
-        : <>
-          <div class="role-admin-tabs">
-            <button type="button" id="role-admin-tab-settings" class={'role-admin-tab' + (tab === 'settings' ? ' active' : '')}
-              disabled={busy || !!pending} onClick={() => setTab('settings')}>{t('roles.ui.settings')}</button>
-            <button type="button" id="role-admin-tab-user-grants" class={'role-admin-tab' + (tab === 'grants' ? ' active' : '')}
-              disabled={busy || !!pending} onClick={() => setTab('grants')}>{t('roles.grants.tab')}</button>
-          </div>
-          <div class="role-admin-pane" id="role-admin-settings-pane" hidden={tab !== 'settings'}>
-            {stale && <div role="alert">{t('roles.ui.loadFailed')}</div>}
-            <RoleHierarchyList data={data} selected={selected} busy={busy || !!pending}
-              onSelect={setSelected} onInfo={setInfo} />
-            {selected && <PermissionPanel key={selected} data={data} role={selected} busy={busy || !!pending || stale}
-              onAction={requestChange} onInfo={setInfo} />}
-          </div>
-          <GrantsTab key={viewer.uid!} active={tab === 'grants'} data={data} confirmEnabled={confirmEnabled} />
-        </>}
-    </section>
-    {allowed && ownsData && info && <PermInfoPopup code={info} onClose={() => setInfo(null)} />}
-    {allowed && ownsData && pending && <RoleDiffConfirm preview={pending} catalog={data.permissions}
-      expanded={confirmEnabled} busy={busy} onCancel={cancel} onConfirm={() => { confirm().catch(showError); }} />}
-  </div>;
+  return <>
+    <div class="rcf-tabs" role="tablist">{TABS.map(([key, label]) => (
+      <button key={key} type="button" role="tab" aria-selected={tab === key} class={tab === key ? 'on' : ''}
+        onClick={() => { setTab(key); if (key === 'grant') setGrantUid(null); }}>{label}</button>
+    ))}</div>
+    {tab === 'role' && <RolesTab perm={perm} mode={mode} role={role} onMode={setMode} onRole={setRole} onFill={fill} onNote={setNote} />}
+    {tab === 'grant' && <GrantsTab perm={perm} store={grants} uid={grantUid} onPick={setGrantUid} onNote={setNote}
+      onWhy={grant => { setWho({ uid: grant.uid, name: grant.name || '會員', role: grant.role ?? 'user' }); setSeg('who'); setTab('check'); }} />}
+    {tab === 'check' && <CheckTab perm={perm} seg={seg} onSeg={setSeg} who={who} onWho={setWho} state={check} onState={setCheck}
+      onAction={act} onOld={closeOld} onNote={setNote} />}
+    {tab === 'log' && <LogTab perm={perm} onNote={setNote} onGrantSaved={grants.put} />}
+    {note && <NoteDialog note={note} onClose={() => setNote(null)} />}
+    {permRow && <PermDialog perm={perm} row={permRow} onClose={() => setPermRow(null)} />}
+    {perm.review && <ReviewDialog review={perm.review} onClose={() => perm.setReview(null)} />}
+    {perm.conflict && <ConflictDialog conflict={perm.conflict} onClose={() => perm.setConflict(null)} />}
+  </>;
+}
+
+/** 關掉視窗不會丟草稿：變更還留在畫面上。 */
+function ConflictDialog({ conflict, onClose }: { conflict: Conflict; onClose: () => void }) {
+  const { theirs, mine, theirNotes, mineNotes } = conflict;
+  const notes = (list: string[]) => list.map(note => <div key={note} class="rcf-line"><span class="c">{note}</span></div>);
+  return <Dialog title={`剛才有人改過「${conflict.who}」`} onClose={onClose} footer={<>
+    <button type="button" class="outline-btn" onClick={conflict.onDrop}>放棄我的</button>
+    <button type="button" class="primary-btn" onClick={conflict.onMerge}>合併後再看</button></>}>
+    <div class="rcf-sec">別人的變更（已生效）</div>
+    <CodeLines kind="on" codes={theirs.on} /><CodeLines kind="off" codes={theirs.off} />
+    {notes(theirNotes)}
+    {!diffSize(theirs) && !theirNotes.length && <p>基本款、期限或其他設定</p>}
+    <div class="rcf-sec">你的變更（還沒存）</div>
+    <CodeLines kind="on" codes={mine.on} /><CodeLines kind="off" codes={mine.off} />
+    {notes(mineNotes)}
+    {!diffSize(mine) && !mineNotes.length && <p>期限或暫停設定</p>}
+  </Dialog>;
 }

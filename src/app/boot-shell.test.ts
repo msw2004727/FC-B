@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { cleanup, render } from '@testing-library/preact';
 import { h } from 'preact';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TopBar } from '../ui/TopBar';
 
 // index.html 的開頁骨架是 TopBar／BottomNav 的靜態副本；元件改結構時要同步，這裡比對關鍵 id 與 class。
@@ -82,7 +82,7 @@ describe('index.html 開頁骨架', () => {
 // T-050：骨架「上次已登入」分支是開頁 script 內 wrap.innerHTML 的字串。這裡把它解析成真正的 DOM，
 // 與 TopBar authPending 實際渲染出來的 DOM 比結構（不是在原始碼字串裡搜字，骨架多塞人形 svg 一樣會紅）。
 function shellSignedInDom(): HTMLElement {
-  const match = html.match(/wrap\.innerHTML = signedIn\s*\?\s*'([^']*)'\s*:\s*'[^']*'/);
+  const match = html.match(/wrap\.innerHTML = signedIn\s*\?\s*'([^']*)'\s*:\s*app\s*\?\s*'[^']*'\s*:\s*'[^']*'/);
   expect(match).not.toBeNull();
   const box = document.createElement('div');
   box.innerHTML = match![1]!;
@@ -164,6 +164,30 @@ describe('LOGIN-SPEED ⑥：骨架有上次頭像時畫頭像＋外圈', () => {
     const live = container.querySelector('#line-user-topbar')!;
     expect(live).not.toBeNull();
     expect(shapeOf(shellAv.closest('#line-user-topbar')!)).toEqual(shapeOf(live));
+  });
+
+  it.each([
+    ['iPhone App', 'Mozilla/5.0 (iPhone) ToosterXiOS/1.0', '登入', true],
+    ['網頁', 'Mozilla/5.0 (iPhone) Safari/604.1', 'LINE 登入', false],
+  ])('%s 未登入：骨架的登入鈕和 TopBar 相同', (_name, ua, text, isApp) => {
+    const spy = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(ua);
+    try {
+      document.body.innerHTML = '<div id="line-login-wrapper"></div>';
+      runShell();
+      const boot = document.querySelector<HTMLElement>('#line-login-btn')!;
+      expect(boot.textContent).toBe(text);
+      expect(boot.classList.contains('is-app')).toBe(isApp);
+      const { container } = render(
+        h(TopBar, { drawerOpen: false, onMenuClick: () => undefined, onLogin: () => undefined }),
+      );
+      const live = container.querySelector('#line-login-btn')!;
+      expect(live.textContent).toBe(text);
+      expect(shapeOf(boot)).toEqual(shapeOf(live));
+      expect(Array.from(boot.querySelectorAll('path')).map((p) => p.getAttribute('d')))
+        .toEqual(Array.from(live.querySelectorAll('path')).map((p) => p.getAttribute('d')));
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('fcb:avatar 是 http:// 時：骨架仍然是轉圈圈', () => {

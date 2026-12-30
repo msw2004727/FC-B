@@ -20,7 +20,7 @@
       "private": "목록에 안 보이고 링크가 있는 사람만 볼 수 있어요.",
       "teamSplit": "신청할 때 참가자를 2~4팀으로 색 구분해 나눠요.",
       "socialLinks": "활동 페이지에 그룹·페이지 링크를 최대 5개까지.",
-      "gps": "켜면 지도 좌표를 정해 주변 활동 지도에 나와요."
+      "gps": "켜면 장소의 정확한 좌표를 정할 수 있어요."
     },
     "pay": {
       "name": "온라인 결제",
@@ -158,6 +158,7 @@
     },
     "page": {
       "addCompanions": "동반자 추가",
+      "editCompanions": "동반자 수정",
       "processingParens": "(처리 중)",
       "writing": "저장 중",
       "favorite": "즐겨찾기",
@@ -369,7 +370,7 @@
       "regNotOpen": "신청 전입니다",
       "genderRestricted": "파트너가 성별 제한에 맞지 않습니다",
       "teamRestricted": "팀 한정 조건에 맞지 않습니다",
-      "profileIncomplete": "먼저 개인정보(성별, 생일, 지역)를 완성한 뒤 신청하세요",
+      "profileIncomplete": "신청 전에 프로필을 완성해 주세요",
       "alreadyCancelled": "신청 상태가 업데이트되었습니다",
       "eventStarted": "이벤트 시작 시간이 지나 신청을 취소할 수 없습니다",
       "requestIdConflict": "새로고침 후 다시 시도하세요",
@@ -466,6 +467,7 @@
     },
     "signupErr": {
       "loginRequired": "먼저 로그인하세요",
+      "profileRecheck": "부족한 정보를 확인할 수 없습니다. 새로고침한 뒤 다시 신청해 주세요",
       "profileIncomplete": "신청 전에 프로필을 완성하세요",
       "teamRequired": "먼저 팀을 선택하세요",
       "genderRestricted": "이 이벤트는 현재 성별 제한에 맞지 않습니다",
@@ -482,5 +484,19 @@
       "maleLimit": "남성 제한",
       "femaleLimit": "여성 제한"
     }
+  },
+  "calendar": {
+    "saved": "캘린더에 추가했습니다",
+    "failed": "캘린더를 열 수 없습니다. 나중에 다시 시도해 주세요",
+    "busy": "다른 화면이 열려 있습니다",
+    "notAllowed": "지금은 캘린더에 추가할 수 없습니다",
+    "alreadyAdded": "이미 캘린더에 추가한 활동입니다",
+    "addAgain": "다시 추가",
+    "timeChanged": "활동 시간이 변경되었습니다\n캘린더의 이전 일정은 자동으로 바뀌지 않으니\n직접 삭제해 주세요",
+    "addNewTime": "새 시간 추가",
+    "waitlisted": "추가 당시 대기 중",
+    "fee": "참가비: NT${fee}",
+    "disclaimer": "시간과 장소는 변경될 수 있으니 활동 페이지를 확인해 주세요",
+    "untitled": "제목 없는 활동"
   }
 }

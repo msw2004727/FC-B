@@ -101,7 +101,7 @@ describe('A 選點器', () => {
     expect(overlay?.parentElement?.classList.contains('legacy-ui')).toBe(true);
     expect(overlay?.className).toBe('event-location-picker-overlay open');
     expect(screen.getByRole('dialog').getAttribute('aria-label')).toBe('設定地圖座標');
-    expect(screen.getByText('確認後，此活動才會出現在附近活動地圖')).toBeTruthy();
+    expect(screen.getByText('確認後，活動才會存下這個座標')).toBeTruthy();
     expect(screen.getByText(
       '輸入座標後即可確認。若已設定 Google Maps key，也可以搜尋地點。',
     )).toBeTruthy();

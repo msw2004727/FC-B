@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   MAX_ALL,
   MAX_FAILED,
+  MAX_RECORDED,
   _resetFailedPreloadsForTest,
   allPreloadAssetUrls,
   getFailedPreloads,
@@ -88,6 +89,8 @@ describe('installFailedPreloadRecorder', () => {
     }
     expect(getFailedPreloads()).toEqual(hrefs.slice(0, MAX_FAILED));
     expect(getFailedPreloads()).toHaveLength(MAX_FAILED);
+    // 自動那一輪拿得到全部。
+    expect(getFailedPreloads(MAX_RECORDED)).toEqual(hrefs);
   });
 
   it('多 token 與大寫 rel 會記到；跨源與跳出 /assets/ 的路徑不記', () => {

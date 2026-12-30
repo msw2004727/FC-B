@@ -1,7 +1,8 @@
 {
-  "ref": "831a3cf4",
-  "version": "0.20261213a",
-  "measure": "ci",
-  "entryBytes": 60941,
-  "sumBytes": 116345
+  "ref": "426a53ba",
+  "version": "0.20261229b",
+  "measure": "live",
+  "entryBytes": 61385,
+  "sumBytes": 128805,
+  "note": "2026-12-29 起改用帶正式變數的量法。同一版合計：舊量法 130,298、新量法 128,805；之前的紀錄是舊量法，不可直接相比。"
 }

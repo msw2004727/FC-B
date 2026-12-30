@@ -46,6 +46,7 @@ export function toCalendarShareEvent(event: EventDoc): ShareEvent {
     max: finiteNumber(raw.max),
     current: finiteNumber(raw.current),
     fee: finiteNumber(raw.fee),
+    feeEnabled: typeof raw.feeEnabled === 'boolean' ? raw.feeEnabled : undefined,
     notes: typeof raw.notes === 'string' ? raw.notes : undefined,
   };
 }
@@ -53,6 +54,7 @@ export function toCalendarShareEvent(event: EventDoc): ShareEvent {
 export interface HomeCalendarOptions {
   signal: AbortSignal;
   showToast: (message: string) => void;
+  waitlisted?: boolean;
 }
 
 export async function addNextActivityToCalendar(event: EventDoc, options: HomeCalendarOptions): Promise<void> {

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { useLegacyT } from '@/i18n/i18n';
 import { SportIcon } from '@/ui/SportIcon';
+import { sportText } from '../../data/sport-name';
 import { SPORTS } from '../../data/sports';
 
 /** 原 EventFormFields 的 A 通用 picker；只參數化 ce／cee ID，兩個表單共用。 */
@@ -33,10 +34,10 @@ export function SportTagPicker({ prefix, value, onChange }: {
   const selectedSport = SPORTS.find((s) => s.sportTag === value) ?? null;
 
   const filteredSports = useMemo(() => {
-    // 照 A _renderSportPickerOptions：只比對原始 label（中文）與 query。
+    // 比對中文名與目前介面語言看到的名稱（中文介面兩者相同，行為照舊）。
     const q = sportSearch.trim().toLowerCase();
     if (!q) return SPORTS;
-    return SPORTS.filter((item) => item.label.toLowerCase().includes(q));
+    return SPORTS.filter((item) => item.label.toLowerCase().includes(q) || sportText(item.key).toLowerCase().includes(q));
   }, [sportSearch]);
 
   return (
@@ -53,7 +54,7 @@ export function SportTagPicker({ prefix, value, onChange }: {
               {selectedSport ? (
                 <span class="ce-sport-value">
                   <SportIcon sportKey={selectedSport.key} />
-                  <span>{lt(selectedSport.label, selectedSport.label)}</span>
+                  <span>{sportText(selectedSport.key)}</span>
                 </span>
               ) : (
                 <span class="ce-sport-placeholder">{lt('請選擇運動 / 場景標籤')}</span>
@@ -111,7 +112,7 @@ export function SportTagPicker({ prefix, value, onChange }: {
                       }}
                     >
                       <SportIcon sportKey={item.key} />
-                      <span>{lt(item.label, item.label)}</span>
+                      <span>{sportText(item.key)}</span>
                     </button>
                   );
                 })

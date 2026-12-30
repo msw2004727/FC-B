@@ -1,4 +1,5 @@
 import { getFirebase } from '@/data/firebase';
+import { pickSignupGate, type SignupGateData } from './signup-gate';
 
 /**
  * 報名主按鈕需要的使用者個人資料。
@@ -14,19 +15,10 @@ export interface SignupProfile {
   /** users/{uid}.lineNotify?.bound === true */
   lineNotifyBound: boolean;
   /**
-   * 報名必填三欄缺漏（gender、birthday、region 任一為 falsy）。判斷與伺服器同一組：
-   * FC functions/index.js registerForEvent 的 Plan C 檢查（缺任一欄回 PROFILE_INCOMPLETE）。
-   * 文件不存在時伺服器不擋，這裡也回 false（交給伺服器裁定）。選填：舊呼叫端與測試替身省略＝未缺。
+   * 報名資料門檻要看的原始欄位（未正規化，與伺服器看同一份）。
+   * 文件不存在、讀取失敗或舊呼叫端省略時沒有這欄：不擋，交給伺服器裁定。
    */
-  incomplete?: boolean;
-}
-
-/** 與伺服器 Plan C 同一組必填欄位；A3-02 第二段生日欄搬移時要同批改（見驗證文件）。 */
-export const SIGNUP_REQUIRED_PROFILE_FIELDS = ['gender', 'birthday', 'region'] as const;
-
-/** 照伺服器 `!data.gender || !data.birthday || !data.region`（falsy 即缺）。 */
-export function isSignupProfileIncomplete(data: Record<string, unknown>): boolean {
-  return SIGNUP_REQUIRED_PROFILE_FIELDS.some((key) => !data[key]);
+  gate?: SignupGateData;
 }
 
 /**
@@ -57,5 +49,5 @@ export async function loadSignupProfile(uid: string): Promise<SignupProfile> {
     && 'bound' in lineNotify
     && (lineNotify as { bound?: unknown }).bound === true;
 
-  return { gender, birthday, exp, lineNotifyBound, incomplete: isSignupProfileIncomplete(data) };
+  return { gender, birthday, exp, lineNotifyBound, gate: pickSignupGate(data) };
 }

@@ -109,7 +109,7 @@ export function SyncStatusBar(): JSX.Element {
       <div id="sync-bar" class={`sync-bar${modifierClass}`} aria-live="polite">
         <div class="sync-bar__track" />
         <div class="sync-bar__msg">
-          <span class="sync-bar__text">{text === OFFLINE_SYNC_MSG ? lt(OFFLINE_SYNC_MSG) : text}</span>
+          <span class="sync-bar__text">{lt(text)}</span>
           <button
             class="sync-bar__retry"
             type="button"

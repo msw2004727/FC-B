@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { RouteAccessContext } from '@/core/feature-types';
+import { exec } from 'preact-iso/router';
 import { ALL_FEATURES } from '@/features.config';
 import {
   BANNERS_SNAPSHOT_KEY,
@@ -27,7 +28,9 @@ describe('admin-banners manifest', () => {
     expect(ALL_FEATURES).toContain(manifest);
     expect(manifest.id).toBe('admin-banners');
     expect(manifest.status).toBe('enabled');
-    expect(manifest.routes.map((r) => r.path)).toEqual(['/admin/banners']);
+    expect(manifest.routes.map((r) => r.path)).toEqual(['/admin/banners', '/w/:id']);
+    const hit = ALL_FEATURES.flatMap((f) => f.routes).find((r) => exec('/w/ban1', r.path, { path: '/w/ban1', query: {}, params: {} }));
+    expect(hit?.path).toBe('/w/:id');
   });
 
   it('側邊選單只給有 admin.banners.entry 的人', () => {

@@ -16,7 +16,7 @@ import { Jersey } from './legacy/TeamSplitSection';
 import { RosterJerseyPicker } from './RosterJerseyPicker';
 import { NO_SHOW_FEATURE_ENABLED, participantNoShowCount } from '../data/noshow-roster';
 import type { RosterNoShowData } from './useRosterNoShow';
-import { useT } from '@/i18n/i18n';
+import { useT, lt } from '@/i18n/i18n';
 import { canAdjustRosterStatus } from '../data/roster-status-policy';
 import type { OperateContext } from '../data/operate-permissions';
 import { RosterStatusCell, RosterStatusCourseNote } from './RosterStatusControls';
@@ -300,7 +300,7 @@ export function AttendanceRosterTable({
       return (
         <ActionRingButton
           control={finishRing ?? idleFinishRing}
-          busyLabel="儲存中..."
+          busyLabel={lt('儲存中...')}
           type="button"
           style={finishStyle}
           disabled={isSubmitting}
@@ -316,7 +316,7 @@ export function AttendanceRosterTable({
         style="font-size:.75rem;padding:.25rem .6rem;background:#1565c0;color:#fff;border:none;border-radius:var(--radius-sm);cursor:pointer"
         onClick={() => onStartEdit?.()}
       >
-        管理名單
+        {lt('管理名單')}
       </button>
     );
   }
@@ -324,17 +324,17 @@ export function AttendanceRosterTable({
   if (people.length === 0) {
     if (!showManage) {
       return (
-        <div style="font-size:.8rem;color:var(--text-muted);padding:.3rem 0">尚無報名</div>
+        <div style="font-size:.8rem;color:var(--text-muted);padding:.3rem 0">{lt('尚無報名')}</div>
       );
     }
     return (
       <div>
         <div style="display:flex;align-items:center;gap:.4rem;white-space:nowrap;margin:.2rem 0 .4rem;font-size:.8rem;font-weight:600">
-          {`報名名單（0/${maxCount}）`}
+          {lt('報名名單（{count}/{max}）', undefined, { count: 0, max: maxCount })}
           {renderManageButton()}
         </div>
         <RosterStatusCourseNote event={event} editing={tableEditing} />
-        <div style="font-size:.8rem;color:var(--text-muted);padding:.3rem 0">尚無報名</div>
+        <div style="font-size:.8rem;color:var(--text-muted);padding:.3rem 0">{lt('尚無報名')}</div>
       </div>
     );
   }
@@ -353,7 +353,7 @@ export function AttendanceRosterTable({
     return (
       <td style="padding:.35rem .2rem;text-align:center;width:3rem">
         <span
-          title="放鴿子／計入場次"
+          title={lt('放鴿子／計入場次')}
           aria-label={count === null ? undefined : `放鴿子 ${count}，計入 ${counted}`}
           style={`font-size:.76rem;font-variant-numeric:tabular-nums;font-weight:${high ? '700' : '600'};color:${high ? 'var(--danger)' : 'var(--text-muted)'}`}
         >
@@ -415,7 +415,7 @@ export function AttendanceRosterTable({
     } else if (p.isTeamPlaceholder) {
       nameInner = (
         <span class="team-reservation-seat-pill" title={p.displayName}>
-          保留<span class="team-reservation-sr">{`：${p.teamReservationTeamName || p.displayName}`}</span>
+          {lt('保留')}<span class="team-reservation-sr">{`：${p.teamReservationTeamName || p.displayName}`}</span>
         </span>
       );
     } else if (p.hasSelfReg) {
@@ -526,7 +526,7 @@ export function AttendanceRosterTable({
           disabled={isSubmitting}
           onClick={() => onKickParticipant?.(p)}
         >
-          踢
+          {lt('踢')}
         </button>
       </td>
     );
@@ -634,7 +634,7 @@ export function AttendanceRosterTable({
             maxLength={20}
             value={sel.note}
             id={noteId}
-            placeholder="備註"
+            placeholder={lt('備註')}
             disabled={isSubmitting}
             style={noteInputStyle}
             aria-label={`${p.displayName} 備註`}
@@ -657,7 +657,7 @@ export function AttendanceRosterTable({
         <thead>
           <tr style="border-bottom:2px solid var(--border)">
             {showKickColumn && (
-              <th style="text-align:center;padding:.4rem .2rem;font-weight:600;width:2rem">踢</th>
+              <th style="text-align:center;padding:.4rem .2rem;font-weight:600;width:2rem">{lt('踢')}</th>
             )}
             {showDemoteColumn && <th style="text-align:center;padding:.4rem .2rem;font-weight:600;width:2rem">{t('events.roster.demoteColumn')}</th>}
             <th style="text-align:left;padding:.4rem .3rem;font-weight:600">
@@ -666,8 +666,8 @@ export function AttendanceRosterTable({
                   <button
                     type="button"
                     class={`att-team-sort-btn${sortByTeam ? ' active' : ''}`}
-                    title="依球衣顏色排序"
-                    aria-label="依球衣顏色排序"
+                    title={lt('依球衣顏色排序')}
+                    aria-label={lt('依球衣顏色排序')}
                     aria-pressed={sortByTeam}
                     onClick={e => {
                       e.stopPropagation();
@@ -683,18 +683,18 @@ export function AttendanceRosterTable({
                     </svg>
                   </button>
                 )}
-                {`報名名單（${renderedRosterCount}/${maxCount}）`}
+                {lt('報名名單（{count}/{max}）', undefined, { count: renderedRosterCount, max: maxCount })}
                 {renderManageButton()}
               </div>
             </th>
             {showNoShowColumn && (
-              <th style="text-align:center;padding:.4rem .2rem;font-weight:600;width:3rem" title="放鴿子／計入場次" aria-label="放鴿子／計入場次">🕊</th>
+              <th style="text-align:center;padding:.4rem .2rem;font-weight:600;width:3rem" title={lt('放鴿子／計入場次')} aria-label={lt('放鴿子／計入場次')}>🕊</th>
             )}
             {showAttendanceRecordColumns && (
               <>
-                <th style="text-align:center;padding:.4rem .2rem;font-weight:600;width:2.5rem">簽到</th>
-                <th style="text-align:center;padding:.4rem .2rem;font-weight:600;width:2.5rem">簽退</th>
-                <th style="text-align:left;padding:.4rem .3rem;font-weight:600;width:4.5rem">備註</th>
+                <th style="text-align:center;padding:.4rem .2rem;font-weight:600;width:2.5rem">{lt('簽到')}</th>
+                <th style="text-align:center;padding:.4rem .2rem;font-weight:600;width:2.5rem">{lt('簽退')}</th>
+                <th style="text-align:left;padding:.4rem .3rem;font-weight:600;width:4.5rem">{lt('備註')}</th>
               </>
             )}
           </tr>
@@ -708,7 +708,7 @@ export function AttendanceRosterTable({
                 <tr key={rowKey} class="team-reservation-general-row">
                   <td colSpan={tableColSpan}>
                     <div class="team-reservation-general-divider">
-                      <span>一般報名</span>
+                      <span>{lt('一般報名')}</span>
                     </div>
                   </td>
                 </tr>
@@ -732,8 +732,8 @@ export function AttendanceRosterTable({
                       {!submitting && p.teamReservationTeamId
                         && canAdjustTeamReservation?.(p.teamReservationTeamId) && (
                         <button type="button" class="team-reservation-adjust-btn"
-                          aria-label="快速調整"
-                          onClick={() => onAdjustTeamReservation?.(p.teamReservationTeamId!)}>調整</button>
+                          aria-label={lt('快速調整')}
+                          onClick={() => onAdjustTeamReservation?.(p.teamReservationTeamId!)}>{lt('調整')}</button>
                       )}
                     </div>
                   </td>

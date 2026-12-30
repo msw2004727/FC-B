@@ -1,5 +1,6 @@
 import type { JSX } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { isIosApp } from '@/core/android-app';
 import { tally } from '@/core/tally';
 import { useLocation, useRoute } from 'preact-iso';
 import { useGoBack } from '@/core/back-guard';
@@ -16,6 +17,7 @@ import {
   loadEventFormModal,
   type EventFormModalComponent,
 } from '@/features/home/data/event-form-loader';
+import { openEventForm } from '@/features/events/components/event-form/create-resume-loader';
 import { useCreateEventEntry } from '@/features/events/components/event-form/use-create-event-entry';
 import { useEventFormPostSave } from '@/features/events/components/event-form/use-event-form-post-save';
 import { getSportKeySafe } from '@/features/events/data/sports';
@@ -115,6 +117,9 @@ function fetchTeamEvents(uid: string | null, reuseActiveIfFresh: boolean): Promi
   ]).then(([events, registrations]) => ({ events, registrations }));
 }
 
+/** 課程開關關著時，iPhone App 內不出占位頁籤，頁首課程數也不顯示；其他環境不變。 */
+const coursesShown = (): boolean => COURSES_ENABLED || !isIosApp();
+
 /**
  * C1 頁籤：頁籤不帶數字徽章。「賽事」頁籤所有俱樂部一律出現（含自建），放在成員之後，取代舊「戰績」
  * （第二期，站長 12-07；舊戰績看 teams.wins 且只在有資料、非自建時出，T-090 這條隨俱樂部統一案作廢）。「動態」頁籤站長 12-03 定案新站不出。
@@ -124,7 +129,7 @@ function fetchTeamEvents(uid: string | null, reuseActiveIfFresh: boolean): Promi
 function getTabsForTeam(team: TeamDoc): V2TabDef[] {
   const tabs: V2TabDef[] = [{ key: 'overview', label: '總覽' }];
   // 課程頁籤取代 T-090「自建俱樂部不出課程頁籤」這一項：站長 12-07「只要分類是教學就出現頁籤，不分誰建的」。
-  if (isTeamDetailSectionVisible(team, 'courses')) {
+  if (coursesShown() && isTeamDetailSectionVisible(team, 'courses')) {
     tabs.push({ key: 'courses', label: '課程' });
   }
   if (isTeamDetailSectionVisible(team, 'events')) {
@@ -356,21 +361,14 @@ function TeamDetailContent({
   const closeEventForm = createEntry.closeForm;
   useEffect(() => {
     if (!eventFormOpen || EventForm) return undefined;
-    let alive = true;
-    loadEventFormModal().then(
-      (component) => {
-        if (alive) setEventForm(() => component);
-      },
-      () => {
-        if (!alive) return;
-        toast.show({ message: t('clubs.actionError'), tone: 'error' });
-        closeEventForm();
-      },
+    return openEventForm(
+      loadEventFormModal,
+      (component) => setEventForm(() => component),
+      () => toast.show({ message: t('clubs.actionError'), tone: 'error' }),
+      closeEventForm,
     );
-    return () => {
-      alive = false;
-    };
-  }, [eventFormOpen, EventForm, closeEventForm, t]);
+    // closeEventForm 每次畫面更新都是新的：列進來會在等待中一直重抓。
+  }, [eventFormOpen, EventForm]);
   useEffect(() => {
     if (teamOverlay !== 'edit-basic' || TeamForm) return undefined;
     let alive = true;
@@ -488,7 +486,7 @@ function TeamDetailContent({
   }, [compTeamDocId]);
 
   // 課程數（站長 12-22）：只有教學類且課程區塊有開才讀，等伺服器的俱樂部資料到了再讀；讀不到顯示「—」。
-  const showCourseCount = !!team && getTeamDetailCategory(team) === 'education' && isTeamDetailSectionVisible(team, 'courses');
+  const showCourseCount = coursesShown() && !!team && getTeamDetailCategory(team) === 'education' && isTeamDetailSectionVisible(team, 'courses');
   const [courseState, setCourseState] = useState<{ key: string; count: number } | null>(null);
   const courseCount = courseState && courseState.key === compTeamDocId ? courseState.count : null;
   useEffect(() => {

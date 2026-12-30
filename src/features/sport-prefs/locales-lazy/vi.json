@@ -15,27 +15,5 @@
   "removeOk": "Xóa",
   "toggle": "Sự kiện mới hàng ngày",
   "saveFailed": "Lưu thất bại, vui lòng thử lại sau",
-  "limit": "Đã đạt giới hạn thao tác hôm nay, vui lòng thử lại vào ngày mai",
-  "sport": {
-    "football": "Bóng đá",
-    "basketball": "Bóng rổ",
-    "pickleball": "Pickleball",
-    "dodgeball": "Bóng né kiểu Mỹ",
-    "restaurant": "Nhà hàng (xem thi đấu)",
-    "escape_room": "Phòng thoát hiểm",
-    "esports": "Thể thao điện tử",
-    "baseball_softball": "Bóng chày/bóng mềm",
-    "volleyball": "Bóng chuyền",
-    "table_tennis": "Bóng bàn",
-    "tennis": "Quần vợt",
-    "badminton": "Cầu lông",
-    "hiking": "Leo núi",
-    "running": "Chạy bộ",
-    "cycling": "Đạp xe",
-    "motorcycle": "Mô tô",
-    "skateboard": "Trượt ván",
-    "dance": "Khiêu vũ",
-    "yoga": "Yoga",
-    "martial_arts": "Võ thuật"
-  }
+  "limit": "Đã đạt giới hạn thao tác hôm nay, vui lòng thử lại vào ngày mai"
 }

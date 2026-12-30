@@ -61,6 +61,7 @@ vi.mock('@/features/competitions/components/InAppSection', async () => {
 vi.mock('@/i18n/i18n', () => ({
   // 「＋ 新增賽事」改用站內 Button（內含 Text，會讀目前語系）。
   getCurrentLocale: () => 'zh-TW',
+  t: (key: string) => key,
   useT: () => (key: string, params?: Record<string, unknown>) => {
     let text = dict[key] ?? key;
     for (const [name, value] of Object.entries(params ?? {})) text = text.replace(`{${name}}`, String(value));
@@ -460,4 +461,15 @@ describe('運動選單：站內、外部兩側', () => {
     choose('瑜伽');
     expect(document.querySelectorAll('.cpl-skel')).toHaveLength(1);
   });
+});
+
+it('登入後不重整就變會員：賽事清單依新身分出現「＋ 新增賽事」', async () => {
+  slot.open = false;
+  mockUseViewer.mockReturnValue({ ...viewer(), uid: null, role: 'guest', roleLevel: 0 });
+  const view = render(<LocationProvider><TournamentsPage /></LocationProvider>);
+  await waitFor(() => expect(sdk.getDocs).toHaveBeenCalled());
+  expect(screen.queryByText('＋ 新增賽事')).toBeNull();
+  mockUseViewer.mockReturnValue({ ...viewer(), uid: 'u_super', role: 'super_admin', roleLevel: 9 });
+  view.rerender(<LocationProvider><TournamentsPage /></LocationProvider>);
+  await waitFor(() => expect(screen.getByText('＋ 新增賽事')).toBeTruthy());
 });

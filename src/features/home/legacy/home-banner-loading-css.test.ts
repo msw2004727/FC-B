@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { legacyCssScope } from '../../../../scripts/legacy-css-scope.mjs';
 
 // 站長 12-01 首頁診斷定案：橫幅第 2 張以後圖片載入中，slide 不再整張淡化（opacity:.15 會連深色遮罩一起淡掉，
-// 疊在上面的白字「找活動、開團…」在淺色底上看不見），改成維持不透明、深色底。jsdom 不套 CSS，這裡靜態守住打包後的規則。
+// 疊在上面的白字在淺色底上看不見），改成維持不透明、深色底；12-30 起遮罩整個取消。jsdom 不套 CSS，這裡靜態守住打包後的規則。
 
 function rulesFor(file: string, selector: string): Array<Record<string, string>> {
   const path = resolve(process.cwd(), 'src/features/home/legacy', file);
@@ -22,14 +22,22 @@ function rulesFor(file: string, selector: string): Array<Record<string, string>>
 }
 
 describe('首頁橫幅載入中樣式（站長 12-01）', () => {
-  it('.banner-slide--loading 不再用 opacity 淡化，改深色底', () => {
-    const rules = rulesFor('home.css', '.legacy-ui .banner-slide--loading');
-    expect(rules.length).toBeGreaterThan(0);
-    for (const decls of rules) expect(decls.opacity).toBeUndefined();
+  it('.banner-slide 有深色底：圖片載入中或讀不到時白字看得見', () => {
+    const rules = rulesFor('home.css', '.legacy-ui .banner-slide');
     expect(rules.some((d) => d['background-color'] === '#0f172a')).toBe(true);
   });
 
-  it('首頁所有 CSS 都沒有讓 .banner-slide 或其遮罩低於全不透明的規則', () => {
+  it('圖片上不蓋任何遮罩（站長 12-30）', () => {
+    for (const file of ['home.css', 'home-glass.css']) {
+      const path = resolve(process.cwd(), 'src/features/home/legacy', file);
+      const root = postcss([legacyCssScope()]).process(readFileSync(path, 'utf8'), { from: path }).sync().root;
+      root.walkRules((rule: Rule) => {
+        expect(rule.selectors.filter((s) => /\.banner-slide[^ ]*::?(after|before)/.test(s))).toEqual([]);
+      });
+    }
+  });
+
+  it('首頁所有 CSS 都沒有讓 .banner-slide 低於全不透明的規則', () => {
     for (const file of ['home.css', 'home-glass.css']) {
       const path = resolve(process.cwd(), 'src/features/home/legacy', file);
       const root = postcss([legacyCssScope()]).process(readFileSync(path, 'utf8'), { from: path }).sync().root;

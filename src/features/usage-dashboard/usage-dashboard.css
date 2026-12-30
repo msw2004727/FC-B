@@ -4,15 +4,19 @@
 .ops-dash .ua-top .od-updated:not(.stale) { color: var(--text-secondary); }
 .ops-dash .ua-top .od-updated { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .legacy-ui .ops-dash select.ua-select { flex: 0 0 auto; width: auto; margin: 0; min-height: 2rem; padding: 0 .5rem; appearance: auto; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-card); color: var(--text-primary); font-size: .8rem; font-weight: 700; }
-.ops-dash .ua-seg { grid-template-columns: repeat(3, minmax(0, 1fr)); width: auto; }
 .ops-dash .ua-tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border-bottom: 1px solid var(--border); }
+.ops-dash .ua-tabs[data-count="6"] { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 .ops-dash .ua-tabs button { min-height: 2.5rem; font-size: .88rem; font-weight: 700; color: var(--text-secondary); white-space: nowrap; border-bottom: 2px solid transparent; margin-bottom: -1px; }
 .ops-dash .ua-tabs button[aria-selected="true"] { color: var(--accent); border-color: var(--accent); }
 .ops-dash .ua-kpis .od-kpi { min-height: 0; padding-block: .75rem; }
-@media (min-width: 600px) { .ops-dash .ua-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (min-width: 600px) {
+  .ops-dash .ua-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  /* 四欄並排時一格放不下六位數加變化，變化放到下一行。 */
+  .ops-dash .ua-kpis .od-kpi-row { flex-direction: column; }
+}
 
 .ops-dash .ua-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin-bottom: .5rem; min-width: 0; }
-.ops-dash .ua-head h3 { margin: 0; font-size: .88rem; font-weight: 800; color: var(--text-primary); white-space: nowrap; }
+.ops-dash .ua-head h3 { margin: 0; font-size: var(--font-size-body); font-weight: 600; color: var(--text-primary); white-space: nowrap; }
 .ops-dash .ua-chips { display: flex; gap: .3rem; }
 .ops-dash .ua-chips button { min-height: 2rem; padding: 0 .65rem; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-elevated); color: var(--text-secondary); font-size: .78rem; font-weight: 700; white-space: nowrap; }
 .ops-dash .ua-chips button[aria-pressed="true"] { background: var(--accent-bg); color: var(--accent); border-color: var(--accent); }
@@ -22,7 +26,7 @@
 .ops-dash .ua-trend text { font-size: 10px; fill: var(--text-muted); font-variant-numeric: tabular-nums; }
 
 /* 列：名稱、數字、變化，下面一條細長條 */
-.ops-dash .ua-rows, .ops-dash .ua-steps, .ops-dash .ua-none, .ops-dash .ua-notes ul { list-style: none; margin: 0; padding: 0; }
+.ops-dash .ua-rows, .ops-dash .ua-steps, .ops-dash .ua-none { list-style: none; margin: 0; padding: 0; }
 .ops-dash .ua-chips + .ua-rows, .ops-dash .ua-chips + .ua-none { margin-top: .5rem; }
 .ops-dash .ua-rows li, .ops-dash .ua-steps li { display: grid; grid-template-columns: minmax(0, 1fr) auto 3.4rem; align-items: baseline; column-gap: .4rem; row-gap: .3rem; padding: .45rem 0; }
 .ops-dash .ua-plain li { grid-template-columns: minmax(0, 1fr) auto; }
@@ -69,16 +73,9 @@
 
 .ops-dash .ua-none li { padding: .5rem 0; border-top: 1px solid var(--border); font-size: .86rem; font-weight: 600; color: var(--text-primary); }
 .ops-dash .ua-none li:first-child { border-top: 0; }
-.ops-dash .ua-notes { font-size: .8rem; color: var(--text-secondary); }
-.ops-dash .ua-notes summary { min-height: 2.4rem; display: flex; align-items: center; justify-content: center; font-weight: 700; cursor: pointer; list-style: none; }
-.ops-dash .ua-notes summary::-webkit-details-marker { display: none; }
-.ops-dash .ua-notes summary svg { width: .95rem; height: .95rem; margin-left: .25rem; transition: transform var(--transition); }
-.ops-dash .ua-notes[open] summary svg { transform: rotate(180deg); }
 .ops-dash .ua-empty { display: grid; gap: .4rem; justify-items: center; padding: 2.6rem 1rem; text-align: center; }
 .ops-dash .ua-empty b { font-size: 1rem; color: var(--text-primary); }
 .ops-dash .ua-empty span { font-size: .82rem; color: var(--text-secondary); white-space: nowrap; }
-.ops-dash .ua-notes li { padding: .3rem 0 .3rem .9rem; line-height: 1.55; position: relative; }
-.ops-dash .ua-notes li::before { content: "・"; position: absolute; left: 0; }
 .ops-dash .ua-sofar { text-align: center; font-size: .8rem; font-weight: 700; color: var(--text-secondary); }
 .ops-dash .ua-extras { list-style: none; margin: 0; padding: .5rem 0 .7rem; border-top: 1px solid var(--border); }
 .ops-dash .ua-extras li { display: flex; justify-content: space-between; gap: .5rem; padding: .2rem 0; font-size: .8rem; color: var(--text-secondary); }

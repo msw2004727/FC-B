@@ -6,7 +6,8 @@
     "profile": "Hồ sơ, danh thiếp, ảnh đại diện và thông tin liên hệ",
     "regs": "Các đăng ký chưa bắt đầu sẽ tự động hủy",
     "social": "Bạn bè, theo dõi, danh sách chặn và cài đặt thông báo",
-    "records": "Danh sách đen, vắng mặt và hủy muộn"
+    "records": "Danh sách đen, vắng mặt và hủy muộn",
+    "comments": "Nội dung bình luận và trả lời của bạn"
   },
   "keepTitle": "Sẽ giữ lại nhưng không còn liên kết với bạn",
   "keep": {
@@ -19,7 +20,8 @@
   },
   "othersTitle": "Vẫn còn ở phía người khác",
   "others": {
-    "pm": "Tin nhắn bạn đã gửi vẫn còn trong cuộc trò chuyện của người nhận, tên hiển thị là “Người dùng đã xóa”"
+    "pm": "Tin nhắn bạn đã gửi vẫn còn trong cuộc trò chuyện của người nhận, tên hiển thị là “Người dùng đã xóa”",
+    "replies": "Trả lời của người khác vẫn hiển thị"
   },
   "stepsTitle": "Lịch trình",
   "steps": {
@@ -32,7 +34,7 @@
     "doneK": "30 ngày",
     "doneV": "Hoàn tất việc xóa"
   },
-  "commentsNote": "Nếu bình luận có số điện thoại hoặc tên của bạn, hãy tự xóa trước.",
+  "commentsNote": "Với yêu cầu bắt đầu xử lý từ ngày 15/1,\nnội dung bình luận và trả lời sẽ bị xóa.",
   "dutyCallout": "Bạn là chủ tịch “{club}”",
   "dutyCalloutHint": "Chuyển giao rồi mới bắt đầu xử lý",
   "dutyGo": "Đến câu lạc bộ",
@@ -64,7 +66,7 @@
     "cpHost": "Kết thúc hoặc hủy giao hữu đang tổ chức"
   },
   "note": {
-    "submitted": "Hãy tự xóa bình luận muốn xóa trước khi bắt đầu xử lý.",
+    "submitted": "Khi bắt đầu xử lý, nội dung\nbình luận và trả lời sẽ bị xóa.",
     "reviewing": "Sẽ bắt đầu xử lý sau khi được xác nhận.",
     "dutiesHold": "Xử lý xong nhiệm vụ mới bắt đầu xóa.",
     "manualHold": "Chúng tôi sẽ thông báo lại cho bạn.",
@@ -86,7 +88,8 @@
     "title": "Đang xử lý xóa tài khoản",
     "body": "Việc xóa sẽ hoàn tất trong 30 ngày kể từ khi gửi yêu cầu.",
     "help": "Có thắc mắc, nhắn tin @toosterx",
-    "home": "Về trang chủ"
+    "home": "Về trang chủ",
+    "lookup": "Xem tiến độ bằng mã tra cứu"
   },
   "loadFailed": "Không tải được trạng thái yêu cầu",
   "retry": "Thử lại",
@@ -103,5 +106,30 @@
     "sessionExpired": "Phiên đăng nhập hết hạn, vui lòng đăng nhập lại",
     "network": "Tạm thời không kết nối được, vui lòng thử lại",
     "existing": "Bạn đã có một yêu cầu"
+  },
+  "code": {
+    "label": "Mã tra cứu",
+    "copy": "Sao chép",
+    "copied": "Đã sao chép",
+    "copyFailed": "Không sao chép được, hãy chụp màn hình",
+    "hint": "Dùng mã này để xem kết quả.\nHãy chụp màn hình hoặc sao chép."
+  },
+  "lookup": {
+    "title": "Đã gửi yêu cầu?",
+    "submit": "Xem kết quả"
+  },
+  "result": {
+    "completedTitle": "Đã xóa tài khoản",
+    "completedAt": "Hoàn tất ngày {date}",
+    "ongoing": "Dữ liệu trong giải đang diễn ra\nsẽ được xử lý khi giải kết thúc",
+    "pendingTitle": "Đang xử lý",
+    "dueBy": "Dự kiến xong trước {date}",
+    "overdue": "Đã quá ngày dự kiến.\nHãy nhắn tin cho @toosterx",
+    "notFoundTitle": "Không tìm thấy mã này",
+    "notFoundBody": "Hãy kiểm tra xem có gõ sai không.\nYêu cầu đã rút, hoặc đã xong quá\n90 ngày, sẽ không tra được",
+    "rateLimited": "Vui lòng thử lại sau"
+  },
+  "notice": {
+    "ok": "Đã hiểu"
   }
 }

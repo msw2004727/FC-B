@@ -6,7 +6,7 @@ import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { useRoute } from 'preact-iso';
 import { useGoBack } from '@/core/back-guard';
-import { openExternal } from '@/core/open-external';
+import { EXTERNAL_WINDOW_NAME, isDesktopBrowser, lineShareUrl, openExternal, openWindow } from '@/core/open-external';
 import { PageSpinner } from '@/ui/PageSpinner';
 import { toast } from '@/ui/Toast';
 import { isCpAdmin } from '../access';
@@ -53,10 +53,6 @@ export async function copyInviteText(text: string): Promise<boolean> {
   } catch {
     return false;
   }
-}
-
-export function lineShareUrl(text: string): string {
-  return `https://line.me/R/share?text=${encodeURIComponent(text)}`;
 }
 
 export function inviteRoleText(ct: CompetitionsT, roles: readonly string[]): string {
@@ -174,6 +170,16 @@ function StaffInviteView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
   }
   if (created) {
     const url = created.url;
+    const copyLink = (): void => {
+      void copyInviteText(url).then((ok) => {
+        toast.show({ message: ok ? ct('inviteCopied') : ct('inviteCopyFailed'), tone: ok ? 'success' : 'error' });
+      });
+    };
+    const shareToLine = (): void => {
+      const share = lineShareUrl(`${ct('inviteShareText')}\n${url}`, url);
+      if (!isDesktopBrowser()) openExternal(share);
+      else if (!openWindow(share, EXTERNAL_WINDOW_NAME)) copyLink();
+    };
     return (
       <S4bFrame title={ct('staffInviteTitle')} screen="staff-invite-link" context={compName} onBack={back} flat>
         <InviteLinkCard
@@ -184,12 +190,8 @@ function StaffInviteView({ env, cid }: { env: CpInjectedEnv; cid: string }): JSX
           expiresLine={ct('inviteExpires', { date: formatTaipeiShort(created.expiresAt) })}
           copyLabel={ct('inviteCopy')}
           shareLabel={ct('inviteShareLine')}
-          onCopy={() => {
-            void copyInviteText(url).then((ok) => {
-              toast.show({ message: ok ? ct('inviteCopied') : ct('inviteCopyFailed'), tone: ok ? 'success' : 'error' });
-            });
-          }}
-          onShare={() => openExternal(lineShareUrl(`${ct('inviteShareText')}\n${url}`))}
+          onCopy={copyLink}
+          onShare={shareToLine}
         />
       </S4bFrame>
     );

@@ -256,7 +256,8 @@
         "pendingDecision": "待決定的資料位置 {n} 處",
         "dutyUnresolved": "未移交的職務 {n} 筆",
         "writeLimit": "預估寫入 {n} 筆，超過上限",
-        "countCapped": "筆數達查詢上限 {n} 處"
+        "countCapped": "筆數達查詢上限 {n} 處",
+        "iosBeforeClear": "iPhone App 的申請，清空生效日前不能確認"
       },
       "manualOutOfScope": "需人工：庫存資料 {n} 筆，刪除後人工處理",
       "review": {
@@ -310,12 +311,24 @@
           "ownerOnly": "你的帳號沒有試算權限",
           "privileged": "對方是管理員帳號，不能刪除",
           "changed": "資料已變更，請重新整理",
-          "dryRunFailed": "試算失敗，請稍後再試"
-        }
+          "dryRunFailed": "試算失敗，請稍後再試",
+          "commentConfig": "清空留言生效日讀取失敗，請重試"
+        },
+        "iosBeforeClear": "iPhone App 的申請，清空生效日前不能確認",
+        "commentConfig": "清空留言生效日讀取失敗，請重試"
       },
       "toast": {
         "confirmed": "已確認，開始刪除",
         "reloadFailed": "清單暫時無法更新，請稍後重新整理"
+      },
+      "commentClear": {
+        "clear": "留言與回覆：清空 {n} 則（不可復原）",
+        "keep": "留言與回覆：保留",
+        "unset": "尚未設定清空留言生效日"
+      },
+      "source": {
+        "ios": "申請來源：iPhone App",
+        "web": "申請來源：網站"
       }
     }
   }

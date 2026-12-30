@@ -20,7 +20,7 @@
       "private": "不出现在活动列表，只有拿到链接的人看得到。",
       "teamSplit": "报名时把参加者分成 2～4 队，用颜色区分。",
       "socialLinks": "在活动页放群组或粉专链接，最多 5 个。",
-      "gps": "开启后可设地图坐标，出现在附近活动地图。"
+      "gps": "开启后可为场地设置准确坐标。"
     },
     "pay": {
       "name": "在线支付",
@@ -158,6 +158,7 @@
     },
     "page": {
       "addCompanions": "帮伙伴报名",
+      "editCompanions": "帮伙伴修改",
       "processingParens": "（处理中）",
       "writing": "写入中",
       "favorite": "加入收藏",
@@ -369,7 +370,7 @@
       "regNotOpen": "报名尚未开放",
       "genderRestricted": "伙伴不符合性别限制",
       "teamRestricted": "不符合球队限定",
-      "profileIncomplete": "请先完善个人资料（性别、生日、地区），再报名",
+      "profileIncomplete": "请先完善个人资料，再报名",
       "alreadyCancelled": "报名状态已更新",
       "eventStarted": "活动已于开始时间结束，无法取消报名",
       "requestIdConflict": "请刷新后重试",
@@ -466,6 +467,7 @@
     },
     "signupErr": {
       "loginRequired": "请先登录",
+      "profileRecheck": "看不出缺少哪些资料，请刷新页面后再报名",
       "profileIncomplete": "请先完善个人资料后再报名",
       "teamRequired": "请先选择队伍",
       "genderRestricted": "此活动不符合当前性别限制",
@@ -482,5 +484,19 @@
       "maleLimit": "男性限制",
       "femaleLimit": "女性限制"
     }
+  },
+  "calendar": {
+    "saved": "已加入日历",
+    "failed": "无法打开日历，请稍后再试",
+    "busy": "目前有其他画面打开中",
+    "notAllowed": "目前无法加入日历",
+    "alreadyAdded": "这场已加入日历",
+    "addAgain": "再加一次",
+    "timeChanged": "活动时间已改\n日历里的旧日程不会自动更新，\n请自行删除",
+    "addNewTime": "加入新时间",
+    "waitlisted": "加入时为候补",
+    "fee": "费用：NT${fee}",
+    "disclaimer": "时间地点可能变动，以活动页为准",
+    "untitled": "未命名活动"
   }
 }

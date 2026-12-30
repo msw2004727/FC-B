@@ -145,6 +145,9 @@ jobs:
   # 首頁主程式 gzip 預算。只有這個 job 建置。
   # 輸出只量大小：不部署、不上傳 artifact、不用 secret、不連網路服務
   # （vite build 不連 Firestore，只是把 PROD 設定寫進檔案）。
+  # 量的是真正上線的那一份：建置時帶正式站的三個公開前端設定（會寫進公開的 JS，不是 secret）。
+  # 取代顧問 §3.1285 條件 3「CI 口徑不帶任何 VITE_*」：沒帶時登入程式會被拿掉、切檔也不同，
+  # 量到的不是線上那份。站長 2026-12-29 同意改量法，兩條上限不變。
   bundle-budget:
     name: 首頁 gzip 預算
     runs-on: ubuntu-latest
@@ -163,12 +166,18 @@ jobs:
         run: npm ci --no-audit --no-fund
 
       - name: 建置（只為量首頁 JS gzip）
+        # 值要和 scripts/check-bundle-budget.mjs 的 LIVE_BUILD_ENV 相同（測試核對）。
+        env:
+          VITE_LIFF_ID: 2009525300-AuPGQ0sh
+          VITE_PUBLIC_LAUNCH: '1'
+          VITE_CALLABLE_MODE: live
         run: npx vite build
 
-      # 同一支腳本：主要把關是入口＋預載合計（123.904KB，K2 批）；入口單檔（雜湊正規化後 60.024KB，K2 批）是輔助指標。
+      # 同一支腳本：主要把關是入口＋預載合計（130KB）；入口單檔（雜湊正規化後 62KB）是輔助指標。
       # 任一條超過上限即失敗。不要另寫第二支腳本。
-      - name: 檢查首頁 gzip 預算（主：入口＋預載合計 123.904KB；輔：入口正規化 60.024KB）
-        run: node scripts/check-bundle-budget.mjs dist
+      # --live：另外核對建置產物真的帶到上面三個設定，缺一個就失敗。
+      - name: 檢查首頁 gzip 預算（主：入口＋預載合計 130KB；輔：入口正規化 62KB）
+        run: node scripts/check-bundle-budget.mjs dist --live
 
   # 規則副本對公開正本，並在 Firestore emulator 跑 *.rules.test.*。
   # 會連 raw.githubusercontent.com 讀公開正本、不用 secret。不另加 permissions。

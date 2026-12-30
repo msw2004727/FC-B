@@ -1,7 +1,11 @@
+import { useIosAppSignIn } from '@/features/ios-login/ios-entry.testkit';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
+import { LocationProvider } from 'preact-iso';
+import { emit, on } from '@/core/events';
 import { _resetOverlayBackForTest } from '@/core/overlay-back';
+import { IosLoginSheet } from '@/features/ios-login/IosLoginSheet';
 import { setLocale } from '@/i18n/i18n';
 import { getToasts, toast } from '@/ui/Toast';
 import { ContactOwnerModal } from './ContactOwnerModal';
@@ -253,4 +257,50 @@ describe('ContactOwnerModal', () => {
     });
     expect(screen.queryByRole('dialog')).toBeNull();
   });
+});
+
+it('iOS App：送出時登入失效 → 開登入框、不走 LIFF、不提示失敗、內容保留', async () => {
+  const ios = await useIosAppSignIn();
+  mocks.signIn.mockImplementation(ios.signIn);
+  mocks.callFn.mockRejectedValueOnce({ code: 'functions/unauthenticated', message: 'auth' });
+  render(<ContactOwnerModal open onClose={vi.fn()} />);
+  fill();
+  fireEvent.click(screen.getByRole('button', { name: '送出' }));
+  await ios.expectSheetRequested();
+  expect((screen.getByRole('textbox', { name: '聯絡方式（Email／LINE ID／電話）' }) as HTMLInputElement).value).toBe('line-id');
+  ios.stop();
+});
+
+function WithLoginSheet() {
+  const [sheet, setSheet] = useState(false);
+  useEffect(() => on('auth:mobile-login-hint', () => setSheet(true)), []);
+  return (
+    <LocationProvider>
+      <ContactOwnerModal open onClose={vi.fn()} />
+      {sheet && <IosLoginSheet onClose={() => setSheet(false)} />}
+    </LocationProvider>
+  );
+}
+
+it.each(['取消', '登入成功'])('iOS App：登入框疊在聯絡視窗上，%s後回到聯絡視窗、文字與焦點還在', async (how) => {
+  (window as { webkit?: unknown }).webkit = { messageHandlers: { toosterxLogin: { postMessage: async () => ({}) } } };
+  const ios = await useIosAppSignIn();
+  mocks.signIn.mockImplementation(ios.signIn);
+  mocks.callFn.mockRejectedValueOnce({ code: 'functions/unauthenticated', message: 'auth' });
+  render(<WithLoginSheet />);
+  fill();
+  const send = screen.getByRole('button', { name: '送出' });
+  send.focus();
+  fireEvent.click(send);
+  await ios.expectSheetRequested();
+  await screen.findByRole('dialog', { name: '登入 ToosterX' });
+
+  if (how === '取消') fireEvent.click(document.querySelector('.line-login-hint-cancel') as HTMLElement);
+  else await act(() => emit('auth:changed', { uid: 'U-fake' }));
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: '登入 ToosterX' })).toBeNull());
+  expect(screen.getByRole('dialog', { name: '聯繫站長' })).toBeTruthy();
+  expect((screen.getByRole('textbox', { name: '想說的話' }) as HTMLTextAreaElement).value).toBe('你好');
+  expect(screen.getByRole('dialog', { name: '聯繫站長' }).contains(document.activeElement)).toBe(true);
+  delete (window as { webkit?: unknown }).webkit;
+  ios.stop();
 });

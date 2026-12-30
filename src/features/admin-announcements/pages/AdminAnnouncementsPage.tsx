@@ -6,8 +6,8 @@ import { useGoBack } from '@/core/back-guard';
 import { getLastKnownAuthUid } from '@/data/auth';
 import { isViewerPermissionsLoaded } from '@/features/admin-users/data/viewer-ready';
 import { useViewer, type ViewerView } from '@/features/profile/data/viewer';
-import { SITE_DISPLAY_FIELDS, writeSiteDisplayCache, type SiteDisplay, type SiteDisplayField } from '@/data/site-display';
-import { applyXmas } from '@/features/seasonal/seasonal-gate';
+import { siteDisplayPatch, writeSiteDisplayCache, type SiteDisplay, type SiteDisplayField } from '@/data/site-display';
+import { applySeasonal } from '@/features/seasonal/seasonal-gate';
 import { useT } from '@/i18n/i18n';
 import { EmptyState } from '@/ui/EmptyState';
 import { PageSpinner } from '@/ui/PageSpinner';
@@ -18,8 +18,15 @@ import { canEditSiteDisplay, canEnterSiteDisplay, loadSiteDisplay, saveSiteDispl
 type LoadState = { status: 'loading' } | { status: 'error' } | { status: 'ready'; value: SiteDisplay };
 
 /** 開關名稱字典 key 與 checkbox id（截圖台與測試用 id 找開關）。 */
-const FIELD_KEY: Record<SiteDisplayField, string> = { xmas: 'xmas', xmasSnow: 'xmasSnow', contactFab: 'contactFab', pwaFab: 'pwaFab' };
-const FIELD_ID: Record<SiteDisplayField, string> = { xmas: 'ann-xmas-toggle', xmasSnow: 'ann-xmassnow-toggle', contactFab: 'ann-contactfab-toggle', pwaFab: 'ann-pwafab-toggle' };
+const FIELD_KEY: Record<SiteDisplayField, string> = { xmas: 'xmas', snow: 'snow', newYear: 'newYear', fireworks: 'fireworks', contactFab: 'contactFab', pwaFab: 'pwaFab' };
+const FIELD_ID: Record<SiteDisplayField, string> = { xmas: 'ann-xmas-toggle', snow: 'ann-snow-toggle', newYear: 'ann-newyear-toggle', fireworks: 'ann-fireworks-toggle', contactFab: 'ann-contactfab-toggle', pwaFab: 'ann-pwafab-toggle' };
+
+/** 主題與效果是兩種獨立設定，可交叉使用（站長 2026-12-28）。 */
+const GROUPS: readonly { key: string; fields: readonly SiteDisplayField[] }[] = [
+  { key: 'groupTheme', fields: ['xmas', 'newYear'] },
+  { key: 'groupEffect', fields: ['snow', 'fireworks'] },
+  { key: 'groupHome', fields: ['contactFab', 'pwaFab'] },
+];
 
 /** 載入完成前不顯示開關；讀取失敗只給「重新載入」，避免把未知狀態當成預設值。切換即儲存，失敗只退回那一個開關。 */
 function SiteDisplayPanel({ viewer }: { viewer: ViewerView }): JSX.Element {
@@ -48,7 +55,7 @@ function SiteDisplayPanel({ viewer }: { viewer: ViewerView }): JSX.Element {
         setLoad({ status: 'ready', value });
         // 本分頁快取可能是舊值（其他管理員改過）：以剛讀到的為準，畫面跟著變（Opus 交叉審 12-09 P3-3）
         writeSiteDisplayCache(value);
-        applyXmas(value.xmas, value.xmasSnow).catch(() => {});
+        applySeasonal(value).catch(() => {});
       } catch (err) {
         // eslint-disable-next-line no-console
         console.error('[SiteDisplay] load failed:', err);
@@ -78,7 +85,7 @@ function SiteDisplayPanel({ viewer }: { viewer: ViewerView }): JSX.Element {
     savingRef.current = true;
     setSaving(true);
     const prev = value;
-    const updated = { ...prev, [field]: next };
+    const updated = { ...prev, ...siteDisplayPatch(field, next) };
     setLoad({ status: 'ready', value: updated });
     const name = t(`admin-announcements.${FIELD_KEY[field]}`);
     try {
@@ -87,8 +94,8 @@ function SiteDisplayPanel({ viewer }: { viewer: ViewerView }): JSX.Element {
       if (mountedRef.current) {
         toast.show({ message: t(next ? 'admin-announcements.turnedOn' : 'admin-announcements.turnedOff', { name }), tone: 'success' });
       }
-      // 聖誕：站長自己的畫面立刻跟著換；裝飾下載失敗不影響已儲存的設定。光球在首頁，回首頁時讀本分頁快取。
-      if (field === 'xmas' || field === 'xmasSnow') await applyXmas(updated.xmas, updated.xmasSnow).catch(() => {});
+      // 節慶風格：站長自己的畫面立刻跟著換；裝飾下載失敗不影響已儲存的設定。光球在首頁，回首頁時讀本分頁快取。
+      if (field !== 'contactFab' && field !== 'pwaFab') await applySeasonal(updated).catch(() => {});
     } catch (err) {
       // eslint-disable-next-line no-console
       console.error('[SiteDisplay] save failed:', err);
@@ -103,39 +110,41 @@ function SiteDisplayPanel({ viewer }: { viewer: ViewerView }): JSX.Element {
   }
 
   return (
-    <div class="ann-card">
-      {SITE_DISPLAY_FIELDS.map((field) => {
-        const label = t(`admin-announcements.${FIELD_KEY[field]}`);
-        const checked = value[field];
-        // 下雪是聖誕風格的子開關：聖誕關閉時停用（保留原值，重開聖誕時照舊）
-        const sub = field === 'xmasSnow';
-        const parentOff = sub && !value.xmas;
-        return (
-          <div class={`ann-row${sub ? ' ann-sub' : ''}${parentOff ? ' is-off' : ''}`} key={field}>
-            <span class="ann-label">{label}</span>
-            <label class="toggle-switch">
-              <input
-                type="checkbox"
-                id={FIELD_ID[field]}
-                aria-label={label}
-                checked={checked}
-                disabled={!canEdit || saving || parentOff}
-                onChange={(e) => {
-                  const input = e.currentTarget;
-                  // 受控 checkbox 被擋下時 Preact 不會把 DOM 勾選改回來，要手動設回（T-013）。
-                  if (!canEdit || savingRef.current || parentOff) {
-                    input.checked = checked;
-                    return;
-                  }
-                  void handleToggle(field, input.checked);
-                }}
-              />
-              <span class="toggle-slider"></span>
-            </label>
-          </div>
-        );
-      })}
-    </div>
+    <>
+      {GROUPS.map((group) => (
+        <div class="ann-card" role="group" aria-labelledby={`ann-${group.key}`} key={group.key}>
+          <h3 class="ann-group" id={`ann-${group.key}`}>{t(`admin-announcements.${group.key}`)}</h3>
+          {group.fields.map((field) => {
+            const label = t(`admin-announcements.${FIELD_KEY[field]}`);
+            const checked = value[field];
+            return (
+              <div class="ann-row" key={field}>
+                <span class="ann-label">{label}</span>
+                <label class="toggle-switch">
+                  <input
+                    type="checkbox"
+                    id={FIELD_ID[field]}
+                    aria-label={label}
+                    checked={checked}
+                    disabled={!canEdit || saving}
+                    onChange={(e) => {
+                      const input = e.currentTarget;
+                      // 受控 checkbox 被擋下時 Preact 不會把 DOM 勾選改回來，要手動設回（T-013）。
+                      if (!canEdit || savingRef.current) {
+                        input.checked = checked;
+                        return;
+                      }
+                      void handleToggle(field, input.checked);
+                    }}
+                  />
+                  <span class="toggle-slider"></span>
+                </label>
+              </div>
+            );
+          })}
+        </div>
+      ))}
+    </>
   );
 }
 

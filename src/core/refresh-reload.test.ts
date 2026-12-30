@@ -1,8 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { setAppMetaForTest } from './app-meta';
+import { markLeaving, LEAVING_MS } from './leaving';
+import { onlineSite } from './online-site.test-fake';
 import { beginRouteLoading, endRouteLoading } from './route-loading';
 import { _resetFailedPreloadsForTest, installFailedPreloadRecorder } from './failed-preloads';
 import { _resetReloadSafetyForTest } from './reload-safety';
-import { FAILED_WAIT_MS, REFRESH_TIMEOUT_MS, _resetRefreshReloadForTest, _setRefreshReloadForTest, refreshThenReload } from './refresh-reload';
+import { AUTO_REFRESH_TIMEOUT_MS, FAILED_WAIT_MS, REFRESH_TIMEOUT_MS, _resetRefreshReloadForTest, _setRefreshReloadForTest, refreshThenReload } from './refresh-reload';
 import { _resetSubmitGuardForTest, beginSubmitting } from './submit-guard';
 import { getToasts, toast } from '@/ui/Toast';
 
@@ -41,6 +44,8 @@ afterEach(() => {
   history.replaceState(null, '', '/');
   toast.clear();
   vi.useRealTimers();
+  vi.unstubAllGlobals();
+  setAppMetaForTest(null);
   vi.clearAllMocks();
 });
 
@@ -410,4 +415,506 @@ describe('refreshThenReload', () => {
     await expect(pending).resolves.toBeUndefined();
     expect(reload).not.toHaveBeenCalled();
   });
+});
+
+describe('自動那一輪：等檔案恢復再重載', () => {
+  const same = async (): Promise<boolean> => false;
+  const html = (): Response => new Response('<!doctype html><script src="/assets/index-AAAAAAAA.js"></script>', { headers: { 'content-type': 'text/html; charset=utf-8' } });
+  const missing = (): Response => new Response('', { status: 404 });
+  const ok = (): Response => new Response('x', { headers: { 'content-type': 'application/javascript' } });
+  const auto = { auto: true, online: () => true, canReload: () => true } as const;
+  /** 只回答本頁的程式檔；線上首頁與主程式照常讀得到。 */
+  const page = (asset: (url: string) => Promise<Response>) => vi.fn<typeof fetch>((input) => (String(input) === '/' ? Promise.resolve(html()) : String(input).includes('index-AAAAAAAA') ? Promise.resolve(ok()) : asset(String(input))));
+  /** 線上首頁與主程式的請求不算。 */
+  const assets = (mock: { mock: { calls: unknown[][] } }): string[] => mock.mock.calls.map((call) => String(call[0])).filter((url) => url !== '/' && !url.includes('index-AAAAAAAA'));
+
+  it('版本相同、檔案暫時缺：間隔逐次拉長再抓，恢復後才重載一次；已成功的不再抓', async () => {
+    const bad = recordFailure('modulepreload', '/assets/a.js');
+    const good = recordFailure('modulepreload', '/assets/b.js');
+    let back = false;
+    const fetchImpl = page(async (url) => (url === bad && !back ? missing() : ok()));
+    const reload = vi.fn();
+    const pending = refreshThenReload({ ...auto, fetchImpl, reload, versionChanged: same });
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(reload).not.toHaveBeenCalled();
+    back = true;
+    await vi.advanceTimersByTimeAsync(5_200);
+    await pending;
+    expect(reload).toHaveBeenCalledTimes(1);
+    const calls = fetchImpl.mock.calls.map((call) => String(call[0]));
+    expect(calls.filter((url) => url === good)).toHaveLength(1);
+    // 約在 0、1、3、6、10、15、20 秒與恢復後那次。
+    expect(calls.filter((url) => url === bad).length).toBeLessThanOrEqual(8);
+  });
+
+  it('一直缺：等滿 90 秒不重載，交給 onBlocked 一次', async () => {
+    expect(AUTO_REFRESH_TIMEOUT_MS).toBe(180_000); // 總上限；還缺檔時 90 秒就停
+    recordFailure('modulepreload', '/assets/gone.js');
+    const reload = vi.fn();
+    const onBlocked = vi.fn();
+    const pending = refreshThenReload({ ...auto, fetchImpl: page(async () => missing()), reload, onBlocked, versionChanged: same });
+    await vi.advanceTimersByTimeAsync(89_800);
+    expect(onBlocked).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(200);
+    await pending;
+    expect(onBlocked).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(onBlocked).toHaveBeenCalledTimes(1);
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('全部卡住沒回應：同樣 90 秒放棄，不重載', async () => {
+    recordFailure('modulepreload', '/assets/hang.js');
+    const reload = vi.fn();
+    const onBlocked = vi.fn();
+    void refreshThenReload({ ...auto, fetchImpl: () => new Promise<Response>(() => undefined), reload, onBlocked, versionChanged: () => new Promise(() => undefined) });
+    await vi.advanceTimersByTimeAsync(89_800);
+    expect(onBlocked).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(400);
+    expect(onBlocked).toHaveBeenCalledTimes(1);
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  describe('重載前確認線上這一版的檔案都在', () => {
+    const PAGE = '<script type="module" crossorigin src="/assets/index-AAAAAAAA.js"></script><link rel="modulepreload" href="/assets/boot-BBBBBBBB.js">';
+    const ENTRY = 'const d=["assets/TeamsPage-CCCCCCCC.js","assets/shared-DDDDDDDD.css"];import("./i18n-ja-EEEEEEEE.js")';
+    /** gone：還沒到齊的檔名。回傳每次請求的「方法 網址」。 */
+    const site = (gone: Set<string>, entryStatus = 200) => {
+      const seen: string[] = [];
+      const fetchImpl: typeof fetch = async (input, init) => {
+        const url = String(input);
+        seen.push(`${init?.method ?? 'GET'} ${url}`);
+        if (url === '/') return new Response(PAGE, { headers: { 'content-type': 'text/html' } });
+        if (url.endsWith('index-AAAAAAAA.js') && init?.method !== 'HEAD') return new Response(ENTRY, { status: entryStatus });
+        return [...gone].some((name) => url.includes(name)) ? missing() : ok();
+      };
+      return { seen, fetchImpl };
+    };
+
+    it('已知缺的檔回來了、但下一頁要用的還沒到：等到都在才重載一次', async () => {
+      const bad = recordFailure('modulepreload', '/assets/viewer-FFFFFFFF.js');
+      const gone = new Set(['viewer-FFFFFFFF', 'TeamsPage-CCCCCCCC', 'i18n-ja-EEEEEEEE']);
+      const { seen, fetchImpl } = site(gone);
+      const reload = vi.fn();
+      void refreshThenReload({ ...auto, fetchImpl, reload, versionChanged: same });
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(seen).not.toContain('GET /'); // 已知的還沒到，不必問清單
+      gone.delete('viewer-FFFFFFFF');
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(seen).toContain('HEAD /assets/TeamsPage-CCCCCCCC.js');
+      expect(reload).not.toHaveBeenCalled();
+      gone.delete('TeamsPage-CCCCCCCC');
+      await vi.advanceTimersByTimeAsync(5_500);
+      expect(reload).not.toHaveBeenCalled();
+      gone.clear();
+      await vi.advanceTimersByTimeAsync(5_500);
+      expect(reload).toHaveBeenCalledTimes(1);
+      // 確認過的不再問；只問在不在，不下載內容。
+      for (const name of ['boot-BBBBBBBB.js', 'shared-DDDDDDDD.css']) expect(seen.filter((x) => x === `HEAD /assets/${name}`)).toHaveLength(1);
+      expect(seen.filter((x) => x === `GET ${bad}`).length).toBeGreaterThan(1);
+    });
+
+    it('線上版本較新：新版檔案還沒到齊就先等，不立刻重載', async () => {
+      recordFailure('modulepreload', '/assets/old-GGGGGGGG.js');
+      const gone = new Set(['old-GGGGGGGG', 'TeamsPage-CCCCCCCC']);
+      const reload = vi.fn();
+      void refreshThenReload({ ...auto, fetchImpl: site(gone).fetchImpl, reload, versionChanged: async () => true });
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(reload).not.toHaveBeenCalled();
+      gone.delete('TeamsPage-CCCCCCCC');
+      await vi.advanceTimersByTimeAsync(5_500);
+      expect(reload).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([['別的檔一直沒到', new Set(['shared-DDDDDDDD']), 200], ['讀不到清單', new Set<string>(), 500]])('%s：已知缺的都回來了，等滿 90 秒仍不重載', async (_name, gone, status) => {
+      recordFailure('modulepreload', '/assets/viewer-FFFFFFFF.js');
+      const reload = vi.fn();
+      const onBlocked = vi.fn();
+      void refreshThenReload({ ...auto, fetchImpl: site(gone, status).fetchImpl, reload, onBlocked, versionChanged: same });
+      await vi.advanceTimersByTimeAsync(AUTO_REFRESH_TIMEOUT_MS + 500);
+      expect(onBlocked).toHaveBeenCalledTimes(1);
+      expect(reload).not.toHaveBeenCalled();
+    });
+
+    it('清單查到一半卡住：不當成到齊；下一輪接著問沒確認的', async () => {
+      recordFailure('modulepreload', '/assets/viewer-FFFFFFFF.js');
+      const { seen, fetchImpl } = site(new Set());
+      let stuck = true;
+      const reload = vi.fn();
+      void refreshThenReload({
+        ...auto, reload, versionChanged: same,
+        fetchImpl: (input, init) => (stuck && String(input).includes('shared-DDDDDDDD') ? new Promise<Response>(() => undefined) : fetchImpl(input, init)),
+      });
+      await vi.advanceTimersByTimeAsync(10_500);
+      expect(reload).not.toHaveBeenCalled();
+      stuck = false;
+      // 有新確認、又沒缺檔：不休息就接著查，所以第二輪也是卡住時開始的，要再等一次單次上限與一次休息。
+      await vi.advanceTimersByTimeAsync(11_000);
+      expect(reload).toHaveBeenCalledTimes(1);
+      expect(seen.filter((x) => x === 'HEAD /assets/TeamsPage-CCCCCCCC.js')).toHaveLength(1);
+    });
+
+    it.each([[false, 2], [true, 1]])('確認清單期間才新失敗的檔也重新抓過才重載（已換版：%s）', async (changed, gets) => {
+      recordFailure('modulepreload', '/assets/viewer-FFFFFFFF.js');
+      const { seen, fetchImpl } = site(new Set());
+      let late = '';
+      const reload = vi.fn();
+      let misses = 1;
+      void refreshThenReload({
+        ...auto, reload, versionChanged: async () => changed,
+        fetchImpl: async (input, init) => {
+          if (String(input) === '/' && !late) late = recordFailure('modulepreload', '/assets/shared-DDDDDDDD.css');
+          const res = await fetchImpl(input, init);
+          return init?.method !== 'HEAD' && String(input) === late && misses-- > 0 ? missing() : res;
+        },
+      });
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(seen.filter((x) => x === `GET ${late}`)).toHaveLength(gets);
+      expect(reload).toHaveBeenCalledTimes(1);
+    });
+
+    it('確認期間又有 85 檔失敗：遇到缺檔就停，不每輪全部重問；期間換版就不等舊檔', async () => {
+      recordFailure('modulepreload', '/assets/viewer-FFFFFFFF.js');
+      const { seen, fetchImpl } = site(new Set(['lost']));
+      let late = false;
+      let changed = false;
+      const reload = vi.fn();
+      void refreshThenReload({
+        ...auto, reload, versionChanged: async () => changed,
+        fetchImpl: (input, init) => {
+          if (String(input) === '/' && !late) {
+            late = true;
+            for (let i = 0; i < 85; i += 1) recordFailure('modulepreload', `/assets/lost${i}.js`);
+          }
+          return fetchImpl(input, init);
+        },
+      });
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(reload).not.toHaveBeenCalled();
+      expect(seen.length).toBeLessThanOrEqual(20 * 8 + 10);
+      changed = true;
+      await vi.advanceTimersByTimeAsync(6_000);
+      expect(reload).toHaveBeenCalledTimes(1);
+    });
+
+    it('最壞請求數：缺 85 檔一直沒到，90 秒內每輪最多 6 個缺檔', async () => {
+      for (let i = 0; i < 85; i += 1) recordFailure('modulepreload', `/assets/lost${i}.js`);
+      const { seen, fetchImpl } = site(new Set(['lost']));
+      const versions = vi.fn(same);
+      void refreshThenReload({ ...auto, fetchImpl, reload: vi.fn(), versionChanged: versions });
+      await vi.advanceTimersByTimeAsync(AUTO_REFRESH_TIMEOUT_MS + 500);
+      expect(versions.mock.calls.length).toBeLessThanOrEqual(21);
+      expect(seen.length).toBeLessThanOrEqual(85 + 20 * 6);
+    });
+
+    it('登入回跳還在處理：等網址上的參數清掉或滿 10 秒才重載；轉交頁不等', async () => {
+      for (const [search, wait] of [['?code=c1&state=s1&liffClientId=1', true], ['?code=c1&fcbHandoff=1', false]] as const) {
+        _resetRefreshReloadForTest();
+        history.replaceState(null, '', `/${search}`);
+        recordFailure('modulepreload', '/assets/viewer-FFFFFFFF.js');
+        const reload = vi.fn();
+        void refreshThenReload({ ...auto, fetchImpl: site(new Set()).fetchImpl, reload, versionChanged: same });
+        await vi.advanceTimersByTimeAsync(4_000);
+        expect(reload).toHaveBeenCalledTimes(wait ? 0 : 1);
+        history.replaceState(null, '', '/');
+        await vi.advanceTimersByTimeAsync(1_500);
+        expect(reload).toHaveBeenCalledTimes(1);
+      }
+      // 登入檔也缺、一直沒人接手：不空等到底。
+      _resetRefreshReloadForTest();
+      history.replaceState(null, '', '/?code=c1&state=s1&liffClientId=1');
+      recordFailure('modulepreload', '/assets/viewer-FFFFFFFF.js');
+      let at = '';
+      void refreshThenReload({ ...auto, fetchImpl: site(new Set()).fetchImpl, reload: () => { at = location.search; }, versionChanged: same });
+      await vi.advanceTimersByTimeAsync(9_000);
+      expect(at).toBe('');
+      expect(location.search).toContain('code=c1');
+      await vi.advanceTimersByTimeAsync(1_500);
+      expect(at).not.toContain('code=');
+      expect(location.search).not.toContain('code=');
+      history.replaceState(null, '', '/');
+    });
+  });
+
+  it('線上版本較新（舊檔已刪）：第一輪刷新完、新版檔案都在就重載，不等舊檔恢復', async () => {
+    recordFailure('modulepreload', '/assets/old.js');
+    const fetchImpl = page(async () => missing());
+    const reload = vi.fn();
+    const pending = refreshThenReload({ ...auto, fetchImpl, reload, versionChanged: async () => true });
+    await vi.advanceTimersByTimeAsync(500);
+    await pending;
+    expect(assets(fetchImpl)).toHaveLength(2); // 第一輪一次、重載前一次
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('等待途中才變成較新版本：確認後就重載', async () => {
+    recordFailure('modulepreload', '/assets/old2.js');
+    let changed = false;
+    const reload = vi.fn();
+    void refreshThenReload({ ...auto, fetchImpl: page(async () => missing()), reload, versionChanged: async () => changed });
+    await vi.advanceTimersByTimeAsync(2_500);
+    expect(reload).not.toHaveBeenCalled();
+    changed = true;
+    await vi.advanceTimersByTimeAsync(3_200);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  // 真的讀 version.json：換版那幾秒各節點新舊交錯，新頁面會讀到舊版本號，那時檔案還沒到齊（2026-12-28 首頁太早重載）。
+  it.each([
+    ['較新：第一輪刷新完就重載', ['202612282309'], 500],
+    ['相同：一直等、不重載', ['202612282154'], 0],
+    ['較舊：一直等、不重載', ['202612282040'], 0],
+    ['先讀到舊、後來讀到新：讀到新的那輪就重載', ['202612282040', '202612282040', '202612282309'], 4_000],
+  ])('線上版本比本頁%s', async (_name, builds, reloadBy) => {
+    setAppMetaForTest({ build: '202612282154' });
+    let reads = 0;
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ build: builds[Math.min(reads++, builds.length - 1)] })));
+    recordFailure('modulepreload', '/assets/mixed.js');
+    const reload = vi.fn();
+    void refreshThenReload({ ...auto, fetchImpl: page(async () => missing()), reload });
+    if (!reloadBy) {
+      await vi.advanceTimersByTimeAsync(AUTO_REFRESH_TIMEOUT_MS + 1_000);
+      expect(reload).not.toHaveBeenCalled();
+      return;
+    }
+    if (reloadBy > 500) {
+      await vi.advanceTimersByTimeAsync(reloadBy - 1_200);
+      expect(reload).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1_200);
+    } else await vi.advanceTimersByTimeAsync(reloadBy);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('版本讀取丟錯：當作相同，仍等檔案恢復', async () => {
+    recordFailure('modulepreload', '/assets/v.js');
+    let back = false;
+    const reload = vi.fn();
+    void refreshThenReload({ ...auto, fetchImpl: page(async () => (back ? ok() : missing())), reload, versionChanged: async () => { throw new Error('x'); } });
+    await vi.advanceTimersByTimeAsync(9_800);
+    expect(reload).not.toHaveBeenCalled();
+    back = true;
+    await vi.advanceTimersByTimeAsync(5_200);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('預設讀 /version.json：build 不同就不等；讀不到、格式不對、相同都等', async () => {
+    const cases: Array<[() => Response, boolean]> = [
+      [() => new Response(JSON.stringify({ build: '202612281906' })), true],
+      [() => new Response(JSON.stringify({ build: '202612280000' })), false],
+      [() => new Response(JSON.stringify({ build: 'x' })), false],
+      [html, false],
+      [missing, false],
+    ];
+    setAppMetaForTest({ build: '202612280000' });
+    try {
+      for (const [version, quick] of cases) {
+        _resetRefreshReloadForTest();
+        _resetFailedPreloadsForTest();
+        recordFailure('modulepreload', '/assets/d.js');
+        const fetchMock = vi.fn<typeof fetch>(async (input) => (String(input) === '/version.json' ? version() : String(input) === '/' ? html() : String(input).includes('index-AAAAAAAA') ? ok() : missing()));
+        vi.stubGlobal('fetch', fetchMock);
+        const reload = vi.fn();
+        void refreshThenReload({ ...auto, reload });
+        await vi.advanceTimersByTimeAsync(500);
+        expect(reload).toHaveBeenCalledTimes(quick ? 1 : 0);
+        expect(fetchMock).toHaveBeenCalledWith('/version.json', expect.objectContaining({ cache: 'no-store' }));
+      }
+    } finally {
+      setAppMetaForTest(null);
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('回 200 但內容是網頁（找不到檔的替代頁）：不算恢復', async () => {
+    recordFailure('modulepreload', '/assets/h.js');
+    let back = false;
+    const reload = vi.fn();
+    void refreshThenReload({ ...auto, fetchImpl: page(async () => (back ? ok() : html())), reload, versionChanged: same });
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(reload).not.toHaveBeenCalled();
+    back = true;
+    await vi.advanceTimersByTimeAsync(5_200);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('內容下載到一半斷掉：不算恢復', async () => {
+    recordFailure('modulepreload', '/assets/half.js');
+    const half = (): Response => {
+      const res = ok();
+      vi.spyOn(res, 'arrayBuffer').mockRejectedValue(new Error('cut'));
+      return res;
+    };
+    const reload = vi.fn();
+    void refreshThenReload({ ...auto, fetchImpl: async () => half(), reload, versionChanged: same });
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('等待中使用者自己按：馬上改走手動，只重載一次，自動那一輪不再動作', async () => {
+    recordFailure('modulepreload', '/assets/m.js');
+    const autoReload = vi.fn();
+    const onBlocked = vi.fn();
+    const first = refreshThenReload({ ...auto, fetchImpl: async () => missing(), reload: autoReload, onBlocked, versionChanged: same });
+    await vi.advanceTimersByTimeAsync(2_000);
+    const manualReload = vi.fn();
+    const manualFetch = vi.fn<typeof fetch>(async () => missing());
+    await refreshThenReload({ fetchImpl: manualFetch, reload: manualReload, online: () => true });
+    expect(manualReload).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(30_000);
+    await first;
+    expect(manualFetch).toHaveBeenCalledTimes(1);
+    expect(manualReload).toHaveBeenCalledTimes(1);
+    expect(autoReload).not.toHaveBeenCalled();
+    expect(onBlocked).not.toHaveBeenCalled();
+  });
+
+  it('手動進行中自動又來：併進手動，不另開一輪', async () => {
+    recordFailure('modulepreload', '/assets/n.js');
+    const reload = vi.fn();
+    const autoReload = vi.fn();
+    const manual = refreshThenReload({ fetchImpl: () => new Promise<Response>(() => undefined), reload, online: () => true });
+    expect(refreshThenReload({ ...auto, reload: autoReload, versionChanged: same })).toBe(manual);
+    await vi.advanceTimersByTimeAsync(REFRESH_TIMEOUT_MS);
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(autoReload).not.toHaveBeenCalled();
+  });
+
+  it('等待中開始輸入、離線或離站：取消並通知，之後不重載', async () => {
+    for (const kind of ['input', 'offline', 'leaving'] as const) {
+      _resetRefreshReloadForTest();
+      _resetFailedPreloadsForTest();
+      recordFailure('modulepreload', '/assets/w.js');
+      let hit = false;
+      const reload = vi.fn();
+      const onBlocked = vi.fn();
+      void refreshThenReload({
+        auto: true, fetchImpl: async () => missing(), reload, onBlocked, versionChanged: same,
+        online: () => !(kind === 'offline' && hit), canReload: () => !(kind === 'input' && hit),
+      });
+      await vi.advanceTimersByTimeAsync(1_500);
+      hit = true;
+      if (kind === 'leaving') markLeaving();
+      await vi.advanceTimersByTimeAsync(LEAVING_MS + 1_500);
+      expect(onBlocked, kind).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(reload, kind).not.toHaveBeenCalled();
+    }
+  });
+
+  it('失敗超過 30 個也全部確認；等待中新失敗的也要等', async () => {
+    const urls = Array.from({ length: 40 }, (_, i) => recordFailure('modulepreload', `/assets/q${i}.js`));
+    let extra = '';
+    const fetchImpl = page(async (url) => {
+      // 最後一個確認時又有新的檔載入失敗。
+      if (url === urls[39] && !extra) {
+        const link = addLink('modulepreload', '/assets/new.js');
+        link.dispatchEvent(new Event('error'));
+        extra = link.href;
+      }
+      return ok();
+    });
+    const reload = vi.fn();
+    const pending = refreshThenReload({ ...auto, fetchImpl, reload, versionChanged: same });
+    await vi.advanceTimersByTimeAsync(500);
+    await pending;
+    expect(assets(fetchImpl)).toEqual([...urls, extra]);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('前面幾個一直卡住：後面已恢復的檔也輪得到', async () => {
+    const urls = Array.from({ length: 20 }, (_, i) => recordFailure('modulepreload', `/assets/s${i}.js`));
+    const stuck = new Set(urls.slice(0, 6));
+    const done: string[] = [];
+    const fetchImpl = vi.fn<typeof fetch>((input) => {
+      if (stuck.has(String(input))) return new Promise<Response>(() => undefined);
+      if (String(input) === '/') return Promise.resolve(html());
+      if (String(input).includes('index-AAAAAAAA')) return Promise.resolve(ok());
+      done.push(String(input));
+      return Promise.resolve(ok());
+    });
+    const reload = vi.fn();
+    void refreshThenReload({ ...auto, fetchImpl, reload, versionChanged: same });
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(done).toEqual(urls.slice(6));
+    expect(reload).not.toHaveBeenCalled();
+    stuck.clear();
+    await vi.advanceTimersByTimeAsync(9_000);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('先前記到的檔馬上抓好，這次失敗的晚 20 毫秒才記到：也要抓到才重載', async () => {
+    recordFailure('modulepreload', '/assets/before.js');
+    const late = addLink('modulepreload', '/assets/this-time.js');
+    const fetchImpl = page(async () => ok());
+    const reload = vi.fn();
+    void refreshThenReload({ ...auto, fetchImpl, reload, versionChanged: same });
+    await vi.advanceTimersByTimeAsync(20);
+    expect(reload).not.toHaveBeenCalled();
+    late.dispatchEvent(new Event('error'));
+    await vi.advanceTimersByTimeAsync(FAILED_WAIT_MS);
+    expect(fetchImpl.mock.calls.map((call) => String(call[0]))).toContain(late.href);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('自動被手動取代、手動又不能重載：通知守門取消排程', async () => {
+    recordFailure('modulepreload', '/assets/t.js');
+    const onCancelled = vi.fn();
+    const autoBlocked = vi.fn();
+    void refreshThenReload({ ...auto, fetchImpl: async () => missing(), reload: vi.fn(), versionChanged: same, onCancelled, onBlocked: autoBlocked });
+    await vi.advanceTimersByTimeAsync(2_000);
+    const reload = vi.fn();
+    const onBlocked = vi.fn();
+    await refreshThenReload({ fetchImpl: async () => missing(), reload, online: () => true, canReload: () => false, onBlocked });
+    expect(onCancelled).toHaveBeenCalledTimes(1);
+    expect(onBlocked).toHaveBeenCalledTimes(1);
+    expect(autoBlocked).not.toHaveBeenCalled();
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('換版但舊檔全卡住：兩次各等 3 秒就不再等舊檔', async () => {
+    recordFailure('modulepreload', '/assets/z.js');
+    const reload = vi.fn();
+    void refreshThenReload({ ...auto, fetchImpl: page(() => new Promise<Response>(() => undefined)), reload, versionChanged: async () => true });
+    await vi.advanceTimersByTimeAsync(5_900);
+    expect(reload).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(300);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('同時最多抓 6 個檔', async () => {
+    for (let i = 0; i < 20; i += 1) recordFailure('modulepreload', `/assets/p${i}.js`);
+    let now = 0;
+    let peak = 0;
+    const fetchImpl = page(async () => {
+      now += 1;
+      peak = Math.max(peak, now);
+      await new Promise((resolve) => { setTimeout(resolve, 20); });
+      now -= 1;
+      return ok();
+    });
+    const reload = vi.fn();
+    void refreshThenReload({ ...auto, fetchImpl, reload, versionChanged: same });
+    await vi.advanceTimersByTimeAsync(500);
+    expect(peak).toBe(6);
+    expect(assets(fetchImpl)).toHaveLength(20);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+});
+
+it('重載前一刻把開團專用網址換回來；自動與手動都一樣', async () => {
+  const { createLanding } = await import('./create-landing');
+  vi.useRealTimers();
+  for (const auto of [true, false]) {
+    history.replaceState(null, '', '/?utm_source=x');
+    createLanding.url = '/create-event?utm_source=x';
+    createLanding.at = Date.now();
+    let seen = '';
+    if (auto) recordFailure('modulepreload', '/assets/u.js');
+    const fetchImpl = onlineSite();
+    const deps = { auto, fetchImpl, versionChanged: async () => false, online: () => auto, reload: () => { seen = location.pathname + location.search; } };
+    await refreshThenReload(deps);
+    expect(seen).toBe('/create-event?utm_source=x');
+  }
+  createLanding.url = '';
+  history.replaceState(null, '', '/');
 });

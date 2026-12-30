@@ -55,5 +55,9 @@
   "statCheckout": "已簽退：",
   "statUnregistered": "未報名：",
   "statRate": "出席率：",
-  "userFallback": "用戶"
+  "userFallback": "用戶",
+  "nativeClosed": "掃碼已結束，請重新開啟",
+  "nativeBusy": "上一筆還在處理，請稍後再掃",
+  "nativeFailed": "無法開啟掃碼，請再試一次",
+  "nativeListExpired": "名單已失效，請重新掃描"
 }

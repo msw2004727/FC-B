@@ -3,12 +3,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { createPortal } from 'preact/compat';
 import { useLocation } from 'preact-iso';
 import { SportIcon } from '@/ui/SportIcon';
+import { isIosApp } from '@/core/android-app';
+import { isReviewerMode } from '@/data/reviewer-mode';
+import { useIosPushView } from '@/features/ios-push/IosPushSlot';
 import { lockBody } from '@/ui/Modal';
 import { pushOverlay } from '@/core/overlay-back';
 import { toast } from '@/ui/Toast';
 import { batchCells, batchCount, devicePushOn, favPool, loadSportRank, orderedSports } from './data';
 import { saveSportPrefs, SportPrefsCallError, type SaveSportPrefsResult } from './callables';
-import { sportName, useSportPrefsT } from './i18n';
+import { sportText } from '@/features/events/data/sport-name';
+import { useSportPrefsT } from './i18n';
 import { usePageSwipe } from './use-page-swipe';
 import './sport-prefs.css';
 
@@ -26,11 +30,11 @@ export interface SportPrefsModalProps {
   owned: readonly string[];
   onClose: () => void;
   onSaved: (r: SaveSportPrefsResult) => void;
-  /** 按 X 或按確認時呼叫一次；點背景、返回鍵不呼叫 */
+  /** 按 X 或按確認時呼叫一次；返回鍵關閉不呼叫。點背景沒有反應（站長 12-29：避免誤觸關閉） */
   onSeen?: (saved: boolean) => void;
 }
 
-export function SportPrefsModal({ owned, onClose, onSaved, onSeen }: SportPrefsModalProps): JSX.Element {
+export function SportPrefsModal({ uid, owned, onClose, onSaved, onSeen }: SportPrefsModalProps): JSX.Element {
   const t = useSportPrefsT();
   const { route } = useLocation();
   const [rank, setRank] = useState<string[]>([]);
@@ -58,6 +62,15 @@ export function SportPrefsModal({ owned, onClose, onSaved, onSeen }: SportPrefsM
     seenRef.current = true;
     onSeenRef.current?.(saved);
   };
+
+  // 手機的已選標籤是單排左右捲：新選的接在最後面，捲過去才看得到
+  const tagsRef = useRef<HTMLDivElement | null>(null);
+  const tagCount = useRef(picked.length);
+  useEffect(() => {
+    const el = tagsRef.current;
+    if (el && picked.length > tagCount.current) el.scrollLeft = el.scrollWidth;
+    tagCount.current = picked.length;
+  }, [picked]);
 
   const list = useMemo(() => orderedSports(rank), [rank]);
   const pages = batchCount(list.length);
@@ -142,7 +155,7 @@ export function SportPrefsModal({ owned, onClose, onSaved, onSeen }: SportPrefsM
             onClick={side ? undefined : () => toggle(s.key)}
           >
             <SportIcon sportKey={s.key} className="spf-icon" />
-            <span class={`spf-name${sportName(t, s.key).length > 6 ? ' is-long' : ''}`}>{sportName(t, s.key)}</span>
+            <span class={`spf-name${sportText(s.key).length > 6 ? ' is-long' : ''}`}>{sportText(s.key)}</span>
             {on ? <Check /> : null}
           </button>
         );
@@ -192,15 +205,20 @@ export function SportPrefsModal({ owned, onClose, onSaved, onSeen }: SportPrefsM
     route('/profile?open=line&focus=push');
   };
 
-  const pushOn = step === 'saved' ? devicePushOn() : false;
+  // iPhone App 沒有網頁通知：能開手機通知（還沒開或被系統封鎖）才顯示這句與按鈕。審查帳號沒有推播頁籤。
+  const phonePush = useIosPushView(uid);
+  const phoneAsk = (phonePush === 'off' || phonePush === 'blocked') && !isReviewerMode();
+  const pushOn = step === 'saved' ? (isIosApp() ? !phoneAsk : devicePushOn()) : false;
 
   return createPortal(
     <div class="legacy-ui">
-      <div class="modal-overlay open" onClick={close} />
+      <div class="modal-overlay open spf-overlay" />
       <div class="modal open" id="sport-prefs-modal" role="dialog" aria-modal="true" aria-labelledby="spf-title">
         <div class="modal-header">
           <h3 id="spf-title">{step === 'pick' ? t('title') : t('saved')}</h3>
-          <button type="button" class="modal-close" aria-label={t('close')} onClick={() => { seen(false); close(); }}>✕</button>
+          <button type="button" class="modal-close" aria-label={t('close')} onClick={() => { seen(false); close(); }}>
+            <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M3.5 3.5l9 9m0-9l-9 9" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" /></svg>
+          </button>
         </div>
         {step === 'pick' ? (
           <>
@@ -215,16 +233,16 @@ export function SportPrefsModal({ owned, onClose, onSaved, onSeen }: SportPrefsM
               <div class="spf-dots" aria-label={t('batch', { n: batch + 1, total: pages })}>
                 {Array.from({ length: pages }, (_, i) => <span key={i} class={i === batch ? 'on' : undefined} />)}
               </div>
-              <div class="spf-tags" aria-live="polite">
+              <div class="spf-tags" ref={tagsRef} aria-live="polite">
                 {picked.map((k) => (
                   <button
                     key={k}
                     type="button"
                     class="spf-tag"
-                    aria-label={t('unpick', { name: sportName(t, k) })}
+                    aria-label={t('unpick', { name: sportText(k) })}
                     onClick={() => toggle(k)}
                   >
-                    {sportName(t, k)}<span class="spf-tag-x" aria-hidden="true">×</span>
+                    {sportText(k)}<span class="spf-tag-x" aria-hidden="true">×</span>
                   </button>
                 ))}
               </div>
@@ -253,7 +271,7 @@ export function SportPrefsModal({ owned, onClose, onSaved, onSeen }: SportPrefsM
         ) : (
           <div class="modal-body spf-saved">
             <div class="spf-saved-tags">
-              {savedTags.map((k) => <span key={k} class="spf-tag is-owned">{sportName(t, k)}</span>)}
+              {savedTags.map((k) => <span key={k} class="spf-tag is-owned">{sportText(k)}</span>)}
             </div>
             {pushOn ? null : (
               <>

@@ -10,8 +10,8 @@ describe('抽屜選單圖示', () => {
     const keys = DRAWER_MENUS
       .filter((entry) => !entry.divider && !entry.sectionLabel)
       .map((entry) => drawerMenuIconKey(entry));
-    expect(keys).toHaveLength(20);
-    expect(new Set(keys).size).toBe(20);
+    expect(keys).toHaveLength(21);
+    expect(new Set(keys).size).toBe(21);
     expect([...DRAWER_MENU_ICON_KEYS].sort()).toEqual([...keys].sort());
     for (const key of keys) expect(key.length).toBeGreaterThan(0);
   });

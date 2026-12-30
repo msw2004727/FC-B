@@ -20,7 +20,7 @@
       "private": "不出現在活動列表，只有拿到連結的人看得到。",
       "teamSplit": "報名時把參加者分成 2～4 隊，用顏色區分。",
       "socialLinks": "在活動頁放群組或粉專連結，最多 5 個。",
-      "gps": "開啟後可設地圖座標，出現在附近活動地圖。"
+      "gps": "開啟後可為場地設定準確座標。"
     },
     "pay": {
       "name": "線上支付",
@@ -158,6 +158,7 @@
     },
     "page": {
       "addCompanions": "幫夥伴報名",
+      "editCompanions": "幫夥伴修改",
       "processingParens": "（處理中）",
       "writing": "寫入中",
       "favorite": "加入收藏",
@@ -369,7 +370,7 @@
       "regNotOpen": "報名尚未開放",
       "genderRestricted": "夥伴不符合性別限制",
       "teamRestricted": "不符合球隊限定",
-      "profileIncomplete": "請先完善個人資料（性別、生日、地區），再報名",
+      "profileIncomplete": "請先完善個人資料，再報名",
       "alreadyCancelled": "報名狀態已更新",
       "eventStarted": "活動已於開始時間結束，無法取消報名",
       "requestIdConflict": "請重新整理後再試",
@@ -466,6 +467,7 @@
     },
     "signupErr": {
       "loginRequired": "請先登入",
+      "profileRecheck": "看不出缺少哪些資料，請重新整理頁面後再報名",
       "profileIncomplete": "請先完善個人資料後再報名",
       "teamRequired": "請先選擇隊伍",
       "genderRestricted": "此活動不符合目前性別限制",
@@ -482,5 +484,19 @@
       "maleLimit": "男性限制",
       "femaleLimit": "女性限制"
     }
+  },
+  "calendar": {
+    "saved": "已加入行事曆",
+    "failed": "無法開啟行事曆，請稍後再試",
+    "busy": "目前有其他畫面開啟中",
+    "notAllowed": "目前無法加入行事曆",
+    "alreadyAdded": "這場已加入行事曆",
+    "addAgain": "再加一次",
+    "timeChanged": "活動時間已改\n行事曆裡的舊行程不會自動更新，\n請自行刪除",
+    "addNewTime": "加入新時間",
+    "waitlisted": "加入時為候補",
+    "fee": "費用：NT${fee}",
+    "disclaimer": "時間地點可能異動，以活動頁為準",
+    "untitled": "未命名活動"
   }
 }

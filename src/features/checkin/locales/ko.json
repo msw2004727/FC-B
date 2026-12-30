@@ -55,5 +55,9 @@
   "statCheckout": "체크아웃:",
   "statUnregistered": "미신청:",
   "statRate": "출석률:",
-  "userFallback": "사용자"
+  "userFallback": "사용자",
+  "nativeClosed": "스캔이 종료되었습니다. 다시 열어 주세요",
+  "nativeBusy": "이전 항목을 처리 중입니다. 잠시 후 다시 스캔해 주세요",
+  "nativeFailed": "스캔을 열 수 없습니다. 다시 시도해 주세요",
+  "nativeListExpired": "목록이 만료되었습니다. 다시 스캔해 주세요"
 }

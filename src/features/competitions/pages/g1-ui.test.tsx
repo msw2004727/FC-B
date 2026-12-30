@@ -642,6 +642,59 @@ describe('同分查詢、裁定與恢復', () => {
     expect(screen.queryByRole('button', { name: '撤銷裁定' })).toBeNull();
   });
 
+  describe('同組兩群都有裁定', () => {
+    const ruled = (more: boolean) => standing({
+      ranking: 'h2hFirst',
+      hasUnresolvedTie: false,
+      manualOverride: { method: 'drawLots', reason: '後面那群抽籤', at: null, order: ['en_e', 'en_d'] },
+      ...(more ? { moreOverrides: [{ method: 'host' as const, reason: '前面那群依報名先後', at: null, order: ['en_b', 'en_c'] }] } : {}),
+      rows: [
+        ...(more ? [
+          standingRow({ teamId: 'en_b', name: '青鳥隊', points: 4, rank: 1, decidedBy: 'host' }),
+          standingRow({ teamId: 'en_c', name: '赤焰隊', points: 4, rank: 2, decidedBy: 'host' }),
+        ] : []),
+        standingRow({ teamId: 'en_e', name: '白浪隊', points: 1, rank: 3, decidedBy: 'drawLots' }),
+        standingRow({ teamId: 'en_d', name: '黑潮隊', points: 1, rank: 4, decidedBy: 'drawLots' }),
+      ],
+    });
+    function open(more: boolean) {
+      const clearTieDecision = vi.fn(async () => ({}));
+      draw(detailEnv({
+        actor: hostActor, staff: { uid: 'uid_host', roles: ['host'] },
+        actions: { ...idleActions(), clearTieDecision }, standings: [ruled(more)],
+      }), CompetitionDetailPage);
+      return clearTieDecision;
+    }
+    const undo = () => {
+      fireEvent.input(areaOf(/撤銷原因/), { target: { value: '登錯' } });
+      fireEvent.click(screen.getByRole('button', { name: '撤銷裁定' }));
+    };
+
+    it('點哪一群就看到那一群的原因，撤銷只送那一群，另一群的標記留著', async () => {
+      const clearTieDecision = open(true);
+      const marks = screen.getAllByRole('button', { name: '主辦裁定' });
+      fireEvent.click(marks[2]!);
+      expect(screen.getByText('後面那群抽籤')).toBeTruthy();
+      fireEvent.click(marks[0]!);
+      expect(screen.getByText('前面那群依報名先後')).toBeTruthy();
+      expect(screen.queryByText('後面那群抽籤')).toBeNull();
+      undo();
+      expect(clearTieDecision).toHaveBeenCalledWith({
+        cid: 'cup', dvId: 'dv_adult', groupId: 'A', teamIds: ['en_b', 'en_c'], reason: '登錯', expectedVersion: 4,
+      });
+      await waitFor(() => expect(screen.getAllByRole('button', { name: '主辦裁定' })).toHaveLength(2));
+    });
+
+    it('只有一筆時不送 teamIds', () => {
+      const clearTieDecision = open(false);
+      fireEvent.click(screen.getAllByRole('button', { name: '主辦裁定' })[0]!);
+      undo();
+      expect(clearTieDecision).toHaveBeenCalledWith({
+        cid: 'cup', dvId: 'dv_adult', groupId: 'A', reason: '登錯', expectedVersion: 4,
+      });
+    });
+  });
+
   it('排序說明跟 ranking 走，並含主辦裁定那一行', () => {
     draw(detailEnv({
       standings: [standing({ ranking: 'goalDiffFirst', rows: TIE_ROWS, hasUnresolvedTie: false })],

@@ -358,6 +358,131 @@ describe('B 開機同步', () => {
   });
 });
 
+describe('算新紀錄的雜湊時登出', () => {
+  /** register 回來後的第一次雜湊先扣住，讓登出的清紀錄排在寫紀錄之前。 */
+  function holdRecordHash(w: FakeWorld): { held: Promise<void>; release: () => void } {
+    let release!: () => void;
+    let reached!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const held = new Promise<void>((resolve) => { reached = resolve; });
+    const register = w.deps.register;
+    let armed = false;
+    w.deps.register = async (req) => { await register(req); armed = true; };
+    const digest = crypto.subtle.digest.bind(crypto.subtle);
+    vi.spyOn(crypto.subtle, 'digest').mockImplementation(async (algorithm, data) => {
+      if (armed) {
+        armed = false;
+        reached();
+        await gate;
+      }
+      return digest(algorithm, data);
+    });
+    return { held, release };
+  }
+
+  it('開機同步：回 stale，清掉的紀錄不會被寫回', async () => {
+    const w = fakeWorld({ permission: 'granted', uid: 'u1' });
+    const sub = trackedSub(w, 'https://fcm.googleapis.com/fcm/send/a');
+    writeWebPushRecord({ v: 1, uidHash: await hash32('u1'), endpointHash: await hash32(sub.endpoint), keyId: WEB_PUSH_VAPID_KEY_ID, reportedAt: 0 });
+    const hash = holdRecordHash(w);
+    const p = syncWebPushOnBoot('u1', w.deps);
+    await hash.held;
+    w.state.uid = null;
+    await dropForeignSubscription(null, w.deps);
+    expect(readWebPushRecord()).toBeNull();
+    hash.release();
+    await expect(p).resolves.toBe('stale');
+    expect(readWebPushRecord()).toBeNull();
+    expect(sub.unsubscribed).toBe(true);
+  });
+
+  it('開啟：沿用的訂閱也收回', async () => {
+    const w = fakeWorld({ permission: 'granted', uid: 'u1' });
+    const sub = trackedSub(w, 'https://fcm.googleapis.com/fcm/send/a');
+    const hash = holdRecordHash(w);
+    const p = enableWebPush('u1', w.deps);
+    await hash.held;
+    w.state.uid = null;
+    hash.release();
+    await expect(p).resolves.toBe('stale');
+    expect(readWebPushRecord()).toBeNull();
+    expect(sub.unsubscribed).toBe(true);
+  });
+
+  it('開啟：登記途中登出，沿用的訂閱也收回', async () => {
+    const w = fakeWorld({ permission: 'granted', uid: 'u1' });
+    const sub = trackedSub(w, 'https://fcm.googleapis.com/fcm/send/a');
+    const register = w.deps.register;
+    w.deps.register = async (req) => { await register(req); w.state.uid = null; };
+    await expect(enableWebPush('u1', w.deps)).resolves.toBe('stale');
+    expect(readWebPushRecord()).toBeNull();
+    expect(sub.unsubscribed).toBe(true);
+  });
+
+  it('開啟：回 stale、收回新建訂閱、不寫紀錄', async () => {
+    const w = fakeWorld({ permission: 'granted', uid: 'u1' });
+    const hash = holdRecordHash(w);
+    const p = enableWebPush('u1', w.deps);
+    await hash.held;
+    w.state.uid = null;
+    await dropForeignSubscription(null, w.deps);
+    hash.release();
+    await expect(p).resolves.toBe('stale');
+    expect(readWebPushRecord()).toBeNull();
+    expect(w.state.sub?.unsubscribed).toBe(true);
+  });
+});
+
+describe('開機同步失敗時的寫回', () => {
+  const EP = 'https://fcm.googleapis.com/fcm/send/a';
+  type Step = 'boot-read' | 'failed-precondition' | 'internal';
+
+  /** 指定步驟先扣住、放行後才失敗；boot-read 只有第一次讀 SW 註冊失敗。 */
+  async function startFailingBoot(step: Step) {
+    const w = fakeWorld({ permission: 'granted' });
+    trackedSub(w, EP);
+    await seedRecord(w, 'u1', EP, { reportedAt: 0 });
+    const gate = deferred<void>();
+    const held = deferred<void>();
+    const hold = async (): Promise<never> => {
+      held.resolve();
+      await gate.promise;
+      throw step === 'boot-read' ? new Error('read') : new WebPushCallError(step);
+    };
+    if (step === 'boot-read') {
+      const read = w.deps.getRegistration;
+      let first = true;
+      w.deps.getRegistration = async () => {
+        if (!first) return read();
+        first = false;
+        return hold();
+      };
+    } else {
+      w.deps.register = hold;
+    }
+    const result = syncWebPushOnBoot('u1', w.deps);
+    await held.promise;
+    return { w, result, fail: () => gate.resolve() };
+  }
+
+  it.each(['boot-read', 'failed-precondition', 'internal'] as const)('%s 進行中登出並清掉紀錄 → stale、不寫回', async (step) => {
+    const { w, result, fail } = await startFailingBoot(step);
+    w.state.uid = null;
+    await dropForeignSubscription(null, w.deps);
+    expect(readWebPushRecord()).toBeNull();
+    fail();
+    await expect(result).resolves.toBe('stale');
+    expect(readWebPushRecord()).toBeNull();
+  });
+
+  it('boot-read 失敗、沒有登出 → failed、照舊寫 failAt', async () => {
+    const { w, result, fail } = await startFailingBoot('boot-read');
+    fail();
+    await expect(result).resolves.toBe('failed');
+    expect(readWebPushRecord()?.failAt).toBe(w.state.now);
+  });
+});
+
 describe('登出前與畫面狀態', () => {
   const EP = 'https://fcm.googleapis.com/fcm/send/a';
 

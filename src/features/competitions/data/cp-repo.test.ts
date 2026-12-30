@@ -794,6 +794,17 @@ describe('第 3 步文件解析', () => {
     expect(standingFromDoc('not-a-standing', { rows: [] })).toBeNull();
   });
 
+  it('moreOverrides：讀出其他群的裁定；壞的、沒啟用的、成員重疊的略過', () => {
+    const ruling = (order: unknown, over = {}) => ({ enabled: true, by: null, at: 1, decidedAt: 2, reason: '裁定', method: 'host', order, ...over });
+    const read = (moreOverrides: unknown) => standingFromDoc('dv_1__group__A', { manualOverride: ruling(['b', 'a']), moreOverrides, rows: [] });
+    expect(read([ruling(['d', 'c'])])?.moreOverrides).toEqual([{ method: 'host', reason: '裁定', at: 2, order: ['d', 'c'] }]);
+    expect(read([ruling(['d', 'c'])])?.manualOverride?.order).toEqual(['b', 'a']);
+    for (const bad of ['x', [null, 7, {}], [ruling('dc')], [ruling(['d'])], [ruling(['d', 'c'], { enabled: false })], [ruling(['a', 'c'])]]) {
+      expect(read(bad)?.moreOverrides).toBeUndefined();
+    }
+    expect(read(undefined)?.moreOverrides).toBeUndefined();
+  });
+
   it('manualOverride 在 enabled 為 true 時留下方式、原因、時間', () => {
     expect(standingFromDoc('dv_1__group__A', {
       manualOverride: { enabled: true, by: 'uid_host', at: 1, reason: '手排', method: 'host' },

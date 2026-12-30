@@ -13,6 +13,7 @@ import {
   ReportCallError,
   listReportEntries,
   listReportTargets,
+  resetReportedProfile,
   resolveReport,
 } from './reports-data';
 
@@ -111,5 +112,24 @@ describe('錯誤只帶錯誤碼', () => {
       expect((err as Error).message).toBe('REPORT_FAILED');
       expect(Object.keys(err as object)).not.toContain('cause');
     }
+  });
+});
+
+describe('重設暱稱與頭像（對 FC functions/moderation-profile-reset.js）', () => {
+  it('只帶 reportTargetId；filesDeleted 明確為 true 才算刪完', async () => {
+    h.callFn.mockResolvedValueOnce({ ok: true, filesDeleted: true });
+    expect(await resetReportedProfile(TID)).toEqual({ filesDeleted: true });
+    expect(h.callFn.mock.calls).toEqual([['resetReportedProfile', { reportTargetId: TID }]]);
+    h.callFn.mockResolvedValueOnce({ ok: true, filesDeleted: false });
+    expect(await resetReportedProfile(TID)).toEqual({ filesDeleted: false });
+    h.callFn.mockResolvedValueOnce({ ok: true });
+    expect(await resetReportedProfile(TID)).toEqual({ filesDeleted: false });
+  });
+
+  it('形狀不對當失敗；伺服器錯誤碼照帶', async () => {
+    h.callFn.mockResolvedValueOnce(null);
+    expect(await codeOf(resetReportedProfile(TID))).toBe('REPORT_FAILED');
+    h.callFn.mockRejectedValueOnce(new CallableError('functions/failed-precondition', 'x', { code: 'RESET_NOT_ALLOWED' }));
+    expect(await codeOf(resetReportedProfile(TID))).toBe('RESET_NOT_ALLOWED');
   });
 });

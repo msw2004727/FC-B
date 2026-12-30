@@ -24,14 +24,18 @@ describe('季節裝飾延後載入', () => {
     expect(src).not.toMatch(STATIC_IMPORT('seasonal-gate'));
     expect(src).not.toMatch(STATIC_IMPORT('XmasDeco'));
   });
-  it('閘門不靜態 import 裝飾', () => {
+  it.each(['xmas/XmasDeco', 'newyear/NewYearDeco', 'fx/SnowLayer', 'fx/FireworksLayer'])('閘門不靜態 import %s，只動態載入', (m) => {
     const src = read('../features/seasonal/seasonal-gate.ts');
-    expect(src).not.toMatch(STATIC_IMPORT('XmasDeco'));
-    expect(src).toContain("import('./xmas/XmasDeco')");
+    expect(src).not.toMatch(STATIC_IMPORT(m));
+    expect(src).toContain(`import('./${m}')`);
   });
-  it('裝飾層不吃點擊、減少動態效果時燈不閃', () => {
+  it('裝飾層不吃點擊、減少動態效果時燈不閃、摩天輪不轉', () => {
     const css = read('../features/seasonal/xmas/xmas-deco.css');
-    expect(css).toMatch(/\.xd\s*\{[^}]*pointer-events:\s*none/);
+    expect(read('../features/seasonal/fx/seasonal-base.css')).toMatch(/\.xd\s*\{[^}]*pointer-events:\s*none/);
     expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.xd-tw\s*\{\s*animation:\s*none/);
+    const ny = read('../features/seasonal/newyear/newyear-deco.css');
+    expect(ny).toMatch(/\.ny\s*\{[^}]*pointer-events:\s*none/);
+    expect(ny).toMatch(/@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.ny-ferris > \.ny-wheel\s*\{\s*animation:\s*none/);
+    expect(read('../features/seasonal/fx/fireworks-layer.css')).toMatch(/\.ny-fw\s*\{[^}]*pointer-events:\s*none/);
   });
 });

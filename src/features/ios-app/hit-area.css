@@ -1,0 +1,16 @@
+/* iPhone App 內：畫面高度不到 44px 的按鈕，外觀不變、可按範圍加高到 44px。只隨 bridge.ts 載入。 */
+.detail-toolbar-btn[data-detail-action='calendar'],
+#home-next-activity [data-home-next-action='calendar'] {
+  position: relative;
+}
+
+.detail-toolbar-btn[data-detail-action='calendar']::after,
+#home-next-activity [data-home-next-action='calendar']::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  right: 0;
+  left: 0;
+  height: 44px;
+  transform: translateY(-50%);
+}

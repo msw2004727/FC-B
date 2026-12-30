@@ -1,3 +1,4 @@
+import { useIosAppSignIn } from '@/features/ios-login/ios-entry.testkit';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -134,4 +135,21 @@ describe('ContactOwnerEntry', () => {
     const gate = Object.entries(guarded).find(([file]) => file.endsWith('ContactOwnerGate.tsx'))?.[1] ?? '';
     expect(gate).toContain("import('./ContactOwnerEntry')");
   });
+});
+
+it('iOS App：未登入點浮球 → 開登入框、不走 LIFF', async () => {
+  const ios = await useIosAppSignIn();
+  mocks.signIn.mockImplementation(ios.signIn);
+  render(<ContactOwnerEntry signedIn={false} />);
+  fireEvent.click(screen.getByRole('button', { name: '聯繫站長' }));
+  await ios.expectSheetRequested();
+  ios.stop();
+});
+
+it('登入後不重整就變會員：浮球改開彈窗', async () => {
+  const view = render(<ContactOwnerEntry signedIn={false} />);
+  view.rerender(<ContactOwnerEntry signedIn />);
+  fireEvent.click(screen.getByRole('button', { name: '聯繫站長' }));
+  await waitFor(() => expect(loader.calls).toBe(1));
+  expect(mocks.signIn).not.toHaveBeenCalled();
 });

@@ -1,0 +1,151 @@
+/* iOS App 登入框（跟著登入框分塊載入，不進入口）。
+   共用 Modal 只用它的行為（最上層、焦點、返回鍵、鎖捲動）；外框收掉，畫面沿用網站登入提示框。 */
+.ui-modal.ios-login {
+  background: transparent;
+}
+
+.ui-modal.ios-login > .ui-modal__panel,
+.ui-modal.ios-login > .ui-modal__panel > .ui-modal__body {
+  display: contents;
+}
+
+.ui-modal.ios-login > .ui-modal__panel > .ui-modal__header {
+  display: none;
+  /* 共用 Modal 找可聚焦元件時只看元件本身的樣式；visibility 會繼承，藏起來的 ✕ 才不會被算進焦點順序 */
+  visibility: hidden;
+}
+
+/* 全站行高會讓「取消」比同意稿高 5px，這裡回到同意稿的高度 */
+.ios-login #mobile-line-login-hint-modal .line-login-hint-cancel {
+  line-height: normal;
+}
+
+/* 點擊範圍至少 44px：只放大可按區域，版面不動 */
+.ios-login #mobile-line-login-hint-modal .modal-close,
+.ios-login #mobile-line-login-hint-modal .line-login-hint-cancel {
+  position: relative;
+}
+
+.ios-login #mobile-line-login-hint-modal .modal-close::after,
+.ios-login #mobile-line-login-hint-modal .line-login-hint-cancel::after {
+  content: '';
+  position: absolute;
+  inset: calc(var(--space-2) * -1);
+}
+
+/* 等待中的圈見 action-ring.css 的 .action-ring-spin。
+   等待文字的位置平常就留著，出現時下面的「取消」不會往下跳；減少動態時不轉，靠這行字 */
+.ios-login .ios-login-wait {
+  min-height: 1.5em;
+  margin: var(--space-2) 0 0;
+  color: var(--text-primary);
+  font-size: .85rem;
+  font-weight: 600;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.ios-login #mobile-line-login-hint-modal .line-login-hint-note.is-waiting {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+/* 其中一顆登入中：另一顆和審查登入變灰，看得出不能按（站長 2026-12-28）。Apple 官方圖檔不換，整顆一起變淡。 */
+.ios-login #mobile-line-login-hint-modal .line-login-hint-open:disabled[aria-busy='false'],
+.ios-login #mobile-line-login-hint-modal .rv-hint-link:disabled {
+  filter: grayscale(1);
+  opacity: .35;
+  cursor: default;
+}
+
+/* 減少動態時沒有進度環，用半透明表示進行中 */
+.ios-login #mobile-line-login-hint-modal .line-login-hint-open[aria-busy='true']:not(.action-ring-btn) {
+  opacity: .6;
+}
+
+.ios-login .ios-login-error {
+  margin: var(--space-3) 0 0;
+  color: #b42318;
+  font-size: .85rem;
+  font-weight: 600;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.ios-login .ios-login-error span:not(.ios-phrase) {
+  margin-left: var(--space-1);
+  font-size: .72rem;
+  font-weight: 500;
+  opacity: .75;
+}
+
+[data-theme='dark'] .ios-login .ios-login-error {
+  color: #fda29b;
+}
+
+.ios-login .ios-phrase {
+  display: inline-block;
+}
+
+/* Apple 登入鈕：和 LINE 同寬同高同圓角；淺色畫面黑底、深色畫面白底（Apple 規範的兩種） */
+.ios-login #mobile-line-login-hint-modal .line-login-hint-open.ios-apple,
+.ios-login #mobile-line-login-hint-modal .line-login-hint-open.ios-apple:hover,
+.ios-login #mobile-line-login-hint-modal .line-login-hint-open.ios-apple:active {
+  background: #000;
+  color: #fff;
+  box-shadow: none;
+}
+
+[data-theme='dark'] .ios-login #mobile-line-login-hint-modal .line-login-hint-open.ios-apple,
+[data-theme='dark'] .ios-login #mobile-line-login-hint-modal .line-login-hint-open.ios-apple:hover,
+[data-theme='dark'] .ios-login #mobile-line-login-hint-modal .line-login-hint-open.ios-apple:active {
+  background: #fff;
+  color: #000;
+}
+
+/* Apple 規範：字級是按鈕高度的 43%（44px → 19px）。登入框的 LINE 跟著同大，兩顆才一致；只有 LINE 時不變。 */
+.ios-login #mobile-line-login-hint-modal :not(.ios-choice) > .line-login-hint-open.ios-apple,
+.ios-login #mobile-line-login-hint-modal .line-login-hint-open:has(~ .line-login-hint-or) {
+  font-size: 19px;
+}
+
+/* Apple 產生的按鈕圖：底色和按鈕相同，原尺寸置中，不縮放不裁切 */
+.ios-login .ios-apple-image {
+  flex: none;
+  width: 280px;
+  height: 44px;
+  margin-block: -.55rem;
+  border-radius: 12px; /* 320 寬時圖幾乎貼齊按鈕邊，四角跟著按鈕圓；只收掉同色的底 */
+  opacity: 1; /* 不跟全站圖片淡入：文字收掉時圖要已經看得到 */
+  transition: none;
+}
+
+.ios-login .ios-apple-image.is-waiting,
+.ios-login .ios-apple-text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.ios-login .ios-choice-text {
+  margin: 0 0 var(--space-4);
+  color: var(--text-primary);
+  font-size: .9rem;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.ios-login .ios-choice .ios-apple {
+  margin-top: var(--space-3);
+}
+
+.ios-login .ios-login-old {
+  margin: var(--space-2) 0 var(--space-1);
+  color: var(--text-primary);
+  font-size: .95rem;
+  line-height: 1.5;
+  text-align: center;
+}

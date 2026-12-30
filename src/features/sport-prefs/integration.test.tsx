@@ -24,7 +24,6 @@ vi.mock('@/features/sport-prefs/i18n', () => ({
     if (key === 'limit') return '已達上限';
     return key;
   },
-  sportName: (_t: unknown, key: string) => key,
 }));
 vi.mock('@/ui/AppConfirm', () => ({ appConfirm: confirmMock }));
 vi.mock('@/ui/Toast', () => ({ toast: { show: vi.fn() } }));
@@ -71,7 +70,7 @@ describe('運動喜好整合', () => {
   it('開關開時個人資料顯示標籤與喜好通知＋', () => {
     const { container } = render(<LegacyProfileInfoCard uid="u1" profile={makeProfile()} onSaved={vi.fn()} embedded />);
     const shown = document.getElementById('profile-info-display')!;
-    expect(shown.textContent).toContain('basketball');
+    expect(shown.textContent).toContain('籃球');
     expect(shown.textContent).toContain('喜好通知＋');
     expect(container.querySelector('#profile-sports')).toBeTruthy();
   });

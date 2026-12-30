@@ -5,6 +5,7 @@ vi.mock('./update-prompt-fx', () => {
 });
 
 import { setLocale } from '@/i18n/i18n';
+import source from './reload-safety.ts?raw';
 import { UPDATE_PROMPT_OPEN_CLASS, _resetReloadSafetyForTest, showSwReloadPrompt } from './reload-safety';
 
 // UPD-3P：提示框文字改走 t()，先載入 zh-TW 字典；備用外觀改單行、拿掉說明行（測試同步更新）。
@@ -17,6 +18,11 @@ afterAll(() => {
 });
 
 describe('showSwReloadPrompt 特效載入失敗', () => {
+  // 單元測試沒有 Vite 的預載包裝，測不到「失敗被吞掉」；真頁面測過，這裡只守住寫法。
+  it('特效檔的失敗處理寫在 then 的第二個參數，後面不接 .catch()', () => {
+    expect(source).toMatch(/import\('\.\/update-prompt-fx'\)\.then\(\(m\) => \{[\s\S]*?\n {2}\}, showPlain\);/);
+  });
+
   afterEach(() => {
     _resetReloadSafetyForTest();
     document.body.innerHTML = '';
@@ -92,5 +98,35 @@ describe('showSwReloadPrompt 特效載入失敗', () => {
     });
     (prompt?.querySelector('[data-sw-reload-later]') as HTMLButtonElement).click();
     expect(document.getElementById('sw-reload-deferred-prompt')).toBeNull();
+  });
+
+  it('有內嵌段時改由它套外觀，按鈕照常可用；它丟錯時留最簡外觀', async () => {
+    const win = window as { __fcbBar?: (el: HTMLElement) => void };
+    const bar = vi.fn((el: HTMLElement) => { el.className = 'sw-reload-fx'; el.style.cssText = ''; });
+    win.__fcbBar = bar;
+    try {
+      const reload = vi.fn();
+      showSwReloadPrompt(reload, 'x', { chunk: true });
+      const prompt = document.getElementById('sw-reload-deferred-prompt') as HTMLElement;
+      await vi.waitFor(() => {
+        expect(prompt.style.opacity).toBe('1');
+      });
+      expect(bar).toHaveBeenCalledExactlyOnceWith(prompt);
+      expect(prompt.textContent).toBe('載入失敗重新載入稍後');
+      (prompt.querySelector('[data-sw-reload-now]') as HTMLButtonElement).click();
+      expect(reload).toHaveBeenCalledTimes(1);
+
+      win.__fcbBar = () => { throw new Error('x'); };
+      showSwReloadPrompt(reload, 'x');
+      const plain = document.getElementById('sw-reload-deferred-prompt') as HTMLElement;
+      await vi.waitFor(() => {
+        expect(plain.style.opacity).toBe('1');
+      });
+      expect(plain.style.background).toBe('rgb(17, 24, 39)');
+      (plain.querySelector('[data-sw-reload-now]') as HTMLButtonElement).click();
+      expect(reload).toHaveBeenCalledTimes(2);
+    } finally {
+      delete win.__fcbBar;
+    }
   });
 });

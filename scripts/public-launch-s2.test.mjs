@@ -28,7 +28,8 @@ describe('私人路徑 _headers（I-01 S3）', () => {
     expect(config).toContain("from './src/core/route-meta.ts'");
     expect(config).toContain('...NOINDEX_HEADER_PATHS.flatMap((path) => [');
     expect(config).toContain("'  X-Robots-Tag: noindex',");
-    expect(config).toContain('enabled ? [...INTERNAL_TEST_HEADERS, ...COMMON_HEADERS] : COMMON_HEADERS');
+    // 內測段（或只有 /*）在前、共同段在後：後面的規則才蓋得過 /* 的 no-cache。
+    expect(config).toContain("const lines = [...(enabled ? INTERNAL_TEST_HEADERS : ['/*']), `  Content-Security-Policy: ${FRAME_POLICY}`, ...COMMON_HEADERS];");
 
     const robotsLine = config.indexOf("'  X-Robots-Tag: noindex',");
     const cacheLine = config.lastIndexOf("'  Cache-Control: public, max-age=86400'");

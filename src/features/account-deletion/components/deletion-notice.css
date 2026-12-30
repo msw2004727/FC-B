@@ -1,0 +1,9 @@
+/* 首頁刪除完成卡片：外框、底色、按鈕沿用「加到手機桌面」卡片。 */
+.legacy-ui .home-shortcut-card.home-deleted-card { padding: var(--space-3); }
+.home-deleted-card svg { flex: none; width: 32px; height: 32px; color: var(--color-success-fg); }
+.home-deleted-tx { flex: 1; min-width: 0; }
+.home-deleted-tx strong { display: block; font-size: var(--font-size-body); line-height: 1.4; font-weight: 600; color: var(--text-primary); }
+.home-deleted-tx span { display: block; font-size: var(--font-size-body-sm); line-height: 1.4; color: var(--text-secondary); }
+/* 按鈕外觀 34px，點擊範圍上下各補 5px 到 44px。 */
+.legacy-ui .home-deleted-card .home-shortcut-go { position: relative; }
+.legacy-ui .home-deleted-card .home-shortcut-go::after { content: ''; position: absolute; inset: -5px 0; }

@@ -456,6 +456,55 @@ describe('T4 第 2 次先清快取', () => {
     expect(h.reload).toHaveBeenCalledTimes(1);
   });
 
+  function secondAttempt(opts: Partial<Parameters<typeof startAt>[0]>) {
+    const session = memory();
+    session.setItem(RELOAD_KEY, JSON.stringify({ m: MIN, n: 1, t: Date.now() - 60_000 }));
+    return startAt({ session, path: '/', ...opts });
+  }
+
+  it('清快取期間進入簽到頁：不重載也不跳提示，離開後才重載，次數與清快取不重來', async () => {
+    const h = secondAttempt({ disableSw: async () => { window.history.pushState(null, '', '/checkin'); } });
+    await advance(10_000);
+    expect(h.reload).not.toHaveBeenCalled();
+    expect(promptEl()).toBeNull();
+    window.history.pushState(null, '', '/');
+    await advance(3_000);
+    expect(h.reload).toHaveBeenCalledTimes(1);
+    expect(h.disableSw).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(h.session?.getItem(RELOAD_KEY) ?? '')).toMatchObject({ n: 2 });
+    expect(JSON.parse(h.local?.getItem(GUARD_KEY) ?? '')).toMatchObject({ n: 1 });
+  });
+
+  it('清快取期間開了非主頁：只跳一個提示，按現在更新就重載', async () => {
+    const h = secondAttempt({ disableSw: async () => { window.history.pushState(null, '', '/admin/users'); } });
+    await advance(10_000);
+    expect(h.reload).not.toHaveBeenCalled();
+    expect(document.querySelectorAll('#sw-reload-deferred-prompt')).toHaveLength(1);
+    promptEl()?.querySelector<HTMLButtonElement>('[data-sw-reload-now]')?.click();
+    await advance(10);
+    expect(h.reload).toHaveBeenCalledTimes(1);
+    expect(h.disableSw).toHaveBeenCalledTimes(1);
+  });
+
+  it('清快取期間斷線：等連上線才重載', async () => {
+    let online = true;
+    const h = secondAttempt({ online: () => online, disableSw: async () => { online = false; } });
+    await advance(10_000);
+    expect(h.reload).not.toHaveBeenCalled();
+    online = true;
+    window.dispatchEvent(new Event('online'));
+    await advance(10);
+    expect(h.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('第 2 次由使用者按下更新：清完快取照樣重載，不再問一次', async () => {
+    const h = secondAttempt({ path: '/admin/users' });
+    promptEl()?.querySelector<HTMLButtonElement>('[data-sw-reload-now]')?.click();
+    await advance(10);
+    expect(h.disableSw).toHaveBeenCalledTimes(1);
+    expect(h.reload).toHaveBeenCalledTimes(1);
+  });
+
   it('跨分頁上限到了只跳提示時回報一次原因', () => {
     const local = memory();
     local.setItem(GUARD_KEY, JSON.stringify({ m: MIN, n: 6 }));

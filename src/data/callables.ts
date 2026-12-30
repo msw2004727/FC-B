@@ -18,6 +18,8 @@ import type {
   AccountDeletionAdminResponse,
   AccountDeletionSelfRequest,
   AccountDeletionSelfResponse,
+  AccountDeletionStatusLookupRequest,
+  AccountDeletionStatusLookupResponse,
   AdjustEventCapacityRequest,
   AdjustEventCapacityResponse,
   AdjustExpRequest,
@@ -38,10 +40,14 @@ import type {
   CancelCourseEnrollmentResponse,
   CancelRegistrationRequest,
   CancelRegistrationResponse,
+  CheckPublicTextRequest,
+  CheckPublicTextResponse,
   ClearLateCancelRedRequest,
   ClearLateCancelRedResponse,
   CommitIdentitySettingsRequest,
   CommitIdentitySettingsResponse,
+  CommitMainIdentityAvatarRequest,
+  CommitMainIdentityAvatarResponse,
   CommitSecondaryIdentityAvatarRequest,
   CommitSecondaryIdentityAvatarResponse,
   ConfirmEventAttendanceRequest,
@@ -70,6 +76,8 @@ import type {
   ForceDemoteToWaitlistResponse,
   ForcePromoteWaitlistRequest,
   ForcePromoteWaitlistResponse,
+  GetDashboardRangeRequest,
+  GetDashboardRangeResponse,
   GetEduStudentAttendanceOverviewRequest,
   GetEduStudentAttendanceOverviewResponse,
   GetPmAuditConversationRequest,
@@ -80,6 +88,10 @@ import type {
   GetPrivateMessageSettingsResponse,
   IncrementEventViewCountRequest,
   IncrementEventViewCountResponse,
+  IosAppConsentRequest,
+  IosAppConsentResponse,
+  IosPushDeviceRequest,
+  IosPushDeviceResponse,
   IssueQaTestTokenRequest,
   IssueQaTestTokenResponse,
   IssueReviewerTokenRequest,
@@ -126,6 +138,8 @@ import type {
   RepairActivityRecordsManualResponse,
   RepairCompanionAttendanceRecordsRequest,
   RepairCompanionAttendanceRecordsResponse,
+  ResetReportedProfileRequest,
+  ResetReportedProfileResponse,
   ResolveReportRequest,
   ResolveReportResponse,
   ReviewTeamJoinRequest,
@@ -138,6 +152,8 @@ import type {
   SaveEduCourseSelfLeaveResponse,
   SaveEduSessionAttendanceChangesRequest,
   SaveEduSessionAttendanceChangesResponse,
+  SavePermissionConfigRequest,
+  SavePermissionConfigResponse,
   SaveRealtimeConfigRequest,
   SaveRealtimeConfigResponse,
   SearchPmAuditUsersRequest,
@@ -188,6 +204,7 @@ import { moduleLoadFailedError } from '@/core/module-load-error';
 export interface CallableMap {
   accountDeletionAdmin: { req: AccountDeletionAdminRequest; res: AccountDeletionAdminResponse };
   accountDeletionSelf: { req: AccountDeletionSelfRequest; res: AccountDeletionSelfResponse };
+  accountDeletionStatusLookup: { req: AccountDeletionStatusLookupRequest; res: AccountDeletionStatusLookupResponse };
   adjustEventCapacity: { req: AdjustEventCapacityRequest; res: AdjustEventCapacityResponse };
   adjustExp: { req: AdjustExpRequest; res: AdjustExpResponse };
   adjustTeamReservation: { req: AdjustTeamReservationRequest; res: AdjustTeamReservationResponse };
@@ -198,11 +215,16 @@ export interface CallableMap {
   calcNoShowCountsManual: { req: CalcNoShowCountsManualRequest; res: CalcNoShowCountsManualResponse };
   cancelCourseEnrollment: { req: CancelCourseEnrollmentRequest; res: CancelCourseEnrollmentResponse };
   cancelRegistration: { req: CancelRegistrationRequest; res: CancelRegistrationResponse };
+  checkPublicText: { req: CheckPublicTextRequest; res: CheckPublicTextResponse };
   clearLateCancelRed: { req: ClearLateCancelRedRequest; res: ClearLateCancelRedResponse };
   commitIdentitySettings: { req: CommitIdentitySettingsRequest; res: CommitIdentitySettingsResponse };
   confirmEventAttendance: {
     req: ConfirmEventAttendanceRequest;
     res: ConfirmEventAttendanceResponse;
+  };
+  commitMainIdentityAvatar: {
+    req: CommitMainIdentityAvatarRequest;
+    res: CommitMainIdentityAvatarResponse;
   };
   commitSecondaryIdentityAvatar: {
     req: CommitSecondaryIdentityAvatarRequest;
@@ -232,6 +254,7 @@ export interface CallableMap {
   };
   forceDemoteToWaitlist: { req: ForceDemoteToWaitlistRequest; res: ForceDemoteToWaitlistResponse };
   forcePromoteWaitlist: { req: ForcePromoteWaitlistRequest; res: ForcePromoteWaitlistResponse };
+  getDashboardRange: { req: GetDashboardRangeRequest; res: GetDashboardRangeResponse };
   getEduStudentAttendanceOverview: {
     req: GetEduStudentAttendanceOverviewRequest;
     res: GetEduStudentAttendanceOverviewResponse;
@@ -246,6 +269,8 @@ export interface CallableMap {
     req: IncrementEventViewCountRequest;
     res: IncrementEventViewCountResponse;
   };
+  iosAppConsent: { req: IosAppConsentRequest; res: IosAppConsentResponse };
+  iosPushDevice: { req: IosPushDeviceRequest; res: IosPushDeviceResponse };
   issueQaTestToken: { req: IssueQaTestTokenRequest; res: IssueQaTestTokenResponse };
   issueReviewerToken: { req: IssueReviewerTokenRequest; res: IssueReviewerTokenResponse };
   lineLoginHandoff: { req: LineLoginHandoffRequest; res: LineLoginHandoffResponse };
@@ -301,6 +326,7 @@ export interface CallableMap {
     req: RepairCompanionAttendanceRecordsRequest;
     res: RepairCompanionAttendanceRecordsResponse;
   };
+  resetReportedProfile: { req: ResetReportedProfileRequest; res: ResetReportedProfileResponse };
   resolveReport: { req: ResolveReportRequest; res: ResolveReportResponse };
   reviewTeamJoin: { req: ReviewTeamJoinRequest; res: ReviewTeamJoinResponse };
   runUidHealthCheck: { req: RunUidHealthCheckRequest; res: RunUidHealthCheckResponse };
@@ -313,6 +339,7 @@ export interface CallableMap {
     req: SaveEduSessionAttendanceChangesRequest;
     res: SaveEduSessionAttendanceChangesResponse;
   };
+  savePermissionConfig: { req: SavePermissionConfigRequest; res: SavePermissionConfigResponse };
   saveRealtimeConfig: { req: SaveRealtimeConfigRequest; res: SaveRealtimeConfigResponse };
   saveSportPrefs: { req: SaveSportPrefsRequest; res: SaveSportPrefsResponse };
   searchPmAuditUsers: { req: SearchPmAuditUsersRequest; res: SearchPmAuditUsersResponse };

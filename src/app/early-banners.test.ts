@@ -248,12 +248,12 @@ describe('內嵌 script：連線目標條件與 canUseBannersRest() 一致', () 
 const itemOk = { id: 'b1', _docId: 'b1', status: 'active', title: 't', image: GOOD_IMAGE };
 
 function sectionJson(over: Record<string, unknown> = {}, items: unknown[] = [itemOk]): string {
-  return JSON.stringify({ v: 1, appVersion: APP_VERSION, savedAt: NOW - 1000, items, ...over });
+  return JSON.stringify({ v: HOME_SNAPSHOT_FORMAT_V, appVersion: APP_VERSION, savedAt: NOW - 1000, items, ...over });
 }
 /** 剛好 HOME_SNAPSHOT_MAX_CHARS（或指定長度）字元的有效快照 JSON（用標題欄位補長；標題超長只會被投影丟掉，橫幅仍有效）。 */
 function sectionOfLength(length: number): string {
-  const base = JSON.stringify({ v: 1, appVersion: APP_VERSION, savedAt: NOW - 1000, items: [{ ...itemOk, title: '' }] });
-  return JSON.stringify({ v: 1, appVersion: APP_VERSION, savedAt: NOW - 1000, items: [{ ...itemOk, title: 'x'.repeat(length - base.length) }] });
+  const base = JSON.stringify({ v: HOME_SNAPSHOT_FORMAT_V, appVersion: APP_VERSION, savedAt: NOW - 1000, items: [{ ...itemOk, title: '' }] });
+  return JSON.stringify({ v: HOME_SNAPSHOT_FORMAT_V, appVersion: APP_VERSION, savedAt: NOW - 1000, items: [{ ...itemOk, title: 'x'.repeat(length - base.length) }] });
 }
 
 interface SnapshotCase {
@@ -1026,8 +1026,10 @@ describe('Service Worker 與 CSP', () => {
   function cspProblems(name: string, text: string): string[] {
     if (!/Content-Security-Policy/i.test(text)) return [];
     const problems: string[] = [];
-    if (!/connect-src[^;\n]*https:\/\/firestore\.googleapis\.com/.test(text)) problems.push(`${name}：CSP 沒有放行 connect-src https://firestore.googleapis.com`);
-    if (!/img-src[^;\n]*https:\/\/firebasestorage\.googleapis\.com/.test(text)) problems.push(`${name}：CSP 沒有放行 img-src https://firebasestorage.googleapis.com`);
+    // 只管內嵌的政策（frame-src、frame-ancestors）沒有 default-src，連線與圖片不受限，不必列來源。
+    const limits = (directive: string): boolean => new RegExp(`(default|${directive})-src`).test(text);
+    if (limits('connect') && !/connect-src[^;\n]*https:\/\/firestore\.googleapis\.com/.test(text)) problems.push(`${name}：CSP 沒有放行 connect-src https://firestore.googleapis.com`);
+    if (limits('img') && !/img-src[^;\n]*https:\/\/firebasestorage\.googleapis\.com/.test(text)) problems.push(`${name}：CSP 沒有放行 img-src https://firebasestorage.googleapis.com`);
     return problems;
   }
 
@@ -1052,7 +1054,8 @@ describe('Service Worker 與 CSP', () => {
   it('CSP 檢查本身有鑑別力：有 CSP 沒放行會報、放行了不報、沒有 CSP 不報', () => {
     expect(cspProblems('x', "Content-Security-Policy: default-src 'self'")).toHaveLength(2);
     expect(cspProblems('x', "Content-Security-Policy: connect-src 'self' https://firestore.googleapis.com; img-src 'self'")).toHaveLength(1);
-    expect(cspProblems('x', "Content-Security-Policy: img-src 'self' https://firebasestorage.googleapis.com")).toHaveLength(1);
+    expect(cspProblems('x', "Content-Security-Policy: default-src 'self'; img-src 'self' https://firebasestorage.googleapis.com")).toHaveLength(1);
+    expect(cspProblems('x', "Content-Security-Policy: frame-ancestors 'self'; frame-src 'self'")).toEqual([]);
     expect(
       cspProblems('x', "Content-Security-Policy: default-src 'self'; connect-src 'self' https://firestore.googleapis.com; img-src 'self' data: https://firebasestorage.googleapis.com"),
     ).toEqual([]);

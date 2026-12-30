@@ -1,9 +1,13 @@
 import type { JSX } from 'preact';
-import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { on } from '@/core/events';
+import { pushOverlay } from '@/core/overlay-back';
 import type { AuthUser } from '@/data/auth';
 import { useUserRoles } from '@/data/user-roles';
 import { toast } from '@/ui/Toast';
+import type { AppWindow } from '@/features/ios-app/types';
+import { lt } from '@/i18n/i18n';
+import { loginColors, loginLabel } from '@/ui/LoginFace';
 import { buildIdentityQrPayload, renderQrToCanvas } from '../../data/qr';
 import { useViewer } from '../../data/viewer';
 import './profile-modal-glass.css';
@@ -32,6 +36,10 @@ interface NavigatorWithWakeLock {
 const QR_SIZE_PX = 270;
 const CACHE_KEY_UID = 'shub_qr_uid';
 const CACHE_KEY_DATA = 'shub_qr_data';
+
+/** iPhone App 有功能通道（舊版 App、瀏覽器、LINE、Android 都沒有）。 */
+const hasAppChannel = (): boolean =>
+  Boolean((window as AppWindow).webkit?.messageHandlers?.toosterxApp);
 
 function canViewRawUidRole(role: string | undefined): boolean {
   return role === 'admin' || role === 'super_admin';
@@ -84,7 +92,7 @@ export function UidQrModal({
   loginPending = false,
   defaultOpen = false,
 }: UidQrModalProps = {}): JSX.Element {
-  const [open, setOpen] = useState(defaultOpen);
+  const [open, setOpen] = useState(() => defaultOpen && !hasAppChannel());
   const viewer = useViewer();
   // ASSUMPTION: 若 App 有傳 user，以 user.uid 為準（登出時立即為 null）；未傳時使用 viewer.uid。
   const effectiveUid = (user !== undefined ? user?.uid : viewer.uid) ?? null;
@@ -99,11 +107,41 @@ export function UidQrModal({
   const [qrStatus, setQrStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
   const [cachedDataUrl, setCachedDataUrl] = useState<string | null>(null);
 
-  useEffect(() => {
-    return on('qr:open', () => {
+  // App 會原生 QR 就交給它（離線也看得到）；開不了才開這個彈窗。
+  const uidRef = useRef(uid);
+  uidRef.current = uid;
+  const asking = useRef(false);
+  const requestOpen = useCallback((): void => {
+    const id = uidRef.current;
+    if (!id || !hasAppChannel()) {
       setOpen(true);
-    });
+      return;
+    }
+    if (asking.current) return;
+    asking.current = true;
+    void import('@/features/ios-app/bridge')
+      .then((bridge) => bridge.showNativeQr(id))
+      .catch(() => false)
+      .then((shown) => {
+        asking.current = false;
+        if (!shown) setOpen(true);
+      });
   }, []);
+
+  useEffect(() => {
+    // 第一次由延遲外殼帶 defaultOpen 掛載：App 內也要先問原生
+    if (defaultOpen && hasAppChannel()) requestOpen();
+    return on('qr:open', requestOpen);
+  }, []);
+
+  // 返回鍵先關彈窗。
+  useLayoutEffect(() => {
+    if (!open) return undefined;
+    return pushOverlay(() => {
+      setOpen(false);
+      return true;
+    });
+  }, [open]);
 
   // U-005：彈窗開啟時用 Screen Wake Lock 防止螢幕熄滅；不支援或失敗時靜默略過。
   useEffect(() => {
@@ -158,7 +196,7 @@ export function UidQrModal({
 
     const canvas = document.createElement('canvas');
     canvas.setAttribute('role', 'img');
-    canvas.setAttribute('aria-label', showRawUid ? '我的 UID QR Code' : '我的簽到 QR Code');
+    canvas.setAttribute('aria-label', showRawUid ? lt('我的 UID QR Code') : lt('我的簽到 QR Code'));
 
     Promise.resolve()
       .then(() => renderQrToCanvas(canvas, buildIdentityQrPayload(uid)))
@@ -206,13 +244,13 @@ export function UidQrModal({
       navigator.clipboard
         .writeText(uid)
         .then(() => {
-          toast.show({ message: 'UID 已複製到剪貼簿', tone: 'success' });
+          toast.show({ message: lt('UID 已複製到剪貼簿'), tone: 'success' });
         })
         .catch(() => {
-          toast.show({ message: '複製失敗，請手動複製', tone: 'error' });
+          toast.show({ message: lt('複製失敗，請手動複製'), tone: 'error' });
         });
     } else {
-      toast.show({ message: '複製失敗，請手動複製', tone: 'error' });
+      toast.show({ message: lt('複製失敗，請手動複製'), tone: 'error' });
     }
   }, [uid]);
 
@@ -227,7 +265,7 @@ export function UidQrModal({
       .catch(() => undefined);
   }, [loginPending, onLogin]);
 
-  const titleText = showRawUid ? '我的 UID QR Code' : '我的簽到 QR Code';
+  const titleText = showRawUid ? lt('我的 UID QR Code') : lt('我的簽到 QR Code');
 
   return (
     <div class="legacy-ui legacy-chrome">
@@ -255,7 +293,7 @@ export function UidQrModal({
         >
           <button
             type="button"
-            aria-label="關閉"
+            aria-label={lt('關閉')}
             class="uid-qr-close"
             style="position:absolute;top:.5rem;right:.7rem;border:none;cursor:pointer"
             onClick={handleClose}
@@ -270,15 +308,15 @@ export function UidQrModal({
             {!uid ? (
               <div style="padding:.5rem 0">
                 <div style="font-size:.82rem;color:var(--text-muted);margin-bottom:.9rem">
-                  登入後即可顯示簽到 QR Code
+                  {lt('登入後即可顯示簽到 QR Code')}
                 </div>
                 <button
                   type="button"
                   disabled={loginPending}
                   onClick={handleGuestLogin}
-                  style="padding:.55rem 1.2rem;border:none;border-radius:var(--radius);background:#06C755;color:#fff;font-size:.85rem;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:.4rem"
+                  style={`padding:.55rem 1.2rem;border:none;border-radius:var(--radius);${loginColors()};font-size:.85rem;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:.4rem`}
                 >
-                  LINE 登入
+                  {loginLabel()}
                 </button>
               </div>
             ) : (
@@ -309,7 +347,7 @@ export function UidQrModal({
                     role="alert"
                     style="font-size:.78rem;color:var(--text-muted);padding:1rem"
                   >
-                    無法生成 QR Code，請稍後再試
+                    {lt('無法生成 QR Code，請稍後再試')}
                   </div>
                 )}
 
@@ -337,7 +375,7 @@ export function UidQrModal({
                         <rect x="9" y="9" width="13" height="13" rx="2" />
                         <path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1" />
                       </svg>
-                      複製 UID
+                      {lt('複製 UID')}
                     </button>
                   </>
                 )}

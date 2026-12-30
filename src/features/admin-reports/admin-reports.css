@@ -80,6 +80,8 @@
 }
 .ar-dialog .ar-dlg-actions { flex: 0 0 auto; justify-content: flex-end; padding-bottom: calc(.75rem + env(safe-area-inset-bottom, 0px)); }
 .ar-dialog .ar-btn:disabled { opacity: .45; cursor: not-allowed; transform: none; }
+.ar-dialog .ar-reset-text { margin: 0; }
+.ar-dialog .ar-reset-text > span { white-space: nowrap; }
 .ar-dialog .ar-alert {
   padding: .5rem .75rem; border: 1px solid var(--danger); border-left-width: 4px; border-radius: var(--radius-sm);
   color: var(--danger); font-weight: 700; font-size: var(--font-size-body-sm); white-space: nowrap;

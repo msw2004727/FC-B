@@ -257,6 +257,8 @@ export interface SendTemplateNotificationInput {
    * 空白字串省略，不猜值。
    */
   relationKeys?: NotificationRelationKeys | null;
+  /** 活動時間／地點有改（只有 event_changed 用）；只轉到 LINE 入列的 Callable，後端據此發 App 推播。 */
+  eventChanges?: readonly ('time' | 'location')[];
 }
 
 export interface SendTemplateNotificationResult {
@@ -354,6 +356,7 @@ export async function sendTemplateNotification(
     const value = relationKeys[name];
     if (value) payload[name] = value;
   }
+  if (input.eventChanges?.length) payload.eventChanges = [...input.eventChanges];
 
   try {
     await callFn('enqueuePrivilegedLineNotification', payload);

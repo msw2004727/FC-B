@@ -1,0 +1,12 @@
+/* 橫幅的外部網頁在 App 內顯示。 */
+.web-frame { position: fixed; inset: 0; z-index: 1400; display: flex; flex-direction: column; background: var(--bg-card); color: var(--text-primary); }
+.web-frame__bar { flex: none; display: flex; align-items: center; box-sizing: content-box; min-height: 56px; padding: env(safe-area-inset-top, 0px) 8px 0; border-bottom: 1px solid var(--border); }
+.web-frame__bar > button { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border: 0; background: none; color: inherit; cursor: pointer; }
+.web-frame__bar svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.web-frame__bar > div { flex: 1; min-width: 0; text-align: center; }
+.web-frame__bar h1, .web-frame__bar p { margin: 0; }
+.web-frame__bar h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; font-weight: 700; line-height: 1.4; }
+.web-frame__bar p { font-size: 12px; line-height: 1.4; color: var(--text-muted); overflow-wrap: anywhere; }
+.web-frame iframe { flex: 1; width: 100%; min-height: 0; border: 0; background: #fff; }
+.web-frame__blocked { flex: 1; display: grid; place-content: center; justify-items: center; gap: 16px; padding: 24px; text-align: center; font-size: 16px; }
+.web-frame__blocked p { margin: 0; }

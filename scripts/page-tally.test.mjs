@@ -180,11 +180,11 @@ function hasUsageEvent(key) {
 }
 
 describe('page-tally-html', () => {
-  it('public 有 42 個內容頁，排除 assets/404.html，且原始檔不含 page-tally', async () => {
+  it('public 有 45 個內容頁，排除 assets/404.html，且原始檔不含 page-tally', async () => {
     const { listContentPages, injectPageTally, PAGE_TALLY_TAG } = await loadHtmlHelpers();
     const pages = listContentPages(PUBLIC_DIR);
 
-    expect(pages).toHaveLength(42);
+    expect(pages).toHaveLength(45);
     expect(pages).not.toContain('assets/404.html');
     expect(pages).toEqual([...pages].sort());
     expect(pages.every((rel) => !rel.includes('\\'))).toBe(true);
@@ -242,6 +242,7 @@ describe('page-tally-html', () => {
     expectNoSend(await runTally({ reviewer: 'someone' }));
     expectNoSend(await runTally({ reviewerThrows: true }));
     expectNoSend(await runTally({ webdriver: true }));
+    expectNoSend(await runTally({ userAgent: 'Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 Mobile/15E148 ToosterXiOS/1.0' }));
     expectNoSend(await runTally({ userAgent: 'Mozilla/5.0 Chrome/120 Lighthouse/12.0' }));
   });
 
@@ -295,10 +296,10 @@ describe('page-tally-html', () => {
     expect(staging.beacons[0].url).toBe(endpoint + 'Stg');
   });
 
-  it('42 個頁面的 .html、去掉 .html、index.html 轉目錄路徑都分類正確且在目錄內', async () => {
+  it('45 個頁面的 .html、去掉 .html、index.html 轉目錄路徑都分類正確且在目錄內', async () => {
     const { listContentPages } = await loadHtmlHelpers();
     const pages = listContentPages(PUBLIC_DIR);
-    expect(pages).toHaveLength(42);
+    expect(pages).toHaveLength(45);
 
     for (const rel of pages) {
       for (const pathname of pathsForPage(rel)) {

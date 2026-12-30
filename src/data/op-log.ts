@@ -10,7 +10,7 @@ import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { taipeiParts } from '@/core/taipei-time';
 import { getFirebase } from '@/data/firebase';
 
-const OPERATION_LOGS_COLLECTION = 'operationLogs' as const;
+export const OPERATION_LOGS_COLLECTION = 'operationLogs' as const;
 
 /** A `_writeOpLog` 的時間字串：`MM/DD HH:mm`（台北牆鐘）。 */
 export function opLogTimeString(date: Date): string {
@@ -43,20 +43,24 @@ export interface WriteOpLogInput {
   now?: Date;
 }
 
-export async function writeOpLog(input: WriteOpLogInput, onFailure?: () => void): Promise<void> {
+/** 一筆日誌的文件代號與內容；不含 createdAt（由寫入端加伺服器時間）。 */
+export function buildOpLogDoc(input: WriteOpLogInput): { id: string; data: Record<string, unknown> } {
   const now = input.now ?? new Date();
-  const docId = generateOpLogDocId(now);
-
-  const payload: Record<string, unknown> = {
+  const data: Record<string, unknown> = {
     actorUid: input.actorUid,
     time: opLogTimeString(now),
     operator: input.operator,
     type: input.type,
     typeName: input.typeName,
     content: input.content,
-    createdAt: serverTimestamp(),
   };
-  if (input.eventId) payload.eventId = input.eventId;
+  if (input.eventId) data.eventId = input.eventId;
+  return { id: generateOpLogDocId(now), data };
+}
+
+export async function writeOpLog(input: WriteOpLogInput, onFailure?: () => void): Promise<void> {
+  const { id: docId, data } = buildOpLogDoc(input);
+  const payload = { ...data, createdAt: serverTimestamp() };
 
   try {
     const { db } = await getFirebase();

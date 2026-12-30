@@ -82,11 +82,18 @@ export const RUNTIME_CONFIG_KEYS = [
   'googleMapsVersion',
   'sportPrefs',
   'accountDeletion',
+  'iosAppleLogin',
+  'textCheck',
   'usage',
+  'ads',
+  'inAppHosts',
 ];
 
 const CONFIG_FILE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public', 'runtime-config.json');
 const MIN_BUILD_RE = /("minBuild"\s*:\s*)(0|\d{12})(?=\s*[,}\n])/;
+
+const IN_APP_HOST_RE = /^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
+const isInAppHost = (host) => typeof host === 'string' && IN_APP_HOST_RE.test(host) && !/(^|\.)(toosterx\.com|pages\.dev)$/.test(host);
 
 export function assertRuntimeConfigShape(data) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) {
@@ -115,9 +122,23 @@ export function assertRuntimeConfigShape(data) {
   if ('accountDeletion' in data && typeof data.accountDeletion !== 'boolean') {
     throw new Error(`runtime-config.json 的 accountDeletion 必須是布林（實際 ${typeof data.accountDeletion}）`);
   }
-  // 使用次數統計開關（選填；staging 只在 next.toosterx.com 送到測試端點）。
-  if ('usage' in data && !['off', 'staging', 'on'].includes(data.usage)) {
-    throw new Error(`runtime-config.json 的 usage 必須是 off、staging 或 on（實際 ${String(data.usage)}）`);
+  // iPhone App 的 Apple 登入鈕（選填）。
+  if ('iosAppleLogin' in data && typeof data.iosAppleLogin !== 'boolean') {
+    throw new Error(`runtime-config.json 的 iosAppleLogin 必須是布林（實際 ${typeof data.iosAppleLogin}）`);
+  }
+  // 公開文字送出前檢查（選填）。
+  if ('textCheck' in data && typeof data.textCheck !== 'boolean') {
+    throw new Error(`runtime-config.json 的 textCheck 必須是布林（實際 ${typeof data.textCheck}）`);
+  }
+  // 使用次數統計、廣告開團次數的開關（選填；staging 只在 next.toosterx.com 送到測試端點；usage 關著時 ads 也不計）。
+  for (const key of ['usage', 'ads']) {
+    if (key in data && !['off', 'staging', 'on'].includes(data[key])) {
+      throw new Error(`runtime-config.json 的 ${key} 必須是 off、staging 或 on（實際 ${String(data[key])}）`);
+    }
+  }
+  // 橫幅可以在 App 內開啟的網站（選填）：完整主機名，不收萬用字元、網址或自己的網域。
+  if ('inAppHosts' in data && !(Array.isArray(data.inAppHosts) && data.inAppHosts.every(isInAppHost))) {
+    throw new Error('runtime-config.json 的 inAppHosts 必須是完整主機名的清單');
   }
 }
 

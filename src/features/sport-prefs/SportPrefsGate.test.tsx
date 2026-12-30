@@ -1,6 +1,6 @@
 import { createElement } from 'preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
 
 const dataMocks = vi.hoisted(() => ({
   isSeenLocal: vi.fn(),
@@ -22,7 +22,7 @@ vi.mock('./SportPrefsModal', () => {
     'div',
     { 'data-testid': 'spf-modal', 'data-owned': props.owned.join(',') },
     createElement('button', { 'data-testid': 'm-x', onClick: () => { props.onSeen?.(false); props.onClose(); } }),
-    createElement('button', { 'data-testid': 'm-bg', onClick: () => { props.onClose(); } }),
+    createElement('button', { 'data-testid': 'm-back', onClick: () => { props.onClose(); } }),
     createElement('button', { 'data-testid': 'm-saved', onClick: () => { props.onSeen?.(true); } }),
   );
   return { default: M, SportPrefsModal: M };
@@ -115,10 +115,10 @@ describe('SportPrefsGate', () => {
     await waitFor(() => expect(screen.queryByTestId('spf-modal')).toBeNull());
   });
 
-  it('點背景關閉不記，回首頁重新掛載會再跳', async () => {
+  it('返回鍵關閉不記，回首頁重新掛載會再跳', async () => {
     render(<SportPrefsGate uid="u1" home />);
     await waitFor(() => expect(screen.getByTestId('spf-modal')).toBeTruthy());
-    fireEvent.click(screen.getByTestId('m-bg'));
+    fireEvent.click(screen.getByTestId('m-back'));
     await waitFor(() => expect(screen.queryByTestId('spf-modal')).toBeNull());
     expect(dataMocks.markSeenLocal).not.toHaveBeenCalled();
     expect(callableMocks.saveSportPrefs).not.toHaveBeenCalled();
@@ -164,5 +164,82 @@ describe('SportPrefsGate', () => {
     fireEvent.click(screen.getByTestId('m-x'));
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(callableMocks.saveSportPrefs).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('SportPrefsGate 等開團結束', () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => {
+    vi.useRealTimers();
+    document.documentElement.removeAttribute('data-fcb-creating');
+  });
+  const wait = async (ms: number): Promise<void> => {
+    await act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+    for (let i = 0; i < 3; i += 1) await act(async () => { await vi.dynamicImportSettled(); });
+  };
+  const quiet = (): void => {
+    expect(screen.queryByTestId('spf-modal')).toBeNull();
+    expect(dataMocks.markSeenLocal).not.toHaveBeenCalled();
+    expect(callableMocks.saveSportPrefs).not.toHaveBeenCalled();
+  };
+  const busy: [string, () => void, () => void][] = [
+    ['網址帶記號', () => window.history.replaceState({}, '', '/?fcbCreate=1767000000000'), () => window.history.replaceState({}, '', '/')],
+    ['開團中', () => document.documentElement.setAttribute('data-fcb-creating', ''), () => document.documentElement.removeAttribute('data-fcb-creating')],
+  ];
+
+  it.each(busy)('先開團（%s）：填多久都不跳，結束後才跳', async (_name, start, end) => {
+    start();
+    render(<SportPrefsGate uid="u1" home />);
+    await wait(10 * 60_000);
+    quiet();
+    end();
+    await wait(1000);
+    quiet();
+    await wait(1000);
+    expect(screen.getByTestId('spf-modal')).toBeTruthy();
+  });
+
+  it.each(busy)('下載期間才開團（%s）：也等結束', async (_name, start, end) => {
+    let finish!: (value: string[]) => void;
+    dataMocks.loadOwnedSports.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    render(<SportPrefsGate uid="u1" home />);
+    await wait(0);
+    expect(dataMocks.loadOwnedSports).toHaveBeenCalled();
+    start();
+    finish([]);
+    await wait(5000);
+    quiet();
+    end();
+    await wait(2000);
+    expect(screen.getByTestId('spf-modal')).toBeTruthy();
+  });
+
+  it('建立後接著出現分享詢問：等它也關掉才跳', async () => {
+    busy[1]![1]();
+    render(<SportPrefsGate uid="u1" home />);
+    await wait(1000);
+    busy[1]![2]();
+    await wait(500);
+    const ask = document.createElement('div');
+    ask.className = 'app-confirm-overlay';
+    document.body.appendChild(ask);
+    await wait(10_000);
+    quiet();
+    ask.remove();
+    await wait(2000);
+    expect(screen.getByTestId('spf-modal')).toBeTruthy();
+  });
+
+  it('開團後離開首頁或卸載：不跳、不留計時器', async () => {
+    busy[1]![1]();
+    const view = render(<SportPrefsGate uid="u1" home />);
+    await wait(1000);
+    window.history.replaceState({}, '', '/activities');
+    busy[1]![2]();
+    await wait(5000);
+    quiet();
+    view.unmount();
+    await wait(1000);
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

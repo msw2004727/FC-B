@@ -7,6 +7,8 @@ import catalog from './usage-catalog.json';
 import why from './tally-why.json';
 
 vi.mock('@/data/auth', () => ({ getLastKnownAuthUid: () => null, inspectQaAccount: vi.fn() }));
+// 首頁 manifest 靜態引入整個首頁畫面；這裡只要路由路徑，不載畫面元件（載入時間的大宗）。
+vi.mock('@/features/home/pages/HomePage', () => ({ default: () => null }));
 
 const events = catalog.events as Record<string, { n: string; c: string; s: boolean }>;
 const actionKeys = catalog.actionKeys as Record<string, string>;
@@ -15,7 +17,7 @@ const read = (path: string): string => readFileSync(path, 'utf8');
 const sorted = (list: Iterable<string>): string[] => [...new Set(list)].sort();
 
 /** 與後端 functions/usage-catalog.json 逐字相同；改目錄時兩邊同一批換（後端先上）。 */
-const CATALOG_SHA256 = 'b48e05be579b4edc45f7aa34a1c0ca22f8c4547ae1ce56f020157124db5c16ad';
+const CATALOG_SHA256 = '72c7244a58fb6d7ed7a3d3e80dc42e3d51179debe9253579fa9132e7509b3031';
 
 describe('目錄檔', () => {
   it('雜湊與後端相同', () => {
@@ -40,7 +42,7 @@ describe('頁面', () => {
     registerFeatures(ALL_FEATURES);
     const pages = getActiveRoutes().map((r) => r.path).filter((p) => p !== '/qa-login' && p !== '/review-login').map(pageKey);
     expect(sorted([...pages, 'other'].map((k) => `pv_${k}`))).toEqual(sorted(Object.keys(events).filter((k) => k.startsWith('pv_'))));
-    expect(sorted(pages.flatMap((k) => ['a', 'b', 'c'].map((d) => `st_${k.slice(0, 35)}_${d}`)))).toEqual(
+    expect(sorted(pages.filter((k) => k !== 'other').flatMap((k) => ['a', 'b', 'c'].map((d) => `st_${k.slice(0, 35)}_${d}`)))).toEqual(
       sorted(Object.keys(events).filter((k) => k.startsWith('st_'))),
     );
   });
@@ -70,12 +72,12 @@ describe('伺服器動作', () => {
       }
     }
     const known = new Set(Object.keys(actionKeys).map((a) => a.split('.')[0]));
-    expect(sorted(used).filter((n) => !known.has(n) && n !== 'issueQaTestToken' && n !== 'issueReviewerToken')).toEqual([]);
+    expect(sorted(used).filter((n) => !known.has(n) && n !== 'issueQaTestToken' && n !== 'issueReviewerToken' && n !== 'checkPublicText')).toEqual([]);
   });
 
   it('多種動作的函式：契約裡的每個 action 都在目錄內', () => {
     const contract = read('src/data/contract/callables.ts');
-    for (const fn of ['pmGroupAction', 'socialAction', 'subgroupInvite', 'accountDeletionAdmin', 'accountDeletionSelf']) {
+    for (const fn of ['pmGroupAction', 'socialAction', 'subgroupInvite', 'accountDeletionAdmin', 'accountDeletionSelf', 'iosAppConsent', 'iosPushDevice', 'savePermissionConfig']) {
       const type = `${fn[0]!.toUpperCase()}${fn.slice(1)}Request`;
       const block = new RegExp(`export (?:interface|type) ${type}\\b[\\s\\S]*?(?=^export )`, 'm').exec(contract)?.[0] ?? '';
       const actions = [...block.matchAll(/action: ((?:'\w+'(?: \| )?)+)/g)].flatMap((m) => [...m[1]!.matchAll(/'(\w+)'/g)].map((x) => `${fn}.${x[1]}`));

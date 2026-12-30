@@ -60,6 +60,7 @@
       "docId": "文档 ID"
     },
     "typeGroups": {
+      "banner": "Banner",
       "user": "用户",
       "event": "活动",
       "tournament": "赛事",
@@ -69,6 +70,11 @@
       "system": "系统"
     },
     "types": {
+      "banner_edit": "编辑 Banner",
+      "banner_toggle": "Banner 上下架",
+      "banner_delete": "删除 Banner",
+      "banner_consent": "同意 App 内打开",
+      "banner_auto": "Banner 自动切换",
       "exp": "手动EXP",
       "team_exp": "俱乐部积分",
       "role": "角色变更",

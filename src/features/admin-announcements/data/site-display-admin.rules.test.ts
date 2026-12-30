@@ -1,7 +1,7 @@
 // @vitest-environment node
 /**
  * 站台顯示設定（siteThemes/siteDisplay）寫入 × 未修改的 Firestore Rules（emulator）。
- * 寫入形狀對應 `saveSiteDisplayField`：setDoc(siteThemes/siteDisplay, { <xmas|xmasSnow|contactFab|pwaFab>, updatedAt, updatedBy }, { merge: true })。
+ * 寫入形狀對應 `saveSiteDisplayField`：setDoc(siteThemes/siteDisplay, { <SITE_DISPLAY_FIELDS 之一；開主題時兩個主題一起寫>, updatedAt, updatedBy }, { merge: true })。
  *
  * RUN_FIRESTORE_RULES_TESTS=1 FIRESTORE_EMULATOR_HOST=127.0.0.1:8080  *   node node_modules/vitest/vitest.mjs run src/features/admin-announcements/data/site-display-admin.rules.test.ts
  *
@@ -12,6 +12,7 @@ import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Firestore } from 'firebase/firestore';
+import { siteDisplayPatch } from '@/data/site-display';
 
 interface RulesContext { firestore(): Firestore }
 interface RulesEnvironment {
@@ -73,11 +74,11 @@ describe.skipIf(!enabled)('站台顯示設定 siteThemes/siteDisplay × 未修�
 
   const dbOf = (uid: string): Firestore => env.authenticatedContext(uid).firestore();
   // 對應 saveSiteDisplayField 的寫入形狀：一次一個開關，merge。
-  const save = (uid: string, value: boolean, field: 'xmas' | 'xmasSnow' | 'contactFab' | 'pwaFab' = 'xmas') => {
+  const save = (uid: string, value: boolean, field: 'xmas' | 'newYear' | 'snow' | 'fireworks' | 'contactFab' | 'pwaFab' = 'xmas') => {
     const db = dbOf(uid);
     return sdk.setDoc(
       sdk.doc(db, 'siteThemes', 'siteDisplay'),
-      { [field]: value, updatedAt: sdk.serverTimestamp(), updatedBy: uid },
+      { ...siteDisplayPatch(field, value), updatedAt: sdk.serverTimestamp(), updatedBy: uid },
       { merge: true },
     );
   };
@@ -86,7 +87,9 @@ describe.skipIf(!enabled)('站台顯示設定 siteThemes/siteDisplay × 未修�
     await testing.assertSucceeds(save(SUPER, true));
     await testing.assertSucceeds(save(SUPER, false, 'contactFab'));
     await testing.assertSucceeds(save(SUPER, false, 'pwaFab'));
-    await testing.assertSucceeds(save(SUPER, false, 'xmasSnow'));
+    await testing.assertSucceeds(save(SUPER, true, 'newYear'));
+    await testing.assertSucceeds(save(SUPER, true, 'snow'));
+    await testing.assertSucceeds(save(SUPER, true, 'fireworks'));
   });
 
   it('admin 寫入：允許（isAdmin 通道）', async () => {
@@ -96,6 +99,7 @@ describe.skipIf(!enabled)('站台顯示設定 siteThemes/siteDisplay × 未修�
   it('一般使用者寫入：拒絕', async () => {
     await testing.assertFails(save(USER, true));
     await testing.assertFails(save(USER, false, 'contactFab'));
+    await testing.assertFails(save(USER, true, 'fireworks'));
   });
 
   it('未登入寫入：拒絕', async () => {

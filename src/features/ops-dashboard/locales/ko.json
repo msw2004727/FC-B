@@ -26,7 +26,6 @@
   "moreItems": "{count}항 더",
   "hostFallback": "주최",
   "active7": "7일 활성",
-  "active30": "30일 활성",
   "rankEvents": "인기 활동",
   "rankHosts": "인기 주최",
   "rankHostVal": "{events}회 · {regs}명",

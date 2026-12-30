@@ -1,6 +1,7 @@
 import type { JSX } from 'preact';
 import { createPortal } from 'preact/compat';
 import { useLayoutEffect, useRef } from 'preact/hooks';
+import { isIosApp } from '@/core/android-app';
 import { pushOverlay } from '@/core/overlay-back';
 import { useLegacyT } from '@/i18n/i18n';
 import { toast } from '@/ui/Toast';
@@ -98,31 +99,33 @@ export function CreateEventTypeSheet({
               <path d="m9 18 6-6-6-6" />
             </svg>
           </button>
-          <button
-            id="cets-external"
-            type="button"
-            class="cets-option cets-option-lock"
-            aria-disabled="true"
-            data-feature-locked="true"
-            onClick={() => {
-              toast.show({ message: lt('功能尚未開放', '功能尚未開放') });
-            }}
-          >
-            <span class="cets-ico">
-              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1" />
-                <path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1" />
+          {!isIosApp() && (
+            <button
+              id="cets-external"
+              type="button"
+              class="cets-option cets-option-lock"
+              aria-disabled="true"
+              data-feature-locked="true"
+              onClick={() => {
+                toast.show({ message: lt('功能尚未開放', '功能尚未開放') });
+              }}
+            >
+              <span class="cets-ico">
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1" />
+                  <path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1" />
+                </svg>
+              </span>
+              <span class="cets-tx">
+                <b>{lt('活動連結', '活動連結')}</b>
+                <small>{lt('連結外部平台活動，點擊直接跳轉', '連結外部平台活動，點擊直接跳轉')}</small>
+              </span>
+              <svg class="cets-lock" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="5" y="11" width="14" height="10" rx="2.5" />
+                <path d="M8 11V8a4 4 0 0 1 8 0v3" />
               </svg>
-            </span>
-            <span class="cets-tx">
-              <b>{lt('活動連結', '活動連結')}</b>
-              <small>{lt('連結外部平台活動，點擊直接跳轉', '連結外部平台活動，點擊直接跳轉')}</small>
-            </span>
-            <svg class="cets-lock" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-              <rect x="5" y="11" width="14" height="10" rx="2.5" />
-              <path d="M8 11V8a4 4 0 0 1 8 0v3" />
-            </svg>
-          </button>
+            </button>
+          )}
           <button
             id="cets-cancel"
             type="button"

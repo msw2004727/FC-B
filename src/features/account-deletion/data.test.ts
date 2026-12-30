@@ -7,13 +7,13 @@ vi.mock('@/data/callables', () => ({ callFn: h.callFn }));
 
 import {
   DeletionCallError,
-  NOTICE_VERSION,
   REVIEWER_DEMO_CODE,
   fetchDeletionStatus,
   submitDeletion,
   toCaseView,
   withdrawDeletion,
 } from './data';
+import { COMMENT_CLEAR_FROM_MS, noticeVersionAt } from './notice';
 import { _resetAccountDeletionEnabledForTest, isAccountDeletionEnabled, shouldShowDeletionEntry } from './entry';
 
 const CASE = {
@@ -35,29 +35,28 @@ describe('請求形狀（對 FC functions/account-deletion-self.js）', () => {
     h.callFn.mockResolvedValueOnce(CASE);
     await fetchDeletionStatus();
     h.callFn.mockResolvedValueOnce({ created: true, case: CASE });
-    await submitDeletion();
+    await submitDeletion('v2-20270115');
     h.callFn.mockResolvedValueOnce({ withdrawn: true, case: { ...CASE, status: 'withdrawn', canWithdraw: false } });
     await withdrawDeletion();
     expect(h.callFn.mock.calls).toEqual([
       ['accountDeletionSelf', { action: 'status' }],
-      ['accountDeletionSelf', { action: 'submit', confirm: true, noticeVersion: NOTICE_VERSION }],
+      ['accountDeletionSelf', { action: 'submit', confirm: true, noticeVersion: 'v2-20270115' }],
       ['accountDeletionSelf', { action: 'withdraw' }],
     ]);
   });
 
-  it('noticeVersion 符合伺服器格式 /^v[0-9]{1,3}-[0-9]{8}$/', () => {
-    expect(NOTICE_VERSION).toMatch(/^v[0-9]{1,3}-[0-9]{8}$/);
-  });
-
-  // 固定值釘住（照示範活動 id 的先例）：申請頁告知文字（會刪除、會保留、會留在別人那邊、時程）或公開說明頁
-  // 只要改動就要換版號，這裡與 FC 端的固定值測試要一起改。伺服器只檢查格式（account-deletion-self.js 35、273 行）。
-  it('目前告知版本固定為 v1-20261215', () => {
-    expect(NOTICE_VERSION).toBe('v1-20261215');
+  // 固定值釘住：申請頁告知文字（會刪除、會保留、會留在別人那邊、時程）或公開說明頁改動就要換版號，
+  // 這裡與 FC 端的接受清單（account-deletion-self.js）要一起改。
+  // 2027-01-15 起留言內文改為清空，告知文字不同，所以版本依時刻分兩個值。
+  it('告知版本：切換前 v1-20261215、切換起 v2-20270115，都符合伺服器格式', () => {
+    const versions = [noticeVersionAt(COMMENT_CLEAR_FROM_MS - 1), noticeVersionAt(COMMENT_CLEAR_FROM_MS)];
+    expect(versions).toEqual(['v1-20261215', 'v2-20270115']);
+    for (const v of versions) expect(v).toMatch(/^v[0-9]{1,3}-[0-9]{8}$/);
   });
 
   it('submit 回 created:false 時照樣給現況', async () => {
     h.callFn.mockResolvedValueOnce({ created: false, case: CASE });
-    await expect(submitDeletion()).resolves.toEqual({ created: false, view: CASE });
+    await expect(submitDeletion('v1-20261215')).resolves.toEqual({ created: false, view: CASE });
   });
 });
 
@@ -73,7 +72,7 @@ describe('回傳與錯誤', () => {
 
   it('錯誤碼取 details.code；unauthenticated 補成 UNAUTHENTICATED；其他為 null', async () => {
     h.callFn.mockRejectedValueOnce({ code: 'failed-precondition', details: { code: 'REAUTH_REQUIRED' } });
-    await expect(submitDeletion()).rejects.toMatchObject({ code: 'REAUTH_REQUIRED' });
+    await expect(submitDeletion('v1-20261215')).rejects.toMatchObject({ code: 'REAUTH_REQUIRED' });
     h.callFn.mockRejectedValueOnce({ code: 'functions/unauthenticated' });
     await expect(fetchDeletionStatus()).rejects.toMatchObject({ code: 'UNAUTHENTICATED' });
     h.callFn.mockRejectedValueOnce(new Error('network'));
@@ -83,7 +82,7 @@ describe('回傳與錯誤', () => {
   it('審查帳號回 { reviewerDemo: true }（FC §3.1924）：三個動作都給 REVIEWER_DEMO，不當 RECORD_INVALID', async () => {
     h.callFn.mockResolvedValue({ reviewerDemo: true });
     await expect(fetchDeletionStatus()).rejects.toMatchObject({ code: REVIEWER_DEMO_CODE });
-    await expect(submitDeletion()).rejects.toMatchObject({ code: REVIEWER_DEMO_CODE });
+    await expect(submitDeletion('v1-20261215')).rejects.toMatchObject({ code: REVIEWER_DEMO_CODE });
     await expect(withdrawDeletion()).rejects.toMatchObject({ code: REVIEWER_DEMO_CODE });
     h.callFn.mockResolvedValueOnce({ reviewerDemo: 'true' });
     await expect(fetchDeletionStatus()).rejects.toMatchObject({ code: 'RECORD_INVALID' });

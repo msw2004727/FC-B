@@ -2,19 +2,22 @@ import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 
 import type { KpiId } from '../data/ops-metrics';
+import type { RangeKey } from '../board/board-types';
+import { boardT } from '../board/board-strings';
 import {
   buildTrend,
+  CHART_W,
   formatTrendValue,
   TREND_METRICS,
   type TrendMetric,
 } from '../data/ops-trend';
 import type {
   NoShowTrendDaily,
-  NoShowTrendMonthly,
-  OpsPeriod,
   PeriodBlock,
+  RangeNoShowPoint,
+  RangePoint,
+  RangeTrend,
   TrendDaily,
-  TrendMonthly,
 } from '../data/ops-summary-types';
 import type { OpsStringKey, OpsT } from '../ops-strings';
 
@@ -28,33 +31,37 @@ const LABEL: Record<KpiId, OpsStringKey> = {
 };
 
 export interface OpsTrendChartProps {
-  period: OpsPeriod;
+  period: RangeKey;
   asOf: string;
   periodBlock: PeriodBlock | null;
   daily: readonly TrendDaily[];
-  monthly: readonly TrendMonthly[];
   noshowDaily: readonly NoShowTrendDaily[];
-  noshowMonthly: readonly NoShowTrendMonthly[];
   showNoShow: boolean;
   t: OpsT;
+  /** 自訂與「全部」：後端分好段的點；第一個指標換成參加活動的人數（活躍用戶過去的值算不回來）。 */
+  range?: RangeTrend<RangePoint>;
+  rangeNoShow?: RangeTrend<RangeNoShowPoint>;
 }
+
+/** 這個寬度以上照實際寬度畫，高度不變；以下照 360 等比縮。 */
+const WIDE = 450;
 
 /**
  * 一張可切指標的內嵌 SVG 折線／面積圖。
  * 手機（< 760px）指標鈕 3×2，桌機一列 6 個。點擊某一點顯示日期與數值（滑過也會顯示，不靠它才能用）。
  * 活躍用戶只加口徑小字，不加其他副標（R-UI-026）。
- * `trend` 陣列是空的時整塊不渲染；有陣列但沒有可畫的點時顯示空狀態。
+ * 沒有任何點時整塊不渲染；有點但都不能畫時顯示空狀態。
  */
 export function OpsTrendChart({
   period,
   asOf,
   periodBlock,
   daily,
-  monthly,
   noshowDaily,
-  noshowMonthly,
   showNoShow,
   t,
+  range,
+  rangeNoShow,
 }: OpsTrendChartProps): JSX.Element | null {
   const [metric, setMetric] = useState<TrendMetric>('active');
   const [picked, setPicked] = useState<number | null>(null);
@@ -62,15 +69,31 @@ export function OpsTrendChart({
   const metrics = showNoShow ? TREND_METRICS : TREND_METRICS.filter((item) => item !== 'noshow');
   const selected = metrics.includes(metric) ? metric : 'active';
 
+  const ranged = period === 'all' || period === 'custom';
+  const empty = ranged ? !range?.points.length : daily.length === 0;
+  const box = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(CHART_W);
+  useEffect(() => {
+    const el = box.current;
+    if (!el || typeof ResizeObserver === 'undefined') return undefined;
+    const watch = new ResizeObserver(() => {
+      const now = Math.round(el.getBoundingClientRect().width);
+      setWidth(now >= WIDE ? now : CHART_W);
+    });
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [empty]);
+
   const model = buildTrend({
+    width,
     period,
     metric: selected,
     asOf,
     periodBlock,
     daily,
-    monthly,
     noshowDaily,
-    noshowMonthly,
+    ...(range ? { range } : {}),
+    ...(rangeNoShow ? { rangeNoShow } : {}),
   });
   const pointKey = model.points.map((point) => `${point.key}:${point.value ?? 'x'}`).join('|');
   const selectionKey = `${selected}|${period}|${pointKey}`;
@@ -87,12 +110,12 @@ export function OpsTrendChart({
     setHover(null);
   }, [selectionKey]);
 
-  if (daily.length === 0 && monthly.length === 0) return null;
+  if (empty) return null;
 
   const shown = picked !== null ? picked : hover;
   const shownPoint = shown !== null ? model.points[shown] : undefined;
   const shownValue = shownPoint && shownPoint.value !== null ? shownPoint.value : null;
-  const caliber = model.activeCaliber ? t(model.activeCaliber) : '';
+  const caliber = model.activeCaliber === null ? '' : model.activeCaliber === 'active7' ? t('active7') : boardT(model.activeCaliber);
   const geom = model.geom;
 
   const activate = (index: number): void => {
@@ -101,7 +124,7 @@ export function OpsTrendChart({
 
   return (
     <section class="od-card od-trend" data-trend="1" data-trend-status={model.status} data-metric={selected} data-period={period}>
-      <div class="od-trend-metrics" data-count={metrics.length} role="group">
+      <div ref={box} class="od-trend-metrics" data-count={metrics.length} role="group">
         {metrics.map((item) => (
           <button
             key={item}
@@ -110,7 +133,7 @@ export function OpsTrendChart({
             aria-pressed={selected === item}
             onClick={() => setMetric(item)}
           >
-            {t(LABEL[item])}
+            {ranged && item === 'active' ? boardT('joined') : t(LABEL[item])}
           </button>
         ))}
       </div>

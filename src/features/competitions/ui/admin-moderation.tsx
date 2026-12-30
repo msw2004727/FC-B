@@ -10,11 +10,14 @@ import { appConfirm } from '@/ui/AppConfirm';
 import { Button } from '@/ui/Button';
 import { Modal } from '@/ui/Modal';
 import { Textarea } from '@/ui/Textarea';
+import { openExternal } from '@/core/open-external';
 import { toast } from '@/ui/Toast';
 import type { CpActions } from '../actions';
 import type { CompetitionsRepo } from '../data/cp-repo';
 import { boundedReason } from '../data/host-write';
-import type { ReportDoc, ReportReason, ReportReviewStatus } from '../data/types';
+import { sideLabel } from '../data/side-label';
+import type { MatchDoc, ReportDoc, ReportReason, ReportReviewStatus } from '../data/types';
+import { platformOf } from '../live-link/platforms';
 import { formatTaipeiShort } from '../format';
 import type { CompetitionsT } from '../i18n';
 import { errorOf, reasonText } from './feedback';
@@ -142,6 +145,8 @@ export function AdminPanel(props: AdminPanelProps): JSX.Element | null {
   const [rowBusy, setRowBusy] = useState<string | null>(null);
   // 送出中的是那一列按下的哪一顆狀態鈕（rowBusy 只負責停用）
   const [rowAction, setRowAction] = useState<ReportReviewStatus | null>(null);
+  // 觀眾直播的檢舉要認得出哪一場：清單讀到後，每個場次讀一次
+  const [fanMatches, setFanMatches] = useState<Record<string, MatchDoc | null>>({});
   const loading = useRef(false);
   const headRef = useRef<HTMLHeadingElement>(null);
 
@@ -150,7 +155,14 @@ export function AdminPanel(props: AdminPanelProps): JSX.Element | null {
     loading.current = true;
     setReportsFailed(false);
     try {
-      setReports(await props.repo.listReports(cid));
+      const rows = await props.repo.listReports(cid);
+      setReports(rows);
+      for (const mtId of new Set(rows.flatMap((row) => (row.mtId ? [row.mtId] : [])))) {
+        props.repo.getMatch(cid, mtId).then(
+          (match) => setFanMatches((prev) => ({ ...prev, [mtId]: match })),
+          () => {},
+        );
+      }
     } catch {
       setReportsFailed(true);
     } finally {
@@ -223,6 +235,30 @@ export function AdminPanel(props: AdminPanelProps): JSX.Element | null {
       }}
     />
   ) : null;
+  /** 觀眾直播檢舉：哪一場、當時暱稱、那支影片。舊檢舉不畫。 */
+  function fanRow(row: ReportDoc): JSX.Element | null {
+    if (row.kind !== 'fanLive') return null;
+    const match = row.mtId ? fanMatches[row.mtId] : null;
+    const vid = row.vid;
+    return (
+      <>
+        <p class="cpa-detail">
+          {[
+            ct('fanTitle'),
+            match ? `${sideLabel(match.home, ct)} vs ${sideLabel(match.away, ct)}${match.kickoffAt != null ? ` ${formatTaipeiShort(match.kickoffAt)}` : ''}`
+              : match === null ? ct('reason.MATCH_NOT_FOUND') : null,
+            row.nick,
+          ].filter(Boolean).join(' · ')}
+        </p>
+        {vid ? (
+          <div class="cpa-btns">
+            <Button variant="secondary" size="sm" onClick={() => { openExternal(platformOf('youtube')!.openUrl(vid)); }}>{ct('fanOpenVideo')}</Button>
+          </div>
+        ) : null}
+      </>
+    );
+  }
+
   if (!reportsOpen) return dialog;
   return (
     <section class="cpa-panel" data-admin-panel>
@@ -251,6 +287,7 @@ export function AdminPanel(props: AdminPanelProps): JSX.Element | null {
                     <StatusTag kind="neutral" label={statusLabel(ct, row.status)} />
                     {row.reopened ? <StatusTag kind="neutral" label={ct('reportReopened')} /> : null}
                   </div>
+                  {fanRow(row)}
                   {row.detail ? <p class="cpa-detail">{row.detail}</p> : null}
                   <p class="cpa-meta">
                     <span class="cps-nowrap">{ct('reportCount', { n: row.count })}</span>

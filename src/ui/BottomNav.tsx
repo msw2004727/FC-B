@@ -136,7 +136,7 @@ export function BottomNav({
       <nav
         id="bottom-tabs"
         class={className}
-        aria-label="底部導覽"
+        aria-label={lt('底部導覽')}
       >
         <button
           type="button"

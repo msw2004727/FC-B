@@ -206,7 +206,8 @@ describe('HomePage 接手 index.html 提早發出的橫幅請求', () => {
     await flush();
 
     expect(container.querySelector('.skeleton-slide')).not.toBeNull();
-    expect(container.querySelector('.banner-fixed-content')).toBeNull();
+    expect(container.querySelector('.banner-copy h2, .banner-copy p')).toBeNull();
+    expect(container.querySelector('.banner-find-btn')).not.toBeNull();
     expect(snapshotIds()).toBeNull();
     expect(aboutRest(errorSpy)).toEqual([]);
     expect(aboutRest(warnSpy)).toEqual([]);
@@ -292,7 +293,7 @@ describe('HomePage 接手 index.html 提早發出的橫幅請求', () => {
 });
 
 describe('早期請求的內容仍要過 HomePage 這一側的白名單（toPublicBanners）', () => {
-  it('畫出來的是白名單結果：超過長度上限的標題被丟掉，hero 退回預設標題，也不寫進快照', async () => {
+  it('畫出來的是白名單結果：超過長度上限的標題被丟掉、不顯示標題，也不寫進快照', async () => {
     const longTitle = '長'.repeat(501);
     window.__fcbEarlyBanners = Promise.resolve([restBanner('r1', longTitle, { subtitle: restStr('正常副標題') })]);
     vi.mocked(loadActiveBanners).mockReturnValue(deferred<BannerDoc[]>().promise);
@@ -301,7 +302,7 @@ describe('早期請求的內容仍要過 HomePage 這一側的白名單（toPubl
 
     expect(await screen.findByText('正常副標題')).toBeTruthy();
     expect(heading(longTitle)).toBeNull();
-    expect(screen.getByRole('heading', { name: '下班揪人一起動' })).toBeTruthy();
+    expect(document.querySelector('.banner-copy h2')).toBeNull();
     expect(localStorage.getItem(BANNERS_SNAPSHOT_KEY) ?? '').not.toContain(longTitle);
   });
 });

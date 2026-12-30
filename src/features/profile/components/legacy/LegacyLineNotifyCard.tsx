@@ -20,12 +20,14 @@
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 
+import { openWindow } from '@/core/open-external';
 import {
   bindLineNotify,
   buildLineNotifyPayload,
   LINE_BOT_BASIC_ID,
 } from '@/features/events/data/line-notify-bind';
 import { lt, useT } from '@/i18n/i18n';
+import { hasAppChannel, IosPushBannerSlot, IosPushDeviceSlot, IosPushEventRowSlot, IosPushInfoSlot, IosPushStopNoteSlot } from '@/features/ios-push/IosPushSlot';
 import { appConfirm } from '@/ui/AppConfirm';
 import { toast } from '@/ui/Toast';
 import { useSportPrefsEnabled } from '@/features/sport-prefs/data';
@@ -74,12 +76,15 @@ export function LegacyLineNotifyCard({
   profile,
   onSaved,
   embedded = false,
+  appOnly = false,
 }: {
   uid: string;
   profile: UserProfile;
   onSaved: (patch: Record<string, unknown>) => void;
   /** 11-06 改版：放進個人頁圖示列的展開區時只渲染內容（外殼由 ProfileQuickBar 負責）。 */
   embedded?: boolean;
+  /** 沒有 LINE 的會員（Apple）：只畫手機通知、這台裝置與對他有作用的列，不出現任何 LINE 內容。 */
+  appOnly?: boolean;
 }): JSX.Element {
   const t = useT();
   const wt = useWebPushT();
@@ -87,7 +92,18 @@ export function LegacyLineNotifyCard({
   const [lineMore, setLineMore] = useState(false);
   const [devMore, setDevMore] = useState(false);
   const [dev, setDev] = useState<WebPushReport | null>(null);
-  const devOn = !!dev?.on;
+  const [iosOn, setIosOn] = useState(false);
+  const devOn = !!dev?.on || iosOn;
+  const iosOnRef = useRef(iosOn);
+  iosOnRef.current = iosOn;
+  // 手機通知開著時，這個開關只停 LINE，要講清楚手機仍會收到。字典跟著手機通知一起下載，其他平台不會載入。
+  async function phoneText(key: 'confirmLineOff' | 'toastLineOff', other: string): Promise<string> {
+    try {
+      return await (await import('@/features/ios-push/i18n')).iosPushText(key);
+    } catch {
+      return other;
+    }
+  }
   const devRef = useRef(dev);
   devRef.current = dev;
   const [binding, setBinding] = useState(false);
@@ -100,8 +116,8 @@ export function LegacyLineNotifyCard({
   const profileRef = useRef(profile);
   profileRef.current = profile;
   const abortRef = useRef<AbortController | null>(null);
-  // O-1：true＝已加好友（不顯示提示列）、false＝未加（警示列）、null＝查不到（維持一般提示列）。
-  const [friend, setFriend] = useState<boolean | null>(null);
+  // O-1：true＝已加好友（只有按鈕）、false＝未加（警示列）、null＝查不到（提示文字＋按鈕）、undefined＝還沒查完（只有按鈕，免得文字閃一下）。
+  const [friend, setFriend] = useState<boolean | null | undefined>(undefined);
   // gen：請求世代，只採用最新一次查詢的結果；forceNext：按過加好友按鈕，下一次回前景強制重查（不受 inFlight 與節流擋）。
   const friendCheckRef = useRef({ gen: 0, inFlight: false, lastAt: 0, forceNext: false });
 
@@ -183,7 +199,7 @@ export function LegacyLineNotifyCard({
   function handleOpenOfficialAccount(): void {
     // 從加好友頁回來的第一次回前景一定重查，不受節流與進行中的舊查詢擋（審查 P2-2）。
     friendCheckRef.current.forceNext = true;
-    window.open(`https://line.me/R/ti/p/${LINE_BOT_BASIC_ID}`, 'sporthub_line');
+    openWindow(`https://line.me/R/ti/p/${LINE_BOT_BASIC_ID}`, 'sporthub_line');
   }
 
   function handleBind(): void {
@@ -236,7 +252,8 @@ export function LegacyLineNotifyCard({
     if (key === IMPORTANT_KEY && current.settings[key]) {
       restoreInput();
       setPendingKey(key);
-      const ok = await appConfirm(pt('confirmActivityOff'));
+      const ask = pt('confirmActivityOff');
+      const ok = await appConfirm(iosOnRef.current ? await phoneText('confirmLineOff', ask) : ask);
       if (!mountedRef.current) return;
       setPendingKey(null);
       if (!ok) return;
@@ -261,7 +278,8 @@ export function LegacyLineNotifyCard({
       const message = optimisticState.settings[key]
         ? lt('已開啟{label}', '已開啟{label}', { label })
         : lt('已關閉{label}', '已關閉{label}', { label });
-      toast.show({ message });
+      const phoneStays = key === IMPORTANT_KEY && !optimisticState.settings[key] && iosOnRef.current;
+      toast.show({ message: phoneStays ? await phoneText('toastLineOff', message) : message });
     } catch (err) {
       if (!mountedRef.current) return;
       // 照 A：寫入失敗無提示；B 僅 console.warn 並由清掉樂觀值還原開關。
@@ -327,16 +345,17 @@ export function LegacyLineNotifyCard({
 
   function toggleRow(key: LineNotifyKey, textKey: string, tier: Tier): JSX.Element {
     const label = wt ? wt(textKey) : '';
+    const lineDim = iosOn && key === IMPORTANT_KEY && (lineOff || !view.settings[key]);
     return (
       <div class={`pn-row${lineOff ? ' is-off' : ''}`}>
         {tierTag(tier)}
         <span class="pn-t">{label}</span>
-        <span class="pn-ch" aria-hidden="true"><span class="is-line"><LineMark size={15} /></span></span>
+        <span class="pn-ch" aria-hidden="true">{iosOn && key === IMPORTANT_KEY && <Bell size={15} />}<span class={lineDim ? 'is-line is-dim' : 'is-line'}><LineMark size={15} /></span></span>
         <label class="toggle-switch">
           <input
             type="checkbox"
             id={`line-toggle-${key}`}
-            aria-label={label}
+            aria-label={iosOn ? `LINE ${label}` : label}
             checked={!!view.settings[key]}
             disabled={lineOff || pendingKey === key}
             onChange={(e) => {
@@ -354,13 +373,16 @@ export function LegacyLineNotifyCard({
 
   return (
     <div class={embedded ? 'profile-quick-body' : 'info-card'} id="profile-line-notify">
-      <div class="profile-quick-help"><ProfileInfoButton infoKey="lineNotify" /></div>
+      {/* 說明視窗整篇在講 LINE 綁定，沒有 LINE 的會員不放 */}
+      {!appOnly && <div class="profile-quick-help"><ProfileInfoButton infoKey="lineNotify" body={hasAppChannel() ? <IosPushInfoSlot uid={uid} /> : undefined} /></div>}
 
-      <WebPushSlot uid={uid} onReport={setDev} onBindLine={bound ? undefined : handleBind} />
+      {!appOnly && <WebPushSlot uid={uid} onReport={setDev} onBindLine={bound ? undefined : handleBind} />}
+      <IosPushBannerSlot uid={uid} onChange={setIosOn} />
 
-      <div class="pn-sec">
+      {(!appOnly || iosOn) && <div class="pn-sec">
         <div class="pn-head">{pt('way')}</div>
         <div class="pn-card">
+          <IosPushDeviceSlot uid={uid} />
           {dev?.on && (
             <>
               <div class="pn-row pn-way wp-block" data-wp-state="on">
@@ -396,7 +418,7 @@ export function LegacyLineNotifyCard({
             </>
           )}
 
-          <div class="pn-row pn-way">
+          {!appOnly && <div class="pn-row pn-way">
             <span class="pn-ico is-line" aria-hidden="true"><LineMark size={18} /></span>
             <span class="pn-t">LINE</span>
             {bound ? (
@@ -429,63 +451,58 @@ export function LegacyLineNotifyCard({
                 {pt('bind')}
               </button>
             )}
-          </div>
+          </div>}
 
-          {bound && (friend === false || lineMore) && (
-            <div class="pn-detail" id="line-notify-bound">
-              {lineMore && (
-                <>
-                  <div class="line-notify-row">
-                    <span>{lt('LINE 帳號', 'LINE 帳號')}</span>
-                    <span id="line-notify-name">{displayNameText}</span>
-                  </div>
-                  <div class="line-notify-row">
-                    <span>{lt('綁定時間', '綁定時間')}</span>
-                    <span id="line-notify-time">{boundAtText}</span>
-                  </div>
-                </>
-              )}
-              {friend !== true && (
-                <div
-                  class={`line-notify-hint${friend === false ? ' warn' : ''}`}
-                  id="line-notify-friend-hint"
+          {/* 站長 2026-12-28：官方帳號按鈕固定在 ⋯ 外面，收在裡面會看不到 */}
+          {!appOnly && bound && (
+            <div class="pn-detail pn-official">
+              <div
+                class={`line-notify-hint${friend === false ? ' warn' : friend === null ? '' : ' is-solo'}`}
+                id="line-notify-friend-hint"
+              >
+                {friend === false && <span>{t('profile.lineNotifyCard.notFriendHint')}</span>}
+                {friend === null && <span>{t('profile.lineNotifyCard.friendHint')}</span>}
+                <button
+                  type="button"
+                  class={`line-notify-friend-btn${friend === false ? ' solid' : ''}`}
+                  onClick={handleOpenOfficialAccount}
                 >
-                  <span>
-                    {friend === false
-                      ? t('profile.lineNotifyCard.notFriendHint')
-                      : t('profile.lineNotifyCard.friendHint')}
-                  </span>
-                  <button
-                    type="button"
-                    class={`line-notify-friend-btn${friend === false ? ' solid' : ''}`}
-                    onClick={handleOpenOfficialAccount}
-                  >
-                    {friend === false
-                      ? <span>{t('profile.lineNotifyCard.addFriend')}</span>
-                      : t('profile.lineNotifyCard.openOfficial')}
-                  </button>
-                </div>
-              )}
-              {lineMore && (
-                <div class="pn-unbind">
-                  <button
-                    type="button"
-                    class="outline-btn small profile-action-btn is-danger"
-                    disabled={unbinding}
-                    onClick={() => {
-                      handleUnbind().catch(() => {});
-                    }}
-                  >
-                    {lt('解除綁定', '解除綁定')}
-                  </button>
-                </div>
-              )}
+                  {friend === false
+                    ? <span>{t('profile.lineNotifyCard.addFriend')}</span>
+                    : t('profile.lineNotifyCard.openOfficial')}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {!appOnly && bound && lineMore && (
+            <div class="pn-detail" id="line-notify-bound">
+              <div class="line-notify-row">
+                <span>{lt('LINE 帳號', 'LINE 帳號')}</span>
+                <span id="line-notify-name">{displayNameText}</span>
+              </div>
+              <div class="line-notify-row">
+                <span>{lt('綁定時間', '綁定時間')}</span>
+                <span id="line-notify-time">{boundAtText}</span>
+              </div>
+              <div class="pn-unbind">
+                <button
+                  type="button"
+                  class="outline-btn small profile-action-btn is-danger"
+                  disabled={unbinding}
+                  onClick={() => {
+                    handleUnbind().catch(() => {});
+                  }}
+                >
+                  {lt('解除綁定', '解除綁定')}
+                </button>
+              </div>
             </div>
           )}
         </div>
-      </div>
+      </div>}
 
-      <div class="pn-sec">
+      <div class={iosOn ? 'pn-sec is-phone' : 'pn-sec'}>
         <div class="pn-card is-tiers">
           <div class="pn-row">
             {tierTag('imp')}
@@ -493,13 +510,17 @@ export function LegacyLineNotifyCard({
             <span class="pn-ch" aria-hidden="true"><Bell size={15} /></span>
             <span class="pn-fixed">{pt('fixed')}</span>
           </div>
-          {toggleRow(IMPORTANT_KEY, 'pushTab.rowActivity', 'imp')}
-          {toggleRow(GENERAL_KEY, 'pushTab.rowSystem', 'gen')}
+          {appOnly ? <IosPushEventRowSlot uid={uid} tag={tierTag('imp')} fixed={pt('fixed')} /> : (
+            <>
+              {toggleRow(IMPORTANT_KEY, 'pushTab.rowActivity', 'imp')}
+              {toggleRow(GENERAL_KEY, 'pushTab.rowSystem', 'gen')}
+            </>
+          )}
           {favOn && (
             <div class={`pn-row${devOn ? '' : ' is-off'}`}>
               {tierTag('opt')}
               <span class="pn-t">{st('toggle')}</span>
-              <span class="pn-ch" aria-hidden="true"><Bell size={15} /></span>
+              <span class={iosOn && !neChecked ? 'pn-ch is-mute' : 'pn-ch'} aria-hidden="true"><Bell size={15} /></span>
               <label class="toggle-switch">
                 <input
                   type="checkbox"
@@ -514,6 +535,7 @@ export function LegacyLineNotifyCard({
             </div>
           )}
         </div>
+        {appOnly && iosOn && <IosPushStopNoteSlot uid={uid} />}
       </div>
     </div>
   );

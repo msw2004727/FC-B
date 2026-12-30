@@ -116,3 +116,10 @@
 .tl-ended-fold-list[hidden] {
   display: none;
 }
+
+/* 開團表單下載中的殼：等同 base.css 的 .modal-overlay.open／.modal.open。不用 open，免得擋住缺檔後的自動重載。 */
+.legacy-ui.ce-form-loading > .modal-overlay { opacity: 1; pointer-events: auto; }
+.legacy-ui.ce-form-loading > .modal { transform: translateY(0); }
+@media (min-width: 800px) {
+  .legacy-ui.ce-form-loading > .modal { transform: translateX(-50%) translateY(0); }
+}

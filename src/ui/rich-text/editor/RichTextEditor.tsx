@@ -6,7 +6,8 @@
 import '../rich-text.css';
 import './rich-text-editor.css';
 import type { JSX } from 'preact';
-import { useEffect, useId, useRef, useState } from 'preact/hooks';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { pushOverlay } from '@/core/overlay-back';
 import { Button } from '@/ui/Button';
 import { Input } from '@/ui/Input';
 import { checkRichDoc, checkRichUrl, codePoints, RICH_COLORS, RICH_LIMITS, viewRichDoc, type RichColor, type RichDoc, type RichIssue } from '../model';
@@ -127,6 +128,16 @@ export default function RichTextEditor({ initial, labels, mentionSource, onChang
   const [urlError, setUrlError] = useState(false);
   const [options, setOptions] = useState<MentionOption[]>([]);
   const [pick, setPick] = useState(0);
+
+  // 網址浮窗開著時，返回鍵只收浮窗，不離開頁面（草稿還沒存）。字級、顏色、@ 選單是點了就收的小選單，不推紀錄。
+  const urlPop = pop === 'link' || pop === 'image';
+  useLayoutEffect(() => {
+    if (!urlPop) return undefined;
+    return pushOverlay(() => {
+      setPop(null);
+      return true;
+    });
+  }, [urlPop]);
 
   useEffect(() => {
     const el = area.current;

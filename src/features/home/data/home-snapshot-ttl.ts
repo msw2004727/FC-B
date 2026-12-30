@@ -7,7 +7,7 @@
  */
 
 /** 資料格式版本。不看 app 版號。 */
-export const HOME_SNAPSHOT_FORMAT_V = 1;
+export const HOME_SNAPSHOT_FORMAT_V = 2;
 
 /** 橫幅首屏快照可沿用的時間（站長 2026-11-10：24 小時）。 */
 export const BANNERS_SNAPSHOT_MAX_AGE_MS = 24 * 60 * 60 * 1000;

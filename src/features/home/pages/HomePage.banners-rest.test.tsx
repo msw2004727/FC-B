@@ -264,7 +264,8 @@ describe('HomePage 冷啟動：橫幅 REST 讀取', () => {
     // REST 已經失敗並結算：畫面仍是原本的骨架（沒有 hero、沒有錯誤訊息），也沒有寫快照。
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(container.querySelector('.skeleton-slide')).not.toBeNull();
-    expect(container.querySelector('.banner-fixed-content')).toBeNull();
+    expect(container.querySelector('.banner-copy h2, .banner-copy p')).toBeNull();
+    expect(container.querySelector('.banner-find-btn')).not.toBeNull();
     expect(snapshotIds()).toBeNull();
     // 沒有任何和這次讀取有關的 console.error／warn（其他元件自己的紀錄不在此限）。
     expect(aboutRest(errorSpy)).toEqual([]);
@@ -504,7 +505,7 @@ describe('REST 結果進 DOM 的注入面：沿用既有白名單，不直接序
     }
   });
 
-  it('畫出來的是白名單結果（與下次暖啟動讀快照畫的一致）：超過長度上限的標題被丟掉，hero 退回預設標題，也不寫進快照', async () => {
+  it('畫出來的是白名單結果（與下次暖啟動讀快照畫的一致）：超過長度上限的標題被丟掉、不顯示標題，也不寫進快照', async () => {
     const longTitle = '長'.repeat(501);
     fetchMock.mockImplementation(async () => restOk(restBanner('r1', longTitle, { subtitle: restStr('正常副標題') })));
     vi.mocked(loadActiveBanners).mockReturnValue(deferred<BannerDoc[]>().promise);
@@ -512,7 +513,7 @@ describe('REST 結果進 DOM 的注入面：沿用既有白名單，不直接序
     render(<HomePage />);
     expect(await screen.findByText('正常副標題')).toBeTruthy();
     expect(heading(longTitle)).toBeNull();
-    expect(screen.getByRole('heading', { name: '下班揪人一起動' })).toBeTruthy();
+    expect(document.querySelector('.banner-copy h2')).toBeNull();
     expect(localStorage.getItem(BANNERS_SNAPSHOT_KEY) ?? '').not.toContain(longTitle);
   });
 

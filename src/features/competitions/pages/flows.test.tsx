@@ -560,7 +560,7 @@ describe('賽事第 2 步畫面', () => {
     const minor = mount(JoinRosterPage, { ...screenEnv('form-self-minor', actions) });
     fireEvent.click(screen.getByRole('button', { name: '送出' }));
     const link = await screen.findByRole('link', { name: '前往個人資料' });
-    expect(link.getAttribute('href')).toBe('/profile');
+    expect(link.getAttribute('href')).toBe('/profile?need=birthday');
     expect(minor.container.textContent ?? '').toContain('請先補上生日');
     expect(minor.container.textContent ?? '').not.toContain('BIRTHDAY_REQUIRED');
   });

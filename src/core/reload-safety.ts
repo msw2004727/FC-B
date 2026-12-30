@@ -1,7 +1,8 @@
 // M-052：新版本更新提示與安全重載（照 A `app.js:1148-1272`）
 // - 檢查彈窗開啟、表單輸入編輯中、非安全主頁等狀態
 // - 不安全時不自動重載，改顯示 A 的 `#sw-reload-deferred-prompt`（「有新版本可用／現在更新／稍後」）
-// - 視覺特效在 update-prompt-fx（動態 import）。載入失敗就維持這份舊外觀，不得讓提示框消失。
+// - 視覺特效在 update-prompt-fx（動態 import）。載入失敗改由 index.html 內嵌段（scripts/boot-guard.js 的 window.__fcbBar）套同一個外觀；
+//   那段也沒有時才留這份最簡外觀，不得讓提示框消失。
 // - UPD-3P 方案乙（站長 2026-11-12 選定）：底部單行停靠在導覽列上方，沒有說明行；顯示期間 body 加
 //   `fcb-update-open`，主內容底部空白與吐司一起上推（app-shell.css、toast-host.css）。
 //   取代：原本離底 72px、兩行加按鈕列，蓋住活動詳情的報名鈕與最後一段內容。
@@ -12,8 +13,12 @@ import { isRouteLoadPending } from './route-load-pending';
 import { isSubmitting } from './submit-guard';
 
 const SAFE_PATHS = new Set(['/', '/activities', '/teams', '/profile']);
-/** 只給 chunk 載入失敗路徑：活動詳情是唯讀瀏覽，重載一次最可靠（顧問 §3.255 C′）。id 形狀同 share-link PUBLIC_ID。 */
-const CHUNK_RELOAD_EXTRA_PATH = /^\/events\/[A-Za-z0-9_-]{1,120}$/;
+/**
+ * 只給 chunk 載入失敗路徑：路由還在載入時重載一次最可靠。活動詳情（顧問 §3.255 C′；id 形狀同 share-link PUBLIC_ID），
+ * 加上逐頁列出、完整比對的六頁（顧問 2026-12-28；取代：只有活動詳情，其他頁缺檔要自己按重新載入）。
+ * 不放簽到、刪除帳號、登入與其他後台頁；不可改成前綴比對。
+ */
+const CHUNK_RELOAD_EXTRA_PATH = /^\/(events\/[A-Za-z0-9_-]{1,120}|tournaments|my-activities|inbox|profile\/qr|team-manage|admin\/roles)$/;
 
 const MODAL_OPEN_SELECTOR = [
   '.modal.open',
@@ -34,6 +39,7 @@ const MODAL_OPEN_SELECTOR = [
   '.edu-cp-form-v2',
   '.ui-modal-backdrop',
   '[role="dialog"][aria-modal="true"]',
+  '[role="alertdialog"][aria-modal="true"]',
 ].join(',');
 
 export interface ReloadSafetyDecision {
@@ -46,7 +52,7 @@ export interface ReloadSafetyOptions {
   ignorePageSafety?: boolean;
   doc?: Document | null;
   currentPath?: string;
-  /** chunk 載入失敗路徑專用：`/events/<id>` 也算安全頁。SW 更新路徑不得帶這個選項。 */
+  /** chunk 載入失敗路徑專用：CHUNK_RELOAD_EXTRA_PATH 也算安全頁。SW 更新路徑不得帶這個選項。 */
   chunkFailure?: boolean;
 }
 
@@ -69,7 +75,8 @@ export function evaluateReloadSafety(options: ReloadSafetyOptions = {}): ReloadS
     if (uidQrModal && uidQrModal.style?.display && uidQrModal.style.display !== 'none') {
       return { safe: false, reason: 'modal-open' };
     }
-    if (doc.querySelector(MODAL_OPEN_SELECTOR)) {
+    // 收合的面板可能常駐在畫面外（私訊抽屜），外層標 aria-hidden，不算開著；開著的彈窗遮罩自己也會標，所以只看外層。
+    if ([...doc.querySelectorAll(MODAL_OPEN_SELECTOR)].some((el) => !el.parentElement?.closest('[aria-hidden="true"]'))) {
       return { safe: false, reason: 'modal-open' };
     }
   }
@@ -101,7 +108,7 @@ export function evaluateReloadSafety(options: ReloadSafetyOptions = {}): ReloadS
       if (!(options.chunkFailure && CHUNK_RELOAD_EXTRA_PATH.test(cleanPath))) {
         return { safe: false, reason: 'unsafe-page' };
       }
-      // 活動詳情只在「路由正在載入」時放行：背景預載或其他動態載入失敗不整頁重載（顧問 §3.263 甲）。
+      // 這幾頁只在「路由正在載入」時放行：背景預載或其他動態載入失敗不整頁重載（顧問 §3.263 甲）。
       if (!isRouteLoadPending()) return { safe: false, reason: 'background-load' };
       // 只看 false 那一側：onLine 為 true 不代表真的有網路，但為 false 時重載多半落到瀏覽器離線頁。
       if (typeof navigator !== 'undefined' && navigator.onLine === false) return { safe: false, reason: 'offline' };
@@ -137,33 +144,17 @@ export const UPDATE_PROMPT_OPEN_CLASS = 'fcb-update-open';
 const DOCK_NAV = 'calc(var(--bottombar-h, 64px) + 8px + env(safe-area-inset-bottom, 0px))';
 const DOCK_BARE = 'calc(16px + env(safe-area-inset-bottom, 0px))';
 
-// 特效載入失敗時的備用外觀：同位置、同樣單行（標題｜現在更新｜稍後），高約 60px。
-const PROMPT_CSS = [
-  'position:fixed',
-  'left:50%',
-  'transform:translateX(-50%)',
-  'z-index:100000',
-  'width:min(420px, calc(100vw - 32px))',
-  'box-sizing:border-box',
-  'background:#111827',
-  'color:#fff',
-  'border:1px solid rgba(255,255,255,.16)',
-  'border-radius:12px',
-  'box-shadow:0 16px 40px rgba(0,0,0,.28)',
-  'padding:10px 8px',
-  'display:flex',
-  'align-items:center',
-  'gap:6px',
-  'font-size:14px',
-  'line-height:1.35',
-  'opacity:0',
-].join(';');
+// 特效檔與內嵌段的外觀都套不上時才看得到的最簡外觀：同位置、同樣單行、同色系，只求看得清楚、按得到。
+const PROMPT_CSS =
+  'position:fixed;left:50%;transform:translateX(-50%);z-index:100000;width:min(420px, calc(100vw - 32px));' +
+  'box-sizing:border-box;background:#111827;color:#fff;border-radius:16px;padding:10px 8px;' +
+  'display:flex;align-items:center;gap:6px;font-size:14px;opacity:0';
 
 const TITLE_CSS = 'flex:1;min-width:0;font-weight:700;white-space:nowrap;overflow:hidden';
 
 const BUTTON_CSS =
-  'border:0;border-radius:8px;color:#fff;font-weight:700;min-height:40px;padding:0 10px;' +
-  'cursor:pointer;white-space:nowrap;flex:0 0 auto;background:';
+  'border:0;border-radius:16px;font-weight:700;min-height:40px;padding:0 10px;' +
+  'cursor:pointer;white-space:nowrap;flex:0 0 auto;';
 
 /** 字典沒載入（t() 回傳 key 本身）時的 zh-TW 原文：救援路徑不得只顯示鍵名。 */
 const COPY_ZH_TW = {
@@ -182,11 +173,11 @@ function copy(name: keyof typeof COPY_ZH_TW): string {
   return text === key ? COPY_ZH_TW[name] : text;
 }
 
-function promptButton(doc: Document, attr: string, label: string, background: string): HTMLButtonElement {
+function promptButton(doc: Document, attr: string, label: string, colors: string): HTMLButtonElement {
   const button = doc.createElement('button');
   button.type = 'button';
   button.setAttribute(attr, '');
-  button.style.cssText = BUTTON_CSS + background;
+  button.style.cssText = BUTTON_CSS + colors;
   button.textContent = label;
   return button;
 }
@@ -291,7 +282,7 @@ export function showSwReloadPrompt(
   else if (wantChunk) prompt.dataset.mode = 'chunk';
   const bare = !doc.getElementById('bottom-tabs');
   if (bare) prompt.dataset.dock = 'bare';
-  // 先用舊外觀、opacity 0。特效套上後才淡入；import 失敗則把 opacity 還原，舊外觀留著。
+  // 先用最簡外觀、opacity 0。特效套上後才淡入；import 失敗則由內嵌段套同一個外觀再顯示（見 showPlain）。
   prompt.style.cssText = PROMPT_CSS;
   prompt.style.bottom = bare ? DOCK_BARE : DOCK_NAV;
 
@@ -299,9 +290,9 @@ export function showSwReloadPrompt(
   title.setAttribute('data-sw-reload-title', '');
   title.style.cssText = TITLE_CSS;
   title.textContent = copy(wantForced ? 'forcedTitle' : wantChunk ? 'loadFailed' : 'title');
-  prompt.append(title, promptButton(doc, 'data-sw-reload-now', copy(wantChunk ? 'reload' : 'now'), '#0d9488'));
+  prompt.append(title, promptButton(doc, 'data-sw-reload-now', copy(wantChunk ? 'reload' : 'now'), 'color:#2b1a08;background:#f3c876'));
   if (!wantForced) {
-    prompt.append(promptButton(doc, 'data-sw-reload-later', copy('later'), 'rgba(255,255,255,.12)'));
+    prompt.append(promptButton(doc, 'data-sw-reload-later', copy('later'), 'color:#fff;background:#374151'));
   }
 
   prompt.querySelector('[data-sw-reload-now]')?.addEventListener('click', () => {
@@ -331,19 +322,25 @@ export function showSwReloadPrompt(
   doc.body.appendChild(prompt);
   doc.body.classList.add(UPDATE_PROMPT_OPEN_CLASS);
 
-  void import('./update-prompt-fx').then(
-    (m) => {
-      if (!prompt.isConnected) return;
-      try {
-        promptCleanup = m.applyUpdatePromptFx(prompt);
-      } catch {
-        prompt.style.opacity = '1';
-      }
-    },
-    () => {
-      if (prompt.isConnected) prompt.style.opacity = '1';
-    },
-  );
+  const showPlain = (): void => {
+    if (!prompt.isConnected) return;
+    try {
+      (window as { __fcbBar?: (el: HTMLElement) => void }).__fcbBar?.(prompt);
+    } catch {
+      // 套不上就留最簡外觀
+    }
+    prompt.style.opacity = '1';
+  };
+  // 失敗處理要寫在 then 的第二個參數，不能改成 .catch()：Vite 建置會把 import().then(…) 包進預載函式，
+  // 已排重載時它把失敗改成 undefined 往外傳，外面的 .catch() 不會執行，提示列就停在透明。
+  void import('./update-prompt-fx').then((m) => {
+    if (!prompt.isConnected) return;
+    try {
+      promptCleanup = m.applyUpdatePromptFx(prompt);
+    } catch {
+      showPlain();
+    }
+  }, showPlain);
 }
 
 /** 送出中不重整時的吐司「目前操作尚未完成，稍後再更新」（提示框與錯誤畫面「重新嘗試」共用）。 */
@@ -358,7 +355,14 @@ export function canReloadAfterChunkFailure(options: Omit<ReloadSafetyOptions, 'c
 
 /** chunk 載入失敗但不能自動重載：顯示中性「載入失敗｜重新載入」，讓使用者自己按。 */
 export function showChunkFailurePrompt(onReload: () => void, reason?: string): void {
+  // 同一個位置的「連線暫時不穩定｜再試一次」收掉，只留一個按鈕。
+  document.getElementById('content-stall-hint')?.remove();
   showSwReloadPrompt(onReload, reason, { chunk: true });
+}
+
+/** 換到別頁後收掉「載入失敗」提示；更新提示不動。 */
+export function dismissChunkFailurePrompt(): void {
+  if (document.getElementById('sw-reload-deferred-prompt')?.dataset.mode === 'chunk') detachPrompt();
 }
 
 export function _resetReloadSafetyForTest(): void {

@@ -1,76 +1,175 @@
-/* 運動喜好九宮格（P0 預覽站長 11-26 同意的外觀）。外殼沿用個人頁彈窗液態玻璃（profile-modal-glass.css 的底色、陰影、上緣主色亮線）。 */
-#sport-prefs-modal.modal {
-  background: var(--color-roster-slab-bg);
-  box-shadow: var(--color-roster-slab-shadow), 0 -14px 40px -18px rgba(15,23,42,.55);
-  border-radius: 20px 20px 0 0;
-  max-height: 92vh;
-  max-height: 92dvh;
-}
-#sport-prefs-modal.modal::before {
-  content: ''; position: absolute; left: 14%; right: 14%; top: 0; height: 2px; z-index: 2;
-  background: linear-gradient(90deg, transparent, var(--accent), transparent);
-  pointer-events: none;
-}
-#sport-prefs-modal .modal-header { background: transparent; border-bottom: 0; padding: 1rem 1.1rem .4rem; }
-#sport-prefs-modal .modal-header h3 { min-width: 0; font-size: 1.05rem; font-weight: 800; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-@media (max-width: 360px) { #sport-prefs-modal .modal-header h3 { font-size: .98rem; } }
-#sport-prefs-modal .modal-close {
-  width: 32px; height: 32px; flex: none; border: 0;
-  background: var(--color-roster-slab-bg); box-shadow: var(--color-roster-slab-shadow); color: var(--text-primary);
-}
-#sport-prefs-modal .modal-actions { border-top: 0; padding: .4rem 1.1rem 1rem; }
+/* 運動喜好九宮格（站長 12-29：毛玻璃）。與下載 App 彈窗（app-download/store-modal.css）同一家：置中浮卡、半透明漸層、細亮邊。
+   毛玻璃只放在卡片一層：格子、標籤、按鈕都只用半透明底色，不加模糊（手機左右滑才不會卡）。遮罩也不加模糊、只調淡，背後內容才透得出來。 */
+.legacy-ui > .spf-overlay.open { background: rgba(15, 23, 42, .3); }
+[data-theme="dark"] .legacy-ui > .spf-overlay.open { background: rgba(0, 0, 0, .45); }
 
-.spf-body { padding: .5rem 1.1rem .4rem; }
-#sport-prefs-modal .spf-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .55rem; max-width: 420px; margin: 0 auto; }
+/* 置中用 margin: auto，不用 transform；取代 A .modal 的底部面板定位 */
+#sport-prefs-modal.modal {
+  top: 0; right: 0; bottom: 0; left: 0;
+  width: calc(100% - 24px); max-width: 440px;
+  height: -webkit-fit-content; height: -moz-fit-content; height: fit-content;
+  max-height: calc(100vh - 24px);
+  max-height: calc(100dvh - 24px - var(--safe-top) - var(--safe-bottom));
+  margin: auto;
+  display: flex; flex-direction: column; overflow: hidden;
+  transform: none; transition: none;
+  border-radius: 24px;
+  background: rgba(255, 255, 255, .95); /* 不支援毛玻璃時的底色 */
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .6), inset 0 1px 0 #fff, 0 24px 60px -16px rgba(15, 23, 42, .5);
+  animation: ui-fade-in var(--ui-dur-base) var(--ui-ease);
+}
+[data-theme="dark"] #sport-prefs-modal.modal {
+  background: rgba(28, 35, 50, .96);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14), inset 0 1px 0 rgba(255, 255, 255, .26), 0 24px 60px -16px rgba(0, 0, 0, .8);
+}
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  #sport-prefs-modal.modal {
+    background: linear-gradient(160deg, rgba(255, 255, 255, .7), rgba(255, 255, 255, .52));
+    -webkit-backdrop-filter: blur(22px) saturate(1.8);
+    backdrop-filter: blur(22px) saturate(1.8);
+  }
+  [data-theme="dark"] #sport-prefs-modal.modal {
+    background: linear-gradient(160deg, rgba(48, 58, 80, .68), rgba(18, 24, 36, .6));
+  }
+}
+
+#sport-prefs-modal .modal-header {
+  position: relative; flex: none; min-height: 52px; padding: var(--space-2) 50px 0 var(--space-4);
+  border-bottom: 0; background: transparent;
+}
+/* 標題固定一行：窄螢幕依可用寬度縮字，長的語言（越、日、韓）縮多一點，不出現省略號 */
+#sport-prefs-modal .modal-header h3 {
+  min-width: 0; font-size: min(1.05rem, calc((100vw - 90px) / 15)); font-weight: 700; line-height: 1.5;
+  color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#sport-prefs-modal .modal-header h3:lang(vi) { font-size: min(1.05rem, calc((100vw - 90px) / 17)); }
+#sport-prefs-modal .modal-header h3:lang(ja), #sport-prefs-modal .modal-header h3:lang(ko) { font-size: min(1.05rem, calc((100vw - 90px) / 19.2)); }
+/* 可點範圍 44px，看得到的圓底 32px */
+#sport-prefs-modal .modal-close {
+  position: absolute; top: 6px; right: 6px; width: 44px; height: 44px; border: 0; border-radius: 50%;
+  background: transparent; color: var(--text-primary);
+}
+#sport-prefs-modal .modal-close::before {
+  content: ''; position: absolute; top: 6px; right: 6px; bottom: 6px; left: 6px; border-radius: 50%;
+  background: rgba(255, 255, 255, .5); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .7);
+}
+#sport-prefs-modal .modal-close svg { position: relative; }
+[data-theme="dark"] #sport-prefs-modal .modal-close::before { background: rgba(255, 255, 255, .1); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12); }
+
+/* 螢幕太矮時只捲中間，標題與按鈕固定 */
+#sport-prefs-modal .spf-body, #sport-prefs-modal .spf-saved { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
+#sport-prefs-modal .spf-body { padding: var(--space-2) var(--space-4) 0; }
+#sport-prefs-modal .modal-actions { flex: none; border-top: 0; padding: var(--space-2) var(--space-4) var(--space-4); }
+
+/* 格子：沒選的是玻璃上的淺色薄片，選到的浮起來（更亮的底＋主色框＋勾） */
+#sport-prefs-modal .spf-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); max-width: 420px; margin: 0 auto; }
 #sport-prefs-modal .spf-tile {
   position: relative; aspect-ratio: 1 / .82;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .35rem;
-  padding: .3rem; border: 1.5px solid var(--border); border-radius: 14px;
-  background: var(--bg-card); color: var(--text-primary);
-  font-size: .85rem; font-weight: 600; line-height: 1.2; cursor: pointer;
-  transition: background var(--transition), border-color var(--transition), color var(--transition);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-1);
+  padding: var(--space-1); border: 0; border-radius: 16px;
+  background: rgba(255, 255, 255, .42); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .5);
+  color: var(--text-primary);
+  font-size: .875rem; font-weight: 600; line-height: 1.2; cursor: pointer;
+  transition: background var(--ui-dur-fast) var(--ui-ease), box-shadow var(--ui-dur-fast) var(--ui-ease);
 }
-#sport-prefs-modal .spf-tile.is-empty { border-style: dashed; border-color: transparent; background: transparent; cursor: default; }
-#sport-prefs-modal .spf-tile .spf-icon { font-size: 1.85rem; line-height: 1; }
+[data-theme="dark"] #sport-prefs-modal .spf-tile { background: rgba(255, 255, 255, .07); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .09); }
+#sport-prefs-modal .spf-tile .spf-icon { font-size: 1.95rem; line-height: 1; }
 #sport-prefs-modal .spf-name { white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; line-height: 1.35; padding-block: 1px; }
 /* 外語長名稱（例如泰文、越南文「餐廳(觀賽)」）：縮字並刻意排成至多兩行置中，不出現省略號（格子高度固定，不推動版面） */
 #sport-prefs-modal .spf-name.is-long {
-  font-size: .72rem; line-height: 1.25; letter-spacing: -.01em; white-space: normal; text-align: center;
+  font-size: .8rem; line-height: 1.2; letter-spacing: -.01em; white-space: normal; text-align: center;
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere;
 }
-#sport-prefs-modal .spf-tile.is-on { border-color: var(--accent); background: var(--accent-bg); color: var(--accent); }
+@media (max-width: 389px) { #sport-prefs-modal .spf-name.is-long { font-size: .72rem; } } /* 沿用原本字級，兩行才放得下 */
+/* 320px 手機：字、字距與圖示略縮，最長的英文、越南文「棒壘球」才不會拆字或變三行 */
+@media (max-width: 339px) {
+  #sport-prefs-modal .spf-tile { gap: 2px; padding: 2px 1px; font-size: .8rem; }
+  #sport-prefs-modal .spf-tile .spf-icon { font-size: 1.6rem; }
+  #sport-prefs-modal .spf-name.is-long { letter-spacing: -.05em; }
+}
+@media (hover: hover) {
+  #sport-prefs-modal .spf-tile:not(.is-empty):not(.is-on):hover { background: rgba(255, 255, 255, .66); }
+  [data-theme="dark"] #sport-prefs-modal .spf-tile:not(.is-empty):not(.is-on):hover { background: rgba(255, 255, 255, .13); }
+}
+#sport-prefs-modal .spf-tile.is-on {
+  background: rgba(255, 255, 255, .9); color: var(--accent-hover);
+  box-shadow: inset 0 0 0 2px var(--accent-hover), 0 8px 14px -10px rgba(15, 23, 42, .4);
+}
+[data-theme="dark"] #sport-prefs-modal .spf-tile.is-on {
+  background: rgba(14, 92, 74, .62); box-shadow: inset 0 0 0 2px var(--accent), 0 6px 14px -8px rgba(0, 0, 0, .7);
+}
+#sport-prefs-modal .spf-tile.is-empty { background: transparent; box-shadow: none; cursor: default; }
 #sport-prefs-modal .spf-check {
   position: absolute; top: 6px; right: 6px; width: 20px; height: 20px; border-radius: 50%;
   display: inline-flex; align-items: center; justify-content: center;
-  background: var(--accent); color: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.18);
+  background: var(--accent-hover); color: #fff;
 }
-@media (hover: hover) {
-  #sport-prefs-modal .spf-tile:not(.is-empty):hover { border-color: var(--accent); }
+[data-theme="dark"] #sport-prefs-modal .spf-check { background: var(--accent); color: var(--bg-root); }
+
+#sport-prefs-modal .spf-dots { display: flex; justify-content: center; gap: 6px; margin: var(--space-3) 0 var(--space-1); }
+#sport-prefs-modal .spf-dots span { width: 6px; height: 6px; border-radius: 50%; background: rgba(15, 23, 42, .62); }
+[data-theme="dark"] #sport-prefs-modal .spf-dots span { background: rgba(255, 255, 255, .55); }
+#sport-prefs-modal .spf-dots span.on { width: 18px; border-radius: 3px; background: var(--accent-hover); }
+
+/* 已選標籤：手機固定一排左右捲，選再多也不會把九宮格往上推；左右緣淡出表示還有 */
+#sport-prefs-modal .spf-tags {
+  display: flex; gap: var(--space-1); min-height: 44px; margin: 0 calc(var(--space-4) * -1); padding: 0 var(--space-4);
+  overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 16px), transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 16px), transparent);
 }
-
-#sport-prefs-modal .spf-dots { display: flex; justify-content: center; gap: 6px; margin: .7rem 0 .2rem; }
-#sport-prefs-modal .spf-dots span { width: 6px; height: 6px; border-radius: 50%; background: var(--border); }
-#sport-prefs-modal .spf-dots span.on { width: 16px; border-radius: 3px; background: var(--accent); }
-
-#sport-prefs-modal .spf-tags { display: flex; flex-wrap: wrap; justify-content: center; gap: .35rem; min-height: 1.75rem; max-width: 420px; margin: .5rem auto 0; }
+#sport-prefs-modal .spf-tags::-webkit-scrollbar { display: none; }
+/* 放得下時置中、放不下時從頭排（justify-content: center 會切掉開頭） */
+#sport-prefs-modal .spf-tags > :first-child { margin-left: auto; }
+#sport-prefs-modal .spf-tags > :last-child { margin-right: auto; }
 #sport-prefs-modal .spf-tag {
-  display: inline-flex; align-items: center; gap: .2rem; height: 1.75rem; padding: 0 .6rem;
-  border: 1px solid var(--accent); border-radius: 999px; background: var(--accent-bg); color: var(--accent);
-  font-size: .8rem; font-weight: 600; white-space: nowrap;
+  position: relative; z-index: 0; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1);
+  min-width: 44px; height: 44px; padding: 0 var(--space-3); border: 0; background: transparent;
+  color: var(--accent-hover); font-size: .8rem; font-weight: 600; white-space: nowrap;
 }
-#sport-prefs-modal .spf-tag.is-owned { border-color: var(--border); background: var(--bg-elevated); color: var(--text-secondary); }
-.spf-tag-x { font-size: .95rem; line-height: 1; margin-right: -.15rem; opacity: .8; }
+/* 可點範圍 44px，看得到的膠囊 30px */
+#sport-prefs-modal .spf-tag::before {
+  content: ''; position: absolute; z-index: -1; top: 7px; right: 0; bottom: 7px; left: 0; border-radius: 999px;
+  background: rgba(255, 255, 255, .85);
+}
+[data-theme="dark"] #sport-prefs-modal .spf-tag::before { background: rgba(14, 92, 74, .62); }
+.spf-tag-x { font-size: .95rem; line-height: 1; margin-right: -.15rem; }
+/* 滑鼠不好左右捲：電腦改成換行全部列出 */
+@media (hover: hover) and (pointer: fine) {
+  #sport-prefs-modal .spf-tags { flex-wrap: wrap; justify-content: center; overflow: visible; -webkit-mask-image: none; mask-image: none; }
+  #sport-prefs-modal .spf-tags > :first-child { margin-left: 0; }
+  #sport-prefs-modal .spf-tags > :last-child { margin-right: 0; }
+}
 
-#sport-prefs-modal .spf-actions { display: grid; grid-template-columns: 1fr 1.6fr; gap: .6rem; }
-#sport-prefs-modal .spf-actions .outline-btn, #sport-prefs-modal .spf-actions .primary-btn { height: 44px; font-size: .92rem; font-weight: 700; border-radius: 12px; }
-#sport-prefs-modal .spf-actions .outline-btn:focus:not(:focus-visible) { border-color: var(--border); color: var(--text-secondary); }
-#sport-prefs-modal .spf-actions .primary-btn:disabled { opacity: .45; cursor: not-allowed; }
+#sport-prefs-modal .spf-actions { display: grid; grid-template-columns: 1fr 1.6fr; gap: var(--space-2); }
+#sport-prefs-modal .outline-btn, #sport-prefs-modal .primary-btn {
+  height: 48px; padding: 0 var(--space-3); border: 0; border-radius: 14px; font-size: 1rem; font-weight: 700; white-space: nowrap;
+  transform: none; transition: background var(--ui-dur-fast) var(--ui-ease);
+}
+#sport-prefs-modal .outline-btn { background: rgba(255, 255, 255, .5); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .7); color: var(--text-primary); }
+[data-theme="dark"] #sport-prefs-modal .outline-btn { background: rgba(255, 255, 255, .1); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12); }
+#sport-prefs-modal .primary-btn { background: var(--accent-hover); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25); color: #fff; }
+[data-theme="dark"] #sport-prefs-modal .primary-btn { background: var(--accent); color: var(--bg-root); }
+#sport-prefs-modal .outline-btn:active, #sport-prefs-modal .primary-btn:active { opacity: .85; }
+@media (hover: hover) {
+  #sport-prefs-modal .outline-btn:hover { background: rgba(255, 255, 255, .75); }
+  [data-theme="dark"] #sport-prefs-modal .outline-btn:hover { background: rgba(255, 255, 255, .17); }
+}
 
-#sport-prefs-modal .spf-saved { display: flex; flex-direction: column; align-items: center; gap: .8rem; padding: .6rem 1.1rem 1.3rem; text-align: center; }
-#sport-prefs-modal .spf-saved-tags .spf-tag.is-owned { border-color: var(--accent); background: var(--accent-bg); color: var(--accent); }
-.spf-saved-tags { display: flex; flex-wrap: wrap; justify-content: center; gap: .35rem; }
-.spf-saved-hint { margin: .2rem 0 0; font-size: .85rem; color: var(--text-secondary); white-space: nowrap; }
-.spf-push-btn { width: 100%; max-width: 320px; height: 46px; font-size: .95rem; font-weight: 700; border-radius: 12px; }
+#sport-prefs-modal button:focus-visible { outline: 2px solid var(--accent-hover); outline-offset: 1px; }
+/* 標籤的框畫在膠囊上；主按鈕同色，外框留一點距離才看得出來 */
+#sport-prefs-modal .spf-tag:focus-visible { outline: none; }
+#sport-prefs-modal .spf-tag:focus-visible::before { box-shadow: 0 0 0 2px var(--accent-hover); }
+#sport-prefs-modal .primary-btn:focus-visible { outline-offset: 3px; }
+#sport-prefs-modal .modal-close:focus-visible { outline-offset: -5px; }
+
+#sport-prefs-modal .spf-saved { display: flex; flex-direction: column; align-items: center; gap: var(--space-4); padding: var(--space-3) var(--space-4) var(--space-5); text-align: center; }
+#sport-prefs-modal .spf-saved-tags { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2); }
+#sport-prefs-modal .spf-saved-tags .spf-tag { height: 30px; }
+#sport-prefs-modal .spf-saved-tags .spf-tag::before { top: 0; bottom: 0; }
+/* 小手機的外語放不下一行時排成兩行，不切字 */
+#sport-prefs-modal .spf-saved-hint { margin: 0; font-size: .875rem; line-height: 1.5; color: var(--text-primary); text-wrap: balance; }
+#sport-prefs-modal .spf-push-btn { width: 100%; }
 
 /* 個人頁「運動類別」標籤與「喜好通知＋」 */
 .legacy-ui .fav-tags { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: .3rem; }
@@ -94,9 +193,6 @@
 #profile-info-card #profile-info-edit .info-row.fav-row > span:first-child { padding-top: .2rem; }
 #profile-info-card #profile-info-edit .fav-row .fav-tags { justify-content: flex-start; }
 
-@media (min-width: 800px) {
-  #sport-prefs-modal.modal { max-width: 480px; bottom: 24px; border-radius: 20px; }
-}
 #profile-info-card #profile-info-edit .fav-row .fav-tags { padding-right: 2px; row-gap: .4rem; }
 
 #sport-prefs-modal .spf-ok:disabled { cursor: not-allowed; }
@@ -106,6 +202,8 @@
 #sport-prefs-modal .spf-ok-spin { position: absolute; top: 50%; left: 50%; margin: -9px 0 0 -9px; animation: ui-spin var(--ui-spin-dur) var(--ui-ease) infinite; }
 @media (prefers-reduced-motion: reduce) {
   #sport-prefs-modal .spf-ok-spin { animation: none; }
+  #sport-prefs-modal.modal { animation: none; }
+  #sport-prefs-modal .spf-tile, #sport-prefs-modal .outline-btn, #sport-prefs-modal .primary-btn { transition: none; }
 }
 .legacy-ui .fav-legacy { color: var(--text-primary); }
 /* 九宮格開著時，安裝浮球與聯繫站長泡泡讓開（計畫書 §7.2） */

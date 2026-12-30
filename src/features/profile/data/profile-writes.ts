@@ -8,12 +8,15 @@ import type { Firestore } from 'firebase/firestore';
 import { doc, getDoc, serverTimestamp, updateDoc, writeBatch } from 'firebase/firestore';
 
 import { tallyWrite } from '@/core/tally';
+import { cleanNickname, clearAppleName } from '@/data/apple-name';
 import { callFn } from '@/data/callables';
 import type { CommitIdentitySettingsRequest } from '@/data/contract/callables';
 import { getFirebase } from '@/data/firebase';
 import { users } from '@/data/paths';
 import { addPrivateWrite, pickPrivatePatch, PROFILE_PRIVATE_FIELDS } from '@/data/profile-private';
+import { APPLE_MEMBER_NAME } from '@/data/user-doc-payload';
 import { assertAllowedFields, assertNoDerivedFields } from '@/data/write-guard';
+import { patchViewer } from './viewer';
 
 export const PROFILE_FIELD_ALLOWLIST = [
   'gender',
@@ -33,7 +36,7 @@ const EDU_CHILDREN_ALLOWLIST = ['eduChildren', 'updatedAt'] as const;
 // A HTML 的三個生日 select 合成既有 birthday 字串，不新增年月日儲存欄位。
 // 法律同意欄位照 A `_buildFirstLoginLegalUpdates`（profile-form.js），Rules 限定版本值。
 const FIRST_LOGIN_ALLOWLIST = [
-  'gender', 'birthday', 'region', 'email', 'updatedAt',
+  'displayName', 'gender', 'birthday', 'region', 'email', 'updatedAt',
   'termsVersion', 'privacyVersion', 'legalAcceptedSource', 'termsAcceptedAt', 'privacyAcceptedAt',
 ] as const;
 
@@ -42,7 +45,7 @@ export const LEGAL_TERMS_VERSION = '2026-05-19';
 export const LEGAL_PRIVACY_VERSION = '2026-05-19';
 
 // legalConsent 是提交條件本身不落地；落地的是上方的法律同意欄位。
-const FIRST_LOGIN_INPUT_ALLOWLIST = ['gender', 'birthday', 'region', 'email', 'legalConsent'] as const;
+const FIRST_LOGIN_INPUT_ALLOWLIST = ['displayName', 'gender', 'birthday', 'region', 'email', 'legalConsent'] as const;
 
 function assertValidUid(uid: string): string {
   const safe = String(uid || '').trim();
@@ -106,11 +109,43 @@ function toLegacyBirthday(value: string): string {
   return value.replace(/-/g, '/');
 }
 
+/** 可以當暱稱就回整理好的字；空白（含只有看不見的字）回 'empty'，和預設暱稱相同回 'reserved'。 */
+export function checkNickname(raw: unknown): { name: string } | { problem: 'empty' | 'reserved' } {
+  const name = cleanNickname(raw);
+  const visible = name?.replace(/[\s\p{DI}]/gu, '');
+  if (!name || !visible) return { problem: 'empty' };
+  return visible === APPLE_MEMBER_NAME ? { problem: 'reserved' } : { name };
+}
+
+function requireNickname(raw: unknown): string {
+  const checked = checkNickname(raw);
+  if ('problem' in checked) throw new Error('[profile-writes] invalid nickname');
+  return checked.name;
+}
+
+/** 個人頁改主暱稱（只有 Apple 會員的畫面會呼叫）。回傳實際存的字。 */
+export async function saveNickname(uid: string, raw: string): Promise<string> {
+  const safeUid = assertValidUid(uid);
+  const displayName = requireNickname(raw);
+  const db = await getUsersDb();
+  await tallyWrite('profile_save', () => updateDoc(doc(db, users, safeUid), {
+    displayName,
+    updatedAt: serverTimestamp(),
+  }));
+  clearAppleName();
+  patchViewer(safeUid, { displayName });
+  return displayName;
+}
+
 export interface FirstLoginInput {
-  gender: string;
-  birthday: string;
-  region: string;
+  /** 只有 Apple 會員會帶；沒帶就不動暱稱。 */
+  displayName?: string;
+  /** 性別、生日、地區都可以不帶：沒帶就不寫，也不動原本的值。 */
+  gender?: string;
+  birthday?: string;
+  region?: string;
   email?: string;
+  /** false＝以前同意過、這次沒再問；寫入前會核對文件裡真的有同意紀錄。 */
   legalConsent: boolean;
 }
 
@@ -118,16 +153,22 @@ function assertFirstLoginInput(input: FirstLoginInput): void {
   assertAllowedFields('saveFirstLoginProfile.input', { ...input }, FIRST_LOGIN_INPUT_ALLOWLIST);
   assertNoDerivedFields({ ...input });
 
-  if (input.legalConsent !== true) {
+  if (typeof input.legalConsent !== 'boolean') {
     throw new Error('[profile-writes] legal consent is required');
   }
-  if (!['男', '女', '其他'].includes(input.gender)) {
+  if (input.gender !== undefined && !['男', '女', '其他'].includes(input.gender)) {
     throw new Error('[profile-writes] invalid gender');
   }
-  if (typeof input.region !== 'string' || !input.region.trim()) {
+  if (input.region !== undefined && (typeof input.region !== 'string' || !input.region.trim())) {
     throw new Error('[profile-writes] region is required');
   }
 
+  const email = input.email?.trim() ?? '';
+  if (email && (email.length > 254 || !/^[^\s@]+@[^\s@]+$/.test(email))) {
+    throw new Error('[profile-writes] invalid email');
+  }
+
+  if (input.birthday === undefined) return;
   // 舊資料或舊呼叫端可能用「-」；寫入一律照 A `_getBirthdayFromSelects` 的 YYYY/MM/DD。
   const match = /^(\d{4})[-/](\d{2})[-/](\d{2})$/.exec(input.birthday);
   if (!match) throw new Error('[profile-writes] invalid birthday');
@@ -143,11 +184,6 @@ function assertFirstLoginInput(input: FirstLoginInput): void {
     || date.getDate() !== day
     || date.getTime() > new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
   ) throw new Error('[profile-writes] invalid birthday');
-
-  const email = input.email?.trim() ?? '';
-  if (email && (email.length > 254 || !/^[^\s@]+@[^\s@]+$/.test(email))) {
-    throw new Error('[profile-writes] invalid email');
-  }
 }
 
 /**
@@ -174,21 +210,24 @@ export function buildFirstLoginLegalUpdates(
 }
 
 /**
- * 首次登入：gender／birthday／region／選填 email，加上 A 同款法律同意欄位（來源 'profile_completion_submit'）。
+ * 首次登入：選填 gender／birthday／region／email，加上 A 同款法律同意欄位（來源 'profile_completion_submit'）。
  * 生日年／月／日合成既有 birthday，沒有另造儲存格式。
+ * 回傳存好後的同意時間，畫面用來判斷基本門檻已過。
  */
 export async function saveFirstLoginProfile(
   uid: string,
   input: FirstLoginInput,
-): Promise<void> {
+): Promise<{ termsAcceptedAt?: unknown; privacyAcceptedAt?: unknown }> {
   const safeUid = assertValidUid(uid);
   assertFirstLoginInput(input);
 
   const patch: Record<string, unknown> = {
-    gender: input.gender,
-    birthday: toLegacyBirthday(input.birthday),
-    region: input.region.trim(),
+    ...(input.gender ? { gender: input.gender } : {}),
+    ...(input.birthday ? { birthday: toLegacyBirthday(input.birthday) } : {}),
+    ...(input.region ? { region: input.region.trim() } : {}),
   };
+  const displayName = input.displayName === undefined ? null : requireNickname(input.displayName);
+  if (displayName !== null) patch['displayName'] = displayName;
   const email = input.email?.trim() ?? '';
   if (email) patch['email'] = email;
 
@@ -197,7 +236,12 @@ export async function saveFirstLoginProfile(
   // A 以記憶體中的 currentUser 判斷是否已同意；B 讀一次自己的文件（只在送出首次資料時）。
   const currentSnap = await getDoc(doc(db, users, safeUid));
   const current = currentSnap.exists() ? (currentSnap.data() as Record<string, unknown>) : null;
-  const legal = buildFirstLoginLegalUpdates(current, 'profile_completion_submit', new Date().toISOString());
+  if (!input.legalConsent && !(current?.['termsAcceptedAt'] && current['privacyAcceptedAt'])) {
+    throw new Error('[profile-writes] legal consent is required');
+  }
+  const legal = input.legalConsent
+    ? buildFirstLoginLegalUpdates(current, 'profile_completion_submit', new Date().toISOString())
+    : {};
   const ts = serverTimestamp();
   const payload = { ...legal, ...patch, updatedAt: ts };
   assertAllowedFields('saveFirstLoginProfile', payload, FIRST_LOGIN_ALLOWLIST);
@@ -211,6 +255,9 @@ export async function saveFirstLoginProfile(
   });
   addPrivateWrite(batch, db, safeUid, pickPrivatePatch(patch));
   await tallyWrite('profile_first', () => batch.commit());
+  if (displayName !== null) patchViewer(safeUid, { displayName });
+  const { termsAcceptedAt, privacyAcceptedAt } = { ...current, ...legal } as Record<string, unknown>;
+  return { termsAcceptedAt, privacyAcceptedAt };
 }
 
 export async function saveCompanions(

@@ -31,6 +31,7 @@
     "refreshError": "The participant list has not synced. Retry the update. Registration is temporarily disabled to prevent duplicate actions.",
     "roster": "Participant list",
     "rosterError": "The participant list could not be loaded. Please retry.",
+    "attendanceError": "Check-in records not loaded",
     "historyError": "Your registration status could not be synced. Please retry before registering.",
     "location": "Location", "map": "Open in Maps", "time": "Time", "opens": "Registration opens",
     "fee": "Fee", "free": "Free", "people": "Participants", "host": "Organizer",
@@ -71,7 +72,7 @@
       "teamRestricted": "The participant does not meet the team requirement",
       "courseLinkedPrivate": "Individual registration is unavailable for this course event",
       "courseLinkedManaged": "Manage this registration through the course",
-      "profileIncomplete": "Please complete your profile (gender, birthday, region) before signing up",
+      "profileIncomplete": "Please complete your profile before signing up",
       "teamReservationDenied": "You cannot use these reserved team places",
       "teamReservationUnavailable": "Reserved team places are unavailable",
       "eventUnavailable": "This event is not open for registration",
@@ -208,7 +209,7 @@
     "contentConflict": "The event may already have been created, but its details differ from what you submitted earlier. Check the event list before editing."
   },
   "lineNotifyPrompt": {
-    "title": "Turn on LINE notifications and never miss out!",
+    "title": "Turn on LINE alerts",
     "descLine1": "Signup confirmations, waitlist promotions,",
     "descLine2": "event changes or cancellations — we'll notify you right away."
   },

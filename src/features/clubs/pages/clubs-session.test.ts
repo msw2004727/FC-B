@@ -1,3 +1,4 @@
+import { useIosAppSignIn } from '@/features/ios-login/ios-entry.testkit';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   loginForClubs,
@@ -261,4 +262,14 @@ describe('加入申請本機保存（M-117）', () => {
     expect(getSessionJoinHoursLeft('tm_1', 'u1', now + ttl)).toBeUndefined();
     expect(localStorage.getItem(key)).toBeNull();
   });
+});
+
+it('iOS App：俱樂部與課程頁的登入 → 開登入框、不走 LIFF、不當成錯誤', async () => {
+  const ios = await useIosAppSignIn();
+  const real = await vi.importActual<typeof import('@/data/auth')>('@/data/auth');
+  signIn.mockImplementation(ios.signIn);
+  isLoginRedirectingError.mockImplementation(real.isLoginRedirectingError);
+  await expect(loginForClubs()).resolves.toBeUndefined();
+  await ios.expectSheetRequested();
+  ios.stop();
 });

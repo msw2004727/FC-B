@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { toast } from '@/ui/Toast';
 import type { PmThread } from '../data/pm-repo';
 import { setPmChatApi } from '../data/pm-chat-api';
 import { createMemoryPmChatApi } from '../data/pm-chat-memory';
@@ -336,6 +337,34 @@ describe('DmDrawer', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: /Betty/ }));
     fireEvent.click(screen.getByRole('button', { name: /建立群組（2 人）/ }));
     await waitFor(() => expect(dialog.openGroup).toHaveBeenLastCalledWith(expect.objectContaining({ name: '跑步團' })));
+  });
+
+  it.each([
+    ['CONTENT_BLOCKED', '這則內容無法送出。'],
+    ['CONTENT_REVISE', '內容含有不適當的字詞，請修改後再送出。'],
+    ['GROUP_LIMIT', '建立失敗，請稍後再試'],
+  ])('建立群組被伺服器拒絕 %s：顯示對應句，名稱與成員都還在', async (code, text) => {
+    friendsMod.loadGraph.mockImplementation(async () => {
+      friendsMod.graph = { entries: ENTRIES, loadedAt: Date.now() };
+      return friendsMod.graph;
+    });
+    const api = createMemoryPmChatApi({ me: ME, directory: { [ME]: { name: '我' }, [B]: { name: 'Betty' } }, groups: [] });
+    vi.spyOn(api, 'createPmGroup').mockRejectedValue(
+      Object.assign(new Error('server text'), { code: 'failed-precondition', details: { code } }),
+    );
+    setPmChatApi(api);
+    const show = vi.spyOn(toast, 'show').mockImplementation(() => undefined as never);
+    render(<DmDrawer uid={ME} open onClose={vi.fn()} />);
+    fireEvent.click(await screen.findByRole('tab', { name: /群組/ }));
+    fireEvent.click(screen.getByRole('button', { name: '建立群組' }));
+    fireEvent.input(screen.getByLabelText('群組名稱'), { target: { value: '戊己跑步團' } });
+    fireEvent.click(await screen.findByRole('checkbox', { name: /Betty/ }));
+    fireEvent.click(screen.getByRole('button', { name: /建立群組（2 人）/ }));
+    await waitFor(() => expect(show).toHaveBeenCalledWith({ message: text, tone: 'error' }));
+    expect((screen.getByLabelText('群組名稱') as HTMLInputElement).value).toBe('戊己跑步團');
+    await waitFor(() => expect((screen.getByRole('button', { name: /建立群組（2 人）/ }) as HTMLButtonElement).disabled).toBe(false));
+    expect(dialog.openGroup).not.toHaveBeenCalled();
+    show.mockRestore();
   });
 
   it('四個頁籤規則一致：有未讀就亮紅點、不顯示數字；沒未讀不亮', async () => {

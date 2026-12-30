@@ -310,6 +310,19 @@ describe('T-090 一般用戶建立俱樂部（createUserTeam）', () => {
     expect(JSON.stringify(unknown)).not.toContain('index.js');
   });
 
+  it.each([
+    ['CONTENT_BLOCKED', '這則內容無法送出。'],
+    ['CONTENT_REVISE', '內容含有不適當的字詞，請修改後再送出。'],
+  ])('內容被伺服器擋下 %s：回對應句', async (code, message) => {
+    mocks.callFn.mockRejectedValueOnce(
+      Object.assign(new Error('server text'), { code: 'failed-precondition', details: { code } }),
+    );
+    expect(await submitCreateTeam({
+      viewer: userViewer(), values: values(), images: {}, requestId: REQUEST_ID,
+    })).toEqual({ ok: false, reason: 'write-failed', message });
+    expect(teamWrites()).toHaveLength(0);
+  });
+
   it('失敗後重送沿用同一個 requestId（由表單傳入）', async () => {
     mocks.callFn.mockRejectedValueOnce(new Error('CREATE_USER_TEAM_RETRY'));
     const first = await submitCreateTeam({

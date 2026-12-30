@@ -3,6 +3,9 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { pushOverlay } from '@/core/overlay-back';
 import { tally } from '@/core/tally';
 import { toast } from '@/ui/Toast';
+import { on } from '@/core/events';
+import type { AppWindow } from '@/features/ios-app/types';
+import type { ScanHost, ScanReply } from '@/features/ios-app/scan';
 import {
   canOperateEventSite,
   type OperateContext,
@@ -58,7 +61,29 @@ interface SessionProps {
   entry: ScanEventEntry;
   context: OperateContext;
   mode: ScanMode;
+  /** iPhone App 原生掃碼切換簽到／簽退時，同步頁面上的頁籤。 */
+  onMode?: (mode: ScanMode) => void;
 }
+
+/** 掃一個碼的結果要交給誰顯示：網頁彈窗，或回給原生畫面。判斷與寫入只有 processUid 一份。 */
+interface ScanOutput {
+  /** 寫入前最後一關：回 false 就不寫。 */
+  live(): boolean;
+  popup(value: Popup, ownerUid?: string): void;
+  family(value: Family): void;
+  failed(): void;
+}
+
+interface FamilyOutput {
+  live(): boolean;
+  toast(key: CheckinTextKey): void;
+  success(value: Popup, ownerUid: string): void;
+}
+
+const hasAppChannel = (): boolean =>
+  Boolean((window as AppWindow).webkit?.messageHandlers?.toosterxApp);
+
+const stripColon = (label: string): string => label.replace(/[\s:：]+$/, '');
 
 const memberKey = (id: string | null | undefined): string => JSON.stringify(id ?? null);
 
@@ -69,6 +94,8 @@ function inflightKey(record: { uid: string; type: string; companionId?: string |
 interface LocalWrite {
   writeId: number;
   entry: EventAttendanceEntry;
+  /** 這次寫入的結果（true＝成功）。 */
+  done: Promise<boolean>;
 }
 
 interface AckedWrite {
@@ -185,7 +212,7 @@ export function buildScanView(
   };
 }
 
-export function ScanSession({ entry, context, mode }: SessionProps) {
+export function ScanSession({ entry, context, mode, onMode }: SessionProps) {
   const t = useCheckinText();
   const permitted = !!context.uid && canOperateEventSite(context, entry.event);
   const video = useRef<HTMLVideoElement>(null);
@@ -219,8 +246,8 @@ export function ScanSession({ entry, context, mode }: SessionProps) {
     };
   }
 
-  const latest = useRef({ entry, context, mode, t });
-  latest.current = { entry, context, mode, t };
+  const latest = useRef({ entry, context, mode, t, onMode });
+  latest.current = { entry, context, mode, t, onMode };
 
   const [records, setRecords] = useState<EventAttendanceEntry[]>([]);
   const [registrations, setRegistrations] = useState<ScanRegistration[]>([]);
@@ -232,6 +259,11 @@ export function ScanSession({ entry, context, mode }: SessionProps) {
   const [popup, setPopup] = useState<Popup | null>(null);
   const [family, setFamily] = useState<Family | null>(null);
   const recordsRef = useRef<EventAttendanceEntry[]>([]);
+  const registrationsRef = useRef<ScanRegistration[]>([]);
+  // 原生掃碼：目前這一場（null＝沒開或已關，之後的呼叫不寫入）與待確認的同行者名單。
+  const native = useRef<{ opening: boolean; close: () => void } | null>(null);
+  const nativeFamily = useRef<{ family: Family; selectable: Set<string> } | null>(null);
+  const nativeSequence = useRef(0);
   const inflight = useRef(new Map<string, LocalWrite>());
   const acked = useRef(new Map<string, AckedWrite>());
   const writeSeq = useRef(0);
@@ -294,6 +326,7 @@ export function ScanSession({ entry, context, mode }: SessionProps) {
       if (alive.current) {
         setRecords(merged);
         setRegistrations([...serverRegs]);
+        registrationsRef.current = [...serverRegs];
       }
     }
     return merged;
@@ -336,13 +369,16 @@ export function ScanSession({ entry, context, mode }: SessionProps) {
       scanner.current?.stop();
       scanner.current = null;
       familyRef.current = null;
+      closeNative();
     };
   }, []);
 
   useLayoutEffect(() => {
     stopCamera();
+    closeNative();
     familyRef.current = null;
     recordsRef.current = [];
+    registrationsRef.current = [];
     inflight.current.clear();
     acked.current.clear();
     popupOwner.current = null;
@@ -422,6 +458,15 @@ export function ScanSession({ entry, context, mode }: SessionProps) {
     }
   };
 
+  const pendingWrites = (uid: string): Promise<boolean>[] =>
+    [...inflight.current.values()].filter((item) => item.entry.uid === uid).map((item) => item.done);
+
+  const deferred = () => {
+    let settle!: (ok: boolean) => void;
+    const done = new Promise<boolean>((resolve) => { settle = resolve; });
+    return { done, settle };
+  };
+
   const runWrite = (
     docId: string,
     toWrite: readonly AttendanceWritePayload[],
@@ -430,10 +475,12 @@ export function ScanSession({ entry, context, mode }: SessionProps) {
     writeId: number,
     ownerUid: string,
     valid: () => boolean,
+    settle: (ok: boolean) => void,
   ): void => {
     // 不等這次 Promise：onScan 在顯示結果後即可 resolve，鏡頭才能掃下一碼。
     void commitAttendanceBatch(docId, toWrite)
       .then((ids) => {
+        settle(true);
         try {
           if (!valid()) {
             clearWrite(keys, writeId);
@@ -462,6 +509,7 @@ export function ScanSession({ entry, context, mode }: SessionProps) {
           // 寫入已經成功。整理本地紀錄失敗時不要拿掉簽到，也不要當成寫入失敗。
         }
       }, () => {
+        settle(false);
         clearWrite(keys, writeId);
         if (valid()) {
           const drop = new Set(optimisticIds);
@@ -478,7 +526,23 @@ export function ScanSession({ entry, context, mode }: SessionProps) {
       });
   };
 
-  const processUid = async (input: string): Promise<void> => {
+  const webScan: ScanOutput = {
+    live: () => true,
+    popup: (value, ownerUid) => showPopup(value, ownerUid ?? null),
+    family: (value) => {
+      familyRef.current = value;
+      popupOwner.current = null;
+      setPopup(null);
+      setFamily(value);
+    },
+    failed: () => toast.show(latest.current.t('loadError')),
+  };
+
+  const processUid = async (
+    input: string,
+    modeNow: () => ScanMode = () => latest.current.mode,
+    out: ScanOutput = webScan,
+  ): Promise<void> => {
     // ASSUMPTION: 家庭彈窗開啟時忽略新碼，避免覆蓋尚未送出的勾選。
     if (familyRef.current || !begin()) return;
     const valid = guard();
@@ -500,10 +564,10 @@ export function ScanSession({ entry, context, mode }: SessionProps) {
         loadEventAttendance(selectedEntry.docId),
         loadScanRegistrations(selectedEntry.docId),
       ]);
-      if (!valid()) return;
+      if (!valid() || !out.live()) return;
       const merged = applyRead(serverRecords, serverRegs, sequence, sequence, valid);
       if (!user) {
-        showPopup({ tone: 'error', key: 'unknownUser' });
+        out.popup({ tone: 'error', key: 'unknownUser' });
         return;
       }
 
@@ -511,7 +575,7 @@ export function ScanSession({ entry, context, mode }: SessionProps) {
       const active = activeAttendance(merged);
 
       if (shouldUseFamilyFlow(regs, user.uid)) {
-        const familyMode = latest.current.mode;
+        const familyMode = modeNow();
         const own = regs.filter((row) =>
           row.userId === user.uid && row.status === 'confirmed');
         const selected = new Set(own.filter((row) =>
@@ -527,10 +591,7 @@ export function ScanSession({ entry, context, mode }: SessionProps) {
           registrations: own,
           selected,
         };
-        familyRef.current = nextFamily;
-        popupOwner.current = null;
-        setPopup(null);
-        setFamily(nextFamily);
+        out.family(nextFamily);
         return;
       }
 
@@ -542,8 +603,8 @@ export function ScanSession({ entry, context, mode }: SessionProps) {
         registrations: regs,
         uid: user.uid,
         userName: user.name,
-        // 照 A `_processAttendance`；這次讀完才取最新模式。
-        mode: latest.current.mode,
+        // 照 A `_processAttendance`；這次讀完才取最新模式（原生掃碼用呼叫帶的模式）。
+        mode: modeNow(),
         attendance: active,
         now: new Date(),
       });
@@ -553,12 +614,13 @@ export function ScanSession({ entry, context, mode }: SessionProps) {
       const writeId = toWrite.length > 0 ? ++writeSeq.current : 0;
       const optimistic = toWrite.map((record) => entryFromWrite(record, `pending:${record.id}`));
       const keys = toWrite.map((record) => inflightKey(record));
+      const { done, settle } = deferred();
       if (toWrite.length > 0) {
         for (let index = 0; index < keys.length; index += 1) {
           const key = keys[index];
           const entry = optimistic[index];
           if (!key || !entry) continue;
-          inflight.current.set(key, { writeId, entry });
+          inflight.current.set(key, { writeId, entry, done });
         }
         const keySet = new Set(keys);
         publishRecords([
@@ -566,7 +628,7 @@ export function ScanSession({ entry, context, mode }: SessionProps) {
           ...recordsRef.current.filter((record) => !keySet.has(inflightKey(record))),
         ]);
       }
-      showPopup({
+      out.popup({
         tone: decision.resultClass,
         key: decision.reasonKey,
         name: user.name,
@@ -583,10 +645,11 @@ export function ScanSession({ entry, context, mode }: SessionProps) {
         writeId,
         user.uid,
         valid,
+        settle,
       );
     } catch {
       if (!valid()) return;
-      toast.show(latest.current.t('loadError'));
+      out.failed();
     } finally {
       release();
     }
@@ -664,16 +727,34 @@ export function ScanSession({ entry, context, mode }: SessionProps) {
     }
   };
 
-  const confirmFamily = async (): Promise<void> => {
-    const chosen = familyRef.current;
+  const webFamily: FamilyOutput = {
+    live: () => true,
+    toast: (key) => toast.show(latest.current.t(key)),
+    success: (value, ownerUid) => {
+      familyRef.current = null;
+      setFamily(null);
+      showPopup(value, ownerUid);
+    },
+  };
+
+  const confirmFamily = async (
+    chosen: Family | null = familyRef.current,
+    out: FamilyOutput = webFamily,
+  ): Promise<void> => {
     if (!chosen || !begin()) return;
     const valid = guard();
     const selectedEntry = latest.current.entry;
     let writing = false;
+    let released = false;
+    const release = (): void => {
+      if (released) return;
+      released = true;
+      finish();
+    };
 
     try {
       if (chosen.selected.size === 0) {
-        toast.show(latest.current.t('selectMembers'));
+        out.toast('selectMembers');
         return;
       }
 
@@ -683,7 +764,7 @@ export function ScanSession({ entry, context, mode }: SessionProps) {
         loadEventAttendance(selectedEntry.docId),
         loadScanRegistrations(selectedEntry.docId),
       ]);
-      if (!valid()) return;
+      if (!valid() || !out.live()) return;
       const merged = applyRead(serverRecords, regs, sequence, sequence, valid);
 
       const own = regs.filter((row) =>
@@ -698,7 +779,7 @@ export function ScanSession({ entry, context, mode }: SessionProps) {
         row.userName ?? null, row.status,
       ])).sort();
       if (JSON.stringify(previousSnapshot) !== JSON.stringify(currentSnapshot)) {
-        toast.show(latest.current.t('familyChanged'));
+        out.toast('familyChanged');
         return;
       }
 
@@ -714,7 +795,7 @@ export function ScanSession({ entry, context, mode }: SessionProps) {
         });
       }
       if (unique.size !== chosen.selected.size) {
-        toast.show(latest.current.t('familyChanged'));
+        out.toast('familyChanged');
         return;
       }
 
@@ -733,14 +814,19 @@ export function ScanSession({ entry, context, mode }: SessionProps) {
         const writeId = ++writeSeq.current;
         const pending = values.map((value) => entryFromWrite(value, `pending:${value.id}`));
         const keys = values.map((value) => inflightKey(value));
+        const { done, settle } = deferred();
         for (let index = 0; index < keys.length; index += 1) {
           const key = keys[index];
           const entry = pending[index];
           if (!key || !entry) continue;
-          inflight.current.set(key, { writeId, entry });
+          inflight.current.set(key, { writeId, entry, done });
         }
         try {
-          const ids = await commitAttendanceBatch(selectedEntry.docId, values);
+          const commit = commitAttendanceBatch(selectedEntry.docId, values);
+          void commit.then(() => settle(true), () => settle(false));
+          // 原生掃碼：寫入登記好就解鎖，結果未回也能掃下一位（網頁照舊鎖到寫完）
+          if (out !== webFamily) release();
+          const ids = await commit;
           if (!valid()) {
             clearWrite(keys, writeId);
             return;
@@ -765,9 +851,7 @@ export function ScanSession({ entry, context, mode }: SessionProps) {
         }
       }
       if (!valid()) return;
-      familyRef.current = null;
-      setFamily(null);
-      showPopup({
+      out.success({
         tone: 'success',
         key: 'familySuccess',
         name: chosen.user.name,
@@ -777,13 +861,241 @@ export function ScanSession({ entry, context, mode }: SessionProps) {
     } catch {
       if (!valid()) return;
       if (writing) {
-        toast.show(latest.current.t('writeError'));
+        out.toast('writeError');
         void refresh(valid);
         return;
       }
-      toast.show(latest.current.t('loadError'));
+      out.toast('loadError');
     } finally {
-      finish();
+      release();
+    }
+  };
+
+  // ── iPhone App 原生掃碼 ──
+  // 原生只管相機與顯示；查人、權限、寫入仍是上面那一份。這裡只把結果換成回覆格式。
+
+  function closeNative(): void {
+    const current = native.current;
+    native.current = null;
+    nativeFamily.current = null;
+    current?.close();
+  }
+
+  const nativeCounts = () => {
+    const now = buildScanView(
+      latest.current.entry,
+      recordsRef.current,
+      registrationsRef.current,
+      latest.current.context.role,
+      '',
+    );
+    const whole = (value: number): number => Math.max(0, Math.trunc(value) || 0);
+    return {
+      total: whole(now.total),
+      checkin: whole(now.checkins),
+      checkout: whole(now.checkouts),
+      unreg: now.unregistered.length,
+    };
+  };
+
+  const nativeText = (tone: 'ok' | 'warn' | 'error', key: CheckinTextKey, hold = false): ScanReply => ({
+    tone,
+    text: latest.current.t(key),
+    ...(hold ? { hold } : {}),
+  });
+
+  const fromPopup = (value: Popup, scanMode: ScanMode): ScanReply => ({
+    tone: value.tone === 'success' ? 'ok' : value.tone === 'warning' ? 'warn' : 'error',
+    text: fillText(latest.current.t(value.key), {
+      name: value.name ?? '',
+      count: value.count ?? 0,
+      mode: latest.current.t(value.mode ?? scanMode),
+    }),
+  });
+
+  /** 有任何一筆這個人的寫入失敗就回寫入失敗：成功訊息一定等寫入有結果才回。 */
+  const afterWrites = async (reply: ScanReply, writes: Promise<boolean>[]): Promise<ScanReply> => {
+    const ok = (await Promise.all(writes)).every(Boolean);
+    return { ...(ok ? reply : nativeText('error', 'writeError', true)), count: nativeCounts() };
+  };
+
+  const nativeCode = async (live: () => boolean, code: string, scanMode: ScanMode): Promise<ScanReply> => {
+    // 原生按取消不會通知網頁：下一個碼進來就丟掉上一份名單。
+    nativeFamily.current = null;
+    const sequence = ++nativeSequence.current;
+    if (!live()) return nativeText('error', 'nativeClosed');
+    if (!allowed()) return nativeText('error', 'noPermission');
+    if (locked.current || familyRef.current) return nativeText('warn', 'nativeBusy');
+    if (!code.includes('/')) tally('fl_checkin_3');
+
+    let reply: ScanReply | null = null;
+    let writes: Promise<boolean>[] = [];
+    await processUid(code, () => scanMode, {
+      live,
+      popup: (value, ownerUid) => {
+        // 寫入登記好、結果還沒回來的這一刻收集，之後才會被清掉
+        writes = ownerUid ? pendingWrites(ownerUid) : [];
+        reply = fromPopup(value, scanMode);
+      },
+      family: (value) => {
+        const active = activeAttendance(recordsRef.current);
+        const members = new Map(value.registrations.map((row) => {
+          const id = memberKey(row.companionId);
+          const disabled = active.some((record) =>
+            record.uid === value.user.uid
+            && record.type === scanMode
+            && (record.companionId ?? null) === (row.companionId ?? null));
+          return [id, {
+            id,
+            name: `${row.companionName || row.userName || value.user.name}${!row.companionId ? latest.current.t('self') : ''}`,
+            checked: !disabled && value.selected.has(id),
+            disabled,
+          }];
+        }));
+        if (sequence === nativeSequence.current) {
+          nativeFamily.current = {
+            family: value,
+            selectable: new Set([...members.values()].filter((m) => !m.disabled).map((m) => m.id)),
+          };
+        }
+        reply = {
+          family: {
+            title: fillText(latest.current.t('familyTitle'), {
+              mode: latest.current.t(scanMode),
+              name: value.user.name,
+            }),
+            members: [...members.values()],
+          },
+          count: nativeCounts(),
+        };
+      },
+      failed: () => { reply = nativeText('error', 'loadError'); },
+    });
+    const result = reply as ScanReply | null;
+    if (!result) return nativeText('error', live() && allowed() ? 'loadError' : 'nativeClosed');
+    if ('family' in result) return result;
+    return afterWrites(result, writes);
+  };
+
+  const nativeConfirm = async (live: () => boolean, ids: readonly string[], scanMode: ScanMode): Promise<ScanReply> => {
+    const waiting = nativeFamily.current;
+    nativeFamily.current = null;
+    if (!live()) return nativeText('error', 'nativeClosed');
+    if (!allowed()) return nativeText('error', 'noPermission');
+    if (
+      !waiting
+      || waiting.family.mode !== scanMode
+      || ids.length === 0
+      || ids.some((id) => !waiting.selectable.has(id))
+    ) return nativeText('warn', 'nativeListExpired');
+    if (locked.current) return nativeText('warn', 'nativeBusy');
+
+    let reply: ScanReply | null = null;
+    let writes: Promise<boolean>[] = [];
+    await confirmFamily({ ...waiting.family, mode: scanMode, selected: new Set(ids) }, {
+      live,
+      toast: (key) => {
+        if (key === 'writeError') toast.show(latest.current.t(key));
+        reply = key === 'writeError' || key === 'loadError'
+          ? nativeText('error', key, key === 'writeError')
+          : nativeText('warn', key);
+      },
+      success: (value, ownerUid) => {
+        writes = pendingWrites(ownerUid);
+        reply = fromPopup(value, scanMode);
+      },
+    });
+    const result = reply as ScanReply | null;
+    if (!result) return nativeText('error', live() && allowed() ? 'loadError' : 'nativeClosed');
+    return afterWrites(result, writes);
+  };
+
+  const openNative = async (): Promise<void> => {
+    if (!allowed()) {
+      if (alive.current) toast.show(latest.current.t('noPermission'));
+      return;
+    }
+    if (native.current?.opening) return;
+    // 按鈕按得到＝原生畫面沒開著；上一場沒收到 scanClosed 就在這裡收掉
+    closeNative();
+    const session = { opening: true, close: (): void => undefined };
+    native.current = session;
+    const valid = guard();
+    const operator = latest.current.context.uid;
+    const live = (): boolean => native.current === session && valid();
+
+    let scan: typeof import('@/features/ios-app/scan');
+    try {
+      scan = await import('@/features/ios-app/scan');
+    } catch {
+      if (!live()) return;
+      native.current = null;
+      await startCamera();
+      return;
+    }
+    if (!live()) return;
+
+    stopCamera();
+    closePopup();
+    familyRef.current = null;
+    setFamily(null);
+
+    const host: ScanHost = {
+      text: (key) => latest.current.t(key),
+      code: (code, scanMode) => nativeCode(live, code, scanMode),
+      confirm: (ids, scanMode) => nativeConfirm(live, ids, scanMode),
+      mode: (scanMode) => {
+        if (live()) latest.current.onMode?.(scanMode);
+      },
+      closed: () => {
+        if (native.current !== session) return;
+        closeNative();
+        void refresh();
+      },
+    };
+    // 登出、換帳號當下就關，不等畫面重畫
+    const stopAuth = on('auth:changed', ({ uid: changed }) => {
+      if (changed !== operator && native.current === session) closeNative();
+    });
+    session.close = () => {
+      stopAuth();
+      scan.closeNativeScan(host);
+    };
+
+    const { entry: chosen, mode: chosenMode, t: text } = latest.current;
+    const result = await scan.openNativeScan(host, {
+      title: chosen.title.slice(0, 200) || text('pageTitle'),
+      subtitle: chosen.date.slice(0, 200),
+      mode: chosenMode,
+      count: nativeCounts(),
+      labels: {
+        checkin: text('checkin'),
+        checkout: text('checkout'),
+        total: stripColon(text('statTotal')),
+        checkedIn: stripColon(text('statCheckin')),
+        checkedOut: stripColon(text('statCheckout')),
+        unreg: stripColon(text('statUnregistered')),
+        cancel: text('cancel'),
+        confirmCheckin: fillText(text('familyConfirm'), { mode: text('checkin') }),
+        confirmCheckout: fillText(text('familyConfirm'), { mode: text('checkout') }),
+        unknownUser: text('unknownUser'),
+      },
+    }, live);
+    if (!live()) return;
+    session.opening = false;
+    if (result === 'opened') {
+      tally('fl_checkin_2');
+      return;
+    }
+    // 沒開成：收掉這一場（通道上沒有畫面可關，不會送 scan.close）
+    closeNative();
+    if (result === 'web') {
+      await startCamera();
+    } else if (result === 'denied') {
+      setManualVisible(true);
+      toast.show(latest.current.t('cameraDenied'));
+    } else {
+      toast.show(latest.current.t(result === 'busy' ? 'nativeBusy' : 'nativeFailed'));
     }
   };
 
@@ -823,7 +1135,7 @@ export function ScanSession({ entry, context, mode }: SessionProps) {
               stopCamera();
               setCameraError(null);
             } else {
-              startCamera().catch(() => {
+              (hasAppChannel() ? openNative() : startCamera()).catch(() => {
                 if (allowed()) toast.show(latest.current.t('cameraFailed'));
               });
             }

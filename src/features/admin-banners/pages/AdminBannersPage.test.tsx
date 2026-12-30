@@ -26,6 +26,7 @@ vi.mock('@/i18n/i18n', () => ({
     return text;
   },
   lt: (_key: string, fallback?: string) => fallback ?? _key,
+  getCurrentLocale: () => 'zh-TW',
   useLegacyT: () => (_key: string, fallback?: string) => fallback ?? _key,
 }));
 
@@ -107,6 +108,7 @@ function slot(overrides: Partial<BannerSlot>): BannerSlot {
     subtitleColor: '#e5edf8',
     image: 'https://example.com/a.webp',
     linkUrl: '',
+    inAppUrl: '',
     status: 'active',
     publishAt: '2026/10/20 09:00',
     unpublishAt: '',
@@ -285,19 +287,20 @@ describe('權限', () => {
 });
 
 describe('載入與顯示（照 A renderBannerManage）', () => {
-  it('頁首、折疊區塊預設收合，點擊展開', async () => {
+  it('頁首、折疊區塊進頁就展開（只讀一次資料），點擊可收合再展開', async () => {
     await renderLoaded();
     expect(screen.getByText('首頁管理')).toBeTruthy();
     const toggle = screen.getByText('Banner 廣告（3 個廣告位）').closest('.ad-collapse-toggle') as HTMLElement;
     const content = document.querySelector<HTMLElement>('.ad-collapse-content')!;
-    expect(content.style.display).toBe('none');
-    expect(toggle.classList.contains('open')).toBe(false);
-    await act(async () => {
-      fireEvent.click(toggle);
-    });
-    expect(content.style.display).not.toBe('none');
-    expect(toggle.classList.contains('open')).toBe(true);
-    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    for (const open of [true, false, true]) {
+      expect(content.style.display).toBe(open ? '' : 'none');
+      expect(toggle.classList.contains('open')).toBe(open);
+      expect(toggle.getAttribute('aria-expanded')).toBe(String(open));
+      await act(async () => {
+        fireEvent.click(toggle);
+      });
+    }
+    expect(mockLoad).toHaveBeenCalledTimes(1);
   });
 
   it('三張廣告位卡：名稱、標題、狀態徽章、時間、剩餘、點擊數', async () => {
@@ -338,8 +341,6 @@ describe('載入與顯示（照 A renderBannerManage）', () => {
     let release!: (slots: BannerSlot[]) => void;
     mockLoad.mockReturnValue(new Promise((resolve) => { release = resolve; }));
     const view = render(<AdminBannersPage />);
-    const toggle = screen.getByText('Banner 廣告（3 個廣告位）').closest('.ad-collapse-toggle') as HTMLElement;
-    await act(async () => { fireEvent.click(toggle); });
     const list = document.getElementById('banner-manage-list')!;
     const status = list.querySelector('.reg-loading');
     expect(status?.getAttribute('role')).toBe('status');
@@ -357,8 +358,6 @@ describe('載入與顯示（照 A renderBannerManage）', () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     mockLoad.mockRejectedValue(new Error('offline'));
     render(<AdminBannersPage />);
-    const toggleAgain = screen.getByText('Banner 廣告（3 個廣告位）').closest('.ad-collapse-toggle') as HTMLElement;
-    await act(async () => { fireEvent.click(toggleAgain); });
     expect(await screen.findByText('橫幅載入失敗，請稍後重試')).toBeTruthy();
     expect(screen.getByRole('button', { name: '重試' })).toBeTruthy();
     expect(document.querySelector('#banner-manage-list .reg-loading')).toBeNull();
@@ -450,6 +449,13 @@ describe('下架／重新上架／刪除（清空欄位）', () => {
       ),
     );
     await waitFor(() => expect(toasts()).toContain('廣告已刪除'));
+  });
+
+  it('寫入被拒絕：提示橫幅和操作紀錄沒有存成功', async () => {
+    await renderLoaded();
+    mockDelist.mockRejectedValueOnce(Object.assign(new Error('denied'), { code: 'permission-denied' }));
+    await act(async () => { fireEvent.click(button('ban1', 'delist')); });
+    await waitFor(() => expect(toasts()).toContain('沒有存成功：橫幅和操作紀錄要一起寫入，這次被拒絕。請重新登入後再試'));
   });
 
   it('寫入失敗：顯示錯誤提示，按鈕恢復可用，不重讀', async () => {
@@ -544,7 +550,7 @@ describe('編輯表單', () => {
     });
     expect(String(write.publishAt)).toMatch(/^\d{4}\/\d{2}\/\d{2} \d{2}:\d{2}$/);
     expect(Object.keys(write).sort()).toEqual(
-      ['title', 'subtitle', 'titleColor', 'subtitleColor', 'slotName', 'linkUrl', 'image', 'publishAt', 'unpublishAt', 'status'].sort(),
+      ['title', 'subtitle', 'titleColor', 'subtitleColor', 'slotName', 'linkUrl', 'inAppUrl', 'image', 'publishAt', 'unpublishAt', 'status'].sort(),
     );
     expect(mockUpload).not.toHaveBeenCalled();
     await waitFor(() => expect(toasts()).toContain('Banner 已更新並立即啟用'));
@@ -1293,5 +1299,74 @@ describe('定時轉換（每 60 秒，只在這個管理員頁）', () => {
     await fireInterval();
     await waitFor(() => expect(document.querySelector('.banner-manage-card')).not.toBeNull());
     await waitFor(() => expect(screen.queryByText('橫幅載入失敗，請稍後重試')).toBeNull());
+  });
+});
+
+describe('在 App 內開啟', () => {
+  const LINK = 'https://a.site.example/start/';
+  const toggle = () => document.querySelector<HTMLInputElement>('.banner-inapp input');
+  beforeEach(() => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ inAppHosts: ['a.site.example'] }))));
+  });
+  afterEach(() => vi.unstubAllGlobals());
+  async function open(over: Partial<BannerSlot>) {
+    await renderLoaded([slot({ linkUrl: LINK, ...over })]);
+    await openEditor('ban1');
+  }
+  async function save(): Promise<Record<string, unknown>> {
+    await act(async () => { fireEvent.click(screen.getByText('儲存')); });
+    await waitFor(() => expect(mockSave).toHaveBeenCalledTimes(1));
+    return mockSave.mock.calls[0]![1] as Record<string, unknown>;
+  }
+
+  it('預設關；沒打勾不能同意，同意後才存網址', async () => {
+    await open({});
+    await waitFor(() => expect(toggle()).not.toBeNull());
+    expect(toggle()!.checked).toBe(false);
+    await act(async () => { fireEvent.click(toggle()!); });
+    expect(toggle()!.checked).toBe(false);
+    const agree = (await screen.findByText('同意並開啟')).closest('button')!;
+    expect(agree.disabled).toBe(true);
+    await act(async () => { fireEvent.click(document.querySelector('.inapp-consent input')!); });
+    expect(agree.disabled).toBe(false);
+    await act(async () => { fireEvent.click(agree); });
+    expect(toggle()!.checked).toBe(true);
+    expect((await save()).inAppUrl).toBe(LINK);
+  });
+
+  it('同意後換連結就失效，要重新同意', async () => {
+    await open({ inAppUrl: LINK });
+    await waitFor(() => expect(toggle()?.checked).toBe(true));
+    const field = [...document.querySelectorAll('input')].find((el) => el.value === LINK)!;
+    await act(async () => { fireEvent.input(field, { target: { value: `${LINK}?x=1` } }); });
+    expect(toggle()!.checked).toBe(false);
+    expect((await save()).inAppUrl).toBe('');
+  });
+
+  it('同意過的網站後來移出清單：儲存時不留同意', async () => {
+    const url = 'https://b.site.example/';
+    await open({ linkUrl: url, inAppUrl: url });
+    await waitFor(() => expect(screen.getByText('這個網站還沒核准，會在外部開啟')).toBeTruthy());
+    expect((await save()).inAppUrl).toBe('');
+  });
+
+  it('讀不到清單：不給開關、寫明原因，原本的同意不清掉', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('offline'); }));
+    await open({ inAppUrl: LINK });
+    await waitFor(() => expect(document.querySelector('.banner-inapp__note')!.textContent).toContain('讀不到核准清單'));
+    expect(toggle()).toBeNull();
+    expect((await save()).inAppUrl).toBe(LINK);
+  });
+
+  it('網站沒核准：沒有開關，寫明會在外部開啟', async () => {
+    await open({ linkUrl: 'https://b.site.example/' });
+    await waitFor(() => expect(screen.getByText('這個網站還沒核准，會在外部開啟')).toBeTruthy());
+    expect(toggle()).toBeNull();
+  });
+
+  it.each(['', 'https://toosterx.com/activities'])('沒有外部連結（%s）：不顯示', async (linkUrl) => {
+    await open({ linkUrl });
+    await act(async () => { await new Promise((done) => setTimeout(done, 20)); });
+    expect(document.querySelector('.banner-inapp, .banner-inapp__note')).toBeNull();
   });
 });

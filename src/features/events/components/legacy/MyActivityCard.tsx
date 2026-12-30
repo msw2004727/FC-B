@@ -1,5 +1,6 @@
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
+import { isIosApp } from '@/core/android-app';
 import { openExternal } from '@/core/open-external';
 import { ActionRingButton, useActionRingControl, type ActionRingControl } from '@/ui/action-ring';
 import type { UserRole } from '@/ui/Avatar';
@@ -94,7 +95,9 @@ export function MyActivityCard({
   const canCancel = canCancelOwnActivity(operateCtx, e);
   const canReopenRelist = canReopenOrRelistActivity(operateCtx, e);
   const canDelete = canDeleteActivity(operateCtx, e);
-  const canPin = canManageAllActivities(operateCtx) && canManage;
+  // 置頂與外部活動分享還沒做：iPhone App 內不顯示。
+  const hidePending = isIosApp();
+  const canPin = !hidePending && canManageAllActivities(operateCtx) && canManage;
   // 一張卡同時只會有一顆生命週期按鈕（取消／重新開放／上架），共用一個進度環。
   const lifecycleRing = useActionRingControl();
 
@@ -156,7 +159,7 @@ export function MyActivityCard({
         },
       });
     }
-    if (canManage) {
+    if (canManage && !hidePending) {
       actionBtns.push({
         key: 'share',
         label: '分享',

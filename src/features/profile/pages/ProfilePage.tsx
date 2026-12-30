@@ -6,6 +6,7 @@ import { emit, on } from '@/core/events';
 import { useGoBack } from '@/core/back-guard';
 import { FRIENDS_ENABLED, SHOW_FAVORITES } from '@/core/hidden-features';
 import { lt, useT } from '@/i18n/i18n';
+import { LoginIcon, loginLabel, loginLook } from '@/ui/LoginFace';
 import { GuestAvatarIcon } from '@/ui/GuestAvatarIcon';
 import { useViewer, type ViewerView } from '../data/viewer';
 import {
@@ -27,6 +28,7 @@ import {
 } from '../ui/shared';
 import {
   FirstLoginEditor,
+  needsBirthday,
   needsFirstLogin,
   SocialEditor,
 } from '../ui/editors';
@@ -38,6 +40,7 @@ import {
   type RelatedActivitiesData,
 } from '../components/legacy/LegacyProfileSocialAndRelated';
 import { LegacyIdentityCard } from '../components/legacy/LegacyIdentityCard';
+import { NicknameCard } from '../components/legacy/NicknameCard';
 import { LegacyLineNotifyCard } from '../components/legacy/LegacyLineNotifyCard';
 import { LegacyProfileInfoCard } from '../components/legacy/LegacyProfileCards';
 import { LegacyFavoritesCard } from '../components/legacy/LegacyFavoritesCard';
@@ -48,9 +51,11 @@ import {
 import { LegacyCompanionsCard } from '../components/legacy/LegacyCompanionsCard';
 import { LegacyActivityRecordsCard } from '../components/legacy/LegacyActivityRecordsCard';
 import { ProfileQuickBar, type QuickItem } from '../components/legacy/ProfileQuickBar';
+import { useIosPushView } from '@/features/ios-push/IosPushSlot';
 import { focusPushRow, hasPushFocus } from '../components/legacy/push-focus';
 import { readLastQuickTab, writeLastQuickTab } from '../components/legacy/quick-tab-memory';
 import { readLineNotify } from '../data/line-notify-settings';
+import { useAppleMember } from '@/data/apple-member';
 import { isReviewerMode } from '@/data/reviewer-mode';
 import { canCreateShortcut, createHomeShortcut, knownCanCreateShortcut } from '@/features/pwa/shortcut';
 import { toast } from '@/ui/Toast';
@@ -75,20 +80,15 @@ type Editor =
   | { kind: 'social'; platform: Platform }
   | null;
 
-const LINE_ICON_PATH =
-  'M12 2C6.48 2 2 5.83 2 10.5c0 4.18 3.66 7.68 8.58 8.38.33.07.78.22.9.5.1.26.07.66.03.92l-.15.86c-.04.26-.2 1.01.88.55s5.88-3.47 8.03-5.93C22.08 13.79 22 12.18 22 10.5 22 5.83 17.52 2 12 2z';
-
 function LineLoginButton(): JSX.Element {
   // M-035：接上 App 的 LINE 登入流程（發送 auth:login-request，由 App 統一處理）
   const handleLoginClick = (): void => {
     emit('auth:login-request', {});
   };
   return (
-    <button type="button" class="line-login-btn large" onClick={handleLoginClick}>
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="#fff" aria-hidden="true" focusable="false">
-        <path d={LINE_ICON_PATH} />
-      </svg>
-      LINE 登入
+    <button type="button" class={`line-login-btn large${loginLook()}`} onClick={handleLoginClick}>
+      <LoginIcon size={18} />
+      {loginLabel()}
     </button>
   );
 }
@@ -214,6 +214,7 @@ function ProfileContent({
   related,
   summaryTask,
   serverProfile,
+  apple,
 }: {
   uid: string;
   initial: UserProfile;
@@ -222,6 +223,8 @@ function ProfileContent({
   summaryTask: Promise<UserAttendanceSummary | null>;
   /** PROFILE-SPEED：伺服器值（ready 才有）；null＝畫面目前是本機快取。 */
   serverProfile: UserProfile | null;
+  /** Apple 會員：可改暱稱與頭像、推播頁籤沒有 LINE 內容。 */
+  apple: boolean;
 }): JSX.Element {
   const [profile, setProfile] = useState(initial);
   const [dismissed, setDismissed] = useState(false);
@@ -236,7 +239,17 @@ function ProfileContent({
 
   const t = useT();
   // PROFILE-SPEED：首次登入提示要用伺服器值決定，不得用快取資料決定要不要跳。
-  const firstOpen = editable && !dismissed && needsFirstLogin(profile);
+  const firstOpen = editable && !dismissed && needsFirstLogin(profile, apple);
+  // 賽事名單缺生日時帶 ?need=birthday 過來：打開只有生日必填的同一個視窗。
+  // 參數一進頁就從網址拿掉（要趕在視窗推返回紀錄之前，所以不放 effect；不新增紀錄），所以關掉後按一次返回就回到賽事，也不會再跳。
+  const [birthdayAsked] = useState(() => {
+    const url = new URL(location.href);
+    if (url.searchParams.get('need') !== 'birthday') return false;
+    url.searchParams.delete('need');
+    history.replaceState(history.state, '', `${url.pathname}${url.search}${url.hash}`);
+    return true;
+  });
+  const birthdayOpen = birthdayAsked && editable && !dismissed && needsBirthday(profile);
   const canEditIdentity = viewer.hasPermission('profile.secondary_identity');
   // 站長 12-01 選 5A：LINE MINI App 內且可加到桌面時，快捷列最後多一格「桌面」。
   const [shortcutOk, setShortcutOk] = useState(knownCanCreateShortcut);
@@ -279,6 +292,8 @@ function ProfileContent({
   const relatedLoading = related.state.status === 'loading';
   const relatedCounts = related.state.status === 'ready' ? related.state.data : null;
   const lineBound = readLineNotify(profile).bound;
+  // Apple 會員沒有 LINE：iPhone App 能開手機通知時才有推播頁籤。
+  const phonePush = useIosPushView(apple ? uid : null);
   // 九宮格「開啟通知」帶 focus=push：捲到「手機／電腦通知」列（2026-11-27）。
   const pushFocus = hasPushFocus(location.search);
   // PROFILE-SPEED：伺服器值到才捲動；快取階段先不動作。
@@ -368,19 +383,20 @@ function ProfileContent({
           render: () => <LegacyIdentityCard embedded uid={uid} profile={profile} viewer={viewer} />,
         } satisfies QuickItem]
       : []),
-    // 審查帳號不顯示 LINE 推播綁定（Rules 不給寫 users.lineNotify，§3.2003）。
-    ...(!isReviewerMode() ? [{
+    // 審查帳號不顯示 LINE 推播綁定（Rules 不給寫 users.lineNotify，§3.2003）；Apple 會員沒有 LINE，只在能開手機通知時顯示。
+    ...(!isReviewerMode() && (!apple || phonePush !== 'hidden') ? [{
       key: 'line',
       icon: 'bell',
       label: t('profile.quick.line'),
-      ariaLabel: t(lineBound ? 'profile.quick.bound' : 'profile.quick.unbound', {
+      ariaLabel: apple ? t('profile.quick.line') : t(lineBound ? 'profile.quick.bound' : 'profile.quick.unbound', {
         name: t('profile.quick.lineName'),
       }),
-      dot: lineBound,
+      dot: apple ? phonePush === 'on' : lineBound,
       deferred: !editable,
       render: () => (
         <LegacyLineNotifyCard
           embedded
+          appOnly={apple}
           uid={uid}
           profile={profile}
           onSaved={(patch) => setProfile((p) => ({ ...p, ...patch }))}
@@ -471,6 +487,16 @@ function ProfileContent({
         summary={summary}
       />
 
+      {apple && (
+        <NicknameCard
+          uid={uid}
+          current={profile.name}
+          pictureUrl={typeof profile['pictureUrl'] === 'string' ? profile['pictureUrl'] : ''}
+          disabled={!editable}
+          onSaved={(patch) => setProfile((previous) => ({ ...previous, ...patch }))}
+        />
+      )}
+
       <LegacySocialGrid
         profile={profile}
         onEdit={(platform) => {
@@ -486,7 +512,7 @@ function ProfileContent({
       <ProfileQuickBar
         items={quickItems}
         groupLabel={t('profile.quick.group')}
-        initialOpenKey={editable ? openParam : null}
+        initialOpenKey={editable && openParamValid ? openParam : null}
         defaultOpenKey={openParamValid ? null : rememberedQuickKey}
         onOpenKey={writeLastQuickTab}
       />
@@ -495,11 +521,13 @@ function ProfileContent({
         <LegacyFavoritesCard uid={uid} profile={profile} />
       )}
 
-      {(firstOpen || editor?.kind === 'first') && (
+      {(firstOpen || birthdayOpen || editor?.kind === 'first') && (
         <FirstLoginEditor
           uid={uid}
           profile={profile}
-          onSaved={(patch) => { saved(patch); setAfterFirst(true); }}
+          // 沒有同意紀錄的（含三欄齊全的舊會員）要一起問同意，否則存不進去。
+          needs={birthdayOpen ? (!firstOpen && profile['termsAcceptedAt'] && profile['privacyAcceptedAt'] ? ['birthday'] : ['base', 'birthday']) : undefined}
+          onSaved={(patch) => { saved(patch); if (firstOpen) setAfterFirst(true); }}
           onClose={() => {
             setDismissed(true);
             close();
@@ -515,7 +543,7 @@ function ProfileContent({
           />
         </Suspense>
       )}
-      {!firstOpen && editor?.kind === 'social' && (
+      {!firstOpen && !birthdayOpen && editor?.kind === 'social' && (
         <SocialEditor
           key={editor.platform}
           uid={uid}
@@ -544,6 +572,8 @@ function AuthenticatedProfile({
     mountedRef.current = false;
   }, []);
   const { state, retry } = useOwnProfileCacheFirst(uid);
+  // iOS App 內第一次進來要先讀一次登入憑證（不連網）；知道是哪一種會員才畫，免得卡片閃一下。其他環境一開始就是否。
+  const apple = useAppleMember(uid);
   // PROFILE-SPEED：個人資料曾進入 cached 才允許相關活動讀快取（私密文件開過本頁才會有快取，第一次開避免先顯示錯的 0）。
   const cacheHitRef = useRef(false);
   if (state.status === 'cached') cacheHitRef.current = true;
@@ -576,6 +606,8 @@ function AuthenticatedProfile({
   // null 也可能是網路暫時失敗，所以必須有重試；不同時顯示「目前無法載入」那塊（退修 1 #6、退修 2 P2-1）。
   if (state.status === 'ready' && !state.data) return <Missing retry={retry} />;
 
+  if (apple === null) return <Loading />;
+
   const fresh = state.status === 'ready';
   // PROFILE-SPEED：cached／cached-error／ready 共用同一棵樹（ProfileContent 固定在第二個位置），狀態切換時不重掛、不重讀。
   // cached-error 沿用既有 Failure 重試提示（不加新樣式／文字）。
@@ -589,6 +621,7 @@ function AuthenticatedProfile({
         related={related}
         summaryTask={summaryTask}
         serverProfile={fresh ? state.data : null}
+        apple={apple}
       />
     </>
   );

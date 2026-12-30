@@ -110,6 +110,11 @@ const ICONS: Readonly<Record<string, readonly IconSeg[]>> = {
     path('M4 20V4M4 20h16'),
     path('M8 16v-4M12.5 16V7M17 16v-6'),
   ],
+  'page-admin-ads': [
+    circle('12', '12', '8.5'),
+    circle('12', '12', '4.5'),
+    circle('12', '12', '.6'),
+  ],
   'page-admin-notif': [
     path('M6 10a6 6 0 0 1 12 0c0 5 2 6.5 2 6.5H4S6 15 6 10z'),
     path('M10 20a2 2 0 0 0 4 0'),

@@ -27,7 +27,7 @@ const PAGE_KEYS = [
   'shareOf', 'totalUsers', 'openNow', 'perEvent', 'countedN', 'noshowN',
   'flat', 'deltaPoints', 'attnLow', 'attnStuck', 'attnCost', 'attnHost',
   'attnLine', 'attnReconcile', 'attnDays', 'moreEvents', 'moreItems', 'hostFallback',
-  'active7', 'active30',
+  'active7',
   'rankEvents', 'rankHosts', 'rankHostVal', 'costMtd', 'costProjected', 'costPrev', 'noDay',
 ] as const satisfies readonly OpsStringKey[];
 

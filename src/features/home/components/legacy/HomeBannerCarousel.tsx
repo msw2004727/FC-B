@@ -1,6 +1,10 @@
 import type { JSX } from 'preact';
+import { useLocation } from 'preact-iso';
+import type { OpenInApp } from '@/features/banner-page/data/hosts';
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
+import { isIosApp } from '@/core/android-app';
 import { openExternal } from '@/core/open-external';
+import { lt } from '@/i18n/i18n';
 import {
   safeBannerColor,
   safeBannerGradient,
@@ -15,7 +19,7 @@ const FIRST_IMAGE_TIMEOUT_MS = 1800;
 const OTHER_IMAGE_TIMEOUT_MS = 3500;
 /**
  * 這張圖的載入結果。loaded＝載入成功；failed＝載入失敗；timeout＝等太久，先取消壓暗並設背景圖、仍等它載完。
- * 三種畫面和原本一致：都取消壓暗；loaded、timeout 設背景圖，failed 不設（壞網址的背景圖本來就什麼都不畫，只剩暗色遮罩）。
+ * 三種畫面和原本一致：都取消壓暗；loaded、timeout 設背景圖，failed 不設（壞網址的背景圖本來就什麼都不畫，只剩深色底）。
  */
 type ImageStatus = 'loaded' | 'failed' | 'timeout';
 /**
@@ -53,6 +57,34 @@ function cancelJob(job: LoadJob): void {
   }
 }
 
+/**
+ * 循環滑動的狀態。位置 pos 是不設界的整數，畫的是第 pos mod n 張；頭尾相接靠把每一張平移到「窗口」裡，不複製圖。
+ * 窗口＝連續 n 個位置 lo … lo+n-1，每個位置剛好一張；只要看得到的範圍都在窗口內，就不會露出空白。
+ */
+interface Motion {
+  list: readonly BannerDoc[];
+  n: number;
+  pos: number;
+  lo: number;
+  /** 拖曳偏移，單位是「一張」（-1～1）。 */
+  off: number;
+  /** 不要滑動動畫：靜止或拖曳中。 */
+  still: boolean;
+  /** 上次拖曳結束的時刻：緊接著的 click 是拖曳造成的，不開連結。 */
+  end: number;
+  /** 自動輪播，或拖曳後等待恢復（同時只會有一個）。 */
+  timer: number;
+  /** 0＝沒有按著、1＝按著還沒拖動、3＝拖曳中、2＝拖到一半作廢、還沒放開。`&= 2` 就是作廢：3→2、1→0。 */
+  hold: number;
+  /** 按下的位置與時刻、左右拖了多遠（px）。 */
+  x: number;
+  y: number;
+  t: number;
+  dx: number;
+}
+
+const mod = (a: number, n: number): number => ((a % n) + n) % n;
+
 export interface HomeBannerCarouselProps {
   banners: readonly BannerDoc[];
   onOpenNearbyMap: (e: MouseEvent) => void;
@@ -72,31 +104,33 @@ export function HomeBannerCarousel({
   canCreate,
   createBusy = false,
 }: HomeBannerCarouselProps): JSX.Element {
-  const [activeIndex, setActiveIndex] = useState(0);
   const [imageStatus, setImageStatus] = useState<Record<string, ImageStatus>>(() => ({
     ...imageReadyCache,
   }));
   /** 這個畫面的載入工作（每個網址一個）。 */
   const jobsRef = useRef(new Map<string, LoadJob>());
-  const timerRef = useRef<number | null>(null);
-  const resumeTimerRef = useRef<number | null>(null);
   const trackRef = useRef<HTMLDivElement | null>(null);
-  const touchStateRef = useRef({
-    startX: 0,
-    startY: 0,
-    startTime: 0,
-    dragging: false,
-    locked: false,
-    trackW: 0,
-  });
+  const [, draw] = useState({});
+  const s = useRef({} as Motion).current;
+  const bannerCount = banners.length || 1;
 
-  const bannerCount = banners.length > 0 ? banners.length : 1;
-
-  useEffect(() => {
-    if (activeIndex >= bannerCount) {
-      setActiveIndex(0);
-    }
-  }, [activeIndex, bannerCount]);
+  /** 停在目前這張、不帶動畫，並把位置收回 0～n-1（畫面不變）；清單變短、這張不在了就回第一張。 */
+  const rest = (): void => {
+    const i = mod(s.pos, s.n);
+    s.pos = i < bannerCount ? i : 0;
+    s.n = bannerCount;
+    s.lo = s.off = 0;
+    s.still = true;
+  };
+  // 清單換了：被拖的那張可能已經不在，拖曳作廢。
+  if (s.list !== banners) {
+    s.list = banners;
+    s.hold &= 2;
+    rest();
+  }
+  const activeIndex = mod(s.pos, s.n);
+  /** 拖曳中露出來的那一張；沒在拖就是目前這張。 */
+  const shownIndex = mod(s.pos - Math.sign(s.off), s.n);
 
   // 結算（只會被「還活著」的載入工作呼叫，見 loadImage）：成功寫進共用紀錄並更新本畫面；失敗只更新本畫面（不記）。
   const markImage = useCallback((url: string, status: 'loaded' | 'failed') => {
@@ -157,6 +191,7 @@ export function HomeBannerCarousel({
     },
     [markImage],
   );
+  const loadSlide = (i: number): void => loadImage(sanitizeHttpUrl(banners[i]?.image), timeoutFor(i));
   // 清單改變：不在新清單裡的網址，工作作廢並丟掉它的本地狀態（沒有成功紀錄的話），之後換回來才會重新開始；仍在清單裡的網址保留（去重）。
   // 必須定義在下面兩個載入 effect 之前（同一輪 commit 依定義順序執行）。
   useEffect(() => {
@@ -193,16 +228,14 @@ export function HomeBannerCarousel({
     };
   }, []);
   useEffect(() => {
-    if (banners.length === 0) return;
-    loadImage(sanitizeHttpUrl(banners[activeIndex]?.image), timeoutFor(activeIndex));
-  }, [banners, activeIndex, loadImage]);
+    loadSlide(shownIndex);
+  }, [banners, shownIndex, loadImage]);
   useEffect(() => {
     if (banners.length < 2) return;
     const currentUrl = sanitizeHttpUrl(banners[activeIndex]?.image);
     const currentStatus = currentUrl ? imageStatus[currentUrl] : undefined;
     if (currentUrl && currentStatus !== 'loaded' && currentStatus !== 'failed') return;
-    const next = (activeIndex + 1) % banners.length;
-    loadImage(sanitizeHttpUrl(banners[next]?.image), timeoutFor(next));
+    loadSlide((activeIndex + 1) % banners.length);
   }, [banners, activeIndex, imageStatus, loadImage]);
 
   // 提早高優先權下載第一張：動態加一個 <link rel="preload" as="image" fetchpriority="high">（取代原本想用的隱藏 <img>：
@@ -222,118 +255,97 @@ export function HomeBannerCarousel({
     };
   }, [firstImageUrl]);
 
-  const stopAutoplay = useCallback(() => {
-    if (timerRef.current !== null) {
-      window.clearInterval(timerRef.current);
-      timerRef.current = null;
+  /** 第 i 張的位置。軌道不動、只移動各張：整條移走時，iPhone 會漏畫疊在上面的固定按鈕（站長 12-30 實機）。 */
+  const place = (i: number): string => `translateX(${(s.lo + mod(i - s.lo, s.n) - i + s.off - s.pos) * 100}%)`;
+  /**
+   * 讓往旁邊 by 張的位置進窗口，回傳外框寬度。窗口要搬時先結束進行中的動畫，否則正在離場的那張會被搬走而露出空白。
+   * 讀寬度同時讓瀏覽器算完目前的位置，接著的動畫才會從這裡開始。
+   */
+  const cover = (by: number): number => {
+    const track = trackRef.current as HTMLElement;
+    const lo = Math.max(Math.min(s.lo, s.pos + by), s.pos + by - s.n + 1);
+    if (lo !== s.lo) {
+      s.lo = lo;
+      track.style.transition = 'none'; // 各張沿用軌道的動畫設定
+      banners.forEach((_, i) => ((track.children[i] as HTMLElement).style.transform = place(i)));
     }
-  }, []);
+    return track.offsetWidth || 300;
+  };
+  const go = (by: number): void => {
+    cover(by);
+    s.pos += by;
+    s.off = 0;
+    s.still = false;
+    draw({});
+  };
+  /** 自動輪播。呼叫前計時都已經停掉。看不到畫面時不換張，回來才不會連跳。 */
+  const start = (): void => {
+    if (s.n > 1) s.timer = window.setInterval(() => document.hidden || go(1), AUTOPLAY_INTERVAL_MS);
+  };
 
-  const startAutoplay = useCallback(() => {
-    stopAutoplay();
-    if (banners.length <= 1) return;
-    timerRef.current = window.setInterval(() => {
-      setActiveIndex((prev) => (prev + 1) % banners.length);
-    }, AUTOPLAY_INTERVAL_MS);
-  }, [banners.length, stopAutoplay]);
+  const settle = (): void => {
+    rest();
+    draw({});
+  };
+  const grab = (p: Touch | MouseEvent): void => {
+    if (s.n < 2) return;
+    window.clearTimeout(s.timer);
+    s.hold = 1;
+    s.x = p.clientX;
+    s.y = p.clientY;
+    s.t = Date.now();
+    settle();
+  };
+  const release = (): void => {
+    if (s.hold === 1) start();
+    // 作廢的拖曳放開後也會補發 click。
+    if (s.hold > 1) s.end = Date.now();
+    if (s.hold > 2) {
+      go(Math.abs(s.off) > 0.25 || (s.dx > 30 && s.dx / (s.end - s.t) > 0.4) ? -Math.sign(s.off) : 0);
+      s.timer = window.setTimeout(start, 4000);
+    }
+    s.hold = 0;
+  };
+  const move = (p: Touch | MouseEvent, touch?: TouchEvent): void => {
+    if (!(s.hold & 1)) return;
+    const dx = p.clientX - s.x;
+    s.dx = Math.abs(dx);
+    if (s.hold < 2) {
+      // 手指直著滑是在捲頁。
+      if (touch && Math.abs(p.clientY - s.y) > Math.max(8, s.dx)) return release();
+      if (s.dx <= 8) return;
+      s.hold = 3;
+    }
+    touch?.preventDefault();
+    s.off = Math.max(-1, Math.min(1, dx / cover(-Math.sign(dx))));
+    draw({});
+  };
 
   useEffect(() => {
-    startAutoplay();
+    // 滑鼠拖出外框、在框外放開或切到別的視窗也要收到，所以聽 window；左鍵沒按著就是放開了。
+    const onMouse = (e: Event): void => ((e as MouseEvent).buttons & 1 ? move(e as MouseEvent) : release());
+    const types = ['mousemove', 'mouseup', 'blur'];
+    for (const type of types) window.addEventListener(type, onMouse);
+    start();
     return () => {
-      stopAutoplay();
-      if (resumeTimerRef.current !== null) {
-        window.clearTimeout(resumeTimerRef.current);
-      }
+      window.clearTimeout(s.timer);
+      // 卸載後手指才放開也會收到 touchend，不可再起計時。
+      s.hold &= 2;
+      for (const type of types) window.removeEventListener(type, onMouse);
     };
-  }, [startAutoplay, stopAutoplay]);
+  }, [banners]);
 
-  const goToBanner = useCallback(
-    (idx: number) => {
-      const cnt = banners.length || 1;
-      const safeIdx = ((idx % cnt) + cnt) % cnt;
-      setActiveIndex(safeIdx);
-      loadImage(sanitizeHttpUrl(banners[safeIdx]?.image), timeoutFor(safeIdx));
-    },
-    [banners, loadImage],
-  );
-
-  const handleTouchStart = (e: TouchEvent): void => {
-    if (banners.length <= 1) return;
-    const touch = e.touches[0];
-    if (!touch) return;
-    const track = trackRef.current;
-    touchStateRef.current = {
-      startX: touch.clientX,
-      startY: touch.clientY,
-      startTime: Date.now(),
-      dragging: false,
-      locked: false,
-      trackW: track?.parentElement?.offsetWidth || track?.offsetWidth || 300,
-    };
-    if (track) track.style.transition = 'none';
-    stopAutoplay();
-  };
-
-  const handleTouchMove = (e: TouchEvent): void => {
-    const st = touchStateRef.current;
-    if (st.locked || banners.length <= 1) return;
-    const touch = e.touches[0];
-    if (!touch) return;
-    const dx = touch.clientX - st.startX;
-    const dy = touch.clientY - st.startY;
-
-    if (!st.dragging) {
-      if (Math.abs(dy) > Math.abs(dx) && Math.abs(dy) > 8) {
-        st.locked = true;
-        return;
-      }
-      if (Math.abs(dx) > 8) {
-        st.dragging = true;
-      } else {
-        return;
-      }
-    }
-
-    e.preventDefault();
-    let ratio = dx / (st.trackW || 1);
-    if ((activeIndex === 0 && ratio > 0) || (activeIndex === banners.length - 1 && ratio < 0)) {
-      ratio *= 0.3;
-    }
-    const offset = -(activeIndex * 100) + ratio * 100;
-    if (trackRef.current) {
-      trackRef.current.style.transform = `translateX(${offset}%)`;
-    }
-  };
-
-  const handleTouchEnd = (e: TouchEvent): void => {
-    if (banners.length <= 1) return;
-    const track = trackRef.current;
-    if (track) track.style.transition = '';
-    const st = touchStateRef.current;
-    if (!st.dragging) {
-      startAutoplay();
-      return;
-    }
-    const touch = e.changedTouches[0];
-    const dx = (touch ? touch.clientX : st.startX) - st.startX;
-    const elapsed = Date.now() - st.startTime;
-    const velocity = Math.abs(dx) / (elapsed || 1);
-    const threshold = (st.trackW || 300) * 0.25;
-
-    let newIdx = activeIndex;
-    if (dx < -threshold || (dx < -30 && velocity > 0.4)) {
-      newIdx = Math.min(activeIndex + 1, banners.length - 1);
-    } else if (dx > threshold || (dx > 30 && velocity > 0.4)) {
-      newIdx = Math.max(activeIndex - 1, 0);
-    }
-    goToBanner(newIdx);
-    if (resumeTimerRef.current !== null) window.clearTimeout(resumeTimerRef.current);
-    resumeTimerRef.current = window.setTimeout(() => startAutoplay(), 4000);
-  };
+  const location = useLocation();
+  const inAppRef = useRef<OpenInApp>();
+  // 有要在 App 內開的橫幅才讀核准清單。點擊當下還沒讀到就開外部：等讀完再開會被瀏覽器當成彈窗擋掉。
+  useEffect(() => {
+    if (banners.some((b) => b.inAppUrl)) import('@/features/banner-page/data/hosts').then((m) => m.fill(inAppRef, location), () => {});
+  }, [banners]);
 
   const firstBanner = banners[0] ?? null;
-  const fixedTitle = firstBanner?.title || '下班揪人一起動';
-  const fixedSubtitle = firstBanner?.subtitle || '找活動、開團、加入報名，一個地方完成。';
+  // 留空就不顯示（站長 12-30）：方便整張圖自己排版，不再帶入預設文字。
+  const fixedTitle = firstBanner?.title?.trim();
+  const fixedSubtitle = firstBanner?.subtitle?.trim();
   const fixedTitleColor = safeBannerColor(firstBanner?.titleColor, '#ffffff');
   const fixedSubtitleColor = safeBannerColor(firstBanner?.subtitleColor, '#e5edf8');
 
@@ -343,10 +355,20 @@ export function HomeBannerCarousel({
         class="banner-track"
         id="banner-track"
         ref={trackRef}
-        style={`transform: translateX(-${activeIndex * 100}%)`}
-        onTouchStart={handleTouchStart}
-        onTouchMove={handleTouchMove}
-        onTouchEnd={handleTouchEnd}
+        style={s.still ? 'transition:none' : undefined}
+        onTransitionEnd={() => s.hold || settle()}
+        onTouchStart={(e) => e.touches[1] || grab(e.touches[0] as Touch)}
+        onTouchMove={(e) => move(e.touches[0] as Touch, e)}
+        onTouchEnd={release}
+        onTouchCancel={() => {
+          s.off = 0; // 被系統中斷：回到原來那張
+          release();
+        }}
+        onMouseDown={(e) => {
+          if (e.button) return;
+          e.preventDefault(); // 不選字、不觸發原生拖曳
+          grab(e);
+        }}
       >
         {banners.length === 0 ? (
           <div class="banner-slide skeleton-slide">
@@ -355,22 +377,23 @@ export function HomeBannerCarousel({
         ) : (
           banners.map((b, idx) => {
             const safeLink = safeBannerLinkUrl(b.linkUrl);
+            const slideCss = `${safeLink ? 'cursor:pointer;' : ''}transform:${place(idx)}`;
             const safeImg = sanitizeHttpUrl(b.image);
             const status = safeImg ? imageStatus[safeImg] : undefined;
             const handleSlideClick = safeLink
               ? () => {
-                  openExternal(safeLink);
+                  if (Date.now() - s.end < 400) return;
+                  if (!inAppRef.current?.(b)) openExternal(safeLink);
                 }
               : undefined;
 
             if (safeImg) {
-              // 畫面和原本（a924c7b）完全一樣：slide 自己的 inline background-image。載入中壓暗（.banner-slide--loading）；
-              // loaded、timeout 設背景圖（timeout＝逾時後直接設，邊載邊顯示）；failed 不設——壞網址的背景圖本來就什麼都不畫，只剩暗色遮罩，
+              // 畫面和原本（a924c7b）完全一樣：slide 自己的 inline background-image。載入中是深色底；
+              // loaded、timeout 設背景圖（timeout＝逾時後直接設，邊載邊顯示）；failed 不設——壞網址的背景圖本來就什麼都不畫，只剩深色底，
               // 所以失敗時的可見畫面沒有任何新樣式。
               const bgCss = status === 'loaded' || status === 'timeout'
                 ? `background-image:url("${safeImg.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}");background-size:cover;background-position:center;`
                 : '';
-              const cursorCss = safeLink ? 'cursor:pointer;' : '';
               return (
                 <div
                   key={b.id || b._docId || `slide-${idx}`}
@@ -378,7 +401,7 @@ export function HomeBannerCarousel({
                   data-bg-src={safeImg}
                   data-banner-priority={idx === 0 ? 'high' : 'normal'}
                   data-banner-load-state={status === 'loaded' ? 'done' : (status ?? 'loading')}
-                  style={`${bgCss}${cursorCss}` || undefined}
+                  style={bgCss + slideCss}
                   onClick={handleSlideClick}
                 />
               );
@@ -389,7 +412,7 @@ export function HomeBannerCarousel({
               <div
                 key={b.id || b._docId || `slide-${idx}`}
                 class="banner-slide banner-placeholder"
-                style={`background:${bgGradient}${safeLink ? ';cursor:pointer' : ''}`}
+                style={`background:${bgGradient};${slideCss}`}
                 onClick={handleSlideClick}
               >
                 <div class="banner-img-placeholder">1200 × 545</div>
@@ -406,7 +429,7 @@ export function HomeBannerCarousel({
         aria-hidden="true"
         tabIndex={-1}
         hidden
-        onClick={() => goToBanner(activeIndex - 1)}
+        onClick={() => go(-1)}
       />
       <button
         class="banner-arrow banner-arrow-right"
@@ -415,19 +438,20 @@ export function HomeBannerCarousel({
         aria-hidden="true"
         tabIndex={-1}
         hidden
-        onClick={() => goToBanner(activeIndex + 1)}
+        onClick={() => go(1)}
       />
 
-      {firstBanner && (
-        <div
-          class="banner-content banner-fixed-content"
-          style={`--banner-title-color:${fixedTitleColor};--banner-subtitle-color:${fixedSubtitleColor}`}
-        >
+      {/* 按鈕不等橫幅資料：還沒讀到、讀取失敗或快照到期時也要能按；標題與說明才是橫幅的內容。 */}
+      <div
+        class="banner-content banner-fixed-content"
+        style={`--banner-title-color:${fixedTitleColor};--banner-subtitle-color:${fixedSubtitleColor}`}
+      >
+        {!isIosApp() && (
           <button
             class="banner-nearby-activity-btn"
             type="button"
             aria-disabled="false"
-            title="尋找附近活動"
+            title={lt('尋找附近活動')}
             onClick={(e) => {
               e.preventDefault();
               e.stopPropagation();
@@ -447,72 +471,72 @@ export function HomeBannerCarousel({
               <path d="M9 3v15" />
               <path d="M15 6v15" />
             </svg>
-            <span>尋找附近活動</span>
+            <span>{lt('尋找附近活動')}</span>
           </button>
-          <div class="banner-copy">
-            <h2>{fixedTitle}</h2>
-            <p>{fixedSubtitle}</p>
-            <div class="banner-actions">
-              <button
-                class="banner-find-btn"
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onOpenSearchModal(e);
-                }}
+        )}
+        <div class="banner-copy">
+          {fixedTitle && <h2>{fixedTitle}</h2>}
+          {fixedSubtitle && <p>{fixedSubtitle}</p>}
+          <div class="banner-actions">
+            <button
+              class="banner-find-btn"
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpenSearchModal(e);
+              }}
+            >
+              <span>{lt('找活動')}</span>
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
               >
-                <span>找活動</span>
+                <circle cx="11" cy="11" r="7" />
+                <path d="M20 20l-3.5-3.5" />
+              </svg>
+            </button>
+            <button
+              class="primary-btn small home-create-event-btn banner-create-event-btn"
+              type="button"
+              style={canCreate ? undefined : 'display:none'}
+              aria-busy={createBusy ? 'true' : undefined}
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpenCreateEvent(e);
+              }}
+            >
+              {createBusy ? (
+                <span class="busy-spinner" aria-hidden="true" />
+              ) : (
                 <svg
                   viewBox="0 0 24 24"
                   fill="none"
                   stroke="currentColor"
                   stroke-width="2.2"
                   stroke-linecap="round"
-                  stroke-linejoin="round"
                   aria-hidden="true"
                 >
-                  <circle cx="11" cy="11" r="7" />
-                  <path d="M20 20l-3.5-3.5" />
+                  <path d="M12 5v14" />
+                  <path d="M5 12h14" />
                 </svg>
-              </button>
-              <button
-                class="primary-btn small home-create-event-btn banner-create-event-btn"
-                type="button"
-                style={canCreate ? undefined : 'display:none'}
-                aria-busy={createBusy ? 'true' : undefined}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onOpenCreateEvent(e);
-                }}
-              >
-                {createBusy ? (
-                  <span class="busy-spinner" aria-hidden="true" />
-                ) : (
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2.2"
-                    stroke-linecap="round"
-                    aria-hidden="true"
-                  >
-                    <path d="M12 5v14" />
-                    <path d="M5 12h14" />
-                  </svg>
-                )}
-                <span>我要開團</span>
-              </button>
-            </div>
+              )}
+              <span>{lt('我要開團')}</span>
+            </button>
           </div>
         </div>
-      )}
+      </div>
 
       <div class="banner-dots" id="banner-dots">
         {Array.from({ length: bannerCount }, (_, i) => (
           <div
             key={`dot-${i}`}
             class={`banner-dot${i === activeIndex ? ' active' : ''}`}
-            onClick={() => goToBanner(i)}
+            onClick={() => go(i - activeIndex)}
           />
         ))}
       </div>

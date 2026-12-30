@@ -1,4 +1,4 @@
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -9,6 +9,7 @@ import {
   DEFAULT_LIMIT_BYTES,
   DEFAULT_PRELOAD_SUM_LIMIT_BYTES,
   GROWTH_WARN_BYTES,
+  LIVE_BUILD_ENV,
   exceedsBudget,
   gzipByteLength,
   inspectHomeBundle,
@@ -16,6 +17,7 @@ import {
   normalizeBuildHashes,
   listDeferredLocaleRefs,
   listHomeEntryJs,
+  listMissingLiveEnv,
   listModulePreloadJs,
   listOtherModuleScripts,
   measurePreloadSum,
@@ -146,10 +148,10 @@ describe('check-bundle-budget', () => {
   });
 
   it('基準檔 bundle-baseline.json 只驗格式（數值每次上線由 PM 用 CI 口徑更新，測試不鎖）', () => {
-    expect(Object.keys(BASELINE).sort()).toEqual(['entryBytes', 'measure', 'ref', 'sumBytes', 'version']);
+    expect(Object.keys(BASELINE).sort()).toEqual(['entryBytes', 'measure', 'note', 'ref', 'sumBytes', 'version']);
     expect(BASELINE.ref).toMatch(/^[0-9a-f]{7,40}$/);
     expect(BASELINE.version).toMatch(/^0\.\d{8}[a-z]?$/);
-    expect(BASELINE.measure).toBe('ci');
+    expect(BASELINE.measure).toBe('live');
     for (const n of [BASELINE.entryBytes, BASELINE.sumBytes]) {
       expect(Number.isInteger(n) && n > 0).toBe(true);
     }
@@ -310,6 +312,63 @@ describe('check-bundle-budget', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  describe('正式建置設定（--live）', () => {
+    const script = path.resolve(process.cwd(), 'scripts/check-bundle-budget.mjs');
+    const NOINDEX = '<meta name="robots" content="noindex, nofollow" />';
+    /** 模擬打包後的入口：只列有帶的變數；別處另有寫死的 LIFF ID。 */
+    const entryWith = (env) => {
+      const pairs = Object.entries({ BASE_URL: '/', ...env }).map(([k, v]) => `${k}:\`${v}\``);
+      return `var u="${LIVE_BUILD_ENV.VITE_LIFF_ID}",e={${pairs.join(',')}};console.log(e,u)`;
+    };
+    const without = (key) => Object.fromEntries(Object.entries(LIVE_BUILD_ENV).filter(([k]) => k !== key));
+
+    it('三個都在才過，引號形式不限', () => {
+      const text = entryWith(LIVE_BUILD_ENV);
+      expect(listMissingLiveEnv(DEFAULT_HTML, text)).toEqual([]);
+      expect(listMissingLiveEnv(DEFAULT_HTML, text.replaceAll('`', '"'))).toEqual([]);
+    });
+
+    it.each(Object.keys(LIVE_BUILD_ENV))('少了 %s、空值或別的值都抓得到', (key) => {
+      expect(listMissingLiveEnv(DEFAULT_HTML, entryWith(without(key)))).toEqual([key]);
+      expect(listMissingLiveEnv(DEFAULT_HTML, entryWith({ ...LIVE_BUILD_ENV, [key]: '' }))).toEqual([key]);
+      expect(listMissingLiveEnv(DEFAULT_HTML, entryWith({ ...LIVE_BUILD_ENV, [key]: `${LIVE_BUILD_ENV[key]}x` }))).toEqual([key]);
+    });
+
+    it('首頁還有 noindex：公開設定沒生效；入口沒有設定物件：全部算缺', () => {
+      expect(listMissingLiveEnv(DEFAULT_HTML.replace('</head>', `${NOINDEX}</head>`), entryWith(LIVE_BUILD_ENV))).toEqual(['VITE_PUBLIC_LAUNCH']);
+      expect(listMissingLiveEnv(DEFAULT_HTML, 'console.log(1)')).toEqual(Object.keys(LIVE_BUILD_ENV));
+    });
+
+    it('CLI：加 --live 才核對，放在哪個位置都行；不加維持原本用法', () => {
+      const good = makeDist(entryWith(LIVE_BUILD_ENV));
+      const bad = makeDist(entryWith(without('VITE_CALLABLE_MODE')));
+      const run = (...args) => spawnSync(process.execPath, [script, ...args], { encoding: 'utf8' });
+      try {
+        expect(run(good, '--live').status).toBe(0);
+        expect(run('--live', good, '62KB', '130KB').status).toBe(0);
+        expect(run(good, '62KB', '0KB', '--live').status).toBe(1);
+        const missing = run(bad, '--live');
+        expect(missing.status).toBe(1);
+        expect(missing.stdout).toContain('缺少或不符 VITE_CALLABLE_MODE');
+        const plain = run(bad);
+        expect(plain.status).toBe(0);
+        expect(plain.stdout).not.toContain('正式建置設定');
+        expect(run(path.join(good, 'nope'), '--live').status).toBe(1);
+      } finally {
+        rmSync(good, { recursive: true, force: true });
+        rmSync(bad, { recursive: true, force: true });
+      }
+    });
+
+    it('CI 的建置步驟帶一樣的值，檢查步驟有加 --live，其他 job 不帶', () => {
+      const yml = readFileSync(path.resolve(process.cwd(), '.github/workflows/ci.yml'), 'utf8');
+      const env = [...yml.matchAll(/^ {10}(VITE_\w+): '?([^'\r\n]*)'?\r?$/gm)].map((m) => [m[1], m[2]]);
+      expect(env).toEqual(Object.entries(LIVE_BUILD_ENV));
+      expect(yml).toMatch(/VITE_CALLABLE_MODE: live\r?\n {8}run: npx vite build\r?\n/);
+      expect(yml).toContain('run: node scripts/check-bundle-budget.mjs dist --live');
+    });
   });
 
   it('新上限：入口 62000 等於通過、62001 失敗；合計 130000 通過、130001 失敗，訊息指出哪一條', () => {

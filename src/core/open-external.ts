@@ -2,6 +2,7 @@
 // 必須在點擊事件裡同步呼叫，不能先 await，否則瀏覽器會擋彈窗。
 
 import { isLikelyMiniAppUserAgent } from '@/data/login-redirect';
+import { isIosApp } from './android-app';
 import { markLeaving } from './leaving';
 
 export const EXTERNAL_WINDOW_NAME = 'toosterx_external';
@@ -91,14 +92,44 @@ function inMiniApp(liff: ExternalLiffClient): boolean {
   }
 }
 
-/** 不帶 noopener 特性字串，具名視窗才能重用；開完立刻清 opener。 */
-function openNamed(url: string): void {
-  const opened = window.open(url, EXTERNAL_WINDOW_NAME);
+/** 電腦瀏覽器。iPad 的 Safari 自稱 Mac，用觸控點分辨；LINE 內與 iPhone App 都不算。 */
+export function isDesktopBrowser(): boolean {
+  const ua = navigator.userAgent || '';
+  if (isIosApp() || lineUserAgent() || /Android|Mobile/i.test(ua)) return false;
+  if (/Macintosh/.test(ua)) return !(navigator.maxTouchPoints > 1);
+  return /Windows NT|X11|CrOS/.test(ua);
+}
+
+/**
+ * 另開站外網址；回 false＝確定被瀏覽器擋下。
+ * iPhone App 會丟掉 window.open 的站外網址，改成同頁換頁：App 交給系統開並取消換頁，網頁留在原地。
+ * 所以不標記離站，否則 10 秒內的檔案載入失敗與自動更新會被當成離站中。
+ * 手機與 LINE 內開成功也可能回 null，只有電腦的 null 才算被擋。
+ */
+export function openWindow(url: string, name: string): boolean {
+  if (isIosApp()) {
+    assignImpl(url);
+    return true;
+  }
+  // 不帶 noopener 特性字串，具名視窗才能重用；開完立刻清 opener。
+  const opened = window.open(url, name);
   try {
     if (opened) opened.opener = null;
   } catch {
     // 跨來源時有些瀏覽器不允許寫 opener。開窗已經完成。
   }
+  return opened !== null || !isDesktopBrowser();
+}
+
+function openNamed(url: string): void {
+  openWindow(url, EXTERNAL_WINDOW_NAME);
+}
+
+/** 分享到 LINE。line.me/R/share 只支援手機，電腦會被轉到 LINE 官網，改用網頁版分享頁（連結另帶，文字裡不重複）。 */
+export function lineShareUrl(text: string, url: string): string {
+  if (!isDesktopBrowser()) return `https://line.me/R/share?text=${encodeURIComponent(text)}`;
+  const words = text.replace(url, '').trim();
+  return `https://social-plugins.line.me/lineit/share?url=${encodeURIComponent(url)}&text=${encodeURIComponent(words)}`;
 }
 
 /** 已處理、非左鍵、或修飾鍵：留給瀏覽器（另開分頁、選取文字）。 */
@@ -126,7 +157,7 @@ export function shouldLeaveAnchorClick(event: {
  * 與目前頁面同源：站內頁，同分頁 assign，不當外連。
  * Mini App（LIFF 已初始化且 isInClient）走 liff.openWindow external；丟錯則退回一般開法。
  * LINE 內建瀏覽器、或還不能判斷是不是 Mini App：網址加 openExternalBrowser=1 後開具名視窗。
- * 一般瀏覽器：同一個具名視窗。
+ * 一般瀏覽器：同一個具名視窗。iPhone App 見 openWindow。
  */
 export function openExternal(url: string): void {
   const raw = String(url ?? '').trim();

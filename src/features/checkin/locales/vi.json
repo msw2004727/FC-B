@@ -55,5 +55,9 @@
   "statCheckout": "Đã ghi nhận ra:",
   "statUnregistered": "Chưa đăng ký:",
   "statRate": "Tỷ lệ tham dự:",
-  "userFallback": "Người dùng"
+  "userFallback": "Người dùng",
+  "nativeClosed": "Đã kết thúc quét. Vui lòng mở lại.",
+  "nativeBusy": "Lượt trước đang xử lý. Vui lòng quét lại sau giây lát.",
+  "nativeFailed": "Không mở được trình quét. Vui lòng thử lại.",
+  "nativeListExpired": "Danh sách đã hết hiệu lực. Vui lòng quét lại."
 }

@@ -1,0 +1,41 @@
+/* 節慶裝飾共用底：色票、固定定位、不吃點擊。聖誕主題與下雪效果都用。 */
+.xd {
+  --xd-red: #d7263d;
+  --xd-red2: #a3162b;
+  --xd-green: #17803d;
+  --xd-green2: #0f5d2c;
+  --xd-gold: #f2a900;
+  --xd-blue: #2563eb;
+  --xd-wire: #3d4a3a;
+  --xd-glow: 0;
+  --xd-ice-c: #9ed3ee;
+  --xd-snow: #fdfeff;
+  --xd-snow-sh: #d6e2f0;
+  --xd-sm-shadow: rgba(80, 110, 150, .22);
+  pointer-events: none;
+  position: fixed;
+  left: 0;
+  right: 0;
+  overflow: hidden;
+}
+[data-theme="dark"] .xd {
+  --xd-red: #f0435a;
+  --xd-red2: #c0283e;
+  --xd-green: #2fb35f;
+  --xd-green2: #1c7f41;
+  --xd-gold: #ffc53d;
+  --xd-blue: #4f8cff;
+  --xd-wire: #8a94a6;
+  --xd-glow: .45;
+  --xd-ice-c: #8fd3f5;
+  --xd-snow: #f2f7fc;
+  --xd-snow-sh: #c3d3e6;
+  --xd-sm-shadow: rgba(0, 0, 0, .35);
+}
+.xd * { pointer-events: none; }
+/* 800 寬固定畫布、置中裁切：兩側對稱，中央永遠對準 QR 凸起 */
+.xd-c { position: absolute; left: 50%; margin-left: -400px; width: 800px; top: 0; }
+@media (min-width: 800px) {
+  .xd { max-width: 640px; width: 100%; left: 50%; right: auto; transform: translateX(-50%); }
+}
+html.cp-score-full .xd { display: none; }

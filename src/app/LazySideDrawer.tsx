@@ -16,7 +16,7 @@ let loading: Promise<SideDrawerComponent> | null = null;
 let loaded: SideDrawerComponent | null = null;
 
 /**
- * 側邊選單（含選單設定、PWA 安裝教學框、隱身切換）的延遲載入。首屏只畫關閉狀態，
+ * 側邊選單（含選單設定、隱身切換）的延遲載入。首屏只畫關閉狀態，
  * 所以不放進首頁主程式。關著時等瀏覽器閒置才預載，避免和首屏請求搶頻寬；已經打開則立刻下載。
  * 本檔不得靜態 import SideDrawer 或 drawer-menu。
  */

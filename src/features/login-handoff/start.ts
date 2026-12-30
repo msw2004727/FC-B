@@ -20,6 +20,8 @@ export async function beginLoginHandoff(cleanRedirectUri: string): Promise<strin
   const go = await waitForGo(await pairingNumber(handoffId), createdAt + HANDOFF_TTL_MS);
   if (!go) {
     clearPending();
+    // 取消登入＝不接續開團（create-resume.ts）。
+    window.dispatchEvent(new Event('fcb:create-void'));
     renderWait(null, NOOP_HANDLERS);
     return null;
   }

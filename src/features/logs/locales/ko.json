@@ -60,6 +60,7 @@
       "docId": "문서 ID"
     },
     "typeGroups": {
+      "banner": "Banner",
       "user": "사용자",
       "event": "활동",
       "tournament": "대회",
@@ -69,6 +70,11 @@
       "system": "시스템"
     },
     "types": {
+      "banner_edit": "배너 수정",
+      "banner_toggle": "배너 게시/중단",
+      "banner_delete": "배너 삭제",
+      "banner_consent": "앱 내 열기 동의",
+      "banner_auto": "배너 자동 전환",
       "exp": "수동 EXP",
       "team_exp": "클럽 포인트",
       "role": "역할 변경",

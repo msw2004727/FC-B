@@ -1,19 +1,20 @@
-// 使用分析頁的畫面（資料由外面給）：五個頁籤，沿用營運儀表的卡片與按鈕樣式。
+// 使用分析頁的畫面（資料與期間列由外面給）：各頁籤，沿用營運儀表的卡片與按鈕樣式。
 import '../ops-dashboard/ops-dashboard.css';
 import './usage-dashboard.css';
 import type { ComponentChildren, JSX } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { PageSpinner } from '@/ui/PageSpinner';
 import {
-  delta, failRows, featureRows, flows, get, pageRows, platformRows, PLATFORMS, reasonRows, returnRate, scoped, show, staticRows,
+  delta, failRows, featureRows, flows, get, hasPrev, pageRows, platformRows, PLATFORMS, reasonRows, returnRate, scoped, show, staticRows, trendSpots,
   type CatalogEvents, type Flow, type Platform, type Row, type UsageWindow,
 } from './usage-view';
+import { NotifyCards, TextBlockedCard, type NotifyStats, type TextBlocked } from './NotifyCards';
+import { boardT } from '../ops-dashboard/board/board-strings';
+import { Notes } from '../ops-dashboard/board/Notes';
 import { usageT as t, useUsageT, type UsageStringKey } from './usage-strings';
 
-export type UsageTab = 'home' | 'pages' | 'flows' | 'features' | 'fails';
-const TABS: UsageTab[] = ['home', 'pages', 'flows', 'features', 'fails'];
-export const PERIODS = [7, 28, 90] as const;
-export type Period = (typeof PERIODS)[number];
+export type UsageTab = 'home' | 'pages' | 'flows' | 'features' | 'notify' | 'fails';
+const TABS: UsageTab[] = ['home', 'pages', 'flows', 'features', 'notify', 'fails'];
 
 export interface UsageHealth { when: string; batches: number; stale: boolean }
 export interface UsageViewProps {
@@ -23,9 +24,16 @@ export interface UsageViewProps {
   onRetry: () => void;
   events: CatalogEvents;
   health: UsageHealth | null;
-  period: Period;
-  onPeriod: (period: Period) => void;
+  /** 目前看的期間；換了就把展開的清單收回。 */
+  scope: string;
+  /** 後端有 30 天那一份（管理員的操作只放在那裡）。 */
+  staffRange: boolean;
   initialTab?: UsageTab;
+  /** 後端開始提供推播統計才有「通知」分頁；undefined＝沒有這一頁。 */
+  notify?: NotifyStats;
+  /** 文字被擋的次數；undefined＝後端還沒提供，不顯示。 */
+  textBlocked?: TextBlocked | null;
+  rangeBar: ComponentChildren;
 }
 
 function Delta({ value, goodUp = true }: { value: number | null; goodUp?: boolean }): JSX.Element {
@@ -93,7 +101,7 @@ function Stay({ parts, width }: { parts: [number, number, number]; width: number
   );
 }
 
-const METRICS = ['visit', 'dev_day', 'signup_ok'] as const;
+const METRICS = ['visit', 'dev_day'] as const;
 const H = 132;
 
 function Trend({ series }: { series: UsageWindow['series'] }): JSX.Element {
@@ -112,11 +120,14 @@ function Trend({ series }: { series: UsageWindow['series'] }): JSX.Element {
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const vals = series.map((p) => (p.m ? get(p.m, metric) : null));
+  const spots = trendSpots(series);
+  const vals = spots.map((p) => (p.m ? p.m[metric] : null));
   const top = Math.max(4, ...vals.map((v) => v ?? 0));
   const step = 10 ** Math.floor(Math.log10(top));
   const max = [1, 2, 4, 6, 8, 10].map((m) => m * step).find((m) => m >= top) ?? top;
-  const x = (i: number): number => 34 + (i / Math.max(1, vals.length - 1)) * (W - 42);
+  // 左邊留給刻度的寬度跟著字數走，五位數才不會被切掉。
+  const left = Math.max(34, 8 + max.toLocaleString('en-US').length * 6.2);
+  const x = (i: number): number => left + (i / Math.max(1, vals.length - 1)) * (W - 8 - left);
   const y = (v: number): number => 10 + (1 - Math.max(0, v) / max) * (H - 32);
   // 缺一天就斷開，不連過去。
   let pen = false;
@@ -128,10 +139,10 @@ function Trend({ series }: { series: UsageWindow['series'] }): JSX.Element {
   }).join('');
   const last = vals.length - 1;
   const pos = at ?? last;
-  const day = (i: number): string => (series[i]?.d ?? '').slice(5).replace('-', '/');
+  const day = (i: number): string => spots[i]?.axis ?? '';
   const move = (e: JSX.TargetedPointerEvent<SVGSVGElement>): void => {
     const r = e.currentTarget.getBoundingClientRect();
-    const i = Math.round((((e.clientX - r.left) / r.width) * W - 34) / (W - 42) * last);
+    const i = Math.round((((e.clientX - r.left) / r.width) * W - left) / (W - 8 - left) * last);
     setAt(Math.min(last, Math.max(0, i)));
   };
   return (
@@ -140,21 +151,21 @@ function Trend({ series }: { series: UsageWindow['series'] }): JSX.Element {
         <div class="ua-chips" role="group" aria-label={t('metric')}>
           {METRICS.map((k) => <button key={k} type="button" aria-pressed={metric === k} onClick={() => setMetric(k)}>{t(`metric.${k}`)}</button>)}
         </div>
-        <span class="ua-read" aria-live="polite">{day(pos)}<b>{vals[pos] === null ? '—' : show(vals[pos] ?? 0)}</b></span>
+        <span class="ua-read" aria-live="polite">{spots[pos]?.tip}<b>{vals[pos] === null ? '—' : show(vals[pos] ?? 0)}</b></span>
       </div>
       <svg ref={box} class="ua-trend" style={{ height: `${H}px` }} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={t('trend')} onPointerMove={move} onPointerDown={move} onPointerLeave={() => setAt(null)}>
         {[0, max / 2, max].map((v) => (
           <g key={v}>
-            <line x1="34" x2={W - 8} y1={y(v)} y2={y(v)} stroke="var(--border)" />
-            <text x="29" y={y(v) + 3.5} text-anchor="end">{v.toLocaleString('en-US')}</text>
+            <line x1={left} x2={W - 8} y1={y(v)} y2={y(v)} stroke="var(--border)" />
+            <text x={left - 5} y={y(v) + 3.5} text-anchor="end">{v.toLocaleString('en-US')}</text>
           </g>
         ))}
         <path d={line} fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />
         {at !== null && <line x1={x(pos)} x2={x(pos)} y1="10" y2={H - 22} stroke="var(--text-muted)" />}
         {vals[pos] !== null && <circle cx={x(pos)} cy={y(vals[pos] ?? 0)} r="4" fill="var(--accent)" stroke="var(--bg-card)" stroke-width="2" />}
-        <text x="34" y={H - 5}>{day(0)}</text>
-        <text x={x(Math.round(last / 2))} y={H - 5} text-anchor="middle">{day(Math.round(last / 2))}</text>
-        <text x={W - 8} y={H - 5} text-anchor="end">{day(last)}</text>
+        <text x={left} y={H - 5}>{day(0)}</text>
+        {last > 1 && <text x={x(Math.round(last / 2))} y={H - 5} text-anchor="middle">{day(Math.round(last / 2))}</text>}
+        {last > 0 && <text x={W - 8} y={H - 5} text-anchor="end">{day(last)}</text>}
       </svg>
     </section>
   );
@@ -180,14 +191,14 @@ function Home({ w, platform }: { w: UsageWindow; platform: Platform }): JSX.Elem
         {kpis.map(([label, value, d]) => (
           <div key={label} class="od-kpi">
             <div class="od-kpi-label">{label}</div>
-            <div class="od-kpi-row"><span class="od-num">{value}</span><Delta value={d} /></div>
+            <div class="od-kpi-row"><span class="od-num">{value}</span>{hasPrev(w) && <Delta value={d} />}</div>
           </div>
         ))}
       </div>
       {platform === 'all' && (
         <>
           {w.series.length > 0 && <Trend series={w.series} />}
-          <Card title={t('whereFrom')}>
+          {!w.totalsOnly && <Card title={t('whereFrom')}>
             <ul class="ua-rows">
               {plats.map((p) => (
                 <li key={p.key}>
@@ -198,7 +209,7 @@ function Home({ w, platform }: { w: UsageWindow; platform: Platform }): JSX.Elem
                 </li>
               ))}
             </ul>
-          </Card>
+          </Card>}
           {(r1 !== null || r7 !== null) && (
             <Card title={t('back')}>
               <div class="ua-pair">
@@ -240,7 +251,7 @@ function FlowCard({ flow, open, onToggle }: { flow: Flow; open: boolean; onToggl
   );
 }
 
-function Fails({ w, events }: { w: UsageWindow; events: CatalogEvents }): JSX.Element {
+function Fails({ w, events, textBlocked }: { w: UsageWindow; events: CatalogEvents; textBlocked?: TextBlocked | null }): JSX.Element {
   const rows = failRows(w, events);
   return (
     <>
@@ -257,7 +268,8 @@ function Fails({ w, events }: { w: UsageWindow; events: CatalogEvents }): JSX.El
           </ul>
         )}
       </Card>
-      <Card title={t('blocked')}><Rows rows={reasonRows(w, events)} empty={t('noBlocked')} goodUp={false} /></Card>
+      {textBlocked !== undefined && <TextBlockedCard stats={textBlocked} />}
+      <Card title={t('blocked')}><Rows rows={reasonRows(w, events)} empty={t('noBlocked')} showDelta={hasPrev(w)} goodUp={false} /></Card>
     </>
   );
 }
@@ -267,6 +279,7 @@ const NOTES: Record<UsageTab, UsageStringKey[]> = {
   pages: ['note.pages.1', 'note.pages.2'],
   flows: ['note.flows.1', 'note.flows.2', 'note.flows.3', 'note.flows.4', 'note.flows.5', 'note.flows.6', 'note.flows.7'],
   features: ['note.features.1', 'note.features.2', 'note.features.3'],
+  notify: [],
   fails: ['note.fails.1', 'note.fails.2', 'note.fails.3'],
 };
 
@@ -277,11 +290,14 @@ interface TabProps {
   platform: Platform;
   mode: 'top' | 'none' | 'staff';
   setMode: (mode: 'top' | 'none' | 'staff') => void;
+  staffRange: boolean;
   open: string;
   setOpen: (id: string) => void;
+  notify?: NotifyStats;
+  textBlocked?: TextBlocked | null;
 }
 
-function Tab({ w, events, tab, platform, mode, setMode, open, setOpen }: TabProps): JSX.Element {
+function Tab({ w, events, tab, platform, mode, setMode, staffRange, open, setOpen, notify, textBlocked }: TabProps): JSX.Element {
   const statics = tab === 'pages' ? staticRows(w, events) : [];
   return (
     <div class="od-grid">
@@ -293,36 +309,37 @@ function Tab({ w, events, tab, platform, mode, setMode, open, setOpen }: TabProp
             <span class="ua-legend">{t('stay')}{[t('stay.a'), t('stay.b'), t('stay.c')].map((n, i) => <span key={n}><i data-stay={i} />{n}</span>)}</span>
           ) : undefined}
         >
-          <Rows rows={pageRows(w, events, platform)} empty={t('noViews')} />
+          <Rows rows={pageRows(w, events, platform)} empty={t('noViews')} showDelta={hasPrev(w)} />
         </Card>
       )}
-      {tab === 'pages' && platform === 'all' && statics.length > 0 && <Card title={t('statics')}><Rows rows={statics} empty="" /></Card>}
+      {tab === 'pages' && platform === 'all' && statics.length > 0 && <Card title={t('statics')}><Rows rows={statics} empty="" showDelta={hasPrev(w)} /></Card>}
       {tab === 'flows' && flows(w, events, platform).map((f) => <FlowCard key={f.id} flow={f} open={open === f.id} onToggle={() => setOpen(open === f.id ? '' : f.id)} />)}
       {tab === 'features' && (
         <section class="od-card ua-card">
           <div class="ua-chips" role="group" aria-label={t('list')}>
-            {(['top', 'none', 'staff'] as const).map((id) => (
+            {(['top', 'none', 'staff'] as const).filter((id) => id !== 'staff' || staffRange).map((id) => (
               <button key={id} type="button" aria-pressed={mode === id} onClick={() => setMode(id)}>{t(`mode.${id}`)}</button>
             ))}
           </div>
           {mode === 'none' ? (
             <Names names={featureRows(w, events, 'none').map((r) => r.name)} />
           ) : mode === 'staff' && !w.staff ? (
-            <div class="od-note">{t('staff28')}</div>
+            <div class="od-note">{t('staff30')}</div>
           ) : (
-            <Rows key={mode} rows={featureRows(w, events, mode)} empty={t('noUse')} showDelta={mode === 'top'} />
+            <Rows key={mode} rows={featureRows(w, events, mode)} empty={t('noUse')} showDelta={mode === 'top' && hasPrev(w)} />
           )}
         </section>
       )}
-      {tab === 'fails' && <Fails w={w} events={events} />}
+      {tab === 'notify' && notify && <NotifyCards stats={notify} />}
+      {tab === 'fails' && <Fails w={w} events={events} textBlocked={textBlocked} />}
     </div>
   );
 }
 
-export function UsageDashboardView({ window: w, failed, onRetry, events, health, period, onPeriod, initialTab = 'home' }: UsageViewProps): JSX.Element {
+export function UsageDashboardView({ window: w, failed, onRetry, events, health, scope, staffRange, initialTab = 'home', notify, textBlocked, rangeBar }: UsageViewProps): JSX.Element {
   useUsageT();
   const [tab, setTab] = useState<UsageTab>(initialTab);
-  const [platform, setPlatform] = useState<Platform>('all');
+  const [picked, setPlatform] = useState<Platform>('all');
   const [mode, setMode] = useState<'top' | 'none' | 'staff'>('top');
   const [open, setOpen] = useState<string>('signup');
   if (w === null && !failed) {
@@ -333,8 +350,10 @@ export function UsageDashboardView({ window: w, failed, onRetry, events, health,
       </div>
     );
   }
+  const tabs = notify ? TABS : TABS.filter((id) => id !== 'notify');
   // 功能與失敗只有總量，不分平台。
-  const byPlatform = tab === 'home' || tab === 'pages' || tab === 'flows';
+  const byPlatform = !w?.totalsOnly && (tab === 'home' || tab === 'pages' || tab === 'flows');
+  const platform = w?.totalsOnly ? 'all' : picked;
   return (
     <>
       <div class="ua-top">
@@ -345,11 +364,9 @@ export function UsageDashboardView({ window: w, failed, onRetry, events, health,
           </select>
         )}
       </div>
-      <div class="od-seg ua-seg" role="group" aria-label={t('period')}>
-        {PERIODS.map((p) => <button key={p} type="button" aria-pressed={period === p} onClick={() => onPeriod(p)}>{t('days', { count: p })}</button>)}
-      </div>
-      <div class="ua-tabs" role="tablist">
-        {TABS.map((id) => <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{t(`tab.${id}`)}</button>)}
+      {rangeBar}
+      <div class="ua-tabs" role="tablist" data-count={tabs.length}>
+        {tabs.map((id) => <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{t(`tab.${id}`)}</button>)}
       </div>
       {failed ? (
         <div class="od-card od-failed" role="alert">
@@ -358,14 +375,15 @@ export function UsageDashboardView({ window: w, failed, onRetry, events, health,
         </div>
       ) : !w ? <PageSpinner /> : (
         <>
-          {w.curDays < period && <div class="ua-sofar">{t('soFar', { count: w.curDays })}</div>}
-          <Tab w={w} events={events} tab={tab} platform={platform} mode={mode} setMode={setMode} open={open} setOpen={setOpen} key={`${tab}-${period}-${platform}`} />
+          {scope !== 'all' && w.curDays < w.days && <div class="ua-sofar">{t('soFar', { count: w.curDays })}</div>}
+          <Tab w={w} events={events} tab={tab} platform={platform} mode={mode} setMode={setMode} staffRange={staffRange} open={open} setOpen={setOpen} notify={notify} textBlocked={textBlocked} key={`${tab}-${scope}-${platform}`} />
         </>
       )}
-      <details class="ua-notes">
-        <summary>{t('how')}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></svg></summary>
-        <ul>{NOTES[tab].map((n) => <li key={n}>{t(n)}</li>)}</ul>
-      </details>
+      <Notes title={t('how')}>
+        {NOTES[tab].map((n) => <li key={n}>{t(n)}</li>)}
+        {tab === 'notify' && (['note.push.1', 'note.push.2', 'note.push.3'] as const).map((n) => <li key={n}>{boardT(n)}</li>)}
+        {tab === 'fails' && textBlocked !== undefined && <li>{boardT('note.text.1')}</li>}
+      </Notes>
     </>
   );
 }

@@ -957,7 +957,7 @@ describe('登錄比分、確認、棄權、重置、改期', () => {
     fireEvent.click(buttonOf('登錄並確認'));
     await waitFor(() => expect(screen.queryByRole('heading', { name: '登錄比分' })).toBeNull());
     expect(recordResult).toHaveBeenCalledWith({
-      cid: 'cup', mtId: 'mt_1', expectedRev: 3, score: { home: 2, away: 0 }, confirm: true,
+      cid: 'cup', mtId: 'mt_1', expectedRev: 3, score: { home: 2, away: 0 }, confirm: true, checkGoals: true,
     });
     expect(screen.getByText('已確認')).toBeTruthy();
     expect(screen.getByText('2：0')).toBeTruthy();
@@ -971,10 +971,111 @@ describe('登錄比分、確認、棄權、重置、改期', () => {
     fireEvent.click(buttonOf('加一分', 1));
     fireEvent.click(buttonOf('先登錄，稍後確認'));
     await waitFor(() => expect(later).toHaveBeenCalledWith({
-      cid: 'cup', mtId: 'mt_1', expectedRev: 3, score: { home: 0, away: 1 }, confirm: false,
+      cid: 'cup', mtId: 'mt_1', expectedRev: 3, score: { home: 0, away: 1 }, confirm: false, checkGoals: true,
     }));
     // 新外觀卡 4-B：頁首矮板多一格「待確認」，改在場次清單裡找這一場的狀態標籤
     expect(within(document.querySelector('.cp3-ml') as HTMLElement).getByText('待確認')).toBeTruthy();
+  });
+
+  describe('比分與進球紀錄不一致', () => {
+    const ASK = '比分 2：0 與進球紀錄 1：0 不一致，仍要使用這個比分嗎？';
+    const mismatch = () => new CpCallError('SCORE_MISMATCH', { home: 1, away: 0, canOverride: true });
+    const sent = { cid: 'cup', mtId: 'mt_1', expectedRev: 3, score: { home: 2, away: 0 }, confirm: true };
+    function openTwoNil(recordResult: CpActions['recordResult']): void {
+      draw(matchesEnv(hostActor, { uid: 'uid_host', roles: ['host'] }, [match({ id: 'mt_1', status: 'scheduled', rev: 3 })], {
+        ...idleActions(), recordResult,
+      }), HostMatchesPage);
+      openScore();
+      fireEvent.click(buttonOf('加一分'));
+      fireEvent.click(buttonOf('加一分'));
+      fireEvent.click(buttonOf('登錄並確認'));
+    }
+
+    it('按取消：不再送出，比分留在面板可以改', async () => {
+      const recordResult = vi.fn(async () => { throw mismatch(); });
+      openTwoNil(recordResult);
+      await screen.findByText(ASK);
+      fireEvent.click(document.getElementById('app-confirm-cancel')!);
+      await waitFor(() => expect(buttonOf('登錄並確認').disabled).toBe(false));
+      expect(recordResult).toHaveBeenCalledTimes(1);
+      expect(recordResult).toHaveBeenCalledWith({ ...sent, checkGoals: true });
+      expect(scoreText()).toEqual(['2', '0']);
+      expect(toastShow).not.toHaveBeenCalled();
+      expect(screen.queryByRole('button', { name: '重新送出' })).toBeNull();
+    });
+
+    it('主辦照用：同一個 expectedRev 不帶檢查再送，連線失敗後重送也不再問', async () => {
+      let times = 0;
+      const recordResult = vi.fn(async () => {
+        times += 1;
+        if (times === 1) throw mismatch();
+        if (times === 2) throw new CpCallError('UNKNOWN', {});
+        return {};
+      });
+      openTwoNil(recordResult);
+      await screen.findByText(ASK);
+      fireEvent.click(buttonOf('使用 2：0'));
+      fireEvent.click(await screen.findByRole('button', { name: '重新送出' }));
+      await waitFor(() => expect(screen.queryByRole('heading', { name: '登錄比分' })).toBeNull());
+      expect(screen.queryByText(ASK)).toBeNull();
+      expect(recordResult).toHaveBeenNthCalledWith(1, { ...sent, checkGoals: true });
+      expect(recordResult).toHaveBeenNthCalledWith(2, sent);
+      expect(recordResult).toHaveBeenNthCalledWith(3, sent);
+    });
+
+    it('提醒期間有人改過：照用後遇到版本衝突，提示已更新並鎖住送出', async () => {
+      let times = 0;
+      const recordResult = vi.fn(async () => {
+        times += 1;
+        throw times === 1 ? mismatch() : new CpCallError('REV_CONFLICT', {});
+      });
+      openTwoNil(recordResult);
+      await screen.findByText(ASK);
+      fireEvent.click(buttonOf('使用 2：0'));
+      expect(await screen.findByText('這場已被更新，請關閉後重新操作')).toBeTruthy();
+      expect(buttonOf('登錄並確認').disabled).toBe(true);
+      expect(recordResult).toHaveBeenCalledTimes(2);
+    });
+
+    it('改了比分再送會重新檢查', async () => {
+      let times = 0;
+      const recordResult = vi.fn(async () => {
+        times += 1;
+        throw times === 1 ? mismatch() : new CpCallError('UNKNOWN', {});
+      });
+      openTwoNil(recordResult);
+      await screen.findByText(ASK);
+      fireEvent.click(buttonOf('使用 2：0'));
+      await screen.findByRole('button', { name: '重新送出' });
+      fireEvent.click(buttonOf('加一分'));
+      fireEvent.click(buttonOf('登錄並確認'));
+      await waitFor(() => expect(recordResult).toHaveBeenCalledTimes(3));
+      expect(recordResult).toHaveBeenLastCalledWith({ ...sent, score: { home: 3, away: 0 }, checkGoals: true });
+    });
+
+    it('記分員比分對不上（沒有 canOverride）：只顯示原因，不給照用', async () => {
+      const recordResult = vi.fn(async () => { throw new CpCallError('SCORE_MISMATCH', { home: 1, away: 0 }); });
+      openTwoNil(recordResult);
+      await waitFor(() => expect(toastShow).toHaveBeenCalledWith(expect.objectContaining({ message: '比分與進球紀錄不一致', tone: 'error' })));
+      expect(screen.queryByRole('button', { name: '使用 2：0' })).toBeNull();
+      expect(recordResult).toHaveBeenCalledTimes(1);
+    });
+
+    it('先登錄過、之後才按確認：同樣提醒，照用後再送', async () => {
+      const confirmMatchResult = vi.fn(async (input: { checkGoals?: boolean }) => {
+        if (input.checkGoals) throw mismatch();
+        return {};
+      });
+      draw(matchesEnv(hostActor, { uid: 'uid_host', roles: ['host'] }, [
+        match({ id: 'mt_1', status: 'finished', rev: 4, score: { home: 2, away: 0 }, resultSource: 'host' }),
+      ], { ...idleActions(), confirmMatchResult }), HostMatchesPage);
+      fireEvent.click(buttonOf('確認'));
+      await screen.findByText(ASK);
+      fireEvent.click(buttonOf('使用 2：0'));
+      await waitFor(() => expect(confirmMatchResult).toHaveBeenCalledTimes(2));
+      expect(confirmMatchResult).toHaveBeenLastCalledWith({ cid: 'cup', mtId: 'mt_1', expectedRev: 4 });
+      await waitFor(() => expect(screen.queryByText(ASK)).toBeNull());
+    });
   });
 
   it('登錄連點只送一次', async () => {
@@ -1026,7 +1127,7 @@ describe('登錄比分、確認、棄權、重置、改期', () => {
     fireEvent.click(buttonOf('重新送出'));
     await waitFor(() => expect(screen.queryByRole('heading', { name: '登錄比分' })).toBeNull());
     expect(recordResult).toHaveBeenNthCalledWith(2, {
-      cid: 'cup', mtId: 'mt_1', expectedRev: 3, score: { home: 2, away: 0 }, confirm: true,
+      cid: 'cup', mtId: 'mt_1', expectedRev: 3, score: { home: 2, away: 0 }, confirm: true, checkGoals: true,
     });
     expect(toastShow).toHaveBeenCalledWith(expect.objectContaining({
       message: '09:00　示範球場　海風隊 2：0 山貓隊　已確認',
@@ -1114,8 +1215,8 @@ describe('登錄比分、確認、棄權、重置、改期', () => {
     expect(screen.getByText('2：1')).toBeTruthy();
     fireEvent.click(buttonOf('重新送出'));
     await waitFor(() => expect(screen.queryByRole('button', { name: '重新送出' })).toBeNull());
-    expect(confirmMatchResult).toHaveBeenNthCalledWith(1, { cid: 'cup', mtId: 'mt_ok', expectedRev: 4 });
-    expect(confirmMatchResult).toHaveBeenNthCalledWith(2, { cid: 'cup', mtId: 'mt_ok', expectedRev: 4 });
+    expect(confirmMatchResult).toHaveBeenNthCalledWith(1, { cid: 'cup', mtId: 'mt_ok', expectedRev: 4, checkGoals: true });
+    expect(confirmMatchResult).toHaveBeenNthCalledWith(2, { cid: 'cup', mtId: 'mt_ok', expectedRev: 4, checkGoals: true });
     expect(toastShow).toHaveBeenCalledWith(expect.objectContaining({
       message: '09:00　示範球場　海風隊 2：1 山貓隊　已確認',
       tone: 'success',
@@ -1139,7 +1240,7 @@ describe('登錄比分、確認、棄權、重置、改期', () => {
     expect(screen.queryByText('這場已被更新，請關閉後重新操作')).toBeNull();
     expect(screen.getByText('9：9')).toBeTruthy();
     expect(screen.queryByRole('button', { name: '重新送出' })).toBeNull();
-    expect(again).toHaveBeenCalledWith({ cid: 'cup', mtId: 'mt_ok', expectedRev: 4 });
+    expect(again).toHaveBeenCalledWith({ cid: 'cup', mtId: 'mt_ok', expectedRev: 4, checkGoals: true });
   });
 
   it('確認連點只送一次', async () => {

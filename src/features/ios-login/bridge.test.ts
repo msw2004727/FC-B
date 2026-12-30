@@ -33,6 +33,8 @@ beforeEach(async () => {
   vi.stubGlobal('location', { origin: SITE });
   const mod = await import('./bridge');
   mod.installIosLogin();
+  // 登入框勾選同意後發起的那一次
+  mod.resetAppLogin('ios-1');
   bridge = w.fcbIosLogin as Bridge;
 });
 
@@ -58,9 +60,9 @@ describe('成功路徑', () => {
     expect(second).not.toBe(first);
   });
 
-  it('window.fcbIosLogin 只有 begin、finish，且凍結', () => {
-    expect(Object.keys(bridge).sort()).toEqual(['begin', 'finish']);
-    expect(Object.getOwnPropertyNames(bridge).sort()).toEqual(['begin', 'finish']);
+  it('window.fcbIosLogin 只有 begin、finish、interrupted，且凍結', () => {
+    expect(Object.keys(bridge).sort()).toEqual(['appleRevoked', 'begin', 'choose', 'finish', 'interrupted']);
+    expect(Object.getOwnPropertyNames(bridge).sort()).toEqual(['appleRevoked', 'begin', 'choose', 'finish', 'interrupted']);
     expect(Object.isFrozen(bridge)).toBe(true);
   });
 });

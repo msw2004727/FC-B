@@ -90,6 +90,7 @@ export interface BannerSnapshotItem {
   subtitleColor?: string;
   image: string;
   linkUrl: string;
+  inAppUrl: string;
   slotName?: string;
   slot?: string | number;
   sortOrder?: string | number;
@@ -119,6 +120,7 @@ export const BANNER_SNAPSHOT_FIELDS = exactFields<BannerSnapshotItem>()([
   'subtitleColor',
   'image',
   'linkUrl',
+  'inAppUrl',
   'slotName',
   'slot',
   'sortOrder',
@@ -226,6 +228,7 @@ export function projectBanner(raw: unknown): BannerSnapshotItem | null {
     titleColor: titleColor && /^#[0-9a-fA-F]{6}$/.test(titleColor) ? titleColor : undefined,
     subtitleColor: subtitleColor && /^#[0-9a-fA-F]{6}$/.test(subtitleColor) ? subtitleColor : undefined,
     image: image.length <= MAX_URL_CHARS ? image : '',
+    inAppUrl: safeBannerLinkUrl(row.inAppUrl),
     linkUrl: typeof row.linkUrl === 'string' ? safeBannerLinkUrl(row.linkUrl) : '',
     slotName: boundedString(row.slotName, MAX_SHORT_CHARS),
     slot: boundedScalar(row.slot, MAX_SHORT_CHARS),

@@ -275,6 +275,7 @@ async function runEnable(uid: string, permissionPromise: Promise<PermissionValue
   if (permission !== 'granted') return 'dismissed';
 
   let created: PushSubLike | null = null;
+  let registered: PushSubLike | null = null;
   try {
     if (uidChanged(uid, deps)) throw STALE;
     const reg = await activeRegistration(deps);
@@ -296,14 +297,19 @@ async function runEnable(uid: string, permissionPromise: Promise<PermissionValue
     }
     if (uidChanged(uid, deps)) throw STALE;
     await deps.register(registerRequest(sub, deps));
+    registered = sub;
     if (uidChanged(uid, deps)) throw STALE;
-    writeWebPushRecord(await newRecord(uid, sub, deps));
+    const next = await newRecord(uid, sub, deps);
+    // 算雜湊期間可能已登出並清掉紀錄：查完立刻寫，兩者之間不可有 await。
+    if (uidChanged(uid, deps)) throw STALE;
+    writeWebPushRecord(next);
     return 'on';
   } catch (err) {
-    // 這次新建的訂閱收回，避免瀏覽器有訂閱而伺服器沒有。
-    if (created) {
+    // 這次新建的訂閱收回，避免瀏覽器有訂閱而伺服器沒有；登記完才發現已換人時，沿用的也收回。
+    const drop = created ?? (err === STALE ? registered : null);
+    if (drop) {
       try {
-        await created.unsubscribe();
+        await drop.unsubscribe();
       } catch (e) {
         logStep('rollback', e);
       }
@@ -428,6 +434,7 @@ async function runBootSync(uid: string | null, deps: WebPushDeps): Promise<BootS
   } catch (err) {
     if (err === YIELD) return 'yield';
     logStep('boot-read', err);
+    if (uidChanged(uid, deps)) return 'stale';
     writeWebPushRecord({ ...record, failAt: now });
     return 'failed';
   }
@@ -466,7 +473,10 @@ async function runBootSync(uid: string | null, deps: WebPushDeps): Promise<BootS
     if (uidChanged(uid, deps)) return 'stale';
     await deps.register(registerRequest(sub, deps));
     if (uidChanged(uid, deps)) return 'stale';
-    writeWebPushRecord(await newRecord(uid, sub, deps));
+    const next = await newRecord(uid, sub, deps);
+    // 同 runEnable：查完立刻寫，兩者之間不可有 await。
+    if (uidChanged(uid, deps)) return 'stale';
+    writeWebPushRecord(next);
     return 'reported';
   } catch (err) {
     if (err === YIELD) return 'yield';
@@ -484,9 +494,11 @@ async function runBootSync(uid: string | null, deps: WebPushDeps): Promise<BootS
       return 'failed';
     }
     if (code === 'failed-precondition') {
+      if (uidChanged(uid, deps)) return 'stale';
       writeWebPushRecord({ ...record, rejectedKeyId: WEB_PUSH_VAPID_KEY_ID });
       return 'failed';
     }
+    if (uidChanged(uid, deps)) return 'stale';
     writeWebPushRecord({ ...record, failAt: now });
     return 'failed';
   }

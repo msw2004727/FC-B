@@ -1,0 +1,127 @@
+/* 權限管理頁：只用既有色票與字級變數；間距 4／8／12／16。
+   全站外框最寬 640px，電腦版也用單欄；不要用視窗寬度切多欄。
+   一律加 .legacy-ui 前綴，否則會被舊版 button／input 的重設樣式蓋掉。 */
+.legacy-ui .rcf { padding: 0 4px 24px; }
+.legacy-ui .rcf button, .legacy-ui .rcf-dlg button { font-family: inherit; }
+.legacy-ui .rcf-tabs { display: flex; gap: 4px; padding: 4px; margin-bottom: 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-elevated); }
+.legacy-ui .rcf-tabs button { flex: 1; min-height: 36px; border-radius: var(--radius-sm); color: var(--text-secondary); font-size: var(--font-size-body-sm); font-weight: 600; white-space: nowrap; }
+.legacy-ui .rcf-tabs button.on { background: var(--bg-card); color: var(--accent); font-weight: 700; box-shadow: 0 2px 8px rgba(15, 23, 42, .08); }
+
+.legacy-ui .rcf-chips, .legacy-ui .rcf-roles { display: flex; flex-wrap: wrap; gap: 8px; }
+.legacy-ui .rcf-roles { margin-bottom: 12px; }
+.legacy-ui .rcf-chip { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--bg-card); color: var(--text-secondary); font-size: var(--font-size-body-sm); font-weight: 600; white-space: nowrap; }
+.legacy-ui .rcf-chip i, .legacy-ui .rcf-line > i { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.legacy-ui .rcf-chip.on { border-color: var(--accent); background: var(--accent-bg); color: var(--text-primary); font-weight: 700; }
+.legacy-ui .rcf-chip em { font-style: normal; color: var(--accent); font-size: var(--font-size-caption); font-weight: 700; }
+.legacy-ui .rcf-seg { display: flex; gap: 8px; margin-bottom: 12px; }
+.legacy-ui .rcf-seg .rcf-chip { flex: 1; }
+
+.legacy-ui .rcf-bar { display: flex; align-items: center; gap: 8px; min-height: 36px; margin-bottom: 8px; white-space: nowrap; }
+.legacy-ui .rcf-bar b { font-size: var(--font-size-body); }
+.legacy-ui .rcf-bar .n { flex: 1; color: var(--text-secondary); font-size: var(--font-size-body-sm); }
+.legacy-ui .rcf-btn { min-height: 32px; padding: 0 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-card); color: var(--text-secondary); font-size: var(--font-size-body-sm); font-weight: 600; white-space: nowrap; flex: none; }
+.legacy-ui .rcf-btn.acc { border-color: var(--accent); color: var(--accent); }
+.legacy-ui .rcf-btn:disabled, .legacy-ui .rcf-save button:disabled, .legacy-ui .rcf-dlg-f button:disabled { opacity: .4; cursor: not-allowed; }
+.legacy-ui .rcf-in { width: 100%; box-sizing: border-box; height: 44px; margin-bottom: 12px; padding: 0 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-card); color: var(--text-primary); font-size: max(16px, 1rem); }
+.legacy-ui select.rcf-in { appearance: auto; -webkit-appearance: auto; }
+
+.legacy-ui .rcf-cats { display: grid; gap: 12px; align-items: start; }
+.legacy-ui .rcf-cats .rcf-card { margin-bottom: 0; }
+.legacy-ui .rcf-cat { background: var(--bg-card); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; }
+.legacy-ui .rcf-cat + .rcf-cat { margin-top: 0; }
+.legacy-ui .rcf-cat-h { display: flex; align-items: center; gap: 8px; min-height: 48px; box-sizing: border-box; padding: 8px 8px 8px 12px; background: var(--bg-elevated); white-space: nowrap; }
+.legacy-ui .rcf-cat-h b { font-size: var(--font-size-body); }
+.legacy-ui .rcf-cat-h .n { flex: 1; color: var(--text-secondary); font-size: var(--font-size-caption); }
+.legacy-ui .rcf-it { position: relative; display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; box-sizing: border-box; padding: 0 12px; border-top: 1px solid var(--border); text-align: left; color: var(--text-primary); }
+.legacy-ui .rcf-it .l { font-size: var(--font-size-body-sm); white-space: nowrap; }
+.legacy-ui .rcf-it .sp, .legacy-ui .rcf-line .sp, .legacy-ui .rcf-pick .sp { flex: 1; }
+.legacy-ui .rcf-it .c, .legacy-ui .rcf-line .c { color: var(--text-secondary); font-size: var(--font-size-body-sm); white-space: nowrap; }
+.legacy-ui .rcf-it.chg::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--accent); }
+.legacy-ui .rcf-q { position: relative; width: 22px; height: 22px; padding: 0; border: 1.5px solid var(--border); border-radius: 50%; color: var(--text-secondary); font-size: var(--font-size-caption); font-weight: 700; line-height: 1; flex: none; }
+.legacy-ui .rcf-q::after { content: ''; position: absolute; inset: -11px; }
+.legacy-ui .rcf-tag { display: inline-flex; align-items: center; flex: none; height: 20px; padding: 0 6px; border-radius: 999px; font-size: var(--font-size-caption); font-weight: 700; white-space: nowrap; }
+.legacy-ui .rcf-tag.risk { color: #b91c1c; background: rgba(220, 38, 38, .1); }
+.legacy-ui .rcf-tag.warn { color: #92400e; background: rgba(217, 119, 6, .14); }
+.legacy-ui .rcf-tag.gray { color: var(--text-secondary); background: var(--bg-elevated); }
+.legacy-ui .rcf-tag.ok { color: var(--accent); background: var(--accent-bg); }
+[data-theme="dark"] .legacy-ui .rcf-tag.risk { color: #fecaca; background: rgba(248, 113, 113, .18); }
+[data-theme="dark"] .legacy-ui .rcf-tag.warn { color: #fde68a; background: rgba(251, 191, 36, .16); }
+
+.legacy-ui .toggle-switch.rcf-sw { flex: none; }
+.legacy-ui .toggle-switch.rcf-sw.is-disabled { opacity: .5; }
+.legacy-ui .toggle-switch.rcf-sw.is-disabled .toggle-slider { cursor: not-allowed; }
+.legacy-ui .toggle-switch.rcf-sw input[type="checkbox"] { display: block; position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; }
+.legacy-ui .toggle-switch.rcf-sw:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.legacy-ui .rcf-mark { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 20px; height: 20px; border-radius: 50%; }
+.legacy-ui .rcf-mark svg { width: 12px; height: 12px; }
+.legacy-ui .rcf-mark.on { background: var(--accent-bg); color: var(--accent); }
+.legacy-ui .rcf-mark.off { background: var(--bg-elevated); color: var(--text-secondary); }
+.legacy-ui .rcf-mark.bad { background: rgba(220, 38, 38, .12); color: var(--danger); }
+.legacy-ui .rcf-mark.wa { background: rgba(217, 119, 6, .16); color: var(--warning); }
+.legacy-ui .rcf-go { display: inline-flex; flex: none; color: var(--text-secondary); }
+.legacy-ui .rcf-go svg { width: 16px; height: 16px; }
+
+/* 儲存列放在內容最後面，捲到底才看到，不跟著畫面懸浮（站長 2026-12-28；取代 sticky 固定在底部選單上方）。 */
+.legacy-ui .rcf-save { display: flex; align-items: center; gap: 8px; margin: 12px -4px 0; padding: 12px; background: var(--bg-card); border: 1px solid var(--border); border-radius: 14px; }
+.legacy-ui .rcf-save b { flex: 1; font-size: var(--font-size-body-sm); white-space: nowrap; }
+.legacy-ui .rcf-save b.q { color: var(--text-secondary); font-weight: 400; }
+.legacy-ui .rcf-save button, .legacy-ui .rcf-dlg-f button { min-height: 44px; white-space: nowrap; }
+
+.legacy-ui .rcf-card { margin-bottom: 12px; padding: 12px; background: var(--bg-card); border: 1px solid var(--border); border-radius: 14px; }
+.legacy-ui .rcf-card h4 { margin: 0 0 4px; font-size: var(--font-size-body); font-weight: 700; }
+.legacy-ui .rcf-card h4.next { margin-top: 12px; }
+.legacy-ui .rcf-card .rcf-chips { margin-top: 8px; }
+.legacy-ui .rcf-empty { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 32px 12px; color: var(--text-secondary); font-size: var(--font-size-body-sm); text-align: center; }
+.legacy-ui .rcf-row { display: flex; align-items: center; gap: 12px; min-height: 56px; box-sizing: border-box; padding: 8px 0; border-top: 1px solid var(--border); }
+.legacy-ui h4 + .rcf-row, .legacy-ui .rcf-row:first-child { border-top: 0; }
+.legacy-ui .rcf-row .t { flex: 1; min-width: 0; text-align: left; color: var(--text-primary); }
+.legacy-ui .rcf-row .t b, .legacy-ui .rcf-row .t small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.legacy-ui .rcf-row .t b { font-size: var(--font-size-body-sm); font-weight: 700; }
+.legacy-ui .rcf-row .t b .rcf-tag { margin-left: 8px; vertical-align: 1px; }
+.legacy-ui .rcf-row .t small { color: var(--text-secondary); font-size: var(--font-size-caption); }
+.legacy-ui .rcf-row .t small span { display: block; }
+.legacy-ui .rcf-card > .rcf-row:only-child { min-height: 0; padding: 0; }
+.legacy-ui .rcf-still + .rcf-sub { margin-top: 12px; }
+.legacy-ui .rcf-stat { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+.legacy-ui .rcf-stat div { padding: 8px 12px; background: var(--bg-card); border: 1px solid var(--border); border-radius: 12px; }
+.legacy-ui .rcf-stat b { display: block; font-family: var(--font-display); font-size: var(--font-size-title); }
+.legacy-ui .rcf-stat span { color: var(--text-secondary); font-size: var(--font-size-caption); }
+.legacy-ui .rcf-stat .bad b { color: var(--danger); }
+.legacy-ui .rcf-stat .wa b { color: var(--warning); }
+.legacy-ui .rcf-stat .on b { color: var(--accent); }
+.legacy-ui .rcf-who { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+.legacy-ui .rcf-who .av { display: flex; align-items: center; justify-content: center; flex: none; width: 40px; height: 40px; border-radius: 50%; background: var(--accent-bg); color: var(--accent); font-weight: 700; }
+.legacy-ui .rcf-who .t { flex: 1; min-width: 0; }
+.legacy-ui .rcf-who b, .legacy-ui .rcf-who small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.legacy-ui .rcf-who b { font-size: var(--font-size-body); }
+.legacy-ui .rcf-who small { color: var(--text-secondary); font-size: var(--font-size-caption); }
+.legacy-ui .rcf-cmp { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.legacy-ui .rcf-mh2 { display: flex; justify-content: center; flex: none; width: 64px; color: var(--text-secondary); font-size: var(--font-size-body-sm); font-weight: 600; white-space: nowrap; }
+.legacy-ui .rcf-more { width: 100%; }
+
+.legacy-ui .rcf-ov { position: fixed; inset: 0; z-index: 1200; display: flex; align-items: center; justify-content: center; box-sizing: border-box; padding: 16px; background: var(--overlay); }
+.legacy-ui .rcf-dlg { display: flex; flex-direction: column; width: 100%; max-width: 440px; max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); overflow: hidden; border-radius: 16px; background: var(--bg-card); box-shadow: var(--shadow-lg); color: var(--text-primary); outline: none; }
+.legacy-ui .rcf-dlg h3 { margin: 0; padding: 16px 16px 4px; overflow: hidden; font-size: var(--font-size-body-lg); font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.legacy-ui .rcf-dlg-b { padding: 4px 16px 12px; overflow: auto; overscroll-behavior: contain; font-size: var(--font-size-body-sm); overflow-wrap: break-word; }
+.legacy-ui .rcf-dlg-b p { margin: 4px 0; }
+.legacy-ui .rcf-dlg-f { display: flex; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--border); }
+.legacy-ui .rcf-dlg-f button { flex: 1; }
+.legacy-ui .rcf-sub { color: var(--text-secondary); }
+.legacy-ui .rcf-danger { color: var(--danger); font-weight: 700; }
+.legacy-ui .rcf-sec { margin-top: 12px; color: var(--text-secondary); font-size: var(--font-size-body-sm); font-weight: 700; }
+.legacy-ui .rcf-line { display: flex; align-items: center; gap: 8px; min-height: 32px; }
+.legacy-ui .rcf-line.tall { min-height: 44px; border-top: 1px solid var(--border); }
+.legacy-ui .rcf-gap { margin-top: 12px; margin-bottom: 0; }
+.legacy-ui .rcf-risk, .legacy-ui .rcf-still { margin-top: 12px; padding: 4px 12px; border: 1px solid var(--danger); border-radius: 12px; }
+.legacy-ui .rcf-still { border-color: var(--warning); }
+.legacy-ui .rcf-risk .rcf-sec, .legacy-ui .rcf-still .rcf-sec { margin: 8px 0 0; }
+.legacy-ui .rcf-risk .rcf-sec { color: var(--danger); }
+.legacy-ui .rcf-risk label { display: flex; align-items: center; gap: 12px; min-height: 52px; border-top: 1px solid var(--border); }
+.legacy-ui .rcf-risk .rcf-sec + label { border-top: 0; }
+.legacy-ui .rcf-risk label b, .legacy-ui .rcf-risk label small { display: block; }
+.legacy-ui .rcf-risk label small { color: var(--text-secondary); font-size: var(--font-size-caption); }
+.legacy-ui .rcf-risk input, .legacy-ui .rcf-pick input { display: block; flex: none; width: 22px; height: 22px; accent-color: var(--danger); }
+.legacy-ui .rcf-pick { display: flex; font-size: var(--font-size-body-sm); align-items: center; gap: 12px; min-height: 44px; border-top: 1px solid var(--border); }
+.legacy-ui .rcf-pick:first-child { border-top: 0; }
+.legacy-ui .rcf-pick input { accent-color: var(--accent); }

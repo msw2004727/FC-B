@@ -1,0 +1,154 @@
+/* iPhone App 推播：活動頁那一列、個人頁橫幅與「這台裝置」。只在 App 內、有推播功能時下載。
+   間距照 ui-layout.md 的 --space-*，字級用 token，可按範圍至少 44px。 */
+.ios-push-prompt,
+.ios-push-head,
+.ios-push-device {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.ios-push-prompt {
+  margin-top: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--bg-card);
+  color: var(--color-brand);
+}
+
+.ios-push-prompt > svg { flex: none; }
+
+.ios-push-text { flex: 1 1 auto; min-width: 0; white-space: nowrap; }
+.ios-push-title { color: var(--text-primary); font-size: var(--font-size-body); font-weight: 600; line-height: 1.4; }
+.ios-push-sub { color: var(--text-secondary); font-size: var(--font-size-body-sm); line-height: 1.45; }
+
+.ios-push-open,
+.ios-push-off,
+.ios-push-more {
+  flex: none;
+  min-height: 44px;
+  border: 0;
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ios-push-open {
+  position: relative;
+  padding: 0 var(--space-4);
+  border-radius: 10px;
+  background: var(--color-brand);
+  color: var(--color-brand-fg);
+  font-size: var(--font-size-body);
+  font-weight: 600;
+}
+
+.ios-push-open:disabled { cursor: progress; }
+.ios-push-ghost { visibility: hidden; }
+
+.ios-push-spin {
+  position: absolute;
+  top: calc(50% - 9px);
+  left: calc(50% - 9px);
+  animation: ui-spin var(--ui-spin-dur) var(--ui-ease) infinite;
+}
+
+.ios-push-ico {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+}
+
+/* 橫幅：漸層同個人頁的網頁推播橫幅（web-push.css），白字固定不隨主題變。 */
+.ios-push-banner {
+  margin: var(--space-2) 0 var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius-card);
+  background: linear-gradient(135deg, var(--palette-blue-base), var(--palette-emerald-500));
+  color: #fff;
+  box-shadow: var(--shadow);
+}
+
+[data-theme='dark'] .ios-push-banner {
+  background: linear-gradient(135deg, var(--palette-blue-light-fg), var(--palette-emerald-600));
+}
+
+.ios-push-banner .ios-push-ico { width: 40px; height: 40px; background: rgba(255, 255, 255, .18); }
+.ios-push-banner .ios-push-title,
+.ios-push-banner .ios-push-sub { color: #fff; }
+.ios-push-banner .ios-push-open { background: #fff; color: var(--palette-blue-light-fg); }
+
+.ios-push-tag {
+  flex: none;
+  align-self: flex-start;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-full);
+  background: rgba(0, 0, 0, .22);
+  font-size: var(--font-size-caption);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.ios-push-step {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  padding: var(--space-2);
+  border-radius: 10px;
+  background: rgba(0, 0, 0, .2);
+  font-size: var(--font-size-body-sm);
+  white-space: nowrap;
+}
+
+/* 這台裝置：左右內距與圖示同卡片內的 LINE 列（push-tab.css 的 .pn-row）。 */
+.ios-push-device { gap: 10px; min-height: 56px; padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3); }
+.ios-push-device .ios-push-ico { width: 34px; height: 34px; background: var(--color-brand-soft-bg); color: var(--color-brand); }
+
+.ios-push-on {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  color: var(--color-brand);
+  font-size: var(--font-size-body-sm);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.ios-push-on::before { width: 7px; height: 7px; border-radius: 50%; background: currentColor; content: ''; }
+
+.ios-push-more { width: 44px; margin-left: -4px; padding: 0; background: transparent; color: var(--text-muted); font-size: var(--font-size-title); line-height: 1; }
+.ios-push-more[aria-expanded='true'] { color: var(--color-brand); }
+
+.ios-push-detail { display: flex; justify-content: center; padding: var(--space-2) var(--space-3); }
+.ios-push-off { padding: 0 var(--space-4); border: 1px solid currentColor; border-radius: 10px; background: transparent; color: var(--danger); font-size: var(--font-size-body-sm); font-weight: 600; }
+.ios-push-off:disabled { opacity: .5; }
+
+.ios-push-open:focus-visible,
+.ios-push-off:focus-visible,
+.ios-push-more:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+
+.ios-push-note { margin: var(--space-2) var(--space-1) 0; color: var(--text-secondary); font-size: var(--font-size-body-sm); white-space: nowrap; }
+
+/* 手機通知開著：會送到手機的列鈴鐺點亮；LINE 關掉時只有 LINE 圖示變暗。 */
+.is-phone .pn-ch > svg { color: var(--color-brand); }
+.is-phone .pn-ch.is-mute > svg { color: inherit; }
+.is-phone .pn-row.is-off .pn-ch { opacity: 1; }
+.is-phone .pn-row.is-off .is-line { opacity: .45; }
+.is-phone .pn-ch .is-line.is-dim { color: var(--text-muted); opacity: .4; }
+
+/* 越南文列名較長：窄螢幕上圖示靠右，列名可用左邊空出來的位置，不被截掉。 */
+@media (max-width: 380px) {
+  .is-phone .pn-row:lang(vi) .pn-ch { justify-self: end; }
+  .is-phone .pn-row:lang(vi) .pn-t { overflow: visible; }
+}
+
+/* 「?」說明：間距與字重同 profile-info.ts 的格式。 */
+.ios-push-info p { margin: .4rem 0 .15rem; font-weight: 600; }
+.ios-push-info p:first-child { margin-top: 0; }
+.ios-push-info .is-foot { margin-top: .4rem; color: var(--text-muted); font-size: .78rem; }

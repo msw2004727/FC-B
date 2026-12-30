@@ -1,5 +1,8 @@
+import { _resetChunkReloadGuardForTest, installChunkReloadGuard, isChunkReloadScheduled } from '@/core/chunk-reload';
+import { _resetRefreshReloadForTest } from '@/core/refresh-reload';
+import { _resetReloadSafetyForTest } from '@/core/reload-safety';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, render, screen } from '@testing-library/preact';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/preact';
 import { _resetUseEventsForTest } from '@/features/events/data/use-events';
 import { getEventsRepo } from '@/features/events/data/events-repo';
 import { useViewer, type ViewerView } from '@/features/profile/data/viewer';
@@ -234,10 +237,101 @@ describe('HomePage 開團表單延遲載入（A1）', () => {
     render(<HomePage />);
     await flush();
 
+    await waitFor(() => expect(showSpy).toHaveBeenCalledTimes(1));
     expect(showSpy).toHaveBeenCalledWith({ message: '活動建立功能載入失敗，請稍後再試' });
     expect(entry.closeForm).toHaveBeenCalled();
     expect(screen.queryByTestId('event-form-modal')).toBeNull();
     showSpy.mockRestore();
+  });
+
+  describe('缺檔、已排自動重載（真的守門）', () => {
+    beforeEach(() => {
+      installChunkReloadGuard();
+      vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 404 })));
+      loader.failNext = true;
+      entry.canCreate = true;
+      entry.formOpen = true;
+    });
+    afterEach(() => {
+      _resetRefreshReloadForTest();
+      _resetChunkReloadGuardForTest();
+      _resetReloadSafetyForTest();
+      history.replaceState(null, '', '/');
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+    });
+    const wait = (ms: number): Promise<void> => act(async () => { await new Promise((ok) => setTimeout(ok, ms)); }) as Promise<void>;
+
+    it.each([['重載取消', false], ['換到別頁、舊頁還掛著', true]])('先不提示、不關，等待也不擋重載；%s', async (_name, left) => {
+      const show = vi.spyOn(toast, 'show').mockImplementation(() => undefined as never);
+      const event = new Event('vite:preloadError', { cancelable: true });
+      window.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(true);
+      render(<HomePage />);
+      await wait(600);
+      expect(isChunkReloadScheduled()).toBe(true);
+      expect(show).not.toHaveBeenCalled();
+      expect(entry.closeForm).not.toHaveBeenCalled();
+      if (left) history.replaceState(null, '', '/teams');
+      else vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+      await wait(600);
+      expect(isChunkReloadScheduled()).toBe(false);
+      // 已離開就不提示，但等待狀態照樣收掉。
+      expect(show.mock.calls).toEqual(left ? [] : [[{ message: '活動建立功能載入失敗，請稍後再試' }]]);
+      expect(entry.closeForm).toHaveBeenCalledTimes(1);
+    });
+
+    it('等表單檔時兩個「我要開團」都轉圈，也不擋重載；重載取消、關掉後停止', async () => {
+      vi.spyOn(toast, 'show').mockImplementation(() => undefined as never);
+      vi.mocked(loadActiveBanners).mockResolvedValue([{ id: 'b1', title: '橫幅', image: 'https://img.test/b1.jpg' }] as never);
+      window.dispatchEvent(new Event('vite:preloadError', { cancelable: true }));
+      const view = render(<HomePage />);
+      await wait(600);
+      const spinning = (): Array<string | null> => ['.banner-create-event-btn', '[data-home-next-action="create"]']
+        .map((selector) => document.querySelector(selector)!.getAttribute('aria-busy'));
+      await waitFor(() => expect(document.querySelector('[data-home-next-action="create"]')).not.toBeNull());
+      expect(spinning()).toEqual(['true', 'true']);
+      expect(isChunkReloadScheduled()).toBe(true);
+      vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+      await wait(600);
+      expect(entry.closeForm).toHaveBeenCalledTimes(1);
+      entry.formOpen = false;
+      view.rerender(<HomePage />);
+      expect(spinning()).toEqual([null, null]);
+    });
+
+    it('等待中頁面卸載：不提示', async () => {
+      const show = vi.spyOn(toast, 'show').mockImplementation(() => undefined as never);
+      window.dispatchEvent(new Event('vite:preloadError', { cancelable: true }));
+      const view = render(<HomePage />);
+      await wait(300);
+      view.unmount();
+      vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+      await wait(600);
+      expect(isChunkReloadScheduled()).toBe(false);
+      expect(show).not.toHaveBeenCalled();
+      expect(entry.closeForm).not.toHaveBeenCalled();
+    });
+  });
+
+  it('等表單檔時再按一次：略過，不重開類型選擇', async () => {
+    loader.failNext = true;
+    entry.canCreate = true;
+    entry.formOpen = true;
+    installChunkReloadGuard();
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 404 })));
+    window.dispatchEvent(new Event('vite:preloadError', { cancelable: true }));
+    render(<HomePage />);
+    await flush();
+    const button = (await screen.findAllByRole('button', { name: '我要開團' }))
+      .find((el) => el.getAttribute('data-home-next-action') === 'create') as HTMLButtonElement;
+    act(() => { button.click(); });
+    await flush();
+    expect(entry.onClick).not.toHaveBeenCalled();
+    _resetRefreshReloadForTest();
+    _resetChunkReloadGuardForTest();
+    _resetReloadSafetyForTest();
+    vi.unstubAllGlobals();
   });
 
   it('原始碼守門：HomePage 與開團入口 hook 不得靜態 import 表單元件', () => {

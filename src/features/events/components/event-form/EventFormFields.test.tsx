@@ -484,7 +484,7 @@ describe('站長 11-30 表單重排（案 B）', () => {
       private: '不出現在活動列表，只有拿到連結的人看得到。',
       teamSplit: '報名時把參加者分成 2～4 隊，用顏色區分。',
       social: '在活動頁放群組或粉專連結，最多 5 個。',
-      gps: '開啟後可設地圖座標，出現在附近活動地圖。',
+      gps: '開啟後可為場地設定準確座標。',
       earlyBird: undefined,
     });
     // 原本的長說明不再出現（改成上面的一句話）。
@@ -530,6 +530,17 @@ describe('站長 11-30 表單重排（案 B）', () => {
     const zone = document.querySelector('section.ce-req-zone')!;
     expect(Boolean(area.compareDocumentPosition(zone) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
     expect(area.textContent).toContain('週三夜踢');
+  });
+
+  it('iPhone App 內不顯示線上支付預告卡，前一區仍在', () => {
+    const ua = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (iPhone; CPU iPhone OS 27_2 like Mac OS X) Mobile/15E148 ToosterXiOS/1.0');
+    try {
+      renderFields();
+      expect(document.getElementById('ce-pay-teaser')).toBeNull();
+      expect(document.getElementById('ce-location')).toBeTruthy();
+    } finally {
+      ua.mockRestore();
+    }
   });
 
   // 測試同步更新（站長 12-02 線上支付預留畫面）：用字一律「籌劃中」，取代「尚未開放」與說明窗標題「規劃中」。

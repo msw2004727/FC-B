@@ -42,7 +42,7 @@
  *   大於上限才失敗，等於上限通過。
  *
  * 兩條都印。任一條超限即失敗，報告指出是哪一條。示警不改判定，只看這兩個上限。
- * 與基準 BASELINE（scripts/bundle-baseline.json；每次上線後由 PM 用 CI 口徑重量上線版並更新）相比，報告印
+ * 與基準 BASELINE（scripts/bundle-baseline.json；每次上線後由 PM 用 CI 口徑（帶正式變數）重量上線版並更新）相比，報告印
  *   「與基準相比：入口 ±N B、合計 ±N B」。
  * 入口比基準變小、但合計比基準變大時，另印警告：可能只是把入口的程式搬進預載檔，不算瘦身。
  *
@@ -52,7 +52,8 @@
  *   <script type="module" src>（不認得的入口一律失敗，不靜默忽略）、路徑跳出 dist、檔案不存在：一律失敗。
  *
  * 用法：
- *   node scripts/check-bundle-budget.mjs [dist 目錄] [入口上限] [合計上限]
+ *   node scripts/check-bundle-budget.mjs [dist 目錄] [入口上限] [合計上限] [--live]
+ *   --live：另外核對產物帶著正式站的建置設定（LIVE_BUILD_ENV），缺一個就失敗。CI 用；不加就只量大小。
  *   上限例：62KB（入口預設）、130KB（合計預設）、1KB。純數字也當 KB。
  */
 import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
@@ -82,11 +83,38 @@ export const DEFAULT_PRELOAD_SUM_LIMIT_BYTES = 130_000;
 /** 變胖警報門檻（不擋）：合計比 BASELINE 多超過這個值就印 ⚠，送審說明原因（顧問 §3.973）。 */
 export const GROWTH_WARN_BYTES = 1_024;
 // 基準放在 scripts/bundle-baseline.json（取代原本寫死在這裡的常數：每次更新都要同時改本檔與測試，12-04 後就沒再更新）。
-// 每次上線後由 PM 用 CI 口徑重量上線版並更新該檔：`npx vite build` 不帶任何 VITE_* 變數（同 .github/workflows/ci.yml
-// bundle-budget job；顧問 §3.1285 條件 3），不用送審時帶 VITE_LIFF_ID 等正式變數的量法。
+// 每次上線後由 PM 用 CI 口徑重量上線版並更新該檔：帶 LIVE_BUILD_ENV 三個變數跑 `npx vite build`，再加 --live 檢查
+// （同 .github/workflows/ci.yml bundle-budget job）。
+// 取代顧問 §3.1285 條件 3「CI 口徑不帶任何 VITE_*」：沒帶時登入程式會被拿掉、切檔也不同，量到的不是線上那份。
+// 站長 2026-12-29 同意改量法，兩條上限不變。同一版（426a53ba）合計：舊量法 130,298、新量法 128,805，舊紀錄不可直接相比。
 // 入口記「檔名雜湊正規化後」的 gzip（站長 11-20 於顧問對話親答（§3.362））；合計是實際 gzip。
 // 只影響「與基準相比」與變胖警報，不影響兩條硬上限的判定。
 export const BASELINE = baselineJson;
+
+/** 正式站的建置設定（公開的前端設定，不是 secret）。CI 的 bundle-budget 建置要帶一樣的值。 */
+export const LIVE_BUILD_ENV = {
+  VITE_LIFF_ID: '2009525300-AuPGQ0sh',
+  VITE_PUBLIC_LAUNCH: '1',
+  VITE_CALLABLE_MODE: 'live',
+};
+
+/**
+ * 看產物本身，核對是不是帶著 LIVE_BUILD_ENV 建置的。回傳缺少或不符的變數名，空陣列＝都有。
+ * - 入口檔裡有一份 Vite 寫進去的 import.meta.env（mini-app-share-url.ts 整個物件讀它），只列建置時有帶的變數。
+ *   只搜 LIFF ID 不夠：index.html 與分享程式裡本來就寫死同一個值，沒帶變數也找得到。
+ * - 哪天入口不再有這份物件，三個都會算缺少（寧可失敗），要改用別的依據。
+ * - VITE_PUBLIC_LAUNCH 另看首頁：沒生效時會有 noindex。
+ */
+export function listMissingLiveEnv(html, entryText) {
+  const envs = String(entryText).match(/\{BASE_URL:[^{}]*\}/g) ?? [];
+  return Object.entries(LIVE_BUILD_ENV)
+    .filter(([key, value]) => {
+      const pair = new RegExp(`[,{]${key}:(["'\`])${escapeRegExp(value)}\\1[,}]`);
+      return !envs.some((env) => pair.test(env))
+        || (key === 'VITE_PUBLIC_LAUNCH' && /<meta\b[^>]*\bnoindex\b/i.test(String(html)));
+    })
+    .map(([key]) => key);
+}
 
 function attr(tagAttrs, name) {
   const re = new RegExp(`(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, 'i');
@@ -464,12 +492,15 @@ export function renderReport(result) {
 }
 
 function main() {
-  const distDir = process.argv[2] || 'dist';
+  const args = process.argv.slice(2);
+  const live = args.includes('--live');
+  const [distArg, entryArg, sumArg] = args.filter((arg) => arg !== '--live');
+  const distDir = distArg || 'dist';
   let limitBytes;
   let preloadLimitBytes;
   try {
-    limitBytes = parseLimit(process.argv[3]);
-    preloadLimitBytes = parseLimit(process.argv[4], DEFAULT_PRELOAD_SUM_LIMIT_BYTES);
+    limitBytes = parseLimit(entryArg);
+    preloadLimitBytes = parseLimit(sumArg, DEFAULT_PRELOAD_SUM_LIMIT_BYTES);
   } catch (err) {
     console.error(err instanceof Error ? err.message : String(err));
     process.exitCode = 1;
@@ -484,7 +515,19 @@ function main() {
     : { ok: false, problems: ['找不到唯一入口，無法複核依賴表'], entryClosure: [], tables: 0, dynamicTargets: 0, removedChecked: 0 };
   console.log('');
   console.log(renderPreloadDepsReport(deps));
-  process.exitCode = result.ok && preloadOk && deps.ok ? 0 : 1;
+  let liveOk = true;
+  if (live) {
+    // 找不到唯一入口時無從核對，算失敗。
+    const missing = result.entries.length === 1
+      ? listMissingLiveEnv(readFileSync(path.join(distDir, 'index.html'), 'utf8'), readFileSync(result.entries[0].file, 'utf8'))
+      : Object.keys(LIVE_BUILD_ENV);
+    liveOk = missing.length === 0;
+    console.log('');
+    console.log(liveOk
+      ? '正式建置設定：三個都在產物裡'
+      : `正式建置設定：產物裡缺少或不符 ${missing.join('、')}。量到的不是線上那一份，請帶著 LIVE_BUILD_ENV 重新建置。`);
+  }
+  process.exitCode = result.ok && preloadOk && deps.ok && liveOk ? 0 : 1;
 }
 
 // 兩邊都取 realpath 再比：ESM 的 import.meta.url 已解析符號連結／junction，argv[1] 不會，

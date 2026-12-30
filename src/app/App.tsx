@@ -22,6 +22,7 @@ import { AppConfirmHost } from '@/ui/AppConfirm';
 import { ToastHost } from '@/ui/ToastHost';
 import { toast } from '@/ui/Toast';
 import { isIosApp } from '@/core/android-app';
+import { createLanding } from '@/core/create-landing';
 import { isChunkReloadScheduled, waitForChunkReloadCancelled } from '@/core/chunk-reload';
 import { holdForSignIn, leavingEnded } from '@/core/leaving';
 import { isModuleLoadFailure, moduleLoadFailedError } from '@/core/module-load-error';
@@ -238,6 +239,9 @@ export function App({
   // 'expired'＝LINE 權杖已失效（B1-02），顯示專屬文案；true＝一般登入失敗。
   const [loginError, setLoginError] = useState<boolean | 'expired'>(false);
   const [mobileHintOpen, setMobileHintOpen] = useState(false);
+  const [IosLoginSheet, setIosLoginSheet] = useState<ComponentType<{ onClose: () => void }> | null>(null);
+  // iOS App 才有：補充說明的同意框（延後載入）。
+  const [IosGate, setIosGate] = useState<ComponentType<{ uid: string | null }> | null>(null);
   const menuRef = useRef<HTMLButtonElement>(null);
   const shellRef = useRef<HTMLDivElement>(null);
   const mounted = useRef(false);
@@ -285,7 +289,7 @@ export function App({
     const stopLiffPreinit = startMiniAppLiffPreinit();
     // 側邊選單改成延遲載入後，Android 的安裝提示事件仍要在開站時就接住（原本由選單掛載時綁定）。
     initPwaInstallListener();
-    if (isIosApp()) void import('@/features/ios-login/bridge').then((m) => m.installIosLogin(), () => undefined);
+    if (isIosApp()) void import('@/features/ios-login/app-start').then((m) => setIosGate(() => m.startIosApp()), () => undefined);
     let retryHandoff: (() => void) | undefined;
     if (LOGIN_HANDOFF_ENABLED) {
       let pending = false;
@@ -352,7 +356,20 @@ export function App({
     });
 
     const stopMobileHint = on('auth:mobile-login-hint', () => {
-      if (!cancelled) setMobileHintOpen(true);
+      if (cancelled) return;
+      if (!isIosApp()) {
+        setMobileHintOpen(true);
+        return;
+      }
+      // iOS App：改開 App 專用登入框（延後載入）；載入失敗要有提示，不能按了沒反應。
+      import('@/features/ios-login/IosLoginSheet').then((m) => {
+        if (cancelled || currentUid.current !== null) return;
+        setIosLoginSheet(() => m.IosLoginSheet);
+        setLoginError(false);
+        setMobileHintOpen(true);
+      }).catch(() => {
+        if (!cancelled) setLoginError(true);
+      });
     });
     // 各頁按鈕直接呼叫 signIn() 時也顯示專屬文案（B1-02）。
     const stopLineExpired = on('auth:line-session-expired', () => {
@@ -500,6 +517,13 @@ export function App({
     runLogin(false, auto);
   }, [runLogin]);
 
+  /** 這次的自動要求要不要略過；略過時通知開團流程作廢，免得它一直等登入。 */
+  const skipAutoLogin = useCallback((): boolean => {
+    const skip = skipAutoLoginRef.current === true || isAutoLoginSuppressedThisPage();
+    if (skip) window.dispatchEvent(new Event('fcb:create-void'));
+    return skip;
+  }, []);
+
   // M-034、M-035：監聽全域登入請求事件（如個人頁未登入 LINE 登入按鈕、底部分頁未登入守門）
   useEffect(() => {
     return on('auth:login-request', (payload) => {
@@ -507,7 +531,7 @@ export function App({
       if (payload?.auto === true) {
         // 頁面自動要求（auto）：剛取消授權／剛登出／本次接手失敗過／這一頁正在或已經登出就略過，
         // 避免反覆送去 LINE（Grok 第二輪 P1、第三輪 P2）。
-        if (skipAutoLoginRef.current === true || isAutoLoginSuppressedThisPage()) return;
+        if (skipAutoLogin()) return;
         // Auth 還原結果還沒出來：先記下，還原後仍是訪客才登入（Grok 第三輪 P1）。
         if (!authKnownRef.current) {
           pendingAutoLoginRef.current = true;
@@ -516,16 +540,16 @@ export function App({
       }
       startRequestedLogin(payload?.auto === true);
     });
-  }, [startRequestedLogin]);
+  }, [startRequestedLogin, skipAutoLogin]);
 
   // 記下的自動要求：Auth 還原後仍是訪客（且沒被略過）才登入；已有登入者就丟掉（Grok 第三輪 P1）。
   useEffect(() => {
     if (!authKnown || !pendingAutoLoginRef.current) return;
     pendingAutoLoginRef.current = false;
     if (currentUid.current !== null) return;
-    if (skipAutoLoginRef.current === true || isAutoLoginSuppressedThisPage()) return;
+    if (skipAutoLogin()) return;
     startRequestedLogin(true);
-  }, [authKnown, startRequestedLogin]);
+  }, [authKnown, startRequestedLogin, skipAutoLogin]);
 
   const [routeAccess, setRouteAccess] = useState<(RouteAccessContext & Partial<ViewerView>) | null>(null);
   const pending = loginPending || externalPending;
@@ -645,11 +669,13 @@ export function App({
         {chromeUid !== null && <LazyPmDialogHost viewer={routeAccess} />}
       </Suspense>
       <LazyUidQrModal user={user} onLogin={handleLogin} loginPending={pending} />
+      {IosLoginSheet && mobileHintOpen && <IosLoginSheet onClose={closeMobileHint} />}
       <MobileLineLoginHintModal
-        open={mobileHintOpen}
+        open={mobileHintOpen && !IosLoginSheet}
         onCancel={closeMobileHint}
         onConfirm={confirmMobileHint}
       />
+      {IosGate && <IosGate uid={user?.uid ?? null} />}
       <ToastHost />
       <AppConfirmHost />
     </LocationProvider>
@@ -710,6 +736,8 @@ function RouteArea({
   useEffect(() => {
     if (redirect !== null || normalizeRoutePath(location.path || '/') !== '/') {
       releaseFirebaseAuthHold();
+      // 從開團專用網址進站、還沒接手就離開首頁：之後回首頁不再自動開始。
+      createLanding.waiting = false;
     }
   }, [redirect, location.path]);
 

@@ -163,6 +163,23 @@ describe('EventFormModal optional preset', () => {
   // ASSUMPTION: 附件未提供欄位 DOM selector；沿用既有 fields spy 驗證
   // checkbox 與 sportTag 收到的受控值，並透過實際 onPatch 模擬使用者修改。
   // mock 初始化沿用本測試檔既有的 beforeEach。
+  it('建立表單關掉或卸載時各通知一次計次結束；開著時與編輯表單不通知', () => {
+    const show = (open: boolean, mode: 'create' | 'edit' = 'create') => (
+      <EventFormModal open={open} mode={mode} viewer={TEST_VIEWER} onClose={vi.fn()} onSaved={vi.fn()} />
+    );
+    const ends = (): number => tallied.filter((key) => key === 'ad_end').length;
+    const view = render(show(true));
+    view.rerender(show(true));
+    expect(ends()).toBe(0);
+    view.rerender(show(false));
+    expect(ends()).toBe(1);
+    view.rerender(show(true));
+    view.unmount();
+    expect(ends()).toBe(2);
+    render(show(true, 'edit')).unmount();
+    expect(ends()).toBe(2);
+  });
+
   it('未傳 preset 的 create 保留全部預設值', () => {
     render(
       <EventFormModal
@@ -821,6 +838,23 @@ describe('EventFormModal（1D）', () => {
       tone: 'error',
     }));
     expect(eventCreateMod.updateEventBasics).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['只改標題', { title: '新的活動名稱' }, []],
+    ['改了時間', { date: '2031/03/04 10:00~12:00' }, ['time']],
+    ['改了地點', { location: '另一個球場' }, ['location']],
+  ])('儲存後通知帶上時間地點有沒有改：%s', async (_name, updates, expected) => {
+    vi.mocked(eventCreateMod.updateEventBasics).mockResolvedValueOnce({
+      updates,
+      capacityChange: null,
+      addonsStripped: false,
+    });
+    const view = renderForm({ mode: 'edit', existing: EXISTING });
+    await submit();
+    await waitFor(() => expect(mocks.notify).toHaveBeenCalledTimes(1));
+    expect(mocks.notify).toHaveBeenCalledWith(expect.objectContaining({ scheduleChanges: expected }));
+    view.unmount();
   });
 
   it('通知欄位改變才通知，查收件人用文件 id，通知用 public id', async () => {

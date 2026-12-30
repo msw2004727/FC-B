@@ -15,27 +15,5 @@
   "removeOk": "삭제",
   "toggle": "매일 새 이벤트",
   "saveFailed": "저장에 실패했습니다. 나중에 다시 시도해 주세요",
-  "limit": "오늘 작업 횟수 한도에 도달했습니다. 내일 다시 시도해 주세요",
-  "sport": {
-    "football": "축구",
-    "basketball": "농구",
-    "pickleball": "피클볼",
-    "dodgeball": "미국식 피구",
-    "restaurant": "식당(관전)",
-    "escape_room": "방탈출",
-    "esports": "e스포츠",
-    "baseball_softball": "야구·소프트볼",
-    "volleyball": "배구",
-    "table_tennis": "탁구",
-    "tennis": "테니스",
-    "badminton": "배드민턴",
-    "hiking": "등산",
-    "running": "조깅",
-    "cycling": "자전거",
-    "motorcycle": "오토바이",
-    "skateboard": "스케이트보드",
-    "dance": "댄스",
-    "yoga": "요가",
-    "martial_arts": "무술"
-  }
+  "limit": "오늘 작업 횟수 한도에 도달했습니다. 내일 다시 시도해 주세요"
 }

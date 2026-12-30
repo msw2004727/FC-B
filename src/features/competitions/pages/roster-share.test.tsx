@@ -1,6 +1,6 @@
 // 本隊名單頁右上角分享鈕（邀請隊員登錄）＋登錄名單頁未登入時自動導去登入。
 
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/preact';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { on } from '@/core/events';
 import type { ComponentType } from 'preact';
 import { LocationProvider } from 'preact-iso';
@@ -167,4 +167,14 @@ describe('登錄名單頁：從分享連結進來', () => {
     expect(calls).toHaveLength(0);
     stop();
   });
+});
+
+it('登入後不重整就變會員：登錄名單頁收掉轉圈、換成會員畫面，不留登入鈕', async () => {
+  const base = screenEnv('roster-member');
+  const env = { ...base, preview: undefined };
+  const view = mount(JoinRosterPage, { ...env, actor: { ...memberActor, uid: null } });
+  expect(view.container.textContent ?? '').not.toContain('本隊名單');
+  view.rerender(<LocationProvider><CpEnvProvider value={env}><JoinRosterPage /></CpEnvProvider></LocationProvider>);
+  await waitFor(() => expect(view.container.textContent ?? '').toContain('本隊名單'));
+  expect(screen.queryByRole('button', { name: '登入' })).toBeNull();
 });

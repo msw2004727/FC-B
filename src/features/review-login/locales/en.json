@@ -10,7 +10,7 @@
   "password.showLabel": "Show password",
   "password.hideLabel": "Hide password",
   "submit": "Sign in",
-  "submitting": "Signing in…",
+  "submitting": "Signing in, please wait",
   "error": "Unable to sign in",
   "banner": "Review account: Demo Reviewer",
   "signOut": "Sign out",

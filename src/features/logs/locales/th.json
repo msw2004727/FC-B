@@ -60,6 +60,7 @@
       "docId": "รหัสเอกสาร"
     },
     "typeGroups": {
+      "banner": "Banner",
       "user": "ผู้ใช้",
       "event": "กิจกรรม",
       "tournament": "การแข่งขัน",
@@ -69,6 +70,11 @@
       "system": "ระบบ"
     },
     "types": {
+      "banner_edit": "แก้ไขแบนเนอร์",
+      "banner_toggle": "เปิด/ปิดแบนเนอร์",
+      "banner_delete": "ลบแบนเนอร์",
+      "banner_consent": "ยินยอมเปิดในแอป",
+      "banner_auto": "แบนเนอร์สลับอัตโนมัติ",
       "exp": "EXP ด้วยตนเอง",
       "team_exp": "คะแนนคลับ",
       "role": "เปลี่ยนบทบาท",

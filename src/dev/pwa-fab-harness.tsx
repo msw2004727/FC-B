@@ -1,6 +1,6 @@
-// 加到主畫面浮球截圖台：正式元件（BottomNav、ContactOwnerFab、PwaInstallFab、PwaModals）＋假首頁背景。
+// 加到主畫面浮球截圖台：正式元件（BottomNav、ContactOwnerFab、PwaInstallFab）＋假首頁背景。
 // 不連 Firestore、不呼叫 Functions；截圖腳本另擋所有非本機請求。
-// ?theme=light|dark ?lang= ?hint=contact|pwa（顯示哪個提示泡泡）?modal=picker|ios|android ?update=1（有新版本提示）?toast=文字
+// ?theme=light|dark ?lang= ?hint=contact|pwa（顯示哪個提示泡泡）?update=1（有新版本提示）?toast=文字
 import { render } from 'preact';
 import { LocationProvider } from 'preact-iso';
 import '../styles/legacy-vars.css';
@@ -18,7 +18,6 @@ import { ToastHost } from '@/ui/ToastHost';
 import { BottomNav } from '@/ui/BottomNav';
 import { ContactOwnerFab } from '@/features/home/components/ContactOwnerFab';
 import { PwaInstallFab, showPwaFabHint } from '@/features/home/components/PwaInstallFab';
-import { PwaModals, type PwaModalStep } from '@/features/pwa/PwaModals';
 import { showSwReloadPrompt } from '@/core/reload-safety';
 import { toast } from '@/ui/Toast';
 
@@ -26,7 +25,6 @@ const params = new URLSearchParams(location.search);
 const theme = params.get('theme') === 'dark' ? 'dark' : 'light';
 const lang = (params.get('lang') || 'zh-TW') as Locale;
 const hint = params.get('hint') || '';
-const modal = params.get('modal') || '';
 document.documentElement.setAttribute('data-theme', theme);
 
 function Card({ title, sub }: { title: string; sub: string }): preact.JSX.Element {
@@ -42,7 +40,6 @@ function Card({ title, sub }: { title: string; sub: string }): preact.JSX.Elemen
 }
 
 function App(): preact.JSX.Element {
-  const step = (modal || 'none') as PwaModalStep;
   return (
     <LocationProvider>
       <div class="legacy-ui" style="min-height:100vh;background:var(--bg-root);padding-top:12px;padding-bottom:120px;max-width:640px;margin:0 auto">
@@ -62,7 +59,6 @@ function App(): preact.JSX.Element {
         <ContactOwnerFab onClick={() => undefined} />
         <PwaInstallFab />
         <BottomNav />
-        <PwaModals step={step} onChangeStep={() => undefined} />
       </div>
       <ToastHost label="通知" />
     </LocationProvider>

@@ -60,6 +60,7 @@
       "docId": "Doc ID"
     },
     "typeGroups": {
+      "banner": "Banner",
       "user": "User",
       "event": "Event",
       "tournament": "Tournament",
@@ -69,6 +70,11 @@
       "system": "System"
     },
     "types": {
+      "banner_edit": "Edit banner",
+      "banner_toggle": "Banner on/off",
+      "banner_delete": "Delete banner",
+      "banner_consent": "In-app consent",
+      "banner_auto": "Banner auto switch",
       "exp": "Manual EXP",
       "team_exp": "Club Points",
       "role": "Role Change",

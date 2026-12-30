@@ -9,6 +9,7 @@ import {
   canViewEventOperationLog,
   type OperateContext,
 } from '../../data/operate-permissions';
+import { canSaveEventPublic } from '../../data/event-public-access';
 import { saveEventPublic } from '../../data/event-public-toggle';
 import type { LegacyDetailEvent } from './EventDetailMainView';
 
@@ -42,9 +43,16 @@ export interface EventDetailHeaderActionsProps {
   onOpenLog(): void;
 }
 
+/** 活動公開開關：顯示與送出共用；除了原本的操作權，還要 Rules 真的會放行。 */
+function canTogglePublic({ context, event, staffTeamIds }: EventDetailHeaderActionsProps): boolean {
+  return !!context.uid
+    && canManageTeamOnlyVisibility(context, event, staffTeamIds)
+    && canSaveEventPublic(context, event);
+}
+
 /** 照 A 頁首四個 wrap；編輯按鈕仍由封面輸出。 */
 export function EventDetailHeaderActions(props: EventDetailHeaderActionsProps): JSX.Element | null {
-  const { context, event, eventDocId, staffTeamIds, viewCount } = props;
+  const { context, event, eventDocId, viewCount } = props;
   const [publicValue, setPublicValue] = useState(!!event.isPublic);
   const [saving, setSaving] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -62,15 +70,14 @@ export function EventDetailHeaderActions(props: EventDetailHeaderActionsProps): 
     if (!pending.current) setPublicValue(!!event.isPublic);
   }, [event.isPublic, eventDocId]);
 
-  const canToggle = !!context.uid && canManageTeamOnlyVisibility(context, event, staffTeamIds);
+  const canToggle = canTogglePublic(props);
   const canLog = !!context.uid && canViewEventOperationLog(context, event);
   const canReport = !!context.uid && !!eventDocId && (event.creatorUid ?? '').trim() !== context.uid;
 
   async function togglePublic(next: boolean): Promise<void> {
     const current = latest.current;
-    if (!current.context.uid
-      || !canManageTeamOnlyVisibility(current.context, current.event, current.staffTeamIds)) {
-      toast.show({ message: '您沒有修改公開狀態的權限' });
+    if (!canTogglePublic(current)) {
+      toast.show({ message: lt('您沒有修改公開狀態的權限') });
       return;
     }
     if (pending.current) return;
@@ -82,13 +89,13 @@ export function EventDetailHeaderActions(props: EventDetailHeaderActionsProps): 
     try {
       await saveEventPublic(documentId, next);
       if (!alive.current || latest.current.eventDocId !== documentId) return;
-      toast.show({ message: next ? '已開啟活動公開' : '已關閉活動公開' });
+      toast.show({ message: next ? lt('已開啟活動公開') : lt('已關閉活動公開') });
       latest.current.onReload();
     } catch (error) {
       if (!alive.current || latest.current.eventDocId !== documentId) return;
       setPublicValue(previous);
       toast.show({
-        message: error instanceof Error && error.message ? error.message : '更新公開狀態失敗',
+        message: error instanceof Error && error.message ? error.message : lt('更新公開狀態失敗'),
       });
     } finally {
       pending.current = false;
@@ -108,7 +115,7 @@ export function EventDetailHeaderActions(props: EventDetailHeaderActionsProps): 
     try {
       await latest.current.onRefresh();
     } catch {
-      if (alive.current) toast.show({ message: '刷新失敗，請稍後再試' });
+      if (alive.current) toast.show({ message: lt('刷新失敗，請稍後再試') });
     } finally {
       refreshPending.current = false;
       if (alive.current) setRefreshing(false);
@@ -118,7 +125,7 @@ export function EventDetailHeaderActions(props: EventDetailHeaderActionsProps): 
   function openLog(): void {
     const current = latest.current;
     if (!current.context.uid || !canViewEventOperationLog(current.context, current.event)) {
-      toast.show({ message: '權限不足' });
+      toast.show({ message: lt('權限不足') });
       return;
     }
     current.onOpenLog();
@@ -131,12 +138,12 @@ export function EventDetailHeaderActions(props: EventDetailHeaderActionsProps): 
       <div id="detail-public-toggle-wrap" style={canToggle ? 'flex-shrink:0' : 'display:none;flex-shrink:0'}>
         {canToggle && (
           <span style="display:inline-flex;align-items:center;gap:.35rem;user-select:none">
-            <span style="font-size:.72rem;color:var(--text-muted);font-weight:600">活動公開</span>
+            <span style="font-size:.72rem;color:var(--text-muted);font-weight:600">{lt('活動公開')}</span>
             <label class={`toggle-switch ${publicValue ? 'active' : ''}`} style="transform:scale(.9);transform-origin:right center">
               <input
                 type="checkbox"
                 id="detail-event-public-toggle"
-                aria-label="活動公開"
+                aria-label={lt('活動公開')}
                 checked={publicValue}
                 disabled={saving}
                 onChange={change => {
@@ -167,8 +174,8 @@ export function EventDetailHeaderActions(props: EventDetailHeaderActionsProps): 
         <button
           type="button"
           class={`event-detail-refresh-btn${refreshing ? ' spinning' : ''}`}
-          title="重新整理"
-          aria-label="重新整理"
+          title={lt('重新整理')}
+          aria-label={lt('重新整理')}
           disabled={refreshing}
           onClick={() => { refreshDetail().catch(() => {}); }}
         >

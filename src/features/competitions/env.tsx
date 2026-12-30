@@ -8,6 +8,7 @@ import type { CpActions } from './actions';
 import type { CpClub } from './access';
 import type { AudiencePorts } from './data/audience';
 import type { CheerPorts } from './data/cheer-repo';
+import type { FanPorts } from './data/fan-live';
 import type { CompetitionsRepo } from './data/cp-repo';
 import type { UploadedCover } from './data/cover-upload';
 import type {
@@ -134,6 +135,8 @@ export interface CpInjectedEnv {
   audience?: AudiencePorts;
   /** 參賽隊伍支持（站長 12-10）。省略且沒有 bundle 時，正式頁才連 Firestore；null＝不顯示支持鈕。 */
   cheer?: CheerPorts | null;
+  /** 觀眾直播。省略且沒有 bundle 時，正式頁才連線；null＝不顯示觀眾直播。 */
+  fan?: FanPorts | null;
   bundle?: CpBundle;
   /** 注入時詳情不打網路，賽程與積分榜用這份。省略當空。 */
   schedule?: CpScheduleSnapshot;

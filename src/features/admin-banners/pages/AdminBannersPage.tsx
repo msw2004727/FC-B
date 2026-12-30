@@ -35,6 +35,11 @@ import { BannerImageError, uploadBannerImage } from '../data/banner-upload';
  */
 export const BANNER_TRANSITION_INTERVAL_MS = 60_000;
 
+/** 伺服器或寫入層拒絕：橫幅與操作紀錄同批寫入，任何一筆被拒都不會存。 */
+function writeDenied(err: unknown): boolean {
+  return (err as { code?: unknown } | null)?.code === 'permission-denied';
+}
+
 type LoadState = 'loading' | 'ready' | 'error';
 
 interface LoadOptions {
@@ -67,7 +72,7 @@ export default function AdminBannersPage(): JSX.Element {
   const canManage = !waiting && canManageBanners(viewer);
   const uid = viewer.uid;
 
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(true);
   const [slots, setSlots] = useState<BannerSlot[]>([]);
   const [state, setState] = useState<LoadState>('loading');
   const [editing, setEditing] = useState<BannerSlot | null>(null);
@@ -210,7 +215,9 @@ export default function AdminBannersPage(): JSX.Element {
           toast.show({
             message: expiredRelist
               ? t('admin-banners.toast.relistExpired')
-              : t('admin-banners.toast.actionError'),
+              : writeDenied(err)
+                ? t('admin-banners.toast.writeDenied')
+                : t('admin-banners.toast.actionError'),
             tone: 'error',
           });
         }
@@ -268,7 +275,9 @@ export default function AdminBannersPage(): JSX.Element {
               ? err.code === 'too-large'
                 ? t('admin-banners.toast.imageTooLarge')
                 : t('admin-banners.toast.imageProcessError')
-              : t('admin-banners.toast.saveError');
+              : writeDenied(err)
+                ? t('admin-banners.toast.writeDenied')
+                : t('admin-banners.toast.saveError');
           toast.show({ message, tone: 'error' });
         }
         if (!written) return;

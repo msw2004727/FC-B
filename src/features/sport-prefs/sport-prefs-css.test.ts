@@ -21,3 +21,22 @@ describe('確認鈕存檔中轉圈', () => {
     expect(css).not.toMatch(/@keyframes/);
   });
 });
+
+describe('毛玻璃（站長 12-29）', () => {
+  const css = readFileSync(join(__dirname, 'sport-prefs.css'), 'utf8');
+  it('模糊只放在卡片一層，兩種前綴都有，格子與遮罩不加', () => {
+    const blurred = [...css.matchAll(/([^{}]+)\{[^{}]*backdrop-filter: blur\([^{}]*\}/g)].map((m) => m[1]!.trim());
+    expect(blurred).toEqual(['#sport-prefs-modal.modal']);
+    expect(css).toMatch(/-webkit-backdrop-filter: blur\(22px\)[^}]*[^-]backdrop-filter: blur\(22px\)/);
+  });
+  it('存完的提示句可以換行，小手機的外語不會被切', () => {
+    const rule = /\.spf-saved-hint \{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(rule).toContain('text-wrap: balance');
+    expect(rule).not.toContain('nowrap');
+  });
+  it('不論裝置的透明設定都維持毛玻璃（與下載 App 彈窗一致）；不支援模糊時才用近乎實色的底', () => {
+    expect(css).not.toContain('prefers-reduced-transparency');
+    expect(css).toMatch(/@supports \(\(-webkit-backdrop-filter: blur\(1px\)\) or \(backdrop-filter: blur\(1px\)\)\)/);
+    expect(css).toMatch(/rgba\(255, 255, 255, \.95\)/);
+  });
+});

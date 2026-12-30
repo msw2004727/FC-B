@@ -9,7 +9,10 @@ export type SubmitLabel =
   | 'attendance-save'
   | 'attendance-settle'
   | 'checkin'
-  | 'event-save';
+  | 'event-save'
+  | 'club-save'
+  | 'text-check'
+  | 'permission-save';
 
 const DEFAULT_MAX_HOLD_MS = 90_000;
 
@@ -62,8 +65,8 @@ export function beginSubmitting(label: SubmitLabel, maxHoldMs: number = DEFAULT_
 }
 
 /** await fn 期間標記送出中，成功或丟錯都釋放。 */
-export function withSubmitting<T>(label: SubmitLabel, fn: () => Promise<T>): Promise<T> {
-  const release = beginSubmitting(label);
+export function withSubmitting<T>(label: SubmitLabel, fn: () => Promise<T>, maxHoldMs?: number): Promise<T> {
+  const release = beginSubmitting(label, maxHoldMs);
   return Promise.resolve().then(fn).finally(release);
 }
 

@@ -14,7 +14,7 @@ import { clipCodePoints } from '../format';
 import { getCpFirebase } from './cp-firebase';
 import { categoryOf, sportTagOf } from './present';
 import { coverOf } from './cover';
-import { highlightCountOf, highlightsOf, liveLinksOf, summaryLiveOf, type HighlightItem, type LiveLink } from '../live-link/platforms';
+import { fanCountOf, highlightCountOf, highlightsOf, liveLinksOf, platformOf, summaryLiveOf, type HighlightItem, type LiveLink } from '../live-link/platforms';
 import { rosterNumberOf } from './jersey';
 import {
   CP_READ_LIMIT,
@@ -334,6 +334,7 @@ export function competitionFromDoc(id: string, raw: Record<string, unknown>): Co
     venues,
     feeNote: str(raw.feeNote),
     liveLinks,
+    ...(raw.fanLive === false ? { fanLive: false as const } : {}),
     contactNote: contactNoteOf(raw.contactNote),
     ...orgsField(raw.orgs),
     notices: noticesOf(raw.notices),
@@ -701,6 +702,20 @@ export function reportFromDoc(id: string, raw: Record<string, unknown>): ReportD
     lastAt: optNum(raw.lastAt),
     status: oneOf(raw.status, REPORT_STATUSES) ?? 'open',
     reopened: bool(raw.reopened) ?? false,
+    ...fanReportOf(raw),
+  };
+}
+
+/** 觀眾直播檢舉的額外欄位；舊檢舉沒有 kind。 */
+function fanReportOf(raw: Record<string, unknown>): Pick<ReportDoc, 'kind' | 'mtId' | 'vid' | 'nick'> {
+  if (raw.kind !== 'fanLive') return {};
+  const mtId = str(raw.mtId);
+  const vid = str(raw.vid);
+  return {
+    kind: 'fanLive',
+    ...(mtId ? { mtId } : {}),
+    ...(vid && platformOf('youtube')!.idOk(vid) ? { vid } : {}),
+    nick: str(raw.nick) ?? '',
   };
 }
 
@@ -855,6 +870,7 @@ function summaryEntryOf(id: string, raw: unknown): SummaryEntry | null {
   const pk = summaryPk(raw.p);
   const lv = summaryLiveOf(raw.lv);
   const hn = highlightCountOf(raw.hn);
+  const fn = fanCountOf(raw.fn);
   return {
     id,
     dv,
@@ -874,6 +890,7 @@ function summaryEntryOf(id: string, raw: unknown): SummaryEntry | null {
     ...(pk ? { p: pk } : {}),
     ...(lv.length ? { lv } : {}),
     ...(hn ? { hn } : {}),
+    ...(fn ? { fn } : {}),
   };
 }
 
@@ -945,7 +962,24 @@ function manualOverrideOf(value: unknown): ManualOverride | null {
     method: oneOf(value.method, TIE_METHODS),
     reason: str(value.reason),
     at: num(value.decidedAt) ?? num(value.at),
+    ...(isTieOrder(value.order) ? { order: value.order } : {}),
   };
+}
+
+function isTieOrder(value: unknown): value is string[] {
+  return Array.isArray(value) && value.length >= 2 && value.every((id) => typeof id === 'string') && new Set(value).size === value.length;
+}
+
+/** 其他群的裁定。格式不對或成員重疊就略過，跟後端 standing.ts moreOverridesOf 相同。 */
+function moreOverridesOf(value: unknown, main: ManualOverride | null): ManualOverride[] {
+  if (!Array.isArray(value)) return [];
+  const used = new Set(main?.order ?? []);
+  return value.flatMap((item) => {
+    const one = manualOverrideOf(item);
+    if (!one?.order || one.order.some((id) => used.has(id))) return [];
+    one.order.forEach((id) => used.add(id));
+    return [one];
+  });
 }
 
 /** 契約 §1.3。列可以是空的（產程先寫一份全 0）。 */
@@ -958,6 +992,8 @@ export function standingFromDoc(id: string, raw: Record<string, unknown>): Stand
     ? raw.rows.map((row) => standingRowOf(row)).filter((row): row is StandingRow => row != null)
     : [];
   const divisionName = str(raw.divisionName)?.trim() ?? '';
+  const manualOverride = manualOverrideOf(raw.manualOverride);
+  const moreOverrides = moreOverridesOf(raw.moreOverrides, manualOverride);
   return {
     id,
     divisionId,
@@ -966,7 +1002,8 @@ export function standingFromDoc(id: string, raw: Record<string, unknown>): Stand
     version: num(raw.version) ?? 0,
     hasUnresolvedTie: bool(raw.hasUnresolvedTie) ?? false,
     ...(divisionName ? { divisionName } : {}),
-    manualOverride: manualOverrideOf(raw.manualOverride),
+    manualOverride,
+    ...(moreOverrides.length > 0 ? { moreOverrides } : {}),
     ranking: oneOf(raw.ranking, RANKINGS),
     updatedAt: optNum(raw.updatedAt),
   };

@@ -4,11 +4,14 @@
 // 只在已登入時寫入；訪客不上報。Firestore SDK 在真的要寫的時候才動態載入，
 // 避免首屏多載一套 SDK。
 //
-// 節流：同一 context|errorCode|errorMessage 這一頁只寫一次；
+// 節流：遮蔽後同一 context|errorCode|errorMessage 這一頁只寫一次；
 // 每裝置每小時最多 5 筆（localStorage `fcb:errlog-budget`）。
 // 全程吞掉例外，寫入失敗只 console.warn，且不會再觸發自己。
+//
+// 遮蔽（error-scrub.ts）在真的要寫時才做，和 `data/firebase` 同一個檔載入；載不到就整筆不寫。
 
 import type { Firestore } from 'firebase/firestore';
+import type { scrubReport as ScrubReport } from './error-scrub';
 
 import { RELOAD_AT_KEY } from './chunk-reload';
 import { isLeaving } from './leaving';
@@ -21,20 +24,32 @@ const ERROR_LOGS = 'errorLogs';
 const BUDGET_KEY = 'fcb:errlog-budget';
 const HOUR_MS = 60 * 60 * 1000;
 const HOUR_LIMIT = 5;
-const STACK_LIMIT = 1500;
+/**
+ * 等待寫入時留在記憶體的原文上限（訊息、堆疊各自算）。要留的是遮蔽後的前 1,500 字，這裡多留一些；
+ * 只切掉尾巴，參數名一定在值的前面，所以被切斷的值照樣會被遮；改這個數字要連 error-scrub.ts 的 CUT_AT 一起改。
+ */
+const RAW_LIMIT = 20_000;
 /** 與 auth.ts 等待 Auth 還原的上限相同：啟動錯誤常發生在 currentUser 還原之前。 */
 const AUTH_READY_MS = 8000;
 
+/** 同時等待的上限：和每小時 5 筆分開算，遮完相同的不會先把名額占滿。 */
+const WAIT_LIMIT = 20;
+/** 連續這麼多次沒寫成（載不到程式檔、遮不成）就停；寫成一筆重新算。 */
+const FAIL_LIMIT = 20;
+
+/** 已處理過的：只放遮蔽後的鍵。 */
 const seen = new Set<string>();
+/** 正在等的原文鍵：處理完就刪。 */
+const waiting = new Set<string>();
+let failures = 0;
 let installed = false;
 let guard = 0;
 let writing = 0;
 let storageBroken = false;
-/** 已決定要寫、但 localStorage 還沒加上的筆數。同步佔位，避免同一輪錯誤一起通過上限。 */
-let reserved = 0;
 /** 一筆寫完再寫下一筆，避免同時動態 import 卡住。 */
 let chain: Promise<void> = Promise.resolve();
 
+/** 還沒遮蔽的原文：只能留在記憶體，寫入、印出、存到本機前都要先經過 scrubReport。 */
 interface ParsedError {
   errorCode: string;
   errorMessage: string;
@@ -45,6 +60,7 @@ interface SignedIn {
   uid: string;
   displayName: string | null;
   db: unknown;
+  scrubReport: typeof ScrubReport;
 }
 
 interface AuthLike {
@@ -95,13 +111,7 @@ function parseError(err: unknown): ParsedError {
   } else if (err != null) {
     errorMessage = String(err);
   }
-  // iOS 內嵌 script 的 stack 會帶整個頁面網址（含 LINE 憑證）；非 Error 的 rejection 也可能夾帶。
-  errorMessage = scrubSecrets(errorMessage);
-  errorStack = scrubSecrets(errorStack);
-  if (errorStack.length > STACK_LIMIT) errorStack = errorStack.slice(0, STACK_LIMIT);
-  // 訊息也截斷：JSON.stringify 的錯誤物件可能很大（Firestore 文件上限 1MB），也避免夾帶過多內容（Opus 審 P2）
-  if (errorMessage.length > STACK_LIMIT) errorMessage = errorMessage.slice(0, STACK_LIMIT);
-  return { errorCode, errorMessage, errorStack };
+  return { errorCode, errorMessage: errorMessage.slice(0, RAW_LIMIT), errorStack: errorStack.slice(0, RAW_LIMIT) };
 }
 
 /** A 會洗版、且沒有除錯價值的瀏覽器訊息。略過、不寫入。 */
@@ -131,85 +141,24 @@ function readStamps(now: number): number[] {
 function isBudgetClosed(now: number): boolean {
   if (storageBroken) return true;
   try {
-    return readStamps(now).length + reserved >= HOUR_LIMIT;
+    return readStamps(now).length >= HOUR_LIMIT;
   } catch {
     storageBroken = true;
     return true;
   }
 }
 
-function tryConsumeBudget(now: number): 'ok' | 'full' | 'broken' {
-  if (storageBroken) return 'broken';
+function tryConsumeBudget(now: number): boolean {
+  if (storageBroken) return false;
   try {
     const stamps = readStamps(now);
-    if (stamps.length >= HOUR_LIMIT) return 'full';
+    if (stamps.length >= HOUR_LIMIT) return false;
     stamps.push(now);
     localStorage.setItem(BUDGET_KEY, JSON.stringify(stamps));
-    return 'ok';
+    return true;
   } catch {
     storageBroken = true;
-    return 'broken';
-  }
-}
-
-/** LINE 開頁會把 access_token 等憑證放在網址片段／參數；只留鍵名，值一律遮掉。 */
-const SECRET_PARAM_RE = /token|code|state|secret|challenge|client_id|password|key|handoff/i;
-
-/** 文字裡任何 `?key=` `&key=` `#key=` `;key=`（或開頭、空白、引號後）且 key 像憑證的值都遮掉；JWT 形狀的字串也遮（errorMessage／errorStack 用）。 */
-const SECRET_WORDS = 'token|code|state|secret|challenge|client_id|password|key|handoff';
-const SECRET_IN_TEXT_RE = new RegExp(String.raw`((?:^|[?&#;\s'"(])[\w.%-]*(?:${SECRET_WORDS})=)[^&#;\s'"<>)]*`, 'gi');
-/** 非 Error 的 rejection 經 JSON.stringify 後是 "access_token":"…"。 */
-const SECRET_IN_JSON_RE = new RegExp(String.raw`("[\w.-]*(?:${SECRET_WORDS})"\s*:\s*")[^"]*`, 'gi');
-const JWT_RE = /eyJ[\w-]{8,}\.[\w.-]+/g;
-
-export function scrubSecrets(text: string): string {
-  return text.replace(SECRET_IN_TEXT_RE, '$1***').replace(SECRET_IN_JSON_RE, '$1***').replace(JWT_RE, '***');
-}
-
-function safeDecode(raw: string): string {
-  try {
-    return decodeURIComponent(raw);
-  } catch {
-    return raw;
-  }
-}
-
-function redactPairs(raw: string, mask: (key: string) => boolean): string {
-  return raw.split(/([&;])/).map((pair) => {
-    const eq = pair.indexOf('=');
-    if (eq < 0) return pair;
-    const key = pair.slice(0, eq);
-    const value = safeDecode(pair.slice(eq + 1));
-    // 值裡夾帶編碼過的網址（next=…%3Fcode%3D…）也算。
-    return mask(safeDecode(key)) || scrubSecrets(value) !== value ? `${key}=***` : pair;
-  }).join('');
-}
-
-/** B 不用片段路由：有 key=value 的片段全部遮值；沒有 = 的只留短錨點，其餘整段遮掉。 */
-export function redactHash(hash: string): string {
-  if (!hash.includes('=')) return /^#?[\w-]{0,40}$/.test(hash) ? hash : '#***';
-  return '#' + redactPairs(hash.replace(/^#/, ''), () => true);
-}
-
-export function redactUrl(href: string): string {
-  const hashAt = href.indexOf('#');
-  const base = hashAt < 0 ? href : href.slice(0, hashAt);
-  const hash = hashAt < 0 ? '' : redactHash(href.slice(hashAt));
-  const queryAt = base.indexOf('?');
-  if (queryAt < 0) return base + hash;
-  return base.slice(0, queryAt + 1)
-    + redactPairs(base.slice(queryAt + 1), (key) => SECRET_PARAM_RE.test(key)) + hash;
-}
-
-function readLocation(): { page: string; url: string; hash: string } {
-  try {
-    return {
-      page: location.pathname || '',
-      url: scrubSecrets(redactUrl(location.href || '')),
-      hash: scrubSecrets(redactHash(location.hash || '')),
-    };
-  } catch {
-    return { page: '', url: '', hash: '' };
+    return false;
   }
 }
 
@@ -248,12 +197,12 @@ function readModuleLoadDiag(): string {
   try {
     const prefix = `${location.origin}/assets/`;
     const entries = performance.getEntriesByType('resource') as PerformanceResourceTiming[];
-    const code = entries.filter((e) => e.name.startsWith(prefix) && /\.(?:js|css)(?:$|\?)/.test(e.name));
+    const code = entries.filter((e) => e.name.startsWith(prefix) && /\.(?:js|css)(?:$|[?#])/.test(e.name));
     n = code.length;
     assets = code
       .slice(-DIAG_ASSET_LIMIT)
       .map((e) => ({
-        f: e.name.slice(prefix.length, prefix.length + 80),
+        f: e.name.slice(prefix.length).split(/[?#]/)[0]!.slice(0, 80),
         b: typeof e.decodedBodySize === 'number' ? e.decodedBodySize : null,
         ts: typeof e.transferSize === 'number' ? e.transferSize : null,
         it: e.initiatorType || '',
@@ -302,7 +251,7 @@ function withTimeout(promise: Promise<void>, ms: number): Promise<void> {
 }
 
 async function readSignedIn(): Promise<SignedIn | null> {
-  const { getFirebase } = await import('@/data/firebase');
+  const { getFirebase, scrubReport } = await import('@/data/firebase');
   const ctx = await getFirebase();
   const auth = ctx.auth as AuthLike;
   if (typeof auth.authStateReady === 'function') {
@@ -315,22 +264,22 @@ async function readSignedIn(): Promise<SignedIn | null> {
   const user = auth.currentUser;
   if (!user?.uid) return null;
   const displayName = user.displayName ? user.displayName : null;
-  return { uid: user.uid, displayName, db: ctx.db };
+  return { uid: user.uid, displayName, db: ctx.db, scrubReport };
 }
 
-async function persist(context: string, parsed: ParsedError, key: string, diag: string, moduleLoad: boolean): Promise<void> {
+async function persist(context: string, parsed: ParsedError, diag: string, moduleLoad: boolean): Promise<void> {
   try {
     const session = await readSignedIn();
     if (!session) return;
+    // 先遮再算額度：遮蔽失敗（丟錯）就整筆不寫，也不扣額度。
+    const report = session.scrubReport(parsed.errorMessage, parsed.errorStack, parsed.errorCode);
+    // 只差在被遮掉的值時，遮完是同一則，只寫一次。寫進去的文字（前 1,500 字）相同也算同一則。
+    const key = keyOf(context, report.errorCode, report.errorMessage);
+    if (seen.has(key)) return;
     const now = Date.now();
-    const slot = tryConsumeBudget(now);
-    if (slot === 'full') {
-      // 這一小時已滿，沒寫成。放開去重，下個小時同一則還能寫。
-      seen.delete(key);
-      return;
-    }
-    if (slot !== 'ok') return;
-    const where = readLocation();
+    // 沒額度就不記去重，下個小時同一則還能寫。
+    if (!tryConsumeBudget(now)) return;
+    seen.add(key);
     const { addDoc, collection, serverTimestamp } = await import('firebase/firestore');
     const payload = {
       time: formatTaipei(now),
@@ -340,17 +289,17 @@ async function persist(context: string, parsed: ParsedError, key: string, diag: 
       // B 的角色在 viewer hook／非同步快取裡，沒有可同步讀的現成值。
       role: '',
       context,
-      errorCode: parsed.errorCode,
-      errorMessage: parsed.errorMessage,
-      errorStack: parsed.errorStack,
+      errorCode: report.errorCode,
+      errorMessage: report.errorMessage,
+      errorStack: report.errorStack,
       // 顧問 §3.255 E：程式檔載入失敗歸「網路／載入」類（照常上報，不當雜訊）。
       errorCategory: moduleLoad ? MODULE_LOAD_CATEGORY : '',
       severityHint: '',
       noise: false,
-      page: where.page,
+      page: report.page,
       appVersion: readAppVersion(),
-      url: where.url,
-      hash: where.hash,
+      url: report.url,
+      hash: report.hash,
       userAgent: readUserAgent(),
       ...(diag ? { diag } : {}),
       createdAt: serverTimestamp(),
@@ -359,12 +308,18 @@ async function persist(context: string, parsed: ParsedError, key: string, diag: 
     writing += 1;
     try {
       await addDoc(collection(session.db as Firestore, ERROR_LOGS), payload);
+      failures = 0;
     } finally {
       writing -= 1;
     }
   } catch (err) {
+    failures += 1;
     warnFailure(err);
   }
+}
+
+function keyOf(context: string, code: string, message: string): string {
+  return `${context}|${code}|${message}`;
 }
 
 function enqueue(context: string, err: unknown): void {
@@ -375,18 +330,15 @@ function enqueue(context: string, err: unknown): void {
   const moduleLoad = MODULE_LOAD_FAILURE_RE.test(parsed.errorMessage) || parsed.errorCode === MODULE_LOAD_FAILED_CODE;
   // 正在離站：瀏覽器取消下載不是真的失敗，不上報（顧問 §3.2078）。樣式檔的訊息由 Vite 組成，不在上面那組裡。
   if (isLeaving() && (moduleLoad || parsed.errorMessage.startsWith('Unable to preload CSS'))) return;
-  const key = `${context}|${parsed.errorCode}|${parsed.errorMessage}`;
-  if (seen.has(key)) return;
+  const key = keyOf(context, parsed.errorCode, parsed.errorMessage);
+  if (waiting.has(key) || waiting.size >= WAIT_LIMIT || failures >= FAIL_LIMIT) return;
   if (isBudgetClosed(Date.now())) return;
-  seen.add(key);
-  reserved += 1;
+  waiting.add(key);
   // 出錯當下就讀：persist 前要等登入還原（最多 8 秒），那時頁面狀態已經變了。
   const diag = moduleLoad ? readModuleLoadDiag() : '';
-  const run = chain.then(() => persist(context, parsed, key, diag, moduleLoad));
+  const run = chain.then(() => persist(context, parsed, diag, moduleLoad));
   chain = run.then(() => undefined, () => undefined);
-  void run.finally(() => {
-    reserved = Math.max(0, reserved - 1);
-  });
+  void run.finally(() => waiting.delete(key));
 }
 
 export function installErrorReporter(): void {
@@ -448,8 +400,9 @@ export function reportClientError(context: string, err: unknown): void {
 /** 測試用：清掉這一頁的去重、預算記憶與全域監聽。 */
 export function _resetErrorReporterForTest(): void {
   seen.clear();
+  waiting.clear();
+  failures = 0;
   storageBroken = false;
-  reserved = 0;
   writing = 0;
   guard = 0;
   chain = Promise.resolve();

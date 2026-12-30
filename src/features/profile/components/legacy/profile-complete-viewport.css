@@ -21,3 +21,9 @@
 #first-login-modal.modal.profile-complete-modal[data-kb] .fl-actions { position: static; box-shadow: none; }
 #first-login-modal.modal.profile-complete-modal[data-kb] .fl-scroll-hint { display: none; }
 #first-login-modal.modal.profile-complete-modal[data-kb] .fl-field { scroll-margin: .5rem; }
+/* 從活動打開時，活動要用的欄位在標題列右側寫原因（位置同「非必填」）。 */
+#first-login-modal .fl-event-need { margin-left: auto; color: var(--text-secondary); font-size: .76rem; font-weight: 700; white-space: nowrap; }
+/* 沒有上方說明時，第一欄和標題列留一點距離。 */
+#first-login-modal .fl-form:first-child { margin-top: .5rem; }
+/* 「非必填」原色在深色底太暗（這個標籤現在用在四欄）。 */
+[data-theme="dark"] #first-login-modal .fl-optional { color: #93c5fd; }

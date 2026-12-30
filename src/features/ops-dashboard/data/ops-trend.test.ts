@@ -11,7 +11,7 @@ import {
   trimTrendPoints,
   type BuildTrendInput,
 } from './ops-trend';
-import type { NoShowTrendDaily, TrendDaily, TrendMonthly } from './ops-summary-types';
+import type { NoShowTrendDaily, RangePoint, TrendDaily } from './ops-summary-types';
 
 const DAY = 86_400_000;
 
@@ -38,20 +38,6 @@ function day(d: string, patch: Partial<TrendDaily> = {}): TrendDaily {
   };
 }
 
-function month(m: string, patch: Partial<TrendMonthly> = {}): TrendMonthly {
-  return {
-    m,
-    active30: 0,
-    newUsers: 0,
-    eventsHeld: 0,
-    registrations: 0,
-    completed: 0,
-    counted: 0,
-    countedEvents: 0,
-    ...patch,
-  };
-}
-
 function noshow(d: string, patch: Partial<NoShowTrendDaily> = {}): NoShowTrendDaily {
   return { d, noShow: 0, counted: 0, countedEvents: 0, ...patch };
 }
@@ -63,9 +49,7 @@ function trend(patch: Partial<BuildTrendInput> = {}): BuildTrendInput {
     asOf: '2026-11-08',
     periodBlock: null,
     daily: [],
-    monthly: [],
     noshowDaily: [],
-    noshowMonthly: [],
     ...patch,
   };
 }
@@ -187,24 +171,6 @@ describe('前段全 0、空狀態、null、單點', () => {
     expect(model.points).toEqual([]);
   });
 
-  it('12 個月前段全 0 從第一個非 0 月的前一個月起，窗口外的第 13 個月不畫', () => {
-    const months = ['2025-11', '2025-12', '2026-01', '2026-02', '2026-03', '2026-04', '2026-05', '2026-06', '2026-07', '2026-08', '2026-09', '2026-10', '2026-11'];
-    const monthly = months.map((m) => month(m, { eventsHeld: m === '2025-11' ? 9 : m >= '2026-09' ? 3 : 0 }));
-    const model = buildTrend(trend({
-      period: 'm12',
-      asOf: '2026-11-08',
-      monthly,
-    }));
-    expect(model.points.map((point) => point.key)).toEqual(['2026-08', '2026-09', '2026-10', '2026-11']);
-    expect(model.points.map((point) => point.value)).toEqual([0, 3, 3, 3]);
-    const allZero = buildTrend(trend({
-      period: 'm12',
-      asOf: '2026-11-08',
-      monthly: months.filter((m) => m !== '2025-11').map((m) => month(m, { eventsHeld: 0 })),
-    }));
-    expect(allZero.status).toBe('empty');
-  });
-
   it('中間缺日是 null，斷成兩段，不當 0', () => {
     const daily = dates('2026-11-01', '2026-11-08')
       .filter((d) => d !== '2026-11-04')
@@ -270,14 +236,13 @@ describe('前段全 0、空狀態、null、單點', () => {
 });
 
 describe('指標欄位與期間粒度', () => {
-  it('d7／d30 用當日 active7，d90 用該週最後一天 active7，m12 用 active30', () => {
+  it('d7／d30 用當日 active7，d60／d90 用該週最後一天 active7', () => {
     const daily = dates('2026-08-01', '2026-11-08').map((d) => day(d, {
       active7: d === '2026-11-08' ? 42 : 3,
       active30: 9,
       newUsers: 1,
       eventsHeld: 1,
     }));
-    const monthly = [month('2026-10', { active30: 11 }), month('2026-11', { active30: 19, newUsers: 4 })];
     const d7 = buildTrend(trend({ period: 'd7', metric: 'active', daily }));
     expect(d7.activeCaliber).toBe('active7');
     expect(d7.points[d7.points.length - 1]!.value).toBe(42);
@@ -289,10 +254,9 @@ describe('指標欄位與期間粒度', () => {
     expect(d90.points[12]!.tip).toBe('2026/11/02-11/08');
     const held = buildTrend(trend({ period: 'd90', metric: 'held', daily }));
     expect(held.points.every((point) => point.value === 7)).toBe(true);
-    const m12 = buildTrend(trend({ period: 'm12', metric: 'active', monthly, daily: [] }));
-    expect(m12.activeCaliber).toBe('active30');
-    expect(m12.points[m12.points.length - 1]!.value).toBe(19);
-    expect(m12.points[m12.points.length - 1]!.key).toBe('2026-11');
+    const d60 = buildTrend(trend({ period: 'd60', metric: 'active', daily }));
+    expect(d60.points.map((point) => point.key)).toEqual(d90.points.slice(-9).map((point) => point.key));
+    expect(d60.points[8]!.value).toBe(42);
   });
 
   it('新用戶、舉辦、報名是加總；放鴿子率讀 noshow.trend，不讀 latest 的報名', () => {
@@ -324,5 +288,57 @@ describe('指標欄位與期間粒度', () => {
     expect(d30.points).toHaveLength(30);
     expect(d7.points).toHaveLength(7);
     expect(d7.points[0]!.key).toBe('2026-11-02');
+  });
+});
+
+describe('「全部」與自訂：照後端分好的段畫', () => {
+  const pt = (d: string, end: string, patch: Partial<RangePoint> = {}): RangePoint => ({ d, end, newUsers: 1, eventsHeld: 2, registrations: 3, completed: 8, counted: 10, countedEvents: 3, joined: 6, ...patch });
+  const weeks = Array.from({ length: 14 }, (_, i) => {
+    const at = Date.parse('2026-08-31T00:00:00Z') + i * 7 * DAY;
+    return pt(new Date(at).toISOString().slice(0, 10), new Date(at + 6 * DAY).toISOString().slice(0, 10));
+  });
+  const run = (unit: 'day' | 'week' | 'month', points: RangePoint[], patch: Partial<BuildTrendInput> = {}) => buildTrend(trend({ period: 'custom', metric: 'active', range: { unit, points }, ...patch }));
+
+  it('1、2 天，14 週，11、14 個月：點數照給的，標籤最多 7、5、6 個', () => {
+    const one = run('day', [pt('2026-12-24', '2026-12-24')]);
+    expect(one.geom!.dots).toHaveLength(1);
+    expect(one.geom!.linePaths).toEqual([]);
+    expect(run('day', [pt('2026-12-23', '2026-12-23'), pt('2026-12-24', '2026-12-24')]).points.map((p) => p.axis)).toEqual(['12/23', '12/24']);
+    const week = run('week', weeks);
+    expect(week.points).toHaveLength(14);
+    expect(week.labelIndexes).toHaveLength(5);
+    expect(week.points[0]!.tip).toBe('2026/08/31-09/06');
+    expect(week.activeCaliber).toBe('joined.week');
+    for (const n of [11, 14]) {
+      const months = Array.from({ length: n }, (_, i) => new Date(Date.UTC(2025, 9 + i, 1)).toISOString().slice(0, 10)).map((d) => pt(d, new Date(Date.UTC(Number(d.slice(0, 4)), Number(d.slice(5, 7)), 0)).toISOString().slice(0, 10)));
+      const model = run('month', months);
+      expect(model.points).toHaveLength(n);
+      expect(model.labelIndexes).toHaveLength(6);
+      expect(model.points[3]!).toMatchObject({ axis: '26/1', tip: '2026/01' });
+    }
+  });
+
+  it('被期間切短的月寫起訖，整個月寫月份；31 天的日點只標 5 個', () => {
+    const model = run('month', [pt('2026-02-26', '2026-02-28'), pt('2026-03-01', '2026-03-31'), pt('2026-12-01', '2026-12-24')]);
+    expect(model.points.map((p) => p.tip)).toEqual(['2026/02/26-02/28', '2026/03', '2026/12/01-12/24']);
+    const days = dates('2026-11-24', '2026-12-24').map((d) => pt(d, d));
+    expect(run('day', days).labelIndexes).toHaveLength(5);
+  });
+
+  it('沒有彙總的段斷線；少於 5 畫在 0 的高度、提示寫「少於 5」', () => {
+    const model = run('week', [weeks[0]!, { ...weeks[1]!, joined: null }, { ...weeks[2]!, joined: -1 }, { ...weeks[3]!, joined: 0 }]);
+    expect(model.points.map((p) => p.value)).toEqual([6, null, -1, 0]);
+    expect(model.geom!.linePaths).toHaveLength(1);
+    const [, masked, zero] = model.geom!.dots;
+    expect(masked!.y).toBe(zero!.y);
+    expect(formatTrendValue(-1, 'count')).toBe('少於 5');
+  });
+
+  it('比率照後端給的場次判斷；放鴿子讀自己那份，沒給就是空的', () => {
+    expect(run('day', [pt('2026-12-24', '2026-12-24')], { metric: 'attend' }).points[0]!.value).toBe(80);
+    expect(run('day', [pt('2026-12-24', '2026-12-24', { countedEvents: 2 })], { metric: 'attend' }).status).toBe('empty');
+    expect(run('day', [pt('2026-12-24', '2026-12-24')], { metric: 'noshow' }).status).toBe('empty');
+    const rangeNoShow = { unit: 'day' as const, points: [{ d: '2026-12-24', end: '2026-12-24', noShow: 1, counted: 10, countedEvents: 3 }] };
+    expect(run('day', [], { metric: 'noshow', rangeNoShow }).points[0]!.value).toBe(10);
   });
 });

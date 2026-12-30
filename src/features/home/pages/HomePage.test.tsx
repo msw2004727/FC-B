@@ -213,8 +213,8 @@ describe('HomePage (legacy A DOM & CSS)', () => {
     expect(screen.getByRole('heading', { name: '週末熱血開踢' })).toBeTruthy();
     expect(screen.getByText('立即加入附近球局')).toBeTruthy();
 
-    const track = container.querySelector('#banner-track') as HTMLElement;
-    expect(track.style.transform).toContain('translateX(-0%)');
+    const first = container.querySelector('#banner-track .banner-slide') as HTMLElement;
+    expect(first.style.transform).toContain('translateX(0%)');
 
     const dots = container.querySelectorAll('#banner-dots .banner-dot');
     expect(dots.length).toBe(2);
@@ -224,7 +224,7 @@ describe('HomePage (legacy A DOM & CSS)', () => {
       vi.advanceTimersByTime(8000);
     });
 
-    expect(track.style.transform).toContain('translateX(-100%)');
+    expect(first.style.transform).toContain('translateX(-100%)');
     expect(dots[1]?.classList.contains('active')).toBe(true);
   });
 
@@ -519,4 +519,16 @@ describe('HomePage (legacy A DOM & CSS)', () => {
     });
   });
 
+});
+
+it('登入後不重整就變會員：「下一場活動」改用會員身分查', async () => {
+  vi.mocked(useViewer).mockReturnValue(makeViewer(null));
+  const view = render(<HomePage />);
+  expect(screen.getByText('你目前還沒有報名活動')).toBeTruthy();
+  expect(resolveNextActivity).not.toHaveBeenCalled();
+  vi.mocked(resolveNextActivity).mockResolvedValue(null);
+  vi.mocked(useViewer).mockReturnValue(makeViewer('u1'));
+  view.rerender(<HomePage />);
+  await waitFor(() => expect(resolveNextActivity).toHaveBeenCalled());
+  expect(JSON.stringify(vi.mocked(resolveNextActivity).mock.calls[0])).toContain('u1');
 });

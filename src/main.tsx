@@ -15,6 +15,7 @@ import { registerFeatures } from './core/feature-registry';
 import { ALL_FEATURES } from './features.config';
 import { initTheme } from './core/theme';
 import { initLocale } from './i18n/i18n';
+import { detectCreateLanding } from './core/create-landing';
 import { installChunkReloadGuard } from './core/chunk-reload';
 import { installFailedPreloadRecorder } from './core/failed-preloads';
 import { installErrorReporter, reportClientError } from './core/error-report';
@@ -27,6 +28,9 @@ import { preloadEventDetailChunks } from './app/event-detail-preload';
 
 // 要早於開機預載與任何路由載入。
 installFailedPreloadRecorder();
+
+// 開團專用網址換成首頁：要早於開機預載、統計與路由比對。
+detectCreateLanding();
 
 // T-093：分享網址落在 /events/<id> 時先下載詳情頁與 Firestore 模組（與路由 load 同一個 chunk）。
 // 首頁與 /activities 只預載 Firestore SDK，不下載詳情 chunk。
@@ -52,6 +56,15 @@ startTally({ roleOf: getSettledViewerRole, firstRun: wasFirstRun });
 /** index.html 的開頁骨架只負責首屏外觀；第一次 render 前同步清掉（同一個 task 內，不會閃白）。 */
 function clearBootShell(root: HTMLElement): void {
   if (root.querySelector('[data-boot-shell]')) root.textContent = '';
+}
+
+/** 開起來了：清掉 index.html 開頁失敗自動重載的次數（scripts/boot-guard.js）。chunk-reload 的時間戳不動。 */
+function clearBootReloadCount(): void {
+  try {
+    sessionStorage.removeItem('fcb:boot-reload');
+  } catch {
+    // 讀寫不到 sessionStorage 時本來就沒有次數。
+  }
 }
 
 function renderBootError(root: HTMLElement, err: unknown): void {
@@ -100,6 +113,7 @@ async function boot(): Promise<void> {
   try {
     clearBootShell(root);
     render(<App />, root);
+    clearBootReloadCount();
   } catch (err) {
     console.error('[boot] 首次 render 失敗', err);
     renderBootError(root, err);

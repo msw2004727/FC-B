@@ -3,6 +3,8 @@ import type { PmThread } from '../data/pm-repo';
 import type { PmGroupThread } from '../data/pm-chat-api';
 import { resolvePeerUid } from '../components/pm-bubble-model';
 import { pmMillis } from '../components/pm-time';
+import { pmSystemText } from '../components/pm-system-text';
+import { lt } from '@/i18n/i18n';
 
 export type DmTab = 'friends' | 'following' | 'groups' | 'other';
 
@@ -155,14 +157,15 @@ export function buildGroupRows(threads: readonly PmGroupThread[], recalledText: 
   return threads
     .map((t) => {
       const recalled = t.lastMessageStatus === 'recalled';
-      const body = recalled ? recalledText : String(t.lastMessageBody ?? '');
+      const raw = String(t.lastMessageBody ?? '');
+      const body = recalled ? recalledText : t.lastMessageStatus === 'system' ? pmSystemText(raw) : raw;
       const sender = String(t.lastSenderName ?? '');
       const hasLast = t.lastMessageAt != null && (body !== '' || recalled);
       return {
         groupId: t.groupId,
         name: t.name,
         memberCount: Math.max(0, Number(t.memberCount) || 0),
-        lastLine: hasLast ? (sender ? `${sender}：${body}` : body) : null,
+        lastLine: hasLast ? (sender ? lt('{name}：{text}', undefined, { name: sender, text: body }) : body) : null,
         recalled,
         lastAt: t.lastMessageAt != null ? pmMillis(t.lastMessageAt) : null,
         unread: Math.max(0, Number(t.unreadCount ?? 0) || 0),

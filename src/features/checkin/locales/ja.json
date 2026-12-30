@@ -55,5 +55,9 @@
   "statCheckout": "チェックアウト済み：",
   "statUnregistered": "未申込：",
   "statRate": "出席率：",
-  "userFallback": "ユーザー"
+  "userFallback": "ユーザー",
+  "nativeClosed": "スキャンは終了しました。もう一度開いてください",
+  "nativeBusy": "前の処理が終わっていません。少し待ってから読み取ってください",
+  "nativeFailed": "スキャンを開けませんでした。もう一度お試しください",
+  "nativeListExpired": "リストは無効になりました。もう一度読み取ってください"
 }

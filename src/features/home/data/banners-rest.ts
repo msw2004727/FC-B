@@ -40,6 +40,7 @@ const MAPPED_FIELDS = [
   'subtitleColor',
   'image',
   'linkUrl',
+  'inAppUrl',
   'slotName',
   'slot',
   'sortOrder',

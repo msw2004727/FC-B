@@ -11,7 +11,9 @@ vi.mock('firebase/firestore', () => ({
   getDoc: mockGetDoc,
 }));
 
-import { isSignupProfileIncomplete, loadSignupProfile } from './signup-profile';
+import matrix from './signup-profile-matrix.fixture.json';
+import { missingSignupProfile, type SignupGateData } from './signup-gate';
+import { loadSignupProfile } from './signup-profile';
 
 describe('loadSignupProfile', () => {
   beforeEach(() => {
@@ -40,8 +42,7 @@ describe('loadSignupProfile', () => {
       birthday: '1990/01/01',
       exp: 120,
       lineNotifyBound: true,
-      // 缺 region：與伺服器 Plan C 同判定為資料不完整。
-      incomplete: true,
+      gate: { gender: '男', birthday: '1990/01/01' },
     });
   });
 
@@ -51,7 +52,7 @@ describe('loadSignupProfile', () => {
       data: () => ({ gender: 123, birthday: null, exp: 'abc', lineNotify: 'bad' }),
     });
     expect(await loadSignupProfile('u1')).toEqual({
-      gender: '', birthday: '', exp: 0, lineNotifyBound: false, incomplete: true,
+      gender: '', birthday: '', exp: 0, lineNotifyBound: false, gate: { gender: 123, birthday: null },
     });
   });
 
@@ -69,16 +70,34 @@ describe('loadSignupProfile', () => {
   });
 });
 
-describe('isSignupProfileIncomplete（照伺服器 falsy 判斷）', () => {
-  it('三欄都有才算完整；非字串但有值照伺服器視為有', () => {
-    expect(isSignupProfileIncomplete({ gender: '男', birthday: '2000/01/01', region: '臺北市' })).toBe(false);
-    expect(isSignupProfileIncomplete({ gender: 1, birthday: 2, region: 3 })).toBe(false);
-    expect(isSignupProfileIncomplete({ gender: '男', birthday: '2000/01/01', region: '' })).toBe(true);
-    expect(isSignupProfileIncomplete({ gender: '男', region: '臺北市' })).toBe(true);
+// signup-profile-matrix.fixture.json 與後端 repo 的矩陣逐字相同；預期值依規則手寫。改規則時兩邊一起換。
+type Row = { user: string; self: Record<string, string[]>; companionOnly: string[] };
+type Edge = { name: string; userData: SignupGateData | null; event: object | null; includesSelf: boolean; missing: string[] };
+const users = matrix.users as Record<string, SignupGateData>;
+const events = matrix.events as Record<string, object>;
+
+describe('報名資料門檻：前後端共用矩陣', () => {
+  it('矩陣完整：16 種會員 × 4 種活動', () => {
+    expect((matrix.table as Row[]).map((row) => row.user).sort()).toEqual(Object.keys(users).sort());
+    expect(Object.keys(users)).toHaveLength(16);
+    expect(Object.keys(events)).toHaveLength(4);
+    expect(matrix.edgeCases.length).toBeGreaterThanOrEqual(20);
   });
 
-  it('文件不存在不標缺欄（伺服器也不擋）', async () => {
+  it.each(matrix.table as Row[])('$user', ({ user, self, companionOnly }) => {
+    for (const [name, event] of Object.entries(events)) {
+      expect([name, missingSignupProfile(users[user], event)]).toEqual([name, self[name]]);
+      expect([name, missingSignupProfile(users[user], event, false)]).toEqual([name, companionOnly]);
+    }
+  });
+
+  it.each(matrix.edgeCases as Edge[])('$name', ({ userData, event, includesSelf, missing }) => {
+    expect(missingSignupProfile(userData, event, includesSelf)).toEqual(missing);
+  });
+
+  it('沒帶活動只看基本門檻；文件不存在不擋（伺服器也不擋）', async () => {
+    expect(missingSignupProfile({})).toEqual(['base']);
     mockGetDoc.mockResolvedValue({ exists: () => false, data: () => ({}) });
-    expect((await loadSignupProfile('u1')).incomplete).toBeUndefined();
+    expect((await loadSignupProfile('u1')).gate).toBeUndefined();
   });
 });

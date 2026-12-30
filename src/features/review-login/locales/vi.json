@@ -10,7 +10,7 @@
   "password.showLabel": "Hiện mật khẩu",
   "password.hideLabel": "Ẩn mật khẩu",
   "submit": "Đăng nhập",
-  "submitting": "Đang đăng nhập…",
+  "submitting": "Đang đăng nhập, vui lòng đợi",
   "error": "Không thể đăng nhập",
   "banner": "Tài khoản xét duyệt: Demo Reviewer",
   "signOut": "Đăng xuất",

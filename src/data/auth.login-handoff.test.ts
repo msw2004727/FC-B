@@ -241,6 +241,99 @@ describe('主畫面登入轉交', () => {
     expect(h.liff.login).not.toHaveBeenCalled();
   });
 
+  describe('開團專用網址進站（/create-event）', () => {
+    const MARK = '?fcbCreate=1767000000000&fcbAd=m01a';
+    const LONG = `?utm_source=meta&fbclid=${'x'.repeat(600)}&${MARK.slice(1)}`;
+
+    it('回跳網址只有首頁＋記號＋代號，不帶 UTM 與 fbclid', async () => {
+      (await import('@/core/create-landing')).createLanding.here = true;
+      history.replaceState(null, '', `/${LONG}#x`);
+      await auth.signIn({ auto: true }).catch((e: unknown) => e);
+      expect(h.liff.login).toHaveBeenCalledWith({ redirectUri: `${location.origin}/${MARK}` });
+    });
+
+    it('主畫面轉交也用同一個網址', async () => {
+      (await import('@/core/create-landing')).createLanding.here = true;
+      setPlatform(IPHONE, 5, true);
+      auth.acknowledgeMobileLoginHint();
+      history.replaceState(null, '', `/${LONG}`);
+      await auth.signIn().catch((e: unknown) => e);
+      expect(h.begin).toHaveBeenCalledWith(`${location.origin}/${MARK}`);
+    });
+
+    it('記號已拿掉、或不是從專用網址進站：帶目前網址，不帶廣告參數；清完是首頁就不帶', async () => {
+      history.replaceState(null, '', '/?utm_source=meta&fcbCreate=1767000000000');
+      await auth.signIn().catch((e: unknown) => e);
+      expect(h.liff.login).toHaveBeenLastCalledWith({ redirectUri: `${location.origin}/?fcbCreate=1767000000000` });
+      (await import('@/core/create-landing')).createLanding.here = true;
+      history.replaceState(null, '', '/?utm_source=meta');
+      await auth.signIn().catch((e: unknown) => e);
+      expect(h.liff.login).toHaveBeenLastCalledWith();
+    });
+  });
+
+  describe('各頁登入：網址要用到的參數都在，廣告參數不帶', () => {
+    const AD = 'utm_source=meta&utm_campaign=c&fbclid=x&gclid=y';
+    const SGI = `${'A'.repeat(20)}.${'b-_1'.repeat(5)}cd`;
+    const CID = `cp_${'a'.repeat(20)}`;
+    const EN = `en_${'b'.repeat(20)}`;
+    it.each([
+      ['活動頁', '/events/e1?tab=2', '#top'],
+      ['活動分享連結', '/?event=e1', ''],
+      ['俱樂部邀請頁', `/teams/t1?sgi=${SGI}`, ''],
+      ['俱樂部邀請分享連結', `/?team=t1&sgi=${SGI}`, ''],
+      ['賽事邀請登錄頁', `/competitions/${CID}/entries/${EN}/join`, ''],
+      ['記分邀請（代碼在 # 後面）', `/competitions/${CID}/invite`, '#i=iv1&c=CODE_1'],
+      ['賽事邀請分享連結', `/?competition=${CID}&entry=${EN}`, ''],
+    ])('%s：一般登入與主畫面轉交', async (_name, page, hash) => {
+      // 和真的轉交流程（login-handoff/start.ts）一樣用 URL 加參數。
+      const withHandoff = (uri: string): string => {
+        const url = new URL(uri);
+        url.searchParams.set('fcbHandoff', 'abc');
+        return url.toString();
+      };
+      h.begin.mockImplementation(async (uri: string) => withHandoff(uri));
+      history.replaceState(null, '', `${page}${page.includes('?') ? '&' : '?'}${AD}${hash}`);
+      const expected = `${location.origin}${page}${hash}`;
+      await auth.signIn().catch((e: unknown) => e);
+      expect(h.liff.login).toHaveBeenCalledWith({ redirectUri: expected });
+
+      setPlatform(IPHONE, 5, true);
+      auth.acknowledgeMobileLoginHint();
+      await auth.signIn().catch((e: unknown) => e);
+      expect(h.begin).toHaveBeenCalledWith(expected);
+      // 轉交代號由轉交流程加上，原樣交給 LINE。
+      expect(h.liff.login).toHaveBeenLastCalledWith({ redirectUri: withHandoff(expected) });
+    });
+
+    it('轉交回來的網址：fcbHandoff 與其他參數原樣留著，不重新導向', async () => {
+      const search = `?fcbHandoff=ab&code=c&liffClientId=1&tab=2&${AD}`;
+      history.replaceState(null, '', `/events/e1${search}`);
+      await auth.signIn().catch((e: unknown) => e);
+      expect(location.search).toBe(search);
+      expect(h.liff.login).not.toHaveBeenCalled();
+      expect(h.begin).not.toHaveBeenCalled();
+    });
+
+    it('刪除帳號重新登入：網址帶廣告參數也固定回申請頁', async () => {
+      h.currentUser = { uid: 'U-existing' };
+      sessionStorage.setItem('fcb:accountDeletion:reauth', String(Date.now()));
+      history.replaceState(null, '', `/account/delete?${AD}`);
+      await auth.signIn().catch((e: unknown) => e);
+      expect(h.liff.login).toHaveBeenCalledWith({ redirectUri: `${location.origin}/account/delete` });
+    });
+  });
+
+  it('活動頁帶廣告參數：回跳仍是那個活動頁；主畫面轉交拿到同一個網址', async () => {
+    history.replaceState(null, '', '/events/e1?utm_source=meta&tab=2&fbclid=x');
+    await auth.signIn().catch((e: unknown) => e);
+    expect(h.liff.login).toHaveBeenCalledWith({ redirectUri: `${location.origin}/events/e1?tab=2` });
+    setPlatform(IPHONE, 5, true);
+    auth.acknowledgeMobileLoginHint();
+    await auth.signIn().catch((e: unknown) => e);
+    expect(h.begin).toHaveBeenCalledWith(`${location.origin}/events/e1?tab=2`);
+  });
+
   it('非主畫面、非首頁仍只帶乾淨 redirectUri', async () => {
     setPlatform(IPHONE, 5, false);
     auth.acknowledgeMobileLoginHint();

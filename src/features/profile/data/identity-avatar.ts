@@ -36,41 +36,32 @@ export function isAllowedSecondaryAvatarFile(file: {
   return types.includes(mime) || extensions.includes(ext);
 }
 
-interface UploadedAvatar {
-  url: string;
-  storagePath: string;
-  bucket: string;
+export interface UploadedAvatar {
+  avatarUrl: string;
+  avatarStoragePath: string;
+  avatarStorageBucket: string;
 }
 
 /**
- * 照 A `_uploadImageWithRef` + `uploadSecondaryIdentityAvatar`：
- * 依 bucket 順序嘗試上傳，成功後 commit 三欄；三缺一 throw。
+ * 照 A `_uploadImageWithRef`：依 bucket 順序嘗試上傳，回傳提交要用的三欄；三缺一 throw。
+ * 主頭像與第二身份共用。`errors` 依序收每個 bucket 的失敗原因。
  */
-export async function uploadSecondaryIdentityAvatarDataUrl(
-  uid: string,
+export async function uploadAvatarDataUrl(
+  fullPath: string,
   dataUrl: string,
-  now: () => number = Date.now,
-): Promise<string> {
-  const safeUid = String(uid || '').trim();
-  if (!safeUid) throw new Error('Missing current user uid');
+  cacheControl: string,
+  errors: unknown[] = [],
+): Promise<UploadedAvatar> {
   if (!dataUrl) throw new Error('Missing dataUrl');
 
   const targets = await getStorageUploadTargets();
   if (targets.length === 0) throw new Error('Storage not initialized');
 
-  const ts = now();
-  const fullPath = `images/users/${safeUid}/identities/secondary/avatar_${ts}`;
-
   const contentType = String(/^data:([^;,]+)/.exec(dataUrl)?.[1] || '').trim();
-  const metadata: { cacheControl: string; contentType?: string } = {
-    cacheControl: 'public, max-age=31536000',
-  };
+  const metadata: { cacheControl: string; contentType?: string } = { cacheControl };
   if (contentType) metadata.contentType = contentType;
 
   const { ref, uploadString, getDownloadURL } = await import('firebase/storage');
-
-  let uploaded: UploadedAvatar | null = null;
-  let lastError: unknown = null;
 
   for (const target of targets) {
     try {
@@ -82,25 +73,34 @@ export async function uploadSecondaryIdentityAvatarDataUrl(
         target.bucket || snapshot.ref.bucket || '',
       );
       if (!url || !avatarStoragePath || !bucket) {
-        throw new Error('Secondary identity avatar upload metadata missing');
+        throw new Error('Avatar upload metadata missing');
       }
-      uploaded = { url, storagePath: avatarStoragePath, bucket };
-      break;
+      return { avatarUrl: url, avatarStoragePath, avatarStorageBucket: bucket };
     } catch (err) {
-      lastError = err;
+      errors.push(err);
     }
   }
 
-  if (!uploaded) {
-    throw lastError instanceof Error ? lastError : new Error('Storage upload failed');
-  }
+  const lastError = errors[errors.length - 1];
+  throw lastError instanceof Error ? lastError : new Error('Storage upload failed');
+}
 
-  await commitSecondaryIdentityAvatar({
-    avatarUrl: uploaded.url,
-    avatarStoragePath: uploaded.storagePath,
-    avatarStorageBucket: uploaded.bucket,
-  });
-  return uploaded.url;
+/** 照 A `uploadSecondaryIdentityAvatar`：上傳成功後 commit 三欄。 */
+export async function uploadSecondaryIdentityAvatarDataUrl(
+  uid: string,
+  dataUrl: string,
+  now: () => number = Date.now,
+): Promise<string> {
+  const safeUid = String(uid || '').trim();
+  if (!safeUid) throw new Error('Missing current user uid');
+
+  const uploaded = await uploadAvatarDataUrl(
+    `images/users/${safeUid}/identities/secondary/avatar_${now()}`,
+    dataUrl,
+    'public, max-age=31536000',
+  );
+  await commitSecondaryIdentityAvatar(uploaded);
+  return uploaded.avatarUrl;
 }
 
 /** 照 A `clearSecondaryIdentityAvatar`：只呼叫 Callable，不刪 Storage。 */

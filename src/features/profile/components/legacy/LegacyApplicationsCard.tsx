@@ -189,7 +189,7 @@ export function LegacyApplicationsCard(
                 >
                   <span style="font-size:.82rem">{m.teamName || '-'}</span>
                   <span style={`font-size:.72rem;font-weight:600;color:${display.color}`}>
-                    {display.label}
+                    {lt(display.label)}
                   </span>
                 </div>
               );

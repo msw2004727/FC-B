@@ -57,16 +57,9 @@ describe('sport-prefs/i18n locales', () => {
     }
   });
 
-  it('sport.* 值與 events locales 相同', () => {
-    const eventsDir = path.resolve(__dirname, '../events/locales');
+  it('不另存運動名稱：全站只用 events 字典那一份', () => {
     for (const { lang, flat } of dicts) {
-      const eventsPath = path.join(eventsDir, `${lang}.json`);
-      if (!fs.existsSync(eventsPath)) continue;
-      const eventsFlat = flatten(readJson(eventsPath));
-      for (const [k, v] of Object.entries(flat)) {
-        if (!k.startsWith('sport.')) continue;
-        expect(eventsFlat[k], `${k} @ ${lang}`).toBe(v);
-      }
+      expect(Object.keys(flat).filter((k) => k.startsWith('sport.')), lang).toEqual([]);
     }
   });
 });

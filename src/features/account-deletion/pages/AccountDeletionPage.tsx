@@ -15,7 +15,10 @@ import {
   DeletionLoginView,
   DeletionStatusView,
 } from '../components/DeletionScreens';
+import { DeletionLookup } from '../components/DeletionLookup';
+import { forgetWithdrawn, rememberCase } from '../lookup';
 import { errorActionOf, statusKindOf, type DeletionCaseView } from '../model';
+import { noticeVersionAt, type NoticeVersion } from '../notice';
 import {
   DeletionCallError,
   fetchDeletionStatus,
@@ -39,7 +42,7 @@ function goBack(): void {
   if (typeof history !== 'undefined') history.back();
 }
 
-export default function AccountDeletionPage(): JSX.Element {
+export default function AccountDeletionPage({ now = Date.now }: { now?: () => number }): JSX.Element {
   const t = useT();
   const at = (key: string): string => t(`account-deletion.${key}`);
   const viewer = useViewer();
@@ -67,6 +70,8 @@ export default function AccountDeletionPage(): JSX.Element {
     setPhase({ kind: 'loading' });
     try {
       const view = await fetchDeletionStatus();
+      if (view.status === 'withdrawn') forgetWithdrawn(view.caseId, Date.now());
+      else rememberCase(view, Date.now());
       if (!aliveRef.current) return;
       setPhase(statusKindOf(view) === null ? { kind: 'apply' } : { kind: 'status', view });
     } catch (err) {
@@ -119,7 +124,8 @@ export default function AccountDeletionPage(): JSX.Element {
     }
   }
 
-  async function onSubmit(): Promise<void> {
+  // noticeVersion 由呼叫端帶畫面上那一版：頁面開著跨過切換時刻，也不會顯示舊文字卻送新版。
+  async function onSubmit(noticeVersion: NoticeVersion): Promise<void> {
     if (busyRef.current || !agreed) return;
     setErrorKey(null);
     if (isReviewerMode() || reviewerDemo) {
@@ -129,7 +135,8 @@ export default function AccountDeletionPage(): JSX.Element {
     busyRef.current = true;
     setSubmitting(true);
     try {
-      const { created, view } = await submitDeletion();
+      const { created, view } = await submitDeletion(noticeVersion);
+      rememberCase(view, Date.now());
       if (!aliveRef.current) return;
       setPhase({ kind: 'status', view });
       if (!created) toast.show({ message: at('err.existing') });
@@ -150,6 +157,7 @@ export default function AccountDeletionPage(): JSX.Element {
     setWithdrawing(true);
     try {
       const view = await withdrawDeletion();
+      forgetWithdrawn(view.caseId, Date.now());
       if (!aliveRef.current) return;
       setPhase({ kind: 'status', view });
       toast.show({ message: at('withdrawDone'), tone: 'success' });
@@ -171,7 +179,11 @@ export default function AccountDeletionPage(): JSX.Element {
   if (!uid) {
     return viewer.authPending
       ? <DeletionLoadingView onRetry={() => undefined} onBack={goBack} />
-      : <DeletionLoginView onLogin={() => { void signIn().catch(() => undefined); }} onBack={goBack} />;
+      : (
+        <DeletionLoginView onLogin={() => { void signIn().catch(() => undefined); }} onBack={goBack}>
+          <DeletionLookup />
+        </DeletionLoginView>
+      );
   }
   if (phase.kind === 'loading' || phase.kind === 'failed') {
     return <DeletionLoadingView failed={phase.kind === 'failed'} onRetry={() => { void load(); }} onBack={goBack} />;
@@ -180,7 +192,7 @@ export default function AccountDeletionPage(): JSX.Element {
     return (
       <DeletionStatusView
         view={phase.view}
-        nowMs={Date.now()}
+        nowMs={now()}
         onWithdraw={() => { void onWithdraw(); }}
         onReapply={onReapply}
         onBack={goBack}
@@ -189,11 +201,13 @@ export default function AccountDeletionPage(): JSX.Element {
       />
     );
   }
+  const noticeVersion = noticeVersionAt(now());
   return (
     <DeletionApplyView
+      noticeVersion={noticeVersion}
       agreed={agreed}
       onAgree={setAgreed}
-      onSubmit={() => { void onSubmit(); }}
+      onSubmit={() => { void onSubmit(noticeVersion); }}
       onBack={goBack}
       submitting={submitting}
       errorKey={errorKey}

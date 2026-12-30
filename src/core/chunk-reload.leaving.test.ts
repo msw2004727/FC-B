@@ -11,6 +11,7 @@ import {
 import { _resetFailedPreloadsForTest } from './failed-preloads';
 import { LEAVING_MS, SIGN_IN_HOLD_MS, _resetLeavingForTest, holdForSignIn, isLeaving, leavingEnded, markLeaving, mustDeferReload } from './leaving';
 import { REFRESH_TIMEOUT_MS, _resetRefreshReloadForTest, _setRefreshReloadForTest, refreshThenReload } from './refresh-reload';
+import { onlineSite } from './online-site.test-fake';
 import { _resetReloadSafetyForTest } from './reload-safety';
 import { _resetRouteLoadingForTest } from './route-loading';
 
@@ -36,7 +37,7 @@ function holdRefresh(): () => void {
   link.href = '/assets/a.js';
   document.head.appendChild(link);
   let release: (value: Response) => void = () => {};
-  vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((resolve) => { release = resolve; })));
+  vi.stubGlobal('fetch', vi.fn(onlineSite(() => new Promise<Response>((resolve) => { release = resolve; }))));
   return () => release(new Response(''));
 }
 
@@ -53,6 +54,7 @@ describe('離站中的程式檔載入失敗', () => {
     _setRefreshReloadForTest(reload);
     history.replaceState(null, '', '/');
     sessionStorage.clear();
+    vi.stubGlobal('fetch', onlineSite());
     installChunkReloadGuard();
   });
 
@@ -162,9 +164,11 @@ describe('離站中的程式檔載入失敗', () => {
     await vi.advanceTimersByTimeAsync(2_000);
     markLeaving();
     release();
-    await vi.advanceTimersByTimeAsync(5_000);
+    await vi.advanceTimersByTimeAsync(9_500);
     markLeaving();
-    await vi.advanceTimersByTimeAsync(LEAVING_MS - 1); // 已過 13 秒的停滯時間
+    await vi.advanceTimersByTimeAsync(2_000);
+    markLeaving();
+    await vi.advanceTimersByTimeAsync(LEAVING_MS - 1); // 已過 23 秒的停滯時間
     expect(prompt()).toBeNull();
     expect(isChunkReloadScheduled()).toBe(true);
     await vi.advanceTimersByTimeAsync(1);
@@ -178,11 +182,13 @@ describe('離站中的程式檔載入失敗', () => {
 
   it('重整已呼叫但頁面沒換掉、之後才離站也沒成：離站結束後仍取消排程並出提示', async () => {
     expect(fail()).toBe(true);
-    await vi.advanceTimersByTimeAsync(8_000);
+    await vi.advanceTimersByTimeAsync(15_000);
     expect(reload).toHaveBeenCalledTimes(1);
+    expect(prompt()?.dataset.mode).toBe('chunk'); // 5 秒時已出，留著
+    await vi.advanceTimersByTimeAsync(170_000);
     markLeaving();
     await vi.advanceTimersByTimeAsync(LEAVING_MS - 1);
-    expect(prompt()).toBeNull();
+    expect(isChunkReloadScheduled()).toBe(true);
     await vi.advanceTimersByTimeAsync(1);
     expect(isChunkReloadScheduled()).toBe(false);
     expect(prompt()?.dataset.mode).toBe('chunk');
@@ -208,13 +214,20 @@ describe('離站中的程式檔載入失敗', () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
-  it('登入進行中但還沒離站：程式檔失敗照常自動重整（登入途中換版仍要能恢復）', async () => {
+  it('登入進行中但還沒離站：程式檔失敗照常處理，等登入結束才重整；登入一直沒結束就到期重整', async () => {
     const release = holdForSignIn();
     expect(fail()).toBe(true);
     await vi.advanceTimersByTimeAsync(REFRESH_TIMEOUT_MS);
-    expect(reload).toHaveBeenCalledTimes(1);
+    expect(reload).not.toHaveBeenCalled();
     release();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(reload).toHaveBeenCalledTimes(1);
     expect(mustDeferReload()).toBe(false);
+    _resetChunkReloadGuardForTest();
+    holdForSignIn();
+    expect(fail()).toBe(true);
+    await vi.advanceTimersByTimeAsync(SIGN_IN_HOLD_MS + 500);
+    expect(reload).toHaveBeenCalledTimes(2);
   });
 
   it('舊的登入結束不會放掉新的；沒放開也會到期', async () => {

@@ -93,14 +93,31 @@ describe('SportPrefsModal dismiss', () => {
     expect(onClose).toHaveBeenCalled();
   });
 
-  it('點背景關閉：不呼叫 onSeen', async () => {
-    const { onClose, onSeen } = renderModal();
+  it('點背景沒有反應：不關閉、不呼叫 onSeen，選好的項目還在', async () => {
+    const { onClose, onSeen } = renderModal({ owned: ['football'] });
     await screen.findAllByRole('checkbox');
+    const picked = () => screen.getAllByRole('checkbox').filter((e) => e.getAttribute('aria-checked') === 'true').length;
+    const tile = screen.getAllByRole('checkbox').find((e) => e.getAttribute('aria-checked') === 'false');
+    fireEvent.click(tile!);
+    expect(picked()).toBe(2);
     const bg = document.querySelector('.modal-overlay');
     expect(bg).toBeTruthy();
     fireEvent.click(bg!);
-    expect(onClose).toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
     expect(onSeen).not.toHaveBeenCalled();
+    expect(picked()).toBe(2);
+  });
+
+  it('已儲存畫面點背景也沒有反應', async () => {
+    mocks.saveSportPrefs.mockResolvedValue({ favSports: ['football'], newEventNotify: true });
+    const { onClose } = renderModal();
+    await screen.findAllByRole('checkbox');
+    pickFirstTile();
+    fireEvent.click(screen.getByRole('button', { name: '確認' }));
+    await screen.findByText('已儲存');
+    fireEvent.click(document.querySelector('.modal-overlay')!);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByText('已儲存')).toBeTruthy();
   });
 
   it('手機返回鍵關閉：不呼叫 onSeen', async () => {
@@ -158,7 +175,7 @@ describe('SportPrefsModal dismiss', () => {
     expect(onSeen).toHaveBeenCalledTimes(1);
   });
 
-  it('存檔途中點背景關閉：存檔成功後仍算看過', async () => {
+  it('存檔途中彈窗被關掉：存檔成功後仍算看過', async () => {
     let resolve!: (v: { favSports: string[]; newEventNotify: boolean }) => void;
     mocks.saveSportPrefs.mockReturnValue(new Promise((r) => { resolve = r; }));
     const { onSeen, unmount } = renderModal();

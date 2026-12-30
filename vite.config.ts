@@ -21,9 +21,12 @@ import {
   swShellPrecache,
 } from './scripts/sw-shell.ts';
 import { offlinePage } from './scripts/offline-page.ts';
+import { bootGuardHtml } from './scripts/boot-guard-html.ts';
 import { pageTally } from './scripts/page-tally-html.ts';
 // @ts-expect-error 純 JS 建置工具，無型別宣告
 import { appBuildMeta } from './scripts/build-meta.mjs';
+// @ts-expect-error 純 JS 建置工具，無型別宣告
+import { assertRuntimeConfigShape } from './scripts/force-update.mjs';
 import { FIREBASE_CONFIG } from './src/data/firebase-config.ts';
 import { NOINDEX_HEADER_PATHS, routeMetaFor } from './src/core/route-meta.ts';
 import { isDeferredLocaleFeature } from './src/i18n/deferred-locales.ts';
@@ -36,6 +39,22 @@ import { isDeferredLocaleFeature } from './src/i18n/deferred-locales.ts';
  * - 內測期另加：全站不收錄；HTML 每次向伺服器確認新版（no-cache，未變更回 304）。
  * 2026-10-20 HTML 由 no-store 改 no-cache：一樣不會用到舊版 HTML，但可走 304 與瀏覽器「上一頁」快取（no-store 會讓 bfcache 失效）。
  */
+// 內嵌的來源（賽事直播、外部活動影片、Firebase 登入、LINE 套件、地圖）加上橫幅核准清單；別的網站不可內嵌本站。
+// 只設 frame-src 與 frame-ancestors，不設 default-src，腳本、圖片與連線不受影響。
+const FRAME_SOURCES = [
+  "'self'",
+  'https://www.youtube.com',
+  'https://www.youtube-nocookie.com',
+  'https://s.xbotgo.com',
+  'https://cloud.xbotgo.net',
+  'https://fc-football-6c8dc.firebaseapp.com',
+  'https://liff-subwindow.line.me',
+  'https://*.google.com',
+];
+const runtimeConfig = JSON.parse(readFileSync(new URL('./public/runtime-config.json', import.meta.url), 'utf8')) as { inAppHosts?: string[] };
+assertRuntimeConfigShape(runtimeConfig);
+const FRAME_POLICY = `frame-ancestors 'self'; frame-src ${[...FRAME_SOURCES, ...(runtimeConfig.inAppHosts ?? []).map((host) => `https://${host}`)].join(' ')}`;
+
 const COMMON_HEADERS = [
   '/assets/*',
   '  ! Cache-Control',
@@ -62,6 +81,18 @@ const COMMON_HEADERS = [
     path,
     '  ! Cache-Control',
     '  Cache-Control: public, max-age=86400',
+  ]),
+  // iPhone App 補充說明（現行版與第 1 版存檔）：內容更新要立即看得到，每次向伺服器確認，不照上面的政策頁快取一天。
+  ...['/ios-app-notice', '/ios-app-notice.html', '/ios-app-notice-1', '/ios-app-notice-1.html'].flatMap((path) => [
+    path,
+    '  ! Cache-Control',
+    '  Cache-Control: no-cache',
+  ]),
+  // App Store 支援網址（/support）：聯絡方式改了要立即看得到，每次向伺服器確認。
+  ...['/support', '/support.html'].flatMap((path) => [
+    path,
+    '  ! Cache-Control',
+    '  Cache-Control: no-cache',
   ]),
   // /img/*、/fonts/* 引用的是固定檔名（同名覆蓋即換圖），不設一年 immutable。
   // 短快取一天 + stale-while-revalidate；`! Cache-Control` 蓋過內測 /* 的 no-cache（SPEED-1-7）。
@@ -129,7 +160,7 @@ function internalTestNoIndex(): Plugin {
     generateBundle() {
       if (!isBuild) return;
       // 內測規則放前面：Pages 依序套用，後面的 `! Cache-Control` 才能覆蓋 /* 的 no-cache。
-      const lines = enabled ? [...INTERNAL_TEST_HEADERS, ...COMMON_HEADERS] : COMMON_HEADERS;
+      const lines = [...(enabled ? INTERNAL_TEST_HEADERS : ['/*']), `  Content-Security-Policy: ${FRAME_POLICY}`, ...COMMON_HEADERS];
       this.emitFile({ type: 'asset', fileName: '_headers', source: `${lines.join('\n')}\n` });
       // 正式上線輸出舊站同款 robots（scripts/robots-public.txt，換站計畫書 I-02）；內測維持全站 Disallow。
       // robots 不放 public/：避免與內測版同名衝突。
@@ -196,6 +227,8 @@ const pwa = VitePWA({
       'blog/**', 'seo/**', 'roles/**', 'inventory/**', 'privacy.html', 'terms.html', 'LOGO/**', 'img/seo/**',
       // 刪除帳號公開說明頁（3a，靜態、零 JS）：不屬 app shell。
       'account-deletion.html',
+      // 支援與聯絡頁（App Store 支援網址，靜態）：不屬 app shell。
+      'support.html',
       // 課程旗標關閉時沒有任何 JS／HTML 引用的孤兒 chunk（N3）。K3 打開且建置確認已被動態 import 引用後要拿掉，否則 SW 不會預存。
       '**/CourseTab-*.js', '**/course-pages-*.js', '**/course-actions-*.js', '**/course-actions-*.css'],
     navigateFallback: null,
@@ -243,7 +276,7 @@ const pwa = VitePWA({
 
 export default defineConfig({
   // T-042d／T-093：index.html 冷啟動提早 REST。橫幅與活動文件各一段 script、各自外掛；emulator 建置整段移除。
-  plugins: [preact(), earlyBannersHtml({ projectId: FIREBASE_CONFIG.projectId }), earlyEventHtml({ projectId: FIREBASE_CONFIG.projectId }), appBuildMeta(), internalTestNoIndex(), bootPreloadHtml(), entryPreload.plugin, offlinePage(), pageTally(), swShell.plugin, pwa],
+  plugins: [preact(), bootGuardHtml(), earlyBannersHtml({ projectId: FIREBASE_CONFIG.projectId }), earlyEventHtml({ projectId: FIREBASE_CONFIG.projectId }), appBuildMeta(), internalTestNoIndex(), bootPreloadHtml(), entryPreload.plugin, offlinePage(), pageTally(), swShell.plugin, pwa],
   css: {
     // 舊版 A 的 CSS 原檔照搬，打包時限定到 .legacy-ui（見 scripts/legacy-css-scope.mjs）
     postcss: { plugins: [legacyCssScope()] },
@@ -266,6 +299,8 @@ export default defineConfig({
         manualChunks(id: string) {
           const m = id.match(/[\\/](?:messages|locales|legacy)[\\/](zh-CN|en|ja|vi|th|ko)\.json$/);
           if (m) return `i18n-${m[1]}`;
+          // 失敗程式檔的記錄與等待恢復、開團進站網址（三檔都不 import 別的模組）：獨立成預載檔，不佔入口單檔預算（仍算在首頁合計內）。
+          if (/[\\/]src[\\/]core[\\/](?:asset-recovery|failed-preloads|create-landing)\.ts$/.test(id)) return 'asset-recovery';
           // 首頁瘦身 A-1：延後的 zh-TW 功能字典（src/i18n/deferred-locales.ts）每包一個 chunk，命名 i18n-zh-TW-<功能>，
           // 進該路由才下載；scripts/check-bundle-budget.mjs 擋它們出現在首頁 HTML。
           const d = id.match(/[\\/]features[\\/]([a-z-]+)[\\/]locales[\\/]zh-TW\.json$/);

@@ -9,6 +9,7 @@ import { useEventFormPostSave } from '@/features/events/components/event-form/us
 import { useLegacyT } from '@/i18n/i18n';
 import { publicEventHref } from '@/features/events/data/presentation';
 import { SPORTS } from '@/features/events/data/sports';
+import { sportText } from '@/features/events/data/sport-name';
 import type { EventDoc } from '@/features/events/data/types';
 import { useEvents } from '@/features/events/data/use-events';
 import { getVisibleEvents } from '@/features/events/data/visibility';
@@ -17,6 +18,7 @@ import { useViewer } from '@/features/profile/data/viewer';
 import { SportIcon } from '@/ui/SportIcon';
 import { toast } from '@/ui/Toast';
 import { ContactOwnerGate } from '../components/ContactOwnerGate';
+import { DeletionNoticeLoader } from '../components/DeletionNoticeLoader';
 import { HomeCompanyFooter } from '../components/HomeCompanyFooter';
 import { PwaInstallFabLoader } from '../components/PwaInstallFabLoader';
 import { ShortcutHomeCardLoader } from '../components/ShortcutHomeCardLoader';
@@ -37,6 +39,7 @@ import {
   scheduleEventFormPrefetch,
   type EventFormModalComponent,
 } from '../data/event-form-loader';
+import { openEventForm } from '@/features/events/components/event-form/create-resume-loader';
 import {
   readBannersSnapshot,
   readSportsSnapshot,
@@ -137,7 +140,7 @@ export default function HomePage(): JSX.Element {
   const [announcements, setAnnouncements] = useState<AnnouncementDoc[]>([]);
   const [selectedAnn, setSelectedAnn] = useState<AnnouncementDoc | null>(null);
   const [activeSport, setActiveSport] = useActiveSport();
-  const createEntry = useCreateEventEntry(viewer);
+  const createEntry = useCreateEventEntry(viewer, { resume: true });
   // 「我的下一場」的「加入行事曆」：與活動頁同一個函式；頁面載入後閒置時預載模組，讓點擊時能同步開窗。
   const calendarAbort = useRef<AbortController | null>(null);
   const calendarBusy = useRef(false);
@@ -168,25 +171,19 @@ export default function HomePage(): JSX.Element {
   const [FormModal, setFormModal] = useState<EventFormModalComponent | null>(null);
   const formOpen = createEntry.formOpen;
   const closeForm = createEntry.closeForm;
+  /** 表單檔還沒到（可能正在等自動重載）：按鈕照樣轉圈，再按也不重開類型選擇（會擋住重載）。 */
+  const formLoading = formOpen && !FormModal;
   useEffect(() => {
     if (!formOpen || FormModal) return undefined;
-    let active = true;
-    loadEventFormModal().then(
-      (component) => {
-        // 元件本身是函式，setState 要包一層避免被當成 updater。
-        if (active) setFormModal(() => component);
-      },
-      () => {
-        if (!active) return;
-        toast.show({
-          message: lt('活動建立功能載入失敗，請稍後再試', '活動建立功能載入失敗，請稍後再試'),
-        });
-        closeForm();
-      },
+    return openEventForm(
+      loadEventFormModal,
+      // 元件本身是函式，setState 要包一層避免被當成 updater。
+      (component) => setFormModal(() => component),
+      () => toast.show({
+        message: lt('活動建立功能載入失敗，請稍後再試', '活動建立功能載入失敗，請稍後再試'),
+      }),
+      closeForm,
     );
-    return () => {
-      active = false;
-    };
   }, [formOpen, FormModal]);
 
   // 有建立權限的人：瀏覽器空閒時先把表單載好，點「我要開團」後少一次等待。
@@ -287,7 +284,7 @@ export default function HomePage(): JSX.Element {
     toast.show({ message: UNAVAILABLE_FEATURE_MSG });
   }
 
-  async function handleAddToCalendar(event: EventDoc): Promise<void> {
+  async function handleAddToCalendar(event: EventDoc, waitlisted: boolean): Promise<void> {
     const controller = calendarAbort.current;
     if (!controller || controller.signal.aborted || calendarBusy.current) return;
     calendarBusy.current = true;
@@ -295,6 +292,7 @@ export default function HomePage(): JSX.Element {
       await addNextActivityToCalendar(event, {
         signal: controller.signal,
         showToast: (message) => toast.show({ message }),
+        waitlisted,
       });
     } catch {
       if (!controller.signal.aborted) {
@@ -310,6 +308,7 @@ export default function HomePage(): JSX.Element {
       e.preventDefault();
       e.stopPropagation();
     }
+    if (formLoading) return;
     // 個人資料（含 editors 程式）讀完、類型選擇開出來後才開始下載表單，不跟按下後必要的那段搶頻寬（站長 12-01 方案甲）。
     // 取代：原本一按就同時下載表單。空閒預載（scheduleEventFormPrefetch）照舊。
     if (await createEntry.onClick()) loadEventFormModal().catch(() => undefined);
@@ -319,7 +318,7 @@ export default function HomePage(): JSX.Element {
     const safeKey = setActiveSport(sportKey || 'all');
     if (safeKey && safeKey !== 'all') {
       const found = SPORTS.find((s) => s.key === safeKey);
-      toast.show({ message: `已切換到${found?.label ?? '此運動'}` });
+      toast.show({ message: lt('已切換到{sport}', undefined, { sport: found ? sportText(found.key) : lt('此運動') }) });
       location.route(`/activities?sport=${encodeURIComponent(safeKey)}`);
     } else {
       location.route('/activities');
@@ -368,6 +367,8 @@ export default function HomePage(): JSX.Element {
   return (
     <div class="legacy-ui home-root">
       <section class="page active" id="page-home">
+        {/* 帳號已刪除完成（只給未登入、本機有紀錄的人） */}
+        <DeletionNoticeLoader signedIn={!!viewer.uid || !!viewer.authPending} />
         {/* 加到手機桌面卡片：只在 LINE MINI App 內、可加入時出現（站長 12-01 選 4B） */}
         <ShortcutHomeCardLoader />
         {/* Banner Carousel */}
@@ -377,10 +378,10 @@ export default function HomePage(): JSX.Element {
           onOpenSearchModal={handleOpenSearchModal}
           onOpenCreateEvent={handleOpenCreateEvent}
           canCreate={userCanCreate}
-          createBusy={createEntry.busy}
+          createBusy={createEntry.busy || formLoading}
         />
 
-        <div class="home-hero-actions is-empty" aria-label="首頁快速操作">
+        <div class="home-hero-actions is-empty" aria-label={lt('首頁快速操作')}>
           <button
             class="home-watch-party-card is-hidden"
             type="button"
@@ -484,28 +485,28 @@ export default function HomePage(): JSX.Element {
           onViewAll={() => location.route('/activities')}
           onFindActivity={() => location.route('/activities')}
           onCreateEvent={handleOpenCreateEvent}
-          createBusy={createEntry.busy}
+          createBusy={createEntry.busy || formLoading}
           onOpenDetail={handleOpenEventDetail}
-          onAddToCalendar={(event) => void handleAddToCalendar(event)}
+          onAddToCalendar={(event, waitlisted) => void handleAddToCalendar(event, waitlisted)}
           activeEvents={nextActive ?? (eventsData.refreshing ? 'pending' : undefined)}
         />
 
         {/* Sport Quick Entry */}
         <section class="home-dashboard-section" aria-labelledby="home-sport-entry-title">
           <div class="home-dashboard-title-row">
-            <h3 id="home-sport-entry-title">運動快速入口</h3>
-            {sportRefreshing ? <span class="home-refresh-pill" role="status">更新中</span> : null}
+            <h3 id="home-sport-entry-title">{lt('運動快速入口')}</h3>
+            {sportRefreshing ? <span class="home-refresh-pill" role="status">{lt('更新中')}</span> : null}
             {/* 瀏覽次數（views）B 沒有資料來源：照 A 位置顯示，無資料時不顯示數字（搭配 :empty 自動隱藏） */}
             <span
               class="home-stat-views home-sport-views"
               id="home-sport-views"
-              title="瀏覽統計"
+              title={lt('瀏覽統計')}
               aria-live="polite"
             />
           </div>
           <div class={sportStale ? 'home-sport-entry is-stale' : 'home-sport-entry'} id="home-sport-entry" aria-live="polite">
             {eventsData.loading && sportRows.length === 0 ? (
-              <div class="reg-loading" style="white-space:nowrap">載入中…</div>
+              <div class="reg-loading" style="white-space:nowrap">{lt('載入中…')}</div>
             ) : null}
             {sportRows.map((item) => (
               <button
@@ -513,8 +514,8 @@ export default function HomePage(): JSX.Element {
                 class={`home-sport-chip${item.key === activeSport ? ' active' : ''}`}
                 type="button"
                 data-home-sport={item.key}
-                aria-label={`${item.label} ${numberText(item.count)} 個活動`}
-                title={item.label}
+                aria-label={`${sportText(item.key)} ${lt('{n} 個活動', undefined, { n: numberText(item.count) })}`}
+                title={sportText(item.key)}
                 onClick={() => handleSelectHomeSport(item.key)}
               >
                 <span
@@ -524,18 +525,18 @@ export default function HomePage(): JSX.Element {
                   <SportIcon sportKey={item.key} />
                 </span>
                 <span class="home-sport-chip-text">
-                  <span class="home-sport-chip-label">{item.label}</span>
-                  <span class="home-sport-chip-count">{`${numberText(item.count)} 活動`}</span>
+                  <span class="home-sport-chip-label">{sportText(item.key)}</span>
+                  <span class="home-sport-chip-count">{lt('{n} 活動', undefined, { n: numberText(item.count) })}</span>
                 </span>
               </button>
             ))}
             <button
               class="home-sport-chip home-sport-chip-more"
               type="button"
-              aria-label="查看更多活動分類"
+              aria-label={lt('查看更多活動分類')}
               onClick={() => handleSelectHomeSport('all')}
             >
-              <span class="home-sport-chip-more-text">查看更多</span>
+              <span class="home-sport-chip-more-text">{lt('查看更多')}</span>
             </button>
           </div>
         </section>
@@ -690,18 +691,18 @@ export default function HomePage(): JSX.Element {
               <button
                 class="home-activity-search-close"
                 type="button"
-                aria-label="關閉"
+                aria-label={lt('關閉')}
                 onClick={() => setSearchModalOpen(false)}
               >
                 &times;
               </button>
               <div class="home-activity-search-head">
-                <h3 id="home-activity-search-title">找活動</h3>
-                <p>選好條件後，我會直接帶你到活動頁並套用篩選。</p>
+                <h3 id="home-activity-search-title">{lt('找活動')}</h3>
+                <p>{lt('選好條件後，我會直接帶你到活動頁並套用篩選。')}</p>
               </div>
               <div class="home-activity-search-fields">
                 <label>
-                  <span>地區</span>
+                  <span>{lt('地區')}</span>
                   <select
                     id="home-search-region"
                     value={searchRegion}
@@ -709,28 +710,28 @@ export default function HomePage(): JSX.Element {
                   >
                     {HOME_ACTIVITY_REGIONS.map((r) => (
                       <option key={r} value={r}>
-                        {r}
+                        {lt(r)}
                       </option>
                     ))}
                   </select>
                 </label>
                 <label>
-                  <span>運動類別</span>
+                  <span>{lt('運動類別')}</span>
                   <select
                     id="home-search-sport"
                     value={searchSport}
                     onChange={(e) => setSearchSport(e.currentTarget.value)}
                   >
-                    <option value="all">全部運動</option>
+                    <option value="all">{lt('全部運動')}</option>
                     {SPORTS.map((s) => (
                       <option key={s.key} value={s.key}>
-                        {s.label}
+                        {sportText(s.key)}
                       </option>
                     ))}
                   </select>
                 </label>
                 <label>
-                  <span>活動類型</span>
+                  <span>{lt('活動類型')}</span>
                   <select
                     id="home-search-type"
                     value={searchType}
@@ -738,7 +739,7 @@ export default function HomePage(): JSX.Element {
                   >
                     {HOME_ACTIVITY_TYPES.map((tItem) => (
                       <option key={tItem.value} value={tItem.value}>
-                        {tItem.label}
+                        {lt(tItem.label)}
                       </option>
                     ))}
                   </select>
@@ -749,7 +750,7 @@ export default function HomePage(): JSX.Element {
                 type="button"
                 onClick={handleSubmitSearchModal}
               >
-                找活動
+                {lt('找活動')}
               </button>
             </div>
           </div>

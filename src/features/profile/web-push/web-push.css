@@ -66,6 +66,5 @@
 .wp-sheet .wp-step-t { flex: 1 1 auto; min-width: 0; font-size: .88rem; font-weight: 700; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wp-sheet .is-done .wp-step-t { color: var(--text-muted); }
 .wp-sheet .wp-step-b { flex: 0 0 auto; min-height: 36px; padding: .45rem .95rem; border: 0; border-radius: 10px; background: var(--accent); color: #fff; font: inherit; font-size: .82rem; font-weight: 800; white-space: nowrap; cursor: pointer; }
-.wp-sheet .wp-step-b.is-ghost { border: 1px solid currentColor; background: transparent; color: var(--accent); }
 .wp-sheet .wp-skip { display: block; width: 100%; margin-top: 14px; padding: .7rem 0; border: 1px solid var(--border); border-radius: 12px; background: transparent; color: var(--text-secondary); font: inherit; font-size: .88rem; font-weight: 700; cursor: pointer; }
-[data-theme="dark"] .wp-sheet .is-now .wp-step-n, [data-theme="dark"] .wp-sheet .wp-step-b:not(.is-ghost) { color: #06281d; }
+[data-theme="dark"] .wp-sheet .is-now .wp-step-n, [data-theme="dark"] .wp-sheet .wp-step-b { color: #06281d; }

@@ -58,7 +58,7 @@ let signIn: ReturnType<typeof setTimeout> | undefined;
 /**
  * 登入進行中：從按下登入到導向 LINE 之間約有一秒，也不能被自動更新的重整打斷（顧問 §3.2080 第七點）。
  * 回傳的函式結束這次；同一時間只有一次登入，重新開始時舊的失效。
- * 只給自動更新看。載入守門不看：登入途中的程式檔載入失敗仍要照常處理。
+ * 自動更新會延後。載入守門照常處理登入途中的程式檔載入失敗，只是檔案都回來後等登入結束才重載（isSigningIn）。
  */
 export function holdForSignIn(): () => void {
   clearTimeout(signIn);
@@ -71,14 +71,44 @@ export function holdForSignIn(): () => void {
   };
 }
 
-/** 自動更新的重整要不要先等等：正在離站或登入進行中。只能延後，兩者都會自己到期。 */
+/** 登入正在進行（最長 SIGN_IN_HOLD_MS）。 */
+export function isSigningIn(): boolean {
+  return signIn !== undefined;
+}
+
+/** iOS App 登入最多擋這麼久，與登入票的效期相同。 */
+export const APP_SIGN_IN_HOLD_MS = 6 * 60 * 1000;
+let appSignIn: { startedAt: number } | undefined;
+
+/**
+ * iOS App 登入進行中（去 LINE 再回來）。和 signIn 分開記，任一方放開不影響另一方；回傳的函式只放開這一次。
+ * 只有這一項比時刻：去 LINE 時網頁會暫停，計時器不準。現在早於開始（時鐘被往回調）也算到期，不會永久擋住。
+ */
+export function holdForAppSignIn(): () => void {
+  const mine = { startedAt: Date.now() };
+  appSignIn = mine;
+  return () => {
+    if (appSignIn === mine) appSignIn = undefined;
+  };
+}
+
+function appSignInHeld(): boolean {
+  if (!appSignIn) return false;
+  const age = Date.now() - appSignIn.startedAt;
+  if (age >= 0 && age < APP_SIGN_IN_HOLD_MS) return true;
+  appSignIn = undefined;
+  return false;
+}
+
+/** 自動更新的重整要不要先等等：正在離站或登入進行中。只能延後，都會自己到期。 */
 export function mustDeferReload(): boolean {
-  return isLeaving() || signIn !== undefined;
+  return isLeaving() || signIn !== undefined || appSignInHeld();
 }
 
 export function _resetLeavingForTest(): void {
   clearTimeout(signIn);
   signIn = undefined;
+  appSignIn = undefined;
   waiters = [];
   endLeaving();
 }

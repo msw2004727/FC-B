@@ -12,6 +12,7 @@ import { setLocale } from '@/i18n/i18n';
 import * as i18nMod from '@/i18n/i18n';
 import { getToasts, toast } from './Toast';
 import * as authMod from '@/data/auth';
+import { IOS_NOTICE_LABEL } from './ios-notice-label';
 
 vi.mock('@/i18n/i18n', async (importOriginal) => ({
   ...(await importOriginal()),
@@ -173,6 +174,70 @@ describe('SideDrawer 隱私權政策與服務條款連結', () => {
     openMore();
     expect(screen.getByRole('link', { name: 'ui.sideDrawer.privacyShort' }).getAttribute('href')).toBe('/privacy');
     expect(screen.getByRole('link', { name: 'ui.sideDrawer.termsShort' }).getAttribute('href')).toBe('/terms');
+  });
+});
+
+describe('SideDrawer 鎖定項目', () => {
+  it.each([
+    ['iPhone App', 'Mozilla/5.0 (iPhone; CPU iPhone OS 27_2 like Mac OS X) Mobile/15E148 ToosterXiOS/1.0', false, false],
+    ['網站', 'Mozilla/5.0 (iPhone; CPU iPhone OS 27_2 like Mac OS X) Version/27.2 Mobile/15E148 Safari/604.1', false, true],
+    ['LINE', 'Mozilla/5.0 (iPhone; CPU iPhone OS 27_2 like Mac OS X) Mobile/15E148 Safari Line/15.0.0', false, true],
+    ['Android App', 'Mozilla/5.0 (Linux; Android 16) Chrome/140.0 Mobile Safari/537.36', true, true],
+  ])('%s', (_name, ua, androidApp, shown) => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(ua);
+    if (androidApp) sessionStorage.setItem('fcb:android-app', '1');
+    try {
+      render(<Harness />);
+      openDrawer();
+      const items = Array.from(document.querySelectorAll('.drawer-item'), (el) => el.textContent ?? '');
+      const open = ['使用手冊', '分享網頁', '申請（俱樂部/場主/教練）'];
+      expect(items).toEqual(shown ? ['個人數據🔒', '排行榜🔒', ...open] : open);
+    } finally {
+      sessionStorage.removeItem('fcb:android-app');
+    }
+  });
+});
+
+describe('SideDrawer iPhone App 補充說明連結', () => {
+  const hrefs = (): Array<string | null> => Array.from(document.querySelectorAll('.dg-more-pop a'), (a) => a.getAttribute('href'));
+  const stubUa = (ua: string): void => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(ua);
+  };
+  const IOS_APP_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile/15E148 ToosterXiOS/1.0';
+
+  afterEach(() => sessionStorage.removeItem('fcb:android-app'));
+
+  it('iPhone App：緊接在隱私權後面，點了整頁開現行版', () => {
+    stubUa(IOS_APP_UA);
+    const assign = vi.fn();
+    _setLocationAssignForTest(assign);
+    render(<Harness />);
+    openDrawer();
+    openMore();
+    expect(hrefs()).toEqual(['/privacy', '/ios-app-notice', '/terms']);
+    const link = screen.getByRole('link', { name: 'iPhone App 補充說明' });
+    fireEvent.click(link);
+    expect(assign).toHaveBeenCalledWith('/ios-app-notice');
+  });
+
+  it.each([
+    ['網站', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Version/18.0 Mobile/15E148 Safari/604.1', false],
+    ['LINE', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile/15E148 Safari Line/14.0.0', false],
+    ['Android App', 'Mozilla/5.0 (Linux; Android 14) Chrome/130.0 Mobile Safari/537.36', true],
+  ])('%s：不顯示，選單內容與順序不變', (_name, ua, androidApp) => {
+    stubUa(ua);
+    if (androidApp) sessionStorage.setItem('fcb:android-app', '1');
+    render(<Harness />);
+    openDrawer();
+    openMore();
+    expect(hrefs()).toEqual(['/privacy', '/terms']);
+    expect(document.querySelector('a[href^="/ios-app-notice"]')).toBeNull();
+  });
+
+  it('七種語言都有名稱且不重複用中文佔位', () => {
+    expect(Object.keys(IOS_NOTICE_LABEL).sort()).toEqual(['en', 'ja', 'ko', 'th', 'vi', 'zh-CN', 'zh-TW']);
+    for (const label of Object.values(IOS_NOTICE_LABEL)) expect(label).toContain('iPhone');
+    expect(new Set(Object.values(IOS_NOTICE_LABEL)).size).toBe(7);
   });
 });
 

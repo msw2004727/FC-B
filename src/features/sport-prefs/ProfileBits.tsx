@@ -1,5 +1,6 @@
 import type { JSX } from 'preact';
-import { sportName, useSportPrefsT } from './i18n';
+import { sportText } from '@/features/events/data/sport-name';
+import { useSportPrefsT } from './i18n';
 import './sport-prefs.css';
 
 export interface FavSportTagsProps {
@@ -23,7 +24,7 @@ export function FavSportTags({
     <span class="fav-tags">
       {showLegacy ? <span class="fav-legacy">{legacyText}</span> : null}
       {tags.map((k) => {
-        const name = sportName(t, k);
+        const name = sportText(k);
         return (
           <span key={k} class="fav-tag">
             {name}

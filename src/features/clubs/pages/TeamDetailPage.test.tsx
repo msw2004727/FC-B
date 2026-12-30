@@ -10,6 +10,8 @@ vi.mock('@/core/tally', async (original) => ({
 beforeEach(() => { tallied.length = 0; });
 import TeamDetailPage, { TEAM_DETAIL_PROVISIONAL_TIMEOUT_MS } from './TeamDetailPage';
 import { readTeamDetailCache, resetTeamDetailCacheForTest } from '../data/team-detail-cache';
+import * as chunkReload from '@/core/chunk-reload';
+import * as eventFormLoader from '@/features/home/data/event-form-loader';
 import { useCreateEventEntry } from '@/features/events/components/event-form/use-create-event-entry';
 import { useEventFormPostSave } from '@/features/events/components/event-form/use-event-form-post-save';
 import type {
@@ -732,6 +734,37 @@ describe('TeamDetailPage (Legacy V2)', () => {
     expect(eventFormMock.latestProps?.open).toBe(false);
     expect(screen.getByTestId('event-form-stub').getAttribute('data-open')).toBe('false');
   });
+  it.each([['重載取消', false], ['先換到別頁', true]])('開團表單缺檔、已排重載：先不提示、不關，等待中不重抓；%s', async (_name, left) => {
+    const load = vi.spyOn(eventFormLoader, 'loadEventFormModal').mockRejectedValue(new Error('chunk'));
+    let cancelReload!: () => void;
+    const wait = vi.spyOn(chunkReload, 'waitForChunkReloadCancelled')
+      .mockReturnValue(new Promise<void>((ok) => { cancelReload = ok; }));
+    const show = vi.spyOn(toast, 'show').mockImplementation(() => undefined as never);
+    const at = location.href;
+    const closeForm = vi.fn();
+    const entry = vi.mocked(useCreateEventEntry).getMockImplementation()!({} as never);
+    // 真的 hook 每次畫面更新都給新的 closeForm。
+    vi.mocked(useCreateEventEntry).mockImplementation(() => ({ ...entry, formOpen: true, closeForm: () => closeForm() }));
+    try {
+      const view = render(<TeamDetailPage />);
+      await screen.findByText('測試俱樂部');
+      view.rerender(<TeamDetailPage />);
+      await waitFor(() => expect(wait).toHaveBeenCalled());
+      expect(load).toHaveBeenCalledTimes(1);
+      expect(show).not.toHaveBeenCalled();
+      expect(closeForm).not.toHaveBeenCalled();
+      if (left) history.replaceState(null, '', '/teams');
+      cancelReload();
+      await waitFor(() => expect(closeForm).toHaveBeenCalledTimes(1));
+      expect(show.mock.calls).toEqual(left ? [] : [[{ message: '操作失敗，請重試。', tone: 'error' }]]);
+    } finally {
+      history.replaceState(null, '', at);
+      load.mockRestore();
+      wait.mockRestore();
+      show.mockRestore();
+    }
+  });
+
   it('renders legacy v2 shell, hero, stats, tabs and overview content', async () => {
     const { container } = render(<TeamDetailPage />);
     await screen.findByText('測試俱樂部');
@@ -987,6 +1020,23 @@ describe('TeamDetailPage (Legacy V2)', () => {
       expect(Array.from(container.querySelectorAll('.td-v2-stats .td-v2-stat-label'))
         .map((el) => el.firstChild?.textContent ?? '')).toEqual(['成員', '活動', '課程']);
       await waitFor(() => expect(container.querySelector('.td-v2-stat[data-tab="courses"] .td-v2-stat-num')?.textContent).toBe('3'));
+    });
+
+    it('iPhone App: no placeholder tab and no course count, nothing read', async () => {
+      const ua = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (iPhone; CPU iPhone OS 27_2 like Mac OS X) Mobile/15E148 ToosterXiOS/1.0');
+      try {
+        vi.mocked(loadPublicCourseCount).mockClear();
+        vi.mocked(loadTeam).mockResolvedValue({ ...team, type: 'education', teachingEnabled: true });
+        const { container } = render(<TeamDetailPage />);
+        await screen.findByText('測試俱樂部');
+        await act(async () => {});
+        expect(tabLabels(container)).toEqual(['總覽', '活動', '成員', '賽事']);
+        expect(container.querySelector('.td-v2-panel-courses')).toBeNull();
+        expect(container.querySelector('.td-v2-stat[data-tab="courses"]')).toBeNull();
+        expect(loadPublicCourseCount).not.toHaveBeenCalled();
+      } finally {
+        ua.mockRestore();
+      }
     });
 
     it('course count: waits as 「—」, stays 「—」 on failure (never 0), and is not read for other categories', async () => {
@@ -2052,6 +2102,21 @@ describe('TeamDetailPage (Legacy V2)', () => {
     await screen.findByText('測試俱樂部');
     expect(loadTeam).toHaveBeenCalledWith('club');
     expect(screen.queryByText('請先登入 LINE 帳號')).toBeNull();
+  });
+
+  it('登入後不重整就變會員：俱樂部詳情從「請先登入」換成內容，「加入俱樂部」直接送申請', async () => {
+    const member = viewer();
+    authUid.value = null;
+    vi.mocked(useViewer).mockReturnValue({ ...member, uid: null, role: 'guest' });
+    const view = render(<TeamDetailPage />);
+    expect(screen.queryByText('測試俱樂部')).toBeNull();
+    authUid.value = 'u1';
+    vi.mocked(useViewer).mockReturnValue(member);
+    view.rerender(<TeamDetailPage />);
+    await screen.findByText('測試俱樂部');
+    fireEvent.click(await screen.findByRole('button', { name: '加入俱樂部' }));
+    await waitFor(() => expect(requestTeamJoin).toHaveBeenCalledTimes(1));
+    expect(loginForClubs).not.toHaveBeenCalled();
   });
 });
 

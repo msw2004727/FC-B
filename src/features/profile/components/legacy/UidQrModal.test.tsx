@@ -220,3 +220,13 @@ describe('UidQrModal (M-025, M-026, M-029, U-005, U-006)', () => {
     }
   });
 });
+
+it('登入後不重整就變會員：開著的 QR 視窗畫出自己的 QR', async () => {
+  const view = render(<UidQrModal defaultOpen />);
+  expect(view.getByText('LINE 登入')).not.toBeNull();
+  const uid = 'U1234567890abcdef1234567890abcdef';
+  mockViewerState.current = createMinimalViewer(uid);
+  view.rerender(<UidQrModal defaultOpen />);
+  await waitFor(() => expect(mockRenderQrToCanvas).toHaveBeenCalledWith(expect.anything(), uid));
+  expect(view.queryByText('LINE 登入')).toBeNull();
+});

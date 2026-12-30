@@ -27,7 +27,7 @@ vi.mock('@/data/user-roles', () => ({
 vi.mock('@/i18n/i18n', async (o) => ({
   ...(await o<typeof import('@/i18n/i18n')>()),
   useT: () => (key: string) => key,
-  lt: (_key: string, fallback: string) => fallback,
+  lt: (key: string, fallback?: string) => fallback ?? key,
 }));
 vi.mock('@/ui/Toast', () => ({ Toast: () => null, toast: { show: mocks.toast } }));
 vi.mock('@/ui/UserTag', () => ({ UserTag: () => null }));
@@ -138,7 +138,10 @@ it('M-089：owner 基本編輯開 lazy 表單；補文件 ID，成功重讀', as
 });
 
 it('M-089：scoped coach 有編輯、Log、refresh；teamOnly 加公開', async () => {
-  mocks.viewer.mockReturnValue(viewer({ uid: 'owner', role: 'coach', roleLevel: 1 }));
+  mocks.viewer.mockReturnValue(viewer({
+    uid: 'owner', role: 'coach', roleLevel: 1,
+    permissionSources: { rolePermissions: ['activity.manage.entry'], userGrants: [], customRoles: [] },
+  }));
   mocks.load.mockResolvedValue({
     event: { ...event, teamOnly: true, isPublic: false, creatorTeamId: 'team' },
     eventDocId: 'document-id',
@@ -149,6 +152,17 @@ it('M-089：scoped coach 有編輯、Log、refresh；teamOnly 加公開', async 
   expect(screen.getByRole('button', { name: '重新整理' })).toBeTruthy();
   fireEvent.click(screen.getByText('Log'));
   expect(await screen.findByRole('dialog')).toBeTruthy();
+});
+
+it('M-089：scoped coach 沒有對應權限時，teamOnly 不顯示公開開關', async () => {
+  mocks.viewer.mockReturnValue(viewer({ uid: 'owner', role: 'coach', roleLevel: 1 }));
+  mocks.load.mockResolvedValue({
+    event: { ...event, teamOnly: true, isPublic: false, creatorTeamId: 'team' },
+    eventDocId: 'document-id',
+  });
+  render(<EventDetailPage id="public" />);
+  expect(await screen.findByRole('button', { name: '活動編輯' })).toBeTruthy();
+  expect(screen.queryByRole('checkbox', { name: '活動公開' })).toBeNull();
 });
 
 it('M-089：refresh 重讀活動與名單；失敗保留畫面及 A 提示', async () => {

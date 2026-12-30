@@ -60,6 +60,7 @@
       "docId": "ドキュメント ID"
     },
     "typeGroups": {
+      "banner": "Banner",
       "user": "ユーザー",
       "event": "イベント",
       "tournament": "大会",
@@ -69,6 +70,11 @@
       "system": "システム"
     },
     "types": {
+      "banner_edit": "バナー編集",
+      "banner_toggle": "バナー掲載・停止",
+      "banner_delete": "バナー削除",
+      "banner_consent": "アプリ内表示に同意",
+      "banner_auto": "バナー自動切替",
       "exp": "手動EXP",
       "team_exp": "クラブポイント",
       "role": "ロール変更",

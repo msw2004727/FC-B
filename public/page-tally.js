@@ -63,6 +63,8 @@
     }
 
     var ua = navigator.userAgent || '';
+    // iPhone App 內不計
+    if (/ ToosterXiOS\/\d/.test(ua)) return;
     if (navigator.webdriver || /bot|crawl|spider|lighthouse/i.test(ua)) return;
 
     fetch('/runtime-config.json', { cache: 'no-store' })

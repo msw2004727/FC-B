@@ -393,16 +393,18 @@ describe('3b-1w 報名流程', () => {
     }));
   });
 
-  it('同名但不同 companionId 不視為已報名', async () => {
+  it('同名但不同 companionId 不視為已報名；已報名的那位另列一筆、打勾', async () => {
     mocks.history.mockResolvedValue([{
       ...companion, companionId: 'other-id',
     }]);
     mount();
-    fireEvent.click(await screen.findByRole('button', { name: '幫夥伴報名' }));
+    fireEvent.click(await screen.findByRole('button', { name: '幫夥伴修改' }));
     await screen.findByRole('button', { name: '確認', exact: true });
-    for (const box of screen.getAllByRole('checkbox')) {
-      expect(box).toHaveProperty('checked', false);
-    }
+    const boxes = screen.getAllByRole('checkbox') as HTMLInputElement[];
+    const listed = boxes.slice(0, -1);
+    expect(listed.length).toBeGreaterThan(0);
+    for (const box of listed) expect(box.checked).toBe(false);
+    expect(boxes[boxes.length - 1]!.checked).toBe(true);
   });
 
   it('早鳥確認文字、扣點 payload 及成功訊息', async () => {
@@ -617,6 +619,92 @@ describe('3b-1w 報名流程', () => {
   });
 });
 
+describe('停在詳情頁等開放報名', () => {
+  const START = Date.parse('2026-12-27T19:59:50+08:00');
+  const OPEN = '2026-12-27T20:00';
+
+  function upcoming(overrides: Record<string, unknown> = {}): LoadedEventDetail {
+    return { ...detail, event: { ...detail.event, status: 'upcoming', regOpenTime: OPEN, max: 10, ...overrides } as LoadedEventDetail['event'] };
+  }
+
+  async function mountAt(loaded: LoadedEventDetail) {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
+    vi.setSystemTime(START);
+    mocks.detail.mockResolvedValue(loaded);
+    const view = mount();
+    await advance(500);
+    return view;
+  }
+  async function advance(ms: number): Promise<void> {
+    await act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  }
+  function primary(container: Element): HTMLButtonElement {
+    return container.querySelector('#detail-action-primary button')!;
+  }
+
+  it('跨過開放時間準點變成可報名，不多讀資料，按下照一般報名送出', async () => {
+    const view = await mountAt(upcoming());
+    expect(primary(view.container).textContent).toContain('報名尚未開放');
+    expect(primary(view.container).disabled).toBe(true);
+    const reads = [mocks.detail, mocks.history, mocks.registrations].map(mock => mock.mock.calls.length);
+    await advance(9_000);
+    expect(primary(view.container).disabled).toBe(true);
+    // 每 30 秒的 now 還沒到，靠一次性計時器準點切換。
+    await advance(600);
+    expect(primary(view.container).textContent).toContain('立即報名');
+    expect(primary(view.container).disabled).toBe(false);
+    expect(view.container.textContent).not.toContain('即將開放');
+    expect([mocks.detail, mocks.history, mocks.registrations].map(mock => mock.mock.calls.length)).toEqual(reads);
+    fireEvent.click(primary(view.container));
+    await advance(100);
+    expect(mocks.register).toHaveBeenCalledTimes(1);
+  });
+
+  it('早鳥活動開放後轉一般報名：畫面與送出都不扣點', async () => {
+    const view = await mountAt(upcoming({ earlyBirdEnabled: true, earlyBirdCost: 20 }));
+    expect(primary(view.container).textContent).toContain('早鳥報名 · 20 積分');
+    await advance(9_600);
+    expect(primary(view.container).textContent).toContain('立即報名');
+    expect(view.container.querySelector('#detail-action-primary')!.textContent).not.toContain('積分');
+    fireEvent.click(primary(view.container));
+    await advance(100);
+    expect(mocks.confirm).not.toHaveBeenCalled();
+    expect(mocks.register).toHaveBeenCalledTimes(1);
+    const input = mocks.register.mock.calls[0]![0] as Record<string, unknown>;
+    expect(input).not.toHaveProperty('earlyBirdAccepted');
+    expect(input).not.toHaveProperty('earlyBirdExpectedCost');
+  });
+
+  it('開放時間超過 setTimeout 上限不會提早觸發；背景期間到點，回前景立即切換', async () => {
+    const delays = vi.fn();
+    const view = await mountAt(upcoming({ regOpenTime: '2027-02-10T20:00' }));
+    const original = window.setTimeout;
+    const spy = vi.spyOn(globalThis, 'setTimeout').mockImplementation(((fn: () => void, ms?: number) => {
+      delays(ms ?? 0);
+      return original(fn, ms);
+    }) as typeof setTimeout);
+    act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+    expect(delays).toHaveBeenCalledWith(2_147_483_647);
+    spy.mockRestore();
+    expect(primary(view.container).disabled).toBe(true);
+    vi.setSystemTime(Date.parse('2027-02-10T20:00:01+08:00'));
+    act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+    await advance(0);
+    expect(primary(view.container).textContent).toContain('立即報名');
+  });
+
+  it('沒有開放時間的 upcoming 維持尚未開放；離頁清掉計時器', async () => {
+    const view = await mountAt(upcoming({ regOpenTime: undefined }));
+    await advance(31_000);
+    expect(primary(view.container).textContent).toContain('報名尚未開放');
+    view.unmount();
+    const waiting = await mountAt(upcoming());
+    waiting.unmount();
+    await advance(20_000);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
 describe('T-086a 本人報名／取消縮短往返', () => {
   const viewerA: ViewerView = { ...viewer, uid: 'uidA', displayName: '甲' };
   const detailA: LoadedEventDetail = {
@@ -811,6 +899,182 @@ describe('T-086a 本人報名／取消縮短往返', () => {
     expect(mocks.register).toHaveBeenCalledTimes(1);
     expect(mocks.toast).not.toHaveBeenCalledWith({ message: '報名成功！' });
     expect(tallied).toEqual(['fl_signup_2', 'fx_signup_timeout']);
+  });
+
+  describe('逾時後補查本人本場報名', () => {
+    /** 伺服器上目前的本人報名；history／registrations 都讀這份。 */
+    let server: DetailRegistration[] = [];
+    const timeoutError = () => new SignupError({
+      code: 'deadline-exceeded',
+      originalCode: 'CALLABLE_TIMEOUT',
+      messageKey: 'event.signup.error.unknown',
+      message: '連線逾時，請檢查網路後重新整理再試',
+    });
+    async function advance(ms: number): Promise<void> {
+      await act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+    }
+    function page(id = 'evtA') {
+      return <LocationProvider><EventDetailPage id={id} /></LocationProvider>;
+    }
+    function primary(): HTMLButtonElement {
+      return document.querySelector('#detail-action-primary button')!;
+    }
+    const reads = () => mocks.history.mock.calls.length;
+    const refreshes = () => mocks.registrations.mock.calls.length;
+
+    /** 進頁、按報名、逾時；回傳時補查計時剛開始。 */
+    async function timedOut() {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      const view = render(page());
+      await advance(200);
+      expect(primary().textContent).toContain('立即報名');
+      mocks.register.mockRejectedValue(timeoutError());
+      fireEvent.click(primary());
+      await advance(100);
+      expect(mocks.toast).toHaveBeenCalledWith({ message: '連線逾時，請檢查網路後重新整理再試' });
+      return view;
+    }
+
+    beforeEach(() => {
+      server = [];
+      mocks.history.mockImplementation(async () => server);
+      mocks.registrations.mockImplementation(async () => server);
+    });
+
+    it.each([
+      ['正取', 'confirmed', '取消報名'],
+      ['候補', 'waitlisted', '取消候補'],
+    ])('第 20 秒才寫入%s：第 5、15 秒只輕查，第 30 秒那次反映，不重送', async (_name, status, label) => {
+      await timedOut();
+      const [history, full] = [reads(), refreshes()];
+      await advance(4_800);
+      expect(reads()).toBe(history);
+      await advance(200);
+      expect(reads()).toBe(history + 1);
+      expect(mocks.history).toHaveBeenLastCalledWith('uidA', 'doc-evtA');
+      await advance(10_000);
+      expect(reads()).toBe(history + 2);
+      await advance(5_000);
+      server = [{ ...selfA, status }];
+      expect(refreshes()).toBe(full);
+      expect(primary().textContent).toContain('立即報名');
+      await advance(10_000);
+      expect(refreshes()).toBe(full + 1);
+      expect(primary().textContent).toContain(label);
+      const settled = reads();
+      await advance(60_000);
+      expect(reads()).toBe(settled);
+      expect(mocks.register).toHaveBeenCalledTimes(1);
+    });
+
+    it('先查到就停，不再補查；一次讀取失敗不影響下一次', async () => {
+      await timedOut();
+      mocks.history.mockRejectedValueOnce(new Error('offline'));
+      await advance(5_100);
+      expect(primary().textContent).toContain('立即報名');
+      server = [selfA];
+      await advance(10_000);
+      expect(primary().textContent).toContain('取消報名');
+      const after = reads();
+      await advance(20_000);
+      expect(reads()).toBe(after);
+    });
+
+    it('只有同行者或已取消的紀錄不算命中', async () => {
+      await timedOut();
+      const full = refreshes();
+      server = [{ ...selfA, status: 'cancelled' }, { ...selfA, _docId: 'mate', participantType: 'companion', companionId: 'c1' }];
+      await advance(31_000);
+      expect(refreshes()).toBe(full);
+    });
+
+    it('補查期間使用者已取消：晚到的舊結果不蓋回', async () => {
+      await timedOut();
+      let release!: (rows: DetailRegistration[]) => void;
+      mocks.history.mockImplementationOnce(() => new Promise<DetailRegistration[]>((resolve) => { release = resolve; }));
+      await advance(5_100);
+      server = [selfA];
+      fireEvent.click(screen.getByRole('button', { name: '重新整理' }));
+      await advance(100);
+      expect(primary().textContent).toContain('取消報名');
+      mocks.cancel.mockImplementation(async () => { server = []; return { event: { current: 0, max: 10 } }; });
+      fireEvent.click(primary());
+      // 進度環補滿＋✓＋展開要分次提交（act 結束才 render）。
+      await advance(3_000);
+      await advance(1_000);
+      expect(mocks.cancel).toHaveBeenCalledTimes(1);
+      expect(primary().textContent).toContain('立即報名');
+      const [history, full] = [reads(), refreshes()];
+      await act(async () => { release([selfA]); });
+      await advance(30_000);
+      expect(primary().textContent).toContain('立即報名');
+      expect([reads(), refreshes()]).toEqual([history, full]);
+    });
+
+    it('補查期間再按報名：舊補查失效，沒有第三次送出', async () => {
+      await timedOut();
+      await advance(1_000);
+      mocks.register.mockReset();
+      mocks.register.mockReturnValue(new Promise(() => {}));
+      fireEvent.click(primary());
+      await advance(100);
+      expect(mocks.register).toHaveBeenCalledTimes(1);
+      const history = reads();
+      await advance(31_000);
+      expect(reads()).toBe(history);
+      expect(mocks.register).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(['換活動', '換帳號', '離頁'])('%s後舊補查不生效', async (how) => {
+      const view = await timedOut();
+      let release!: (rows: DetailRegistration[]) => void;
+      mocks.history.mockImplementationOnce(() => new Promise<DetailRegistration[]>((resolve) => { release = resolve; }));
+      await advance(5_100);
+      if (how === '換活動') {
+        mocks.detail.mockResolvedValue({ eventDocId: 'doc-evtB', event: { ...detail.event, id: 'evtB' } });
+        view.rerender(page('evtB'));
+      } else if (how === '換帳號') {
+        mocks.viewer.mockReturnValue({ ...viewerA, uid: 'uidB' });
+        view.rerender(page());
+      } else view.unmount();
+      await advance(500);
+      const [history, full] = [reads(), refreshes()];
+      await act(async () => { release([selfA]); });
+      await advance(31_000);
+      expect([reads(), refreshes()]).toEqual([history, full]);
+      if (how !== '離頁') expect(primary().textContent).toContain('立即報名');
+    });
+  });
+
+  it.each([
+    ['正取', 'confirmed', '取消報名', false],
+    ['候補', 'waitlisted', '取消候補', false],
+    ['正取（名單已展開）', 'confirmed', '取消報名', true],
+  ])('按下後查到已報名（%s）：採用查到的報名，按鈕切換', async (_name, status, label, expanded) => {
+    mocks.history.mockResolvedValueOnce([]).mockResolvedValue([{ ...selfA, status }]);
+    mountA();
+    const button = await screen.findByRole('button', { name: '立即報名' });
+    if (expanded) {
+      fireEvent.click(screen.getByRole('button', { name: '查看出席名單' }));
+      await screen.findByText('尚無報名');
+    }
+    fireEvent.click(button);
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith({ message: '你已經報名這場活動' }));
+    await screen.findByRole('button', { name: label });
+    expect(mocks.register).not.toHaveBeenCalled();
+  });
+
+  it('伺服器回已報名：重讀後按鈕切成取消報名', async () => {
+    mocks.registrations.mockResolvedValue([selfA]);
+    mocks.history.mockResolvedValueOnce([]).mockResolvedValueOnce([]).mockResolvedValue([selfA]);
+    mocks.register.mockRejectedValue(new SignupError({
+      code: 'already-exists', originalCode: 'ALREADY_REGISTERED',
+      messageKey: 'event.signup.error.alreadyRegistered', message: '已報名',
+    }));
+    mountA();
+    fireEvent.click(await screen.findByRole('button', { name: '立即報名' }));
+    await screen.findByRole('button', { name: '取消報名' });
+    expect(mocks.register).toHaveBeenCalledTimes(1);
   });
 
   it('單人取消：確認視窗前不讀活動，確認後才送出（頁面 0 次）', async () => {

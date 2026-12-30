@@ -37,6 +37,7 @@ import {
   BASE_ROLES,
   BUILTIN_ROLE_KEYS,
   buildDrawerRenderNodes,
+  DRAWER_MENUS,
   drawerItemStatus,
   getMiniAppShareUrl,
   resolveDrawerRoleInfo,
@@ -51,16 +52,12 @@ import {
 } from '@/data/stealth';
 import {
   copyTextToClipboard,
-  getDeferredInstallPrompt,
-  clearDeferredInstallPrompt,
   initPwaInstallListener,
-  isStandalonePwa,
 } from '@/features/pwa/pwa-install';
-import { PwaModals, type PwaModalStep } from '@/features/pwa/PwaModals';
-import { isIosApp } from '@/core/android-app';
+import { useStoreModal } from '@/features/app-download/use-store-modal';
+import { isAndroidApp, isIosApp } from '@/core/android-app';
+import { IOS_NOTICE_LABEL } from './ios-notice-label';
 import { canCreateShortcut, createHomeShortcut, knownCanCreateShortcut } from '@/features/pwa/shortcut';
-// 推播列（W5）的「怎麼加入」借用同一份 iPhone 安裝教學彈窗：從這個分塊取，避免 PwaModals 被拆成新的共用分塊、改到首頁主程式。
-export { PwaModals };
 import { GuestAvatarIcon } from './GuestAvatarIcon';
 import { IdentityCrownSvg } from './IdentityCrown';
 import { CaretIcon, GlobeIcon, MoreIcon, ResetIcon, ThemeIcon } from './drawer-foot-icons';
@@ -287,7 +284,7 @@ export function SideDrawer({
   const [pendingLocale, setPendingLocale] = useState<Locale | null>(null);
   const [stealth, setStealth] = useState<boolean>(() => readLocalAdminStealth());
   const [brokenUrls, setBrokenUrls] = useState<ReadonlySet<string>>(() => new Set());
-  const [pwaStep, setPwaStep] = useState<PwaModalStep>('none');
+  const { show: showStore, modal: storeModal } = useStoreModal();
   // 站長 12-01 選 3B：LINE MINI App 內且可加到桌面時，「下載APP」膠囊改成「加到桌面」；其他環境照舊。
   const [shortcutOk, setShortcutOk] = useState(knownCanCreateShortcut);
   const internalTest = useMemo(() => isInternalTestMode(), []);
@@ -494,7 +491,12 @@ export function SideDrawer({
 
   const customRoles = routeAccess?.permissionSources?.customRoles ?? null;
   const renderNodes = useMemo(
-    () => buildDrawerRenderNodes(routeAccess, undefined, customRoles),
+    // iPhone App 內不列鎖定項目（個人數據、排行榜）。
+    () => buildDrawerRenderNodes(
+      routeAccess,
+      isIosApp() ? DRAWER_MENUS.filter((entry) => drawerItemStatus(entry) !== 'closed') : undefined,
+      customRoles,
+    ),
     // open：每次打開重算，賽事管理入口的本機線索（cp-manage-hint）剛寫入也看得到（站長 11-30 第 6 項）。
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [routeAccess, customRoles, open],
@@ -508,7 +510,7 @@ export function SideDrawer({
     if (!isAdminOrSuper) return;
     const next = toggleAdminStealth(signedInUid, stealth);
     setStealth(next);
-    toast.show({ message: next ? '已開啟隱身模式' : '已關閉隱身模式' });
+    toast.show({ message: next ? lt('已開啟隱身模式') : lt('已關閉隱身模式') });
   };
 
   useEffect(() => {
@@ -535,18 +537,7 @@ export function SideDrawer({
         .catch(() => undefined);
       return;
     }
-    const deferred = getDeferredInstallPrompt();
-    if (deferred) {
-      // 安裝事件只能 prompt() 一次；首頁浮球共用同一個事件，用過就清掉。
-      clearDeferredInstallPrompt();
-      deferred.prompt().catch(() => undefined);
-      deferred.userChoice.catch(() => undefined);
-      return;
-    }
-    if (isStandalonePwa()) {
-      toast.show({ message: '你已在使用 APP 版' });
-    }
-    setPwaStep('picker');
+    showStore();
   };
 
   const handleMenuItemClick = (entry: DrawerMenuEntry): void => {
@@ -566,10 +557,10 @@ export function SideDrawer({
       const shareUrl = getMiniAppShareUrl();
       copyTextToClipboard(shareUrl)
         .then((ok) => {
-          toast.show({ message: ok ? '已複製分享連結！' : '複製失敗，請手動複製' });
+          toast.show({ message: ok ? lt('已複製分享連結！') : lt('複製失敗，請手動複製') });
         })
         .catch(() => {
-          toast.show({ message: '複製失敗，請手動複製' });
+          toast.show({ message: lt('複製失敗，請手動複製') });
         });
       onCloseRef.current();
       return;
@@ -823,7 +814,7 @@ export function SideDrawer({
                 class="drawer-role-tag"
                 id="drawer-role-tag"
                 style={roleTagStyle}
-                title={isAdminOrSuper && stealth ? '隱身模式（點擊恢復）' : undefined}
+                title={isAdminOrSuper && stealth ? lt('隱身模式（點擊恢復）') : undefined}
                 onClick={isAdminOrSuper ? handleRoleTagClick : undefined}
               >
                 {roleLabel}
@@ -849,7 +840,7 @@ export function SideDrawer({
                 </svg>
               </button>
               <div class="drawer-action-stack">
-                {!isIosApp() && (
+                {!isIosApp() && !isAndroidApp() && (
                   <button
                     type="button"
                     class="drawer-pwa-btn"
@@ -1006,6 +997,15 @@ export function SideDrawer({
               >
                 <span class="dg-label">{t('ui.sideDrawer.privacyShort')}</span>
               </a>
+              {isIosApp() && (
+                <a
+                  href="/ios-app-notice"
+                  title={IOS_NOTICE_LABEL[getCurrentLocale()]}
+                  onClick={(event) => handleStaticLink(event, '/ios-app-notice')}
+                >
+                  <span class="dg-label">{IOS_NOTICE_LABEL[getCurrentLocale()]}</span>
+                </a>
+              )}
               <a
                 href="/terms"
                 title={lt('服務條款', '服務條款')}
@@ -1051,22 +1051,22 @@ export function SideDrawer({
             aria-modal="true"
             aria-labelledby="role-application-notice-title"
           >
-            <div class="role-application-notice-kicker">已全面開放</div>
+            <div class="role-application-notice-kicker">{lt('已全面開放')}</div>
             <div class="role-application-notice-title" id="role-application-notice-title">
-              一般用戶都可以自由開團
+              {lt('一般用戶都可以自由開團')}
             </div>
             <div class="role-application-notice-hero">
-              <strong>不用申請身分</strong>
-              <span>現在就能建立活動、自由開團、自由使用。</span>
+              <strong>{lt('不用申請身分')}</strong>
+              <span>{lt('現在就能建立活動、自由開團、自由使用。')}</span>
             </div>
             <div class="role-application-notice-body">
               <p>
-                <b>想開一般活動？</b>
-                直接使用即可，不需要先申請俱樂部、場主或教練身分。
+                <b>{lt('想開一般活動？')}</b>
+                {lt('直接使用即可，不需要先申請俱樂部、場主或教練身分。')}
               </p>
               <p>
-                <b>需要進階功能？</b>
-                如果還需要創立賽事或建立俱樂部，請再前往聯繫申請。
+                <b>{lt('需要進階功能？')}</b>
+                {lt('如果還需要創立賽事或建立俱樂部，請再前往聯繫申請。')}
               </p>
             </div>
             <button
@@ -1074,7 +1074,7 @@ export function SideDrawer({
               class="role-application-notice-confirm"
               onClick={handleConfirmApplyRole}
             >
-              了解，前往聯繫
+              {lt('了解，前往聯繫')}
             </button>
           </div>
         </div>
@@ -1126,8 +1126,8 @@ export function SideDrawer({
         </div>
       )}
 
-      {/* M-030 / M-031：PWA 系統選擇與教學彈窗 */}
-      <PwaModals step={pwaStep} onChangeStep={setPwaStep} />
+      {/* 「下載APP」彈窗（站長 2026-12-28，取代 M-030／M-031 的 PWA 系統選擇與教學） */}
+      {storeModal}
     </div>,
     document.body,
   );

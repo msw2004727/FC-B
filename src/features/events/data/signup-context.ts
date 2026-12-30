@@ -1,4 +1,5 @@
 import type { EventDoc, ViewerContext } from './types';
+import { missingSignupProfile } from './signup-gate';
 import type { SignupProfile } from './signup-profile';
 import { getTeamSplit } from './team-split';
 import {
@@ -35,6 +36,8 @@ export interface DetailSignupContextDeps {
   /** 最新個人資料。 */
   getProfile: () => SignupProfile | null;
   getCompanionGender?: (companionId: string) => string | undefined;
+  /** 呼叫端已知的活動文件 ID；有值時報名前只讀本人本場。 */
+  getEventDocId?: (eventId: string) => string | undefined;
   now?: () => Date;
 }
 
@@ -177,10 +180,13 @@ export function createDetailSignupContexts(
         // 照 B 既有讀取層；避免新增 Firestore 的靜態依賴鏈。
         // 活動失敗立刻拋（不等報名讀完，取代 allSettled 版：副機測試證實會被卡住的報名讀取拖住）。
         const uid = viewer.uid;
+        const eventDocId = deps.getEventDocId?.(eventId);
         const loadRegistrations = async () => {
-          // O5：報名判斷不走全歷史快取，維持即時讀。
-          const { loadViewerRegistrationsFresh } = await import('./viewer-registrations');
-          return loadViewerRegistrationsFresh(uid);
+          // O5：報名判斷不走全歷史快取，維持即時讀。判斷只用本場資料，有文件 ID 就只讀本場。
+          const repo = await import('./viewer-registrations');
+          return eventDocId
+            ? repo.loadViewerRegistrations(uid, eventDocId)
+            : repo.loadViewerRegistrationsFresh(uid);
         };
         const registrationsPromise = loadRegistrations();
         // 只為避免活動先失敗時出現未處理的 rejection；報名失敗仍由下方 await 拋出。
@@ -192,10 +198,12 @@ export function createDetailSignupContexts(
           event,
           viewer,
           registrations,
-          // 照伺服器 Plan C（FC functions/index.js registerForEvent）：缺 gender／birthday／region 任一欄就擋。
+          // 與伺服器同一規則：缺基本門檻，或這場活動要用的性別／生日沒填就擋（只幫夥伴時只看基本門檻）。
           // 個人資料讀不到（null）時放行，交給伺服器裁定（顧問 §3.268 條件 2）。
           // 取代原本寫死 true（「A 首次登入補資料由 B 殼層處理」，但 B 殼層只在個人頁才補，11-18 正式站因此 34 次被拒）。
-          profileComplete: deps.getProfile()?.incomplete !== true,
+          profileComplete: missingSignupProfile(
+            deps.getProfile()?.gate, event, participants.some(({ type }) => type === 'self'),
+          ).length === 0,
           participantCheck: checkParticipants(event, participants, deps, now),
           earlyBirdWindow: isEventEarlyBirdWindow(event, now),
           teamSignupAllowed: canDetailTeamSignup(event, viewer.teamIds),
