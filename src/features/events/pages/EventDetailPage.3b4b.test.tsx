@@ -39,7 +39,7 @@ vi.mock('../data/event-detail', () => ({
   loadEventDetail: mock.detail,
   loadEventRegistrations: vi.fn().mockResolvedValue([]),
 }));
-vi.mock('../data/visibility', () => ({ isEventVisibleToUser: () => true }));
+vi.mock('../data/visibility', async (importOriginal) => ({ ...(await importOriginal<object>()), isEventVisibleToUser: () => true }));
 vi.mock('../data/event-create-context', () => ({ operateContextFromViewer: () => ({}) }));
 vi.mock('../data/operate-permissions', () => ({
   canOperateEventSite: () => false,

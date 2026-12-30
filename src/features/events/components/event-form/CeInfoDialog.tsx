@@ -37,7 +37,7 @@ export function CeInfoDialog({ infoKey, content, onClose }: CeInfoDialogProps): 
   }, [isOpen]);
 
   if (!isOpen) return null;
-  const info = !content && infoKey ? CE_INFO[infoKey] : null;
+  const info = !content && infoKey && infoKey !== 'max' ? CE_INFO[infoKey] : null;
   if (!content && !info) return null;
   const title = content ? content.title : info ? lt(info.title, info.title) : '';
 

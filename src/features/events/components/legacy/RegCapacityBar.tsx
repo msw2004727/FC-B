@@ -3,6 +3,7 @@ import type { RegBarLegendLabelKey, RegBarModel } from '../../data/reg-capacity-
 import { useEventFormT } from '../event-form/form-i18n';
 
 const REG_BAR_LABEL_KEYS: Record<RegBarLegendLabelKey, string> = {
+  preset: 'detail.regBar.preset',
   general: 'detail.regBar.general',
   joined: 'detail.regBar.joined',
   team: 'detail.regBar.team',
@@ -31,7 +32,7 @@ export function RegCapacityBar({ model }: { model: RegBarModel }): JSX.Element {
         )}
       </div>
       {model.legend.length > 0 && (
-        <div class="evd-regbar-legend">
+        <div class={`evd-regbar-legend${model.legend[0]?.key === 'preset' ? ' is-wrap' : ''}`}>
           {model.legend.map(item => (
             <span key={item.key} data-regbar-legend={item.key}>
               <i class={`evd-regbar-dot is-${item.key}`} aria-hidden="true" />

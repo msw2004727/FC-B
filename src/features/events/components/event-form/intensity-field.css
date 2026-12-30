@@ -44,6 +44,40 @@
   background: linear-gradient(135deg, #a78bfa, #7c3aed);
   color: #fff;
 }
+/* 站長 12-30：平常收成一行「活動分類　一般　更改」，展開才出現三個選項 */
+.legacy-ui #ce-intensity-row .ce-intensity-seg[hidden] { display: none; }
+.legacy-ui #ce-intensity-row .ce-label-row { min-height: 2rem; }
+.legacy-ui #ce-intensity-row .ce-intensity-now {
+  display: inline-flex;
+  align-items: center;
+  gap: .3rem;
+  margin-left: .4rem;
+  color: var(--text-primary);
+  font-size: var(--font-size-body-sm);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.legacy-ui #ce-intensity-row .ce-intensity-now svg { width: 16px; height: 16px; flex: 0 0 auto; }
+.legacy-ui #ce-intensity-row .ce-intensity-now-beginner { color: #047857; }
+.legacy-ui #ce-intensity-row .ce-intensity-now-high-intensity { color: #7c3aed; }
+.legacy-ui #ce-intensity-row .ce-intensity-change {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  min-height: 44px;
+  margin: -.4rem 0 -.4rem auto;
+  padding: 0 .3rem 0 .8rem;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: var(--font-size-body-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+[data-theme="dark"] .legacy-ui #ce-intensity-row .ce-intensity-now-beginner { color: #6ee7b7; }
+[data-theme="dark"] .legacy-ui #ce-intensity-row .ce-intensity-now-high-intensity { color: #c4b5fd; }
 [data-theme="dark"] .legacy-ui #ce-intensity-row .ce-intensity-beginner { color: #6ee7b7; }
 [data-theme="dark"] .legacy-ui #ce-intensity-row .ce-intensity-high-intensity { color: #c4b5fd; }
 [data-theme="dark"] .legacy-ui #ce-intensity-row .ce-intensity-beginner.active,

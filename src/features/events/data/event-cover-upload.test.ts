@@ -329,10 +329,10 @@ describe('封面選擇與預設封面', () => {
 
   it('trim 後空值使用固定主站網址，不帶版本參數', () => {
     expect(resolveEventCoverImage(' https://example.com/image ')).toBe('https://example.com/image');
-    expect(resolveEventCoverImage('')).toBe(DEFAULT_EVENT_COVER_URL);
-    expect(resolveEventCoverImage(' \n ')).toBe(
-      'https://toosterx.com/LOGO/Nocoverimage%20set.png',
-    );
+    // 站長 12-30：新建活動改用新預設圖；俱樂部仍用 DEFAULT_EVENT_COVER_URL，網址不變。
+    expect(resolveEventCoverImage('')).toBe('https://toosterx.com/LOGO/event-default-cover.jpg');
+    expect(resolveEventCoverImage(' \n ')).toBe('https://toosterx.com/LOGO/event-default-cover.jpg');
+    expect(DEFAULT_EVENT_COVER_URL).toBe('https://toosterx.com/LOGO/Nocoverimage%20set.png');
     expect(DEFAULT_EVENT_COVER_URL).not.toContain('?');
   });
 });

@@ -14,6 +14,7 @@ import { ActionRingButton, useActionRingControl } from '@/ui/action-ring';
 import type { ViewerView } from '@/features/profile/data/viewer';
 import {
   ADDON_UPSELL_MESSAGE,
+  CapacityError,
   EventCreateError,
   createEvent,
   newEventId,
@@ -44,7 +45,18 @@ import {
   resolveCreatorName,
   EVENT_TITLE_LIMIT,
   buildMultiDateForms,
+  releaseHoursBaselineOf,
+  isCourseLinkedLifecycleLocked,
+  PRESET_OVER_LIMIT_MESSAGE,
+  PRESET_TOO_MANY_MESSAGE,
+  TOTAL_OVER_LIMIT_MESSAGE,
 } from '../data/event-form-model';
+import { applyFormPatch, buildAutoTitle, startCreateForm } from '../data/event-form-autofill';
+import { NEW_EVENT_COVER_PATH } from '../data/event-cover-upload';
+import { applyLastEvent, readLastEventForm, writeLastEventForm, type LastEventForm } from '../data/last-event-form';
+import { initialSportTag, writeLastEventSport } from '../data/last-event-sport';
+import { getActiveSport } from '@/core/sport-filter';
+import { presetCountOf } from '../data/visibility';
 import type { EventDoc } from '../data/types';
 import { EventFormFields } from './event-form/EventFormFields';
 import { useCoverUpload } from './event-form/use-cover-upload';
@@ -55,7 +67,8 @@ import { useEventTemplates } from './event-form/use-event-templates';
 import { generateId } from '@/data/ids';
 import { useTeamOnlyPicker } from './event-form/use-team-only-picker';
 import type { EventFormAddonState } from './event-form/form-types';
-import { TEAM_ONLY_ERROR_TARGET, focusFormError, formErrorTarget } from './event-form/form-error-focus';
+import { useEventFormT } from './event-form/form-i18n';
+import { PRESET_ERROR_TARGET, TEAM_ONLY_ERROR_TARGET, focusFormError, formErrorTarget } from './event-form/form-error-focus';
 import { templatePatchWithEarlyBirdLock } from './event-form/template-early-bird';
 
 /** 建立／編輯後交給頁面執行 A 的後續流程。 */
@@ -105,6 +118,11 @@ function toIsoOrNull(value: unknown): string | null {
   return null;
 }
 
+function isoMs(iso: string | null): number | null {
+  const ms = iso ? Date.parse(iso) : NaN;
+  return Number.isNaN(ms) ? null : ms;
+}
+
 function toEventForEdit(doc: EventDoc, fallbackId: string): EventForEdit {
   const ext = doc as EventDoc & {
     max?: unknown;
@@ -129,6 +147,7 @@ function toEventForEdit(doc: EventDoc, fallbackId: string): EventForEdit {
     current: typeof ext.current === 'number' ? ext.current : 0,
     waitlist: typeof ext.waitlist === 'number' ? ext.waitlist : 0,
     max: typeof ext.max === 'number' ? ext.max : undefined,
+    presetCount: presetCountOf(doc),
     // 原值照帶（含垃圾值），編輯時比對要不要寫或刪分類（站長 12-01 方案 B）。
     intensityLevel: ext.intensityLevel,
   };
@@ -151,6 +170,7 @@ export function EventFormModal({
   const lt = useLegacyT();
   // 保留既有資料層驗證訊息 key；A 外殼與新增文字使用 lt。
   const t = useT();
+  const ft = useEventFormT();
   const [formState, setFormState] = useState<EventFormState>(() => createDefaultFormState());
   const [generatedEventId, setGeneratedEventId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -187,11 +207,19 @@ export function EventFormModal({
   function patch(value: Partial<EventFormState>): void {
     // 照 A handleCreateEvent：送出期間固定本次表單，避免非同步驗證與 payload 不一致。
     if (!mountedRef.current || submitInFlightRef.current) return;
-    setFormState(previous => ({ ...previous, ...value }));
+    setFormState(previous => applyFormPatch(previous, value));
   }
 
   // 照 A event-location-draft.js：地點的地圖座標（GPS 開關在進階功能）。
   const location = useEventLocation({ locationText: formState.location, gpsEnabled: formState.gpsEnabled });
+
+  // 編輯期間的名額狀態。saved：伺服器目前的名額與已有人數（打開時的值；重送時依上次結果更新），判斷有沒有改。
+  // max／total：打開時的平台名額與總人數；adjusted／promoted：這次編輯已調過名額、累計遞補幾人；
+  // unsure：有一次沒收到結果，遞補人數可能漏算（以上決定要不要發異動通知）。current：伺服器最後回傳的占用人數。
+  const capacityRef = useRef<{
+    saved: { max?: number; presetCount?: number }; max: number; total: number;
+    adjusted: boolean; promoted: number; unsure: boolean; current?: number;
+  }>({ saved: {}, max: 0, total: 0, adjusted: false, promoted: 0, unsure: false });
 
   // 照 A event-create-multidate.js：建立模式選 2 個以上日期即一次建立多場。
   const multiDate = useMultiDate({ mode, dateVal: formState.dateVal, onDateValChange: value => patch({ dateVal: value }) });
@@ -201,6 +229,18 @@ export function EventFormModal({
   // 建立結果未確認（可能已寫入）時記住當次的單日／多日期與日期；重送必須是同一請求（照 A pending marker 的模式檢查）。
   // releaseNowMs：當次計算團隊預留自動釋出階梯用的時間；重送沿用，避免跨級距算出不同值造成內容衝突。
   const unconfirmedCreateRef = useRef<{ kind: 'single' | 'multi'; datesKey: string; releaseNowMs: number } | null>(null);
+
+  // 站長 12-30「沿用上次」：開表單時讀本機紀錄；按過就收起。
+  const [lastEvent, setLastEvent] = useState<LastEventForm | null>(null);
+  const applyLast = (last: LastEventForm): void => {
+    if (!mountedRef.current || submitInFlightRef.current) return;
+    markFilled();
+    setFormState(previous => applyLastEvent(previous, last, { canUseAddons, keepSport: Boolean(preset?.sportTag) }));
+    location.reset({ location: last.location, mapLocationConfirmed: false });
+    setLastEvent(null);
+    // 只差日期：焦點移到日期欄。
+    panelRef.current?.querySelector<HTMLElement>('#ce-date')?.focus();
+  };
 
   // 照 A event-create-template.js：從範本建立／儲存為範本。
   const templates = useEventTemplates({
@@ -213,7 +253,12 @@ export function EventFormModal({
       // 照 A _loadEventTemplate：無加值權限且範本含加值時先提示。
       if (result.upsell) toast.show({ message: ADDON_UPSELL_MESSAGE, tone: 'info' });
       // 站長 11-30 早鳥鎖定：範本完全不動早鳥，開關與積分都用目前值（見 template-early-bird.ts）。
-      patch(templatePatchWithEarlyBirdLock(result.patch, latestRef.current.formState));
+      const templatePatch = templatePatchWithEarlyBirdLock(result.patch, latestRef.current.formState);
+      // 範本沒存運動時，保留新建已帶入的運動（站長 12-30）；編輯照舊。
+      if (latestRef.current.mode === 'create' && !templatePatch.sportTag) delete templatePatch.sportTag;
+      // 編輯既有活動套範本：已有人數是這場真的約好的人，保留目前值。
+      if (latestRef.current.mode === 'edit') delete templatePatch.presetCount;
+      patch(templatePatch);
       if (result.image) cover.reset({ image: result.image });
       // 照 A _restoreEventLocationTemplateDraft：範本無座標（或無加值權限）時也重置定位草稿。
       const templateLocation = result.patch.location ?? latestRef.current.formState.location;
@@ -223,9 +268,12 @@ export function EventFormModal({
     },
     collect: () => ({
       // 與送出一致：無地區開關權限者地區一律視為開啟（A 隱藏 toggle 強制勾選）。
-      state: canToggleEventRegion(latestRef.current.viewer.hasPermission)
-        ? latestRef.current.formState
-        : { ...latestRef.current.formState, regionEnabled: true },
+      state: {
+        ...latestRef.current.formState,
+        // 自動名稱帶著這次的星期，不存進範本；下次套用再依新日期產生。
+        ...(latestRef.current.formState.auto?.title ? { title: '' } : {}),
+        ...(canToggleEventRegion(latestRef.current.viewer.hasPermission) ? {} : { regionEnabled: true }),
+      },
       image: latestRef.current.cover.value.image || null,
       location: latestRef.current.location.buildValue(new Date()),
       canUseAddons,
@@ -314,6 +362,11 @@ export function EventFormModal({
     if (mode === 'edit' && existing) {
       const nextState = formStateFromEvent(existing, { canUseAddons });
       setFormState(nextState);
+      const { max, presetCount } = toEventForEdit(existing, '');
+      capacityRef.current = {
+        saved: { max, presetCount }, max: max ?? 0, total: (max ?? 0) + (presetCount ?? 0),
+        adjusted: false, promoted: 0, unsure: false,
+      };
       setGeneratedEventId(nextState.eventId);
       const teamFields = existing as unknown as Record<string, unknown>;
       const teamNames = Array.isArray(teamFields.creatorTeamNames)
@@ -345,17 +398,13 @@ export function EventFormModal({
         : []);
     } else {
       const createPreset = mode === 'create' ? preset : null;
-      if (createPreset) {
-        setFormState({
-          ...createDefaultFormState(now),
-          teamOnly: true,
-          teamOnlyTeamIds: [...createPreset.teamIds],
-          sportTag: createPreset.sportTag,
-          intensityLevel: initialIntensity,
-        });
-      } else {
-        setFormState({ ...createDefaultFormState(now), intensityLevel: initialIntensity });
-      }
+      setLastEvent(readLastEventForm(viewer.uid ?? ''));
+      setFormState(startCreateForm(createDefaultFormState(now), {
+        ...(createPreset ? { teamOnly: true, teamOnlyTeamIds: [...createPreset.teamIds] } : {}),
+        // 站長 12-30：運動先帶入（俱樂部入口 → 目前分頁 → 上次開團的），仍可改。
+        sportTag: initialSportTag(createPreset?.sportTag ?? '', getActiveSport(), viewer.uid ?? ''),
+        intensityLevel: initialIntensity,
+      }));
       cover.reset({ image: '' });
       location.reset(null);
       delegates.reset([]);
@@ -423,6 +472,47 @@ export function EventFormModal({
     };
   }, [open]);
 
+  /** 名額相關的送出前檢查訊息（七語在表單字典）；其他訊息回 null，照舊用 lt。 */
+  function capacityMessage(message: string): string | null {
+    if (message === PRESET_TOO_MANY_MESSAGE) return ft('form.preset.tooMany1') + ft('form.preset.tooMany2');
+    if (message === PRESET_OVER_LIMIT_MESSAGE) return ft('form.preset.over');
+    return message === TOTAL_OVER_LIMIT_MESSAGE ? ft('form.max.over') : null;
+  }
+
+  /** 調整名額失敗：依伺服器代碼給對應文字；表單內容都保留。 */
+  function showCapacityFailure(error: CapacityError, tried: { max: number; presetCount: number }): void {
+    const edit = capacityRef.current;
+    const details = (error.details ?? {}) as { occupied?: unknown; promoted?: unknown; current?: number };
+    const code = (error.callableCode ?? '').replace(/^functions\//, '');
+    let message = t('events.form.error.submitFailed');
+    if (error.code === 'CAPACITY_SAVED_REST_FAILED') {
+      edit.saved = tried;
+      edit.adjusted = true;
+      edit.promoted += Number(details.promoted) || 0;
+      edit.current = details.current;
+      // 被權限拒絕時重按也不會成功，改請他找管理員。
+      message = ft(code === 'permission-denied' ? 'form.capacity.restDenied' : 'form.capacity.restFailed');
+    } else if (error.message === 'CAPACITY_BELOW_OCCUPIED') {
+      message = ft('form.capacity.belowOccupied', { n: Number(details.occupied) || 0 });
+    } else if (error.message === 'COURSE_LINKED_EVENT_CAPACITY_LOCKED') {
+      message = ft('form.capacity.courseLinked');
+    } else if (error.message === 'CAPACITY_ADJUST_FAILED') {
+      // 伺服器明確回報交易失敗、什麼都沒寫，可以原樣重送。
+      message = ft('form.capacity.notSaved');
+    } else if (code === 'permission-denied') {
+      message = ft('form.capacity.noPermission');
+    } else if (code === 'deadline-exceeded' || code === 'unavailable' || code === 'internal') {
+      message = ft('form.capacity.noResult');
+      edit.unsure = true;
+      // 伺服器可能已經改了：下次儲存（就算改回原值）一定再送一次目標值。
+      edit.saved = tried.presetCount !== edit.saved.presetCount
+        ? { max: undefined, presetCount: -1 }
+        : { ...edit.saved, max: undefined };
+    }
+    toast.show({ message, tone: 'error' });
+    if (error.message === 'CAPACITY_BELOW_OCCUPIED') focusFormError(panelRef.current, PRESET_ERROR_TARGET);
+  }
+
   async function handleSubmit(): Promise<void> {
     if (!open || !mountedRef.current || submitInFlightRef.current || submitting) return;
 
@@ -432,12 +522,20 @@ export function EventFormModal({
 
     // 照 A handleCreateEvent：驗證委託人前即鎖定送出，避免驗證期間重複建立。
     submitInFlightRef.current = true;
+    let triedCapacity = { max: 0, presetCount: 0 };
     setSubmitting(true);
+    // 名稱或結束時間清空後沒離開欄位就送出：先補回自動值（下面等重畫後才讀表單）。
+    setFormState(previous => applyFormPatch(previous, {}));
     try {
       const verification = await delegates.verifyForSubmit();
       if (!isCurrent()) return;
       if (!verification.ok) {
         toast.show({ message: verification.message, tone: 'error' });
+        // 聚焦委託人；滿 3 人時搜尋框停用，改聚焦第一位的移除鈕。
+        focusFormError(panelRef.current, {
+          selector: latestRef.current.delegates.view.inputDisabled ? '.ce-delegate-remove' : '#ce-delegate-search',
+          inAddon: false,
+        });
         return;
       }
 
@@ -475,11 +573,11 @@ export function EventFormModal({
       if (!validation.ok) {
         toast.show({
           message: 'message' in validation
-            ? lt(validation.message, validation.message)
+            ? capacityMessage(validation.message) ?? lt(validation.message, validation.message)
             : t(validation.messageKey, validation.params),
           tone: 'error',
         });
-        // 站長 11-30：捲到並聚焦第一個出錯的欄位（錯在進階功能卡內時自動展開）。
+        // 站長 11-30：捲到並聚焦第一個出錯的欄位（錯在收折卡內時自動展開）。
         focusFormError(panelRef.current, formErrorTarget(validation, stateForValidation));
         return;
       }
@@ -573,7 +671,11 @@ export function EventFormModal({
       // 公開文字送出前檢查：編輯只問有改的欄位；確定關著時不進來，流程照舊。
       const holdText = async (): Promise<boolean> => {
         const before = current.mode === 'edit' ? current.existing as unknown as Record<string, unknown> | null : null;
-        const checking = findHeldField('event', HELD_TEXT_FIELDS
+        // 自動名稱含地點：先標地點，改了名稱會跟著換，不必改兩次。
+        const heldFields = current.formState.auto?.title
+          ? [...HELD_TEXT_FIELDS].sort((a, b) => Number(b === 'location') - Number(a === 'location'))
+          : HELD_TEXT_FIELDS;
+        const checking = findHeldField('event', heldFields
           .map((field) => ({ field, text: payloadForm[field] }))
           .filter(({ field, text }) => !before || text !== String(before[field] ?? '').trim()));
         if (!checking) return false;
@@ -589,11 +691,16 @@ export function EventFormModal({
 
       if (mode === 'edit' && existing) {
         const targetId = current.formState.eventId ?? existing.id ?? existing._docId ?? existing.docId ?? '';
-        const existingForEdit = toEventForEdit(existing, targetId);
+        const capacityEdit = capacityRef.current;
+        const existingForEdit: EventForEdit = { ...toEventForEdit(existing, targetId), opened: capacityEdit.saved, adjustedCurrent: capacityEdit.current };
+        const targetCapacity = { max: payloadForm.max, presetCount: payloadForm.presetCount ?? 0 };
+        triedCapacity = targetCapacity;
         const opCtx = operateContextFromViewer(current.viewer);
         if (
           !hasActivityManageEntry(opCtx)
           && !canManageAllActivities(opCtx)
+          // 已有人數有改：是否低於占用由伺服器用最新名單判斷。
+          && targetCapacity.presetCount === capacityEdit.saved.presetCount
           && payloadForm.max > 0
           && payloadForm.max < (existingForEdit.current ?? 0)
         ) {
@@ -615,7 +722,19 @@ export function EventFormModal({
         const changes: Record<string, unknown> = { ...result.updates };
         if (result.capacityChange !== null) changes.max = result.capacityChange;
         const before = existing as unknown as Record<string, unknown>;
-        if (hasEventChangeNotificationDiff(before, changes)) {
+        // 已有人數有改：總人數沒變時，平台名額跟著變不算異動，有人遞補才通知；
+        // 曾沒收到結果時遞補可能已在那次發生，名額比打開時多就照發。
+        if (result.capacity) {
+          capacityEdit.adjusted = true;
+          capacityEdit.promoted += result.promoted ?? 0;
+        }
+        const capacityNotice = capacityEdit.adjusted && (
+          targetCapacity.max + targetCapacity.presetCount !== capacityEdit.total || capacityEdit.promoted > 0
+          || (capacityEdit.unsure && targetCapacity.max > capacityEdit.max)
+        );
+        const shouldNotify = capacityNotice || hasEventChangeNotificationDiff(before, changes);
+        if (capacityEdit.adjusted) Object.assign(changes, targetCapacity);
+        if (shouldNotify) {
           const notify = async (): Promise<void> => {
             const recipientUids = await loadEventNotifyRecipientUids(
               existingForEdit.docId ?? existingForEdit.id,
@@ -657,7 +776,10 @@ export function EventFormModal({
           return id;
         });
         batchGroupIdRef.current ??= generateId('batch_');
-        const forms = buildMultiDateForms(payloadForm, submitDates, stateForSubmit, releaseNowMs);
+        const forms = buildMultiDateForms(
+          payloadForm, submitDates, stateForSubmit, releaseNowMs,
+          stateForSubmit.auto?.title ? dateVal => buildAutoTitle({ ...stateForSubmit, dateVal }) : undefined,
+        );
         submitRing.start();
         const result = await createEventsBatch(forms, ctx, ids, batchGroupIdRef.current, writeHooks);
         if (!isCurrent()) return;
@@ -665,6 +787,8 @@ export function EventFormModal({
           toast.show({ message: ADDON_UPSELL_MESSAGE, tone: 'info' });
         }
         unconfirmedCreateRef.current = null;
+        writeLastEventSport(current.viewer.uid ?? '', payloadForm.sportTag);
+        writeLastEventForm(current.viewer.uid ?? '', stateForSubmit);
         // 照 A：成功提示「已建立 N 場「X」活動！」、分享詢問用第一場。
         // 等 ✓ 期間卸載（succeed 回 false）就不再跑後續的關窗、回填、提示。
         if (!(await submitRing.succeed())) return;
@@ -684,6 +808,8 @@ export function EventFormModal({
         const result = await createEvent(payloadForm, ctx, targetEventId, writeHooks);
         if (!isCurrent()) return;
         unconfirmedCreateRef.current = null;
+        writeLastEventSport(current.viewer.uid ?? '', payloadForm.sportTag);
+        writeLastEventForm(current.viewer.uid ?? '', stateForSubmit);
         if (result.addonsStripped) {
           toast.show({ message: ADDON_UPSELL_MESSAGE, tone: 'info' });
         }
@@ -700,6 +826,8 @@ export function EventFormModal({
       if (!isCurrent()) return;
       if (error instanceof EventCreateError && error.code === 'CONTENT_CONFLICT') {
         toast.show({ message: t('events.formResubmit.contentConflict'), tone: 'error' });
+      } else if (error instanceof CapacityError) {
+        showCapacityFailure(error, triedCapacity);
       } else if (error instanceof EventCreateError) {
         if (error.code === 'BASIC_CREATE_REQUIRED' || error.code === 'CREATE_NOT_ALLOWED') {
           toast.show({ message: t('events.form.error.createNotAllowed'), tone: 'error' });
@@ -806,7 +934,10 @@ export function EventFormModal({
             heldText={held && held.session === sessionRef.current && held.text === formState[held.field] ? held : null}
             titleLimit={EVENT_TITLE_LIMIT}
             canToggleRegion={canToggleRegion}
-            cover={cover.view}
+            hidePreset={mode === 'edit' && isCourseLinkedLifecycleLocked(existing)}
+            releaseHoursBaseline={mode === 'edit' && existing ? releaseHoursBaselineOf(existing, isoMs(toIsoOrNull(existing.createdAt))) : undefined}
+            // 新建沒上傳就先看到預設封面；存檔時由資料層寫入同一張的網址。
+            cover={mode === 'create' && !cover.view.previewUrl ? { ...cover.view, previewUrl: NEW_EVENT_COVER_PATH } : cover.view}
             delegates={delegates.view}
             addons={{
               state: formState,
@@ -821,6 +952,7 @@ export function EventFormModal({
             multiDate={multiDate.view}
             onApplyDates={multiDate.apply}
             templates={templates.view}
+            lastEvent={mode === 'create' && lastEvent ? { location: lastEvent.location, onApply: () => applyLast(lastEvent) } : undefined}
           />
         </div>
         <div class="modal-actions">

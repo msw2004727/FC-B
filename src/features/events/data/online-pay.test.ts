@@ -47,7 +47,8 @@ describe('用字一致（站長 12-02：一律「籌劃中」）', () => {
     const pay = zhTW.form.pay;
     const detailPay = (zhTW as Record<string, any>).detail.pay;
     expect(detailPay.soon).toBe('籌劃中');
-    expect(pay.soon).toBe(detailPay.soon);
+    // 測試同步更新（站長 12-30）：標籤改寫「藍新金流」，讀屏與說明窗仍是「籌劃中」。
+    expect(pay.provider).toBe('藍新金流');
     for (const text of [pay.toggleLabel, pay.listLabel, pay.itemLabel, pay.info.title, pay.info.p3]) {
       expect(text).toContain(detailPay.soon);
     }

@@ -366,6 +366,8 @@ export function templateToFormPatch(
     cities: [...(template.cities || [])],
     // 舊範本沒有這欄＝2（與新建預設相同）；0 照帶。
     lateCancelHours: normalizeLateCancelHours(template),
+    // 已有人數每場不同，範本不存、套用時回到 0。
+    presetCount: '0',
   };
 
   // 照 A setVal：空字串、null、undefined 不覆寫現有值。

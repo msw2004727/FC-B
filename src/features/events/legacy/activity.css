@@ -2950,3 +2950,9 @@ body.create-event-modal-open #modal-overlay {
 }
 #create-external-event-modal .ce-time-row input::-webkit-date-and-time-value { min-height: 1.5em; text-align: left; }
 #create-external-event-modal > .modal-actions { padding-bottom: calc(.75rem + env(safe-area-inset-bottom, 0px)); }
+
+/* B 自有：計量條「團主已約」橘色（站長 12-30），列表卡、詳情、團主活動卡共用。
+ * 和已報綠、團隊藍、候補紫在淺深色、常見色覺差異下都分得開。
+ * -mix／-mix-team：橘→綠、橘→藍漸層的中間色，避免混成髒灰。 */
+:root { --bar-preset: #C2410C; --bar-preset-mix: #B5820F; --bar-preset-mix-team: #BE3A6E; }
+[data-theme="dark"] { --bar-preset: #FB923C; --bar-preset-mix: #D9C862; --bar-preset-mix-team: #EE86A8; }

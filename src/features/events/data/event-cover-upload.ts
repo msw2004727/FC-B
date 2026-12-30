@@ -6,6 +6,9 @@ import type { EventImageVariants } from './event-create';
 export const DEFAULT_EVENT_COVER_URL =
   'https://toosterx.com/LOGO/Nocoverimage%20set.png';
 
+/** 新建活動沒上傳圖片時用的封面（站長 12-30 附圖，8:3）。俱樂部與舊活動仍用上面那張。 */
+export const NEW_EVENT_COVER_PATH = '/LOGO/event-default-cover.jpg';
+
 /** 照 A _uploadImage：依 bucket 順序上傳，全部失敗時提示並回 null。 */
 export async function uploadImageDataUrl(
   dataUrl: string,
@@ -169,5 +172,5 @@ export function pickEventImage(
  * 刻意偏離 A：不用 document.baseURI，避免 next 子網域收掉後壞圖。
  */
 export function resolveEventCoverImage(image: string): string {
-  return image.trim() || DEFAULT_EVENT_COVER_URL;
+  return image.trim() || `https://toosterx.com${NEW_EVENT_COVER_PATH}`;
 }

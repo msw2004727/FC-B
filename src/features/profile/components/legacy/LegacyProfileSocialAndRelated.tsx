@@ -347,9 +347,10 @@ export function RelatedActivityCardRow({
             <span class={`tl-event-status ${statusConf.css}`}>{lt(statusConf.label)}</span>
             <CapacityTag
               model={capModel}
-              srText={capModel.max > 0
+              srText={(capModel.max > 0
                 ? t('events.listCard.barConfirmed', { confirmed: capModel.confirmed, max: capModel.max })
-                : t('events.listCard.barConfirmedNoMax', { confirmed: capModel.confirmed })}
+                : t('events.listCard.barConfirmedNoMax', { confirmed: capModel.confirmed }))
+                + (capModel.preset ? `${t('events.listCard.barSeparator')}${lt('含團主已約 {n} 人', undefined, { n: capModel.preset })}` : '')}
             />
           </div>
         ) : (

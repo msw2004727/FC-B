@@ -203,6 +203,8 @@ describe('buildTemplateFromForm', () => {
     const state = {
       ...createDefaultFormState(),
       title: ' 活動 ',
+      region: '中部',
+      cities: ['台中市', '苗栗縣', '彰化縣', '南投縣', '雲林縣'],
       location: ' 球場 ',
       notes: ' 注意 ',
       dateVal: '2026-12-01',

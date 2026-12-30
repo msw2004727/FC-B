@@ -29,7 +29,7 @@ import type { ViewerView } from '@/features/profile/data/viewer';
 
 import { loadEventNotifyRecipientUids } from './event-change-notify';
 import { operateContextFromViewer } from './event-create-context';
-import { roleLabelOf } from './event-form-model';
+import { isCourseLinkedLifecycleLocked, roleLabelOf } from './event-form-model';
 import { loadEventRegistrations } from './event-detail';
 import { canCancelOwnActivity, canReopenOrRelistActivity } from './operate-permissions';
 import { isEventTrulyFull } from './participant-stats';
@@ -63,28 +63,8 @@ export interface LifecycleInput {
 
 // ── 課程連結守衛（A `_isCourseLinkedEventLifecycleLocked`） ──
 
-type EventLifecycleFields = EventDoc & {
-  courseLinked?: unknown;
-  courseLinkId?: unknown;
-  courseLinkSource?: unknown;
-  source?: unknown;
-};
-
-/**
- * A `_isCourseLinkedEventLifecycleLocked`：任一條件成立即 true。
- * 注意：A 尚有一個 `this._isCourseLinkedEvent?.(eventRecord)` fallback，未在附件中提供，
- * 依「不發明」原則不移植（上面的三條件已涵蓋附件所述規則）。
- */
-export function isCourseLinkedLifecycleLocked(event: EventDoc | null | undefined): boolean {
-  if (!event) return false;
-  const e = event as EventLifecycleFields;
-  const source = String(e.courseLinkSource || e.source || '').trim();
-  return (
-    e.courseLinked === true
-    || String(e.courseLinkId || '').trim() !== ''
-    || source === 'eduCourseLesson'
-  );
-}
+// 本體在 event-form-model.ts（活動表單也要用；表單從這裡匯入會多帶整份生命週期程式）。
+export { isCourseLinkedLifecycleLocked };
 
 /** A 重開／上架前的判斷 `startDate && startDate <= new Date()`；UI 先用它決定是否顯示提示。 */
 export function isEventStartPassed(event: EventDoc, now: Date = new Date()): boolean {

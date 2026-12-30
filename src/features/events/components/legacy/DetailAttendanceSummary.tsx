@@ -25,6 +25,8 @@ export interface DetailAttendanceSummaryProps {
   confirmedCount: number;
   waitlistCount: number;
   max: number;
+  /** 有團主已約好的人時名單只寫人數：平台名額和報名卡的總人數不同，並列會看不懂。 */
+  hideMax?: boolean;
   canManage: boolean;
   canViewRecords: boolean;
   disabled?: boolean;
@@ -197,6 +199,7 @@ function LegacyAttendanceSummary({
   confirmedCount,
   waitlistCount,
   max,
+  hideMax,
   canManage,
   canViewRecords,
   disabled = false,
@@ -228,7 +231,7 @@ function LegacyAttendanceSummary({
           {title}
         </div>
         <span style="font-size:.9rem;font-weight:700;color:var(--text-primary);font-variant-numeric:tabular-nums;white-space:nowrap;">
-          {`${Math.max(0, confirmedCount)}/${Math.max(0, max)}`}
+          {hideMax ? Math.max(0, confirmedCount) : `${Math.max(0, confirmedCount)}/${Math.max(0, max)}`}
         </span>
         {waitlistCount > 0 && (
           <span style="font-size:.78rem;color:var(--text-secondary);background:var(--bg-elevated, var(--bg-card));border-radius:999px;padding:.1rem .45rem;white-space:nowrap;">
@@ -288,6 +291,7 @@ function RosterSlab({
   confirmedCount,
   waitlistCount,
   max,
+  hideMax,
   disabled = false,
   onOpen,
   onPrefetch,
@@ -396,7 +400,7 @@ function RosterSlab({
   const children: JSX.Element[] = [
     <span key="name" id={nameId} class="detail-attendance-slab__sr">{ft('detail.attendance.viewRoster')}</span>,
     <span key="desc" id={descId} class="detail-attendance-slab__sr">{described}</span>,
-    <span key="count-text" class="detail-attendance-slab__sr">{`${confirmed}/${capacity}`}</span>,
+    <span key="count-text" class="detail-attendance-slab__sr">{hideMax ? confirmed : `${confirmed}/${capacity}`}</span>,
     <span
       key="title"
       ref={titleRef}
@@ -404,7 +408,7 @@ function RosterSlab({
       style={plan.hideTitle ? 'display:none' : undefined}
     >{ft('detail.attendance.rosterTitle')}</span>,
     <span key="confirmed" ref={confirmedStackRef} class="detail-attendance-slab__stack">{avatarNodes(confirmedPeople, plan.confirmed, plan.step, roles, genderOf)}</span>,
-    <span key="confirmed-count" class="detail-attendance-slab__count">{confirmed}<small>/{capacity}</small></span>,
+    <span key="confirmed-count" class="detail-attendance-slab__count">{confirmed}{!hideMax && <small>/{capacity}</small>}</span>,
   ];
   if (waiting > 0) {
     children.push(

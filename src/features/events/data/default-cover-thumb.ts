@@ -3,8 +3,11 @@
 // 只換顯示來源、不改任何資料；詳情頁、首頁下一場活動、俱樂部封面等大尺寸位置不用這支。
 // `?no-inline`：不內嵌進列表卡 JS（避免列表卡分塊變胖、延後所有卡片出現），改成獨立檔平行載入。
 import defaultCoverThumbUrl from '../assets/default-cover-thumb.webp?no-inline';
+import newCoverThumbUrl from '../assets/event-default-cover-thumb.webp?no-inline';
 
 const DEFAULT_COVER_PATH_SUFFIX = '/LOGO/Nocoverimage set.png';
+/** 12-30 起新建活動的預設封面（同 event-cover-upload.ts NEW_EVENT_COVER_PATH）：網址由新站自己寫入，寫法固定，直接比對結尾。 */
+const NEW_COVER_PATH = '/LOGO/event-default-cover.jpg';
 
 /**
  * 是否為預設封面網址。涵蓋資料可能出現的寫法：
@@ -36,6 +39,7 @@ export function isDefaultEventCoverUrl(url: unknown): boolean {
 
 /** 列表縮圖要用的網址：預設封面換成小圖，其他原樣回傳。 */
 export function listThumbSrc(url: string): string {
+  if (url.endsWith(NEW_COVER_PATH)) return newCoverThumbUrl;
   return isDefaultEventCoverUrl(url) ? defaultCoverThumbUrl : url;
 }
 

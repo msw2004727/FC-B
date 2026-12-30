@@ -876,6 +876,68 @@ describe('HomeBannerCarousel 循環滑動（站長 12-30）', () => {
     }
   });
 
+  it('每一張都會送出動畫結束：只結算一次，接著按下拖曳或換張都不受多出來的影響', async () => {
+    const { container: c } = show(3);
+    const ends = (): Promise<void> => act(async () => { for (const el of slides(c)) fireEvent.transitionEnd(el, { bubbles: true }); });
+    await advance(8000);
+    await ends();
+    expect(visible(c)).toEqual([1]);
+    expect(track(c).style.transition).toBe('none');
+    // 拖到一半才來的不可把圖拉回去
+    await touch(c, 'touchStart', 150);
+    await touch(c, 'touchMove', 30);
+    await ends();
+    expect(visible(c)).toEqual([1, 2]);
+    await touch(c, 'touchEnd');
+    await ends();
+    expect(visible(c)).toEqual([2]);
+  });
+
+  it('動畫中再按下：停在目的那張，可以接著滑', async () => {
+    const { container: c } = show(3);
+    await advance(8000); // 動畫中，還沒結束
+    await touch(c, 'touchStart', 150);
+    expect(visible(c)).toEqual([1]);
+    await touch(c, 'touchMove', 30);
+    await touch(c, 'touchEnd');
+    expect(visible(c)).toEqual([2]);
+  });
+
+  it('兩張時從最右一次甩到最左（中間沒有其他移動事件）：不可變空白', async () => {
+    const { container: c } = show(2);
+    await mouse(slides(c)[0] as HTMLElement, 'mouseDown', 300);
+    await mouse(window, 'mouseMove', 900);
+    expect(visible(c)).toEqual([1]);
+    await mouse(window, 'mouseMove', -300);
+    expect(visible(c)).toEqual([1]);
+    await mouse(window, 'mouseUp', -300, 0);
+    expect(visible(c)).toEqual([1]);
+  });
+
+  it('動畫中點圓點又跨過接縫：關掉的動畫要開回來，之後換張照樣有動畫', async () => {
+    const { container: c } = show(3);
+    await act(async () => { fireEvent.click(c.querySelectorAll('.banner-dot')[2] as HTMLElement); });
+    for (let k = 0; k < 4; k += 1) { // 一直沒收到動畫結束
+      await advance(8000);
+      expect(visible(c)).toEqual([k % 3]);
+      expect(track(c).style.transition).toBe('');
+    }
+  });
+
+  it.each([2, 3])('%i 張：換位的那張先無動畫歸位再滑入，不橫越畫面', async (n) => {
+    const { container: c } = show(n);
+    const seen: string[] = [];
+    const t = track(c);
+    Object.defineProperty(t, 'offsetWidth', { configurable: true, get: () => { seen.push(`${t.style.transition}|${slides(c).map((el, i) => left(el, i)).join()}`); return 300; } });
+    for (let k = 1; k < n; k += 1) { await advance(8000); await end(c); }
+    seen.length = 0;
+    await advance(8000); // 最後一張 → 第一張
+    // 量寬度（強制套用）那一刻：動畫已關、第一張已在右邊等著，最後一張還在原位
+    expect(seen).toEqual([`none|${n === 2 ? '1,0' : '1,-1,0'}`]);
+    expect(t.style.transition).toBe('');
+    expect(visible(c)).toEqual([0]);
+  });
+
   it('touchcancel：拖過門檻也回原本那張，不開連結，之後照常恢復輪播', async () => {
     const { container: c } = show(3);
     await touch(c, 'touchStart', 150);

@@ -1,5 +1,7 @@
 import type { JSX } from 'preact';
 import { useEventFormT } from '../event-form/form-i18n';
+import { presetCountOf } from '../../data/participant-stats';
+import { PresetRosterNote } from './PresetRosterNote';
 import { DetailAttendanceSummary } from './DetailAttendanceSummary';
 import {
   guestEventPeople,
@@ -71,6 +73,7 @@ export function GuestRosterSections({
               confirmedCount={confirmedCount}
               waitlistCount={waitlistCount}
               max={max}
+              hideMax={presetCountOf(event) > 0}
               canManage={false}
               canViewRecords={false}
               onOpen={onExpand}
@@ -87,6 +90,7 @@ export function GuestRosterSections({
             <GuestCapsuleList people={confirmedPeople} onOpenProfile={onOpenProfile} />
           )}
         </div>
+        <PresetRosterNote event={event} />
       </div>
       <div class="detail-section" id="detail-unreg-section" style="display:none">
         <div id="detail-unreg-table" />

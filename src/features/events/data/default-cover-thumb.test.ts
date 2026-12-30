@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_EVENT_COVER_URL } from './event-cover-upload';
+import { DEFAULT_EVENT_COVER_URL, resolveEventCoverImage } from './event-cover-upload';
 import { isDefaultEventCoverUrl, listThumbCandidates, listThumbSrc } from './default-cover-thumb';
 
 describe('isDefaultEventCoverUrl：預設封面網址各種寫法', () => {
@@ -59,6 +59,16 @@ describe('listThumbSrc', () => {
     expect(thumb).toContain('default-cover-thumb');
     const other = 'https://firebasestorage.googleapis.com/v0/b/x/o/a.jpg';
     expect(listThumbSrc(other)).toBe(other);
+  });
+});
+
+describe('12-30 新預設封面', () => {
+  it('列表用新小圖；不算舊預設圖；俱樂部的舊圖仍換舊小圖', () => {
+    const url = resolveEventCoverImage('');
+    expect(listThumbSrc(url)).toContain('event-default-cover-thumb');
+    expect(listThumbCandidates(url, undefined)[0]).toContain('event-default-cover-thumb');
+    expect(isDefaultEventCoverUrl(url)).toBe(false);
+    expect(listThumbSrc(DEFAULT_EVENT_COVER_URL)).not.toContain('event-default-cover-thumb');
   });
 });
 

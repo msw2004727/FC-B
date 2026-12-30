@@ -65,7 +65,7 @@ vi.mock('../data/event-detail', () => ({
 vi.mock('../data/viewer-registrations', () => ({
   loadViewerRegistrations: mocks.loadHistory,
 }));
-vi.mock('../data/visibility', () => ({ isEventVisibleToUser: () => true }));
+vi.mock('../data/visibility', async (importOriginal) => ({ ...(await importOriginal<object>()), isEventVisibleToUser: () => true }));
 vi.mock('../data/event-create-context', () => ({
   operateContextFromViewer: (viewer: { uid: string | null }) => ({
     uid: viewer.uid,

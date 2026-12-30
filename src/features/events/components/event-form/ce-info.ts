@@ -1,6 +1,7 @@
 /**
  * A `event-create.js` `_ceInfoData` 原文（建立活動表單每欄「?」說明），逐字照搬（T-013）。
  * body 是 A 的靜態 HTML，只能由 CeInfoDialog 以 dangerouslySetInnerHTML 輸出這裡的常數。
+ * 「預計開放名額」（max）的說明改放表單字典（七語），不在這裡。
  */
 
 export type CeInfoKey =
@@ -28,7 +29,7 @@ export type CeInfoKey =
   | 'teamSplit'
   | 'saveTemplate';
 
-export const CE_INFO: Readonly<Record<CeInfoKey, { title: string; body: string }>> = {
+export const CE_INFO: Readonly<Record<Exclude<CeInfoKey, 'max'>, { title: string; body: string }>> = {
   template: {
     title: "從範本建立",
     body: "載入之前儲存的活動設定，快速填入所有欄位。載入後仍可修改任何內容。",
@@ -61,10 +62,6 @@ export const CE_INFO: Readonly<Record<CeInfoKey, { title: string; body: string }
   fee: {
     title: "費用",
     body: "開啟後輸入每人費用（新台幣）。金額會顯示在活動詳情頁，方便參加者提前準備。<p style=\"margin:.3rem 0 0;color:var(--text-muted);font-size:.8rem\">關閉 = 免費活動。</p>",
-  },
-  max: {
-    title: "人數上限",
-    body: "設定最多可報名的人數。額滿後新報名者自動進入<b>候補名單</b>，有人取消時系統依報名順序自動遞補。",
   },
   // B 新增（非 A 原文；FC 計畫書 team-reservation-auto-release §3.3）。
   teamReservationRelease: {
@@ -118,7 +115,7 @@ export const CE_INFO: Readonly<Record<CeInfoKey, { title: string; body: string }
   },
   teamSplit: {
     title: "分隊功能（色衣分組）",
-    body: "開啟後系統會在報名流程中加入<b>隊伍分配機制</b>，讓參加者到場前就知道自己穿什麼顏色背心。<p style=\"margin:.5rem 0 .2rem;font-weight:600\">三種模式</p><b>隨機分配</b> — 報名時系統自動平衡分配，適合彼此不認識的揪團。<br><b>自選隊伍</b> — 報名時用戶自己挑隊，適合朋友約好要同隊。<br><b>主辦分配</b> — 報名時不分隊，由主辦在報名名單手動安排。<p style=\"margin:.5rem 0 .2rem;font-weight:600\">隊伍數量</p>支援 2～4 隊，預設 2 隊（紅 vs 藍）。每隊以字母 A/B/C/D 加顏色識別，色盲用戶可透過字母辨別。<div style=\"margin:.6rem 0 .3rem;padding:.55rem .7rem;border:1.5px solid var(--accent);border-radius:8px\"><div style=\"font-size:.8rem;font-weight:700;color:var(--accent);margin-bottom:.3rem\">✅ 均分上限</div><div style=\"font-size:.75rem;margin-bottom:.35rem\">勾選後系統自動計算每隊人數上限，避免隊伍人數嚴重失衡。</div><div style=\"font-size:.75rem;font-weight:600;margin-bottom:.15rem\">計算方式</div><div style=\"font-size:.75rem;color:var(--text-secondary);margin-bottom:.3rem\">每隊上限 = 活動人數上限 ÷ 隊伍數（<b>無條件進位</b>）</div><div style=\"font-size:.75rem;font-weight:600;margin-bottom:.15rem\">範例</div><div style=\"font-size:.75rem;color:var(--text-secondary);margin-bottom:.25rem\">• 20 人活動 ÷ 2 隊 → 每隊上限 <b>10 人</b><br>• 20 人活動 ÷ 3 隊 → 每隊上限 <b>7 人</b><br><span style=\"padding-left:1rem;font-size:.7rem\">（20÷3=6.67 進位）</span><br>• 15 人活動 ÷ 4 隊 → 每隊上限 <b>4 人</b><br><span style=\"padding-left:1rem;font-size:.7rem\">（15÷4=3.75 進位）</span></div><div style=\"font-size:.72rem;color:var(--text-muted)\">自選模式：滿隊後無法再選該隊<br>隨機模式：系統自動平衡分配</div></div><p style=\"margin:.5rem 0 .2rem;font-weight:600\">鎖定時間（僅自選模式）</p>活動開始前 N 小時鎖定，用戶不能再更改隊伍。主辦隨時可調。<p style=\"margin:.5rem 0 .2rem;font-weight:600\">夥伴</p>夥伴預設跟主報名人同隊，不需額外操作。<p style=\"margin:.5rem 0 .2rem;font-weight:600\">管理操作</p>主辦/委託人可在活動詳情頁使用三個批次按鈕：<br>• <b>隨機</b> — 全部重新洗牌分隊<br>• <b>補齊</b> — 只分配還沒有隊的人<br>• <b>重置</b> — 清除所有隊伍分配<p style=\"margin:.4rem 0 0;color:var(--text-muted);font-size:.8rem\">不管選哪種模式，主辦隨時可在報名名單點擊色衣圖示手動調整。未開啟分隊的活動一切與現在完全相同。</p>",
+    body: "開啟後系統會在報名流程中加入<b>隊伍分配機制</b>，讓參加者到場前就知道自己穿什麼顏色背心。<p style=\"margin:.5rem 0 .2rem;font-weight:600\">三種模式</p><b>隨機分配</b> — 報名時系統自動平衡分配，適合彼此不認識的揪團。<br><b>自選隊伍</b> — 報名時用戶自己挑隊，適合朋友約好要同隊。<br><b>主辦分配</b> — 報名時不分隊，由主辦在報名名單手動安排。<p style=\"margin:.5rem 0 .2rem;font-weight:600\">隊伍數量</p>支援 2～4 隊，預設 2 隊（紅 vs 藍）。每隊以字母 A/B/C/D 加顏色識別，色盲用戶可透過字母辨別。<div style=\"margin:.6rem 0 .3rem;padding:.55rem .7rem;border:1.5px solid var(--accent);border-radius:8px\"><div style=\"font-size:.8rem;font-weight:700;color:var(--accent);margin-bottom:.3rem\">✅ 均分上限</div><div style=\"font-size:.75rem;margin-bottom:.35rem\">勾選後系統自動計算每隊人數上限，避免隊伍人數嚴重失衡。</div><div style=\"font-size:.75rem;font-weight:600;margin-bottom:.15rem\">計算方式</div><div style=\"font-size:.75rem;color:var(--text-secondary);margin-bottom:.3rem\">每隊上限 = 預計開放名額 ÷ 隊伍數（<b>無條件進位</b>）</div><div style=\"font-size:.75rem;font-weight:600;margin-bottom:.15rem\">範例</div><div style=\"font-size:.75rem;color:var(--text-secondary);margin-bottom:.25rem\">• 20 人活動 ÷ 2 隊 → 每隊上限 <b>10 人</b><br>• 20 人活動 ÷ 3 隊 → 每隊上限 <b>7 人</b><br><span style=\"padding-left:1rem;font-size:.7rem\">（20÷3=6.67 進位）</span><br>• 15 人活動 ÷ 4 隊 → 每隊上限 <b>4 人</b><br><span style=\"padding-left:1rem;font-size:.7rem\">（15÷4=3.75 進位）</span></div><div style=\"font-size:.72rem;color:var(--text-muted)\">自選模式：滿隊後無法再選該隊<br>隨機模式：系統自動平衡分配</div></div><p style=\"margin:.5rem 0 .2rem;font-weight:600\">鎖定時間（僅自選模式）</p>活動開始前 N 小時鎖定，用戶不能再更改隊伍。主辦隨時可調。<p style=\"margin:.5rem 0 .2rem;font-weight:600\">夥伴</p>夥伴預設跟主報名人同隊，不需額外操作。<p style=\"margin:.5rem 0 .2rem;font-weight:600\">管理操作</p>主辦/委託人可在活動詳情頁使用三個批次按鈕：<br>• <b>隨機</b> — 全部重新洗牌分隊<br>• <b>補齊</b> — 只分配還沒有隊的人<br>• <b>重置</b> — 清除所有隊伍分配<p style=\"margin:.4rem 0 0;color:var(--text-muted);font-size:.8rem\">不管選哪種模式，主辦隨時可在報名名單點擊色衣圖示手動調整。未開啟分隊的活動一切與現在完全相同。</p>",
   },
   saveTemplate: {
     title: "儲存為範本",

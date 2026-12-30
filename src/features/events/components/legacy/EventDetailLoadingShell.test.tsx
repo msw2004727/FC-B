@@ -16,7 +16,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@/data/auth', () => ({ getLastKnownAuthUid: mocks.authUid }));
 vi.mock('../../data/events-snapshot-cache', () => ({ readEventsSnapshot: mocks.read }));
-vi.mock('../../data/visibility', () => ({ isEventVisibleToUser: mocks.visible }));
+vi.mock('../../data/visibility', async (importOriginal) => ({ ...(await importOriginal<object>()), isEventVisibleToUser: mocks.visible }));
 vi.mock('@/ui/Toast', () => ({ toast: { show: mocks.toast } }));
 vi.mock('@/i18n/i18n', async (o) => ({
   ...(await o<typeof import('@/i18n/i18n')>()),

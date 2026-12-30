@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import { TeamDetailWeekStrip } from './TeamDetailWeekStrip';
 import { BusySpinner } from '@/ui/BusySpinner';
 import { openHttpAnchor } from '@/core/open-external';
-import { t as translate, useT } from '@/i18n/i18n';
+import { lt, t as translate, useT } from '@/i18n/i18n';
 import { effectiveEventStatus } from '@/features/events/data/my-activities-model';
 import { buildCapacityTagModel } from '@/features/events/data/capacity-tag';
 import { CapacityTag } from '@/features/events/components/legacy/CapacityTag';
@@ -138,6 +138,7 @@ export function renderEventRows(
           ? (capModel.max > 0
             ? translate('events.listCard.barConfirmed', { confirmed: capModel.confirmed, max: capModel.max })
             : translate('events.listCard.barConfirmedNoMax', { confirmed: capModel.confirmed }))
+            + (capModel.preset ? `${translate('events.listCard.barSeparator')}${lt('含團主已約 {n} 人', undefined, { n: capModel.preset })}` : '')
           : '';
         const image = getEventCoverImage(e);
         // C1（R-UI-027）：原本「時間 · 地點 · 人數」一行在 375px 會被折行；改在語意斷點分兩行：

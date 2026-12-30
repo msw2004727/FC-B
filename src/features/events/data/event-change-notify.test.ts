@@ -336,3 +336,16 @@ describe('notifyEventChanged 的 App 推播欄位', () => {
     expect(await send()).not.toHaveProperty('eventChanges');
   });
 });
+
+describe('去重鍵與已有人數', () => {
+  const key = (x: object) => getEventChangeNotificationDedupeKey('e-1', 'U1', { title: 'T', max: 8, ...x });
+
+  it('沒有已有人數（缺欄、0、壞值）時鍵逐字不變', () => {
+    expect(key({})).toBe('event_changed:e-1:U1:1bchsj4');
+    for (const presetCount of [0, null, -1, 'x']) expect(key({ presetCount })).toBe(key({}));
+  });
+
+  it('大於 0 時鍵尾加人數：平台名額剛好不變也分得開', () => {
+    expect(key({ presetCount: 16 })).toBe(`${key({})}:p16`);
+  });
+});

@@ -71,12 +71,9 @@ describe('EventFormAddons', () => {
 
   it('各加值開關關→開先 guardAddon，回 false 不 onPatch、回 true 才 onPatch；開→關不問', () => {
     const toggles: ReadonlyArray<{ id: string; patch: Partial<EventFormAddonState> }> = [
-      { id: 'ce-fee-enabled', patch: { feeEnabled: true, fee: '0' } },
       { id: 'ce-team-only', patch: { teamOnly: true } },
       { id: 'ce-gender-restriction-enabled', patch: { genderRestrictionEnabled: true } },
-      { id: 'ce-private-event', patch: { privateEvent: true } },
       { id: 'ce-team-split-enabled', patch: { teamSplitEnabled: true } },
-      { id: 'ce-social-links-enabled', patch: { socialLinksEnabled: true, socialLinkInputs: [''] } },
       // 站長 11-30：早鳥報名鎖定不能打開，移到下方「早鳥鎖定」專用測試（開→關仍照這裡的規則：不問 guardAddon）。
       { id: 'ce-gps-enabled', patch: { gpsEnabled: true } },
     ];
@@ -111,11 +108,11 @@ describe('EventFormAddons', () => {
   it('守門拒絕時開關畫面維持未勾（PM 補測：瀏覽器 change 已切換 DOM，需拉回）', () => {
     const rendered = renderAddons(baseState());
     rendered.guardAddon.mockReturnValue(false);
-    const fee = rendered.container.querySelector<HTMLInputElement>('#ce-fee-enabled')!;
-    fee.checked = true;
-    fireEvent.change(fee);
+    const gps = rendered.container.querySelector<HTMLInputElement>('#ce-gps-enabled')!;
+    gps.checked = true;
+    fireEvent.change(gps);
     expect(rendered.onPatch).not.toHaveBeenCalled();
-    expect(fee.checked).toBe(false);
+    expect(gps.checked).toBe(false);
   });
 
   it('iPhone App 內不顯示 5 個預留佔位，已開放的項目都在', () => {
@@ -126,7 +123,7 @@ describe('EventFormAddons', () => {
     try {
       const { container } = renderAddons(baseState());
       expect(container.querySelectorAll('.ce-value-reserved')).toHaveLength(0);
-      expect(open).toBeGreaterThan(5);
+      expect(open).toBe(5); // 早鳥、俱樂部、性別、分隊、GPS（費用、私密、社群 12-30 移出）
       expect(container.querySelectorAll('.ce-value-item')).toHaveLength(open);
     } finally {
       ua.mockRestore();
@@ -210,29 +207,6 @@ describe('EventFormAddons', () => {
     rendered.rerender(<EventFormAddons {...rendered.props} state={nextState} />);
     const after = rendered.container.querySelector<HTMLDivElement>('#ce-team-split-lock-wrap');
     expect(after?.style.display).toBe('');
-  });
-
-  it('社群連結最多 5 列，只剩一列時移除停用', () => {
-    const five = renderAddons(baseState({
-      socialLinksEnabled: true,
-      socialLinkInputs: ['a', 'b', 'c', 'd', 'e'],
-    }));
-    expect(five.container.querySelectorAll('.ce-social-link-row')).toHaveLength(5);
-    const add = five.container.querySelector<HTMLButtonElement>('#ce-social-links-add');
-    expect(add?.disabled).toBe(true);
-    const removes = five.container.querySelectorAll<HTMLButtonElement>('.ce-social-link-remove');
-    expect(removes).toHaveLength(5);
-    removes.forEach((button) => {
-      expect(button.disabled).toBe(false);
-    });
-    cleanup();
-
-    const one = renderAddons(baseState({
-      socialLinksEnabled: true,
-      socialLinkInputs: ['a'],
-    }));
-    const remove = one.container.querySelector<HTMLButtonElement>('.ce-social-link-remove');
-    expect(remove?.disabled).toBe(true);
   });
 
   // 測試同步更新（站長 11-30 早鳥鎖定）：原「早鳥積分 blur 時夾到 10～500」——鎖定後積分欄不再顯示、不能改，

@@ -19,6 +19,7 @@ import { sendTemplateNotification } from '@/data/notify';
 import { registrations } from '@/data/paths';
 
 import type { RegistrationDoc } from './types';
+import { presetCountOf } from './visibility';
 
 // ── 通知欄位集合（照 A `_EVENT_CHANGE_NOTIFY_FIELDS`） ──
 
@@ -125,7 +126,7 @@ export function hashEventChangeNotifyString(text: string): string {
   return (hash >>> 0).toString(36);
 }
 
-/** A `_getEventChangeNotificationDedupeKey`。 */
+/** A `_getEventChangeNotificationDedupeKey`；有已有人數時鍵尾加人數（總人數變了但平台名額剛好相同也分得開），沒有時逐字不變。 */
 export function getEventChangeNotificationDedupeKey(
   eventId: string,
   uid: string,
@@ -133,7 +134,8 @@ export function getEventChangeNotificationDedupeKey(
 ): string {
   const snapshot = getEventChangeNotifySnapshot(eventData);
   const hash = hashEventChangeNotifyString(JSON.stringify(snapshot));
-  return `event_changed:${String(eventId || '').trim()}:${String(uid || '').trim()}:${hash}`;
+  const preset = presetCountOf(eventData);
+  return `event_changed:${String(eventId || '').trim()}:${String(uid || '').trim()}:${hash}${preset > 0 ? `:p${preset}` : ''}`;
 }
 
 export type EventScheduleChange = 'time' | 'location';
