@@ -64,6 +64,7 @@ describe('橫幅網頁', () => {
   it.each([
     ['讀取失敗', () => { h.sdkOk = false; }],
     ['離線只有空的快取', () => { h.banners = []; h.fromCache = true; }],
+    ['離線快取只有別張橫幅', () => { h.banners = [row({ id: 'ban2', _docId: 'ban2' })]; h.fromCache = true; }],
   ])('%s：顯示載入失敗，可以重試', async (_name, setup) => {
     setup();
     const { container, findByText } = render(<BannerWebPage />);

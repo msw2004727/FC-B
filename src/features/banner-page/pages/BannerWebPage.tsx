@@ -15,13 +15,14 @@ import { bannerInApp, loadInAppHosts } from '../data/hosts';
 type State = { kind: 'loading' } | { kind: 'gone' } | { kind: 'failed' } | { kind: 'frame' | 'external'; url: string; title: string };
 
 /** 先走和首頁冷啟動同一支的 REST（4 秒上限），不必等資料庫 SDK；讀不到才退回 SDK。兩邊都讀不到回 null。 */
-async function readBanners(): Promise<BannerDoc[] | null> {
+async function readBanners(id: string): Promise<BannerDoc[] | null> {
   // 與首頁同一個條件（banners-rest-guard）：模擬器、本機網址不直接連正式資料庫。
   const viaRest = shouldUseEmulator() || isLocalOrPrivateHostname(location.hostname) ? null : await fetchBannersViaRest();
   if (viaRest) return viaRest;
   let fresh = false;
   const banners = await loadActiveBanners({ onResult: (meta) => { fresh = meta.fromCache === false; } });
-  return fresh || banners.length ? banners : null;
+  // 只拿到舊快取、裡面又沒有這一張：不能斷定找不到，當成讀取失敗讓人重試。
+  return fresh || banners.some((b) => b._docId === id) ? banners : null;
 }
 
 /** 橫幅的外部網頁。代號查不到、下架、改過連結、網站不在清單，都不會內嵌。 */
@@ -37,7 +38,7 @@ export default function BannerWebPage(): JSX.Element {
   useEffect(() => {
     let alive = true;
     setState({ kind: 'loading' });
-    Promise.all([readBanners(), loadInAppHosts()]).then(([banners, hosts]) => {
+    Promise.all([readBanners(id), loadInAppHosts()]).then(([banners, hosts]) => {
       if (!alive) return;
       if (!banners) return setState({ kind: 'failed' });
       const banner = banners.find((b) => b._docId === id);
