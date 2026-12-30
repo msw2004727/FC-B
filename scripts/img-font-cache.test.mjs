@@ -14,7 +14,8 @@ describe('SPEED-1-7 /img 與 /fonts 短快取', () => {
       expect(block).toContain('Cache-Control: public, max-age=86400, stale-while-revalidate=86400');
       expect(block).not.toContain('immutable');
     }
-    expect(config).toContain('enabled ? [...INTERNAL_TEST_HEADERS, ...COMMON_HEADERS] : COMMON_HEADERS');
+    // 內測段（或只有 /*）在前、共同段在後：後面的規則才蓋得過 /* 的 no-cache。
+    expect(config).toContain("const lines = [...(enabled ? INTERNAL_TEST_HEADERS : ['/*']), `  Content-Security-Policy: ${FRAME_POLICY}`, ...COMMON_HEADERS];");
   });
 });
 
