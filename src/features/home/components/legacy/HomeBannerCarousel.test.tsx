@@ -49,6 +49,12 @@ function norm(css: string): string {
   el.style.cssText = css;
   return el.getAttribute('style') ?? '';
 }
+/** 只看外觀：拿掉每張自己的位置（transform），其餘樣式逐字比對。 */
+const lookOf = (el: HTMLElement | undefined): string => {
+  const copy = (el as HTMLElement).cloneNode() as HTMLElement;
+  copy.style.transform = '';
+  return copy.getAttribute('style') ?? '';
+};
 const bgOf = (u: string): string => norm(`background-image:url("${u}");background-size:cover;background-position:center;`);
 const preloadLinks = (): HTMLLinkElement[] =>
   Array.from(document.head.querySelectorAll<HTMLLinkElement>('link[rel="preload"][as="image"]'));
@@ -170,7 +176,7 @@ describe('HomeBannerCarousel 載入策略', () => {
     const first = slides(container)[0] as HTMLElement;
     expect(stateOf(first)).toBe('timeout');
     expect(first.classList.contains('banner-slide--loading')).toBe(false);
-    expect(first.getAttribute('style')).toBe(bgOf(u1)); // 逾時後直接設背景圖（邊載邊顯示），和原本一致
+    expect(lookOf(first)).toBe(bgOf(u1)); // 逾時後直接設背景圖（邊載邊顯示），和原本一致
     expect(requested).toEqual([u1]);
 
     await load(u1);
@@ -181,23 +187,22 @@ describe('HomeBannerCarousel 載入策略', () => {
   it('自動輪播逐次推進（每次都等該次的 effect 跑完再看請求）：輪到哪一張才載哪一張；首圖逾時不會偷偷預取', async () => {
     const [u1, u2, u3] = urls(3) as [string, string, string];
     const { container } = renderCarousel([banner('a', u1), banner('b', u2), banner('c', u3)]);
-    const trackStyle = (): string => container.querySelector('#banner-track')?.getAttribute('style') ?? '';
+    const at = (): string[] => slides(container).map((x) => x.style.transform);
 
     await advance(7000);
     expect(stateOf(slides(container)[0])).toBe('timeout');
     expect(requested).toEqual([u1]); // 第一次輪播之前：首圖逾時不觸發下一張
 
     await advance(1000); // 8000 ms：輪播到第 2 張
-    expect(trackStyle()).toContain('translateX(-100%)');
+    expect(at()).toEqual(['translateX(-100%)', 'translateX(-100%)', 'translateX(-100%)']);
     expect(requested).toEqual([u1, u2]);
 
     await advance(8000); // 16000 ms：輪播到第 3 張
-    expect(trackStyle()).toContain('translateX(-200%)');
+    expect(at()).toEqual(['translateX(-200%)', 'translateX(-200%)', 'translateX(-200%)']);
     expect(requested).toEqual([u1, u2, u3]);
 
     await advance(8000); // 24000 ms：往同方向接回第 1 張（第 1 張被擺到第 4 個位置），沒有新的請求
-    expect(trackStyle()).toContain('translateX(-300%)');
-    expect(slides(container)[0]?.style.transform).toBe('translateX(300%)');
+    expect(at()[0]).toBe('translateX(0%)');
     expect(requested).toEqual([u1, u2, u3]);
   });
 
@@ -211,7 +216,7 @@ describe('HomeBannerCarousel 載入策略', () => {
     expect(requested).toEqual([u1]);
     const second = slides(container)[1] as HTMLElement;
     expect(stateOf(second)).toBe('loading');
-    expect(second.getAttribute('style') ?? '').toBe('');
+    expect(lookOf(second)).toBe('');
   });
 
   it('第一張載入失敗也算有結果：照常載下一張', async () => {
@@ -244,20 +249,20 @@ describe('HomeBannerCarousel 載入結果與畫面（與原本相同）', () => 
     let slide = slides(first.container)[0] as HTMLElement;
     expect(stateOf(slide)).toBe('loading');
     expect(slide.classList.contains('banner-slide--loading')).toBe(true);
-    expect(slide.getAttribute('style')).toBeNull();
+    expect(lookOf(slide)).toBe('');
 
     await load(u1);
     slide = slides(first.container)[0] as HTMLElement;
     expect(stateOf(slide)).toBe('done');
     expect(slide.className).toBe('banner-slide');
-    expect(slide.getAttribute('style')).toBe(bgOf(u1));
+    expect(lookOf(slide)).toBe(bgOf(u1));
     cleanup();
 
     // 紀錄語意：「這次開啟期間曾載入成功」→ 重新進來直接 done、不重載；之後網址是否失效不偵測（原本也沒有）
     const again = renderCarousel([banner('a', u1)]);
     slide = slides(again.container)[0] as HTMLElement;
     expect(stateOf(slide)).toBe('done');
-    expect(slide.getAttribute('style')).toBe(bgOf(u1));
+    expect(lookOf(slide)).toBe(bgOf(u1));
     await flush();
     expect(requested).toEqual([u1]);
   });
@@ -265,9 +270,9 @@ describe('HomeBannerCarousel 載入結果與畫面（與原本相同）', () => 
   it('有連結：cursor:pointer 接在背景圖之後（和原本的字串順序相同）', async () => {
     const [u1] = urls(1) as [string];
     const { container } = renderCarousel([banner('a', u1, { linkUrl: 'https://example.com/go' })]);
-    expect(slides(container)[0]?.getAttribute('style')).toBe(norm('cursor:pointer;'));
+    expect(lookOf(slides(container)[0])).toBe(norm('cursor:pointer;'));
     await load(u1);
-    expect(slides(container)[0]?.getAttribute('style')).toBe(norm(`background-image:url("${u1}");background-size:cover;background-position:center;cursor:pointer;`));
+    expect(lookOf(slides(container)[0])).toBe(norm(`background-image:url("${u1}");background-size:cover;background-position:center;cursor:pointer;`));
   });
 
   it('圖片載入失敗：維持原本畫面——取消壓暗、沒有新的佔位樣式（沒有漸層、底色、文字、子元素），只剩暗色遮罩透出頁面底色；之後重新進來會重新嘗試', async () => {
@@ -280,7 +285,7 @@ describe('HomeBannerCarousel 載入結果與畫面（與原本相同）', () => 
     const slide = slides(first.container)[0] as HTMLElement;
     expect(stateOf(slide)).toBe('failed');
     expect(slide.className).toBe('banner-slide'); // 沒有 --loading（不壓暗）、沒有 --failed 之類的新 class
-    expect(slide.getAttribute('style')).toBeNull(); // 沒有新的漸層／--bg-elevated 底色；壞網址的背景圖本來就什麼都不畫
+    expect(lookOf(slide)).toBe(''); // 沒有新的漸層／--bg-elevated 底色；壞網址的背景圖本來就什麼都不畫
     expect(slide.children).toHaveLength(0);
     expect(slide.textContent).toBe('');
     expect(first.container.querySelector('img')).toBeNull();
@@ -335,11 +340,11 @@ describe('HomeBannerCarousel 載入結果與畫面（與原本相同）', () => 
 
     const bad = renderCarousel([banner('b', u2)]);
     await advance(2000);
-    expect(slides(bad.container)[0]?.getAttribute('style')).toBe(bgOf(u2));
+    expect(lookOf(slides(bad.container)[0])).toBe(bgOf(u2));
     await fail(u2);
     const slide = slides(bad.container)[0] as HTMLElement;
     expect(stateOf(slide)).toBe('failed');
-    expect(slide.getAttribute('style') ?? '').toBe('');
+    expect(lookOf(slide)).toBe('');
   });
 
   it('網址含引號或反斜線時：preload 的 href 與 data-bg-src 都是原字串（背景圖的 CSS 跳脫沿用原本的運算式，解析後同一個網址；jsdom 無法往返解析跳脫後的 CSS，所以這裡只驗證 href）', async () => {
@@ -355,7 +360,7 @@ describe('HomeBannerCarousel 載入結果與畫面（與原本相同）', () => 
   it('底色漸層不合格（url、分號等）就用預設底色，不寫進 style（沒有圖片的橫幅）', () => {
     const evil = 'linear-gradient(red, blue); background-image:url(https://evil.example/x.png)';
     const plain = renderCarousel([banner('p', '', { gradient: evil })]);
-    const style = (slides(plain.container)[0] as HTMLElement).getAttribute('style') ?? '';
+    const style = lookOf((slides(plain.container)[0] as HTMLElement));
     expect(style).toContain('var(--bg-elevated)');
     expect(style).not.toContain('evil.example');
   });
@@ -450,7 +455,7 @@ describe('HomeBannerCarousel 載入工作的生命週期（退修 8）', () => {
     expect(stateOf(slides(container)[0])).toBe('timeout'); // 自己的逾時計時有建立
     await load(u, 1);
     expect(stateOf(slides(container)[0])).toBe('done');
-    expect(slides(container)[0]?.getAttribute('style')).toBe(bgOf(u));
+    expect(lookOf(slides(container)[0])).toBe(bgOf(u));
   });
 
   it('共用紀錄命中時同步本地狀態：別的畫面讓這張成功之後，清單才加進這張的畫面也拿得到 loaded（不會一直沒有背景圖）', async () => {
@@ -465,7 +470,7 @@ describe('HomeBannerCarousel 載入工作的生命週期（退修 8）', () => {
     await flush();
     const slideA = slides(y.container)[1] as HTMLElement;
     expect(stateOf(slideA)).toBe('done');
-    expect(slideA.getAttribute('style')).toBe(bgOf(a));
+    expect(lookOf(slideA)).toBe(bgOf(a));
     expect(requested.filter((u) => u === a)).toHaveLength(1); // 命中就不重載
   });
 
@@ -540,7 +545,7 @@ describe('HomeBannerCarousel 載入工作的生命週期（退修 8）', () => {
     await flush();
     const slide = slides(view.container)[0] as HTMLElement;
     expect(stateOf(slide)).toBe('loading');
-    expect(slide.getAttribute('style') ?? '').toBe('');
+    expect(lookOf(slide)).toBe('');
     await advance(2000); // 新工作自己的逾時
     expect(stateOf(slides(view.container)[0])).toBe('timeout');
   });
@@ -712,14 +717,16 @@ describe('HomeBannerCarousel：按鈕不等橫幅資料', () => {
 describe('HomeBannerCarousel 循環滑動（站長 12-30）', () => {
   const track = (c: HTMLElement): HTMLElement => c.querySelector('#banner-track') as HTMLElement;
   const pct = (el: HTMLElement): number => Number(/translateX\((-?[\d.e-]+)%\)/.exec(el.style.transform)?.[1] ?? 0);
-  /** 從左到右，畫面上看得到的是哪幾張（空位為 null）；靜止時只有一張。jsdom 沒有版面，寬度用元件的預設 300。 */
-  const visible = (c: HTMLElement): Array<number | null> => {
-    const view = -pct(track(c)) / 100;
-    const at = (place: number): number | null => {
-      const i = slides(c).findIndex((el, idx) => idx + pct(el) / 100 === place);
-      return i < 0 ? null : i;
-    };
-    return Number.isInteger(view) ? [at(view)] : [at(Math.floor(view)), at(Math.ceil(view))];
+  /** 第 idx 張離外框左緣幾張寬。 */
+  const left = (el: HTMLElement, idx: number): number => idx + pct(el) / 100;
+  /** 從左到右，畫面上看得到的是哪幾張；靜止時只有一張。jsdom 沒有版面，寬度用元件的預設 300。 */
+  const visible = (c: HTMLElement): number[] => {
+    expect(track(c).style.transform).toBe(''); // 軌道不動，只有各張在動
+    const at = slides(c).map((el, idx) => ({ idx, x: left(el, idx) })).filter(({ x }) => Math.abs(x) < 1 - 1e-9).sort((a, b) => a.x - b.x);
+    // 看得到的要剛好鋪滿：靜止一張在 0；拖曳中兩張相鄰，不露空白
+    if (at.length === 1) expect(at[0]?.x).toBeCloseTo(0);
+    else expect((at[1]?.x ?? 0) - (at[0]?.x ?? 0)).toBeCloseTo(1);
+    return at.map(({ idx }) => idx);
   };
   const activeDot = (c: HTMLElement): number =>
     Array.from(c.querySelectorAll('.banner-dot')).findIndex((d) => d.classList.contains('active'));
@@ -748,7 +755,6 @@ describe('HomeBannerCarousel 循環滑動（站長 12-30）', () => {
   describe.each(['touch', 'mouse'] as const)('%s', (kind) => {
     it.each([[2, 1], [2, -1], [3, 1], [3, -1]])('%i 張、方向 %i：連滑超過一圈，拖到一半兩張都在、停下都是正確那張，永遠同方向', async (n, dir) => {
       const { container: c } = show(n);
-      let last = pct(track(c));
       for (let k = 1; k <= n * 2 + 1; k += 1) {
         const from = (((k - 1) * dir) % n + n) % n;
         const to = ((k * dir) % n + n) % n;
@@ -758,12 +764,12 @@ describe('HomeBannerCarousel 循環滑動（站長 12-30）', () => {
         if (kind === 'touch') await touch(c, 'touchMove', x); else await mouse(window, 'mouseMove', x);
         expect(visible(c)).toEqual(dir > 0 ? [from, to] : [to, from]);
         expect(track(c).style.transition).toBe('none');
-        last = pct(track(c));
+        const before = left(slides(c)[to] as HTMLElement, to);
         if (kind === 'touch') await touch(c, 'touchEnd'); else await mouse(window, 'mouseUp', x, 0);
         expect(visible(c)).toEqual([to]);
         expect(activeDot(c)).toBe(to);
         expect(track(c).style.transition).toBe('');
-        expect(Math.sign(last - pct(track(c)))).toBe(dir); // 從手放開的位置繼續往同方向，不倒退
+        expect(Math.sign(before - left(slides(c)[to] as HTMLElement, to))).toBe(dir); // 從手放開的位置繼續往同方向，不倒退
         if (k % 2) await end(c); // 有沒有收到動畫結束都要對
         expect(visible(c)).toEqual([to]);
       }
@@ -803,9 +809,9 @@ describe('HomeBannerCarousel 循環滑動（站長 12-30）', () => {
     it('1 張：不能滑、不自動換', async () => {
       const { container: c } = show(1);
       await swipe(c, kind, -120);
-      expect(pct(track(c))).toBe(0);
+      expect(pct(slides(c)[0] as HTMLElement)).toBe(0);
       await advance(30_000);
-      expect(pct(track(c))).toBe(0);
+      expect(pct(slides(c)[0] as HTMLElement)).toBe(0);
       expect(visible(c)).toEqual([0]);
     });
 
@@ -828,19 +834,18 @@ describe('HomeBannerCarousel 循環滑動（站長 12-30）', () => {
     const { container: c } = show(3);
     await touch(c, 'touchStart', 0);
     await touch(c, 'touchMove', 150);
-    expect(pct(track(c))).toBe(50);
+    expect(pct(slides(c)[0] as HTMLElement)).toBe(50);
   });
 
   it('自動輪播：最後一張接第一張也往同方向，連轉三圈', async () => {
     for (const n of [2, 3]) {
       const { container: c, unmount } = show(n);
       for (let k = 1; k <= n * 3; k += 1) {
-        const before = pct(track(c));
         await advance(8000);
-        expect(pct(track(c))).toBe(before - 100);
         expect(visible(c)).toEqual([k % n]);
         // 離場的那張還在旁邊
-        expect(slides(c).map((el, i) => i + pct(el) / 100)).toContain(-before / 100);
+        const out = (k - 1) % n;
+        expect(left(slides(c)[out] as HTMLElement, out)).toBe(-1);
         if (k % 3 === 0) await end(c);
       }
       unmount();
@@ -869,6 +874,47 @@ describe('HomeBannerCarousel 循環滑動（站長 12-30）', () => {
       expect(visible(c)).toEqual([i]);
       expect(activeDot(c)).toBe(i);
     }
+  });
+
+  it('每一張都會送出動畫結束：只結算一次，接著按下拖曳或換張都不受多出來的影響', async () => {
+    const { container: c } = show(3);
+    const ends = (): Promise<void> => act(async () => { for (const el of slides(c)) fireEvent.transitionEnd(el, { bubbles: true }); });
+    await advance(8000);
+    await ends();
+    expect(visible(c)).toEqual([1]);
+    expect(track(c).style.transition).toBe('none');
+    // 拖到一半才來的不可把圖拉回去
+    await touch(c, 'touchStart', 150);
+    await touch(c, 'touchMove', 30);
+    await ends();
+    expect(visible(c)).toEqual([1, 2]);
+    await touch(c, 'touchEnd');
+    await ends();
+    expect(visible(c)).toEqual([2]);
+  });
+
+  it('動畫中再按下：停在目的那張，可以接著滑', async () => {
+    const { container: c } = show(3);
+    await advance(8000); // 動畫中，還沒結束
+    await touch(c, 'touchStart', 150);
+    expect(visible(c)).toEqual([1]);
+    await touch(c, 'touchMove', 30);
+    await touch(c, 'touchEnd');
+    expect(visible(c)).toEqual([2]);
+  });
+
+  it.each([2, 3])('%i 張：換位的那張先無動畫歸位再滑入，不橫越畫面', async (n) => {
+    const { container: c } = show(n);
+    const seen: string[] = [];
+    const t = track(c);
+    Object.defineProperty(t, 'offsetWidth', { configurable: true, get: () => { seen.push(`${t.style.transition}|${slides(c).map((el, i) => left(el, i)).join()}`); return 300; } });
+    for (let k = 1; k < n; k += 1) { await advance(8000); await end(c); }
+    seen.length = 0;
+    await advance(8000); // 最後一張 → 第一張
+    // 量寬度（強制套用）那一刻：動畫已關、第一張已在右邊等著，最後一張還在原位
+    expect(seen).toEqual([`none|${n === 2 ? '1,0' : '1,-1,0'}`]);
+    expect(t.style.transition).toBe('');
+    expect(visible(c)).toEqual([0]);
   });
 
   it('touchcancel：拖過門檻也回原本那張，不開連結，之後照常恢復輪播', async () => {
@@ -901,13 +947,13 @@ describe('HomeBannerCarousel 循環滑動（站長 12-30）', () => {
     expect(visible(c)).toEqual([0]);
     await mouse(slides(c)[0] as HTMLElement, 'mouseDown', 150);
     await mouse(window, 'mouseMove', -900);
-    expect(pct(track(c))).toBe(-100);
+    expect(pct(slides(c)[0] as HTMLElement)).toBe(-100);
     await mouse(window, 'mouseMove', -900, 0);
     expect(visible(c)).toEqual([1]);
     await mouse(slides(c)[1] as HTMLElement, 'mouseDown', 150);
     await mouse(window, 'mouseMove', 100);
     await act(async () => { fireEvent.blur(window); });
-    expect(Number.isInteger(pct(track(c)) / 100)).toBe(true);
+    expect(Number.isInteger(pct(slides(c)[0] as HTMLElement) / 100)).toBe(true);
     expect(fireEvent.mouseDown(slides(c)[0] as HTMLElement, { button: 0 })).toBe(false); // 不選字、不觸發原生拖曳
   });
 
@@ -935,7 +981,7 @@ describe('HomeBannerCarousel 循環滑動（站長 12-30）', () => {
     await advance(8000);
     expect(visible(c)).toEqual([1]);
     await act(async () => rerender([]));
-    expect(pct(track(c))).toBe(0);
+    expect(pct(slides(c)[0] as HTMLElement)).toBe(0);
     expect(c.querySelector('.banner-skeleton')).not.toBeNull();
   });
 

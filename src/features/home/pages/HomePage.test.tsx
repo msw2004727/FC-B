@@ -213,8 +213,8 @@ describe('HomePage (legacy A DOM & CSS)', () => {
     expect(screen.getByRole('heading', { name: '週末熱血開踢' })).toBeTruthy();
     expect(screen.getByText('立即加入附近球局')).toBeTruthy();
 
-    const track = container.querySelector('#banner-track') as HTMLElement;
-    expect(track.style.transform).toContain('translateX(0%)');
+    const first = container.querySelector('#banner-track .banner-slide') as HTMLElement;
+    expect(first.style.transform).toContain('translateX(0%)');
 
     const dots = container.querySelectorAll('#banner-dots .banner-dot');
     expect(dots.length).toBe(2);
@@ -224,7 +224,7 @@ describe('HomePage (legacy A DOM & CSS)', () => {
       vi.advanceTimersByTime(8000);
     });
 
-    expect(track.style.transform).toContain('translateX(-100%)');
+    expect(first.style.transform).toContain('translateX(-100%)');
     expect(dots[1]?.classList.contains('active')).toBe(true);
   });
 

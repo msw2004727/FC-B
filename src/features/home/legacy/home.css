@@ -8,8 +8,8 @@
 .banner-carousel { position: relative; border-radius: var(--radius); overflow: hidden; margin-bottom: .68rem; box-shadow: var(--banner-shadow); }
 /* hidden 的外框仍可被捲動：一捲走，固定在上面的「找活動」就跟著移出畫面（站長 12-30）。clip 不能捲；不支援的舊瀏覽器沿用 hidden。 */
 @supports (overflow: clip) { .banner-carousel { overflow: clip; } }
-.banner-track { display: flex; transition: transform .5s cubic-bezier(.4,0,.2,1); will-change: transform; }
-.banner-slide { min-width: 100%; aspect-ratio: 2.2/1; display: flex; align-items: stretch; padding: clamp(.72rem, 2.4vw, 1.1rem); position: relative; transition: background-image 0s; background-color: #0f172a; }
+.banner-track { display: flex; transition: transform .5s cubic-bezier(.4,0,.2,1); touch-action: pan-y pinch-zoom; }
+.banner-slide { min-width: 100%; aspect-ratio: 2.2/1; display: flex; align-items: stretch; padding: clamp(.72rem, 2.4vw, 1.1rem); position: relative; transition: inherit; background-color: #0f172a; }
 /* 圖片不蓋遮罩，照原圖顯示（站長 12-30，取代原本左深右淺的黑色漸層）。
    深色底只在圖片載入中、讀不到或沒有圖片時看得到，疊在上面的白字才看得見。 */
 .banner-slide.banner-placeholder { background: #0f172a !important; border: 2px dashed var(--border); }
@@ -22,11 +22,13 @@
 .banner-arrow-left { left: .5rem; }
 .banner-arrow-right { right: .5rem; }
 .banner-content { position: relative; z-index: 1; color: #fff; width: 100%; min-height: 100%; display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; gap: .65rem; pointer-events: none; }
+/* 固定內容自成一層：換張動畫中 iPhone 也不會漏畫。 */
+.banner-fixed-content, .banner-dots { -webkit-transform: translateZ(0); transform: translateZ(0); }
 .banner-fixed-content { position: absolute; inset: 0; z-index: 3; box-sizing: border-box; padding: clamp(.72rem, 2.4vw, 1.1rem); }
 .banner-tag { display: inline-block; padding: .2rem .6rem; border-radius: var(--radius-full); background: rgba(255,255,255,.2); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); font-size: .7rem; font-weight: 600; margin-bottom: .4rem; }
 .banner-content h2 { font-family: var(--font-display); font-size: clamp(1.45rem, 5vw, 2.42rem); font-weight: 900; line-height: 1.08; margin: 0; color: var(--banner-title-color, #fff); letter-spacing: 0; text-shadow: 0 1px 3px rgba(0,0,0,.55), 0 2px 12px rgba(0,0,0,.4); }
 .banner-content p { font-size: clamp(.76rem, 2.1vw, .98rem); opacity: .95; color: var(--banner-subtitle-color, #e5edf8); margin: .35rem 0 0; line-height: 1.45; max-width: 26rem; text-shadow: 0 1px 2px rgba(0,0,0,.6), 0 1px 8px rgba(0,0,0,.4); }
-.banner-dots { position: absolute; right: .72rem; bottom: .58rem; left: auto; transform: none; display: flex; gap: 6px; z-index: 4; }
+.banner-dots { position: absolute; right: .72rem; bottom: .58rem; left: auto; display: flex; gap: 6px; z-index: 4; }
 .banner-dot { width: 8px; height: 8px; border-radius: 50%; background: rgba(255,255,255,.55); box-shadow: 0 0 3px rgba(0,0,0,.5); cursor: pointer; transition: all var(--transition); }
 .banner-dot.active { background: #fff; width: 20px; border-radius: 4px; }
 

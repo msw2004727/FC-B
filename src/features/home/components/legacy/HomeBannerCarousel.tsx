@@ -255,6 +255,8 @@ export function HomeBannerCarousel({
     };
   }, [firstImageUrl]);
 
+  /** 第 i 張的位置。軌道不動、只移動各張：整條移走時，iPhone 會漏畫疊在上面的固定按鈕（站長 12-30 實機）。 */
+  const place = (i: number): string => `translateX(${(s.lo + mod(i - s.lo, s.n) - i + s.off - s.pos) * 100}%)`;
   /**
    * 讓往旁邊 by 張的位置進窗口，回傳外框寬度。窗口要搬時先結束進行中的動畫，否則正在離場的那張會被搬走而露出空白。
    * 讀寬度同時讓瀏覽器算完目前的位置，接著的動畫才會從這裡開始。
@@ -262,8 +264,11 @@ export function HomeBannerCarousel({
   const cover = (by: number): number => {
     const track = trackRef.current as HTMLElement;
     const lo = Math.max(Math.min(s.lo, s.pos + by), s.pos + by - s.n + 1);
-    if (lo !== s.lo) track.style.transition = 'none';
-    s.lo = lo;
+    if (lo !== s.lo) {
+      s.lo = lo;
+      track.style.transition = 'none'; // 各張沿用軌道的動畫設定
+      banners.forEach((_, i) => ((track.children[i] as HTMLElement).style.transform = place(i)));
+    }
     return track.offsetWidth || 300;
   };
   const go = (by: number): void => {
@@ -350,7 +355,7 @@ export function HomeBannerCarousel({
         class="banner-track"
         id="banner-track"
         ref={trackRef}
-        style={`transform:translateX(${(s.off - s.pos) * 100}%)${s.still ? ';transition:none' : ''}`}
+        style={s.still ? 'transition:none' : undefined}
         onTransitionEnd={() => s.hold || settle()}
         onTouchStart={(e) => e.touches[1] || grab(e.touches[0] as Touch)}
         onTouchMove={(e) => move(e.touches[0] as Touch, e)}
@@ -371,9 +376,8 @@ export function HomeBannerCarousel({
           </div>
         ) : (
           banners.map((b, idx) => {
-            const shift = s.lo + mod(idx - s.lo, s.n) - idx;
             const safeLink = safeBannerLinkUrl(b.linkUrl);
-            const slideCss = `${safeLink ? 'cursor:pointer;' : ''}${shift ? `transform:translateX(${shift * 100}%);` : ''}`;
+            const slideCss = `${safeLink ? 'cursor:pointer;' : ''}transform:${place(idx)}`;
             const safeImg = sanitizeHttpUrl(b.image);
             const status = safeImg ? imageStatus[safeImg] : undefined;
             const handleSlideClick = safeLink
@@ -397,7 +401,7 @@ export function HomeBannerCarousel({
                   data-bg-src={safeImg}
                   data-banner-priority={idx === 0 ? 'high' : 'normal'}
                   data-banner-load-state={status === 'loaded' ? 'done' : (status ?? 'loading')}
-                  style={bgCss + slideCss || undefined}
+                  style={bgCss + slideCss}
                   onClick={handleSlideClick}
                 />
               );
