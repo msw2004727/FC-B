@@ -1,10 +1,47 @@
 {
   "form": {
+    "last": "Same as last time",
+    "change": "Change",
+    "title": { "multi": "Each date adds its own weekday" },
+    "max": { "label": "Total people", "p1": "Everyone for this event, including people you already have.", "p2": "Open spots = total people minus people you already have. When full, new sign-ups join the waitlist and move up in order if someone cancels.", "over": "Up to 10,000 people in total" },
+    "preset": {
+      "label": "Already have",
+      "optional": "Optional",
+      "hint1": "People arranged off the app",
+      "hint2": "Default 0, no names needed",
+      "unit": "ppl",
+      "open": "Open spots",
+      "openCount": "{n}",
+      "over": "Up to 999 people",
+      "tooMany1": "Must be fewer than the total. ",
+      "tooMany2": "Leave at least 1 spot.",
+      "p1": "People you arranged outside the app. They are added to the headcount on event cards and the event page.",
+      "p2": "They do not appear in the roster and cannot check in here. Do not count people who will sign up in the app themselves."
+    },
+    "capacity": {
+      "belowOccupied": "{n} people have signed up or hold spots. Open spots cannot be fewer than {n}.",
+      "noPermission": "You do not have permission to change the spots",
+      "courseLinked": "Change the spots for this event from its course",
+      "notSaved": "Not saved. Please tap Save again.",
+      "noResult": "No response received. Please tap Save again.",
+      "restDenied": "Spots updated, but other changes were not saved. You do not have permission to change the rest of this event. Please contact an admin.",
+      "restFailed": "Spots updated, but other changes were not saved. Please tap Save again."
+    },
+    "region": { "unknown": "Region not recognized. Please choose one." },
+    "notes": { "placeholder": "Players so far, minimum to go ahead, rain plan" },
+    "cover": { "change": "Change image" },
+    "private": { "on": "On — link only", "off": "Off — public" },
+    "fee": { "title": "Fee (NT$)", "on": "On — paid", "off": "Off — free" },
     "required": "Required",
     "addon": {
       "badge": "Extra",
       "setCount": "{n} on"
     },
+    "optional": {
+      "name": "Other fields",
+      "badge": "Optional"
+    },
+    "locationLabel": "Location",
     "cities": {
       "selected": "{n} cities selected"
     },
@@ -14,12 +51,12 @@
     },
     "desc": {
       "regOpen": "Pick when sign-up opens; it opens on time.",
-      "fee": "Enter the fee per person; shown on the event page.",
+      "fee": "Set a fee per person.",
       "teamOnly": "Only members of chosen clubs can sign up.",
       "gender": "Only the chosen gender can sign up; blank gender cannot.",
-      "private": "Hidden from lists; only people with the link can see it.",
+      "private": "Hidden from lists.",
       "teamSplit": "Split players into 2–4 color teams at sign-up.",
-      "socialLinks": "Add group or page links to the event, up to 5.",
+      "socialLinks": "Add up to 5 group or page links.",
       "gps": "Turn on to set the venue's exact coordinates."
     },
     "pay": {
@@ -447,6 +484,7 @@
       "ageMsg": "This event has an age limit"
     },
     "regBar": {
+      "preset": "Host group",
       "general": "General",
       "joined": "Joined",
       "team": "Team",
@@ -454,6 +492,7 @@
       "wait": "Waitlist"
     },
     "attendance": {
+      "presetNote": "Plus {n} arranged by the host (not listed)",
       "manageTitle": "Attendance",
       "rosterTitle": "Roster",
       "manageAction": "Manage",

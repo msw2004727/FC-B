@@ -4,6 +4,8 @@
  * 每張卡同長、條旁不寫人數；分段語意同詳情頁方案 C（reg-capacity-bar）：
  *   一般已報綠（--accent）→ 團隊已報藍（--info）→ 團隊未報淺藍（藍 38%）→ 空名額露出軌道；
  *   段與段之間以漸層銜接，不留硬邊；候補以紫色光暈（--color-waitlist）疊在條尾，不壓縮名額比例。
+ * 團主已約好的人（presetCount，站長 12-30）排最前面用橘色，和後一段同樣漸層銜接；
+ * 橘直接混綠或藍會出現髒灰，過渡中點先經過一個乾淨的中間色（--bar-preset-mix 金、--bar-preset-mix-team 玫紅）。
  * 額滿（正取＋團隊未報 ≥ 上限）時最後一段畫到 100%，配合既有「已額滿」膠囊。
  * 只用活動文件既有欄位，不新增讀取。
  */
@@ -23,6 +25,7 @@ export const TEAM_OPEN_COLOR = 'color-mix(in srgb, var(--info) 38%, transparent)
 const TEAM_OPEN_FALLBACK = 'var(--info)';
 
 function segmentColor(key: RegBarSegmentKey, modern: boolean): string {
+  if (key === 'preset') return 'var(--bar-preset)';
   if (key === 'general') return 'var(--accent)';
   if (key === 'team') return 'var(--info)';
   return modern ? TEAM_OPEN_COLOR : TEAM_OPEN_FALLBACK;
@@ -45,13 +48,17 @@ export function timelineBarBackground(model: RegBarModel, maxCount: number, mode
   const segs = model.segments.map((seg) => {
     const start = pos;
     pos += seg.pct;
-    return { start, end: pos, color: segmentColor(seg.key, modern) };
+    return { start, end: pos, color: segmentColor(seg.key, modern), preset: seg.key === 'preset', general: seg.key === 'general' };
   });
   segs.forEach((seg, i) => {
     const half = Math.min(TIMELINE_BAR_BLEND / 2, (seg.end - seg.start) / 2);
     const prev = segs[i - 1];
     const prevHalf = prev ? Math.min(TIMELINE_BAR_BLEND / 2, (prev.end - prev.start) / 2) : 0;
     const inStart = i === 0 ? seg.start : seg.start + Math.min(half, prevHalf);
+    if (prev?.preset) {
+      const mix = seg.general ? 'var(--bar-preset-mix)' : 'var(--bar-preset-mix-team)';
+      stops.push(`${mix} ${pct((prev.end - prevHalf + inStart) / 2)}`);
+    }
     stops.push(`${seg.color} ${pct(inStart)}`, `${seg.color} ${pct(seg.end - half)}`);
   });
   const last = segs[segs.length - 1];

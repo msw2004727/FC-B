@@ -1,10 +1,47 @@
 {
   "form": {
+    "last": "Dùng lại lần trước",
+    "change": "Đổi",
+    "title": { "multi": "Mỗi ngày tự thêm thứ" },
+    "max": { "label": "Tổng số người", "p1": "Tổng số người của hoạt động này, gồm cả những người bạn đã hẹn.", "p2": "Số chỗ mở đăng ký = tổng số người trừ số người đã có. Khi đủ chỗ, người đăng ký mới vào danh sách chờ và được đưa lên theo thứ tự khi có người hủy.", "over": "Tổng số người tối đa 10000" },
+    "preset": {
+      "label": "Đã có",
+      "optional": "Tùy chọn",
+      "hint1": "Chỉ người hẹn ngoài app",
+      "hint2": "Mặc định 0, không cần tên",
+      "unit": "ng.",
+      "open": "Còn mở",
+      "openCount": "{n} chỗ",
+      "over": "Tối đa 999 người",
+      "tooMany1": "Phải ít hơn tổng số người, ",
+      "tooMany2": "chừa ít nhất 1 chỗ",
+      "p1": "Những người bạn đã hẹn mà không đăng ký qua ứng dụng. Họ được cộng vào số người trên thẻ và trang hoạt động.",
+      "p2": "Họ không có trong danh sách và không thể điểm danh trên ứng dụng. Đừng tính người sẽ tự đăng ký."
+    },
+    "capacity": {
+      "belowOccupied": "Đã có {n} người đăng ký hoặc giữ chỗ. Số chỗ mở không được ít hơn {n}",
+      "noPermission": "Bạn không có quyền thay đổi số chỗ",
+      "courseLinked": "Hãy đổi số chỗ của hoạt động này trong khóa học",
+      "notSaved": "Chưa lưu được. Vui lòng bấm lưu lại",
+      "noResult": "Chưa nhận được kết quả. Vui lòng bấm lưu lại",
+      "restDenied": "Đã cập nhật số chỗ nhưng các thay đổi khác chưa được lưu. Bạn không có quyền sửa nội dung khác của hoạt động này. Vui lòng liên hệ quản trị viên",
+      "restFailed": "Đã cập nhật số chỗ nhưng các thay đổi khác chưa được lưu. Vui lòng bấm lưu lại"
+    },
+    "region": { "unknown": "Không nhận ra khu vực, vui lòng chọn" },
+    "notes": { "placeholder": "Đã có mấy người, tối thiểu mấy người, mưa có hủy không" },
+    "cover": { "change": "Đổi ảnh" },
+    "private": { "on": "Bật — chỉ liên kết", "off": "Tắt — công khai" },
+    "fee": { "title": "Phí (NT$)", "on": "Bật — thu phí", "off": "Tắt — miễn phí" },
     "required": "Bắt buộc",
     "addon": {
       "badge": "Thêm",
       "setCount": "Đã đặt {n}"
     },
+    "optional": {
+      "name": "Mục khác",
+      "badge": "Tùy chọn"
+    },
+    "locationLabel": "Địa điểm",
     "cities": {
       "selected": "Đã chọn {n} tỉnh/thành"
     },
@@ -14,12 +51,12 @@
     },
     "desc": {
       "regOpen": "Bật để chọn giờ mở đăng ký, đến giờ tự mở.",
-      "fee": "Bật để nhập phí mỗi người, hiện ở trang hoạt động.",
+      "fee": "Nhập phí mỗi người.",
       "teamOnly": "Chỉ thành viên CLB được chọn mới đăng ký được.",
       "gender": "Chỉ giới tính đã chọn được đăng ký; chưa điền thì không.",
-      "private": "Không hiện trong danh sách, chỉ ai có liên kết mới xem được.",
+      "private": "Chỉ xem được qua liên kết.",
       "teamSplit": "Chia người chơi thành 2–4 đội theo màu khi đăng ký.",
-      "socialLinks": "Thêm liên kết nhóm hoặc trang vào hoạt động, tối đa 5.",
+      "socialLinks": "Thêm tối đa 5 liên kết.",
       "gps": "Bật để đặt tọa độ chính xác của địa điểm."
     },
     "pay": {
@@ -447,6 +484,7 @@
       "ageMsg": "Sự kiện này có giới hạn độ tuổi"
     },
     "regBar": {
+      "preset": "Chủ nhóm hẹn",
       "general": "Thường",
       "joined": "Đã đăng ký",
       "team": "Đội",
@@ -454,6 +492,7 @@
       "wait": "Dự bị"
     },
     "attendance": {
+      "presetNote": "Chủ nhóm đã hẹn thêm {n} người",
       "manageTitle": "Quản lý tham dự",
       "rosterTitle": "Danh sách tham dự",
       "manageAction": "Quản lý danh sách / lịch sử tham dự",

@@ -6,7 +6,7 @@ vi.mock('@/core/tally', async (original) => ({
   ...(await original<typeof import('@/core/tally')>()),
   tally: (key: string) => { tallied.push(key); },
 }));
-beforeEach(() => { tallied.length = 0; });
+beforeEach(() => { tallied.length = 0; localStorage.clear(); });
 import { _setDictLoaderForTest, initLocale, setLocale, t } from '@/i18n/i18n';
 import type { ViewerView } from '@/features/profile/data/viewer';
 import type { EventDoc } from '../data/types';
@@ -21,6 +21,8 @@ import * as eventCreateMod from '../data/event-create';
 import { EventFormModal } from './EventFormModal';
 import type { EventFormPreset } from './EventFormModal';
 import { createDefaultFormState } from '../data/event-form-model';
+import { writeLastEventForm } from '../data/last-event-form';
+import { writeLastEventSport } from '../data/last-event-sport';
 
 const mocks = vi.hoisted(() => ({
   cover: null as ReturnType<typeof useCoverUpload> | null,
@@ -211,6 +213,7 @@ describe('EventFormModal optional preset', () => {
     );
     expect(fields().state).toEqual({
       ...createDefaultFormState(),
+      title: '羽球', // 站長 12-30：名稱先用已有的運動帶入
       teamOnly: true,
       teamOnlyTeamIds: ['tm_test_1'],
       sportTag: 'badminton',
@@ -265,7 +268,7 @@ describe('EventFormModal optional preset', () => {
         onSaved={onSaved}
       />,
     );
-    expect(fields().state.title).toBe('');
+    expect(fields().state.title).toBe('足球');
     expect(fields().state.teamOnlyTeamIds).toEqual(['tm_test_2']);
     expect(fields().state.sportTag).toBe('football');
     expect(mocks.teamReset).toHaveBeenLastCalledWith(
@@ -431,6 +434,8 @@ async function fillCreate(): Promise<void> {
   await act(async () => {
     fireEvent.click(screen.getByRole('option', { name: '足球' }));
   });
+  // 站長 12-30：「大安」看不出縣市，地區不再預設中部，要自己選。
+  await act(async () => { fireEvent.click(element('input[name="ce-region"][value="中部"]')); });
 }
 
 async function submit(): Promise<void> {
@@ -564,6 +569,9 @@ describe('EventFormModal（1D）', () => {
     expect(eventCreateMod.createEvent).not.toHaveBeenCalled();
     expect(eventCreateMod.updateEventBasics).not.toHaveBeenCalled();
     expect(element<HTMLButtonElement>('#ce-submit-btn').disabled).toBe(false);
+    // 委託人在非必要欄位卡內：自動展開並聚焦搜尋框。
+    expect((element('#ce-optional-section') as HTMLDetailsElement).open).toBe(true);
+    expect(document.activeElement).toBe(element('#ce-delegate-search'));
   });
 
   it('一般欄位驗證失敗不呼叫 createEvent', async () => {
@@ -598,17 +606,125 @@ describe('EventFormModal（1D）', () => {
     });
     await pickDates('2099-12-31');
     expect(element('#ce-date').closest('.ce-time-box')?.hasAttribute('data-empty')).toBe(false);
+    // 站長 12-30：填了開始時間，結束時間自動帶兩小時後；使用者可以清掉改填。
+    expect(element<HTMLInputElement>('#ce-time-end').value).toBe('16:00');
+    await act(async () => {
+      fireEvent.input(element('#ce-time-end'), { target: { value: '' } });
+    });
     expect(element('#ce-time-end').closest('.ce-time-box')?.getAttribute('data-empty')).toBe('true');
+    // 清空後離開欄位：補回開始＋2 小時。
+    await act(async () => { element('#ce-time-end').focus(); element('#ce-time-end').blur(); });
+    expect(element<HTMLInputElement>('#ce-time-end').value).toBe('16:00');
+    // 開始時間也清掉：結束跟著空，送出才擋。
+    await act(async () => {
+      fireEvent.input(element('#ce-time-start'), { target: { value: '' } });
+    });
     expect(summary.style.display).toBe('none');
     await submit();
     await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({ message: '請選擇開始與結束時間' })));
     expect(eventCreateMod.createEvent).not.toHaveBeenCalled();
 
     await act(async () => {
-      fireEvent.input(element('#ce-time-end'), { target: { value: '16:00' } });
+      fireEvent.input(element('#ce-time-start'), { target: { value: '14:00' } });
     });
     expect(summary.style.display).toBe('');
     expect(summary.textContent).toBe('已選時間：2099/12/31 14:00 ～ 16:00');
+  });
+
+  it('站長 12-30：新團主只填日期、開始時間、地點、運動就能送出，其餘自動帶入', async () => {
+    vi.mocked(eventCreateMod.createEvent).mockResolvedValue(createResult());
+    const view = renderForm();
+    expect(element('#ce-upload-preview img').getAttribute('src')).toBe('/LOGO/event-default-cover.jpg');
+    await act(async () => {
+      fireEvent.input(element('#ce-location'), { target: { value: '台北市大安運動中心' } });
+      fireEvent.input(element('#ce-time-start'), { target: { value: '19:00' } });
+    });
+    await pickDates('2099-12-31');
+    await act(async () => { fireEvent.click(element('#ce-sport-selected')); });
+    await act(async () => { fireEvent.click(screen.getByRole('option', { name: '足球' })); });
+    expect(element<HTMLInputElement>('#ce-title').value).toBe('週四 大安運動中心 足球');
+    await submit();
+    await waitFor(() => expect(eventCreateMod.createEvent).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(eventCreateMod.createEvent).mock.calls[0]![0]).toMatchObject({
+      title: '週四 大安運動中心 足球', startTime: '19:00', endTime: '21:00', region: '北部', cities: ['台北市'], sportTag: 'football',
+    });
+    // 沒上傳：送出的圖片仍是空字串，由資料層補預設封面（預覽圖不當成使用者上傳）。
+    expect(vi.mocked(eventCreateMod.createEvent).mock.calls[0]![0].image).toBe('');
+    view.unmount();
+    // 下次開表單帶上次開團的運動，並可一鍵沿用上次；帶入後按鈕收起、焦點到日期。
+    renderForm();
+    expect(mocks.fields?.state.sportTag).toBe('football');
+    expect(element('#ce-last-event').textContent).toBe('沿用上次大安運動中心');
+    await act(async () => { fireEvent.click(element('#ce-last-event')); });
+    expect(mocks.fields?.state).toMatchObject({ location: '台北市大安運動中心', region: '北部', startTime: '19:00', endTime: '21:00', dateVal: '' });
+    expect(document.querySelector('#ce-last-event')).toBeNull();
+    expect(document.activeElement).toBe(element('#ce-date'));
+  });
+
+  it('整張空白送出：先請填地點，不是要他自己取名', async () => {
+    renderForm();
+    await submit();
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({ message: '請輸入地點' })));
+    expect(eventCreateMod.createEvent).not.toHaveBeenCalled();
+  });
+
+  it('名稱與結束時間清空後沒離開欄位就送出：補回自動值，不報錯', async () => {
+    vi.mocked(eventCreateMod.createEvent).mockResolvedValue(createResult());
+    renderForm();
+    await fillCreate();
+    await act(async () => {
+      fireEvent.input(element('#ce-time-end'), { target: { value: '' } });
+      fireEvent.input(element('#ce-title'), { target: { value: '' } });
+    });
+    await submit();
+    await waitFor(() => expect(eventCreateMod.createEvent).toHaveBeenCalledTimes(1));
+    const sent = vi.mocked(eventCreateMod.createEvent).mock.calls[0]![0];
+    expect(sent.title).toContain('大安森林公園');
+    expect(sent.endTime).not.toBe('');
+  });
+
+  it('送出中按「沿用上次」不會換掉正在送出的內容', async () => {
+    writeLastEventForm('u_host_1', { ...createDefaultFormState(), location: '高雄市立體育場', startTime: '08:00', endTime: '10:00' });
+    let finish!: (value: ReturnType<typeof createResult>) => void;
+    vi.mocked(eventCreateMod.createEvent).mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    renderForm();
+    await fillCreate();
+    await submit();
+    await waitFor(() => expect(eventCreateMod.createEvent).toHaveBeenCalledTimes(1));
+    await act(async () => { fireEvent.click(element('#ce-last-event')); });
+    expect(mocks.fields?.state.location).toBe('大安森林公園');
+    await act(async () => { finish(createResult()); });
+  });
+
+  it('沿用上次：沒有紀錄、別的帳號的紀錄、編輯舊活動都不顯示', () => {
+    renderForm().unmount();
+    expect(document.querySelector('#ce-last-event')).toBeNull();
+    const last = { ...createDefaultFormState(), location: '台北市大安運動中心', startTime: '19:00', endTime: '21:00' };
+    writeLastEventForm('someone_else', last);
+    const view = renderForm();
+    expect(document.querySelector('#ce-last-event')).toBeNull();
+    view.unmount();
+    writeLastEventForm('u_host_1', last);
+    renderForm({ mode: 'edit', existing: EXISTING });
+    expect(document.querySelector('#ce-last-event')).toBeNull();
+  });
+
+  it('站長 12-30：一次選多天，自動名稱每場用自己的星期；手動改過就全部同名', async () => {
+    vi.mocked(eventCreateMod.createEventsBatch).mockRejectedValue(new Error('stop'));
+    renderForm();
+    await fillCreate();
+    await pickDates('2099-12-30');
+    await submit();
+    await waitFor(() => expect(eventCreateMod.createEventsBatch).toHaveBeenCalledTimes(1));
+    const titles = () => vi.mocked(eventCreateMod.createEventsBatch).mock.calls.at(-1)![0].map((form: { title: string }) => form.title);
+    expect(titles()).toEqual(['週六足球團', '週六足球團']);
+    await act(async () => {
+      fireEvent.input(element('#ce-title'), { target: { value: '' } });
+      mocks.fields?.onPatch({});
+    });
+    await submit();
+    await waitFor(() => expect(eventCreateMod.createEventsBatch).toHaveBeenCalledTimes(2));
+    expect(titles()).toEqual(['週三 大安森林公園 足球', '週四 大安森林公園 足球']);
   });
 
   it('建立帶入封面、委託人、固定 public id 與完整 onSaved 參數', async () => {
@@ -891,6 +1007,156 @@ describe('EventFormModal（1D）', () => {
     await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
     expect(mocks.recipients).not.toHaveBeenCalled();
     expect(mocks.notify).not.toHaveBeenCalled();
+  });
+
+  describe('已有人數（編輯）', () => {
+    // 表單字典照語系載入，jsdom 預設可能是 en：固定繁中才能比對文字。
+    beforeEach(() => setLocale('zh-TW'));
+    afterEach(() => localStorage.clear());
+    // EXISTING 名額 20；這裡已有 4 人，總人數 24。
+    const WITH_PRESET = { ...EXISTING, max: 20, presetCount: 4 } as EventDoc;
+    const type = (selector: string, value: string) => act(async () => { fireEvent.input(element(selector), { target: { value } }); });
+    const saved = (max: number, presetCount: number, promoted: number) => ({
+      updates: {}, capacityChange: null, capacity: { max, presetCount }, promoted, addonsStripped: false,
+    });
+    const fail = (code: string, message: string, details?: unknown, callableCode?: string) =>
+      vi.mocked(eventCreateMod.updateEventBasics).mockRejectedValueOnce(new eventCreateMod.CapacityError(code, message, details, callableCode));
+    const call = (n: number) => {
+      const [target, form] = vi.mocked(eventCreateMod.updateEventBasics).mock.calls[n]!;
+      return { opened: target.opened, max: form.max, presetCount: form.presetCount };
+    };
+
+    it.each([
+      ['總人數沒變、沒人遞補 → 不發', '24', '6', 0, 0],
+      ['總人數沒變、有人遞補 → 發', '24', '2', 2, 1],
+      ['總人數有變 → 發', '26', '6', 0, 1],
+    ])('異動通知：%s', async (_name, total, preset, promoted, times) => {
+      vi.mocked(eventCreateMod.updateEventBasics).mockResolvedValueOnce(saved(Number(total) - Number(preset), Number(preset), promoted));
+      const onSaved = vi.fn();
+      renderForm({ mode: 'edit', existing: WITH_PRESET, onSaved });
+      await type('#ce-max', total);
+      await type('#ce-preset', preset);
+      await submit();
+      await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+      expect(call(0)).toEqual({ opened: { max: 20, presetCount: 4 }, max: Number(total) - Number(preset), presetCount: Number(preset) });
+      expect(mocks.notify).toHaveBeenCalledTimes(times);
+    });
+
+    it.each([
+      ['低於占用', 'CAPACITY_BELOW_OCCUPIED', { occupied: 9, max: 8 }, 'functions/failed-precondition', '平台已有 9 人報名或保留，開放名額不能低於 9', true],
+      ['沒權限', 'PERMISSION_DENIED', undefined, 'functions/permission-denied', '你沒有調整名額的權限', false],
+      ['課程連動', 'COURSE_LINKED_EVENT_CAPACITY_LOCKED', undefined, 'functions/failed-precondition', '課程活動的名額請到課程調整', false],
+      ['逾時', 'deadline-exceeded', undefined, 'functions/deadline-exceeded', '沒有收到結果，請再按一次儲存', false],
+      ['伺服器交易失敗、零寫入', 'CAPACITY_ADJUST_FAILED', undefined, 'functions/internal', '沒有存到，請再按一次儲存', false],
+      ['其他', 'boom', undefined, 'functions/invalid-argument', '建立失敗，請稍後再試', false],
+    ])('調整失敗：%s', async (_name, message, details, callableCode, text, focused) => {
+      fail('CAPACITY_ADJUST_FAILED', message, details, callableCode);
+      const onSaved = vi.fn();
+      renderForm({ mode: 'edit', existing: WITH_PRESET, onSaved });
+      await type('#ce-preset', '16');
+      await submit();
+      await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith({ message: text, tone: 'error' }));
+      expect(document.activeElement === element('#ce-preset')).toBe(focused);
+      expect(element<HTMLInputElement>('#ce-preset').value).toBe('16');
+      expect(onSaved).not.toHaveBeenCalled();
+      expect(mocks.notify).not.toHaveBeenCalled();
+    });
+
+    it('名額已存、其他沒存：保留內容；重送以已存的名額比對，且補發遞補通知', async () => {
+      fail('CAPACITY_SAVED_REST_FAILED', 'x', { promoted: 2 });
+      const onSaved = vi.fn();
+      renderForm({ mode: 'edit', existing: WITH_PRESET, onSaved });
+      await type('#ce-preset', '2');
+      await submit();
+      await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith({ message: '名額已更新，其他修改沒有存到，請再按一次儲存', tone: 'error' }));
+      expect(element<HTMLInputElement>('#ce-preset').value).toBe('2');
+      await submit();
+      await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+      expect(call(1)).toEqual({ opened: { max: 22, presetCount: 2 }, max: 22, presetCount: 2 });
+      expect(mocks.notify).toHaveBeenCalledTimes(1);
+    });
+
+    it('名額已存、其他被權限拒絕：請找管理員，不叫他再按一次', async () => {
+      fail('CAPACITY_SAVED_REST_FAILED', 'x', { promoted: 0 }, 'permission-denied');
+      const onSaved = vi.fn();
+      renderForm({ mode: 'edit', existing: WITH_PRESET, onSaved });
+      await type('#ce-preset', '2');
+      await submit();
+      await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith({
+        message: '名額已更新，其他修改沒有存到。你沒有修改這場活動其他內容的權限，請找管理員協助', tone: 'error',
+      }));
+      expect(onSaved).not.toHaveBeenCalled();
+    });
+
+    it('沒收到結果後改回原值：仍會再送一次目標值', async () => {
+      fail('CAPACITY_ADJUST_FAILED', 'internal', undefined, 'functions/internal');
+      renderForm({ mode: 'edit', existing: WITH_PRESET });
+      await type('#ce-preset', '2');
+      await submit();
+      await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith({ message: '沒有收到結果，請再按一次儲存', tone: 'error' }));
+      await type('#ce-preset', '4');
+      await submit();
+      await waitFor(() => expect(eventCreateMod.updateEventBasics).toHaveBeenCalledTimes(2));
+      expect(call(1)).toEqual({ opened: { max: undefined, presetCount: -1 }, max: 20, presetCount: 4 });
+    });
+
+    it('只改總人數且沒收到結果：改回原值仍會再送一次目標值', async () => {
+      fail('CAPACITY_ADJUST_FAILED', 'internal', undefined, 'functions/internal');
+      renderForm({ mode: 'edit', existing: WITH_PRESET });
+      await type('#ce-max', '30');
+      await submit();
+      await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith({ message: '沒有收到結果，請再按一次儲存', tone: 'error' }));
+      await type('#ce-max', '24');
+      await submit();
+      await waitFor(() => expect(eventCreateMod.updateEventBasics).toHaveBeenCalledTimes(2));
+      expect(call(1)).toEqual({ opened: { max: undefined, presetCount: 4 }, max: 20, presetCount: 4 });
+    });
+
+    it.each([
+      ['平台名額變多 → 發', '2', 1],
+      ['平台名額變少 → 不發', '6', 0],
+    ])('沒收到結果、重送成功但回遞補 0 人：%s', async (_name, preset, times) => {
+      fail('CAPACITY_ADJUST_FAILED', 'internal', undefined, 'functions/internal');
+      vi.mocked(eventCreateMod.updateEventBasics).mockResolvedValueOnce(saved(24 - Number(preset), Number(preset), 0));
+      const onSaved = vi.fn();
+      renderForm({ mode: 'edit', existing: WITH_PRESET, onSaved });
+      await type('#ce-preset', preset);
+      await submit();
+      await waitFor(() => expect(mocks.toast).toHaveBeenCalled());
+      await submit();
+      await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+      expect(mocks.notify).toHaveBeenCalledTimes(times);
+    });
+
+    it('異動通知帶新的已有人數（去重鍵要用）', async () => {
+      vi.mocked(eventCreateMod.updateEventBasics).mockResolvedValueOnce(saved(20, 6, 0));
+      renderForm({ mode: 'edit', existing: WITH_PRESET });
+      await type('#ce-max', '26');
+      await type('#ce-preset', '6');
+      await submit();
+      await waitFor(() => expect(mocks.notify).toHaveBeenCalledTimes(1));
+      expect(mocks.notify).toHaveBeenCalledWith(expect.objectContaining({ eventData: expect.objectContaining({ max: 20, presetCount: 6 }) }));
+    });
+
+    it('名額已存、其他沒存：重送帶上伺服器算的占用人數', async () => {
+      fail('CAPACITY_SAVED_REST_FAILED', 'x', { promoted: 2, current: 22 });
+      renderForm({ mode: 'edit', existing: WITH_PRESET });
+      await type('#ce-preset', '2');
+      await submit();
+      await waitFor(() => expect(mocks.toast).toHaveBeenCalled());
+      await submit();
+      await waitFor(() => expect(eventCreateMod.updateEventBasics).toHaveBeenCalledTimes(2));
+      expect(vi.mocked(eventCreateMod.updateEventBasics).mock.calls[1]![0].adjustedCurrent).toBe(22);
+    });
+
+    it('課程連動活動不顯示已有人數；一般活動照常顯示', () => {
+      const view = renderForm({ mode: 'edit', existing: { ...WITH_PRESET, courseLinked: true } as EventDoc });
+      expect(document.querySelector('#ce-preset')).toBeNull();
+      view.unmount();
+      renderForm({ mode: 'edit', existing: WITH_PRESET });
+      expect(element<HTMLInputElement>('#ce-preset').value).toBe('4');
+      expect(element<HTMLInputElement>('#ce-max').value).toBe('24');
+    });
   });
 
   it('通知失敗仍回報儲存成功', async () => {
@@ -1242,7 +1508,7 @@ describe('2B-2：加值表單契約與送出接線', () => {
     });
   });
 
-  it('訊息順序：社群 → 早鳥積分 → 標題 → 費用', async () => {
+  it('訊息順序：社群 → 早鳥積分 → 地點 → 費用', async () => {
     renderForm({ viewer: userViewer(true) });
     patchAddons({
       socialLinksEnabled: true,
@@ -1266,7 +1532,7 @@ describe('2B-2：加值表單契約與送出接線', () => {
     patchAddons({ earlyBirdEnabled: false });
     await submit();
     await waitFor(() => expect(mocks.toast).toHaveBeenLastCalledWith({
-      message: '請輸入活動名稱',
+      message: '請輸入地點',
       tone: 'error',
     }));
     await fillCreate();
@@ -1686,21 +1952,21 @@ describe('站長 11-30 表單重排：送出失敗聚焦、早鳥只能關、線
     return mocks.fields;
   }
 
-  it('必填錯誤：toast 照舊，並捲到、聚焦第一個出錯欄位（名稱 → 地點）', async () => {
+  it('必填錯誤：toast 照舊，並捲到、聚焦第一個出錯欄位（地點 → 日期；名稱會自動產生不先擋）', async () => {
     renderForm();
-    await submit();
-    await waitFor(() => expect(mocks.toast).toHaveBeenLastCalledWith({ message: '請輸入活動名稱', tone: 'error' }));
-    expect(document.activeElement).toBe(element('#ce-title'));
-    expect(scrolled.at(-1)).toBe(element('#ce-title'));
-    expect((element('#ce-value-section') as HTMLDetailsElement).open).toBe(false);
-
-    await act(async () => {
-      fireEvent.input(element('#ce-title'), { target: { value: '週六足球團' } });
-    });
     await submit();
     await waitFor(() => expect(mocks.toast).toHaveBeenLastCalledWith({ message: t('events.form.error.locationRequired'), tone: 'error' }));
     expect(document.activeElement).toBe(element('#ce-location'));
     expect(scrolled.at(-1)).toBe(element('#ce-location'));
+    expect((element('#ce-value-section') as HTMLDetailsElement).open).toBe(false);
+
+    await act(async () => {
+      fireEvent.input(element('#ce-location'), { target: { value: '大安森林公園' } });
+    });
+    await submit();
+    await waitFor(() => expect(mocks.toast).toHaveBeenLastCalledWith({ message: t('events.form.error.dateRequired'), tone: 'error' }));
+    expect(document.activeElement).toBe(element('#ce-date'));
+    expect(scrolled.at(-1)).toBe(element('#ce-date'));
     expect((element('#ce-value-section') as HTMLDetailsElement).open).toBe(false);
     expect(eventCreateMod.createEvent).not.toHaveBeenCalled();
   });
@@ -1716,6 +1982,48 @@ describe('站長 11-30 表單重排：送出失敗聚焦、早鳥只能關、線
     expect(details.open).toBe(true);
     expect(document.activeElement).toBe(element('#ce-reg-open-date'));
     expect(scrolled.at(-1)).toBe(element('#ce-reg-open-date'));
+    expect(eventCreateMod.createEvent).not.toHaveBeenCalled();
+  });
+
+  it('非必要欄位收合著也照常送出；展開與否不影響內容（站長 12-30）', async () => {
+    const run = async (expand: boolean): Promise<unknown> => {
+      vi.mocked(eventCreateMod.createEvent).mockClear();
+      const view = renderForm();
+      await fillCreate();
+      const card = element('#ce-optional-section') as HTMLDetailsElement;
+      if (expand) card.open = true;
+      await act(async () => {
+        // compat 下 fireEvent.change 會改送 input；select 要送原生 change。
+        for (const [id, value] of [['#ce-team-release-hours', '24'], ['#ce-late-cancel-hours', '6']] as const) {
+          const select = element<HTMLSelectElement>(id);
+          select.value = value;
+          fireEvent(select, new Event('change', { bubbles: true }));
+        }
+        fireEvent.input(element('#ce-notes'), { target: { value: '帶水' } });
+      });
+      card.open = expand;
+      await submit();
+      await waitFor(() => expect(eventCreateMod.createEvent).toHaveBeenCalledTimes(1));
+      const form = vi.mocked(eventCreateMod.createEvent).mock.calls[0]?.[0];
+      view.unmount();
+      return form;
+    };
+    const closed = await run(false);
+    expect(closed).toMatchObject({ teamReservationReleaseHours: 24, lateCancelHours: 6, notes: '帶水' });
+    expect(await run(true)).toEqual(closed);
+  });
+
+  it('注意事項超過上限：自動展開非必要欄位卡再聚焦', async () => {
+    renderForm();
+    await fillCreate();
+    act(() => { fields().onPatch({ notes: '水'.repeat(501) }); });
+    const card = element('#ce-optional-section') as HTMLDetailsElement;
+    expect(card.open).toBe(false);
+    await submit();
+    await waitFor(() => expect(card.open).toBe(true));
+    expect(document.activeElement).toBe(element('#ce-notes'));
+    expect(scrolled.at(-1)).toBe(element('#ce-notes'));
+    expect((element('#ce-value-section') as HTMLDetailsElement).open).toBe(false);
     expect(eventCreateMod.createEvent).not.toHaveBeenCalled();
   });
 
@@ -1825,6 +2133,22 @@ describe('退修 1／2：套用範本不能把早鳥打開（新增與編輯都�
     await waitFor(() => expect(screen.getByText('早鳥範本')).toBeTruthy());
     await act(async () => { fireEvent.click(screen.getByText('早鳥範本')); });
   }
+
+  it('站長 12-30：範本的值視為手動，之後改日期、地點不覆蓋；沒存名稱與運動的範本保留自動帶入', async () => {
+    writeLastEventSport('u_host_1', 'badminton');
+    mocks.templateList = [structuredClone(EARLY_BIRD_TEMPLATE)];
+    const view = renderForm();
+    await applyTemplate();
+    await act(async () => { fields().onPatch({ location: '高雄市巨蛋', dateVal: '2099-12-31' }); });
+    expect(fields().state).toMatchObject({ title: '範本週六團', sportTag: 'football', region: '中部', cities: ['台中市'] });
+    view.unmount();
+
+    mocks.templateList = [{ ...structuredClone(EARLY_BIRD_TEMPLATE), title: '', sportTag: '' }];
+    renderForm();
+    await applyTemplate();
+    await act(async () => { fields().onPatch({ dateVal: '2099-12-31' }); });
+    expect(fields().state).toMatchObject({ title: '週四 範本球場 羽球', sportTag: 'badminton' });
+  });
 
   it('新增：套用早鳥開的範本後早鳥是關、積分不帶入，送出資料早鳥為關；範本物件不被改寫', async () => {
     const template = structuredClone(EARLY_BIRD_TEMPLATE);
@@ -1958,6 +2282,18 @@ describe('退修 1／2：套用範本不能把早鳥打開（新增與編輯都�
     await act(async () => { fireEvent.click(toggle); });
     expect(fields().state.earlyBirdEnabled).toBe(false);
     expect(fields().state.earlyBirdCost).toBe('30');
+  });
+
+  it('編輯套範本：已有人數保留目前值，總人數照範本；新建套範本回到 0', async () => {
+    mocks.templateList = [structuredClone(EARLY_BIRD_TEMPLATE)];
+    const view = renderForm({ mode: 'edit', existing: { ...existingWith(false), max: 20, presetCount: 4 } as EventDoc });
+    await applyTemplate();
+    expect(fields().state).toMatchObject({ title: '範本週六團', max: '18', presetCount: '4' });
+    view.unmount();
+    renderForm();
+    await act(async () => { fields().onPatch({ presetCount: '4' }); });
+    await applyTemplate();
+    expect(fields().state).toMatchObject({ max: '18', presetCount: '0' });
   });
 
   it('編輯：原本新手友善＋套用沒有分類的範本 → 分類維持新手友善（站長 12-01 方案 A＋B，Opus 審 P3-1）', async () => {

@@ -52,6 +52,11 @@ describe('建立活動表單手機版活動時間欄', () => {
     }
   });
 
+  it('非必要欄位卡不裁切內容（委託人搜尋結果要能超出卡片下緣）', () => {
+    const plain = css.replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(ruleBody(plain, `${scope} > .ce-optional-section`)).toMatch(/overflow:\s*visible/);
+  });
+
   it('未選時提示字不吃點擊（點到的是原生欄位），空值且未聚焦才顯示', () => {
     const plain = css.replace(/\/\*[\s\S]*?\*\//g, '');
     const hint = ruleBody(plain, `${scope} .ce-time-hint`);

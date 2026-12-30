@@ -151,6 +151,17 @@ describe('活動編輯', () => {
     await waitFor(() => expect(mock.update).toHaveBeenCalledTimes(1));
   });
 
+  it('注意事項被擋：展開非必要欄位卡，標在欄位並聚焦', async () => {
+    await open();
+    const card = document.getElementById('ce-optional-section') as HTMLDetailsElement;
+    expect(card.open).toBe(false);
+    await type('ce-notes', '戊己');
+    await save();
+    await waitFor(() => expect(card.open).toBe(true));
+    expect(document.activeElement).toBe(field('ce-notes'));
+    expect(mock.update).not.toHaveBeenCalled();
+  });
+
   it('公開文字都沒改：不問，照樣儲存', async () => {
     await open();
     await type('ce-title', '週六足球');

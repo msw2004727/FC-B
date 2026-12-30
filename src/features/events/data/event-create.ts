@@ -5,7 +5,7 @@
  *   - `docs/specs/lite-convergence/p50-event-create/out/analysis2.gemini.md` 第 2、4、5 節。
  *   - `docs/specs/lite-convergence/p50-event-create/mimo-verify.result.md`（衝突以此為準）。
  *   - 卡片決議：單日一般活動；`payloadRevision`/`payloadDigest` 不寫；`clientRequestId = id`；
- *     已有報名/候補時 max 改走 `adjustEventCapacity` Callable。
+ *     已有報名/候補時 max 改走 `adjustEventCapacity` Callable；已有人數有改時一律先走它、再寫其他欄位。
  *
  * 本檔只做資料層，不碰 UI。Callable 一律經 `@/data/callables.callFn`，不自建
  * `httpsCallable`；`getFirebase()` 只提供 `db`，不得取用 `functions`。
@@ -108,7 +108,10 @@ export interface CreateEventForm {
   dateVal: string; // YYYY-MM-DD
   startTime: string; // HH:mm
   endTime: string; // HH:mm
+  /** 平台可開放名額（總人數 − 已有人數）。 */
   max: number;
+  /** 平台外已約好的人數，只用於顯示；缺值＝0。 */
+  presetCount?: number;
   minAge: number;
   notes: string;
   sportTag: string;
@@ -181,6 +184,11 @@ export interface EventForEdit {
   current?: number;
   waitlist?: number;
   max?: number;
+  presetCount?: number;
+  /** 表單所知伺服器上的名額與已有人數（打開時的值）；判斷「有沒有改」用，避免表單開著時別人改過又被寫回舊值。未給＝用上面兩個。 */
+  opened?: { max?: number; presetCount?: number };
+  /** 名額先前已存好、只重送其他欄位時：伺服器當時回傳的占用人數（算額滿用）。 */
+  adjustedCurrent?: number;
   /** 既有文件的活動分類原值（可能缺值或垃圾值）；編輯時用來判斷要不要寫、要不要刪。 */
   intensityLevel?: unknown;
 }
@@ -196,6 +204,8 @@ export interface EventCreatePayload {
   startTimestamp: Date;
   endTimestamp: Date;
   max: number;
+  /** 大於 0 才寫。 */
+  presetCount?: number;
   minAge: number;
   notes: string;
   sportTag: string;
@@ -312,6 +322,10 @@ export interface EditPreserveOptions {
 export interface EditResult {
   updates: EventEditUpdates;
   capacityChange: number | null;
+  /** 已有人數有改：名額與已有人數一起交給 adjustEventCapacity，updates 不帶 max；沒改＝undefined。 */
+  capacity?: { max: number; presetCount: number };
+  /** capacity 有值時，伺服器回傳的遞補人數。 */
+  promoted?: number;
   /** true＝無加值權限而略過加值欄位；UI 應顯示 ADDON_UPSELL_MESSAGE（A 同樣照常送出）。 */
   addonsStripped: boolean;
 }
@@ -552,6 +566,7 @@ export function buildCreateEventPayload(
   };
 
   const variants = buildImageVariants(form);
+  if (form.presetCount) payload.presetCount = form.presetCount;
   if (variants) payload.imageVariants = variants;
 
   const teamSplit = buildTeamSplit(form, startTimestamp);
@@ -661,14 +676,20 @@ export function buildEditEventUpdates(
     updates.delegateUids = form.delegates.map((d) => d.uid);
   }
 
-  // 名額：有報名/候補時不得直寫 max；改回傳 capacityChange 由呼叫端走 Callable。
+  // 名額：已有人數有改→兩個數字一起走 Callable；有報名/候補時不得直寫 max，改回傳 capacityChange 由呼叫端走 Callable。
+  // 兩個數字都沒動就不帶 max。
+  const opened = existing.opened ?? existing;
+  const preset = form.presetCount ?? 0;
   const hasCapacity = (existing.current ?? 0) > 0 || (existing.waitlist ?? 0) > 0;
   let capacityChange: number | null = null;
-  if (hasCapacity) {
-    if (form.max !== (existing.max ?? 0)) {
+  let capacity: EditResult['capacity'];
+  if (preset !== (opened.presetCount ?? 0)) {
+    capacity = { max: form.max, presetCount: preset };
+  } else if (hasCapacity) {
+    if (form.max !== (opened.max ?? 0)) {
       capacityChange = form.max;
     }
-  } else {
+  } else if (form.max !== opened.max) {
     updates.max = form.max;
   }
 
@@ -695,10 +716,17 @@ export function buildEditEventUpdates(
     }
   }
 
-  return { updates, capacityChange, addonsStripped: gate.stripped };
+  return { updates, capacityChange, ...(capacity ? { capacity } : {}), addonsStripped: gate.stripped };
 }
 
 // ── 動作（I/O）────────────────────────────────────────
+
+/** 名額相關的失敗：另外帶伺服器代碼與 details（不加在 EventCreateError 上，那個類別會進首頁主程式）。 */
+export class CapacityError extends EventCreateError {
+  constructor(code: string, message: string, readonly details?: unknown, readonly callableCode?: string) {
+    super(code, message);
+  }
+}
 
 /**
  * 全部走 `@/data/callables.callFn`：
@@ -715,7 +743,8 @@ async function callAdjustEventCapacity(
       err && typeof err === 'object' && 'message' in err
         ? String((err as { message: unknown }).message)
         : String(err);
-    throw new EventCreateError('CAPACITY_ADJUST_FAILED', message);
+    const { code, details } = (err ?? {}) as { code?: unknown; details?: unknown };
+    throw new CapacityError('CAPACITY_ADJUST_FAILED', message, details, typeof code === 'string' ? code : undefined);
   } finally {
     // 寫入呼叫一結束就失效（成功、失敗、逾時都算）：伺服器可能已寫入。
     invalidateViewerRegistrations();
@@ -749,6 +778,8 @@ const CREATE_OPTIONAL_CONTENT_KEYS = [
   'teamSplit', 'gpsEnabled', 'lat', 'lng', 'mapAddress', 'mapPlaceId', 'mapProvider', 'mapLocationConfirmed',
   // ASSUMPTION: 重送若拿掉分類，既有文件已寫的 intensityLevel 不得當成同一請求。
   'intensityLevel',
+  // 大於 0 才寫：重送時改成 0 也算不同內容。
+  'presetCount',
 ];
 
 function normalizeForCompare(value: unknown): unknown {
@@ -967,7 +998,7 @@ export async function updateEventBasics(
   const release = beginSubmitting('event-save');
   try {
   const result = buildEditEventUpdates(existing, form, ctx, preserve);
-  const { updates, capacityChange } = result;
+  const { updates, capacityChange, capacity } = result;
 
   if (!preserve.image) {
     // 照 A handleCreateEvent／updateEvent：先選主圖，再處理 variants。
@@ -989,6 +1020,21 @@ export async function updateEventBasics(
     }
   }
 
+  // 已有人數有改：先調名額，成功才寫其他欄位；失敗就整筆不寫。
+  let seatMax = form.max;
+  let seatCurrent = existing.adjustedCurrent;
+  if (capacity) {
+    const adjusted = await callAdjustEventCapacity({ eventId: existing.id, capacity });
+    result.promoted = adjusted.promoted;
+    seatMax = adjusted.max ?? capacity.max;
+    seatCurrent = adjusted.current;
+  }
+  // 調過名額：額滿與否看調整後的名額與人數，不看表單打開時的舊值。
+  if (seatCurrent !== undefined && (updates.status === 'open' || updates.status === 'full')) {
+    updates.status = seatMax > 0 && seatCurrent >= seatMax ? 'full' : 'open';
+  }
+
+  try {
   if (Object.keys(updates).length > 0) {
     const [firestore, { db }] = await Promise.all([
       import('firebase/firestore'),
@@ -999,6 +1045,12 @@ export async function updateEventBasics(
     // 選回一般：刪除欄位（與建立時「一般不寫鍵」一致）；只在需要時才取 deleteField。
     if (updates.intensityLevel === null) data.intensityLevel = firestore.deleteField();
     await tallyWrite('event_edit', () => updateDoc(doc(db, 'events', existing.docId ?? existing.id), data));
+  }
+  } catch (err) {
+    if (!capacity) throw err;
+    // 名額已經存好，只有其他欄位沒存到；遞補人數帶出去，重送成功後仍要通知。
+    const code = (err as { code?: unknown } | null)?.code;
+    throw new CapacityError('CAPACITY_SAVED_REST_FAILED', String(err), { promoted: result.promoted, current: seatCurrent }, typeof code === 'string' ? code : undefined);
   }
 
   if (capacityChange !== null) {

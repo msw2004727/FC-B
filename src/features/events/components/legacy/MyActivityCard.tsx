@@ -16,7 +16,7 @@ import {
   canReopenOrRelistActivity,
   type OperateContext,
 } from '../../data/operate-permissions';
-import { getEventParticipantStats } from '../../data/participant-stats';
+import { getEventParticipantStats, presetCountOf, withPreset } from '../../data/participant-stats';
 import { publicEventHref } from '../../data/presentation';
 import { SPORTS, eventSportTag, sportSymbol } from '../../data/sports';
 import type { EventDoc } from '../../data/types';
@@ -276,6 +276,16 @@ export function MyActivityCard({
   const waitlistDisplay = stats.waitlistCount;
   const maxCount = stats.maxCount;
   const progressPct = maxCount > 0 ? Math.min(100, Math.round((confirmedDisplay / maxCount) * 100)) : 0;
+  const preset = presetCountOf(e);
+  const shown = withPreset(preset, confirmedDisplay, maxCount);
+  const presetPct = shown.max > 0 ? Math.round((preset / shown.max) * 100) : 0;
+  const joinedPct = shown.max > 0 ? Math.min(100 - presetPct, Math.round((confirmedDisplay / shown.max) * 100)) : 0;
+  // 橘→綠染色漸層（同活動列表計量條）：前後各最多占整條 6%，經過中間色避免混成髒灰。
+  const blend = Math.min(6, presetPct / 2, joinedPct / 2);
+  const presetStop = (at: number): string => `${Math.round((at / (presetPct + joinedPct)) * 10000) / 100}%`;
+  const presetFill = joinedPct > 0
+    ? `linear-gradient(90deg,var(--bar-preset) ${presetStop(presetPct - blend)},var(--bar-preset-mix) ${presetStop(presetPct)},var(--success) ${presetStop(presetPct + blend)})`
+    : 'var(--bar-preset)';
   const progressColor =
     progressPct >= 100 ? 'var(--danger)' : progressPct >= 70 ? 'var(--warning)' : 'var(--success)';
 
@@ -359,11 +369,11 @@ export function MyActivityCard({
         <div style="display:flex;align-items:center;gap:.5rem;margin-top:.3rem">
           <div style="flex:1;height:6px;background:var(--border);border-radius:3px;overflow:hidden">
             <div
-              style={`width:${progressPct}%;height:100%;background:${progressColor};border-radius:3px;transition:width .3s`}
+              style={`width:${preset > 0 ? presetPct + joinedPct : progressPct}%;height:100%;background:${preset > 0 ? presetFill : progressColor};border-radius:3px;transition:width .3s`}
             />
           </div>
           <span style="font-size:.72rem;color:var(--text-muted);white-space:nowrap">
-            {`${confirmedDisplay}/${maxCount} 人${waitlistDisplay > 0 ? ' ・ 候補 ' + waitlistDisplay : ''}`}
+            {`${shown.joined}/${shown.max} 人${preset > 0 ? `（已約 ${preset}）` : ''}${waitlistDisplay > 0 ? ' ・ 候補 ' + waitlistDisplay : ''}`}
           </span>
         </div>
       )}

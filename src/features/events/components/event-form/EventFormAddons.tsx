@@ -6,11 +6,6 @@
 import type { JSX } from 'preact';
 import { isIosApp } from '@/core/android-app';
 import { useLegacyT } from '@/i18n/i18n';
-import {
-  normalizeEventSocialLinks,
-  normalizeEventSocialUrl,
-  renderEventSocialIcon,
-} from '../../data/event-social-links';
 import type { CeInfoKey } from './ce-info';
 import { useEventFormT } from './form-i18n';
 import type { EventFormAddonState, TeamSplitMode } from './form-types';
@@ -44,7 +39,6 @@ export interface EventFormAddonsProps {
 
 const TEAM_KEYS = ['A', 'B', 'C', 'D'] as const;
 const LOCK_HOURS = [1, 2, 3, 6, 12, 24] as const;
-const SOCIAL_LINKS_MAX = 5;
 
 const FALLBACK_TEAM_COLOR: TeamSplitColor =
   TEAM_SPLIT_COLORS[0] ?? { hex: '#EF4444', stroke: '#DC2626', name: '紅隊' };
@@ -101,7 +95,7 @@ function cycleTeamColor(state: EventFormAddonState, teamIdx: number): number[] {
  * 受控 checkbox：瀏覽器在 change 時已把 DOM 勾選切換，若守門拒絕（state 沒變）Preact 不會重繪，
  * 畫面會停在「已打開」。先把 DOM 拉回目前 state，成功時由 state 更新重繪（照 A `toggle.checked = false`）。
  */
-function keepControlled(el: HTMLInputElement, current: boolean, run: () => void): void {
+export function keepControlled(el: HTMLInputElement, current: boolean, run: () => void): void {
   run();
   el.checked = current;
 }
@@ -114,10 +108,6 @@ export function EventFormAddons(props: EventFormAddonsProps): JSX.Element {
   const teamCount = state.teamSplitCount === 3 || state.teamSplitCount === 4
     ? state.teamSplitCount
     : 2;
-  const socialRows = state.socialLinkInputs.length > 0 ? state.socialLinkInputs : [''];
-
-  const feeLabelText = state.feeEnabled ? lt('開啟 — 收費活動') : lt('關閉 — 不收費');
-
   let genderLabelText: string;
   let genderLabelColor: string;
   if (!state.genderRestrictionEnabled) {
@@ -134,14 +124,7 @@ export function EventFormAddons(props: EventFormAddonsProps): JSX.Element {
     genderLabelColor = '#dc2626';
   }
 
-  const privateLabelText = state.privateEvent
-    ? lt('已開啟 — 僅限連結可見')
-    : lt('關閉 — 所有人可見');
-  const privateLabelColor = state.privateEvent ? '#dc2626' : 'var(--text-muted)';
-
   const teamSplitLabelText = state.teamSplitEnabled ? lt('開啟') : lt('關閉');
-  const socialLabelText = state.socialLinksEnabled ? lt('開啟') : lt('關閉');
-  const socialLabelColor = state.socialLinksEnabled ? 'var(--accent)' : 'var(--text-muted)';
   const gpsLabelText = state.gpsEnabled ? lt('開啟') : lt('關閉');
   const gpsLabelColor = state.gpsEnabled ? 'var(--accent)' : 'var(--text-muted)';
 
@@ -150,16 +133,6 @@ export function EventFormAddons(props: EventFormAddonsProps): JSX.Element {
     ? (props.teamOnlyLabel ?? lt('已啟用：請至少選擇 1 支俱樂部'))
     : lt('未啟用：所有人都可見');
   const teamOnlyLabelColor = state.teamOnly ? '#e11d48' : 'var(--text-muted)';
-
-  function handleFeeToggle(checked: boolean): void {
-    if (!checked) {
-      onPatch({ feeEnabled: false });
-      return;
-    }
-    if (!guardAddon()) return;
-    const fee = (parseInt(state.fee, 10) || 0) <= 0 ? '0' : state.fee;
-    onPatch({ feeEnabled: true, fee });
-  }
 
   function handleTeamOnlyToggle(checked: boolean): void {
     if (!checked) {
@@ -183,15 +156,6 @@ export function EventFormAddons(props: EventFormAddonsProps): JSX.Element {
     if (!state.genderRestrictionEnabled) return;
     if (!guardAddon()) return;
     onPatch({ allowedGender: value });
-  }
-
-  function handlePrivateToggle(checked: boolean): void {
-    if (!checked) {
-      onPatch({ privateEvent: false });
-      return;
-    }
-    if (!guardAddon()) return;
-    onPatch({ privateEvent: true });
   }
 
   function handleTeamSplitToggle(checked: boolean): void {
@@ -228,35 +192,6 @@ export function EventFormAddons(props: EventFormAddonsProps): JSX.Element {
     onPatch({ teamSplitLockHours: Number(value) });
   }
 
-  function handleSocialLinksToggle(checked: boolean): void {
-    if (!checked) {
-      onPatch({ socialLinksEnabled: false });
-      return;
-    }
-    if (!guardAddon()) return;
-    if (state.socialLinkInputs.length === 0) {
-      onPatch({ socialLinksEnabled: true, socialLinkInputs: [''] });
-      return;
-    }
-    onPatch({ socialLinksEnabled: true });
-  }
-
-  function updateSocialLink(index: number, value: string): void {
-    const next = [...socialRows];
-    next[index] = value;
-    onPatch({ socialLinkInputs: next });
-  }
-
-  function addSocialLink(): void {
-    if (socialRows.length >= SOCIAL_LINKS_MAX) return;
-    onPatch({ socialLinkInputs: [...socialRows, ''] });
-  }
-
-  function removeSocialLink(index: number): void {
-    if (socialRows.length <= 1) return;
-    onPatch({ socialLinkInputs: socialRows.filter((_, i) => i !== index) });
-  }
-
   // 站長 11-30：早鳥報名鎖定，只擋「打開」；已開著的舊活動主辦可以關（關掉不清積分，照原本關閉行為）。
   function handleEarlyBirdToggle(checked: boolean): void {
     if (checked) return;
@@ -290,22 +225,6 @@ export function EventFormAddons(props: EventFormAddonsProps): JSX.Element {
 
   function renderDesc(key: string): JSX.Element {
     return <div class="ce-addon-desc">{ft(`form.desc.${key}`)}</div>;
-  }
-
-  function renderSocialPreview(value: string): JSX.Element {
-    const normalized = normalizeEventSocialUrl(value);
-    const link = normalized
-      ? normalizeEventSocialLinks([{ url: normalized }])[0]
-      : undefined;
-    if (!link) {
-      return <span class="ce-social-link-empty">{lt('待判斷')}</span>;
-    }
-    return (
-      <>
-        <span dangerouslySetInnerHTML={{ __html: renderEventSocialIcon(link) }} />
-        <span>{link.label}</span>
-      </>
-    );
   }
 
   return (
@@ -359,44 +278,6 @@ export function EventFormAddons(props: EventFormAddonsProps): JSX.Element {
           </div>
         </div>
         {props.ageRow}
-        <div class="ce-row ce-value-item">
-          <div class="ce-fee-toggle-wrap">
-            <div class="ce-label-row">
-              {renderInfoBtn('fee')}
-              <label for="ce-fee-enabled" class="ce-fee-title">{lt('費用 ($)')}</label>
-            </div>
-            <div class="ce-toggle-control">
-              <label class="toggle-switch" style={{ margin: 0 }}>
-                <input
-                  type="checkbox"
-                  id="ce-fee-enabled"
-                  checked={state.feeEnabled}
-                  onChange={(ev) => keepControlled(ev.currentTarget, state.feeEnabled, () => handleFeeToggle(ev.currentTarget.checked))}
-                />
-                <span class="toggle-slider"></span>
-              </label>
-              <span id="ce-fee-enabled-label" class="ce-toggle-status">{feeLabelText}</span>
-            </div>
-            {renderDesc('fee')}
-            <div
-              id="ce-fee-input-wrap"
-              class="ce-fee-input-wrap"
-              style={{ display: state.feeEnabled ? '' : 'none' }}
-            >
-              <input
-                type="number"
-                id="ce-fee"
-                placeholder="0"
-                value={state.fee}
-                min={0}
-                inputMode="numeric"
-                disabled={!state.feeEnabled}
-                onInput={(ev) => onPatch({ fee: ev.currentTarget.value })}
-              />
-            </div>
-          </div>
-        </div>
-
         <div class="ce-row ce-value-item">
           <div class="ce-label-row">
             {renderInfoBtn('teamOnly')}
@@ -471,31 +352,6 @@ export function EventFormAddons(props: EventFormAddonsProps): JSX.Element {
             <input type="hidden" id="ce-allowed-gender" value={state.allowedGender} />
             {renderDesc('gender')}
           </div>
-        </div>
-
-        <div class="ce-row ce-value-item">
-          <div class="ce-label-row">
-            {renderInfoBtn('private')}
-            <label>{lt('私密活動')}</label>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '.5rem' }}>
-            <label class="toggle-switch" style={{ margin: 0 }}>
-              <input
-                type="checkbox"
-                id="ce-private-event"
-                checked={state.privateEvent}
-                onChange={(ev) => keepControlled(ev.currentTarget, state.privateEvent, () => handlePrivateToggle(ev.currentTarget.checked))}
-              />
-              <span class="toggle-slider"></span>
-            </label>
-            <span
-              id="ce-private-event-label"
-              style={{ fontSize: '.78rem', color: privateLabelColor }}
-            >
-              {privateLabelText}
-            </span>
-          </div>
-          {renderDesc('private')}
         </div>
 
         <div class="ce-row ce-value-item">
@@ -678,69 +534,6 @@ export function EventFormAddons(props: EventFormAddonsProps): JSX.Element {
                 <span>{lt('小時鎖定')}</span>
               </div>
             </div>
-          </div>
-        </div>
-
-        <div class="ce-row ce-value-item ce-social-links-row">
-          <div class="ce-label-row">
-            {renderInfoBtn('socialLinks', true)}
-            <label>{lt('社群連結')}</label>
-          </div>
-          <div class="ce-toggle-control">
-            <label class="toggle-switch" style={{ margin: 0 }}>
-              <input
-                type="checkbox"
-                id="ce-social-links-enabled"
-                checked={state.socialLinksEnabled}
-                onChange={(ev) => keepControlled(ev.currentTarget, state.socialLinksEnabled, () => handleSocialLinksToggle(ev.currentTarget.checked))}
-              />
-              <span class="toggle-slider"></span>
-            </label>
-            <span
-              id="ce-social-links-label"
-              class="ce-toggle-status"
-              style={{ color: socialLabelColor }}
-            >
-              {socialLabelText}
-            </span>
-          </div>
-          {renderDesc('socialLinks')}
-          <div
-            id="ce-social-links-options"
-            class="ce-social-links-options"
-            style={{ display: state.socialLinksEnabled ? '' : 'none' }}
-          >
-            <div id="ce-social-links-list" class="ce-social-links-list">
-              {socialRows.map((value, index) => (
-                <div class="ce-social-link-row" data-index={index} key={index}>
-                  <input
-                    type="url"
-                    class="ce-social-link-input"
-                    value={value}
-                    placeholder={lt('貼上社群網址，例如 https://line.me/...')}
-                    onInput={(ev) => updateSocialLink(index, ev.currentTarget.value)}
-                  />
-                  <span class="ce-social-link-preview">{renderSocialPreview(value)}</span>
-                  <button
-                    type="button"
-                    class="ce-social-link-remove"
-                    disabled={socialRows.length <= 1}
-                    onClick={() => removeSocialLink(index)}
-                  >
-                    {lt('移除')}
-                  </button>
-                </div>
-              ))}
-            </div>
-            <button
-              type="button"
-              id="ce-social-links-add"
-              class="ce-social-links-add"
-              disabled={socialRows.length >= SOCIAL_LINKS_MAX}
-              onClick={addSocialLink}
-            >
-              {lt('+ 新增連結')}
-            </button>
           </div>
         </div>
 

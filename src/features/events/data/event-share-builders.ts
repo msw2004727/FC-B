@@ -1,5 +1,6 @@
 import { taipeiParts } from '@/core/taipei-time';
 import { LINE_SHARE_ORIGIN } from '@/ui/mini-app-share-url';
+import { presetCountOf } from './visibility';
 
 type PickerMessages = Parameters<
   typeof import('@line/liff').default.shareTargetPicker
@@ -20,6 +21,8 @@ export interface ShareEvent {
   fee?: number;
   max?: number;
   current?: number;
+  /** 團主平台外已約好的人數，只加在顯示的人數上。 */
+  presetCount?: unknown;
   notes?: string;
   externalUrl?: string;
   shareImageUrl?: unknown;
@@ -57,11 +60,13 @@ export function buildShareCapacityText(event: ShareEvent, sharedAt: number = Dat
   const hasMax = max > 0;
   if (!hasCurrent && !hasMax) return null;
   const count = hasCurrent ? Math.max(0, Math.floor(event.current as number)) : 0;
+  // 已有人數一起算進「已報／總人數」；是否額滿仍看平台名額。
+  const preset = presetCountOf(event);
   const body = !hasMax
-    ? `已報 ${count} 人`
+    ? `已報 ${count + preset} 人`
     : count >= max
-      ? `已額滿 ${count}／${max} 人`
-      : `已報 ${count}／${max} 人`;
+      ? `已額滿 ${count + preset}／${max + preset} 人`
+      : `已報 ${count + preset}／${max + preset} 人`;
   const t = taipeiParts(sharedAt);
   const pad = (n: number): string => String(n).padStart(2, '0');
   return `${body}（${pad(t.month)}/${pad(t.day)} ${pad(t.hour)}:${pad(t.minute)} 分享時）`;

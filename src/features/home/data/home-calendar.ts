@@ -45,8 +45,8 @@ export function toCalendarShareEvent(event: EventDoc): ShareEvent {
     type: event.type,
     max: finiteNumber(raw.max),
     current: finiteNumber(raw.current),
+    presetCount: raw.presetCount,
     fee: finiteNumber(raw.fee),
-    feeEnabled: typeof raw.feeEnabled === 'boolean' ? raw.feeEnabled : undefined,
     notes: typeof raw.notes === 'string' ? raw.notes : undefined,
   };
 }

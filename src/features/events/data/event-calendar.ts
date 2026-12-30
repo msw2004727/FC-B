@@ -3,6 +3,7 @@ import { openExternal } from '@/core/open-external';
 import { taipeiParts } from '@/core/taipei-time';
 import type { AppWindow } from '@/features/ios-app/types';
 import type { ShareEvent } from './event-share-builders';
+import { presetCountOf } from './visibility';
 
 interface CalendarEvent {
   title: string;
@@ -46,7 +47,10 @@ export function parseEventDateRange(dateStr: string | undefined): {
 export function buildCalendarDescription(event: ShareEvent): string {
   const lines: string[] = [];
   if (event.type) lines.push('類型：' + event.type);
-  if (event.max) lines.push('名額：' + (event.current || 0) + '/' + event.max + ' 人');
+  if (event.max) {
+    const preset = presetCountOf(event);
+    lines.push('名額：' + ((event.current || 0) + preset) + '/' + (event.max + preset) + ' 人');
+  }
   if (event.fee) lines.push('費用：$' + event.fee);
   if (event.notes) lines.push('\n注意事項：\n' + event.notes);
   lines.push('\n— SportHub');

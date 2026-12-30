@@ -196,3 +196,11 @@ export function isEventTrulyFull(
 ): boolean {
   return getEventParticipantStats(event, registrations).isCapacityFull;
 }
+
+// 本體在 visibility.ts（首頁本來就會載入的活動純函式檔），這裡轉出給原本的使用端。
+export { PRESET_COUNT_LIMIT, presetCountOf } from './visibility';
+
+/** 畫面上的「人數／總人數」：兩邊都加上已有人數；不限人數（max 0）維持 0。 */
+export function withPreset(preset: number, joined: number, max: number): { joined: number; max: number } {
+  return { joined: joined + preset, max: max > 0 ? max + preset : 0 };
+}

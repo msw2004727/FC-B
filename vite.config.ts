@@ -107,6 +107,10 @@ const COMMON_HEADERS = [
   '/LOGO/Nocoverimage%20set.png',
   '  ! Cache-Control',
   '  Cache-Control: public, max-age=604800',
+  // 12-30 起新建活動的預設封面，同樣 7 天。
+  '/LOGO/event-default-cover.jpg',
+  '  ! Cache-Control',
+  '  Cache-Control: public, max-age=604800',
   ...NOINDEX_HEADER_PATHS.flatMap((path) => [
     path,
     '  X-Robots-Tag: noindex',

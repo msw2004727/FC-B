@@ -6,6 +6,7 @@ import {
   calcRegOpenForDate,
   createDefaultFormState,
   defaultReleaseHours,
+  releaseHoursBaselineOf,
   formStartMs,
   getReleaseHoursNote,
   resolveTeamReservationReleaseHours,
@@ -31,6 +32,8 @@ const FIXED_NOW = new Date('2026-06-01T10:00:00+08:00');
 function makeValidState(overrides: Partial<EventFormState> = {}): EventFormState {
   return {
     ...createDefaultFormState(FIXED_NOW),
+    region: '中部',
+    cities: [...REGION_MAP['中部']!],
     title: '週六足球友誼賽',
     location: '台北市大安運動中心',
     dateVal: '2026-06-10',
@@ -48,8 +51,9 @@ describe('event-form-model', () => {
     expect(state.title).toBe('');
     expect(state.type).toBe('play');
     expect(state.regionEnabled).toBe(true);
-    expect(state.region).toBe('中部');
-    expect(state.cities).toEqual([...REGION_MAP['中部']!]);
+    // 站長 12-30：不再預設落在中部，由地點判斷或使用者選。
+    expect(state.region).toBe('');
+    expect(state.cities).toEqual([]);
     expect(state.location).toBe('');
     expect(state.dateVal).toBe('');
     expect(state.startTime).toBe('');
@@ -884,6 +888,16 @@ describe('團隊預留自動釋出（FC 計畫書 §3.3）', () => {
     ['剩 2.5 小時', 2.5, 0],
   ])('defaultReleaseHours：%s → %i', (_label, remainingH, expected) => {
     expect(defaultReleaseHours(NOW + remainingH * H, NOW)).toBe(expected);
+  });
+
+  it('releaseHoursBaselineOf：沒有欄位 → 0；有欄位照建立當下的階梯；沒有建立時間 → 12', () => {
+    const date = '2030/01/10 14:00~16:00';
+    const start = Date.parse('2030-01-10T14:00:00+08:00');
+    expect(releaseHoursBaselineOf({ date }, start - 100 * H)).toBe(0);
+    expect(releaseHoursBaselineOf({ date, teamReservationReleaseHours: 24 }, start - 100 * H)).toBe(12);
+    expect(releaseHoursBaselineOf({ date, teamReservationReleaseHours: 3 }, start - 5 * H)).toBe(3);
+    expect(releaseHoursBaselineOf({ date, teamReservationReleaseHours: 0 }, start - 2 * H)).toBe(0);
+    expect(releaseHoursBaselineOf({ date, teamReservationReleaseHours: 12 }, null)).toBe(12);
   });
 
   it('defaultReleaseHours：日期或時間未填 → 12', () => {

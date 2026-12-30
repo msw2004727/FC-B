@@ -3,11 +3,12 @@
  *
  * 口徑同活動列表計量條與詳情頁報名卡：已報＝actualConfirmedCount（不含團隊保留未報），上限＝活動上限欄位；
  * 沒有上限只顯示已報數（計量條同樣不畫比例、讀屏唸「已報 N 人」）。
+ * 團主已約好的人（presetCount）只加在顯示的兩個數字上；額滿、候補等狀態仍只看平台名額（站長 12-30）。
  * 已結束、已取消、外部活動不顯示（同計量條）。只用活動文件既有欄位，不新增讀取。
  * 活動頁、個人頁「相關活動」、俱樂部頁活動卡共用。
  */
 import { actualConfirmedCount, type DetailEvent } from './detail-model';
-import { getEventParticipantStats } from './participant-stats';
+import { getEventParticipantStats, presetCountOf, withPreset } from './participant-stats';
 import type { EventDoc } from './types';
 
 /** wait＝有候補（優先）、full＝額滿、nomax＝不限人數、upcoming＝尚未開放報名、open＝報名中。 */
@@ -21,6 +22,8 @@ export type CapacityTagPayment = 'pending' | 'paid';
 
 export interface CapacityTagModel {
   confirmed: number;
+  /** 其中團主已約好的人（已含在 confirmed、max 內），給讀屏文字用；沒有就不帶。 */
+  preset?: number;
   /** 0＝不限人數。 */
   max: number;
   state: CapacityTagState;
@@ -44,6 +47,8 @@ export function buildCapacityTagModel(event: EventDoc, effectiveStatus: string):
       : effectiveStatus === 'upcoming' ? 'upcoming'
         : max <= 0 ? 'nomax'
           : 'open';
-  const text = max > 0 ? `${confirmed}/${max}` : String(confirmed);
-  return { confirmed, max, state, long: text.length >= CAPACITY_TAG_LONG_CHARS };
+  const preset = presetCountOf(event);
+  const shown = withPreset(preset, confirmed, max);
+  const text = shown.max > 0 ? `${shown.joined}/${shown.max}` : String(shown.joined);
+  return { confirmed: shown.joined, ...(preset > 0 ? { preset } : {}), max: shown.max, state, long: text.length >= CAPACITY_TAG_LONG_CHARS };
 }

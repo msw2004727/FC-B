@@ -1,6 +1,8 @@
 import { getEventIntensity, type IntensityChoice } from './activity-categories';
 import { formatTaipei, parseTaipei, taipeiParts } from '@/core/taipei-time';
+import { parseEventStartMs } from '@/core/event-time';
 import type { CreateEventForm, DelegationEntry, EventImageVariants, EventType } from './event-create';
+import { PRESET_COUNT_LIMIT, presetCountOf } from './visibility';
 import type { EventDoc } from './types';
 import type { CustomRole } from '@/features/profile/data/permissions';
 import type { EventFormAddonState } from '../components/event-form/form-types';
@@ -76,7 +78,10 @@ export interface EventFormState extends EventFormAddonState {
   regOpenClock: string;
   regRelDays: string;
   regRelHours: string;
+  /** 畫面上填的是總人數；存檔時 events.max＝總人數 − 已有人數（formCapacity）。 */
   max: string;
+  /** 平台外已約好的人數（站長 12-30）；沿用上次與範本不帶；一次開多天時每天都帶同一個數字。 */
+  presetCount: string;
   ageLimitEnabled: boolean;
   minAge: string;
   notes: string;
@@ -91,6 +96,8 @@ export interface EventFormState extends EventFormAddonState {
   lateCancelHours: number;
   /** 活動分類：'' 一般；建立時寫入，編輯時改了才寫（站長 12-01 方案 B，取代「只在建立時寫入」）。 */
   intensityLevel: IntensityChoice;
+  /** 新建時哪幾欄還是自動帶入的值（event-form-autofill.ts）；編輯舊活動是 null，不自動改任何欄位。 */
+  auto: { title: boolean; endTime: boolean; region: boolean } | null;
 }
 
 const HOUR_MS = 3_600_000;
@@ -106,6 +113,18 @@ export function defaultReleaseHours(startMs: number | null, nowMs: number): Team
     if (hours < remainingH) return hours;
   }
   return 0;
+}
+
+/**
+ * 編輯用：這場活動的釋出時數「主辦沒改過」會是多少。
+ * 沒有欄位＝0（舊活動）；有欄位＝用建立當下算同一套階梯，沒有建立時間視為充裕。
+ */
+export function releaseHoursBaselineOf(
+  event: { date?: unknown; teamReservationReleaseHours?: unknown },
+  createdAtMs: number | null,
+): TeamReservationReleaseHours {
+  if (event.teamReservationReleaseHours === undefined) return 0;
+  return defaultReleaseHours(createdAtMs === null ? null : parseEventStartMs(event.date), createdAtMs ?? 0);
 }
 
 /** 表單日期＋開始時間（台北牆鐘）；任一未填或無法解析回 null。 */
@@ -158,15 +177,14 @@ export function getReleaseHoursNote(state: EventFormState, nowMs: number): Relea
 }
 
 export function createDefaultFormState(_now: Date = new Date()): EventFormState {
-  const defaultRegion = '中部';
-  const defaultCities = REGION_MAP[defaultRegion] ? [...REGION_MAP[defaultRegion]] : [];
   return {
     eventId: null,
     title: '',
     type: 'play',
     regionEnabled: true,
-    region: defaultRegion,
-    cities: defaultCities,
+    // 站長 12-30：不再預設中部，改依地點自動帶入；判斷不出就留空請使用者選。
+    region: '',
+    cities: [],
     location: '',
     // 站長 12-01：新建不預填日期與時間，欄位顯示「點擊選擇…」提示；編輯照 parseDateField 帶回原值，
     // 解析不了的舊格式回空值，讓提示字出現、編輯時看得出要重選。
@@ -179,6 +197,7 @@ export function createDefaultFormState(_now: Date = new Date()): EventFormState 
     regRelDays: '0',
     regRelHours: '0',
     max: '20',
+    presetCount: '0',
     ageLimitEnabled: false,
     minAge: '0',
     notes: '',
@@ -206,6 +225,7 @@ export function createDefaultFormState(_now: Date = new Date()): EventFormState 
     teamReservationReleaseAuto: true,
     teamReservationReleased: false,
     lateCancelHours: DEFAULT_LATE_CANCEL_HOURS,
+    auto: { title: true, endTime: true, region: true },
   };
 }
 
@@ -306,6 +326,7 @@ export function formStateFromEvent(
   const { dateVal, startTime, endTime } = parseDateField(event.date);
   const { regOpenEnabled, regOpenDate, regOpenClock } = parseRegOpenTime(ext.regOpenTime);
 
+  const preset = presetCountOf(event);
   const maxNum = typeof ext.max === 'number' && Number.isFinite(ext.max) ? ext.max : 20;
   const minAgeNum = typeof ext.minAge === 'number' && Number.isFinite(ext.minAge) ? ext.minAge : 0;
   const ageLimitEnabled = minAgeNum > 0;
@@ -340,6 +361,7 @@ export function formStateFromEvent(
 
   return {
     ...createDefaultFormState(),
+    auto: null,
     eventId,
     title,
     type,
@@ -353,7 +375,8 @@ export function formStateFromEvent(
     regOpenEnabled,
     regOpenDate,
     regOpenClock,
-    max: String(maxNum),
+    max: String(maxNum > 0 ? maxNum + preset : maxNum),
+    presetCount: String(preset),
     ageLimitEnabled,
     minAge: String(ageLimitEnabled ? minAgeNum : 0),
     notes,
@@ -431,7 +454,9 @@ export function validateEventForm(
   // 照 A handleCreateEvent：無權限的加值值不參與後續基本欄位驗證。
   const canUseAddons = options?.canUseAddons !== false;
   const title = state.title.trim();
-  if (!title) {
+  // 名稱會自動產生時不先擋名稱：地點或日期還沒填就往下報那一欄。
+  const waitsForAuto = state.auto?.title && (!state.location.trim() || !state.dateVal.trim());
+  if (!title && !waitsForAuto) {
     return { ok: false, messageKey: 'events.form.error.titleRequired' };
   }
   if (title.length > EVENT_TITLE_LIMIT) {
@@ -502,6 +527,18 @@ export function validateEventForm(
     return { ok: false, messageKey: 'events.form.error.endBeforeStart' };
   }
 
+  const capacity = formCapacity(state);
+  if (capacity.preset > PRESET_COUNT_LIMIT) {
+    return { ok: false, message: PRESET_OVER_LIMIT_MESSAGE };
+  }
+  // 編輯沒有已有人數的舊活動照舊，不因原本就很大的名額擋住其他修改。
+  if ((isCreate || capacity.preset > 0) && capacity.preset + capacity.open > TOTAL_LIMIT) {
+    return { ok: false, message: TOTAL_OVER_LIMIT_MESSAGE };
+  }
+  if (capacity.tooMany) {
+    return { ok: false, message: PRESET_TOO_MANY_MESSAGE };
+  }
+
   if (state.notes.length > 500) {
     return { ok: false, messageKey: 'events.form.error.notesTooLong' };
   }
@@ -558,12 +595,15 @@ export function buildMultiDateForms(
   dates: readonly string[],
   state: EventFormState,
   nowMs: number = Date.now(),
+  /** 名稱還是自動帶入時：每場用自己日期的星期。 */
+  titleOf?: (dateVal: string) => string,
 ): CreateEventForm[] {
   const days = Number.parseInt(state.regRelDays, 10) || 0;
   const hours = Number.parseInt(state.regRelHours, 10) || 0;
   return dates.map(dateVal => ({
     ...base,
     dateVal,
+    ...(titleOf ? { title: titleOf(dateVal) } : {}),
     regOpenTime: state.regOpenEnabled
       ? calcRegOpenForDate(dateVal, base.startTime, days, hours)
       : null,
@@ -595,6 +635,24 @@ export function parseMinAge(value: string): number {
   return Math.floor(normalized);
 }
 
+/** 已有人數 ≥ 總人數（可開放至少要 1）。 */
+export const PRESET_TOO_MANY_MESSAGE = '已有人數要比總人數少，至少留 1 個名額';
+export const PRESET_OVER_LIMIT_MESSAGE = '已有人數最多 999 人';
+export const TOTAL_OVER_LIMIT_MESSAGE = '總人數最多 10000 人';
+/** 總人數上限（與 adjustEventCapacity 相同）。 */
+const TOTAL_LIMIT = 10000;
+
+/** 總人數、已有人數與可開放報名名額（＝寫進 events.max 的值）。沒有已有人數時 open 與改版前的 max 完全相同。 */
+export function formCapacity(state: Pick<EventFormState, 'max' | 'presetCount'>): {
+  preset: number; open: number; tooMany: boolean;
+} {
+  // A：parseInt 是有限數就照用，否則 20。
+  const parsed = Number.parseInt(state.max, 10);
+  const total = Number.isFinite(parsed) ? parsed : 20;
+  const preset = Math.max(0, Number.parseInt(state.presetCount, 10) || 0);
+  return { preset, open: total - preset, tooMany: preset > 0 && total - preset < 1 };
+}
+
 export function toCreateEventForm(
   state: EventFormState,
   creatorName: string,
@@ -607,9 +665,7 @@ export function toCreateEventForm(
     nowMs?: number;
   },
 ): CreateEventForm {
-  // A：parseInt 是有限數就照用，否則 20。
-  const maxParsed = Number.parseInt(state.max, 10);
-  const max = Number.isFinite(maxParsed) ? maxParsed : 20;
+  const { preset, open: max } = formCapacity(state);
 
   const minAge = state.ageLimitEnabled ? parseMinAge(state.minAge) : 0;
 
@@ -656,6 +712,7 @@ export function toCreateEventForm(
     startTime: state.startTime.trim(),
     endTime: state.endTime.trim(),
     max,
+    ...(preset > 0 ? { presetCount: preset } : {}),
     minAge,
     notes: state.notes.trim(),
     sportTag: getSportKeySafe(state.sportTag),
@@ -693,4 +750,29 @@ export function toCreateEventForm(
     // 含 ''。建立 payload 才決定要不要寫鍵；多日期沿用 ...base。
     intensityLevel: state.intensityLevel,
   };
+}
+
+// ── 課程連結守衛（A `_isCourseLinkedEventLifecycleLocked`） ──
+
+interface CourseLinkFields {
+  courseLinked?: unknown;
+  courseLinkId?: unknown;
+  courseLinkSource?: unknown;
+  source?: unknown;
+}
+
+/**
+ * A `_isCourseLinkedEventLifecycleLocked`：任一條件成立即 true。
+ * 注意：A 尚有一個 `this._isCourseLinkedEvent?.(eventRecord)` fallback，未在附件中提供，
+ * 依「不發明」原則不移植（上面的三條件已涵蓋附件所述規則）。
+ */
+export function isCourseLinkedLifecycleLocked(event: object | null | undefined): boolean {
+  if (!event) return false;
+  const e = event as CourseLinkFields;
+  const source = String(e.courseLinkSource || e.source || '').trim();
+  return (
+    e.courseLinked === true
+    || String(e.courseLinkId || '').trim() !== ''
+    || source === 'eduCourseLesson'
+  );
 }

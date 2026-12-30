@@ -2253,6 +2253,17 @@ describe('T-054c V1／V2：俱樂部活動日期與週條', () => {
     expect(tags[1]?.querySelector('.fcb-sr-only')?.textContent).toBe('已報 5 人');
   });
 
+  it('已有人數的讀屏文字跟著語系', async () => {
+    _setDictLoaderForTest(null);
+    const row = [{ id: 'evP', date: '2999/06/15 14:00~16:00', status: 'open', max: 8, current: 5, realCurrent: 5, presetCount: 16 }] as unknown as EventDoc[];
+    const sr = () => render(renderEventRows(row, 1, vi.fn())).container.querySelector('.td-v2-event-main .fcb-sr-only')?.textContent;
+    await setLocale('zh-TW');
+    expect(sr()).toMatch(/，含團主已約 16 人$/);
+    await setLocale('en');
+    expect(sr()).not.toMatch(/[\u4e00-\u9fff]/);
+    await setLocale('zh-TW');
+  });
+
   it('V1：台北 00:30 的活動卡顯示 10 月 19 日', () => {
     const { container } = render(renderEventRows([
       { id: 'evtA', date: '2026/10/19 00:30~02:00' },

@@ -49,7 +49,7 @@ vi.mock('../data/event-detail', () => ({
 vi.mock('../data/viewer-registrations', () => ({
   loadViewerRegistrations: vi.fn(async () => []),
 }));
-vi.mock('../data/visibility', () => ({ isEventVisibleToUser: mocks.visible }));
+vi.mock('../data/visibility', async (importOriginal) => ({ ...(await importOriginal<object>()), isEventVisibleToUser: mocks.visible }));
 vi.mock('../data/event-create-context', () => ({
   operateContextFromViewer: (value: unknown) => value,
 }));

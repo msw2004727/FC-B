@@ -255,8 +255,10 @@ export type AccountDeletionAdminResponse =
 export interface AdjustEventCapacityRequest {
   /** public eventId；伺服器解析 docId（R-ID-010） */
   eventId: string;
-  /** 新名額；整數、≥1（伺服器另有上限防呆） */
-  newMax: number;
+  /** 新名額；整數、≥1（伺服器另有上限防呆）。只改名額時用；不可和 capacity 同時帶。 */
+  newMax?: number;
+  /** 名額與已有人數一起改（同一筆寫入）；兩個都是目標值，重送結果相同。低於目前占用會整筆拒絕。 */
+  capacity?: { max: number; presetCount: number };
 }
 
 export interface AdjustEventCapacityResponse {
@@ -267,6 +269,9 @@ export interface AdjustEventCapacityResponse {
   demoted: number;
   current: number;
   waitlist: number;
+  /** 只有帶 capacity 的請求才回：寫入後的名額與已有人數。 */
+  max?: number;
+  presetCount?: number;
 }
 
 /** FC `functions/index.js#issueQaTestToken`（T-024，施工中；形狀以設計表 `docs/specs/lite-convergence/tasks/T-024/design.md` §0、§4 為準）。 */

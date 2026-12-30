@@ -10,6 +10,7 @@ const MUST_EXIST = [
   'roles/index.html',
   'inventory/index.html',
   'LOGO/Nocoverimage set.png',
+  'LOGO/event-default-cover.jpg',
   'img/seo/chaoma-football-field-map-1200.webp',
   'privacy.html',
   'terms.html',

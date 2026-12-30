@@ -16,14 +16,18 @@ import {
   REGION_KEYS,
   REGION_MAP,
   LEGACY_FRIENDLY_TYPE_OPTION,
+  defaultReleaseHours,
+  formCapacity,
+  formStartMs,
   getReleaseHoursNote,
   parseMinAge,
   resolveTeamReservationReleaseHours,
   roleLabelOf,
   type EventFormState,
 } from '../../data/event-form-model';
+import { PRESET_COUNT_LIMIT } from '../../data/visibility';
 import { TEAM_RESERVATION_RELEASE_HOURS } from '../../data/team-reservation-release';
-import { normalizeLateCancelHours } from '../../data/late-cancel';
+import { DEFAULT_LATE_CANCEL_HOURS, normalizeLateCancelHours } from '../../data/late-cancel';
 import type { CoverUploadView, DelegatePickerView, LocationControlView } from './form-types';
 import type { CeInfoKey } from './ce-info';
 import { CeInfoDialog } from './CeInfoDialog';
@@ -35,6 +39,8 @@ import { VISIBLE_ACTIVITY_CATEGORIES, type IntensityChoice } from '../../data/ac
 import './intensity-field.css';
 import './event-form-layout.css';
 import { EventFormAddons, type EventFormAddonsProps } from './EventFormAddons';
+import { EventFormOpenCards } from './EventFormOpenCards';
+import { shortenLocation } from '../../data/event-form-autofill';
 import type { EventTemplatesView } from './use-event-templates';
 import type { MultiDateView } from './use-multi-date';
 import { EventDatePickerSheet, localTodayIso } from './EventDatePickerSheet';
@@ -52,6 +58,10 @@ export interface EventFormFieldsProps {
   heldText?: HeldField | null;
   titleLimit: number;
   canToggleRegion: boolean;
+  /** 課程連動活動的名額由課程管理，不顯示已有人數。 */
+  hidePreset?: boolean;
+  /** 編輯時：這場活動的團隊預留釋出時數「沒改過」會是多少（只用來算非必要欄位設了幾項）。 */
+  releaseHoursBaseline?: number;
   cover: CoverUploadView;
   location: LocationControlView;
   delegates: DelegatePickerView;
@@ -59,6 +69,8 @@ export interface EventFormFieldsProps {
   addons: Omit<EventFormAddonsProps, 'onInfo' | 'regOpenRow' | 'ageRow' | 'setCount'>;
   multiDate?: MultiDateView;
   templates?: EventTemplatesView;
+  /** 新建且本機有上次開團紀錄時才給（站長 12-30「沿用上次」）。 */
+  lastEvent?: { location: string; onApply(): void };
   /** 日期面板按 ✓ 套用（建立模式：整組日期，1 天＝單日、2 天以上＝多日期）。未給時（編輯）直接寫 dateVal。 */
   onApplyDates?(dates: readonly string[]): void;
 }
@@ -84,21 +96,6 @@ function toUserRole(raw: string): UserRole {
     default:
       return 'user';
   }
-}
-
-function regionLabelStyle(checked: boolean): JSX.CSSProperties {
-  return {
-    display: 'flex',
-    alignItems: 'center',
-    gap: '.3rem',
-    fontSize: '.8rem',
-    cursor: 'pointer',
-    padding: '.35rem .6rem',
-    borderRadius: '8px',
-    border: `1px solid ${checked ? 'var(--accent)' : 'var(--border)'}`,
-    background: checked ? 'var(--accent-bg,rgba(13,148,136,.08))' : 'var(--bg-card)',
-    whiteSpace: 'nowrap',
-  };
 }
 
 const CITY_CHECKED_STYLE: JSX.CSSProperties = {
@@ -129,6 +126,8 @@ const CITY_UNCHECKED_STYLE: JSX.CSSProperties = {
   whiteSpace: 'nowrap',
 };
 
+const INTENSITY_OPTIONS: readonly { key: IntensityChoice; label: string }[] = [{ key: '', label: '一般' }, ...VISIBLE_ACTIVITY_CATEGORIES];
+
 const SMALL_CHECK_STYLE: JSX.CSSProperties = {
   margin: 0,
   flexShrink: 0,
@@ -141,10 +140,15 @@ export function EventFormFields(props: EventFormFieldsProps): JSX.Element {
   const lt = useLegacyT();
   const ft = useEventFormT();
 
+  const [presetInfoOpen, setPresetInfoOpen] = useState(false);
   const [activeInfoKey, setActiveInfoKey] = useState<CeInfoKey | null>(null);
   const [cityShakeCount, setCityShakeCount] = useState(0);
   // 站長 11-30 案 B：縣市收成一列「已選 N 個縣市」，點了才展開。
   const [citiesOpen, setCitiesOpen] = useState(false);
+  // 站長 12-30：活動分類收成一行，點「更改」才展開選項，選完收回。
+  const [intensityOpen, setIntensityOpen] = useState(false);
+  const intensityToggleRef = useRef<HTMLButtonElement | null>(null);
+  const [locationFocused, setLocationFocused] = useState(false);
   const [payOpen, setPayOpen] = useState(false);
   const [payInfoOpen, setPayInfoOpen] = useState(false);
   const [datePickerOpen, setDatePickerOpen] = useState(false);
@@ -299,6 +303,11 @@ export function EventFormFields(props: EventFormFieldsProps): JSX.Element {
     );
     releaseNoteWarn = true;
   }
+  // 「儲存後會立即釋出」有實際後果：出現時把收折卡打開，不讓它藏在裡面；之後使用者仍可自行收合。
+  useEffect(() => {
+    const card = document.getElementById('ce-optional-section') as HTMLDetailsElement | null;
+    if (releaseNoteWarn && card) card.open = true;
+  }, [releaseNoteWarn]);
 
   const renderInfoBtn = (key: CeInfoKey): JSX.Element => (
     <button
@@ -372,6 +381,7 @@ export function EventFormFields(props: EventFormFieldsProps): JSX.Element {
             }}
           >
             {cover.previewUrl ? (
+              <>
               <img
                 src={cover.previewUrl}
                 alt=""
@@ -382,6 +392,8 @@ export function EventFormFields(props: EventFormFieldsProps): JSX.Element {
                   borderRadius: 'var(--radius-sm)',
                 }}
               />
+              {props.mode === 'create' && <span class="ce-cover-change">{ft('form.cover.change')}</span>}
+              </>
             ) : (
               <>
                 <span class="ce-upload-icon">+</span>
@@ -409,9 +421,12 @@ export function EventFormFields(props: EventFormFieldsProps): JSX.Element {
           maxLength={titleLimit}
           value={state.title}
           onInput={(e) => onPatch({ title: e.currentTarget.value })}
+          // 清空後離開欄位：補回自動名稱。
+          onBlur={() => { if (state.auto?.title && !state.title.trim()) onPatch({}); }}
           onFocus={warmTextCheck}
           {...heldFieldAttrs(props.heldText, 'title', 'ce-title')}
         />
+        {isMultiDate && state.auto?.title && <div class="ce-field-note">{ft('form.title.multi')}</div>}
         {props.heldText?.field === 'title' && <props.heldText.hold.Note id="ce-title-held" code={props.heldText.hold.code} />}
       </div>
     </>
@@ -457,15 +472,32 @@ export function EventFormFields(props: EventFormFieldsProps): JSX.Element {
     </>
   );
 
+  const currentIntensity = INTENSITY_OPTIONS.find((opt) => opt.key === state.intensityLevel) ?? INTENSITY_OPTIONS[0]!;
   const intensityBlock = (
     <>
       {/* 活動分類：建立與編輯都可選（站長 12-01 方案 B；取代 11-16 顧問 §3.183「只在建立時可選、編輯不顯示」，主辦選錯或被範本蓋掉時要能自己改回） */}
       <div class="ce-row" id="ce-intensity-row">
         <div class="ce-label-row">
           <label id="ce-intensity-label">{lt('活動分類', '活動分類')}</label>
+          <span class={`ce-intensity-now ce-intensity-now-${currentIntensity.key || 'normal'}`}>
+            <IntensityIcon level={currentIntensity.key} />
+            {lt(currentIntensity.label, currentIntensity.label)}
+          </span>
+          <button
+            type="button"
+            ref={intensityToggleRef}
+            class="ce-intensity-change"
+            aria-expanded={intensityOpen}
+            aria-controls="ce-intensity-options"
+            aria-describedby="ce-intensity-label"
+            onClick={() => setIntensityOpen((v) => !v)}
+          >
+            {ft('form.change')}
+            <span class={`ce-cities-chev${intensityOpen ? ' open' : ''}`} aria-hidden="true"></span>
+          </button>
         </div>
-        <div class="ce-intensity-seg" role="radiogroup" aria-labelledby="ce-intensity-label">
-          {([{ key: '' as IntensityChoice, label: '一般' }, ...VISIBLE_ACTIVITY_CATEGORIES]).map((opt) => {
+        <div class="ce-intensity-seg" id="ce-intensity-options" hidden={!intensityOpen} role="radiogroup" aria-labelledby="ce-intensity-label">
+          {INTENSITY_OPTIONS.map((opt) => {
             const checked = state.intensityLevel === opt.key;
             return (
               <button
@@ -474,7 +506,11 @@ export function EventFormFields(props: EventFormFieldsProps): JSX.Element {
                 role="radio"
                 aria-checked={checked}
                 class={`ce-intensity-opt ce-intensity-${opt.key || 'normal'}${checked ? ' active' : ''}`}
-                onClick={() => onPatch({ intensityLevel: opt.key })}
+                onClick={() => {
+                  onPatch({ intensityLevel: opt.key });
+                  setIntensityOpen(false);
+                  intensityToggleRef.current?.focus({ preventScroll: true });
+                }}
               >
                 <IntensityIcon level={opt.key} />
                 <span>{lt(opt.label, opt.label)}</span>
@@ -486,6 +522,8 @@ export function EventFormFields(props: EventFormFieldsProps): JSX.Element {
     </>
   );
 
+  // 地點填好（離開欄位）還判斷不出地區：直說並請使用者選，不默默落在某一區。
+  const regionUnknown = state.auto?.region === true && state.region === '' && state.location.trim() !== '' && !locationFocused;
   const regionBlock = (
     <>
       {/* 活動地區（A #ce-region-row） */}
@@ -522,38 +560,43 @@ export function EventFormFields(props: EventFormFieldsProps): JSX.Element {
           id="ce-region-options"
           style={{ marginTop: '.6rem', display: effectiveRegionEnabled ? undefined : 'none' }}
         >
-          <div
-            id="ce-region-radios"
-            style={{ display: 'flex', flexWrap: 'wrap', gap: '.4rem' }}
-          >
-            {REGION_KEYS.map((key) => {
-              const checked = state.region === key;
-              return (
-                <label key={key} style={regionLabelStyle(checked)}>
-                  <input
-                    type="radio"
-                    name="ce-region"
-                    value={key}
-                    style={SMALL_CHECK_STYLE}
-                    checked={checked}
-                    onChange={() => handleRegionSelect(key)}
-                  />
-                  <span style={{ fontWeight: 500 }}>{lt(key, key)}</span>
-                </label>
-              );
-            })}
+          {/* 站長 12-30：地區與縣市同一行；放不下時縣市先換行 */}
+          <div class="ce-region-line">
+            <div id="ce-region-radios">
+              {REGION_KEYS.map((key) => {
+                const checked = state.region === key;
+                return (
+                  <label key={key} class={`ce-region-opt${checked ? ' is-checked' : ''}`}>
+                    <input
+                      type="radio"
+                      name="ce-region"
+                      value={key}
+                      checked={checked}
+                      onChange={() => handleRegionSelect(key)}
+                    />
+                    <span>{lt(key, key)}</span>
+                  </label>
+                );
+              })}
+            </div>
+            {selectedRegionCities.length > 0 && (
+              <button
+                type="button"
+                class="ce-cities-toggle"
+                aria-expanded={citiesOpen}
+                aria-controls="ce-region-cities"
+                onClick={() => setCitiesOpen((v) => !v)}
+              >
+                {/* 只有一個縣市就直接寫名字，看得出帶入了哪裡 */}
+                {state.cities.length === 1 && state.cities[0]
+                  ? lt(state.cities[0], state.cities[0])
+                  : ft('form.cities.selected', { n: state.cities.length })}
+                <span class={`ce-cities-chev${citiesOpen ? ' open' : ''}`} aria-hidden="true"></span>
+              </button>
+            )}
           </div>
-          {selectedRegionCities.length > 0 && (
-            <button
-              type="button"
-              class="ce-cities-toggle"
-              aria-expanded={citiesOpen}
-              aria-controls="ce-region-cities"
-              onClick={() => setCitiesOpen((v) => !v)}
-            >
-              {ft('form.cities.selected', { n: state.cities.length })}
-              <span class={`ce-cities-chev${citiesOpen ? ' open' : ''}`} aria-hidden="true"></span>
-            </button>
+          {regionUnknown && (
+            <div id="ce-region-unknown" class="ce-field-note ce-region-unknown" role="status">{ft('form.region.unknown')}</div>
           )}
           {selectedRegionCities.length > 0 && citiesOpen ? (
             <div
@@ -600,7 +643,7 @@ export function EventFormFields(props: EventFormFieldsProps): JSX.Element {
       <div class="ce-row">
         <div class="ce-label-row">
           {renderInfoBtn('location')}
-          <label for="ce-location">{lt('地點')}</label>{reqMark(lt('*必填'))}
+          <label for="ce-location">{ft('form.locationLabel')}</label>{reqMark(lt('*必填'))}
         </div>
         <input
           type="text"
@@ -608,7 +651,8 @@ export function EventFormFields(props: EventFormFieldsProps): JSX.Element {
           placeholder={lt('例：台北市大安運動中心')}
           value={state.location}
           onInput={(e) => onPatch({ location: e.currentTarget.value })}
-          onFocus={warmTextCheck}
+          onFocus={() => { setLocationFocused(true); warmTextCheck(); }}
+          onBlur={() => setLocationFocused(false)}
           {...heldFieldAttrs(props.heldText, 'location', 'ce-location')}
         />
         {props.heldText?.field === 'location' && <props.heldText.hold.Note id="ce-location-held" code={props.heldText.hold.code} />}
@@ -707,6 +751,8 @@ export function EventFormFields(props: EventFormFieldsProps): JSX.Element {
                 value={state.endTime}
                 onInput={(e) => onPatch({ endTime: e.currentTarget.value })}
                 onChange={(e) => onPatch({ endTime: e.currentTarget.value })}
+                // 清空後離開欄位：補回開始＋2 小時。
+                onBlur={() => { if (state.auto?.endTime && !state.endTime) onPatch({}); }}
               />
               <span class="ce-time-hint" aria-hidden="true">{ft('form.time.hint.end')}</span>
             </span>
@@ -862,28 +908,82 @@ export function EventFormFields(props: EventFormFieldsProps): JSX.Element {
 
   const maxBlock = (
     <>
-      {/* 人數上限 */}
+      {/* 總人數上限（站長 12-30 附圖，取代「預計開放名額」）：含下方已有人數 */}
       <div class="ce-row">
         <div class="ce-label-row">
           {renderInfoBtn('max')}
-          <label for="ce-max">{lt('人數上限')}</label>{reqMark(lt('*必填'))}
+          <label for="ce-max">{ft('form.max.label')}</label>{reqMark(lt('*必填'))}
         </div>
-        <input
-          type="number"
-          id="ce-max"
-          placeholder="20"
-          value={state.max}
-          onInput={(e) => onPatch({ max: e.currentTarget.value })}
-        />
+        <span class="ce-unit-box">
+          <input
+            type="number"
+            inputMode="numeric"
+            id="ce-max"
+            placeholder="20"
+            value={state.max}
+            onInput={(e) => onPatch({ max: e.currentTarget.value })}
+          />
+          <span class="ce-unit" aria-hidden="true">{ft('form.preset.unit')}</span>
+        </span>
       </div>
       <input type="hidden" id="ce-waitlist" value="0" />
     </>
   );
 
+  // 已有人數（站長 12-30 附圖）：只填平台外已約好的人，不影響報名邏輯；右側即時算還開放幾人。
+  const capacity = formCapacity(state);
+  const presetOver = capacity.preset > PRESET_COUNT_LIMIT;
+  const presetError = presetOver || capacity.tooMany;
+  const presetBlock = (
+    <div class={`ce-row ce-preset-row${presetError ? ' is-error' : ''}`}>
+      <div class="ce-preset-text">
+        <div class="ce-label-row">
+          <button type="button" class="edu-info-btn" title={lt('說明')} onClick={() => setPresetInfoOpen(true)}>?</button>
+          <label for="ce-preset">{ft('form.preset.label')}</label>
+          <span class="ce-preset-optional">{ft('form.preset.optional')}</span>
+        </div>
+        <div class="ce-preset-hint" id="ce-preset-hint">
+          <span>{ft('form.preset.hint1')}</span>
+          <span>{ft('form.preset.hint2')}</span>
+        </div>
+      </div>
+      <span class="ce-unit-box">
+        <input
+          type="number"
+          inputMode="numeric"
+          min="0"
+          max={PRESET_COUNT_LIMIT}
+          id="ce-preset"
+          value={state.presetCount}
+          aria-describedby={presetError ? 'ce-preset-error' : 'ce-preset-hint'}
+          aria-invalid={presetError ? 'true' : undefined}
+          onFocus={(e) => e.currentTarget.select()}
+          onInput={(e) => onPatch({ presetCount: e.currentTarget.value })}
+          onBlur={() => { if (!state.presetCount.trim()) onPatch({ presetCount: '0' }); }}
+        />
+        <span class="ce-unit" aria-hidden="true">{ft('form.preset.unit')}</span>
+      </span>
+      <div class="ce-preset-open" role="status">
+        {/* 總人數 0 以下＝不限，沒有「開放幾人」可寫 */}
+        {capacity.open + capacity.preset > 0 && <>
+          <span>{ft('form.preset.open')}</span>
+          <strong>{ft('form.preset.openCount', { n: Math.max(0, capacity.open) })}</strong>
+        </>}
+      </div>
+      {presetError && (
+        <div class="ce-preset-error" id="ce-preset-error" role="alert">
+          {presetOver
+            ? <span>{ft('form.preset.over')}</span>
+            : <><span>{ft('form.preset.tooMany1')}</span><span>{ft('form.preset.tooMany2')}</span></>}
+        </div>
+      )}
+    </div>
+  );
+
   const releaseBlock = (
     <>
       {/* 團隊預留自動釋出（B 新增；FC 計畫書 §3.3，畫面照 docs/previews/team-release-ui-2026-11-09.html） */}
-      <div class="ce-row" id="ce-team-release-row">
+      <div class={`ce-row ce-value-item${releaseNoteText ? '' : ' ce-optional-half'}`} id="ce-team-release-row">
         <div class="ce-label-row">
           {renderInfoBtn('teamReservationRelease')}
           <label for="ce-team-release-hours">{lt('團隊預留自動釋出')}</label>
@@ -921,7 +1021,7 @@ export function EventFormFields(props: EventFormFieldsProps): JSX.Element {
   const lateCancelBlock = (
     <>
       {/* 臨時取消時限（B 新增；FC 計畫書 late-cancel-warning-plan §3，畫面照預覽 ①） */}
-      <div class="ce-row" id="ce-late-cancel-row">
+      <div class="ce-row ce-value-item ce-optional-half" id="ce-late-cancel-row">
         <div class="ce-label-row">
           {renderInfoBtn('lateCancel')}
           <label for="ce-late-cancel-hours">{lt('臨時取消時限')}</label>
@@ -935,7 +1035,7 @@ export function EventFormFields(props: EventFormFieldsProps): JSX.Element {
             <option key={hours} value={String(hours)}>
               {hours === 0
                 ? lt('不設定')
-                : lt('開始前 {N} 小時內取消算臨時取消', '開始前 {N} 小時內取消算臨時取消', { N: hours })}
+                : lt('開始前 {N} 小時', '開始前 {N} 小時', { N: hours })}
             </option>
           ))}
         </select>
@@ -999,11 +1099,11 @@ export function EventFormFields(props: EventFormFieldsProps): JSX.Element {
   const delegateBlock = (
     <>
       {/* 委託人 */}
-      <div class="ce-row">
+      <div class="ce-row ce-value-item">
         <div class="ce-label-row">
           {renderInfoBtn('delegate')}
           <label for="ce-delegate-search">{lt('委託人')}</label>
-          {lt('（最多 3 人）')}
+          <span class="ce-label-hint">{lt('（最多 3 人）')}</span>
         </div>
         <div class="ce-delegate-wrap">
           <div class="ce-delegate-tags" id="ce-delegate-tags">
@@ -1084,17 +1184,17 @@ export function EventFormFields(props: EventFormFieldsProps): JSX.Element {
   const notesBlock = (
     <>
       {/* 注意事項 */}
-      <div class="ce-row">
+      <div class="ce-row ce-value-item">
         <div class="ce-label-row">
           {renderInfoBtn('notes')}
           <label for="ce-notes">{lt('注意事項')}</label>
-          {lt('（上限 500 字）')}
+          <span class="ce-label-hint">{lt('（上限 500 字）')}</span>
         </div>
         <textarea
           id="ce-notes"
           rows={3}
           maxLength={500}
-          placeholder={lt('例如：請自備球鞋、飲用水，遲到15分鐘以上視為缺席...')}
+          placeholder={ft('form.notes.placeholder')}
           value={state.notes}
           onInput={(e) => onPatch({ notes: e.currentTarget.value })}
           onFocus={warmTextCheck}
@@ -1152,7 +1252,7 @@ export function EventFormFields(props: EventFormFieldsProps): JSX.Element {
   );
 
   // 站長 11-30 案 B：必填集中在最上面（淺琥珀底）。DOM 順序＝畫面順序（不用 CSS order），Tab 與讀屏跟著走；
-  // 電腦版兩欄：名稱｜運動、時間整列、地點｜人數、地區整列。
+  // 電腦版兩欄：名稱｜運動、時間整列、地點｜總人數、已有人數整列、地區整列。
   const requiredZone = (
     <section class="ce-req-zone" aria-labelledby="ce-req-title">
       <h4 id="ce-req-title" class="ce-req-title">{ft('form.required')}</h4>
@@ -1160,8 +1260,12 @@ export function EventFormFields(props: EventFormFieldsProps): JSX.Element {
         {titleBlock}
         {sportBlock}
         {timeBlock}
-        {locationBlock}
-        {maxBlock}
+        {/* 地點｜總人數並排；開了地圖座標時地點那一格內容多，改上下 */}
+        <div class={`ce-req-pair${location.statusState === 'disabled' && !location.showClear ? '' : ' is-stacked'}`}>
+          {locationBlock}
+          {maxBlock}
+        </div>
+        {!props.hidePreset && presetBlock}
         {regionBlock}
       </div>
     </section>
@@ -1169,8 +1273,8 @@ export function EventFormFields(props: EventFormFieldsProps): JSX.Element {
 
   // 進階功能已開啟幾項（編輯舊活動時收合也看得到）。
   const addonSetCount = [
-    state.regOpenEnabled, state.ageLimitEnabled, state.earlyBirdEnabled, state.feeEnabled, state.teamOnly,
-    state.genderRestrictionEnabled, state.privateEvent, state.teamSplitEnabled, state.socialLinksEnabled, state.gpsEnabled,
+    state.regOpenEnabled, state.ageLimitEnabled, state.earlyBirdEnabled, state.teamOnly,
+    state.genderRestrictionEnabled, state.teamSplitEnabled, state.gpsEnabled,
   ].filter(Boolean).length;
 
   // 站長 11-30「線上支付」預告卡：純畫面，總開關與五個子開關一律 disabled、不綁 state、不寫任何欄位。
@@ -1219,13 +1323,64 @@ export function EventFormFields(props: EventFormFieldsProps): JSX.Element {
     </div>
   );
 
+  // 非必要欄位設了幾項：跟預設值不同才算；線上支付只是預告，不算。
+  const releaseHoursDefault = props.releaseHoursBaseline
+    ?? defaultReleaseHours(formStartMs(state.dateVal, state.startTime), renderNowMs);
+  const optionalSetCount = [
+    releaseHours !== releaseHoursDefault,
+    normalizeLateCancelHours(state) !== DEFAULT_LATE_CANCEL_HOURS,
+    delegates.chips.length > 0,
+    state.notes.trim() !== '',
+  ].filter(Boolean).length;
+
+  // 站長 12-30：這五項收進一張收折卡（樣式與開合照進階功能卡），新建與編輯都預設收合；欄位都綁 state，收合不影響送出。
+  const optionalSection = (
+    <details class="ce-value-section ce-optional-section" id="ce-optional-section" aria-labelledby="ce-optional-section-title">
+      <summary class="ce-value-section-title ce-addon-summary" id="ce-optional-section-title">
+        <span class="ce-addon-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h9M19 7h1M4 17h1M11 17h9" /><circle cx="16" cy="7" r="2.6" /><circle cx="8" cy="17" r="2.6" /></svg>
+        </span>
+        <span class="ce-addon-name">{ft('form.optional.name')}</span>
+        <span class="ce-addon-badge">{ft('form.optional.badge')}</span>
+        {optionalSetCount > 0 && (
+          <span class="ce-addon-count">{ft('form.addon.setCount', { n: optionalSetCount })}</span>
+        )}
+        <span class="ce-addon-chev" aria-hidden="true"></span>
+      </summary>
+      <div class="ce-value-section-body">
+        {releaseBlock}
+        {lateCancelBlock}
+        {delegateBlock}
+        {notesBlock}
+        {/* 線上支付預告卡：iPhone App 內不顯示 */}
+        {!isIosApp() && payTeaser}
+      </div>
+    </details>
+  );
+
   const hasTemplates = (props.templates?.templates.length ?? 0) > 0;
 
   return (
     <div class="ce-form ce-form-v2">
       {/* 站長 11-30 案 B：有範本才出現，放最上面（老主辦點一下就帶入全部）。 */}
+      {props.lastEvent && (
+        <button type="button" class="ce-last-event" id="ce-last-event" onClick={props.lastEvent.onApply}>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5" /><path d="M12 8v4l3 2" />
+          </svg>
+          <span>{ft('form.last')}</span>
+          <span class="ce-last-event-place">{shortenLocation(props.lastEvent.location, 10)}</span>
+        </button>
+      )}
       {hasTemplates && tplBlock}
       {requiredZone}
+      {/* 站長 12-30：費用、私密活動、社群連結移出進階功能，接在必填之後 */}
+      <EventFormOpenCards
+        state={props.addons.state}
+        onPatch={props.addons.onPatch}
+        guardAddon={props.addons.guardAddon}
+        onInfo={(key) => setActiveInfoKey(key)}
+      />
       <EventFormAddons
         {...props.addons}
         onInfo={(key) => setActiveInfoKey(key)}
@@ -1233,23 +1388,23 @@ export function EventFormFields(props: EventFormFieldsProps): JSX.Element {
         ageRow={ageBlock}
         setCount={addonSetCount}
       />
+      {/* 站長 12-30：非必要欄位緊接在進階功能下方 */}
+      {optionalSection}
       {coverBlock}
       {typeBlock}
       {intensityBlock}
-      {releaseBlock}
-      {lateCancelBlock}
-      {delegateBlock}
-      {notesBlock}
-      {/* 線上支付預告卡：iPhone App 內不顯示 */}
-      {!isIosApp() && payTeaser}
       {saveTplBlock}
 
       <CeInfoDialog
         infoKey={activeInfoKey}
         content={payInfoOpen
           ? { title: ft('form.pay.info.title'), paragraphs: [ft('form.pay.info.p1'), ft('form.pay.info.p2'), ft('form.pay.info.p3')] }
-          : null}
-        onClose={payInfoOpen ? handleClosePayInfo : handleCloseInfo}
+          : presetInfoOpen
+            ? { title: ft('form.preset.label'), paragraphs: [ft('form.preset.p1'), ft('form.preset.p2')] }
+          : activeInfoKey === 'max'
+            ? { title: ft('form.max.label'), paragraphs: [ft('form.max.p1'), ft('form.max.p2')] }
+            : null}
+        onClose={payInfoOpen ? handleClosePayInfo : presetInfoOpen ? () => setPresetInfoOpen(false) : handleCloseInfo}
       />
     </div>
   );

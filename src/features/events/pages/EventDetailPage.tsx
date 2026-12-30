@@ -85,7 +85,8 @@ import { localizeSignupMessage } from '../data/signup-message-i18n';
 import { effectiveEventStatus, filterManageableEvents } from '../data/my-activities-model';
 import { parseTaipei } from '@/core/taipei-time';
 import { drawerOwnActivityManage } from '@/core/drawer-access';
-import { getEventParticipantStats } from '../data/participant-stats';
+import { getEventParticipantStats, presetCountOf } from '../data/participant-stats';
+import { PresetRosterNote } from '../components/legacy/PresetRosterNote';
 import { eventStartMs } from '../data/terminal';
 import {
   EventDetailPrimaryButton,
@@ -2986,6 +2987,7 @@ function EventDetailSession({
                       confirmedCount={summaryConfirmedCount}
                       waitlistCount={summaryWaitlistCount}
                       max={maximum}
+                      hideMax={presetCountOf(event) > 0}
                       canManage={canManageRoster}
                       canViewRecords={canViewAttendanceDetails}
                       disabled={busy || reservation.busy || refreshFailed}
@@ -3076,6 +3078,7 @@ function EventDetailSession({
                     />
                   </>) : null}
                 </div>
+                <PresetRosterNote event={event} />
               </div>
               <div
                 class="detail-section"

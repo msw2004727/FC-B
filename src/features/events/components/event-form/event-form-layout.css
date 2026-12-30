@@ -212,21 +212,55 @@
   text-overflow: ellipsis;
 }
 
-/* 縣市收成一列「已選 N 個縣市」 */
+/* 站長 12-30：地區與縣市同一行（360 以上放得下）；放不下時縣市換到下一行，外語地區名太長才自己換行。
+ * 圓點收起來省寬度（radio 仍在，鍵盤與讀屏照舊），選中＝勾號＋粗體＋底色，不只靠顏色。 */
+.legacy-ui .ce-region-line,
+.legacy-ui #ce-region-radios { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-1); }
+.legacy-ui #ce-region-radios { min-width: 0; }
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-region-opt,
 .legacy-ui #create-event-modal.ce-v2-enabled .ce-cities-toggle {
-  margin-top: .45rem;
+  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: .4rem;
-  padding: .3rem .6rem;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 0 var(--space-2);
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--bg-card);
   color: var(--text-secondary);
-  font-size: var(--font-size-caption);
+  font-size: var(--font-size-body-sm);
+  font-weight: 400;
   white-space: nowrap;
   cursor: pointer;
 }
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-region-opt input { position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-region-opt.is-checked { border-color: var(--accent); background: var(--color-success-bg, var(--bg-card)); color: var(--text-primary); font-weight: 600; }
+.legacy-ui .ce-region-opt:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+.legacy-ui .ce-region-opt.is-checked::before {
+  content: '';
+  position: absolute;
+  top: -6px;
+  right: -4px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.legacy-ui .ce-region-opt.is-checked::after {
+  content: '';
+  position: absolute;
+  top: -3px;
+  right: 2px;
+  width: 4px;
+  height: 8px;
+  box-sizing: border-box;
+  border: solid var(--bg-card);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+/* 縣市收成一顆「N 個縣市」 */
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-cities-toggle { gap: var(--space-1); }
 .legacy-ui .ce-cities-chev {
   width: 6px;
   height: 6px;
@@ -276,6 +310,82 @@
 .legacy-ui #create-event-modal.ce-v2-enabled .ce-cover-compact .ce-upload-icon {
   font-size: var(--font-size-body-lg);
 }
+
+/* 新建時封面右下角提示可以更換（一打開就有預設封面，看不出能點） */
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-cover-compact .ce-upload-placeholder.has-image { position: relative; }
+.legacy-ui .ce-cover-change {
+  position: absolute;
+  right: .5rem;
+  bottom: .5rem;
+  padding: .25rem .6rem;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, .78);
+  color: #fff;
+  font-size: var(--font-size-caption);
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+/* 看不出地區：琥珀底上用跟「*必填」同一組紅，提醒還差這一欄 */
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-region-unknown { margin-top: .4rem; font-weight: 600; color: var(--palette-red-light-fg); }
+[data-theme="dark"] .legacy-ui #create-event-modal.ce-v2-enabled .ce-region-unknown { color: var(--palette-red-dark-fg); }
+
+/* 沿用上次：放最上面，一鍵帶入上次的地點、時間、名額、費用、運動 */
+.legacy-ui .ce-last-event {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .25rem .5rem;
+  width: 100%;
+  min-height: 44px;
+  padding: .5rem .75rem;
+  border: 1px solid var(--accent);
+  border-radius: 12px;
+  background: var(--bg-card);
+  color: var(--accent);
+  font: inherit;
+  font-size: var(--font-size-body-sm);
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.legacy-ui .ce-last-event span { white-space: nowrap; }
+.legacy-ui .ce-last-event-place { color: var(--text-secondary); font-weight: 400; }
+
+/* ── 私密活動｜費用並排、社群連結整列（站長 12-30 附圖） ── */
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-open-cards {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .5rem;
+}
+@media (min-width: 360px) {
+  .legacy-ui #create-event-modal.ce-v2-enabled .ce-open-cards { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-open-card {
+  min-width: 0;
+  margin: 0;
+  padding: .6rem;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-card);
+}
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-open-wide { grid-column: 1 / -1; }
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-open-card .ce-label-row label {
+  font-size: var(--font-size-body-sm);
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-open-card .ce-toggle-control { gap: .4rem; }
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-open-card .ce-toggle-status { font-size: var(--font-size-caption); color: var(--text-secondary); white-space: nowrap; }
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-open-card .ce-toggle-status.on { color: var(--accent); font-weight: 600; }
+.legacy-ui .ce-open-wide-head { display: flex; align-items: center; justify-content: space-between; gap: .6rem; }
+.legacy-ui .ce-open-wide-text { min-width: 0; }
+.legacy-ui .ce-open-wide-text .ce-label-row > .edu-info-btn { margin-left: .2rem; }
+/* 整列卡：狀態在左、開關在最右 */
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-open-wide-head .ce-toggle-control { flex: 0 0 auto; flex-direction: row-reverse; flex-wrap: nowrap; }
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-open-wide .ce-social-links-options { margin-top: .6rem; border-color: var(--border); }
 
 /* ── 進階功能卡：「加碼」按鈕款式一（星芒圖示）＋淡紫底（站長 11-30 第 3 項選 B，取代原白底）；不用琥珀（琥珀只給必填區） ── */
 .legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 > .ce-value-section {
@@ -369,6 +479,26 @@
 }
 /* 開放報名時間在進階卡內占整列（電腦版兩欄時），早鳥與年齡並排 */
 .legacy-ui #create-event-modal.ce-v2-enabled .ce-value-section-body > .ce-regopen-item { grid-column: 1 / -1; }
+
+/* 非必要欄位卡（站長 12-30）：外觀共用進階功能卡。不裁切，委託人搜尋結果才能超出卡片下緣；
+   團隊預留與臨時取消並排（站長 12-30 附圖），其餘整列；釋出提示出現時那張改整列，提示才放得下一行。極窄螢幕全部上下排。 */
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 > .ce-optional-section { overflow: visible; }
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-optional-section > .ce-value-section-body { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-optional-section > .ce-value-section-body > * { grid-column: 1 / -1; }
+@media (min-width: 360px) {
+  .legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-optional-section > .ce-value-section-body > .ce-optional-half { grid-column: auto; }
+}
+@media (max-width: 480px) {
+  .legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-optional-half { padding-left: .5rem; padding-right: .5rem; }
+  .legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-optional-half select { padding-left: .5rem; padding-right: 1.4rem; background-position: right .4rem center; }
+}
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-label-hint { font-size: var(--font-size-caption); color: var(--text-muted); white-space: nowrap; }
+/* 極窄螢幕：卡中卡多了一層內距，收小讓下拉文字跟收進卡片前一樣完整。 */
+@media (max-width: 359px) {
+  .legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-optional-section > .ce-value-section-body { padding: 0 .4rem .4rem; }
+  .legacy-ui #create-event-modal.ce-v2-enabled .ce-optional-section .ce-value-item { padding-left: .4rem; padding-right: .4rem; }
+  .legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-optional-section select { padding-left: .5rem; padding-right: 1.4rem; background-position: right .4rem center; }
+}
 
 /* 開關的一句話說明（站長 11-30：已開放的開關各一句） */
 .legacy-ui .ce-addon-desc {
@@ -488,3 +618,90 @@
     padding-bottom: calc(.75rem + env(safe-area-inset-bottom, 0px));
   }
 }
+
+/* ── 地點｜總人數並排、已有人數（站長 12-30 附圖） ── */
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-req-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  min-width: 0;
+  padding: .6rem 0;
+  border-top: 1px solid rgba(217, 119, 6, .2);
+}
+[data-theme="dark"] .legacy-ui #create-event-modal.ce-v2-enabled .ce-req-pair { border-top-color: rgba(251, 191, 36, .18); }
+@media (min-width: 360px) {
+  .legacy-ui #create-event-modal.ce-v2-enabled .ce-req-pair:not(.is-stacked) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}
+@media (min-width: 768px) {
+  .legacy-ui #create-event-modal.ce-v2-enabled .ce-req-pair { grid-column: 1 / -1; column-gap: 1rem; }
+}
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-req-pair > .ce-row { margin: 0; min-width: 0; }
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-req-pair > .ce-row > input,
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-unit-box input { box-sizing: border-box; width: 100%; min-height: 44px; }
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-req-pair .ce-label-row { flex-wrap: nowrap; }
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-req-pair .ce-label-row > * { white-space: nowrap; }
+.legacy-ui .ce-unit-box { position: relative; display: block; min-width: 0; }
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-unit-box input { padding-right: 3rem; -moz-appearance: textfield; appearance: textfield; }
+.legacy-ui .ce-unit-box input::-webkit-outer-spin-button,
+.legacy-ui .ce-unit-box input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.legacy-ui .ce-unit {
+  position: absolute;
+  top: 0;
+  right: var(--space-3);
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  color: var(--text-secondary);
+  font-size: var(--font-size-body-sm);
+  pointer-events: none;
+}
+/* 淺綠底：和琥珀必填區分開，看得出是選填 */
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-req-grid > .ce-preset-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin: 0 0 .6rem;
+  padding: var(--space-3);
+  border: 1px solid var(--color-success);
+  border-radius: 12px;
+  background: var(--color-success-bg);
+}
+.legacy-ui .ce-preset-text { grid-column: 1 / -1; min-width: 0; }
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-preset-text .ce-label-row { margin: 0; flex-wrap: nowrap; white-space: nowrap; }
+.legacy-ui .ce-preset-optional,
+.legacy-ui .ce-preset-hint { color: var(--text-secondary); font-size: var(--font-size-caption); }
+.legacy-ui .ce-preset-hint { margin-top: var(--space-1); }
+.legacy-ui .ce-preset-hint span,
+.legacy-ui .ce-preset-open span { display: block; white-space: nowrap; }
+.legacy-ui .ce-preset-open { color: var(--color-success-fg); text-align: center; }
+.legacy-ui .ce-preset-open span { font-size: var(--font-size-caption); font-weight: 600; }
+.legacy-ui .ce-preset-open strong {
+  display: block;
+  font-size: var(--font-size-title);
+  font-weight: 700;
+  line-height: 1.3;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+@media (min-width: 360px) {
+  .legacy-ui #create-event-modal.ce-v2-enabled .ce-req-grid > .ce-preset-row { grid-template-columns: minmax(0, 1fr) 5rem auto; }
+  .legacy-ui .ce-preset-text { grid-column: auto; }
+  .legacy-ui #create-event-modal.ce-v2-enabled .ce-preset-row .ce-unit-box input { padding-right: 2rem; }
+}
+@media (min-width: 768px) {
+  .legacy-ui #create-event-modal.ce-v2-enabled .ce-req-grid > .ce-preset-row { grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr) 10rem 7rem; }
+}
+/* 中文以外字較長：窄機並排會溢出或疊到輸入框，維持上下排 */
+@media (max-width: 479px) {
+  :root:not(:lang(zh)) .legacy-ui #create-event-modal.ce-v2-enabled .ce-req-pair { grid-template-columns: minmax(0, 1fr); }
+  :root:not(:lang(zh)) .legacy-ui #create-event-modal.ce-v2-enabled .ce-req-grid > .ce-preset-row { grid-template-columns: minmax(0, 1fr) auto; }
+  :root:not(:lang(zh)) .legacy-ui .ce-preset-text { grid-column: 1 / -1; }
+}
+/* 已有 ≥ 總人數：整塊轉紅並寫出怎麼改；送出會擋下並回到這一欄 */
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-req-grid > .ce-preset-row.is-error { border-color: var(--color-danger); background: var(--color-danger-bg); }
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-preset-row.is-error input { border-color: var(--color-danger); }
+.legacy-ui .ce-preset-row.is-error .ce-preset-open,
+.legacy-ui .ce-preset-error { color: var(--color-danger-fg); }
+.legacy-ui .ce-preset-error { grid-column: 1 / -1; font-size: var(--font-size-body-sm); font-weight: 600; }
+.legacy-ui .ce-preset-error span { display: inline-block; white-space: pre; }

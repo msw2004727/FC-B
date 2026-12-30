@@ -13,6 +13,20 @@ import type { EventDoc, RegistrationDoc, ViewerContext } from './types';
 
 export const ADMIN_ROLE_LEVEL = 4;
 
+/** 已有人數上限（與 adjustEventCapacity 相同）。 */
+export const PRESET_COUNT_LIMIT = 999;
+
+/**
+ * 已有人數（站長 12-30）：團主在平台外已約好的人數，只存在 events.presetCount，只用於顯示。
+ * events.max 仍是平台可開放名額（總人數 − 已有人數）；報名、候補、額滿、團隊預留、統計都不看這個欄位。
+ * 所有讀取端都用這個函式：不是 0～999 的整數就當 0，畫面與沒有這個功能時相同。
+ * 放在這個檔而不另開：分享、行事曆、表單都要用，另開小檔會讓首頁載入清單變大。
+ */
+export function presetCountOf(event: object): number {
+  const raw = (event as { presetCount?: unknown }).presetCount;
+  return typeof raw === 'number' && Number.isInteger(raw) && raw > 0 && raw <= PRESET_COUNT_LIMIT ? raw : 0;
+}
+
 export function getEventLimitedTeamIds(e: EventDoc | null | undefined): string[] {
   if (!e) return [];
   const ids: string[] = [];

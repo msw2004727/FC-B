@@ -1,4 +1,5 @@
 import type { JSX } from 'preact';
+import { presetCountOf } from '../../data/participant-stats';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { lt, useT } from '@/i18n/i18n';
 import {
@@ -140,6 +141,8 @@ export function TeamSplitPanel({
   const assigned = teams.reduce((sum, team) => sum + (counts[team.key] || 0), 0);
   const unassigned = Math.max(0, total - assigned);
   const canManage = canManageTeamSplit(context, event);
+  // 團主已約好的人不在名單、不參與分隊；每隊上限照平台名額算（站長 12-30）。
+  const presetCount = presetCountOf(event);
   const vars = (team: SplitTeam): string =>
     `--tc:${safeColor(team.color)};--tc-line:${safeColor(teamLineColor(team))}`;
   const button = (action: TeamBatchAction, label: string, tone: string): JSX.Element => {
@@ -188,6 +191,7 @@ export function TeamSplitPanel({
           {unassigned > 0 && <span class="tsp-bar-rest" style={`flex:${unassigned}`} />}
         </div>
       )}
+      {presetCount > 0 && showCounts && <p class="evd-preset-note">{lt('不含團主已約 {n} 人', undefined, { n: presetCount })}</p>}
       {canManage && (
         <div class="tsp-actions">
           {button('random', lt('teamSplit.batch.random', '隨機'), ' tsp-btn--primary')}

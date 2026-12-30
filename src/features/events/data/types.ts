@@ -67,6 +67,8 @@ export interface EventDoc {
   teamReservationReleasedAt?: unknown;
   /** `[{ teamId, teamName, releasedSlots }]`；讀取前先驗形狀。 */
   teamReservationReleasedSummary?: unknown;
+  /** 團主平台外已約好的人數，只用於顯示（讀取走 visibility.ts 的 presetCountOf）；缺值、壞值當 0。 */
+  presetCount?: unknown;
   /** 臨時取消時限；缺值當 2、壞值當 0（late-cancel.ts normalizeLateCancelHours）。 */
   lateCancelHours?: unknown;
 }

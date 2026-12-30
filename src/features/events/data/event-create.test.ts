@@ -86,13 +86,15 @@ import {
   type EventForEdit,
 } from '@/features/events/data/event-create';
 import goldenData from './__fixtures__/event-create-golden.json';
-import { DEFAULT_EVENT_COVER_URL } from './event-cover-upload';
 import { invalidateViewerRegistrations, readViewerRegistrationsCached } from './viewer-registrations-cache';
 import {
   canManageAllActivities,
   hasActivityManageEntry,
   type OperateContext,
 } from './operate-permissions';
+
+/** 站長 12-30：新建活動的預設封面。 */
+const NEW_EVENT_COVER_URL = 'https://toosterx.com/LOGO/event-default-cover.jpg';
 
 beforeEach(() => {
   document.documentElement.lang = 'zh-TW';
@@ -128,6 +130,7 @@ describe('卡 3B：相對報名與多日期驗證', () => {
       // 站長 12-01 起新建不預填時間，測試自己帶。
       startTime: '14:00',
       endTime: '16:00',
+      region: '中部',
     };
   }
 
@@ -1031,7 +1034,10 @@ describe('buildEditEventUpdates', () => {
 
   it('owner 基本編輯：與 golden 一致', () => {
     const result = buildEditEventUpdates(existing(), editForm(), ownCtx());
-    expectMatchesGolden(result.updates, goldenData.editOwnerBasic.updates);
+    // 刻意和 A 不同（站長 12-30 已有人數）：名額沒改就不帶 max，避免舊表單寫回舊值。
+    const { max, ...golden } = goldenData.editOwnerBasic.updates;
+    expect(max).toBe(existing().max);
+    expectMatchesGolden(result.updates, golden);
     expect(result.capacityChange).toBeNull();
   });
 
@@ -1115,10 +1121,48 @@ describe('buildEditEventUpdates', () => {
     }
   });
 
-  it('current=0 且 max 未改 → max 名額寫入 updates，capacityChange=null', () => {
-    const result = buildEditEventUpdates(existing(), editForm({ max: 20 }), ownCtx());
-    expect(result.updates.max).toBe(20);
-    expect(result.capacityChange).toBeNull();
+  it('current=0：max 有改才直寫，沒改不帶 max，capacityChange=null', () => {
+    const same = buildEditEventUpdates(existing(), editForm({ max: 20 }), ownCtx());
+    expect(same.updates).not.toHaveProperty('max');
+    expect(same.capacityChange).toBeNull();
+    const changed = buildEditEventUpdates(existing(), editForm({ max: 30 }), ownCtx());
+    expect(changed.updates.max).toBe(30);
+    expect(changed.capacityChange).toBeNull();
+  });
+
+  it('已有人數有改：兩個數字一起交給 capacity，updates 不帶 max／presetCount；沒改照現行流程', () => {
+    const run = (stored: Partial<EventForEdit>, form: Partial<CreateEventForm>) => buildEditEventUpdates(existing(stored), editForm(form), ownCtx());
+    for (const stored of [{}, { current: 5 }]) {
+      const cleared = run({ ...stored, presetCount: 16, max: 8 }, { max: 24 });
+      expect(cleared.capacity).toEqual({ max: 24, presetCount: 0 });
+      expect(cleared.capacityChange).toBeNull();
+      expect(cleared.updates).not.toHaveProperty('max');
+      expect(cleared.updates).not.toHaveProperty('presetCount');
+    }
+    // 平台名額一樣、只有已有人數變，也要走 capacity。
+    expect(run({ max: 20 }, { max: 20, presetCount: 4 }).capacity).toEqual({ max: 20, presetCount: 4 });
+    const same = run({ presetCount: 16, max: 8 }, { max: 8, presetCount: 16 });
+    expect(same).not.toHaveProperty('capacity');
+    expect(same.updates).not.toHaveProperty('max');
+    expect(run({ presetCount: 16, max: 8 }, { max: 10, presetCount: 16 }).updates.max).toBe(10);
+    expect(run({ presetCount: 16, max: 8, current: 5 }, { max: 10, presetCount: 16 }).capacityChange).toBe(10);
+  });
+
+  it('沒收到結果後基準清空：就算改回原值也要再寫一次名額', () => {
+    const opened = { max: undefined, presetCount: 0 };
+    for (const max of [0, 20]) {
+      expect(buildEditEventUpdates(existing({ max: 20, current: 0, opened }), editForm({ max }), ownCtx()).updates.max).toBe(max);
+    }
+  });
+
+  it('表單開著時別人改了名額：自己沒動就不寫回舊值', () => {
+    const live = { max: 30, presetCount: 5, opened: { max: 20, presetCount: 0 } };
+    for (const current of [0, 5]) {
+      const result = buildEditEventUpdates(existing({ ...live, current }), editForm({ max: 20 }), ownCtx());
+      expect(result.updates).not.toHaveProperty('max');
+      expect(result.capacityChange).toBeNull();
+      expect(result).not.toHaveProperty('capacity');
+    }
   });
 
   it('current > 0 且 max 有改 → updates 不含 max，capacityChange = newMax', () => {
@@ -1336,9 +1380,9 @@ describe('1C-3：照 A 的封面 I/O 與資料修正', () => {
   it('建立無封面時寫固定預設封面', async () => {
     // 測試同步更新：照 A（1C-3），建立流程會補預設封面。
     const result = await createEvent(buildForm({ image: '  ' }), buildCtx(), 'ce_public');
-    expect(result.payload.image).toBe(DEFAULT_EVENT_COVER_URL);
+    expect(result.payload.image).toBe(NEW_EVENT_COVER_URL);
     expect(result.payload).not.toHaveProperty('imageVariants');
-    expect(txSetMock.mock.calls[0]?.[1]).toMatchObject({ image: DEFAULT_EVENT_COVER_URL });
+    expect(txSetMock.mock.calls[0]?.[1]).toMatchObject({ image: NEW_EVENT_COVER_URL });
   });
 
   it('建立採用成功的 cover，不再重複上傳 data 主圖', async () => {
@@ -1377,7 +1421,7 @@ describe('1C-3：照 A 的封面 I/O 與資料修正', () => {
       imageVariants: { cover: 'data:image/webp;base64,COVER' },
     }), buildCtx(), 'ce_public');
     expect(result.payload).not.toHaveProperty('imageVariants');
-    expect(result.payload.image).toBe(DEFAULT_EVENT_COVER_URL);
+    expect(result.payload.image).toBe(NEW_EVENT_COVER_URL);
   });
 
   it('data 主圖使用 public id 上傳，失敗時建立使用預設封面', async () => {
@@ -1390,7 +1434,7 @@ describe('1C-3：照 A 的封面 I/O 與資料修正', () => {
 
     coverMocks.uploadImageDataUrl.mockResolvedValueOnce(null);
     const failed = await createEvent(buildForm({ image }), buildCtx(), 'ce_public');
-    expect(failed.payload.image).toBe(DEFAULT_EVENT_COVER_URL);
+    expect(failed.payload.image).toBe(NEW_EVENT_COVER_URL);
   });
 
   it('建立上傳尚未完成時不開始 transaction', async () => {
@@ -1744,6 +1788,62 @@ describe('updateEventBasics', () => {
     expect(result.updates.max).toBe(30);
     expect(callFnMock).not.toHaveBeenCalled();
   });
+
+  describe('已有人數有改', () => {
+    const ctx = () => buildCtx({ capabilities: ['user.activity.basic_create', 'user.activity.own_edit_basic'] });
+    const managerCtx = () => buildCtx({ role: 'admin', rolePermissions: ['event.edit_all'], capabilities: [] });
+    const reply = (extra: object) => ({ success: true, promoted: 0, demoted: 0, current: 5, waitlist: 0, ...extra });
+
+    it('先呼叫新形狀，成功才寫其他欄位；文件更新不帶 max／presetCount', async () => {
+      callFnMock.mockResolvedValue(reply({ max: 8, presetCount: 16, promoted: 2 }));
+      const result = await updateEventBasics(existingCapacity, buildForm({ title: '新標題', max: 8, presetCount: 16 }), ctx());
+      expect(callFnMock.mock.calls).toEqual([['adjustEventCapacity', { eventId: 'ce_golden_user_basic', capacity: { max: 8, presetCount: 16 } }]]);
+      expect(callFnMock.mock.invocationCallOrder[0]!).toBeLessThan(updateDocMock.mock.invocationCallOrder[0]!);
+      const written = updateDocMock.mock.calls[0]![1] as Record<string, unknown>;
+      expect(written.title).toBe('新標題');
+      expect(written).not.toHaveProperty('max');
+      expect(written).not.toHaveProperty('presetCount');
+      expect(result.promoted).toBe(2);
+    });
+
+    it('沒有人報名也走新形狀', async () => {
+      await updateEventBasics({ ...existingCapacity, current: 0 }, buildForm({ max: 15, presetCount: 5 }), ctx());
+      expect(callFnMock).toHaveBeenCalledWith('adjustEventCapacity', { eventId: 'ce_golden_user_basic', capacity: { max: 15, presetCount: 5 } });
+      expect(updateDocMock.mock.calls[0]![1]).not.toHaveProperty('max');
+    });
+
+    it('callable 失敗：不寫文件，代碼與 details 帶出來', async () => {
+      callFnMock.mockRejectedValueOnce(Object.assign(new Error('CAPACITY_BELOW_OCCUPIED'), { code: 'functions/failed-precondition', details: { occupied: 9, max: 8 } }));
+      await expect(updateEventBasics(existingCapacity, buildForm({ max: 8, presetCount: 16 }), ctx())).rejects.toMatchObject({
+        code: 'CAPACITY_ADJUST_FAILED', message: 'CAPACITY_BELOW_OCCUPIED', callableCode: 'functions/failed-precondition', details: { occupied: 9, max: 8 },
+      });
+      expect(updateDocMock).not.toHaveBeenCalled();
+    });
+
+    it('callable 成功、文件沒存到：專屬代碼並帶遞補人數；已有人數沒改時錯誤照原樣丟出', async () => {
+      callFnMock.mockResolvedValue(reply({ promoted: 3 }));
+      updateDocMock.mockRejectedValueOnce(Object.assign(new Error('denied'), { code: 'permission-denied' }));
+      await expect(updateEventBasics(existingCapacity, buildForm({ max: 8, presetCount: 16 }), ctx()))
+        .rejects.toMatchObject({ code: 'CAPACITY_SAVED_REST_FAILED', details: { promoted: 3, current: 5 }, callableCode: 'permission-denied' });
+      updateDocMock.mockRejectedValueOnce(new Error('denied'));
+      await expect(updateEventBasics(existingCapacity, buildForm(), ctx())).rejects.toThrow('denied');
+    });
+
+    it.each([[8, 'full'], [7, 'open']])('名額先前已存好、只重送其他欄位：狀態用當時回傳的占用 %i／8 → %s', async (adjustedCurrent, status) => {
+      await updateEventBasics({
+        ...existingCapacity, status: 'upcoming', opened: { max: 8, presetCount: 16 }, adjustedCurrent,
+      }, buildForm({ max: 8, presetCount: 16 }), managerCtx());
+      expect(callFnMock).not.toHaveBeenCalled();
+      expect((updateDocMock.mock.calls[0]![1] as Record<string, unknown>).status).toBe(status);
+    });
+
+    it.each([[8, 8, 'full'], [7, 8, 'open']])('開放狀態用回傳值算：%i／%i → %s', async (current, max, status) => {
+      callFnMock.mockResolvedValue(reply({ current, max, presetCount: 16 }));
+      // 打開表單時 5／20（未額滿）；舊算法一律得到 open。
+      await updateEventBasics({ ...existingCapacity, status: 'upcoming' }, buildForm({ max: 8, presetCount: 16 }), managerCtx());
+      expect((updateDocMock.mock.calls[0]![1] as Record<string, unknown>).status).toBe(status);
+    });
+  });
 });
 
 // ── Callable 邊界：createEvent ────────────────────────
@@ -1795,6 +1895,17 @@ describe('createEvent', () => {
     await expect(createEvent(buildForm(), buildCtx(), 'ce_golden_user_basic'))
       .rejects.toMatchObject({ code: 'CONTENT_CONFLICT' });
     expect(txSetMock).not.toHaveBeenCalled();
+  });
+
+  it('重試：首次帶已有人數、重送時改成 0 → CONTENT_CONFLICT；相同數字視為成功', async () => {
+    const existing = {
+      ...(buildCreateEventPayload(buildForm({ presetCount: 5 }), buildCtx(), 'ce_golden_user_basic') as unknown as Record<string, unknown>),
+      image: 'https://example.test/uploaded.png',
+    };
+    expect(existing).toMatchObject({ presetCount: 5 });
+    txGetMock.mockResolvedValue({ exists: () => true, data: () => existing });
+    await expect(createEvent(buildForm(), buildCtx(), 'ce_golden_user_basic')).rejects.toMatchObject({ code: 'CONTENT_CONFLICT' });
+    await expect(createEvent(buildForm({ presetCount: 5 }), buildCtx(), 'ce_golden_user_basic')).resolves.toMatchObject({ alreadyExisted: true });
   });
 
   it('重試：首次含地圖座標已寫入、重送時沒帶地圖欄位 → CONTENT_CONFLICT（雙向比對選填欄位）', async () => {

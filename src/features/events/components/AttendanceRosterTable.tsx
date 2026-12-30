@@ -11,6 +11,7 @@
 import type { JSX } from 'preact';
 import { useState } from 'preact/hooks';
 import './companion-roster.css';
+import { presetCountOf } from '../data/participant-stats';
 import { getSplitTeams, getTeamSplit, type TeamSplitConfig } from '../data/team-split';
 import { Jersey } from './legacy/TeamSplitSection';
 import { RosterJerseyPicker } from './RosterJerseyPicker';
@@ -261,6 +262,10 @@ export function AttendanceRosterTable({
   const rowMeta = buildCompanionRowMeta(people);
   const rowChrome = buildRosterRowChrome(people, rowMeta);
   const maxCount = Number(event.max || 0) || 0;
+  // 有團主已約好的人時只寫名單人數：平台名額和報名卡的總人數不同，並列會看不懂（站長 12-30）。
+  const rosterTitle = (count: number): string => presetCountOf(event) > 0
+    ? lt('報名名單（{count}）', undefined, { count })
+    : lt('報名名單（{count}/{max}）', undefined, { count, max: maxCount });
   const showManage = Boolean(canManage && !publicRosterOnly);
   const tableEditing = Boolean(showManage && editing);
   const isSubmitting = Boolean(showManage && submitting);
@@ -330,7 +335,7 @@ export function AttendanceRosterTable({
     return (
       <div>
         <div style="display:flex;align-items:center;gap:.4rem;white-space:nowrap;margin:.2rem 0 .4rem;font-size:.8rem;font-weight:600">
-          {lt('報名名單（{count}/{max}）', undefined, { count: 0, max: maxCount })}
+          {rosterTitle(0)}
           {renderManageButton()}
         </div>
         <RosterStatusCourseNote event={event} editing={tableEditing} />
@@ -683,7 +688,7 @@ export function AttendanceRosterTable({
                     </svg>
                   </button>
                 )}
-                {lt('報名名單（{count}/{max}）', undefined, { count: renderedRosterCount, max: maxCount })}
+                {rosterTitle(renderedRosterCount)}
                 {renderManageButton()}
               </div>
             </th>

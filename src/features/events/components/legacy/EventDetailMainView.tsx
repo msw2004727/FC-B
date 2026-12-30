@@ -1,7 +1,7 @@
 import { Fragment, type JSX } from 'preact';
 import { openHttpAnchor } from '@/core/open-external';
 import { UserTag } from '@/ui/UserTag';
-import { getEventParticipantStats } from '../../data/participant-stats';
+import { getEventParticipantStats, presetCountOf, withPreset } from '../../data/participant-stats';
 import { eventStartMs } from '../../data/terminal';
 import type { UserRole } from '@/ui/Avatar';
 import { count, safeImageUrl, type DetailEvent } from '../../data/detail-model';
@@ -398,12 +398,16 @@ export function EventDetailInfoSection({
       <Fragment key={index}>{index > 0 ? ' · ' : ''}{part}</Fragment>
     ))
     : null;
+  // 團主已約好的人只加在顯示的人數；剩餘、額滿、熱度仍只看平台名額（站長 12-30）。
+  const preset = presetCountOf(event);
+  const shown = withPreset(preset, confirmedCount, maxCount);
   const regBar = buildRegCapacityBar({
     teamReservationSummaries: (event as { teamReservationSummaries?: unknown }).teamReservationSummaries,
     confirmedCount,
     reservedRemainingCount: reservedCount,
     waitlistCount,
     maxCount,
+    presetCount: preset,
   });
   const hasRegChips = feeEnabled || !!heatPrediction || earlyBirdCost > 0 || !!regOpen;
 
@@ -454,7 +458,7 @@ export function EventDetailInfoSection({
         <div class="evd-reg-head" data-detail-field="capacity-count">
           <span class="evd-reg-count">
             <span class="fcb-sr-only">{ft('detail.card.joined')}</span>
-            {`${confirmedCount}/${maxCount}`}
+            {`${shown.joined}/${shown.max}`}
           </span>
           {capacityMeta && <span class="evd-reg-meta">{capacityMeta}</span>}
         </div>

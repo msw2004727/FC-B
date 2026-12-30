@@ -7,7 +7,7 @@ import { buildCapacityTagModel } from '../../data/capacity-tag';
 import { actualConfirmedCount, type DetailEvent } from '../../data/detail-model';
 import { effectiveEventStatus } from '../../data/my-activities-model';
 import { listThumbCandidates } from '../../data/default-cover-thumb';
-import { getEventParticipantStats } from '../../data/participant-stats';
+import { getEventParticipantStats, presetCountOf, withPreset } from '../../data/participant-stats';
 import { buildRegCapacityBar } from '../../data/reg-capacity-bar';
 import { sportText } from '../../data/sport-name';
 import { SPORTS, eventSportTag, sportSymbol } from '../../data/sports';
@@ -291,6 +291,8 @@ export function TimelineEventCard({
   // （實際正取＝actualConfirmedCount，不含團隊未報；團隊已報／未報分段）。取代原單色條＋「N/M人 · 預留 · 候補」。
   const showBar = !isExternal && !isEnded;
   const barConfirmed = showBar ? actualConfirmedCount(event as DetailEvent) : 0;
+  const preset = presetCountOf(event);
+  const shown = withPreset(preset, barConfirmed, stats.maxCount);
   const barModel = showBar
     ? buildRegCapacityBar({
       teamReservationSummaries: (event as { teamReservationSummaries?: unknown }).teamReservationSummaries,
@@ -298,13 +300,15 @@ export function TimelineEventCard({
       reservedRemainingCount: stats.reservedRemainingCount,
       waitlistCount: stats.waitlistCount,
       maxCount: stats.maxCount,
+      presetCount: preset,
     })
     : null;
   const barLabel = showBar
     ? [
       stats.maxCount > 0
-        ? t('events.listCard.barConfirmed', { confirmed: barConfirmed, max: stats.maxCount })
-        : t('events.listCard.barConfirmedNoMax', { confirmed: barConfirmed }),
+        ? t('events.listCard.barConfirmed', { confirmed: shown.joined, max: shown.max })
+        : t('events.listCard.barConfirmedNoMax', { confirmed: shown.joined }),
+      preset > 0 ? lt('含團主已約 {n} 人', undefined, { n: preset }) : '',
       stats.reservedRemainingCount > 0 ? t('events.listCard.barReserved', { reserved: stats.reservedRemainingCount }) : '',
       stats.waitlistCount > 0 ? t('events.listCard.barWaitlist', { waitlist: stats.waitlistCount }) : '',
     ].filter(Boolean).join(t('events.listCard.barSeparator'))
@@ -383,7 +387,7 @@ export function TimelineEventCard({
         {showBar && (
           // 沒縮圖的卡資訊欄較寬，is-no-thumb 讓條讓出縮圖寬度，所有卡的條同起點、同長度。
           <div class={eventImage ? 'tl-gbar-wrap' : 'tl-gbar-wrap is-no-thumb'}>
-            <div class="tl-gbar" aria-hidden="true" style={timelineBarStyle(barModel, stats.maxCount)} />
+            <div class="tl-gbar" aria-hidden="true" style={timelineBarStyle(barModel, shown.max)} />
             <span class="fcb-sr-only tl-gbar-sr">{barLabel}</span>
           </div>
         )}
