@@ -1,5 +1,5 @@
 {
-  "stage": "hold",
+  "stage": "switch",
   "prev": "a38866fa41654bbd9199e8c1d39432910eb0d490",
   "build": "202612310346",
   "files": 660,
