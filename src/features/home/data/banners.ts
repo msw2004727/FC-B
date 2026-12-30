@@ -25,8 +25,8 @@ export interface BannerDoc {
   subtitleColor?: string;
   image?: string;
   linkUrl?: string;
-  /** 後台已同意目前這個連結在 App 內開啟。 */
-  inApp?: boolean;
+  /** 後台同意在 App 內開啟的網址；和 linkUrl 完全相同才算（比對在 banner-page/data/hosts.ts）。 */
+  inAppUrl?: string;
   slotName?: string;
   slot?: number | string;
   sortOrder?: number | string;
@@ -257,8 +257,8 @@ export function mapBannerDoc(docSnap: { id: string; data: () => DocumentData }):
     titleColor: typeof raw.titleColor === 'string' ? raw.titleColor : undefined,
     subtitleColor: typeof raw.subtitleColor === 'string' ? raw.subtitleColor : undefined,
     image: sanitizeHttpUrl(raw.image),
+    inAppUrl: sanitizeHttpUrl(raw.inAppUrl),
     linkUrl: sanitizeHttpUrl(raw.linkUrl),
-    inApp: !!raw.inAppUrl && raw.inAppUrl === raw.linkUrl,
     slotName: typeof raw.slotName === 'string' ? raw.slotName : undefined,
     slot: typeof raw.slot === 'number' || typeof raw.slot === 'string' ? raw.slot : undefined,
     sortOrder:

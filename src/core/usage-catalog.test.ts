@@ -42,7 +42,7 @@ describe('頁面', () => {
     registerFeatures(ALL_FEATURES);
     const pages = getActiveRoutes().map((r) => r.path).filter((p) => p !== '/qa-login' && p !== '/review-login').map(pageKey);
     expect(sorted([...pages, 'other'].map((k) => `pv_${k}`))).toEqual(sorted(Object.keys(events).filter((k) => k.startsWith('pv_'))));
-    expect(sorted(pages.flatMap((k) => ['a', 'b', 'c'].map((d) => `st_${k.slice(0, 35)}_${d}`)))).toEqual(
+    expect(sorted(pages.filter((k) => k !== 'other').flatMap((k) => ['a', 'b', 'c'].map((d) => `st_${k.slice(0, 35)}_${d}`)))).toEqual(
       sorted(Object.keys(events).filter((k) => k.startsWith('st_'))),
     );
   });

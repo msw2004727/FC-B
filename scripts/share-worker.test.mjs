@@ -47,6 +47,7 @@ describe('_worker.js 分享預覽代理', () => {
     expect(fetchMock.mock.calls[0][1].headers.get('user-agent')).toBe(HUMAN_UA);
     expect(res.status).toBe(200);
     expect(res.headers.get('Cache-Control')).toBe('public, max-age=300, s-maxage=300');
+    expect(res.headers.get('Content-Security-Policy')).toBe("frame-ancestors 'self'");
     await Promise.all(ctx.pending);
     expect(cacheStore.has('https://toosterx.com/event-share/ce_1?v=20260707&__ogbot=0')).toBe(true);
   });
@@ -63,6 +64,7 @@ describe('_worker.js 分享預覽代理', () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('err', { status: 500 })));
     const res = await worker.fetch(new Request('https://toosterx.com/event-share/x'), makeEnv(), makeCtx());
     expect(res.status).toBe(500);
+    expect(res.headers.get('Content-Security-Policy')).toBe("frame-ancestors 'self'");
     expect(cacheStore.size).toBe(0);
   });
 

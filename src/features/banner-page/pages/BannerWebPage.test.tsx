@@ -2,20 +2,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/preact';
 
 const h = vi.hoisted(() => ({
-  id: 'ban1', banners: [] as unknown[], hosts: new Set<string>(), route: vi.fn(), goBack: vi.fn(), openExternal: vi.fn(),
+  id: 'ban1', banners: [] as unknown[], rest: null as unknown[] | null, hosts: new Set<string>(), route: vi.fn(), goBack: vi.fn(), openExternal: vi.fn(),
 }));
 vi.mock('preact-iso', () => ({ useLocation: () => ({ route: h.route }), useRoute: () => ({ params: { id: h.id } }) }));
 vi.mock('@/core/back-guard', () => ({ useGoBack: () => h.goBack }));
 vi.mock('@/core/open-external', () => ({ openExternal: h.openExternal }));
 vi.mock('@/features/home/data/banners', async (load) => ({ ...(await load<object>()), loadActiveBanners: async () => h.banners }));
+vi.mock('@/features/home/data/banners-rest', () => ({ fetchBannersViaRest: async () => h.rest }));
 vi.mock('../data/hosts', async (load) => ({ ...(await load<object>()), loadInAppHosts: async () => h.hosts }));
 
 import BannerWebPage from './BannerWebPage';
 
 const URL_A = 'https://a.site.example/start/';
-const row = (over = {}) => ({ id: 'ban1', _docId: 'ban1', status: 'active', slotName: '開團教學', linkUrl: URL_A, inApp: true, ...over });
+const row = (over = {}) => ({ id: 'ban1', _docId: 'ban1', status: 'active', slotName: '開團教學', linkUrl: URL_A, inAppUrl: URL_A, ...over });
 
-beforeEach(() => { h.id = 'ban1'; h.banners = [row()]; h.hosts = new Set(['a.site.example']); vi.clearAllMocks(); });
+beforeEach(() => { h.id = 'ban1'; h.banners = [row()]; h.rest = null; h.hosts = new Set(['a.site.example']); vi.clearAllMocks(); });
 afterEach(cleanup);
 
 async function frame(): Promise<HTMLIFrameElement> {
@@ -35,7 +36,8 @@ describe('橫幅網頁', () => {
   });
 
   it.each([
-    ['沒同意', () => { h.banners = [row({ inApp: false })]; }],
+    ['沒同意', () => { h.banners = [row({ inAppUrl: '' })]; }],
+    ['同意後換過連結', () => { h.banners = [row({ inAppUrl: `${URL_A}old` })]; }],
     ['網站不在清單', () => { h.hosts = new Set(['other.example']); }],
     ['清單讀不到', () => { h.hosts = new Set(); }],
   ])('%s：不內嵌，改給用瀏覽器開啟', async (_name, setup) => {
@@ -44,6 +46,12 @@ describe('橫幅網頁', () => {
     fireEvent.click(await findByText('用瀏覽器開啟'));
     expect(h.openExternal).toHaveBeenCalledWith(URL_A);
     expect(container.querySelector('iframe')).toBeNull();
+  });
+
+  it('REST 讀得到就用它，不等資料庫 SDK', async () => {
+    h.rest = h.banners;
+    h.banners = [];
+    expect((await frame()).getAttribute('src')).toBe(URL_A);
   });
 
   it('代號查不到：不內嵌、也不拿代號當網址', async () => {
@@ -63,6 +71,15 @@ describe('橫幅網頁', () => {
     fireEvent.click(back);
     expect(h.route).toHaveBeenCalledWith('/', true);
     expect(h.goBack).toHaveBeenCalledTimes(1);
+  });
+
+  it('框裡點錨點（沒有重新載入、但多一筆瀏覽紀錄）：返回一次就離開', async () => {
+    const el = await frame();
+    fireEvent.load(el);
+    history.pushState(null, '', '#anchor');
+    fireEvent.click(document.querySelector<HTMLButtonElement>('.web-frame__bar button')!);
+    expect(h.route).toHaveBeenCalledWith('/', true);
+    expect(h.goBack).not.toHaveBeenCalled();
   });
 
   it('框裡跳去沒核准的網站：收掉內嵌並說明；其他政策回報不影響', async () => {

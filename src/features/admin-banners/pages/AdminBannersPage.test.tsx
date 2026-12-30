@@ -454,6 +454,13 @@ describe('下架／重新上架／刪除（清空欄位）', () => {
     await waitFor(() => expect(toasts()).toContain('廣告已刪除'));
   });
 
+  it('寫入被拒絕：提示橫幅和操作紀錄沒有存成功', async () => {
+    await renderLoaded();
+    mockDelist.mockRejectedValueOnce(Object.assign(new Error('denied'), { code: 'permission-denied' }));
+    await act(async () => { fireEvent.click(button('ban1', 'delist')); });
+    await waitFor(() => expect(toasts()).toContain('沒有存成功：橫幅和操作紀錄要一起寫入，這次被拒絕。請重新登入後再試'));
+  });
+
   it('寫入失敗：顯示錯誤提示，按鈕恢復可用，不重讀', async () => {
     await renderLoaded();
     mockDelist.mockRejectedValueOnce(new Error('permission-denied'));
@@ -1337,6 +1344,21 @@ describe('在 App 內開啟', () => {
     await act(async () => { fireEvent.input(field, { target: { value: `${LINK}?x=1` } }); });
     expect(toggle()!.checked).toBe(false);
     expect((await save()).inAppUrl).toBe('');
+  });
+
+  it('同意過的網站後來移出清單：儲存時不留同意', async () => {
+    const url = 'https://b.site.example/';
+    await open({ linkUrl: url, inAppUrl: url });
+    await waitFor(() => expect(screen.getByText('這個網站還沒核准，會在外部開啟')).toBeTruthy());
+    expect((await save()).inAppUrl).toBe('');
+  });
+
+  it('讀不到清單：不給開關、寫明原因，原本的同意不清掉', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('offline'); }));
+    await open({ inAppUrl: LINK });
+    await waitFor(() => expect(document.querySelector('.banner-inapp__note')!.textContent).toContain('讀不到核准清單'));
+    expect(toggle()).toBeNull();
+    expect((await save()).inAppUrl).toBe(LINK);
   });
 
   it('網站沒核准：沒有開關，寫明會在外部開啟', async () => {

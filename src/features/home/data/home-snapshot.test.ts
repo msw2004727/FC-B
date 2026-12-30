@@ -533,14 +533,14 @@ describe('寫入守門（顧問裁定 P1-1 採 A：快照為訪客視角公開�
       subtitleColor: '#12abef',
       image: '',
       linkUrl: '',
-      inApp: false,
+      inAppUrl: '',
       slotName: undefined,
       slot: undefined,
       sortOrder: 3,
       gradient: undefined,
     });
     expect(Object.keys(projected as object).sort()).toEqual(
-      ['_docId', 'gradient', 'id', 'image', 'inApp', 'linkUrl', 'slot', 'slotName', 'sortOrder', 'status', 'subtitle', 'subtitleColor', 'title', 'titleColor', 'type'].sort(),
+      ['_docId', 'gradient', 'id', 'image', 'inAppUrl', 'linkUrl', 'slot', 'slotName', 'sortOrder', 'status', 'subtitle', 'subtitleColor', 'title', 'titleColor', 'type'].sort(),
     );
     // 回傳的是新物件，不是輸入的參照
     expect(projected).not.toBe(hostile);

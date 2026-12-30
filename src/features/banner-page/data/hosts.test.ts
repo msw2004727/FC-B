@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { canOpenInApp, loadInAppHosts, parseInAppHosts } from './hosts';
+import { canOpenInApp, loadInAppHosts, parseInAppHosts, readInAppHosts } from './hosts';
 
 const SITE = 'a.site.example';
 const list = new Set([SITE]);
@@ -41,6 +41,8 @@ describe('橫幅核准清單', () => {
       vi.stubGlobal('fetch', vi.fn(answer));
       expect((await loadInAppHosts()).size).toBe(0);
     }
+    vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new Error('offline'))));
+    expect(await readInAppHosts()).toBeNull();
     const fetch = vi.fn(() => Promise.resolve(new Response(JSON.stringify({ inAppHosts: [SITE] }))));
     vi.stubGlobal('fetch', fetch);
     expect([...(await loadInAppHosts())]).toEqual([SITE]);

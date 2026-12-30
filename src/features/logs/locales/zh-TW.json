@@ -60,6 +60,7 @@
       "docId": "文件 ID"
     },
     "typeGroups": {
+      "banner": "Banner",
       "user": "用戶",
       "event": "活動",
       "tournament": "賽事",
@@ -69,6 +70,11 @@
       "system": "系統"
     },
     "types": {
+      "banner_edit": "編輯 Banner",
+      "banner_toggle": "Banner 上下架",
+      "banner_delete": "刪除 Banner",
+      "banner_consent": "同意 App 內開啟",
+      "banner_auto": "Banner 自動切換",
       "exp": "手動EXP",
       "team_exp": "俱樂部積分",
       "role": "角色變更",

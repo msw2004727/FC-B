@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { parseInAppHosts } from '@/features/banner-page/data/hosts';
 // @ts-expect-error 純 JS 建置工具，無型別宣告
 import { assertRuntimeConfigShape } from '../../scripts/force-update.mjs';
 
@@ -24,8 +25,11 @@ describe('內嵌來源設定', () => {
   it('清單格式不對，建置就停', () => {
     const base = { swEnabled: true, minBuild: 0 };
     expect(() => assertRuntimeConfigShape({ ...base, inAppHosts: ['a.site.example'] })).not.toThrow();
+    expect(parseInAppHosts(['a.site.example']).size).toBe(1);
     for (const bad of ['a.site.example', ['*.site.example'], ['https://a.site.example'], ['a.site.example/x'], ['a.example; script-src *'], ['toosterx.com'], ['x.pages.dev'], [1], null]) {
       expect(() => assertRuntimeConfigShape({ ...base, inAppHosts: bad }), JSON.stringify(bad)).toThrow('inAppHosts');
+      // 前端讀清單用同一套規則。
+      expect(parseInAppHosts(bad).size, JSON.stringify(bad)).toBe(0);
     }
   });
 });

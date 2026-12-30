@@ -6,10 +6,11 @@ import {
   ENABLE_BANNER_AUDIT_LOG,
   ENABLE_BANNER_OPLOG,
   buildBannerOpLogEntry,
+  describeBannerChanges,
   recordBannerOpLog,
   recordBannerTransitionAudit,
 } from './banner-audit';
-import type { BannerTransition } from './banner-model';
+import type { BannerSaveWrite, BannerSlot, BannerTransition } from './banner-model';
 
 const T: BannerTransition = {
   docId: 'ban1',
@@ -76,16 +77,43 @@ describe('buildBannerOpLogEntry（A 沒有橫幅 _writeOpLog，B 新增的措辭
     });
   });
 
-  it('儲存：立即啟用與預約啟用', () => {
-    expect(
-      buildBannerOpLogEntry({ kind: 'edit', label: '春季聯賽', id: 'ban1', scheduled: false, publishAt: '2026/10/27 12:00' }),
-    ).toEqual({ type: 'banner_edit', typeName: '編輯 Banner', content: '編輯「春季聯賽」(ban1)，立即啟用' });
-    expect(
-      buildBannerOpLogEntry({ kind: 'edit', label: '春季聯賽', id: 'ban1', scheduled: true, publishAt: '2026/11/05 10:00' }),
-    ).toEqual({
-      type: 'banner_edit',
-      typeName: '編輯 Banner',
-      content: '編輯「春季聯賽」(ban1)，預約 2026/11/05 10:00 啟用',
+  describe('儲存：列出這次改了什麼，沒改的不列', () => {
+    const before = {
+      status: 'active', slotName: '春季聯賽', image: 'https://img.example/a.webp', title: '舊', subtitle: '副',
+      titleColor: '#ffffff', subtitleColor: '#e5edf8', linkUrl: 'https://a.example/old?token=1', inAppUrl: '',
+      publishAt: '2026/10/01 10:00', unpublishAt: '',
+    } as Partial<BannerSlot>;
+    const same = { ...before, unpublishAt: null } as unknown as BannerSaveWrite;
+
+    it.each<[string, Partial<BannerSaveWrite>, string[]]>([
+      ['沒改（啟用時間每次都會更新，不算）', { publishAt: '2026/12/30 12:00' }, []],
+      ['上傳新圖', { image: 'https://img.example/b.webp' }, ['上傳新圖']],
+      ['移除圖片', { image: null }, ['移除圖片']],
+      ['標題與說明', { title: '新', subtitle: '' }, ['大標題', '小標題']],
+      ['字色、名稱', { titleColor: '#000000', slotName: '夏季' }, ['廣告位名稱', '字色']],
+      ['連結只寫主機名與路徑', { linkUrl: 'https://b.example/new?uid=9#x' }, ['連結 a.example/old → b.example/new']],
+      ['只改參數', { linkUrl: 'https://a.example/old?token=2' }, ['連結 a.example/old 的參數']],
+      ['拿掉連結', { linkUrl: '' }, ['連結 a.example/old → 無']],
+      ['開啟在 App 內開啟', { inAppUrl: 'https://a.example/old?token=1' }, ['在 App 內開啟：開']],
+      ['預約', { status: 'scheduled', publishAt: '2027/01/01 00:00' }, ['預約 2027/01/01 00:00 啟用']],
+      ['設結束時間', { unpublishAt: '2027/01/31 00:00' }, ['結束時間 2027/01/31 00:00']],
+    ])('%s', (_name, over, expected) => {
+      const changes = describeBannerChanges(before, { ...same, ...over });
+      expect(changes).toEqual(expected);
+      expect(changes.join()).not.toMatch(/token|uid=/);
+    });
+
+    it('關掉在 App 內開啟、從下架改回啟用、取消結束時間', () => {
+      const old = { ...before, status: 'expired', inAppUrl: before.linkUrl, unpublishAt: '2026/12/01 00:00' } as Partial<BannerSlot>;
+      expect(describeBannerChanges(old, same)).toEqual(['在 App 內開啟：關', '立即啟用', '取消結束時間']);
+    });
+
+    it('內容格式', () => {
+      const about = { kind: 'edit' as const, label: '春季聯賽', id: 'ban1' };
+      expect(buildBannerOpLogEntry({ ...about, changes: ['上傳新圖', '大標題'] })).toEqual({
+        type: 'banner_edit', typeName: '編輯 Banner', content: '編輯「春季聯賽」(ban1)：上傳新圖、大標題',
+      });
+      expect(buildBannerOpLogEntry({ ...about, changes: [] }).content).toBe('編輯「春季聯賽」(ban1)：沒有變更');
     });
   });
 
@@ -118,7 +146,7 @@ describe('buildBannerOpLogEntry（A 沒有橫幅 _writeOpLog，B 新增的措辭
 
   it('content 不含 UID 或網址', () => {
     const all = [
-      buildBannerOpLogEntry({ kind: 'edit', label: 'x', id: 'ban1', scheduled: true, publishAt: '2026/11/05 10:00' }),
+      buildBannerOpLogEntry({ kind: 'edit', label: 'x', id: 'ban1', changes: ['上傳新圖'] }),
       buildBannerOpLogEntry({ kind: 'delist', label: 'x', id: 'ban1' }),
       buildBannerOpLogEntry({ kind: 'auto', label: 'x', id: 'ban1', to: 'expired' }),
     ];

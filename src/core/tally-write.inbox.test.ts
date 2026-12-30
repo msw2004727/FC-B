@@ -3,7 +3,7 @@ import { runWriteCases, state } from '@/core/tally-write.test-fake';
 vi.mock('firebase/firestore', async () => (await import('@/core/tally-write.test-fake')).fakeFirestore());
 vi.mock('@/data/firebase', async () => (await import('@/core/tally-write.test-fake')).fakeFirebase());
 vi.mock('@/core/tally', async () => (await import('@/core/tally-write.test-fake')).fakeTally());
-vi.mock('@/data/op-log', () => ({ writeOpLog: vi.fn(async () => undefined) }));
+vi.mock('@/data/op-log', async (load) => ({ ...(await load<object>()), writeOpLog: vi.fn(async () => undefined) }));
 
 import { markRead, markAllRead, deleteMessage, clearAll } from '@/features/inbox/data/inbox-repo';
 import { createAdminMessage, updateAdminMessageStatus } from '@/features/inbox/admin/data/admin-messages-repo';
@@ -56,6 +56,7 @@ describe('資料層寫入計次', () => {
     subtitleColor: '#000000',
     slotName: '首頁上方',
     linkUrl: 'https://example.com',
+    inAppUrl: '',
     image: 'https://example.com/banner.png',
     publishAt: null,
     unpublishAt: null,

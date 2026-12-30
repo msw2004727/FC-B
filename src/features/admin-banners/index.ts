@@ -12,5 +12,12 @@ export const manifest: FeatureManifest = {
       drawerVisibleIf: drawerByPermission('admin.banners.entry'),
       load: () => import('./pages/AdminBannersPage'),
     },
+    {
+      // 用戶點橫幅在 App 內開的外部網頁（features/banner-page）。併在這包：文字和後台預覽共用，不多一包字典。
+      // 只帶橫幅代號；要開的網址一律從 banners 讀，不接受網址參數。
+      path: '/w/:id',
+      titleKey: '',
+      load: () => import('@/features/banner-page/pages/BannerWebPage'),
+    },
   ],
 };

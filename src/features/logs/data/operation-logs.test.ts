@@ -270,7 +270,9 @@ describe('operation-logs data & log-center-model', () => {
     expect(getOperationLogToneClass('unknown_xyz')).toBe('log-tone-gray');
 
     const totalOptions = OPLOG_TYPE_GROUPS.reduce((sum, g) => sum + g.options.length, 0);
-    expect(totalOptions).toBe(29);
-
+    expect(totalOptions).toBe(34);
+    expect(OPLOG_TYPE_GROUPS.find((g) => g.groupKey === 'banner')!.options.map((o) => o.value)).toEqual([
+      'banner_edit', 'banner_toggle', 'banner_delete', 'banner_consent', 'banner_auto',
+    ]);
   });
 });

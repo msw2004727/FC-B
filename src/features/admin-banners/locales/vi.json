@@ -32,6 +32,7 @@
     "clear": "Xóa quảng cáo này? Mọi thiết lập sẽ bị xóa."
   },
   "toast": {
+    "writeDenied": "Chưa lưu: banner và nhật ký phải được ghi cùng lúc và đã bị từ chối. Vui lòng đăng nhập lại rồi thử",
     "denied": "Không đủ quyền",
     "delisted": "Đã gỡ quảng cáo",
     "relisted": "Đã đăng lại quảng cáo",
@@ -94,6 +95,9 @@
   "inApp": {
     "toggle": "Mở trong ứng dụng",
     "preview": "Xem trước",
+    "gone": "Không tìm thấy trang",
+    "home": "Về trang chủ",
+    "hostsUnread": "Không đọc được danh sách đã duyệt nên sẽ mở bên ngoài. Hãy mở lại cửa sổ này để thử",
     "notApproved": "Trang này chưa được duyệt nên sẽ mở bên ngoài",
     "title": "Vui lòng xác nhận trước",
     "intro": "Nội dung trang do bên kia quản lý, hệ thống không thể kiểm tra. Không được chứa:",

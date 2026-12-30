@@ -192,6 +192,8 @@ const snake = (s: string): string => s.replace(/([a-z0-9])([A-Z])/g, '$1_$2').to
 
 export function pageKey(pattern: string): string {
   if (pattern === '/') return 'home';
+  // 橫幅網頁先併入「其他頁面」：獨立的鍵要後端目錄先上。
+  if (pattern === '/w/:id') return 'other';
   return snake(pattern.replace(/[:?]/g, '')).replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
 }
 

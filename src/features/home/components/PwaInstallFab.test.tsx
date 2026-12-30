@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render } from '@testing-library/preact';
 import { LocationProvider } from 'preact-iso';
 import { setLocale } from '@/i18n/i18n';
@@ -53,6 +53,9 @@ function fakeInstallEvent(outcome: 'accepted' | 'dismissed' = 'dismissed'): Befo
     userChoice: Promise.resolve({ outcome, platform: 'web' }),
   } as unknown as BeforeInstallPromptEvent;
 }
+
+// 第一次點浮球才載入彈窗檔，機器忙時會超過 waitFor 的 1 秒；先載好，只測畫面行為。
+beforeAll(async () => { await import('@/features/app-download/StoreModal'); });
 
 beforeEach(async () => {
   await setLocale('zh-TW');

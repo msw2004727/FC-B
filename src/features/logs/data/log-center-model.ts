@@ -79,6 +79,18 @@ export const OPLOG_TYPE_GROUPS: readonly OpLogTypeOptGroup[] = [
     ],
   },
   {
+    // B 新增（站長 12-30）：A 沒有橫幅的操作紀錄。
+    groupKey: 'banner',
+    labelKey: 'logs.operation.typeGroups.banner',
+    options: [
+      { value: 'banner_edit', labelKey: 'logs.operation.types.banner_edit' },
+      { value: 'banner_toggle', labelKey: 'logs.operation.types.banner_toggle' },
+      { value: 'banner_delete', labelKey: 'logs.operation.types.banner_delete' },
+      { value: 'banner_consent', labelKey: 'logs.operation.types.banner_consent' },
+      { value: 'banner_auto', labelKey: 'logs.operation.types.banner_auto' },
+    ],
+  },
+  {
     groupKey: 'tournament',
     labelKey: 'logs.operation.typeGroups.tournament',
     options: [
