@@ -124,4 +124,4 @@ async function boot(): Promise<void> {
 }
 
 void boot();
-document.documentElement.dataset.trial = 'ye'; // 換版試驗用
+document.documentElement.dataset.trial = 'yf'; // 換版試驗用
