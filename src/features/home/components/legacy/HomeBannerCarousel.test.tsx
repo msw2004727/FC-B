@@ -939,6 +939,39 @@ describe('HomeBannerCarousel 循環滑動（站長 12-30）', () => {
     expect(c.querySelector('.banner-skeleton')).not.toBeNull();
   });
 
+  it.each(['touch', 'mouse'] as const)('%s 拖到一半換成同內容的新清單：放開後的 click 不開連結，過一會兒再點照舊', async (kind) => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    try {
+      const { container: c, rerender, list } = show(3, { linkUrl: 'https://example.com/go' });
+      if (kind === 'touch') await touch(c, 'touchStart', 150); else await mouse(slides(c)[0] as HTMLElement, 'mouseDown', 150);
+      if (kind === 'touch') await touch(c, 'touchMove', 120); else await mouse(window, 'mouseMove', 120);
+      await act(async () => rerender([...list]));
+      await advance(1000);
+      if (kind === 'touch') await touch(c, 'touchMove', 20); else await mouse(window, 'mouseMove', 20);
+      expect(visible(c)).toEqual([0]);
+      if (kind === 'touch') await touch(c, 'touchEnd'); else await mouse(window, 'mouseUp', 120, 0);
+      fireEvent.click(slides(c)[0] as HTMLElement);
+      expect(open).not.toHaveBeenCalled();
+      await advance(1000);
+      fireEvent.click(slides(c)[0] as HTMLElement);
+      expect(open).toHaveBeenCalledTimes(1);
+    } finally {
+      open.mockRestore();
+    }
+  });
+
+  it.each([150, 100])('手指按著（移到 %i）時卸載，之後才放開：不再起計時', async (x) => {
+    const { container: c, unmount, list } = show(3);
+    await load(list[0]?.image as string);
+    await load(list[1]?.image as string);
+    const el = track(c);
+    await touch(c, 'touchStart', 150);
+    await touch(c, 'touchMove', x);
+    unmount();
+    fireEvent.touchEnd(el, { touches: [] });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('卸載：計時與 window 監聽全部清掉（拖到一半卸載也一樣）', async () => {
     const add = vi.spyOn(window, 'addEventListener');
     const remove = vi.spyOn(window, 'removeEventListener');

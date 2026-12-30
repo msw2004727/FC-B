@@ -74,8 +74,8 @@ interface Motion {
   end: number;
   /** 自動輪播，或拖曳後等待恢復（同時只會有一個）。 */
   timer: number;
-  /** 0＝沒有按著、1＝按著還沒拖動、2＝拖曳中。 */
-  hold: 0 | 1 | 2;
+  /** 0＝沒有按著、1＝按著還沒拖動、3＝拖曳中、2＝拖到一半作廢、還沒放開。`&= 2` 就是作廢：3→2、1→0。 */
+  hold: number;
   /** 按下的位置與時刻、左右拖了多遠（px）。 */
   x: number;
   y: number;
@@ -125,7 +125,7 @@ export function HomeBannerCarousel({
   // 清單換了：被拖的那張可能已經不在，拖曳作廢。
   if (s.list !== banners) {
     s.list = banners;
-    s.hold = 0;
+    s.hold &= 2;
     rest();
   }
   const activeIndex = mod(s.pos, s.n);
@@ -293,22 +293,23 @@ export function HomeBannerCarousel({
   };
   const release = (): void => {
     if (s.hold === 1) start();
-    if (s.hold === 2) {
-      s.end = Date.now();
+    // 作廢的拖曳放開後也會補發 click。
+    if (s.hold > 1) s.end = Date.now();
+    if (s.hold > 2) {
       go(Math.abs(s.off) > 0.25 || (s.dx > 30 && s.dx / (s.end - s.t) > 0.4) ? -Math.sign(s.off) : 0);
       s.timer = window.setTimeout(start, 4000);
     }
     s.hold = 0;
   };
   const move = (p: Touch | MouseEvent, touch?: TouchEvent): void => {
-    if (!s.hold) return;
+    if (!(s.hold & 1)) return;
     const dx = p.clientX - s.x;
     s.dx = Math.abs(dx);
     if (s.hold < 2) {
       // 手指直著滑是在捲頁。
       if (touch && Math.abs(p.clientY - s.y) > Math.max(8, s.dx)) return release();
       if (s.dx <= 8) return;
-      s.hold = 2;
+      s.hold = 3;
     }
     touch?.preventDefault();
     s.off = Math.max(-1, Math.min(1, dx / cover(-Math.sign(dx))));
@@ -323,6 +324,8 @@ export function HomeBannerCarousel({
     start();
     return () => {
       window.clearTimeout(s.timer);
+      // 卸載後手指才放開也會收到 touchend，不可再起計時。
+      s.hold &= 2;
       for (const type of types) window.removeEventListener(type, onMouse);
     };
   }, [banners]);
