@@ -72,7 +72,7 @@ export default function AdminBannersPage(): JSX.Element {
   const canManage = !waiting && canManageBanners(viewer);
   const uid = viewer.uid;
 
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(true);
   const [slots, setSlots] = useState<BannerSlot[]>([]);
   const [state, setState] = useState<LoadState>('loading');
   const [editing, setEditing] = useState<BannerSlot | null>(null);

@@ -287,19 +287,20 @@ describe('權限', () => {
 });
 
 describe('載入與顯示（照 A renderBannerManage）', () => {
-  it('頁首、折疊區塊預設收合，點擊展開', async () => {
+  it('頁首、折疊區塊進頁就展開（只讀一次資料），點擊可收合再展開', async () => {
     await renderLoaded();
     expect(screen.getByText('首頁管理')).toBeTruthy();
     const toggle = screen.getByText('Banner 廣告（3 個廣告位）').closest('.ad-collapse-toggle') as HTMLElement;
     const content = document.querySelector<HTMLElement>('.ad-collapse-content')!;
-    expect(content.style.display).toBe('none');
-    expect(toggle.classList.contains('open')).toBe(false);
-    await act(async () => {
-      fireEvent.click(toggle);
-    });
-    expect(content.style.display).not.toBe('none');
-    expect(toggle.classList.contains('open')).toBe(true);
-    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    for (const open of [true, false, true]) {
+      expect(content.style.display).toBe(open ? '' : 'none');
+      expect(toggle.classList.contains('open')).toBe(open);
+      expect(toggle.getAttribute('aria-expanded')).toBe(String(open));
+      await act(async () => {
+        fireEvent.click(toggle);
+      });
+    }
+    expect(mockLoad).toHaveBeenCalledTimes(1);
   });
 
   it('三張廣告位卡：名稱、標題、狀態徽章、時間、剩餘、點擊數', async () => {
@@ -340,8 +341,6 @@ describe('載入與顯示（照 A renderBannerManage）', () => {
     let release!: (slots: BannerSlot[]) => void;
     mockLoad.mockReturnValue(new Promise((resolve) => { release = resolve; }));
     const view = render(<AdminBannersPage />);
-    const toggle = screen.getByText('Banner 廣告（3 個廣告位）').closest('.ad-collapse-toggle') as HTMLElement;
-    await act(async () => { fireEvent.click(toggle); });
     const list = document.getElementById('banner-manage-list')!;
     const status = list.querySelector('.reg-loading');
     expect(status?.getAttribute('role')).toBe('status');
@@ -359,8 +358,6 @@ describe('載入與顯示（照 A renderBannerManage）', () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     mockLoad.mockRejectedValue(new Error('offline'));
     render(<AdminBannersPage />);
-    const toggleAgain = screen.getByText('Banner 廣告（3 個廣告位）').closest('.ad-collapse-toggle') as HTMLElement;
-    await act(async () => { fireEvent.click(toggleAgain); });
     expect(await screen.findByText('橫幅載入失敗，請稍後重試')).toBeTruthy();
     expect(screen.getByRole('button', { name: '重試' })).toBeTruthy();
     expect(document.querySelector('#banner-manage-list .reg-loading')).toBeNull();
