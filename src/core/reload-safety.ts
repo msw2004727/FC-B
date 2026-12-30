@@ -133,6 +133,8 @@ export interface SwReloadPromptOptions {
   forced?: boolean;
   /** chunk 載入失敗：中性文案「載入失敗｜重新載入」，不說有新版本（顧問 §3.255 C′）。已有提示框時不換掉它。 */
   chunk?: boolean;
+  /** 配合 chunk：標題改用這個字典鍵（還在自動等檔案時是 common.loading）；沒給就寫「載入失敗」。 */
+  titleKey?: string;
   /** 一般「有新版本」提示按「稍後」時呼叫（記在分頁，R-UPD-043）。強制與載入失敗提示不用。 */
   onLater?: () => void;
 }
@@ -167,8 +169,7 @@ const COPY_ZH_TW = {
   reload: '重新載入',
 } as const;
 
-function copy(name: keyof typeof COPY_ZH_TW): string {
-  const key = `swUpdate.${name}`;
+function copy(name: keyof typeof COPY_ZH_TW, key = `swUpdate.${name}`): string {
   const text = t(key);
   return text === key ? COPY_ZH_TW[name] : text;
 }
@@ -245,7 +246,12 @@ export function showSwReloadPrompt(
   const existing = doc.getElementById('sw-reload-deferred-prompt');
   if (promptShown && existing) {
     // 已有提示框（更新或強制）時它的按鈕也會重載，不換掉 SW 的重載函式。
-    if (wantChunk) return;
+    if (wantChunk) {
+      // 特效套上後標題不再是第一個子元素，要用標記找。
+      const title = existing.dataset.mode === 'chunk' && existing.querySelector('[data-sw-reload-title]');
+      if (title) title.textContent = copy('loadFailed', opts.titleKey);
+      return;
+    }
     if (existing.dataset.mode === 'forced' && !wantForced) {
       // 強制提示框已顯示：一般（SW 等待中）呼叫不得換掉強制路徑的重載函式，記下待還原。
       deferredSwReloadFn = onReload;
@@ -289,7 +295,7 @@ export function showSwReloadPrompt(
   const title = doc.createElement('div');
   title.setAttribute('data-sw-reload-title', '');
   title.style.cssText = TITLE_CSS;
-  title.textContent = copy(wantForced ? 'forcedTitle' : wantChunk ? 'loadFailed' : 'title');
+  title.textContent = wantChunk ? copy('loadFailed', opts.titleKey) : copy(wantForced ? 'forcedTitle' : 'title');
   prompt.append(title, promptButton(doc, 'data-sw-reload-now', copy(wantChunk ? 'reload' : 'now'), 'color:#2b1a08;background:#f3c876'));
   if (!wantForced) {
     prompt.append(promptButton(doc, 'data-sw-reload-later', copy('later'), 'color:#fff;background:#374151'));
@@ -354,10 +360,10 @@ export function canReloadAfterChunkFailure(options: Omit<ReloadSafetyOptions, 'c
 }
 
 /** chunk 載入失敗但不能自動重載：顯示中性「載入失敗｜重新載入」，讓使用者自己按。 */
-export function showChunkFailurePrompt(onReload: () => void, reason?: string): void {
+export function showChunkFailurePrompt(onReload: () => void, reason?: string, titleKey?: string): void {
   // 同一個位置的「連線暫時不穩定｜再試一次」收掉，只留一個按鈕。
   document.getElementById('content-stall-hint')?.remove();
-  showSwReloadPrompt(onReload, reason, { chunk: true });
+  showSwReloadPrompt(onReload, reason, { chunk: true, titleKey });
 }
 
 /** 換到別頁後收掉「載入失敗」提示；更新提示不動。 */

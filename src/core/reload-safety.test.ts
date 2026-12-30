@@ -297,6 +297,30 @@ describe('showSwReloadPrompt 銅金光軌', () => {
     expect(rects[0]?.getAttribute('width')).toBe(String(360 - 1));
   });
 
+  it('特效套上後「載入中…」換成「載入失敗」：只換標題，圖示、光軌與按鈕都在', async () => {
+    showChunkFailurePrompt(vi.fn(), 'chunk-load', 'common.loading');
+    const prompt = promptEl();
+    await vi.waitFor(() => expect(prompt.querySelector('.t1')).toBeTruthy());
+    expect(prompt.querySelector('.t1')?.textContent).toBe('載入中…');
+    const before = prompt.querySelectorAll('*').length;
+    showChunkFailurePrompt(vi.fn(), 'chunk-load');
+    expect(prompt.querySelector('.t1')?.textContent).toBe('載入失敗');
+    expect(prompt.querySelectorAll('*')).toHaveLength(before);
+    expect(prompt.querySelector('[data-sw-reload-now]')?.textContent).toBe('重新載入');
+    expect(prompt.querySelector('[data-sw-reload-later]')?.textContent).toBe('稍後');
+  });
+
+  it.each([
+    ['有新版本可用', false],
+    ['請更新到新版', true],
+  ])('「%s」開著時，載入中與載入失敗都不改它的文字', (text, forced) => {
+    showSwReloadPrompt(vi.fn(), 'other', { forced });
+    for (const titleKey of ['common.loading', undefined]) {
+      showChunkFailurePrompt(vi.fn(), 'chunk-load', titleKey);
+      expect(promptEl().querySelector('[data-sw-reload-title]')?.textContent).toBe(text);
+    }
+  });
+
   it('點「稍後」移除提示框與該實例的 style，靜態樣式留著', async () => {
     const prompt = await shownPrompt(vi.fn());
     (prompt.querySelector('[data-sw-reload-later]') as HTMLButtonElement).click();
@@ -641,6 +665,9 @@ describe('UPD-3P 單行提示框（方案乙）', () => {
       _resetReloadSafetyForTest();
       showSwReloadPrompt(vi.fn(), 'min-build', { forced: true });
       expect(promptEl().querySelector('[data-sw-reload-title]')?.textContent).toBe('請更新到新版');
+      _resetReloadSafetyForTest();
+      showChunkFailurePrompt(vi.fn(), 'chunk-load', 'common.loading');
+      expect(promptEl().querySelector('[data-sw-reload-title]')?.textContent).toBe('載入失敗');
     } finally {
       release();
       spy.mockRestore();

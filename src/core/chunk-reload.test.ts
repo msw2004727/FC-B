@@ -833,6 +833,26 @@ describe('甲案：等待後只重查同一頁與使用者正在做的事', () =
       expect(reload).toHaveBeenCalledTimes(1);
     });
 
+    it('等待中寫「載入中…」，等不到才改「載入失敗」；同一個提示框，按鈕都還在', async () => {
+      const title = () => prompt()?.querySelector('[data-sw-reload-title]')?.textContent;
+      lose();
+      await vi.advanceTimersByTimeAsync(PROMPT_AFTER_MS);
+      const first = prompt();
+      expect(title()).toBe('載入中…');
+      await vi.advanceTimersByTimeAsync(AUTO_REFRESH_TIMEOUT_MS);
+      expect(isChunkReloadScheduled()).toBe(false);
+      expect(prompt()).toBe(first);
+      expect(title()).toBe('載入失敗');
+      expect(prompt()!.querySelector('[data-sw-reload-now]')?.textContent).toBe('重新載入');
+      expect(prompt()!.querySelector('[data-sw-reload-later]')?.textContent).toBe('稍後');
+    });
+
+    it('一開始就不能自動等：直接寫「載入失敗」', () => {
+      vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+      expect(lose()).toBe(false);
+      expect(prompt()?.querySelector('[data-sw-reload-title]')?.textContent).toBe('載入失敗');
+    });
+
     it('按了「稍後」：繼續等，等滿 90 秒放棄也不再跳第二次', async () => {
       lose();
       await vi.advanceTimersByTimeAsync(PROMPT_AFTER_MS);

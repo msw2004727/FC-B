@@ -140,7 +140,7 @@ function armReloadStallTimer(now: number, manualReload: () => void): void {
       return;
     }
     cancelScheduledReload();
-    if (prompted) return;
+    if (prompted && !document.getElementById('sw-reload-deferred-prompt')) return;
     showChunkFailurePrompt(manualReload, 'chunk-load');
   };
   stallTimer = setTimeout(onStall, SCHEDULE_MS);
@@ -197,9 +197,9 @@ export function installChunkReloadGuard(): void {
         },
       });
     };
-    const promptManual = (): void => {
+    const promptManual = (titleKey?: string): void => {
       prompted = true;
-      showChunkFailurePrompt(manualReload, 'chunk-load');
+      showChunkFailurePrompt(manualReload, 'chunk-load', titleKey);
     };
     // 同一頁、而且沒有彈窗／輸入中／送出中等（頁面與路由條件失敗當下已查過，路由計數之後會落定，不能再查）。
     const stillSafe = (): boolean => location.pathname === path && evaluateReloadSafety({ ignorePageSafety: true }).safe;
@@ -246,19 +246,20 @@ export function installChunkReloadGuard(): void {
               // 使用者已經換到別頁：原頁不用救了，不在好的頁面上留提示。
               if (location.pathname !== path) return dismissChunkFailurePrompt();
               // 等待中已經出過、又被按「稍後」收掉的不再出。
-              if (!prompted) promptManual();
+              // 還開著的「載入中…」要改成「載入失敗」。
+              if (!prompted || document.getElementById('sw-reload-deferred-prompt')) promptManual();
               retryLater(hid);
             },
           });
         },
         canReload,
-        onBlocked: promptManual,
+        onBlocked: () => promptManual(),
       });
       if (!handled) {
         document.removeEventListener('visibilitychange', noteHidden);
         scheduledAt = 0;
       } else {
-        setTimeout(() => { if (scheduledAt === now && !prompted && !isLeaving() && stillSafe()) promptManual(); }, PROMPT_AFTER_MS);
+        setTimeout(() => { if (scheduledAt === now && !prompted && !isLeaving() && stillSafe()) promptManual('common.loading'); }, PROMPT_AFTER_MS);
       }
       return handled;
     };
