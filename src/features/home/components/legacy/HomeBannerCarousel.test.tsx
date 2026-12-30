@@ -903,6 +903,27 @@ describe('HomeBannerCarousel 循環滑動（站長 12-30）', () => {
     expect(visible(c)).toEqual([2]);
   });
 
+  it('兩張時從最右一次甩到最左（中間沒有其他移動事件）：不可變空白', async () => {
+    const { container: c } = show(2);
+    await mouse(slides(c)[0] as HTMLElement, 'mouseDown', 300);
+    await mouse(window, 'mouseMove', 900);
+    expect(visible(c)).toEqual([1]);
+    await mouse(window, 'mouseMove', -300);
+    expect(visible(c)).toEqual([1]);
+    await mouse(window, 'mouseUp', -300, 0);
+    expect(visible(c)).toEqual([1]);
+  });
+
+  it('動畫中點圓點又跨過接縫：關掉的動畫要開回來，之後換張照樣有動畫', async () => {
+    const { container: c } = show(3);
+    await act(async () => { fireEvent.click(c.querySelectorAll('.banner-dot')[2] as HTMLElement); });
+    for (let k = 0; k < 4; k += 1) { // 一直沒收到動畫結束
+      await advance(8000);
+      expect(visible(c)).toEqual([k % 3]);
+      expect(track(c).style.transition).toBe('');
+    }
+  });
+
   it.each([2, 3])('%i 張：換位的那張先無動畫歸位再滑入，不橫越畫面', async (n) => {
     const { container: c } = show(n);
     const seen: string[] = [];

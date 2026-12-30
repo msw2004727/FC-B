@@ -258,21 +258,23 @@ export function HomeBannerCarousel({
   /** 第 i 張的位置。軌道不動、只移動各張：整條移走時，iPhone 會漏畫疊在上面的固定按鈕（站長 12-30 實機）。 */
   const place = (i: number): string => `translateX(${(s.lo + mod(i - s.lo, s.n) - i + s.off - s.pos) * 100}%)`;
   /**
-   * 讓往旁邊 by 張的位置進窗口，回傳外框寬度。窗口要搬時先結束進行中的動畫，否則正在離場的那張會被搬走而露出空白。
+   * 讓往旁邊 by 張的位置進窗口。窗口要搬時先結束進行中的動畫，否則正在離場的那張會被搬走而露出空白。
    * 讀寬度同時讓瀏覽器算完目前的位置，接著的動畫才會從這裡開始。
    */
-  const cover = (by: number): number => {
+  const cover = (by: number): void => {
     const track = trackRef.current as HTMLElement;
     const lo = Math.max(Math.min(s.lo, s.pos + by), s.pos + by - s.n + 1);
     if (lo !== s.lo) {
       s.lo = lo;
       track.style.transition = 'none'; // 各張沿用軌道的動畫設定
-      banners.forEach((_, i) => ((track.children[i] as HTMLElement).style.transform = place(i)));
+      Array.from(track.children, (el, i) => ((el as HTMLElement).style.transform = place(i)));
     }
-    return track.offsetWidth || 300;
+    void track.offsetWidth;
   };
   const go = (by: number): void => {
     cover(by);
+    // 連續換張時 Preact 看不出樣式有變，不會自己把關掉的動畫開回來。
+    (trackRef.current as HTMLElement).style.transition = '';
     s.pos += by;
     s.off = 0;
     s.still = false;
@@ -317,7 +319,9 @@ export function HomeBannerCarousel({
       s.hold = 3;
     }
     touch?.preventDefault();
-    s.off = Math.max(-1, Math.min(1, dx / cover(-Math.sign(dx))));
+    // 先定好位置再搬窗口：搬完寫上的要和接著重畫的一致，不然 Preact 以為沒變就不會改回來。
+    s.off = Math.max(-1, Math.min(1, dx / ((trackRef.current as HTMLElement).offsetWidth || 300)));
+    cover(-Math.sign(dx));
     draw({});
   };
 
