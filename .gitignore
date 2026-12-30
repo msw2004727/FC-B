@@ -9,6 +9,3 @@ docs/local/
 !.env.example
 *-debug.log
 e2e-out/
-
-# 兩段式上線時暫放重建的現行版
-.release-prev/
