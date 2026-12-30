@@ -662,6 +662,21 @@ describe('HomeBannerCarousel 連結契約（儲存與使用同一個：只開 ht
   });
 });
 
+describe('HomeBannerCarousel：標題留空就不顯示（站長 12-30）', () => {
+  it.each([
+    ['兩個都空', '', '', null, null],
+    ['只有空白', '  ', ' ', null, null],
+    ['只填標題', '標題甲', '', '標題甲', null],
+    ['只填說明', '', '說明甲', null, '說明甲'],
+  ])('%s', (_name, title, subtitle, h2, p) => {
+    const [img] = urls(1);
+    const { container } = renderCarousel([banner('a', img as string, { title, subtitle })]);
+    expect(container.querySelector('.banner-copy h2')?.textContent ?? null).toBe(h2);
+    expect(container.querySelector('.banner-copy p')?.textContent ?? null).toBe(p);
+    expect(container.querySelector('.banner-find-btn')).not.toBeNull();
+  });
+});
+
 describe('HomeBannerCarousel：按鈕不等橫幅資料', () => {
   const texts = (c: HTMLElement): string[] => Array.from(c.querySelectorAll('.banner-fixed-content button span')).map((e) => e.textContent ?? '');
 

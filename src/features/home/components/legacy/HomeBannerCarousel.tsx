@@ -17,7 +17,7 @@ const FIRST_IMAGE_TIMEOUT_MS = 1800;
 const OTHER_IMAGE_TIMEOUT_MS = 3500;
 /**
  * 這張圖的載入結果。loaded＝載入成功；failed＝載入失敗；timeout＝等太久，先取消壓暗並設背景圖、仍等它載完。
- * 三種畫面和原本一致：都取消壓暗；loaded、timeout 設背景圖，failed 不設（壞網址的背景圖本來就什麼都不畫，只剩暗色遮罩）。
+ * 三種畫面和原本一致：都取消壓暗；loaded、timeout 設背景圖，failed 不設（壞網址的背景圖本來就什麼都不畫，只剩深色底）。
  */
 type ImageStatus = 'loaded' | 'failed' | 'timeout';
 /**
@@ -334,8 +334,9 @@ export function HomeBannerCarousel({
   };
 
   const firstBanner = banners[0] ?? null;
-  const fixedTitle = firstBanner?.title || lt('下班揪人一起動');
-  const fixedSubtitle = firstBanner?.subtitle || lt('找活動、開團、加入報名，一個地方完成。');
+  // 留空就不顯示（站長 12-30）：方便整張圖自己排版，不再帶入預設文字。
+  const fixedTitle = firstBanner?.title?.trim();
+  const fixedSubtitle = firstBanner?.subtitle?.trim();
   const fixedTitleColor = safeBannerColor(firstBanner?.titleColor, '#ffffff');
   const fixedSubtitleColor = safeBannerColor(firstBanner?.subtitleColor, '#e5edf8');
 
@@ -366,8 +367,8 @@ export function HomeBannerCarousel({
               : undefined;
 
             if (safeImg) {
-              // 畫面和原本（a924c7b）完全一樣：slide 自己的 inline background-image。載入中壓暗（.banner-slide--loading）；
-              // loaded、timeout 設背景圖（timeout＝逾時後直接設，邊載邊顯示）；failed 不設——壞網址的背景圖本來就什麼都不畫，只剩暗色遮罩，
+              // 畫面和原本（a924c7b）完全一樣：slide 自己的 inline background-image。載入中是深色底；
+              // loaded、timeout 設背景圖（timeout＝逾時後直接設，邊載邊顯示）；failed 不設——壞網址的背景圖本來就什麼都不畫，只剩深色底，
               // 所以失敗時的可見畫面沒有任何新樣式。
               const bgCss = status === 'loaded' || status === 'timeout'
                 ? `background-image:url("${safeImg.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}");background-size:cover;background-position:center;`
@@ -454,8 +455,8 @@ export function HomeBannerCarousel({
           </button>
         )}
         <div class="banner-copy">
-          {firstBanner && <h2>{fixedTitle}</h2>}
-          {firstBanner && <p>{fixedSubtitle}</p>}
+          {fixedTitle && <h2>{fixedTitle}</h2>}
+          {fixedSubtitle && <p>{fixedSubtitle}</p>}
           <div class="banner-actions">
             <button
               class="banner-find-btn"

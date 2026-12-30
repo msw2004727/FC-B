@@ -7,17 +7,14 @@
 #critical-home-probe { position: relative; }
 .banner-carousel { position: relative; border-radius: var(--radius); overflow: hidden; margin-bottom: .68rem; box-shadow: var(--banner-shadow); }
 .banner-track { display: flex; transition: transform .5s cubic-bezier(.4,0,.2,1); will-change: transform; }
-.banner-slide { min-width: 100%; aspect-ratio: 2.2/1; display: flex; align-items: stretch; padding: clamp(.72rem, 2.4vw, 1.1rem); position: relative; transition: background-image 0s; }
-/* 圖片載入中：維持不透明、深色底，深色遮罩（::after）照常，疊在上面的白字一直看得見（站長 12-01 首頁診斷定案）。
-   取代：原本 opacity:.15 連遮罩一起淡掉，第 2 張以後換到時白字「找活動、開團…」在淺色底上看不見。 */
-.banner-slide--loading { background-color: #0f172a; }
-.banner-slide.banner-placeholder { background: var(--bg-elevated) !important; border: 2px dashed var(--border); }
+.banner-slide { min-width: 100%; aspect-ratio: 2.2/1; display: flex; align-items: stretch; padding: clamp(.72rem, 2.4vw, 1.1rem); position: relative; transition: background-image 0s; background-color: #0f172a; }
+/* 圖片不蓋遮罩，照原圖顯示（站長 12-30，取代原本左深右淺的黑色漸層）。
+   深色底只在圖片載入中、讀不到或沒有圖片時看得到，疊在上面的白字才看得見。 */
+.banner-slide.banner-placeholder { background: #0f172a !important; border: 2px dashed var(--border); }
 .banner-slide.skeleton-slide { padding: 0; }
-.banner-slide.skeleton-slide::after { display: none; }
 .banner-skeleton { position: absolute; inset: 0; border-radius: var(--radius); }
 .skeleton-slide .banner-skeleton { --skeleton-glow: rgba(255,255,255,.06); background: #0f172a; }
 .banner-img-placeholder { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: .75rem; font-weight: 600; color: var(--text-muted); font-family: monospace; z-index: 0; }
-.banner-slide::after { content:''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(2,6,23,.78), rgba(2,6,23,.42) 48%, rgba(2,6,23,.08)); }
 .banner-arrow { display: none !important; visibility: hidden !important; width: 0 !important; height: 0 !important; padding: 0 !important; border: 0 !important; overflow: hidden !important; }
 .banner-arrow:hover { background: rgba(0,0,0,.45); }
 .banner-arrow-left { left: .5rem; }
@@ -25,10 +22,10 @@
 .banner-content { position: relative; z-index: 1; color: #fff; width: 100%; min-height: 100%; display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; gap: .65rem; pointer-events: none; }
 .banner-fixed-content { position: absolute; inset: 0; z-index: 3; box-sizing: border-box; padding: clamp(.72rem, 2.4vw, 1.1rem); }
 .banner-tag { display: inline-block; padding: .2rem .6rem; border-radius: var(--radius-full); background: rgba(255,255,255,.2); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); font-size: .7rem; font-weight: 600; margin-bottom: .4rem; }
-.banner-content h2 { font-family: var(--font-display); font-size: clamp(1.45rem, 5vw, 2.42rem); font-weight: 900; line-height: 1.08; margin: 0; color: var(--banner-title-color, #fff); letter-spacing: 0; text-shadow: 0 2px 12px rgba(0,0,0,.28); }
-.banner-content p { font-size: clamp(.76rem, 2.1vw, .98rem); opacity: .95; color: var(--banner-subtitle-color, #e5edf8); margin: .35rem 0 0; line-height: 1.45; max-width: 26rem; text-shadow: 0 1px 8px rgba(0,0,0,.25); }
+.banner-content h2 { font-family: var(--font-display); font-size: clamp(1.45rem, 5vw, 2.42rem); font-weight: 900; line-height: 1.08; margin: 0; color: var(--banner-title-color, #fff); letter-spacing: 0; text-shadow: 0 1px 3px rgba(0,0,0,.55), 0 2px 12px rgba(0,0,0,.4); }
+.banner-content p { font-size: clamp(.76rem, 2.1vw, .98rem); opacity: .95; color: var(--banner-subtitle-color, #e5edf8); margin: .35rem 0 0; line-height: 1.45; max-width: 26rem; text-shadow: 0 1px 2px rgba(0,0,0,.6), 0 1px 8px rgba(0,0,0,.4); }
 .banner-dots { position: absolute; right: .72rem; bottom: .58rem; left: auto; transform: none; display: flex; gap: 6px; z-index: 4; }
-.banner-dot { width: 8px; height: 8px; border-radius: 50%; background: rgba(255,255,255,.35); cursor: pointer; transition: all var(--transition); }
+.banner-dot { width: 8px; height: 8px; border-radius: 50%; background: rgba(255,255,255,.55); box-shadow: 0 0 3px rgba(0,0,0,.5); cursor: pointer; transition: all var(--transition); }
 .banner-dot.active { background: #fff; width: 20px; border-radius: 4px; }
 
 .banner-nearby-activity-btn {
@@ -40,7 +37,7 @@
   padding: 0 .55rem;
   border: 1px solid rgba(255,255,255,.32);
   border-radius: 999px;
-  background: rgba(15,23,42,.28);
+  background: rgba(15,23,42,.62);
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
   color: #fff;
@@ -113,7 +110,7 @@
 .banner-create-event-btn {
   border: 1.5px solid rgba(59,130,246,.86);
   color: #dbeafe;
-  background: rgba(15,23,42,.28);
+  background: rgba(15,23,42,.62);
   box-shadow: 0 12px 24px rgba(37,99,235,.20);
 }
 

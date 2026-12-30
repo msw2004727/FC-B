@@ -500,7 +500,6 @@ body.image-cropper-open {
 
 .icp-over--left {
   justify-content: center;
-  background: linear-gradient(90deg, rgba(2, 6, 23, 0.66), rgba(2, 6, 23, 0.08) 72%);
 }
 
 .icp-chips {
@@ -529,10 +528,6 @@ body.image-cropper-open {
   right: 0;
   -webkit-mask-image: linear-gradient(to left, #000 55%, transparent);
   mask-image: linear-gradient(to left, #000 55%, transparent);
-}
-
-.icp-scene--fade .icp-over--left {
-  background: none;
 }
 
 @media (min-width: 860px) {

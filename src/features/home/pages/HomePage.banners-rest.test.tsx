@@ -505,7 +505,7 @@ describe('REST 結果進 DOM 的注入面：沿用既有白名單，不直接序
     }
   });
 
-  it('畫出來的是白名單結果（與下次暖啟動讀快照畫的一致）：超過長度上限的標題被丟掉，hero 退回預設標題，也不寫進快照', async () => {
+  it('畫出來的是白名單結果（與下次暖啟動讀快照畫的一致）：超過長度上限的標題被丟掉、不顯示標題，也不寫進快照', async () => {
     const longTitle = '長'.repeat(501);
     fetchMock.mockImplementation(async () => restOk(restBanner('r1', longTitle, { subtitle: restStr('正常副標題') })));
     vi.mocked(loadActiveBanners).mockReturnValue(deferred<BannerDoc[]>().promise);
@@ -513,7 +513,7 @@ describe('REST 結果進 DOM 的注入面：沿用既有白名單，不直接序
     render(<HomePage />);
     expect(await screen.findByText('正常副標題')).toBeTruthy();
     expect(heading(longTitle)).toBeNull();
-    expect(screen.getByRole('heading', { name: '下班揪人一起動' })).toBeTruthy();
+    expect(document.querySelector('.banner-copy h2')).toBeNull();
     expect(localStorage.getItem(BANNERS_SNAPSHOT_KEY) ?? '').not.toContain(longTitle);
   });
 
