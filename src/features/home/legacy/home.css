@@ -6,6 +6,8 @@
 /* ─── Banner Carousel ─── */
 #critical-home-probe { position: relative; }
 .banner-carousel { position: relative; border-radius: var(--radius); overflow: hidden; margin-bottom: .68rem; box-shadow: var(--banner-shadow); }
+/* hidden 的外框仍可被捲動：一捲走，固定在上面的「找活動」就跟著移出畫面（站長 12-30）。clip 不能捲；不支援的舊瀏覽器沿用 hidden。 */
+@supports (overflow: clip) { .banner-carousel { overflow: clip; } }
 .banner-track { display: flex; transition: transform .5s cubic-bezier(.4,0,.2,1); will-change: transform; }
 .banner-slide { min-width: 100%; aspect-ratio: 2.2/1; display: flex; align-items: stretch; padding: clamp(.72rem, 2.4vw, 1.1rem); position: relative; transition: background-image 0s; background-color: #0f172a; }
 /* 圖片不蓋遮罩，照原圖顯示（站長 12-30，取代原本左深右淺的黑色漸層）。
