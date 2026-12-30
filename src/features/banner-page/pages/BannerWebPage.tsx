@@ -5,17 +5,22 @@ import { useGoBack } from '@/core/back-guard';
 import { openExternal } from '@/core/open-external';
 import { loadActiveBanners, safeBannerLinkUrl, type BannerDoc } from '@/features/home/data/banners';
 import { fetchBannersViaRest } from '@/features/home/data/banners-rest';
+import { canUseBannersRest } from '@/features/home/data/banners-rest-guard';
 import { useT } from '@/i18n/i18n';
 import { Button } from '@/ui/Button';
 import { PageSpinner } from '@/ui/PageSpinner';
 import { WebFrame } from '../components/WebFrame';
 import { bannerInApp, loadInAppHosts } from '../data/hosts';
 
-type State = { kind: 'loading' } | { kind: 'gone' } | { kind: 'frame' | 'external'; url: string; title: string };
+type State = { kind: 'loading' } | { kind: 'gone' } | { kind: 'failed' } | { kind: 'frame' | 'external'; url: string; title: string };
 
-/** 先走和首頁冷啟動同一支的 REST（4 秒上限），不必等資料庫 SDK；讀不到才退回 SDK。 */
-async function readBanners(): Promise<BannerDoc[]> {
-  return (await fetchBannersViaRest()) ?? loadActiveBanners();
+/** 先走和首頁冷啟動同一支的 REST（4 秒上限），不必等資料庫 SDK；讀不到才退回 SDK。兩邊都讀不到回 null。 */
+async function readBanners(): Promise<BannerDoc[] | null> {
+  const viaRest = canUseBannersRest() ? await fetchBannersViaRest() : null;
+  if (viaRest) return viaRest;
+  let fresh = false;
+  const banners = await loadActiveBanners({ onResult: (meta) => { fresh = meta.fromCache === false; } });
+  return fresh || banners.length ? banners : null;
 }
 
 /** 橫幅的外部網頁。代號查不到、下架、改過連結、網站不在清單，都不會內嵌。 */
@@ -26,19 +31,21 @@ export default function BannerWebPage(): JSX.Element {
   const goBack = useGoBack('/');
   const id = params.id ?? '';
   const [state, setState] = useState<State>({ kind: 'loading' });
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let alive = true;
     setState({ kind: 'loading' });
     Promise.all([readBanners(), loadInAppHosts()]).then(([banners, hosts]) => {
       if (!alive) return;
+      if (!banners) return setState({ kind: 'failed' });
       const banner = banners.find((b) => b._docId === id);
       const url = banner ? safeBannerLinkUrl(banner.linkUrl) : '';
       if (!banner || !url) setState({ kind: 'gone' });
       else setState({ kind: bannerInApp(banner, hosts) ? 'frame' : 'external', url, title: banner.slotName?.trim() ?? '' });
-    }, () => { if (alive) setState({ kind: 'gone' }); });
+    }, () => { if (alive) setState({ kind: 'failed' }); });
     return () => { alive = false; };
-  }, [id]);
+  }, [id, attempt]);
 
   if (state.kind === 'loading') return <PageSpinner />;
   if (state.kind === 'frame') {
@@ -60,8 +67,9 @@ export default function BannerWebPage(): JSX.Element {
   }
   return (
     <div class="placeholder-page" style="text-align:center">
-      <p>{t(state.kind === 'gone' ? 'admin-banners.inApp.gone' : 'admin-banners.inApp.blocked')}</p>
+      <p>{t(state.kind === 'gone' ? 'admin-banners.inApp.gone' : state.kind === 'failed' ? 'admin-banners.loadError' : 'admin-banners.inApp.blocked')}</p>
       {state.kind === 'external' ? <Button onClick={() => openExternal(state.url)}>{t('admin-banners.inApp.external')}</Button> : null}
+      {state.kind === 'failed' ? <Button onClick={() => setAttempt((n) => n + 1)}>{t('admin-banners.retry')}</Button> : null}
       <Button variant="ghost" onClick={() => route('/', true)}>{t('admin-banners.inApp.home')}</Button>
     </div>
   );

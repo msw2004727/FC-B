@@ -2,13 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/preact';
 
 const h = vi.hoisted(() => ({
-  id: 'ban1', banners: [] as unknown[], rest: null as unknown[] | null, hosts: new Set<string>(), route: vi.fn(), goBack: vi.fn(), openExternal: vi.fn(),
+  id: 'ban1', banners: [] as unknown[], rest: null as unknown[] | null, restAllowed: true, restCalls: 0, fromCache: false as boolean | undefined, sdkOk: true, hosts: new Set<string>(), route: vi.fn(), goBack: vi.fn(), openExternal: vi.fn(),
 }));
 vi.mock('preact-iso', () => ({ useLocation: () => ({ route: h.route }), useRoute: () => ({ params: { id: h.id } }) }));
 vi.mock('@/core/back-guard', () => ({ useGoBack: () => h.goBack }));
 vi.mock('@/core/open-external', () => ({ openExternal: h.openExternal }));
-vi.mock('@/features/home/data/banners', async (load) => ({ ...(await load<object>()), loadActiveBanners: async () => h.banners }));
-vi.mock('@/features/home/data/banners-rest', () => ({ fetchBannersViaRest: async () => h.rest }));
+vi.mock('@/features/home/data/banners', async (load) => ({ ...(await load<object>()), loadActiveBanners: async (deps: { onResult?: (m: { fromCache: boolean | undefined }) => void }) => { if (!h.sdkOk) return []; deps.onResult?.({ fromCache: h.fromCache }); return h.banners; } }));
+vi.mock('@/features/home/data/banners-rest', () => ({ fetchBannersViaRest: async () => { h.restCalls += 1; return h.rest; } }));
+vi.mock('@/features/home/data/banners-rest-guard', () => ({ canUseBannersRest: () => h.restAllowed }));
 vi.mock('../data/hosts', async (load) => ({ ...(await load<object>()), loadInAppHosts: async () => h.hosts }));
 
 import BannerWebPage from './BannerWebPage';
@@ -16,7 +17,7 @@ import BannerWebPage from './BannerWebPage';
 const URL_A = 'https://a.site.example/start/';
 const row = (over = {}) => ({ id: 'ban1', _docId: 'ban1', status: 'active', slotName: '開團教學', linkUrl: URL_A, inAppUrl: URL_A, ...over });
 
-beforeEach(() => { h.id = 'ban1'; h.banners = [row()]; h.rest = null; h.hosts = new Set(['a.site.example']); vi.clearAllMocks(); });
+beforeEach(() => { h.id = 'ban1'; h.banners = [row()]; h.rest = null; h.restAllowed = true; h.restCalls = 0; h.fromCache = false; h.sdkOk = true; h.hosts = new Set(['a.site.example']); vi.clearAllMocks(); });
 afterEach(cleanup);
 
 async function frame(): Promise<HTMLIFrameElement> {
@@ -52,6 +53,24 @@ describe('橫幅網頁', () => {
     h.rest = h.banners;
     h.banners = [];
     expect((await frame()).getAttribute('src')).toBe(URL_A);
+  });
+
+  it('本機或模擬器環境不發 REST，只走 SDK', async () => {
+    h.restAllowed = false;
+    await frame();
+    expect(h.restCalls).toBe(0);
+  });
+
+  it.each([
+    ['讀取失敗', () => { h.sdkOk = false; }],
+    ['離線只有空的快取', () => { h.banners = []; h.fromCache = true; }],
+  ])('%s：顯示載入失敗，可以重試', async (_name, setup) => {
+    setup();
+    const { container, findByText } = render(<BannerWebPage />);
+    await findByText('橫幅載入失敗，請稍後重試');
+    h.sdkOk = true; h.fromCache = false; h.banners = [row()];
+    fireEvent.click(await findByText('重試'));
+    await waitFor(() => expect(container.querySelector('iframe')).not.toBeNull());
   });
 
   it('代號查不到：不內嵌、也不拿代號當網址', async () => {

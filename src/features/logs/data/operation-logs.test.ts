@@ -267,6 +267,7 @@ describe('operation-logs data & log-center-model', () => {
     expect(normalizeAdminLogTab('chat', 'super_admin')).toBe('chat');
 
     expect(getOperationLogToneClass('event_create')).toBe('log-tone-green');
+    for (const type of ['edit', 'toggle', 'consent', 'delete', 'auto']) expect(getOperationLogToneClass(`banner_${type}`)).not.toBe('log-tone-gray');
     expect(getOperationLogToneClass('unknown_xyz')).toBe('log-tone-gray');
 
     const totalOptions = OPLOG_TYPE_GROUPS.reduce((sum, g) => sum + g.options.length, 0);

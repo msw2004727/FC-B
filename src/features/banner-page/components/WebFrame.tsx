@@ -33,7 +33,8 @@ export function WebFrame({ title, url, onBack, onSitePath }: WebFrameProps): JSX
         const at = frame.current?.contentWindow?.location;
         if (at && at.origin === location.origin) {
           clearInterval(timer);
-          siteRef.current(at.pathname + at.search + at.hash);
+          // 開頭多個斜線會被當成別的網域，壓成一個。
+          siteRef.current((at.pathname + at.search + at.hash).replace(/^\/+/, '/'));
         }
       } catch { /* 別人的網域 */ }
     }, 150);
