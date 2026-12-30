@@ -214,7 +214,7 @@ describe('HomePage (legacy A DOM & CSS)', () => {
     expect(screen.getByText('立即加入附近球局')).toBeTruthy();
 
     const track = container.querySelector('#banner-track') as HTMLElement;
-    expect(track.style.transform).toContain('translateX(-0%)');
+    expect(track.style.transform).toContain('translateX(0%)');
 
     const dots = container.querySelectorAll('#banner-dots .banner-dot');
     expect(dots.length).toBe(2);

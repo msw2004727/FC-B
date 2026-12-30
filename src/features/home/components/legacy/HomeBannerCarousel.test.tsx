@@ -195,8 +195,9 @@ describe('HomeBannerCarousel 載入策略', () => {
     expect(trackStyle()).toContain('translateX(-200%)');
     expect(requested).toEqual([u1, u2, u3]);
 
-    await advance(8000); // 24000 ms：輪播回第 1 張，沒有新的請求
-    expect(trackStyle()).toContain('translateX(-0%)');
+    await advance(8000); // 24000 ms：往同方向接回第 1 張（第 1 張被擺到第 4 個位置），沒有新的請求
+    expect(trackStyle()).toContain('translateX(-300%)');
+    expect(slides(container)[0]?.style.transform).toBe('translateX(300%)');
     expect(requested).toEqual([u1, u2, u3]);
   });
 
@@ -705,5 +706,258 @@ describe('HomeBannerCarousel：按鈕不等橫幅資料', () => {
     view.rerender([]);
     expect(view.container.querySelector('.banner-find-btn')).toBe(btn);
     expect(view.container.querySelector('.banner-copy h2')).toBeNull();
+  });
+});
+
+describe('HomeBannerCarousel 循環滑動（站長 12-30）', () => {
+  const track = (c: HTMLElement): HTMLElement => c.querySelector('#banner-track') as HTMLElement;
+  const pct = (el: HTMLElement): number => Number(/translateX\((-?[\d.e-]+)%\)/.exec(el.style.transform)?.[1] ?? 0);
+  /** 從左到右，畫面上看得到的是哪幾張（空位為 null）；靜止時只有一張。jsdom 沒有版面，寬度用元件的預設 300。 */
+  const visible = (c: HTMLElement): Array<number | null> => {
+    const view = -pct(track(c)) / 100;
+    const at = (place: number): number | null => {
+      const i = slides(c).findIndex((el, idx) => idx + pct(el) / 100 === place);
+      return i < 0 ? null : i;
+    };
+    return Number.isInteger(view) ? [at(view)] : [at(Math.floor(view)), at(Math.ceil(view))];
+  };
+  const activeDot = (c: HTMLElement): number =>
+    Array.from(c.querySelectorAll('.banner-dot')).findIndex((d) => d.classList.contains('active'));
+  /** 回傳 false＝被 preventDefault（擋下捲頁）。 */
+  const touch = async (c: HTMLElement, type: 'touchStart' | 'touchMove' | 'touchEnd' | 'touchCancel', x = 0, y = 0): Promise<boolean> => {
+    let passed = true;
+    const touches = type === 'touchEnd' || type === 'touchCancel' ? [] : [{ clientX: x, clientY: y }];
+    await act(async () => { passed = fireEvent[type](track(c), { touches }); });
+    return passed;
+  };
+  const mouse = (el: Element | Window, type: 'mouseDown' | 'mouseMove' | 'mouseUp', x = 0, buttons = 1, button = 0): Promise<void> =>
+    act(async () => { fireEvent[type](el, { clientX: x, clientY: 0, button, buttons }); });
+  const end = (c: HTMLElement): Promise<void> => act(async () => { fireEvent.transitionEnd(track(c)); });
+  /** 慢慢拖 by px 再放開（不靠快滑門檻）。 */
+  const swipe = async (c: HTMLElement, kind: 'touch' | 'mouse', by: number): Promise<void> => {
+    if (kind === 'touch') await touch(c, 'touchStart', 150); else await mouse(slides(c)[0] as HTMLElement, 'mouseDown', 150);
+    await advance(1000);
+    if (kind === 'touch') await touch(c, 'touchMove', 150 + by); else await mouse(window, 'mouseMove', 150 + by);
+    if (kind === 'touch') await touch(c, 'touchEnd'); else await mouse(window, 'mouseUp', 150 + by, 0);
+  };
+  const show = (count: number, extra: Partial<BannerDoc> = {}) => {
+    const list = urls(count).map((u, i) => banner(`b${i}`, u, extra));
+    return { ...renderCarousel(list), list };
+  };
+
+  describe.each(['touch', 'mouse'] as const)('%s', (kind) => {
+    it.each([[2, 1], [2, -1], [3, 1], [3, -1]])('%i 張、方向 %i：連滑超過一圈，拖到一半兩張都在、停下都是正確那張，永遠同方向', async (n, dir) => {
+      const { container: c } = show(n);
+      let last = pct(track(c));
+      for (let k = 1; k <= n * 2 + 1; k += 1) {
+        const from = (((k - 1) * dir) % n + n) % n;
+        const to = ((k * dir) % n + n) % n;
+        if (kind === 'touch') await touch(c, 'touchStart', 150); else await mouse(slides(c)[from] as HTMLElement, 'mouseDown', 150);
+        await advance(1000);
+        const x = 150 - dir * 120;
+        if (kind === 'touch') await touch(c, 'touchMove', x); else await mouse(window, 'mouseMove', x);
+        expect(visible(c)).toEqual(dir > 0 ? [from, to] : [to, from]);
+        expect(track(c).style.transition).toBe('none');
+        last = pct(track(c));
+        if (kind === 'touch') await touch(c, 'touchEnd'); else await mouse(window, 'mouseUp', x, 0);
+        expect(visible(c)).toEqual([to]);
+        expect(activeDot(c)).toBe(to);
+        expect(track(c).style.transition).toBe('');
+        expect(Math.sign(last - pct(track(c)))).toBe(dir); // 從手放開的位置繼續往同方向，不倒退
+        if (k % 2) await end(c); // 有沒有收到動畫結束都要對
+        expect(visible(c)).toEqual([to]);
+      }
+    });
+
+    it('同一次拖曳中左右反向（2 張時同一張要換邊）；沒過門檻放開就回原位', async () => {
+      const { container: c } = show(2);
+      if (kind === 'touch') await touch(c, 'touchStart', 150); else await mouse(slides(c)[0] as HTMLElement, 'mouseDown', 150);
+      await advance(1000);
+      for (const [x, want] of [[90, [0, 1]], [210, [1, 0]], [100, [0, 1]]] as const) {
+        if (kind === 'touch') await touch(c, 'touchMove', x); else await mouse(window, 'mouseMove', x);
+        expect(visible(c)).toEqual(want);
+      }
+      if (kind === 'touch') await touch(c, 'touchEnd'); else await mouse(window, 'mouseUp', 100, 0);
+      expect(visible(c)).toEqual([0]);
+      expect(slides(c).map((el, i) => i + pct(el) / 100)).toEqual([0, 1]); // 露出來的那張留在原處到動畫完
+    });
+
+    it('拖曳後緊接著的 click 不開連結；點一下照舊', async () => {
+      const open = vi.spyOn(window, 'open').mockReturnValue(null);
+      try {
+        const { container: c } = show(3, { linkUrl: 'https://example.com/go' });
+        for (const by of [-120, -20]) {
+          await swipe(c, kind, by);
+          fireEvent.click(slides(c)[1] as HTMLElement);
+          expect(open).not.toHaveBeenCalled();
+        }
+        await advance(1000);
+        await swipe(c, kind, 5);
+        fireEvent.click(slides(c)[1] as HTMLElement);
+        expect(open).toHaveBeenCalledTimes(1);
+      } finally {
+        open.mockRestore();
+      }
+    });
+
+    it('1 張：不能滑、不自動換', async () => {
+      const { container: c } = show(1);
+      await swipe(c, kind, -120);
+      expect(pct(track(c))).toBe(0);
+      await advance(30_000);
+      expect(pct(track(c))).toBe(0);
+      expect(visible(c)).toEqual([0]);
+    });
+
+    it('拖曳中不自動換；放開後 4 秒恢復、再 8 秒才換下一張', async () => {
+      const { container: c } = show(3);
+      await swipe(c, kind, -120); // 上一次拖曳留下的恢復計時，也不得在下一次拖曳中跑
+      if (kind === 'touch') await touch(c, 'touchStart', 150); else await mouse(slides(c)[1] as HTMLElement, 'mouseDown', 150);
+      if (kind === 'touch') await touch(c, 'touchMove', 100); else await mouse(window, 'mouseMove', 100);
+      await advance(60_000);
+      expect(visible(c)).toEqual([1, 2]);
+      if (kind === 'touch') await touch(c, 'touchEnd'); else await mouse(window, 'mouseUp', 100, 0);
+      await advance(11_999);
+      expect(visible(c)).toEqual([1]);
+      await advance(1);
+      expect(visible(c)).toEqual([2]);
+    });
+  });
+
+  it('頭尾沒有阻力：第一張往右拖多少就跟多少', async () => {
+    const { container: c } = show(3);
+    await touch(c, 'touchStart', 0);
+    await touch(c, 'touchMove', 150);
+    expect(pct(track(c))).toBe(50);
+  });
+
+  it('自動輪播：最後一張接第一張也往同方向，連轉三圈', async () => {
+    for (const n of [2, 3]) {
+      const { container: c, unmount } = show(n);
+      for (let k = 1; k <= n * 3; k += 1) {
+        const before = pct(track(c));
+        await advance(8000);
+        expect(pct(track(c))).toBe(before - 100);
+        expect(visible(c)).toEqual([k % n]);
+        // 離場的那張還在旁邊
+        expect(slides(c).map((el, i) => i + pct(el) / 100)).toContain(-before / 100);
+        if (k % 3 === 0) await end(c);
+      }
+      unmount();
+    }
+  });
+
+  it('看不到畫面時不換張，回來不連跳', async () => {
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    try {
+      const { container: c } = show(3);
+      await advance(80_000);
+      expect(visible(c)).toEqual([0]);
+      hidden.mockReturnValue(false);
+      await advance(8000);
+      expect(visible(c)).toEqual([1]);
+    } finally {
+      hidden.mockRestore();
+    }
+  });
+
+  it('點圓點跳張：循環過後仍到正確那張', async () => {
+    const { container: c } = show(3);
+    for (let k = 0; k < 4; k += 1) await advance(8000);
+    for (const i of [0, 2, 1, 1, 0]) {
+      await act(async () => { fireEvent.click(c.querySelectorAll('.banner-dot')[i] as HTMLElement); });
+      expect(visible(c)).toEqual([i]);
+      expect(activeDot(c)).toBe(i);
+    }
+  });
+
+  it('touchcancel：拖過門檻也回原本那張，不開連結，之後照常恢復輪播', async () => {
+    const { container: c } = show(3);
+    await touch(c, 'touchStart', 150);
+    await touch(c, 'touchMove', 10);
+    await touch(c, 'touchCancel');
+    expect(visible(c)).toEqual([0]);
+    await advance(12_000);
+    expect(visible(c)).toEqual([1]);
+  });
+
+  it('直著滑是捲頁：不擋、不換張；橫著滑才擋；第二指不影響', async () => {
+    const { container: c } = show(3);
+    await touch(c, 'touchStart', 150, 0);
+    expect(await touch(c, 'touchMove', 140, 60)).toBe(true); // 沒有 preventDefault
+    expect(await touch(c, 'touchMove', 20, 70)).toBe(true);
+    await touch(c, 'touchEnd');
+    expect(visible(c)).toEqual([0]);
+    await touch(c, 'touchStart', 150, 0);
+    expect(await touch(c, 'touchMove', 100, 20)).toBe(false);
+    await act(async () => { fireEvent.touchStart(track(c), { touches: [{ clientX: 100, clientY: 0 }, { clientX: 5, clientY: 0 }] }); });
+    expect(visible(c)).toEqual([0, 1]);
+  });
+
+  it('滑鼠：右鍵不拖；放開在視窗外（沒收到 mouseup）回來就結束；切到別的視窗也結束；拖超過一張寬停在一張', async () => {
+    const { container: c } = show(3);
+    await mouse(slides(c)[0] as HTMLElement, 'mouseDown', 150, 2, 2);
+    await mouse(window, 'mouseMove', 0, 2);
+    expect(visible(c)).toEqual([0]);
+    await mouse(slides(c)[0] as HTMLElement, 'mouseDown', 150);
+    await mouse(window, 'mouseMove', -900);
+    expect(pct(track(c))).toBe(-100);
+    await mouse(window, 'mouseMove', -900, 0);
+    expect(visible(c)).toEqual([1]);
+    await mouse(slides(c)[1] as HTMLElement, 'mouseDown', 150);
+    await mouse(window, 'mouseMove', 100);
+    await act(async () => { fireEvent.blur(window); });
+    expect(Number.isInteger(pct(track(c)) / 100)).toBe(true);
+    expect(fireEvent.mouseDown(slides(c)[0] as HTMLElement, { button: 0 })).toBe(false); // 不選字、不觸發原生拖曳
+  });
+
+  it('往回滑時上一張沒載過也會載（拖出來就開始載）', async () => {
+    const { container: c, list } = show(3);
+    await touch(c, 'touchStart', 0);
+    await touch(c, 'touchMove', 50);
+    expect(requested).toEqual([list[0]?.image, list[2]?.image]);
+  });
+
+  it('清單變動：變短回第一張、同張數換新保持目前這張；拖到一半換清單就作廢，不停在一半，輪播照常', async () => {
+    const { container: c, rerender, list } = show(3);
+    for (let k = 0; k < 5; k += 1) await advance(8000); // 位置 5＝第 3 張
+    await act(async () => rerender([...list]));
+    expect(visible(c)).toEqual([2]);
+    await act(async () => rerender(list.slice(0, 2)));
+    expect(visible(c)).toEqual([0]);
+    await touch(c, 'touchStart', 150);
+    await touch(c, 'touchMove', 50);
+    await act(async () => rerender(list.slice(0, 1)));
+    await touch(c, 'touchMove', 20);
+    await touch(c, 'touchEnd');
+    expect(visible(c)).toEqual([0]);
+    await act(async () => rerender(list));
+    await advance(8000);
+    expect(visible(c)).toEqual([1]);
+    await act(async () => rerender([]));
+    expect(pct(track(c))).toBe(0);
+    expect(c.querySelector('.banner-skeleton')).not.toBeNull();
+  });
+
+  it('卸載：計時與 window 監聽全部清掉（拖到一半卸載也一樣）', async () => {
+    const add = vi.spyOn(window, 'addEventListener');
+    const remove = vi.spyOn(window, 'removeEventListener');
+    try {
+      const { container: c, unmount, list } = show(3);
+      await load(list[0]?.image as string);
+      await load(list[1]?.image as string);
+      await swipe(c, 'mouse', -120);
+      await mouse(slides(c)[1] as HTMLElement, 'mouseDown', 150);
+      await mouse(window, 'mouseMove', 100);
+      await advance(5000);
+      unmount();
+      expect(vi.getTimerCount()).toBe(0);
+      const mine = (calls: unknown[][]): unknown[][] => calls.filter(([type]) => ['mousemove', 'mouseup', 'blur'].includes(type as string)).map(([type, fn]) => [type, fn]);
+      expect(mine(add.mock.calls)).toHaveLength(3);
+      expect(mine(remove.mock.calls)).toEqual(mine(add.mock.calls));
+    } finally {
+      add.mockRestore();
+      remove.mockRestore();
+    }
   });
 });
