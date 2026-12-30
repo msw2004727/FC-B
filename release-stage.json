@@ -1,7 +1,3 @@
 {
-  "stage": "switch",
-  "prev": "e410ebfed727776ff939860a75f0c6443c578afc",
-  "build": "202612310302",
-  "files": 660,
-  "digest": "967a41cf61d919c4680fa0a2579f34f6dcab5a58124f3c1072db7d081edbfa19"
+  "stage": "direct"
 }
