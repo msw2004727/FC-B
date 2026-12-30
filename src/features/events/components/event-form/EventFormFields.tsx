@@ -60,7 +60,7 @@ export interface EventFormFieldsProps {
   canToggleRegion: boolean;
   /** 課程連動活動的名額由課程管理，不顯示已有人數。 */
   hidePreset?: boolean;
-  /** 編輯時：這場活動的團隊預留釋出時數「沒改過」會是多少（只用來算非必要欄位設了幾項）。 */
+  /** 編輯時：這場活動的團隊預留釋出時數「沒改過」會是多少（只用來算進階功能設了幾項）。 */
   releaseHoursBaseline?: number;
   cover: CoverUploadView;
   location: LocationControlView;
@@ -305,7 +305,7 @@ export function EventFormFields(props: EventFormFieldsProps): JSX.Element {
   }
   // 「儲存後會立即釋出」有實際後果：出現時把收折卡打開，不讓它藏在裡面；之後使用者仍可自行收合。
   useEffect(() => {
-    const card = document.getElementById('ce-optional-section') as HTMLDetailsElement | null;
+    const card = document.getElementById('ce-value-section') as HTMLDetailsElement | null;
     if (releaseNoteWarn && card) card.open = true;
   }, [releaseNoteWarn]);
 
@@ -426,7 +426,8 @@ export function EventFormFields(props: EventFormFieldsProps): JSX.Element {
           onFocus={warmTextCheck}
           {...heldFieldAttrs(props.heldText, 'title', 'ce-title')}
         />
-        {isMultiDate && state.auto?.title && <div class="ce-field-note">{ft('form.title.multi')}</div>}
+        {/* 還是自動命名才顯示（站長 12-30）；自己改過就不顯示 */}
+        {state.auto?.title && <div class="ce-field-note" id="ce-title-note">{ft(isMultiDate ? 'form.title.multi' : 'form.title.auto')}</div>}
         {props.heldText?.field === 'title' && <props.heldText.hold.Note id="ce-title-held" code={props.heldText.hold.code} />}
       </div>
     </>
@@ -983,7 +984,7 @@ export function EventFormFields(props: EventFormFieldsProps): JSX.Element {
   const releaseBlock = (
     <>
       {/* 團隊預留自動釋出（B 新增；FC 計畫書 §3.3，畫面照 docs/previews/team-release-ui-2026-11-09.html） */}
-      <div class={`ce-row ce-value-item${releaseNoteText ? '' : ' ce-optional-half'}`} id="ce-team-release-row">
+      <div class={`ce-row ce-value-item${releaseNoteText ? ' is-wide' : ''}`} id="ce-team-release-row">
         <div class="ce-label-row">
           {renderInfoBtn('teamReservationRelease')}
           <label for="ce-team-release-hours">{lt('團隊預留自動釋出')}</label>
@@ -1021,7 +1022,7 @@ export function EventFormFields(props: EventFormFieldsProps): JSX.Element {
   const lateCancelBlock = (
     <>
       {/* 臨時取消時限（B 新增；FC 計畫書 late-cancel-warning-plan §3，畫面照預覽 ①） */}
-      <div class="ce-row ce-value-item ce-optional-half" id="ce-late-cancel-row">
+      <div class="ce-row ce-value-item" id="ce-late-cancel-row">
         <div class="ce-label-row">
           {renderInfoBtn('lateCancel')}
           <label for="ce-late-cancel-hours">{lt('臨時取消時限')}</label>
@@ -1099,7 +1100,7 @@ export function EventFormFields(props: EventFormFieldsProps): JSX.Element {
   const delegateBlock = (
     <>
       {/* 委託人 */}
-      <div class="ce-row ce-value-item">
+      <div class="ce-row ce-open-card ce-open-wide">
         <div class="ce-label-row">
           {renderInfoBtn('delegate')}
           <label for="ce-delegate-search">{lt('委託人')}</label>
@@ -1184,7 +1185,7 @@ export function EventFormFields(props: EventFormFieldsProps): JSX.Element {
   const notesBlock = (
     <>
       {/* 注意事項 */}
-      <div class="ce-row ce-value-item">
+      <div class="ce-row ce-open-card ce-open-wide">
         <div class="ce-label-row">
           {renderInfoBtn('notes')}
           <label for="ce-notes">{lt('注意事項')}</label>
@@ -1271,10 +1272,13 @@ export function EventFormFields(props: EventFormFieldsProps): JSX.Element {
     </section>
   );
 
-  // 進階功能已開啟幾項（編輯舊活動時收合也看得到）。
+  // 進階功能已設幾項（編輯舊活動時收合也看得到）；最後兩項跟預設值不同才算。
+  const releaseHoursDefault = props.releaseHoursBaseline
+    ?? defaultReleaseHours(formStartMs(state.dateVal, state.startTime), renderNowMs);
   const addonSetCount = [
     state.regOpenEnabled, state.ageLimitEnabled, state.earlyBirdEnabled, state.teamOnly,
     state.genderRestrictionEnabled, state.teamSplitEnabled, state.gpsEnabled,
+    releaseHours !== releaseHoursDefault, normalizeLateCancelHours(state) !== DEFAULT_LATE_CANCEL_HOURS,
   ].filter(Boolean).length;
 
   // 站長 11-30「線上支付」預告卡：純畫面，總開關與五個子開關一律 disabled、不綁 state、不寫任何欄位。
@@ -1291,7 +1295,7 @@ export function EventFormFields(props: EventFormFieldsProps): JSX.Element {
         >
           <span class="ce-pay-icon" aria-hidden="true">{PAY_ICON_MAIN}</span>
           <span class="ce-pay-name">{ft('form.pay.name')}</span>
-          <span class="ce-pay-soon">{ft('form.pay.soon')}</span>
+          <span class="ce-pay-soon">{ft('form.pay.provider')}</span>
           <span class="ce-pay-chev" aria-hidden="true"></span>
         </button>
         <button
@@ -1323,41 +1327,6 @@ export function EventFormFields(props: EventFormFieldsProps): JSX.Element {
     </div>
   );
 
-  // 非必要欄位設了幾項：跟預設值不同才算；線上支付只是預告，不算。
-  const releaseHoursDefault = props.releaseHoursBaseline
-    ?? defaultReleaseHours(formStartMs(state.dateVal, state.startTime), renderNowMs);
-  const optionalSetCount = [
-    releaseHours !== releaseHoursDefault,
-    normalizeLateCancelHours(state) !== DEFAULT_LATE_CANCEL_HOURS,
-    delegates.chips.length > 0,
-    state.notes.trim() !== '',
-  ].filter(Boolean).length;
-
-  // 站長 12-30：這五項收進一張收折卡（樣式與開合照進階功能卡），新建與編輯都預設收合；欄位都綁 state，收合不影響送出。
-  const optionalSection = (
-    <details class="ce-value-section ce-optional-section" id="ce-optional-section" aria-labelledby="ce-optional-section-title">
-      <summary class="ce-value-section-title ce-addon-summary" id="ce-optional-section-title">
-        <span class="ce-addon-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h9M19 7h1M4 17h1M11 17h9" /><circle cx="16" cy="7" r="2.6" /><circle cx="8" cy="17" r="2.6" /></svg>
-        </span>
-        <span class="ce-addon-name">{ft('form.optional.name')}</span>
-        <span class="ce-addon-badge">{ft('form.optional.badge')}</span>
-        {optionalSetCount > 0 && (
-          <span class="ce-addon-count">{ft('form.addon.setCount', { n: optionalSetCount })}</span>
-        )}
-        <span class="ce-addon-chev" aria-hidden="true"></span>
-      </summary>
-      <div class="ce-value-section-body">
-        {releaseBlock}
-        {lateCancelBlock}
-        {delegateBlock}
-        {notesBlock}
-        {/* 線上支付預告卡：iPhone App 內不顯示 */}
-        {!isIosApp() && payTeaser}
-      </div>
-    </details>
-  );
-
   const hasTemplates = (props.templates?.templates.length ?? 0) > 0;
 
   return (
@@ -1380,16 +1349,20 @@ export function EventFormFields(props: EventFormFieldsProps): JSX.Element {
         onPatch={props.addons.onPatch}
         guardAddon={props.addons.guardAddon}
         onInfo={(key) => setActiveInfoKey(key)}
-      />
+      >
+        {/* 站長 12-30：委託人、注意事項、線上支付移到社群連結下方；線上支付預告卡 iPhone App 內不顯示 */}
+        {delegateBlock}
+        {notesBlock}
+        {!isIosApp() && payTeaser}
+      </EventFormOpenCards>
       <EventFormAddons
         {...props.addons}
         onInfo={(key) => setActiveInfoKey(key)}
         regOpenRow={regOpenBlock}
         ageRow={ageBlock}
+        tailRows={<div class="ce-tail-pair">{releaseBlock}{lateCancelBlock}</div>}
         setCount={addonSetCount}
       />
-      {/* 站長 12-30：非必要欄位緊接在進階功能下方 */}
-      {optionalSection}
       {coverBlock}
       {typeBlock}
       {intensityBlock}

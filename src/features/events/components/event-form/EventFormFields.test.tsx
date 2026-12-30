@@ -122,7 +122,7 @@ describe('EventFormFields', () => {
   });
 
   // 測試同步更新（站長 11-30 案 B）：原「照 A 順序」改為新排法；斷言範圍擴大到整張表單（含進階卡內前三項與線上支付卡）。
-  it('各列順序照站長 11-30 案 B：必填區 → 私密／費用／社群 → 進階功能（開放報名、早鳥、年齡在最前）→ 封面 → 類型 → 非必要欄位（釋出 → 臨時取消 → 委託人 → 注意事項 → 線上支付）→ 儲存為範本', () => {
+  it('各列順序照站長 11-30 案 B：必填區 → 私密／費用／社群 → 委託人 → 注意事項 → 線上支付 → 進階功能（開放報名、早鳥、年齡在最前，釋出、臨時取消在最後）→ 封面 → 類型 → 儲存為範本', () => {
     renderFields();
     const expectedIds = [
       'ce-title',
@@ -134,16 +134,16 @@ describe('EventFormFields', () => {
       'ce-private-event',
       'ce-fee-enabled',
       'ce-social-links-enabled',
+      'ce-delegate-search',
+      'ce-notes',
+      'ce-pay-teaser',
       'ce-value-section',
       'ce-reg-open-enabled',
       'ce-early-bird-enabled',
       'ce-age-limit-enabled',
-      'ce-optional-section',
+      'ce-reserved-reminder',
       'ce-team-release-hours',
       'ce-late-cancel-hours',
-      'ce-delegate-search',
-      'ce-notes',
-      'ce-pay-teaser',
       'ce-upload-area',
       'ce-type-row',
       'ce-intensity-row',
@@ -165,16 +165,15 @@ describe('EventFormFields', () => {
       expect(zone?.contains(document.getElementById(id)), id).toBe(true);
     }
     const card = document.getElementById('ce-value-section');
-    for (const id of ['ce-reg-open-enabled', 'ce-early-bird-enabled', 'ce-age-limit-enabled']) {
+    for (const id of ['ce-reg-open-enabled', 'ce-early-bird-enabled', 'ce-age-limit-enabled', 'ce-team-release-hours', 'ce-late-cancel-hours']) {
       expect(card?.contains(document.getElementById(id)), id).toBe(true);
     }
     expect(zone?.contains(document.getElementById('ce-delegate-search'))).toBe(false);
-    // 站長 12-30：這五項收在「非必要欄位」卡內；儲存為範本仍在卡外。
-    const optional = document.getElementById('ce-optional-section');
-    for (const id of ['ce-team-release-hours', 'ce-late-cancel-hours', 'ce-delegate-search', 'ce-notes', 'ce-pay-teaser']) {
-      expect(optional?.contains(document.getElementById(id)), id).toBe(true);
+    // 站長 12-30：兩張收折卡併成一張；委託人、注意事項、線上支付在卡外。
+    expect(document.querySelectorAll('details')).toHaveLength(1);
+    for (const id of ['ce-delegate-search', 'ce-notes', 'ce-pay-teaser', 'ce-template-name']) {
+      expect(card?.contains(document.getElementById(id)), id).toBe(false);
     }
-    expect(optional?.contains(document.getElementById('ce-template-name'))).toBe(false);
   });
 
   it('站長 11-30：每個必填欄位旁仍有紅色「*必填」（運動為「*必選」），長提示句拿掉', () => {
@@ -386,6 +385,17 @@ describe('站長 12-30 建立活動簡化', () => {
     expect(onPatch).not.toHaveBeenCalled();
   });
 
+  it('名稱下方的灰字：自動命名時才有，自己改過或編輯時沒有', () => {
+    const note = (): string | null => document.getElementById('ce-title-note')?.textContent ?? null;
+    const state = createDefaultFormState();
+    const { props, rerender } = renderFields({ state });
+    expect(note()).toBe('會依星期、地點、運動自動填入，也可以自己改');
+    rerender(<EventFormFields {...props} state={{ ...state, title: '老地方踢球', auto: { ...state.auto!, title: false } }} />);
+    expect(note()).toBeNull();
+    rerender(<EventFormFields {...props} mode="edit" state={{ ...state, auto: null }} />);
+    expect(note()).toBeNull();
+  });
+
   it('費用、私密、社群開著不算進「已設 N 項」', () => {
     const state = { ...createDefaultFormState(), feeEnabled: true, privateEvent: true, socialLinksEnabled: true };
     renderFields({ state });
@@ -460,7 +470,7 @@ describe('團隊預留自動釋出列', () => {
       dateVal: formatTaipei(NOW + hours * 3_600_000, 'YYYY-MM-DD'), startTime: formatTaipei(NOW + hours * 3_600_000, 'HH:mm'),
     });
     const base = { ...createDefaultFormState(), eventId: 'e1', teamReservationReleaseAuto: false, teamReservationReleaseHours: 12 };
-    const card = () => document.getElementById('ce-optional-section') as HTMLDetailsElement;
+    const card = () => document.getElementById('ce-value-section') as HTMLDetailsElement;
     const { props, rerender } = renderFields({ mode: 'edit', state: { ...base, ...at(48) } });
     expect(card().open).toBe(false);
     rerender(<EventFormFields {...props} state={{ ...base, ...at(5) }} />);
@@ -610,12 +620,12 @@ describe('站長 11-30 表單重排（案 B）', () => {
     }
   });
 
-  it('進階功能按鈕：款式一（星芒圖示＋「加碼」）；收合時顯示已開啟幾項', () => {
+  it('進階功能按鈕：線條圖示＋「非必選」；收合時顯示已開啟幾項', () => {
     renderFields();
     const summary = document.getElementById('ce-value-section-title')!;
     expect(summary.querySelector('.ce-addon-icon svg')).not.toBeNull();
     expect(summary.querySelector('.ce-addon-name')?.textContent).toBe('進階功能');
-    expect(summary.querySelector('.ce-addon-badge')?.textContent).toBe('加碼');
+    expect(summary.querySelector('.ce-addon-badge')?.textContent).toBe('非必選');
     expect(summary.querySelector('.ce-addon-count')).toBeNull();
     cleanup();
     renderFields({
@@ -629,26 +639,18 @@ describe('站長 11-30 表單重排（案 B）', () => {
     expect((document.getElementById('ce-value-section') as HTMLDetailsElement).open).toBe(false);
   });
 
-  describe('非必要欄位收折卡（站長 12-30）', () => {
-    const count = (): string | null => document.querySelector('#ce-optional-section-title .ce-addon-count')?.textContent ?? null;
+  describe('進階功能最下面兩項的計數（站長 12-30）', () => {
+    const count = (): string | null => document.querySelector('#ce-value-section-title .ce-addon-count')?.textContent ?? null;
     const chip = { uid: 'u1', name: '小明', role: 'user' };
 
-    it('線條圖示＋「非必要欄位」＋「選填」；新建與編輯都預設收合，沒動過不顯示數量', () => {
+    it('新建與編輯都預設收合、沒動過不顯示數量；改過才算，卡外的委託人與注意事項不算', () => {
       renderFields();
-      const summary = document.getElementById('ce-optional-section-title')!;
-      expect(summary.tagName).toBe('SUMMARY');
-      expect(summary.querySelector('.ce-addon-icon svg')).not.toBeNull();
-      expect(summary.querySelector('.ce-addon-name')?.textContent).toBe('非必要欄位');
-      expect(summary.querySelector('.ce-addon-badge')?.textContent).toBe('選填');
+      expect((document.getElementById('ce-value-section') as HTMLDetailsElement).open).toBe(false);
       expect(count()).toBeNull();
-      expect((document.getElementById('ce-optional-section') as HTMLDetailsElement).open).toBe(false);
       cleanup();
       renderFields({ mode: 'edit', state: { ...createDefaultFormState(), eventId: 'e1' } });
-      expect((document.getElementById('ce-optional-section') as HTMLDetailsElement).open).toBe(false);
       expect(count()).toBeNull();
-    });
-
-    it('改過或填過的才算：四項都設＝4，支付預告不算；空白注意事項不算', () => {
+      cleanup();
       renderFields({
         mode: 'edit',
         state: {
@@ -657,11 +659,8 @@ describe('站長 11-30 表單重排（案 B）', () => {
         },
         delegates: { ...makeDelegates(), chips: [chip] },
       });
-      expect(count()).toBe('已設 4 項');
-      expect((document.getElementById('ce-optional-section') as HTMLDetailsElement).open).toBe(false);
-      cleanup();
-      renderFields({ state: { ...createDefaultFormState(), notes: '  \n' } });
-      expect(count()).toBeNull();
+      expect(count()).toBe('已設 2 項');
+      expect((document.getElementById('ce-value-section') as HTMLDetailsElement).open).toBe(false);
     });
 
     it('釋出時數：系統自動帶的值與手動選回預設都不算；編輯時跟建立當下的預設比', () => {
@@ -706,7 +705,7 @@ describe('站長 11-30 表單重排（案 B）', () => {
       renderFields();
       expect(document.getElementById('ce-pay-teaser')).toBeNull();
       expect(document.getElementById('ce-location')).toBeTruthy();
-      expect(document.getElementById('ce-optional-section')?.contains(document.getElementById('ce-notes'))).toBe(true);
+      expect(document.getElementById('ce-notes')).toBeTruthy();
     } finally {
       ua.mockRestore();
     }
@@ -717,7 +716,7 @@ describe('站長 11-30 表單重排（案 B）', () => {
     const onPatch = vi.fn();
     renderFields({ onPatch });
     const card = document.getElementById('ce-pay-teaser')!;
-    // 在非必要欄位卡內（站長 12-30），不在進階功能卡內。
+    // 在社群連結下方、進階功能卡外（站長 12-30）；標籤寫「藍新金流」。
     expect(document.getElementById('ce-value-section')?.contains(card)).toBe(false);
     const inputs = [...card.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')];
     expect(inputs).toHaveLength(6);
@@ -731,7 +730,7 @@ describe('站長 11-30 表單重排（案 B）', () => {
     expect(list.hidden).toBe(true);
     expect(card.querySelectorAll('.ce-pay-item-icon svg')).toHaveLength(5);
     const expand = document.getElementById('ce-pay-expand')!;
-    expect(expand.textContent).toBe('線上支付籌劃中');
+    expect(expand.textContent).toBe('線上支付藍新金流');
     fireEvent.click(expand);
     expect(expand.getAttribute('aria-expanded')).toBe('true');
     expect(list.hidden).toBe(false);

@@ -15,9 +15,10 @@ import { useEventFormT } from './form-i18n';
 
 const SOCIAL_LINKS_MAX = 5;
 
-export function EventFormOpenCards({ state, onPatch, guardAddon, onInfo }: Pick<
+/** children＝接在社群連結下方的卡（站長 12-30：委託人、注意事項、線上支付），由 EventFormFields 產生。 */
+export function EventFormOpenCards({ state, onPatch, guardAddon, onInfo, children }: Pick<
   EventFormAddonsProps, 'state' | 'onPatch' | 'guardAddon' | 'onInfo'
->): JSX.Element {
+> & { children?: ComponentChildren }): JSX.Element {
   const lt = useLegacyT();
   const ft = useEventFormT();
   const socialRows = state.socialLinkInputs.length > 0 ? state.socialLinkInputs : [''];
@@ -184,6 +185,7 @@ export function EventFormOpenCards({ state, onPatch, guardAddon, onInfo }: Pick<
           </button>
         </div>
       </div>
+      {children}
     </div>
   );
 }

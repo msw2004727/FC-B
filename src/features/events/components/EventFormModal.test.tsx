@@ -569,8 +569,8 @@ describe('EventFormModal（1D）', () => {
     expect(eventCreateMod.createEvent).not.toHaveBeenCalled();
     expect(eventCreateMod.updateEventBasics).not.toHaveBeenCalled();
     expect(element<HTMLButtonElement>('#ce-submit-btn').disabled).toBe(false);
-    // 委託人在非必要欄位卡內：自動展開並聚焦搜尋框。
-    expect((element('#ce-optional-section') as HTMLDetailsElement).open).toBe(true);
+    // 委託人在收折外（站長 12-30）：直接聚焦搜尋框，不展開進階功能。
+    expect((element('#ce-value-section') as HTMLDetailsElement).open).toBe(false);
     expect(document.activeElement).toBe(element('#ce-delegate-search'));
   });
 
@@ -1985,12 +1985,12 @@ describe('站長 11-30 表單重排：送出失敗聚焦、早鳥只能關、線
     expect(eventCreateMod.createEvent).not.toHaveBeenCalled();
   });
 
-  it('非必要欄位收合著也照常送出；展開與否不影響內容（站長 12-30）', async () => {
+  it('進階功能收合著也照常送出最下面兩項；展開與否不影響內容（站長 12-30）', async () => {
     const run = async (expand: boolean): Promise<unknown> => {
       vi.mocked(eventCreateMod.createEvent).mockClear();
       const view = renderForm();
       await fillCreate();
-      const card = element('#ce-optional-section') as HTMLDetailsElement;
+      const card = element('#ce-value-section') as HTMLDetailsElement;
       if (expand) card.open = true;
       await act(async () => {
         // compat 下 fireEvent.change 會改送 input；select 要送原生 change。
@@ -2013,15 +2013,12 @@ describe('站長 11-30 表單重排：送出失敗聚焦、早鳥只能關、線
     expect(await run(true)).toEqual(closed);
   });
 
-  it('注意事項超過上限：自動展開非必要欄位卡再聚焦', async () => {
+  it('注意事項超過上限：直接聚焦，不展開進階功能', async () => {
     renderForm();
     await fillCreate();
     act(() => { fields().onPatch({ notes: '水'.repeat(501) }); });
-    const card = element('#ce-optional-section') as HTMLDetailsElement;
-    expect(card.open).toBe(false);
     await submit();
-    await waitFor(() => expect(card.open).toBe(true));
-    expect(document.activeElement).toBe(element('#ce-notes'));
+    await waitFor(() => expect(document.activeElement).toBe(element('#ce-notes')));
     expect(scrolled.at(-1)).toBe(element('#ce-notes'));
     expect((element('#ce-value-section') as HTMLDetailsElement).open).toBe(false);
     expect(eventCreateMod.createEvent).not.toHaveBeenCalled();

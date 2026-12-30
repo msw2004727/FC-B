@@ -33,6 +33,8 @@ export interface EventFormAddonsProps {
   /** 站長 11-30：開放報名時間、年齡限制移進進階功能卡最上方（列由 EventFormFields 產生）。 */
   regOpenRow?: JSX.Element;
   ageRow?: JSX.Element;
+  /** 站長 12-30：原「非必要欄位」併進來，團隊預留自動釋出、臨時取消時限接在最下面。 */
+  tailRows?: JSX.Element;
   /** 進階功能已開啟幾項（收合時顯示在按鈕上，編輯舊活動一眼看得出裡面有設定）。 */
   setCount?: number;
 }
@@ -235,7 +237,7 @@ export function EventFormAddons(props: EventFormAddonsProps): JSX.Element {
     >
       <summary class="ce-value-section-title ce-addon-summary" id="ce-value-section-title">
         <span class="ce-addon-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" /><path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z" /></svg>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h9M19 7h1M4 17h1M11 17h9" /><circle cx="16" cy="7" r="2.6" /><circle cx="8" cy="17" r="2.6" /></svg>
         </span>
         <span class="ce-addon-name">{lt('進階功能')}</span>
         <span class="ce-addon-badge">{ft('form.addon.badge')}</span>
@@ -601,6 +603,7 @@ export function EventFormAddons(props: EventFormAddonsProps): JSX.Element {
             </div>
           </div>
         ))}
+        {props.tailRows}
       </div>
     </details>
   );

@@ -2,7 +2,7 @@
   "form": {
     "last": "Same as last time",
     "change": "Change",
-    "title": { "multi": "Each date adds its own weekday" },
+    "title": { "auto": "Auto-filled from day, place and sport. Editable.", "multi": "Each date adds its own weekday" },
     "max": { "label": "Total people", "p1": "Everyone for this event, including people you already have.", "p2": "Open spots = total people minus people you already have. When full, new sign-ups join the waitlist and move up in order if someone cancels.", "over": "Up to 10,000 people in total" },
     "preset": {
       "label": "Already have",
@@ -34,12 +34,8 @@
     "fee": { "title": "Fee (NT$)", "on": "On — paid", "off": "Off — free" },
     "required": "Required",
     "addon": {
-      "badge": "Extra",
+      "badge": "Optional",
       "setCount": "{n} on"
-    },
-    "optional": {
-      "name": "Other fields",
-      "badge": "Optional"
     },
     "locationLabel": "Location",
     "cities": {
@@ -61,7 +57,7 @@
     },
     "pay": {
       "name": "Online payment",
-      "soon": "Coming soon",
+      "provider": "NewebPay",
       "toggleLabel": "Online payment (coming soon)",
       "listLabel": "Planned payment methods (coming soon)",
       "itemLabel": "{name} (coming soon)",

@@ -2,7 +2,7 @@
   "form": {
     "last": "Dùng lại lần trước",
     "change": "Đổi",
-    "title": { "multi": "Mỗi ngày tự thêm thứ" },
+    "title": { "auto": "Tự điền theo thứ, địa điểm, môn; có thể sửa", "multi": "Mỗi ngày tự thêm thứ" },
     "max": { "label": "Tổng số người", "p1": "Tổng số người của hoạt động này, gồm cả những người bạn đã hẹn.", "p2": "Số chỗ mở đăng ký = tổng số người trừ số người đã có. Khi đủ chỗ, người đăng ký mới vào danh sách chờ và được đưa lên theo thứ tự khi có người hủy.", "over": "Tổng số người tối đa 10000" },
     "preset": {
       "label": "Đã có",
@@ -34,12 +34,8 @@
     "fee": { "title": "Phí (NT$)", "on": "Bật — thu phí", "off": "Tắt — miễn phí" },
     "required": "Bắt buộc",
     "addon": {
-      "badge": "Thêm",
+      "badge": "Tùy chọn",
       "setCount": "Đã đặt {n}"
-    },
-    "optional": {
-      "name": "Mục khác",
-      "badge": "Tùy chọn"
     },
     "locationLabel": "Địa điểm",
     "cities": {
@@ -61,7 +57,7 @@
     },
     "pay": {
       "name": "Thanh toán trực tuyến",
-      "soon": "Sắp có",
+      "provider": "NewebPay",
       "toggleLabel": "Thanh toán trực tuyến (sắp có)",
       "listLabel": "Phương thức thanh toán dự kiến (sắp có)",
       "itemLabel": "{name} (sắp có)",

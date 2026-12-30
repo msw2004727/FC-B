@@ -387,7 +387,7 @@
 .legacy-ui #create-event-modal.ce-v2-enabled .ce-open-wide-head .ce-toggle-control { flex: 0 0 auto; flex-direction: row-reverse; flex-wrap: nowrap; }
 .legacy-ui #create-event-modal.ce-v2-enabled .ce-open-wide .ce-social-links-options { margin-top: .6rem; border-color: var(--border); }
 
-/* ── 進階功能卡：「加碼」按鈕款式一（星芒圖示）＋淡紫底（站長 11-30 第 3 項選 B，取代原白底）；不用琥珀（琥珀只給必填區） ── */
+/* ── 進階功能卡：線條圖示＋「非必選」（站長 12-30，取代星芒＋「加碼」）＋淡紫底（站長 11-30 第 3 項選 B）；不用琥珀（琥珀只給必填區） ── */
 .legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 > .ce-value-section {
   padding: 0;
   border-radius: 12px;
@@ -480,25 +480,24 @@
 /* 開放報名時間在進階卡內占整列（電腦版兩欄時），早鳥與年齡並排 */
 .legacy-ui #create-event-modal.ce-v2-enabled .ce-value-section-body > .ce-regopen-item { grid-column: 1 / -1; }
 
-/* 非必要欄位卡（站長 12-30）：外觀共用進階功能卡。不裁切，委託人搜尋結果才能超出卡片下緣；
-   團隊預留與臨時取消並排（站長 12-30 附圖），其餘整列；釋出提示出現時那張改整列，提示才放得下一行。極窄螢幕全部上下排。 */
-.legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 > .ce-optional-section { overflow: visible; }
-.legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-optional-section > .ce-value-section-body { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-.legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-optional-section > .ce-value-section-body > * { grid-column: 1 / -1; }
+/* 進階卡最下面（站長 12-30，原「非必要欄位」併入）：團隊預留與臨時取消並排；釋出提示出現時那張改整列，提示才放得下一行。
+   極窄螢幕上下排，內距收小讓下拉文字完整。 */
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-tail-pair {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .5rem;
+}
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-tail-pair > .ce-value-item { border-top: 1px solid rgba(13, 148, 136, .14); padding-top: .58rem; }
+.legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-tail-pair > .is-wide { grid-column: 1 / -1; }
 @media (min-width: 360px) {
-  .legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-optional-section > .ce-value-section-body > .ce-optional-half { grid-column: auto; }
+  .legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-tail-pair { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 }
 @media (max-width: 480px) {
-  .legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-optional-half { padding-left: .5rem; padding-right: .5rem; }
-  .legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-optional-half select { padding-left: .5rem; padding-right: 1.4rem; background-position: right .4rem center; }
+  .legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-tail-pair > .ce-value-item { padding-left: .5rem; padding-right: .5rem; }
+  .legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-tail-pair select { padding-left: .5rem; padding-right: 1.4rem; background-position: right .4rem center; }
 }
 .legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-label-hint { font-size: var(--font-size-caption); color: var(--text-muted); white-space: nowrap; }
-/* 極窄螢幕：卡中卡多了一層內距，收小讓下拉文字跟收進卡片前一樣完整。 */
-@media (max-width: 359px) {
-  .legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-optional-section > .ce-value-section-body { padding: 0 .4rem .4rem; }
-  .legacy-ui #create-event-modal.ce-v2-enabled .ce-optional-section .ce-value-item { padding-left: .4rem; padding-right: .4rem; }
-  .legacy-ui #create-event-modal.ce-v2-enabled .ce-form-v2 .ce-optional-section select { padding-left: .5rem; padding-right: 1.4rem; background-position: right .4rem center; }
-}
 
 /* 開關的一句話說明（站長 11-30：已開放的開關各一句） */
 .legacy-ui .ce-addon-desc {
@@ -517,6 +516,7 @@
 
 /* ── 線上支付預告卡（儲存為範本上方；預設一列） ── */
 .legacy-ui #create-event-modal.ce-v2-enabled .ce-pay-teaser {
+  grid-column: 1 / -1;
   border: 1px dashed var(--border);
   border-radius: 12px;
   background: var(--bg-elevated);
@@ -539,8 +539,9 @@
 }
 .legacy-ui .ce-pay-icon,
 .legacy-ui .ce-pay-item-icon { display: inline-flex; color: var(--text-secondary); }
-.legacy-ui .ce-pay-name { font-size: var(--font-size-body-sm); font-weight: 700; white-space: nowrap; }
+.legacy-ui .ce-pay-name { font-size: var(--font-size-body-sm); font-weight: 700; white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .legacy-ui .ce-pay-soon {
+  flex-shrink: 0;
   padding: .08rem .42rem;
   border-radius: 999px;
   border: 1px solid var(--border);

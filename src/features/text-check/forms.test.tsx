@@ -151,14 +151,12 @@ describe('活動編輯', () => {
     await waitFor(() => expect(mock.update).toHaveBeenCalledTimes(1));
   });
 
-  it('注意事項被擋：展開非必要欄位卡，標在欄位並聚焦', async () => {
+  it('注意事項被擋：標在欄位並聚焦，不展開進階功能', async () => {
     await open();
-    const card = document.getElementById('ce-optional-section') as HTMLDetailsElement;
-    expect(card.open).toBe(false);
     await type('ce-notes', '戊己');
     await save();
-    await waitFor(() => expect(card.open).toBe(true));
-    expect(document.activeElement).toBe(field('ce-notes'));
+    await waitFor(() => expect(document.activeElement).toBe(field('ce-notes')));
+    expect((document.getElementById('ce-value-section') as HTMLDetailsElement).open).toBe(false);
     expect(mock.update).not.toHaveBeenCalled();
   });
 

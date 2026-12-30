@@ -52,9 +52,17 @@ describe('建立活動表單手機版活動時間欄', () => {
     }
   });
 
-  it('非必要欄位卡不裁切內容（委託人搜尋結果要能超出卡片下緣）', () => {
+  it('線上支付卡在外面的兩欄區佔整列（半寬會讓標籤、說明鈕與開關疊在一起）', () => {
     const plain = css.replace(/\/\*[\s\S]*?\*\//g, '');
-    expect(ruleBody(plain, `${scope} > .ce-optional-section`)).toMatch(/overflow:\s*visible/);
+    expect(ruleBody(plain, '.legacy-ui #create-event-modal.ce-v2-enabled .ce-pay-teaser')).toMatch(/grid-column:\s*1 \/ -1/);
+  });
+
+  // 測試同步更新（站長 12-30）：委託人移到收折外的卡片，搜尋結果一樣要能超出卡片下緣。
+  it('外面的卡片不裁切內容（委託人搜尋結果要能超出卡片下緣）', () => {
+    const plain = css.replace(/\/\*[\s\S]*?\*\//g, '');
+    for (const sel of ['.ce-open-cards', '.ce-open-card']) {
+      expect(ruleBody(plain, `.legacy-ui #create-event-modal.ce-v2-enabled ${sel}`), sel).not.toMatch(/overflow/);
+    }
   });
 
   it('未選時提示字不吃點擊（點到的是原生欄位），空值且未聚焦才顯示', () => {

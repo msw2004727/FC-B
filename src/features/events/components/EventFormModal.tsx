@@ -531,11 +531,10 @@ export function EventFormModal({
       if (!isCurrent()) return;
       if (!verification.ok) {
         toast.show({ message: verification.message, tone: 'error' });
-        // 委託人收在非必要欄位卡內：展開並聚焦；滿 3 人時搜尋框停用，改聚焦第一位的移除鈕。
+        // 聚焦委託人；滿 3 人時搜尋框停用，改聚焦第一位的移除鈕。
         focusFormError(panelRef.current, {
           selector: latestRef.current.delegates.view.inputDisabled ? '.ce-delegate-remove' : '#ce-delegate-search',
           inAddon: false,
-          inOptional: true,
         });
         return;
       }
@@ -686,7 +685,7 @@ export function EventFormModal({
         if (!isCurrent()) return true;
         if (!result) return false;
         setHeld({ ...result, text: current.formState[result.field], session: submitSession });
-        focusFormError(panelRef.current, { selector: `#ce-${result.field}`, inAddon: false, inOptional: result.field === 'notes' });
+        focusFormError(panelRef.current, { selector: `#ce-${result.field}`, inAddon: false });
         return true;
       };
 
