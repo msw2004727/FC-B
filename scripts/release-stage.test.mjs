@@ -6,7 +6,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
-  STAGE_FILE, assertLimits, assertSameAsLive, compose, digestOf, hashDir, isHashedFile, listFiles, markerName, parseStage, resolveStage, runRelease,
+  STAGE_FILE, assertLimits, assertReadyToPush, assertSameAsLive, compose, digestOf, hashDir, isAsset, isHashedFile, listFiles, markerName, parseStage, resolveStage, runRelease,
 } from './release-stage.mjs';
 
 const BUILD = '202612302303';
@@ -117,6 +117,82 @@ it('開關檔格式：多欄、少欄、錯值都不收', () => {
   for (const bad of [{ stage: 'direct', files: 1 }, { stage: 'hold' }, { ...held, prev: 'abc' }, { ...held, digest: '' }, { ...held, build: '1' }, { ...held, files: 0 }, { ...held, stage: 'x' }, { ...held, more: 1 }]) {
     expect(() => parseStage(JSON.stringify(bad))).toThrow('格式不對');
   }
+});
+
+describe('圖片也要兩版並存', () => {
+  const NEW_IMAGES = { 'assets/cover-BBBBBBBB.webp': 'new', 'assets/seasonal/party.png': 'new' };
+  const OLD_IMAGES = { 'assets/cover-AAAAAAAA.webp': 'old', 'assets/old-only.svg': 'old' };
+  beforeEach(() => {
+    put({ ...PREV, ...OLD_IMAGES, 'assets/logo.png': 'prev' }, 'prev');
+    put({ ...NEXT, ...NEW_IMAGES, 'assets/logo.png': 'next', 'assets/added.html': 'next' }, 'dist');
+  });
+
+  it('放檔：新圖先放好，同名的一般圖片仍是現行版，網頁不先放', () => {
+    compose('hold', at('dist'), at('prev'), 'f'.repeat(40));
+    for (const file of Object.keys(NEW_IMAGES)) expect(read(`dist/${file}`)).toBe('new');
+    expect(read('dist/assets/logo.png')).toBe('prev');
+    expect(existsSync(at('dist/assets/added.html'))).toBe(false);
+    expect(JSON.parse(read(`dist/${markerName('f'.repeat(40))}`)).files).toEqual([...Object.keys(NEW_IMAGES), NEW].sort());
+  });
+
+  it('切換：舊圖留著，同名的一般圖片換成新版', () => {
+    compose('switch', at('dist'), at('prev'), 'f'.repeat(40));
+    for (const file of Object.keys(OLD_IMAGES)) expect(read(`dist/${file}`)).toBe('old');
+    expect(read('dist/assets/logo.png')).toBe('next');
+  });
+
+  it('只有 assets/ 裡的非網頁檔可以並存', () => {
+    expect(['assets/a.webp', 'assets/og/b.png', OLD].every(isAsset)).toBe(true);
+    expect(['assets/404.html', 'sw.js', 'index.html', 'img/a.png'].some(isAsset)).toBe(false);
+  });
+});
+
+describe('推送前一刻的檢查', () => {
+  const prev = 'a'.repeat(40);
+  const parent = 'b'.repeat(40);
+  const stage = { stage: 'hold', prev, build: BUILD, files: 3, digest: 'c'.repeat(64) };
+  const switching = { ...stage, stage: 'switch' };
+  const json = (data) => ({ status: 200, type: 'application/json', text: JSON.stringify(data) });
+  const files = [NEW, 'assets/cover-BBBBBBBB.webp'];
+  let site;
+  const get = async (file) => site[file] ?? { status: 404, type: 'text/html', text: '' };
+  beforeEach(() => {
+    site = {
+      'version.json': json({ version: '1', build: BUILD, sha: 'aaaaaaa' }),
+      [markerName(parent)]: json({ stage: 'hold', version: '2', sha: parent, files }),
+      [files[0]]: { status: 200, type: 'text/javascript', text: '' },
+      [files[1]]: { status: 200, type: 'image/webp', text: '' },
+    };
+  });
+
+  it('線上與遠端都和準備時相同才放行', async () => {
+    await expect(assertReadyToPush({ stage, parent, tip: prev, get })).resolves.toBe(0);
+    await expect(assertReadyToPush({ stage: switching, parent, tip: parent, get })).resolves.toBe(2);
+  });
+
+  it.each([{ sha: 'ddddddd', build: BUILD }, { sha: 'aaaaaaa', build: '202612302304' }])('線上換過版本（%o）：放檔與切換都不准推', async (live) => {
+    site['version.json'] = json({ version: '9', ...live });
+    await expect(assertReadyToPush({ stage, parent, tip: prev, get })).rejects.toThrow('線上已不是');
+    await expect(assertReadyToPush({ stage: switching, parent, tip: parent, get })).rejects.toThrow('線上已不是');
+  });
+
+  it('遠端多了別的提交：不准推', async () => {
+    await expect(assertReadyToPush({ stage, parent, tip: 'd'.repeat(40), get })).rejects.toThrow('遠端');
+    await expect(assertReadyToPush({ stage: switching, parent, tip: 'd'.repeat(40), get })).rejects.toThrow('遠端');
+  });
+
+  it('沒有標記、標記是別次的、新檔缺一支或回成網頁：不准切換', async () => {
+    const attempt = () => assertReadyToPush({ stage: switching, parent, tip: parent, get });
+    const good = { ...site };
+    site = { ...good, [markerName(parent)]: undefined };
+    await expect(attempt()).rejects.toThrow('沒有放檔標記');
+    site = { ...good, [markerName(parent)]: json({ stage: 'hold', sha: prev, files }) };
+    await expect(attempt()).rejects.toThrow('內容不對');
+    site = { ...good, [files[1]]: undefined };
+    await expect(attempt()).rejects.toThrow('還沒到齊');
+    site = { ...good, [files[0]]: { status: 200, type: 'text/html', text: '' } };
+    await expect(attempt()).rejects.toThrow('還沒到齊');
+  });
 });
 
 describe('開關與提交要對得上', () => {

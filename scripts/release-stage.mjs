@@ -3,8 +3,8 @@
  *
  * 開關在 release-stage.json：
  * - direct：一次換完（急修用；也是平常的預設）。
- * - hold：輸出＝線上現行版全部檔案＋新版的帶雜湊程式檔。首頁、背景程式、version.json 都是現行版。
- * - switch：輸出＝新版＋現行版的帶雜湊程式檔（留給還開著的舊分頁）。
+ * - hold：輸出＝線上現行版全部檔案＋新版 assets/ 裡現行版沒有的檔（程式、樣式、圖片）。首頁、背景程式、version.json 都是現行版。
+ * - switch：輸出＝新版＋現行版 assets/ 裡新版沒有的檔（留給還開著的舊分頁）。
  *
  * 現行版的檔案不從網站下載（_headers、_worker.js 等本來就抓不到），改用同一個提交、同一個建置編號重建，
  * 再和上線前記下的雜湊比對，差一個位元組就讓建置失敗，線上維持原樣。
@@ -23,6 +23,8 @@ const HASHED = /^assets\/[^/]+-[A-Za-z0-9_-]{8}\.(?:js|css)$/;
 
 const sha256 = (data) => createHash('sha256').update(data).digest('hex');
 export const isHashedFile = (file) => HASHED.test(file);
+/** 兩版可以並存的檔：assets/ 裡除了網頁以外的全部，含打包出來的圖片。 */
+export const isAsset = (file) => file.startsWith('assets/') && !file.endsWith('.html');
 export const markerName = (sha) => `assets/release-hold-${sha.slice(0, 7)}.json`;
 
 export function listFiles(dir) {
@@ -139,15 +141,18 @@ export function compose(kind, next, previous, nextSha) {
   }
   if (kind === 'switch') {
     for (const file of prevHash.keys()) {
-      if (isHashedFile(file) && !nextHash.has(file)) cpSync(path.join(previous, file), path.join(next, file));
+      if (isAsset(file) && !nextHash.has(file)) cpSync(path.join(previous, file), path.join(next, file));
     }
   } else {
-    const added = [...nextHash.keys()].filter((file) => isHashedFile(file) && !prevHash.has(file));
+    const added = [...nextHash.keys()].filter((file) => isAsset(file) && !prevHash.has(file));
     const version = JSON.parse(readFileSync(path.join(next, 'version.json'), 'utf8')).version;
     const keep = new Map(added.map((file) => [file, readFileSync(path.join(next, file))]));
     rmSync(next, { recursive: true });
     cpSync(previous, next, { recursive: true });
-    for (const [file, data] of keep) writeFileSync(path.join(next, file), data);
+    for (const [file, data] of keep) {
+      mkdirSync(path.dirname(path.join(next, file)), { recursive: true });
+      writeFileSync(path.join(next, file), data);
+    }
     // 推後檢查靠這個檔分辨「正在放檔」與「部署失敗」；檔名帶提交碼，不會和別次混在一起。
     writeFileSync(path.join(next, markerName(nextSha)), `${JSON.stringify({ stage: 'hold', version, sha: nextSha, files: added })}\n`);
   }
@@ -159,6 +164,45 @@ export function assertLimits(dir, { maxFiles = MAX_FILES, maxBytes = MAX_FILE_BY
   if (files.length > maxFiles) throw new Error(`檔案數 ${files.length} 超過 ${maxFiles}`);
   const big = files.find((file) => readFileSync(path.join(dir, file)).length > maxBytes);
   if (big) throw new Error(`單檔過大：${big}`);
+}
+
+const TYPES = {
+  js: 'javascript', css: 'text/css', json: 'application/json', svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg',
+  webp: 'image/webp', gif: 'image/gif', ico: 'image/', woff2: 'font/woff2', woff: 'font/woff', wasm: 'application/wasm',
+};
+
+/**
+ * 推送前一刻的檢查：準備好之後線上或遠端若已經換過，就不能推，否則會把別人剛上的版本退回去。
+ * parent＝要推的提交的前一個；tip＝遠端分支最新提交；get(檔名) → { status, type, text }。
+ */
+export async function assertReadyToPush({ stage, parent, tip, get }) {
+  const version = await get('version.json');
+  if (version.status !== 200) throw new Error(`讀不到線上的 version.json（${version.status}）`);
+  const live = JSON.parse(version.text);
+  if (live.sha !== stage.prev.slice(0, 7) || live.build !== stage.build) throw new Error(`線上已不是準備時的版本（現在是 ${live.version}，${live.sha}）`);
+  if (stage.stage === 'hold') {
+    if (tip !== stage.prev) throw new Error('遠端分支最新提交不是線上那一版');
+    return 0;
+  }
+  if (tip !== parent) throw new Error('遠端分支最新提交不是這次放檔');
+  const name = markerName(parent);
+  const found = await get(name);
+  if (found.status !== 200 || !found.type.includes(TYPES.json)) throw new Error(`線上沒有放檔標記 ${name}`);
+  const marker = JSON.parse(found.text);
+  if (marker.stage !== 'hold' || marker.sha !== parent || !Array.isArray(marker.files)) throw new Error('放檔標記的內容不對');
+  const bad = [];
+  const queue = [...marker.files];
+  await Promise.all(
+    Array.from({ length: 16 }, async () => {
+      for (let file = queue.pop(); file; file = queue.pop()) {
+        const { status, type } = await get(file);
+        const expected = TYPES[file.split('.').pop()];
+        if (status !== 200 || !expected || !type.includes(expected)) bad.push(`${file}（${status} ${type}）`);
+      }
+    }),
+  );
+  if (bad.length > 0) throw new Error(`新檔還沒到齊，不能切換：${bad.join('、')}`);
+  return marker.files.length;
 }
 
 export function runRelease(root, { rebuild = rebuildPrevious } = {}) {
