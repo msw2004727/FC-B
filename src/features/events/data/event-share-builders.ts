@@ -134,16 +134,30 @@ export function getEventShareVersion(): string {
   return '20260707';
 }
 
-export function buildEventShareOgUrl(eventId: string): string {
+/** card＝分享縮圖的圖片編號（event-share-card.ts）；不給就用原本的預覽圖。 */
+export function buildEventShareOgUrl(eventId: string, card = ''): string {
   const version = encodeURIComponent(String(getEventShareVersion() || '20260707').trim());
-  const suffix = version ? '?v=' + version : '';
+  const suffix = (version ? '?v=' + version : '') + (card ? '&card=' + encodeURIComponent(card) : '');
   return 'https://toosterx.com/event-share/'
     + encodeURIComponent(String(eventId || '').trim()) + suffix;
 }
 
+const ALT_TEXT_MAX = 400;
+
 // 照 A _buildEventShareAltText，保留 UTF-16 長度判斷與碼點截斷方式。
 function truncateAltText(text: string): string {
   return text.length > 400 ? Array.from(text).slice(0, 397).join('') + '...' : text;
+}
+
+/** 依 UTF-16 長度截短，不切斷表情符號。 */
+function clip(text: string, max: number): string {
+  if (text.length <= max) return text;
+  let out = '';
+  for (const char of text) {
+    if (out.length + char.length > max - 3) break;
+    out += char;
+  }
+  return max >= 3 ? out + '...' : '';
 }
 
 export function buildEventShareAltText(
@@ -151,15 +165,26 @@ export function buildEventShareAltText(
   liffUrl: string,
   sharedAt: number = Date.now(),
 ): string {
-  const lines = [
-    '＜' + (event.title || '') + '＞',
-    '日期：' + (event.date || ''),
-    '地點：' + (event.location || ''),
-  ];
   const capacity = buildShareCapacityText(event, sharedAt);
-  if (capacity) lines.push('名額：' + capacity);
-  lines.push(liffUrl);
-  return truncateAltText(lines.join('\n'));
+  const compose = (title: string, location: string): string => [
+    '＜' + title + '＞',
+    '日期：' + (event.date || ''),
+    '地點：' + location,
+    ...(capacity ? ['名額：' + capacity] : []),
+  ].join('\n');
+  const title = event.title || '';
+  const location = event.location || '';
+  // 網址在最後一行：太長時截標題與地點，網址一定完整（原本從尾端截，會把網址切斷）。
+  const bodyMax = Math.max(0, ALT_TEXT_MAX - liffUrl.length - 1);
+  let body = compose(title, location);
+  if (body.length > bodyMax) {
+    const room = Math.max(0, bodyMax - compose('', '').length);
+    const half = Math.floor(room / 2);
+    const titleMax = Math.max(half, room - location.length);
+    const shortTitle = clip(title, titleMax);
+    body = clip(compose(shortTitle, clip(location, room - shortTitle.length)), bodyMax);
+  }
+  return body + '\n' + liffUrl;
 }
 
 export function sanitizeEventShareImageUrl(rawUrl: unknown): string {
@@ -179,11 +204,16 @@ export function getEventSportShareImageUrl(sportTag: unknown): string {
   return images[String(sportTag || '').trim().toLowerCase()] || '';
 }
 
-export function getEventShareImageUrl(event: ShareEvent): string {
-  const explicit = sanitizeEventShareImageUrl(
+/** 活動自己指定的分享圖（不含運動類別圖與封面）；沒有就回空字串。 */
+export function getExplicitShareImageUrl(event: ShareEvent): string {
+  return sanitizeEventShareImageUrl(
     event.shareImageUrl || event.shareImage || event.ogImageUrl
     || event.ogImage || event.socialImageUrl || event.socialImage,
   );
+}
+
+export function getEventShareImageUrl(event: ShareEvent): string {
+  const explicit = getExplicitShareImageUrl(event);
   if (explicit) return explicit;
   const sportImage = getEventSportShareImageUrl(event.sportTag || event.sport);
   if (sportImage) return sportImage;

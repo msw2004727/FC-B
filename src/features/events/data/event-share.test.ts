@@ -12,6 +12,8 @@ vi.mock('@line/liff', () => ({ default: sdk }));
 
 beforeEach(() => {
   vi.clearAllMocks();
+  localStorage.clear();
+  localStorage.setItem('toosterx:share-card', '07'); // 下一張是 10
 });
 
 afterEach(() => {
@@ -48,7 +50,7 @@ it('登入者複製 OG 文字，LINE 好友使用 Mini App Flex', async () => {
     copy,
   });
   expect(copy).toHaveBeenCalledExactlyOnceWith(
-    '＜活動＞\n日期：今天\n地點：球場\nhttps://toosterx.com/event-share/public-1?v=20260707',
+    '＜活動＞\n日期：今天\n地點：球場\nhttps://toosterx.com/event-share/public-1?v=20260707&card=10',
   );
   expect(opt.showToast).toHaveBeenCalledWith('連結已複製');
 
@@ -72,7 +74,8 @@ it('LINE 社群走 R/share，取消不執行分享', async () => {
     showSheet: async () => 'line-share',
     openLine,
   });
-  expect(openLine).toHaveBeenCalledOnce();
+  const ogUrl = 'https://toosterx.com/event-share/public-1?v=20260707&card=10';
+  expect(openLine).toHaveBeenCalledExactlyOnceWith(`＜活動＞\n日期：今天\n地點：球場\n${ogUrl}`, ogUrl);
   openLine.mockClear();
   await shareEvent(event, opt, {
     loadLiff: async () => null,
@@ -80,6 +83,49 @@ it('LINE 社群走 R/share，取消不執行分享', async () => {
     openLine,
   });
   expect(openLine).not.toHaveBeenCalled();
+});
+
+it('每次分享依序換圖；取消與好友卡片不消耗；開窗被擋改複製時是同一張', async () => {
+  const urls: string[] = [];
+  const last = (): string | null => localStorage.getItem('toosterx:share-card');
+  const run = (choice: 'line' | 'line-share' | 'copy' | 'cancel', openLine: (text: string, url: string) => boolean = (_t, url) => { urls.push(url.slice(-2)); return true; }) => shareEvent(event, options(true), {
+    loadLiff: async () => picker(),
+    showSheet: async () => choice,
+    copy: async (text) => { urls.push(text.slice(-2)); return true; },
+    openLine,
+  });
+  await run('line-share');
+  await run('cancel');
+  await run('line');
+  await run('copy');
+  await run('line-share');
+  expect(urls).toEqual(['10', '07', '10']);
+  let tried = '';
+  await run('line-share', (_t, url) => { tried = url.slice(-2); return false; });
+  expect(urls.at(-1)).toBe('07');
+  expect(tried).toBe('07');
+  expect(last()).toBe('07');
+});
+
+it('活動自己指定分享圖時不換圖；只有封面圖或運動類別照換', async () => {
+  const copied: string[] = [];
+  const run = (extra: object) => shareEvent({ ...event, ...extra }, options(true), {
+    loadLiff: async () => null,
+    showSheet: async () => 'copy',
+    copy: async (text) => { copied.push(text.split('?')[1] || ''); return true; },
+  });
+  await run({ shareImageUrl: 'https://img.test/own.jpg', sportTag: 'football' });
+  await run({ image: 'https://img.test/cover.jpg', sportTag: 'football' });
+  expect(copied).toEqual(['v=20260707', 'v=20260707&card=10']);
+});
+
+it('訪客系統分享在同一個手勢內呼叫，用分享頁網址', () => {
+  const nativeShare = vi.fn(async () => {});
+  void shareEvent(event, options(), { nativeShare });
+  // 還沒 await 就已經呼叫：中間沒有任何等待
+  expect(nativeShare).toHaveBeenCalledExactlyOnceWith({
+    text: '＜活動＞\n日期：今天\n地點：球場\nhttps://toosterx.com/event-share/public-1?v=20260707&card=10',
+  });
 });
 
 it('訪客 native share 失敗才複製，AbortError 不複製', async () => {
@@ -155,7 +201,7 @@ it('名額以按下分享那一刻為準，複製文字、替代文字、Flex �
       copy,
     });
     expect(copy).toHaveBeenCalledExactlyOnceWith(
-      `＜活動＞\n日期：今天\n地點：球場\n${capacity}\nhttps://toosterx.com/event-share/public-1?v=20260707`,
+      `＜活動＞\n日期：今天\n地點：球場\n${capacity}\nhttps://toosterx.com/event-share/public-1?v=20260707&card=10`,
     );
     const liff = picker();
     await shareEvent(counted, options(true), {

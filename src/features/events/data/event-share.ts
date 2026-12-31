@@ -5,9 +5,11 @@ import {
   buildEventLiffUrl,
   buildEventShareAltText,
   buildEventShareOgUrl,
+  getExplicitShareImageUrl,
   type ShareBuilderContext,
   type ShareEvent,
 } from './event-share-builders';
+import { nextShareCard } from './event-share-card';
 import type { ShareChoice, ShareSheetLabels } from '../components/legacy/ShareActionSheet';
 import type { EventFormT } from '../components/event-form/form-i18n';
 
@@ -89,7 +91,13 @@ export async function shareEvent(
     const url = buildEventLiffUrl(event.id || '');
     // 名額以按下分享的這一刻為準，替代文字、卡片、複製文字共用同一個時間。
     const sharedAt = Date.now();
+    // 好友／群組卡片用 Mini App 網址；社群、系統分享與複製用自己網域的分享頁，才能換縮圖。
     const altText = buildEventShareAltText(event, url, sharedAt);
+    // 同步選圖（系統分享要保留使用者手勢）；真的要分享時才呼叫一次。活動自己指定分享圖時不換。
+    const buildLink = (): { link: string; text: string } => {
+      const link = buildEventShareOgUrl(event.id || '', getExplicitShareImageUrl(event) ? '' : nextShareCard());
+      return { link, text: buildEventShareAltText(event, link, sharedAt) };
+    };
     // 訪客且不在 LINE App 內：A 也沒有 LIFF session，不先等 SDK，保留 navigator.share 的使用者手勢。
     const maybeInLine = typeof navigator !== 'undefined' && /\bLine\//i.test(navigator.userAgent || '');
     const liff = options.loggedIn || maybeInLine || overrides.loadLiff
@@ -132,14 +140,10 @@ export async function shareEvent(
         }
         return;
       }
-      if (choice === 'line-share' && deps.openLine(altText, url) !== false) return;
       // 開窗被電腦瀏覽器擋下時改成複製連結。
       if (choice === 'copy' || choice === 'line-share') {
-        const text = buildEventShareAltText(
-          event,
-          buildEventShareOgUrl(event.id || ''),
-          sharedAt,
-        );
+        const { link, text } = buildLink();
+        if (choice === 'line-share' && deps.openLine(text, link) !== false) return;
         const ok = await deps.copy(text);
         notify(ok
           ? say('detail.share.copied', '連結已複製')
@@ -148,9 +152,10 @@ export async function shareEvent(
       return;
     }
 
+    const { text: guestText } = buildLink();
     if (deps.nativeShare) {
       try {
-        await deps.nativeShare({ text: altText });
+        await deps.nativeShare({ text: guestText });
         return;
       } catch (error) {
         if (
@@ -160,7 +165,7 @@ export async function shareEvent(
       }
     }
     if (!current()) return;
-    const ok = await deps.copy(altText);
+    const ok = await deps.copy(guestText);
     notify(ok
       ? say('detail.share.contentCopied', '分享內容已複製到剪貼簿')
       : say('detail.share.manualCopyFailed', '複製失敗，請手動複製'));

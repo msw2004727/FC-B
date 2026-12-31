@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import worker from '../public/_worker.js';
 
 const routes = JSON.parse(readFileSync(new URL('../public/_routes.json', import.meta.url), 'utf8'));
@@ -50,6 +50,37 @@ describe('_worker.js 分享預覽代理', () => {
     expect(res.headers.get('Content-Security-Policy')).toBe("frame-ancestors 'self'");
     await Promise.all(ctx.pending);
     expect(cacheStore.has('https://toosterx.com/event-share/ce_1?v=20260707&__ogbot=0')).toBe(true);
+  });
+
+  it('?card= 只換圖片與 og:url，其他內容不變；名單外、沒帶與 team-share 照原樣', async () => {
+    const html = '<title>球局</title><meta property="og:title" content="球局"><meta property="og:image" content="https://toosterx.com/a.jpg">'
+      + '<meta property="og:url" content="https://toosterx.com/event-share/ce_1?v=1"><meta name="twitter:image" content="https://toosterx.com/a.jpg">';
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(html, { status: 200 })));
+    const get = async (path) => (await worker.fetch(new Request('https://toosterx.com' + path, { headers: { 'user-agent': BOT_UA } }), makeEnv(), makeCtx())).text();
+    for (const n of ['10', '07', '10']) {
+      expect(await get(`/event-share/ce_1?v=1&card=${n}`)).toBe(
+        html.replaceAll('https://toosterx.com/a.jpg', `https://toosterx.com/assets/og/share/${n}.jpg`).replace('ce_1?v=1', `ce_1?v=1&amp;card=${n}`),
+      );
+    }
+    for (const path of ['/event-share/ce_1?v=1', '/event-share/ce_1?card=99', '/event-share/ce_1?card=%22%3E', '/event-share/ce_1?card=', '/team-share/t_1?card=10']) {
+      expect(await get(path)).toBe(html);
+    }
+  });
+
+  it('?card= 遇到上游失敗照原樣回，不快取', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('err', { status: 500 })));
+    const res = await worker.fetch(new Request('https://toosterx.com/event-share/x?card=10'), makeEnv(), makeCtx());
+    expect([res.status, await res.text(), cacheStore.size]).toEqual([500, 'err', 0]);
+  });
+
+  it('縮圖編號：前端名單都在 worker 名單內，worker 名單和圖檔一一對應', () => {
+    const listOf = (file) => [...readFileSync(new URL(file, import.meta.url), 'utf8')
+      .match(/SHARE_CARDS[^=]*= \[([^\]]*)\]/)[1].matchAll(/['"]([^'"]+)['"]/g)].map((m) => m[1]);
+    const front = listOf('../src/features/events/data/event-share-card.ts');
+    const back = listOf('../public/_worker.js');
+    expect(front.length).toBeGreaterThan(1);
+    expect(front.filter((n) => !back.includes(n))).toEqual([]);
+    expect(readdirSync(new URL('../public/assets/og/share', import.meta.url)).sort()).toEqual(back.map((n) => `${n}.jpg`).sort());
   });
 
   it('/team-share/{id} 轉給 teamShareOg', async () => {

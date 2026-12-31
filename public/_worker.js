@@ -23,6 +23,20 @@ function buildOgUrl(requestUrl, sharePath, functionPath) {
   return target;
 }
 
+// 活動分享縮圖：網址帶名單內的 card 時換成對應的圖，其他一律照上游原樣。
+// 名單與 src/features/events/data/event-share-card.ts 的 SHARE_CARDS 相同（有測試檢查）；舊編號不可移除，已貼出去的連結還在用。
+const SHARE_CARDS = ["07", "10"];
+
+function applyShareCard(html, requestUrl) {
+  const url = new URL(requestUrl);
+  const card = url.searchParams.get("card");
+  if (!SHARE_CARDS.includes(card)) return html;
+  const image = `${url.origin}/assets/og/share/${card}.jpg`;
+  return html
+    .replace(/(<meta (?:property="og:image"|name="twitter:image") content=")[^"]*(")/g, `$1${image}$2`)
+    .replace(/(<meta property="og:url" content="[^"]*)(")/, `$1&amp;card=${card}$2`);
+}
+
 function methodNotAllowed() {
   return new Response("Method Not Allowed", { status: 405, headers: { "Allow": "GET, HEAD" } });
 }
@@ -47,7 +61,9 @@ async function handleOgShare(request, ctx, sharePath, functionPath) {
     redirect: "follow",
   });
 
-  const response = new Response(upstream.body, upstream);
+  const swap = sharePath === EVENT_SHARE_PATH && upstream.ok && request.method === "GET" && new URL(request.url).searchParams.has("card");
+  const response = new Response(swap ? applyShareCard(await upstream.text(), request.url) : upstream.body, upstream);
+  if (swap) response.headers.delete("Content-Length");
   // `_headers` 不套用在 worker 自己回的內容，內嵌限制要在這裡加（值同 vite.config.ts 的 frame-ancestors）。
   response.headers.set("Content-Security-Policy", "frame-ancestors 'self'");
   if (upstream.ok) {

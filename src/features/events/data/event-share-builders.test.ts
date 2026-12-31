@@ -35,6 +35,7 @@ describe('M-091：照 A 分享 builder', () => {
     expect(buildEventShareOgUrl(' a/b ')).toBe(
       'https://toosterx.com/event-share/a%2Fb?v=20260707',
     );
+    expect(buildEventShareOgUrl('a', '07')).toBe('https://toosterx.com/event-share/a?v=20260707&card=07');
   });
 
   // 2026-11-06 18:30 台北時間（UTC 10:30）
@@ -46,9 +47,31 @@ describe('M-091：照 A 分享 builder', () => {
       'URL',
       SHARED_AT,
     )).toBe('＜週末場＞\n日期：2026/10/25 10:00~12:00\n地點：\n名額：已報 12／20 人（11/06 18:30 分享時）\nURL');
-    const raw = '＜' + '😀'.repeat(410) + '＞\n日期：\n地點：\nURL';
-    expect(buildEventShareAltText({ title: '😀'.repeat(410) }, 'URL'))
-      .toBe(Array.from(raw).slice(0, 397).join('') + '...');
+  });
+
+  it('超過 400 字時截標題與地點，日期、名額與網址保持完整', () => {
+    const url = buildEventShareOgUrl('ce_1798643329485_qha6r8', '10');
+    const date = '2026/10/25 10:00~12:00';
+    for (const [title, location] of [
+      ['長'.repeat(500), '球場'], ['短', '地'.repeat(500)], ['長'.repeat(500), '地'.repeat(500)],
+      ['😀'.repeat(300), '😀'.repeat(300)], ['長'.repeat(200), '地'.repeat(120)],
+    ] as const) {
+      const text = buildEventShareAltText({ title, location, date, current: 12, max: 20 }, url, SHARED_AT);
+      expect(text.length).toBeLessThanOrEqual(400);
+      expect(text.length).toBeGreaterThan(390);
+      const lines = text.split('\n');
+      expect(lines).toHaveLength(5);
+      expect(lines[1]).toBe('日期：' + date);
+      expect(lines[3]).toBe('名額：已報 12／20 人（11/06 18:30 分享時）');
+      expect(lines[4]).toBe(url);
+      expect(text).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
+      if (title === '短') expect(lines[0]).toBe('＜短＞');
+      if (location === '球場') expect(lines[2]).toBe('地點：球場');
+    }
+    // 剛好放得下時一字不動
+    const fixed = buildEventShareAltText({ title: '', location: '', date }, url).length;
+    const exact = '滿'.repeat(400 - fixed);
+    expect(buildEventShareAltText({ title: exact, location: '', date }, url)).toContain('＜' + exact + '＞');
   });
 
   it('名額文字：額滿、無上限、沒有資料、台北跨日', () => {
