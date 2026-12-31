@@ -116,7 +116,7 @@ export function runChecks(input: CheckInput): CheckReport {
     }
     if (view.disabledCodes === 'invalid') {
       formatOk = false;
-      bad.push({ level: 'bad', title: `${name}的主辦賽事或搜尋會員設定壞了`, detail: '目前當成關閉，把要用的重開就會修好', action: { kind: 'role', role } });
+      bad.push({ level: 'bad', title: `${name}的開關設定壞了`, detail: ['主辦賽事和搜尋會員都當成關閉', '把要用的重開就會修好'], action: { kind: 'role', role } });
     }
     const on = rolesOn(role, view);
     const items = itemsOf(role);

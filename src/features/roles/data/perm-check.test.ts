@@ -33,7 +33,8 @@ describe('系統檢查', () => {
         coach: viewRoleDoc('coach', { permissions: ['admin.users.edit_profile'] }),
       }),
     });
-    expect(titles(report.bad)).toEqual(['畫面和後端的權限清單不同', '主席缺少權限資料', '場主的主辦賽事或搜尋會員設定壞了']);
+    expect(titles(report.bad)).toEqual(['畫面和後端的權限清單不同', '主席缺少權限資料', '場主的開關設定壞了']);
+    expect(report.bad[2]!.detail).toEqual(['主辦賽事和搜尋會員都當成關閉', '把要用的重開就會修好']);
     expect(titles(report.ok)).toEqual([]);
   });
   it('入口沒開只是提醒，逐項寫哪裡還能用、哪些要先開入口', () => {
