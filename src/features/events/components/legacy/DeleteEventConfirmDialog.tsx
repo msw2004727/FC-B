@@ -4,6 +4,7 @@ import { createPortal } from 'preact/compat';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { pushOverlay } from '@/core/overlay-back';
 import { useT } from '@/i18n/i18n';
+import { BusySpinner } from '@/ui/BusySpinner';
 
 /**
  * 刪除活動的第二次確認（T-076b，A 只有一次確認，這是 B 新增）：沿用 AppConfirm 的 `.app-confirm-*` 外觀，
@@ -99,6 +100,7 @@ export function DeleteEventConfirmDialog({
               if (checked && !busy) onConfirm();
             }}
           >
+            {busy && <BusySpinner class="busy-spinner--gap" />}
             {busy ? t('events.manage.delete.pending') : t('events.manage.delete.ok')}
           </button>
         </div>

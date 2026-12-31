@@ -289,3 +289,41 @@ it('刪除失敗：提示錯誤、關閉確認框、留在原頁', async () => {
   expect(mocks.goBack).not.toHaveBeenCalled();
   expect(screen.getByText('測試活動')).toBeTruthy();
 });
+
+// 站長 12-31：封面取消按鈕確認後要有共用載入動畫，讓人知道正在處理。
+it('取消活動送出期間：封面按鈕顯示共用進度環且不可再按；失敗後恢復可按', async () => {
+  mocks.viewer.mockReturnValue(admin());
+  render(<EventDetailPage id="public" />);
+  fireEvent.click(await screen.findByRole('button', { name: CANCEL }));
+  await waitFor(() => expect(mocks.lifecycle).toHaveBeenCalledTimes(1));
+  const { ring } = mocks.lifecycle.mock.calls[0]![2] as { ring: { start(): void; fail(): void } };
+  const button = document.querySelector<HTMLButtonElement>('[data-quick-action="cancel"]')!;
+  expect(button.disabled).toBe(false);
+  ring.start();
+  await waitFor(() => expect(button.className).toContain('is-collapsed'));
+  expect(button.disabled).toBe(true);
+  expect(button.getAttribute('aria-busy')).toBe('true');
+  expect(button.querySelector('.signup-ring-svg')).not.toBeNull();
+  fireEvent.click(button);
+  expect(mocks.lifecycle).toHaveBeenCalledTimes(1);
+  ring.fail();
+  await waitFor(() => expect(button.disabled).toBe(false));
+  expect(button.className).toBe('detail-cover-del-btn');
+});
+
+it('刪除送出期間：確認框的刪除鈕顯示共用轉圈', async () => {
+  mocks.viewer.mockReturnValue(admin());
+  ended();
+  let finish!: () => void;
+  mocks.del.mockReturnValue(new Promise((resolve) => { finish = () => resolve({ alreadyDeleted: false }); }));
+  render(<EventDetailPage id="public" />);
+  fireEvent.click(await screen.findByRole('button', { name: DEL }));
+  await waitFor(() => expect(document.querySelector('#delete-event-confirm-modal')).toBeTruthy());
+  const modal = document.querySelector('#delete-event-confirm-modal') as HTMLElement;
+  expect(modal.querySelector('.busy-spinner')).toBeNull();
+  fireEvent.click(modal.querySelector('input[type="checkbox"]') as HTMLInputElement);
+  fireEvent.click(modal.querySelector('.app-confirm-ok') as HTMLButtonElement);
+  await waitFor(() => expect(modal.querySelector('.app-confirm-ok .busy-spinner')).not.toBeNull());
+  finish();
+  await waitFor(() => expect(mocks.goBack).toHaveBeenCalledTimes(1));
+});

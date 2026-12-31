@@ -1,5 +1,6 @@
 import { Fragment, type JSX } from 'preact';
 import { openHttpAnchor } from '@/core/open-external';
+import { ActionRingButton, useActionRingControl, type ActionRingControl } from '@/ui/action-ring';
 import { UserTag } from '@/ui/UserTag';
 import { getEventParticipantStats, presetCountOf, withPreset } from '../../data/participant-stats';
 import { eventStartMs } from '../../data/terminal';
@@ -236,7 +237,8 @@ export interface EventDetailCoverProps {
   onEdit: () => void;
   /** 編輯鈕右側的快速鈕：已結束／已取消是刪除，其餘是取消活動；條件由呼叫端判斷。 */
   quickAction?: 'delete' | 'cancel' | null;
-  onQuickAction?: () => void;
+  /** ring＝快速鈕自己的進度環；取消活動確認後送出期間由呼叫端推進。 */
+  onQuickAction?: (ring: ActionRingControl) => void;
 }
 
 export function EventDetailCover({
@@ -247,6 +249,7 @@ export function EventDetailCover({
   onQuickAction,
 }: EventDetailCoverProps): JSX.Element {
   const ft = useEventFormT();
+  const quickRing = useActionRingControl();
   const coverImage = safeImageUrl(event.imageVariants?.cover || event.image);
   const ribbonMeta = getCoverRibbonMeta(event, ft);
   // 照 A `_renderEventDetailEditButton`。
@@ -270,14 +273,16 @@ export function EventDetailCover({
   // 站長 11-24：編輯鈕右側的快速鈕，外觀同賽事卡刪除鈕 .cpl-del；刪除用同一個垃圾桶圖示，取消活動用禁止圖示。
   // 確認流程在呼叫端。文案照本檔「活動編輯」用 lt()。
   const quickButton = quickAction && onQuickAction ? (
-    <button
+    <ActionRingButton
+      control={quickRing}
+      busyLabel={ft('detail.button.cancelBusy')}
       type="button"
       class="detail-cover-del-btn"
       data-quick-action={quickAction}
       aria-label={quickAction === 'delete' ? lt('刪除活動') : lt('取消活動')}
       onClick={click => {
         click.stopPropagation();
-        onQuickAction();
+        onQuickAction(quickRing);
       }}
     >
       <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -285,7 +290,7 @@ export function EventDetailCover({
           ? <path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" />
           : <><circle cx="12" cy="12" r="8" /><path d="M6.5 6.5l11 11" /></>}
       </svg>
-    </button>
+    </ActionRingButton>
   ) : null;
   const coverActions = editButton || quickButton ? (
     <div class="detail-cover-actions">{editButton}{quickButton}</div>

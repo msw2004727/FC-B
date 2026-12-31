@@ -902,7 +902,7 @@ export default function InboxPage(): JSX.Element {
             value={filterDate}
             onChange={(e) => setFilterDate(e.currentTarget.value)}
             style={{
-              maxWidth: '130px',
+              maxWidth: '150px',
               fontSize: '.78rem',
               padding: '.3rem .4rem',
               border: '1px solid var(--border)',

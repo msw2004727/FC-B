@@ -45,7 +45,7 @@ import { lt, useT } from '@/i18n/i18n';
 import { useEventFormT } from '../components/event-form/form-i18n';
 import { Toast, toast } from '@/ui/Toast';
 import { appConfirm } from '@/ui/AppConfirm';
-import { useActionRingControl } from '@/ui/action-ring';
+import { useActionRingControl, type ActionRingControl } from '@/ui/action-ring';
 import { useViewer, type ViewerView } from '@/features/profile/data/viewer';
 import { getCachedUserGender, useUserRoles } from '@/data/user-roles';
 import {
@@ -1612,7 +1612,7 @@ function EventDetailSession({
    * 封面快速鈕。刪除照「我的活動」：第一次確認 → 第二次確認（勾選才可刪）→ Callable deleteEvent；
    * 取消活動照「我的活動」共用的 runEventLifecycleAction（一次確認，可重新開放），成功後重讀本頁。
    */
-  async function runQuickAction(): Promise<void> {
+  async function runQuickAction(ring: ActionRingControl): Promise<void> {
     if (deleteBusyRef.current || deleteOpen) return;
     const current = headerState.current;
     const target = current.snapshot?.event;
@@ -1629,6 +1629,7 @@ function EventDetailSession({
         viewer: currentViewer.current,
         operateCtx: operateContextFromViewer(currentViewer.current),
         busy: lifecycleBusy.current,
+        ring,
         onDone: () => {
           if (alive.current) setReload(value => value + 1);
         },
@@ -2794,8 +2795,8 @@ function EventDetailSession({
           canEdit={canEditCover}
           onEdit={editDetail}
           quickAction={coverQuickAction}
-          onQuickAction={() => {
-            void runQuickAction();
+          onQuickAction={(ring) => {
+            void runQuickAction(ring);
           }}
         />
 
