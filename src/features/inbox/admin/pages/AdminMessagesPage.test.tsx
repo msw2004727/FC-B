@@ -37,6 +37,8 @@ vi.mock('@/features/clubs/data/teams-repo', () => ({
 vi.mock('@/features/events/data/user-directory', () => ({
   getUserDirectory: () => [{ uid: 'U9', name: '阿明', displayName: '阿明', pictureUrl: '', role: 'user' }],
   loadUserDirectory: vi.fn(async () => true),
+  getUserDirectoryScope: () => null,
+  isUserDirectoryTruncated: () => false,
   verifyUserDirectorySelection: vi.fn(async (uids: string[]) => ({
     ok: true,
     users: uids.map((uid) => ({ uid, name: '阿明', displayName: '阿明', pictureUrl: '', role: 'user' })),
@@ -623,7 +625,7 @@ describe('撰寫與發送（Callable 用 mock，不送真推播）', () => {
         target.dispatchEvent(new Event('change', { bubbles: true }));
       });
       await typeInto('msg-individual-target', '查無此人');
-      await waitFor(() => expect(document.getElementById('msg-user-dropdown')?.textContent).toBe('用戶資料載入失敗，請稍後重試'));
+      await waitFor(() => expect(document.getElementById('msg-user-dropdown')?.textContent).toBe('資料載入失敗，請重試'));
       await new Promise((resolvePromise) => { setTimeout(resolvePromise, 0); });
       expect(reasons).toEqual([]);
       expect(warn.mock.calls.map((c) => c[0])).toContain('[MessageAdmin] user directory load failed:');

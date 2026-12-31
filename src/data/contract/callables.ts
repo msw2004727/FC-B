@@ -1240,6 +1240,12 @@ export interface ListUserDirectoryEntry {
 
 export interface ListUserDirectoryResponse {
   users: ListUserDirectoryEntry[];
+  /** 這次名單的範圍；沒帶視為全部。 */
+  scope?: 'all' | 'connections';
+  /** 好友與關注超過上限。 */
+  truncated?: boolean;
+  /** 開關讀取失敗：前端當成載入失敗。 */
+  scopeUnavailable?: true;
 }
 
 export interface ListPmAuditThreadsRequest {

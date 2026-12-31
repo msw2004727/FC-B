@@ -118,8 +118,9 @@ function UserSuggest(props: {
   id: string;
   users: readonly { uid: string; name: string }[];
   onPick(uid: string): void;
+  note?: string;
 }): JSX.Element {
-  const open = props.users.length > 0;
+  const open = props.users.length > 0 || !!props.note;
   return (
     <div id={props.id} class={`team-user-suggest${open ? ' show' : ''}`}>
       {props.users.map((user) => (
@@ -141,6 +142,9 @@ function UserSuggest(props: {
           <span class="tus-name">{FRIENDS_ENABLED && <FriendMark uid={user.uid} />}{user.name}</span>
         </button>
       ))}
+      {props.note ? (
+        <div style="padding:.4rem .6rem;font-size:.8rem;color:var(--text-muted)">{props.note}</div>
+      ) : null}
     </div>
   );
 }
@@ -524,13 +528,15 @@ function TeamFormModalBody(props: TeamFormProps & { open: boolean }): JSX.Elemen
                 <input
                   type="text"
                   id="ct-leader-search"
-                  placeholder={lt('搜尋用戶...', '搜尋用戶...')}
+                  placeholder={api.staffHint ?? lt('搜尋用戶...', '搜尋用戶...')}
                   autocomplete="off"
+                  onFocus={() => api.leaders.picker.onFocus?.()}
                   value={api.leaders.picker.query}
                   onInput={(event) => api.leaders.picker.setQuery(event.currentTarget.value)}
                 />
                 <UserSuggest
                   id="ct-leader-suggest"
+                  note={api.leaders.picker.query.trim() ? api.staffTruncatedNote : ''}
                   users={api.leaders.picker.suggestions}
                   onPick={(uid) => settle(api.leaders.add(uid))}
                 />
@@ -636,13 +642,15 @@ function TeamFormModalBody(props: TeamFormProps & { open: boolean }): JSX.Elemen
                     <input
                       type="text"
                       id="ct-coach-search"
-                      placeholder={lt('搜尋用戶...', '搜尋用戶...')}
+                      placeholder={api.staffHint ?? lt('搜尋用戶...', '搜尋用戶...')}
                       autocomplete="off"
+                      onFocus={() => api.coaches.picker.onFocus?.()}
                       value={api.coaches.picker.query}
                       onInput={(event) => api.coaches.picker.setQuery(event.currentTarget.value)}
                     />
                     <UserSuggest
                       id="ct-coach-suggest"
+                      note={api.coaches.picker.query.trim() ? api.staffTruncatedNote : ''}
                       users={api.coaches.picker.suggestions}
                       onPick={(uid) => settle(api.coaches.add(uid))}
                     />

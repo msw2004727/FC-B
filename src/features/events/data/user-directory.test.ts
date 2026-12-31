@@ -79,7 +79,7 @@ describe('使用者目錄（1E-1）', () => {
     expect(mocks.callFn).toHaveBeenCalledTimes(1);
   });
 
-  it('失敗後可以重試；force 失敗保留完整快取', async () => {
+  it('失敗後可以重試；force 失敗不沿用可看全部的舊名單', async () => {
     mocks.callFn
       .mockRejectedValueOnce(new Error('offline'))
       .mockResolvedValueOnce({ users: [user('a')] })
@@ -87,7 +87,7 @@ describe('使用者目錄（1E-1）', () => {
     expect(await directory.loadUserDirectory()).toBe(false);
     expect(await directory.loadUserDirectory()).toBe(true);
     expect(await directory.loadUserDirectory({ force: true })).toBe(false);
-    expect(directory.getUserDirectory()).toEqual([user('a')]);
+    expect(directory.getUserDirectory()).toEqual([]);
     expect(mocks.callFn).toHaveBeenCalledTimes(3);
   });
 

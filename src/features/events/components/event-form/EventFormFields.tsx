@@ -1152,7 +1152,7 @@ export function EventFormFields(props: EventFormFieldsProps): JSX.Element {
             id="ce-delegate-dropdown"
           >
             {delegates.dropdownOpen && delegates.dropdownStatus && (
-              <div style={{ padding: '.4rem .6rem', fontSize: '.78rem', color: 'var(--text-muted)' }}>
+              <div style={{ padding: '.4rem .6rem', fontSize: '.8rem', color: '#e5e7eb' }}>
                 {lt(delegates.dropdownStatus, delegates.dropdownStatus)}
               </div>
             )}
@@ -1176,6 +1176,11 @@ export function EventFormFields(props: EventFormFieldsProps): JSX.Element {
                 </div>
               );
             })}
+            {delegates.dropdownOpen && delegates.truncatedNote && (
+              <div style={{ padding: '.4rem .6rem', fontSize: '.8rem', color: '#e5e7eb' }}>
+                {delegates.truncatedNote}
+              </div>
+            )}
           </div>
         </div>
       </div>

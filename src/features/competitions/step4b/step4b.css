@@ -258,3 +258,5 @@ h2.s4b-accept__name { margin: 0 0 -10px; font-size: 19px; line-height: 28px; fon
 .s4b-role input{position:absolute;opacity:0;pointer-events:none}
 .s4b-role b{font-size:15px;line-height:24px;color:var(--d2-text)}
 .s4b-role span{font-size:13px;line-height:20px;color:var(--d2-text-2)}
+
+.cpco-find input:placeholder-shown::-webkit-search-cancel-button{display:none}

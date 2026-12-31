@@ -39,8 +39,17 @@ import { teamImageCropOptions, type TeamImageKind } from '../../data/team-image-
 import { getTeamCoverImageUrl } from '../../data/team-list-model';
 import { normalizeTeamContactLinks } from '../../data/team-contact-links';
 import { filterTwRegions } from '../../data/taiwan-regions';
-import type { TeamDoc } from '../../data/types';
+import type { TeamDoc, TeamMember } from '../../data/types';
 import {
+  directoryClubHintText,
+  directoryHintText,
+  directoryTruncatedText,
+  isDirectoryCapped,
+  isDirectoryLimited,
+} from '@/features/events/data/directory-scope-text';
+import { lt } from '@/i18n/i18n';
+import {
+  mergeStaffUsers,
   useScopedStaffPicker,
   useStaffDirectory,
 } from './use-team-staff-picker';
@@ -58,6 +67,7 @@ export interface TeamFormViewer {
   /** T-090：一般用戶能力開關（role=user＋user.activity.team_create）判斷用。 */
   role?: string;
   capabilities?: readonly string[];
+  permissionSources?: { disabledCodes?: readonly string[] | null };
 }
 
 export interface TeamFormProps {
@@ -95,6 +105,10 @@ export interface TeamFormApi {
   /** 非管理員編輯：一次只能新增一位經理或教練。 */
   staffOneAtATime: boolean;
   categoryHint: string;
+  /** 經理、教練搜尋欄灰字；省略＝原本的提示。 */
+  staffHint?: string;
+  /** 下拉最下方的名單上限提示；省略＝不顯示。 */
+  staffTruncatedNote?: string;
   showEduSettings: boolean;
   sportOptions: { key: string; label: string }[];
   region: {
@@ -146,6 +160,26 @@ export interface TeamFormApi {
   busy: boolean;
   canSubmit: boolean;
   submit(): Promise<void>;
+}
+
+/** 成員轉成名錄的格式；沒有名字的佔位列與停權者不列。 */
+function memberUsers(members: readonly TeamMember[]): DirectoryUser[] {
+  const text = (value: unknown): string => typeof value === 'string' ? value.trim() : '';
+  return members.flatMap(member => {
+    const uid = text(member.uid);
+    const name = text(member.name) || text(member.displayName);
+    if (!uid || !name || member.isRestricted === true || member.restricted === true) return [];
+    const stored = text(member.role) || 'user';
+    const hidden = (member.stealth === true || member.isStealth === true)
+      && (stored === 'admin' || stored === 'super_admin');
+    return [{
+      uid,
+      name,
+      displayName: text(member.displayName) || name,
+      pictureUrl: text(member.pictureUrl) || text(member.photoURL),
+      role: hidden ? 'user' : stored,
+    }];
+  });
 }
 
 function strings(value: unknown): string[] {
@@ -462,27 +496,6 @@ export function useTeamForm(props: TeamFormProps): TeamFormApi {
     };
   }, [scope, seed]);
 
-  useLayoutEffect(() => {
-    if (!scope.ready || !current()) return;
-    const loaded = initialValues(latest.current.props, scope.users);
-    const next = { ...valuesRef.current };
-    if (!dirtyRoles.current.has('leaders')) {
-      next.leaders = loaded.leaders;
-      next.unresolvedLeaderNames = loaded.unresolvedLeaderNames;
-    }
-    if (!dirtyRoles.current.has('coaches')) {
-      next.coaches = loaded.coaches;
-      next.unresolvedCoachNames = loaded.unresolvedCoachNames;
-    }
-    originalCaptain.current = {
-      member: loaded.captain,
-      name: loaded.unresolvedCaptainName,
-    };
-    next.captain = loaded.captain;
-    next.unresolvedCaptainName = loaded.unresolvedCaptainName;
-    write(next);
-  }, [scope, scope.ready]);
-
   const permission = (): boolean => {
     const { viewer, mode, team } = latest.current.props;
     // ASSUMPTION: 既有 canEditTeamSettings 若採 ClubViewer 型別，
@@ -507,30 +520,54 @@ export function useTeamForm(props: TeamFormProps): TeamFormApi {
   // T-090：編輯時經理／教練只能從現有成員選；成員載入前不給任何候選。
   // 12-07 俱樂部統一（F9、Q7）：不分自建／官方，管理員（Rules canManageAnyTeam）不受限；取代「只有自建俱樂部、管理員也受限」。
   const memberScoped = props.mode === 'edit' && !canManageAnyTeamFields(props.viewer);
-  const [memberUids, setMemberUids] = useState<string[] | null>(null);
+  const [members, setMembers] = useState<readonly TeamMember[] | null>(null);
+  // 管理全部者只有名單受限時才另外載入成員，讓非好友的成員仍可選。
+  const needMembers = props.mode === 'edit'
+    && (memberScoped || (scope.ready && scope.listScope === 'connections'));
   useEffect(() => {
-    setMemberUids(null);
+    setMembers(null);
     const team = props.team;
-    if (!memberScoped || !team) return undefined;
+    if (!needMembers || !team) return undefined;
     let alive = true;
     const load = async (): Promise<void> => {
-      let uids: string[] = [];
+      let next: readonly TeamMember[] = [];
       try {
-        const members = await loadTeamMembers(team);
-        uids = (members ?? [])
-          .map(member => String(member.uid ?? '').trim())
-          .filter(Boolean);
+        next = (await loadTeamMembers(team)) ?? [];
       } catch {
-        uids = [];
+        next = [];
       }
-      if (alive) setMemberUids(uids);
+      if (alive) setMembers(next);
     };
     void load();
     return () => {
       alive = false;
     };
-  }, [memberScoped, identity]);
-  const allowUids = memberScoped ? memberUids ?? [] : null;
+  }, [needMembers, identity]);
+  const extraUsers = useMemo(() => memberUsers(members ?? []), [members]);
+  const allowUids = memberScoped
+    ? (members ?? []).map(member => String(member.uid ?? '').trim()).filter(Boolean)
+    : null;
+  // 名錄或成員到齊時帶入既有幹部；沒動過的欄位才更新。
+  useLayoutEffect(() => {
+    if (!scope.ready || !current()) return;
+    const loaded = initialValues(latest.current.props, mergeStaffUsers(scope.users, extraUsers));
+    const next = { ...valuesRef.current };
+    if (!dirtyRoles.current.has('leaders')) {
+      next.leaders = loaded.leaders;
+      next.unresolvedLeaderNames = loaded.unresolvedLeaderNames;
+    }
+    if (!dirtyRoles.current.has('coaches')) {
+      next.coaches = loaded.coaches;
+      next.unresolvedCoachNames = loaded.unresolvedCoachNames;
+    }
+    originalCaptain.current = {
+      member: loaded.captain,
+      name: loaded.unresolvedCaptainName,
+    };
+    next.captain = loaded.captain;
+    next.unresolvedCaptainName = loaded.unresolvedCaptainName;
+    write(next);
+  }, [scope, scope.ready, extraUsers]);
   const userCapabilityCreate = props.mode === 'create'
     && usesUserTeamCreate(props.viewer);
   const leadersAllowed = !userCapabilityCreate;
@@ -539,11 +576,13 @@ export function useTeamForm(props: TeamFormProps): TeamFormApi {
     enabled: props.viewer.uid !== null && leadersAllowed && !busy,
     excludeUids: values.leaders.map(member => member.uid),
     allowUids,
+    extraUsers,
   }, scope);
   const coachPicker = useScopedStaffPicker({
     enabled: props.viewer.uid !== null && coachesAllowed && !busy,
     excludeUids: values.coaches.map(member => member.uid),
     allowUids,
+    extraUsers,
   }, scope);
 
   const setValue = <K extends keyof TeamFormValues>(
@@ -878,6 +917,11 @@ export function useTeamForm(props: TeamFormProps): TeamFormApi {
     categoryOptions,
     categoryHint: category?.formHint || '',
     staffOneAtATime: memberScoped,
+    staffHint: !memberScoped && isDirectoryLimited(props.viewer)
+      ? props.mode === 'edit' ? directoryClubHintText() : directoryHintText()
+      : lt('搜尋用戶...', '搜尋用戶...'),
+    // 只能選現有成員時清單不受上限影響，不顯示。
+    staffTruncatedNote: !memberScoped && isDirectoryCapped() ? directoryTruncatedText() : '',
     // 12-07 俱樂部統一（站長 D1）：課程設定（eduSettings）只限管理員；建立時照舊。
     showEduSettings: (category?.showEduSettings || false)
       && (props.mode === 'create' || canManageAnyTeamFields(props.viewer)),

@@ -9,6 +9,8 @@ const mocks = vi.hoisted(() => ({
   load: vi.fn<(...args: unknown[]) => Promise<boolean>>(),
   verify: vi.fn<(uids: string[]) => Promise<DirectoryVerification>>(),
   toast: vi.fn(),
+  scope: null as 'all' | 'connections' | null,
+  capped: false,
 }));
 
 vi.mock('@/ui/Toast', () => ({ toast: { show: mocks.toast } }));
@@ -17,6 +19,8 @@ vi.mock('../../data/user-directory', async importOriginal => {
   return {
     ...original,
     getUserDirectory: () => mocks.users,
+    getUserDirectoryScope: () => mocks.scope,
+    isUserDirectoryTruncated: () => mocks.capped,
     loadUserDirectory: mocks.load,
     verifyUserDirectorySelection: mocks.verify,
   };
@@ -69,6 +73,8 @@ beforeEach(() => {
     success(uids.map(uid => mocks.users.find(user => user.uid === uid) ?? person(uid))),
   );
   mocks.toast.mockReset();
+  mocks.scope = null;
+  mocks.capped = false;
 });
 
 afterEach(() => {
@@ -96,14 +102,11 @@ describe('委託人 hook（1E-2）', () => {
     expect(result.current.view.inputDisabled).toBe(true);
   });
 
-  it('focus 首次強制更新，搜尋排除自己與已選者', async () => {
+  it('focus 確認範圍，搜尋排除自己與已選者', async () => {
     const { result } = renderHook(() => useDelegatePicker({ viewer: viewer(), existing: null }));
     act(() => result.current.view.onFocus());
     await flush();
-    expect(mocks.load).toHaveBeenLastCalledWith({ force: true });
-    act(() => result.current.view.onFocus());
-    await flush();
-    expect(mocks.load).toHaveBeenLastCalledWith({ force: false });
+    expect(mocks.load).toHaveBeenLastCalledWith({ recheck: true });
 
     act(() => result.current.reset([{ uid: 'a', name: '甲' }]));
     await flush();
@@ -121,7 +124,7 @@ describe('委託人 hook（1E-2）', () => {
     expect(result.current.view.dropdownOpen).toBe(false);
   });
 
-  it('空目錄每次 focus 強制重載；較舊搜尋回應不得覆蓋較新查詢', async () => {
+  it('空目錄 focus 仍走確認；較舊搜尋回應不得覆蓋較新查詢', async () => {
     const first = deferred<boolean>();
     const second = deferred<boolean>();
     mocks.users = [];
@@ -141,7 +144,7 @@ describe('委託人 hook（1E-2）', () => {
     await flush();
     act(() => result.current.view.onFocus());
     await flush();
-    expect(mocks.load).toHaveBeenLastCalledWith({ force: true });
+    expect(mocks.load).toHaveBeenLastCalledWith({ recheck: true });
   });
 
   it('選取先驗證，以新名稱寫入；上限、去重、本人均不重複驗證', async () => {
@@ -368,5 +371,78 @@ describe('委託人 hook（1E-2）', () => {
     request.resolve(success([person('a')]));
     await flush();
     expect(mocks.toast).not.toHaveBeenCalled();
+  });
+});
+
+describe('委託人：找人範圍', () => {
+  const HINT = '僅能搜尋已關注與好友的用戶...';
+  const mount = (value = viewer()) => renderHook(() => useDelegatePicker({ viewer: value, existing: null }));
+
+  it('受限時灰字；已滿與無權限維持原提示', () => {
+    mocks.scope = 'connections';
+    const { result } = mount();
+    expect(result.current.view.placeholder).toBe(HINT);
+    act(() => result.current.reset([{ uid: 'a', name: '甲' }, { uid: 'b', name: '乙' }, { uid: 'c', name: '丙' }]));
+    expect(result.current.view.placeholder).toBe('已達上限 3 人');
+    cleanup();
+    expect(mount(viewer('self', false)).result.current.view.placeholder).toBe('無權設定委託人');
+  });
+
+  it('名單還沒載入時看開頁讀到的關閉紀錄', () => {
+    const value = viewer();
+    value.permissionSources = { ...value.permissionSources!, disabledCodes: ['user.member.search_all'] };
+    expect(mount(value).result.current.view.placeholder).toBe(HINT);
+    cleanup();
+    expect(mount().result.current.view.placeholder).toBe('搜尋用戶...');
+  });
+
+  it('受限時沒有人用共用文字；超過上限顯示在下拉最下方', async () => {
+    mocks.scope = 'connections';
+    mocks.capped = true;
+    const { result } = mount();
+    act(() => result.current.view.onQuery('沒有這個人'));
+    await flush();
+    expect(result.current.view.dropdownStatus).toBe('找不到符合的好友或關注');
+    expect(result.current.view.truncatedNote).toBe('只列出前 500 位');
+  });
+
+  it('載入失敗後，再輸入與再 focus 都重新請求', async () => {
+    mocks.users = [];
+    mocks.load.mockResolvedValueOnce(false);
+    const { result } = mount();
+    act(() => result.current.view.onQuery('a'));
+    await flush();
+    expect(result.current.view.dropdownStatus).toBe('資料載入失敗，請重試');
+    mocks.users = [person('a')];
+    act(() => result.current.view.onFocus());
+    await flush();
+    expect(mocks.load).toHaveBeenCalledTimes(2);
+    expect(result.current.view.results.map(user => user.uid)).toEqual(['a']);
+  });
+
+  it('不是好友的既有委託人保留、只補一次層級、能送出', async () => {
+    mocks.scope = 'connections';
+    mocks.users = [person('friend')];
+    mocks.verify.mockImplementation(async uids => success(uids.map(uid => person(uid, '舊委託人', 'coach'))));
+    const { result } = mount();
+    act(() => result.current.reset([{ uid: 'stranger', name: '舊委託人' }]));
+    await flush();
+    await flush();
+    expect(mocks.verify).toHaveBeenCalledTimes(1);
+    expect(mocks.verify).toHaveBeenCalledWith(['stranger']);
+    expect(result.current.view.chips).toEqual([{ uid: 'stranger', name: '舊委託人', role: 'coach' }]);
+    await act(async () => { expect(await result.current.verifyForSubmit()).toEqual({ ok: true }); });
+    expect(result.current.value).toEqual([{ uid: 'stranger', name: '舊委託人' }]);
+  });
+
+  it('補層級失敗不提示、不移除', async () => {
+    mocks.users = [];
+    mocks.verify.mockRejectedValue(new Error('offline'));
+    const { result } = mount();
+    act(() => result.current.reset([{ uid: 'stranger', name: '舊委託人' }]));
+    await flush();
+    await flush();
+    expect(mocks.toast).not.toHaveBeenCalled();
+    expect(result.current.value).toEqual([{ uid: 'stranger', name: '舊委託人' }]);
   });
 });

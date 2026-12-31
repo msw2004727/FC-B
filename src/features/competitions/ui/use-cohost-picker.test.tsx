@@ -12,6 +12,8 @@ import { useCoHostPicker } from './use-cohost-picker';
 import type { CoHostPickerApi } from './use-cohost-picker';
 
 vi.mock('@/features/events/data/user-directory', () => ({
+  getUserDirectoryScope: vi.fn(() => null),
+  isUserDirectoryTruncated: vi.fn(() => false),
   getUserDirectory: vi.fn(),
   loadUserDirectory: vi.fn(),
   searchUserDirectory: vi.fn(),

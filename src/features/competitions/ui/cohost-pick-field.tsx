@@ -10,6 +10,12 @@ import { COHOST_MAX } from '../data/cohost';
 import { useCoHostPicker, type PickedUser } from './use-cohost-picker';
 import { FRIENDS_ENABLED } from '@/core/hidden-features';
 import { FriendMark } from '@/ui/FriendMark';
+import {
+  directoryHintText,
+  directoryLoadFailedText,
+  directoryNoMatchText,
+  directoryTruncatedText,
+} from '@/features/events/data/directory-scope-text';
 
 export interface CoHostPickFieldProps {
   ct: CompetitionsT;
@@ -43,19 +49,19 @@ export function CoHostPickField({ ct, value, onChange, excludeUids, onBusyChange
       <p class="cps-cap">{ct('cohostCreateHint')}</p>
       {picker.remaining > 0 ? (
         <>
-          <div class="cpco-find">
+          <div class="cpco-find" onFocusCapture={picker.onFocus}>
             <Input
               type="search"
               label={ct('cohostSearchLabel')}
-              placeholder={ct('cohostSearch')}
+              placeholder={picker.limited ? directoryHintText() : ct('cohostSearch')}
               value={picker.query}
               onValueChange={picker.setQuery}
             />
           </div>
           {picker.dirState === 'loading' ? <p class="cps-cap" role="status">{ct('cohostLoading')}</p> : null}
-          {picker.dirState === 'failed' ? <p class="cps-warn" role="alert">{ct('cohostLoadFailed')}</p> : null}
+          {picker.dirState === 'failed' ? <p class="cps-warn" role="alert">{directoryLoadFailedText()}</p> : null}
           {hasQuery && picker.dirState === 'ready' && picker.suggestions.length === 0 ? (
-            <p class="cps-cap">{ct('cohostNoMatch')}</p>
+            <p class="cps-cap">{picker.limited ? directoryNoMatchText() : ct('cohostNoMatch')}</p>
           ) : null}
           {picker.suggestions.length > 0 ? (
             <ul class="cps-list cpco-drop" role="listbox" aria-label={ct('cohostSearchLabel')}>
@@ -68,6 +74,7 @@ export function CoHostPickField({ ct, value, onChange, excludeUids, onBusyChange
               ))}
             </ul>
           ) : null}
+          {hasQuery && picker.truncated ? <p class="cps-cap">{directoryTruncatedText()}</p> : null}
           {picker.verifyFailed ? <p class="cps-warn" role="alert">{ct('cohostVerifyFailed')}</p> : null}
         </>
       ) : (

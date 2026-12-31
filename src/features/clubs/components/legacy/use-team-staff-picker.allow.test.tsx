@@ -14,6 +14,8 @@ import { useScopedStaffPicker, useStaffDirectory } from './use-team-staff-picker
 import type { StaffPickerApi } from './use-team-staff-picker';
 
 vi.mock('@/features/events/data/user-directory', () => ({
+  getUserDirectoryScope: vi.fn(() => null),
+  isUserDirectoryTruncated: vi.fn(() => false),
   getUserDirectory: vi.fn(),
   loadUserDirectory: vi.fn(),
   searchUserDirectory: vi.fn(),

@@ -1270,7 +1270,7 @@ describe('EventFormModal（1D）', () => {
     const dropdown = element('#ce-delegate-dropdown');
     expect(dropdown.classList.contains('open')).toBe(true);
     expect(dropdown.textContent).toBe(message);
-    expect(dropdown.firstElementChild?.getAttribute('style')).toContain('var(--text-muted)');
+    expect(dropdown.firstElementChild?.getAttribute('style')).toContain('color: rgb(229, 231, 235)');
   });
 
   it('dropdownStatus 空字串不自行顯示找不到文字', () => {
@@ -1678,7 +1678,7 @@ describe('委託人真實 hook 的狀態文字（1D-4）', () => {
     expect(result.current.view.dropdownStatus).toBe('找不到符合的用戶');
   });
 
-  it('有快取但無結果時顯示更新中；載入失敗顯示 A 原文', async () => {
+  it('有快取但無結果時顯示更新中；載入失敗顯示共用失敗文字', async () => {
     const actual = await actualHook();
     mocks.users = [{
       uid: 'cached',
@@ -1695,7 +1695,7 @@ describe('委託人真實 hook 的狀態文字（1D-4）', () => {
     act(() => result.current.view.onQuery('不存在'));
     expect(result.current.view.dropdownStatus).toBe('正在更新用戶資料…');
     await act(async () => { loading.resolve(false); });
-    expect(result.current.view.dropdownStatus).toBe('用戶資料載入失敗，請稍後重試');
+    expect(result.current.view.dropdownStatus).toBe('資料載入失敗，請重試');
   });
 
   it('目錄拒絕後可以重新搜尋成功，清除失敗狀態', async () => {
@@ -1706,7 +1706,7 @@ describe('委託人真實 hook 的狀態文字（1D-4）', () => {
     );
     await act(async () => { result.current.view.onQuery('甲'); });
     await waitFor(() =>
-      expect(result.current.view.dropdownStatus).toBe('用戶資料載入失敗，請稍後重試'),
+      expect(result.current.view.dropdownStatus).toBe('資料載入失敗，請重試'),
     );
     mocks.users = [{
       uid: 'a',

@@ -6,6 +6,8 @@ import {
   verifyUserDirectorySelection,
 } from '@/features/events/data/user-directory';
 import type { DirectoryUser } from '@/features/events/data/user-directory';
+import { isDirectoryCapped, isDirectoryLimited } from '@/features/events/data/directory-scope-text';
+import { useViewer } from '@/features/profile/data/viewer';
 import { COHOST_MAX } from '../data/cohost';
 
 export interface PickedUser { uid: string; name: string }
@@ -17,6 +19,12 @@ export interface CoHostPickerApi {
   suggestions: readonly DirectoryUser[];
   /** 目錄載入狀態：enabled 為 false、或還沒輸入過搜尋字時是 'idle'。 */
   dirState: 'idle' | 'loading' | 'ready' | 'failed';
+  /** 只能找好友與關注。 */
+  limited: boolean;
+  /** 受限名單超過上限。 */
+  truncated: boolean;
+  /** 搜尋欄取得焦點：載入過才重新確認範圍。 */
+  onFocus(): void;
   picked: readonly PickedUser[];
   /** 驗證後加入已選；回 true 才算加入。已滿（remaining 0）、已排除、已選、驗證失敗、回應過期都回 false。成功後清空 query。 */
   pick(uid: string): Promise<boolean>;
@@ -42,6 +50,9 @@ export function useCoHostPicker(opts: {
   onVerifyingChange?: (verifying: boolean) => void;
 }): CoHostPickerApi {
   const max = opts.max ?? COHOST_MAX;
+  const viewer = useViewer();
+  /** 每次重試或重新確認 +1。 */
+  const [attempt, setAttempt] = useState(0);
   const [query, setQueryState] = useState('');
   const [picked, setPicked] = useState<readonly PickedUser[]>(() => opts.initialPicked ?? []);
   const [dirState, setDirState] = useState<'idle' | 'loading' | 'ready' | 'failed'>('idle');
@@ -76,16 +87,17 @@ export function useCoHostPicker(opts: {
       return;
     }
     let alive = true;
-    setDirState('loading');
+    setDirState(previous => previous === 'ready' ? previous : 'loading');
     const load = async (): Promise<void> => {
       let ok = false;
       try {
-        ok = await loadUserDirectory();
+        ok = await loadUserDirectory({ recheck: true });
       } catch {
         ok = false;
       }
       if (!alive) return;
       if (!ok) {
+        setUsers(getUserDirectory());
         setDirState('failed');
         return;
       }
@@ -95,12 +107,18 @@ export function useCoHostPicker(opts: {
     // load 已自行處理拒絕；保留最後防線，避免事件外未處理拒絕。
     load().catch(() => undefined);
     return () => { alive = false; };
-  }, [opts.enabled, armed]);
+  }, [opts.enabled, armed, attempt]);
 
   const setQuery = (q: string): void => {
     setQueryState(q);
     setVerifyFailed(false);
-    if (q.trim()) setArmed(true);
+    if (!q.trim()) return;
+    if (!armed) setArmed(true);
+    else if (dirState === 'failed') setAttempt(value => value + 1);
+  };
+
+  const onFocus = (): void => {
+    if (armed) setAttempt(value => value + 1);
   };
 
   const pick = async (rawUid: string): Promise<boolean> => {
@@ -188,6 +206,9 @@ export function useCoHostPicker(opts: {
     setQuery,
     suggestions,
     dirState,
+    limited: isDirectoryLimited(viewer),
+    truncated: isDirectoryCapped(),
+    onFocus,
     picked,
     pick,
     unpick,

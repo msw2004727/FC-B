@@ -13,6 +13,14 @@ import {
   type DirectoryUser,
   type DirectoryVerification,
 } from '../../data/user-directory';
+import {
+  directoryHintText,
+  directoryLoadFailedText,
+  directoryNoMatchText,
+  directoryTruncatedText,
+  isDirectoryCapped,
+  isDirectoryLimited,
+} from '../../data/directory-scope-text';
 import type { DelegateChip, DelegatePickerView } from './form-types';
 
 // 照 A `_eventCreateDelegateTimeoutMs: 12000`（event-create.js:27）。
@@ -47,7 +55,8 @@ export function useDelegatePicker(input: {
   const open = useRef(false);
   // 照 A _searchDelegates：只有無結果時顯示目錄狀態。
   const dropdownStatus = useRef('');
-  const focusedOnce = useRef(false);
+  /** 已選者的層級（膠囊顏色）；不靠名單，名單受限或清掉仍保留。 */
+  const roles = useRef(new Map<string, string>());
   const blurTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const cancellations = useRef(new Set<() => void>());
   const identity = JSON.stringify([
@@ -88,7 +97,7 @@ export function useDelegatePicker(input: {
     query.current = '';
     results.current = [];
     open.current = false;
-    focusedOnce.current = false;
+    roles.current = new Map();
     clearBlur();
     cancelVerifications();
   }
@@ -103,7 +112,10 @@ export function useDelegatePicker(input: {
       [latest.current.viewer.uid ?? '', ...selected.current.map(item => item.uid)],
     ).map(user => ({ uid: user.uid, name: directoryName(user), role: user.role || 'user' }));
 
-  const search = async (force: boolean): Promise<void> => {
+  const noMatchText = (): string =>
+    isDirectoryLimited(latest.current.viewer) ? directoryNoMatchText() : '找不到符合的用戶';
+
+  const search = async (options: { force?: boolean; recheck?: boolean } = {}): Promise<void> => {
     const requestSession = session.current;
     const requestSeq = ++searchSeq.current;
     const requestedQuery = query.current.trim().toLowerCase();
@@ -125,7 +137,7 @@ export function useDelegatePicker(input: {
 
     let directoryReady = false;
     try {
-      directoryReady = await loadUserDirectory({ force });
+      directoryReady = await loadUserDirectory(options);
     } catch {
       // 照 A _searchDelegates；載入失敗仍保留可用的快取結果。
       directoryReady = false;
@@ -142,8 +154,8 @@ export function useDelegatePicker(input: {
     open.current = Boolean(requestedQuery) && selected.current.length < 3;
     dropdownStatus.current = requestedQuery && results.current.length === 0
       ? directoryReady
-        ? '找不到符合的用戶'
-        : '用戶資料載入失敗，請稍後重試'
+        ? noMatchText()
+        : directoryLoadFailedText()
       : '';
     render();
   };
@@ -174,6 +186,23 @@ export function useDelegatePicker(input: {
     };
   }, []);
 
+  // 已選者不在名單裡時補查一次層級；失敗不提示、不移除。
+  const fillRoles = async (requestSession: number): Promise<void> => {
+    if (!alive.current || session.current !== requestSession) return;
+    const directory = getUserDirectory();
+    const missing: string[] = [];
+    for (const item of selected.current) {
+      const found = directory.find(user => user.uid === item.uid);
+      if (found) roles.current.set(item.uid, found.role);
+      else missing.push(item.uid);
+    }
+    if (missing.length === 0) return;
+    const verification = await verifyUserDirectorySelection(missing);
+    if (!alive.current || session.current !== requestSession) return;
+    for (const user of verification.users) roles.current.set(user.uid, user.role);
+    render();
+  };
+
   const reset = (initial: DelegationEntry[]): void => {
     if (!alive.current) return;
     session.current += 1;
@@ -191,12 +220,14 @@ export function useDelegatePicker(input: {
     query.current = '';
     results.current = [];
     open.current = false;
-    focusedOnce.current = false;
+    roles.current = new Map();
     render();
     if (permitted()) {
-      // 照 A _initDelegateSearch，開表單先強制更新目錄；之後首次 focus 不再重複 force（Gemini 審 P3）。
-      focusedOnce.current = true;
-      search(true).catch(() => undefined);
+      // 照 A _initDelegateSearch，開表單先強制更新目錄；之後 focus 只確認範圍。
+      const requestSession = session.current;
+      search({ force: true })
+        .then(() => fillRoles(requestSession))
+        .catch(() => undefined);
     }
   };
 
@@ -244,6 +275,7 @@ export function useDelegatePicker(input: {
       || selected.current.some(item => item.uid === uid)
     ) return;
     selected.current = [...selected.current, { uid, name: directoryName(match) }];
+    roles.current.set(uid, match.role);
     searchSeq.current += 1;
     query.current = '';
     results.current = [];
@@ -324,6 +356,7 @@ export function useDelegatePicker(input: {
       };
     }
 
+    for (const user of verification.users) roles.current.set(user.uid, user.role);
     selected.current = requestedUids.map(uid => ({
       uid,
       name: directoryName(fresh.get(uid)!),
@@ -342,7 +375,7 @@ export function useDelegatePicker(input: {
     view: {
       chips: selected.current.map(item => ({
         ...item,
-        role: directory.find(user => user.uid === item.uid)?.role || 'user',
+        role: roles.current.get(item.uid) || directory.find(user => user.uid === item.uid)?.role || 'user',
       })),
       canManage,
       query: query.current,
@@ -350,13 +383,19 @@ export function useDelegatePicker(input: {
       dropdownOpen: canManage && open.current && selected.current.length < 3,
       dropdownStatus: canManage && open.current && selected.current.length < 3
         && results.current.length === 0
-        ? dropdownStatus.current || '找不到符合的用戶'
+        ? dropdownStatus.current || noMatchText()
+        : '',
+      truncatedNote: canManage && open.current && selected.current.length < 3
+        && query.current.trim() && isDirectoryCapped()
+        ? directoryTruncatedText()
         : '',
       placeholder: !canManage
         ? lt('無權設定委託人', '無權設定委託人')
         : selected.current.length >= 3
           ? lt('已達上限 3 人', '已達上限 3 人')
-          : lt('搜尋用戶...', '搜尋用戶...'),
+          : isDirectoryLimited(latest.current.viewer)
+            ? directoryHintText()
+            : lt('搜尋用戶...', '搜尋用戶...'),
       inputDisabled: !canManage || selected.current.length >= 3,
       onQuery(value) {
         if (!alive.current || !permitted() || selected.current.length >= 3) return;
@@ -368,14 +407,12 @@ export function useDelegatePicker(input: {
           render();
           return;
         }
-        search(getUserDirectory().length === 0).catch(() => undefined);
+        search().catch(() => undefined);
       },
       onFocus() {
         if (!alive.current || !permitted() || selected.current.length >= 3) return;
         clearBlur();
-        const force = !focusedOnce.current || getUserDirectory().length === 0;
-        focusedOnce.current = true;
-        search(force).catch(() => undefined);
+        search({ recheck: true }).catch(() => undefined);
       },
       onPick(uid) {
         pick(uid).catch(() => {

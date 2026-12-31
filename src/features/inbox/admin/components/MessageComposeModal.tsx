@@ -27,6 +27,14 @@ import {
   verifyUserDirectorySelection,
   type DirectoryUser,
 } from '@/features/events/data/user-directory';
+import {
+  directoryHintText,
+  directoryLoadFailedText,
+  directoryNoMatchText,
+  directoryTruncatedText,
+  isDirectoryCapped,
+  isDirectoryLimited,
+} from '@/features/events/data/directory-scope-text';
 
 import {
   MSG_BODY_MAX,
@@ -51,6 +59,7 @@ import { FRIENDS_ENABLED } from '@/core/hidden-features';
 import { FriendMark } from '@/ui/FriendMark';
 
 const DROPDOWN_ITEM_HINT = 'padding:.4rem .6rem;font-size:.78rem;color:var(--text-muted)';
+const USER_HINT_STYLE = 'padding:.4rem .6rem;font-size:.8rem;color:#e5e7eb';
 const RESULT_STYLE = 'font-size:.75rem;margin-top:.2rem;color:var(--text-muted)';
 
 type Dropdown =
@@ -61,6 +70,7 @@ type Dropdown =
 
 export interface ComposeViewer extends MessageViewer {
   displayName: string | null;
+  permissionSources?: { disabledCodes?: readonly string[] | null };
 }
 
 export interface MessageComposeModalProps {
@@ -101,6 +111,8 @@ export function MessageComposeModal(props: MessageComposeModalProps): JSX.Elemen
   const [matchedTeam, setMatchedTeam] = useState<{ id: string; name: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const sendRing = useActionRingControl();
+  /** 名單範圍在模組層，載入完要重畫灰字。 */
+  const [, setDirectoryTick] = useState(0);
 
   const userSeq = useRef(0);
   const teamSeq = useRef(0);
@@ -113,6 +125,8 @@ export function MessageComposeModal(props: MessageComposeModalProps): JSX.Elemen
   userQueryRef.current = userQuery;
   const teamQueryRef = useRef(teamQuery);
   teamQueryRef.current = teamQuery;
+  const userDropdownRef = useRef(userDropdown);
+  userDropdownRef.current = userDropdown;
 
   useEffect(() => {
     alive.current = true;
@@ -178,6 +192,17 @@ export function MessageComposeModal(props: MessageComposeModalProps): JSX.Elemen
       renderUserMatches(raw, q, true, !ready && !hasMatch);
     }
     if (loadError) throw loadError;
+  }
+
+  async function onUserFocus(): Promise<void> {
+    const seq = userSeq.current;
+    const ready = await loadUserDirectory({ recheck: true });
+    if (!alive.current) return;
+    setDirectoryTick((value) => value + 1);
+    const raw = userQueryRef.current.trim();
+    if (seq !== userSeq.current || !raw || targetRef.current !== 'individual' || userDropdownRef.current.kind === 'closed') return;
+    const q = raw.toLowerCase();
+    renderUserMatches(raw, q, true, !ready && matchUsers(getUserDirectory(), q, canViewRawUid).length === 0);
   }
 
   async function selectUser(uid: string): Promise<void> {
@@ -342,11 +367,21 @@ export function MessageComposeModal(props: MessageComposeModalProps): JSX.Elemen
     }
   }
 
+  function userHintText(textKey: string): string {
+    if (textKey === 'userLoadFailed') return directoryLoadFailedText();
+    if (textKey === 'noUser' && isDirectoryLimited(props.viewer)) return directoryNoMatchText();
+    return t(`inbox.admin.compose.${textKey}`);
+  }
+
   function renderDropdown(dropdown: Dropdown, id: string): JSX.Element {
     const open = dropdown.kind !== 'closed';
     return (
       <div id={id} class={`ce-delegate-dropdown${open ? ' open' : ''}`}>
-        {dropdown.kind === 'hint' ? <div style={DROPDOWN_ITEM_HINT}>{t(`inbox.admin.compose.${dropdown.textKey}`)}</div> : null}
+        {dropdown.kind === 'hint'
+          ? id === 'msg-user-dropdown'
+            ? <div style={USER_HINT_STYLE}>{userHintText(dropdown.textKey)}</div>
+            : <div style={DROPDOWN_ITEM_HINT}>{t(`inbox.admin.compose.${dropdown.textKey}`)}</div>
+          : null}
         {dropdown.kind === 'users'
           ? dropdown.users.map((u) => (
             <div
@@ -385,6 +420,9 @@ export function MessageComposeModal(props: MessageComposeModalProps): JSX.Elemen
               </span>
             </div>
           ))
+          : null}
+        {open && id === 'msg-user-dropdown' && userQuery.trim() && isDirectoryCapped()
+          ? <div style={USER_HINT_STYLE}>{directoryTruncatedText()}</div>
           : null}
       </div>
     );
@@ -448,9 +486,15 @@ export function MessageComposeModal(props: MessageComposeModalProps): JSX.Elemen
             <input
               type="text"
               id="msg-individual-target"
-              placeholder={t('inbox.admin.compose.individualPlaceholder')}
+              placeholder={isDirectoryLimited(props.viewer) ? directoryHintText() : t('inbox.admin.compose.individualPlaceholder')}
               autocomplete="off"
               value={userQuery}
+              onFocus={() => {
+                void onUserFocus().catch((err: unknown) => {
+                  // eslint-disable-next-line no-console
+                  console.warn('[MessageAdmin] user directory load failed:', err);
+                });
+              }}
               onInput={(e) => {
                 void onUserInput(e.currentTarget.value).catch((err: unknown) => {
                   // eslint-disable-next-line no-console

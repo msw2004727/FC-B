@@ -17,6 +17,8 @@ import { useStaffPicker } from './use-team-staff-picker';
 import type { StaffPickerApi } from './use-team-staff-picker';
 
 vi.mock('@/features/events/data/user-directory', () => ({
+  getUserDirectoryScope: vi.fn(() => null),
+  isUserDirectoryTruncated: vi.fn(() => false),
   getUserDirectory: vi.fn(),
   loadUserDirectory: vi.fn(),
   searchUserDirectory: vi.fn(),
@@ -176,7 +178,7 @@ describe('useStaffPicker', () => {
     await flush();
     expect(toast.show).toHaveBeenCalledTimes(1);
     expect(toast.show).toHaveBeenCalledWith({
-      message: '用戶資料載入失敗；表單仍可編輯，若搜尋不到請關閉後重試',
+      message: '資料載入失敗，請重試',
       tone: 'error',
     });
     act(() => api.setQuery('cached'));

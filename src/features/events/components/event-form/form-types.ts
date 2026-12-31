@@ -30,6 +30,8 @@ export interface DelegatePickerView {
   dropdownOpen: boolean;
   /** 照 A _searchDelegates：載入／空結果／失敗文字；空字串表示不顯示。 */
   dropdownStatus: string;
+  /** 下拉最下方的名單上限提示；空字串或省略表示不顯示。 */
+  truncatedNote?: string;
   /** A 的三種 placeholder：「搜尋用戶...」「已達上限 3 人」「無權設定委託人」。 */
   placeholder: string;
   inputDisabled: boolean;

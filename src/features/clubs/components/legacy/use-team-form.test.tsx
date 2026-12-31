@@ -7,6 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ImageCropperProps } from '@/features/events/components/event-form/ImageCropper';
 import {
   getUserDirectory,
+  getUserDirectoryScope,
+  isUserDirectoryTruncated,
   loadUserDirectory,
   searchUserDirectory,
   verifyUserDirectorySelection,
@@ -30,6 +32,8 @@ import type { TeamFormApi, TeamFormProps } from './use-team-form';
 const cropper = vi.hoisted(() => ({ props: null as ImageCropperProps | null }));
 
 vi.mock('@/features/events/data/user-directory', () => ({
+  getUserDirectoryScope: vi.fn(),
+  isUserDirectoryTruncated: vi.fn(),
   getUserDirectory: vi.fn(),
   loadUserDirectory: vi.fn(),
   searchUserDirectory: vi.fn(),
@@ -966,5 +970,102 @@ describe('useTeamForm', () => {
       message: '俱樂部建立成功！', tone: 'success',
     });
     expect(api.busy).toBe(false);
+  });
+});
+
+describe('俱樂部幹部：找人範圍', () => {
+  const chair = { uid: 'me', displayName: '主席', hasPermission: (code: string) => code === 'team.assign_coach' };
+  const editProps = (viewer: TeamFormProps['viewer'], team: Record<string, unknown> = {}) =>
+    props({ mode: 'edit', viewer, team: { id: 't1', captainUid: 'me', ...team } as never });
+  const members = [
+    { uid: 'member', name: '非好友成員' },
+    { uid: 'old', name: '既有經理', role: 'admin', stealth: true },
+    { uid: 'gone', name: '停權成員', isRestricted: true },
+  ];
+  const search = async (text: string): Promise<string[]> => {
+    act(() => api.leaders.picker.setQuery(text));
+    await flush();
+    return api.leaders.picker.suggestions.map(item => item.uid);
+  };
+
+  beforeEach(() => {
+    vi.mocked(getUserDirectory).mockReturnValue([user('friend', '好友')]);
+    vi.mocked(getUserDirectoryScope).mockReturnValue('connections');
+    vi.mocked(loadTeamMembers).mockResolvedValue(members);
+  });
+
+  it('主席選得到非好友成員，灰字維持原提示', async () => {
+    render(<Harness {...editProps(chair)} />);
+    await flush();
+    expect(await search('成員')).toEqual(['member']);
+    expect(await search('好友')).toEqual(['member']);
+    await act(async () => { await api.leaders.add('member'); });
+    expect(api.values.leaders.map(item => item.uid)).toEqual(['member']);
+    expect(api.staffHint).toBe('搜尋用戶...');
+  });
+
+  it('管理全部者受限：編輯可選成員與好友，隱身管理員層級當一般', async () => {
+    render(<Harness {...editProps(ADMIN_CREATOR)} />);
+    await flush();
+    await flush();
+    expect(loadTeamMembers).toHaveBeenCalledTimes(1);
+    expect(await search('好友')).toEqual(['friend', 'member']);
+    expect(await search('停權')).toEqual([]);
+    await search('既有');
+    expect(api.leaders.picker.suggestions[0]).toMatchObject({ uid: 'old', role: 'user' });
+    expect(api.staffHint).toBe('可搜尋俱樂部成員、已關注與好友');
+  });
+
+  it('管理全部者受限：建立用共用灰字，不讀成員', async () => {
+    render(<Harness {...props({ viewer: ADMIN_CREATOR })} />);
+    await flush();
+    expect(api.staffHint).toBe('僅能搜尋已關注與好友的用戶...');
+    expect(loadTeamMembers).not.toHaveBeenCalled();
+  });
+
+  it('可看全部時管理全部者不多讀成員', async () => {
+    vi.mocked(getUserDirectoryScope).mockReturnValue('all');
+    render(<Harness {...editProps(ADMIN_CREATOR)} />);
+    await flush();
+    await flush();
+    expect(loadTeamMembers).not.toHaveBeenCalled();
+    expect(api.staffHint).toBe('搜尋用戶...');
+  });
+
+  it('成員比名錄晚回來：既有幹部名字再帶入一次，不蓋掉改過的欄位', async () => {
+    const late = deferred<typeof members>();
+    vi.mocked(loadTeamMembers).mockReturnValue(late.promise);
+    render(<Harness {...editProps(chair, { leaderUids: ['old'], leaderNames: [], coachUids: ['member'] })} />);
+    await flush();
+    expect(api.values.leaders).toEqual([{ uid: 'old', name: '' }]);
+    act(() => api.coaches.remove('uid:member'));
+    await act(async () => { late.resolve(members); });
+    expect(api.values.leaders).toEqual([{ uid: 'old', name: '既有經理' }]);
+    expect(api.values.coaches).toEqual([]);
+    expect(api.values.unresolvedLeaderNames).toEqual([]);
+  });
+
+  it('載入失敗用共用文字提示，focus 搜尋欄重試', async () => {
+    vi.mocked(loadUserDirectory).mockResolvedValue(false);
+    render(<Harness {...props({ viewer: ADMIN_CREATOR })} />);
+    await flush();
+    expect(toast.show).toHaveBeenCalledWith({ message: '資料載入失敗，請重試', tone: 'error' });
+    vi.mocked(loadUserDirectory).mockResolvedValue(true);
+    await act(async () => { api.leaders.picker.onFocus?.(); });
+    await flush();
+    expect(loadUserDirectory).toHaveBeenLastCalledWith({ recheck: true });
+    expect(await search('好友')).toEqual(['friend']);
+    expect(toast.show).toHaveBeenCalledTimes(1);
+  });
+
+  it('超過上限只在可找非成員時顯示', async () => {
+    vi.mocked(isUserDirectoryTruncated).mockReturnValue(true);
+    render(<Harness {...props({ viewer: ADMIN_CREATOR })} />);
+    await flush();
+    expect(api.staffTruncatedNote).toBe('只列出前 500 位');
+    cleanup();
+    render(<Harness {...editProps(chair)} />);
+    await flush();
+    expect(api.staffTruncatedNote).toBe('');
   });
 });

@@ -351,7 +351,7 @@ export default function AdminMessagesPage(): JSX.Element {
         {detailMessage ? <MessageDetailModal message={detailMessage} onClose={() => setModal({ kind: 'none' })} /> : null}
         {modal.kind === 'compose' ? (
           <MessageComposeModal
-            viewer={{ uid: viewer.uid, role: viewer.role, displayName: viewer.displayName, hasPermission: viewer.hasPermission }}
+            viewer={{ uid: viewer.uid, role: viewer.role, displayName: viewer.displayName, hasPermission: viewer.hasPermission, permissionSources: viewer.permissionSources }}
             onClose={() => setModal({ kind: 'none' })}
             onSaved={onSaved}
           />

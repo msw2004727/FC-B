@@ -1,11 +1,14 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import {
   getUserDirectory,
+  getUserDirectoryScope,
   loadUserDirectory,
   searchUserDirectory,
   verifyUserDirectorySelection,
 } from '@/features/events/data/user-directory';
 import type { DirectoryUser } from '@/features/events/data/user-directory';
+import type { MemberSearchScope } from '@/features/profile/data/member-search-scope';
+import { directoryLoadFailedText } from '@/features/events/data/directory-scope-text';
 import { toast } from '@/ui/Toast';
 
 export interface StaffPickerApi {
@@ -14,6 +17,8 @@ export interface StaffPickerApi {
   suggestions: DirectoryUser[];
   pick(uid: string): Promise<{ uid: string; name: string } | null>;
   verifying: boolean;
+  /** 搜尋欄取得焦點：重新確認名單範圍，載入失敗時重試。 */
+  onFocus?(): void;
 }
 
 interface StaffPickerOptions {
@@ -21,6 +26,17 @@ interface StaffPickerOptions {
   enabled: boolean;
   /** T-090：有值時只能從這些 UID 中選（自建俱樂部只能選現有成員）；null／未給＝不限。 */
   allowUids?: readonly string[] | null;
+  /** 名錄以外的候選（已載入的俱樂部成員）；同一人以名錄那筆為準。 */
+  extraUsers?: readonly DirectoryUser[];
+}
+
+export function mergeStaffUsers(
+  users: readonly DirectoryUser[],
+  extra: readonly DirectoryUser[],
+): readonly DirectoryUser[] {
+  if (extra.length === 0) return users;
+  const known = new Set(users.map(user => user.uid));
+  return [...users, ...extra.filter(user => !known.has(user.uid))];
 }
 
 /**
@@ -31,47 +47,62 @@ export interface StaffDirectoryScope {
   active: boolean;
   users: readonly DirectoryUser[];
   ready: boolean;
+  /** 最近一次成功載入的名單範圍。 */
+  listScope: MemberSearchScope | null;
+  failed: boolean;
+  /** silent：打字時的重試，失敗不重複跳提示。 */
+  refresh(silent?: boolean): void;
 }
+
+/** 每個 scope 的第一次載入；不放進公開型別。 */
+const initialLoads = new WeakMap<StaffDirectoryScope, () => Promise<void>>();
 
 export function useStaffDirectory(
   enabled: boolean,
   identity: string,
 ): StaffDirectoryScope {
-  const scope = useMemo<StaffDirectoryScope>(() => ({
-    active: false,
-    users: enabled ? getUserDirectory() : [],
-    ready: false,
-  }), [enabled, identity]);
   const [, redraw] = useState(0);
+  const scope = useMemo<StaffDirectoryScope>(() => {
+    let loading = false;
+    const value: StaffDirectoryScope = {
+      active: false,
+      users: enabled ? getUserDirectory() : [],
+      ready: false,
+      listScope: null,
+      failed: false,
+      refresh(silent) {
+        if (!value.active || loading) return;
+        // load 已自行處理 loader 的拒絕；保留最後防線，避免事件外未處理拒絕。
+        run({ recheck: true }, silent).catch(() => undefined);
+      },
+    };
+    const run = async (options?: { recheck: boolean }, silent?: boolean): Promise<void> => {
+      loading = true;
+      let loaded = false;
+      try {
+        loaded = await (options ? loadUserDirectory(options) : loadUserDirectory());
+      } catch {
+        loaded = false;
+      }
+      loading = false;
+      if (!value.active) return;
+      value.users = getUserDirectory();
+      value.ready = true;
+      value.failed = !loaded;
+      if (loaded) value.listScope = getUserDirectoryScope() ?? null;
+      else if (!silent) toast.show({ message: directoryLoadFailedText(), tone: 'error' });
+      redraw(count => count + 1);
+    };
+    initialLoads.set(value, () => run());
+    return value;
+  }, [enabled, identity]);
 
   useLayoutEffect(() => {
     scope.active = enabled;
     if (!enabled) return;
-
-    let current = true;
-    const load = async (): Promise<void> => {
-      let loaded = false;
-      try {
-        loaded = await loadUserDirectory();
-      } catch {
-        loaded = false;
-      }
-      if (!current || !scope.active) return;
-      scope.users = getUserDirectory();
-      scope.ready = true;
-      if (!loaded) {
-        toast.show({
-          message: '用戶資料載入失敗；表單仍可編輯，若搜尋不到請關閉後重試',
-          tone: 'error',
-        });
-      }
-      redraw(value => value + 1);
-    };
-    // load 已自行處理 loader 的拒絕；保留最後防線，避免事件外未處理拒絕。
-    load().catch(() => undefined);
+    initialLoads.get(scope)?.().catch(() => undefined);
 
     return () => {
-      current = false;
       scope.active = false;
     };
   }, [enabled, scope]);
@@ -103,7 +134,9 @@ export function useScopedStaffPicker(
   }, [scope, opts.enabled]);
 
   const setQuery = (value: string): void => {
-    if (mounted.current && scope.active) setQueryState(value);
+    if (!mounted.current || !scope.active) return;
+    setQueryState(value);
+    if (value.trim() && scope.failed) scope.refresh(true);
   };
 
   const pick = async (rawUid: string): Promise<{ uid: string; name: string } | null> => {
@@ -155,7 +188,7 @@ export function useScopedStaffPicker(
   // B searchUserDirectory 另比對 displayName，比 A 寬；先依 A 過濾，
   // 再交由 B 截取前五筆，避免 displayName-only 命中吃掉五筆名額。
   const allowUids = opts.allowUids;
-  const candidates = scope.users.filter(user =>
+  const candidates = mergeStaffUsers(scope.users, opts.extraUsers ?? []).filter(user =>
     (!allowUids || allowUids.includes(user.uid))
     && (user.name.toLowerCase().includes(normalizedQuery)
       || user.uid.toLowerCase().includes(normalizedQuery)
@@ -171,6 +204,7 @@ export function useScopedStaffPicker(
       : [],
     pick,
     verifying,
+    onFocus: () => scope.refresh(),
   };
 }
 

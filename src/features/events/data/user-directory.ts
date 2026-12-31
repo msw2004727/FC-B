@@ -2,6 +2,8 @@ import { FRIENDS_ENABLED } from '@/core/hidden-features';
 import { sortByFriendRank } from '@/core/friend-rank';
 import { getCurrentUser } from '@/data/auth';
 import { callFn } from '@/data/callables';
+import { readMemberSearchScope, type MemberSearchScope } from '@/features/profile/data/member-search-scope';
+import { getSettledViewerRole } from '@/features/profile/data/viewer';
 
 export interface DirectoryUser {
   uid: string;
@@ -24,16 +26,31 @@ let loaded = false;
 let cache: DirectoryUser[] = [];
 /** 照 A `_userDirectoryLoadPromise`＋`_userDirectoryLoadUid`：同一登入者的進行中請求共用。 */
 let pending: { uid: string; promise: Promise<boolean> } | null = null;
+/** 目前名單的範圍、是否超過上限、載入時的層級。 */
+let cacheScope: MemberSearchScope | null = null;
+let cacheTruncated = false;
+let cacheRole: string | null = null;
+/** 進行中的開關確認；回 true＝確認過目前名單仍可用。 */
+let scopeCheck: { uid: string; promise: Promise<boolean> } | null = null;
+
+/** 清掉名單；清空前發出的請求回來一律丟棄。 */
+function clearDirectory(): void {
+  generation += 1;
+  loaded = false;
+  cache = [];
+  pending = null;
+  cacheScope = null;
+  cacheTruncated = false;
+  cacheRole = null;
+}
 
 /** 照 A getAuthUser；切換帳號即隔離目錄。 */
 async function currentOwner(): Promise<string> {
   const uid = String((await getCurrentUser())?.uid || '').trim();
   if (uid !== ownerUid) {
     ownerUid = uid;
-    generation += 1;
-    loaded = false;
-    cache = [];
-    pending = null;
+    scopeCheck = null;
+    clearDirectory();
   }
   return uid;
 }
@@ -67,8 +84,51 @@ export function getUserDirectory(): readonly DirectoryUser[] {
   return cache;
 }
 
-/** 照 A ensureUserDirectoryReady；同一登入者併發呼叫共用同一個進行中請求。 */
-export async function loadUserDirectory(options: { force?: boolean } = {}): Promise<boolean> {
+export function getUserDirectoryScope(): MemberSearchScope | null {
+  return cacheScope;
+}
+
+export function isUserDirectoryTruncated(): boolean {
+  return cacheTruncated;
+}
+
+/** 層級或開關和名單載入時不同就清空；同時多次只讀一次。 */
+function checkScope(uid: string): Promise<boolean> {
+  if (scopeCheck && scopeCheck.uid === uid) return scopeCheck.promise;
+  const checkGeneration = generation;
+  const role = getSettledViewerRole(uid);
+  const run = (async (): Promise<boolean> => {
+    if (!role || role !== cacheRole) {
+      clearDirectory();
+      return false;
+    }
+    let next: MemberSearchScope | null = null;
+    try {
+      next = await readMemberSearchScope(role);
+    } catch {
+      next = null;
+    }
+    if (generation !== checkGeneration) return false;
+    if (next === cacheScope) return true;
+    clearDirectory();
+    return false;
+  })();
+  const entry = { uid, promise: run };
+  scopeCheck = entry;
+  const done = (): void => {
+    if (scopeCheck === entry) scopeCheck = null;
+  };
+  run.then(done, done);
+  return run;
+}
+
+/**
+ * 照 A ensureUserDirectoryReady；同一登入者併發呼叫共用同一個進行中請求。
+ * recheck：名單已載入時先確認層級與開關，不同就重抓。
+ */
+export async function loadUserDirectory(
+  options: { force?: boolean; recheck?: boolean } = {},
+): Promise<boolean> {
   const uid = await currentOwner();
   if (!uid) return false;
   // 找人好友優先：和名錄平行讀自己的好友 graph（工作階段 1 讀）；讀不到就照原排序。
@@ -79,21 +139,36 @@ export async function loadUserDirectory(options: { force?: boolean } = {}): Prom
         () => undefined,
       )
     : null;
+  let confirmed = false;
+  if (options.recheck && loaded) confirmed = await checkScope(uid);
+  else if (scopeCheck && scopeCheck.uid === uid) await scopeCheck.promise;
   if (pending && pending.uid === uid) return pending.promise;
   if (!options.force && loaded) return true;
   const requestGeneration = generation;
+  const requestRole = getSettledViewerRole(uid);
+
+  // 失敗後下次一定重新請求；沒確認過仍可看全部的舊名單不沿用。
+  const failed = (): boolean => {
+    if (generation !== requestGeneration) return false;
+    if (cacheScope === 'all' && !confirmed) clearDirectory();
+    else loaded = false;
+    return false;
+  };
 
   const request = (async (): Promise<boolean> => {
     try {
       const response = await callFn('listUserDirectory', {});
       if ((await currentOwner()) !== uid || generation !== requestGeneration) return false;
-      if (!Array.isArray(response?.users)) return false;
+      if (!Array.isArray(response?.users) || response.scopeUnavailable) return failed();
       cache = normalize(response.users);
+      cacheScope = response.scope === 'connections' ? 'connections' : 'all';
+      cacheTruncated = response.truncated === true;
+      cacheRole = requestRole;
       loaded = true;
       if (graphReady) await Promise.race([graphReady, new Promise((resolve) => setTimeout(resolve, 1500))]);
       return true;
     } catch {
-      return false;
+      return failed();
     }
   })();
 
@@ -149,7 +224,9 @@ export async function verifyUserDirectorySelection(
     const users = normalize(rawUsers);
     if (users.length !== rawUsers.length) return fail('invalid-response');
     const returnedSet = new Set(users.map(user => user.uid));
-    cache = [...cache.filter(user => !requestedSet.has(user.uid)), ...users];
+    // 只更新原本就在名單裡的人；確認不會讓其他人變成搜得到。
+    const known = new Set(cache.map(user => user.uid));
+    cache = [...cache.filter(user => !requestedSet.has(user.uid)), ...users.filter(user => known.has(user.uid))];
     const missingUids = requested.filter(value => !returnedSet.has(value));
     return {
       ok: missingUids.length === 0,

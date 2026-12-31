@@ -23,6 +23,8 @@ import { competitionRoutes } from '../index';
 
 // 共同主辦面板內部 user-directory 用這個替身；測試不連任何後端。
 vi.mock('@/features/events/data/user-directory', () => ({
+  getUserDirectoryScope: vi.fn(() => null),
+  isUserDirectoryTruncated: vi.fn(() => false),
   loadUserDirectory: vi.fn(async () => true),
   getUserDirectory: vi.fn(() => [{ uid: 'uid_new', name: '新朋友', displayName: '新朋友', pictureUrl: '', role: 'user' }]),
   searchUserDirectory: vi.fn((users: { uid: string; name: string }[], q: string, ex: string[]) => users.filter((u) => !ex.includes(u.uid) && u.name.includes(q)).slice(0, 5)),
