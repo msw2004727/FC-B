@@ -57,6 +57,29 @@ describe('名錄範圍', () => {
     expect(directory.isUserDirectoryTruncated()).toBe(true);
   });
 
+  it('受限名單在同次開啟期間共用：打字與換欄位都不重抓', async () => {
+    mocks.read.mockResolvedValue('connections');
+    mocks.callFn.mockResolvedValue(connections('friend'));
+    await Promise.all([directory.loadUserDirectory(), directory.loadUserDirectory()]);
+    for (let field = 0; field < 3; field += 1) {
+      expect(await directory.loadUserDirectory({ recheck: true })).toBe(true);
+      for (let key = 0; key < 4; key += 1) expect(await directory.loadUserDirectory()).toBe(true);
+    }
+    expect(mocks.callFn).toHaveBeenCalledTimes(1);
+    expect(mocks.read).toHaveBeenCalledTimes(3);
+    expect(listed()).toEqual(['friend']);
+  });
+
+  it('開關重新打開後，受限名單清掉改抓全部', async () => {
+    mocks.callFn.mockResolvedValueOnce(connections('friend'));
+    await directory.loadUserDirectory();
+    mocks.read.mockResolvedValue('all');
+    mocks.callFn.mockResolvedValueOnce(all('friend', 'other'));
+    expect(await directory.loadUserDirectory({ recheck: true })).toBe(true);
+    expect(listed()).toEqual(['friend', 'other']);
+    expect(directory.getUserDirectoryScope()).toBe('all');
+  });
+
   it('改變後重抓失敗不留舊名單；開關讀失敗也清空重抓', async () => {
     mocks.callFn.mockResolvedValueOnce(all('a', 'stranger'));
     await directory.loadUserDirectory();
