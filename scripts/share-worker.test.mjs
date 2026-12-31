@@ -74,10 +74,27 @@ describe('_worker.js 分享預覽代理', () => {
     const before = html.split('\n');
     const changed = (await res.text()).split('\n').filter((line, i) => line !== before[i]).map((line) => line.trim());
     expect(changed).toEqual([
+      '<meta property="og:description" content="2027/01/09 08:00~10:00 · 示範球場">',
       '<meta property="og:image" content="https://toosterx.com/assets/og/share/07.jpg">',
       '<meta property="og:url" content="https://toosterx.com/event-share/ce_sample?v=20260707&amp;card=07">',
+      '<meta name="twitter:description" content="2027/01/09 08:00~10:00 · 示範球場">',
       '<meta name="twitter:image" content="https://toosterx.com/assets/og/share/07.jpg">',
     ]);
+  });
+
+  it('預覽說明只拿掉最後的人數；沒帶 card 也一樣，標題與地點裡的類似文字不動', async () => {
+    const get = async (title, description) => {
+      const page = `<title>${title}</title><meta property="og:title" content="${title}"><meta property="og:description" content="${description}">`;
+      vi.stubGlobal('fetch', vi.fn(async () => new Response(page, { status: 200 })));
+      cacheStore.clear();
+      const text = await (await worker.fetch(new Request('https://toosterx.com/event-share/ce_1?v=1'), makeEnv(), makeCtx())).text();
+      expect(text).toContain(`<meta property="og:title" content="${title}">`);
+      return text.match(/og:description" content="([^"]*)"/)[1];
+    };
+    expect(await get('友誼賽 · 5/5 人', '今天 · 球場 · 12/20 人')).toBe('今天 · 球場');
+    expect(await get('a', '今天 · 3/3 人制球場 · 0/8 人')).toBe('今天 · 3/3 人制球場');
+    expect(await get('a', '今天 · 球場')).toBe('今天 · 球場');
+    expect(await get('a', '在 ToosterX Hub 上瀏覽並報名運動活動')).toBe('在 ToosterX Hub 上瀏覽並報名運動活動');
   });
 
   it('?card= 遇到上游失敗照原樣回，不快取', async () => {
