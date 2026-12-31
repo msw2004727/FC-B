@@ -97,6 +97,23 @@ describe('_worker.js 分享預覽代理', () => {
     expect(await get('a', '在 ToosterX Hub 上瀏覽並報名運動活動')).toBe('在 ToosterX Hub 上瀏覽並報名運動活動');
   });
 
+  it('改寫後不留舊的 Content-Length；上游失敗與 HEAD 都照原樣', async () => {
+    const html = readFileSync(new URL('./fixtures/event-share-og.html', import.meta.url), 'utf8');
+    const length = String(new TextEncoder().encode(html).length);
+    const run = async (method, status) => {
+      vi.stubGlobal('fetch', vi.fn(async () => new Response(method === 'HEAD' ? null : html, { status, headers: { 'Content-Length': length } })));
+      cacheStore.clear();
+      return worker.fetch(new Request('https://toosterx.com/event-share/ce_sample?card=07', { method }), makeEnv(), makeCtx());
+    };
+    const ok = await run('GET', 200);
+    expect(ok.headers.get('Content-Length')).toBeNull();
+    expect(await ok.text()).not.toBe(html);
+    const failed = await run('GET', 500);
+    expect(failed.headers.get('Content-Length')).toBe(length);
+    expect(await failed.text()).toBe(html);
+    expect((await run('HEAD', 200)).headers.get('Content-Length')).toBe(length);
+  });
+
   it('?card= 遇到上游失敗照原樣回，不快取', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('err', { status: 500 })));
     const res = await worker.fetch(new Request('https://toosterx.com/event-share/x?card=10'), makeEnv(), makeCtx());

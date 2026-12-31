@@ -129,13 +129,14 @@ describe('活動與賽事的「分享到 LINE」', () => {
   });
 
   it('電腦開網頁版分享頁；開得成不複製，被擋就複製連結並提示', async () => {
+    localStorage.removeItem('toosterx:share-card');
     setUa(WINDOWS);
     open.mockReturnValue({} as Window);
     const ok = deps();
     await shareEvent(event, base(), ok);
     const opened = new URL(String(open.mock.calls[0]?.[0]));
     expect(opened.origin + opened.pathname).toBe('https://social-plugins.line.me/lineit/share');
-    expect(opened.searchParams.get('url')).toContain('?event=e1');
+    expect(opened.searchParams.get('url')).toMatch(/^https:\/\/toosterx\.com\/event-share\/e1\?v=\d+&card=07$/);
     expect(opened.searchParams.get('text')).toBe('＜活動＞\n日期：今天\n地點：球場');
     expect(ok.copy).not.toHaveBeenCalled();
 
