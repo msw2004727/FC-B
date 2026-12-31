@@ -25,6 +25,11 @@ vi.mock('@/features/profile/data/viewer', async (importOriginal) => {
   return { createMinimalViewer: actual.createMinimalViewer, useViewer: () => mockUseViewer() };
 });
 
+// 找人範圍另在 AdminUsersPage.scope.test.tsx；這裡固定為全部。
+vi.mock('@/features/profile/data/member-search-scope', async (importOriginal) => ({
+  ...await importOriginal<object>(), readMemberSearchScope: async () => 'all',
+}));
+
 const mockGoBack = vi.fn();
 vi.mock('@/core/back-guard', () => ({ useGoBack: () => mockGoBack }));
 
@@ -1128,6 +1133,8 @@ describe('退修 1：目標文件不一致、序號保護、可指派角色、�
     const refresh = document.getElementById('admin-user-refresh') as HTMLButtonElement;
     fireEvent.click(refresh);
     expect(refresh.disabled).toBe(true);
+    // 重新整理先確認找人範圍才讀名單：等它真的讀下去再換帳號。
+    await waitFor(() => expect(mockLoadUsers).toHaveBeenCalledTimes(2));
 
     mockUseViewer.mockReturnValue(viewerOf('admin', FULL_ADMIN_PERMS, 'me2'));
     view.rerender(<AdminUsersPage extraUiEnabled />);

@@ -6,8 +6,10 @@ import {
   type BlocklistEvent, type BlocklistUser,
 } from '../data/event-blocklist-model';
 
-export function ExistingBlocklists({ events, users, disabled, loading, onRemove }: {
+export function ExistingBlocklists({ events, users, disabled, loading, error, onRemove }: {
   events: BlocklistEvent[]; users: BlocklistUser[]; disabled: boolean; loading: boolean;
+  /** 有字就只顯示這句，不列名單。 */
+  error?: string;
   onRemove: (event: BlocklistEvent, uid: string) => void;
 }) {
   const t = useT();
@@ -15,7 +17,7 @@ export function ExistingBlocklists({ events, users, disabled, loading, onRemove 
   return <div class="form-card">
     <h2 class="eb-step">{t('data-repair.blocklist.existingTitle')}</h2>
     <div id="eb-existing-list">
-      {loading ? <>
+      {error ? <div class="eb-empty" role="alert">{error}</div> : loading ? <>
         <div class="reg-loading" role="status" style="white-space:nowrap">{t('data-repair.blocklist.loading')}</div>
         <div class="reg-loading-skeleton" aria-hidden="true">
           <div class="reg-loading-skeleton-row" />

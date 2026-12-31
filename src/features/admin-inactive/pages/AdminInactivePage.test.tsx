@@ -4,6 +4,10 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 
 vi.mock('firebase/firestore', async () => (await import('../inactive-test-utils')).sdk);
 vi.mock('@/data/firebase', () => ({ getFirebase: async () => ({ db: {} }) }));
+// 找人範圍另在 AdminInactivePage.scope.test.tsx；這裡固定為全部。
+vi.mock('@/features/profile/data/member-search-scope', async original => ({
+  ...await original<object>(), readMemberSearchScope: async () => 'all',
+}));
 const state = vi.hoisted(() => ({ viewer: null as unknown, lastUid: null as string | null }));
 vi.mock('@/data/auth', () => ({ getLastKnownAuthUid: () => state.lastUid }));
 vi.mock('@/core/back-guard', () => ({ useGoBack: () => vi.fn() }));

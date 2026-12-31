@@ -33,7 +33,7 @@ describe('系統檢查', () => {
         coach: viewRoleDoc('coach', { permissions: ['admin.users.edit_profile'] }),
       }),
     });
-    expect(titles(report.bad)).toEqual(['畫面和後端的權限清單不同', '主席缺少權限資料', '場主的主辦賽事設定壞了']);
+    expect(titles(report.bad)).toEqual(['畫面和後端的權限清單不同', '主席缺少權限資料', '場主的主辦賽事或搜尋會員設定壞了']);
     expect(titles(report.ok)).toEqual([]);
   });
   it('入口沒開只是提醒，逐項寫哪裡還能用、哪些要先開入口', () => {
@@ -140,6 +140,15 @@ describe('查權限', () => {
     expect(Object.values(names(coach.can)).some(why => why.includes('個別授權'))).toBe(false);
     const user = explain('user', docs({ user: viewRoleDoc('user', null) }), null, null, NOW);
     expect(Object.values(names(user.can))).toContain('缺少權限資料，用程式內建的預設');
+  });
+  it('一般用戶的搜尋所有會員不寫只限自己的；關閉時列在不可以', () => {
+    const rows = (disabledCodes: string[], side: 'can' | 'cannot') => explain('user', docs({
+      user: viewRoleDoc('user', { capabilities: [], disabledCodes }),
+    }), null, null, NOW)[side].flatMap(group => group.rows).filter(row => row.name === '搜尋所有會員');
+    expect(rows([], 'can')).toEqual([{ name: '搜尋所有會員', why: '一般用戶' }]);
+    expect(rows([], 'cannot')).toEqual([]);
+    expect(rows(['user.member.search_all'], 'can')).toEqual([]);
+    expect(rows(['user.member.search_all'], 'cannot')).toEqual([{ name: '搜尋所有會員', why: '一般用戶沒開' }]);
   });
   it('總管全部可以', () => { expect(explain('super_admin', docs(), null, null, NOW).cannot).toEqual([]); });
 });

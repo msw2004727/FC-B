@@ -26,12 +26,14 @@ import {
 import type { Query, QueryConstraint, QueryDocumentSnapshot } from 'firebase/firestore';
 
 import { getFirebase } from '@/data/firebase';
+import { loadConnections, readUserDocs } from '@/features/profile/data/member-search-scope';
 
 import {
   loginBoundaries,
   mapInactiveEvent,
   mapInactiveTeam,
   mapStatusUser,
+  toMillis,
   type InactiveEvent,
   type InactiveTeam,
   type StatusUser,
@@ -144,24 +146,48 @@ export async function fetchUserSegmentPage(segment: UserSegment, cursor: Cursor,
   );
 }
 
-export async function loadUserStatus(nowMs: number): Promise<UserStatusLoad> {
+/** 四個人數統計；over90Listed＝最後登入是時間戳且超過 90 天（名單查得到的）。 */
+async function countUserLogins(nowMs: number): Promise<{ stats: UserLoginStats; over90Listed: number }> {
   const { db } = await getFirebase();
   const users = collection(db, 'users');
   const { activeAfterMs, over90AtOrBeforeMs } = loginBoundaries(nowMs);
   const activeAfter = Timestamp.fromMillis(activeAfterMs);
   const over90At = Timestamp.fromMillis(over90AtOrBeforeMs);
-  const [total, active, mid, over90Listed, over90, midPage] = await Promise.all([
+  const [total, active, mid, over90Listed] = await Promise.all([
     countOf(users),
     countOf(query(users, where('lastLogin', '>', activeAfter))),
     countOf(query(users, where('lastLogin', '>', over90At), where('lastLogin', '<=', activeAfter))),
     countOf(query(users, where('lastLogin', '<=', over90At))),
+  ]);
+  return { stats: { active, mid, over90: Math.max(0, total - active - mid) }, over90Listed };
+}
+
+export async function loadUserStatus(nowMs: number): Promise<UserStatusLoad> {
+  const [{ stats, over90Listed }, over90, midPage] = await Promise.all([
+    countUserLogins(nowMs),
     fetchUserSegmentPage('over90', null, nowMs),
     fetchUserSegmentPage('mid', null, nowMs),
   ]);
+  return { stats, listTotals: { over90: over90Listed, mid: stats.mid }, over90, mid: midPage };
+}
+
+/** 受限範圍：人數統計照舊，名單只有好友與關注（一次讀完，分段與排序在本機做）。 */
+export async function loadLimitedUserStatus(ownerUid: string, nowMs: number): Promise<UserStatusLoad & { truncated: boolean }> {
+  const [{ stats }, connections] = await Promise.all([countUserLogins(nowMs), loadConnections(ownerUid)]);
+  const docs = await readUserDocs(connections.uids);
+  const { activeAfterMs, over90AtOrBeforeMs } = loginBoundaries(nowMs);
+  // 從未登入（或不是時間戳）的人不列；最久沒登入的在前。
+  const dated = docs.flatMap(({ id, data }) => {
+    const ms = toMillis(data['lastLogin']);
+    return ms === null || ms > activeAfterMs ? [] : [{ ms, user: mapStatusUser(id, data, nowMs) }];
+  }).sort((a, b) => a.ms - b.ms);
+  const over90 = dated.filter((entry) => entry.ms <= over90AtOrBeforeMs).map((entry) => entry.user);
+  const mid = dated.filter((entry) => entry.ms > over90AtOrBeforeMs).map((entry) => entry.user);
   return {
-    stats: { active, mid, over90: Math.max(0, total - active - mid) },
-    listTotals: { over90: over90Listed, mid },
-    over90,
-    mid: midPage,
+    stats,
+    listTotals: { over90: over90.length, mid: mid.length },
+    over90: { items: over90, cursor: null, done: true },
+    mid: { items: mid, cursor: null, done: true },
+    truncated: connections.truncated,
   };
 }

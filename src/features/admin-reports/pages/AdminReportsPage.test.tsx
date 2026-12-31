@@ -30,6 +30,7 @@ import { CallableError } from '@/data/callables';
 import { toast } from '@/ui/Toast';
 import { createPermissionChecker } from '@/features/profile/data/permissions';
 import type { ViewerView } from '@/features/profile/data/viewer';
+import { takeMember } from '@/core/member-handoff';
 import AdminReportsPage from './AdminReportsPage';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -226,8 +227,11 @@ describe('詳情', () => {
     expect(state.route).toHaveBeenCalledWith('/profile/u-target');
     fireEvent.click(screen.getByText('前往停權'));
     expect(state.route).toHaveBeenCalledWith('/admin/users');
+    // 帶人只放記憶體，網址不帶代號。
+    expect(takeMember('U-super_admin', 'restrict')).toBe('u-target');
     fireEvent.click(screen.getByText('前往站內信'));
     expect(state.route).toHaveBeenCalledWith('/admin/messages');
+    expect(takeMember('U-super_admin', 'message')).toBe('u-target');
     // 都只是跳頁：一般樣式，沒有紅色按鈕。
     expect([...document.querySelectorAll('.ar-tools button')].every((b) => b.className === 'outline-btn ar-btn')).toBe(true);
     expect(state.callFn).toHaveBeenCalledWith('listReports', { mode: 'reports', reportTargetId: ID_USER, limit: 50 });

@@ -2,7 +2,7 @@
 import { useRef, useState } from 'preact/hooks';
 import { newRequestId } from '../data/perm-api';
 import { isFixedFor, nameOf, orphans, riskOf, roleName, type Diff, type Outcome } from '../data/perm-model';
-import { CodeLines, Dialog, RiskBox, toggleIn } from './bits';
+import { CodeLines, Dialog, LimitNotes, RiskBox, toggleIn } from './bits';
 import { SaveButtons, UnsureBox, savedToast, useSave } from './use-save';
 
 export interface ReviewSend { requestId: string; confirmed: string[]; reason: string; saveBaseline: boolean }
@@ -17,6 +17,8 @@ export interface Review {
   /** 新開以外也要勾選的高風險（延長期限、恢復）。 */
   alsoRisk?: readonly string[];
   days?: string; renew?: readonly string[]; notes?: readonly string[];
+  /** 範圍受限的提醒句（兩行顯示）。 */
+  limitNotes?: readonly string[];
   /** 恢復授權時會帶回與不帶回的項目。 */
   revive?: { back: readonly string[]; lost: readonly string[] };
   /** 原因的預填值（衝突合併後保留）。 */
@@ -77,6 +79,7 @@ export function ReviewDialog({ review, onClose }: { review: Review; onClose: () 
     {lost.length > 0 && <div class="rcf-still"><div class="rcf-sec">入口關了，這些還開著</div><CodeLines kind="wa" codes={lost.flatMap(o => o.codes)} /></div>}
     {review.days && <div class="rcf-line rcf-gap"><span class="c">期限</span><b>{review.days}</b></div>}
     {review.notes?.map(note => <div key={note} class="rcf-line rcf-gap"><span class="c">{note}</span></div>)}
+    <LimitNotes notes={review.limitNotes ?? []} />
     {review.baseline !== undefined && <label class="rcf-pick rcf-gap"><input type="checkbox" checked={baseline} disabled={unsure} onChange={() => setBaseline(!baseline)} /><span>同時存成基本款</span></label>}
     <input class="rcf-in rcf-gap" placeholder="原因（選填）" aria-label="原因" maxLength={100} value={reason} disabled={unsure} onInput={event => setReason(event.currentTarget.value)} />
   </Dialog>;

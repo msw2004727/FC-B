@@ -14,13 +14,15 @@ export interface UserFilterPanelProps {
   inputs: AdminUserFilterInputs;
   roleOptions: readonly RoleFilterOption[];
   onChange: (patch: Partial<AdminUserFilterInputs>) => void;
+  /** 不帶就用字典的原句。 */
+  keywordPlaceholder?: string;
 }
 
 /**
  * 搜尋與篩選面板：DOM／class／id 逐字照 A `pages/admin-users.html` 的 #admin-user-filter-panel。
  * 原生 <option>／placeholder 不使用 <Text>（legacy 外觀頁不用 <Text>）。
  */
-export function UserFilterPanel({ open, inputs, roleOptions, onChange }: UserFilterPanelProps): JSX.Element {
+export function UserFilterPanel({ open, inputs, roleOptions, onChange, keywordPlaceholder }: UserFilterPanelProps): JSX.Element {
   const t = useT();
   const numberInput = (
     id: string,
@@ -50,7 +52,7 @@ export function UserFilterPanel({ open, inputs, roleOptions, onChange }: UserFil
       <input
         type="text"
         id="admin-user-search"
-        placeholder={t('admin-users.filter.keywordPlaceholder')}
+        placeholder={keywordPlaceholder ?? t('admin-users.filter.keywordPlaceholder')}
         value={inputs.keyword}
         onInput={(event) => onChange({ keyword: event.currentTarget.value })}
       />

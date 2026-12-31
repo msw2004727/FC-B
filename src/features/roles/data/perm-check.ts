@@ -1,4 +1,5 @@
 /** 檢查頁的純邏輯：系統檢查、查權限、紀錄摘要與還原。 */
+import { USER_MEMBER_SEARCH_CODE } from '@/features/profile/data/member-search-scope';
 import { buildPermissionCheckerInput, createPermissionChecker } from '@/features/profile/data/permissions';
 import type { Duties, LogEntry } from './perm-api';
 import {
@@ -116,7 +117,7 @@ export function runChecks(input: CheckInput): CheckReport {
     }
     if (view.disabledCodes === 'invalid') {
       formatOk = false;
-      bad.push({ level: 'bad', title: `${name}的主辦賽事設定壞了`, detail: '目前當成關閉，重開一次就會修好', action: { kind: 'role', role } });
+      bad.push({ level: 'bad', title: `${name}的主辦賽事或搜尋會員設定壞了`, detail: '目前當成關閉，把要用的重開就會修好', action: { kind: 'role', role } });
     }
     const on = rolesOn(role, view);
     const items = itemsOf(role);
@@ -204,7 +205,7 @@ export function explain(role: string, docs: RoleDocs, grant: GrantView | null, d
   if (role === 'user') {
     for (const item of itemsOf('user')) {
       if (roleHas.has(item.code)) {
-        put(can, item.category, { name: item.name, why: missing ? '缺少權限資料，用程式內建的預設' : '一般用戶，只限自己的' });
+        put(can, item.category, { name: item.name, why: missing ? '缺少權限資料，用程式內建的預設' : item.code === USER_MEMBER_SEARCH_CODE ? '一般用戶' : '一般用戶，只限自己的' });
         known.add(item.category + item.name);
       } else put(cannot, item.category, { name: item.name, why: '一般用戶沒開' });
     }

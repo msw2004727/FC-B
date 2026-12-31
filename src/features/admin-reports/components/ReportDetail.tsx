@@ -34,7 +34,7 @@ export interface ReportDetailProps {
   tools: ToolLink[] | null;
   onRetry: () => void;
   onMore: () => void;
-  onTool: (path: string) => void;
+  onTool: (link: ToolLink) => void;
   onMark: () => void;
   onReset: () => void;
 }
@@ -121,7 +121,7 @@ export function ReportDetail({ row, entries, tools, onRetry, onMore, onTool, onM
                     key={t.label}
                     type="button"
                     class="outline-btn ar-btn"
-                    onClick={() => onTool(t.path)}
+                    onClick={() => onTool(t)}
                   >
                     {t.label}
                   </button>

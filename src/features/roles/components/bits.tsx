@@ -28,6 +28,13 @@ export function Switch({ on, label, disabled = false, onToggle }: { on: boolean;
 }
 export const Line = ({ kind, children }: { kind: MarkKind; children: ComponentChildren }) => <div class="rcf-line"><Mark kind={kind} /><span>{children}</span></div>;
 export const CodeLines = ({ kind, codes }: { kind: MarkKind; codes: readonly string[] }) => <>{codes.map(code => <Line key={code} kind={kind}>{nameOf(code)}</Line>)}</>;
+/** 受限提醒：每句依逗號分兩行。 */
+export const LimitNotes = ({ notes }: { notes: readonly string[] }) => <>{notes.map(note => {
+  const lines = note.split('，');
+  return <div key={note} class="rcf-gap rcf-limit" data-limit-note>
+    {lines.map((line, index) => <span key={line}>{line}{index < lines.length - 1 ? '，' : ''}</span>)}
+  </div>;
+})}</>;
 export function Row({ mark, title, detail, children }: { mark?: MarkKind; title: ComponentChildren; detail?: ComponentChildren; children?: ComponentChildren }) {
   return <div class="rcf-row">{mark && <Mark kind={mark} />}<div class="t"><b>{title}</b>{detail && <small>{detail}</small>}</div>{children}</div>;
 }

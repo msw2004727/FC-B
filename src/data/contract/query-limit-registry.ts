@@ -105,11 +105,17 @@ export const QUERY_LIMIT_REGISTRY: Readonly<Record<string, QueryLimitFile>> = {
     ],
   },
   'src/features/admin-users/data/admin-users.ts': {
-    calls: 2,
+    calls: 3,
     entries: [
       {
         sites: 2,
         purpose: '後台用戶管理分批讀 users（每批 ADMIN_USERS_CHUNK_SIZE）',
+        orderBy: 'documentId()',
+        overflow: '游標分頁（startAfter），可讀完',
+        status: 'ok',
+      },
+      {
+        purpose: '後台用戶管理讀已停權的 users（每批 ADMIN_USERS_CHUNK_SIZE）',
         orderBy: 'documentId()',
         overflow: '游標分頁（startAfter），可讀完',
         status: 'ok',

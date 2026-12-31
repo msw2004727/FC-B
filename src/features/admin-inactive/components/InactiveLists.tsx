@@ -18,7 +18,7 @@ export function CenterNote(props: { text: string; role?: 'status' | 'alert' }): 
   return <div role={props.role} style={EMPTY_STYLE}>{props.text}</div>;
 }
 
-export function LoadState(props: { status: 'loading' | 'error'; onRetry: () => void }): JSX.Element {
+export function LoadState(props: { status: 'loading' | 'error'; onRetry: () => void; errorText?: string }): JSX.Element {
   const t = useT();
   if (props.status === 'loading') {
     return (
@@ -34,7 +34,7 @@ export function LoadState(props: { status: 'loading' | 'error'; onRetry: () => v
   }
   return (
     <div role="alert" style={EMPTY_STYLE}>
-      <div>{t('admin-inactive.loadError')}</div>
+      <div>{props.errorText ?? t('admin-inactive.loadError')}</div>
       <button type="button" class="outline-btn" style="margin-top:.65rem" onClick={props.onRetry}>
         {t('admin-inactive.retry')}
       </button>

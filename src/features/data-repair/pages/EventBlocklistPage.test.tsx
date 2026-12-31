@@ -14,6 +14,10 @@ vi.mock('@/features/profile/data/viewer', async original => {
   return { ...actual, useViewer: () => mocks.viewer };
 });
 vi.mock('@/core/back-guard', () => ({ useGoBack: () => vi.fn() }));
+// 找人範圍另在 EventBlocklistPage.scope.test.tsx；這裡固定為全部。
+vi.mock('@/features/profile/data/member-search-scope', async original => ({
+  ...await original<object>(), readMemberSearchScope: async () => 'all',
+}));
 vi.mock('@/core/events', () => ({ emit: mocks.emit, on: () => () => undefined }));
 vi.mock('@/data/auth', () => ({ getLastKnownAuthUid: () => mocks.lastUid }));
 vi.mock('@/ui/EmptyState', () => ({ EmptyState: ({ title }: { title: string }) => <div>{title}</div> }));

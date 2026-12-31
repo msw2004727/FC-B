@@ -13,13 +13,16 @@
 import {
   collection,
   collectionGroup,
+  doc,
   documentId,
   getCountFromServer,
+  getDoc,
   getDocs,
   limit,
   orderBy,
   query,
   startAfter,
+  where,
 } from 'firebase/firestore';
 
 import { emit } from '@/core/events';
@@ -29,6 +32,7 @@ import { getFirebase } from '@/data/firebase';
 import { deliverInboxMessage } from '@/data/inbox-delivery';
 import { DEFAULT_NOTIF_TEMPLATES, loadNotifTemplate, renderTemplate } from '@/data/notify';
 import { writeOpLog } from '@/data/op-log';
+import { loadConnections, readUserDocs } from '@/features/profile/data/member-search-scope';
 import {
   PROFILE_PRIVATE_COLLECTION,
   PROFILE_PRIVATE_DOC_ID,
@@ -168,11 +172,7 @@ export async function loadAdminPrivateProfiles(): Promise<Map<string, ProfilePri
       const userDocRef = docSnap.ref.parent.parent;
       if (!userDocRef) continue;
       if (userDocRef.parent?.id !== USERS_COLLECTION) continue;
-      const data = (docSnap.data() as Record<string, unknown> | undefined) ?? {};
-      const priv: ProfilePrivateData = {};
-      if (Object.prototype.hasOwnProperty.call(data, 'email')) priv.email = data['email'];
-      if (Object.prototype.hasOwnProperty.call(data, 'phone')) priv.phone = data['phone'];
-      result.set(userDocRef.id, priv);
+      result.set(userDocRef.id, pickPrivate(docSnap.data() as Record<string, unknown> | undefined));
     }
   } catch (err: unknown) {
     const raw = err && typeof err === 'object' ? (err as { code?: unknown }).code : undefined;
@@ -181,6 +181,88 @@ export async function loadAdminPrivateProfiles(): Promise<Map<string, ProfilePri
     console.debug('[admin-users] private profiles skipped', code);
   }
   return result;
+}
+
+/** 受限範圍的名單：另帶好友與關注是否超過上限。 */
+export interface LimitedAdminUsersLoad extends AdminUsersLoad {
+  connectionsTruncated: boolean;
+}
+
+/** 已停權的人全部讀出（依文件代號排序、游標分頁）。 */
+async function fetchRestrictedUsers(): Promise<AdminUser[]> {
+  const { db } = await getFirebase();
+  const base = collection(db, USERS_COLLECTION);
+  const found: AdminUser[] = [];
+  let afterId: string | null = null;
+  for (;;) {
+    const snap: Awaited<ReturnType<typeof getDocs>> = await getDocs(query(
+      base,
+      where('isRestricted', '==', true),
+      orderBy(documentId()),
+      ...(afterId ? [startAfter(afterId)] : []),
+      limit(ADMIN_USERS_CHUNK_SIZE),
+    ));
+    for (const docSnap of snap.docs) {
+      found.push(mapUserDoc(docSnap.data() as Record<string, unknown> | undefined, docSnap.id));
+    }
+    if (snap.docs.length < ADMIN_USERS_CHUNK_SIZE) return found;
+    afterId = snap.docs[snap.docs.length - 1]!.id;
+  }
+}
+
+/** 指定代號的人；不存在的略過。 */
+export async function loadAdminUsersByIds(ids: readonly string[]): Promise<AdminUser[]> {
+  return (await readUserDocs(ids)).map(({ id, data }) => mapUserDoc(data, id));
+}
+
+/** 只列好友、關注、已停權的人，以及指定帶入的那一位。不讀全部會員、不取總人數。 */
+export async function loadLimitedAdminUsers({ ownerUid, focusUid }: {
+  ownerUid: string;
+  focusUid?: string | null;
+}): Promise<LimitedAdminUsersLoad> {
+  const [connections, restricted] = await Promise.all([loadConnections(ownerUid), fetchRestrictedUsers()]);
+  const known = new Set(restricted.map((user) => user._docId));
+  const wanted = [...connections.uids, ...(focusUid ? [focusUid] : [])].filter((id) => !known.has(id));
+  const users = mergeUsers(restricted, await loadAdminUsersByIds(wanted));
+  return {
+    users, total: users.length, partial: false, lastId: null, done: true,
+    connectionsTruncated: connections.truncated,
+  };
+}
+
+const PRIVATE_BATCH = 30;
+
+/**
+ * 只讀列出來的人的私密文件（逐筆、每輪並行 30）。回傳只含讀成功的人（沒有文件記成空物件，避免重讀）。
+ * 第一輪就被拒絕代表沒有權限，之後不再讀。
+ */
+export async function loadAdminPrivateProfilesFor(docIds: readonly string[]): Promise<Map<string, ProfilePrivateData>> {
+  const result = new Map<string, ProfilePrivateData>();
+  if (docIds.length === 0) return result;
+  const { db } = await getFirebase();
+  for (let i = 0; i < docIds.length; i += PRIVATE_BATCH) {
+    const batch = docIds.slice(i, i + PRIVATE_BATCH);
+    const settled = await Promise.allSettled(batch.map((id) =>
+      getDoc(doc(db, USERS_COLLECTION, id, PROFILE_PRIVATE_COLLECTION, PROFILE_PRIVATE_DOC_ID))));
+    let denied = false;
+    settled.forEach((entry, index) => {
+      if (entry.status === 'rejected') {
+        const code = (entry.reason as { code?: unknown } | null)?.code;
+        if (code === 'permission-denied') denied = true;
+        return;
+      }
+      result.set(batch[index]!, pickPrivate(entry.value.data() as Record<string, unknown> | undefined));
+    });
+    if (i === 0 && denied) break;
+  }
+  return result;
+}
+
+function pickPrivate(data: Record<string, unknown> | undefined): ProfilePrivateData {
+  const priv: ProfilePrivateData = {};
+  if (data && Object.prototype.hasOwnProperty.call(data, 'email')) priv.email = data['email'];
+  if (data && Object.prototype.hasOwnProperty.call(data, 'phone')) priv.phone = data['phone'];
+  return priv;
 }
 
 /** 自訂角色（影響角色選單與標籤）；失敗回空陣列，只剩內建角色。 */

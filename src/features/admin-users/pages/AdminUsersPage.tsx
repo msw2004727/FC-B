@@ -4,10 +4,13 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useLocation } from 'preact-iso';
 
 import { useGoBack } from '@/core/back-guard';
+import { takeMember } from '@/core/member-handoff';
 import type { AdminManageUserResponse } from '@/data/contract/callables';
 import { getLastKnownAuthUid } from '@/data/auth';
 import type { ProfilePrivateData } from '@/data/profile-private';
 import { useViewer } from '@/features/profile/data/viewer';
+import { readMemberSearchScope } from '@/features/profile/data/member-search-scope';
+import { directoryHintText, directoryLoadFailedText, directoryTruncatedText } from '@/features/events/data/directory-scope-text';
 import { isAdminPlusRole } from '@/features/profile/components/legacy/profile-legacy-helpers';
 import { useT } from '@/i18n/i18n';
 import { pushOverlay } from '@/core/overlay-back';
@@ -55,7 +58,10 @@ import {
   clearLateCancelRed,
   fetchCustomRoles,
   loadAdminPrivateProfiles,
+  loadAdminPrivateProfilesFor,
   loadAdminUsers,
+  loadAdminUsersByIds,
+  loadLimitedAdminUsers,
   loadMoreAdminUsers,
   manageAdminUser,
   recordUserOpLog,
@@ -116,6 +122,10 @@ export default function AdminUsersPage({
   const canAccess = viewer.hasPermission(PERM_USERS_ENTRY);
 
   const [status, setStatus] = useState<LoadStatus>('loading');
+  /** 受限範圍（只列好友、關注和已停權）與是否超過上限。 */
+  const [scopeNote, setScopeNote] = useState({ limited: false, truncated: false });
+  /** 範圍讀不到，或受限名單載入失敗：不顯示名單，可重試。 */
+  const [scopeFailed, setScopeFailed] = useState(false);
   const [loadInfo, setLoadInfo] = useState<AdminUsersLoad | null>(null);
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [customRoles, setCustomRoles] = useState<CustomRoleInput[]>([]);
@@ -139,6 +149,10 @@ export default function AdminUsersPage({
   usersRef.current = users;
   // 私密 profilePrivate 只讀一次；後續（手動重新整理、reloadIfDocMismatch、載入更多）沿用這份記憶體。
   const privateMapRef = useRef<Map<string, ProfilePrivateData> | null>(null);
+  /** true＝上面那份是一次讀完的完整內容；false＝只有逐筆讀過的人。 */
+  const privateFullRef = useRef(false);
+  /** 從別頁帶來的那一位：本頁每次載入都多顯示；帳號改變就清掉。 */
+  const focusRef = useRef<{ ownerUid: string; uid: string } | null>(null);
   // 確認框（await）之後要用「現在」的操作者權限再驗一次，不能用點擊當下的舊閉包。
   const actorRef = useRef<AdminUserActor>(actor);
   actorRef.current = actor;
@@ -147,17 +161,51 @@ export default function AdminUsersPage({
   const wasEditingRef = useRef(false);
 
   const load = useCallback(async (manual: boolean): Promise<void> => {
+    const ownerUid = viewer.uid;
+    if (!ownerUid) return;
     const seq = ++loadSeqRef.current;
     if (manual) setRefreshing(true);
     else setStatus('loading');
+    if (focusRef.current && focusRef.current.ownerUid !== ownerUid) focusRef.current = null;
+    const taken = takeMember(ownerUid, 'restrict');
+    if (taken) focusRef.current = { ownerUid, uid: taken };
+    const focusUid = focusRef.current?.uid ?? null;
+    // 範圍還不知道時一律當受限：失敗不可留著或改走全部名單。
+    let limited = true;
     try {
-      const [result, roles, privateMap] = await Promise.all([
-        loadAdminUsers(),
-        fetchCustomRoles(),
-        privateMapRef.current ? Promise.resolve(privateMapRef.current) : loadAdminPrivateProfiles(),
-      ]);
+      const scope = await readMemberSearchScope(viewer.role);
+      if (seq !== loadSeqRef.current) return;
+      limited = scope === 'connections';
+      let result: AdminUsersLoad;
+      let roles: CustomRoleInput[];
+      let privateMap: Map<string, ProfilePrivateData>;
+      let truncated = false;
+      if (limited) {
+        const [list, customList] = await Promise.all([loadLimitedAdminUsers({ ownerUid, focusUid }), fetchCustomRoles()]);
+        if (seq !== loadSeqRef.current) return;
+        const known = privateMapRef.current ?? new Map<string, ProfilePrivateData>();
+        const fresh = await loadAdminPrivateProfilesFor(list.users.map((user) => user._docId).filter((id) => !known.has(id)));
+        result = list;
+        roles = customList;
+        truncated = list.connectionsTruncated;
+        privateMap = new Map([...(privateMapRef.current ?? known), ...fresh]);
+      } else {
+        [result, roles, privateMap] = await Promise.all([
+          loadAdminUsers(),
+          fetchCustomRoles(),
+          privateFullRef.current && privateMapRef.current
+            ? Promise.resolve(privateMapRef.current)
+            : loadAdminPrivateProfiles(),
+        ]);
+        if (focusUid && !result.users.some((user) => user._docId === focusUid || user.uid === focusUid)) {
+          result = { ...result, users: [...result.users, ...await loadAdminUsersByIds([focusUid])] };
+        }
+      }
       if (seq !== loadSeqRef.current) return;
       privateMapRef.current = privateMap;
+      if (!limited) privateFullRef.current = true;
+      setScopeNote({ limited, truncated });
+      setScopeFailed(false);
       setLoadInfo(result);
       setUsers(applyPrivateProfiles(result.users, privateMap));
       setCustomRoles(roles);
@@ -167,12 +215,21 @@ export default function AdminUsersPage({
       // eslint-disable-next-line no-console
       console.error('[admin-users] load failed', err);
       if (seq !== loadSeqRef.current) return;
-      if (manual) toast.show({ message: t('admin-users.toast.refreshFailed'), tone: 'error' });
-      else setStatus('error');
+      if (limited) {
+        setUsers([]);
+        setLoadInfo(null);
+        setEditTarget(null);
+        setScopeFailed(true);
+        setStatus('error');
+      } else if (manual) toast.show({ message: t('admin-users.toast.refreshFailed'), tone: 'error' });
+      else {
+        setScopeFailed(false);
+        setStatus('error');
+      }
     } finally {
       if (manual) setRefreshing(false);
     }
-  }, [t]);
+  }, [t, viewer.uid, viewer.role]);
 
   // L-43：uid 到位且有入口權限才讀取；uid 變動重讀。
   useEffect(() => {
@@ -213,10 +270,13 @@ export default function AdminUsersPage({
   }, [editTarget]);
 
   const filters = useMemo(() => normalizeFilters(inputs), [inputs]);
-  const filtered = useMemo(
-    () => sortUsersByName(applyFilters(users, filters, Date.now())),
-    [users, filters],
-  );
+  const filtered = useMemo(() => {
+    const sorted = sortUsersByName(applyFilters(users, filters, Date.now()));
+    const focusUid = focusRef.current?.uid;
+    if (!focusUid) return sorted;
+    const isFocus = (user: AdminUser): boolean => user._docId === focusUid || user.uid === focusUid;
+    return [...sorted.filter(isFocus), ...sorted.filter((user) => !isFocus(user))];
+  }, [users, filters]);
   const page = useMemo(() => sliceVisible(filtered, visibleCount), [filtered, visibleCount]);
 
   const roleOptions = useMemo<RoleFilterOption[]>(() => {
@@ -616,6 +676,7 @@ export default function AdminUsersPage({
           open={filterOpen}
           inputs={inputs}
           roleOptions={roleOptions}
+          keywordPlaceholder={scopeNote.limited ? directoryHintText() : undefined}
           onChange={(patch) => {
             setInputs((prev) => ({ ...prev, ...patch }));
             setVisibleCount(ADMIN_USER_PAGE_SIZE);
@@ -633,6 +694,12 @@ export default function AdminUsersPage({
           </div>
         )}
         <div class="admin-card-list" id="admin-user-list">
+          {status === 'ready' && scopeNote.limited && (
+            <div class="admin-user-meta" data-limit-note style="padding:.2rem .3rem;white-space:nowrap">只列出好友、關注和已停權的用戶</div>
+          )}
+          {status === 'ready' && scopeNote.limited && scopeNote.truncated && (
+            <div class="admin-user-meta" data-limit-note style="padding:.2rem .3rem;white-space:nowrap">{directoryTruncatedText()}</div>
+          )}
           {status === 'loading' && (
             <>
               <div class="reg-loading" role="status">{t('admin-users.list.loading')}</div>
@@ -645,8 +712,8 @@ export default function AdminUsersPage({
           )}
           {status === 'error' && (
             <div style={CENTER_NOTE} role="alert">
-              <div>{t('admin-users.list.loadFailed')}</div>
-              {extraUiEnabled && (
+              <div>{scopeFailed ? directoryLoadFailedText() : t('admin-users.list.loadFailed')}</div>
+              {(extraUiEnabled || scopeFailed) && (
                 <button type="button" class="outline-btn" style="margin-top:.6rem" onClick={() => { load(false).catch(() => undefined); }}>
                   {t('admin-users.list.retry')}
                 </button>

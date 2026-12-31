@@ -45,7 +45,8 @@ export default function AdminInactivePage(): JSX.Element {
 
   function panel(key: TabKey): JSX.Element | null {
     if (!opened.has(key)) return null;
-    const content = key === 'teams' ? <InactiveTeamsPanel /> : key === 'events' ? <InactiveEventsPanel /> : <UserStatusPanel />;
+    const content = key === 'teams' ? <InactiveTeamsPanel /> : key === 'events' ? <InactiveEventsPanel />
+      : <UserStatusPanel uid={viewer.uid ?? ''} role={viewer.role} />;
     // display:contents：卡片仍是 .card-list 的直接排版子項，間距同 A。
     return <div key={key} data-inactive-panel={key} style={tab === key ? 'display:contents' : 'display:none'}>{content}</div>;
   }

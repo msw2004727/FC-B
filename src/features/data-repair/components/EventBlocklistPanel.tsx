@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { useGoBack } from '@/core/back-guard';
 import { getEventsRepo } from '@/features/events/data/events-repo';
+import { directoryHintText, directoryLoadFailedText, directoryNoMatchText, directoryTruncatedText } from '@/features/events/data/directory-scope-text';
 import { useT } from '@/i18n/i18n';
 import { appConfirm } from '@/ui/AppConfirm';
 import { toast } from '@/ui/Toast';
 import { changeEventBlocklist } from '../data/event-blocklist';
 import { blocklistErrorKey } from '../data/event-blocklist-errors';
 import {
-  canViewEventBlocklist, canWriteEventBlocklist, existingBlocklists, searchEvents, searchUsers, userLabel,
+  blockedUsers, canViewEventBlocklist, canWriteEventBlocklist, existingBlocklists, lastAddition, searchEvents, searchUsers, userLabel,
   type BlocklistEvent, type BlocklistUser, type BlocklistViewer,
 } from '../data/event-blocklist-model';
 import { useBlocklistUsers } from '../data/use-blocklist-users';
@@ -18,7 +19,7 @@ export function EventBlocklistPanel({ viewer }: { viewer: BlocklistViewer }) {
   const t = useT();
   const goBack = useGoBack('/');
   const key = (suffix: string) => t('data-repair.blocklist.' + suffix);
-  const directory = useBlocklistUsers();
+  const directory = useBlocklistUsers(viewer.role, viewer.uid ?? '');
   const [events, setEvents] = useState<BlocklistEvent[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
@@ -53,9 +54,20 @@ export function EventBlocklistPanel({ viewer }: { viewer: BlocklistViewer }) {
   const show = (suffix: string) => toast.show({ message: key(suffix) });
   const authorized = () => alive.current && canViewEventBlocklist(viewerRef.current)
     && canWriteEventBlocklist(viewerRef.current);
+  const groups = existingBlocklists(events);
+  /** 名單上的人與加入者的代號。 */
+  const listedIds = [...new Set(groups.flatMap(event => blockedUsers(event).flatMap(uid => {
+    const by = lastAddition(event, uid)?.by;
+    return typeof by === 'string' ? [uid, by] : [uid];
+  })))];
+  useEffect(() => { void directory.readScope(); }, []);
   useEffect(() => {
-    if (!loading && existingBlocklists(events).length > 0) void directory.load();
-  }, [loading]);
+    if (loading || groups.length === 0) return;
+    if (directory.scope === 'all') void directory.load();
+    else if (directory.scope === 'connections') void directory.namesFor(listedIds);
+  }, [loading, directory.scope, directory.epoch, directory.nameRetry, listedIds.join('|')]);
+  // 範圍改變後，原本挑好的人可能已經不在可挑的名單裡。
+  useEffect(() => { if (directory.epoch > 0) setSelectedUser(null); }, [directory.epoch]);
   const apply = async (event: BlocklistEvent, uid: string, action: 'add' | 'remove', users: readonly BlocklistUser[]) => {
     if (!authorized()) { if (alive.current) show('grantMethodUnavailable'); return; }
     try {
@@ -84,8 +96,8 @@ export function EventBlocklistPanel({ viewer }: { viewer: BlocklistViewer }) {
     if (busyRef.current || !authorized()) return;
     busyRef.current = true; setBusy(true);
     try {
-      const users = await directory.load();
-      if (!authorized()) return;
+      const users = await directory.namesFor(listedIds);
+      if (!users || !authorized()) return;
       if (await appConfirm(t('data-repair.blocklist.confirmRemove', {
         name: userLabel(users, uid), title: event.title || key('unnamed'),
       }), { danger: true })) await apply(event, uid, 'remove', users);
@@ -111,6 +123,11 @@ export function EventBlocklistPanel({ viewer }: { viewer: BlocklistViewer }) {
         meta={event => [event.date, event.creator, statusLabel(event)].filter(Boolean).join(' · ')}
         selected={selectedEvent && <>{key('selectedPrefix')}<strong>{selectedEvent.title}</strong> · {selectedEvent.date} · {selectedEvent.creator}</>} />
       <BlocklistSearch kind="user" query={userQuery} disabled={disabled} status={directory.status} partial={directory.partial}
+        placeholder={directory.scope === 'connections' ? directoryHintText() : undefined}
+        emptyText={directory.scope === 'connections' ? directoryNoMatchText() : undefined}
+        errorText={directory.status === 'error' && directory.scope !== 'all' ? directoryLoadFailedText() : undefined}
+        footer={directory.truncated && directory.status === 'ready' ? directoryTruncatedText() : undefined}
+        onFocus={() => { void directory.recheck(); }}
         onQuery={value => { setUserQuery(value); if (value.trim()) void directory.load(); }}
         results={searchUsers(directory.users, userQuery)}
         onSelect={user => { setSelectedUser(user); setUserQuery(''); }}
@@ -121,7 +138,8 @@ export function EventBlocklistPanel({ viewer }: { viewer: BlocklistViewer }) {
           value={reason} disabled={disabled} onInput={event => setReason(event.currentTarget.value)} />
         <button class="primary-btn full-width eb-add" type="button" disabled={disabled} onClick={() => void add()}>{key('addButton')}</button>
       </div>
-      <ExistingBlocklists events={events} users={directory.users} disabled={disabled} loading={loading} onRemove={(event, uid) => void remove(event, uid)} />
+      <ExistingBlocklists events={events} users={directory.names} disabled={disabled} loading={loading}
+        error={directory.listFailed ? directoryLoadFailedText() : undefined} onRemove={(event, uid) => void remove(event, uid)} />
     </div>
   </>;
 }

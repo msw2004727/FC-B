@@ -1,19 +1,31 @@
 // 層級權限：依層級、依權限、比較。
 import { useState } from 'preact/hooks';
 import { toast } from '@/ui/Toast';
+import { MEMBER_SEARCH_CODE, USER_MEMBER_SEARCH_CODE } from '@/features/profile/data/member-search-scope';
 import { newRequestId, serverNow } from '../data/perm-api';
 import {
   CATEGORIES, PERM_ROWS, ROLES, applyDraft, baselineOn, closeAll, codeFor, diffDraft, diffSets, diffSize, isFixedFor, itemOf, itemsOf, matches, nameOf,
   openAll, orphans, roleName, roleOutcome, rolesOn, tidyDraft, toggleCode, type PermItem, type PermRow,
 } from '../data/perm-model';
 import type { PermissionRoleChange } from '@/data/contract/callables';
-import { CodeLines, Dialog, Empty, Go, Line, Mark, RiskBox, Search, Seg, Switch, Tag, toggleIn, type Note } from './bits';
+import { CodeLines, Dialog, Empty, Go, LimitNotes, Line, Mark, RiskBox, Search, Seg, Switch, Tag, toggleIn, type Note } from './bits';
 import { PermList } from './PermList';
 import type { Perm } from './use-perm';
 import { SaveButtons, UnsureBox, savedToast, useSave } from './use-save';
 
 export type RoleMode = 'role' | 'perm' | 'cmp';
 const ONLY_USER = '教練以上由其他權限決定';
+/** 有任一項的層級在後台會用到找人。 */
+const BACKSTAGE_CODES = [
+  'admin.users.entry', 'admin.messages.compose', 'admin.messages.entry', 'team.manage_all',
+  'admin.repair.event_blocklist', 'admin.inactive.entry',
+];
+const isMemberSearchCode = (code: string): boolean => code === USER_MEMBER_SEARCH_CODE || code === MEMBER_SEARCH_CODE;
+
+/** 這次關掉「搜尋所有會員」、且關掉後仍有後台權限的層級，各列一句。 */
+const backstageNotes = (changes: readonly { role: string; off: readonly string[]; after: ReadonlySet<string> }[]): string[] =>
+  changes.filter(change => change.off.some(isMemberSearchCode) && BACKSTAGE_CODES.some(code => change.after.has(code)))
+    .map(change => `${roleName(change.role)}在後台也會找不到非好友的會員，包括用戶管理、站內信和黑名單。`);
 
 export function RolesTab({ perm, mode, role, onMode, onRole, onFill, onNote }: {
   perm: Perm; mode: RoleMode; role: string; onMode: (mode: RoleMode) => void; onRole: (role: string) => void;
@@ -35,6 +47,7 @@ function reviewRole(perm: Perm, role: string, baseline: boolean, reason = ''): v
     [{ role, before, enable: diff.on, disable: diff.off, ...(saveBaseline ? { saveBaseline } : {}) }];
   perm.setReview({
     verb: '儲存', who: roleName(role), role, diff, baseline, reason, count: perm.counts?.[role] ?? null, after: applyDraft(saved, draft),
+    limitNotes: backstageNotes([{ role, off: diff.off, after: applyDraft(saved, draft) }]),
     send: input => perm.commit(changes(input.saveBaseline), input, input.confirmed.map(code => ({ role, code }))),
     check: async input => roleOutcome(changes(input.saveBaseline), (await perm.reload()).docs),
     onStale: (message, input) => {
@@ -254,7 +267,7 @@ export function PermDialog({ perm, row, onClose }: { perm: Perm; row: PermRow; o
       const code = codeFor(row, r.key);
       const missing = r.key !== 'super_admin' && docs[r.key]?.codes === null;
       return <div key={r.key} class="rcf-line tall"><i style={{ background: r.color }} /><span>{r.label}</span>
-        {r.key === 'user' && code && <span class="c">只限自己的</span>}<span class="sp" />
+        {r.key === 'user' && code && !isMemberSearchCode(code) && <span class="c">只限自己的</span>}<span class="sp" />
         {!code ? <span class="c">不適用</span> : missing ? <span class="c">缺少權限資料</span>
           : <Switch label={r.label} on={isOn(r.key)} disabled={r.key === 'super_admin' || busy || unsure}
             onToggle={() => { setWant(prev => ({ ...prev, [r.key]: !isOn(r.key) })); setRequest(newRequestId()); }} />}
@@ -265,6 +278,7 @@ export function PermDialog({ perm, row, onClose }: { perm: Perm; row: PermRow; o
     }] : []} />
     {withEntry.length > 0 && <div class="rcf-line rcf-gap"><span class="c">會一起打開{nameOf(entry!)}</span></div>}
     {fixed.length > 0 && <div class="rcf-line rcf-gap"><span class="c">{fixed.map(r => r.label).join('、')}關了仍可用</span></div>}
+    <LimitNotes notes={backstageNotes(del.map(r => ({ role: r.key, off: [codeFor(row, r.key)!], after: rolesOn(r.key, docs[r.key]) })))} />
     {lost.map(({ role, codes }) => <div key={role.key} class="rcf-still"><div class="rcf-sec">{role.label}的入口關了，這些還開著</div><CodeLines kind="wa" codes={codes} /></div>)}
   </Dialog>;
 }

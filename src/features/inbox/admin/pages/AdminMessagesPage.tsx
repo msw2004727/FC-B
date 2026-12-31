@@ -21,6 +21,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { QueryDocumentSnapshot } from 'firebase/firestore';
 
 import { useGoBack } from '@/core/back-guard';
+import { takeMember } from '@/core/member-handoff';
 import { getLastKnownAuthUid } from '@/data/auth';
 import { useT } from '@/i18n/i18n';
 import { appConfirm } from '@/ui/AppConfirm';
@@ -62,7 +63,11 @@ type ListState =
   | { status: 'error' }
   | { status: 'ready'; items: AdminMessage[]; cursor: QueryDocumentSnapshot | null; hasMore: boolean };
 
-type ModalState = { kind: 'none' } | { kind: 'detail'; docId: string } | { kind: 'compose' } | { kind: 'templates' };
+type ModalState =
+  | { kind: 'none' }
+  | { kind: 'detail'; docId: string }
+  | { kind: 'compose'; recipientUid?: string }
+  | { kind: 'templates' };
 
 const BTN_STYLE = 'font-size:.72rem;padding:.2rem .5rem';
 
@@ -129,6 +134,13 @@ export default function AdminMessagesPage(): JSX.Element {
       loadSeq.current += 1;
     };
   }, [canAccess, attempt]);
+
+  // 從別頁帶人過來：直接開寫信窗；帶來的人只取一次，關掉後不再自動開。
+  useEffect(() => {
+    if (!canAccess || !showCompose || !viewer.uid) return;
+    const recipientUid = takeMember(viewer.uid, 'message');
+    if (recipientUid) setModal({ kind: 'compose', recipientUid });
+  }, [canAccess, showCompose, viewer.uid]);
 
   const listRef = useRef(list);
   listRef.current = list;
@@ -354,6 +366,7 @@ export default function AdminMessagesPage(): JSX.Element {
             viewer={{ uid: viewer.uid, role: viewer.role, displayName: viewer.displayName, hasPermission: viewer.hasPermission, permissionSources: viewer.permissionSources }}
             onClose={() => setModal({ kind: 'none' })}
             onSaved={onSaved}
+            initialRecipientUid={modal.recipientUid}
           />
         ) : null}
         {modal.kind === 'templates' ? <TemplateEditorModal onClose={() => setModal({ kind: 'none' })} /> : null}

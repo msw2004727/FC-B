@@ -105,6 +105,8 @@ export function canResetProfile(row: ReportTargetRow): boolean {
 export interface ToolLink {
   readonly label: string;
   readonly path: string;
+  /** 跳頁時把被檢舉的人帶過去。 */
+  readonly handoff?: 'restrict' | 'message';
 }
 
 export interface ToolAccess {
@@ -152,9 +154,11 @@ export function toolLinks(row: ReportTargetRow, access: ToolAccess): ToolLink[] 
   const out: ToolLink[] = [];
   const goto = targetPath(row);
   if (goto) out.push({ label: GOTO_LABEL[type], path: goto });
-  if (access.message) out.push({ label: '前往站內信', path: '/admin/messages' });
+  if (access.message) {
+    out.push({ label: '前往站內信', path: '/admin/messages', ...(row.reportedUid ? { handoff: 'message' as const } : {}) });
+  }
   if (access.restrict && row.reportedUid && (type === 'user' || type === 'comment' || type === 'reply')) {
-    out.push({ label: '前往停權', path: '/admin/users' });
+    out.push({ label: '前往停權', path: '/admin/users', handoff: 'restrict' });
   }
   return out;
 }

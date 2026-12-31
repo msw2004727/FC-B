@@ -78,6 +78,8 @@ export interface MessageComposeModalProps {
   onClose: () => void;
   /** 紀錄寫入成功（立即發送時也已投遞）後呼叫。 */
   onSaved: (record: AdminMessage) => void;
+  /** 開窗就以「單一用戶」帶入這位收件人（先向伺服器確認）。 */
+  initialRecipientUid?: string;
 }
 
 function matchUsers(users: readonly DirectoryUser[], q: string, byUid: boolean): DirectoryUser[] {
@@ -100,7 +102,9 @@ export function MessageComposeModal(props: MessageComposeModalProps): JSX.Elemen
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [schedule, setSchedule] = useState('');
-  const [targetType, setTargetType] = useState<MsgTargetType>(targetTypes[0] ?? 'individual');
+  const [targetType, setTargetType] = useState<MsgTargetType>(
+    props.initialRecipientUid ? 'individual' : targetTypes[0] ?? 'individual',
+  );
   const [userQuery, setUserQuery] = useState('');
   const [teamQuery, setTeamQuery] = useState('');
   const [userDropdown, setUserDropdown] = useState<Dropdown>({ kind: 'closed' });
@@ -135,6 +139,11 @@ export function MessageComposeModal(props: MessageComposeModalProps): JSX.Elemen
       userSeq.current += 1;
       teamSeq.current += 1;
     };
+  }, []);
+
+  useEffect(() => {
+    const uid = props.initialRecipientUid;
+    if (uid) selectUserSafely(uid);
   }, []);
 
   function userMeta(u: DirectoryUser): string {
@@ -225,6 +234,15 @@ export function MessageComposeModal(props: MessageComposeModalProps): JSX.Elemen
     setUserQuery(match.name);
     setUserDropdown({ kind: 'closed' });
     setUserResult(t('inbox.admin.compose.selected', { name: match.name, uid: uidSuffix(match.uid), role: match.role }));
+  }
+
+  function selectUserSafely(uid: string): void {
+    // 驗證前取登入者（getFirebase）可能拒絕；沿用驗證失敗提示，不留未處理拒絕（L-07）。
+    void selectUser(uid).catch((err: unknown) => {
+      // eslint-disable-next-line no-console
+      console.warn('[MessageAdmin] user select verify failed:', err);
+      if (alive.current) toast.show({ message: t('inbox.admin.validation.selectVerifyFailed'), tone: 'error' });
+    });
   }
 
   async function onTeamInput(value: string): Promise<void> {
@@ -390,12 +408,7 @@ export function MessageComposeModal(props: MessageComposeModalProps): JSX.Elemen
               data-uid={u.uid}
               onMouseDown={(event) => {
                 event.preventDefault();
-                // 驗證前取登入者（getFirebase）可能拒絕；沿用驗證失敗提示，不留未處理拒絕（L-07）。
-                void selectUser(u.uid).catch((err: unknown) => {
-                  // eslint-disable-next-line no-console
-                  console.warn('[MessageAdmin] user select verify failed:', err);
-                  if (alive.current) toast.show({ message: t('inbox.admin.validation.selectVerifyFailed'), tone: 'error' });
-                });
+                selectUserSafely(u.uid);
               }}
             >
               <span class="ce-delegate-item-name">{FRIENDS_ENABLED && <FriendMark uid={u.uid} />}{u.name}</span>

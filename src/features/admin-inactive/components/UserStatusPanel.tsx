@@ -4,7 +4,17 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { t } from '@/i18n/i18n';
 import { toast } from '@/ui/Toast';
 
-import { fetchUserSegmentPage, loadUserStatus, type UserSegment, type UserStatusLoad } from '../data/inactive-data';
+import { directoryLoadFailedText, directoryTruncatedText } from '@/features/events/data/directory-scope-text';
+import { readMemberSearchScope } from '@/features/profile/data/member-search-scope';
+
+import {
+  USER_LIST_PAGE_SIZE,
+  fetchUserSegmentPage,
+  loadLimitedUserStatus,
+  loadUserStatus,
+  type UserSegment,
+  type UserStatusLoad,
+} from '../data/inactive-data';
 import type { StatusUser } from '../data/inactive-model';
 import { LoadMoreButton, LoadState } from './InactiveLists';
 
@@ -51,11 +61,18 @@ function StatBox(props: { value: number; color: string; label: string }): JSX.El
 
 type Status = 'loading' | 'ready' | 'error';
 
-export function UserStatusPanel(): JSX.Element {
+const NOTE_STYLE = 'font-size:.8rem;color:var(--text-muted);padding:0 4px 8px;white-space:nowrap';
+
+export function UserStatusPanel({ uid, role }: { uid: string; role: string }): JSX.Element {
   const [status, setStatus] = useState<Status>('loading');
   const [data, setData] = useState<UserStatusLoad | null>(null);
   const [busy, setBusy] = useState<UserSegment | null>(null);
   const [attempt, setAttempt] = useState(0);
+  /** 受限範圍：名單已整份在手上，「載入更多」只在本機多顯示。 */
+  const [limited, setLimited] = useState<{ truncated: boolean } | null>(null);
+  const [shown, setShown] = useState<Record<UserSegment, number>>({ over90: USER_LIST_PAGE_SIZE, mid: USER_LIST_PAGE_SIZE });
+  /** 範圍讀不到，或受限名單載入失敗。 */
+  const [scopeFailed, setScopeFailed] = useState(false);
   const seqRef = useRef(0);
   const nowRef = useRef(Date.now());
 
@@ -64,35 +81,59 @@ export function UserStatusPanel(): JSX.Element {
     nowRef.current = Date.now();
     setStatus('loading');
     const run = async (): Promise<void> => {
+      let restricted = true;
       try {
-        const next = await loadUserStatus(nowRef.current);
+        restricted = await readMemberSearchScope(role) === 'connections';
         if (seq !== seqRef.current) return;
+        let next: UserStatusLoad;
+        let note: { truncated: boolean } | null = null;
+        if (restricted) {
+          const result = await loadLimitedUserStatus(uid, nowRef.current);
+          next = result;
+          note = { truncated: result.truncated };
+        } else next = await loadUserStatus(nowRef.current);
+        if (seq !== seqRef.current) return;
+        setLimited(note);
+        setShown({ over90: USER_LIST_PAGE_SIZE, mid: USER_LIST_PAGE_SIZE });
         setData(next);
         setStatus('ready');
       } catch (err: unknown) {
         // eslint-disable-next-line no-console
         console.error('[admin-inactive] user status load failed', err);
         if (seq !== seqRef.current) return;
+        setScopeFailed(restricted);
+        setData(null);
         setStatus('error');
       }
     };
     void run();
     return () => { seqRef.current += 1; };
-  }, [attempt]);
+  }, [attempt, uid, role]);
 
   if (status !== 'ready' || !data) {
-    return <LoadState status={status === 'error' ? 'error' : 'loading'} onRetry={() => setAttempt((n) => n + 1)} />;
+    return (
+      <LoadState
+        status={status === 'error' ? 'error' : 'loading'}
+        errorText={scopeFailed ? directoryLoadFailedText() : undefined}
+        onRetry={() => setAttempt((n) => n + 1)}
+      />
+    );
   }
 
   const current = data;
 
   function hasMore(segment: UserSegment): boolean {
+    if (limited) return shown[segment] < current[segment].items.length;
     const page = current[segment];
     return !page.done && page.items.length < current.listTotals[segment];
   }
 
   async function loadMore(segment: UserSegment): Promise<void> {
     if (busy || !hasMore(segment)) return;
+    if (limited) {
+      setShown((prev) => ({ ...prev, [segment]: prev[segment] + USER_LIST_PAGE_SIZE }));
+      return;
+    }
     const seq = seqRef.current;
     setBusy(segment);
     try {
@@ -118,7 +159,7 @@ export function UserStatusPanel(): JSX.Element {
     return (
       <div style={CARD_BG} data-segment={segment}>
         <div style={`font-size:.88rem;font-weight:700;color:${color};margin-bottom:8px`}>{title}（{count} 人）</div>
-        {current[segment].items.map((user) => <UserRow key={user.id} user={user} />)}
+        {(limited ? current[segment].items.slice(0, shown[segment]) : current[segment].items).map((user) => <UserRow key={user.id} user={user} />)}
         {hasMore(segment) ? (
           <LoadMoreButton busy={busy !== null} onClick={() => { void loadMore(segment); }} />
         ) : null}
@@ -137,6 +178,8 @@ export function UserStatusPanel(): JSX.Element {
           <StatBox value={stats.over90} color="var(--danger)" label="超過 90 天" />
         </div>
       </div>
+      {limited ? <div data-limit-note style={NOTE_STYLE}>名單只列出已關注與好友的用戶</div> : null}
+      {limited?.truncated ? <div data-limit-note style={NOTE_STYLE}>{directoryTruncatedText()}</div> : null}
       {section('over90', '超過 90 天未登入', 'var(--danger)')}
       {section('mid', '30~90 天未登入', 'var(--warning)')}
       {stats.over90 === 0 && stats.mid === 0 ? (

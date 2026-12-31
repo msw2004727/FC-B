@@ -11,6 +11,8 @@ import { toast } from '@/ui/Toast';
 import { _resetRecentInboxDeliveryForTest } from '@/data/inbox-delivery';
 
 import { fakeSdk, fakeState, limitOf, resetFakeFirestore, totalReads, type FakeDoc, type QueryDesc } from '../fake-firestore.test-helper';
+import { offerMember, takeMember } from '@/core/member-handoff';
+import { verifyUserDirectorySelection } from '@/features/events/data/user-directory';
 import AdminMessagesPage from './AdminMessagesPage';
 
 const state = vi.hoisted(() => ({
@@ -648,5 +650,38 @@ describe('撰寫與發送（Callable 用 mock，不送真推播）', () => {
     await typeInto('msg-team-target', 'A隊');
     await waitFor(() => expect(document.querySelector('#msg-team-dropdown .ce-delegate-item')).not.toBeNull());
     expect(vi.mocked(loadTeams)).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('從檢舉帶人寄站內信', () => {
+  const COMPOSE = [...ADMIN, 'admin.messages.compose'];
+  const offer = () => offerMember({ ownerUid: 'U-admin', to: 'message', uid: 'U9' });
+  const recipient = () => document.getElementById('msg-individual-target') as HTMLInputElement | null;
+
+  it('自動開寫信窗、對象單一用戶，確認後帶入收件人；關掉後不再自動開', async () => {
+    offer();
+    const view = await renderPage(COMPOSE);
+    await waitFor(() => expect(recipient()?.value).toBe('阿明'));
+    expect((document.getElementById('msg-target') as HTMLSelectElement).value).toBe('individual');
+    expect(verifyUserDirectorySelection).toHaveBeenCalledWith(['U9']);
+    expect(document.getElementById('msg-target-result')!.textContent).not.toBe('');
+    view.unmount();
+    await renderPage(COMPOSE);
+    expect(document.getElementById('msg-compose')).toBeNull();
+  });
+
+  it('確認失敗用既有提示，收件人空著', async () => {
+    vi.mocked(verifyUserDirectorySelection).mockResolvedValueOnce({ ok: false, users: [], missingUids: ['U9'], reason: 'x' });
+    offer();
+    await renderPage(COMPOSE);
+    await waitFor(() => expect(toast.show).toHaveBeenCalled());
+    expect(recipient()!.value).toBe('');
+  });
+
+  it('進不了站內信頁就不取', async () => {
+    offer();
+    await renderPage([]);
+    expect(document.getElementById('msg-compose')).toBeNull();
+    expect(takeMember('U-admin', 'message')).toBe('U9');
   });
 });

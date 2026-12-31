@@ -113,6 +113,8 @@
 .legacy-ui .rcf-line { display: flex; align-items: center; gap: 8px; min-height: 32px; }
 .legacy-ui .rcf-line.tall { min-height: 44px; border-top: 1px solid var(--border); }
 .legacy-ui .rcf-gap { margin-top: 12px; margin-bottom: 0; }
+.legacy-ui .rcf-limit { font-size: var(--font-size-body-sm); line-height: 1.6; }
+.legacy-ui .rcf-limit span { display: block; }
 .legacy-ui .rcf-risk, .legacy-ui .rcf-still { margin-top: 12px; padding: 4px 12px; border: 1px solid var(--danger); border-radius: 12px; }
 .legacy-ui .rcf-still { border-color: var(--warning); }
 .legacy-ui .rcf-risk .rcf-sec, .legacy-ui .rcf-still .rcf-sec { margin: 8px 0 0; }

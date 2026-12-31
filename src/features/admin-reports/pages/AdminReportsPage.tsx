@@ -6,6 +6,7 @@ import { useLocation, useRoute } from 'preact-iso';
 
 import { useGoBack } from '@/core/back-guard';
 import { drawerSuperOrPermission } from '@/core/drawer-access';
+import { offerMember } from '@/core/member-handoff';
 import { getLastKnownAuthUid } from '@/data/auth';
 import type { ReportOutcome, ReportTargetRow } from '@/data/contract/callables';
 import { isViewerPermissionsLoaded } from '@/features/admin-users/data/viewer-ready';
@@ -43,7 +44,9 @@ function hasMoreInCycle(raw: number, kept: number, cursor: string | null): strin
   return cursor && raw === kept ? cursor : null;
 }
 
-function ReportsBody({ id, canResolve, toolAccess }: { id: string | null; canResolve: boolean; toolAccess: ToolAccess }): JSX.Element {
+function ReportsBody({ ownerUid, id, canResolve, toolAccess }: {
+  ownerUid: string; id: string | null; canResolve: boolean; toolAccess: ToolAccess;
+}): JSX.Element {
   const { route } = useLocation();
   const [tab, setTab] = useState<ReportStatus>('open');
   const [lists, setLists] = useState<Record<ReportStatus, ListState>>({ open: EMPTY_LIST, resolved: EMPTY_LIST });
@@ -251,7 +254,10 @@ function ReportsBody({ id, canResolve, toolAccess }: { id: string | null; canRes
         onMore={() => {
           moreEntries().catch(() => undefined);
         }}
-        onTool={(path) => route(path)}
+        onTool={({ path, handoff }) => {
+          if (handoff && known.reportedUid) offerMember({ ownerUid, to: handoff, uid: known.reportedUid });
+          route(path);
+        }}
         onMark={() => setMarking(true)}
         onReset={() => setResetting(true)}
       />
@@ -315,6 +321,7 @@ export default function AdminReportsPage(): JSX.Element {
     body = (
       <ReportsBody
         key={viewer.uid}
+        ownerUid={viewer.uid!}
         id={id}
         canResolve={canResolveReports(viewer)}
         toolAccess={{ restrict: viewer.hasPermission('admin.users.restrict'), message: viewer.hasPermission('admin.messages.compose') }}
