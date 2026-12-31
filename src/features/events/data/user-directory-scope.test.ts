@@ -180,4 +180,53 @@ describe('名錄範圍', () => {
     expect(mocks.callFn).toHaveBeenCalledTimes(2);
     expect(listed()).toEqual(['friend']);
   });
+  it('一般載入要等開關確認完，完成時名單已是受限的', async () => {
+    mocks.callFn.mockResolvedValueOnce(all('a', 'stranger'));
+    await directory.loadUserDirectory();
+    const gate = deferred<'connections'>();
+    mocks.read.mockReturnValue(gate.promise);
+    mocks.callFn.mockResolvedValue(connections('a'));
+    const check = directory.loadUserDirectory({ recheck: true });
+    await vi.waitFor(() => expect(mocks.read).toHaveBeenCalled());
+    let done: string[] | null = null;
+    const plain = directory.loadUserDirectory().then(() => { done = listed(); });
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect(done).toBeNull();
+    gate.resolve('connections');
+    await Promise.all([check, plain]);
+    expect(done).toEqual(['a']);
+  });
+
+  it('確認途中換帳號，舊確認晚回不清掉新名單', async () => {
+    mocks.callFn.mockResolvedValueOnce(all('a'));
+    await directory.loadUserDirectory();
+    const gate = deferred<'connections'>();
+    mocks.read.mockReturnValueOnce(gate.promise);
+    const old = directory.loadUserDirectory({ recheck: true });
+    await vi.waitFor(() => expect(mocks.read).toHaveBeenCalled());
+    mocks.uid = 'other';
+    mocks.callFn.mockResolvedValueOnce(all('b'));
+    await directory.loadUserDirectory();
+    gate.resolve('connections');
+    await old;
+    expect(listed()).toEqual(['b']);
+    expect(directory.getUserDirectoryOwner()).toBe('other');
+  });
+
+  it('清掉、成功、失敗都通知；訂閱者丟錯不影響清空；取消後不再通知', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    directory.onUserDirectoryChange(() => { throw new Error('listener'); });
+    const seen: string[] = [];
+    const off = directory.onUserDirectoryChange(change => { seen.push(`${change}:${listed().join()}`); });
+    mocks.callFn.mockResolvedValueOnce(all('a'));
+    await directory.loadUserDirectory();
+    mocks.callFn.mockRejectedValueOnce(new Error('offline'));
+    await directory.loadUserDirectory({ force: true });
+    expect(seen).toEqual(['cleared:', 'loaded:a', 'cleared:', 'failed:']);
+    off();
+    mocks.callFn.mockResolvedValueOnce(all('a'));
+    await directory.loadUserDirectory();
+    expect(seen).toHaveLength(4);
+    warn.mockRestore();
+  });
 });

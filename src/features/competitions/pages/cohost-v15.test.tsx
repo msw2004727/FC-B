@@ -16,6 +16,8 @@ import { verifyUserDirectorySelection } from '@/features/events/data/user-direct
 import NewCompetitionPage from './NewCompetitionPage';
 
 vi.mock('@/features/events/data/user-directory', () => ({
+  onUserDirectoryChange: () => () => {},
+  getUserDirectoryOwner: () => 'me',
   getUserDirectoryScope: vi.fn(() => null),
   isUserDirectoryTruncated: vi.fn(() => false),
   loadUserDirectory: vi.fn(async () => true),

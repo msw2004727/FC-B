@@ -15,6 +15,6 @@ export default function EventBlocklistPage() {
   return <div class="legacy-ui"><section class="page active" id="page-admin-repair">
     {waiting ? <PageSpinner />
       : !canViewEventBlocklist(viewer) ? <EmptyState title={t('data-repair.blocklist.noPermission')} />
-      : <EventBlocklistPanel key={viewer.uid} viewer={viewer} />}
+      : <EventBlocklistPanel key={`${viewer.uid}/${viewer.role}`} viewer={viewer} />}
   </section></div>;
 }

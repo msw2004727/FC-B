@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import {
   getUserDirectory,
   loadUserDirectory,
+  onUserDirectoryChange,
   searchUserDirectory,
   verifyUserDirectorySelection,
 } from '@/features/events/data/user-directory';
@@ -80,6 +81,15 @@ export function useCoHostPicker(opts: {
       sessionRef.current += 1;
     };
   }, []);
+
+  // 名單清掉就立刻丟掉手上這份；新名單回來（或失敗）再換上。
+  const watching = useRef(false);
+  watching.current = opts.enabled && armed;
+  useLayoutEffect(() => onUserDirectoryChange((change) => {
+    if (!watching.current) return;
+    setUsers(change === 'cleared' ? [] : getUserDirectory());
+    setDirState(change === 'cleared' ? 'loading' : change === 'loaded' ? 'ready' : 'failed');
+  }), []);
 
   useEffect(() => {
     if (!opts.enabled || !armed) {
@@ -207,7 +217,7 @@ export function useCoHostPicker(opts: {
     suggestions,
     dirState,
     limited: isDirectoryLimited(viewer),
-    truncated: isDirectoryCapped(),
+    truncated: isDirectoryCapped(viewer.uid),
     onFocus,
     picked,
     pick,

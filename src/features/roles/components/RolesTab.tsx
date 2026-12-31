@@ -1,10 +1,9 @@
 // 層級權限：依層級、依權限、比較。
 import { useState } from 'preact/hooks';
 import { toast } from '@/ui/Toast';
-import { MEMBER_SEARCH_CODE, USER_MEMBER_SEARCH_CODE } from '@/features/profile/data/member-search-scope';
 import { newRequestId, serverNow } from '../data/perm-api';
 import {
-  CATEGORIES, PERM_ROWS, ROLES, applyDraft, baselineOn, closeAll, codeFor, diffDraft, diffSets, diffSize, isFixedFor, itemOf, itemsOf, matches, nameOf,
+  CATEGORIES, PERM_ROWS, ROLES, applyDraft, backstageNotes, baselineOn, closeAll, codeFor, diffDraft, diffSets, diffSize, isFixedFor, isMemberSearchCode, itemOf, itemsOf, matches, nameOf,
   openAll, orphans, roleName, roleOutcome, rolesOn, tidyDraft, toggleCode, type PermItem, type PermRow,
 } from '../data/perm-model';
 import type { PermissionRoleChange } from '@/data/contract/callables';
@@ -15,17 +14,6 @@ import { SaveButtons, UnsureBox, savedToast, useSave } from './use-save';
 
 export type RoleMode = 'role' | 'perm' | 'cmp';
 const ONLY_USER = '教練以上由其他權限決定';
-/** 有任一項的層級在後台會用到找人。 */
-const BACKSTAGE_CODES = [
-  'admin.users.entry', 'admin.messages.compose', 'admin.messages.entry', 'team.manage_all',
-  'admin.repair.event_blocklist', 'admin.inactive.entry',
-];
-const isMemberSearchCode = (code: string): boolean => code === USER_MEMBER_SEARCH_CODE || code === MEMBER_SEARCH_CODE;
-
-/** 這次關掉「搜尋所有會員」、且關掉後仍有後台權限的層級，各列一句。 */
-const backstageNotes = (changes: readonly { role: string; off: readonly string[]; after: ReadonlySet<string> }[]): string[] =>
-  changes.filter(change => change.off.some(isMemberSearchCode) && BACKSTAGE_CODES.some(code => change.after.has(code)))
-    .map(change => `${roleName(change.role)}在後台也會找不到非好友的會員，包括用戶管理、站內信和黑名單。`);
 
 export function RolesTab({ perm, mode, role, onMode, onRole, onFill, onNote }: {
   perm: Perm; mode: RoleMode; role: string; onMode: (mode: RoleMode) => void; onRole: (role: string) => void;

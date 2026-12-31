@@ -32,7 +32,6 @@ import { getFirebase } from '@/data/firebase';
 import { deliverInboxMessage } from '@/data/inbox-delivery';
 import { DEFAULT_NOTIF_TEMPLATES, loadNotifTemplate, renderTemplate } from '@/data/notify';
 import { writeOpLog } from '@/data/op-log';
-import { loadConnections, readUserDocs } from '@/features/profile/data/member-search-scope';
 import {
   PROFILE_PRIVATE_COLLECTION,
   PROFILE_PRIVATE_DOC_ID,
@@ -163,6 +162,11 @@ export async function loadMoreAdminUsers(prev: AdminUsersLoad): Promise<AdminUse
  *   key 用根文件 id（`docSnap.ref.parent.parent.id`），值只留 `email`／`phone` 中有自有屬性的鍵。
  */
 export async function loadAdminPrivateProfiles(): Promise<Map<string, ProfilePrivateData>> {
+  return (await tryLoadAdminPrivateProfiles()) ?? new Map<string, ProfilePrivateData>();
+}
+
+/** 同 `loadAdminPrivateProfiles`，但讀取失敗回 null，讓呼叫端知道這份不完整、之後要重讀。 */
+export async function tryLoadAdminPrivateProfiles(): Promise<Map<string, ProfilePrivateData> | null> {
   const result = new Map<string, ProfilePrivateData>();
   try {
     const { db } = await getFirebase();
@@ -179,6 +183,7 @@ export async function loadAdminPrivateProfiles(): Promise<Map<string, ProfilePri
     const code = typeof raw === 'string' ? raw : 'unknown';
     // eslint-disable-next-line no-console
     console.debug('[admin-users] private profiles skipped', code);
+    return null;
   }
   return result;
 }
@@ -212,6 +217,7 @@ async function fetchRestrictedUsers(): Promise<AdminUser[]> {
 
 /** 指定代號的人；不存在的略過。 */
 export async function loadAdminUsersByIds(ids: readonly string[]): Promise<AdminUser[]> {
+  const { readUserDocs } = await import('@/features/profile/data/member-search-scope');
   return (await readUserDocs(ids)).map(({ id, data }) => mapUserDoc(data, id));
 }
 
@@ -220,6 +226,7 @@ export async function loadLimitedAdminUsers({ ownerUid, focusUid }: {
   ownerUid: string;
   focusUid?: string | null;
 }): Promise<LimitedAdminUsersLoad> {
+  const { loadConnections } = await import('@/features/profile/data/member-search-scope');
   const [connections, restricted] = await Promise.all([loadConnections(ownerUid), fetchRestrictedUsers()]);
   const known = new Set(restricted.map((user) => user._docId));
   const wanted = [...connections.uids, ...(focusUid ? [focusUid] : [])].filter((id) => !known.has(id));

@@ -15,9 +15,8 @@ vi.mock('@/features/profile/data/viewer', async original => {
 });
 vi.mock('@/core/back-guard', () => ({ useGoBack: () => vi.fn() }));
 // 找人範圍另在 EventBlocklistPage.scope.test.tsx；這裡固定為全部。
-vi.mock('@/features/profile/data/member-search-scope', async original => ({
-  ...await original<object>(), readMemberSearchScope: async () => 'all',
-}));
+// 不載入原模組：頁面是用到才載入，原模組第一次轉譯會超過查詢的等待時間。
+vi.mock('@/features/profile/data/member-search-scope', () => ({ readMemberSearchScope: async () => 'all' }));
 vi.mock('@/core/events', () => ({ emit: mocks.emit, on: () => () => undefined }));
 vi.mock('@/data/auth', () => ({ getLastKnownAuthUid: () => mocks.lastUid }));
 vi.mock('@/ui/EmptyState', () => ({ EmptyState: ({ title }: { title: string }) => <div>{title}</div> }));
@@ -30,7 +29,7 @@ vi.mock('@/features/events/data/events-repo', () => ({ getEventsRepo: () => ({
 }) }));
 vi.mock('@/i18n/i18n', async () => {
   const { default: zh } = await import('../locales/zh-TW.json');
-  return { useT: () => (key: string, params: Record<string, string | number> = {}) => {
+  return { lt: (text: string) => text, useT: () => (key: string, params: Record<string, string | number> = {}) => {
     const suffix = key.replace('data-repair.blocklist.', '') as keyof typeof zh.blocklist;
     let result = zh.blocklist[suffix] || key;
     for (const [name, value] of Object.entries(params)) result = result.split('{' + name + '}').join(String(value));

@@ -226,11 +226,12 @@ describe('詳情', () => {
     fireEvent.click(screen.getByText('查看名片'));
     expect(state.route).toHaveBeenCalledWith('/profile/u-target');
     fireEvent.click(screen.getByText('前往停權'));
-    expect(state.route).toHaveBeenCalledWith('/admin/users');
+    // 帶人模組用到才載入，前往會晚一拍。
+    await waitFor(() => expect(state.route).toHaveBeenCalledWith('/admin/users'));
     // 帶人只放記憶體，網址不帶代號。
     expect(takeMember('U-super_admin', 'restrict')).toBe('u-target');
     fireEvent.click(screen.getByText('前往站內信'));
-    expect(state.route).toHaveBeenCalledWith('/admin/messages');
+    await waitFor(() => expect(state.route).toHaveBeenCalledWith('/admin/messages'));
     expect(takeMember('U-super_admin', 'message')).toBe('u-target');
     // 都只是跳頁：一般樣式，沒有紅色按鈕。
     expect([...document.querySelectorAll('.ar-tools button')].every((b) => b.className === 'outline-btn ar-btn')).toBe(true);

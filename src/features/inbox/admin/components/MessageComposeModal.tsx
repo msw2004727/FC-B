@@ -24,8 +24,10 @@ import { isAdminPlusRole } from '@/features/profile/components/legacy/profile-le
 import {
   getUserDirectory,
   loadUserDirectory,
+  onUserDirectoryChange,
   verifyUserDirectorySelection,
   type DirectoryUser,
+  type DirectoryChange,
 } from '@/features/events/data/user-directory';
 import {
   directoryHintText,
@@ -141,6 +143,24 @@ export function MessageComposeModal(props: MessageComposeModalProps): JSX.Elemen
     };
   }, []);
 
+  // 名單清掉就立刻丟掉下拉裡的舊結果；已選的人不動。
+  const directoryChanged = useRef<(change: DirectoryChange) => void>(() => undefined);
+  directoryChanged.current = (change) => {
+    setDirectoryTick((value) => value + 1);
+    const raw = userQueryRef.current.trim();
+    if (!raw || targetRef.current !== 'individual' || userDropdownRef.current.kind === 'closed') return;
+    if (change === 'cleared') {
+      setUserDropdown({ kind: 'hint', textKey: 'loadingUsers' });
+      setUserResult('');
+      return;
+    }
+    const q = raw.toLowerCase();
+    renderUserMatches(raw, q, true, change === 'failed' && matchUsers(getUserDirectory(props.viewer.uid), q, canViewRawUid).length === 0);
+  };
+  useEffect(() => onUserDirectoryChange((change) => {
+    if (alive.current) directoryChanged.current(change);
+  }), []);
+
   useEffect(() => {
     const uid = props.initialRecipientUid;
     if (uid) selectUserSafely(uid);
@@ -165,7 +185,7 @@ export function MessageComposeModal(props: MessageComposeModalProps): JSX.Elemen
   }
 
   function renderUserMatches(raw: string, q: string, refreshed: boolean, loadFailed: boolean): void {
-    const users = getUserDirectory();
+    const users = getUserDirectory(props.viewer.uid);
     const matches = matchUsers(users, q, canViewRawUid);
     if (matches.length) setUserDropdown({ kind: 'users', users: matches });
     else if (!refreshed) setUserDropdown({ kind: 'hint', textKey: users.length ? 'refreshingUsers' : 'loadingUsers' });
@@ -197,7 +217,7 @@ export function MessageComposeModal(props: MessageComposeModalProps): JSX.Elemen
       loadError = err ?? new Error('user directory load failed');
     }
     if (alive.current && seq === userSeq.current && userQueryRef.current.trim() === raw && targetRef.current === 'individual') {
-      const hasMatch = matchUsers(getUserDirectory(), q, canViewRawUid).length > 0;
+      const hasMatch = matchUsers(getUserDirectory(props.viewer.uid), q, canViewRawUid).length > 0;
       renderUserMatches(raw, q, true, !ready && !hasMatch);
     }
     if (loadError) throw loadError;
@@ -211,7 +231,7 @@ export function MessageComposeModal(props: MessageComposeModalProps): JSX.Elemen
     const raw = userQueryRef.current.trim();
     if (seq !== userSeq.current || !raw || targetRef.current !== 'individual' || userDropdownRef.current.kind === 'closed') return;
     const q = raw.toLowerCase();
-    renderUserMatches(raw, q, true, !ready && matchUsers(getUserDirectory(), q, canViewRawUid).length === 0);
+    renderUserMatches(raw, q, true, !ready && matchUsers(getUserDirectory(props.viewer.uid), q, canViewRawUid).length === 0);
   }
 
   async function selectUser(uid: string): Promise<void> {
@@ -434,7 +454,7 @@ export function MessageComposeModal(props: MessageComposeModalProps): JSX.Elemen
             </div>
           ))
           : null}
-        {open && id === 'msg-user-dropdown' && userQuery.trim() && isDirectoryCapped()
+        {open && id === 'msg-user-dropdown' && userQuery.trim() && isDirectoryCapped(props.viewer.uid)
           ? <div style={USER_HINT_STYLE}>{directoryTruncatedText()}</div>
           : null}
       </div>

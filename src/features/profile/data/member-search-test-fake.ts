@@ -10,10 +10,25 @@ export const log: string[] = [];
 /** 這些路徑前綴的讀取會失敗；值是錯誤代碼。 */
 export const failing = new Map<string, string>();
 
+const holds: { line: string; wait: Promise<void> }[] = [];
+
+/** 下一個記錄等於 `line` 的讀取先取好內容、等呼叫回傳的函式後才回應（控制完成順序）。 */
+export function holdRead(line: string): () => void {
+  let release!: () => void;
+  holds.push({ line, wait: new Promise<void>((resolve) => { release = resolve; }) });
+  return release;
+}
+
+async function held(line: string): Promise<void> {
+  const at = holds.findIndex(entry => entry.line === line);
+  if (at >= 0) await holds.splice(at, 1)[0]!.wait;
+}
+
 export function resetFake(seed: Record<string, Data> = {}): void {
   docs.clear();
   log.length = 0;
   failing.clear();
+  holds.length = 0;
   for (const [path, data] of Object.entries(seed)) docs.set(path, data);
 }
 
@@ -33,6 +48,10 @@ const idOf = (path: string): string => path.split('/').pop()!;
 function matches(path: string, data: Data, c: Constraint): boolean {
   const actual = comparable(c.f === '__name__' ? idOf(path) : data[c.f!]);
   const wanted = comparable(c.v);
+  // 與真的 Firestore 相同：代號帶 `/` 時整個查詢失敗。
+  if (c.f === '__name__' && c.op === 'in' && (wanted as string[]).some(id => id.includes('/'))) {
+    throw Object.assign(new Error('invalid-argument'), { code: 'invalid-argument' });
+  }
   if (c.op === 'in') return (wanted as unknown[]).includes(actual);
   if (c.op === '==') return actual === wanted;
   if (typeof actual !== 'number' || typeof wanted !== 'number') return false;
@@ -74,13 +93,17 @@ export const sdk = {
     log.push(`get ${ref.path}`);
     guard(ref.path);
     const data = docs.get(ref.path);
+    await held(`get ${ref.path}`);
     return { id: idOf(ref.path), exists: () => data !== undefined, data: () => data };
   }),
   getDocs: vi.fn(async (ref: Ref) => {
-    log.push(`list ${describeQuery(ref)}`);
+    const line = `list ${describeQuery(ref)}`;
+    log.push(line);
     guard(ref.path);
+    const found = select(ref);
+    await held(line);
     return {
-      docs: select(ref).map(([path, data]) => {
+      docs: found.map(([path, data]) => {
         const parts = path.split('/');
         const parent = parts.length >= 4 ? { id: parts.at(-3)!, parent: { id: parts.at(-4)! } } : null;
         return { id: idOf(path), data: () => data, ref: { parent: { parent } } };

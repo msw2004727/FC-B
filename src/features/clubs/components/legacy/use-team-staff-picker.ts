@@ -1,8 +1,10 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import {
   getUserDirectory,
+  getUserDirectoryOwner,
   getUserDirectoryScope,
   loadUserDirectory,
+  onUserDirectoryChange,
   searchUserDirectory,
   verifyUserDirectorySelection,
 } from '@/features/events/data/user-directory';
@@ -50,26 +52,32 @@ export interface StaffDirectoryScope {
   /** 最近一次成功載入的名單範圍。 */
   listScope: MemberSearchScope | null;
   failed: boolean;
+  /** 本次開啟後名單成功載入過。 */
+  succeeded: boolean;
   /** silent：打字時的重試，失敗不重複跳提示。 */
   refresh(silent?: boolean): void;
 }
 
 /** 每個 scope 的第一次載入；不放進公開型別。 */
 const initialLoads = new WeakMap<StaffDirectoryScope, () => Promise<void>>();
+const watchers = new WeakMap<StaffDirectoryScope, () => () => void>();
 
 export function useStaffDirectory(
   enabled: boolean,
   identity: string,
+  uid?: string | null,
 ): StaffDirectoryScope {
   const [, redraw] = useState(0);
   const scope = useMemo<StaffDirectoryScope>(() => {
     let loading = false;
     const value: StaffDirectoryScope = {
       active: false,
-      users: enabled ? getUserDirectory() : [],
+      // 別的帳號載入的名單不拿來用。
+      users: enabled && uid && getUserDirectoryOwner() === uid ? getUserDirectory() : [],
       ready: false,
       listScope: null,
       failed: false,
+      succeeded: false,
       refresh(silent) {
         if (!value.active || loading) return;
         // load 已自行處理 loader 的拒絕；保留最後防線，避免事件外未處理拒絕。
@@ -89,20 +97,34 @@ export function useStaffDirectory(
       value.users = getUserDirectory();
       value.ready = true;
       value.failed = !loaded;
-      if (loaded) value.listScope = getUserDirectoryScope() ?? null;
-      else if (!silent) toast.show({ message: directoryLoadFailedText(), tone: 'error' });
+      if (loaded) {
+        value.listScope = getUserDirectoryScope() ?? null;
+        value.succeeded = true;
+      } else if (!silent) toast.show({ message: directoryLoadFailedText(), tone: 'error' });
       redraw(count => count + 1);
     };
     initialLoads.set(value, () => run());
+    watchers.set(value, () => onUserDirectoryChange((change) => {
+      if (!value.active) return;
+      value.users = change === 'cleared' ? [] : getUserDirectory();
+      if (change === 'loaded') {
+        value.listScope = getUserDirectoryScope() ?? null;
+        value.succeeded = true;
+      }
+      if (change !== 'cleared') value.failed = change === 'failed';
+      redraw(count => count + 1);
+    }));
     return value;
   }, [enabled, identity]);
 
   useLayoutEffect(() => {
     scope.active = enabled;
     if (!enabled) return;
+    const unwatch = watchers.get(scope)?.();
     initialLoads.get(scope)?.().catch(() => undefined);
 
     return () => {
+      unwatch?.();
       scope.active = false;
     };
   }, [enabled, scope]);

@@ -20,6 +20,7 @@ vi.mock('../../data/user-directory', async importOriginal => {
     ...original,
     getUserDirectory: () => mocks.users,
     getUserDirectoryScope: () => mocks.scope,
+    getUserDirectoryOwner: () => 'self',
     isUserDirectoryTruncated: () => mocks.capped,
     loadUserDirectory: mocks.load,
     verifyUserDirectorySelection: mocks.verify,

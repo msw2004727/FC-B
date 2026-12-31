@@ -21,7 +21,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { QueryDocumentSnapshot } from 'firebase/firestore';
 
 import { useGoBack } from '@/core/back-guard';
-import { takeMember } from '@/core/member-handoff';
 import { getLastKnownAuthUid } from '@/data/auth';
 import { useT } from '@/i18n/i18n';
 import { appConfirm } from '@/ui/AppConfirm';
@@ -138,8 +137,16 @@ export default function AdminMessagesPage(): JSX.Element {
   // 從別頁帶人過來：直接開寫信窗；帶來的人只取一次，關掉後不再自動開。
   useEffect(() => {
     if (!canAccess || !showCompose || !viewer.uid) return;
-    const recipientUid = takeMember(viewer.uid, 'message');
-    if (recipientUid) setModal({ kind: 'compose', recipientUid });
+    const ownerUid = viewer.uid;
+    let alive = true;
+    const take = async (): Promise<void> => {
+      const { takeMember } = await import('@/core/member-handoff');
+      if (!alive) return;
+      const recipientUid = takeMember(ownerUid, 'message');
+      if (recipientUid) setModal({ kind: 'compose', recipientUid });
+    };
+    take().catch(() => undefined);
+    return () => { alive = false; };
   }, [canAccess, showCompose, viewer.uid]);
 
   const listRef = useRef(list);

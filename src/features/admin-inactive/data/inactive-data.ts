@@ -26,7 +26,6 @@ import {
 import type { Query, QueryConstraint, QueryDocumentSnapshot } from 'firebase/firestore';
 
 import { getFirebase } from '@/data/firebase';
-import { loadConnections, readUserDocs } from '@/features/profile/data/member-search-scope';
 
 import {
   loginBoundaries,
@@ -173,6 +172,7 @@ export async function loadUserStatus(nowMs: number): Promise<UserStatusLoad> {
 
 /** 受限範圍：人數統計照舊，名單只有好友與關注（一次讀完，分段與排序在本機做）。 */
 export async function loadLimitedUserStatus(ownerUid: string, nowMs: number): Promise<UserStatusLoad & { truncated: boolean }> {
+  const { loadConnections, readUserDocs } = await import('@/features/profile/data/member-search-scope');
   const [{ stats }, connections] = await Promise.all([countUserLogins(nowMs), loadConnections(ownerUid)]);
   const docs = await readUserDocs(connections.uids);
   const { activeAfterMs, over90AtOrBeforeMs } = loginBoundaries(nowMs);

@@ -37,6 +37,8 @@ vi.mock('@/features/clubs/data/teams-repo', () => ({
   loadTeams: vi.fn(async () => [{ id: 'tm_1', name: 'A隊', active: true, members: 12, region: '台北' }]),
 }));
 vi.mock('@/features/events/data/user-directory', () => ({
+  onUserDirectoryChange: () => () => {},
+  getUserDirectoryOwner: () => 'U-admin',
   getUserDirectory: () => [{ uid: 'U9', name: '阿明', displayName: '阿明', pictureUrl: '', role: 'user' }],
   loadUserDirectory: vi.fn(async () => true),
   getUserDirectoryScope: () => null,
@@ -683,5 +685,25 @@ describe('從檢舉帶人寄站內信', () => {
     await renderPage([]);
     expect(document.getElementById('msg-compose')).toBeNull();
     expect(takeMember('U-admin', 'message')).toBe('U9');
+  });
+});
+
+describe('指定用戶灰字', () => {
+  it('還沒載入名單就依本人的關閉紀錄顯示受限灰字', async () => {
+    state.viewer = {
+      ...makeViewer('admin', ADMIN),
+      permissionSources: { rolePermissions: [], userGrants: [], customRoles: [], disabledCodes: ['member.search_all'] },
+    } as ViewerView;
+    const utils = render(<AdminMessagesPage />);
+    await waitFor(() => expect(utils.container.querySelector('[role="status"]')).toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: '＋ 發送' }));
+    await screen.findByRole('dialog');
+    const target = document.getElementById('msg-target') as HTMLSelectElement;
+    await act(async () => {
+      target.value = 'individual';
+      target.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect((document.getElementById('msg-individual-target') as HTMLInputElement).placeholder)
+      .toBe('僅能搜尋已關注與好友的用戶...');
   });
 });

@@ -1,11 +1,8 @@
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 
-import { t } from '@/i18n/i18n';
+import { lt, t } from '@/i18n/i18n';
 import { toast } from '@/ui/Toast';
-
-import { directoryLoadFailedText, directoryTruncatedText } from '@/features/events/data/directory-scope-text';
-import { readMemberSearchScope } from '@/features/profile/data/member-search-scope';
 
 import {
   USER_LIST_PAGE_SIZE,
@@ -80,9 +77,12 @@ export function UserStatusPanel({ uid, role }: { uid: string; role: string }): J
     const seq = ++seqRef.current;
     nowRef.current = Date.now();
     setStatus('loading');
+    // 上一輪的「載入更多」結果會被丟掉，忙碌狀態要一起歸零。
+    setBusy(null);
     const run = async (): Promise<void> => {
       let restricted = true;
       try {
+        const { readMemberSearchScope } = await import('@/features/profile/data/member-search-scope');
         restricted = await readMemberSearchScope(role) === 'connections';
         if (seq !== seqRef.current) return;
         let next: UserStatusLoad;
@@ -114,7 +114,7 @@ export function UserStatusPanel({ uid, role }: { uid: string; role: string }): J
     return (
       <LoadState
         status={status === 'error' ? 'error' : 'loading'}
-        errorText={scopeFailed ? directoryLoadFailedText() : undefined}
+        errorText={scopeFailed ? lt('資料載入失敗，請重試', '資料載入失敗，請重試') : undefined}
         onRetry={() => setAttempt((n) => n + 1)}
       />
     );
@@ -179,7 +179,7 @@ export function UserStatusPanel({ uid, role }: { uid: string; role: string }): J
         </div>
       </div>
       {limited ? <div data-limit-note style={NOTE_STYLE}>名單只列出已關注與好友的用戶</div> : null}
-      {limited?.truncated ? <div data-limit-note style={NOTE_STYLE}>{directoryTruncatedText()}</div> : null}
+      {limited?.truncated ? <div data-limit-note style={NOTE_STYLE}>{lt('只列出前 500 位', '只列出前 500 位')}</div> : null}
       {section('over90', '超過 90 天未登入', 'var(--danger)')}
       {section('mid', '30~90 天未登入', 'var(--warning)')}
       {stats.over90 === 0 && stats.mid === 0 ? (

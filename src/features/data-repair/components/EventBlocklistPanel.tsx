@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { useGoBack } from '@/core/back-guard';
 import { getEventsRepo } from '@/features/events/data/events-repo';
-import { directoryHintText, directoryLoadFailedText, directoryNoMatchText, directoryTruncatedText } from '@/features/events/data/directory-scope-text';
-import { useT } from '@/i18n/i18n';
+import { lt, useT } from '@/i18n/i18n';
 import { appConfirm } from '@/ui/AppConfirm';
 import { toast } from '@/ui/Toast';
 import { changeEventBlocklist } from '../data/event-blocklist';
@@ -123,10 +122,10 @@ export function EventBlocklistPanel({ viewer }: { viewer: BlocklistViewer }) {
         meta={event => [event.date, event.creator, statusLabel(event)].filter(Boolean).join(' · ')}
         selected={selectedEvent && <>{key('selectedPrefix')}<strong>{selectedEvent.title}</strong> · {selectedEvent.date} · {selectedEvent.creator}</>} />
       <BlocklistSearch kind="user" query={userQuery} disabled={disabled} status={directory.status} partial={directory.partial}
-        placeholder={directory.scope === 'connections' ? directoryHintText() : undefined}
-        emptyText={directory.scope === 'connections' ? directoryNoMatchText() : undefined}
-        errorText={directory.status === 'error' && directory.scope !== 'all' ? directoryLoadFailedText() : undefined}
-        footer={directory.truncated && directory.status === 'ready' ? directoryTruncatedText() : undefined}
+        placeholder={directory.scope === 'connections' ? lt('僅能搜尋已關注與好友的用戶...', '僅能搜尋已關注與好友的用戶...') : undefined}
+        emptyText={directory.scope === 'connections' ? lt('找不到符合的好友或關注', '找不到符合的好友或關注') : undefined}
+        errorText={directory.status === 'error' && directory.scope !== 'all' ? lt('資料載入失敗，請重試', '資料載入失敗，請重試') : undefined}
+        footer={directory.truncated && directory.status === 'ready' ? lt('只列出前 500 位', '只列出前 500 位') : undefined}
         onFocus={() => { void directory.recheck(); }}
         onQuery={value => { setUserQuery(value); if (value.trim()) void directory.load(); }}
         results={searchUsers(directory.users, userQuery)}
@@ -139,7 +138,7 @@ export function EventBlocklistPanel({ viewer }: { viewer: BlocklistViewer }) {
         <button class="primary-btn full-width eb-add" type="button" disabled={disabled} onClick={() => void add()}>{key('addButton')}</button>
       </div>
       <ExistingBlocklists events={events} users={directory.names} disabled={disabled} loading={loading}
-        error={directory.listFailed ? directoryLoadFailedText() : undefined} onRemove={(event, uid) => void remove(event, uid)} />
+        error={directory.listFailed ? lt('資料載入失敗，請重試', '資料載入失敗，請重試') : undefined} onRemove={(event, uid) => void remove(event, uid)} />
     </div>
   </>;
 }

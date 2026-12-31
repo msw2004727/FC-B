@@ -32,6 +32,8 @@ import type { TeamFormApi, TeamFormProps } from './use-team-form';
 const cropper = vi.hoisted(() => ({ props: null as ImageCropperProps | null }));
 
 vi.mock('@/features/events/data/user-directory', () => ({
+  onUserDirectoryChange: () => () => {},
+  getUserDirectoryOwner: () => 'me',
   getUserDirectoryScope: vi.fn(),
   isUserDirectoryTruncated: vi.fn(),
   getUserDirectory: vi.fn(),

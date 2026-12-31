@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { setLocale } from '@/i18n/i18n';
-import { docs, failing, graphOf, log, resetFake } from '@/features/profile/data/member-search-test-fake';
+import { docs, failing, graphOf, holdRead, log, resetFake } from '@/features/profile/data/member-search-test-fake';
 import type { ViewerView } from '@/features/profile/data/viewer';
 
 import type { BlocklistEvent } from '../data/event-blocklist-model';
@@ -146,5 +146,39 @@ describe('讀不到與範圍改變', () => {
     await focus();
     await waitFor(() => expect(options()).toEqual(['好友甲']));
     await waitFor(() => expect(listText()).toContain('路人甲'));
+  });
+});
+
+describe('重新整份讀取', () => {
+  it('層級改變會重讀名單', async () => {
+    docs.delete('rolePermissions/admin');
+    docs.set('rolePermissions/coach', { disabledCodes: ['member.search_all'] });
+    const view = render(<EventBlocklistPage />);
+    await type('甲');
+    await waitFor(() => expect(options()).toContain('路人甲'));
+    state.viewer = { ...(state.viewer as ViewerView), role: 'coach' };
+    view.rerender(<EventBlocklistPage />);
+    await type('甲');
+    await waitFor(() => expect(options()).toEqual(['好友甲']));
+  });
+
+  it('範圍改變後，較早的名單晚回不會蓋掉新的', async () => {
+    docs.delete('rolePermissions/admin');
+    const release = holdRead('list users');
+    open();
+    await type('甲');
+    await waitFor(() => expect(log).toContain('list users'));
+    docs.set('rolePermissions/admin', { disabledCodes: ['member.search_all'] });
+    await focus();
+    await waitFor(() => expect(options()).toEqual(['好友甲']));
+    await act(async () => { release(); await new Promise(resolve => setTimeout(resolve, 0)); });
+    expect(options()).toEqual(['好友甲']);
+  });
+
+  it('不是正常代號的照舊顯示代號，其他名字照樣讀到', async () => {
+    state.events = [{ ...event(), blockedUids: ['s1', 'odd/uid'] }];
+    open();
+    await waitFor(() => expect(listText()).toContain('路人甲'));
+    expect(listText()).toContain('odd/uid');
   });
 });

@@ -23,6 +23,8 @@ import { competitionRoutes } from '../index';
 
 // 共同主辦面板內部 user-directory 用這個替身；測試不連任何後端。
 vi.mock('@/features/events/data/user-directory', () => ({
+  onUserDirectoryChange: () => () => {},
+  getUserDirectoryOwner: () => 'me',
   getUserDirectoryScope: vi.fn(() => null),
   isUserDirectoryTruncated: vi.fn(() => false),
   loadUserDirectory: vi.fn(async () => true),

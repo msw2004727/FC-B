@@ -6,7 +6,6 @@ import { useLocation, useRoute } from 'preact-iso';
 
 import { useGoBack } from '@/core/back-guard';
 import { drawerSuperOrPermission } from '@/core/drawer-access';
-import { offerMember } from '@/core/member-handoff';
 import { getLastKnownAuthUid } from '@/data/auth';
 import type { ReportOutcome, ReportTargetRow } from '@/data/contract/callables';
 import { isViewerPermissionsLoaded } from '@/features/admin-users/data/viewer-ready';
@@ -255,8 +254,14 @@ function ReportsBody({ ownerUid, id, canResolve, toolAccess }: {
           moreEntries().catch(() => undefined);
         }}
         onTool={({ path, handoff }) => {
-          if (handoff && known.reportedUid) offerMember({ ownerUid, to: handoff, uid: known.reportedUid });
-          route(path);
+          const uid = known.reportedUid;
+          const go = async (): Promise<void> => {
+            try {
+              if (handoff && uid) (await import('@/core/member-handoff')).offerMember({ ownerUid, to: handoff, uid });
+            } catch { /* 載不到就不帶人，照樣前往 */ }
+            route(path);
+          };
+          void go();
         }}
         onMark={() => setMarking(true)}
         onReset={() => setResetting(true)}

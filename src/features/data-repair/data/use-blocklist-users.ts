@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { loadConnections, readMemberSearchScope, readUserDocs, type MemberSearchScope } from '@/features/profile/data/member-search-scope';
-import type { BlocklistUser } from './event-blocklist-model';
+import type { MemberSearchScope } from '@/features/profile/data/member-search-scope';
+import { isValidBlocklistUid, type BlocklistUser } from './event-blocklist-model';
 
 type Status = 'idle' | 'loading' | 'ready' | 'error';
 
@@ -56,7 +56,8 @@ export function useBlocklistUsers(role: string, ownerUid: string) {
   /** 重新讀開關；和上次不同或讀不到就整份清掉。讀不到回 null。 */
   const readScope = (): Promise<MemberSearchScope | null> => {
     if (checking.current) return checking.current;
-    const run = readMemberSearchScope(role).then(next => {
+    const read = async (): Promise<MemberSearchScope> => (await import('@/features/profile/data/member-search-scope')).readMemberSearchScope(role);
+    const run = read().then(next => {
       if (!alive.current) return next;
       if (scopeRef.current !== null && scopeRef.current !== next) reset();
       scopeRef.current = next;
@@ -84,12 +85,10 @@ export function useBlocklistUsers(role: string, ownerUid: string) {
       let isPartial = false;
       let isTruncated = false;
       if (current === 'connections') {
+        const { loadConnections } = await import('@/features/profile/data/member-search-scope');
+        const { loadAdminUsersByIds } = await import('@/features/admin-users/data/admin-users');
         const connections = await loadConnections(ownerUid);
-        const { mapUserDoc } = await import('@/features/admin-users/data/admin-users-model');
-        list = (await readUserDocs(connections.uids)).map(({ id, data }) => {
-          const { uid, name, lineUserId } = mapUserDoc(data, id);
-          return { uid, name, lineUserId };
-        });
+        list = (await loadAdminUsersByIds(connections.uids)).map(({ uid, name, lineUserId }) => ({ uid, name, lineUserId }));
         isTruncated = connections.truncated;
       } else {
         const { loadAdminUsers } = await import('@/features/admin-users/data/admin-users');
@@ -129,18 +128,15 @@ export function useBlocklistUsers(role: string, ownerUid: string) {
     if (current === null) return null;
     if (current === 'all') return load();
     const at = generation.current;
-    const missing = ids.filter(id => !nameRead.current.has(id));
+    // 不是正常代號的不拿去查（照舊顯示代號），免得整批讀取失敗。
+    const missing = ids.filter(id => isValidBlocklistUid(id) && !nameRead.current.has(id));
     if (missing.length) {
       try {
-        const [docs, { mapUserDoc }] = await Promise.all([
-          readUserDocs(missing), import('@/features/admin-users/data/admin-users-model'),
-        ]);
+        const { loadAdminUsersByIds } = await import('@/features/admin-users/data/admin-users');
+        const found = await loadAdminUsersByIds(missing);
         if (!alive.current || at !== generation.current) return null;
         for (const id of missing) nameRead.current.add(id);
-        for (const { id, data } of docs) {
-          const { uid, name, lineUserId } = mapUserDoc(data, id);
-          nameCache.current.set(uid, { uid, name, lineUserId });
-        }
+        for (const { uid, name, lineUserId } of found) nameCache.current.set(uid, { uid, name, lineUserId });
         setNames([...nameCache.current.values()]);
         markNames(false);
       } catch {

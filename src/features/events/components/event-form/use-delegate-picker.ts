@@ -8,6 +8,7 @@ import { canManageEventDelegates } from '../../data/operate-permissions';
 import {
   getUserDirectory,
   loadUserDirectory,
+  onUserDirectoryChange,
   searchUserDirectory,
   verifyUserDirectorySelection,
   type DirectoryUser,
@@ -107,7 +108,7 @@ export function useDelegatePicker(input: {
 
   const matching = (value: string): DelegateChip[] =>
     searchUserDirectory(
-      getUserDirectory(),
+      getUserDirectory(latest.current.viewer.uid),
       value,
       [latest.current.viewer.uid ?? '', ...selected.current.map(item => item.uid)],
     ).map(user => ({ uid: user.uid, name: directoryName(user), role: user.role || 'user' }));
@@ -129,7 +130,7 @@ export function useDelegatePicker(input: {
     results.current = requestedQuery ? matching(requestedQuery) : [];
     open.current = Boolean(requestedQuery);
     dropdownStatus.current = requestedQuery && results.current.length === 0
-      ? getUserDirectory().length > 0
+      ? getUserDirectory(latest.current.viewer.uid).length > 0
         ? '正在更新用戶資料…'
         : '載入用戶資料…'
       : '';
@@ -159,6 +160,19 @@ export function useDelegatePicker(input: {
       : '';
     render();
   };
+
+  // 名單清掉就立刻丟掉下拉裡的舊結果；已選的人不動。
+  useEffect(() => onUserDirectoryChange((change) => {
+    if (!alive.current) return;
+    const value = query.current.trim();
+    results.current = value && change !== 'cleared' ? matching(value) : [];
+    dropdownStatus.current = !value || results.current.length > 0
+      ? ''
+      : change === 'cleared'
+        ? '載入用戶資料…'
+        : change === 'failed' ? directoryLoadFailedText() : noMatchText();
+    render();
+  }), []);
 
   useEffect(() => {
     alive.current = true;
@@ -386,7 +400,7 @@ export function useDelegatePicker(input: {
         ? dropdownStatus.current || noMatchText()
         : '',
       truncatedNote: canManage && open.current && selected.current.length < 3
-        && query.current.trim() && isDirectoryCapped()
+        && query.current.trim() && isDirectoryCapped(latest.current.viewer.uid)
         ? directoryTruncatedText()
         : '',
       placeholder: !canManage

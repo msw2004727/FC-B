@@ -264,3 +264,17 @@ export function grantOutcome(
     && (input.renew ?? []).every(code => fresh.expiry[code] !== before.expiry[code]);
   return done ? 'saved' : 'other';
 }
+
+/** 「搜尋所有會員」：一般用戶與教練以上各一個碼。 */
+export const isMemberSearchCode = (code: string): boolean => code === 'user.member.search_all' || code === 'member.search_all';
+
+/** 有任一項的層級在後台會用到找人。 */
+const BACKSTAGE_CODES = [
+  'admin.users.entry', 'admin.messages.compose', 'admin.messages.entry', 'team.manage_all',
+  'admin.repair.event_blocklist', 'admin.inactive.entry',
+];
+
+/** 這次關掉「搜尋所有會員」、且關掉後仍有後台權限的層級，各列一句。 */
+export const backstageNotes = (changes: readonly { role: string; off: readonly string[]; after: ReadonlySet<string> }[]): string[] =>
+  changes.filter(change => change.off.some(isMemberSearchCode) && BACKSTAGE_CODES.some(code => change.after.has(code)))
+    .map(change => `${roleName(change.role)}在後台也會找不到非好友的會員，包括用戶管理、站內信和黑名單。`);

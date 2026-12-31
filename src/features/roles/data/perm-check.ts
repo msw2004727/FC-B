@@ -1,9 +1,8 @@
 /** 檢查頁的純邏輯：系統檢查、查權限、紀錄摘要與還原。 */
-import { USER_MEMBER_SEARCH_CODE } from '@/features/profile/data/member-search-scope';
 import { buildPermissionCheckerInput, createPermissionChecker } from '@/features/profile/data/permissions';
 import type { Duties, LogEntry } from './perm-api';
 import {
-  CATALOG, CATEGORIES, canGrantTo, fillCodes, EDITABLE_ROLES, GRANT_ITEMS, diffSets, diffSize, diffText, expiryLabel, grantOn, isFixedFor, isNewItem,
+  CATALOG, CATEGORIES, canGrantTo, fillCodes, EDITABLE_ROLES, GRANT_ITEMS, diffSets, diffSize, diffText, expiryLabel, grantOn, isFixedFor, isMemberSearchCode, isNewItem,
   itemOf, itemsOf, nameOf, orphans, roleName, rolesOn, viewRoleDoc,
   type Diff, type GrantView, type PermItem, type RoleDocs, type RoleView,
 } from './perm-model';
@@ -205,7 +204,7 @@ export function explain(role: string, docs: RoleDocs, grant: GrantView | null, d
   if (role === 'user') {
     for (const item of itemsOf('user')) {
       if (roleHas.has(item.code)) {
-        put(can, item.category, { name: item.name, why: missing ? '缺少權限資料，用程式內建的預設' : item.code === USER_MEMBER_SEARCH_CODE ? '一般用戶' : '一般用戶，只限自己的' });
+        put(can, item.category, { name: item.name, why: missing ? '缺少權限資料，用程式內建的預設' : isMemberSearchCode(item.code) ? '一般用戶' : '一般用戶，只限自己的' });
         known.add(item.category + item.name);
       } else put(cannot, item.category, { name: item.name, why: '一般用戶沒開' });
     }

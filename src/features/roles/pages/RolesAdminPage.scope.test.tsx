@@ -6,7 +6,7 @@ import { CATALOG, EDITABLE_ROLES, viewRoleDoc, type RoleDocs } from '../data/per
 import { forgetDrafts } from '../components/use-perm';
 import RolesAdminPage from './RolesAdminPage';
 
-const mocks = vi.hoisted(() => ({ loadRoles: vi.fn() }));
+const mocks = vi.hoisted(() => ({ loadRoles: vi.fn(), loadLog: vi.fn() }));
 vi.mock('@/features/profile/data/viewer', () => ({ useViewer: () => ({ uid: 'admin', role: 'super_admin' }) }));
 vi.mock('@/features/admin-users/data/viewer-ready', () => ({ isViewerPermissionsLoaded: () => true }));
 vi.mock('@/data/auth', () => ({ getLastKnownAuthUid: () => undefined }));
@@ -14,7 +14,7 @@ vi.mock('@/core/back-guard', () => ({ useGoBack: () => vi.fn() }));
 vi.mock('../components/use-grant-users', () => ({ useGrantUsers: () => ({ users: [], busy: false, failed: false, hasMore: false, more: vi.fn(), retry: vi.fn() }) }));
 vi.mock('../data/perm-api', async original => ({
   ...await original<object>(), loadRoles: mocks.loadRoles, loadRoleCounts: async () => ({}), loadGrants: async () => ({ items: [], more: false, catalog: [] }),
-  loadLog: async () => ({ entries: [], next: null }), countCustomRoles: async () => 0, saveRoles: vi.fn(),
+  loadLog: mocks.loadLog, countCustomRoles: async () => 0, saveRoles: vi.fn(),
 }));
 
 const NAME = '搜尋所有會員';
@@ -29,6 +29,7 @@ beforeEach(() => {
   forgetDrafts();
   toast.clear();
   mocks.loadRoles.mockResolvedValue({ docs, strangers: [] });
+  mocks.loadLog.mockResolvedValue({ entries: [], next: null });
 });
 afterEach(cleanup);
 
@@ -67,5 +68,30 @@ describe('關閉時的確認句', () => {
     expect(within(dialog()).queryByText('只限自己的')).toBeNull();
     for (const role of ['一般用戶', '教練', '管理員']) fireEvent.click(within(dialog()).getByRole('switch', { name: role }));
     expect(notes()).toEqual([note('管理員')]);
+  });
+});
+
+describe('紀錄還原會關掉搜尋時的確認句', () => {
+  /** 某次變更開啟了搜尋；還原就是關掉。 */
+  async function restore(role: 'admin' | 'coach', label: string, permissions: string[]): Promise<void> {
+    mocks.loadLog.mockResolvedValue({ next: null, entries: [{
+      id: 'h1', kind: 'role', target: role, name: '', actorUid: '', at: 1, reason: '', data: {
+        role, enabled: ['member.search_all'], disabled: [],
+        before: viewRoleDoc(role, { permissions, disabledCodes: ['member.search_all'] }),
+      },
+    }] });
+    render(<RolesAdminPage />);
+    fireEvent.click(await screen.findByRole('tab', { name: '紀錄' }));
+    fireEvent.click(await screen.findByRole('button', { name: `還原${label}` }));
+  }
+
+  it('有後台權限的層級出現', async () => {
+    await restore('admin', '管理員', ['admin.users.entry']);
+    expect(notes()).toEqual([note('管理員')]);
+  });
+  it('沒有後台權限的層級不出現', async () => {
+    await restore('coach', '教練', ['event.scan']);
+    expect(dialog().textContent).toContain('關閉');
+    expect(notes()).toEqual([]);
   });
 });

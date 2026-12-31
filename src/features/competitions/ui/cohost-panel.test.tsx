@@ -13,6 +13,8 @@ import type { CoHostItem } from '../data/cohost';
 import { CoHostPanel, coHostPanelKey } from './cohost-panel';
 
 vi.mock('@/features/events/data/user-directory', () => ({
+  onUserDirectoryChange: () => () => {},
+  getUserDirectoryOwner: () => 'me',
   getUserDirectoryScope: vi.fn(() => null),
   isUserDirectoryTruncated: vi.fn(() => false),
   getUserDirectory: vi.fn(),

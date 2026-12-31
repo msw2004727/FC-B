@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { offerMember } from '@/core/member-handoff';
-import { docs, failing, graphOf, log, resetFake, sdk } from '@/features/profile/data/member-search-test-fake';
+import { docs, failing, graphOf, holdRead, log, resetFake, sdk } from '@/features/profile/data/member-search-test-fake';
 import type { ViewerView } from '@/features/profile/data/viewer';
 
 import AdminUsersPage from './AdminUsersPage';
@@ -217,5 +217,89 @@ describe('從檢舉帶人', () => {
     expect(names()[0]).toBe('路人丁');
     expect(names()).toHaveLength(5);
     expect(log).not.toContain('list users __name__in');
+  });
+});
+
+describe('範圍、帳號與層級改變', () => {
+  const HINT = '僅能搜尋已關注與好友的用戶...';
+  const loading = () => document.querySelector('.reg-loading');
+  const refresh = async () => { await act(async () => { document.getElementById('admin-user-refresh')!.click(); }); };
+  const hasEmail = (id: string) => (document.body.textContent ?? '').includes(`${id}@example.test`);
+  const restrict = () => { docs.set('rolePermissions/admin', { disabledCodes: ['member.search_all'] }); };
+  const allowAll = () => { docs.delete('rolePermissions/admin'); };
+  const toCoach = (view: ReturnType<typeof render>) => {
+    state.viewer = viewerOf('coach');
+    view.rerender(<AdminUsersPage extraUiEnabled />);
+  };
+
+  it('層級改變會重讀名單，私密資料不沿用', async () => {
+    allowAll();
+    docs.set('rolePermissions/coach', { disabledCodes: ['member.search_all'] });
+    const view = await open(viewerOf('admin'), true);
+    expect(names()).toContain('路人丁');
+    log.length = 0;
+    toCoach(view);
+    await waitFor(() => expect(names()).not.toContain('路人丁'));
+    await waitFor(() => expect(names()).toContain('好友甲'));
+    expect(privateReads()).toContain('get users/f1/profilePrivate/profile');
+  });
+
+  it('較早的載入晚回不會蓋掉新的名單', async () => {
+    allowAll();
+    docs.set('rolePermissions/coach', { disabledCodes: ['member.search_all'] });
+    const release = holdRead('list users');
+    state.viewer = viewerOf('admin');
+    const view = render(<AdminUsersPage extraUiEnabled />);
+    await waitFor(() => expect(log).toContain('list users'));
+    toCoach(view);
+    await waitFor(() => expect(names()).toContain('好友甲'));
+    await act(async () => { release(); await new Promise(resolve => setTimeout(resolve, 0)); });
+    expect(names()).not.toContain('路人丁');
+    expect(screen.getByText('只列出好友、關注和已停權的用戶')).toBeTruthy();
+  });
+
+  it('重新整理發現受限時，新名單回來前就先清掉全部名單', async () => {
+    allowAll();
+    await open(viewerOf('admin'), true);
+    expect(names()).toContain('路人丁');
+    restrict();
+    const release = holdRead('list users isRestricted==');
+    await refresh();
+    await waitFor(() => expect(loading()).not.toBeNull());
+    expect(names()).toEqual([]);
+    await act(async () => { release(); });
+    await waitFor(() => expect(names()).toContain('好友甲'));
+    expect(names()).not.toContain('路人丁');
+  });
+
+  it('載入失敗時搜尋欄用原本的提示', async () => {
+    await open(viewerOf('admin'), true);
+    expect(searchInput().placeholder).toBe(HINT);
+    state.graph.mockRejectedValue(new Error('offline'));
+    await refresh();
+    await waitFor(() => expect(screen.getByRole('alert')).toBeTruthy());
+    expect(searchInput().placeholder).not.toBe(HINT);
+  });
+
+  it('受限改回全部後，電話與 Email 補齊', async () => {
+    await open(viewerOf('admin'), true);
+    expect(hasEmail('f1')).toBe(true);
+    allowAll();
+    await refresh();
+    await waitFor(() => expect(names()).toContain('路人丁'));
+    expect(hasEmail('s1')).toBe(true);
+  });
+
+  it('整批私密資料讀失敗：保留已讀到的，下次再讀', async () => {
+    await open(viewerOf('admin'), true);
+    allowAll();
+    failing.set('profilePrivate', 'unavailable');
+    await refresh();
+    await waitFor(() => expect(names()).toContain('路人丁'));
+    expect(hasEmail('f1')).toBe(true);
+    expect(hasEmail('s1')).toBe(false);
+    failing.clear();
+    await refresh();
+    await waitFor(() => expect(hasEmail('s1')).toBe(true));
   });
 });

@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { loadGrants, loadLog, loadUserName, serverNow, type LogCursor, type LogEntry } from '../data/perm-api';
 import { entryDiff, entryText, planRestoreGrant, planRestoreRole, type Restore } from '../data/perm-check';
-import { canGrantTo, diffSize, grantOutcome, itemOf, reviveView, roleName, roleOutcome, type GrantView } from '../data/perm-model';
+import { applyDraft, backstageNotes, canGrantTo, diffSize, grantOutcome, itemOf, reviveView, roleName, roleOutcome, rolesOn, type GrantView } from '../data/perm-model';
 import { toast } from '@/ui/Toast';
 import { CodeLines, Empty, Loading, Retry, type Note } from './bits';
 import type { Perm } from './use-perm';
@@ -58,6 +58,10 @@ export function LogTab({ perm, onNote, onGrantSaved }: { perm: Perm; onNote: (no
     const changes = [{ role, before: view, enable: plan.diff.on, disable: plan.diff.off, ...(plan.baseline ? { restoreBaseline: true } : {}) }];
     perm.setReview({
       verb: '還原', who: roleName(role), role, diff: plan.diff, count: perm.counts?.[role] ?? null, notes: plan.notes,
+      limitNotes: backstageNotes([{
+        role, off: plan.diff.off,
+        after: applyDraft(rolesOn(role, view), Object.fromEntries([...plan.diff.on.map(code => [code, true]), ...plan.diff.off.map(code => [code, false])])),
+      }]),
       send: async input => {
         const fresh = await perm.commit(changes, input, input.confirmed.map(code => ({ role, code })), entry.id);
         void read();

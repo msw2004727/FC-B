@@ -2,7 +2,7 @@ import { FRIENDS_ENABLED } from '@/core/hidden-features';
 import { sortByFriendRank } from '@/core/friend-rank';
 import { getCurrentUser } from '@/data/auth';
 import { callFn } from '@/data/callables';
-import { readMemberSearchScope, type MemberSearchScope } from '@/features/profile/data/member-search-scope';
+import type { MemberSearchScope } from '@/features/profile/data/member-search-scope';
 import { getSettledViewerRole } from '@/features/profile/data/viewer';
 
 export interface DirectoryUser {
@@ -33,6 +33,26 @@ let cacheRole: string | null = null;
 /** 進行中的開關確認；回 true＝確認過目前名單仍可用。 */
 let scopeCheck: { uid: string; promise: Promise<boolean> } | null = null;
 
+/** 名單清掉、重抓成功或失敗時通知畫面重讀。 */
+export type DirectoryChange = 'cleared' | 'loaded' | 'failed';
+const listeners = new Set<(change: DirectoryChange) => void>();
+
+export function onUserDirectoryChange(listener: (change: DirectoryChange) => void): () => void {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+
+function notify(change: DirectoryChange): void {
+  for (const listener of [...listeners]) {
+    try {
+      listener(change);
+    } catch (err) {
+      // eslint-disable-next-line no-console
+      console.warn('[UserDirectory] listener failed:', err);
+    }
+  }
+}
+
 /** 清掉名單；清空前發出的請求回來一律丟棄。 */
 function clearDirectory(): void {
   generation += 1;
@@ -42,6 +62,7 @@ function clearDirectory(): void {
   cacheScope = null;
   cacheTruncated = false;
   cacheRole = null;
+  notify('cleared');
 }
 
 /** 照 A getAuthUser；切換帳號即隔離目錄。 */
@@ -79,9 +100,15 @@ function normalize(entries: readonly unknown[]): DirectoryUser[] {
   return users;
 }
 
-export function getUserDirectory(): readonly DirectoryUser[] {
+/** 有傳 uid 時，只回那個帳號自己載入的名單。 */
+export function getUserDirectory(uid?: string | null): readonly DirectoryUser[] {
   // 換帳號時下一次 load／verify 會清空快取（currentOwner）；這裡只讀。
-  return cache;
+  return uid === undefined || uid === ownerUid ? cache : [];
+}
+
+/** 目前名單屬於哪個帳號。 */
+export function getUserDirectoryOwner(): string {
+  return ownerUid;
 }
 
 export function getUserDirectoryScope(): MemberSearchScope | null {
@@ -104,6 +131,8 @@ function checkScope(uid: string): Promise<boolean> {
     }
     let next: MemberSearchScope | null = null;
     try {
+      // 用到才載入，不進首頁入口。
+      const { readMemberSearchScope } = await import('@/features/profile/data/member-search-scope');
       next = await readMemberSearchScope(role);
     } catch {
       next = null;
@@ -152,6 +181,7 @@ export async function loadUserDirectory(
     if (generation !== requestGeneration) return false;
     if (cacheScope === 'all' && !confirmed) clearDirectory();
     else loaded = false;
+    notify('failed');
     return false;
   };
 
@@ -166,6 +196,7 @@ export async function loadUserDirectory(
       cacheRole = requestRole;
       loaded = true;
       if (graphReady) await Promise.race([graphReady, new Promise((resolve) => setTimeout(resolve, 1500))]);
+      if (generation === requestGeneration) notify('loaded');
       return true;
     } catch {
       return failed();

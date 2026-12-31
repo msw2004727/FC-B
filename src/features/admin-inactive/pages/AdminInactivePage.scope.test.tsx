@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { setLocale } from '@/i18n/i18n';
-import { failing, graphOf, log, resetFake, ts } from '@/features/profile/data/member-search-test-fake';
+import { docs, failing, graphOf, holdRead, log, resetFake, ts } from '@/features/profile/data/member-search-test-fake';
 import type { ViewerView } from '@/features/profile/data/viewer';
 
 import AdminInactivePage from './AdminInactivePage';
@@ -84,5 +84,50 @@ describe('讀不到', () => {
     failing.clear();
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: /重試|重新/ })); });
     await waitFor(() => expect(rows('mid')).toEqual(['mid1']));
+  });
+});
+
+describe('帳號與層級改變', () => {
+  const as = (uid: string, role: string) => { state.viewer = { uid, role, hasPermission: () => true } as unknown as ViewerView; };
+  const settle = () => waitFor(() => expect(document.querySelector('[data-inactive-panel="users"] .reg-loading')).toBeNull());
+
+  async function openView() {
+    const view = render(<AdminInactivePage />);
+    await act(async () => { fireEvent.click(screen.getByRole('tab', { name: '用戶狀態' })); });
+    await settle();
+    return view;
+  }
+
+  it('層級改變會重讀名單', async () => {
+    const view = await openView();
+    expect(rows('over90')).not.toContain('s1');
+    as('me', 'coach');
+    view.rerender(<AdminInactivePage />);
+    await waitFor(() => expect(rows('over90')).toContain('s1'));
+  });
+
+  it('帳號改變會重讀名單', async () => {
+    const view = await openView();
+    state.graph.mockResolvedValue(graphOf(['mid1']));
+    as('other', 'admin');
+    view.rerender(<AdminInactivePage />);
+    await waitFor(() => expect(rows('mid')).toEqual(['mid1']));
+    expect(rows('over90')).toEqual([]);
+  });
+
+  it('重新載入後「載入更多」可以再按', async () => {
+    docs.delete('rolePermissions/admin');
+    const view = await openView();
+    const more = () => document.querySelector<HTMLButtonElement>('[data-segment="over90"] button')!;
+    const line = log.filter(entry => entry.startsWith('list users')).find(entry => entry.includes('lastLogin<='))!;
+    const release = holdRead(line);
+    await act(async () => { more().click(); });
+    expect(more().disabled).toBe(true);
+    as('me', 'coach');
+    view.rerender(<AdminInactivePage />);
+    await settle();
+    await waitFor(() => expect(more().disabled).toBe(false));
+    await act(async () => { release(); });
+    expect(more().disabled).toBe(false);
   });
 });

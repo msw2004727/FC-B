@@ -17,6 +17,8 @@ vi.mock('@/features/profile/data/viewer', () => ({
   getSettledViewerRole: () => 'user',
 }));
 vi.mock('@/features/events/data/user-directory', () => ({
+  onUserDirectoryChange: () => () => {},
+  getUserDirectoryOwner: () => 'me',
   getUserDirectory: () => mocks.users,
   getUserDirectoryScope: () => mocks.scope,
   isUserDirectoryTruncated: () => mocks.capped,

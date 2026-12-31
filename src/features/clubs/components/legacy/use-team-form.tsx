@@ -43,6 +43,7 @@ import type { TeamDoc, TeamMember } from '../../data/types';
 import {
   directoryClubHintText,
   directoryHintText,
+  directoryLoadFailedText,
   directoryTruncatedText,
   isDirectoryCapped,
   isDirectoryLimited,
@@ -397,7 +398,7 @@ export function useTeamForm(props: TeamFormProps): TeamFormApi {
     props.mode === 'edit' && !!props.team,
     props.viewer.uid,
   ]);
-  const scope = useStaffDirectory(props.viewer.uid !== null, identity);
+  const scope = useStaffDirectory(props.viewer.uid !== null, identity, props.viewer.uid);
   const seed = useMemo(() => initialValues(props, scope.users), [scope]);
   const [values, setValues] = useState(seed);
   const valuesRef = useRef(seed);
@@ -524,25 +525,38 @@ export function useTeamForm(props: TeamFormProps): TeamFormApi {
   // 管理全部者只有名單受限時才另外載入成員，讓非好友的成員仍可選。
   const needMembers = props.mode === 'edit'
     && (memberScoped || (scope.ready && scope.listScope === 'connections'));
+  // 成員讀取失敗：提示一次；focus 或打字時重試（打字重試不再提示）。
+  const [memberRetry, setMemberRetry] = useState({ count: 0, silent: false });
+  const membersFailed = useRef(false);
+  const retryMembers = (silent: boolean): void => {
+    if (!membersFailed.current || !needMembers) return;
+    membersFailed.current = false;
+    setMemberRetry(previous => ({ count: previous.count + 1, silent }));
+  };
   useEffect(() => {
     setMembers(null);
+    membersFailed.current = false;
     const team = props.team;
     if (!needMembers || !team) return undefined;
     let alive = true;
     const load = async (): Promise<void> => {
       let next: readonly TeamMember[] = [];
+      let failed = false;
       try {
         next = (await loadTeamMembers(team)) ?? [];
       } catch {
-        next = [];
+        failed = true;
       }
-      if (alive) setMembers(next);
+      if (!alive) return;
+      membersFailed.current = failed;
+      if (failed && !memberRetry.silent) toast.show({ message: directoryLoadFailedText(), tone: 'error' });
+      setMembers(next);
     };
     void load();
     return () => {
       alive = false;
     };
-  }, [needMembers, identity]);
+  }, [needMembers, identity, memberRetry]);
   const extraUsers = useMemo(() => memberUsers(members ?? []), [members]);
   const allowUids = memberScoped
     ? (members ?? []).map(member => String(member.uid ?? '').trim()).filter(Boolean)
@@ -567,23 +581,34 @@ export function useTeamForm(props: TeamFormProps): TeamFormApi {
     next.captain = loaded.captain;
     next.unresolvedCaptainName = loaded.unresolvedCaptainName;
     write(next);
-  }, [scope, scope.ready, extraUsers]);
+  }, [scope, scope.ready, scope.succeeded, extraUsers]);
   const userCapabilityCreate = props.mode === 'create'
     && usesUserTeamCreate(props.viewer);
   const leadersAllowed = !userCapabilityCreate;
   const coachesAllowed = canAssignCoach(props.viewer) && !userCapabilityCreate;
-  const leaderPicker = useScopedStaffPicker({
+  const withMemberRetry = (picker: StaffPickerApi): StaffPickerApi => ({
+    ...picker,
+    setQuery(value) {
+      picker.setQuery(value);
+      if (value.trim()) retryMembers(true);
+    },
+    onFocus() {
+      picker.onFocus?.();
+      retryMembers(false);
+    },
+  });
+  const leaderPicker = withMemberRetry(useScopedStaffPicker({
     enabled: props.viewer.uid !== null && leadersAllowed && !busy,
     excludeUids: values.leaders.map(member => member.uid),
     allowUids,
     extraUsers,
-  }, scope);
-  const coachPicker = useScopedStaffPicker({
+  }, scope));
+  const coachPicker = withMemberRetry(useScopedStaffPicker({
     enabled: props.viewer.uid !== null && coachesAllowed && !busy,
     excludeUids: values.coaches.map(member => member.uid),
     allowUids,
     extraUsers,
-  }, scope);
+  }, scope));
 
   const setValue = <K extends keyof TeamFormValues>(
     key: K,
@@ -921,7 +946,7 @@ export function useTeamForm(props: TeamFormProps): TeamFormApi {
       ? props.mode === 'edit' ? directoryClubHintText() : directoryHintText()
       : lt('搜尋用戶...', '搜尋用戶...'),
     // 只能選現有成員時清單不受上限影響，不顯示。
-    staffTruncatedNote: !memberScoped && isDirectoryCapped() ? directoryTruncatedText() : '',
+    staffTruncatedNote: !memberScoped && isDirectoryCapped(props.viewer.uid) ? directoryTruncatedText() : '',
     // 12-07 俱樂部統一（站長 D1）：課程設定（eduSettings）只限管理員；建立時照舊。
     showEduSettings: (category?.showEduSettings || false)
       && (props.mode === 'create' || canManageAnyTeamFields(props.viewer)),
