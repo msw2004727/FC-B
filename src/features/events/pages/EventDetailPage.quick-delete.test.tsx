@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/pr
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { ViewerView } from '@/features/profile/data/viewer';
 import type { LegacyDetailEvent } from '../components/legacy/EventDetailMainView';
+import { visitedPaths } from '@/core/back-guard';
 import EventDetailPage from './EventDetailPage';
 
 const mocks = vi.hoisted(() => ({
@@ -18,19 +19,22 @@ const mocks = vi.hoisted(() => ({
   goBack: vi.fn(),
   goBackOverlayState: [] as boolean[],
   confirm: vi.fn(),
+  alert: vi.fn(),
+  route: vi.fn(),
   del: vi.fn(),
   lifecycle: vi.fn(),
 }));
 
-vi.mock('preact-iso', () => ({ useLocation: () => ({ path: '/activities/public', route: vi.fn() }) }));
-vi.mock('@/core/back-guard', () => ({
+vi.mock('preact-iso', () => ({ useLocation: () => ({ path: '/activities/public', route: mocks.route }) }));
+vi.mock('@/core/back-guard', async original => ({
+  ...(await original<typeof import('@/core/back-guard')>()),
   useGoBack: () => () => {
     const state: unknown = history.state;
     mocks.goBackOverlayState.push(!!state && typeof state === 'object' && '__overlay' in state);
     mocks.goBack();
   },
 }));
-vi.mock('@/ui/AppConfirm', () => ({ appConfirm: mocks.confirm }));
+vi.mock('@/ui/AppConfirm', () => ({ appConfirm: mocks.confirm, appAlert: mocks.alert }));
 vi.mock('../components/legacy/event-lifecycle-action', () => ({ runEventLifecycleAction: mocks.lifecycle }));
 vi.mock('../data/event-delete', async original => ({
   ...(await original<typeof import('../data/event-delete')>()),
@@ -109,6 +113,9 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.goBackOverlayState.length = 0;
   mocks.confirm.mockResolvedValue(true);
+  mocks.alert.mockResolvedValue(undefined);
+  visitedPaths.length = 0;
+  history.replaceState(null, '');
   mocks.del.mockResolvedValue({ alreadyDeleted: false });
   mocks.lifecycle.mockResolvedValue(true);
   mocks.viewer.mockReturnValue(viewer());
@@ -226,19 +233,93 @@ it('狀態仍是 open 但開始時間已過：與「我的活動」同算已結�
   expect(screen.queryByRole('button', { name: CANCEL })).toBeNull();
 });
 
-it('取消活動：走「我的活動」共用流程（補文件 ID），成功後重讀本頁、不離開', async () => {
+it('取消活動：走「我的活動」共用流程（補文件 ID），成功後不出共用提示、改用彈窗', async () => {
   mocks.viewer.mockReturnValue(admin());
   render(<EventDetailPage id="public" />);
   fireEvent.click(await screen.findByRole('button', { name: CANCEL }));
   await waitFor(() => expect(mocks.lifecycle).toHaveBeenCalledTimes(1));
-  const [kind, target, deps] = mocks.lifecycle.mock.calls[0] as [string, Record<string, unknown>, { onDone(): void }];
+  const [kind, target, deps] = mocks.lifecycle.mock.calls[0] as [string, Record<string, unknown>, { quietDone: boolean }];
   expect(kind).toBe('cancel');
   expect(target).toEqual(expect.objectContaining({ id: 'public', _docId: 'document-id' }));
   expect(mocks.del).not.toHaveBeenCalled();
   expect(mocks.confirm).not.toHaveBeenCalled();
-  deps.onDone();
-  await waitFor(() => expect(mocks.load).toHaveBeenCalledTimes(2));
+  expect(deps.quietDone).toBe(true);
+  await waitFor(() => expect(mocks.alert).toHaveBeenCalledWith('活動已成功取消'));
+});
+
+// 站長 12-31：取消成功要有彈窗，按確定退回活動列表；已經離開內頁的人只看到彈窗，不被拉走。
+async function pressCancel(): Promise<ReturnType<typeof render>> {
+  mocks.viewer.mockReturnValue(admin());
+  const view = render(<EventDetailPage id="public" />);
+  fireEvent.click(await screen.findByRole('button', { name: CANCEL }));
+  await waitFor(() => expect(mocks.lifecycle).toHaveBeenCalledTimes(1));
+  return view;
+}
+const settle = (): Promise<void> => new Promise(resolve => { setTimeout(resolve, 60); });
+
+it('取消成功：按下彈窗確定前不換頁；從別頁進來的直接換成活動列表', async () => {
+  let ok!: () => void;
+  mocks.alert.mockReturnValue(new Promise<void>(resolve => { ok = resolve; }));
+  visitedPaths[4] = '/profile';
+  history.pushState({ __fcbIdx: 5 }, '');
+  await pressCancel();
+  await waitFor(() => expect(mocks.alert).toHaveBeenCalledTimes(1));
+  await settle();
+  expect(mocks.route).not.toHaveBeenCalled();
+  ok();
+  await waitFor(() => expect(mocks.route).toHaveBeenCalledWith('/activities', true));
   expect(mocks.goBack).not.toHaveBeenCalled();
+});
+
+it('取消成功：上一頁就是活動列表（含篩選）或本頁是起點時照返回鈕走', async () => {
+  history.pushState({ __fcbIdx: 5 }, '');
+  visitedPaths[4] = '/activities?region=central';
+  const first = await pressCancel();
+  await waitFor(() => expect(mocks.goBack).toHaveBeenCalledTimes(1));
+  expect(mocks.route).not.toHaveBeenCalled();
+  first.unmount();
+
+  mocks.lifecycle.mockClear();
+  history.replaceState({ __fcbIdx: 5, __fcbRoot: true }, '');
+  visitedPaths[4] = '/profile';
+  await pressCancel();
+  await waitFor(() => expect(mocks.goBack).toHaveBeenCalledTimes(2));
+  expect(mocks.route).not.toHaveBeenCalled();
+});
+
+it('取消處理中就離開內頁：仍彈窗告知，但不換頁', async () => {
+  let finish!: (done: boolean) => void;
+  mocks.lifecycle.mockReturnValue(new Promise<boolean>(resolve => { finish = resolve; }));
+  const view = await pressCancel();
+  view.unmount();
+  finish(true);
+  await waitFor(() => expect(mocks.alert).toHaveBeenCalledWith('活動已成功取消'));
+  await settle();
+  expect(mocks.goBack).not.toHaveBeenCalled();
+  expect(mocks.route).not.toHaveBeenCalled();
+});
+
+it('彈窗開著時已換到別的活動內頁：按確定不換頁', async () => {
+  let ok!: () => void;
+  mocks.alert.mockReturnValue(new Promise<void>(resolve => { ok = resolve; }));
+  const view = await pressCancel();
+  await waitFor(() => expect(mocks.alert).toHaveBeenCalledTimes(1));
+  mocks.load.mockResolvedValue({ event: { ...event, id: 'other', title: '另一場活動' }, eventDocId: 'other-doc' });
+  view.rerender(<EventDetailPage id="other" />);
+  await screen.findByText('另一場活動');
+  ok();
+  await settle();
+  expect(mocks.goBack).not.toHaveBeenCalled();
+  expect(mocks.route).not.toHaveBeenCalled();
+});
+
+it('取消沒有成功（按了不取消或寫入失敗）：不彈窗、不換頁', async () => {
+  mocks.lifecycle.mockResolvedValue(false);
+  await pressCancel();
+  await settle();
+  expect(mocks.alert).not.toHaveBeenCalled();
+  expect(mocks.goBack).not.toHaveBeenCalled();
+  expect(mocks.route).not.toHaveBeenCalled();
 });
 
 it('刪除第一次確認取消：不開第二次確認、不呼叫刪除', async () => {

@@ -141,6 +141,16 @@ describe('runEventLifecycleAction', () => {
     });
   });
 
+  it('quietDone：成功不出共用提示（呼叫端自己告知），失敗仍提示', async () => {
+    mockAppConfirm.mockResolvedValue(true);
+    expect(await runEventLifecycleAction('cancel', makeEvent(), makeDeps({ quietDone: true }))).toBe(true);
+    expect(mockToastShow).not.toHaveBeenCalled();
+
+    mockCancelEvent.mockRejectedValueOnce(new Error('offline'));
+    expect(await runEventLifecycleAction('cancel', makeEvent(), makeDeps({ quietDone: true }))).toBe(false);
+    expect(mockToastShow).toHaveBeenCalledWith({ message: '取消失敗，請重試', tone: 'error' });
+  });
+
   it('(3) 同一 docId busy 中再呼叫直接 return false', async () => {
     const deps = makeDeps({ busy: new Set<string>(['evt-busy']) });
     const event = makeEvent({ _docId: 'evt-busy', id: 'evt-busy' });

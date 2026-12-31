@@ -64,6 +64,8 @@ export interface LifecycleActionDeps {
   operateCtx: ReturnType<typeof operateContextFromViewer>;
   busy: Set<string>;
   onDone(): void;
+  /** 成功時不出共用提示，由呼叫端自己告知（活動內頁取消後改用彈窗）。 */
+  quietDone?: boolean;
   /**
    * 觸發按鈕的進度環（11-12 站長回報按下後沒反應）：確認後真正送出時 start，
    * 寫入成功 succeed（✓ 停留後才重讀與提示），失敗或確認框按取消 fail。
@@ -119,7 +121,7 @@ export async function runEventLifecycleAction(
     // 個人頁切走圖示時列會卸載，但頁面的重讀（onDone）與全域提示仍要照跑（同改前）。
     await deps.ring?.succeed();
     deps.onDone();
-    toast.show({ message: msgs.done, tone: 'success' });
+    if (!deps.quietDone) toast.show({ message: msgs.done, tone: 'success' });
     return true;
   } catch (err: unknown) {
     deps.ring?.fail();

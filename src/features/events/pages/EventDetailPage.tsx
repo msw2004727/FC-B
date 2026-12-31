@@ -39,12 +39,12 @@ import { getLastKnownAuthUid } from '@/data/auth';
 import { readEventsSnapshot } from '../data/events-snapshot-cache';
 import { isIosApp } from '@/core/android-app';
 import { IosPushPromptSlot, willAskIosPush } from '@/features/ios-push/IosPushSlot';
-import { useGoBack } from '@/core/back-guard';
+import { HISTORY_IDX_KEY, isHistoryRoot, normalizeRoutePath, useGoBack, visitedPaths } from '@/core/back-guard';
 import { SHOW_FAVORITES } from '@/core/hidden-features';
 import { lt, useT } from '@/i18n/i18n';
 import { useEventFormT } from '../components/event-form/form-i18n';
 import { Toast, toast } from '@/ui/Toast';
-import { appConfirm } from '@/ui/AppConfirm';
+import { appAlert, appConfirm } from '@/ui/AppConfirm';
 import { useActionRingControl, type ActionRingControl } from '@/ui/action-ring';
 import { useViewer, type ViewerView } from '@/features/profile/data/viewer';
 import { getCachedUserGender, useUserRoles } from '@/data/user-roles';
@@ -1610,7 +1610,8 @@ function EventDetailSession({
 
   /**
    * 封面快速鈕。刪除照「我的活動」：第一次確認 → 第二次確認（勾選才可刪）→ Callable deleteEvent；
-   * 取消活動照「我的活動」共用的 runEventLifecycleAction（一次確認，可重新開放），成功後重讀本頁。
+   * 取消活動照「我的活動」共用的 runEventLifecycleAction（一次確認，可重新開放）；
+   * 成功後彈窗告知，按確定退回活動列表；期間已離開這個活動的內頁就只彈窗、不換頁（站長 12-31）。
    */
   async function runQuickAction(ring: ActionRingControl): Promise<void> {
     if (deleteBusyRef.current || deleteOpen) return;
@@ -1625,19 +1626,32 @@ function EventDetailSession({
     if (kind === 'cancel') {
       // 動態載入：與「我的活動」共用的 chunk 不進活動詳情的靜態依賴（入口預載表不變）。
       const { runEventLifecycleAction } = await import('../components/legacy/event-lifecycle-action');
-      await runEventLifecycleAction('cancel', docEvent, {
+      const cancelled = await runEventLifecycleAction('cancel', docEvent, {
         viewer: currentViewer.current,
         operateCtx: operateContextFromViewer(currentViewer.current),
         busy: lifecycleBusy.current,
         ring,
-        onDone: () => {
-          if (alive.current) setReload(value => value + 1);
-        },
+        quietDone: true,
+        onDone: () => {},
       });
+      if (!cancelled) return;
+      await appAlert('活動已成功取消');
+      if (!alive.current) return;
+      // 彈窗那筆同網址歷史紀錄退掉後才換頁（同刪除）。
+      const released = await waitOverlayReleased();
+      if (alive.current) returnToActivities(released);
       return;
     }
     if (!(await appConfirm(t('events.manage.delete.confirmFirst'), { danger: true }))) return;
     if (alive.current) setDeleteOpen(true);
+  }
+
+  /** 上一頁就是活動列表（或本頁是起點）時照返回鈕走，保留列表捲動位置；從別處進來則直接換成活動列表。 */
+  function returnToActivities(released: boolean): void {
+    const index = (history.state as Record<string, unknown> | null)?.[HISTORY_IDX_KEY];
+    const previous = typeof index === 'number' ? visitedPaths[index - 1] : undefined;
+    if (released && (isHistoryRoot() || (previous && normalizeRoutePath(previous) === '/activities'))) goBack();
+    else location.route('/activities', true);
   }
 
   async function confirmDeleteDetail(): Promise<void> {
