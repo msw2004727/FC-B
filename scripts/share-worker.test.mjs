@@ -58,15 +58,15 @@ describe('_worker.js 分享預覽代理', () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(html, { status: 200 })));
     const get = async (url) => (await worker.fetch(new Request(url, { headers: { 'user-agent': BOT_UA } }), makeEnv(), makeCtx())).text();
     const img = (n) => `https://next.toosterx.com/assets/og/share-trial/${n}.jpg`;
-    for (const n of ['01', '02', '01']) {
+    for (const n of ['10', '07', '10']) {
       expect(await get(`https://next.toosterx.com/event-share/ce_1?card=${n}`)).toBe(
         html.replaceAll('https://toosterx.com/a.jpg', img(n)).replace('ce_1?v=1', `ce_1?v=1&amp;card=${n}`),
       );
     }
     for (const url of [
       'https://next.toosterx.com/event-share/ce_1', 'https://next.toosterx.com/event-share/ce_1?card=99',
-      'https://next.toosterx.com/event-share/ce_1?card=%22%3E', 'https://toosterx.com/event-share/ce_1?card=01',
-      'https://next.toosterx.com/team-share/t_1?card=01',
+      'https://next.toosterx.com/event-share/ce_1?card=%22%3E', 'https://toosterx.com/event-share/ce_1?card=10',
+      'https://next.toosterx.com/team-share/t_1?card=10',
     ]) expect(await get(url)).toBe(html);
   });
 

@@ -23,9 +23,9 @@ function buildOgUrl(requestUrl, sharePath, functionPath) {
   return target;
 }
 
-// 【只在測試站】分享縮圖測試：?card=01／02 換成固定的兩張圖；代號不在名單就完全照原樣。
+// 【只在測試站】分享縮圖測試：?card=10／07 換成固定的兩張圖；代號不在名單就完全照原樣。
 const TRIAL_HOST = "next.toosterx.com";
-const TRIAL_CARDS = ["01", "02"];
+const TRIAL_CARDS = ["10", "07"];
 
 function trialCard(requestUrl) {
   const url = new URL(requestUrl);
