@@ -67,6 +67,19 @@ describe('_worker.js 分享預覽代理', () => {
     }
   });
 
+  it('?card= 對得上後端實際輸出的格式（樣本取自 eventShareOg）', async () => {
+    const html = readFileSync(new URL('./fixtures/event-share-og.html', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(html, { status: 200 })));
+    const res = await worker.fetch(new Request('https://toosterx.com/event-share/ce_sample?card=07', { headers: { 'user-agent': BOT_UA } }), makeEnv(), makeCtx());
+    const before = html.split('\n');
+    const changed = (await res.text()).split('\n').filter((line, i) => line !== before[i]).map((line) => line.trim());
+    expect(changed).toEqual([
+      '<meta property="og:image" content="https://toosterx.com/assets/og/share/07.jpg">',
+      '<meta property="og:url" content="https://toosterx.com/event-share/ce_sample?v=20260707&amp;card=07">',
+      '<meta name="twitter:image" content="https://toosterx.com/assets/og/share/07.jpg">',
+    ]);
+  });
+
   it('?card= 遇到上游失敗照原樣回，不快取', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('err', { status: 500 })));
     const res = await worker.fetch(new Request('https://toosterx.com/event-share/x?card=10'), makeEnv(), makeCtx());
