@@ -117,6 +117,7 @@ beforeEach(async () => {
     loadEventsStatic: vi.fn<EventsRepo['loadEventsStatic']>().mockResolvedValue(['events']),
     ensureTerminalEventsLoaded: vi.fn().mockResolvedValue(['events']),
     loadMoreTerminalEvents: vi.fn().mockResolvedValue(0),
+    dropEvent: vi.fn(),
     getSnapshot: () => ({ active: [], terminal: [] }),
   });
   vi.mocked(loadViewerRegistrations).mockResolvedValue([]);

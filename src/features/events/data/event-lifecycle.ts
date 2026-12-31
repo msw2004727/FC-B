@@ -160,6 +160,16 @@ export function cancelEvent(input: LifecycleInput): Promise<void> {
   return withSubmitting('event-save', () => runCancelEvent(input), NOTIFY_HOLD_MS);
 }
 
+/** 延後載入；取消已經成功，這段載不到也不影響結果。 */
+async function syncListsAfterCancel(eventDocId: string): Promise<void> {
+  try {
+    const { syncEventLists } = await import('./event-list-sync');
+    await syncEventLists(eventDocId, 'cancelled');
+  } catch {
+    /* 略過 */
+  }
+}
+
 async function runCancelEvent(input: LifecycleInput): Promise<void> {
   const { event, eventDocId, viewer } = input;
   const now = input.now ?? new Date();
@@ -184,6 +194,7 @@ async function runCancelEvent(input: LifecycleInput): Promise<void> {
     console.error('[cancelEvent] Firestore write failed', err);
     throw new EventLifecycleError('WRITE_FAILED', '取消失敗，請重試');
   }
+  const listsSynced = syncListsAfterCancel(eventDocId); // 與通知同時進行，不讓通知等它
 
   const recipients = await safelyLoadRecipients(eventDocId);
   await notifyRecipients(viewer.uid, recipients, 'event_cancelled', event);
@@ -197,6 +208,7 @@ async function runCancelEvent(input: LifecycleInput): Promise<void> {
     operator: resolveOperator(viewer),
     now,
   });
+  await listsSynced;
 }
 
 // ── 重新開放（A `reopenMyActivity`） ──────────────────

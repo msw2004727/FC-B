@@ -457,6 +457,7 @@ beforeEach(() => {
     getSnapshot: snapshot,
     ensureTerminalEventsLoaded: vi.fn().mockResolvedValue([]),
     loadMoreTerminalEvents: vi.fn().mockResolvedValue(0),
+    dropEvent: vi.fn(),
   });
 });
 

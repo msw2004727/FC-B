@@ -137,6 +137,7 @@ beforeEach(() => {
     loadEventsStatic: vi.fn().mockResolvedValue(['events']),
     ensureTerminalEventsLoaded: vi.fn().mockResolvedValue(['events']),
     loadMoreTerminalEvents: vi.fn().mockResolvedValue(0),
+    dropEvent: vi.fn(),
     getSnapshot: () => ({ active: [], terminal: [] }),
   });
 });
@@ -337,6 +338,7 @@ describe('HomePage (legacy A DOM & CSS)', () => {
       loadEventsStatic: vi.fn().mockImplementation(() => pending.then((v) => { loaded = true; return v; })),
       ensureTerminalEventsLoaded: vi.fn().mockResolvedValue(['events']),
       loadMoreTerminalEvents: vi.fn().mockResolvedValue(0),
+      dropEvent: vi.fn(),
       getSnapshot: () => ({ active: loaded ? events : [], terminal: [] }),
     });
     const { container } = render(<HomePage />);
@@ -381,6 +383,7 @@ describe('HomePage (legacy A DOM & CSS)', () => {
       loadEventsStatic: vi.fn().mockResolvedValue(['events']),
       ensureTerminalEventsLoaded: vi.fn().mockResolvedValue(['events']),
       loadMoreTerminalEvents: vi.fn().mockResolvedValue(0),
+      dropEvent: vi.fn(),
       getSnapshot: () => ({ active: events, terminal: [] }),
     });
 
@@ -403,6 +406,7 @@ describe('HomePage (legacy A DOM & CSS)', () => {
       loadEventsStatic,
       ensureTerminalEventsLoaded: vi.fn().mockResolvedValue(['events']),
       loadMoreTerminalEvents: vi.fn().mockResolvedValue(0),
+      dropEvent: vi.fn(),
       getSnapshot: () => ({ active: [], terminal: [] }),
     });
 
@@ -427,6 +431,7 @@ describe('HomePage (legacy A DOM & CSS)', () => {
         ),
         ensureTerminalEventsLoaded: vi.fn().mockResolvedValue(['events']),
         loadMoreTerminalEvents: vi.fn().mockResolvedValue(0),
+        dropEvent: vi.fn(),
         getSnapshot: () => ({ active: [], terminal: [] }),
       });
       vi.mocked(loadActiveBanners).mockReturnValue(

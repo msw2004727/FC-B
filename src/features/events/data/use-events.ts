@@ -96,6 +96,12 @@ function flushPendingSnapshot(viewerUid: string | null): void {
   commitSnapshot(viewerUid, events);
 }
 
+/** 只給 event-list-sync 用：處理前發出的讀取不再共用，並交出上次畫面那份清單給它就地改。 */
+export function takeLastEvents(): EventDoc[] | undefined {
+  inflight = null;
+  return lastLoaded?.events;
+}
+
 /** 測試用。 */
 export function _resetUseEventsForTest(): void {
   inflight = null;

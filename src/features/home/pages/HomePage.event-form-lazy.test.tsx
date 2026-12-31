@@ -134,6 +134,7 @@ beforeEach(() => {
     loadEventsStatic: vi.fn().mockResolvedValue(['events']),
     ensureTerminalEventsLoaded: vi.fn().mockResolvedValue(['events']),
     loadMoreTerminalEvents: vi.fn().mockResolvedValue(0),
+    dropEvent: vi.fn(),
     getSnapshot: () => ({ active: [], terminal: [] }),
   });
 });

@@ -84,6 +84,8 @@ export interface EventsRepo {
   loadEventsStatic(options?: LoadEventsStaticOptions): Promise<string[]>;
   ensureTerminalEventsLoaded(options?: EnsureTerminalEventsLoadedOptions): Promise<string[]>;
   loadMoreTerminalEvents(): Promise<number>;
+  /** 活動取消或刪除成功：從清單拿掉、下次進行中與已結束都重讀；已發出的讀取回來也不會把它放回進行中。 */
+  dropEvent(docId: string): void;
   getSnapshot(): EventsSnapshot;
 }
 
@@ -111,6 +113,8 @@ interface InternalState {
   moreSeq: number;
   /** 最近一次「真的查到並提交」active 的時間。沿用不更新，TTL 才不會被延長。 */
   activeLoadedAt: number | null;
+  /** 已取消或刪除的活動 → 當時最後一次讀取的序號；序號不大於它的讀取都可能是處理前的結果。 */
+  dropped: Map<string, number>;
 }
 
 export class EventsLoadError extends Error {
@@ -138,6 +142,7 @@ export function createEventsRepo(deps: EventsRepoDeps): EventsRepo {
     loadSeq: 0,
     moreSeq: 0,
     activeLoadedAt: null,
+    dropped: new Map(),
   };
 
   function nowMs(): number {
@@ -246,9 +251,12 @@ export function createEventsRepo(deps: EventsRepoDeps): EventsRepo {
           logger.warn('[EventsRepo] active query exceeded the limit; list is incomplete.');
           reportLimitOncePerDay('events-active-limit', `active events exceed ${ACTIVE_EVENTS_LIMIT}`);
         }
-        state.active = active.docs.slice(0, ACTIVE_EVENTS_LIMIT).map(mapDoc);
+        for (const [docId, at] of state.dropped) if (at < sequence) state.dropped.delete(docId);
+        state.active = active.docs.slice(0, ACTIVE_EVENTS_LIMIT).map(mapDoc)
+          .filter((event) => !state.dropped.has(event._docId ?? ''));
         state.activeFromCache = active.fromCache;
-        state.activeLoadedAt = nowMs();
+        // 這次讀取發出後才取消或刪除的，結果不夠新，下次照樣重讀。
+        state.activeLoadedAt = state.dropped.size > 0 ? null : nowMs();
       } else {
         activeFailed = true;
       }
@@ -268,7 +276,7 @@ export function createEventsRepo(deps: EventsRepoDeps): EventsRepo {
 
     if (terminal?.result.ok) {
       state.terminal = terminal.result.docs.map(mapDoc);
-      state.terminalLoadedMode = mode === 'history' ? 'history' : 'preview';
+      state.terminalLoadedMode = state.dropped.size > 0 ? 'none' : mode;
       state.terminalOrderedByDate = terminal.ordered;
       state.terminalPageSize = terminal.pageSize;
       state.terminalLastDoc = terminal.result.docs.at(-1) ?? null;
@@ -339,10 +347,19 @@ export function createEventsRepo(deps: EventsRepoDeps): EventsRepo {
     }
   }
 
+  function dropEvent(docId: string): void {
+    state.dropped.set(docId, state.loadSeq);
+    state.active = state.active.filter((event) => event._docId !== docId);
+    state.terminal = state.terminal.filter((event) => event._docId !== docId);
+    state.activeLoadedAt = null;
+    state.terminalLoadedMode = 'none';
+  }
+
   return {
     loadEventsStatic,
     ensureTerminalEventsLoaded,
     loadMoreTerminalEvents,
+    dropEvent,
     getSnapshot: () => ({
       active: [...state.active],
       terminal: [...state.terminal],

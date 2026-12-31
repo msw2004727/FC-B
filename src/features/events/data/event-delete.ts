@@ -16,6 +16,15 @@ export async function deleteEventViaCallable(event: EventDoc): Promise<{ already
   if (!eventId) throw new Error('EVENT_ID_INVALID');
   const { callFn } = await import('@/data/callables');
   const res = await withSubmitting('event-save', () => callFn('deleteEvent', { eventId }));
+  const docId = String(event._docId ?? event.docId ?? '').trim();
+  if (docId) {
+    try {
+      // 延後載入：刪除已經成功，這段載不到也不影響結果（最多 30 秒內列表還看得到）。
+      await (await import('./event-list-sync')).syncEventLists(docId, 'deleted');
+    } catch {
+      /* 略過 */
+    }
+  }
   return { alreadyDeleted: res?.alreadyDeleted === true };
 }
 
