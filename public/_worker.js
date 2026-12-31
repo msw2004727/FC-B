@@ -23,6 +23,23 @@ function buildOgUrl(requestUrl, sharePath, functionPath) {
   return target;
 }
 
+// 【只在測試站】分享縮圖測試：?card=01／02 換成固定的兩張圖；代號不在名單就完全照原樣。
+const TRIAL_HOST = "next.toosterx.com";
+const TRIAL_CARDS = ["01", "02"];
+
+function trialCard(requestUrl) {
+  const url = new URL(requestUrl);
+  const card = url.searchParams.get("card");
+  return url.hostname === TRIAL_HOST && TRIAL_CARDS.includes(card) ? card : "";
+}
+
+function applyTrialCard(html, card) {
+  const image = `https://${TRIAL_HOST}/assets/og/share-trial/${card}.jpg`;
+  return html
+    .replace(/(<meta (?:property="og:image"|name="twitter:image") content=")[^"]*(")/g, `$1${image}$2`)
+    .replace(/(<meta property="og:url" content="[^"]*)(")/, `$1&amp;card=${card}$2`);
+}
+
 function methodNotAllowed() {
   return new Response("Method Not Allowed", { status: 405, headers: { "Allow": "GET, HEAD" } });
 }
@@ -47,7 +64,9 @@ async function handleOgShare(request, ctx, sharePath, functionPath) {
     redirect: "follow",
   });
 
-  const response = new Response(upstream.body, upstream);
+  const card = sharePath === EVENT_SHARE_PATH && upstream.ok && request.method === "GET" ? trialCard(request.url) : "";
+  const response = new Response(card ? applyTrialCard(await upstream.text(), card) : upstream.body, upstream);
+  if (card) response.headers.delete("Content-Length");
   // `_headers` 不套用在 worker 自己回的內容，內嵌限制要在這裡加（值同 vite.config.ts 的 frame-ancestors）。
   response.headers.set("Content-Security-Policy", "frame-ancestors 'self'");
   if (upstream.ok) {

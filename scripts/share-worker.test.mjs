@@ -52,6 +52,24 @@ describe('_worker.js 分享預覽代理', () => {
     expect(cacheStore.has('https://toosterx.com/event-share/ce_1?v=20260707&__ogbot=0')).toBe(true);
   });
 
+  it('測試站 ?card= 只換圖片與 og:url，其他內容不變；名單外或正式網域照原樣', async () => {
+    const html = '<title>球局</title><meta property="og:title" content="球局"><meta property="og:image" content="https://toosterx.com/a.jpg">'
+      + '<meta property="og:url" content="https://toosterx.com/event-share/ce_1?v=1"><meta name="twitter:image" content="https://toosterx.com/a.jpg">';
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(html, { status: 200 })));
+    const get = async (url) => (await worker.fetch(new Request(url, { headers: { 'user-agent': BOT_UA } }), makeEnv(), makeCtx())).text();
+    const img = (n) => `https://next.toosterx.com/assets/og/share-trial/${n}.jpg`;
+    for (const n of ['01', '02', '01']) {
+      expect(await get(`https://next.toosterx.com/event-share/ce_1?card=${n}`)).toBe(
+        html.replaceAll('https://toosterx.com/a.jpg', img(n)).replace('ce_1?v=1', `ce_1?v=1&amp;card=${n}`),
+      );
+    }
+    for (const url of [
+      'https://next.toosterx.com/event-share/ce_1', 'https://next.toosterx.com/event-share/ce_1?card=99',
+      'https://next.toosterx.com/event-share/ce_1?card=%22%3E', 'https://toosterx.com/event-share/ce_1?card=01',
+      'https://next.toosterx.com/team-share/t_1?card=01',
+    ]) expect(await get(url)).toBe(html);
+  });
+
   it('/team-share/{id} 轉給 teamShareOg', async () => {
     const fetchMock = vi.fn(async () => new Response('ok', { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
