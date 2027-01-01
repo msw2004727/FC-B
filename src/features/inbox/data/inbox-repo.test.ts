@@ -37,6 +37,7 @@ import {
   getMessageDisplayTime,
   getMessageTimeMs,
   INBOX_LISTEN_LIMIT,
+  inboxSenderName,
   isPendingActionMessage,
   isUnread,
   markAllRead,
@@ -48,6 +49,22 @@ import {
 } from './inbox-repo';
 
 describe('inbox-repo 純函式', () => {
+  it('inboxSenderName 系統信不採用會員名稱，沒有寄件者也回傳系統', () => {
+    expect(inboxSenderName({ id: 'a', type: 'system', senderName: '王小明' })).toBe('系統');
+    expect(inboxSenderName({ id: 'b', type: 'system' })).toBe('系統');
+  });
+
+  it('inboxSenderName 沒有 type 的舊信一律回傳系統', () => {
+    expect(inboxSenderName({ id: 'a', senderName: '王小明' })).toBe('系統');
+    expect(inboxSenderName({ id: 'b' })).toBe('系統');
+    expect(inboxSenderName({ id: 'c', type: '', senderName: '王小明' })).toBe('系統');
+  });
+
+  it('inboxSenderName 其他類別保留原始名稱，沒有名稱回傳空字串', () => {
+    expect(inboxSenderName({ id: 'a', type: 'activity', senderName: ' 王小明 ' })).toBe(' 王小明 ');
+    expect(inboxSenderName({ id: 'b', type: 'tournament' })).toBe('');
+  });
+
   it('isUnread 依 read／readBy／unread 判定', () => {
     expect(isUnread({ id: 'm', read: true })).toBe(false);
     expect(isUnread({ id: 'm', read: false })).toBe(true);

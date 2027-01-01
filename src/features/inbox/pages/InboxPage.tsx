@@ -17,6 +17,7 @@ import {
   effectiveActionStatus,
   filterByDate,
   getMessageDisplayTime,
+  inboxSenderName,
   isPendingActionMessage,
   isUnread,
   markAllRead,
@@ -252,7 +253,7 @@ export default function InboxPage(): JSX.Element {
           String(m.title ?? '').toLowerCase().includes(kw) ||
           String(m.preview ?? '').toLowerCase().includes(kw) ||
           String(m.body ?? '').toLowerCase().includes(kw) ||
-          String(m.senderName ?? '').toLowerCase().includes(kw),
+          inboxSenderName(m).toLowerCase().includes(kw),
       );
     }
     const df = filterDate.trim();
@@ -273,6 +274,7 @@ export default function InboxPage(): JSX.Element {
     () => messages.find((m) => m.id === selectedMsgId) ?? null,
     [messages, selectedMsgId],
   );
+  const selectedSenderName = selectedMessage ? inboxSenderName(selectedMessage) : '';
   const selectedFollowNotice = FRIENDS_ENABLED && isFollowNotice(selectedMessage);
 
   // 檢查目前選取訊息的可執行動作（沿用既有 ensureMessageAction 呼叫與錯誤處理）
@@ -1165,9 +1167,9 @@ export default function InboxPage(): JSX.Element {
                   <span style={{ marginLeft: '.4rem' }}>
                     {getMessageDisplayTime(selectedMessage)}
                   </span>
-                  {selectedMessage.senderName && (
+                  {selectedSenderName && (
                     <span style={{ marginLeft: '.4rem' }} data-no-translate>
-                      {`${lt('來自', '來自')} ${selectedMessage.senderName === '系統' ? lt('系統') : String(selectedMessage.senderName)}`}
+                      {`${lt('來自', '來自')} ${selectedSenderName === '系統' ? lt('系統') : selectedSenderName}`}
                     </span>
                   )}
                 </div>

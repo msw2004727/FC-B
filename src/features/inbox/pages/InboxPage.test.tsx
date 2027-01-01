@@ -12,6 +12,10 @@ vi.mock('@/i18n/i18n', async (importOriginal) => {
     ...actual,
     useLegacyT: () =>
       (key: string, _fallback: string, params?: Record<string, unknown>) => {
+        if (document.documentElement.lang === 'en') {
+          if (key === '來自') return 'From';
+          if (key === '系統') return 'System';
+        }
         if (!params) return key;
         return key.replace(/\{(\w+)\}/g, (_m, k: string) =>
           params[k] !== undefined ? String(params[k]) : `{${k}}`,
@@ -592,6 +596,138 @@ describe('InboxPage', () => {
     fireEvent.click(card);
     expect(await screen.findByText('已由王主席同意')).toBeTruthy();
     expect(screen.getByText('前往審核')).toBeTruthy();
+  });
+
+  it.each([
+    {
+      label: '系統信帶有會員名稱',
+      fields: { type: 'system', senderName: '王小明' },
+    },
+    {
+      label: '系統信沒有寄件者',
+      fields: { type: 'system' },
+    },
+    {
+      label: '沒有 type 的舊信帶有會員名稱',
+      fields: { senderName: '王小明' },
+    },
+    {
+      label: '沒有 type 的舊信也沒有寄件者',
+      fields: {},
+    },
+  ])('$label，詳情只顯示來自系統', async ({ fields }) => {
+    renderPage({
+      messages: [
+        {
+          id: 'm1',
+          _docId: 'm1',
+          title: '通知標題',
+          body: '通知內文',
+          read: true,
+          ...fields,
+        },
+      ],
+    });
+
+    fireEvent.click(screen.getByText('通知標題'));
+
+    await waitFor(() => {
+      const detail = document.getElementById('msg-inbox-detail-content');
+      expect(detail?.querySelector('span[data-no-translate]')?.textContent).toBe('來自 系統');
+      expect(detail?.textContent).not.toContain('王小明');
+    });
+  });
+
+  it('系統信的寄件者名稱使用既有翻譯', async () => {
+    document.documentElement.lang = 'en';
+    try {
+      renderPage({
+        messages: [
+          {
+            id: 'm1',
+            _docId: 'm1',
+            type: 'system',
+            senderName: '王小明',
+            title: '翻譯測試',
+            body: '通知內文',
+            read: true,
+          },
+        ],
+      });
+
+      fireEvent.click(screen.getByText('翻譯測試'));
+
+      await waitFor(() => {
+        const detail = document.getElementById('msg-inbox-detail-content');
+        expect(detail?.querySelector('span[data-no-translate]')?.textContent).toBe('From System');
+      });
+    } finally {
+      document.documentElement.lang = 'zh-TW';
+    }
+  });
+
+  it('搜尋隱藏的會員名稱只找到其他類別，搜尋系統可找到新舊系統信', async () => {
+    renderPage({
+      messages: [
+        {
+          id: 'm1',
+          _docId: 'm1',
+          type: 'system',
+          senderName: '王小明',
+          title: '新通知',
+          body: '通知內文',
+          read: true,
+        },
+        {
+          id: 'm2',
+          _docId: 'm2',
+          senderName: '王小明',
+          title: '舊通知',
+          body: '通知內文',
+          read: true,
+        },
+        {
+          id: 'm3',
+          _docId: 'm3',
+          type: 'system',
+          title: '公告',
+          body: '公告內文',
+          read: true,
+        },
+        {
+          id: 'm4',
+          _docId: 'm4',
+          type: 'activity',
+          senderName: '王小明',
+          title: '活動邀請',
+          body: '邀請內文',
+          read: true,
+        },
+      ],
+    });
+
+    const titles = () =>
+      Array.from(document.querySelectorAll<HTMLElement>('.msg-card .msg-title')).map((el) => el.textContent);
+    const searchInput = document.getElementById('msg-search-keyword') as HTMLInputElement | null;
+    if (!searchInput) throw new Error('找不到搜尋欄位');
+
+    expect(titles()).toHaveLength(4);
+
+    fireEvent.input(searchInput, { target: { value: '系統' } });
+    await waitFor(() => {
+      expect(titles()).toEqual(['新通知', '舊通知', '公告']);
+    });
+
+    fireEvent.input(searchInput, { target: { value: '王小明' } });
+    await waitFor(() => {
+      expect(titles()).toEqual(['活動邀請']);
+    });
+
+    fireEvent.click(screen.getByText('活動邀請'));
+    await waitFor(() => {
+      const detail = document.getElementById('msg-inbox-detail-content');
+      expect(detail?.querySelector('span[data-no-translate]')?.textContent).toBe('來自 王小明');
+    });
   });
 
   it('搜尋輸入 180ms 去抖後才篩選（照 A U-043）', async () => {

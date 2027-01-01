@@ -45,6 +45,12 @@ export const INBOX_LISTEN_LIMIT = 200;
 
 // ── 純函式 ─────────────────────────────────────────
 
+/** 系統信與沒有類別（含空字串）的舊信，統一以系統作為寄件者。 */
+export function inboxSenderName(msg: InboxMessage): string {
+  if ((msg.type || 'system') === 'system') return '系統';
+  return String(msg.senderName ?? '');
+}
+
 /**
  * 照 A `_isMessageUnread`：
  *   1. `read` 為 boolean → `!read`（per-user inbox，現行格式）。
