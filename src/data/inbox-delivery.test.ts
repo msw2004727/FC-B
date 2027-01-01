@@ -224,6 +224,15 @@ describe('deliverInboxMessage', () => {
     });
   });
 
+  it('活動異動只放請求頂層，沒有改時間地點就不帶', async () => {
+    const msg = await deliverInboxMessage({ ...base, eventChanges: ['time'] });
+    expect(vi.mocked(callFn).mock.calls[0]?.[1]).toMatchObject({ eventChanges: ['time'] });
+    expect(msg).not.toHaveProperty('eventChanges');
+    vi.mocked(callFn).mockClear();
+    await deliverInboxMessage({ ...base, title: '另一封', eventChanges: [] });
+    expect(vi.mocked(callFn).mock.calls[0]?.[1]).not.toHaveProperty('eventChanges');
+  });
+
   it('未知 source 與空白鍵都不送', async () => {
     const msg = await deliverInboxMessage({
       ...base,

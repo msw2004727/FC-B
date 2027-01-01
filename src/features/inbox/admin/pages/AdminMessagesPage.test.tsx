@@ -368,13 +368,39 @@ describe('改狀態：不重讀清單、0 讀 1 寫', () => {
   });
 });
 
+async function pickNotice(kind = 'notice'): Promise<void> {
+  const el = document.getElementById('msg-notice-kind') as HTMLSelectElement;
+  await act(async () => {
+    el.value = kind;
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+}
+
 describe('撰寫與發送（Callable 用 mock，不送真推播）', () => {
+  it('沒選信件性質：提示、不寫、不送；選廣告促銷照送並標明', async () => {
+    await renderPage();
+    fireEvent.click(screen.getByRole('button', { name: '＋ 發送' }));
+    await screen.findByRole('dialog');
+    await typeInto('msg-title', '優惠');
+    await typeInto('msg-body', '早鳥報名'); // 先不選性質
+    fireEvent.click(screen.getByRole('button', { name: '發送' }));
+    await waitFor(() => expect(toast.show).toHaveBeenCalledWith({ message: '請選擇信件性質', tone: 'error' }));
+    expect(fakeState.writes).toEqual([]);
+    expect(state.callFn).not.toHaveBeenCalled();
+    await pickNotice('promo');
+    fireEvent.click(screen.getByRole('button', { name: '發送' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(fakeState.writes.find((w) => w.op === 'set')?.data).toMatchObject({ noticeKind: 'promo' });
+    expect(state.callFn.mock.calls[0]?.[1]).toMatchObject({ noticeKind: 'promo' });
+  });
+
   it('全體用戶立即發送：寫紀錄 → deliverToInbox；不推 LINE、不讀 users', async () => {
     const { container } = await renderPage();
     fireEvent.click(screen.getByRole('button', { name: '＋ 發送' }));
     await screen.findByRole('dialog');
     await typeInto('msg-title', '場地公告');
     await typeInto('msg-body', '本週六場地維護');
+    await pickNotice();
     fireEvent.click(screen.getByRole('button', { name: '發送' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
@@ -399,6 +425,7 @@ describe('撰寫與發送（Callable 用 mock，不送真推播）', () => {
     fireEvent.click(screen.getByRole('button', { name: '＋ 發送' }));
     await typeInto('msg-title', '公告');
     await typeInto('msg-body', '內容');
+    await pickNotice();
     const button = screen.getByRole('button', { name: '發送' }) as HTMLButtonElement;
     expect(button.querySelector('.signup-ring-svg')).toBeNull();
     fireEvent.click(button);
@@ -432,6 +459,7 @@ describe('撰寫與發送（Callable 用 mock，不送真推播）', () => {
     await waitFor(() => expect(document.getElementById('msg-target-result')?.textContent).toContain('已選取：阿明（U9）'));
     await typeInto('msg-title', '個人通知');
     await typeInto('msg-body', '您的報名資料已更新');
+    await pickNotice();
     fireEvent.click(screen.getByRole('button', { name: '發送' }));
     await waitFor(() => expect(state.callFn.mock.calls.some((c) => c[0] === 'enqueuePrivilegedLineNotification')).toBe(true));
     const line = state.callFn.mock.calls.find((c) => c[0] === 'enqueuePrivilegedLineNotification')?.[1];
@@ -447,6 +475,7 @@ describe('撰寫與發送（Callable 用 mock，不送真推播）', () => {
     await screen.findByRole('dialog');
     await typeInto('msg-title', '排程信');
     await typeInto('msg-body', '下週集訓');
+    await pickNotice();
     await typeInto('msg-schedule', '2026-11-08T09:00');
     fireEvent.click(screen.getByRole('button', { name: '發送' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -489,6 +518,7 @@ describe('撰寫與發送（Callable 用 mock，不送真推播）', () => {
     await waitFor(() => expect(document.getElementById('msg-target-result')?.textContent).toContain('已選取'));
     await typeInto('msg-title', '公告');
     await typeInto('msg-body', '內容');
+    await pickNotice();
     fireEvent.click(screen.getByRole('button', { name: '發送' }));
     await waitFor(() => expect(toast.show).toHaveBeenCalledWith({ message: '站內信投遞失敗，請稍後再試', tone: 'error' }));
     await act(async () => {
@@ -515,6 +545,7 @@ describe('撰寫與發送（Callable 用 mock，不送真推播）', () => {
     watcher.observe(dialog, { childList: true, subtree: true });
     await typeInto('msg-title', '公告');
     await typeInto('msg-body', '內容');
+    await pickNotice();
     fireEvent.click(screen.getByRole('button', { name: '發送' }));
     await waitFor(() => expect(dialog.querySelector('.signup-ring-svg')).not.toBeNull());
     await waitFor(() => expect(state.callFn).toHaveBeenCalledTimes(1));

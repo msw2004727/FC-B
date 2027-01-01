@@ -68,6 +68,7 @@ export async function deliverAdminMessage(
     extra,
     messageId: inboxMessageIdOf(m),
     source: `target:${m.targetType || 'all'}`,
+    ...(m.noticeKind ? { noticeKind: m.noticeKind } : {}),
   });
 }
 

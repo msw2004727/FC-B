@@ -42,6 +42,7 @@ import {
   MSG_BODY_MAX,
   MSG_CATEGORIES,
   MSG_TITLE_MAX,
+  NOTICE_KINDS,
   buildAdminMessageRecord,
   canBroadcastToTarget,
   canComposeMessage,
@@ -53,6 +54,7 @@ import {
   type MessageViewer,
   type MsgCategory,
   type MsgTargetType,
+  type NoticeKind,
 } from '../data/admin-message-model';
 import { createAdminMessage } from '../data/admin-messages-repo';
 import { deliverAdminMessage, queueLinePushByTarget } from '../data/admin-message-send';
@@ -101,6 +103,7 @@ export function MessageComposeModal(props: MessageComposeModalProps): JSX.Elemen
   // A `_canViewRawUid`：只有 admin／super_admin 看得到（也搜得到）原始 UID。
   const canViewRawUid = isAdminPlusRole(props.viewer.role);
   const [category, setCategory] = useState<MsgCategory>('system');
+  const [noticeKind, setNoticeKind] = useState<NoticeKind | null>(null);
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [schedule, setSchedule] = useState('');
@@ -331,6 +334,7 @@ export function MessageComposeModal(props: MessageComposeModalProps): JSX.Elemen
     }
     const input: ComposeInput = {
       category,
+      noticeKind,
       title,
       body,
       targetType,
@@ -488,6 +492,21 @@ export function MessageComposeModal(props: MessageComposeModalProps): JSX.Elemen
         <select id="msg-category" value={category} onChange={(e) => setCategory(e.currentTarget.value as MsgCategory)}>
           {MSG_CATEGORIES.map((c) => (
             <option key={c} value={c}>{t(`inbox.admin.categories.${c}`)}</option>
+          ))}
+        </select>
+      </div>
+      <div class="form-row">
+        <label for="msg-notice-kind">
+          {t('inbox.admin.compose.noticeKind')} <span class="required">{t('inbox.admin.compose.required')}</span>
+        </label>
+        <select
+          id="msg-notice-kind"
+          value={noticeKind ?? ''}
+          onChange={(e) => setNoticeKind((e.currentTarget.value || null) as NoticeKind | null)}
+        >
+          <option value="" disabled>{t('inbox.admin.compose.noticeKindPick')}</option>
+          {NOTICE_KINDS.map((kind) => (
+            <option key={kind} value={kind}>{t(`inbox.admin.noticeKinds.${kind}`)}</option>
           ))}
         </select>
       </div>

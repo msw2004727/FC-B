@@ -257,7 +257,7 @@ export interface SendTemplateNotificationInput {
    * 空白字串省略，不猜值。
    */
   relationKeys?: NotificationRelationKeys | null;
-  /** 活動時間／地點有改（只有 event_changed 用）；只轉到 LINE 入列的 Callable，後端據此發 App 推播。 */
+  /** 活動時間／地點有改（只有 event_changed 用）；轉到收件匣與 LINE 入列：後端據此發 iPhone 專用通知，且站內信不重複推。 */
   eventChanges?: readonly ('time' | 'location')[];
 }
 
@@ -314,6 +314,7 @@ export async function sendTemplateNotification(
       extra: input.extra ?? null,
       ...(inboxSource ? { source: inboxSource } : {}),
       ...(Object.keys(relationKeys).length > 0 ? { relationKeys } : {}),
+      ...(input.eventChanges ? { eventChanges: input.eventChanges } : {}),
     });
   } catch (err) {
     // eslint-disable-next-line no-console

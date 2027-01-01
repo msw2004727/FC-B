@@ -328,6 +328,8 @@ describe('notifyEventChanged 的 App 推播欄位', () => {
 
   it('有改時間地點時帶 eventChanges', async () => {
     expect((await send(['time', 'location'])).eventChanges).toEqual(['time', 'location']);
+    // 收件匣帶同一份，後端才知道已有專用通知
+    expect(vi.mocked(deliverInboxMessage).mock.calls.at(-1)?.[0]).toMatchObject({ source: 'template:event_changed', eventChanges: ['time', 'location'] });
   });
 
   it('沒改或沒帶時不送這個欄位', async () => {

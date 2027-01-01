@@ -36,6 +36,7 @@ function msg(status: string, over: Partial<AdminMessage> = {}): AdminMessage {
 
 const baseInput: ComposeInput = {
   category: 'system',
+  noticeKind: 'notice',
   title: '公告',
   body: '內容',
   targetType: 'all',

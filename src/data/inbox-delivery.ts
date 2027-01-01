@@ -57,6 +57,10 @@ export interface InboxDeliveryInput {
    * 不放進訊息物件。空白省略。
    */
   relationKeys?: NotificationRelationKeys | null;
+  /** 活動異動改了時間／地點（和 LINE 入列帶同一份）：後端已另發 iPhone 專用通知，站內信就不重複推。 */
+  eventChanges?: readonly ('time' | 'location')[];
+  /** 後台發信的性質；群發沒標「一般公告」不推 iPhone。 */
+  noticeKind?: 'notice' | 'promo';
 }
 
 /** A `_buildInboxDeliveryDedupeKey`。 */
@@ -158,6 +162,8 @@ export async function deliverInboxMessage(input: InboxDeliveryInput): Promise<Re
       targetRoles: message['targetRoles'],
       targetType: message['targetType'],
       ...relationKeys,
+      ...(input.eventChanges?.length ? { eventChanges: input.eventChanges } : {}),
+      ...(input.noticeKind ? { noticeKind: input.noticeKind } : {}),
     } as never);
   } catch (err) {
     if (isAlreadyExistsError(err)) return message;

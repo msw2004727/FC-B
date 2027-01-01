@@ -29,6 +29,9 @@ export type MsgTargetType =
   | 'individual';
 
 /** `adminMessages` 文件（欄位照 A `sendMessage` 的 adminMsg）。 */
+export type NoticeKind = 'notice' | 'promo';
+export const NOTICE_KINDS: readonly NoticeKind[] = ['notice', 'promo'];
+
 export interface AdminMessage {
   _docId: string;
   id: string;
@@ -42,6 +45,8 @@ export interface AdminMessage {
   targetTeamId?: string | null;
   targetRoles?: string[] | null;
   targetType?: string;
+  /** 一般公告／廣告促銷；舊紀錄沒有，群發時不推 iPhone。 */
+  noticeKind?: NoticeKind;
   senderName?: string;
   readRate?: string;
   time?: string;
@@ -277,6 +282,7 @@ export function isScheduledDue(m: Pick<AdminMessage, 'status' | 'scheduledAt'>, 
 }
 
 export type ComposeError =
+  | 'noticeKindRequired'
   | 'titleRequired'
   | 'titleTooLong'
   | 'bodyRequired'
@@ -286,6 +292,7 @@ export type ComposeError =
 
 export interface ComposeInput {
   category: MsgCategory;
+  noticeKind: NoticeKind | null;
   title: string;
   body: string;
   targetType: MsgTargetType;
@@ -294,7 +301,7 @@ export interface ComposeInput {
   user: { uid: string; name: string } | null;
 }
 
-/** A `sendMessage` 的檢查順序：標題 → 內容 → 指定俱樂部／用戶。 */
+/** A `sendMessage` 的檢查順序：標題 → 內容 → 指定俱樂部／用戶 → 信件性質（B 新增）。 */
 export function validateCompose(input: ComposeInput): ComposeError | null {
   const title = input.title.trim();
   if (!title) return 'titleRequired';
@@ -304,6 +311,7 @@ export function validateCompose(input: ComposeInput): ComposeError | null {
   if (body.length > MSG_BODY_MAX) return 'bodyTooLong';
   if (input.targetType === 'team' && !input.team) return 'teamRequired';
   if (input.targetType === 'individual' && !input.user) return 'userRequired';
+  if (!input.noticeKind) return 'noticeKindRequired';
   return null;
 }
 
@@ -346,6 +354,7 @@ export function buildAdminMessageRecord(
     targetTeamId,
     targetRoles: roles ? [...roles] : null,
     targetType: input.targetType,
+    ...(input.noticeKind ? { noticeKind: input.noticeKind } : {}),
     senderName,
     readRate: '-',
     time: formatTaipei(now.getTime()),

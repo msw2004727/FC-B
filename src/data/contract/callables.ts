@@ -832,6 +832,10 @@ export interface DeleteTeamResponse {
 }
 
 export interface DeliverToInboxRequest {
+  /** @source inbox-push.js isIosPushBlocked：與專用通知共用判斷，缺或無效就照一般站內信推 */
+  eventChanges?: readonly ('time' | 'location')[];
+  /** @source inbox-push.js isIosPushBlocked：群發只有 notice 會推 iPhone，promo 一律不推 */
+  noticeKind?: 'notice' | 'promo';
   /**
    * @validation message、message.id、message.body 必須 truthy
    * @source const { message, targetUid, targetTeamId, targetRoles, targetType } = request.data || {}; if (!message || !message.id || !message.body)

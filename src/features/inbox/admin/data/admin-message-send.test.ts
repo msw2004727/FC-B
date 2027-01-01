@@ -62,6 +62,17 @@ describe('deliverAdminMessage（A _deliverMessageToInbox 的 extra）', () => {
     );
   });
 
+  it('信件性質放請求頂層，舊紀錄沒有就不帶', async () => {
+    await deliverAdminMessage(msg({ noticeKind: 'notice' }), 'U-admin');
+    const req = callFn.mock.calls[0]?.[1] as { noticeKind?: string; message: Record<string, unknown> };
+    expect(req.noticeKind).toBe('notice');
+    expect(req.message).not.toHaveProperty('noticeKind');
+    _resetRecentInboxDeliveryForTest();
+    callFn.mockClear();
+    await deliverAdminMessage(msg({ _docId: 'mg_old', id: 'mg_old' }), 'U-admin');
+    expect(callFn.mock.calls[0]?.[1]).not.toHaveProperty('noticeKind');
+  });
+
   it('targetType 空白時 source 為 target:all；大寫或含非小寫的對象不寫 source，也不帶關聯鍵', async () => {
     await deliverAdminMessage(msg({ targetType: '' }), 'U-admin');
     const allMessage = (callFn.mock.calls[0]?.[1] as { message: Record<string, unknown> }).message;

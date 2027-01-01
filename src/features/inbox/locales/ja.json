@@ -186,6 +186,10 @@
       "team": "指定俱樂部",
       "individual": "指定用戶 (UID/暱稱)"
     },
+    "noticeKinds": {
+      "notice": "一般公告",
+      "promo": "廣告促銷"
+    },
     "compose": {
       "open": "＋ 發送",
       "title": "撰寫站內信",
@@ -200,6 +204,8 @@
       "teamPlaceholder": "輸入俱樂部名稱搜尋",
       "bodyLabel": "內容（上限 300 字）",
       "bodyPlaceholder": "信件內容...",
+      "noticeKind": "信件性質",
+      "noticeKindPick": "請選擇",
       "scheduleLabel": "排程發送（留空＝立即發送）",
       "submit": "發送",
       "loadingUsers": "載入用戶資料…",
@@ -215,6 +221,7 @@
       "teamMeta": "{count}人 · {region}"
     },
     "validation": {
+      "noticeKindRequired": "請選擇信件性質",
       "titleRequired": "請輸入信件標題",
       "titleTooLong": "標題不可超過 12 字",
       "bodyRequired": "請輸入信件內容",
