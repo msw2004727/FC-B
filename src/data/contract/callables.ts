@@ -2462,6 +2462,8 @@ export interface IosAppConsentResponse {
   latestVersion?: string;
   latestAccepted?: boolean;
   latestDeferred?: boolean;
+  /** status 才有，且只在還沒同意最新版時：off＝站內信推播沒開，不問；pm＝連私訊推播也開了。 */
+  latestAsk?: 'off' | 'inbox' | 'pm';
 }
 
 /**
