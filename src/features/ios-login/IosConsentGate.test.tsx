@@ -47,7 +47,8 @@ function loadFrame(title = 'iPhone App 補充說明（第 2 版） — ToosterX'
   return frame;
 }
 
-beforeAll(async () => { await setLocale('zh-TW'); });
+// 小視窗用到才載入：先載好，「不跳」的測試才不會因為還沒載入就過
+beforeAll(async () => { await setLocale('zh-TW'); await import('./IosLatestGate'); });
 beforeEach(() => {
   _resetOverlayBackForTest();
   _resetIosConsentForTest();
@@ -356,6 +357,7 @@ describe('新版說明的小視窗', () => {
   });
   it('先不要：送一次就收起，仍算已同意', async () => {
     await begin('on');
+    await waitFor(() => expect(more()).not.toBeNull());
     click('先不要');
     await settle();
     expect(more()).toBeNull();
@@ -364,6 +366,7 @@ describe('新版說明的小視窗', () => {
   });
   it('同意並開啟：送新版後收起', async () => {
     await begin('on');
+    await waitFor(() => expect(more()).not.toBeNull());
     h.call.mockResolvedValue(yes);
     click('同意並開啟');
     await waitFor(() => expect(more()).toBeNull(), { timeout: 5000 });
@@ -371,6 +374,7 @@ describe('新版說明的小視窗', () => {
   });
   it('Esc 收起：不算回答，7 天內不再跳，滿 7 天再問', async () => {
     await begin('on');
+    await waitFor(() => expect(more()).not.toBeNull());
     fireEvent.keyDown(more()!, { key: 'Escape' });
     await settle();
     expect(more()).toBeNull();
@@ -387,6 +391,6 @@ describe('新版說明的小視窗', () => {
     await reopen(6.9);
     expect(more()).toBeNull();
     await reopen(7.1);
-    expect(more()).not.toBeNull();
+    await waitFor(() => expect(more()).not.toBeNull());
   });
 });

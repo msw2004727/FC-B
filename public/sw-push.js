@@ -2,7 +2,7 @@
 // 只做兩件事：push 顯示通知、notificationclick 開站內頁（W4.1：受控分頁在別頁時先問頁面，1 秒沒回才 navigate）。
 // 不 importScripts、不 fetch、不讀寫快取。
 // 頂層與每個監聽都包 try/catch：這支檔頂層丟錯會讓 sw.js 後面的 workbox 設定整段不執行（設計書 §2.4）。
-// 推播內容只有 v、title、body、url（FC functions/web-push-validate.js 的 buildPushPayload）；長度上限與伺服器相同。
+// 推播內容只有 v、title、body、url，私訊多一個 tag：同一段對話只留最新一則（FC functions/web-push-validate.js 的 buildPushPayload）；長度上限與伺服器相同。
 (function () {
   var TITLE_MAX = 80;
   var BODY_MAX = 180;
@@ -42,7 +42,10 @@
       var p = JSON.parse(data.text());
       if (!p || p.v !== 1) return null;
       if (typeof p.title !== 'string' || typeof p.body !== 'string' || typeof p.url !== 'string') return null;
-      return { title: cut(p.title, TITLE_MAX), body: cut(p.body, BODY_MAX), url: safePath(p.url) };
+      return {
+        title: cut(p.title, TITLE_MAX), body: cut(p.body, BODY_MAX), url: safePath(p.url),
+        tag: typeof p.tag === 'string' && /^[0-9a-f]{24}$/.test(p.tag) ? p.tag : '',
+      };
     } catch (e) {
       return null;
     }
@@ -51,6 +54,10 @@
   function show(payload) {
     var p = payload || { title: '', body: '', url: DEFAULT_PATH };
     var options = { body: p.body, icon: ICON, data: { url: p.url } };
+    if (p.tag) {
+      options.tag = p.tag;
+      options.renotify = true; // 換掉舊的一則時仍要提醒
+    }
     return self.registration.showNotification(p.title || APP_NAME, options).catch(function () {
       return self.registration.showNotification(APP_NAME, { data: { url: DEFAULT_PATH } });
     }).catch(function () {});

@@ -238,6 +238,18 @@ describe('sw-push：push 事件', () => {
     expect(Object.keys(ctx.shown[0][1])).toEqual(['body', 'icon', 'data']);
   });
 
+  it('P4b 私訊的 tag：同一段對話只留最新一則、仍會提醒；格式不對就當一般通知', async () => {
+    const tag = 'a1'.repeat(12);
+    const ctx = load();
+    await push(ctx, jsonData({ v: 1, title: 'T', body: 'B', url: '/inbox', tag }));
+    expect(ctx.shown).toEqual([['T', { body: 'B', icon: ICON, data: { url: '/inbox' }, tag, renotify: true }]]);
+    for (const wrong of ['', 'x', tag.toUpperCase(), `${tag}0`, 1, null, {}]) {
+      const other = load();
+      await push(other, jsonData({ v: 1, title: 'T', body: 'B', url: '/inbox', tag: wrong }));
+      expect(Object.keys(other.shown[0][1])).toEqual(['body', 'icon', 'data']);
+    }
+  });
+
   it('P5 壞內容不丟錯，仍顯示一則站名通知、開首頁', async () => {
     const bad = [
       null,

@@ -1,7 +1,7 @@
 // iOS App 內、已登入時決定要不要蓋上同意框，並提供全文與撤回。只在 iOS App 內掛載（App.tsx），
 // 要放在 LocationProvider 裡：刪除帳號、隱私權、服務條款、全文頁不蓋同意框。
 
-import type { JSX } from 'preact';
+import type { ComponentType, JSX } from 'preact';
 import { useLocation } from 'preact-iso';
 import { useEffect, useLayoutEffect, useState } from 'preact/hooks';
 
@@ -9,7 +9,6 @@ import {
   askIosLatest, deferIosLatest, getIosConsentAccount, getIosConsentLatest, getIosConsentStatus, isIosLatestAsking, isIosLatestSnoozed, retryIosConsent, snoozeIosLatest, setIosConsentAccount, subscribeIosConsent,
 } from './consent';
 import { IosConsentAsk, IosConsentDecline } from './IosConsentDialogs';
-import { IosLatestGate } from './IosLatestGate';
 import { IosNoticeReader } from './IosNoticeReader';
 
 const EXEMPT = new Set([
@@ -21,6 +20,26 @@ const CALM = new Set(['/', '/inbox', '/profile']);
 const NOTICE_LINKS = new Set(['/ios-app-notice', '/ios-app-notice-1', '/ios-app-notice-2']);
 
 const trimPath = (path: string): string => path.replace(/\.html$/, '').replace(/(.)\/+$/, '$1');
+
+type LatestGateProps = Parameters<typeof import('./IosLatestGate')['IosLatestGate']>[0];
+
+/** 新版詢問要用時才載入，啟動時不用多下載推播元件。載不到就不跳，再按一次會重試。 */
+function LatestGateSlot(props: LatestGateProps): JSX.Element | null {
+  const [Gate, setGate] = useState<ComponentType<LatestGateProps> | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      try {
+        const part = await import('./IosLatestGate');
+        if (alive) setGate(() => part.IosLatestGate);
+      } catch {
+        if (alive) askIosLatest(false);
+      }
+    })();
+    return () => { alive = false; };
+  }, []);
+  return Gate ? <Gate {...props} /> : null;
+}
 
 export function IosConsentGate({ uid }: { uid: string | null }): JSX.Element | null {
   const { path, route } = useLocation();
@@ -97,7 +116,7 @@ export function IosConsentGate({ uid }: { uid: string | null }): JSX.Element | n
   } else if (!blocked && status === 'accepted' && current && (isIosLatestAsking()
     || (!closed && !isIosLatestSnoozed() && getIosConsentLatest() === 'no' && CALM.has(trimPath(path))))) {
     box = (
-      <IosLatestGate
+      <LatestGateSlot
         key="latest"
         uid={uid}
         onRead={() => setReading(true)}
