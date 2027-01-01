@@ -84,6 +84,30 @@ function record(uid: string): void {
   }
 }
 
+export const IOS_LATEST_SNOOZE_KEY = 'toosterx:auth:ios-consent-snooze';
+const SNOOZE_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** 沒回答就關掉新版詢問：這支手機 7 天內不再主動問。 */
+export function snoozeIosLatest(): void {
+  try {
+    localStorage.setItem(IOS_LATEST_SNOOZE_KEY, JSON.stringify({ uid: account, version: IOS_CONSENT_VERSION, at: Date.now() }));
+  } catch {
+    /* 存不了：這次開著的期間仍由畫面記住 */
+  }
+}
+
+export function isIosLatestSnoozed(): boolean {
+  try {
+    const value = JSON.parse(localStorage.getItem(IOS_LATEST_SNOOZE_KEY) ?? 'null') as
+      { uid?: unknown; version?: unknown; at?: unknown } | null;
+    if (value?.uid !== account || value.version !== IOS_CONSENT_VERSION || typeof value.at !== 'number') return false;
+    const age = Date.now() - value.at;
+    return age >= 0 && age < SNOOZE_MS;
+  } catch {
+    return false;
+  }
+}
+
 function forgetRecord(): void {
   try {
     localStorage.removeItem(IOS_CONSENT_STORAGE_KEY);

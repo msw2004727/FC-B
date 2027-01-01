@@ -55,7 +55,7 @@
   "appleFailed": "Apple sign-in didn’t finish. \nCheck that this iPhone is signed in \nto an Apple Account.",
   "moreTitle": "Chats and inbox can now alert you",
   "moreText": "Chats, clubs, tournaments, friends and announcements can alert your phone.",
-  "moreEach": "You can turn each type off.",
+  "moreEach": "Turn off categories in notification settings.",
   "moreAccept": "Agree and turn on",
   "moreLater": "Not now"
 }

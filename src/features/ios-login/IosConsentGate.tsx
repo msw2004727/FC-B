@@ -6,7 +6,7 @@ import { useLocation } from 'preact-iso';
 import { useEffect, useLayoutEffect, useState } from 'preact/hooks';
 
 import {
-  askIosLatest, deferIosLatest, getIosConsentAccount, getIosConsentLatest, getIosConsentStatus, isIosLatestAsking, retryIosConsent, setIosConsentAccount, subscribeIosConsent,
+  askIosLatest, deferIosLatest, getIosConsentAccount, getIosConsentLatest, getIosConsentStatus, isIosLatestAsking, isIosLatestSnoozed, retryIosConsent, snoozeIosLatest, setIosConsentAccount, subscribeIosConsent,
 } from './consent';
 import { IosConsentAsk, IosConsentDecline } from './IosConsentDialogs';
 import { IosLatestGate } from './IosLatestGate';
@@ -28,7 +28,7 @@ export function IosConsentGate({ uid }: { uid: string | null }): JSX.Element | n
   const [reading, setReading] = useState(false);
   const [declined, setDeclined] = useState(false);
   const [withdrawing, setWithdrawing] = useState(false);
-  /** 返回鍵收起新版詢問：這次打開 App 不再主動跳。 */
+  /** 沒回答就收起新版詢問：這次打開 App 不再主動跳，下次要隔 7 天。 */
   const [closed, setClosed] = useState(false);
 
   useLayoutEffect(() => subscribeIosConsent(() => setTick((n) => n + 1)), []);
@@ -95,14 +95,14 @@ export function IosConsentGate({ uid }: { uid: string | null }): JSX.Element | n
       ? <IosConsentDecline key="decline" uid={uid} withdraw={false} onBack={() => setDeclined(false)} onDelete={remove} />
       : <IosConsentAsk key="ask" onRead={() => setReading(true)} onDecline={() => setDeclined(true)} />;
   } else if (!blocked && status === 'accepted' && current && (isIosLatestAsking()
-    || (!closed && getIosConsentLatest() === 'no' && CALM.has(trimPath(path))))) {
+    || (!closed && !isIosLatestSnoozed() && getIosConsentLatest() === 'no' && CALM.has(trimPath(path))))) {
     box = (
       <IosLatestGate
         key="latest"
         uid={uid}
         onRead={() => setReading(true)}
         onLater={() => { void deferIosLatest(); }}
-        onClose={() => { setClosed(true); askIosLatest(false); }}
+        onClose={() => { setClosed(true); snoozeIosLatest(); askIosLatest(false); }}
       />
     );
   }

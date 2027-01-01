@@ -362,11 +362,24 @@ describe('新版說明的小視窗', () => {
     await waitFor(() => expect(more()).toBeNull(), { timeout: 5000 });
     expect(accepts().map(([, r]) => r)).toEqual([{ action: 'accept', version: 'ios-2' }]);
   });
-  it('Esc 收起：不算回答，這次不再跳', async () => {
+  it('Esc 收起：不算回答，7 天內不再跳，滿 7 天再問', async () => {
     await begin('on');
     fireEvent.keyDown(more()!, { key: 'Escape' });
     await settle();
     expect(more()).toBeNull();
     expect(accepts()).toEqual([]);
+    const reopen = async (days: number) => {
+      cleanup();
+      _resetOverlayBackForTest();
+      _resetIosConsentForTest();
+      vi.spyOn(Date, 'now').mockReturnValue(start + days * 86_400_000);
+      mount();
+      await settle();
+    };
+    const start = Date.now();
+    await reopen(6.9);
+    expect(more()).toBeNull();
+    await reopen(7.1);
+    expect(more()).not.toBeNull();
   });
 });
