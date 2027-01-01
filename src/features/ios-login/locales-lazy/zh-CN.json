@@ -55,8 +55,6 @@
   "appleFailed": "Apple 登录没有完成。\n请确认这部 iPhone 已登录 Apple 账户",
   "moreTitle": "私信和站内信也能弹通知了",
   "moreText": "私信、俱乐部、赛事、好友和系统公告都会通知你。",
-  "moreTitleInbox": "站内信也能弹通知了",
-  "moreTextInbox": "俱乐部、赛事、好友和系统公告都会通知你。",
   "moreEach": "可以在通知设置分类关闭。",
   "moreAccept": "同意并开启",
   "moreLater": "先不要"

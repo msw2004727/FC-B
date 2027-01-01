@@ -120,13 +120,13 @@ describe('運動喜好整合', () => {
     await waitFor(() => expect(callables.saveSportPrefs).toHaveBeenCalledWith({ newEventNotify: false }));
   });
 
-  it('這台裝置沒開通知：每日新活動變灰、不能按、顯示關', () => {
+  it('這台裝置沒開通知：每日新活動不能按，保留原本的設定', () => {
     device.on = false;
     const { container } = render(<LegacyLineNotifyCard uid="u1" profile={makeProfile()} onSaved={vi.fn()} embedded />);
     const cb = container.querySelector('#ne-toggle') as HTMLInputElement;
     expect(cb.disabled).toBe(true);
-    expect(cb.checked).toBe(false);
-    expect(cb.closest('.pn-row')?.classList.contains('is-off')).toBe(true);
+    expect(cb.checked).toBe(true);
+    expect(container.querySelector('.pn-col-app.is-muted')).not.toBeNull();
     device.on = true;
   });
 

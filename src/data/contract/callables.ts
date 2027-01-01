@@ -2120,7 +2120,15 @@ export type CheckPublicTextKind = 'comment' | 'reply' | 'nickname' | 'event' | '
 /** 檢查：1～6 段、每段最多 2000 字。暖機：只帶 warm。 */
 export type CheckPublicTextRequest = { kind: CheckPublicTextKind; texts: string[] } | { warm: true };
 
-/** 運動喜好（計畫書 fcb-sport-fav-notify-plan §5.2）；FC functions/sport-prefs.js。只收這五個鍵，其他鍵伺服器拒絕。 */
+/** 運動喜好與 App 通知設定。 */
+export interface AppNotifySettings {
+  signup: boolean;
+  activity: boolean;
+  system: boolean;
+  /** 舊版後端可能尚未回傳。 */
+  pm?: boolean;
+}
+
 export interface SaveSportPrefsRequest {
   /** 新增的運動代碼（不含 other，伺服器清單內）。 */
   addSports?: string[];
@@ -2130,6 +2138,8 @@ export interface SaveSportPrefsRequest {
   removeSports?: string[];
   /** 每日新活動開關。 */
   newEventNotify?: boolean;
+  /** 每次只更新一種 App 通知。 */
+  appNotify?: Partial<AppNotifySettings>;
   /** 只能是 true：記錄彈窗已出現過。 */
   promptSeen?: true;
 }
@@ -2352,6 +2362,8 @@ export interface SaveSportPrefsResponse {
   ok?: true;
   favSports: string[];
   newEventNotify: boolean;
+  /** 未更新 App 通知時，舊版後端可以省略。 */
+  appNotify?: AppNotifySettings;
 }
 
 export interface SubmitContactMessageResponse {
@@ -2462,8 +2474,8 @@ export interface IosAppConsentResponse {
   latestVersion?: string;
   latestAccepted?: boolean;
   latestDeferred?: boolean;
-  /** status 才有，且只在還沒同意最新版時：off＝站內信推播沒開，不問；pm＝連私訊推播也開了。 */
-  latestAsk?: 'off' | 'inbox' | 'pm';
+  /** status 才有，且只在還沒同意最新版時：站內信和私訊推播都開了才是 true。 */
+  latestAsk?: boolean;
 }
 
 /**

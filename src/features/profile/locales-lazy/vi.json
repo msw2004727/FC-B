@@ -38,6 +38,12 @@
     "fixed": "Luôn bật",
     "rowActivity": "Đổi・Hủy・Bình luận",
     "rowSystem": "CLB・Hộp thư",
+    "rowPm": "Tin nhắn riêng",
+    "openApp": "Bật",
+    "noLine": "Không có thông báo LINE",
+    "noApp": "Không có thông báo App",
+    "confirmAppSignupOff": "Nếu tắt, bạn sẽ không nhận thông báo App kể cả khi được nhận từ danh sách chờ. Hộp thư vẫn nhận tin như cũ. Tắt chứ?",
+    "confirmAppActivityOff": "Nếu tắt, bạn sẽ không nhận thông báo App khi sự kiện thay đổi hoặc bị hủy. Hộp thư vẫn nhận tin như cũ. Tắt chứ?",
     "confirmActivityOff": "Nếu tắt, LINE sẽ không báo khi sự kiện thay đổi hoặc bị hủy. Tắt chứ?",
     "confirmDeviceOff": "Nếu tắt, thiết bị này sẽ không nhận thông báo kết quả đăng ký và lên từ danh sách chờ. Tắt chứ?"
   },

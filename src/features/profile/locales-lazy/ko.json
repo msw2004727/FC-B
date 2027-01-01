@@ -38,6 +38,12 @@
     "fixed": "고정",
     "rowActivity": "변경・취소・댓글",
     "rowSystem": "클럽・받은편지함",
+    "rowPm": "개인 메시지",
+    "openApp": "켜기",
+    "noLine": "LINE 알림 없음",
+    "noApp": "App 알림 없음",
+    "confirmAppSignupOff": "끄면 대기에서 참가가 확정돼도 App 알림이 오지 않아요. 받은편지함에는 그대로 도착해요. 끌까요?",
+    "confirmAppActivityOff": "끄면 이벤트 변경과 취소의 App 알림이 오지 않아요. 받은편지함에는 그대로 도착해요. 끌까요?",
     "confirmActivityOff": "끄면 이벤트 변경과 취소도 LINE으로 알려드리지 않아요. 끌까요?",
     "confirmDeviceOff": "끄면 이 기기에서 신청 결과와 대기 승급 알림을 받을 수 없어요. 끌까요?"
   },

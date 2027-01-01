@@ -38,6 +38,12 @@
     "fixed": "固定",
     "rowActivity": "活動異動・取消・留言",
     "rowSystem": "俱樂部・站內信",
+    "rowPm": "私訊",
+    "openApp": "開啟",
+    "noLine": "沒有 LINE 通知",
+    "noApp": "沒有 App 通知",
+    "confirmAppSignupOff": "關掉後，候補遞補成功也不會跳 App 通知，站內信照樣會收到。確定要關閉嗎？",
+    "confirmAppActivityOff": "關掉後，活動異動與取消不會跳 App 通知，站內信照樣會收到。確定要關閉嗎？",
     "confirmActivityOff": "關掉後，活動異動與取消也不會用 LINE 通知你。確定要關閉嗎？",
     "confirmDeviceOff": "關掉後，這台裝置就收不到報名結果與候補遞補通知。確定要關閉嗎？"
   },

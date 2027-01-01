@@ -218,7 +218,7 @@ describe('同意與撤回', () => {
 });
 
 describe('新版說明', () => {
-  const old = { accepted: true, currentVersion: 'ios-1', latestVersion: 'ios-2', latestAccepted: false, latestDeferred: false, latestAsk: 'pm' };
+  const old = { accepted: true, currentVersion: 'ios-1', latestVersion: 'ios-2', latestAccepted: false, latestDeferred: false, latestAsk: true };
   it('只同意舊版：照樣算已同意，但還要問新版，也不寫本機記錄', async () => {
     h.call.mockResolvedValue(old);
     await login(A);
@@ -238,17 +238,12 @@ describe('新版說明', () => {
     expect(c.getIosConsentLatest()).toBe('yes');
     expect(stored()).toBeNull();
   });
-  it.each(['off', undefined, 'other'])('站內信推播還沒開（%s）：不問', async (latestAsk) => {
+  it.each([false, undefined, 'true'])('站內信和私訊推播沒有都開（%s）：不問', async (latestAsk) => {
     h.call.mockResolvedValue({ ...old, latestAsk });
     await login(A);
     expect(c.confirmedIosConsentUid()).toBe(A);
-    expect(c.getIosConsentLatest()).toBe('yes');
+    expect(c.getIosConsentLatest()).toBe('soon');
     expect(stored()).toBeNull();
-  });
-  it.each([['inbox', false], ['pm', true]])('私訊推播開了才提私訊 %s', async (latestAsk, chats) => {
-    h.call.mockResolvedValue({ ...old, latestAsk });
-    await login(A);
-    expect([c.getIosConsentLatest(), c.isIosLatestWithChats()]).toEqual(['no', chats]);
   });
   it('先不要：記在帳號上一次，不影響登入；存不到也不報錯', async () => {
     h.call.mockResolvedValue(old);

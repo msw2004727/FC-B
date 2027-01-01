@@ -38,6 +38,12 @@
     "fixed": "固定",
     "rowActivity": "活动变更・取消・留言",
     "rowSystem": "俱乐部・站内信",
+    "rowPm": "私信",
+    "openApp": "开启",
+    "noLine": "没有 LINE 通知",
+    "noApp": "没有 App 通知",
+    "confirmAppSignupOff": "关闭后，候补递补成功也不会收到 App 通知，站内信照样会收到。确定要关闭吗？",
+    "confirmAppActivityOff": "关闭后，活动变更与取消不会收到 App 通知，站内信照样会收到。确定要关闭吗？",
     "confirmActivityOff": "关掉后，活动变更与取消也不会用 LINE 通知你。确定要关闭吗？",
     "confirmDeviceOff": "关闭后，这台设备将收不到报名结果与候补递补通知。确定要关闭吗？"
   },

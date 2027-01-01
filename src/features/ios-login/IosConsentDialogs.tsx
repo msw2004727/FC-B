@@ -13,7 +13,7 @@ import { BusySpinner } from '@/ui/BusySpinner';
 import { Modal } from '@/ui/Modal';
 
 import {
-  acceptIosConsent, IosConsentError, isIosLatestWithChats, withdrawIosConsent, type IosConsentErrorKind,
+  acceptIosConsent, IosConsentError, withdrawIosConsent, type IosConsentErrorKind,
 } from './consent';
 import { useIosLoginT, type IosLoginKey } from './ios-login-i18n';
 import { useQuietFocus, wrapBackward } from './quiet-focus';
@@ -121,7 +121,6 @@ export function IosLatestAsk({ onRead, onLater, onClose }: {
   onLater: () => void;
   onClose: () => void;
 }): JSX.Element {
-  const chats = isIosLatestWithChats();
   const t = useT();
   const text = useIosLoginT();
   const control = useActionRingControl();
@@ -144,9 +143,9 @@ export function IosLatestAsk({ onRead, onLater, onClose }: {
   };
 
   return (
-    <Box title={text(chats ? 'moreTitle' : 'moreTitleInbox')} onClose={onClose}>
+    <Box title={text('moreTitle')} onClose={onClose}>
       <p class="ios-consent-text">
-        <span>{text(chats ? 'moreText' : 'moreTextInbox')}</span>
+        <span>{text('moreText')}</span>
         <span>{text('moreEach')}</span>
       </p>
       <button type="button" class="ios-consent-link" disabled={busy} onClick={onRead}>{text('readFull')}</button>

@@ -30,6 +30,27 @@ vi.mock('@/data/liff-init', () => ({
   getReadyLiff: vi.fn(() => null),
 }));
 
+const prefs = vi.hoisted(() => ({
+  save: vi.fn(),
+  enabled: true,
+}));
+
+vi.mock('@/features/sport-prefs/data', () => ({
+  useSportPrefsEnabled: () => prefs.enabled,
+}));
+
+vi.mock('@/features/sport-prefs/callables', () => ({
+  saveSportPrefs: prefs.save,
+}));
+
+vi.mock('@/features/sport-prefs/i18n', () => ({
+  useSportPrefsT: () => (key: string) => {
+    if (key === 'toggle') return '每日新活動';
+    if (key === 'saveFailed') return '測試用儲存失敗';
+    return key;
+  },
+}));
+
 // 推播頁籤重設計：假推播列，依 device.report 回報這台裝置狀態（null＝不回報，等同不支援推播）。
 const device = vi.hoisted(() => ({ report: null as null | { on: boolean; busy: boolean; disable: () => void } }));
 vi.mock('./WebPushSlot', async () => {
@@ -107,6 +128,8 @@ function findUnbindButton(container: Element): HTMLButtonElement {
 
 beforeEach(async () => {
   await setLocale('zh-TW');
+  prefs.enabled = true;
+  prefs.save.mockReset();
   document.documentElement.lang = 'zh-TW';
   vi.mocked(saveLineNotify).mockReset();
   vi.mocked(saveLineNotify).mockResolvedValue(undefined);
@@ -148,7 +171,9 @@ describe('LegacyLineNotifyCard — 初始顯示', () => {
     for (const key of ['activity', 'system']) {
       const cb = container.querySelector(`#line-toggle-${key}`) as HTMLInputElement;
       expect(cb.disabled).toBe(true);
-      expect(cb.closest('.pn-row')?.classList.contains('is-off')).toBe(true);
+      expect(cb.closest('.pn-line-switch')).not.toBeNull();
+      expect(cb.closest('.pn-row')?.classList.contains('is-off')).toBe(false);
+      expect(container.querySelector('.pn-col-line.is-muted')).not.toBeNull();
     }
   });
 
@@ -194,7 +219,7 @@ describe('LegacyLineNotifyCard — 初始顯示', () => {
 });
 
 describe('LegacyLineNotifyCard — 切換通知開關', () => {
-  it('呼叫 saveLineNotify 的 payload 正確、toast「已開啟俱樂部・站內信」、onSaved 被呼叫', async () => {
+  it('呼叫 saveLineNotify 的 payload 正確、toast「已開啟LINE 俱樂部・站內信」、onSaved 被呼叫', async () => {
     const onSaved = vi.fn();
     const { container } = render(
       <LegacyLineNotifyCard uid="u1" profile={BOUND_PROFILE} onSaved={onSaved} />,
@@ -214,7 +239,7 @@ describe('LegacyLineNotifyCard — 切換通知開關', () => {
 
     await waitFor(() => {
       expect(toast.show).toHaveBeenCalledWith(
-        expect.objectContaining({ message: '已開啟俱樂部・站內信' }),
+        expect.objectContaining({ message: '已開啟LINE 俱樂部・站內信' }),
       );
     });
     expect(onSaved).toHaveBeenCalledWith({
@@ -508,7 +533,7 @@ describe('LegacyLineNotifyCard — 11-09 文案與「收不到通知？」提示
     openSpy.mockRestore();
   });
 
-  it('兩個 LINE 開關列照新文案（重要：活動異動・取消・留言；一般：俱樂部・站內信），checkbox 的 aria-label 與列文字一致', () => {
+  it('兩個 LINE 開關保留列名與分級，報讀名稱包含 LINE 管道', () => {
     const { container } = render(
       <LegacyLineNotifyCard uid="u1" profile={BOUND_PROFILE} onSaved={() => {}} />,
     );
@@ -519,19 +544,22 @@ describe('LegacyLineNotifyCard — 11-09 文案與「收不到通知？」提示
     };
     for (const [key, [text, tier]] of Object.entries(expected)) {
       const cb = container.querySelector(`#line-toggle-${key}`) as HTMLInputElement;
-      expect(cb.getAttribute('aria-label')).toBe(text);
+      expect(cb.getAttribute('aria-label')).toBe(`LINE ${text}`);
       const row = cb.closest('.pn-row') as HTMLElement;
       // 12-14 版面微調：分級改成列左側的小標籤，接著才是列名。
       expect(row.querySelector('.pn-tag')?.textContent).toBe(tier);
       expect(row.querySelector('.pn-t')?.textContent).toBe(text);
     }
-    // 重要級另有「報名結果・候補遞補」固定列（走這台裝置；照站長同意的預覽，裝置沒開時也不變灰）。
-    const fixed = container.querySelector('.pn-fixed')!.closest('.pn-row')!;
-    expect(fixed.querySelector('.pn-tag')?.textContent).toBe('重要');
-    expect(fixed.querySelector('.pn-t')?.textContent).toBe('報名結果・候補遞補');
-    // 三級併成同一張卡，不再有分組標題列。
+    const signup = container.querySelector<HTMLInputElement>('#app-toggle-signup')!;
+    const row = signup.closest('.pn-row')!;
+    expect(row.querySelector('.pn-tag')?.textContent).toBe('重要');
+    expect(row.querySelector('.pn-t')?.textContent).toBe('報名結果・候補遞補');
+    expect(signup.getAttribute('aria-label')).toBe('App 報名結果・候補遞補');
+    expect(signup.disabled).toBe(true);
+    expect(signup.checked).toBe(true);
+    expect(container.querySelector('.pn-fixed')).toBeNull();
     expect(container.querySelectorAll('.pn-head')).toHaveLength(1);
-    expect(fixed.classList.contains('is-off')).toBe(false);
+    expect(row.classList.contains('is-off')).toBe(false);
   });
 
   it('關掉活動開關先確認；確定後寫入，toast 用列名', async () => {
@@ -543,7 +571,7 @@ describe('LegacyLineNotifyCard — 11-09 文案與「收不到通知？」提示
     expect(appConfirm).toHaveBeenCalledWith('關掉後，活動異動與取消也不會用 LINE 通知你。確定要關閉嗎？');
     await waitFor(() => {
       expect(toast.show).toHaveBeenCalledWith(
-        expect.objectContaining({ message: '已關閉活動異動・取消・留言' }),
+        expect.objectContaining({ message: '已關閉LINE 活動異動・取消・留言' }),
       );
     });
     const [, payload] = vi.mocked(saveLineNotify).mock.calls[0]!;
@@ -924,6 +952,586 @@ describe('LegacyLineNotifyCard — O-1 自動確認有沒有加好友', () => {
   });
 });
 
+describe('LegacyLineNotifyCard — App 與 LINE 分欄', () => {
+  const allOn = {
+    signup: true,
+    activity: true,
+    system: true,
+    pm: true,
+  };
+
+  const response = (appNotify: Record<string, boolean>) => ({
+    favSports: [],
+    newEventNotify: true,
+    appNotify,
+  });
+
+  function defer<T>() {
+    let resolve!: (value: T) => void;
+    let reject!: (reason: unknown) => void;
+    const promise = new Promise<T>((yes, no) => {
+      resolve = yes;
+      reject = no;
+    });
+    return { promise, resolve, reject };
+  }
+
+  function input(root: Element, id: string): HTMLInputElement {
+    const found = root.querySelector<HTMLInputElement>(`#${id}`);
+    if (!found) throw new Error(`找不到開關 ${id}`);
+    return found;
+  }
+
+  async function show(
+    profile: UserProfile = BOUND_PROFILE,
+    onSaved = vi.fn(),
+  ) {
+    device.report = { on: true, busy: false, disable: vi.fn() };
+    const page = render(
+      <LegacyLineNotifyCard uid="u1" profile={profile} onSaved={onSaved} />,
+    );
+    await waitFor(() => {
+      expect(input(page.container, 'app-toggle-signup').disabled).toBe(false);
+    });
+    return { ...page, onSaved };
+  }
+
+  it('五列的順序、分級、每格開關、報讀名稱與無管道文字完全正確', async () => {
+    const { container } = await show();
+    const card = container.querySelector('.pn-matrix')!;
+
+    expect([...card.querySelectorAll('.pn-col')].map((el) => el.textContent))
+      .toEqual(['App', 'LINE']);
+    expect(card.querySelector('.pn-col-app svg')?.getAttribute('width')).toBe('20');
+    expect(card.querySelector('.pn-col-app svg')?.getAttribute('stroke-width')).toBe('2.2');
+    expect(card.querySelector('.pn-col-line svg')?.getAttribute('width')).toBe('20');
+    expect(card.querySelector('.pn-col.is-muted')).toBeNull();
+
+    const expected = [
+      ['signup', '重要', '報名結果・候補遞補', 'app-toggle-signup', ''],
+      ['activity', '重要', '活動異動・取消・留言', 'app-toggle-activity', 'line-toggle-activity'],
+      ['system', '一般', '俱樂部・站內信', 'app-toggle-system', 'line-toggle-system'],
+      ['pm', '一般', '私訊', 'app-toggle-pm', ''],
+      ['daily', '可選', '每日新活動', 'ne-toggle', ''],
+    ] as const;
+
+    const rows = [...card.querySelectorAll('[data-notify-row]')];
+    expect(rows).toHaveLength(5);
+
+    for (const [index, [key, tier, label, appId, lineId]] of expected.entries()) {
+      const row = rows[index]!;
+      expect(row.getAttribute('data-notify-row')).toBe(key);
+      expect(row.querySelector('.pn-tag')?.textContent).toBe(tier);
+      expect(row.querySelector('.pn-t')?.textContent).toBe(label);
+      expect(row.children).toHaveLength(4);
+
+      const ids = [...row.querySelectorAll('input')].map((el) => el.id);
+      expect(ids).toEqual(lineId ? [appId, lineId] : [appId]);
+      expect(input(row, appId).getAttribute('aria-label')).toBe(`App ${label}`);
+      expect(row.children[2]?.querySelector('input')?.id).toBe(appId);
+
+      if (lineId) {
+        expect(input(row, lineId).getAttribute('aria-label')).toBe(`LINE ${label}`);
+        expect(row.children[3]?.querySelector('input')?.id).toBe(lineId);
+        expect(row.querySelector('.pn-none')).toBeNull();
+      } else {
+        const cell = row.children[3]!;
+        expect(cell.classList.contains('pn-none')).toBe(true);
+        expect(cell.querySelector('[aria-hidden="true"]')?.textContent).toBe('—');
+        expect(cell.querySelector('.pn-sr')?.textContent).toBe('沒有 LINE 通知');
+      }
+    }
+
+    expect(card.querySelectorAll('input')).toHaveLength(7);
+    expect(card.querySelector('.pn-fixed, .pn-ch')).toBeNull();
+  });
+
+  it('favOn 關閉時只有四列，不產生每日新活動', async () => {
+    prefs.enabled = false;
+    const { container } = await show();
+    const names = [...container.querySelectorAll('[data-notify-row]')]
+      .map((el) => el.getAttribute('data-notify-row'));
+
+    expect(names).toEqual(['signup', 'activity', 'system', 'pm']);
+    expect(container.querySelector('#ne-toggle')).toBeNull();
+    expect(container.querySelectorAll('.pn-matrix input')).toHaveLength(6);
+  });
+
+  it('沒有 appNotify 時四顆預設開啟，只有嚴格等於 false 才關閉', async () => {
+    const { container, rerender, onSaved } = await show();
+    const checked = () => [...container.querySelectorAll<HTMLInputElement>(
+      '.pn-matrix input[id^="app-toggle-"]',
+    )].map((el) => el.checked);
+
+    expect(checked()).toEqual([true, true, true, true]);
+
+    rerender(
+      <LegacyLineNotifyCard
+        uid="u1"
+        profile={makeProfile({
+          ...BOUND_PROFILE,
+          appNotify: { signup: false, activity: 0, system: null, pm: 'false' },
+        })}
+        onSaved={onSaved}
+      />,
+    );
+
+    expect(checked()).toEqual([false, true, true, true]);
+
+    rerender(
+      <LegacyLineNotifyCard
+        uid="u1"
+        profile={makeProfile({
+          ...BOUND_PROFILE,
+          appNotify: { activity: false, system: false, pm: false },
+        })}
+        onSaved={onSaved}
+      />,
+    );
+
+    expect(checked()).toEqual([true, false, false, false]);
+  });
+
+  it('裝置未開只停用 App 欄，所有開關保留各自設定', () => {
+    const profile = makeProfile({
+      ...BOUND_PROFILE,
+      appNotify: { signup: false, activity: true, system: false, pm: true },
+      newEventNotify: true,
+    });
+    const { container } = render(
+      <LegacyLineNotifyCard uid="u1" profile={profile} onSaved={() => {}} />,
+    );
+
+    const app = [...container.querySelectorAll<HTMLInputElement>('.pn-app-switch input')];
+    const line = [...container.querySelectorAll<HTMLInputElement>('.pn-line-switch input')];
+
+    expect(app.map((el) => [el.disabled, el.checked])).toEqual([
+      [true, false],
+      [true, true],
+      [true, false],
+      [true, true],
+      [true, true],
+    ]);
+    expect(line.map((el) => [el.disabled, el.checked])).toEqual([
+      [false, true],
+      [false, false],
+    ]);
+
+    expect(container.querySelector('.pn-col-app.is-muted')).not.toBeNull();
+    expect(container.querySelector('.pn-col-line.is-muted')).toBeNull();
+
+    const pm = input(container, 'app-toggle-pm');
+    // 裝置剛關、畫面還沒換成停用就按到：還原，不送出
+    pm.disabled = false;
+    pm.click();
+    expect(pm.checked).toBe(true);
+    expect(prefs.save).not.toHaveBeenCalled();
+  });
+
+  it('LINE 未綁定只停用 LINE 欄，保留原本的位置，App 仍可操作', async () => {
+    const { container } = await show(makeProfile({
+      lineNotify: {
+        bound: false,
+        settings: { activity: true, system: false, tournament: false },
+      },
+    }));
+
+    expect(container.querySelector('.pn-col-line.is-muted')).not.toBeNull();
+    expect(container.querySelector('.pn-col-app.is-muted')).toBeNull();
+
+    const line = [...container.querySelectorAll<HTMLInputElement>('.pn-line-switch input')];
+    expect(line.map((el) => [el.disabled, el.checked])).toEqual([
+      [true, true],
+      [true, false],
+    ]);
+
+    const app = [...container.querySelectorAll<HTMLInputElement>('.pn-app-switch input')];
+    expect(app.map((el) => el.disabled)).toEqual([false, false, false, false, false]);
+
+    prefs.save.mockResolvedValue(response({ ...allOn, pm: false }));
+    fireEvent.click(input(container, 'app-toggle-pm'));
+    await waitFor(() => expect(prefs.save).toHaveBeenCalledWith({
+      appNotify: { pm: false },
+    }));
+    expect(saveLineNotify).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['signup', '報名結果・候補遞補'],
+    ['activity', '活動異動・取消・留言'],
+    ['system', '俱樂部・站內信'],
+    ['pm', '私訊'],
+  ] as const)('開啟 App %s 不必確認，只送該鍵並回傳完整設定', async (key, label) => {
+    const { container, onSaved } = await show(makeProfile({
+      ...BOUND_PROFILE,
+      appNotify: { ...allOn, [key]: false },
+    }));
+
+    prefs.save.mockResolvedValue(response(allOn));
+    const cb = input(container, `app-toggle-${key}`);
+    expect(cb.checked).toBe(false);
+    fireEvent.click(cb);
+
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+    expect(prefs.save.mock.calls).toStrictEqual([
+      [{ appNotify: { [key]: true } }],
+    ]);
+    expect(onSaved.mock.calls).toStrictEqual([[{ appNotify: allOn }]]);
+    expect(appConfirm).not.toHaveBeenCalled();
+    expect(saveLineNotify).not.toHaveBeenCalled();
+    expect(toast.show).toHaveBeenCalledWith({ message: `已開啟App ${label}` });
+  });
+
+  it.each([
+    [
+      'signup',
+      '報名結果・候補遞補',
+      '關掉後，候補遞補成功也不會跳 App 通知，站內信照樣會收到。確定要關閉嗎？',
+    ],
+    [
+      'activity',
+      '活動異動・取消・留言',
+      '關掉後，活動異動與取消不會跳 App 通知，站內信照樣會收到。確定要關閉嗎？',
+    ],
+  ] as const)('關閉 App %s 先確認，取消時不寫入', async (key, _label, question) => {
+    const ask = defer<boolean>();
+    vi.mocked(appConfirm).mockReturnValueOnce(ask.promise);
+
+    const { container, onSaved } = await show();
+    const cb = input(container, `app-toggle-${key}`);
+
+    fireEvent.click(cb);
+
+    expect(appConfirm).toHaveBeenCalledTimes(1);
+    expect(appConfirm).toHaveBeenCalledWith(question);
+    expect(cb.checked).toBe(true);
+    expect(cb.disabled).toBe(true);
+    expect(prefs.save).not.toHaveBeenCalled();
+
+    await act(async () => {
+      ask.resolve(false);
+      await ask.promise;
+    });
+
+    expect(cb.checked).toBe(true);
+    expect(cb.disabled).toBe(false);
+    expect(prefs.save).not.toHaveBeenCalled();
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(toast.show).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['signup', '報名結果・候補遞補'],
+    ['activity', '活動異動・取消・留言'],
+  ] as const)('確認關閉 App %s 才寫入，成功提示包含完整管道名稱', async (key, label) => {
+    vi.mocked(appConfirm).mockResolvedValueOnce(true);
+    const saved = { ...allOn, [key]: false };
+    prefs.save.mockResolvedValue(response(saved));
+
+    const { container, onSaved } = await show();
+    fireEvent.click(input(container, `app-toggle-${key}`));
+
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+    expect(appConfirm).toHaveBeenCalledTimes(1);
+    expect(prefs.save.mock.calls).toStrictEqual([
+      [{ appNotify: { [key]: false } }],
+    ]);
+    expect(onSaved.mock.calls).toStrictEqual([[{ appNotify: saved }]]);
+    expect(toast.show).toHaveBeenCalledWith({ message: `已關閉App ${label}` });
+    expect(saveLineNotify).not.toHaveBeenCalled();
+  });
+
+  it('確認期間別處已關閉相同鍵，按確定不再寫入，DOM 保留最新值', async () => {
+    const ask = defer<boolean>();
+    vi.mocked(appConfirm).mockReturnValueOnce(ask.promise);
+
+    const { container, rerender, onSaved } = await show();
+    const cb = input(container, 'app-toggle-signup');
+    fireEvent.click(cb);
+    expect(cb.checked).toBe(true);
+
+    rerender(
+      <LegacyLineNotifyCard
+        uid="u1"
+        profile={makeProfile({
+          ...BOUND_PROFILE,
+          appNotify: { ...allOn, signup: false },
+        })}
+        onSaved={onSaved}
+      />,
+    );
+
+    expect(cb.checked).toBe(false);
+
+    const desc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'checked')!;
+    const writes: boolean[] = [];
+    Object.defineProperty(cb, 'checked', {
+      configurable: true,
+      get() { return desc.get!.call(this); },
+      set(v: boolean) { writes.push(v); desc.set!.call(this, v); },
+    });
+
+    await act(async () => {
+      ask.resolve(true);
+      await ask.promise;
+    });
+
+    expect(prefs.save).not.toHaveBeenCalled();
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(writes).not.toContain(true);
+    expect(cb.checked).toBe(false);
+    expect(cb.disabled).toBe(false);
+  });
+
+  it('確認期間其他鍵改變，確認後只送原本的鍵', async () => {
+    const ask = defer<boolean>();
+    vi.mocked(appConfirm).mockReturnValueOnce(ask.promise);
+
+    const { container, rerender, onSaved } = await show();
+    fireEvent.click(input(container, 'app-toggle-activity'));
+
+    const changed = { ...allOn, system: false, pm: false };
+    rerender(
+      <LegacyLineNotifyCard
+        uid="u1"
+        profile={makeProfile({ ...BOUND_PROFILE, appNotify: changed })}
+        onSaved={onSaved}
+      />,
+    );
+
+    const saved = { ...changed, activity: false };
+    prefs.save.mockResolvedValue(response(saved));
+
+    await act(async () => {
+      ask.resolve(true);
+      await ask.promise;
+    });
+
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith({ appNotify: saved }));
+    expect(prefs.save.mock.calls).toStrictEqual([
+      [{ appNotify: { activity: false } }],
+    ]);
+  });
+
+  it('App 寫入只鎖自己，LINE 仍可操作，兩邊互不改寫', async () => {
+    const pending = defer<ReturnType<typeof response>>();
+    prefs.save.mockReturnValueOnce(pending.promise);
+
+    const { container, onSaved } = await show();
+    const appSystem = input(container, 'app-toggle-system');
+    const lineSystem = input(container, 'line-toggle-system');
+
+    fireEvent.click(appSystem);
+
+    expect(appSystem.checked).toBe(false);
+    expect(appSystem.disabled).toBe(true);
+    expect(lineSystem.checked).toBe(false);
+    expect(lineSystem.disabled).toBe(false);
+    expect(input(container, 'app-toggle-pm').disabled).toBe(false);
+    expect(input(container, 'app-toggle-activity').disabled).toBe(false);
+    expect(input(container, 'ne-toggle').disabled).toBe(false);
+    expect(saveLineNotify).not.toHaveBeenCalled();
+
+    fireEvent.click(lineSystem);
+
+    await waitFor(() => expect(saveLineNotify).toHaveBeenCalledTimes(1));
+    expect(saveLineNotify).toHaveBeenCalledWith('u1', {
+      bound: true,
+      boundAt: '2025/01/02',
+      settings: { activity: true, system: true, tournament: true },
+    });
+
+    expect(appSystem.checked).toBe(false);
+    expect(appSystem.disabled).toBe(true);
+    expect(prefs.save.mock.calls).toStrictEqual([
+      [{ appNotify: { system: false } }],
+    ]);
+
+    const saved = { ...allOn, system: false };
+    await act(async () => {
+      pending.resolve(response(saved));
+      await pending.promise;
+    });
+
+    expect(onSaved).toHaveBeenCalledWith({ appNotify: saved });
+    expect(onSaved).toHaveBeenCalledWith({
+      lineNotify: {
+        bound: true,
+        boundAt: '2025/01/02',
+        settings: { activity: true, system: true, tournament: true },
+      },
+    });
+    expect(appConfirm).not.toHaveBeenCalled();
+  });
+
+  it('兩顆 App 同時寫入，較慢回來的舊回應不蓋掉另一顆', async () => {
+    const system = defer<ReturnType<typeof response>>();
+    const pm = defer<ReturnType<typeof response>>();
+    prefs.save.mockReturnValueOnce(system.promise).mockReturnValueOnce(pm.promise);
+
+    const { container, onSaved } = await show();
+    const a = input(container, 'app-toggle-system');
+    const b = input(container, 'app-toggle-pm');
+
+    fireEvent.click(a);
+    fireEvent.click(b);
+
+    expect([a.checked, a.disabled, b.checked, b.disabled])
+      .toEqual([false, true, false, true]);
+
+    expect(prefs.save.mock.calls).toStrictEqual([
+      [{ appNotify: { system: false } }],
+      [{ appNotify: { pm: false } }],
+    ]);
+
+    await act(async () => {
+      pm.resolve(response({ ...allOn, pm: false }));
+      await pm.promise;
+    });
+
+    expect(a.disabled).toBe(true);
+    expect(b.disabled).toBe(false);
+
+    await act(async () => {
+      system.resolve(response({ ...allOn, system: false }));
+      await system.promise;
+    });
+
+    expect(onSaved.mock.calls).toStrictEqual([
+      [{ appNotify: { ...allOn, pm: false } }],
+      [{ appNotify: { ...allOn, system: false, pm: false } }],
+    ]);
+    expect(appConfirm).not.toHaveBeenCalled();
+  });
+
+  it('舊版回應沒有 pm，更新其他鍵時保留既有 pm=false', async () => {
+    const { container, onSaved } = await show(makeProfile({
+      ...BOUND_PROFILE,
+      appNotify: { ...allOn, pm: false },
+    }));
+
+    prefs.save.mockResolvedValue(response({
+      signup: true,
+      activity: true,
+      system: false,
+    }));
+
+    fireEvent.click(input(container, 'app-toggle-system'));
+
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith({
+      appNotify: { ...allOn, system: false, pm: false },
+    }));
+    expect(toast.show).toHaveBeenCalledWith({ message: '已關閉App 俱樂部・站內信' });
+  });
+
+  it('App 失敗手動還原 DOM，顯示 saveFailed，不更新會員資料', async () => {
+    const pending = defer<never>();
+    prefs.save.mockReturnValueOnce(pending.promise);
+
+    const { container, onSaved } = await show();
+    const cb = input(container, 'app-toggle-pm');
+
+    fireEvent.click(cb);
+    expect(cb.checked).toBe(false);
+    expect(cb.disabled).toBe(true);
+
+    const desc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'checked')!;
+    const writes: boolean[] = [];
+    Object.defineProperty(cb, 'checked', {
+      configurable: true,
+      get() { return desc.get!.call(this); },
+      set(v: boolean) { writes.push(v); desc.set!.call(this, v); },
+    });
+
+    const beforeRerender: boolean[] = [];
+    vi.mocked(toast.show).mockImplementationOnce(() => {
+      beforeRerender.push(...writes);
+      return 0;
+    });
+
+    await act(async () => {
+      pending.reject(new Error('offline'));
+      try { await pending.promise; } catch { /* 預期失敗 */ }
+    });
+
+    expect(beforeRerender).toContain(true);
+    expect(cb.checked).toBe(true);
+    expect(cb.disabled).toBe(false);
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(toast.show).toHaveBeenCalledWith({
+      message: '測試用儲存失敗',
+      tone: 'error',
+    });
+  });
+
+  it('每日新活動沿用原請求，失敗時回復原值', async () => {
+    const { container, onSaved } = await show();
+    prefs.save.mockRejectedValueOnce(new Error('offline'));
+
+    const cb = input(container, 'ne-toggle');
+    fireEvent.click(cb);
+
+    await waitFor(() => expect(toast.show).toHaveBeenCalledWith({
+      message: '測試用儲存失敗',
+      tone: 'error',
+    }));
+
+    expect(prefs.save.mock.calls).toStrictEqual([[{ newEventNotify: false }]]);
+    expect(cb.checked).toBe(true);
+    expect(cb.disabled).toBe(false);
+    expect(onSaved).not.toHaveBeenCalled();
+  });
+
+  it.each(['success', 'failure'] as const)(
+    '卸載後 App 寫入才完成，不更新畫面或提示 %s',
+    async (outcome) => {
+      const pending = defer<ReturnType<typeof response>>();
+      prefs.save.mockReturnValueOnce(pending.promise);
+
+      const { container, unmount, onSaved } = await show();
+      const cb = input(container, 'app-toggle-pm');
+
+      fireEvent.click(cb);
+      expect(prefs.save).toHaveBeenCalledTimes(1);
+      expect(cb.checked).toBe(false);
+
+      unmount();
+
+      await act(async () => {
+        if (outcome === 'success') {
+          pending.resolve(response({ ...allOn, pm: false }));
+        } else {
+          pending.reject(new Error('offline'));
+        }
+        try { await pending.promise; } catch { /* 預期失敗 */ }
+      });
+
+      expect(onSaved).not.toHaveBeenCalled();
+      expect(toast.show).not.toHaveBeenCalled();
+      expect(cb.checked).toBe(false);
+    },
+  );
+
+  it('確認框尚未完成就卸載，之後按確定也不寫入', async () => {
+    const ask = defer<boolean>();
+    vi.mocked(appConfirm).mockReturnValueOnce(ask.promise);
+
+    const { container, unmount, onSaved } = await show();
+    fireEvent.click(input(container, 'app-toggle-signup'));
+    expect(appConfirm).toHaveBeenCalledTimes(1);
+    unmount();
+
+    await act(async () => {
+      ask.resolve(true);
+      await ask.promise;
+    });
+
+    expect(prefs.save).not.toHaveBeenCalled();
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(toast.show).not.toHaveBeenCalled();
+  });
+});
+
 describe('LegacyLineNotifyCard — 推播頁籤重設計：這台裝置', () => {
   it('裝置通知已開：通知方式卡出現「這台裝置・已開啟」，⋯ 裡按關閉先確認，確定才呼叫回報的 disable', async () => {
     vi.mocked(appConfirm).mockResolvedValue(true);
@@ -944,7 +1552,10 @@ describe('LegacyLineNotifyCard — 推播頁籤重設計：這台裝置', () => 
     fireEvent.click(off);
     expect(appConfirm).toHaveBeenCalledWith('關掉後，這台裝置就收不到報名結果與候補遞補通知。確定要關閉嗎？');
     await waitFor(() => expect(disable).toHaveBeenCalledTimes(1));
-    expect(container.querySelector('.pn-fixed')!.closest('.pn-row')!.classList.contains('is-off')).toBe(false);
+    const signup = container.querySelector<HTMLInputElement>('#app-toggle-signup')!;
+    expect(signup.closest('.pn-row')!.classList.contains('is-off')).toBe(false);
+    expect(signup.disabled).toBe(false);
+    expect(signup.checked).toBe(true);
   });
 
   it('關閉這台裝置：確認框按取消就不關', async () => {

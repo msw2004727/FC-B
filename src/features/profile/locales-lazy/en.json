@@ -38,6 +38,12 @@
     "fixed": "Always",
     "rowActivity": "Edits, cancels, comments",
     "rowSystem": "Clubs & inbox",
+    "rowPm": "Messages",
+    "openApp": "Enable",
+    "noLine": "No LINE notifications",
+    "noApp": "No App notifications",
+    "confirmAppSignupOff": "You won’t get an App alert, even when you get a spot from the waitlist. Inbox messages still arrive. Turn off?",
+    "confirmAppActivityOff": "You won’t get App alerts for event changes and cancellations. Inbox messages still arrive. Turn off?",
     "confirmActivityOff": "If you turn this off, LINE won’t tell you about event changes or cancellations. Turn off?",
     "confirmDeviceOff": "If you turn this off, this device won’t get sign-up results or waitlist updates. Turn off?"
   },

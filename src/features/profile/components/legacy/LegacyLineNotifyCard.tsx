@@ -3,7 +3,7 @@
 //
 // - 綁定流程直接呼叫 `line-notify-bind.ts#bindLineNotify`（首次 window.open 在其同步階段），
 //   本卡不重寫綁定或經驗值邏輯。
-// - 開關／解除只寫 `users/{uid}.lineNotify` + `updatedAt`，透過 `saveLineNotify`。
+// - LINE 開關／解除透過 saveLineNotify；App 與每日新活動透過 saveSportPrefs。
 // - legacy 畫面：inline style 與 A 一致；A 原文用 `lt()`，B 改寫或新增的文字走 `t('profile.lineNotifyCard.*')`
 //   （A 翻譯包沒有简中、也不在 check:i18n 範圍，7 語系只能放功能字典）。
 //
@@ -13,12 +13,11 @@
 // 2026-12-14 推播頁籤重設計（站長同意預覽 push-tab-redesign，四題裁定：3 級、按「開啟」才引導、賽事先隱藏、留言之後拆）：
 //   取代原本「推播橫幅＋每日新活動＋LINE 帳號資料＋三個括號開關」與收折卡片外殼。
 //   上方「通知方式」（這台裝置、LINE），下方依重要／一般／可選列出內容，每列標出走哪個管道。
-//   資料欄位全部沿用：settings.activity／system（tournament 保留不畫）、users.newEventNotify。
-//   關掉 activity 先確認（伺服器先看個人設定，關掉連活動取消都收不到）；依賴這台裝置的列在裝置沒開時變灰。
+//   App 與 LINE 分欄設定，裝置未開或 LINE 未綁定時，只停用對應欄位。
 //   新文字放按需字典（locales-lazy 的 pushTab，與推播列同一份），不進首頁預載的 i18n 分塊（首頁 0 位元組）。
 
 import type { JSX } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 
 import { openWindow } from '@/core/open-external';
 import {
@@ -27,7 +26,19 @@ import {
   LINE_BOT_BASIC_ID,
 } from '@/features/events/data/line-notify-bind';
 import { lt, useT } from '@/i18n/i18n';
-import { hasAppChannel, IosPushBannerSlot, IosPushDeviceSlot, IosPushEventRowSlot, IosPushInfoSlot, IosPushStopNoteSlot } from '@/features/ios-push/IosPushSlot';
+import {
+  hasAppChannel,
+  IosLatestCellSlot,
+  IosPushBannerSlot,
+  IosPushDeviceSlot,
+  IosPushEventRowSlot,
+  IosPushInfoSlot,
+  IosPushStopNoteSlot,
+} from '@/features/ios-push/IosPushSlot';
+import type {
+  AppNotifyKey,
+  AppNotifySettings,
+} from '@/features/sport-prefs/callables';
 import { appConfirm } from '@/ui/AppConfirm';
 import { toast } from '@/ui/Toast';
 import { useSportPrefsEnabled } from '@/features/sport-prefs/data';
@@ -71,12 +82,72 @@ const FRIEND_RECHECK_MS = 30_000;
 const LINE_SVG_PATH =
   'M12 2C6.48 2 2 5.83 2 10.5c0 4.18 3.66 7.68 8.58 8.38.33.07.78.22.9.5.1.26.07.66.03.92l-.15.86c-.04.26-.2 1.01.88.55s5.88-3.47 8.03-5.93C22.08 13.79 22 12.18 22 10.5 22 5.83 17.52 2 12 2z';
 
+const APP_KEYS: readonly AppNotifyKey[] = ['signup', 'activity', 'system', 'pm'];
+
+type AppPending = Partial<Record<AppNotifyKey, boolean | 'confirm'>>;
+type AppSuccess = Partial<Record<AppNotifyKey, { value: boolean }>>;
+
+function readAppValue(profile: UserProfile, key: AppNotifyKey): boolean {
+  const raw = profile['appNotify'];
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return true;
+  return (raw as Record<string, unknown>)[key] !== false;
+}
+
+function readStoredPm(profile: UserProfile): boolean | undefined {
+  const raw = profile['appNotify'];
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const pm = (raw as Record<string, unknown>)['pm'];
+  return typeof pm === 'boolean' ? pm : undefined;
+}
+
+function RowTitle({ label }: { label: string }): JSX.Element {
+  const ref = useRef<HTMLSpanElement>(null);
+
+  useLayoutEffect(() => {
+    const outer = ref.current;
+    const inner = outer?.firstElementChild as HTMLSpanElement | null;
+    if (!outer || !inner) return undefined;
+
+    const fit = (): void => {
+      const width = outer.clientWidth;
+      if (!width) return;
+
+      inner.style.fontSize = '';
+      const natural = inner.getBoundingClientRect().width;
+      if (natural <= width || !natural) return;
+
+      const size = Number.parseFloat(getComputedStyle(outer).fontSize);
+      if (!Number.isFinite(size)) return;
+      inner.style.fontSize = `${Math.floor(size * (width - 1) / natural * 100) / 100}px`;
+    };
+
+    fit();
+    const observer = typeof ResizeObserver === 'undefined'
+      ? null
+      : new ResizeObserver(fit);
+    observer?.observe(outer);
+    window.addEventListener('resize', fit);
+    document.fonts?.addEventListener('loadingdone', fit);
+
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', fit);
+      document.fonts?.removeEventListener('loadingdone', fit);
+    };
+  }, [label]);
+
+  return <span class="pn-t" ref={ref}><span>{label}</span></span>;
+}
+
+const defaultActions = { saveSportPrefs, saveLineNotify, appConfirm };
+
 export function LegacyLineNotifyCard({
   uid,
   profile,
   onSaved,
   embedded = false,
   appOnly = false,
+  actions: { saveSportPrefs, saveLineNotify, appConfirm } = defaultActions,
 }: {
   uid: string;
   profile: UserProfile;
@@ -85,6 +156,8 @@ export function LegacyLineNotifyCard({
   embedded?: boolean;
   /** 沒有 LINE 的會員（Apple）：只畫手機通知、這台裝置與對他有作用的列，不出現任何 LINE 內容。 */
   appOnly?: boolean;
+  /** 截圖台注入假寫入與確認視窗。 */
+  actions?: typeof defaultActions;
 }): JSX.Element {
   const t = useT();
   const wt = useWebPushT();
@@ -94,6 +167,10 @@ export function LegacyLineNotifyCard({
   const [dev, setDev] = useState<WebPushReport | null>(null);
   const [iosOn, setIosOn] = useState(false);
   const devOn = !!dev?.on || iosOn;
+  const devOnRef = useRef(devOn);
+  devOnRef.current = devOn;
+  const uidRef = useRef(uid);
+  uidRef.current = uid;
   const iosOnRef = useRef(iosOn);
   iosOnRef.current = iosOn;
   // 手機通知開著時，這個開關只停 LINE，要講清楚手機仍會收到。字典跟著手機通知一起下載，其他平台不會載入。
@@ -123,11 +200,138 @@ export function LegacyLineNotifyCard({
 
   const favOn = useSportPrefsEnabled() === true;
   const st = useSportPrefsT();
+
+  const [appPending, setAppPending] = useState<AppPending>({});
+  const pendingRef = useRef<AppPending>({});
+  const successRef = useRef<AppSuccess>({});
+
+  function updatePending(
+    key: AppNotifyKey,
+    value: boolean | 'confirm' | undefined,
+  ): void {
+    const next = { ...pendingRef.current };
+    if (value === undefined) delete next[key];
+    else next[key] = value;
+    pendingRef.current = next;
+    setAppPending(next);
+  }
+
+  async function toggleApp(
+    key: AppNotifyKey,
+    label: string,
+    input: HTMLInputElement,
+  ): Promise<void> {
+    const owner = uid;
+    const active = (): boolean => mountedRef.current && uidRef.current === owner;
+    const restoreInput = (): void => {
+      if (!active()) return;
+      const pending = pendingRef.current[key];
+      input.checked = typeof pending === 'boolean'
+        ? pending
+        : readAppValue(profileRef.current, key);
+    };
+
+    if (!devOnRef.current || pendingRef.current[key] !== undefined) {
+      restoreInput();
+      return;
+    }
+
+    const next = input.checked;
+    if (next === readAppValue(profileRef.current, key)) {
+      restoreInput();
+      return;
+    }
+
+    const confirmOff = !next && (key === 'signup' || key === 'activity');
+
+    try {
+      if (confirmOff) {
+        restoreInput();
+        updatePending(key, 'confirm');
+        const ok = await appConfirm(pt(
+          key === 'signup' ? 'confirmAppSignupOff' : 'confirmAppActivityOff',
+        ));
+
+        if (!active()) return;
+        if (
+          !ok
+          || !devOnRef.current
+          || !readAppValue(profileRef.current, key)
+        ) {
+          restoreInput();
+          return;
+        }
+      }
+
+      input.checked = next;
+      updatePending(key, next);
+
+      const before = successRef.current;
+      const startProfile = profileRef.current;
+      const result = await saveSportPrefs({ appNotify: { [key]: next } });
+
+      if (!active()) return;
+
+      const returned = result.appNotify;
+      if (!returned || typeof returned[key] !== 'boolean') {
+        throw new Error('appNotify');
+      }
+
+      const appNotify: AppNotifySettings = { ...returned };
+
+      // 舊版回應沒有私訊設定時，保留會員原本的值。
+      if (appNotify.pm === undefined) {
+        const pm = readStoredPm(profileRef.current);
+        if (pm !== undefined) appNotify.pm = pm;
+      }
+
+      // 較晚回來的整包設定不可蓋掉其他鍵剛完成的寫入。
+      for (const other of APP_KEYS) {
+        if (other === key) continue;
+        const saved = successRef.current[other];
+        if (saved && saved !== before[other]) {
+          appNotify[other] = saved.value;
+        } else if (
+          readAppValue(startProfile, other) !== readAppValue(profileRef.current, other)
+        ) {
+          appNotify[other] = readAppValue(profileRef.current, other);
+        }
+      }
+
+      const savedValue = returned[key];
+      successRef.current = {
+        ...successRef.current,
+        [key]: { value: savedValue },
+      };
+
+      onSaved({ appNotify });
+      if (!active()) return;
+
+      const channelLabel = `App ${label}`;
+      toast.show({
+        message: savedValue
+          ? lt('已開啟{label}', '已開啟{label}', { label: channelLabel })
+          : lt('已關閉{label}', '已關閉{label}', { label: channelLabel }),
+      });
+    } catch {
+      if (!active()) return;
+      input.checked = readAppValue(profileRef.current, key);
+      toast.show({ message: st('saveFailed'), tone: 'error' });
+    } finally {
+      if (active()) updatePending(key, undefined);
+    }
+  }
   const [neBusy, setNeBusy] = useState(false);
   const [neOptimistic, setNeOptimistic] = useState<boolean | null>(null);
   const neChecked = neOptimistic ?? profile['newEventNotify'] !== false;
-  async function toggleNewEvent(next: boolean): Promise<void> {
-    if (neBusy) return;
+
+  async function toggleNewEvent(input: HTMLInputElement): Promise<void> {
+    if (neBusy || !devOnRef.current) {
+      input.checked = neOptimistic ?? profileRef.current['newEventNotify'] !== false;
+      return;
+    }
+
+    const next = input.checked;
     setNeBusy(true);
     setNeOptimistic(next);
     try {
@@ -136,19 +340,26 @@ export function LegacyLineNotifyCard({
       onSaved({ newEventNotify: r.newEventNotify });
     } catch {
       if (!mountedRef.current) return;
+      input.checked = profileRef.current['newEventNotify'] !== false;
       toast.show({ message: st('saveFailed'), tone: 'error' });
     } finally {
       if (mountedRef.current) { setNeBusy(false); setNeOptimistic(null); }
     }
   }
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
       abortRef.current?.abort();
     };
   }, []);
+
+  useLayoutEffect(() => {
+    pendingRef.current = {};
+    successRef.current = {};
+    setAppPending({});
+  }, [uid]);
 
   const displayName = (() => {
     const v = profile['displayName'];
@@ -253,7 +464,9 @@ export function LegacyLineNotifyCard({
       restoreInput();
       setPendingKey(key);
       const ask = pt('confirmActivityOff');
-      const ok = await appConfirm(iosOnRef.current ? await phoneText('confirmLineOff', ask) : ask);
+      const question = iosOnRef.current ? await phoneText('confirmLineOff', ask) : ask;
+      if (!mountedRef.current) return;
+      const ok = await appConfirm(question);
       if (!mountedRef.current) return;
       setPendingKey(null);
       if (!ok) return;
@@ -274,12 +487,13 @@ export function LegacyLineNotifyCard({
       await saveLineNotify(uid, nextRaw);
       if (!mountedRef.current) return;
       onSaved({ lineNotify: nextRaw });
-      const label = pt((TOGGLE_TEXT_KEYS[key] ?? '').replace('pushTab.', ''));
+      const label = `LINE ${pt((TOGGLE_TEXT_KEYS[key] ?? '').replace('pushTab.', ''))}`;
       const message = optimisticState.settings[key]
         ? lt('已開啟{label}', '已開啟{label}', { label })
         : lt('已關閉{label}', '已關閉{label}', { label });
       const phoneStays = key === IMPORTANT_KEY && !optimisticState.settings[key] && iosOnRef.current;
-      toast.show({ message: phoneStays ? await phoneText('toastLineOff', message) : message });
+      const successText = phoneStays ? await phoneText('toastLineOff', message) : message;
+      if (mountedRef.current) toast.show({ message: successText });
     } catch (err) {
       if (!mountedRef.current) return;
       // 照 A：寫入失敗無提示；B 僅 console.warn 並由清掉樂觀值還原開關。
@@ -343,27 +557,92 @@ export function LegacyLineNotifyCard({
     return <span class={`pn-tag is-${tier}`}>{pt(TIER_TEXT_KEYS[tier])}</span>;
   }
 
-  function toggleRow(key: LineNotifyKey, textKey: string, tier: Tier): JSX.Element {
-    const label = wt ? wt(textKey) : '';
-    const lineDim = iosOn && key === IMPORTANT_KEY && (lineOff || !view.settings[key]);
+  function missingCell(channel: 'app' | 'line'): JSX.Element {
     return (
-      <div class={`pn-row${lineOff ? ' is-off' : ''}`}>
+      <span class="pn-none">
+        <span aria-hidden="true">—</span>
+        <span class="pn-sr">{pt(channel === 'line' ? 'noLine' : 'noApp')}</span>
+      </span>
+    );
+  }
+
+  function lineCell(key: LineNotifyKey, label: string): JSX.Element {
+    let checked = !!view.settings[key];
+
+    // 未綁定時仍保留會員最後儲存的開關位置。
+    if (lineOff && !optimistic) {
+      const raw = profile['lineNotify'] as {
+        settings?: Partial<Record<LineNotifyKey, unknown>>;
+      } | null | undefined;
+      const stored = raw?.settings?.[key];
+      if (typeof stored === 'boolean') checked = stored;
+    }
+
+    return (
+      <label class="toggle-switch pn-line-switch">
+        <input
+          type="checkbox"
+          id={`line-toggle-${key}`}
+          aria-label={`LINE ${label}`}
+          checked={checked}
+          disabled={lineOff || pendingKey === key}
+          onChange={(e) => {
+            handleToggle(key, e.currentTarget).catch(() => {});
+          }}
+        />
+        <span class="toggle-slider"></span>
+      </label>
+    );
+  }
+
+  function appCell(key: AppNotifyKey, label: string): JSX.Element {
+    const pending = appPending[key];
+    const checked = typeof pending === 'boolean'
+      ? pending
+      : readAppValue(profile, key);
+
+    const toggle = (
+      <label class="toggle-switch pn-app-switch">
+        <input
+          type="checkbox"
+          id={`app-toggle-${key}`}
+          aria-label={`App ${label}`}
+          checked={checked}
+          disabled={!devOn || pending !== undefined}
+          onChange={(e) => { void toggleApp(key, label, e.currentTarget); }}
+        />
+        <span class="toggle-slider"></span>
+      </label>
+    );
+
+    if (iosOn && (key === 'system' || key === 'pm')) {
+      return (
+        <IosLatestCellSlot
+          key={`${uid}-${key}`}
+          uid={uid}
+          label={label}
+          openText={pt('openApp')}
+          toggle={toggle}
+          missing={missingCell('app')}
+        />
+      );
+    }
+
+    return toggle;
+  }
+
+  function preferenceRow(
+    key: AppNotifyKey,
+    label: string,
+    tier: Tier,
+    lineKey?: LineNotifyKey,
+  ): JSX.Element {
+    return (
+      <div class="pn-row" data-notify-row={key}>
         {tierTag(tier)}
-        <span class="pn-t">{label}</span>
-        <span class="pn-ch" aria-hidden="true">{iosOn && key === IMPORTANT_KEY && <Bell size={15} />}<span class={lineDim ? 'is-line is-dim' : 'is-line'}><LineMark size={15} /></span></span>
-        <label class="toggle-switch">
-          <input
-            type="checkbox"
-            id={`line-toggle-${key}`}
-            aria-label={iosOn ? `LINE ${label}` : label}
-            checked={!!view.settings[key]}
-            disabled={lineOff || pendingKey === key}
-            onChange={(e) => {
-              handleToggle(key, e.currentTarget).catch(() => {});
-            }}
-          />
-          <span class="toggle-slider"></span>
-        </label>
+        <RowTitle label={label} />
+        {appCell(key, label)}
+        {!appOnly && (lineKey ? lineCell(lineKey, label) : missingCell('line'))}
       </div>
     );
   }
@@ -503,35 +782,52 @@ export function LegacyLineNotifyCard({
       </div>}
 
       <div class={iosOn ? 'pn-sec is-phone' : 'pn-sec'}>
-        <div class="pn-card is-tiers">
-          <div class="pn-row">
-            {tierTag('imp')}
-            <span class="pn-t">{pt('rowSignup')}</span>
-            <span class="pn-ch" aria-hidden="true"><Bell size={15} /></span>
-            <span class="pn-fixed">{pt('fixed')}</span>
+        <div class={`pn-card is-tiers pn-matrix${appOnly ? ' is-app-only' : ''}`}>
+          <div class="pn-columns">
+            <span aria-hidden="true" />
+            <span aria-hidden="true" />
+            <span class={`pn-col pn-col-app${devOn ? '' : ' is-muted'}`}>
+              <Bell size={20} weight={2.2} />
+              App
+            </span>
+            {!appOnly && (
+              <span class={`pn-col pn-col-line${lineOff ? ' is-muted' : ''}`}>
+                <LineMark size={20} />
+                LINE
+              </span>
+            )}
           </div>
-          {appOnly ? <IosPushEventRowSlot uid={uid} tag={tierTag('imp')} fixed={pt('fixed')} /> : (
-            <>
-              {toggleRow(IMPORTANT_KEY, 'pushTab.rowActivity', 'imp')}
-              {toggleRow(GENERAL_KEY, 'pushTab.rowSystem', 'gen')}
-            </>
+
+          {preferenceRow('signup', pt('rowSignup'), 'imp')}
+
+          {appOnly ? (
+            <IosPushEventRowSlot
+              uid={uid}
+              renderRow={(label) => preferenceRow('activity', label, 'imp')}
+            />
+          ) : (
+            preferenceRow('activity', pt('rowActivity'), 'imp', IMPORTANT_KEY)
           )}
+
+          {preferenceRow('system', pt('rowSystem'), 'gen', GENERAL_KEY)}
+          {preferenceRow('pm', pt('rowPm'), 'gen')}
+
           {favOn && (
-            <div class={`pn-row${devOn ? '' : ' is-off'}`}>
+            <div class="pn-row" data-notify-row="daily">
               {tierTag('opt')}
-              <span class="pn-t">{st('toggle')}</span>
-              <span class={iosOn && !neChecked ? 'pn-ch is-mute' : 'pn-ch'} aria-hidden="true"><Bell size={15} /></span>
-              <label class="toggle-switch">
+              <RowTitle label={st('toggle')} />
+              <label class="toggle-switch pn-app-switch">
                 <input
                   type="checkbox"
                   id="ne-toggle"
-                  aria-label={st('toggle')}
-                  checked={devOn && neChecked}
+                  aria-label={`App ${st('toggle')}`}
+                  checked={neChecked}
                   disabled={!devOn || neBusy}
-                  onChange={(e) => { toggleNewEvent((e.currentTarget as HTMLInputElement).checked).catch(() => {}); }}
+                  onChange={(e) => { void toggleNewEvent(e.currentTarget); }}
                 />
                 <span class="toggle-slider"></span>
               </label>
+              {!appOnly && missingCell('line')}
             </div>
           )}
         </div>
@@ -541,9 +837,9 @@ export function LegacyLineNotifyCard({
   );
 }
 
-function Bell({ size }: { size: number }): JSX.Element {
+function Bell({ size, weight = 1.8 }: { size: number; weight?: number }): JSX.Element {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width={weight} stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
       <path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15z" />
       <path d="M10 20.5a2 2 0 004 0" />
     </svg>

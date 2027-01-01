@@ -27,11 +27,9 @@ export class IosConsentError extends Error {
 
 let account: string | null = null;
 let status: IosConsentStatus = 'none';
-/** 最新版說明：yes＝已同意、不必問或推播還沒開；no＝還沒回答；later＝選過「先不要」。只影響新種類的手機通知，不影響登入。 */
-export type IosConsentLatest = 'yes' | 'no' | 'later';
+/** 最新版說明：yes＝已同意或後端沒有新版；soon＝還沒同意，但新種類的推播還沒全開，先不問；no＝還沒回答；later＝選過「先不要」。只影響新種類的手機通知，不影響登入。 */
+export type IosConsentLatest = 'yes' | 'soon' | 'no' | 'later';
 let latest: IosConsentLatest = 'yes';
-/** 新版詢問要不要提私訊；後端依私訊推播有沒有開決定。 */
-let withChats = false;
 /** 使用者自己從推播設定要求同意新版。 */
 let asking = false;
 /** 每換一次帳號加一號；晚到的舊結果不採用。 */
@@ -46,7 +44,6 @@ function set(next: IosConsentStatus): void {
 export const getIosConsentStatus = (): IosConsentStatus => status;
 export const getIosConsentAccount = (): string | null => account;
 export const getIosConsentLatest = (): IosConsentLatest => latest;
-export const isIosLatestWithChats = (): boolean => withChats;
 export const isIosLatestAsking = (): boolean => asking;
 
 /** 從推播設定打開新版說明的同意框（選過「先不要」也能再開）。 */
@@ -56,8 +53,9 @@ export function askIosLatest(open = true): void {
 }
 
 const latestOf = (reply: IosAppConsentResponse): IosConsentLatest => {
-  // 站內信推播還沒開（或後端沒說）：不問
-  if (reply.latestAccepted !== false || (reply.latestAsk !== 'inbox' && reply.latestAsk !== 'pm')) return 'yes';
+  if (reply.latestAccepted !== false) return 'yes';
+  // 站內信和私訊推播都開了才問
+  if (reply.latestAsk !== true) return 'soon';
   return reply.latestDeferred === true ? 'later' : 'no';
 };
 
@@ -173,7 +171,6 @@ async function check(): Promise<void> {
     const reply = await call(uid, { action: 'status' });
     if (mine !== generation) return;
     latest = latestOf(reply);
-    withChats = reply.latestAsk === 'pm';
     if (reply.accepted && reply.latestAccepted === true && reply.latestVersion === IOS_CONSENT_VERSION) record(uid);
     set(reply.accepted ? 'accepted' : 'required');
   } catch {

@@ -30,6 +30,42 @@ function slot<P extends { uid: string }>(load: () => Promise<{ default: Componen
 export const IosPushPromptSlot = slot<IosPushPromptProps>(() => import('./IosPushPrompt'));
 export const IosPushBannerSlot = slot<IosPushBannerProps>(() => import('./IosPushBanner'));
 export const IosPushEventRowSlot = slot<IosPushEventRowProps>(() => import('./IosPushEventRow'));
+
+type LatestCellProps = import('./IosLatestCell').IosLatestCellProps;
+
+export function IosLatestCellSlot({
+  uid,
+  ...props
+}: LatestCellProps & { uid: string }): JSX.Element {
+  const [Cell, setCell] = useState<ComponentType<LatestCellProps> | 'failed' | null>(null);
+
+  useEffect(() => {
+    if (!uid || !hasAppChannel()) return undefined;
+
+    let alive = true;
+    void (async () => {
+      try {
+        if (!(await hasPush())) {
+          if (alive) setCell('failed');
+          return;
+        }
+        if (!alive) return;
+
+        const part = await import('./IosLatestCell');
+        if (alive) setCell(() => part.default);
+      } catch {
+        if (alive) setCell('failed');
+      }
+    })();
+
+    return () => { alive = false; };
+  }, [uid]);
+
+  if (!uid || !hasAppChannel() || Cell === 'failed') return props.missing;
+  if (!Cell) return <span class="pn-cell-wait" aria-busy="true" />;
+
+  return <Cell {...props} />;
+}
 export const IosPushStopNoteSlot = slot<{ uid: string }>(() => import('./IosPushStopNote'));
 export const IosPushDeviceSlot = slot<{ uid: string }>(() => import('./IosPushDevice'));
 

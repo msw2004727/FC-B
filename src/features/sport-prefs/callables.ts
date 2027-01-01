@@ -3,17 +3,24 @@ import type { SaveSportPrefsRequest as ContractRequest } from '@/data/contract/c
 
 const SPORT_PREFS_CALL_TIMEOUT_MS = 10_000;
 
+export type AppNotifySettings = import('@/data/contract/callables').AppNotifySettings;
+export type AppNotifyKey = keyof AppNotifySettings;
+
+const APP_NOTIFY_KEYS: readonly AppNotifyKey[] = ['signup', 'activity', 'system', 'pm'];
+
 export interface SaveSportPrefsRequest {
   addSports?: string[];
   removeSport?: string;
   removeSports?: string[];
   newEventNotify?: boolean;
+  appNotify?: Partial<AppNotifySettings>;
   promptSeen?: true;
 }
 
 export interface SaveSportPrefsResult {
   favSports: string[];
   newEventNotify: boolean;
+  appNotify?: AppNotifySettings;
 }
 
 export type SportPrefsErrorCode =
@@ -75,18 +82,78 @@ function whitelist(req: SaveSportPrefsRequest): Record<string, unknown> {
   if (req.removeSport !== undefined) out.removeSport = req.removeSport;
   if (req.removeSports !== undefined) out.removeSports = req.removeSports;
   if (req.newEventNotify !== undefined) out.newEventNotify = req.newEventNotify;
+  if (req.appNotify !== undefined) {
+    const value = req.appNotify;
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+      throw new SportPrefsCallError('invalid-argument');
+    }
+
+    const keys = APP_NOTIFY_KEYS.filter((key) =>
+      Object.prototype.hasOwnProperty.call(value, key),
+    );
+    const key = keys[0];
+    if (keys.length !== 1 || key === undefined || typeof value[key] !== 'boolean') {
+      throw new SportPrefsCallError('invalid-argument');
+    }
+
+    out.appNotify = { [key]: value[key] };
+  }
   if (req.promptSeen !== undefined) out.promptSeen = req.promptSeen;
   return out;
 }
 
-function validateResult(data: unknown): SaveSportPrefsResult {
+function validateResult(
+  data: unknown,
+  requested: SaveSportPrefsRequest['appNotify'],
+): SaveSportPrefsResult {
   if (!data || typeof data !== 'object') throw new SportPrefsCallError('internal');
-  const d = data as { favSports?: unknown; newEventNotify?: unknown };
+  const d = data as {
+    favSports?: unknown;
+    newEventNotify?: unknown;
+    appNotify?: unknown;
+  };
   if (!Array.isArray(d.favSports) || !d.favSports.every((x) => typeof x === 'string')) {
     throw new SportPrefsCallError('internal');
   }
   if (typeof d.newEventNotify !== 'boolean') throw new SportPrefsCallError('internal');
-  return { favSports: d.favSports as string[], newEventNotify: d.newEventNotify };
+  const result: SaveSportPrefsResult = {
+    favSports: d.favSports as string[],
+    newEventNotify: d.newEventNotify,
+  };
+
+  if (d.appNotify === undefined) {
+    if (requested !== undefined) throw new SportPrefsCallError('internal');
+    return result;
+  }
+
+  if (!d.appNotify || typeof d.appNotify !== 'object' || Array.isArray(d.appNotify)) {
+    throw new SportPrefsCallError('internal');
+  }
+
+  const value = d.appNotify as Record<string, unknown>;
+  const hasPm = Object.prototype.hasOwnProperty.call(value, 'pm');
+  const requestedPm = requested !== undefined
+    && Object.prototype.hasOwnProperty.call(requested, 'pm');
+
+  if (
+    typeof value['signup'] !== 'boolean'
+    || typeof value['activity'] !== 'boolean'
+    || typeof value['system'] !== 'boolean'
+    || (hasPm && typeof value['pm'] !== 'boolean')
+    || (requestedPm && !hasPm)
+  ) {
+    throw new SportPrefsCallError('internal');
+  }
+
+  const appNotify: AppNotifySettings = {
+    signup: value['signup'],
+    activity: value['activity'],
+    system: value['system'],
+  };
+  if (typeof value['pm'] === 'boolean') appNotify.pm = value['pm'];
+
+  result.appNotify = appNotify;
+  return result;
 }
 
 export async function saveSportPrefs(req: SaveSportPrefsRequest): Promise<SaveSportPrefsResult> {
@@ -97,7 +164,7 @@ export async function saveSportPrefs(req: SaveSportPrefsRequest): Promise<SaveSp
   });
   try {
     const raw = await Promise.race([transport(data), timeout]);
-    return validateResult(raw);
+    return validateResult(raw, req.appNotify);
   } catch (err) {
     throw toSportPrefsCallError(err);
   } finally {

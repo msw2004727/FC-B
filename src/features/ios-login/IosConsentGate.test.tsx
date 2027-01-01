@@ -321,7 +321,7 @@ describe('撤回', () => {
 });
 
 describe('新版說明的小視窗', () => {
-  const old = { ...yes, latestAccepted: false, latestAsk: 'pm' };
+  const old = { ...yes, latestAccepted: false, latestAsk: true };
   const more = () => screen.queryByRole('dialog', { name: '私訊和站內信也能跳通知了' });
   const begin = async (push: string, path = '/') => {
     h.push = push;
@@ -347,14 +347,12 @@ describe('新版說明的小視窗', () => {
     await settle();
     expect(more()).toBeNull();
   });
-  it('私訊推播還沒開：文字不提私訊', async () => {
+  it('站內信和私訊推播沒有都開：不跳', async () => {
     h.push = 'on';
-    h.call.mockResolvedValue({ ...old, latestAsk: 'inbox' });
+    h.call.mockResolvedValue({ ...old, latestAsk: false });
     mount();
     await settle();
-    const box = await screen.findByRole('dialog', { name: '站內信也能跳通知了' });
-    expect(box.textContent).toContain('俱樂部、賽事、好友和系統公告都會通知你。');
-    expect(box.textContent).not.toContain('私訊');
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
   it('先不要：送一次就收起，仍算已同意', async () => {
     await begin('on');
