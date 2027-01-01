@@ -22,8 +22,9 @@ export const PROFILE_INFO: Readonly<Record<ProfileInfoKey, { title: string; body
   },
   lineNotify: {
     // 2026-12-14 推播頁籤重設計：說明改成與新版面一致（通知方式＋重要／一般／可選），取代原本照舊版「活動通知含報名成功」的寫法。
+    // 2027-01-01：表格已標出每項走哪個管道，這裡只教怎麼看，不再重列（重列會過時）。
     title: "推播通知",
-    body: "<p style=\"margin:0 0 .15rem;font-weight:600\">通知方式</p>• <b>這台裝置</b> — 按「開啟」後，手機或電腦會直接跳出通知。iPhone 要先把 ToosterX 加入主畫面，從主畫面開啟後才能打開；LINE 裡收不到，請改用 Chrome 或 Safari 開啟。<br>• <b>LINE</b> — 綁定並加入官方帳號好友後，透過 LINE 通知。<p style=\"margin:.4rem 0 .15rem;font-weight:600\">重要</p>• 報名結果、候補遞補 — 開啟這台裝置的通知就會收到<br>• 活動異動、取消、留言 — LINE<p style=\"margin:.4rem 0 .15rem;font-weight:600\">一般</p>• 俱樂部審核、站內信 — LINE<p style=\"margin:.4rem 0 .15rem;font-weight:600\">可選</p>• 每日新活動 — 這台裝置<p style=\"margin:.4rem 0 0;font-size:.78rem;color:var(--text-muted)\">共用裝置請先關閉通知再登出。</p>",
+    body: "<p style=\"margin:0 0 .15rem;font-weight:600\">通知方式</p>• <b>這台裝置</b> — 按「開啟」後，手機或電腦會直接跳出通知。iPhone 要先把 ToosterX 加入主畫面，從主畫面開啟後才能打開；LINE 裡收不到，請改用 Chrome 或 Safari 開啟。<br>• <b>LINE</b> — 綁定並加入官方帳號好友後，透過 LINE 通知。<p style=\"margin:.4rem 0 .15rem;font-weight:600\">各項設定</p>• 每一項可以分開設定 App 和 LINE<br>• 綠色是開啟，紅色是關閉<br>• 「—」表示這個管道不會通知<p style=\"margin:.4rem 0 0;font-size:.78rem;color:var(--text-muted)\">共用裝置請先關閉通知再登出。</p>",
   },
   favorites: {
     title: "我的收藏",

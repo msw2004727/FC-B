@@ -13,14 +13,10 @@ export default function IosPushInfo({ uid }: { uid: string }): JSX.Element {
       <p>{t('infoWay')}</p>
       {phone && <div>• <b>{t('device')}</b> — {t('infoDevice')}</div>}
       <div>• <b>LINE</b> — {t('infoLine')}</div>
-      <p>{t('infoImportant')}</p>
-      {phone && <div>• {t('infoSignup')} — {t('infoPhone')}</div>}
-      {phone && <div>• {t('infoChange')} — {t('infoPhone')}</div>}
-      <div>• {t('infoActivity')} — {phone ? t('infoLineOnly') : 'LINE'}</div>
-      <p>{t('infoGeneral')}</p>
-      <div>• {t('infoClub')} — LINE</div>
-      {phone && <p>{t('infoOptional')}</p>}
-      {phone && <div>• {t('infoDaily')} — {t('infoPhone')}</div>}
+      <p>{t('infoItems')}</p>
+      <div>• {t('infoEach')}</div>
+      <div>• {t('infoColor')}</div>
+      <div>• {t('infoDash')}</div>
       {phone && <div class="is-foot">{t('infoSignOut')}</div>}
     </div>
   );

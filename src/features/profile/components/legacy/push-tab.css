@@ -13,7 +13,7 @@
   .pn-card.is-tiers { display: grid; grid-template-columns: max-content minmax(0, 1fr) auto auto; }
   .pn-card.is-tiers > .pn-row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; column-gap: 10px; }
   .pn-card.is-tiers .pn-tag { justify-self: start; }
-  .pn-card.is-tiers .pn-fixed, .pn-card.is-tiers .toggle-switch { justify-self: end; }
+  .pn-card.is-tiers .toggle-switch { justify-self: end; }
 }
 /* 審查 P2-1：窄螢幕縮小標籤與間距，讓長語系列名不被截成「…」（不改兩行）。 */
 @media (max-width: 380px) {
@@ -26,11 +26,7 @@
 .pn-row.pn-way { min-height: 56px; }
 .pn-t { flex: 1 1 auto; min-width: 0; overflow: hidden; font-size: .86rem; font-weight: 600; color: var(--text-primary); white-space: nowrap; text-overflow: ellipsis; }
 .pn-row.is-off .pn-t { color: var(--text-muted); }
-.pn-row.is-off .pn-ch, .pn-row.is-off .toggle-switch { opacity: .45; }
-.pn-ch { display: inline-flex; flex: 0 0 auto; gap: 4px; color: var(--text-muted); }
-.pn-ch svg { display: block; }
-.pn-ch .is-line { color: #06C755; }
-.pn-fixed { flex: 0 0 auto; padding: .18rem .55rem; border-radius: var(--radius-full); background: var(--bg-elevated); color: var(--text-muted); font-size: .7rem; font-weight: 700; white-space: nowrap; }
+.pn-row.is-off .toggle-switch { opacity: .45; }
 .pn-ico { display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 50%; background: var(--accent-bg); color: var(--accent); }
 .pn-ico.is-line { background: rgba(6, 199, 85, .15); color: #06C755; }
 .pn-st { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 5px; color: var(--accent); font-size: .74rem; font-weight: 700; white-space: nowrap; }

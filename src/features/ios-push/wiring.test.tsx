@@ -83,11 +83,11 @@ describe('頁面用的狀態', () => {
 });
 
 describe('個人頁推播卡', () => {
-  const card = async (appOnly: boolean, lineNotify?: unknown) => {
+  const card = async (appOnly: boolean, lineNotify?: unknown, appNotify?: unknown) => {
     const [{ LegacyLineNotifyCard }, i18n] = await Promise.all([
       import('@/features/profile/components/legacy/LegacyLineNotifyCard'), import('@/i18n/i18n')]);
     await i18n.setLocale('zh-TW');
-    const page = render(<LegacyLineNotifyCard embedded appOnly={appOnly} uid="U-jia" profile={{ uid: 'U-jia', displayName: '小安', lineNotify } as never} onSaved={() => undefined} />);
+    const page = render(<LegacyLineNotifyCard embedded appOnly={appOnly} uid="U-jia" profile={{ uid: 'U-jia', displayName: '小安', lineNotify, appNotify } as never} onSaved={() => undefined} />);
     await waitFor(() => expect(page.container.querySelector('.ios-push-banner, .ios-push-device')).toBeTruthy(), { timeout: 8000 });
     await act(async () => { await new Promise((r) => setTimeout(r, 300)); });
     return page;
@@ -378,6 +378,17 @@ describe('個人頁推播卡', () => {
     expect(after.container.querySelector('.ios-push-note')).toBeNull();
   });
 
+  it('App 的「活動」已經關掉：關閉 LINE 時不說手機通知仍會收到', async () => {
+    await boot();
+    app.status = { ok: true, permission: 'authorized', enabled: true, refresh: false };
+    const { container } = await card(false, line(true), { signup: true, activity: false, system: true, pm: true });
+    await waitFor(() => expect(container.querySelector('.is-phone')).toBeTruthy());
+    await turnOff(container);
+    expect(ui.confirm).toHaveBeenCalledWith('關掉後，活動異動與取消也不會用 LINE 通知你。確定要關閉嗎？');
+    expect(ui.toast).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(ui.toast.mock.calls)).not.toContain('手機');
+  });
+
   const help = async (root: Element) => {
     await act(async () => { root.querySelector<HTMLElement>('.edu-info-btn')!.click(); });
     return document.querySelector('.edu-info-dialog-body')!;
@@ -390,7 +401,7 @@ describe('個人頁推播卡', () => {
     const body = await help(container);
     expect(body.textContent).not.toMatch(OLD);
     await waitFor(() => expect(body.textContent).toContain('按「開啟」後，手機會直接跳出通知，網頁與電腦通知會停。'));
-    for (const text of ['報名結果、候補遞補 — 手機通知', '活動取消、改時間地點 — 手機通知', '活動異動、取消、留言 — LINE，可單獨關閉', '俱樂部審核、站內信 — LINE', '每日新活動 — 手機通知', '登出後這台裝置就不再收到通知']) expect(body.textContent).toContain(text);
+    for (const text of ['每一項可以分開設定', '綠色是開啟，紅色是關閉', '「—」表示這個管道不會通知', '登出後這台裝置就不再收到通知']) expect(body.textContent).toContain(text);
     expect(body.textContent).not.toMatch(OLD);
   });
 
@@ -399,7 +410,7 @@ describe('個人頁推播卡', () => {
     await boot();
     const { IosPushInfoSlot } = await import('./IosPushSlot');
     const { container } = render(<IosPushInfoSlot uid="U-jia" />);
-    await waitFor(() => expect(container.textContent).toContain('活動異動、取消、留言 — LINE'));
+    await waitFor(() => expect(container.textContent).toContain('「—」表示這個管道不會通知'));
     await act(async () => { await new Promise((r) => setTimeout(r, 300)); });
     expect(container.textContent).not.toMatch(/手機|這台裝置|加入主畫面/);
   });

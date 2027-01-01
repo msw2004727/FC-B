@@ -676,11 +676,9 @@ describe('LegacyLineNotifyCard — 11-09 文案與「收不到通知？」提示
       expect(body).not.toContain(old);
     }
     expect(body).not.toContain('活動提醒');
-    // 推播頁籤重設計：說明照新版面（通知方式＋重要／一般／可選），不再寫 LINE 會送報名成功，也不列賽事。
-    expect(body).toContain('• 報名結果、候補遞補 — 開啟這台裝置的通知就會收到<br>');
-    expect(body).toContain('• 活動異動、取消、留言 — LINE');
-    expect(body).toContain('• 俱樂部審核、站內信 — LINE');
-    expect(body).toContain('• 每日新活動 — 這台裝置');
+    // 每項走哪個管道由表格標示，說明只教怎麼看，不重列。
+    for (const now of ['每一項可以分開設定 App 和 LINE', '綠色是開啟，紅色是關閉', '「—」表示這個管道不會通知']) expect(body).toContain(now);
+    expect(body).not.toMatch(/報名結果|候補遞補|俱樂部審核/);
     expect(body).not.toContain('賽事');
   });
 });

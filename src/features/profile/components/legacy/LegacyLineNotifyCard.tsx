@@ -174,6 +174,9 @@ export function LegacyLineNotifyCard({
   const iosOnRef = useRef(iosOn);
   iosOnRef.current = iosOn;
   // 手機通知開著時，這個開關只停 LINE，要講清楚手機仍會收到。字典跟著手機通知一起下載，其他平台不會載入。
+  /** 關掉 LINE 後手機還會不會通知：手機通知開著，而且 App 的「活動」沒關。 */
+  const phoneStaysOn = (): boolean => iosOnRef.current && readAppValue(profileRef.current, 'activity');
+
   async function phoneText(key: 'confirmLineOff' | 'toastLineOff', other: string): Promise<string> {
     try {
       return await (await import('@/features/ios-push/i18n')).iosPushText(key);
@@ -464,7 +467,7 @@ export function LegacyLineNotifyCard({
       restoreInput();
       setPendingKey(key);
       const ask = pt('confirmActivityOff');
-      const question = iosOnRef.current ? await phoneText('confirmLineOff', ask) : ask;
+      const question = phoneStaysOn() ? await phoneText('confirmLineOff', ask) : ask;
       if (!mountedRef.current) return;
       const ok = await appConfirm(question);
       if (!mountedRef.current) return;
@@ -491,7 +494,7 @@ export function LegacyLineNotifyCard({
       const message = optimisticState.settings[key]
         ? lt('已開啟{label}', '已開啟{label}', { label })
         : lt('已關閉{label}', '已關閉{label}', { label });
-      const phoneStays = key === IMPORTANT_KEY && !optimisticState.settings[key] && iosOnRef.current;
+      const phoneStays = key === IMPORTANT_KEY && !optimisticState.settings[key] && phoneStaysOn();
       const successText = phoneStays ? await phoneText('toastLineOff', message) : message;
       if (mountedRef.current) toast.show({ message: successText });
     } catch (err) {
