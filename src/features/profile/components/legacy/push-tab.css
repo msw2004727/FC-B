@@ -58,6 +58,7 @@
 
 /* 通知設定的 App、LINE 欄。 */
 .pn-card.is-tiers.pn-matrix {
+  --pn-pad: 12px;
   --pn-columns: max-content minmax(0, 1fr) 46px 46px;
   display: grid;
   grid-template-columns: var(--pn-columns);
@@ -79,7 +80,11 @@
   padding: 8px 12px;
 }
 
+/* 子格線的右內距會算進最後一欄，補回來，兩顆開關才會等寬等距。 */
 @supports (grid-template-columns: subgrid) {
+  .pn-card.is-tiers.pn-matrix { --pn-columns: max-content minmax(0, 1fr) 46px calc(46px + var(--pn-pad)); }
+  .pn-card.is-tiers.pn-matrix.is-app-only { --pn-columns: max-content minmax(0, 1fr) calc(46px + var(--pn-pad)); }
+
   .pn-card.is-tiers.pn-matrix > .pn-row,
   .pn-card.is-tiers.pn-matrix > .pn-columns {
     grid-template-columns: subgrid;
@@ -206,6 +211,7 @@
 
 @media (max-width: 380px) {
   .pn-card.is-tiers.pn-matrix {
+    --pn-pad: 8px;
     column-gap: 7px;
   }
 
