@@ -19,16 +19,9 @@ describe('資料層寫入計次', () => {
     hasPermission: (code: string) => code === 'admin.notif.toggle',
   } as never;
   const notifToggles = {
-    category_activity: false,
-    category_system: true,
-    category_tournament: true,
-    type_signup_success: true,
-    type_cancel_signup: true,
-    type_waitlist_demoted: true,
-    type_event_relisted: true,
-    type_role_upgrade: true,
-    type_welcome: true,
-  } as never;
+    toggles: { category_activity: true, category_system: true, type_event_relisted: true },
+    canEnableActivity: true,
+  };
 
   const siteActor = {
     uid: 'u1',
@@ -109,7 +102,7 @@ describe('資料層寫入計次', () => {
     },
     {
       key: 'admin_notif',
-      call: () => saveNotifToggles(notifToggles, notifActor),
+      call: () => saveNotifToggles(notifToggles, { category_system: false, type_event_relisted: true }, notifActor),
     },
     {
       key: 'admin_site_display',

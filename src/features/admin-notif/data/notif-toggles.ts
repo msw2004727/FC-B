@@ -1,79 +1,77 @@
-/**
- * 後台「推播通知設定」資料層（照 A `js/modules/message/notif-settings.js`）。
- *
- * 資料契約（兩站共用，②a 直寫）：
- * - 文件 `siteConfig/featureFlags`，只寫欄位 `notificationToggles`（map，9 個 key、值一律 boolean）。
- * - 寫法照 A：`set({ notificationToggles }, { merge: true })`，不動 featureFlags 其他欄位。
- * - Rules（FC `firestore.rules#canUpdateNotificationFeatureFlags`）：`hasEffectivePerm('admin.notif.toggle')`、
- *   affectedKeys 只能是 `notificationToggles`、map 的 key 只能是下列 9 個且值為 bool（另有 isAdmin() 通道）。
- * - 未設定的 key 視為開啟（A `currentToggles[key] !== false`）。
- * - 讀取失敗一律丟錯（不可像 `data/notify.ts#loadNotificationToggles` 回 `{}`：那會把全部顯示成開啟，儲存就覆寫掉真實設定）。
- */
 import type { Firestore } from 'firebase/firestore';
+
 import { tallyWrite } from '@/core/tally';
+import { callFn } from '@/data/callables';
+import type { GetPushStatusResponse } from '@/data/contract/callables';
 import { getFirebase as defaultGetFirebase } from '@/data/firebase';
 import { loadFirestoreSdk, type FirestoreSdk } from '@/data/firestore-sdk';
 import { assertAllowedFields } from '@/data/write-guard';
 
-/** 入口（選單與頁面同一判斷，照 A DRAWER_MENUS `admin.notif.entry`）。 */
 export const NOTIF_ENTRY_PERMISSION = 'admin.notif.entry';
-/** 修改開關（照 A `saveNotifSettings` 的 `hasPermission('admin.notif.toggle')`；同 Rules）。 */
 export const NOTIF_TOGGLE_PERMISSION = 'admin.notif.toggle';
 
 export const NOTIF_DOC_COLLECTION = 'siteConfig';
 export const NOTIF_DOC_ID = 'featureFlags';
 export const NOTIF_FIELD = 'notificationToggles';
 
-/** A `NOTIF_CATEGORY_TOGGLE_FIELDS`。 */
-export const NOTIF_CATEGORY_KEYS = ['category_activity', 'category_system', 'category_tournament'] as const;
-/** A `NOTIF_TYPE_TOGGLE_FIELDS`。 */
-export const NOTIF_TYPE_KEYS = [
-  'type_signup_success',
-  'type_cancel_signup',
-  'type_waitlist_demoted',
+export const NOTIF_TOGGLE_ALLOWED_KEYS = [
+  'category_activity',
+  'category_system',
   'type_event_relisted',
-  'type_role_upgrade',
-  'type_welcome',
 ] as const;
-/** A `NOTIF_TOGGLE_ALLOWED_KEYS`（與 Rules `notificationToggleAllowedKeys()` 相同順序與內容）。 */
-export const NOTIF_TOGGLE_ALLOWED_KEYS = [...NOTIF_CATEGORY_KEYS, ...NOTIF_TYPE_KEYS] as const;
-/** A `NOTIF_ALWAYS_ON_FIELDS` 的 source（只顯示，不可切換、不寫入）。 */
-export const NOTIF_ALWAYS_ON_SOURCES = [
-  'template:waitlist_promoted',
-  'template:event_cancelled',
-  'template:event_changed',
-  'target:*',
+
+export const NOTIF_SWITCH_KEYS = [
+  'type_event_relisted',
+  'category_system',
 ] as const;
 
 export type NotifToggleKey = (typeof NOTIF_TOGGLE_ALLOWED_KEYS)[number];
+export type NotifSwitchKey = (typeof NOTIF_SWITCH_KEYS)[number];
+
 export type NotifToggles = Record<NotifToggleKey, boolean>;
+export type NotifSwitches = Record<NotifSwitchKey, boolean>;
+export type NotifPatch = Partial<NotifToggles>;
+
+export interface NotifSnapshot {
+  toggles: NotifToggles;
+  canEnableActivity: boolean;
+}
+
+export type PushStatus = GetPushStatusResponse;
 
 export interface NotifActor {
   uid: string | null;
   hasPermission(code: string): boolean;
 }
 
-export function canEnterNotifSettings(actor: NotifActor | null | undefined): boolean {
-  return !!actor && typeof actor.uid === 'string' && actor.uid.length > 0
+export interface NotifDeps {
+  getFirebase?: () => Promise<{ db: Firestore }>;
+  loadSdk?: () => Promise<FirestoreSdk>;
+}
+
+export function canEnterNotifSettings(
+  actor: NotifActor | null | undefined,
+): boolean {
+  return !!actor
+    && typeof actor.uid === 'string'
+    && actor.uid.length > 0
     && actor.hasPermission(NOTIF_ENTRY_PERMISSION) === true;
 }
 
-/** 開關可否切換與「儲存」按鈕是否出現、寫入函式是否放行，三者共用（R-IAM-011）。 */
-export function canToggleNotifSettings(actor: NotifActor | null | undefined): boolean {
-  return !!actor && typeof actor.uid === 'string' && actor.uid.length > 0
+export function canToggleNotifSettings(
+  actor: NotifActor | null | undefined,
+): boolean {
+  return !!actor
+    && typeof actor.uid === 'string'
+    && actor.uid.length > 0
     && actor.hasPermission(NOTIF_TOGGLE_PERMISSION) === true;
 }
 
-/** 把文件上的 `notificationToggles`（可能不存在或格式不對）轉成 9 個開關的畫面值；未設定＝開啟（A 語意）。 */
-export function resolveNotifToggles(raw: unknown): NotifToggles {
-  const source = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
-  const out = {} as NotifToggles;
-  for (const key of NOTIF_TOGGLE_ALLOWED_KEYS) out[key] = source[key] !== false;
-  return out;
-}
-
 export class NotifWriteError extends Error {
-  readonly code: 'permission-denied' | 'invalid-payload';
+  readonly code:
+    | 'permission-denied'
+    | 'invalid-payload'
+    | 'activity-not-isolated';
 
   constructor(code: NotifWriteError['code'], message: string) {
     super(message);
@@ -82,51 +80,202 @@ export class NotifWriteError extends Error {
   }
 }
 
-/** A `_validateNotifToggles`：物件、key 只能是允許清單、值一律 boolean。 */
-export function validateNotifToggles(toggles: unknown): toggles is Partial<NotifToggles> {
-  if (!toggles || typeof toggles !== 'object' || Array.isArray(toggles)) return false;
+function asRecord(raw: unknown): Record<string, unknown> {
+  return raw && typeof raw === 'object' && !Array.isArray(raw)
+    ? raw as Record<string, unknown>
+    : {};
+}
+
+export function resolveNotifToggles(raw: unknown): NotifSnapshot {
+  const source = asRecord(raw);
+
+  const toggles: NotifToggles = {
+    category_activity: source.category_activity !== false,
+    category_system: source.category_system !== false,
+    type_event_relisted: source.type_event_relisted !== false,
+  };
+
+  // 活動總開關原本關閉時，避免連帶開啟其他既有活動類型。
+  const canEnableActivity = toggles.category_activity || (
+    source.type_signup_success === false
+    && source.type_cancel_signup === false
+    && source.type_waitlist_demoted === false
+  );
+
+  return { toggles, canEnableActivity };
+}
+
+export function resolveNotifSwitches(
+  snapshot: NotifSnapshot,
+): NotifSwitches {
+  const { toggles } = snapshot;
+
+  return {
+    type_event_relisted:
+      toggles.category_activity && toggles.type_event_relisted,
+    category_system: toggles.category_system,
+  };
+}
+
+export function validateNotifToggles(
+  value: unknown,
+): value is NotifPatch {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return false;
+  }
+
   const allowed = new Set<string>(NOTIF_TOGGLE_ALLOWED_KEYS);
-  const entries = Object.entries(toggles as Record<string, unknown>);
-  return entries.every(([key, value]) => allowed.has(key) && typeof value === 'boolean');
+
+  return Object.entries(value).every(
+    ([key, item]) => allowed.has(key) && typeof item === 'boolean',
+  );
 }
 
-export interface NotifDeps {
-  getFirebase?: () => Promise<{ db: Firestore }>;
-  loadSdk?: () => Promise<FirestoreSdk>;
+function validateSwitches(value: unknown): value is NotifSwitches {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return false;
+  }
+
+  const source = value as Record<string, unknown>;
+
+  return Object.keys(source).length === NOTIF_SWITCH_KEYS.length
+    && NOTIF_SWITCH_KEYS.every(
+      (key) => Object.prototype.hasOwnProperty.call(source, key)
+        && typeof source[key] === 'boolean',
+    );
 }
 
-async function getContext(deps: NotifDeps): Promise<{ db: Firestore; sdk: FirestoreSdk }> {
+export function buildNotifPatch(
+  baseline: NotifSnapshot,
+  values: NotifSwitches,
+): NotifPatch {
+  if (!validateSwitches(values)) {
+    throw new NotifWriteError('invalid-payload', 'invalid switches');
+  }
+
+  const previous = resolveNotifSwitches(baseline);
+  const patch: NotifPatch = {};
+
+  if (values.category_system !== previous.category_system) {
+    patch.category_system = values.category_system;
+  }
+
+  if (values.type_event_relisted !== previous.type_event_relisted) {
+    if (values.type_event_relisted) {
+      if (!baseline.toggles.category_activity) {
+        if (!baseline.canEnableActivity) {
+          throw new NotifWriteError(
+            'activity-not-isolated',
+            'other activity notifications may be enabled',
+          );
+        }
+
+        patch.category_activity = true;
+      }
+
+      if (!baseline.toggles.type_event_relisted) {
+        patch.type_event_relisted = true;
+      }
+    } else {
+      patch.type_event_relisted = false;
+    }
+  }
+
+  return patch;
+}
+
+async function getContext(
+  deps: NotifDeps,
+): Promise<{ db: Firestore; sdk: FirestoreSdk }> {
   const [{ db }, sdk] = await Promise.all([
     (deps.getFirebase ?? defaultGetFirebase)(),
     (deps.loadSdk ?? loadFirestoreSdk)(),
   ]);
+
   return { db, sdk };
 }
 
-/** 讀 `siteConfig/featureFlags.notificationToggles`；文件不存在回 `{}`（全部預設開），讀取失敗丟錯。 */
-export async function loadNotifToggles(deps: NotifDeps = {}): Promise<NotifToggles> {
+export async function loadNotifToggles(
+  deps: NotifDeps = {},
+): Promise<NotifSnapshot> {
   const { db, sdk } = await getContext(deps);
-  const snap = await sdk.getDoc(sdk.doc(db, NOTIF_DOC_COLLECTION, NOTIF_DOC_ID));
-  const data = snap.exists() ? (snap.data() as Record<string, unknown>) : {};
+  const ref = sdk.doc(db, NOTIF_DOC_COLLECTION, NOTIF_DOC_ID);
+  const snap = await sdk.getDoc(ref);
+  const data = snap.exists() ? asRecord(snap.data()) : {};
+
   return resolveNotifToggles(data[NOTIF_FIELD]);
 }
 
-/** A `saveNotifSettings` 的寫入：權限 → 驗值 → 欄位白名單 → `setDoc(merge)`，只帶 `notificationToggles`。 */
+export async function loadPushStatus(): Promise<PushStatus> {
+  const result: unknown = await callFn('getPushStatus', {});
+  const data = asRecord(result);
+
+  if (
+    typeof data.app !== 'boolean'
+    || typeof data.inbox !== 'boolean'
+    || typeof data.pm !== 'boolean'
+    || (
+      data.ios !== 'on'
+      && data.ios !== 'test'
+      && data.ios !== 'off'
+    )
+  ) {
+    throw new Error('invalid getPushStatus response');
+  }
+
+  return {
+    app: data.app,
+    inbox: data.inbox,
+    pm: data.pm,
+    ios: data.ios,
+  };
+}
+
 export async function saveNotifToggles(
-  toggles: NotifToggles,
+  baseline: NotifSnapshot,
+  values: NotifSwitches,
   actor: NotifActor | null | undefined,
   deps: NotifDeps = {},
-): Promise<void> {
+): Promise<NotifSnapshot> {
   if (!canToggleNotifSettings(actor)) {
-    throw new NotifWriteError('permission-denied', `${NOTIF_TOGGLE_PERMISSION} required`);
+    throw new NotifWriteError(
+      'permission-denied',
+      `${NOTIF_TOGGLE_PERMISSION} required`,
+    );
   }
-  if (!validateNotifToggles(toggles)) {
-    throw new NotifWriteError('invalid-payload', 'invalid notificationToggles');
+
+  const patch = buildNotifPatch(baseline, values);
+
+  if (!validateNotifToggles(patch)) {
+    throw new NotifWriteError(
+      'invalid-payload',
+      'invalid notificationToggles',
+    );
   }
-  const map: Record<string, boolean> = {};
-  for (const key of NOTIF_TOGGLE_ALLOWED_KEYS) map[key] = toggles[key] !== false;
-  const payload: Record<string, unknown> = { [NOTIF_FIELD]: map };
+
+  if (Object.keys(patch).length === 0) {
+    return baseline;
+  }
+
+  const payload: Record<string, unknown> = {
+    [NOTIF_FIELD]: patch,
+  };
+
   assertAllowedFields('notif.save', payload, [NOTIF_FIELD]);
+
   const { db, sdk } = await getContext(deps);
-  await tallyWrite('admin_notif', () => sdk.setDoc(sdk.doc(db, NOTIF_DOC_COLLECTION, NOTIF_DOC_ID), payload, { merge: true }));
+  const ref = sdk.doc(db, NOTIF_DOC_COLLECTION, NOTIF_DOC_ID);
+
+  await tallyWrite('admin_notif', () =>
+    sdk.setDoc(ref, payload, { merge: true }),
+  );
+
+  return {
+    toggles: {
+      ...baseline.toggles,
+      ...patch,
+    },
+    canEnableActivity:
+      baseline.canEnableActivity || patch.category_activity === true,
+  };
 }

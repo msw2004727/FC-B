@@ -29,8 +29,50 @@ export const sdk = {
     const data = ref.path === 'siteConfig/featureFlags' ? store.featureFlags : undefined;
     return { exists: () => data !== undefined, data: () => data };
   }),
-  setDoc: vi.fn(async (_ref: { path: string }, _data: unknown, _opts?: unknown) => {
+  setDoc: vi.fn(async (
+    ref: { path: string },
+    data: unknown,
+    opts?: unknown,
+  ) => {
     if (store.writeError) throw store.writeError;
+
+    if (ref.path !== 'siteConfig/featureFlags') {
+      throw new Error('unexpected document');
+    }
+
+    const payload = data as Record<string, unknown>;
+    const options = opts as { merge?: boolean } | undefined;
+
+    if (options?.merge !== true) {
+      store.featureFlags = { ...payload };
+      return;
+    }
+
+    const current = store.featureFlags ?? {};
+    const original = current.notificationToggles;
+    const patch = payload.notificationToggles;
+
+    const originalMap =
+      original && typeof original === 'object' && !Array.isArray(original)
+        ? original as Record<string, unknown>
+        : {};
+
+    const patchMap =
+      patch && typeof patch === 'object' && !Array.isArray(patch)
+        ? patch as Record<string, unknown>
+        : {};
+
+    store.featureFlags = {
+      ...current,
+      ...payload,
+      ...(Object.prototype.hasOwnProperty.call(payload, 'notificationToggles')
+        ? {
+            notificationToggles: Object.keys(patchMap).length > 0
+              ? { ...originalMap, ...patchMap }
+              : {},
+          }
+        : {}),
+    };
   }),
   updateDoc: vi.fn(async () => {}),
   deleteDoc: vi.fn(async () => {}),

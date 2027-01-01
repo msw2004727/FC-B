@@ -2358,6 +2358,15 @@ export type CheckPublicTextResponse =
   | { ok: true; warm?: true }
   | { ok: false; code: 'CONTENT_BLOCKED' | 'CONTENT_REVISE' };
 
+/** 後台推播通知設定的總開關狀態；FC functions/push-status.js，需要 admin.notif.entry。 */
+export type GetPushStatusRequest = Record<string, never>;
+export interface GetPushStatusResponse {
+  app: boolean;
+  inbox: boolean;
+  pm: boolean;
+  ios: 'on' | 'test' | 'off';
+}
+
 export interface SaveSportPrefsResponse {
   ok?: true;
   favSports: string[];
@@ -2589,6 +2598,7 @@ export const CALLABLES = {
   saveEduSessionAttendanceChanges: { region: 'asia-east1', auth: 'required', idempotency: 'none' },
   savePermissionConfig: { region: 'asia-east1', auth: 'required', idempotency: '可重按' },
   saveRealtimeConfig: { region: 'asia-east1', auth: 'required', idempotency: 'none' },
+  getPushStatus: { region: 'asia-east1', auth: 'required', idempotency: 'safe（唯讀）' },
   saveSportPrefs: { region: 'asia-east1', auth: 'required', idempotency: 'none（新增／移除本身冪等；每人每日 30 次）' },
   searchPmAuditUsers: { region: 'asia-east1', auth: 'required', idempotency: 'none' },
   sendPrivateMessage: { region: 'asia-east1', auth: 'required', idempotency: '帶 clientMsgId 時冪等（回 deduped）；不帶時 none' },

@@ -164,6 +164,8 @@ import type {
   ReactPrivateMessageRequest,
   ReactPrivateMessageResponse,
   SendPrivateMessageResponse,
+  GetPushStatusRequest,
+  GetPushStatusResponse,
   SaveSportPrefsRequest,
   SaveSportPrefsResponse,
   SocialActionRequest,
@@ -341,6 +343,7 @@ export interface CallableMap {
   };
   savePermissionConfig: { req: SavePermissionConfigRequest; res: SavePermissionConfigResponse };
   saveRealtimeConfig: { req: SaveRealtimeConfigRequest; res: SaveRealtimeConfigResponse };
+  getPushStatus: { req: GetPushStatusRequest; res: GetPushStatusResponse };
   saveSportPrefs: { req: SaveSportPrefsRequest; res: SaveSportPrefsResponse };
   searchPmAuditUsers: { req: SearchPmAuditUsersRequest; res: SearchPmAuditUsersResponse };
   sendPrivateMessage: { req: SendPrivateMessageRequest; res: SendPrivateMessageResponse };

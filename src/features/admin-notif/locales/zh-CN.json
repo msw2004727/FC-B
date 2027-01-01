@@ -1,11 +1,9 @@
 {
   "title": "推送通知设置",
   "back": "返回",
-  "note": "只影响 LINE 推送，站内信照常发送",
-  "sectionCategory": "分类",
-  "sectionType": "通知类型",
-  "sectionFixed": "固定发送",
-  "fixed": "固定",
+  "appPush": "App 推送",
+  "fixed": "会发送",
+  "none": "不发送",
   "save": "保存",
   "saving": "保存中...",
   "saved": "推送通知设置已保存",
@@ -13,19 +11,31 @@
   "noPermission": "权限不足",
   "loadError": "加载失败",
   "retry": "重新加载",
+  "status": {
+    "on": "运行中",
+    "off": "暂停",
+    "test": "测试中",
+    "limited": "仅报名、候补、新活动",
+    "unavailable": "无法读取"
+  },
+  "group": {
+    "activity": "活动",
+    "social": "社交",
+    "admin": "后台"
+  },
   "row": {
-    "category_activity": "活动通知",
-    "category_system": "系统通知",
-    "category_tournament": "赛事通知",
-    "type_signup_success": "报名成功",
-    "type_cancel_signup": "取消报名",
-    "type_waitlist_demoted": "候补降级",
-    "type_event_relisted": "活动重新上架",
-    "type_role_upgrade": "角色升级",
-    "type_welcome": "欢迎通知",
-    "fixed_waitlist_promoted": "候补递补",
-    "fixed_event_cancelled": "活动取消",
-    "fixed_event_changed": "活动变更",
-    "fixed_broadcast": "管理员主动广播"
+    "signup": "报名成功、取消报名",
+    "waitlist": "候补递补、转为候补",
+    "cancelled": "活动取消",
+    "changed": "活动信息变更",
+    "relisted": "活动重新上架",
+    "comment": "活动留言",
+    "digest": "每日新活动",
+    "private": "一对一、群组私信",
+    "friend": "好友申请、关注",
+    "club": "俱乐部申请、审核、职位",
+    "tournament": "赛事",
+    "targeted": "个人、俱乐部、层级发信",
+    "everyone": "全体发信"
   }
 }
