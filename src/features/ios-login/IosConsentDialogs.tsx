@@ -32,13 +32,13 @@ const ERROR_TEXT: Record<IosConsentErrorKind, IosLoginKey> = {
 
 const kindOf = (err: unknown): IosConsentErrorKind => (err instanceof IosConsentError ? err.kind : 'other');
 
-function Box({ title, children }: { title: string; children: ComponentChildren }): JSX.Element {
+function Box({ title, onClose, children }: { title: string; /** 有給才關得掉（Esc、返回鍵）。 */ onClose?: () => void; children: ComponentChildren }): JSX.Element {
   // 返回鍵關掉的是歷史紀錄那一格；重新掛載一次，框和返回鍵攔截都回來。
   const [round, setRound] = useState(0);
   const heading = useRef<HTMLHeadingElement>(null);
   useQuietFocus(heading, undefined, round);
   return (
-    <Modal key={round} open title={title} class="ios-login ios-consent-box action-ring-spin" closeOnOverlay={false} closeOnEsc={false} onClose={() => setRound((n) => n + 1)}>
+    <Modal key={round} open title={title} class="ios-login ios-consent-box action-ring-spin" closeOnOverlay={false} closeOnEsc={onClose !== undefined} onClose={onClose ?? (() => setRound((n) => n + 1))}>
       <div class="legacy-ui">
         <div class="modal-overlay open line-login-hint-overlay" id="modal-overlay" />
         <div class="modal open" id="mobile-line-login-hint-modal">
@@ -111,6 +111,49 @@ export function IosConsentAsk({ onRead, onDecline }: { onRead: () => void; onDec
         {text(outdated ? 'reload' : 'accept')}
       </ActionRingButton>
       <button type="button" class="ios-consent-quiet" disabled={busy} onClick={() => { window.dispatchEvent(new Event('fcb:create-void')); onDecline(); }}>{text('decline')}</button>
+    </Box>
+  );
+}
+
+/** 已同意舊版、手機通知開著的人：問要不要收新種類。不擋使用，返回鍵可以先收起。 */
+export function IosLatestAsk({ onRead, onLater, onClose }: {
+  onRead: () => void;
+  onLater: () => void;
+  onClose: () => void;
+}): JSX.Element {
+  const t = useT();
+  const text = useIosLoginT();
+  const control = useActionRingControl();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<IosConsentErrorKind | null>(null);
+
+  const accept = async (): Promise<void> => {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    control.start();
+    try {
+      const apply = await acceptIosConsent();
+      if (await control.succeed()) apply();
+    } catch (err) {
+      control.fail();
+      setError(kindOf(err));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Box title={text('moreTitle')} onClose={onClose}>
+      <p class="ios-consent-text">
+        <span>{text('moreText')}</span>
+        <span>{text('moreEach')}</span>
+      </p>
+      <button type="button" class="ios-consent-link" disabled={busy} onClick={onRead}>{text('readFull')}</button>
+      <ErrorLine kind={error} />
+      <ActionRingButton type="button" class="ios-consent-primary" control={control} busyLabel={t('ui.modal.loading')} disabled={busy} onClick={() => void accept()}>
+        {text('moreAccept')}
+      </ActionRingButton>
+      <button type="button" class="ios-consent-quiet" disabled={busy} onClick={onLater}>{text('moreLater')}</button>
     </Box>
   );
 }

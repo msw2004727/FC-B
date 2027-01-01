@@ -52,5 +52,10 @@
   "appleExpired": "Đã quá thời gian. \nHãy nhấn đăng nhập Apple lần nữa",
   "applePaused": "Đăng nhập Apple đang tạm ngừng. \nVui lòng thử lại sau",
   "later": "Hiện không thể đăng nhập. \nVui lòng thử lại sau",
-  "appleFailed": "Đăng nhập Apple chưa hoàn tất. \nHãy kiểm tra iPhone này \nđã đăng nhập tài khoản Apple"
+  "appleFailed": "Đăng nhập Apple chưa hoàn tất. \nHãy kiểm tra iPhone này \nđã đăng nhập tài khoản Apple",
+  "moreTitle": "Tin nhắn và hộp thư nay có thông báo",
+  "moreText": "Tin nhắn, câu lạc bộ, giải đấu, bạn bè và thông báo chung sẽ hiện trên điện thoại.",
+  "moreEach": "Có thể tắt riêng từng loại.",
+  "moreAccept": "Đồng ý và bật",
+  "moreLater": "Để sau"
 }

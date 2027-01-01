@@ -6,7 +6,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-export const NOTICE_PAGES = ['ios-app-notice.html', 'ios-app-notice-1.html'];
+export const NOTICE_PAGES = ['ios-app-notice.html', 'ios-app-notice-1.html', 'ios-app-notice-2.html'];
 
 /** 回傳一頁裡還沒處理掉的字樣；空陣列代表可以上線。 */
 export function findUnfinished(html) {

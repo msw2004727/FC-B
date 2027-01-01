@@ -10,14 +10,15 @@ import { _resetIosConsentForTest, confirmedIosConsentUid } from './consent';
 import { IosConsentGate } from './IosConsentGate';
 
 // 同意框、不同意說明、全文層與撤回。
-const h = vi.hoisted(() => ({ call: vi.fn(), signOut: vi.fn(), current: null as { uid: string } | null, apple: false as boolean | null }));
+const h = vi.hoisted(() => ({ call: vi.fn(), signOut: vi.fn(), current: null as { uid: string } | null, apple: false as boolean | null, push: 'hidden' }));
 vi.mock('@/data/callables', () => ({ callFn: h.call }));
 vi.mock('@/data/firebase', () => ({ getFirebase: async () => ({ auth: { currentUser: h.current } }) }));
 vi.mock('@/data/auth', () => ({ signOutAndReload: h.signOut }));
 vi.mock('@/data/apple-member', () => ({ useAppleMember: () => h.apple }));
+vi.mock('@/features/ios-push/IosPushSlot', () => ({ useIosPushView: () => h.push }));
 
 const A = `U${'a'.repeat(32)}`;
-const yes = { accepted: true, currentVersion: 'ios-1' };
+const yes = { accepted: true, currentVersion: 'ios-1', latestVersion: 'ios-2', latestAccepted: true, latestDeferred: false };
 const no = { accepted: false, currentVersion: 'ios-1' };
 let go: (path: string) => void;
 
@@ -37,7 +38,7 @@ const settle = () => act(() => new Promise<void>((resolve) => { setTimeout(resol
 const accepts = () => h.call.mock.calls.filter(([, r]) => (r as { action: string }).action !== 'status');
 
 /** jsdom 不會載入子頁：假裝存檔頁載入完成。 */
-function loadFrame(title = 'iPhone App 補充說明（第 1 版） — ToosterX'): HTMLIFrameElement {
+function loadFrame(title = 'iPhone App 補充說明（第 2 版） — ToosterX'): HTMLIFrameElement {
   const frame = document.querySelector('iframe')!;
   const doc = document.implementation.createHTMLDocument(title);
   doc.body.innerHTML = '<p>全文</p><a href="https://example.com/">外部</a>';
@@ -53,6 +54,7 @@ beforeEach(() => {
   localStorage.clear();
   history.replaceState(null, '', '/');
   h.apple = false;
+  h.push = 'hidden';
   h.call.mockReset().mockResolvedValue(no);
   h.signOut.mockReset().mockResolvedValue(true);
 });
@@ -84,7 +86,7 @@ describe('什麼時候跳', () => {
     await act(() => { window.dispatchEvent(new Event('online')); });
     await waitFor(() => expect(ask()).not.toBeNull());
   });
-  it.each(['/account/delete', '/privacy', '/terms', '/ios-app-notice', '/ios-app-notice-1.html'])('%s：不蓋同意框；離開後才跳', async (path) => {
+  it.each(['/account/delete', '/privacy', '/terms', '/ios-app-notice', '/ios-app-notice-1.html', '/ios-app-notice-2'])('%s：不蓋同意框；離開後才跳', async (path) => {
     history.replaceState(null, '', path);
     mount();
     await settle();
@@ -163,7 +165,7 @@ describe('同意框', () => {
     await open();
     click('看完整說明');
     const frame = loadFrame();
-    expect(frame.getAttribute('src')).toBe('/ios-app-notice-1');
+    expect(frame.getAttribute('src')).toBe('/ios-app-notice-2');
     expect(screen.queryByRole('button', { name: '撤回同意' })).toBeNull();
     expect(frame.contentDocument!.querySelector('a')!.getAttribute('target')).toBe('_blank');
     fireEvent.click(document.querySelector('.ios-notice .ui-modal__close')!);
@@ -314,6 +316,57 @@ describe('撤回', () => {
     await openFromLink();
     click('回去看說明');
     expect(document.querySelector('iframe')).not.toBeNull();
+    expect(accepts()).toEqual([]);
+  });
+});
+
+describe('新版說明的小視窗', () => {
+  const old = { ...yes, latestAccepted: false };
+  const more = () => screen.queryByRole('dialog', { name: '私訊和站內信也能跳通知了' });
+  const begin = async (push: string, path = '/') => {
+    h.push = push;
+    h.call.mockResolvedValue(old);
+    history.replaceState(null, '', path);
+    mount();
+    await settle();
+  };
+  it.each(['hidden', 'off', 'blocked'])('手機通知 %s：不跳', async (push) => {
+    await begin(push);
+    expect(more()).toBeNull();
+  });
+  it.each(['/events/new', '/create-event', '/events/abc', '/profile/edit', '/terms'])('%s：不跳，回首頁才跳', async (path) => {
+    await begin('on', path);
+    expect(more()).toBeNull();
+    await act(() => { go('/'); });
+    await waitFor(() => expect(more()).not.toBeNull());
+  });
+  it('已同意新版：不跳', async () => {
+    h.push = 'on';
+    h.call.mockResolvedValue(yes);
+    mount();
+    await settle();
+    expect(more()).toBeNull();
+  });
+  it('先不要：送一次就收起，仍算已同意', async () => {
+    await begin('on');
+    click('先不要');
+    await settle();
+    expect(more()).toBeNull();
+    expect(accepts().map(([, r]) => r)).toEqual([{ action: 'later', version: 'ios-2' }]);
+    expect(confirmedIosConsentUid()).toBe(A);
+  });
+  it('同意並開啟：送新版後收起', async () => {
+    await begin('on');
+    h.call.mockResolvedValue(yes);
+    click('同意並開啟');
+    await waitFor(() => expect(more()).toBeNull(), { timeout: 5000 });
+    expect(accepts().map(([, r]) => r)).toEqual([{ action: 'accept', version: 'ios-2' }]);
+  });
+  it('Esc 收起：不算回答，這次不再跳', async () => {
+    await begin('on');
+    fireEvent.keyDown(more()!, { key: 'Escape' });
+    await settle();
+    expect(more()).toBeNull();
     expect(accepts()).toEqual([]);
   });
 });

@@ -132,7 +132,7 @@ describe('分流', () => {
     await expect(w.fcbIosLogin!.finish(ticket, TOKEN, PROFILE)).resolves.toMatchObject({ ok: false });
     await reply(0, { ok: false, code: 'L26' });
     expect(sent).toEqual([APPLE_SENT, LINE_SENT]);
-    await expect(w.fcbIosLogin!.begin()).resolves.toMatchObject({ ok: true, consentVersion: 'ios-1' });
+    await expect(w.fcbIosLogin!.begin()).resolves.toMatchObject({ ok: true, consentVersion: 'ios-2' });
     expect(h.signIn).not.toHaveBeenCalled();
   });
 

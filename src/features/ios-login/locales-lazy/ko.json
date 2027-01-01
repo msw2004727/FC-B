@@ -52,5 +52,10 @@
   "appleExpired": "시간이 너무 오래 걸렸습니다. \nApple 로그인을 다시 눌러 주세요",
   "applePaused": "Apple 로그인이 일시 중지되었습니다. \n나중에 다시 시도해 주세요",
   "later": "지금은 로그인할 수 없습니다. \n나중에 다시 시도해 주세요",
-  "appleFailed": "Apple 로그인이 완료되지 않았습니다. \n이 iPhone이 Apple 계정에 \n로그인되어 있는지 확인해 주세요"
+  "appleFailed": "Apple 로그인이 완료되지 않았습니다. \n이 iPhone이 Apple 계정에 \n로그인되어 있는지 확인해 주세요",
+  "moreTitle": "메시지와 받은편지함도 알림으로",
+  "moreText": "메시지, 클럽, 대회, 친구, 공지 소식을 휴대폰 알림으로 보내드려요.",
+  "moreEach": "종류별로 끌 수 있어요.",
+  "moreAccept": "동의하고 켜기",
+  "moreLater": "나중에"
 }

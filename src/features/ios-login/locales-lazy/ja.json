@@ -52,5 +52,10 @@
   "appleExpired": "時間がかかりすぎました。\nもう一度 Apple サインインを押してください",
   "applePaused": "Apple でのサインインは休止中です。\n後でもう一度お試しください",
   "later": "今はログインできません。\n後でもう一度お試しください",
-  "appleFailed": "Apple でのサインインが未完了です。\nこの iPhone が Apple アカウントに\nサインイン済みか確認してください"
+  "appleFailed": "Apple でのサインインが未完了です。\nこの iPhone が Apple アカウントに\nサインイン済みか確認してください",
+  "moreTitle": "メッセージと受信箱も通知",
+  "moreText": "メッセージ、クラブ、大会、友だち、お知らせがスマホに通知されます。",
+  "moreEach": "種類ごとにオフにできます。",
+  "moreAccept": "同意してオンにする",
+  "moreLater": "今はしない"
 }

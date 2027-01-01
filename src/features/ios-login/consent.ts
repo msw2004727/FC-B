@@ -27,6 +27,11 @@ export class IosConsentError extends Error {
 
 let account: string | null = null;
 let status: IosConsentStatus = 'none';
+/** 最新版說明：yes＝已同意或不必問；no＝還沒回答；later＝選過「先不要」。只影響新種類的手機通知，不影響登入。 */
+export type IosConsentLatest = 'yes' | 'no' | 'later';
+let latest: IosConsentLatest = 'yes';
+/** 使用者自己從推播設定要求同意新版。 */
+let asking = false;
 /** 每換一次帳號加一號；晚到的舊結果不採用。 */
 let generation = 0;
 const listeners = new Set<() => void>();
@@ -38,6 +43,19 @@ function set(next: IosConsentStatus): void {
 
 export const getIosConsentStatus = (): IosConsentStatus => status;
 export const getIosConsentAccount = (): string | null => account;
+export const getIosConsentLatest = (): IosConsentLatest => latest;
+export const isIosLatestAsking = (): boolean => asking;
+
+/** 從推播設定打開新版說明的同意框（選過「先不要」也能再開）。 */
+export function askIosLatest(open = true): void {
+  asking = open;
+  set(status);
+}
+
+const latestOf = (reply: IosAppConsentResponse): IosConsentLatest => {
+  if (reply.latestAccepted !== false) return 'yes';
+  return reply.latestDeferred === true ? 'later' : 'no';
+};
 
 /** 確定已同意目前版本的會員代號；其他情況（含讀不到）回 null。 */
 export const confirmedIosConsentUid = (): string | null => (status === 'accepted' ? account : null);
@@ -126,7 +144,8 @@ async function check(): Promise<void> {
   try {
     const reply = await call(uid, { action: 'status' });
     if (mine !== generation) return;
-    if (reply.accepted && reply.currentVersion === IOS_CONSENT_VERSION) record(uid);
+    latest = latestOf(reply);
+    if (reply.accepted && reply.latestAccepted === true && reply.latestVersion === IOS_CONSENT_VERSION) record(uid);
     set(reply.accepted ? 'accepted' : 'required');
   } catch {
     if (mine === generation) set('unknown');
@@ -138,6 +157,8 @@ export function setIosConsentAccount(uid: string | null): void {
   if (uid === account) return;
   account = uid;
   generation += 1;
+  latest = 'yes';
+  asking = false;
   if (uid === null) set('none');
   else if (recorded(uid)) set('accepted');
   else void check();
@@ -162,8 +183,24 @@ export async function acceptIosConsent(): Promise<() => void> {
   return () => {
     if (mine !== generation) return;
     record(uid);
+    latest = 'yes';
+    asking = false;
     set('accepted');
   };
+}
+
+/** 新版說明按「先不要」。先收起畫面；沒存到只是下次再問一次。 */
+export async function deferIosLatest(): Promise<void> {
+  const uid = account;
+  const first = latest === 'no';
+  latest = 'later';
+  askIosLatest(false);
+  if (uid === null || !first) return;
+  try {
+    await call(uid, { action: 'later', version: IOS_CONSENT_VERSION });
+  } catch {
+    /* 下次打開再問 */
+  }
 }
 
 /** 撤回同意；成功後本機記錄一起清掉，之後由呼叫端登出。失敗丟 IosConsentError。 */
@@ -181,4 +218,6 @@ export function _resetIosConsentForTest(): void {
   account = null;
   generation += 1;
   status = 'none';
+  latest = 'yes';
+  asking = false;
 }

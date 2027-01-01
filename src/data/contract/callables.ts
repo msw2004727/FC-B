@@ -2448,10 +2448,16 @@ export type AccountDeletionStatusLookupResponse =
 export type IosAppConsentRequest =
   | { action: 'status' }
   | { action: 'accept'; /** /^ios-[1-9][0-9]{0,2}$/ */ version: string }
+  /** 新版說明先不要：之後不再主動詢問，原本的同意不變。version 只收最新版。 */
+  | { action: 'later'; version: string }
   | { action: 'withdraw' };
 export interface IosAppConsentResponse {
+  /** 任一版有效就是 true。 */
   accepted: boolean;
   currentVersion: string;
+  latestVersion?: string;
+  latestAccepted?: boolean;
+  latestDeferred?: boolean;
 }
 
 /**

@@ -29,7 +29,12 @@ a{color:${text}}.update-date{color:${color('--text-secondary', '#5b6577')}}`;
   for (const link of doc.querySelectorAll('a[href]')) link.setAttribute('target', '_blank');
 }
 
-export function IosNoticeReader({ onClose, onWithdraw }: { onClose: () => void; onWithdraw?: () => void }): JSX.Element {
+export function IosNoticeReader({ agreed = true, onClose, onWithdraw }: {
+  /** 已同意這一版才寫「你已同意這個版本」。 */
+  agreed?: boolean;
+  onClose: () => void;
+  onWithdraw?: () => void;
+}): JSX.Element {
   const text = useIosLoginT();
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
@@ -90,7 +95,7 @@ export function IosNoticeReader({ onClose, onWithdraw }: { onClose: () => void; 
           <section class="ios-withdraw">
             <h3>{text('withdrawTitle')}</h3>
             <p>{text('withdrawText')}</p>
-            <p class="ios-withdraw-now">{text('agreedNow')}</p>
+            {agreed && <p class="ios-withdraw-now">{text('agreedNow')}</p>}
             <button type="button" class="ios-consent-secondary" onClick={onWithdraw}>{text('withdraw')}</button>
           </section>
         )}

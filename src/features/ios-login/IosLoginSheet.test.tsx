@@ -186,7 +186,7 @@ describe('同意列', () => {
   it('點連結開全文、不改勾選；關掉回到登入框，沒有撤回', async () => {
     mount();
     fireEvent.click(button('iPhone App 補充說明'));
-    expect(document.querySelector('iframe')!.getAttribute('src')).toBe('/ios-app-notice-1');
+    expect(document.querySelector('iframe')!.getAttribute('src')).toBe('/ios-app-notice-2');
     expect(screen.queryByRole('button', { name: '撤回同意' })).toBeNull();
     fireEvent.click(document.querySelector('.ios-notice .ui-modal__close')!);
     expect(document.querySelector('iframe')).toBeNull();

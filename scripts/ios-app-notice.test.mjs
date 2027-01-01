@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -7,18 +8,20 @@ import { checkNoticeDir, findUnfinished, NOTICE_PAGES } from './check-ios-notice
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const current = read('public/ios-app-notice.html');
-const archive = read('public/ios-app-notice-1.html');
+const archive = read('public/ios-app-notice-2.html');
+const first = read('public/ios-app-notice-1.html');
 const bodyOf = (html) => /<body>([\s\S]*)<\/body>/.exec(html)[1];
 const LINK = '<a href="/ios-app-notice" style="padding:13px 0">iPhone App 補充說明</a>';
 
 describe('iPhone App 補充說明頁', () => {
-  it('現行頁與第 1 版存檔正文相同', () => {
+  it('現行頁與第 2 版存檔正文相同；第 1 版存檔保留原文', () => {
     expect(bodyOf(archive)).toBe(bodyOf(current));
     expect(bodyOf(current)).toContain('<h1>iPhone App 補充說明</h1>');
+    expect(createHash('sha256').update(bodyOf(first).replace(/\r\n/g, '\n')).digest('hex')).toBe('8f598ce70ae76c4c1b30cbc5c9b9a9d49cba1b7cad4625abbe8fd099be29c697');
     expect(bodyOf(current).match(/<h2>/g)).toHaveLength(11);
   });
 
-  it.each([['ios-app-notice', current], ['ios-app-notice-1', archive]])('%s：沒有【】標記、內部代號與註解', (_name, html) => {
+  it.each([['ios-app-notice', current], ['ios-app-notice-1', first], ['ios-app-notice-2', archive]])('%s：沒有【】標記、內部代號與註解', (_name, html) => {
     expect(html).not.toMatch(/[【】]/);
     expect(html).not.toContain('<!--');
     const text = bodyOf(html).replace(/<[^>]*>/g, ' ');
@@ -29,14 +32,16 @@ describe('iPhone App 補充說明頁', () => {
   it('現行頁可收錄並有固定網址；存檔頁不收錄', () => {
     expect(current).toContain('<link rel="canonical" href="https://toosterx.com/ios-app-notice">');
     expect(current).not.toContain('noindex');
-    expect(archive).toContain('<meta name="robots" content="noindex">');
-    expect(archive).not.toContain('rel="canonical"');
+    for (const page of [first, archive]) {
+      expect(page).toContain('<meta name="robots" content="noindex">');
+      expect(page).not.toContain('rel="canonical"');
+    }
   });
 
-  it('兩個網址（含 .html）每次向伺服器確認', () => {
+  it('三個網址（含 .html）每次向伺服器確認', () => {
     const config = read('vite.config.ts');
     const block = /\.\.\.\[('\/ios-app-notice'[^\]]*)\]\.flatMap\(\(path\) => \[([\s\S]*?)\]\),/.exec(config);
-    for (const path of ['/ios-app-notice', '/ios-app-notice.html', '/ios-app-notice-1', '/ios-app-notice-1.html']) {
+    for (const path of ['/ios-app-notice', '/ios-app-notice.html', '/ios-app-notice-1', '/ios-app-notice-1.html', '/ios-app-notice-2', '/ios-app-notice-2.html']) {
       expect(block[1]).toContain(`'${path}'`);
     }
     expect(block[2]).toContain("'  ! Cache-Control'");
@@ -64,10 +69,10 @@ describe('上線前檢查', () => {
     expect(findUnfinished('最後更新：2027 年 1 月 2 日')).toEqual([]);
   });
 
-  it('兩頁都乾淨才通過，缺檔視為失敗', () => {
+  it('三頁都乾淨才通過，缺檔視為失敗', () => {
     const dir = mkdtempSync(join(tmpdir(), 'ios-notice-'));
     try {
-      expect(checkNoticeDir(dir)).toHaveLength(2);
+      expect(checkNoticeDir(dir)).toHaveLength(3);
       for (const name of NOTICE_PAGES) writeFileSync(join(dir, name), '<p>2027 年 1 月 2 日</p>');
       expect(checkNoticeDir(dir)).toEqual([]);
       writeFileSync(join(dir, NOTICE_PAGES[1]), '<p>__DATE__</p>');

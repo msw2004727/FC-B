@@ -269,7 +269,7 @@ describe('同意', () => {
   });
   it('勾了：begin 帶版本；App 回覆後不再給票', async () => {
     await press();
-    await expect(w.fcbIosLogin!.begin()).resolves.toMatchObject({ ok: true, consentVersion: 'ios-1' });
+    await expect(w.fcbIosLogin!.begin()).resolves.toMatchObject({ ok: true, consentVersion: 'ios-2' });
     await reply(0, { ok: false, code: 'L09' });
     await expect(w.fcbIosLogin!.begin()).resolves.toMatchObject({ ok: false });
   });

@@ -8,7 +8,7 @@ vi.mock('@/data/firebase', () => ({ getFirebase: async () => ({ auth: { currentU
 const A = `U${'a'.repeat(32)}`;
 const B = `U${'b'.repeat(32)}`;
 const KEY = 'toosterx:auth:ios-consent';
-const yes = { accepted: true, currentVersion: 'ios-1' };
+const yes = { accepted: true, currentVersion: 'ios-1', latestVersion: 'ios-2', latestAccepted: true, latestDeferred: false };
 const no = { accepted: false, currentVersion: 'ios-1' };
 const serverError = (message: string, code = 'functions/failed-precondition') => Object.assign(new Error(message), { code });
 
@@ -52,7 +52,7 @@ describe('查詢', () => {
     await login(A);
     expect(h.call).toHaveBeenCalledWith('iosAppConsent', { action: 'status' }, expect.anything());
     expect(c.confirmedIosConsentUid()).toBe(A);
-    expect(stored()).toEqual({ uid: A, version: 'ios-1' });
+    expect(stored()).toEqual({ uid: A, version: 'ios-2' });
     await login(null);
     h.call.mockClear();
     await login(A);
@@ -66,8 +66,8 @@ describe('查詢', () => {
     expect(stored()).toBeNull();
   });
   it.each([
-    ['別人的記錄', { uid: B, version: 'ios-1' }],
-    ['舊版本的記錄', { uid: A, version: 'ios-0' }],
+    ['別人的記錄', { uid: B, version: 'ios-2' }],
+    ['舊版本的記錄', { uid: A, version: 'ios-1' }],
     ['壞掉的記錄', 'x'],
   ])('%s：不採用，照樣查', async (_label, value) => {
     localStorage.setItem(KEY, typeof value === 'string' ? value : JSON.stringify(value));
@@ -170,11 +170,11 @@ describe('同意與撤回', () => {
     await login(A);
     h.call.mockResolvedValueOnce(yes);
     const apply = await c.acceptIosConsent();
-    expect(h.call).toHaveBeenLastCalledWith('iosAppConsent', { action: 'accept', version: 'ios-1' }, expect.anything());
+    expect(h.call).toHaveBeenLastCalledWith('iosAppConsent', { action: 'accept', version: 'ios-2' }, expect.anything());
     expect(c.confirmedIosConsentUid()).toBeNull();
     apply();
     expect(c.confirmedIosConsentUid()).toBe(A);
-    expect(stored()).toEqual({ uid: A, version: 'ios-1' });
+    expect(stored()).toEqual({ uid: A, version: 'ios-2' });
   });
   it.each([
     ['TRY_LATER', 'later'],
@@ -214,5 +214,52 @@ describe('同意與撤回', () => {
     await expect(c.withdrawIosConsent()).rejects.toMatchObject({ kind: 'later' });
     expect(c.confirmedIosConsentUid()).toBe(A);
     expect(stored()).not.toBeNull();
+  });
+});
+
+describe('新版說明', () => {
+  const old = { accepted: true, currentVersion: 'ios-1', latestVersion: 'ios-2', latestAccepted: false, latestDeferred: false };
+  it('只同意舊版：照樣算已同意，但還要問新版，也不寫本機記錄', async () => {
+    h.call.mockResolvedValue(old);
+    await login(A);
+    expect(c.confirmedIosConsentUid()).toBe(A);
+    expect(c.getIosConsentLatest()).toBe('no');
+    expect(stored()).toBeNull();
+  });
+  it('選過先不要：不再主動問', async () => {
+    h.call.mockResolvedValue({ ...old, latestDeferred: true });
+    await login(A);
+    expect(c.getIosConsentLatest()).toBe('later');
+  });
+  it('後端還是舊的（沒有新版欄位）：不問', async () => {
+    h.call.mockResolvedValue({ accepted: true, currentVersion: 'ios-1' });
+    await login(A);
+    expect(c.confirmedIosConsentUid()).toBe(A);
+    expect(c.getIosConsentLatest()).toBe('yes');
+    expect(stored()).toBeNull();
+  });
+  it('先不要：記在帳號上一次，不影響登入；存不到也不報錯', async () => {
+    h.call.mockResolvedValue(old);
+    await login(A);
+    h.call.mockClear();
+    h.call.mockRejectedValueOnce(serverError('TRY_LATER'));
+    await c.deferIosLatest();
+    expect(h.call).toHaveBeenCalledWith('iosAppConsent', { action: 'later', version: 'ios-2' }, expect.anything());
+    expect(c.getIosConsentLatest()).toBe('later');
+    expect(c.confirmedIosConsentUid()).toBe(A);
+    c.askIosLatest();
+    await c.deferIosLatest();
+    expect(c.isIosLatestAsking()).toBe(false);
+    expect(h.call).toHaveBeenCalledTimes(1);
+  });
+  it('同意後不再問；換帳號不留給下一位', async () => {
+    h.call.mockResolvedValue(old);
+    await login(A);
+    c.askIosLatest();
+    (await c.acceptIosConsent())();
+    expect([c.getIosConsentLatest(), c.isIosLatestAsking()]).toEqual(['yes', false]);
+    c.askIosLatest();
+    await login(B);
+    expect([c.getIosConsentLatest(), c.isIosLatestAsking()]).toEqual(['no', false]);
   });
 });

@@ -83,7 +83,7 @@ const COMMON_HEADERS = [
     '  Cache-Control: public, max-age=86400',
   ]),
   // iPhone App 補充說明（現行版與第 1 版存檔）：內容更新要立即看得到，每次向伺服器確認，不照上面的政策頁快取一天。
-  ...['/ios-app-notice', '/ios-app-notice.html', '/ios-app-notice-1', '/ios-app-notice-1.html'].flatMap((path) => [
+  ...['/ios-app-notice', '/ios-app-notice.html', '/ios-app-notice-1', '/ios-app-notice-1.html', '/ios-app-notice-2', '/ios-app-notice-2.html'].flatMap((path) => [
     path,
     '  ! Cache-Control',
     '  Cache-Control: no-cache',

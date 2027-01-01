@@ -52,5 +52,10 @@
   "appleExpired": "That took too long. \nTap Apple sign-in again.",
   "applePaused": "Apple sign-in is paused. \nPlease try again later.",
   "later": "Can’t sign in now. Please try again later.",
-  "appleFailed": "Apple sign-in didn’t finish. \nCheck that this iPhone is signed in \nto an Apple Account."
+  "appleFailed": "Apple sign-in didn’t finish. \nCheck that this iPhone is signed in \nto an Apple Account.",
+  "moreTitle": "Chats and inbox can now alert you",
+  "moreText": "Chats, clubs, tournaments, friends and announcements can alert your phone.",
+  "moreEach": "You can turn each type off.",
+  "moreAccept": "Agree and turn on",
+  "moreLater": "Not now"
 }

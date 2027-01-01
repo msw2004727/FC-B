@@ -6,16 +6,19 @@ import { useLocation } from 'preact-iso';
 import { useEffect, useLayoutEffect, useState } from 'preact/hooks';
 
 import {
-  getIosConsentAccount, getIosConsentStatus, retryIosConsent, setIosConsentAccount, subscribeIosConsent,
+  askIosLatest, deferIosLatest, getIosConsentAccount, getIosConsentLatest, getIosConsentStatus, isIosLatestAsking, retryIosConsent, setIosConsentAccount, subscribeIosConsent,
 } from './consent';
 import { IosConsentAsk, IosConsentDecline } from './IosConsentDialogs';
+import { IosLatestGate } from './IosLatestGate';
 import { IosNoticeReader } from './IosNoticeReader';
 
 const EXEMPT = new Set([
   '/account/delete', '/account-deletion', '/privacy', '/privacy-next', '/terms', '/terms-next',
-  '/ios-app-notice', '/ios-app-notice-1',
+  '/ios-app-notice', '/ios-app-notice-1', '/ios-app-notice-2',
 ]);
-const NOTICE_LINKS = new Set(['/ios-app-notice', '/ios-app-notice-1']);
+/** 主動問新版說明的頁面；填表、報名、登入途中不跳。 */
+const CALM = new Set(['/', '/inbox', '/profile']);
+const NOTICE_LINKS = new Set(['/ios-app-notice', '/ios-app-notice-1', '/ios-app-notice-2']);
 
 const trimPath = (path: string): string => path.replace(/\.html$/, '').replace(/(.)\/+$/, '$1');
 
@@ -25,6 +28,8 @@ export function IosConsentGate({ uid }: { uid: string | null }): JSX.Element | n
   const [reading, setReading] = useState(false);
   const [declined, setDeclined] = useState(false);
   const [withdrawing, setWithdrawing] = useState(false);
+  /** 返回鍵收起新版詢問：這次打開 App 不再主動跳。 */
+  const [closed, setClosed] = useState(false);
 
   useLayoutEffect(() => subscribeIosConsent(() => setTick((n) => n + 1)), []);
   useLayoutEffect(() => {
@@ -32,6 +37,7 @@ export function IosConsentGate({ uid }: { uid: string | null }): JSX.Element | n
     setReading(false);
     setDeclined(false);
     setWithdrawing(false);
+    setClosed(false);
   }, [uid]);
   // 讀不到狀態時不擋瀏覽；換頁、恢復連線、回到前景再問一次
   useEffect(() => retryIosConsent(), [path]);
@@ -88,6 +94,17 @@ export function IosConsentGate({ uid }: { uid: string | null }): JSX.Element | n
     box = declined
       ? <IosConsentDecline key="decline" uid={uid} withdraw={false} onBack={() => setDeclined(false)} onDelete={remove} />
       : <IosConsentAsk key="ask" onRead={() => setReading(true)} onDecline={() => setDeclined(true)} />;
+  } else if (!blocked && status === 'accepted' && current && (isIosLatestAsking()
+    || (!closed && getIosConsentLatest() === 'no' && CALM.has(trimPath(path))))) {
+    box = (
+      <IosLatestGate
+        key="latest"
+        uid={uid}
+        onRead={() => setReading(true)}
+        onLater={() => { void deferIosLatest(); }}
+        onClose={() => { setClosed(true); askIosLatest(false); }}
+      />
+    );
   }
 
   return (
@@ -95,6 +112,7 @@ export function IosConsentGate({ uid }: { uid: string | null }): JSX.Element | n
       {box}
       {reading && (
         <IosNoticeReader
+          agreed={getIosConsentLatest() === 'yes'}
           onClose={() => setReading(false)}
           onWithdraw={status === 'accepted' ? () => { setReading(false); setWithdrawing(true); } : undefined}
         />

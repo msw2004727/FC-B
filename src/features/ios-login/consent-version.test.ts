@@ -9,7 +9,7 @@ const number = IOS_CONSENT_VERSION.slice('ios-'.length);
 
 describe('版本一致', () => {
   it('版本格式與存檔網址', () => {
-    expect(IOS_CONSENT_VERSION).toBe('ios-1');
+    expect(IOS_CONSENT_VERSION).toBe('ios-2');
     expect(IOS_NOTICE_PATH).toBe(`/ios-app-notice-${number}`);
   });
   // 存檔頁由靜態頁那張卡加入；併進來後這一項就會執行。

@@ -180,11 +180,11 @@ function hasUsageEvent(key) {
 }
 
 describe('page-tally-html', () => {
-  it('public 有 46 個內容頁，排除 assets/404.html，且原始檔不含 page-tally', async () => {
+  it('public 有 47 個內容頁，排除 assets/404.html，且原始檔不含 page-tally', async () => {
     const { listContentPages, injectPageTally, PAGE_TALLY_TAG } = await loadHtmlHelpers();
     const pages = listContentPages(PUBLIC_DIR);
 
-    expect(pages).toHaveLength(46);
+    expect(pages).toHaveLength(47);
     expect(pages).not.toContain('assets/404.html');
     expect(pages).toEqual([...pages].sort());
     expect(pages.every((rel) => !rel.includes('\\'))).toBe(true);
@@ -296,10 +296,10 @@ describe('page-tally-html', () => {
     expect(staging.beacons[0].url).toBe(endpoint + 'Stg');
   });
 
-  it('46 個頁面的 .html、去掉 .html、index.html 轉目錄路徑都分類正確且在目錄內', async () => {
+  it('47 個頁面的 .html、去掉 .html、index.html 轉目錄路徑都分類正確且在目錄內', async () => {
     const { listContentPages } = await loadHtmlHelpers();
     const pages = listContentPages(PUBLIC_DIR);
-    expect(pages).toHaveLength(46);
+    expect(pages).toHaveLength(47);
 
     for (const rel of pages) {
       for (const pathname of pathsForPage(rel)) {
