@@ -86,5 +86,5 @@ export function DailyAppPrompt(): JSX.Element | null {
     return stop;
   }, [uid, authPending, sportPromptDue]);
 
-  return Modal ? <Modal open onClose={() => setModal(null)} /> : null;
+  return Modal ? <Modal open daily onClose={() => setModal(null)} /> : null;
 }

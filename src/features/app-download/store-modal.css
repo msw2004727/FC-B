@@ -105,3 +105,157 @@
   .ui-modal.store-modal .ui-modal__panel { animation: none; }
   .store-modal__btn { transition: none; }
 }
+
+/* 每日提示專用，四邊燈距依卡片尺寸均分。 */
+.ui-modal.store-modal.store-marquee {
+  --face: #fffaf0;
+  --ink: #35281e;
+  --accent: #995017;
+  --edge: #caa06a;
+  --lamp: #e3ab61;
+  padding: 36px 0 60px;
+  overflow: auto;
+  align-items: safe center;
+}
+[data-theme="dark"] .ui-modal.store-marquee {
+  --face: #262120;
+  --ink: #fff9ef;
+  --accent: #ffcf83;
+  --edge: #966a3d;
+  --lamp: #ffcc7e;
+}
+.ui-modal.store-modal.store-marquee .ui-modal__panel {
+  width: min(92vw, 362px);
+  max-width: 100%;
+  max-height: none;
+  flex: none;
+  overflow: visible;
+  border: 1px solid var(--edge);
+  background: var(--face);
+  box-shadow: 0 14px 36px -16px #18233b55;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.store-marquee__trim {
+  position: absolute;
+  pointer-events: none;
+  inset: 15px;
+  border: 1px solid color-mix(in srgb, var(--edge) 55%, transparent);
+  border-radius: 12px;
+}
+/* 整條圓角路徑等分 48 格。兩個亮點相隔 24 格，半圈即回到同一畫面。 */
+.store-marquee__lights {
+  position: absolute;
+  inset: 8px;
+  width: calc(100% - 16px);
+  height: calc(100% - 16px);
+  overflow: visible;
+  pointer-events: none;
+  fill: none;
+  stroke-linecap: round;
+  stroke: var(--lamp);
+  stroke-width: 4;
+  stroke-dasharray: 0 1;
+  filter: drop-shadow(0 0 2px #f6962a77);
+}
+.store-marquee__runner {
+  stroke: #fffbd5;
+  stroke-width: 7;
+  stroke-dasharray: 0 24;
+  filter: drop-shadow(0 0 1px #ff8a00) drop-shadow(0 0 4px #ff9600);
+}
+@keyframes store-lights {
+  to { stroke-dashoffset: -24; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .store-marquee__runner { animation: store-lights 3s steps(24, end) infinite; }
+}
+.ui-modal.store-marquee .ui-modal__header { padding: 36px 25px 0; }
+.ui-modal.store-marquee .ui-modal__title {
+  margin: auto;
+  white-space: normal;
+  text-wrap: balance;
+  color: var(--accent);
+  font-size: clamp(16px, 5.1vw, 20px);
+  line-height: 1.4;
+  font-weight: 800;
+}
+.ui-modal.store-marquee:is(.is-zh-TW, .is-zh-CN) .ui-modal__title {
+  font-size: clamp(18px, 6.6vw, 27px);
+  max-width: none;
+  letter-spacing: .045em;
+}
+.ui-modal.store-marquee .ui-modal__title .ui-text { white-space: pre-line; }
+.ui-modal.store-marquee.is-ja .store-marquee__copy small { font-size: .58em; letter-spacing: 0; }
+.ui-modal.store-marquee .ui-modal__title::first-line { color: var(--ink); }
+.ui-modal.store-marquee .ui-modal__body { padding: 20px 24px 38px; }
+/* 兩店共用等大的點擊區，原始徽章各自等比置中。 */
+.store-marquee .store-modal__btns {
+  --h: min(10.8vw, 43px);
+  --gap: min(3vw, 12px);
+  gap: var(--gap);
+  flex-wrap: nowrap;
+}
+.store-marquee .store-modal__btn {
+  width: calc((100% - var(--gap)) / 2);
+  height: max(44px, calc(var(--h) + 4px));
+  display: grid;
+  place-items: center;
+  background: #000;
+  border-radius: 9px;
+  box-shadow: none;
+  overflow: hidden;
+}
+.store-marquee .store-modal__btn.is-google { background: #060708; }
+.store-marquee .store-modal__btn.is-labelled {
+  display: flex;
+  align-items: center;
+  padding-left: calc(var(--h) * .24);
+  gap: calc(var(--h) * .14);
+  text-align: left;
+  font: 600 calc(var(--h) * .39)/1.1 Arial, "Microsoft JhengHei", sans-serif;
+  white-space: nowrap;
+  color: white;
+}
+.store-marquee__icon {
+  position: relative;
+  flex: none;
+  width: calc(var(--h) * .62);
+  height: calc(var(--h) * .72);
+  overflow: hidden;
+}
+.store-marquee .is-labelled.is-apple img {
+  position: absolute;
+  left: -36%;
+  top: 50%;
+  transform: translateY(-50%) scale(1.18);
+  transform-origin: left;
+}
+.store-marquee .is-labelled.is-google img {
+  left: -36%;
+  transform: translateY(-50%);
+  top: 50%;
+}
+.store-marquee__copy small {
+  display: block;
+  font-size: .65em;
+  line-height: 1.2;
+  letter-spacing: .065em;
+  margin-top: .16em;
+}
+.ui-modal.store-marquee .ui-modal__close {
+  top: auto;
+  right: calc(50% - 22px);
+  bottom: -58px;
+  border: 1px solid #ffffff94;
+  border-radius: 50%;
+  color: #263141;
+  background: #ffffffcf;
+}
+[data-theme="dark"] .ui-modal.store-marquee .ui-modal__close {
+  background: #262120cf;
+  border-color: #ffffff54;
+  color: white;
+}
+.ui-modal.store-marquee .ui-modal__close:hover { border-color: var(--edge); }
+.ui-modal.store-marquee .ui-modal__close svg { width: 22px; height: 22px; }

@@ -45,7 +45,8 @@ it('訪客延後看到商店，關閉後同日回首頁不重複，台北跨日�
   await tick(1400);
   expect(modal()).toBeNull();
   await tick(200);
-  expect(modal()).toBeTruthy();
+  expect(modal()?.classList.contains('store-marquee')).toBe(true);
+  expect(modal()?.querySelector('.ui-modal__title')?.textContent).toBe('熱門活動不漏接\n搶先報名快一步！');
   expect(promptedToday()).toBe(true);
   fireEvent.click(document.querySelector('.store-modal .modal-close')!);
   expect(modal()).toBeNull();

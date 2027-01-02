@@ -1,5 +1,5 @@
 // 「下載 App」彈窗（首頁左下光球、側邊選單「下載APP」、「我的」推播共用；站長 2026-12-28）。由 use-store-modal 延後載入。
-// 兩顆按鈕是 Apple／Google 官方下載徽章原圖：兩家規範都不准拿商城圖示自製按鈕，也不准改色、改字、裁切徽章。
+// 手動入口使用官方徽章原圖，每日提示另用對齊的雙行文字。
 import './store-modal.css';
 import type { JSX } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
@@ -27,7 +27,7 @@ import googleTh from './badges/googleplay-th.png';
 import googleVi from './badges/googleplay-vi.png';
 import googleZh from './badges/googleplay-zh-tw.png';
 
-// 字典七語一起進本分塊（每語三句，拆檔不划算）；徽章圖只下載目前語言的兩張。简体不在語言選單，沿用繁中徽章。
+// 字典七語一起進本分塊（每語五句，拆檔不划算）；徽章圖只下載目前語言的兩張。简体不在語言選單，沿用繁中徽章。
 const BY_LOCALE: Record<Locale, { text: typeof zhTW; apple: string; google: string }> = {
   'zh-TW': { text: zhTW, apple: appleZh, google: googleZh },
   'zh-CN': { text: zhCN, apple: appleZh, google: googleZh },
@@ -38,7 +38,7 @@ const BY_LOCALE: Record<Locale, { text: typeof zhTW; apple: string; google: stri
   vi: { text: vi, apple: appleVi, google: googleVi },
 };
 
-export function StoreModal({ open, onClose }: { open: boolean; onClose: () => void }): JSX.Element {
+export function StoreModal({ open, onClose, daily = false }: { open: boolean; daily?: boolean; onClose: () => void }): JSX.Element {
   useT(); // 切換語系時重畫
   const locale = getCurrentLocale();
   const { text, apple, google } = BY_LOCALE[locale] ?? BY_LOCALE['zh-TW'];
@@ -48,13 +48,32 @@ export function StoreModal({ open, onClose }: { open: boolean; onClose: () => vo
     if (open) btns.current?.closest<HTMLElement>('.ui-modal__panel')?.focus({ preventScroll: true });
   }, [open]);
   return (
-    <Modal open={open} title={text.title} class="store-modal" onClose={onClose}>
-      <div class={`store-modal__btns is-${locale}`} ref={btns}>
-        <button type="button" class="store-modal__btn is-apple" onClick={() => openStore(APP_STORE_URL)}>
-          <img src={apple} alt={text.appStore} />
+    <Modal open={open} title={daily ? text.dailyTitle : text.title} class={daily ? `store-modal store-marquee is-${locale}` : 'store-modal'} onClose={onClose}>
+      {daily && (
+        <>
+          <div class="store-marquee__trim" aria-hidden="true" />
+          <svg class="store-marquee__lights" aria-hidden="true" focusable="false">
+            <rect width="100%" height="100%" rx="15" pathLength="48" />
+            <rect class="store-marquee__runner" width="100%" height="100%" rx="15" pathLength="48" />
+          </svg>
+        </>
+      )}
+      <div class={`store-modal__btns${daily ? '' : ' is-' + locale}`} ref={btns}>
+        <button type="button" class={`store-modal__btn is-apple${daily ? ' is-labelled' : ''}`} onClick={() => openStore(APP_STORE_URL)}>
+          {daily ? (
+            <>
+              <span class="store-marquee__icon"><img src={appleZh} alt="" /></span>
+              <span class="store-marquee__copy">App Store<small>{text.downloadNow}</small></span>
+            </>
+          ) : <img src={apple} alt={text.appStore} />}
         </button>
-        <button type="button" class="store-modal__btn is-google" onClick={() => openStore(GOOGLE_PLAY_URL)}>
-          <img src={google} alt={text.googlePlay} />
+        <button type="button" class={`store-modal__btn is-google${daily ? ' is-labelled' : ''}`} onClick={() => openStore(GOOGLE_PLAY_URL)}>
+          {daily ? (
+            <>
+              <span class="store-marquee__icon"><img src={googleZh} alt="" /></span>
+              <span class="store-marquee__copy">Google Play<small>{text.downloadNow}</small></span>
+            </>
+          ) : <img src={google} alt={text.googlePlay} />}
         </button>
       </div>
     </Modal>

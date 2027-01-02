@@ -36,6 +36,23 @@ describe('StoreModal', () => {
     expect(srcs[1]).toContain(`googleplay-${badge}`);
   });
 
+  it.each(LOCALES)('%s：每日提示使用招牌，手動開啟沿用簡潔版', async (locale) => {
+    await setLocale(locale);
+    const dict = JSON.parse(readFileSync(`src/features/app-download/locales-lazy/${locale}.json`, 'utf8'));
+    const r = render(<StoreModal open daily onClose={vi.fn()} />);
+    expect(document.querySelector('.store-marquee .ui-modal__title')?.textContent).toBe(dict.dailyTitle);
+    expect(document.querySelectorAll('.store-marquee .store-modal__btn')).toHaveLength(2);
+    expect(dict.dailyTitle.split('\n')).toHaveLength(2);
+    expect(dict.dailyTitle).not.toMatch(/[,，、]/);
+    if (locale === 'zh-TW') {
+      expect([...document.querySelectorAll('.store-marquee__copy small')].map(el => el.textContent)).toEqual(['立即下載', '立即下載']);
+    }
+    expect([...document.querySelectorAll('.store-marquee__copy small')].map(el => el.textContent)).toEqual([dict.downloadNow, dict.downloadNow]);
+    r.rerender(<StoreModal open onClose={vi.fn()} />);
+    expect(document.querySelector('.store-marquee')).toBeNull();
+    expect(document.querySelector('.store-modal .ui-modal__title')?.textContent).toBe(dict.title);
+  });
+
   it('樣式：不用 :has()，毛玻璃有 -webkit- 前綴與不支援時的底色', () => {
     const css = readFileSync('src/features/app-download/store-modal.css', 'utf8');
     expect(css).not.toContain(':has(');
