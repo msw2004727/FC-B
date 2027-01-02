@@ -864,6 +864,18 @@ describe('EventFormModal（1D）', () => {
   });
 
   // 測試同步更新：照 A（2B-2）。
+  it.each([true, false])('編輯 APP 專屬開關，原值 %s，送出切換後的值', async appOnly => {
+    renderForm({ mode: 'edit', existing: { ...EXISTING, appOnly } });
+    const box = element<HTMLInputElement>('#ce-app-only');
+    expect(box.disabled).toBe(false);
+    expect(box.checked).toBe(appOnly);
+    await act(async () => { fireEvent.click(box); });
+    expect(box.checked).toBe(!appOnly);
+    await submit();
+    await waitFor(() => expect(eventCreateMod.updateEventBasics).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(eventCreateMod.updateEventBasics).mock.calls[0]?.[1].appOnly).toBe(!appOnly);
+  });
+
   it('編輯預填既有值、不傳 preserve，送出中顯示儲存中', async () => {
     const update = deferred<Awaited<ReturnType<typeof eventCreateMod.updateEventBasics>>>();
     vi.mocked(eventCreateMod.updateEventBasics).mockReturnValue(update.promise);

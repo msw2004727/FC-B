@@ -665,6 +665,9 @@ export function EventFormModal({
         }),
         // 照 A _buildEventLocationPayload('ce', location)：功能未開時 mapPickerEnabled=false，8 個地圖欄位都不寫。
         ...locationValue,
+        // 建立及一般活動沿用缺省欄位；編輯時明確送出關閉動作。
+        ...(current.mode === 'edit' && current.existing?.appOnly === true && stateForSubmit.appOnly === false
+          ? { appOnly: false } : {}),
         // A 建立時一律寫 ISO 字串；既有資料若是 Timestamp 也轉成 ISO 字串，避免寫回物件改變型別。
         mapLocationUpdatedAt: toIsoOrNull(locationValue.mapLocationUpdatedAt),
       };
