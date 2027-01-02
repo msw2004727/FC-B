@@ -16,7 +16,7 @@ import { sportText } from '../../data/sport-name';
 import { SPORTS, eventSportTag, sportSymbol } from '../../data/sports';
 import { timelineBarStyle } from '../../data/timeline-capacity-bar';
 import type { EventDoc, RegistrationDoc } from '../../data/types';
-import { getViewerEventRegState } from '../../data/viewer-reg-state';
+import { getViewerEventRegState, hasOwnedBooking } from '../../data/viewer-reg-state';
 import { CapacityTag } from './CapacityTag';
 import { useListThumb } from './use-list-thumb';
 import './signup-a11y.css'; // 計量條讀屏人數用 .fcb-sr-only
@@ -120,7 +120,7 @@ export function TimelineEventCard({
   onToggleFavorite,
 }: TimelineEventCardProps): JSX.Element {
   const t = useT();
-  const locked = maskAppOnly(event);
+  const locked = maskAppOnly(event) && !hasOwnedBooking(event, viewerUid, viewerRegistrations);
   const { show, modal } = useStoreModal(true);
   const select = () => locked ? show() : onSelect(event);
   const [showPending, setShowPending] = useState(false);

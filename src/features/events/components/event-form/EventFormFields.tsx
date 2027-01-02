@@ -59,6 +59,7 @@ export interface EventFormFieldsProps {
   titleLimit: number;
   canToggleRegion: boolean;
   /** 課程連動活動的名額由課程管理，不顯示已有人數。 */
+  appOnlyReadOnly?: boolean;
   hidePreset?: boolean;
   /** 編輯時：這場活動的團隊預留釋出時數「沒改過」會是多少（只用來算進階功能設了幾項）。 */
   releaseHoursBaseline?: number;
@@ -1362,7 +1363,7 @@ export function EventFormFields(props: EventFormFieldsProps): JSX.Element {
       </EventFormOpenCards>
       <EventFormAddons
         {...props.addons}
-        editing={props.mode === 'edit'}
+        appOnlyReadOnly={props.appOnlyReadOnly}
         onInfo={(key) => setActiveInfoKey(key)}
         regOpenRow={regOpenBlock}
         ageRow={ageBlock}

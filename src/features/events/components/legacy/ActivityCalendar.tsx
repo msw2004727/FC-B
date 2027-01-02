@@ -4,7 +4,7 @@ import type { JSX } from 'preact';
 import { useEffect, useMemo } from 'preact/hooks';
 import type { LegacyEventDoc } from './TimelineEventCard';
 import type { RegistrationDoc } from '../../data/types';
-import { getViewerEventRegState } from '../../data/viewer-reg-state';
+import { getViewerEventRegState, hasOwnedBooking } from '../../data/viewer-reg-state';
 import { sportText } from '../../data/sport-name';
 import {
   WEEK_DAY_NAMES,
@@ -40,7 +40,7 @@ export function CalendarEventCell({
   event: LegacyEventDoc;
 }): JSX.Element {
   const t = useT();
-  const locked = maskAppOnly(event);
+  const locked = maskAppOnly(event) && !hasOwnedBooking(event, viewerUid, viewerRegistrations);
   const state = getViewerEventRegState(event, viewerUid, viewerRegistrations);
   const presentation = calendarEventPresentation(event, state, Date.now());
   return (
@@ -96,7 +96,7 @@ export default function ActivityCalendar(props: ActivityCalendarProps): JSX.Elem
     }
     const id = event.target.closest<HTMLElement>('.evt-cal-event[data-id]')?.dataset.id;
     const selected = id ? events.find((item) => item.id === id) : undefined;
-    if (selected && maskAppOnly(selected)) show();
+    if (selected && maskAppOnly(selected) && !hasOwnedBooking(selected, viewerUid, viewerRegistrations)) show();
     else if (selected) onSelectEvent(selected);
   }
 

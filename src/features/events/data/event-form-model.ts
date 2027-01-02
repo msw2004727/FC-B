@@ -735,7 +735,7 @@ export function toCreateEventForm(
     creatorTeamNames,
     genderRestrictionEnabled: state.genderRestrictionEnabled,
     allowedGender: state.genderRestrictionEnabled ? state.allowedGender : '',
-    ...(state.appOnly ? { appOnly: true } : {}),
+    appOnly: state.appOnly === true,
     privateEvent: state.privateEvent,
     teamSplit,
     socialLinksEnabled: state.socialLinksEnabled && socialLinks.length > 0,

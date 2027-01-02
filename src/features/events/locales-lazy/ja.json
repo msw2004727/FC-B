@@ -1,7 +1,7 @@
 {
   "form": {
     "appOnly": "アプリ限定イベント",
-    "appOnlyDesc": "ToosterX アプリでのみ申込可能。作成後は変更できません。",
+    "appOnlyDesc": "申込はToosterXアプリ限定です。申込済みの方は引き続きキャンセルできます。",
     "last": "前回と同じ",
     "change": "変更",
     "title": { "auto": "曜日・場所・競技から自動入力。変更もできます", "multi": "各日の曜日が付きます" },

@@ -40,6 +40,15 @@ it.each(['ios', 'android', 'web'])('%s 清單入口與雙端辨識', async platf
   }
 });
 
+it.each(['confirmed', 'waitlisted'] as const)('APP 專屬網頁 %s 可從列表進入取消', status => {
+  const select = vi.fn();
+  const r = render(<TimelineEventCard event={event} viewerUid="mine" viewerRoleLevel={0}
+    viewerRegistrations={[{ userId: 'mine', eventId: event.id, status }]} isPending={false}
+    isFavorited={false} onSelect={select} onToggleFavorite={vi.fn()} />);
+  fireEvent.click(r.container.querySelector('.tl-event-row')!);
+  expect(select).toHaveBeenCalledWith(event);
+});
+
 it('分享網址彈窗關閉後仍有遮罩，可再開啟', async () => {
   const r = render(<AppOnlyDetail event={event} goBack={vi.fn()} />);
   await waitFor(() => expect(document.querySelector('.store-marquee')).toBeTruthy());

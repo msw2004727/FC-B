@@ -59,6 +59,13 @@ function hasMatchingUid(list: unknown, uid: string): boolean {
  * - 有效狀態 = 非 cancelled／removed。
  * - 報名紀錄 eventId 需等於活動 public id（R-ID-009）。
  */
+export function hasOwnedBooking(event: EventWithNameLists, viewerUid: string | null, rows: readonly RegistrationDoc[]): boolean {
+  const uid = normalizeUid(viewerUid);
+  const id = normalizeUid(event.id);
+  return !!uid && !!id && (getViewerEventRegState(event, uid, rows).signedUp
+    || rows.some(row => normalizeUid(row.eventId) === id && isActiveReg(row) && isMine(row as RegistrationWithExtras, uid)));
+}
+
 export function getViewerEventRegState(
   event: EventWithNameLists,
   viewerUid: string | null,

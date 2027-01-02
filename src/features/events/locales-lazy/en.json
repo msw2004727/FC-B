@@ -1,7 +1,7 @@
 {
   "form": {
     "appOnly": "App-only event",
-    "appOnlyDesc": "Sign up in the ToosterX app only. This setting is final once created.",
+    "appOnlyDesc": "Sign up in the ToosterX app only. Existing registrations can still be cancelled.",
     "last": "Same as last time",
     "change": "Change",
     "title": { "auto": "Auto-filled from day, place and sport. Editable.", "multi": "Each date adds its own weekday" },

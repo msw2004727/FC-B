@@ -196,6 +196,23 @@ describe('審查帳號示範活動：報名鈕走到 Callable 送出（不 mock 
     expect(cancelled[0].reason).toBe('user_cancel');
   });
 
+  it.each(['confirmed', 'waitlisted'] as const)('APP 專屬網頁可取消 %s，不能新增報名', async status => {
+    mocks.detail.mockResolvedValue({ ...demoDetail, event: { ...demoDetail.event, appOnly: true } });
+    const row = { ...reviewerSelf, status };
+    mocks.history.mockResolvedValue([row]);
+    mocks.registrations.mockResolvedValue([row]);
+    const cancel = vi.fn(() => ({ deduplicated: false, event: { current: 0, waitlist: 0, status: 'open', max: 10 } }));
+    registerMock('cancelRegistration', cancel as never);
+    render(<LocationProvider><EventDetailPage id={REVIEWER_DEMO_EVENT_ID} /></LocationProvider>);
+    const button = await screen.findByRole('button', { name: status === 'confirmed' ? '取消報名' : '取消候補' });
+    expect(document.querySelector('[data-app-only-detail]')).not.toBeNull();
+    expect(screen.queryByRole('button', { name: '立即報名' })).toBeNull();
+    fireEvent.click(button);
+    if (status === 'confirmed') fireEvent.click(await screen.findByRole('button', { name: '確定取消' }));
+    else await waitFor(() => expect(mocks.confirm).toHaveBeenCalled());
+    await waitFor(() => expect(cancel).toHaveBeenCalledTimes(1));
+  });
+
   it('示範活動也顯示「幫夥伴報名」（比照一般會員，§3.2002）', async () => {
     render(<LocationProvider><EventDetailPage id={REVIEWER_DEMO_EVENT_ID} /></LocationProvider>);
     await screen.findByRole('button', { name: '立即報名' });

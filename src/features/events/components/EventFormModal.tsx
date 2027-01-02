@@ -143,6 +143,7 @@ function toEventForEdit(doc: EventDoc, fallbackId: string): EventForEdit {
     captainUid: doc.captainUid,
     delegateUids: doc.delegateUids,
     privateEvent: doc.privateEvent,
+    appOnly: doc.appOnly === true,
     status,
     current: typeof ext.current === 'number' ? ext.current : 0,
     waitlist: typeof ext.waitlist === 'number' ? ext.waitlist : 0,
@@ -934,6 +935,7 @@ export function EventFormModal({
             heldText={held && held.session === sessionRef.current && held.text === formState[held.field] ? held : null}
             titleLimit={EVENT_TITLE_LIMIT}
             canToggleRegion={canToggleRegion}
+            appOnlyReadOnly={mode === 'edit' && (!canUseAddons || isCourseLinkedLifecycleLocked(existing))}
             hidePreset={mode === 'edit' && isCourseLinkedLifecycleLocked(existing)}
             releaseHoursBaseline={mode === 'edit' && existing ? releaseHoursBaselineOf(existing, isoMs(toIsoOrNull(existing.createdAt))) : undefined}
             // 新建沒上傳就先看到預設封面；存檔時由資料層寫入同一張的網址。

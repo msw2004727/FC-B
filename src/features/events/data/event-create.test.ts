@@ -1039,6 +1039,15 @@ describe('buildEditEventUpdates', () => {
     });
   }
 
+  it('APP 專屬可雙向切換，未改動或無權限時不覆寫', () => {
+    const run = (before: boolean, after: boolean, ctx = buildCtx({ role: 'admin' })) =>
+      buildEditEventUpdates({ ...existing(), appOnly: before }, editForm({ appOnly: after }), ctx).updates;
+    expect(run(false, true).appOnly).toBe(true);
+    expect(run(true, false).appOnly).toBe(false);
+    expect(run(true, true)).not.toHaveProperty('appOnly');
+    expect(run(true, false, ownCtx())).not.toHaveProperty('appOnly');
+  });
+
   it('owner 基本編輯：與 golden 一致', () => {
     const result = buildEditEventUpdates(existing(), editForm(), ownCtx());
     // 刻意和 A 不同（站長 12-30 已有人數）：名額沒改就不帶 max，避免舊表單寫回舊值。

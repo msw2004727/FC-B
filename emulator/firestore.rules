@@ -846,6 +846,7 @@ service cloud.firestore {
           && request.resource.data.get('genderRestrictionEnabled', false) == false
           && isEmptyOptionalString(request.resource.data.get('allowedGender', null))
           && request.resource.data.get('privateEvent', false) == false
+          && request.resource.data.get('appOnly', false) == false
           && request.resource.data.get('teamSplit', null) == null
           && request.resource.data.get('socialLinksEnabled', false) == false
           && isEmptyOptionalList(request.resource.data.get('socialLinks', []))
@@ -890,6 +891,7 @@ service cloud.firestore {
           && request.resource.data.get('genderRestrictionEnabled', false) == false
           && isEmptyOptionalString(request.resource.data.get('allowedGender', null))
           && request.resource.data.get('privateEvent', false) == false
+          && request.resource.data.get('appOnly', false) == false
           && request.resource.data.get('teamSplit', null) == null
           && request.resource.data.get('socialLinksEnabled', false) == false
           && isEmptyOptionalList(request.resource.data.get('socialLinks', []))
@@ -992,6 +994,7 @@ service cloud.firestore {
       function eventValidatedAddonFieldsValidForUpdate() {
         let changed = request.resource.data.diff(resource.data).affectedKeys();
         return !changed.hasAny(['viewCount'])
+          && (!changed.hasAny(['appOnly']) || request.resource.data.appOnly is bool)
           && (
             !changed.hasAny(['earlyBirdEnabled', 'earlyBirdCost', 'earlyBirdPolicyVersion'])
             || eventEarlyBirdFieldsValid(request.resource.data)
@@ -1082,7 +1085,7 @@ service cloud.firestore {
         return changed.hasAny([
           'fee', 'feeEnabled',
           'genderRestrictionEnabled', 'allowedGender',
-          'privateEvent',
+          'privateEvent', 'appOnly',
           'teamSplit',
           'socialLinksEnabled', 'socialLinks',
           'earlyBirdEnabled', 'earlyBirdCost', 'earlyBirdPolicyVersion',
@@ -1109,7 +1112,7 @@ service cloud.firestore {
           'regionEnabled', 'region', 'cities', 'delegates', 'delegateUids',
           'gpsEnabled', 'lat', 'lng', 'mapAddress', 'mapPlaceId', 'mapProvider', 'mapLocationConfirmed', 'mapLocationUpdatedAt',
           'fee', 'feeEnabled', 'genderRestrictionEnabled', 'allowedGender',
-          'privateEvent', 'teamSplit', 'socialLinksEnabled', 'socialLinks',
+          'privateEvent', 'appOnly', 'teamSplit', 'socialLinksEnabled', 'socialLinks',
           'earlyBirdEnabled', 'earlyBirdCost', 'earlyBirdPolicyVersion', 'teamReservationReleaseHours', 'lateCancelHours', 'intensityLevel',
           'updatedAt'
         ]);
@@ -1122,7 +1125,7 @@ service cloud.firestore {
           'regionEnabled', 'region', 'cities', 'delegates', 'delegateUids',
           'gpsEnabled', 'lat', 'lng', 'mapAddress', 'mapPlaceId', 'mapProvider', 'mapLocationConfirmed', 'mapLocationUpdatedAt',
           'fee', 'feeEnabled', 'genderRestrictionEnabled', 'allowedGender',
-          'privateEvent', 'teamSplit', 'socialLinksEnabled', 'socialLinks',
+          'privateEvent', 'appOnly', 'teamSplit', 'socialLinksEnabled', 'socialLinks',
           'earlyBirdEnabled', 'earlyBirdCost', 'earlyBirdPolicyVersion', 'teamReservationReleaseHours', 'lateCancelHours', 'intensityLevel',
           'status', 'updatedAt'
         ]);
@@ -1351,6 +1354,7 @@ service cloud.firestore {
         && isUserCreateOwner()
         && request.resource.data.get('courseLinked', false) != true
         && !('courseLinkId' in request.resource.data)
+        && request.resource.data.get('appOnly', false) is bool
         && canCreateEventRoot()
         && eventEarlyBirdFieldsValid(request.resource.data)
         && isValidEventMapFields(request.resource.data)
@@ -3286,6 +3290,11 @@ service cloud.firestore {
         allow write: if reviewOk() && (isSuperAdmin());
       }
     }
+    // 權限設定的變更紀錄：只有後端寫（與權限同一筆交易），總管可讀。
+    match /permissionConfigHistory/{entryId} {
+      allow read: if isSuperAdmin();
+      allow write: if false;
+    }
     match /roleActivityCapabilities/{roleId} {
       allow read: if reviewOk() && (isAuth());
       allow write: if reviewOk() && (isSuperAdmin());
@@ -4266,7 +4275,7 @@ service cloud.firestore {
       return isSuperAdmin() || hasEffectivePerm('admin.usage.entry');
     }
     match /usageWindows/{docId} {
-      allow get: if reviewOk() && (docId in ['7d', '28d', '90d'] && canViewUsage());
+      allow get: if reviewOk() && (docId in ['7d', '28d', '90d', '30d', '60d', 'all'] && canViewUsage());
       allow list, create, update, delete: if false;
     }
     match /usageHealth/{docId} {
@@ -4302,12 +4311,6 @@ service cloud.firestore {
     match /searchIndex/{docId} {
       allow read: if true;
       allow write: if false;
-    }
-
-    // 文字過濾詞庫：只有管理員可單筆讀取；會員送出前檢查走 Functions（checkPublicText），不讀詞庫。寫入只走 Functions（Admin SDK）。
-    match /moderationWords/{docId} {
-      allow get: if reviewOk() && (docId in ['level1', 'level2'] && isAdmin());
-      allow list, create, update, delete: if false;
     }
 
     // ═══════════════════════════════════════════

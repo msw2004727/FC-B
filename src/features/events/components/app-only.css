@@ -32,3 +32,21 @@
   border: none;
 }
 .app-only-back { position: absolute; z-index: 1; top: 12px; left: 12px; cursor: pointer; }
+.app-only-actions {
+  position: absolute;
+  z-index: 1;
+  inset: 60% 1rem auto;
+  display: grid;
+  justify-items: center;
+  gap: .5rem;
+}
+.app-only-actions button {
+  color: var(--text-primary, #172333);
+  background: var(--bg-card, #fff);
+  padding: .75rem 1.25rem;
+  border-radius: 14px;
+  font: inherit;
+  font-weight: 700;
+  border: 1px solid currentColor;
+  cursor: pointer;
+}

@@ -2060,7 +2060,7 @@ function EventDetailSession({
     : sortRegistrations(
       snapshot?.viewerRegistrations.filter((reg) => reg.eventId === eventId) ?? [],
     );
-  const owned = actionRegistrations.filter((reg) => registrationOwner(reg) === viewer.uid);
+  const owned = actionRegistrations.filter((reg) => isActiveRegistration(reg) && registrationOwner(reg) === viewer.uid);
   const ownedCompanions = owned.filter((reg) => isActiveRegistration(reg) && isCompanion(reg));
   // 照 A handleSignup／handleCancelSignup 的完成時機。11-09 起翻牌改成進度環（站長核可「A＋B 變形加進度環」）：
   // 伺服器確認成功後環繼續爬，至少從按下起算 FLIP_MIN_MS、且 settled（背景重讀）完成，才放行補滿＋✓＋展開成新狀態，
@@ -2666,7 +2666,6 @@ function EventDetailSession({
     return <EventDetailMissing goBack={goBack} />;
   }
 
-  if (maskAppOnly(event)) return <AppOnlyDetail key={event.id} event={event} goBack={goBack} />;
 
   const confirmedCount = viewer.uid ? count(event.current) : guestConfirmedCount(event);
   // 報名卡與訪客名單摘要顯示實際正取（照 A _getEventActualConfirmedCount）；confirmedCount 只給報名按鈕判斷。
@@ -2713,6 +2712,72 @@ function EventDetailSession({
   const proxyOnly = ownedCompanions.length > 0
     && ownedCompanions.length === owned.filter(isActiveRegistration).length
     && !['ended', 'cancelled'].includes(effectiveEventStatus(event));
+  const requestCancel = () => {
+    const current = snapshot;
+    if (!current || provisional) return;
+    startPrimary(() => cancelFlow.beginCancel({
+      event: current.event,
+      publicId,
+      owned,
+      waitlistCount: companionStats.waitlistCount,
+    }));
+  };
+  const cancelModal = cancelFlow.renderModal({
+    busy,
+    eventTitle: event.title || '',
+    onConfirm: ids => {
+      const current = snapshot;
+      if (!current) return;
+      start(() => cancelFlow.confirmCancel({
+        event: current.event,
+        publicId,
+        owned,
+      }, ids));
+    },
+  });
+  const editModal = editingDetail && canEditCover && (
+    <Suspense fallback={<div role="status">{ft('detail.page.loading')}</div>}>
+      <EventFormPostSaveBoundary
+        viewer={viewer}
+        close={() => {
+          if (alive.current) setEditingDetail(false);
+        }}
+        refresh={() => {
+          if (alive.current) setReload(value => value + 1);
+        }}
+      >
+        {(onSaved) => (
+          <DetailEventFormModal
+            open
+            mode="edit"
+            existing={{ ...event, _docId: snapshot.eventDocId, docId: snapshot.eventDocId }}
+            viewer={viewer}
+            onClose={() => setEditingDetail(false)}
+            onSaved={onSaved}
+          />
+        )}
+      </EventFormPostSaveBoundary>
+    </Suspense>
+  );
+  if (maskAppOnly(event)) {
+    const canCancel = state.action === 'cancel' || (proxyOnly && !provisional && !regsPending && !historyFailed);
+    return (
+      <>
+        <AppOnlyDetail key={event.id} event={event} goBack={goBack}
+          autoPrompt={!canCancel && !canEditCover && !provisional && !regsPending && !viewer.authPending}>
+          {canCancel || canEditCover ? <>
+            {canEditCover && <button type="button" onClick={editDetail}>{lt('編輯活動')}</button>}
+            {canCancel && <button type="button" disabled={busy || reservation.busy || refreshFailed || (!proxyOnly && state.disabled)}
+              onClick={requestCancel}>{proxyOnly ? ft('detail.signupBtn.cancel') : state.label}</button>}
+            {canCancel && lateHint && <div class="detail-late-cancel-hint">{lateHint}</div>}
+          </> : null}
+        </AppOnlyDetail>
+        {cancelModal}
+        {editModal}
+        {noticeToast}
+      </>
+    );
+  }
   const shownRegistrationIds = new Set<string>();
   const companionItems: CompanionSelectItem[] = companions.map(item => {
     // 照 A regByCompanionId → regByCompanionName；名字只比對沒有 companionId 的舊紀錄（Gemini 審查 P1）。
@@ -2926,15 +2991,7 @@ function EventDetailSession({
                   if (provisional) return;
                   if (state.action === 'signup' || state.action === 'earlyBird' || state.action === 'login') tally('fl_signup_2');
                   if (state.action === 'cancel') {
-                    const current = snapshot;
-                    if (current) {
-                      startPrimary(() => cancelFlow.beginCancel({
-                        event: current.event,
-                        publicId,
-                        owned,
-                        waitlistCount: companionStats.waitlistCount,
-                      }));
-                    }
+                    requestCancel();
                   }
                   else if (state.action === 'signup') startPrimary(() => beginSelfSignup({}));
                   else if (state.action === 'earlyBird') {
@@ -3189,19 +3246,7 @@ function EventDetailSession({
             <DetailOnlinePayModal summary={onlinePay} onClose={() => setOnlinePayOpen(false)} />
           </Suspense>
         )}
-        {cancelFlow.renderModal({
-          busy,
-          eventTitle: event.title || '',
-          onConfirm: ids => {
-            const current = snapshot;
-            if (!current) return;
-            start(() => cancelFlow.confirmCancel({
-              event: current.event,
-              publicId,
-              owned,
-            }, ids));
-          },
-        })}
+        {cancelModal}
         {linePromptOpen && (
           <Suspense fallback={null}>
             <DetailLineNotifyPrompt
@@ -3231,30 +3276,7 @@ function EventDetailSession({
             }}
           />
         )}
-        {editingDetail && canEditCover && (
-          <Suspense fallback={<div role="status">{ft('detail.page.loading')}</div>}>
-            <EventFormPostSaveBoundary
-              viewer={viewer}
-              close={() => {
-                if (alive.current) setEditingDetail(false);
-              }}
-              refresh={() => {
-                if (alive.current) setReload(value => value + 1);
-              }}
-            >
-              {(onSaved) => (
-                <DetailEventFormModal
-                  open
-                  mode="edit"
-                  existing={{ ...event, _docId: snapshot.eventDocId, docId: snapshot.eventDocId }}
-                  viewer={viewer}
-                  onClose={() => setEditingDetail(false)}
-                  onSaved={onSaved}
-                />
-              )}
-            </EventFormPostSaveBoundary>
-          </Suspense>
-        )}
+        {editModal}
         {profileEditor && currentViewer.current.uid === profileEditor.uid && (
           <profileEditor.editors.FirstLoginEditor
             key={profileEditor.uid}

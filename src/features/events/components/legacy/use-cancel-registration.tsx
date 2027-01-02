@@ -137,7 +137,7 @@ export function useCancelRegistration(
     tally('fl_cancel_1');
     const owned = snapshot.owned;
     const selfRegs = owned.filter(reg => !isCompanion(reg));
-    if (selfRegs.length === 0) {
+    if (owned.length === 0) {
       toast.show({ message: ft('detail.cancel.notRegistered') });
       return;
     }

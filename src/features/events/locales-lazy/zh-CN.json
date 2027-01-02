@@ -1,7 +1,7 @@
 {
   "form": {
     "appOnly": "APP 专属活动",
-    "appOnlyDesc": "仅限通过 ToosterX App 报名，创建后无法更改。",
+    "appOnlyDesc": "仅限通过 ToosterX App 报名，已报名者仍可取消。",
     "last": "沿用上次",
     "change": "更改",
     "title": { "auto": "会按星期、地点、运动自动填入，也可以自己改", "multi": "每场会加上当天的星期" },

@@ -181,6 +181,7 @@ export interface EventForEdit {
   captainUid?: string;
   delegateUids?: string[];
   privateEvent?: boolean;
+  appOnly?: boolean;
   status?: EventStatus;
   current?: number;
   waitlist?: number;
@@ -291,6 +292,7 @@ export interface EventEditUpdates {
   genderRestrictionEnabled?: boolean;
   allowedGender?: AllowedGender;
   privateEvent?: boolean;
+  appOnly?: boolean;
   socialLinksEnabled?: boolean;
   socialLinks?: SocialLink[];
   earlyBirdEnabled?: boolean;
@@ -649,6 +651,9 @@ export function buildEditEventUpdates(
   }
 
   if (canUseAddons && !preserve.addons) {
+    if (typeof form.appOnly === 'boolean' && form.appOnly !== (existing.appOnly === true)) {
+      updates.appOnly = form.appOnly;
+    }
     updates.feeEnabled = form.feeEnabled;
     updates.fee = form.fee;
     updates.genderRestrictionEnabled = form.genderRestrictionEnabled;
