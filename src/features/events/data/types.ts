@@ -33,6 +33,7 @@ export interface EventDoc {
   /** 黑名單（R-EVT-010／011）；A 接受任意值，函式內以 Array.isArray 防禦 */
   blockedUids?: unknown;
   /** 私密活動：非 owner/delegate 且 non-admin 不可見 */
+  appOnly?: boolean;
   privateEvent?: boolean;
   /** 俱樂部限定：需 owner / event.edit_all / 隊伍交集 / isPublic */
   teamOnly?: boolean;

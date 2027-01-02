@@ -16,6 +16,7 @@ import {
 } from './TeamJerseyIcon';
 
 export interface EventFormAddonsProps {
+  editing?: boolean;
   state: EventFormAddonState;
   onPatch(patch: Partial<EventFormAddonState>): void;
   /** 加值開關要被打開時先問（A `_guardActivityAddonToggle`）：回 false 就不打開（由呼叫端顯示提示）。 */
@@ -280,6 +281,23 @@ export function EventFormAddons(props: EventFormAddonsProps): JSX.Element {
           </div>
         </div>
         {props.ageRow}
+        {(!props.editing || state.appOnly) && (
+          <div class="ce-row ce-value-item">
+            <div class="ce-label-row"><label for="ce-app-only">{ft('form.appOnly')}</label></div>
+            <div class="ce-toggle-control">
+              <label class="toggle-switch" style={{ margin: 0 }}>
+                <input type="checkbox" id="ce-app-only" checked={!!state.appOnly} disabled={props.editing}
+                  onChange={ev => keepControlled(ev.currentTarget, !!state.appOnly, () => {
+                    const checked = ev.currentTarget.checked;
+                    if (!checked || guardAddon()) onPatch({ appOnly: checked });
+                  })} />
+                <span class="toggle-slider" />
+              </label>
+              <span class="ce-toggle-status">{state.appOnly ? lt('開啟') : lt('關閉')}</span>
+            </div>
+            <div class="ce-addon-desc">{ft('form.appOnlyDesc')}</div>
+          </div>
+        )}
         <div class="ce-row ce-value-item">
           <div class="ce-label-row">
             {renderInfoBtn('teamOnly')}

@@ -1,3 +1,5 @@
+import { maskAppOnly } from '../data/app-only';
+import { AppOnlyDetail } from '../components/AppOnlyDetail';
 import type { JSX } from 'preact';
 import { lazy, Suspense } from 'preact/compat';
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -2663,6 +2665,8 @@ function EventDetailSession({
   if (phase === 'missing' || !snapshot || !event || !openedEvent || !(visible || provisionalReady)) {
     return <EventDetailMissing goBack={goBack} />;
   }
+
+  if (maskAppOnly(event)) return <AppOnlyDetail key={event.id} event={event} goBack={goBack} />;
 
   const confirmedCount = viewer.uid ? count(event.current) : guestConfirmedCount(event);
   // 報名卡與訪客名單摘要顯示實際正取（照 A _getEventActualConfirmedCount）；confirmedCount 只給報名按鈕判斷。

@@ -133,6 +133,7 @@ export interface CreateEventForm {
   genderRestrictionEnabled: boolean;
   allowedGender: AllowedGender;
   privateEvent: boolean;
+  appOnly?: boolean;
   socialLinksEnabled: boolean;
   socialLinks: SocialLink[];
   earlyBirdEnabled: boolean;
@@ -238,6 +239,7 @@ export interface EventCreatePayload {
   genderRestrictionEnabled: boolean;
   allowedGender: AllowedGender;
   privateEvent: boolean;
+  appOnly?: boolean;
   socialLinksEnabled: boolean;
   socialLinks: SocialLink[];
   earlyBirdEnabled: boolean;
@@ -448,7 +450,7 @@ function buildImageVariants(form: CreateEventForm): EventImageVariants | undefin
 function hasAnyAddon(form: CreateEventForm): boolean {
   return form.feeEnabled || form.teamOnly || form.genderRestrictionEnabled || form.privateEvent
     || !!(form.teamSplit && form.teamSplit.enabled) || form.socialLinksEnabled
-    || form.earlyBirdEnabled || !!form.gpsEnabled;
+    || form.earlyBirdEnabled || !!form.gpsEnabled || form.appOnly === true;
 }
 
 /**
@@ -472,6 +474,7 @@ export function applyAddonGate(
       teamOnly: false,
       genderRestrictionEnabled: false,
       allowedGender: '',
+      appOnly: false,
       privateEvent: false,
       teamSplit: undefined,
       socialLinksEnabled: false,
@@ -552,6 +555,7 @@ export function buildCreateEventPayload(
     creatorTeamNames: form.teamOnly ? [...form.creatorTeamNames] : [],
     genderRestrictionEnabled: form.genderRestrictionEnabled,
     allowedGender: form.genderRestrictionEnabled ? form.allowedGender : '',
+    ...(form.appOnly === true ? { appOnly: true } : {}),
     privateEvent: form.privateEvent,
     socialLinksEnabled: form.socialLinksEnabled,
     socialLinks: form.socialLinksEnabled ? [...form.socialLinks] : [],
@@ -775,7 +779,7 @@ const CREATE_CONTENT_IGNORED_KEYS = new Set([
 ]);
 /** buildCreateEventPayload 視條件才寫的建立欄位：本次沒寫時，既有文件也必須沒有實際內容（雙向比對）。 */
 const CREATE_OPTIONAL_CONTENT_KEYS = [
-  'teamSplit', 'gpsEnabled', 'lat', 'lng', 'mapAddress', 'mapPlaceId', 'mapProvider', 'mapLocationConfirmed',
+  'appOnly', 'teamSplit', 'gpsEnabled', 'lat', 'lng', 'mapAddress', 'mapPlaceId', 'mapProvider', 'mapLocationConfirmed',
   // ASSUMPTION: 重送若拿掉分類，既有文件已寫的 intensityLevel 不得當成同一請求。
   'intensityLevel',
   // 大於 0 才寫：重送時改成 0 也算不同內容。

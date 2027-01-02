@@ -1,4 +1,5 @@
 {
+  "appOnly": "APP 专属活动",
   "title": "活动", "nav": "活动", "detail": "活动详情", "pageTitle": "活动列表",
   "backHome": "返回首页", "search": "搜索", "filter": "筛选",
   "searchPlaceholder": "搜索活动名称或地点", "tabsLabel": "活动列表分页",

@@ -10,6 +10,7 @@ type Bubble = Extract<FlexMessage['contents'], { type: 'bubble' }>;
 type Box = NonNullable<Bubble['body']>;
 
 export interface ShareEvent {
+  appOnly?: boolean;
   id?: string;
   title?: string;
   date?: string;
@@ -167,6 +168,7 @@ export function buildEventShareAltText(
 ): string {
   const capacity = buildShareCapacityText(event, sharedAt);
   const compose = (title: string, location: string): string => [
+    ...(event.appOnly === true ? ['<🔒APP專屬活動>'] : []),
     '＜' + title + '＞',
     '日期：' + (event.date || ''),
     '地點：' + location,
@@ -278,6 +280,11 @@ function buildBubble(
   const typeLabel = external ? '外部活動' : TYPE_LABELS[event.type || ''] || 'PLAY';
 
   const contents: Box['contents'] = [
+    ...(event.appOnly === true ? [{
+      type: 'box', layout: 'vertical', backgroundColor: '#FFDA90', cornerRadius: '6px',
+      paddingAll: '5px', width: '110px', margin: 'sm',
+      contents: [{ type: 'text', text: '<APP專屬>', weight: 'bold', size: 'sm', align: 'center', color: '#502E09' }],
+    } satisfies Box] : []),
     {
       type: 'box',
       layout: 'horizontal',
@@ -348,7 +355,7 @@ function buildBubble(
         color: typeColor,
         action: {
           type: 'uri',
-          label: external ? '查看活動' : '立即報名',
+          label: external || event.appOnly === true ? '查看活動' : '立即報名',
           uri: url,
         },
         height: 'sm',

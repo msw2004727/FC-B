@@ -76,6 +76,7 @@ export interface EventFormAddonState {
   allowedGender: '' | '男' | '女';
   /** A `ce-private-event`。 */
   privateEvent: boolean;
+  appOnly?: boolean;
   /** A 分隊：`ce-team-split-enabled`、`ce-team-split-count`（2～4）、`_tsTeamColorIdx`（每隊色票索引，對應 A `_tsDefaultColors`）、`ce-team-split-balance`（預設 true）、模式（預設 random）、自選鎖定小時（預設 2）。 */
   teamSplitEnabled: boolean;
   teamSplitCount: number;

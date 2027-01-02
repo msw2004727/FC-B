@@ -1282,7 +1282,7 @@ export function EventFormFields(props: EventFormFieldsProps): JSX.Element {
     ?? defaultReleaseHours(formStartMs(state.dateVal, state.startTime), renderNowMs);
   const addonSetCount = [
     state.regOpenEnabled, state.ageLimitEnabled, state.earlyBirdEnabled, state.teamOnly,
-    state.genderRestrictionEnabled, state.teamSplitEnabled, state.gpsEnabled,
+    state.genderRestrictionEnabled, state.teamSplitEnabled, state.gpsEnabled, state.appOnly,
     releaseHours !== releaseHoursDefault, normalizeLateCancelHours(state) !== DEFAULT_LATE_CANCEL_HOURS,
   ].filter(Boolean).length;
 
@@ -1362,6 +1362,7 @@ export function EventFormFields(props: EventFormFieldsProps): JSX.Element {
       </EventFormOpenCards>
       <EventFormAddons
         {...props.addons}
+        editing={props.mode === 'edit'}
         onInfo={(key) => setActiveInfoKey(key)}
         regOpenRow={regOpenBlock}
         ageRow={ageBlock}

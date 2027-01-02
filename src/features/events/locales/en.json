@@ -1,4 +1,5 @@
 {
+  "appOnly": "App-only event",
   "title": "Events", "nav": "Events", "detail": "Event details", "pageTitle": "Activities",
   "backHome": "Back to home", "search": "Search", "filter": "Filter",
   "searchPlaceholder": "Search by event or location", "tabsLabel": "Activity lists",

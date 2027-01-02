@@ -18,7 +18,7 @@ import googleZh from './badges/googleplay-zh-tw.png';
 
 const BY_LOCALE: Record<Locale, typeof zhTW> = { 'zh-TW': zhTW, 'zh-CN': zhCN, en, ja, ko, th, vi };
 
-export function StoreModal({ open, onClose }: { open: boolean; onClose: () => void }): JSX.Element {
+export function StoreModal({ open, onClose, exclusive = false }: { exclusive?: boolean; open: boolean; onClose: () => void }): JSX.Element {
   useT();
   const locale = getCurrentLocale();
   const text = BY_LOCALE[locale] ?? zhTW;
@@ -30,7 +30,7 @@ export function StoreModal({ open, onClose }: { open: boolean; onClose: () => vo
   return (
     <Modal
       open={open}
-      title={text.dailyTitle}
+      title={exclusive ? text.exclusiveTitle : text.dailyTitle}
       class={`store-modal store-marquee is-${locale}`}
       closeButtonText={text.tapToClose}
       onClose={onClose}

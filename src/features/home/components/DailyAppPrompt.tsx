@@ -19,7 +19,7 @@ export function promptedToday(): boolean {
 
 // 私訊抽屜收合時仍留在 DOM，與 SportReminder 一樣忽略隱藏面板。
 const BLOCKERS = [
-  'dialog[open]', '.modal.open', '[aria-modal="true"]', '.app-confirm-overlay',
+  '[data-app-only-detail]', 'dialog[open]', '.modal.open', '[aria-modal="true"]', '.app-confirm-overlay',
   '#first-login-modal', '#sw-reload-deferred-prompt', '.ext-transit-overlay',
   '#sport-picker-dropdown.open', '#line-avatar-topbar[aria-expanded="true"]', '[data-submitting]',
 ].join(',');

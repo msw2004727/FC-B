@@ -99,7 +99,7 @@ export interface EventFormModalProps {
 
 const ADDON_TOGGLE_KEYS = [
   'feeEnabled', 'teamOnly', 'genderRestrictionEnabled', 'privateEvent',
-  'teamSplitEnabled', 'teamSplitBalanceCap', 'socialLinksEnabled', 'earlyBirdEnabled', 'gpsEnabled',
+  'teamSplitEnabled', 'teamSplitBalanceCap', 'socialLinksEnabled', 'earlyBirdEnabled', 'gpsEnabled', 'appOnly',
 ] as const;
 
 /**
@@ -588,7 +588,7 @@ export function EventFormModal({
         // 照 A eventCreateHasOnlyTeamScopedAddon：告知選擇器俱樂部限定以外是否還有其他加值欄位開啟。
         const fs = current.formState;
         const otherAddonsEnabled = fs.feeEnabled || fs.genderRestrictionEnabled || fs.privateEvent
-          || fs.teamSplitEnabled || fs.socialLinksEnabled || fs.earlyBirdEnabled || fs.gpsEnabled;
+          || fs.teamSplitEnabled || fs.socialLinksEnabled || fs.earlyBirdEnabled || fs.gpsEnabled || fs.appOnly;
         const teamValidation = await current.teamOnly.validateForSubmit({ otherAddonsEnabled });
         if (!isCurrent()) return;
         if (!teamValidation.ok) {

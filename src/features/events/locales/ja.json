@@ -1,4 +1,5 @@
 {
+  "appOnly": "アプリ限定イベント",
   "title": "イベント", "nav": "イベント", "detail": "イベント詳細", "pageTitle": "イベント一覧",
   "backHome": "ホームへ戻る", "search": "検索", "filter": "絞り込み",
   "searchPlaceholder": "イベント名・場所で検索", "tabsLabel": "イベント一覧の切り替え",

@@ -1,3 +1,6 @@
+import { maskAppOnly } from '../../data/app-only';
+import { useStoreModal } from '@/features/app-download/use-store-modal';
+import '../app-only.css';
 import { getEventIntensity } from '../../data/activity-categories';
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -117,6 +120,9 @@ export function TimelineEventCard({
   onToggleFavorite,
 }: TimelineEventCardProps): JSX.Element {
   const t = useT();
+  const locked = maskAppOnly(event);
+  const { show, modal } = useStoreModal(true);
+  const select = () => locked ? show() : onSelect(event);
   const [showPending, setShowPending] = useState(false);
   const [progress, setProgress] = useState(0);
   const [commentCount, setCommentCount] = useState(0);
@@ -335,23 +341,26 @@ export function TimelineEventCard({
     if (target instanceof Element && target.closest('button')) return;
     if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') {
       e.preventDefault();
-      onSelect(event);
+      select();
     }
   }
 
   return (
+    <>
     <div
       ref={cardRef}
       class={classList}
       data-event-id={event.id || ''}
       style={rowStyle}
       // U-022：讓卡片像連結一樣可用滑鼠、鍵盤、讀屏。
-      role="link"
+      role={locked ? "button" : "link"}
+      aria-label={locked ? t("events.appOnly") : undefined}
       tabIndex={0}
       aria-busy={showPending ? 'true' : undefined}
-      onClick={() => onSelect(event)}
+      onClick={select}
       onKeyDown={handleCardKeyDown}
     >
+      {locked && <div class="app-only-shade">🔒 {t('events.appOnly')}</div>}
       {hasGenderRestriction && (
         <span class="tl-event-gender-ribbon">{genderRibbonText}</span>
       )}
@@ -406,6 +415,7 @@ export function TimelineEventCard({
         {SHOW_FAVORITES && (
           <button
             type="button"
+            disabled={locked}
             class={isFavorited ? 'fav-heart active' : 'fav-heart'}
             data-fav-type="Event"
             data-fav-id={event.id || ''}
@@ -469,5 +479,7 @@ export function TimelineEventCard({
         </div>
       )}
     </div>
+    {locked && modal}
+    </>
   );
 }

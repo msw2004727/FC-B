@@ -1,5 +1,7 @@
 {
   "form": {
+    "appOnly": "Sự kiện riêng trên app",
+    "appOnlyDesc": "Chỉ đăng ký qua ứng dụng ToosterX. Không thể đổi sau khi tạo.",
     "last": "Dùng lại lần trước",
     "change": "Đổi",
     "title": { "auto": "Tự điền theo thứ, địa điểm, môn; có thể sửa", "multi": "Mỗi ngày tự thêm thứ" },

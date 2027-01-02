@@ -1,4 +1,5 @@
 {
+  "appOnly": "앱 전용 이벤트",
   "title": "이벤트", "nav": "이벤트", "detail": "이벤트 상세", "pageTitle": "활동 목록",
   "backHome": "홈으로 돌아가기", "search": "검색", "filter": "필터",
   "searchPlaceholder": "활동 이름 또는 장소 검색", "tabsLabel": "활동 목록 선택",

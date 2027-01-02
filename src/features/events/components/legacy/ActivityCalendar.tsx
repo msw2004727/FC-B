@@ -19,7 +19,9 @@ import {
   toDateKey,
 } from '../../data/calendar-model';
 import { useCalendarNav } from './use-calendar-nav';
-import { lt } from '@/i18n/i18n';
+import { maskAppOnly } from '../../data/app-only';
+import { useStoreModal } from '@/features/app-download/use-store-modal';
+import { lt, useT } from '@/i18n/i18n';
 
 export interface ActivityCalendarProps {
   events: readonly LegacyEventDoc[];
@@ -37,6 +39,8 @@ export function CalendarEventCell({
 }: Pick<ActivityCalendarProps, 'viewerUid' | 'viewerRegistrations'> & {
   event: LegacyEventDoc;
 }): JSX.Element {
+  const t = useT();
+  const locked = maskAppOnly(event);
   const state = getViewerEventRegState(event, viewerUid, viewerRegistrations);
   const presentation = calendarEventPresentation(event, state, Date.now());
   return (
@@ -47,12 +51,12 @@ export function CalendarEventCell({
       style={`--sport-color:var(${presentation.sport.var})`}
       role="button"
       tabIndex={0}
-      aria-label={presentation.label}
+      aria-label={locked ? t('events.appOnly') : presentation.label}
       title={event.title ?? ''}
     >
       <span class="evt-cal-emoji" aria-hidden="true">{presentation.sport.emoji}</span>
       {presentation.time && <span class="evt-cal-time">{presentation.time}</span>}
-      <span class="evt-cal-title">{event.title ?? ''}</span>
+      <span class="evt-cal-title">{locked ? '🔒 ' + t('events.appOnly') : event.title ?? ''}</span>
     </div>
   );
 }
@@ -60,6 +64,7 @@ export function CalendarEventCell({
 /** 照 A _renderActivityCalendar、_buildCalendarShell。 */
 export default function ActivityCalendar(props: ActivityCalendarProps): JSX.Element {
   const { events, viewerUid, viewerRegistrations, onSelectEvent, onJumpToDate } = props;
+  const { show, modal } = useStoreModal(true);
   const nav = useCalendarNav();
   // 傳絕對瞬間；buildMonthCells 以台北日期決定 today／past，格子維持純日曆算術。
   const now = new Date();
@@ -91,11 +96,13 @@ export default function ActivityCalendar(props: ActivityCalendarProps): JSX.Elem
     }
     const id = event.target.closest<HTMLElement>('.evt-cal-event[data-id]')?.dataset.id;
     const selected = id ? events.find((item) => item.id === id) : undefined;
-    if (selected) onSelectEvent(selected);
+    if (selected && maskAppOnly(selected)) show();
+    else if (selected) onSelectEvent(selected);
   }
 
   return (
     <>
+      {modal}
       <div class="evt-cal-head">
         <div class="evt-cal-nav" role="toolbar" aria-label={lt('月曆月份導覽')}>
           <button

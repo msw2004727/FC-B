@@ -209,6 +209,7 @@ export function createDefaultFormState(_now: Date = new Date()): EventFormState 
     teamOnlyTeamIds: [],
     genderRestrictionEnabled: false,
     allowedGender: '',
+    appOnly: false,
     privateEvent: false,
     teamSplitEnabled: false,
     teamSplitCount: 2,
@@ -396,6 +397,7 @@ export function formStateFromEvent(
     allowedGender: addons.allowedGender === '男' || addons.allowedGender === '女'
       ? addons.allowedGender
       : '',
+    appOnly: addons.appOnly === true,
     privateEvent: !!addons.privateEvent,
     teamSplitEnabled: !!split?.enabled,
     teamSplitCount: teams.length || 2,
@@ -733,6 +735,7 @@ export function toCreateEventForm(
     creatorTeamNames,
     genderRestrictionEnabled: state.genderRestrictionEnabled,
     allowedGender: state.genderRestrictionEnabled ? state.allowedGender : '',
+    ...(state.appOnly ? { appOnly: true } : {}),
     privateEvent: state.privateEvent,
     teamSplit,
     socialLinksEnabled: state.socialLinksEnabled && socialLinks.length > 0,

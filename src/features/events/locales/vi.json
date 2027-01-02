@@ -1,4 +1,5 @@
 {
+  "appOnly": "Sự kiện riêng trên app",
   "title": "Sự kiện", "nav": "Sự kiện", "detail": "Chi tiết sự kiện", "pageTitle": "Danh sách hoạt động",
   "backHome": "Về trang chủ", "search": "Tìm kiếm", "filter": "Bộ lọc",
   "searchPlaceholder": "Tìm theo tên hoạt động hoặc địa điểm", "tabsLabel": "Danh sách hoạt động",

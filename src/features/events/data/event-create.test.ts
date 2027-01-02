@@ -598,6 +598,13 @@ function buildCtx(overrides: Partial<CreateEventContext> = {}): CreateEventConte
 // ── buildCreateEventPayload ───────────────────────────
 
 describe('buildCreateEventPayload', () => {
+  it('APP 專屬只在有進階權限且勾選時寫入；未勾選不改舊格式', () => {
+    const ctx = buildCtx({ role: 'admin' });
+    const form = buildForm({ appOnly: true });
+    expect(buildCreateEventPayload(form, ctx, 'ce_app')).toHaveProperty('appOnly', true);
+    expect(buildCreateEventPayload(buildForm(), ctx, 'ce_basic')).not.toHaveProperty('appOnly');
+    expect(buildCreateEventPayload(form, buildCtx(), 'ce_no_addon')).not.toHaveProperty('appOnly');
+  });
   it('一般 user 建立：與 golden 一致', () => {
     const payload = buildCreateEventPayload(buildForm(), buildCtx(), 'ce_golden_user_basic');
     expectMatchesGolden(payload, goldenData.createUserBasic.payload);

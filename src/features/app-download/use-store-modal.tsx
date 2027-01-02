@@ -7,7 +7,7 @@ import { toast } from '@/ui/Toast';
 type StoreModalComponent = typeof import('./StoreModal').StoreModal;
 
 /** show(onShown)：彈窗到了、即將顯示時呼叫 onShown；底下的面板在這時才收，畫面不空一下，返回鍵紀錄也直接沿用。 */
-export function useStoreModal(): { show: (onShown?: () => void) => void; modal: JSX.Element | null } {
+export function useStoreModal(exclusive = false): { show: (onShown?: () => void) => void; modal: JSX.Element | null } {
   const [Store, setStore] = useState<StoreModalComponent | null>(null);
   const [open, setOpen] = useState(false);
   const alive = useRef(true);
@@ -31,5 +31,5 @@ export function useStoreModal(): { show: (onShown?: () => void) => void; modal: 
       },
     );
   };
-  return { show, modal: Store ? <Store open={open} onClose={() => setOpen(false)} /> : null };
+  return { show, modal: Store ? <Store exclusive={exclusive} open={open} onClose={() => setOpen(false)} /> : null };
 }
