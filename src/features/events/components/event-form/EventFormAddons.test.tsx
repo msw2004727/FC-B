@@ -71,6 +71,7 @@ describe('EventFormAddons', () => {
 
   it('各加值開關關→開先 guardAddon，回 false 不 onPatch、回 true 才 onPatch；開→關不問', () => {
     const toggles: ReadonlyArray<{ id: string; patch: Partial<EventFormAddonState> }> = [
+      { id: 'ce-app-only', patch: { appOnly: true } },
       { id: 'ce-team-only', patch: { teamOnly: true } },
       { id: 'ce-gender-restriction-enabled', patch: { genderRestrictionEnabled: true } },
       { id: 'ce-team-split-enabled', patch: { teamSplitEnabled: true } },
@@ -123,7 +124,8 @@ describe('EventFormAddons', () => {
     try {
       const { container } = renderAddons(baseState());
       expect(container.querySelectorAll('.ce-value-reserved')).toHaveLength(0);
-      expect(open).toBe(5); // 早鳥、俱樂部、性別、分隊、GPS（費用、私密、社群 12-30 移出）
+      expect(container.querySelector<HTMLInputElement>('#ce-app-only')?.checked).toBe(false);
+      expect(open).toBe(6); // 早鳥、APP 專屬、俱樂部、性別、分隊、GPS（費用、私密、社群 12-30 移出）
       expect(container.querySelectorAll('.ce-value-item')).toHaveLength(open);
     } finally {
       ua.mockRestore();
