@@ -313,26 +313,8 @@
     <priority>0.7</priority>
   </url>
   <url>
-    <loc>https://toosterx.com/events/ce_1798640126708_3jvyyx</loc>
-    <lastmod>2026-12-30</lastmod>
-    <changefreq>daily</changefreq>
-    <priority>0.7</priority>
-  </url>
-  <url>
     <loc>https://toosterx.com/events/ce_1798702563266_w3wb8p</loc>
     <lastmod>2026-12-31</lastmod>
-    <changefreq>daily</changefreq>
-    <priority>0.7</priority>
-  </url>
-  <url>
-    <loc>https://toosterx.com/events/ce_1798738438837_icjfhf</loc>
-    <lastmod>2026-12-31</lastmod>
-    <changefreq>daily</changefreq>
-    <priority>0.7</priority>
-  </url>
-  <url>
-    <loc>https://toosterx.com/events/ce_1798805061885_8h9a95</loc>
-    <lastmod>2027-01-01</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.7</priority>
   </url>
@@ -386,6 +368,12 @@
   </url>
   <url>
     <loc>https://toosterx.com/events/ce_1798880924386_w9xs8y</loc>
+    <lastmod>2027-01-02</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://toosterx.com/events/ce_1798904320621_asswme</loc>
     <lastmod>2027-01-02</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.7</priority>
