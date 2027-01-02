@@ -1,6 +1,8 @@
 // 首頁「下載 App」浮球（延後 chunk；原「加到主畫面」）：站長 2026-11-25 看過第三版預覽同意，顧問 §3.733 放行施工。
 // 主程式只排程下載本檔（PwaInstallFabLoader），顯示判斷、浮球、安裝提示泡泡都在這裡。
 import './pwa-install-fab.css';
+import { promptedToday } from './DailyAppPrompt';
+export { DailyAppPrompt } from './DailyAppPrompt';
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { createPortal } from 'preact/compat';
@@ -228,6 +230,7 @@ export function PwaInstallFab(): JSX.Element | null {
   useEffect(() => {
     let stop: (() => void) | undefined;
     const id = setTimeout(() => {
+      if (!standalone && promptedToday()) return;
       stop = showPwaFabHintWhenFree(standalone ? t('home.pwaFab.pushHint') : undefined);
     }, PWA_FAB_HINT_DELAY_MS);
     return () => {

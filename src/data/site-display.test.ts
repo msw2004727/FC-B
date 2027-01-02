@@ -33,7 +33,7 @@ beforeEach(() => {
   _resetSiteDisplayForTest();
 });
 
-const OFF = { xmas: false, newYear: false, snow: false, fireworks: false, contactFab: true, pwaFab: true };
+const OFF = { xmas: false, newYear: false, snow: false, fireworks: false, contactFab: true, pwaFab: true, dailyAppPrompt: false };
 
 describe('parseSiteDisplay', () => {
   it('缺文件＝主題與效果全關、兩顆光球開；只收 boolean', () => {
@@ -60,7 +60,7 @@ describe('siteDisplayPatch', () => {
     expect(siteDisplayPatch('newYear', false)).toEqual({ newYear: false });
   });
   it('效果與光球只動自己：可同時全開，也不受主題影響', () => {
-    for (const f of ['snow', 'fireworks', 'contactFab', 'pwaFab'] as const) {
+    for (const f of ['snow', 'fireworks', 'contactFab', 'pwaFab', 'dailyAppPrompt'] as const) {
       expect(siteDisplayPatch(f, true)).toEqual({ [f]: true });
       expect(siteDisplayPatch(f, false)).toEqual({ [f]: false });
     }

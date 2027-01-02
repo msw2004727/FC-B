@@ -10,6 +10,7 @@
   "groupHome": "Home",
   "contactFab": "Nút góc phải dưới trang chủ",
   "pwaFab": "Nút góc trái dưới trang chủ",
+  "dailyAppPrompt": "Nhắc tải ứng dụng mỗi ngày",
   "turnedOn": "Đã bật {name}",
   "turnedOff": "Đã tắt {name}",
   "saveFailed": "Lưu thất bại, vui lòng thử lại sau",

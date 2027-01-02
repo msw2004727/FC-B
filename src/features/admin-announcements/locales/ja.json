@@ -10,6 +10,7 @@
   "groupHome": "Home",
   "contactFab": "ホーム右下ボタン",
   "pwaFab": "ホーム左下ボタン",
+  "dailyAppPrompt": "アプリのダウンロードを毎日案内",
   "turnedOn": "{name}をオンにしました",
   "turnedOff": "{name}をオフにしました",
   "saveFailed": "保存に失敗しました。しばらくしてから再度お試しください",

@@ -10,6 +10,7 @@
  *   - `xmasSnow`：12-13 的舊欄位（預設開），不再讀寫；沿用會讓沒開過的效果自己出現
  *   - `contactFab`：首頁右下聯絡站長光球（未設定＝開）
  *   - `pwaFab`：首頁左下加到主畫面光球（未設定＝開）
+ *   - `dailyAppPrompt`：首頁每日提示下載 App（未設定＝關，獨立於光球）
  *   - `updatedAt`、`updatedBy`
  * Rules（FC firestore.rules `match /siteThemes/{themeId}`）：公開可讀；isAdmin() 或 admin.themes.entry 可建立／更新；不可刪除。
  * 首頁只能延後 import 本檔（入口預算）；同一分頁只讀一次文件（sessionStorage），同時多處呼叫共用同一次讀取。
@@ -20,18 +21,18 @@ import { loadFirestoreSdk, type FirestoreSdk } from '@/data/firestore-sdk';
 
 export const SITE_DISPLAY_COLLECTION = 'siteThemes';
 export const SITE_DISPLAY_DOC_ID = 'siteDisplay';
-export const SITE_DISPLAY_FIELDS = ['xmas', 'newYear', 'snow', 'fireworks', 'contactFab', 'pwaFab'] as const;
+export const SITE_DISPLAY_FIELDS = ['xmas', 'newYear', 'snow', 'fireworks', 'contactFab', 'pwaFab', 'dailyAppPrompt'] as const;
 export type SiteDisplayField = (typeof SITE_DISPLAY_FIELDS)[number];
 export type SiteDisplay = Record<SiteDisplayField, boolean>;
 
 /** 文件不存在或欄位不是 boolean 時的值：主題與效果都預設關，兩顆光球維持原本的「有」。 */
-export const SITE_DISPLAY_DEFAULTS: Readonly<SiteDisplay> = Object.freeze({ xmas: false, newYear: false, snow: false, fireworks: false, contactFab: true, pwaFab: true });
+export const SITE_DISPLAY_DEFAULTS: Readonly<SiteDisplay> = Object.freeze({ xmas: false, newYear: false, snow: false, fireworks: false, contactFab: true, pwaFab: true, dailyAppPrompt: false });
 export const SITE_DISPLAY_CACHE_KEY = 'toosterx_site_display_v1';
 /** 跨分頁記住上次讀到的值（localStorage）：首頁光球開頁先照它顯示，背景讀到最新值再更正（站長 12-09 選「記住上次設定先顯示」）。 */
 export const SITE_DISPLAY_LAST_KEY = 'toosterx_site_display_last_v1';
 
 /** 上線後才新增的欄位：舊快取沒有它們時用預設值，不當成壞掉。 */
-const LATER_FIELDS: readonly SiteDisplayField[] = ['newYear', 'snow', 'fireworks'];
+const LATER_FIELDS: readonly SiteDisplayField[] = ['newYear', 'snow', 'fireworks', 'dailyAppPrompt'];
 
 /** 切換一個開關時實際要寫的欄位：兩個主題畫在同一個位置，開一個就同時關另一個；效果只動自己。 */
 export function siteDisplayPatch(field: SiteDisplayField, value: boolean): Partial<SiteDisplay> {

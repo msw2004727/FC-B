@@ -10,6 +10,7 @@
   "groupHome": "Home",
   "contactFab": "ปุ่มขวาล่างหน้าแรก",
   "pwaFab": "ปุ่มซ้ายล่างหน้าแรก",
+  "dailyAppPrompt": "แจ้งเตือนให้ดาวน์โหลดแอปทุกวัน",
   "turnedOn": "เปิด{name}แล้ว",
   "turnedOff": "ปิด{name}แล้ว",
   "saveFailed": "บันทึกไม่สำเร็จ โปรดลองอีกครั้งภายหลัง",

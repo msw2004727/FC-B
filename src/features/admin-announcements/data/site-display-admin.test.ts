@@ -31,7 +31,7 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
-const OFF = { xmas: false, newYear: false, snow: false, fireworks: false, contactFab: true, pwaFab: true };
+const OFF = { xmas: false, newYear: false, snow: false, fireworks: false, contactFab: true, pwaFab: true, dailyAppPrompt: false };
 
 describe('權限', () => {
   it('入口只看 admin.announcements.entry 且要有 uid', () => {
@@ -66,7 +66,7 @@ describe('loadSiteDisplay', () => {
 });
 
 describe('saveSiteDisplayField', () => {
-  it.each(['xmas', 'newYear', 'snow', 'fireworks', 'contactFab', 'pwaFab'] as const)('%s 切成關：只寫該欄位＋updatedAt／updatedBy，merge', async (field) => {
+  it.each(['xmas', 'newYear', 'snow', 'fireworks', 'contactFab', 'pwaFab', 'dailyAppPrompt'] as const)('%s 切成關：只寫該欄位＋updatedAt／updatedBy，merge', async (field) => {
     await saveSiteDisplayField(field, false, actor('super_admin'), deps);
     expect(sdk.setDoc).toHaveBeenCalledWith(
       { path: 'siteThemes/siteDisplay' },

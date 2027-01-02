@@ -19,7 +19,7 @@ const broken = vi.hoisted(() => ({ fireworks: false }));
 
 import { _resetSeasonalForTest, applySeasonal, startSeasonal } from './seasonal-gate';
 
-const OFF = { xmas: false, newYear: false, snow: false, fireworks: false, contactFab: true, pwaFab: true };
+const OFF = { xmas: false, newYear: false, snow: false, fireworks: false, contactFab: true, pwaFab: true, dailyAppPrompt: false };
 const shown = (set: ReturnType<typeof vi.fn>): string[] => {
   cleanup();
   const list = set.mock.calls.at(-1)?.[0] as ComponentType[];

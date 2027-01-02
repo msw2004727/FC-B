@@ -18,14 +18,14 @@ import { canEditSiteDisplay, canEnterSiteDisplay, loadSiteDisplay, saveSiteDispl
 type LoadState = { status: 'loading' } | { status: 'error' } | { status: 'ready'; value: SiteDisplay };
 
 /** 開關名稱字典 key 與 checkbox id（截圖台與測試用 id 找開關）。 */
-const FIELD_KEY: Record<SiteDisplayField, string> = { xmas: 'xmas', snow: 'snow', newYear: 'newYear', fireworks: 'fireworks', contactFab: 'contactFab', pwaFab: 'pwaFab' };
-const FIELD_ID: Record<SiteDisplayField, string> = { xmas: 'ann-xmas-toggle', snow: 'ann-snow-toggle', newYear: 'ann-newyear-toggle', fireworks: 'ann-fireworks-toggle', contactFab: 'ann-contactfab-toggle', pwaFab: 'ann-pwafab-toggle' };
+const FIELD_KEY: Record<SiteDisplayField, string> = { xmas: 'xmas', snow: 'snow', newYear: 'newYear', fireworks: 'fireworks', contactFab: 'contactFab', pwaFab: 'pwaFab', dailyAppPrompt: 'dailyAppPrompt' };
+const FIELD_ID: Record<SiteDisplayField, string> = { xmas: 'ann-xmas-toggle', snow: 'ann-snow-toggle', newYear: 'ann-newyear-toggle', fireworks: 'ann-fireworks-toggle', contactFab: 'ann-contactfab-toggle', pwaFab: 'ann-pwafab-toggle', dailyAppPrompt: 'ann-daily-app-prompt-toggle' };
 
 /** 主題與效果是兩種獨立設定，可交叉使用（站長 2026-12-28）。 */
 const GROUPS: readonly { key: string; fields: readonly SiteDisplayField[] }[] = [
   { key: 'groupTheme', fields: ['xmas', 'newYear'] },
   { key: 'groupEffect', fields: ['snow', 'fireworks'] },
-  { key: 'groupHome', fields: ['contactFab', 'pwaFab'] },
+  { key: 'groupHome', fields: ['contactFab', 'pwaFab', 'dailyAppPrompt'] },
 ];
 
 /** 載入完成前不顯示開關；讀取失敗只給「重新載入」，避免把未知狀態當成預設值。切換即儲存，失敗只退回那一個開關。 */
@@ -95,7 +95,7 @@ function SiteDisplayPanel({ viewer }: { viewer: ViewerView }): JSX.Element {
         toast.show({ message: t(next ? 'admin-announcements.turnedOn' : 'admin-announcements.turnedOff', { name }), tone: 'success' });
       }
       // 節慶風格：站長自己的畫面立刻跟著換；裝飾下載失敗不影響已儲存的設定。光球在首頁，回首頁時讀本分頁快取。
-      if (field !== 'contactFab' && field !== 'pwaFab') await applySeasonal(updated).catch(() => {});
+      if (field !== 'contactFab' && field !== 'pwaFab' && field !== 'dailyAppPrompt') await applySeasonal(updated).catch(() => {});
     } catch (err) {
       // eslint-disable-next-line no-console
       console.error('[SiteDisplay] save failed:', err);

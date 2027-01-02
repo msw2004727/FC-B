@@ -10,6 +10,7 @@
   "groupHome": "Home",
   "contactFab": "Home bottom-right button",
   "pwaFab": "Home bottom-left button",
+  "dailyAppPrompt": "Daily app download prompt",
   "turnedOn": "{name} is on",
   "turnedOff": "{name} is off",
   "saveFailed": "Save failed. Please try again later.",

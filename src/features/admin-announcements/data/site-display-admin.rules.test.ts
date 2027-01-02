@@ -74,7 +74,7 @@ describe.skipIf(!enabled)('站台顯示設定 siteThemes/siteDisplay × 未修�
 
   const dbOf = (uid: string): Firestore => env.authenticatedContext(uid).firestore();
   // 對應 saveSiteDisplayField 的寫入形狀：一次一個開關，merge。
-  const save = (uid: string, value: boolean, field: 'xmas' | 'newYear' | 'snow' | 'fireworks' | 'contactFab' | 'pwaFab' = 'xmas') => {
+  const save = (uid: string, value: boolean, field: 'xmas' | 'newYear' | 'snow' | 'fireworks' | 'contactFab' | 'pwaFab' | 'dailyAppPrompt' = 'xmas') => {
     const db = dbOf(uid);
     return sdk.setDoc(
       sdk.doc(db, 'siteThemes', 'siteDisplay'),
@@ -87,6 +87,7 @@ describe.skipIf(!enabled)('站台顯示設定 siteThemes/siteDisplay × 未修�
     await testing.assertSucceeds(save(SUPER, true));
     await testing.assertSucceeds(save(SUPER, false, 'contactFab'));
     await testing.assertSucceeds(save(SUPER, false, 'pwaFab'));
+    await testing.assertSucceeds(save(SUPER, true, 'dailyAppPrompt'));
     await testing.assertSucceeds(save(SUPER, true, 'newYear'));
     await testing.assertSucceeds(save(SUPER, true, 'snow'));
     await testing.assertSucceeds(save(SUPER, true, 'fireworks'));
@@ -98,6 +99,7 @@ describe.skipIf(!enabled)('站台顯示設定 siteThemes/siteDisplay × 未修�
 
   it('一般使用者寫入：拒絕', async () => {
     await testing.assertFails(save(USER, true));
+    await testing.assertFails(save(USER, true, 'dailyAppPrompt'));
     await testing.assertFails(save(USER, false, 'contactFab'));
     await testing.assertFails(save(USER, true, 'fireworks'));
   });

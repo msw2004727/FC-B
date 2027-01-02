@@ -37,7 +37,7 @@ import { writeSiteDisplayCache } from '@/data/site-display';
 import AdminAnnouncementsPage from './AdminAnnouncementsPage';
 
 const viewer = (role: string, codes: string[]) => ({ uid: `U-${role}`, role, hasPermission: (c: string) => codes.includes(c) });
-const OFF = { xmas: false, newYear: false, snow: false, fireworks: false, contactFab: true, pwaFab: true };
+const OFF = { xmas: false, newYear: false, snow: false, fireworks: false, contactFab: true, pwaFab: true, dailyAppPrompt: false };
 const toggle = (label: string): HTMLInputElement => screen.getByLabelText(label) as HTMLInputElement;
 
 beforeAll(async () => {
@@ -82,6 +82,19 @@ describe('AdminAnnouncementsPage（站台顯示設定）', () => {
     await waitFor(() => expect(applySeasonal).toHaveBeenLastCalledWith(OFF));
     expect(writeSiteDisplayCache).toHaveBeenLastCalledWith(OFF);
     expect(toast.show).toHaveBeenCalledWith(expect.objectContaining({ message: '聖誕已關閉' }));
+  });
+
+  it('每日提示預設關，獨立儲存，不變更光球或裝飾', async () => {
+    state.viewer = viewer('super_admin', ['admin.announcements.entry']);
+    render(<AdminAnnouncementsPage />);
+    const prompt = await screen.findByLabelText('每日提示下載 App') as HTMLInputElement;
+    expect(prompt.checked).toBe(false);
+    vi.mocked(applySeasonal).mockClear();
+    fireEvent.click(prompt);
+    await waitFor(() => expect(writeSiteDisplayCache).toHaveBeenLastCalledWith({ ...OFF, dailyAppPrompt: true }));
+    expect(sdk.setDoc.mock.calls[0]?.[1]).toEqual({ dailyAppPrompt: true, updatedAt: 'TS', updatedBy: 'U-super_admin' });
+    expect(toggle('首頁左下光球').checked).toBe(true);
+    expect(applySeasonal).not.toHaveBeenCalled();
   });
 
   it('右下光球切成關：只寫 contactFab、不動聖誕裝飾', async () => {
@@ -154,7 +167,7 @@ describe('AdminAnnouncementsPage（站台顯示設定）', () => {
     await waitFor(() => expect(toggle('聖誕').disabled).toBe(true));
     expect(toggle('首頁右下光球').disabled).toBe(true);
     expect(toggle('首頁左下光球').disabled).toBe(true);
-    for (const name of ['跨年', '下雪', '煙火']) expect(toggle(name).disabled).toBe(true);
+    for (const name of ['跨年', '下雪', '煙火', '每日提示下載 App']) expect(toggle(name).disabled).toBe(true);
   });
 
   it('分成主題、效果、首頁三組；效果預設全關，沒開主題也能切', async () => {
@@ -163,7 +176,7 @@ describe('AdminAnnouncementsPage（站台顯示設定）', () => {
     const effect = await screen.findByRole('group', { name: '效果' });
     expect(within(screen.getByRole('group', { name: '主題' })).getAllByRole('checkbox').map((el) => el.id)).toEqual(['ann-xmas-toggle', 'ann-newyear-toggle']);
     expect(within(effect).getAllByRole('checkbox').map((el) => el.id)).toEqual(['ann-snow-toggle', 'ann-fireworks-toggle']);
-    expect(within(screen.getByRole('group', { name: '首頁' })).getAllByRole('checkbox')).toHaveLength(2);
+    expect(within(screen.getByRole('group', { name: '首頁' })).getAllByRole('checkbox')).toHaveLength(3);
     for (const name of ['下雪', '煙火']) {
       expect(toggle(name).checked).toBe(false);
       expect(toggle(name).disabled).toBe(false);

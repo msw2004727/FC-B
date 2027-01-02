@@ -13,6 +13,7 @@ vi.mock('@/data/site-display', () => ({
   }),
 }));
 vi.mock('./PwaInstallFab', () => ({
+  DailyAppPrompt: () => <span>每日提示</span>,
   PwaInstallFab: () => <button type="button">加到主畫面</button>,
   whenPwaFabShouldShow: (show: () => void) => {
     st.whenCalls += 1;
@@ -56,6 +57,7 @@ describe('PwaInstallFabLoader', () => {
     const r = render(<PwaInstallFabLoader />);
     await flush();
     expect(r.queryByText('加到主畫面')).toBeNull();
+    expect(r.queryByText('每日提示')).toBeTruthy();
   });
   it('開著時後台改成關：收起', async () => {
     const r = render(<PwaInstallFabLoader />);

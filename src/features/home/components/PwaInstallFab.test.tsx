@@ -295,6 +295,16 @@ describe('安裝提示泡泡', () => {
 });
 
 describe('PwaInstallFab', () => {
+  it('當日自動提示過，保留手動下載光球，不再出下載泡泡', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2027-01-02T16:30:00Z'));
+    localStorage.setItem('fcb:app-download-last-shown', '2027/01/03');
+    render(<PwaInstallFab />);
+    vi.advanceTimersByTime(PWA_FAB_HINT_DELAY_MS);
+    expect(document.querySelector('.pwa-install-fab')?.getAttribute('aria-label')).toBe('下載 App');
+    expect(document.querySelector('.pwa-install-fab-hint')).toBeNull();
+  });
+
   it('掛載後 6 秒出安裝泡泡；卸下時收掉', () => {
     vi.useFakeTimers();
     const { unmount } = render(<PwaInstallFab />);

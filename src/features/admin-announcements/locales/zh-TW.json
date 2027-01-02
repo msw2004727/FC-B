@@ -10,6 +10,7 @@
   "groupHome": "首頁",
   "contactFab": "首頁右下光球",
   "pwaFab": "首頁左下光球",
+  "dailyAppPrompt": "每日提示下載 App",
   "turnedOn": "{name}已開啟",
   "turnedOff": "{name}已關閉",
   "saveFailed": "儲存失敗，請稍後再試",
