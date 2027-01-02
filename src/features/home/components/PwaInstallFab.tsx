@@ -2,7 +2,6 @@
 // 主程式只排程下載本檔（PwaInstallFabLoader），顯示判斷、浮球、安裝提示泡泡都在這裡。
 import './pwa-install-fab.css';
 import { promptedToday } from './DailyAppPrompt';
-export { DailyAppPrompt } from './DailyAppPrompt';
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { createPortal } from 'preact/compat';

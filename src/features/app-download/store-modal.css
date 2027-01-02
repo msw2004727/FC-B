@@ -60,8 +60,6 @@
   justify-content: center;
   gap: 12px;
 }
-.store-modal__btns.is-en, .store-modal__btns.is-th, .store-modal__btns.is-vi { --apple: 2.9916; }
-.store-modal__btns.is-ko { --h: 44px; --apple: 3.2425; } /* 韓文徽章最寬，縮到 44px 才排得下同一列 */
 .store-modal__btn {
   flex: none;
   position: relative;
@@ -86,34 +84,19 @@
   left: 0;
   top: calc(var(--h) * -.151);
 }
-.is-en .is-google img {
-  width: calc(var(--h) * 3.8452);
-  height: calc(var(--h) * 1.4881);
-  left: calc(var(--h) * -.244);
-  top: calc(var(--h) * -.244);
-}
-
-@media (max-width: 374px) {
-  .ui-modal.store-modal .ui-modal__body { padding-left: 12px; padding-right: 12px; }
-  .store-modal__btns { --h: 44px; }
-}
-/* 最窄手機＋大字級：泰文、越南文標題才不會碰到關閉鈕 */
-@media (max-width: 339px) {
-  .ui-modal.store-modal .ui-modal__title { font-size: .9rem; }
-}
 @media (prefers-reduced-motion: reduce) {
   .ui-modal.store-modal .ui-modal__panel { animation: none; }
   .store-modal__btn { transition: none; }
 }
 
-/* 每日提示專用，四邊燈距依卡片尺寸均分。 */
+/* 全站下載提示，四邊燈距依卡片尺寸均分。 */
 .ui-modal.store-modal.store-marquee {
   --face: #fffaf0;
   --ink: #35281e;
   --accent: #995017;
   --edge: #caa06a;
   --lamp: #e3ab61;
-  padding: 36px 0 60px;
+  padding: 16px 0;
   overflow: auto;
   align-items: safe center;
 }
@@ -188,7 +171,7 @@
 .ui-modal.store-marquee .ui-modal__title .ui-text { white-space: pre-line; }
 .ui-modal.store-marquee.is-ja .store-marquee__copy small { font-size: .58em; letter-spacing: 0; }
 .ui-modal.store-marquee .ui-modal__title::first-line { color: var(--ink); }
-.ui-modal.store-marquee .ui-modal__body { padding: 20px 24px 38px; }
+.ui-modal.store-marquee .ui-modal__body { padding: 20px 24px 46px; }
 /* 兩店共用等大的點擊區，原始徽章各自等比置中。 */
 .store-marquee .store-modal__btns {
   --h: min(10.8vw, 43px);
@@ -199,15 +182,9 @@
 .store-marquee .store-modal__btn {
   width: calc((100% - var(--gap)) / 2);
   height: max(44px, calc(var(--h) + 4px));
-  display: grid;
-  place-items: center;
   background: #000;
   border-radius: 9px;
-  box-shadow: none;
   overflow: hidden;
-}
-.store-marquee .store-modal__btn.is-google { background: #060708; }
-.store-marquee .store-modal__btn.is-labelled {
   display: flex;
   align-items: center;
   padding-left: calc(var(--h) * .24);
@@ -217,6 +194,7 @@
   white-space: nowrap;
   color: white;
 }
+.store-marquee .store-modal__btn.is-google { background: #060708; }
 .store-marquee__icon {
   position: relative;
   flex: none;
@@ -224,14 +202,14 @@
   height: calc(var(--h) * .72);
   overflow: hidden;
 }
-.store-marquee .is-labelled.is-apple img {
+.store-marquee .is-apple img {
   position: absolute;
   left: -36%;
   top: 50%;
   transform: translateY(-50%) scale(1.18);
   transform-origin: left;
 }
-.store-marquee .is-labelled.is-google img {
+.store-marquee .is-google img {
   left: -36%;
   transform: translateY(-50%);
   top: 50%;
@@ -243,19 +221,29 @@
   letter-spacing: .065em;
   margin-top: .16em;
 }
+/* 留在燈框內，文字與下載按鈕的點擊範圍不重疊。 */
 .ui-modal.store-marquee .ui-modal__close {
   top: auto;
-  right: calc(50% - 22px);
-  bottom: -58px;
-  border: 1px solid #ffffff94;
-  border-radius: 50%;
-  color: #263141;
-  background: #ffffffcf;
+  bottom: 15px;
+  inset-inline: 0;
+  margin-inline: auto;
+  width: max-content;
+  max-width: calc(100% - 40px);
+  height: 31px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.4;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  opacity: .82;
 }
-[data-theme="dark"] .ui-modal.store-marquee .ui-modal__close {
-  background: #262120cf;
-  border-color: #ffffff54;
-  color: white;
+.ui-modal.store-marquee .ui-modal__close:hover,
+.ui-modal.store-marquee .ui-modal__close:focus-visible {
+  opacity: 1;
 }
-.ui-modal.store-marquee .ui-modal__close:hover { border-color: var(--edge); }
-.ui-modal.store-marquee .ui-modal__close svg { width: 22px; height: 22px; }
+.ui-modal.store-marquee .ui-modal__close:focus-visible { outline-offset: -2px; }

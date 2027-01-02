@@ -50,7 +50,7 @@ function sheetOf(): HTMLElement | null {
 
 /** 「下載 App」彈窗已開，底下的面板已收起。 */
 async function storeModal(): Promise<void> {
-  await waitFor(() => expect(document.querySelector('.store-modal[open]')).not.toBeNull());
+  await waitFor(() => expect(document.querySelector('.store-modal.store-marquee[open] .store-marquee__runner')).not.toBeNull());
   expect(sheetOf()).toBeNull();
 }
 

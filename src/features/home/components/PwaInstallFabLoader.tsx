@@ -7,7 +7,6 @@ type Fab = typeof import('./PwaInstallFab').PwaInstallFab;
  *  「站台顯示設定」的首頁左下光球開關（站長 12-09）：記得上次的設定先照它，背景讀到最新值再更正；
  *  設定模組下載失敗照原本顯示。 */
 export function PwaInstallFabLoader(): JSX.Element | null {
-  const [Prompt, setPrompt] = useState<typeof import('./DailyAppPrompt').DailyAppPrompt | null>(null);
   const [Comp, setComp] = useState<Fab | null>(null);
   const [on, setOn] = useState(false);
   useEffect(() => {
@@ -21,7 +20,6 @@ export function PwaInstallFabLoader(): JSX.Element | null {
           import('@/data/site-display').catch(() => null),
         ]);
         if (off) return;
-        if (sd) setPrompt(() => m.DailyAppPrompt);
         if (sd) unwatch = sd.watchSiteDisplayFlag('pwaFab', setOn);
         else setOn(true);
         stop = m.whenPwaFabShouldShow(() => setComp(() => m.PwaInstallFab));
@@ -36,5 +34,5 @@ export function PwaInstallFabLoader(): JSX.Element | null {
       unwatch?.();
     };
   }, []);
-  return <>{Prompt && <Prompt />}{Comp && on && <Comp />}</>;
+  return Comp && on ? <Comp /> : null;
 }

@@ -15,42 +15,33 @@ afterEach(async () => {
 });
 
 describe('StoreModal', () => {
-  it('一句話加兩顆官方徽章，各開自己的商城；焦點不落在關閉鈕', () => {
+  it('兩顆下載按鈕，各開自己的商城；焦點不落在關閉鈕', () => {
     render(<StoreModal open onClose={vi.fn()} />);
-    expect(document.querySelector('.store-modal .ui-modal__title')?.textContent).toBe('到商城下載 ToosterX App');
+    expect(document.querySelector('.store-modal .ui-modal__title')?.textContent).toBe('熱門活動不漏接\n搶先報名快一步！');
     expect(document.activeElement?.classList.contains('ui-modal__panel')).toBe(true);
-    const imgs = [...document.querySelectorAll('.store-modal__btn img')];
-    expect(imgs.map((i) => i.getAttribute('alt'))).toEqual(['App Store 下載', 'Google Play 下載']);
+    expect(document.querySelector('.is-apple')?.textContent).toBe('App Store立即下載');
+    expect(document.querySelector('.is-google')?.textContent).toBe('Google Play立即下載');
     document.querySelectorAll<HTMLButtonElement>('.store-modal__btn').forEach((b) => fireEvent.click(b));
     expect(openStore.mock.calls).toEqual([['https://toosterx.com/ios'], ['https://toosterx.com/Android']]);
   });
 
-  it.each(LOCALES)('%s：文字與徽章都是該語言（简体沿用繁中徽章）', async (locale) => {
+  it.each(LOCALES)('%s：切換語言後，手動與每日共用相同標題、按鈕和關閉文字', async (locale) => {
     render(<StoreModal open onClose={vi.fn()} />);
     await act(async () => { await setLocale(locale); });
-    const dict = JSON.parse(readFileSync(`src/features/app-download/locales-lazy/${locale}.json`, 'utf8')) as Record<string, string>;
-    expect(document.querySelector('.store-modal .ui-modal__title')?.textContent).toBe(dict.title);
-    const srcs = [...document.querySelectorAll('.store-modal__btn img')].map((i) => i.getAttribute('src'));
-    const badge = locale.startsWith('zh') ? 'zh-tw' : locale;
-    expect(srcs[0]).toContain(`appstore-${badge}`);
-    expect(srcs[1]).toContain(`googleplay-${badge}`);
-  });
-
-  it.each(LOCALES)('%s：每日提示使用招牌，手動開啟沿用簡潔版', async (locale) => {
-    await setLocale(locale);
     const dict = JSON.parse(readFileSync(`src/features/app-download/locales-lazy/${locale}.json`, 'utf8'));
-    const r = render(<StoreModal open daily onClose={vi.fn()} />);
+    expect(document.querySelectorAll('.store-marquee__icon img')).toHaveLength(2);
     expect(document.querySelector('.store-marquee .ui-modal__title')?.textContent).toBe(dict.dailyTitle);
     expect(document.querySelectorAll('.store-marquee .store-modal__btn')).toHaveLength(2);
+    const close = document.querySelector('.store-marquee .ui-modal__close')!;
+    expect(close.textContent).toBe(dict.tapToClose);
+    expect(close.getAttribute('aria-label')).toBe(dict.tapToClose);
     expect(dict.dailyTitle.split('\n')).toHaveLength(2);
     expect(dict.dailyTitle).not.toMatch(/[,，、]/);
     if (locale === 'zh-TW') {
       expect([...document.querySelectorAll('.store-marquee__copy small')].map(el => el.textContent)).toEqual(['立即下載', '立即下載']);
     }
     expect([...document.querySelectorAll('.store-marquee__copy small')].map(el => el.textContent)).toEqual([dict.downloadNow, dict.downloadNow]);
-    r.rerender(<StoreModal open onClose={vi.fn()} />);
-    expect(document.querySelector('.store-marquee')).toBeNull();
-    expect(document.querySelector('.store-modal .ui-modal__title')?.textContent).toBe(dict.title);
+    expect(document.querySelector('.store-marquee__runner')).toBeTruthy();
   });
 
   it('樣式：不用 :has()，毛玻璃有 -webkit- 前綴與不支援時的底色', () => {

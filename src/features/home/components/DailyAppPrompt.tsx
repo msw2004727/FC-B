@@ -25,14 +25,14 @@ const BLOCKERS = [
 ].join(',');
 
 function busy(): boolean {
-  return location.pathname !== '/' || document.hidden || createLanding.here || hasLoginCode()
+  return document.hidden || createLanding.here || hasLoginCode()
     || /[?&](fcbCreate|fcbHandoff|liff\.state|code)=/.test(location.search)
     || document.documentElement.matches('[data-fcb-creating],[data-fcb-reloading],[data-submitting]')
     || [...document.querySelectorAll(BLOCKERS)].some(el => !el.closest('[aria-hidden="true"]'))
     || !!document.activeElement?.matches('input,textarea,select,[contenteditable="true"]');
 }
 
-/** 只在首頁延後區塊掛載，與光球的顯示資格無關。此趟有其他操作就讓路。 */
+/** 全站延後掛載，與光球的顯示資格無關。此趟有其他操作就讓路。 */
 export function DailyAppPrompt(): JSX.Element | null {
   const { uid, authPending, sportPromptDue } = useViewer();
   const [Modal, setModal] = useState<Store | null>(null);
@@ -51,7 +51,7 @@ export function DailyAppPrompt(): JSX.Element | null {
     if (authPending || (uid && sportPromptDue === undefined)) return;
     let alive = true;
     const cancel = (): void => { skipped.current = true; };
-    // 提示優先權最低，期間出現過其他彈窗，即使很快關閉也留到下次進首頁。
+    // 提示優先權最低，期間出現過其他彈窗，即使很快關閉也留到下次換頁。
     const observer = new MutationObserver(() => { if (busy()) cancel(); });
     observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['open', 'aria-modal'] });
     const free = (): boolean => alive && !skipped.current && !busy() && !promptedToday();
@@ -70,7 +70,7 @@ export function DailyAppPrompt(): JSX.Element | null {
       if (navigator.locks?.request) await navigator.locks.request(KEY, show);
       else show();
     };
-    // 外層 PwaInstallFabLoader 已延遲 1.5 秒。
+    // 全站載入器已延後下載，另留時間給目前頁面的操作。
     const timer = setTimeout(() => { void run().catch(() => {}).finally(stop); }, 1500);
     document.addEventListener('pointerdown', cancel, true);
     document.addEventListener('keydown', cancel, true);
@@ -86,5 +86,5 @@ export function DailyAppPrompt(): JSX.Element | null {
     return stop;
   }, [uid, authPending, sportPromptDue]);
 
-  return Modal ? <Modal open daily onClose={() => setModal(null)} /> : null;
+  return Modal ? <Modal open onClose={() => setModal(null)} /> : null;
 }

@@ -382,7 +382,7 @@ describe('PwaInstallFab', () => {
     render(<PwaInstallFab />);
     for (let i = 0; i < 2; i += 1) {
       fireEvent.click(document.querySelector('.pwa-install-fab')!);
-      await vi.waitFor(() => expect(document.querySelector('.store-modal[open]')).not.toBeNull());
+      await vi.waitFor(() => expect(document.querySelector('.store-modal.store-marquee[open] .store-marquee__runner')).not.toBeNull());
       fireEvent.click(document.querySelector('.store-modal .ui-modal__close')!);
       await vi.waitFor(() => expect(document.querySelector('.store-modal')).toBeNull());
     }

@@ -23,6 +23,7 @@ export interface ModalProps {
   id?: string;
   class?: string;
   error?: string;
+  closeButtonText?: string;
   closeOnOverlay?: boolean;
   closeOnEsc?: boolean;
   onClose: () => void;
@@ -110,6 +111,7 @@ export function DialogFrame({
   id: modalId,
   class: extraClass = '',
   error,
+  closeButtonText,
   closeOnOverlay = true,
   closeOnEsc = true,
   onClose,
@@ -202,7 +204,7 @@ export function DialogFrame({
 
   if (!open || typeof document === 'undefined') return null;
 
-  const closeLabel = t(
+  const closeLabel = closeButtonText || t(
     kind === 'modal' ? 'ui.modal.close' : 'ui.bottomSheet.close',
   );
   const loadingLabel = t(
@@ -315,19 +317,21 @@ export function DialogFrame({
             onClick={() => requestCloseRef.current()}
           >
             {/* Icon.tsx 尚無 close；本地 inline SVG，不修改共用 Icon。 */}
-            <svg
-              width="18"
-              height="18"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              aria-hidden="true"
-              focusable="false"
-            >
-              <path d="m6 6 12 12M18 6 6 18" />
-            </svg>
+            {closeButtonText || (
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                aria-hidden="true"
+                focusable="false"
+              >
+                <path d="m6 6 12 12M18 6 6 18" />
+              </svg>
+            )}
           </button>
         </header>
 

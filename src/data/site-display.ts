@@ -10,7 +10,7 @@
  *   - `xmasSnow`：12-13 的舊欄位（預設開），不再讀寫；沿用會讓沒開過的效果自己出現
  *   - `contactFab`：首頁右下聯絡站長光球（未設定＝開）
  *   - `pwaFab`：首頁左下加到主畫面光球（未設定＝開）
- *   - `dailyAppPrompt`：首頁每日提示下載 App（未設定＝關，獨立於光球）
+ *   - `dailyAppPrompt`：全站每日提示下載 App（未設定＝關，獨立於光球）
  *   - `updatedAt`、`updatedBy`
  * Rules（FC firestore.rules `match /siteThemes/{themeId}`）：公開可讀；isAdmin() 或 admin.themes.entry 可建立／更新；不可刪除。
  * 首頁只能延後 import 本檔（入口預算）；同一分頁只讀一次文件（sessionStorage），同時多處呼叫共用同一次讀取。

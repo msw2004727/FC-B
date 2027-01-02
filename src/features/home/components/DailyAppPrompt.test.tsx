@@ -48,7 +48,9 @@ it('訪客延後看到商店，關閉後同日回首頁不重複，台北跨日�
   expect(modal()?.classList.contains('store-marquee')).toBe(true);
   expect(modal()?.querySelector('.ui-modal__title')?.textContent).toBe('熱門活動不漏接\n搶先報名快一步！');
   expect(promptedToday()).toBe(true);
-  fireEvent.click(document.querySelector('.store-modal .modal-close')!);
+  const close = modal()!.querySelector('.modal-close')!;
+  expect(close.textContent).toBe('點擊關閉');
+  fireEvent.click(close);
   expect(modal()).toBeNull();
   r.unmount();
   const next = render(<DailyAppPrompt />);
@@ -60,6 +62,36 @@ it('訪客延後看到商店，關閉後同日回首頁不重複，台北跨日�
   render(<DailyAppPrompt />);
   await tick();
   expect(modal()).toBeTruthy();
+});
+
+it('點彈窗內文不關閉，點外面關閉後當日不重複', async () => {
+  const r = render(<DailyAppPrompt />);
+  await tick();
+  const overlay = modal()!;
+  const title = overlay.querySelector('.ui-modal__title')!;
+  fireEvent.pointerDown(title);
+  fireEvent.click(title);
+  expect(modal()).toBe(overlay);
+  fireEvent.pointerDown(overlay);
+  fireEvent.click(overlay);
+  expect(modal()).toBeNull();
+  r.unmount();
+  render(<DailyAppPrompt />);
+  await tick();
+  expect(modal()).toBeNull();
+});
+
+it.each(['/activities', '/events/123', '/teams', '/teams/123', '/profile'])('%s 直接進站也顯示，換頁當日不再提示', async path => {
+  history.replaceState(null, '', path);
+  const r = render(<DailyAppPrompt />);
+  await tick();
+  expect(modal()).toBeTruthy();
+  fireEvent.click(modal()!.querySelector('.modal-close')!);
+  r.unmount();
+  history.replaceState(null, '', '/');
+  render(<DailyAppPrompt />);
+  await tick();
+  expect(modal()).toBeNull();
 });
 
 it('收合的私訊抽屜不擋首頁提示', async () => {
@@ -80,6 +112,7 @@ it('其他對話框已經關閉也不連續打擾', async () => {
 });
 
 it.each(['ios', 'android', 'off', 'login', 'sports', 'creating', 'landing', 'hidden', 'dialog', 'interact', 'storage', 'leave', 'other tab'])('%s 不自動開啟', async (kind) => {
+  history.replaceState(null, '', '/teams');
   if (kind === 'ios' || kind === 'android') state[kind] = true;
   if (kind === 'off') state.enabled = false;
   if (kind === 'login') state.viewer.authPending = true;

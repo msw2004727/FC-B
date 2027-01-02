@@ -652,6 +652,7 @@ export function App({
           : null}
       />
       <ViewerAccessBridge onChange={setRouteAccess} />
+      <DailyAppPromptLoader />
       <IdentitySettingsBridge uid={chromeUid} />
       <Suspense fallback={null}>
         {chromeUid !== null && <LazyPmBubbleHost uid={chromeUid} />}
@@ -857,6 +858,22 @@ function RouteArea({
       </Router>
     </RouteErrorBoundary>
   );
+}
+
+/** 全站共用每日提示，換頁只重設等待狀態，同日是否已顯示由提示元件判斷。 */
+function DailyAppPromptLoader() {
+  const { path } = useLocation();
+  const [Prompt, setPrompt] = useState<ComponentType | null>(null);
+  useEffect(() => {
+    let active = true;
+    const id = setTimeout(() => {
+      void import('@/features/home/components/DailyAppPrompt').then(m => {
+        if (active) setPrompt(() => m.DailyAppPrompt);
+      }).catch(() => {});
+    }, 1500);
+    return () => { active = false; clearTimeout(id); };
+  }, []);
+  return Prompt ? <Prompt key={path} /> : null;
 }
 
 interface RouteErrorBoundaryProps {
