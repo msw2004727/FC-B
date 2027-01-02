@@ -993,8 +993,8 @@ service cloud.firestore {
 
       function eventValidatedAddonFieldsValidForUpdate() {
         let changed = request.resource.data.diff(resource.data).affectedKeys();
-        return !changed.hasAny(['viewCount'])
-          && (!changed.hasAny(['appOnly']) || request.resource.data.appOnly is bool)
+        // 外層已拒絕 viewCount；此處只驗證進階欄位，避免重複消耗規則運算額度。
+        return (!changed.hasAny(['appOnly']) || request.resource.data.appOnly is bool)
           && (
             !changed.hasAny(['earlyBirdEnabled', 'earlyBirdCost', 'earlyBirdPolicyVersion'])
             || eventEarlyBirdFieldsValid(request.resource.data)
